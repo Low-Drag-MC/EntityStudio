@@ -7,8 +7,7 @@ import org.joml.Vector3f;
 /** Aiming a preview viewport's camera at what is in it. */
 public final class PreviewCamera {
 
-    private PreviewCamera() {
-    }
+    private PreviewCamera() {}
 
     /**
      * Points {@code scene} at the middle of {@code root}'s subtree and pulls back far enough to
@@ -19,8 +18,9 @@ public final class PreviewCamera {
      * skin, which is the same shot.
      */
     public static void frame(Scene scene, ESObject root) {
-        float[] bounds = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE,
-                -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+        float[] bounds = {
+            Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE
+        };
         boolean[] seen = {false};
         root.forEachInSubtree(object -> {
             Vector3f p = object.transform().worldPosition();
@@ -35,9 +35,9 @@ public final class PreviewCamera {
         if (!seen[0]) {
             return;
         }
-        scene.setCenter(new Vector3f((bounds[0] + bounds[3]) / 2f,
-                (bounds[1] + bounds[4]) / 2f, (bounds[2] + bounds[5]) / 2f));
+        scene.setCenter(
+                new Vector3f((bounds[0] + bounds[3]) / 2f, (bounds[1] + bounds[4]) / 2f, (bounds[2] + bounds[5]) / 2f));
         float extent = Math.max(bounds[4] - bounds[1], Math.max(bounds[3] - bounds[0], bounds[5] - bounds[2]));
-        scene.setZoom(Math.max(1.5f, extent * 1.9f));   // headroom, not flush to the pane edges
+        scene.setZoom(Math.max(1.5f, extent * 1.9f)); // headroom, not flush to the pane edges
     }
 }

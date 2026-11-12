@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
@@ -25,19 +28,15 @@ import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.lang.management.ManagementFactory;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
-
-import java.lang.management.ManagementFactory;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The base every skeletal control shares — {@code SkeletalControlNode} (doc 36 §3.3) — and the
@@ -59,10 +58,17 @@ class SkeletalControlNodeTest {
     @Test
     void aFloatAlphaGoesThroughTheClampTableThenScaleBias() {
         // pin 0.5 → map [0,1] onto [0,2] = 1.0 → × 0.5 = 0.5 → clamp01 = 0.5
-        AnimGraphInstance instance = observing(opts("bone", "spine",
-                "pin.alpha", 0.5f,
-                "alphaScaleBiasClamp/mapRange", true, "alphaScaleBiasClamp/outRangeMax", 2f,
-                "alphaScaleBias/scale", 0.5f));
+        AnimGraphInstance instance = observing(opts(
+                "bone",
+                "spine",
+                "pin.alpha",
+                0.5f,
+                "alphaScaleBiasClamp/mapRange",
+                true,
+                "alphaScaleBiasClamp/outRangeMax",
+                2f,
+                "alphaScaleBias/scale",
+                0.5f));
         instance.update(0.1f);
         assertEquals(0.5f, control(instance).actualAlpha(instance), EPS);
     }
@@ -70,12 +76,10 @@ class SkeletalControlNodeTest {
     /** …and the final clamp is Unreal's: scale/bias can push past 1 and the alpha still tops out. */
     @Test
     void aFloatAlphaNeverLeavesZeroToOne() {
-        AnimGraphInstance instance = observing(opts("bone", "spine", "pin.alpha", 0.8f,
-                "alphaScaleBias/scale", 4f));
+        AnimGraphInstance instance = observing(opts("bone", "spine", "pin.alpha", 0.8f, "alphaScaleBias/scale", 4f));
         instance.update(0.1f);
         assertEquals(1f, control(instance).actualAlpha(instance), EPS);
-        AnimGraphInstance below = observing(opts("bone", "spine", "pin.alpha", 0.8f,
-                "alphaScaleBias/bias", -2f));
+        AnimGraphInstance below = observing(opts("bone", "spine", "pin.alpha", 0.8f, "alphaScaleBias/bias", -2f));
         below.update(0.1f);
         assertEquals(0f, control(below).actualAlpha(below), EPS);
     }
@@ -89,10 +93,17 @@ class SkeletalControlNodeTest {
         GB g = new GB(IRGraph.ANIMGRAPH);
         g.var("A", VarType.FLOAT, 1f);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
-        IRNode observe = g.add(NodeTypeIds.OBSERVE_BONE, opts("bone", "spine",
-                "alphaScaleBiasClamp/interpResult", true,
-                "alphaScaleBiasClamp/interpSpeedIncreasing", 4f,
-                "alphaScaleBiasClamp/interpSpeedDecreasing", 2f));
+        IRNode observe = g.add(
+                NodeTypeIds.OBSERVE_BONE,
+                opts(
+                        "bone",
+                        "spine",
+                        "alphaScaleBiasClamp/interpResult",
+                        true,
+                        "alphaScaleBiasClamp/interpSpeedIncreasing",
+                        4f,
+                        "alphaScaleBiasClamp/interpSpeedDecreasing",
+                        2f));
         IRNode player = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "a"));
         IRNode alpha = g.add(NodeTypeIds.VAR_GET, opts("var", "A"));
         g.wire(player, "pose", observe, "source");
@@ -119,10 +130,19 @@ class SkeletalControlNodeTest {
         GB g = new GB(IRGraph.ANIMGRAPH);
         g.var("On", VarType.BOOL, 1f);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
-        IRNode observe = g.add(NodeTypeIds.OBSERVE_BONE, opts("bone", "spine",
-                "alphaInputType", "Bool",
-                "alphaBoolBlend/blendInTime", 1f, "alphaBoolBlend/blendOutTime", 0.5f,
-                "alphaBoolBlend/blendOption", AlphaBlendOption.LINEAR.name()));
+        IRNode observe = g.add(
+                NodeTypeIds.OBSERVE_BONE,
+                opts(
+                        "bone",
+                        "spine",
+                        "alphaInputType",
+                        "Bool",
+                        "alphaBoolBlend/blendInTime",
+                        1f,
+                        "alphaBoolBlend/blendOutTime",
+                        0.5f,
+                        "alphaBoolBlend/blendOption",
+                        AlphaBlendOption.LINEAR.name()));
         IRNode player = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "a"));
         IRNode on = g.add(NodeTypeIds.VAR_GET, opts("var", "On"));
         g.wire(player, "pose", observe, "source");
@@ -131,7 +151,10 @@ class SkeletalControlNodeTest {
         AnimGraphInstance instance = instance(g.build());
 
         instance.update(0.1f);
-        assertEquals(1f, control(instance).actualAlpha(instance), EPS,
+        assertEquals(
+                1f,
+                control(instance).actualAlpha(instance),
+                EPS,
                 "a control that starts enabled starts at full strength, whatever its blend-in time");
         instance.setBool(instance.paramIndex("On"), false);
         instance.update(0.25f);
@@ -146,28 +169,43 @@ class SkeletalControlNodeTest {
     /** A Curve alpha reads the named curve off the pose flowing in, through the clamp table only. */
     @Test
     void aCurveAlphaReadsTheNamedCurveOffThePose() {
-        AnimGraphInstance instance = observing(opts("bone", "spine",
-                "alphaInputType", "Curve", "alphaCurveName", "FootIK"), clipWithCurve("a", "FootIK", 0.7f));
+        AnimGraphInstance instance = observing(
+                opts("bone", "spine", "alphaInputType", "Curve", "alphaCurveName", "FootIK"),
+                clipWithCurve("a", "FootIK", 0.7f));
         instance.update(0.1f);
         assertEquals(0.7f, control(instance).actualAlpha(instance), EPS, "the curve's value, same frame");
 
-        AnimGraphInstance clamped = observing(opts("bone", "spine",
-                "alphaInputType", "Curve", "alphaCurveName", "FootIK",
-                "alphaScaleBiasClamp/clampResult", true, "alphaScaleBiasClamp/clampMax", 0.5f,
-                // ⚠️ the outer scale/bias is NOT on the curve path (Update_AnyThread :94): a bias here must do nothing
-                "alphaScaleBias/bias", 0.2f), clipWithCurve("a", "FootIK", 0.7f));
+        AnimGraphInstance clamped = observing(
+                opts(
+                        "bone",
+                        "spine",
+                        "alphaInputType",
+                        "Curve",
+                        "alphaCurveName",
+                        "FootIK",
+                        "alphaScaleBiasClamp/clampResult",
+                        true,
+                        "alphaScaleBiasClamp/clampMax",
+                        0.5f,
+                        // ⚠️ the outer scale/bias is NOT on the curve path (Update_AnyThread :94): a bias here must do
+                        // nothing
+                        "alphaScaleBias/bias",
+                        0.2f),
+                clipWithCurve("a", "FootIK", 0.7f));
         clamped.update(0.1f);
         assertEquals(0.5f, control(clamped).actualAlpha(clamped), EPS, "clamped, and the outer bias ignored");
 
-        AnimGraphInstance unknown = observing(opts("bone", "spine",
-                "alphaInputType", "Curve", "alphaCurveName", "NoSuchCurve"), clipWithCurve("a", "FootIK", 0.7f));
+        AnimGraphInstance unknown = observing(
+                opts("bone", "spine", "alphaInputType", "Curve", "alphaCurveName", "NoSuchCurve"),
+                clipWithCurve("a", "FootIK", 0.7f));
         unknown.update(0.1f);
         assertEquals(0f, control(unknown).actualAlpha(unknown), EPS, "a curve nothing produces reads 0");
 
         // ⚠️ The curve path has no clamp of its own unless asked (Float's outer scale/bias clamps, this
         // does not), so the final clamp01 is the only thing between an animator's 1.5 and a weight of 1.5
-        AnimGraphInstance over = observing(opts("bone", "spine",
-                "alphaInputType", "Curve", "alphaCurveName", "FootIK"), clipWithCurve("a", "FootIK", 1.5f));
+        AnimGraphInstance over = observing(
+                opts("bone", "spine", "alphaInputType", "Curve", "alphaCurveName", "FootIK"),
+                clipWithCurve("a", "FootIK", 1.5f));
         over.update(0.1f);
         assertEquals(1f, control(over).actualAlpha(over), EPS, "a curve past 1 is a weight of 1");
     }
@@ -198,10 +236,23 @@ class SkeletalControlNodeTest {
     }
 
     private static Map<String, Object> handOver() {
-        return opts("bone", "spine", "alphaInputType", "Curve", "alphaCurveName", "DisableFootIK",
-                "alphaScaleBiasClamp/scale", -1f, "alphaScaleBiasClamp/bias", 1f,
-                "alphaScaleBiasClamp/clampResult", true,
-                "alphaScaleBiasClamp/clampMin", 0f, "alphaScaleBiasClamp/clampMax", 1f);
+        return opts(
+                "bone",
+                "spine",
+                "alphaInputType",
+                "Curve",
+                "alphaCurveName",
+                "DisableFootIK",
+                "alphaScaleBiasClamp/scale",
+                -1f,
+                "alphaScaleBiasClamp/bias",
+                1f,
+                "alphaScaleBiasClamp/clampResult",
+                true,
+                "alphaScaleBiasClamp/clampMin",
+                0f,
+                "alphaScaleBiasClamp/clampMax",
+                1f);
     }
 
     /** The LOD threshold gates the control by the instance's size tier; −1 is every tier. */
@@ -242,9 +293,11 @@ class SkeletalControlNodeTest {
     void observeBoneReadsTheBoneInEachSpace() {
         Vector3f v = new Vector3f();
         // component space: root (0,1,0) then spine's local (0,0.5,0) → (0,1.5,0)
-        assertVector(0f, 1.5f, 0f, observe(BoneControlSpace.ComponentSpace, false).translation(v));
+        assertVector(
+                0f, 1.5f, 0f, observe(BoneControlSpace.ComponentSpace, false).translation(v));
         // parent bone space: the local transform the animation authored
-        assertVector(0f, 0.5f, 0f, observe(BoneControlSpace.ParentBoneSpace, false).translation(v));
+        assertVector(
+                0f, 0.5f, 0f, observe(BoneControlSpace.ParentBoneSpace, false).translation(v));
         // bone space: the bone relative to itself
         assertVector(0f, 0f, 0f, observe(BoneControlSpace.BoneSpace, false).translation(v));
         // world space: through the rig's world matrix
@@ -299,7 +352,8 @@ class SkeletalControlNodeTest {
         ModelPose model = new ModelPose(rig.jointCount());
         model.computeFrom(rig, out);
         assertVector(0.7f, 1.5f, 0f, model.matrix(2).getTranslation(new Vector3f()), "the arm followed the spine");
-        assertVector(0.2f, 1.5f, 0f, model.matrix(3).getTranslation(new Vector3f()), "the hand is where it was written");
+        assertVector(
+                0.2f, 1.5f, 0f, model.matrix(3).getTranslation(new Vector3f()), "the hand is where it was written");
     }
 
     /**
@@ -396,11 +450,14 @@ class SkeletalControlNodeTest {
     @Test
     void aFrameOfControlsAllocatesNothing() {
         com.sun.management.ThreadMXBean threads = threadBean();
-        Assumptions.assumeTrue(threads != null && threads.isThreadAllocatedMemoryEnabled(),
+        Assumptions.assumeTrue(
+                threads != null && threads.isThreadAllocatedMemoryEnabled(),
                 "this JVM cannot measure per-thread allocation");
         Skeleton rig = rig();
         LocalPose animated = animated(rig);
-        Harness with = new Harness(rig, animated,
+        Harness with = new Harness(
+                rig,
+                animated,
                 nudging(0.5f, new Write(1, 1f, 1.5f, 0f), new Write(2, 2f, 1.8f, 0f)),
                 observing(BoneControlSpace.WorldSpace, true));
         Harness without = new Harness(rig, animated);
@@ -408,7 +465,8 @@ class SkeletalControlNodeTest {
         long baseline = measure(threads, id, without);
         long controls = measure(threads, id, with);
         long extra = controls - baseline;
-        System.out.printf("[skeletal control] two controls: %d bytes/1000 frames over a baseline of %d%n", extra, baseline);
+        System.out.printf(
+                "[skeletal control] two controls: %d bytes/1000 frames over a baseline of %d%n", extra, baseline);
         // ⚠️ Tighter than AnimDynamicsCostTest's 64 kB, because the baseline is subtracted here: what is
         // left is the controls alone, and a single boxed float or iterator per frame is 16–32 kB
         assertTrue(extra < 8_000, "a thousand frames allocated " + extra + " bytes over the baseline");
@@ -454,7 +512,8 @@ class SkeletalControlNodeTest {
     private static AnimGraphInstance instance(IRGraph ir, Clip clip) {
         CompileResult result = AnimGraphCompiler.compile(ir);
         assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
-        return AnimGraphBinding.bind(result.graph(), skeleton3(), resolver(clip)).newInstance();
+        return AnimGraphBinding.bind(result.graph(), skeleton3(), resolver(clip))
+                .newInstance();
     }
 
     private static ObserveBoneNode control(AnimGraphInstance instance) {
@@ -464,12 +523,19 @@ class SkeletalControlNodeTest {
     }
 
     private static Clip clipWithCurve(String name, String curveName, float value) {
-        return new Clip(name, 1f, true,
-                new Track[]{new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                        new float[]{0f, 1f}, new float[]{1, 0, 0, 1, 0, 0})},
+        return new Clip(
+                name,
+                1f,
+                true,
+                new Track[] {
+                    new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                        1, 0, 0, 1, 0, 0
+                    })
+                },
                 Clip.NO_NOTIFIES,
-                new ClipCurve[]{new ClipCurve(curveName, Interpolation.LINEAR,
-                        new float[]{0f, 1f}, new float[]{value, value})},
+                new ClipCurve[] {
+                    new ClipCurve(curveName, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {value, value})
+                },
                 null);
     }
 
@@ -522,8 +588,12 @@ class SkeletalControlNodeTest {
             ObserveBoneSettings settings = new ObserveBoneSettings();
             settings.displaySpace = space;
             settings.relativeToRefPose = relative;
-            return new ObserveBoneNode(new SkeletalControlNode.Links(source, new SkeletalControlAlpha(),
-                    ValuePin.constant(1f), ValuePin.constant(1f)), "spine", settings, slot);
+            return new ObserveBoneNode(
+                    new SkeletalControlNode.Links(
+                            source, new SkeletalControlAlpha(), ValuePin.constant(1f), ValuePin.constant(1f)),
+                    "spine",
+                    settings,
+                    slot);
         };
     }
 
@@ -577,8 +647,7 @@ class SkeletalControlNodeTest {
         }
 
         @Override
-        protected void initializeBoneReferences(Skeleton skeleton, State state) {
-        }
+        protected void initializeBoneReferences(Skeleton skeleton, State state) {}
 
         @Override
         protected boolean isValidToEvaluate(Skeleton skeleton, State state) {
@@ -586,8 +655,13 @@ class SkeletalControlNodeTest {
         }
 
         @Override
-        protected void evaluateSkeletalControl(AnimGraphInstance instance, Skeleton skeleton, State state,
-                                               ModelPose model, LocalPose local, BoneTransforms out) {
+        protected void evaluateSkeletalControl(
+                AnimGraphInstance instance,
+                Skeleton skeleton,
+                State state,
+                ModelPose model,
+                LocalPose local,
+                BoneTransforms out) {
             solves++;
             // by index: a List.of iterator is an allocation, and this node is what the zero-allocation test measures
             for (int i = 0; i < writes.size(); i++) {
@@ -622,10 +696,17 @@ class SkeletalControlNodeTest {
                 chain = control;
             }
             CompiledAnimGraph graph = new CompiledAnimGraph(
-                    Map.of(CompiledAnimGraph.MAIN_ROOT, new OutputPoseNode(chain, -1)), Map.of(), new String[0],
-                    new ParameterTable(new String[0], new VarType[0], new float[0]), new String[0],
-                    new BlendProfileSlot[0], new CachedPoseDef[0], makers.length, 0,
-                    CompiledAnimGraph.DebugInfo.NONE, RootMotionMode.DEFAULT);
+                    Map.of(CompiledAnimGraph.MAIN_ROOT, new OutputPoseNode(chain, -1)),
+                    Map.of(),
+                    new String[0],
+                    new ParameterTable(new String[0], new VarType[0], new float[0]),
+                    new String[0],
+                    new BlendProfileSlot[0],
+                    new CachedPoseDef[0],
+                    makers.length,
+                    0,
+                    CompiledAnimGraph.DebugInfo.NONE,
+                    RootMotionMode.DEFAULT);
             instance = AnimGraphBinding.bind(graph, rig, name -> null).newInstance();
             out = new LocalPose(rig.jointCount());
         }

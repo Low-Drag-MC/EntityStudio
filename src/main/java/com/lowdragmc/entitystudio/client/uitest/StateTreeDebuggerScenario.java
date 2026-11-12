@@ -23,6 +23,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.List;
 import net.minecraft.client.CameraType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -34,15 +35,16 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
-
 /**
  * <b>The state tree debugger on the wither queen</b> (doc 55): her tree opened in the debugger window, read only, her Dormant
  * state ringed as she sleeps and her run on the timeline; a breakpoint on her entrance freezing the world as she wakes, the
  * window looking at it — the state selected, the tick's events — and Resume letting her go on; and the timeline looked back
  * along to where she slept.
  */
-@LDLRegisterClient(name = "es_state_tree_debugger", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_state_tree_debugger",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class StateTreeDebuggerScenario implements UIScenario {
 
@@ -53,7 +55,9 @@ public class StateTreeDebuggerScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "world", "ai", "debugger").guiScale(2).scenarioTimeoutMs(300_000)
+        options.tags("entitystudio", "world", "ai", "debugger")
+                .guiScale(2)
+                .scenarioTimeoutMs(300_000)
                 .settleAfterAssertions(false);
     }
 
@@ -63,8 +67,11 @@ public class StateTreeDebuggerScenario implements UIScenario {
         EsUiTest.restorePlayerOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
-        s.settleMs(1500).step("build the boss", ctx -> ctx.put(BUILT,
-                AresWitherQueenBoss.install().prefabRef().toString()));
+        s.settleMs(1500)
+                .step(
+                        "build the boss",
+                        ctx -> ctx.put(
+                                BUILT, AresWitherQueenBoss.install().prefabRef().toString()));
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
         EsUiTest.clearSubjects(s);
         s.teardown("close any debugger window", ctx -> DebuggerWindow.closeAll());
@@ -108,8 +115,7 @@ public class StateTreeDebuggerScenario implements UIScenario {
             StateTreeComponent tree = boss == null ? null : ESEntityRuntime.find(boss, StateTreeComponent.class);
             return tree != null && tree.getActiveStateNames().contains(AresWitherQueenBoss.DORMANT);
         });
-        s.timeoutMs(10_000).waitUntil("her copy on this client, her tree on it",
-                ctx -> clientTree(ctx) != null);
+        s.timeoutMs(10_000).waitUntil("her copy on this client, her tree on it", ctx -> clientTree(ctx) != null);
 
         // ---- her tree in the debugger ---------------------------------------------------------------------
         s.step("open the debugger window, as big as the game's", ctx -> {
@@ -117,17 +123,25 @@ public class StateTreeDebuggerScenario implements UIScenario {
             DebuggerWindow.openDebuggers().getFirst().toggleMaximized();
         });
         EsUiTest.openInDebugger(s, "her state tree", StateTreeDebuggerScenario::clientTree);
-        s.timeoutMs(20_000).waitUntil("⭐ her tree opened read only in the state tree editor, Dormant ringed, recording",
-                ctx -> {
+        s.timeoutMs(20_000)
+                .waitUntil("⭐ her tree opened read only in the state tree editor, Dormant ringed, recording", ctx -> {
                     StateTreeDebugSection section = section(ctx);
                     StateTreeEditorView editor = section == null ? null : section.editorForTests();
                     StateTreeEditorState dormant = state(section, AresWitherQueenBoss.DORMANT);
-                    StateTreeDebugSnapshot latest = section == null ? null : section.history().latest();
-                    return editor != null && !editor.document().writable && dormant != null
-                            && section.isStateActive(dormant.id) && latest != null && latest.since() >= 0;
+                    StateTreeDebugSnapshot latest =
+                            section == null ? null : section.history().latest();
+                    return editor != null
+                            && !editor.document().writable
+                            && dormant != null
+                            && section.isStateActive(dormant.id)
+                            && latest != null
+                            && latest.since() >= 0;
                 });
-        s.timeoutMs(10_000).waitUntil("⭐ her run on the timeline: a window of the states she is in",
-                ctx -> section(ctx) != null && !section(ctx).history().windows().isEmpty());
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "⭐ her run on the timeline: a window of the states she is in",
+                        ctx -> section(ctx) != null
+                                && !section(ctx).history().windows().isEmpty());
         s.settleMs(600).screenshotSurface("10_dormant_lit", ctx -> window().surface());
         s.timeoutMs(5_000).waitUntil("the tab's layout holds", ctx -> {
             var problems = window().layoutProblemsForTests(address(ctx));
@@ -153,15 +167,22 @@ public class StateTreeDebuggerScenario implements UIScenario {
             float yaw = (float) Math.toDegrees(Math.atan2(-(boss.getX() - x), boss.getZ() - z));
             sc.player().connection.teleport(x, y, z, yaw, 10f);
         });
-        s.timeoutMs(30_000).waitUntilServer("⭐ she wakes into her Intro, and the world freezes there",
-                sc -> sc.server().tickRateManager().isFrozen());
+        s.timeoutMs(30_000).waitUntilServer("⭐ she wakes into her Intro, and the world freezes there", sc -> sc.server()
+                .tickRateManager()
+                .isFrozen());
         s.timeoutMs(10_000).waitUntil("⭐ the window looks at it: stopped, the moment of it, Intro selected", ctx -> {
             StateTreeDebugSection section = section(ctx);
-            StateTreeDebugSnapshot latest = section == null ? null : section.history().latest();
+            StateTreeDebugSnapshot latest =
+                    section == null ? null : section.history().latest();
             StateTreeEditorView editor = section == null ? null : section.editorForTests();
             StateTreeEditorState intro = state(section, AresWitherQueenBoss.INTRO_STATE);
-            return latest != null && latest.hitSeq() != 0 && latest.frozen() && !section.live() && editor != null
-                    && intro != null && editor.document().selectedStates().contains(intro)
+            return latest != null
+                    && latest.hitSeq() != 0
+                    && latest.frozen()
+                    && !section.live()
+                    && editor != null
+                    && intro != null
+                    && editor.document().selectedStates().contains(intro)
                     && section.isStateActive(intro.id);
         });
         s.timeoutMs(5_000).waitUntil("⭐ and the tick's events, the breakpoint's among them", ctx -> {
@@ -170,49 +191,73 @@ public class StateTreeDebuggerScenario implements UIScenario {
             ctx.log(outline);
             return rows != null && rows.find(section(ctx).history().latest().hitSeq()) != null;
         });
-        s.timeoutMs(5_000).waitUntil("⭐ nothing missed on the way, the screenshot's pause among it: Dormant's window runs "
-                + "to her entrance", ctx -> {
-            StateTreeDebugHistory history = section(ctx).history();
-            List<StateTreeDebugHistory.Window> windows = history.windows();
-            ctx.log("windows " + windows.stream().map(w -> w.path() + " " + w.start() + ".." + w.end()).toList()
-                    + " gaps " + history.gaps());
-            for (int i = 0; i + 1 < windows.size(); i++) {
-                if (windows.get(i).path().endsWith(AresWitherQueenBoss.DORMANT)
-                        && windows.get(i + 1).path().endsWith(AresWitherQueenBoss.INTRO_STATE)) {
-                    return history.gaps().isEmpty() && windows.get(i).end() == windows.get(i + 1).start();
-                }
-            }
-            return false;
-        });
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "⭐ nothing missed on the way, the screenshot's pause among it: Dormant's window runs "
+                                + "to her entrance",
+                        ctx -> {
+                            StateTreeDebugHistory history = section(ctx).history();
+                            List<StateTreeDebugHistory.Window> windows = history.windows();
+                            ctx.log("windows "
+                                    + windows.stream()
+                                            .map(w -> w.path() + " " + w.start() + ".." + w.end())
+                                            .toList() + " gaps " + history.gaps());
+                            for (int i = 0; i + 1 < windows.size(); i++) {
+                                if (windows.get(i).path().endsWith(AresWitherQueenBoss.DORMANT)
+                                        && windows.get(i + 1).path().endsWith(AresWitherQueenBoss.INTRO_STATE)) {
+                                    return history.gaps().isEmpty()
+                                            && windows.get(i).end()
+                                                    == windows.get(i + 1).start();
+                                }
+                            }
+                            return false;
+                        });
         s.settleMs(600).screenshotSurface("20_stopped_at_her_entrance", ctx -> window().surface());
         s.step("⭐ Step: a tick on", ctx -> {
-            UIElement step = section(ctx).selectId("es_st_debugger_step").findFirst().orElse(null);
+            UIElement step =
+                    section(ctx).selectId("es_st_debugger_step").findFirst().orElse(null);
             ctx.require("the Step button", step != null);
             ctx.input(window()).moveTo(step).mouseDown(0).mouseUp(0);
         });
         s.timeoutMs(10_000).waitUntil("⭐ a tick on, still waiting — Resume and Step still there to press", ctx -> {
             StateTreeDebugSnapshot latest = section(ctx).history().latest();
-            UIElement banner = section(ctx).selectId("es_st_debugger_breakpoint").findFirst().orElse(null);
+            UIElement banner = section(ctx)
+                    .selectId("es_st_debugger_breakpoint")
+                    .findFirst()
+                    .orElse(null);
             return latest != null && latest.hitSeq() == 0 && latest.frozen() && banner != null && banner.isDisplayed();
         });
-        s.timeoutMs(5_000).waitUntilServer("the world frozen again after the step", sc -> sc.server().tickRateManager()
+        s.timeoutMs(5_000).waitUntilServer("the world frozen again after the step", sc -> sc.server()
+                .tickRateManager()
                 .isFrozen());
         s.step("⭐ Resume", ctx -> {
-            UIElement resume = section(ctx).selectId("es_st_debugger_resume").findFirst().orElse(null);
+            UIElement resume =
+                    section(ctx).selectId("es_st_debugger_resume").findFirst().orElse(null);
             ctx.require("the Resume button", resume != null);
             ctx.input(window()).moveTo(resume).mouseDown(0).mouseUp(0);
         });
-        s.timeoutMs(10_000).waitUntilServer("⭐ the world goes on", sc -> !sc.server().tickRateManager().isFrozen());
+        s.timeoutMs(10_000).waitUntilServer("⭐ the world goes on", sc -> !sc.server()
+                .tickRateManager()
+                .isFrozen());
         s.timeoutMs(10_000).waitUntil("and the window says it is no longer stopped", ctx -> {
             StateTreeDebugSnapshot latest = section(ctx).history().latest();
-            UIElement banner = section(ctx).selectId("es_st_debugger_breakpoint").findFirst().orElse(null);
-            return latest != null && latest.hitSeq() == 0 && !latest.frozen() && banner != null && !banner.isDisplayed();
+            UIElement banner = section(ctx)
+                    .selectId("es_st_debugger_breakpoint")
+                    .findFirst()
+                    .orElse(null);
+            return latest != null
+                    && latest.hitSeq() == 0
+                    && !latest.frozen()
+                    && banner != null
+                    && !banner.isDisplayed();
         });
 
         // ---- looked back along the timeline ---------------------------------------------------------------------
         s.step("⭐ back a state change at a time, to where she slept", ctx -> {
             StateTreeDebugSection section = section(ctx);
-            UIElement back = section.selectId("es_st_debugger_previous_change").findFirst().orElse(null);
+            UIElement back = section.selectId("es_st_debugger_previous_change")
+                    .findFirst()
+                    .orElse(null);
             ctx.require("the Previous State Change button", back != null);
             for (int i = 0; i < 6; i++) {
                 ctx.input(window()).moveTo(back).mouseDown(0).mouseUp(0);
@@ -225,13 +270,16 @@ public class StateTreeDebuggerScenario implements UIScenario {
         });
         s.settleMs(600).screenshotSurface("30_looked_back", ctx -> window().surface());
         s.step("live again", ctx -> {
-            UIElement live = section(ctx).selectId("es_st_debugger_live").findFirst().orElse(null);
+            UIElement live =
+                    section(ctx).selectId("es_st_debugger_live").findFirst().orElse(null);
             ctx.require("the Live button", live != null);
             ctx.input(window()).moveTo(live).mouseDown(0).mouseUp(0);
         });
-        s.timeoutMs(5_000).waitUntil("following the run again", ctx -> section(ctx).live());
+        s.timeoutMs(5_000)
+                .waitUntil("following the run again", ctx -> section(ctx).live());
 
-        // ---- nothing recorded: her tree stopped, the recording forgotten ------------------------------------------------
+        // ---- nothing recorded: her tree stopped, the recording forgotten
+        // ------------------------------------------------
         s.server("her tree stopped, so nothing more comes to record", sc -> {
             Entity boss = boss(sc);
             StateTreeComponent tree = boss == null ? null : ESEntityRuntime.find(boss, StateTreeComponent.class);
@@ -246,23 +294,31 @@ public class StateTreeDebuggerScenario implements UIScenario {
             return latest != null && latest.active().isEmpty();
         });
         s.step("Clear", ctx -> {
-            UIElement clear = section(ctx).selectId("es_st_debugger_clear").findFirst().orElse(null);
+            UIElement clear =
+                    section(ctx).selectId("es_st_debugger_clear").findFirst().orElse(null);
             ctx.require("the Clear button", clear != null);
             ctx.input(window()).moveTo(clear).mouseDown(0).mouseUp(0);
         });
         s.timeoutMs(5_000).waitUntil("⭐ said once, in the events: nothing recorded — no tick over it", ctx -> {
             StateTreeDebugSection section = section(ctx);
-            UIElement tick = section.selectId("es_st_debugger_events_tick").findFirst().orElse(null);
-            UIElement empty = section.selectId("es_st_debugger_events_empty").findFirst().orElse(null);
+            UIElement tick =
+                    section.selectId("es_st_debugger_events_tick").findFirst().orElse(null);
+            UIElement empty =
+                    section.selectId("es_st_debugger_events_empty").findFirst().orElse(null);
             String said = empty instanceof Label label ? label.getText().getString() : "";
-            ctx.log("events say '" + said + "', the tick line shown " + (tick != null && tick.isDisplayed())
-                    + ", " + section.history().events().size() + " events recorded");
-            return section.history().spans().isEmpty() && tick != null && !tick.isDisplayed() && empty != null
-                    && empty.isDisplayed() && said.equals(Component.translatable(
-                    "es.state_tree.debugger.nothing_recorded").getString());
+            ctx.log("events say '" + said + "', the tick line shown " + (tick != null && tick.isDisplayed()) + ", "
+                    + section.history().events().size() + " events recorded");
+            return section.history().spans().isEmpty()
+                    && tick != null
+                    && !tick.isDisplayed()
+                    && empty != null
+                    && empty.isDisplayed()
+                    && said.equals(Component.translatable("es.state_tree.debugger.nothing_recorded")
+                            .getString());
         });
         s.step("the mouse off the button, its tooltip not over the bar", ctx -> {
-            UIElement events = section(ctx).selectId("es_st_debugger_events").findFirst().orElse(null);
+            UIElement events =
+                    section(ctx).selectId("es_st_debugger_events").findFirst().orElse(null);
             ctx.require("the events", events != null);
             ctx.input(window()).moveTo(events);
         });
@@ -330,5 +386,4 @@ public class StateTreeDebuggerScenario implements UIScenario {
         StateTreeComponent tree = boss == null ? null : ESEntityRuntime.find(boss, StateTreeComponent.class);
         return tree == null ? null : tree.instanceData().trace();
     }
-
 }

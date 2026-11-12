@@ -23,8 +23,7 @@ import net.minecraft.resources.ResourceLocation;
  */
 public final class MovePayloads {
 
-    private MovePayloads() {
-    }
+    private MovePayloads() {}
 
     /**
      * A ceiling on one message.
@@ -40,12 +39,12 @@ public final class MovePayloads {
     /** Client to server: the last few ticks of input, plus where the client thinks it ended up. */
     public record Input(byte[] message) implements CustomPacketPayload {
 
-        public static final Type<Input> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "move_input"));
+        public static final Type<Input> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "move_input"));
 
-        public static final StreamCodec<RegistryFriendlyByteBuf, Input> STREAM_CODEC =
-                StreamCodec.of((buf, payload) -> writeMessage(buf, payload.message),
-                        buf -> new Input(readMessage(buf, "movement input")));
+        public static final StreamCodec<RegistryFriendlyByteBuf, Input> STREAM_CODEC = StreamCodec.of(
+                (buf, payload) -> writeMessage(buf, payload.message),
+                buf -> new Input(readMessage(buf, "movement input")));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -56,12 +55,12 @@ public final class MovePayloads {
     /** Server to the driving client, and only on disagreement: {@link MoveCorrection}. */
     public record Correction(byte[] message) implements CustomPacketPayload {
 
-        public static final Type<Correction> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "move_correction"));
+        public static final Type<Correction> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "move_correction"));
 
-        public static final StreamCodec<RegistryFriendlyByteBuf, Correction> STREAM_CODEC =
-                StreamCodec.of((buf, payload) -> writeMessage(buf, payload.message),
-                        buf -> new Correction(readMessage(buf, "movement correction")));
+        public static final StreamCodec<RegistryFriendlyByteBuf, Correction> STREAM_CODEC = StreamCodec.of(
+                (buf, payload) -> writeMessage(buf, payload.message),
+                buf -> new Correction(readMessage(buf, "movement correction")));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -76,12 +75,12 @@ public final class MovePayloads {
      */
     public record FrameState(byte[] message) implements CustomPacketPayload {
 
-        public static final Type<FrameState> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "move_frame_state"));
+        public static final Type<FrameState> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "move_frame_state"));
 
-        public static final StreamCodec<RegistryFriendlyByteBuf, FrameState> STREAM_CODEC =
-                StreamCodec.of((buf, payload) -> writeMessage(buf, payload.message),
-                        buf -> new FrameState(readMessage(buf, "movement frame state")));
+        public static final StreamCodec<RegistryFriendlyByteBuf, FrameState> STREAM_CODEC = StreamCodec.of(
+                (buf, payload) -> writeMessage(buf, payload.message),
+                buf -> new FrameState(readMessage(buf, "movement frame state")));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -96,12 +95,12 @@ public final class MovePayloads {
      */
     public record Scheduled(byte[] message) implements CustomPacketPayload {
 
-        public static final Type<Scheduled> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "move_scheduled"));
+        public static final Type<Scheduled> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "move_scheduled"));
 
-        public static final StreamCodec<RegistryFriendlyByteBuf, Scheduled> STREAM_CODEC =
-                StreamCodec.of((buf, payload) -> writeMessage(buf, payload.message),
-                        buf -> new Scheduled(readMessage(buf, "scheduled movement")));
+        public static final StreamCodec<RegistryFriendlyByteBuf, Scheduled> STREAM_CODEC = StreamCodec.of(
+                (buf, payload) -> writeMessage(buf, payload.message),
+                buf -> new Scheduled(readMessage(buf, "scheduled movement")));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -117,8 +116,8 @@ public final class MovePayloads {
     private static byte[] readMessage(RegistryFriendlyByteBuf buf, String what) {
         int length = buf.readVarInt();
         if (length < 0 || length > MAX_MESSAGE) {
-            throw new IllegalArgumentException(what + " message of " + length
-                    + " bytes, which is beyond anything this could legitimately be");
+            throw new IllegalArgumentException(
+                    what + " message of " + length + " bytes, which is beyond anything this could legitimately be");
         }
         byte[] message = new byte[length];
         buf.readBytes(message);

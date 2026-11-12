@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
@@ -22,14 +24,11 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /** EntityStudio on MineBox3D (doc 56 §16, §19): its collision volumes in the level's own physics world. */
 @GameTestHolder(EntityStudio.MODID)
 public final class MineBox3DGameTest {
 
-    private MineBox3DGameTest() {
-    }
+    private MineBox3DGameTest() {}
 
     /**
      * ⭐ <b>A hurt box is a sensor in the level's physics</b>: a box falling onto it goes through, where one falling
@@ -48,7 +47,9 @@ public final class MineBox3DGameTest {
         }
         CollisionChannels.bootstrap();
         long hurt = MineBox3DBackend.nativeBits(CollisionChannels.bit(CollisionChannels.HURT_ID));
-        assertTrue(helper, "a hurt box has a category of its own, not terrain's or the proxies'",
+        assertTrue(
+                helper,
+                "a hurt box has a category of its own, not terrain's or the proxies'",
                 hurt != 0 && (hurt & (CollisionCategories.TERRAIN | CollisionCategories.ENTITY)) == 0);
 
         LevelPhysics physics = LevelPhysics.of(helper.getLevel());
@@ -60,11 +61,19 @@ public final class MineBox3DGameTest {
         volume.setTransform(at.x, at.y, at.z, new Quaternionf());
 
         CastResult hit = new CastResult();
-        assertTrue(helper, "MineBox3D asking for terrain does not meet it", !physics.world().castRayClosest(
-                at.x - 3, at.y, at.z, 6, 0, 0, QueryFilter.only(CollisionCategories.TERRAIN), hit));
-        assertTrue(helper, "asking in its category does, and it is a kinematic sensor",
+        assertTrue(
+                helper,
+                "MineBox3D asking for terrain does not meet it",
+                !physics.world()
+                        .castRayClosest(
+                                at.x - 3, at.y, at.z, 6, 0, 0, QueryFilter.only(CollisionCategories.TERRAIN), hit));
+        assertTrue(
+                helper,
+                "asking in its category does, and it is a kinematic sensor",
                 physics.world().castRayClosest(at.x - 3, at.y, at.z, 6, 0, 0, QueryFilter.only(hurt), hit)
-                        && hit.shape() != null && hit.shape().isSensor() && hit.body().type() == BodyType.KINEMATIC);
+                        && hit.shape() != null
+                        && hit.shape().isSensor()
+                        && hit.body().type() == BodyType.KINEMATIC);
 
         Body solid = physics.createBody(new BodyDef().position(at.x + 3, at.y, at.z));
         solid.createShape(new ShapeDef(), Geometry.Box.of(0.5f, 0.5f, 0.5f));
@@ -73,9 +82,13 @@ public final class MineBox3DGameTest {
         helper.runAfterDelay(30, () -> {
             try {
                 Vector3d p = new Vector3d();
-                assertTrue(helper, "the box over the solid one rests on it: " + ontoSolid.position(p).y,
+                assertTrue(
+                        helper,
+                        "the box over the solid one rests on it: " + ontoSolid.position(p).y,
                         ontoSolid.position(p).y > at.y + 0.5);
-                assertTrue(helper, "the box over the hurt box fell through it: " + throughVolume.position(p).y,
+                assertTrue(
+                        helper,
+                        "the box over the hurt box fell through it: " + throughVolume.position(p).y,
                         throughVolume.position(p).y < at.y - 1);
             } finally {
                 volume.close();
@@ -109,7 +122,8 @@ public final class MineBox3DGameTest {
         volume.setTransform(at.x, at.y, at.z, upright);
         helper.runAfterDelay(1, () -> {
             volume.setTransform(at.x + 0.3, at.y, at.z, upright);
-            closingIfNot(volume, () -> assertMetAsleep(helper, physics, hurt, at, at.x - 0.2, "made, stepped and moved"));
+            closingIfNot(
+                    volume, () -> assertMetAsleep(helper, physics, hurt, at, at.x - 0.2, "made, stepped and moved"));
         });
         helper.runAfterDelay(2, () -> volume.setEnabled(false));
         helper.runAfterDelay(3, () -> {
@@ -127,10 +141,12 @@ public final class MineBox3DGameTest {
         });
     }
 
-    private static void assertMetAsleep(GameTestHelper helper, LevelPhysics physics, long category, Vec3 at, double surfaceX,
-                                        String after) {
+    private static void assertMetAsleep(
+            GameTestHelper helper, LevelPhysics physics, long category, Vec3 at, double surfaceX, String after) {
         CastResult hit = new CastResult();
-        assertTrue(helper, after + ": met where it was last put",
+        assertTrue(
+                helper,
+                after + ": met where it was last put",
                 physics.world().castRayClosest(at.x - 3, at.y, at.z, 6, 0, 0, QueryFilter.only(category), hit)
                         && Math.abs(hit.x() - surfaceX) < 1.0E-3);
         assertTrue(helper, after + ": asleep", !hit.body().isAwake());

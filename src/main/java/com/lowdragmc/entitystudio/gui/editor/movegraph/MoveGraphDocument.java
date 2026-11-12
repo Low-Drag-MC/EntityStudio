@@ -13,12 +13,11 @@ import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveResultEditorNod
 import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
 import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * <b>Building a movement graph from code</b> — the same document the editor edits, without one.
@@ -115,8 +114,8 @@ public class MoveGraphDocument {
      */
     public MoveGraphDocument declare(Var variable) {
         declared.add(variable);
-        graph.graphModel.createVariable(variable.name(), EsTypeHandles.forVarType(variable.type()),
-                variable.defaultValue(), null);
+        graph.graphModel.createVariable(
+                variable.name(), EsTypeHandles.forVarType(variable.type()), variable.defaultValue(), null);
         return this;
     }
 
@@ -129,8 +128,7 @@ public class MoveGraphDocument {
      */
     private MoveGraphDocument setting(String option, Object value) {
         GraphAuthoring.setOption(
-                GraphAuthoring.require(graph.graphModel, MoveResultEditorNodes.Proposed.class),
-                option, value);
+                GraphAuthoring.require(graph.graphModel, MoveResultEditorNodes.Proposed.class), option, value);
         return this;
     }
 
@@ -178,7 +176,8 @@ public class MoveGraphDocument {
         declared.stream().filter(variable -> !state.contains(variable.name())).forEach(ordered::add);
         declared.stream().filter(variable -> state.contains(variable.name())).forEach(ordered::add);
         int stateVariables = (int) declared.stream()
-                .filter(variable -> state.contains(variable.name())).count();
+                .filter(variable -> state.contains(variable.name()))
+                .count();
         return MoveGraphCompiler.compile(ref, ir, tableOf(ordered), stateVariables, report);
     }
 

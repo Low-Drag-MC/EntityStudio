@@ -27,9 +27,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -43,6 +40,8 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The import dialog</b>: what a model file holds, a tick for each asset, and whether it comes in
@@ -61,7 +60,8 @@ public final class ModelImportDialog {
 
     /** The two ways a file comes in — see {@link ModelImport}. */
     public enum Mode {
-        SOURCE, ASSETS
+        SOURCE,
+        ASSETS
     }
 
     /**
@@ -76,10 +76,13 @@ public final class ModelImportDialog {
      *                  of that kind and nothing else: no choice of mode, no other kind's assets, no
      *                  setting that does not reach that kind. Null for the whole choice
      */
-    public record Request(Mode mode, File folder, @Nullable ImportSelection preselect,
-                          @Nullable BiConsumer<String, SourceModel> addSource, @Nullable Runnable onDone,
-                          @Nullable ImportedKind only) {
-    }
+    public record Request(
+            Mode mode,
+            File folder,
+            @Nullable ImportSelection preselect,
+            @Nullable BiConsumer<String, SourceModel> addSource,
+            @Nullable Runnable onDone,
+            @Nullable ImportedKind only) {}
 
     private final File file;
     private final Request request;
@@ -88,6 +91,7 @@ public final class ModelImportDialog {
     /** The library's source of this same file, which a source import can write over. */
     @Nullable
     private final Map.Entry<IResourcePath, SourceModel> existing;
+
     private final Dialog dialog = new Dialog();
     private final Inspector inspector = new Inspector();
     private Mode mode;
@@ -95,6 +99,7 @@ public final class ModelImportDialog {
     private ModelImport.OnConflict onConflict = ModelImport.OnConflict.KEEP_BOTH;
     /** Whether the folder is made a provider of each type written into it; off unless the author asks. */
     private boolean listFolder;
+
     private ImportSettings settings;
     /** Set by a change that alters which rows exist; they are rebuilt on the next tick. */
     private boolean rebuild;
@@ -152,8 +157,16 @@ public final class ModelImportDialog {
      * looking — and the dialog offers nothing else.
      */
     public static <T> void importInto(ResourceImportContext<T> context, ImportedKind kind) {
-        open(context.getOwner(), context.getFile(), new Request(Mode.ASSETS, folderOf(context.getProvider()),
-                ImportSelection.only(List.of(kind)), null, context::cancel, kind));
+        open(
+                context.getOwner(),
+                context.getFile(),
+                new Request(
+                        Mode.ASSETS,
+                        folderOf(context.getProvider()),
+                        ImportSelection.only(List.of(kind)),
+                        null,
+                        context::cancel,
+                        kind));
     }
 
     /**
@@ -162,8 +175,16 @@ public final class ModelImportDialog {
      */
     public static void importSource(ResourceImportContext<SourceModel> context) {
         boolean writable = context.getProvider().supportAdd();
-        open(context.getOwner(), context.getFile(), new Request(Mode.SOURCE, folderOf(context.getProvider()),
-                null, writable ? context::complete : null, context::cancel, null));
+        open(
+                context.getOwner(),
+                context.getFile(),
+                new Request(
+                        Mode.SOURCE,
+                        folderOf(context.getProvider()),
+                        null,
+                        writable ? context::complete : null,
+                        context::cancel,
+                        null));
     }
 
     /**
@@ -181,7 +202,8 @@ public final class ModelImportDialog {
         if (container.isHeadless() || event.droppedFiles == null) {
             return false;
         }
-        List<File> models = event.droppedFiles.stream().filter(ModelImport::canImport).toList();
+        List<File> models =
+                event.droppedFiles.stream().filter(ModelImport::canImport).toList();
         if (models.isEmpty()) {
             return false;
         }
@@ -214,8 +236,8 @@ public final class ModelImportDialog {
             layout.width(380);
             layout.maxWidthPercent(95);
         });
-        dialog.titleBar.addChild(ImportReport.wrapped(
-                Component.translatable("es.import.title", file.getName()), Horizontal.CENTER));
+        dialog.titleBar.addChild(
+                ImportReport.wrapped(Component.translatable("es.import.title", file.getName()), Horizontal.CENTER));
         inspector.setId("es_import_inspector");
         inspector.layout(layout -> {
             layout.widthPercent(100);
@@ -262,9 +284,14 @@ public final class ModelImportDialog {
             return;
         }
         if (request.only() == null) {
-            group.addConfigurator(choice("es.import.mode", "es_import_mode_", List.of(Mode.values()),
-                    value -> Component.translatable(value == Mode.SOURCE ? "es.import.mode.source" : "es.import.mode.assets"),
-                    () -> mode, value -> {
+            group.addConfigurator(choice(
+                    "es.import.mode",
+                    "es_import_mode_",
+                    List.of(Mode.values()),
+                    value -> Component.translatable(
+                            value == Mode.SOURCE ? "es.import.mode.source" : "es.import.mode.assets"),
+                    () -> mode,
+                    value -> {
                         mode = value;
                         // the two modes' Replace are different acts: the source's rewrites a library
                         // entry, so a choice made for separate assets must not carry over to it
@@ -275,16 +302,17 @@ public final class ModelImportDialog {
         if (mode == Mode.SOURCE) {
             group.addConfigurator(text(Component.translatable("es.import.mode.source.tips")));
             if (existing != null) {
-                group.addConfigurator(text(Component.translatable("es.import.source_exists",
-                        existing.getValue().fileName())));
+                group.addConfigurator(text(Component.translatable(
+                        "es.import.source_exists", existing.getValue().fileName())));
                 group.addConfigurator(conflictRow("es.import.mode.source.replace"));
             }
         } else {
             group.addConfigurator(text(Component.translatable("es.import.mode.assets.tips")));
             group.addConfigurator(destinationRow());
             // only while it would do something: a kind this file has, whose panel does not list the folder yet
-            if (contents.entrySet().stream().anyMatch(kind -> !kind.getValue().isEmpty()
-                    && ResourceFolders.find(kind.getKey().resource(), folder) == null)) {
+            if (contents.entrySet().stream()
+                    .anyMatch(kind -> !kind.getValue().isEmpty()
+                            && ResourceFolders.find(kind.getKey().resource(), folder) == null)) {
                 group.addConfigurator(listFolderRow());
             }
             if (anyConflict()) {
@@ -292,11 +320,19 @@ public final class ModelImportDialog {
             }
         }
         if (contents.values().stream().allMatch(List::isEmpty)) {
-            group.addConfigurator(text(request.only() == null ? Component.translatable("es.import.empty")
-                    : Component.translatable("es.import.empty.kind", Component.translatable(request.only().titleKey()))));
+            group.addConfigurator(text(
+                    request.only() == null
+                            ? Component.translatable("es.import.empty")
+                            : Component.translatable(
+                                    "es.import.empty.kind",
+                                    Component.translatable(request.only().titleKey()))));
         }
-        ImportSettingsEditor.addContentRows(group, () -> settings.selection(),
-                selection -> settings = settings.withSelection(selection), contents, this::rowLabel);
+        ImportSettingsEditor.addContentRows(
+                group,
+                () -> settings.selection(),
+                selection -> settings = settings.withSelection(selection),
+                contents,
+                this::rowLabel);
         if (ImportSettingsEditor.hasSettingsFor(kinds())) {
             ConfiguratorGroup settingsGroup = new ConfiguratorGroup("es.import.settings");
             settingsGroup.setId("es_import_settings");
@@ -315,7 +351,8 @@ public final class ModelImportDialog {
             return Component.translatable("es.import.row.replaces", name);
         }
         File renamed = ModelImport.target(folder, kind, name, ModelImport.OnConflict.KEEP_BOTH);
-        String stem = renamed.getName().substring(0, renamed.getName().length() - kind.extension().length());
+        String stem = renamed.getName()
+                .substring(0, renamed.getName().length() - kind.extension().length());
         return Component.translatable("es.import.row.renamed", name, stem);
     }
 
@@ -331,10 +368,14 @@ public final class ModelImportDialog {
     }
 
     private Configurator conflictRow(String replaceKey) {
-        return choice("es.import.conflict", "es_import_conflict_", List.of(ModelImport.OnConflict.values()),
-                value -> Component.translatable(value == ModelImport.OnConflict.REPLACE
-                        ? replaceKey : "es.import.conflict.keep_both"),
-                () -> onConflict, value -> {
+        return choice(
+                "es.import.conflict",
+                "es_import_conflict_",
+                List.of(ModelImport.OnConflict.values()),
+                value -> Component.translatable(
+                        value == ModelImport.OnConflict.REPLACE ? replaceKey : "es.import.conflict.keep_both"),
+                () -> onConflict,
+                value -> {
                     onConflict = value;
                     rebuild = true;
                 });
@@ -357,14 +398,21 @@ public final class ModelImportDialog {
         // ⚠️ Rooted at the assets folder, not above it: a reference names a file under it ({@code AssetFile}),
         // so what was written anywhere else loads in the editor and nowhere else. The import cache is refused,
         // since the next re-import deletes whatever is in there.
-        browse.setOnClick(e -> Dialog.showFileDialog("es.import.destination", LDLib2.getAssetsDir(),
-                true, folder, node -> !node.isFile(), picked -> {
-                    if (picked != null && picked.isDirectory()
-                            && !com.lowdragmc.entitystudio.gui.editor.clip.ClipFiles.isInsideCache(picked)) {
-                        folder = picked;
-                        rebuild = true;
-                    }
-                }).show(dialog.getModularUI()));
+        browse.setOnClick(e -> Dialog.showFileDialog(
+                        "es.import.destination",
+                        LDLib2.getAssetsDir(),
+                        true,
+                        folder,
+                        node -> !node.isFile(),
+                        picked -> {
+                            if (picked != null
+                                    && picked.isDirectory()
+                                    && !com.lowdragmc.entitystudio.gui.editor.clip.ClipFiles.isInsideCache(picked)) {
+                                folder = picked;
+                                rebuild = true;
+                            }
+                        })
+                .show(dialog.getModularUI()));
         row.inlineContainer.addChildren(path, browse);
         return row;
     }
@@ -374,8 +422,8 @@ public final class ModelImportDialog {
      * written is referenced by its path and works either way, and a tab per folder is the author's to want.
      */
     private Configurator listFolderRow() {
-        var row = new BooleanConfigurator("es.import.list_folder", () -> listFolder, value -> listFolder = value,
-                false, true);
+        var row = new BooleanConfigurator(
+                "es.import.list_folder", () -> listFolder, value -> listFolder = value, false, true);
         row.setTips("es.import.list_folder.tips");
         row.setId("es_import_list_folder");
         return row;
@@ -396,9 +444,13 @@ public final class ModelImportDialog {
     }
 
     /** Radio buttons: one toggle per option, exactly one on. */
-    private static <T extends Enum<T>> Configurator choice(String nameKey, String idPrefix, List<T> options,
-                                                          Function<T, Component> label, Supplier<T> get,
-                                                          Consumer<T> set) {
+    private static <T extends Enum<T>> Configurator choice(
+            String nameKey,
+            String idPrefix,
+            List<T> options,
+            Function<T, Component> label,
+            Supplier<T> get,
+            Consumer<T> set) {
         Configurator row = new Configurator(nameKey);
         row.inlineContainer.layout(layout -> {
             layout.flexDirection(FlexDirection.ROW);
@@ -437,11 +489,13 @@ public final class ModelImportDialog {
     private void confirm() {
         ModularUI ui = dialog.getModularUI();
         if (scan.failed()) {
-            Dialog.showNotification("es.import.title.failed", "es.import.unreadable", null).show(ui);
+            Dialog.showNotification("es.import.title.failed", "es.import.unreadable", null)
+                    .show(ui);
             return;
         }
         if (settings.selection().selectsNothingOf(contents)) {
-            Dialog.showNotification("es.import.title.failed", "es.import.nothing_selected", null).show(ui);
+            Dialog.showNotification("es.import.title.failed", "es.import.nothing_selected", null)
+                    .show(ui);
             return;
         }
         confirmed = true;
@@ -461,7 +515,10 @@ public final class ModelImportDialog {
         } catch (IOException e) {
             EntityStudio.LOGGER.error("Failed to import {} as a source model", file, e);
             end(null);
-            ImportReport.show(ui, title(), List.of(Component.translatable("es.import.report.failed")),
+            ImportReport.show(
+                    ui,
+                    title(),
+                    List.of(Component.translatable("es.import.report.failed")),
                     List.of(ImportIssue.error("source_copy_failed", String.valueOf(e.getMessage()))));
             return;
         }
@@ -490,28 +547,35 @@ public final class ModelImportDialog {
     private void importAssets(@Nullable ModularUI ui) {
         // the scan's conversion is reused unless a setting that changes it was edited since
         ModelImport.Scan converted = settings.withSelection(ImportSelection.ALL)
-                .equals(scan.settings().withSelection(ImportSelection.ALL)) ? scan : ModelImport.scan(file, settings);
+                        .equals(scan.settings().withSelection(ImportSelection.ALL))
+                ? scan
+                : ModelImport.scan(file, settings);
         List<ImportIssue> issues = new ArrayList<>(converted.result().issues());
-        List<ModelImport.Written> written = converted.failed() ? List.of()
+        List<ModelImport.Written> written = converted.failed()
+                ? List.of()
                 : ModelImport.intoFolder(converted, settings.selection(), folder, onConflict, listFolder, issues);
         end(null);
         List<Component> summary = new ArrayList<>();
         if (written.isEmpty()) {
             summary.add(Component.translatable("es.import.report.failed"));
         } else {
-            summary.add(Component.translatable("es.import.report.assets_written",
-                    FilePath.toGameRelative(folder.getPath())));
+            summary.add(Component.translatable(
+                    "es.import.report.assets_written", FilePath.toGameRelative(folder.getPath())));
             Map<ImportedKind, Integer> counts = new EnumMap<>(ImportedKind.class);
-            written.stream().filter(one -> one.kind() != null)
+            written.stream()
+                    .filter(one -> one.kind() != null)
                     .forEach(one -> counts.merge(one.kind(), 1, Integer::sum));
             counts.forEach((kind, count) -> summary.add(Component.literal("  ")
-                    .append(Component.translatable(kind.titleKey())).append(": " + count)));
+                    .append(Component.translatable(kind.titleKey()))
+                    .append(": " + count)));
             long textures = written.stream().filter(one -> one.kind() == null).count();
             if (textures > 0) {
-                summary.add(Component.literal("  ").append(Component.translatable("es.import.kind.texture"))
+                summary.add(Component.literal("  ")
+                        .append(Component.translatable("es.import.kind.texture"))
                         .append(": " + textures));
             }
-            long replaced = written.stream().filter(ModelImport.Written::replaced).count();
+            long replaced =
+                    written.stream().filter(ModelImport.Written::replaced).count();
             if (replaced > 0) {
                 summary.add(Component.translatable("es.import.report.replaced", replaced));
             }

@@ -10,8 +10,7 @@ public final class StateTreeRandomStream {
 
     private int seed;
 
-    public StateTreeRandomStream() {
-    }
+    public StateTreeRandomStream() {}
 
     public StateTreeRandomStream(int seed) {
         initialize(seed);

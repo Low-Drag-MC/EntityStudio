@@ -9,8 +9,7 @@ import com.lowdragmc.entitystudio.core.attributes.ModOp;
  */
 public final class EffectApplication {
 
-    private EffectApplication() {
-    }
+    private EffectApplication() {}
 
     /**
      * Applies an instant effect straight to a set of attributes, with no active list, no components and no stacking —
@@ -23,9 +22,11 @@ public final class EffectApplication {
             return false;
         }
         if (effect.duration().lasts()) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("effect-duration-" + effect.id(),
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "effect-duration-" + effect.id(),
                     "[es] the effect '%s' lasts, so it needs a body to live on — apply it through an "
-                            + "ability system rather than to bare attributes", effect.id());
+                            + "ability system rather than to bare attributes",
+                    effect.id());
             return false;
         }
         EffectSpec spec = EffectSpec.of(effect);
@@ -34,8 +35,8 @@ public final class EffectApplication {
             if (!target.has(attribute)) {
                 continue;
             }
-            target.setBase(attribute, applyToBase(target.base(attribute), modifier.op(),
-                    spec.magnitudeOf(modifier, target)));
+            target.setBase(
+                    attribute, applyToBase(target.base(attribute), modifier.op(), spec.magnitudeOf(modifier, target)));
         }
         return true;
     }

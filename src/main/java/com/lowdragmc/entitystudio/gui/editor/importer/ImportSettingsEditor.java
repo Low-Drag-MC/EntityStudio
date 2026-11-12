@@ -6,8 +6,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.network.chat.Component;
-
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
@@ -16,6 +14,7 @@ import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
 
 /**
  * <b>The import settings of one source model, as inspector rows</b> — and what the import writes,
@@ -38,8 +37,7 @@ import java.util.function.Supplier;
  */
 public final class ImportSettingsEditor {
 
-    private ImportSettingsEditor() {
-    }
+    private ImportSettingsEditor() {}
 
     /**
      * Rows for {@code settings}, handing a whole new record to {@code onChange} after each edit.
@@ -49,13 +47,18 @@ public final class ImportSettingsEditor {
      *
      * @param contents what the file holds, per kind — a row each; empty when it is not known
      */
-    public static IConfigurable of(Supplier<ImportSettings> settings, Consumer<ImportSettings> onChange,
-                                   Map<ImportedKind, List<String>> contents) {
+    public static IConfigurable of(
+            Supplier<ImportSettings> settings,
+            Consumer<ImportSettings> onChange,
+            Map<ImportedKind, List<String>> contents) {
         return IConfigurable.create(group -> {
             addSettingRows(group, settings, onChange, EnumSet.allOf(ImportedKind.class));
-            addContentRows(group, () -> settings.get().selection(),
+            addContentRows(
+                    group,
+                    () -> settings.get().selection(),
                     selection -> onChange.accept(settings.get().withSelection(selection)),
-                    contents, (kind, name) -> Component.literal(name));
+                    contents,
+                    (kind, name) -> Component.literal(name));
         });
     }
 
@@ -75,44 +78,68 @@ public final class ImportSettingsEditor {
      * The conversion settings that reach {@code kinds}: size and facing for anything with positions in
      * it, Create Physics Asset for physics, loop and root motion for clips alone.
      */
-    public static void addSettingRows(ConfiguratorGroup group, Supplier<ImportSettings> settings,
-                                      Consumer<ImportSettings> onChange, Set<ImportedKind> kinds) {
+    public static void addSettingRows(
+            ConfiguratorGroup group,
+            Supplier<ImportSettings> settings,
+            Consumer<ImportSettings> onChange,
+            Set<ImportedKind> kinds) {
         if (!Collections.disjoint(SHAPED, kinds)) {
             // ⚠️ Above the Scale Factor, because it is the one that is normally used: glTF carries
             // no unit convention, so "how tall should this be" is a question an author can answer
             // and "multiply every vertex by 0.024" is not. Zero hands control back to Scale Factor.
-            group.addConfigurator(number("es.import.fit_height", "es.import.fit_height.tips", 0f, 64f,
+            group.addConfigurator(number(
+                    "es.import.fit_height",
+                    "es.import.fit_height.tips",
+                    0f,
+                    64f,
                     () -> settings.get().fitHeight(),
                     value -> onChange.accept(settings.get().withFitHeight(value))));
-            group.addConfigurator(number("es.import.scale", "es.import.scale.tips", 0.0001f, 100f,
+            group.addConfigurator(number(
+                    "es.import.scale",
+                    "es.import.scale.tips",
+                    0.0001f,
+                    100f,
                     () -> settings.get().scale(),
                     value -> onChange.accept(settings.get().withScale(value))));
-            group.addConfigurator(bool("es.import.rotate_y180", "es.import.rotate_y180.tips",
+            group.addConfigurator(bool(
+                    "es.import.rotate_y180",
+                    "es.import.rotate_y180.tips",
                     () -> settings.get().rotateY180(),
                     value -> onChange.accept(settings.get().withRotateY180(value))));
         }
         if (kinds.contains(ImportedKind.PHYSICS)) {
-            group.addConfigurator(bool("es.import.create_physics_asset", "es.import.create_physics_asset.tips",
+            group.addConfigurator(bool(
+                    "es.import.create_physics_asset",
+                    "es.import.create_physics_asset.tips",
                     () -> settings.get().createPhysicsAsset(),
                     value -> onChange.accept(settings.get().withPhysicsAssetCreated(value))));
         }
         if (!kinds.contains(ImportedKind.ANIMATION)) {
             return;
         }
-        group.addConfigurator(bool("es.import.default_loop", "es.import.default_loop.tips",
+        group.addConfigurator(bool(
+                "es.import.default_loop",
+                "es.import.default_loop.tips",
                 () -> settings.get().defaultLoop(),
                 value -> onChange.accept(settings.get().withDefaultLoop(value))));
-        group.addConfigurator(bool("es.import.extract_root_motion", "es.import.extract_root_motion.tips",
+        group.addConfigurator(bool(
+                "es.import.extract_root_motion",
+                "es.import.extract_root_motion.tips",
                 () -> settings.get().extractRootMotion(),
                 value -> onChange.accept(settings.get().withRootMotion(value))));
-        group.addConfigurator(bool("es.import.extract_vertical_root_motion",
+        group.addConfigurator(bool(
+                "es.import.extract_vertical_root_motion",
                 "es.import.extract_vertical_root_motion.tips",
                 () -> settings.get().extractVerticalRootMotion(),
                 value -> onChange.accept(settings.get().withVerticalRootMotion(value))));
-        group.addConfigurator(bool("es.import.extract_root_motion_turn", "es.import.extract_root_motion_turn.tips",
+        group.addConfigurator(bool(
+                "es.import.extract_root_motion_turn",
+                "es.import.extract_root_motion_turn.tips",
                 () -> settings.get().extractRootMotionTurn(),
                 value -> onChange.accept(settings.get().withRootMotionTurn(value))));
-        group.addConfigurator(bool("es.import.bake_helper_joints", "es.import.bake_helper_joints.tips",
+        group.addConfigurator(bool(
+                "es.import.bake_helper_joints",
+                "es.import.bake_helper_joints.tips",
                 () -> settings.get().bakeHelperJoints(),
                 value -> onChange.accept(settings.get().withHelperJointsBaked(value))));
     }
@@ -127,10 +154,12 @@ public final class ImportSettingsEditor {
      *
      * @param label what an asset's row reads — its name, or more (the dialog adds where it will land)
      */
-    public static void addContentRows(ConfiguratorGroup group, Supplier<ImportSelection> selection,
-                                      Consumer<ImportSelection> onChange,
-                                      Map<ImportedKind, List<String>> contents,
-                                      BiFunction<ImportedKind, String, Component> label) {
+    public static void addContentRows(
+            ConfiguratorGroup group,
+            Supplier<ImportSelection> selection,
+            Consumer<ImportSelection> onChange,
+            Map<ImportedKind, List<String>> contents,
+            BiFunction<ImportedKind, String, Component> label) {
         for (ImportedKind kind : ImportedKind.values()) {
             List<String> names = contents.getOrDefault(kind, List.of());
             if (names.isEmpty()) {
@@ -139,9 +168,12 @@ public final class ImportSettingsEditor {
             ConfiguratorGroup kindGroup = new ConfiguratorGroup();
             kindGroup.setId("es_import_group_" + kind.folder);
             // "Animations (3/104)", kept current as rows are ticked
-            Supplier<Component> title = () -> Component.translatable(kind.titleKey()).append(" ("
-                    + names.stream().filter(name -> selection.get().includes(kind, name)).count()
-                    + "/" + names.size() + ")");
+            Supplier<Component> title = () -> Component.translatable(kind.titleKey())
+                    .append(" ("
+                            + names.stream()
+                                    .filter(name -> selection.get().includes(kind, name))
+                                    .count()
+                            + "/" + names.size() + ")");
             kindGroup.setLabel(title.get());
             kindGroup.addEventListener(UIEvents.TICK, e -> {
                 Component now = title.get();
@@ -150,14 +182,22 @@ public final class ImportSettingsEditor {
                 }
             });
             kindGroup.setCollapse(kind == ImportedKind.ANIMATION && names.size() > 12);
-            var all = new BooleanConfigurator("es.import.all", () -> selection.get().includesKind(kind),
-                    on -> onChange.accept(selection.get().withKind(kind, on)), true, true);
+            var all = new BooleanConfigurator(
+                    "es.import.all",
+                    () -> selection.get().includesKind(kind),
+                    on -> onChange.accept(selection.get().withKind(kind, on)),
+                    true,
+                    true);
             all.setTips("es.import.all.tips");
             all.setId("es_import_kind_" + kind.folder);
             kindGroup.addConfigurator(all);
             for (String name : names) {
-                var row = new BooleanConfigurator("", () -> selection.get().includes(kind, name),
-                        on -> onChange.accept(selection.get().withItem(kind, name, on, names)), true, true);
+                var row = new BooleanConfigurator(
+                        "",
+                        () -> selection.get().includes(kind, name),
+                        on -> onChange.accept(selection.get().withItem(kind, name, on, names)),
+                        true,
+                        true);
                 row.setLabel(label.apply(kind, name));
                 row.setId(itemId(kind, name));
                 kindGroup.addConfigurator(row);
@@ -172,18 +212,16 @@ public final class ImportSettingsEditor {
     }
 
     /** ⚠️ The tips key as a literal at every call — {@code LangCoverageTest} only sees literals. */
-    private static BooleanConfigurator bool(String key, String tips, Supplier<Boolean> get,
-                                            Consumer<Boolean> set) {
+    private static BooleanConfigurator bool(String key, String tips, Supplier<Boolean> get, Consumer<Boolean> set) {
         var row = new BooleanConfigurator(key, get, set, get.get(), true);
         row.setTips(tips);
         row.setId(rowId(key));
         return row;
     }
 
-    private static NumberConfigurator number(String key, String tips, float min, float max,
-                                             Supplier<Float> get, Consumer<Float> set) {
-        var row = new NumberConfigurator(key, get::get, value -> set.accept(value.floatValue()),
-                get.get(), true);
+    private static NumberConfigurator number(
+            String key, String tips, float min, float max, Supplier<Float> get, Consumer<Float> set) {
+        var row = new NumberConfigurator(key, get::get, value -> set.accept(value.floatValue()), get.get(), true);
         row.setRange(min, max);
         row.setTips(tips);
         row.setId(rowId(key));
@@ -204,8 +242,7 @@ public final class ImportSettingsEditor {
      * hold the new record before this asks whether anything changed.
      */
     public static void apply(SourceModel updated) {
-        EntityStudio.LOGGER.info("[es] re-importing {} with {}", updated.fileName(),
-                updated.settings());
+        EntityStudio.LOGGER.info("[es] re-importing {} with {}", updated.fileName(), updated.settings());
         SourceCache.ensureParsed(updated);
     }
 }

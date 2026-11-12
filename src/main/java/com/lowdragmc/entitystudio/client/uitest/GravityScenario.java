@@ -14,8 +14,8 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
-import net.minecraft.client.CameraType;
 import net.minecraft.client.Camera;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -41,7 +41,10 @@ import org.joml.Vector3f;
  * turns over, which is the whole of what this is about; one left under a turned gravity would go
  * and stand on whatever it fell against, which is {@code es_wall_walk}'s.
  */
-@LDLRegisterClient(name = "es_gravity", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_gravity",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class GravityScenario implements UIScenario {
 
@@ -57,15 +60,18 @@ public class GravityScenario implements UIScenario {
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "movement", "camera")
-                .guiScale(2).scenarioTimeoutMs(180_000).settleAfterAssertions(false);
+                .guiScale(2)
+                .scenarioTimeoutMs(180_000)
+                .settleAfterAssertions(false);
     }
 
     @Override
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
-        s.settleMs(600).step("author the prefab that drives a player", ctx ->
-                        ctx.log("prefab " + ctx.put(EsFixtures.PLAYER_PREFAB,
-                                EsFixtures.createPlayerPrefab())))
+        s.settleMs(600)
+                .step(
+                        "author the prefab that drives a player",
+                        ctx -> ctx.log("prefab " + ctx.put(EsFixtures.PLAYER_PREFAB, EsFixtures.createPlayerPrefab())))
                 .step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         s.setGameMode(GameType.SURVIVAL)
@@ -79,14 +85,19 @@ public class GravityScenario implements UIScenario {
 
         s.server("mount the prefab on the player", sc -> {
             ResourceLocation prefab = sc.get(EsFixtures.PLAYER_PREFAB);
-            sc.server().getCommands().performPrefixedCommand(
-                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                    "es mount @s " + MOUNT + " " + prefab + " control");
+            sc.server()
+                    .getCommands()
+                    .performPrefixedCommand(
+                            sc.player()
+                                    .createCommandSourceStack()
+                                    .withPermission(4)
+                                    .withSuppressedOutput(),
+                            "es mount @s " + MOUNT + " " + prefab + " control");
         });
-        s.group("the client takes the controls", g -> g
-                .timeoutMs(15_000)
-                .waitUntil("and predicts the body", ctx -> clientMover(ctx) != null
-                        && clientMover(ctx).role() == MovementRole.AUTONOMOUS)
+        s.group("the client takes the controls", g -> g.timeoutMs(15_000)
+                .waitUntil(
+                        "and predicts the body",
+                        ctx -> clientMover(ctx) != null && clientMover(ctx).role() == MovementRole.AUTONOMOUS)
                 .check("upright, the camera's up is the world's", ctx -> {
                     Vector3f up = camera(ctx).getUpVector();
                     ctx.log("camera up " + up);
@@ -99,8 +110,9 @@ public class GravityScenario implements UIScenario {
             g.server("weightless, and up is +x", sc -> {
                 MovementComponent mover = serverMover(sc);
                 sc.check("gravity scheduled", mover.scheduleInstantEffectAsAuthority(SetGravityEffect.of(0f, 0f, 0f)));
-                sc.check("up scheduled", mover.scheduleInstantEffectAsAuthority(
-                        SetUpDirectionEffect.of(WALL.x, WALL.y, WALL.z)));
+                sc.check(
+                        "up scheduled",
+                        mover.scheduleInstantEffectAsAuthority(SetUpDirectionEffect.of(WALL.x, WALL.y, WALL.z)));
             });
             g.timeoutMs(10_000).waitUntil("the camera has turned over", ctx -> {
                 Vector3f up = camera(ctx).getUpVector();
@@ -116,8 +128,8 @@ public class GravityScenario implements UIScenario {
             // stays where it is put.
             g.server("lift the body two blocks", sc -> {
                 ServerPlayer player = sc.player();
-                player.connection.teleport(player.getX(), player.getY() + 2, player.getZ(),
-                        player.getYRot(), player.getXRot());
+                player.connection.teleport(
+                        player.getX(), player.getY() + 2, player.getZ(), player.getYRot(), player.getXRot());
             });
             // ⚠️ Looking up out of the wall, as the body's own up sees it: level and straight ahead,
             // its look is +z in the world as well as in its frame, and the check below would pass
@@ -136,8 +148,7 @@ public class GravityScenario implements UIScenario {
                 Vec3 eyes = ctx.mc().player.getEyePosition(camera.getPartialTickTime());
                 double apart = camera.getPosition().distanceTo(eyes);
                 Vec3 feet = ctx.mc().player.getPosition(camera.getPartialTickTime());
-                ctx.log("camera " + camera.getPosition() + ", eyes " + eyes + " (" + apart + " apart), feet "
-                        + feet);
+                ctx.log("camera " + camera.getPosition() + ", eyes " + eyes + " (" + apart + " apart), feet " + feet);
                 return apart < 0.05 && eyes.x - feet.x > 1.0;
             });
             // ⭐⭐ The crosshair is the middle of what the camera draws; a click is cast along the
@@ -153,16 +164,14 @@ public class GravityScenario implements UIScenario {
                 return dot > 0.999 && view.x > 0.6 && Math.abs(view.y) < 0.05;
             });
             g.screenshot("gravity_wall_first_person");
-            g.settleMs(600).step("stand back", ctx ->
-                    ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
+            g.settleMs(600).step("stand back", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
             g.screenshot("gravity_wall_third_person");
 
             // ⭐ The body is drawn in its frame (EntityRenderDispatcherMixin) — which nothing above can
             // see: every number checked so far is the camera's or the entity's. What was drawn is
             // found by drawing it and not drawing it, and it has to stand up the screen, as the view
             // has turned with it; drawn the world's way up it would lie across the screen instead.
-            g.step("remember the frame with the body in it", ctx ->
-                    ctx.put(WITH_BODY, EsUiTest.screenSnapshot()));
+            g.step("remember the frame with the body in it", ctx -> ctx.put(WITH_BODY, EsUiTest.screenSnapshot()));
             // ⚠️ a short settle: the clouds drift between the two frames, and the further apart they
             // are the more of the sky has changed too
             g.settleMs(100).step("hide the body", ctx -> ctx.mc().player.setInvisible(true));
@@ -196,8 +205,7 @@ public class GravityScenario implements UIScenario {
                 }
                 int wide = percentile(columns, count, 0.9f) - percentile(columns, count, 0.1f);
                 int tall = percentile(rows, count, 0.9f) - percentile(rows, count, 0.1f);
-                ctx.log(count + " pixels changed; the middle 80% of them " + wide + " wide and "
-                        + tall + " tall");
+                ctx.log(count + " pixels changed; the middle 80% of them " + wide + " wide and " + tall + " tall");
                 return count > 1000 && tall > 1.5f * wide;
             });
             g.step("and back in", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
@@ -210,14 +218,20 @@ public class GravityScenario implements UIScenario {
                 ctx.put(YAW_BEFORE, ctx.mc().player.getYRot());
                 ctx.put(LOOK_BEFORE, new Vector3f(camera(ctx).getLookVector()));
             });
-            g.server("up is +z", sc -> sc.check("scheduled", serverMover(sc).scheduleInstantEffectAsAuthority(
-                    SetUpDirectionEffect.of(NEXT_WALL.x, NEXT_WALL.y, NEXT_WALL.z))));
+            g.server(
+                    "up is +z",
+                    sc -> sc.check(
+                            "scheduled",
+                            serverMover(sc)
+                                    .scheduleInstantEffectAsAuthority(
+                                            SetUpDirectionEffect.of(NEXT_WALL.x, NEXT_WALL.y, NEXT_WALL.z))));
             g.timeoutMs(10_000).waitUntil("the camera has turned over again", ctx -> {
                 Vector3f up = camera(ctx).getUpVector();
                 MovementComponent mover = clientMover(ctx);
-                ctx.log("camera up " + up + ", the body's " + (mover == null ? "none"
-                        : mover.upDirection(new Vector3f()) + " " + mover.role()));
-                return mover != null && mover.upDirection(new Vector3f()).dot(NEXT_WALL) > 0.999f
+                ctx.log("camera up " + up + ", the body's "
+                        + (mover == null ? "none" : mover.upDirection(new Vector3f()) + " " + mover.role()));
+                return mover != null
+                        && mover.upDirection(new Vector3f()).dot(NEXT_WALL) > 0.999f
                         && com.lowdragmc.entitystudio.client.camera.GravityView.isSettled();
             });
             g.check("the look took the twist between the two frames", ctx -> {
@@ -245,7 +259,8 @@ public class GravityScenario implements UIScenario {
             });
             g.timeoutMs(10_000).waitUntil("the view has come back upright", ctx -> {
                 MovementComponent mover = clientMover(ctx);
-                return mover != null && mover.upDirection(new Vector3f()).y > 0.999f
+                return mover != null
+                        && mover.upDirection(new Vector3f()).y > 0.999f
                         && com.lowdragmc.entitystudio.client.camera.GravityView.isSettled();
             });
             g.check("and the camera with it: its up is the world's, pitched as the look is", ctx -> {
@@ -254,8 +269,10 @@ public class GravityScenario implements UIScenario {
                 ctx.log("camera up " + up + " at a pitch of " + pitch);
                 return Math.abs(up.y - (float) Math.cos(Math.toRadians(pitch))) < 1e-3f;
             });
-            g.timeoutMs(5_000).waitUntil("and the body has let go of its frame",
-                    ctx -> IESEntity.of(ctx.mc().player).esBodyFrame() == null);
+            g.timeoutMs(5_000)
+                    .waitUntil(
+                            "and the body has let go of its frame",
+                            ctx -> IESEntity.of(ctx.mc().player).esBodyFrame() == null);
             g.check("the eyes are straight above the feet", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 Vec3 eyes = player.getEyePosition();
@@ -263,10 +280,10 @@ public class GravityScenario implements UIScenario {
             });
         });
 
-        s.teardown("the camera back as it was", ctx ->
-                ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
+        s.teardown("the camera back as it was", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
         s.teardownServer("and the mount off whatever happened above", sc -> {
-            var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
+            var source =
+                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
             sc.server().getCommands().performPrefixedCommand(source, "es unmount @s " + MOUNT);
             sc.player().setGameMode(GameType.CREATIVE);
         });

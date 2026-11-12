@@ -12,15 +12,14 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
 /**
  * The blend space's sample layout — Persona's blend space grid: samples are draggable points, and
@@ -40,6 +39,7 @@ public class BlendSpaceCanvas extends UIElement {
 
     /** Inset from the pane edge, leaving room for the rulers. */
     private static final float PAD_LEFT = 34f;
+
     private static final float PAD_RIGHT = 12f;
     private static final float PAD_TOP = 16f;
     private static final float PAD_BOTTOM = 14f;
@@ -60,11 +60,11 @@ public class BlendSpaceCanvas extends UIElement {
     private static final int CURSOR_COLOR = 0xFF50C878;
     /** The cursor's colour scaled by 0.7, alpha included, as Unreal draws its filtered position. */
     private static final int FILTERED_COLOR = 0xB3388C54;
+
     private static final float FILTERED_RADIUS = 3f;
     private static final int TEXT_COLOR = 0xFFAAAAAA;
 
-    private record SampleDrag(BlendSpaceDocument.Sample sample) {
-    }
+    private record SampleDrag(BlendSpaceDocument.Sample sample) {}
 
     private static final Object CURSOR_DRAG = new Object();
 
@@ -75,13 +75,12 @@ public class BlendSpaceCanvas extends UIElement {
     private final Runnable onLayoutChanged;
     /** Called when only the crosshair moved — cheap, just writes the preview's X/Y parameters. */
     private final Consumer<Vector2f> onCursorMoved;
+
     private final Consumer<BlendSpaceDocument.Sample> onSampleSelected;
     /** Called when samples were ADDED or REMOVED, so the details pane can re-list them. */
-    private Runnable onSamplesChanged = () -> {
-    };
+    private Runnable onSamplesChanged = () -> {};
     /** Fired while a sample is being dragged, so the details panel's numbers keep up. */
-    private Consumer<BlendSpaceDocument.Sample> onSampleMoved = sample -> {
-    };
+    private Consumer<BlendSpaceDocument.Sample> onSampleMoved = sample -> {};
     /** Where the preview is actually sampling the space, or null while nothing is running. */
     private Supplier<float[]> filteredPosition = () -> null;
 
@@ -90,9 +89,11 @@ public class BlendSpaceCanvas extends UIElement {
     /** Crosshair position in axis units. */
     private float cursorX, cursorY;
 
-    public BlendSpaceCanvas(BlendSpaceDocument document, Runnable onLayoutChanged,
-                            Consumer<Vector2f> onCursorMoved,
-                            Consumer<BlendSpaceDocument.Sample> onSampleSelected) {
+    public BlendSpaceCanvas(
+            BlendSpaceDocument document,
+            Runnable onLayoutChanged,
+            Consumer<Vector2f> onCursorMoved,
+            Consumer<BlendSpaceDocument.Sample> onSampleSelected) {
         this.document = document;
         this.onLayoutChanged = onLayoutChanged;
         this.onCursorMoved = onCursorMoved;
@@ -101,7 +102,9 @@ public class BlendSpaceCanvas extends UIElement {
         Style.defaultPipeline(getLayout(), l -> l.widthPercent(100).flex(1));
 
         cursorX = document.axisX().min();
-        cursorY = document.isTwoDimensional() ? (document.axisY().min() + document.axisY().max()) / 2f : 0f;
+        cursorY = document.isTwoDimensional()
+                ? (document.axisY().min() + document.axisY().max()) / 2f
+                : 0f;
 
         addEventListener(UIEvents.MOUSE_DOWN, this::onCanvasMouseDown);
         addEventListener(UIEvents.DRAG_SOURCE_UPDATE, this::onDragUpdate);
@@ -190,7 +193,8 @@ public class BlendSpaceCanvas extends UIElement {
 
     /** Screen x for an axis value. */
     public float plotX(float axisValue) {
-        return plotLeft() + normalize(axisValue, document.axisX().min(), document.axisX().max()) * plotWidth();
+        return plotLeft()
+                + normalize(axisValue, document.axisX().min(), document.axisX().max()) * plotWidth();
     }
 
     /** Screen y for an axis value; +Y reads upward, like every other 2D chart. */
@@ -198,17 +202,25 @@ public class BlendSpaceCanvas extends UIElement {
         if (!document.isTwoDimensional()) {
             return plotTop() + plotHeight() / 2f;
         }
-        return plotTop() + (1f - normalize(axisValue, document.axisY().min(), document.axisY().max())) * plotHeight();
+        return plotTop()
+                + (1f
+                                - normalize(
+                                        axisValue,
+                                        document.axisY().min(),
+                                        document.axisY().max()))
+                        * plotHeight();
     }
 
     private float axisXAt(float screenX) {
         float t = (screenX - plotLeft()) / plotWidth();
-        return document.axisX().min() + t * (document.axisX().max() - document.axisX().min());
+        return document.axisX().min()
+                + t * (document.axisX().max() - document.axisX().min());
     }
 
     private float axisYAt(float screenY) {
         float t = (screenY - plotTop()) / plotHeight();
-        return document.axisY().min() + (1f - t) * (document.axisY().max() - document.axisY().min());
+        return document.axisY().min()
+                + (1f - t) * (document.axisY().max() - document.axisY().min());
     }
 
     private static float normalize(float value, float min, float max) {
@@ -223,8 +235,8 @@ public class BlendSpaceCanvas extends UIElement {
         }
         // Dragging anywhere scrubs the preview point; dragging ON a sample moves that sample
         // instead, and Ctrl overrides that so a dense layout still has somewhere to scrub from
-        BlendSpaceDocument.Sample hit = net.minecraft.client.gui.screens.Screen.hasControlDown()
-                ? null : sampleAt(event.x, event.y);
+        BlendSpaceDocument.Sample hit =
+                net.minecraft.client.gui.screens.Screen.hasControlDown() ? null : sampleAt(event.x, event.y);
         if (hit != null) {
             selected = hit;
             onSampleSelected.accept(hit);
@@ -264,8 +276,7 @@ public class BlendSpaceCanvas extends UIElement {
         if (clipRef == null) {
             return;
         }
-        selected = document.addSample(clipRef, document.snapX(axisXAt(event.x)),
-                document.snapY(axisYAt(event.y)));
+        selected = document.addSample(clipRef, document.snapX(axisXAt(event.x)), document.snapY(axisYAt(event.y)));
         onSampleSelected.accept(selected);
         onLayoutChanged.run();
         onSamplesChanged.run();
@@ -296,7 +307,8 @@ public class BlendSpaceCanvas extends UIElement {
                     .setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
                     .setOnNodeClicked(TreeBuilder.Menu::handle);
             contextMenu.addClass("__node-graph-view_context-menu__");
-            Style.importantPipeline(contextMenu.getLayout(), l -> l.left(offset.x).top(offset.y));
+            Style.importantPipeline(
+                    contextMenu.getLayout(), l -> l.left(offset.x).top(offset.y));
             mui.ui.rootElement.addChild(contextMenu);
         }
         event.stopPropagation();
@@ -347,8 +359,11 @@ public class BlendSpaceCanvas extends UIElement {
         drawRulers(graphics);
         // the hint has to state the gesture that actually exists: the old one advertised Ctrl as
         // the way to set the preview point, when plain dragging already does it
-        text(graphics, "Drag: preview point  |  Drag a sample: move it  |  Ctrl: scrub over a sample",
-                getContentX() + 3, getContentY() + 3);
+        text(
+                graphics,
+                "Drag: preview point  |  Drag a sample: move it  |  Ctrl: scrub over a sample",
+                getContentX() + 3,
+                getContentY() + 3);
     }
 
     /** Interior division lines only — the border is drawn on top, as one closed loop. */
@@ -400,14 +415,17 @@ public class BlendSpaceCanvas extends UIElement {
         }
         for (int t = 0; t < triangulation.triangleCount(); t++) {
             for (int corner = 0; corner < 3; corner++) {
-                meshEdge(graphics, segment, samples.get(triangulation.triangleVertex(t, corner)),
+                meshEdge(
+                        graphics,
+                        segment,
+                        samples.get(triangulation.triangleVertex(t, corner)),
                         samples.get(triangulation.triangleVertex(t, (corner + 1) % 3)));
             }
         }
     }
 
-    private void meshEdge(GuiGraphics graphics, List<Vector2f> scratch,
-                          BlendSpaceDocument.Sample a, BlendSpaceDocument.Sample b) {
+    private void meshEdge(
+            GuiGraphics graphics, List<Vector2f> scratch, BlendSpaceDocument.Sample a, BlendSpaceDocument.Sample b) {
         scratch.clear();
         scratch.add(new Vector2f(plotX(a.x), plotY(a.y)));
         scratch.add(new Vector2f(plotX(b.x), plotY(b.y)));
@@ -460,17 +478,16 @@ public class BlendSpaceCanvas extends UIElement {
 
     private static String format(float value) {
         return Math.abs(value - Math.round(value)) < 0.01f
-                ? String.valueOf(Math.round(value)) : String.format("%.2f", value);
+                ? String.valueOf(Math.round(value))
+                : String.format("%.2f", value);
     }
 
-    private static void line(GuiGraphics graphics, float x1, float y1, float x2, float y2,
-                             int color, float width) {
-        DrawerHelper.drawLines(graphics, List.of(new Vector2f(x1, y1), new Vector2f(x2, y2)),
-                color, color, width);
+    private static void line(GuiGraphics graphics, float x1, float y1, float x2, float y2, int color, float width) {
+        DrawerHelper.drawLines(graphics, List.of(new Vector2f(x1, y1), new Vector2f(x2, y2)), color, color, width);
     }
 
-    private void circle(GuiGraphics graphics, float centerX, float centerY, float radius,
-                        int fill, int border, float stroke) {
+    private void circle(
+            GuiGraphics graphics, float centerX, float centerY, float radius, int fill, int border, float stroke) {
         dot.setColor(fill).setBorderColor(border).setStroke(stroke).setRadius(radius);
         dot.draw(graphics, 0, 0, centerX - radius, centerY - radius, radius * 2, radius * 2, 0);
     }

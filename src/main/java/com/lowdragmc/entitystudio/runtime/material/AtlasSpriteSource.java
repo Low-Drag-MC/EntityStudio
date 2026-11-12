@@ -13,8 +13,8 @@ import net.minecraft.resources.ResourceLocation;
  */
 public final class AtlasSpriteSource extends ConfiguredTextureSource {
 
-    public static final TextureSourceType<AtlasSpriteSource> TYPE = TextureSourceTypes.register(
-            TextureSourceType.of("es:atlas_sprite", AtlasSpriteSource::new));
+    public static final TextureSourceType<AtlasSpriteSource> TYPE =
+            TextureSourceTypes.register(TextureSourceType.of("es:atlas_sprite", AtlasSpriteSource::new));
 
     /** The atlas's texture location — {@code minecraft:textures/atlas/blocks.png}. */
     @Configurable(name = "es.texture_source.atlas", tips = "es.texture_source.atlas.tip")
@@ -24,8 +24,7 @@ public final class AtlasSpriteSource extends ConfiguredTextureSource {
     @Configurable(name = "es.texture_source.sprite", tips = "es.texture_source.sprite.tip")
     private ResourceLocation sprite = ResourceLocation.withDefaultNamespace("block/stone");
 
-    public AtlasSpriteSource() {
-    }
+    public AtlasSpriteSource() {}
 
     public AtlasSpriteSource(ResourceLocation atlas, ResourceLocation sprite) {
         this.atlas = atlas;

@@ -39,8 +39,7 @@ import net.minecraft.world.entity.EntityType;
  */
 public final class ESPlayerVelocity {
 
-    private ESPlayerVelocity() {
-    }
+    private ESPlayerVelocity() {}
 
     /**
      * Turns the broadcast on for {@code PLAYER}, and only for it.

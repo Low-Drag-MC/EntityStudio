@@ -1,16 +1,15 @@
 package com.lowdragmc.entitystudio.core.effects;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>An effect taken off while it is still going on</b> (doc 33 §26.7) — a cure whose ability starts on the tag the
@@ -78,7 +77,9 @@ class EffectRemovedWhileItLandsTest {
         Body body = new Body();
         Log log = new Log();
         body.effects.setListener(log);
-        EffectDef poison = EffectDef.builder("es:poison").lasting(5f).every(1f, true)
+        EffectDef poison = EffectDef.builder("es:poison")
+                .lasting(5f)
+                .every(1f, true)
                 .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
                 .component(new EffectComponents.AssetTags(GameplayTagContainer.of(POISON)))
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(POISONED, SICK)))
@@ -92,7 +93,9 @@ class EffectRemovedWhileItLandsTest {
         assertEquals(before, body.health(), 1e-4f, "and it never bit");
         assertEquals(0, body.tagCount(POISONED), "the tag the cure answered is not held");
         assertEquals(0, body.tagCount(SICK), "nor the one it had not granted yet, which is not held either");
-        assertEquals(List.of("added es:poison", "removed es:poison", "applied es:poison"), log.lines,
+        assertEquals(
+                List.of("added es:poison", "removed es:poison", "applied es:poison"),
+                log.lines,
                 "it went on, came off, and the application that did both is told last");
         assertTrue(log.removals.getFirst().prematureRemoval(), "a cure is a premature removal");
     }
@@ -101,7 +104,8 @@ class EffectRemovedWhileItLandsTest {
     @Test
     void aBuffCuredAsItLandsLeavesNoModifierBehind() {
         Body body = new Body();
-        EffectDef buff = EffectDef.builder("es:tainted_ward").lasting(5f)
+        EffectDef buff = EffectDef.builder("es:tainted_ward")
+                .lasting(5f)
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 4f))
                 .component(new EffectComponents.AssetTags(GameplayTagContainer.of(POISON)))
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(POISONED)))
@@ -127,12 +131,13 @@ class EffectRemovedWhileItLandsTest {
         Body body = new Body();
         Log log = new Log();
         body.effects.setListener(log);
-        EffectDef poison = EffectDef.builder("es:poison").lasting(5f)
+        EffectDef poison = EffectDef.builder("es:poison")
+                .lasting(5f)
                 .component(new EffectComponents.AssetTags(GameplayTagContainer.of(POISON)))
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(POISONED, SICK)))
                 .build();
-        body.onTagAdded = added -> body.effects.removeMatching(
-                EffectQuery.matchAnyEffectTags(GameplayTagContainer.of(POISON)), null);
+        body.onTagAdded = added ->
+                body.effects.removeMatching(EffectQuery.matchAnyEffectTags(GameplayTagContainer.of(POISON)), null);
 
         body.effects.apply(EffectSpec.of(poison), 0);
 

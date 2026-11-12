@@ -26,8 +26,7 @@ public final class MaterialCodec {
 
     public static final int VERSION = 3;
 
-    private MaterialCodec() {
-    }
+    private MaterialCodec() {}
 
     public static CompoundTag write(Material material) {
         CompoundTag tag = new CompoundTag();
@@ -42,13 +41,16 @@ public final class MaterialCodec {
         String name = tag.getString("name");
         int version = tag.getInt("version");
         if (version < VERSION || !tag.contains("type", Tag.TAG_STRING)) {
-            EntityStudio.LOGGER.warn("material '{}' is in an old format (version {}); it reads as a default "
-                    + "material until it is regenerated", name, version);
+            EntityStudio.LOGGER.warn(
+                    "material '{}' is in an old format (version {}); it reads as a default "
+                            + "material until it is regenerated",
+                    name,
+                    version);
             return MaterialData.defaultMaterial(name);
         }
         if (version > VERSION) {
-            EntityStudio.LOGGER.warn("material '{}' was written by a newer version ({}); reading what this one knows",
-                    name, version);
+            EntityStudio.LOGGER.warn(
+                    "material '{}' was written by a newer version ({}); reading what this one knows", name, version);
         }
         return MaterialTypes.read(tag.getString("type"), name, tag.getCompound("settings"));
     }

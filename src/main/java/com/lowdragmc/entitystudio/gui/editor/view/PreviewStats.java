@@ -5,11 +5,10 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What is in a preview viewport, counted — and the lines that say so</b>: Persona's Mesh Info,
@@ -46,8 +45,7 @@ public final class PreviewStats {
         }
     }
 
-    private PreviewStats() {
-    }
+    private PreviewStats() {}
 
     /** Everything drawn under {@code root}, itself included. Null, or a tree with nothing in it, is zero. */
     public static Counts of(@Nullable ESObject root) {
@@ -92,7 +90,7 @@ public final class PreviewStats {
 
     private static Counts add(Counts counts, @Nullable Mesh mesh) {
         if (mesh == null) {
-            return counts;   // a renderer whose mesh has not resolved draws nothing
+            return counts; // a renderer whose mesh has not resolved draws nothing
         }
         int triangles = 0;
         int vertices = 0;
@@ -135,8 +133,8 @@ public final class PreviewStats {
         float millis = source.animationMillis();
         lines.add(String.format(Locale.ROOT, "%d fps  anim %s", fps, cost(millis)));
         Counts counts = source.counts();
-        lines.add(String.format(Locale.ROOT, "%s tris  %s verts",
-                compact(counts.triangles()), compact(counts.vertices())));
+        lines.add(String.format(
+                Locale.ROOT, "%s tris  %s verts", compact(counts.triangles()), compact(counts.vertices())));
         lines.add(String.format(Locale.ROOT, "%d mesh  %d bones", counts.meshes(), counts.bones()));
         int particles = source.particles();
         if (particles >= 0) {

@@ -5,7 +5,11 @@ package com.lowdragmc.entitystudio.gui.editor.importer;
  * on them; the report dialog lists ALL issues, not just the first (design doc 02 §5).
  */
 public record ImportIssue(Severity severity, String code, String message) {
-    public enum Severity { ERROR, WARNING, INFO }
+    public enum Severity {
+        ERROR,
+        WARNING,
+        INFO
+    }
 
     public static ImportIssue error(String code, String message) {
         return new ImportIssue(Severity.ERROR, code, message);

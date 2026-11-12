@@ -1,5 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
@@ -15,18 +22,10 @@ import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Modes put on and taken off a running mover</b> — Unreal's {@code AddMovementModeFromObject}
@@ -69,8 +68,7 @@ class RuntimeModesTest {
             this(id, events, List.of(), List.of());
         }
 
-        Recording(String id, List<String> events, List<MoveTransition> rules,
-                  List<MovementSettingsType<?>> needs) {
+        Recording(String id, List<String> events, List<MoveTransition> rules, List<MovementSettingsType<?>> needs) {
             this.id = id;
             this.events = events;
             this.rules = rules;
@@ -93,15 +91,18 @@ class RuntimeModesTest {
         }
 
         @Override
-        public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 SharedSettings settings, ProposedMove out) {
-        }
+        public void generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {}
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove proposed, MoveExecutor executor,
-                             MoveExecutor.SweepResult scratch) {
-        }
+        public void simulate(
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                ProposedMove proposed,
+                MoveExecutor executor,
+                MoveExecutor.SweepResult scratch) {}
 
         @Override
         public void onRegistered(String modeId, MoveEnv env) {
@@ -145,8 +146,7 @@ class RuntimeModesTest {
         }
 
         @Override
-        public String evaluate(MoveState state, MoveInput input, MoveEnv env,
-                               SharedSettings settings) {
+        public String evaluate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings) {
             return null;
         }
 
@@ -168,14 +168,12 @@ class RuntimeModesTest {
     void anAddedModeIsRegisteredWithItsRules() {
         List<String> events = new ArrayList<>();
         Grounded mover = new Grounded();
-        Recording dash = new Recording("es:test/dash", events,
-                List.of(new Rule("dash_rule", events)), List.of());
+        Recording dash = new Recording("es:test/dash", events, List.of(new Rule("dash_rule", events)), List.of());
 
         assertTrue(mover.addMovementMode(dash));
 
         assertSame(dash, mover.findMode("es:test/dash"));
-        assertEquals(List.of("es:test/dash registered as es:test/dash", "dash_rule registered"),
-                events);
+        assertEquals(List.of("es:test/dash registered as es:test/dash", "dash_rule registered"), events);
     }
 
     /**
@@ -189,11 +187,14 @@ class RuntimeModesTest {
         assertFalse(mover.settings().has(SwimmingSettings.TYPE), "a grounded mover does not swim");
         mover.settings().characterMovement().maxSpeed = 9.5f;
 
-        mover.addMovementMode(new Recording("es:test/paddle", new ArrayList<>(), List.of(),
-                List.of(SwimmingSettings.TYPE)));
+        mover.addMovementMode(
+                new Recording("es:test/paddle", new ArrayList<>(), List.of(), List.of(SwimmingSettings.TYPE)));
 
         assertNotNull(mover.settings().get(SwimmingSettings.TYPE), "installed for the new mode");
-        assertEquals(9.5f, mover.settings().characterMovement().maxSpeed, 1e-6f,
+        assertEquals(
+                9.5f,
+                mover.settings().characterMovement().maxSpeed,
+                1e-6f,
                 "and the walk speed the author set is still theirs");
     }
 
@@ -221,11 +222,13 @@ class RuntimeModesTest {
 
         assertEquals("es:test/hover", mover.state().modeId);
         assertSame(second, mover.findMode("es:test/hover"));
-        assertEquals(List.of(
-                "es:test/hover exited to es:test/hover",
-                "es:test/hover unregistered",
-                "second registered as es:test/hover",
-                "second entered from es:test/hover"), events);
+        assertEquals(
+                List.of(
+                        "es:test/hover exited to es:test/hover",
+                        "es:test/hover unregistered",
+                        "second registered as es:test/hover",
+                        "second entered from es:test/hover"),
+                events);
     }
 
     /** Replacing one the body is not in touches nothing but the registration. */
@@ -238,8 +241,7 @@ class RuntimeModesTest {
 
         mover.addMovementMode(new Recording("es:test/hover", events));
 
-        assertEquals(List.of("es:test/hover unregistered", "es:test/hover registered as es:test/hover"),
-                events);
+        assertEquals(List.of("es:test/hover unregistered", "es:test/hover registered as es:test/hover"), events);
         assertEquals(MovementModes.WALKING, mover.state().modeId);
     }
 
@@ -262,8 +264,7 @@ class RuntimeModesTest {
 
         assertEquals(MovementModes.WALKING, mover.state().modeId);
         assertNull(mover.findMode("es:test/hover"));
-        assertEquals(List.of("es:test/hover exited to es:walking", "es:test/hover unregistered"),
-                events);
+        assertEquals(List.of("es:test/hover exited to es:walking", "es:test/hover unregistered"), events);
     }
 
     /**
@@ -318,10 +319,12 @@ class RuntimeModesTest {
         mover.removeMovementMode("es:test/hover");
         mover.addMovementMode(new Recording("es:test/hover", events));
 
-        assertEquals(List.of(
-                "es:test/hover registered as es:test/hover", "waiting registered",
-                "waiting unregistered", "es:test/hover unregistered",
-                "es:test/hover registered as es:test/hover", "waiting registered"), events);
+        assertEquals(
+                List.of(
+                        "es:test/hover registered as es:test/hover", "waiting registered",
+                        "waiting unregistered", "es:test/hover unregistered",
+                        "es:test/hover registered as es:test/hover", "waiting registered"),
+                events);
     }
 
     /** ⚠️ One rule object put on two modes is registered once, and outlives either of them. */
@@ -363,7 +366,9 @@ class RuntimeModesTest {
 
         mover.addMovementMode(new Recording("es:test/hover", events, List.of(shared), List.of()));
 
-        assertEquals(List.of("es:test/hover registered as es:test/hover"), events,
+        assertEquals(
+                List.of("es:test/hover registered as es:test/hover"),
+                events,
                 "the rule was registered when walking took it, and is still running there");
     }
 
@@ -378,14 +383,14 @@ class RuntimeModesTest {
         Grounded mover = new Grounded() {
             @Override
             protected ModeTable buildModes(ModeTable table) {
-                return super.buildModes(table).transition(MovementModes.WALKING,
-                        new com.lowdragmc.entitystudio.core.movement.transitions
-                                .EnterFluidTransition());
+                return super.buildModes(table)
+                        .transition(
+                                MovementModes.WALKING,
+                                new com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition());
             }
         };
         mover.modes();
-        assertTrue(mover.settings().has(SwimmingSettings.TYPE),
-                "walking's fluid rule asked for the swim depth");
+        assertTrue(mover.settings().has(SwimmingSettings.TYPE), "walking's fluid rule asked for the swim depth");
     }
 
     // ---- building ----
@@ -398,14 +403,16 @@ class RuntimeModesTest {
         Grounded mover = new Grounded() {
             @Override
             protected ModeTable buildModes(ModeTable table) {
-                return super.buildModes(table).put(new Recording("es:test/hover", events,
-                        List.of(new Rule("brought", events)), List.of()));
+                return super.buildModes(table)
+                        .put(new Recording("es:test/hover", events, List.of(new Rule("brought", events)), List.of()));
             }
         };
         assertEquals(List.of(), events, "not before anything asks for the table");
         mover.modes();
         mover.modes();
-        assertEquals(List.of("es:test/hover registered as es:test/hover", "brought registered"),
-                events, "once, however often the table is asked for");
+        assertEquals(
+                List.of("es:test/hover registered as es:test/hover", "brought registered"),
+                events,
+                "once, however often the table is asked for");
     }
 }

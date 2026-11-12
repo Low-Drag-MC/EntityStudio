@@ -9,13 +9,12 @@ import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import java.util.List;
+import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
-import java.util.UUID;
 
 /**
  * <b>What a {@link ComponentDebugger} is looking at</b>: one component on one body, this client's copy
@@ -45,6 +44,7 @@ public final class DebugContext<C> {
 
     private Entity entity;
     private final ComponentAddress address;
+
     @Nullable
     private ESComponent local;
     /** The component {@link #hold} last answered for — what a tab's sections were built against. */
@@ -113,7 +113,9 @@ public final class DebugContext<C> {
     @SuppressWarnings("unchecked")
     public C local() {
         ESComponent component = local;
-        if (component == null || component.owner() == null || component.owner().tree() == null
+        if (component == null
+                || component.owner() == null
+                || component.owner().tree() == null
                 || component.owner().tree().host() != entity) {
             // ⚠️ A body that is gone — removed, or left behind in a level this client has left (a new
             // LocalPlayer replaces the old one on respawn and on changing dimension, with the same id) —
@@ -175,10 +177,12 @@ public final class DebugContext<C> {
             case NOT_ASKED -> new DebugLine("this client's copy", DebugLine.DIM);
             case WAITING -> new DebugLine("waiting for the server's reading…", DebugLine.DIM);
             // see ComponentAddress: something built at runtime has a different id on each side
-            case NOT_FOUND -> new DebugLine("the server has no such component — only this client's copy is shown",
-                    DebugLine.BAD);
-            case REFUSED -> new DebugLine("the server will not say: debugging needs a singleplayer world or "
-                    + "operator permission", DebugLine.BAD);
+            case NOT_FOUND ->
+                new DebugLine("the server has no such component — only this client's copy is shown", DebugLine.BAD);
+            case REFUSED ->
+                new DebugLine(
+                        "the server will not say: debugging needs a singleplayer world or " + "operator permission",
+                        DebugLine.BAD);
             case FOUND -> {
                 ComponentReport readings = DebugReceiver.latest(address);
                 // ⚠️ found, with nothing in it: every reading threw or had nothing to say — not the same as a
@@ -232,6 +236,7 @@ public final class DebugContext<C> {
     /** The body {@link #hold} has been answering {@link Hold#BUILDING} about, and its tick count then; null if not. */
     @Nullable
     private Entity buildingOn;
+
     private int buildingSince;
 
     /**

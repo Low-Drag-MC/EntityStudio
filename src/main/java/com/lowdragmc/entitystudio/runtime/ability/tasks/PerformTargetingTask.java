@@ -15,10 +15,9 @@ import com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingRequest;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingResults;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingSourceContext;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 /**
  * <b>Runs a targeting preset from this ability's body</b> — Unreal's {@code UAbilityTask_PerformTargeting}
@@ -43,11 +42,12 @@ public final class PerformTargetingTask implements AbilityTask {
     private final TargetingPreset preset;
     private final List<Entity> initialTargets;
     private final boolean allowAsync;
+
     @Nullable
     private TargetingRequest request;
 
-    private PerformTargetingTask(AbilityActivation run, TargetingPreset preset, List<Entity> initialTargets,
-                                 boolean allowAsync) {
+    private PerformTargetingTask(
+            AbilityActivation run, TargetingPreset preset, List<Entity> initialTargets, boolean allowAsync) {
         this.run = run;
         this.preset = preset;
         this.initialTargets = initialTargets;
@@ -85,19 +85,23 @@ public final class PerformTargetingTask implements AbilityTask {
     public static PerformTargetingTask performFilteringRequest(
             @ScriptPin(hidden = true) AbilityActivation owningAbility,
             @ScriptPin(kind = "asset:" + ESAssetKinds.TARGETING_PRESET_ID) String inTargetingPreset,
-            List<Entity> inTargets, boolean allowAsync) {
+            List<Entity> inTargets,
+            boolean allowAsync) {
         return make(owningAbility, inTargetingPreset, inTargets, allowAsync);
     }
 
     /** Unreal's factories hand back nothing for no preset, and the node goes on having started nothing. */
     @Nullable
-    private static PerformTargetingTask make(AbilityActivation run, @Nullable String ref, @Nullable List<Entity> targets,
-                                             boolean allowAsync) {
-        TargetingPreset preset = ref == null || ref.isEmpty() ? null
+    private static PerformTargetingTask make(
+            AbilityActivation run, @Nullable String ref, @Nullable List<Entity> targets, boolean allowAsync) {
+        TargetingPreset preset = ref == null || ref.isEmpty()
+                ? null
                 : GameplayAssets.get(ESAssetKinds.TARGETING_PRESET, run.system(), ref);
         if (preset == null) {
-            WarnOnce.warn("targeting-preset-missing:" + ref,
-                    "[es] Perform Targeting names a targeting preset the library cannot resolve: '{}'", ref);
+            WarnOnce.warn(
+                    "targeting-preset-missing:" + ref,
+                    "[es] Perform Targeting names a targeting preset the library cannot resolve: '{}'",
+                    ref);
             return null;
         }
         return new PerformTargetingTask(run, preset, targets == null ? List.of() : targets, allowAsync);
@@ -112,8 +116,8 @@ public final class PerformTargetingTask implements AbilityTask {
         }
         TargetingSourceContext searching = TargetingSourceContext.of(avatar).withInstigator(avatar);
         if (allowAsync) {
-            request = Targeting.startAsync(preset, searching, initialTargets,
-                    done -> onTargetReady.broadcast(TargetingResults.of(done)));
+            request = Targeting.startAsync(
+                    preset, searching, initialTargets, done -> onTargetReady.broadcast(TargetingResults.of(done)));
         } else {
             onTargetReady.broadcast(TargetingResults.of(Targeting.execute(preset, searching, initialTargets)));
             run.endTask(this);

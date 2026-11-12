@@ -16,15 +16,16 @@ import org.jetbrains.annotations.Nullable;
 public final class MontageNotifyWindow extends ConfiguredStateNotify<Void> implements RelabelableByName {
 
     public static final String ID = "es:montage_notify_window";
-    public static final NotifyType<MontageNotifyWindow> TYPE = NotifyTypes.register(
-            NotifyType.builder(ID, NotifyKind.STATE, MontageNotifyWindow::new)
-                    .montageOnly().nativeBranchingPoint().build());
+    public static final NotifyType<MontageNotifyWindow> TYPE =
+            NotifyTypes.register(NotifyType.builder(ID, NotifyKind.STATE, MontageNotifyWindow::new)
+                    .montageOnly()
+                    .nativeBranchingPoint()
+                    .build());
 
     @Configurable(name = "es.notify.name", tips = "es.notify.montage_name.tips")
     private String name = "";
 
-    public MontageNotifyWindow() {
-    }
+    public MontageNotifyWindow() {}
 
     public MontageNotifyWindow(String name) {
         this.name = name == null ? "" : name;

@@ -1,17 +1,16 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveType;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoves;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>A layered move's mode is a preferred mode</b> — Unreal's {@code FProposedMove::PreferredMode}:
@@ -28,18 +27,22 @@ class PreferredModeTest {
     private static final float DT = 0.05f;
 
     /** Writes down which mode generated, and can hand the body back to {@code then}. */
-    private record Recording(String id, List<String> generated, String then)
-            implements MovementMode {
+    private record Recording(String id, List<String> generated, String then) implements MovementMode {
         @Override
-        public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 SharedSettings settings, ProposedMove out) {
+        public void generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
             generated.add(id);
         }
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove proposed, MoveExecutor executor,
-                             MoveExecutor.SweepResult scratch) {
+        public void simulate(
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                ProposedMove proposed,
+                MoveExecutor executor,
+                MoveExecutor.SweepResult scratch) {
             if (then != null) {
                 proposed.requestMode(then, 0f);
             }
@@ -48,8 +51,7 @@ class PreferredModeTest {
 
     /** Prefers {@code b} on every tick it generates — as a movement graph with a mode set does. */
     private static class PrefersB extends LayeredMove {
-        static final LayeredMoveType<PrefersB> TYPE =
-                LayeredMoves.register("es:test/prefers_b", PrefersB::new);
+        static final LayeredMoveType<PrefersB> TYPE = LayeredMoves.register("es:test/prefers_b", PrefersB::new);
 
         PrefersB() {
             this.mixMode = MoveMixMode.ADDITIVE_VELOCITY;
@@ -62,8 +64,8 @@ class PreferredModeTest {
         }
 
         @Override
-        public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                    SharedSettings settings, ProposedMove out) {
+        public boolean generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
             out.requestMode("b", 0f);
             return true;
         }
@@ -87,8 +89,7 @@ class PreferredModeTest {
     private static void step(MoveState state, ModeTable table, MoveSolver.Scratch scratch) {
         MoveInput input = new MoveInput();
         input.dt = DT;
-        MoveSolver.step(state, input, new MoveEnv(), SharedSettings.defaults(), table,
-                Worlds.NOWHERE, scratch);
+        MoveSolver.step(state, input, new MoveEnv(), SharedSettings.defaults(), table, Worlds.NOWHERE, scratch);
     }
 
     /**
@@ -98,8 +99,8 @@ class PreferredModeTest {
     @Test
     void theFirstTickIsGeneratedByThePreferredMode() {
         List<String> generated = new ArrayList<>();
-        ModeTable table = new ModeTable().put(new Recording("a", generated, null))
-                .put(new Recording("b", generated, null));
+        ModeTable table =
+                new ModeTable().put(new Recording("a", generated, null)).put(new Recording("b", generated, null));
         MoveState state = new MoveState();
         state.modeId = "a";
         state.layered.add(new PrefersB());
@@ -118,8 +119,8 @@ class PreferredModeTest {
     @Test
     void aBodyThatLeftThePreferredModeIsNotPulledBack() {
         List<String> generated = new ArrayList<>();
-        ModeTable table = new ModeTable().put(new Recording("a", generated, null))
-                .put(new Recording("b", generated, "a"));
+        ModeTable table =
+                new ModeTable().put(new Recording("a", generated, null)).put(new Recording("b", generated, "a"));
         MoveState state = new MoveState();
         state.modeId = "a";
         state.layered.add(new PrefersB());
@@ -141,8 +142,8 @@ class PreferredModeTest {
     @Test
     void aModeSetByAnInstantEffectIsNotOverruled() {
         List<String> generated = new ArrayList<>();
-        ModeTable table = new ModeTable().put(new Recording("a", generated, null))
-                .put(new Recording("b", generated, null));
+        ModeTable table =
+                new ModeTable().put(new Recording("a", generated, null)).put(new Recording("b", generated, null));
         MoveState state = new MoveState();
         state.modeId = "a";
         state.layered.add(new PrefersB());
@@ -185,26 +186,33 @@ class PreferredModeTest {
             }
 
             @Override
-            public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                     SharedSettings settings, ProposedMove out) {
+            public void generateMove(
+                    MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
                 generated.add("h");
             }
 
             @Override
-            public void simulate(MoveState state, MoveInput input, MoveEnv env,
-                                 SharedSettings settings, ProposedMove proposed,
-                                 MoveExecutor executor, MoveExecutor.SweepResult scratch) {
-                proposed.requestMode("a", input.dt);   // hands the whole slice on
+            public void simulate(
+                    MoveState state,
+                    MoveInput input,
+                    MoveEnv env,
+                    SharedSettings settings,
+                    ProposedMove proposed,
+                    MoveExecutor executor,
+                    MoveExecutor.SweepResult scratch) {
+                proposed.requestMode("a", input.dt); // hands the whole slice on
             }
         };
-        ModeTable table = new ModeTable().put(handsBack).put(new Recording("a", generated, null))
+        ModeTable table = new ModeTable()
+                .put(handsBack)
+                .put(new Recording("a", generated, null))
                 .put(new Recording("b", generated, null));
         MoveState state = new MoveState();
         state.modeId = "h";
         state.layered.add(new PrefersB() {
             @Override
-            public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                        SharedSettings settings, ProposedMove out) {
+            public boolean generateMove(
+                    MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
                 // prefers nothing while the body is in h, so h runs and refunds the slice
                 if (!state.modeId.equals("h")) {
                     out.requestMode("b", 0f);

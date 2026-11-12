@@ -8,10 +8,9 @@ import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
-import net.minecraft.resources.ResourceLocation;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * <b>Every prefab in a library still reads</b> — each one built through the cache an entity's tick builds from, which
@@ -20,13 +19,19 @@ import java.util.List;
  * <p>⚠️ A tool, as {@code es_regen_examples} is: the library is the one it is seeded with,
  * {@code -PldTest=es_check_library -PldTestJobs=1 -PldTestHeadless -PldMpSeedFrom=<run dir>/ldlib2}.
  */
-@LDLRegisterClient(name = "es_check_library", group = "entitystudio_tools", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_check_library",
+        group = "entitystudio_tools",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class LibraryCheckScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "tools").guiScale(2).scenarioTimeoutMs(300_000).settleAfterAssertions(false);
+        options.tags("entitystudio", "tools")
+                .guiScale(2)
+                .scenarioTimeoutMs(300_000)
+                .settleAfterAssertions(false);
     }
 
     @Override

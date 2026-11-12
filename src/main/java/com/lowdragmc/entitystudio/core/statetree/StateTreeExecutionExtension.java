@@ -9,6 +9,5 @@ public interface StateTreeExecutionExtension {
     void scheduleNextTick(StateTreeScheduledTick.Reason reason);
 
     /** Unreal's {@code OnLinkedStateTreeOverridesSet}: a context of the run was given other linked overrides. */
-    default void onLinkedStateTreeOverridesSet(StateTreeReferenceOverrides overrides) {
-    }
+    default void onLinkedStateTreeOverridesSet(StateTreeReferenceOverrides overrides) {}
 }

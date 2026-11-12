@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.modifier;
 
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
@@ -40,8 +40,7 @@ public final class SpeedCapModifier extends MovementModifier {
     @ScriptProperty
     public float maxSpeed = 4.317f;
 
-    public SpeedCapModifier() {
-    }
+    public SpeedCapModifier() {}
 
     public static SpeedCapModifier of(float maxSpeed, float seconds) {
         SpeedCapModifier modifier = new SpeedCapModifier();

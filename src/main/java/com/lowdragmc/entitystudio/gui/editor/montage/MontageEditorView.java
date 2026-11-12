@@ -16,15 +16,14 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import org.appliedenergistics.yoga.YogaEdge;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
 import java.util.function.Predicate;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import org.appliedenergistics.yoga.YogaEdge;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The montage editor's window: a toolbar over four docked panes — Basic Settings on the left, the
@@ -50,9 +49,12 @@ public class MontageEditorView extends View implements TimelineHost {
 
     @Nullable
     private IResourcePath assetPath;
+
     private int savedVersion;
+
     @Nullable
     private CompoundTag pendingBefore;
+
     private int lastRowEditVersion = -1;
 
     public MontageEditorView(MontageEditorState state, Predicate<MontageDocument> onSave) {
@@ -78,7 +80,8 @@ public class MontageEditorView extends View implements TimelineHost {
                 .splitStyle(style -> style.percentage(20).minPercentage(10).maxPercentage(50))
                 .splitNew(YogaEdge.LEFT);
         SplittableWindow leftColumn = columns.getFirst().setImmortal(true);
-        var mainArea = columns.getSecond().setImmortal(true)
+        var mainArea = columns.getSecond()
+                .setImmortal(true)
                 .splitStyle(style -> style.percentage(76).minPercentage(35).maxPercentage(95))
                 .splitNew(YogaEdge.LEFT);
         SplittableWindow centreColumn = mainArea.getFirst().setImmortal(true);
@@ -92,8 +95,9 @@ public class MontageEditorView extends View implements TimelineHost {
         View basicSettingsPane = pane("es.montage.pane.basic", Icons.SETTINGS, basicSettings);
         dock(leftColumn, basicSettingsPane);
         // the previewed rig's bones, beside the settings: dragged onto a notify's Bone field
-        dock(leftColumn, pane("es.montage.pane.skeleton",
-                com.lowdragmc.entitystudio.gui.editor.ESIcons.SKELETON, skeleton));
+        dock(
+                leftColumn,
+                pane("es.montage.pane.skeleton", com.lowdragmc.entitystudio.gui.editor.ESIcons.SKELETON, skeleton));
         dock(previewWindow, pane("es.montage.pane.preview", Icons.MESH, preview));
         dock(timelineWindow, pane("es.montage.pane.timeline", Icons.NODE, timeline));
         dock(detailsWindow, pane("editor.view.inspector", Icons.SETTINGS, details));
@@ -104,8 +108,7 @@ public class MontageEditorView extends View implements TimelineHost {
         addChild(rootWindow);
 
         addEventListener(UIEvents.DRAG_PERFORM, e -> {
-            if (e.dragHandler != null && e.dragHandler.draggingObject instanceof View view
-                    && panes.contains(view)) {
+            if (e.dragHandler != null && e.dragHandler.draggingObject instanceof View view && panes.contains(view)) {
                 e.stopPropagation();
             }
         });
@@ -144,21 +147,20 @@ public class MontageEditorView extends View implements TimelineHost {
             l.paddingHorizontal(3);
         });
         Button save = new Button();
-        save.setText("es.montage.save")
-                .setOnClick(e -> saveDocument())
-                .setId("es_montage_save");
+        save.setText("es.montage.save").setOnClick(e -> saveDocument()).setId("es_montage_save");
         save.style(style -> style.tooltips(Component.translatable("es.montage.save.tips")));
         row.addEventListener(UIEvents.TICK, e -> save.setActive(state.writable && isDirty()));
 
         Label status = new Label();
         status.setId("es_montage_status");
-        status.bindDataSource(com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource.of(
-                () -> Component.translatable(state.writable
-                        ? (isDirty() ? "es.montage.status.unsaved" : "es.montage.status.saved")
-                        : "es.montage.status.read_only")));
-        status.textStyle(style -> style.textColor(state.writable
-                ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
-                .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER));
+        status.bindDataSource(
+                com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource.of(() -> Component.translatable(
+                        state.writable
+                                ? (isDirty() ? "es.montage.status.unsaved" : "es.montage.status.saved")
+                                : "es.montage.status.read_only")));
+        status.textStyle(
+                style -> style.textColor(state.writable ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
+                        .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER));
         status.layout(l -> l.flex(1).heightPercent(100));
 
         row.addChildren(save, status);
@@ -185,7 +187,8 @@ public class MontageEditorView extends View implements TimelineHost {
     }
 
     private Component tabName() {
-        String name = assetPath == null ? Component.translatable(VIEW_NAME).getString()
+        String name = assetPath == null
+                ? Component.translatable(VIEW_NAME).getString()
                 : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(assetPath);
         if (!state.writable) {
             return Component.literal(name);
@@ -201,7 +204,8 @@ public class MontageEditorView extends View implements TimelineHost {
         if (!onSave.test(state.document)) {
             Editor editor = getEditor();
             if (editor != null) {
-                Dialog.showNotification("es.montage.save.failed", "es.montage.save.write_error", null).show(editor);
+                Dialog.showNotification("es.montage.save.failed", "es.montage.save.write_error", null)
+                        .show(editor);
             }
             return false;
         }
@@ -234,8 +238,11 @@ public class MontageEditorView extends View implements TimelineHost {
         }
         Editor editor = getEditor();
         if (editor != null) {
-            editor.historyView.pushHistory(Component.translatable(nameKey),
-                    EditAction.of(() -> applySnapshot(after), () -> applySnapshot(before)), null, false);
+            editor.historyView.pushHistory(
+                    Component.translatable(nameKey),
+                    EditAction.of(() -> applySnapshot(after), () -> applySnapshot(before)),
+                    null,
+                    false);
         }
         state.notifyChanged();
     }
@@ -294,15 +301,18 @@ public class MontageEditorView extends View implements TimelineHost {
             removeSelf();
             return;
         }
-        Dialog.showCancelableCheck("Dialog.notify", "view.save_before_close.info",
-                save -> {
-                    if (save && !saveDocument()) {
-                        return;
-                    }
-                    detach();
-                    removeSelf();
-                }, () -> {
-                }).show(this);
+        Dialog.showCancelableCheck(
+                        "Dialog.notify",
+                        "view.save_before_close.info",
+                        save -> {
+                            if (save && !saveDocument()) {
+                                return;
+                            }
+                            detach();
+                            removeSelf();
+                        },
+                        () -> {})
+                .show(this);
     }
 
     private void detach() {

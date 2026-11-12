@@ -14,6 +14,10 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.SplittableRandom;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
@@ -28,11 +32,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.SplittableRandom;
 
 /**
  * <b>What perception costs</b> (doc 50 §6) — reported, asserted only as far as "it measured what it says": fifty
@@ -64,8 +63,7 @@ public final class PerceptionBenchGameTest {
     /** Ticks the server keeps its tick times for: what each phase is measured over. */
     private static final int MEASURED = 100;
 
-    private PerceptionBenchGameTest() {
-    }
+    private PerceptionBenchGameTest() {}
 
     @GameTest(template = "nav_maze", batch = BATCH, timeoutTicks = 2400)
     @PrefixGameTestTemplate(false)
@@ -127,7 +125,8 @@ public final class PerceptionBenchGameTest {
                 .thenExecute(() -> {
                     tick[1] = system(helper).averageTickNanos();
                     sight[0] = describeSight(helper);
-                    helper.assertTrue(seen[0] > 0 && seenPairs(watchers) == seen[0],
+                    helper.assertTrue(
+                            seen[0] > 0 && seenPairs(watchers) == seen[0],
                             "something seen, and the same throughout: " + seen[0] + ", " + seenPairs(watchers));
                 })
                 // the default budget, from nothing seen: until it has seen what the unbudgeted look did
@@ -138,16 +137,16 @@ public final class PerceptionBenchGameTest {
                     watchers.forEach(watcher -> watcher.setEnabled(true));
                     since[0] = helper.getLevel().getGameTime();
                 })
-                .thenWaitUntil(() -> helper.assertTrue(seenPairs(watchers) == seen[0],
-                        "seeing again: " + seenPairs(watchers) + " of " + seen[0]))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        seenPairs(watchers) == seen[0], "seeing again: " + seenPairs(watchers) + " of " + seen[0]))
                 .thenExecute(() -> since[1] = helper.getLevel().getGameTime() - since[0])
                 .thenIdle(MEASURED)
                 .thenExecute(() -> {
                     tick[2] = system(helper).averageTickNanos();
                     sight[1] = describeSight(helper);
                     seen[1] = seenPairs(watchers);
-                    helper.assertTrue(seen[1] == seen[0], "the budget makes it later, not less: " + seen[1]
-                            + " of " + seen[0]);
+                    helper.assertTrue(
+                            seen[1] == seen[0], "the budget makes it later, not less: " + seen[1] + " of " + seen[0]);
                 })
                 // and a hundred noises a tick
                 .thenExecute(() -> noisy[0] = true)
@@ -156,7 +155,8 @@ public final class PerceptionBenchGameTest {
                     noisy[0] = false;
                     tick[3] = system(helper).averageTickNanos();
                     for (AIPerceptionComponent watcher : watchers) {
-                        heard[0] += watcher.getKnownPerceivedActors(AISenses.HEARING).size();
+                        heard[0] += watcher.getKnownPerceivedActors(AISenses.HEARING)
+                                .size();
                     }
                     helper.assertTrue(heard[0] > 0, "something heard");
                 })
@@ -165,18 +165,32 @@ public final class PerceptionBenchGameTest {
                 .thenIdle(MEASURED)
                 .thenExecute(() -> {
                     tick[4] = system(helper).averageTickNanos();
-                    helper.assertTrue(describeSight(helper).contains(" 0 pairs"), "sight off: " + describeSight(helper));
-                    EntityStudio.LOGGER.info("[es] perception bench: {} watchers (sight 20/25/60°, hearing 16, damage)"
+                    helper.assertTrue(
+                            describeSight(helper).contains(" 0 pairs"), "sight off: " + describeSight(helper));
+                    EntityStudio.LOGGER.info(
+                            "[es] perception bench: {} watchers (sight 20/25/60°, hearing 16, damage)"
                                     + " and {} pigs over a field {} a side with walls, the server's whole tick {} µs"
                                     + " with every perception off — perception's own tick: sight with no budget {} µs"
                                     + " ({} pairs seen; {}); with the default budget ({} traces, {} µs a tick)"
                                     + " everything seen {} tick(s) after switching on, then {} µs ({}); every pig"
                                     + " making a noise every tick on top {} µs, and {} µs a tick reporting the {}"
                                     + " noises ({} bodies heard); sight off and quiet {} µs",
-                            WATCHERS, PIGS, SIZE, format(tick[0] / 1000.0), format(tick[1] / 1000.0), seen[0],
-                            sight[0], traces().getDefault(), budget().getDefault(), since[1],
-                            format(tick[2] / 1000.0), sight[1], format(tick[3] / 1000.0),
-                            format(reporting[0] / (double) MEASURED / 1000.0), PIGS, heard[0],
+                            WATCHERS,
+                            PIGS,
+                            SIZE,
+                            format(tick[0] / 1000.0),
+                            format(tick[1] / 1000.0),
+                            seen[0],
+                            sight[0],
+                            traces().getDefault(),
+                            budget().getDefault(),
+                            since[1],
+                            format(tick[2] / 1000.0),
+                            sight[1],
+                            format(tick[3] / 1000.0),
+                            format(reporting[0] / (double) MEASURED / 1000.0),
+                            PIGS,
+                            heard[0],
                             format(tick[4] / 1000.0));
                 })
                 .thenSucceed();
@@ -280,14 +294,17 @@ public final class PerceptionBenchGameTest {
             int x = 2 + random.nextInt(SIZE - 4);
             int z = 2 + random.nextInt(SIZE - 4);
             if (!wall[x][z]) {
-                return new int[]{x, z};
+                return new int[] {x, z};
             }
         }
     }
 
     private static void place(GameTestHelper helper, int x, int y, int z, BlockState state) {
-        helper.getLevel().setBlock(helper.absolutePos(new BlockPos(x, y, z)), state,
-                Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        helper.getLevel()
+                .setBlock(
+                        helper.absolutePos(new BlockPos(x, y, z)),
+                        state,
+                        Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
     }
 
     /** The server's last hundred ticks, on average, in nanoseconds. */

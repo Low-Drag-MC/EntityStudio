@@ -26,8 +26,7 @@ public abstract class StateNotify<S> extends Notify {
     public abstract S begin(NotifyContext ctx);
 
     /** Once per dispatch while inside the window. {@link NotifyContext#frameDelta()} is the step. */
-    public void tick(NotifyContext ctx, @Nullable S state) {
-    }
+    public void tick(NotifyContext ctx, @Nullable S state) {}
 
     /**
      * The playhead left the window, or the animation stopped inside it —

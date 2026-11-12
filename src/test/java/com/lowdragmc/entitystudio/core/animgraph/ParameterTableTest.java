@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
-import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import org.junit.jupiter.api.Test;
 
 /**
  * The parameter block's two index spaces.
@@ -49,9 +49,9 @@ class ParameterTableTest {
     @Test
     void eachComponentOfAVectorHasItsOwnDefault() {
         ParameterTable params = new ParameterTable(
-                new String[]{"speed", "facing"},
-                new VarType[]{VarType.FLOAT, VarType.VECTOR},
-                new float[]{2f, 0f, 0f, 1f});
+                new String[] {"speed", "facing"},
+                new VarType[] {VarType.FLOAT, VarType.VECTOR},
+                new float[] {2f, 0f, 0f, 1f});
 
         assertEquals(2f, params.defaultValue(0));
         assertEquals(0f, params.defaultValue(1, 0));
@@ -63,10 +63,12 @@ class ParameterTableTest {
     /** Passing the older per-variable array has to fail loudly, not shift defaults onto neighbours. */
     @Test
     void aPerVariableDefaultArrayIsRejected() {
-        assertThrows(IllegalArgumentException.class, () -> new ParameterTable(
-                new String[]{"speed", "facing"},
-                new VarType[]{VarType.FLOAT, VarType.VECTOR},
-                new float[]{2f, 1f}));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ParameterTable(
+                        new String[] {"speed", "facing"},
+                        new VarType[] {VarType.FLOAT, VarType.VECTOR},
+                        new float[] {2f, 1f}));
     }
 
     @Test
@@ -87,7 +89,7 @@ class ParameterTableTest {
                 "grounded", VarType.BOOL);
 
         assertEquals(3, params.variableCount());
-        assertEquals(5, params.slotCount());     // 1 + 3 + 1
+        assertEquals(5, params.slotCount()); // 1 + 3 + 1
 
         assertEquals(0, params.slotOf("speed"));
         assertEquals(1, params.slotOf("velocity"));
@@ -100,13 +102,12 @@ class ParameterTableTest {
 
     @Test
     void slotOfByVariableIndexAgreesWithSlotOfByName() {
-        ParameterTable params = table(
-                "a", VarType.VECTOR, "b", VarType.FLOAT, "c", VarType.VECTOR);
+        ParameterTable params = table("a", VarType.VECTOR, "b", VarType.FLOAT, "c", VarType.VECTOR);
         for (int v = 0; v < params.variableCount(); v++) {
-            assertEquals(params.slotOf(v), params.slotOf(params.name(v)),
-                    "variable " + v + " (" + params.name(v) + ")");
+            assertEquals(
+                    params.slotOf(v), params.slotOf(params.name(v)), "variable " + v + " (" + params.name(v) + ")");
         }
-        assertEquals(7, params.slotCount());   // 3 + 1 + 3
+        assertEquals(7, params.slotCount()); // 3 + 1 + 3
     }
 
     @Test
@@ -117,8 +118,7 @@ class ParameterTableTest {
 
     @Test
     void duplicateNamesAreRejected() {
-        assertThrows(IllegalArgumentException.class,
-                () -> table("a", VarType.FLOAT, "a", VarType.BOOL));
+        assertThrows(IllegalArgumentException.class, () -> table("a", VarType.FLOAT, "a", VarType.BOOL));
     }
 
     @Test

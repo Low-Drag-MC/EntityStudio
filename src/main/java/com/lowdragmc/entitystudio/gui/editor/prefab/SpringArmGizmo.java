@@ -6,15 +6,14 @@ import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.client.utils.RenderBufferUtils;
 import com.mojang.blaze3d.vertex.PoseStack;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Matrix4f;
 import org.joml.Vector3dc;
 import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>What a spring arm looks like in the viewport</b>: the arm, where the game puts it for a body
@@ -44,14 +43,13 @@ public class SpringArmGizmo implements IComponentGizmo<SpringArmComponent> {
     public void draw(SpringArmComponent arm, ESObject owner, GizmoContext context) {
         Matrix4f toObject = new Matrix4f(owner.transform().localToWorld()).invert();
         if (!toObject.isFinite()) {
-            return;   // a zero scale has no space to draw in
+            return; // a zero scale has no space to draw in
         }
         PoseStack pose = context.poseStack();
         pose.pushPose();
         // back to the prefab's space: the arm starts at the eyes and ends an arm's length away
         pose.mulPose(toObject);
-        RenderBufferUtils.drawEdges(pose, context.lines(), edges(arm, owner),
-                context.selected() ? SELECTED : IDLE);
+        RenderBufferUtils.drawEdges(pose, context.lines(), edges(arm, owner), context.selected() ? SELECTED : IDLE);
         pose.popPose();
     }
 
@@ -97,7 +95,9 @@ public class SpringArmGizmo implements IComponentGizmo<SpringArmComponent> {
     static VoxelShape pickBox(ESObject owner, Vector3dc at, float half) {
         Matrix4f object = owner.transform().localToWorld();
         float scale = ColliderComponent.uniformScale(object);
-        Vector3f centre = at.get(new Vector3f()).sub(object.m30(), object.m31(), object.m32()).div(scale);
+        Vector3f centre = at.get(new Vector3f())
+                .sub(object.m30(), object.m31(), object.m32())
+                .div(scale);
         float r = half / scale;
         return Shapes.box(centre.x - r, centre.y - r, centre.z - r, centre.x + r, centre.y + r, centre.z + r);
     }

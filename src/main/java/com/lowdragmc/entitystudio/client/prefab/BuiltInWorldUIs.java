@@ -3,20 +3,19 @@ package com.lowdragmc.entitystudio.client.prefab;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.texture.SDFRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
+import java.util.Locale;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
-
-import java.util.Locale;
 
 /**
  * The interfaces EntityStudio ships in code — today, a health bar.
@@ -40,8 +39,7 @@ public final class BuiltInWorldUIs {
 
     private static boolean registered;
 
-    private BuiltInWorldUIs() {
-    }
+    private BuiltInWorldUIs() {}
 
     public static synchronized void register() {
         if (registered) {
@@ -60,8 +58,10 @@ public final class BuiltInWorldUIs {
             layout.heightPercent(100);
         });
         float radius = Math.min(component.drawWidth(), component.drawHeight()) * 0.5f;
-        root.style(style -> style.backgroundTexture(SDFRectTexture.of(0x50FFFFFF).setBorderColor(0xFFFFFFFF)
-                .setStroke(3f).setRadius(radius)));
+        root.style(style -> style.backgroundTexture(SDFRectTexture.of(0x50FFFFFF)
+                .setBorderColor(0xFFFFFFFF)
+                .setStroke(3f)
+                .setRadius(radius)));
         return UI.of(root);
     }
 
@@ -156,8 +156,6 @@ public final class BuiltInWorldUIs {
      * locale would print a German player's villager at {@code 12,5 / 20}.
      */
     private static String format(float value) {
-        return value == Math.floor(value)
-                ? Integer.toString((int) value)
-                : String.format(Locale.ROOT, "%.1f", value);
+        return value == Math.floor(value) ? Integer.toString((int) value) : String.format(Locale.ROOT, "%.1f", value);
     }
 }

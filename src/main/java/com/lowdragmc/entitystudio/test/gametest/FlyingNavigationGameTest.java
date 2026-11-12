@@ -7,9 +7,9 @@ import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveInputType;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
@@ -31,6 +31,8 @@ import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -41,9 +43,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>Bodies that fly, finding their way through the air</b> (doc 59 V1, §9.4): a {@code studio_living} whose mover
@@ -57,8 +56,7 @@ public final class FlyingNavigationGameTest {
     private static final String BATCH = "navigation_flying";
     private static final BlockState STONE = Blocks.STONE.defaultBlockState();
 
-    private FlyingNavigationGameTest() {
-    }
+    private FlyingNavigationGameTest() {}
 
     /** A character whose mover starts in flight, no navigation on it: in the air, and no lower a second on. */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 200)
@@ -75,14 +73,15 @@ public final class FlyingNavigationGameTest {
         MovementComponent mover = ESEntityRuntime.find(body, MovementComponent.class);
         double[] spawnedAt = {0};
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(MovementModes.FLYING.equals(mover.modeId()),
-                        "in flight, not " + mover.modeId()))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        MovementModes.FLYING.equals(mover.modeId()), "in flight, not " + mover.modeId()))
                 .thenExecute(() -> spawnedAt[0] = body.getY())
                 .thenIdle(20)
                 .thenExecute(() -> {
-                    helper.assertTrue(MovementModes.FLYING.equals(mover.modeId()), "still in flight: " + mover.modeId());
-                    helper.assertTrue(body.getY() > spawnedAt[0] - 0.01, "no lower: " + spawnedAt[0] + " → "
-                            + body.getY());
+                    helper.assertTrue(
+                            MovementModes.FLYING.equals(mover.modeId()), "still in flight: " + mover.modeId());
+                    helper.assertTrue(
+                            body.getY() > spawnedAt[0] - 0.01, "no lower: " + spawnedAt[0] + " → " + body.getY());
                 })
                 .thenSucceed();
     }
@@ -117,8 +116,8 @@ public final class FlyingNavigationGameTest {
                 .thenExecute(() -> {
                     Vec3 moved = body.position().subtract(from[0]);
                     helper.assertTrue(moved.x > 3.0, "on its way: " + moved);
-                    helper.assertTrue(Math.abs(moved.y / moved.x - 0.2) < 0.03, "along a slope of one in five: "
-                            + moved);
+                    helper.assertTrue(
+                            Math.abs(moved.y / moved.x - 0.2) < 0.03, "along a slope of one in five: " + moved);
                 })
                 .thenSucceed();
     }
@@ -153,7 +152,8 @@ public final class FlyingNavigationGameTest {
         Vec3 goal = helper.absoluteVec(new Vec3(25.5, 7, 10.5));
         wyvern.fliesTo(helper, goal, () -> {
             helper.assertTrue(wyvern.mover instanceof WyvernMovement, "its own mover: " + wyvern.mover);
-            helper.assertTrue(wyvern.highest >= helper.absolutePos(new BlockPos(0, 11, 0)).getY(),
+            helper.assertTrue(
+                    wyvern.highest >= helper.absolutePos(new BlockPos(0, 11, 0)).getY(),
                     "up to the hole's height on the way: " + wyvern.highest);
         });
     }
@@ -189,7 +189,8 @@ public final class FlyingNavigationGameTest {
                     helper.assertTrue(body.onGround(), "standing");
                     helper.assertTrue(system.isSettled(), "still building");
                 })
-                .thenExecute(() -> helper.assertTrue(walker.ai.moveToLocation(goal).isSuccessful(), "asked"))
+                .thenExecute(
+                        () -> helper.assertTrue(walker.ai.moveToLocation(goal).isSuccessful(), "asked"))
                 .thenWaitUntil(() -> helper.assertTrue(walker.firstPath != null, "a path"))
                 .thenExecute(() -> {
                     helper.assertFalse(MovementModes.FLYING.equals(walker.mover.modeId()), "not put in flight");
@@ -198,23 +199,24 @@ public final class FlyingNavigationGameTest {
                     for (int i = 0; i < path.size(); i++) {
                         round |= path.z(i) > helper.absoluteVec(new Vec3(0, 0, 26.5)).z;
                     }
-                    helper.assertTrue(path.count(NavPath.FLY) == 0 && round, "a way on the ground, round the wall's"
-                            + " end: " + describe(path));
+                    helper.assertTrue(
+                            path.count(NavPath.FLY) == 0 && round,
+                            "a way on the ground, round the wall's" + " end: " + describe(path));
                 })
                 .thenIdle(20)
-                .thenExecute(() -> helper.assertTrue(walker.mover.queueNextMode(MovementModes.FLYING),
-                        "its game puts it in flight"))
-                .thenWaitUntil(() -> helper.assertTrue(walker.lastPath != null
-                        && walker.lastPath.count(NavPath.FLY) > 0, "a way through the air now: "
-                        + describe(walker.lastPath)))
-                .thenWaitUntil(() -> helper.assertFalse(walker.results.isEmpty(), "on its way at "
-                        + body.position()))
+                .thenExecute(() -> helper.assertTrue(
+                        walker.mover.queueNextMode(MovementModes.FLYING), "its game puts it in flight"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        walker.lastPath != null && walker.lastPath.count(NavPath.FLY) > 0,
+                        "a way through the air now: " + describe(walker.lastPath)))
+                .thenWaitUntil(() -> helper.assertFalse(walker.results.isEmpty(), "on its way at " + body.position()))
                 .thenExecute(() -> {
                     helper.assertTrue(walker.results.getFirst().isSuccess(), "ended " + walker.results.getFirst());
-                    helper.assertTrue(body.position().distanceTo(goal) < 1.0, "at the goal, flown there: "
-                            + body.position());
-                    helper.assertTrue(MovementModes.FLYING.equals(walker.mover.modeId()), "still in flight: "
-                            + walker.mover.modeId());
+                    helper.assertTrue(
+                            body.position().distanceTo(goal) < 1.0, "at the goal, flown there: " + body.position());
+                    helper.assertTrue(
+                            MovementModes.FLYING.equals(walker.mover.modeId()),
+                            "still in flight: " + walker.mover.modeId());
                 })
                 .thenSucceed();
     }
@@ -231,20 +233,24 @@ public final class FlyingNavigationGameTest {
         Vec3 goal = helper.absoluteVec(new Vec3(26.5, 2, 6.5));
         helper.startSequence()
                 .thenWaitUntil(() -> flyer.ready(helper))
-                .thenExecute(() -> helper.assertTrue(flyer.ai.moveToLocation(goal).isSuccessful(), "asked"))
-                .thenWaitUntil(() -> helper.assertTrue(flyer.firstPath != null
-                        && flyer.firstPath.count(NavPath.FLY) > 0, "flying there"))
+                .thenExecute(
+                        () -> helper.assertTrue(flyer.ai.moveToLocation(goal).isSuccessful(), "asked"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        flyer.firstPath != null && flyer.firstPath.count(NavPath.FLY) > 0, "flying there"))
                 .thenIdle(10)
-                .thenExecute(() -> helper.assertTrue(flyer.mover.queueNextMode(MovementModes.FALLING),
-                        "its game puts it down"))
-                .thenWaitUntil(() -> helper.assertFalse(flyer.results.isEmpty(), "on its way at "
-                        + flyer.body.position() + ", path " + describe(flyer.following.path())))
+                .thenExecute(() ->
+                        helper.assertTrue(flyer.mover.queueNextMode(MovementModes.FALLING), "its game puts it down"))
+                .thenWaitUntil(() -> helper.assertFalse(
+                        flyer.results.isEmpty(),
+                        "on its way at " + flyer.body.position() + ", path " + describe(flyer.following.path())))
                 .thenExecute(() -> {
-                    helper.assertTrue(flyer.results.getFirst().isSuccess(), "ended " + flyer.results.getFirst()
-                            + " at " + flyer.body.position());
-                    helper.assertTrue(flyer.body.position().distanceTo(goal) < 1.0, "walked there: "
-                            + flyer.body.position());
-                    helper.assertTrue(flyer.lastPath != null && flyer.lastPath.count(NavPath.FLY) == 0,
+                    helper.assertTrue(
+                            flyer.results.getFirst().isSuccess(),
+                            "ended " + flyer.results.getFirst() + " at " + flyer.body.position());
+                    helper.assertTrue(
+                            flyer.body.position().distanceTo(goal) < 1.0, "walked there: " + flyer.body.position());
+                    helper.assertTrue(
+                            flyer.lastPath != null && flyer.lastPath.count(NavPath.FLY) == 0,
                             "the last way on the ground: " + describe(flyer.lastPath));
                 })
                 .thenSucceed();
@@ -268,14 +274,18 @@ public final class FlyingNavigationGameTest {
                     helper.assertTrue(fish.mover.hasGameplayTag(MoverTags.IS_SWIMMING, true), "swimming");
                     helper.assertTrue(system.isSettled(), "still building");
                 })
-                .thenExecute(() -> helper.assertTrue(fish.ai.moveToLocation(goal).isSuccessful(), "asked"))
-                .thenWaitUntil(() -> helper.assertFalse(fish.results.isEmpty(), "on its way at " + body.position()
-                        + ", path " + describe(fish.following.path())))
+                .thenExecute(
+                        () -> helper.assertTrue(fish.ai.moveToLocation(goal).isSuccessful(), "asked"))
+                .thenWaitUntil(() -> helper.assertFalse(
+                        fish.results.isEmpty(),
+                        "on its way at " + body.position() + ", path " + describe(fish.following.path())))
                 .thenExecute(() -> {
-                    helper.assertTrue(fish.firstPath != null && fish.firstPath.count(NavPath.DIVE) == 0,
+                    helper.assertTrue(
+                            fish.firstPath != null && fish.firstPath.count(NavPath.DIVE) == 0,
                             "a way on the ground: " + describe(fish.firstPath));
-                    helper.assertTrue(fish.results.getFirst().isSuccess(), "ended " + fish.results.getFirst()
-                            + " at " + body.position());
+                    helper.assertTrue(
+                            fish.results.getFirst().isSuccess(),
+                            "ended " + fish.results.getFirst() + " at " + body.position());
                     helper.assertTrue(body.position().distanceTo(goal) < 1.0, "on the bank: " + body.position());
                 })
                 .thenSucceed();
@@ -298,13 +308,17 @@ public final class FlyingNavigationGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "still building"))
                 .thenIdle(10)
-                .thenExecute(() -> helper.assertTrue(diver.ai.moveToLocation(goal).isSuccessful(), "asked"))
-                .thenWaitUntil(() -> helper.assertFalse(diver.results.isEmpty(), "on its way at " + body.position()
-                        + ", swimming " + diver.mover.hasGameplayTag(MoverTags.IS_SWIMMING, true) + ", path "
-                        + describe(diver.following.path())))
+                .thenExecute(
+                        () -> helper.assertTrue(diver.ai.moveToLocation(goal).isSuccessful(), "asked"))
+                .thenWaitUntil(() -> helper.assertFalse(
+                        diver.results.isEmpty(),
+                        "on its way at " + body.position()
+                                + ", swimming " + diver.mover.hasGameplayTag(MoverTags.IS_SWIMMING, true) + ", path "
+                                + describe(diver.following.path())))
                 .thenExecute(() -> {
-                    helper.assertTrue(diver.results.getFirst().isSuccess(), "ended " + diver.results.getFirst()
-                            + " at " + body.position());
+                    helper.assertTrue(
+                            diver.results.getFirst().isSuccess(),
+                            "ended " + diver.results.getFirst() + " at " + body.position());
                     helper.assertTrue(body.position().distanceTo(goal) < 1.0, "at the end: " + body.position());
                 })
                 .thenSucceed();
@@ -364,14 +378,18 @@ public final class FlyingNavigationGameTest {
                     helper.assertTrue(fish.mover.hasGameplayTag(MoverTags.IS_SWIMMING, true), "swimming");
                     helper.assertTrue(system.isSettled(), "still building");
                 })
-                .thenExecute(() -> helper.assertTrue(fish.ai.moveToLocation(goal).isSuccessful(), "asked"))
-                .thenWaitUntil(() -> helper.assertFalse(fish.results.isEmpty(), "on its way at " + body.position()
-                        + ", path " + describe(fish.following.path())))
+                .thenExecute(
+                        () -> helper.assertTrue(fish.ai.moveToLocation(goal).isSuccessful(), "asked"))
+                .thenWaitUntil(() -> helper.assertFalse(
+                        fish.results.isEmpty(),
+                        "on its way at " + body.position() + ", path " + describe(fish.following.path())))
                 .thenExecute(() -> {
-                    helper.assertTrue(fish.firstPath != null && fish.firstPath.count(NavPath.DIVE) >= 2,
+                    helper.assertTrue(
+                            fish.firstPath != null && fish.firstPath.count(NavPath.DIVE) >= 2,
                             "dived, round by the hole: " + describe(fish.firstPath));
-                    helper.assertTrue(fish.results.getFirst().isSuccess(), "ended " + fish.results.getFirst()
-                            + " at " + body.position());
+                    helper.assertTrue(
+                            fish.results.getFirst().isSuccess(),
+                            "ended " + fish.results.getFirst() + " at " + body.position());
                     helper.assertTrue(body.position().distanceTo(goal) < 1.0, "at the goal: " + body.position());
                 })
                 .thenSucceed();
@@ -403,7 +421,8 @@ public final class FlyingNavigationGameTest {
         flyer.fliesTo(helper, goal, () -> {
             NavPath path = flyer.firstPath;
             helper.assertTrue(path != null && path.count(NavPath.FLY) >= 2, "round, by the hole: " + describe(path));
-            helper.assertTrue(flyer.highest >= helper.absolutePos(new BlockPos(0, 11, 0)).getY(),
+            helper.assertTrue(
+                    flyer.highest >= helper.absolutePos(new BlockPos(0, 11, 0)).getY(),
                     "up to the hole's height on the way: " + flyer.highest);
         });
     }
@@ -419,8 +438,12 @@ public final class FlyingNavigationGameTest {
         Flyer flyer = Flyer.at(helper, 4, 6, 4, 0.6f);
         Vec3 asked = helper.absoluteVec(new Vec3(20.95, 10.85, 20.95));
         Vec3 room = helper.absoluteVec(new Vec3(20.6875, 10.375, 20.6875));
-        flyer.fliesTo(helper, asked, () -> helper.assertTrue(flyer.body.position().distanceTo(room) < 0.05,
-                "at the goal as near as there is room: " + flyer.body.position() + " for " + room));
+        flyer.fliesTo(
+                helper,
+                asked,
+                () -> helper.assertTrue(
+                        flyer.body.position().distanceTo(room) < 0.05,
+                        "at the goal as near as there is room: " + flyer.body.position() + " for " + room));
     }
 
     /**
@@ -435,9 +458,13 @@ public final class FlyingNavigationGameTest {
         fill(helper, 0, 5, 0, 31, 5, 31, STONE);
         Flyer flyer = Flyer.at(helper, 6, 3, 16, 0.6f);
         Vec3 goal = helper.absoluteVec(new Vec3(26.5, 3, 16.5));
-        flyer.fliesTo(helper, goal, () -> helper.assertTrue(
-                flyer.highest >= helper.absolutePos(new BlockPos(0, 4, 0)).getY() - 0.01,
-                "up over the fences' tops on the way: " + flyer.highest));
+        flyer.fliesTo(
+                helper,
+                goal,
+                () -> helper.assertTrue(
+                        flyer.highest
+                                >= helper.absolutePos(new BlockPos(0, 4, 0)).getY() - 0.01,
+                        "up over the fences' tops on the way: " + flyer.highest));
     }
 
     /**
@@ -447,7 +474,9 @@ public final class FlyingNavigationGameTest {
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
     public static void aFlightUnderTheWorldsTopStaysUpToDate(GameTestHelper helper) {
-        int top = helper.getLevel().getMaxBuildHeight() - 6 - helper.absolutePos(BlockPos.ZERO).getY();
+        int top = helper.getLevel().getMaxBuildHeight()
+                - 6
+                - helper.absolutePos(BlockPos.ZERO).getY();
         Flyer flyer = Flyer.at(helper, 4, top, 4, 0.6f, 1.8f);
         Vec3 goal = helper.absoluteVec(new Vec3(24.5, top, 24.5));
         NavigationSystem system = NavigationSystem.of(helper.getLevel());
@@ -484,20 +513,31 @@ public final class FlyingNavigationGameTest {
                 .thenWaitUntil(() -> flyer.ready(helper))
                 .thenWaitUntil(() -> {
                     // the chunks forced along the way loaded, and navigation told of each — a few ticks after
-                    NavAgent agent = ESEntityRuntime.find(flyer.body, NavMoverComponent.class).agent();
-                    NavPathfinder.Result probe = system.findPathSync(NavPathQuery.of(agent, flyer.body.getX(),
-                            flyer.body.getY(), flyer.body.getZ(), goal.x, goal.y, goal.z));
+                    NavAgent agent = ESEntityRuntime.find(flyer.body, NavMoverComponent.class)
+                            .agent();
+                    NavPathfinder.Result probe = system.findPathSync(NavPathQuery.of(
+                            agent, flyer.body.getX(), flyer.body.getY(), flyer.body.getZ(), goal.x, goal.y, goal.z));
                     helper.assertTrue(probe.status() == NavPathfinder.Status.SUCCESS, "the sky ahead not known yet");
                 })
-                .thenExecute(() -> helper.assertTrue(system.section(ahead.getX() >> 4, ahead.getY() >> 4,
-                        ahead.getZ() >> 4) == null, "nobody built the air far ahead"))
+                .thenExecute(() -> helper.assertTrue(
+                        system.section(ahead.getX() >> 4, ahead.getY() >> 4, ahead.getZ() >> 4) == null,
+                        "nobody built the air far ahead"))
                 .thenExecute(() -> {
                     // water is no block in a flyer's way by its kind, and in its way all the same: it raises the sky.
-                    // Put well under the way, the sky still starts under it — but a section stopped being sky, and a way
+                    // Put well under the way, the sky still starts under it — but a section stopped being sky, and a
+                    // way
                     // over that chunk is stale
-                    NavAgent agent = ESEntityRuntime.find(flyer.body, NavMoverComponent.class).agent();
-                    NavPath probe = system.findPathSync(NavPathQuery.of(agent, flyer.body.getX(), flyer.body.getY(),
-                            flyer.body.getZ(), goal.x, goal.y, goal.z)).path();
+                    NavAgent agent = ESEntityRuntime.find(flyer.body, NavMoverComponent.class)
+                            .agent();
+                    NavPath probe = system.findPathSync(NavPathQuery.of(
+                                    agent,
+                                    flyer.body.getX(),
+                                    flyer.body.getY(),
+                                    flyer.body.getZ(),
+                                    goal.x,
+                                    goal.y,
+                                    goal.z))
+                            .path();
                     helper.assertTrue(probe != null && system.isUpToDate(probe), "a way, up to date");
                     BlockPos wet = ahead.offset(-24, -20, 0);
                     helper.getLevel().setBlock(wet, Blocks.WATER.defaultBlockState(), 2);
@@ -505,7 +545,8 @@ public final class FlyingNavigationGameTest {
                     helper.getLevel().setBlock(wet, Blocks.AIR.defaultBlockState(), 2);
                     helper.assertTrue(stale, "gone stale for the water put under it");
                 })
-                .thenExecute(() -> helper.assertTrue(flyer.ai.moveToLocation(goal).isSuccessful(), "asked"))
+                .thenExecute(
+                        () -> helper.assertTrue(flyer.ai.moveToLocation(goal).isSuccessful(), "asked"))
                 .thenWaitUntil(() -> helper.assertTrue(flyer.firstPath != null, "a path"))
                 .thenExecute(() -> {
                     NavPath path = flyer.firstPath;
@@ -517,8 +558,9 @@ public final class FlyingNavigationGameTest {
                     helper.getLevel().setBlockAndUpdate(ahead, STONE);
                     helper.assertFalse(system.isUpToDate(flyer.firstPath), "stale, the sky there risen");
                 })
-                .thenWaitUntil(() -> helper.assertFalse(flyer.results.isEmpty(), "on its way at "
-                        + flyer.body.position() + ", path " + describe(flyer.following.path())))
+                .thenWaitUntil(() -> helper.assertFalse(
+                        flyer.results.isEmpty(),
+                        "on its way at " + flyer.body.position() + ", path " + describe(flyer.following.path())))
                 .thenExecute(() -> {
                     helper.getLevel().removeBlock(ahead, false);
                     for (ChunkPos chunk : forced) {
@@ -547,19 +589,23 @@ public final class FlyingNavigationGameTest {
         BlockPos pad = helper.absolutePos(new BlockPos(120, 2, 120));
         helper.startSequence()
                 .thenWaitUntil(() -> flyer.ready(helper))
-                .thenExecute(() -> helper.assertTrue(system.section(pad.getX() >> 4, pad.getY() >> 4,
-                        pad.getZ() >> 4) == null, "nobody built the ground at the pad"))
-                .thenExecute(() -> helper.assertTrue(flyer.ai.moveToLocation(goal).isSuccessful(), "asked"))
+                .thenExecute(() -> helper.assertTrue(
+                        system.section(pad.getX() >> 4, pad.getY() >> 4, pad.getZ() >> 4) == null,
+                        "nobody built the ground at the pad"))
+                .thenExecute(
+                        () -> helper.assertTrue(flyer.ai.moveToLocation(goal).isSuccessful(), "asked"))
                 .thenWaitUntil(() -> helper.assertTrue(flyer.firstPath != null, "a path"))
-                .thenExecute(() -> helper.assertTrue(flyer.firstPath.isFrontier(),
-                        "stopping where nobody built: " + describe(flyer.firstPath)))
-                .thenWaitUntil(() -> helper.assertFalse(flyer.results.isEmpty(), "on its way at "
-                        + flyer.body.position() + ", path " + describe(flyer.following.path())))
+                .thenExecute(() -> helper.assertTrue(
+                        flyer.firstPath.isFrontier(), "stopping where nobody built: " + describe(flyer.firstPath)))
+                .thenWaitUntil(() -> helper.assertFalse(
+                        flyer.results.isEmpty(),
+                        "on its way at " + flyer.body.position() + ", path " + describe(flyer.following.path())))
                 .thenExecute(() -> {
-                    helper.assertTrue(flyer.results.getFirst().isSuccess(), "ended " + flyer.results.getFirst()
-                            + " at " + flyer.body.position());
-                    helper.assertTrue(flyer.body.position().distanceTo(goal) < 1.0, "on the pad: "
-                            + flyer.body.position());
+                    helper.assertTrue(
+                            flyer.results.getFirst().isSuccess(),
+                            "ended " + flyer.results.getFirst() + " at " + flyer.body.position());
+                    helper.assertTrue(
+                            flyer.body.position().distanceTo(goal) < 1.0, "on the pad: " + flyer.body.position());
                 })
                 .thenSucceed();
     }
@@ -572,9 +618,13 @@ public final class FlyingNavigationGameTest {
         fill(helper, 16, 2, 0, 16, 14, 31, STONE);
         Flyer flyer = Flyer.at(helper, 6, 4, 16, 0.6f);
         Vec3 goal = helper.absoluteVec(new Vec3(26.5, 4, 16.5));
-        flyer.fliesTo(helper, goal, () -> helper.assertTrue(
-                flyer.highest >= helper.absolutePos(new BlockPos(0, 15, 0)).getY(),
-                "over the wall's top on the way: " + flyer.highest));
+        flyer.fliesTo(
+                helper,
+                goal,
+                () -> helper.assertTrue(
+                        flyer.highest
+                                >= helper.absolutePos(new BlockPos(0, 15, 0)).getY(),
+                        "over the wall's top on the way: " + flyer.highest));
     }
 
     /** A wall put up across its way while it flies: a new way found, round it, and there all the same. */
@@ -586,19 +636,22 @@ public final class FlyingNavigationGameTest {
         double startX = helper.absoluteVec(new Vec3(3.5, 0, 0)).x;
         helper.startSequence()
                 .thenWaitUntil(() -> flyer.ready(helper))
-                .thenExecute(() -> helper.assertTrue(flyer.ai.moveToLocation(goal).isSuccessful(), "asked"))
+                .thenExecute(
+                        () -> helper.assertTrue(flyer.ai.moveToLocation(goal).isSuccessful(), "asked"))
                 .thenWaitUntil(() -> helper.assertTrue(flyer.body.getX() > startX + 2, "under way"))
                 .thenExecute(() -> {
                     helper.assertTrue(flyer.results.isEmpty(), "still on its way: " + flyer.results);
                     fill(helper, 18, 2, 6, 18, 14, 26, STONE);
                 })
-                .thenWaitUntil(() -> helper.assertFalse(flyer.results.isEmpty(), "on its way at "
-                        + flyer.body.position() + ", path " + describe(flyer.following.path())))
+                .thenWaitUntil(() -> helper.assertFalse(
+                        flyer.results.isEmpty(),
+                        "on its way at " + flyer.body.position() + ", path " + describe(flyer.following.path())))
                 .thenExecute(() -> {
-                    helper.assertTrue(flyer.results.getFirst().isSuccess(), "ended " + flyer.results.getFirst()
-                            + " at " + flyer.body.position());
-                    helper.assertTrue(flyer.body.position().distanceTo(goal) < 1.0, "at the goal: "
-                            + flyer.body.position());
+                    helper.assertTrue(
+                            flyer.results.getFirst().isSuccess(),
+                            "ended " + flyer.results.getFirst() + " at " + flyer.body.position());
+                    helper.assertTrue(
+                            flyer.body.position().distanceTo(goal) < 1.0, "at the goal: " + flyer.body.position());
                     helper.assertTrue(flyer.paths >= 2, "a new way found: " + flyer.paths + " paths");
                 })
                 .thenSucceed();
@@ -613,13 +666,16 @@ public final class FlyingNavigationGameTest {
         Vec3 goal = helper.absoluteVec(new Vec3(25.5, 7, 10.5));
         helper.startSequence()
                 .thenWaitUntil(() -> flyer.ready(helper))
-                .thenExecute(() -> helper.assertTrue(flyer.ai.moveToLocation(goal).isSuccessful(), "asked"))
+                .thenExecute(
+                        () -> helper.assertTrue(flyer.ai.moveToLocation(goal).isSuccessful(), "asked"))
                 .thenWaitUntil(() -> helper.assertFalse(flyer.results.isEmpty(), "still trying"))
                 .thenExecute(() -> {
                     PathFollowingResult result = flyer.results.getFirst();
-                    helper.assertTrue(!result.isSuccess() && result.has(PathFollowingResult.PARTIAL_PATH),
+                    helper.assertTrue(
+                            !result.isSuccess() && result.has(PathFollowingResult.PARTIAL_PATH),
                             "as near as it gets, partial: " + result);
-                    helper.assertTrue(flyer.body.getX() < helper.absoluteVec(new Vec3(15, 0, 0)).x,
+                    helper.assertTrue(
+                            flyer.body.getX() < helper.absoluteVec(new Vec3(15, 0, 0)).x,
                             "still in the box: " + flyer.body.position());
                 })
                 .thenSucceed();
@@ -656,8 +712,10 @@ public final class FlyingNavigationGameTest {
         }
         StringBuilder s = new StringBuilder();
         for (int i = 0; i < path.size(); i++) {
-            s.append(i == 0 ? "" : " → ").append(NavPath.kindName(path.kind(i))).append(String.format(
-                    java.util.Locale.ROOT, " (%.1f, %.1f, %.1f)", path.x(i), path.y(i), path.z(i)));
+            s.append(i == 0 ? "" : " → ")
+                    .append(NavPath.kindName(path.kind(i)))
+                    .append(String.format(
+                            java.util.Locale.ROOT, " (%.1f, %.1f, %.1f)", path.x(i), path.y(i), path.z(i)));
         }
         return s.toString();
     }
@@ -669,10 +727,13 @@ public final class FlyingNavigationGameTest {
         final PathFollowingComponent following;
         final MovementComponent mover;
         final List<PathFollowingResult> results = new ArrayList<>();
+
         @Nullable
         NavPath firstPath;
+
         @Nullable
         NavPath lastPath;
+
         int paths;
         double highest = Double.NEGATIVE_INFINITY;
 
@@ -729,8 +790,9 @@ public final class FlyingNavigationGameTest {
             NavigationSystem system = NavigationSystem.of(helper.getLevel());
             helper.assertTrue(mover.hasGameplayTag(MoverTags.IS_FLYING, true), "not flying yet: " + mover.modeId());
             helper.assertTrue(system.isSettled(), "still building: " + system.stats());
-            helper.assertTrue(system.section(body.getBlockX() >> 4, body.getBlockY() >> 4, body.getBlockZ() >> 4)
-                    != null, "its own section not built");
+            helper.assertTrue(
+                    system.section(body.getBlockX() >> 4, body.getBlockY() >> 4, body.getBlockZ() >> 4) != null,
+                    "its own section not built");
         }
 
         /** Sent to {@code goal}: there, the move a success; then {@code then} checks. */
@@ -738,12 +800,16 @@ public final class FlyingNavigationGameTest {
             helper.startSequence()
                     .thenWaitUntil(() -> ready(helper))
                     .thenExecute(() -> helper.assertTrue(ai.moveToLocation(goal).isSuccessful(), "asked"))
-                    .thenWaitUntil(() -> helper.assertFalse(results.isEmpty(), "on its way at " + body.position()
-                            + ", path " + describe(following.path())))
+                    .thenWaitUntil(() -> helper.assertFalse(
+                            results.isEmpty(),
+                            "on its way at " + body.position() + ", path " + describe(following.path())))
                     .thenExecute(() -> {
-                        helper.assertTrue(results.getFirst().isSuccess(), "ended " + results.getFirst() + " at "
-                                + body.position() + ", path " + describe(firstPath));
-                        helper.assertTrue(body.position().distanceTo(goal) < 1.0,
+                        helper.assertTrue(
+                                results.getFirst().isSuccess(),
+                                "ended " + results.getFirst() + " at " + body.position() + ", path "
+                                        + describe(firstPath));
+                        helper.assertTrue(
+                                body.position().distanceTo(goal) < 1.0,
                                 "at the goal: " + body.position() + " for " + goal);
                         then.run();
                     })
@@ -788,8 +854,8 @@ public final class FlyingNavigationGameTest {
         }
 
         @Override
-        public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                                 ProposedMove out) {
+        public void generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
             out.velocity.set(input.intent);
             if (input.moveInputType != MoveInputType.VELOCITY) {
                 out.velocity.mul(WyvernMovement.SPEED);
@@ -801,8 +867,14 @@ public final class FlyingNavigationGameTest {
         }
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove proposed, MoveExecutor executor, MoveExecutor.SweepResult sweep) {
+        public void simulate(
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                ProposedMove proposed,
+                MoveExecutor executor,
+                MoveExecutor.SweepResult sweep) {
             sweep.reset();
             executor.sweep(proposed.delta, sweep);
             state.velocity.set(proposed.velocity);

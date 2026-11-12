@@ -35,8 +35,7 @@ import org.joml.Vector3f;
 @GameTestHolder(EntityStudio.MODID)
 public final class PhysicsModesGameTest {
 
-    private PhysicsModesGameTest() {
-    }
+    private PhysicsModesGameTest() {}
 
     /**
      * ⭐⭐ <b>A swimmer climbs out onto a bank level with the water</b> (the user, 11-07: the physics one could not get out):
@@ -80,14 +79,18 @@ public final class PhysicsModesGameTest {
             }
         });
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(out[0] >= 0 && out[1] >= 0, "both out: the physics one at y "
-                        + (physical.getY() - top) + " from the bank's top, z " + (physical.getZ() - face)
-                        + " from its face, " + physical.movement().modeId()))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        out[0] >= 0 && out[1] >= 0,
+                        "both out: the physics one at y "
+                                + (physical.getY() - top) + " from the bank's top, z " + (physical.getZ() - face)
+                                + " from its face, " + physical.movement().modeId()))
                 .thenExecute(() -> {
-                    EntityStudio.LOGGER.info("[es] out onto the bank in {} ticks with the physics backend, {} with the"
-                            + " default", out[0], out[1]);
-                    helper.assertTrue(physical.movement().target() instanceof PhysicsMovementTarget,
-                            "in the physics all along");
+                    EntityStudio.LOGGER.info(
+                            "[es] out onto the bank in {} ticks with the physics backend, {} with the" + " default",
+                            out[0],
+                            out[1]);
+                    helper.assertTrue(
+                            physical.movement().target() instanceof PhysicsMovementTarget, "in the physics all along");
                     helper.assertTrue(out[0] <= out[1] + 40, "about as soon: " + out[0] + " against " + out[1]);
                     swept.discard();
                     finish(helper, physical, 9, 10);
@@ -105,7 +108,7 @@ public final class PhysicsModesGameTest {
         RigidBaseGameTest.area(helper, 4, 7);
         BlockState ladder = Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST);
         for (int y = 2; y <= 7; y++) {
-            for (int z : new int[]{1, 5}) {
+            for (int z : new int[] {1, 5}) {
                 helper.setBlock(new BlockPos(2, y, z), Blocks.STONE);
                 helper.setBlock(new BlockPos(1, y, z), ladder);
             }
@@ -137,14 +140,18 @@ public final class PhysicsModesGameTest {
             }
         });
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(threeUp[0] >= 0 && threeUp[1] >= 0, "both three blocks up: "
-                        + highest[0] + " with the physics, " + highest[1] + " without, "
-                        + physical.movement().modeId()))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        threeUp[0] >= 0 && threeUp[1] >= 0,
+                        "both three blocks up: "
+                                + highest[0] + " with the physics, " + highest[1] + " without, "
+                                + physical.movement().modeId()))
                 .thenExecute(() -> {
                     float physics = 2f * 20 / Math.max(1, threeUp[0] - oneUp[0]);
                     float swept2 = 2f * 20 / Math.max(1, threeUp[1] - oneUp[1]);
-                    EntityStudio.LOGGER.info("[es] up a ladder at {} blocks a second with the physics backend, {} with the"
-                            + " default", physics, swept2);
+                    EntityStudio.LOGGER.info(
+                            "[es] up a ladder at {} blocks a second with the physics backend, {} with the" + " default",
+                            physics,
+                            swept2);
                     helper.assertTrue(physical.movement().movesInThePhysics(), "in the physics all along");
                     swept.discard();
                     finish(helper, physical, 4, 7);
@@ -169,9 +176,19 @@ public final class PhysicsModesGameTest {
                 }
             }
         }
-        StudioEntity physical = body(helper, 2.5, 2.0, 2.5, true,
+        StudioEntity physical = body(
+                helper,
+                2.5,
+                2.0,
+                2.5,
+                true,
                 new InputProducerGameTest.ScriptedProducer().asking(0f, 0f, MoveFlags.JUMP));
-        StudioEntity swept = body(helper, 6.5, 2.0, 2.5, false,
+        StudioEntity swept = body(
+                helper,
+                6.5,
+                2.0,
+                2.5,
+                false,
                 new InputProducerGameTest.ScriptedProducer().asking(0f, 0f, MoveFlags.JUMP));
         double bottom = helper.absoluteVec(new Vec3(0, 2, 0)).y;
         double[] highest = new double[2];
@@ -179,17 +196,20 @@ public final class PhysicsModesGameTest {
             highest[0] = Math.max(highest[0], physical.getY() - bottom);
             highest[1] = Math.max(highest[1], swept.getY() - bottom);
         });
-        helper.startSequence()
-                .thenExecuteAfter(60, () -> {
-                    EntityStudio.LOGGER.info("[es] up off a pool's bottom {} with the physics backend, {} with the default",
-                            highest[0], highest[1]);
-                    helper.assertTrue(physical.movement().movesInThePhysics(), "in the physics all along");
-                    helper.assertTrue(highest[1] > 1, "the default backend's swims up: " + highest[1]);
-                    helper.assertTrue(highest[0] > highest[1] * 0.7, "and the physics one: " + highest[0] + " against "
-                            + highest[1] + ", " + physical.movement().modeId());
-                    swept.discard();
-                    finish(helper, physical, 8, 4);
-                });
+        helper.startSequence().thenExecuteAfter(60, () -> {
+            EntityStudio.LOGGER.info(
+                    "[es] up off a pool's bottom {} with the physics backend, {} with the default",
+                    highest[0],
+                    highest[1]);
+            helper.assertTrue(physical.movement().movesInThePhysics(), "in the physics all along");
+            helper.assertTrue(highest[1] > 1, "the default backend's swims up: " + highest[1]);
+            helper.assertTrue(
+                    highest[0] > highest[1] * 0.7,
+                    "and the physics one: " + highest[0] + " against " + highest[1] + ", "
+                            + physical.movement().modeId());
+            swept.discard();
+            finish(helper, physical, 8, 4);
+        });
     }
 
     /** <b>Put in flight, it flies up</b> as the default backend's does: in the air at the velocity flight asks. */
@@ -199,30 +219,33 @@ public final class PhysicsModesGameTest {
         InputProducerGameTest.registerTestTypes();
         RigidBaseGameTest.area(helper, 6, 4);
         // a velocity up asked all along: walking takes none of it, flight all
-        StudioEntity physical = body(helper, 1.5, 2.0, 1.5, true,
-                new InputProducerGameTest.ScriptedProducer().movingAt(0f, 2f, 0f));
-        StudioEntity swept = body(helper, 4.5, 2.0, 1.5, false,
-                new InputProducerGameTest.ScriptedProducer().movingAt(0f, 2f, 0f));
+        StudioEntity physical =
+                body(helper, 1.5, 2.0, 1.5, true, new InputProducerGameTest.ScriptedProducer().movingAt(0f, 2f, 0f));
+        StudioEntity swept =
+                body(helper, 4.5, 2.0, 1.5, false, new InputProducerGameTest.ScriptedProducer().movingAt(0f, 2f, 0f));
         double[] from = new double[2];
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(standing(physical) && standing(swept), "both standing"))
                 .thenExecute(() -> {
                     from[0] = physical.getY();
                     from[1] = swept.getY();
-                    helper.assertTrue(physical.movement().queueNextMode(MovementModes.FLYING)
-                            && swept.movement().queueNextMode(MovementModes.FLYING), "both put in flight");
+                    helper.assertTrue(
+                            physical.movement().queueNextMode(MovementModes.FLYING)
+                                    && swept.movement().queueNextMode(MovementModes.FLYING),
+                            "both put in flight");
                 })
                 .thenExecuteAfter(20, () -> {
                     double rose = physical.getY() - from[0];
                     double sweptRose = swept.getY() - from[1];
-                    EntityStudio.LOGGER.info("[es] flew up {} with the physics backend, {} with the default", rose,
-                            sweptRose);
-                    helper.assertTrue(MovementModes.FLYING.equals(physical.movement().modeId()),
+                    EntityStudio.LOGGER.info(
+                            "[es] flew up {} with the physics backend, {} with the default", rose, sweptRose);
+                    helper.assertTrue(
+                            MovementModes.FLYING.equals(physical.movement().modeId()),
                             "still flying: " + physical.movement().modeId());
                     helper.assertTrue(physical.movement().movesInThePhysics(), "in the physics all along");
                     helper.assertTrue(sweptRose > 1, "the default backend's flew up: " + sweptRose);
-                    helper.assertTrue(Math.abs(rose - sweptRose) < sweptRose * 0.15, "as far: " + rose + " against "
-                            + sweptRose);
+                    helper.assertTrue(
+                            Math.abs(rose - sweptRose) < sweptRose * 0.15, "as far: " + rose + " against " + sweptRose);
                     swept.discard();
                     finish(helper, physical, 6, 4);
                 });
@@ -239,7 +262,12 @@ public final class PhysicsModesGameTest {
                 helper.setBlock(new BlockPos(x, y, 7), Blocks.STONE);
             }
         }
-        StudioEntity runner = body(helper, 2.5, 2.0, 1.5, true,
+        StudioEntity runner = body(
+                helper,
+                2.5,
+                2.0,
+                1.5,
+                true,
                 new InputProducerGameTest.ScriptedProducer().asking(1f, 0f, MoveFlags.SPRINT));
         double wall = helper.absoluteVec(new Vec3(0, 0, 7)).z;
         boolean[] sprinted = new boolean[1];
@@ -257,8 +285,9 @@ public final class PhysicsModesGameTest {
         });
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(sprinted[0], "sprinting"))
-                .thenWaitUntil(() -> helper.assertTrue(!Double.isNaN(stoppedAt[0]), "the sprint ended: at "
-                        + (wall - runner.getZ()) + " from the wall"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        !Double.isNaN(stoppedAt[0]),
+                        "the sprint ended: at " + (wall - runner.getZ()) + " from the wall"))
                 .thenExecute(() -> {
                     helper.assertTrue(stoppedAt[0] < 0.1, "at the wall: " + stoppedAt[0] + " short of it");
                     helper.assertTrue(runner.movement().movesInThePhysics(), "in the physics all along");
@@ -291,39 +320,45 @@ public final class PhysicsModesGameTest {
                 .thenExecute(() -> {
                     from[0] = physical.getZ();
                     from[1] = swept.getZ();
-                    helper.assertTrue(physical.movement().queueLayeredMove(
-                            LinearVelocityMove.push(new Vector3f(0, 0, 6), 0.5f, MoveMixMode.OVERRIDE_VELOCITY))
-                            && swept.movement().queueLayeredMove(
-                            LinearVelocityMove.push(new Vector3f(0, 0, 6), 0.5f, MoveMixMode.OVERRIDE_VELOCITY)),
+                    helper.assertTrue(
+                            physical.movement()
+                                            .queueLayeredMove(LinearVelocityMove.push(
+                                                    new Vector3f(0, 0, 6), 0.5f, MoveMixMode.OVERRIDE_VELOCITY))
+                                    && swept.movement()
+                                            .queueLayeredMove(LinearVelocityMove.push(
+                                                    new Vector3f(0, 0, 6), 0.5f, MoveMixMode.OVERRIDE_VELOCITY)),
                             "both dashing");
                 })
                 .thenExecuteAfter(25, () -> {
                     double went = physical.getZ() - from[0];
                     double sweptWent = swept.getZ() - from[1];
-                    EntityStudio.LOGGER.info("[es] a dash went {} with the physics backend, {} with the default", went,
-                            sweptWent);
+                    EntityStudio.LOGGER.info(
+                            "[es] a dash went {} with the physics backend, {} with the default", went, sweptWent);
                     helper.assertTrue(physical.movement().movesInThePhysics(), "in the physics all along");
                     helper.assertTrue(sweptWent > 2, "the default backend's dash: " + sweptWent);
-                    helper.assertTrue(Math.abs(went - sweptWent) < sweptWent * 0.15, "as far: " + went + " against "
-                            + sweptWent);
+                    helper.assertTrue(
+                            Math.abs(went - sweptWent) < sweptWent * 0.15, "as far: " + went + " against " + sweptWent);
                 })
                 .thenWaitUntil(() -> helper.assertTrue(standing(physical) && standing(swept), "both standing again"))
                 .thenExecute(() -> {
                     from[2] = physical.getY();
                     from[3] = swept.getY();
                     launched[0] = true;
-                    helper.assertTrue(physical.movement().queueLayeredMove(
-                            LinearVelocityMove.push(new Vector3f(0, 8, 0), 0.25f, MoveMixMode.OVERRIDE_ALL))
-                            && swept.movement().queueLayeredMove(
-                            LinearVelocityMove.push(new Vector3f(0, 8, 0), 0.25f, MoveMixMode.OVERRIDE_ALL)),
+                    helper.assertTrue(
+                            physical.movement()
+                                            .queueLayeredMove(LinearVelocityMove.push(
+                                                    new Vector3f(0, 8, 0), 0.25f, MoveMixMode.OVERRIDE_ALL))
+                                    && swept.movement()
+                                            .queueLayeredMove(LinearVelocityMove.push(
+                                                    new Vector3f(0, 8, 0), 0.25f, MoveMixMode.OVERRIDE_ALL)),
                             "both launched");
                 })
                 .thenExecuteAfter(30, () -> {
-                    EntityStudio.LOGGER.info("[es] a launch rose {} with the physics backend, {} with the default", rise[0],
-                            rise[1]);
+                    EntityStudio.LOGGER.info(
+                            "[es] a launch rose {} with the physics backend, {} with the default", rise[0], rise[1]);
                     helper.assertTrue(rise[1] > 1, "the default backend's launch: " + rise[1]);
-                    helper.assertTrue(Math.abs(rise[0] - rise[1]) < rise[1] * 0.2, "as high: " + rise[0] + " against "
-                            + rise[1]);
+                    helper.assertTrue(
+                            Math.abs(rise[0] - rise[1]) < rise[1] * 0.2, "as high: " + rise[0] + " against " + rise[1]);
                     swept.discard();
                     finish(helper, physical, 6, 12);
                 });
@@ -363,21 +398,26 @@ public final class PhysicsModesGameTest {
                     from[2] = physical.getZ();
                     from[3] = swept.getZ();
                     for (StudioEntity body : both) {
-                        helper.assertTrue(blueprintOf(body).montages().play(montage, MONTAGE_REF, 1f, 0f, true) > 0,
+                        helper.assertTrue(
+                                blueprintOf(body).montages().play(montage, MONTAGE_REF, 1f, 0f, true) > 0,
                                 "the montage started");
                     }
                 })
                 .thenExecuteAfter(30, () -> {
                     double went = physical.getX() - from[0];
                     double sweptWent = swept.getX() - from[1];
-                    EntityStudio.LOGGER.info("[es] a montage's travel went {} with the physics backend, {} with the default",
-                            went, sweptWent);
+                    EntityStudio.LOGGER.info(
+                            "[es] a montage's travel went {} with the physics backend, {} with the default",
+                            went,
+                            sweptWent);
                     helper.assertTrue(physical.movement().movesInThePhysics(), "in the physics all along");
-                    helper.assertTrue(Math.abs(sweptWent + 4) < 0.4, "the default backend's: the whole lunge, along −x: "
-                            + sweptWent);
+                    helper.assertTrue(
+                            Math.abs(sweptWent + 4) < 0.4,
+                            "the default backend's: the whole lunge, along −x: " + sweptWent);
                     helper.assertTrue(Math.abs(went - sweptWent) < 0.3, "as far: " + went + " against " + sweptWent);
-                    helper.assertTrue(Math.abs(physical.getZ() - from[2]) < 0.2, "and nothing sideways: "
-                            + (physical.getZ() - from[2]));
+                    helper.assertTrue(
+                            Math.abs(physical.getZ() - from[2]) < 0.2,
+                            "and nothing sideways: " + (physical.getZ() - from[2]));
                     swept.discard();
                     finish(helper, physical, 9, 6);
                 });
@@ -409,7 +449,7 @@ public final class PhysicsModesGameTest {
                 boolean now = MovementModes.FALLING.equals(mover.modeId());
                 if (falling[i] && !now) {
                     landings[i]++;
-                    after[i] = new double[]{Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY};
+                    after[i] = new double[] {Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY};
                 }
                 falling[i] = now;
                 if (after[i] != null) {
@@ -428,13 +468,20 @@ public final class PhysicsModesGameTest {
                 .thenIdle(20)
                 .thenExecute(() -> {
                     for (int i = 0; i < bodies.length; i++) {
-                        PhysicsMovementTarget physical = (PhysicsMovementTarget) bodies[i].movement().target();
+                        PhysicsMovementTarget physical =
+                                (PhysicsMovementTarget) bodies[i].movement().target();
                         double rest = physical.body().position(new org.joml.Vector3d()).y;
-                        EntityStudio.LOGGER.info("[es] a fall from {}: landed {} time(s), from the landing on {}..{} off"
-                                + " where it rests", 7.0 - i / 6.0, landings[i], after[i][0] - rest, after[i][1] - rest);
+                        EntityStudio.LOGGER.info(
+                                "[es] a fall from {}: landed {} time(s), from the landing on {}..{} off"
+                                        + " where it rests",
+                                7.0 - i / 6.0,
+                                landings[i],
+                                after[i][0] - rest,
+                                after[i][1] - rest);
                         helper.assertTrue(landings[i] == 1, "landed once: " + landings[i]);
                         helper.assertTrue(after[i][1] - rest < 0.05, "not held up in the air: " + (after[i][1] - rest));
-                        helper.assertTrue(after[i][0] - rest > -0.05, "nor let into the floor: " + (after[i][0] - rest));
+                        helper.assertTrue(
+                                after[i][0] - rest > -0.05, "nor let into the floor: " + (after[i][0] - rest));
                     }
                     for (int i = 1; i < bodies.length; i++) {
                         bodies[i].discard();
@@ -458,11 +505,14 @@ public final class PhysicsModesGameTest {
             }
         });
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(standing(jumper) && jumper.movement().movesInThePhysics(),
-                        "standing in the physics"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        standing(jumper) && jumper.movement().movesInThePhysics(), "standing in the physics"))
                 .thenIdle(10)
                 .thenExecute(() -> {
-                    rest[0] = ((PhysicsMovementTarget) jumper.movement().target()).body().position(new org.joml.Vector3d()).y;
+                    rest[0] = ((PhysicsMovementTarget) jumper.movement().target())
+                            .body()
+                            .position(new org.joml.Vector3d())
+                            .y;
                     jumped[0] = true;
                     helper.assertTrue(jumper.movement().jump(), "it can jump");
                 })
@@ -493,8 +543,10 @@ public final class PhysicsModesGameTest {
         var physics = com.lowdragmc.minebox3d.mc.LevelPhysics.of(helper.getLevel());
         Vec3 crateAt = helper.absoluteVec(new Vec3(2.5, 2.5, 2.5));
         var crate = physics.createBody(new com.lowdragmc.minebox3d.physics.BodyDef()
-                .type(com.lowdragmc.minebox3d.physics.BodyType.DYNAMIC).position(crateAt.x, crateAt.y, crateAt.z));
-        crate.createShape(new com.lowdragmc.minebox3d.physics.ShapeDef().density(20f),
+                .type(com.lowdragmc.minebox3d.physics.BodyType.DYNAMIC)
+                .position(crateAt.x, crateAt.y, crateAt.z));
+        crate.createShape(
+                new com.lowdragmc.minebox3d.physics.ShapeDef().density(20f),
                 com.lowdragmc.minebox3d.physics.Geometry.Box.of(0.5f, 0.5f, 0.5f));
         StudioEntity walker = body(helper, 2.5, 3.05, 2.5, true, null);
         Vec3 ledge = helper.absoluteVec(new Vec3(6.5, 5.0, 2.5));
@@ -504,29 +556,38 @@ public final class PhysicsModesGameTest {
         boolean[] put = new boolean[1];
         helper.onEachTick(() -> {
             if (put[0]) {
-                crateMoved[0] = Math.max(crateMoved[0], crate.position(new org.joml.Vector3d()).distance(before));
+                crateMoved[0] = Math.max(
+                        crateMoved[0], crate.position(new org.joml.Vector3d()).distance(before));
                 lowest[0] = Math.min(lowest[0], walker.getY());
             }
         });
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(standing(walker) && walker.movement().movesInThePhysics()
-                        && walker.getY() > crateAt.y + 0.4, "standing on the crate in the physics: " + walker.getY()))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        standing(walker) && walker.movement().movesInThePhysics() && walker.getY() > crateAt.y + 0.4,
+                        "standing on the crate in the physics: " + walker.getY()))
                 .thenIdle(10)
                 .thenExecute(() -> {
                     crate.position(before);
                     put[0] = true;
-                    helper.assertTrue(walker.movement().queueInstantEffect(
-                            com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect.to(ledge.x, ledge.y, ledge.z)),
+                    helper.assertTrue(
+                            walker.movement()
+                                    .queueInstantEffect(
+                                            com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect.to(
+                                                    ledge.x, ledge.y, ledge.z)),
                             "put on the ledge");
                 })
                 .thenExecuteAfter(15, () -> {
-                    EntityStudio.LOGGER.info("[es] put on a ledge off a crate: the crate moved {}, the body dipped to {} off"
-                            + " the ledge", crateMoved[0], lowest[0] - ledge.y);
+                    EntityStudio.LOGGER.info(
+                            "[es] put on a ledge off a crate: the crate moved {}, the body dipped to {} off"
+                                    + " the ledge",
+                            crateMoved[0],
+                            lowest[0] - ledge.y);
                     helper.assertTrue(crateMoved[0] < 0.02, "the crate left be: it moved " + crateMoved[0]);
-                    helper.assertTrue(lowest[0] > ledge.y - 0.05, "and the body not pulled back down: "
-                            + (lowest[0] - ledge.y));
-                    helper.assertTrue(Math.abs(walker.getX() - ledge.x) < 0.1 && standing(walker), "standing on the ledge: "
-                            + walker.position());
+                    helper.assertTrue(
+                            lowest[0] > ledge.y - 0.05, "and the body not pulled back down: " + (lowest[0] - ledge.y));
+                    helper.assertTrue(
+                            Math.abs(walker.getX() - ledge.x) < 0.1 && standing(walker),
+                            "standing on the ledge: " + walker.position());
                     crate.destroy();
                     finish(helper, walker, 8, 5);
                 });
@@ -537,8 +598,13 @@ public final class PhysicsModesGameTest {
     private static final String MONTAGE_REF = "lunge_m";
 
     /** A body with a mover, the physics backend on or not, asked to move by {@code asks} if any, facing +z. */
-    private static StudioEntity body(GameTestHelper helper, double x, double y, double z, boolean physics,
-                                     @Nullable InputProducerGameTest.ScriptedProducer asks) {
+    private static StudioEntity body(
+            GameTestHelper helper,
+            double x,
+            double y,
+            double z,
+            boolean physics,
+            @Nullable InputProducerGameTest.ScriptedProducer asks) {
         StudioEntity body = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos((int) x, (int) y + 1, (int) z));
         body.setPos(helper.absoluteVec(new Vec3(x, y, z)));
         body.setYRot(0f);
@@ -555,8 +621,10 @@ public final class PhysicsModesGameTest {
 
     private static CharacterMovementComponent mover(boolean physics) {
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        mover.setRigidBodies(physics ? com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.PHYSICS
-                : com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.WALLS);
+        mover.setRigidBodies(
+                physics
+                        ? com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.PHYSICS
+                        : com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.WALLS);
         return mover;
     }
 
@@ -566,14 +634,16 @@ public final class PhysicsModesGameTest {
     }
 
     /** A body on the floor at {@code (x, 2, z)} facing +z, with a blueprint that plays {@code montage}. */
-    private static StudioEntity lunger(GameTestHelper helper, double x, double z, boolean physics, Clip lunge,
-                                       Montage montage) {
+    private static StudioEntity lunger(
+            GameTestHelper helper, double x, double z, boolean physics, Clip lunge, Montage montage) {
         StudioEntity body = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos((int) x, 3, (int) z));
         body.setPos(helper.absoluteVec(new Vec3(x, 2.0, z)));
         body.setYRot(0f);
-        AnimationBlueprintComponent component = ESGameTestHelpers.giveBlueprint(body,
+        AnimationBlueprintComponent component = ESGameTestHelpers.giveBlueprint(
+                body,
                 ESGameTestHelpers.montageSlotBlueprint("idle"),
-                ESGameTestHelpers.clipLibrary(ref -> "idle".equals(ref)
+                ESGameTestHelpers.clipLibrary(
+                        ref -> "idle".equals(ref)
                                 ? ESGameTestHelpers.constX("idle", "spine", 1f, 1f, true)
                                 : lunge.name().equals(ref) ? lunge : null,
                         ref -> null,

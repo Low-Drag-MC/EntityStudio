@@ -9,12 +9,11 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.ScriptAnswer;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * An ability whose body is the graph on its asset — Unreal's Blueprint route.
@@ -48,8 +47,8 @@ public final class GraphAbilityBody implements AbilityBody {
      * @param ability what a failure of its flows is said under, once for each definition of it
      * @param side    which copy it runs on — said apart, as a world played alone runs both in one game
      */
-    public GraphAbilityBody(EsScriptRunner runner, com.lowdragmc.entitystudio.core.ability.AbilityDef ability,
-                            String side) {
+    public GraphAbilityBody(
+            EsScriptRunner runner, com.lowdragmc.entitystudio.core.ability.AbilityDef ability, String side) {
         this.runner = runner;
         runner.keepFailuresInTheirFlow(ability.id(), ability, side);
         EsScriptGraph graph = runner.graph();
@@ -69,7 +68,8 @@ public final class GraphAbilityBody implements AbilityBody {
             if (node instanceof ICustomNodeModel custom
                     && custom.getNode() instanceof EsLatentNodes.CustomScriptEvent event
                     && !event.eventName().isEmpty()) {
-                events.computeIfAbsent(event.eventName(), key -> new ArrayList<>()).add(node);
+                events.computeIfAbsent(event.eventName(), key -> new ArrayList<>())
+                        .add(node);
             }
         }
         customScriptEvents = events.isEmpty() ? Map.of() : events;
@@ -110,7 +110,8 @@ public final class GraphAbilityBody implements AbilityBody {
         } else if (!activateEntries.isEmpty()) {
             runner.executeNow(run.runningContext(null), activateEntries);
         } else {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-from-event-without-event-" + run.spec().def().id(),
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "ability-from-event-without-event-" + run.spec().def().id(),
                     "the ability '{}' expects event data but none is being supplied: it has only Event Activate Ability "
                             + "From Event, and was started by name. Use Event Activate Ability instead; it was ended",
                     run.spec().def().id());
@@ -195,8 +196,8 @@ public final class GraphAbilityBody implements AbilityBody {
     @Override
     public void onComboMoveStarting(AbilityActivation run, String move, String from) {
         if (!comboMoveStartingEntries.isEmpty() && run.isRunnable()) {
-            runner.executeNow(run.context(new EsAbilityGraphNodes.ComboMoveCall(move, from, false)),
-                    comboMoveStartingEntries);
+            runner.executeNow(
+                    run.context(new EsAbilityGraphNodes.ComboMoveCall(move, from, false)), comboMoveStartingEntries);
         }
     }
 
@@ -204,24 +205,24 @@ public final class GraphAbilityBody implements AbilityBody {
     @Override
     public void onComboMoveStarted(AbilityActivation run, String move, String from) {
         if (!comboMoveStartedEntries.isEmpty() && run.isRunnable()) {
-            runner.executeNow(run.context(new EsAbilityGraphNodes.ComboMoveCall(move, from, false)),
-                    comboMoveStartedEntries);
+            runner.executeNow(
+                    run.context(new EsAbilityGraphNodes.ComboMoveCall(move, from, false)), comboMoveStartedEntries);
         }
     }
 
     @Override
     public void onComboMoveNotify(AbilityActivation run, String move, String notify) {
         if (!comboMoveNotifyEntries.isEmpty() && run.isRunnable()) {
-            runner.executeNow(run.context(new EsAbilityGraphNodes.ComboMoveCall(move, notify, false)),
-                    comboMoveNotifyEntries);
+            runner.executeNow(
+                    run.context(new EsAbilityGraphNodes.ComboMoveCall(move, notify, false)), comboMoveNotifyEntries);
         }
     }
 
     @Override
     public void onComboMoveEnded(AbilityActivation run, String move, boolean interrupted) {
         if (!comboMoveEndedEntries.isEmpty() && run.isRunnable()) {
-            runner.executeNow(run.context(new EsAbilityGraphNodes.ComboMoveCall(move, "", interrupted)),
-                    comboMoveEndedEntries);
+            runner.executeNow(
+                    run.context(new EsAbilityGraphNodes.ComboMoveCall(move, "", interrupted)), comboMoveEndedEntries);
         }
     }
 

@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
+
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * What gathering the transform into its own object made possible, and what it makes dangerous.
@@ -74,9 +74,13 @@ class ESTransformTest {
     void twoCallsHandBackTheSameInstance() {
         ESObject object = at("object", 1f, 2f, 3f);
 
-        assertSame(object.transform().localToWorld(), object.transform().localToWorld(),
+        assertSame(
+                object.transform().localToWorld(),
+                object.transform().localToWorld(),
                 "the world matrix is scratch, reused per transform");
-        assertNotSame(object.transform().worldToLocal(), object.transform().worldToLocal(),
+        assertNotSame(
+                object.transform().worldToLocal(),
+                object.transform().worldToLocal(),
                 "the inverse allocates instead — nothing reads it per frame");
     }
 
@@ -86,7 +90,7 @@ class ESTransformTest {
         ESObject b = at("b", 7f, 0f, 0f);
 
         var matrixOfA = a.transform().localToWorld();
-        b.transform().localToWorld();   // a different transform: its own scratch
+        b.transform().localToWorld(); // a different transform: its own scratch
 
         assertEquals(1f, matrixOfA.m30(), 1e-5f, "one scratch per transform, not one shared");
     }

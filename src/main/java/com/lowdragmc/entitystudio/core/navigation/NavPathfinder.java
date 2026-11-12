@@ -2,11 +2,10 @@ package com.lowdragmc.entitystudio.core.navigation;
 
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.random.RandomGenerator;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A* over the cells of published sections</b> — doc 50 §5.2. Pure: it reads {@link NavSection}s through
@@ -133,7 +132,8 @@ public final class NavPathfinder {
         }
     }
 
-    // ---- what a search went by (Result.uses): counted, so whether the region graph answers is measured, not guessed ----
+    // ---- what a search went by (Result.uses): counted, so whether the region graph answers is measured, not guessed
+    // ----
 
     /** The region graph showed the goal out of reach. */
     public static final int USED_PROVEN_UNREACHABLE = 1;
@@ -149,6 +149,7 @@ public final class NavPathfinder {
     public static final int USED_UNBUILT = 1 << 5;
     /** A corridor gone through short of the goal, and searched again without it. */
     public static final int USED_AGAIN = 1 << 6;
+
     public static final int USES = 7;
 
     /** What the search running has gone by so far — see {@link Result#uses}. */
@@ -212,6 +213,7 @@ public final class NavPathfinder {
     private static final int UNDER = 1 << 1;
     /** {@link #arrived}: the ground in the low six bits, the situations above them. */
     private static final int ARRIVED_GROUND = 63;
+
     private static final int ARRIVED_SITUATIONS = 6;
 
     // the built-in moves' areas, by number — fixed, registered first (NavAreas)
@@ -250,6 +252,7 @@ public final class NavPathfinder {
     private NavQueryFilter filter;
     /** Per area number, this search: its cost, negative where this agent never goes ({@link #compileAreas}). */
     private final float[] areaCost = new float[NavAreas.MAX];
+
     private final float[] areaEntering = new float[NavAreas.MAX];
     private float walkTicks;
     private float swimTicks;
@@ -264,11 +267,13 @@ public final class NavPathfinder {
      * was over-estimated by up to 0.7 of a block. Past {@link #LISTED_RADIUS}, to the disc's edge after all.
      */
     private final double[] targetX = new double[MAX_TARGETS];
+
     private final double[] targetZ = new double[MAX_TARGETS];
     private int targetCount;
     private float costLimit;
     /** Spreading by distance for a random place rather than searching, within this many blocks across. */
     private boolean flood;
+
     private double floodRadius;
     /**
      * <b>Going on through ground not built yet</b> (doc 50 §5.8) — Koenig and Likhachev's free-space assumption: what
@@ -277,6 +282,7 @@ public final class NavPathfinder {
      * or next to it, and only within a box round the start and the goal: for any other, every way is in built ground.
      */
     private boolean optimistic;
+
     private int boxMinX;
     private int boxMaxX;
     private int boxMinY;
@@ -288,6 +294,7 @@ public final class NavPathfinder {
     private int goalSz;
     /** What a block of ground nobody knows is taken to cost: plain ground, walked. */
     private float unknownPerBlock;
+
     private final Long2IntOpenHashMap virtualOf = new Long2IntOpenHashMap();
     private long[] virtualKey = new long[64];
     private float[] virtualG = new float[64];
@@ -310,6 +317,7 @@ public final class NavPathfinder {
      * ({@link #ARRIVED_GROUND}, {@link #ARRIVED_SITUATIONS}): what a move out of it changes from, for entering costs.
      */
     private byte[][] arrived = new byte[64][];
+
     private byte[][] state = new byte[64][];
     private int slotCount;
     private boolean metUnknown;
@@ -347,6 +355,7 @@ public final class NavPathfinder {
     private Object querier;
     /** Per link step, this search: the node the end it leaves from lands on, and the end it comes to; or why none. */
     private int[] linkFrom = new int[0];
+
     private int[] linkTo = new int[0];
     private final NavLinkSet.Landing landing = new NavLinkSet.Landing();
     private final NavLinkSet.Sections slotSections = (sx, sy, sz) -> {
@@ -382,8 +391,7 @@ public final class NavPathfinder {
      * What {@link #test} found: whether a path exists, and how many nodes it opened — cells, or regions for a
      * hierarchical test: Unreal's {@code NumVisitedNodes}, its query's nodes put on the open list.
      */
-    public record TestResult(boolean exists, int visited) {
-    }
+    public record TestResult(boolean exists, int visited) {}
 
     /**
      * <b>Whether a path exists</b>, by {@code mode} — Unreal's {@code TestPathSync} with its {@code EPathFindingMode}.
@@ -399,7 +407,9 @@ public final class NavPathfinder {
      * passing a cell not made again yet leaves the question to the sections' regions too, which may show one there.
      */
     public TestResult test(NavSectionSource source, NavPathQuery query, NavPathfindingMode mode) {
-        if (mode == NavPathfindingMode.HIERARCHICAL && useRegions && query.filter() == NavQueryFilter.defaults()
+        if (mode == NavPathfindingMode.HIERARCHICAL
+                && useRegions
+                && query.filter() == NavQueryFilter.defaults()
                 && NavRegionSearch.eligible(query.agent())) {
             try {
                 begin(source, query.agent(), query.filter());
@@ -408,18 +418,23 @@ public final class NavPathfinder {
                 goalZ = query.goalZ();
                 int start = projectStart(query.startX(), query.startY(), query.startZ());
                 int goal = project(goalX, goalY, goalZ);
-                if (NavRegionBuilder.groupedFor(agent, allowedAreas()) && start >= 0 && goal >= 0
+                if (NavRegionBuilder.groupedFor(agent, allowedAreas())
+                        && start >= 0
+                        && goal >= 0
                         && seeds(goal, query.acceptRadius())) {
                     try {
-                        // the coarsest level made over both ends, as Unreal's clusters are coarser than its polygons — for
+                        // the coarsest level made over both ends, as Unreal's clusters are coarser than its polygons —
+                        // for
                         // a body that walks wherever the default one does: Unreal's are its own agent type's (review
                         // round 2), and a coarse level's groups are joined as the default body walks
-                        int level = NavRegionHierarchy.walksAsReference(agent) ? coarseLevel(start, false,
-                                PROVING_LEVEL) : 1;
+                        int level = NavRegionHierarchy.walksAsReference(agent)
+                                ? coarseLevel(start, false, PROVING_LEVEL)
+                                : 1;
                         NavRegionGraphSearch<?> regions = level >= 2 ? beginRegions(start, level) : null;
                         if (regions != null) {
                             boolean reached = regions.test(HIERARCHICAL_NODES);
-                            // ⚠️ no way found past a cell not made again yet is not an answer: the sections under it may
+                            // ⚠️ no way found past a cell not made again yet is not an answer: the sections under it
+                            // may
                             // show one — asked of them (review H1)
                             if (reached || !regions.passedPending()) {
                                 return new TestResult(reached, regions.visited());
@@ -469,6 +484,7 @@ public final class NavPathfinder {
     private int opened;
     /** The cells the search takes as at the goal ({@link #seeds}), as nodes. */
     private int[] seedNodes = new int[64];
+
     private int seedCount;
 
     /**
@@ -491,7 +507,8 @@ public final class NavPathfinder {
         if (!useRegions || !NavRegionSearch.eligible(agent) || !seeds(goal, accept)) {
             return false;
         }
-        // the coarsest level whose cells at both ends have all their children: one missing some shows nothing out of reach
+        // the coarsest level whose cells at both ends have all their children: one missing some shows nothing out of
+        // reach
         int coarse = coarseLevel(start, true, PROVING_LEVEL);
         try {
             if (coarse >= 2) {
@@ -503,7 +520,8 @@ public final class NavPathfinder {
                     if (bound) {
                         // ⚠️ part way through a search, one level asked and no more: most that get that far reach their
                         // goal after all, and pay for every question. One shown nothing here is asked again at the end,
-                        // by both levels — the coarse one shows less for a body short of the default one (review G4c-1 M1)
+                        // by both levels — the coarse one shows less for a body short of the default one (review G4c-1
+                        // M1)
                         return false;
                     }
                 }
@@ -549,6 +567,7 @@ public final class NavPathfinder {
      */
     @Nullable
     private double[] nearest;
+
     private long nearestKey;
     private int nearestIndex;
     /**
@@ -584,11 +603,13 @@ public final class NavPathfinder {
     private boolean corridorFlat;
     /** The corridor, by section key: the section the region graph read there, and which of its regions are in it. */
     private final Long2IntOpenHashMap corridorIndex = new Long2IntOpenHashMap();
+
     private NavSection[] corridorSection = new NavSection[64];
     private long[][] corridorRegions = new long[64][];
     private int corridorCount;
     /** Per slot, while {@link #corridorOn}: which of its section's regions are in the corridor, a bit each; null, all. */
     private long[][] corridorBits = new long[64][];
+
     private static final long[] NO_REGIONS = new long[0];
     /**
      * Per corridor section, as {@link #corridorRegions}: each region's place along the way, from the body's region at 0
@@ -605,17 +626,21 @@ public final class NavPathfinder {
      * way costs nodes as long as it is, not as wide as the corridor round it.
      */
     private int[] legAt = new int[16];
+
     private double[] legX = new double[16];
     private double[] legZ = new double[16];
     private int legCount;
     /** The leg being searched for; {@link #legCount} for the last, to the goal. */
     private int leg;
+
     private boolean legsOn;
     /** The nodes let go of where legs ended, {@link #DROPPED} — some since opened again. */
     private int[] dropped = new int[256];
+
     private int droppedCount;
     /** What the search had open, while {@link #beginLegs} weighs it again. */
     private int[] reweighed = new int[256];
+
     private final double[] goalTargetX = new double[MAX_TARGETS];
     private final double[] goalTargetZ = new double[MAX_TARGETS];
     private int goalTargetCount;
@@ -659,6 +684,7 @@ public final class NavPathfinder {
     private static final int CELLS_ACROSS = 4;
     /** Coarse corridors, two taking turns: the one a level is searched under, and the one it makes. */
     private final Above aboveA = new Above();
+
     private final Above aboveB = new Above();
 
     /**
@@ -689,8 +715,12 @@ public final class NavPathfinder {
                 // ⚠️ a way that went by a cell waiting to be made again may have gone round the way there is: the
                 // cell's groups are not known, and the way round is all its search found (review G4c-3 M2). Every level
                 // over the section that changed waits as long
-                boolean found = beginRegions(start, level, level) != null && coarseSearch.corridor(COARSE_REGIONS,
-                        coarsePricing, estimatePerBlock, above == null ? null : above.cellsUnder)
+                boolean found = beginRegions(start, level, level) != null
+                        && coarseSearch.corridor(
+                                COARSE_REGIONS,
+                                coarsePricing,
+                                estimatePerBlock,
+                                above == null ? null : above.cellsUnder)
                         && !coarseSearch.passedPending();
                 if (found) {
                     for (int i = 0, size = coarseSearch.corridorSize(); i < size; i++) {
@@ -706,13 +736,17 @@ public final class NavPathfinder {
                 }
                 above = made;
             }
-            boolean found = beginRegions(start, 1) != null && regionSearch.corridor(above == null ? CORRIDOR_REGIONS
-                    : REGIONS_UNDER, regionPricing, estimatePerBlock, above == null ? null : above.sectionsUnder);
+            boolean found = beginRegions(start, 1) != null
+                    && regionSearch.corridor(
+                            above == null ? CORRIDOR_REGIONS : REGIONS_UNDER,
+                            regionPricing,
+                            estimatePerBlock,
+                            above == null ? null : above.sectionsUnder);
             corridorUnder = found && above != null;
             if (!found && above != null) {
                 regionSearch.finish();
-                found = beginRegions(start, 1) != null && regionSearch.corridor(CORRIDOR_REGIONS, regionPricing,
-                        estimatePerBlock, null);
+                found = beginRegions(start, 1) != null
+                        && regionSearch.corridor(CORRIDOR_REGIONS, regionPricing, estimatePerBlock, null);
             }
             if (!found) {
                 return false;
@@ -774,7 +808,9 @@ public final class NavPathfinder {
      */
     private int topLevel(int start) {
         NavRegionHierarchy hierarchy = source.hierarchy();
-        if (corridorFlat || hierarchy == null || !NavRegionHierarchy.walksAsReference(agent)
+        if (corridorFlat
+                || hierarchy == null
+                || !NavRegionHierarchy.walksAsReference(agent)
                 || filter != NavQueryFilter.defaults()) {
             return 1;
         }
@@ -792,8 +828,8 @@ public final class NavPathfinder {
         if (made < level) {
             // ⚠️ the levels are made where searches ask for them: what is not made in time asked for along the way now,
             // for the next search
-            hierarchy.wantAlong(level, columnX(start) + 0.5, floorOf(start) / 16.0, columnZ(start) + 0.5, goalX, goalY,
-                    goalZ);
+            hierarchy.wantAlong(
+                    level, columnX(start) + 0.5, floorOf(start) / 16.0, columnZ(start) + 0.5, goalX, goalY, goalZ);
         }
         return Math.min(level, made);
     }
@@ -829,9 +865,13 @@ public final class NavPathfinder {
         private int count;
         final NavRegionGraphSearch.Restriction<NavRegionCell> cellsUnder =
                 (cell, into) -> restrict(cell, cell.x(), cell.y(), cell.z(), cell.count(), into);
-        final NavRegionGraphSearch.Restriction<NavSection> sectionsUnder =
-                (section, into) -> restrict(section, section.x(), section.y(), section.z(), section.regions().count(),
-                        into);
+        final NavRegionGraphSearch.Restriction<NavSection> sectionsUnder = (section, into) -> restrict(
+                section,
+                section.x(),
+                section.y(),
+                section.z(),
+                section.regions().count(),
+                into);
 
         Above() {
             index.defaultReturnValue(NONE);
@@ -1163,10 +1203,13 @@ public final class NavPathfinder {
     private void bound(NavRegionGraphSearch<?> regions, int level) {
         boolean whole = regions.exhaustForward(REACH_REGIONS);
         // a coarse level's groups are joined as the default body walks by the default filter: a filter keeping it off
-        // some of that is a body short of it (review G4c-1 round 2, F2); the sections' regions, past half a block, as it
+        // some of that is a body short of it (review G4c-1 round 2, F2); the sections' regions, past half a block, as
+        // it
         // jumps and drops
-        boolean aim = whole && (level == 1 ? NavRegionBuilder.groupedFor(agent, allowedAreas())
-                : NavRegionHierarchy.walksAsReference(agent) && filter == NavQueryFilter.defaults());
+        boolean aim = whole
+                && (level == 1
+                        ? NavRegionBuilder.groupedFor(agent, allowedAreas())
+                        : NavRegionHierarchy.walksAsReference(agent) && filter == NavQueryFilter.defaults());
         double radius = whole ? NEAREST_RADIUS : BOUND_RADIUS;
         boundBest = radius;
         boundFound = false;
@@ -1175,7 +1218,8 @@ public final class NavPathfinder {
         int centreZ = (int) Math.floor(goalZ);
         int top = (int) Math.floor((goalY + radius) * 16.0);
         int bottom = (int) Math.ceil((goalY - radius) * 16.0);
-        // ring by ring out from the goal's column, as far as a ring could still hold one nearer: a column r rings out is
+        // ring by ring out from the goal's column, as far as a ring could still hold one nearer: a column r rings out
+        // is
         // r − ½ across from the goal at least
         for (int r = 0; r <= reach && r - 0.5 < boundBest; r++) {
             for (int gz = centreZ - r; gz <= centreZ + r; gz++) {
@@ -1187,7 +1231,7 @@ public final class NavPathfinder {
             }
         }
         goalBound = boundBest;
-        nearest = aim && boundFound ? new double[]{boundX + 0.5, boundFloor / 16.0, boundZ + 0.5} : null;
+        nearest = aim && boundFound ? new double[] {boundX + 0.5, boundFloor / 16.0, boundZ + 0.5} : null;
         nearestKey = boundKey;
         nearestIndex = boundIndex;
     }
@@ -1229,7 +1273,8 @@ public final class NavPathfinder {
             NavSection section = sectionOf[slot];
             for (int i = section.columnStart(lx, lz), end = section.columnEnd(lx, lz); i < end; i++) {
                 int floor = floorOf(section, section.cell(i));
-                if (floor < bottom || floor > top
+                if (floor < bottom
+                        || floor > top
                         || (whole ? !regions.reachedIn(section, i) : regions.sealedIn(section, i))) {
                     continue;
                 }
@@ -1303,14 +1348,16 @@ public final class NavPathfinder {
         if (hierarchy == null) {
             return 1;
         }
-        int level = NavCoarseSearch.levelOf(hierarchy, sectionOf(start), complete, makeTo, source, hierarchyScratch,
-                makeUntil);
+        int level = NavCoarseSearch.levelOf(
+                hierarchy, sectionOf(start), complete, makeTo, source, hierarchyScratch, makeUntil);
         NavSection last = null;
         for (int i = 0; i < seedCount && level >= 2; i++) {
             NavSection section = sectionOf(seedNodes[i]);
             if (section != last) {
-                level = Math.min(level, NavCoarseSearch.levelOf(hierarchy, section, complete, makeTo, source,
-                        hierarchyScratch, makeUntil));
+                level = Math.min(
+                        level,
+                        NavCoarseSearch.levelOf(
+                                hierarchy, section, complete, makeTo, source, hierarchyScratch, makeUntil));
                 last = section;
             }
         }
@@ -1335,6 +1382,7 @@ public final class NavPathfinder {
      * on demand (doc 50 §5.16).
      */
     private static final int PROVING_LEVEL = 3;
+
     private final NavRegionHierarchy.Scratch hierarchyScratch = new NavRegionHierarchy.Scratch();
     /** Until when ({@link System#nanoTime}) this question makes coarse cells it meets not made — {@link #MAKE_NANOS}. */
     private long makeUntil;
@@ -1436,8 +1484,13 @@ public final class NavPathfinder {
         // ⚠️ read before the next search begins: whether this one went on through ground not built yet already, and
         // whether its goal is in or next to such ground — and not shown out of reach by the region graph, which a way
         // on through ground nobody has built would never lead to
-        boolean again = !optimistic && goalNearUnbuilt && !provenUnreachable && first.metUnknown()
-                && first.status() == Status.PARTIAL && build && query.allowPartialPaths()
+        boolean again = !optimistic
+                && goalNearUnbuilt
+                && !provenUnreachable
+                && first.metUnknown()
+                && first.status() == Status.PARTIAL
+                && build
+                && query.allowPartialPaths()
                 && query.filter().cost(NavAreas.DEFAULT) >= 0f;
         if (!again || first.path() == null) {
             return first;
@@ -1475,9 +1528,23 @@ public final class NavPathfinder {
         double[] at = nearest;
         nearest = null;
         NavQueryFilter left = query.filter().toBuilder()
-                .maxSearchNodes(Math.max(1, query.filter().maxSearchNodes() - PROVE_AFTER)).build();
-        NavPathQuery toward = new NavPathQuery(query.agent(), left, query.startX(), query.startY(), query.startZ(), at[0],
-                at[1], at[2], 0.0, false, true, query.costLimit(), query.recordExplored(), query.querier());
+                .maxSearchNodes(Math.max(1, query.filter().maxSearchNodes() - PROVE_AFTER))
+                .build();
+        NavPathQuery toward = new NavPathQuery(
+                query.agent(),
+                left,
+                query.startX(),
+                query.startY(),
+                query.startZ(),
+                at[0],
+                at[1],
+                at[2],
+                0.0,
+                false,
+                true,
+                query.costLimit(),
+                query.recordExplored(),
+                query.querier());
         reachAsPartial = true;
         try {
             Result there = search(source, toward, build, false, 0);
@@ -1508,8 +1575,8 @@ public final class NavPathfinder {
      * through the sections' own regions first — the coarse level's groups priced as plain ground, its way may not be
      * theirs — and only then without one: three times the work at most.
      */
-    private Result search(NavSectionSource source, NavPathQuery query, boolean build, boolean onThroughUnbuilt,
-                          int spent) {
+    private Result search(
+            NavSectionSource source, NavPathQuery query, boolean build, boolean onThroughUnbuilt, int spent) {
         corridorEmptied = false;
         corridorUnder = false;
         Result result = searchOnce(source, query, build, onThroughUnbuilt, spent);
@@ -1538,8 +1605,8 @@ public final class NavPathfinder {
         }
     }
 
-    private Result searchOnce(NavSectionSource source, NavPathQuery query, boolean build, boolean onThroughUnbuilt,
-                              int spent) {
+    private Result searchOnce(
+            NavSectionSource source, NavPathQuery query, boolean build, boolean onThroughUnbuilt, int spent) {
         try {
             begin(source, query.agent(), query.filter());
             querier = query.querier();
@@ -1574,27 +1641,32 @@ public final class NavPathfinder {
             goalSx = (int) Math.floor(goalX) >> 4;
             goalSy = (int) Math.floor(goalY) >> 4;
             goalSz = (int) Math.floor(goalZ) >> 4;
-            if (!onThroughUnbuilt && !reachAsPartial && goal != UNKNOWN && (!build || !query.allowPartialPaths())
+            if (!onThroughUnbuilt
+                    && !reachAsPartial
+                    && goal != UNKNOWN
+                    && (!build || !query.allowPartialPaths())
                     && provenUnreachable(start, goal, accept, false)) {
                 // the region graph shows it out of reach: all a search could find is a partial path, and none is asked
                 // for — answered without expanding a node (doc 50 §5.12)
                 provenUnreachable = true;
                 uses |= USED_PROVEN_UNREACHABLE;
-                return new Result(query.allowPartialPaths() ? Status.PARTIAL : Status.FAIL, null, metUnknown,
-                        explored(query));
+                return new Result(
+                        query.allowPartialPaths() ? Status.PARTIAL : Status.FAIL, null, metUnknown, explored(query));
             }
             if (onThroughUnbuilt || goal == UNKNOWN) {
                 beginOptimism(start);
             }
-            int budget = optimistic ? (int) Math.min(Integer.MAX_VALUE,
-                    (long) filter.maxSearchNodes() * optimisticNodes - spent) : filter.maxSearchNodes();
+            int budget = optimistic
+                    ? (int) Math.min(Integer.MAX_VALUE, (long) filter.maxSearchNodes() * optimisticNodes - spent)
+                    : filter.maxSearchNodes();
             openStart(start);
             int best = start;
             double bestDistance = distanceToGoal(start);
             int expanded = 0;
             // a search taking a partial path asks, once it has gone a while without getting there, whether the goal is
             // sealed off — and stops at the nearest the body can come (doc 50 §5.12 G4c)
-            boolean askBound = build && query.allowPartialPaths() && !onThroughUnbuilt && !optimistic && goal != UNKNOWN;
+            boolean askBound =
+                    build && query.allowPartialPaths() && !onThroughUnbuilt && !optimistic && goal != UNKNOWN;
             boolean asked = false;
             // and any search in built ground, gone as long without getting there, goes on only through the corridor the
             // region graph shows the way in (doc 50 §5.12 G4c-2)
@@ -1615,8 +1687,8 @@ public final class NavPathfinder {
                         if (!query.allowPartialPaths()) {
                             return new Result(Status.FAIL, null, metUnknown, explored(query));
                         }
-                        return new Result(Status.PARTIAL, build ? frontierPath(expanded) : null, metUnknown,
-                                explored(query));
+                        return new Result(
+                                Status.PARTIAL, build ? frontierPath(expanded) : null, metUnknown, explored(query));
                     }
                     int v = node & ~VIRTUAL;
                     if (virtualState[v] == CLOSED) {
@@ -1643,8 +1715,11 @@ public final class NavPathfinder {
                 expanded++;
                 // ⚠️ heading for the nearest place the body may reach: that place, and no other near it
                 if (node == goal || !reachAsPartial && accepted(node, accept)) {
-                    return new Result(reachAsPartial ? Status.PARTIAL : Status.SUCCESS,
-                            build ? path(node, reachAsPartial, expanded) : null, metUnknown, explored(query));
+                    return new Result(
+                            reachAsPartial ? Status.PARTIAL : Status.SUCCESS,
+                            build ? path(node, reachAsPartial, expanded) : null,
+                            metUnknown,
+                            explored(query));
                 }
                 double distance = distanceToGoal(node);
                 if (distance < bestDistance) {
@@ -1652,7 +1727,8 @@ public final class NavPathfinder {
                     best = node;
                 }
                 if (bestDistance <= goalBound) {
-                    // nothing the body can reach is nearer the goal, and only a nearer one takes the best's place: where
+                    // nothing the body can reach is nearer the goal, and only a nearer one takes the best's place:
+                    // where
                     // the rest of the search would end anyway, Unreal's lastBestNode — got to without the rest
                     break;
                 }
@@ -1700,7 +1776,8 @@ public final class NavPathfinder {
             // asked as ever (review G4c-1 M1)
             if (goalNearUnbuilt && !optimistic && goal != UNKNOWN && build && query.allowPartialPaths() && !asked) {
                 // about to be searched for again on through ground not built yet — not when the region graph shows the
-                // goal sealed off in built ground, which no way on through what is not built leads into. Only the goal's
+                // goal sealed off in built ground, which no way on through what is not built leads into. Only the
+                // goal's
                 // side: a body sealed in still has the second search's larger budget to find a closer place in with
                 provenUnreachable = provenUnreachable(start, goal, accept, true);
                 uses |= provenUnreachable ? USED_PROVEN_UNREACHABLE : 0;
@@ -1710,9 +1787,13 @@ public final class NavPathfinder {
             }
             int guess = optimistic && expanded >= budget ? bestOpenVirtual() : NONE;
             if (guess != NONE) {
-                // out of nodes on the way through ground not built yet: on along the best guess it had open — not back to
+                // out of nodes on the way through ground not built yet: on along the best guess it had open — not back
+                // to
                 // the built ground nearest the goal, which, round a wall, is its foot (doc 50 §5.8 review C3)
-                return new Result(Status.PARTIAL, build ? frontierPath(VIRTUAL | guess, expanded) : null, metUnknown,
+                return new Result(
+                        Status.PARTIAL,
+                        build ? frontierPath(VIRTUAL | guess, expanded) : null,
+                        metUnknown,
                         explored(query));
             }
             return new Result(Status.PARTIAL, build ? path(best, true, expanded) : null, metUnknown, explored(query));
@@ -1725,8 +1806,7 @@ public final class NavPathfinder {
     private boolean accepted(int node, double accept) {
         double dx = columnX(node) + agent.footprint() / 2.0 - goalX;
         double dz = columnZ(node) + agent.footprint() / 2.0 - goalZ;
-        return dx * dx + dz * dz <= accept * accept
-                && Math.abs(standOf(node) - goalY * 16.0) <= ACCEPT_HEIGHT;
+        return dx * dx + dz * dz <= accept * accept && Math.abs(standOf(node) - goalY * 16.0) <= ACCEPT_HEIGHT;
     }
 
     // ---- other questions ----
@@ -1739,8 +1819,15 @@ public final class NavPathfinder {
      * distance to the point. The location is the body's centre on that cell — the column's centre, where the
      * data says a body fits — not the point; null when there is none, or none known.
      */
-    public NavLocation projectPoint(NavSectionSource source, NavAgent agent, NavQueryFilter filter, double x,
-                                    double y, double z, double extentXZ, double extentY) {
+    public NavLocation projectPoint(
+            NavSectionSource source,
+            NavAgent agent,
+            NavQueryFilter filter,
+            double x,
+            double y,
+            double z,
+            double extentXZ,
+            double extentY) {
         try {
             begin(source, agent, filter);
             int best = nearest(x, y, z, extentXZ, extentY);
@@ -1808,8 +1895,15 @@ public final class NavPathfinder {
      * search spreads by distance from the start, never past the radius. Null when the start stands on
      * nothing, or on ground the filter will not have.
      */
-    public NavLocation randomReachable(NavSectionSource source, NavAgent agent, NavQueryFilter filter, double x,
-                                       double y, double z, double radius, RandomGenerator random) {
+    public NavLocation randomReachable(
+            NavSectionSource source,
+            NavAgent agent,
+            NavQueryFilter filter,
+            double x,
+            double y,
+            double z,
+            double radius,
+            RandomGenerator random) {
         try {
             begin(source, agent, filter);
             flood = true;
@@ -1855,8 +1949,15 @@ public final class NavPathfinder {
      * the ground with room for the body and ground the filter allows as likely as any other. Null when there
      * is none, or none known.
      */
-    public NavLocation randomNavigable(NavSectionSource source, NavAgent agent, NavQueryFilter filter, double x,
-                                       double y, double z, double radius, RandomGenerator random) {
+    public NavLocation randomNavigable(
+            NavSectionSource source,
+            NavAgent agent,
+            NavQueryFilter filter,
+            double x,
+            double y,
+            double z,
+            double radius,
+            RandomGenerator random) {
         try {
             begin(source, agent, filter);
             double half = agent.footprint() / 2.0;
@@ -1924,8 +2025,9 @@ public final class NavPathfinder {
         }
         // what the body does in water is the body's — its capabilities — and a filter only says where it may go
         return switch (waterState(cell, agent)) {
-            case SURFACE -> agent.can(NavCapabilities.SWIM)
-                    || !NavCell.has(cell, NavCell.NO_FLOOR) && agent.can(NavCapabilities.WALK_UNDERWATER);
+            case SURFACE ->
+                agent.can(NavCapabilities.SWIM)
+                        || !NavCell.has(cell, NavCell.NO_FLOOR) && agent.can(NavCapabilities.WALK_UNDERWATER);
             case SUBMERGED -> agent.can(NavCapabilities.WALK_UNDERWATER);
             default -> true;
         };
@@ -1933,7 +2035,11 @@ public final class NavPathfinder {
 
     private NavLocation locationOf(int node, int standing) {
         double half = agent.footprint() / 2.0;
-        return new NavLocation(columnX(node) + half, standing / 16.0, columnZ(node) + half, sectionOf(node).key(),
+        return new NavLocation(
+                columnX(node) + half,
+                standing / 16.0,
+                columnZ(node) + half,
+                sectionOf(node).key(),
                 node & 0xFFF);
     }
 
@@ -1994,8 +2100,9 @@ public final class NavPathfinder {
             } else {
                 links.landTo(e, slotSections, landing);
             }
-            node = landing.unknown ? UNKNOWN : landing.section == null ? NONE
-                    : slots.get(landing.section.key()) << 12 | landing.index;
+            node = landing.unknown
+                    ? UNKNOWN
+                    : landing.section == null ? NONE : slots.get(landing.section.key()) << 12 | landing.index;
             cache[e] = node;
         }
         return node;
@@ -2040,8 +2147,12 @@ public final class NavPathfinder {
             if (!allows(situated(ground, situations))) {
                 continue;
             }
-            float across = linkCost(area, NavLinkSet.length(columnX(to) - columnX(node),
-                    (standing - standOf(node)) / 16.0, columnZ(to) - columnZ(node)));
+            float across = linkCost(
+                    area,
+                    NavLinkSet.length(
+                            columnX(to) - columnX(node),
+                            (standing - standOf(node)) / 16.0,
+                            columnZ(to) - columnZ(node)));
             // and what landing on other ground costs, as any move pays it
             int before = arrived[node >>> 12][node & 0xFFF] & 0xFF;
             if ((before & ARRIVED_GROUND) != ground) {
@@ -2063,9 +2174,11 @@ public final class NavPathfinder {
             return custom.isLinkPathfindingAllowed(querier);
         } catch (RuntimeException | LinkageError failure) {
             // one add-on's mistake keeps its link out of the way, not the search from answering
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("nav-link-allowed-" + custom.getClass().getName(),
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "nav-link-allowed-" + custom.getClass().getName(),
                     "[es] navigation link {} could not say whether it may be planned across; taken as not: {}",
-                    custom, failure.toString());
+                    custom,
+                    failure.toString());
             return false;
         }
     }
@@ -2081,7 +2194,9 @@ public final class NavPathfinder {
         float per = walkTicks;
         int count = NavAreas.count();
         for (int area = 0; area < count; area++) {
-            if (area != DOORWAY_AREA && area != UNDERWATER_AREA && NavAreas.byIndex(area).isMove()) {
+            if (area != DOORWAY_AREA
+                    && area != UNDERWATER_AREA
+                    && NavAreas.byIndex(area).isMove()) {
                 per = cheaper(per, area, area == SWIM_AREA ? swimTicks : walkTicks);
             }
         }
@@ -2140,7 +2255,7 @@ public final class NavPathfinder {
         float[] costs = new float[count];
         BitSet closed = new BitSet(count);
         int n = 0;
-        for (byte wanted : new byte[]{CLOSED, OPEN}) {
+        for (byte wanted : new byte[] {CLOSED, OPEN}) {
             for (int slot = 0; slot < slotCount && n < count; slot++) {
                 byte[] states = state[slot];
                 int cells = sectionOf[slot].size();
@@ -2351,7 +2466,9 @@ public final class NavPathfinder {
      */
     private int projectStart(double x, double y, double z) {
         int start = project(x, y, z);
-        if (start < 0 || !agent.can(NavCapabilities.SWIM) || agent.can(NavCapabilities.WALK_UNDERWATER)
+        if (start < 0
+                || !agent.can(NavCapabilities.SWIM)
+                || agent.can(NavCapabilities.WALK_UNDERWATER)
                 || waterState(cellOf(start), agent) != SUBMERGED) {
             return start;
         }
@@ -2374,13 +2491,14 @@ public final class NavPathfinder {
      * down, the place nearest a search's end is looked for when there is none under it.
      */
     static final double QUERY_EXTENT_XZ = 0.5;
+
     static final double QUERY_EXTENT_Y = 2.5;
 
     /** Where a body standing in {@code node} stands: its floor, or for a big body the highest under it. */
     private int standAt(int node) {
         int floor = floorOf(node);
-        if (agent.footprint() > 1 && toFoot.evaluate(this, columnX(node), columnZ(node), floor, agent.step16(),
-                agent.step16())) {
+        if (agent.footprint() > 1
+                && toFoot.evaluate(this, columnX(node), columnZ(node), floor, agent.step16(), agent.step16())) {
             return toFoot.top;
         }
         return floor;
@@ -2448,11 +2566,18 @@ public final class NavPathfinder {
     private void openStart(int start) {
         long cell = cellOf(start);
         int standing = standAt(start);
-        if (agent.footprint() > 1 && toFoot.evaluate(this, columnX(start), columnZ(start), floorOf(start),
-                agent.step16(), agent.step16())) {
+        if (agent.footprint() > 1
+                && toFoot.evaluate(
+                        this, columnX(start), columnZ(start), floorOf(start), agent.step16(), agent.step16())) {
             open(start, standing, 0f, NONE, NavPath.START, toFoot.area, toFoot.under ? UNDER : 0);
         } else {
-            open(start, standing, 0f, NONE, NavPath.START, areaOf(cell, hazardOf(start), agent.height16()),
+            open(
+                    start,
+                    standing,
+                    0f,
+                    NONE,
+                    NavPath.START,
+                    areaOf(cell, hazardOf(start), agent.height16()),
                     situations(cell));
         }
     }
@@ -2479,7 +2604,8 @@ public final class NavPathfinder {
                 return false;
             }
             boolean across = columnX(from) != columnX(to) && columnZ(from) != columnZ(to);
-            cost = kind == NavPath.LINK ? (float) Math.hypot(columnX(to) - columnX(from), columnZ(to) - columnZ(from))
+            cost = kind == NavPath.LINK
+                    ? (float) Math.hypot(columnX(to) - columnX(from), columnZ(to) - columnZ(from))
                     : across ? SQRT2 : 1f;
         }
         float total = g[from >>> 12][from & 0xFFF] + cost;
@@ -2542,7 +2668,8 @@ public final class NavPathfinder {
             return 0f;
         }
         return (float) (toTargets(columnX(node) + agent.footprint() / 2.0, columnZ(node) + agent.footprint() / 2.0)
-                * estimatePerBlock) * (legsOn ? LEG_WEIGHT : 1f);
+                        * estimatePerBlock)
+                * (legsOn ? LEG_WEIGHT : 1f);
     }
 
     /** The least octile distance across from (x, z) to where a search may stop — what {@link #estimate} prices. */
@@ -2552,8 +2679,9 @@ public final class NavPathfinder {
             // octile terms, and the straight one less the radius — the larger kept
             double dx = x - goalX;
             double dz = z - goalZ;
-            return Math.max(0, Math.max(octile(dx, dz) - acceptReach,
-                    Math.sqrt(dx * dx + dz * dz) - acceptReach / OCTILE_DISC));
+            return Math.max(
+                    0,
+                    Math.max(octile(dx, dz) - acceptReach, Math.sqrt(dx * dx + dz * dz) - acceptReach / OCTILE_DISC));
         }
         double nearest = Double.MAX_VALUE;
         for (int i = 0; i < targetCount; i++) {
@@ -2856,7 +2984,10 @@ public final class NavPathfinder {
         int gz = columnZ(from) + dz;
         // up as far as a jump, a climb over or a climb out of water reaches; down as far as a fall it takes — and a
         // step down is a walk, whatever falls it takes
-        column(gx, gz, standing + Math.max(16 + step, Math.max(agent.jump16(), agent.swimExit16())),
+        column(
+                gx,
+                gz,
+                standing + Math.max(16 + step, Math.max(agent.jump16(), agent.swimExit16())),
                 standing - Math.max(agent.drop16(), step));
         int walk = NONE;
         int jump = NONE;
@@ -2865,12 +2996,14 @@ public final class NavPathfinder {
         for (int c = 0; c < colCount; c++) {
             int node = colNode[c];
             long cell = cellOf(node);
-            if (NavCell.has(cell, NavCell.NO_FLOOR) && NavCell.has(cell, NavCell.SWIM)
+            if (NavCell.has(cell, NavCell.NO_FLOOR)
+                    && NavCell.has(cell, NavCell.SWIM)
                     && !agent.can(NavCapabilities.SWIM)) {
                 // a surface a body that does not swim sinks through, to what is under it
                 continue;
             }
-            if (NavCell.has(cell, NavCell.NO_FLOOR) && NavCell.has(cell, NavCell.CLIMB | NavCell.SCAFFOLD)
+            if (NavCell.has(cell, NavCell.NO_FLOOR)
+                    && NavCell.has(cell, NavCell.CLIMB | NavCell.SCAFFOLD)
                     && !agent.can(NavCapabilities.CLIMB)) {
                 // and a rung hanging over nothing, one that does not climb falls through — a vine over a pond is no
                 // wall to a body that cannot hold on to it (G3a review N1)
@@ -2878,7 +3011,9 @@ public final class NavPathfinder {
             }
             int rise = floorOf(node) - standing;
             if (rise > step) {
-                if (swimming && rise <= agent.swimExit16() && waterState(cell, agent) == DRY
+                if (swimming
+                        && rise <= agent.swimExit16()
+                        && waterState(cell, agent) == DRY
                         && !NavCell.has(cell, NavCell.NO_FLOOR)) {
                     // out of the water onto the bank: the mover climbs out, as vanilla's swimmer does. Ground, not a
                     // rung hanging over the water — that is no bank, and it would hide the water under it (review N1)
@@ -2923,8 +3058,9 @@ public final class NavPathfinder {
             return false;
         }
         NavEntryProfiles profiles = sectionOf(node).profiles();
-        int side = dx > 0 ? NavEntryProfiles.WEST : dx < 0 ? NavEntryProfiles.EAST
-                : dz > 0 ? NavEntryProfiles.NORTH : NavEntryProfiles.SOUTH;
+        int side = dx > 0
+                ? NavEntryProfiles.WEST
+                : dx < 0 ? NavEntryProfiles.EAST : dz > 0 ? NavEntryProfiles.NORTH : NavEntryProfiles.SOUTH;
         int walked = Math.max(rise - profiles.entryLow(profile, side), profiles.maxInnerRise(profile, side));
         return walked <= agent.step16();
     }
@@ -2943,8 +3079,9 @@ public final class NavPathfinder {
         }
         NavEntryProfiles profiles = sectionOf(fromNode).profiles();
         // leaving through the side a body walking the other way would come in by
-        int side = dx > 0 ? NavEntryProfiles.EAST : dx < 0 ? NavEntryProfiles.WEST
-                : dz > 0 ? NavEntryProfiles.SOUTH : NavEntryProfiles.NORTH;
+        int side = dx > 0
+                ? NavEntryProfiles.EAST
+                : dx < 0 ? NavEntryProfiles.WEST : dz > 0 ? NavEntryProfiles.SOUTH : NavEntryProfiles.NORTH;
         int walked = Math.max(drop - profiles.entryLow(profile, side), profiles.maxInnerRise(profile, side));
         return walked <= agent.step16();
     }
@@ -3038,8 +3175,11 @@ public final class NavPathfinder {
         }
         int landed = reach == height ? ground : areaOf(landCell, hazardOf(landing), height);
         relax(from, landing, kind, cost, landFloor, landed, situations);
-        boolean level = Math.abs(rise) <= agent.step16() && !NavCell.has(landCell, NavCell.NO_FLOOR | NavCell.DOOR)
-                && door == FREE && !NavCell.has(landCell, NavCell.GATE) && landing == target
+        boolean level = Math.abs(rise) <= agent.step16()
+                && !NavCell.has(landCell, NavCell.NO_FLOOR | NavCell.DOOR)
+                && door == FREE
+                && !NavCell.has(landCell, NavCell.GATE)
+                && landing == target
                 && (kind == NavPath.WALK && !fromSwims || kind == NavPath.SWIM && fromSwims);
         if (level) {
             sideKind[side] = kind;
@@ -3062,11 +3202,14 @@ public final class NavPathfinder {
             return;
         }
         int water = waterState(cell, agent);
-        if (water == SUBMERGED || water == SURFACE && !agent.can(NavCapabilities.SWIM)
-                && (NavCell.has(cell, NavCell.NO_FLOOR) || !agent.can(NavCapabilities.WALK_UNDERWATER))) {
+        if (water == SUBMERGED
+                || water == SURFACE
+                        && !agent.can(NavCapabilities.SWIM)
+                        && (NavCell.has(cell, NavCell.NO_FLOOR) || !agent.can(NavCapabilities.WALK_UNDERWATER))) {
             return;
         }
-        if (NavCell.has(cell, NavCell.NO_FLOOR) && !NavCell.has(cell, NavCell.SWIM)
+        if (NavCell.has(cell, NavCell.NO_FLOOR)
+                && !NavCell.has(cell, NavCell.SWIM)
                 && (!agent.can(NavCapabilities.CLIMB) || !allows(CLIMB_AREA))) {
             // a rung in mid-air is caught only by a body that climbs — and then it is climbing, which a filter may
             // keep it out of as it keeps it off a walk onto one (§5.10 second review 1)
@@ -3081,8 +3224,14 @@ public final class NavPathfinder {
         int ground = worse(landed, areaOf(fromCell, hazardOf(from), rise + height));
         int situations = situations(cell);
         int slow = Math.max(slowOf(cell, hazardOf(target), height), slowOf(fromCell, hazardOf(from), rise + height));
-        relax(from, target, NavPath.JUMP, cost(from, target, NavPath.JUMP, false, rise, ground, situations, slow, true),
-                floor, landed, situations);
+        relax(
+                from,
+                target,
+                NavPath.JUMP,
+                cost(from, target, NavPath.JUMP, false, rise, ground, situations, slow, true),
+                floor,
+                landed,
+                situations);
     }
 
     /** Holding a ladder, up it and over onto {@code target}: up to a block and a step up. */
@@ -3094,15 +3243,22 @@ public final class NavPathfinder {
         int floor = floorOf(target);
         int rise = floor - standing;
         int height = agent.height16();
-        if (NavCell.headroom(cell) < height || NavCell.headroom(fromCell) < rise + height
-                || waterState(cell, agent) != DRY || doorway(target, dx, dz, false) != FREE) {
+        if (NavCell.headroom(cell) < height
+                || NavCell.headroom(fromCell) < rise + height
+                || waterState(cell, agent) != DRY
+                || doorway(target, dx, dz, false) != FREE) {
             return;
         }
         int ground = areaOf(cell, hazardOf(target), height);
         int situations = situations(cell);
         int slow = slowOf(cell, hazardOf(target), height);
-        relax(from, target, NavPath.CLIMB,
-                cost(from, target, NavPath.CLIMB, false, rise, ground, situations, slow, true), floor, ground,
+        relax(
+                from,
+                target,
+                NavPath.CLIMB,
+                cost(from, target, NavPath.CLIMB, false, rise, ground, situations, slow, true),
+                floor,
+                ground,
                 situations);
     }
 
@@ -3172,14 +3328,30 @@ public final class NavPathfinder {
                 // a door is gone through along its axis only — opened on the way in, a shut one's panel across the
                 // way out — never climbed up into (§5.10 review S3); nor is a shut gate, a bar across its middle; an
                 // open gate has nothing in the way
-                if (NavCell.headroom(above) >= height && waterState(above, agent) == DRY
+                if (NavCell.headroom(above) >= height
+                        && waterState(above, agent) == DRY
                         && !NavCell.has(above, NavCell.DOOR)
                         && !(NavCell.has(above, NavCell.GATE) && !NavCell.has(above, NavCell.OPEN))) {
                     int floor = floorOf(up);
                     int ground = areaOf(above, hazardOf(up), height);
                     int situations = situations(above);
-                    relax(node, up, NavPath.CLIMB, cost(node, up, NavPath.CLIMB, false, floor - standing, ground,
-                            situations, slowOf(above, hazardOf(up), height), false), floor, ground, situations);
+                    relax(
+                            node,
+                            up,
+                            NavPath.CLIMB,
+                            cost(
+                                    node,
+                                    up,
+                                    NavPath.CLIMB,
+                                    false,
+                                    floor - standing,
+                                    ground,
+                                    situations,
+                                    slowOf(above, hazardOf(up), height),
+                                    false),
+                            floor,
+                            ground,
+                            situations);
                 }
             }
         }
@@ -3190,8 +3362,23 @@ public final class NavPathfinder {
                 int floor = floorOf(down);
                 int ground = areaOf(below, hazardOf(down), height);
                 int situations = situations(below);
-                relax(node, down, NavPath.CLIMB, cost(node, down, NavPath.CLIMB, false, floor - standing, ground,
-                        situations, slowOf(below, hazardOf(down), height), false), floor, ground, situations);
+                relax(
+                        node,
+                        down,
+                        NavPath.CLIMB,
+                        cost(
+                                node,
+                                down,
+                                NavPath.CLIMB,
+                                false,
+                                floor - standing,
+                                ground,
+                                situations,
+                                slowOf(below, hazardOf(down), height),
+                                false),
+                        floor,
+                        ground,
+                        situations);
             }
         }
     }
@@ -3227,13 +3414,15 @@ public final class NavPathfinder {
         if (NavCell.has(cell, NavCell.NO_FLOOR | NavCell.DOOR | NavCell.CLIMB | NavCell.SCAFFOLD)
                 || NavCell.has(cell, NavCell.GATE) && !NavCell.has(cell, NavCell.OPEN)
                 || swimsIn(cell) != (kind == NavPath.SWIM)
-                || kind == NavPath.WALK && waterState(cell, agent) != DRY
-                && !agent.can(NavCapabilities.WALK_UNDERWATER)) {
+                || kind == NavPath.WALK
+                        && waterState(cell, agent) != DRY
+                        && !agent.can(NavCapabilities.WALK_UNDERWATER)) {
             return;
         }
         int height = agent.height16();
         int top = Math.max(Math.max(standing, floor), Math.max(sideStand[a], sideStand[b]));
-        if (NavCell.headroom(fromCell) < top - standing + height || NavCell.headroom(cell) < top - floor + height
+        if (NavCell.headroom(fromCell) < top - standing + height
+                || NavCell.headroom(cell) < top - floor + height
                 || NavCell.headroom(cellOf(sideNode[a])) < top - sideStand[a] + height
                 || NavCell.headroom(cellOf(sideNode[b])) < top - sideStand[b] + height) {
             return;
@@ -3243,8 +3432,23 @@ public final class NavPathfinder {
         int ground = worse(landed, worse(sideArea[a], sideArea[b]));
         int situations = situations(cell);
         int slow = Math.max(slowOf(cell, hazardOf(target), height), Math.max(sideSlow[a], sideSlow[b]));
-        relax(from, target, kind, cost(from, target, kind, true, floor - standing, ground,
-                situations | sideSituations[a] | sideSituations[b], slow, true), floor, landed, situations);
+        relax(
+                from,
+                target,
+                kind,
+                cost(
+                        from,
+                        target,
+                        kind,
+                        true,
+                        floor - standing,
+                        ground,
+                        situations | sideSituations[a] | sideSituations[b],
+                        slow,
+                        true),
+                floor,
+                landed,
+                situations);
     }
 
     // ---- big bodies ----
@@ -3294,7 +3498,8 @@ public final class NavPathfinder {
             for (int n = 0; n < k * k; n++) {
                 long cell = search.cellOf(node[n]);
                 int floor = search.floorOf(node[n]);
-                if (floor < top - agent.step16() || NavCell.has(cell, NavCell.NO_FLOOR | NavCell.DOOR)
+                if (floor < top - agent.step16()
+                        || NavCell.has(cell, NavCell.NO_FLOOR | NavCell.DOOR)
                         || NavCell.has(cell, NavCell.GATE) && !NavCell.has(cell, NavCell.OPEN)
                         || NavCell.headroom(cell) < Math.max(from, top) - floor + height) {
                     return false;
@@ -3310,7 +3515,9 @@ public final class NavPathfinder {
                 }
                 inWater |= water != DRY;
                 int hazard = search.hazardOf(node[n]);
-                area = n == 0 ? search.areaOf(cell, hazard, height) : search.worse(area, search.areaOf(cell, hazard, height));
+                area = n == 0
+                        ? search.areaOf(cell, hazard, height)
+                        : search.worse(area, search.areaOf(cell, hazard, height));
                 slow = Math.max(slow, search.slowOf(cell, hazard, height));
             }
             if (wet != 0 && wet != k * k) {
@@ -3325,8 +3532,8 @@ public final class NavPathfinder {
         boolean roomAbove(NavPathfinder search, int rise) {
             int k = search.agent.footprint();
             for (int n = 0; n < k * k; n++) {
-                if (NavCell.headroom(search.cellOf(node[n])) < top + rise - search.floorOf(node[n])
-                        + search.agent.height16()) {
+                if (NavCell.headroom(search.cellOf(node[n]))
+                        < top + rise - search.floorOf(node[n]) + search.agent.height16()) {
                     return false;
                 }
             }
@@ -3365,9 +3572,14 @@ public final class NavPathfinder {
                 if (reach != agent.height16()) {
                     ground = worse(ground, areaOf(cellOf(toFoot.node[0]), hazardOf(toFoot.node[0]), reach));
                 }
-                relax(from, toFoot.node[0], kind,
-                        cost(from, toFoot.node[0], kind, false, rise, ground, situations, slow, true), toFoot.top,
-                        toFoot.area, situations);
+                relax(
+                        from,
+                        toFoot.node[0],
+                        kind,
+                        cost(from, toFoot.node[0], kind, false, rise, ground, situations, slow, true),
+                        toFoot.top,
+                        toFoot.area,
+                        situations);
                 if (rise == 0 && (kind == NavPath.WALK && !fromSwims || kind == NavPath.SWIM && fromSwims)) {
                     level = true;
                     sideKind[side] = kind;
@@ -3381,14 +3593,22 @@ public final class NavPathfinder {
         } else {
             frontierAhead(from, fx, fz, dx, dz);
         }
-        if (!fromSwims && agent.jump16() > 0
+        if (!fromSwims
+                && agent.jump16() > 0
                 && toFoot.evaluate(this, fx + dx, fz + dz, standing, agent.jump16(), 0)
-                && toFoot.top - standing > step && !toFoot.swims && fromFoot.roomAbove(this, toFoot.top - standing)) {
+                && toFoot.top - standing > step
+                && !toFoot.swims
+                && fromFoot.roomAbove(this, toFoot.top - standing)) {
             int rise = toFoot.top - standing;
             int situations = toFoot.under ? UNDER : 0;
-            relax(from, toFoot.node[0], NavPath.JUMP,
+            relax(
+                    from,
+                    toFoot.node[0],
+                    NavPath.JUMP,
                     cost(from, toFoot.node[0], NavPath.JUMP, false, rise, toFoot.area, situations, toFoot.slow, true),
-                    toFoot.top, toFoot.area, situations);
+                    toFoot.top,
+                    toFoot.area,
+                    situations);
         }
         return level;
     }
@@ -3396,17 +3616,34 @@ public final class NavPathfinder {
     /** A big body's diagonal: everything level, so each footprint's own room is the room it needs. */
     private void bigDiagonal(int from, int a, int b, int dx, int dz, byte kind) {
         int standing = standOf(from);
-        if (sideStand[a] != standing || sideStand[b] != standing
-                || !toFoot.evaluate(this, columnX(from) + dx, columnZ(from) + dz, standing, agent.step16(),
-                agent.step16())
-                || toFoot.top != standing || toFoot.swims != (kind == NavPath.SWIM)) {
+        if (sideStand[a] != standing
+                || sideStand[b] != standing
+                || !toFoot.evaluate(
+                        this, columnX(from) + dx, columnZ(from) + dz, standing, agent.step16(), agent.step16())
+                || toFoot.top != standing
+                || toFoot.swims != (kind == NavPath.SWIM)) {
             return;
         }
         int ground = worse(toFoot.area, worse(sideArea[a], sideArea[b]));
         int situations = toFoot.under ? UNDER : 0;
         int slow = Math.max(toFoot.slow, Math.max(sideSlow[a], sideSlow[b]));
-        relax(from, toFoot.node[0], kind, cost(from, toFoot.node[0], kind, true, 0, ground,
-                situations | sideSituations[a] | sideSituations[b], slow, true), standing, toFoot.area, situations);
+        relax(
+                from,
+                toFoot.node[0],
+                kind,
+                cost(
+                        from,
+                        toFoot.node[0],
+                        kind,
+                        true,
+                        0,
+                        ground,
+                        situations | sideSituations[a] | sideSituations[b],
+                        slow,
+                        true),
+                standing,
+                toFoot.area,
+                situations);
     }
 
     // ---- ground and cost ----
@@ -3529,26 +3766,37 @@ public final class NavPathfinder {
      * @param situations what it is in where it lands ({@link #situations})
      * @param horizontal whether it crosses into another column (a climb straight up does not)
      */
-    private float cost(int from, int to, byte kind, boolean diagonal, int rise, int ground, int situations, int slow,
-                       boolean horizontal) {
+    private float cost(
+            int from,
+            int to,
+            byte kind,
+            boolean diagonal,
+            int rise,
+            int ground,
+            int situations,
+            int slow,
+            boolean horizontal) {
         float multiplier = areaCost[situated(ground, situations)];
         if (multiplier < 0f) {
             return -1f;
         }
         float distance = diagonal ? SQRT2 : 1f;
         float slowFactor = 1f / Math.max(0.05f, 1f - slow / 64f);
-        float time = switch (kind) {
-            case NavPath.JUMP -> distance * walkTicks * slowFactor + JUMP_EXTRA;
-            // a web the fall passes through catches the body, as one underfoot does
-            case NavPath.DROP -> (distance * walkTicks + (float) Math.sqrt(2f * (-rise / 16f) / GRAVITY) * 20f)
-                    * slowFactor;
-            case NavPath.CLIMB -> Math.max(1f, Math.abs(rise) / 16f) * 20f
-                    / Math.max(0.01f, rise >= 0 ? agent.climbUpSpeed() : agent.climbDownSpeed())
-                    + (horizontal ? distance * walkTicks : 0f);
-            case NavPath.SWIM -> distance * swimTicks * slowFactor;
-            case NavPath.DOOR -> distance * walkTicks * slowFactor + DOOR_EXTRA;
-            default -> distance * walkTicks * slowFactor;
-        };
+        float time =
+                switch (kind) {
+                    case NavPath.JUMP -> distance * walkTicks * slowFactor + JUMP_EXTRA;
+                    // a web the fall passes through catches the body, as one underfoot does
+                    case NavPath.DROP ->
+                        (distance * walkTicks + (float) Math.sqrt(2f * (-rise / 16f) / GRAVITY) * 20f) * slowFactor;
+                    case NavPath.CLIMB ->
+                        Math.max(1f, Math.abs(rise) / 16f)
+                                        * 20f
+                                        / Math.max(0.01f, rise >= 0 ? agent.climbUpSpeed() : agent.climbDownSpeed())
+                                + (horizontal ? distance * walkTicks : 0f);
+                    case NavPath.SWIM -> distance * swimTicks * slowFactor;
+                    case NavPath.DOOR -> distance * walkTicks * slowFactor + DOOR_EXTRA;
+                    default -> distance * walkTicks * slowFactor;
+                };
         float total = time * multiplier;
         int move = moveAreaOf(kind, to);
         if (move >= 0) {

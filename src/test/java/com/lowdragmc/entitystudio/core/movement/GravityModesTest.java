@@ -1,16 +1,15 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
 import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The modes run in the body's frame</b> (doc 43, R9.3): the solver turns the velocity and the
@@ -29,8 +28,8 @@ class GravityModesTest {
     }
 
     private static void step(MoveState state, MoveInput input, MoveEnv env, MoveExecutor world) {
-        MoveSolver.step(state, input, env, SharedSettings.defaults(), Worlds.characterTable(), world,
-                new MoveSolver.Scratch());
+        MoveSolver.step(
+                state, input, env, SharedSettings.defaults(), Worlds.characterTable(), world, new MoveSolver.Scratch());
     }
 
     /** ⭐ Pulled toward +x, a falling body falls toward +x — by exactly what it falls down by otherwise. */
@@ -61,7 +60,7 @@ class GravityModesTest {
         };
         MoveState state = Worlds.in(MovementModes.FALLING);
         state.gravity.setGravity(true, new Vector3f(0f, 0f, -MoveEnv.VANILLA_GRAVITY));
-        state.velocity.set(0f, 0f, -2f);   // already falling toward -z, in the world
+        state.velocity.set(0f, 0f, -2f); // already falling toward -z, in the world
 
         step(state, tick(), new MoveEnv(), recording);
 
@@ -108,8 +107,7 @@ class GravityModesTest {
     void aWorldPushIsAWorldPush() {
         MoveState state = Worlds.in(MovementModes.FALLING);
         state.gravity.setUp(true, new Vector3f(0f, 0f, 1f));
-        state.layered.add(LinearVelocityMove.push(new Vector3f(0f, 4f, 0f), 1f,
-                MoveMixMode.OVERRIDE_VELOCITY));
+        state.layered.add(LinearVelocityMove.push(new Vector3f(0f, 4f, 0f), 1f, MoveMixMode.OVERRIDE_VELOCITY));
 
         step(state, tick(), new MoveEnv(), Worlds.NOWHERE);
 
@@ -126,8 +124,7 @@ class GravityModesTest {
     void aDashOnAWallGoesTheBodysWay() {
         MoveState state = Worlds.in(MovementModes.FALLING);
         state.gravity.setUp(true, new Vector3f(0f, 0f, 1f));
-        LinearVelocityMove dash = LinearVelocityMove.push(new Vector3f(0f, 0f, 6f), 1f,
-                MoveMixMode.OVERRIDE_VELOCITY);
+        LinearVelocityMove dash = LinearVelocityMove.push(new Vector3f(0f, 0f, 6f), 1f, MoveMixMode.OVERRIDE_VELOCITY);
         dash.space = LinearVelocityMove.Space.START_RELATIVE;
         state.layered.add(dash);
 
@@ -165,8 +162,14 @@ class GravityModesTest {
         MoveState state = Worlds.in(MovementModes.FALLING);
         state.gravity.setGravity(true, new Vector3f(MoveEnv.VANILLA_GRAVITY, 0f, 0f));
 
-        MoveSolver.step(state, tick(), new MoveEnv(), SharedSettings.defaults(), Worlds.characterTable(),
-                Worlds.NOWHERE, scratch);
+        MoveSolver.step(
+                state,
+                tick(),
+                new MoveEnv(),
+                SharedSettings.defaults(),
+                Worlds.characterTable(),
+                Worlds.NOWHERE,
+                scratch);
 
         assertTrue(seen.get(0).x > 1f, "falling toward +x, as the world sees it: " + seen.get(0));
         assertEquals(0f, seen.get(0).y, 1e-5f);
@@ -185,13 +188,16 @@ class GravityModesTest {
         };
         MoveState free = Worlds.in(MovementModes.FALLING);
         free.gravity.setGravity(true, new Vector3f(0f, 0f, -MoveEnv.VANILLA_GRAVITY));
-        free.velocity.set(0f, 4f, 0f);   // along the +z wall, in the world
+        free.velocity.set(0f, 4f, 0f); // along the +z wall, in the world
         MoveState state = free.copy();
 
         step(free, tick(), new MoveEnv(), Worlds.NOWHERE);
         step(state, tick(), new MoveEnv(), halfway);
 
-        assertEquals(free.velocity.y / 2f, state.velocity.y, 1e-4f,
+        assertEquals(
+                free.velocity.y / 2f,
+                state.velocity.y,
+                1e-4f,
                 "kept the half it got, along the wall: " + state.velocity + " against " + free.velocity);
     }
 
@@ -199,7 +205,7 @@ class GravityModesTest {
     @Test
     void slowFallingCapsTheDescentAlongUp() {
         MoveEnv env = new MoveEnv();
-        env.descentGravity = 4f;   // slow falling
+        env.descentGravity = 4f; // slow falling
         GravityOverrides overrides = new GravityOverrides();
         overrides.setGravity(true, new Vector3f(50f, 0f, 0f));
         env.resolveGravity(overrides);
@@ -207,7 +213,7 @@ class GravityModesTest {
         assertEquals(4f, env.gravityFor(-1f), 1e-6f, "descending: capped");
         assertEquals(50f, env.gravityFor(1f), 1e-6f, "rising: the whole pull");
 
-        env.descentGravity = env.gravity;   // no slow falling
+        env.descentGravity = env.gravity; // no slow falling
         env.resolveGravity(overrides);
         assertEquals(50f, env.gravityFor(-1f), 1e-6f);
     }
@@ -221,7 +227,7 @@ class GravityModesTest {
     void anUpAcrossTheGravityKeepsOnlyItsPartAlongUp() {
         MoveEnv env = new MoveEnv();
         GravityOverrides overrides = new GravityOverrides();
-        overrides.setUp(true, new Vector3f(1f, 1f, 0f));   // leaning 45° off the world's pull
+        overrides.setUp(true, new Vector3f(1f, 1f, 0f)); // leaning 45° off the world's pull
         env.resolveGravity(overrides);
 
         float along = MoveEnv.VANILLA_GRAVITY / (float) Math.sqrt(2.0);

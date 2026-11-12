@@ -22,8 +22,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
  */
 public final class ESRenderCaches {
 
-    private ESRenderCaches() {
-    }
+    private ESRenderCaches() {}
 
     /**
      * Frees every cached render resource. Safe from any thread and safe to call twice.

@@ -5,15 +5,13 @@ import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * An immutable montage asset — Unreal's {@code UAnimMontage} (doc 24 §4.1, §4.9.1): slot tracks
@@ -46,8 +44,7 @@ public final class Montage {
     public static final float MAX_LENGTH = 3600f;
 
     /** One instant a branching-point notify wants the sub-stepper to stop on. */
-    public record BranchingPoint(float triggerTime, int notifyIndex, boolean begin) {
-    }
+    public record BranchingPoint(float triggerTime, int notifyIndex, boolean begin) {}
 
     private final String name;
     private final String group;
@@ -94,52 +91,153 @@ public final class Montage {
      * second vocabulary. Persists as the list of names it always was.
      */
     private final GameplayTagContainer tags;
+
     private final float length;
     private final BranchingPoint[] branchingPoints;
     private final int[] branchingStateNotifyIndices;
     /** Per notify, its own instant moved off one nothing can be at — see {@link #triggerOffset}. */
     private final float[] notifyTriggerTimes;
+
     private final float[] notifyEndTriggerTimes;
 
-    public Montage(String name, String group, List<MontageSlotTrack> slotTracks, List<MontageSection> sections,
-                   MontageBlend blendIn, MontageBlend blendOut, float blendOutTriggerTime,
-                   boolean enableAutoBlendOut, String syncGroup, int syncSlotIndex, NotifyEvent[] notifies) {
-        this(name, group, slotTracks, sections, blendIn, blendOut, blendOutTriggerTime, enableAutoBlendOut,
-                syncGroup, syncSlotIndex, notifies, new NotifyTrack[0]);
+    public Montage(
+            String name,
+            String group,
+            List<MontageSlotTrack> slotTracks,
+            List<MontageSection> sections,
+            MontageBlend blendIn,
+            MontageBlend blendOut,
+            float blendOutTriggerTime,
+            boolean enableAutoBlendOut,
+            String syncGroup,
+            int syncSlotIndex,
+            NotifyEvent[] notifies) {
+        this(
+                name,
+                group,
+                slotTracks,
+                sections,
+                blendIn,
+                blendOut,
+                blendOutTriggerTime,
+                enableAutoBlendOut,
+                syncGroup,
+                syncSlotIndex,
+                notifies,
+                new NotifyTrack[0]);
     }
 
     /** The full shape: named notify tracks as well. Missing track names are filled in by {@link NotifyTrack#covering}. */
-    public Montage(String name, String group, List<MontageSlotTrack> slotTracks, List<MontageSection> sections,
-                   MontageBlend blendIn, MontageBlend blendOut, float blendOutTriggerTime,
-                   boolean enableAutoBlendOut, String syncGroup, int syncSlotIndex, NotifyEvent[] notifies,
-                   NotifyTrack[] notifyTracks) {
-        this(name, group, slotTracks, sections, blendIn, blendOut, blendOutTriggerTime, enableAutoBlendOut,
-                syncGroup, syncSlotIndex, notifies, notifyTracks, new ClipCurve[0]);
+    public Montage(
+            String name,
+            String group,
+            List<MontageSlotTrack> slotTracks,
+            List<MontageSection> sections,
+            MontageBlend blendIn,
+            MontageBlend blendOut,
+            float blendOutTriggerTime,
+            boolean enableAutoBlendOut,
+            String syncGroup,
+            int syncSlotIndex,
+            NotifyEvent[] notifies,
+            NotifyTrack[] notifyTracks) {
+        this(
+                name,
+                group,
+                slotTracks,
+                sections,
+                blendIn,
+                blendOut,
+                blendOutTriggerTime,
+                enableAutoBlendOut,
+                syncGroup,
+                syncSlotIndex,
+                notifies,
+                notifyTracks,
+                new ClipCurve[0]);
     }
 
     /** And the montage's own curves. */
-    public Montage(String name, String group, List<MontageSlotTrack> slotTracks, List<MontageSection> sections,
-                   MontageBlend blendIn, MontageBlend blendOut, float blendOutTriggerTime,
-                   boolean enableAutoBlendOut, String syncGroup, int syncSlotIndex, NotifyEvent[] notifies,
-                   NotifyTrack[] notifyTracks, ClipCurve[] curves) {
-        this(name, group, slotTracks, sections, blendIn, blendOut, blendOutTriggerTime, enableAutoBlendOut,
-                syncGroup, syncSlotIndex, notifies, notifyTracks, curves, List.of());
+    public Montage(
+            String name,
+            String group,
+            List<MontageSlotTrack> slotTracks,
+            List<MontageSection> sections,
+            MontageBlend blendIn,
+            MontageBlend blendOut,
+            float blendOutTriggerTime,
+            boolean enableAutoBlendOut,
+            String syncGroup,
+            int syncSlotIndex,
+            NotifyEvent[] notifies,
+            NotifyTrack[] notifyTracks,
+            ClipCurve[] curves) {
+        this(
+                name,
+                group,
+                slotTracks,
+                sections,
+                blendIn,
+                blendOut,
+                blendOutTriggerTime,
+                enableAutoBlendOut,
+                syncGroup,
+                syncSlotIndex,
+                notifies,
+                notifyTracks,
+                curves,
+                List.of());
     }
 
     /** And its {@link #tags}, by name — a name that is not a tag is dropped with a warning. */
-    public Montage(String name, String group, List<MontageSlotTrack> slotTracks, List<MontageSection> sections,
-                   MontageBlend blendIn, MontageBlend blendOut, float blendOutTriggerTime,
-                   boolean enableAutoBlendOut, String syncGroup, int syncSlotIndex, NotifyEvent[] notifies,
-                   NotifyTrack[] notifyTracks, ClipCurve[] curves, @Nullable List<String> tags) {
-        this(name, group, slotTracks, sections, blendIn, blendOut, blendOutTriggerTime, enableAutoBlendOut,
-                syncGroup, syncSlotIndex, notifies, notifyTracks, curves, tagsOf(name, tags));
+    public Montage(
+            String name,
+            String group,
+            List<MontageSlotTrack> slotTracks,
+            List<MontageSection> sections,
+            MontageBlend blendIn,
+            MontageBlend blendOut,
+            float blendOutTriggerTime,
+            boolean enableAutoBlendOut,
+            String syncGroup,
+            int syncSlotIndex,
+            NotifyEvent[] notifies,
+            NotifyTrack[] notifyTracks,
+            ClipCurve[] curves,
+            @Nullable List<String> tags) {
+        this(
+                name,
+                group,
+                slotTracks,
+                sections,
+                blendIn,
+                blendOut,
+                blendOutTriggerTime,
+                enableAutoBlendOut,
+                syncGroup,
+                syncSlotIndex,
+                notifies,
+                notifyTracks,
+                curves,
+                tagsOf(name, tags));
     }
 
     /** And its {@link #tags}. */
-    public Montage(String name, String group, List<MontageSlotTrack> slotTracks, List<MontageSection> sections,
-                   MontageBlend blendIn, MontageBlend blendOut, float blendOutTriggerTime,
-                   boolean enableAutoBlendOut, String syncGroup, int syncSlotIndex, NotifyEvent[] notifies,
-                   NotifyTrack[] notifyTracks, ClipCurve[] curves, @Nullable GameplayTagContainer tags) {
+    public Montage(
+            String name,
+            String group,
+            List<MontageSlotTrack> slotTracks,
+            List<MontageSection> sections,
+            MontageBlend blendIn,
+            MontageBlend blendOut,
+            float blendOutTriggerTime,
+            boolean enableAutoBlendOut,
+            String syncGroup,
+            int syncSlotIndex,
+            NotifyEvent[] notifies,
+            NotifyTrack[] notifyTracks,
+            ClipCurve[] curves,
+            @Nullable GameplayTagContainer tags) {
         this.tags = tags == null ? GameplayTagContainer.EMPTY : tags.copy().immutable();
         this.curves = curves == null ? new ClipCurve[0] : curves.clone();
         this.name = name == null ? "" : name;
@@ -160,7 +258,8 @@ public final class Montage {
         Set<String> sectionNames = new HashSet<>();
         for (MontageSection section : sorted) {
             if (!sectionNames.add(section.name())) {
-                throw new IllegalArgumentException("montage '" + this.name + "' has two '" + section.name() + "' sections");
+                throw new IllegalArgumentException(
+                        "montage '" + this.name + "' has two '" + section.name() + "' sections");
             }
         }
         for (int i = 0; i < sorted.length; i++) {
@@ -232,7 +331,8 @@ public final class Montage {
         }
         markers.sort(Comparator.comparingDouble(BranchingPoint::triggerTime));
         this.branchingPoints = markers.toArray(new BranchingPoint[0]);
-        this.branchingStateNotifyIndices = stateIndices.stream().mapToInt(Integer::intValue).toArray();
+        this.branchingStateNotifyIndices =
+                stateIndices.stream().mapToInt(Integer::intValue).toArray();
     }
 
     /**
@@ -345,8 +445,11 @@ public final class Montage {
             }
             GameplayTag tag = GameplayTag.tryOf(name);
             if (tag == null) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("montage-tag:" + montage + ":" + name,
-                        "montage '{}' names a tag that is not one: '{}' — dropped", montage, name);
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                        "montage-tag:" + montage + ":" + name,
+                        "montage '{}' names a tag that is not one: '{}' — dropped",
+                        montage,
+                        name);
                 continue;
             }
             tags.add(tag);
@@ -604,7 +707,7 @@ public final class Montage {
 
     @Override
     public String toString() {
-        return "Montage[" + name + ", " + length + "s, " + slotTracks.length + " slots, "
-                + sections.length + " sections]";
+        return "Montage[" + name + ", " + length + "s, " + slotTracks.length + " slots, " + sections.length
+                + " sections]";
     }
 }

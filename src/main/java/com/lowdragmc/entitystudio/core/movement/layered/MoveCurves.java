@@ -20,8 +20,7 @@ import org.joml.Vector3f;
  * it is not edited while the move runs.
  */
 final class MoveCurves {
-    private MoveCurves() {
-    }
+    private MoveCurves() {}
 
     static boolean has(@Nullable RichCurve curve) {
         return curve != null && !curve.isEmpty();

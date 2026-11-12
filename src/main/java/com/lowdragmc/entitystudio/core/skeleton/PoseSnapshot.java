@@ -3,13 +3,12 @@ package com.lowdragmc.entitystudio.core.skeleton;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
+import java.util.HashMap;
+import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * <b>A pose kept to come back to</b> — Unreal's {@code FPoseSnapshot}: every joint's transform relative to its parent, by
@@ -28,13 +27,18 @@ public final class PoseSnapshot {
     /** The rig it was taken on (UE's {@code SkeletalMeshName}): the same one takes it joint for joint */
     @Nullable
     private final Skeleton skeleton;
+
     private final String[] boneNames;
     private final LocalPose localTransforms;
     private final boolean valid;
     private final Map<String, Integer> byName = new HashMap<>();
 
-    private PoseSnapshot(String snapshotName, @Nullable Skeleton skeleton, String[] boneNames, LocalPose localTransforms,
-                         boolean valid) {
+    private PoseSnapshot(
+            String snapshotName,
+            @Nullable Skeleton skeleton,
+            String[] boneNames,
+            LocalPose localTransforms,
+            boolean valid) {
         this.snapshotName = snapshotName;
         this.skeleton = skeleton;
         this.boneNames = boneNames;

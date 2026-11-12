@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.client.debug.builtin;
 
 import com.lowdragmc.entitystudio.client.debug.DebugLine;
-
 import java.util.List;
 
 /**
@@ -10,8 +9,7 @@ import java.util.List;
  */
 final class DebugLinesForTests {
 
-    private DebugLinesForTests() {
-    }
+    private DebugLinesForTests() {}
 
     /** The lines' text, one to a line — what an assertion compares a stretch of lines with, and what it prints. */
     static String text(List<DebugLine> lines) {
@@ -27,7 +25,9 @@ final class DebugLinesForTests {
 
     /** The first line containing {@code part}; fails, printing every line, when none does. */
     static DebugLine line(List<DebugLine> lines, String part) {
-        return lines.stream().filter(line -> line.text().contains(part)).findFirst()
+        return lines.stream()
+                .filter(line -> line.text().contains(part))
+                .findFirst()
                 .orElseThrow(() -> new AssertionError("no line with '" + part + "' in:\n" + text(lines)));
     }
 

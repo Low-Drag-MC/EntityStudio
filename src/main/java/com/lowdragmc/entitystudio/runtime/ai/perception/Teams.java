@@ -8,9 +8,6 @@ import com.lowdragmc.entitystudio.core.script.ScriptSide;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -18,6 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.BiFunction;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Teams and how they take each other</b> — Unreal's {@code FGenericTeamId} statics
@@ -60,8 +59,7 @@ public final class Teams {
     public static final String EDITOR = "editor";
 
     /** Two teams, one way round. */
-    record Pair(GameplayTag from, GameplayTag towards) {
-    }
+    record Pair(GameplayTag from, GameplayTag towards) {}
 
     /** Friendly fire a team, and attitudes a pair — one layer: the tables, or what was set while running. */
     record Layer(Map<GameplayTag, Boolean> friendlyFire, Map<Pair, TeamAttitude> attitudes) {
@@ -81,8 +79,7 @@ public final class Teams {
      */
     private static volatile Layer overrides = Layer.EMPTY;
 
-    private Teams() {
-    }
+    private Teams() {}
 
     // ---- teams and how they take each other ----
 
@@ -276,7 +273,8 @@ public final class Teams {
         } else {
             attitude = TeamAttitude.NEUTRAL;
         }
-        if (attitude == TeamAttitude.NEUTRAL && (!hasTeam(from) || !hasTeam(towards))
+        if (attitude == TeamAttitude.NEUTRAL
+                && (!hasTeam(from) || !hasTeam(towards))
                 && ESServerConfig.perceptionVanillaAlliesAreFriendly()
                 && (from.isAlliedTo(towards) || towards.isAlliedTo(from))) {
             return TeamAttitude.FRIENDLY;
@@ -345,7 +343,9 @@ public final class Teams {
      * @param actor whose; unwired, this script's own body
      * @return its team's tag; none when it is on no team
      */
-    @ScriptCallable(pure = true, keywords = {"team", "side", "faction", "generic team id"})
+    @ScriptCallable(
+            pure = true,
+            keywords = {"team", "side", "faction", "generic team id"})
     public static GameplayTag getTeam(@ScriptPin(defaultToSelf = true) @Nullable Entity actor) {
         return teamOf(actor);
     }
@@ -358,7 +358,8 @@ public final class Teams {
      * @param actor whose; unwired, this script's own body
      * @param team  the team's tag; none for no team
      */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY,
+    @ScriptCallable(
+            side = ScriptSide.AUTHORITY_ONLY,
             keywords = {"team", "side", "faction", "summon", "ally", "generic team id"})
     public static void setTeam(@ScriptPin(defaultToSelf = true) @Nullable Entity actor, @Nullable GameplayTag team) {
         if (actor == null) {
@@ -383,9 +384,11 @@ public final class Teams {
      * @param actor whose view; unwired, this script's own body
      * @param other of whom
      */
-    @ScriptCallable(pure = true, keywords = {"team", "ally", "enemy", "friend", "hostile"})
-    public static TeamAttitude getTeamAttitudeTowards(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
-                                                      @Nullable Entity other) {
+    @ScriptCallable(
+            pure = true,
+            keywords = {"team", "ally", "enemy", "friend", "hostile"})
+    public static TeamAttitude getTeamAttitudeTowards(
+            @ScriptPin(defaultToSelf = true) @Nullable Entity actor, @Nullable Entity other) {
         return attitude(actor, other);
     }
 
@@ -396,7 +399,9 @@ public final class Teams {
      * @param teamA whose view
      * @param teamB of which team
      */
-    @ScriptCallable(pure = true, keywords = {"team", "ally", "enemy", "friend", "hostile", "relation"})
+    @ScriptCallable(
+            pure = true,
+            keywords = {"team", "ally", "enemy", "friend", "hostile", "relation"})
     public static TeamAttitude getAttitude(@Nullable GameplayTag teamA, @Nullable GameplayTag teamB) {
         return solve(teamA, teamB);
     }
@@ -409,9 +414,11 @@ public final class Teams {
      * @param instigator   who would be responsible; unwired, this script's own body
      * @param damagedActor who would be hurt — Lyra's Target
      */
-    @ScriptCallable(pure = true, keywords = {"team", "friendly fire", "ally", "hurt"})
-    public static boolean canCauseDamage(@ScriptPin(defaultToSelf = true) @Nullable Entity instigator,
-                                         @Nullable Entity damagedActor) {
+    @ScriptCallable(
+            pure = true,
+            keywords = {"team", "friendly fire", "ally", "hurt"})
+    public static boolean canCauseDamage(
+            @ScriptPin(defaultToSelf = true) @Nullable Entity instigator, @Nullable Entity damagedActor) {
         return !friendsByTeam(instigator, damagedActor) || friendlyFire(teamOf(instigator));
     }
 
@@ -424,9 +431,14 @@ public final class Teams {
      * @param attitude friendly, neutral or hostile
      * @param bothWays {@code towards} takes {@code from} the same way
      */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"team", "ally", "enemy", "relation", "attitude"})
-    public static void setTeamAttitude(@Nullable GameplayTag from, @Nullable GameplayTag towards,
-                                       @Nullable TeamAttitude attitude, boolean bothWays) {
+    @ScriptCallable(
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"team", "ally", "enemy", "relation", "attitude"})
+    public static void setTeamAttitude(
+            @Nullable GameplayTag from,
+            @Nullable GameplayTag towards,
+            @Nullable TeamAttitude attitude,
+            boolean bothWays) {
         if (from == null || towards == null || attitude == null) {
             return;
         }
@@ -446,7 +458,9 @@ public final class Teams {
      * @param team         the team; none has no members to hurt each other
      * @param friendlyFire whether they may
      */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"team", "friendly fire", "ally"})
+    @ScriptCallable(
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"team", "friendly fire", "ally"})
     public static void setFriendlyFire(@Nullable GameplayTag team, boolean friendlyFire) {
         if (team == null || !team.isValid()) {
             return;
@@ -461,13 +475,17 @@ public final class Teams {
      *
      * @param team the team
      */
-    @ScriptCallable(pure = true, keywords = {"team", "friendly fire", "ally"})
+    @ScriptCallable(
+            pure = true,
+            keywords = {"team", "friendly fire", "ally"})
     public static boolean isFriendlyFire(@Nullable GameplayTag team) {
         return friendlyFire(team);
     }
 
     /** Forgets everything set while running — back to what the team settings tables say. */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"team", "reset", "friendly fire", "attitude"})
+    @ScriptCallable(
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"team", "reset", "friendly fire", "attitude"})
     public static void clearTeamOverrides() {
         changeOverrides(Map.of(), Map.of());
     }

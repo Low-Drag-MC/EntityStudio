@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySystemSettings;
@@ -21,16 +25,11 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.ability.ScopedPredictionWindow;
 import com.lowdragmc.entitystudio.test.gametest.AbilityCopies.Copy;
+import java.util.function.Consumer;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.function.Consumer;
-
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>A client predicting effects</b> — Unreal's {@code ApplyGameplayEffectSpecToSelf} under a local key: what a
@@ -48,22 +47,22 @@ public class EffectPredictionGameTest {
     private static final float EPS = 1e-4f;
     private static final GameplayTag COOLING = GameplayTag.of("rep.cooling");
 
-    private EffectPredictionGameTest() {
-    }
+    private EffectPredictionGameTest() {}
 
     private static EffectDef cost() {
-        return GameplayEffects.define(EffectDef.instant("estest:pred_cost",
-                EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, -5f)));
+        return GameplayEffects.define(
+                EffectDef.instant("estest:pred_cost", EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, -5f)));
     }
 
     private static EffectDef cooldown() {
-        return GameplayEffects.define(EffectDef.builder("estest:pred_cooldown").lasting(2f)
+        return GameplayEffects.define(EffectDef.builder("estest:pred_cooldown")
+                .lasting(2f)
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(COOLING)))
                 .build());
     }
 
-    private static final AbilitySettings SPELL = AbilitySettings.of(null, null, null, null, null,
-            "estest:pred_cost", "estest:pred_cooldown");
+    private static final AbilitySettings SPELL =
+            AbilitySettings.of(null, null, null, null, null, "estest:pred_cost", "estest:pred_cooldown");
 
     /** What {@code body} does inside a client window, and the key it did it under. */
     private static PredictionKey predicting(AbilitySystemComponent body, Consumer<AbilitySystemComponent> action) {
@@ -75,8 +74,8 @@ public class EffectPredictionGameTest {
     }
 
     /** The server's run under the client's key — which acknowledges it when the window closes. */
-    private static void answering(AbilitySystemComponent server, PredictionKey key,
-                                  Consumer<AbilitySystemComponent> action) {
+    private static void answering(
+            AbilitySystemComponent server, PredictionKey key, Consumer<AbilitySystemComponent> action) {
         try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(server, key)) {
             action.accept(server);
         }
@@ -92,7 +91,7 @@ public class EffectPredictionGameTest {
     public static void theCostAndCooldownLandAtOnceAndTheAnswerReplacesThem(GameTestHelper helper) {
         cost();
         cooldown();
-        var spell = GameplayAbilities.define("estest:pred_spell", SPELL, () -> run -> { });
+        var spell = GameplayAbilities.define("estest:pred_spell", SPELL, () -> run -> {});
         AbilitySystemComponent server = loaded(new AbilitySystemComponent());
         Copy owner = loaded(new Copy(true));
         long[] now = {100L};
@@ -101,9 +100,16 @@ public class EffectPredictionGameTest {
         try {
             int handle = server.grantAbility(spell, 1);
             tell(server, owner);
-            assertTrue(helper, "the client can pay, and is not cooling down",
+            assertTrue(
+                    helper,
+                    "the client can pay, and is not cooling down",
                     owner.checkAbilityCost(handle) && owner.checkAbilityCooldown(handle));
-            assertEq(helper, "so no cooldown time is left", 0f, owner.cooldownTimeRemaining(handle).remaining(), EPS);
+            assertEq(
+                    helper,
+                    "so no cooldown time is left",
+                    0f,
+                    owner.cooldownTimeRemaining(handle).remaining(),
+                    EPS);
 
             PredictionKey key = predicting(owner, body -> {
                 assertTrue(helper, "a client predicts the cooldown", body.applyEffectToSelf(cooldown()));
@@ -111,11 +117,25 @@ public class EffectPredictionGameTest {
             });
             assertEq(helper, "the stamina went at once", 15f, owner.attribute(AttributeSets.STAMINA), EPS);
             assertTrue(helper, "and it is cooling down at once", !owner.checkAbilityCooldown(handle));
-            assertEq(helper, "with the whole cooldown to run", 2f, owner.cooldownTimeRemaining(handle).remaining(), EPS);
-            assertEq(helper, "out of two seconds", 2f, owner.cooldownTimeRemaining(handle).duration(), EPS);
+            assertEq(
+                    helper,
+                    "with the whole cooldown to run",
+                    2f,
+                    owner.cooldownTimeRemaining(handle).remaining(),
+                    EPS);
+            assertEq(
+                    helper,
+                    "out of two seconds",
+                    2f,
+                    owner.cooldownTimeRemaining(handle).duration(),
+                    EPS);
             assertTrue(helper, "both are predictions", owner.active().stream().allMatch(ActiveEffect::isPredicted));
-            assertEq(helper, "the cost is held, not spent: the base did not move", 20f,
-                    owner.attributes().base(AttributeSets.STAMINA), EPS);
+            assertEq(
+                    helper,
+                    "the cost is held, not spent: the base did not move",
+                    20f,
+                    owner.attributes().base(AttributeSets.STAMINA),
+                    EPS);
 
             answering(server, key, body -> {
                 body.applyEffectToSelf(cooldown());
@@ -123,15 +143,27 @@ public class EffectPredictionGameTest {
             });
             now[0] += 10;
             tell(server, owner);
-            assertEq(helper, "the answer arrived and the prediction let go: spent once, not twice", 15f,
-                    owner.attribute(AttributeSets.STAMINA), EPS);
+            assertEq(
+                    helper,
+                    "the answer arrived and the prediction let go: spent once, not twice",
+                    15f,
+                    owner.attribute(AttributeSets.STAMINA),
+                    EPS);
             assertTrue(helper, "still cooling down, now on the server's say-so", !owner.checkAbilityCooldown(handle));
-            assertEq(helper, "and the time left is the server's copy's, half a second on", 1.5f,
-                    owner.cooldownTimeRemaining(handle).remaining(), EPS);
-            assertTrue(helper, "and only the server's copy is left",
+            assertEq(
+                    helper,
+                    "and the time left is the server's copy's, half a second on",
+                    1.5f,
+                    owner.cooldownTimeRemaining(handle).remaining(),
+                    EPS);
+            assertTrue(
+                    helper,
+                    "and only the server's copy is left",
                     owner.active().size() == 1 && owner.active().getFirst().isMirror());
-            assertTrue(helper, "a second press is refused right here", !owner.checkAbilityCost(handle)
-                    || !owner.checkAbilityCooldown(handle));
+            assertTrue(
+                    helper,
+                    "a second press is refused right here",
+                    !owner.checkAbilityCost(handle) || !owner.checkAbilityCooldown(handle));
 
             // ⚠️ and nothing more is predicted under a key the server has answered: nothing would take it back
             assertTrue(helper, "the key is answered", owner.isAcknowledged(key.current()));
@@ -173,13 +205,17 @@ public class EffectPredictionGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void outsideAWindowOrPeriodicAClientPredictsNothing(GameTestHelper helper) {
-        EffectDef bleed = GameplayEffects.define(EffectDef.builder("estest:pred_bleed").lasting(5f).every(1f, true)
-                .modifier(EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, -1f)).build());
+        EffectDef bleed = GameplayEffects.define(EffectDef.builder("estest:pred_bleed")
+                .lasting(5f)
+                .every(1f, true)
+                .modifier(EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, -1f))
+                .build());
         Copy owner = loaded(new Copy(true));
         try {
             assertTrue(helper, "outside a window nothing applies", !owner.applyEffectToSelf(cost()));
-            predicting(owner, body -> assertTrue(helper, "a periodic effect is not predicted",
-                    !body.applyEffectToSelf(bleed)));
+            predicting(
+                    owner,
+                    body -> assertTrue(helper, "a periodic effect is not predicted", !body.applyEffectToSelf(bleed)));
             assertTrue(helper, "nothing was made", owner.active().isEmpty());
             assertEq(helper, "and nothing moved", 20f, owner.attribute(AttributeSets.STAMINA), EPS);
         } finally {
@@ -196,9 +232,11 @@ public class EffectPredictionGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aPredictedStackGoesBackToTheServersCount(GameTestHelper helper) {
-        EffectDef might = GameplayEffects.define(EffectDef.builder("estest:pred_might").lasting(30f)
+        EffectDef might = GameplayEffects.define(EffectDef.builder("estest:pred_might")
+                .lasting(30f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 3)
-                .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 5f)).build());
+                .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 5f))
+                .build());
         AbilitySystemComponent server = loaded(new AbilitySystemComponent());
         Copy owner = loaded(new Copy(true));
         long[] now = {100L};
@@ -216,7 +254,12 @@ public class EffectPredictionGameTest {
             PredictionKeyDelegates.reject(rejected.current());
             assertEq(helper, "rejected, it goes back to the server's count", 1, copy.stacks());
             assertEq(helper, "and its number", 25f, owner.attribute(AttributeSets.MAX_HEALTH), EPS);
-            assertEq(helper, "and the server's clock, five seconds on", 25f, owner.effects().timeRemaining(copy), EPS);
+            assertEq(
+                    helper,
+                    "and the server's clock, five seconds on",
+                    25f,
+                    owner.effects().timeRemaining(copy),
+                    EPS);
 
             PredictionKey agreed = predicting(owner, body -> body.applyEffectToSelf(might));
             answering(server, agreed, body -> body.applyEffectToSelf(might));
@@ -237,11 +280,13 @@ public class EffectPredictionGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void anEffectOnSomebodyElseIsPredictedUnderTheCastersKey(GameTestHelper helper) {
-        EffectDef mark = GameplayEffects.define(EffectDef.builder("estest:pred_mark").lasting(10f)
+        EffectDef mark = GameplayEffects.define(EffectDef.builder("estest:pred_mark")
+                .lasting(10f)
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(COOLING)))
                 .component(new EffectComponents.RemoveOtherEffects(GameplayTagQuery.parse("any(rep.anything)")))
                 .build());
-        EffectDef anything = GameplayEffects.define(EffectDef.builder("estest:pred_anything").lasting(10f)
+        EffectDef anything = GameplayEffects.define(EffectDef.builder("estest:pred_anything")
+                .lasting(10f)
                 .component(new EffectComponents.AssetTags(GameplayTagContainer.parse("rep.anything")))
                 .build());
         AbilitySystemComponent server = loaded(new AbilitySystemComponent());
@@ -250,22 +295,33 @@ public class EffectPredictionGameTest {
         try {
             server.applyEffectToSelf(anything);
             tell(server, victim);
-            assertEq(helper, "the victim holds the server's copy of something the mark removes", 1,
+            assertEq(
+                    helper,
+                    "the victim holds the server's copy of something the mark removes",
+                    1,
                     victim.active().size());
-            PredictionKey key = predicting(caster, body ->
-                    victim.applyEffect(EffectSpec.of(mark), 0, body.targetPredictionKey()));
-            assertTrue(helper, "the victim's copy holds the prediction", victim.hasTag(COOLING)
-                    && victim.active().stream().anyMatch(ActiveEffect::isPredicted));
-            assertTrue(helper, "⚠️ and removes nothing — removal is the server's",
+            PredictionKey key =
+                    predicting(caster, body -> victim.applyEffect(EffectSpec.of(mark), 0, body.targetPredictionKey()));
+            assertTrue(
+                    helper,
+                    "the victim's copy holds the prediction",
+                    victim.hasTag(COOLING) && victim.active().stream().anyMatch(ActiveEffect::isPredicted));
+            assertTrue(
+                    helper,
+                    "⚠️ and removes nothing — removal is the server's",
                     victim.active().stream().anyMatch(ActiveEffect::isMirror));
             PredictionKeyDelegates.catchUpTo(key.current());
-            assertTrue(helper, "and lets go of it when the caster's key is caught up",
+            assertTrue(
+                    helper,
+                    "and lets go of it when the caster's key is caught up",
                     victim.active().stream().noneMatch(ActiveEffect::isPredicted));
             tell(server, victim);
 
             AbilitySystemSettings.predictTargetGameplayEffects = false;
             predicting(caster, body -> victim.applyEffect(EffectSpec.of(mark), 0, body.targetPredictionKey()));
-            assertTrue(helper, "turned off, the victim waits for the server",
+            assertTrue(
+                    helper,
+                    "turned off, the victim waits for the server",
                     victim.active().stream().noneMatch(ActiveEffect::isPredicted));
         } finally {
             AbilitySystemSettings.predictTargetGameplayEffects = true;
@@ -282,9 +338,11 @@ public class EffectPredictionGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aRejectedStackIsTakenBackOnce(GameTestHelper helper) {
-        EffectDef heap = GameplayEffects.define(EffectDef.builder("estest:pred_heap").lasting(30f)
+        EffectDef heap = GameplayEffects.define(EffectDef.builder("estest:pred_heap")
+                .lasting(30f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
-                .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 1f)).build());
+                .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 1f))
+                .build());
         Copy owner = loaded(new Copy(true));
         try {
             predicting(owner, body -> body.applyEffectToSelf(heap));

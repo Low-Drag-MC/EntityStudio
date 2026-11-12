@@ -7,18 +7,17 @@ import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import dev.vfyjxf.taffy.style.AlignItems;
+import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.function.Consumer;
 
 /**
  * <b>The small pieces every StateTree pane builds the same way</b> — so that a name too long for its room, an icon on a
@@ -39,8 +38,7 @@ import java.util.function.Consumer;
  */
 public final class StateTreeWidgets {
 
-    private StateTreeWidgets() {
-    }
+    private StateTreeWidgets() {}
 
     /** Words on a group's header line, which ore draws light: dark there, as the group's own title is. */
     public static final String HEADER_TEXT = "es-st-header-text";
@@ -249,8 +247,9 @@ public final class StateTreeWidgets {
             l.alignSelf(AlignItems.CENTER);
             l.marginBottom(2);
         });
-        pill.style(style -> style.backgroundTexture(new ColorRectTexture(usage == StateTreeProperty.Usage.OUTPUT
-                ? OUT_PILL : IN_PILL)).tooltips(tips));
+        pill.style(style -> style.backgroundTexture(
+                        new ColorRectTexture(usage == StateTreeProperty.Usage.OUTPUT ? OUT_PILL : IN_PILL))
+                .tooltips(tips));
         return pill;
     }
 
@@ -264,7 +263,7 @@ public final class StateTreeWidgets {
         button.layout(l -> {
             l.width(size);
             l.height(size);
-            l.paddingAll(1);   // the theme's padding left a speck of the icon at this size
+            l.paddingAll(1); // the theme's padding left a speck of the icon at this size
             l.flexShrink(0);
         });
         button.addClass("__white_icon__");

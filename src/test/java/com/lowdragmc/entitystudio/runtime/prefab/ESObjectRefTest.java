@@ -1,9 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import net.minecraft.nbt.CompoundTag;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -11,6 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * References between objects of one prefab, and what copying that prefab does to them.
@@ -143,9 +143,11 @@ class ESObjectRefTest {
         ESObject duplicate = original.copyWithNewIds();
         scene.addChild(duplicate);
 
-        assertSame(duplicate.findByName("Hand"),
+        assertSame(
+                duplicate.findByName("Hand"),
                 duplicate.getComponent(RefHolder.class).ref.resolve(scene));
-        assertSame(original.findByName("Hand"),
+        assertSame(
+                original.findByName("Hand"),
                 original.getComponent(RefHolder.class).ref.resolve(scene));
     }
 

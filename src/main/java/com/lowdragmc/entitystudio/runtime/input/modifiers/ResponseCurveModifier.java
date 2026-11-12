@@ -18,13 +18,21 @@ public final class ResponseCurveModifier extends InputModifier {
     public static final String ID = "es:response_curve";
 
     @Configurable(name = "es.input.curve_x", tips = "es.input.curve_x.tip")
-    @ConfigNumber(range = {0.01, 10}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0.01, 10},
+            wheel = 0.05)
     public float x = 1f;
+
     @Configurable(name = "es.input.curve_y", tips = "es.input.curve_y.tip")
-    @ConfigNumber(range = {0.01, 10}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0.01, 10},
+            wheel = 0.05)
     public float y = 1f;
+
     @Configurable(name = "es.input.curve_z", tips = "es.input.curve_z.tip")
-    @ConfigNumber(range = {0.01, 10}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0.01, 10},
+            wheel = 0.05)
     public float z = 1f;
 
     @Override

@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A change to somebody's attributes, as an authored thing — Unreal's {@code UGameplayEffect}. Damage, a poison, a
@@ -68,18 +67,29 @@ import java.util.Locale;
  * @param suppressStackingCues whether a second application onto this one plays its cues again — Unreal's
  *                          {@code bSuppressStackingCues}; off, so a stack lands with a flash
  */
-public record EffectDef(String id, EffectDuration duration, EffectMagnitude durationMagnitude,
-                        EffectMagnitude maxDurationMagnitude, EffectMagnitude period, boolean executeOnApplication,
-                        PeriodInhibitionPolicy periodInhibitionPolicy,
-                        List<EffectModifier> modifiers, List<ExecutionDef> executions,
-                        List<EffectComponent> components,
-                        Stacking.Type stacking, int stackLimit,
-                        Stacking.DurationPolicy stackDuration, Stacking.PeriodPolicy stackPeriod,
-                        Stacking.ExpirationPolicy stackExpiration,
-                        List<String> overflowEffects, boolean denyOverflowApplication,
-                        boolean clearStackOnOverflow,
-                        boolean factorInStackCount, List<EffectCue> cues,
-                        boolean requireModifierSuccessToTriggerCues, boolean suppressStackingCues) {
+public record EffectDef(
+        String id,
+        EffectDuration duration,
+        EffectMagnitude durationMagnitude,
+        EffectMagnitude maxDurationMagnitude,
+        EffectMagnitude period,
+        boolean executeOnApplication,
+        PeriodInhibitionPolicy periodInhibitionPolicy,
+        List<EffectModifier> modifiers,
+        List<ExecutionDef> executions,
+        List<EffectComponent> components,
+        Stacking.Type stacking,
+        int stackLimit,
+        Stacking.DurationPolicy stackDuration,
+        Stacking.PeriodPolicy stackPeriod,
+        Stacking.ExpirationPolicy stackExpiration,
+        List<String> overflowEffects,
+        boolean denyOverflowApplication,
+        boolean clearStackOnOverflow,
+        boolean factorInStackCount,
+        List<EffectCue> cues,
+        boolean requireModifierSuccessToTriggerCues,
+        boolean suppressStackingCues) {
 
     /**
      * A reference, as an id — case-folded, and the only correct way to compare a reference an author typed against
@@ -97,14 +107,13 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         durationMagnitude = durationMagnitude == null ? EffectMagnitude.ZERO : durationMagnitude;
         maxDurationMagnitude = maxDurationMagnitude == null ? EffectMagnitude.ZERO : maxDurationMagnitude;
         period = period == null ? EffectMagnitude.ZERO : period;
-        periodInhibitionPolicy = periodInhibitionPolicy == null
-                ? PeriodInhibitionPolicy.NEVER_RESET : periodInhibitionPolicy;
+        periodInhibitionPolicy =
+                periodInhibitionPolicy == null ? PeriodInhibitionPolicy.NEVER_RESET : periodInhibitionPolicy;
         stacking = stacking == null ? Stacking.Type.NONE : stacking;
-        stackDuration = stackDuration == null
-                ? Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION : stackDuration;
+        stackDuration =
+                stackDuration == null ? Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION : stackDuration;
         stackPeriod = stackPeriod == null ? Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION : stackPeriod;
-        stackExpiration = stackExpiration == null
-                ? Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK : stackExpiration;
+        stackExpiration = stackExpiration == null ? Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK : stackExpiration;
         stackLimit = Math.max(0, stackLimit);
         // empty rows are dropped: an editor leaves a blank row behind, which must not become a modifier on the
         // attribute called ""
@@ -184,6 +193,7 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         private EffectMagnitude period = EffectMagnitude.ZERO;
         /** True, as Unreal's {@code bExecutePeriodicEffectOnApplication} is ({@code GameplayEffect.cpp:187}). */
         private boolean executeOnApplication = true;
+
         private PeriodInhibitionPolicy periodInhibitionPolicy = PeriodInhibitionPolicy.NEVER_RESET;
         private List<EffectModifier> modifiers = new ArrayList<>();
         private final List<ExecutionDef> executions = new ArrayList<>();
@@ -193,15 +203,18 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         private Stacking.DurationPolicy stackDuration = Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION;
         /** Reset, as Unreal's is — see the record component. */
         private Stacking.PeriodPolicy stackPeriod = Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION;
+
         private Stacking.ExpirationPolicy stackExpiration = Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK;
         private final List<String> overflowEffects = new ArrayList<>();
         private boolean denyOverflowApplication;
         private boolean clearStackOnOverflow;
         /** True, as Unreal's is — see the record component. */
         private boolean factorInStackCount = true;
+
         private final List<EffectCue> cues = new ArrayList<>();
         /** True, as Unreal's is ({@code GameplayEffect.cpp:194}). */
         private boolean requireModifierSuccessToTriggerCues = true;
+
         private boolean suppressStackingCues;
 
         private Builder(String id) {
@@ -283,8 +296,10 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
             return this;
         }
 
-        public Builder stackPolicies(Stacking.DurationPolicy onDuration, Stacking.PeriodPolicy onPeriod,
-                                     Stacking.ExpirationPolicy onExpiry) {
+        public Builder stackPolicies(
+                Stacking.DurationPolicy onDuration,
+                Stacking.PeriodPolicy onPeriod,
+                Stacking.ExpirationPolicy onExpiry) {
             this.stackDuration = onDuration;
             this.stackPeriod = onPeriod;
             this.stackExpiration = onExpiry;
@@ -362,12 +377,29 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         }
 
         public EffectDef build() {
-            return new EffectDef(id, duration, durationMagnitude, maxDurationMagnitude, period, executeOnApplication,
-                    periodInhibitionPolicy, modifiers, executions, components, stacking, stackLimit,
-                    stackDuration, stackPeriod,
-                    stackExpiration, overflowEffects, denyOverflowApplication, clearStackOnOverflow,
-                    factorInStackCount, cues,
-                    requireModifierSuccessToTriggerCues, suppressStackingCues);
+            return new EffectDef(
+                    id,
+                    duration,
+                    durationMagnitude,
+                    maxDurationMagnitude,
+                    period,
+                    executeOnApplication,
+                    periodInhibitionPolicy,
+                    modifiers,
+                    executions,
+                    components,
+                    stacking,
+                    stackLimit,
+                    stackDuration,
+                    stackPeriod,
+                    stackExpiration,
+                    overflowEffects,
+                    denyOverflowApplication,
+                    clearStackOnOverflow,
+                    factorInStackCount,
+                    cues,
+                    requireModifierSuccessToTriggerCues,
+                    suppressStackingCues);
         }
     }
 }

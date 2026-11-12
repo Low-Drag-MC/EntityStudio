@@ -55,6 +55,13 @@ import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -72,14 +79,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector2f;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
-import java.util.WeakHashMap;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * <b>The {@code state_tree} component runs its asset on its body</b> (doc 52 §3.4) — Unreal's {@code UStateTreeComponent}:
@@ -99,12 +98,14 @@ public final class StateTreeComponentGameTest {
     private static final String OTHER_KIND = "estest:state_tree_other_kind";
     /** A tree that compiles until it is saved again, linking itself. */
     private static final String BREAKS = "estest:state_tree_breaks";
+
     private static final GameplayTag GO = GameplayTag.of("Test.StateTree.Go");
     private static final GameplayTag BACK = GameplayTag.of("Test.StateTree.Back");
     /** The tag of a Linked Asset state the component's linked state tree overrides swap. */
     private static final GameplayTag SWAP = GameplayTag.of("Test.StateTree.Swap");
     /** Tags of rows of the linked state tree overrides no state has. */
     private static final GameplayTag ROW_A = GameplayTag.of("Test.StateTree.RowA");
+
     private static final GameplayTag ROW_B = GameplayTag.of("Test.StateTree.RowB");
     private static final GameplayTag ROW_C = GameplayTag.of("Test.StateTree.RowC");
     private static final GameplayTag ROW_D = GameplayTag.of("Test.StateTree.RowD");
@@ -114,11 +115,11 @@ public final class StateTreeComponentGameTest {
     /** What each body's tasks did, by body. */
     private static final Map<Object, List<String>> HEARD = Collections.synchronizedMap(new WeakHashMap<>());
 
-    private StateTreeComponentGameTest() {
-    }
+    private StateTreeComponentGameTest() {}
 
     private static void heard(StateTreeExecutionContext context, String what) {
-        HEARD.computeIfAbsent(context.getOwner(), owner -> Collections.synchronizedList(new ArrayList<>())).add(what);
+        HEARD.computeIfAbsent(context.getOwner(), owner -> Collections.synchronizedList(new ArrayList<>()))
+                .add(what);
     }
 
     private static List<String> heard(Object owner) {
@@ -224,10 +225,12 @@ public final class StateTreeComponentGameTest {
             Entity owner = (Entity) context.getOwner();
             AIControllerComponent handed = context.getExternalData(controller);
             StateTreeComponent component = context.getExternalData(tree);
-            heard(context, "many " + (handed != null && handed.hostEntity() == owner) + " "
-                    + (context.getExternalData(body) == owner) + " "
-                    + (component != null && component.hostEntity() == owner) + " "
-                    + (context.getExternalData(level) == owner.level()));
+            heard(
+                    context,
+                    "many " + (handed != null && handed.hostEntity() == owner) + " "
+                            + (context.getExternalData(body) == owner) + " "
+                            + (component != null && component.hostEntity() == owner) + " "
+                            + (context.getExternalData(level) == owner.level()));
             return StateTreeRunStatus.RUNNING;
         }
 
@@ -242,8 +245,7 @@ public final class StateTreeComponentGameTest {
     }
 
     /** A kind of tree other than the component's — what the linked state tree overrides refuse. */
-    public static final class OtherKindSchema extends StateTreeSchema {
-    }
+    public static final class OtherKindSchema extends StateTreeSchema {}
 
     private static void registerNodes() {
         StateTreeNodeTypes.register("estest:recorder", Recorder.class, Recorder::new);
@@ -291,8 +293,8 @@ public final class StateTreeComponentGameTest {
         Recorder recorder = new Recorder();
         recorder.name = name;
         StateTreeEditorNode<Recorder> node = state.addTask(recorder);
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Value"),
-                PropertyBindingPath.parse(node.id, "value"));
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Value"), PropertyBindingPath.parse(node.id, "value"));
     }
 
     /** {@code Root → A, B}: A goes to B on {@link #GO}, each records itself; {@code Value} bound into both. */
@@ -333,8 +335,9 @@ public final class StateTreeComponentGameTest {
     }
 
     private static ESAssets library(Supplier<CompoundTag> asset) {
-        return ESAssets.builder().source(AssetSource.of(ESAssetKinds.STATE_TREE,
-                ref -> REF.equals(ref) ? asset.get() : null)).build();
+        return ESAssets.builder()
+                .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> REF.equals(ref) ? asset.get() : null))
+                .build();
     }
 
     private static boolean in(StateTreeComponent component, String... states) {
@@ -342,8 +345,12 @@ public final class StateTreeComponentGameTest {
     }
 
     /** A body carrying a {@code state_tree} running {@link #REF} from {@code assets}, and whatever else is given. */
-    private static StateTreeComponent body(GameTestHelper helper, int x, ESAssets assets,
-                                           Consumer<StateTreeComponent> setUp, Supplier<List<ESComponent>> others) {
+    private static StateTreeComponent body(
+            GameTestHelper helper,
+            int x,
+            ESAssets assets,
+            Consumer<StateTreeComponent> setUp,
+            Supplier<List<ESComponent>> others) {
         StudioLivingEntity entity = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(x, 2, 2));
         PrefabInstance tree = MoverPrefabs.giveBody(entity, ESMountFlags.CONTROL_ONLY, assets, () -> {
             ESObject root = new ESObject("Thinker");
@@ -364,8 +371,7 @@ public final class StateTreeComponentGameTest {
     }
 
     private static StateTreeComponent body(GameTestHelper helper, int x, ESAssets assets) {
-        return body(helper, x, assets, component -> {
-        }, List::of);
+        return body(helper, x, assets, component -> {}, List::of);
     }
 
     @Nullable
@@ -406,13 +412,17 @@ public final class StateTreeComponentGameTest {
                 .thenWaitUntil(() -> helper.assertTrue(component.isRunning(), "running on its body in the nether"))
                 .thenExecute(() -> {
                     ESLevelRuntime.unload(nether);
-                    helper.assertTrue(ESLevelRuntime.existing(nether) == null,
+                    helper.assertTrue(
+                            ESLevelRuntime.existing(nether) == null,
                             "the nether's runtime gone, not made again by the tree stopping");
                     helper.assertFalse(component.isRunning(), "the tree stopped");
-                    helper.assertTrue(heard(entity).equals(List.of("controller true", "enter Root 1", "exit Root")),
+                    helper.assertTrue(
+                            heard(entity).equals(List.of("controller true", "enter Root 1", "exit Root")),
                             "its state left: " + heard(entity));
-                    helper.assertTrue(ESEntityRuntime.find(entity, AIControllerComponent.class) == null
-                            && ESLevelRuntime.existing(nether) == null, "asking about the body there makes none either");
+                    helper.assertTrue(
+                            ESEntityRuntime.find(entity, AIControllerComponent.class) == null
+                                    && ESLevelRuntime.existing(nether) == null,
+                            "asking about the body there makes none either");
                 })
                 .thenSucceed();
     }
@@ -430,13 +440,15 @@ public final class StateTreeComponentGameTest {
         List<StateTreeRunStatus> statuses = new ArrayList<>();
         component.onStateTreeRunStatusChanged().add(changed -> statuses.add(changed.runStatus()));
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(component.isRunning()
-                                && component.getActiveStateNames().equals(List.of("Root", "A")),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        component.isRunning() && component.getActiveStateNames().equals(List.of("Root", "A")),
                         "running in A: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
-                    helper.assertTrue(component.getStateTreeRunStatus() == StateTreeRunStatus.RUNNING,
+                    helper.assertTrue(
+                            component.getStateTreeRunStatus() == StateTreeRunStatus.RUNNING,
                             "status " + component.getStateTreeRunStatus());
-                    helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1")),
+                    helper.assertTrue(
+                            heard(owner(component)).equals(List.of("enter A 1")),
                             "A entered with the parameter bound in: " + heard(owner(component)));
                 })
                 .thenWaitUntil(() -> helper.assertFalse(component.isTickEnabled(), "asleep: nothing to tick"))
@@ -444,10 +456,12 @@ public final class StateTreeComponentGameTest {
                     component.sendStateTreeEvent(GO);
                     helper.assertTrue(component.isTickEnabled(), "the event woke it");
                 })
-                .thenWaitUntil(() -> helper.assertTrue(component.getActiveStateNames().equals(List.of("Root", "B")),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        component.getActiveStateNames().equals(List.of("Root", "B")),
                         "in B: " + component.getActiveStateNames()))
-                .thenExecute(() -> helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A",
-                        "enter B 1")), "A left, B entered: " + heard(owner(component))))
+                .thenExecute(() -> helper.assertTrue(
+                        heard(owner(component)).equals(List.of("enter A 1", "exit A", "enter B 1")),
+                        "A left, B entered: " + heard(owner(component))))
                 .thenWaitUntil(() -> helper.assertFalse(component.isTickEnabled(), "asleep again"))
                 .thenExecute(() -> helper.assertTrue(statuses.isEmpty(), "still running all along: " + statuses))
                 .thenSucceed();
@@ -463,10 +477,9 @@ public final class StateTreeComponentGameTest {
     public static void itsBodyDyingStopsItUnlessItsControllerSaysOtherwise(GameTestHelper helper) {
         registerNodes();
         CompoundTag asset = StateTreeCodec.write(twoStates());
-        StateTreeComponent stops = body(helper, 2, library(() -> asset), component -> {
-        }, () -> List.of(new AIControllerComponent()));
-        StateTreeComponent runsOn = body(helper, 5, library(() -> asset), component -> {
-        }, () -> {
+        StateTreeComponent stops =
+                body(helper, 2, library(() -> asset), component -> {}, () -> List.of(new AIControllerComponent()));
+        StateTreeComponent runsOn = body(helper, 5, library(() -> asset), component -> {}, () -> {
             AIControllerComponent ai = new AIControllerComponent();
             ai.setStopAILogicOnUnpossess(false);
             return List.of(ai);
@@ -480,11 +493,12 @@ public final class StateTreeComponentGameTest {
                         helper.assertTrue(body.isDeadOrDying(), "the body is dead");
                     }
                     helper.assertFalse(stops.isRunning(), "⭐ its brain stopped with it");
-                    helper.assertTrue(heard(owner(stops)).equals(List.of("enter A 1", "exit A")),
+                    helper.assertTrue(
+                            heard(owner(stops)).equals(List.of("enter A 1", "exit A")),
                             "its state left: " + heard(owner(stops)));
                     helper.assertTrue(runsOn.isRunning(), "⭐ told otherwise, it runs on");
-                    helper.assertTrue(heard(owner(runsOn)).equals(List.of("enter A 1")),
-                            "still in A: " + heard(owner(runsOn)));
+                    helper.assertTrue(
+                            heard(owner(runsOn)).equals(List.of("enter A 1")), "still in A: " + heard(owner(runsOn)));
                 })
                 .thenSucceed();
     }
@@ -501,14 +515,15 @@ public final class StateTreeComponentGameTest {
         data.schema = new StateTreeComponentSchema();
         data.addSubTree("Root").addTask(new NeedsController());
         CompoundTag asset = StateTreeCodec.write(data);
-        StateTreeComponent with = body(helper, 2, library(() -> asset), component -> {
-        }, () -> List.of(new AIControllerComponent()));
+        StateTreeComponent with =
+                body(helper, 2, library(() -> asset), component -> {}, () -> List.of(new AIControllerComponent()));
         StateTreeComponent without = body(helper, 5, library(() -> asset));
         StateTreeLogWatch.expect(without.hostEntity(), "Could not find required component AIControllerComponent");
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(with.isRunning(), "the body with a controller runs it"))
                 .thenExecute(() -> {
-                    helper.assertTrue(heard(owner(with)).equals(List.of("controller true")),
+                    helper.assertTrue(
+                            heard(owner(with)).equals(List.of("controller true")),
                             "handed the controller: " + heard(owner(with)));
                     helper.assertFalse(without.isRunning(), "the body without one does not run it");
                     helper.assertTrue(heard(owner(without)).isEmpty(), "nothing entered: " + heard(owner(without)));
@@ -533,11 +548,11 @@ public final class StateTreeComponentGameTest {
         Recorder recorder = new Recorder();
         recorder.name = "Root";
         StateTreeEditorNode<Recorder> node = root.addTask(recorder);
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Value"),
-                PropertyBindingPath.parse(node.id, "value"));
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Value"), PropertyBindingPath.parse(node.id, "value"));
         CompoundTag asset = StateTreeCodec.write(data);
-        StateTreeComponent component = body(helper, 2, library(() -> asset), c -> {
-        }, () -> List.of(new AIControllerComponent()));
+        StateTreeComponent component =
+                body(helper, 2, library(() -> asset), c -> {}, () -> List.of(new AIControllerComponent()));
         Object[] owner = new Object[1];
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(component.isRunning(), "running"))
@@ -545,8 +560,8 @@ public final class StateTreeComponentGameTest {
                     owner[0] = owner(component);
                     component.hostEntity().discard();
                 })
-                .thenWaitUntil(() -> helper.assertTrue(heard(owner[0]).contains("exit Root"),
-                        "its state left as it went: " + heard(owner[0])))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard(owner[0]).contains("exit Root"), "its state left as it went: " + heard(owner[0])))
                 .thenExecute(() -> helper.assertFalse(component.isRunning(), "and its tree stopped"))
                 .thenSucceed();
     }
@@ -573,23 +588,27 @@ public final class StateTreeComponentGameTest {
         data.reparentStates();
         CompoundTag main = StateTreeCodec.write(data);
         CompoundTag linkedAsset = StateTreeCodec.write(linked);
-        ESAssets library = ESAssets.builder().source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> switch (ref) {
-            case REF -> main;
-            case REF2 -> linkedAsset;
-            default -> null;
-        })).build();
-        StateTreeComponent component = body(helper, 2, library, c -> {
-        }, () -> List.of(new AIControllerComponent()));
+        ESAssets library = ESAssets.builder()
+                .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> switch (ref) {
+                    case REF -> main;
+                    case REF2 -> linkedAsset;
+                    default -> null;
+                }))
+                .build();
+        StateTreeComponent component = body(helper, 2, library, c -> {}, () -> List.of(new AIControllerComponent()));
         Object[] owner = new Object[1];
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).contains("controller true"),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard(owner(component)).contains("controller true"),
                         "the linked tree running, handed the controller: " + heard(owner(component))))
                 .thenExecute(() -> {
                     owner[0] = owner(component);
                     component.hostEntity().discard();
                 })
-                .thenWaitUntil(() -> helper.assertTrue(heard(owner[0]).contains("exit Linked")
-                        && heard(owner[0]).contains("exit Root"), "every frame's state left as it went: " + heard(owner[0])))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard(owner[0]).contains("exit Linked")
+                                && heard(owner[0]).contains("exit Root"),
+                        "every frame's state left as it went: " + heard(owner[0])))
                 .thenExecute(() -> helper.assertFalse(component.isRunning(), "and its tree stopped"))
                 .thenSucceed();
     }
@@ -606,19 +625,23 @@ public final class StateTreeComponentGameTest {
         StateTreeComponent component = body(helper, 2, library(() -> asset[0]));
         List<StateTreeRunStatus> statuses = new ArrayList<>();
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(component.getActiveStateNames().equals(List.of("Root", "A")),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        component.getActiveStateNames().equals(List.of("Root", "A")),
                         "running in A: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
                     component.onStateTreeRunStatusChanged().add(changed -> statuses.add(changed.runStatus()));
                     asset[0] = StateTreeCodec.write(savedAgain());
                 })
                 .thenExecute(() -> component.sendStateTreeEvent(NOTHING))
-                .thenWaitUntil(() -> helper.assertTrue(component.getActiveStateNames().equals(List.of("Root", "A2")),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        component.getActiveStateNames().equals(List.of("Root", "A2")),
                         "the new tree running: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
-                    helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A", "enter A2 2")),
+                    helper.assertTrue(
+                            heard(owner(component)).equals(List.of("enter A 1", "exit A", "enter A2 2")),
                             "the old one's state left, the new one's entered: " + heard(owner(component)));
-                    helper.assertTrue(statuses.equals(List.of(StateTreeRunStatus.STOPPED, StateTreeRunStatus.RUNNING)),
+                    helper.assertTrue(
+                            statuses.equals(List.of(StateTreeRunStatus.STOPPED, StateTreeRunStatus.RUNNING)),
                             "stopped, then running: " + statuses);
                 })
                 .thenSucceed();
@@ -640,12 +663,16 @@ public final class StateTreeComponentGameTest {
                     component.stopLogic("test");
                     helper.assertFalse(component.isRunning(), "stopped");
                     // Unreal's Stop resets the instance data as it ends (EC:1745): the status reads Unset again
-                    helper.assertTrue(component.getStateTreeRunStatus() == StateTreeRunStatus.UNSET,
+                    helper.assertTrue(
+                            component.getStateTreeRunStatus() == StateTreeRunStatus.UNSET,
                             "status " + component.getStateTreeRunStatus());
-                    helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A")),
+                    helper.assertTrue(
+                            heard(owner(component)).equals(List.of("enter A 1", "exit A")),
                             "A left: " + heard(owner(component)));
                     component.startLogic();
-                    helper.assertTrue(component.isRunning() && component.getActiveStateNames().equals(List.of("Root", "A")),
+                    helper.assertTrue(
+                            component.isRunning()
+                                    && component.getActiveStateNames().equals(List.of("Root", "A")),
                             "running in A again: " + component.getActiveStateNames());
                     component.pauseLogic("test");
                     helper.assertTrue(component.isPaused() && !component.isTickEnabled(), "paused, not ticking");
@@ -654,12 +681,14 @@ public final class StateTreeComponentGameTest {
                 })
                 .thenIdle(3)
                 .thenExecute(() -> {
-                    helper.assertTrue(component.getActiveStateNames().equals(List.of("Root", "A")),
+                    helper.assertTrue(
+                            component.getActiveStateNames().equals(List.of("Root", "A")),
                             "still in A while paused: " + component.getActiveStateNames());
                     component.resumeLogic("test");
                     helper.assertTrue(component.isTickEnabled(), "resumed with an event waiting: ticking");
                 })
-                .thenWaitUntil(() -> helper.assertTrue(component.getActiveStateNames().equals(List.of("Root", "B")),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        component.getActiveStateNames().equals(List.of("Root", "B")),
                         "the event taken after resuming: " + component.getActiveStateNames()))
                 .thenSucceed();
     }
@@ -674,25 +703,31 @@ public final class StateTreeComponentGameTest {
     public static void aParameterSetOnTheComponentReachesTheTree(GameTestHelper helper) {
         registerNodes();
         CompoundTag asset = StateTreeCodec.write(twoStates());
-        StateTreeComponent component = body(helper, 2, library(() -> asset),
-                c -> c.setParameterOverride("Value", 7), List::of);
+        StateTreeComponent component =
+                body(helper, 2, library(() -> asset), c -> c.setParameterOverride("Value", 7), List::of);
         boolean[] taken = new boolean[1];
-        StateTreeComponent wrongType = body(helper, 5, library(() -> asset),
-                c -> taken[0] = c.setParameterOverride("Value", "seven"), List::of);
+        StateTreeComponent wrongType = body(
+                helper, 5, library(() -> asset), c -> taken[0] = c.setParameterOverride("Value", "seven"), List::of);
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(component.isRunning() && wrongType.isRunning(), "running"))
                 .thenExecute(() -> {
-                    helper.assertTrue(heard(owner(component)).equals(List.of("enter A 7")),
+                    helper.assertTrue(
+                            heard(owner(component)).equals(List.of("enter A 7")),
                             "the component's value, not the asset's 1: " + heard(owner(component)));
                     helper.assertTrue(taken[0], "a string for Value taken before the component was anywhere");
-                    helper.assertTrue(heard(owner(wrongType)).equals(List.of("enter A 1")),
+                    helper.assertTrue(
+                            heard(owner(wrongType)).equals(List.of("enter A 1")),
                             "and left out as the tree started — Value is an int: " + heard(owner(wrongType)));
                     helper.assertFalse(component.setParameterOverride("Nope", 3), "the asset has no Nope");
                     helper.assertFalse(component.setParameterOverride("Value", "seven"), "Value is an int");
                     StateTreeComponent copy = new StateTreeComponent();
                     copy.deserialize(component.serialize());
-                    helper.assertTrue(copy.parameterOverrides().size() == 1
-                                    && Integer.valueOf(7).equals(copy.parameterOverrides().get(0).value()),
+                    helper.assertTrue(
+                            copy.parameterOverrides().size() == 1
+                                    && Integer.valueOf(7)
+                                            .equals(copy.parameterOverrides()
+                                                    .get(0)
+                                                    .value()),
                             "saved with the component: " + copy.parameterOverrides());
                     helper.assertTrue(REF.equals(copy.getStateTree()), "and the tree it runs: " + copy.getStateTree());
                 })
@@ -741,63 +776,93 @@ public final class StateTreeComponentGameTest {
         CompoundTag main = StateTreeCodec.write(data);
         CompoundTag otherAsset = StateTreeCodec.write(other);
         CompoundTag thirdAsset = StateTreeCodec.write(third);
-        ESAssets library = ESAssets.builder().source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> switch (ref) {
-            case REF -> main;
-            case REF2 -> otherAsset;
-            case REF3 -> thirdAsset;
-            default -> null;
-        })).build();
+        ESAssets library = ESAssets.builder()
+                .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> switch (ref) {
+                    case REF -> main;
+                    case REF2 -> otherAsset;
+                    case REF3 -> thirdAsset;
+                    default -> null;
+                }))
+                .build();
         StateTreeComponent component = body(helper, 2, library);
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).contains("enter Sub 1"),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard(owner(component)).contains("enter Sub 1"),
                         "the Linked state runs its subtree, the root's value bound in: " + heard(owner(component))))
                 .thenExecute(() -> component.sendStateTreeEvent(GO))
-                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).contains("enter Other 7"),
-                        "the Linked Asset state runs the other tree with the value set on it: " + heard(owner(component))))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard(owner(component)).contains("enter Other 7"),
+                        "the Linked Asset state runs the other tree with the value set on it: "
+                                + heard(owner(component))))
                 .thenExecute(() -> {
                     // Unreal's override flag on the reference's parameters: Value set for the row
                     StateTree thirdTree = library.get(ESAssetKinds.COMPILED_STATE_TREE, REF3);
                     helper.assertTrue(thirdTree != null, "the third tree compiles");
                     StateTreeReference reference = StateTreeReference.of(thirdTree);
-                    reference.setPropertyOverridden(thirdTree.defaultParameters().entry("Value").id(), true);
+                    reference.setPropertyOverridden(
+                            thirdTree.defaultParameters().entry("Value").id(), true);
                     reference.getParameters().set("Value", 9);
                     component.addLinkedStateTreeOverrides(SWAP, reference);
                     CompoundTag saved = component.serialize();
                     StateTreeComponent copy = new StateTreeComponent();
                     copy.deserialize(saved);
-                    helper.assertTrue(copy.serialize().equals(saved), "saved with the component and read back the same");
+                    helper.assertTrue(
+                            copy.serialize().equals(saved), "saved with the component and read back the same");
                     List<CompoundTag> rows = savedLinkedRows(helper, copy);
-                    helper.assertTrue(rows.size() == 1 && rows.get(0).getString("tag").equals(SWAP.name())
-                            && rows.get(0).getString("tree").equals(REF3), "its tag and tree read back: " + rows);
+                    helper.assertTrue(
+                            rows.size() == 1
+                                    && rows.get(0).getString("tag").equals(SWAP.name())
+                                    && rows.get(0).getString("tree").equals(REF3),
+                            "its tag and tree read back: " + rows);
                     StateTreePropertyBag parameters = new StateTreePropertyBag();
                     StateTreeCodec.readOverrides(rows.get(0).getCompound("parameters"), parameters);
-                    helper.assertTrue(parameters.size() == 1 && Integer.valueOf(9).equals(parameters.get("Value")),
+                    helper.assertTrue(
+                            parameters.size() == 1 && Integer.valueOf(9).equals(parameters.get("Value")),
                             "and the parameter set on the row: " + parameters.entries());
                     component.sendStateTreeEvent(BACK);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).stream().filter("enter Sub 1"::equals)
-                        .count() == 2, "back in the subtree: " + heard(owner(component))))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard(owner(component)).stream()
+                                        .filter("enter Sub 1"::equals)
+                                        .count()
+                                == 2,
+                        "back in the subtree: " + heard(owner(component))))
                 .thenExecute(() -> component.sendStateTreeEvent(GO))
-                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).contains("enter Third 9"),
-                        "the override's tree runs in the state's place, with the row's value: " + heard(owner(component))))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard(owner(component)).contains("enter Third 9"),
+                        "the override's tree runs in the state's place, with the row's value: "
+                                + heard(owner(component))))
                 .thenExecute(() -> {
                     component.addLinkedStateTreeOverrides(SWAP, REF3);
                     component.sendStateTreeEvent(BACK);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).stream().filter("enter Sub 1"::equals)
-                        .count() == 3, "back in the subtree again: " + heard(owner(component))))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard(owner(component)).stream()
+                                        .filter("enter Sub 1"::equals)
+                                        .count()
+                                == 3,
+                        "back in the subtree again: " + heard(owner(component))))
                 .thenExecute(() -> component.sendStateTreeEvent(GO))
-                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).contains("enter Third 3"),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard(owner(component)).contains("enter Third 3"),
                         "the row given the tree by its asset: at the tree's own value: " + heard(owner(component))))
                 .thenExecute(() -> {
                     component.removeLinkedStateTreeOverrides(SWAP);
                     component.sendStateTreeEvent(BACK);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).stream().filter("enter Sub 1"::equals)
-                        .count() == 4, "back in the subtree once more: " + heard(owner(component))))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard(owner(component)).stream()
+                                        .filter("enter Sub 1"::equals)
+                                        .count()
+                                == 4,
+                        "back in the subtree once more: " + heard(owner(component))))
                 .thenExecute(() -> component.sendStateTreeEvent(GO))
-                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).stream().filter("enter Other 7"::equals)
-                        .count() == 2, "the override taken off: its own asset again: " + heard(owner(component))))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard(owner(component)).stream()
+                                        .filter("enter Other 7"::equals)
+                                        .count()
+                                == 2,
+                        "the override taken off: its own asset again: " + heard(owner(component))))
                 .thenSucceed();
     }
 
@@ -819,13 +884,15 @@ public final class StateTreeComponentGameTest {
         CompoundTag otherAsset = StateTreeCodec.write(twoStates());
         CompoundTag thirdAsset = StateTreeCodec.write(twoStates());
         CompoundTag otherKindAsset = StateTreeCodec.write(otherKind);
-        ESAssets library = ESAssets.builder().source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> switch (ref) {
-            case REF -> main;
-            case REF2 -> otherAsset;
-            case REF3 -> thirdAsset;
-            case OTHER_KIND -> otherKindAsset;
-            default -> null;
-        })).build();
+        ESAssets library = ESAssets.builder()
+                .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> switch (ref) {
+                    case REF -> main;
+                    case REF2 -> otherAsset;
+                    case REF3 -> thirdAsset;
+                    case OTHER_KIND -> otherKindAsset;
+                    default -> null;
+                }))
+                .build();
         StateTreeComponent component = body(helper, 2, library);
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(component.isRunning(), "running"))
@@ -833,17 +900,23 @@ public final class StateTreeComponentGameTest {
                     component.addLinkedStateTreeOverrides(ROW_A, REF2);
                     component.addLinkedStateTreeOverrides(ROW_B, REF3);
                     component.addLinkedStateTreeOverrides(ROW_C, REF2);
-                    helper.assertTrue(linkedRows(helper, component).equals(List.of(row(ROW_A, REF2), row(ROW_B, REF3),
-                            row(ROW_C, REF2))), "a row each, in order: " + linkedRows(helper, component));
+                    helper.assertTrue(
+                            linkedRows(helper, component)
+                                    .equals(List.of(row(ROW_A, REF2), row(ROW_B, REF3), row(ROW_C, REF2))),
+                            "a row each, in order: " + linkedRows(helper, component));
                     component.addLinkedStateTreeOverrides(ROW_B, REF2);
-                    helper.assertTrue(linkedRows(helper, component).equals(List.of(row(ROW_A, REF2), row(ROW_B, REF2),
-                            row(ROW_C, REF2))), "the tag's row replaced where it is: " + linkedRows(helper, component));
+                    helper.assertTrue(
+                            linkedRows(helper, component)
+                                    .equals(List.of(row(ROW_A, REF2), row(ROW_B, REF2), row(ROW_C, REF2))),
+                            "the tag's row replaced where it is: " + linkedRows(helper, component));
                     component.removeLinkedStateTreeOverrides(ROW_A);
-                    helper.assertTrue(linkedRows(helper, component).equals(List.of(row(ROW_C, REF2), row(ROW_B, REF2))),
+                    helper.assertTrue(
+                            linkedRows(helper, component).equals(List.of(row(ROW_C, REF2), row(ROW_B, REF2))),
                             "the last row moved into the place of the one taken off: " + linkedRows(helper, component));
                     component.addLinkedStateTreeOverrides(ROW_D, "");
                     List<String> kept = List.of(row(ROW_C, REF2), row(ROW_B, REF2), row(ROW_D, ""));
-                    helper.assertTrue(linkedRows(helper, component).equals(kept),
+                    helper.assertTrue(
+                            linkedRows(helper, component).equals(kept),
                             "a row with no tree, kept: " + linkedRows(helper, component));
 
                     component.addLinkedStateTreeOverrides(SWAP, "estest:no_such_tree");
@@ -853,30 +926,35 @@ public final class StateTreeComponentGameTest {
                     component.addLinkedStateTreeOverrides(SWAP, StateTreeReference.of(otherKindTree));
                     helper.assertTrue(linkedRows(helper, component).equals(kept), "a tree of another kind: refused");
                     component.addLinkedStateTreeOverrides(SWAP, OTHER_KIND);
-                    helper.assertTrue(linkedRows(helper, component).equals(kept),
+                    helper.assertTrue(
+                            linkedRows(helper, component).equals(kept),
                             "and by its asset: refused: " + linkedRows(helper, component));
                     StateTree built = new StateTreeCompiler(new StateTreeCompilerLog()).compile(twoStates());
                     helper.assertTrue(built != null, "a tree built in code");
                     component.addLinkedStateTreeOverrides(SWAP, StateTreeReference.of(built));
-                    helper.assertTrue(linkedRows(helper, component).equals(kept),
+                    helper.assertTrue(
+                            linkedRows(helper, component).equals(kept),
                             "a tree that is no asset: refused: " + linkedRows(helper, component));
 
                     StateTreeReferenceOverrides wrong = new StateTreeReferenceOverrides();
                     wrong.addOverride(SWAP, StateTreeReference.of(library.get(ESAssetKinds.COMPILED_STATE_TREE, REF3)));
                     wrong.addOverride(ROW_A, StateTreeReference.of(otherKindTree));
                     component.setLinkedStateTreeOverrides(wrong);
-                    helper.assertTrue(linkedRows(helper, component).equals(kept),
+                    helper.assertTrue(
+                            linkedRows(helper, component).equals(kept),
                             "a table with a tree of another kind: refused whole: " + linkedRows(helper, component));
                     StateTreeReferenceOverrides table = new StateTreeReferenceOverrides();
                     table.addOverride(SWAP, StateTreeReference.of(library.get(ESAssetKinds.COMPILED_STATE_TREE, REF3)));
                     table.addOverride(BACK, StateTreeReference.of(library.get(ESAssetKinds.COMPILED_STATE_TREE, REF2)));
                     component.setLinkedStateTreeOverrides(table);
                     List<String> set = List.of(row(SWAP, REF3), row(BACK, REF2));
-                    helper.assertTrue(linkedRows(helper, component).equals(set),
+                    helper.assertTrue(
+                            linkedRows(helper, component).equals(set),
                             "a table that fits: every row replaced: " + linkedRows(helper, component));
                     StateTreeComponent copy = new StateTreeComponent();
                     copy.deserialize(component.serialize());
-                    helper.assertTrue(linkedRows(helper, copy).equals(set), "saved in order: " + linkedRows(helper, copy));
+                    helper.assertTrue(
+                            linkedRows(helper, copy).equals(set), "saved in order: " + linkedRows(helper, copy));
                 })
                 .thenSucceed();
     }
@@ -897,45 +975,49 @@ public final class StateTreeComponentGameTest {
         third.rootParameters.set("Value", 3);
         record(third, third.addSubTree("ThirdRoot"), "Third");
         StateTreeEditorData data = newTree();
-        StateTreeEditorState useAsset = data.addSubTree("Root").addChildState("UseAsset",
-                StateTreeTypes.StateType.LINKED_ASSET);
+        StateTreeEditorState useAsset =
+                data.addSubTree("Root").addChildState("UseAsset", StateTreeTypes.StateType.LINKED_ASSET);
         useAsset.selectionBehavior = SelectionBehavior.TRY_ENTER_STATE;
         useAsset.tag = SWAP;
         useAsset.linkedAsset = REF2;
         data.reparentStates();
         // saved again linking itself, it does not compile
         StateTreeEditorData linksItself = newTree();
-        StateTreeEditorState self = linksItself.addSubTree("Root").addChildState("Self",
-                StateTreeTypes.StateType.LINKED_ASSET);
+        StateTreeEditorState self =
+                linksItself.addSubTree("Root").addChildState("Self", StateTreeTypes.StateType.LINKED_ASSET);
         self.linkedAsset = BREAKS;
 
         CompoundTag main = StateTreeCodec.write(data);
         CompoundTag otherAsset = StateTreeCodec.write(other);
         CompoundTag thirdAsset = StateTreeCodec.write(third);
         CompoundTag[] breaks = {StateTreeCodec.write(other)};
-        ESAssets library = ESAssets.builder().source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> switch (ref) {
-            case REF -> main;
-            case REF2 -> otherAsset;
-            case REF3 -> thirdAsset;
-            case BREAKS -> breaks[0];
-            default -> null;
-        })).build();
+        ESAssets library = ESAssets.builder()
+                .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> switch (ref) {
+                    case REF -> main;
+                    case REF2 -> otherAsset;
+                    case REF3 -> thirdAsset;
+                    case BREAKS -> breaks[0];
+                    default -> null;
+                }))
+                .build();
         StateTreeComponent component = body(helper, 2, library, c -> c.setStartLogicAutomatically(false), List::of);
         StateTreeLogWatch.expect(component.hostEntity(), "but the tree is not initialized properly");
         helper.startSequence()
                 .thenExecute(() -> {
                     component.addLinkedStateTreeOverrides(SWAP, REF3);
                     component.startLogic();
-                    helper.assertTrue(heard(owner(component)).equals(List.of("enter Third 3")),
+                    helper.assertTrue(
+                            heard(owner(component)).equals(List.of("enter Third 3")),
                             "the start ran the override's tree: " + heard(owner(component)));
                     component.stopLogic("the test");
                     component.addLinkedStateTreeOverrides(ROW_A, BREAKS);
                     breaks[0] = StateTreeCodec.write(linksItself);
-                    helper.assertTrue(library.get(ESAssetKinds.COMPILED_STATE_TREE, BREAKS) == null,
+                    helper.assertTrue(
+                            library.get(ESAssetKinds.COMPILED_STATE_TREE, BREAKS) == null,
                             "saved again: it does not compile");
                     component.startLogic();
-                    helper.assertTrue(heard(owner(component)).equals(List.of("enter Third 3", "exit Third",
-                                    "enter Other 5")),
+                    helper.assertTrue(
+                            heard(owner(component)).equals(List.of("enter Third 3", "exit Third", "enter Other 5")),
                             "no override at all: the state ran its own tree: " + heard(owner(component)));
                 })
                 .thenSucceed();
@@ -953,61 +1035,90 @@ public final class StateTreeComponentGameTest {
         CompoundTag[] asset = {StateTreeCodec.write(twoStates())};
         StateTreeComponent component = body(helper, 2, library(() -> asset[0]));
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1")),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard(owner(component)).equals(List.of("enter A 1")),
                         "started on the asset's 1: " + heard(owner(component))))
                 .thenExecute(() -> {
                     helper.assertTrue(component.setParameterOverride("Value", 7), "overridden in the world");
                     StateTreeEditorData renamed = StateTreeCodec.read(asset[0]);
-                    helper.assertTrue(StateTreeEditorOps.renameParameter(renamed, renamed.rootParametersId,
-                            renamed.rootParameters, "Value", "Amount"), "renamed in the asset");
+                    helper.assertTrue(
+                            StateTreeEditorOps.renameParameter(
+                                    renamed, renamed.rootParametersId, renamed.rootParameters, "Value", "Amount"),
+                            "renamed in the asset");
                     asset[0] = StateTreeCodec.write(renamed);
                 })
                 .thenExecute(() -> component.sendStateTreeEvent(NOTHING))
-                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A",
-                        "enter A 7")), "the renamed parameter still overridden: " + heard(owner(component))))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard(owner(component)).equals(List.of("enter A 1", "exit A", "enter A 7")),
+                        "the renamed parameter still overridden: " + heard(owner(component))))
                 .thenExecute(() -> {
-                    helper.assertTrue(component.parameterOverrides().size() == 1
-                                    && component.parameterOverrides().getFirst().name().equals("Amount"),
+                    helper.assertTrue(
+                            component.parameterOverrides().size() == 1
+                                    && component
+                                            .parameterOverrides()
+                                            .getFirst()
+                                            .name()
+                                            .equals("Amount"),
                             "the override took the new name: " + component.parameterOverrides());
                     StateTreeEditorData retyped = StateTreeCodec.read(asset[0]);
-                    helper.assertTrue(StateTreeEditorOps.retypeParameter(retyped.rootParameters, "Amount",
-                            StateTreePropertyType.of(float.class)), "a float now");
+                    helper.assertTrue(
+                            StateTreeEditorOps.retypeParameter(
+                                    retyped.rootParameters, "Amount", StateTreePropertyType.of(float.class)),
+                            "a float now");
                     asset[0] = StateTreeCodec.write(retyped);
                 })
                 .thenExecute(() -> component.sendStateTreeEvent(NOTHING))
-                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A",
-                        "enter A 7", "exit A", "enter A 7")), "the int 7 as the float 7: " + heard(owner(component))))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard(owner(component))
+                                .equals(List.of("enter A 1", "exit A", "enter A 7", "exit A", "enter A 7")),
+                        "the int 7 as the float 7: " + heard(owner(component))))
                 .thenExecute(() -> {
                     // laid out as the parameter now is: what the Inspector shows and the file saves is a float
-                    StateTreePropertyBag.Entry override = component.parameterOverrides().getFirst();
-                    helper.assertTrue(override.type().equals(StateTreePropertyType.of(float.class))
-                            && Float.valueOf(7f).equals(override.value()), "the override a float now: " + override.type()
-                            + " " + override.value());
+                    StateTreePropertyBag.Entry override =
+                            component.parameterOverrides().getFirst();
+                    helper.assertTrue(
+                            override.type().equals(StateTreePropertyType.of(float.class))
+                                    && Float.valueOf(7f).equals(override.value()),
+                            "the override a float now: " + override.type() + " " + override.value());
                     StateTreePropertyBag saved = new StateTreePropertyBag();
-                    StateTreeCodec.readOverrides((CompoundTag) component.serializeAdditionalNBT(
-                            helper.getLevel().registryAccess()), saved);
-                    helper.assertTrue(Float.valueOf(7f).equals(saved.get("Amount")), "and saved as one: " + saved.entries());
+                    StateTreeCodec.readOverrides(
+                            (CompoundTag) component.serializeAdditionalNBT(
+                                    helper.getLevel().registryAccess()),
+                            saved);
+                    helper.assertTrue(
+                            Float.valueOf(7f).equals(saved.get("Amount")), "and saved as one: " + saved.entries());
                 })
                 .thenExecute(() -> {
-                    // Amount gone; the recorders' Input bound to another parameter instead, or the tree would not compile
+                    // Amount gone; the recorders' Input bound to another parameter instead, or the tree would not
+                    // compile
                     StateTreeEditorData removed = StateTreeCodec.read(asset[0]);
                     removed.rootParameters.remove("Amount");
                     removed.rootParameters.add("Fallback", int.class);
                     removed.rootParameters.set("Fallback", 3);
                     List<PropertyBindingPath> targets = removed.bindings.stream()
-                            .map(binding -> binding.targetPath()).toList();
+                            .map(binding -> binding.targetPath())
+                            .toList();
                     removed.bindings.clear();
                     for (PropertyBindingPath target : targets) {
-                        removed.addPropertyBinding(PropertyBindingPath.parse(removed.rootParametersId, "Fallback"),
-                                target);
+                        removed.addPropertyBinding(
+                                PropertyBindingPath.parse(removed.rootParametersId, "Fallback"), target);
                     }
                     asset[0] = StateTreeCodec.write(removed);
                 })
                 .thenExecute(() -> component.sendStateTreeEvent(NOTHING))
-                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A",
-                        "enter A 7", "exit A", "enter A 7", "exit A", "enter A 3")),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard(owner(component))
+                                .equals(List.of(
+                                        "enter A 1",
+                                        "exit A",
+                                        "enter A 7",
+                                        "exit A",
+                                        "enter A 7",
+                                        "exit A",
+                                        "enter A 3")),
                         "restarted on the asset's own value: " + heard(owner(component))))
-                .thenExecute(() -> helper.assertTrue(component.parameterOverrides().isEmpty(),
+                .thenExecute(() -> helper.assertTrue(
+                        component.parameterOverrides().isEmpty(),
                         "the override went with its parameter: " + component.parameterOverrides()))
                 .thenSucceed();
     }
@@ -1025,7 +1136,8 @@ public final class StateTreeComponentGameTest {
         CompoundTag[] asset = {StateTreeCodec.write(twoStates())};
         StateTreeComponent component = body(helper, 2, library(() -> asset[0]));
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1")),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard(owner(component)).equals(List.of("enter A 1")),
                         "started on the asset's 1: " + heard(owner(component))))
                 .thenExecute(() -> {
                     helper.assertTrue(component.setParameterOverride("Value", 7), "overridden in the world");
@@ -1034,7 +1146,8 @@ public final class StateTreeComponentGameTest {
                     remade.rootParameters.add("Value", int.class);
                     remade.rootParameters.set("Value", 3);
                     List<PropertyBindingPath> targets = remade.bindings.stream()
-                            .map(binding -> binding.targetPath()).toList();
+                            .map(binding -> binding.targetPath())
+                            .toList();
                     remade.bindings.clear();
                     for (PropertyBindingPath target : targets) {
                         remade.addPropertyBinding(PropertyBindingPath.parse(remade.rootParametersId, "Value"), target);
@@ -1042,9 +1155,11 @@ public final class StateTreeComponentGameTest {
                     asset[0] = StateTreeCodec.write(remade);
                 })
                 .thenExecute(() -> component.sendStateTreeEvent(NOTHING))
-                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A",
-                        "enter A 3")), "⭐ the new Value's own 3, not the old one's 7: " + heard(owner(component))))
-                .thenExecute(() -> helper.assertTrue(component.parameterOverrides().isEmpty(),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard(owner(component)).equals(List.of("enter A 1", "exit A", "enter A 3")),
+                        "⭐ the new Value's own 3, not the old one's 7: " + heard(owner(component))))
+                .thenExecute(() -> helper.assertTrue(
+                        component.parameterOverrides().isEmpty(),
                         "the override went with its parameter: " + component.parameterOverrides()))
                 .thenSucceed();
     }
@@ -1069,8 +1184,9 @@ public final class StateTreeComponentGameTest {
                     helper.assertTrue(component.setParameterOverride("Names", List.of("a", "b")), "strings are");
                     helper.assertFalse(component.setParameterOverride("Value", null), "an int cannot be nothing");
                     helper.assertTrue(component.setParameterOverride("Target", null), "an entity can");
-                    helper.assertTrue(component.parameterOverrides().size() == 2, "two overridden: "
-                            + component.parameterOverrides());
+                    helper.assertTrue(
+                            component.parameterOverrides().size() == 2,
+                            "two overridden: " + component.parameterOverrides());
                 })
                 .thenSucceed();
     }
@@ -1088,34 +1204,36 @@ public final class StateTreeComponentGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel go = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 0));
         GraphAuthoring.setOption(go, "name", "go");
-        NodeModel send = GraphAuthoring.addFunction(model, StateTreeComponent.class, "sendStateTreeEvent",
-                new Vector2f(300, 0));
+        NodeModel send =
+                GraphAuthoring.addFunction(model, StateTreeComponent.class, "sendStateTreeEvent", new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(send, "tag", GO.name());
         GraphAuthoring.setInputConstant(send, "origin", "the script");
         GraphAuthoring.wire(model, go, "next", send, "trigger");
-        NodeModel changed = GraphAuthoring.addEvent(model, StateTreeComponent.ON_STATE_TREE_RUN_STATUS_CHANGED,
-                new Vector2f(0, 300));
+        NodeModel changed = GraphAuthoring.addEvent(
+                model, StateTreeComponent.ON_STATE_TREE_RUN_STATUS_CHANGED, new Vector2f(0, 300));
         NodeModel status = ESGameTestHelpers.setFrom(model, "status", changed, "runStatus", 300, 300);
         GraphAuthoring.wire(model, changed, "next", status, "trigger");
         CompoundTag script = model.serializeNBT(Platform.getFrozenRegistry());
         ESAssets assets = ESAssets.builder()
                 .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> REF.equals(ref) ? asset : null))
-                .source(AssetSource.of(ESAssetKinds.SCRIPT, ref -> SCRIPT_REF.equals(ref) ? script : null)).build();
+                .source(AssetSource.of(ESAssetKinds.SCRIPT, ref -> SCRIPT_REF.equals(ref) ? script : null))
+                .build();
         ScriptComponent[] scripts = new ScriptComponent[1];
-        StateTreeComponent component = body(helper, 2, assets, c -> {
-        }, () -> {
+        StateTreeComponent component = body(helper, 2, assets, c -> {}, () -> {
             ScriptComponent scriptComponent = new ScriptComponent();
             scriptComponent.setScriptRef(SCRIPT_REF);
             return List.of(scriptComponent);
         });
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(component.getActiveStateNames().equals(List.of("Root", "A")),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        component.getActiveStateNames().equals(List.of("Root", "A")),
                         "in A: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
                     scripts[0] = component.owner().getComponent(ScriptComponent.class);
                     helper.assertTrue(scripts[0].callCustomScriptEvent("go"), "the script has its go event");
                 })
-                .thenWaitUntil(() -> helper.assertTrue(component.getActiveStateNames().equals(List.of("Root", "B")),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        component.getActiveStateNames().equals(List.of("Root", "B")),
                         "the script's event took it to B: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
                     component.stopLogic("test");
@@ -1138,28 +1256,33 @@ public final class StateTreeComponentGameTest {
         ((StateTreeComponentSchema) zombieOnly.schema).ownerClass = Zombie.class.getName();
         CompoundTag zombieAsset = StateTreeCodec.write(zombieOnly);
         StateTreeComponent wrongBody = body(helper, 2, library(() -> zombieAsset));
-        StateTreeLogWatch.expect(wrongBody.hostEntity(), "Could not find context actor of type Zombie",
+        StateTreeLogWatch.expect(
+                wrongBody.hostEntity(),
+                "Could not find context actor of type Zombie",
                 "Missing external data requirements");
         CompoundTag asset = StateTreeCodec.write(twoStates());
-        StateTreeComponent waiting = body(helper, 5, library(() -> asset),
-                c -> c.setStartLogicAutomatically(false), List::of);
+        StateTreeComponent waiting =
+                body(helper, 5, library(() -> asset), c -> c.setStartLogicAutomatically(false), List::of);
         helper.startSequence()
                 .thenIdle(3)
                 .thenExecute(() -> {
                     helper.assertFalse(wrongBody.isRunning(), "a studio body is no zombie");
-                    helper.assertTrue(wrongBody.runningTree() != null, "though the zombie's asset compiled and was found");
+                    helper.assertTrue(
+                            wrongBody.runningTree() != null, "though the zombie's asset compiled and was found");
                     helper.assertTrue(heard(owner(wrongBody)).isEmpty(), "nothing entered: " + heard(owner(wrongBody)));
                     helper.assertFalse(waiting.isRunning(), "not started by itself");
                     helper.assertFalse(waiting.isTickEnabled(), "and not ticking while it waits");
                     waiting.startLogic();
-                    helper.assertTrue(waiting.isRunning() && in(waiting, "Root", "A"),
+                    helper.assertTrue(
+                            waiting.isRunning() && in(waiting, "Root", "A"),
                             "started when asked: " + waiting.getActiveStateNames());
                     waiting.stopLogic("test");
                     waiting.sendStateTreeEvent(GO);
                     waiting.startLogic();
                 })
                 .thenIdle(3)
-                .thenExecute(() -> helper.assertTrue(in(waiting, "Root", "A"),
+                .thenExecute(() -> helper.assertTrue(
+                        in(waiting, "Root", "A"),
                         "the event sent while it was stopped was dropped: " + waiting.getActiveStateNames()))
                 .thenSucceed();
     }
@@ -1176,15 +1299,18 @@ public final class StateTreeComponentGameTest {
         registerNodes();
         CompoundTag asset = StateTreeCodec.write(delayed("A", 1.0f, "B"));
         StateTreeComponent component = body(helper, 2, library(() -> asset));
-        // when A was seen, paused and resumed — the Delay's twenty ticks are the ones it ran, unpaused (the user's ruling,
+        // when A was seen, paused and resumed — the Delay's twenty ticks are the ones it ran, unpaused (the user's
+        // ruling,
         // doc 52 §3.5.1 ①): not Unreal's tick bookkeeping (nearly forty more), not a Delay begun again (twenty more)
         long[] at = new long[3];
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "A"), "in A: " + component.getActiveStateNames()))
+                .thenWaitUntil(
+                        () -> helper.assertTrue(in(component, "Root", "A"), "in A: " + component.getActiveStateNames()))
                 .thenExecute(() -> at[0] = helper.getLevel().getGameTime())
                 .thenIdle(5)
                 .thenExecute(() -> {
-                    helper.assertTrue(component.isTickEnabled() && component.tickInterval() > 1,
+                    helper.assertTrue(
+                            component.isTickEnabled() && component.tickInterval() > 1,
                             "ticked at the Delay's end: interval " + component.tickInterval());
                     component.pauseLogic("test");
                     at[1] = helper.getLevel().getGameTime();
@@ -1192,13 +1318,15 @@ public final class StateTreeComponentGameTest {
                 })
                 .thenIdle(30)
                 .thenExecute(() -> {
-                    helper.assertTrue(in(component, "Root", "A"),
+                    helper.assertTrue(
+                            in(component, "Root", "A"),
                             "its second is up, but not while paused: " + component.getActiveStateNames());
                     component.resumeLogic("test");
                     at[2] = helper.getLevel().getGameTime();
                     helper.assertTrue(!component.isPaused() && component.isTickEnabled(), "resumed: ticking again");
                 })
-                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "B"),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        in(component, "Root", "B"),
                         "the Delay ended after resuming: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
                     long ran = (at[1] - at[0]) + (helper.getLevel().getGameTime() - at[2]);
@@ -1227,9 +1355,11 @@ public final class StateTreeComponentGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertFalse(component.isRunning(), "stopped by its task"))
                 .thenExecute(() -> {
-                    helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "stop", "exit A", "exit stopper")),
+                    helper.assertTrue(
+                            heard(owner(component)).equals(List.of("enter A 1", "stop", "exit A", "exit stopper")),
                             "asked to stop in its tick, then left: " + heard(owner(component)));
-                    helper.assertTrue(statuses.equals(List.of(StateTreeRunStatus.STOPPED)), "Stopped told once: " + statuses);
+                    helper.assertTrue(
+                            statuses.equals(List.of(StateTreeRunStatus.STOPPED)), "Stopped told once: " + statuses);
                     helper.assertFalse(component.isTickEnabled(), "and not ticking");
                 })
                 .thenSucceed();
@@ -1247,18 +1377,23 @@ public final class StateTreeComponentGameTest {
         StateTreeComponent component = body(helper, 2, library(() -> asset));
         List<StateTreeRunStatus> statuses = new ArrayList<>();
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "A"), "in A: " + component.getActiveStateNames()))
+                .thenWaitUntil(
+                        () -> helper.assertTrue(in(component, "Root", "A"), "in A: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
                     component.onStateTreeRunStatusChanged().add(changed -> statuses.add(changed.runStatus()));
                     component.sendStateTreeEvent(GO);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "B"), "in B: " + component.getActiveStateNames()))
+                .thenWaitUntil(
+                        () -> helper.assertTrue(in(component, "Root", "B"), "in B: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
                     component.restartLogic();
-                    helper.assertTrue(component.isRunning() && in(component, "Root", "A"),
+                    helper.assertTrue(
+                            component.isRunning() && in(component, "Root", "A"),
                             "running in A again: " + component.getActiveStateNames());
-                    helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A", "enter B 1", "exit B",
-                            "enter A 1")), "B left, A entered: " + heard(owner(component)));
+                    helper.assertTrue(
+                            heard(owner(component))
+                                    .equals(List.of("enter A 1", "exit A", "enter B 1", "exit B", "enter A 1")),
+                            "B left, A entered: " + heard(owner(component)));
                     helper.assertTrue(statuses.isEmpty(), "running all along: " + statuses);
                 })
                 .thenSucceed();
@@ -1276,22 +1411,28 @@ public final class StateTreeComponentGameTest {
         StateTreeComponent component = body(helper, 2, library(() -> asset));
         List<StateTreeRunStatus> statuses = new ArrayList<>();
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "A"), "in A: " + component.getActiveStateNames()))
+                .thenWaitUntil(
+                        () -> helper.assertTrue(in(component, "Root", "A"), "in A: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
                     component.onStateTreeRunStatusChanged().add(changed -> statuses.add(changed.runStatus()));
                     component.setEnabled(false);
                     helper.assertFalse(component.isRunning(), "switched off: stopped");
-                    helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A")),
+                    helper.assertTrue(
+                            heard(owner(component)).equals(List.of("enter A 1", "exit A")),
                             "A left: " + heard(owner(component)));
-                    helper.assertTrue(statuses.equals(List.of(StateTreeRunStatus.STOPPED)), "Stopped told: " + statuses);
+                    helper.assertTrue(
+                            statuses.equals(List.of(StateTreeRunStatus.STOPPED)), "Stopped told: " + statuses);
                     component.setEnabled(true);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(component.isRunning() && in(component, "Root", "A"),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        component.isRunning() && in(component, "Root", "A"),
                         "begun again: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
-                    helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A", "enter A 1")),
+                    helper.assertTrue(
+                            heard(owner(component)).equals(List.of("enter A 1", "exit A", "enter A 1")),
                             "A entered again: " + heard(owner(component)));
-                    helper.assertTrue(statuses.equals(List.of(StateTreeRunStatus.STOPPED, StateTreeRunStatus.RUNNING)),
+                    helper.assertTrue(
+                            statuses.equals(List.of(StateTreeRunStatus.STOPPED, StateTreeRunStatus.RUNNING)),
                             "then Running told: " + statuses);
                 })
                 .thenSucceed();
@@ -1308,21 +1449,23 @@ public final class StateTreeComponentGameTest {
         CompoundTag asset = StateTreeCodec.write(twoStates());
         StateTreeComponent component = body(helper, 2, library(() -> asset));
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "A"), "in A: " + component.getActiveStateNames()))
+                .thenWaitUntil(
+                        () -> helper.assertTrue(in(component, "Root", "A"), "in A: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
                     component.pauseLogic("test");
                     helper.assertTrue(component.isPaused(), "paused");
                     component.setEnabled(false);
                     component.setEnabled(true);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(component.isRunning() && in(component, "Root", "A"),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        component.isRunning() && in(component, "Root", "A"),
                         "begun again: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
                     helper.assertFalse(component.isPaused(), "not paused any more");
                     component.sendStateTreeEvent(GO);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "B"),
-                        "the event taken: " + component.getActiveStateNames()))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        in(component, "Root", "B"), "the event taken: " + component.getActiveStateNames()))
                 .thenSucceed();
     }
 
@@ -1340,21 +1483,23 @@ public final class StateTreeComponentGameTest {
         data.schema = new StateTreeComponentSchema();
         data.addSubTree("Root").addTask(new NeedsController());
         CompoundTag asset = StateTreeCodec.write(data);
-        StateTreeComponent component = body(helper, 2, library(() -> asset), c -> {
-        }, () -> List.of(new AIControllerComponent()));
+        StateTreeComponent component =
+                body(helper, 2, library(() -> asset), c -> {}, () -> List.of(new AIControllerComponent()));
         // its controller switched off: a restart cannot find it
         StateTreeLogWatch.expect(component.hostEntity(), "Could not find required component AIControllerComponent");
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(component.isRunning(), "running"))
                 .thenExecute(() -> {
-                    helper.assertTrue(heard(owner(component)).equals(List.of("controller true")),
+                    helper.assertTrue(
+                            heard(owner(component)).equals(List.of("controller true")),
                             "handed the controller: " + heard(owner(component)));
                     AIControllerComponent controller = component.owner().getComponent(AIControllerComponent.class);
                     controller.setEnabled(false);
                     helper.assertFalse(controller.isDestroyed(), "switched off, not destroyed");
                     helper.assertFalse(component.isRunning(), "the controller going off stopped the tree");
                     component.restartLogic();
-                    helper.assertTrue(heard(owner(component)).equals(List.of("controller true")),
+                    helper.assertTrue(
+                            heard(owner(component)).equals(List.of("controller true")),
                             "not started again with the old controller: " + heard(owner(component)));
                     helper.assertFalse(component.isTickEnabled(), "the start's requirements failed: its tick off");
                 })
@@ -1370,48 +1515,62 @@ public final class StateTreeComponentGameTest {
     public static void aFinishedTreeStillRunsAndTakesANewTree(GameTestHelper helper) {
         registerNodes();
         StateTreeEditorData finishing = delayed("A", 0.25f, null);
-        finishing.subTrees.get(0).children.get(0).addTransition(TransitionTrigger.ON_STATE_SUCCEEDED,
-                TransitionType.SUCCEEDED);
+        finishing
+                .subTrees
+                .get(0)
+                .children
+                .get(0)
+                .addTransition(TransitionTrigger.ON_STATE_SUCCEEDED, TransitionType.SUCCEEDED);
         CompoundTag first = StateTreeCodec.write(finishing);
         StateTreeEditorData other = newTree();
         record(other, other.addSubTree("Root").addChildState("O"), "O");
         CompoundTag second = StateTreeCodec.write(other);
-        ESAssets assets = ESAssets.builder().source(AssetSource.of(ESAssetKinds.STATE_TREE,
-                ref -> REF.equals(ref) ? first : REF2.equals(ref) ? second : null)).build();
+        ESAssets assets = ESAssets.builder()
+                .source(AssetSource.of(
+                        ESAssetKinds.STATE_TREE, ref -> REF.equals(ref) ? first : REF2.equals(ref) ? second : null))
+                .build();
         StateTreeComponent component = body(helper, 2, assets);
         List<StateTreeRunStatus> statuses = new ArrayList<>();
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "A"), "in A: " + component.getActiveStateNames()))
+                .thenWaitUntil(
+                        () -> helper.assertTrue(in(component, "Root", "A"), "in A: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
                     component.onStateTreeRunStatusChanged().add(changed -> statuses.add(changed.runStatus()));
                     component.setStateTree(REF2);
-                    helper.assertTrue(REF.equals(component.getStateTree()), "refused while it runs: "
-                            + component.getStateTree());
+                    helper.assertTrue(
+                            REF.equals(component.getStateTree()), "refused while it runs: " + component.getStateTree());
                 })
-                .thenWaitUntil(() -> helper.assertTrue(component.getStateTreeRunStatus() == StateTreeRunStatus.SUCCEEDED,
+                .thenWaitUntil(() -> helper.assertTrue(
+                        component.getStateTreeRunStatus() == StateTreeRunStatus.SUCCEEDED,
                         "finished: " + component.getStateTreeRunStatus()))
                 .thenExecute(() -> {
-                    helper.assertTrue(statuses.equals(List.of(StateTreeRunStatus.SUCCEEDED)), "Succeeded told: " + statuses);
+                    helper.assertTrue(
+                            statuses.equals(List.of(StateTreeRunStatus.SUCCEEDED)), "Succeeded told: " + statuses);
                     helper.assertTrue(component.isRunning(), "still counted running, as Unreal's bIsRunning");
                     helper.assertFalse(component.isTickEnabled(), "but not ticked");
-                    helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A")),
+                    helper.assertTrue(
+                            heard(owner(component)).equals(List.of("enter A 1", "exit A")),
                             "A left as it finished: " + heard(owner(component)));
                     component.setStateTree(REF2);
-                    helper.assertTrue(REF2.equals(component.getStateTree()), "taken once finished: "
-                            + component.getStateTree());
+                    helper.assertTrue(
+                            REF2.equals(component.getStateTree()), "taken once finished: " + component.getStateTree());
                     // woken, it is not started by it: the new asset runs from the next Start Logic
                     component.sendStateTreeEvent(NOTHING);
                 })
                 .thenIdle(3)
                 .thenExecute(() -> {
-                    helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A"))
+                    helper.assertTrue(
+                            heard(owner(component)).equals(List.of("enter A 1", "exit A"))
                                     && component.getStateTreeRunStatus() == StateTreeRunStatus.SUCCEEDED,
                             "not started by a wake: " + heard(owner(component)));
                     component.startLogic();
-                    helper.assertTrue(in(component, "Root", "O"), "the new tree started: " + component.getActiveStateNames());
-                    helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A", "enter O 1")),
+                    helper.assertTrue(
+                            in(component, "Root", "O"), "the new tree started: " + component.getActiveStateNames());
+                    helper.assertTrue(
+                            heard(owner(component)).equals(List.of("enter A 1", "exit A", "enter O 1")),
                             "nothing more left of the finished one: " + heard(owner(component)));
-                    helper.assertTrue(statuses.equals(List.of(StateTreeRunStatus.SUCCEEDED, StateTreeRunStatus.RUNNING)),
+                    helper.assertTrue(
+                            statuses.equals(List.of(StateTreeRunStatus.SUCCEEDED, StateTreeRunStatus.RUNNING)),
                             "then Running told: " + statuses);
                 })
                 .thenSucceed();
@@ -1431,15 +1590,19 @@ public final class StateTreeComponentGameTest {
         StateTreeComponent component = body(helper, 2, library(() -> asset[0]));
         List<StateTreeRunStatus> statuses = new ArrayList<>();
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "A"), "in A: " + component.getActiveStateNames()))
+                .thenWaitUntil(
+                        () -> helper.assertTrue(in(component, "Root", "A"), "in A: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
                     component.onStateTreeRunStatusChanged().add(changed -> statuses.add(changed.runStatus()));
                     asset[0] = StateTreeCodec.write(savedAgain());
                     component.startLogic();
-                    helper.assertTrue(in(component, "Root", "A2"), "the new tree running: " + component.getActiveStateNames());
-                    helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A", "enter A2 2")),
+                    helper.assertTrue(
+                            in(component, "Root", "A2"), "the new tree running: " + component.getActiveStateNames());
+                    helper.assertTrue(
+                            heard(owner(component)).equals(List.of("enter A 1", "exit A", "enter A2 2")),
                             "the old one's state left first: " + heard(owner(component)));
-                    helper.assertTrue(statuses.equals(List.of(StateTreeRunStatus.STOPPED, StateTreeRunStatus.RUNNING)),
+                    helper.assertTrue(
+                            statuses.equals(List.of(StateTreeRunStatus.STOPPED, StateTreeRunStatus.RUNNING)),
                             "stopped, then running: " + statuses);
                 })
                 .thenSucceed();
@@ -1458,7 +1621,8 @@ public final class StateTreeComponentGameTest {
         List<StateTreeRunStatus> statuses = new ArrayList<>();
         boolean[] restarted = new boolean[1];
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "A"), "in A: " + component.getActiveStateNames()))
+                .thenWaitUntil(
+                        () -> helper.assertTrue(in(component, "Root", "A"), "in A: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
                     component.onStateTreeRunStatusChanged().add(changed -> {
                         statuses.add(changed.runStatus());
@@ -1470,13 +1634,15 @@ public final class StateTreeComponentGameTest {
                     asset[0] = StateTreeCodec.write(savedAgain());
                     component.sendStateTreeEvent(NOTHING);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "A2"),
-                        "the new tree running: " + component.getActiveStateNames()))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        in(component, "Root", "A2"), "the new tree running: " + component.getActiveStateNames()))
                 .thenIdle(2)
                 .thenExecute(() -> {
-                    helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A", "enter A2 2")),
+                    helper.assertTrue(
+                            heard(owner(component)).equals(List.of("enter A 1", "exit A", "enter A2 2")),
                             "the new one entered once: " + heard(owner(component)));
-                    helper.assertTrue(statuses.equals(List.of(StateTreeRunStatus.STOPPED, StateTreeRunStatus.RUNNING)),
+                    helper.assertTrue(
+                            statuses.equals(List.of(StateTreeRunStatus.STOPPED, StateTreeRunStatus.RUNNING)),
                             "stopped, then running once: " + statuses);
                 })
                 .thenSucceed();
@@ -1494,20 +1660,23 @@ public final class StateTreeComponentGameTest {
         StateTreeComponent component = body(helper, 2, library(() -> asset[0]));
         long[] saved = new long[1];
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "A"), "in A: " + component.getActiveStateNames()))
+                .thenWaitUntil(
+                        () -> helper.assertTrue(in(component, "Root", "A"), "in A: " + component.getActiveStateNames()))
                 .thenIdle(30)
                 .thenExecute(() -> {
                     asset[0] = StateTreeCodec.write(delayed("A2", 1.0f, "B2"));
                     saved[0] = helper.getLevel().getGameTime();
                     component.sendStateTreeEvent(NOTHING);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "B2"),
-                        "the new tree's Delay ended: " + component.getActiveStateNames()))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        in(component, "Root", "B2"), "the new tree's Delay ended: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
                     long waited = helper.getLevel().getGameTime() - saved[0];
                     helper.assertTrue(waited >= 19 && waited <= 24, "a second from the new tree's start: " + waited);
-                    helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A", "enter A2 1",
-                            "exit A2", "enter B2 1")), "the old tree left, the new one run: " + heard(owner(component)));
+                    helper.assertTrue(
+                            heard(owner(component))
+                                    .equals(List.of("enter A 1", "exit A", "enter A2 1", "exit A2", "enter B2 1")),
+                            "the old tree left, the new one run: " + heard(owner(component)));
                 })
                 .thenSucceed();
     }
@@ -1524,27 +1693,34 @@ public final class StateTreeComponentGameTest {
         StateTreeComponent component = body(helper, 2, library(() -> asset[0]));
         List<StateTreeRunStatus> statuses = new ArrayList<>();
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "A"), "in A: " + component.getActiveStateNames()))
+                .thenWaitUntil(
+                        () -> helper.assertTrue(in(component, "Root", "A"), "in A: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
                     component.onStateTreeRunStatusChanged().add(changed -> statuses.add(changed.runStatus()));
                     asset[0] = null;
                     component.sendStateTreeEvent(GO);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "B"),
-                        "the event taken: " + component.getActiveStateNames()))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        in(component, "Root", "B"), "the event taken: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
                     helper.assertTrue(component.isRunning(), "still running");
                     helper.assertTrue(statuses.isEmpty(), "nothing stopped: " + statuses);
-                    helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A", "enter B 1")),
+                    helper.assertTrue(
+                            heard(owner(component)).equals(List.of("enter A 1", "exit A", "enter B 1")),
                             "A left, B entered: " + heard(owner(component)));
                     // Start Logic with the asset still gone: the tree it holds started again, not let go running
                     component.startLogic();
-                    helper.assertTrue(component.isRunning() && in(component, "Root", "A"),
+                    helper.assertTrue(
+                            component.isRunning() && in(component, "Root", "A"),
                             "started again from what it holds: " + component.getActiveStateNames());
-                    helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A", "enter B 1", "exit B",
-                            "enter A 1")), "B left, A entered: " + heard(owner(component)));
+                    helper.assertTrue(
+                            heard(owner(component))
+                                    .equals(List.of("enter A 1", "exit A", "enter B 1", "exit B", "enter A 1")),
+                            "B left, A entered: " + heard(owner(component)));
                     component.stopLogic("the test");
-                    helper.assertTrue(!component.isRunning() && heard(owner(component)).getLast().equals("exit A"),
+                    helper.assertTrue(
+                            !component.isRunning()
+                                    && heard(owner(component)).getLast().equals("exit A"),
                             "and it stops as any: " + heard(owner(component)));
                 })
                 .thenSucceed();
@@ -1561,17 +1737,19 @@ public final class StateTreeComponentGameTest {
         CompoundTag[] asset = {StateTreeCodec.write(twoStates())};
         StateTreeComponent component = body(helper, 2, library(() -> asset[0]));
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "A") && !component.isTickEnabled(),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        in(component, "Root", "A") && !component.isTickEnabled(),
                         "asleep in A: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
                     asset[0] = StateTreeCodec.write(savedAgain());
                     component.sendStateTreeEvent(GO);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "B"),
-                        "the new tree took the event: " + component.getActiveStateNames()))
-                .thenExecute(() -> helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A",
-                        "enter A2 2", "exit A2", "enter B 2")), "A left, A2 entered and left for B: "
-                        + heard(owner(component))))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        in(component, "Root", "B"), "the new tree took the event: " + component.getActiveStateNames()))
+                .thenExecute(() -> helper.assertTrue(
+                        heard(owner(component))
+                                .equals(List.of("enter A 1", "exit A", "enter A2 2", "exit A2", "enter B 2")),
+                        "A left, A2 entered and left for B: " + heard(owner(component))))
                 .thenSucceed();
     }
 
@@ -1590,36 +1768,43 @@ public final class StateTreeComponentGameTest {
             Recorder recorder = new Recorder();
             recorder.name = parameter;
             StateTreeEditorNode<Recorder> node = root.addTask(recorder);
-            data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, parameter),
+            data.addPropertyBinding(
+                    PropertyBindingPath.parse(data.rootParametersId, parameter),
                     PropertyBindingPath.parse(node.id, "value"));
         }
         CompoundTag[] asset = {StateTreeCodec.write(data)};
         StateTreeComponent component = body(helper, 2, library(() -> asset[0]));
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).equals(List.of("enter Left 0",
-                        "enter Right 0")), "started on the asset's values: " + heard(owner(component))))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard(owner(component)).equals(List.of("enter Left 0", "enter Right 0")),
+                        "started on the asset's values: " + heard(owner(component))))
                 .thenExecute(() -> {
-                    helper.assertTrue(component.setParameterOverride("Left", 5) && component.setParameterOverride("Right", 7),
+                    helper.assertTrue(
+                            component.setParameterOverride("Left", 5) && component.setParameterOverride("Right", 7),
                             "both overridden");
                     StateTreeEditorData swapped = StateTreeCodec.read(asset[0]);
-                    for (String[] rename : List.of(new String[]{"Left", "Swap"}, new String[]{"Right", "Left"},
-                            new String[]{"Swap", "Right"})) {
-                        StateTreeEditorOps.renameParameter(swapped, swapped.rootParametersId, swapped.rootParameters,
-                                rename[0], rename[1]);
+                    for (String[] rename : List.of(
+                            new String[] {"Left", "Swap"}, new String[] {"Right", "Left"}, new String[] {"Swap", "Right"
+                            })) {
+                        StateTreeEditorOps.renameParameter(
+                                swapped, swapped.rootParametersId, swapped.rootParameters, rename[0], rename[1]);
                     }
                     asset[0] = StateTreeCodec.write(swapped);
                 })
                 .thenExecute(() -> component.sendStateTreeEvent(NOTHING))
-                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).size() == 6, "restarted on the swapped "
-                        + "asset: " + heard(owner(component))))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard(owner(component)).size() == 6,
+                        "restarted on the swapped " + "asset: " + heard(owner(component))))
                 .thenExecute(() -> {
-                    helper.assertTrue(heard(owner(component)).subList(4, 6).equals(List.of("enter Left 5", "enter Right 7")),
+                    helper.assertTrue(
+                            heard(owner(component)).subList(4, 6).equals(List.of("enter Left 5", "enter Right 7")),
                             "each override still its own parameter's: " + heard(owner(component)));
                     // the asset's Left now is the parameter the Right recorder is bound to
                     helper.assertTrue(component.setParameterOverride("Left", 9), "Left set again");
                     component.restartLogic();
-                    helper.assertTrue(heard(owner(component)).subList(8, 10).equals(List.of("enter Left 5",
-                            "enter Right 9")), "the other's override left be: " + heard(owner(component)));
+                    helper.assertTrue(
+                            heard(owner(component)).subList(8, 10).equals(List.of("enter Left 5", "enter Right 9")),
+                            "the other's override left be: " + heard(owner(component)));
                 })
                 .thenSucceed();
     }
@@ -1639,7 +1824,8 @@ public final class StateTreeComponentGameTest {
         }
     }
 
-    private static final java.util.concurrent.atomic.AtomicBoolean THROWS = new java.util.concurrent.atomic.AtomicBoolean();
+    private static final java.util.concurrent.atomic.AtomicBoolean THROWS =
+            new java.util.concurrent.atomic.AtomicBoolean();
 
     /**
      * A task throwing as Start Logic enters it: the exception goes on out, and the tree is not left half started — counted
@@ -1654,8 +1840,8 @@ public final class StateTreeComponentGameTest {
         record(data, root, "Before");
         root.addTask(new Thrower());
         CompoundTag asset = StateTreeCodec.write(data);
-        StateTreeComponent component = body(helper, 2, library(() -> asset), c -> c.setStartLogicAutomatically(false),
-                List::of);
+        StateTreeComponent component =
+                body(helper, 2, library(() -> asset), c -> c.setStartLogicAutomatically(false), List::of);
         helper.startSequence()
                 .thenIdle(2)
                 .thenExecute(() -> {
@@ -1669,13 +1855,17 @@ public final class StateTreeComponentGameTest {
                     } finally {
                         THROWS.set(false);
                     }
-                    helper.assertTrue(component.isRunning() && heard(owner(component)).equals(List.of("enter Before 1")),
+                    helper.assertTrue(
+                            component.isRunning() && heard(owner(component)).equals(List.of("enter Before 1")),
                             "counted running, the task before it entered: " + heard(owner(component)));
                     component.stopLogic("the test");
-                    helper.assertTrue(!component.isRunning() && heard(owner(component)).equals(List.of("enter Before 1",
-                            "exit Before")), "stopped: what was entered left — " + heard(owner(component)));
+                    helper.assertTrue(
+                            !component.isRunning()
+                                    && heard(owner(component)).equals(List.of("enter Before 1", "exit Before")),
+                            "stopped: what was entered left — " + heard(owner(component)));
                     component.startLogic();
-                    helper.assertTrue(component.isRunning() && in(component, "Root"),
+                    helper.assertTrue(
+                            component.isRunning() && in(component, "Root"),
                             "and started again: " + component.getActiveStateNames());
                 })
                 .thenSucceed();
@@ -1695,9 +1885,9 @@ public final class StateTreeComponentGameTest {
         StateTreeEditorData data = newTree();
         data.addSubTree("Root").addTask(new NeedsMany());
         CompoundTag asset = StateTreeCodec.write(data);
-        StateTreeComponent component = body(helper, 2, library(() -> asset), c -> {
-        }, () -> {
-            // its brain left running as the controller goes (Stop AI Logic On Unpossess off): the tree ticks on without it
+        StateTreeComponent component = body(helper, 2, library(() -> asset), c -> {}, () -> {
+            // its brain left running as the controller goes (Stop AI Logic On Unpossess off): the tree ticks on without
+            // it
             AIControllerComponent controller = new AIControllerComponent();
             controller.setStopAILogicOnUnpossess(false);
             return List.of(controller);
@@ -1708,7 +1898,8 @@ public final class StateTreeComponentGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(component.isRunning(), "running"))
                 .thenExecute(() -> {
-                    helper.assertTrue(heard(owner(component)).equals(List.of("many true true true true")),
+                    helper.assertTrue(
+                            heard(owner(component)).equals(List.of("many true true true true")),
                             "each its own body's: " + heard(owner(component)));
                     component.onStateTreeRunStatusChanged().add(changed -> statuses.add(changed.runStatus()));
                     AIControllerComponent controller = component.owner().getComponent(AIControllerComponent.class);
@@ -1717,7 +1908,8 @@ public final class StateTreeComponentGameTest {
                 })
                 .thenIdle(3)
                 .thenExecute(() -> {
-                    helper.assertTrue(heard(owner(component)).equals(List.of("many true true true true")),
+                    helper.assertTrue(
+                            heard(owner(component)).equals(List.of("many true true true true")),
                             "never handed the destroyed controller: " + heard(owner(component)));
                     helper.assertTrue(statuses.contains(StateTreeRunStatus.FAILED), "the tick failed: " + statuses);
                     component.stopLogic("test");
@@ -1734,7 +1926,8 @@ public final class StateTreeComponentGameTest {
     public static void theTickPolicyAndAStatesTickRate(GameTestHelper helper) {
         registerNodes();
         StateTreeEditorData denied = twoStates();
-        ((StateTreeComponentSchema) denied.schema).scheduledTickPolicy = StateTreeComponentSchema.ScheduledTickPolicy.DENIED;
+        ((StateTreeComponentSchema) denied.schema).scheduledTickPolicy =
+                StateTreeComponentSchema.ScheduledTickPolicy.DENIED;
         CompoundTag deniedAsset = StateTreeCodec.write(denied);
         StateTreeEditorData allowed = twoStates();
         ((StateTreeComponentSchema) allowed.schema).scheduledTickPolicy =
@@ -1749,14 +1942,16 @@ public final class StateTreeComponentGameTest {
         StateTreeComponent asleep = body(helper, 5, library(() -> allowedAsset));
         StateTreeComponent halfSecond = body(helper, 8, library(() -> ratedAsset));
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(everyTick.isRunning() && asleep.isRunning()
-                        && halfSecond.isRunning(), "all running"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        everyTick.isRunning() && asleep.isRunning() && halfSecond.isRunning(), "all running"))
                 .thenIdle(3)
                 .thenExecute(() -> {
-                    helper.assertTrue(everyTick.isTickEnabled() && everyTick.tickInterval() == 1,
+                    helper.assertTrue(
+                            everyTick.isTickEnabled() && everyTick.tickInterval() == 1,
                             "denied: every tick, interval " + everyTick.tickInterval());
                     helper.assertFalse(asleep.isTickEnabled(), "allowed: asleep");
-                    helper.assertTrue(halfSecond.isTickEnabled() && halfSecond.tickInterval() == 10,
+                    helper.assertTrue(
+                            halfSecond.isTickEnabled() && halfSecond.tickInterval() == 10,
                             "half a second: interval " + halfSecond.tickInterval());
                 })
                 .thenSucceed();
@@ -1779,28 +1974,36 @@ public final class StateTreeComponentGameTest {
         onTemplate.setStateTree(REF);
         template.addComponent(onTemplate);
         ESAssets library = ESAssets.builder()
-                .source(AssetSource.of(ESAssetKinds.PREFAB, ref -> prefab.toString().equals(ref) ? template : null))
-                .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> REF.equals(ref) ? asset : null)).build();
+                .source(AssetSource.of(
+                        ESAssetKinds.PREFAB, ref -> prefab.toString().equals(ref) ? template : null))
+                .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> REF.equals(ref) ? asset : null))
+                .build();
         ESAssets previous = ESAssets.server();
         StudioEntity body;
         try {
             ESAssets.installServer(library);
-            body = StudioEntities.spawn(helper.getLevel(), prefab, helper.absoluteVec(new Vec3(2.5, 2, 2.5)),
-                    new Quaternionf(), StudioEntities.Options.DEFAULT, null);
+            body = StudioEntities.spawn(
+                    helper.getLevel(),
+                    prefab,
+                    helper.absoluteVec(new Vec3(2.5, 2, 2.5)),
+                    new Quaternionf(),
+                    StudioEntities.Options.DEFAULT,
+                    null);
         } finally {
             ESAssets.installServer(previous);
         }
         helper.assertTrue(body != null, "spawned");
         StateTreeLogWatch.watch(helper, body);
-        StateTreeComponent component = ESEntityRuntime.instance(body, ESMount.BODY).root()
-                .getComponent(StateTreeComponent.class);
-        helper.assertTrue(component != null && component.isRunning() && in(component, "Root", "A"),
+        StateTreeComponent component =
+                ESEntityRuntime.instance(body, ESMount.BODY).root().getComponent(StateTreeComponent.class);
+        helper.assertTrue(
+                component != null && component.isRunning() && in(component, "Root", "A"),
                 "begun as it was spawned: " + (component == null ? null : component.getActiveStateNames()));
         helper.assertTrue(heard(body).equals(List.of("enter A 1")), "A entered: " + heard(body));
         helper.startSequence()
                 .thenExecute(() -> component.sendStateTreeEvent(GO))
-                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "B"),
-                        "and it runs on: " + component.getActiveStateNames()))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        in(component, "Root", "B"), "and it runs on: " + component.getActiveStateNames()))
                 .thenSucceed();
     }
 }

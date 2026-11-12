@@ -11,11 +11,10 @@ import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.function.Consumer;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Which type</b> — Unreal's {@code STypeSelector} ({@code ue-editor.md} §2.4) over the types a parameter can be
@@ -49,8 +48,13 @@ final class StateTreeTypePicker extends ItemLibraryPanel<StateTreeTypePicker.Ent
     }
 
     /** Opens the picker at the cursor; {@code onPicked} is handed the class chosen — null for None. */
-    static void show(UIElement host, float x, float y, @Nullable Class<?> current, boolean withNone,
-                     Consumer<Class<?>> onPicked) {
+    static void show(
+            UIElement host,
+            float x,
+            float y,
+            @Nullable Class<?> current,
+            boolean withNone,
+            Consumer<Class<?>> onPicked) {
         new StateTreeTypePicker(host, current, withNone).show(x, y, picked -> {
             if (picked != null && (picked.none || picked.type != null)) {
                 onPicked.accept(picked.none ? null : picked.type);
@@ -60,12 +64,17 @@ final class StateTreeTypePicker extends ItemLibraryPanel<StateTreeTypePicker.Ent
 
     private TreeNode<Entry, Void> build(@Nullable String words) {
         var builder = TreeBuilder.<Entry, Void>start(Entry.root());
-        if (withNone && (words == null || StateTreeEditorOps.searchMatches(words,
-                Component.translatable("es.state_tree.editor.type.none").getString()))) {
+        if (withNone
+                && (words == null
+                        || StateTreeEditorOps.searchMatches(
+                                words,
+                                Component.translatable("es.state_tree.editor.type.none")
+                                        .getString()))) {
             builder.leaf(Entry.none(), null);
         }
         for (StateTreeTypeCatalog.Choice choice : choices) {
-            if (words == null || StateTreeEditorOps.searchMatches(words, choice.name().getString())) {
+            if (words == null
+                    || StateTreeEditorOps.searchMatches(words, choice.name().getString())) {
                 builder.leaf(Entry.of(choice), null);
             }
         }
@@ -99,6 +108,7 @@ final class StateTreeTypePicker extends ItemLibraryPanel<StateTreeTypePicker.Ent
     static final class Entry implements ILibraryItem {
         @Nullable
         final Class<?> type;
+
         final boolean none;
         private final IGuiTexture icon;
         private final Component name;
@@ -113,13 +123,17 @@ final class StateTreeTypePicker extends ItemLibraryPanel<StateTreeTypePicker.Ent
         }
 
         static Entry of(StateTreeTypeCatalog.Choice choice) {
-            return new Entry(choice.type(), false, choice.icon(), choice.name(),
+            return new Entry(
+                    choice.type(),
+                    false,
+                    choice.icon(),
+                    choice.name(),
                     choice.type().getName().replace('.', '_').replace('$', '_').toLowerCase(java.util.Locale.ROOT));
         }
 
         static Entry none() {
-            return new Entry(null, true, IGuiTexture.EMPTY, Component.translatable("es.state_tree.editor.type.none"),
-                    "none");
+            return new Entry(
+                    null, true, IGuiTexture.EMPTY, Component.translatable("es.state_tree.editor.type.none"), "none");
         }
 
         static Entry root() {

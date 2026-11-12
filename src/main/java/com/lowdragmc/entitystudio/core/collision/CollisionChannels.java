@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.core.collision;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What a volume is, and what a query is asking</b> — Unreal's collision channels (doc 41 §3.1).
@@ -44,14 +43,12 @@ public final class CollisionChannels {
      *                        Unreal's per-channel {@code DefaultResponse}
      * @param source          who claimed it: {@link #JAVA}, or the collision settings table that did
      */
-    public record Channel(String id, Kind kind, ChannelResponse defaultResponse, long bit, String source) {
-    }
+    public record Channel(String id, Kind kind, ChannelResponse defaultResponse, long bit, String source) {}
 
     /** The source of a channel claimed from Java. */
     public static final String JAVA = "java";
 
-    private record Snapshot(Map<String, Channel> byId, List<String> ids, Redirects redirects, int version) {
-    }
+    private record Snapshot(Map<String, Channel> byId, List<String> ids, Redirects redirects, int version) {}
 
     /**
      * Per redirected name, every source's word on it, the latest last — so a table read again can take
@@ -69,13 +66,11 @@ public final class CollisionChannels {
         }
     }
 
-    private record Redirection(String to, String source) {
-    }
+    private record Redirection(String to, String source) {}
 
     private static volatile Snapshot snapshot = new Snapshot(Map.of(), List.of(), Redirects.NONE, 0);
 
-    private CollisionChannels() {
-    }
+    private CollisionChannels() {}
 
     /** An object channel whose unmentioned response is {@code OVERLAP}. */
     public static long register(String id) {
@@ -106,7 +101,8 @@ public final class CollisionChannels {
         Snapshot now = snapshot;
         Channel existing = now.byId.get(id);
         if (existing != null) {
-            if (!JAVA.equals(existing.source) && !JAVA.equals(source)
+            if (!JAVA.equals(existing.source)
+                    && !JAVA.equals(source)
                     && (existing.kind != kind || existing.defaultResponse != defaultResponse)) {
                 Map<String, Channel> byId = new HashMap<>(now.byId);
                 byId.put(id, new Channel(id, kind, defaultResponse, existing.bit, source));
@@ -125,9 +121,11 @@ public final class CollisionChannels {
         for (int i = 0; i < ids.size(); i++) {
             String each = ids.get(i);
             Channel old = now.byId.get(each);
-            byId.put(each, old == null
-                    ? new Channel(each, kind, defaultResponse, 1L << i, source)
-                    : new Channel(each, old.kind, old.defaultResponse, 1L << i, old.source));
+            byId.put(
+                    each,
+                    old == null
+                            ? new Channel(each, kind, defaultResponse, 1L << i, source)
+                            : new Channel(each, old.kind, old.defaultResponse, 1L << i, old.source));
         }
         snapshot = new Snapshot(Map.copyOf(byId), List.copyOf(ids), now.redirects, now.version + 1);
         return byId.get(id).bit;
@@ -336,7 +334,8 @@ public final class CollisionChannels {
         register(HURT_ID, Kind.OBJECT, ChannelResponse.OVERLAP);
         register(ATTACK_ID, Kind.OBJECT, ChannelResponse.OVERLAP);
         register(TRIGGER_ID, Kind.OBJECT, ChannelResponse.OVERLAP);
-        // Unreal's engine channels answer Block unless a profile says otherwise: a blade not told about crates stops at one
+        // Unreal's engine channels answer Block unless a profile says otherwise: a blade not told about crates stops at
+        // one
         register(PHYSICS_BODY_ID, Kind.OBJECT, ChannelResponse.BLOCK);
         register(VISIBILITY_ID, Kind.TRACE, ChannelResponse.IGNORE);
         register(VANILLA_AIM_ID, Kind.TRACE, ChannelResponse.OVERLAP);

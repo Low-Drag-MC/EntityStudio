@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A tree and the values it is run with</b> — Unreal's {@code FStateTreeReference} ({@code StateTreeReference.h:17-117},
@@ -16,6 +15,7 @@ public final class StateTreeReference {
 
     @Nullable
     private StateTree stateTree;
+
     private StateTreePropertyBag parameters = new StateTreePropertyBag();
     private final List<UUID> propertyOverrides = new ArrayList<>();
 
@@ -76,7 +76,8 @@ public final class StateTreeReference {
         }
         for (StateTreePropertyBag.Entry entry : parameters.entries()) {
             if (!propertyOverrides.contains(entry.id())
-                    && !StateTreeStructs.valueEquals(entry.value(), defaults.entry(entry.id()).value())) {
+                    && !StateTreeStructs.valueEquals(
+                            entry.value(), defaults.entry(entry.id()).value())) {
                 return true;
             }
         }

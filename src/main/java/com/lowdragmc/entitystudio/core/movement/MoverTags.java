@@ -31,6 +31,7 @@ public final class MoverTags {
     public static final GameplayTag IS_ON_GROUND = GameplayTag.of("mover.is_on_ground");
     /** Unreal's {@code Mover_IsInAir}: falling and flying carry it, and so does gliding. */
     public static final GameplayTag IS_IN_AIR = GameplayTag.of("mover.is_in_air");
+
     public static final GameplayTag IS_FALLING = GameplayTag.of("mover.is_falling");
     public static final GameplayTag IS_FLYING = GameplayTag.of("mover.is_flying");
     public static final GameplayTag IS_SWIMMING = GameplayTag.of("mover.is_swimming");
@@ -75,8 +76,7 @@ public final class MoverTags {
 
     private static boolean bootstrapped;
 
-    private MoverTags() {
-    }
+    private MoverTags() {}
 
     public static synchronized void bootstrap() {
         if (bootstrapped) {
@@ -93,11 +93,13 @@ public final class MoverTags {
         GameplayTags.define(IS_CLIMBING.name(), "Climbing a ladder, a vine or a scaffold", SOURCE);
         GameplayTags.define(IS_CROUCHING.name(), "Crouching", SOURCE);
         GameplayTags.define(IS_PRONE.name(), "Flat on the ground", SOURCE);
-        GameplayTags.define(ANIM_ROOT_MOTION.name(),
-                "Moved by an animation's root motion — a parent, asked for any kind", SOURCE);
+        GameplayTags.define(
+                ANIM_ROOT_MOTION.name(), "Moved by an animation's root motion — a parent, asked for any kind", SOURCE);
         GameplayTags.define(ANIM_ROOT_MOTION_MONTAGE.name(), "Moved by a montage's root motion", SOURCE);
-        GameplayTags.define(SKIP_VERTICAL_ANIM_ROOT_MOTION.name(),
-                "Root motion that overrides everything leaves the mode's vertical alone", SOURCE);
+        GameplayTags.define(
+                SKIP_VERTICAL_ANIM_ROOT_MOTION.name(),
+                "Root motion that overrides everything leaves the mode's vertical alone",
+                SOURCE);
         GameplayTags.define(DISABLE_LANDING.name(), "Falling does not land while this is held", SOURCE);
     }
 }

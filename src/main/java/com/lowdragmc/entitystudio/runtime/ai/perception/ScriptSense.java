@@ -13,14 +13,13 @@ import com.lowdragmc.entitystudio.runtime.script.EsSenseGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsSenseNodes;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3fc;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>A sense written as a graph</b> — Unreal's {@code UAISense_Blueprint} ({@code AISense_Blueprint.cpp}): an
@@ -47,8 +46,10 @@ public final class ScriptSense extends AISense {
     private final ESAssets assets;
     private CompoundTag payload;
     private ScriptSenseSettings settings;
+
     @Nullable
     private EsScriptRunner runner;
+
     private final List<AIPerceptionComponent> listenerContainer = new ArrayList<>();
     private final List<SenseEvent> unprocessed = new ArrayList<>();
     private int lastEvents;
@@ -161,12 +162,14 @@ public final class ScriptSense extends AISense {
     }
 
     @Nullable
-    private EsSenseNodes.Run run(Class<?> entry, List<SenseEvent> events, @Nullable AIPerceptionComponent listener,
-                                 @Nullable Entity body) {
+    private EsSenseNodes.Run run(
+            Class<?> entry, List<SenseEvent> events, @Nullable AIPerceptionComponent listener, @Nullable Entity body) {
         EsScriptRunner active = runner;
         if (active == null) {
-            WarnOnce.warn("script-sense-unreadable-" + id, "[es] the sense '%s' has no graph that can be read — it"
-                    + " perceives nothing", id);
+            WarnOnce.warn(
+                    "script-sense-unreadable-" + id,
+                    "[es] the sense '%s' has no graph that can be read — it" + " perceives nothing",
+                    id);
             return null;
         }
         List<NodeModel> entries = active.graph().entriesOf(entry);
@@ -217,19 +220,28 @@ public final class ScriptSense extends AISense {
      * @param successfullySensed perceived; off, lost
      */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
-    public void registerStimulus(@Nullable AIPerceptionComponent listener, @Nullable Entity source,
-                                 @ScriptPin(defaultValue = "1") float strength, Vector3fc stimulusLocation,
-                                 Vector3fc receiverLocation, String tag,
-                                 @ScriptPin(defaultValue = "true") boolean successfullySensed) {
+    public void registerStimulus(
+            @Nullable AIPerceptionComponent listener,
+            @Nullable Entity source,
+            @ScriptPin(defaultValue = "1") float strength,
+            Vector3fc stimulusLocation,
+            Vector3fc receiverLocation,
+            String tag,
+            @ScriptPin(defaultValue = "true") boolean successfullySensed) {
         PerceptionListener listening = listener == null || system == null ? null : system.listener(listener);
         if (listening == null || source == null || !listening.hasSense(id)) {
             return;
         }
         Vec3 at = new Vec3(stimulusLocation.x(), stimulusLocation.y(), stimulusLocation.z());
-        Vec3 from = receiverLocation.lengthSquared() == 0f ? listening.location()
+        Vec3 from = receiverLocation.lengthSquared() == 0f
+                ? listening.location()
                 : new Vec3(receiverLocation.x(), receiverLocation.y(), receiverLocation.z());
-        system.registerStimulus(listening, source, successfullySensed ? AIStimulus.sensed(this, strength, at, from, tag)
-                : AIStimulus.failed(this, at, from, tag));
+        system.registerStimulus(
+                listening,
+                source,
+                successfullySensed
+                        ? AIStimulus.sensed(this, strength, at, from, tag)
+                        : AIStimulus.failed(this, at, from, tag));
     }
 
     @Override

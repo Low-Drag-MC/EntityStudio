@@ -22,8 +22,10 @@ public final class BoneAnchor implements FxAnchor {
 
     private final BoneLocator bones;
     private final String bone;
+
     @Nullable
     private final Entity host;
+
     @Nullable
     private final ESObject body;
 

@@ -4,11 +4,10 @@ import com.lowdragmc.lowdraglib2.client.shader.LDLibRenderTypes;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.UISurface;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.util.List;
 import net.minecraft.client.gui.GuiGraphics;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
-
-import java.util.List;
 
 /**
  * <b>How the curve editors draw</b> — lines and shapes whose edges fade out over one screen pixel, so a slope reads as a slope
@@ -28,10 +27,12 @@ public final class CurveDrawing {
     static final int HOVER_COLOR = 0xCCFFFFFF;
     /** A marquee's inside and its edge. */
     static final int MARQUEE_FILL = 0x26FFFFFF;
+
     static final int MARQUEE_BORDER = 0xB3FFFFFF;
 
     /** A mitre longer than this, in widths, is cut: the two segments end square there instead. */
     private static final float MITER_LIMIT = 4f;
+
     private static final float EPSILON = 1e-4f;
 
     // per draw, grown as needed
@@ -43,8 +44,7 @@ public final class CurveDrawing {
     private static float[] offsetY = new float[64];
     private static boolean[] mitred = new boolean[64];
 
-    private CurveDrawing() {
-    }
+    private CurveDrawing() {}
 
     /** One screen pixel, in the units being drawn in. */
     public static float pixel(GUIContext context) {
@@ -62,7 +62,8 @@ public final class CurveDrawing {
         return scale > 0 ? (float) (1 / scale) : 1f;
     }
 
-    // ------------------------------------------------------------------------------------------------------------ lines
+    // ------------------------------------------------------------------------------------------------------------
+    // lines
 
     /** A line {@code width} wide through {@code points}; one thinner than a pixel is a pixel wide and fainter. */
     public static void polyline(GuiGraphics graphics, float pixel, List<Vector2f> points, int color, float width) {
@@ -75,15 +76,16 @@ public final class CurveDrawing {
     }
 
     /** {@link #polyline} from one point to another. */
-    public static void line(GuiGraphics graphics, float pixel, float x1, float y1, float x2, float y2, int color, float width) {
+    public static void line(
+            GuiGraphics graphics, float pixel, float x1, float y1, float x2, float y2, int color, float width) {
         ensure(2);
         int n = append(append(0, x1, y1), x2, y2);
         stroke(graphics, pixel, n, false, color, width);
     }
 
     /** A hollow circle: a line {@code stroke} wide just inside {@code radius}. */
-    public static void ring(GuiGraphics graphics, float pixel, float centerX, float centerY, float radius, int color,
-                            float stroke) {
+    public static void ring(
+            GuiGraphics graphics, float pixel, float centerX, float centerY, float radius, int color, float stroke) {
         int sides = sides(radius, pixel);
         ensure(sides);
         float r = radius - stroke / 2;
@@ -166,17 +168,51 @@ public final class CurveDrawing {
             float x1 = xs[next];
             float y1 = ys[next];
             if (inner > 0) {
-                shapes.quad(x0 + ax * inner, y0 + ay * inner, alpha, x1 + bx * inner, y1 + by * inner, alpha,
-                        x1 - bx * inner, y1 - by * inner, alpha, x0 - ax * inner, y0 - ay * inner, alpha);
+                shapes.quad(
+                        x0 + ax * inner,
+                        y0 + ay * inner,
+                        alpha,
+                        x1 + bx * inner,
+                        y1 + by * inner,
+                        alpha,
+                        x1 - bx * inner,
+                        y1 - by * inner,
+                        alpha,
+                        x0 - ax * inner,
+                        y0 - ay * inner,
+                        alpha);
             }
-            shapes.quad(x0 + ax * outer, y0 + ay * outer, 0, x1 + bx * outer, y1 + by * outer, 0,
-                    x1 + bx * inner, y1 + by * inner, alpha, x0 + ax * inner, y0 + ay * inner, alpha);
-            shapes.quad(x0 - ax * inner, y0 - ay * inner, alpha, x1 - bx * inner, y1 - by * inner, alpha,
-                    x1 - bx * outer, y1 - by * outer, 0, x0 - ax * outer, y0 - ay * outer, 0);
+            shapes.quad(
+                    x0 + ax * outer,
+                    y0 + ay * outer,
+                    0,
+                    x1 + bx * outer,
+                    y1 + by * outer,
+                    0,
+                    x1 + bx * inner,
+                    y1 + by * inner,
+                    alpha,
+                    x0 + ax * inner,
+                    y0 + ay * inner,
+                    alpha);
+            shapes.quad(
+                    x0 - ax * inner,
+                    y0 - ay * inner,
+                    alpha,
+                    x1 - bx * inner,
+                    y1 - by * inner,
+                    alpha,
+                    x1 - bx * outer,
+                    y1 - by * outer,
+                    0,
+                    x0 - ax * outer,
+                    y0 - ay * outer,
+                    0);
         }
     }
 
-    // ------------------------------------------------------------------------------------------------------------ shapes
+    // ------------------------------------------------------------------------------------------------------------
+    // shapes
 
     /** A filled convex polygon through {@code xs, ys}, in either order. */
     public static void polygon(GuiGraphics graphics, float pixel, float[] xs, float[] ys, int color) {
@@ -189,19 +225,38 @@ public final class CurveDrawing {
         float[][] outside = offset(xs, ys, pixel / 2);
         Shapes shapes = new Shapes(graphics, color);
         for (int i = 1; i < n - 1; i++) {
-            shapes.triangle(inside[0][0], inside[1][0], alpha, inside[0][i], inside[1][i], alpha,
-                    inside[0][i + 1], inside[1][i + 1], alpha);
+            shapes.triangle(
+                    inside[0][0],
+                    inside[1][0],
+                    alpha,
+                    inside[0][i],
+                    inside[1][i],
+                    alpha,
+                    inside[0][i + 1],
+                    inside[1][i + 1],
+                    alpha);
         }
         for (int i = 0; i < n; i++) {
             int j = (i + 1) % n;
-            shapes.quad(inside[0][i], inside[1][i], alpha, inside[0][j], inside[1][j], alpha,
-                    outside[0][j], outside[1][j], 0, outside[0][i], outside[1][i], 0);
+            shapes.quad(
+                    inside[0][i],
+                    inside[1][i],
+                    alpha,
+                    inside[0][j],
+                    inside[1][j],
+                    alpha,
+                    outside[0][j],
+                    outside[1][j],
+                    0,
+                    outside[0][i],
+                    outside[1][i],
+                    0);
         }
     }
 
     /** {@link #polygon} in {@code fill}, inside an edge {@code stroke} wide in {@code outline} (none for 0). */
-    public static void polygon(GuiGraphics graphics, float pixel, float[] xs, float[] ys, int fill, int outline,
-                               float stroke) {
+    public static void polygon(
+            GuiGraphics graphics, float pixel, float[] xs, float[] ys, int fill, int outline, float stroke) {
         if (stroke <= 0) {
             polygon(graphics, pixel, xs, ys, fill);
             return;
@@ -226,15 +281,29 @@ public final class CurveDrawing {
         CIRCLE;
 
         /** Filled in {@code fill}, inside an edge {@code stroke} wide in {@code outline} (none for 0). */
-        public void fill(GuiGraphics graphics, float pixel, float centerX, float centerY, float size, int fill, int outline,
-                         float stroke) {
+        public void fill(
+                GuiGraphics graphics,
+                float pixel,
+                float centerX,
+                float centerY,
+                float size,
+                int fill,
+                int outline,
+                float stroke) {
             float[][] corners = corners(pixel, centerX, centerY, size);
             polygon(graphics, pixel, corners[0], corners[1], fill, outline, stroke);
         }
 
         /** A line {@code stroke} wide running round the shape {@code gap} out from it, the same shape. */
-        public void around(GuiGraphics graphics, float pixel, float centerX, float centerY, float size, float gap, int color,
-                           float stroke) {
+        public void around(
+                GuiGraphics graphics,
+                float pixel,
+                float centerX,
+                float centerY,
+                float size,
+                float gap,
+                int color,
+                float stroke) {
             if (this == CIRCLE) {
                 ring(graphics, pixel, centerX, centerY, size / 2 + gap + stroke, color, stroke);
                 return;
@@ -253,12 +322,20 @@ public final class CurveDrawing {
         private float[][] corners(float pixel, float centerX, float centerY, float size) {
             float half = size / 2;
             return switch (this) {
-                case DIAMOND -> new float[][]{{centerX, centerX + half, centerX, centerX - half},
-                        {centerY - half, centerY, centerY + half, centerY}};
-                case SQUARE -> new float[][]{{centerX - half, centerX + half, centerX + half, centerX - half},
-                        {centerY - half, centerY - half, centerY + half, centerY + half}};
-                case TRIANGLE -> new float[][]{{centerX, centerX + half, centerX - half},
-                        {centerY - half, centerY + half, centerY + half}};
+                case DIAMOND ->
+                    new float[][] {
+                        {centerX, centerX + half, centerX, centerX - half},
+                        {centerY - half, centerY, centerY + half, centerY}
+                    };
+                case SQUARE ->
+                    new float[][] {
+                        {centerX - half, centerX + half, centerX + half, centerX - half},
+                        {centerY - half, centerY - half, centerY + half, centerY + half}
+                    };
+                case TRIANGLE ->
+                    new float[][] {
+                        {centerX, centerX + half, centerX - half}, {centerY - half, centerY + half, centerY + half}
+                    };
                 case CIRCLE -> {
                     int sides = sides(half, pixel);
                     float[][] circle = new float[2][sides];
@@ -357,8 +434,19 @@ public final class CurveDrawing {
             this.blue = (color & 0xFF) / 255f;
         }
 
-        void quad(float x0, float y0, float a0, float x1, float y1, float a1, float x2, float y2, float a2,
-                  float x3, float y3, float a3) {
+        void quad(
+                float x0,
+                float y0,
+                float a0,
+                float x1,
+                float y1,
+                float a1,
+                float x2,
+                float y2,
+                float a2,
+                float x3,
+                float y3,
+                float a3) {
             triangle(x0, y0, a0, x1, y1, a1, x2, y2, a2);
             triangle(x0, y0, a0, x2, y2, a2, x3, y3, a3);
         }

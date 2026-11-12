@@ -1,16 +1,15 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Every settings bundle must be registered before a mover asks for one, and the list that does
@@ -32,12 +31,10 @@ class MovementSettingsBootstrapTest {
     void bootstrapRegistersTheBuiltInsAndIsIdempotent() {
         MovementSettingsTypes.bootstrap();
         int after = MovementSettingsTypes.sorted().size();
-        assertFalse(MovementSettingsTypes.bootstrapped().isEmpty(),
-                "bootstrap must register something");
+        assertFalse(MovementSettingsTypes.bootstrapped().isEmpty(), "bootstrap must register something");
 
         MovementSettingsTypes.bootstrap();
-        assertEquals(after, MovementSettingsTypes.sorted().size(),
-                "and running twice must not duplicate");
+        assertEquals(after, MovementSettingsTypes.sorted().size(), "and running twice must not duplicate");
     }
 
     /**
@@ -58,7 +55,7 @@ class MovementSettingsBootstrapTest {
             try {
                 type = Class.forName(className);
             } catch (ClassNotFoundException | ExceptionInInitializerError e) {
-                continue;   // not loadable outside a game; it cannot be a built-in either
+                continue; // not loadable outside a game; it cannot be a built-in either
             }
             for (var field : type.getDeclaredFields()) {
                 if (!MovementSettingsType.class.isAssignableFrom(field.getType())
@@ -68,7 +65,8 @@ class MovementSettingsBootstrapTest {
                 try {
                     field.setAccessible(true);
                     MovementSettingsType<?> declared = (MovementSettingsType<?>) field.get(null);
-                    assertTrue(MovementSettingsTypes.bootstrapped().contains(declared.id()),
+                    assertTrue(
+                            MovementSettingsTypes.bootstrapped().contains(declared.id()),
                             declared.id() + " is declared by " + className + " but "
                                     + "MovementSettingsTypes.bootstrap() does not touch it — a "
                                     + "mover built before that class loads would carry no such "
@@ -84,8 +82,11 @@ class MovementSettingsBootstrapTest {
     private static List<String> declaringClasses() {
         Path root;
         try {
-            root = Path.of(MovementSettingsTypes.class.getProtectionDomain().getCodeSource()
-                    .getLocation().toURI());
+            root = Path.of(MovementSettingsTypes.class
+                    .getProtectionDomain()
+                    .getCodeSource()
+                    .getLocation()
+                    .toURI());
         } catch (Exception e) {
             return List.of();
         }
@@ -96,8 +97,10 @@ class MovementSettingsBootstrapTest {
         List<String> names = new ArrayList<>();
         try (Stream<Path> files = Files.walk(movement)) {
             files.filter(path -> path.toString().endsWith(".class"))
-                    .forEach(path -> names.add(root.relativize(path).toString()
-                            .replace('\\', '.').replace('/', '.')
+                    .forEach(path -> names.add(root.relativize(path)
+                            .toString()
+                            .replace('\\', '.')
+                            .replace('/', '.')
                             .replaceAll("\\.class$", "")));
         } catch (Exception e) {
             return List.of();

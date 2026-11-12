@@ -3,10 +3,9 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
-import org.jetbrains.annotations.Nullable;
-
 import java.io.File;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Which folder of the library a type's files go in.</b>
@@ -28,8 +27,7 @@ public final class ResourceFolders {
     /** {@code Resource.buildBuiltin}'s name for the provider on {@code <assets>/ldlib2/resources/global}. */
     public static final String LIBRARY = "global";
 
-    private ResourceFolders() {
-    }
+    private ResourceFolders() {}
 
     /** Where {@link #folder}'s folders are: beside {@code global}, where LDLib2's own per-effect folders go too. */
     public static File root() {
@@ -39,7 +37,8 @@ public final class ResourceFolders {
     /** The type's provider on the library's own folder, or null for a type built without one. */
     @Nullable
     public static <T> FileResourceProvider<T> library(Resource<T> resource) {
-        for (var providers : resource.getResourceInstance().getBuiltinProviders().values()) {
+        for (var providers :
+                resource.getResourceInstance().getBuiltinProviders().values()) {
             for (var provider : providers) {
                 if (provider instanceof FileResourceProvider<T> files && LIBRARY.equals(files.getName())) {
                     return files;
@@ -91,6 +90,9 @@ public final class ResourceFolders {
     }
 
     private static boolean sameFolder(File a, File b) {
-        return a.getAbsoluteFile().toPath().normalize().equals(b.getAbsoluteFile().toPath().normalize());
+        return a.getAbsoluteFile()
+                .toPath()
+                .normalize()
+                .equals(b.getAbsoluteFile().toPath().normalize());
     }
 }

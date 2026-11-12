@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
-import com.lowdragmc.entitystudio.core.animgraph.control.BoneControlSpace;
 import com.lowdragmc.entitystudio.core.animgraph.control.BoneModificationMode;
 import com.lowdragmc.entitystudio.core.animgraph.control.BoneReference;
 import com.lowdragmc.entitystudio.core.animgraph.control.BoneSpaces;
@@ -36,8 +35,14 @@ public final class ModifyBoneNode extends SkeletalControlNode<ModifyBoneNode.Bou
     private final VectorPin rotation;
     private final VectorPin scale;
 
-    public ModifyBoneNode(Links links, String bone, ModifyBoneSettings settings,
-                          VectorPin translation, VectorPin rotation, VectorPin scale, int stateSlot) {
+    public ModifyBoneNode(
+            Links links,
+            String bone,
+            ModifyBoneSettings settings,
+            VectorPin translation,
+            VectorPin rotation,
+            VectorPin scale,
+            int stateSlot) {
         super(links, stateSlot);
         this.bone = bone;
         this.settings = settings;
@@ -86,8 +91,13 @@ public final class ModifyBoneNode extends SkeletalControlNode<ModifyBoneNode.Bou
     }
 
     @Override
-    protected void evaluateSkeletalControl(AnimGraphInstance instance, Skeleton skeleton, Bound state,
-                                           ModelPose model, LocalPose local, BoneTransforms out) {
+    protected void evaluateSkeletalControl(
+            AnimGraphInstance instance,
+            Skeleton skeleton,
+            Bound state,
+            ModelPose model,
+            LocalPose local,
+            BoneTransforms out) {
         int joint = state.bone.index();
         Matrix4f work = state.work.set(model.matrix(joint));
         Matrix4f rigToWorld = instance.rigToWorld();
@@ -118,7 +128,8 @@ public final class ModifyBoneNode extends SkeletalControlNode<ModifyBoneNode.Bou
                 state.q.set(turn);
             }
             work.translationRotateScale(state.t, state.q, state.s);
-            BoneSpaces.toComponentSpace(rigToWorld, skeleton, model, work, joint, settings.rotationSpace, state.scratch);
+            BoneSpaces.toComponentSpace(
+                    rigToWorld, skeleton, model, work, joint, settings.rotationSpace, state.scratch);
         }
 
         if (settings.translationMode != BoneModificationMode.Ignore) {
@@ -130,7 +141,8 @@ public final class ModifyBoneNode extends SkeletalControlNode<ModifyBoneNode.Bou
             } else {
                 work.setTranslation(state.translation);
             }
-            BoneSpaces.toComponentSpace(rigToWorld, skeleton, model, work, joint, settings.translationSpace, state.scratch);
+            BoneSpaces.toComponentSpace(
+                    rigToWorld, skeleton, model, work, joint, settings.translationSpace, state.scratch);
         }
 
         out.add(joint).set(work);

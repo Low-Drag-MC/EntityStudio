@@ -31,6 +31,7 @@ public final class ColliderAttackSource implements AttackWindow.Source {
     /** The pose a Shape's bone is of; null for a collider on an object, which finds its joint itself. */
     @Nullable
     private final IPoseSource bonePose;
+
     private final Vector3d position = new Vector3d();
     private final PoseFollow follow = new PoseFollow();
     private final Matrix4f rig = new Matrix4f();
@@ -49,7 +50,8 @@ public final class ColliderAttackSource implements AttackWindow.Source {
     }
 
     /** The same, with the pose the bone is of — so its sweep can follow that pose. */
-    public ColliderAttackSource(ColliderComponent collider, String window, String bone, @Nullable IPoseSource bonePose) {
+    public ColliderAttackSource(
+            ColliderComponent collider, String window, String bone, @Nullable IPoseSource bonePose) {
         this.collider = collider;
         this.window = window;
         this.bone = bone == null ? "" : bone;
@@ -136,14 +138,19 @@ public final class ColliderAttackSource implements AttackWindow.Source {
      */
     private void explainAbsence() {
         ESObject owner = collider.owner();
-        if (owner == null || !owner.transform().isBoundToJoint() || owner.transform().isDrivenByPose()) {
+        if (owner == null
+                || !owner.transform().isBoundToJoint()
+                || owner.transform().isDrivenByPose()) {
             return;
         }
-        WarnOnce.warn("attack-unposed-" + owner.name() + "-" + window,
+        WarnOnce.warn(
+                "attack-unposed-" + owner.name() + "-" + window,
                 "attack window '{}' swings the collider on '{}', a joint nothing is posing here, "
                         + "so it is out of the world and cannot hit. On a server this means the "
                         + "animation blueprint's Server Pose Evaluation is Never; it needs to be "
-                        + "While Montage Playing.", window, owner.name());
+                        + "While Montage Playing.",
+                window,
+                owner.name());
     }
 
     @Override

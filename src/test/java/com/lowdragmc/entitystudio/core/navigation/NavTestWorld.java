@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.core.navigation;
 
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -15,10 +14,12 @@ final class NavTestWorld implements NavSectionSource {
     static final long STONE = NavBlockInfo.of(NavBlockInfo.SOLID, 16, 0) | NavBlockInfo.COLLIDES | NavBlockInfo.FULL;
     static final long FENCE = NavBlockInfo.of(NavBlockInfo.FENCE, 24, 0) | NavBlockInfo.COLLIDES;
     static final long LADDER = NavBlockInfo.of(NavBlockInfo.CLIMBABLE, 16, 0) | NavBlockInfo.COLLIDES;
-    static final long LAVA = NavBlockInfo.withDanger(NavBlockInfo.withFluid(
-            NavBlockInfo.of(NavBlockInfo.BURNING, 0, 0), NavBlockInfo.FLUID_LAVA, 14), NavBlockInfo.DANGER_FIRE);
-    static final long WATER = NavBlockInfo.withDanger(NavBlockInfo.withFluid(
-            NavBlockInfo.of(NavBlockInfo.PLANT, 0, 0), NavBlockInfo.FLUID_WATER, 14), NavBlockInfo.DANGER_WATER);
+    static final long LAVA = NavBlockInfo.withDanger(
+            NavBlockInfo.withFluid(NavBlockInfo.of(NavBlockInfo.BURNING, 0, 0), NavBlockInfo.FLUID_LAVA, 14),
+            NavBlockInfo.DANGER_FIRE);
+    static final long WATER = NavBlockInfo.withDanger(
+            NavBlockInfo.withFluid(NavBlockInfo.of(NavBlockInfo.PLANT, 0, 0), NavBlockInfo.FLUID_WATER, 14),
+            NavBlockInfo.DANGER_WATER);
     static final long CACTUS = NavBlockInfo.withDanger(
             NavBlockInfo.of(NavBlockInfo.DAMAGING, 15, 0) | NavBlockInfo.COLLIDES, NavBlockInfo.DANGER_OTHER);
     static final long BOTTOM_SLAB = NavBlockInfo.of(NavBlockInfo.SOLID, 8, 0) | NavBlockInfo.COLLIDES;
@@ -35,6 +36,7 @@ final class NavTestWorld implements NavSectionSource {
      * known to be, as a level's are. Unset, nobody knows what is below −2 or above 3.
      */
     int worldMinSy = Integer.MIN_VALUE;
+
     int worldMaxSy = Integer.MAX_VALUE;
     NavEntryProfiles profiles = NavEntryProfiles.flatOnly();
     /** Moved on by every change, as the level's clock is: what was worked out against a section knows it changed. */
@@ -43,11 +45,13 @@ final class NavTestWorld implements NavSectionSource {
     NavRegionHierarchy hierarchy;
     /** The section height every chunk's sky starts at ({@link #sky}); unset, no chunk's is known. */
     int skyFromSy = Integer.MAX_VALUE;
+
     long skyVersion = 1;
     /** The modifiers laid over the sections built ({@link #modify}). */
     final List<NavModifier> modifiers = new ArrayList<>();
     /** The links, numbered by their place here from 1 ({@link #link}). */
     final List<NavLink> links = new ArrayList<>();
+
     NavLinkSet linkSet = NavLinkSet.EMPTY;
 
     @Override
@@ -210,8 +214,15 @@ final class NavTestWorld implements NavSectionSource {
                     touching.add(modifier);
                 }
             }
-            section = builder.build(sx, sy, sz, version, 0, profiles,
-                    (x, y, z) -> info((sx << 4) + x, (sy << 4) + y, (sz << 4) + z), NavModifier.sorted(touching));
+            section = builder.build(
+                    sx,
+                    sy,
+                    sz,
+                    version,
+                    0,
+                    profiles,
+                    (x, y, z) -> info((sx << 4) + x, (sy << 4) + y, (sz << 4) + z),
+                    NavModifier.sorted(touching));
             built.put(key, section);
         }
         return section;

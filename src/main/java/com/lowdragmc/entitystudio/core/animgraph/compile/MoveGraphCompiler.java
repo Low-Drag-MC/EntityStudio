@@ -8,14 +8,13 @@ import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphResult;
 import com.lowdragmc.entitystudio.core.movement.layered.FinishVelocity;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Turns an authored movement graph into something the solver can run</b> — IR in, a
@@ -57,12 +56,10 @@ import java.util.UUID;
 public final class MoveGraphCompiler {
 
     /** What an author fills in beside the graph — the asset's Basic Settings. */
-    public record Settings(MoveMixMode mixMode, int priority, float defaultDuration,
-                           FinishVelocity finish, String[] modes) {
-    }
+    public record Settings(
+            MoveMixMode mixMode, int priority, float defaultDuration, FinishVelocity finish, String[] modes) {}
 
-    private MoveGraphCompiler() {
-    }
+    private MoveGraphCompiler() {}
 
     /**
      * <b>Compiles a graph that carries its own settings</b> — the ordinary path, and the one an
@@ -74,8 +71,8 @@ public final class MoveGraphCompiler {
      * actually asks for, so a graph naming one mode declares one mode.
      */
     @Nullable
-    public static CompiledMoveGraph compile(String ref, IRGraph graph, ParameterTable table,
-                                            int stateVariables, CompileReport report) {
+    public static CompiledMoveGraph compile(
+            String ref, IRGraph graph, ParameterTable table, int stateVariables, CompileReport report) {
         IRNode proposed = single(graph, NodeTypeIds.MOVE_PROPOSED, "Proposed Move", report);
         if (proposed == null) {
             return null;
@@ -96,17 +93,19 @@ public final class MoveGraphCompiler {
         FinishVelocity finish = new FinishVelocity();
         String finishMode = proposed.stringOption("finishMode", FinishVelocity.Mode.MAINTAIN.name());
         if (FinishVelocity.Mode.SET.name().equals(finishMode)) {
-            finish.settleAt(proposed.floatOption("finishX", 0f),
-                    proposed.floatOption("finishY", 0f), proposed.floatOption("finishZ", 0f));
+            finish.settleAt(
+                    proposed.floatOption("finishX", 0f),
+                    proposed.floatOption("finishY", 0f),
+                    proposed.floatOption("finishZ", 0f));
         } else if (FinishVelocity.Mode.CLAMP.name().equals(finishMode)) {
             finish.clampTo(proposed.floatOption("finishClamp", 0f));
         }
         // the modes it declares are the ones it asks for: a list beside the graph would be a second
         // place to keep in step, and the only consumer is the check that the name is one of them
         String mode = proposed.stringOption("mode", "");
-        String[] modes = mode.isEmpty() ? new String[0] : new String[]{mode};
-        return new Settings(mixMode, proposed.intOption("priority", 0),
-                proposed.floatOption("duration", 0f), finish, modes);
+        String[] modes = mode.isEmpty() ? new String[0] : new String[] {mode};
+        return new Settings(
+                mixMode, proposed.intOption("priority", 0), proposed.floatOption("duration", 0f), finish, modes);
     }
 
     /**
@@ -115,16 +114,19 @@ public final class MoveGraphCompiler {
      * @return the compiled graph, or null when {@code report} has errors in it
      */
     @Nullable
-    public static CompiledMoveGraph compile(String ref, IRGraph graph, ParameterTable table,
-                                            int stateVariables, Settings settings,
-                                            CompileReport report) {
+    public static CompiledMoveGraph compile(
+            String ref,
+            IRGraph graph,
+            ParameterTable table,
+            int stateVariables,
+            Settings settings,
+            CompileReport report) {
         int firstStateVariable = table.variableCount() - stateVariables;
         if (firstStateVariable < 0) {
             report.error(null, "a movement graph cannot have more state than variables");
             return null;
         }
-        int parameterSlots = stateVariables == 0 ? table.slotCount()
-                : table.slotOf(firstStateVariable);
+        int parameterSlots = stateVariables == 0 ? table.slotCount() : table.slotOf(firstStateVariable);
         int stateSlots = table.slotCount() - parameterSlots;
 
         checkStateWrites(graph, table, firstStateVariable, report);
@@ -132,13 +134,12 @@ public final class MoveGraphCompiler {
             return null;
         }
 
-        var generateProgram = compileGenerate(graph, table, firstStateVariable, parameterSlots,
-                stateSlots, settings, report);
+        var generateProgram =
+                compileGenerate(graph, table, firstStateVariable, parameterSlots, stateSlots, settings, report);
         if (generateProgram == null) {
             return null;
         }
-        var startProgram = compileStart(graph, table, firstStateVariable, parameterSlots,
-                stateSlots, report);
+        var startProgram = compileStart(graph, table, firstStateVariable, parameterSlots, stateSlots, report);
         var finishedProgram = compileFinished(graph, table, report);
         if (report.hasErrors()) {
             return null;
@@ -155,21 +156,35 @@ public final class MoveGraphCompiler {
         // the parameter half of the table, by name — what a caller queueing this graph may fill in
         List<CompiledMoveGraph.Parameter> exposed = new ArrayList<>(firstStateVariable);
         for (int variable = 0; variable < firstStateVariable; variable++) {
-            exposed.add(new CompiledMoveGraph.Parameter(table.name(variable), table.type(variable),
-                    table.slotOf(variable)));
+            exposed.add(new CompiledMoveGraph.Parameter(
+                    table.name(variable), table.type(variable), table.slotOf(variable)));
         }
-        return new CompiledMoveGraph(ref, generateProgram, startProgram, finishedProgram,
-                settings.modes(), defaults, defaultState,
-                settings.mixMode(), settings.priority(), settings.defaultDuration(),
-                settings.finish(), exposed);
+        return new CompiledMoveGraph(
+                ref,
+                generateProgram,
+                startProgram,
+                finishedProgram,
+                settings.modes(),
+                defaults,
+                defaultState,
+                settings.mixMode(),
+                settings.priority(),
+                settings.defaultDuration(),
+                settings.finish(),
+                exposed);
     }
 
     // ---- Generate Move ----
 
     @Nullable
     private static com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram compileGenerate(
-            IRGraph graph, ParameterTable table, int firstStateVariable, int parameterSlots,
-            int stateSlots, Settings settings, CompileReport report) {
+            IRGraph graph,
+            ParameterTable table,
+            int firstStateVariable,
+            int parameterSlots,
+            int stateSlots,
+            Settings settings,
+            CompileReport report) {
         GraphIndex index = new GraphIndex(graph, report);
         IRNode proposed = single(graph, NodeTypeIds.MOVE_PROPOSED, "Proposed Move", report);
         if (proposed == null) {
@@ -188,13 +203,13 @@ public final class MoveGraphCompiler {
         roots.add(root(index, compiler, proposed, "contributed", MoveGraphResult.CONTRIBUTED, 1, 1f, report));
         // the mode is an option rather than a pin: it names one of a fixed authored list, and a
         // number arriving on a wire could not be checked against that list at compile time
-        roots.add(new ExprCompiler.BlockRoot(MoveGraphResult.MODE, 1, null, null,
-                modeIndex(proposed, settings, report)));
+        roots.add(
+                new ExprCompiler.BlockRoot(MoveGraphResult.MODE, 1, null, null, modeIndex(proposed, settings, report)));
 
         warnIfTheTurnIsDiscarded(index, proposed, settings, report);
 
-        addStateRoots(roots, index, compiler, graph, table, firstStateVariable, parameterSlots,
-                MoveGraphResult.SIZE, report);
+        addStateRoots(
+                roots, index, compiler, graph, table, firstStateVariable, parameterSlots, MoveGraphResult.SIZE, report);
 
         var result = compiler.compileBlock(roots, MoveGraphResult.SIZE + stateSlots);
         return result == null ? null : result.program();
@@ -204,8 +219,12 @@ public final class MoveGraphCompiler {
 
     @Nullable
     private static com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram compileStart(
-            IRGraph graph, ParameterTable table, int firstStateVariable, int parameterSlots,
-            int stateSlots, CompileReport report) {
+            IRGraph graph,
+            ParameterTable table,
+            int firstStateVariable,
+            int parameterSlots,
+            int stateSlots,
+            CompileReport report) {
         if (stateSlots == 0 || !has(graph, NodeTypeIds.MOVE_INITIAL_STATE)) {
             // nothing to initialise, or nobody said anything about it: the activation starts at the
             // variables' own declared defaults, which CompiledMoveGraph fills in for a null program
@@ -228,12 +247,25 @@ public final class MoveGraphCompiler {
                 // started at (1,1,1). It agreed with `defaultState` only while the graph had no
                 // Initial State node at all, because that path is per slot; adding one for ANY
                 // variable moved every other vector onto this branch and changed it silently.
-                roots.add(new ExprCompiler.BlockRoot(slot, width, null, null,
-                        table.defaultValue(variable), declaredDefaults(table, variable, width)));
+                roots.add(new ExprCompiler.BlockRoot(
+                        slot,
+                        width,
+                        null,
+                        null,
+                        table.defaultValue(variable),
+                        declaredDefaults(table, variable, width)));
                 continue;
             }
-            roots.add(root(index, compiler, initial, "value", slot, width,
-                    table.defaultValue(variable), declaredDefaults(table, variable, width), report));
+            roots.add(root(
+                    index,
+                    compiler,
+                    initial,
+                    "value",
+                    slot,
+                    width,
+                    table.defaultValue(variable),
+                    declaredDefaults(table, variable, width),
+                    report));
         }
         var result = compiler.compileBlock(roots, stateSlots);
         return result == null ? null : result.program();
@@ -260,19 +292,20 @@ public final class MoveGraphCompiler {
      * <p>A warning rather than an error: it is a legitimate thing to leave wired while trying mix
      * modes out, and refusing to compile would be worse than saying so.
      */
-    private static void warnIfTheTurnIsDiscarded(GraphIndex index, IRNode proposed,
-                                                 Settings settings, CompileReport report) {
-        if (settings.mixMode().overridesEverything()
-                || settings.mixMode() == MoveMixMode.ADDITIVE_VELOCITY) {
+    private static void warnIfTheTurnIsDiscarded(
+            GraphIndex index, IRNode proposed, Settings settings, CompileReport report) {
+        if (settings.mixMode().overridesEverything() || settings.mixMode() == MoveMixMode.ADDITIVE_VELOCITY) {
             return;
         }
-        for (String turn : new String[]{"yaw", "pitch", "roll"}) {
+        for (String turn : new String[] {"yaw", "pitch", "roll"}) {
             boolean wired = index.singleIncoming(proposed.id(), turn, report) != null;
             if (wired || proposed.floatOption("pin." + turn, 0f) != 0f) {
-                report.warning(proposed.id(), "this graph sets " + turn + " on its proposal, but its "
-                        + "mix mode is " + settings.mixMode() + ", which replaces the velocity and "
-                        + "leaves the turn to the movement mode — so the number is discarded. Use "
-                        + "Override All to turn the body.");
+                report.warning(
+                        proposed.id(),
+                        "this graph sets " + turn + " on its proposal, but its "
+                                + "mix mode is " + settings.mixMode() + ", which replaces the velocity and "
+                                + "leaves the turn to the movement mode — so the number is discarded. Use "
+                                + "Override All to turn the body.");
                 return;
             }
         }
@@ -293,7 +326,7 @@ public final class MoveGraphCompiler {
     private static com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram compileFinished(
             IRGraph graph, ParameterTable table, CompileReport report) {
         if (!has(graph, NodeTypeIds.RESULT)) {
-            return null;   // no Is Finished node: the duration decides, which is the ordinary rule
+            return null; // no Is Finished node: the duration decides, which is the ordinary rule
         }
         GraphIndex index = new GraphIndex(graph, report);
         IRNode result = single(graph, NodeTypeIds.RESULT, "Is Finished", report);
@@ -302,7 +335,7 @@ public final class MoveGraphCompiler {
         }
         IRWire wire = index.singleIncoming(result.id(), "in", report);
         if (wire == null) {
-            return null;   // nothing wired: the duration decides, which is the ordinary rule
+            return null; // nothing wired: the duration decides, which is the ordinary rule
         }
         IRNode source = index.byId.get(wire.fromNode());
         if (source == null) {
@@ -320,10 +353,16 @@ public final class MoveGraphCompiler {
      * One root per state variable, in slot order — see the class note on why a variable nobody sets
      * still gets one.
      */
-    private static void addStateRoots(List<ExprCompiler.BlockRoot> roots, GraphIndex index,
-                                      ExprCompiler compiler, IRGraph graph, ParameterTable table,
-                                      int firstStateVariable, int parameterSlots, int blockOffset,
-                                      CompileReport report) {
+    private static void addStateRoots(
+            List<ExprCompiler.BlockRoot> roots,
+            GraphIndex index,
+            ExprCompiler compiler,
+            IRGraph graph,
+            ParameterTable table,
+            int firstStateVariable,
+            int parameterSlots,
+            int blockOffset,
+            CompileReport report) {
         for (int variable = firstStateVariable; variable < table.variableCount(); variable++) {
             String name = table.name(variable);
             int slot = blockOffset + table.slotOf(variable) - parameterSlots;
@@ -331,9 +370,12 @@ public final class MoveGraphCompiler {
             IRNode setter = nodeFor(graph, NodeTypeIds.MOVE_SET_STATE, name);
             if (setter == null) {
                 // unchanged: a read of itself, which is what "nobody set it" has to mean
-                roots.add(new ExprCompiler.BlockRoot(slot, width,
+                roots.add(new ExprCompiler.BlockRoot(
+                        slot,
+                        width,
                         new IRNode(UUID.randomUUID(), NodeTypeIds.VAR_GET, Map.of("var", name)),
-                        null, 0f));
+                        null,
+                        0f));
                 continue;
             }
             roots.add(root(index, compiler, setter, "value", slot, width, 0f, report));
@@ -358,13 +400,13 @@ public final class MoveGraphCompiler {
      * <p>Both read on screen as "I set it and nothing happened", which is the hardest kind of
      * nothing to chase.
      */
-    private static void checkStateWrites(IRGraph graph, ParameterTable table,
-                                         int firstStateVariable, CompileReport report) {
+    private static void checkStateWrites(
+            IRGraph graph, ParameterTable table, int firstStateVariable, CompileReport report) {
         List<String> declared = new ArrayList<>();
         for (int variable = firstStateVariable; variable < table.variableCount(); variable++) {
             declared.add(table.name(variable));
         }
-        for (String typeId : new String[]{NodeTypeIds.MOVE_SET_STATE, NodeTypeIds.MOVE_INITIAL_STATE}) {
+        for (String typeId : new String[] {NodeTypeIds.MOVE_SET_STATE, NodeTypeIds.MOVE_INITIAL_STATE}) {
             String label = NodeTypeIds.MOVE_SET_STATE.equals(typeId) ? "Set State" : "Initial State";
             Set<String> seen = new HashSet<>();
             for (IRNode node : graph.nodes()) {
@@ -373,11 +415,15 @@ public final class MoveGraphCompiler {
                 }
                 String name = node.stringOption("var", "");
                 if (!declared.contains(name)) {
-                    report.error(node.id(), "this " + label + " writes '" + name
-                            + "', which this graph does not declare. Its state variables: " + declared);
+                    report.error(
+                            node.id(),
+                            "this " + label + " writes '" + name
+                                    + "', which this graph does not declare. Its state variables: " + declared);
                 } else if (!seen.add(name)) {
-                    report.error(node.id(), "'" + name + "' is written by more than one "
-                            + label + " node, and only one of them could take effect");
+                    report.error(
+                            node.id(),
+                            "'" + name + "' is written by more than one " + label
+                                    + " node, and only one of them could take effect");
                 }
             }
         }
@@ -402,9 +448,15 @@ public final class MoveGraphCompiler {
      * Yaw, and an author should not have to wire a constant node to say so. {@code fallback} is what
      * a pin that was never even typed into means.
      */
-    private static ExprCompiler.BlockRoot root(GraphIndex index, ExprCompiler compiler, IRNode into,
-                                               String port, int slot, int width, float fallback,
-                                               CompileReport report) {
+    private static ExprCompiler.BlockRoot root(
+            GraphIndex index,
+            ExprCompiler compiler,
+            IRNode into,
+            String port,
+            int slot,
+            int width,
+            float fallback,
+            CompileReport report) {
         return root(index, compiler, into, port, slot, width, fallback, null, report);
     }
 
@@ -412,9 +464,16 @@ public final class MoveGraphCompiler {
      * @param fallbacks per-component fallbacks for a wide slot, or null to broadcast
      *                  {@code fallback} — see {@link ExprCompiler.BlockRoot}
      */
-    private static ExprCompiler.BlockRoot root(GraphIndex index, ExprCompiler compiler, IRNode into,
-                                               String port, int slot, int width, float fallback,
-                                               float @Nullable [] fallbacks, CompileReport report) {
+    private static ExprCompiler.BlockRoot root(
+            GraphIndex index,
+            ExprCompiler compiler,
+            IRNode into,
+            String port,
+            int slot,
+            int width,
+            float fallback,
+            float @Nullable [] fallbacks,
+            CompileReport report) {
         IRWire wire = index.singleIncoming(into.id(), port, report);
         if (wire == null) {
             // ⚠️⚠️ A WIDE pin carries no constant — there is no box on it for an author to type
@@ -424,8 +483,7 @@ public final class MoveGraphCompiler {
             if (width > 1) {
                 return new ExprCompiler.BlockRoot(slot, width, null, null, fallback, fallbacks);
             }
-            return new ExprCompiler.BlockRoot(slot, width, null, null,
-                    into.floatOption("pin." + port, fallback));
+            return new ExprCompiler.BlockRoot(slot, width, null, null, into.floatOption("pin." + port, fallback));
         }
         IRNode source = index.byId.get(wire.fromNode());
         if (source == null) {
@@ -446,8 +504,9 @@ public final class MoveGraphCompiler {
                 return i;
             }
         }
-        report.error(proposed.id(), "this graph asks for the movement mode '" + mode
-                + "', which is not one of the modes it declares");
+        report.error(
+                proposed.id(),
+                "this graph asks for the movement mode '" + mode + "', which is not one of the modes it declares");
         return -1f;
     }
 

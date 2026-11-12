@@ -12,6 +12,13 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
@@ -23,14 +30,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.IdentityHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
 
 /**
  * <b>A boss bar on the screens of those who see this body</b> — Minecraft's own, the wither's and the ender dragon's
@@ -115,7 +114,9 @@ public class BossBarComponent extends ESComponent {
 
     /** How far the bar reaches in blocks, when its audience is those within a radius. */
     @Configurable(name = "es.boss_bar.radius", tips = "es.boss_bar.radius.tips")
-    @ConfigNumber(range = {1f, 512f}, wheel = 8f)
+    @ConfigNumber(
+            range = {1f, 512f},
+            wheel = 8f)
     @ScriptProperty(getter = "radius", setter = "setRadius")
     private float radius = 32f;
 
@@ -125,6 +126,7 @@ public class BossBarComponent extends ESComponent {
     /** The bar, on the server, from the first refresh after it is switched on until it is switched off. */
     @Nullable
     private transient ServerBossEvent bar;
+
     private transient boolean visible = true;
     /**
      * Who a script added, seen besides the audience until taken off — by who they are rather than by the player object, as
@@ -223,8 +225,7 @@ public class BossBarComponent extends ESComponent {
                     }
                 }
             }
-            case SCRIPT -> {
-            }
+            case SCRIPT -> {}
         }
         for (ServerPlayer player : List.copyOf(shown.getPlayers())) {
             if (!wanted.contains(player)) {
@@ -245,10 +246,13 @@ public class BossBarComponent extends ESComponent {
      */
     private float progressOf(Entity host) {
         AbilitySystemComponent system = AbilitySystems.of(host);
-        if (system != null && system.attributes().has(progressAttribute.id()) && system.attributes().has(maxAttribute.id())) {
+        if (system != null
+                && system.attributes().has(progressAttribute.id())
+                && system.attributes().has(maxAttribute.id())) {
             return fraction(system.attribute(progressAttribute.id()), system.attribute(maxAttribute.id()));
         }
-        if (host instanceof LivingEntity living && AttributeSets.HEALTH.equals(progressAttribute.id())
+        if (host instanceof LivingEntity living
+                && AttributeSets.HEALTH.equals(progressAttribute.id())
                 && AttributeSets.MAX_HEALTH.equals(maxAttribute.id())) {
             return fraction(living.getHealth(), living.getMaxHealth());
         }

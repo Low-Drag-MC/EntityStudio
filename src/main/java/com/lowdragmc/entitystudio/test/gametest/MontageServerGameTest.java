@@ -1,31 +1,30 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
-import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.montage.Montage;
-import com.lowdragmc.entitystudio.core.montage.MontageBlend;
-import com.lowdragmc.entitystudio.core.montage.MontageSection;
-import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import net.minecraft.gametest.framework.GameTest;
-import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.tick;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageBlend;
+import com.lowdragmc.entitystudio.core.montage.MontageSection;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A montage on a server that has <b>no graph and no frame</b> (doc 24 §4.5–4.6): the tick advances
@@ -52,9 +51,12 @@ public class MontageServerGameTest {
      * asset.
      */
     private static Montage montageWithWindow(Clip clip) {
-        return ESGameTestHelpers.montageOf(clip.name() + "_montage", clip,
+        return ESGameTestHelpers.montageOf(
+                clip.name() + "_montage",
+                clip,
                 List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 0.5f)),
-                new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""), true,
+                new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""),
+                true,
                 NotifyEvent.state(1, 0.2f, 0.2f, 0, new MontageNotifyWindow("DamageWindow")));
     }
 
@@ -68,16 +70,21 @@ public class MontageServerGameTest {
             return root;
         });
         var component = instance.root().getComponent(AnimationBlueprintComponent.class);
-        PrefabInstance.in(clipLibrary(ref -> lunge.name().equals(ref) ? lunge : null, ref -> null,
+        PrefabInstance.in(clipLibrary(
+                        ref -> lunge.name().equals(ref) ? lunge : null,
+                        ref -> null,
                         ref -> MONTAGE_REF.equals(ref) ? montage : null))
-                .host(pig).controlledBy(() -> true).adopt(instance.root());
+                .host(pig)
+                .controlledBy(() -> true)
+                .adopt(instance.root());
         assertTrue(helper, "no blueprint, so no graph: the server's shape", component.instance() == null);
         return component;
     }
 
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void withNoGraphAndNoFrameTheTickAdvancesAMontageFiresItsWindowAndMovesTheBody(GameTestHelper helper) {
+    public static void withNoGraphAndNoFrameTheTickAdvancesAMontageFiresItsWindowAndMovesTheBody(
+            GameTestHelper helper) {
         Clip lunge = lunge();
         Montage montage = montageWithWindow(lunge);
         var component = onAServerPig(helper, lunge, montage);
@@ -98,21 +105,24 @@ public class MontageServerGameTest {
         int[] ticks = {0};
         component.montages().addListener(new com.lowdragmc.entitystudio.core.montage.MontageListener() {
             @Override
-            public void onMontageNotifyBegin(int instanceId, String notifyName, com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+            public void onMontageNotifyBegin(
+                    int instanceId, String notifyName, com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
                 heard.add("begin:" + notifyName);
                 firedAt.add(component.montages().position(montage));
                 firedOnTick.add(ticks[0]);
             }
 
             @Override
-            public void onMontageNotifyEnd(int instanceId, String notifyName, com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+            public void onMontageNotifyEnd(
+                    int instanceId, String notifyName, com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
                 heard.add("end:" + notifyName);
                 firedAt.add(component.montages().position(montage));
                 firedOnTick.add(ticks[0]);
             }
 
             @Override
-            public void onMontageSectionChanged(com.lowdragmc.entitystudio.core.montage.MontageInstance instance, String section, boolean looped) {
+            public void onMontageSectionChanged(
+                    com.lowdragmc.entitystudio.core.montage.MontageInstance instance, String section, boolean looped) {
                 heard.add("section:" + section);
             }
 
@@ -129,27 +139,51 @@ public class MontageServerGameTest {
             ticks[0]++;
             tick(pig);
         }
-        assertEq(helper, "four ticks: a fifth of a second", 0.2f, component.montages().position(montage), 1e-4f);
-        assertEq(helper, "the window opened on the tick that reached it, through its handler, with no graph anywhere",
-                List.of("begin:DamageWindow"), heard);
-        assertEq(helper, "and on the fourth tick — the one that reached 0.2 s — not a later one: " + firedOnTick,
-                4, firedOnTick.getFirst());
+        assertEq(
+                helper,
+                "four ticks: a fifth of a second",
+                0.2f,
+                component.montages().position(montage),
+                1e-4f);
+        assertEq(
+                helper,
+                "the window opened on the tick that reached it, through its handler, with no graph anywhere",
+                List.of("begin:DamageWindow"),
+                heard);
+        assertEq(
+                helper,
+                "and on the fourth tick — the one that reached 0.2 s — not a later one: " + firedOnTick,
+                4,
+                firedOnTick.getFirst());
         for (int i = 0; i < 4; i++) {
             ticks[0]++;
             tick(pig);
         }
-        assertEq(helper, "and closed on the tick that reached its end",
-                List.of("begin:DamageWindow", "end:DamageWindow"), heard);
-        assertEq(helper, "at the far side of the 0.2 s window it was authored with: " + firedAt,
-                0.4f, firedAt.get(1), 1e-4f);
+        assertEq(
+                helper,
+                "and closed on the tick that reached its end",
+                List.of("begin:DamageWindow", "end:DamageWindow"),
+                heard);
+        assertEq(
+                helper,
+                "at the far side of the 0.2 s window it was authored with: " + firedAt,
+                0.4f,
+                firedAt.get(1),
+                1e-4f);
         assertEq(helper, "on the eighth tick: " + firedOnTick, 8, firedOnTick.get(1));
-        assertEq(helper, "meanwhile the body lunged: 0.4 s of four blocks a second, through the tree",
-                1.6f, owner.transform().localPosition().x - x0, 0.05f);
+        assertEq(
+                helper,
+                "meanwhile the body lunged: 0.4 s of four blocks a second, through the tree",
+                1.6f,
+                owner.transform().localPosition().x - x0,
+                0.05f);
         for (int i = 0; i < 12; i++) {
-            ticks[0]++;   // kept counting: a notify firing in here must not be reported as tick 8
+            ticks[0]++; // kept counting: a notify firing in here must not be reported as tick 8
             tick(pig);
         }
-        assertTrue(helper, "section B, then the blend-out ran the montage to its end: " + heard,
+        assertTrue(
+                helper,
+                "section B, then the blend-out ran the montage to its end: " + heard,
                 heard.contains("section:B") && heard.getLast().equals("ended:false"));
         assertTrue(helper, "and it is gone", component.montages().instances().isEmpty());
         assertEq(helper, "the whole lunge", 4f, owner.transform().localPosition().x - x0, 0.05f);
@@ -171,10 +205,10 @@ public class MontageServerGameTest {
         var component = onAServerPig(helper, swing, montage);
         var owner = component.owner();
         var pig = owner.tree().host();
-        component.setSkeletonRef("rig");   // the test library answers every skeleton reference
+        component.setSkeletonRef("rig"); // the test library answers every skeleton reference
         ESObject hand = new ESObject("hand");
         owner.addChild(hand);
-        component.setBones(new ESObject[]{null, hand, null});   // joint 1 is the spine
+        component.setBones(new ESObject[] {null, hand, null}); // joint 1 is the spine
         float restX = hand.transform().worldPosition().x - owner.transform().worldPosition().x;
 
         // the default: montages advance, nothing is posed
@@ -183,33 +217,56 @@ public class MontageServerGameTest {
         for (int i = 0; i < 4; i++) {
             tick(pig);
         }
-        assertTrue(helper, "Never: the server advanced the montage but posed nothing",
+        assertTrue(
+                helper,
+                "Never: the server advanced the montage but posed nothing",
                 component.modelPose() == null && component.serverPoseJointCount() == -1);
-        assertEq(helper, "and the hand is where its own transform puts it",
-                restX, hand.transform().worldPosition().x - owner.transform().worldPosition().x, 1e-4f);
+        assertEq(
+                helper,
+                "and the hand is where its own transform puts it",
+                restX,
+                hand.transform().worldPosition().x - owner.transform().worldPosition().x,
+                1e-4f);
 
         // the switch: from the next tick on, the montage's pose is real on the server
         component.setServerPoseEvaluation(ServerPoseEvaluation.WHILE_MONTAGE_PLAYING);
         tick(pig);
-        assertEq(helper, "While Montage Playing: a pose over the test rig's three joints",
-                3, component.serverPoseJointCount());
+        assertEq(
+                helper,
+                "While Montage Playing: a pose over the test rig's three joints",
+                3,
+                component.serverPoseJointCount());
         var pose = component.modelPose();
         assertTrue(helper, "the model pose is there", pose != null);
-        assertEq(helper, "and the spine is where the clip holds it, in model space",
-                2f, pose.matrix(1).getTranslation(new org.joml.Vector3f()).x, 1e-4f);
-        assertTrue(helper, "so the hand bound to it moved with it: "
-                        + (hand.transform().worldPosition().x - owner.transform().worldPosition().x),
+        assertEq(
+                helper,
+                "and the spine is where the clip holds it, in model space",
+                2f,
+                pose.matrix(1).getTranslation(new org.joml.Vector3f()).x,
+                1e-4f);
+        assertTrue(
+                helper,
+                "so the hand bound to it moved with it: "
+                        + (hand.transform().worldPosition().x
+                                - owner.transform().worldPosition().x),
                 hand.transform().worldPosition().x - owner.transform().worldPosition().x > restX + 0.5f);
 
         // over: the bones are handed back
         for (int i = 0; i < 30; i++) {
             tick(pig);
         }
-        assertTrue(helper, "the montage is gone", component.montages().instances().isEmpty());
-        assertTrue(helper, "and with it the pose",
+        assertTrue(
+                helper, "the montage is gone", component.montages().instances().isEmpty());
+        assertTrue(
+                helper,
+                "and with it the pose",
                 component.modelPose() == null && component.serverPoseJointCount() == -1);
-        assertEq(helper, "the hand is back on its own transform",
-                restX, hand.transform().worldPosition().x - owner.transform().worldPosition().x, 1e-4f);
+        assertEq(
+                helper,
+                "the hand is back on its own transform",
+                restX,
+                hand.transform().worldPosition().x - owner.transform().worldPosition().x,
+                1e-4f);
         helper.succeed();
     }
 }

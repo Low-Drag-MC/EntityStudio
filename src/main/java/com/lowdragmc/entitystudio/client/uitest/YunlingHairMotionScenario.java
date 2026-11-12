@@ -11,16 +11,15 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import net.minecraft.client.CameraType;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 
 /**
  * <b>Yunling's hair and ribbons through three jumps</b> (doc 56 §23): each chain of her physics asset (a {@code PHY_} bone
@@ -28,7 +27,10 @@ import java.util.Map;
  * the frame of the bone it hangs off. Jumping, landing and getting up once spun a ribbon round and flipped her braid over
  * her head (170°+); none may now pass 150° (a dangling charm swings to about 120° in some runs, as it may).
  */
-@LDLRegisterClient(name = "es_yunling_hair_motion", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_yunling_hair_motion",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class YunlingHairMotionScenario implements UIScenario {
 
@@ -41,7 +43,9 @@ public class YunlingHairMotionScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "world", "physics", "rigid_body").guiScale(2).scenarioTimeoutMs(300_000)
+        options.tags("entitystudio", "world", "physics", "rigid_body")
+                .guiScale(2)
+                .scenarioTimeoutMs(300_000)
                 .settleAfterAssertions(false);
     }
 
@@ -51,8 +55,13 @@ public class YunlingHairMotionScenario implements UIScenario {
         EsUiTest.restorePlayerOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
-        s.settleMs(600).timeoutMs(240_000).step("/entitystudio_example physics", ctx ->
-                        ctx.log("built " + ctx.put(BUILT, PhysicsAssetExample.install("Example")).character()))
+        s.settleMs(600)
+                .timeoutMs(240_000)
+                .step(
+                        "/entitystudio_example physics",
+                        ctx -> ctx.log("built "
+                                + ctx.put(BUILT, PhysicsAssetExample.install("Example"))
+                                        .character()))
                 .check("her character was made", ctx -> !built(ctx).character().isEmpty());
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
         EsUiTest.clearSubjects(s);
@@ -62,14 +71,20 @@ public class YunlingHairMotionScenario implements UIScenario {
                     double x = player.getX() + 200, z = player.getZ() + 230;
                     int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
                     sc.level().getChunk(bx >> 4, bz >> 4);
-                    int y = sc.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                    int y = sc.level()
+                            .getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
                     player.connection.teleport(x, y, z, 0f, 0f);
                     player.setDeltaMovement(0, 0, 0);
                 })
-                .server("wear her", sc -> sc.server().getCommands().performPrefixedCommand(
-                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                        "es mount @s " + MOUNT + " " + ((PhysicsAssetExample.Installed) sc.get(BUILT)).character()
-                                + " replace"));
+                .server("wear her", sc -> sc.server()
+                        .getCommands()
+                        .performPrefixedCommand(
+                                sc.player()
+                                        .createCommandSourceStack()
+                                        .withPermission(4)
+                                        .withSuppressedOutput(),
+                                "es mount @s " + MOUNT + " "
+                                        + ((PhysicsAssetExample.Installed) sc.get(BUILT)).character() + " replace"));
         // drawn, so posed: her blueprint is evaluated as she is drawn
         s.step("behind the shoulder", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
         s.timeoutMs(30_000).waitUntil("her chains found", ctx -> chains(ctx) != null);
@@ -101,7 +116,8 @@ public class YunlingHairMotionScenario implements UIScenario {
             boolean held = !jumping.isEmpty();
             for (var entry : jumping.entrySet()) {
                 float[] still = standing.get(entry.getKey()), moved = entry.getValue();
-                ctx.log(String.format("%-28s standing: swing %5.1f° tip up %5.2f | jumping: swing %5.1f° tip up %5.2f",
+                ctx.log(String.format(
+                        "%-28s standing: swing %5.1f° tip up %5.2f | jumping: swing %5.1f° tip up %5.2f",
                         entry.getKey(), still[0], still[1], moved[0], moved[1]));
                 held &= moved[0] < MOST_SWING;
             }
@@ -109,9 +125,11 @@ public class YunlingHairMotionScenario implements UIScenario {
         });
 
         s.teardown("give the keyboard back", ctx -> HeldKeys.release(ctx.mc().player));
-        s.teardownServer("take her off", sc -> sc.server().getCommands().performPrefixedCommand(
-                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                "es unmount @s " + MOUNT));
+        s.teardownServer("take her off", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es unmount @s " + MOUNT));
     }
 
     private static PhysicsAssetExample.Installed built(TestContext ctx) {
@@ -121,8 +139,7 @@ public class YunlingHairMotionScenario implements UIScenario {
     }
 
     /** A chain: its root, the bone it hangs off, its deepest tip, and the root-to-tip line as modelled. */
-    private record Chain(String name, int root, int attach, int tip, Vector3f bindDirection) {
-    }
+    private record Chain(String name, int root, int attach, int tip, Vector3f bindDirection) {}
 
     @Nullable
     private static List<Chain> chains(TestContext ctx) {
@@ -142,7 +159,8 @@ public class YunlingHairMotionScenario implements UIScenario {
         List<Chain> chains = new ArrayList<>();
         for (int j = 0; j < skeleton.jointCount(); j++) {
             int parent = skeleton.joint(j).parent();
-            if (!skeleton.joint(j).name().startsWith("PHY_") || parent < 0
+            if (!skeleton.joint(j).name().startsWith("PHY_")
+                    || parent < 0
                     || skeleton.joint(parent).name().startsWith("PHY_")) {
                 continue;
             }
@@ -177,7 +195,10 @@ public class YunlingHairMotionScenario implements UIScenario {
     private static Vector3f between(ModelPose pose, int attach, int root, int tip) {
         Vector3f from = pose.matrix(root).getTranslation(new Vector3f());
         Vector3f to = pose.matrix(tip).getTranslation(new Vector3f());
-        return pose.matrix(attach).invertAffine(new Matrix4f()).transformDirection(to.sub(from)).normalize();
+        return pose.matrix(attach)
+                .invertAffine(new Matrix4f())
+                .transformDirection(to.sub(from))
+                .normalize();
     }
 
     /** One frame into {@code key}'s table: each chain's most swing and highest tip (over its root, a share of its length). */
@@ -190,12 +211,12 @@ public class YunlingHairMotionScenario implements UIScenario {
             return;
         }
         for (Chain chain : chains) {
-            float swing = (float) Math.toDegrees(between(pose, chain.attach(), chain.root(), chain.tip())
-                    .angle(chain.bindDirection()));
+            float swing = (float) Math.toDegrees(
+                    between(pose, chain.attach(), chain.root(), chain.tip()).angle(chain.bindDirection()));
             Vector3f from = pose.matrix(chain.root()).getTranslation(new Vector3f());
             Vector3f to = pose.matrix(chain.tip()).getTranslation(new Vector3f());
             float up = (to.y - from.y) / Math.max(1e-4f, to.distance(from));
-            float[] most = table.computeIfAbsent(chain.name(), name -> new float[]{0, -1});
+            float[] most = table.computeIfAbsent(chain.name(), name -> new float[] {0, -1});
             if (Float.isFinite(swing)) {
                 most[0] = Math.max(most[0], swing);
             }

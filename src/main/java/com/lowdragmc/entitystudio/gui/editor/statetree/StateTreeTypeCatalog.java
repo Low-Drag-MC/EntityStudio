@@ -12,9 +12,6 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -23,6 +20,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The types a parameter can be</b> — where Unreal's type selector lists every Blueprint type ({@code ue-editor.md} §2.4),
@@ -38,11 +37,9 @@ import java.util.Map;
 final class StateTreeTypeCatalog {
 
     /** One type offered. */
-    record Choice(Class<?> type, Component name, IGuiTexture icon) {
-    }
+    record Choice(Class<?> type, Component name, IGuiTexture icon) {}
 
-    private StateTreeTypeCatalog() {
-    }
+    private StateTreeTypeCatalog() {}
 
     /** Every type offered, by name. */
     static List<Choice> all() {
@@ -96,8 +93,13 @@ final class StateTreeTypeCatalog {
     /** {@code type} offered under its handle's name, unless it is one already or no type a parameter can be. */
     private static void offer(Map<Class<?>, Choice> out, Class<?> type, TypeHandle handle) {
         // a container is the Single / Array switch's to say, not a type; Object is no type at all (Unreal's wildcard)
-        if (type == void.class || type == Void.class || type == Object.class || type.isArray()
-                || Collection.class.isAssignableFrom(type) || Map.class.isAssignableFrom(type) || out.containsKey(type)) {
+        if (type == void.class
+                || type == Void.class
+                || type == Object.class
+                || type.isArray()
+                || Collection.class.isAssignableFrom(type)
+                || Map.class.isAssignableFrom(type)
+                || out.containsKey(type)) {
             return;
         }
         // a handle's name may be a lang key, as a kind of component's is: looked up, as LDLib2's own type lists do

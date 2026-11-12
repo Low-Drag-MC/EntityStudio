@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.core.warp;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import java.util.List;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /** {@link MotionWarpingUtilities}: what a montage does, read off the asset — Unreal's {@code UMotionWarpingUtilities}. */
 class MotionWarpingUtilitiesTest {
@@ -27,11 +26,11 @@ class MotionWarpingUtilitiesTest {
 
         Vector3f all = MotionWarpingUtilities.extractRootMotionFromAnimation(montage, clips, 0f, 1f, new Vector3f());
         assertEquals(-4f, all.z, EPS, "the whole of it");
-        Vector3f middle = MotionWarpingUtilities.extractRootMotionFromAnimation(montage, clips, 0.25f, 0.5f,
-                new Vector3f());
+        Vector3f middle =
+                MotionWarpingUtilities.extractRootMotionFromAnimation(montage, clips, 0.25f, 0.5f, new Vector3f());
         assertEquals(-1f, middle.z, EPS, "a quarter of a second of it");
-        Vector3f backwards = MotionWarpingUtilities.extractRootMotionFromAnimation(montage, clips, 0.5f, 0.25f,
-                new Vector3f());
+        Vector3f backwards =
+                MotionWarpingUtilities.extractRootMotionFromAnimation(montage, clips, 0.5f, 0.25f, new Vector3f());
         assertEquals(1f, backwards.z, EPS, "a range that runs backwards reads the travel backwards, as Unreal's");
     }
 
@@ -43,8 +42,12 @@ class MotionWarpingUtilitiesTest {
     void aClipWithRootMotionOffStillHasItsTravelRead() {
         Clip clip = WarpFixtures.travel("c", 1f, 0f, 0f, -4f).withRootMotionEnabled(false);
         Montage montage = WarpFixtures.montage(Clip.NO_NOTIFIES, clip);
-        assertEquals(-4f, MotionWarpingUtilities.extractRootMotionFromAnimation(montage, WarpFixtures.clipsOf(clip),
-                0f, 1f, new Vector3f()).z, EPS);
+        assertEquals(
+                -4f,
+                MotionWarpingUtilities.extractRootMotionFromAnimation(
+                                montage, WarpFixtures.clipsOf(clip), 0f, 1f, new Vector3f())
+                        .z,
+                EPS);
     }
 
     /** Two segments read backwards: the later one first, as Unreal's steps are ordered. */
@@ -54,11 +57,11 @@ class MotionWarpingUtilitiesTest {
         Clip walk = WarpFixtures.travel("w", 1f, 0f, 0f, -4f);
         Montage montage = WarpFixtures.montage(Clip.NO_NOTIFIES, turn, walk);
         var clips = WarpFixtures.clipsOf(turn, walk);
-        Vector3f forward = MotionWarpingUtilities.extractRootMotionFromAnimation(montage, clips, 0f, 2f,
-                new Vector3f());
+        Vector3f forward =
+                MotionWarpingUtilities.extractRootMotionFromAnimation(montage, clips, 0f, 2f, new Vector3f());
         float forwardYaw = MotionWarpingUtilities.extractRootMotionYawFromAnimation(montage, clips, 0f, 2f);
-        Vector3f backward = MotionWarpingUtilities.extractRootMotionFromAnimation(montage, clips, 2f, 0f,
-                new Vector3f());
+        Vector3f backward =
+                MotionWarpingUtilities.extractRootMotionFromAnimation(montage, clips, 2f, 0f, new Vector3f());
         float backwardYaw = MotionWarpingUtilities.extractRootMotionYawFromAnimation(montage, clips, 2f, 0f);
         assertEquals(-forwardYaw, backwardYaw, 0.5f, "the turn undone");
         // the inverse transform: the travel back, in the heading at the end — four blocks back along the walk
@@ -74,9 +77,14 @@ class MotionWarpingUtilitiesTest {
         Montage montage = WarpFixtures.montage(Clip.NO_NOTIFIES, clip);
         var clips = WarpFixtures.clipsOf(clip);
         assertEquals(90f, MotionWarpingUtilities.extractRootMotionYawFromAnimation(montage, clips, 0f, 1f), 0.5f);
-        assertEquals(0f, MotionWarpingUtilities.extractRootMotionYawFromAnimation(
-                WarpFixtures.montage(Clip.NO_NOTIFIES, WarpFixtures.travel("s", 1f, 0f, 0f, -4f)),
-                WarpFixtures.clipsOf(WarpFixtures.travel("s", 1f, 0f, 0f, -4f)), 0f, 1f), EPS,
+        assertEquals(
+                0f,
+                MotionWarpingUtilities.extractRootMotionYawFromAnimation(
+                        WarpFixtures.montage(Clip.NO_NOTIFIES, WarpFixtures.travel("s", 1f, 0f, 0f, -4f)),
+                        WarpFixtures.clipsOf(WarpFixtures.travel("s", 1f, 0f, 0f, -4f)),
+                        0f,
+                        1f),
+                EPS,
                 "a clip that never turns turns nothing");
     }
 
@@ -87,24 +95,42 @@ class MotionWarpingUtilitiesTest {
     @Test
     void theWindowsForATargetAreTheOnesThatWarpTowardIt() {
         NotifyEvent[] windows = {
-                WarpFixtures.window(0, 0.1f, 0.3f, SkewWarpModifier.builder().warpTargetName("Target").build()),
-                WarpFixtures.window(1, 0.5f, 0.2f, SkewWarpModifier.builder().warpTargetName("Other").build()),
-                WarpFixtures.window(2, 0.6f, 0.2f, new ScaleModifier(1f, 1f, 2f)),
-                WarpFixtures.window(3, 0.7f, 0.2f, SkewWarpModifier.builder().build())};
+            WarpFixtures.window(
+                    0,
+                    0.1f,
+                    0.3f,
+                    SkewWarpModifier.builder().warpTargetName("Target").build()),
+            WarpFixtures.window(
+                    1,
+                    0.5f,
+                    0.2f,
+                    SkewWarpModifier.builder().warpTargetName("Other").build()),
+            WarpFixtures.window(2, 0.6f, 0.2f, new ScaleModifier(1f, 1f, 2f)),
+            WarpFixtures.window(3, 0.7f, 0.2f, SkewWarpModifier.builder().build())
+        };
         Clip clip = WarpFixtures.travel("c", 1f, 0f, 0f, -4f);
         Montage montage = WarpFixtures.montage(windows, clip);
         var clips = WarpFixtures.clipsOf(clip);
 
-        assertEquals(4, MotionWarpingUtilities.getMotionWarpingWindowsFromAnimation(montage, clips).size(),
+        assertEquals(
+                4,
+                MotionWarpingUtilities.getMotionWarpingWindowsFromAnimation(montage, clips)
+                        .size(),
                 "every window, the scale and the unnamed one included");
-        assertEquals(0, MotionWarpingUtilities.getMotionWarpingWindowsForWarpTargetFromAnimation(montage, clips, "")
-                .size(), "no name asks for none, as Unreal's NAME_None — not for the window left unnamed");
-        List<WarpWindow> toTarget = MotionWarpingUtilities.getMotionWarpingWindowsForWarpTargetFromAnimation(montage,
-                clips, "Target");
+        assertEquals(
+                0,
+                MotionWarpingUtilities.getMotionWarpingWindowsForWarpTargetFromAnimation(montage, clips, "")
+                        .size(),
+                "no name asks for none, as Unreal's NAME_None — not for the window left unnamed");
+        List<WarpWindow> toTarget =
+                MotionWarpingUtilities.getMotionWarpingWindowsForWarpTargetFromAnimation(montage, clips, "Target");
         assertEquals(1, toTarget.size());
         assertEquals(0.1f, toTarget.getFirst().start(), EPS);
         assertEquals(0.4f, toTarget.getFirst().end(), EPS);
-        assertEquals(0, MotionWarpingUtilities.getMotionWarpingWindowsForWarpTargetFromAnimation(montage, clips,
-                "Nobody").size(), "a name no window warps toward has none");
+        assertEquals(
+                0,
+                MotionWarpingUtilities.getMotionWarpingWindowsForWarpTargetFromAnimation(montage, clips, "Nobody")
+                        .size(),
+                "a name no window warps toward has none");
     }
 }

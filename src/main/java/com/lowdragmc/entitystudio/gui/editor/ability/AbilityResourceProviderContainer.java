@@ -9,12 +9,11 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.util.Tuple;
-
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.Tuple;
 
 /**
  * Resource panel behaviour for gameplay abilities, as the Animation Blueprint's container: an ability
@@ -33,17 +32,19 @@ public class AbilityResourceProviderContainer extends ResourceProviderContainer<
         super(provider);
         this.onDragProvider = path -> new DraggedAsset(provider.getResource(path), path);
         setAddDefault(() -> new AbilityDocument().toPayload());
-        setUiSupplier(path -> new UIElement().layout(layout -> {
-            layout.widthPercent(100);
-            layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(ESIcons.ABILITY_BG)));
+        setUiSupplier(path -> new UIElement()
+                .layout(layout -> {
+                    layout.widthPercent(100);
+                    layout.heightPercent(100);
+                })
+                .style(style -> style.backgroundTexture(ESIcons.ABILITY_BG)));
         setOnEdit(this::openForEdit);
     }
 
     /** Double-click-to-edit: decode the document, open the two-pane editor, wire save-back. */
     protected void openForEdit(ResourceProviderContainer<CompoundTag> container, IResourcePath path) {
         if (OPENED_VIEWS.values().stream().map(Tuple::getA).anyMatch(path::equals)) {
-            return;   // already open; do not stack a second editor on the same asset
+            return; // already open; do not stack a second editor on the same asset
         }
         var payload = resourceProvider.getResource(path);
         var editor = container.getEditor();

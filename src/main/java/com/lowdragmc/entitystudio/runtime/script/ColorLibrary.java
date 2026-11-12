@@ -7,12 +7,11 @@ import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.util.Colors;
 import com.lowdragmc.lowdraglib2.math.HDRColor;
-import org.joml.Vector3f;
-import org.joml.Vector3fc;
-
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /**
  * <b>The colour maths</b> — Unreal's {@code Math|Color} ({@code KismetMathLibrary.h:3000-3230}, bodies in
@@ -28,8 +27,7 @@ import java.util.regex.Pattern;
 @ScriptClass(category = "math/es_color", threadSafe = true)
 public final class ColorLibrary {
 
-    private ColorLibrary() {
-    }
+    private ColorLibrary() {}
 
     // ---- the colours with names: FLinearColor::White … Transparent ----
 
@@ -91,7 +89,9 @@ public final class ColorLibrary {
      * @param b blue
      * @param a alpha: 1 opaque, 0 not there
      */
-    @ScriptCallable(pure = true, keywords = {"construct", "build"})
+    @ScriptCallable(
+            pure = true,
+            keywords = {"construct", "build"})
     public static HDRColor makeColor(float r, float g, float b, @ScriptPin(defaultValue = "1") float a) {
         return make(r, g, b, a);
     }
@@ -118,9 +118,8 @@ public final class ColorLibrary {
      */
     @ScriptStruct
     @ScriptClass(category = "math/es_color")
-    public record ColorChannels(@ScriptProperty float r, @ScriptProperty float g, @ScriptProperty float b,
-                                @ScriptProperty float a) {
-    }
+    public record ColorChannels(
+            @ScriptProperty float r, @ScriptProperty float g, @ScriptProperty float b, @ScriptProperty float a) {}
 
     // ---- HSV ----
 
@@ -144,7 +143,10 @@ public final class ColorLibrary {
      * @param hsv hue in red, saturation in green, value in blue
      * @return the colour
      */
-    @ScriptCallable(pure = true, displayName = "HSV to RGB (Vector)", keywords = {"cast", "convert"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "HSV to RGB (Vector)",
+            keywords = {"cast", "convert"})
     @ScriptPin(name = "RGB")
     public static HDRColor hsvToRgbVector(@ScriptPin(name = "HSV") HDRColor hsv) {
         float[] c = channels(hsv);
@@ -156,7 +158,10 @@ public final class ColorLibrary {
      *
      * @param hsv hue in red, saturation in green, value in blue
      */
-    @ScriptCallable(pure = true, displayName = "HSV to RGB linear color", keywords = {"cast", "convert"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "HSV to RGB linear color",
+            keywords = {"cast", "convert"})
     public static HDRColor hsvToRgbLinear(@ScriptPin(name = "HSV") HDRColor hsv) {
         return hsvToRgbVector(hsv);
     }
@@ -183,9 +188,8 @@ public final class ColorLibrary {
      */
     @ScriptStruct
     @ScriptClass(category = "math/es_color")
-    public record HsvChannels(@ScriptProperty float h, @ScriptProperty float s, @ScriptProperty float v,
-                              @ScriptProperty float a) {
-    }
+    public record HsvChannels(
+            @ScriptProperty float h, @ScriptProperty float s, @ScriptProperty float v, @ScriptProperty float a) {}
 
     /**
      * A colour's hue, saturation and value in the red, green and blue of a colour — Unreal's {@code RGB to HSV (Vector)}.
@@ -193,7 +197,10 @@ public final class ColorLibrary {
      * @param rgb the colour
      * @return hue in red, saturation in green, value in blue
      */
-    @ScriptCallable(pure = true, displayName = "RGB to HSV (Vector)", keywords = {"cast", "convert"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "RGB to HSV (Vector)",
+            keywords = {"cast", "convert"})
     @ScriptPin(name = "HSV")
     public static HDRColor rgbToHsvVector(@ScriptPin(name = "RGB") HDRColor rgb) {
         float[] hsv = toHsv(channels(rgb));
@@ -205,7 +212,10 @@ public final class ColorLibrary {
      *
      * @param rgb the colour
      */
-    @ScriptCallable(pure = true, displayName = "RGB to HSV (LinearColor)", keywords = {"cast", "convert"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "RGB to HSV (LinearColor)",
+            keywords = {"cast", "convert"})
     public static HDRColor rgbLinearToHsv(@ScriptPin(name = "RGB") HDRColor rgb) {
         return rgbToHsvVector(rgb);
     }
@@ -218,7 +228,10 @@ public final class ColorLibrary {
      *
      * @param inFloat the brightness of each of red, green and blue
      */
-    @ScriptCallable(pure = true, displayName = "To LinearColor (Float)", keywords = {"cast", "convert"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "To LinearColor (Float)",
+            keywords = {"cast", "convert"})
     public static HDRColor convFloatToLinearColor(float inFloat) {
         return make(inFloat, inFloat, inFloat, 1f);
     }
@@ -229,7 +242,10 @@ public final class ColorLibrary {
      *
      * @param inVec the vector
      */
-    @ScriptCallable(pure = true, displayName = "To LinearColor (Vector)", keywords = {"cast", "convert"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "To LinearColor (Vector)",
+            keywords = {"cast", "convert"})
     public static HDRColor convVectorToLinearColor(Vector3fc inVec) {
         return make(inVec.x(), inVec.y(), inVec.z(), 1f);
     }
@@ -240,7 +256,10 @@ public final class ColorLibrary {
      *
      * @param inLinearColor the colour
      */
-    @ScriptCallable(pure = true, displayName = "To Vector (LinearColor)", keywords = {"cast", "convert"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "To Vector (LinearColor)",
+            keywords = {"cast", "convert"})
     public static Vector3f convLinearColorToVector(HDRColor inLinearColor) {
         float[] c = channels(inLinearColor);
         return new Vector3f(c[0], c[1], c[2]);
@@ -252,7 +271,10 @@ public final class ColorLibrary {
      *
      * @param inColor the colour
      */
-    @ScriptCallable(pure = true, displayName = "To String (LinearColor)", keywords = {"cast", "convert", "text"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "To String (LinearColor)",
+            keywords = {"cast", "convert", "text"})
     public static String convColorToString(HDRColor inColor) {
         float[] c = channels(inColor);
         return String.format(Locale.ROOT, "(R=%f,G=%f,B=%f,A=%f)", c[0], c[1], c[2], c[3]);
@@ -264,7 +286,10 @@ public final class ColorLibrary {
      *
      * @param inString the text
      */
-    @ScriptCallable(pure = true, displayName = "String To Color", keywords = {"cast", "convert", "parse", "text"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "String To Color",
+            keywords = {"cast", "convert", "parse", "text"})
     @ScriptPin(split = true)
     public static ColorFromString convStringToColor(String inString) {
         Float r = valueAfter(inString, "R=");
@@ -272,8 +297,8 @@ public final class ColorLibrary {
         Float b = valueAfter(inString, "B=");
         Float a = valueAfter(inString, "A=");
         boolean valid = r != null && g != null && b != null;
-        return new ColorFromString(make(r == null ? 0f : r, g == null ? 0f : g, b == null ? 0f : b,
-                a == null ? 1f : a), valid);
+        return new ColorFromString(
+                make(r == null ? 0f : r, g == null ? 0f : g, b == null ? 0f : b, a == null ? 1f : a), valid);
     }
 
     /**
@@ -284,8 +309,7 @@ public final class ColorLibrary {
      */
     @ScriptStruct
     @ScriptClass(category = "math/es_color")
-    public record ColorFromString(@ScriptProperty HDRColor outConvertedColor, @ScriptProperty boolean outIsValid) {
-    }
+    public record ColorFromString(@ScriptProperty HDRColor outConvertedColor, @ScriptProperty boolean outIsValid) {}
 
     /**
      * A colour as the hex a colour picker shows, {@code RRGGBBAA} — Unreal's {@code ToHex}. Each channel is rounded to
@@ -293,11 +317,19 @@ public final class ColorLibrary {
      *
      * @param inColor the colour
      */
-    @ScriptCallable(pure = true, displayName = "ToHex", keywords = {"hex", "text"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "ToHex",
+            keywords = {"hex", "text"})
     public static String toHexLinearColor(HDRColor inColor) {
         float[] c = channels(inColor);
-        return String.format(Locale.ROOT, "%02X%02X%02X%02X", Colors.channel(c[0]), Colors.channel(c[1]),
-                Colors.channel(c[2]), Colors.channel(c[3]));
+        return String.format(
+                Locale.ROOT,
+                "%02X%02X%02X%02X",
+                Colors.channel(c[0]),
+                Colors.channel(c[1]),
+                Colors.channel(c[2]),
+                Colors.channel(c[3]));
     }
 
     // ---- reading one ----
@@ -313,7 +345,10 @@ public final class ColorLibrary {
     public static HDRColor linearColorDesaturated(HDRColor inColor, float inDesaturation) {
         float[] c = channels(inColor);
         float lum = luminance(c);
-        return make(lerp(c[0], lum, inDesaturation), lerp(c[1], lum, inDesaturation), lerp(c[2], lum, inDesaturation),
+        return make(
+                lerp(c[0], lum, inDesaturation),
+                lerp(c[1], lum, inDesaturation),
+                lerp(c[2], lum, inDesaturation),
                 lerp(c[3], 0f, inDesaturation));
     }
 
@@ -337,7 +372,10 @@ public final class ColorLibrary {
      * @param inColor   the colour
      * @param inOpacity its new alpha
      */
-    @ScriptCallable(pure = true, displayName = "New Opacity (LinearColor)", keywords = {"alpha", "opacity"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "New Opacity (LinearColor)",
+            keywords = {"alpha", "opacity"})
     public static HDRColor linearColorToNewOpacity(HDRColor inColor, float inOpacity) {
         float[] c = channels(inColor);
         return make(c[0], c[1], c[2], inOpacity);
@@ -385,11 +423,17 @@ public final class ColorLibrary {
      * @param b     where it ends, at 1
      * @param alpha how far
      */
-    @ScriptCallable(pure = true, displayName = "Lerp (LinearColor)", keywords = {"blend", "mix"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "Lerp (LinearColor)",
+            keywords = {"blend", "mix"})
     public static HDRColor linearColorLerp(HDRColor a, HDRColor b, float alpha) {
         float[] x = channels(a);
         float[] y = channels(b);
-        return make(x[0] + alpha * (y[0] - x[0]), x[1] + alpha * (y[1] - x[1]), x[2] + alpha * (y[2] - x[2]),
+        return make(
+                x[0] + alpha * (y[0] - x[0]),
+                x[1] + alpha * (y[1] - x[1]),
+                x[2] + alpha * (y[2] - x[2]),
                 x[3] + alpha * (y[3] - x[3]));
     }
 
@@ -401,7 +445,10 @@ public final class ColorLibrary {
      * @param b     where it ends, at 1
      * @param alpha how far
      */
-    @ScriptCallable(pure = true, displayName = "Lerp Using HSV (LinearColor)", keywords = {"blend", "mix", "hue"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "Lerp Using HSV (LinearColor)",
+            keywords = {"blend", "mix", "hue"})
     public static HDRColor linearColorLerpUsingHSV(HDRColor a, HDRColor b, float alpha) {
         float[] from = channels(a);
         float[] to = channels(b);
@@ -433,12 +480,18 @@ public final class ColorLibrary {
      * @param b         the other
      * @param tolerance how far apart a channel may be
      */
-    @ScriptCallable(pure = true, displayName = "Near Equal (LinearColor)", keywords = {"==", "equal"})
-    public static boolean linearColorIsNearEqual(HDRColor a, HDRColor b, @ScriptPin(defaultValue = "1.e-4") float tolerance) {
+    @ScriptCallable(
+            pure = true,
+            displayName = "Near Equal (LinearColor)",
+            keywords = {"==", "equal"})
+    public static boolean linearColorIsNearEqual(
+            HDRColor a, HDRColor b, @ScriptPin(defaultValue = "1.e-4") float tolerance) {
         float[] x = channels(a);
         float[] y = channels(b);
-        return Math.abs(x[0] - y[0]) < tolerance && Math.abs(x[1] - y[1]) < tolerance
-                && Math.abs(x[2] - y[2]) < tolerance && Math.abs(x[3] - y[3]) < tolerance;
+        return Math.abs(x[0] - y[0]) < tolerance
+                && Math.abs(x[1] - y[1]) < tolerance
+                && Math.abs(x[2] - y[2]) < tolerance
+                && Math.abs(x[3] - y[3]) < tolerance;
     }
 
     /**
@@ -447,7 +500,10 @@ public final class ColorLibrary {
      * @param a one colour
      * @param b the other
      */
-    @ScriptCallable(pure = true, displayName = "Equal (LinearColor)", keywords = {"==", "equal"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "Equal (LinearColor)",
+            keywords = {"==", "equal"})
     public static boolean equalEqualLinearColorLinearColor(HDRColor a, HDRColor b) {
         float[] x = channels(a);
         float[] y = channels(b);
@@ -460,7 +516,10 @@ public final class ColorLibrary {
      * @param a one colour
      * @param b the other
      */
-    @ScriptCallable(pure = true, displayName = "Not Equal (LinearColor)", keywords = {"!=", "not equal"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "Not Equal (LinearColor)",
+            keywords = {"!=", "not equal"})
     public static boolean notEqualLinearColorLinearColor(HDRColor a, HDRColor b) {
         return !equalEqualLinearColorLinearColor(a, b);
     }
@@ -471,7 +530,10 @@ public final class ColorLibrary {
      * @param a one colour
      * @param b the other
      */
-    @ScriptCallable(pure = true, displayName = "LinearColor + LinearColor", keywords = {"+", "add", "plus"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "LinearColor + LinearColor",
+            keywords = {"+", "add", "plus"})
     public static HDRColor addLinearColorLinearColor(HDRColor a, HDRColor b) {
         float[] x = channels(a);
         float[] y = channels(b);
@@ -484,7 +546,10 @@ public final class ColorLibrary {
      * @param a the colour taken from
      * @param b the colour taken
      */
-    @ScriptCallable(pure = true, displayName = "LinearColor - LinearColor", keywords = {"-", "subtract", "minus"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "LinearColor - LinearColor",
+            keywords = {"-", "subtract", "minus"})
     public static HDRColor subtractLinearColorLinearColor(HDRColor a, HDRColor b) {
         float[] x = channels(a);
         float[] y = channels(b);
@@ -497,7 +562,10 @@ public final class ColorLibrary {
      * @param a one colour
      * @param b the other
      */
-    @ScriptCallable(pure = true, displayName = "LinearColor * LinearColor", keywords = {"*", "multiply", "tint"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "LinearColor * LinearColor",
+            keywords = {"*", "multiply", "tint"})
     public static HDRColor multiplyLinearColorLinearColor(HDRColor a, HDRColor b) {
         float[] x = channels(a);
         float[] y = channels(b);
@@ -510,7 +578,10 @@ public final class ColorLibrary {
      * @param a the colour
      * @param b the number
      */
-    @ScriptCallable(pure = true, displayName = "LinearColor * Float", keywords = {"*", "multiply"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "LinearColor * Float",
+            keywords = {"*", "multiply"})
     public static HDRColor multiplyLinearColorFloat(HDRColor a, float b) {
         float[] x = channels(a);
         return make(x[0] * b, x[1] * b, x[2] * b, x[3] * b);
@@ -522,7 +593,10 @@ public final class ColorLibrary {
      * @param a the colour divided
      * @param b the colour divided by
      */
-    @ScriptCallable(pure = true, displayName = "LinearColor / LinearColor", keywords = {"/", "divide"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "LinearColor / LinearColor",
+            keywords = {"/", "divide"})
     public static HDRColor divideLinearColorLinearColor(HDRColor a, HDRColor b) {
         float[] x = channels(a);
         float[] y = channels(b);
@@ -536,7 +610,9 @@ public final class ColorLibrary {
      * @param b       the colour otherwise
      * @param selectA which
      */
-    @ScriptCallable(pure = true, keywords = {"choose", "pick"})
+    @ScriptCallable(
+            pure = true,
+            keywords = {"choose", "pick"})
     public static HDRColor selectColor(HDRColor a, HDRColor b, boolean selectA) {
         return new HDRColor(selectA ? a : b);
     }
@@ -545,13 +621,14 @@ public final class ColorLibrary {
 
     /** Unreal's working-colour-space luminance factors, sRGB primaries ({@code Color.cpp:301-306}). */
     private static final float LUMINANCE_R = 0.2126390059f;
+
     private static final float LUMINANCE_G = 0.7151686788f;
     private static final float LUMINANCE_B = 0.0721923154f;
 
     /** The colour as FLinearColor's four floats: the intensity folded into red green blue. */
     static float[] channels(HDRColor color) {
         float intensity = color.getIntensity();
-        return new float[]{color.getR() * intensity, color.getG() * intensity, color.getB() * intensity, color.getA()};
+        return new float[] {color.getR() * intensity, color.getG() * intensity, color.getB() * intensity, color.getA()};
     }
 
     /** FLinearColor's four floats as a colour. */
@@ -573,14 +650,16 @@ public final class ColorLibrary {
         float max = Math.max(Math.max(c[0], c[1]), c[2]);
         float range = max - min;
         if (max <= 0f) {
-            return new float[]{0f, 0f, 0f, c[3]};
+            return new float[] {0f, 0f, 0f, c[3]};
         }
-        float hue = max == min ? 0f
-                : max == c[0] ? ((c[1] - c[2]) / range * 60f + 360f) % 360f
-                : max == c[1] ? (c[2] - c[0]) / range * 60f + 120f
-                : max == c[2] ? (c[0] - c[1]) / range * 60f + 240f
-                : 0f;
-        return new float[]{hue, range / max, max, c[3]};
+        float hue = max == min
+                ? 0f
+                : max == c[0]
+                        ? ((c[1] - c[2]) / range * 60f + 360f) % 360f
+                        : max == c[1]
+                                ? (c[2] - c[0]) / range * 60f + 120f
+                                : max == c[2] ? (c[0] - c[1]) / range * 60f + 240f : 0f;
+        return new float[] {hue, range / max, max, c[3]};
     }
 
     private static HDRColor fromHsv(float h, float s, float v, float a) {
@@ -598,11 +677,12 @@ public final class ColorLibrary {
         float hDiv60 = hue / 60f;
         int floor = (int) hDiv60;
         float fraction = hDiv60 - floor;
-        float[] values = {v, v * (1f - saturation), v * (1f - fraction * saturation),
-                v * (1f - (1f - fraction) * saturation)};
+        float[] values = {
+            v, v * (1f - saturation), v * (1f - fraction * saturation), v * (1f - (1f - fraction) * saturation)
+        };
         int[][] swizzle = {{0, 3, 1}, {2, 0, 1}, {1, 0, 3}, {1, 2, 0}, {3, 1, 0}, {0, 1, 2}};
         int[] pick = swizzle[floor % 6];
-        return new float[]{values[pick[0]], values[pick[1]], values[pick[2]]};
+        return new float[] {values[pick[0]], values[pick[1]], values[pick[2]]};
     }
 
     /**
@@ -616,7 +696,9 @@ public final class ColorLibrary {
         }
         Matcher number = NUMBER.matcher(text);
         int from = at + key.length();
-        return number.find(from) && number.start() == from ? Float.parseFloat(number.group().strip()) : 0f;
+        return number.find(from) && number.start() == from
+                ? Float.parseFloat(number.group().strip())
+                : 0f;
     }
 
     private static final Pattern NUMBER = Pattern.compile("\\s*[-+]?(\\d+\\.?\\d*|\\.\\d+)([eE][-+]?\\d+)?");

@@ -9,11 +9,10 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Calls one of this blueprint's animation layers — Unreal's {@code Linked Anim Layer}
@@ -39,7 +38,8 @@ public class LinkedAnimLayerEditorNode extends AnimEditorNode {
 
     @Override
     public void onDefineOptions(IOptionDefinitionContext context) {
-        context.addOption(OPTION_LAYER, TypeHandles.STRING).withDefaultValue("")
+        context.addOption(OPTION_LAYER, TypeHandles.STRING)
+                .withDefaultValue("")
                 .withDisplayName(Component.translatable("es.node.option.layer"))
                 .withConfigurable((value, type) -> ChoiceOptions.build(value, this::declaredLayerNames))
                 .showInInspectorOnly()

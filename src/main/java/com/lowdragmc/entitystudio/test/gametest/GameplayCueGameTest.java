@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
@@ -24,19 +28,14 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.test.gametest.AbilityCopies.Copy;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>Cues reach the notify that answers them, on the copies that draw</b> (doc 33 §29) — the routing by tag and by
@@ -51,8 +50,7 @@ public class GameplayCueGameTest {
 
     private static final String BATCH = "gameplay_cue";
 
-    private GameplayCueGameTest() {
-    }
+    private GameplayCueGameTest() {}
 
     /** Writes down what it is told, on which body — static, or one instance per body. */
     private static final class Recording implements GameplayCueNotify {
@@ -106,10 +104,14 @@ public class GameplayCueGameTest {
     }
 
     private static EffectDef cued(String id, GameplayTag cue) {
-        return GameplayEffects.define(EffectDef.builder(id).lasting(30f)
+        return GameplayEffects.define(EffectDef.builder(id)
+                .lasting(30f)
                 .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 4f))
-                .cue(new EffectCue(GameplayTagContainer.of(cue),
-                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.MAX_HEALTH), 1f, 3f))
+                .cue(new EffectCue(
+                        GameplayTagContainer.of(cue),
+                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.MAX_HEALTH),
+                        1f,
+                        3f))
                 .build());
     }
 
@@ -127,13 +129,21 @@ public class GameplayCueGameTest {
             AbilitySystemComponent server = loaded(new AbilitySystemComponent());
             Copy copy = loaded(new Copy(false));
             int handle = server.applyEffect(EffectSpec.of(cued("estest:cgt_copy", tag)), 0);
-            notify.take();   // a tree with no body is its own authority, and plays too
+            notify.take(); // a tree with no body is its own authority, and plays too
 
             tell(server, copy);
             assertEq(helper, "the copy plays it going on", List.of("ON_ACTIVE", "WHILE_ACTIVE"), notify.take());
-            assertEq(helper, "with what it does as the raw magnitude", 4f,
-                    notify.parameters.getLast().rawMagnitude(), 1e-4f);
-            assertEq(helper, "and level 1 of 1..3 as nothing", 0f, notify.parameters.getLast().normalizedMagnitude(),
+            assertEq(
+                    helper,
+                    "with what it does as the raw magnitude",
+                    4f,
+                    notify.parameters.getLast().rawMagnitude(),
+                    1e-4f);
+            assertEq(
+                    helper,
+                    "and level 1 of 1..3 as nothing",
+                    0f,
+                    notify.parameters.getLast().normalizedMagnitude(),
                     1e-4f);
             assertEq(helper, "one loop on the copy", 1, GameplayCueManager.runningOn(copy.owner()));
 
@@ -165,16 +175,25 @@ public class GameplayCueGameTest {
         Recording notify = new Recording(true, true);
         GameplayCueManager.register(tag, notify);
         try {
-            EffectDef burn = GameplayEffects.define(EffectDef.builder("estest:cgt_burn").lasting(30f)
+            EffectDef burn = GameplayEffects.define(EffectDef.builder("estest:cgt_burn")
+                    .lasting(30f)
                     .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(burning)))
                     .build());
-            EffectDef holy = GameplayEffects.define(EffectDef.builder("estest:cgt_holy").lasting(30f)
+            EffectDef holy = GameplayEffects.define(EffectDef.builder("estest:cgt_holy")
+                    .lasting(30f)
                     .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 4f))
-                    .component(new EffectComponents.TargetTagRequirements(null,
-                            new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.of(burning),
-                                    GameplayTagQuery.EMPTY), null))
-                    .cue(new EffectCue(GameplayTagContainer.of(tag),
-                            com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.MAX_HEALTH), 1f, 3f))
+                    .component(new EffectComponents.TargetTagRequirements(
+                            null,
+                            new GameplayTagRequirements(
+                                    GameplayTagContainer.EMPTY,
+                                    GameplayTagContainer.of(burning),
+                                    GameplayTagQuery.EMPTY),
+                            null))
+                    .cue(new EffectCue(
+                            GameplayTagContainer.of(tag),
+                            com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.MAX_HEALTH),
+                            1f,
+                            3f))
                     .build());
             AbilitySystemComponent server = loaded(new AbilitySystemComponent());
             Copy copy = loaded(new Copy(false));
@@ -183,7 +202,7 @@ public class GameplayCueGameTest {
             // the burning off and the holy water on, before the copy hears either
             server.removeEffect(burnt);
             server.applyEffect(EffectSpec.of(holy), 0);
-            notify.take();   // a tree with no body is its own authority, and plays too
+            notify.take(); // a tree with no body is its own authority, and plays too
             tell(server, copy);
             assertEq(helper, "⭐ the copy plays it going on once", List.of("ON_ACTIVE", "WHILE_ACTIVE"), notify.take());
             assertTrue(helper, "awake", !copy.active().getFirst().isInhibited());
@@ -209,13 +228,18 @@ public class GameplayCueGameTest {
         GameplayCueManager.register(parent, parentNotify);
         try {
             AbilitySystemComponent body = loaded(new AbilitySystemComponent());
-            body.applyEffect(EffectSpec.of(GameplayEffects.define(EffectDef.builder("estest:cgt_route")
-                    .cue(EffectCue.of(GameplayTagContainer.of(child))).build())), 0);
+            body.applyEffect(
+                    EffectSpec.of(GameplayEffects.define(EffectDef.builder("estest:cgt_route")
+                            .cue(EffectCue.of(GameplayTagContainer.of(child)))
+                            .build())),
+                    0);
 
             assertEq(helper, "the parent plays the child's execution", List.of("EXECUTED"), parentNotify.take());
             GameplayCueParameters told = parentNotify.parameters.getLast();
-            assertTrue(helper, "matched its own tag, for the cue's", told.matchedTagName().equals(parent)
-                    && told.originalTag().equals(child));
+            assertTrue(
+                    helper,
+                    "matched its own tag, for the cue's",
+                    told.matchedTagName().equals(parent) && told.originalTag().equals(child));
             assertEq(helper, "and, not overriding, the next one up does too", List.of("EXECUTED"), rootNotify.take());
 
             GameplayCueManager.register(parent, new Recording(false, true));
@@ -236,18 +260,28 @@ public class GameplayCueGameTest {
     @PrefixGameTestTemplate(false)
     public static void aLoopKeepsGoingUntilTheLastEffectPlayingItComesOff(GameTestHelper helper) {
         GameplayTag tag = GameplayTag.of("gameplaycue.cgt.loop");
-        GameplayCueNotifyDef looping = GameplayCueNotifyDef.looping(tag,
-                List.of(CueParticle.of("photon:none", "", true)));
+        GameplayCueNotifyDef looping =
+                GameplayCueNotifyDef.looping(tag, List.of(CueParticle.of("photon:none", "", true)));
         GameplayCueManager.register(tag, looping);
         try {
             AbilitySystemComponent body = loaded(new AbilitySystemComponent());
-            body.applyEffect(EffectSpec.of(GameplayEffects.define(EffectDef.builder("estest:cgt_loop_instant")
-                    .cue(EffectCue.of(GameplayTagContainer.of(tag))).build())), 0);
-            assertEq(helper, "an instant effect's execution leaves no loop behind", 0,
+            body.applyEffect(
+                    EffectSpec.of(GameplayEffects.define(EffectDef.builder("estest:cgt_loop_instant")
+                            .cue(EffectCue.of(GameplayTagContainer.of(tag)))
+                            .build())),
+                    0);
+            assertEq(
+                    helper,
+                    "an instant effect's execution leaves no loop behind",
+                    0,
                     GameplayCueManager.runningOn(body.owner()));
             int first = body.applyEffect(EffectSpec.of(cued("estest:cgt_loop_a", tag)), 0);
             int second = body.applyEffect(EffectSpec.of(cued("estest:cgt_loop_b", tag)), 0);
-            assertEq(helper, "one loop for the body, however many play it", 1, GameplayCueManager.runningOn(body.owner()));
+            assertEq(
+                    helper,
+                    "one loop for the body, however many play it",
+                    1,
+                    GameplayCueManager.runningOn(body.owner()));
             assertTrue(helper, "and the body holds the cue's tag", body.hasTag(tag));
 
             body.removeEffect(first);
@@ -287,16 +321,29 @@ public class GameplayCueGameTest {
     public static void aNotifyAssetIsFoundByItsTag(GameTestHelper helper) {
         GameplayTag tag = GameplayTag.of("gameplaycue.cgt_asset");
         GameplayCueNotifyDef def = GameplayCueNotifyDef.burst(tag, List.of(CueParticle.of("photon:spark", "", false)));
-        ESAssets library = ESAssets.builder().put(ESAssetKinds.GAMEPLAY_CUE, "estest:cgt_asset_cue", def).build();
+        ESAssets library = ESAssets.builder()
+                .put(ESAssetKinds.GAMEPLAY_CUE, "estest:cgt_asset_cue", def)
+                .build();
 
         assertTrue(helper, "its own tag", GameplayCueManager.notifyFor(library, tag) == def);
-        assertTrue(helper, "a child of it", GameplayCueManager.notifyFor(library,
-                GameplayTag.of("gameplaycue.cgt_asset.child")) == def);
-        assertTrue(helper, "not a stranger", GameplayCueManager.notifyFor(library,
-                GameplayTag.of("gameplaycue.cgt_other")) == null);
-        assertTrue(helper, "and not on a server's library, which loads no cue",
-                GameplayCueManager.notifyFor(ESAssets.builder().put(ESAssetKinds.GAMEPLAY_CUE, "estest:cgt_asset_cue",
-                        def).server().build(), tag) == null);
+        assertTrue(
+                helper,
+                "a child of it",
+                GameplayCueManager.notifyFor(library, GameplayTag.of("gameplaycue.cgt_asset.child")) == def);
+        assertTrue(
+                helper,
+                "not a stranger",
+                GameplayCueManager.notifyFor(library, GameplayTag.of("gameplaycue.cgt_other")) == null);
+        assertTrue(
+                helper,
+                "and not on a server's library, which loads no cue",
+                GameplayCueManager.notifyFor(
+                                ESAssets.builder()
+                                        .put(ESAssetKinds.GAMEPLAY_CUE, "estest:cgt_asset_cue", def)
+                                        .server()
+                                        .build(),
+                                tag)
+                        == null);
         helper.succeed();
     }
 
@@ -312,13 +359,19 @@ public class GameplayCueGameTest {
         GameplayCueManager.register(tag, notify);
         try {
             var pig = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
-            var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), clipLibrary(),
+            var component = giveBlueprintUnresolved(
+                    pig,
+                    montageSlotBlueprint("idle"),
+                    clipLibrary(),
                     root -> root.addComponent(new AbilitySystemComponent()));
             AbilitySystemComponent system = component.owner().getComponent(AbilitySystemComponent.class);
             int handle = system.applyEffect(EffectSpec.of(cued("estest:cgt_server", tag)), 0);
             assertTrue(helper, "it holds the cue's tag while the effect is on, as every copy does", system.hasTag(tag));
-            system.applyEffect(EffectSpec.of(GameplayEffects.define(EffectDef.builder("estest:cgt_server_hit")
-                    .cue(EffectCue.of(GameplayTagContainer.of(tag))).build())), 0);
+            system.applyEffect(
+                    EffectSpec.of(GameplayEffects.define(EffectDef.builder("estest:cgt_server_hit")
+                            .cue(EffectCue.of(GameplayTagContainer.of(tag)))
+                            .build())),
+                    0);
             system.removeEffect(handle);
             assertEq(helper, "nothing played on the server", List.of(), notify.take());
             assertTrue(helper, "and lets go of the tag as it comes off", !system.hasTag(tag));

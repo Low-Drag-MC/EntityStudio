@@ -1,19 +1,18 @@
 package com.lowdragmc.entitystudio.core.effects;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * {@link ActiveEffects}: durations, periods, stacking, components and the inhibited state.
@@ -43,8 +42,10 @@ class ActiveEffectsTest {
     @Test
     void aLastingEffectHoldsItsModifierAndGivesItBackWhenItExpires() {
         Body body = new Body();
-        EffectDef buff = EffectDef.builder("es:tough").lasting(3f)
-                .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 10f)).build();
+        EffectDef buff = EffectDef.builder("es:tough")
+                .lasting(3f)
+                .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 10f))
+                .build();
 
         int handle = body.effects.apply(EffectSpec.of(buff), 0);
         assertTrue(handle > 0);
@@ -61,8 +62,10 @@ class ActiveEffectsTest {
     @Test
     void anInfiniteEffectNeverExpiresOnItsOwn() {
         Body body = new Body();
-        EffectDef stance = EffectDef.builder("es:stance").infinite()
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 5f)).build();
+        EffectDef stance = EffectDef.builder("es:stance")
+                .infinite()
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 5f))
+                .build();
         int handle = body.effects.apply(EffectSpec.of(stance), 0);
 
         body.effects.tick(600f);
@@ -77,8 +80,11 @@ class ActiveEffectsTest {
     @Test
     void aPeriodicEffectExecutesOnItsOwnRhythmAndTakesHealthForGood() {
         Body body = new Body();
-        EffectDef poison = EffectDef.builder("es:poison").lasting(5f).every(1f, true)
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -2f)).build();
+        EffectDef poison = EffectDef.builder("es:poison")
+                .lasting(5f)
+                .every(1f, true)
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -2f))
+                .build();
 
         body.effects.apply(EffectSpec.of(poison), 0);
         assertEquals(18f, body.health(), EPS, "it fired once on application");
@@ -104,8 +110,11 @@ class ActiveEffectsTest {
     @Test
     void oneLongFrameFiresEveryTickItContains() {
         Body body = new Body();
-        EffectDef poison = EffectDef.builder("es:poison").lasting(10f).every(1f, false)
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)).build();
+        EffectDef poison = EffectDef.builder("es:poison")
+                .lasting(10f)
+                .every(1f, false)
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
+                .build();
         body.effects.apply(EffectSpec.of(poison), 0);
 
         body.effects.tick(3.5f);
@@ -117,8 +126,10 @@ class ActiveEffectsTest {
     @Test
     void withoutStackingASecondApplicationIsASecondEffect() {
         Body body = new Body();
-        EffectDef buff = EffectDef.builder("es:tough").lasting(3f)
-                .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 10f)).build();
+        EffectDef buff = EffectDef.builder("es:tough")
+                .lasting(3f)
+                .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 10f))
+                .build();
         body.effects.apply(EffectSpec.of(buff), 0);
         body.effects.apply(EffectSpec.of(buff), 0);
 
@@ -134,9 +145,11 @@ class ActiveEffectsTest {
     @Test
     void aStackIsOneEffectWorthMore() {
         Body body = new Body();
-        EffectDef bleed = EffectDef.builder("es:bleed").lasting(5f)
+        EffectDef bleed = EffectDef.builder("es:bleed")
+                .lasting(5f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 3)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f)).build();
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f))
+                .build();
 
         body.effects.apply(EffectSpec.of(bleed), 0);
         body.effects.apply(EffectSpec.of(bleed), 0);
@@ -159,7 +172,8 @@ class ActiveEffectsTest {
     void stackingAMultiplyTakesItsBiasOutFirst() {
         Body body = new Body();
         body.attributes.setBase(AttributeSets.MOVE_SPEED, 10f);
-        EffectDef haste = EffectDef.builder("es:haste").lasting(9f)
+        EffectDef haste = EffectDef.builder("es:haste")
+                .lasting(9f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 4)
                 .modifier(EffectModifier.of(AttributeSets.MOVE_SPEED, ModOp.MULTIPLY_ADDITIVE, 1.5f))
                 .build();
@@ -167,7 +181,10 @@ class ActiveEffectsTest {
         body.effects.apply(EffectSpec.of(haste), 0);
         assertEquals(15f, body.attributes.current(AttributeSets.MOVE_SPEED), EPS, "one stack: ×1.5");
         body.effects.apply(EffectSpec.of(haste), 0);
-        assertEquals(20f, body.attributes.current(AttributeSets.MOVE_SPEED), EPS,
+        assertEquals(
+                20f,
+                body.attributes.current(AttributeSets.MOVE_SPEED),
+                EPS,
                 "⚠️ two stacks: ×2.0, not ×3.0 — the 0.5 doubled, not the 1.5");
     }
 
@@ -180,14 +197,14 @@ class ActiveEffectsTest {
     void stackingACompoundMultiplyCompoundsIt() {
         Body body = new Body();
         body.attributes.setBase(AttributeSets.MOVE_SPEED, 10f);
-        EffectDef frenzy = EffectDef.builder("es:frenzy").lasting(9f)
+        EffectDef frenzy = EffectDef.builder("es:frenzy")
+                .lasting(9f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
                 .modifier(EffectModifier.of(AttributeSets.MOVE_SPEED, ModOp.MULTIPLY_COMPOUND, 1.1f))
                 .build();
 
         body.effects.apply(EffectSpec.of(frenzy).withStacks(3), 0);
-        assertEquals(13.31f, body.attributes.current(AttributeSets.MOVE_SPEED), EPS,
-                "⚠️ ×1.1³, not ×3.3");
+        assertEquals(13.31f, body.attributes.current(AttributeSets.MOVE_SPEED), EPS, "⚠️ ×1.1³, not ×3.3");
     }
 
     /**
@@ -204,11 +221,15 @@ class ActiveEffectsTest {
     @Test
     void oneApplicationCanBeWorthSeveralStacks() {
         Body body = new Body();
-        EffectDef bleed = EffectDef.builder("es:bleed").lasting(5f)
+        EffectDef bleed = EffectDef.builder("es:bleed")
+                .lasting(5f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
-                .stackPolicies(Stacking.DurationPolicy.EXTEND_DURATION,
-                        Stacking.PeriodPolicy.NEVER_RESET, Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f)).build();
+                .stackPolicies(
+                        Stacking.DurationPolicy.EXTEND_DURATION,
+                        Stacking.PeriodPolicy.NEVER_RESET,
+                        Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK)
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f))
+                .build();
         body.attributes.setBase(AttributeSets.ARMOR, 10f);
 
         body.effects.apply(EffectSpec.of(bleed), 0);
@@ -218,7 +239,10 @@ class ActiveEffectsTest {
         assertEquals(1, body.effects.list().size(), "still one effect");
         assertEquals(3, active.stacks(), "worth three");
         assertEquals(7f, body.attributes.current(AttributeSets.ARMOR), EPS, "−1 three times");
-        assertEquals(10f, active.remainingSeconds(), EPS,
+        assertEquals(
+                10f,
+                active.remainingSeconds(),
+                EPS,
                 "⚠️ extended ONCE by the second application, not twice — 5 + 5, not 5 + 5 + 5");
     }
 
@@ -231,9 +255,11 @@ class ActiveEffectsTest {
     @Test
     void aFirstApplicationIsCappedByTheStackLimitToo() {
         Body body = new Body();
-        EffectDef bleed = EffectDef.builder("es:bleed").lasting(5f)
+        EffectDef bleed = EffectDef.builder("es:bleed")
+                .lasting(5f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 2)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f)).build();
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f))
+                .build();
         body.attributes.setBase(AttributeSets.ARMOR, 10f);
 
         body.effects.apply(EffectSpec.of(bleed).withStacks(9), 0);
@@ -246,9 +272,11 @@ class ActiveEffectsTest {
     @Test
     void stackingPastTheLimitStopsAtItRatherThanBeingRefused() {
         Body body = new Body();
-        EffectDef bleed = EffectDef.builder("es:bleed").lasting(5f)
+        EffectDef bleed = EffectDef.builder("es:bleed")
+                .lasting(5f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 2)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f)).build();
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f))
+                .build();
 
         body.effects.apply(EffectSpec.of(bleed), 0);
         int handle = body.effects.apply(EffectSpec.of(bleed).withStacks(3), 0);
@@ -266,8 +294,7 @@ class ActiveEffectsTest {
     @Test
     void anInstantEffectAtThreeStacksIsWorthThree() {
         Body body = new Body();
-        EffectDef hit = EffectDef.instant("es:hit",
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -2f));
+        EffectDef hit = EffectDef.instant("es:hit", EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -2f));
 
         body.effects.apply(EffectSpec.of(hit).withStacks(3), 0);
 
@@ -283,24 +310,27 @@ class ActiveEffectsTest {
     void stacksNeedNotScaleTheModifier() {
         Body body = new Body();
         body.attributes.setBase(AttributeSets.ARMOR, 10f);
-        EffectDef mark = EffectDef.builder("es:mark").lasting(9f)
+        EffectDef mark = EffectDef.builder("es:mark")
+                .lasting(9f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
                 .factorInStackCount(false)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -2f)).build();
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -2f))
+                .build();
 
         body.effects.apply(EffectSpec.of(mark).withStacks(3), 0);
 
         assertEquals(3, body.effects.list().getFirst().stacks(), "three stacks are still three");
-        assertEquals(8f, body.attributes.current(AttributeSets.ARMOR), EPS,
-                "⚠️ but still −2, not −6");
+        assertEquals(8f, body.attributes.current(AttributeSets.ARMOR), EPS, "⚠️ but still −2, not −6");
     }
 
     @Test
     void theStackLimitHolds() {
         Body body = new Body();
-        EffectDef bleed = EffectDef.builder("es:bleed").lasting(5f)
+        EffectDef bleed = EffectDef.builder("es:bleed")
+                .lasting(5f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 2)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f)).build();
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f))
+                .build();
         for (int i = 0; i < 5; i++) {
             body.effects.apply(EffectSpec.of(bleed), 0);
         }
@@ -311,9 +341,11 @@ class ActiveEffectsTest {
     @Test
     void twoArchersPoisonIndependently() {
         Body body = new Body();
-        EffectDef poison = EffectDef.builder("es:poison").lasting(5f)
+        EffectDef poison = EffectDef.builder("es:poison")
+                .lasting(5f)
                 .stacking(Stacking.Type.AGGREGATE_BY_SOURCE, 0)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f)).build();
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f))
+                .build();
 
         body.effects.apply(EffectSpec.of(poison), 1);
         body.effects.apply(EffectSpec.of(poison), 2);
@@ -328,11 +360,15 @@ class ActiveEffectsTest {
     void theThreeStackPoliciesDoWhatTheySay() {
         // NEVER_REFRESH: the clock belongs to the first application
         Body body = new Body();
-        EffectDef never = EffectDef.builder("es:never").lasting(4f)
+        EffectDef never = EffectDef.builder("es:never")
+                .lasting(4f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0)
-                .stackPolicies(Stacking.DurationPolicy.NEVER_REFRESH, Stacking.PeriodPolicy.NEVER_RESET,
+                .stackPolicies(
+                        Stacking.DurationPolicy.NEVER_REFRESH,
+                        Stacking.PeriodPolicy.NEVER_RESET,
                         Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f)).build();
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f))
+                .build();
         body.effects.apply(EffectSpec.of(never), 0);
         body.effects.tick(3f);
         body.effects.apply(EffectSpec.of(never), 0);
@@ -341,11 +377,15 @@ class ActiveEffectsTest {
 
         // EXTEND_DURATION: the new duration is added to what is left
         Body extended = new Body();
-        EffectDef extend = EffectDef.builder("es:extend").lasting(4f)
+        EffectDef extend = EffectDef.builder("es:extend")
+                .lasting(4f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0)
-                .stackPolicies(Stacking.DurationPolicy.EXTEND_DURATION, Stacking.PeriodPolicy.NEVER_RESET,
+                .stackPolicies(
+                        Stacking.DurationPolicy.EXTEND_DURATION,
+                        Stacking.PeriodPolicy.NEVER_RESET,
                         Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f)).build();
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f))
+                .build();
         extended.effects.apply(EffectSpec.of(extend), 0);
         extended.effects.tick(3f);
         extended.effects.apply(EffectSpec.of(extend), 0);
@@ -357,12 +397,15 @@ class ActiveEffectsTest {
     @Test
     void stacksCanDecayOneAtATime() {
         Body body = new Body();
-        EffectDef decaying = EffectDef.builder("es:decaying").lasting(2f)
+        EffectDef decaying = EffectDef.builder("es:decaying")
+                .lasting(2f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
-                .stackPolicies(Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION,
+                .stackPolicies(
+                        Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION,
                         Stacking.PeriodPolicy.NEVER_RESET,
                         Stacking.ExpirationPolicy.REMOVE_SINGLE_STACK_AND_REFRESH_DURATION)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f)).build();
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f))
+                .build();
         body.effects.apply(EffectSpec.of(decaying), 0);
         body.effects.apply(EffectSpec.of(decaying), 0);
         body.effects.apply(EffectSpec.of(decaying), 0);
@@ -385,7 +428,8 @@ class ActiveEffectsTest {
 
     /** {@code amount} armour per stack, read under {@link #AMOUNT}, stacking to {@code limit}. */
     private static EffectDef.Builder sunder(String id, int limit) {
-        return EffectDef.builder(id).lasting(10f)
+        return EffectDef.builder(id)
+                .lasting(10f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, limit)
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT)));
     }
@@ -404,7 +448,8 @@ class ActiveEffectsTest {
 
         body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 5f), 0);
         assertEquals(10f, body.armour(), EPS, "two stacks of the second hit's five, not of the first one's two");
-        assertEquals(5f, body.effects.list().getFirst().spec().callerMagnitudes().get(AMOUNT), EPS);
+        assertEquals(
+                5f, body.effects.list().getFirst().spec().callerMagnitudes().get(AMOUNT), EPS);
     }
 
     /** And its level: a scalable float reads the level of the stack that landed last. */
@@ -412,10 +457,13 @@ class ActiveEffectsTest {
     void aStackAtAHigherLevelRaisesTheWholeEffect() {
         Body body = new Body();
         com.lowdragmc.entitystudio.core.clip.ClipCurve byLevel = new com.lowdragmc.entitystudio.core.clip.ClipCurve(
-                "level", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                new float[]{1f, 2f}, new float[]{1f, 3f});
-        EffectDef rally = EffectDef.builder("es:rally").lasting(10f)
-                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0).factorInStackCount(false)
+                "level", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[] {1f, 2f}, new float[] {
+                    1f, 3f
+                });
+        EffectDef rally = EffectDef.builder("es:rally")
+                .lasting(10f)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0)
+                .factorInStackCount(false)
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, EffectMagnitude.scalable(2f, byLevel)))
                 .build();
         body.effects.apply(new EffectSpec(rally, 1, EffectContext.NONE, null), 0);
@@ -456,12 +504,14 @@ class ActiveEffectsTest {
     void aStackSwapsTheTagsItsApplicationGranted() {
         Body body = new Body();
         EffectDef sunder = sunder("es:sunder_tags", 0).build();
-        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
-                .addDynamicGrantedTags(GameplayTagContainer.of(MARKED)), 0);
+        body.effects.apply(
+                EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).addDynamicGrantedTags(GameplayTagContainer.of(MARKED)),
+                0);
         assertTrue(body.tags.hasTagExact(MARKED));
 
-        int handle = body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
-                .addDynamicGrantedTags(GameplayTagContainer.of(BRANDED)), 0);
+        int handle = body.effects.apply(
+                EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).addDynamicGrantedTags(GameplayTagContainer.of(BRANDED)),
+                0);
         assertFalse(body.tags.hasTagExact(MARKED), "the first application's tag went with it");
         assertTrue(body.tags.hasTagExact(BRANDED));
 
@@ -480,9 +530,14 @@ class ActiveEffectsTest {
     @Test
     void anOverflowEffectReadsTheSetByCallerOfTheStackThatOverflowed() {
         Body body = new Body();
-        body.library.put("es:burst", EffectDef.instant("es:burst",
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT))));
-        EffectDef sunder = sunder("es:sunder_burst", 1).overflow(List.of("es:burst"), false).build();
+        body.library.put(
+                "es:burst",
+                EffectDef.instant(
+                        "es:burst",
+                        EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT))));
+        EffectDef sunder = sunder("es:sunder_burst", 1)
+                .overflow(List.of("es:burst"), false)
+                .build();
         body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, -3f), 0);
         assertEquals(20f, body.health(), EPS);
 
@@ -502,15 +557,22 @@ class ActiveEffectsTest {
         // ⚠️ Read by a formula, which is handed the source's tags with the spec's in them — Unreal's
         // FGameplayEffectCustomExecutionParameters (GameplayEffect.cpp:1665). Not by an instant modifier's tag
         // requirement: Unreal asks that of the applier's own tags alone (:3116), see ActiveEffects.sourceTags
-        Executions.define("test:flare", (context, output) -> fromFire.add(context.sourceTags().hasTag(FIRE)));
+        Executions.define(
+                "test:flare",
+                (context, output) -> fromFire.add(context.sourceTags().hasTag(FIRE)));
         try {
-            body.library.put("es:flare", EffectDef.builder("es:flare").execution("test:flare").build());
-            EffectDef sunder = sunder("es:sunder_flare", 1).overflow(List.of("es:flare"), false).build();
+            body.library.put(
+                    "es:flare",
+                    EffectDef.builder("es:flare").execution("test:flare").build());
+            EffectDef sunder = sunder("es:sunder_flare", 1)
+                    .overflow(List.of("es:flare"), false)
+                    .build();
             body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
 
             body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
-            body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
-                    .addDynamicAssetTags(GameplayTagContainer.of(FIRE)), 0);
+            body.effects.apply(
+                    EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).addDynamicAssetTags(GameplayTagContainer.of(FIRE)),
+                    0);
             assertEquals(List.of(false, true), fromFire, "a plain hit's flare is not from fire, a fire hit's is");
         } finally {
             Executions.resetForTests();
@@ -521,10 +583,13 @@ class ActiveEffectsTest {
     @Test
     void aClearedOverflowTakesTheStackOff() {
         Body body = new Body();
-        body.library.put("es:burst", EffectDef.instant("es:burst",
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
-        EffectDef sunder = sunder("es:sunder_clear", 2).overflow(List.of("es:burst"), true)
-                .clearStackOnOverflow(true).build();
+        body.library.put(
+                "es:burst",
+                EffectDef.instant("es:burst", EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
+        EffectDef sunder = sunder("es:sunder_clear", 2)
+                .overflow(List.of("es:burst"), true)
+                .clearStackOnOverflow(true)
+                .build();
         for (int i = 0; i < 2; i++) {
             body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
         }
@@ -540,7 +605,8 @@ class ActiveEffectsTest {
     @Test
     void clearingTheStackNeedsTheOverflowDenied() {
         Body body = new Body();
-        EffectDef sunder = sunder("es:sunder_keep", 1).clearStackOnOverflow(true).build();
+        EffectDef sunder =
+                sunder("es:sunder_keep", 1).clearStackOnOverflow(true).build();
         body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
         assertTrue(body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0) > 0);
         assertEquals(1, body.effects.list().size());
@@ -555,9 +621,13 @@ class ActiveEffectsTest {
     @Test
     void anEffectOnRemovalReadsTheSetByCallerOfTheEffectThatCameOff() {
         Body body = new Body();
-        body.library.put("es:aftermath", EffectDef.instant("es:aftermath",
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT))));
-        EffectDef freeze = EffectDef.builder("es:freeze").lasting(1f)
+        body.library.put(
+                "es:aftermath",
+                EffectDef.instant(
+                        "es:aftermath",
+                        EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT))));
+        EffectDef freeze = EffectDef.builder("es:freeze")
+                .lasting(1f)
                 .component(new EffectComponents.AdditionalEffects(List.of(), List.of("es:aftermath")))
                 .build();
         body.effects.apply(EffectSpec.of(freeze).setByCaller(AMOUNT, -2f), 0);
@@ -573,11 +643,15 @@ class ActiveEffectsTest {
     void anEffectOnApplicationIsMadeAfreshAndReadsNoSetByCaller() {
         Body body = new Body();
         // a row of its own beside the caller's: it ran, and read nothing from the caller
-        body.library.put("es:follow", EffectDef.builder("es:follow")
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT)))
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
-                .build());
-        EffectDef strike = EffectDef.builder("es:strike").lasting(5f)
+        body.library.put(
+                "es:follow",
+                EffectDef.builder("es:follow")
+                        .modifier(EffectModifier.of(
+                                AttributeSets.HEALTH, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT)))
+                        .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
+                        .build());
+        EffectDef strike = EffectDef.builder("es:strike")
+                .lasting(5f)
                 .component(new EffectComponents.AdditionalEffects(List.of("es:follow"), List.of()))
                 .build();
         body.effects.apply(EffectSpec.of(strike).setByCaller(AMOUNT, -2f), 0);
@@ -590,13 +664,17 @@ class ActiveEffectsTest {
     @Test
     void immunityTurnsAwayAnApplicationTaggedAtRuntime() {
         Body body = new Body();
-        body.effects.apply(EffectSpec.of(EffectDef.builder("es:fireproof").lasting(10f)
-                .component(new EffectComponents.Immunity(GameplayTagQuery.parse("any(" + FIRE.name() + ")")))
-                .build()), 0);
+        body.effects.apply(
+                EffectSpec.of(EffectDef.builder("es:fireproof")
+                        .lasting(10f)
+                        .component(new EffectComponents.Immunity(GameplayTagQuery.parse("any(" + FIRE.name() + ")")))
+                        .build()),
+                0);
         EffectDef burn = EffectDef.instant("es:hit", EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f));
 
         assertTrue(body.effects.apply(EffectSpec.of(burn), 0) >= 0, "a hit nobody called fire lands");
-        assertTrue(body.effects.apply(EffectSpec.of(burn).addDynamicAssetTags(GameplayTagContainer.of(FIRE)), 0) < 0,
+        assertTrue(
+                body.effects.apply(EffectSpec.of(burn).addDynamicAssetTags(GameplayTagContainer.of(FIRE)), 0) < 0,
                 "the same hit, said to be fire, does not");
         assertEquals(19f, body.health(), EPS);
     }
@@ -605,12 +683,16 @@ class ActiveEffectsTest {
     @Test
     void removingByQueryFindsAnApplicationTaggedAtRuntime() {
         Body body = new Body();
-        EffectDef sting = EffectDef.builder("es:sting").lasting(10f)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f)).build();
+        EffectDef sting = EffectDef.builder("es:sting")
+                .lasting(10f)
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f))
+                .build();
         body.effects.apply(EffectSpec.of(sting).addDynamicAssetTags(GameplayTagContainer.of(POISONED)), 0);
 
-        assertEquals(1, body.effects.removeMatching(
-                EffectQuery.ofEffectTags(GameplayTagQuery.parse("any(" + POISONED.name() + ")")), null));
+        assertEquals(
+                1,
+                body.effects.removeMatching(
+                        EffectQuery.ofEffectTags(GameplayTagQuery.parse("any(" + POISONED.name() + ")")), null));
         assertTrue(body.effects.list().isEmpty());
     }
 
@@ -618,9 +700,14 @@ class ActiveEffectsTest {
 
     /** A bite a second, each worth one whatever the stacks, so the count of bites is the health lost. */
     private static EffectDef.Builder venom(String id, Stacking.PeriodPolicy onStack) {
-        return EffectDef.builder(id).lasting(10f).every(1f, true)
-                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0).factorInStackCount(false)
-                .stackPolicies(Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION, onStack,
+        return EffectDef.builder(id)
+                .lasting(10f)
+                .every(1f, true)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0)
+                .factorInStackCount(false)
+                .stackPolicies(
+                        Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION,
+                        onStack,
                         Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK)
                 .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f));
     }
@@ -633,7 +720,8 @@ class ActiveEffectsTest {
     @Test
     void aStackThatResetsThePeriodExecutesAgainOnTheNextTick() {
         Body body = new Body();
-        EffectDef venom = venom("es:venom_reset", Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION).build();
+        EffectDef venom = venom("es:venom_reset", Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION)
+                .build();
         body.effects.apply(EffectSpec.of(venom), 0);
         assertEquals(19f, body.health(), EPS, "a bite on application");
         body.effects.tick(0.5f);
@@ -651,7 +739,8 @@ class ActiveEffectsTest {
     @Test
     void anEffectTakenOffBeforeItsOwedTickDoesNotBite() {
         Body body = new Body();
-        EffectDef venom = venom("es:venom_cured", Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION).build();
+        EffectDef venom = venom("es:venom_cured", Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION)
+                .build();
         body.effects.apply(EffectSpec.of(venom), 0);
         int handle = body.effects.apply(EffectSpec.of(venom), 0);
         assertTrue(body.effects.remove(handle));
@@ -666,12 +755,13 @@ class ActiveEffectsTest {
     @Test
     void aPeriodicEffectThatAppliesItselfBitesOnceATickRatherThanRecursing() {
         Body body = new Body();
-        ExecutionDef again = new ExecutionDef("", GameplayTagContainer.EMPTY, List.of(),
-                List.of(ConditionalEffect.of("es:venom_again")));
+        ExecutionDef again = new ExecutionDef(
+                "", GameplayTagContainer.EMPTY, List.of(), List.of(ConditionalEffect.of("es:venom_again")));
         EffectDef venom = venom("es:venom_again", Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION)
-                .execution(again).build();
+                .execution(again)
+                .build();
         body.library.put("es:venom_again", venom);
-        body.effects.apply(EffectSpec.of(venom), 0);   // bites, which applies a stack, which owes a bite
+        body.effects.apply(EffectSpec.of(venom), 0); // bites, which applies a stack, which owes a bite
         for (int i = 0; i < 3; i++) {
             body.effects.tick(0.05f);
         }
@@ -682,7 +772,8 @@ class ActiveEffectsTest {
     @Test
     void aStackThatKeepsThePeriodBitesOnlyOnItsOldRhythm() {
         Body body = new Body();
-        EffectDef venom = venom("es:venom_keep", Stacking.PeriodPolicy.NEVER_RESET).build();
+        EffectDef venom =
+                venom("es:venom_keep", Stacking.PeriodPolicy.NEVER_RESET).build();
         body.effects.apply(EffectSpec.of(venom), 0);
         body.effects.tick(0.5f);
         body.effects.apply(EffectSpec.of(venom), 0);
@@ -701,9 +792,11 @@ class ActiveEffectsTest {
     void anInhibitedStackNeitherBitesAsItLandsNorOnItsOwedTick() {
         Body body = new Body();
         EffectDef venom = venom("es:venom_asleep", Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION)
-                .component(new EffectComponents.TargetTagRequirements(null,
-                        new GameplayTagRequirements(GameplayTagContainer.of(MARKED), GameplayTagContainer.EMPTY,
-                                GameplayTagQuery.EMPTY), null))
+                .component(new EffectComponents.TargetTagRequirements(
+                        null,
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.of(MARKED), GameplayTagContainer.EMPTY, GameplayTagQuery.EMPTY),
+                        null))
                 .build();
         body.effects.apply(EffectSpec.of(venom), 0);
         body.effects.apply(EffectSpec.of(venom), 0);
@@ -731,12 +824,14 @@ class ActiveEffectsTest {
         List<GameplayTag> heard = new ArrayList<>();
         body.onTagAdded = tag -> heard.add(tag);
         body.onTagRemoved = tag -> heard.add(tag);
-        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
-                .addDynamicGrantedTags(GameplayTagContainer.of(MARKED)), 0);
+        body.effects.apply(
+                EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).addDynamicGrantedTags(GameplayTagContainer.of(MARKED)),
+                0);
         heard.clear();
 
-        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
-                .addDynamicGrantedTags(GameplayTagContainer.of(MARKED)), 0);
+        body.effects.apply(
+                EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).addDynamicGrantedTags(GameplayTagContainer.of(MARKED)),
+                0);
         assertEquals(List.of(), heard, "nothing came off and nothing went on");
         assertEquals(1, body.tagCount(MARKED));
     }
@@ -746,14 +841,18 @@ class ActiveEffectsTest {
     void aStackOntoADormantEffectGrantsItsTagsWhenItWakes() {
         Body body = new Body();
         EffectDef sunder = sunder("es:sunder_dormant", 0)
-                .component(new EffectComponents.TargetTagRequirements(null,
-                        new GameplayTagRequirements(GameplayTagContainer.of(STUNNED), GameplayTagContainer.EMPTY,
-                                GameplayTagQuery.EMPTY), null))
+                .component(new EffectComponents.TargetTagRequirements(
+                        null,
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.of(STUNNED), GameplayTagContainer.EMPTY, GameplayTagQuery.EMPTY),
+                        null))
                 .build();
-        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
-                .addDynamicGrantedTags(GameplayTagContainer.of(MARKED)), 0);
-        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
-                .addDynamicGrantedTags(GameplayTagContainer.of(BRANDED)), 0);
+        body.effects.apply(
+                EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).addDynamicGrantedTags(GameplayTagContainer.of(MARKED)),
+                0);
+        body.effects.apply(
+                EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).addDynamicGrantedTags(GameplayTagContainer.of(BRANDED)),
+                0);
         assertEquals(0, body.tagCount(MARKED));
         assertEquals(0, body.tagCount(BRANDED), "dormant: nothing it grants is held");
 
@@ -774,7 +873,8 @@ class ActiveEffectsTest {
 
         second.setByCaller(AMOUNT, 50f);
         body.effects.tick(0.05f);
-        assertEquals(2f, body.effects.list().getFirst().spec().callerMagnitudes().get(AMOUNT), EPS);
+        assertEquals(
+                2f, body.effects.list().getFirst().spec().callerMagnitudes().get(AMOUNT), EPS);
     }
 
     /** And it says how many stacks there are, as Unreal's {@code OurCopyOfSpec} does — not how many the stack added. */
@@ -802,8 +902,12 @@ class ActiveEffectsTest {
         assertEquals(1, body.effects.list().size(), "rebuilt the same: one effect, two stacks");
         assertEquals(2, body.effects.list().getFirst().stacks());
 
-        body.effects.apply(EffectSpec.of(sunder("es:sunder_def", 0).factorInStackCount(false).build())
-                .setByCaller(AMOUNT, 1f), 0);
+        body.effects.apply(
+                EffectSpec.of(sunder("es:sunder_def", 0)
+                                .factorInStackCount(false)
+                                .build())
+                        .setByCaller(AMOUNT, 1f),
+                0);
         assertEquals(2, body.effects.list().size(), "edited: an effect of its own");
     }
 
@@ -816,9 +920,12 @@ class ActiveEffectsTest {
     @Test
     void anApplicationCrossingTheLimitOverflows() {
         Body body = new Body();
-        body.library.put("es:burst", EffectDef.instant("es:burst",
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
-        EffectDef sunder = sunder("es:sunder_cross", 3).overflow(List.of("es:burst"), false).build();
+        body.library.put(
+                "es:burst",
+                EffectDef.instant("es:burst", EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
+        EffectDef sunder = sunder("es:sunder_cross", 3)
+                .overflow(List.of("es:burst"), false)
+                .build();
         body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).withStacks(2), 0);
         assertEquals(20f, body.health(), EPS);
 
@@ -833,18 +940,25 @@ class ActiveEffectsTest {
         Body body = new Body();
         EffectDef sunder = sunder("es:sunder_fits", 3).overflow(List.of(), true).build();
         body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).withStacks(2), 0);
-        assertTrue(body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).withStacks(2), 0) > 0);
+        assertTrue(
+                body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).withStacks(2), 0) > 0);
         assertEquals(3, body.effects.list().getFirst().stacks());
-        assertTrue(body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0) < 0, "and at the limit it is refused");
+        assertTrue(
+                body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0) < 0,
+                "and at the limit it is refused");
     }
 
     /** With Clear, crossing the limit bursts the stack, short of it or not. */
     @Test
     void aClearedOverflowBurstsAStackCrossingTheLimit() {
         Body body = new Body();
-        EffectDef sunder = sunder("es:sunder_burst_cross", 3).overflow(List.of(), true).clearStackOnOverflow(true).build();
+        EffectDef sunder = sunder("es:sunder_burst_cross", 3)
+                .overflow(List.of(), true)
+                .clearStackOnOverflow(true)
+                .build();
         body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).withStacks(2), 0);
-        assertTrue(body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).withStacks(2), 0) < 0);
+        assertTrue(
+                body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).withStacks(2), 0) < 0);
         assertTrue(body.effects.list().isEmpty());
     }
 
@@ -852,18 +966,27 @@ class ActiveEffectsTest {
     @Test
     void aFirstApplicationWorthMoreThanTheLimitOverflows() {
         Body body = new Body();
-        body.library.put("es:burst", EffectDef.instant("es:burst",
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
-        EffectDef capped = sunder("es:sunder_first", 2).overflow(List.of("es:burst"), false).build();
+        body.library.put(
+                "es:burst",
+                EffectDef.instant("es:burst", EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
+        EffectDef capped = sunder("es:sunder_first", 2)
+                .overflow(List.of("es:burst"), false)
+                .build();
         body.effects.apply(EffectSpec.of(capped).setByCaller(AMOUNT, 1f).withStacks(5), 0);
         assertEquals(19f, body.health(), EPS, "the overflow went off");
         assertEquals(2, body.effects.list().getFirst().stacks());
 
         Body other = new Body();
-        EffectDef bursting = sunder("es:sunder_first_clear", 2).overflow(List.of(), true).clearStackOnOverflow(true).build();
-        assertTrue(other.effects.apply(EffectSpec.of(bursting).setByCaller(AMOUNT, 1f).withStacks(5), 0) < 0);
+        EffectDef bursting = sunder("es:sunder_first_clear", 2)
+                .overflow(List.of(), true)
+                .clearStackOnOverflow(true)
+                .build();
+        assertTrue(other.effects.apply(
+                        EffectSpec.of(bursting).setByCaller(AMOUNT, 1f).withStacks(5), 0)
+                < 0);
         assertTrue(other.effects.list().isEmpty());
-        assertTrue(other.effects.apply(EffectSpec.of(bursting).setByCaller(AMOUNT, 1f), 0) > 0,
+        assertTrue(
+                other.effects.apply(EffectSpec.of(bursting).setByCaller(AMOUNT, 1f), 0) > 0,
                 "⚠️ a first application that fits lands — Unreal 5.8 refuses even this one, not copied");
     }
 
@@ -875,16 +998,17 @@ class ActiveEffectsTest {
     void onlyTheAuthorityClearsAnOverflowingStack() {
         Body body = new Body();
         body.authority = false;
-        EffectDef sunder = sunder("es:sunder_predicted", 1).overflow(List.of(), true).clearStackOnOverflow(true).build();
+        EffectDef sunder = sunder("es:sunder_predicted", 1)
+                .overflow(List.of(), true)
+                .clearStackOnOverflow(true)
+                .build();
         body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
         ActiveEffects.PredictionSink sink = new ActiveEffects.PredictionSink() {
             @Override
-            public void added(ActiveEffect effect) {
-            }
+            public void added(ActiveEffect effect) {}
 
             @Override
-            public void stacked(ActiveEffect effect, int stacks) {
-            }
+            public void stacked(ActiveEffect effect, int stacks) {}
         };
         assertTrue(body.effects.applyPredicted(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0, sink) < 0, "refused");
         assertEquals(1, body.effects.list().size(), "but not cleared");
@@ -897,11 +1021,16 @@ class ActiveEffectsTest {
     @Test
     void anOverflowThatTakesTheStackOffLeavesNothingBehind() {
         Body body = new Body();
-        body.library.put("es:detonate", EffectDef.builder("es:detonate")
-                .component(new EffectComponents.RemoveOtherEffects(GameplayTagQuery.parse("any(" + MARKED.name() + ")")))
-                .build());
-        EffectDef sunder = sunder("es:sunder_detonate", 1).overflow(List.of("es:detonate"), false)
-                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(MARKED))).build();
+        body.library.put(
+                "es:detonate",
+                EffectDef.builder("es:detonate")
+                        .component(new EffectComponents.RemoveOtherEffects(
+                                GameplayTagQuery.parse("any(" + MARKED.name() + ")")))
+                        .build());
+        EffectDef sunder = sunder("es:sunder_detonate", 1)
+                .overflow(List.of("es:detonate"), false)
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(MARKED)))
+                .build();
         body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 3f), 0);
         assertEquals(3f, body.armour(), EPS);
 
@@ -914,10 +1043,11 @@ class ActiveEffectsTest {
     @Test
     void aStackThatLandsAppliesItsEffectsOnApplication() {
         Body body = new Body();
-        body.library.put("es:jolt", EffectDef.instant("es:jolt",
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
+        body.library.put(
+                "es:jolt", EffectDef.instant("es:jolt", EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
         EffectDef sunder = sunder("es:sunder_jolt", 0)
-                .component(new EffectComponents.AdditionalEffects(List.of("es:jolt"), List.of())).build();
+                .component(new EffectComponents.AdditionalEffects(List.of("es:jolt"), List.of()))
+                .build();
         body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
         body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
         assertEquals(18f, body.health(), EPS, "a jolt for each application, the stack's too");
@@ -932,12 +1062,18 @@ class ActiveEffectsTest {
      */
     @Test
     void aLinkedSpecCarriesTheOriginalsSpecTagsAsSourceTagsAndItsNumbers() {
-        EffectDef original = EffectDef.builder("es:original").lasting(1f)
-                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(POISONED))).build();
-        EffectDef follow = EffectDef.builder("es:follow").lasting(1f)
-                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(CURED))).build();
-        EffectSpec from = EffectSpec.of(original).addDynamicAssetTags(GameplayTagContainer.of(FIRE))
-                .setByCaller(AMOUNT, 4f).setByCallerName("legacy", 2f);
+        EffectDef original = EffectDef.builder("es:original")
+                .lasting(1f)
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(POISONED)))
+                .build();
+        EffectDef follow = EffectDef.builder("es:follow")
+                .lasting(1f)
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(CURED)))
+                .build();
+        EffectSpec from = EffectSpec.of(original)
+                .addDynamicAssetTags(GameplayTagContainer.of(FIRE))
+                .setByCaller(AMOUNT, 4f)
+                .setByCallerName("legacy", 2f);
 
         EffectSpec linked = EffectSpec.of(follow).linkFrom(from);
 
@@ -953,7 +1089,8 @@ class ActiveEffectsTest {
     /** ⚠️ Reset is the default, as Unreal's is ({@code GameplayEffect.cpp:193}) — for a built effect and a read one. */
     @Test
     void resetIsTheDefaultPeriodPolicy() {
-        assertEquals(Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION,
+        assertEquals(
+                Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION,
                 EffectDef.builder("es:any").build().stackPeriod());
         assertEquals(Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION, Stacking.PeriodPolicy.byName(""));
     }
@@ -975,9 +1112,12 @@ class ActiveEffectsTest {
     @Test
     void aLastingLinkedEffectKeepsWhatItInherited() {
         Body body = new Body();
-        body.library.put("es:smoulder", EffectDef.builder("es:smoulder").lasting(5f).build());
-        EffectDef burn = EffectDef.builder("es:burn").lasting(1f)
-                .component(new EffectComponents.AdditionalEffects(List.of(), List.of("es:smoulder"))).build();
+        body.library.put(
+                "es:smoulder", EffectDef.builder("es:smoulder").lasting(5f).build());
+        EffectDef burn = EffectDef.builder("es:burn")
+                .lasting(1f)
+                .component(new EffectComponents.AdditionalEffects(List.of(), List.of("es:smoulder")))
+                .build();
         body.effects.apply(EffectSpec.of(burn).addDynamicAssetTags(GameplayTagContainer.of(FIRE)), 0);
         body.effects.tick(1.1f);
 
@@ -994,18 +1134,28 @@ class ActiveEffectsTest {
     @Test
     void anInheritedTagIsNotWhatImmunityOrACureSees() {
         Body body = new Body();
-        body.library.put("es:smoulder", EffectDef.builder("es:smoulder").lasting(5f).build());
+        body.library.put(
+                "es:smoulder", EffectDef.builder("es:smoulder").lasting(5f).build());
         GameplayTagQuery fire = GameplayTagQuery.parse("any(" + FIRE.name() + ")");
-        EffectDef burn = EffectDef.builder("es:burn").lasting(1f)
-                .component(new EffectComponents.AdditionalEffects(List.of(), List.of("es:smoulder"))).build();
+        EffectDef burn = EffectDef.builder("es:burn")
+                .lasting(1f)
+                .component(new EffectComponents.AdditionalEffects(List.of(), List.of("es:smoulder")))
+                .build();
         body.effects.apply(EffectSpec.of(burn).addDynamicAssetTags(GameplayTagContainer.of(FIRE)), 0);
-        body.effects.apply(EffectSpec.of(EffectDef.builder("es:fireproof").infinite()
-                .component(new EffectComponents.Immunity(fire)).build()), 0);
+        body.effects.apply(
+                EffectSpec.of(EffectDef.builder("es:fireproof")
+                        .infinite()
+                        .component(new EffectComponents.Immunity(fire))
+                        .build()),
+                0);
         body.effects.tick(1.1f);
 
-        assertTrue(body.effects.list().stream().anyMatch(e -> e.def().id().equals("es:smoulder")),
+        assertTrue(
+                body.effects.list().stream().anyMatch(e -> e.def().id().equals("es:smoulder")),
                 "the immunity to fire did not turn it away");
-        assertEquals(0, body.effects.removeMatching(EffectQuery.ofEffectTags(fire), null),
+        assertEquals(
+                0,
+                body.effects.removeMatching(EffectQuery.ofEffectTags(fire), null),
                 "nor does a cure for fire take it off");
     }
 
@@ -1016,9 +1166,12 @@ class ActiveEffectsTest {
     @Test
     void aStackThatResetsThePeriodTakesTheNewPeriod() {
         Body body = new Body();
-        EffectDef venom = EffectDef.builder("es:venom_paced").lasting(10f).every(EffectMagnitude.setByCaller(AMOUNT), true)
+        EffectDef venom = EffectDef.builder("es:venom_paced")
+                .lasting(10f)
+                .every(EffectMagnitude.setByCaller(AMOUNT), true)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0)
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)).build();
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
+                .build();
         body.effects.apply(EffectSpec.of(venom).setByCaller(AMOUNT, 1f), 0);
         body.effects.apply(EffectSpec.of(venom).setByCaller(AMOUNT, 3f), 0);
         assertEquals(3f, body.effects.list().getFirst().periodSeconds(), EPS);
@@ -1028,8 +1181,10 @@ class ActiveEffectsTest {
     @Test
     void aFirstApplicationOverTheLimitWithClearButNoDenyLands() {
         Body body = new Body();
-        EffectDef sunder = sunder("es:sunder_clear_only", 2).clearStackOnOverflow(true).build();
-        assertTrue(body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).withStacks(5), 0) > 0);
+        EffectDef sunder =
+                sunder("es:sunder_clear_only", 2).clearStackOnOverflow(true).build();
+        assertTrue(
+                body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).withStacks(5), 0) > 0);
         assertEquals(2, body.effects.list().getFirst().stacks());
     }
 
@@ -1037,11 +1192,25 @@ class ActiveEffectsTest {
     @Test
     void aFirstApplicationsOverflowReadsItsSetByCaller() {
         Body body = new Body();
-        body.library.put("es:burst_caller", EffectDef.instant("es:burst_caller", new EffectModifier(
-                com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.HEALTH), ModOp.ADD_BASE,
-                EffectMagnitude.setByCaller(BRANDED), GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY)));
-        EffectDef sunder = sunder("es:sunder_first_caller", 2).overflow(List.of("es:burst_caller"), false).build();
-        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).setByCaller(BRANDED, -6f).withStacks(3), 0);
+        body.library.put(
+                "es:burst_caller",
+                EffectDef.instant(
+                        "es:burst_caller",
+                        new EffectModifier(
+                                com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.HEALTH),
+                                ModOp.ADD_BASE,
+                                EffectMagnitude.setByCaller(BRANDED),
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.EMPTY)));
+        EffectDef sunder = sunder("es:sunder_first_caller", 2)
+                .overflow(List.of("es:burst_caller"), false)
+                .build();
+        body.effects.apply(
+                EffectSpec.of(sunder)
+                        .setByCaller(AMOUNT, 1f)
+                        .setByCaller(BRANDED, -6f)
+                        .withStacks(3),
+                0);
         assertEquals(14f, body.health(), EPS);
     }
 
@@ -1053,7 +1222,9 @@ class ActiveEffectsTest {
     @Test
     void anOverflowThatPutsTheSameEffectOnLeavesOneEntry() {
         Body body = new Body();
-        EffectDef sunder = sunder("es:sunder_reentrant", 3).overflow(List.of("es:sunder_reentrant"), false).build();
+        EffectDef sunder = sunder("es:sunder_reentrant", 3)
+                .overflow(List.of("es:sunder_reentrant"), false)
+                .build();
         body.library.put("es:sunder_reentrant", sunder);
         body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).withStacks(4), 0);
 
@@ -1071,16 +1242,21 @@ class ActiveEffectsTest {
     @Test
     void aRefusedStackCancelsNothingAndCuresNothing() {
         Body body = new Body();
-        EffectDef sunder = sunder("es:sunder_refused", 1).overflow(List.of(), true)
+        EffectDef sunder = sunder("es:sunder_refused", 1)
+                .overflow(List.of(), true)
                 .component(new EffectComponents.CancelAbilityTags(GameplayTagContainer.of(STUNNED)))
-                .component(new EffectComponents.RemoveOtherEffects(
-                        GameplayTagQuery.parse("any(" + POISONED.name() + ")")))
+                .component(
+                        new EffectComponents.RemoveOtherEffects(GameplayTagQuery.parse("any(" + POISONED.name() + ")")))
                 .build();
         body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
         assertEquals(List.of(STUNNED.name()), body.cancelled, "the stack that landed cancelled");
         body.cancelled.clear();
-        body.effects.apply(EffectSpec.of(EffectDef.builder("es:poison").lasting(10f)
-                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(POISONED))).build()), 0);
+        body.effects.apply(
+                EffectSpec.of(EffectDef.builder("es:poison")
+                        .lasting(10f)
+                        .component(new EffectComponents.AssetTags(GameplayTagContainer.of(POISONED)))
+                        .build()),
+                0);
 
         assertTrue(body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0) < 0, "refused at the limit");
         assertEquals(List.of(), body.cancelled, "and cancelled nothing");
@@ -1095,13 +1271,17 @@ class ActiveEffectsTest {
     void removeOtherEffectsSparesItsOwnEffect() {
         Body body = new Body();
         GameplayTagQuery stances = GameplayTagQuery.parse("any(" + MARKED.name() + ")");
-        EffectDef guard = EffectDef.builder("es:stance_guard").infinite()
+        EffectDef guard = EffectDef.builder("es:stance_guard")
+                .infinite()
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0)
                 .component(new EffectComponents.AssetTags(GameplayTagContainer.of(MARKED)))
-                .component(new EffectComponents.RemoveOtherEffects(stances)).build();
-        EffectDef rush = EffectDef.builder("es:stance_rush").infinite()
+                .component(new EffectComponents.RemoveOtherEffects(stances))
+                .build();
+        EffectDef rush = EffectDef.builder("es:stance_rush")
+                .infinite()
                 .component(new EffectComponents.AssetTags(GameplayTagContainer.of(MARKED)))
-                .component(new EffectComponents.RemoveOtherEffects(stances)).build();
+                .component(new EffectComponents.RemoveOtherEffects(stances))
+                .build();
 
         body.effects.apply(EffectSpec.of(guard), 0);
         body.effects.apply(EffectSpec.of(guard), 0);
@@ -1109,7 +1289,9 @@ class ActiveEffectsTest {
         assertEquals(2, body.effects.list().getFirst().stacks(), "stacked, not taken off and put on afresh");
 
         body.effects.apply(EffectSpec.of(rush), 0);
-        assertEquals(List.of("es:stance_rush"), body.effects.list().stream().map(e -> e.def().id()).toList(),
+        assertEquals(
+                List.of("es:stance_rush"),
+                body.effects.list().stream().map(e -> e.def().id()).toList(),
                 "another stance takes it off");
     }
 
@@ -1124,10 +1306,11 @@ class ActiveEffectsTest {
     @Test
     void aStackTakenOffAsItLandsStillLanded() {
         Body body = new Body();
-        body.library.put("es:jolt", EffectDef.instant("es:jolt",
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
+        body.library.put(
+                "es:jolt", EffectDef.instant("es:jolt", EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
         EffectDef sunder = sunder("es:sunder_consumed", 0)
-                .component(new EffectComponents.AdditionalEffects(List.of("es:jolt"), List.of())).build();
+                .component(new EffectComponents.AdditionalEffects(List.of("es:jolt"), List.of()))
+                .build();
         List<String> told = new ArrayList<>();
         body.effects.setListener(new ActiveEffects.Listener() {
             @Override
@@ -1164,7 +1347,7 @@ class ActiveEffectsTest {
         assertEquals(2f, body.armour(), EPS);
         body.attributes.addListener((owner, def, before, after) -> {
             if (def.id().equals(AttributeSets.ARMOR) && after == 0f) {
-                body.effects.remove(handle);   // heard as the stack's modifiers come off to go back on
+                body.effects.remove(handle); // heard as the stack's modifiers come off to go back on
             }
         });
 
@@ -1180,29 +1363,36 @@ class ActiveEffectsTest {
      */
     @Test
     // a swap that does not re-read what it should hold goes round for ever — failed, not hung
-    @org.junit.jupiter.api.Timeout(value = 10,
-            threadMode = org.junit.jupiter.api.Timeout.ThreadMode.SEPARATE_THREAD)
+    @org.junit.jupiter.api.Timeout(value = 10, threadMode = org.junit.jupiter.api.Timeout.ThreadMode.SEPARATE_THREAD)
     void aSwapStartedByATagItGrantsLeavesEveryTagWithItsHolder() {
         Body body = new Body();
         EffectDef sunder = sunder("es:sunder_nested", 0).build();
-        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
-                .addDynamicGrantedTags(GameplayTagContainer.of(POISONED)), 0);
+        body.effects.apply(
+                EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).addDynamicGrantedTags(GameplayTagContainer.of(POISONED)),
+                0);
         // on the first of the two new tags, whichever goes on first — so the other is still to go on when it runs
         boolean[] once = {false};
         body.onTagAdded = tag -> {
             if ((tag == MARKED || tag == BRANDED) && !once[0]) {
                 once[0] = true;
-                body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
-                        .addDynamicGrantedTags(GameplayTagContainer.of(POISONED)), 0);
+                body.effects.apply(
+                        EffectSpec.of(sunder)
+                                .setByCaller(AMOUNT, 1f)
+                                .addDynamicGrantedTags(GameplayTagContainer.of(POISONED)),
+                        0);
             }
         };
 
-        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
-                .addDynamicGrantedTags(GameplayTagContainer.of(MARKED, BRANDED)), 0);
+        body.effects.apply(
+                EffectSpec.of(sunder)
+                        .setByCaller(AMOUNT, 1f)
+                        .addDynamicGrantedTags(GameplayTagContainer.of(MARKED, BRANDED)),
+                0);
 
         ActiveEffect effect = body.effects.list().getFirst();
         assertEquals(3, effect.stacks());
-        assertTrue(effect.spec().dynamicGrantedTags().hasTagExact(POISONED), "the last application is what it is made of");
+        assertTrue(
+                effect.spec().dynamicGrantedTags().hasTagExact(POISONED), "the last application is what it is made of");
         assertEquals(1, body.tagCount(POISONED), "held by it");
         assertEquals(0, body.tagCount(MARKED), "let go of");
         assertEquals(0, body.tagCount(BRANDED), "never left held by nobody");
@@ -1218,16 +1408,20 @@ class ActiveEffectsTest {
     void aCureThatTheStacksNewTagStartsWaitsForTheSwap() {
         Body body = new Body();
         EffectDef sunder = sunder("es:sunder_cured", 0).build();
-        int handle = body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
-                .addDynamicGrantedTags(GameplayTagContainer.of(POISONED)), 0);
+        int handle = body.effects.apply(
+                EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).addDynamicGrantedTags(GameplayTagContainer.of(POISONED)),
+                0);
         body.onTagAdded = tag -> {
             if (tag == MARKED) {
                 body.effects.remove(handle);
             }
         };
 
-        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
-                .addDynamicGrantedTags(GameplayTagContainer.of(MARKED, BRANDED)), 0);
+        body.effects.apply(
+                EffectSpec.of(sunder)
+                        .setByCaller(AMOUNT, 1f)
+                        .addDynamicGrantedTags(GameplayTagContainer.of(MARKED, BRANDED)),
+                0);
         assertTrue(body.effects.list().isEmpty());
         for (GameplayTag tag : List.of(POISONED, MARKED, BRANDED)) {
             assertEquals(0, body.tagCount(tag), tag.name());
@@ -1242,8 +1436,7 @@ class ActiveEffectsTest {
      */
     @Test
     // a stack that lands on the one going off hears its count again — failed, not hung, if that comes back
-    @org.junit.jupiter.api.Timeout(value = 10,
-            threadMode = org.junit.jupiter.api.Timeout.ThreadMode.SEPARATE_THREAD)
+    @org.junit.jupiter.api.Timeout(value = 10, threadMode = org.junit.jupiter.api.Timeout.ThreadMode.SEPARATE_THREAD)
     void anApplicationWhileTheEffectComesOffIsAnEffectOfItsOwn() {
         Body body = new Body();
         EffectDef sunder = sunder("es:sunder_restart", 0).build();
@@ -1268,15 +1461,21 @@ class ActiveEffectsTest {
     @Test
     void anImmunityOnItsWayOffShieldsNothing() {
         Body body = new Body();
-        EffectDef ward = EffectDef.builder("es:ward").lasting(10f)
+        EffectDef ward = EffectDef.builder("es:ward")
+                .lasting(10f)
                 .component(new EffectComponents.Immunity(GameplayTagQuery.parse("any(" + POISONED.name() + ")")))
-                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(MARKED))).build();
-        EffectDef poison = EffectDef.builder("es:poison").lasting(10f)
-                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(POISONED))).build();
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(MARKED)))
+                .build();
+        EffectDef poison = EffectDef.builder("es:poison")
+                .lasting(10f)
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(POISONED)))
+                .build();
         // the ward's own tag ends it, and a poison comes in the same moment
         body.onTagAdded = tag -> {
             if (tag == MARKED) {
-                body.effects.list().stream().filter(effect -> effect.def() == ward).findFirst()
+                body.effects.list().stream()
+                        .filter(effect -> effect.def() == ward)
+                        .findFirst()
                         .ifPresent(effect -> body.effects.remove(effect.handle()));
                 body.effects.apply(EffectSpec.of(poison), 0);
             }
@@ -1284,7 +1483,9 @@ class ActiveEffectsTest {
 
         body.effects.apply(EffectSpec.of(ward), 0);
 
-        assertEquals(List.of("es:poison"), body.effects.list().stream().map(effect -> effect.def().id()).toList());
+        assertEquals(
+                List.of("es:poison"),
+                body.effects.list().stream().map(effect -> effect.def().id()).toList());
     }
 
     /**
@@ -1296,19 +1497,21 @@ class ActiveEffectsTest {
     void anEffectTakenOffAsAStackRunsOutLeavesNothingBehind() {
         Body body = new Body();
         EffectDef sunder = sunder("es:sunder_fading", 0)
-                .stackPolicies(Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION,
+                .stackPolicies(
+                        Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION,
                         Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION,
-                        Stacking.ExpirationPolicy.REMOVE_SINGLE_STACK_AND_REFRESH_DURATION).build();
+                        Stacking.ExpirationPolicy.REMOVE_SINGLE_STACK_AND_REFRESH_DURATION)
+                .build();
         int handle = body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 2f), 0);
         body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 2f), 0);
         assertEquals(4f, body.armour(), EPS);
         body.attributes.addListener((owner, def, before, after) -> {
             if (def.id().equals(AttributeSets.ARMOR) && after == 0f) {
-                body.effects.remove(handle);   // heard as the stack's modifiers come off to go back on
+                body.effects.remove(handle); // heard as the stack's modifiers come off to go back on
             }
         });
 
-        body.effects.tick(10.1f);   // it lasts ten seconds: one stack runs out
+        body.effects.tick(10.1f); // it lasts ten seconds: one stack runs out
 
         assertTrue(body.effects.list().isEmpty());
         assertEquals(0f, body.armour(), EPS, "no modifier under the gone handle");
@@ -1333,15 +1536,15 @@ class ActiveEffectsTest {
             }
         });
 
-        body.effects.applyPredicted(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
-                .addDynamicAssetTags(GameplayTagContainer.of(heavy)), 0, new ActiveEffects.PredictionSink() {
+        body.effects.applyPredicted(
+                EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).addDynamicAssetTags(GameplayTagContainer.of(heavy)),
+                0,
+                new ActiveEffects.PredictionSink() {
                     @Override
-                    public void added(ActiveEffect effect) {
-                    }
+                    public void added(ActiveEffect effect) {}
 
                     @Override
-                    public void stacked(ActiveEffect effect, int stacks) {
-                    }
+                    public void stacked(ActiveEffect effect, int stacks) {}
                 });
 
         assertTrue(body.effects.list().getFirst().spec() == held, "the prediction swapped nothing");
@@ -1355,9 +1558,10 @@ class ActiveEffectsTest {
     @Test
     void aGrantedTagIsHeldForAsLongAsTheEffectIs() {
         Body body = new Body();
-        EffectDef stun = EffectDef.builder("es:stun").lasting(2f)
-                .component(new EffectComponents.GrantTagsToTarget(
-                        GameplayTagContainer.parse(STUNNED.name()))).build();
+        EffectDef stun = EffectDef.builder("es:stun")
+                .lasting(2f)
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(STUNNED.name())))
+                .build();
         int handle = body.effects.apply(EffectSpec.of(stun), 0);
         assertTrue(body.tags.hasTag(STUNNED));
 
@@ -1377,13 +1581,17 @@ class ActiveEffectsTest {
     @Test
     void anOngoingRequirementInhibitsRatherThanRemoving() {
         Body body = new Body();
-        EffectDef regen = EffectDef.builder("es:regen").lasting(10f)
+        EffectDef regen = EffectDef.builder("es:regen")
+                .lasting(10f)
                 .component(new EffectComponents.TargetTagRequirements(
                         new GameplayTagRequirements(),
-                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
-                                GameplayTagContainer.parse(STUNNED.name()), GameplayTagQuery.EMPTY),
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(STUNNED.name()),
+                                GameplayTagQuery.EMPTY),
                         GameplayTagQuery.EMPTY))
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 4f)).build();
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 4f))
+                .build();
 
         body.effects.apply(EffectSpec.of(regen), 0);
         assertEquals(4f, body.attributes.current(AttributeSets.ARMOR), EPS);
@@ -1397,7 +1605,10 @@ class ActiveEffectsTest {
         assertEquals(1, body.effects.list().size(), "⚠️ but it is still THERE");
 
         body.effects.tick(5f);
-        assertEquals(leftBefore - 6f, body.effects.list().getFirst().remainingSeconds(), EPS,
+        assertEquals(
+                leftBefore - 6f,
+                body.effects.list().getFirst().remainingSeconds(),
+                EPS,
                 "⚠️ and its clock ran on while it was dormant");
 
         body.drop(STUNNED);
@@ -1420,13 +1631,17 @@ class ActiveEffectsTest {
     @Test
     void aTagRequirementIsAskedAgainAsItsTagsMoveNotOnTheNextTick() {
         Body body = new Body();
-        EffectDef guard = EffectDef.builder("es:guard").infinite()
+        EffectDef guard = EffectDef.builder("es:guard")
+                .infinite()
                 .component(new EffectComponents.TargetTagRequirements(
                         new GameplayTagRequirements(),
-                        new GameplayTagRequirements(GameplayTagContainer.parse(MARKED.name()), GameplayTagContainer.EMPTY,
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.parse(MARKED.name()),
+                                GameplayTagContainer.EMPTY,
                                 GameplayTagQuery.EMPTY),
                         GameplayTagQuery.EMPTY))
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 4f)).build();
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 4f))
+                .build();
         body.effects.apply(EffectSpec.of(guard), 0);
         assertTrue(body.effects.list().getFirst().isInhibited(), "unmarked: asleep");
 
@@ -1443,11 +1658,14 @@ class ActiveEffectsTest {
     @Test
     void aRemovalRequirementTakesItOffTheMomentItIsMetAndLeavesNothingListening() {
         Body body = new Body();
-        EffectDef poison = EffectDef.builder("es:poison").lasting(10f)
+        EffectDef poison = EffectDef.builder("es:poison")
+                .lasting(10f)
                 .component(new EffectComponents.TargetTagRequirements(
                         new GameplayTagRequirements(),
-                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
-                                GameplayTagContainer.parse(STUNNED.name()), GameplayTagQuery.EMPTY),
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(STUNNED.name()),
+                                GameplayTagQuery.EMPTY),
                         GameplayTagQuery.parse("any(" + CURED.name() + ")")))
                 .build();
         body.effects.apply(EffectSpec.of(poison), 0);
@@ -1458,11 +1676,14 @@ class ActiveEffectsTest {
         assertEquals(0, body.tagListenerCount(), "⭐ and nothing left listening");
 
         // nor after an effect that ran out
-        EffectDef brief = EffectDef.builder("es:brief").lasting(1f)
+        EffectDef brief = EffectDef.builder("es:brief")
+                .lasting(1f)
                 .component(new EffectComponents.TargetTagRequirements(
                         new GameplayTagRequirements(),
-                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
-                                GameplayTagContainer.parse(STUNNED.name()), GameplayTagQuery.EMPTY),
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(STUNNED.name()),
+                                GameplayTagQuery.EMPTY),
                         GameplayTagQuery.EMPTY))
                 .build();
         body.effects.apply(EffectSpec.of(brief), 0);
@@ -1480,11 +1701,14 @@ class ActiveEffectsTest {
     void aPredictionIsNotCuredByItsTagsButSleepsByThem() {
         Body body = new Body();
         body.authority = false;
-        EffectDef poison = EffectDef.builder("es:poison").lasting(10f)
+        EffectDef poison = EffectDef.builder("es:poison")
+                .lasting(10f)
                 .component(new EffectComponents.TargetTagRequirements(
                         new GameplayTagRequirements(),
-                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
-                                GameplayTagContainer.parse(STUNNED.name()), GameplayTagQuery.EMPTY),
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(STUNNED.name()),
+                                GameplayTagQuery.EMPTY),
                         GameplayTagQuery.parse("any(" + CURED.name() + ")")))
                 .build();
         List<ActiveEffect> predicted = new ArrayList<>();
@@ -1495,8 +1719,7 @@ class ActiveEffectsTest {
             }
 
             @Override
-            public void stacked(ActiveEffect effect, int stacks) {
-            }
+            public void stacked(ActiveEffect effect, int stacks) {}
         });
         assertEquals(1, predicted.size(), "a prediction");
         assertEquals(1, body.tagListenerCount(), "the cure is not listened for: not this copy's to act on");
@@ -1516,14 +1739,16 @@ class ActiveEffectsTest {
     @Test
     void aTagThatMovesWhileAStackLandsIsHeardOnceItHasLanded() {
         GameplayTag exhausted = GameplayTag.of("state.exhausted");
-        EffectDef frenzy = EffectDef.builder("es:frenzy").infinite()
+        EffectDef frenzy = EffectDef.builder("es:frenzy")
+                .infinite()
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0)
                 .component(new EffectComponents.TargetTagRequirements(
                         new GameplayTagRequirements(),
-                        new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.of(exhausted),
-                                GameplayTagQuery.EMPTY),
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY, GameplayTagContainer.of(exhausted), GameplayTagQuery.EMPTY),
                         GameplayTagQuery.parse("any(" + CURED.name() + ")")))
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f)).build();
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f))
+                .build();
 
         Body body = new Body();
         int handle = body.effects.apply(EffectSpec.of(frenzy), 0);
@@ -1555,11 +1780,14 @@ class ActiveEffectsTest {
                 told[0]++;
             }
         });
-        EffectDef ward = EffectDef.builder("es:ward").infinite()
+        EffectDef ward = EffectDef.builder("es:ward")
+                .infinite()
                 .component(new EffectComponents.TargetTagRequirements(
                         new GameplayTagRequirements(),
-                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
-                                GameplayTagContainer.parse(STUNNED.name() + "," + POISONED.name()), GameplayTagQuery.EMPTY),
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(STUNNED.name() + "," + POISONED.name()),
+                                GameplayTagQuery.EMPTY),
                         GameplayTagQuery.parse("any(" + CURED.name() + ")")))
                 .build();
         body.effects.apply(EffectSpec.of(ward), 0);
@@ -1585,12 +1813,15 @@ class ActiveEffectsTest {
     @Test
     void anEffectThatTripsItsOwnRequirementSettlesRatherThanRecursing() {
         Body body = new Body();
-        EffectDef selfDefeating = EffectDef.builder("es:self_defeating").infinite()
+        EffectDef selfDefeating = EffectDef.builder("es:self_defeating")
+                .infinite()
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(POISONED.name())))
                 .component(new EffectComponents.TargetTagRequirements(
                         new GameplayTagRequirements(),
-                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
-                                GameplayTagContainer.parse(POISONED.name()), GameplayTagQuery.EMPTY),
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(POISONED.name()),
+                                GameplayTagQuery.EMPTY),
                         GameplayTagQuery.EMPTY))
                 .build();
         body.effects.apply(EffectSpec.of(selfDefeating), 0);
@@ -1607,24 +1838,33 @@ class ActiveEffectsTest {
     void aDormantPeriodicEffectKeepsItsRhythmOrStartsOverAsItSays() {
         for (PeriodInhibitionPolicy policy : PeriodInhibitionPolicy.values()) {
             Body body = new Body();
-            EffectDef poison = EffectDef.builder("es:poison").infinite().every(1f, false)
+            EffectDef poison = EffectDef.builder("es:poison")
+                    .infinite()
+                    .every(1f, false)
                     .periodInhibitionPolicy(policy)
                     .component(new EffectComponents.TargetTagRequirements(
                             new GameplayTagRequirements(),
-                            new GameplayTagRequirements(GameplayTagContainer.EMPTY,
-                                    GameplayTagContainer.parse(CURED.name()), GameplayTagQuery.EMPTY),
+                            new GameplayTagRequirements(
+                                    GameplayTagContainer.EMPTY,
+                                    GameplayTagContainer.parse(CURED.name()),
+                                    GameplayTagQuery.EMPTY),
                             GameplayTagQuery.EMPTY))
-                    .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)).build();
+                    .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
+                    .build();
             body.effects.apply(EffectSpec.of(poison), 0);
             body.effects.tick(0.5f);
-            // ⚠️ arriving awake is a waking too: every effect starts inhibited and is woken (GameplayEffect.cpp:4583-4590)
+            // ⚠️ arriving awake is a waking too: every effect starts inhibited and is woken
+            // (GameplayEffect.cpp:4583-4590)
             float start = policy == PeriodInhibitionPolicy.EXECUTE_AND_RESET_PERIOD ? 19f : 20f;
             assertEquals(start, body.health(), EPS, policy + ": only one kind bites on the tick after it arrives");
 
             body.hold(CURED);
             body.effects.tick(2f);
             assertEquals(start, body.health(), EPS, policy + ": a dormant poison bites nobody");
-            assertEquals(0.5f, body.effects.list().getFirst().untilNextTick(), EPS,
+            assertEquals(
+                    0.5f,
+                    body.effects.list().getFirst().untilNextTick(),
+                    EPS,
                     policy + ": ⚠️ but its clock ran through the two ticks it skipped");
 
             body.drop(CURED);
@@ -1648,13 +1888,15 @@ class ActiveEffectsTest {
     @Test
     void aDormantEffectStopsGrantingItsTags() {
         Body body = new Body();
-        EffectDef aura = EffectDef.builder("es:aura").infinite()
-                .component(new EffectComponents.GrantTagsToTarget(
-                        GameplayTagContainer.parse(POISONED.name())))
+        EffectDef aura = EffectDef.builder("es:aura")
+                .infinite()
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(POISONED.name())))
                 .component(new EffectComponents.TargetTagRequirements(
                         new GameplayTagRequirements(),
-                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
-                                GameplayTagContainer.parse(STUNNED.name()), GameplayTagQuery.EMPTY),
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(STUNNED.name()),
+                                GameplayTagQuery.EMPTY),
                         GameplayTagQuery.EMPTY))
                 .build();
         body.effects.apply(EffectSpec.of(aura), 0);
@@ -1681,11 +1923,13 @@ class ActiveEffectsTest {
      */
     @Test
     void aPeriodOfZeroIsNotPeriodicWhicheverInstanceItIs() {
-        EffectDef same = EffectDef.builder("es:same").lasting(10f)
+        EffectDef same = EffectDef.builder("es:same")
+                .lasting(10f)
                 .every(EffectMagnitude.ZERO, false)
                 .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
                 .build();
-        EffectDef other = EffectDef.builder("es:other").lasting(10f)
+        EffectDef other = EffectDef.builder("es:other")
+                .lasting(10f)
                 // ⚠️ A different object of the same value — which is what everything but the
                 // constant itself hands in.
                 .every(EffectMagnitude.constant(0f), false)
@@ -1700,7 +1944,10 @@ class ActiveEffectsTest {
         body.effects.apply(EffectSpec.of(other), 0);
         float before = body.attributes.current(AttributeSets.HEALTH);
         body.effects.tick(1f);
-        assertEquals(before, body.attributes.current(AttributeSets.HEALTH), EPS,
+        assertEquals(
+                before,
+                body.attributes.current(AttributeSets.HEALTH),
+                EPS,
                 "a second of ticking executed it zero times");
     }
 
@@ -1714,19 +1961,23 @@ class ActiveEffectsTest {
      */
     @Test
     void aPeriodTheCallerNeverSetDoesNotSpin() {
-        EffectDef dot = EffectDef.builder("es:dot").lasting(10f)
+        EffectDef dot = EffectDef.builder("es:dot")
+                .lasting(10f)
                 .every(EffectMagnitude.setByCaller(GameplayTag.of("data.tick_rate")), false)
                 .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
                 .build();
         assertTrue(dot.isPeriodic(), "it declared a period, so it is periodic");
 
         Body body = new Body();
-        body.effects.apply(EffectSpec.of(dot), 0);   // ⚠️ nobody sets data.tick_rate
+        body.effects.apply(EffectSpec.of(dot), 0); // ⚠️ nobody sets data.tick_rate
         float before = body.attributes.current(AttributeSets.HEALTH);
 
         body.effects.tick(1f);
 
-        assertEquals(before, body.attributes.current(AttributeSets.HEALTH), EPS,
+        assertEquals(
+                before,
+                body.attributes.current(AttributeSets.HEALTH),
+                EPS,
                 "⚠️ nothing was executed — a period of nothing cannot tick");
     }
 
@@ -1744,14 +1995,16 @@ class ActiveEffectsTest {
     @Test
     void anEffectThatIsDormantFromTheStartGrantsNothingAndLeaksNothing() {
         Body body = new Body();
-        body.hold(STUNNED);   // ⚠️ before the effect, which is the whole difference
-        EffectDef aura = EffectDef.builder("es:aura").infinite()
-                .component(new EffectComponents.GrantTagsToTarget(
-                        GameplayTagContainer.parse(POISONED.name())))
+        body.hold(STUNNED); // ⚠️ before the effect, which is the whole difference
+        EffectDef aura = EffectDef.builder("es:aura")
+                .infinite()
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(POISONED.name())))
                 .component(new EffectComponents.TargetTagRequirements(
                         new GameplayTagRequirements(),
-                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
-                                GameplayTagContainer.parse(STUNNED.name()), GameplayTagQuery.EMPTY),
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(STUNNED.name()),
+                                GameplayTagQuery.EMPTY),
                         GameplayTagQuery.EMPTY))
                 .build();
 
@@ -1780,13 +2033,15 @@ class ActiveEffectsTest {
     void removingAnEffectThatNeverWokeUpLeavesNothingBehind() {
         Body body = new Body();
         body.hold(STUNNED);
-        EffectDef aura = EffectDef.builder("es:aura").infinite()
-                .component(new EffectComponents.GrantTagsToTarget(
-                        GameplayTagContainer.parse(POISONED.name())))
+        EffectDef aura = EffectDef.builder("es:aura")
+                .infinite()
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(POISONED.name())))
                 .component(new EffectComponents.TargetTagRequirements(
                         new GameplayTagRequirements(),
-                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
-                                GameplayTagContainer.parse(STUNNED.name()), GameplayTagQuery.EMPTY),
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(STUNNED.name()),
+                                GameplayTagQuery.EMPTY),
                         GameplayTagQuery.EMPTY))
                 .build();
 
@@ -1803,36 +2058,42 @@ class ActiveEffectsTest {
     @Test
     void aDormantImmunityDoesNotProtect() {
         Body body = new Body();
-        EffectDef ward = EffectDef.builder("es:ward").infinite()
+        EffectDef ward = EffectDef.builder("es:ward")
+                .infinite()
                 .component(new EffectComponents.Immunity(GameplayTagQuery.parse("any(" + FIRE.name() + ")")))
                 .component(new EffectComponents.TargetTagRequirements(
                         new GameplayTagRequirements(),
-                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
-                                GameplayTagContainer.parse(STUNNED.name()), GameplayTagQuery.EMPTY),
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(STUNNED.name()),
+                                GameplayTagQuery.EMPTY),
                         GameplayTagQuery.EMPTY))
                 .build();
         body.effects.apply(EffectSpec.of(ward), 0);
 
-        EffectDef burn = EffectDef.builder("es:burn").lasting(3f)
+        EffectDef burn = EffectDef.builder("es:burn")
+                .lasting(3f)
                 .component(new EffectComponents.AssetTags(GameplayTagContainer.parse(FIRE.name())))
                 .build();
         assertEquals(-1, body.effects.apply(EffectSpec.of(burn), 0), "warded");
 
         body.hold(STUNNED);
         body.effects.tick(0.1f);
-        assertTrue(body.effects.apply(EffectSpec.of(burn), 0) > 0,
-                "⚠️ the ward is dormant, so it protects nothing");
+        assertTrue(body.effects.apply(EffectSpec.of(burn), 0) > 0, "⚠️ the ward is dormant, so it protects nothing");
     }
 
     /** And the other one: a removal query takes it off for good. */
     @Test
     void aRemovalQueryEndsItForGood() {
         Body body = new Body();
-        EffectDef poison = EffectDef.builder("es:poison").lasting(10f)
+        EffectDef poison = EffectDef.builder("es:poison")
+                .lasting(10f)
                 .component(new EffectComponents.TargetTagRequirements(
-                        new GameplayTagRequirements(), new GameplayTagRequirements(),
+                        new GameplayTagRequirements(),
+                        new GameplayTagRequirements(),
                         GameplayTagQuery.parse("any(" + CURED.name() + ")")))
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f)).build();
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f))
+                .build();
         body.effects.apply(EffectSpec.of(poison), 0);
         assertEquals(1, body.effects.list().size());
 
@@ -1849,9 +2110,11 @@ class ActiveEffectsTest {
      */
     @Test
     void anEffectTheTargetIsAlreadyCuredOfIsRefused() {
-        EffectDef poison = EffectDef.builder("es:poison").lasting(10f)
+        EffectDef poison = EffectDef.builder("es:poison")
+                .lasting(10f)
                 .component(new EffectComponents.TargetTagRequirements(
-                        new GameplayTagRequirements(), new GameplayTagRequirements(),
+                        new GameplayTagRequirements(),
+                        new GameplayTagRequirements(),
                         GameplayTagQuery.parse("any(" + CURED.name() + ")")))
                 .build();
         Body body = new Body();
@@ -1862,8 +2125,10 @@ class ActiveEffectsTest {
         Body predicting = new Body();
         predicting.authority = false;
         predicting.hold(CURED);
-        assertTrue(EffectComponents.first(poison, EffectComponents.TargetTagRequirements.class)
-                .canApply(predicting, EffectSpec.of(poison)), "a copy that may not take it off does not refuse it");
+        assertTrue(
+                EffectComponents.first(poison, EffectComponents.TargetTagRequirements.class)
+                        .canApply(predicting, EffectSpec.of(poison)),
+                "a copy that may not take it off does not refuse it");
     }
 
     /**
@@ -1873,14 +2138,21 @@ class ActiveEffectsTest {
      */
     @Test
     void everyTagRequirementsComponentIsHeard() {
-        EffectDef aura = EffectDef.builder("es:aura").infinite()
-                .component(new EffectComponents.TargetTagRequirements(new GameplayTagRequirements(),
-                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
-                                GameplayTagContainer.parse(STUNNED.name()), GameplayTagQuery.EMPTY),
+        EffectDef aura = EffectDef.builder("es:aura")
+                .infinite()
+                .component(new EffectComponents.TargetTagRequirements(
+                        new GameplayTagRequirements(),
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(STUNNED.name()),
+                                GameplayTagQuery.EMPTY),
                         GameplayTagQuery.EMPTY))
-                .component(new EffectComponents.TargetTagRequirements(new GameplayTagRequirements(),
-                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
-                                GameplayTagContainer.parse(POISONED.name()), GameplayTagQuery.EMPTY),
+                .component(new EffectComponents.TargetTagRequirements(
+                        new GameplayTagRequirements(),
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(POISONED.name()),
+                                GameplayTagQuery.EMPTY),
                         GameplayTagQuery.parse("any(" + CURED.name() + ")")))
                 .build();
         Body body = new Body();
@@ -1903,11 +2175,15 @@ class ActiveEffectsTest {
     @Test
     void anApplicationRequirementRefusesTheWholeThing() {
         Body body = new Body();
-        EffectDef onlyWhenStunned = EffectDef.builder("es:finisher").lasting(2f)
+        EffectDef onlyWhenStunned = EffectDef.builder("es:finisher")
+                .lasting(2f)
                 .component(new EffectComponents.TargetTagRequirements(
-                        new GameplayTagRequirements(GameplayTagContainer.parse(STUNNED.name()),
-                                GameplayTagContainer.EMPTY, GameplayTagQuery.EMPTY),
-                        new GameplayTagRequirements(), GameplayTagQuery.EMPTY))
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.parse(STUNNED.name()),
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagQuery.EMPTY),
+                        new GameplayTagRequirements(),
+                        GameplayTagQuery.EMPTY))
                 .build();
         assertEquals(-1, body.effects.apply(EffectSpec.of(onlyWhenStunned), 0));
 
@@ -1918,17 +2194,21 @@ class ActiveEffectsTest {
     @Test
     void immunityTurnsAwayWhatItNamesAndNothingElse() {
         Body body = new Body();
-        EffectDef ward = EffectDef.builder("es:fire_ward").lasting(10f)
+        EffectDef ward = EffectDef.builder("es:fire_ward")
+                .lasting(10f)
                 .component(new EffectComponents.Immunity(GameplayTagQuery.parse("any(" + FIRE.name() + ")")))
                 .build();
         body.effects.apply(EffectSpec.of(ward), 0);
 
-        EffectDef burn = EffectDef.builder("es:burn").lasting(3f)
+        EffectDef burn = EffectDef.builder("es:burn")
+                .lasting(3f)
                 .component(new EffectComponents.AssetTags(GameplayTagContainer.parse(FIRE.name())))
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -5f)).build();
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -5f))
+                .build();
         assertEquals(-1, body.effects.apply(EffectSpec.of(burn), 0), "turned away");
 
-        EffectDef chill = EffectDef.builder("es:chill").lasting(3f)
+        EffectDef chill = EffectDef.builder("es:chill")
+                .lasting(3f)
                 .component(new EffectComponents.AssetTags(GameplayTagContainer.parse("damage.cold")))
                 .build();
         assertTrue(body.effects.apply(EffectSpec.of(chill), 0) > 0, "and something else is not");
@@ -1937,7 +2217,8 @@ class ActiveEffectsTest {
     @Test
     void removeOtherEffectsIsACure() {
         Body body = new Body();
-        EffectDef poison = EffectDef.builder("es:poison").lasting(10f)
+        EffectDef poison = EffectDef.builder("es:poison")
+                .lasting(10f)
                 .component(new EffectComponents.AssetTags(GameplayTagContainer.parse(POISONED.name())))
                 .build();
         body.effects.apply(EffectSpec.of(poison), 0);
@@ -1945,8 +2226,8 @@ class ActiveEffectsTest {
         assertEquals(2, body.effects.list().size());
 
         EffectDef antidote = EffectDef.builder("es:antidote")
-                .component(new EffectComponents.RemoveOtherEffects(
-                        GameplayTagQuery.parse("any(" + POISONED.name() + ")")))
+                .component(
+                        new EffectComponents.RemoveOtherEffects(GameplayTagQuery.parse("any(" + POISONED.name() + ")")))
                 .build();
         body.effects.apply(EffectSpec.of(antidote), 0);
         assertTrue(body.effects.list().isEmpty());
@@ -1955,8 +2236,10 @@ class ActiveEffectsTest {
     @Test
     void chanceToApplyIsRolledOnce() {
         Body body = new Body();
-        EffectDef unlikely = EffectDef.builder("es:crit").lasting(1f)
-                .component(new EffectComponents.ChanceToApply(0.25f)).build();
+        EffectDef unlikely = EffectDef.builder("es:crit")
+                .lasting(1f)
+                .component(new EffectComponents.ChanceToApply(0.25f))
+                .build();
 
         body.nextRandom = 0.9f;
         assertEquals(-1, body.effects.apply(EffectSpec.of(unlikely), 0));
@@ -1967,14 +2250,17 @@ class ActiveEffectsTest {
     @Test
     void additionalEffectsBringOthersWithThem() {
         Body body = new Body();
-        EffectDef burn = EffectDef.builder("es:burn").lasting(3f)
+        EffectDef burn = EffectDef.builder("es:burn")
+                .lasting(3f)
                 .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
-                .every(1f, true).build();
+                .every(1f, true)
+                .build();
         body.library.put("es:burn", burn);
 
         EffectDef fireball = EffectDef.builder("es:fireball")
                 .component(new EffectComponents.AdditionalEffects(List.of("es:burn"), List.of()))
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -5f)).build();
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -5f))
+                .build();
         body.effects.apply(EffectSpec.of(fireball), 0);
 
         assertEquals(14f, body.health(), EPS, "five from the hit and one from the burn's first tick");
@@ -1984,9 +2270,10 @@ class ActiveEffectsTest {
     @Test
     void cancelAbilityTagsFiresOnceOnApplication() {
         Body body = new Body();
-        EffectDef stun = EffectDef.builder("es:stun").lasting(2f)
-                .component(new EffectComponents.CancelAbilityTags(
-                        GameplayTagContainer.parse("ability.channel"))).build();
+        EffectDef stun = EffectDef.builder("es:stun")
+                .lasting(2f)
+                .component(new EffectComponents.CancelAbilityTags(GameplayTagContainer.parse("ability.channel")))
+                .build();
         body.effects.apply(EffectSpec.of(stun), 0);
         assertEquals(List.of("ability.channel"), body.cancelled);
     }
@@ -2000,10 +2287,14 @@ class ActiveEffectsTest {
         Body victim = new Body();
 
         EffectDef hit = EffectDef.builder("es:hit")
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE,
-                        EffectMagnitude.fromAttribute(-1f,
-                                AttributeCapture.of(AttributeSets.ATTACK_POWER,
-                                        AttributeCapture.Side.SOURCE, true), 0f, 0f)))
+                .modifier(EffectModifier.of(
+                        AttributeSets.HEALTH,
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.fromAttribute(
+                                -1f,
+                                AttributeCapture.of(AttributeSets.ATTACK_POWER, AttributeCapture.Side.SOURCE, true),
+                                0f,
+                                0f)))
                 .build();
         victim.effects.apply(new EffectSpec(hit, 1, EffectContext.NONE, attacker.attributes), 0);
         assertEquals(13f, victim.health(), EPS, "seven attack power took seven health");
@@ -2019,18 +2310,26 @@ class ActiveEffectsTest {
         attacker.attributes.setBase(AttributeSets.ATTACK_POWER, 2f);
         Body victim = new Body();
 
-        EffectDef snapshotted = EffectDef.builder("es:snap").lasting(10f)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE,
-                        EffectMagnitude.fromAttribute(1f,
-                                AttributeCapture.of(AttributeSets.ATTACK_POWER,
-                                        AttributeCapture.Side.SOURCE, true), 0f, 0f)))
+        EffectDef snapshotted = EffectDef.builder("es:snap")
+                .lasting(10f)
+                .modifier(EffectModifier.of(
+                        AttributeSets.ARMOR,
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.fromAttribute(
+                                1f,
+                                AttributeCapture.of(AttributeSets.ATTACK_POWER, AttributeCapture.Side.SOURCE, true),
+                                0f,
+                                0f)))
                 .build();
         victim.effects.apply(new EffectSpec(snapshotted, 1, EffectContext.NONE, attacker.attributes), 0);
         assertEquals(2f, victim.attributes.current(AttributeSets.ARMOR), EPS);
 
         attacker.attributes.setBase(AttributeSets.ATTACK_POWER, 9f);
         victim.effects.tick(1f);
-        assertEquals(2f, victim.attributes.current(AttributeSets.ARMOR), EPS,
+        assertEquals(
+                2f,
+                victim.attributes.current(AttributeSets.ARMOR),
+                EPS,
                 "⚠️ still two: the number was taken at the bow");
     }
 
@@ -2055,37 +2354,46 @@ class ActiveEffectsTest {
         attacker.attributes.setBase(AttributeSets.ATTACK_POWER, 2f);
         Body victim = new Body();
 
-        EffectDef live = EffectDef.builder("es:live").lasting(10f)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE,
-                        EffectMagnitude.fromAttribute(1f,
-                                AttributeCapture.of(AttributeSets.ATTACK_POWER,
-                                        AttributeCapture.Side.SOURCE, false), 0f, 0f)))
+        EffectDef live = EffectDef.builder("es:live")
+                .lasting(10f)
+                .modifier(EffectModifier.of(
+                        AttributeSets.ARMOR,
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.fromAttribute(
+                                1f,
+                                AttributeCapture.of(AttributeSets.ATTACK_POWER, AttributeCapture.Side.SOURCE, false),
+                                0f,
+                                0f)))
                 .build();
         assertTrue(live.readsLiveAttributes(), "the effect says it has to be re-read");
 
         victim.effects.apply(new EffectSpec(live, 1, EffectContext.NONE, attacker.attributes), 0);
-        assertEquals(2f, victim.attributes.current(AttributeSets.ARMOR), EPS,
-                "it starts at what the source had");
+        assertEquals(2f, victim.attributes.current(AttributeSets.ARMOR), EPS, "it starts at what the source had");
 
         attacker.attributes.setBase(AttributeSets.ATTACK_POWER, 9f);
         victim.effects.tick(1f);
 
-        assertEquals(9f, victim.attributes.current(AttributeSets.ARMOR), EPS,
+        assertEquals(
+                9f,
+                victim.attributes.current(AttributeSets.ARMOR),
+                EPS,
                 "⚠️ and follows the source, because this capture is NOT a snapshot");
 
         // ⚠️ Down as well as up, and back to a value it has already had: an implementation that
         // only ever re-added would leave two modifiers from one effect and read 18.
         attacker.attributes.setBase(AttributeSets.ATTACK_POWER, 2f);
         assertTrue(victim.effects.tick(1f), "the tick that moved it announces itself");
-        assertEquals(2f, victim.attributes.current(AttributeSets.ARMOR), EPS,
+        assertEquals(
+                2f,
+                victim.attributes.current(AttributeSets.ARMOR),
+                EPS,
                 "and comes back down without stacking on itself");
 
         // ⚠️⚠️ And a tick where nothing moved says so. This is not tidiness: `tick`'s return value
         // is what the owner turns into a replication packet (the layer declares dirtiness rather
         // than diffing), so an implementation that reinstalled unconditionally would put a packet
         // on the wire, per live effect, per tick, for a number that had not changed.
-        assertFalse(victim.effects.tick(1f),
-                "⚠️ a tick where the source did not move announces nothing");
+        assertFalse(victim.effects.tick(1f), "⚠️ a tick where the source did not move announces nothing");
     }
 
     @Test
@@ -2093,8 +2401,8 @@ class ActiveEffectsTest {
         Body body = new Body();
         GameplayTag amount = GameplayTag.of("data.amount");
         EffectDef damage = EffectDef.builder("es:damage")
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE,
-                        EffectMagnitude.setByCaller(amount))).build();
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, EffectMagnitude.setByCaller(amount)))
+                .build();
 
         body.effects.apply(EffectSpec.of(damage).setByCaller(amount, -3f), 0);
         assertEquals(17f, body.health(), EPS);
@@ -2111,11 +2419,13 @@ class ActiveEffectsTest {
     void setByCallerByTagAndByNameAreTwoTables() {
         Body body = new Body();
         EffectDef byTag = EffectDef.builder("es:by_tag")
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE,
-                        EffectMagnitude.setByCaller(GameplayTag.of("amount")))).build();
+                .modifier(EffectModifier.of(
+                        AttributeSets.HEALTH, ModOp.ADD_BASE, EffectMagnitude.setByCaller(GameplayTag.of("amount"))))
+                .build();
         EffectDef byName = EffectDef.builder("es:by_name")
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE,
-                        EffectMagnitude.setByCallerName("amount"))).build();
+                .modifier(EffectModifier.of(
+                        AttributeSets.HEALTH, ModOp.ADD_BASE, EffectMagnitude.setByCallerName("amount")))
+                .build();
 
         body.effects.apply(EffectSpec.of(byTag).setByCallerName("amount", -3f), 0);
         assertEquals(20f, body.health(), EPS, "set by name, a magnitude asking by tag reads nothing");
@@ -2130,8 +2440,9 @@ class ActiveEffectsTest {
         CustomMagnitudes.define("es:always_four", (level, source, target, caller) -> -4f);
         Body body = new Body();
         EffectDef odd = EffectDef.builder("es:odd")
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE,
-                        EffectMagnitude.custom("es:always_four"))).build();
+                .modifier(EffectModifier.of(
+                        AttributeSets.HEALTH, ModOp.ADD_BASE, EffectMagnitude.custom("es:always_four")))
+                .build();
         body.effects.apply(EffectSpec.of(odd), 0);
         assertEquals(16f, body.health(), EPS);
     }
@@ -2140,11 +2451,14 @@ class ActiveEffectsTest {
     @Test
     void aTagFilteredModifierOnlyCountsWhileItsTagsAreThere() {
         Body body = new Body();
-        EffectDef wardingArmour = EffectDef.builder("es:fire_armour").infinite()
+        EffectDef wardingArmour = EffectDef.builder("es:fire_armour")
+                .infinite()
                 .modifier(new EffectModifier(
                         com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.ARMOR),
-                        ModOp.ADD_BASE, EffectMagnitude.constant(10f),
-                        GameplayTagContainer.EMPTY, GameplayTagContainer.parse(FIRE.name())))
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.constant(10f),
+                        GameplayTagContainer.EMPTY,
+                        GameplayTagContainer.parse(FIRE.name())))
                 .build();
 
         body.effects.apply(EffectSpec.of(wardingArmour), 0);
@@ -2154,12 +2468,13 @@ class ActiveEffectsTest {
     @Test
     void theLevelIsWhatAScalableMagnitudeScalesBy() {
         Body body = new Body();
-        var curve = new com.lowdragmc.entitystudio.core.clip.ClipCurve("level",
-                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                new float[]{1f, 5f}, new float[]{1f, 5f});
+        var curve = new com.lowdragmc.entitystudio.core.clip.ClipCurve(
+                "level", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[] {1f, 5f}, new float[] {
+                    1f, 5f
+                });
         EffectDef scaled = EffectDef.builder("es:scaled")
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE,
-                        EffectMagnitude.scalable(-1f, curve))).build();
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, EffectMagnitude.scalable(-1f, curve)))
+                .build();
 
         body.effects.apply(new EffectSpec(scaled, 1, EffectContext.NONE, null), 0);
         assertEquals(19f, body.health(), EPS, "at level 1 the curve is 1");
@@ -2180,8 +2495,11 @@ class ActiveEffectsTest {
     @Test
     void aTickSaysWhetherAnythingHappened() {
         Body body = new Body();
-        EffectDef poison = EffectDef.builder("es:poison").lasting(2.5f).every(1f, false)
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)).build();
+        EffectDef poison = EffectDef.builder("es:poison")
+                .lasting(2.5f)
+                .every(1f, false)
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
+                .build();
 
         assertFalse(body.effects.tick(0.5f), "nothing on the body, nothing to announce");
         body.effects.apply(EffectSpec.of(poison), 0);

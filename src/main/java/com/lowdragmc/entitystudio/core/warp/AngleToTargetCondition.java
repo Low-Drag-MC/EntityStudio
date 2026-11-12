@@ -10,7 +10,8 @@ import org.joml.Vector3f;
 public final class AngleToTargetCondition extends SwitchOffCondition {
 
     public enum Op {
-        LESS_THAN, GREATER_THAN;
+        LESS_THAN,
+        GREATER_THAN;
 
         private static final Op[] VALUES = values();
 
@@ -29,8 +30,13 @@ public final class AngleToTargetCondition extends SwitchOffCondition {
         this(effect, op, angle, ignoreVertical, true, 0);
     }
 
-    public AngleToTargetCondition(SwitchOffEffect effect, Op op, float angle, boolean ignoreVertical,
-                                  boolean useWarpTargetAsLocation, int targetEntityId) {
+    public AngleToTargetCondition(
+            SwitchOffEffect effect,
+            Op op,
+            float angle,
+            boolean ignoreVertical,
+            boolean useWarpTargetAsLocation,
+            int targetEntityId) {
         super(effect, useWarpTargetAsLocation, targetEntityId);
         this.op = op == null ? Op.LESS_THAN : op;
         this.angle = Math.max(0f, Math.min(180f, angle));
@@ -56,6 +62,7 @@ public final class AngleToTargetCondition extends SwitchOffCondition {
 
     @Override
     public String describe() {
-        return "angle " + (op == Op.LESS_THAN ? "<" : ">") + " " + angle + "°" + (ignoreVertical ? " (horizontal)" : "");
+        return "angle " + (op == Op.LESS_THAN ? "<" : ">") + " " + angle + "°"
+                + (ignoreVertical ? " (horizontal)" : "");
     }
 }

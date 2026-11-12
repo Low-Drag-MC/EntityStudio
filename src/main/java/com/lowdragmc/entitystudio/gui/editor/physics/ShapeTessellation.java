@@ -4,11 +4,10 @@ import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.collision.ShapeOutline;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
-
 import java.util.HashMap;
 import java.util.Map;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * A physics shape as triangles to draw it solid, and its outline edges to draw it as wire — in its bone's space, the
@@ -24,6 +23,7 @@ public final class ShapeTessellation {
 
     /** Three vertices a triangle, counter-clockwise from outside: {@code [x, y, z, ...]} and the matching normals */
     public final float[] positions;
+
     public final float[] normals;
     /** Two points a segment */
     public final float[] edges;
@@ -121,8 +121,11 @@ public final class ShapeTessellation {
             if (halfHeight > 0) {
                 // the cylinder between the two equators
                 for (int lon = 0; lon < ROUND; lon++) {
-                    quad(ring(RINGS, lon, radius, halfHeight), ring(RINGS, lon + 1, radius, halfHeight),
-                            ring(RINGS, lon + 1, radius, -halfHeight), ring(RINGS, lon, radius, -halfHeight));
+                    quad(
+                            ring(RINGS, lon, radius, halfHeight),
+                            ring(RINGS, lon + 1, radius, halfHeight),
+                            ring(RINGS, lon + 1, radius, -halfHeight),
+                            ring(RINGS, lon, radius, -halfHeight));
                 }
             }
         }
@@ -143,7 +146,7 @@ public final class ShapeTessellation {
             float ny = (float) Math.cos(theta);
             float s = (float) Math.sin(theta);
             float nx = s * (float) Math.cos(phi), nz = s * (float) Math.sin(phi);
-            return new float[]{nx * radius, ny * radius + offset, nz * radius, nx, ny, nz};
+            return new float[] {nx * radius, ny * radius + offset, nz * radius, nx, ny, nz};
         }
 
         private void quad(float[] a, float[] b, float[] c, float[] d) {
@@ -160,7 +163,8 @@ public final class ShapeTessellation {
         void box(Vector3f h) {
             float[][] corners = new float[8][];
             for (int i = 0; i < 8; i++) {
-                corners[i] = new float[]{(i & 1) == 0 ? -h.x : h.x, (i & 2) == 0 ? -h.y : h.y, (i & 4) == 0 ? -h.z : h.z};
+                corners[i] =
+                        new float[] {(i & 1) == 0 ? -h.x : h.x, (i & 2) == 0 ? -h.y : h.y, (i & 4) == 0 ? -h.z : h.z};
             }
             // faces wound outward: -x, +x, -y, +y, -z, +z
             int[][] faces = {{0, 4, 6, 2}, {1, 3, 7, 5}, {0, 1, 5, 4}, {2, 6, 7, 3}, {0, 2, 3, 1}, {4, 5, 7, 6}};
@@ -193,7 +197,7 @@ public final class ShapeTessellation {
                 faceNormals[3 * t] = normal.x;
                 faceNormals[3 * t + 1] = normal.y;
                 faceNormals[3 * t + 2] = normal.z;
-                for (int k : new int[]{a, b, c}) {
+                for (int k : new int[] {a, b, c}) {
                     vertex(points[k], points[k + 1], points[k + 2], normal.x, normal.y, normal.z);
                 }
             }
@@ -205,10 +209,16 @@ public final class ShapeTessellation {
                     long key = (long) Math.min(i, j) << 32 | Math.max(i, j);
                     Integer other = firstFace.putIfAbsent(key, t);
                     if (other != null) {
-                        float dot = faceNormals[3 * t] * faceNormals[3 * other] + faceNormals[3 * t + 1] * faceNormals[3 * other + 1]
+                        float dot = faceNormals[3 * t] * faceNormals[3 * other]
+                                + faceNormals[3 * t + 1] * faceNormals[3 * other + 1]
                                 + faceNormals[3 * t + 2] * faceNormals[3 * other + 2];
                         if (dot < 0.995f) {
-                            edge(points[3 * i], points[3 * i + 1], points[3 * i + 2], points[3 * j], points[3 * j + 1],
+                            edge(
+                                    points[3 * i],
+                                    points[3 * i + 1],
+                                    points[3 * i + 2],
+                                    points[3 * j],
+                                    points[3 * j + 1],
                                     points[3 * j + 2]);
                         }
                     }

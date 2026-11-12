@@ -46,16 +46,16 @@ public final class EsAnimVariableNodes {
     /** The variable's type — an option: it decides the value pin's type. */
     public static final String TYPE_OPTION = "type";
 
-    private EsAnimVariableNodes() {
-    }
+    private EsAnimVariableNodes() {}
 
     /** Forces the class to load, so the annotated nodes register. */
-    public static void init() {
-    }
+    public static void init() {}
 
     /** The three kinds the context stores — the blueprint's own {@code VarType}s that are not references. */
     public enum VarKind {
-        BOOL, FLOAT, INT;
+        BOOL,
+        FLOAT,
+        INT;
 
         TypeHandle handle() {
             return switch (this) {
@@ -92,10 +92,13 @@ public final class EsAnimVariableNodes {
     public static class SetAnimVariable extends AnnotatedNode {
         @InputPort
         public String var = "";
+
         @Option
         public VarKind type = VarKind.BOOL;
+
         @ExecInputPort
         public ExecutionFlow trigger;
+
         @ExecOutputPort
         public ExecutionFlow next;
         /**
@@ -104,13 +107,17 @@ public final class EsAnimVariableNodes {
          */
         @InputPort
         public ESTarget target;
+
         @OutputPort
         public boolean ok;
 
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
             // no build(): an input builder is registered as it is made — see SetScriptVariable
-            ctx.addInputPort("value", optionValue(TYPE_OPTION, VarKind.class, VarKind.BOOL).handle())
+            ctx.addInputPort(
+                            "value",
+                            optionValue(TYPE_OPTION, VarKind.class, VarKind.BOOL)
+                                    .handle())
                     .withDisplayName(net.minecraft.network.chat.Component.translatable("kg.pin.value"));
         }
 
@@ -119,9 +126,10 @@ public final class EsAnimVariableNodes {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
             String name = ctx.getInput(VAR_PIN, String.class, "");
             VarKind kind = ctx.getOption(TYPE_OPTION, VarKind.class, VarKind.BOOL);
-            AnimContext vars = name == null || name.isEmpty() ? null
-                    : contextOf(ScriptTargets.component(ctx, context, "Set Anim Variable",
-                            AnimationBlueprintComponent.class));
+            AnimContext vars = name == null || name.isEmpty()
+                    ? null
+                    : contextOf(ScriptTargets.component(
+                            ctx, context, "Set Anim Variable", AnimationBlueprintComponent.class));
             if (vars != null) {
                 switch (kind == null ? VarKind.BOOL : kind) {
                     case BOOL -> vars.setBool(name, Boolean.TRUE.equals(ctx.getInput("value", Boolean.class, false)));
@@ -151,6 +159,7 @@ public final class EsAnimVariableNodes {
     public static class GetAnimVariable extends AnnotatedNode {
         @InputPort
         public String var = "";
+
         @Option
         public VarKind type = VarKind.BOOL;
         /**
@@ -159,13 +168,18 @@ public final class EsAnimVariableNodes {
          */
         @InputPort
         public ESTarget target;
+
         @OutputPort
         public boolean ok;
 
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            ctx.addOutputPort("value", optionValue(TYPE_OPTION, VarKind.class, VarKind.BOOL).handle())
-                    .withDisplayName(net.minecraft.network.chat.Component.translatable("kg.pin.value")).build();
+            ctx.addOutputPort(
+                            "value",
+                            optionValue(TYPE_OPTION, VarKind.class, VarKind.BOOL)
+                                    .handle())
+                    .withDisplayName(net.minecraft.network.chat.Component.translatable("kg.pin.value"))
+                    .build();
         }
 
         @Override
@@ -176,14 +190,15 @@ public final class EsAnimVariableNodes {
             if (kind == null) {
                 kind = VarKind.BOOL;
             }
-            AnimContext vars = contextOf(ScriptTargets.component(ctx, context, "Get Anim Variable",
-                    AnimationBlueprintComponent.class));
+            AnimContext vars = contextOf(
+                    ScriptTargets.component(ctx, context, "Get Anim Variable", AnimationBlueprintComponent.class));
             String key = name == null ? "" : name;
-            Object value = switch (kind) {
-                case BOOL -> vars != null && vars.getBool(key, false);
-                case FLOAT -> vars == null ? 0f : vars.getFloat(key, 0f);
-                case INT -> vars == null ? 0 : vars.getInt(key, 0);
-            };
+            Object value =
+                    switch (kind) {
+                        case BOOL -> vars != null && vars.getBool(key, false);
+                        case FLOAT -> vars == null ? 0f : vars.getFloat(key, 0f);
+                        case INT -> vars == null ? 0 : vars.getInt(key, 0);
+                    };
             ctx.setOutput("value", value);
             ctx.setOutput("ok", vars != null);
         }

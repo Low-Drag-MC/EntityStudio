@@ -1,8 +1,5 @@
 package com.lowdragmc.entitystudio.core.state;
 
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -10,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * Per-field replication: which fields moved, and only those on the wire.
@@ -39,8 +39,7 @@ class ESStateSchemaTest {
                 .f32q("rough", ESStateField.NET, 100f, s -> s.rough, (s, v) -> s.rough = v)
                 .utf("name", ESStateField.SAVE, s -> s.name, (s, v) -> s.name = v)
                 .unitVec3("normal", ESStateField.NET, s -> s.normal)
-                .custom("opaque", ESStateField.NET, (s, out) -> out.utf(s.opaque),
-                        (s, in) -> s.opaque = in.utf())
+                .custom("opaque", ESStateField.NET, (s, out) -> out.utf(s.opaque), (s, in) -> s.opaque = in.utf())
                 .build();
     }
 
@@ -75,11 +74,12 @@ class ESStateSchemaTest {
     void aShadowStartsUnknownRatherThanAtTheDefaults() {
         ESStateSchema<Subject> schema = schema();
         ESStateShadow shadow = schema.newShadow();
-        assertEquals(schema.allMask(),
+        assertEquals(
+                schema.allMask(),
                 schema.capture(new Subject(), schema.allMask(), shadow, new ESStateBytes()),
                 "a subject at its defaults still has to be sent the first time");
-        assertEquals(0L, schema.capture(new Subject(), schema.allMask(), shadow, new ESStateBytes()),
-                "and not the second");
+        assertEquals(
+                0L, schema.capture(new Subject(), schema.allMask(), shadow, new ESStateBytes()), "and not the second");
     }
 
     @Test
@@ -95,7 +95,8 @@ class ESStateSchemaTest {
         long changed = schema.capture(subject, schema.allMask(), shadow, scratch);
         assertEquals(2, Long.bitCount(changed));
         assertEquals("count", schema.field(Long.numberOfTrailingZeros(changed)).name());
-        assertTrue(nameOf(schema, changed).contains("opaque"),
+        assertTrue(
+                nameOf(schema, changed).contains("opaque"),
                 "a custom field is compared by the bytes it would send, not by identity");
         assertFalse(nameOf(schema, changed).contains("flag"));
     }
@@ -117,7 +118,9 @@ class ESStateSchemaTest {
         schema.capture(subject, schema.allMask(), shadow, scratch);
 
         subject.rough = 0.5001f;
-        assertEquals(0L, schema.capture(subject, schema.allMask(), shadow, scratch),
+        assertEquals(
+                0L,
+                schema.capture(subject, schema.allMask(), shadow, scratch),
                 "below 1/100, so it is the same value on the wire");
 
         subject.rough = 0.52f;
@@ -155,10 +158,8 @@ class ESStateSchemaTest {
     @Test
     void theMasksSaySomethingDifferentFromEachOther() {
         ESStateSchema<Subject> schema = schema();
-        assertEquals(0L, schema.netMask() & (1L << indexOf(schema, "name")),
-                "declared SAVE only");
-        assertEquals(0L, schema.saveMask() & (1L << indexOf(schema, "flag")),
-                "declared NET only");
+        assertEquals(0L, schema.netMask() & (1L << indexOf(schema, "name")), "declared SAVE only");
+        assertEquals(0L, schema.saveMask() & (1L << indexOf(schema, "flag")), "declared NET only");
         assertEquals(schema.allMask(), schema.netMask() | schema.saveMask() | schema.allMask());
     }
 
@@ -182,9 +183,13 @@ class ESStateSchemaTest {
         assertEquals(0b110L, schema.capture(subject, schema.ownerMask(), shadow, scratch));
         assertEquals(0L, schema.capture(subject, schema.ownerMask(), shadow, scratch), "published once");
         shadow.forget(schema.ownerMask());
-        assertEquals(0b110L, schema.capture(subject, schema.ownerMask(), shadow, scratch),
+        assertEquals(
+                0b110L,
+                schema.capture(subject, schema.ownerMask(), shadow, scratch),
                 "forgotten, so a new owner hears it all");
-        assertEquals(0b001L, schema.capture(subject, schema.netMask(), shadow, scratch),
+        assertEquals(
+                0b001L,
+                schema.capture(subject, schema.netMask(), shadow, scratch),
                 "and the watchers' field was never touched by the forgetting");
     }
 
@@ -244,8 +249,7 @@ class ESStateSchemaTest {
     @Test
     void anEmbeddedSchemaKeepsItsOwnFlagsNarrowedByTheFold() {
         ESStateSchema<Outer> outer = ESStateSchema.<Outer>builder()
-                .embed("inner", innerSchema(), ESStateField.NET,
-                        Outer::live, o -> o.inner == null ? DEFAULTS : o.inner)
+                .embed("inner", innerSchema(), ESStateField.NET, Outer::live, o -> o.inner == null ? DEFAULTS : o.inner)
                 .build();
         assertEquals(2, outer.size());
         assertEquals("inner.charge", outer.field(0).name());
@@ -260,8 +264,12 @@ class ESStateSchemaTest {
     @Test
     void peekingAtAnAbsentSubObjectDoesNotCreateIt() {
         ESStateSchema<Outer> outer = ESStateSchema.<Outer>builder()
-                .embed("inner", innerSchema(), ESStateField.NET | ESStateField.SAVE,
-                        Outer::live, o -> o.inner == null ? DEFAULTS : o.inner)
+                .embed(
+                        "inner",
+                        innerSchema(),
+                        ESStateField.NET | ESStateField.SAVE,
+                        Outer::live,
+                        o -> o.inner == null ? DEFAULTS : o.inner)
                 .build();
         Outer empty = new Outer();
         ESStateBytes wire = new ESStateBytes();
@@ -308,12 +316,15 @@ class ESStateSchemaTest {
     @Test
     void aTwiceFoldedSchemaComposesWithoutCreatingWhatItPeeksAt() {
         ESStateSchema<Middle> middle = ESStateSchema.<Middle>builder()
-                .embed("inner", innerSchema(), ESStateField.NET | ESStateField.SAVE,
-                        Middle::live, m -> m.inner == null ? DEFAULTS : m.inner)
+                .embed(
+                        "inner",
+                        innerSchema(),
+                        ESStateField.NET | ESStateField.SAVE,
+                        Middle::live,
+                        m -> m.inner == null ? DEFAULTS : m.inner)
                 .build();
         ESStateSchema<Top> top = ESStateSchema.<Top>builder()
-                .embed("middle", middle, ESStateField.NET | ESStateField.SAVE,
-                        t -> t.middle, t -> t.middle)
+                .embed("middle", middle, ESStateField.NET | ESStateField.SAVE, t -> t.middle, t -> t.middle)
                 .build();
         assertEquals("middle.inner.charge", top.field(0).name());
 
@@ -341,9 +352,9 @@ class ESStateSchemaTest {
         for (int i = 0; i < ESStateSchema.MAX_FIELDS; i++) {
             builder.bool("f" + i, ESStateField.NET, s -> s.flag, (s, v) -> s.flag = v);
         }
-        IllegalStateException thrown = assertThrows(IllegalStateException.class,
-                () -> builder.bool("one too many", ESStateField.NET, s -> s.flag,
-                        (s, v) -> s.flag = v));
+        IllegalStateException thrown = assertThrows(
+                IllegalStateException.class,
+                () -> builder.bool("one too many", ESStateField.NET, s -> s.flag, (s, v) -> s.flag = v));
         assertTrue(thrown.getMessage().contains("split the component"));
     }
 

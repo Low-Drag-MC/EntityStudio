@@ -8,8 +8,7 @@ package com.lowdragmc.entitystudio.client.render;
  */
 public final class ShadowLayers {
 
-    private ShadowLayers() {
-    }
+    private ShadowLayers() {}
 
     /**
      * ⚠️ The feet are nudged up by a hair before they are floored. Feet resting on a face are on it to

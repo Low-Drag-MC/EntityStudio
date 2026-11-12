@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.effects;
 
+import java.util.Locale;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Locale;
 
 /**
  * A damage formula an author drew — Unreal's {@code UGameplayEffectExecutionCalculation} Blueprint, as an asset

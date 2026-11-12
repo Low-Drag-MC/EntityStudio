@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import java.util.Arrays;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
-
-import java.util.Arrays;
 
 /**
  * The receiving end of {@link ESStatePayload}: <b>applied at once when this side is describing the
@@ -32,8 +31,7 @@ import java.util.Arrays;
  */
 public final class ESStateReceiver {
 
-    private ESStateReceiver() {
-    }
+    private ESStateReceiver() {}
 
     /**
      * Splits a bundle up and applies or queues each entity's part. Runs on the client's main thread
@@ -51,7 +49,7 @@ public final class ESStateReceiver {
         int count = in.varInt();
         for (int n = 0; n < count; n++) {
             int entityId = in.varInt();
-            int start = in.readerIndex();       // the shape hash, then the body
+            int start = in.readerIndex(); // the shape hash, then the body
             in.i16();
             ESStateWire.skip(in);
             int end = in.readerIndex();
@@ -115,8 +113,7 @@ public final class ESStateReceiver {
      * @param frame the server frame it is true at
      * @return false when it was not applied at all — either the shape disagrees or a slot is missing
      */
-    private static boolean applyOne(ESEntityRuntime handle, ESStateBytes in, int start,
-                                    int end, long frame) {
+    private static boolean applyOne(ESEntityRuntime handle, ESStateBytes in, int start, int end, long frame) {
         in.readerIndex(start);
         short shape = (short) in.i16();
         if (shape != handle.shapeHash() || handle.replicating().isEmpty()) {

@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.setFrom;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.combat.AttackInfo;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
@@ -19,6 +23,8 @@ import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.NearestEntityNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -35,13 +41,6 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 
-import java.util.List;
-import java.util.function.Consumer;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.setFrom;
-
 /**
  * <b>The controller from a graph</b> — {@code ControllerComponent}'s script functions (doc 47), Unreal's
  * {@code AController} ones: the view aimed and read, the locks taken where the input is made, and which body an
@@ -51,8 +50,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.setFrom
 @GameTestHolder(EntityStudio.MODID)
 public final class ControllerScriptGameTest {
 
-    private ControllerScriptGameTest() {
-    }
+    private ControllerScriptGameTest() {}
 
     private static StudioEntity body(GameTestHelper helper, BlockPos at) {
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), at);
@@ -66,7 +64,8 @@ public final class ControllerScriptGameTest {
     }
 
     /** A Begin Play graph; {@code build} chains what it runs after the entry it is handed. */
-    private static CompoundTag beginPlay(java.util.function.BiFunction<CustomGraphModelImpl, NodeModel, NodeModel> build) {
+    private static CompoundTag beginPlay(
+            java.util.function.BiFunction<CustomGraphModelImpl, NodeModel, NodeModel> build) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f());
@@ -82,7 +81,8 @@ public final class ControllerScriptGameTest {
     /** Runs Begin Play on the tree {@code owner} is in. */
     private static EsScriptRunner run(ESObject owner, CompoundTag script, @Nullable Hit hit) {
         EsScriptRunner runner = EsScriptRunner.of(script);
-        runner.execute(ScriptContext.of(owner, null, 0.05f, hit), runner.graph().entriesOf(EsScriptNodes.BeginPlay.class));
+        runner.execute(
+                ScriptContext.of(owner, null, 0.05f, hit), runner.graph().entriesOf(EsScriptNodes.BeginPlay.class));
         return runner;
     }
 
@@ -111,7 +111,10 @@ public final class ControllerScriptGameTest {
         EsScriptRunner runner = run(entity, script, null);
         assertEq(helper, "the body turned to the yaw", 90f, entity.getYRot(), 1e-3f);
         assertEq(helper, "and the pitch", 20f, entity.getXRot(), 1e-3f);
-        assertEq(helper, "and the graph read back what it set, pitch first", new Vector3f(20f, 90f, 0f),
+        assertEq(
+                helper,
+                "and the graph read back what it set, pitch first",
+                new Vector3f(20f, 90f, 0f),
                 runner.variable("aim"));
         assertTrue(helper, "the script never gave up", !runner.hasFailed());
         helper.succeed();
@@ -151,11 +154,14 @@ public final class ControllerScriptGameTest {
         assertEq(helper, "two taken and one given back is still locked", true, runner.variable("stillLocked"));
         assertTrue(helper, "on the body's own controller", steering.isMoveInputIgnored());
 
-        run(entity, beginPlay((model, begin) -> {
-            NodeModel reset = controller(model, "resetIgnoreInputFlags", 300, 0);
-            then(model, begin, reset);
-            return reset;
-        }), null);
+        run(
+                entity,
+                beginPlay((model, begin) -> {
+                    NodeModel reset = controller(model, "resetIgnoreInputFlags", 300, 0);
+                    then(model, begin, reset);
+                    return reset;
+                }),
+                null);
         assertTrue(helper, "Reset Ignore Input Flags frees it however many were taken", !steering.isMoveInputIgnored());
         helper.succeed();
     }
@@ -197,7 +203,9 @@ public final class ControllerScriptGameTest {
                 ControllerComponent steering = MoverPrefabs.controller(body);
                 assertTrue(helper, "the " + body.getType().getDescriptionId() + " has a controller", steering != null);
                 EsScriptRunner runner = run(body == wolf ? wolfMover.owner() : boatMover.owner(), lock, null);
-                assertTrue(helper, "the " + body.getType().getDescriptionId() + "'s walk is locked here",
+                assertTrue(
+                        helper,
+                        "the " + body.getType().getDescriptionId() + "'s walk is locked here",
                         steering.isMoveInputIgnored());
                 assertTrue(helper, "and its view", steering.isLookInputIgnored());
                 assertTrue(helper, "the script never gave up", !runner.hasFailed());
@@ -235,8 +243,12 @@ public final class ControllerScriptGameTest {
             return lock;
         });
         EsScriptRunner runner = run(rider, script, null);
-        assertEq(helper, "the rider's view was aimed and read back", new Vector3f(20f, 90f, 0f), runner.variable("aim"));
-        assertTrue(helper, "and locked, on the rider's own controller", MoverPrefabs.controller(rider).isLookInputIgnored());
+        assertEq(
+                helper, "the rider's view was aimed and read back", new Vector3f(20f, 90f, 0f), runner.variable("aim"));
+        assertTrue(
+                helper,
+                "and locked, on the rider's own controller",
+                MoverPrefabs.controller(rider).isLookInputIgnored());
         assertTrue(helper, "the script never gave up", !runner.hasFailed());
         helper.succeed();
     }
@@ -258,17 +270,33 @@ public final class ControllerScriptGameTest {
             then(model, begin, lock);
             return lock;
         });
-        Hit hit = Hit.on(struck, null, struck.position(), new Vector3f(0f, 0f, 1f), false,
+        Hit hit = Hit.on(
+                struck,
+                null,
+                struck.position(),
+                new Vector3f(0f, 0f, 1f),
+                false,
                 AttackInfo.vanilla(attacker, attacker));
         run(attacker, stun, hit);
-        assertTrue(helper, "the struck body is locked", MoverPrefabs.controller(struck).isMoveInputIgnored());
-        assertTrue(helper, "the attacker is not", !MoverPrefabs.controller(attacker).isMoveInputIgnored());
-        assertEq(helper, "which is the one rule, stated once", struck,
+        assertTrue(
+                helper,
+                "the struck body is locked",
+                MoverPrefabs.controller(struck).isMoveInputIgnored());
+        assertTrue(
+                helper,
+                "the attacker is not",
+                !MoverPrefabs.controller(attacker).isMoveInputIgnored());
+        assertEq(
+                helper,
+                "which is the one rule, stated once",
+                struck,
                 ScriptTargets.bodyOf(ScriptContext.of(attacker.movement().owner(), null, 0f, hit)));
 
         run(attacker, stun, null);
-        assertTrue(helper, "and with no hit to answer, the script's own", MoverPrefabs.controller(attacker)
-                .isMoveInputIgnored());
+        assertTrue(
+                helper,
+                "and with no hit to answer, the script's own",
+                MoverPrefabs.controller(attacker).isMoveInputIgnored());
         helper.succeed();
     }
 
@@ -283,34 +311,44 @@ public final class ControllerScriptGameTest {
         StudioEntity self = body(helper, new BlockPos(1, 2, 1));
         StudioEntity other = body(helper, new BlockPos(3, 2, 1));
         Vec3 there = other.position();
-        Consumer<Double> lookFor = radius -> run(self, beginPlay((model, begin) -> {
-            NodeModel level = GraphAuthoring.addFunction(model, ScriptContext.class, "getLevel", new Vector2f(0, 300));
-            NodeModel me = GraphAuthoring.addFunction(model, ScriptContext.class, "getHostEntity",
-                    new Vector2f(0, 400));
-            NodeModel near = GraphAuthoring.addNode(model, NearestEntityNode.class, new Vector2f(150, 300));
-            GraphAuthoring.wire(model, level, MemberNodes.RESULT, near, "level");
-            GraphAuthoring.wire(model, me, MemberNodes.RESULT, near, "exclude");
-            GraphAuthoring.setInputConstant(near, "center", new Vector3f((float) there.x, (float) there.y,
-                    (float) there.z));
-            GraphAuthoring.setInputConstant(near, "radius", radius);
-            GraphAuthoring.setInputConstant(near, "livingOnly", false);
-            NodeModel lock = controller(model, "setIgnoreLookInput", 300, 0);
-            GraphAuthoring.setInputConstant(lock, "newLookInput", true);
-            GraphAuthoring.wire(model, near, "out", lock, ScriptTargets.PORT);
-            then(model, begin, lock);
-            return lock;
-        }), null);
+        Consumer<Double> lookFor = radius -> run(
+                self,
+                beginPlay((model, begin) -> {
+                    NodeModel level =
+                            GraphAuthoring.addFunction(model, ScriptContext.class, "getLevel", new Vector2f(0, 300));
+                    NodeModel me = GraphAuthoring.addFunction(
+                            model, ScriptContext.class, "getHostEntity", new Vector2f(0, 400));
+                    NodeModel near = GraphAuthoring.addNode(model, NearestEntityNode.class, new Vector2f(150, 300));
+                    GraphAuthoring.wire(model, level, MemberNodes.RESULT, near, "level");
+                    GraphAuthoring.wire(model, me, MemberNodes.RESULT, near, "exclude");
+                    GraphAuthoring.setInputConstant(
+                            near, "center", new Vector3f((float) there.x, (float) there.y, (float) there.z));
+                    GraphAuthoring.setInputConstant(near, "radius", radius);
+                    GraphAuthoring.setInputConstant(near, "livingOnly", false);
+                    NodeModel lock = controller(model, "setIgnoreLookInput", 300, 0);
+                    GraphAuthoring.setInputConstant(lock, "newLookInput", true);
+                    GraphAuthoring.wire(model, near, "out", lock, ScriptTargets.PORT);
+                    then(model, begin, lock);
+                    return lock;
+                }),
+                null);
 
         // a block and a half: the centre travels as floats, which at a GameTest's far-out coordinates are a block
         // apart — the script's own, two blocks off, is excluded by name whatever the radius
         lookFor.accept(1.5);
-        assertTrue(helper, "the body the graph found is locked", MoverPrefabs.controller(other).isLookInputIgnored());
-        assertTrue(helper, "not the script's own", !MoverPrefabs.controller(self).isLookInputIgnored());
+        assertTrue(
+                helper,
+                "the body the graph found is locked",
+                MoverPrefabs.controller(other).isLookInputIgnored());
+        assertTrue(
+                helper, "not the script's own", !MoverPrefabs.controller(self).isLookInputIgnored());
 
         MoverPrefabs.controller(other).resetIgnoreInputFlags();
         // a radius nothing is inside: the wire brings no entity
         lookFor.accept(0.0);
-        assertTrue(helper, "wired to nothing, nobody is locked — least of all the script's own",
+        assertTrue(
+                helper,
+                "wired to nothing, nobody is locked — least of all the script's own",
                 !MoverPrefabs.controller(other).isLookInputIgnored()
                         && !MoverPrefabs.controller(self).isLookInputIgnored());
         helper.succeed();

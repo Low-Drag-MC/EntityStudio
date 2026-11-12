@@ -12,10 +12,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -23,6 +19,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Which tree a Linked Asset state runs</b> — Unreal's asset picker menu as its Linked Asset row opens it
@@ -52,16 +51,35 @@ final class StateTreeAssetPicker extends ItemLibraryPanel<StateTreeAssetPicker.E
         tree.setFlattenRoot(true);
         boolean set = current != null && !current.isEmpty();
         var builder = TreeBuilder.<Entry, Void>start(Entry.root());
-        builder.branch(Entry.group("es.state_tree.editor.picker.asset.create", "create_new"), b -> b.leaf(new Entry(
-                Action.CREATE, null, Icons.ADD_FILE, Component.translatable("es.state_tree.editor.picker.asset.state_tree"),
-                "create"), null));
+        builder.branch(
+                Entry.group("es.state_tree.editor.picker.asset.create", "create_new"),
+                b -> b.leaf(
+                        new Entry(
+                                Action.CREATE,
+                                null,
+                                Icons.ADD_FILE,
+                                Component.translatable("es.state_tree.editor.picker.asset.state_tree"),
+                                "create"),
+                        null));
         builder.branch(Entry.group("es.state_tree.editor.picker.asset.current", "current"), b -> {
             if (set) {
-                b.leaf(new Entry(Action.EDIT, current, Icons.EDIT_FILE,
-                        Component.translatable("es.state_tree.editor.picker.asset.edit"), "edit"), null);
+                b.leaf(
+                        new Entry(
+                                Action.EDIT,
+                                current,
+                                Icons.EDIT_FILE,
+                                Component.translatable("es.state_tree.editor.picker.asset.edit"),
+                                "edit"),
+                        null);
             }
-            b.leaf(new Entry(Action.CLEAR, null, Icons.REMOVE,
-                    Component.translatable("es.state_tree.editor.picker.asset.clear"), "clear"), null);
+            b.leaf(
+                    new Entry(
+                            Action.CLEAR,
+                            null,
+                            Icons.REMOVE,
+                            Component.translatable("es.state_tree.editor.picker.asset.clear"),
+                            "clear"),
+                    null);
         });
         List<IResourcePath> paths = new ArrayList<>();
         Map<String, Integer> named = new HashMap<>();
@@ -78,7 +96,10 @@ final class StateTreeAssetPicker extends ItemLibraryPanel<StateTreeAssetPicker.E
             String name = AssetLookup.displayName(path);
             // two trees of one name told apart by the folder each is in — on screen and to a test
             String folder = named.get(name) > 1 ? folderOf(path) : "";
-            trees.add(new Entry(Action.PICK, path.getPathWithType(), StateTreeResource.INSTANCE.getIcon(),
+            trees.add(new Entry(
+                    Action.PICK,
+                    path.getPathWithType(),
+                    StateTreeResource.INSTANCE.getIcon(),
                     Component.literal(folder.isEmpty() ? name : name + " (" + folder + ")"),
                     "tree_" + name + (folder.isEmpty() ? "" : "_" + folder)));
         }
@@ -130,8 +151,13 @@ final class StateTreeAssetPicker extends ItemLibraryPanel<StateTreeAssetPicker.E
      * Opens the picker at the cursor for the trees {@code ofItsKind} takes, the tree {@code current} selected;
      * {@code onPicked} is handed the row chosen — nothing when it is dismissed.
      */
-    static void show(UIElement host, float x, float y, Predicate<CompoundTag> ofItsKind, @Nullable String current,
-                     Consumer<Entry> onPicked) {
+    static void show(
+            UIElement host,
+            float x,
+            float y,
+            Predicate<CompoundTag> ofItsKind,
+            @Nullable String current,
+            Consumer<Entry> onPicked) {
         new StateTreeAssetPicker(host, ofItsKind, current).show(x, y, picked -> {
             if (picked != null && picked.action != null) {
                 onPicked.accept(picked);
@@ -161,6 +187,7 @@ final class StateTreeAssetPicker extends ItemLibraryPanel<StateTreeAssetPicker.E
         /** The tree picked, or the one Edit opens. */
         @Nullable
         final String ref;
+
         private final IGuiTexture icon;
         private final Component name;
         final String uiId;

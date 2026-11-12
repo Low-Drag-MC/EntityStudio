@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.client.render.iris;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import org.lwjgl.opengl.GL20;
-import org.lwjgl.system.MemoryStack;
-
 import java.nio.IntBuffer;
 import java.util.HashSet;
 import java.util.Set;
+import org.lwjgl.opengl.GL20;
+import org.lwjgl.system.MemoryStack;
 
 /**
  * What vertex attributes a shader pack's program actually declares — asked, not assumed.
@@ -26,8 +25,7 @@ public final class IrisProgramAttributes {
 
     private static final Set<Integer> DESCRIBED = new HashSet<>();
 
-    private IrisProgramAttributes() {
-    }
+    private IrisProgramAttributes() {}
 
     /** Logs a program's active attributes the first time it is seen. Once, not per mesh per frame. */
     public static void describeOnce(int program) {
@@ -42,11 +40,12 @@ public final class IrisProgramAttributes {
                 IntBuffer type = stack.mallocInt(1);
                 String name = GL20.glGetActiveAttrib(program, i, 128, size, type);
                 out.append(out.isEmpty() ? "" : ", ")
-                        .append(name).append('@').append(GL20.glGetAttribLocation(program, name));
+                        .append(name)
+                        .append('@')
+                        .append(GL20.glGetAttribLocation(program, name));
             }
         }
-        EntityStudio.LOGGER.info("[Iris compat] program {} declares {} attribute(s): {}",
-                program, count, out);
+        EntityStudio.LOGGER.info("[Iris compat] program {} declares {} attribute(s): {}", program, count, out);
     }
 
     /**

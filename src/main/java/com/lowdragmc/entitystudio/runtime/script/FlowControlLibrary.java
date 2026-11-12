@@ -22,8 +22,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 @ScriptClass(category = "es_script")
 public final class FlowControlLibrary {
 
-    private FlowControlLibrary() {
-    }
+    private FlowControlLibrary() {}
 
     /**
      * Waits Duration seconds of game time, then goes on from Completed. Reached again while it waits, it lets the wait
@@ -92,8 +91,10 @@ public final class FlowControlLibrary {
             ESTimers timers = latent.timers();
             if (timers == null) {
                 // a run whose host is on no tree: nothing ticks it, so nothing would ever come back
-                WarnOnce.warn("latent-no-clock:" + what, "{} has no clock to count on here — its script is on no "
-                        + "tree; it does nothing", what);
+                WarnOnce.warn(
+                        "latent-no-clock:" + what,
+                        "{} has no clock to count on here — its script is on no " + "tree; it does nothing",
+                        what);
                 return;
             }
             Wait wait = new Wait(latent, timers);
@@ -105,7 +106,8 @@ public final class FlowControlLibrary {
         /** Counts {@code seconds} from now, whatever it was counting — zero, or not a number, the next tick. */
         void count(float seconds) {
             timers.clear(handle);
-            handle = seconds > 0f ? timers.set(latent.timerOwner(), seconds, this)
+            handle = seconds > 0f
+                    ? timers.set(latent.timerOwner(), seconds, this)
                     : timers.setForNextTick(latent.timerOwner(), this);
         }
 

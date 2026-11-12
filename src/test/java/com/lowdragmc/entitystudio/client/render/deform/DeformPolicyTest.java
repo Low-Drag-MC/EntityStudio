@@ -1,9 +1,9 @@
 package com.lowdragmc.entitystudio.client.render.deform;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.runtime.prefab.DeformCacheUsage;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Whether a subject's deformed vertices get cached.
@@ -47,8 +47,8 @@ class DeformPolicyTest {
         for (DeformCacheUsage usage : DeformCacheUsage.values()) {
             assertDoesNotThrow(() -> DeformPolicy.decide(usage), usage.getSerializedName());
         }
-        assertEquals(3, DeformCacheUsage.values().length,
-                "a new cache usage needs a rule and a test, not just a constant");
+        assertEquals(
+                3, DeformCacheUsage.values().length, "a new cache usage needs a rule and a test, not just a constant");
     }
 
     @Test

@@ -8,11 +8,10 @@ import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.WireElement;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
-import org.jetbrains.annotations.NotNull;
-import org.joml.Vector2f;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.NotNull;
+import org.joml.Vector2f;
 
 /**
  * A pose wire that shows what is flowing through it while the blueprint's preview runs — Unreal's
@@ -28,18 +27,22 @@ public class AnimWireElement extends WireElement {
 
     /** Bubble spacing along the wire, in local units. */
     private static final float BUBBLE_SPACING = 34f;
+
     private static final float BUBBLE_MAX_RADIUS = 3.4f;
     /** Local units per second the bubbles travel at full weight. */
     private static final float BUBBLE_SPEED = 44f;
+
     private static final int GLOW_COLOR = 0x00FFFFFF;
     private static final int BUBBLE_COLOR = 0xFFFFFFFF;
     /** Flow colours while the wire is selected — the stock selection colour, kept legible. */
     private static final int SELECTED_GLOW_COLOR = ColorPattern.BLUE.color & 0x00FFFFFF;
+
     private static final int SELECTED_BUBBLE_COLOR = 0xFFBFD8FF;
 
     private final SDFRectTexture bubble = new SDFRectTexture();
     /** Advanced by real time, but only while the preview is actually playing. */
     private float phase;
+
     private long lastPhaseNanos;
 
     public AnimWireElement(WireModel wireModel) {
@@ -67,8 +70,12 @@ public class AnimWireElement extends WireElement {
         // the wire "lights up": a translucent overlay whose width tracks the weight, so a 30% blend
         // reads as a faint thickening and a full-weight link as a bright cable
         int alpha = (int) (40 + 150 * Math.min(1f, weight));
-        DrawerHelper.drawTexLines(guiContext.graphics, LDLibRenderTypes.graphWire(), drawPoints,
-                glow | (alpha << 24), glow | (alpha << 24),
+        DrawerHelper.drawTexLines(
+                guiContext.graphics,
+                LDLibRenderTypes.graphWire(),
+                drawPoints,
+                glow | (alpha << 24),
+                glow | (alpha << 24),
                 7f * (1f + 0.55f * Math.min(1f, weight)));
         drawBubbles(guiContext, weight, selected);
     }
@@ -107,8 +114,7 @@ public class AnimWireElement extends WireElement {
         float radius = BUBBLE_MAX_RADIUS * (0.45f + 0.55f * Math.min(1f, weight));
         bubble.setColor(selected ? SELECTED_BUBBLE_COLOR : BUBBLE_COLOR).setRadius(radius);
         for (Vector2f point : bubblePoints(path)) {
-            bubble.draw(guiContext.graphics, 0, 0,
-                    point.x - radius, point.y - radius, radius * 2, radius * 2, 0);
+            bubble.draw(guiContext.graphics, 0, 0, point.x - radius, point.y - radius, radius * 2, radius * 2, 0);
         }
     }
 

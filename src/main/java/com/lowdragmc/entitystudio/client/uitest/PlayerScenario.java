@@ -3,9 +3,10 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
 import com.lowdragmc.entitystudio.client.input.ESInputRuntime;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
-import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -22,7 +23,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 
 /**
  * <b>A player moved by EntityStudio instead of by vanilla.</b>
@@ -44,7 +44,10 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
  * scenario after it a player who cannot walk, and the failure would have this file's name nowhere
  * in it.
  */
-@LDLRegisterClient(name = "es_player", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_player",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class PlayerScenario implements UIScenario {
 
@@ -69,21 +72,25 @@ public class PlayerScenario implements UIScenario {
 
     /** Shorter than a walk: a strafe is measured as a direction, and it reaches one in half a second. */
     private static final int STRAFE_MS = 1200;
+
     private static final String UPRIGHT_SPEED = "uprightSpeed";
 
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "movement")
-                .guiScale(2).scenarioTimeoutMs(300_000).settleAfterAssertions(false);
+                .guiScale(2)
+                .scenarioTimeoutMs(300_000)
+                .settleAfterAssertions(false);
     }
 
     @Override
     public void define(ScenarioBuilder s) {
         EsUiTest.restoreCameraOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
-        s.settleMs(600).step("author the prefab that drives a player", ctx ->
-                        ctx.log("prefab " + ctx.put(EsFixtures.PLAYER_PREFAB,
-                                EsFixtures.createPlayerPrefab())))
+        s.settleMs(600)
+                .step(
+                        "author the prefab that drives a player",
+                        ctx -> ctx.log("prefab " + ctx.put(EsFixtures.PLAYER_PREFAB, EsFixtures.createPlayerPrefab())))
                 .step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         // Survival, on the ground, not flying: creative flight is a separate vanilla integrator and
@@ -97,31 +104,34 @@ public class PlayerScenario implements UIScenario {
                 })
                 .settleMs(600);
 
-        s.group("vanilla owns the player until something says otherwise", g -> g
-                .check("no mover, nothing driving", ctx -> {
+        s.group(
+                "vanilla owns the player until something says otherwise",
+                g -> g.check("no mover, nothing driving", ctx -> {
                     LocalPlayer player = ctx.mc().player;
                     return player != null && ESEntityRuntime.drivingMover(player) == null;
                 }));
 
         s.server("mount the prefab on the player", sc -> {
             ResourceLocation prefab = sc.get(EsFixtures.PLAYER_PREFAB);
-            sc.server().getCommands().performPrefixedCommand(
-                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                    "es mount @s " + MOUNT + " " + prefab + " control");
+            sc.server()
+                    .getCommands()
+                    .performPrefixedCommand(
+                            sc.player()
+                                    .createCommandSourceStack()
+                                    .withPermission(4)
+                                    .withSuppressedOutput(),
+                            "es mount @s " + MOUNT + " " + prefab + " control");
         });
 
-        s.group("the client takes the controls", g -> g
-                .timeoutMs(15_000)
-                .waitUntil("the mount reaches the client and builds a tree",
-                        ctx -> clientMover(ctx) != null)
+        s.group("the client takes the controls", g -> g.timeoutMs(15_000)
+                .waitUntil("the mount reaches the client and builds a tree", ctx -> clientMover(ctx) != null)
                 // the sampler decides this, once a tick, by asking what is mounted — so this is also
                 // the assertion that the client noticed at all
                 .timeoutMs(10_000)
-                .waitUntil("and this client's copy starts predicting",
-                        ctx -> clientMover(ctx) != null
-                                && clientMover(ctx).role() == MovementRole.AUTONOMOUS)
-                .checkServer("the server has a mover for the player", sc ->
-                        serverMover(sc) != null)
+                .waitUntil(
+                        "and this client's copy starts predicting",
+                        ctx -> clientMover(ctx) != null && clientMover(ctx).role() == MovementRole.AUTONOMOUS)
+                .checkServer("the server has a mover for the player", sc -> serverMover(sc) != null)
                 // ⚠️ The keys are bound because a component on the tree said so, and this is the only
                 // assertion anywhere that the declaration reaches the stack. Everything below it
                 // measures movement, and movement stops the moment this stops — so a broken
@@ -132,16 +142,14 @@ public class PlayerScenario implements UIScenario {
                     String ref = EsFixtures.playerContextRef();
                     return !ref.isEmpty() && ESInputRuntime.get().isPushed(ref);
                 })
-                .check("exactly once, because the reconciler pushes on a change and not per tick",
-                        ctx -> {
-                            int count = ESInputRuntime.get()
-                                    .pushCount(EsFixtures.playerContextRef());
-                            ctx.log("push count " + count);
-                            // ⚠️ A reconciler that pushed every tick would still work — the stack is
-                            // counted, so the bindings would be right — and would climb by twenty a
-                            // second for as long as the world is open. Nothing else would ever say so.
-                            return count == 1;
-                        }));
+                .check("exactly once, because the reconciler pushes on a change and not per tick", ctx -> {
+                    int count = ESInputRuntime.get().pushCount(EsFixtures.playerContextRef());
+                    ctx.log("push count " + count);
+                    // ⚠️ A reconciler that pushed every tick would still work — the stack is
+                    // counted, so the bindings would be right — and would climb by twenty a
+                    // second for as long as the world is open. Nothing else would ever say so.
+                    return count == 1;
+                }));
 
         s.group("holding forward walks", g -> {
             g.step("record where the player started", ctx -> {
@@ -162,9 +170,10 @@ public class PlayerScenario implements UIScenario {
             });
             g.step("measure the walk", ctx -> {
                 LocalPlayer player = ctx.mc().player;
-                double travelled = player == null ? 0 : Math.hypot(
-                        player.getX() - ctx.<Double>get(START_X),
-                        player.getZ() - ctx.<Double>get(START_Z));
+                double travelled = player == null
+                        ? 0
+                        : Math.hypot(
+                                player.getX() - ctx.<Double>get(START_X), player.getZ() - ctx.<Double>get(START_Z));
                 double seconds = (System.currentTimeMillis() - ctx.<Long>get(START_MS)) / 1000.0;
                 ctx.put(TRAVELLED, travelled);
                 ctx.put(AVERAGE, travelled / Math.max(0.001, seconds));
@@ -183,9 +192,9 @@ public class PlayerScenario implements UIScenario {
                 }
                 var character = mover.settings().characterMovement();
                 double walk = character == null ? 0 : character.maxSpeed;
-                double ceiling = walk * 1.35;   // sprint headroom
-                ctx.log("average " + ctx.<Double>get(AVERAGE) + " b/s against a ceiling of "
-                        + ceiling + ", mover reports " + mover.horizontalSpeed());
+                double ceiling = walk * 1.35; // sprint headroom
+                ctx.log("average " + ctx.<Double>get(AVERAGE) + " b/s against a ceiling of " + ceiling
+                        + ", mover reports " + mover.horizontalSpeed());
                 return ctx.<Double>get(AVERAGE) < ceiling;
             });
 
@@ -204,7 +213,9 @@ public class PlayerScenario implements UIScenario {
                 sc.log("server at " + player.position() + ", mover speed "
                         + (mover == null ? "none" : mover.horizontalSpeed())
                         + ", driven=" + (mover != null && mover.isDriven())
-                        + ", backlog=" + (mover == null || !mover.isDriven() ? "-"
+                        + ", backlog="
+                        + (mover == null || !mover.isDriven()
+                                ? "-"
                                 : mover.prediction().backlog()));
                 return mover != null && mover.horizontalSpeed() > 1f;
             });
@@ -232,8 +243,7 @@ public class PlayerScenario implements UIScenario {
                     return false;
                 }
                 ServerPlayer mirror = server.getPlayerList().getPlayer(player.getUUID());
-                MovementComponent mover = mirror == null ? null
-                        : ESEntityRuntime.drivingMover(mirror);
+                MovementComponent mover = mirror == null ? null : ESEntityRuntime.drivingMover(mirror);
                 return mover != null && mover.isDriven() && mover.prediction().backlog() <= 1;
             });
             g.timeoutMs(10_000).waitUntil("and the two ends agree about where it is", ctx -> {
@@ -246,8 +256,7 @@ public class PlayerScenario implements UIScenario {
                 if (mirror == null) {
                     return false;
                 }
-                double apart = Math.hypot(mirror.getX() - player.getX(),
-                        mirror.getZ() - player.getZ());
+                double apart = Math.hypot(mirror.getX() - player.getX(), mirror.getZ() - player.getZ());
                 ctx.log("client and server " + apart + " blocks apart");
                 // one tick of walking is 0.216 blocks; a predicting client is a tick or two ahead,
                 // and this waits for it to be so rather than asserting it already was
@@ -278,16 +287,19 @@ public class PlayerScenario implements UIScenario {
             // driven by. With the body pinned to its travel direction this is always zero and the
             // sideways half of every blend space in the project is unreachable — which is not a
             // rendering detail, it is the reason orientRotationToMovement is a field at all.
-            g.check("so the travel is a right angle away from the facing, which is the strafe axis",
-                    ctx -> {
-                        float direction = ctx.get(TRAVEL_DIRECTION);
-                        ctx.log("direction " + direction + " degrees off the body");
-                        return Math.abs(Math.abs(direction) - 90f) < 15f;
-                    });
+            g.check("so the travel is a right angle away from the facing, which is the strafe axis", ctx -> {
+                float direction = ctx.get(TRAVEL_DIRECTION);
+                ctx.log("direction " + direction + " degrees off the body");
+                return Math.abs(Math.abs(direction) - 90f) < 15f;
+            });
         });
 
-        strafe(s, "free to face where it goes", true, "93_player_strafe_free", g ->
-                g.check("the body turned to face the travel instead", ctx -> {
+        strafe(
+                s,
+                "free to face where it goes",
+                true,
+                "93_player_strafe_free",
+                g -> g.check("the body turned to face the travel instead", ctx -> {
                     float direction = ctx.get(TRAVEL_DIRECTION);
                     ctx.log("direction " + direction + " degrees off the body");
                     return Math.abs(direction) < 15f;
@@ -300,10 +312,12 @@ public class PlayerScenario implements UIScenario {
                     HeldKeys.release(player);
                 }
             });
-            g.timeoutMs(10_000).waitUntil("the speed comes back down", ctx -> {
-                MovementComponent mover = clientMover(ctx);
-                return mover != null && mover.horizontalSpeed() < 0.5f;
-            }).screenshot("91_player_stopped");
+            g.timeoutMs(10_000)
+                    .waitUntil("the speed comes back down", ctx -> {
+                        MovementComponent mover = clientMover(ctx);
+                        return mover != null && mover.horizontalSpeed() < 0.5f;
+                    })
+                    .screenshot("91_player_stopped");
         });
 
         // ⚠️ Vanilla's sprint is a state that holds, not a key being held (LocalPlayer.aiStep): Ctrl
@@ -316,9 +330,9 @@ public class PlayerScenario implements UIScenario {
                 HeldKeys.forward(ctx.mc().player);
                 HeldKeys.sprint(true);
             });
-            g.settleMs(300).step("walking with Ctrl down", ctx -> { });
+            g.settleMs(300).step("walking with Ctrl down", ctx -> {});
             g.step("let go of Ctrl", ctx -> HeldKeys.sprint(false));
-            g.settleMs(600).step("walking on with Ctrl up", ctx -> { });
+            g.settleMs(600).step("walking on with Ctrl up", ctx -> {});
             g.check("still sprinting, Ctrl long up", ctx -> sprinting(clientMover(ctx)));
             // ⚠️ A wait, not a one-shot read: the server learns the sprint from the client's next movement request, and
             // under four shards at once (2026-10-02) it had not yet when the client's check passed
@@ -327,9 +341,8 @@ public class PlayerScenario implements UIScenario {
             g.timeoutMs(2_000).waitUntil("which ends it", ctx -> !sprinting(clientMover(ctx)));
 
             HeldKeys.doubleTapForward(g, "double-tap W");
-            g.timeoutMs(2_000).waitUntil("and a double tap of W starts it again",
-                    ctx -> sprinting(clientMover(ctx)));
-            g.settleMs(300).step("run on it", ctx -> { });
+            g.timeoutMs(2_000).waitUntil("and a double tap of W starts it again", ctx -> sprinting(clientMover(ctx)));
+            g.settleMs(300).step("run on it", ctx -> {});
             g.checkServer("the server agrees", sc -> sprinting(serverMover(sc)));
             g.step("release everything", ctx -> HeldKeys.release(ctx.mc().player));
             g.timeoutMs(10_000).waitUntil("and it comes to a stop", ctx -> {
@@ -366,8 +379,9 @@ public class PlayerScenario implements UIScenario {
             // is one tick of a stance that has not reached the speed yet.
             g.timeoutMs(15_000).waitUntil("the stance arrives", ctx -> {
                 MovementComponent mover = clientMover(ctx);
-                var stance = mover == null ? null : mover.state()
-                        .peek(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
+                var stance = mover == null
+                        ? null
+                        : mover.state().peek(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
                 return stance != null && stance.prone;
             });
 
@@ -384,17 +398,18 @@ public class PlayerScenario implements UIScenario {
             // ⚠️ An idle step of its own: the server only learns about the stance from the next
             // movement request, and the settle that used to buy that time was written on the
             // assertion above — where it idled once the answer was already in.
-            g.settleMs(WALK_MS).step("let the request reach the server", ctx -> { });
+            g.settleMs(WALK_MS).step("let the request reach the server", ctx -> {});
 
             // ⚠️ The half that could not be faked locally. The script runs on THIS client and
             // nowhere else; the server only ever sees the request. So a server that agrees the body
             // is prone is a server that decoded a bit it was told about — which is the whole claim.
             g.checkServer("and the server agrees, from the request alone", sc -> {
                 MovementComponent mover = serverMover(sc);
-                var stance = mover == null ? null : mover.state()
-                        .peek(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
-                sc.log("server stance prone=" + (stance != null && stance.prone)
-                        + ", speed " + (mover == null ? "none" : mover.horizontalSpeed()));
+                var stance = mover == null
+                        ? null
+                        : mover.state().peek(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
+                sc.log("server stance prone=" + (stance != null && stance.prone) + ", speed "
+                        + (mover == null ? "none" : mover.horizontalSpeed()));
                 return stance != null && stance.prone;
             });
             g.screenshot("92_player_prone");
@@ -407,8 +422,9 @@ public class PlayerScenario implements UIScenario {
             });
             g.timeoutMs(10_000).waitUntil("and the stance goes away when the key does", ctx -> {
                 MovementComponent mover = clientMover(ctx);
-                var stance = mover == null ? null : mover.state()
-                        .peek(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
+                var stance = mover == null
+                        ? null
+                        : mover.state().peek(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
                 return stance == null || !stance.prone;
             });
         });
@@ -438,22 +454,21 @@ public class PlayerScenario implements UIScenario {
         // first. Run from the third-person camera the groups above leave behind, every check here
         // passes against that bug.
         s.group("the mouse: while the prefab is on, the prefab decides where the camera goes", g -> {
-            g.settleMs(MOUSE_MS).step("first person, hands off the keys, Look pinned to nothing",
-                    ctx -> {
-                        LocalPlayer player = ctx.mc().player;
-                        if (player == null) {
-                            return;
-                        }
-                        ctx.mc().options.setCameraType(
-                                net.minecraft.client.CameraType.FIRST_PERSON);
-                        // releases first: it clears every override, and the pin has to survive it
-                        HeldKeys.release(player);
-                        ClientKeys.hold(KeySpec.axis(KeyCatalogue.MOUSE_X), 0f);
-                        ClientKeys.hold(KeySpec.axis(KeyCatalogue.MOUSE_Y), 0f);
-                    });
+            g.settleMs(MOUSE_MS).step("first person, hands off the keys, Look pinned to nothing", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player == null) {
+                    return;
+                }
+                ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+                // releases first: it clears every override, and the pin has to survive it
+                HeldKeys.release(player);
+                ClientKeys.hold(KeySpec.axis(KeyCatalogue.MOUSE_X), 0f);
+                ClientKeys.hold(KeySpec.axis(KeyCatalogue.MOUSE_Y), 0f);
+            });
             // the predicate the mixin asks, asserted directly — everything below is about what it
             // causes, and a false here would make all of it measure the ordinary game
-            g.check("the prefab is claiming the mouse", ctx -> ESInputRuntime.get().consumesMouse());
+            g.check("the prefab is claiming the mouse", ctx -> ESInputRuntime.get()
+                    .consumesMouse());
 
             g.settleMs(MOUSE_MS).step("shove the mouse", ctx -> {
                 LocalPlayer player = ctx.mc().player;
@@ -484,44 +499,47 @@ public class PlayerScenario implements UIScenario {
             });
             g.step("record how far the prefab turned it", ctx -> {
                 LocalPlayer player = ctx.mc().player;
-                float moved = player == null ? 0f
-                        : Mth.wrapDegrees(player.getYRot() - ctx.<Float>get(YAW_BEFORE));
+                float moved = player == null ? 0f : Mth.wrapDegrees(player.getYRot() - ctx.<Float>get(YAW_BEFORE));
                 ctx.put(TURNED_BY_PREFAB, moved);
                 ctx.log("the prefab turned the camera " + moved + " degrees");
             });
-            g.check("the prefab turned the camera, from the mouse, on the frame clock",
+            g.check(
+                    "the prefab turned the camera, from the mouse, on the frame clock",
                     ctx -> Math.abs(ctx.<Float>get(TURNED_BY_PREFAB)) > 1f);
             g.screenshot("94_player_mouse");
         });
 
         s.group("taking the prefab off gives the player back to vanilla", g -> {
-            g.server("unmount", sc -> sc.server().getCommands().performPrefixedCommand(
-                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                    "es unmount @s " + MOUNT));
-            g.timeoutMs(15_000).waitUntil("the client drops the mover",
-                    ctx -> clientMover(ctx) == null);
+            g.server("unmount", sc -> sc.server()
+                    .getCommands()
+                    .performPrefixedCommand(
+                            sc.player()
+                                    .createCommandSourceStack()
+                                    .withPermission(4)
+                                    .withSuppressedOutput(),
+                            "es unmount @s " + MOUNT));
+            g.timeoutMs(15_000).waitUntil("the client drops the mover", ctx -> clientMover(ctx) == null);
             // ⚠️ …and the keys go with it. A context left pushed after its prefab is gone is a leak
             // with teeth: it keeps claiming its keys, so the next prefab's lower-priority bindings
             // for the same keys are masked out and simply never fire. Nothing throws, nothing logs,
             // and the symptom arrives in whatever is mounted next.
             g.timeoutMs(10_000).waitUntil("and the context it pushed is released", ctx -> {
                 String ref = EsFixtures.playerContextRef();
-                return !ref.isEmpty() && !ESInputRuntime.get().isPushed(ref)
+                return !ref.isEmpty()
+                        && !ESInputRuntime.get().isPushed(ref)
                         && ESInputRuntime.get().pushCount(ref) == 0;
             });
             g.settleMs(600).check("and vanilla is moving the body again", ctx -> {
                 LocalPlayer player = ctx.mc().player;
-                return player != null
-                        && !com.lowdragmc.entitystudio.runtime.movement.DrivenEntities
-                                .isDriven(player);
+                return player != null && !com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.isDriven(player);
             });
 
             // ⚠️ …and the camera with it. The suppression is decided when the binding list is
             // rebuilt, so a context that popped without a rebuild would leave consumesMouse() true
             // for ever — a player with no prefab whose mouse does nothing, which nothing else here
             // would notice.
-            g.timeoutMs(10_000).waitUntil("and the mouse goes back to vanilla",
-                    ctx -> !ESInputRuntime.get().consumesMouse());
+            g.timeoutMs(10_000).waitUntil("and the mouse goes back to vanilla", ctx -> !ESInputRuntime.get()
+                    .consumesMouse());
             g.settleMs(MOUSE_MS).step("shove the mouse with nothing mounted", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 if (player == null) {
@@ -532,13 +550,14 @@ public class PlayerScenario implements UIScenario {
             });
             g.step("record how far vanilla turned it", ctx -> {
                 LocalPlayer player = ctx.mc().player;
-                float moved = player == null ? 0f
-                        : Mth.wrapDegrees(player.getYRot() - ctx.<Float>get(YAW_BEFORE));
+                float moved = player == null ? 0f : Mth.wrapDegrees(player.getYRot() - ctx.<Float>get(YAW_BEFORE));
                 ctx.put(TURNED_BY_VANILLA, moved);
                 ctx.log("vanilla turned the camera " + moved + " degrees");
             });
-            g.check("vanilla turns the player again — the predicate is about the binding, and there "
-                    + "is no longer one", ctx -> Math.abs(ctx.<Float>get(TURNED_BY_VANILLA)) > 1f);
+            g.check(
+                    "vanilla turns the player again — the predicate is about the binding, and there "
+                            + "is no longer one",
+                    ctx -> Math.abs(ctx.<Float>get(TURNED_BY_VANILLA)) > 1f);
 
             // ⚠️⚠️ The claim ClientMouse is written under, and the only place it is checked: what
             // the wrap takes is the number vanilla was ABOUT TO TURN BY, in vanilla's units, so a
@@ -547,13 +566,12 @@ public class PlayerScenario implements UIScenario {
             // degrees × 20/3, a missing 0.15, a per-frame delta multiplied by dt — comes out here
             // as a ratio that is not one and NOWHERE ELSE: on its own, each half is a camera that
             // turns, and the difference reads as "the sensitivity feels off".
-            g.check("and by the same amount the prefab did, because a pass-through changes nothing",
-                    ctx -> {
-                        float ours = ctx.get(TURNED_BY_PREFAB);
-                        float theirs = ctx.get(TURNED_BY_VANILLA);
-                        ctx.log("prefab turned " + ours + " degrees, vanilla " + theirs);
-                        return Math.abs(ours - theirs) < 0.1f;
-                    });
+            g.check("and by the same amount the prefab did, because a pass-through changes nothing", ctx -> {
+                float ours = ctx.get(TURNED_BY_PREFAB);
+                float theirs = ctx.get(TURNED_BY_VANILLA);
+                ctx.log("prefab turned " + ours + " degrees, vanilla " + theirs);
+                return Math.abs(ours - theirs) < 0.1f;
+            });
         });
 
         s.teardown("give the keyboard and the camera back", ctx -> {
@@ -564,8 +582,8 @@ public class PlayerScenario implements UIScenario {
             ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
         });
         s.teardownServer("and take the mount off whatever happened above", sc -> {
-            var source = sc.player().createCommandSourceStack()
-                    .withPermission(4).withSuppressedOutput();
+            var source =
+                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
             sc.server().getCommands().performPrefixedCommand(source, "es unmount @s " + MOUNT);
             sc.player().setGameMode(GameType.CREATIVE);
         });
@@ -588,18 +606,21 @@ public class PlayerScenario implements UIScenario {
      * when the ground happens to slope or something is in the way, and the quantity under test is a
      * direction rather than a distance.
      */
-    private static void strafe(ScenarioBuilder s, String what, boolean orientToMovement,
-                               String screenshot,
-                               java.util.function.Consumer<ScenarioBuilder> extra) {
+    private static void strafe(
+            ScenarioBuilder s,
+            String what,
+            boolean orientToMovement,
+            String screenshot,
+            java.util.function.Consumer<ScenarioBuilder> extra) {
         s.group("strafing, " + what, g -> {
-            g.step("stop, and face " + (orientToMovement ? "the travel" : "the camera")
-                    + " on this client", ctx -> {
+            g.step("stop, and face " + (orientToMovement ? "the travel" : "the camera") + " on this client", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 if (player != null) {
                     HeldKeys.release(player);
                 }
                 MovementComponent mover = clientMover(ctx);
-                PlayerInputComponent input = mover == null || mover.owner() == null ? null
+                PlayerInputComponent input = mover == null || mover.owner() == null
+                        ? null
                         : mover.owner().getComponentInChildren(PlayerInputComponent.class);
                 if (input != null) {
                     input.setOrientRotationToMovement(orientToMovement);
@@ -629,8 +650,7 @@ public class PlayerScenario implements UIScenario {
                 float travel = Orientation.yawOf(velocity.x, velocity.z);
                 ctx.put(CAMERA_YAW, player == null ? 0f : player.getYRot());
                 ctx.put(TRAVEL_YAW, travel);
-                ctx.put(TRAVEL_DIRECTION,
-                        Mth.wrapDegrees(travel - (mover == null ? 0f : mover.yaw())));
+                ctx.put(TRAVEL_DIRECTION, Mth.wrapDegrees(travel - (mover == null ? 0f : mover.yaw())));
                 ctx.log("velocity " + velocity + " → travelling at " + travel
                         + ", body at " + (mover == null ? "none" : mover.yaw())
                         + ", camera at " + ctx.<Float>get(CAMERA_YAW));
@@ -681,14 +701,13 @@ public class PlayerScenario implements UIScenario {
                     return false;
                 }
                 ServerPlayer mirror = server.getPlayerList().getPlayer(player.getUUID());
-                MovementComponent theirs = mirror == null ? null
-                        : ESEntityRuntime.drivingMover(mirror);
+                MovementComponent theirs = mirror == null ? null : ESEntityRuntime.drivingMover(mirror);
                 if (theirs == null) {
                     return false;
                 }
                 float apart = Mth.wrapDegrees(theirs.yaw() - mover.yaw());
-                ctx.log("client body " + mover.yaw() + ", server body " + theirs.yaw()
-                        + ", " + apart + " degrees apart");
+                ctx.log("client body " + mover.yaw() + ", server body " + theirs.yaw() + ", " + apart
+                        + " degrees apart");
                 return Math.abs(apart) < 30f;
             });
 

@@ -28,15 +28,13 @@ public final class ChannelRule {
      * {@code "mymod:a=b=BLOCK"} to the channel {@code "mymod:a"}, which nothing registered, and the
      * row would go quietly inert.
      */
-    public static final Codec<ChannelRule> CODEC =
-            Codec.STRING.xmap(ChannelRule::parse, ChannelRule::write);
+    public static final Codec<ChannelRule> CODEC = Codec.STRING.xmap(ChannelRule::parse, ChannelRule::write);
 
     public String channel = CollisionChannels.ATTACK_ID;
 
     public ChannelResponse response = ChannelResponse.OVERLAP;
 
-    public ChannelRule() {
-    }
+    public ChannelRule() {}
 
     public ChannelRule(String channel, ChannelResponse response) {
         this.channel = channel;

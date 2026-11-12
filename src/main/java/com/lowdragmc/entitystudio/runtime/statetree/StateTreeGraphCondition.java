@@ -11,11 +11,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodes;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A condition written as a graph</b> — Unreal's {@code FStateTreeBlueprintConditionWrapper}
@@ -33,6 +32,7 @@ public class StateTreeGraphCondition extends StateTreeConditionBase implements S
 
     @Nullable
     private transient CompoundTag payload;
+
     private transient Map<UUID, StateTreeLinker.Handle<?>> components = Map.of();
 
     /** A new node of {@code graph}. */
@@ -92,21 +92,26 @@ public class StateTreeGraphCondition extends StateTreeConditionBase implements S
 
     @Override
     public ValidationResult compile(CompileContext context) {
-        return StateTreeGraphNodes.compile(this, StateTreeNodeTypes.Kind.CONDITION, context) ? ValidationResult.VALID
+        return StateTreeGraphNodes.compile(this, StateTreeNodeTypes.Kind.CONDITION, context)
+                ? ValidationResult.VALID
                 : ValidationResult.INVALID;
     }
 
     /** Unreal's {@code TestCondition}: the context taken for the call only. */
     @Override
     public boolean testCondition(StateTreeExecutionContext context) {
-        StateTreeGraphNodeRun run = StateTreeGraphNodes.runFor(this, StateTreeNodeTypes.Kind.CONDITION,
-                context.getExecutionRuntimeData(this));
+        StateTreeGraphNodeRun run = StateTreeGraphNodes.runFor(
+                this, StateTreeNodeTypes.Kind.CONDITION, context.getExecutionRuntimeData(this));
         if (run == null || !run.signature.has(EsStateTreeNodes.TestCondition.class)) {
             return false;
         }
         StateTreeGraphNodeRun.Call call = new StateTreeGraphNodeRun.Call(null, 0.0f, null);
-        boolean threw = run.ask(context, context.getInstanceData(this, StateTreePropertyBag.class), components,
-                EsStateTreeNodes.TestCondition.class, call);
+        boolean threw = run.ask(
+                context,
+                context.getInstanceData(this, StateTreePropertyBag.class),
+                components,
+                EsStateTreeNodes.TestCondition.class,
+                call);
         return call.conditionAnswer(threw);
     }
 

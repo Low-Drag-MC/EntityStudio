@@ -4,10 +4,9 @@ import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentWeightMode;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What the curve asset editor's plot works out without drawing</b> — Unreal's screen space
@@ -29,8 +28,7 @@ final class CurveViewGeometry {
     /** Unreal's {@code FrameInputPadding} / {@code FrameOutputPadding}. */
     static final double FRAME_PADDING_PX = 50;
 
-    private CurveViewGeometry() {
-    }
+    private CurveViewGeometry() {}
 
     /** A drawn point: a key, or one of its handles — Unreal's {@code FCurvePointInfo}; the line runs from it to its key. */
     record Point(RichCurveKey key, int type, double x, double y, double size, double lineX, double lineY) {
@@ -40,8 +38,7 @@ final class CurveViewGeometry {
     }
 
     /** What is drawn of the curve — Unreal's {@code FCurveDrawParams}: the polyline and the points, on screen. */
-    record DrawParams(List<double[]> interpolating, List<Point> points) {
-    }
+    record DrawParams(List<double[]> interpolating, List<Point> points) {}
 
     /** Unreal's {@code FCurveEditorScreenSpace} ({@code CurveEditorScreenSpace.h}): a view's range on its pixels. */
     static final class Space {
@@ -86,7 +83,8 @@ final class CurveViewGeometry {
         }
     }
 
-    // ------------------------------------------------------------------------------------------------------------ framing
+    // ------------------------------------------------------------------------------------------------------------
+    // framing
 
     /**
      * One axis of Unreal's fit ({@code CurveEditor.cpp:829-926}): a range of one value keeps {@code currentSize} centred on it;
@@ -96,16 +94,17 @@ final class CurveViewGeometry {
     static double[] framedRange(double min, double max, double currentSize, double viewHeight) {
         if (min >= max) {
             double half = currentSize * 0.5;
-            return new double[]{min - half, max + half};
+            return new double[] {min - half, max + half};
         }
         double percentage = viewHeight != 0 ? Math.min(FRAME_PADDING_PX / viewHeight, 0.5) : 0.1;
         double padding = Math.max((max - min) * percentage, 0.00001);
         min -= padding;
         max = Math.max(min + 0.00001, max) + padding;
-        return new double[]{min, max};
+        return new double[] {min, max};
     }
 
-    // ------------------------------------------------------------------------------------------------------------ draw params
+    // ------------------------------------------------------------------------------------------------------------ draw
+    // params
 
     /**
      * Unreal's {@code FCurveDrawParamsCache::CreateCurveDrawParams}: the polyline, and for each key in view the key and — when
@@ -115,9 +114,9 @@ final class CurveViewGeometry {
     static DrawParams drawParams(CurveEditor editor, Space space, CurveEditorSettings.TangentVisibility visibility) {
         RichCurve curve = editor.curve();
         List<double[]> interpolating = new ArrayList<>();
-        for (double[] point : editor.model.drawCurve(space.inputMin, space.inputMax, space.pixelsPerInput(),
-                space.pixelsPerOutput())) {
-            interpolating.add(new double[]{space.secondsToScreen(point[0]), space.valueToScreen(point[1])});
+        for (double[] point : editor.model.drawCurve(
+                space.inputMin, space.inputMax, space.pixelsPerInput(), space.pixelsPerOutput())) {
+            interpolating.add(new double[] {space.secondsToScreen(point[0]), space.valueToScreen(point[1])});
         }
         List<Point> points = new ArrayList<>();
         final float displayRatio = (float) (space.pixelsPerOutput() / space.pixelsPerInput());
@@ -126,20 +125,23 @@ final class CurveViewGeometry {
                 continue;
             }
             CurveEditorModel.KeyAttributes attributes = editor.model.keyAttributes(key, true);
-            boolean showTangents = switch (visibility) {
-                case ALL_TANGENTS -> true;
-                case SELECTED_KEYS -> editor.selection.flagsOf(key) != 0;
-                case USER_TANGENTS -> attributes.tangentMode == RichCurveTangentMode.USER
-                        || attributes.tangentMode == RichCurveTangentMode.BREAK;
-                case NO_TANGENTS -> false;
-            };
+            boolean showTangents =
+                    switch (visibility) {
+                        case ALL_TANGENTS -> true;
+                        case SELECTED_KEYS -> editor.selection.flagsOf(key) != 0;
+                        case USER_TANGENTS ->
+                            attributes.tangentMode == RichCurveTangentMode.USER
+                                    || attributes.tangentMode == RichCurveTangentMode.BREAK;
+                        case NO_TANGENTS -> false;
+                    };
             double keyX = space.secondsToScreen(key.time);
             double keyY = space.valueToScreen(key.value);
             points.add(new Point(key, CurveEditorSelection.KEY, keyX, keyY, KEY_SIZE, 0, 0));
             if (showTangents && attributes.arriveTangent != null) {
                 double[] offset = weighted(attributes, true)
                         ? tangentOffset(space, attributes.arriveTangent, -attributes.arriveTangentWeight)
-                        : vectorFromSlopeAndLength(attributes.arriveTangent * -displayRatio, (float) -TANGENT_LENGTH_PX);
+                        : vectorFromSlopeAndLength(
+                                attributes.arriveTangent * -displayRatio, (float) -TANGENT_LENGTH_PX);
                 double x = keyX + offset[0];
                 double y = keyY + offset[1];
                 points.add(new Point(key, CurveEditorSelection.ARRIVE, x, y, TANGENT_SIZE, keyX - x, keyY - y));
@@ -162,8 +164,11 @@ final class CurveViewGeometry {
         if (mode == null || (arrive ? attributes.arriveTangentWeight : attributes.leaveTangentWeight) == null) {
             return false;
         }
-        return mode == RichCurveTangentWeightMode.WEIGHTED_BOTH || mode == (arrive
-                ? RichCurveTangentWeightMode.WEIGHTED_ARRIVE : RichCurveTangentWeightMode.WEIGHTED_LEAVE);
+        return mode == RichCurveTangentWeightMode.WEIGHTED_BOTH
+                || mode
+                        == (arrive
+                                ? RichCurveTangentWeightMode.WEIGHTED_ARRIVE
+                                : RichCurveTangentWeightMode.WEIGHTED_LEAVE);
     }
 
     /** Unreal's {@code ComputeScreenSpaceTangentOffset} ({@code CurveEditorHelpers.cpp:22-32}). */
@@ -171,24 +176,25 @@ final class CurveViewGeometry {
         final float angle = (float) Math.atan(-tangent);
         double x = (float) Math.cos(angle) * (double) weight;
         double y = (float) Math.sin(angle) * (double) weight;
-        return new double[]{x * space.pixelsPerInput(), y * space.pixelsPerOutput()};
+        return new double[] {x * space.pixelsPerInput(), y * space.pixelsPerOutput()};
     }
 
     /** Unreal's {@code TangentAndWeightFromOffset} ({@code CurveEditorHelpers.cpp:34-41}): {tangent, weight}. */
     static float[] tangentAndWeightFromOffset(Space space, double offsetX, double offsetY) {
         double x = space.screenToSeconds(offsetX) - space.screenToSeconds(0);
         double y = space.screenToValue(offsetY) - space.screenToValue(0);
-        return new float[]{(float) (y / x), (float) Math.sqrt(x * x + y * y)};
+        return new float[] {(float) (y / x), (float) Math.sqrt(x * x + y * y)};
     }
 
     /** Unreal's {@code GetVectorFromSlopeAndLength} ({@code CurveEditorHelpers.cpp:43-48}). */
     static double[] vectorFromSlopeAndLength(float slope, float length) {
         float x = length / (float) Math.sqrt(slope * slope + 1.f);
         float y = slope * x;
-        return new double[]{x, y};
+        return new double[] {x, y};
     }
 
-    // ------------------------------------------------------------------------------------------------------------ hit tests
+    // ------------------------------------------------------------------------------------------------------------ hit
+    // tests
 
     /**
      * Unreal's {@code HitPoint} ({@code SInteractiveCurveEditorView.cpp:1963-2014}): the drawn point whose rectangle — its size
@@ -246,8 +252,8 @@ final class CurveViewGeometry {
      * Unreal's {@code GetPointsThenCurveWithinWidgetRange}: each point whose rectangle — 0.45 of its size — or whose handle line
      * meets the marquee; none, every key of the curve if its polyline crosses it.
      */
-    static List<CurveEditorSelection.Handle> pointsThenCurveWithin(RichCurve curve, DrawParams params, double left,
-                                                                    double top, double right, double bottom) {
+    static List<CurveEditorSelection.Handle> pointsThenCurveWithin(
+            RichCurve curve, DrawParams params, double left, double top, double right, double bottom) {
         List<CurveEditorSelection.Handle> out = new ArrayList<>();
         for (Point point : params.points()) {
             double size = point.size() * MARQUEE_POINT_SENSITIVITY;
@@ -259,8 +265,15 @@ final class CurveViewGeometry {
                 double length = Math.sqrt(point.lineX() * point.lineX() + point.lineY() * point.lineY());
                 double startX = point.x() + point.lineX() / length * (point.size() * .5);
                 double startY = point.y() + point.lineY() / length * (point.size() * .5);
-                if (segmentHitsRect(startX, startY, point.x() + point.lineX(), point.y() + point.lineY(),
-                        left, top, right, bottom)) {
+                if (segmentHitsRect(
+                        startX,
+                        startY,
+                        point.x() + point.lineX(),
+                        point.y() + point.lineY(),
+                        left,
+                        top,
+                        right,
+                        bottom)) {
                     out.add(point.handle());
                 }
             }
@@ -283,8 +296,8 @@ final class CurveViewGeometry {
     }
 
     /** {@code FMath::LineBoxIntersection} in two dimensions: the segment meets the rectangle, edges included. */
-    static boolean segmentHitsRect(double x1, double y1, double x2, double y2, double left, double top, double right,
-                                   double bottom) {
+    static boolean segmentHitsRect(
+            double x1, double y1, double x2, double y2, double left, double top, double right, double bottom) {
         double t0 = 0;
         double t1 = 1;
         double dx = x2 - x1;
@@ -311,7 +324,8 @@ final class CurveViewGeometry {
         return true;
     }
 
-    // ------------------------------------------------------------------------------------------------------------ colours
+    // ------------------------------------------------------------------------------------------------------------
+    // colours
 
     /**
      * The curve's colour, linear — Unreal's (0.2, 0.2, 0.2), or red, green, blue for a curve named X/R, Y/G, Z/B
@@ -319,12 +333,13 @@ final class CurveViewGeometry {
      * ({@code CurveModel.h:353-356}).
      */
     static float[] curveColor(String name, boolean editable) {
-        float[] linear = switch (name) {
-            case "X", "R" -> new float[]{1.0f, 0.05f, 0.05f, 1.0f};
-            case "Y", "G" -> new float[]{0.05f, 1.0f, 0.05f, 1.0f};
-            case "Z", "B" -> new float[]{0.1f, 0.2f, 1.0f, 1.0f};
-            default -> new float[]{0.2f, 0.2f, 0.2f, 1.0f};
-        };
+        float[] linear =
+                switch (name) {
+                    case "X", "R" -> new float[] {1.0f, 0.05f, 0.05f, 1.0f};
+                    case "Y", "G" -> new float[] {0.05f, 1.0f, 0.05f, 1.0f};
+                    case "Z", "B" -> new float[] {0.1f, 0.2f, 1.0f, 1.0f};
+                    default -> new float[] {0.2f, 0.2f, 0.2f, 1.0f};
+                };
         if (!editable) {
             // FLinearColor::Desaturate(0.6): towards its luminance, alpha and all
             float luminance = linear[0] * 0.3f + linear[1] * 0.59f + linear[2] * 0.11f;
@@ -363,12 +378,17 @@ final class CurveViewGeometry {
         float hDiv60 = hue / 60.0f;
         float hDiv60Floor = (float) Math.floor(hDiv60);
         float hDiv60Fraction = hDiv60 - hDiv60Floor;
-        float[] values = {value, value * (1.0f - saturation), value * (1.0f - (hDiv60Fraction * saturation)),
-                value * (1.0f - ((1.0f - hDiv60Fraction) * saturation))};
+        float[] values = {
+            value,
+            value * (1.0f - saturation),
+            value * (1.0f - (hDiv60Fraction * saturation)),
+            value * (1.0f - ((1.0f - hDiv60Fraction) * saturation))
+        };
         int[][] swizzle = {{0, 3, 1}, {2, 0, 1}, {1, 0, 3}, {1, 2, 0}, {3, 1, 0}, {0, 1, 2}};
         int index = ((int) hDiv60Floor) % 6;
-        return toSrgb(new float[]{values[swizzle[index][0]], values[swizzle[index][1]], values[swizzle[index][2]],
-                linear[3]});
+        return toSrgb(
+                new float[] {values[swizzle[index][0]], values[swizzle[index][1]], values[swizzle[index][2]], linear[3]
+                });
     }
 
     private static float clamp(float value, float min, float max) {
@@ -390,7 +410,8 @@ final class CurveViewGeometry {
         return (int) Math.round(srgb * 255);
     }
 
-    // ------------------------------------------------------------------------------------------------------------ drags
+    // ------------------------------------------------------------------------------------------------------------
+    // drags
 
     /**
      * Unreal's {@code FCurveEditorAxisSnap::GetSnappedPosition} ({@code CurveEditorSnapMetrics.h:50-153}): Shift locks the
@@ -414,8 +435,15 @@ final class CurveViewGeometry {
             hasStartPosition = false;
         }
 
-        double[] snappedPosition(double initialX, double initialY, double lastX, double lastY, double currentX,
-                                 double currentY, boolean shift, CurveEditorSettings.AxisSnap axis) {
+        double[] snappedPosition(
+                double initialX,
+                double initialY,
+                double lastX,
+                double lastY,
+                double currentX,
+                double currentY,
+                boolean shift,
+                CurveEditorSettings.AxisSnap axis) {
             double mouseLockX = 1;
             double mouseLockY = 1;
             if (shift) {
@@ -448,7 +476,9 @@ final class CurveViewGeometry {
                     mouseLockX = 0;
                 }
             }
-            return new double[]{initialX + (currentX - initialX) * mouseLockX, initialY + (currentY - initialY) * mouseLockY};
+            return new double[] {
+                initialX + (currentX - initialX) * mouseLockX, initialY + (currentY - initialY) * mouseLockY
+            };
         }
     }
 
@@ -476,7 +506,14 @@ final class CurveViewGeometry {
             final float displayRatio = (float) (space.pixelsPerOutput() / space.pixelsPerInput());
             if (initial.arriveTangent != null && (flags & CurveEditorSelection.ARRIVE) != 0) {
                 if (weighted(initial, true)) {
-                    solveMutableWeight(space, pixelDeltaX, pixelDeltaY, shift, control, true, initial.arriveTangent,
+                    solveMutableWeight(
+                            space,
+                            pixelDeltaX,
+                            pixelDeltaY,
+                            shift,
+                            control,
+                            true,
+                            initial.arriveTangent,
                             initial.arriveTangentWeight);
                 } else {
                     solveConstantWeight(pixelDeltaX, pixelDeltaY, displayRatio, true, initial.arriveTangent);
@@ -484,7 +521,14 @@ final class CurveViewGeometry {
             }
             if (initial.leaveTangent != null && (flags & CurveEditorSelection.LEAVE) != 0) {
                 if (weighted(initial, false)) {
-                    solveMutableWeight(space, pixelDeltaX, pixelDeltaY, shift, control, false, initial.leaveTangent,
+                    solveMutableWeight(
+                            space,
+                            pixelDeltaX,
+                            pixelDeltaY,
+                            shift,
+                            control,
+                            false,
+                            initial.leaveTangent,
                             initial.leaveTangentWeight);
                 } else {
                     solveConstantWeight(pixelDeltaX, pixelDeltaY, displayRatio, false, initial.leaveTangent);
@@ -492,8 +536,8 @@ final class CurveViewGeometry {
             }
         }
 
-        private void solveConstantWeight(double pixelDeltaX, double pixelDeltaY, float displayRatio, boolean arrive,
-                                         float initialTangent) {
+        private void solveConstantWeight(
+                double pixelDeltaX, double pixelDeltaY, float displayRatio, boolean arrive, float initialTangent) {
             final float pixelLength = (float) (arrive ? -TANGENT_LENGTH_PX : TANGENT_LENGTH_PX);
             final float slope = initialTangent * -displayRatio;
             double[] offset = vectorFromSlopeAndLength(slope, pixelLength);
@@ -505,11 +549,18 @@ final class CurveViewGeometry {
             } else {
                 result.leave(tangent);
             }
-            lastOffset = new double[]{newX, newY};
+            lastOffset = new double[] {newX, newY};
         }
 
-        private void solveMutableWeight(Space space, double pixelDeltaX, double pixelDeltaY, boolean shift, boolean control,
-                                        boolean arrive, float initialTangent, float initialWeight) {
+        private void solveMutableWeight(
+                Space space,
+                double pixelDeltaX,
+                double pixelDeltaY,
+                boolean shift,
+                boolean control,
+                boolean arrive,
+                float initialTangent,
+                float initialWeight) {
             initialWeight = arrive ? -initialWeight : initialWeight;
             double[] initialOffset = tangentOffset(space, initialTangent, initialWeight);
             double[] previous = lastOffset != null ? lastOffset : initialOffset;
@@ -543,7 +594,7 @@ final class CurveViewGeometry {
                 newY = initialOffset[1] + pixelDeltaY;
             }
             // Unreal keeps the offset before mending it as the last one
-            lastOffset = new double[]{newX, newY};
+            lastOffset = new double[] {newX, newY};
             float[] tangentAndWeight = tangentAndWeightFromOffset(space, mendNearlyZeroX(arrive, newX), newY);
             if (arrive) {
                 result.arrive(tangentAndWeight[0]).arriveWeight(tangentAndWeight[1]);
@@ -562,9 +613,9 @@ final class CurveViewGeometry {
             double squareSum = x * x + y * y;
             if (squareSum > 1e-8) {
                 double scale = 1.0 / Math.sqrt(squareSum);
-                return new double[]{x * scale, y * scale};
+                return new double[] {x * scale, y * scale};
             }
-            return new double[]{0, 0};
+            return new double[] {0, 0};
         }
     }
 }

@@ -1,10 +1,5 @@
 package com.lowdragmc.entitystudio.core.curve;
 
-import com.lowdragmc.entitystudio.core.state.ESStateBytes;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -12,6 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unreal's {@code FRichCurve}, branch by branch (doc 52 research {@code ue-curves.md} §1). Unreal cannot be run here, so every
@@ -45,7 +44,8 @@ class RichCurveTest {
         return curve;
     }
 
-    // ------------------------------------------------------------------------------------------------------ no keys, one key
+    // ------------------------------------------------------------------------------------------------------ no keys,
+    // one key
 
     @Test
     void aCurveWithNoKeysReadsTheCallersDefaultUnlessItHasOneOfItsOwn() {
@@ -74,7 +74,8 @@ class RichCurveTest {
         assertFalse(curve.isEmpty());
     }
 
-    // ------------------------------------------------------------------------------------------------------ one segment
+    // ------------------------------------------------------------------------------------------------------ one
+    // segment
 
     @Test
     void aLinearSegmentIsAStraightLine() {
@@ -142,7 +143,8 @@ class RichCurveTest {
         assertEquals(7f, last.eval(1f));
     }
 
-    // ------------------------------------------------------------------------------------------------------ extrapolation
+    // ------------------------------------------------------------------------------------------------------
+    // extrapolation
 
     @Test
     void constantExtrapolationHoldsTheEndValues() {
@@ -260,7 +262,8 @@ class RichCurveTest {
         assertEquals(Integer.MIN_VALUE >> 1, RichCurve.floorToInt(Float.NaN));
     }
 
-    // ------------------------------------------------------------------------------------------------------ weighted tangents
+    // ------------------------------------------------------------------------------------------------------ weighted
+    // tangents
 
     /**
      * A line y = t with the first key's leaving side weighted a third of the chord along its tangent ({@code √2 / 3}): the
@@ -333,22 +336,22 @@ class RichCurveTest {
     void solveCubicFindsEachKindOfRoots() {
         double[] roots = new double[3];
         // x³ + x - 2: D = 1 + 1/27 > 0, one real root
-        assertEquals(1, RichCurve.solveCubic(new double[]{-2, 1, 0, 1}, roots));
+        assertEquals(1, RichCurve.solveCubic(new double[] {-2, 1, 0, 1}, roots));
         assertEquals(1.0, roots[0], 1e-12);
         // (x - 1)(x - 2)(x - 3): p = -1/3, q = 0, D < 0 ⇒ T cos(π/6) etc. less A/3 = -2
-        assertEquals(3, RichCurve.solveCubic(new double[]{-6, 11, -6, 1}, roots));
+        assertEquals(3, RichCurve.solveCubic(new double[] {-6, 11, -6, 1}, roots));
         assertEquals(3.0, roots[0], 1e-12);
         assertEquals(2.0, roots[1], 1e-12);
         assertEquals(1.0, roots[2], 1e-12);
         // (x - 1)²(x + 2) = x³ - 3x + 2: p = -1, q = 1, D = 0 ⇒ 2·cbrt(-1), -cbrt(-1)
-        assertEquals(2, RichCurve.solveCubic(new double[]{2, -3, 0, 1}, roots));
+        assertEquals(2, RichCurve.solveCubic(new double[] {2, -3, 0, 1}, roots));
         assertEquals(-2.0, roots[0], 1e-12);
         assertEquals(1.0, roots[1], 1e-12);
         // (x - 1)³: p = q = 0 ⇒ 0 less A/3 = -1
-        assertEquals(1, RichCurve.solveCubic(new double[]{-1, 3, -3, 1}, roots));
+        assertEquals(1, RichCurve.solveCubic(new double[] {-1, 3, -3, 1}, roots));
         assertEquals(1.0, roots[0], 1e-12);
         // no cubic term: Unreal divides by 1e-16 instead, and the one real root is still the line's
-        assertEquals(1, RichCurve.solveCubic(new double[]{-0.5, 1, 0, 0}, roots));
+        assertEquals(1, RichCurve.solveCubic(new double[] {-0.5, 1, 0, 0}, roots));
         assertEquals(0.5, roots[0], 1e-6);
     }
 
@@ -372,13 +375,14 @@ class RichCurveTest {
     void sinCosIsUnrealsPolynomial() {
         assertEquals(0f, RichCurve.sin(0f));
         assertEquals(1f, RichCurve.cos(0f));
-        for (float angle : new float[]{0.3f, -0.7f, 1.5f, -1.5f, 2.5f, -2.9f, 4f, 10f, -20f}) {
+        for (float angle : new float[] {0.3f, -0.7f, 1.5f, -1.5f, 2.5f, -2.9f, 4f, 10f, -20f}) {
             assertEquals((float) Math.sin(angle), RichCurve.sin(angle), 2e-6f, "sin " + angle);
             assertEquals((float) Math.cos(angle), RichCurve.cos(angle), 2e-6f, "cos " + angle);
         }
     }
 
-    // ------------------------------------------------------------------------------------------------------ automatic tangents
+    // ------------------------------------------------------------------------------------------------------ automatic
+    // tangents
 
     /** (0,0) (1,2) (3,6), all cubic Auto: the inner one is ((2 - 0) + (6 - 2)) / (3 - 0) = 2 both ways; the ends are flat. */
     @Test
@@ -403,7 +407,8 @@ class RichCurveTest {
     @Test
     void autoTangentsDivideByATenThousandthAtLeast() {
         RichCurve curve = new RichCurve();
-        curve.setKeys(List.of(new RichCurveKey(0f, 0f, 0f, 0f, RichCurveInterpMode.CUBIC),
+        curve.setKeys(List.of(
+                new RichCurveKey(0f, 0f, 0f, 0f, RichCurveInterpMode.CUBIC),
                 new RichCurveKey(0f, 1f, 0f, 0f, RichCurveInterpMode.CUBIC),
                 new RichCurveKey(0f, 3f, 0f, 0f, RichCurveInterpMode.CUBIC)));
         // ((1 - 0) + (3 - 1)) / max(1e-4, 0 - 0)
@@ -453,7 +458,10 @@ class RichCurveTest {
         linearLast.key(1).interpMode = RichCurveInterpMode.LINEAR;
         linearLast.key(1).arriveTangent = 5f;
         linearLast.autoSetTangents();
-        assertEquals(5f, linearLast.key(1).arriveTangent, "a Linear last key (what AddKey makes) keeps its arriving tangent");
+        assertEquals(
+                5f,
+                linearLast.key(1).arriveTangent,
+                "a Linear last key (what AddKey makes) keeps its arriving tangent");
 
         RichCurve single = curve(RichCurveInterpMode.CUBIC, 0f, 0f);
         single.key(0).leaveTangent = 3f;
@@ -471,7 +479,8 @@ class RichCurveTest {
         assertEquals(3f, curve.key(1).leaveTangent);
     }
 
-    // ------------------------------------------------------------------------------------------------------ key operations
+    // ------------------------------------------------------------------------------------------------------ key
+    // operations
 
     @Test
     void addingAKeyDoesNotWorkTheTangentsOutAndSettingAValueDoes() {
@@ -626,7 +635,9 @@ class RichCurveTest {
     @Test
     void theTimeRangeIsTheEndKeys() {
         assertEquals(new RichCurve.Range(0f, 0f), new RichCurve().timeRange());
-        assertEquals(new RichCurve.Range(-1f, 4f), curve(RichCurveInterpMode.LINEAR, -1f, 0f, 2f, 5f, 4f, 1f).timeRange());
+        assertEquals(
+                new RichCurve.Range(-1f, 4f),
+                curve(RichCurveInterpMode.LINEAR, -1f, 0f, 2f, 5f, 4f, 1f).timeRange());
     }
 
     /**
@@ -636,7 +647,9 @@ class RichCurveTest {
     @Test
     void theValueRangeLooksAlongCubicSegmentsForWhereTheyTurn() {
         assertEquals(new RichCurve.Range(0f, 0f), new RichCurve().valueRange());
-        assertEquals(new RichCurve.Range(-1f, 5f), curve(RichCurveInterpMode.LINEAR, 0f, 2f, 1f, 5f, 2f, -1f).valueRange());
+        assertEquals(
+                new RichCurve.Range(-1f, 5f),
+                curve(RichCurveInterpMode.LINEAR, 0f, 2f, 1f, 5f, 2f, -1f).valueRange());
         RichCurve hill = cubic(cubicKey(0f, 0f, 0f, 4f), cubicKey(1f, 0f, -4f, 0f));
         RichCurve.Range range = hill.valueRange();
         assertEquals(0f, range.min());
@@ -645,7 +658,8 @@ class RichCurveTest {
         assertEquals(new RichCurve.Range(0f, 0f), hill.valueRange(), "only cubic segments are looked along");
     }
 
-    // ------------------------------------------------------------------------------------------------------ keys and copies
+    // ------------------------------------------------------------------------------------------------------ keys and
+    // copies
 
     @Test
     void keysCompareAsUnrealsDo() {
@@ -719,9 +733,12 @@ class RichCurveTest {
      */
     @Test
     void aWeightedSegmentIsReadWithoutAllocating() {
-        com.sun.management.ThreadMXBean threads = java.lang.management.ManagementFactory.getThreadMXBean()
-                instanceof com.sun.management.ThreadMXBean bean ? bean : null;
-        org.junit.jupiter.api.Assumptions.assumeTrue(threads != null && threads.isThreadAllocatedMemoryEnabled(),
+        com.sun.management.ThreadMXBean threads =
+                java.lang.management.ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean bean
+                        ? bean
+                        : null;
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                threads != null && threads.isThreadAllocatedMemoryEnabled(),
                 "this JVM cannot measure per-thread allocation");
         RichCurveKey first = cubicKey(0f, 0f, 0f, 2f);
         first.tangentWeightMode = RichCurveTangentWeightMode.WEIGHTED_BOTH;
@@ -774,7 +791,10 @@ class RichCurveTest {
 
         bytes = new ESStateBytes(16);
         RichCurveCodec.write(bytes, new RichCurve());
-        assertEquals(new RichCurve(), RichCurveCodec.read(ESStateBytes.reading(bytes.toByteArray())), "and a curve of nothing");
+        assertEquals(
+                new RichCurve(),
+                RichCurveCodec.read(ESStateBytes.reading(bytes.toByteArray())),
+                "and a curve of nothing");
     }
 
     /** A tangent of -0 is sent: a curve read back is the curve sent, bit for bit. */

@@ -51,10 +51,22 @@ public final class NavSection {
     private final NavVolume volume;
     /** {@link #volumeRegions}, once a search has asked: in the air, and in water. */
     private volatile NavVolumeRegions airRegions;
+
     private volatile NavVolumeRegions waterRegions;
 
-    NavSection(int x, int y, int z, long version, int generation, NavEntryProfiles profiles, long[] cells,
-               char[] columns, int[] hazards, byte[] openings, NavRegions regions, NavVolume volume) {
+    NavSection(
+            int x,
+            int y,
+            int z,
+            long version,
+            int generation,
+            NavEntryProfiles profiles,
+            long[] cells,
+            char[] columns,
+            int[] hazards,
+            byte[] openings,
+            NavRegions regions,
+            NavVolume volume) {
         this.x = x;
         this.y = y;
         this.z = z;
@@ -76,14 +88,25 @@ public final class NavSection {
 
     /** A section nothing can stand in — air over air, stone in stone, or past the world's height — of {@code volume}. */
     public static NavSection empty(int x, int y, int z, long version, int generation, NavVolume volume) {
-        return new NavSection(x, y, z, version, generation, NavEntryProfiles.flatOnly(), NO_CELLS, NO_COLUMNS, null,
-                null, NavRegions.EMPTY, volume);
+        return new NavSection(
+                x,
+                y,
+                z,
+                version,
+                generation,
+                NavEntryProfiles.flatOnly(),
+                NO_CELLS,
+                NO_COLUMNS,
+                null,
+                null,
+                NavRegions.EMPTY,
+                volume);
     }
 
     /** The same section, its cells grouped into {@code regions}. */
     NavSection withRegions(NavRegions regions) {
-        return new NavSection(x, y, z, version, generation, profiles, cells, columns, hazards, openings, regions,
-                volume);
+        return new NavSection(
+                x, y, z, version, generation, profiles, cells, columns, hazards, openings, regions, volume);
     }
 
     public NavVolume volume() {
@@ -219,9 +242,12 @@ public final class NavSection {
      * {@code bytes}, and its regions' counts to {@code counts}.
      */
     public void addHeap(long[] bytes, long[] counts) {
-        bytes[0] += 56 + (cells == NO_CELLS ? 0 : arrayBytes(cells.length, 8) + arrayBytes(columns.length, 2))
+        bytes[0] += 56
+                + (cells == NO_CELLS ? 0 : arrayBytes(cells.length, 8) + arrayBytes(columns.length, 2))
                 + (hazards == null ? 0 : arrayBytes(hazards.length, 4))
-                + (openings == null ? 0 : arrayBytes(openings.length, 1)) + volume.heapBytes() + volumeRegionBytes();
+                + (openings == null ? 0 : arrayBytes(openings.length, 1))
+                + volume.heapBytes()
+                + volumeRegionBytes();
         regions.addHeap(bytes, counts);
     }
 

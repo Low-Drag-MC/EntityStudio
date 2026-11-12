@@ -48,8 +48,7 @@ public final class WorldUIWidgets {
     @Nullable
     private static volatile Access current;
 
-    private WorldUIWidgets() {
-    }
+    private WorldUIWidgets() {}
 
     @Nullable
     public static Access current() {

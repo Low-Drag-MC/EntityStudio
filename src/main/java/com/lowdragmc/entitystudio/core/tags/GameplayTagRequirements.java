@@ -39,11 +39,10 @@ public final class GameplayTagRequirements {
     @Persisted
     private GameplayTagQuery query = GameplayTagQuery.EMPTY;
 
-    public GameplayTagRequirements() {
-    }
+    public GameplayTagRequirements() {}
 
-    public GameplayTagRequirements(GameplayTagContainer require, GameplayTagContainer ignore,
-                                   @Nullable GameplayTagQuery query) {
+    public GameplayTagRequirements(
+            GameplayTagContainer require, GameplayTagContainer ignore, @Nullable GameplayTagQuery query) {
         this.require.set(require);
         this.ignore.set(ignore);
         this.query = query == null ? GameplayTagQuery.EMPTY : query;
@@ -56,7 +55,8 @@ public final class GameplayTagRequirements {
 
     /** The same, against what is currently held. */
     public boolean met(GameplayTagCountContainer counts) {
-        return counts.hasAll(require) && !counts.hasAny(ignore)
+        return counts.hasAll(require)
+                && !counts.hasAny(ignore)
                 && (query.isEmpty() || query.matches(counts.explicitTags()));
     }
 
@@ -93,11 +93,12 @@ public final class GameplayTagRequirements {
      * @return the requirements
      */
     @ScriptCallable(pure = true)
-    public static GameplayTagRequirements makeGameplayTagRequirements(GameplayTagContainer requireTags,
-                                                                      GameplayTagContainer ignoreTags,
-                                                                      GameplayTagQuery tagQuery) {
-        return new GameplayTagRequirements(requireTags == null ? GameplayTagContainer.EMPTY : requireTags,
-                ignoreTags == null ? GameplayTagContainer.EMPTY : ignoreTags, tagQuery);
+    public static GameplayTagRequirements makeGameplayTagRequirements(
+            GameplayTagContainer requireTags, GameplayTagContainer ignoreTags, GameplayTagQuery tagQuery) {
+        return new GameplayTagRequirements(
+                requireTags == null ? GameplayTagContainer.EMPTY : requireTags,
+                ignoreTags == null ? GameplayTagContainer.EMPTY : ignoreTags,
+                tagQuery);
     }
 
     public void setQuery(@Nullable GameplayTagQuery query) {
@@ -110,8 +111,10 @@ public final class GameplayTagRequirements {
 
     @Override
     public boolean equals(Object obj) {
-        return obj instanceof GameplayTagRequirements other && other.require.equals(require)
-                && other.ignore.equals(ignore) && other.query.equals(query);
+        return obj instanceof GameplayTagRequirements other
+                && other.require.equals(require)
+                && other.ignore.equals(ignore)
+                && other.query.equals(query);
     }
 
     @Override

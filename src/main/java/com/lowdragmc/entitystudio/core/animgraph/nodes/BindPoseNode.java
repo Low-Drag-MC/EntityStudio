@@ -14,8 +14,7 @@ public final class BindPoseNode extends AnimNode {
     }
 
     @Override
-    protected void updateNode(AnimGraphInstance instance, float weight, float dt) {
-    }
+    protected void updateNode(AnimGraphInstance instance, float weight, float dt) {}
 
     @Override
     public void evaluate(AnimGraphInstance instance, LocalPose out) {

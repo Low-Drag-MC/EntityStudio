@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
@@ -45,6 +49,9 @@ import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.test.gametest.AbilityCopies.Copy;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -53,14 +60,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Consumer;
-
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>Cues not an effect's</b> (doc 33 §30) — put on and taken off by themselves: the authority's list and what each copy
@@ -75,8 +74,7 @@ public class LooseGameplayCueGameTest {
 
     private static final String BATCH = "gameplay_cue_loose";
 
-    private LooseGameplayCueGameTest() {
-    }
+    private LooseGameplayCueGameTest() {}
 
     /** Writes down what it is told — one instance per body, as a looping notify is. */
     private static final class Recording implements GameplayCueNotify {
@@ -117,7 +115,10 @@ public class LooseGameplayCueGameTest {
     /** A server's body: an ability system in a tree on a pig in the test's world, so its cues are sent, not played. */
     private static AbilitySystemComponent serverBody(GameTestHelper helper) {
         var pig = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
-        var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), clipLibrary(),
+        var component = giveBlueprintUnresolved(
+                pig,
+                montageSlotBlueprint("idle"),
+                clipLibrary(),
                 root -> root.addComponent(new AbilitySystemComponent()));
         return component.owner().getComponent(AbilitySystemComponent.class);
     }
@@ -132,8 +133,8 @@ public class LooseGameplayCueGameTest {
     }
 
     /** The server's run under the client's key — which acknowledges it when the window closes. */
-    private static void answering(AbilitySystemComponent server, PredictionKey key,
-                                  Consumer<AbilitySystemComponent> action) {
+    private static void answering(
+            AbilitySystemComponent server, PredictionKey key, Consumer<AbilitySystemComponent> action) {
         try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(server, key)) {
             action.accept(server);
         }
@@ -170,7 +171,10 @@ public class LooseGameplayCueGameTest {
             server.removeGameplayCue(tag);
             assertTrue(helper, "taking it off takes off both", !server.isGameplayCueActive(tag));
             tell(server, watcher);
-            assertEq(helper, "the copy hears it come off once, as the last of them goes", List.of("REMOVED"),
+            assertEq(
+                    helper,
+                    "the copy hears it come off once, as the last of them goes",
+                    List.of("REMOVED"),
                     notify.take());
             assertTrue(helper, "and lets go of the tag", !watcher.isGameplayCueActive(tag));
             assertEq(helper, "and of its loop", 0, GameplayCueManager.runningOn(watcher.owner()));
@@ -195,7 +199,10 @@ public class LooseGameplayCueGameTest {
             AbilitySystemComponent server = serverBody(helper);
             Copy owner = loaded(new Copy(true));
             PredictionKey key = predicting(owner, body -> body.addGameplayCue(tag, GameplayCueParameters.NONE));
-            assertEq(helper, "the predicting client plays it at once", List.of("ON_ACTIVE", "WHILE_ACTIVE"),
+            assertEq(
+                    helper,
+                    "the predicting client plays it at once",
+                    List.of("ON_ACTIVE", "WHILE_ACTIVE"),
                     notify.take());
             assertTrue(helper, "and holds it", owner.isGameplayCueActive(tag));
 
@@ -276,7 +283,8 @@ public class LooseGameplayCueGameTest {
                 // one clock, so the owner's copy finds the effect fresh, as a client a tick behind does
                 each.effects().setClock(() -> now[0]);
             }
-            EffectDef def = GameplayEffects.define(EffectDef.builder("estest:lcgt_mixed").lasting(30f)
+            EffectDef def = GameplayEffects.define(EffectDef.builder("estest:lcgt_mixed")
+                    .lasting(30f)
                     .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 4f))
                     .cue(new EffectCue(GameplayTagContainer.of(tag), AttributeRef.of(AttributeSets.MAX_HEALTH), 1f, 3f))
                     .build());
@@ -286,7 +294,10 @@ public class LooseGameplayCueGameTest {
             assertEq(helper, "the other copy plays it from the minimal list", List.of("WHILE_ACTIVE"), notify.take());
             assertTrue(helper, "and holds its tag", watcher.isGameplayCueActive(tag));
             tell(server, owner);
-            assertEq(helper, "the owner's plays it from the effect, once", List.of("ON_ACTIVE", "WHILE_ACTIVE"),
+            assertEq(
+                    helper,
+                    "the owner's plays it from the effect, once",
+                    List.of("ON_ACTIVE", "WHILE_ACTIVE"),
                     notify.take());
 
             server.removeEffect(handle);
@@ -294,18 +305,26 @@ public class LooseGameplayCueGameTest {
             assertEq(helper, "the other copy hears it come off", List.of("REMOVED"), notify.take());
             tell(server, owner);
             assertEq(helper, "and the owner's, once", List.of("REMOVED"), notify.take());
-            assertTrue(helper, "both let go of the tag", !watcher.isGameplayCueActive(tag)
-                    && !owner.isGameplayCueActive(tag));
+            assertTrue(
+                    helper,
+                    "both let go of the tag",
+                    !watcher.isGameplayCueActive(tag) && !owner.isGameplayCueActive(tag));
 
             // ⚠️ two effects playing the one cue: the first coming off leaves it on for the others too
             int first = server.applyEffect(EffectSpec.of(def), 0);
-            int second = server.applyEffect(EffectSpec.of(GameplayEffects.define(EffectDef.builder("estest:lcgt_mixed_b")
-                    .lasting(30f).cue(EffectCue.of(GameplayTagContainer.of(tag))).build())), 0);
+            int second = server.applyEffect(
+                    EffectSpec.of(GameplayEffects.define(EffectDef.builder("estest:lcgt_mixed_b")
+                            .lasting(30f)
+                            .cue(EffectCue.of(GameplayTagContainer.of(tag)))
+                            .build())),
+                    0);
             tell(server, watcher);
             notify.take();
             server.removeEffect(first);
             tell(server, watcher);
-            assertTrue(helper, "the first of two coming off leaves the other copy holding it",
+            assertTrue(
+                    helper,
+                    "the first of two coming off leaves the other copy holding it",
                     watcher.isGameplayCueActive(tag));
             assertEq(helper, "and playing it", List.of(), notify.take());
             server.removeEffect(second);
@@ -330,8 +349,8 @@ public class LooseGameplayCueGameTest {
         GameplayCueManager.register(tracked, trackedNotify);
         GameplayCueManager.register(kept, new Recording());
         try {
-            AbilityDef def = GameplayAbilities.define("estest:lcgt_tracked", AbilitySettings.NONE,
-                    () -> new GameplayAbility() {
+            AbilityDef def =
+                    GameplayAbilities.define("estest:lcgt_tracked", AbilitySettings.NONE, () -> new GameplayAbility() {
                         @Override
                         public void onActivate(AbilityActivation run) {
                             run.addGameplayCueWithParamsToOwner(tracked, null, true);
@@ -342,7 +361,10 @@ public class LooseGameplayCueGameTest {
             int handle = body.grantAbility(def, 1);
             assertTrue(helper, "it started", body.tryActivateAbility(handle));
             assertTrue(helper, "both cues are on", body.isGameplayCueActive(tracked) && body.isGameplayCueActive(kept));
-            assertEq(helper, "a body with no world plays its own", List.of("ON_ACTIVE", "WHILE_ACTIVE"),
+            assertEq(
+                    helper,
+                    "a body with no world plays its own",
+                    List.of("ON_ACTIVE", "WHILE_ACTIVE"),
                     trackedNotify.take());
 
             body.endAbility(handle);
@@ -362,12 +384,19 @@ public class LooseGameplayCueGameTest {
     private static final class PlacedFx implements FxPlayback {
         @Nullable
         ESObject at;
+
         final Vector3f offset = new Vector3f(Float.NaN);
         boolean attached;
 
         @Override
-        public FxHandle spawnAt(ESObject object, String fx, boolean attached, Vector3f offset,
-                                Vector3f rotationDegrees, Vector3f scale, String tag) {
+        public FxHandle spawnAt(
+                ESObject object,
+                String fx,
+                boolean attached,
+                Vector3f offset,
+                Vector3f rotationDegrees,
+                Vector3f scale,
+                String tag) {
             this.at = object;
             this.offset.set(offset);
             this.attached = attached;
@@ -375,14 +404,28 @@ public class LooseGameplayCueGameTest {
         }
 
         @Override
-        public FxHandle spawnAtBone(ESObject body, String bone, String fx, boolean attached, Vector3f offset,
-                                    Vector3f rotationDegrees, Vector3f scale, String tag) {
+        public FxHandle spawnAtBone(
+                ESObject body,
+                String bone,
+                String fx,
+                boolean attached,
+                Vector3f offset,
+                Vector3f rotationDegrees,
+                Vector3f scale,
+                String tag) {
             return spawnAt(body, fx, attached, offset, rotationDegrees, scale, tag);
         }
 
         @Override
-        public FxHandle spawnAtLocation(PrefabInstance tree, String fx, Vec3 position, Vector3f normal,
-                                        Vector3f offset, Vector3f rotationDegrees, Vector3f scale, String tag) {
+        public FxHandle spawnAtLocation(
+                PrefabInstance tree,
+                String fx,
+                Vec3 position,
+                Vector3f normal,
+                Vector3f offset,
+                Vector3f rotationDegrees,
+                Vector3f scale,
+                String tag) {
             return null;
         }
 
@@ -397,14 +440,17 @@ public class LooseGameplayCueGameTest {
         }
 
         @Override
-        public void stopAll(PrefabInstance tree, boolean force) {
-        }
+        public void stopAll(PrefabInstance tree, boolean force) {}
     }
 
     private static NotifyContext crossing(ESObject animated, NotifyEvent event, NotifyPhase phase) {
         NotifyRef ref = new NotifyRef(event, "montage", "Block", 1f, event.time(), false, 3);
-        return new NotifyContext(new NotifyFire(ref, phase, event.duration(), 0f, phase == NotifyPhase.END, 7),
-                animated, null, null, new NotifyEnvironment());
+        return new NotifyContext(
+                new NotifyFire(ref, phase, event.duration(), 0f, phase == NotifyPhase.END, 7),
+                animated,
+                null,
+                null,
+                new NotifyEnvironment());
     }
 
     /**
@@ -419,9 +465,18 @@ public class LooseGameplayCueGameTest {
         GameplayTag burst = GameplayTag.of("gameplaycue.lcgt.montage_burst");
         GameplayTag window = GameplayTag.of("gameplaycue.lcgt.montage_window");
         Vector3f offset = new Vector3f(0f, 1.1f, -0.7f);
-        GameplayCueManager.register(burst, new GameplayCueNotifyDef(burst, GameplayCueNotifyDef.Style.BURST, true,
-                CueEffects.of(List.of(new CueParticle("photon:lcgt_spark", "", true, offset, null, null, 1f, null,
-                        null))), null, null, null, null));
+        GameplayCueManager.register(
+                burst,
+                new GameplayCueNotifyDef(
+                        burst,
+                        GameplayCueNotifyDef.Style.BURST,
+                        true,
+                        CueEffects.of(List.of(
+                                new CueParticle("photon:lcgt_spark", "", true, offset, null, null, 1f, null, null))),
+                        null,
+                        null,
+                        null,
+                        null));
         Recording windowNotify = new Recording();
         GameplayCueManager.register(window, windowNotify);
         FxPlayback before = FxPlaybacks.current();
@@ -441,14 +496,20 @@ public class LooseGameplayCueGameTest {
             GameplayCueNotifies.Looping state = new GameplayCueNotifies.Looping(window);
             NotifyEvent event = NotifyEvent.state(0, 0.2f, 0.4f, 0, state);
             GameplayCueNotifies.Looping.Held held = state.begin(crossing(mesh, event, NotifyPhase.BEGIN));
-            assertEq(helper, "the window puts it on, on a body with no ability system", List.of("ON_ACTIVE",
-                    "WHILE_ACTIVE"), windowNotify.take());
+            assertEq(
+                    helper,
+                    "the window puts it on, on a body with no ability system",
+                    List.of("ON_ACTIVE", "WHILE_ACTIVE"),
+                    windowNotify.take());
             state.end(crossing(mesh, event, NotifyPhase.END), held);
             assertEq(helper, "and takes it off as it closes", List.of("REMOVED"), windowNotify.take());
             assertEq(helper, "loop and all", 0, GameplayCueManager.runningOn(root));
 
             GameplayCueLibrary.executeGameplayCueOnActor(mesh, window, null);
-            assertEq(helper, "a script's cue on a body with no ability system plays here", List.of("EXECUTED"),
+            assertEq(
+                    helper,
+                    "a script's cue on a body with no ability system plays here",
+                    List.of("EXECUTED"),
                     windowNotify.heard);
             assertTrue(helper, "on its body", windowNotify.on.getFirst() == root);
             windowNotify.take();
@@ -472,8 +533,15 @@ public class LooseGameplayCueGameTest {
         final List<String> heard = new ArrayList<>();
 
         @Override
-        public SoundHandle play(ESObject body, String sound, float volume, float pitch, String bone, @Nullable Vec3 at,
-                                boolean follow, boolean looping) {
+        public SoundHandle play(
+                ESObject body,
+                String sound,
+                float volume,
+                float pitch,
+                String bone,
+                @Nullable Vec3 at,
+                boolean follow,
+                boolean looping) {
             heard.add(sound + (looping ? " looping" : " once") + (follow ? " following" : ""));
             return new SoundHandle() {
                 private boolean playing = true;
@@ -501,21 +569,36 @@ public class LooseGameplayCueGameTest {
     public static void aLoopingCuesSoundFadesAsItComesOff(GameTestHelper helper) {
         GameplayTag tag = GameplayTag.of("gameplaycue.lcgt.hum");
         CueSound hum = new CueSound("minecraft:block.beacon.ambient", "", true, 1f, 1f, 2f, 0.25f, 1f, null, null);
-        GameplayCueManager.register(tag, new GameplayCueNotifyDef(tag, GameplayCueNotifyDef.Style.LOOPING, true, null,
-                null, new CueEffects(null, List.of(hum)), null,
-                new CueEffects(null, List.of(CueSound.of("minecraft:block.beacon.deactivate")))));
+        GameplayCueManager.register(
+                tag,
+                new GameplayCueNotifyDef(
+                        tag,
+                        GameplayCueNotifyDef.Style.LOOPING,
+                        true,
+                        null,
+                        null,
+                        new CueEffects(null, List.of(hum)),
+                        null,
+                        new CueEffects(null, List.of(CueSound.of("minecraft:block.beacon.deactivate")))));
         SoundPlayback before = SoundPlaybacks.current();
         HeardSounds sounds = new HeardSounds();
         SoundPlaybacks.install(sounds);
         try {
             AbilitySystemComponent body = loaded(new AbilitySystemComponent());
             body.addGameplayCue(tag, GameplayCueParameters.NONE);
-            assertEq(helper, "on, the loop starts, following the body",
-                    List.of("minecraft:block.beacon.ambient looping following"), sounds.heard);
+            assertEq(
+                    helper,
+                    "on, the loop starts, following the body",
+                    List.of("minecraft:block.beacon.ambient looping following"),
+                    sounds.heard);
             sounds.heard.clear();
             body.removeGameplayCue(tag);
-            assertEq(helper, "off, it fades as the row says and the removal's plays once",
-                    List.of("minecraft:block.beacon.ambient fading 2.0 to 0.25", "minecraft:block.beacon.deactivate once"),
+            assertEq(
+                    helper,
+                    "off, it fades as the row says and the removal's plays once",
+                    List.of(
+                            "minecraft:block.beacon.ambient fading 2.0 to 0.25",
+                            "minecraft:block.beacon.deactivate once"),
                     sounds.heard);
         } finally {
             SoundPlaybacks.install(before);

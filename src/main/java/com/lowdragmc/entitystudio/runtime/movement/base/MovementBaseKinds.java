@@ -1,15 +1,14 @@
 package com.lowdragmc.entitystudio.runtime.movement.base;
 
 import com.lowdragmc.entitystudio.core.movement.MovementBase;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.level.Level;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Every kind of movement base</b>. A {@code BaseRef} names a kind by its position here, ordered by id, so two ends
@@ -23,8 +22,7 @@ public final class MovementBaseKinds {
     private static final Map<ResourceLocation, MovementBaseKind> BY_ID = new HashMap<>();
     private static volatile MovementBaseKind[] sorted = new MovementBaseKind[0];
 
-    private MovementBaseKinds() {
-    }
+    private MovementBaseKinds() {}
 
     /** Registers {@code kind}, or answers the one already registered under its id. */
     @SuppressWarnings("unchecked")

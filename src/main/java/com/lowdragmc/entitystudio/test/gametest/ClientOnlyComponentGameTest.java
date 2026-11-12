@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
@@ -7,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.UnknownComponent;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -14,11 +18,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>A server tree never carries a client-only component</b>, even when the class is in the
@@ -43,8 +42,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class ClientOnlyComponentGameTest {
 
-    private ClientOnlyComponentGameTest() {
-    }
+    private ClientOnlyComponentGameTest() {}
 
     /** A stand-in for the FX player: a client kind that would do client work when enabled. */
     public static final class ClientProbe extends ESComponent {
@@ -79,7 +77,8 @@ public final class ClientOnlyComponentGameTest {
     @PrefixGameTestTemplate(false)
     public static void aClientOnlyKindReadsAsUnknownOnAServerTree(GameTestHelper helper) {
         // registered in this very process, as the client registers the FX player in a single-player game
-        ESComponents.register(ESComponentType.of(ClientProbe.TYPE, ClientProbe::new).clientOnly());
+        ESComponents.register(
+                ESComponentType.of(ClientProbe.TYPE, ClientProbe::new).clientOnly());
         ClientProbe.enabledOnThisThread = 0;
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(2, 2, 2));
         java.util.UUID[] probeId = new java.util.UUID[1];
@@ -96,7 +95,10 @@ public final class ClientOnlyComponentGameTest {
         List<ESComponent> components = tree.root().components();
         assertEq(helper, "the slot is still there", 1, components.size());
         ESComponent standIn = components.get(0);
-        assertTrue(helper, "it holds the stand-in, not the client's class (" + standIn.getClass().getSimpleName() + ")",
+        assertTrue(
+                helper,
+                "it holds the stand-in, not the client's class ("
+                        + standIn.getClass().getSimpleName() + ")",
                 standIn instanceof UnknownComponent);
         assertEq(helper, "under the client kind's own id", ClientProbe.TYPE, standIn.type());
         assertEq(helper, "with the data intact", "keep me", standIn.serialize().getString("note"));
@@ -117,7 +119,8 @@ public final class ClientOnlyComponentGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void addingOneToALiveServerTreeStandsInForItToo(GameTestHelper helper) {
-        ESComponents.register(ESComponentType.of(ClientProbe.TYPE, ClientProbe::new).clientOnly());
+        ESComponents.register(
+                ESComponentType.of(ClientProbe.TYPE, ClientProbe::new).clientOnly());
         ClientProbe.enabledOnThisThread = 0;
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(2, 2, 2));
         PrefabInstance tree = MoverPrefabs.giveBody(pig, () -> new ESObject("Root"));
@@ -131,10 +134,17 @@ public final class ClientOnlyComponentGameTest {
         List<ESComponent> components = tree.root().components();
         assertEq(helper, "the object took something", 1, components.size());
         ESComponent standIn = components.get(0);
-        assertTrue(helper, "and it is the stand-in, not the client's class (" + standIn.getClass().getSimpleName() + ")",
+        assertTrue(
+                helper,
+                "and it is the stand-in, not the client's class ("
+                        + standIn.getClass().getSimpleName() + ")",
                 standIn instanceof UnknownComponent);
         assertEq(helper, "under the client kind's own id", ClientProbe.TYPE, standIn.type());
-        assertEq(helper, "with the data intact", "added late", standIn.serialize().getString("note"));
+        assertEq(
+                helper,
+                "with the data intact",
+                "added late",
+                standIn.serialize().getString("note"));
         assertEq(helper, "answering to the probe's id", probe.id(), standIn.id());
         assertTrue(helper, "the probe itself was never attached", probe.owner() == null);
         assertEq(helper, "and its onEnable never ran on the server", 0, ClientProbe.enabledOnThisThread);

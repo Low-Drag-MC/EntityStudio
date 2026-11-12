@@ -15,19 +15,21 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.minebox3d.physics.Filter;
 import com.lowdragmc.minebox3d.physics.Shape;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.CameraType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>Her physics twin down as a ragdoll lies still</b> (doc 61 §3.14): worn with the physics backend, G lays her down,
  * and her entity — the physics backend's body under it — stays where it is rather than riding her own ragdoll, which it
  * never meets. Sampled a tick at a time once her bodies have settled.
  */
-@LDLRegisterClient(name = "es_yunling_twin_ragdoll", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_yunling_twin_ragdoll",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class YunlingTwinRagdollScenario implements UIScenario {
 
@@ -41,7 +43,9 @@ public class YunlingTwinRagdollScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "world", "physics", "ragdoll", "input").guiScale(2).scenarioTimeoutMs(300_000)
+        options.tags("entitystudio", "world", "physics", "ragdoll", "input")
+                .guiScale(2)
+                .scenarioTimeoutMs(300_000)
                 .settleAfterAssertions(false);
     }
 
@@ -51,9 +55,14 @@ public class YunlingTwinRagdollScenario implements UIScenario {
         EsUiTest.restorePlayerOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
-        s.settleMs(600).timeoutMs(240_000).step("/entitystudio_example physics", ctx ->
-                        ctx.log("built " + ctx.put(BUILT, PhysicsAssetExample.install("Example"))))
-                .check("her physics twin was made", ctx -> !ctx.<PhysicsAssetExample.Installed>get(BUILT).physicsCharacter().isEmpty());
+        s.settleMs(600)
+                .timeoutMs(240_000)
+                .step(
+                        "/entitystudio_example physics",
+                        ctx -> ctx.log("built " + ctx.put(BUILT, PhysicsAssetExample.install("Example"))))
+                .check("her physics twin was made", ctx -> !ctx.<PhysicsAssetExample.Installed>get(BUILT)
+                        .physicsCharacter()
+                        .isEmpty());
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
         EsUiTest.clearSubjects(s);
         s.setGameMode(GameType.CREATIVE)
@@ -62,20 +71,29 @@ public class YunlingTwinRagdollScenario implements UIScenario {
                     double x = player.getX() + 200, z = player.getZ() - 200;
                     int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
                     sc.level().getChunk(bx >> 4, bz >> 4);
-                    int y = sc.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                    int y = sc.level()
+                            .getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
                     player.connection.teleport(x, y, z, 0f, 35f);
                     player.setDeltaMovement(0, 0, 0);
                 })
-                .server("wear her physics twin", sc -> sc.server().getCommands().performPrefixedCommand(
-                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                        "es mount @s " + MOUNT + " " + ((PhysicsAssetExample.Installed) sc.get(BUILT)).physicsCharacter()
-                                + " replace"));
+                .server("wear her physics twin", sc -> sc.server()
+                        .getCommands()
+                        .performPrefixedCommand(
+                                sc.player()
+                                        .createCommandSourceStack()
+                                        .withPermission(4)
+                                        .withSuppressedOutput(),
+                                "es mount @s " + MOUNT + " "
+                                        + ((PhysicsAssetExample.Installed) sc.get(BUILT)).physicsCharacter()
+                                        + " replace"));
         s.step("behind the shoulder", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
         s.timeoutMs(30_000).waitUntil("she is posed on her own client", ctx -> {
             AnimationBlueprintComponent blueprint = blueprint(ctx);
             return blueprint != null && blueprint.instance() != null && blueprint.modelPose() != null;
         });
-        s.timeoutMs(10_000).settleMs(1000).waitUntil("on the ground", ctx -> ctx.mc().player.onGround());
+        s.timeoutMs(10_000)
+                .settleMs(1000)
+                .waitUntil("on the ground", ctx -> ctx.mc().player.onGround());
 
         // H: her arm flung, simulating by her side for three seconds
         s.step("H down", ctx -> {
@@ -91,7 +109,7 @@ public class YunlingTwinRagdollScenario implements UIScenario {
         s.settleMs(300).step("sample the blow from here", ctx -> ctx.put(HEIGHTS, new ArrayList<double[]>()));
         sample(s, "with her arm flung");
         s.check("her entity stands still while her arm hangs", YunlingTwinRagdollScenario::still);
-        s.settleMs(3500).step("the arm hers again", ctx -> { });
+        s.settleMs(3500).step("the arm hers again", ctx -> {});
 
         s.step("G down", ctx -> {
             ClientKeys.hold(FALL, 1f);
@@ -104,10 +122,16 @@ public class YunlingTwinRagdollScenario implements UIScenario {
         });
         s.step("G up", ctx -> ClientKeys.hold(FALL, 0f));
         // ⚠️ settleMs is the wait after its step: her bodies come to rest
-        s.timeoutMs(10_000).settleMs(2000).waitUntil("down: her top under 1.3 blocks", ctx -> blueprint(ctx).isSimulatingPhysics("")
-                && WorldRagdollScenario.boneHeights(blueprint(ctx), ctx.mc().player)[1] < WorldRagdollScenario.DOWN);
+        s.timeoutMs(10_000)
+                .settleMs(2000)
+                .waitUntil(
+                        "down: her top under 1.3 blocks",
+                        ctx -> blueprint(ctx).isSimulatingPhysics("")
+                                && WorldRagdollScenario.boneHeights(blueprint(ctx), ctx.mc().player)[1]
+                                        < WorldRagdollScenario.DOWN);
         s.check("her capsule meets nothing while she lies", ctx -> capsuleMask(ctx.mc().player) == 0);
-        s.timeoutMs(5_000).waitUntilServer("on the server too, by her script's server RPC", sc -> capsuleMask(sc.player()) == 0);
+        s.timeoutMs(5_000)
+                .waitUntilServer("on the server too, by her script's server RPC", sc -> capsuleMask(sc.player()) == 0);
         s.step("sample the fall from here", ctx -> ctx.put(HEIGHTS, new ArrayList<double[]>()));
         sample(s, "down");
         s.check("her entity lies still while she is down", YunlingTwinRagdollScenario::still);
@@ -122,9 +146,11 @@ public class YunlingTwinRagdollScenario implements UIScenario {
                 blueprint.physics().term();
             }
         });
-        s.teardownServer("take her off", sc -> sc.server().getCommands().performPrefixedCommand(
-                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                "es unmount @s " + MOUNT));
+        s.teardownServer("take her off", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es unmount @s " + MOUNT));
     }
 
     /** Her entity's height a tick at a time, {@link #TICKS} of them. */
@@ -133,7 +159,7 @@ public class YunlingTwinRagdollScenario implements UIScenario {
             List<double[]> heights = ctx.get(HEIGHTS);
             long tick = ctx.mc().level.getGameTime();
             if (heights.isEmpty() || heights.getLast()[0] != tick) {
-                heights.add(new double[]{tick, ctx.mc().player.getY()});
+                heights.add(new double[] {tick, ctx.mc().player.getY()});
             }
             return heights.size() > TICKS;
         });

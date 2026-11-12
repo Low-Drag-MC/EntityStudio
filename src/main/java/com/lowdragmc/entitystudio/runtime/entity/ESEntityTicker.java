@@ -1,13 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.StudioProfiler;
+import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
-import com.lowdragmc.entitystudio.runtime.StudioProfiler;
-import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
 
 /**
  * Drives every entity's prefab trees, on both sides.
@@ -23,8 +23,7 @@ import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class ESEntityTicker {
 
-    private ESEntityTicker() {
-    }
+    private ESEntityTicker() {}
 
     @SubscribeEvent
     public static void onEntityTick(EntityTickEvent.Post event) {
@@ -110,7 +109,8 @@ public final class ESEntityTicker {
             // untracked and alive: its trees stay, and so would its volumes, where it was — a trigger
             // would find one there on its next update. Out until it ticks again and places them: the
             // prefab's, and a swing's own Shape, which no tree holds.
-            for (var volume : com.lowdragmc.entitystudio.runtime.collision.Body.of(entity).volumes()) {
+            for (var volume :
+                    com.lowdragmc.entitystudio.runtime.collision.Body.of(entity).volumes()) {
                 volume.leaveWorld();
             }
             com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows.leaveWorld(entity);
@@ -125,7 +125,8 @@ public final class ESEntityTicker {
         ESStateSync.flush(event.getLevel());
         // a remote call held for a tree that never comes is aged out here, not left for good
         ESRpc.expirePending(event.getLevel().isClientSide);
-        StudioProfiler.onLevelTick(event.getLevel().isClientSide, event.getLevel().getGameTime());
+        StudioProfiler.onLevelTick(
+                event.getLevel().isClientSide, event.getLevel().getGameTime());
         // ⚠️ Per level and not per entity: a mob carrying a poison is rare, and the per-entity path
         // above is the one that exists to make an entity carrying nothing cost nothing.
         com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects.tick(event.getLevel());

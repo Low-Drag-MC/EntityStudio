@@ -11,6 +11,10 @@ import com.lowdragmc.entitystudio.runtime.entity.ESStateSync;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -18,11 +22,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 
 /**
  * <b>Remote calls between the copies of a component</b> — doc 24 §6, the four rules of Unreal's
@@ -68,8 +67,7 @@ import java.util.Map;
  */
 public final class ESRpc {
 
-    private ESRpc() {
-    }
+    private ESRpc() {}
 
     /** Logs a warning once per key — the layer's way of saying something without saying it per tick. */
     public static void warnOnce(String key, String message, Object... args) {
@@ -93,8 +91,11 @@ public final class ESRpc {
         ESRpcSchema<ESComponent> schema = component.rpcSchema();
         int index = schema.indexOf(name);
         if (index < 0) {
-            warnOnce("unknown:" + component.type() + ":" + name,
-                    "component {} declares no rpc named '{}'", component.type(), name);
+            warnOnce(
+                    "unknown:" + component.type() + ":" + name,
+                    "component {} declares no rpc named '{}'",
+                    component.type(),
+                    name);
             return false;
         }
         return call(component, index, args);
@@ -112,7 +113,10 @@ public final class ESRpc {
             // replicated nowhere: every kind runs here. Unreal's for an actor with no remote role and no owner:
             // a multicast runs locally only (Actor.cpp:5566), a call to its own side is local (:5585, :5592), and
             // an authority with no owner runs the rest where it is called (:5627)
-            return execute(component, definition, definition.args().read(encodeArgs(definition, args)),
+            return execute(
+                    component,
+                    definition,
+                    definition.args().read(encodeArgs(definition, args)),
                     RpcInvocation.local(definition.kind()));
         }
         boolean client = host.level().isClientSide();
@@ -141,7 +145,8 @@ public final class ESRpc {
                     // the same question the server asks before it picks a connection: whose is
                     // this body, and is it this client's
                     if (ESEntityRuntime.owningPlayer(host) instanceof Player owner && owner.isLocalPlayer()) {
-                        return execute(component, definition, copy(definition, args), RpcInvocation.local(RpcKind.CLIENT));
+                        return execute(
+                                component, definition, copy(definition, args), RpcInvocation.local(RpcKind.CLIENT));
                     }
                     return false;
                 }
@@ -160,18 +165,19 @@ public final class ESRpc {
             }
             case MULTICAST -> {
                 if (client) {
-                    return execute(component, definition, copy(definition, args), RpcInvocation.local(RpcKind.MULTICAST));
+                    return execute(
+                            component, definition, copy(definition, args), RpcInvocation.local(RpcKind.MULTICAST));
                 }
                 byte[] message = encode(component, host, index, definition, args);
                 Object[] values = copy(definition, args);
                 Outcome ran = run(component, definition, values, RpcInvocation.local(RpcKind.MULTICAST));
                 if (ran == Outcome.REFUSED) {
-                    return false;   // the validator said no: nothing happened, so nobody is told
+                    return false; // the validator said no: nothing happened, so nobody is told
                 }
                 // ⚠️ A handler that threw is still broadcast: the server has decided the event
                 // happened, and the copies' handlers are not the one that failed
                 if (message == null) {
-                    return false;   // ran here, but nobody else was told — which is what "sent" asks
+                    return false; // ran here, but nobody else was told — which is what "sent" asks
                 }
                 if (host.level() instanceof ServerLevel level) {
                     ESRpcPayload payload = new ESRpcPayload(message);
@@ -202,9 +208,8 @@ public final class ESRpc {
      *
      * <p>Held for {@link #PENDING_ATTEMPTS} of the entity's own ticks and then dropped, loudly.
      */
-    private record Pending(byte[] message, @Nullable ServerPlayer sender, Level level, int attemptsLeft,
-                           int ticksLeft) {
-    }
+    private record Pending(
+            byte[] message, @Nullable ServerPlayer sender, Level level, int attemptsLeft, int ticksLeft) {}
 
     /** Two of the entity's ticks: the tree is built by the first one after the call arrives. */
     private static final int PENDING_ATTEMPTS = 2;
@@ -233,8 +238,8 @@ public final class ESRpc {
             total += list.size();
         }
         if (total >= MAX_PENDING) {
-            warnOnce("rpc-pending-full", "more than {} rpcs are waiting for trees; the oldest are dropped",
-                    MAX_PENDING);
+            warnOnce(
+                    "rpc-pending-full", "more than {} rpcs are waiting for trees; the oldest are dropped", MAX_PENDING);
             var oldest = pending.entrySet().iterator();
             if (oldest.hasNext()) {
                 oldest.next();
@@ -262,12 +267,20 @@ public final class ESRpc {
                 Pending call = list.get(i);
                 if (call.ticksLeft() <= 1) {
                     list.remove(i);
-                    warnOnce("rpc-pending-expired:" + (clientSide ? "client" : "server"),
+                    warnOnce(
+                            "rpc-pending-expired:" + (clientSide ? "client" : "server"),
                             "an rpc for entity {} waited {} ticks for a tree that never came and was dropped",
-                            entry.getKey(), PENDING_TTL_TICKS);
+                            entry.getKey(),
+                            PENDING_TTL_TICKS);
                 } else {
-                    list.set(i, new Pending(call.message(), call.sender(), call.level(), call.attemptsLeft(),
-                            call.ticksLeft() - 1));
+                    list.set(
+                            i,
+                            new Pending(
+                                    call.message(),
+                                    call.sender(),
+                                    call.level(),
+                                    call.attemptsLeft(),
+                                    call.ticksLeft() - 1));
                 }
             }
             if (list.isEmpty()) {
@@ -334,7 +347,7 @@ public final class ESRpc {
         int entityId = in.varInt();
         Entity entity = sender.serverLevel().getEntity(entityId);
         if (entity == null) {
-            return;   // gone before the call arrived
+            return; // gone before the call arrived
         }
         // ⚠️ The one gate, and it is load-bearing: the message names the entity, and the call is
         // resolved against THAT entity, so without this line anybody could call a server rpc on
@@ -345,9 +358,11 @@ public final class ESRpc {
         // ({@code ESEntityRuntime.owningPlayer}). A player may act through the body they ride and
         // the minion they own; a player who owns neither still cannot touch it.
         if (ESEntityRuntime.owningPlayer(entity) != sender) {
-            warnOnce("rpc-not-owner:" + sender.getGameProfile().getName(),
+            warnOnce(
+                    "rpc-not-owner:" + sender.getGameProfile().getName(),
                     "{} sent an rpc for entity {}, which they do not own; dropped",
-                    sender.getGameProfile().getName(), entityId);
+                    sender.getGameProfile().getName(),
+                    entityId);
             return;
         }
         Target target = resolve(in, entity, "server", attemptsLeft);
@@ -358,17 +373,22 @@ public final class ESRpc {
             return;
         }
         if (target.definition.kind() != RpcKind.SERVER) {
-            warnOnce("rpc-kind-up:" + target.definition.name(),
+            warnOnce(
+                    "rpc-kind-up:" + target.definition.name(),
                     "{} sent a {} rpc '{}' to the server; only server rpcs go up",
-                    sender.getGameProfile().getName(), target.definition.kind(), target.definition.name());
+                    sender.getGameProfile().getName(),
+                    target.definition.kind(),
+                    target.definition.name());
             return;
         }
         ESObject owner = target.component.owner();
         PrefabInstance tree = owner == null ? null : owner.tree();
         if (tree == null || !tree.controlsHost()) {
-            warnOnce("rpc-no-control:" + target.definition.name(),
+            warnOnce(
+                    "rpc-no-control:" + target.definition.name(),
                     "{} called server rpc '{}' on a mount without CONTROL; dropped",
-                    sender.getGameProfile().getName(), target.definition.name());
+                    sender.getGameProfile().getName(),
+                    target.definition.name());
             return;
         }
         Object[] values = target.definition.args().read(in);
@@ -385,7 +405,7 @@ public final class ESRpc {
         int entityId = in.varInt();
         Entity entity = level.getEntity(entityId);
         if (entity == null) {
-            return;   // gone before the call arrived; nothing to run it on
+            return; // gone before the call arrived; nothing to run it on
         }
         Target target = resolve(in, entity, "client", attemptsLeft);
         if (target == null) {
@@ -395,17 +415,17 @@ public final class ESRpc {
             return;
         }
         if (target.definition.kind() == RpcKind.SERVER) {
-            warnOnce("rpc-kind-down:" + target.definition.name(),
-                    "the server sent server rpc '{}' down to a client; dropped", target.definition.name());
+            warnOnce(
+                    "rpc-kind-down:" + target.definition.name(),
+                    "the server sent server rpc '{}' down to a client; dropped",
+                    target.definition.name());
             return;
         }
         Object[] values = target.definition.args().read(in);
-        execute(target.component, target.definition, values,
-                RpcInvocation.remote(target.definition.kind(), null));
+        execute(target.component, target.definition, values, RpcInvocation.remote(target.definition.kind(), null));
     }
 
-    private record Target(ESComponent component, ESRpcSchema.Definition<ESComponent> definition) {
-    }
+    private record Target(ESComponent component, ESRpcSchema.Definition<ESComponent> definition) {}
 
     /** Shape hash, slot and index — the component and the call they name, or null with a reason logged. */
     @Nullable
@@ -423,9 +443,11 @@ public final class ESRpc {
             // never reused, and one prefab that fails the same way on every entity would grow it
             // for the life of the process
             if (attemptsLeft <= 1) {
-                warnOnce("rpc-no-tree:" + entity.getType() + ":" + side,
+                warnOnce(
+                        "rpc-no-tree:" + entity.getType() + ":" + side,
                         "rpc for entity {} dropped on the {}: still no tree after waiting a tick",
-                        entity.getId(), side);
+                        entity.getId(),
+                        side);
             }
             return null;
         }
@@ -435,28 +457,40 @@ public final class ESRpc {
             // one script that resolves on only one side (a reference the server cannot read, a
             // graph that failed to load) takes every call on the entity with it, the Java ones
             // included, and a debug line would make that the one failure in this layer nobody sees.
-            warnOnce("rpc-shape:" + entity.getType() + ":" + shape + ":" + runtime.rpcShapeHash(),
+            warnOnce(
+                    "rpc-shape:" + entity.getType() + ":" + shape + ":" + runtime.rpcShapeHash(),
                     "rpc for entity {} dropped on the {}: the two sides disagree about which "
                             + "components declare calls ({} here, {} sent) — a script that has not "
                             + "resolved on one side, most likely",
-                    entity.getId(), side, runtime.rpcShapeHash(), shape);
+                    entity.getId(),
+                    side,
+                    runtime.rpcShapeHash(),
+                    shape);
             return null;
         }
         List<ESComponent> slots = runtime.rpcSlots();
         if (slot < 0 || slot >= slots.size()) {
-            warnOnce("rpc-slot:" + entity.getType() + ":" + slot + ":" + side,
+            warnOnce(
+                    "rpc-slot:" + entity.getType() + ":" + slot + ":" + side,
                     "rpc for entity {} dropped on the {}: slot {} of {} — the two sides agree about "
                             + "the shape but not about the list, which should be impossible",
-                    entity.getId(), side, slot, slots.size());
+                    entity.getId(),
+                    side,
+                    slot,
+                    slots.size());
             return null;
         }
         ESComponent component = slots.get(slot);
         ESRpcSchema<ESComponent> schema = component.rpcSchema();
         if (rpcIndex < 0 || rpcIndex >= schema.size()) {
-            warnOnce("rpc-index:" + component.type() + ":" + rpcIndex + ":" + side,
+            warnOnce(
+                    "rpc-index:" + component.type() + ":" + rpcIndex + ":" + side,
                     "rpc {} of {} dropped on the {} for component {}: the component declares a "
                             + "different set of calls here",
-                    rpcIndex, schema.size(), side, component.type());
+                    rpcIndex,
+                    schema.size(),
+                    side,
+                    component.type());
             return null;
         }
         return new Target(component, schema.get(rpcIndex));
@@ -480,14 +514,20 @@ public final class ESRpc {
     }
 
     @Nullable
-    private static byte[] encode(ESComponent component, Entity host, int index,
-                                 ESRpcSchema.Definition<ESComponent> definition, Object[] args) {
+    private static byte[] encode(
+            ESComponent component,
+            Entity host,
+            int index,
+            ESRpcSchema.Definition<ESComponent> definition,
+            Object[] args) {
         ESEntityRuntime runtime = ESEntityRuntime.of(host);
         int slot = runtime == null ? -1 : runtime.rpcSlotOf(component);
         if (slot < 0) {
-            warnOnce("rpc-no-slot:" + component.type() + ":" + definition.name(),
+            warnOnce(
+                    "rpc-no-slot:" + component.type() + ":" + definition.name(),
                     "rpc '{}' on {} could not be sent: the component has no rpc slot on its entity yet",
-                    definition.name(), component.type());
+                    definition.name(),
+                    component.type());
             return null;
         }
         ESStateBytes out = new ESStateBytes();
@@ -501,9 +541,13 @@ public final class ESRpc {
             // checked where it is made, not only where it is read: over the limit the decoder
             // throws, and a throw in a decoder closes the connection — this layer's promise is a
             // log line and a dropped call (doc 24 §9)
-            warnOnce("rpc-too-large:" + component.type() + ":" + definition.name(),
+            warnOnce(
+                    "rpc-too-large:" + component.type() + ":" + definition.name(),
                     "rpc '{}' on {} was not sent: {} bytes, the most a message may carry is {}",
-                    definition.name(), component.type(), message.length, ESRpcPayload.MAX_MESSAGE);
+                    definition.name(),
+                    component.type(),
+                    message.length,
+                    ESRpcPayload.MAX_MESSAGE);
             return null;
         }
         return message;
@@ -524,25 +568,38 @@ public final class ESRpc {
     }
 
     /** Validates, then runs; false when the validator said no or the handler threw. */
-    private static boolean execute(ESComponent component, ESRpcSchema.Definition<ESComponent> definition,
-                                   Object[] values, RpcInvocation invocation) {
+    private static boolean execute(
+            ESComponent component,
+            ESRpcSchema.Definition<ESComponent> definition,
+            Object[] values,
+            RpcInvocation invocation) {
         return run(component, definition, values, invocation) == Outcome.RAN;
     }
 
     /** What became of a call: the validator refused it, the handler ran, or the handler threw. */
-    private enum Outcome { REFUSED, RAN, THREW }
+    private enum Outcome {
+        REFUSED,
+        RAN,
+        THREW
+    }
 
-    private static Outcome run(ESComponent component, ESRpcSchema.Definition<ESComponent> definition,
-                               Object[] values, RpcInvocation invocation) {
+    private static Outcome run(
+            ESComponent component,
+            ESRpcSchema.Definition<ESComponent> definition,
+            Object[] values,
+            RpcInvocation invocation) {
         try {
-            if (definition.validator() != null
-                    && !definition.validator().validate(component, values, invocation)) {
-                warnOnce("rpc-invalid:" + component.type() + ":" + definition.name(),
-                        "rpc '{}' on {} failed validation and was dropped", definition.name(), component.type());
+            if (definition.validator() != null && !definition.validator().validate(component, values, invocation)) {
+                warnOnce(
+                        "rpc-invalid:" + component.type() + ":" + definition.name(),
+                        "rpc '{}' on {} failed validation and was dropped",
+                        definition.name(),
+                        component.type());
                 return Outcome.REFUSED;
             }
         } catch (RuntimeException e) {
-            EntityStudio.LOGGER.warn("[es] rpc '{}' on {}: the validator threw", definition.name(), component.type(), e);
+            EntityStudio.LOGGER.warn(
+                    "[es] rpc '{}' on {}: the validator threw", definition.name(), component.type(), e);
             return Outcome.REFUSED;
         }
         try {

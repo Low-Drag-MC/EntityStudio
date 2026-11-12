@@ -13,15 +13,14 @@ import com.lowdragmc.entitystudio.runtime.navigation.MoveRequest;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationPath;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>AI, from a script</b> — Unreal's {@code UAIBlueprintHelperLibrary} (doc 50 §5.11): the controller of a body, Simple
@@ -43,8 +42,7 @@ public final class AIHelperLibrary {
     /** No rotation — Unreal's {@code FAISystem::InvalidRotation}, the same three largest floats. */
     public static final Vector3fc INVALID_ROTATION = INVALID_LOCATION;
 
-    private AIHelperLibrary() {
-    }
+    private AIHelperLibrary() {}
 
     /**
      * <b>The AI steering {@code controlledActor}</b> — Unreal's {@code Get AI Controller}; none for a body no
@@ -52,9 +50,13 @@ public final class AIHelperLibrary {
      *
      * @param controlledActor the body
      */
-    @ScriptCallable(name = "getAIController", pure = true, keywords = {"ai controller", "controller"})
+    @ScriptCallable(
+            name = "getAIController",
+            pure = true,
+            keywords = {"ai controller", "controller"})
     @Nullable
-    public static AIControllerComponent getAIController(@ScriptPin(defaultToSelf = true) @Nullable Entity controlledActor) {
+    public static AIControllerComponent getAIController(
+            @ScriptPin(defaultToSelf = true) @Nullable Entity controlledActor) {
         return controlledActor == null ? null : ESEntityRuntime.find(controlledActor, AIControllerComponent.class);
     }
 
@@ -67,7 +69,9 @@ public final class AIHelperLibrary {
      * @param controller whose body
      * @param goal       the body to go to
      */
-    @ScriptCallable(category = "es_ai/es_navigation", side = ScriptSide.AUTHORITY_ONLY,
+    @ScriptCallable(
+            category = "es_ai/es_navigation",
+            side = ScriptSide.AUTHORITY_ONLY,
             keywords = {"move", "click to move"})
     public static void simpleMoveToActor(@Nullable ControllerComponent controller, @Nullable Entity goal) {
         AIControllerComponent ai = aiOf(controller, "Simple Move To Actor");
@@ -84,7 +88,9 @@ public final class AIHelperLibrary {
      * @param controller whose body
      * @param goal       where to go
      */
-    @ScriptCallable(category = "es_ai/es_navigation", side = ScriptSide.AUTHORITY_ONLY,
+    @ScriptCallable(
+            category = "es_ai/es_navigation",
+            side = ScriptSide.AUTHORITY_ONLY,
             keywords = {"move", "click to move"})
     public static void simpleMoveToLocation(@Nullable ControllerComponent controller, Vector3fc goal) {
         AIControllerComponent ai = aiOf(controller, "Simple Move To Location");
@@ -174,7 +180,8 @@ public final class AIHelperLibrary {
      */
     @ScriptCallable(name = "isValidAILocation", pure = true)
     public static boolean isValidAILocation(Vector3fc location) {
-        return Math.abs(location.x()) < Float.MAX_VALUE && Math.abs(location.y()) < Float.MAX_VALUE
+        return Math.abs(location.x()) < Float.MAX_VALUE
+                && Math.abs(location.y()) < Float.MAX_VALUE
                 && Math.abs(location.z()) < Float.MAX_VALUE;
     }
 
@@ -208,8 +215,11 @@ public final class AIHelperLibrary {
             return ai;
         }
         if (controller != null) {
-            WarnOnce.warn("simple-move-player-" + what, "{} on a player's controller does nothing yet: a player's body"
-                    + " is steered by its own client (doc 50 §5.11)", what);
+            WarnOnce.warn(
+                    "simple-move-player-" + what,
+                    "{} on a player's controller does nothing yet: a player's body"
+                            + " is steered by its own client (doc 50 §5.11)",
+                    what);
         }
         return null;
     }
@@ -224,7 +234,8 @@ public final class AIHelperLibrary {
     private static NavPath pathOf(@Nullable ControllerComponent controller) {
         PathFollowingComponent following = followingOf(controller);
         return following == null || following.status() == PathFollowingStatus.IDLE || !following.isFollowingOwnPath()
-                ? null : following.path();
+                ? null
+                : following.path();
     }
 
     /** A script's vector as a place. */

@@ -6,13 +6,12 @@ import com.lowdragmc.lowdraglib2.configurator.accessors.TypesAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Makes a {@link ChannelName} field render as a dropdown of the <b>registered</b> collision
@@ -48,8 +47,13 @@ public class ChannelNameAccessor extends TypesAccessor<ChannelName> {
     }
 
     @Override
-    public Configurator create(String name, Supplier<ChannelName> supplier, Consumer<ChannelName> consumer,
-                               boolean forceUpdate, @Nullable Field field, @Nullable Object owner) {
+    public Configurator create(
+            String name,
+            Supplier<ChannelName> supplier,
+            Consumer<ChannelName> consumer,
+            boolean forceUpdate,
+            @Nullable Field field,
+            @Nullable Object owner) {
         ChannelName current = supplier.get();
         String id = current == null ? "" : current.id();
         List<String> candidates = new ArrayList<>(CollisionChannels.ids());
@@ -62,13 +66,17 @@ public class ChannelNameAccessor extends TypesAccessor<ChannelName> {
         if (!candidates.contains(id)) {
             candidates.add(id);
         }
-        return new SelectorConfigurator<>(name,
+        return new SelectorConfigurator<>(
+                name,
                 () -> {
                     ChannelName value = supplier.get();
                     return value == null ? id : value.id();
                 },
                 chosen -> consumer.accept(ChannelName.of(chosen)),
-                id, forceUpdate, candidates, ChannelNameAccessor::label);
+                id,
+                forceUpdate,
+                candidates,
+                ChannelNameAccessor::label);
     }
 
     /** An empty id has no name to draw, and a blank row would read as a missing control. */

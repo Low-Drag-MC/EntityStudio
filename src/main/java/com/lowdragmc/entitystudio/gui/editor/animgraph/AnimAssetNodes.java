@@ -2,9 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph;
 
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
@@ -34,8 +33,7 @@ import org.joml.Vector2f;
  */
 public final class AnimAssetNodes {
 
-    private AnimAssetNodes() {
-    }
+    private AnimAssetNodes() {}
 
     /**
      * Resolves a drag payload to a stored clip reference, or {@code null} when the payload is not
@@ -55,8 +53,8 @@ public final class AnimAssetNodes {
     }
 
     @Nullable
-    private static <T> String refOf(@Nullable Object payload, Class<T> type,
-                                    com.lowdragmc.lowdraglib2.editor.resource.Resource<T> resource) {
+    private static <T> String refOf(
+            @Nullable Object payload, Class<T> type, com.lowdragmc.lowdraglib2.editor.resource.Resource<T> resource) {
         if (payload instanceof DraggedAsset dragged) {
             return type.isInstance(dragged.value()) ? dragged.path().getPathWithType() : null;
         }
@@ -84,8 +82,12 @@ public final class AnimAssetNodes {
     }
 
     @Nullable
-    private static NodeModel createPlayer(GraphModel model, Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> nodeClass,
-                                          String option, String ref, Vector2f position) {
+    private static NodeModel createPlayer(
+            GraphModel model,
+            Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> nodeClass,
+            String option,
+            String ref,
+            Vector2f position) {
         var data = new GraphNodeCreationData(model, position, SpawnFlags.DEFAULT, null);
         if (!(CustomGraphModelImpl.createNodeFromData(data, nodeClass) instanceof NodeModel node)) {
             return null;
@@ -107,13 +109,18 @@ public final class AnimAssetNodes {
      * @param blendSpace true when {@code ref} names an {@code es_blendspace} rather than a clip
      */
     @Nullable
-    public static AbstractNodeModel createStateForAsset(GraphModel model, String ref, Vector2f position,
-                                                        boolean blendSpace) {
+    public static AbstractNodeModel createStateForAsset(
+            GraphModel model, String ref, Vector2f position, boolean blendSpace) {
         String name = AssetLookup.displayName(ref);
         AnimGraph body = new AnimGraph(true);
         model.addLocalSubgraph(body.graphModel);
-        var state = model.createNodeWithType(StateNodeModel.class, name.isEmpty() ? "State" : name,
-                position, null, node -> node.setLocalSubgraph(body.graphModel), SpawnFlags.DEFAULT);
+        var state = model.createNodeWithType(
+                StateNodeModel.class,
+                name.isEmpty() ? "State" : name,
+                position,
+                null,
+                node -> node.setLocalSubgraph(body.graphModel),
+                SpawnFlags.DEFAULT);
         if (state == null) {
             return null;
         }
@@ -139,7 +146,8 @@ public final class AnimAssetNodes {
     @Nullable
     private static NodeModel findOutputPose(GraphModel model) {
         for (AbstractNodeModel node : model.getNodeModels()) {
-            if (node instanceof NodeModel nodeModel && node instanceof ICustomNodeModel custom
+            if (node instanceof NodeModel nodeModel
+                    && node instanceof ICustomNodeModel custom
                     && custom.getNode() instanceof OutputPoseEditorNode) {
                 return nodeModel;
             }

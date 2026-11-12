@@ -16,15 +16,14 @@ import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.Pig;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>A circle on the ground, cast by one player and watched by another</b> — doc 41 §17.10's gate, across real
@@ -45,7 +44,10 @@ import java.util.List;
  *
  * <p>after a run of {@code es_ares_wither_queen} wrote it there.
  */
-@LDLRegister(name = "es_mp_ground_aoe", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_ground_aoe",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpGroundAoeScenario implements MPScenario {
 
@@ -54,6 +56,7 @@ public class MpGroundAoeScenario implements MPScenario {
 
     /** How far ahead of the driver the aim goes; the circle stands a footprint short of it. */
     private static final double AIM = 6.0;
+
     private static final double CENTRE = AIM - AresWitherQueenExample.AIM_FOOTPRINT;
     /** Enough for the burst to land and the pig to live: a pig that died would read as one never hit. */
     private static final float PIG_HEALTH = AresMoves.BLAST_DAMAGE * 3f;
@@ -65,6 +68,7 @@ public class MpGroundAoeScenario implements MPScenario {
 
     /** The three pigs, on the server: two inside the circle, one past it. */
     private final List<Integer> pigs = new ArrayList<>(3);
+
     private final List<Float> before = new ArrayList<>(3);
 
     @Override
@@ -92,7 +96,7 @@ public class MpGroundAoeScenario implements MPScenario {
         s.server("two pigs round where the circle will stand, one past it", sc -> {
             var level = sc.server().overworld();
             double x = EsMpStage.X;
-            double z = EsMpStage.Z + CENTRE;   // the driver faces +Z
+            double z = EsMpStage.Z + CENTRE; // the driver faces +Z
             double[][] spots = {{x + ASIDE, z}, {x - ASIDE, z}, {x, z + AresMoves.BLAST_RADIUS + 2.0}};
             pigs.clear();
             before.clear();
@@ -102,7 +106,8 @@ public class MpGroundAoeScenario implements MPScenario {
                     continue;
                 }
                 pig.goalSelector.removeAllGoals(goal -> true);
-                pig.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(PIG_HEALTH);
+                pig.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH)
+                        .setBaseValue(PIG_HEALTH);
                 pig.setHealth(PIG_HEALTH);
                 pig.moveTo(spot[0], EsMpStage.Y, spot[1], 0f, 0f);
                 level.addFreshEntity(pig);
@@ -113,69 +118,81 @@ public class MpGroundAoeScenario implements MPScenario {
         });
         s.serverSettle(10);
 
-        s.client(EsMpStage.WATCHER, "the watcher looks at the driver, and listens for what it plays", b -> b
-                .step("out of its own way, facing them", ctx -> {
-                    EsMpClient.firstPerson(ctx);
-                    EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME);
-                })
+        s.client(EsMpStage.WATCHER, "the watcher looks at the driver, and listens for what it plays", b -> b.step(
+                        "out of its own way, facing them", ctx -> {
+                            EsMpClient.firstPerson(ctx);
+                            EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME);
+                        })
                 .timeoutMs(25_000)
-                .waitUntil("the character has arrived on this client", ctx ->
-                        EsMpClient.mountCount(ctx, EsMpStage.DRIVER_NAME) > 0
+                .waitUntil(
+                        "the character has arrived on this client",
+                        ctx -> EsMpClient.mountCount(ctx, EsMpStage.DRIVER_NAME) > 0
                                 && EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME) != null)
                 .step("listen", ctx -> {
                     List<String> seen = new java.util.concurrent.CopyOnWriteArrayList<>();
                     ctx.put(WATCHER_SAW, seen);
-                    EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME).montages().addListener(new MontageListener() {
-                        @Override
-                        public void onMontageStarted(MontageInstance instance) {
-                            seen.add(instance.montage().name());
-                        }
-                    });
+                    EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME)
+                            .montages()
+                            .addListener(new MontageListener() {
+                                @Override
+                                public void onMontageStarted(MontageInstance instance) {
+                                    seen.add(instance.montage().name());
+                                }
+                            });
                 }));
 
         // ⚠️ Third person: the circle is aimed along the view, and her controls are third-person only
-        s.client(EsMpStage.DRIVER, "the driver aims a circle", b -> b
-                .step("behind the shoulder", EsMpClient::thirdPerson)
+        s.client(EsMpStage.DRIVER, "the driver aims a circle", b -> b.step(
+                        "behind the shoulder", EsMpClient::thirdPerson)
                 .settleMs(400)
                 .timeoutMs(25_000)
                 .waitUntil("its mover is the one predicting", ctx -> EsMpClient.ownMover(ctx) != null)
-                .step("look where it should go", ctx -> EsMpClient.lookAtPoint(ctx, EsMpStage.X, EsMpStage.Y,
-                        EsMpStage.Z + AIM))
+                .step(
+                        "look where it should go",
+                        ctx -> EsMpClient.lookAtPoint(ctx, EsMpStage.X, EsMpStage.Y, EsMpStage.Z + AIM))
                 // ⚠️ A settle is the wait AFTER the next step: G held past the hold's threshold before it is let go
                 .settleMs((int) (AresWitherQueenInput.HOLD_SECONDS * 1000) + 300)
                 .step("hold G", ctx -> EsMpClient.hold(ctx, AresWitherQueenInput.SKILL_KEY))
                 .step("let go", EsMpClient::release)
                 .timeoutMs(15_000)
-                .waitUntil("a circle is up on this client", ctx ->
-                        EsMpClient.reticleOf(ctx, EsMpStage.DRIVER_NAME) != null)
+                .waitUntil(
+                        "a circle is up on this client",
+                        ctx -> EsMpClient.reticleOf(ctx, EsMpStage.DRIVER_NAME) != null)
                 .timeoutMs(5_000)
                 .waitUntil("green, where the aim meets the ground", ctx -> {
                     var reticle = EsMpClient.reticleOf(ctx, EsMpStage.DRIVER_NAME);
-                    ctx.log("circle " + (reticle == null ? null : reticle.location() + " valid "
-                            + reticle.isTargetValid()));
-                    return reticle != null && reticle.isTargetValid()
+                    ctx.log("circle "
+                            + (reticle == null ? null : reticle.location() + " valid " + reticle.isTargetValid()));
+                    return reticle != null
+                            && reticle.isTargetValid()
                             && Math.abs(reticle.location().z - (EsMpStage.Z + CENTRE)) < 0.6
                             && Math.abs(reticle.location().x - EsMpStage.X) < 0.6;
                 })
                 .screenshot("90_the_circle"));
         s.serverWaitUntil("the server runs the ultimate too, waiting for where it is put", sc -> anyActive(sc));
         // ⭐ The circle is the aiming player's alone, as Unreal's reticle is: nothing is sent to anybody else
-        s.client(EsMpStage.WATCHER, "the watcher has no circle", b -> b
-                .check("nothing stands in this world for it", ctx -> EsMpClient.localPrefabs() == 0
-                        && EsMpClient.reticleOf(ctx, EsMpStage.DRIVER_NAME) == null));
+        s.client(
+                EsMpStage.WATCHER,
+                "the watcher has no circle",
+                b -> b.check(
+                        "nothing stands in this world for it",
+                        ctx -> EsMpClient.localPrefabs() == 0
+                                && EsMpClient.reticleOf(ctx, EsMpStage.DRIVER_NAME) == null));
 
-        s.client(EsMpStage.DRIVER, "the driver puts it down", b -> b
-                .step("left click", ctx -> EsMpClient.hold(ctx, GroundReticle.CONFIRM_KEY))
+        s.client(EsMpStage.DRIVER, "the driver puts it down", b -> b.step(
+                        "left click", ctx -> EsMpClient.hold(ctx, GroundReticle.CONFIRM_KEY))
                 .settleMs(120)
                 .step("let go", EsMpClient::release)
                 .timeoutMs(5_000)
-                .waitUntil("the circle is taken down", ctx -> EsMpClient.reticleOf(ctx, EsMpStage.DRIVER_NAME) == null
-                        && EsMpClient.localPrefabs() == 0));
+                .waitUntil(
+                        "the circle is taken down",
+                        ctx -> EsMpClient.reticleOf(ctx, EsMpStage.DRIVER_NAME) == null
+                                && EsMpClient.localPrefabs() == 0));
         // the vortex rises 2.4 s into her montage and bursts 4.7 s after that
-        s.timeoutMs(30_000).serverWaitUntil("⭐ the two inside lose health", sc -> lostHealth(sc, 0) && lostHealth(sc, 1));
+        s.timeoutMs(30_000)
+                .serverWaitUntil("⭐ the two inside lose health", sc -> lostHealth(sc, 0) && lostHealth(sc, 1));
         s.server("⭐ and the one past it does not", sc -> sc.check("the far pig is untouched", !lostHealth(sc, 2)));
-        s.client(EsMpStage.WATCHER, "the watcher saw the cast", b -> b
-                .timeoutMs(10_000)
+        s.client(EsMpStage.WATCHER, "the watcher saw the cast", b -> b.timeoutMs(10_000)
                 .waitUntil("the driver's cast played here", ctx -> {
                     List<String> seen = ctx.get(WATCHER_SAW);
                     ctx.log("the watcher played " + seen);
@@ -209,7 +226,8 @@ public class MpGroundAoeScenario implements MPScenario {
             return false;
         }
         for (var spec : system.abilities()) {
-            if (spec.isActive() && spec.def().id().toLowerCase(java.util.Locale.ROOT).contains("ultimate")) {
+            if (spec.isActive()
+                    && spec.def().id().toLowerCase(java.util.Locale.ROOT).contains("ultimate")) {
                 return true;
             }
         }

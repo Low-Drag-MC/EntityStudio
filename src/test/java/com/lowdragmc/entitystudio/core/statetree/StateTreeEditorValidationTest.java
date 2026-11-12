@@ -1,21 +1,20 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOpsTest.Sink;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
-import org.junit.jupiter.api.Test;
-
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOpsTest.Sink;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>What every edit is followed by</b> ({@link StateTreeEditorValidation}) — Unreal's {@code ValidateStateTree}, step by
@@ -94,15 +93,17 @@ class StateTreeEditorValidationTest {
         StateTreeEditorNode<Sink> first = find(data, "A1").addTask(new Sink());
         StateTreeEditorNode<Sink> second = find(data, "B").addTask(new Sink());
         second.id = first.id;
-        StateTreeEditorPropertyBinding intoNode = new StateTreeEditorPropertyBinding(value(data),
-                PropertyBindingPath.parse(first.id, "value"), false);
-        StateTreeEditorPropertyBinding intoItsStruct = new StateTreeEditorPropertyBinding(value(data),
-                PropertyBindingPath.parse(first.nodeId(), "name"), false);
+        StateTreeEditorPropertyBinding intoNode =
+                new StateTreeEditorPropertyBinding(value(data), PropertyBindingPath.parse(first.id, "value"), false);
+        StateTreeEditorPropertyBinding intoItsStruct = new StateTreeEditorPropertyBinding(
+                value(data), PropertyBindingPath.parse(first.nodeId(), "name"), false);
         data.addPropertyBinding(intoNode);
         data.addPropertyBinding(intoItsStruct);
         StateTreeEditorValidation.validate(data);
         assertNotEquals(first.id, second.id);
-        assertEquals(Set.of(first.id, second.id, first.nodeId(), second.nodeId()), targets(data),
+        assertEquals(
+                Set.of(first.id, second.id, first.nodeId(), second.nodeId()),
+                targets(data),
                 "Unreal's CopyBindings: the copy is bound as the original was, its own struct too");
         assertEquals(4, data.bindings.size());
     }
@@ -143,11 +144,14 @@ class StateTreeEditorValidationTest {
         StateTreeEditorNode<Sink> sink = find(data, "A1").addTask(new Sink());
         data.addPropertyBinding(value(data), PropertyBindingPath.parse(sink.id, "gone"));
         data.addPropertyBinding(value(data), PropertyBindingPath.parse(UUID.randomUUID(), "value"));
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Missing"),
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Missing"),
                 PropertyBindingPath.parse(sink.id, "value"));
         StateTreeEditorValidation.validate(data);
         assertEquals(1, data.bindings.size(), "the path 'gone' does not resolve; the other target is no struct");
-        assertEquals("Missing", data.bindings.getFirst().sourcePath().toString(),
+        assertEquals(
+                "Missing",
+                data.bindings.getFirst().sourcePath().toString(),
                 "a source that does not resolve is kept, to be shown broken");
     }
 
@@ -155,7 +159,8 @@ class StateTreeEditorValidationTest {
     void aBindingIntoAnElementPastTheEndOfAListMadeShorterIsDropped() {
         StateTreeEditorData data = tree();
         StateTreeEditorState a = find(data, "A");
-        a.parameters.add("Waits", new StateTreePropertyType(List.class, int.class, StateTreePropertyType.Container.LIST));
+        a.parameters.add(
+                "Waits", new StateTreePropertyType(List.class, int.class, StateTreePropertyType.Container.LIST));
         a.parameters.set("Waits", new java.util.ArrayList<>(List.of(1, 2, 3)));
         data.addPropertyBinding(value(data), PropertyBindingPath.parse(a.parametersId, "Waits[2]"));
         data.addPropertyBinding(value(data), PropertyBindingPath.parse(a.parametersId, "Waits[1]"));
@@ -163,7 +168,11 @@ class StateTreeEditorValidationTest {
         assertEquals(2, data.bindings.size(), "three elements: both kept");
         a.parameters.set("Waits", new java.util.ArrayList<>(List.of(1, 2)));
         StateTreeEditorValidation.validate(data);
-        assertEquals(List.of("Waits[1]"), data.bindings.stream().map(binding -> binding.targetPath().toString()).toList(),
+        assertEquals(
+                List.of("Waits[1]"),
+                data.bindings.stream()
+                        .map(binding -> binding.targetPath().toString())
+                        .toList(),
                 "two now: the one into the third goes, as Unreal's resolves it against the value");
     }
 
@@ -184,22 +193,26 @@ class StateTreeEditorValidationTest {
     @Test
     void aBindingIntoANodeOfATypeThisBuildDoesNotHaveIsKept() {
         StateTreeEditorData data = tree();
-        StateTreeEditorNode<StateTreeUnknownNode> task = new StateTreeEditorNode<>(
-                new StateTreeUnknownNode("othermod:task", null));
+        StateTreeEditorNode<StateTreeUnknownNode> task =
+                new StateTreeEditorNode<>(new StateTreeUnknownNode("othermod:task", null));
         find(data, "A").tasks.add(task);
-        StateTreeEditorNode<StateTreeUnknownNode> condition = new StateTreeEditorNode<>(
-                new StateTreeUnknownNode("othermod:condition", null));
-        find(data, "B").addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.SUCCEEDED).conditions
+        StateTreeEditorNode<StateTreeUnknownNode> condition =
+                new StateTreeEditorNode<>(new StateTreeUnknownNode("othermod:condition", null));
+        find(data, "B")
+                .addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.SUCCEEDED)
+                .conditions
                 .add(condition);
-        StateTreeEditorNode<StateTreeUnknownNode> evaluator = new StateTreeEditorNode<>(
-                new StateTreeUnknownNode("othermod:evaluator", null));
+        StateTreeEditorNode<StateTreeUnknownNode> evaluator =
+                new StateTreeEditorNode<>(new StateTreeUnknownNode("othermod:evaluator", null));
         data.evaluators.add(evaluator);
         data.addPropertyBinding(value(data), PropertyBindingPath.parse(task.id, "whatever"));
         data.addPropertyBinding(value(data), PropertyBindingPath.parse(task.nodeId(), "knob"));
         data.addPropertyBinding(value(data), PropertyBindingPath.parse(condition.id, "left"));
         data.addPropertyBinding(value(data), PropertyBindingPath.parse(evaluator.id, "input"));
         StateTreeEditorValidation.validate(data);
-        assertEquals(Set.of(task.id, task.nodeId(), condition.id, evaluator.id), targets(data),
+        assertEquals(
+                Set.of(task.id, task.nodeId(), condition.id, evaluator.id),
+                targets(data),
                 "kept with the node, to be saved back as they were read — nothing here can say they do not resolve");
     }
 
@@ -210,12 +223,13 @@ class StateTreeEditorValidationTest {
         StateTreeEditorData data = tree();
         StateTreeEditorState b = find(data, "B");
         StateTreeEditorState a = find(data, "A");
-        StateTreeEditorTransition toB = a.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, b);
+        StateTreeEditorTransition toB =
+                a.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, b);
         StateTreeEditorState linked = find(data, "A1");
         linked.type = StateType.LINKED;
         linked.linkedSubtree = StateTreeStateLink.to(b);
-        StateTreeEditorTransition toGone = b.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE,
-                new StateTreeEditorState("Gone"));
+        StateTreeEditorTransition toGone = b.addTransition(
+                TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, new StateTreeEditorState("Gone"));
         b.name = "Renamed";
         StateTreeEditorValidation.validate(data);
         assertEquals("Renamed", toB.state.name);
@@ -274,7 +288,8 @@ class StateTreeEditorValidationTest {
         };
         a1.singleTask = new StateTreeEditorNode<>(new Sink());
         StateTreeEditorValidation.validate(data);
-        assertTrue(a1.tasks.isEmpty(), "one task a state: its tasks go — none of them becomes the single task (:55-61)");
+        assertTrue(
+                a1.tasks.isEmpty(), "one task a state: its tasks go — none of them becomes the single task (:55-61)");
         assertEquals("A1", a1.singleTask.getNode().name, "and its single task is named after the state (:63-66)");
     }
 
@@ -311,7 +326,8 @@ class StateTreeEditorValidationTest {
         assertEquals(StateTreeEditorColor.DEFAULT_ID, a.colorRef);
         data.colors.clear();
         StateTreeEditorValidation.validate(data);
-        assertEquals(List.of(StateTreeEditorColor.defaultColor()), data.colors, "a theme left empty gets the default back");
+        assertEquals(
+                List.of(StateTreeEditorColor.defaultColor()), data.colors, "a theme left empty gets the default back");
         assertEquals(StateTreeEditorColor.DEFAULT_RGB, data.colorOf(a));
     }
 }

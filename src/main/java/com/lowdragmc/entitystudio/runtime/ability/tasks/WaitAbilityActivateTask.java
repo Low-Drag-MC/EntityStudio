@@ -37,8 +37,7 @@ public final class WaitAbilityActivateTask implements AbilityTask {
      */
     @ScriptStruct
     @ScriptClass(category = "es_ability_task")
-    public record Activated(@ScriptProperty AbilityActivation activatedAbility) {
-    }
+    public record Activated(@ScriptProperty AbilityActivation activatedAbility) {}
 
     /** An ability started. */
     @ScriptDelegate
@@ -51,13 +50,20 @@ public final class WaitAbilityActivateTask implements AbilityTask {
     private final GameplayTagQuery query;
     private final boolean includeTriggeredAbilities;
     private final boolean triggerOnce;
+
     @Nullable
     private Runnable listening;
+
     private boolean answered;
 
-    private WaitAbilityActivateTask(AbilityActivation run, @Nullable GameplayTag withTag, @Nullable GameplayTag withoutTag,
-                                    @Nullable GameplayTagRequirements tagRequirements, @Nullable GameplayTagQuery query,
-                                    boolean includeTriggeredAbilities, boolean triggerOnce) {
+    private WaitAbilityActivateTask(
+            AbilityActivation run,
+            @Nullable GameplayTag withTag,
+            @Nullable GameplayTag withoutTag,
+            @Nullable GameplayTagRequirements tagRequirements,
+            @Nullable GameplayTagQuery query,
+            boolean includeTriggeredAbilities,
+            boolean triggerOnce) {
         this.run = run;
         this.withTag = withTag == null ? GameplayTag.NONE : withTag;
         this.withoutTag = withoutTag == null ? GameplayTag.NONE : withoutTag;
@@ -78,13 +84,14 @@ public final class WaitAbilityActivateTask implements AbilityTask {
      * @return the task
      */
     @ScriptCallable
-    public static WaitAbilityActivateTask waitForAbilityActivate(@ScriptPin(hidden = true) AbilityActivation owningAbility,
-                                                                 @Nullable GameplayTag withTag,
-                                                                 @Nullable GameplayTag withoutTag,
-                                                                 boolean includeTriggeredAbilities,
-                                                                 @ScriptPin(defaultValue = "true") boolean triggerOnce) {
-        return new WaitAbilityActivateTask(owningAbility, withTag, withoutTag, null, null, includeTriggeredAbilities,
-                triggerOnce);
+    public static WaitAbilityActivateTask waitForAbilityActivate(
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            @Nullable GameplayTag withTag,
+            @Nullable GameplayTag withoutTag,
+            boolean includeTriggeredAbilities,
+            @ScriptPin(defaultValue = "true") boolean triggerOnce) {
+        return new WaitAbilityActivateTask(
+                owningAbility, withTag, withoutTag, null, null, includeTriggeredAbilities, triggerOnce);
     }
 
     /**
@@ -98,10 +105,12 @@ public final class WaitAbilityActivateTask implements AbilityTask {
      */
     @ScriptCallable
     public static WaitAbilityActivateTask waitForAbilityActivateWithTagRequirements(
-            @ScriptPin(hidden = true) AbilityActivation owningAbility, @Nullable GameplayTagRequirements tagRequirements,
-            boolean includeTriggeredAbilities, @ScriptPin(defaultValue = "true") boolean triggerOnce) {
-        return new WaitAbilityActivateTask(owningAbility, null, null, tagRequirements, null, includeTriggeredAbilities,
-                triggerOnce);
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            @Nullable GameplayTagRequirements tagRequirements,
+            boolean includeTriggeredAbilities,
+            @ScriptPin(defaultValue = "true") boolean triggerOnce) {
+        return new WaitAbilityActivateTask(
+                owningAbility, null, null, tagRequirements, null, includeTriggeredAbilities, triggerOnce);
     }
 
     /**
@@ -115,9 +124,12 @@ public final class WaitAbilityActivateTask implements AbilityTask {
      */
     @ScriptCallable
     public static WaitAbilityActivateTask waitForAbilityActivateQuery(
-            @ScriptPin(hidden = true) AbilityActivation owningAbility, @Nullable GameplayTagQuery query,
-            boolean includeTriggeredAbilities, @ScriptPin(defaultValue = "true") boolean triggerOnce) {
-        return new WaitAbilityActivateTask(owningAbility, null, null, null, query, includeTriggeredAbilities, triggerOnce);
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            @Nullable GameplayTagQuery query,
+            boolean includeTriggeredAbilities,
+            @ScriptPin(defaultValue = "true") boolean triggerOnce) {
+        return new WaitAbilityActivateTask(
+                owningAbility, null, null, null, query, includeTriggeredAbilities, triggerOnce);
     }
 
     @Override

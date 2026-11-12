@@ -10,16 +10,15 @@ import com.lowdragmc.entitystudio.runtime.ability.GameplayEventWire;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.rpc.NetObjects;
+import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
-
-import java.util.Map;
 
 /**
  * <b>What a cue is told</b> — Unreal's {@code FGameplayCueParameters} ({@code GameplayEffectTypes.h:839-952}), the part
@@ -46,17 +45,21 @@ import java.util.Map;
  */
 @ScriptStruct
 @ScriptClass(category = "es_gameplay_cue", threadSafe = true)
-public record GameplayCueParameters(@ScriptProperty float normalizedMagnitude, @ScriptProperty float rawMagnitude,
-                                    @ScriptProperty EffectContext effectContext, @ScriptProperty Vector3d location,
-                                    @ScriptProperty Vector3d normal, @ScriptProperty int gameplayEffectLevel,
-                                    @ScriptProperty int abilityLevel,
-                                    @ScriptProperty @Nullable ESObject targetAttachComponent,
-                                    @ScriptProperty GameplayTag matchedTagName,
-                                    @ScriptProperty GameplayTag originalTag) {
+public record GameplayCueParameters(
+        @ScriptProperty float normalizedMagnitude,
+        @ScriptProperty float rawMagnitude,
+        @ScriptProperty EffectContext effectContext,
+        @ScriptProperty Vector3d location,
+        @ScriptProperty Vector3d normal,
+        @ScriptProperty int gameplayEffectLevel,
+        @ScriptProperty int abilityLevel,
+        @ScriptProperty @Nullable ESObject targetAttachComponent,
+        @ScriptProperty GameplayTag matchedTagName,
+        @ScriptProperty GameplayTag originalTag) {
 
     /** Nothing said — Unreal's default parameters. */
-    public static final GameplayCueParameters NONE = new GameplayCueParameters(1f, 0f, EffectContext.NONE, null, null,
-            1, 1, null, null, null);
+    public static final GameplayCueParameters NONE =
+            new GameplayCueParameters(1f, 0f, EffectContext.NONE, null, null, 1, 1, null, null, null);
 
     public GameplayCueParameters {
         effectContext = effectContext == null ? EffectContext.NONE : effectContext;
@@ -71,12 +74,23 @@ public record GameplayCueParameters(@ScriptProperty float normalizedMagnitude, @
      * ({@code AbilitySystemComponent.cpp:1462-1488}): the raw magnitude off what the effect did to the cue's
      * attribute, the normalized one off its level.
      */
-    public static GameplayCueParameters of(EffectCue cue, int level, @Nullable EffectContext context,
-                                           Map<String, Float> modified) {
-        Float raw = cue.magnitudeAttribute().isEmpty() ? null : modified.get(cue.magnitudeAttribute().id());
+    public static GameplayCueParameters of(
+            EffectCue cue, int level, @Nullable EffectContext context, Map<String, Float> modified) {
+        Float raw = cue.magnitudeAttribute().isEmpty()
+                ? null
+                : modified.get(cue.magnitudeAttribute().id());
         EffectContext from = context == null ? EffectContext.NONE : context;
-        return new GameplayCueParameters(cue.normalizeLevel(level), raw == null ? 0f : raw, from, null, null, level,
-                from.abilityLevel(), null, null, null);
+        return new GameplayCueParameters(
+                cue.normalizeLevel(level),
+                raw == null ? 0f : raw,
+                from,
+                null,
+                null,
+                level,
+                from.abilityLevel(),
+                null,
+                null,
+                null);
     }
 
     /** For a cue played on its own, from a context — Unreal's {@code FGameplayCueParameters(EffectContext)}. */
@@ -92,27 +106,62 @@ public record GameplayCueParameters(@ScriptProperty float normalizedMagnitude, @
         }
         var at = hitResult.location();
         var normal = hitResult.impactNormal();
-        return new GameplayCueParameters(1f, 0f, EffectContext.NONE.withHitResult(hitResult),
-                new Vector3d(at.x, at.y, at.z), new Vector3d(normal.x(), normal.y(), normal.z()), 1, 1, null, null,
+        return new GameplayCueParameters(
+                1f,
+                0f,
+                EffectContext.NONE.withHitResult(hitResult),
+                new Vector3d(at.x, at.y, at.z),
+                new Vector3d(normal.x(), normal.y(), normal.z()),
+                1,
+                1,
+                null,
+                null,
                 null);
     }
 
     /** The same, as handed to the notify that answers {@code matched} for the cue {@code original}. */
     public GameplayCueParameters tagged(GameplayTag matched, GameplayTag original) {
-        return new GameplayCueParameters(normalizedMagnitude, rawMagnitude, effectContext, location, normal,
-                gameplayEffectLevel, abilityLevel, targetAttachComponent, matched, original);
+        return new GameplayCueParameters(
+                normalizedMagnitude,
+                rawMagnitude,
+                effectContext,
+                location,
+                normal,
+                gameplayEffectLevel,
+                abilityLevel,
+                targetAttachComponent,
+                matched,
+                original);
     }
 
     /** The same, with the ability level an ability's own cue gets — Unreal's {@code K2_ExecuteGameplayCueWithParams}. */
     public GameplayCueParameters withAbilityLevel(int level) {
-        return new GameplayCueParameters(normalizedMagnitude, rawMagnitude, effectContext, location, normal,
-                gameplayEffectLevel, level, targetAttachComponent, matchedTagName, originalTag);
+        return new GameplayCueParameters(
+                normalizedMagnitude,
+                rawMagnitude,
+                effectContext,
+                location,
+                normal,
+                gameplayEffectLevel,
+                level,
+                targetAttachComponent,
+                matchedTagName,
+                originalTag);
     }
 
     /** The same, played on {@code object} rather than on the body — what a montage's cue is told. */
     public GameplayCueParameters withTargetAttachComponent(@Nullable ESObject object) {
-        return new GameplayCueParameters(normalizedMagnitude, rawMagnitude, effectContext, location, normal,
-                gameplayEffectLevel, abilityLevel, object, matchedTagName, originalTag);
+        return new GameplayCueParameters(
+                normalizedMagnitude,
+                rawMagnitude,
+                effectContext,
+                location,
+                normal,
+                gameplayEffectLevel,
+                abilityLevel,
+                object,
+                matchedTagName,
+                originalTag);
     }
 
     /** Whether somebody gave it a place to play at. */
@@ -137,7 +186,7 @@ public record GameplayCueParameters(@ScriptProperty float normalizedMagnitude, @
         tag.putInt("level", gameplayEffectLevel);
         tag.putInt("abilityLevel", abilityLevel);
         if (targetAttachComponent != null) {
-            tag.putUUID("attach", targetAttachComponent.uuid());   // the same object has the same id on every copy
+            tag.putUUID("attach", targetAttachComponent.uuid()); // the same object has the same id on every copy
             // and on an entity, which of its mounts: one prefab mounted twice has the same ids in both
             CompoundTag at = NetObjects.write(targetAttachComponent);
             if (at != null) {
@@ -152,17 +201,25 @@ public record GameplayCueParameters(@ScriptProperty float normalizedMagnitude, @
      *             one, it is found where it was sent from
      */
     public static GameplayCueParameters read(CompoundTag tag, @Nullable Level level, @Nullable ESObject body) {
-        EffectContext context = level == null ? EffectContext.NONE
-                : GameplayEventWire.readContext(tag.getCompound("context"), level);
+        EffectContext context =
+                level == null ? EffectContext.NONE : GameplayEventWire.readContext(tag.getCompound("context"), level);
         ESObject attach;
         if (tag.contains("attachAt", Tag.TAG_COMPOUND)) {
             attach = NetObjects.read(tag.getCompound("attachAt"), level) instanceof ESObject found ? found : null;
         } else {
             attach = body != null && tag.hasUUID("attach") ? body.root().findByUuid(tag.getUUID("attach")) : null;
         }
-        return new GameplayCueParameters(tag.getFloat("normalized"), tag.getFloat("raw"), context,
-                vector(tag, "location"), vector(tag, "normal"), tag.getInt("level"), tag.getInt("abilityLevel"),
-                attach, null, null);
+        return new GameplayCueParameters(
+                tag.getFloat("normalized"),
+                tag.getFloat("raw"),
+                context,
+                vector(tag, "location"),
+                vector(tag, "normal"),
+                tag.getInt("level"),
+                tag.getInt("abilityLevel"),
+                attach,
+                null,
+                null);
     }
 
     private static ListTag vector(Vector3dc value) {

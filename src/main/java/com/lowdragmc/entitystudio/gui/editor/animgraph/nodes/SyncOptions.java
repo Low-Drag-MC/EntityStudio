@@ -5,7 +5,6 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.ChoiceOptions;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
-
 import java.util.List;
 
 /**
@@ -17,19 +16,21 @@ import java.util.List;
  */
 public final class SyncOptions {
 
-    private static final List<String> ROLES =
-            List.of(SyncRole.CAN_BE_LEADER.name(), SyncRole.ALWAYS_FOLLOWER.name());
+    private static final List<String> ROLES = List.of(SyncRole.CAN_BE_LEADER.name(), SyncRole.ALWAYS_FOLLOWER.name());
 
-    private SyncOptions() {
-    }
+    private SyncOptions() {}
 
     public static void define(IOptionDefinitionContext context) {
         // blank = not in a group; players naming the same group share one normalized phase
-        context.addOption("syncGroup", TypeHandles.STRING).withDefaultValue("")
-                .showInInspectorOnly().build();
-        context.addOption("syncRole", TypeHandles.STRING).withDefaultValue(SyncRole.CAN_BE_LEADER.name())
+        context.addOption("syncGroup", TypeHandles.STRING)
+                .withDefaultValue("")
+                .showInInspectorOnly()
+                .build();
+        context.addOption("syncRole", TypeHandles.STRING)
+                .withDefaultValue(SyncRole.CAN_BE_LEADER.name())
                 .withConfigurable((value, type) -> ChoiceOptions.build(value, () -> ROLES, SyncOptions::roleLabel))
-                .showInInspectorOnly().build();
+                .showInInspectorOnly()
+                .build();
     }
 
     /**

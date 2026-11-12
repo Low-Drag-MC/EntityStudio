@@ -86,8 +86,8 @@ public final class AnimPhysLimits {
      * <p>{@code bodyA} may be null, in which case {@code pointA} is a fixed point in simulation
      * space — that is how the top of a chain is pinned to the bone that animates it.
      */
-    public void positionNailed(float deltaTime, @Nullable AnimPhysBody bodyA, Vector3f pointA,
-                               AnimPhysBody bodyB, Vector3f pointB) {
+    public void positionNailed(
+            float deltaTime, @Nullable AnimPhysBody bodyA, Vector3f pointA, AnimPhysBody bodyB, Vector3f pointB) {
         if (bodyA != null) {
             bodyA.toSimSpace(pointA, scratch);
         } else {
@@ -125,8 +125,14 @@ public final class AnimPhysLimits {
      * @param jointBias      how hard a zero-angle limit pulls back — Unreal's
      *                       {@code JointBiasFactor}, 0.3
      */
-    public void coneAngle(float deltaTime, @Nullable AnimPhysBody bodyA, Vector3f normalA,
-                          AnimPhysBody bodyB, Vector3f normalB, float limitDegrees, float jointBias) {
+    public void coneAngle(
+            float deltaTime,
+            @Nullable AnimPhysBody bodyA,
+            Vector3f normalA,
+            AnimPhysBody bodyB,
+            Vector3f normalB,
+            float limitDegrees,
+            float jointBias) {
         if (bodyA != null) {
             bodyA.orientation.transform(normalA, scratch);
         } else {
@@ -136,7 +142,7 @@ public final class AnimPhysLimits {
         // the axis the two directions have opened out around
         scratchB.cross(scratch, scratchAxis);
         if (scratchAxis.lengthSquared() < 1.0E-12f) {
-            return;   // perfectly aligned or perfectly opposed: no axis to push about
+            return; // perfectly aligned or perfectly opposed: no axis to push about
         }
         scratchAxis.normalize();
         boolean zeroLimit = limitDegrees == 0f;
@@ -146,8 +152,7 @@ public final class AnimPhysLimits {
         float bodyAngle = (float) Math.acos(Math.max(0f, cosine));
         float delta = bodyAngle - (float) Math.toRadians(limitDegrees);
         float spin = zeroLimit ? jointBias : delta / deltaTime;
-        nextAngular().set(bodyA, bodyB, scratchAxis, spin,
-                limitDegrees > 0f ? 0f : -Float.MAX_VALUE, Float.MAX_VALUE);
+        nextAngular().set(bodyA, bodyB, scratchAxis, spin, limitDegrees > 0f ? 0f : -Float.MAX_VALUE, Float.MAX_VALUE);
     }
 
     /**
@@ -177,7 +182,7 @@ public final class AnimPhysLimits {
         body.position.sub(centre, scratch);
         float distance = scratch.length();
         if (distance < 1.0E-6f) {
-            return;   // at the centre of the sphere it is trivially inside
+            return; // at the centre of the sphere it is trivially inside
         }
         scratch.div(distance);
         float toLimit = distance - radius + body.collisionRadius;
@@ -210,8 +215,15 @@ public final class AnimPhysLimits {
      *
      * @param axis the direction, in simulation space
      */
-    public void alongDirection(float deltaTime, @Nullable AnimPhysBody bodyA, Vector3f pointA,
-                               AnimPhysBody bodyB, Vector3f pointB, Vector3f axis, float min, float max) {
+    public void alongDirection(
+            float deltaTime,
+            @Nullable AnimPhysBody bodyA,
+            Vector3f pointA,
+            AnimPhysBody bodyB,
+            Vector3f pointB,
+            Vector3f axis,
+            float min,
+            float max) {
         if (bodyA != null) {
             bodyA.toSimSpace(pointA, scratch);
         } else {
@@ -245,15 +257,20 @@ public final class AnimPhysLimits {
      * @param frame0     the joint's reference frame in simulation space — the animated bone
      * @param minDegrees per-axis lower bounds, in the bone's own axes; equal to max locks an axis
      */
-    public void angularRange(float deltaTime, Quaternionf frame0, AnimPhysBody bodyB,
-                             AnimPhysTwistAxis twistAxis, Vector3f minDegrees, Vector3f maxDegrees,
-                             float jointBias) {
+    public void angularRange(
+            float deltaTime,
+            Quaternionf frame0,
+            AnimPhysBody bodyB,
+            AnimPhysTwistAxis twistAxis,
+            Vector3f minDegrees,
+            Vector3f maxDegrees,
+            float jointBias) {
         // Rotation0to1 = frame0⁻¹ · frame1
         scratchQA.set(frame0).conjugate().mul(bodyB.orientation);
         twistAxis.unit(scratchC);
-        scratchQA.transform(scratchC, scratchB);              // the twist axis as body B has turned it
-        scratchQB.rotationTo(scratchC, scratchB);             // swing: the shortest turn that explains it
-        scratchQC.set(scratchQB).conjugate().mul(scratchQA);  // twist: what is left
+        scratchQA.transform(scratchC, scratchB); // the twist axis as body B has turned it
+        scratchQB.rotationTo(scratchC, scratchB); // swing: the shortest turn that explains it
+        scratchQC.set(scratchQB).conjugate().mul(scratchQA); // twist: what is left
         if (scratchQB.w < 0f) {
             scratchQB.set(-scratchQB.x, -scratchQB.y, -scratchQB.z, -scratchQB.w);
         }
@@ -263,19 +280,40 @@ public final class AnimPhysLimits {
         float min0, max0, min1, max1, swing0, swing1, twist;
         switch (twistAxis) {
             case AxisX -> {
-                min0 = minDegrees.y; max0 = maxDegrees.y; min1 = minDegrees.z; max1 = maxDegrees.z;
-                swing0 = scratchQB.y; swing1 = scratchQB.z; twist = scratchQC.x;
-                axisOf(bodyB, 1, scratchAxis); axisOf(bodyB, 2, scratchD); axisOf(bodyB, 0, scratchC);
+                min0 = minDegrees.y;
+                max0 = maxDegrees.y;
+                min1 = minDegrees.z;
+                max1 = maxDegrees.z;
+                swing0 = scratchQB.y;
+                swing1 = scratchQB.z;
+                twist = scratchQC.x;
+                axisOf(bodyB, 1, scratchAxis);
+                axisOf(bodyB, 2, scratchD);
+                axisOf(bodyB, 0, scratchC);
             }
             case AxisY -> {
-                min0 = minDegrees.x; max0 = maxDegrees.x; min1 = minDegrees.z; max1 = maxDegrees.z;
-                swing0 = scratchQB.x; swing1 = scratchQB.z; twist = scratchQC.y;
-                axisOf(bodyB, 0, scratchAxis); axisOf(bodyB, 2, scratchD); axisOf(bodyB, 1, scratchC);
+                min0 = minDegrees.x;
+                max0 = maxDegrees.x;
+                min1 = minDegrees.z;
+                max1 = maxDegrees.z;
+                swing0 = scratchQB.x;
+                swing1 = scratchQB.z;
+                twist = scratchQC.y;
+                axisOf(bodyB, 0, scratchAxis);
+                axisOf(bodyB, 2, scratchD);
+                axisOf(bodyB, 1, scratchC);
             }
             default -> {
-                min0 = minDegrees.x; max0 = maxDegrees.x; min1 = minDegrees.y; max1 = maxDegrees.y;
-                swing0 = scratchQB.x; swing1 = scratchQB.y; twist = scratchQC.z;
-                axisOf(bodyB, 0, scratchAxis); axisOf(bodyB, 1, scratchD); axisOf(bodyB, 2, scratchC);
+                min0 = minDegrees.x;
+                max0 = maxDegrees.x;
+                min1 = minDegrees.y;
+                max1 = maxDegrees.y;
+                swing0 = scratchQB.x;
+                swing1 = scratchQB.y;
+                twist = scratchQC.z;
+                axisOf(bodyB, 0, scratchAxis);
+                axisOf(bodyB, 1, scratchD);
+                axisOf(bodyB, 2, scratchC);
             }
         }
         float rad0Min = (float) Math.toRadians(min0), rad0Max = (float) Math.toRadians(max0);

@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.core.animdynamics;
 
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 /**
  * <b>What a simulated chain looks like</b>, as line segments in the rig's own space — one builder, so
@@ -31,8 +30,7 @@ public final class ChainOutline {
     /** How many lines one body contributes: the twelve edges of its box, and the arm to its joint. */
     public static final int LINES_PER_BODY = 13;
 
-    private ChainOutline() {
-    }
+    private ChainOutline() {}
 
     /**
      * Every body of the chain, as {@code [x1,y1,z1,x2,y2,z2]} segments in the rig's space.
@@ -50,7 +48,7 @@ public final class ChainOutline {
             box(lines, body, simToModel);
             simToModel.transformPosition(centre.set(body.position));
             simToModel.transformPosition(chain.jointAnchor(i, joint));
-            lines.add(new float[]{centre.x, centre.y, centre.z, joint.x, joint.y, joint.z});
+            lines.add(new float[] {centre.x, centre.y, centre.z, joint.x, joint.y, joint.z});
         }
         return lines;
     }
@@ -72,7 +70,7 @@ public final class ChainOutline {
                 if ((corner & axis) == 0) {
                     Vector3f from = corners[corner];
                     Vector3f to = corners[corner | axis];
-                    lines.add(new float[]{from.x, from.y, from.z, to.x, to.y, to.z});
+                    lines.add(new float[] {from.x, from.y, from.z, to.x, to.y, to.z});
                 }
             }
         }

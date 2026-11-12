@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
 
 /** An edge packed into one long over a table of labels (doc 50 §5.16.3): what goes in comes out, at the limits too. */
 class NavRegionLinksTest {
@@ -48,7 +48,8 @@ class NavRegionLinksTest {
         int exact = 0;
         for (int e = links.start(0); e < links.end(0); e++) {
             int i = links.other(e);
-            assertTrue(NavRegionLinks.covers(links.need(e), links.all(e), links.any(e), need(i), all(i), any(i)),
+            assertTrue(
+                    NavRegionLinks.covers(links.need(e), links.all(e), links.any(e), need(i), all(i), any(i)),
                     "label " + i + " says no more than it did");
             if (links.need(e) == need(i) && links.all(e) == all(i) && links.any(e) == any(i)) {
                 exact++;

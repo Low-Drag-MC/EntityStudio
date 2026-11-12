@@ -2,9 +2,8 @@ package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionFallback;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A reference to a state</b> — Unreal's {@code FStateTreeStateLink} ({@code StateTreeTypes.h:1290-1340}): what a
@@ -26,8 +25,7 @@ public final class StateTreeStateLink {
     /** Compiled. */
     public SelectionFallback fallback = SelectionFallback.NONE;
 
-    public StateTreeStateLink() {
-    }
+    public StateTreeStateLink() {}
 
     public StateTreeStateLink(TransitionType linkType) {
         this.linkType = linkType;

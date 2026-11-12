@@ -14,21 +14,19 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
-
-import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 
 /**
  * <b>Colliders drawn in the world, under F3+B</b> — beside the box vanilla already draws.
@@ -69,8 +67,7 @@ import java.util.Map;
  */
 public final class ColliderOutlines {
 
-    private ColliderOutlines() {
-    }
+    private ColliderOutlines() {}
 
     private static final int HURT = 0x56C271;
     /**
@@ -81,6 +78,7 @@ public final class ColliderOutlines {
      * swinging through. The object type is the only thing that knows which is which.
      */
     private static final int ATTACK = 0xFFA53C;
+
     private static final int TRIGGER = 0x4FA3FF;
     private static final int BODY = 0xE0E0E0;
     private static final int WORLD = 0xA0784B;
@@ -88,6 +86,7 @@ public final class ColliderOutlines {
     private static final int FADED = 0x60000000;
     /** An attack window that is <b>open right now</b>: the volume being swept, this instant. */
     private static final int SWINGING = 0xFFFF3C3C;
+
     private static final int JUST_BEGAN = 0xFFFFFFFF;
     /** How long a begun overlap stays white: one tick is three frames at sixty, too short to notice. */
     private static final long FLASH_TICKS = 4;
@@ -137,13 +136,15 @@ public final class ColliderOutlines {
 
     /** This frame's outlines kept on the GPU — volumes and assets' bodies */
     private static final ModelPass.Queue KEPT = new ModelPass.Queue();
+
     private static final Matrix4f PLACED = new Matrix4f();
 
     /** A volume's outline by what it is drawn from: the kind and the numbers that kind reads */
     private record OutlineKey(EsShape.Kind kind, float radius, float halfHeight, float hx, float hy, float hz) {
         static OutlineKey of(EsShape shape) {
             return switch (shape.kind) {
-                case BOX -> new OutlineKey(shape.kind, 0, 0, shape.halfExtents.x, shape.halfExtents.y, shape.halfExtents.z);
+                case BOX ->
+                    new OutlineKey(shape.kind, 0, 0, shape.halfExtents.x, shape.halfExtents.y, shape.halfExtents.z);
                 case SPHERE -> new OutlineKey(shape.kind, shape.radius, 0, 0, 0, 0);
                 case CAPSULE -> new OutlineKey(shape.kind, shape.radius, shape.halfHeight, 0, 0, 0);
             };
@@ -152,6 +153,7 @@ public final class ColliderOutlines {
 
     /** Volumes' outlines on the GPU, white, in their own space; a growing body makes new ones, so it is bounded */
     private static final Map<OutlineKey, VertexBuffer> OUTLINES = new HashMap<>();
+
     private static final int OUTLINES_AT_MOST = 512;
 
     @Nullable
@@ -192,8 +194,8 @@ public final class ColliderOutlines {
         KEPT.clear();
     }
 
-    private static void drawOutlines(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Vec3 camera,
-                                     Minecraft minecraft) {
+    private static void drawOutlines(
+            PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Vec3 camera, Minecraft minecraft) {
         VertexConsumer buffer = bufferSource.getBuffer(ESRenderTypes.xrayLines());
         OutlineView view = OutlineView.current();
         if (view.colliders()) {
@@ -230,7 +232,8 @@ public final class ColliderOutlines {
         PhysicsBodyOutlines.drawHeldBack(buffer, poseStack.last().pose());
         if (view.animation()) {
             // where a montage is being bent toward, and what the feet are doing — the other half of "the pose is not
-            // what I authored", and the only place it can be seen on real ground (the editor's preview has a flat plane)
+            // what I authored", and the only place it can be seen on real ground (the editor's preview has a flat
+            // plane)
             WarpTargetOutlines.draw(poseStack, buffer, camera, minecraft);
             FootPlacementOutlines.draw(poseStack, buffer, camera, minecraft, FrameTime.partialTicks());
         }
@@ -275,8 +278,12 @@ public final class ColliderOutlines {
             window.eachVolume((shape, x, y, z, rotation) -> {
                 VertexBuffer mesh = outline(shape);
                 if (mesh != null) {
-                    KEPT.add(mesh, PLACED.set(pose).translate((float) (x - camera.x), (float) (y - camera.y),
-                            (float) (z - camera.z)).rotate(rotation), SWINGING);
+                    KEPT.add(
+                            mesh,
+                            PLACED.set(pose)
+                                    .translate((float) (x - camera.x), (float) (y - camera.y), (float) (z - camera.z))
+                                    .rotate(rotation),
+                            SWINGING);
                 }
             });
         }
@@ -286,7 +293,8 @@ public final class ColliderOutlines {
         // faded is the answer to "why did that go straight through" for a volume that is switched on.
         // ⚠️ Compared this way round: `now - began` overflows for a volume that never began one
         // (Long.MIN_VALUE), and every outline was white.
-        int colour = collider.overlapBeganAt() > now - FLASH_TICKS ? JUST_BEGAN
+        int colour = collider.overlapBeganAt() > now - FLASH_TICKS
+                ? JUST_BEGAN
                 : typeColour(collider.objectType()) | (collider.isInWorld() ? LIT : FADED);
         // ⚠️ Absolute minus camera, subtracted as doubles and narrowed once — the same rule the
         // collision world's origin follows, and for the same reason. Taking the relative position
@@ -299,8 +307,12 @@ public final class ColliderOutlines {
         // chain is scaled — which is the failure this whole drawing exists to catch.
         VertexBuffer mesh = outline(scaled(collider));
         if (mesh != null) {
-            KEPT.add(mesh, PLACED.set(poseStack.last().pose()).translate((float) (absolute.x - camera.x),
-                    (float) (absolute.y - camera.y), (float) (absolute.z - camera.z)).rotate(collider.drawnRotation()),
+            KEPT.add(
+                    mesh,
+                    PLACED.set(poseStack.last().pose())
+                            .translate((float) (absolute.x - camera.x), (float) (absolute.y - camera.y), (float)
+                                    (absolute.z - camera.z))
+                            .rotate(collider.drawnRotation()),
                     colour);
         }
     }
@@ -327,18 +339,14 @@ public final class ColliderOutlines {
     }
 
     /** One line, with the normal {@code RenderType.lines()} insists on. Shared with the chain view. */
-    static void segment(VertexConsumer buffer, Matrix4f pose, Vector3f a, Vector3f b,
-                        int colour) {
+    static void segment(VertexConsumer buffer, Matrix4f pose, Vector3f a, Vector3f b, int colour) {
         Vector3f direction = new Vector3f(b).sub(a);
         if (direction.lengthSquared() > 1.0E-9f) {
             direction.normalize();
         } else {
             direction.set(0f, 1f, 0f);
         }
-        buffer.addVertex(pose, a.x, a.y, a.z).setColor(colour)
-                .setNormal(direction.x, direction.y, direction.z);
-        buffer.addVertex(pose, b.x, b.y, b.z).setColor(colour)
-                .setNormal(direction.x, direction.y, direction.z);
+        buffer.addVertex(pose, a.x, a.y, a.z).setColor(colour).setNormal(direction.x, direction.y, direction.z);
+        buffer.addVertex(pose, b.x, b.y, b.z).setColor(colour).setNormal(direction.x, direction.y, direction.z);
     }
-
 }

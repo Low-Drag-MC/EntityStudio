@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.physics;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
+import java.util.List;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /** <b>Physics shapes as triangles</b>: every face outward and lit by a normal on its side, the solid as big as the shape. */
 class ShapeTessellationTest {
@@ -18,7 +17,9 @@ class ShapeTessellationTest {
                 PhysicsShape.sphere(0.4f).at(0.1f, 0.2f, 0.3f),
                 PhysicsShape.capsule(0.2f, 0.5f).at(-0.1f, 0, 0.2f).turned(turn),
                 PhysicsShape.box(0.3f, 0.1f, 0.6f).at(0, 1, 0).turned(turn),
-                PhysicsShape.convex(new float[]{0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1}, new int[]{0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3})
+                PhysicsShape.convex(
+                                new float[] {0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1},
+                                new int[] {0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3})
                         .at(0.5f, 0, 0));
     }
 
@@ -39,7 +40,8 @@ class ShapeTessellationTest {
                     continue; // a pole's sliver
                 }
                 Vector3f centroid = a.add(b, new Vector3f()).add(c).div(3);
-                assertTrue(face.dot(centroid.sub(middle, new Vector3f())) > 0, shape + " triangle " + t / 3 + " faces in");
+                assertTrue(
+                        face.dot(centroid.sub(middle, new Vector3f())) > 0, shape + " triangle " + t / 3 + " faces in");
                 for (int k = 0; k < 3; k++) {
                     Vector3f normal = new Vector3f(n[3 * (t + k)], n[3 * (t + k) + 1], n[3 * (t + k) + 2]);
                     assertEquals(1, normal.length(), 1e-4f);

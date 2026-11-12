@@ -17,6 +17,7 @@ public record NavAreaName(String id) {
 
     /** No area. */
     public static final NavAreaName NONE = new NavAreaName("");
+
     public static final Codec<NavAreaName> CODEC = Codec.STRING.xmap(NavAreaName::of, NavAreaName::id);
 
     public NavAreaName {

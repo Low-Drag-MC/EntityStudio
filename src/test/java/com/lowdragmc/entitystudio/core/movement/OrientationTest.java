@@ -1,14 +1,14 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>Angles have to survive a trip through a quaternion.</b>
@@ -37,17 +37,17 @@ class OrientationTest {
     @ParameterizedTest
     @DisplayName("every combination comes back as itself")
     @CsvSource({
-            "0, 0, 0",
-            "90, 0, 0",
-            "-90, 0, 0",
-            "179, 0, 0",
-            "0, 45, 0",
-            "0, -45, 0",
-            "0, 0, 30",
-            "0, 0, -30",
-            "45, 20, 10",
-            "-120, -35, 60",
-            "170, 80, -170",
+        "0, 0, 0",
+        "90, 0, 0",
+        "-90, 0, 0",
+        "179, 0, 0",
+        "0, 45, 0",
+        "0, -45, 0",
+        "0, 0, 30",
+        "0, 0, -30",
+        "45, 20, 10",
+        "-120, -35, 60",
+        "170, 80, -170",
     })
     void anglesSurviveTheRoundTrip(float yaw, float pitch, float roll) {
         Vector3f back = roundTrip(yaw, pitch, roll);
@@ -83,7 +83,8 @@ class OrientationTest {
         Vector3f back = roundTrip(0f, 90f, 0f);
 
         assertAngle(90f, back.y, "pitch");
-        assertTrue(Float.isFinite(back.x) && Float.isFinite(back.z),
+        assertTrue(
+                Float.isFinite(back.x) && Float.isFinite(back.z),
                 "yaw and roll must be numbers even where they describe the same turn: " + back);
         // and the direction it names is the one that went in
         Vector3f forward = Orientation.forward(back.x, back.y, new Vector3f());

@@ -10,8 +10,7 @@ import net.minecraft.resources.ResourceLocation;
  */
 public final class ESEditorActions {
 
-    private ESEditorActions() {
-    }
+    private ESEditorActions() {}
 
     private static ResourceLocation id(String path) {
         return ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, path);

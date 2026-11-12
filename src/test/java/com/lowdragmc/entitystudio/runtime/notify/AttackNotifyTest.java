@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.notify;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
@@ -12,19 +17,13 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.asset.NotifyCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link AttackNotify} as an asset: registered under its id, every setting round-trips through the
@@ -68,7 +67,9 @@ class AttackNotifyTest {
         assertTrue(notify.rules().lineOfSight, "a wall stops a blade unless the author says otherwise");
         assertEquals(EsShape.Kind.BOX, notify.shape().shape.kind);
         assertEquals(0.5f, notify.shape().shape.halfExtents.x);
-        assertEquals(CollisionProfiles.ATTACK_VOLUME, notify.shape().profile.id(),
+        assertEquals(
+                CollisionProfiles.ATTACK_VOLUME,
+                notify.shape().profile.id(),
                 "a shape is a blade: dark until lit, seen by shields while it is");
         assertTrue(notify.actions().save().isEmpty(), "a hit that only its listeners answer");
         assertFalse(notify.actions().whenBlocked, "a blocked blow does nothing but tell both sides");
@@ -81,12 +82,17 @@ class AttackNotifyTest {
      */
     @Test
     void aWindowSavedWithATargetChannelOpensAsTheObjectTypesItMeant() {
-        assertEquals(List.of(CollisionChannels.HURT_ID), legacy(CollisionChannels.HURT_ID, false),
+        assertEquals(
+                List.of(CollisionChannels.HURT_ID),
+                legacy(CollisionChannels.HURT_ID, false),
                 "plain bodies off: the target's type alone");
-        assertTrue(legacy(CollisionChannels.HURT_ID, true).isEmpty(),
+        assertTrue(
+                legacy(CollisionChannels.HURT_ID, true).isEmpty(),
                 "the usual target with plain bodies on: whoever answers the attack, which is the default");
-        assertEquals(List.of(CollisionChannels.TRIGGER_ID, CollisionChannels.BODY_ID),
-                legacy(CollisionChannels.TRIGGER_ID, true), "an unusual target keeps the bodies it used to hit");
+        assertEquals(
+                List.of(CollisionChannels.TRIGGER_ID, CollisionChannels.BODY_ID),
+                legacy(CollisionChannels.TRIGGER_ID, true),
+                "an unusual target keeps the bodies it used to hit");
     }
 
     private static List<String> legacy(String targetChannel, boolean hitPlainBodies) {
@@ -192,15 +198,17 @@ class AttackNotifyTest {
         notify.rules().hitVehicle = true;
         notify.rules().hitAllies = true;
         notify.rules().lineOfSight = false;
-        notify.actions().effect("estest:strike").effect("estest:ignite")
+        notify.actions()
+                .effect("estest:strike")
+                .effect("estest:ignite")
                 .setByCaller(DAMAGE, 12f)
                 .attackTag(HEAVY)
                 .eventToInstigator(GameplayTag.of("event.hit.landed"))
                 .eventToTarget(GameplayTag.of("event.hit.taken"))
                 .whenBlocked(true);
 
-        NotifyEvent back = NotifyCodec.read(NotifyCodec.write(NotifyEvent.state(3, 0.2f, 0.3f, 1, notify)),
-                NotifySource.MONTAGE);
+        NotifyEvent back =
+                NotifyCodec.read(NotifyCodec.write(NotifyEvent.state(3, 0.2f, 0.3f, 1, notify)), NotifySource.MONTAGE);
 
         assertEquals(AttackNotify.TYPE, back.type());
         AttackNotify read = (AttackNotify) back.instance();
@@ -281,13 +289,15 @@ class AttackNotifyTest {
             assertEquals(before, notify.scale(), kind + ": reading a scale and writing it back resized it");
 
             notify.setScale(new Vector3f(0f, 0f, 0f));
-            assertTrue(shape.boundingRadius() > 0f,
+            assertTrue(
+                    shape.boundingRadius() > 0f,
                     kind + ": dragged to the centre it became a volume that cannot be hit");
             // ⚠️ Compared as a float, because that is what the fields are: the range is declared in
             // doubles for the annotation, and (float) 0.01 is a hair below 0.01
             float min = (float) EsShape.MIN_RADIUS;
             assertTrue(shape.radius >= min, kind + ": a radius below its own minimum, " + shape.radius);
-            assertTrue(shape.halfExtents.minComponent() >= min,
+            assertTrue(
+                    shape.halfExtents.minComponent() >= min,
                     kind + ": a box half extent below the minimum, " + shape.halfExtents);
             // ⚠️ A capsule's half height may be zero — that one is a sphere, and its radius is still
             // holding it open. Only the sign is refused.
@@ -296,8 +306,7 @@ class AttackNotifyTest {
             notify.setScale(new Vector3f(500f, -500f, 500f));
             assertTrue(shape.radius <= EsShape.MAX_SIZE, kind + ": radius past the maximum");
             assertTrue(shape.halfHeight <= EsShape.MAX_SIZE, kind + ": half height past the maximum");
-            assertTrue(shape.halfExtents.maxComponent() <= EsShape.MAX_SIZE,
-                    kind + ": half extents past the maximum");
+            assertTrue(shape.halfExtents.maxComponent() <= EsShape.MAX_SIZE, kind + ": half extents past the maximum");
         }
     }
 

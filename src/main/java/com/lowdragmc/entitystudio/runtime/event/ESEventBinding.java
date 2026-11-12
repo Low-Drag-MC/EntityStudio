@@ -2,12 +2,11 @@ package com.lowdragmc.entitystudio.runtime.event;
 
 import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>An event heard, from Java, on whatever a script on an object would hear it on</b> — what
@@ -39,8 +38,7 @@ import java.util.function.Consumer;
  */
 public final class ESEventBinding<P> implements Subscription {
 
-    private record Bound(Object source, Subscription subscription) {
-    }
+    private record Bound(Object source, Subscription subscription) {}
 
     private final ESEvent<?, P> event;
     private final ESObject listener;
@@ -48,12 +46,18 @@ public final class ESEventBinding<P> implements Subscription {
     private final Map<String, String> filterValues;
     private final Consumer<? super P> handler;
     private final List<Bound> bound = new ArrayList<>(1);
+
     @Nullable
     private Object memo;
+
     private boolean closed;
 
-    ESEventBinding(ESEvent<?, P> event, ESObject listener, String objectName, Map<String, String> filterValues,
-                   Consumer<? super P> handler) {
+    ESEventBinding(
+            ESEvent<?, P> event,
+            ESObject listener,
+            String objectName,
+            Map<String, String> filterValues,
+            Consumer<? super P> handler) {
         this.event = event;
         this.listener = listener;
         this.objectName = objectName == null ? "" : objectName;

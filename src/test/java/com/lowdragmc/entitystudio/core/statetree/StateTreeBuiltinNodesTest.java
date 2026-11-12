@@ -1,5 +1,12 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareDistance;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareEnum;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareName;
@@ -16,19 +23,11 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
+import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.function.Consumer;
-
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>Unreal's built-in nodes that need no world</b>, run in a tree — ours, against doc 52 research {@code ue-builtin-nodes.md}
@@ -113,7 +112,8 @@ class StateTreeBuiltinNodesTest extends StateTreeTestBase {
             exec.start();
             // a wait of exactly 0 (one draw in 2^24) would ask for every frame; a negative one always would
             StateTreeScheduledTick next = exec.getNextScheduledTick();
-            assertTrue(next.hasCustomTickRate() && next.tickRate() > 0f && next.tickRate() <= 2.5f,
+            assertTrue(
+                    next.hasCustomTickRate() && next.tickRate() > 0f && next.tickRate() <= 2.5f,
                     "deviation past the duration starts at 0, not below: " + next);
         }
     }
@@ -134,8 +134,12 @@ class StateTreeBuiltinNodesTest extends StateTreeTestBase {
      * Root ⟨param Left⟩ → A ⟨enter: the condition, its {@code leftPath} bound to the parameter when given⟩, B.
      * Whether A was selected, i.e. the condition held.
      */
-    private static <D> boolean holds(StateTreeConditionBase condition, @Nullable Class<?> leftType, @Nullable Object left,
-                                     @Nullable String leftPath, Consumer<D> setUp) {
+    private static <D> boolean holds(
+            StateTreeConditionBase condition,
+            @Nullable Class<?> leftType,
+            @Nullable Object left,
+            @Nullable String leftPath,
+            Consumer<D> setUp) {
         StateTreeEditorData data = newEditorData();
         StateTreeEditorState root = data.addSubTree("Root");
         StateTreeEditorState a = root.addChildState("A");
@@ -145,7 +149,8 @@ class StateTreeBuiltinNodesTest extends StateTreeTestBase {
         if (leftPath != null) {
             data.rootParameters.add("Left", leftType);
             data.rootParameters.set("Left", left);
-            data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Left"),
+            data.addPropertyBinding(
+                    PropertyBindingPath.parse(data.rootParametersId, "Left"),
                     PropertyBindingPath.parse(node.id, leftPath));
         }
         root.addChildState("B").addTask(new StandNoTick("TaskB"));
@@ -158,15 +163,38 @@ class StateTreeBuiltinNodesTest extends StateTreeTestBase {
 
     @Test
     void anEnumCompareBindsAnyEnumAndComparesTheConstant() {
-        assertTrue(holds(new CompareEnum(), Mode.class, Mode.SECOND, "left",
-                (CompareEnum.Data d) -> d.right = StateTreeAnyEnum.of(Mode.SECOND)), "the same constant");
-        assertFalse(holds(new CompareEnum(), Mode.class, Mode.FIRST, "left",
-                (CompareEnum.Data d) -> d.right = StateTreeAnyEnum.of(Mode.SECOND)), "another constant");
-        assertFalse(holds(new CompareEnum(), Mode.class, Mode.FIRST, "left",
-                (CompareEnum.Data d) -> d.right = StateTreeAnyEnum.of(Other.FIRST)),
+        assertTrue(
+                holds(
+                        new CompareEnum(),
+                        Mode.class,
+                        Mode.SECOND,
+                        "left",
+                        (CompareEnum.Data d) -> d.right = StateTreeAnyEnum.of(Mode.SECOND)),
+                "the same constant");
+        assertFalse(
+                holds(
+                        new CompareEnum(),
+                        Mode.class,
+                        Mode.FIRST,
+                        "left",
+                        (CompareEnum.Data d) -> d.right = StateTreeAnyEnum.of(Mode.SECOND)),
+                "another constant");
+        assertFalse(
+                holds(
+                        new CompareEnum(),
+                        Mode.class,
+                        Mode.FIRST,
+                        "left",
+                        (CompareEnum.Data d) -> d.right = StateTreeAnyEnum.of(Other.FIRST)),
                 "the same position in another enum is not the same — Unreal compares the enum too");
-        assertFalse(holds(new CompareEnum(true), Mode.class, Mode.SECOND, "left",
-                (CompareEnum.Data d) -> d.right = StateTreeAnyEnum.of(Mode.SECOND)), "inverted");
+        assertFalse(
+                holds(
+                        new CompareEnum(true),
+                        Mode.class,
+                        Mode.SECOND,
+                        "left",
+                        (CompareEnum.Data d) -> d.right = StateTreeAnyEnum.of(Mode.SECOND)),
+                "inverted");
     }
 
     @Test
@@ -211,20 +239,28 @@ class StateTreeBuiltinNodesTest extends StateTreeTestBase {
             d.distance = 5;
         };
         assertTrue(holds(new CompareDistance(ComparisonOperator.EQUAL, false), Vec3.class, origin, "source", at));
-        assertTrue(holds(new CompareDistance(ComparisonOperator.LESS_OR_EQUAL, false), Vec3.class, origin, "source", at));
+        assertTrue(
+                holds(new CompareDistance(ComparisonOperator.LESS_OR_EQUAL, false), Vec3.class, origin, "source", at));
         assertFalse(holds(new CompareDistance(ComparisonOperator.LESS, false), Vec3.class, origin, "source", at));
         assertFalse(holds(new CompareDistance(ComparisonOperator.EQUAL, true), Vec3.class, origin, "source", at));
-        assertTrue(holds(new CompareDistance(ComparisonOperator.EQUAL, false), Vec3.class, origin, "source",
-                (CompareDistance.Data d) -> {
-                    d.target = origin.add(3, 4, 0);
-                    d.distance = -5;
-                }), "squared, a negative distance counts as its size");
+        assertTrue(
+                holds(
+                        new CompareDistance(ComparisonOperator.EQUAL, false),
+                        Vec3.class,
+                        origin,
+                        "source",
+                        (CompareDistance.Data d) -> {
+                            d.target = origin.add(3, 4, 0);
+                            d.distance = -5;
+                        }),
+                "squared, a negative distance counts as its size");
     }
 
     @Test
     void aNameCompareMindsNoCaseAndTakesNothingForNone() {
         assertTrue(holds(new CompareName(), String.class, "Guard", "left", (CompareName.Data d) -> d.right = "gUARD"));
-        assertFalse(holds(new CompareName(), String.class, "Guard", "left", (CompareName.Data d) -> d.right = "Guards"));
+        assertFalse(
+                holds(new CompareName(), String.class, "Guard", "left", (CompareName.Data d) -> d.right = "Guards"));
         assertTrue(holds(new CompareName(), String.class, "", "left", (CompareName.Data d) -> d.right = "None"));
         assertFalse(holds(new CompareName(true), String.class, "a", "left", (CompareName.Data d) -> d.right = "A"));
     }
@@ -243,40 +279,68 @@ class StateTreeBuiltinNodesTest extends StateTreeTestBase {
     @Test
     void matchesTagMatchesItsParentsUnlessExact() {
         Consumer<MatchesTag.Data> parent = d -> d.right = PARENT;
-        assertTrue(holds(matchesTag(false, false), GameplayTag.class, CHILD, "left", parent), "a child matches its parent");
+        assertTrue(
+                holds(matchesTag(false, false), GameplayTag.class, CHILD, "left", parent),
+                "a child matches its parent");
         assertFalse(holds(matchesTag(true, false), GameplayTag.class, CHILD, "left", parent), "exactly: not");
-        assertFalse(holds(matchesTag(false, false), GameplayTag.class, PARENT, "left",
-                (MatchesTag.Data d) -> d.right = CHILD), "a parent does not match its child");
+        assertFalse(
+                holds(
+                        matchesTag(false, false),
+                        GameplayTag.class,
+                        PARENT,
+                        "left",
+                        (MatchesTag.Data d) -> d.right = CHILD),
+                "a parent does not match its child");
         assertFalse(holds(matchesTag(false, true), GameplayTag.class, CHILD, "left", parent), "inverted");
-        assertTrue(holds(matchesTag(true, false), GameplayTag.class, CHILD, "left",
-                (MatchesTag.Data d) -> d.right = CHILD), "exactly: the tag itself");
-        assertFalse(holds(matchesTag(false, false), GameplayTag.class, CHILD, "left",
-                (MatchesTag.Data d) -> d.right = OTHER), "a sibling does not match");
+        assertTrue(
+                holds(
+                        matchesTag(true, false),
+                        GameplayTag.class,
+                        CHILD,
+                        "left",
+                        (MatchesTag.Data d) -> d.right = CHILD),
+                "exactly: the tag itself");
+        assertFalse(
+                holds(
+                        matchesTag(false, false),
+                        GameplayTag.class,
+                        CHILD,
+                        "left",
+                        (MatchesTag.Data d) -> d.right = OTHER),
+                "a sibling does not match");
     }
 
     @Test
     void hasTagNeedsNoBindingAndLooksAtParents() {
         HasTag hasTag = new HasTag();
-        assertTrue(holds(hasTag, null, null, null, (HasTag.Data d) -> {
-            d.tagContainer = GameplayTagContainer.of(CHILD);
-            d.tag = PARENT;
-        }), "the container is a Parameter: no binding, and a child's parent is in it");
+        assertTrue(
+                holds(hasTag, null, null, null, (HasTag.Data d) -> {
+                    d.tagContainer = GameplayTagContainer.of(CHILD);
+                    d.tag = PARENT;
+                }),
+                "the container is a Parameter: no binding, and a child's parent is in it");
         HasTag exact = new HasTag();
         exact.exactMatch = true;
-        assertFalse(holds(exact, null, null, null, (HasTag.Data d) -> {
-            d.tagContainer = GameplayTagContainer.of(CHILD);
-            d.tag = PARENT;
-        }), "exactly: not");
+        assertFalse(
+                holds(exact, null, null, null, (HasTag.Data d) -> {
+                    d.tagContainer = GameplayTagContainer.of(CHILD);
+                    d.tag = PARENT;
+                }),
+                "exactly: not");
         HasTag exactItself = new HasTag();
         exactItself.exactMatch = true;
-        assertTrue(holds(exactItself, null, null, null, (HasTag.Data d) -> {
-            d.tagContainer = GameplayTagContainer.of(CHILD);
-            d.tag = CHILD;
-        }), "exactly: the tag itself is in it");
-        assertFalse(holds(new HasTag(), null, null, null, (HasTag.Data d) -> {
-            d.tagContainer = GameplayTagContainer.of(CHILD);
-            d.tag = OTHER;
-        }), "a tag not in it, nor above one in it");
+        assertTrue(
+                holds(exactItself, null, null, null, (HasTag.Data d) -> {
+                    d.tagContainer = GameplayTagContainer.of(CHILD);
+                    d.tag = CHILD;
+                }),
+                "exactly: the tag itself is in it");
+        assertFalse(
+                holds(new HasTag(), null, null, null, (HasTag.Data d) -> {
+                    d.tagContainer = GameplayTagContainer.of(CHILD);
+                    d.tag = OTHER;
+                }),
+                "a tag not in it, nor above one in it");
     }
 
     private static HasTags hasTags(ContainerMatchType type, boolean exact) {
@@ -289,24 +353,71 @@ class StateTreeBuiltinNodesTest extends StateTreeTestBase {
     @Test
     void hasTagsMatchesAnyOrAllAndAnEmptyOtherContainerDecidesByItself() {
         GameplayTagContainer held = GameplayTagContainer.of(CHILD);
-        assertTrue(holds(hasTags(ContainerMatchType.ANY, false), GameplayTagContainer.class, held, "tagContainer",
-                (HasTags.Data d) -> d.otherContainer = GameplayTagContainer.of(PARENT, OTHER)), "any: the parent");
-        assertFalse(holds(hasTags(ContainerMatchType.ALL, false), GameplayTagContainer.class, held, "tagContainer",
-                (HasTags.Data d) -> d.otherContainer = GameplayTagContainer.of(PARENT, OTHER)), "all: not Other");
-        assertFalse(holds(hasTags(ContainerMatchType.ANY, true), GameplayTagContainer.class, held, "tagContainer",
-                (HasTags.Data d) -> d.otherContainer = GameplayTagContainer.of(PARENT)), "exactly: the parent is not held");
-        assertFalse(holds(hasTags(ContainerMatchType.ANY, false), GameplayTagContainer.class, held, "tagContainer",
-                (HasTags.Data d) -> d.otherContainer = new GameplayTagContainer()), "any of nothing: false");
-        assertTrue(holds(hasTags(ContainerMatchType.ALL, false), GameplayTagContainer.class, held, "tagContainer",
-                (HasTags.Data d) -> d.otherContainer = new GameplayTagContainer()), "all of nothing: true");
+        assertTrue(
+                holds(
+                        hasTags(ContainerMatchType.ANY, false),
+                        GameplayTagContainer.class,
+                        held,
+                        "tagContainer",
+                        (HasTags.Data d) -> d.otherContainer = GameplayTagContainer.of(PARENT, OTHER)),
+                "any: the parent");
+        assertFalse(
+                holds(
+                        hasTags(ContainerMatchType.ALL, false),
+                        GameplayTagContainer.class,
+                        held,
+                        "tagContainer",
+                        (HasTags.Data d) -> d.otherContainer = GameplayTagContainer.of(PARENT, OTHER)),
+                "all: not Other");
+        assertFalse(
+                holds(
+                        hasTags(ContainerMatchType.ANY, true),
+                        GameplayTagContainer.class,
+                        held,
+                        "tagContainer",
+                        (HasTags.Data d) -> d.otherContainer = GameplayTagContainer.of(PARENT)),
+                "exactly: the parent is not held");
+        assertFalse(
+                holds(
+                        hasTags(ContainerMatchType.ANY, false),
+                        GameplayTagContainer.class,
+                        held,
+                        "tagContainer",
+                        (HasTags.Data d) -> d.otherContainer = new GameplayTagContainer()),
+                "any of nothing: false");
+        assertTrue(
+                holds(
+                        hasTags(ContainerMatchType.ALL, false),
+                        GameplayTagContainer.class,
+                        held,
+                        "tagContainer",
+                        (HasTags.Data d) -> d.otherContainer = new GameplayTagContainer()),
+                "all of nothing: true");
         // exactly, with one of the two held: any holds, all does not — the two exact checks told apart
-        assertTrue(holds(hasTags(ContainerMatchType.ANY, true), GameplayTagContainer.class, held, "tagContainer",
-                (HasTags.Data d) -> d.otherContainer = GameplayTagContainer.of(CHILD, OTHER)), "any exactly: Child");
-        assertFalse(holds(hasTags(ContainerMatchType.ALL, true), GameplayTagContainer.class, held, "tagContainer",
-                (HasTags.Data d) -> d.otherContainer = GameplayTagContainer.of(CHILD, OTHER)), "all exactly: not Other");
-        assertTrue(holds(hasTags(ContainerMatchType.ALL, true), GameplayTagContainer.class,
-                GameplayTagContainer.of(CHILD, OTHER), "tagContainer",
-                (HasTags.Data d) -> d.otherContainer = GameplayTagContainer.of(CHILD, OTHER)), "all exactly: both held");
+        assertTrue(
+                holds(
+                        hasTags(ContainerMatchType.ANY, true),
+                        GameplayTagContainer.class,
+                        held,
+                        "tagContainer",
+                        (HasTags.Data d) -> d.otherContainer = GameplayTagContainer.of(CHILD, OTHER)),
+                "any exactly: Child");
+        assertFalse(
+                holds(
+                        hasTags(ContainerMatchType.ALL, true),
+                        GameplayTagContainer.class,
+                        held,
+                        "tagContainer",
+                        (HasTags.Data d) -> d.otherContainer = GameplayTagContainer.of(CHILD, OTHER)),
+                "all exactly: not Other");
+        assertTrue(
+                holds(
+                        hasTags(ContainerMatchType.ALL, true),
+                        GameplayTagContainer.class,
+                        GameplayTagContainer.of(CHILD, OTHER),
+                        "tagContainer",
+                        (HasTags.Data d) -> d.otherContainer = GameplayTagContainer.of(CHILD, OTHER)),
+                "all exactly: both held");
     }
 
     @Test
@@ -314,18 +425,20 @@ class StateTreeBuiltinNodesTest extends StateTreeTestBase {
         GameplayTagContainer held = GameplayTagContainer.of(CHILD);
         MatchesQuery query = new MatchesQuery();
         query.tagQuery = GameplayTagQuery.matchingAny(GameplayTagContainer.of(PARENT));
-        assertTrue(holds(query, GameplayTagContainer.class, held, "tagContainer", (MatchesQuery.Data d) -> {
-        }));
+        assertTrue(holds(query, GameplayTagContainer.class, held, "tagContainer", (MatchesQuery.Data d) -> {}));
         MatchesQuery other = new MatchesQuery();
         other.tagQuery = GameplayTagQuery.matchingAny(GameplayTagContainer.of(OTHER));
-        assertFalse(holds(other, GameplayTagContainer.class, held, "tagContainer", (MatchesQuery.Data d) -> {
-        }), "a query the container does not satisfy");
+        assertFalse(
+                holds(other, GameplayTagContainer.class, held, "tagContainer", (MatchesQuery.Data d) -> {}),
+                "a query the container does not satisfy");
         MatchesQuery empty = new MatchesQuery();
-        assertFalse(holds(empty, GameplayTagContainer.class, held, "tagContainer", (MatchesQuery.Data d) -> {
-        }), "the empty query matches nothing");
+        assertFalse(
+                holds(empty, GameplayTagContainer.class, held, "tagContainer", (MatchesQuery.Data d) -> {}),
+                "the empty query matches nothing");
         MatchesQuery inverted = new MatchesQuery();
         inverted.invert = true;
-        assertTrue(holds(inverted, GameplayTagContainer.class, held, "tagContainer", (MatchesQuery.Data d) -> {
-        }), "inverted, the empty query holds");
+        assertTrue(
+                holds(inverted, GameplayTagContainer.class, held, "tagContainer", (MatchesQuery.Data d) -> {}),
+                "inverted, the empty query holds");
     }
 }

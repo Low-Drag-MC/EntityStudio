@@ -2,30 +2,28 @@ package com.lowdragmc.entitystudio.core.movement.modes;
 
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
-import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.CommonBlackboard;
-import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveInputType;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
+import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.MovementUtils;
-import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.transitions.LeaveFlightTransition;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
-import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
-import com.lowdragmc.entitystudio.core.movement.MoverTags;
+import com.lowdragmc.entitystudio.core.movement.transitions.LeaveFlightTransition;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-
 import java.util.List;
 
 /**
@@ -97,8 +95,8 @@ public class FlyingMode implements MovementMode {
 
     /** Unreal's flying carries {@code Mover.IsInAir} and {@code Mover.IsFlying} ({@code FlyingMode.cpp:19-20}). */
     @Configurable(name = "es.movement.mode.gameplay_tags", tips = "es.movement.mode.gameplay_tags.tips")
-    public GameplayTagContainer gameplayTags = new GameplayTagContainer(List.of(
-            MoverTags.IS_IN_AIR, MoverTags.IS_FLYING));
+    public GameplayTagContainer gameplayTags =
+            new GameplayTagContainer(List.of(MoverTags.IS_IN_AIR, MoverTags.IS_FLYING));
 
     @Override
     public GameplayTagContainer gameplayTags() {
@@ -128,17 +126,15 @@ public class FlyingMode implements MovementMode {
     }
 
     @Override
-    public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove out) {
+    public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
         // The stance, not the key — the same source WalkingMode scales by, so "sprinting" means one
         // thing to the speed, to the watcher across the map and to the animation graph.
         FlightSettings flight = settings.get(FlightSettings.TYPE);
         if (flight == null) {
-            return;   // declared and not there: nothing says how this body flies
+            return; // declared and not there: nothing says how this body flies
         }
         CharacterMoveBlock stance = state.block(CharacterMoveBlock.TYPE);
-        float speed = flight.flySpeed * (stance.sprinting ? flight.sprintMultiplier : 1f)
-                * env.blockSpeedFactor;
+        float speed = flight.flySpeed * (stance.sprinting ? flight.sprintMultiplier : 1f) * env.blockSpeedFactor;
 
         // out.delta is scratch until the last line — see WalkingMode.generateMove. The horizontal
         // target: a direction times the speed, or a velocity capped at it.
@@ -173,8 +169,10 @@ public class FlyingMode implements MovementMode {
         }
         // the body's decision, for the replicated state, up and down included — Unreal's flying mode proposes the
         // whole input as its intent (AirMovementUtils.cpp:18-19)
-        MovementUtils.proposeIntent(out.directionIntent.set(out.delta.x,
-                flight.verticalSpeed > 0f ? targetY / flight.verticalSpeed : 0f, out.delta.z), out);
+        MovementUtils.proposeIntent(
+                out.directionIntent.set(
+                        out.delta.x, flight.verticalSpeed > 0f ? targetY / flight.verticalSpeed : 0f, out.delta.z),
+                out);
         float targetX = out.delta.x * speed;
         float targetZ = out.delta.z * speed;
 
@@ -184,7 +182,9 @@ public class FlyingMode implements MovementMode {
         // through bUseAccelerationForVelocityMove (FlyingMode.cpp:68).
         CharacterMovementSettings character = settings.characterMovement();
         boolean accelerate = character == null || character.useAccelerationForVelocityMove;
-        if (MovementUtils.takesVelocityOutright(input, state.velocity.length(),
+        if (MovementUtils.takesVelocityOutright(
+                input,
+                state.velocity.length(),
                 (float) Math.sqrt(targetX * targetX + targetY * targetY + targetZ * targetZ),
                 accelerate)) {
             out.velocity.set(targetX, targetY, targetZ);
@@ -201,9 +201,14 @@ public class FlyingMode implements MovementMode {
     }
 
     @Override
-    public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                         ProposedMove proposed, MoveExecutor executor,
-                         MoveExecutor.SweepResult scratch) {
+    public void simulate(
+            MoveState state,
+            MoveInput input,
+            MoveEnv env,
+            SharedSettings settings,
+            ProposedMove proposed,
+            MoveExecutor executor,
+            MoveExecutor.SweepResult scratch) {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
         // "flying = no valid floor" — Unreal's flying, in those words (FlyingMode.cpp:98)
         env.blackboard.invalidate(CommonBlackboard.LAST_FLOOR_RESULT);

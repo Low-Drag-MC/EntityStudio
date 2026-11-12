@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -12,7 +13,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 
 /**
  * <b>A vanilla pig wearing EntityStudio content.</b>
@@ -28,7 +28,10 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
  * all and one that walked out of frame silently stopped animating. Moving that to the entity tick is
  * the substance of this layer, and this is the only place it can be observed.
  */
-@LDLRegisterClient(name = "es_mount", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_mount",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MountScenario implements UIScenario {
 
@@ -36,7 +39,9 @@ public class MountScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "world", "runtime").guiScale(2).scenarioTimeoutMs(300_000)
+        options.tags("entitystudio", "world", "runtime")
+                .guiScale(2)
+                .scenarioTimeoutMs(300_000)
                 .settleAfterAssertions(false);
     }
 
@@ -44,17 +49,23 @@ public class MountScenario implements UIScenario {
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
-        s.settleMs(1200).step("author a prefab to hang on things", ctx ->
-                        ctx.log("prefab " + ctx.put(EsFixtures.SUBJECT_PREFAB,
-                                EsFixtures.createPrefabFromFox())))
+        s.settleMs(1200)
+                .step(
+                        "author a prefab to hang on things",
+                        ctx -> ctx.log(
+                                "prefab " + ctx.put(EsFixtures.SUBJECT_PREFAB, EsFixtures.createPrefabFromFox())))
                 .step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         s.setGameMode(GameType.SPECTATOR)
                 .server("drop a pig on the ground", sc -> {
-                    var source = sc.player().createCommandSourceStack()
-                            .withPermission(4).withSuppressedOutput();
-                    sc.server().getCommands().performPrefixedCommand(source,
-                            "summon minecraft:pig ~ ~ ~ {NoAI:1b,Silent:1b,NoGravity:0b}");
+                    var source = sc.player()
+                            .createCommandSourceStack()
+                            .withPermission(4)
+                            .withSuppressedOutput();
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(
+                                    source, "summon minecraft:pig ~ ~ ~ {NoAI:1b,Silent:1b,NoGravity:0b}");
                 })
                 // ⚠️ Twenty seconds, which is what every other reading of "the thing I just spawned
                 // is on the client" in this package already asks for. Left on the five-second
@@ -66,74 +77,89 @@ public class MountScenario implements UIScenario {
                 .settleMs(400);
         framePig(s);
 
-        s.group("a pig with nothing on it is untouched", g -> g
-                .check("it carries no EntityStudio content", ctx ->
-                        !IESEntity.of(pig(ctx)).hasESContent())
+        s.group("a pig with nothing on it is untouched", g -> g.check(
+                        "it carries no EntityStudio content",
+                        ctx -> !IESEntity.of(pig(ctx)).hasESContent())
                 .check("and has no tree", ctx -> ESEntityRuntime.of(pig(ctx)) == null));
 
         s.server("mount the prefab on the pig", sc -> {
-            ResourceLocation prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
-            var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
-            sc.server().getCommands().performPrefixedCommand(source,
-                    "es mount @e[type=minecraft:pig,limit=1] wings " + prefab);
-        }).waitUntil("the mount replicates to the client", ctx -> {
-            Entity pig = pig(ctx);
-            return pig != null && IESEntity.of(pig).hasESContent();
-        }).settleMs(800);
-
-        s.group("the client built the tree from the mount", g -> g
-                .check("the mount arrived with its reference intact", ctx -> {
-                    var mount = IESEntity.of(pig(ctx)).esMount("wings");
-                    ctx.log("mount=" + (mount == null ? null : mount.prefab()));
-                    return mount != null;
+                    ResourceLocation prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
+                    var source = sc.player()
+                            .createCommandSourceStack()
+                            .withPermission(4)
+                            .withSuppressedOutput();
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(source, "es mount @e[type=minecraft:pig,limit=1] wings " + prefab);
                 })
-                .check("and an instance exists for it", ctx ->
-                        IESEntity.of(pig(ctx)).esInstance("wings") != null)
+                .waitUntil("the mount replicates to the client", ctx -> {
+                    Entity pig = pig(ctx);
+                    return pig != null && IESEntity.of(pig).hasESContent();
+                })
+                .settleMs(800);
+
+        s.group("the client built the tree from the mount", g -> g.check(
+                        "the mount arrived with its reference intact", ctx -> {
+                            var mount = IESEntity.of(pig(ctx)).esMount("wings");
+                            ctx.log("mount=" + (mount == null ? null : mount.prefab()));
+                            return mount != null;
+                        })
+                .check(
+                        "and an instance exists for it",
+                        ctx -> IESEntity.of(pig(ctx)).esInstance("wings") != null)
                 .check("built on the tick, so it exists whether or not it was drawn", ctx -> {
                     ESEntityRuntime handle = ESEntityRuntime.of(pig(ctx));
                     return handle != null && !handle.isEmpty();
                 }));
         framePig(s);
         s.settleMs(600);
-        s.group("and it is actually being drawn", g -> g
-                .check("the mounted tree produced a pose", ctx -> {
-                    // poseVersion only advances in updateFrame, and the only caller of that is the
-                    // render hook — so a non-zero version is proof the pig was drawn WITH its
-                    // prefab, which is the one thing a check on declared state cannot tell you.
-                    // The first version of this scenario passed every check against a screenshot
-                    // of an empty field; this is what makes that impossible.
-                    int version = poseVersion(IESEntity.of(pig(ctx)).esInstance("wings"));
-                    ctx.log("pose version " + version);
-                    return version > 0;
-                }))
+        s.group(
+                        "and it is actually being drawn",
+                        g -> g.check("the mounted tree produced a pose", ctx -> {
+                            // poseVersion only advances in updateFrame, and the only caller of that is the
+                            // render hook — so a non-zero version is proof the pig was drawn WITH its
+                            // prefab, which is the one thing a check on declared state cannot tell you.
+                            // The first version of this scenario passed every check against a screenshot
+                            // of an empty field; this is what makes that impossible.
+                            int version = poseVersion(IESEntity.of(pig(ctx)).esInstance("wings"));
+                            ctx.log("pose version " + version);
+                            return version > 0;
+                        }))
                 .screenshot("70_pig_with_prefab");
 
-        s.group("the pig is still a pig", g -> g
-                .check("it is alive and still a pig", ctx -> {
+        s.group("the pig is still a pig", g -> g.check("it is alive and still a pig", ctx -> {
                     Entity pig = pig(ctx);
-                    return pig != null && pig.isAlive()
-                            && pig.getType() == net.minecraft.world.entity.EntityType.PIG;
+                    return pig != null && pig.isAlive() && pig.getType() == net.minecraft.world.entity.EntityType.PIG;
                 })
-                .check("nothing fell back to CPU skinning", ctx ->
-                        com.lowdragmc.entitystudio.client.render.RenderPaths
-                                .total(com.lowdragmc.entitystudio.client.render.RenderPath.CPU) == 0));
+                .check(
+                        "nothing fell back to CPU skinning",
+                        ctx -> com.lowdragmc.entitystudio.client.render.RenderPaths.total(
+                                        com.lowdragmc.entitystudio.client.render.RenderPath.CPU)
+                                == 0));
 
         assertTicksWhileOffScreen(s);
 
         s.server("unmount", sc -> {
-            var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
-            sc.server().getCommands().performPrefixedCommand(source,
-                    "es unmount @e[type=minecraft:pig,tag=!es_offscreen,limit=1] wings");
-        }).waitUntil("the removal replicates", ctx -> {
-            Entity pig = pig(ctx);
-            return pig != null && !IESEntity.of(pig).hasESContent();
-        }).settleMs(600);
+                    var source = sc.player()
+                            .createCommandSourceStack()
+                            .withPermission(4)
+                            .withSuppressedOutput();
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(
+                                    source, "es unmount @e[type=minecraft:pig,tag=!es_offscreen,limit=1] wings");
+                })
+                .waitUntil("the removal replicates", ctx -> {
+                    Entity pig = pig(ctx);
+                    return pig != null && !IESEntity.of(pig).hasESContent();
+                })
+                .settleMs(600);
 
         framePig(s);
-        s.group("removing the mount takes the tree with it", g -> g
-                .check("no content is declared", ctx -> !IESEntity.of(pig(ctx)).hasESContent())
-                .check("and no tree is left behind", ctx ->
-                        ESEntityRuntime.of(pig(ctx)) == null))
+        s.group("removing the mount takes the tree with it", g -> g.check(
+                                "no content is declared",
+                                ctx -> !IESEntity.of(pig(ctx)).hasESContent())
+                        .check("and no tree is left behind", ctx -> ESEntityRuntime.of(pig(ctx)) == null))
                 .screenshot("71_pig_unmounted");
 
         // ⚠️⚠️ Both pigs go, including the one forty blocks away that nothing on screen ever showed.
@@ -145,8 +171,9 @@ public class MountScenario implements UIScenario {
         // ⚠️ A blanket selector rather than two ids, because both were summoned by command and
         // neither id was ever read back. Scenarios in a shard run one after another in one world, so
         // there is no pig here that is not this scenario's to remove.
-        s.teardownServer("take the pigs away again", sc ->
-                sc.server().getCommands().performPrefixedCommand(
+        s.teardownServer("take the pigs away again", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
                         sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                         "kill @e[type=minecraft:pig]"));
     }
@@ -164,8 +191,7 @@ public class MountScenario implements UIScenario {
                 if (entity.getType() == net.minecraft.world.entity.EntityType.PIG
                         && entity.distanceToSqr(sc.player()) < 100) {
                     // yaw 90 faces -X, which looks back at the subject from +X
-                    sc.player().connection.teleport(entity.getX() + 4, entity.getY() + 1.2,
-                            entity.getZ(), 90f, 10f);
+                    sc.player().connection.teleport(entity.getX() + 4, entity.getY() + 1.2, entity.getZ(), 90f, 10f);
                     return;
                 }
             }
@@ -187,26 +213,34 @@ public class MountScenario implements UIScenario {
      */
     private void assertTicksWhileOffScreen(ScenarioBuilder s) {
         s.server("summon a second pig behind the camera and mount on it", sc -> {
-            ResourceLocation prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
-            var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
-            // far enough to be out of frame whichever way the camera ended up pointing, and far
-            // enough that distanceToSqr tells the two pigs apart
-            sc.server().getCommands().performPrefixedCommand(source,
-                    "summon minecraft:pig ~40 ~ ~40 {NoAI:1b,Silent:1b,Tags:[\"es_offscreen\"]}");
-            sc.server().getCommands().performPrefixedCommand(source,
-                    "es mount @e[tag=es_offscreen,limit=1] hidden " + prefab);
-        }).settleMs(1200);
+                    ResourceLocation prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
+                    var source = sc.player()
+                            .createCommandSourceStack()
+                            .withPermission(4)
+                            .withSuppressedOutput();
+                    // far enough to be out of frame whichever way the camera ended up pointing, and far
+                    // enough that distanceToSqr tells the two pigs apart
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(
+                                    source,
+                                    "summon minecraft:pig ~40 ~ ~40 {NoAI:1b,Silent:1b,Tags:[\"es_offscreen\"]}");
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(source, "es mount @e[tag=es_offscreen,limit=1] hidden " + prefab);
+                })
+                .settleMs(1200);
 
-        s.group("an entity the renderer has never seen still gets its tree", g -> g
-                .check("the off-screen pig arrived", ctx -> offscreenPig(ctx) != null)
+        s.group("an entity the renderer has never seen still gets its tree", g -> g.check(
+                        "the off-screen pig arrived", ctx -> offscreenPig(ctx) != null)
                 .check("it declares the mount", ctx -> {
                     Entity pig = offscreenPig(ctx);
                     return pig != null && IESEntity.of(pig).hasESContent();
                 })
                 .check("and its tree was built without a single draw", ctx -> {
                     Entity pig = offscreenPig(ctx);
-                    PrefabInstance instance = pig == null
-                            ? null : IESEntity.of(pig).esInstance("hidden");
+                    PrefabInstance instance =
+                            pig == null ? null : IESEntity.of(pig).esInstance("hidden");
                     ctx.log("offscreen instance=" + instance);
                     return instance != null;
                 })
@@ -215,8 +249,8 @@ public class MountScenario implements UIScenario {
                     // render hook ran for it, this one's does not — same mount, same tick pump,
                     // and the difference is exactly "was it on screen"
                     Entity pig = offscreenPig(ctx);
-                    int version = poseVersion(pig == null
-                            ? null : IESEntity.of(pig).esInstance("hidden"));
+                    int version =
+                            poseVersion(pig == null ? null : IESEntity.of(pig).esInstance("hidden"));
                     ctx.log("offscreen pose version " + version);
                     return version == 0;
                 }));

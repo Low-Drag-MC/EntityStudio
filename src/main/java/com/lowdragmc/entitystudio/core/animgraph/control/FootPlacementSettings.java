@@ -32,7 +32,9 @@ public final class FootPlacementSettings {
     public FootPlacementPlantSettings plantSettings = new FootPlacementPlantSettings();
 
     /** Unreal's {@code InterpolationSettings}. */
-    @Configurable(name = "es.foot_placement.interpolation_settings", tips = "es.foot_placement.interpolation_settings.tips")
+    @Configurable(
+            name = "es.foot_placement.interpolation_settings",
+            tips = "es.foot_placement.interpolation_settings.tips")
     public FootPlacementInterpolationSettings interpolationSettings = new FootPlacementInterpolationSettings();
 
     /** Unreal's {@code TraceSettings}. */

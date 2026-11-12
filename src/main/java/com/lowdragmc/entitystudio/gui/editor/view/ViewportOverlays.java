@@ -11,12 +11,11 @@ import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.TaffyPosition;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
 /**
  * <b>The overlays a viewport shows over itself</b> — the host of {@code IComponentOverlay}: whatever
@@ -165,8 +164,10 @@ public final class ViewportOverlays {
      */
     private boolean stillThere(Shown entry) {
         ESComponent component = entry.offer.component();
-        return component.owner() == entry.owner && context.content().shows(entry.owner)
-                && component.isActive() && ComponentOverlays.shown(entry.offer.kindKey());
+        return component.owner() == entry.owner
+                && context.content().shows(entry.owner)
+                && component.isActive()
+                && ComponentOverlays.shown(entry.offer.kindKey());
     }
 
     @Nullable
@@ -216,7 +217,8 @@ public final class ViewportOverlays {
                 continue;
             }
             float w = fit(frame.width, frame.minSize.x, frame.maxSize.x, width);
-            float h = frame.collapsed ? OverlayFrame.foldedHeight()
+            float h = frame.collapsed
+                    ? OverlayFrame.foldedHeight()
                     : fit(frame.height, frame.minSize.y, frame.maxSize.y, height);
             float x = frame.anchorLeft ? MARGIN + frame.fracX * width : width - MARGIN - frame.fracX * width - w;
             float y = frame.anchorTop ? MARGIN + frame.fracY * height : height - MARGIN - frame.fracY * height - h;
@@ -324,8 +326,10 @@ public final class ViewportOverlays {
     private boolean anchoredAt(OverlayFrame frame) {
         for (Shown entry : shown) {
             OverlayFrame other = entry.frame;
-            if (other.anchorLeft == frame.anchorLeft && other.anchorTop == frame.anchorTop
-                    && Math.abs(other.fracX - frame.fracX) < 1e-3f && Math.abs(other.fracY - frame.fracY) < 1e-3f) {
+            if (other.anchorLeft == frame.anchorLeft
+                    && other.anchorTop == frame.anchorTop
+                    && Math.abs(other.fracX - frame.fracX) < 1e-3f
+                    && Math.abs(other.fracY - frame.fracY) < 1e-3f) {
                 return true;
             }
         }
@@ -334,7 +338,7 @@ public final class ViewportOverlays {
 
     /** Forgets where a kind was left, so its next frame comes up where it asks to. */
     public static void forget(String kindKey) {
-        for (String field : new String[]{LEFT, TOP, FRAC_X, FRAC_Y, WIDTH, HEIGHT, COLLAPSED}) {
+        for (String field : new String[] {LEFT, TOP, FRAC_X, FRAC_Y, WIDTH, HEIGHT, COLLAPSED}) {
             EditorPrefs.remove(key(kindKey, field));
         }
     }

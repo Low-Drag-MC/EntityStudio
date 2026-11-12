@@ -2,9 +2,9 @@ package com.lowdragmc.entitystudio.core.movement.layered;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import org.joml.Vector3f;
@@ -77,8 +77,7 @@ public final class LinearVelocityMove extends LayeredMove {
     /** Which axes {@link #velocity} is in — see {@link Space}. */
     public Space space = Space.WORLD;
 
-    public LinearVelocityMove() {
-    }
+    public LinearVelocityMove() {}
 
     public static LinearVelocityMove impulse(float x, float y, float z) {
         LinearVelocityMove move = new LinearVelocityMove();
@@ -118,8 +117,7 @@ public final class LinearVelocityMove extends LayeredMove {
             rotateToWorld(velocity, state.yaw);
             // the yaw is about the body's up (doc 43), so that turned it in the body's frame; the
             // world is one more turn away
-            com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(
-                    state.up(new Vector3f()), velocity);
+            com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(state.up(new Vector3f()), velocity);
             space = Space.WORLD;
         }
     }
@@ -130,8 +128,8 @@ public final class LinearVelocityMove extends LayeredMove {
      * body's yaw is measured there.
      */
     @Override
-    public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                SharedSettings settings, ProposedMove out) {
+    public boolean generateMove(
+            MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
         float scale = 1f;
         if (fadeOut && duration > 0f) {
             scale = Math.max(0f, 1f - elapsed / duration);

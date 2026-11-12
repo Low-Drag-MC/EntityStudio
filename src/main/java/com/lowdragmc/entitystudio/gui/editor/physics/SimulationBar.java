@@ -8,10 +8,9 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Slider;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.network.chat.Component;
-
 import java.util.Locale;
 import java.util.function.BooleanSupplier;
+import net.minecraft.network.chat.Component;
 
 /**
  * The simulation's transport, under the viewport while it runs (ours — UE's PhAT has none): Persona's transport over the
@@ -67,7 +66,9 @@ final class SimulationBar extends UIElement {
         when.layout(l -> l.width(52).heightPercent(100));
         addChild(when);
 
-        releasePins.setText("es.physics.sim.release_pins").setOnClick(e -> simulation.releasePins())
+        releasePins
+                .setText("es.physics.sim.release_pins")
+                .setOnClick(e -> simulation.releasePins())
                 .setId("es_physics_sim_release_pins");
         releasePins.style(style -> style.tooltips(Component.translatable("es.physics.sim.release_pins.tips")));
         addChild(releasePins);
@@ -103,8 +104,10 @@ final class SimulationBar extends UIElement {
         if (!history.isDragging()) {
             history.setValue(back, false);
         }
-        String now = reviewing == null ? Component.translatable(simulation.isPaused() ? "es.physics.sim.paused"
-                : "es.physics.sim.live").getString() : String.format(Locale.ROOT, "%.2f s", back);
+        String now = reviewing == null
+                ? Component.translatable(simulation.isPaused() ? "es.physics.sim.paused" : "es.physics.sim.live")
+                        .getString()
+                : String.format(Locale.ROOT, "%.2f s", back);
         if (!now.equals(shown)) {
             shown = now;
             when.setText(Component.literal(now));

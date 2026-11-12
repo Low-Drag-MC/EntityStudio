@@ -1,15 +1,14 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.Map;
-import java.util.function.UnaryOperator;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Map;
+import java.util.function.UnaryOperator;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>What a node says, before the editor draws it</b> ({@link StateTreeText}): literal words, translation keys with their
@@ -82,24 +81,37 @@ class StateTreeTextTest {
     @Test
     void aTranslationIsLookedUpAndFilledWithItsArguments() {
         assertEquals("Word", StateTreeText.translatable("test.word").toPlainString(TRANSLATE));
-        assertEquals("before 3 after", StateTreeText.translatable("test.with_one", 3).toPlainString(TRANSLATE));
-        assertEquals("before Word after", StateTreeText.translatable("test.with_one",
-                StateTreeText.translatable("test.word")).toPlainString(TRANSLATE), "a text argument is looked up too");
-        assertEquals("a then b", StateTreeText.translatable("test.with_two", "a", StateTreeText.literal("b"))
-                .toPlainString(TRANSLATE));
+        assertEquals(
+                "before 3 after", StateTreeText.translatable("test.with_one", 3).toPlainString(TRANSLATE));
+        assertEquals(
+                "before Word after",
+                StateTreeText.translatable("test.with_one", StateTreeText.translatable("test.word"))
+                        .toPlainString(TRANSLATE),
+                "a text argument is looked up too");
+        assertEquals(
+                "a then b",
+                StateTreeText.translatable("test.with_two", "a", StateTreeText.literal("b"))
+                        .toPlainString(TRANSLATE));
     }
 
     @Test
     void aTemplateTheArgumentsDoNotFitIsShownAsItIs() {
-        assertEquals("%d is not a string", StateTreeText.translatable("test.broken", "x").toPlainString(TRANSLATE));
-        assertEquals("test.missing", StateTreeText.translatable("test.missing").toPlainString(TRANSLATE),
+        assertEquals(
+                "%d is not a string",
+                StateTreeText.translatable("test.broken", "x").toPlainString(TRANSLATE));
+        assertEquals(
+                "test.missing",
+                StateTreeText.translatable("test.missing").toPlainString(TRANSLATE),
                 "a key nobody has: the key, as Minecraft draws it");
     }
 
     @Test
     void partsAreWrittenOneAfterAnotherWhateverTheirStyle() {
-        StateTreeText text = StateTreeText.join(StateTreeText.translatable("test.word").bold(), StateTreeText.literal(" "),
-                StateTreeText.join(StateTreeText.literal("±"), StateTreeText.literal("0.5")).subdued());
+        StateTreeText text = StateTreeText.join(
+                StateTreeText.translatable("test.word").bold(),
+                StateTreeText.literal(" "),
+                StateTreeText.join(StateTreeText.literal("±"), StateTreeText.literal("0.5"))
+                        .subdued());
         assertEquals("Word ±0.5", text.toPlainString(TRANSLATE));
         assertEquals(StateTreeText.Style.BOLD, text.parts().get(0).style());
         assertEquals(StateTreeText.Style.PLAIN, text.parts().get(1).style());
@@ -111,20 +123,26 @@ class StateTreeTextTest {
     void aTextIsEmptyOnlyWhenNothingInItSaysAnything() {
         assertTrue(StateTreeText.EMPTY.isEmpty());
         assertTrue(StateTreeText.literal("").isEmpty());
-        assertTrue(StateTreeText.join(StateTreeText.EMPTY, StateTreeText.literal("")).isEmpty());
+        assertTrue(StateTreeText.join(StateTreeText.EMPTY, StateTreeText.literal(""))
+                .isEmpty());
         assertFalse(StateTreeText.literal(" ").isEmpty());
-        assertFalse(StateTreeText.translatable("test.word").isEmpty(), "a key says something, whatever it turns out to be");
-        assertFalse(StateTreeText.join(StateTreeText.EMPTY, StateTreeText.literal("x")).isEmpty());
+        assertFalse(
+                StateTreeText.translatable("test.word").isEmpty(), "a key says something, whatever it turns out to be");
+        assertFalse(StateTreeText.join(StateTreeText.EMPTY, StateTreeText.literal("x"))
+                .isEmpty());
     }
 
     @Test
     void twoTextsAreTheSameWhenTheySayTheSameInTheSameStyle() {
         assertEquals(StateTreeText.translatable("test.with_one", 1), StateTreeText.translatable("test.with_one", 1));
-        assertEquals(StateTreeText.translatable("test.with_one", 1).hashCode(),
+        assertEquals(
+                StateTreeText.translatable("test.with_one", 1).hashCode(),
                 StateTreeText.translatable("test.with_one", 1).hashCode());
         assertNotEquals(StateTreeText.translatable("test.with_one", 1), StateTreeText.translatable("test.with_one", 2));
         assertNotEquals(StateTreeText.literal("a"), StateTreeText.literal("a").bold());
-        assertEquals("test.with_one(1, x)", StateTreeText.translatable("test.with_one", 1, "x").toString());
+        assertEquals(
+                "test.with_one(1, x)",
+                StateTreeText.translatable("test.with_one", 1, "x").toString());
     }
 
     // ---- marked up ----
@@ -132,8 +150,13 @@ class StateTreeTextTest {
     @Test
     void markupMakesBoldAndSubduedPartsAndLeavesTheRestPlain() {
         StateTreeText text = StateTreeText.markup("<b>Run</> to <s>the</> door");
-        assertEquals(List.of(StateTreeText.literal("Run").bold(), StateTreeText.literal(" to "),
-                StateTreeText.literal("the").subdued(), StateTreeText.literal(" door")), text.parts());
+        assertEquals(
+                List.of(
+                        StateTreeText.literal("Run").bold(),
+                        StateTreeText.literal(" to "),
+                        StateTreeText.literal("the").subdued(),
+                        StateTreeText.literal(" door")),
+                text.parts());
         assertEquals("Run to the door", text.toPlainString(TRANSLATE));
         assertEquals(StateTreeText.literal("no tags"), StateTreeText.markup("no tags"), "one plain part, as it is");
     }
@@ -147,13 +170,19 @@ class StateTreeTextTest {
 
     @Test
     void markupShowsAnotherTagsWordsPlainAndKeepsWhatIsNoTag() {
-        assertEquals(StateTreeText.literal("slanted"), StateTreeText.markup("<i>slanted</>"),
+        assertEquals(
+                StateTreeText.literal("slanted"),
+                StateTreeText.markup("<i>slanted</>"),
                 "no decorator for it: its words, its tags dropped");
         assertEquals(StateTreeText.literal("<b>never closed"), StateTreeText.markup("<b>never closed"));
         assertEquals(StateTreeText.literal("a < b"), StateTreeText.markup("a < b"));
-        assertEquals(StateTreeText.literal("an <img src=\"x\"/> here"), StateTreeText.markup("an <img src=\"x\"/> here"),
+        assertEquals(
+                StateTreeText.literal("an <img src=\"x\"/> here"),
+                StateTreeText.markup("an <img src=\"x\"/> here"),
                 "a tag that closes itself, as written");
-        assertEquals(StateTreeText.literal("big").bold(), StateTreeText.markup("<b size=\"2\">big</>"),
+        assertEquals(
+                StateTreeText.literal("big").bold(),
+                StateTreeText.markup("<b size=\"2\">big</>"),
                 "a tag's attributes are no part of its words");
     }
 

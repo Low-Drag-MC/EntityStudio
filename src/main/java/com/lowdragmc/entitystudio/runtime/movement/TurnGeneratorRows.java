@@ -13,7 +13,6 @@ import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -41,8 +40,7 @@ final class TurnGeneratorRows {
     /** What the picker shows for "no generator": the mode turns at the mover's own rate. */
     private static final String NONE = "";
 
-    private TurnGeneratorRows() {
-    }
+    private TurnGeneratorRows() {}
 
     static void add(ConfiguratorGroup group, WalkingMode walking) {
         List<String> choices = new ArrayList<>();
@@ -56,7 +54,10 @@ final class TurnGeneratorRows {
                     return active == null ? NONE : active.id();
                 },
                 chosen -> choose(walking, chosen),
-                NONE, true, choices, TurnGeneratorRows::label,
+                NONE,
+                true,
+                choices,
+                TurnGeneratorRows::label,
                 (chosen, rows) -> dials(walking, rows));
         picker.setTips("es.movement.turn.generator.tip");
         group.addConfigurator(picker);
@@ -80,8 +81,7 @@ final class TurnGeneratorRows {
         if (now.equals(chosen)) {
             return;
         }
-        walking.setTurnGenerator(chosen == null || chosen.equals(NONE) ? null
-                : TurnGenerators.create(chosen));
+        walking.setTurnGenerator(chosen == null || chosen.equals(NONE) ? null : TurnGenerators.create(chosen));
     }
 
     /**
@@ -129,8 +129,8 @@ final class TurnGeneratorRows {
      * is not "a graph with no variables", it is a graph this side has not got.
      */
     private static void graphDials(GraphTurnGenerator drawn, ConfiguratorGroup rows) {
-        rows.addConfigurator(InspectorFields.assetRef("es.movement.turn.graph",
-                ESAssetKinds.MOVE_GRAPH, () -> drawn.graphRef, ref -> drawn.graphRef = ref));
+        rows.addConfigurator(InspectorFields.assetRef(
+                "es.movement.turn.graph", ESAssetKinds.MOVE_GRAPH, () -> drawn.graphRef, ref -> drawn.graphRef = ref));
         CompiledMoveGraph graph = MoveGraphAssets.compiled(drawn.graphRef);
         if (graph == null) {
             return;
@@ -143,17 +143,23 @@ final class TurnGeneratorRows {
             for (int c = 0; c < width && parameter.slot() + c < block.length; c++) {
                 defaults[c] = block[parameter.slot() + c];
             }
-            VarTypeRows.build(rows, name, parameter.type(), new VarTypeRows.Access() {
-                @Override
-                public float get(int component) {
-                    return drawn.value(name, component, defaults[component]);
-                }
+            VarTypeRows.build(
+                    rows,
+                    name,
+                    parameter.type(),
+                    new VarTypeRows.Access() {
+                        @Override
+                        public float get(int component) {
+                            return drawn.value(name, component, defaults[component]);
+                        }
 
-                @Override
-                public void set(int component, float value) {
-                    drawn.setValue(name, component, width, value);
-                }
-            }, defaults, false);
+                        @Override
+                        public void set(int component, float value) {
+                            drawn.setValue(name, component, width, value);
+                        }
+                    },
+                    defaults,
+                    false);
         }
     }
 
@@ -165,7 +171,6 @@ final class TurnGeneratorRows {
      * literals — which is why {@code TurnGeneratorRowsTest} checks the shipped four by hand.
      */
     static String label(String id) {
-        return id.equals(NONE) ? "es.movement.turn.none"
-                : "es.movement.turn." + id.replace(':', '_');
+        return id.equals(NONE) ? "es.movement.turn.none" : "es.movement.turn." + id.replace(':', '_');
     }
 }

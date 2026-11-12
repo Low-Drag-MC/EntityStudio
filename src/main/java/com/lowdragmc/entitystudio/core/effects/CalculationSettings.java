@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-
 import java.util.List;
 
 /**
@@ -35,24 +34,26 @@ import java.util.List;
  * @param invalidScopedModifiers attributes an effect may not scope-modify on this formula
  * @param transientNames        extra names offered as scoped "temporary variables"
  */
-public record CalculationSettings(List<AttributeCapture> capture,
-                                  boolean requiresPassedInTags,
-                                  List<AttributeCapture> invalidScopedModifiers,
-                                  GameplayTagContainer transientNames) {
+public record CalculationSettings(
+        List<AttributeCapture> capture,
+        boolean requiresPassedInTags,
+        List<AttributeCapture> invalidScopedModifiers,
+        GameplayTagContainer transientNames) {
 
     public static final CalculationSettings NONE =
             new CalculationSettings(List.of(), false, List.of(), GameplayTagContainer.EMPTY);
 
     public CalculationSettings {
         capture = capture == null ? List.of() : List.copyOf(capture);
-        invalidScopedModifiers = invalidScopedModifiers == null
-                ? List.of() : List.copyOf(invalidScopedModifiers);
+        invalidScopedModifiers = invalidScopedModifiers == null ? List.of() : List.copyOf(invalidScopedModifiers);
         transientNames = transientNames == null ? GameplayTagContainer.EMPTY : transientNames;
     }
 
     public boolean isEmpty() {
-        return capture.isEmpty() && !requiresPassedInTags
-                && invalidScopedModifiers.isEmpty() && transientNames.isEmpty();
+        return capture.isEmpty()
+                && !requiresPassedInTags
+                && invalidScopedModifiers.isEmpty()
+                && transientNames.isEmpty();
     }
 
     /**
@@ -68,8 +69,7 @@ public record CalculationSettings(List<AttributeCapture> capture,
             return true;
         }
         for (AttributeCapture declared : capture) {
-            if (declared.attribute().id().equals(wanted.attribute().id())
-                    && declared.side() == wanted.side()) {
+            if (declared.attribute().id().equals(wanted.attribute().id()) && declared.side() == wanted.side()) {
                 return true;
             }
         }

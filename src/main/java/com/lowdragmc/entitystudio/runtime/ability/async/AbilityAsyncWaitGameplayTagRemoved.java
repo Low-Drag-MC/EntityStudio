@@ -23,8 +23,8 @@ public final class AbilityAsyncWaitGameplayTagRemoved extends AbilityAsyncWaitGa
     @ScriptDelegate
     public final MulticastDelegate<Void> removed = new MulticastDelegate<>();
 
-    private AbilityAsyncWaitGameplayTagRemoved(ScriptTaskHost host, @Nullable Entity targetActor,
-                                               @Nullable GameplayTag tag, boolean onlyTriggerOnce) {
+    private AbilityAsyncWaitGameplayTagRemoved(
+            ScriptTaskHost host, @Nullable Entity targetActor, @Nullable GameplayTag tag, boolean onlyTriggerOnce) {
         super(host, targetActor, tag, onlyTriggerOnce);
     }
 
@@ -40,8 +40,10 @@ public final class AbilityAsyncWaitGameplayTagRemoved extends AbilityAsyncWaitGa
      */
     @ScriptCallable(keywords = {"wait gameplay tag removed", "tag removed"})
     public static AbilityAsyncWaitGameplayTagRemoved waitGameplayTagRemoveFromActor(
-            @ScriptPin(hidden = true) ScriptTaskHost host, @ScriptPin(defaultToSelf = true) @Nullable Entity targetActor,
-            GameplayTag tag, boolean onlyTriggerOnce) {
+            @ScriptPin(hidden = true) ScriptTaskHost host,
+            @ScriptPin(defaultToSelf = true) @Nullable Entity targetActor,
+            GameplayTag tag,
+            boolean onlyTriggerOnce) {
         return new AbilityAsyncWaitGameplayTagRemoved(host, targetActor, tag, onlyTriggerOnce);
     }
 

@@ -105,6 +105,7 @@ public final class ESUpdateRate {
     private int evaluationRate = 1;
     /** See {@link #tier()}. */
     private int tier;
+
     private boolean interpolate;
     private boolean skipUpdate;
     private boolean skipEvaluation;
@@ -141,8 +142,8 @@ public final class ESUpdateRate {
     public void setThresholds(float... descendingScreenRadiiSquared) {
         for (int i = 1; i < descendingScreenRadiiSquared.length; i++) {
             if (descendingScreenRadiiSquared[i] >= descendingScreenRadiiSquared[i - 1]) {
-                throw new IllegalArgumentException("thresholds must descend, got "
-                        + java.util.Arrays.toString(descendingScreenRadiiSquared));
+                throw new IllegalArgumentException(
+                        "thresholds must descend, got " + java.util.Arrays.toString(descendingScreenRadiiSquared));
             }
         }
         this.thresholds = descendingScreenRadiiSquared.clone();
@@ -209,8 +210,13 @@ public final class ESUpdateRate {
      * the character's position lag its own movement; we do not have that case yet, and half of it
      * would be worse than none.
      */
-    private void setTrailMode(float deltaSeconds, int newUpdateRate, int newEvaluationRate,
-                              boolean interpolateSkipped, int frameCounter, boolean reset) {
+    private void setTrailMode(
+            float deltaSeconds,
+            int newUpdateRate,
+            int newEvaluationRate,
+            boolean interpolateSkipped,
+            int frameCounter,
+            boolean reset) {
         updateRate = Math.max(newUpdateRate, 1);
         // a multiple, so a frame that evaluates has always just been updated — evaluating a graph
         // that was not advanced produces the pose it already had, at the price of producing it
@@ -296,7 +302,7 @@ public final class ESUpdateRate {
 
     @Override
     public String toString() {
-        return "ESUpdateRate(update=" + updateRate + " eval=" + evaluationRate
-                + " interp=" + interpolate + " skipped=" + skippedEvalFrames + ")";
+        return "ESUpdateRate(update=" + updateRate + " eval=" + evaluationRate + " interp=" + interpolate + " skipped="
+                + skippedEvalFrames + ")";
     }
 }

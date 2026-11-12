@@ -52,8 +52,8 @@ public final class MoveInputLocks {
      */
     public void lock(MoveInputField field, boolean on) {
         if (!field.lockable()) {
-            throw new IllegalArgumentException(field.qualifiedId() + " cannot be locked: its block gave no way to "
-                    + "take it out of a request");
+            throw new IllegalArgumentException(
+                    field.qualifiedId() + " cannot be locked: its block gave no way to " + "take it out of a request");
         }
         int at = fields.indexOf(field);
         if (on) {

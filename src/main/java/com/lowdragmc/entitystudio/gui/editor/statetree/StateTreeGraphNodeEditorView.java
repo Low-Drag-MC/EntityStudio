@@ -13,14 +13,13 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.HashSet;
-import java.util.Set;
-import java.util.function.Consumer;
 
 /**
  * <b>A state tree node graph's editor</b> — Unreal's Blueprint editor on a StateTree task, condition, evaluator or
@@ -45,6 +44,7 @@ public class StateTreeGraphNodeEditorView extends View {
     private final Inspector inspector = new Inspector();
     /** Our own panes, so nothing from the surrounding editor can be docked in here. */
     private final Set<View> panes = new HashSet<>();
+
     @Nullable
     private IResourcePath assetPath;
 
@@ -86,8 +86,7 @@ public class StateTreeGraphNodeEditorView extends View {
 
         document.setOnChanged(graphEditor::markAsDirty);
         graphEditor.loadGraph(document.graph(), onSaved);
-        addEventListener(UIEvents.ADDED, e -> inspector.inspect(document, null, () -> {
-        }));
+        addEventListener(UIEvents.ADDED, e -> inspector.inspect(document, null, () -> {}));
     }
 
     private static View pane(String name, IGuiTexture icon, UIElement content) {
@@ -113,19 +112,24 @@ public class StateTreeGraphNodeEditorView extends View {
             removeSelf();
             return;
         }
-        Dialog.showCancelableCheck("Dialog.notify", "view.save_before_close.info",
-                save -> {
-                    if (save) {
-                        graphEditor.notifySaved();
-                    }
-                    graphEditor.clear();
-                    removeSelf();
-                }, Runnables.doNothing()).show(getModularUI());
+        Dialog.showCancelableCheck(
+                        "Dialog.notify",
+                        "view.save_before_close.info",
+                        save -> {
+                            if (save) {
+                                graphEditor.notifySaved();
+                            }
+                            graphEditor.clear();
+                            removeSelf();
+                        },
+                        Runnables.doNothing())
+                .show(getModularUI());
     }
 
     /** The asset's name, as the other document editors' tabs say it, with the unsaved marker. */
     private Component tabName() {
-        String name = assetPath == null ? Component.translatable(VIEW_NAME).getString() : AssetLookup.displayName(assetPath);
+        String name =
+                assetPath == null ? Component.translatable(VIEW_NAME).getString() : AssetLookup.displayName(assetPath);
         return Component.literal(graphEditor.isDirty() ? name + " *" : name);
     }
 

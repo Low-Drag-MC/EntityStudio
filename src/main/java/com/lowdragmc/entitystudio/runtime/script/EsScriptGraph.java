@@ -2,8 +2,9 @@ package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
-import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes.NotifyEntry;
+import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
+import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.PinTypes;
@@ -20,15 +21,12 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModel;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
-
-import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>A script attached to a prefab component.</b> One graph type, whose entry points are contributed
@@ -73,8 +71,7 @@ import java.util.List;
 public class EsScriptGraph extends BlueprintGraph {
 
     public static final GraphNodeRegistry NODE_REGISTRY = GraphNodeRegistry.create(
-            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "script_graph"),
-            EsScriptGraph.class);
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "script_graph"), EsScriptGraph.class);
 
     /**
      * <b>No fixed entry, and that is the design rather than an omission.</b>
@@ -259,9 +256,9 @@ public class EsScriptGraph extends BlueprintGraph {
 
     /** The name filter a notify entry node carries; empty for a node that is not one. */
     public static String notifyFilterOf(NodeModel node) {
-        return node instanceof ICustomNodeModel custom
-                && custom.getNode() instanceof NotifyEntry entry
-                ? entry.notifyFilter() : "";
+        return node instanceof ICustomNodeModel custom && custom.getNode() instanceof NotifyEntry entry
+                ? entry.notifyFilter()
+                : "";
     }
 
     /**
@@ -339,8 +336,7 @@ public class EsScriptGraph extends BlueprintGraph {
      * @param portId    the pin's id in the saved constants
      * @param advice    what to do instead, in the author's terms
      */
-    private record RetiredPin(String nodeClass, String portId, String advice) {
-    }
+    private record RetiredPin(String nodeClass, String portId, String advice) {}
 
     private static final String NODES = "com.lowdragmc.entitystudio.runtime.script.EsScriptNodes$";
     private static final String RPC_ADVICE =
@@ -386,10 +382,12 @@ public class EsScriptGraph extends BlueprintGraph {
             CompoundTag constants = saved.getCompound("inputConstants");
             for (RetiredPin retired : RETIRED) {
                 if (retired.nodeClass().equals(nodeClass) && constants.contains(retired.portId())) {
-                    ESRpc.warnOnce("retired-pin:" + nodeClass + ":" + retired.portId(),
+                    ESRpc.warnOnce(
+                            "retired-pin:" + nodeClass + ":" + retired.portId(),
                             "a saved script sets '{}' on {}, a pin this build no longer has — the value "
                                     + "is dropped on load; {}",
-                            retired.portId(), nodeClass.substring(nodeClass.indexOf('$') + 1),
+                            retired.portId(),
+                            nodeClass.substring(nodeClass.indexOf('$') + 1),
                             retired.advice());
                 }
             }

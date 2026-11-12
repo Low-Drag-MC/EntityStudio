@@ -2,10 +2,9 @@ package com.lowdragmc.entitystudio.client.render.mesh;
 
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
-import org.jetbrains.annotations.Nullable;
-
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * How a {@link Mesh}'s vertices are arranged for the GPU: <b>three streams, split by what changes
@@ -95,8 +94,13 @@ public final class MeshStreams {
         boolean skinned = false;
         for (int s = 0; s < mesh.submeshCount(); s++) {
             SubMesh submesh = mesh.submesh(s);
-            sections[s] = new MeshSection(s, submesh.materialSlot(), baseVertex,
-                    submesh.vertexCount(), indexOffset, submesh.indices().length,
+            sections[s] = new MeshSection(
+                    s,
+                    submesh.materialSlot(),
+                    baseVertex,
+                    submesh.vertexCount(),
+                    indexOffset,
+                    submesh.indices().length,
                     submesh.isSkinned());
             baseVertex += submesh.vertexCount();
             indexOffset += submesh.indices().length;
@@ -216,8 +220,10 @@ public final class MeshStreams {
             for (int v = 0; v < submesh.vertexCount(); v++) {
                 int p = v * 3;
                 out.putFloat(positions[p]).putFloat(positions[p + 1]).putFloat(positions[p + 2]);
-                out.put(packNormal(normals[p])).put(packNormal(normals[p + 1]))
-                        .put(packNormal(normals[p + 2])).put((byte) 0);
+                out.put(packNormal(normals[p]))
+                        .put(packNormal(normals[p + 1]))
+                        .put(packNormal(normals[p + 2]))
+                        .put((byte) 0);
             }
         }
     }
@@ -311,8 +317,8 @@ public final class MeshStreams {
     private static void requireNativeOrder(ByteBuffer out) {
         if (out.order() != ByteOrder.nativeOrder()) {
             throw new IllegalArgumentException(
-                    "vertex data has to be written in the machine's native byte order, and this "
-                            + "buffer is " + out.order() + " — GL will read it as garbage");
+                    "vertex data has to be written in the machine's native byte order, and this " + "buffer is "
+                            + out.order() + " — GL will read it as garbage");
         }
     }
 
@@ -372,11 +378,10 @@ public final class MeshStreams {
                 }
             }
             out[best] = (byte) ((out[best] & 0xFF) + 1);
-            remainders[best] = -1f;   // one unit each, so a weight cannot win twice
+            remainders[best] = -1f; // one unit each, so a weight cannot win twice
         }
     }
 
     /** Replacement positions and normals for one submesh — a morph target's deformed copy. */
-    public record Deformed(float[] positions, float[] normals) {
-    }
+    public record Deformed(float[] positions, float[] normals) {}
 }

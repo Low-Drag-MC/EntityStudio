@@ -1,31 +1,30 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.curve.RichCurve;
-import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
 import java.util.Map;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * Blend Poses by Bool / by Int as Unreal's blend list ({@code AnimNode_BlendListBase.cpp}): the blend type and its
@@ -69,8 +68,11 @@ class BlendListTest {
     }
 
     private static AnimGraphInstance highLow(Map<String, Object> options) {
-        return instance(byBool(options, "high", "low"), skeleton3(),
-                constX("high", "spine", 10f, 1f, true), constX("low", "spine", 0f, 1f, true));
+        return instance(
+                byBool(options, "high", "low"),
+                skeleton3(),
+                constX("high", "spine", 10f, 1f, true),
+                constX("low", "spine", 0f, 1f, true));
     }
 
     // ---- the blend type
@@ -102,8 +104,8 @@ class BlendListTest {
         drawn.addKey(0.25f, 0.8f);
         drawn.addKey(1f, 1f);
         String curve = RichCurveCodec.toText(drawn);
-        AnimGraphInstance inst = highLow(opts("trueBlendTime", 0.4f, "falseBlendTime", 0.4f,
-                "blendType", "CUSTOM", "customBlendCurve", curve));
+        AnimGraphInstance inst = highLow(
+                opts("trueBlendTime", 0.4f, "falseBlendTime", 0.4f, "blendType", "CUSTOM", "customBlendCurve", curve));
         inst.update(0f);
         inst.setBool(inst.paramIndex("on"), true);
         inst.update(0.1f);
@@ -116,14 +118,16 @@ class BlendListTest {
         RichCurve one = new RichCurve();
         one.addKey(0.5f, 1f);
         assertTrue(blendListWarned(opts("blendType", "CUSTOM"), "never drawn"));
-        assertTrue(blendListWarned(opts("blendType", "CUSTOM", "customBlendCurve", RichCurveCodec.toText(one)),
-                "holds at 1.00"));
+        assertTrue(blendListWarned(
+                opts("blendType", "CUSTOM", "customBlendCurve", RichCurveCodec.toText(one)), "holds at 1.00"));
         RichCurve drawn = new RichCurve();
         drawn.addKey(0f, 0f);
         drawn.addKey(1f, 1f);
-        assertFalse(blendListWarned(opts("blendType", "CUSTOM", "customBlendCurve", RichCurveCodec.toText(drawn)),
-                "blend type is Custom"));
-        assertFalse(blendListWarned(opts("blendType", "LINEAR"), "blend type is Custom"), "not Custom: the curve is not read");
+        assertFalse(blendListWarned(
+                opts("blendType", "CUSTOM", "customBlendCurve", RichCurveCodec.toText(drawn)), "blend type is Custom"));
+        assertFalse(
+                blendListWarned(opts("blendType", "LINEAR"), "blend type is Custom"),
+                "not Custom: the curve is not read");
     }
 
     private static boolean blendListWarned(Map<String, Object> options, String said) {
@@ -175,8 +179,9 @@ class BlendListTest {
     void threePosesFadeAtOnce() {
         GB g = new GB(IRGraph.ANIMGRAPH);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
-        IRNode blend = g.add(NodeTypeIds.BLEND_INT, opts("count", 3, "blendTime0", 1f, "blendTime1", 1f,
-                "blendTime2", 1f, "blendType", "LINEAR"));
+        IRNode blend = g.add(
+                NodeTypeIds.BLEND_INT,
+                opts("count", 3, "blendTime0", 1f, "blendTime1", 1f, "blendTime2", 1f, "blendType", "LINEAR"));
         for (int i = 0; i < 3; i++) {
             IRNode seq = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "c" + i));
             g.wire(seq, "pose", blend, "pose" + i);
@@ -185,8 +190,12 @@ class BlendListTest {
         g.wire(get, "out", blend, "index");
         g.wire(blend, "pose", out, "result");
         g.var("sel", VarType.INT, 0f);
-        AnimGraphInstance inst = instance(g.build(), skeleton3(), constX("c0", "spine", 0f, 1f, true),
-                constX("c1", "spine", 10f, 1f, true), constX("c2", "spine", 20f, 1f, true));
+        AnimGraphInstance inst = instance(
+                g.build(),
+                skeleton3(),
+                constX("c0", "spine", 0f, 1f, true),
+                constX("c1", "spine", 10f, 1f, true),
+                constX("c2", "spine", 20f, 1f, true));
         int sel = inst.paramIndex("sel");
         inst.update(0f);
         inst.setInt(sel, 1);
@@ -203,33 +212,48 @@ class BlendListTest {
     /** Reset Child On Activate restarts a pose only when it comes back from no weight at all — Unreal's condition. */
     @Test
     void resetChildOnActivateLeavesAPoseThatStillHadWeight() {
-        AnimGraphInstance inst = instance(byBool(opts("trueBlendTime", 1f, "falseBlendTime", 1f, "blendType", "LINEAR",
-                        "childUpdateMode", "ResetChildOnActivate"), "ramp", "idle"), skeleton3(),
-                linearX("ramp", "spine", 0f, 10f, 1f, false), constX("idle", "spine", 0f, 1f, true));
+        AnimGraphInstance inst = instance(
+                byBool(
+                        opts(
+                                "trueBlendTime",
+                                1f,
+                                "falseBlendTime",
+                                1f,
+                                "blendType",
+                                "LINEAR",
+                                "childUpdateMode",
+                                "ResetChildOnActivate"),
+                        "ramp",
+                        "idle"),
+                skeleton3(),
+                linearX("ramp", "spine", 0f, 10f, 1f, false),
+                constX("idle", "spine", 0f, 1f, true));
         int on = inst.paramIndex("on");
         inst.update(0f);
         inst.setBool(on, true);
-        inst.update(0.5f);            // ramp from its start (it came from no weight): at 0.5 s, weight 0.5
+        inst.update(0.5f); // ramp from its start (it came from no weight): at 0.5 s, weight 0.5
         inst.setBool(on, false);
-        inst.update(0.25f);           // ramp at 0.75 s, weight 0.25
+        inst.update(0.25f); // ramp at 0.75 s, weight 0.25
         inst.setBool(on, true);
-        inst.update(0f);              // still weighted: not restarted
+        inst.update(0f); // still weighted: not restarted
         assertEquals(0.25f * 7.5f, spineX(inst), EPS);
     }
 
     @Test
     void alwaysTickChildrenKeepsTheHiddenPosePlaying() {
         for (String mode : List.of("Default", "AlwaysTickChildren")) {
-            AnimGraphInstance inst = instance(byBool(opts("trueBlendTime", 0f, "falseBlendTime", 0f,
-                            "childUpdateMode", mode), "ramp", "idle"), skeleton3(),
-                    linearX("ramp", "spine", 0f, 10f, 2f, true), constX("idle", "spine", 0f, 1f, true));
+            AnimGraphInstance inst = instance(
+                    byBool(opts("trueBlendTime", 0f, "falseBlendTime", 0f, "childUpdateMode", mode), "ramp", "idle"),
+                    skeleton3(),
+                    linearX("ramp", "spine", 0f, 10f, 2f, true),
+                    constX("idle", "spine", 0f, 1f, true));
             int on = inst.paramIndex("on");
             inst.update(0f);
             inst.setBool(on, true);
             inst.update(0.5f);
             inst.setBool(on, false);
-            inst.update(0.2f);        // the cut's last update: 0.7 s either way
-            inst.update(0.4f);        // hidden: frozen, or played on to 1.1 s
+            inst.update(0.2f); // the cut's last update: 0.7 s either way
+            inst.update(0.4f); // hidden: frozen, or played on to 1.1 s
             inst.setBool(on, true);
             inst.update(0f);
             assertEquals(mode.equals("Default") ? 3.5f : 5.5f, spineX(inst), EPS, mode);
@@ -244,18 +268,22 @@ class BlendListTest {
     @Test
     void alwaysTickChildrenTicksTheHiddenPoseAtTheSmallestRelevantWeight() {
         for (String mode : List.of("Default", "AlwaysTickChildren")) {
-            AnimGraphInstance inst = instance(byBool(opts("trueBlendTime", 0f, "falseBlendTime", 0f,
-                            "childUpdateMode", mode), "hidden", "idle"), skeleton3(),
+            AnimGraphInstance inst = instance(
+                    byBool(opts("trueBlendTime", 0f, "falseBlendTime", 0f, "childUpdateMode", mode), "hidden", "idle"),
+                    skeleton3(),
                     withNotifies("hidden", "spine", 1f, true, TestNotifies.point(0.5f, "unseen")),
                     constX("idle", "spine", 0f, 1f, true));
-            inst.update(0f);          // false is picked: the true pose is hidden from the start
-            inst.update(0.6f);        // the hidden pose crosses its notify, if it plays at all
+            inst.update(0f); // false is picked: the true pose is hidden from the start
+            inst.update(0.6f); // the hidden pose crosses its notify, if it plays at all
             if (mode.equals("Default")) {
                 assertTrue(inst.notifyQueue().isEmpty(), "a frozen pose crosses nothing");
             } else {
                 assertEquals(1, inst.notifyQueue().size());
                 assertEquals("unseen", inst.notifyQueue().refs().get(0).event().label());
-                assertEquals(2f * AnimNode.RELEVANCY_EPS, inst.notifyQueue().refs().get(0).weight(), 1e-9f);
+                assertEquals(
+                        2f * AnimNode.RELEVANCY_EPS,
+                        inst.notifyQueue().refs().get(0).weight(),
+                        1e-9f);
             }
         }
     }
@@ -264,17 +292,17 @@ class BlendListTest {
 
     /** A rig whose arm takes half the blend time to get anywhere, and the same rig under a weight-factor table. */
     private static Skeleton profiledRig() {
-        BlendProfile fast = new BlendProfile("fast", BlendProfileMode.TIME_FACTOR,
-                List.of(new BlendProfile.Entry("arm", 0.5f, false)));
-        BlendProfile heavy = new BlendProfile("heavy", BlendProfileMode.WEIGHT_FACTOR,
-                List.of(new BlendProfile.Entry("arm", 2f, false)));
+        BlendProfile fast = new BlendProfile(
+                "fast", BlendProfileMode.TIME_FACTOR, List.of(new BlendProfile.Entry("arm", 0.5f, false)));
+        BlendProfile heavy = new BlendProfile(
+                "heavy", BlendProfileMode.WEIGHT_FACTOR, List.of(new BlendProfile.Entry("arm", 2f, false)));
         Joint[] joints = {new Joint("root", -1), new Joint("spine", 0), new Joint("arm", 1)};
         return new Skeleton(joints, new LocalPose(3), Map.of("fast", fast, "heavy", heavy));
     }
 
     private static AnimGraphInstance upDown(Map<String, Object> options) {
-        return instance(byBool(options, "up", "down"), profiledRig(), twoJoints("up", 10f, 10f),
-                twoJoints("down", 0f, 0f));
+        return instance(
+                byBool(options, "up", "down"), profiledRig(), twoJoints("up", 10f, 10f), twoJoints("down", 0f, 0f));
     }
 
     /**
@@ -283,8 +311,8 @@ class BlendListTest {
      */
     @Test
     void aBlendProfileFadesSomeBonesFaster() {
-        AnimGraphInstance inst = upDown(opts("trueBlendTime", 0.2f, "falseBlendTime", 0.2f,
-                "blendType", "LINEAR", "blendProfile", "fast"));
+        AnimGraphInstance inst = upDown(
+                opts("trueBlendTime", 0.2f, "falseBlendTime", 0.2f, "blendType", "LINEAR", "blendProfile", "fast"));
         inst.update(0f);
         inst.setBool(inst.paramIndex("on"), true);
         inst.update(0.1f);
@@ -300,8 +328,8 @@ class BlendListTest {
      */
     @Test
     void aPoseLeftMidFadeStartsItsPerBoneFadeFromWhereItHadGot() {
-        AnimGraphInstance inst = upDown(opts("trueBlendTime", 1f, "falseBlendTime", 1f,
-                "blendType", "LINEAR", "blendProfile", "fast"));
+        AnimGraphInstance inst =
+                upDown(opts("trueBlendTime", 1f, "falseBlendTime", 1f, "blendType", "LINEAR", "blendProfile", "fast"));
         int on = inst.paramIndex("on");
         inst.update(0f);
         inst.setBool(on, true);
@@ -325,8 +353,8 @@ class BlendListTest {
      */
     @Test
     void aWeightFactorDividesThePosesLeaving() {
-        AnimGraphInstance inst = upDown(opts("trueBlendTime", 1f, "falseBlendTime", 1f,
-                "blendType", "LINEAR", "blendProfile", "heavy"));
+        AnimGraphInstance inst =
+                upDown(opts("trueBlendTime", 1f, "falseBlendTime", 1f, "blendType", "LINEAR", "blendProfile", "heavy"));
         inst.update(0f);
         inst.setBool(inst.paramIndex("on"), true);
         inst.update(0.25f);
@@ -343,8 +371,21 @@ class BlendListTest {
     void threePosesBlendPerBoneInProportion() {
         GB g = new GB(IRGraph.ANIMGRAPH);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
-        IRNode blend = g.add(NodeTypeIds.BLEND_INT, opts("count", 3, "blendTime0", 1f, "blendTime1", 1f,
-                "blendTime2", 1f, "blendType", "LINEAR", "blendProfile", "fast"));
+        IRNode blend = g.add(
+                NodeTypeIds.BLEND_INT,
+                opts(
+                        "count",
+                        3,
+                        "blendTime0",
+                        1f,
+                        "blendTime1",
+                        1f,
+                        "blendTime2",
+                        1f,
+                        "blendType",
+                        "LINEAR",
+                        "blendProfile",
+                        "fast"));
         for (int i = 0; i < 3; i++) {
             IRNode seq = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "c" + i));
             g.wire(seq, "pose", blend, "pose" + i);
@@ -353,8 +394,12 @@ class BlendListTest {
         g.wire(get, "out", blend, "index");
         g.wire(blend, "pose", out, "result");
         g.var("sel", VarType.INT, 0f);
-        AnimGraphInstance inst = instance(g.build(), profiledRig(), twoJoints("c0", 0f, 0f),
-                twoJoints("c1", 10f, 10f), twoJoints("c2", 20f, 20f));
+        AnimGraphInstance inst = instance(
+                g.build(),
+                profiledRig(),
+                twoJoints("c0", 0f, 0f),
+                twoJoints("c1", 10f, 10f),
+                twoJoints("c2", 20f, 20f));
         int sel = inst.paramIndex("sel");
         inst.update(0f);
         inst.setInt(sel, 1);
@@ -376,9 +421,20 @@ class BlendListTest {
      */
     @Test
     void falseCanFadeWithABlendProfileOfItsOwn() {
-        for (boolean separate : new boolean[]{false, true}) {
-            AnimGraphInstance inst = upDown(opts("trueBlendTime", 0.2f, "falseBlendTime", 0.2f, "blendType", "LINEAR",
-                    "blendProfile", "fast", "useSeparateBlendProfileForFalse", separate, "blendProfileForFalse", ""));
+        for (boolean separate : new boolean[] {false, true}) {
+            AnimGraphInstance inst = upDown(opts(
+                    "trueBlendTime",
+                    0.2f,
+                    "falseBlendTime",
+                    0.2f,
+                    "blendType",
+                    "LINEAR",
+                    "blendProfile",
+                    "fast",
+                    "useSeparateBlendProfileForFalse",
+                    separate,
+                    "blendProfileForFalse",
+                    ""));
             int on = inst.paramIndex("on");
             inst.update(0f);
             inst.setBool(on, true);
@@ -395,11 +451,19 @@ class BlendListTest {
 
     /** A clip keying the spine and the arm, held. */
     private static Clip twoJoints(String name, float spine, float arm) {
-        return new Clip(name, 1f, true, new Track[]{
-                new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[]{0f, 1f},
-                        new float[]{spine, 0, 0, spine, 0, 0}),
-                new Track("arm", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[]{0f, 1f},
-                        new float[]{arm, 0, 0, arm, 0, 0})},
-                Clip.NO_NOTIFIES, null);
+        return new Clip(
+                name,
+                1f,
+                true,
+                new Track[] {
+                    new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                        spine, 0, 0, spine, 0, 0
+                    }),
+                    new Track("arm", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                        arm, 0, 0, arm, 0, 0
+                    })
+                },
+                Clip.NO_NOTIFIES,
+                null);
     }
 }

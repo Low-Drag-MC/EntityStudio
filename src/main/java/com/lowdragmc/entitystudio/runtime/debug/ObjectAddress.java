@@ -3,11 +3,10 @@ package com.lowdragmc.entitystudio.runtime.debug;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.UUID;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.UUID;
 
 /** One object of one body's tree, named the same on both sides — as {@link ComponentAddress}, less the component. */
 public record ObjectAddress(int entityId, String mountId, UUID object) {

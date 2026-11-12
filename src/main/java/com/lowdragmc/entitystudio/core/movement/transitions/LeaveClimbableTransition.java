@@ -7,9 +7,8 @@ import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Off the ladder before the climb</b>, when the body is not in a climbable block.

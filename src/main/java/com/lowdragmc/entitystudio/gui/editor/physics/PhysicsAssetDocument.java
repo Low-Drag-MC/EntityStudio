@@ -18,6 +18,7 @@ public final class PhysicsAssetDocument {
     private PreviewSubject previewSubject = PreviewSubject.NONE;
     /** What the preview plays (UE's preview animation): a clip asset, or "" for the reference pose; the sidecar's too */
     private String previewAnimation = "";
+
     private int version;
 
     public PhysicsAssetDocument(PhysicsAsset asset) {

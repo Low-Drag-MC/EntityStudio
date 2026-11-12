@@ -1,16 +1,16 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.jetbrains.annotations.Nullable;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>One predicate decides whether a component may be added, and both callers ask it.</b>
@@ -36,8 +36,10 @@ class ComponentAddRefusalTest {
     @BeforeAll
     static void registerTypes() {
         // one to an object: the refusal is what these are about
-        ESComponents.register(ESComponentType.of("refusal_twin_a", () -> new Twin("refusal_twin_a")).disallowMultiple());
-        ESComponents.register(ESComponentType.of("refusal_twin_b", () -> new Twin("refusal_twin_b")).disallowMultiple());
+        ESComponents.register(ESComponentType.of("refusal_twin_a", () -> new Twin("refusal_twin_a"))
+                .disallowMultiple());
+        ESComponents.register(ESComponentType.of("refusal_twin_b", () -> new Twin("refusal_twin_b"))
+                .disallowMultiple());
         ESComponents.register(ESComponentType.of("refusal_base", Base::new).disallowMultiple());
     }
 
@@ -47,10 +49,8 @@ class ComponentAddRefusalTest {
         int before = object.components().size();
         object.addComponent(component);
         boolean added = object.components().size() > before;
-        assertEquals(reason == null, added,
-                "reason=" + reason + " but the add " + (added ? "happened" : "did not"));
-        assertEquals(added, component.owner() == object,
-                "a refused component is handed back unattached");
+        assertEquals(reason == null, added, "reason=" + reason + " but the add " + (added ? "happened" : "did not"));
+        assertEquals(added, component.owner() == object, "a refused component is handed back unattached");
     }
 
     @Test
@@ -108,7 +108,8 @@ class ComponentAddRefusalTest {
         SourceB second = new SourceB();
         String reason = object.addRefusalReason(second);
         assertNotNull(reason);
-        assertTrue(reason.contains("animation source"),
+        assertTrue(
+                reason.contains("animation source"),
                 "the reason names the actual rule, not 'already has one': " + reason);
         assertReasonPredictsTheAdd(object, second);
     }
@@ -137,8 +138,7 @@ class ComponentAddRefusalTest {
     }
 
     /** A different class, deliberately keeping {@code refusal_base} as its id. */
-    static final class Derived extends Base {
-    }
+    static final class Derived extends Base {}
 
     private static class SourceA extends PoseSourceComponent {
         @Override

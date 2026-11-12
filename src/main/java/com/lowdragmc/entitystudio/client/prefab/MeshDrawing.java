@@ -29,17 +29,16 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshSortMode;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 /**
  * Submits a mesh renderer's geometry — everything the two drawers have in common.
@@ -58,10 +57,10 @@ public final class MeshDrawing {
 
     /** Scratch for the CPU fallback. One buffer, because drawing is single-threaded. */
     private static final CpuSkinner SKINNER = new CpuSkinner();
+
     private static final Vector3f TRANSLATION = new Vector3f();
 
-    private MeshDrawing() {
-    }
+    private MeshDrawing() {}
 
     /**
      * Which texture each material's submeshes have drawn with since recording was switched on, by
@@ -133,7 +132,8 @@ public final class MeshDrawing {
 
     /** Every texture drawn with since {@link #recordTextures} switched recording on, in first-use order; empty when off. */
     public static Set<ResourceLocation> recordedTextures() {
-        return recording == null ? Set.of()
+        return recording == null
+                ? Set.of()
                 : java.util.Collections.unmodifiableSet(new LinkedHashSet<>(recording.values()));
     }
 
@@ -148,8 +148,8 @@ public final class MeshDrawing {
      * @param palette null for rigid geometry; otherwise the bone matrices for this mesh, already
      *                refreshed for this frame
      */
-    public static void draw(PrefabRenderContext context, MeshRendererBase renderer, Matrix4f matrix,
-                     @Nullable SkinPalette palette) {
+    public static void draw(
+            PrefabRenderContext context, MeshRendererBase renderer, Matrix4f matrix, @Nullable SkinPalette palette) {
         Mesh mesh = renderer.mesh();
         if (mesh == null) {
             return;
@@ -166,27 +166,27 @@ public final class MeshDrawing {
         MeshRenderData gpuMesh = morphed ? MorphedMeshes.get(renderer, mesh) : MeshRenderCache.get(mesh);
         // ⚠️ Asked once for the whole mesh, not once per section: a subject's stretch of the pool
         // covers all of its vertices, and asking per section would hand the same subject several.
-        DeformPool.Slot deformSlot = gpuMesh != null && palette != null && mesh.isSkinned()
-                && DeformPolicy.wants(renderer)
-                ? DeformScheduler.request(renderer, gpuMesh, palette)
-                : null;
+        DeformPool.Slot deformSlot =
+                gpuMesh != null && palette != null && mesh.isSkinned() && DeformPolicy.wants(renderer)
+                        ? DeformScheduler.request(renderer, gpuMesh, palette)
+                        : null;
         // ⚠️ Once for the whole mesh too, and for a second reason on top of that one: a sort orders
         // every section in one pass, so asking per section would invert the model matrix once per
         // section to arrive at the same answer. Only geometry drawn as authored — the centroids are
         // the mesh's own, so a deformed subject's triangles are no longer where they say.
-        int sortedIndices = gpuMesh != null && palette == null
-                && renderer.sortMode() == MeshSortMode.DISTANCE
+        int sortedIndices = gpuMesh != null && palette == null && renderer.sortMode() == MeshSortMode.DISTANCE
                 ? SortedMeshes.get(renderer, mesh, gpuMesh, pose.pose())
                 : -1;
         // who is wearing this — the local player standing in for one in a preview — for the sources
         // and the material kinds that depend on it: a skin, the armor in a slot
-        MaterialDrawContext materialContext = new MaterialDrawContext(VanillaDrawing.hostFor(renderer),
-                renderer.owner(), renderer.isEditorTree());
+        MaterialDrawContext materialContext =
+                new MaterialDrawContext(VanillaDrawing.hostFor(renderer), renderer.owner(), renderer.isEditorTree());
         // Unreal's overlay batch casts no shadow and is culled past its draw distance; the pose's
         // translation is camera-relative, so its length is the distance from the eye
         float overlayReach = renderer.getOverlayMaterialMaxDrawDistance();
-        boolean overlays = !IrisCompat.isShadowPass() && (overlayReach <= 0f
-                || pose.pose().getTranslation(TRANSLATION).lengthSquared() <= overlayReach * overlayReach);
+        boolean overlays = !IrisCompat.isShadowPass()
+                && (overlayReach <= 0f
+                        || pose.pose().getTranslation(TRANSLATION).lengthSquared() <= overlayReach * overlayReach);
         var host = renderer.hostEntity();
         if (recording != null && host != null) {
             passesByEntity.put(host.getId(), new ArrayList<>());
@@ -195,7 +195,8 @@ public final class MeshDrawing {
             SubMesh submesh = mesh.submesh(s);
             MeshSection section = gpuMesh == null ? null : gpuMesh.streams().section(s);
             Material slotMaterial = renderer.materialForSlot(submesh.materialSlot());
-            List<DrawMaterial> passes = passes(renderer, slotMaterial, submesh.materialSlot(), materialContext, overlays);
+            List<DrawMaterial> passes =
+                    passes(renderer, slotMaterial, submesh.materialSlot(), materialContext, overlays);
             if (recording != null) {
                 String key = slotMaterial == null ? "" : slotMaterial.name();
                 List<ResourceLocation> textures = new ArrayList<>(passes.size());
@@ -206,16 +207,17 @@ public final class MeshDrawing {
                 if (!passes.isEmpty()) {
                     DrawMaterial first = passes.get(0);
                     recording.put(key, first.texture());
-                    tintsByMaterial.put(key, new float[]{first.r(), first.g(), first.b(), first.a()});
+                    tintsByMaterial.put(key, new float[] {first.r(), first.g(), first.b(), first.a()});
                 }
                 if (host != null && !passes.isEmpty()) {
-                    recordingByEntity.computeIfAbsent(host.getId(), id -> new LinkedHashMap<>())
+                    recordingByEntity
+                            .computeIfAbsent(host.getId(), id -> new LinkedHashMap<>())
                             .put(key, passes.get(0).texture());
                     passesByEntity.get(host.getId()).add(textures);
                 }
             }
             if (passes.isEmpty()) {
-                continue;   // a material that draws nothing this frame — no armor in that slot
+                continue; // a material that draws nothing this frame — no armor in that slot
             }
 
             // ⚠️ Per section, not per mesh. A rigged model routinely carries a submesh with no
@@ -228,7 +230,8 @@ public final class MeshDrawing {
             // what it did before and not what anybody asked for.
             DeformPool.Slot sectionSlot = skinned ? deformSlot : null;
             SkinPalette sectionPalette = sectionSlot != null ? null : skinned ? palette : null;
-            RenderPath path = sectionSlot != null ? RenderPath.COMPUTE_DEFORMED
+            RenderPath path = sectionSlot != null
+                    ? RenderPath.COMPUTE_DEFORMED
                     : skinned ? RenderPath.VERTEX_SKINNED : RenderPath.RIGID;
             // ⚠️ Before the instanced branch, and that ordering is the decision: a pack's entity
             // program has no gl_InstanceID and no instance texture, so under a pack batching is not
@@ -242,15 +245,32 @@ public final class MeshDrawing {
                     // note in the branch below for why running it here is a latency fix
                     DeformScheduler.runQueuedWork();
                 }
-                boolean shaded = IrisDrawCall.draw(mesh, gpuMesh, section, skinned, sectionSlot,
-                        pose, passes.get(0), context.packedLight(), MeshDrawCall.defaultOverlay(),
+                boolean shaded = IrisDrawCall.draw(
+                        mesh,
+                        gpuMesh,
+                        section,
+                        skinned,
+                        sectionSlot,
+                        pose,
+                        passes.get(0),
+                        context.packedLight(),
+                        MeshDrawCall.defaultOverlay(),
                         sortedIndices);
                 // the rest only over a first pass the pack drew: drawing them over our own would put
                 // the pack's lighting on half a section. A pass the pack has no program for is left
                 // out rather than drawn our way on top of the pack's picture.
                 for (int p = 1; shaded && p < passes.size(); p++) {
-                    if (IrisDrawCall.draw(mesh, gpuMesh, section, skinned, sectionSlot, pose, passes.get(p),
-                            context.packedLight(), MeshDrawCall.defaultOverlay(), sortedIndices)) {
+                    if (IrisDrawCall.draw(
+                            mesh,
+                            gpuMesh,
+                            section,
+                            skinned,
+                            sectionSlot,
+                            pose,
+                            passes.get(p),
+                            context.packedLight(),
+                            MeshDrawCall.defaultOverlay(),
+                            sortedIndices)) {
                         RenderPaths.countDrawCall();
                     }
                 }
@@ -264,14 +284,23 @@ public final class MeshDrawing {
                 // fell through on purpose: IrisDrawCall says false when this subject cannot go
                 // through the pack's program, and drawing it our way is better than not at all
             }
-            if (gpuMesh != null && !morphed && renderer.allowsInstancing()
-                    && context.allowInstancing() && InstanceBatcher.isAvailable()) {
+            if (gpuMesh != null
+                    && !morphed
+                    && renderer.allowsInstancing()
+                    && context.allowInstancing()
+                    && InstanceBatcher.isAvailable()) {
                 // instanced path: queue it, and the whole crowd goes out in one call per group at
                 // the end of the entity pass — pass by pass, so every overlay lands on its base
                 StudioProfiler.beginSubmit();
                 for (DrawMaterial pass : passes) {
-                    InstanceBatcher.enqueue(gpuMesh, section, pass, pose.pose(),
-                            sectionPalette, sectionSlot, context.packedLight(),
+                    InstanceBatcher.enqueue(
+                            gpuMesh,
+                            section,
+                            pass,
+                            pose.pose(),
+                            sectionPalette,
+                            sectionSlot,
+                            context.packedLight(),
                             MeshDrawCall.defaultOverlay());
                 }
                 StudioProfiler.endSubmit();
@@ -295,12 +324,27 @@ public final class MeshDrawing {
                     // by mutating it away and watching the picture not change.
                     DeformScheduler.runQueuedWork();
                 }
-                boolean drawn = MeshDrawCall.draw(gpuMesh, section, sectionPalette, sectionSlot, pose,
-                        passes.get(0), context.packedLight(), MeshDrawCall.defaultOverlay(),
+                boolean drawn = MeshDrawCall.draw(
+                        gpuMesh,
+                        section,
+                        sectionPalette,
+                        sectionSlot,
+                        pose,
+                        passes.get(0),
+                        context.packedLight(),
+                        MeshDrawCall.defaultOverlay(),
                         sortedIndices);
                 for (int p = 1; drawn && p < passes.size(); p++) {
-                    if (MeshDrawCall.draw(gpuMesh, section, sectionPalette, sectionSlot, pose, passes.get(p),
-                            context.packedLight(), MeshDrawCall.defaultOverlay(), sortedIndices)) {
+                    if (MeshDrawCall.draw(
+                            gpuMesh,
+                            section,
+                            sectionPalette,
+                            sectionSlot,
+                            pose,
+                            passes.get(p),
+                            context.packedLight(),
+                            MeshDrawCall.defaultOverlay(),
+                            sortedIndices)) {
                         RenderPaths.countDrawCall();
                     }
                 }
@@ -332,10 +376,18 @@ public final class MeshDrawing {
             StudioProfiler.beginSubmit();
             for (DrawMaterial pass : passes) {
                 VertexConsumer consumer = context.bufferSource().getBuffer(pass.cpuRenderType());
-                MeshDrawHelper.drawSubMesh(consumer, pose, submesh,
+                MeshDrawHelper.drawSubMesh(
+                        consumer,
+                        pose,
+                        submesh,
                         skinned ? SKINNER.positions() : submesh.positions(),
                         skinned ? SKINNER.normals() : submesh.normals(),
-                        pass.r(), pass.g(), pass.b(), pass.a(), context.packedLight(), pass.packTexture());
+                        pass.r(),
+                        pass.g(),
+                        pass.b(),
+                        pass.a(),
+                        context.packedLight(),
+                        pass.packTexture());
                 RenderPaths.countDrawCall();
             }
             StudioProfiler.endSubmit();
@@ -357,8 +409,12 @@ public final class MeshDrawing {
      * overlays either: a glint over nothing would be a glint on the air in front of whatever is behind.
      * An unassigned slot, or a kind this client cannot draw, draws visibly unassigned.
      */
-    private static List<DrawMaterial> passes(MeshRendererBase renderer, @Nullable Material slotMaterial, int slot,
-                                             MaterialDrawContext context, boolean withOverlays) {
+    private static List<DrawMaterial> passes(
+            MeshRendererBase renderer,
+            @Nullable Material slotMaterial,
+            int slot,
+            MaterialDrawContext context,
+            boolean withOverlays) {
         // ⚠️ A pair of lists per depth, not one shared scratch: a resolver may draw (a camera's picture),
         // and a draw that came back in here would clear the lists the outer one is filling. The section
         // is drawn before the next one asks at the same depth, so a depth's lists are free by then.
@@ -388,8 +444,12 @@ public final class MeshDrawing {
                 if (pass.overlay() && !withOverlays) {
                     continue;
                 }
-                out.add(DrawMaterial.of(renderer.withParameterValues(pass.material()), pass.overlay(),
-                        pass.packItem(), context, out.size()));
+                out.add(DrawMaterial.of(
+                        renderer.withParameterValues(pass.material()),
+                        pass.overlay(),
+                        pass.packItem(),
+                        context,
+                        out.size()));
             }
             return out;
         } finally {

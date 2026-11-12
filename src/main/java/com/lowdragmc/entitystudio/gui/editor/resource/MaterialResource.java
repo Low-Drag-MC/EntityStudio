@@ -3,10 +3,10 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
 import com.lowdragmc.entitystudio.client.material.ResolvedTexture;
 import com.lowdragmc.entitystudio.client.material.TextureSourceResolvers;
-import com.lowdragmc.entitystudio.core.util.Colors;
 import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.material.MaterialParam;
+import com.lowdragmc.entitystudio.core.util.Colors;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImport;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
@@ -22,12 +22,11 @@ import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
+import java.io.File;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
-
-import java.io.File;
 
 /** Project container for {@link Material} assets — every kind of material (design doc 48 §5.2). */
 public class MaterialResource extends Resource<Material> {
@@ -115,8 +114,9 @@ public class MaterialResource extends Resource<Material> {
             return new ColorRectTexture(tint);
         }
         // a tile has no wearer: a source answers for the person looking, as the preview does
-        return tileOf(TextureSourceResolvers.resolve(material.baseColor(),
-                MaterialParam.UnboundTexture.MISSING, MaterialDrawContext.NONE)).setColor(tint);
+        return tileOf(TextureSourceResolvers.resolve(
+                        material.baseColor(), MaterialParam.UnboundTexture.MISSING, MaterialDrawContext.NONE))
+                .setColor(tint);
     }
 
     /** What the UVs cover, as a tile: the whole texture, or a sprite's part of its atlas. */
@@ -124,7 +124,9 @@ public class MaterialResource extends Resource<Material> {
         SpriteTexture tile = SpriteTexture.of(texture.texture());
         if (!texture.isWhole()) {
             var size = tile.getImageSize();
-            tile.setSprite(Math.round(texture.u0() * size.width), Math.round(texture.v0() * size.height),
+            tile.setSprite(
+                    Math.round(texture.u0() * size.width),
+                    Math.round(texture.v0() * size.height),
                     Math.round((texture.u1() - texture.u0()) * size.width),
                     Math.round((texture.v1() - texture.v0()) * size.height));
         }

@@ -28,7 +28,10 @@ import org.joml.Quaternionf;
  * turn of its bone off where the animation leaves it (her clips do not move a {@code PHY_} bone: whatever turns one is the
  * node). The screenshots are what it looks like.
  */
-@LDLRegisterClient(name = "es_rigid_body_walk", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_rigid_body_walk",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class RigidBodyWalkScenario implements UIScenario {
 
@@ -40,7 +43,9 @@ public class RigidBodyWalkScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "world", "physics", "rigid_body").guiScale(2).scenarioTimeoutMs(300_000)
+        options.tags("entitystudio", "world", "physics", "rigid_body")
+                .guiScale(2)
+                .scenarioTimeoutMs(300_000)
                 .settleAfterAssertions(false);
     }
 
@@ -50,8 +55,11 @@ public class RigidBodyWalkScenario implements UIScenario {
         EsUiTest.restorePlayerOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
-        s.settleMs(600).timeoutMs(240_000).step("/entitystudio_example physics", ctx ->
-                        ctx.log("built " + ctx.put(BUILT, PhysicsAssetExample.install("Example"))))
+        s.settleMs(600)
+                .timeoutMs(240_000)
+                .step(
+                        "/entitystudio_example physics",
+                        ctx -> ctx.log("built " + ctx.put(BUILT, PhysicsAssetExample.install("Example"))))
                 .check("her character was made", ctx -> !built(ctx).character().isEmpty());
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
         EsUiTest.clearSubjects(s);
@@ -61,14 +69,20 @@ public class RigidBodyWalkScenario implements UIScenario {
                     double x = player.getX() + 200, z = player.getZ() - 200;
                     int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
                     sc.level().getChunk(bx >> 4, bz >> 4);
-                    int y = sc.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                    int y = sc.level()
+                            .getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
                     player.connection.teleport(x, y, z, 0f, 0f);
                     player.setDeltaMovement(0, 0, 0);
                 })
-                .server("wear her", sc -> sc.server().getCommands().performPrefixedCommand(
-                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                        "es mount @s " + MOUNT + " " + ((PhysicsAssetExample.Installed) sc.get(BUILT)).character()
-                                + " replace"));
+                .server("wear her", sc -> sc.server()
+                        .getCommands()
+                        .performPrefixedCommand(
+                                sc.player()
+                                        .createCommandSourceStack()
+                                        .withPermission(4)
+                                        .withSuppressedOutput(),
+                                "es mount @s " + MOUNT + " "
+                                        + ((PhysicsAssetExample.Installed) sc.get(BUILT)).character() + " replace"));
         s.step("behind the shoulder", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
 
         s.group("standing, the node simulates her parts", g -> {
@@ -118,9 +132,11 @@ public class RigidBodyWalkScenario implements UIScenario {
         });
 
         s.teardown("give the keyboard back", ctx -> HeldKeys.release(ctx.mc().player));
-        s.teardownServer("take her off", sc -> sc.server().getCommands().performPrefixedCommand(
-                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                "es unmount @s " + MOUNT));
+        s.teardownServer("take her off", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es unmount @s " + MOUNT));
     }
 
     private static PhysicsAssetExample.Installed built(TestContext ctx) {
@@ -142,22 +158,32 @@ public class RigidBodyWalkScenario implements UIScenario {
         }
         AnimGraphInstance instance = blueprint.instance();
         if (instance == null) {
-            var tree = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(ctx.mc().player,
-                    com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
+            var tree = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(
+                    ctx.mc().player, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
             var assets = tree == null ? null : tree.assets();
             return "blueprint " + blueprint.blueprintRef() + " not running: skeleton '" + blueprint.skeletonRef()
-                    + "' resolves " + (blueprint.poseSkeleton() != null) + ", its IR resolves " + (assets != null
-                    && assets.get(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.BLUEPRINT_IR,
-                    blueprint.blueprintRef()) != null) + ", enabled " + blueprint.isEnabled();
+                    + "' resolves " + (blueprint.poseSkeleton() != null) + ", its IR resolves "
+                    + (assets != null
+                            && assets.get(
+                                            com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.BLUEPRINT_IR,
+                                            blueprint.blueprintRef())
+                                    != null)
+                    + ", enabled " + blueprint.isEnabled();
         }
         StringBuilder text = new StringBuilder("blueprint " + blueprint.blueprintRef() + ", its physics asset '"
                 + blueprint.physicsAssetRef().ref() + "'");
         for (RigidBodyNode node : instance.nodesOf(RigidBodyNode.class)) {
             RigidBodySolver solver = node.solver(instance);
-            text.append(" | node: asset ").append(node.asset(instance) != null ? "resolved" : "none")
-                    .append(", override '").append(node.overrideAssetRef(instance)).append("', evaluated ")
-                    .append(node.hasEvaluated(instance)).append(", alpha ").append(node.actualAlpha(instance))
-                    .append(", ").append(solver == null ? "no solver" : solver.stats().toString());
+            text.append(" | node: asset ")
+                    .append(node.asset(instance) != null ? "resolved" : "none")
+                    .append(", override '")
+                    .append(node.overrideAssetRef(instance))
+                    .append("', evaluated ")
+                    .append(node.hasEvaluated(instance))
+                    .append(", alpha ")
+                    .append(node.actualAlpha(instance))
+                    .append(", ")
+                    .append(solver == null ? "no solver" : solver.stats().toString());
         }
         return text.toString();
     }
@@ -202,7 +228,8 @@ public class RigidBodyWalkScenario implements UIScenario {
             pose.matrix(parent).invertAffine(local).mul(pose.matrix(j));
             local.getUnnormalizedRotation(turn).normalize();
             bind.getRotation(j, rest);
-            float angle = (float) Math.toDegrees(turn.difference(rest, new Quaternionf()).angle());
+            float angle = (float)
+                    Math.toDegrees(turn.difference(rest, new Quaternionf()).angle());
             if (!Float.isFinite(angle)) {
                 return Float.NaN;
             }

@@ -27,9 +27,12 @@ public final class ScriptRootMotionModifier extends RootMotionModifier {
     public void process(WarpContext ctx, State state, float[] delta) {
         RootMotionProcessor processor = ctx.scriptProcessor;
         if (processor == null || !processor.process(event, ctx, delta)) {
-            WarnOnce.warn("script-root-motion:" + ctx.window.source() + ":" + event,
+            WarnOnce.warn(
+                    "script-root-motion:" + ctx.window.source() + ":" + event,
                     "a script root motion window on '{}' names event '{}' and nothing answered it; "
-                            + "the root motion passes through", ctx.window.source(), event);
+                            + "the root motion passes through",
+                    ctx.window.source(),
+                    event);
         }
     }
 }

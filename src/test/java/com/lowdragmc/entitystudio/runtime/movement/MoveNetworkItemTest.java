@@ -1,15 +1,15 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
 import com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect;
 import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * <b>What an authority's schedule carries to the client driving the body</b> — the one movement
@@ -22,8 +22,8 @@ class MoveNetworkItemTest {
     void anEffectAndAMoveCrossTheWire() {
         ESStateBytes bytes = new ESStateBytes(64);
         MoveNetwork.writeItem(bytes, TeleportEffect.to(1, 2, 3), null);
-        MoveNetwork.writeItem(bytes, null,
-                LinearVelocityMove.push(new Vector3f(0f, 0f, 5f), 0.5f, MoveMixMode.OVERRIDE_VELOCITY));
+        MoveNetwork.writeItem(
+                bytes, null, LinearVelocityMove.push(new Vector3f(0f, 0f, 5f), 0.5f, MoveMixMode.OVERRIDE_VELOCITY));
 
         ESStateBytes in = ESStateBytes.reading(bytes.toByteArray());
         TeleportEffect teleport = assertInstanceOf(TeleportEffect.class, MoveNetwork.readItem(in));
@@ -36,11 +36,11 @@ class MoveNetworkItemTest {
     @Test
     void anUnknownKindIsSkipped() {
         ESStateBytes bytes = new ESStateBytes(32);
-        bytes.varInt(0);          // an effect
-        bytes.varInt(9999);       // of no kind this build has
+        bytes.varInt(0); // an effect
+        bytes.varInt(9999); // of no kind this build has
         byte[] body = {1, 2, 3};
         bytes.bytes(body, 0, body.length);
-        bytes.varInt(42);         // what follows
+        bytes.varInt(42); // what follows
 
         ESStateBytes in = ESStateBytes.reading(bytes.toByteArray());
         assertNull(MoveNetwork.readItem(in));

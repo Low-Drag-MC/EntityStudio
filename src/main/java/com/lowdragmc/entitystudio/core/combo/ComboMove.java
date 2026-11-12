@@ -3,11 +3,10 @@ package com.lowdragmc.entitystudio.core.combo;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>One move of a combo graph</b> — a box on it (doc 57 §11.3): the montage it plays, and what its play does besides —

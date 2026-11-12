@@ -6,13 +6,12 @@ import com.lowdragmc.entitystudio.core.notify.NotifyKind;
 import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
 import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument.NotifyItem;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A document's notifies and their tracks: the list of {@link NotifyItem}, the named tracks, and
@@ -33,6 +32,7 @@ public final class NotifyList {
     private final List<NotifyItem> notifies = new ArrayList<>();
     /** Track names, index = {@link NotifyItem#track()}. Never empty. */
     private final List<String> tracks = new ArrayList<>();
+
     private final Runnable touched;
     private int nextId = 1;
 

@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.client.notify;
 
-import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.client.fx.FxPickers;
 import com.lowdragmc.entitystudio.client.fx.FxPropertyTypes;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyKind;
@@ -26,16 +26,15 @@ import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunctionConfig;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.Curve;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.CurveConfig;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * <b>Timed Photon FX</b> — Unreal's {@code UAnimNotifyState_TimedParticleEffect} /
@@ -60,11 +59,14 @@ import java.util.function.Supplier;
  * which every body playing the clip shares; the body's {@code LivePhotonFx} holds the instance too,
  * under the notify's name, for anything that asks.
  */
-public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhotonFxNotify.Running> implements PlaysPhotonFx {
+public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhotonFxNotify.Running>
+        implements PlaysPhotonFx {
 
     public static final String ID = "es:timed_photon_fx";
-    public static final NotifyType<TimedPhotonFxNotify> TYPE = NotifyTypes.register(
-            NotifyType.builder(ID, NotifyKind.STATE, TimedPhotonFxNotify::new).color(0xFF9B7BFF).build());
+    public static final NotifyType<TimedPhotonFxNotify> TYPE =
+            NotifyTypes.register(NotifyType.builder(ID, NotifyKind.STATE, TimedPhotonFxNotify::new)
+                    .color(0xFF9B7BFF)
+                    .build());
 
     /** What an open window holds: its playback, and how long it has been open by the dispatch clock. */
     public static final class Running {
@@ -112,8 +114,14 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     @Configurable(name = "es.notify.attached", tips = "es.notify.attached.tips", persisted = false)
     @NumberFunctionConfig(
             types = {Constant.class, Curve.class},
-            min = 0f, max = 1f, defaultValue = 1.0f,
-            curveConfig = @CurveConfig(bound = {0, 1}, xAxis = "window", yAxis = "attached"))
+            min = 0f,
+            max = 1f,
+            defaultValue = 1.0f,
+            curveConfig =
+                    @CurveConfig(
+                            bound = {0, 1},
+                            xAxis = "window",
+                            yAxis = "attached"))
     private NumberFunction attach;
 
     @Configurable(name = "es.notify.destroy_at_end", tips = "es.notify.destroy_at_end.tips")
@@ -152,8 +160,7 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
      */
     private List<FxDrive> drives = List.of();
 
-    public TimedPhotonFxNotify() {
-    }
+    public TimedPhotonFxNotify() {}
 
     public TimedPhotonFxNotify(String fx) {
         setFx(fx);
@@ -235,7 +242,9 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     public CompoundTag save() {
         CompoundTag tag = super.save();
         if (attach != null) {
-            NumberFunction.CODEC.encodeStart(NbtOps.INSTANCE, attach).result()
+            NumberFunction.CODEC
+                    .encodeStart(NbtOps.INSTANCE, attach)
+                    .result()
                     .ifPresent(encoded -> tag.put("attach", encoded));
         }
         // by hand, like the curves of a clip: a drive carries keyframes, and the annotation-driven
@@ -261,7 +270,10 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
             return;
         }
         if (tag.contains("attach")) {
-            attach = NumberFunction.CODEC.parse(NbtOps.INSTANCE, tag.get("attach")).result().orElse(null);
+            attach = NumberFunction.CODEC
+                    .parse(NbtOps.INSTANCE, tag.get("attach"))
+                    .result()
+                    .orElse(null);
         } else if (tag.contains("attached")) {
             setAttached(tag.getBoolean("attached"));
         }
@@ -273,7 +285,7 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     /** The follow weight at {@code progress} through the window, clamped to {@code [0, 1]}. */
     public float attachAt(float progress) {
         if (attach == null) {
-            return 1f;   // nothing authored: follow the bone, as a Timed Photon FX always has
+            return 1f; // nothing authored: follow the bone, as a Timed Photon FX always has
         }
         float at = Math.max(0f, Math.min(1f, progress));
         Number value = attach.get(at, () -> 1f);
@@ -384,8 +396,8 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
         // timeline replaces the drive it belongs to (a record carrying curves), and an undo replaces
         // the lot. A row holding the object it was built with would hand that stale copy back the
         // next time a picker on it changed — throwing away every key the author had drawn since.
-        ArrayConfiguratorGroup<FxDrive> rows = new ArrayConfiguratorGroup<>("es.notify.drives", false,
-                this::drives, this::driveRow, true);
+        ArrayConfiguratorGroup<FxDrive> rows =
+                new ArrayConfiguratorGroup<>("es.notify.drives", false, this::drives, this::driveRow, true);
         rows.setAddDefault(() -> new FxPropertyDrive("", "", null));
         rows.setCanAdd(true);
         rows.setCanRemove(true);
@@ -414,10 +426,17 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
      * is the one place a row knows more than the list does.
      */
     private void fillDriveRow(ConfiguratorGroup row, Supplier<FxDrive> get, Consumer<FxDrive> set) {
-        FxPickers.addObjectPicker(row, "es.notify.drive_object", () -> fx,
+        FxPickers.addObjectPicker(
+                row,
+                "es.notify.drive_object",
+                () -> fx,
                 () -> get.get().object(),
                 value -> retarget(row, get, set, value, get.get().property()));
-        FxPickers.addPropertyPicker(row, "es.notify.drive_property", () -> fx, () -> get.get().object(),
+        FxPickers.addPropertyPicker(
+                row,
+                "es.notify.drive_property",
+                () -> fx,
+                () -> get.get().object(),
                 () -> get.get().property(),
                 value -> retarget(row, get, set, get.get().object(), value));
         // ⚠️ Photon's own control, from Photon's own annotation on the drive's field — a colour is the
@@ -438,8 +457,8 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
      * and the Inspector and the FX disagree from then on. Identity, because {@link #rebound} returns
      * the same object when nothing moved, which is the only case where nothing has to be rebuilt.
      */
-    private void retarget(ConfiguratorGroup row, Supplier<FxDrive> get, Consumer<FxDrive> set,
-                          String object, String property) {
+    private void retarget(
+            ConfiguratorGroup row, Supplier<FxDrive> get, Consumer<FxDrive> set, String object, String property) {
         FxDrive before = get.get();
         FxDrive after = rebound(before, object, property);
         set.accept(after);
@@ -467,18 +486,20 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
             return drive;
         }
         FXObject target = FxPropertyTypes.authored(fx, object);
-        AnimatedPropertyType type = target == null ? null
-                : FxPropertyTypes.find(target.getFXObjectType(), to);
+        AnimatedPropertyType type = target == null ? null : FxPropertyTypes.find(target.getFXObjectType(), to);
         if (type instanceof ColorPropertyType color) {
-            return drive instanceof FxColorDrive kept ? kept.retargeted(object, to)
+            return drive instanceof FxColorDrive kept
+                    ? kept.retargeted(object, to)
                     : FxColorDrive.seeded(object, to, color.captureHDRColor(target), color.isHDR(target));
         }
         float[] authored = FxPropertyTypes.capture(fx, object, to);
-        if (authored == null || (drive instanceof FxPropertyDrive curves
-                && authored.length == curves.channelCount())) {
+        if (authored == null || (drive instanceof FxPropertyDrive curves && authored.length == curves.channelCount())) {
             return drive.retargeted(object, to);
         }
-        return FxPropertyDrive.seeded(object, to, authored,
+        return FxPropertyDrive.seeded(
+                object,
+                to,
+                authored,
                 FxPropertyTypes.stepped(fx, object, to) ? Interpolation.STEP : Interpolation.LINEAR);
     }
 

@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
@@ -51,8 +50,8 @@ public final class MoveSolver {
      * Turns what a mode works with — the state's velocity, the stick, the proposal — into the body's
      * frame or back out (doc 43). Nothing when the body's up is the world's.
      */
-    private static void intoFrame(MoveState state, Scratch scratch, org.joml.Vector3fc up,
-                                  boolean turned, boolean toLocal) {
+    private static void intoFrame(
+            MoveState state, Scratch scratch, org.joml.Vector3fc up, boolean turned, boolean toLocal) {
         if (!turned) {
             return;
         }
@@ -66,16 +65,21 @@ public final class MoveSolver {
         scratch.proposed.intoFrame(up, toLocal);
     }
 
-    private MoveSolver() {
-    }
+    private MoveSolver() {}
 
     /**
      * Advances {@code state} by one input.
      *
      * @param scratch reusable buffers, so a thousand movers do not allocate a thousand times
      */
-    public static void step(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                            ModeTable modes, MoveExecutor executor, Scratch scratch) {
+    public static void step(
+            MoveState state,
+            MoveInput input,
+            MoveEnv env,
+            SharedSettings settings,
+            ModeTable modes,
+            MoveExecutor executor,
+            Scratch scratch) {
         // ⭐ Which way is up, and what pulls, before anything asks — Unreal's GetUpDirection and
         // GetGravityAcceleration, from what the state overrides and what the world pulls with. After
         // the instant effects, which run before the step and may have just changed the override.
@@ -183,7 +187,7 @@ public final class MoveSolver {
                 }
                 // Unreal ends every sub-step with OnPostMovement, one a transition took included
                 state.modifiers.postMovement(hooks, scratch.slice);
-                continue;   // no time consumed: the new mode gets the whole remaining slice
+                continue; // no time consumed: the new mode gets the whole remaining slice
             }
 
             MovementMode mode = modes.get(state.modeId);
@@ -216,8 +220,7 @@ public final class MoveSolver {
             // are the mover's MovementMixer's, as Unreal's are.
             MovementMixer mixer = scratch.mixer;
             scratch.layered.reset();
-            boolean layered = state.layered.generate(state, scratch.slice, env, settings, mixer,
-                    scratch.layered);
+            boolean layered = state.layered.generate(state, scratch.slice, env, settings, mixer, scratch.layered);
 
             // ⭐⭐ A layered move's PREFERRED MODE, taken up now — before the mode is asked, so the
             // mode that generates this slice is the one the move wanted. Unreal's SetModeImmediately
@@ -227,8 +230,10 @@ public final class MoveSolver {
             //   - not when an instant effect already put the body in a mode this slice — that is
             //     the more specific instruction.
             String preferred = layered ? scratch.layered.requestedMode : null;
-            if (preferred != null && !(firstSlice && scratch.modeSetByInstantEffect)
-                    && modes.has(preferred) && !preferred.equals(state.modeId)) {
+            if (preferred != null
+                    && !(firstSlice && scratch.modeSetByInstantEffect)
+                    && modes.has(preferred)
+                    && !preferred.equals(state.modeId)) {
                 changes++;
                 switchMode(state, modes, preferred, env, input.tick, true);
                 mode = modes.get(state.modeId);
@@ -254,30 +259,37 @@ public final class MoveSolver {
             // than a zero intent. That is the leash doing what it is for: vanilla drags a standing
             // body after its head too. A body that must not turn at all has no generator that turns
             // it, and asks for no facing.
-            Vector3f target = MovementUtils.intendedOrientation(state, scratch.slice, settings,
-                    env.up, scratch.target);
+            Vector3f target = MovementUtils.intendedOrientation(state, scratch.slice, settings, env.up, scratch.target);
             TurnGenerator turning = mode.turnGenerator();
             // ⭐ A Turn Window's rate, when one was open as the request was made (TurnOverride): the facing it wrote
             // into the request, at its own rate, in place of the mode's rate AND its generator — a leash would pin
             // "the camera steers the laser" to the edge of itself.
             TurnOverrideIntentBlock override = scratch.slice.peekIntentBlock(TurnOverrideIntentBlock.TYPE);
             if (override != null) {
-                Vector3f turn = MovementUtils.angularVelocityToward(state, target, override.rate,
-                        scratch.slice.dt, scratch.turn);
+                Vector3f turn = MovementUtils.angularVelocityToward(
+                        state, target, override.rate, scratch.slice.dt, scratch.turn);
                 scratch.proposed.angularPitch = turn.x;
                 scratch.proposed.angularYaw = turn.y;
                 scratch.proposed.angularRoll = turn.z;
             } else if (turning == null) {
                 if (character != null) {
-                    Vector3f turn = MovementUtils.angularVelocityToward(state, target,
-                            character.turningRate, scratch.slice.dt, scratch.turn);
+                    Vector3f turn = MovementUtils.angularVelocityToward(
+                            state, target, character.turningRate, scratch.slice.dt, scratch.turn);
                     scratch.proposed.angularPitch = turn.x;
                     scratch.proposed.angularYaw = turn.y;
                     scratch.proposed.angularRoll = turn.z;
                 }
             } else {
-                Vector3f turn = turning.getTurn(target.y, target.x, target.z, state,
-                        scratch.slice, env, settings, scratch.slice.dt, scratch.proposed,
+                Vector3f turn = turning.getTurn(
+                        target.y,
+                        target.x,
+                        target.z,
+                        state,
+                        scratch.slice,
+                        env,
+                        settings,
+                        scratch.slice.dt,
+                        scratch.proposed,
                         scratch.turn);
                 scratch.proposed.angularPitch = turn.x;
                 scratch.proposed.angularYaw = turn.y;
@@ -293,8 +305,7 @@ public final class MoveSolver {
                     scratch.layered.rootMotionTurn = override.rootMotionTurn;
                 }
                 // the body's up, in the body's frame
-                mixer.mixProposedMoves(scratch.layered, LOCAL_UP, scratch.slice.dt, settings,
-                        scratch.proposed);
+                mixer.mixProposedMoves(scratch.layered, LOCAL_UP, scratch.slice.dt, settings, scratch.proposed);
             }
             // And what a move that ENDED this tick asked to leave behind — after the mixing, and
             // ⚠️ unconditionally, because the tick a move ends on is a tick where the group usually
@@ -326,8 +337,14 @@ public final class MoveSolver {
                 scratch.proposed.intoFrame(up, true);
             }
 
-            mode.simulate(state, scratch.slice, env, settings, scratch.proposed,
-                    turned ? scratch.frame.wrap(tracked, up) : tracked, scratch.sweep);
+            mode.simulate(
+                    state,
+                    scratch.slice,
+                    env,
+                    settings,
+                    scratch.proposed,
+                    turned ? scratch.frame.wrap(tracked, up) : tracked,
+                    scratch.sweep);
             // still in the body's frame, as the stick and the sweep both are
             state.observeMove(scratch.slice, scratch.sweep);
 
@@ -338,8 +355,8 @@ public final class MoveSolver {
             // ⭐ What the body decided it was trying to do, kept so it replicates — see
             // MoveState.moveDirectionIntent. Written after simulate, so a mode that revised its
             // own intent while moving is the one that is recorded.
-            state.moveDirectionIntent.set(scratch.proposed.hasDirectionIntent
-                    ? scratch.proposed.directionIntent : ZERO_INTENT);
+            state.moveDirectionIntent.set(
+                    scratch.proposed.hasDirectionIntent ? scratch.proposed.directionIntent : ZERO_INTENT);
 
             String next = scratch.proposed.requestedMode;
             boolean staying = next == null || next.equals(state.modeId) || !modes.has(next);
@@ -348,22 +365,19 @@ public final class MoveSolver {
             // (MovementModeStateMachine.cpp:452, 511), compared in FMath::Clamp's order so that a
             // NaN hands the whole slice on, as it does there. A mode that handed on more than it was
             // given ran the tick long, and one that handed on NaN turned the body by NaN
-            float handedOn = scratch.proposed.remainingDt < remaining
-                    ? scratch.proposed.remainingDt : remaining;
+            float handedOn = scratch.proposed.remainingDt < remaining ? scratch.proposed.remainingDt : remaining;
             handedOn = handedOn > 0f ? handedOn : 0f;
             // for the part of the tick this mode actually simulated, and no more: a mode that hands
             // half the tick to its successor has turned the body for half a tick
             float consumed = staying ? remaining : remaining - handedOn;
             state.yaw = MovementUtils.wrapDegrees(state.yaw + scratch.proposed.angularYaw * consumed);
-            state.pitch = MovementUtils.wrapDegrees(
-                    state.pitch + scratch.proposed.angularPitch * consumed);
-            state.roll = MovementUtils.wrapDegrees(
-                    state.roll + scratch.proposed.angularRoll * consumed);
+            state.pitch = MovementUtils.wrapDegrees(state.pitch + scratch.proposed.angularPitch * consumed);
+            state.roll = MovementUtils.wrapDegrees(state.roll + scratch.proposed.angularRoll * consumed);
             // ⭐ And the rate it turned at, kept so it replicates — see
             // MoveState.angularVelocityDegrees. The proposal's, not (new − old) / dt: those differ
             // on a sliced tick, and the proposal is the number the body was actually turned by.
-            state.angularVelocityDegrees.set(scratch.proposed.angularPitch,
-                    scratch.proposed.angularYaw, scratch.proposed.angularRoll);
+            state.angularVelocityDegrees.set(
+                    scratch.proposed.angularPitch, scratch.proposed.angularYaw, scratch.proposed.angularRoll);
 
             // ⚠️⚠️⚠️ A second clamp used to sit here — the body/look leash, applied to the RESULT of
             // the turn rather than to its target, on the argument that a player spinning the camera
@@ -380,7 +394,7 @@ public final class MoveSolver {
             if (staying) {
                 // Unreal's OnPostMovement ends the sub-step
                 state.modifiers.postMovement(hooks, scratch.slice);
-                return;   // the mode consumed the whole slice, or asked for one this mover lacks
+                return; // the mode consumed the whole slice, or asked for one this mover lacks
             }
             // the moves were aged by the whole slice before anyone knew the mode would hand some of
             // it on; the next slice ages them by that part again
@@ -427,13 +441,12 @@ public final class MoveSolver {
      * leaving its off-plane component in would have a body accumulate speed it is never allowed to
      * use — and spend all of it the instant the constraint was lifted.
      */
-    private static void constrainToPlane(MoveState state, ProposedMove proposed,
-                                         PlanarConstraintSettings plane) {
+    private static void constrainToPlane(MoveState state, ProposedMove proposed, PlanarConstraintSettings plane) {
         Vector3f normal = plane.planeConstraintNormal;
         MovementUtils.projectOntoPlane(proposed.velocity, normal);
         MovementUtils.projectOntoPlane(proposed.delta, normal);
-        float off = MovementUtils.offPlane(state.locationX(), state.locationY(), state.locationZ(),
-                normal, plane.planeConstraintOffset);
+        float off = MovementUtils.offPlane(
+                state.locationX(), state.locationY(), state.locationZ(), normal, plane.planeConstraintOffset);
         if (off != 0f) {
             proposed.delta.x -= normal.x * off;
             proposed.delta.y -= normal.y * off;
@@ -458,14 +471,15 @@ public final class MoveSolver {
      * <p>Both skips are also what stop the loop above spinning: without them a rule that keeps
      * saying "swim" while swimming would burn the change budget every tick.
      */
-    private static String transitionTo(MoveState state, MoveInput input, MoveEnv env,
-                                       SharedSettings settings, ModeTable modes, int slice) {
+    private static String transitionTo(
+            MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ModeTable modes, int slice) {
         // the running mode's own rules first, then the ones that hold whatever runs — Unreal's
         // order, MovementModeStateMachine.cpp:405-440
-        String next = firstMatch(modes.transitionsOf(state.modeId), state.modeId, state, input,
-                env, settings, modes, slice, true);
-        return next != null ? next : firstMatch(modes.transitions(), state.modeId, state, input,
-                env, settings, modes, slice, true);
+        String next = firstMatch(
+                modes.transitionsOf(state.modeId), state.modeId, state, input, env, settings, modes, slice, true);
+        return next != null
+                ? next
+                : firstMatch(modes.transitions(), state.modeId, state, input, env, settings, modes, slice, true);
     }
 
     /**
@@ -483,15 +497,13 @@ public final class MoveSolver {
      * mode; left as it is, a body the game had put somewhere by request would carry that into the
      * question, and flight's rule would let a client's "flying" through.
      */
-    public static boolean wouldLeave(String modeId, MoveState state, MoveInput input, MoveEnv env,
-                                     SharedSettings settings, ModeTable modes) {
+    public static boolean wouldLeave(
+            String modeId, MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ModeTable modes) {
         boolean requested = state.modeRequested;
         state.modeRequested = false;
         try {
-            return firstMatch(modes.transitionsOf(modeId), modeId, state, input, env, settings, modes,
-                    0, false) != null
-                    || firstMatch(modes.transitions(), modeId, state, input, env, settings, modes, 0,
-                    false) != null;
+            return firstMatch(modes.transitionsOf(modeId), modeId, state, input, env, settings, modes, 0, false) != null
+                    || firstMatch(modes.transitions(), modeId, state, input, env, settings, modes, 0, false) != null;
         } finally {
             state.modeRequested = requested;
         }
@@ -507,11 +519,17 @@ public final class MoveSolver {
      * below may talk us out of it" — which made a rule that merely agreed with the current mode a
      * veto over every rule after it. That was ours.
      */
-    private static String firstMatch(java.util.List<MoveTransition> rules, String running,
-                                     MoveState state, MoveInput input, MoveEnv env,
-                                     SharedSettings settings, ModeTable modes, int slice,
-                                     boolean trigger) {
-        for (int i = 0; i < rules.size(); i++) {   // indexed: no iterator, twenty times a second
+    private static String firstMatch(
+            java.util.List<MoveTransition> rules,
+            String running,
+            MoveState state,
+            MoveInput input,
+            MoveEnv env,
+            SharedSettings settings,
+            ModeTable modes,
+            int slice,
+            boolean trigger) {
+        for (int i = 0; i < rules.size(); i++) { // indexed: no iterator, twenty times a second
             MoveTransition rule = rules.get(i);
             if (slice > 0 && rule.firstSubStepOnly) {
                 continue;
@@ -552,8 +570,8 @@ public final class MoveSolver {
      * {@code Deactivate} and the new one's {@code Activate}, so the mode being entered can read what
      * brought it there.
      */
-    public static void enterModeAfterWrite(MoveState state, ModeTable modes, String from,
-                                           boolean reenter, MoveEnv env, int tick) {
+    public static void enterModeAfterWrite(
+            MoveState state, ModeTable modes, String from, boolean reenter, MoveEnv env, int tick) {
         if (!reenter && from.equals(state.modeId)) {
             return;
         }
@@ -577,8 +595,8 @@ public final class MoveSolver {
      * @param requested whether a request brought the body here (a layered move's preferred mode)
      *                  rather than a rule or the mode itself — see {@link MoveState#modeRequested}
      */
-    private static void switchMode(MoveState state, ModeTable modes, String next, MoveEnv env,
-                                   int tick, boolean requested) {
+    private static void switchMode(
+            MoveState state, ModeTable modes, String next, MoveEnv env, int tick, boolean requested) {
         String previous = state.modeId;
         state.modeId = next;
         state.modeRequested = requested;
@@ -674,6 +692,7 @@ public final class MoveSolver {
          */
         @org.jetbrains.annotations.Nullable
         public MovementModifier.Context modifierContext;
+
         private final StateOnly stateOnly = new StateOnly();
         /** The platform's carry, turned into the body's frame. */
         final Vector3f carry = new Vector3f();
@@ -696,6 +715,7 @@ public final class MoveSolver {
                 return state;
             }
         }
+
         public final ProposedMove proposed = new ProposedMove();
         /** Where the layered moves' combination is built, before it is merged into {@link #proposed}. */
         public final ProposedMove layered = new ProposedMove();
@@ -705,6 +725,7 @@ public final class MoveSolver {
         final org.joml.Vector3f target = new org.joml.Vector3f();
         /** Wraps the caller's executor so the state's location keeps up — see {@link LocationTracker}. */
         final LocationTracker tracker = new LocationTracker();
+
         public final MoveExecutor.SweepResult sweep = new MoveExecutor.SweepResult();
         /**
          * This tick's settings, derived from the authored ones by the active modifiers.
@@ -728,8 +749,8 @@ public final class MoveSolver {
      * @return the settings the tick should use — {@code authored} itself when nothing is active,
      *         so the ordinary case costs one branch and no copy
      */
-    public static SharedSettings deriveSettings(MoveState state, float dt, SharedSettings authored,
-                                              Scratch scratch, MovementModifier.Context context) {
+    public static SharedSettings deriveSettings(
+            MoveState state, float dt, SharedSettings authored, Scratch scratch, MovementModifier.Context context) {
         if (state.modifiers.isEmpty()) {
             return authored;
         }

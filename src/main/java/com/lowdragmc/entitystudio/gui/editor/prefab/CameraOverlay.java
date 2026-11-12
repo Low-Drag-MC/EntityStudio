@@ -14,10 +14,9 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.Locale;
 import net.minecraft.network.chat.Component;
 import org.joml.Vector2f;
-
-import java.util.Locale;
 
 /**
  * <b>What a camera sees</b>, over the viewport while its object is selected — Unreal's camera
@@ -60,6 +59,7 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
     private static final float FIRST_HEIGHT = 5f * 0.06308f;
     /** Unreal's floor for the picture, and a ceiling that keeps a first one inside a big viewport. */
     private static final float MIN_HEIGHT = 32f;
+
     private static final float MAX_HEIGHT = 428f;
     private static final float FOOTER = 14f;
     private static final float GAP = 1f;
@@ -68,6 +68,7 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
     public static final int BACKDROP = 0xFF2A2F36;
     /** Around the picture, where the frame is not the game window's shape. */
     private static final int LETTERBOX = 0xFF0C0C0C;
+
     private static final int CAPTION = 0xFFB4B4B4;
 
     @Override
@@ -90,7 +91,8 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
             l.alignItems(AlignItems.CENTER);
             l.justifyContent(AlignContent.CENTER);
         });
-        stage.style(style -> style.backgroundTexture(new ColorRectTexture(LETTERBOX)).overflowVisible(false));
+        stage.style(style ->
+                style.backgroundTexture(new ColorRectTexture(LETTERBOX)).overflowVisible(false));
         stage.addChild(picture);
 
         Button perspective = new Button();
@@ -101,12 +103,15 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
         });
         perspective.setId(PERSPECTIVE_ID);
         perspective.layout(l -> l.height(FOOTER));
-        perspective.style(style -> style.tooltips(Component.translatable("es.overlay.camera_preview.perspective.tips")));
+        perspective.style(
+                style -> style.tooltips(Component.translatable("es.overlay.camera_preview.perspective.tips")));
 
         Label fov = new Label();
         fov.setId(FOV_ID);
-        fov.textStyle(style -> style.textColor(CAPTION).textShadow(true)
-                .textAlignHorizontal(Horizontal.RIGHT).textAlignVertical(Vertical.CENTER));
+        fov.textStyle(style -> style.textColor(CAPTION)
+                .textShadow(true)
+                .textAlignHorizontal(Horizontal.RIGHT)
+                .textAlignVertical(Vertical.CENTER));
         fov.layout(l -> {
             l.flex(1);
             l.height(10);
@@ -175,14 +180,15 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
     }
 
     private static String perspectiveKey(boolean firstPerson) {
-        return firstPerson ? "es.overlay.camera_preview.first_person"
-                : "es.overlay.camera_preview.third_person";
+        return firstPerson ? "es.overlay.camera_preview.first_person" : "es.overlay.camera_preview.third_person";
     }
 
     /** "FOV 70°", and whose it is. */
     private static String caption(CameraComponent camera) {
         String degrees = String.format(Locale.ROOT, "%.0f", ScenePreview.lensFov(camera.fov));
-        return Component.translatable(camera.fov > 0f ? "es.overlay.camera_preview.fov"
-                : "es.overlay.camera_preview.fov_player", degrees).getString();
+        return Component.translatable(
+                        camera.fov > 0f ? "es.overlay.camera_preview.fov" : "es.overlay.camera_preview.fov_player",
+                        degrees)
+                .getString();
     }
 }

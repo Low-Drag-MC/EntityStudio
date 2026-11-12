@@ -11,13 +11,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
 /**
  * A reference to a component of the same prefab — the companion of {@link ObjectRefConfigurator}. Picked from the
@@ -30,19 +29,26 @@ public class ComponentRefConfigurator extends PrefabRefConfigurator<ESComponent>
     private float dropX;
     private float dropY;
 
-    public ComponentRefConfigurator(String name, Supplier<@Nullable ESComponent> supplier,
-                                    Consumer<@Nullable ESComponent> onUpdate, List<Class<? extends ESComponent>> accepts,
-                                    Supplier<@Nullable ESObject> root) {
+    public ComponentRefConfigurator(
+            String name,
+            Supplier<@Nullable ESComponent> supplier,
+            Consumer<@Nullable ESComponent> onUpdate,
+            List<Class<? extends ESComponent>> accepts,
+            Supplier<@Nullable ESObject> root) {
         super(name, supplier, onUpdate, root);
         this.accepts = List.copyOf(accepts);
         setCanDropPredicate(object -> object instanceof ESComponent component
                 ? InspectorFields.takes(accepts, component) && component.owner() != null && inPrefab(component.owner())
-                : object instanceof ESObject dropped && inPrefab(dropped) && !taken(dropped).isEmpty());
+                : object instanceof ESObject dropped
+                        && inPrefab(dropped)
+                        && !taken(dropped).isEmpty());
     }
 
     /** The components of {@code object} this row takes, in its order. */
     private List<ESComponent> taken(ESObject object) {
-        return object.components().stream().filter(component -> InspectorFields.takes(accepts, component)).toList();
+        return object.components().stream()
+                .filter(component -> InspectorFields.takes(accepts, component))
+                .toList();
     }
 
     @Override
@@ -68,7 +74,9 @@ public class ComponentRefConfigurator extends PrefabRefConfigurator<ESComponent>
         }
         var menu = TreeBuilder.Menu.start();
         for (ESComponent component : offered) {
-            menu.leaf(ComponentIcons.of(component.componentType()), RefPicker.nameOf(component),
+            menu.leaf(
+                    ComponentIcons.of(component.componentType()),
+                    RefPicker.nameOf(component),
                     () -> updateValueActively(component));
         }
         openMenu(menu);
@@ -100,7 +108,8 @@ public class ComponentRefConfigurator extends PrefabRefConfigurator<ESComponent>
     @Override
     protected Component describe(ESComponent value) {
         ESObject owner = value.owner();
-        return owner == null ? Component.literal(ESComponentRef.describe(value))
+        return owner == null
+                ? Component.literal(ESComponentRef.describe(value))
                 : Component.literal(owner.name() + " · ").append(RefPicker.nameOf(value));
     }
 

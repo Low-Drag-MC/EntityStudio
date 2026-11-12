@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.client.material;
 
+import java.util.function.BiFunction;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.function.BiFunction;
 
 /**
  * The GLSL side of a registered shader: <b>only the fragment stage</b>, plus how the shader is drawn
@@ -36,13 +35,18 @@ import java.util.function.BiFunction;
 public final class ShaderProgram {
 
     private final ResourceLocation fragment;
+
     @Nullable
     private final Runnable setup;
+
     @Nullable
     private final Runnable clear;
+
     private final PackProgram pack;
+
     @Nullable
     private final String packTexture;
+
     private final boolean wholeUnderPack;
     private final BiFunction<ResourceLocation, Boolean, RenderType> cpuFallback;
 
@@ -119,17 +123,21 @@ public final class ShaderProgram {
 
     public static final class Builder {
         private final ResourceLocation fragment;
+
         @Nullable
         private Runnable setup;
+
         @Nullable
         private Runnable clear;
+
         private PackProgram pack = PackProgram.ENTITIES;
+
         @Nullable
         private String packTexture;
+
         private boolean wholeUnderPack;
-        private BiFunction<ResourceLocation, Boolean, RenderType> cpuFallback = (texture, blends) -> blends
-                ? RenderType.entityTranslucentCull(texture)
-                : RenderType.entityCutoutNoCull(texture);
+        private BiFunction<ResourceLocation, Boolean, RenderType> cpuFallback = (texture, blends) ->
+                blends ? RenderType.entityTranslucentCull(texture) : RenderType.entityCutoutNoCull(texture);
 
         private Builder(ResourceLocation fragment) {
             this.fragment = fragment;

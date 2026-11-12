@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.testsupport;
 
 import com.lowdragmc.lowdraglib2.LDLib2;
-
 import java.io.File;
 import java.lang.reflect.Field;
 import java.nio.file.Path;
@@ -24,8 +23,7 @@ public final class AssetsDir {
 
     private static final String FIELD = "assetsLocation";
 
-    private AssetsDir() {
-    }
+    private AssetsDir() {}
 
     /** Makes {@code LDLib2.getAssetsDir()} answer {@code dir} until {@link #restore()}. */
     public static void pointAt(Path dir) {
@@ -43,8 +41,10 @@ public final class AssetsDir {
             field.setAccessible(true);
             field.set(null, value);
         } catch (ReflectiveOperationException e) {
-            throw new AssertionError("LDLib2." + FIELD + " is not where this expects it; "
-                    + "the assets folder cannot be pointed at a temporary directory", e);
+            throw new AssertionError(
+                    "LDLib2." + FIELD + " is not where this expects it; "
+                            + "the assets folder cannot be pointed at a temporary directory",
+                    e);
         }
     }
 }

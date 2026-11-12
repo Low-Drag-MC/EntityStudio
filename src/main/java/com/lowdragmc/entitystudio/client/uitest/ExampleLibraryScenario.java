@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
-import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
-import net.neoforged.neoforge.client.ClientCommandHandler;
-
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.List;
+import net.neoforged.neoforge.client.ClientCommandHandler;
 
 /**
  * <b>Every example, built again into the library it is given</b> — {@code /entitystudio_example} for each, typed as a
@@ -22,18 +21,37 @@ import java.util.List;
  *
  * <p>No source is imported again: the command builds from the library's own imports, as it does for a person.
  */
-@LDLRegisterClient(name = "es_regen_examples", group = "entitystudio_tools", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_regen_examples",
+        group = "entitystudio_tools",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class ExampleLibraryScenario implements UIScenario {
 
     /** Every argument {@code /entitystudio_example} takes. */
-    private static final List<String> EXAMPLES = List.of("character", "sword", "sword_strafe",
-            "ares_wither_queen", "ares_wither_queen_boss", "snow_sword", "ribbon", "skirt", "knockup", "leash", "spider",
-            "gas", "java_gas", "watcher", "physics");
+    private static final List<String> EXAMPLES = List.of(
+            "character",
+            "sword",
+            "sword_strafe",
+            "ares_wither_queen",
+            "ares_wither_queen_boss",
+            "snow_sword",
+            "ribbon",
+            "skirt",
+            "knockup",
+            "leash",
+            "spider",
+            "gas",
+            "java_gas",
+            "watcher",
+            "physics");
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "tools").guiScale(2).scenarioTimeoutMs(900_000).settleAfterAssertions(false);
+        options.tags("entitystudio", "tools")
+                .guiScale(2)
+                .scenarioTimeoutMs(900_000)
+                .settleAfterAssertions(false);
     }
 
     @Override
@@ -48,8 +66,8 @@ public class ExampleLibraryScenario implements UIScenario {
                 // passes, and is what gets copied into a library
                 int built;
                 try {
-                    built = ClientCommandHandler.getDispatcher().execute("entitystudio_example " + example,
-                            ClientCommandHandler.getSource());
+                    built = ClientCommandHandler.getDispatcher()
+                            .execute("entitystudio_example " + example, ClientCommandHandler.getSource());
                 } catch (CommandSyntaxException e) {
                     throw new IllegalStateException(e.getMessage(), e);
                 }
@@ -57,8 +75,8 @@ public class ExampleLibraryScenario implements UIScenario {
                 ctx.log(example + " built in " + (System.currentTimeMillis() - before) + " ms");
             });
         }
-        s.settleMs(500).step("open the chat, to see the last example's lines",
-                ctx -> ctx.mc().setScreen(new net.minecraft.client.gui.screens.ChatScreen("")));
+        s.settleMs(500).step("open the chat, to see the last example's lines", ctx -> ctx.mc()
+                .setScreen(new net.minecraft.client.gui.screens.ChatScreen("")));
         s.screenshot("example_lines");
         s.step("close the chat", ctx -> ctx.mc().setScreen(null));
     }

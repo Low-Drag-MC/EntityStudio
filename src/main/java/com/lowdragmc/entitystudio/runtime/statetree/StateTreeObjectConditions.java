@@ -17,8 +17,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class StateTreeObjectConditions {
 
-    private StateTreeObjectConditions() {
-    }
+    private StateTreeObjectConditions() {}
 
     /**
      * Unreal's {@code IsValid(UObject*)}: something, and not on its way out — a body not removed from its world, a component
@@ -63,7 +62,9 @@ public final class StateTreeObjectConditions {
     }
 
     private static StateTreeText description(boolean invert, String key) {
-        return StateTreeText.join(StateTreeDescriptions.invert(invert), StateTreeText.translatable(key).subdued());
+        return StateTreeText.join(
+                StateTreeDescriptions.invert(invert),
+                StateTreeText.translatable(key).subdued());
     }
 
     /**
@@ -78,6 +79,7 @@ public final class StateTreeObjectConditions {
             @StateTreeProperty(StateTreeProperty.Usage.INPUT)
             @Nullable
             public Object left;
+
             @Nullable
             public Object right;
         }

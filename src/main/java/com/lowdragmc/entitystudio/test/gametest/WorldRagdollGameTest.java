@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
@@ -16,6 +18,10 @@ import com.lowdragmc.minebox3d.physics.ContactPoints;
 import com.lowdragmc.minebox3d.physics.Geometry;
 import com.lowdragmc.minebox3d.physics.Shape;
 import com.lowdragmc.minebox3d.physics.ShapeDef;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EntityType;
@@ -24,13 +30,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3d;
-
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>A ragdoll in the level</b> (doc 56 §20, 5a): a pose source's bodies in the level's own physics — where they fall onto
@@ -46,8 +45,7 @@ public final class WorldRagdollGameTest {
     /** The top of {@link ESGameTestHelpers#buildFloor}'s stone, relative to the test */
     private static final double FLOOR = 2;
 
-    private WorldRagdollGameTest() {
-    }
+    private WorldRagdollGameTest() {}
 
     private static LevelPhysicsScene scene(GameTestHelper helper) {
         LevelPhysicsScene scene = LevelPhysicsScene.of(helper.getLevel());
@@ -58,7 +56,8 @@ public final class WorldRagdollGameTest {
     }
 
     /** A block humanoid standing at a point of the test, leaning {@code lean} degrees, its bodies in the level's scene. */
-    private static PoseSourcePhysicsGameTest.Rig ragdoll(GameTestHelper helper, double x, double y, double z, float lean) {
+    private static PoseSourcePhysicsGameTest.Rig ragdoll(
+            GameTestHelper helper, double x, double y, double z, float lean) {
         PhysicsTestModels.Model model = PhysicsTestModels.blockHumanoid();
         Vec3 at = helper.absoluteVec(new Vec3(x, y, z));
         PoseSourcePhysicsGameTest.Rig rig = new PoseSourcePhysicsGameTest.Rig(model, at.x, at.y, at.z);
@@ -92,14 +91,21 @@ public final class WorldRagdollGameTest {
         List<PoseSourcePhysicsGameTest.Rig> rigs = List.of(rig);
         double headStart = rig.boneInWorld("head").y;
         rig.physics.setSimulatePhysics(true);
-        assertTrue(helper, "the bodies are made in the level's physics and simulate", rig.physics.instance() != null
-                && rig.physics.isBlending() && rig.physics.instance().world() == LevelPhysics.of(helper.getLevel()).world());
+        assertTrue(
+                helper,
+                "the bodies are made in the level's physics and simulate",
+                rig.physics.instance() != null
+                        && rig.physics.isBlending()
+                        && rig.physics.instance().world()
+                                == LevelPhysics.of(helper.getLevel()).world());
         drawEachTick(helper, rigs);
         helper.runAfterDelay(80, () -> {
             try {
                 double floor = floor(helper);
                 double head = rig.boneInWorld("head").y;
-                assertTrue(helper, "the head came down from " + headStart + " to the floor at " + floor + ": " + head,
+                assertTrue(
+                        helper,
+                        "the head came down from " + headStart + " to the floor at " + floor + ": " + head,
                         head < floor + 1 && head > floor - 0.05);
                 for (int i = 0; i < rig.skeleton.jointCount(); i++) {
                     String bone = rig.skeleton.joint(i).name();
@@ -141,20 +147,27 @@ public final class WorldRagdollGameTest {
         for (int i = 1; i < bodies.bodyCount(); i++) {
             root = bodies.boneOf(i) < bodies.boneOf(root) ? i : root;
         }
-        assertTrue(helper, "a blank bone is the root body, a named one its own",
+        assertTrue(
+                helper,
+                "a blank bone is the root body, a named one its own",
                 rig.physics.bodyOfBone("") == bodies.body(root)
                         && rig.physics.bodyOfBone("head") == bodies.body(bodies.indexOf("head")));
         drawEachTick(helper, rigs);
         helper.runAfterDelay(60, () -> {
             try {
-                assertTrue(helper, "its fall bent some, each said by index and name: " + rig.deformed,
-                        !rig.deformed.isEmpty() && rig.deformed.stream().allMatch(said -> {
-                            String[] parts = said.split(":", 2);
-                            int index = Integer.parseInt(parts[0]);
-                            return index >= 0 && index < asset.constraints.size() && parts[1].equals(
-                                    com.lowdragmc.entitystudio.runtime.prefab.PoseSourcePhysics.jointName(
-                                            asset.constraints.get(index)));
-                        }));
+                assertTrue(
+                        helper,
+                        "its fall bent some, each said by index and name: " + rig.deformed,
+                        !rig.deformed.isEmpty()
+                                && rig.deformed.stream().allMatch(said -> {
+                                    String[] parts = said.split(":", 2);
+                                    int index = Integer.parseInt(parts[0]);
+                                    return index >= 0
+                                            && index < asset.constraints.size()
+                                            && parts[1].equals(
+                                                    com.lowdragmc.entitystudio.runtime.prefab.PoseSourcePhysics
+                                                            .jointName(asset.constraints.get(index)));
+                                }));
             } finally {
                 end(rigs);
             }
@@ -178,10 +191,13 @@ public final class WorldRagdollGameTest {
         drawEachTick(helper, rigs);
         helper.runAfterDelay(8, () -> {
             try {
-                assertTrue(helper, "the body is where the animation has it",
+                assertTrue(
+                        helper,
+                        "the body is where the animation has it",
                         rig.boneInWorld("body").distance(bodyAnimated) < 1e-3);
                 float off = turnOffAnimation(rig, "leftArm");
-                // the editor's test of the same push holds its swing to a turn too (PoseSourcePhysicsGameTest: w < 0.999)
+                // the editor's test of the same push holds its swing to a turn too (PoseSourcePhysicsGameTest: w <
+                // 0.999)
                 assertTrue(helper, "the arm swung off the animation's turn: " + off + "°", off > 3);
             } finally {
                 end(rigs);
@@ -198,7 +214,8 @@ public final class WorldRagdollGameTest {
         int joint = rig.skeleton.indexOf(bone);
         org.joml.Quaternionf drawn = rig.drawn.matrix(joint).getNormalizedRotation(new org.joml.Quaternionf());
         org.joml.Quaternionf wanted = animated.matrix(joint).getNormalizedRotation(new org.joml.Quaternionf());
-        return (float) Math.toDegrees(drawn.difference(wanted, new org.joml.Quaternionf()).angle());
+        return (float) Math.toDegrees(
+                drawn.difference(wanted, new org.joml.Quaternionf()).angle());
     }
 
     /**
@@ -220,9 +237,14 @@ public final class WorldRagdollGameTest {
                 Vec3 from = new Vec3(torso.x - 2, torso.y, torso.z);
                 Vec3 to = new Vec3(torso.x + 2, torso.y, torso.z);
                 List<HitResult> met = Collision.trace(helper.getLevel(), from, to)
-                        .byChannel(CollisionChannels.ATTACK_ID).world(false).bodies(false).multi();
+                        .byChannel(CollisionChannels.ATTACK_ID)
+                        .world(false)
+                        .bodies(false)
+                        .multi();
                 assertTrue(helper, "a swing through its torso meets nothing: " + met, met.isEmpty());
-                assertTrue(helper, "and a line of sight across it is clear",
+                assertTrue(
+                        helper,
+                        "and a line of sight across it is clear",
                         LineOfSight.clear(helper.getLevel(), from, to));
             } finally {
                 end(rigs);
@@ -242,7 +264,8 @@ public final class WorldRagdollGameTest {
         ESGameTestHelpers.buildFloor(helper);
         LevelPhysics physics = LevelPhysics.of(helper.getLevel());
         Vec3 crateAt = helper.absoluteVec(new Vec3(3.5, FLOOR + 0.5, 3.5));
-        Body crate = physics.createBody(new BodyDef().type(BodyType.KINEMATIC).position(crateAt.x, crateAt.y, crateAt.z));
+        Body crate =
+                physics.createBody(new BodyDef().type(BodyType.KINEMATIC).position(crateAt.x, crateAt.y, crateAt.z));
         crate.createShape(new ShapeDef(), Geometry.Box.of(2, 0.5f, 2));
         PoseSourcePhysicsGameTest.Rig rig = ragdoll(helper, 3.5, FLOOR + 1.5, 3.5, 30);
         List<PoseSourcePhysicsGameTest.Rig> rigs = List.of(rig);
@@ -280,8 +303,10 @@ public final class WorldRagdollGameTest {
             double floor = floor(helper);
             helper.runAfterDelay(40, () -> {
                 try {
-                    assertTrue(helper, "the stand landed on the floor at " + floor + " through the ragdoll: "
-                            + dropped.getY(), dropped.getY() < floor + 0.05 && dropped.getY() > floor - 0.05);
+                    assertTrue(
+                            helper,
+                            "the stand landed on the floor at " + floor + " through the ragdoll: " + dropped.getY(),
+                            dropped.getY() < floor + 0.05 && dropped.getY() > floor - 0.05);
                 } finally {
                     end(rigs);
                     dropped.discard();
@@ -330,7 +355,9 @@ public final class WorldRagdollGameTest {
             }
         });
         helper.runAfterDelay(60, () -> {
-            assertTrue(helper, "its own stand has had a proxy, among the moving bodies: " + touches[1] + " ticks",
+            assertTrue(
+                    helper,
+                    "its own stand has had a proxy, among the moving bodies: " + touches[1] + " ticks",
                     touches[1] > 40);
             assertTrue(helper, "and it never touched one of them: " + touches[0], touches[0] == 0);
             Vector3d torso = bodyAt(rig, "body");
@@ -339,10 +366,16 @@ public final class WorldRagdollGameTest {
             double floor = floor(helper);
             helper.runAfterDelay(40, () -> {
                 try {
-                    assertTrue(helper, "another stand dropped on it lands on it, above the floor at " + floor + ": "
-                            + dropped.getY(), dropped.getY() > floor + 0.1);
-                    assertTrue(helper, "its own stand moved each tick among them: " + own.tickCount, own.tickCount > 60);
-                    assertTrue(helper, "and was never pushed out of them: " + own.position() + " from " + ownAt,
+                    assertTrue(
+                            helper,
+                            "another stand dropped on it lands on it, above the floor at " + floor + ": "
+                                    + dropped.getY(),
+                            dropped.getY() > floor + 0.1);
+                    assertTrue(
+                            helper, "its own stand moved each tick among them: " + own.tickCount, own.tickCount > 60);
+                    assertTrue(
+                            helper,
+                            "and was never pushed out of them: " + own.position() + " from " + ownAt,
                             own.position().distanceTo(ownAt) < 0.01);
                 } finally {
                     end(rigs);
@@ -387,12 +420,17 @@ public final class WorldRagdollGameTest {
         helper.runAfterDelay(7, () -> {
             try {
                 Vector3d head = bodyAt(rig, "head");
-                assertTrue(helper, "the head went 20 blocks along: " + before[0] + " to " + head,
+                assertTrue(
+                        helper,
+                        "the head went 20 blocks along: " + before[0] + " to " + head,
                         Math.abs(head.x - before[0].x - 20) < 1.5);
                 PhysicsAssetInstance running = rig.physics.instance();
                 for (int i = 0; i < running.bodyCount(); i++) {
-                    float speed = running.body(i).linearVelocity(new org.joml.Vector3f()).length();
-                    assertTrue(helper, running.bodySource(i).bone + " was not flung: " + speed + " blocks/s", speed < 20);
+                    float speed = running.body(i)
+                            .linearVelocity(new org.joml.Vector3f())
+                            .length();
+                    assertTrue(
+                            helper, running.bodySource(i).bone + " was not flung: " + speed + " blocks/s", speed < 20);
                 }
             } finally {
                 end(rigs);

@@ -67,8 +67,7 @@ public final class ScriptTargets {
      */
     public static final String PORT = "target";
 
-    private ScriptTargets() {
-    }
+    private ScriptTargets() {}
 
     /**
      * <b>The body a movement or controller call aimed at nothing means</b>: the one the hit this run answers struck,
@@ -84,7 +83,8 @@ public final class ScriptTargets {
         }
         Hit hit = context.extra(Hit.class);
         if (hit != null) {
-            // ⚠️ a hit on no body — a crate — means nobody: falling back to the run's own, a finisher that struck a crate
+            // ⚠️ a hit on no body — a crate — means nobody: falling back to the run's own, a finisher that struck a
+            // crate
             // launched its own wielder
             return hit.target();
         }
@@ -130,24 +130,27 @@ public final class ScriptTargets {
      */
     @Nullable
     public static <T> T component(ExecContext ctx, @Nullable ScriptContext context, String node, Class<T> needed) {
-        return componentOf(aim(ctx.getNode(), ctx.getInput(PORT, ESTarget.class, null), context, node),
-                needed, context, node);
+        return componentOf(
+                aim(ctx.getNode(), ctx.getInput(PORT, ESTarget.class, null), context, node), needed, context, node);
     }
 
     @Nullable
     public static <T> T component(EvalContext ctx, @Nullable ScriptContext context, String node, Class<T> needed) {
-        return componentOf(aim(ctx.getNode(), ctx.getInput(PORT, ESTarget.class, null), context, node),
-                needed, context, node);
+        return componentOf(
+                aim(ctx.getNode(), ctx.getInput(PORT, ESTarget.class, null), context, node), needed, context, node);
     }
 
     /** What the pin names, before anything is looked up on it. */
     @Nullable
-    private static ESTarget aim(@Nullable NodeModel node, @Nullable ESTarget arrived,
-                                @Nullable ScriptContext context, String what) {
+    private static ESTarget aim(
+            @Nullable NodeModel node, @Nullable ESTarget arrived, @Nullable ScriptContext context, String what) {
         if (node == null) {
             // no model to read the wiring off — the one case that is neither "unwired" nor
             // "wired to nothing". Dropping is the failure the design allows; the owner is not
-            ESRpc.warnOnce("target-no-model:" + what, "{} ran without a node model, so its target could not be read — the call was dropped", what);
+            ESRpc.warnOnce(
+                    "target-no-model:" + what,
+                    "{} ran without a node model, so its target could not be read — the call was dropped",
+                    what);
             return null;
         }
         if (!wired(node, PORT)) {
@@ -176,15 +179,21 @@ public final class ScriptTargets {
     /** A target pin wired, and nothing arrived on it. Keyed on the owner too: two prefabs with the same unset reference each get told. */
     public static void warnNothingArrived(String what, @Nullable ScriptContext context) {
         String owner = ownerName(context);
-        ESRpc.warnOnce("target-null:" + what + ":" + owner,
-                "{}'s target on '{}' is wired but nothing arrived on it — the call was dropped", what, owner);
+        ESRpc.warnOnce(
+                "target-null:" + what + ":" + owner,
+                "{}'s target on '{}' is wired but nothing arrived on it — the call was dropped",
+                what,
+                owner);
     }
 
     /** A component that is in nothing: reachable through a reference to one that was removed. */
     public static void warnOrphan(String what, @Nullable ScriptContext context) {
         String owner = ownerName(context);
-        ESRpc.warnOnce("target-orphan:" + what + ":" + owner,
-                "{}'s target on '{}' is a component that is not on any object — the call was dropped", what, owner);
+        ESRpc.warnOnce(
+                "target-orphan:" + what + ":" + owner,
+                "{}'s target on '{}' is a component that is not on any object — the call was dropped",
+                what,
+                owner);
     }
 
     /**
@@ -192,14 +201,17 @@ public final class ScriptTargets {
      * pair of them is a different mistake: the wrong node, the wrong object, or a prefab that is missing a component.
      */
     public static void warnNoComponent(String what, Class<?> needed, ESObject object) {
-        ESRpc.warnOnce("target-no-component:" + what + ":" + needed.getSimpleName() + ":" + object.name(),
+        ESRpc.warnOnce(
+                "target-no-component:" + what + ":" + needed.getSimpleName() + ":" + object.name(),
                 "{} was aimed at '{}', which has no {} at or below it — the call was dropped",
-                what, object.name(), needed.getSimpleName());
+                what,
+                object.name(),
+                needed.getSimpleName());
     }
 
     @Nullable
-    private static <T> T componentOf(@Nullable ESTarget aimed, Class<T> needed,
-                                     @Nullable ScriptContext context, String what) {
+    private static <T> T componentOf(
+            @Nullable ESTarget aimed, Class<T> needed, @Nullable ScriptContext context, String what) {
         if (aimed == null) {
             return null;
         }
@@ -220,7 +232,9 @@ public final class ScriptTargets {
 
     /** The script's owner object by name, for a warning; {@code ?} off a tree. */
     public static String ownerName(@Nullable ScriptContext context) {
-        return context == null || context.owner() == null ? "?" : context.owner().name();
+        return context == null || context.owner() == null
+                ? "?"
+                : context.owner().name();
     }
 
     /** Whether the node's target pin has a wire into it. A node without the pin counts as unwired. */
@@ -261,7 +275,8 @@ public final class ScriptTargets {
             com.lowdragmc.entitystudio.runtime.rpc.ESRpc.warnOnce(
                     "no-asc:" + node + ":" + System.identityHashCode(object),
                     "{} asked a body with no Ability System component; it has none — add the "
-                            + "component to the prefab whose gameplay state this is meant to touch", node);
+                            + "component to the prefab whose gameplay state this is meant to touch",
+                    node);
         }
         return system;
     }

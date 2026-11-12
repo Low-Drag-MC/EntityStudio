@@ -7,11 +7,11 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.async.AbilityAsync;
 import com.lowdragmc.entitystudio.runtime.ability.async.AbilityAsyncWaitAttributeChanged;
@@ -35,15 +35,14 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
 import com.lowdragmc.entitystudio.runtime.script.member.Member;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>Waiting on a body's ability system from any script</b> — Unreal's six {@code UAbilityAsync} actions
@@ -65,8 +64,7 @@ public final class AbilityAsyncGameTest {
     private static final GameplayTag STUNNED = GameplayTag.of("state.async.stunned");
     private static final GameplayTag MARK = GameplayTag.of("effect.async.mark");
 
-    private AbilityAsyncGameTest() {
-    }
+    private AbilityAsyncGameTest() {}
 
     /** A run holding its actions as an async node's run does: begun and activated, let go of as each ends. */
     static final class Host implements ScriptTaskHost {
@@ -92,8 +90,7 @@ public final class AbilityAsyncGameTest {
         }
 
         @Override
-        public void fireTask(NodeModel node, Object extra) {
-        }
+        public void fireTask(NodeModel node, Object extra) {}
     }
 
     /** A living body whose prefab holds an ability system, at {@code x}. */
@@ -127,20 +124,34 @@ public final class AbilityAsyncGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void theyAreOfferedWhereARunCanHoldATask(GameTestHelper helper) {
-        List<String> names = List.of("waitGameplayEventToActor", "waitGameplayTagAddToActor",
-                "waitGameplayTagRemoveFromActor", "waitGameplayTagCountChangedOnActor", "waitGameplayTagQueryOnActor",
-                "waitForAttributeChanged", "waitGameplayEffectAppliedToActor");
-        for (Class<?> graph : List.of(EsScriptGraph.class, EsAbilityGraph.class,
+        List<String> names = List.of(
+                "waitGameplayEventToActor",
+                "waitGameplayTagAddToActor",
+                "waitGameplayTagRemoveFromActor",
+                "waitGameplayTagCountChangedOnActor",
+                "waitGameplayTagQueryOnActor",
+                "waitForAttributeChanged",
+                "waitGameplayEffectAppliedToActor");
+        for (Class<?> graph : List.of(
+                EsScriptGraph.class,
+                EsAbilityGraph.class,
                 EsStateTreeNodeGraph.factory(StateTreeNodeTypes.Kind.TASK).get().getClass(),
-                EsStateTreeNodeGraph.factory(StateTreeNodeTypes.Kind.EVALUATOR).get().getClass())) {
+                EsStateTreeNodeGraph.factory(StateTreeNodeTypes.Kind.EVALUATOR)
+                        .get()
+                        .getClass())) {
             List<String> offered = offered(graph);
             for (String name : names) {
                 helper.assertTrue(offered.contains(name), graph.getSimpleName() + " offers " + name);
             }
         }
-        for (Class<?> graph : List.of(EsCalculationGraph.class,
-                EsStateTreeNodeGraph.factory(StateTreeNodeTypes.Kind.CONDITION).get().getClass(),
-                EsStateTreeNodeGraph.factory(StateTreeNodeTypes.Kind.CONSIDERATION).get().getClass())) {
+        for (Class<?> graph : List.of(
+                EsCalculationGraph.class,
+                EsStateTreeNodeGraph.factory(StateTreeNodeTypes.Kind.CONDITION)
+                        .get()
+                        .getClass(),
+                EsStateTreeNodeGraph.factory(StateTreeNodeTypes.Kind.CONSIDERATION)
+                        .get()
+                        .getClass())) {
             List<String> offered = offered(graph);
             for (String name : names) {
                 helper.assertFalse(offered.contains(name), graph.getSimpleName() + " does not offer " + name);
@@ -150,7 +161,10 @@ public final class AbilityAsyncGameTest {
     }
 
     private static List<String> offered(Class<?> graphType) {
-        return ScriptMembers.byCategory(graphType).values().stream().flatMap(List::stream).map(Member::name).toList();
+        return ScriptMembers.byCategory(graphType).values().stream()
+                .flatMap(List::stream)
+                .map(Member::name)
+                .toList();
     }
 
     // ---- Wait Gameplay Event To Actor ----
@@ -166,27 +180,36 @@ public final class AbilityAsyncGameTest {
         int listeners = system.eventListenerCount();
         Host host = new Host();
         List<GameplayTag> heard = new ArrayList<>();
-        AbilityAsyncWaitGameplayEvent exact = begin(host, AbilityAsyncWaitGameplayEvent.waitGameplayEventToActor(host,
-                system.hostEntity(), SIGNAL, false, true));
+        AbilityAsyncWaitGameplayEvent exact = begin(
+                host,
+                AbilityAsyncWaitGameplayEvent.waitGameplayEventToActor(host, system.hostEntity(), SIGNAL, false, true));
         exact.eventReceived.add(received -> heard.add(received.payload().tag()));
         helper.assertTrue(heard.isEmpty() && exact.isActive(), "nothing told as it starts, and it waits");
         send(system, SIGNAL);
         send(system, SIGNAL);
         send(system, SIGNAL_CHILD);
-        helper.assertTrue(heard.equals(List.of(SIGNAL, SIGNAL)), "every one of its own, and not one under it when exact: "
-                + heard);
+        helper.assertTrue(
+                heard.equals(List.of(SIGNAL, SIGNAL)),
+                "every one of its own, and not one under it when exact: " + heard);
         exact.endAction();
         send(system, SIGNAL);
-        helper.assertTrue(heard.size() == 2 && !exact.isActive() && !host.hasTask(exact)
-                && system.eventListenerCount() == listeners, "ended: let go of, its listener back, nothing more told");
+        helper.assertTrue(
+                heard.size() == 2
+                        && !exact.isActive()
+                        && !host.hasTask(exact)
+                        && system.eventListenerCount() == listeners,
+                "ended: let go of, its listener back, nothing more told");
 
         List<GameplayTag> under = new ArrayList<>();
-        AbilityAsyncWaitGameplayEvent loose = begin(host, AbilityAsyncWaitGameplayEvent.waitGameplayEventToActor(host,
-                system.hostEntity(), SIGNAL, false, false));
+        AbilityAsyncWaitGameplayEvent loose = begin(
+                host,
+                AbilityAsyncWaitGameplayEvent.waitGameplayEventToActor(
+                        host, system.hostEntity(), SIGNAL, false, false));
         loose.eventReceived.add(received -> under.add(received.payload().tag()));
         send(system, SIGNAL_CHILD);
-        helper.assertTrue(under.equals(List.of(SIGNAL_CHILD)), "not exact: one under it is heard, its own tag handed over: "
-                + under);
+        helper.assertTrue(
+                under.equals(List.of(SIGNAL_CHILD)),
+                "not exact: one under it is heard, its own tag handed over: " + under);
         loose.endAction();
         helper.succeed();
     }
@@ -199,8 +222,8 @@ public final class AbilityAsyncGameTest {
         int listeners = system.eventListenerCount();
         Host host = new Host();
         int[] told = {0};
-        AbilityAsyncWaitGameplayEvent once = AbilityAsyncWaitGameplayEvent.waitGameplayEventToActor(host,
-                system.hostEntity(), SIGNAL, true, true);
+        AbilityAsyncWaitGameplayEvent once =
+                AbilityAsyncWaitGameplayEvent.waitGameplayEventToActor(host, system.hostEntity(), SIGNAL, true, true);
         once.eventReceived.add(received -> {
             told[0]++;
             send(system, SIGNAL);
@@ -208,7 +231,8 @@ public final class AbilityAsyncGameTest {
         begin(host, once);
         send(system, SIGNAL);
         helper.assertTrue(told[0] == 1, "told once: " + told[0]);
-        helper.assertTrue(!once.isActive() && !host.hasTask(once) && system.eventListenerCount() == listeners,
+        helper.assertTrue(
+                !once.isActive() && !host.hasTask(once) && system.eventListenerCount() == listeners,
                 "and ended by it, its listener back");
         helper.succeed();
     }
@@ -227,8 +251,8 @@ public final class AbilityAsyncGameTest {
         system.addLooseTag(STUNNED);
         Host host = new Host();
         int[] told = {0};
-        AbilityAsyncWaitGameplayTagAdded added = AbilityAsyncWaitGameplayTagAdded.waitGameplayTagAddToActor(host,
-                system.hostEntity(), STUNNED, false);
+        AbilityAsyncWaitGameplayTagAdded added =
+                AbilityAsyncWaitGameplayTagAdded.waitGameplayTagAddToActor(host, system.hostEntity(), STUNNED, false);
         added.added.add(ignored -> {
             told[0]++;
             if (told[0] == 1) {
@@ -259,7 +283,8 @@ public final class AbilityAsyncGameTest {
                 host, system.hostEntity(), STUNNED, true);
         removed.removed.add(ignored -> told[0]++);
         begin(host, removed);
-        helper.assertTrue(told[0] == 1 && !removed.isActive() && system.tagListenerCount() == listeners,
+        helper.assertTrue(
+                told[0] == 1 && !removed.isActive() && system.tagListenerCount() == listeners,
                 "told at once, and ended: " + told[0]);
 
         // and on a body that has it: told as it goes
@@ -285,8 +310,9 @@ public final class AbilityAsyncGameTest {
         system.addLooseTag(STUNNED);
         Host host = new Host();
         List<Integer> counts = new ArrayList<>();
-        AbilityAsyncWaitGameplayTagCountChanged changed = AbilityAsyncWaitGameplayTagCountChanged
-                .waitGameplayTagCountChangedOnActor(host, system.hostEntity(), STUNNED);
+        AbilityAsyncWaitGameplayTagCountChanged changed =
+                AbilityAsyncWaitGameplayTagCountChanged.waitGameplayTagCountChangedOnActor(
+                        host, system.hostEntity(), STUNNED);
         changed.tagCountChanged.add(count -> counts.add(count.tagCount()));
         begin(host, changed);
         helper.assertTrue(counts.isEmpty(), "nothing as it starts: " + counts);
@@ -313,14 +339,14 @@ public final class AbilityAsyncGameTest {
         system.addLooseTag(STUNNED);
         Host host = new Host();
         int[] met = {0};
-        AbilityAsyncWaitGameplayTagQuery whenTrue = AbilityAsyncWaitGameplayTagQuery.waitGameplayTagQueryOnActor(host,
-                system.hostEntity(), GameplayTagQuery.matchingTag(STUNNED), TriggerCondition.WHEN_TRUE, false);
+        AbilityAsyncWaitGameplayTagQuery whenTrue = AbilityAsyncWaitGameplayTagQuery.waitGameplayTagQueryOnActor(
+                host, system.hostEntity(), GameplayTagQuery.matchingTag(STUNNED), TriggerCondition.WHEN_TRUE, false);
         whenTrue.triggered.add(ignored -> met[0]++);
         begin(host, whenTrue);
         helper.assertTrue(met[0] == 1, "already met: at once — " + met[0]);
         int[] stopped = {0};
-        AbilityAsyncWaitGameplayTagQuery whenFalse = AbilityAsyncWaitGameplayTagQuery.waitGameplayTagQueryOnActor(host,
-                system.hostEntity(), GameplayTagQuery.matchingTag(STUNNED), TriggerCondition.WHEN_FALSE, true);
+        AbilityAsyncWaitGameplayTagQuery whenFalse = AbilityAsyncWaitGameplayTagQuery.waitGameplayTagQueryOnActor(
+                host, system.hostEntity(), GameplayTagQuery.matchingTag(STUNNED), TriggerCondition.WHEN_FALSE, true);
         whenFalse.triggered.add(ignored -> stopped[0]++);
         begin(host, whenFalse);
         helper.assertTrue(stopped[0] == 0, "met, waiting for it to stop: nothing yet");
@@ -330,8 +356,8 @@ public final class AbilityAsyncGameTest {
         helper.assertTrue(met[0] == 2, "and the first, crossing back: " + met[0]);
         whenTrue.endAction();
 
-        AbilityAsyncWaitGameplayTagQuery empty = AbilityAsyncWaitGameplayTagQuery.waitGameplayTagQueryOnActor(host,
-                system.hostEntity(), GameplayTagQuery.EMPTY, TriggerCondition.WHEN_TRUE, false);
+        AbilityAsyncWaitGameplayTagQuery empty = AbilityAsyncWaitGameplayTagQuery.waitGameplayTagQueryOnActor(
+                host, system.hostEntity(), GameplayTagQuery.EMPTY, TriggerCondition.WHEN_TRUE, false);
         begin(host, empty);
         helper.assertTrue(!empty.isActive() && !host.hasTask(empty), "an empty query: ended as it starts");
         helper.assertTrue(system.tagListenerCount() == listeners, "and every listener back");
@@ -347,15 +373,16 @@ public final class AbilityAsyncGameTest {
         AbilitySystemComponent system = system(helper, 1);
         Host host = new Host();
         List<float[]> changes = new ArrayList<>();
-        AbilityAsyncWaitAttributeChanged wait = AbilityAsyncWaitAttributeChanged.waitForAttributeChanged(host,
-                system.hostEntity(), AttributeRef.of(AttributeSets.STAMINA), true);
-        wait.changed.add(changed -> changes.add(new float[]{changed.newValue(), changed.oldValue()}));
+        AbilityAsyncWaitAttributeChanged wait = AbilityAsyncWaitAttributeChanged.waitForAttributeChanged(
+                host, system.hostEntity(), AttributeRef.of(AttributeSets.STAMINA), true);
+        wait.changed.add(changed -> changes.add(new float[] {changed.newValue(), changed.oldValue()}));
         begin(host, wait);
         float before = system.attributes().current(AttributeSets.STAMINA);
         system.attributes().setBase(AttributeSets.STAMINA, before - 5f);
         system.attributes().setBase(AttributeSets.STAMINA, before - 7f);
-        helper.assertTrue(changes.size() == 1 && changes.getFirst()[0] == before - 5f
-                        && changes.getFirst()[1] == before, "told once, the new value and the old: "
+        helper.assertTrue(
+                changes.size() == 1 && changes.getFirst()[0] == before - 5f && changes.getFirst()[1] == before,
+                "told once, the new value and the old: "
                         + changes.stream().map(java.util.Arrays::toString).toList());
         helper.assertTrue(!wait.isActive(), "and ended");
         helper.succeed();
@@ -370,16 +397,28 @@ public final class AbilityAsyncGameTest {
         AbilitySystemComponent system = system(helper, 1);
         Host host = new Host();
         List<String> told = new ArrayList<>();
-        GameplayTagRequirements marked = new GameplayTagRequirements(GameplayTagContainer.of(MARK),
-                GameplayTagContainer.EMPTY, null);
-        AbilityAsyncWaitGameplayEffectApplied wait = AbilityAsyncWaitGameplayEffectApplied
-                .waitGameplayEffectAppliedToActor(host, system.hostEntity(), null, new GameplayTagRequirements(),
-                        new GameplayTagRequirements(), marked, new GameplayTagRequirements(), false, false);
+        GameplayTagRequirements marked =
+                new GameplayTagRequirements(GameplayTagContainer.of(MARK), GameplayTagContainer.EMPTY, null);
+        AbilityAsyncWaitGameplayEffectApplied wait =
+                AbilityAsyncWaitGameplayEffectApplied.waitGameplayEffectAppliedToActor(
+                        host,
+                        system.hostEntity(),
+                        null,
+                        new GameplayTagRequirements(),
+                        new GameplayTagRequirements(),
+                        marked,
+                        new GameplayTagRequirements(),
+                        false,
+                        false);
         wait.onApplied.add(applied -> told.add(applied.specHandle().def().id()));
         begin(host, wait);
-        system.applyEffectToSelf(EffectDef.builder("estest:async_plain").duration(EffectDuration.INSTANT).build());
-        system.applyEffectToSelf(EffectDef.builder("estest:async_marked").duration(EffectDuration.INSTANT)
-                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(MARK))).build());
+        system.applyEffectToSelf(EffectDef.builder("estest:async_plain")
+                .duration(EffectDuration.INSTANT)
+                .build());
+        system.applyEffectToSelf(EffectDef.builder("estest:async_marked")
+                .duration(EffectDuration.INSTANT)
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(MARK)))
+                .build());
         helper.assertTrue(told.equals(List.of("estest:async_marked")), "the marked one only: " + told);
         wait.endAction();
         helper.succeed();
@@ -394,11 +433,12 @@ public final class AbilityAsyncGameTest {
         Entity pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         Host host = new Host();
         int[] told = {0};
-        AbilityAsyncWaitGameplayTagRemoved removed = AbilityAsyncWaitGameplayTagRemoved.waitGameplayTagRemoveFromActor(
-                host, pig, STUNNED, false);
+        AbilityAsyncWaitGameplayTagRemoved removed =
+                AbilityAsyncWaitGameplayTagRemoved.waitGameplayTagRemoveFromActor(host, pig, STUNNED, false);
         removed.removed.add(ignored -> told[0]++);
         begin(host, removed);
-        helper.assertTrue(told[0] == 0 && !removed.isActive() && !host.hasTask(removed),
+        helper.assertTrue(
+                told[0] == 0 && !removed.isActive() && !host.hasTask(removed),
                 "ended at once, telling nothing — a tag a body without one has not got is not news");
         helper.succeed();
     }
@@ -410,8 +450,9 @@ public final class AbilityAsyncGameTest {
         AbilitySystemComponent system = system(helper, 1);
         Host host = new Host();
         int[] told = {0};
-        AbilityAsyncWaitGameplayEvent wait = begin(host, AbilityAsyncWaitGameplayEvent.waitGameplayEventToActor(host,
-                system.hostEntity(), SIGNAL, false, true));
+        AbilityAsyncWaitGameplayEvent wait = begin(
+                host,
+                AbilityAsyncWaitGameplayEvent.waitGameplayEventToActor(host, system.hostEntity(), SIGNAL, false, true));
         wait.eventReceived.add(received -> told[0]++);
         helper.assertTrue(wait.isActive(), "waiting");
         system.hostEntity().discard();
@@ -433,14 +474,18 @@ public final class AbilityAsyncGameTest {
         AbilitySystemComponent system = system(helper, 1);
         int listeners = system.tagListenerCount();
         Host host = new Host();
-        AbilityAsyncWaitGameplayTagRemoved removed = begin(host,
-                AbilityAsyncWaitGameplayTagRemoved.waitGameplayTagRemoveFromActor(host, system.hostEntity(),
-                        GameplayTag.NONE, true));
+        AbilityAsyncWaitGameplayTagRemoved removed = begin(
+                host,
+                AbilityAsyncWaitGameplayTagRemoved.waitGameplayTagRemoveFromActor(
+                        host, system.hostEntity(), GameplayTag.NONE, true));
         helper.assertTrue(!removed.isActive(), "no tag is no tag on the body: answered and ended");
-        helper.assertTrue(system.tagListenerCount() == listeners, "its listener back: " + system.tagListenerCount()
-                + " of " + listeners);
-        AbilityAsyncWaitGameplayTagCountChanged counted = begin(host, AbilityAsyncWaitGameplayTagCountChanged
-                .waitGameplayTagCountChangedOnActor(host, system.hostEntity(), GameplayTag.NONE));
+        helper.assertTrue(
+                system.tagListenerCount() == listeners,
+                "its listener back: " + system.tagListenerCount() + " of " + listeners);
+        AbilityAsyncWaitGameplayTagCountChanged counted = begin(
+                host,
+                AbilityAsyncWaitGameplayTagCountChanged.waitGameplayTagCountChangedOnActor(
+                        host, system.hostEntity(), GameplayTag.NONE));
         counted.endAction();
         helper.assertTrue(system.tagListenerCount() == listeners, "nor a count watch's");
         helper.succeed();
@@ -453,13 +498,22 @@ public final class AbilityAsyncGameTest {
         AbilitySystemComponent system = system(helper, 1);
         Host host = new Host();
         int[] told = {0};
-        AbilityAsyncWaitGameplayEffectApplied wait = AbilityAsyncWaitGameplayEffectApplied
-                .waitGameplayEffectAppliedToActor(host, system.hostEntity(), null, new GameplayTagRequirements(),
-                        new GameplayTagRequirements(), new GameplayTagRequirements(), new GameplayTagRequirements(), true,
+        AbilityAsyncWaitGameplayEffectApplied wait =
+                AbilityAsyncWaitGameplayEffectApplied.waitGameplayEffectAppliedToActor(
+                        host,
+                        system.hostEntity(),
+                        null,
+                        new GameplayTagRequirements(),
+                        new GameplayTagRequirements(),
+                        new GameplayTagRequirements(),
+                        new GameplayTagRequirements(),
+                        true,
                         false);
         wait.onApplied.add(applied -> told[0]++);
         begin(host, wait);
-        EffectDef effect = EffectDef.builder("estest:async_once").duration(EffectDuration.INSTANT).build();
+        EffectDef effect = EffectDef.builder("estest:async_once")
+                .duration(EffectDuration.INSTANT)
+                .build();
         system.applyEffectToSelf(effect);
         system.applyEffectToSelf(effect);
         helper.assertTrue(told[0] == 1 && !wait.isActive() && !host.hasTask(wait), "told once, and ended: " + told[0]);

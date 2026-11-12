@@ -12,8 +12,7 @@ import net.minecraft.network.chat.Component;
  */
 public final class RuleContextEditorNodes {
 
-    private RuleContextEditorNodes() {
-    }
+    private RuleContextEditorNodes() {}
 
     @NodeAttribute(name = "es.node.state_time", group = "rule", graphTypes = TransitionRuleGraph.class)
     public static class StateTime extends AnimEditorNode {

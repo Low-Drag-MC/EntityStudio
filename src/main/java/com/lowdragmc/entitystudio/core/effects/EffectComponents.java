@@ -7,7 +7,6 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
-
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -19,8 +18,7 @@ import java.util.Set;
  */
 public final class EffectComponents {
 
-    private EffectComponents() {
-    }
+    private EffectComponents() {}
 
     /**
      * Tags this effect has — Unreal's {@code UAssetTagsGameplayEffectComponent}. Not granted to anybody: they describe
@@ -61,11 +59,11 @@ public final class EffectComponents {
         @Override
         public void onInhibitionChanged(EffectTarget target, ActiveEffect active, boolean inhibited) {
             if (inhibited) {
-                target.removeTags(tags);   // together, as they come off (GameplayEffect.cpp:4971)
+                target.removeTags(tags); // together, as they come off (GameplayEffect.cpp:4971)
                 return;
             }
             for (GameplayTag tag : tags) {
-                target.addTag(tag, 1);   // a tag at a time, as they go on (:4663)
+                target.addTag(tag, 1); // a tag at a time, as they go on (:4663)
             }
         }
 
@@ -88,9 +86,9 @@ public final class EffectComponents {
      *   <li>removal — checked continuously. Meeting it removes the effect for good ("cured by a potion").</li>
      * </ul>
      */
-    public record TargetTagRequirements(GameplayTagRequirements application,
-                                        GameplayTagRequirements ongoing,
-                                        GameplayTagQuery removal) implements EffectComponent {
+    public record TargetTagRequirements(
+            GameplayTagRequirements application, GameplayTagRequirements ongoing, GameplayTagQuery removal)
+            implements EffectComponent {
         public static final String KIND = "target_tag_requirements";
 
         @Override
@@ -341,9 +339,12 @@ public final class EffectComponents {
      * @param onCompleteNormal      applied as it comes off by running out
      * @param onCompletePrematurely applied as it is taken off before it ran out
      */
-    public record AdditionalEffects(boolean onApplicationCopyDataFromOriginalSpec, List<ConditionalEffect> onApplication,
-                                    List<String> onCompleteAlways, List<String> onCompleteNormal,
-                                    List<String> onCompletePrematurely)
+    public record AdditionalEffects(
+            boolean onApplicationCopyDataFromOriginalSpec,
+            List<ConditionalEffect> onApplication,
+            List<String> onCompleteAlways,
+            List<String> onCompleteNormal,
+            List<String> onCompletePrematurely)
             implements EffectComponent {
         public static final String KIND = "additional_effects";
 
@@ -356,9 +357,14 @@ public final class EffectComponents {
 
         /** The common shape: these on landing, with no condition, and those however it comes off. */
         public AdditionalEffects(List<String> onApplication, List<String> onCompleteAlways) {
-            this(false, onApplication == null ? List.of()
+            this(
+                    false,
+                    onApplication == null
+                            ? List.of()
                             : onApplication.stream().map(ConditionalEffect::of).toList(),
-                    onCompleteAlways, List.of(), List.of());
+                    onCompleteAlways,
+                    List.of(),
+                    List.of());
         }
 
         /**
@@ -447,12 +453,17 @@ public final class EffectComponents {
                 return;
             }
             for (AbilityGrant grant : abilities) {
-                if (grant.ability().isEmpty() || !target.abilitiesGrantedBy(grant.ability(), active).isEmpty()) {
-                    continue;   // this effect granted it already — Unreal's check on the ability and the handle
+                if (grant.ability().isEmpty()
+                        || !target.abilitiesGrantedBy(grant.ability(), active).isEmpty()) {
+                    continue; // this effect granted it already — Unreal's check on the ability and the handle
                 }
                 // ⚠️ Taken whole, as Unreal's (int32) cast is (AbilitiesGameplayEffectComponent.cpp:91)
-                int level = (int) grant.level().compute(active.spec().level(), null, target.attributes(),
-                        active.spec().callerMagnitudes());
+                int level = (int) grant.level()
+                        .compute(
+                                active.spec().level(),
+                                null,
+                                target.attributes(),
+                                active.spec().callerMagnitudes());
                 target.grantAbilityFromEffect(grant.ability(), level, grant.inputId(), active);
             }
         }
@@ -476,8 +487,7 @@ public final class EffectComponents {
                     switch (grant.removalPolicy()) {
                         case CANCEL_ABILITY_IMMEDIATELY -> target.clearAbility(handle);
                         case REMOVE_ABILITY_ON_END -> target.setRemoveAbilityOnEnd(handle);
-                        case DO_NOTHING -> {
-                        }
+                        case DO_NOTHING -> {}
                     }
                 }
             }
@@ -498,8 +508,9 @@ public final class EffectComponents {
      */
     @ScriptStruct
     @ScriptClass(threadSafe = true)
-    public record UIData(@ScriptProperty String nameKey, @ScriptProperty String descriptionKey,
-                         @ScriptProperty String icon) implements EffectComponent {
+    public record UIData(
+            @ScriptProperty String nameKey, @ScriptProperty String descriptionKey, @ScriptProperty String icon)
+            implements EffectComponent {
         public static final String KIND = "ui";
 
         /** An effect with no UI data says nothing. */

@@ -30,13 +30,13 @@ public class ChainPresetResource extends Resource<ChainPreset> {
     public static final ChainPresetResource INSTANCE = new ChainPresetResource();
     public static final String TYPE = "es_physics_chain_preset";
 
-    protected ChainPresetResource() {
-    }
+    protected ChainPresetResource() {}
 
     @Override
     public void buildBuiltin(BuiltinResourceProvider<ChainPreset> provider) {
         for (ChainPresets.Preset preset : ChainPresets.ALL) {
-            provider.addResource(preset.name(), new ChainPreset(preset.settings().get()));
+            provider.addResource(
+                    preset.name(), new ChainPreset(preset.settings().get()));
         }
     }
 
@@ -46,15 +46,19 @@ public class ChainPresetResource extends Resource<ChainPreset> {
     }
 
     @Override
-    public ResourceProviderContainer<ChainPreset> createResourceProviderContainer(IResourceProvider<ChainPreset> provider) {
-        return new InputAssetContainer<>(provider, getIcon(), ESIcons.CHAIN_PRESET_BG, ChainPreset::new, ChainPreset::copy)
+    public ResourceProviderContainer<ChainPreset> createResourceProviderContainer(
+            IResourceProvider<ChainPreset> provider) {
+        return new InputAssetContainer<>(
+                        provider, getIcon(), ESIcons.CHAIN_PRESET_BG, ChainPreset::new, ChainPreset::copy)
                 .setNames(path -> shownName(path, provider.getResourceName(path)));
     }
 
     /** What a preset is listed as: a built-in by its name in the player's language, one saved by its own. */
     public static String shownName(IResourcePath path, String name) {
         ChainPresets.Preset builtin = path instanceof BuiltinPath ? ChainPresets.byName(name) : null;
-        return builtin == null ? name : Component.translatable(builtin.nameKey()).getString();
+        return builtin == null
+                ? name
+                : Component.translatable(builtin.nameKey()).getString();
     }
 
     /** The library's preset at {@code ref}, a path with its type; null when there is none. */

@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.client.simulation;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
 import com.lowdragmc.entitystudio.mixin.client.CameraAccessor;
+import java.lang.ref.WeakReference;
+import java.util.function.BooleanSupplier;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
@@ -27,9 +29,6 @@ import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import org.jetbrains.annotations.Nullable;
 
-import java.lang.ref.WeakReference;
-import java.util.function.BooleanSupplier;
-
 /**
  * Edit Mode's camera (doc 63 §11.19): off the player and flown as the Scene's is — Unreal's ejected viewport. A marker
  * this client alone has, never in its level, looked through; the player stays where they are, drawn. Their hand, aim and
@@ -40,6 +39,7 @@ public final class FreeCamera {
 
     /** Blocks a second; Shift goes five times as fast, as the Scene's does. */
     private static final float DEFAULT_SPEED = 10;
+
     private static final float MIN_SPEED = 1;
     private static final float MAX_SPEED = 200;
     private static final float FAST = 5;
@@ -55,23 +55,29 @@ public final class FreeCamera {
     private static final float MAX_STEP_SECONDS = 0.1f;
     /** How far from a box framed it is, by its radius over the view's half height, and never nearer than this. */
     private static final double FRAME_RADII = 2;
+
     private static final double FRAME_NEAREST = 3;
     private static final long GLIDE_NANOS = 250_000_000L;
 
     @Nullable
     private static Marker eye;
+
     @Nullable
     private static BooleanSupplier wanted;
+
     @Nullable
     private static Entity before;
+
     @Nullable
     private static CameraType beforeType;
+
     private static final WeakReference<Entity> NO_ONE = new WeakReference<>(null);
     /**
      * Cut to, its eyes to be set once more at the camera's next setup. ⚠️ Weakly: a logout cuts back to the player and
      * leaves no setup to let go of it — held, it would keep the whole old level.
      */
     private static WeakReference<Entity> settling = NO_ONE;
+
     private static Vec3 at = Vec3.ZERO;
     private static float yaw;
     private static float pitch;
@@ -80,11 +86,11 @@ public final class FreeCamera {
     /** Where a framing glides from and to, and since when; null when not gliding. */
     @Nullable
     private static Vec3 glideTo;
+
     private static Vec3 glideFrom = Vec3.ZERO;
     private static long glideStart;
 
-    private FreeCamera() {
-    }
+    private FreeCamera() {}
 
     public static boolean active() {
         return eye != null;
@@ -141,7 +147,8 @@ public final class FreeCamera {
      * through, and a tick in between undid half of it.
      */
     private static void eyesAt(Entity looked) {
-        CameraAccessor camera = (CameraAccessor) Minecraft.getInstance().gameRenderer.getMainCamera();
+        CameraAccessor camera =
+                (CameraAccessor) Minecraft.getInstance().gameRenderer.getMainCamera();
         camera.entitystudio$setEyeHeight(looked.getEyeHeight());
         camera.entitystudio$setEyeHeightOld(looked.getEyeHeight());
         settling = new WeakReference<>(looked);
@@ -158,8 +165,8 @@ public final class FreeCamera {
         Minecraft minecraft = Minecraft.getInstance();
         // the game may have taken the camera itself: a respawn looks through the new player
         if (minecraft.getCameraEntity() == was) {
-            ESCameraDriver.viewThrough(before != null && before.isAlive() && before.level() == minecraft.level
-                    ? before : null);
+            ESCameraDriver.viewThrough(
+                    before != null && before.isAlive() && before.level() == minecraft.level ? before : null);
         }
         if (minecraft.getCameraEntity() != null) {
             eyesAt(minecraft.getCameraEntity());
@@ -191,11 +198,14 @@ public final class FreeCamera {
         if (eye == null) {
             return;
         }
-        double radius = Math.sqrt(box.getXsize() * box.getXsize() + box.getYsize() * box.getYsize()
-                + box.getZsize() * box.getZsize()) / 2;
+        double radius = Math.sqrt(box.getXsize() * box.getXsize()
+                        + box.getYsize() * box.getYsize()
+                        + box.getZsize() * box.getZsize())
+                / 2;
         double distance = Math.max(FRAME_NEAREST, FRAME_RADII * radius / GameSelection.viewHalfHeight(1f));
         glideFrom = at;
-        glideTo = box.getCenter().subtract(Vec3.directionFromRotation(pitch, yaw).scale(distance));
+        glideTo =
+                box.getCenter().subtract(Vec3.directionFromRotation(pitch, yaw).scale(distance));
         glideStart = System.nanoTime();
     }
 
@@ -205,8 +215,8 @@ public final class FreeCamera {
     }
 
     /** Once a frame while the right button is held: the Scene's keys, along where it looks and the picture's up. */
-    public static void fly(boolean forward, boolean back, boolean left, boolean right, boolean up, boolean down,
-                           boolean fast) {
+    public static void fly(
+            boolean forward, boolean back, boolean left, boolean right, boolean up, boolean down, boolean fast) {
         glideTo = null;
         long now = System.nanoTime();
         float seconds = flownAt == 0 ? 0 : Math.min((now - flownAt) / 1e9f, MAX_STEP_SECONDS);
@@ -236,8 +246,8 @@ public final class FreeCamera {
     private static Vec3 backedOff(Level level, Vec3 eyes) {
         Vec3 look = Vec3.directionFromRotation(pitch, yaw);
         Vec3 to = eyes.subtract(look.scale(BACK_OFF));
-        HitResult wall = level.clip(new ClipContext(eyes, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE,
-                CollisionContext.empty()));
+        HitResult wall = level.clip(
+                new ClipContext(eyes, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, CollisionContext.empty()));
         return wall.getType() == HitResult.Type.MISS ? to : wall.getLocation().add(look.scale(WALL_GAP));
     }
 
@@ -288,8 +298,11 @@ public final class FreeCamera {
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (eye != null && (wanted == null || !wanted.getAsBoolean() || minecraft.level != eye.level()
-                || minecraft.getCameraEntity() != eye)) {
+        if (eye != null
+                && (wanted == null
+                        || !wanted.getAsBoolean()
+                        || minecraft.level != eye.level()
+                        || minecraft.getCameraEntity() != eye)) {
             exit();
         }
     }

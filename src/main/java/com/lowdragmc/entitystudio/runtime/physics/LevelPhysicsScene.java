@@ -6,9 +6,6 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.physics.PhysicsWorld;
-import net.minecraft.world.level.Level;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -16,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A level's physics as the scene of the pose sources in it</b> (doc 56 §20): the level's own MineBox3D world — its
@@ -34,14 +33,17 @@ public final class LevelPhysicsScene implements PhysicsScene, LevelPhysics.TickL
     private final List<Participant> participants = new ArrayList<>();
     /** The level's: the scene is made from its tick or its calls, and its world is that thread's */
     private final Thread thread = Thread.currentThread();
+
     private boolean closed;
     /** The ragdolls down, by the tick each fell: what "the oldest" is told by */
     private final Map<Participant, Long> fallen = new HashMap<>();
     /** The ragdolls this holds now, in the order it held them: the last held is let go first */
     private final Set<Participant> held = new LinkedHashSet<>();
+
     private long ticks;
     /** At most this many ragdolls move at once; -1 for the side's config, 0 for no limit */
     private int movingRagdollLimit = -1;
+
     private final List<Participant> overLimit = new ArrayList<>();
     private final Map<Participant, Float> speeds = new HashMap<>();
     /**
@@ -147,7 +149,8 @@ public final class LevelPhysicsScene implements PhysicsScene, LevelPhysics.TickL
 
     /** How many ragdolls may move at once here; 0 for no limit. */
     public int movingRagdollLimit() {
-        return movingRagdollLimit >= 0 ? movingRagdollLimit
+        return movingRagdollLimit >= 0
+                ? movingRagdollLimit
                 : level.isClientSide() ? ESClientConfig.maxMovingRagdolls() : ESServerConfig.maxMovingRagdolls();
     }
 
@@ -181,7 +184,8 @@ public final class LevelPhysicsScene implements PhysicsScene, LevelPhysics.TickL
             }
             if (state == Ragdoll.NONE) {
                 fallen.remove(participant);
-                // ⚠️ let go too: one held that stopped being a ragdoll by a path that did not let go first (Update Joints
+                // ⚠️ let go too: one held that stopped being a ragdoll by a path that did not let go first (Update
+                // Joints
                 // From Animation) would stay static for good, the limit never looking at it again
                 if (held.remove(participant)) {
                     participant.releaseRagdoll();
@@ -189,7 +193,8 @@ public final class LevelPhysicsScene implements PhysicsScene, LevelPhysics.TickL
                 continue;
             }
             if (state == Ragdoll.MOVING && held.remove(participant)) {
-                // let go — by something asked of it (a kick, a wake) or by room again: down again, the newest, or a corpse
+                // let go — by something asked of it (a kick, a wake) or by room again: down again, the newest, or a
+                // corpse
                 // kicked while the limit is full would be held again before it moved
                 fallen.put(participant, ticks);
             } else {
@@ -232,7 +237,9 @@ public final class LevelPhysicsScene implements PhysicsScene, LevelPhysics.TickL
             }
         } else if (!held.isEmpty() && (limit <= 0 || moving < limit)) {
             List<Participant> holding = new ArrayList<>(held);
-            for (int i = holding.size() - 1, room = limit <= 0 ? holding.size() : limit - moving; i >= 0 && room > 0; i--) {
+            for (int i = holding.size() - 1, room = limit <= 0 ? holding.size() : limit - moving;
+                    i >= 0 && room > 0;
+                    i--) {
                 Participant participant = holding.get(i);
                 try {
                     participant.releaseRagdoll();

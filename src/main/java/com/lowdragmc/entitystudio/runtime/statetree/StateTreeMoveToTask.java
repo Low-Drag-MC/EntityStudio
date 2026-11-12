@@ -18,13 +18,12 @@ import com.lowdragmc.entitystudio.runtime.navigation.MoveRequestResult;
 import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Move To</b> — Unreal's {@code FStateTreeMoveToTask} ({@code GameplayStateTree Tasks/StateTreeMoveToTask.h/.cpp}): the body's
@@ -55,6 +54,7 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
 
     /** Unreal's {@code bSavedShouldCallTick}: set as the tree compiles, read as it links. */
     boolean savedShouldCallTick;
+
     private transient StateTreeLinker.Handle<AIControllerComponent> controller;
 
     public static class Data {
@@ -65,33 +65,45 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
         @Nullable
         public Entity targetActor;
         /** How near is near enough, blocks; −1 for a tenth of the body's radius. */
-        @Configurable(name = "es.state_tree.property.acceptable_radius",
+        @Configurable(
+                name = "es.state_tree.property.acceptable_radius",
                 tips = "es.state_tree.property.acceptable_radius.tips")
         @ConfigNumber(range = {-1, Float.MAX_VALUE})
         public float acceptableRadius = PathFollower.DEFAULT_ACCEPTANCE_RADIUS;
         /** How far Destination may move before the body is sent again; best under Acceptable Radius. */
-        @Configurable(name = "es.state_tree.property.destination_move_tolerance",
+        @Configurable(
+                name = "es.state_tree.property.destination_move_tolerance",
                 tips = "es.state_tree.property.destination_move_tolerance.tips")
         @ConfigNumber(range = {0, Float.MAX_VALUE})
         public float destinationMoveTolerance;
         /** Which ground it crosses and what that costs; none for the controller's default. */
         @Configurable(name = "es.state_tree.property.filter")
         public NavFilterName filter = NavFilterName.NONE;
+
         @Configurable(name = "es.state_tree.property.allow_strafe")
         public boolean allowStrafe;
-        @Configurable(name = "es.state_tree.property.allow_partial_path",
+
+        @Configurable(
+                name = "es.state_tree.property.allow_partial_path",
                 tips = "es.state_tree.property.allow_partial_path.tips")
         public boolean allowPartialPath = true;
-        @Configurable(name = "es.state_tree.property.track_moving_goal",
+
+        @Configurable(
+                name = "es.state_tree.property.track_moving_goal",
                 tips = "es.state_tree.property.track_moving_goal.tips")
         public boolean trackMovingGoal = true;
+
         @Configurable(name = "es.state_tree.property.require_navigable_end_location")
         public boolean requireNavigableEndLocation = true;
-        @Configurable(name = "es.state_tree.property.project_goal_location",
+
+        @Configurable(
+                name = "es.state_tree.property.project_goal_location",
                 tips = "es.state_tree.property.project_goal_location.tips")
         public boolean projectGoalLocation = true;
+
         @Configurable(name = "es.state_tree.property.reach_test_includes_agent_radius")
         public boolean reachTestIncludesAgentRadius = true;
+
         @Configurable(name = "es.state_tree.property.reach_test_includes_goal_radius")
         public boolean reachTestIncludesGoalRadius = true;
         /** The move under way — Unreal's {@code MoveToTask}. */
@@ -121,7 +133,9 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
         if (target == null) {
             target = context.boundTo("destination");
         }
-        return StateTreeText.join(StateTreeText.translatable("es.state_tree.desc.move_to").bold(), StateTreeText.literal(" "),
+        return StateTreeText.join(
+                StateTreeText.translatable("es.state_tree.desc.move_to").bold(),
+                StateTreeText.literal(" "),
                 target == null ? StateTreeText.EMPTY : target);
     }
 
@@ -136,9 +150,11 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
      */
     @Override
     public ValidationResult compile(CompileContext context) {
-        if (context.getInstanceData() instanceof Data data && context.hasBindingForProperty("destination")
+        if (context.getInstanceData() instanceof Data data
+                && context.hasBindingForProperty("destination")
                 && (data.trackMovingGoal || context.hasBindingForProperty("trackMovingGoal"))
-                && data.targetActor == null && !context.hasBindingForProperty("targetActor")) {
+                && data.targetActor == null
+                && !context.hasBindingForProperty("targetActor")) {
             savedShouldCallTick = true;
         }
         return ValidationResult.VALID;
@@ -196,10 +212,12 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
     }
 
     /** Unreal's {@code PerformMoveTask} ({@code StateTreeMoveToTask.cpp:95-164}). */
-    protected StateTreeRunStatus performMoveTask(StateTreeExecutionContext context, AIControllerComponent ai, Data data) {
+    protected StateTreeRunStatus performMoveTask(
+            StateTreeExecutionContext context, AIControllerComponent ai, Data data) {
         MoveRequest request;
         if (data.targetActor != null) {
-            request = data.trackMovingGoal ? MoveRequest.toActor(data.targetActor)
+            request = data.trackMovingGoal
+                    ? MoveRequest.toActor(data.targetActor)
                     : MoveRequest.toLocation(data.targetActor.position());
         } else {
             request = MoveRequest.toLocation(data.destination);
@@ -227,8 +245,10 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
                         return data.move.wasMoveSuccessful() ? StateTreeRunStatus.SUCCEEDED : StateTreeRunStatus.FAILED;
                     }
                     StateTreeWeakExecutionContext weak = context.makeWeakExecutionContext();
-                    data.move.onMoveTaskFinished(result -> weak.finishTask(result == PathFollowingResult.Code.SUCCESS
-                            ? FinishTaskType.SUCCEEDED : FinishTaskType.FAILED));
+                    data.move.onMoveTaskFinished(result -> weak.finishTask(
+                            result == PathFollowingResult.Code.SUCCESS
+                                    ? FinishTaskType.SUCCEEDED
+                                    : FinishTaskType.FAILED));
                 }
                 return StateTreeRunStatus.RUNNING;
             }
@@ -263,8 +283,10 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
         private MoveRequest request = MoveRequest.toLocation(Vec3.ZERO);
         private State state = State.AWAITING_ACTIVATION;
         private long requestId = PathFollower.INVALID_REQUEST;
+
         @Nullable
         private PathFollowingResult.Code moveResult;
+
         private final PathFollower.Listener listener = this::onRequestFinished;
         private final List<Consumer<PathFollowingResult.Code>> finished = new ArrayList<>(1);
         private boolean listening;
@@ -323,8 +345,10 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
                 case FAILED -> finishMoveTask(PathFollowingResult.Code.INVALID);
                 case ALREADY_AT_GOAL -> {
                     requestId = result.moveId();
-                    onRequestFinished(requestId, PathFollowingResult.of(PathFollowingResult.Code.SUCCESS,
-                            PathFollowingResult.ALREADY_AT_GOAL));
+                    onRequestFinished(
+                            requestId,
+                            PathFollowingResult.of(
+                                    PathFollowingResult.Code.SUCCESS, PathFollowingResult.ALREADY_AT_GOAL));
                 }
                 case REQUEST_SUCCESSFUL -> {
                     requestId = result.moveId();
@@ -340,7 +364,8 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
                 return;
             }
             // replaced by a newer request nobody forced: not this move's end
-            if (result.has(PathFollowingResult.USER_ABORT) && result.has(PathFollowingResult.NEW_REQUEST)
+            if (result.has(PathFollowingResult.USER_ABORT)
+                    && result.has(PathFollowingResult.NEW_REQUEST)
                     && !result.has(PathFollowingResult.FORCED_SCRIPT)) {
                 return;
             }

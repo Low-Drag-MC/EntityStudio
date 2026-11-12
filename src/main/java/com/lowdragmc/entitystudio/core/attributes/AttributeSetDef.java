@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.core.attributes;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A named group of attributes an owner can be given — Unreal's {@code UAttributeSet} subclass, as data. A set is the

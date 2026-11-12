@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
@@ -21,6 +23,9 @@ import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.body.BodyDeaths;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -32,12 +37,6 @@ import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Consumer;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>A body's death</b> (doc 52 §4.18.7): the ability system on a body that dies marks it {@code state.dead} and tells it
@@ -63,8 +62,7 @@ public class BodyDeathGameTest {
     /** Minecraft's: a dead body goes on the tick its {@code deathTime} reaches 20. */
     private static final int VANILLA_DEATH_TICKS = 20;
 
-    private record Fixture(Pig pig, AbilitySystemComponent system, @Nullable AIControllerComponent ai) {
-    }
+    private record Fixture(Pig pig, AbilitySystemComponent system, @Nullable AIControllerComponent ai) {}
 
     /** A pig with twenty health carrying an ability system, at ({@code x}, {@code z}); an AI controller before it with {@code withAi}. */
     private static Fixture body(GameTestHelper helper, int x, int z, boolean withAi) {
@@ -83,15 +81,25 @@ public class BodyDeathGameTest {
 
     /** A death ability: started by {@code event.death}, holding {@code state.dying} until something ends it. */
     private static AbilityDef dying(String name) {
-        return dying(name, run -> {
-        });
+        return dying(name, run -> {});
     }
 
     /** A death ability doing {@code onActivate} as it starts. */
-    private static AbilityDef dying(String name, com.lowdragmc.entitystudio.runtime.ability.GameplayAbility onActivate) {
-        return GameplayAbilities.define("estest:death_" + name, new AbilitySettings(null, null,
-                GameplayTagContainer.of(EsGameplayTags.STATE_DYING), null, null, "", "", null,
-                List.of(AbilityTrigger.onEvent(EsGameplayTags.EVENT_DEATH.name()))), () -> onActivate);
+    private static AbilityDef dying(
+            String name, com.lowdragmc.entitystudio.runtime.ability.GameplayAbility onActivate) {
+        return GameplayAbilities.define(
+                "estest:death_" + name,
+                new AbilitySettings(
+                        null,
+                        null,
+                        GameplayTagContainer.of(EsGameplayTags.STATE_DYING),
+                        null,
+                        null,
+                        "",
+                        "",
+                        null,
+                        List.of(AbilityTrigger.onEvent(EsGameplayTags.EVENT_DEATH.name()))),
+                () -> onActivate);
     }
 
     /** Takes the last of {@code f}'s health: a blow of 1000. */
@@ -121,8 +129,10 @@ public class BodyDeathGameTest {
         Fixture killer = body(helper, 5, 5, false);
         killer.system.addLooseTag(KILLER);
         f.system.addLooseTag(WEARING);
-        f.system.applyEffectToSelf(EffectDef.builder("estest:death_armour").lasting(60f)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 5f)).build());
+        f.system.applyEffectToSelf(EffectDef.builder("estest:death_armour")
+                .lasting(60f)
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 5f))
+                .build());
         List<GameplayEventData> heard = new ArrayList<>();
         List<Boolean> deadAsTold = new ArrayList<>();
         List<Boolean> steeredAsTold = new ArrayList<>();
@@ -148,22 +158,34 @@ public class BodyDeathGameTest {
         }
 
         assertTrue(helper, "the body is dead", f.pig.isDeadOrDying());
-        assertTrue(helper, "⭐ and holds state.dead, replicated",
+        assertTrue(
+                helper,
+                "⭐ and holds state.dead, replicated",
                 f.system.replicatedTags().hasTagExact(EsGameplayTags.STATE_DEAD));
         assertEq(helper, "⭐ told once", 1, heard.size());
         GameplayEventData event = heard.get(0);
         assertTrue(helper, "by its killer", event.instigator() == killer.pig);
         assertTrue(helper, "about itself", event.target() == f.pig);
-        assertTrue(helper, "the armour took some of the blow — else the blow as taken and as dealt are one number: "
-                + taken[0], taken[0] > 0f && taken[0] < 1000f);
+        assertTrue(
+                helper,
+                "the armour took some of the blow — else the blow as taken and as dealt are one number: " + taken[0],
+                taken[0] > 0f && taken[0] < 1000f);
         assertEq(helper, "⭐ the killing blow as Minecraft took it", taken[0], event.magnitude(), EPS);
-        assertTrue(helper, "the killer's tags: " + event.instigatorTags(), event.instigatorTags().hasTagExact(KILLER));
-        assertTrue(helper, "what it wore as it died: " + event.targetTags(), event.targetTags().hasTagExact(WEARING)
-                && !event.targetTags().hasTagExact(EsGameplayTags.STATE_DEAD));
+        assertTrue(
+                helper,
+                "the killer's tags: " + event.instigatorTags(),
+                event.instigatorTags().hasTagExact(KILLER));
+        assertTrue(
+                helper,
+                "what it wore as it died: " + event.targetTags(),
+                event.targetTags().hasTagExact(WEARING) && !event.targetTags().hasTagExact(EsGameplayTags.STATE_DEAD));
         assertEq(helper, "no effect of ours killed it", EffectContext.NONE, event.context());
         assertTrue(helper, "and it was already dead when told", deadAsTold.equals(List.of(true)));
-        assertTrue(helper, "⭐ told while its controller still steered it — the controller, first in the prefab, lets go "
-                + "after the rest have heard", steeredAsTold.equals(List.of(true)));
+        assertTrue(
+                helper,
+                "⭐ told while its controller still steered it — the controller, first in the prefab, lets go "
+                        + "after the rest have heard",
+                steeredAsTold.equals(List.of(true)));
         assertTrue(helper, "⭐ and then it let the body go", !f.ai.isEnabled());
         helper.succeed();
     }
@@ -180,8 +202,11 @@ public class BodyDeathGameTest {
         Fixture f = body(helper, 1, 1, true);
         Fixture killer = body(helper, 5, 5, false);
         EffectContext context = EffectContext.from(killer.pig, killer.pig).withAbility("estest:death_curse");
-        EffectSpec spec = killer.system.makeOutgoingSpec(EffectDef.instant("estest:death_drain",
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1000f)), 1, context);
+        EffectSpec spec = killer.system.makeOutgoingSpec(
+                EffectDef.instant(
+                        "estest:death_drain", EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1000f)),
+                1,
+                context);
         List<GameplayEventData> heard = listen(f);
 
         f.system.applyEffect(spec, killer.pig.getId());
@@ -192,7 +217,8 @@ public class BodyDeathGameTest {
         GameplayEventData event = heard.get(0);
         assertTrue(helper, "by the effect's instigator", event.instigator() == killer.pig);
         assertEq(helper, "in its context", context, event.context());
-        assertEq(helper, "the modifier as the blow: twenty health less minus a thousand", 1000f, event.magnitude(), EPS);
+        assertEq(
+                helper, "the modifier as the blow: twenty health less minus a thousand", 1000f, event.magnitude(), EPS);
         assertTrue(helper, "its controller let it go", !f.ai.isEnabled());
         helper.succeed();
     }
@@ -229,7 +255,8 @@ public class BodyDeathGameTest {
         Fixture killer = body(helper, 5, 5, false);
         killer.system.addLooseTag(KILLER);
         EffectContext context = EffectContext.from(killer.pig, killer.pig).withAbility("estest:death_swing");
-        EffectSpec spec = killer.system.makeOutgoingSpec(EffectDef.instant("estest:death_blow"), 1, context)
+        EffectSpec spec = killer.system
+                .makeOutgoingSpec(EffectDef.instant("estest:death_blow"), 1, context)
                 .captureSourceTags(GameplayTagContainer.of(ATTACK));
         List<GameplayEventData> heard = listen(f);
 
@@ -239,8 +266,11 @@ public class BodyDeathGameTest {
         assertEq(helper, "told once", 1, heard.size());
         GameplayEventData event = heard.get(0);
         assertTrue(helper, "by its killer", event.instigator() == killer.pig);
-        assertTrue(helper, "⭐ the attack's tags: " + event.instigatorTags(), event.instigatorTags().hasTagExact(ATTACK)
-                && !event.instigatorTags().hasTagExact(KILLER));
+        assertTrue(
+                helper,
+                "⭐ the attack's tags: " + event.instigatorTags(),
+                event.instigatorTags().hasTagExact(ATTACK)
+                        && !event.instigatorTags().hasTagExact(KILLER));
         assertEq(helper, "⭐ and its context", context, event.context());
         helper.succeed();
     }
@@ -288,26 +318,38 @@ public class BodyDeathGameTest {
         Fixture f = body(helper, 1, 1, false);
         Pig killer = pig(helper, new BlockPos(5, 2, 5));
         f.system.attributes().setBase(VanillaRule.CLEAR_ON_DEATH.attribute(), 1f);
-        int running = f.system.grantAbility(GameplayAbilities.define("estest:death_running", new AbilitySettings(null,
-                null, GameplayTagContainer.of(WEARING), null, null, "", "", null, null), () -> run -> {
-        }), 1);
+        int running = f.system.grantAbility(
+                GameplayAbilities.define(
+                        "estest:death_running",
+                        new AbilitySettings(
+                                null, null, GameplayTagContainer.of(WEARING), null, null, "", "", null, null),
+                        () -> run -> {}),
+                1);
         int death = f.system.grantAbility(dying("teardown"), 1);
         f.system.tryActivateAbility(running);
-        f.system.applyEffectToSelf(EffectDef.builder("estest:death_buff").lasting(60f)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 5f)).build());
+        f.system.applyEffectToSelf(EffectDef.builder("estest:death_buff")
+                .lasting(60f)
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 5f))
+                .build());
         List<GameplayEventData> heard = listen(f);
-        assertTrue(helper, "an ability running, worn", f.system.ability(running).isActive() && f.system.hasTag(WEARING));
+        assertTrue(
+                helper, "an ability running, worn", f.system.ability(running).isActive() && f.system.hasTag(WEARING));
         assertTrue(helper, "an effect on it", !f.system.active().isEmpty());
 
         kill(f, killer);
 
-        assertTrue(helper, "the ability running was cancelled", !f.system.ability(running).isActive()
-                && !f.system.hasTag(WEARING));
+        assertTrue(
+                helper,
+                "the ability running was cancelled",
+                !f.system.ability(running).isActive() && !f.system.hasTag(WEARING));
         assertTrue(helper, "the effect is gone", f.system.active().isEmpty());
-        assertTrue(helper, "⭐ and the death ability runs", f.system.ability(death).isActive());
+        assertTrue(
+                helper, "⭐ and the death ability runs", f.system.ability(death).isActive());
         assertTrue(helper, "holding state.dying", f.system.hasTag(EsGameplayTags.STATE_DYING));
-        assertTrue(helper, "⭐ told what it wore before the teardown", heard.size() == 1
-                && heard.get(0).targetTags().hasTagExact(WEARING));
+        assertTrue(
+                helper,
+                "⭐ told what it wore before the teardown",
+                heard.size() == 1 && heard.get(0).targetTags().hasTagExact(WEARING));
         helper.succeed();
     }
 
@@ -366,20 +408,24 @@ public class BodyDeathGameTest {
         buildFloor(helper);
         Fixture f = body(helper, 1, 1, false);
         Pig killer = pig(helper, new BlockPos(5, 2, 5));
-        int death = f.system.grantAbility(dying("ends_itself", run -> {
-            WaitDelayTask wait = WaitDelayTask.waitDelay(run, 2f);
-            wait.onFinish.add(nothing -> run.endAbility());
-            run.beginTask(wait);
-        }), 1);
+        int death = f.system.grantAbility(
+                dying("ends_itself", run -> {
+                    WaitDelayTask wait = WaitDelayTask.waitDelay(run, 2f);
+                    wait.onFinish.add(nothing -> run.endAbility());
+                    run.beginTask(wait);
+                }),
+                1);
         kill(f, killer);
         assertTrue(helper, "the death ability started", f.system.ability(death).isActive());
         helper.startSequence()
                 .thenIdle(VANILLA_DEATH_TICKS + 10)
-                .thenExecute(() -> assertTrue(helper, "still there past Minecraft's second: " + f.pig.deathTime,
+                .thenExecute(() -> assertTrue(
+                        helper,
+                        "still there past Minecraft's second: " + f.pig.deathTime,
                         !f.pig.isRemoved() && f.system.ability(death).isActive()))
                 .thenIdle(20)
-                .thenExecute(() -> assertTrue(helper, "⭐ its wait over, it ended and the body went: " + f.pig.deathTime,
-                        f.pig.isRemoved()))
+                .thenExecute(() -> assertTrue(
+                        helper, "⭐ its wait over, it ended and the body went: " + f.pig.deathTime, f.pig.isRemoved()))
                 .thenSucceed();
     }
 
@@ -399,7 +445,10 @@ public class BodyDeathGameTest {
                 .thenIdle(VANILLA_DEATH_TICKS + BodyDeaths.MAX_HOLD_TICKS - 5)
                 .thenExecute(() -> {
                     assertTrue(helper, "still held: " + f.pig.deathTime, !f.pig.isRemoved());
-                    assertTrue(helper, "by a death ability still running", f.system.ability(death).isActive());
+                    assertTrue(
+                            helper,
+                            "by a death ability still running",
+                            f.system.ability(death).isActive());
                 })
                 .thenIdle(10)
                 .thenExecute(() -> assertTrue(helper, "⭐ gone at the limit: " + f.pig.deathTime, f.pig.isRemoved()))

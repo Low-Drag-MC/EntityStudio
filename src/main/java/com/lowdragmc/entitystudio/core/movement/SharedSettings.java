@@ -5,10 +5,9 @@ import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The bundles of authored numbers one mover carries</b> — Unreal's
@@ -243,15 +242,13 @@ public final class SharedSettings {
     /** The mode to hand over to on landing. */
     public String groundMode() {
         CharacterMovementSettings characterMovement = characterMovement();
-        return characterMovement == null ? MovementModes.WALKING
-                : characterMovement.groundMovementMode;
+        return characterMovement == null ? MovementModes.WALKING : characterMovement.groundMovementMode;
     }
 
     /** The mode to hand over to on leaving the ground. */
     public String airMode() {
         CharacterMovementSettings characterMovement = characterMovement();
-        return characterMovement == null ? MovementModes.FALLING
-                : characterMovement.airMovementMode;
+        return characterMovement == null ? MovementModes.FALLING : characterMovement.airMovementMode;
     }
 
     /** {@link #groundMode()} or {@link #airMode()}, by whether the body is standing on something. */

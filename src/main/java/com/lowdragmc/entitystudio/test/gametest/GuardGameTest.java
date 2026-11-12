@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
@@ -30,8 +32,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
-
 /**
  * <b>A guard, as an author builds one out of general nodes</b> — {@code Is Damage Blockable} deciding what
  * comes from the front, {@code Knock Back} throwing the striker back, and a spec made, filled in with the
@@ -51,8 +51,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 @GameTestHolder(EntityStudio.MODID)
 public final class GuardGameTest {
 
-    private GuardGameTest() {
-    }
+    private GuardGameTest() {}
 
     private static final String BATCH = "guard";
     private static final String SCRIPT_REF = "estest:guard";
@@ -88,19 +87,19 @@ public final class GuardGameTest {
         setInputConstant(make, EFFECT_CLASS_PIN, COST_REF);
         NodeModel taken = addNode(model, NegateNode.class, new Vector2f(2100, 300));
         wire(model, incoming, "amount", taken, "in");
-        NodeModel assign = addFunction(model, AbilitySystemLibrary.class, "assignTagSetByCallerMagnitude",
-                new Vector2f(2400, 0));
+        NodeModel assign =
+                addFunction(model, AbilitySystemLibrary.class, "assignTagSetByCallerMagnitude", new Vector2f(2400, 0));
         setInputConstant(assign, "dataTag", COST);
         wire(model, keepPushed, "next", assign, "trigger");
         wire(model, make, MemberNodes.RESULT, assign, "specHandle");
         wire(model, taken, "out", assign, "magnitude");
-        NodeModel pay = addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectSpecToSelf",
-                new Vector2f(2700, 0));
+        NodeModel pay = addFunction(
+                model, AbilitySystemComponent.class, "applyGameplayEffectSpecToSelf", new Vector2f(2700, 0));
         wire(model, assign, "next", pay, "trigger");
         wire(model, assign, MemberNodes.RESULT, pay, "specHandle");
         // the handle it went on under; -1 when it did not
-        NodeModel paidHandle = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode.class,
-                new Vector2f(3000, 200));
+        NodeModel paidHandle = addNode(
+                model, com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode.class, new Vector2f(3000, 200));
         wire(model, pay, MemberNodes.RESULT, paidHandle, "a");
         // ⚠️ 0f: the pin is a float, and an Integer constant fails to save and falls back to the default
         setInputConstant(paidHandle, "b", 0f);
@@ -111,8 +110,11 @@ public final class GuardGameTest {
 
     /** Stamina, by as much as the caller says — the only number in it is the one the graph fills in. */
     private static EffectDef cost() {
-        return EffectDef.instant(COST_REF,
-                EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE,
+        return EffectDef.instant(
+                COST_REF,
+                EffectModifier.of(
+                        AttributeSets.STAMINA,
+                        ModOp.ADD_BASE,
                         EffectMagnitude.setByCaller(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(COST))));
     }
 
@@ -132,7 +134,8 @@ public final class GuardGameTest {
         buildFloor(helper);
         Pig pig = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
         CompoundTag script = guardScript();
-        var assets = withEffects(clipLibrary(ref -> null, ref -> SCRIPT_REF.equals(ref) ? script : null),
+        var assets = withEffects(
+                clipLibrary(ref -> null, ref -> SCRIPT_REF.equals(ref) ? script : null),
                 ref -> COST_REF.equals(ref) ? cost() : null);
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets, root -> {
             root.addComponent(new AbilitySystemComponent());
@@ -143,7 +146,8 @@ public final class GuardGameTest {
         ticks(pig, 2);
         face(pig, 0f, 0f);
         var root = component.owner();
-        return new Guard(pig, root.getComponent(ScriptComponent.class), root.getComponent(AbilitySystemComponent.class));
+        return new Guard(
+                pig, root.getComponent(ScriptComponent.class), root.getComponent(AbilitySystemComponent.class));
     }
 
     private static void face(Pig pig, float body, float head) {
@@ -206,12 +210,26 @@ public final class GuardGameTest {
         double side = 2 * Math.sin(Math.toRadians(60));
         double along = 2 * Math.cos(Math.toRadians(60));
 
-        assertEq(helper, "sixty to the right is blocked", 0f, blow(guard, striker(helper, guard, -side, along), ""), 1e-3f);
+        assertEq(
+                helper,
+                "sixty to the right is blocked",
+                0f,
+                blow(guard, striker(helper, guard, -side, along), ""),
+                1e-3f);
         assertEq(helper, "and is +60", 60f, guard.angle(), 0.5f);
-        assertEq(helper, "sixty to the left is blocked", 0f, blow(guard, striker(helper, guard, side, along), ""), 1e-3f);
+        assertEq(
+                helper,
+                "sixty to the left is blocked",
+                0f,
+                blow(guard, striker(helper, guard, side, along), ""),
+                1e-3f);
         assertEq(helper, "and is −60", -60f, guard.angle(), 0.5f);
-        assertEq(helper, "a hundred and twenty to the right lands", BLOW,
-                blow(guard, striker(helper, guard, -side, -along), ""), 1e-3f);
+        assertEq(
+                helper,
+                "a hundred and twenty to the right lands",
+                BLOW,
+                blow(guard, striker(helper, guard, -side, -along), ""),
+                1e-3f);
         assertEq(helper, "and is +120", 120f, guard.angle(), 0.5f);
         helper.succeed();
     }
@@ -227,12 +245,20 @@ public final class GuardGameTest {
         // yaw −90 faces +X
         face(guard.pig(), -90f, 0f);
 
-        assertEq(helper, "from where the body faces it is blocked", 0f,
-                blow(guard, striker(helper, guard, 2, 0), ""), 1e-3f);
+        assertEq(
+                helper,
+                "from where the body faces it is blocked",
+                0f,
+                blow(guard, striker(helper, guard, 2, 0), ""),
+                1e-3f);
         assertEq(helper, "straight ahead of the body", 0f, guard.angle(), 0.5f);
         face(guard.pig(), -90f, 0f);
-        assertEq(helper, "from where only the head looks it lands", BLOW,
-                blow(guard, striker(helper, guard, 0, 2), ""), 1e-3f);
+        assertEq(
+                helper,
+                "from where only the head looks it lands",
+                BLOW,
+                blow(guard, striker(helper, guard, 0, 2), ""),
+                1e-3f);
         assertEq(helper, "at the body's right", 90f, guard.angle(), 0.5f);
         helper.succeed();
     }
@@ -246,11 +272,17 @@ public final class GuardGameTest {
     public static void whatGetsPastAShieldGetsPastAGuard(GameTestHelper helper) {
         Guard guard = guard(helper);
 
-        assertEq(helper, "magic from the front lands", BLOW,
-                blow(guard, striker(helper, guard, 0, 2), "minecraft:magic"), 1e-3f);
+        assertEq(
+                helper,
+                "magic from the front lands",
+                BLOW,
+                blow(guard, striker(helper, guard, 0, 2), "minecraft:magic"),
+                1e-3f);
         assertEq(helper, "though it is from the front", 0f, guard.angle(), 0.5f);
-        assertTrue(helper, "and the rule says so", EsDamage.bypassesGuard(
-                guard.pig().damageSources().magic()));
+        assertTrue(
+                helper,
+                "and the rule says so",
+                EsDamage.bypassesGuard(guard.pig().damageSources().magic()));
 
         guard.pig().invulnerableTime = 0;
         float before = guard.pig().getHealth();
@@ -296,8 +328,13 @@ public final class GuardGameTest {
                 pig.level().setBlockAndUpdate(on, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
             }
         }
-        var arrow = new net.minecraft.world.entity.projectile.Arrow(pig.level(), at.x, at.y, at.z,
-                new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ARROW), null);
+        var arrow = new net.minecraft.world.entity.projectile.Arrow(
+                pig.level(),
+                at.x,
+                at.y,
+                at.z,
+                new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ARROW),
+                null);
         arrow.setOwner(owner);
         arrow.setDeltaMovement(0, 0, -1.5 * side);
         for (int i = 0; i < 4 && !arrow.isRemoved() && pig.getHealth() == before; i++) {
@@ -338,12 +375,20 @@ public final class GuardGameTest {
 
         blow(guard, striker(helper, guard, 0, 2), "");
         assertEq(helper, "the spec applied", true, guard.heard("paid"));
-        assertEq(helper, "and took the blow off stamina", full - BLOW,
-                guard.system().attributes().current(AttributeSets.STAMINA), 1e-3f);
+        assertEq(
+                helper,
+                "and took the blow off stamina",
+                full - BLOW,
+                guard.system().attributes().current(AttributeSets.STAMINA),
+                1e-3f);
 
         blow(guard, striker(helper, guard, 0, -2), "");
-        assertEq(helper, "one from behind costs nothing", full - BLOW,
-                guard.system().attributes().current(AttributeSets.STAMINA), 1e-3f);
+        assertEq(
+                helper,
+                "one from behind costs nothing",
+                full - BLOW,
+                guard.system().attributes().current(AttributeSets.STAMINA),
+                1e-3f);
         helper.succeed();
     }
 }

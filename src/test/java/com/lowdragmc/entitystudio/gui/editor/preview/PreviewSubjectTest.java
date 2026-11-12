@@ -1,12 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.preview;
 
-import net.minecraft.nbt.CompoundTag;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.Test;
 
 class PreviewSubjectTest {
 
@@ -35,14 +35,16 @@ class PreviewSubjectTest {
         assertTrue(prefab.isPrefab());
         assertEquals("entitystudio:hfman", prefab.prefabId());
         assertEquals("", prefab.sourceRef());
-        assertFalse(prefab.equals(PreviewSubject.source("entitystudio:hfman")), "same text, different kind, different subject");
+        assertFalse(
+                prefab.equals(PreviewSubject.source("entitystudio:hfman")),
+                "same text, different kind, different subject");
     }
 
     @Test
     void writingThenReadingAnEditorSegmentGivesTheSameSubjectBack() {
-        for (PreviewSubject subject : new PreviewSubject[]{
-                PreviewSubject.source("file(./ldlib2/assets/hf_man.es_source)"),
-                PreviewSubject.prefab("entitystudio:hfman")}) {
+        for (PreviewSubject subject : new PreviewSubject[] {
+            PreviewSubject.source("file(./ldlib2/assets/hf_man.es_source)"), PreviewSubject.prefab("entitystudio:hfman")
+        }) {
             CompoundTag tag = new CompoundTag();
             subject.write(tag);
             assertEquals(subject, PreviewSubject.read(tag), subject.toString());

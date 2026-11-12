@@ -92,7 +92,7 @@ public final class Spline {
     public void build() {
         for (int i = 0; i < count; i++) {
             if (i == 0 || i == count - 1) {
-                tangent[i].set(0f, 0f, 0f);   // stationary endpoints, as Unreal sets them
+                tangent[i].set(0f, 0f, 0f); // stationary endpoints, as Unreal sets them
             } else {
                 tangent[i].set(point[i + 1]).sub(point[i - 1]).mul(0.5f);
             }
@@ -147,8 +147,7 @@ public final class Spline {
                 float innerDistance = (float) Math.sqrt(inner);
                 float outerDistance = (float) Math.sqrt(outer);
                 float span = outerDistance - innerDistance;
-                float within = span <= 1e-6f ? 0f
-                        : Math.max(0f, Math.min(1f, (radius - innerDistance) / span));
+                float within = span <= 1e-6f ? 0f : Math.max(0f, Math.min(1f, (radius - innerDistance) / span));
                 return linearParam[i] + (linearParam[i + 1] - linearParam[i]) * within;
             }
         }

@@ -6,5 +6,4 @@ package com.lowdragmc.entitystudio.runtime.script;
  * something and answers, so nothing in it may wait — no latent call, no task ({@code ScriptMembers.holdsTasks}). A damage
  * formula's graph, a state tree condition's and consideration's.
  */
-public interface EsFunctionGraph {
-}
+public interface EsFunctionGraph {}

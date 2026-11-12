@@ -11,8 +11,7 @@ public final class NavIds {
 
     private static final Pattern ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
 
-    private NavIds() {
-    }
+    private NavIds() {}
 
     public static boolean valid(String id) {
         return id != null && ID.matcher(id).matches();

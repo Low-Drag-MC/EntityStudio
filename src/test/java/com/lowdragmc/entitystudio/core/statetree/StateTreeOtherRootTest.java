@@ -1,22 +1,21 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.Stand;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.StandNoTick;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.TestCond;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContext;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertLog;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertNoLog;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.Stand;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.StandNoTick;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.TestCond;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContext;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>A transition to another root of the tree</b> — one that does not take: the other root not selectable, the frame for
@@ -36,8 +35,7 @@ class StateTreeOtherRootTest extends StateTreeTestBase {
         static int made;
         private final StateTreePropertyBag layout = new StateTreePropertyBag();
 
-        Marked() {
-        }
+        Marked() {}
 
         Marked(String name) {
             this.name = name;
@@ -93,8 +91,10 @@ class StateTreeOtherRootTest extends StateTreeTestBase {
         assertEquals(StateTreeRunStatus.RUNNING, exec.tick(0.1f));
         assertEquals(StateTreeRunStatus.STOPPED, exec.stop());
         assertEquals(2, Marked.made, "Other's data marked at its first Tick");
-        assertEquals(List.of("1", "2"), Marked.DROPPED, "and Other's dropped as the tree stops — Unreal's instance data "
-                + "reset, its objects collected");
+        assertEquals(
+                List.of("1", "2"),
+                Marked.DROPPED,
+                "and Other's dropped as the tree stops — Unreal's instance data " + "reset, its objects collected");
     }
 
     @Test
@@ -118,7 +118,8 @@ class StateTreeOtherRootTest extends StateTreeTestBase {
         // A completes; no transition takes it: the root is selected again
         assertEquals(StateTreeRunStatus.RUNNING, exec.tick(0.1f));
         assertActive(exec, "Root", "A");
-        assertLog(exec, exec.expect("ATask", "ExitState").then("ATask", "EnterState"), "A selected again from the root");
+        assertLog(
+                exec, exec.expect("ATask", "ExitState").then("ATask", "EnterState"), "A selected again from the root");
         assertNoLog(exec, exec.expect("Global", "EnterState"), "the global task not entered a second time");
         assertNoLog(exec, exec.expect("OtherTask", "EnterState"), "Other never entered");
         exec.logClear();

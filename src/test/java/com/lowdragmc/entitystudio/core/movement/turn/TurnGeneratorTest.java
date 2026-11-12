@@ -1,18 +1,18 @@
 package com.lowdragmc.entitystudio.core.movement.turn;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The two turn generators Unreal ships, held to <b>Unreal's own arithmetic</b> rather than to this
@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class TurnGeneratorTest {
 
     private static final float EPS = 1e-3f;
-    private static final float DT = 0.05f;   // one tick
+    private static final float DT = 0.05f; // one tick
 
     private final MoveState state = new MoveState();
     private final MoveInput input = new MoveInput();
@@ -33,8 +33,7 @@ class TurnGeneratorTest {
     private final Vector3f out = new Vector3f();
 
     private Vector3f turn(TurnGenerator generator, float targetYaw) {
-        return generator.getTurn(targetYaw, state.pitch, state.roll, state, input, env, settings,
-                DT, proposed, out);
+        return generator.getTurn(targetYaw, state.pitch, state.roll, state, input, env, settings, DT, proposed, out);
     }
 
     @Test
@@ -139,8 +138,7 @@ class TurnGeneratorTest {
         float second = damped.getTurn(90f, 0f, 0f, state, input, env, settings, 0.05f, proposed, out).y;
         float afterTwoSteps = state.yaw + second * 0.05f;
 
-        assertEquals(afterOneStep, afterTwoSteps, 1e-2f,
-                "0.1s in one slice and in two must land on the same heading");
+        assertEquals(afterOneStep, afterTwoSteps, 1e-2f, "0.1s in one slice and in two must land on the same heading");
     }
 
     @Test
@@ -192,8 +190,7 @@ class TurnGeneratorTest {
 
         ExactDampedTurnGenerator damped = new ExactDampedTurnGenerator();
         damped.halfLifeSeconds = 0.42f;
-        ExactDampedTurnGenerator readDamped =
-                (ExactDampedTurnGenerator) TurnGenerators.parse(damped.write());
+        ExactDampedTurnGenerator readDamped = (ExactDampedTurnGenerator) TurnGenerators.parse(damped.write());
         assertNotNull(readDamped);
         assertEquals(0.42f, readDamped.halfLifeSeconds, EPS);
 
@@ -228,8 +225,7 @@ class TurnGeneratorTest {
         assertEquals(42f, linear.headingRate, EPS);
         assertEquals(-1f, linear.pitchRate, EPS, "a missing field is the default, not zero");
 
-        LinearTurnGenerator malformed =
-                (LinearTurnGenerator) TurnGenerators.parse("es:linear notanumber");
+        LinearTurnGenerator malformed = (LinearTurnGenerator) TurnGenerators.parse("es:linear notanumber");
         assertNotNull(malformed);
         assertEquals(500f, malformed.headingRate, EPS, "and neither is a field that will not parse");
     }
@@ -244,7 +240,7 @@ class TurnGeneratorTest {
     void aLeashedBodyIsDraggedOnlyOnceTheCameraIsFurtherAwayThanTheLeash() {
         LeashedTurnGenerator leashed = new LeashedTurnGenerator();
         leashed.leashDegrees = 50f;
-        leashed.headingRate = 0f;      // ⚠️ nothing but the leash may turn it, or this proves nothing
+        leashed.headingRate = 0f; // ⚠️ nothing but the leash may turn it, or this proves nothing
         input.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
 
         state.yaw = 0f;
@@ -269,7 +265,7 @@ class TurnGeneratorTest {
     void theLeashWinsAgainstASlowTurnRate() {
         LeashedTurnGenerator leashed = new LeashedTurnGenerator();
         leashed.leashDegrees = 50f;
-        leashed.headingRate = 10f;   // 0.5 degrees in a tick, nowhere near enough
+        leashed.headingRate = 10f; // 0.5 degrees in a tick, nowhere near enough
         input.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
         state.yaw = 0f;
         input.controlYaw = 170f;
@@ -292,13 +288,13 @@ class TurnGeneratorTest {
     void theLeashDoesNotFireWhenTheTurnItselfGetsInside() {
         LeashedTurnGenerator leashed = new LeashedTurnGenerator();
         leashed.leashDegrees = 50f;
-        leashed.headingRate = 500f;      // 25 degrees in a tick
+        leashed.headingRate = 500f; // 25 degrees in a tick
         input.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
         state.yaw = 0f;
-        input.controlYaw = 60f;          // outside the leash now, inside it after the turn
+        input.controlYaw = 60f; // outside the leash now, inside it after the turn
 
-        assertEquals(500f, turn(leashed, 60f).y, EPS,
-                "the rate gets there on its own, so the leash has nothing to add");
+        assertEquals(
+                500f, turn(leashed, 60f).y, EPS, "the rate gets there on its own, so the leash has nothing to add");
     }
 
     /**
@@ -330,10 +326,10 @@ class TurnGeneratorTest {
     @Test
     void aBodyNobodyIsLookingThroughIsNotLeashedToItself() {
         LeashedTurnGenerator leashed = new LeashedTurnGenerator();
-        leashed.leashDegrees = 0f;       // would pin the body to the look direction, if there were one
+        leashed.leashDegrees = 0f; // would pin the body to the look direction, if there were one
         leashed.headingRate = 500f;
         state.yaw = 0f;
-        input.controlYaw = 0f;           // the seed: the body's own facing, with no LOOK flag
+        input.controlYaw = 0f; // the seed: the body's own facing, with no LOOK flag
 
         assertEquals(500f, turn(leashed, 90f).y, EPS, "the rate, untouched");
     }
@@ -363,14 +359,16 @@ class TurnGeneratorTest {
 
         GraphTurnGenerator read = (GraphTurnGenerator) TurnGenerators.parse(drawn.write());
         assertNotNull(read);
-        assertEquals("file(./ldlib2/move graph/Leash.nbt)", read.graphRef,
-                "the whole tail, spaces and all");
+        assertEquals("file(./ldlib2/move graph/Leash.nbt)", read.graphRef, "the whole tail, spaces and all");
         assertEquals(30f, read.value("leash", 0, 999f), EPS);
         assertEquals(250f, read.value("heading_rate", 0, 999f), EPS);
         assertEquals(1f, read.value("push", 0, 999f), EPS);
         assertEquals(2f, read.value("push", 1, 999f), EPS);
         assertEquals(3f, read.value("push", 2, 999f), EPS);
-        assertEquals(999f, read.value("never_authored", 0, 999f), EPS,
+        assertEquals(
+                999f,
+                read.value("never_authored", 0, 999f),
+                EPS,
                 "and a name nobody set falls back to the graph's own default");
     }
 
@@ -396,8 +394,7 @@ class TurnGeneratorTest {
     /** ⚠️ A reference saved before values existed is still a reference, not a count. */
     @Test
     void aGraphGeneratorSavedBeforeValuesExistedStillFindsItsGraph() {
-        GraphTurnGenerator read =
-                (GraphTurnGenerator) TurnGenerators.parse("es:graph file(./old/Turn.nbt)");
+        GraphTurnGenerator read = (GraphTurnGenerator) TurnGenerators.parse("es:graph file(./old/Turn.nbt)");
         assertNotNull(read);
         assertEquals("file(./old/Turn.nbt)", read.graphRef);
     }
@@ -431,7 +428,7 @@ class TurnGeneratorTest {
     @Test
     void aGeneratorIsHandedTheLevelledTarget() {
         WalkingMode walking = new WalkingMode();
-        walking.setTurnGenerator(new LinearTurnGenerator());   // pitch and roll snap by default
+        walking.setTurnGenerator(new LinearTurnGenerator()); // pitch and roll snap by default
         ModeTable modes = new ModeTable().put(walking).starting(MovementModes.WALKING);
 
         MoveState state = new MoveState();
@@ -442,8 +439,7 @@ class TurnGeneratorTest {
         MoveInput nothing = new MoveInput();
         nothing.dt = DT;
 
-        MoveSolver.step(state, nothing, env, SharedSettings.defaults(), modes, new OpenAir(),
-                new MoveSolver.Scratch());
+        MoveSolver.step(state, nothing, env, SharedSettings.defaults(), modes, new OpenAir(), new MoveSolver.Scratch());
         assertEquals(30f, state.yaw, EPS, "no intent: the heading is kept");
         assertEquals(0f, state.pitch, EPS, "and the body is stood up");
         assertEquals(0f, state.roll, EPS);
@@ -463,34 +459,31 @@ class TurnGeneratorTest {
     @Test
     void aGeneratorIsAskedEvenWhenNoFacingIsAskedFor() {
         LeashedTurnGenerator leashed = new LeashedTurnGenerator();
-        leashed.leashDegrees = 0f;       // "pin me to the camera", the most insistent setting there is
+        leashed.leashDegrees = 0f; // "pin me to the camera", the most insistent setting there is
         WalkingMode walking = new WalkingMode();
         walking.setTurnGenerator(leashed);
         ModeTable modes = new ModeTable().put(walking).starting(MovementModes.WALKING);
 
         MoveState state = new MoveState();
         state.modeId = MovementModes.WALKING;
-        MoveInput asked = new MoveInput();   // no orientation intent, no push
+        MoveInput asked = new MoveInput(); // no orientation intent, no push
         asked.dt = DT;
         asked.controlYaw = 90f;
         asked.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
 
-        MoveSolver.step(state, asked, env, SharedSettings.defaults(), modes, new OpenAir(),
-                new MoveSolver.Scratch());
+        MoveSolver.step(state, asked, env, SharedSettings.defaults(), modes, new OpenAir(), new MoveSolver.Scratch());
         assertEquals(90f, state.yaw, EPS, "dragged onto the camera by the leash alone");
 
         // ⚠️ and the control: without the generator, the same request turns nothing
         MoveState plain = new MoveState();
         plain.modeId = MovementModes.WALKING;
         ModeTable bare = new ModeTable().put(new WalkingMode()).starting(MovementModes.WALKING);
-        MoveSolver.step(plain, asked, env, SharedSettings.defaults(), bare, new OpenAir(),
-                new MoveSolver.Scratch());
+        MoveSolver.step(plain, asked, env, SharedSettings.defaults(), bare, new OpenAir(), new MoveSolver.Scratch());
         assertEquals(0f, plain.yaw, EPS, "or this proves nothing");
     }
 
     /** Nothing in the way: the turn is all these cases are about. */
-    private static final class OpenAir
-            implements com.lowdragmc.entitystudio.core.movement.MoveExecutor {
+    private static final class OpenAir implements com.lowdragmc.entitystudio.core.movement.MoveExecutor {
         @Override
         public void sweep(Vector3f delta, SweepResult out) {
             out.reset();
@@ -507,7 +500,8 @@ class TurnGeneratorTest {
             assertNotNull(made, id);
             assertEquals(id, made.id(), "a generator must answer with the id it was made from");
         }
-        assertNull(TurnGenerators.create("nosuchmod:whatever"),
+        assertNull(
+                TurnGenerators.create("nosuchmod:whatever"),
                 "an unknown kind is null, so the mode falls back to its default rule");
     }
 }

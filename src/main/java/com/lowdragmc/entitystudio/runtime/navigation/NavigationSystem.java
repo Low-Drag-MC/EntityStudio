@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.navigation;
 import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.navigation.NavBlockInfo;
+import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
 import com.lowdragmc.entitystudio.core.navigation.NavCoarseSearch;
 import com.lowdragmc.entitystudio.core.navigation.NavEntryProfiles;
 import com.lowdragmc.entitystudio.core.navigation.NavLink;
@@ -19,7 +20,6 @@ import com.lowdragmc.entitystudio.core.navigation.NavRegionHierarchy;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.lowdragmc.entitystudio.core.navigation.NavSectionBuilder;
 import com.lowdragmc.entitystudio.core.navigation.NavSectionSource;
-import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
 import com.lowdragmc.entitystudio.core.navigation.NavVolume;
 import com.lowdragmc.entitystudio.core.navigation.NavVolumeSearch;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
@@ -33,19 +33,6 @@ import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
-import net.minecraft.core.BlockPos;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.chunk.LevelChunkSection;
-import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -64,6 +51,18 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.random.RandomGenerator;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>One level's ground navigation data</b> — Unreal's {@code UNavigationSystemV1} for the part that
@@ -139,6 +138,7 @@ public final class NavigationSystem {
     private final NavRegionHierarchy hierarchy = new NavRegionHierarchy();
     /** A worker is making the hierarchy's marked cells again. Set on the server thread, cleared by the worker. */
     private final AtomicBoolean remaking = new AtomicBoolean();
+
     private final NavSectionSource searchSource = new NavSectionSource() {
         @Nullable
         @Override
@@ -202,6 +202,7 @@ public final class NavigationSystem {
 
     /** The level unloaded: nothing more is asked or answered. */
     private volatile boolean closed;
+
     private final Long2ObjectOpenHashMap<Entry> entries = new Long2ObjectOpenHashMap<>();
     private final LongLinkedOpenHashSet[] bands = new LongLinkedOpenHashSet[BANDS];
     private int dirtyCount;
@@ -212,6 +213,7 @@ public final class NavigationSystem {
     private final LongOpenHashSet accessibleChunks = new LongOpenHashSet();
     /** Sections last copied holding a block worked out where it is. */
     private final LongOpenHashSet dynamicSections = new LongOpenHashSet();
+
     private final Long2DoubleOpenHashMap want = new Long2DoubleOpenHashMap();
     private final LongOpenHashSet keep = new LongOpenHashSet();
     /**
@@ -219,6 +221,7 @@ public final class NavigationSystem {
      * time beside it.
      */
     private final Map<Object, Long2LongOpenHashMap> pins = new IdentityHashMap<>();
+
     private long clock;
     private int inFlight;
     private int rangeCountdown;
@@ -235,6 +238,7 @@ public final class NavigationSystem {
     private long lastCopies;
     /** Running totals since the level loaded: navigation's own server-thread time, and the builds' time on workers. */
     private long tickNanosTotal;
+
     private long buildNanosTotal;
 
     /** A tracked section: wanted, or kept since it was. */
@@ -242,9 +246,11 @@ public final class NavigationSystem {
         final long key;
         /** The clock when it last changed. */
         long version;
+
         double distance = FAR;
         /** The band it waits in to be built, or −1. */
         int band = -1;
+
         boolean inFlight;
         /** No longer tracked — a build still out for it is for nobody. Read by the worker, to skip it. */
         volatile boolean dropped;
@@ -255,8 +261,7 @@ public final class NavigationSystem {
         }
     }
 
-    private record Built(Entry entry, long version, int generation, @Nullable NavSection section, long nanos) {
-    }
+    private record Built(Entry entry, long version, int generation, @Nullable NavSection section, long nanos) {}
 
     private NavigationSystem(ServerLevel level) {
         this.level = level;
@@ -339,8 +344,11 @@ public final class NavigationSystem {
      */
     public void registerInvoker(Entity body, double generationRadius, double removalRadius) {
         unregisterInvoker(body);
-        NavInvoker made = NavInvoker.following(body::position, Math.max(0, generationRadius),
-                Math.max(0, removalRadius), () -> !body.isRemoved() && body.level() == level);
+        NavInvoker made = NavInvoker.following(
+                body::position,
+                Math.max(0, generationRadius),
+                Math.max(0, removalRadius),
+                () -> !body.isRemoved() && body.level() == level);
         bodyInvokers.put(body, made);
         addInvoker(made);
     }
@@ -447,6 +455,7 @@ public final class NavigationSystem {
     private final Int2ObjectOpenHashMap<NavLink> linksById = new Int2ObjectOpenHashMap<>();
     /** Each owner's links' numbers, in the order it gave them: a link keeps its number while its place does. */
     private final Map<Object, int[]> linkOwners = new IdentityHashMap<>();
+
     private int nextLinkId = 1;
     private long linkVersion;
     /** What searches read, on any thread: made again whole on each change. */
@@ -571,8 +580,8 @@ public final class NavigationSystem {
                 continue;
             }
             LevelChunk chunk = level.getChunkSource().getChunkNow(at.getX() >> 4, at.getZ() >> 4);
-            List<NavLink> made = chunk == null ? List.of()
-                    : NavBlockLinks.linksAt(level, at.immutable(), chunk.getBlockState(at));
+            List<NavLink> made =
+                    chunk == null ? List.of() : NavBlockLinks.linksAt(level, at.immutable(), chunk.getBlockState(at));
             Object owner = blockLinkOwners.get(pos);
             if (made.isEmpty()) {
                 if (owner != null) {
@@ -655,8 +664,8 @@ public final class NavigationSystem {
         if (sections > entries.size()) {
             // a box wider than what is tracked: the tracked ones asked instead
             for (Entry entry : List.copyOf(entries.values())) {
-                if (modifier.touches(NavSection.keyX(entry.key), NavSection.keyY(entry.key),
-                        NavSection.keyZ(entry.key))) {
+                if (modifier.touches(
+                        NavSection.keyX(entry.key), NavSection.keyY(entry.key), NavSection.keyZ(entry.key))) {
                     stamp(entry);
                 }
             }
@@ -774,8 +783,7 @@ public final class NavigationSystem {
      * {@link #buildAlong}'s sections, each as far as it is wanted from — {@link Double#MAX_VALUE}, kept only — and
      * until when.
      */
-    private record Route(Long2DoubleOpenHashMap sections, long until) {
-    }
+    private record Route(Long2DoubleOpenHashMap sections, long until) {}
 
     private final Map<Object, Route> routes = new IdentityHashMap<>();
     /** How far apart along a way its columns are looked at, blocks: half a section, so no column is jumped. */
@@ -1009,8 +1017,11 @@ public final class NavigationSystem {
     private int modifierSky(int cx, int cz) {
         int floor = Integer.MIN_VALUE;
         for (NavModifier modifier : modifiers.values()) {
-            if (modifier.closes() && modifier.lowestX() >> 4 <= cx && modifier.highestX() >> 4 >= cx
-                    && modifier.lowestZ() >> 4 <= cz && modifier.highestZ() >> 4 >= cz) {
+            if (modifier.closes()
+                    && modifier.lowestX() >> 4 <= cx
+                    && modifier.highestX() >> 4 >= cx
+                    && modifier.lowestZ() >> 4 <= cz
+                    && modifier.highestZ() >> 4 >= cz) {
                 floor = Math.max(floor, modifier.highestBlockY() + 2);
             }
         }
@@ -1303,8 +1314,8 @@ public final class NavigationSystem {
             return;
         }
         Runnable work = () -> remake(System.nanoTime() + REMAKE_NANOS);
-        if (NavWorkers.threads() <= 0 || !NavWorkers.submit(NavWorkers.buildPriority(level.getServer().getTickCount()),
-                work)) {
+        if (NavWorkers.threads() <= 0
+                || !NavWorkers.submit(NavWorkers.buildPriority(level.getServer().getTickCount()), work)) {
             remake(deadline);
         }
     }
@@ -1316,8 +1327,10 @@ public final class NavigationSystem {
         } catch (RuntimeException e) {
             // ⚠️ reported and given up, never left running — nor thrown out of the server's tick on the server thread
             // (review M2): a hierarchy that cannot be made is a level the searches do without, not a level that stops
-            WarnOnce.warn("nav-hierarchy-" + e.getClass().getName(), "[es] making the navigation region levels"
-                    + " failed: {}", e.toString());
+            WarnOnce.warn(
+                    "nav-hierarchy-" + e.getClass().getName(),
+                    "[es] making the navigation region levels" + " failed: {}",
+                    e.toString());
         } finally {
             remaking.set(false);
         }
@@ -1325,6 +1338,7 @@ public final class NavigationSystem {
 
     /** How long one task making the hierarchy's cells may run before it leaves the rest to the next: a few ticks' worth. */
     private static final long REMAKE_NANOS = 20_000_000L;
+
     private static final int EVICT_PERIOD_TICKS = 100;
     private int evictCountdown = EVICT_PERIOD_TICKS;
 
@@ -1382,9 +1396,20 @@ public final class NavigationSystem {
      * sections with cells, regions, edges inside sections, side tables kept, edges in them, coarse groups and edges, and
      * coarse groups made of one group a level down. Walks every section — for a report, not a tick. Server thread.
      */
-    public record HeapAccount(long cells, long regions, long regionLinks, long sideLinks, long[] coarse,
-                              long sectionsWithCells, long regionCount, long innerEdges, long sideTables, long sideEdges,
-                              long coarseGroups, long coarseEdges, long coarseSingles) {
+    public record HeapAccount(
+            long cells,
+            long regions,
+            long regionLinks,
+            long sideLinks,
+            long[] coarse,
+            long sectionsWithCells,
+            long regionCount,
+            long innerEdges,
+            long sideTables,
+            long sideEdges,
+            long coarseGroups,
+            long coarseEdges,
+            long coarseSingles) {
 
         public long total() {
             long sum = cells + regions + regionLinks + sideLinks;
@@ -1416,8 +1441,20 @@ public final class NavigationSystem {
         }
         long[] coarseCounts = new long[3];
         long[] coarse = hierarchy.heapBytes(coarseCounts);
-        return new HeapAccount(bytes[0], bytes[1], bytes[2], bytes[3], coarse, withCells, counts[0], counts[1],
-                counts[2], counts[3], coarseCounts[0], coarseCounts[1], coarseCounts[2]);
+        return new HeapAccount(
+                bytes[0],
+                bytes[1],
+                bytes[2],
+                bytes[3],
+                coarse,
+                withCells,
+                counts[0],
+                counts[1],
+                counts[2],
+                counts[3],
+                coarseCounts[0],
+                coarseCounts[1],
+                coarseCounts[2]);
     }
 
     public long tickNanosTotal() {
@@ -1439,6 +1476,7 @@ public final class NavigationSystem {
     private static final int OBSERVE_PERIOD_TICKS = 10;
     /** The paths scripts hold here, weakly: one nothing refers to any more is forgotten. Server thread. */
     private final List<WeakReference<NavigationPath>> observedPaths = new ArrayList<>();
+
     private int observeCountdown = OBSERVE_PERIOD_TICKS;
 
     /** Looks after {@code path} from now on: drawn when it is to be, found again when what it went by changes. */
@@ -1506,8 +1544,10 @@ public final class NavigationSystem {
         final int askedTick;
         /** Pending until a worker takes it; aborted, it never runs and is never answered. */
         final AtomicInteger phase = new AtomicInteger(PENDING);
+
         @Nullable
         NavPathfinder.Result result;
+
         long nanos;
 
         PathQuery(long id, NavPathQuery query, PathQueryListener listener, int askedTick) {
@@ -1526,14 +1566,17 @@ public final class NavigationSystem {
     private final ArrayDeque<PathQuery> held = new ArrayDeque<>();
     /** Queries with no worker to run them: run here, inside the tick's budget. */
     private final ArrayDeque<PathQuery> inlineQueries = new ArrayDeque<>();
+
     private long queriesAnswered;
     private long queryNodes;
     /** How many answered queries went by each of the pathfinder's {@code USED_*} ways — and how many by none. */
     private final long[] queryUses = new long[NavPathfinder.USES];
+
     private long queriesPlain;
     private final long[] queryTimings = new long[TIMINGS];
     private long queryTimingCount;
     private long callbackNanos;
+
     @Nullable
     private QueryRecorder recorder;
 
@@ -1595,7 +1638,8 @@ public final class NavigationSystem {
         if (closed) {
             return false;
         }
-        return query.agent().throughVolume() ? volumeSearcher().test(searchSource, query)
+        return query.agent().throughVolume()
+                ? volumeSearcher().test(searchSource, query)
                 : searcher().testPath(searchSource, query);
     }
 
@@ -1652,14 +1696,16 @@ public final class NavigationSystem {
     public OptionalDouble pathLength(NavPathQuery query) {
         NavPathfinder.Result result = findPathSync(query);
         return result.status() == NavPathfinder.Status.SUCCESS
-                ? OptionalDouble.of(result.path().length()) : OptionalDouble.empty();
+                ? OptionalDouble.of(result.path().length())
+                : OptionalDouble.empty();
     }
 
     /** What the path to the goal costs, in ticks — Unreal's {@code GetPathCost}; empty unless it reaches it. */
     public OptionalDouble pathCost(NavPathQuery query) {
         NavPathfinder.Result result = findPathSync(query);
         return result.status() == NavPathfinder.Status.SUCCESS
-                ? OptionalDouble.of(result.path().cost()) : OptionalDouble.empty();
+                ? OptionalDouble.of(result.path().cost())
+                : OptionalDouble.empty();
     }
 
     /**
@@ -1726,7 +1772,8 @@ public final class NavigationSystem {
         try {
             query.result = findPathSync(query.query);
         } catch (RuntimeException e) {
-            WarnOnce.warn("nav-query-" + e.getClass().getName(), "[es] a navigation path query failed: {}", e.toString());
+            WarnOnce.warn(
+                    "nav-query-" + e.getClass().getName(), "[es] a navigation path query failed: {}", e.toString());
             query.result = NavPathfinder.Result.of(NavPathfinder.Status.ERROR, false);
         } finally {
             query.nanos = System.nanoTime() - begin;
@@ -1742,7 +1789,8 @@ public final class NavigationSystem {
     private void answer(long deadline) {
         int now = level.getServer().getTickCount();
         boolean first = true;
-        while (!inlineQueries.isEmpty() && inlineQueries.peek().askedTick < now
+        while (!inlineQueries.isEmpty()
+                && inlineQueries.peek().askedTick < now
                 && (first || System.nanoTime() < deadline)) {
             first = false;
             run(inlineQueries.poll());
@@ -1785,8 +1833,10 @@ public final class NavigationSystem {
         try {
             query.listener.onPathFound(query.id, result);
         } catch (RuntimeException e) {
-            WarnOnce.warn("nav-query-listener-" + e.getClass().getName(),
-                    "[es] a navigation path query's listener threw: {}", e.toString());
+            WarnOnce.warn(
+                    "nav-query-listener-" + e.getClass().getName(),
+                    "[es] a navigation path query's listener threw: {}",
+                    e.toString());
         } finally {
             callbackNanos += System.nanoTime() - begin;
         }
@@ -1806,22 +1856,22 @@ public final class NavigationSystem {
      * none built. Any thread.
      */
     @Nullable
-    public NavLocation projectPoint(NavAgent agent, NavQueryFilter filter, Vec3 point, double extentXZ,
-                                    double extentY) {
+    public NavLocation projectPoint(
+            NavAgent agent, NavQueryFilter filter, Vec3 point, double extentXZ, double extentY) {
         if (closed) {
             return null;
         }
         if (agent.throughVolume()) {
-            NavLocation in = NavWorkers.volumeSearch().project(searchSource, agent, point.x, point.y, point.z, extentXZ,
-                    extentY);
+            NavLocation in = NavWorkers.volumeSearch()
+                    .project(searchSource, agent, point.x, point.y, point.z, extentXZ, extentY);
             if (in != null || !agent.dives()) {
                 return in;
             }
             // no water there to dive in: a place on the ground, gone to as it swims at the top (doc 59 §11 review)
             agent = agent.without(NavCapabilities.DIVE);
         }
-        return NavWorkers.pathfinder().projectPoint(searchSource, agent, filter, point.x, point.y, point.z, extentXZ,
-                extentY);
+        return NavWorkers.pathfinder()
+                .projectPoint(searchSource, agent, filter, point.x, point.y, point.z, extentXZ, extentY);
     }
 
     /** Whether a body of {@code agent} is wholly in space of its medium where its feet are at {@code at}. Any thread. */
@@ -1836,17 +1886,17 @@ public final class NavigationSystem {
      * thread — {@code random} is the caller's, and must be its thread's.
      */
     @Nullable
-    public NavLocation randomReachablePoint(NavAgent agent, NavQueryFilter filter, Vec3 origin, double radius,
-                                            RandomGenerator random) {
+    public NavLocation randomReachablePoint(
+            NavAgent agent, NavQueryFilter filter, Vec3 origin, double radius, RandomGenerator random) {
         if (closed) {
             return null;
         }
         if (agent.throughVolume()) {
-            return NavWorkers.volumeSearch().randomReachable(searchSource, agent, filter, origin.x, origin.y,
-                    origin.z, radius, random);
+            return NavWorkers.volumeSearch()
+                    .randomReachable(searchSource, agent, filter, origin.x, origin.y, origin.z, radius, random);
         }
-        return NavWorkers.pathfinder().randomReachable(searchSource, agent, filter, origin.x, origin.y, origin.z,
-                radius, random);
+        return NavWorkers.pathfinder()
+                .randomReachable(searchSource, agent, filter, origin.x, origin.y, origin.z, radius, random);
     }
 
     /**
@@ -1854,17 +1904,17 @@ public final class NavigationSystem {
      * it or not — Unreal's {@code GetRandomPointInNavigableRadius}. Any thread.
      */
     @Nullable
-    public NavLocation randomPointInNavigableRadius(NavAgent agent, NavQueryFilter filter, Vec3 origin,
-                                                    double radius, RandomGenerator random) {
+    public NavLocation randomPointInNavigableRadius(
+            NavAgent agent, NavQueryFilter filter, Vec3 origin, double radius, RandomGenerator random) {
         if (closed) {
             return null;
         }
         if (agent.throughVolume()) {
-            return NavWorkers.volumeSearch().randomNavigable(searchSource, agent, origin.x, origin.y, origin.z,
-                    radius, random);
+            return NavWorkers.volumeSearch()
+                    .randomNavigable(searchSource, agent, origin.x, origin.y, origin.z, radius, random);
         }
-        return NavWorkers.pathfinder().randomNavigable(searchSource, agent, filter, origin.x, origin.y, origin.z,
-                radius, random);
+        return NavWorkers.pathfinder()
+                .randomNavigable(searchSource, agent, filter, origin.x, origin.y, origin.z, radius, random);
     }
 
     /**
@@ -1875,7 +1925,8 @@ public final class NavigationSystem {
      */
     public NavPathSmoother.Raycast raycast(NavAgent agent, NavQueryFilter filter, Vec3 from, Vec3 to) {
         if (agent.throughVolume()) {
-            return closed ? new NavPathSmoother.Raycast(true, from.x, from.y, from.z)
+            return closed
+                    ? new NavPathSmoother.Raycast(true, from.x, from.y, from.z)
                     : NavWorkers.volumeSearch().raycast(searchSource, agent, from.x, from.y, from.z, to.x, to.y, to.z);
         }
         NavLocation at = projectPoint(agent, filter, from, 0, 1.0);
@@ -2067,13 +2118,20 @@ public final class NavigationSystem {
                 }
                 NavModifier[] over = modifiersTouching(sx, sy, sz);
                 if (NavSnapshot.cannotHoldCells(chunk, sy)) {
-                    publish(key, NavSection.empty(sx, sy, sz, entry.version, table.generation(),
-                            NavSnapshot.emptyVolume(chunk, sy).closedBy(over, sx << 4, sy << 4, sz << 4)));
+                    publish(
+                            key,
+                            NavSection.empty(
+                                    sx,
+                                    sy,
+                                    sz,
+                                    entry.version,
+                                    table.generation(),
+                                    NavSnapshot.emptyVolume(chunk, sy).closedBy(over, sx << 4, sy << 4, sz << 4)));
                     empties++;
                     continue;
                 }
-                NavSnapshot snapshot = NavSnapshot.take(sx, sy, sz, entry.version, table.generation(),
-                        table.profiles(), over, copies);
+                NavSnapshot snapshot =
+                        NavSnapshot.take(sx, sy, sz, entry.version, table.generation(), table.profiles(), over, copies);
                 entry.inFlight = true;
                 inFlight++;
                 Runnable work = () -> build(entry, snapshot);
@@ -2100,8 +2158,13 @@ public final class NavigationSystem {
         } catch (RuntimeException e) {
             // ⚠️ Reported and handed back, never swallowed by the pool: a build that never came back would
             // leave its section "building" for good and the level never settled
-            WarnOnce.warn("nav-build-" + e.getClass().getName(), "[es] building navigation section {} {} {} failed: {}",
-                    snapshot.sx, snapshot.sy, snapshot.sz, e.toString());
+            WarnOnce.warn(
+                    "nav-build-" + e.getClass().getName(),
+                    "[es] building navigation section {} {} {} failed: {}",
+                    snapshot.sx,
+                    snapshot.sy,
+                    snapshot.sz,
+                    e.toString());
         } finally {
             finished.add(new Built(entry, snapshot.version, snapshot.generation, section, System.nanoTime() - begin));
         }
@@ -2153,8 +2216,7 @@ public final class NavigationSystem {
     // ---- what it costs ----
 
     /** One section's copy and build, timed — what {@link #measure} answers. */
-    public record Measured(NavSection section, long copyNanos, long buildNanos) {
-    }
+    public record Measured(NavSection section, long copyNanos, long buildNanos) {}
 
     /**
      * <b>Copies and builds one section {@code iterations} times on the calling thread</b> and says what each
@@ -2171,7 +2233,14 @@ public final class NavigationSystem {
         NavSnapshot snapshot = null;
         long start = System.nanoTime();
         for (int i = 0; i < iterations; i++) {
-            snapshot = NavSnapshot.take(sx, sy, sz, 0, generation, profiles, modifiersTouching(sx, sy, sz),
+            snapshot = NavSnapshot.take(
+                    sx,
+                    sy,
+                    sz,
+                    0,
+                    generation,
+                    profiles,
+                    modifiersTouching(sx, sy, sz),
                     new NavSnapshot.Copies(level, reader, scratch));
         }
         long copy = (System.nanoTime() - start) / iterations;
@@ -2194,14 +2263,38 @@ public final class NavigationSystem {
      * cell through built ground alone, {@code queryUses} how many went by each of the pathfinder's {@code USED_*} ways,
      * by bit (doc 50 §5.16).
      */
-    public record Stats(int invokers, int tracked, int published, int withCells, int cells, int dirty, int inFlight,
-                        long builds, long empties, long discarded, long failed, long changesSeen, long buildP50Nanos,
-                        long buildP99Nanos, long memoryBytes, long lastTickNanos, long lastCopies,
-                        long queries, int pendingQueries, long queryP50Nanos, long queryP99Nanos, long queryNodes,
-                        long regionCells, long regionCellBytes, long regionCellsMade, long regionMakeNanos,
-                        long regionCellsWaiting, boolean regionRemaking, long regionSlots, long queriesPlain,
-                        long[] queryUses) {
-    }
+    public record Stats(
+            int invokers,
+            int tracked,
+            int published,
+            int withCells,
+            int cells,
+            int dirty,
+            int inFlight,
+            long builds,
+            long empties,
+            long discarded,
+            long failed,
+            long changesSeen,
+            long buildP50Nanos,
+            long buildP99Nanos,
+            long memoryBytes,
+            long lastTickNanos,
+            long lastCopies,
+            long queries,
+            int pendingQueries,
+            long queryP50Nanos,
+            long queryP99Nanos,
+            long queryNodes,
+            long regionCells,
+            long regionCellBytes,
+            long regionCellsMade,
+            long regionMakeNanos,
+            long regionCellsWaiting,
+            boolean regionRemaking,
+            long regionSlots,
+            long queriesPlain,
+            long[] queryUses) {}
 
     public Stats stats() {
         int withCells = 0;
@@ -2217,10 +2310,38 @@ public final class NavigationSystem {
         long[] build = percentiles(buildTimings, timingCount);
         long[] query = percentiles(queryTimings, queryTimingCount);
         long[] regions = hierarchy.stats();
-        return new Stats(invokers.size(), entries.size(), published.size(), withCells, cells, dirtyCount, inFlight,
-                builds, empties, discarded, failed, changesSeen, build[0], build[1], memory, lastTickNanos, lastCopies,
-                queriesAnswered, queries.size(), query[0], query[1], queryNodes, regions[0], regions[1], regions[2],
-                regions[3], regions[4], remaking.get(), regions[5], queriesPlain, queryUses.clone());
+        return new Stats(
+                invokers.size(),
+                entries.size(),
+                published.size(),
+                withCells,
+                cells,
+                dirtyCount,
+                inFlight,
+                builds,
+                empties,
+                discarded,
+                failed,
+                changesSeen,
+                build[0],
+                build[1],
+                memory,
+                lastTickNanos,
+                lastCopies,
+                queriesAnswered,
+                queries.size(),
+                query[0],
+                query[1],
+                queryNodes,
+                regions[0],
+                regions[1],
+                regions[2],
+                regions[3],
+                regions[4],
+                remaking.get(),
+                regions[5],
+                queriesPlain,
+                queryUses.clone());
     }
 
     /**
@@ -2238,7 +2359,9 @@ public final class NavigationSystem {
         int samples = (int) Math.min(count, TIMINGS);
         long[] sorted = Arrays.copyOf(timings, samples);
         Arrays.sort(sorted);
-        return new long[]{samples == 0 ? 0 : sorted[samples / 2],
-                samples == 0 ? 0 : sorted[Math.min(samples - 1, (int) (samples * 0.99))]};
+        return new long[] {
+            samples == 0 ? 0 : sorted[samples / 2],
+            samples == 0 ? 0 : sorted[Math.min(samples - 1, (int) (samples * 0.99))]
+        };
     }
 }

@@ -53,6 +53,7 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
      * for the same reason: an asset cannot travel through a float register machine.
      */
     private final int spaceRefIndex;
+
     private final int syncGroup;
     private final SyncRole syncRole;
 
@@ -60,13 +61,26 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         this(blendSpaceName, x, y, ValuePin.constant(1f), -1, SyncRole.DEFAULT, stateSlot);
     }
 
-    public BlendSpaceNode(String blendSpaceName, ValuePin x, ValuePin y, ValuePin playRate,
-                          int syncGroup, SyncRole syncRole, int stateSlot) {
+    public BlendSpaceNode(
+            String blendSpaceName,
+            ValuePin x,
+            ValuePin y,
+            ValuePin playRate,
+            int syncGroup,
+            SyncRole syncRole,
+            int stateSlot) {
         this(blendSpaceName, -1, x, y, playRate, syncGroup, syncRole, stateSlot);
     }
 
-    public BlendSpaceNode(String blendSpaceName, int spaceRefIndex, ValuePin x, ValuePin y,
-                          ValuePin playRate, int syncGroup, SyncRole syncRole, int stateSlot) {
+    public BlendSpaceNode(
+            String blendSpaceName,
+            int spaceRefIndex,
+            ValuePin x,
+            ValuePin y,
+            ValuePin playRate,
+            int syncGroup,
+            SyncRole syncRole,
+            int stateSlot) {
         super(stateSlot);
         this.blendSpaceName = blendSpaceName;
         this.spaceRefIndex = spaceRefIndex;
@@ -87,14 +101,15 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
     }
 
     static final class State {
-        BlendSpaceBinding binding;      // null when the asset did not resolve
+        BlendSpaceBinding binding; // null when the asset did not resolve
         /** The reference this state's blend space was resolved from, for the driven kind. */
         String boundRef = "";
+
         float[] weights;
         SampleCursors[] cursors;
-        float phase;                    // normalized [0, 1)
+        float phase; // normalized [0, 1)
         float prevPhase;
-        float duration;                 // blended, this frame
+        float duration; // blended, this frame
         final BlendAxisFilter filterX = new BlendAxisFilter();
         final BlendAxisFilter filterY = new BlendAxisFilter();
         float lastWeight;
@@ -188,8 +203,7 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         float targetX = x.eval(instance);
         float targetY = y == null ? 0f : y.eval(instance);
         float filteredX = s.filterX.update(targetX, space.axisX(), dt);
-        float filteredY = space.axisY() == null ? targetY
-                : s.filterY.update(targetY, space.axisY(), dt);
+        float filteredY = space.axisY() == null ? targetY : s.filterY.update(targetY, space.axisY(), dt);
 
         // the solver clamps each axis, or folds a wrapping one round, before it looks for a triangle
         s.binding.solve(filteredX, filteredY, s.weights);
@@ -254,8 +268,7 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
      * <p>Each sample's delta is taken over its own {@code (prev, cur]} in its own seconds, which is
      * the same mapping the shared phase already imposes on sampling and events (§7 follower rule).
      */
-    private void contributeRootMotion(AnimGraphInstance instance, State s, float weight,
-                                      float prevPhase, float phase) {
+    private void contributeRootMotion(AnimGraphInstance instance, State s, float weight, float prevPhase, float phase) {
         // the sequence player's rule: every sample under a mode that drives the owner, else the samples
         // whose own Enable Root Motion is on (Unreal's HasRootMotion) — for a Stride Warping in Graph
         // mode to read; whether the owner takes it is AnimGraphInstance.consumeRootMotion's call
@@ -266,7 +279,9 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         for (int i = 0; i < s.weights.length; i++) {
             Clip clip = s.binding.clip(i);
             float share = s.weights[i];
-            if (clip == null || share < RELEVANCY_EPS || clip.rootMotion() == null
+            if (clip == null
+                    || share < RELEVANCY_EPS
+                    || clip.rootMotion() == null
                     || !(drives || clip.enableRootMotion())) {
                 continue;
             }
@@ -276,7 +291,11 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
             // clip's own loop flag says — the blend space is what owns the playhead. In the root's
             // heading, as the sequence player takes it (RootMotionTrack.localDeltaBetween).
             motion.localDeltaBetween(prevPhase * duration, to * duration, true, delta);
-            instance.accumulateRootMotion(weight * share, delta.x, delta.y, delta.z,
+            instance.accumulateRootMotion(
+                    weight * share,
+                    delta.x,
+                    delta.y,
+                    delta.z,
                     motion.deltaYawBetween(prevPhase * duration, to * duration, true));
         }
     }
@@ -295,8 +314,8 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
      * leads its sync group is asked with no clip, because a blend space reports none as leader
      * (see {@code reportSyncCandidate}).
      */
-    private void collectNotifies(AnimGraphInstance instance, State s, float weight, float prevPhase,
-                                 float phase, boolean placed) {
+    private void collectNotifies(
+            AnimGraphInstance instance, State s, float weight, float prevPhase, float phase, boolean placed) {
         boolean wrapped = phase < prevPhase;
         boolean leader = syncGroup < 0 || instance.isSyncLeader(syncGroup, null);
         for (int i = 0; i < s.weights.length; i++) {
@@ -389,7 +408,8 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
                 rootBinding = s.binding.clipBinding(i);
             }
             float time = clip.forceRootLock() ? 0f : clip.normalizeTime(s.phase * clip.duration());
-            travel.add(RootMotionSupport.travelInPose(clip.rootMotion(), time, scratch).mul(weight));
+            travel.add(RootMotionSupport.travelInPose(clip.rootMotion(), time, scratch)
+                    .mul(weight));
             turn += clip.rootMotion().turnAt(time) * weight;
         }
         if (rootBinding != null) {
@@ -417,7 +437,7 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         }
         float from = s.prevPhase;
         float to = s.phase;
-        if (to < from) {          // wrapped this frame
+        if (to < from) { // wrapped this frame
             return exitNorm > from || exitNorm <= to;
         }
         return exitNorm > from && exitNorm <= to;
@@ -468,7 +488,7 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         }
         BlendSpace space = s.binding.space();
         float y = space.axisY() == null ? 0f : space.axisY().clampOrWrap(s.filterY.output());
-        return new float[]{space.axisX().clampOrWrap(s.filterX.output()), y};
+        return new float[] {space.axisX().clampOrWrap(s.filterX.output()), y};
     }
 
     /** Every sample's share of the pose this frame, in the asset's sample order; a copy. */

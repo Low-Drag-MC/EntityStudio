@@ -5,14 +5,13 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.physics.ProfileEdits;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * What the physics asset editor's panes agree on that is not the asset: the selection, the shape under the cursor, and
@@ -29,13 +28,16 @@ public final class PhysicsAssetEditorState {
     private final List<PhysicsSelection> selection = new ArrayList<>();
     /** Bumped when the selection changes, so a pane polling it knows to follow */
     private int selectionVersion;
+
     @Nullable
     private PhysicsSelection.Shape hovered;
+
     @Nullable
     private String hoveredConstraint;
     /** The profiles being edited — UE's {@code CurrentConstraintProfileName} and its physical animation one; null for none */
     @Nullable
     private String constraintProfile;
+
     @Nullable
     private String animationProfile;
     /** Whether this tab simulates now: the viewport draws with UE's simulation view modes then */

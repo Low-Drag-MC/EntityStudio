@@ -21,8 +21,8 @@ import com.lowdragmc.entitystudio.core.script.ScriptStruct;
  */
 @ScriptStruct
 @ScriptClass(category = "es_ai/es_navigation")
-public record MoveRequestResult(@ScriptProperty(name = "result") Code code,
-                                @ScriptProperty(name = "requestId") long moveId) {
+public record MoveRequestResult(
+        @ScriptProperty(name = "result") Code code, @ScriptProperty(name = "requestId") long moveId) {
 
     public enum Code {
         /** No move was made. */

@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.modifier.PlaneConstraintModifier;
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
@@ -13,9 +16,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * <b>A body locked to a plane, in a world that keeps trying to move it off one</b> — Unreal's
  * {@code bConstrainToPlane}, end to end.
@@ -28,8 +28,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class PlanarConstraintGameTest {
 
-    private PlanarConstraintGameTest() {
-    }
+    private PlanarConstraintGameTest() {}
 
     private static final float EPS = 1e-3f;
 
@@ -44,7 +43,10 @@ public final class PlanarConstraintGameTest {
     private static double lockToItsOwnZ(StudioEntity entity) {
         MovementComponent mover = entity.movement();
         mover.settings().get(PlanarConstraintSettings.TYPE).constrainToPlane = true;
-        mover.settings().get(PlanarConstraintSettings.TYPE).planeConstraintNormal.set(0f, 0f, 1f);
+        mover.settings()
+                .get(PlanarConstraintSettings.TYPE)
+                .planeConstraintNormal
+                .set(0f, 0f, 1f);
         mover.settings().get(PlanarConstraintSettings.TYPE).planeConstraintOffset = entity.getZ();
         return entity.getZ();
     }
@@ -77,18 +79,26 @@ public final class PlanarConstraintGameTest {
         double x = entity.getX();
 
         for (int i = 0; i < 20; i++) {
-            entity.movement().addInputVector(0.6f, 0f, 0.8f);   // mostly across the plane
+            entity.movement().addInputVector(0.6f, 0f, 0.8f); // mostly across the plane
             ESGameTestHelpers.tick(entity);
         }
 
-        EntityStudio.LOGGER.info("[es] constrained body moved x {} off-plane {}",
-                entity.getX() - x, offPlane(entity, plane));
-        assertTrue(helper, "it has not left the plane, off by " + offPlane(entity, plane),
+        EntityStudio.LOGGER.info(
+                "[es] constrained body moved x {} off-plane {}", entity.getX() - x, offPlane(entity, plane));
+        assertTrue(
+                helper,
+                "it has not left the plane, off by " + offPlane(entity, plane),
                 Math.abs(offPlane(entity, plane)) < 1e-3);
-        assertTrue(helper, "and it did travel along it, so this is a constraint and not a freeze",
+        assertTrue(
+                helper,
+                "and it did travel along it, so this is a constraint and not a freeze",
                 Math.abs(entity.getX() - x) > 0.3);
-        assertEq(helper, "with no velocity banked on the locked axis", 0f,
-                entity.movement().state().velocity.z, EPS);
+        assertEq(
+                helper,
+                "with no velocity banked on the locked axis",
+                0f,
+                entity.movement().state().velocity.z,
+                EPS);
         helper.succeed();
     }
 
@@ -114,7 +124,9 @@ public final class PlanarConstraintGameTest {
             ESGameTestHelpers.tick(entity);
         }
         EntityStudio.LOGGER.info("[es] shoved body settled {} off its plane", offPlane(entity, plane));
-        assertTrue(helper, "and it is back on it, off by " + offPlane(entity, plane),
+        assertTrue(
+                helper,
+                "and it is back on it, off by " + offPlane(entity, plane),
                 Math.abs(offPlane(entity, plane)) < 1e-3);
         helper.succeed();
     }
@@ -179,10 +191,13 @@ public final class PlanarConstraintGameTest {
             mover.addInputVector(0f, 0f, 1f);
             ESGameTestHelpers.tick(entity);
         }
-        assertTrue(helper, "while it runs the body is held on the plane, off by "
-                        + offPlane(entity, plane),
+        assertTrue(
+                helper,
+                "while it runs the body is held on the plane, off by " + offPlane(entity, plane),
                 Math.abs(offPlane(entity, plane)) < 1e-3);
-        assertTrue(helper, "and the author's own settings were never written",
+        assertTrue(
+                helper,
+                "and the author's own settings were never written",
                 !mover.settings().get(PlanarConstraintSettings.TYPE).constrainToPlane);
 
         // ⚠️⚠️⚠️ BOTH halves have to follow the modifier, not just the one the solver reads. Driving
@@ -195,17 +210,21 @@ public final class PlanarConstraintGameTest {
         for (int i = 0; i < 4; i++) {
             ESGameTestHelpers.tick(entity);
         }
-        assertTrue(helper, "a modifier's plane pulls it back too, off by " + offPlane(entity, plane),
+        assertTrue(
+                helper,
+                "a modifier's plane pulls it back too, off by " + offPlane(entity, plane),
                 Math.abs(offPlane(entity, plane)) < 1e-3);
 
         for (int i = 0; i < 20; i++) {
             mover.addInputVector(0f, 0f, 1f);
             ESGameTestHelpers.tick(entity);
         }
-        assertEq(helper, "and it is still not written after the modifier expired", false,
+        assertEq(
+                helper,
+                "and it is still not written after the modifier expired",
+                false,
                 mover.settings().get(PlanarConstraintSettings.TYPE).constrainToPlane);
-        assertTrue(helper, "the body is free again: it went " + offPlane(entity, plane),
-                offPlane(entity, plane) > 0.3);
+        assertTrue(helper, "the body is free again: it went " + offPlane(entity, plane), offPlane(entity, plane) > 0.3);
         helper.succeed();
     }
 }

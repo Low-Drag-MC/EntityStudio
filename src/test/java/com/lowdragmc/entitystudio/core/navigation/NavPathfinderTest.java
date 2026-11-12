@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
-import org.junit.jupiter.api.Test;
-
-import java.util.Locale;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Locale;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The search's rules</b> (doc 50 §5.2), on sections built by the real builder from blocks written by
@@ -24,26 +23,44 @@ class NavPathfinderTest {
 
     private static final NavAgent WALKER = NavAgent.HUMANOID;
     /** Grounded: no jumping, no ladders, no water — the plainest body. */
-    private static final NavAgent PLAIN = NavAgent.HUMANOID.withReach(9, 0, 48)
-            .withCapabilities(NavCapabilities.PASS_DOORS);
+    private static final NavAgent PLAIN =
+            NavAgent.HUMANOID.withReach(9, 0, 48).withCapabilities(NavCapabilities.PASS_DOORS);
 
-    private static NavPathfinder.Result find(NavTestWorld world, NavAgent agent, NavQueryFilter filter,
-                                             double sx, double sz, double gx, double gz, double y) {
-        return new NavPathfinder().find(world, NavPathQuery.of(agent, sx, y, sz, gx, y, gz).withFilter(filter));
+    private static NavPathfinder.Result find(
+            NavTestWorld world,
+            NavAgent agent,
+            NavQueryFilter filter,
+            double sx,
+            double sz,
+            double gx,
+            double gz,
+            double y) {
+        return new NavPathfinder()
+                .find(world, NavPathQuery.of(agent, sx, y, sz, gx, y, gz).withFilter(filter));
     }
 
     /** From feet height {@code sy} to a goal standing at {@code gy}. */
-    private static NavPathfinder.Result find(NavTestWorld world, NavAgent agent, double sx, double sy, double sz,
-                                             double gx, double gy, double gz) {
+    private static NavPathfinder.Result find(
+            NavTestWorld world, NavAgent agent, double sx, double sy, double sz, double gx, double gy, double gz) {
         return new NavPathfinder().find(world, NavPathQuery.of(agent, sx, sy, sz, gx, gy, gz));
     }
 
-    private static NavPathfinder.Result find(NavTestWorld world, NavAgent agent, NavQueryFilter filter, double sx,
-                                             double sy, double sz, double gx, double gy, double gz) {
-        return new NavPathfinder().find(world, NavPathQuery.of(agent, sx, sy, sz, gx, gy, gz).withFilter(filter));
+    private static NavPathfinder.Result find(
+            NavTestWorld world,
+            NavAgent agent,
+            NavQueryFilter filter,
+            double sx,
+            double sy,
+            double sz,
+            double gx,
+            double gy,
+            double gz) {
+        return new NavPathfinder()
+                .find(world, NavPathQuery.of(agent, sx, sy, sz, gx, gy, gz).withFilter(filter));
     }
 
-    private static NavPathfinder.Result find(NavTestWorld world, NavAgent agent, double sx, double sz, double gx, double gz) {
+    private static NavPathfinder.Result find(
+            NavTestWorld world, NavAgent agent, double sx, double sz, double gx, double gz) {
         return find(world, agent, NavQueryFilter.defaults(), sx, sz, gx, gz, 1.0);
     }
 
@@ -54,8 +71,8 @@ class NavPathfinderTest {
         }
         StringBuilder text = new StringBuilder();
         for (int i = 0; i < path.size(); i++) {
-            text.append(String.format(Locale.ROOT, " %d(%.1f %.1f %.1f)", path.kind(i), path.x(i), path.y(i),
-                    path.z(i)));
+            text.append(
+                    String.format(Locale.ROOT, " %d(%.1f %.1f %.1f)", path.kind(i), path.x(i), path.y(i), path.z(i)));
         }
         return text.toString();
     }
@@ -99,12 +116,16 @@ class NavPathfinderTest {
             if (x0 != x1 && z0 != z1) {
                 diagonals++;
                 // the two columns beside a diagonal step are the ones its body crosses at the corner
-                assertFalse(z0 == 1 && x1 >= 1 || z1 == 1 && x0 >= 1,
-                        "a diagonal past the wall's corner at step " + i + ": " + x0 + "," + z0 + " to " + x1 + "," + z1);
+                assertFalse(
+                        z0 == 1 && x1 >= 1 || z1 == 1 && x0 >= 1,
+                        "a diagonal past the wall's corner at step " + i + ": " + x0 + "," + z0 + " to " + x1 + ","
+                                + z1);
             }
         }
-        assertEquals(4, path.size(), "round the end: (0,0) (0,1) (0,2) (1,2), and no shortcut: "
-                + diagonals + " diagonal(s)");
+        assertEquals(
+                4,
+                path.size(),
+                "round the end: (0,0) (0,1) (0,2) (1,2), and no shortcut: " + diagonals + " diagonal(s)");
     }
 
     @Test
@@ -136,12 +157,12 @@ class NavPathfinderTest {
         int[] tops = new int[256];
         for (int z = 0; z < 16; z++) {
             for (int x = 0; x < 16; x++) {
-                tops[z * 16 + x] = z < 8 ? 16 : 8;   // facing north: high half at the north
+                tops[z * 16 + x] = z < 8 ? 16 : 8; // facing north: high half at the north
             }
         }
         int profile = interner.intern(NavEntryProfiles.profileOf(tops));
-        long stairs = NavBlockInfo.withProfile(NavBlockInfo.of(NavBlockInfo.SOLID, 16, 0) | NavBlockInfo.COLLIDES,
-                profile);
+        long stairs =
+                NavBlockInfo.withProfile(NavBlockInfo.of(NavBlockInfo.SOLID, 16, 0) | NavBlockInfo.COLLIDES, profile);
         NavTestWorld world = new NavTestWorld().ground();
         world.profiles = interner.build();
         // a raised floor north of z = 4, reached by a stair at (3, 1, 4) whose front faces south
@@ -151,11 +172,12 @@ class NavPathfinderTest {
         assertFalse(front.isPartial(), "a body that cannot jump walks up the stair's front");
         assertEquals(0, front.count(NavPath.JUMP));
         // the same stair, reached from its back by the raised floor's edge: that is a whole block
-        NavTestWorld back =new NavTestWorld().ground();
+        NavTestWorld back = new NavTestWorld().ground();
         back.profiles = world.profiles;
-        back.fill(-8, 1, 5, 40, 1, 40, STONE).set(3, 1, 4, stairs);   // raised floor to the south now
+        back.fill(-8, 1, 5, 40, 1, 40, STONE).set(3, 1, 4, stairs); // raised floor to the south now
         NavPathfinder.Result fromBack = find(back, PLAIN, 3.5, 1.0, 1.5, 3.5, 2.0, 6.5);
-        assertTrue(fromBack.path().isPartial(), "from the back the stair is a block-high wall to a body that cannot jump");
+        assertTrue(
+                fromBack.path().isPartial(), "from the back the stair is a block-high wall to a body that cannot jump");
         NavPathfinder.Result jumped = find(back, WALKER, 3.5, 1.0, 1.5, 3.5, 2.0, 6.5);
         assertFalse(jumped.path().isPartial(), "a body that can jump gets up from the back");
         assertEquals(1, jumped.path().count(NavPath.JUMP));
@@ -170,11 +192,11 @@ class NavPathfinderTest {
 
     @Test
     void threeBlocksAreDroppedAndFourAreNot() {
-        NavTestWorld three =new NavTestWorld().ground().fill(-8, 1, -8, 4, 3, 40, STONE);   // a platform 3 high
+        NavTestWorld three = new NavTestWorld().ground().fill(-8, 1, -8, 4, 3, 40, STONE); // a platform 3 high
         NavPath down = find(three, WALKER, 0.5, 4.0, 0.5, 8.5, 1.0, 0.5).path();
         assertFalse(down.isPartial());
         assertEquals(1, down.count(NavPath.DROP));
-        NavTestWorld four =new NavTestWorld().ground().fill(-8, 1, -8, 4, 4, 40, STONE);
+        NavTestWorld four = new NavTestWorld().ground().fill(-8, 1, -8, 4, 4, 40, STONE);
         NavPathfinder.Result refused = find(four, WALKER, 0.5, 5.0, 0.5, 8.5, 1.0, 0.5);
         assertEquals(NavPathfinder.Status.PARTIAL, refused.status(), "four blocks is past the safe fall");
         NavPath edge = refused.path();
@@ -184,11 +206,18 @@ class NavPathfinderTest {
     @Test
     void aLowCeilingStopsATallBody() {
         // a tunnel through a wall, its roof 1.5 above the floor: 0.8 × 1.9 does not fit
-        NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -8, 5, 3, 40, STONE)
-                .set(5, 1, 0, 0L).set(5, 2, 0, NavBlockInfo.of(NavBlockInfo.SOLID, 16, 8) | NavBlockInfo.COLLIDES);
-        assertEquals(NavPathfinder.Status.PARTIAL, find(world, WALKER, 0.5, 0.5, 10.5, 0.5).status());
+        NavTestWorld world = new NavTestWorld()
+                .ground()
+                .fill(5, 1, -8, 5, 3, 40, STONE)
+                .set(5, 1, 0, 0L)
+                .set(5, 2, 0, NavBlockInfo.of(NavBlockInfo.SOLID, 16, 8) | NavBlockInfo.COLLIDES);
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(world, WALKER, 0.5, 0.5, 10.5, 0.5).status());
         world.set(5, 2, 0, 0L);
-        assertEquals(NavPathfinder.Status.SUCCESS, find(world, WALKER, 0.5, 0.5, 10.5, 0.5).status(),
+        assertEquals(
+                NavPathfinder.Status.SUCCESS,
+                find(world, WALKER, 0.5, 0.5, 10.5, 0.5).status(),
                 "two blocks of room is enough");
     }
 
@@ -205,12 +234,15 @@ class NavPathfinderTest {
         // across the whole map, there is no way round, and nothing makes the lava a way across: the filter
         // excludes it, whatever the danger beside it costs
         NavTestWorld river = new NavTestWorld().ground().fill(5, 1, -8, 5, 1, 40, LAVA);
-        assertEquals(NavPathfinder.Status.PARTIAL, find(river, WALKER, 0.5, 0.5, 10.5, 0.5).status());
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(river, WALKER, 0.5, 0.5, 10.5, 0.5).status());
     }
 
     /** Water six sixteenths deep: walked in, not swum, and dear by vanilla's malus. */
-    private static final long SHALLOW = NavBlockInfo.withDanger(NavBlockInfo.withFluid(
-            NavBlockInfo.of(NavBlockInfo.PLANT, 0, 0), NavBlockInfo.FLUID_WATER, 6), NavBlockInfo.DANGER_WATER);
+    private static final long SHALLOW = NavBlockInfo.withDanger(
+            NavBlockInfo.withFluid(NavBlockInfo.of(NavBlockInfo.PLANT, 0, 0), NavBlockInfo.FLUID_WATER, 6),
+            NavBlockInfo.DANGER_WATER);
 
     @Test
     void shallowWaterIsAvoidedWhenThereIsAWayRound() {
@@ -221,8 +253,10 @@ class NavPathfinderTest {
             assertFalse(Math.abs(path.x(i) - 5.5) < 0.1 && Math.abs(path.z(i)) < 3, "waded at " + i);
         }
         // and the same puddle costing nothing extra is walked straight through: the detour was the water's price
-        NavQueryFilter free = NavQueryFilter.defaults().toBuilder().cost(NavAreas.WATER, 1f)
-                .cost(NavAreas.WATER_BORDER, 1f).build();
+        NavQueryFilter free = NavQueryFilter.defaults().toBuilder()
+                .cost(NavAreas.WATER, 1f)
+                .cost(NavAreas.WATER_BORDER, 1f)
+                .build();
         NavPath through = find(world, WALKER, free, 0.5, 0.5, 10.5, 0.5, 1.0).path();
         boolean waded = false;
         for (int i = 0; i < through.size(); i++) {
@@ -237,12 +271,16 @@ class NavPathfinderTest {
         NavTestWorld world = new NavTestWorld().ground();
         // a channel across the whole map, two blocks of water deep; its far bank lies a block lower, level with
         // the floor of the water's own block — a beach, walked out onto
-        world.fill(5, -1, -8, 7, 0, 40, WATER).fill(5, -2, -8, 7, -2, 40, STONE)
-                .fill(8, 0, -8, 40, 0, 40, 0L).fill(8, -1, -8, 40, -1, 40, STONE);
+        world.fill(5, -1, -8, 7, 0, 40, WATER)
+                .fill(5, -2, -8, 7, -2, 40, STONE)
+                .fill(8, 0, -8, 40, 0, 40, 0L)
+                .fill(8, -1, -8, 40, -1, 40, STONE);
         NavPath swum = find(world, WALKER, 0.5, 1.0, 0.5, 10.5, 0.0, 0.5).path();
         assertFalse(swum.isPartial(), "a swimmer crosses");
         assertTrue(swum.count(NavPath.SWIM) > 0);
-        assertEquals(NavPathfinder.Status.PARTIAL, find(world, PLAIN, 0.5, 1.0, 0.5, 10.5, 0.0, 0.5).status(),
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(world, PLAIN, 0.5, 1.0, 0.5, 10.5, 0.0, 0.5).status(),
                 "a body that cannot swim does not");
     }
 
@@ -265,16 +303,27 @@ class NavPathfinderTest {
         }
         assertTrue(out > 0, "a move out of the water");
         assertEquals(NavPath.WALK, path.kind(out), "climbed out is walked — the follower swims on at the bank and up");
-        assertEquals(16.0, (path.y(out) - path.y(out - 1)) * 16.0, 1.0E-6, "sixteen up, from the floor of the water's block");
+        assertEquals(
+                16.0,
+                (path.y(out) - path.y(out - 1)) * 16.0,
+                1.0E-6,
+                "sixteen up, from the floor of the water's block");
         // the bank beside the water is the water's border, which costs nine times (vanilla's malus 8)
-        assertEquals(9f * 20f / 4.317f + 6f, path.costAt(out) - path.costAt(out - 1), 1.0E-3f,
+        assertEquals(
+                9f * 20f / 4.317f + 6f,
+                path.costAt(out) - path.costAt(out - 1),
+                1.0E-3f,
                 "a block's walk on the water's border and a jump's air time");
-        assertEquals(NavPathfinder.Status.PARTIAL,
-                find(world, WALKER.withSwimExit(NavAgent.NO_SWIM_EXIT), 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).status(),
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(world, WALKER.withSwimExit(NavAgent.NO_SWIM_EXIT), 0.5, 1.0, 0.5, 10.5, 1.0, 0.5)
+                        .status(),
                 "a body that does not climb out of water does not get out there");
         // a bank a block above the water is more than the climb out reaches
         world.fill(8, 1, -8, 40, 1, 40, STONE);
-        assertEquals(NavPathfinder.Status.PARTIAL, find(world, WALKER, 0.5, 1.0, 0.5, 10.5, 2.0, 0.5).status(),
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(world, WALKER, 0.5, 1.0, 0.5, 10.5, 2.0, 0.5).status(),
                 "not onto one a block higher");
     }
 
@@ -290,7 +339,9 @@ class NavPathfinderTest {
         NavPathfinder.Result across = find(world, swimsOnly, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5);
         assertEquals(NavPathfinder.Status.SUCCESS, across.status(), "in under the vines and across");
         assertTrue(across.path().count(NavPath.SWIM) > 0, "swum");
-        assertEquals(NavPathfinder.Status.SUCCESS, find(world, swimsOnly, 6.5, 0.0, 0.5, 10.5, 1.0, 0.5).status(),
+        assertEquals(
+                NavPathfinder.Status.SUCCESS,
+                find(world, swimsOnly, 6.5, 0.0, 0.5, 10.5, 1.0, 0.5).status(),
                 "and from the water under them");
         // a body that does climb sees the vines — but a vine hanging over the next column is no bank to climb out
         // onto: grabbing one from the water is nothing the mover does
@@ -303,10 +354,14 @@ class NavPathfinderTest {
     void aCobwebAtHeadHeightCostsATallBodyAndNotAShortOne() {
         long cobweb = NavBlockInfo.withSpeed(NavBlockInfo.of(NavBlockInfo.COBWEB, 0, 0), 0.25f);
         // a corridor along x, one wide, walls either side; a cobweb hangs a block up in the middle of it
-        NavTestWorld world = new NavTestWorld().ground().fill(-8, 1, 1, 40, 3, 1, STONE).fill(-8, 1, -1, 40, 3, -1, STONE)
+        NavTestWorld world = new NavTestWorld()
+                .ground()
+                .fill(-8, 1, 1, 40, 3, 1, STONE)
+                .fill(-8, 1, -1, 40, 3, -1, STONE)
                 .set(5, 2, 0, cobweb);
         NavPath tall = find(world, WALKER, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).path();
-        NavPath shortBody = find(world, WALKER.withSize(0.8f, 14f / 16f), 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).path();
+        NavPath shortBody = find(world, WALKER.withSize(0.8f, 14f / 16f), 0.5, 1.0, 0.5, 10.5, 1.0, 0.5)
+                .path();
         assertFalse(tall.isPartial());
         assertFalse(shortBody.isPartial());
         assertEquals(10 * 20f / 4.317f, shortBody.cost(), 0.01f, "under it at walking pace");
@@ -318,7 +373,8 @@ class NavPathfinderTest {
     @Test
     void aLadderIsClimbedByAClimberOnly() {
         // a wall three high along x = 5 with a ladder on its near side, a floor on top beyond it
-        NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -8, 40, 3, 40, STONE).fill(4, 1, 0, 4, 3, 0, LADDER);
+        NavTestWorld world =
+                new NavTestWorld().ground().fill(5, 1, -8, 40, 3, 40, STONE).fill(4, 1, 0, 4, 3, 0, LADDER);
         NavPath climbed = find(world, WALKER, 0.5, 1.0, 0.5, 8.5, 4.0, 0.5).path();
         assertFalse(climbed.isPartial(), "up the ladder and onto the top");
         assertTrue(climbed.count(NavPath.CLIMB) >= 2);
@@ -330,18 +386,26 @@ class NavPathfinderTest {
 
     @Test
     void aShutDoorIsOpenedByThoseWhoCanAndAnIronOneByNobody() {
-        long door = NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.DOOR, 16, 0) | NavBlockInfo.COLLIDES
-                | NavBlockInfo.BY_HAND, 3);   // facing east: walked through along x
-        NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -8, 5, 3, 40, STONE)
-                .set(5, 1, 0, door).set(5, 2, 0, door | NavBlockInfo.UPPER);
+        long door = NavBlockInfo.withFacing(
+                NavBlockInfo.of(NavBlockInfo.DOOR, 16, 0) | NavBlockInfo.COLLIDES | NavBlockInfo.BY_HAND,
+                3); // facing east: walked through along x
+        NavTestWorld world = new NavTestWorld()
+                .ground()
+                .fill(5, 1, -8, 5, 3, 40, STONE)
+                .set(5, 1, 0, door)
+                .set(5, 2, 0, door | NavBlockInfo.UPPER);
         NavPath through = find(world, WALKER, 0.5, 0.5, 10.5, 0.5).path();
         assertFalse(through.isPartial());
         assertEquals(1, through.count(NavPath.DOOR), "into the doorway");
-        assertEquals(NavPathfinder.Status.PARTIAL, find(world, PLAIN, 0.5, 0.5, 10.5, 0.5).status(),
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(world, PLAIN, 0.5, 0.5, 10.5, 0.5).status(),
                 "a body that does not open doors stays this side");
         long iron = door & ~NavBlockInfo.BY_HAND;
         world.set(5, 1, 0, iron).set(5, 2, 0, iron | NavBlockInfo.UPPER);
-        assertEquals(NavPathfinder.Status.PARTIAL, find(world, WALKER, 0.5, 0.5, 10.5, 0.5).status(),
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(world, WALKER, 0.5, 0.5, 10.5, 0.5).status(),
                 "an iron door opens for nobody's hand");
     }
 
@@ -352,7 +416,7 @@ class NavPathfinderTest {
         // doc 50 §5.8: ground nobody has built is not ground known to have no floor. Unreal refuses such an end (its
         // bRequireNavigableEndLocation); we head for it — on the path that goes on into it, as far as it is built
         NavTestWorld world = new NavTestWorld().ground();
-        world.maxSx = 0;   // nothing known east of x = 15
+        world.maxSx = 0; // nothing known east of x = 15
         NavPathQuery query = NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 30.5, 1.0, 0.5);
         NavPathfinder.Result result = new NavPathfinder().find(world, query);
         assertEquals(NavPathfinder.Status.PARTIAL, result.status(), "headed for, not refused");
@@ -368,16 +432,19 @@ class NavPathfinderTest {
         NavPath straight = new NavPathSmoother().smooth(world, WALKER, NavQueryFilter.defaults(), path);
         boolean stillDepends = false;
         for (int i = 0; i < straight.sectionCount(); i++) {
-            stillDepends |= straight.sectionKey(i) == NavSection.key(1, 0, 0)
-                    && straight.sectionVersion(i) == NavPath.UNBUILT;
+            stillDepends |=
+                    straight.sectionKey(i) == NavSection.key(1, 0, 0) && straight.sectionVersion(i) == NavPath.UNBUILT;
         }
         assertTrue(straight.isFrontier() && stillDepends, "and straightened, still so");
-        NavPathfinder.Result whole = new NavPathfinder().find(world, query.withAllowPartialPaths(false)
-                .withRecordExplored(true));
-        assertEquals(NavPathfinder.Status.FAIL, whole.status(), "a query that takes no partial path fails, rather than"
-                + " refuse an end it cannot know");
-        assertNull(whole.explored(), "and without a search: none could end whole while nobody knows the goal's ground"
-                + " (review C6)");
+        NavPathfinder.Result whole = new NavPathfinder()
+                .find(world, query.withAllowPartialPaths(false).withRecordExplored(true));
+        assertEquals(
+                NavPathfinder.Status.FAIL,
+                whole.status(),
+                "a query that takes no partial path fails, rather than" + " refuse an end it cannot know");
+        assertNull(
+                whole.explored(),
+                "and without a search: none could end whole while nobody knows the goal's ground" + " (review C6)");
         assertFalse(new NavPathfinder().testPath(world, query), "and there is no whole path to test for");
     }
 
@@ -389,7 +456,8 @@ class NavPathfinderTest {
     void aWayUpIntoGroundNotBuiltIsHeadedOnTo() {
         // a floor at y 59 west of x 11, then steps a block high each: the third stands at 63, the top of what is built
         // (sections up to y 63); the plateau past it, at 64, is not
-        NavTestWorld world = new NavTestWorld().fill(-8, 59, -8, 10, 59, 8, STONE)
+        NavTestWorld world = new NavTestWorld()
+                .fill(-8, 59, -8, 10, 59, 8, STONE)
                 .fill(11, 59, -8, 11, 60, 8, STONE)
                 .fill(12, 59, -8, 12, 61, 8, STONE)
                 .fill(13, 59, -8, 13, 62, 8, STONE)
@@ -406,10 +474,10 @@ class NavPathfinderTest {
     @Test
     void aWideBodyHeadsOnIntoGroundNotBuiltToo() {
         NavTestWorld world = new NavTestWorld().ground();
-        world.maxSx = 0;   // nothing known east of x = 15
+        world.maxSx = 0; // nothing known east of x = 15
         NavAgent wide = NavAgent.HUMANOID.withSize(2f, 2f);
-        NavPathfinder.Result result = new NavPathfinder().find(world, NavPathQuery.of(wide, 1.0, 1.0, 1.0, 30.0, 1.0,
-                1.0));
+        NavPathfinder.Result result =
+                new NavPathfinder().find(world, NavPathQuery.of(wide, 1.0, 1.0, 1.0, 30.0, 1.0, 1.0));
         assertEquals(NavPathfinder.Status.PARTIAL, result.status());
         NavPath path = result.path();
         assertTrue(path.isFrontier(), "a way on, through ground not built");
@@ -425,7 +493,8 @@ class NavPathfinderTest {
     void aWideBodyGoesUpIntoGroundNotBuiltToo() {
         // half a block a column from 60 at x 10: stood on at 63.5 by x 17, the top of what is built (sections up to
         // y 63); the plateau past it, at 64, is not
-        NavTestWorld world = new NavTestWorld().fill(-8, 59, -8, 40, 59, 8, STONE)
+        NavTestWorld world = new NavTestWorld()
+                .fill(-8, 59, -8, 40, 59, 8, STONE)
                 .fill(11, 60, -8, 11, 60, 8, NavTestWorld.BOTTOM_SLAB)
                 .fill(12, 60, -8, 40, 60, 8, STONE)
                 .fill(13, 61, -8, 13, 61, 8, NavTestWorld.BOTTOM_SLAB)
@@ -435,8 +504,8 @@ class NavPathfinderTest {
                 .fill(17, 63, -8, 17, 63, 8, NavTestWorld.BOTTOM_SLAB)
                 .fill(18, 63, -8, 40, 63, 8, STONE);
         NavAgent wide = NavAgent.HUMANOID.withSize(2f, 2f);
-        NavPathfinder.Result result = new NavPathfinder().find(world, NavPathQuery.of(wide, 1.0, 60.0, 1.0, 30.0, 64.0,
-                1.0));
+        NavPathfinder.Result result =
+                new NavPathfinder().find(world, NavPathQuery.of(wide, 1.0, 60.0, 1.0, 30.0, 64.0, 1.0));
         assertEquals(NavPathfinder.Status.PARTIAL, result.status());
         NavPath path = result.path();
         assertTrue(path.isFrontier(), "a way on, up into ground not built");
@@ -459,8 +528,8 @@ class NavPathfinderTest {
             }
         }
         NavAgent wide = NavAgent.HUMANOID.withSize(2f, 2f);
-        NavPathfinder.Result result = new NavPathfinder().find(world, NavPathQuery.of(wide, 1.0, -28.0, 1.0, 30.0,
-                -32.5, 1.0));
+        NavPathfinder.Result result =
+                new NavPathfinder().find(world, NavPathQuery.of(wide, 1.0, -28.0, 1.0, 30.0, -32.5, 1.0));
         assertEquals(NavPathfinder.Status.PARTIAL, result.status());
         NavPath path = result.path();
         assertTrue(path.isFrontier(), "a way on, down into ground not built");
@@ -475,12 +544,12 @@ class NavPathfinderTest {
     @Test
     void aWideBodyThatDropsFarGoesOnIntoTheNearestSectionBelow() {
         // two ledges at -28, a gap between them down to nothing built (sections from y -32 down are not)
-        NavTestWorld world = new NavTestWorld().fill(-8, -29, -8, 10, -29, 8, STONE)
-                .fill(28, -29, -8, 40, -29, 8, STONE);
+        NavTestWorld world =
+                new NavTestWorld().fill(-8, -29, -8, 10, -29, 8, STONE).fill(28, -29, -8, 40, -29, 8, STONE);
         NavAgent wide = NavAgent.HUMANOID.withSize(2f, 2f);
         wide = wide.withReach(wide.step16(), wide.jump16(), 32 * 16);
-        NavPathfinder.Result result = new NavPathfinder().find(world, NavPathQuery.of(wide, 1.0, -28.0, 1.0, 30.0,
-                -28.0, 1.0));
+        NavPathfinder.Result result =
+                new NavPathfinder().find(world, NavPathQuery.of(wide, 1.0, -28.0, 1.0, 30.0, -28.0, 1.0));
         assertEquals(NavPathfinder.Status.PARTIAL, result.status());
         NavPath path = result.path();
         assertTrue(path.isFrontier(), "a way on, down off the ledge into ground not built");
@@ -504,8 +573,9 @@ class NavPathfinderTest {
     @Test
     void aSearchOutOfNodesInGroundNotBuiltGoesOnAlongItsBestGuess() {
         NavTestWorld world = new NavTestWorld().fill(-40, 0, -40, 600, 0, 40, STONE);
-        world.maxSx = 0;   // nothing known east of x = 15; the goal far beyond
-        NavQueryFilter tight = NavQueryFilter.defaults().toBuilder().maxSearchNodes(5).build();
+        world.maxSx = 0; // nothing known east of x = 15; the goal far beyond
+        NavQueryFilter tight =
+                NavQueryFilter.defaults().toBuilder().maxSearchNodes(5).build();
         NavPathfinder.Result result = find(world, WALKER, tight, 0.5, 1.0, 0.5, 500.5, 1.0, 0.5);
         assertEquals(NavPathfinder.Status.PARTIAL, result.status());
         assertTrue(result.path().isFrontier(), "the way on it guessed at, out of nodes before the goal");
@@ -519,8 +589,8 @@ class NavPathfinderTest {
      */
     @Test
     void aGoalTheBuiltGroundCannotReachIsSearchedForAgainThroughGroundNotBuilt() {
-        NavTestWorld world = new NavTestWorld().fill(-40, 0, -40, 100, 0, 100, STONE)
-                .fill(20, 1, -40, 20, 4, 31, STONE);
+        NavTestWorld world =
+                new NavTestWorld().fill(-40, 0, -40, 100, 0, 100, STONE).fill(20, 1, -40, 20, 4, 31, STONE);
         world.maxSx = 1;
         world.maxSz = 1;
         NavPathfinder.Result result = find(world, WALKER, 0.5, 1.0, 0.5, 25.5, 1.0, 0.5);
@@ -529,8 +599,9 @@ class NavPathfinderTest {
         assertTrue(path.isFrontier(), "a way on, through ground not built, to a goal that is built");
         assertTrue(Math.abs(path.z(path.size() - 1)) > 25, "round the wall's end: " + path.z(path.size() - 1));
 
-        NavTestWorld walled = new NavTestWorld().fill(-40, 0, -40, 100, 0, 100, STONE)
-                .fill(20, 1, -40, 20, 4, 63, STONE);   // every section round the goal's built: x, z in [−32, 63]
+        NavTestWorld walled = new NavTestWorld()
+                .fill(-40, 0, -40, 100, 0, 100, STONE)
+                .fill(20, 1, -40, 20, 4, 63, STONE); // every section round the goal's built: x, z in [−32, 63]
         NavPathfinder.Result control = find(walled, WALKER, 0.5, 1.0, 0.5, 25.5, 1.0, 0.5);
         assertEquals(NavPathfinder.Status.PARTIAL, control.status());
         assertFalse(control.path().isFrontier(), "as near as there is a way, and no guess");
@@ -565,7 +636,9 @@ class NavPathfinderTest {
         NavPathfinder.Result from = find(world, WALKER, 13.05, 4.0, 0.5, 8.5, 4.0, 0.5);
         assertEquals(NavPathfinder.Status.SUCCESS, from.status(), "and a body standing there finds its way back");
         // three over the ground and more than half a block from the ledge: nothing within the extent
-        assertEquals(NavPathfinder.Status.NO_END, find(world, WALKER, 8.5, 4.0, 0.5, 14.5, 4.0, 0.5).status());
+        assertEquals(
+                NavPathfinder.Status.NO_END,
+                find(world, WALKER, 8.5, 4.0, 0.5, 14.5, 4.0, 0.5).status());
     }
 
     @Test
@@ -583,18 +656,24 @@ class NavPathfinderTest {
      */
     @Test
     void aWallLongerThanTheBuiltGroundIsHeadedRoundNotStoppedAt() {
-        NavTestWorld world = new NavTestWorld().fill(-40, 0, -40, 100, 0, 100, STONE)
-                .fill(20, 1, -40, 20, 4, 31, STONE);
-        world.maxSx = 1;   // built for x in [−32, 31]
-        world.maxSz = 1;   // and z in [−32, 31]: the wall runs the built ground's length and on to the north (−z)
+        NavTestWorld world =
+                new NavTestWorld().fill(-40, 0, -40, 100, 0, 100, STONE).fill(20, 1, -40, 20, 4, 31, STONE);
+        world.maxSx = 1; // built for x in [−32, 31]
+        world.maxSz = 1; // and z in [−32, 31]: the wall runs the built ground's length and on to the north (−z)
         NavPathfinder.Result result = find(world, WALKER, 0.5, 1.0, 0.5, 60.5, 1.0, 0.5);
         assertEquals(NavPathfinder.Status.PARTIAL, result.status());
         NavPath path = result.path();
         assertTrue(path.isFrontier(), "a way on, through ground not built");
         double endX = path.x(path.size() - 1);
         double endZ = path.z(path.size() - 1);
-        assertTrue(endX < 20 && Math.abs(endZ) > 25, String.format(Locale.ROOT, "along the wall to the end of what is"
-                + " built, to go round — not at its foot, where it is nearest the goal: ends at (%.1f, %.1f)", endX, endZ));
+        assertTrue(
+                endX < 20 && Math.abs(endZ) > 25,
+                String.format(
+                        Locale.ROOT,
+                        "along the wall to the end of what is"
+                                + " built, to go round — not at its foot, where it is nearest the goal: ends at (%.1f, %.1f)",
+                        endX,
+                        endZ));
     }
 
     /**
@@ -603,11 +682,12 @@ class NavPathfinderTest {
      */
     @Test
     void aWayThroughBuiltGroundIsTakenOverAShorterGuessThroughGroundNotBuilt() {
-        NavTestWorld world = new NavTestWorld().fill(-40, 0, -40, 100, 0, 100, STONE)
-                .fill(-20, 1, 20, 31, 4, 20, STONE);
+        NavTestWorld world =
+                new NavTestWorld().fill(-40, 0, -40, 100, 0, 100, STONE).fill(-20, 1, 20, 31, 4, 20, STONE);
         world.maxSx = 1;
         world.maxSz = 1;
-        // the goal by the built ground's south-east corner (+z is south), behind the wall: round its west end through what is built,
+        // the goal by the built ground's south-east corner (+z is south), behind the wall: round its west end through
+        // what is built,
         // or — shorter, as a guess — east off the built ground and back
         NavPathfinder.Result result = find(world, WALKER, 0.5, 1.0, 0.5, 25.5, 1.0, 28.5);
         assertEquals(NavPathfinder.Status.SUCCESS, result.status(), "the whole way, through built ground");
@@ -623,7 +703,8 @@ class NavPathfinderTest {
     @Test
     void aSearchThatRunsOutOfNodesSettlesForTheClosest() {
         NavTestWorld world = new NavTestWorld().ground();
-        NavQueryFilter tight = NavQueryFilter.defaults().toBuilder().maxSearchNodes(5).build();
+        NavQueryFilter tight =
+                NavQueryFilter.defaults().toBuilder().maxSearchNodes(5).build();
         NavPathfinder.Result result = find(world, WALKER, tight, 0.5, 0.5, 30.5, 0.5, 1.0);
         assertEquals(NavPathfinder.Status.PARTIAL, result.status());
         assertTrue(result.path().explored() <= 5);
@@ -633,7 +714,9 @@ class NavPathfinderTest {
     @Test
     void aStartOnNothingIsSaidSo() {
         NavTestWorld world = new NavTestWorld();
-        assertEquals(NavPathfinder.Status.NO_START, find(world, WALKER, 0.5, 0.5, 5.5, 0.5).status());
+        assertEquals(
+                NavPathfinder.Status.NO_START,
+                find(world, WALKER, 0.5, 0.5, 5.5, 0.5).status());
     }
 
     // ---- what is under a higher floor is not hidden by it (G2 review S1) ----
@@ -641,43 +724,56 @@ class NavPathfinderTest {
     @Test
     void aShutGateIsOpenedByThoseWhoCanNotJumpedOnto() {
         // a fence line across the map with a shut gate in it, facing east: passed along x
-        long gate = NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.GATE, 24, 0) | NavBlockInfo.COLLIDES
-                | NavBlockInfo.BY_HAND, 3);
-        NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -8, 5, 1, 40, FENCE).set(5, 1, 0, gate);
+        long gate = NavBlockInfo.withFacing(
+                NavBlockInfo.of(NavBlockInfo.GATE, 24, 0) | NavBlockInfo.COLLIDES | NavBlockInfo.BY_HAND, 3);
+        NavTestWorld world =
+                new NavTestWorld().ground().fill(5, 1, -8, 5, 1, 40, FENCE).set(5, 1, 0, gate);
         NavPathfinder.Result opened = find(world, WALKER, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5);
         assertEquals(NavPathfinder.Status.SUCCESS, opened.status(), "through the gate: its top hides nothing");
         assertEquals(1, opened.path().count(NavPath.DOOR), "the gate is opened on the way");
         NavAgent noGates = WALKER.without(NavCapabilities.OPEN_GATES);
-        assertEquals(NavPathfinder.Status.PARTIAL, find(world, noGates, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).status(),
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(world, noGates, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).status(),
                 "a body that does not open gates stays this side");
         // an add-on's gate kept for redstone: nobody's hand opens it (§5.10 second commit review 1)
         world.set(5, 1, 0, gate & ~NavBlockInfo.BY_HAND);
-        assertEquals(NavPathfinder.Status.PARTIAL, find(world, WALKER, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).status(),
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(world, WALKER, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).status(),
                 "a gate that does not open by hand stays shut to everyone");
     }
 
     @Test
     void aLadderIsWalkedIntoAtItsFootNotJumpedAt() {
-        NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -8, 40, 3, 40, STONE).fill(4, 1, 0, 4, 3, 0, LADDER);
+        NavTestWorld world =
+                new NavTestWorld().ground().fill(5, 1, -8, 40, 3, 40, STONE).fill(4, 1, 0, 4, 3, 0, LADDER);
         NavAgent climberWhoCannotJump = PLAIN.withCapabilities(NavCapabilities.PASS_DOORS, NavCapabilities.CLIMB);
         NavPathfinder.Result up = find(world, climberWhoCannotJump, 0.5, 1.0, 0.5, 8.5, 4.0, 0.5);
         assertEquals(NavPathfinder.Status.SUCCESS, up.status(), "into the ladder at its foot, and up");
         assertEquals(0, up.path().count(NavPath.JUMP));
         NavAgent jumperWhoCannotClimb = WALKER.without(NavCapabilities.CLIMB);
-        assertEquals(NavPathfinder.Status.PARTIAL, find(world, jumperWhoCannotClimb, 0.5, 1.0, 0.5, 8.5, 4.0, 0.5)
-                .status(), "a body that does not climb does not get up the ladder, jumping or not");
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(world, jumperWhoCannotClimb, 0.5, 1.0, 0.5, 8.5, 4.0, 0.5).status(),
+                "a body that does not climb does not get up the ladder, jumping or not");
     }
 
     @Test
     void aShortBodyWalksUnderWhatATallOneCannot() {
         // a corridor along x, one wide, with a bottom slab hanging at a tall body's chest
-        NavTestWorld world = new NavTestWorld().ground().fill(-8, 1, 1, 40, 3, 1, STONE).fill(-8, 1, -1, 40, 3, -1, STONE)
+        NavTestWorld world = new NavTestWorld()
+                .ground()
+                .fill(-8, 1, 1, 40, 3, 1, STONE)
+                .fill(-8, 1, -1, 40, 3, -1, STONE)
                 .set(5, 2, 0, NavTestWorld.BOTTOM_SLAB);
         NavAgent small = WALKER.withSize(0.8f, 15f / 16f);
         NavPathfinder.Result under = find(world, small, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5);
         assertEquals(NavPathfinder.Status.SUCCESS, under.status(), "under the slab, a block of room is enough");
         assertEquals(0, under.path().count(NavPath.JUMP), "walked, not jumped onto the slab and off again");
-        assertEquals(NavPathfinder.Status.PARTIAL, find(world, WALKER, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).status(),
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(world, WALKER, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).status(),
                 "too tall to pass under, and the slab's top is out of reach");
     }
 
@@ -706,44 +802,83 @@ class NavPathfinderTest {
         NavPathfinder.Result walked = find(deepChannel(), wader, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5);
         assertEquals(NavPathfinder.Status.SUCCESS, walked.status(), "across the bottom, head under");
         assertEquals(0, walked.path().count(NavPath.SWIM), "walked, not swum");
-        assertEquals(NavPathfinder.Status.PARTIAL, find(deepChannel(), PLAIN, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).status(),
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(deepChannel(), PLAIN, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).status(),
                 "a body that neither swims nor walks under water does not cross");
     }
 
     // ---- the rest of the G2 review's cases ----
 
     private static long oakDoor(int facing, boolean open) {
-        return NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.DOOR, 16, 0) | NavBlockInfo.COLLIDES
-                | NavBlockInfo.BY_HAND | (open ? NavBlockInfo.OPEN : 0L), facing);
+        return NavBlockInfo.withFacing(
+                NavBlockInfo.of(NavBlockInfo.DOOR, 16, 0)
+                        | NavBlockInfo.COLLIDES
+                        | NavBlockInfo.BY_HAND
+                        | (open ? NavBlockInfo.OPEN : 0L),
+                facing);
     }
 
     @Test
     void aDoorwaysCostIsAFiltersToSet() {
         // a wall across the map at x = 5, its only way through an open oak door
-        NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -8, 5, 3, 40, STONE)
-                .set(5, 1, 0, oakDoor(3, true)).set(5, 2, 0, oakDoor(3, true) | NavBlockInfo.UPPER);
+        NavTestWorld world = new NavTestWorld()
+                .ground()
+                .fill(5, 1, -8, 5, 3, 40, STONE)
+                .set(5, 1, 0, oakDoor(3, true))
+                .set(5, 2, 0, oakDoor(3, true) | NavBlockInfo.UPPER);
         NavQueryFilter defaults = NavQueryFilter.defaults();
         float block = 20f / WALKER.walkSpeed();
         NavPath plain = find(world, WALKER, 0.5, 0.5, 10.5, 0.5).path();
-        NavPath dear = find(world, WALKER, defaults.toBuilder().cost(NavAreas.DOORWAY, 3f).build(),
-                0.5, 0.5, 10.5, 0.5, 1.0).path();
+        NavPath dear = find(
+                        world,
+                        WALKER,
+                        defaults.toBuilder().cost(NavAreas.DOORWAY, 3f).build(),
+                        0.5,
+                        0.5,
+                        10.5,
+                        0.5,
+                        1.0)
+                .path();
         assertEquals(plain.cost() + 2f * block, dear.cost(), 1.0E-3f, "the doorway's block at three times the time");
-        NavPath entered = find(world, WALKER, defaults.toBuilder().entering(NavAreas.DOORWAY, 7f).build(),
-                0.5, 0.5, 10.5, 0.5, 1.0).path();
+        NavPath entered = find(
+                        world,
+                        WALKER,
+                        defaults.toBuilder().entering(NavAreas.DOORWAY, 7f).build(),
+                        0.5,
+                        0.5,
+                        10.5,
+                        0.5,
+                        1.0)
+                .path();
         assertEquals(plain.cost() + 7f, entered.cost(), 1.0E-3f, "and seven ticks for stepping into it, once");
-        NavQueryFilter noDoorways = defaults.toBuilder().exclude(NavAreas.DOORWAY).build();
-        assertEquals(NavPathfinder.Status.PARTIAL, find(world, WALKER, noDoorways, 0.5, 0.5, 10.5, 0.5, 1.0).status(),
+        NavQueryFilter noDoorways =
+                defaults.toBuilder().exclude(NavAreas.DOORWAY).build();
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(world, WALKER, noDoorways, 0.5, 0.5, 10.5, 0.5, 1.0).status(),
                 "with doorways excluded, an open door is not gone through");
 
         world.set(5, 1, 0, oakDoor(3, false)).set(5, 2, 0, oakDoor(3, false) | NavBlockInfo.UPPER);
-        assertEquals(NavPathfinder.Status.PARTIAL, find(world, WALKER, noDoorways, 0.5, 0.5, 10.5, 0.5, 1.0).status(),
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(world, WALKER, noDoorways, 0.5, 0.5, 10.5, 0.5, 1.0).status(),
                 "nor one it could open");
         NavPath opened = find(world, WALKER, 0.5, 0.5, 10.5, 0.5).path();
-        NavPath openedDear = find(world, WALKER, defaults.toBuilder().cost(NavAreas.DOORWAY, 3f).build(),
-                0.5, 0.5, 10.5, 0.5, 1.0).path();
+        NavPath openedDear = find(
+                        world,
+                        WALKER,
+                        defaults.toBuilder().cost(NavAreas.DOORWAY, 3f).build(),
+                        0.5,
+                        0.5,
+                        10.5,
+                        0.5,
+                        1.0)
+                .path();
         assertEquals(1, opened.count(NavPath.DOOR));
-        assertTrue(openedDear.cost() > opened.cost() + 2f * block, "a door opened is a doorway too: "
-                + openedDear.cost() + " against " + opened.cost());
+        assertTrue(
+                openedDear.cost() > opened.cost() + 2f * block,
+                "a door opened is a doorway too: " + openedDear.cost() + " against " + opened.cost());
     }
 
     @Test
@@ -751,26 +886,77 @@ class NavPathfinderTest {
         NavAgent wader = PLAIN.withCapabilities(NavCapabilities.PASS_DOORS, NavCapabilities.WALK_UNDERWATER);
         NavQueryFilter defaults = NavQueryFilter.defaults();
         float block = 20f / wader.walkSpeed();
-        NavPath walked = find(deepChannel(), wader, defaults, 0.5, 0.5, 10.5, 0.5, 1.0).path();
+        NavPath walked =
+                find(deepChannel(), wader, defaults, 0.5, 0.5, 10.5, 0.5, 1.0).path();
         assertEquals(0, walked.count(NavPath.SWIM), "walked along the bottom");
-        NavPath dear = find(deepChannel(), wader, defaults.toBuilder().cost(NavAreas.UNDERWATER, 20f).build(),
-                0.5, 0.5, 10.5, 0.5, 1.0).path();
-        assertEquals(walked.cost() + 3f * 11f * block, dear.cost(), 1.0E-2f,
+        NavPath dear = find(
+                        deepChannel(),
+                        wader,
+                        defaults.toBuilder().cost(NavAreas.UNDERWATER, 20f).build(),
+                        0.5,
+                        0.5,
+                        10.5,
+                        0.5,
+                        1.0)
+                .path();
+        assertEquals(
+                walked.cost() + 3f * 11f * block,
+                dear.cost(),
+                1.0E-2f,
                 "three blocks of the bottom at twenty times the time, where the water's own was nine");
-        NavPath cheaper = find(deepChannel(), wader, defaults.toBuilder().cost(NavAreas.UNDERWATER, 2f).build(),
-                0.5, 0.5, 10.5, 0.5, 1.0).path();
+        NavPath cheaper = find(
+                        deepChannel(),
+                        wader,
+                        defaults.toBuilder().cost(NavAreas.UNDERWATER, 2f).build(),
+                        0.5,
+                        0.5,
+                        10.5,
+                        0.5,
+                        1.0)
+                .path();
         assertEquals(walked.cost(), cheaper.cost(), 1.0E-3f, "the worse of the two: the water's nine stands");
-        NavPath entered = find(deepChannel(), wader, defaults.toBuilder().cost(NavAreas.UNDERWATER, 20f)
-                .entering(NavAreas.UNDERWATER, 15f).build(), 0.5, 0.5, 10.5, 0.5, 1.0).path();
+        NavPath entered = find(
+                        deepChannel(),
+                        wader,
+                        defaults.toBuilder()
+                                .cost(NavAreas.UNDERWATER, 20f)
+                                .entering(NavAreas.UNDERWATER, 15f)
+                                .build(),
+                        0.5,
+                        0.5,
+                        10.5,
+                        0.5,
+                        1.0)
+                .path();
         assertEquals(dear.cost() + 15f, entered.cost(), 1.0E-2f, "and fifteen ticks for going under, once");
-        NavPath enteredCheap = find(deepChannel(), wader, defaults.toBuilder().entering(NavAreas.UNDERWATER, 15f)
-                .build(), 0.5, 0.5, 10.5, 0.5, 1.0).path();
-        assertEquals(walked.cost() + 15f, enteredCheap.cost(), 1.0E-2f,
+        NavPath enteredCheap = find(
+                        deepChannel(),
+                        wader,
+                        defaults.toBuilder().entering(NavAreas.UNDERWATER, 15f).build(),
+                        0.5,
+                        0.5,
+                        10.5,
+                        0.5,
+                        1.0)
+                .path();
+        assertEquals(
+                walked.cost() + 15f,
+                enteredCheap.cost(),
+                1.0E-2f,
                 "going under is paid however much the water costs: a situation's entering cost always counts");
 
-        NavPath swum = find(deepChannel(), WALKER, defaults, 0.5, 0.5, 10.5, 0.5, 1.0).path();
-        NavPath swumDear = find(deepChannel(), WALKER, defaults.toBuilder().cost(NavAreas.UNDERWATER, 20f).build(),
-                0.5, 0.5, 10.5, 0.5, 1.0).path();
+        NavPath swum =
+                find(deepChannel(), WALKER, defaults, 0.5, 0.5, 10.5, 0.5, 1.0).path();
+        NavPath swumDear = find(
+                        deepChannel(),
+                        WALKER,
+                        defaults.toBuilder().cost(NavAreas.UNDERWATER, 20f).build(),
+                        0.5,
+                        0.5,
+                        10.5,
+                        0.5,
+                        1.0)
+                .path();
         assertTrue(swum.count(NavPath.SWIM) > 0);
         assertEquals(swum.cost(), swumDear.cost(), 1.0E-3f, "a swimmer swims it: the bottom's cost is not its");
     }
@@ -779,10 +965,12 @@ class NavPathfinderTest {
     void aSwimmerJumpsUpIntoWaterItSwims() {
         // a pool whose bed is a block above the ground, across the whole map: jumped up into, swum, dropped out of —
         // a jump into water a body swims is no walk along the bottom (§5.10 review S1)
-        NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -8, 7, 1, 40, STONE).fill(5, 2, -8, 7, 2, 40, WATER);
+        NavTestWorld world =
+                new NavTestWorld().ground().fill(5, 1, -8, 7, 1, 40, STONE).fill(5, 2, -8, 7, 2, 40, WATER);
         NavPathfinder.Result across = find(world, WALKER, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5);
         assertEquals(NavPathfinder.Status.SUCCESS, across.status(), "up into the pool and across");
-        assertTrue(across.path().count(NavPath.JUMP) > 0 && across.path().count(NavPath.SWIM) > 0,
+        assertTrue(
+                across.path().count(NavPath.JUMP) > 0 && across.path().count(NavPath.SWIM) > 0,
                 "jumped in and swum: " + describe(across.path()));
     }
 
@@ -790,34 +978,68 @@ class NavPathfinderTest {
     void theBottomIsWalkedHeadOutTooAndNeverPastTheWatersOwnExclusion() {
         NavAgent wader = PLAIN.withCapabilities(NavCapabilities.PASS_DOORS, NavCapabilities.WALK_UNDERWATER);
         NavQueryFilter defaults = NavQueryFilter.defaults();
-        NavQueryFilter dear = defaults.toBuilder().cost(NavAreas.UNDERWATER, 20f).build();
+        NavQueryFilter dear =
+                defaults.toBuilder().cost(NavAreas.UNDERWATER, 20f).build();
         float block = 20f / wader.walkSpeed();
         // water a block deep over the ground: deep enough to swim in, not to go under — waded by a body that does not
         // swim, along the bottom with its head out
         NavTestWorld shallow = new NavTestWorld().ground().fill(5, 1, -8, 7, 1, 40, WATER);
         NavPath waded = find(shallow, wader, defaults, 0.5, 0.5, 10.5, 0.5, 1.0).path();
         assertEquals(0, waded.count(NavPath.SWIM), "waded");
-        assertEquals(waded.cost() + 3f * 11f * block, find(shallow, wader, dear, 0.5, 0.5, 10.5, 0.5, 1.0).path().cost(),
-                1.0E-2f, "the bottom's cost, head out as under");
+        assertEquals(
+                waded.cost() + 3f * 11f * block,
+                find(shallow, wader, dear, 0.5, 0.5, 10.5, 0.5, 1.0).path().cost(),
+                1.0E-2f,
+                "the bottom's cost, head out as under");
         // two blocks wide: its footprint is in the water as a small body is
         NavAgent wide = wader.withSize(1.4f, 1.9f);
-        NavPath wideWaded = find(shallow, wide, defaults, 0.5, 0.5, 10.5, 0.5, 1.0).path();
+        NavPath wideWaded =
+                find(shallow, wide, defaults, 0.5, 0.5, 10.5, 0.5, 1.0).path();
         NavPath wideDear = find(shallow, wide, dear, 0.5, 0.5, 10.5, 0.5, 1.0).path();
-        assertTrue(wideDear.cost() > wideWaded.cost() + 2f * 11f * block,
+        assertTrue(
+                wideDear.cost() > wideWaded.cost() + 2f * 11f * block,
                 "and a big body pays it too: " + wideDear.cost() + " against " + wideWaded.cost());
-        NavPath wideEntered = find(shallow, wide, dear.toBuilder().entering(NavAreas.UNDERWATER, 15f).build(),
-                0.5, 0.5, 10.5, 0.5, 1.0).path();
-        assertEquals(wideDear.cost() + 15f, wideEntered.cost(), 1.0E-2f,
+        NavPath wideEntered = find(
+                        shallow,
+                        wide,
+                        dear.toBuilder().entering(NavAreas.UNDERWATER, 15f).build(),
+                        0.5,
+                        0.5,
+                        10.5,
+                        0.5,
+                        1.0)
+                .path();
+        assertEquals(
+                wideDear.cost() + 15f,
+                wideEntered.cost(),
+                1.0E-2f,
                 "going in once is paid once, by the ground its whole footprint was on (§5.10 review S4)");
         // starting astride the bank, one column already in the water: it is in it from the start, as its footprint is
-        NavQueryFilter enteringOnly = defaults.toBuilder().entering(NavAreas.UNDERWATER, 15f).build();
-        assertEquals(find(shallow, wide, defaults, 5.0, 1.0, 1.0, 12.0, 1.0, 1.0).path().cost(),
-                find(shallow, wide, enteringOnly, 5.0, 1.0, 1.0, 12.0, 1.0, 1.0).path().cost(), 1.0E-2f,
+        NavQueryFilter enteringOnly =
+                defaults.toBuilder().entering(NavAreas.UNDERWATER, 15f).build();
+        assertEquals(
+                find(shallow, wide, defaults, 5.0, 1.0, 1.0, 12.0, 1.0, 1.0)
+                        .path()
+                        .cost(),
+                find(shallow, wide, enteringOnly, 5.0, 1.0, 1.0, 12.0, 1.0, 1.0)
+                        .path()
+                        .cost(),
+                1.0E-2f,
                 "a big body that starts in the water does not go in again (§5.10 second review 2)");
 
-        assertEquals(NavPathfinder.Status.PARTIAL,
-                find(deepChannel(), wader, defaults.toBuilder().exclude(NavAreas.WATER).build(), 0.5, 0.5, 10.5, 0.5,
-                        1.0).status(), "water a filter keeps out of is kept out of along its bottom too");
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(
+                                deepChannel(),
+                                wader,
+                                defaults.toBuilder().exclude(NavAreas.WATER).build(),
+                                0.5,
+                                0.5,
+                                10.5,
+                                0.5,
+                                1.0)
+                        .status(),
+                "water a filter keeps out of is kept out of along its bottom too");
     }
 
     @Test
@@ -825,40 +1047,54 @@ class NavPathfinderTest {
         NavQueryFilter defaults = NavQueryFilter.defaults();
         // a platform three blocks up, its east face hung with vines all along: the only way down is a climb, or a fall
         long vine = NavBlockInfo.of(NavBlockInfo.CLIMBABLE, 0, 0);
-        NavTestWorld cliff = new NavTestWorld().ground().fill(-8, 1, -8, 4, 3, 40, STONE).fill(5, 1, -8, 5, 3, 40, vine);
-        assertEquals(NavPathfinder.Status.SUCCESS, find(cliff, WALKER, 0.5, 4.0, 0.5, 10.5, 1.0, 0.5).status(),
+        NavTestWorld cliff =
+                new NavTestWorld().ground().fill(-8, 1, -8, 4, 3, 40, STONE).fill(5, 1, -8, 5, 3, 40, vine);
+        assertEquals(
+                NavPathfinder.Status.SUCCESS,
+                find(cliff, WALKER, 0.5, 4.0, 0.5, 10.5, 1.0, 0.5).status(),
                 "a climber climbs down");
         NavQueryFilter noClimbing = defaults.toBuilder().exclude(NavAreas.CLIMB).build();
-        assertEquals(NavPathfinder.Status.PARTIAL,
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
                 find(cliff, WALKER, noClimbing, 0.5, 4.0, 0.5, 10.5, 1.0, 0.5).status(),
                 "kept out of climbing, a climber is not sent down past the vines — it would catch hold of them");
         NavPathfinder.Result fallen = find(cliff, WALKER.without(NavCapabilities.CLIMB), 0.5, 4.0, 0.5, 10.5, 1.0, 0.5);
         assertEquals(NavPathfinder.Status.SUCCESS, fallen.status(), "a body that cannot climb falls past them");
         assertTrue(fallen.path().count(NavPath.DROP) > 0);
         // the other way: vines hanging down a platform's west face to a block above the ground — caught by a jump
-        NavTestWorld wall = new NavTestWorld().ground().fill(6, 1, -8, 40, 4, 40, STONE).fill(5, 2, -8, 5, 4, 40, vine);
-        assertEquals(NavPathfinder.Status.SUCCESS, find(wall, WALKER, 0.5, 1.0, 0.5, 10.5, 5.0, 0.5).status(),
+        NavTestWorld wall =
+                new NavTestWorld().ground().fill(6, 1, -8, 40, 4, 40, STONE).fill(5, 2, -8, 5, 4, 40, vine);
+        assertEquals(
+                NavPathfinder.Status.SUCCESS,
+                find(wall, WALKER, 0.5, 1.0, 0.5, 10.5, 5.0, 0.5).status(),
                 "a climber jumps for the vines and climbs up");
-        NavPath stayed = find(wall, WALKER, noClimbing, 0.5, 1.0, 0.5, 10.5, 5.0, 0.5).path();
-        assertEquals(1.0, stayed.y(stayed.size() - 1), 1.0E-9,
+        NavPath stayed =
+                find(wall, WALKER, noClimbing, 0.5, 1.0, 0.5, 10.5, 5.0, 0.5).path();
+        assertEquals(
+                1.0,
+                stayed.y(stayed.size() - 1),
+                1.0E-9,
                 "kept out of climbing, it does not jump for them either: a jump onto a rung is a climb (§5.10 second"
                         + " review 1): " + describe(stayed));
 
         // water a block deep: a body that swims swims it, so kept out of swimming it is kept out of the water — it
         // does not wade it instead, however well it walks under water
-        NavAgent both = WALKER.withCapabilities(WALKER.capabilities()
-                | NavCapabilities.bits(NavCapabilities.WALK_UNDERWATER));
+        NavAgent both =
+                WALKER.withCapabilities(WALKER.capabilities() | NavCapabilities.bits(NavCapabilities.WALK_UNDERWATER));
         NavTestWorld shallow = new NavTestWorld().ground().fill(5, 1, -8, 7, 1, 40, WATER);
-        assertTrue(find(shallow, both, defaults, 0.5, 0.5, 10.5, 0.5, 1.0).path().count(NavPath.SWIM) > 0, "it swims");
-        assertEquals(NavPathfinder.Status.PARTIAL, find(shallow, both,
-                defaults.toBuilder().exclude(NavAreas.SWIM).build(), 0.5, 0.5, 10.5, 0.5, 1.0).status(),
+        assertTrue(
+                find(shallow, both, defaults, 0.5, 0.5, 10.5, 0.5, 1.0).path().count(NavPath.SWIM) > 0, "it swims");
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(shallow, both, defaults.toBuilder().exclude(NavAreas.SWIM).build(), 0.5, 0.5, 10.5, 0.5, 1.0)
+                        .status(),
                 "kept out of swimming, it stays this side");
     }
 
     @Test
     void theEstimateNeverOutbidsAFilterThatMakesOpeningCheap() {
-        long gate = NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.GATE, 24, 0) | NavBlockInfo.COLLIDES
-                | NavBlockInfo.BY_HAND, 3);
+        long gate = NavBlockInfo.withFacing(
+                NavBlockInfo.of(NavBlockInfo.GATE, 24, 0) | NavBlockInfo.COLLIDES | NavBlockInfo.BY_HAND, 3);
         assertCheapOpeningIsFound(gate, 0L, NavAreas.GATE);
         assertCheapOpeningIsFound(oakDoor(3, false), oakDoor(3, false) | NavBlockInfo.UPPER, NavAreas.DOOR);
     }
@@ -876,13 +1112,18 @@ class NavPathfinderTest {
                 world.set(x, 2, 5, upper);
             }
         }
-        NavQueryFilter cheap = NavQueryFilter.defaults().toBuilder().cost(opening, 0.05f).build();
+        NavQueryFilter cheap =
+                NavQueryFilter.defaults().toBuilder().cost(opening, 0.05f).build();
         NavPathfinder.Result estimated = find(world, WALKER, cheap, 0.5, 0.5, 20.5, 0.5, 1.0);
-        NavPathfinder.Result exhaustive = find(world, WALKER, cheap.toBuilder().heuristicScale(0f).build(),
-                0.5, 0.5, 20.5, 0.5, 1.0);
-        assertTrue(exhaustive.path().count(NavPath.DOOR) > 10, "the cheapest way is through them: "
-                + describe(exhaustive.path()));
-        assertEquals(exhaustive.path().cost(), estimated.path().cost(), exhaustive.path().cost() / 1024 + 1.0E-3f,
+        NavPathfinder.Result exhaustive =
+                find(world, WALKER, cheap.toBuilder().heuristicScale(0f).build(), 0.5, 0.5, 20.5, 0.5, 1.0);
+        assertTrue(
+                exhaustive.path().count(NavPath.DOOR) > 10,
+                "the cheapest way is through them: " + describe(exhaustive.path()));
+        assertEquals(
+                exhaustive.path().cost(),
+                estimated.path().cost(),
+                exhaustive.path().cost() / 1024 + 1.0E-3f,
                 "the estimate found it too, through " + opening.id());
     }
 
@@ -892,27 +1133,36 @@ class NavPathfinderTest {
         // way in either — it is gone through along its axis or not at all (§5.10 review S3)
         long scaffold = NavBlockInfo.of(NavBlockInfo.SCAFFOLDING, 16, 0) | NavBlockInfo.COLLIDES;
         long iron = NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.DOOR, 16, 0) | NavBlockInfo.COLLIDES, 3);
-        NavTestWorld world = new NavTestWorld().ground().fill(5, 1, 0, 5, 3, 0, scaffold)
-                .set(5, 4, 0, iron).set(5, 5, 0, iron | NavBlockInfo.UPPER);
+        NavTestWorld world = new NavTestWorld()
+                .ground()
+                .fill(5, 1, 0, 5, 3, 0, scaffold)
+                .set(5, 4, 0, iron)
+                .set(5, 5, 0, iron | NavBlockInfo.UPPER);
         // the goal a block up in the doorway: higher than a body on the tower's top reaches
         assertNeverUpInto(find(world, WALKER, 0.5, 1.0, 0.5, 5.5, 5.0, 0.5).path(), "a door");
         // a shut gate on the tower, and a body short enough to stand on the tower's top under it: not up into it either
         NavAgent small = WALKER.withSize(0.8f, 0.9f);
-        long shutGate = NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.GATE, 24, 0) | NavBlockInfo.COLLIDES
-                | NavBlockInfo.BY_HAND, 3);
+        long shutGate = NavBlockInfo.withFacing(
+                NavBlockInfo.of(NavBlockInfo.GATE, 24, 0) | NavBlockInfo.COLLIDES | NavBlockInfo.BY_HAND, 3);
         world.set(5, 4, 0, shutGate).set(5, 5, 0, 0L);
         assertNeverUpInto(find(world, small, 0.5, 1.0, 0.5, 5.5, 4.5, 0.5).path(), "a shut gate");
         // an open one has nothing in the way: climbed up through
-        world.set(5, 4, 0, NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.GATE, 0, 0) | NavBlockInfo.OPEN
-                | NavBlockInfo.BY_HAND, 3));
+        world.set(
+                5,
+                4,
+                0,
+                NavBlockInfo.withFacing(
+                        NavBlockInfo.of(NavBlockInfo.GATE, 0, 0) | NavBlockInfo.OPEN | NavBlockInfo.BY_HAND, 3));
         NavPathfinder.Result through = find(world, WALKER, 0.5, 1.0, 0.5, 5.5, 5.0, 0.5);
-        assertEquals(NavPathfinder.Status.SUCCESS, through.status(), "up into an open gate: " + describe(through.path()));
+        assertEquals(
+                NavPathfinder.Status.SUCCESS, through.status(), "up into an open gate: " + describe(through.path()));
     }
 
     private static void assertNeverUpInto(NavPath path, String what) {
         assertNotNull(path);
         for (int i = 0; i < path.size(); i++) {
-            assertFalse(Math.floor(path.x(i)) == 5 && Math.floor(path.z(i)) == 0 && path.y(i) >= 4.0 - 1.0E-9,
+            assertFalse(
+                    Math.floor(path.x(i)) == 5 && Math.floor(path.z(i)) == 0 && path.y(i) >= 4.0 - 1.0E-9,
                     "climbed up into " + what + " at point " + i + ":" + describe(path));
         }
     }
@@ -920,9 +1170,15 @@ class NavPathfinderTest {
     @Test
     void aShutDoorIsWalkedIntoNeverJumpedAt() {
         // a raised floor beyond a wall at x = 6, its doorway a block up from the ground in front of it
-        NavTestWorld world = new NavTestWorld().ground().fill(6, 1, -8, 40, 1, 40, STONE).fill(6, 2, -8, 6, 4, 40, STONE)
-                .set(6, 2, 0, oakDoor(3, false)).set(6, 3, 0, oakDoor(3, false) | NavBlockInfo.UPPER);
-        assertEquals(NavPathfinder.Status.PARTIAL, find(world, WALKER, 0.5, 1.0, 0.5, 10.5, 2.0, 0.5).status(),
+        NavTestWorld world = new NavTestWorld()
+                .ground()
+                .fill(6, 1, -8, 40, 1, 40, STONE)
+                .fill(6, 2, -8, 6, 4, 40, STONE)
+                .set(6, 2, 0, oakDoor(3, false))
+                .set(6, 3, 0, oakDoor(3, false) | NavBlockInfo.UPPER);
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(world, WALKER, 0.5, 1.0, 0.5, 10.5, 2.0, 0.5).status(),
                 "a shut door a jump up: opened from the ground and jumped through is no move a follower makes");
         world.set(6, 2, 0, oakDoor(3, true)).set(6, 3, 0, oakDoor(3, true) | NavBlockInfo.UPPER);
         NavPathfinder.Result open = find(world, WALKER, 0.5, 1.0, 0.5, 10.5, 2.0, 0.5);
@@ -933,10 +1189,15 @@ class NavPathfinderTest {
 
     @Test
     void doorsAskWhatVanillaAsks() {
-        NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -8, 5, 3, 40, STONE)
-                .set(5, 1, 0, oakDoor(3, false)).set(5, 2, 0, oakDoor(3, false) | NavBlockInfo.UPPER);
+        NavTestWorld world = new NavTestWorld()
+                .ground()
+                .fill(5, 1, -8, 5, 3, 40, STONE)
+                .set(5, 1, 0, oakDoor(3, false))
+                .set(5, 2, 0, oakDoor(3, false) | NavBlockInfo.UPPER);
         NavAgent opensButDoesNotPass = WALKER.withCapabilities(NavCapabilities.OPEN_DOORS);
-        assertEquals(NavPathfinder.Status.PARTIAL, find(world, opensButDoesNotPass, 0.5, 0.5, 10.5, 0.5).status(),
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(world, opensButDoesNotPass, 0.5, 0.5, 10.5, 0.5).status(),
                 "vanilla: a shut wooden door needs a body that opens doors and passes them");
         world.set(5, 1, 0, oakDoor(3, true)).set(5, 2, 0, oakDoor(3, true) | NavBlockInfo.UPPER);
         NavAgent passesOnly = WALKER.withCapabilities(NavCapabilities.PASS_DOORS);
@@ -945,36 +1206,57 @@ class NavPathfinderTest {
         assertEquals(0, passed.path().count(NavPath.DOOR), "walked, not opened");
         // gates: an open one has nothing to collide with and costs nothing extra; a shut one is opened
         long openGate = NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.GATE, 0, 0) | NavBlockInfo.OPEN, 3);
-        long shutGate = NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.GATE, 24, 0) | NavBlockInfo.COLLIDES
-                | NavBlockInfo.BY_HAND, 3);
-        NavTestWorld fence = new NavTestWorld().ground().fill(5, 1, -8, 5, 1, 40, FENCE).set(5, 1, 0, openGate);
-        NavQueryFilter noOpening = NavQueryFilter.defaults().toBuilder().exclude(NavAreas.DOOR)
-                .exclude(NavAreas.GATE).build();
-        assertEquals(NavPathfinder.Status.SUCCESS, find(fence, WALKER, noOpening, 0.5, 0.5, 10.5, 0.5, 1.0).status(),
+        long shutGate = NavBlockInfo.withFacing(
+                NavBlockInfo.of(NavBlockInfo.GATE, 24, 0) | NavBlockInfo.COLLIDES | NavBlockInfo.BY_HAND, 3);
+        NavTestWorld fence =
+                new NavTestWorld().ground().fill(5, 1, -8, 5, 1, 40, FENCE).set(5, 1, 0, openGate);
+        NavQueryFilter noOpening = NavQueryFilter.defaults().toBuilder()
+                .exclude(NavAreas.DOOR)
+                .exclude(NavAreas.GATE)
+                .build();
+        assertEquals(
+                NavPathfinder.Status.SUCCESS,
+                find(fence, WALKER, noOpening, 0.5, 0.5, 10.5, 0.5, 1.0).status(),
                 "through an open gate with opening excluded: nothing is opened");
         fence.set(5, 1, 0, shutGate);
-        assertEquals(NavPathfinder.Status.PARTIAL, find(fence, WALKER, noOpening, 0.5, 0.5, 10.5, 0.5, 1.0).status(),
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(fence, WALKER, noOpening, 0.5, 0.5, 10.5, 0.5, 1.0).status(),
                 "a shut one is, so no");
-        NavQueryFilter noDoors = NavQueryFilter.defaults().toBuilder().exclude(NavAreas.DOOR).build();
-        assertEquals(NavPathfinder.Status.SUCCESS, find(fence, WALKER, noDoors, 0.5, 0.5, 10.5, 0.5, 1.0).status(),
+        NavQueryFilter noDoors =
+                NavQueryFilter.defaults().toBuilder().exclude(NavAreas.DOOR).build();
+        assertEquals(
+                NavPathfinder.Status.SUCCESS,
+                find(fence, WALKER, noDoors, 0.5, 0.5, 10.5, 0.5, 1.0).status(),
                 "a gate is not a door: excluding doors leaves it opened");
     }
 
     @Test
     void aDoorwayIsOnlyAsWideAsWhatItsPanelLeaves() {
         // a door's panel is 3/16 thick, shut or open (open, it lies along one side): 13/16 of the doorway is clear
-        NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -8, 5, 3, 40, STONE)
-                .set(5, 1, 0, oakDoor(3, true)).set(5, 2, 0, oakDoor(3, true) | NavBlockInfo.UPPER);
+        NavTestWorld world = new NavTestWorld()
+                .ground()
+                .fill(5, 1, -8, 5, 3, 40, STONE)
+                .set(5, 1, 0, oakDoor(3, true))
+                .set(5, 2, 0, oakDoor(3, true) | NavBlockInfo.UPPER);
         NavAgent fits = WALKER.withSize(13 / 16f, 1.9f);
         NavAgent tooWide = WALKER.withSize(14 / 16f, 1.9f);
-        assertEquals(NavPathfinder.Status.SUCCESS, find(world, fits, 0.5, 0.5, 10.5, 0.5).status(),
+        assertEquals(
+                NavPathfinder.Status.SUCCESS,
+                find(world, fits, 0.5, 0.5, 10.5, 0.5).status(),
                 "a body 13/16 wide goes through an open door");
-        assertEquals(NavPathfinder.Status.PARTIAL, find(world, tooWide, 0.5, 0.5, 10.5, 0.5).status(),
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(world, tooWide, 0.5, 0.5, 10.5, 0.5).status(),
                 "one 14/16 wide does not");
         world.set(5, 1, 0, oakDoor(3, false)).set(5, 2, 0, oakDoor(3, false) | NavBlockInfo.UPPER);
-        assertEquals(NavPathfinder.Status.PARTIAL, find(world, tooWide, 0.5, 0.5, 10.5, 0.5).status(),
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(world, tooWide, 0.5, 0.5, 10.5, 0.5).status(),
                 "nor through a shut one it would open");
-        assertEquals(1, find(world, fits, 0.5, 0.5, 10.5, 0.5).path().count(NavPath.DOOR),
+        assertEquals(
+                1,
+                find(world, fits, 0.5, 0.5, 10.5, 0.5).path().count(NavPath.DOOR),
                 "the narrow one opens it and goes through");
     }
 
@@ -988,12 +1270,13 @@ class NavPathfinderTest {
             }
         }
         int profile = interner.intern(NavEntryProfiles.profileOf(tops));
-        long stairs = NavBlockInfo.withProfile(NavBlockInfo.of(NavBlockInfo.SOLID, 16, 0) | NavBlockInfo.COLLIDES,
-                profile);
+        long stairs =
+                NavBlockInfo.withProfile(NavBlockInfo.of(NavBlockInfo.SOLID, 16, 0) | NavBlockInfo.COLLIDES, profile);
         NavTestWorld world = new NavTestWorld().ground();
         world.profiles = interner.build();
         world.fill(-8, 1, -8, 40, 1, 3, STONE).set(3, 1, 4, stairs);
-        NavQueryFilter noDrops = NavQueryFilter.defaults().toBuilder().exclude(NavAreas.DROP).build();
+        NavQueryFilter noDrops =
+                NavQueryFilter.defaults().toBuilder().exclude(NavAreas.DROP).build();
         NavPathfinder.Result down = find(world, PLAIN, noDrops, 3.5, 2.0, 1.5, 3.5, 1.0, 6.5);
         assertEquals(NavPathfinder.Status.SUCCESS, down.status(), "down the stair's front, half a block at a time");
         assertEquals(0, down.path().count(NavPath.DROP));
@@ -1008,8 +1291,13 @@ class NavPathfinderTest {
         int eastProfile = eastInterner.intern(NavEntryProfiles.profileOf(east));
         NavTestWorld along = new NavTestWorld().ground();
         along.profiles = eastInterner.build();
-        along.fill(6, 1, -8, 40, 1, 40, STONE).set(5, 1, 0, NavBlockInfo.withProfile(NavBlockInfo.of(NavBlockInfo.SOLID,
-                16, 0) | NavBlockInfo.COLLIDES, eastProfile));
+        along.fill(6, 1, -8, 40, 1, 40, STONE)
+                .set(
+                        5,
+                        1,
+                        0,
+                        NavBlockInfo.withProfile(
+                                NavBlockInfo.of(NavBlockInfo.SOLID, 16, 0) | NavBlockInfo.COLLIDES, eastProfile));
         NavPathfinder.Result up = find(along, PLAIN, 0.5, 1.0, 0.5, 10.5, 2.0, 0.5);
         assertEquals(NavPathfinder.Status.SUCCESS, up.status(), "walking east up a stair facing east");
     }
@@ -1022,13 +1310,18 @@ class NavPathfinderTest {
         for (int x = 2; x < 20; x += 2) {
             world.fill(x, 1, -2, x, 1, 2, STONE);
         }
-        NavQueryFilter cheap = NavQueryFilter.defaults().toBuilder().cost(NavAreas.JUMP, 0.1f)
-                .cost(NavAreas.DROP, 0.1f).build();
+        NavQueryFilter cheap = NavQueryFilter.defaults().toBuilder()
+                .cost(NavAreas.JUMP, 0.1f)
+                .cost(NavAreas.DROP, 0.1f)
+                .build();
         NavPathfinder.Result estimated = find(world, WALKER, cheap, 0.5, 1.0, 0.5, 21.5, 1.0, 0.5);
-        NavPathfinder.Result exhaustive = find(world, WALKER, cheap.toBuilder().heuristicScale(0f).build(),
-                0.5, 1.0, 0.5, 21.5, 1.0, 0.5);
+        NavPathfinder.Result exhaustive =
+                find(world, WALKER, cheap.toBuilder().heuristicScale(0f).build(), 0.5, 1.0, 0.5, 21.5, 1.0, 0.5);
         // within the search's tie-break of it — an estimate weighed 1/1024 over finds a path at most that much dearer
-        assertEquals(exhaustive.path().cost(), estimated.path().cost(), exhaustive.path().cost() / 1024 + 1.0E-3f,
+        assertEquals(
+                exhaustive.path().cost(),
+                estimated.path().cost(),
+                exhaustive.path().cost() / 1024 + 1.0E-3f,
                 "the cheapest path, as a search that estimates nothing finds it");
         assertTrue(estimated.path().count(NavPath.JUMP) > 0, "and it is the way over");
     }
@@ -1036,7 +1329,9 @@ class NavPathfinderTest {
     @Test
     void groundVinesAreWalkedThroughByABodyThatDoesNotClimb() {
         long vine = NavBlockInfo.of(NavBlockInfo.CLIMBABLE, 0, 0);
-        NavTestWorld world = new NavTestWorld().ground().fill(1, 1, -8, 3, 1, 40, vine)
+        NavTestWorld world = new NavTestWorld()
+                .ground()
+                .fill(1, 1, -8, 3, 1, 40, vine)
                 .fill(4, 1, -8, 40, 1, 40, NavTestWorld.BOTTOM_SLAB);
         NavPathfinder.Result result = find(world, PLAIN, 0.5, 1.0, 0.5, 8.5, 1.5, 0.5);
         assertEquals(NavPathfinder.Status.SUCCESS, result.status(), "from the vines up half a block onto the slabs");
@@ -1071,12 +1366,16 @@ class NavPathfinderTest {
     void whatAFallPassesThroughCounts() {
         // a platform three high, and over the ground at its foot a cobweb two blocks up — in the fall's way
         long cobweb = NavBlockInfo.withSpeed(NavBlockInfo.of(NavBlockInfo.COBWEB, 0, 0), 0.25f);
-        NavTestWorld world = new NavTestWorld().ground().fill(-8, 1, -8, 4, 3, 40, STONE).set(5, 3, 0, cobweb);
-        NavQueryFilter noWebs = NavQueryFilter.defaults().toBuilder().exclude(NavAreas.COBWEB).build();
-        NavPath path = find(world, WALKER, noWebs, 0.5, 4.0, 0.5, 10.5, 1.0, 0.5).path();
+        NavTestWorld world =
+                new NavTestWorld().ground().fill(-8, 1, -8, 4, 3, 40, STONE).set(5, 3, 0, cobweb);
+        NavQueryFilter noWebs =
+                NavQueryFilter.defaults().toBuilder().exclude(NavAreas.COBWEB).build();
+        NavPath path =
+                find(world, WALKER, noWebs, 0.5, 4.0, 0.5, 10.5, 1.0, 0.5).path();
         assertFalse(path.isPartial());
         for (int i = 1; i < path.size(); i++) {
-            assertFalse(path.kind(i) == NavPath.DROP && Math.abs(path.x(i) - 5.5) < 0.1 && Math.abs(path.z(i) - 0.5) < 0.1,
+            assertFalse(
+                    path.kind(i) == NavPath.DROP && Math.abs(path.x(i) - 5.5) < 0.1 && Math.abs(path.z(i) - 0.5) < 0.1,
                     "dropped through the cobweb at point " + i);
         }
     }
@@ -1093,7 +1392,8 @@ class NavPathfinderTest {
             int z1 = (int) Math.floor(path.z(i));
             assertFalse(x1 == 5 && z1 == 0, "through the cobweb at point " + i);
             if (x0 != x1 && z0 != z1) {
-                assertFalse(x1 == 5 && z0 == 0 || x0 == 5 && z1 == 0, "a diagonal past the cobweb's corner at point " + i);
+                assertFalse(
+                        x1 == 5 && z0 == 0 || x0 == 5 && z1 == 0, "a diagonal past the cobweb's corner at point " + i);
             }
         }
     }
@@ -1101,11 +1401,16 @@ class NavPathfinderTest {
     @Test
     void enteringIsPaidOnTheWayInNotForEveryBlock() {
         NavTestWorld world = new NavTestWorld().ground();
-        world.fill(5, -1, -8, 7, 0, 40, WATER).fill(5, -2, -8, 7, -2, 40, STONE)
-                .fill(8, 0, -8, 40, 0, 40, 0L).fill(8, -1, -8, 40, -1, 40, STONE);
+        world.fill(5, -1, -8, 7, 0, 40, WATER)
+                .fill(5, -2, -8, 7, -2, 40, STONE)
+                .fill(8, 0, -8, 40, 0, 40, 0L)
+                .fill(8, -1, -8, 40, -1, 40, STONE);
         NavPath plain = find(world, WALKER, 0.5, 1.0, 0.5, 10.5, 0.0, 0.5).path();
-        NavQueryFilter dear = NavQueryFilter.defaults().toBuilder().entering(NavAreas.SWIM, 20f).build();
-        NavPath charged = find(world, WALKER, dear, 0.5, 1.0, 0.5, 10.5, 0.0, 0.5).path();
+        NavQueryFilter dear = NavQueryFilter.defaults().toBuilder()
+                .entering(NavAreas.SWIM, 20f)
+                .build();
+        NavPath charged =
+                find(world, WALKER, dear, 0.5, 1.0, 0.5, 10.5, 0.0, 0.5).path();
         assertTrue(plain.count(NavPath.SWIM) >= 3, "three blocks of water swum");
         assertEquals(plain.cost() + 20f, charged.cost(), 0.01f, "twenty for going in, once — Unreal's entering cost");
     }
@@ -1127,10 +1432,10 @@ class NavPathfinderTest {
         NavTestWorld walls = new NavTestWorld().ground().fill(5, 1, -8, 5, 3, 3, STONE);
         NavTestWorld ledge = new NavTestWorld().ground().fill(5, 1, -8, 40, 1, 40, STONE);
         NavPathQuery[] queries = {
-                NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 10.5, 1.0, 6.5),
-                NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5),
-                NavPathQuery.of(WALKER, 0.5, 1.0, 2.5, 10.5, 2.0, 0.5),
-                NavPathQuery.of(PLAIN, 0.5, 1.0, 2.5, 10.5, 2.0, 0.5),
+            NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 10.5, 1.0, 6.5),
+            NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5),
+            NavPathQuery.of(WALKER, 0.5, 1.0, 2.5, 10.5, 2.0, 0.5),
+            NavPathQuery.of(PLAIN, 0.5, 1.0, 2.5, 10.5, 2.0, 0.5),
         };
         NavTestWorld[] worlds = {open, walls, ledge, ledge};
         NavPathfinder reused = new NavPathfinder();
@@ -1155,7 +1460,10 @@ class NavPathfinderTest {
     @Test
     void aBigBodyStandsOnWhatIsUnderAllOfIt() {
         // a two-wide corridor along z: its x = 4 half is stone, its x = 5 half lava level with it
-        NavTestWorld world = new NavTestWorld().ground().fill(3, 1, -8, 3, 3, 40, STONE).fill(6, 1, -8, 6, 3, 40, STONE)
+        NavTestWorld world = new NavTestWorld()
+                .ground()
+                .fill(3, 1, -8, 3, 3, 40, STONE)
+                .fill(6, 1, -8, 6, 3, 40, STONE)
                 .fill(5, 1, 2, 5, 1, 30, LAVA);
         NavAgent wide = NavAgent.HUMANOID.withSize(2f, 2f);
         NavPathfinder.Result result = find(world, wide, 5.0, 1.0, 0.0, 5.0, 1.0, 32.0);
@@ -1166,7 +1474,8 @@ class NavPathfinderTest {
     void aTwoWideBodyDoesNotFitAOneWideGap() {
         NavAgent wide = NavAgent.HUMANOID.withSize(2f, 2f);
         // a wall along x = 5 with a gap one block wide at z = 0, and another two wide at z = 10..11
-        NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -8, 5, 3, 40, STONE).fill(5, 1, 0, 5, 3, 0, 0L);
+        NavTestWorld world =
+                new NavTestWorld().ground().fill(5, 1, -8, 5, 3, 40, STONE).fill(5, 1, 0, 5, 3, 0, 0L);
         NavPathfinder.Result narrow = find(world, wide, 1.0, 1.0, 10.0, 1.0);
         assertEquals(NavPathfinder.Status.PARTIAL, narrow.status(), "one block of gap, two of body");
         world.fill(5, 1, 10, 5, 3, 11, 0L);
@@ -1181,7 +1490,8 @@ class NavPathfinderTest {
         NavTestWorld world = new NavTestWorld().ground();
         NavPathQuery query = NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5);
         assertNull(new NavPathfinder().find(world, query).explored(), "not asked: nothing kept");
-        NavSearchTrace trace = new NavPathfinder().find(world, query.withRecordExplored(true)).explored();
+        NavSearchTrace trace =
+                new NavPathfinder().find(world, query.withRecordExplored(true)).explored();
         assertNotNull(trace);
         assertTrue(trace.count() > 0);
         assertFalse(trace.truncated());
@@ -1191,8 +1501,10 @@ class NavPathfinderTest {
     void theExpandedNodesAreTheOnesTheSearchCountedAndThePathRunsThroughThem() {
         // a wall to go round, so the search spreads wider than its path
         NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -3, 5, 3, 6, STONE);
-        NavPathfinder.Result result = new NavPathfinder().find(world,
-                NavPathQuery.of(PLAIN, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).withRecordExplored(true));
+        NavPathfinder.Result result = new NavPathfinder()
+                .find(
+                        world,
+                        NavPathQuery.of(PLAIN, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).withRecordExplored(true));
         assertEquals(NavPathfinder.Status.SUCCESS, result.status());
         NavSearchTrace trace = result.explored();
         int closed = trace.closed().cardinality();
@@ -1218,15 +1530,18 @@ class NavPathfinderTest {
     void aBigBodysNodesAreTheCornersOfTheSquaresItStandsOver() {
         NavAgent wide = NavAgent.HUMANOID.withSize(2f, 2f);
         NavTestWorld world = new NavTestWorld().ground().fill(6, 1, -8, 6, 3, 6, STONE);
-        NavPathfinder.Result result = new NavPathfinder().find(world,
-                NavPathQuery.of(wide, 1.0, 1.0, 1.0, 12.0, 1.0, 1.0).withRecordExplored(true));
+        NavPathfinder.Result result = new NavPathfinder()
+                .find(
+                        world,
+                        NavPathQuery.of(wide, 1.0, 1.0, 1.0, 12.0, 1.0, 1.0).withRecordExplored(true));
         assertEquals(NavPathfinder.Status.SUCCESS, result.status());
         NavSearchTrace trace = result.explored();
         assertEquals(2, trace.footprint(), "two columns a side");
         NavPath path = result.path();
         for (int p = 0; p < path.size(); p++) {
             int at = nodeAt(trace, path, p);
-            assertTrue(at >= 0 && trace.closed().get(at),
+            assertTrue(
+                    at >= 0 && trace.closed().get(at),
                     "point " + p + " is its node's square's middle: the corner column and a column in");
         }
     }
@@ -1241,13 +1556,17 @@ class NavPathfinderTest {
         world.minSz = -4;
         world.maxSz = 5;
         world.fill(-60, 0, -60, 79, 0, 79, STONE).fill(75, 1, 75, 75, 5, 75, STONE);
-        NavQueryFilter budget = NavQueryFilter.defaults().toBuilder().maxSearchNodes(16_300).build();
+        NavQueryFilter budget =
+                NavQueryFilter.defaults().toBuilder().maxSearchNodes(16_300).build();
         // ⚠️ cell by cell alone: the region graph shows the pillar's top sealed off and stops the search at its foot
         // (doc 50 §5.12 G4c) — a few hundred nodes, not the sixteen thousand this is about
         NavPathfinder finder = new NavPathfinder();
         finder.setRegionGraph(false);
-        NavPathfinder.Result result = finder.find(world,
-                NavPathQuery.of(PLAIN, 0.5, 1.0, 0.5, 75.5, 6.0, 75.5).withFilter(budget).withRecordExplored(true));
+        NavPathfinder.Result result = finder.find(
+                world,
+                NavPathQuery.of(PLAIN, 0.5, 1.0, 0.5, 75.5, 6.0, 75.5)
+                        .withFilter(budget)
+                        .withRecordExplored(true));
         assertEquals(NavPathfinder.Status.PARTIAL, result.status());
         NavSearchTrace trace = result.explored();
         assertTrue(trace.truncated(), "more nodes than are kept: " + trace.reached());
@@ -1263,12 +1582,17 @@ class NavPathfinderTest {
         // the workers reuse one finder a thread, its arrays and all
         NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -3, 5, 3, 6, STONE);
         NavPathfinder finder = new NavPathfinder();
-        NavSearchTrace wide = finder.find(world,
-                NavPathQuery.of(PLAIN, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).withRecordExplored(true)).explored();
-        NavPathfinder.Result near = finder.find(world,
-                NavPathQuery.of(PLAIN, 20.5, 1.0, 20.5, 23.5, 1.0, 20.5).withRecordExplored(true));
-        NavSearchTrace fresh = new NavPathfinder().find(world,
-                NavPathQuery.of(PLAIN, 20.5, 1.0, 20.5, 23.5, 1.0, 20.5).withRecordExplored(true)).explored();
+        NavSearchTrace wide = finder.find(
+                        world,
+                        NavPathQuery.of(PLAIN, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).withRecordExplored(true))
+                .explored();
+        NavPathfinder.Result near = finder.find(
+                world, NavPathQuery.of(PLAIN, 20.5, 1.0, 20.5, 23.5, 1.0, 20.5).withRecordExplored(true));
+        NavSearchTrace fresh = new NavPathfinder()
+                .find(
+                        world,
+                        NavPathQuery.of(PLAIN, 20.5, 1.0, 20.5, 23.5, 1.0, 20.5).withRecordExplored(true))
+                .explored();
         assertTrue(wide.count() > fresh.count(), "the first went far wider");
         assertEquals(fresh.count(), near.explored().count(), "the second as many as a new finder's");
         assertEquals(fresh.expanded(), near.explored().expanded());

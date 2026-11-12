@@ -17,8 +17,8 @@ import org.joml.Vector3d;
  * @param locationYaw its facing
  * @param scripts     what answers a {@link ScriptCondition}; null where no script runs
  */
-public record ConditionContext(Vector3d owner, float ownerYaw, Vector3d location, float locationYaw,
-                               @Nullable ConditionEvaluator scripts) {
+public record ConditionContext(
+        Vector3d owner, float ownerYaw, Vector3d location, float locationYaw, @Nullable ConditionEvaluator scripts) {
 
     public ConditionContext {
         owner = new Vector3d(owner);

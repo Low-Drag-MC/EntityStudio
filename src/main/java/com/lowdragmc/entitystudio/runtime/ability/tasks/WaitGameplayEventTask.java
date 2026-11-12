@@ -36,8 +36,7 @@ public final class WaitGameplayEventTask implements AbilityTask {
      */
     @ScriptStruct
     @ScriptClass(category = "es_ability_task")
-    public record Received(@ScriptProperty GameplayEventData payload) {
-    }
+    public record Received(@ScriptProperty GameplayEventData payload) {}
 
     /** An event arrived. */
     @ScriptDelegate
@@ -45,16 +44,24 @@ public final class WaitGameplayEventTask implements AbilityTask {
 
     private final AbilityActivation run;
     private final GameplayTag tag;
+
     @Nullable
     private final AbilitySystemComponent watched;
+
     private final boolean onlyTriggerOnce;
     private final boolean onlyMatchExact;
+
     @Nullable
     private AbilitySystemComponent.EventRegistration registration;
+
     private boolean answered;
 
-    private WaitGameplayEventTask(AbilityActivation run, @Nullable GameplayTag tag, @Nullable Entity external,
-                                  boolean onlyTriggerOnce, boolean onlyMatchExact) {
+    private WaitGameplayEventTask(
+            AbilityActivation run,
+            @Nullable GameplayTag tag,
+            @Nullable Entity external,
+            boolean onlyTriggerOnce,
+            boolean onlyMatchExact) {
         this.run = run;
         this.tag = tag == null ? GameplayTag.NONE : tag;
         this.watched = external != null ? AbilitySystems.of(external) : run.system();
@@ -73,24 +80,30 @@ public final class WaitGameplayEventTask implements AbilityTask {
      * @return the task
      */
     @ScriptCallable
-    public static WaitGameplayEventTask waitGameplayEvent(@ScriptPin(hidden = true) AbilityActivation owningAbility,
-                                                          GameplayTag eventTag, @Nullable Entity optionalExternalTarget,
-                                                          boolean onlyTriggerOnce,
-                                                          @ScriptPin(defaultValue = "true") boolean onlyMatchExact) {
-        return new WaitGameplayEventTask(owningAbility, eventTag, optionalExternalTarget, onlyTriggerOnce,
-                onlyMatchExact);
+    public static WaitGameplayEventTask waitGameplayEvent(
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            GameplayTag eventTag,
+            @Nullable Entity optionalExternalTarget,
+            boolean onlyTriggerOnce,
+            @ScriptPin(defaultValue = "true") boolean onlyMatchExact) {
+        return new WaitGameplayEventTask(
+                owningAbility, eventTag, optionalExternalTarget, onlyTriggerOnce, onlyMatchExact);
     }
 
     @Override
     public void activate() {
         if (tag.isNone()) {
             // Unreal says nothing, and does what this does: a filter of no tag is an empty one, which hears every event
-            // (AbilityTask_WaitGameplayEvent.cpp:39, AbilitySystemComponent_Abilities.cpp:2598), and an exact wait on no
+            // (AbilityTask_WaitGameplayEvent.cpp:39, AbilitySystemComponent_Abilities.cpp:2598), and an exact wait on
+            // no
             // tag hears only one sent with none (:2587) — an author who forgot the tag hears it here
             String ability = run.spec().def().id();
-            WarnOnce.warn((onlyMatchExact ? "ability-task-no-event-tag-exact-" : "ability-task-no-event-tag-") + ability,
-                    onlyMatchExact ? "a Wait Gameplay Event of '{}' was given no event tag, so it hears only an event sent "
-                            + "with none" : "a Wait Gameplay Event of '{}' was given no event tag, so it hears every event",
+            WarnOnce.warn(
+                    (onlyMatchExact ? "ability-task-no-event-tag-exact-" : "ability-task-no-event-tag-") + ability,
+                    onlyMatchExact
+                            ? "a Wait Gameplay Event of '{}' was given no event tag, so it hears only an event sent "
+                                    + "with none"
+                            : "a Wait Gameplay Event of '{}' was given no event tag, so it hears every event",
                     ability);
         }
         if (watched != null) {

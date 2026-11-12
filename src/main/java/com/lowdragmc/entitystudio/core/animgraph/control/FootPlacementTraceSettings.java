@@ -15,22 +15,32 @@ public final class FootPlacementTraceSettings {
 
     /** Unreal's {@code StartOffset}: where the probe starts, along the approach direction — negative is above the foot. */
     @Configurable(name = "es.foot_placement.start_offset", tips = "es.foot_placement.start_offset.tips")
-    @ConfigNumber(range = {-5, 5}, wheel = 0.05)
+    @ConfigNumber(
+            range = {-5, 5},
+            wheel = 0.05)
     public float startOffset = -0.75f;
 
     /** Unreal's {@code EndOffset}: where it ends — positive is below the foot. */
     @Configurable(name = "es.foot_placement.end_offset", tips = "es.foot_placement.end_offset.tips")
-    @ConfigNumber(range = {0, 5}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 5},
+            wheel = 0.05)
     public float endOffset = 1f;
 
     /** Unreal's {@code SweepRadius}: the probe is this wide, so it does not fall through a small gap. */
     @Configurable(name = "es.foot_placement.sweep_radius", tips = "es.foot_placement.sweep_radius.tips")
-    @ConfigNumber(range = {0, 1}, wheel = 0.01)
+    @ConfigNumber(
+            range = {0, 1},
+            wheel = 0.01)
     public float sweepRadius = 0.05f;
 
     /** Unreal's {@code MaxGroundPenetration}: how far the interpolated plant plane may sink below the ground. Negative is off. */
-    @Configurable(name = "es.foot_placement.max_ground_penetration", tips = "es.foot_placement.max_ground_penetration.tips")
-    @ConfigNumber(range = {-1, 2}, wheel = 0.01)
+    @Configurable(
+            name = "es.foot_placement.max_ground_penetration",
+            tips = "es.foot_placement.max_ground_penetration.tips")
+    @ConfigNumber(
+            range = {-1, 2},
+            wheel = 0.01)
     public float maxGroundPenetration = 0.1f;
 
     /** Unreal's {@code bEnabled}: off, no probe runs and the ground is the plane the mover stands on. */

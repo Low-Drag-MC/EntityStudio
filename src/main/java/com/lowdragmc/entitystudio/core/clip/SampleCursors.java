@@ -11,6 +11,7 @@ public final class SampleCursors {
     final int[] cursor;
     /** The same trick for the clip's named curves, which are sampled on the same schedule. */
     final int[] curveCursor;
+
     final float[] scratch = new float[4];
 
     public SampleCursors(Clip clip) {
@@ -45,6 +46,7 @@ public final class SampleCursors {
      * Allocated on first use, so a clip that is not additive never pays for it.
      */
     private LocalPose additiveBase;
+
     private SampleCursors baseCursors;
 
     LocalPose additiveBase(int joints) {

@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The identity of a {@link MovementSettings} kind — what a mode declares it reads and what
@@ -38,12 +37,14 @@ public final class MovementSettingsType<T extends MovementSettings> {
     private final Class<T> javaClass;
     private final Supplier<T> factory;
     private final int index;
+
     @Nullable
     private final MovementSettingsType<?> parent;
+
     private final MovementSettingsType<?> root;
 
-    MovementSettingsType(String id, Class<T> javaClass, Supplier<T> factory, int index,
-                         @Nullable MovementSettingsType<?> parent) {
+    MovementSettingsType(
+            String id, Class<T> javaClass, Supplier<T> factory, int index, @Nullable MovementSettingsType<?> parent) {
         this.id = id;
         this.javaClass = javaClass;
         this.factory = factory;

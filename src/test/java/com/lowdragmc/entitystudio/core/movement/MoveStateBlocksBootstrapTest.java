@@ -1,16 +1,15 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Every move-state block must be registered before a packet can arrive, and the list that does it
@@ -63,7 +62,7 @@ class MoveStateBlocksBootstrapTest {
             try {
                 type = Class.forName(className);
             } catch (ClassNotFoundException | ExceptionInInitializerError e) {
-                continue;   // not loadable outside a game; it cannot be a built-in either
+                continue; // not loadable outside a game; it cannot be a built-in either
             }
             for (var field : type.getDeclaredFields()) {
                 if (!MoveStateBlockType.class.isAssignableFrom(field.getType())) {
@@ -78,7 +77,8 @@ class MoveStateBlocksBootstrapTest {
                 try {
                     field.setAccessible(true);
                     MoveStateBlockType<?> declared = (MoveStateBlockType<?>) field.get(null);
-                    assertTrue(MoveStateBlocks.bootstrapped().contains(declared.id()),
+                    assertTrue(
+                            MoveStateBlocks.bootstrapped().contains(declared.id()),
                             declared.id() + " is declared by " + className + " but "
                                     + "MoveStateBlocks.bootstrap() does not touch it — a watcher "
                                     + "would decode every message against a schema without it");
@@ -93,8 +93,11 @@ class MoveStateBlocksBootstrapTest {
     private static List<String> declaringClasses() {
         Path root;
         try {
-            root = Path.of(MoveStateBlocks.class.getProtectionDomain().getCodeSource()
-                    .getLocation().toURI());
+            root = Path.of(MoveStateBlocks.class
+                    .getProtectionDomain()
+                    .getCodeSource()
+                    .getLocation()
+                    .toURI());
         } catch (Exception e) {
             return List.of();
         }
@@ -105,8 +108,10 @@ class MoveStateBlocksBootstrapTest {
         List<String> names = new ArrayList<>();
         try (Stream<Path> files = Files.walk(movement)) {
             files.filter(path -> path.toString().endsWith(".class"))
-                    .forEach(path -> names.add(root.relativize(path).toString()
-                            .replace('\\', '.').replace('/', '.')
+                    .forEach(path -> names.add(root.relativize(path)
+                            .toString()
+                            .replace('\\', '.')
+                            .replace('/', '.')
                             .replaceAll("\\.class$", "")));
         } catch (Exception e) {
             return List.of();

@@ -42,8 +42,7 @@ public final class SpawnActorTask implements AbilityTask {
      */
     @ScriptStruct
     @ScriptClass(category = "es_ability_task")
-    public record Spawned(@ScriptProperty @Nullable ESObject spawnedActor) {
-    }
+    public record Spawned(@ScriptProperty @Nullable ESObject spawnedActor) {}
 
     /** It spawned. */
     @ScriptDelegate
@@ -55,11 +54,14 @@ public final class SpawnActorTask implements AbilityTask {
 
     private final AbilityActivation run;
     private final TargetDataHandle targetData;
+
     @Nullable
     private final PrefabClass<ESComponent> prefabClass;
 
-    private SpawnActorTask(AbilityActivation run, @Nullable TargetDataHandle targetData,
-                           @Nullable PrefabClass<ESComponent> prefabClass) {
+    private SpawnActorTask(
+            AbilityActivation run,
+            @Nullable TargetDataHandle targetData,
+            @Nullable PrefabClass<ESComponent> prefabClass) {
         this.run = run;
         this.targetData = targetData == null ? TargetDataHandle.EMPTY : targetData;
         this.prefabClass = prefabClass;
@@ -74,9 +76,10 @@ public final class SpawnActorTask implements AbilityTask {
      * @return the task
      */
     @ScriptCallable
-    public static SpawnActorTask spawnActor(@ScriptPin(hidden = true) AbilityActivation owningAbility,
-                                            TargetDataHandle targetData,
-                                            @ScriptPin(name = "Class") PrefabClass<ESComponent> prefabClass) {
+    public static SpawnActorTask spawnActor(
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            TargetDataHandle targetData,
+            @ScriptPin(name = "Class") PrefabClass<ESComponent> prefabClass) {
         return new SpawnActorTask(owningAbility, targetData, prefabClass);
     }
 
@@ -87,7 +90,8 @@ public final class SpawnActorTask implements AbilityTask {
         // Unreal's BeginSpawningActor (:26-47): the authority, while it may still broadcast
         if (body != null && run.system().isAuthority() && run.shouldBroadcastTaskDelegates()) {
             if (prefabClass == null) {
-                WarnOnce.warn("spawn-actor-task-no-class", "[es] Spawn Actor has no class picked, so it spawned nothing");
+                WarnOnce.warn(
+                        "spawn-actor-task-no-class", "[es] Spawn Actor has no class picked, so it spawned nothing");
             } else {
                 Vec3 where = body.position();
                 Quaternionf facing = new Quaternionf().rotationY(-body.getYRot() * Mth.DEG_TO_RAD);
@@ -113,6 +117,5 @@ public final class SpawnActorTask implements AbilityTask {
     }
 
     @Override
-    public void cancel() {
-    }
+    public void cancel() {}
 }

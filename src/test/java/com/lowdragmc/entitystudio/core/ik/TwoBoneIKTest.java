@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.core.ik;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /** The law-of-cosines solve, against the numbers Unreal's {@code SolveTwoBoneIK} produces. */
 class TwoBoneIKTest {
@@ -15,6 +15,7 @@ class TwoBoneIKTest {
 
     /** A straight leg hanging down from (0,1,0): hip, knee at half, foot at the origin. */
     private static final Vector3f ROOT = new Vector3f(0f, 1f, 0f);
+
     private static final Vector3f JOINT = new Vector3f(0f, 0.5f, 0f);
     private static final Vector3f END = new Vector3f(0f, 0f, 0f);
     /** In front of the knee: the leg bends forward. */
@@ -38,7 +39,7 @@ class TwoBoneIKTest {
 
     @Test
     void aGoalBeyondReachStraightensTheLimbTowardsIt() {
-        Vector3f effector = new Vector3f(0f, -0.5f, 0f);   // 1.5 away, the limb is 1
+        Vector3f effector = new Vector3f(0f, -0.5f, 0f); // 1.5 away, the limb is 1
         Vector3f joint = new Vector3f();
         Vector3f end = new Vector3f();
         TwoBoneIK.solve(ROOT, JOINT, END, JOINT_TARGET, effector, 0.5f, 0.5f, false, 1f, 1.2f, joint, end, scratch);
@@ -65,7 +66,7 @@ class TwoBoneIKTest {
 
     @Test
     void stretchingLengthensBothBonesPastTheStartRatio() {
-        Vector3f effector = new Vector3f(0f, -0.25f, 0f);   // 1.25 away: ratio 1.25, half way to 1.5
+        Vector3f effector = new Vector3f(0f, -0.25f, 0f); // 1.25 away: ratio 1.25, half way to 1.5
         Vector3f joint = new Vector3f();
         Vector3f end = new Vector3f();
         TwoBoneIK.solve(ROOT, JOINT, END, JOINT_TARGET, effector, 0.5f, 0.5f, true, 1f, 1.5f, joint, end, scratch);
@@ -102,8 +103,20 @@ class TwoBoneIKTest {
         Vector3f effector = new Vector3f(0.3f, 0.2f, 0f);
         Vector3f outJoint = new Vector3f();
         Vector3f outEnd = new Vector3f();
-        TwoBoneIK.solve(rootPos, rootRot, jointPos, jointRot, endPos, JOINT_TARGET, effector,
-                false, 1f, 1.2f, outJoint, outEnd, scratch);
+        TwoBoneIK.solve(
+                rootPos,
+                rootRot,
+                jointPos,
+                jointRot,
+                endPos,
+                JOINT_TARGET,
+                effector,
+                false,
+                1f,
+                1.2f,
+                outJoint,
+                outEnd,
+                scratch);
         assertVector(ROOT.x, ROOT.y, ROOT.z, rootPos, "the root does not move");
         assertEquals(0f, jointPos.distance(outJoint), EPS, "the joint moved to the solve");
         assertEquals(0f, endPos.distance(outEnd), EPS, "and the end");
@@ -120,11 +133,13 @@ class TwoBoneIKTest {
 
     @Test
     void findBetweenNormalsTakesOneDirectionOntoTheOther() {
-        Quaternionf q = IkMath.findBetweenNormals(new Vector3f(0f, -1f, 0f), new Vector3f(1f, 0f, 0f), new Quaternionf());
+        Quaternionf q =
+                IkMath.findBetweenNormals(new Vector3f(0f, -1f, 0f), new Vector3f(1f, 0f, 0f), new Quaternionf());
         Vector3f turned = q.transform(new Vector3f(0f, -1f, 0f));
         assertVector(1f, 0f, 0f, turned);
         // opposite directions: a half turn about the axis Unreal picks (−X for a vector along Y)
-        Quaternionf half = IkMath.findBetweenNormals(new Vector3f(0f, 1f, 0f), new Vector3f(0f, -1f, 0f), new Quaternionf());
+        Quaternionf half =
+                IkMath.findBetweenNormals(new Vector3f(0f, 1f, 0f), new Vector3f(0f, -1f, 0f), new Quaternionf());
         assertVector(0f, -1f, 0f, half.transform(new Vector3f(0f, 1f, 0f)));
         assertEquals(180f, Math.toDegrees(half.angle()), 1e-2f);
     }
@@ -148,7 +163,7 @@ class TwoBoneIKTest {
     @Test
     void softeningPullsAGoalNearFullExtensionBack() {
         Vector3f root = new Vector3f();
-        Vector3f goal = new Vector3f(0f, -1f, 0f);   // exactly full extension of a 1-long chain
+        Vector3f goal = new Vector3f(0f, -1f, 0f); // exactly full extension of a 1-long chain
         Vector3f scratch = new Vector3f();
         IkMath.softenEffector(root, 1f, 0.9f, 1f, goal, scratch);
         assertTrue(goal.length() < 1f && goal.length() > 0.9f, "short of full extension, past the soft start: " + goal);

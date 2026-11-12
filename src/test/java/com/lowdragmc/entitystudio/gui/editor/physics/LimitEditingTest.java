@@ -1,12 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.physics;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.SwingShape;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /** <b>A joint's limits written and dragged</b> (doc 56 §17.12, 2c-2): the four wordings, and the dots on the cone and fan. */
 class LimitEditingTest {
@@ -88,6 +88,7 @@ class LimitEditingTest {
         ConstraintProfile past = before.copy();
         past.upperTwistLimit = 170;
         LimitHandles.set(past, past.copy(), upper, inPlane(LimitHandles.Kind.TWIST_UPPER, -170), true);
-        assertEquals(180, past.upperTwistLimit, 1e-3f, "past 180 the nearest way round, held at 180 — not back to −170");
+        assertEquals(
+                180, past.upperTwistLimit, 1e-3f, "past 180 the nearest way round, held at 180 — not back to −170");
     }
 }

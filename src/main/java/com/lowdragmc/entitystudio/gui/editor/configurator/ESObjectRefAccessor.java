@@ -7,11 +7,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.lowdraglib2.configurator.accessors.TypesAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Field;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Makes an {@link ESObjectRef} field render as the "drag a Hierarchy row here" reference row.
@@ -34,12 +33,18 @@ public class ESObjectRefAccessor extends TypesAccessor<ESObjectRef> {
     }
 
     @Override
-    public Configurator create(String name, Supplier<ESObjectRef> supplier, Consumer<ESObjectRef> consumer,
-                               boolean forceUpdate, @Nullable Field field, @Nullable Object owner) {
+    public Configurator create(
+            String name,
+            Supplier<ESObjectRef> supplier,
+            Consumer<ESObjectRef> consumer,
+            boolean forceUpdate,
+            @Nullable Field field,
+            @Nullable Object owner) {
         Supplier<ESObject> root = () -> owner instanceof ESComponent component && component.owner() != null
                 ? component.owner().root()
                 : null;
-        return InspectorFields.objectRef(name,
+        return InspectorFields.objectRef(
+                name,
                 () -> supplier.get() == null ? new ESObjectRef() : supplier.get(),
                 object -> consumer.accept(new ESObjectRef(object)),
                 root);

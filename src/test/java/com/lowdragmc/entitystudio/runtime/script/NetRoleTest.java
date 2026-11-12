@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
 
 /** {@link NetRole#of}: the whole three-way rule, and which of the three has authority. */
 class NetRoleTest {

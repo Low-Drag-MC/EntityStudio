@@ -28,8 +28,7 @@ public final class VarTypeRows {
         void set(int component, float value);
     }
 
-    private VarTypeRows() {
-    }
+    private VarTypeRows() {}
 
     /**
      * @param label       the row label; for a multi-component type it gains " X", " Y" …
@@ -37,8 +36,8 @@ public final class VarTypeRows {
      * @param forceUpdate true when the value can change underneath the UI (a live instance) and
      *                    the row has to re-read it every frame
      */
-    public static void build(ConfiguratorGroup group, String label, VarType type,
-                             Access access, float[] defaults, boolean forceUpdate) {
+    public static void build(
+            ConfiguratorGroup group, String label, VarType type, Access access, float[] defaults, boolean forceUpdate) {
         // One row per component for EVERY kind. Looping only in the continuous arm made a
         // registered type of, say, two integers editable in its first component alone — the other
         // one existed in the parameter block with no way to reach it.
@@ -47,22 +46,33 @@ public final class VarTypeRows {
             String name = type.componentName(c);
             String rowLabel = name.isEmpty() ? label : label + " " + name;
             switch (type.widget()) {
-                case BOOLEAN -> group.addConfigurator(new BooleanConfigurator(rowLabel,
-                        () -> access.get(component) > 0.5f,
-                        value -> access.set(component, value ? 1f : 0f),
-                        defaults[component] > 0.5f, forceUpdate));
-                case INTEGRAL -> group.addConfigurator(new NumberConfigurator(rowLabel,
-                        () -> (int) access.get(component),
-                        value -> access.set(component, value.intValue()),
-                        (int) defaults[component], forceUpdate).setWheel(1));
-                case CONTINUOUS -> group.addConfigurator(new NumberConfigurator(rowLabel,
-                        () -> access.get(component),
-                        value -> access.set(component, value.floatValue()),
-                        defaults[component], forceUpdate).setWheel(0.01f));
+                case BOOLEAN ->
+                    group.addConfigurator(new BooleanConfigurator(
+                            rowLabel,
+                            () -> access.get(component) > 0.5f,
+                            value -> access.set(component, value ? 1f : 0f),
+                            defaults[component] > 0.5f,
+                            forceUpdate));
+                case INTEGRAL ->
+                    group.addConfigurator(new NumberConfigurator(
+                                    rowLabel,
+                                    () -> (int) access.get(component),
+                                    value -> access.set(component, value.intValue()),
+                                    (int) defaults[component],
+                                    forceUpdate)
+                            .setWheel(1));
+                case CONTINUOUS ->
+                    group.addConfigurator(new NumberConfigurator(
+                                    rowLabel,
+                                    () -> access.get(component),
+                                    value -> access.set(component, value.floatValue()),
+                                    defaults[component],
+                                    forceUpdate)
+                            .setWheel(0.01f));
                 // ⚠️ Unreachable from this loop by construction: it runs per float component, and
                 // OPAQUE has none. A width-zero value is edited from the value itself, not from a
                 // slot, which is LDLib2's job rather than this one's.
-                case OPAQUE -> { }
+                case OPAQUE -> {}
             }
         }
     }
@@ -75,8 +85,8 @@ public final class VarTypeRows {
      * <p>A key that a mod's type has no translation for falls back to the component name, so an
      * unlocalised type is readable rather than a row of {@code es.abp.variable.default.w}.
      */
-    public static void buildKeyed(ConfiguratorGroup group, String key, VarType type,
-                                  Access access, float[] defaults, boolean forceUpdate) {
+    public static void buildKeyed(
+            ConfiguratorGroup group, String key, VarType type, Access access, float[] defaults, boolean forceUpdate) {
         if (type.width() == 1) {
             build(group, key, type, access, defaults, forceUpdate);
             return;
@@ -88,10 +98,13 @@ public final class VarTypeRows {
             String label = Component.translatable(componentKey).getString().equals(componentKey)
                     ? Component.translatable(key).getString() + " " + name
                     : componentKey;
-            group.addConfigurator(new NumberConfigurator(label,
-                    () -> access.get(component),
-                    value -> access.set(component, value.floatValue()),
-                    defaults[component], forceUpdate).setWheel(0.01f));
+            group.addConfigurator(new NumberConfigurator(
+                            label,
+                            () -> access.get(component),
+                            value -> access.set(component, value.floatValue()),
+                            defaults[component],
+                            forceUpdate)
+                    .setWheel(0.01f));
         }
     }
 }

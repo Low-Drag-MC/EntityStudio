@@ -1,61 +1,5 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
-import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
-import com.lowdragmc.entitystudio.core.animgraph.EventGraphRunner;
-import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import com.lowdragmc.entitystudio.core.montage.Montage;
-import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
-import com.lowdragmc.entitystudio.runtime.animation.MontageEvents;
-import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
-import com.lowdragmc.entitystudio.runtime.notify.NamedNotifyState;
-import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
-import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
-import com.lowdragmc.kilagraph.graph.core.PortIds;
-import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.string.ContainsNode;
-import com.lowdragmc.lowdraglib2.Platform;
-import net.minecraft.nbt.CompoundTag;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpLayer;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LinkedAnimLayerEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
-import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
-import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
-import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
-import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
-import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
-import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.PrintNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.mc.action.RunCommandNode;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import net.minecraft.gametest.framework.GameTest;
-import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import org.joml.Vector2f;
-
-import java.util.List;
-
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
@@ -65,6 +9,61 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.blueprint;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
 
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.EventGraphRunner;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpLayer;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LinkedAnimLayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.runtime.animation.MontageEvents;
+import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
+import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
+import com.lowdragmc.entitystudio.runtime.notify.NamedNotifyState;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.PrintNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.action.RunCommandNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.string.ContainsNode;
+import com.lowdragmc.kilagraph.graph.core.PortIds;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector2f;
+
 /**
  * <b>An Animation Blueprint's Event Graph is a script graph, its blueprint the host</b> (doc 14 §8): it offers what a
  * script does but the entries its blueprint does not run, and runs its own — Initialize, Begin Play, Post Evaluate,
@@ -73,8 +72,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
 @GameTestHolder(EntityStudio.MODID)
 public final class EventGraphHostGameTest {
 
-    private EventGraphHostGameTest() {
-    }
+    private EventGraphHostGameTest() {}
 
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -82,22 +80,38 @@ public final class EventGraphHostGameTest {
         var offered = new EsEventGraph(true).getLibrarySupportNodes();
         assertTrue(helper, "a script's Begin Play — its blueprint's", offered.contains(EsScriptNodes.BeginPlay.class));
         assertTrue(helper, "an event it is bound to", offered.contains(EsDelegateNodes.OnEvent.class));
-        assertTrue(helper, "a custom event, and calling one", offered.contains(EsLatentNodes.CustomScriptEvent.class)
-                && offered.contains(EsLatentNodes.CallCustomScriptEvent.class));
-        assertTrue(helper, "its own entries", offered.contains(EsEventNodes.InitializeAnimation.class)
-                && offered.contains(EsEventNodes.PostEvaluateAnimation.class)
-                && offered.contains(EsEventNodes.LinkedAnimationLayersInitialized.class)
-                && offered.contains(EsEventNodes.OnAnimNotify.class));
-        assertTrue(helper, "printing and writing the world, as Unreal's", offered.contains(PrintNode.class)
-                && offered.contains(RunCommandNode.class));
-        assertTrue(helper, "not a script's end, tick or input", !offered.contains(EsScriptNodes.EndPlay.class)
-                && !offered.contains(EsScriptNodes.Tick.class)
-                && offered.stream().noneMatch(EsInputNodes.InputActionEvent.class::isAssignableFrom));
-        assertTrue(helper, "nor an rpc, nor a notify script's entry", !offered.contains(EsScriptNodes.ServerRpc.class)
-                && !offered.contains(EsScriptNodes.CallServerRpc.class)
-                && !offered.contains(EsScriptNodes.AnimNotify.class));
+        assertTrue(
+                helper,
+                "a custom event, and calling one",
+                offered.contains(EsLatentNodes.CustomScriptEvent.class)
+                        && offered.contains(EsLatentNodes.CallCustomScriptEvent.class));
+        assertTrue(
+                helper,
+                "its own entries",
+                offered.contains(EsEventNodes.InitializeAnimation.class)
+                        && offered.contains(EsEventNodes.PostEvaluateAnimation.class)
+                        && offered.contains(EsEventNodes.LinkedAnimationLayersInitialized.class)
+                        && offered.contains(EsEventNodes.OnAnimNotify.class));
+        assertTrue(
+                helper,
+                "printing and writing the world, as Unreal's",
+                offered.contains(PrintNode.class) && offered.contains(RunCommandNode.class));
+        assertTrue(
+                helper,
+                "not a script's end, tick or input",
+                !offered.contains(EsScriptNodes.EndPlay.class)
+                        && !offered.contains(EsScriptNodes.Tick.class)
+                        && offered.stream().noneMatch(EsInputNodes.InputActionEvent.class::isAssignableFrom));
+        assertTrue(
+                helper,
+                "nor an rpc, nor a notify script's entry",
+                !offered.contains(EsScriptNodes.ServerRpc.class)
+                        && !offered.contains(EsScriptNodes.CallServerRpc.class)
+                        && !offered.contains(EsScriptNodes.AnimNotify.class));
         var loadable = new EsEventGraph(true).getSupportNodes();
-        assertTrue(helper, "nor KilaGraph's Set Variable, which writes no blueprint variable",
+        assertTrue(
+                helper,
+                "nor KilaGraph's Set Variable, which writes no blueprint variable",
                 !loadable.contains(SetVarNode.class));
         // loading is a script's too, Set Variable aside — a node left out of this list is dropped from a saved graph
         int missing = 0;
@@ -109,7 +123,9 @@ public final class EventGraphHostGameTest {
                 }
             }
         }
-        assertTrue(helper, "it loads every node a script does (" + missing + " not, e.g. " + named + ")",
+        assertTrue(
+                helper,
+                "it loads every node a script does (" + missing + " not, e.g. " + named + ")",
                 missing == 0 && loadable.size() > 100);
         helper.succeed();
     }
@@ -127,7 +143,11 @@ public final class EventGraphHostGameTest {
         AnimGraphInstance instance = component.instance();
         assertTrue(helper, "built", instance != null && instance.eventGraph() != null);
         EventGraphRunner graph = instance.eventGraph();
-        assertEq(helper, "Initialize Animation ran as the first frame was prepared", 1f, read(instance, "Initialized"),
+        assertEq(
+                helper,
+                "Initialize Animation ran as the first frame was prepared",
+                1f,
+                read(instance, "Initialized"),
                 0f);
         assertEq(helper, "and once", 1f, read(instance, "Initialized"), 0f);
 
@@ -173,8 +193,8 @@ public final class EventGraphHostGameTest {
         component.advance(1f / 60f);
         AnimGraphInstance instance = component.instance();
         assertTrue(helper, "built", instance != null && instance.eventGraph() != null);
-        Montage montage = ESGameTestHelpers.montageOf("swing", "b", 1f, Montage.defaultSections(),
-                ESGameTestHelpers.noBlend(), false);
+        Montage montage = ESGameTestHelpers.montageOf(
+                "swing", "b", 1f, Montage.defaultSections(), ESGameTestHelpers.noBlend(), false);
 
         component.montages().play(montage);
         assertEq(helper, "not before it began play", 0f, read(instance, "Started"), 0f);
@@ -202,7 +222,7 @@ public final class EventGraphHostGameTest {
     public static void aNotifyDeliveredInsideARunIsHandledThereWithItsDelivery(GameTestHelper helper) {
         AnimationBlueprint blueprint = ESGameTestHelpers.montageSlotBlueprint("a");
         blueprint.renameVariable(blueprint.addVariable(VarType.BOOL), "Stop");
-        for (String name : new String[]{"After", "SawAfter", "Named", "Opened", "Ended"}) {
+        for (String name : new String[] {"After", "SawAfter", "Named", "Opened", "Ended"}) {
             blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), name);
         }
         blueprint.refreshVariableTypedNodes();
@@ -213,8 +233,8 @@ public final class EventGraphHostGameTest {
         NodeModel branch = addNode(event, BranchNode.class, new Vector2f(300, 0));
         wire(event, stop, "out", branch, "cond");
         wire(event, blueprint.eventGraph().entryNode(), "next", branch, "in");
-        NodeModel stopMontage = GraphAuthoring.addFunction(event, AnimationBlueprintComponent.class, "montageStop",
-                new Vector2f(600, 0));
+        NodeModel stopMontage = GraphAuthoring.addFunction(
+                event, AnimationBlueprintComponent.class, "montageStop", new Vector2f(600, 0));
         setInputConstant(stopMontage, "inBlendOutTime", 0f);
         wire(event, branch, "trueExec", stopMontage, MemberNodes.TRIGGER);
         set(event, stopMontage, "next", "After", 900, 0);
@@ -245,8 +265,13 @@ public final class EventGraphHostGameTest {
         component.advance(1f / 20f);
         AnimGraphInstance instance = component.instance();
         assertTrue(helper, "built", instance != null && instance.eventGraph() != null);
-        Montage montage = ESGameTestHelpers.montageOf("swing", "b", 1f, Montage.defaultSections(),
-                ESGameTestHelpers.noBlend(), false,
+        Montage montage = ESGameTestHelpers.montageOf(
+                "swing",
+                "b",
+                1f,
+                Montage.defaultSections(),
+                ESGameTestHelpers.noBlend(),
+                false,
                 // a branching point, as a combo window is: being cut closes it at once (MontageInstance.stop)
                 NotifyEvent.state(1, 0.1f, 0.8f, 0, new NamedNotifyState("Win"))
                         .withTickType(NotifyTickType.BRANCHING_POINT));
@@ -261,8 +286,12 @@ public final class EventGraphHostGameTest {
         component.advance(1f / 20f);
         assertEq(helper, "the update stopped the montage", 1f, read(instance, "After"), 0f);
         assertEq(helper, "which ended its window", 1f, read(instance, "Ended"), 0f);
-        assertEq(helper, "its window's end was handled inside, before the update went on", 0f,
-                read(instance, "SawAfter"), 0f);
+        assertEq(
+                helper,
+                "its window's end was handled inside, before the update went on",
+                0f,
+                read(instance, "SawAfter"),
+                0f);
         assertEq(helper, "and knew which notify it was", 1f, read(instance, "Named"), 0f);
         helper.succeed();
     }
@@ -294,7 +323,9 @@ public final class EventGraphHostGameTest {
         component.advance(1f / 60f);
         AnimGraphInstance instance = component.instance();
         EventGraphExecution graph = (EventGraphExecution) instance.eventGraph();
-        assertTrue(helper, "its update's wait is pending, and keeps what the update published",
+        assertTrue(
+                helper,
+                "its update's wait is pending, and keeps what the update published",
                 graph.retainsExecOutputs());
 
         component.setEnabled(false);
@@ -327,8 +358,12 @@ public final class EventGraphHostGameTest {
         assertTrue(helper, "the overlay was built", layer != null && layer.eventGraph() != null);
         assertEq(helper, "its Initialize Animation ran", 1f, read(layer, "Initialized"), 0f);
         assertEq(helper, "with its owner there to read", 1f, read(layer, "Owned"), 0f);
-        assertEq(helper, "the base said its layers were initialized, once", 1f,
-                read(component.instance(), "LayersReady"), 0f);
+        assertEq(
+                helper,
+                "the base said its layers were initialized, once",
+                1f,
+                read(component.instance(), "LayersReady"),
+                0f);
         // Post Evaluate: the base's, then each layer's (SkeletalMeshComponent.cpp:2824-2834)
         assertEq(helper, "the overlay heard Post Evaluate as well", 1f, read(layer, "Evaluated"), 0f);
         component.advance(1f / 60f);
@@ -345,14 +380,20 @@ public final class EventGraphHostGameTest {
     @PrefixGameTestTemplate(false)
     public static void layersInitializedIsSaidWithAnOverlayMissing(GameTestHelper helper) {
         AnimationBlueprintComponent component = overlaid(OVERLAY_REF, "estest:nowhere");
-        assertTrue(helper, "the overlay that exists was linked",
+        assertTrue(
+                helper,
+                "the overlay that exists was linked",
                 component.linkedInstances().containsKey(OVERLAY_REF));
         assertEq(helper, "said, with the other still missing", 1f, read(component.instance(), "LayersReady"), 0f);
         for (int i = 0; i < 25; i++) {
             component.advance(1f / 60f);
         }
-        assertEq(helper, "and not again as the missing one is retried", 1f,
-                read(component.instance(), "LayersReady"), 0f);
+        assertEq(
+                helper,
+                "and not again as the missing one is retried",
+                1f,
+                read(component.instance(), "LayersReady"),
+                0f);
         helper.succeed();
     }
 
@@ -415,17 +456,22 @@ public final class EventGraphHostGameTest {
         CompoundTag overlayIr = AnimGraphIRCodec.write(AnimGraphFrontend.translate(overlay));
         CompoundTag overlayEvent = overlay.eventGraph().graphModel.serializeNBT(Platform.getFrozenRegistry());
         ESAssets assets = ESGameTestHelpers.clipAssets(
-                        ref -> "a".equals(ref) ? constX("a", "spine", 1f, 1f, true) : constX("b", "spine", 3f, 1f, true),
-                        ref -> null, ref -> null)
+                        ref -> "a".equals(ref)
+                                ? constX("a", "spine", 1f, 1f, true)
+                                : constX("b", "spine", 3f, 1f, true),
+                        ref -> null,
+                        ref -> null)
                 .source(AssetSource.of(ESAssetKinds.BLUEPRINT_IR, ref -> OVERLAY_REF.equals(ref) ? overlayIr : null))
-                .source(AssetSource.of(ESAssetKinds.BLUEPRINT_EVENT_GRAPH,
-                        ref -> OVERLAY_REF.equals(ref) ? overlayEvent : null))
+                .source(AssetSource.of(
+                        ESAssetKinds.BLUEPRINT_EVENT_GRAPH, ref -> OVERLAY_REF.equals(ref) ? overlayEvent : null))
                 .build();
         // with no layer linked in, the base is the overlay's own graph — Initialize, its Delay and all
         AnimationBlueprint base = layers.length == 0 ? overlayBlueprint() : layered("a");
         base.renameVariable(base.addVariable(VarType.FLOAT), "LayersReady");
         base.refreshVariableTypedNodes();
-        NodeModel ready = addNode(base.eventGraph().graphModel, EsEventNodes.LinkedAnimationLayersInitialized.class,
+        NodeModel ready = addNode(
+                base.eventGraph().graphModel,
+                EsEventNodes.LinkedAnimationLayersInitialized.class,
                 new Vector2f(0, 800));
         set(base.eventGraph().graphModel, ready, "next", "LayersReady", 300, 800);
         CompoundTag baseIr = AnimGraphIRCodec.write(AnimGraphFrontend.translate(base));
@@ -470,7 +516,7 @@ public final class EventGraphHostGameTest {
     /** Initialize Animation → Initialized = 1 → Owned = (Get Owner is set) → Delay(0.1) → Waited = 1. */
     private static AnimationBlueprint overlayBlueprint() {
         AnimationBlueprint blueprint = layered("b");
-        for (String name : new String[]{"Initialized", "Waited", "Evaluated"}) {
+        for (String name : new String[] {"Initialized", "Waited", "Evaluated"}) {
             blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), name);
         }
         blueprint.renameVariable(blueprint.addVariable(VarType.BOOL), "Owned");
@@ -522,7 +568,7 @@ public final class EventGraphHostGameTest {
         wire(pose, sequence, "pose", output, "result");
 
         AnimationBlueprint blueprint = blueprint(main);
-        for (String name : new String[]{"Initialized", "Waited", "Pinged", "Evaluated"}) {
+        for (String name : new String[] {"Initialized", "Waited", "Pinged", "Evaluated"}) {
             blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), name);
         }
         blueprint.refreshVariableTypedNodes();
@@ -549,8 +595,8 @@ public final class EventGraphHostGameTest {
         return blueprint;
     }
 
-    private static NodeModel set(CustomGraphModelImpl event, NodeModel after, String port, String variable, float x,
-                                 float y) {
+    private static NodeModel set(
+            CustomGraphModelImpl event, NodeModel after, String port, String variable, float x, float y) {
         NodeModel set = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(x, y));
         setOption(set, "var", variable);
         setInputConstant(set, "value", 1f);

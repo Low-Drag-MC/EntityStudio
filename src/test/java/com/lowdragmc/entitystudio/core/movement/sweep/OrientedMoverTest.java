@@ -1,13 +1,13 @@
 package com.lowdragmc.entitystudio.core.movement.sweep;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>A turned body moved through the blocks</b> (doc 43, R9.4) — {@code Entity.move}'s answers, against
@@ -22,17 +22,21 @@ class OrientedMoverTest {
 
     private static final double EPS = 1e-6;
     /** Every up a block world can be turned to without leaving the grid. */
-    private static final Vector3f[] UPS = {new Vector3f(0, 1, 0), new Vector3f(1, 0, 0), new Vector3f(-1, 0, 0),
-            new Vector3f(0, 0, 1), new Vector3f(0, 0, -1), new Vector3f(0, -1, 0)};
+    private static final Vector3f[] UPS = {
+        new Vector3f(0, 1, 0),
+        new Vector3f(1, 0, 0),
+        new Vector3f(-1, 0, 0),
+        new Vector3f(0, 0, 1),
+        new Vector3f(0, 0, -1),
+        new Vector3f(0, -1, 0)
+    };
 
     /** A world written standing up, and what moving through it says. */
-    private record Case(double[][] boxes, double dx, double dy, double dz, double step, boolean onGround) {
-    }
+    private record Case(double[][] boxes, double dx, double dy, double dz, double step, boolean onGround) {}
 
     /** The answer, in the world's-up frame the case was written in. */
-    private record Answer(double mx, double my, double mz, boolean horizontal, boolean vertical,
-                          boolean onGround, boolean stepped) {
-    }
+    private record Answer(
+            double mx, double my, double mz, boolean horizontal, boolean vertical, boolean onGround, boolean stepped) {}
 
     /** Runs {@code c} with the whole world turned so that up is {@code up}, and turns the answer back. */
     private static Answer run(Case c, Vector3f up) {
@@ -44,8 +48,14 @@ class OrientedMoverTest {
         OrientedMover.Result result = new OrientedMover.Result();
         OrientedMover.move(box, world, d[0], d[1], d[2], c.step, c.onGround, result);
         double[] back = turnBack(r, result.mx, result.my, result.mz);
-        return new Answer(back[0], back[1], back[2], result.horizontalCollision, result.verticalCollision,
-                result.onGround, result.steppedUp);
+        return new Answer(
+                back[0],
+                back[1],
+                back[2],
+                result.horizontalCollision,
+                result.verticalCollision,
+                result.onGround,
+                result.steppedUp);
     }
 
     /** The blocks of a world written standing up, turned by {@code r}. */
@@ -54,8 +64,13 @@ class OrientedMoverTest {
         for (double[] b : boxes) {
             double[] lo = turn(r, b[0], b[1], b[2]);
             double[] hi = turn(r, b[3], b[4], b[5]);
-            world.add(Math.min(lo[0], hi[0]), Math.min(lo[1], hi[1]), Math.min(lo[2], hi[2]),
-                    Math.max(lo[0], hi[0]), Math.max(lo[1], hi[1]), Math.max(lo[2], hi[2]));
+            world.add(
+                    Math.min(lo[0], hi[0]),
+                    Math.min(lo[1], hi[1]),
+                    Math.min(lo[2], hi[2]),
+                    Math.max(lo[0], hi[0]),
+                    Math.max(lo[1], hi[1]),
+                    Math.max(lo[2], hi[2]));
         }
         return world;
     }
@@ -65,7 +80,8 @@ class OrientedMoverTest {
         Quaternionf frame = MovementUtils.worldToGravity(up, new Quaternionf());
         int[][] r = new int[3][3];
         for (int column = 0; column < 3; column++) {
-            Vector3f axis = frame.transform(new Vector3f(column == 0 ? 1 : 0, column == 1 ? 1 : 0, column == 2 ? 1 : 0));
+            Vector3f axis =
+                    frame.transform(new Vector3f(column == 0 ? 1 : 0, column == 1 ? 1 : 0, column == 2 ? 1 : 0));
             r[0][column] = Math.round(axis.x);
             r[1][column] = Math.round(axis.y);
             r[2][column] = Math.round(axis.z);
@@ -74,15 +90,19 @@ class OrientedMoverTest {
     }
 
     private static double[] turn(int[][] r, double x, double y, double z) {
-        return new double[]{r[0][0] * x + r[0][1] * y + r[0][2] * z,
-                r[1][0] * x + r[1][1] * y + r[1][2] * z,
-                r[2][0] * x + r[2][1] * y + r[2][2] * z};
+        return new double[] {
+            r[0][0] * x + r[0][1] * y + r[0][2] * z,
+            r[1][0] * x + r[1][1] * y + r[1][2] * z,
+            r[2][0] * x + r[2][1] * y + r[2][2] * z
+        };
     }
 
     private static double[] turnBack(int[][] r, double x, double y, double z) {
-        return new double[]{r[0][0] * x + r[1][0] * y + r[2][0] * z,
-                r[0][1] * x + r[1][1] * y + r[2][1] * z,
-                r[0][2] * x + r[1][2] * y + r[2][2] * z};
+        return new double[] {
+            r[0][0] * x + r[1][0] * y + r[2][0] * z,
+            r[0][1] * x + r[1][1] * y + r[2][1] * z,
+            r[0][2] * x + r[1][2] * y + r[2][2] * z
+        };
     }
 
     /** The case in every frame, each answer checked by {@code check}. */
@@ -98,7 +118,7 @@ class OrientedMoverTest {
     /** ⭐ Walking along the floor, pressing into it as the walking mode does: all of it made, and on the ground. */
     @Test
     void walkingAlongTheFloor() {
-        everyWayUp(new Case(new double[][]{FLOOR}, 0.2, -0.005, 0.1, 0.6, true), (up, a) -> {
+        everyWayUp(new Case(new double[][] {FLOOR}, 0.2, -0.005, 0.1, 0.6, true), (up, a) -> {
             assertEquals(0.2, a.mx, EPS, up);
             assertEquals(0.1, a.mz, EPS, up);
             assertEquals(0.0, a.my, EPS, up + ": stays on the floor");
@@ -124,7 +144,7 @@ class OrientedMoverTest {
         for (Vector3f up : UPS) {
             String at = "up " + up;
             int[][] r = rotation(up);
-            BoxList world = world(r, new double[][]{FLOOR});
+            BoxList world = world(r, new double[][] {FLOOR});
             Quaternionf frame = MovementUtils.worldToGravity(up, new Quaternionf());
             double[] air = turn(r, 0, 0.5, 0);
             OrientedBox box = new OrientedBox().standing(air[0], air[1], air[2], frame, 0.3, 0.9);
@@ -150,7 +170,7 @@ class OrientedMoverTest {
     @Test
     void walkingIntoAWall() {
         double[] wall = {1.0, 0, -8, 2, 3, 8};
-        everyWayUp(new Case(new double[][]{FLOOR, wall}, 1.0, -0.005, 0, 0.6, true), (up, a) -> {
+        everyWayUp(new Case(new double[][] {FLOOR, wall}, 1.0, -0.005, 0, 0.6, true), (up, a) -> {
             assertEquals(0.7, a.mx, EPS, up + ": stopped with its side on the wall");
             assertTrue(a.horizontal, up);
             assertTrue(a.onGround, up);
@@ -207,7 +227,8 @@ class OrientedMoverTest {
     @Test
     void aStepAsksWhatStoppedTheMoveNotTheFloor() {
         double[] step = {0.5, 0, -8, 3, 0.5, 8};
-        assertTrue(moveThrough(new BodyBox(FLOOR, false), 0.4, step).steppedUp,
+        assertTrue(
+                moveThrough(new BodyBox(FLOOR, false), 0.4, step).steppedUp,
                 "on a floor that may not be stepped onto: a block step climbed");
         double[] wall = {0.5, 0, -8, 0.6, 0.5, 8};
         double[] behind = {0.6, 0, -8, 3, 0.5, 8};
@@ -235,7 +256,7 @@ class OrientedMoverTest {
     @Test
     void steppingUpAHalfBlock() {
         double[] step = {0.5, 0, -8, 3, 0.5, 8};
-        everyWayUp(new Case(new double[][]{FLOOR, step}, 0.4, -0.005, 0, 0.6, true), (up, a) -> {
+        everyWayUp(new Case(new double[][] {FLOOR, step}, 0.4, -0.005, 0, 0.6, true), (up, a) -> {
             assertTrue(a.stepped, up);
             assertEquals(0.5, a.my, EPS, up + ": on top of it");
             assertEquals(0.4, a.mx, EPS, up + ": and the whole way across");
@@ -248,7 +269,7 @@ class OrientedMoverTest {
     @Test
     void aWholeBlockIsNoStep() {
         double[] block = {0.5, 0, -8, 3, 1.0, 8};
-        everyWayUp(new Case(new double[][]{FLOOR, block}, 0.4, -0.005, 0, 0.6, true), (up, a) -> {
+        everyWayUp(new Case(new double[][] {FLOOR, block}, 0.4, -0.005, 0, 0.6, true), (up, a) -> {
             assertFalse(a.stepped, up);
             assertEquals(0.2, a.mx, EPS, up + ": up against it");
             assertTrue(a.horizontal, up);
@@ -258,16 +279,17 @@ class OrientedMoverTest {
     /** Not on the ground and not landing: no step, as vanilla — a ledge in mid-air stops the body. */
     @Test
     void noStepInTheAir() {
-        double[] ledge = {0.5, -0.25, -8, 3, 0.25, 8};   // a quarter of a block over the feet, no floor
-        everyWayUp(new Case(new double[][]{ledge}, 0.4, 0.0, 0, 0.6, false), (up, a) -> {
+        double[] ledge = {0.5, -0.25, -8, 3, 0.25, 8}; // a quarter of a block over the feet, no floor
+        everyWayUp(new Case(new double[][] {ledge}, 0.4, 0.0, 0, 0.6, false), (up, a) -> {
             assertFalse(a.stepped, up);
             assertEquals(0.2, a.mx, EPS, up + ": up against it");
             assertTrue(a.horizontal, up);
         });
         // and a ledge level with the feet is no obstacle at all: touching is not overlapping
         double[] level = {0.5, -0.5, -8, 3, 0.0, 8};
-        everyWayUp(new Case(new double[][]{level}, 0.4, 0.0, 0, 0.6, false), (up, a) ->
-                assertEquals(0.4, a.mx, EPS, up + ": over it"));
+        everyWayUp(
+                new Case(new double[][] {level}, 0.4, 0.0, 0, 0.6, false),
+                (up, a) -> assertEquals(0.4, a.mx, EPS, up + ": over it"));
     }
 
     /**
@@ -294,8 +316,8 @@ class OrientedMoverTest {
     /** Off a ledge: nothing presses back, so not on the ground. */
     @Test
     void walkingOffALedge() {
-        double[] ledge = {-8, -1, -8, -0.5, 0, 8};   // ends half a block behind the body's back
-        everyWayUp(new Case(new double[][]{ledge}, 0.2, -0.005, 0, 0.6, true), (up, a) -> {
+        double[] ledge = {-8, -1, -8, -0.5, 0, 8}; // ends half a block behind the body's back
+        everyWayUp(new Case(new double[][] {ledge}, 0.2, -0.005, 0, 0.6, true), (up, a) -> {
             assertFalse(a.onGround, up);
             assertFalse(a.vertical, up);
             assertEquals(-0.005, a.my, EPS, up + ": the press went into the air");
@@ -306,7 +328,7 @@ class OrientedMoverTest {
     @Test
     void landing() {
         double[] floor = {-8, -2, -8, 8, -0.5, 8};
-        everyWayUp(new Case(new double[][]{floor}, 0.1, -1.0, 0, 0.6, false), (up, a) -> {
+        everyWayUp(new Case(new double[][] {floor}, 0.1, -1.0, 0, 0.6, false), (up, a) -> {
             assertEquals(-0.5, a.my, EPS, up + ": down to it");
             assertEquals(0.1, a.mx, EPS, up + ": and across, sliding along it");
             assertTrue(a.onGround, up);
@@ -317,7 +339,7 @@ class OrientedMoverTest {
     @Test
     void aCeiling() {
         double[] ceiling = {-8, 2.0, -8, 8, 3, 8};
-        everyWayUp(new Case(new double[][]{FLOOR, ceiling}, 0, 0.5, 0, 0.6, true), (up, a) -> {
+        everyWayUp(new Case(new double[][] {FLOOR, ceiling}, 0, 0.5, 0, 0.6, true), (up, a) -> {
             assertEquals(0.2, a.my, EPS, up + ": up until the head touches");
             assertTrue(a.vertical, up);
             assertFalse(a.onGround, up);
@@ -328,7 +350,7 @@ class OrientedMoverTest {
     @Test
     void slidingAlongAWall() {
         double[] wall = {0.5, 0, -8, 2, 3, 8};
-        everyWayUp(new Case(new double[][]{FLOOR, wall}, 0.4, -0.005, 0.4, 0.6, true), (up, a) -> {
+        everyWayUp(new Case(new double[][] {FLOOR, wall}, 0.4, -0.005, 0.4, 0.6, true), (up, a) -> {
             assertEquals(0.2, a.mx, EPS, up + ": up to the wall");
             assertEquals(0.4, a.mz, EPS, up + ": and all of the part along it");
             assertTrue(a.horizontal, up);
@@ -344,7 +366,7 @@ class OrientedMoverTest {
     @Test
     void startingInTheFloor() {
         double[] floor = {-8, -1, -8, 8, 0.1, 8};
-        everyWayUp(new Case(new double[][]{floor}, 0.2, -0.005, 0, 0.6, true), (up, a) -> {
+        everyWayUp(new Case(new double[][] {floor}, 0.2, -0.005, 0, 0.6, true), (up, a) -> {
             assertTrue(a.my > 0.099, up + ": out of the floor: " + a.my);
             assertEquals(0.2, a.mx, 1e-4, up + ": and on with the move");
         });

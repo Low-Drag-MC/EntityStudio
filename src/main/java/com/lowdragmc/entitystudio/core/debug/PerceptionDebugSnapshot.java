@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.core.debug;
 
 import io.netty.buffer.ByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
 
 /**
  * <b>What the server's copy of an AI perception holds</b> (doc 50 §6) — perception is the server's alone and nothing of
@@ -21,9 +20,18 @@ import java.util.List;
  * @param levelSenses    each sense its level has made, as the sense describes itself — Unreal's PerceptionSystem
  *                       debugger category; at most {@link #MAX_LEVEL_SENSES}, each cut to {@link #MAX_LINE}
  */
-public record PerceptionDebugSnapshot(double eyeX, double eyeY, double eyeZ, float dirX, float dirY, float dirZ,
-                                      List<Sense> senses, List<Known> known, int levelListeners,
-                                      long levelTickNanos, List<String> levelSenses) {
+public record PerceptionDebugSnapshot(
+        double eyeX,
+        double eyeY,
+        double eyeZ,
+        float dirX,
+        float dirY,
+        float dirZ,
+        List<Sense> senses,
+        List<Known> known,
+        int levelListeners,
+        long levelTickNanos,
+        List<String> levelSenses) {
 
     /** How many bodies a reading carries at most. */
     public static final int MAX_KNOWN = 16;
@@ -40,20 +48,25 @@ public record PerceptionDebugSnapshot(double eyeX, double eyeY, double eyeZ, flo
      * @param halfAngle  sight's half angle, degrees
      * @param color      what the debugger draws it in, ARGB
      */
-    public record Sense(String id, boolean enabled, float radius, float loseRadius, float halfAngle, int color) {
-    }
+    public record Sense(String id, boolean enabled, float radius, float loseRadius, float halfAngle, int color) {}
 
     /** One body it knows, and the last stimulus of each sense that perceived it. */
-    public record Known(int entityId, String name, boolean hostile, boolean friendly, List<Stimulus> stimuli) {
-    }
+    public record Known(int entityId, String name, boolean hostile, boolean friendly, List<Stimulus> stimuli) {}
 
     /** One stimulus: its sense, whether it is perceived now, how old, how strong, and where. */
-    public record Stimulus(String sense, boolean sensed, boolean expired, float age, float strength, double x,
-                           double y, double z, int color) {
-    }
+    public record Stimulus(
+            String sense,
+            boolean sensed,
+            boolean expired,
+            float age,
+            float strength,
+            double x,
+            double y,
+            double z,
+            int color) {}
 
-    public static final StreamCodec<ByteBuf, PerceptionDebugSnapshot> STREAM_CODEC = StreamCodec.of(
-            PerceptionDebugSnapshot::write, PerceptionDebugSnapshot::read);
+    public static final StreamCodec<ByteBuf, PerceptionDebugSnapshot> STREAM_CODEC =
+            StreamCodec.of(PerceptionDebugSnapshot::write, PerceptionDebugSnapshot::read);
 
     private static void write(ByteBuf buf, PerceptionDebugSnapshot snapshot) {
         buf.writeDouble(snapshot.eyeX).writeDouble(snapshot.eyeY).writeDouble(snapshot.eyeZ);
@@ -85,7 +98,8 @@ public record PerceptionDebugSnapshot(double eyeX, double eyeY, double eyeZ, flo
         ByteBufCodecs.VAR_INT.encode(buf, lines);
         for (int i = 0; i < lines; i++) {
             String line = snapshot.levelSenses.get(i);
-            ByteBufCodecs.stringUtf8(MAX_LINE).encode(buf, line.length() > MAX_LINE ? line.substring(0, MAX_LINE) : line);
+            ByteBufCodecs.stringUtf8(MAX_LINE)
+                    .encode(buf, line.length() > MAX_LINE ? line.substring(0, MAX_LINE) : line);
         }
     }
 
@@ -99,8 +113,13 @@ public record PerceptionDebugSnapshot(double eyeX, double eyeY, double eyeZ, flo
         int senseCount = ByteBufCodecs.VAR_INT.decode(buf);
         List<Sense> senses = new ArrayList<>(senseCount);
         for (int i = 0; i < senseCount; i++) {
-            senses.add(new Sense(ByteBufCodecs.STRING_UTF8.decode(buf), buf.readBoolean(), buf.readFloat(),
-                    buf.readFloat(), buf.readFloat(), buf.readInt()));
+            senses.add(new Sense(
+                    ByteBufCodecs.STRING_UTF8.decode(buf),
+                    buf.readBoolean(),
+                    buf.readFloat(),
+                    buf.readFloat(),
+                    buf.readFloat(),
+                    buf.readInt()));
         }
         int knownCount = ByteBufCodecs.VAR_INT.decode(buf);
         List<Known> known = new ArrayList<>(knownCount);
@@ -112,8 +131,15 @@ public record PerceptionDebugSnapshot(double eyeX, double eyeY, double eyeZ, flo
             int stimulusCount = ByteBufCodecs.VAR_INT.decode(buf);
             List<Stimulus> stimuli = new ArrayList<>(stimulusCount);
             for (int j = 0; j < stimulusCount; j++) {
-                stimuli.add(new Stimulus(ByteBufCodecs.STRING_UTF8.decode(buf), buf.readBoolean(), buf.readBoolean(),
-                        buf.readFloat(), buf.readFloat(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
+                stimuli.add(new Stimulus(
+                        ByteBufCodecs.STRING_UTF8.decode(buf),
+                        buf.readBoolean(),
+                        buf.readBoolean(),
+                        buf.readFloat(),
+                        buf.readFloat(),
+                        buf.readDouble(),
+                        buf.readDouble(),
+                        buf.readDouble(),
                         buf.readInt()));
             }
             known.add(new Known(entityId, name, hostile, friendly, stimuli));
@@ -125,7 +151,7 @@ public record PerceptionDebugSnapshot(double eyeX, double eyeY, double eyeZ, flo
         for (int i = 0; i < lines; i++) {
             levelSenses.add(ByteBufCodecs.stringUtf8(MAX_LINE).decode(buf));
         }
-        return new PerceptionDebugSnapshot(eyeX, eyeY, eyeZ, dirX, dirY, dirZ, senses, known, levelListeners,
-                levelTickNanos, levelSenses);
+        return new PerceptionDebugSnapshot(
+                eyeX, eyeY, eyeZ, dirX, dirY, dirZ, senses, known, levelListeners, levelTickNanos, levelSenses);
     }
 }

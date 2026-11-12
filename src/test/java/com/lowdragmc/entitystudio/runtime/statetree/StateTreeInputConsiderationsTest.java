@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.statetree;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.curve.RichCurveExtrapolation;
 import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
 import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
@@ -7,9 +13,11 @@ import com.lowdragmc.entitystudio.core.statetree.StateTree;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.Constant;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.EnumInput;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.FloatInput;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCompiler;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCompilerLog;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeConsiderationBase;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeDelayTask;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorBindings;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
@@ -20,26 +28,17 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeFloatInterval;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeInstanceData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchema;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeDelayTask;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.FloatInput;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.function.Consumer;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>Unreal's Float Input and Enum Input considerations</b> ({@code StateTreeCommonConsiderations.cpp}), scored in a tree that
@@ -62,8 +61,7 @@ class StateTreeInputConsiderationsTest {
     }
 
     /** A schema of nothing but the defaults, with a name a file can carry. */
-    public static class Schema extends StateTreeSchema {
-    }
+    public static class Schema extends StateTreeSchema {}
 
     @BeforeAll
     static void setUp() {
@@ -76,9 +74,8 @@ class StateTreeInputConsiderationsTest {
      * Root ⟨param In⟩, picking the child of highest utility → Scored ⟨the consideration, its Input bound to In through the
      * editor⟩, Rival ⟨Constant {@code rival}⟩.
      */
-    private static <N extends StateTreeConsiderationBase> StateTreeEditorData scoring(N consideration, Class<?> inType,
-                                                                                     Object in, float rival,
-                                                                                     Consumer<StateTreeEditorNode<N>> setUp) {
+    private static <N extends StateTreeConsiderationBase> StateTreeEditorData scoring(
+            N consideration, Class<?> inType, Object in, float rival, Consumer<StateTreeEditorNode<N>> setUp) {
         StateTreeEditorData data = new StateTreeEditorData();
         data.schema = new Schema();
         data.rootParameters.add("In", inType);
@@ -88,7 +85,9 @@ class StateTreeInputConsiderationsTest {
         StateTreeEditorState scored = root.addChildState("Scored");
         scored.addTask(new StateTreeDelayTask());
         StateTreeEditorNode<N> node = scored.addConsideration(consideration);
-        StateTreeEditorBindings.bind(data, PropertyBindingPath.parse(data.rootParametersId, "In"),
+        StateTreeEditorBindings.bind(
+                data,
+                PropertyBindingPath.parse(data.rootParametersId, "In"),
                 PropertyBindingPath.parse(node.id, "input"));
         setUp.accept(node);
         StateTreeEditorState other = root.addChildState("Rival");
@@ -105,7 +104,8 @@ class StateTreeInputConsiderationsTest {
     }
 
     private static String picked(StateTree tree) {
-        StateTreeExecutionContext context = new StateTreeExecutionContext(new Object(), tree, new StateTreeInstanceData());
+        StateTreeExecutionContext context =
+                new StateTreeExecutionContext(new Object(), tree, new StateTreeInstanceData());
         context.start();
         List<String> active = context.getActiveStateNames();
         context.stop();
@@ -113,14 +113,18 @@ class StateTreeInputConsiderationsTest {
     }
 
     /** That the consideration scores exactly {@code expected}: it beats {@code expected}, and loses to the next float up. */
-    private static <N extends StateTreeConsiderationBase> void assertScore(float expected, N consideration, Class<?> inType,
-                                                                           Object in, Consumer<StateTreeEditorNode<N>> setUp) {
-        assertEquals("Scored", picked(compile(scoring(consideration, inType, in, expected, setUp))),
+    private static <N extends StateTreeConsiderationBase> void assertScore(
+            float expected, N consideration, Class<?> inType, Object in, Consumer<StateTreeEditorNode<N>> setUp) {
+        assertEquals(
+                "Scored",
+                picked(compile(scoring(consideration, inType, in, expected, setUp))),
                 "scores at least " + expected);
         if (expected < 1.0f) {
             // a fresh node: a tree compiles a copy, but the editor's node is the one the binding hook changed
             N again = newLike(consideration);
-            assertEquals("Rival", picked(compile(scoring(again, inType, in, Math.nextUp(expected), setUp))),
+            assertEquals(
+                    "Rival",
+                    picked(compile(scoring(again, inType, in, Math.nextUp(expected), setUp))),
                     "scores less than " + Math.nextUp(expected));
         }
     }
@@ -138,43 +142,36 @@ class StateTreeInputConsiderationsTest {
         assertScore(expected, new FloatInput(), float.class, in, node -> setUp.accept(node.getNode()));
     }
 
-    private static void floatScore(float expected, float in, StateTreeFloatInterval interval,
-                                   Consumer<FloatInput> setUp) {
+    private static void floatScore(
+            float expected, float in, StateTreeFloatInterval interval, Consumer<FloatInput> setUp) {
         assertScore(expected, new FloatInput(), float.class, in, node -> {
             node.<FloatInput.Data>getInstanceData().interval = interval;
             setUp.accept(node.getNode());
         });
     }
 
-    // ------------------------------------------------------------------------------------------------------ Float Input
+    // ------------------------------------------------------------------------------------------------------ Float
+    // Input
 
     /** No keys: the input placed in its range is the score, clamped to it. */
     @Test
     void anEmptyCurveScoresTheInputPlacedInItsRange() {
-        floatScore(0.3f, 0.3f, curve -> {
-        });
-        floatScore(1.0f, 1.5f, curve -> {
-        });
-        floatScore(0.0f, -2.0f, curve -> {
-        });
+        floatScore(0.3f, 0.3f, curve -> {});
+        floatScore(1.0f, 1.5f, curve -> {});
+        floatScore(0.0f, -2.0f, curve -> {});
         // (15 - 10) / (20 - 10)
-        floatScore(0.5f, 15.0f, new StateTreeFloatInterval(10.0f, 20.0f), curve -> {
-        });
+        floatScore(0.5f, 15.0f, new StateTreeFloatInterval(10.0f, 20.0f), curve -> {});
     }
 
     /** Unreal's {@code GetRangePct}: bounds about the same give 1 at or past them, 0 before; a range not valid gives 0. */
     @Test
     void aRangeWithNoWidthIsAStepAndAnInvalidOneScoresNothing() {
-        floatScore(1.0f, 5.0f, new StateTreeFloatInterval(5.0f, 5.0f), curve -> {
-        });
-        floatScore(0.0f, 4.9f, new StateTreeFloatInterval(5.0f, 5.0f), curve -> {
-        });
+        floatScore(1.0f, 5.0f, new StateTreeFloatInterval(5.0f, 5.0f), curve -> {});
+        floatScore(0.0f, 4.9f, new StateTreeFloatInterval(5.0f, 5.0f), curve -> {});
         // 5e-9 apart is about the same: halfway is before the upper bound, not 0.5
-        floatScore(0.0f, 2.5e-9f, new StateTreeFloatInterval(0.0f, 5.0e-9f), curve -> {
-        });
+        floatScore(0.0f, 2.5e-9f, new StateTreeFloatInterval(0.0f, 5.0e-9f), curve -> {});
         // not valid: halfway from 2 down to 1 is 0, not 0.5
-        floatScore(0.0f, 1.5f, new StateTreeFloatInterval(2.0f, 1.0f), curve -> {
-        });
+        floatScore(0.0f, 1.5f, new StateTreeFloatInterval(2.0f, 1.0f), curve -> {});
     }
 
     /**
@@ -196,8 +193,7 @@ class StateTreeInputConsiderationsTest {
     /** Not a number placed in the range is not a number, which Unreal's clamp makes 1. */
     @Test
     void notANumberScoresOne() {
-        floatScore(1.0f, Float.NaN, curve -> {
-        });
+        floatScore(1.0f, Float.NaN, curve -> {});
     }
 
     /** The placed input is read through the curve: (0, 1) to (1, 0) turns 0.25 into 0.75. */
@@ -230,11 +226,14 @@ class StateTreeInputConsiderationsTest {
      */
     @Test
     void theCurveGoesWithTheSavedTree() {
-        StateTreeEditorData data = scoring(new FloatInput(), float.class, 0.3f, 0.5f,
-                node -> node.getNode().responseCurve.curveInfo.addKey(0.0f, 0.9f));
+        StateTreeEditorData data = scoring(new FloatInput(), float.class, 0.3f, 0.5f, node -> node.getNode()
+                .responseCurve
+                .curveInfo
+                .addKey(0.0f, 0.9f));
         CompoundTag asset = StateTreeCodec.write(data);
         ESAssets assets = ESAssets.builder()
-                .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> TREE.equals(ref) ? asset : null)).build();
+                .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> TREE.equals(ref) ? asset : null))
+                .build();
         StateTree tree = assets.get(ESAssetKinds.COMPILED_STATE_TREE, TREE);
         assertNotNull(tree, "compiled in the library");
         assertEquals("Scored", picked(tree), "the curve's 0.9, not the input's 0.3");
@@ -262,22 +261,26 @@ class StateTreeInputConsiderationsTest {
     @Test
     void bindingTheInputKeepsTheScoresToItsEnum() {
         EnumInput input = new EnumInput();
-        StateTreeEditorData data = scoring(input, Stance.class, Stance.IDLE, 0.0f, node -> {
-        });
-        StateTreeEditorNode<?> node = data.subTrees.getFirst().children.getFirst().considerations.getFirst();
+        StateTreeEditorData data = scoring(input, Stance.class, Stance.IDLE, 0.0f, node -> {});
+        StateTreeEditorNode<?> node =
+                data.subTrees.getFirst().children.getFirst().considerations.getFirst();
         EnumInput.Data instance = node.getInstanceData();
         assertEquals(Stance.IDLE, instance.input.value, "the bound enum's first constant");
         assertEquals(Stance.class, input.enumValueScorePairs.enumType());
         input.enumValueScorePairs.data.add(StateTreeEnumValueScorePairs.Pair.of(Stance.GUARD, 0.5f));
 
         // bound again to the same enum: kept
-        StateTreeEditorBindings.bind(data, PropertyBindingPath.parse(data.rootParametersId, "In"),
+        StateTreeEditorBindings.bind(
+                data,
+                PropertyBindingPath.parse(data.rootParametersId, "In"),
                 PropertyBindingPath.parse(node.id, "input"));
         assertEquals(1, input.enumValueScorePairs.data.size(), "the same enum: the scores stay");
 
         // bound to another enum: the input starts at its first constant, the scores go
         data.rootParameters.add("Other", Weather.class);
-        StateTreeEditorBindings.bind(data, PropertyBindingPath.parse(data.rootParametersId, "Other"),
+        StateTreeEditorBindings.bind(
+                data,
+                PropertyBindingPath.parse(data.rootParametersId, "Other"),
                 PropertyBindingPath.parse(node.id, "input"));
         assertEquals(Weather.SUN, instance.input.value);
         assertEquals(Weather.class, input.enumValueScorePairs.enumType());
@@ -285,7 +288,10 @@ class StateTreeInputConsiderationsTest {
 
         // unbound: no enum, no scores
         input.enumValueScorePairs.data.add(input.enumValueScorePairs.newPair());
-        assertEquals(Weather.SUN, input.enumValueScorePairs.data.getFirst().enumValue.value, "a new pair: the first constant");
+        assertEquals(
+                Weather.SUN,
+                input.enumValueScorePairs.data.getFirst().enumValue.value,
+                "a new pair: the first constant");
         StateTreeEditorBindings.unbind(data, PropertyBindingPath.parse(node.id, "input"));
         assertNull(instance.input.value);
         assertNull(input.enumValueScorePairs.enumType());
@@ -303,8 +309,9 @@ class StateTreeInputConsiderationsTest {
         assertNull(new StateTreeCompiler(log).compile(twice));
         assertTrue(log.toString().contains("Duplicate Enum Values found."), log.toString());
 
-        StateTreeEditorData other = scoring(new EnumInput(), Stance.class, Stance.IDLE, 0.0f,
-                node -> node.getNode().enumValueScorePairs.initialize(Weather.class));
+        StateTreeEditorData other = scoring(new EnumInput(), Stance.class, Stance.IDLE, 0.0f, node -> node.getNode()
+                .enumValueScorePairs
+                .initialize(Weather.class));
         log = new StateTreeCompilerLog();
         assertNull(new StateTreeCompiler(log).compile(other));
         assertTrue(log.toString().contains("another enum"), log.toString());
@@ -331,11 +338,21 @@ class StateTreeInputConsiderationsTest {
             node.getNode().enumValueScorePairs.data.add(StateTreeEnumValueScorePairs.Pair.of(Stance.IDLE, 0.2f));
         });
         StateTreeEditorData read = StateTreeCodec.read(StateTreeCodec.write(data));
-        EnumInput input = (EnumInput) read.subTrees.getFirst().children.getFirst().considerations.getFirst().getNode();
+        EnumInput input = (EnumInput) read.subTrees
+                .getFirst()
+                .children
+                .getFirst()
+                .considerations
+                .getFirst()
+                .getNode();
         assertEquals(Stance.class, input.enumValueScorePairs.enumType());
         assertEquals(2, input.enumValueScorePairs.data.size());
-        assertTrue(input.enumValueScorePairs.data.get(0).isSame(StateTreeEnumValueScorePairs.Pair.of(Stance.ATTACK, 0.9f)));
-        assertTrue(input.enumValueScorePairs.data.get(1).isSame(StateTreeEnumValueScorePairs.Pair.of(Stance.IDLE, 0.2f)));
+        assertTrue(input.enumValueScorePairs
+                .data
+                .get(0)
+                .isSame(StateTreeEnumValueScorePairs.Pair.of(Stance.ATTACK, 0.9f)));
+        assertTrue(
+                input.enumValueScorePairs.data.get(1).isSame(StateTreeEnumValueScorePairs.Pair.of(Stance.IDLE, 0.2f)));
     }
 
     /** A Float Input's curve goes through a save: its keys and extrapolation. */
@@ -348,9 +365,20 @@ class StateTreeInputConsiderationsTest {
             curve.postInfinityExtrap = RichCurveExtrapolation.CYCLE;
         });
         StateTreeEditorData read = StateTreeCodec.read(StateTreeCodec.write(data));
-        FloatInput input = (FloatInput) read.subTrees.getFirst().children
-                .getFirst().considerations.getFirst().getNode();
-        FloatInput saved = (FloatInput) data.subTrees.getFirst().children.getFirst().considerations.getFirst().getNode();
+        FloatInput input = (FloatInput) read.subTrees
+                .getFirst()
+                .children
+                .getFirst()
+                .considerations
+                .getFirst()
+                .getNode();
+        FloatInput saved = (FloatInput) data.subTrees
+                .getFirst()
+                .children
+                .getFirst()
+                .considerations
+                .getFirst()
+                .getNode();
         assertEquals(saved.responseCurve.curveInfo, input.responseCurve.curveInfo, "field for field");
         assertEquals(RichCurveExtrapolation.CYCLE, input.responseCurve.curveInfo.postInfinityExtrap);
     }

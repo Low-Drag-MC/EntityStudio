@@ -11,13 +11,12 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.ReadoutConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
+import java.util.List;
+import java.util.Locale;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.List;
-import java.util.Locale;
 
 /**
  * <b>Observe Bone</b> — Unreal's node of the same name: reads one bone out of the pose at the point
@@ -67,8 +66,7 @@ public class ObserveBoneEditorNode extends SkeletalControlEditorNode {
 
     @Override
     protected void defineOwnOptions(IOptionDefinitionContext context) {
-        alphaRows.boneOption(context, "bone", "es.node.option.bone_to_observe",
-                "es.observe_bone.bone_to_observe.tips");
+        alphaRows.boneOption(context, "bone", "es.node.option.bone_to_observe", "es.observe_bone.bone_to_observe.tips");
         for (String field : SETTINGS_FIELDS) {
             rows.defineOptions(context, field);
         }
@@ -76,7 +74,10 @@ public class ObserveBoneEditorNode extends SkeletalControlEditorNode {
 
     @Override
     protected void defineOwnCategories(IOptionDefinitionContext context) {
-        rows.category(context, "skeletalControlCategory", SKELETAL_CONTROL_CATEGORY,
+        rows.category(
+                context,
+                "skeletalControlCategory",
+                SKELETAL_CONTROL_CATEGORY,
                 () -> rows.group(SKELETAL_CONTROL_CATEGORY, false, SETTINGS_FIELDS));
         rows.category(context, "observedCategory", OBSERVED_CATEGORY, this::observedRows);
     }

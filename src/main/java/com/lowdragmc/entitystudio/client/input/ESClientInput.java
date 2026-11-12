@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.input;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.input.MappingContexts;
@@ -8,6 +9,10 @@ import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
 import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -16,16 +21,10 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 
 /**
  * <b>The one thing that drives input on the client — three hooks, and only one of them is input.</b>
@@ -68,13 +67,13 @@ public final class ESClientInput {
 
     /** Reused: this runs every tick and the list is almost always empty or of length one. */
     private static final List<InputContextComponent> SCRATCH = new ArrayList<>();
+
     private static final Map<String, Integer> WANTED = new HashMap<>();
 
     /** What the reconciler pushed last tick, so it can pop exactly what it pushed. */
     private static final Map<String, Integer> HELD = new HashMap<>();
 
-    private ESClientInput() {
-    }
+    private ESClientInput() {}
 
     /**
      * Installs this side's answer to "what is that action worth".
@@ -141,7 +140,8 @@ public final class ESClientInput {
      * the option says otherwise.
      */
     private static void measureView() {
-        ESInputRuntime.get().perspective(perspectiveOf(Minecraft.getInstance().options.getCameraType()));
+        ESInputRuntime.get()
+                .perspective(perspectiveOf(Minecraft.getInstance().options.getCameraType()));
     }
 
     /** Vanilla's three states, as the input layer's three — package-private so a test can check it. */

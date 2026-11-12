@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * Creative flight, against the speeds a creative player already has in their hands.
@@ -43,8 +43,7 @@ class FlyingModeTest {
     void aFlyingBodyHoldsItsHeight() {
         MoveState state = flyingIn();
 
-        Vector3f moved = Worlds.run(state, new MoveInput(), flying(), Worlds.characterTable(),
-                Worlds.NOWHERE, 100);
+        Vector3f moved = Worlds.run(state, new MoveInput(), flying(), Worlds.characterTable(), Worlds.NOWHERE, 100);
 
         assertEquals(0f, moved.y, 0.05f, "five seconds of hovering should go nowhere, got " + moved.y);
     }
@@ -74,12 +73,17 @@ class FlyingModeTest {
     @Test
     void jumpAndDescendAreUpAndDown() {
         MoveState up = flyingIn();
-        Worlds.run(up, new MoveInput().set(MoveFlags.JUMP, true), flying(),
-                Worlds.characterTable(), Worlds.NOWHERE, 60);
+        Worlds.run(
+                up, new MoveInput().set(MoveFlags.JUMP, true), flying(), Worlds.characterTable(), Worlds.NOWHERE, 60);
 
         MoveState down = flyingIn();
-        Worlds.run(down, new MoveInput().set(MoveFlags.DESCEND, true), flying(),
-                Worlds.characterTable(), Worlds.NOWHERE, 60);
+        Worlds.run(
+                down,
+                new MoveInput().set(MoveFlags.DESCEND, true),
+                flying(),
+                Worlds.characterTable(),
+                Worlds.NOWHERE,
+                60);
 
         assertEquals(7.5f, up.velocity.y, 0.1f);
         assertEquals(-7.5f, down.velocity.y, 0.1f);
@@ -94,13 +98,11 @@ class FlyingModeTest {
     @Test
     void losingThePermissionHandsBackToTheRightMode() {
         MoveState airborne = flyingIn();
-        Worlds.run(airborne, new MoveInput(), new MoveEnv(), Worlds.characterTable(),
-                Worlds.NOWHERE, 1);
+        Worlds.run(airborne, new MoveInput(), new MoveEnv(), Worlds.characterTable(), Worlds.NOWHERE, 1);
         assertEquals(MovementModes.FALLING, airborne.modeId);
 
         MoveState resting = flyingIn();
-        Worlds.run(resting, new MoveInput(), new MoveEnv(), Worlds.characterTable(),
-                Worlds.FLOOR, 1);
+        Worlds.run(resting, new MoveInput(), new MoveEnv(), Worlds.characterTable(), Worlds.FLOOR, 1);
         assertEquals(MovementModes.WALKING, resting.modeId);
     }
 
@@ -113,8 +115,7 @@ class FlyingModeTest {
      */
     @Test
     void flightClearsTheFallAccumulator() {
-        assertTrue(Worlds.characterTable().get(MovementModes.FLYING)
-                .clearsFallDistance(new MoveState()));
+        assertTrue(Worlds.characterTable().get(MovementModes.FLYING).clearsFallDistance(new MoveState()));
     }
 
     /** Taking off ends the time spent falling — nothing counts a fall through a flight. */
@@ -122,7 +123,7 @@ class FlyingModeTest {
     void takingOffEndsTheTimeSpentFalling() {
         MoveState state = Worlds.in(MovementModes.FALLING);
         state.block(CharacterMoveBlock.TYPE).airTicks = 30;
-        state.block(CharacterMoveBlock.TYPE).flying = true;   // the toggle was flipped mid-air
+        state.block(CharacterMoveBlock.TYPE).flying = true; // the toggle was flipped mid-air
 
         Worlds.run(state, new MoveInput(), flying(), Worlds.characterTable(), Worlds.NOWHERE, 1);
 

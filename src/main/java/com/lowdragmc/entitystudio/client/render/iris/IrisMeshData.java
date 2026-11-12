@@ -7,15 +7,14 @@ import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
+import java.nio.ByteBuffer;
+import java.util.HashMap;
+import java.util.Map;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL32;
 import org.lwjgl.system.MemoryUtil;
-
-import java.nio.ByteBuffer;
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * One mesh, arranged so a shader pack's own entity program can draw it.
@@ -49,6 +48,7 @@ public final class IrisMeshData implements AutoCloseable {
 
     /** One vertex array per entity program this mesh has been drawn with — see {@link #bind}. */
     private final Map<Integer, Bound> bound = new HashMap<>();
+
     private boolean closed;
 
     /**
@@ -60,6 +60,7 @@ public final class IrisMeshData implements AutoCloseable {
      * happening every frame rather than once.
      */
     private static int rebuilds;
+
     private static int rebuildsLastFrame;
 
     /** Vertex arrays rebuilt in the frame that finished most recently; a steady non-zero is churn. */
@@ -155,8 +156,15 @@ public final class IrisMeshData implements AutoCloseable {
      * @param itemId         what the pack reads as the item being drawn ({@code currentRenderedItemId}) —
      *                       an armor piece's, as Iris sets around vanilla's; 0 for none
      */
-    public boolean draw(MeshSection section, int program, int geometrySource, int geometryVertex,
-                        int packedLight, int packedOverlay, int indexOverride, int itemId) {
+    public boolean draw(
+            MeshSection section,
+            int program,
+            int geometrySource,
+            int geometryVertex,
+            int packedLight,
+            int packedOverlay,
+            int indexOverride,
+            int itemId) {
         if (closed || section.indexCount() == 0) {
             return true;
         }
@@ -169,20 +177,30 @@ public final class IrisMeshData implements AutoCloseable {
         // be one array per entity in the world.
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, geometrySource);
         long base = (long) geometryVertex * MeshStreams.GEOMETRY_STRIDE;
-        pointer(locations.position, VertexFormatElement.POSITION,
-                base + MeshStreams.POSITION_OFFSET, MeshStreams.GEOMETRY_STRIDE);
-        pointer(locations.normal, VertexFormatElement.NORMAL,
-                base + MeshStreams.NORMAL_OFFSET, MeshStreams.GEOMETRY_STRIDE);
+        pointer(
+                locations.position,
+                VertexFormatElement.POSITION,
+                base + MeshStreams.POSITION_OFFSET,
+                MeshStreams.GEOMETRY_STRIDE);
+        pointer(
+                locations.normal,
+                VertexFormatElement.NORMAL,
+                base + MeshStreams.NORMAL_OFFSET,
+                MeshStreams.GEOMETRY_STRIDE);
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
 
-        GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER,
-                indexOverride >= 0 ? indexOverride : data.indexBuffer());
+        GlStateManager._glBindBuffer(
+                GL15.GL_ELEMENT_ARRAY_BUFFER, indexOverride >= 0 ? indexOverride : data.indexBuffer());
         constant(locations.uv1, packedOverlay & 0xFFFF, packedOverlay >> 16 & 0xFFFF, 0);
         constant(locations.uv2, packedLight & 0xFFFF, packedLight >> 16 & 0xFFFF, 0);
         // (entityId, blockEntityId, currentRenderedItemId) — Iris's EntityPatcher reads the three
         constant(locations.entityId, ENTITY_ID_NONE, 0, itemId);
-        GL32.glDrawElementsBaseVertex(GL15.GL_TRIANGLES, section.indexCount(),
-                GL15.GL_UNSIGNED_INT, section.indexByteOffset(), section.baseVertex());
+        GL32.glDrawElementsBaseVertex(
+                GL15.GL_TRIANGLES,
+                section.indexCount(),
+                GL15.GL_UNSIGNED_INT,
+                section.indexByteOffset(),
+                section.baseVertex());
         GlStateManager._glBindVertexArray(0);
         return true;
     }
@@ -217,15 +235,19 @@ public final class IrisMeshData implements AutoCloseable {
             // iris_Position rather than Position, NOTHING was bound, the draw still went out, every
             // counter said the path was taken, and the screen was empty. A pack whose entity program
             // has no position input cannot draw our geometry, and that has to say so.
-            IrisCompat.degrade("no_position_attribute", "the pack's entity program declares no "
-                    + "recognised position input, so our meshes cannot be fed to it");
+            IrisCompat.degrade(
+                    "no_position_attribute",
+                    "the pack's entity program declares no "
+                            + "recognised position input, so our meshes cannot be fed to it");
         }
         GlStateManager._glBindVertexArray(array);
 
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, data.staticBuffer());
-        pointer(locations.uv0, VertexFormatElement.UV0,
+        pointer(
+                locations.uv0, VertexFormatElement.UV0,
                 MeshStreams.UV0_OFFSET, MeshStreams.STATIC_STRIDE);
-        pointer(locations.color, VertexFormatElement.COLOR,
+        pointer(
+                locations.color, VertexFormatElement.COLOR,
                 MeshStreams.COLOR_OFFSET, MeshStreams.STATIC_STRIDE);
 
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, extraBuffer);
@@ -239,13 +261,13 @@ public final class IrisMeshData implements AutoCloseable {
         // a linked program — see IrisProgramAttributes.
         if (locations.midTex >= 0) {
             GlStateManager._enableVertexAttribArray(locations.midTex);
-            GL20.glVertexAttribPointer(locations.midTex, 2, GL20.GL_FLOAT, false,
-                    IrisExtraStream.STRIDE, IrisExtraStream.MID_TEX_OFFSET);
+            GL20.glVertexAttribPointer(
+                    locations.midTex, 2, GL20.GL_FLOAT, false, IrisExtraStream.STRIDE, IrisExtraStream.MID_TEX_OFFSET);
         }
         if (locations.tangent >= 0) {
             GlStateManager._enableVertexAttribArray(locations.tangent);
-            GL20.glVertexAttribPointer(locations.tangent, 4, GL20.GL_BYTE, false,
-                    IrisExtraStream.STRIDE, IrisExtraStream.TANGENT_OFFSET);
+            GL20.glVertexAttribPointer(
+                    locations.tangent, 4, GL20.GL_BYTE, false, IrisExtraStream.STRIDE, IrisExtraStream.TANGENT_OFFSET);
         }
 
         GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, data.indexBuffer());
@@ -255,8 +277,7 @@ public final class IrisMeshData implements AutoCloseable {
     }
 
     /** One described vertex array, and where that program put each attribute. */
-    private record Bound(int array, Locations locations) {
-    }
+    private record Bound(int array, Locations locations) {}
 
     /**
      * ⚠️ Vanilla's own {@code setupBufferState} for the four attributes we share with it. It is what

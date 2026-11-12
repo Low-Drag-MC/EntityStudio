@@ -38,10 +38,13 @@ public final class StartAbilityStateTask implements AbilityTask {
     private final AbilityActivation run;
     private final String stateName;
     private final boolean endCurrentState;
+
     @Nullable
     private Subscription endedListener;
+
     @Nullable
     private Subscription cancelledListener;
+
     private boolean wasEnded;
     private boolean wasInterrupted;
     private boolean gone;
@@ -61,9 +64,10 @@ public final class StartAbilityStateTask implements AbilityTask {
      * @return the task
      */
     @ScriptCallable
-    public static StartAbilityStateTask startAbilityState(@ScriptPin(hidden = true) AbilityActivation owningAbility,
-                                                          String stateName,
-                                                          @ScriptPin(defaultValue = "true") boolean endCurrentState) {
+    public static StartAbilityStateTask startAbilityState(
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            String stateName,
+            @ScriptPin(defaultValue = "true") boolean endCurrentState) {
         return new StartAbilityStateTask(owningAbility, stateName, endCurrentState);
     }
 

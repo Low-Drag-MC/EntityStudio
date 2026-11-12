@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * NBT form of a {@link GameplayTagTable} — the {@code data} of an {@code es_tags} asset file.
@@ -22,8 +21,7 @@ public final class TagTableCodec {
 
     public static final String TYPE = "es_tags";
 
-    private TagTableCodec() {
-    }
+    private TagTableCodec() {}
 
     public static CompoundTag write(GameplayTagTable table) {
         CompoundTag tag = new CompoundTag();
@@ -61,8 +59,8 @@ public final class TagTableCodec {
             try {
                 entries.add(new GameplayTagTable.Entry(name, each.getString("comment")));
             } catch (IllegalArgumentException e) {
-                com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn("[es] tag table names '{}', which is not a tag: {}",
-                        name, e.getMessage());
+                com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn(
+                        "[es] tag table names '{}', which is not a tag: {}", name, e.getMessage());
             }
         }
         ListTag redirectsTag = tag.getList("redirects", Tag.TAG_COMPOUND);
@@ -72,8 +70,11 @@ public final class TagTableCodec {
             try {
                 redirects.add(new GameplayTagTable.Redirect(each.getString("from"), each.getString("to")));
             } catch (IllegalArgumentException e) {
-                com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn("[es] tag table redirect '{}' → '{}' is not well-formed: {}",
-                        each.getString("from"), each.getString("to"), e.getMessage());
+                com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn(
+                        "[es] tag table redirect '{}' → '{}' is not well-formed: {}",
+                        each.getString("from"),
+                        each.getString("to"),
+                        e.getMessage());
             }
         }
         return new GameplayTagTable(entries, redirects);

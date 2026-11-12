@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
-
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -88,8 +87,8 @@ public final class MoveIntent {
             // every move, three times over (MoveBatch repeats for redundancy), twenty times a
             // second. Simpler than MoveState's split because a request has one channel: everything
             // in it travels, so there is nothing to partition by flag.
-            builder.custom("blocks", ESStateField.NET | ESStateField.SAVE,
-                    MoveIntent::writeBlocks, MoveIntent::readBlocks);
+            builder.custom(
+                    "blocks", ESStateField.NET | ESStateField.SAVE, MoveIntent::writeBlocks, MoveIntent::readBlocks);
             schema = builder.build();
             schemaGeneration = generation;
         }
@@ -151,14 +150,14 @@ public final class MoveIntent {
     }
 
     @SuppressWarnings("unchecked")
-    private static <T extends MoveIntentBlock> void writeOne(MoveIntentBlockType<T> type,
-                                                             MoveIntentBlock block, ESStateOut out) {
+    private static <T extends MoveIntentBlock> void writeOne(
+            MoveIntentBlockType<T> type, MoveIntentBlock block, ESStateOut out) {
         type.schema().write((T) block, type.schema().allMask(), out);
     }
 
     @SuppressWarnings("unchecked")
-    private static <T extends MoveIntentBlock> void readOne(MoveIntentBlockType<T> type,
-                                                            MoveIntentBlock block, ESStateIn in) {
+    private static <T extends MoveIntentBlock> void readOne(
+            MoveIntentBlockType<T> type, MoveIntentBlock block, ESStateIn in) {
         type.schema().read((T) block, type.schema().allMask(), in);
     }
 
@@ -264,7 +263,7 @@ public final class MoveIntent {
             }
             MoveIntentBlock mine = i < blocks.length ? blocks[i] : null;
             if (mine != null && mine.once()) {
-                continue;   // its own ask is the later one
+                continue; // its own ask is the later one
             }
             block(MoveIntentBlocks.byIndex(i)).copyFrom(theirs);
         }
@@ -333,7 +332,8 @@ public final class MoveIntent {
                 // only, and only read here: allocating a fresh block to compare against would be a
                 // per-slot allocation on the one path that exists to be cheap.
                 MoveIntentBlock present = mine == null ? theirs : mine;
-                if (present != null && !present.matches(MoveIntentBlocks.byIndex(i).defaults())) {
+                if (present != null
+                        && !present.matches(MoveIntentBlocks.byIndex(i).defaults())) {
                     return false;
                 }
                 continue;
@@ -390,8 +390,8 @@ public final class MoveIntent {
         // leaves the input as it came, i.e. read as world space.
         float baseYaw = 0f;
         if (character.usingMovementBase) {
-            float found = mover.movementBaseYaw(character.movementBaseKind, character.movementBaseKey,
-                    character.movementBasePart);
+            float found = mover.movementBaseYaw(
+                    character.movementBaseKind, character.movementBaseKey, character.movementBasePart);
             baseYaw = Float.isNaN(found) ? 0f : found;
             mover.baseRelativeApplied(baseYaw);
         }
@@ -454,8 +454,7 @@ public final class MoveIntent {
         float movementBaseYaw(int baseKind, long baseKey, int basePart);
 
         /** The base yaw the request was just turned into world space against — {@code MoveInput.baseYawApplied}. */
-        default void baseRelativeApplied(float baseYaw) {
-        }
+        default void baseRelativeApplied(float baseYaw) {}
 
         /**
          * The body's up — the frame a request's directions are measured in (doc 43). The world's

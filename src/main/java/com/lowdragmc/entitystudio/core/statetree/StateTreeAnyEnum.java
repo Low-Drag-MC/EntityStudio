@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Objects;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A value of whatever enum</b> — Unreal's {@code FStateTreeAnyEnum} ({@code StateTreeAnyEnum.h}): what an Enum Compare
@@ -31,8 +30,7 @@ public final class StateTreeAnyEnum {
     @Nullable
     private String unresolved;
 
-    public StateTreeAnyEnum() {
-    }
+    public StateTreeAnyEnum() {}
 
     public static StateTreeAnyEnum of(@Nullable Enum<?> value) {
         StateTreeAnyEnum any = new StateTreeAnyEnum();

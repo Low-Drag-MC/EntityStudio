@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.client.render.iris;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.neoforged.fml.ModList;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
  * EntityStudio's single entry point to Iris.
@@ -26,25 +25,26 @@ public final class IrisCompat {
      * guess at. Tangents are the first entry and will not be the last.
      */
     private static final Map<String, String> DEGRADATIONS = new LinkedHashMap<>();
+
     private static String degradationPack = "";
 
-    private IrisCompat() {
-    }
+    private IrisCompat() {}
 
     private static IrisBridge createBridge() {
         if (!ModList.get().isLoaded(MOD_ID)) {
             return IrisBridge.NOOP;
         }
         try {
-            return (IrisBridge) Class
-                    .forName("com.lowdragmc.entitystudio.client.render.iris.internal.IrisBridgeImpl")
+            return (IrisBridge) Class.forName("com.lowdragmc.entitystudio.client.render.iris.internal.IrisBridgeImpl")
                     .getDeclaredConstructor()
                     .newInstance();
         } catch (Throwable t) {
             // Loud, because the difference is invisible: without the bridge every character still
             // draws, just on the path that ignores the pack.
-            EntityStudio.LOGGER.warn("Iris is installed but the EntityStudio bridge failed to load; "
-                    + "meshes will draw on the unshaded path", t);
+            EntityStudio.LOGGER.warn(
+                    "Iris is installed but the EntityStudio bridge failed to load; "
+                            + "meshes will draw on the unshaded path",
+                    t);
             return IrisBridge.NOOP;
         }
     }

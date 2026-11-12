@@ -1,28 +1,31 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.MoveFlags;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.input.ActionInstance;
+import com.lowdragmc.entitystudio.runtime.input.ActionSource;
+import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValue;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.TriggerEvent;
-import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
-import com.lowdragmc.entitystudio.core.movement.MoveFlags;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
-import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
-import com.lowdragmc.entitystudio.runtime.input.ActionSource;
-import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.entity.ESMount;
-import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -35,6 +38,8 @@ import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -44,12 +49,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
-
-import java.util.HashMap;
-import java.util.Map;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>A graph an author drew turning key presses into a movement request.</b>
@@ -69,16 +68,14 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class PlayerScriptGameTest {
 
-    private static final ResourceLocation PREFAB =
-            ResourceLocation.fromNamespaceAndPath("estest", "scripted_player");
+    private static final ResourceLocation PREFAB = ResourceLocation.fromNamespaceAndPath("estest", "scripted_player");
     private static final String MOUNT = "body";
 
     private static final String MOVE = "estest:move";
     private static final String JUMP = "estest:jump";
     private static final String PRONE = "estest:prone";
 
-    private PlayerScriptGameTest() {
-    }
+    private PlayerScriptGameTest() {}
 
     // ---- the scripted action source ----
 
@@ -116,8 +113,7 @@ public final class PlayerScriptGameTest {
         private final ScriptedContext context = new ScriptedContext();
 
         Driver(String actionId, InputValueType type) {
-            runtime = new com.lowdragmc.entitystudio.runtime.input.ActionRuntime(
-                    new InputActionDef().valueType(type));
+            runtime = new com.lowdragmc.entitystudio.runtime.input.ActionRuntime(new InputActionDef().valueType(type));
             STATES.put(actionId, runtime.instance());
         }
 
@@ -144,8 +140,7 @@ public final class PlayerScriptGameTest {
         }
     }
 
-    private record ScriptedContext()
-            implements com.lowdragmc.entitystudio.runtime.input.TriggerContext {
+    private record ScriptedContext() implements com.lowdragmc.entitystudio.runtime.input.TriggerContext {
         @Override
         public com.lowdragmc.entitystudio.runtime.input.TriggerState stateOf(String actionId) {
             return com.lowdragmc.entitystudio.runtime.input.TriggerState.NONE;
@@ -222,7 +217,8 @@ public final class PlayerScriptGameTest {
         NodeModel moveEvent = event(model, MOVE, 0);
         NodeModel setMove = GraphAuthoring.addMovementInput(model, new Vector2f(320, 0), CharacterIntentBlock.MOVE);
         GraphAuthoring.wire(model, moveEvent, "triggered", setMove, "trigger");
-        GraphAuthoring.wire(model, moveEvent, "value", setMove, EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.MOVE));
+        GraphAuthoring.wire(
+                model, moveEvent, "value", setMove, EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.MOVE));
 
         NodeModel jumpEvent = event(model, JUMP, 200);
         NodeModel setJump = GraphAuthoring.addMovementInput(model, new Vector2f(320, 200), CharacterIntentBlock.JUMP);
@@ -264,8 +260,8 @@ public final class PlayerScriptGameTest {
         NodeModel moveEvent = event(model, MOVE, 0);
 
         // the event's own pin, which is the one an author reaches for
-        NodeModel byEvent = GraphAuthoring.addNode(model, EsInputNodes.SwitchOnViewPerspective.class,
-                new Vector2f(320, 0));
+        NodeModel byEvent =
+                GraphAuthoring.addNode(model, EsInputNodes.SwitchOnViewPerspective.class, new Vector2f(320, 0));
         GraphAuthoring.wire(model, moveEvent, "triggered", byEvent, "trigger");
         GraphAuthoring.wire(model, moveEvent, "perspective", byEvent, "perspective");
         NodeModel setMove = GraphAuthoring.addMovementInput(model, new Vector2f(640, 0), CharacterIntentBlock.MOVE);
@@ -274,12 +270,13 @@ public final class PlayerScriptGameTest {
         // quietly dropped
         GraphAuthoring.wire(model, byEvent, "thirdPersonBack", setMove, "trigger");
         GraphAuthoring.wire(model, byEvent, "thirdPersonFront", setMove, "trigger");
-        GraphAuthoring.wire(model, moveEvent, "value", setMove, EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.MOVE));
+        GraphAuthoring.wire(
+                model, moveEvent, "value", setMove, EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.MOVE));
 
         // and a second switch with its pin UNWIRED, which reads the machine's own perspective: the two
         // publishers have to agree, and this is where that is asserted
-        NodeModel byReader = GraphAuthoring.addNode(model, EsInputNodes.SwitchOnViewPerspective.class,
-                new Vector2f(320, 400));
+        NodeModel byReader =
+                GraphAuthoring.addNode(model, EsInputNodes.SwitchOnViewPerspective.class, new Vector2f(320, 400));
         GraphAuthoring.wire(model, byEvent, "firstPerson", byReader, "trigger");
         NodeModel setJump = GraphAuthoring.addMovementInput(model, new Vector2f(640, 400), CharacterIntentBlock.JUMP);
         GraphAuthoring.wire(model, byReader, "firstPerson", setJump, "trigger");
@@ -288,10 +285,8 @@ public final class PlayerScriptGameTest {
     }
 
     private static NodeModel event(
-            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model,
-            String action, float y) {
-        NodeModel node = GraphAuthoring.addNode(model, EsInputNodes.InputActionEvent.class,
-                new Vector2f(0, y));
+            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model, String action, float y) {
+        NodeModel node = GraphAuthoring.addNode(model, EsInputNodes.InputActionEvent.class, new Vector2f(0, y));
         GraphAuthoring.setOption(node, "action", action);
         return node;
     }
@@ -325,8 +320,10 @@ public final class PlayerScriptGameTest {
 
             say(MOVE, InputValue.of(1f, 0f), true);
             ESGameTestHelpers.frameThenTick(entity);
-            assertTrue(helper, "one tick after the action was worth something it is moving, got "
-                    + mover.horizontalSpeed(), mover.horizontalSpeed() > 0.5f);
+            assertTrue(
+                    helper,
+                    "one tick after the action was worth something it is moving, got " + mover.horizontalSpeed(),
+                    mover.horizontalSpeed() > 0.5f);
             helper.succeed();
         } finally {
             uninstallSource();
@@ -372,8 +369,9 @@ public final class PlayerScriptGameTest {
                 return;
             }
             ESGameTestHelpers.frameThenTick(entity);
-            assertTrue(helper, "the request carries it, flags="
-                            + Integer.toBinaryString(mover.consumedInput().flags),
+            assertTrue(
+                    helper,
+                    "the request carries it, flags=" + Integer.toBinaryString(mover.consumedInput().flags),
                     MoveFlags.has(mover.consumedInput().flags, MoveFlags.PRONE));
             helper.succeed();
         } finally {
@@ -390,19 +388,27 @@ public final class PlayerScriptGameTest {
     public static final class DashInputs implements com.lowdragmc.entitystudio.core.movement.MoveIntentBlock {
         static final com.lowdragmc.entitystudio.core.state.ESStateSchema<DashInputs> SCHEMA =
                 com.lowdragmc.entitystudio.core.state.ESStateSchema.<DashInputs>builder()
-                        .bool("dash", com.lowdragmc.entitystudio.core.state.ESStateField.NET, b -> b.dash,
+                        .bool(
+                                "dash",
+                                com.lowdragmc.entitystudio.core.state.ESStateField.NET,
+                                b -> b.dash,
                                 (b, v) -> b.dash = v)
                         .vec3f("aim", com.lowdragmc.entitystudio.core.state.ESStateField.NET, b -> b.aim)
                         .build();
         static final com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType<DashInputs> TYPE =
-                com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks.register("estest:dash", DashInputs::new, SCHEMA);
+                com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks.register(
+                        "estest:dash", DashInputs::new, SCHEMA);
         static final com.lowdragmc.entitystudio.core.movement.MoveInputField DASH =
-                com.lowdragmc.entitystudio.core.movement.MoveInputField.button(TYPE, "dash", b -> b.dash,
-                        (b, v) -> b.dash = v);
+                com.lowdragmc.entitystudio.core.movement.MoveInputField.button(
+                        TYPE, "dash", b -> b.dash, (b, v) -> b.dash = v);
         static final com.lowdragmc.entitystudio.core.movement.MoveInputField AIM =
-                com.lowdragmc.entitystudio.core.movement.MoveInputField.value(TYPE, "aim",
-                        com.lowdragmc.entitystudio.core.movement.MoveInputField.ValueType.VECTOR3, new org.joml.Vector3f(),
-                        b -> new org.joml.Vector3f(b.aim), (b, v) -> b.aim.set(v));
+                com.lowdragmc.entitystudio.core.movement.MoveInputField.value(
+                        TYPE,
+                        "aim",
+                        com.lowdragmc.entitystudio.core.movement.MoveInputField.ValueType.VECTOR3,
+                        new org.joml.Vector3f(),
+                        b -> new org.joml.Vector3f(b.aim),
+                        (b, v) -> b.aim.set(v));
 
         boolean dash;
         final org.joml.Vector3f aim = new org.joml.Vector3f();
@@ -441,7 +447,7 @@ public final class PlayerScriptGameTest {
     public static void aBlockAnotherFeatureDeclaredReachesTheSolver(GameTestHelper helper) {
         installSource();
         try {
-            DashInputs.TYPE.id();   // registered by now, before the script names it
+            DashInputs.TYPE.id(); // registered by now, before the script names it
             say(JUMP, InputValue.of(true), true);
             StudioEntity entity = scripted(helper, dashScript());
             MovementComponent mover = ESEntityRuntime.mover(entity);
@@ -464,9 +470,13 @@ public final class PlayerScriptGameTest {
             driver.frame(null, frame);
             input.updateFrame(frame);
             DashInputs tapped = taken(input).build(0).peek(DashInputs.TYPE);
-            assertTrue(helper, "the tapped button still arrives — a button is every frame's",
+            assertTrue(
+                    helper,
+                    "the tapped button still arrives — a button is every frame's",
                     tapped != null && tapped.dash);
-            assertTrue(helper, "and the value is the last frame's, which said nothing, got " + tapped.aim,
+            assertTrue(
+                    helper,
+                    "and the value is the last frame's, which said nothing, got " + tapped.aim,
                     tapped.aim.lengthSquared() == 0f);
             helper.succeed();
         } finally {
@@ -480,7 +490,8 @@ public final class PlayerScriptGameTest {
         var model = graph.graphModel;
         NodeModel jumpEvent = event(model, JUMP, 0);
         NodeModel set = GraphAuthoring.addMovementInput(model, new Vector2f(320, 0), DashInputs.DASH, DashInputs.AIM);
-        GraphAuthoring.setInputConstant(set, EsInputNodes.SetMovementInput.pinId(DashInputs.AIM), new org.joml.Vector3f(1f, 2f, 3f));
+        GraphAuthoring.setInputConstant(
+                set, EsInputNodes.SetMovementInput.pinId(DashInputs.AIM), new org.joml.Vector3f(1f, 2f, 3f));
         GraphAuthoring.wire(model, jumpEvent, "triggered", set, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -521,18 +532,23 @@ public final class PlayerScriptGameTest {
             say(MOVE, InputValue.of(1f, 0f), true);
             ESGameTestHelpers.frameThenTick(entity);
             int flags = mover.consumedInput().flags;
-            assertTrue(helper, "the request carries what did fire, flags="
-                            + Integer.toBinaryString(flags),
+            assertTrue(
+                    helper,
+                    "the request carries what did fire, flags=" + Integer.toBinaryString(flags),
                     mover.consumedInput().intent.length() > 0.5f);
-            assertTrue(helper, "and nothing from the handler that did not, flags="
-                    + Integer.toBinaryString(flags), !MoveFlags.has(flags, proneBit));
+            assertTrue(
+                    helper,
+                    "and nothing from the handler that did not, flags=" + Integer.toBinaryString(flags),
+                    !MoveFlags.has(flags, proneBit));
             assertTrue(helper, "nor from that one", !MoveFlags.has(flags, MoveFlags.JUMP));
 
             // and the same graph does carry it the moment that action fires, so the assertion above
             // is about the filter rather than about prone being unreachable
             say(PRONE, InputValue.of(true), true);
             ESGameTestHelpers.frameThenTick(entity);
-            assertTrue(helper, "and it arrives when its own action fires",
+            assertTrue(
+                    helper,
+                    "and it arrives when its own action fires",
                     MoveFlags.has(mover.consumedInput().flags, proneBit));
             helper.succeed();
         } finally {
@@ -563,10 +579,16 @@ public final class PlayerScriptGameTest {
             ESGameTestHelpers.frameThenTick(entity);
 
             assertTrue(helper, "jump is held", MoveFlags.has(mover.consumedInput().flags, MoveFlags.JUMP));
-            assertTrue(helper, "and somebody is looking, which is what makes the leash apply",
+            assertTrue(
+                    helper,
+                    "and somebody is looking, which is what makes the leash apply",
                     mover.consumedInput().hasLook());
-            assertTrue(helper, "and the push is half a stick, got " + mover.consumedInput().intent.length(),
-                    mover.consumedInput().intent.length() > 0.4f && mover.consumedInput().intent.length() < 0.6f);
+            assertTrue(
+                    helper,
+                    "and the push is half a stick, got "
+                            + mover.consumedInput().intent.length(),
+                    mover.consumedInput().intent.length() > 0.4f
+                            && mover.consumedInput().intent.length() < 0.6f);
             helper.succeed();
         } finally {
             uninstallSource();
@@ -608,7 +630,9 @@ public final class PlayerScriptGameTest {
             assertTrue(helper, "the runner did not throw", !runner.hasFailed());
             assertTrue(helper, "something wrote into the request", builder.touched());
             assertEq(helper, "and it was the move value", 1f, builder.forward(), 1e-4f);
-            assertTrue(helper, "and nothing else ran: JUMP was firing and was not asked for",
+            assertTrue(
+                    helper,
+                    "and nothing else ran: JUMP was firing and was not asked for",
                     !MoveFlags.has(builder.flags(), MoveFlags.JUMP));
             helper.succeed();
         } finally {
@@ -642,8 +666,7 @@ public final class PlayerScriptGameTest {
             builder.reset(0f, 0f);
             runner.execute(new StubHost(builder), 0.05f, java.util.List.of());
 
-            assertTrue(helper, "no entry was live, so nothing wrote into the request",
-                    !builder.touched());
+            assertTrue(helper, "no entry was live, so nothing wrote into the request", !builder.touched());
             assertEq(helper, "and the push is nothing", 0f, builder.forward(), 0f);
             helper.succeed();
         } finally {
@@ -698,13 +721,21 @@ public final class PlayerScriptGameTest {
             float before = entity.getYRot();
 
             input.updateFrame(1f / 240f);
-            assertEq(helper, "the two asks in one frame composed rather than the last one winning",
-                    TURN_BY * 2f * 0.15f, entity.getYRot() - before, 1e-3f);
+            assertEq(
+                    helper,
+                    "the two asks in one frame composed rather than the last one winning",
+                    TURN_BY * 2f * 0.15f,
+                    entity.getYRot() - before,
+                    1e-3f);
 
             input.updateFrame(1f / 240f);
-            assertEq(helper, "and the accumulator is spent and reset, so a second frame adds the "
+            assertEq(
+                    helper,
+                    "and the accumulator is spent and reset, so a second frame adds the "
                             + "same again rather than twice as much",
-                    TURN_BY * 4f * 0.15f, entity.getYRot() - before, 1e-3f);
+                    TURN_BY * 4f * 0.15f,
+                    entity.getYRot() - before,
+                    1e-3f);
             helper.succeed();
         } finally {
             uninstallSource();
@@ -738,12 +769,15 @@ public final class PlayerScriptGameTest {
             say(JUMP, InputValue.of(true), true);
 
             input.updateFrame(1f / 240f);
-            assertEq(helper, "the first frame stops at the limit rather than at what was asked",
-                    30f, entity.getXRot(), 1e-2f);
+            assertEq(
+                    helper,
+                    "the first frame stops at the limit rather than at what was asked",
+                    30f,
+                    entity.getXRot(),
+                    1e-2f);
 
             input.updateFrame(1f / 240f);
-            assertEq(helper, "and asking again does not push past it",
-                    30f, entity.getXRot(), 1e-2f);
+            assertEq(helper, "and asking again does not push past it", 30f, entity.getXRot(), 1e-2f);
             helper.succeed();
         } finally {
             uninstallSource();
@@ -768,8 +802,12 @@ public final class PlayerScriptGameTest {
             }
             float before = entity.getYRot();
             assertTrue(helper, "the event ran", script.callCustomScriptEvent("turn"));
-            assertEq(helper, "⭐ turned before the call returned, by vanilla's 0.15 a unit", before + TURN_BY * 0.15f,
-                    entity.getYRot(), 1e-3f);
+            assertEq(
+                    helper,
+                    "⭐ turned before the call returned, by vanilla's 0.15 a unit",
+                    before + TURN_BY * 0.15f,
+                    entity.getYRot(),
+                    1e-3f);
             helper.succeed();
         } finally {
             uninstallSource();
@@ -780,11 +818,13 @@ public final class PlayerScriptGameTest {
     private static CompoundTag eventTurnScript() {
         EsScriptGraph graph = new EsScriptGraph();
         var model = graph.graphModel;
-        NodeModel event = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 0));
+        NodeModel event = GraphAuthoring.addNode(
+                model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
+                new Vector2f(0, 0));
         GraphAuthoring.setOption(event, "name", "turn");
-        NodeModel turn = GraphAuthoring.addFunction(model, ControllerComponent.class, "addControlRotation",
-                new Vector2f(320, 0));
+        NodeModel turn = GraphAuthoring.addFunction(
+                model, ControllerComponent.class, "addControlRotation", new Vector2f(320, 0));
         GraphAuthoring.setInputConstant(turn, "look", new Vector2f(TURN_BY, 0f));
         GraphAuthoring.wire(model, event, "next", turn, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -815,9 +855,15 @@ public final class PlayerScriptGameTest {
             assertTrue(helper, "and firing a while", held.triggeredSeconds() > 0f);
             say(MOVE, InputValue.of(1f, 0f), true);
             input.updateFrame(1f / 240f);
-            assertEq(helper, "⭐ Move's handler read how long Jump has been going", held.elapsedSeconds(),
+            assertEq(
+                    helper,
+                    "⭐ Move's handler read how long Jump has been going",
+                    held.elapsedSeconds(),
                     script.runner().variable("elapsed"));
-            assertEq(helper, "⭐ and how long it has been firing", held.triggeredSeconds(),
+            assertEq(
+                    helper,
+                    "⭐ and how long it has been firing",
+                    held.triggeredSeconds(),
                     script.runner().variable("triggered"));
             helper.succeed();
         } finally {
@@ -837,7 +883,8 @@ public final class PlayerScriptGameTest {
             ESGameTestHelpers.buildFloor(helper);
             StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
             installServer(new ScriptResolver(heldForScript(), null, root -> {
-                root.removeComponent(root.getComponent(com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class));
+                root.removeComponent(
+                        root.getComponent(com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class));
                 ESObject brain = new ESObject("brain");
                 var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
                 script.setScriptRef(ScriptResolver.SCRIPT_REF);
@@ -858,8 +905,11 @@ public final class PlayerScriptGameTest {
             }
             say(MOVE, InputValue.of(1f, 0f), true);
             input.updateFrame(1f / 240f);
-            assertEq(helper, "⭐ the child's handler read Jump through the input it ran for",
-                    STATES.get(JUMP).elapsedSeconds(), script.runner().variable("elapsed"));
+            assertEq(
+                    helper,
+                    "⭐ the child's handler read Jump through the input it ran for",
+                    STATES.get(JUMP).elapsedSeconds(),
+                    script.runner().variable("elapsed"));
             helper.succeed();
         } finally {
             uninstallSource();
@@ -873,11 +923,11 @@ public final class PlayerScriptGameTest {
         model.createVariable("elapsed", float.class, 0f, VariableKind.LOCAL);
         model.createVariable("triggered", float.class, 0f, VariableKind.LOCAL);
         NodeModel moveEvent = event(model, MOVE, 0);
-        NodeModel elapsed = GraphAuthoring.addFunction(model, PlayerInputComponent.class, "getActionElapsedSeconds",
-                new Vector2f(200, 200));
+        NodeModel elapsed = GraphAuthoring.addFunction(
+                model, PlayerInputComponent.class, "getActionElapsedSeconds", new Vector2f(200, 200));
         GraphAuthoring.setInputConstant(elapsed, "action", JUMP);
-        NodeModel triggered = GraphAuthoring.addFunction(model, PlayerInputComponent.class,
-                "getActionTriggeredSeconds", new Vector2f(200, 320));
+        NodeModel triggered = GraphAuthoring.addFunction(
+                model, PlayerInputComponent.class, "getActionTriggeredSeconds", new Vector2f(200, 320));
         GraphAuthoring.setInputConstant(triggered, "action", JUMP);
         NodeModel keepElapsed = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(420, 0));
         GraphAuthoring.setOption(keepElapsed, "varName", "elapsed");
@@ -895,8 +945,8 @@ public final class PlayerScriptGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         var model = graph.graphModel;
         NodeModel entry = event(model, JUMP, 0);
-        NodeModel turn = GraphAuthoring.addFunction(model, ControllerComponent.class, "addControlRotation",
-                new Vector2f(320, 0));
+        NodeModel turn = GraphAuthoring.addFunction(
+                model, ControllerComponent.class, "addControlRotation", new Vector2f(320, 0));
         // 400 * 0.15 = 60 degrees of pitch asked for, against a 30 degree limit
         GraphAuthoring.setInputConstant(turn, "look", new Vector2f(0f, 400f));
         GraphAuthoring.wire(model, entry, "triggered", turn, "trigger");
@@ -935,15 +985,23 @@ public final class PlayerScriptGameTest {
             mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.SIMULATED);
             float before = entity.getYRot();
             input.updateFrame(1f / 240f);
-            assertEq(helper, "a copy that is told where its body is was not turned by this keyboard",
-                    before, entity.getYRot(), 1e-4f);
+            assertEq(
+                    helper,
+                    "a copy that is told where its body is was not turned by this keyboard",
+                    before,
+                    entity.getYRot(),
+                    1e-4f);
 
             // …and the same call on a copy that IS deciding does turn it, or the check above would
             // pass just as well against an updateFrame that had stopped working altogether
             mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTHORITY);
             input.updateFrame(1f / 240f);
-            assertEq(helper, "while the copy that decides still is",
-                    TURN_BY * 2f * 0.15f, entity.getYRot() - before, 1e-3f);
+            assertEq(
+                    helper,
+                    "while the copy that decides still is",
+                    TURN_BY * 2f * 0.15f,
+                    entity.getYRot() - before,
+                    1e-3f);
             helper.succeed();
         } finally {
             uninstallSource();
@@ -969,8 +1027,7 @@ public final class PlayerScriptGameTest {
     }
 
     /** The request a simulation tick would take from {@code input} right now. */
-    private static com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder taken(
-            PlayerInputComponent input) {
+    private static com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder taken(PlayerInputComponent input) {
         var builder = new com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder();
         builder.reset(0f, 0f);
         input.produceInput(0, builder);
@@ -1007,20 +1064,23 @@ public final class PlayerScriptGameTest {
 
             // four frames at 240 Hz, entirely inside one 50 ms tick: down, down, up, up
             float frame = 1f / 240f;
-            for (InputValue value : new InputValue[] {
-                    InputValue.of(true), InputValue.of(true), null, null }) {
+            for (InputValue value : new InputValue[] {InputValue.of(true), InputValue.of(true), null, null}) {
                 driver.frame(value, frame);
                 input.updateFrame(frame);
             }
 
-            assertEq(helper, "the instant event is the last FRAME's, and it is nothing",
-                    TriggerEvent.NONE, STATES.get(JUMP).event());
+            assertEq(
+                    helper,
+                    "the instant event is the last FRAME's, and it is nothing",
+                    TriggerEvent.NONE,
+                    STATES.get(JUMP).event());
 
             int flags = taken(input).flags();
-            assertTrue(helper, "the press still reached the request, flags="
-                    + Integer.toBinaryString(flags), MoveFlags.has(flags, MoveFlags.JUMP));
-            assertTrue(helper, "and so did the hold it passed through",
-                    MoveFlags.has(flags, MoveFlags.SPRINT));
+            assertTrue(
+                    helper,
+                    "the press still reached the request, flags=" + Integer.toBinaryString(flags),
+                    MoveFlags.has(flags, MoveFlags.JUMP));
+            assertTrue(helper, "and so did the hold it passed through", MoveFlags.has(flags, MoveFlags.SPRINT));
             assertTrue(helper, "and the release", MoveFlags.has(flags, MoveFlags.SNEAK));
             helper.succeed();
         } finally {
@@ -1055,12 +1115,16 @@ public final class PlayerScriptGameTest {
             driver.frame(null, frame);
             input.updateFrame(frame);
 
-            assertTrue(helper, "the tap reached the first request",
+            assertTrue(
+                    helper,
+                    "the tap reached the first request",
                     MoveFlags.has(taken(input).flags(), MoveFlags.JUMP));
 
             // no further frames: nothing has happened since
             int second = taken(input).flags();
-            assertTrue(helper, "and not the second, flags=" + Integer.toBinaryString(second),
+            assertTrue(
+                    helper,
+                    "and not the second, flags=" + Integer.toBinaryString(second),
                     !MoveFlags.has(second, MoveFlags.JUMP));
             helper.succeed();
         } finally {
@@ -1096,8 +1160,12 @@ public final class PlayerScriptGameTest {
             driver.frame(InputValue.of(1f, 0f), frame);
             input.updateFrame(frame);
 
-            assertEq(helper, "two frames of full stick are one full stick, not two",
-                    1f, taken(input).forward(), 1e-4f);
+            assertEq(
+                    helper,
+                    "two frames of full stick are one full stick, not two",
+                    1f,
+                    taken(input).forward(),
+                    1e-4f);
             helper.succeed();
         } finally {
             uninstallSource();
@@ -1133,24 +1201,28 @@ public final class PlayerScriptGameTest {
             driver.frame(InputValue.of(1f, 0f), frame);
             input.updateFrame(frame);
             var inside = taken(input);
-            assertEq(helper, "first person: the third-person branch did not run",
-                    0f, inside.forward(), 1e-4f);
-            assertTrue(helper, "and the first-person one did",
-                    MoveFlags.has(inside.flags(), MoveFlags.JUMP));
+            assertEq(helper, "first person: the third-person branch did not run", 0f, inside.forward(), 1e-4f);
+            assertTrue(helper, "and the first-person one did", MoveFlags.has(inside.flags(), MoveFlags.JUMP));
 
             perspective = ViewPerspective.THIRD_PERSON_BACK;
             driver.frame(InputValue.of(1f, 0f), frame);
             input.updateFrame(frame);
             var behind = taken(input);
             assertEq(helper, "behind the shoulder: the same key walks", 1f, behind.forward(), 1e-4f);
-            assertTrue(helper, "and the first-person branch is not also taken",
+            assertTrue(
+                    helper,
+                    "and the first-person branch is not also taken",
                     !MoveFlags.has(behind.flags(), MoveFlags.JUMP));
 
             perspective = ViewPerspective.THIRD_PERSON_FRONT;
             driver.frame(InputValue.of(1f, 0f), frame);
             input.updateFrame(frame);
-            assertEq(helper, "and the mirror view is a third-person one too",
-                    1f, taken(input).forward(), 1e-4f);
+            assertEq(
+                    helper,
+                    "and the mirror view is a third-person one too",
+                    1f,
+                    taken(input).forward(),
+                    1e-4f);
             helper.succeed();
         } finally {
             uninstallSource();
@@ -1187,8 +1259,12 @@ public final class PlayerScriptGameTest {
 
             driver.frame(null, frame);
             input.updateFrame(frame);
-            assertEq(helper, "and the frame after the key came up asks for nothing",
-                    0f, taken(input).forward(), 1e-4f);
+            assertEq(
+                    helper,
+                    "and the frame after the key came up asks for nothing",
+                    0f,
+                    taken(input).forward(),
+                    1e-4f);
             helper.succeed();
         } finally {
             uninstallSource();
@@ -1218,8 +1294,12 @@ public final class PlayerScriptGameTest {
             input.updateFrame(1f / 15f);
 
             assertEq(helper, "the tick that had the frame", 1f, taken(input).forward(), 1e-4f);
-            assertEq(helper, "and the one that had none, with the key still held",
-                    1f, taken(input).forward(), 1e-4f);
+            assertEq(
+                    helper,
+                    "and the one that had none, with the key still held",
+                    1f,
+                    taken(input).forward(),
+                    1e-4f);
             helper.succeed();
         } finally {
             uninstallSource();
@@ -1248,13 +1328,19 @@ public final class PlayerScriptGameTest {
             driver.frame(InputValue.of(true), 1f / 15f);
             input.updateFrame(1f / 15f);
 
-            assertTrue(helper, "the tick that had the frame",
+            assertTrue(
+                    helper,
+                    "the tick that had the frame",
                     MoveFlags.has(taken(input).flags(), MoveFlags.JUMP));
-            assertTrue(helper, "and the one that had none, with the key still held",
+            assertTrue(
+                    helper,
+                    "and the one that had none, with the key still held",
                     MoveFlags.has(taken(input).flags(), MoveFlags.JUMP));
             driver.frame(null, 1f / 15f);
             input.updateFrame(1f / 15f);
-            assertTrue(helper, "until a frame lets it go",
+            assertTrue(
+                    helper,
+                    "until a frame lets it go",
                     !MoveFlags.has(taken(input).flags(), MoveFlags.JUMP));
             helper.succeed();
         } finally {
@@ -1286,11 +1372,16 @@ public final class PlayerScriptGameTest {
                 helper.fail("nothing character-shaped was asked for");
                 return;
             }
-            assertEq(helper, "a velocity instead of a push",
-                    com.lowdragmc.entitystudio.core.movement.MoveInputType.VELOCITY, asked.moveInputType);
+            assertEq(
+                    helper,
+                    "a velocity instead of a push",
+                    com.lowdragmc.entitystudio.core.movement.MoveInputType.VELOCITY,
+                    asked.moveInputType);
             assertEq(helper, "the velocity itself", 3f, asked.velocity.x, 1e-5f);
             assertEq(helper, "a facing, normalised", 1f, asked.orientationIntent.z, 1e-5f);
-            assertTrue(helper, "which is a decision the component's own policy leaves alone",
+            assertTrue(
+                    helper,
+                    "which is a decision the component's own policy leaves alone",
                     gathered.orientationDecided());
             assertEq(helper, "the control rotation's first pin", 30f, asked.yaw, 1e-4f);
             assertEq(helper, "and its second", -10f, asked.pitch, 1e-4f);
@@ -1310,19 +1401,36 @@ public final class PlayerScriptGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         var model = graph.graphModel;
         NodeModel jump = event(model, JUMP, 0);
-        NodeModel set = GraphAuthoring.addMovementInput(model, new Vector2f(320, 0), CharacterIntentBlock.VELOCITY,
-                CharacterIntentBlock.ORIENTATION_INTENT, CharacterIntentBlock.CONTROL_ROTATION,
-                CharacterIntentBlock.TOGGLE_FLIGHT, CharacterIntentBlock.SUGGESTED_MOVEMENT_MODE);
+        NodeModel set = GraphAuthoring.addMovementInput(
+                model,
+                new Vector2f(320, 0),
+                CharacterIntentBlock.VELOCITY,
+                CharacterIntentBlock.ORIENTATION_INTENT,
+                CharacterIntentBlock.CONTROL_ROTATION,
+                CharacterIntentBlock.TOGGLE_FLIGHT,
+                CharacterIntentBlock.SUGGESTED_MOVEMENT_MODE);
         GraphAuthoring.wire(model, jump, "triggered", set, "trigger");
-        GraphAuthoring.setInputConstant(set, EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.VELOCITY),
+        GraphAuthoring.setInputConstant(
+                set,
+                EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.VELOCITY),
                 new org.joml.Vector3f(3f, 0f, 0f));
-        GraphAuthoring.setInputConstant(set, EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.ORIENTATION_INTENT),
+        GraphAuthoring.setInputConstant(
+                set,
+                EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.ORIENTATION_INTENT),
                 new org.joml.Vector3f(0f, 0f, 2f));
         var rotation = CharacterIntentBlock.CONTROL_ROTATION;
-        GraphAuthoring.setInputConstant(set, EsInputNodes.SetMovementInput.pinId(rotation, rotation.pins().get(0)), 30f);
-        GraphAuthoring.setInputConstant(set, EsInputNodes.SetMovementInput.pinId(rotation, rotation.pins().get(1)), -10f);
-        GraphAuthoring.setInputConstant(set,
-                EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.SUGGESTED_MOVEMENT_MODE), MovementModes.FLYING);
+        GraphAuthoring.setInputConstant(
+                set,
+                EsInputNodes.SetMovementInput.pinId(rotation, rotation.pins().get(0)),
+                30f);
+        GraphAuthoring.setInputConstant(
+                set,
+                EsInputNodes.SetMovementInput.pinId(rotation, rotation.pins().get(1)),
+                -10f);
+        GraphAuthoring.setInputConstant(
+                set,
+                EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.SUGGESTED_MOVEMENT_MODE),
+                MovementModes.FLYING);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -1339,7 +1447,7 @@ public final class PlayerScriptGameTest {
     public static void aBlockTheMoverDoesNotReadIsSaidAndTheCharacterBlockIsNot(GameTestHelper helper) {
         installSource();
         try {
-            DashInputs.TYPE.id();   // registered by now, before the script names it
+            DashInputs.TYPE.id(); // registered by now, before the script names it
             say(JUMP, InputValue.of(true), true);
             StudioEntity entity = scripted(helper, dashScript());
             PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
@@ -1349,13 +1457,19 @@ public final class PlayerScriptGameTest {
             }
             input.updateFrame(0.05f);
             var reads = input.inputBlocksRead();
-            assertTrue(helper, "the mover reads the character block: " + reads,
+            assertTrue(
+                    helper,
+                    "the mover reads the character block: " + reads,
                     reads != null && reads.contains(CharacterIntentBlock.TYPE));
             assertTrue(helper, "and not the dash block", !reads.contains(DashInputs.TYPE));
-            assertTrue(helper, "writing the dash block said so",
+            assertTrue(
+                    helper,
+                    "writing the dash block said so",
                     com.lowdragmc.entitystudio.core.util.WarnOnce.said(
                             EsInputNodes.SetMovementInput.unreadKey(DashInputs.TYPE)));
-            assertTrue(helper, "and nothing was said about the character block",
+            assertTrue(
+                    helper,
+                    "and nothing was said about the character block",
                     !com.lowdragmc.entitystudio.core.util.WarnOnce.said(
                             EsInputNodes.SetMovementInput.unreadKey(CharacterIntentBlock.TYPE)));
             helper.succeed();
@@ -1392,32 +1506,37 @@ public final class PlayerScriptGameTest {
             // pressed: a plain button reaches Triggered on its first tick, so it Starts AND Triggers
             driver.frame(InputValue.of(true));
             int pressed = flagsAfter(runner, entries);
-            assertTrue(helper, "a press fires Started, flags="
-                    + Integer.toBinaryString(pressed), MoveFlags.has(pressed, MoveFlags.JUMP));
-            assertTrue(helper, "and Triggered on the same tick, which is what makes a button bound "
-                            + "to Started work at all",
+            assertTrue(
+                    helper,
+                    "a press fires Started, flags=" + Integer.toBinaryString(pressed),
+                    MoveFlags.has(pressed, MoveFlags.JUMP));
+            assertTrue(
+                    helper,
+                    "and Triggered on the same tick, which is what makes a button bound " + "to Started work at all",
                     MoveFlags.has(pressed, MoveFlags.SPRINT));
             assertTrue(helper, "and nothing else did", !MoveFlags.has(pressed, MoveFlags.SNEAK));
 
             // held: still triggering, no longer starting
             driver.frame(InputValue.of(true));
             int held = flagsAfter(runner, entries);
-            assertTrue(helper, "holding keeps Triggered firing — which is what restates the request",
+            assertTrue(
+                    helper,
+                    "holding keeps Triggered firing — which is what restates the request",
                     MoveFlags.has(held, MoveFlags.SPRINT));
             assertTrue(helper, "and does not start again", !MoveFlags.has(held, MoveFlags.JUMP));
 
             // released: Completed, and nothing else
             driver.frame(null);
             int released = flagsAfter(runner, entries);
-            assertTrue(helper, "releasing fires Completed, flags="
-                    + Integer.toBinaryString(released), MoveFlags.has(released, MoveFlags.SNEAK));
-            assertTrue(helper, "and stops triggering",
-                    !MoveFlags.has(released, MoveFlags.SPRINT));
+            assertTrue(
+                    helper,
+                    "releasing fires Completed, flags=" + Integer.toBinaryString(released),
+                    MoveFlags.has(released, MoveFlags.SNEAK));
+            assertTrue(helper, "and stops triggering", !MoveFlags.has(released, MoveFlags.SPRINT));
 
             // idle: nothing at all, which is the tick that used to cost a whole graph walk
             driver.frame(null);
-            assertEq(helper, "and an idle tick asks for nothing", MoveFlags.NONE,
-                    flagsAfter(runner, entries));
+            assertEq(helper, "and an idle tick asks for nothing", MoveFlags.NONE, flagsAfter(runner, entries));
             helper.succeed();
         } finally {
             uninstallSource();
@@ -1425,8 +1544,8 @@ public final class PlayerScriptGameTest {
     }
 
     /** Runs one tick of the script and hands back what the request ended up carrying. */
-    private static int flagsAfter(com.lowdragmc.entitystudio.runtime.script.EsScriptRunner runner,
-                                  java.util.List<NodeModel> entries) {
+    private static int flagsAfter(
+            com.lowdragmc.entitystudio.runtime.script.EsScriptRunner runner, java.util.List<NodeModel> entries) {
         var builder = new com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder();
         builder.reset(0f, 0f);
         runner.execute(new StubHost(builder), 0.05f, entries);
@@ -1441,11 +1560,11 @@ public final class PlayerScriptGameTest {
         // ⚠️ TWO of them, in sequence. With one, "accumulates" and "assigns" produce the same
         // number and a mutation between them changes nothing — which is what a first version of
         // this fixture proved by surviving exactly that mutation.
-        NodeModel first = GraphAuthoring.addFunction(model, ControllerComponent.class, "addControlRotation",
-                new Vector2f(320, 0));
+        NodeModel first = GraphAuthoring.addFunction(
+                model, ControllerComponent.class, "addControlRotation", new Vector2f(320, 0));
         GraphAuthoring.setInputConstant(first, "look", new Vector2f(TURN_BY, 0f));
-        NodeModel second = GraphAuthoring.addFunction(model, ControllerComponent.class, "addControlRotation",
-                new Vector2f(520, 0));
+        NodeModel second = GraphAuthoring.addFunction(
+                model, ControllerComponent.class, "addControlRotation", new Vector2f(520, 0));
         GraphAuthoring.setInputConstant(second, "look", new Vector2f(TURN_BY, 0f));
         GraphAuthoring.wire(model, entry, "triggered", first, "trigger");
         GraphAuthoring.wire(model, first, "next", second, "trigger");
@@ -1469,7 +1588,10 @@ public final class PlayerScriptGameTest {
 
     private static void wireButton(
             com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model,
-            NodeModel from, String pin, com.lowdragmc.entitystudio.core.movement.MoveInputField button, float y) {
+            NodeModel from,
+            String pin,
+            com.lowdragmc.entitystudio.core.movement.MoveInputField button,
+            float y) {
         NodeModel set = GraphAuthoring.addMovementInput(model, new Vector2f(320, y), button);
         GraphAuthoring.wire(model, from, pin, set, "trigger");
     }
@@ -1507,33 +1629,48 @@ public final class PlayerScriptGameTest {
                 helper.fail("the tree did not build");
                 return;
             }
-            var scripts = input.owner().getComponentsInChildren(
-                    com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class, new java.util.ArrayList<>());
+            var scripts = input.owner()
+                    .getComponentsInChildren(
+                            com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class,
+                            new java.util.ArrayList<>());
             assertEq(helper, "both script components are on the object", 2, scripts.size());
-            var jumper = scripts.stream().filter(s -> ScriptResolver.SECOND_REF.equals(s.scriptRef())).findFirst().orElse(null);
+            var jumper = scripts.stream()
+                    .filter(s -> ScriptResolver.SECOND_REF.equals(s.scriptRef()))
+                    .findFirst()
+                    .orElse(null);
             assertTrue(helper, "one of them is the jump script", jumper != null);
 
             say(MOVE, InputValue.of(1f, 0f), true);
             say(JUMP, InputValue.of(true), true);
             ESGameTestHelpers.frameThenTick(entity);
-            assertTrue(helper, "the move script heard Move: " + mover.horizontalSpeed(), mover.horizontalSpeed() > 0.5f);
-            assertTrue(helper, "and the jump script heard Jump on the same tick, flags="
-                    + Integer.toBinaryString(mover.consumedInput().flags),
+            assertTrue(
+                    helper, "the move script heard Move: " + mover.horizontalSpeed(), mover.horizontalSpeed() > 0.5f);
+            assertTrue(
+                    helper,
+                    "and the jump script heard Jump on the same tick, flags="
+                            + Integer.toBinaryString(mover.consumedInput().flags),
                     MoveFlags.has(mover.consumedInput().flags, MoveFlags.JUMP));
 
             jumper.setEnabled(false);
             ESGameTestHelpers.frameThenTick(entity);
-            assertTrue(helper, "switched off, the jump script hears nothing, flags="
-                    + Integer.toBinaryString(mover.consumedInput().flags),
+            assertTrue(
+                    helper,
+                    "switched off, the jump script hears nothing, flags="
+                            + Integer.toBinaryString(mover.consumedInput().flags),
                     !MoveFlags.has(mover.consumedInput().flags, MoveFlags.JUMP));
-            assertTrue(helper, "while the move script still steers: " + mover.horizontalSpeed(), mover.horizontalSpeed() > 0.5f);
+            assertTrue(
+                    helper,
+                    "while the move script still steers: " + mover.horizontalSpeed(),
+                    mover.horizontalSpeed() > 0.5f);
 
             jumper.setEnabled(true);
             // one frame and tick, not two: the switch is read on the spot, a second would hide a
             // tick of latency
             ESGameTestHelpers.frameThenTick(entity);
-            assertTrue(helper, "switched back on, it hears again on the very next tick, flags="
-                    + Integer.toBinaryString(mover.consumedInput().flags),
+            assertTrue(
+                    helper,
+                    "switched back on, it hears again on the very next tick, flags="
+                            + Integer.toBinaryString(mover.consumedInput().flags),
                     MoveFlags.has(mover.consumedInput().flags, MoveFlags.JUMP));
             helper.succeed();
         } finally {
@@ -1559,10 +1696,15 @@ public final class PlayerScriptGameTest {
                 helper.fail("the tree did not build");
                 return;
             }
-            assertTrue(helper, "with the script on, a tick's request is authored (the look is stated)",
+            assertTrue(
+                    helper,
+                    "with the script on, a tick's request is authored (the look is stated)",
                     taken(input).touched());
             script.setEnabled(false);
-            assertTrue(helper, "with it off, the request is left alone", !taken(input).touched());
+            assertTrue(
+                    helper,
+                    "with it off, the request is left alone",
+                    !taken(input).touched());
             script.setEnabled(true);
             assertTrue(helper, "and back on, authored again", taken(input).touched());
             helper.succeed();
@@ -1591,8 +1733,7 @@ public final class PlayerScriptGameTest {
                 root.removeComponent(root.getComponent(PlayerInputComponent.class));
                 ESObject controls = new ESObject("controls");
                 controls.addComponent(new PlayerInputComponent());
-                controls.addComponent(
-                        new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
+                controls.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
                 root.addChild(controls);
                 ESObject other = new ESObject("other");
                 other.addComponent(new PlayerInputComponent());
@@ -1608,24 +1749,34 @@ public final class PlayerScriptGameTest {
             ESObject root = mover.owner();
             PlayerInputComponent controls = root.findByName("controls").getComponent(PlayerInputComponent.class);
             PlayerInputComponent other = root.findByName("other").getComponent(PlayerInputComponent.class);
-            assertTrue(helper, "neither input component has a script of its own to listen with",
+            assertTrue(
+                    helper,
+                    "neither input component has a script of its own to listen with",
                     !taken(other).touched());
 
             // the first tick ran Begin Play and the first Tick; what Tick wrote is taken on the next
             com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
             int flags = mover.consumedInput().flags;
-            assertTrue(helper, "the aimed JUMP and the unwired SPRINT both reached the request, flags="
-                    + Integer.toBinaryString(flags),
+            assertTrue(
+                    helper,
+                    "the aimed JUMP and the unwired SPRINT both reached the request, flags="
+                            + Integer.toBinaryString(flags),
                     MoveFlags.has(flags, MoveFlags.JUMP) && MoveFlags.has(flags, MoveFlags.SPRINT));
             // and through the right host: Tick wrote again this tick, so each cache shows its share
             var viaControls = taken(controls);
             var viaOther = taken(other);
-            assertTrue(helper, "through 'controls' (aimed JUMP, owner-default SPRINT), flags="
-                    + Integer.toBinaryString(viaControls.flags()),
-                    MoveFlags.has(viaControls.flags(), MoveFlags.JUMP) && MoveFlags.has(viaControls.flags(), MoveFlags.SPRINT));
+            assertTrue(
+                    helper,
+                    "through 'controls' (aimed JUMP, owner-default SPRINT), flags="
+                            + Integer.toBinaryString(viaControls.flags()),
+                    MoveFlags.has(viaControls.flags(), MoveFlags.JUMP)
+                            && MoveFlags.has(viaControls.flags(), MoveFlags.SPRINT));
             assertTrue(helper, "and not through 'other', which nothing aimed at", !viaOther.touched());
             // the external cache is emptied by the take, so a script that stops writing stops asking
-            assertTrue(helper, "taken once, the cache is empty until Tick writes again", !taken(controls).touched());
+            assertTrue(
+                    helper,
+                    "taken once, the cache is empty until Tick writes again",
+                    !taken(controls).touched());
             helper.succeed();
         } finally {
             uninstallSource();
@@ -1636,13 +1787,17 @@ public final class PlayerScriptGameTest {
     private static CompoundTag tickFlagScript() {
         EsScriptGraph graph = new EsScriptGraph();
         var model = graph.graphModel;
-        NodeModel tick = GraphAuthoring.addNode(model, com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.Tick.class,
-                new Vector2f(0, 0));
-        NodeModel controls = GraphAuthoring.addFunction(model, com.lowdragmc.entitystudio.runtime.prefab.ESObject.class,
-                "findObject", new Vector2f(0, 200));
+        NodeModel tick = GraphAuthoring.addNode(
+                model, com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.Tick.class, new Vector2f(0, 0));
+        NodeModel controls = GraphAuthoring.addFunction(
+                model, com.lowdragmc.entitystudio.runtime.prefab.ESObject.class, "findObject", new Vector2f(0, 200));
         GraphAuthoring.setInputConstant(controls, "path", "controls");
         NodeModel jump = GraphAuthoring.addMovementInput(model, new Vector2f(320, 0), CharacterIntentBlock.JUMP);
-        GraphAuthoring.wire(model, controls, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, jump,
+        GraphAuthoring.wire(
+                model,
+                controls,
+                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT,
+                jump,
                 com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
         GraphAuthoring.wire(model, tick, "next", jump, "trigger");
         NodeModel sprint = GraphAuthoring.addMovementInput(model, new Vector2f(640, 0), CharacterIntentBlock.SPRINT);
@@ -1657,7 +1812,8 @@ public final class PlayerScriptGameTest {
         NodeModel moveEvent = event(model, MOVE, 0);
         NodeModel setMove = GraphAuthoring.addMovementInput(model, new Vector2f(320, 0), CharacterIntentBlock.MOVE);
         GraphAuthoring.wire(model, moveEvent, "triggered", setMove, "trigger");
-        GraphAuthoring.wire(model, moveEvent, "value", setMove, EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.MOVE));
+        GraphAuthoring.wire(
+                model, moveEvent, "value", setMove, EsInputNodes.SetMovementInput.pinId(CharacterIntentBlock.MOVE));
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -1676,8 +1832,9 @@ public final class PlayerScriptGameTest {
     }
 
     /** A library holding one prefab and one script — everything this test references. */
-    private record ScriptResolver(CompoundTag script, @Nullable CompoundTag second,
-                                  @Nullable java.util.function.Consumer<ESObject> reshape) implements AssetSource {
+    private record ScriptResolver(
+            CompoundTag script, @Nullable CompoundTag second, @Nullable java.util.function.Consumer<ESObject> reshape)
+            implements AssetSource {
 
         private static final String SCRIPT_REF = "estest:player_script";
         /** A second script component on the same root, when {@code second} is given. */
@@ -1721,7 +1878,7 @@ public final class PlayerScriptGameTest {
             // (aCamerasPitchLimitStopsTheTurn) has something to configure without a second prefab.
             root.addComponent(new CameraComponent());
             if (reshape != null) {
-                reshape.accept(root);   // a test that wants the input component somewhere else
+                reshape.accept(root); // a test that wants the input component somewhere else
             }
             return root;
         }

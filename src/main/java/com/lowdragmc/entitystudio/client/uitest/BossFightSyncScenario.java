@@ -24,6 +24,8 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
@@ -41,9 +43,6 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Consumer;
 
 /**
  * <b>A real fight in single player, drawn as it happens</b> — the snow sword against the wither queen, with the player's
@@ -70,7 +69,10 @@ import java.util.function.Consumer;
  * <p>⚠️ A frame longer than {@link #HITCH_SECONDS} is not held to it: a client that stalled draws everything — vanilla's
  * own mobs too — where the ticks it missed put it, all at once.
  */
-@LDLRegisterClient(name = "es_boss_fight_sync", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_boss_fight_sync",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class BossFightSyncScenario implements UIScenario {
 
@@ -142,7 +144,9 @@ public class BossFightSyncScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "movement", "replication").guiScale(2).scenarioTimeoutMs(300_000)
+        options.tags("entitystudio", "movement", "replication")
+                .guiScale(2)
+                .scenarioTimeoutMs(300_000)
                 .settleAfterAssertions(false);
     }
 
@@ -198,13 +202,20 @@ public class BossFightSyncScenario implements UIScenario {
                     player.connection.teleport(x, y, z, 0f, 0f);
                     sc.put(DIFFICULTY, sc.server().getWorldData().getDifficulty());
                     sc.server().setDifficulty(Difficulty.NORMAL, true);
-                    sc.put(HEALTH_BASE, player.getAttribute(Attributes.MAX_HEALTH).getBaseValue());
-                    NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, LivingDamageEvent.Pre.class, KEEP_ALIVE);
+                    sc.put(
+                            HEALTH_BASE,
+                            player.getAttribute(Attributes.MAX_HEALTH).getBaseValue());
+                    NeoForge.EVENT_BUS.addListener(
+                            EventPriority.LOWEST, false, LivingDamageEvent.Pre.class, KEEP_ALIVE);
                 })
-                .server("wear the sword", sc -> command(sc, "es mount @s body " + sc.<String>get(SWORD_PREFAB) + " replace"))
-                // ⚠️ after the sword, not before: its ability system starts the body at its sets' health — 20 — the first
+                .server(
+                        "wear the sword",
+                        sc -> command(sc, "es mount @s body " + sc.<String>get(SWORD_PREFAB) + " replace"))
+                // ⚠️ after the sword, not before: its ability system starts the body at its sets' health — 20 — the
+                // first
                 // time it is worn ("有属性集就以属性集为准"), over whatever was set; set after, the sets take Minecraft's
-                .timeoutMs(10_000).waitUntilServer("a deep health bar, held", sc -> {
+                .timeoutMs(10_000)
+                .waitUntilServer("a deep health bar, held", sc -> {
                     // set again until it holds: the sets start the body on the system's first tick, not at the mount
                     var health = sc.player().getAttribute(Attributes.MAX_HEALTH);
                     if (health.getBaseValue() < 1000 || sc.player().getHealth() < 1000) {
@@ -215,8 +226,11 @@ public class BossFightSyncScenario implements UIScenario {
                     return true;
                 });
         s.step("behind the shoulder", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
-        s.timeoutMs(20_000).waitUntil("the client steering its own body", ctx -> EsUiTest.playerMover(ctx) != null
-                && EsUiTest.playerMover(ctx).role() == MovementRole.AUTONOMOUS);
+        s.timeoutMs(20_000)
+                .waitUntil(
+                        "the client steering its own body",
+                        ctx -> EsUiTest.playerMover(ctx) != null
+                                && EsUiTest.playerMover(ctx).role() == MovementRole.AUTONOMOUS);
         s.server("her set down thirty blocks ahead, asleep", sc -> {
             StudioBodied body = ESEntities.STUDIO_LIVING.get().create(sc.level());
             Entity self = body.esSelf();
@@ -236,7 +250,8 @@ public class BossFightSyncScenario implements UIScenario {
                 return false;
             }
             system.addLooseTag(GameplayTag.of(AresWitherQueenBoss.ENTERED));
-            // ⚠️ Clear of the player, who walks up to her: put down five blocks off, the player was corrected two blocks
+            // ⚠️ Clear of the player, who walks up to her: put down five blocks off, the player was corrected two
+            // blocks
             // back, away from her, as she arrived — before this client had drawn her there — and that was counted
             // against the fight (measured twice)
             Vec3 near = sc.player().position().add(0, 0, 8);
@@ -264,11 +279,13 @@ public class BossFightSyncScenario implements UIScenario {
         });
         s.check("she was drawn where the server had her, at every frame drawn", ctx -> {
             Fight fight = ctx.get(FIGHT);
-            return fight.bossTicks > FIGHT_TICKS / 2 && fight.bossKnownFrames > FIGHT_TICKS / 2
+            return fight.bossTicks > FIGHT_TICKS / 2
+                    && fight.bossKnownFrames > FIGHT_TICKS / 2
                     && fight.bossOffFrame < 1e-3;
         });
-        s.check("and never moved further between two frames than the server moved her", ctx ->
-                ctx.<Fight>get(FIGHT).bossStepBeyondServer < 1e-3);
+        s.check(
+                "and never moved further between two frames than the server moved her",
+                ctx -> ctx.<Fight>get(FIGHT).bossStepBeyondServer < 1e-3);
         s.check("the player's own body never jumped", ctx -> ctx.<Fight>get(FIGHT).player.jumps == 0);
         // ⭐ What the shoves on the client's frames and the client's aim removed (doc 54 §9, §10): the two ends running
         // the same fight differently — pushed against two bosses, aimed at two things
@@ -319,6 +336,7 @@ public class BossFightSyncScenario implements UIScenario {
         int corrections;
         /** How many late shoves were replayed into place, counted when it ends. */
         int replays;
+
         int lastReplays;
         double lastReplayDistance;
         double largestReplay;
@@ -348,14 +366,18 @@ public class BossFightSyncScenario implements UIScenario {
         void report(TestContext ctx, MovementComponent playerMover) {
             corrections = playerMover.correctionsApplied() - correctionsBefore;
             replays = playerMover.scheduledReplays() - replaysBefore;
-            ctx.log(String.format("%d ticks: player corrected %d times, the largest %.2f blocks; %d late shoves replayed, "
-                    + "the largest %.2f", ticks, corrections, largestCorrection, replays, largestReplay));
-            ctx.log(String.format("%s as drawn: %d frames, %d moved more than %.2f beyond where it went itself, biggest "
-                            + "%.2f (frames past %.0f ms, and frames a correction or a replay landed in, not held to it)", player.name,
-                    player.frames, player.jumps, JUMP_BLOCKS, player.biggest, HITCH_SECONDS * 1000));
-            ctx.log(String.format("boss: %d ticks drawn at a frame the server wrote down (%d), off it by at most %.4f; "
-                            + "a drawn step beyond the server's own over the same frames at most %.4f", bossTicks,
-                    bossKnownFrames, bossOffFrame, bossStepBeyondServer));
+            ctx.log(String.format(
+                    "%d ticks: player corrected %d times, the largest %.2f blocks; %d late shoves replayed, "
+                            + "the largest %.2f",
+                    ticks, corrections, largestCorrection, replays, largestReplay));
+            ctx.log(String.format(
+                    "%s as drawn: %d frames, %d moved more than %.2f beyond where it went itself, biggest "
+                            + "%.2f (frames past %.0f ms, and frames a correction or a replay landed in, not held to it)",
+                    player.name, player.frames, player.jumps, JUMP_BLOCKS, player.biggest, HITCH_SECONDS * 1000));
+            ctx.log(String.format(
+                    "boss: %d ticks drawn at a frame the server wrote down (%d), off it by at most %.4f; "
+                            + "a drawn step beyond the server's own over the same frames at most %.4f",
+                    bossTicks, bossKnownFrames, bossOffFrame, bossStepBeyondServer));
         }
     }
 
@@ -378,15 +400,15 @@ public class BossFightSyncScenario implements UIScenario {
         if (playerMover != null && playerMover.correctionsApplied() != fight.lastCorrections) {
             // the distance is a running total: what moved since the last look is this tick's correction (or
             // corrections, which is the larger reading and the safer one to hold to the limit)
-            fight.largestCorrection = Math.max(fight.largestCorrection,
-                    playerMover.correctionDistance() - fight.lastCorrectionDistance);
+            fight.largestCorrection =
+                    Math.max(fight.largestCorrection, playerMover.correctionDistance() - fight.lastCorrectionDistance);
             fight.lastCorrections = playerMover.correctionsApplied();
         }
         if (playerMover != null) {
             fight.lastCorrectionDistance = playerMover.correctionDistance();
             if (playerMover.scheduledReplays() != fight.lastReplays) {
-                fight.largestReplay = Math.max(fight.largestReplay,
-                        playerMover.scheduledReplayDistance() - fight.lastReplayDistance);
+                fight.largestReplay =
+                        Math.max(fight.largestReplay, playerMover.scheduledReplayDistance() - fight.lastReplayDistance);
                 fight.lastReplays = playerMover.scheduledReplays();
             }
             fight.lastReplayDistance = playerMover.scheduledReplayDistance();
@@ -394,12 +416,15 @@ public class BossFightSyncScenario implements UIScenario {
         watched(ctx, fight, clientBoss);
         MinecraftServer server = ctx.mc().getSingleplayerServer();
         Integer id = ctx.get(BOSS);
-        Entity serverBoss = server == null || id == null ? null : server.overworld().getEntity(id);
-        ServerPlayer serverPlayer = server == null ? null : server.getPlayerList().getPlayer(player.getUUID());
+        Entity serverBoss =
+                server == null || id == null ? null : server.overworld().getEntity(id);
+        ServerPlayer serverPlayer =
+                server == null ? null : server.getPlayerList().getPlayer(player.getUUID());
         if (fight.ticks % 20 == 0 && server != null && serverBoss != null && serverPlayer != null) {
             // neither of them is the point: she is kept above the phase that sends her away, and the player alive
             server.execute(() -> {
-                if (serverBoss instanceof LivingEntity living && living.isAlive()
+                if (serverBoss instanceof LivingEntity living
+                        && living.isAlive()
                         && living.getHealth() < living.getMaxHealth() * 0.7f) {
                     living.setHealth(living.getMaxHealth() * 0.95f);
                 }
@@ -447,7 +472,9 @@ public class BossFightSyncScenario implements UIScenario {
         }
         drawn.lastFrame = frame;
         float partial = ctx.mc().getTimer().getGameTimeDeltaPartialTick(true);
-        Vec3 lerped = new Vec3(Mth.lerp(partial, entity.xo, entity.getX()), Mth.lerp(partial, entity.yo, entity.getY()),
+        Vec3 lerped = new Vec3(
+                Mth.lerp(partial, entity.xo, entity.getX()),
+                Mth.lerp(partial, entity.yo, entity.getY()),
                 Mth.lerp(partial, entity.zo, entity.getZ()));
         Vec3 at = lerped.add(MoverVisualOffset.of(entity, partial));
         int corrections = mover == null ? 0 : mover.correctionsApplied();
@@ -455,12 +482,15 @@ public class BossFightSyncScenario implements UIScenario {
         long now = System.nanoTime();
         if (drawn.lastDrawn != null && corrections == drawn.lastCorrections && replays == drawn.lastReplays) {
             double dt = (now - drawn.lastNanos) / 1e9;
-            double off = at.subtract(drawn.lastDrawn).subtract(lerped.subtract(drawn.lastLerped)).length();
+            double off = at.subtract(drawn.lastDrawn)
+                    .subtract(lerped.subtract(drawn.lastLerped))
+                    .length();
             drawn.frames++;
             if (dt <= HITCH_SECONDS) {
                 if (off > JUMP_BLOCKS) {
                     drawn.jumps++;
-                    ctx.log(String.format("frame %d: %s drawn %.2f off where it went itself (moved %.2f in %.0f ms)",
+                    ctx.log(String.format(
+                            "frame %d: %s drawn %.2f off where it went itself (moved %.2f in %.0f ms)",
                             frame, drawn.name, off, at.distanceTo(drawn.lastDrawn), dt * 1000));
                 }
                 drawn.biggest = Math.max(drawn.biggest, off);
@@ -487,7 +517,8 @@ public class BossFightSyncScenario implements UIScenario {
             fight.bossKnownFrames++;
             double off = at.distanceTo(truth);
             if (off > fight.bossOffFrame + 0.01) {
-                ctx.log(String.format("frame %d: she is drawn %s, the server had her at %s", frame, fmt(at), fmt(truth)));
+                ctx.log(String.format(
+                        "frame %d: she is drawn %s, the server had her at %s", frame, fmt(at), fmt(truth)));
             }
             fight.bossOffFrame = Math.max(fight.bossOffFrame, off);
             Vec3 from = TRAIL.at.get(fight.bossLastFrame);
@@ -524,7 +555,9 @@ public class BossFightSyncScenario implements UIScenario {
     }
 
     private static void command(ServerContext sc, String command) {
-        sc.server().getCommands().performPrefixedCommand(
-                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(), command);
+        sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(), command);
     }
 }

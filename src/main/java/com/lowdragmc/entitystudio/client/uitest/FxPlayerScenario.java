@@ -1,9 +1,9 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
-import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
-import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
 import com.lowdragmc.entitystudio.client.fx.ObjectAnchor;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
@@ -17,10 +17,9 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The FX Player component in the prefab editor: offered by the Add Component library, its rows in
@@ -38,7 +37,10 @@ import java.util.List;
  * could only ever time out. What the component promises is that a playback which has <i>ended</i> is
  * replaced, so that is what is driven, by ending one.
  */
-@LDLRegisterClient(name = "es_fx_player", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_fx_player",
+        group = EsUiTest.EDITOR_GROUP,
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class FxPlayerScenario implements UIScenario {
 
@@ -49,29 +51,37 @@ public class FxPlayerScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "editor", "fx").guiScale(2).scenarioTimeoutMs(150_000)
+        options.tags("entitystudio", "editor", "fx")
+                .guiScale(2)
+                .scenarioTimeoutMs(150_000)
                 .settleAfterAssertions(false);
     }
 
     @Override
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
-        EsUiTest.collapseView(s, "the Hierarchy, so the whole Inspector is reachable",
-                ctx -> EsUiTest.editor(ctx).hierarchyView, ctx -> EsUiTest.editor(ctx).inspectorView);
+        EsUiTest.collapseView(
+                s,
+                "the Hierarchy, so the whole Inspector is reachable",
+                ctx -> EsUiTest.editor(ctx).hierarchyView,
+                ctx -> EsUiTest.editor(ctx).inspectorView);
 
-        s.settleMs(600).step("an empty object of the open prefab, selected", ctx -> {
-            ESEditor editor = EsUiTest.editor(ctx);
-            ESObject root = editor.prefabRoot();
-            ctx.require("the project has a root", root != null);
-            ESObject emitter = new ESObject("Emitter");
-            root.addChild(emitter);
-            emitter.transform().localPosition().set(0f, 1f, 0f);
-            ctx.put(EMITTER, emitter);
-            editor.onObjectSelected(emitter);
-        }).settleMs(500);
+        s.settleMs(600)
+                .step("an empty object of the open prefab, selected", ctx -> {
+                    ESEditor editor = EsUiTest.editor(ctx);
+                    ESObject root = editor.prefabRoot();
+                    ctx.require("the project has a root", root != null);
+                    ESObject emitter = new ESObject("Emitter");
+                    root.addChild(emitter);
+                    emitter.transform().localPosition().set(0f, 1f, 0f);
+                    ctx.put(EMITTER, emitter);
+                    editor.onObjectSelected(emitter);
+                })
+                .settleMs(500);
 
         // ---- 1. the library offers it, on this side
-        s.check("the client registered the type", ctx -> ESComponents.of(PhotonFxPlayerComponent.TYPE).isRegistered());
+        s.check("the client registered the type", ctx -> ESComponents.of(PhotonFxPlayerComponent.TYPE)
+                .isRegistered());
         EsUiTest.clickPoint(s, "open the Add Component library", EsUiTest.at("#es_add_component"));
         s.settleMs(400)
                 .awaitElement("#es_add_component_search")
@@ -90,7 +100,8 @@ public class FxPlayerScenario implements UIScenario {
                     ctx.log("pickers " + pickers + ", boolean rows " + booleans);
                     return pickers >= 1 && booleans >= 3;
                 })
-                // Unreal's Activate on a component with no asset leaves it inactive (NiagaraComponent.cpp:4675): Play On
+                // Unreal's Activate on a component with no asset leaves it inactive (NiagaraComponent.cpp:4675): Play
+                // On
                 // Enable with no effect chosen plays nothing and does not claim to — choosing one below starts it
                 .check("with no effect chosen, Play On Enable plays nothing and does not say it plays", ctx -> {
                     PhotonFxPlayerComponent player = player(ctx);
@@ -106,8 +117,9 @@ public class FxPlayerScenario implements UIScenario {
                 .awaitElement("#es_add_component_search")
                 .typeInto("#es_add_component_search", "fx")
                 .settleMs(400)
-                .check("FX Player is still on offer with one already on the object", ctx ->
-                        ctx.count("#es_found_" + PhotonFxPlayerComponent.TYPE) == 1);
+                .check(
+                        "FX Player is still on offer with one already on the object",
+                        ctx -> ctx.count("#es_found_" + PhotonFxPlayerComponent.TYPE) == 1);
         EsUiTest.doubleClick(s, "pick it a second time", EsUiTest.at("#es_found_" + PhotonFxPlayerComponent.TYPE));
         s.settleMs(600)
                 .check("the object carries two players", ctx -> players(ctx).size() == 2)
@@ -121,13 +133,18 @@ public class FxPlayerScenario implements UIScenario {
                     ctx.log("switch ids: first " + first + ", second " + second + ", icons " + icons);
                     return first == 1 && second == 1 && icons == 2;
                 });
-        EsUiTest.clickPoint(s, "open the second player's menu", EsUiTest.at("#es_component_menu_" + PhotonFxPlayerComponent.TYPE + "_2"));
+        EsUiTest.clickPoint(
+                s,
+                "open the second player's menu",
+                EsUiTest.at("#es_component_menu_" + PhotonFxPlayerComponent.TYPE + "_2"));
         s.settleMs(300).awaitElement("#es_menu_remove_component");
         EsUiTest.clickPoint(s, "remove it", EsUiTest.at("#es_menu_remove_component"));
         s.settleMs(500)
-                .check("one player is left, the first", ctx -> players(ctx).size() == 1
-                        && ctx.count("#es_component_enabled_" + PhotonFxPlayerComponent.TYPE) == 1
-                        && ctx.count("#es_component_enabled_" + PhotonFxPlayerComponent.TYPE + "_2") == 0);
+                .check(
+                        "one player is left, the first",
+                        ctx -> players(ctx).size() == 1
+                                && ctx.count("#es_component_enabled_" + PhotonFxPlayerComponent.TYPE) == 1
+                                && ctx.count("#es_component_enabled_" + PhotonFxPlayerComponent.TYPE + "_2") == 0);
 
         // ---- 2. play a real FX at the object in the preview
         s.step("point it at the test fx and play", ctx -> {
@@ -143,7 +160,10 @@ public class FxPlayerScenario implements UIScenario {
             LivePhotonFx effects = LivePhotonFx.existing(emitter.tree());
             ctx.log("particles " + live + ", instance " + instance + ", registry "
                     + (effects == null ? "none" : effects.ofComponent(player)));
-            if (live > 0 && instance != null && instance.isAlive() && effects != null
+            if (live > 0
+                    && instance != null
+                    && instance.isAlive()
+                    && effects != null
                     && effects.ofComponent(player) == instance) {
                 ctx.put(FIRST, instance);
                 return true;
@@ -163,9 +183,11 @@ public class FxPlayerScenario implements UIScenario {
                     ESObject emitter = ctx.get(EMITTER);
                     int live = EsUiTest.editor(ctx).sceneView.previewPhotonFx().liveParticles();
                     LivePhotonFx effects = LivePhotonFx.existing(emitter.tree());
-                    ctx.log("playing " + player.isPlaying() + ", instance " + player.fxInstance()
-                            + ", particles " + live + ", registered " + (effects == null ? 0 : effects.size()));
-                    return !player.isPlaying() && player.fxInstance() == null && live == 0
+                    ctx.log("playing " + player.isPlaying() + ", instance " + player.fxInstance() + ", particles "
+                            + live + ", registered " + (effects == null ? 0 : effects.size()));
+                    return !player.isPlaying()
+                            && player.fxInstance() == null
+                            && live == 0
                             && (effects == null || effects.size() == 0);
                 });
 
@@ -200,11 +222,14 @@ public class FxPlayerScenario implements UIScenario {
             PhotonFxPlayerComponent player = player(ctx);
             PhotonFxInstance now = player.fxInstance();
             PhotonFxInstance was = ctx.get(LOOPED);
-            ctx.log("instance " + now + (now == was ? " (the same one)" : " (a new one)") + ", playing " + player.isPlaying());
+            ctx.log("instance " + now + (now == was ? " (the same one)" : " (a new one)") + ", playing "
+                    + player.isPlaying());
             return player.isPlaying() && now != null && now != was && now.isAlive();
         });
         s.step("stop it, letting what is in the air drain", ctx -> player(ctx).stop(false))
-                .check("it no longer means to play", ctx -> !player(ctx).isPlaying() && player(ctx).fxInstance() == null);
+                .check(
+                        "it no longer means to play",
+                        ctx -> !player(ctx).isPlaying() && player(ctx).fxInstance() == null);
         s.timeoutMs(10_000).waitUntil("and the last particles drain away on their own", ctx -> {
             int live = EsUiTest.editor(ctx).sceneView.previewPhotonFx().liveParticles();
             ctx.log("particles " + live);
@@ -217,13 +242,18 @@ public class FxPlayerScenario implements UIScenario {
             player.setLoop(false);
             player.play();
         });
-        s.timeoutMs(6_000).waitUntil("it plays", ctx -> player(ctx).fxInstance() != null && player(ctx).fxInstance().isAlive());
+        s.timeoutMs(6_000)
+                .waitUntil(
+                        "it plays",
+                        ctx -> player(ctx).fxInstance() != null
+                                && player(ctx).fxInstance().isAlive());
         s.step("remove it", ctx -> {
-            ESObject emitter = ctx.get(EMITTER);
-            PhotonFxPlayerComponent player = player(ctx);
-            ctx.put(FIRST, player.fxInstance());
-            emitter.removeComponent(player);
-        }).settleMs(300)
+                    ESObject emitter = ctx.get(EMITTER);
+                    PhotonFxPlayerComponent player = player(ctx);
+                    ctx.put(FIRST, player.fxInstance());
+                    emitter.removeComponent(player);
+                })
+                .settleMs(300)
                 .check("its playback was dropped with it", ctx -> {
                     PhotonFxInstance instance = ctx.get(FIRST);
                     int live = EsUiTest.editor(ctx).sceneView.previewPhotonFx().liveParticles();
@@ -266,5 +296,4 @@ public class FxPlayerScenario implements UIScenario {
             collect(child, type, out);
         }
     }
-
 }

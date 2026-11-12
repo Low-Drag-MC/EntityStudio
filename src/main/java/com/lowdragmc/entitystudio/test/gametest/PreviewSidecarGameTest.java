@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
@@ -14,6 +16,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import java.io.File;
+import java.io.IOException;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -21,11 +25,6 @@ import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.io.File;
-import java.io.IOException;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * The library's editor sidecar ({@link EditorMeta}) and the inference that reads it — on real
@@ -40,8 +39,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 @GameTestHolder(EntityStudio.MODID)
 public final class PreviewSidecarGameTest {
 
-    private PreviewSidecarGameTest() {
-    }
+    private PreviewSidecarGameTest() {}
 
     /** A real file under the assets folder, so its path round-trips through {@code IResourcePath.parse}. */
     private static FilePath tempAsset(GameTestHelper helper, String name) {
@@ -73,18 +71,35 @@ public final class PreviewSidecarGameTest {
             // depends on that round trip
             IResourcePath parsed = IResourcePath.parse(walk.getPathWithType());
             assertTrue(helper, "the key parses back to a file path", parsed instanceof FilePath);
-            assertEq(helper, "and to the same file", walk.file.getAbsoluteFile(), ((FilePath) parsed).file.getAbsoluteFile());
+            assertEq(
+                    helper,
+                    "and to the same file",
+                    walk.file.getAbsoluteFile(),
+                    ((FilePath) parsed).file.getAbsoluteFile());
 
             assertTrue(helper, "nothing recorded to begin with", !EditorMeta.has(walk));
-            EditorMeta.setPreview(walk, PreviewSubject.prefab("entitystudio:hfman"), "file(./ldlib2/assets/rig.es_skeleton)");
+            EditorMeta.setPreview(
+                    walk, PreviewSubject.prefab("entitystudio:hfman"), "file(./ldlib2/assets/rig.es_skeleton)");
             EditorMeta.setPreview(run, PreviewSubject.source("file(./ldlib2/assets/hf_man.es_source)"), "");
 
-            EditorMeta.reload();   // the next read has to come from the file
+            EditorMeta.reload(); // the next read has to come from the file
 
             assertTrue(helper, "walk is recorded", EditorMeta.has(walk));
-            assertEq(helper, "walk's subject", PreviewSubject.prefab("entitystudio:hfman"), EditorMeta.previewSubject(walk));
-            assertEq(helper, "walk's skeleton", "file(./ldlib2/assets/rig.es_skeleton)", EditorMeta.previewSkeleton(walk));
-            assertEq(helper, "run's subject", PreviewSubject.source("file(./ldlib2/assets/hf_man.es_source)"), EditorMeta.previewSubject(run));
+            assertEq(
+                    helper,
+                    "walk's subject",
+                    PreviewSubject.prefab("entitystudio:hfman"),
+                    EditorMeta.previewSubject(walk));
+            assertEq(
+                    helper,
+                    "walk's skeleton",
+                    "file(./ldlib2/assets/rig.es_skeleton)",
+                    EditorMeta.previewSkeleton(walk));
+            assertEq(
+                    helper,
+                    "run's subject",
+                    PreviewSubject.source("file(./ldlib2/assets/hf_man.es_source)"),
+                    EditorMeta.previewSubject(run));
             assertEq(helper, "one asset's skeleton does not leak onto another", "", EditorMeta.previewSkeleton(run));
 
             // a skeleton alone is still a choice worth keeping; nothing at all forgets the asset
@@ -109,11 +124,16 @@ public final class PreviewSidecarGameTest {
             EditorMeta.setPreview(before, PreviewSubject.prefab("entitystudio:hfman"), "");
             EditorMeta.rename(before, after);
             assertTrue(helper, "the old path has no record", !EditorMeta.has(before));
-            assertEq(helper, "the new path has the old record",
-                    PreviewSubject.prefab("entitystudio:hfman"), EditorMeta.previewSubject(after));
+            assertEq(
+                    helper,
+                    "the new path has the old record",
+                    PreviewSubject.prefab("entitystudio:hfman"),
+                    EditorMeta.previewSubject(after));
 
             EditorMeta.rename(never, neverEither);
-            assertTrue(helper, "renaming an unrecorded asset records nothing",
+            assertTrue(
+                    helper,
+                    "renaming an unrecorded asset records nothing",
                     !EditorMeta.has(never) && !EditorMeta.has(neverEither));
         } finally {
             drop(before, after, never, neverEither);
@@ -166,28 +186,40 @@ public final class PreviewSidecarGameTest {
         assertTrue(helper, "the scratch folder exists", dir.isDirectory() || dir.mkdirs());
         FilePath rig = new FilePath(new File(dir, "old_rig.es_skeleton.nbt"));
         try {
-            Skeleton skeleton = new Skeleton(new Joint[]{new Joint("root", -1)}, new LocalPose(1));
+            Skeleton skeleton = new Skeleton(new Joint[] {new Joint("root", -1)}, new LocalPose(1));
             CompoundTag data = SkeletonCodec.write(skeleton);
-            data.putString("previewSource", "models/fox.es_source");   // what the old codec wrote
+            data.putString("previewSource", "models/fox.es_source"); // what the old codec wrote
             CompoundTag wrapper = new CompoundTag();
             wrapper.putString("type", "es_skeleton");
             wrapper.put("data", data);
             NbtIo.write(wrapper, rig.file.toPath());
 
-            assertEq(helper, "the old key is read as a Source Model subject",
-                    PreviewSubject.source("models/fox.es_source"), PreviewSubjects.legacySourceOf(rig));
+            assertEq(
+                    helper,
+                    "the old key is read as a Source Model subject",
+                    PreviewSubject.source("models/fox.es_source"),
+                    PreviewSubjects.legacySourceOf(rig));
             assertTrue(helper, "nothing in the sidecar yet", !EditorMeta.has(rig));
-            assertEq(helper, "recordedOrLegacy answers with it",
-                    PreviewSubject.source("models/fox.es_source"), PreviewSubjects.recordedOrLegacy(rig));
-            assertEq(helper, "and moved it into the sidecar",
-                    PreviewSubject.source("models/fox.es_source"), EditorMeta.previewSubject(rig));
+            assertEq(
+                    helper,
+                    "recordedOrLegacy answers with it",
+                    PreviewSubject.source("models/fox.es_source"),
+                    PreviewSubjects.recordedOrLegacy(rig));
+            assertEq(
+                    helper,
+                    "and moved it into the sidecar",
+                    PreviewSubject.source("models/fox.es_source"),
+                    EditorMeta.previewSubject(rig));
 
             // a save through today's codec drops the key from the file; the sidecar still knows
             wrapper.put("data", SkeletonCodec.write(skeleton));
             NbtIo.write(wrapper, rig.file.toPath());
             assertEq(helper, "the file no longer says", PreviewSubject.NONE, PreviewSubjects.legacySourceOf(rig));
-            assertEq(helper, "the sidecar still does",
-                    PreviewSubject.source("models/fox.es_source"), PreviewSubjects.recordedOrLegacy(rig));
+            assertEq(
+                    helper,
+                    "the sidecar still does",
+                    PreviewSubject.source("models/fox.es_source"),
+                    PreviewSubjects.recordedOrLegacy(rig));
         } catch (IOException e) {
             throw new IllegalStateException(e);
         } finally {
@@ -205,8 +237,10 @@ public final class PreviewSidecarGameTest {
     @PrefixGameTestTemplate(false)
     public static void aRecordWhoseSubjectIsGoneIsPassedOverNotShownEmpty(GameTestHelper helper) {
         FilePath clip = tempAsset(helper, "dangling");
-        ResourceLocation prefabId = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "gametest_sidecar_prefab");
-        ResourceLocation riglessId = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "gametest_sidecar_rigless");
+        ResourceLocation prefabId =
+                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "gametest_sidecar_prefab");
+        ResourceLocation riglessId =
+                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "gametest_sidecar_rigless");
         File prefabFile = PrefabLoader.fileFor(prefabId);
         File riglessFile = PrefabLoader.fileFor(riglessId);
         try {
@@ -217,19 +251,29 @@ public final class PreviewSidecarGameTest {
             assertTrue(helper, "and a rig-less one", PrefabLoader.write(riglessId, new ESObject("Camera")));
             PreviewSubject onPrefab = PreviewSubject.prefab(prefabId.toString());
             assertTrue(helper, "a prefab on disk with a rig resolves", PreviewSubjects.resolves(onPrefab));
-            assertTrue(helper, "a prefab with nothing to pose does not, however much it exists",
+            assertTrue(
+                    helper,
+                    "a prefab with nothing to pose does not, however much it exists",
                     !PreviewSubjects.resolves(PreviewSubject.prefab(riglessId.toString())));
-            assertTrue(helper, "a prefab that is not on disk does not",
+            assertTrue(
+                    helper,
+                    "a prefab that is not on disk does not",
                     !PreviewSubjects.resolves(PreviewSubject.prefab("entitystudio:__never_written__")));
             assertTrue(helper, "nor does nothing", !PreviewSubjects.resolves(PreviewSubject.NONE));
 
             EditorMeta.setPreview(clip, onPrefab, "");
-            assertEq(helper, "while the prefab exists, inference answers with the record",
-                    onPrefab, PreviewSubjects.infer(clip, null, null, ""));
+            assertEq(
+                    helper,
+                    "while the prefab exists, inference answers with the record",
+                    onPrefab,
+                    PreviewSubjects.infer(clip, null, null, ""));
 
             assertTrue(helper, "the prefab was deleted", prefabFile.delete());
-            assertEq(helper, "once it is gone the record is passed over — nothing else resolves here, so none",
-                    PreviewSubject.NONE, PreviewSubjects.infer(clip, null, null, ""));
+            assertEq(
+                    helper,
+                    "once it is gone the record is passed over — nothing else resolves here, so none",
+                    PreviewSubject.NONE,
+                    PreviewSubjects.infer(clip, null, null, ""));
             assertEq(helper, "but the record itself is kept", onPrefab, EditorMeta.previewSubject(clip));
         } finally {
             drop(clip);
@@ -254,11 +298,19 @@ public final class PreviewSidecarGameTest {
 
             subject[0] = PreviewSubject.prefab("entitystudio:hfman");
             follower.run();
-            assertEq(helper, "a changed subject is written", PreviewSubject.prefab("entitystudio:hfman"), EditorMeta.previewSubject(clip));
+            assertEq(
+                    helper,
+                    "a changed subject is written",
+                    PreviewSubject.prefab("entitystudio:hfman"),
+                    EditorMeta.previewSubject(clip));
 
             skeleton[0] = "file(./ldlib2/assets/rig.es_skeleton)";
             follower.run();
-            assertEq(helper, "a changed skeleton is written", "file(./ldlib2/assets/rig.es_skeleton)", EditorMeta.previewSkeleton(clip));
+            assertEq(
+                    helper,
+                    "a changed skeleton is written",
+                    "file(./ldlib2/assets/rig.es_skeleton)",
+                    EditorMeta.previewSkeleton(clip));
 
             subject[0] = PreviewSubject.NONE;
             skeleton[0] = "";

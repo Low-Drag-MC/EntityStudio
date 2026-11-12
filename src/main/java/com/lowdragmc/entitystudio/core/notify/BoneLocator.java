@@ -42,8 +42,8 @@ public interface BoneLocator {
      * default, for one that does not, subtracts after the fact and is only as good as the float it
      * started from.
      */
-    default boolean boneWorld(String bone, Matrix4f dest, float partialTicks,
-                              double originX, double originY, double originZ) {
+    default boolean boneWorld(
+            String bone, Matrix4f dest, float partialTicks, double originX, double originY, double originZ) {
         if (!boneWorld(bone, dest, partialTicks)) {
             return false;
         }

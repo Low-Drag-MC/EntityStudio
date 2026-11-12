@@ -8,9 +8,8 @@ import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Out of the glide before it glides</b>, when the body is not fall-flying — vanilla's flag, which

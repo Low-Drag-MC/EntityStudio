@@ -16,6 +16,7 @@ import org.joml.Vector3fc;
 public final class BasedMovement implements MovementBaseResolver {
 
     private final BaseSearch search = new BaseSearch();
+
     @Nullable
     private Level resolveIn;
 

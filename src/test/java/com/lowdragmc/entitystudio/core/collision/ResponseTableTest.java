@@ -1,15 +1,14 @@
 package com.lowdragmc.entitystudio.core.collision;
 
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.Map;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>A response table's three-step lookup and its masks</b> (doc 41 §3.2).
@@ -29,17 +28,23 @@ class ResponseTableTest {
     void aResponseIsTheRowThenTheFallbackThenTheChannelDefault() {
         ResponseTable plain = ResponseTable.of(Map.of(CollisionChannels.HURT_ID, ChannelResponse.BLOCK));
         assertEquals(ChannelResponse.BLOCK, plain.get(CollisionChannels.HURT_ID));
-        assertEquals(CollisionChannels.defaultResponse(CollisionChannels.WORLD_ID),
-                plain.get(CollisionChannels.WORLD_ID), "no row, no fallback: the channel's default");
+        assertEquals(
+                CollisionChannels.defaultResponse(CollisionChannels.WORLD_ID),
+                plain.get(CollisionChannels.WORLD_ID),
+                "no row, no fallback: the channel's default");
 
-        ResponseTable everything = ResponseTable.all(ChannelResponse.OVERLAP)
-                .with(CollisionChannels.HURT_ID, ChannelResponse.IGNORE);
+        ResponseTable everything =
+                ResponseTable.all(ChannelResponse.OVERLAP).with(CollisionChannels.HURT_ID, ChannelResponse.IGNORE);
         assertEquals(ChannelResponse.IGNORE, everything.get(CollisionChannels.HURT_ID), "a row beats the fallback");
-        assertEquals(ChannelResponse.OVERLAP, everything.get(CollisionChannels.WORLD_ID),
+        assertEquals(
+                ChannelResponse.OVERLAP,
+                everything.get(CollisionChannels.WORLD_ID),
                 "the fallback beats the channel's default");
 
         CollisionChannels.register("estest:table_late", CollisionChannels.Kind.OBJECT, ChannelResponse.IGNORE);
-        assertEquals(ChannelResponse.OVERLAP, everything.get("estest:table_late"),
+        assertEquals(
+                ChannelResponse.OVERLAP,
+                everything.get("estest:table_late"),
                 "the fallback covers a channel registered after the table was made");
     }
 
@@ -51,13 +56,16 @@ class ResponseTableTest {
     void theMasksFollowARenumbering() {
         ResponseTable table = ResponseTable.of(Map.of(CollisionChannels.TRIGGER_ID, ChannelResponse.BLOCK));
         long before = table.blockMask();
-        assertEquals(CollisionChannels.bit(CollisionChannels.TRIGGER_ID), before & CollisionChannels.bit(CollisionChannels.TRIGGER_ID));
+        assertEquals(
+                CollisionChannels.bit(CollisionChannels.TRIGGER_ID),
+                before & CollisionChannels.bit(CollisionChannels.TRIGGER_ID));
 
         // ⚠️ must sort before "es:trigger", or nothing below it moves: "a..." < "es:..."
         CollisionChannels.register("a_estest:renumbers_the_table");
 
         assertNotEquals(before, table.blockMask(), "an earlier id moved the trigger's bit");
-        assertEquals(CollisionChannels.bit(CollisionChannels.TRIGGER_ID),
+        assertEquals(
+                CollisionChannels.bit(CollisionChannels.TRIGGER_ID),
                 table.blockMask() & CollisionChannels.bit(CollisionChannels.TRIGGER_ID),
                 "and the cached mask moved with it");
     }
@@ -77,11 +85,11 @@ class ResponseTableTest {
     /** Written out and read back — rows and fallback both — it is the same table. */
     @Test
     void rulesRoundTrip() {
-        ResponseTable table = ResponseTable.all(ChannelResponse.BLOCK)
-                .with(CollisionChannels.HURT_ID, ChannelResponse.OVERLAP);
+        ResponseTable table =
+                ResponseTable.all(ChannelResponse.BLOCK).with(CollisionChannels.HURT_ID, ChannelResponse.OVERLAP);
         List<ChannelRule> rules = table.rules();
-        ResponseTable back = ResponseTable.fromRules(rules.stream()
-                .map(ChannelRule::write).map(ChannelRule::parse).toList());
+        ResponseTable back = ResponseTable.fromRules(
+                rules.stream().map(ChannelRule::write).map(ChannelRule::parse).toList());
         assertEquals(table, back);
         assertEquals(ChannelResponse.BLOCK, back.fallback());
         assertNull(ResponseTable.of(Map.of()).fallback());
@@ -90,8 +98,8 @@ class ResponseTableTest {
     /** A row written under an old channel name lands on the channel it now means. */
     @Test
     void aRowUnderARedirectedNameIsTheNewChannel() {
-        ResponseTable table = ResponseTable.fromRules(List.of(
-                new ChannelRule(CollisionChannels.LEGACY_VANILLA_HIT_ID, ChannelResponse.IGNORE)));
+        ResponseTable table = ResponseTable.fromRules(
+                List.of(new ChannelRule(CollisionChannels.LEGACY_VANILLA_HIT_ID, ChannelResponse.IGNORE)));
         assertEquals(ChannelResponse.IGNORE, table.get(CollisionChannels.VANILLA_AIM_ID));
     }
 
@@ -103,17 +111,23 @@ class ResponseTableTest {
     @Test
     void aRedirectSaidAfterTheTableWasBuiltReachesItsRows() {
         CollisionChannels.register("estest:redirect_target", CollisionChannels.Kind.OBJECT, ChannelResponse.IGNORE);
-        ResponseTable table = ResponseTable.fromRules(List.of(
-                new ChannelRule("estest:redirect_old", ChannelResponse.BLOCK)));
+        ResponseTable table =
+                ResponseTable.fromRules(List.of(new ChannelRule("estest:redirect_old", ChannelResponse.BLOCK)));
         assertEquals(ChannelResponse.IGNORE, table.get("estest:redirect_target"), "not redirected yet");
         CollisionChannels.redirect("estest:redirect_old", "estest:redirect_target", "estest");
         try {
-            assertEquals(ChannelResponse.BLOCK, table.get("estest:redirect_target"),
+            assertEquals(
+                    ChannelResponse.BLOCK,
+                    table.get("estest:redirect_target"),
                     "the old row now answers for the channel it names");
-            assertEquals(CollisionChannels.bit("estest:redirect_target"),
-                    table.blockMask() & CollisionChannels.bit("estest:redirect_target"), "and the mask says so");
+            assertEquals(
+                    CollisionChannels.bit("estest:redirect_target"),
+                    table.blockMask() & CollisionChannels.bit("estest:redirect_target"),
+                    "and the mask says so");
             ResponseTable both = table.with("estest:redirect_target", ChannelResponse.OVERLAP);
-            assertEquals(ChannelResponse.OVERLAP, both.get("estest:redirect_target"),
+            assertEquals(
+                    ChannelResponse.OVERLAP,
+                    both.get("estest:redirect_target"),
                     "a row naming the channel itself wins over one redirected to it");
         } finally {
             CollisionChannels.removeRedirects("estest");
@@ -126,8 +140,9 @@ class ResponseTableTest {
         assertEquals(ChannelResponse.IGNORE, ChannelResponse.min(ChannelResponse.BLOCK, ChannelResponse.IGNORE));
         assertEquals(ChannelResponse.OVERLAP, ChannelResponse.min(ChannelResponse.OVERLAP, ChannelResponse.BLOCK));
         assertEquals(ChannelResponse.BLOCK, ChannelResponse.min(ChannelResponse.BLOCK, ChannelResponse.BLOCK));
-        assertTrue(ChannelResponse.IGNORE.ordinal() < ChannelResponse.OVERLAP.ordinal()
-                && ChannelResponse.OVERLAP.ordinal() < ChannelResponse.BLOCK.ordinal(),
+        assertTrue(
+                ChannelResponse.IGNORE.ordinal() < ChannelResponse.OVERLAP.ordinal()
+                        && ChannelResponse.OVERLAP.ordinal() < ChannelResponse.BLOCK.ordinal(),
                 "the declaration order is the order of strength");
     }
 }

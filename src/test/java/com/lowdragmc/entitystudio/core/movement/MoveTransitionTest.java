@@ -1,14 +1,14 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.SwimmingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A rule on the table holds <b>whatever mode is running</b>, including modes it has never heard of.
@@ -58,13 +58,11 @@ class MoveTransitionTest {
         return stepFrom(startMode, modes, env, NOWHERE);
     }
 
-    private static String stepFrom(String startMode, ModeTable modes, MoveEnv env,
-                                   MoveExecutor world) {
+    private static String stepFrom(String startMode, ModeTable modes, MoveEnv env, MoveExecutor world) {
         MoveState state = new MoveState();
         state.modeId = startMode;
         state.block(CharacterMoveBlock.TYPE).grounded = world == FLOOR;
-        MoveSolver.step(state, new MoveInput(), env, SharedSettings.defaults(), modes, world,
-                new MoveSolver.Scratch());
+        MoveSolver.step(state, new MoveInput(), env, SharedSettings.defaults(), modes, world, new MoveSolver.Scratch());
         return state.modeId;
     }
 
@@ -83,7 +81,9 @@ class MoveTransitionTest {
 
         assertEquals(MovementModes.SWIMMING, stepFrom(MovementModes.WALKING, modes, water));
         assertEquals(MovementModes.SWIMMING, stepFrom(MovementModes.FALLING, modes, water));
-        assertEquals(MovementModes.SWIMMING, stepFrom(CUSTOM.id(), modes, water),
+        assertEquals(
+                MovementModes.SWIMMING,
+                stepFrom(CUSTOM.id(), modes, water),
                 "a mode written after the rule must still obey it");
     }
 
@@ -91,8 +91,7 @@ class MoveTransitionTest {
     @Test
     void theRuleIsSilentOnDryLand() {
         ModeTable modes = swimmer();
-        assertEquals(MovementModes.WALKING,
-                stepFrom(MovementModes.WALKING, modes, new MoveEnv(), FLOOR));
+        assertEquals(MovementModes.WALKING, stepFrom(MovementModes.WALKING, modes, new MoveEnv(), FLOOR));
         assertEquals(MovementModes.FALLING, stepFrom(MovementModes.FALLING, modes, new MoveEnv()));
     }
 
@@ -112,8 +111,7 @@ class MoveTransitionTest {
                 .transition(new EnterFluidTransition())
                 .starting(MovementModes.WALKING);
 
-        assertEquals(MovementModes.WALKING,
-                stepFrom(MovementModes.WALKING, landlocked, deepWater(), FLOOR));
+        assertEquals(MovementModes.WALKING, stepFrom(MovementModes.WALKING, landlocked, deepWater(), FLOOR));
     }
 
     /**
@@ -131,19 +129,19 @@ class MoveTransitionTest {
         MoveInput input = new MoveInput();
         input.intent.set(0f, 0f, 1f);
 
-        MoveSolver.step(state, input, deepWater(), SharedSettings.defaults(), swimmer(), NOWHERE,
-                new MoveSolver.Scratch());
+        MoveSolver.step(
+                state, input, deepWater(), SharedSettings.defaults(), swimmer(), NOWHERE, new MoveSolver.Scratch());
 
         assertEquals(MovementModes.SWIMMING, state.modeId);
-        assertTrue(state.velocity.z < 1.0f,
+        assertTrue(
+                state.velocity.z < 1.0f,
                 "walking's acceleration should never have been applied, got " + state.velocity.z);
     }
 
     /** Leaving the fluid is swimming's own business, and it still happens. */
     @Test
     void swimmingHandsBackToFallingWhenTheFluidEnds() {
-        assertEquals(MovementModes.FALLING,
-                stepFrom(MovementModes.SWIMMING, swimmer(), new MoveEnv()));
+        assertEquals(MovementModes.FALLING, stepFrom(MovementModes.SWIMMING, swimmer(), new MoveEnv()));
     }
 
     /**
@@ -159,8 +157,14 @@ class MoveTransitionTest {
         state.modeId = MovementModes.FALLING;
         state.block(CharacterMoveBlock.TYPE).airTicks = 30;
 
-        MoveSolver.step(state, new MoveInput(), deepWater(), SharedSettings.defaults(), swimmer(),
-                NOWHERE, new MoveSolver.Scratch());
+        MoveSolver.step(
+                state,
+                new MoveInput(),
+                deepWater(),
+                SharedSettings.defaults(),
+                swimmer(),
+                NOWHERE,
+                new MoveSolver.Scratch());
 
         assertEquals(MovementModes.SWIMMING, state.modeId);
         assertEquals(0, state.block(CharacterMoveBlock.TYPE).airTicks);
@@ -179,16 +183,29 @@ class MoveTransitionTest {
         walker.block(CharacterMoveBlock.TYPE).grounded = true;
 
         for (int i = 0; i < 40; i++) {
-            MoveSolver.step(swimmer, input, deepWater(), SharedSettings.defaults(), swimmer(), NOWHERE,
+            MoveSolver.step(
+                    swimmer,
+                    input,
+                    deepWater(),
+                    SharedSettings.defaults(),
+                    swimmer(),
+                    NOWHERE,
                     new MoveSolver.Scratch());
-            MoveSolver.step(walker, input, new MoveEnv(), SharedSettings.defaults(), swimmer(), FLOOR,
+            MoveSolver.step(
+                    walker,
+                    input,
+                    new MoveEnv(),
+                    SharedSettings.defaults(),
+                    swimmer(),
+                    FLOOR,
                     new MoveSolver.Scratch());
         }
 
         assertEquals(MovementModes.SWIMMING, swimmer.modeId, "should still be in the water");
         assertEquals(MovementModes.WALKING, walker.modeId, "and the other should still be on land");
         assertNotEquals(0f, swimmer.horizontalSpeed(), "and should be going somewhere");
-        assertTrue(swimmer.horizontalSpeed() < walker.horizontalSpeed(),
+        assertTrue(
+                swimmer.horizontalSpeed() < walker.horizontalSpeed(),
                 "swimming " + swimmer.horizontalSpeed() + " vs walking " + walker.horizontalSpeed());
     }
 
@@ -199,13 +216,18 @@ class MoveTransitionTest {
         state.modeId = MovementModes.SWIMMING;
 
         for (int i = 0; i < 60; i++) {
-            MoveSolver.step(state, new MoveInput(), deepWater(), SharedSettings.defaults(), swimmer(),
-                    NOWHERE, new MoveSolver.Scratch());
+            MoveSolver.step(
+                    state,
+                    new MoveInput(),
+                    deepWater(),
+                    SharedSettings.defaults(),
+                    swimmer(),
+                    NOWHERE,
+                    new MoveSolver.Scratch());
         }
 
         assertTrue(state.velocity.y < 0f, "should be sinking, got " + state.velocity.y);
-        assertTrue(state.velocity.y > -2f,
-                "and nowhere near terminal velocity, got " + state.velocity.y);
+        assertTrue(state.velocity.y > -2f, "and nowhere near terminal velocity, got " + state.velocity.y);
     }
 
     /** Holding jump in water rises — the same flag that jumps on land. */
@@ -216,8 +238,8 @@ class MoveTransitionTest {
         MoveInput up = new MoveInput().set(MoveFlags.JUMP, true);
 
         for (int i = 0; i < 20; i++) {
-            MoveSolver.step(state, up, deepWater(), SharedSettings.defaults(), swimmer(), NOWHERE,
-                    new MoveSolver.Scratch());
+            MoveSolver.step(
+                    state, up, deepWater(), SharedSettings.defaults(), swimmer(), NOWHERE, new MoveSolver.Scratch());
         }
 
         assertTrue(state.velocity.y > 0f, "should be rising, got " + state.velocity.y);
@@ -231,16 +253,21 @@ class MoveTransitionTest {
         }
 
         @Override
-        public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                                 ProposedMove out) {
+        public void generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
             out.velocity.set(0f, 0f, 1f);
             out.delta.set(out.velocity).mul(input.dt);
         }
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove proposed, MoveExecutor executor,
-                             MoveExecutor.SweepResult scratch) {
+        public void simulate(
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                ProposedMove proposed,
+                MoveExecutor executor,
+                MoveExecutor.SweepResult scratch) {
             scratch.reset();
             executor.sweep(proposed.delta, scratch);
             state.velocity.set(proposed.velocity);

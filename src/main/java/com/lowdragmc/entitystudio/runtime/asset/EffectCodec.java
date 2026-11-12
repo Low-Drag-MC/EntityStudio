@@ -22,14 +22,13 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * NBT form of an {@link EffectDef} — the {@code data} of an {@code es_effect} asset file.
@@ -43,8 +42,7 @@ public final class EffectCodec {
 
     public static final String TYPE = "es_effect";
 
-    private EffectCodec() {
-    }
+    private EffectCodec() {}
 
     // ---- the whole effect -------------------------------------------------------------------
 
@@ -66,7 +64,9 @@ public final class EffectCodec {
                 tag.putBoolean("executeOnApplication", true);
             }
             if (effect.periodInhibitionPolicy() != PeriodInhibitionPolicy.NEVER_RESET) {
-                tag.putString("periodInhibitionPolicy", effect.periodInhibitionPolicy().name());
+                tag.putString(
+                        "periodInhibitionPolicy",
+                        effect.periodInhibitionPolicy().name());
             }
         }
         if (!effect.modifiers().isEmpty()) {
@@ -121,7 +121,8 @@ public final class EffectCodec {
                 CompoundTag each = new CompoundTag();
                 each.put("tags", writeTags(cue.tags()));
                 if (!cue.magnitudeAttribute().isEmpty()) {
-                    each.putString("magnitudeAttribute", cue.magnitudeAttribute().id());
+                    each.putString(
+                            "magnitudeAttribute", cue.magnitudeAttribute().id());
                 }
                 if (cue.minLevel() != 0f) {
                     each.putFloat("minLevel", cue.minLevel());
@@ -145,8 +146,8 @@ public final class EffectCodec {
 
     /** @param id the asset's own name, which is not in the payload — the file is the identity */
     public static EffectDef read(String id, CompoundTag tag) {
-        EffectDuration duration = tag.contains("duration")
-                ? EffectDuration.byName(tag.getString("duration")) : EffectDuration.INSTANT;
+        EffectDuration duration =
+                tag.contains("duration") ? EffectDuration.byName(tag.getString("duration")) : EffectDuration.INSTANT;
         EffectDef.Builder builder = EffectDef.builder(id).duration(duration);
         if (tag.contains("durationMagnitude")) {
             builder.lasting(readMagnitude(tag.getCompound("durationMagnitude")));
@@ -183,20 +184,24 @@ public final class EffectCodec {
         if (tag.contains("stacking")) {
             CompoundTag stacking = tag.getCompound("stacking");
             builder.stacking(Stacking.Type.byName(stacking.getString("type")), stacking.getInt("limit"));
-            builder.stackPolicies(Stacking.DurationPolicy.byName(stacking.getString("duration")),
+            builder.stackPolicies(
+                    Stacking.DurationPolicy.byName(stacking.getString("duration")),
                     Stacking.PeriodPolicy.byName(stacking.getString("period")),
                     Stacking.ExpirationPolicy.byName(stacking.getString("expiration")));
             builder.overflow(readStrings(stacking, "overflow"), stacking.getBoolean("denyOverflow"))
                     .clearStackOnOverflow(stacking.getBoolean("clearStackOnOverflow"));
-            builder.factorInStackCount(!stacking.contains("factorInStackCount")
-                    || stacking.getBoolean("factorInStackCount"));
+            builder.factorInStackCount(
+                    !stacking.contains("factorInStackCount") || stacking.getBoolean("factorInStackCount"));
         }
 
         ListTag cuesTag = tag.getList("cues", Tag.TAG_COMPOUND);
         for (int i = 0; i < cuesTag.size(); i++) {
             CompoundTag each = cuesTag.getCompound(i);
-            builder.cue(new EffectCue(readTags(each, "tags"), AttributeRef.of(each.getString("magnitudeAttribute")),
-                    each.getFloat("minLevel"), each.getFloat("maxLevel")));
+            builder.cue(new EffectCue(
+                    readTags(each, "tags"),
+                    AttributeRef.of(each.getString("magnitudeAttribute")),
+                    each.getFloat("minLevel"),
+                    each.getFloat("maxLevel")));
         }
         builder.requireModifierSuccessToTriggerCues(!tag.contains("requireModifierSuccessToTriggerCues")
                 || tag.getBoolean("requireModifierSuccessToTriggerCues"));
@@ -287,7 +292,9 @@ public final class EffectCodec {
         ListTag list = tag.getList(key, Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
             CompoundTag row = list.getCompound(i);
-            conditional.add(new ConditionalEffect(row.getString("effect"), readTags(row, "requiredSourceTags"),
+            conditional.add(new ConditionalEffect(
+                    row.getString("effect"),
+                    readTags(row, "requiredSourceTags"),
                     conditionalRemovalPolicy(row.getString("removalPolicy")),
                     row.contains("stackCountToRemove") ? row.getInt("stackCountToRemove") : -1));
         }
@@ -305,8 +312,11 @@ public final class EffectCodec {
                     row.contains("op") ? ModOp.byName(row.getString("op")) : ModOp.ADD_BASE,
                     readMagnitude(row.getCompound("magnitude"))));
         }
-        return new ExecutionDef(each.getString("calculation"), readTags(each, "passedInTags"),
-                scoped, readConditionals(each, "conditional"));
+        return new ExecutionDef(
+                each.getString("calculation"),
+                readTags(each, "passedInTags"),
+                scoped,
+                readConditionals(each, "conditional"));
     }
 
     // ---- a magnitude ------------------------------------------------------------------------
@@ -354,17 +364,27 @@ public final class EffectCodec {
     }
 
     static EffectMagnitude readMagnitude(CompoundTag tag) {
-        MagnitudeType type = tag.contains("type")
-                ? MagnitudeType.byName(tag.getString("type")) : MagnitudeType.SCALABLE_FLOAT;
+        MagnitudeType type =
+                tag.contains("type") ? MagnitudeType.byName(tag.getString("type")) : MagnitudeType.SCALABLE_FLOAT;
         AttributeCapture capture = tag.contains("capture")
                 ? readCapture(tag.getCompound("capture"))
-                : new AttributeCapture(AttributeRef.EMPTY, AttributeCapture.Side.TARGET,
-                        AttributeCapture.Calculation.MAGNITUDE, true);
+                : new AttributeCapture(
+                        AttributeRef.EMPTY, AttributeCapture.Side.TARGET, AttributeCapture.Calculation.MAGNITUDE, true);
         // a tag a file names that is not well formed is read as none, and the magnitude says so when it is asked
         GameplayTag dataTag = GameplayTag.tryOf(tag.getString("dataTag"));
-        return new EffectMagnitude(type, tag.getFloat("value"), curveIn(tag, "curve"), capture,
-                tag.getFloat("preAdd"), curveIn(tag, "preAddCurve"), tag.getFloat("postAdd"), curveIn(tag, "postAddCurve"),
-                dataTag, tag.getString("dataName"), tag.getString("calculation"), curveIn(tag, "attributeCurve"));
+        return new EffectMagnitude(
+                type,
+                tag.getFloat("value"),
+                curveIn(tag, "curve"),
+                capture,
+                tag.getFloat("preAdd"),
+                curveIn(tag, "preAddCurve"),
+                tag.getFloat("postAdd"),
+                curveIn(tag, "postAddCurve"),
+                dataTag,
+                tag.getString("dataName"),
+                tag.getString("calculation"),
+                curveIn(tag, "attributeCurve"));
     }
 
     @Nullable
@@ -383,7 +403,8 @@ public final class EffectCodec {
     }
 
     static AttributeCapture readCapture(CompoundTag tag) {
-        return new AttributeCapture(AttributeRef.of(tag.getString("attribute")),
+        return new AttributeCapture(
+                AttributeRef.of(tag.getString("attribute")),
                 AttributeCapture.Side.byName(tag.getString("side")),
                 AttributeCapture.Calculation.byName(tag.getString("calculation")),
                 !tag.contains("snapshot") || tag.getBoolean("snapshot"));
@@ -442,7 +463,8 @@ public final class EffectCodec {
                 tag.putInt("amplifier", c.amplifier());
             }
             default -> {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("effect-component-write-" + component.kind(),
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                        "effect-component-write-" + component.kind(),
                         "[es] the effect component '%s' has no file form and was not written",
                         component.kind());
                 return null;
@@ -454,47 +476,52 @@ public final class EffectCodec {
     static EffectComponent readComponent(CompoundTag tag) {
         String kind = tag.getString("kind");
         return switch (kind) {
-            case EffectComponents.AssetTags.KIND ->
-                    new EffectComponents.AssetTags(readTags(tag, "tags"));
+            case EffectComponents.AssetTags.KIND -> new EffectComponents.AssetTags(readTags(tag, "tags"));
             case EffectComponents.GrantTagsToTarget.KIND ->
-                    new EffectComponents.GrantTagsToTarget(readTags(tag, "tags"));
-            case EffectComponents.BlockAbilityTags.KIND ->
-                    new EffectComponents.BlockAbilityTags(readTags(tag, "tags"));
+                new EffectComponents.GrantTagsToTarget(readTags(tag, "tags"));
+            case EffectComponents.BlockAbilityTags.KIND -> new EffectComponents.BlockAbilityTags(readTags(tag, "tags"));
             case EffectComponents.CancelAbilityTags.KIND ->
-                    new EffectComponents.CancelAbilityTags(readTags(tag, "tags"));
-            case EffectComponents.TargetTagRequirements.KIND -> new EffectComponents.TargetTagRequirements(
-                    readRequirements(tag.getCompound("application")),
-                    readRequirements(tag.getCompound("ongoing")),
-                    GameplayTagQuery.parse(tag.getString("removal")));
+                new EffectComponents.CancelAbilityTags(readTags(tag, "tags"));
+            case EffectComponents.TargetTagRequirements.KIND ->
+                new EffectComponents.TargetTagRequirements(
+                        readRequirements(tag.getCompound("application")),
+                        readRequirements(tag.getCompound("ongoing")),
+                        GameplayTagQuery.parse(tag.getString("removal")));
             case EffectComponents.Immunity.KIND -> new EffectComponents.Immunity(readEffectQueries(tag, "queries"));
             case EffectComponents.RemoveOtherEffects.KIND ->
-                    new EffectComponents.RemoveOtherEffects(readEffectQueries(tag, "queries"));
+                new EffectComponents.RemoveOtherEffects(readEffectQueries(tag, "queries"));
             case EffectComponents.ChanceToApply.KIND ->
-                    new EffectComponents.ChanceToApply(readMagnitude(tag.getCompound("chance")));
-            case EffectComponents.AdditionalEffects.KIND -> new EffectComponents.AdditionalEffects(
-                    tag.getBoolean("copyDataFromOriginalSpec"), readConditionals(tag, "onApplication"),
-                    readStrings(tag, "onCompleteAlways"), readStrings(tag, "onCompleteNormal"),
-                    readStrings(tag, "onCompletePrematurely"));
+                new EffectComponents.ChanceToApply(readMagnitude(tag.getCompound("chance")));
+            case EffectComponents.AdditionalEffects.KIND ->
+                new EffectComponents.AdditionalEffects(
+                        tag.getBoolean("copyDataFromOriginalSpec"),
+                        readConditionals(tag, "onApplication"),
+                        readStrings(tag, "onCompleteAlways"),
+                        readStrings(tag, "onCompleteNormal"),
+                        readStrings(tag, "onCompletePrematurely"));
             case EffectComponents.GrantAbilities.KIND -> {
                 List<EffectComponents.GrantAbilities.AbilityGrant> grants = new ArrayList<>();
                 ListTag list = tag.getList("abilities", Tag.TAG_COMPOUND);
                 for (int i = 0; i < list.size(); i++) {
                     CompoundTag each = list.getCompound(i);
-                    grants.add(new EffectComponents.GrantAbilities.AbilityGrant(each.getString("ability"),
+                    grants.add(new EffectComponents.GrantAbilities.AbilityGrant(
+                            each.getString("ability"),
                             each.contains("level") ? readMagnitude(each.getCompound("level")) : null,
                             each.contains("inputId") ? each.getInt("inputId") : -1,
                             removalPolicy(each.getString("removalPolicy"))));
                 }
                 yield new EffectComponents.GrantAbilities(grants);
             }
-            case EffectComponents.UIData.KIND -> new EffectComponents.UIData(
-                    tag.getString("name"), tag.getString("description"), tag.getString("icon"));
-            case EffectComponents.ApplyVanillaMobEffect.KIND -> new EffectComponents.ApplyVanillaMobEffect(
-                    tag.getString("effect"), tag.getInt("amplifier"));
+            case EffectComponents.UIData.KIND ->
+                new EffectComponents.UIData(tag.getString("name"), tag.getString("description"), tag.getString("icon"));
+            case EffectComponents.ApplyVanillaMobEffect.KIND ->
+                new EffectComponents.ApplyVanillaMobEffect(tag.getString("effect"), tag.getInt("amplifier"));
             default -> {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("effect-component-read-" + kind,
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                        "effect-component-read-" + kind,
                         "[es] an effect names the component '%s', which this build has not got; "
-                                + "the rest of the effect is kept", kind);
+                                + "the rest of the effect is kept",
+                        kind);
                 yield null;
             }
         };
@@ -502,8 +529,8 @@ public final class EffectCodec {
 
     /** A grant's removal policy by its name; one this build does not know is Unreal's default. */
     private static EffectComponents.GrantAbilities.RemovalPolicy removalPolicy(String name) {
-        for (EffectComponents.GrantAbilities.RemovalPolicy policy
-                : EffectComponents.GrantAbilities.RemovalPolicy.values()) {
+        for (EffectComponents.GrantAbilities.RemovalPolicy policy :
+                EffectComponents.GrantAbilities.RemovalPolicy.values()) {
             if (policy.name().equals(name)) {
                 return policy;
             }
@@ -546,12 +573,16 @@ public final class EffectCodec {
         ListTag list = tag.getList(key, Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
             CompoundTag row = list.getCompound(i);
-            queries.add(new EffectQuery(GameplayTagQuery.parse(row.getString("owningTagQuery")),
+            queries.add(new EffectQuery(
+                    GameplayTagQuery.parse(row.getString("owningTagQuery")),
                     GameplayTagQuery.parse(row.getString("effectTagQuery")),
                     GameplayTagQuery.parse(row.getString("sourceSpecTagQuery")),
                     GameplayTagQuery.parse(row.getString("sourceAggregateTagQuery")),
                     row.contains("modifyingAttribute") ? AttributeRef.of(row.getString("modifyingAttribute")) : null,
-                    null, row.getString("effectDefinition"), List.of(), null));
+                    null,
+                    row.getString("effectDefinition"),
+                    List.of(),
+                    null));
         }
         return queries;
     }

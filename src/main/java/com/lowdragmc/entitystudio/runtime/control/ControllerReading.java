@@ -17,8 +17,7 @@ public final class ControllerReading implements ComponentReading<ControllerCompo
 
     public static final ControllerReading INSTANCE = new ControllerReading();
 
-    private ControllerReading() {
-    }
+    private ControllerReading() {}
 
     @Override
     public String id() {

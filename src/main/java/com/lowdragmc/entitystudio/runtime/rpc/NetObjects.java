@@ -5,6 +5,9 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -13,10 +16,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
-import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * <b>Objects that can name themselves across the wire</b> — Unreal's {@code IsSupportedForNetworking}: what a grant came
@@ -55,8 +54,7 @@ public final class NetObjects {
 
     private static final List<Kind> KINDS = new CopyOnWriteArrayList<>();
 
-    private NetObjects() {
-    }
+    private NetObjects() {}
 
     /** Adds a kind, asked before every kind registered before it. */
     public static void register(Kind kind) {
@@ -111,14 +109,17 @@ public final class NetObjects {
 
             @Override
             public void write(Object object, CompoundTag into) {
-                into.putString("item", BuiltInRegistries.ITEM.getKey((Item) object).toString());
+                into.putString(
+                        "item", BuiltInRegistries.ITEM.getKey((Item) object).toString());
             }
 
             @Nullable
             @Override
             public Object read(CompoundTag from, @Nullable Level level) {
                 ResourceLocation id = ResourceLocation.tryParse(from.getString("item"));
-                return id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+                return id == null
+                        ? null
+                        : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
             }
         });
         register(new Kind() {
@@ -151,7 +152,9 @@ public final class NetObjects {
 
             @Override
             public boolean handles(Object object) {
-                return object instanceof ESObject found && carrier(found) != null && !found.mountId().isEmpty();
+                return object instanceof ESObject found
+                        && carrier(found) != null
+                        && !found.mountId().isEmpty();
             }
 
             @Override
@@ -165,7 +168,10 @@ public final class NetObjects {
             @Nullable
             @Override
             public Object read(CompoundTag from, @Nullable Level level) {
-                return objectOf(level, from.getInt("entity"), from.getString("mount"),
+                return objectOf(
+                        level,
+                        from.getInt("entity"),
+                        from.getString("mount"),
                         from.hasUUID("object") ? from.getUUID("object") : null);
             }
         });
@@ -195,11 +201,16 @@ public final class NetObjects {
                 if (level == null || !from.hasUUID("object") || !from.hasUUID("component")) {
                     return null;
                 }
-                return new ComponentAddress(from.getInt("entity"), from.getString("mount"), from.getUUID("object"),
-                        from.getUUID("component")).resolve(level);
+                return new ComponentAddress(
+                                from.getInt("entity"),
+                                from.getString("mount"),
+                                from.getUUID("object"),
+                                from.getUUID("component"))
+                        .resolve(level);
             }
         });
-        // a value, not an identity: the move a combo is asked to start at (doc 57 §11.4) — by its name, the same on both
+        // a value, not an identity: the move a combo is asked to start at (doc 57 §11.4) — by its name, the same on
+        // both
         // sides, so an activation sent to the other side starts where it was asked to
         register(new Kind() {
             @Override

@@ -111,12 +111,22 @@ public final class NavRegionBuilder {
         }
         char[] region = regionOf;
         links.clear();
-        moves.enumerate(section, section, region, (from, to, need, all, any) ->
-                links.add(region[from], region[to], need, all, any, NavRegionLinks.leaving(section.cell(from))));
+        moves.enumerate(
+                section,
+                section,
+                region,
+                (from, to, need, all, any) -> links.add(
+                        region[from], region[to], need, all, any, NavRegionLinks.leaving(section.cell(from))));
         NavRegionLinks out = links.build(count, true);
         NavRegionLinks in = links.build(count, false);
-        return new NavRegions(regionOf, count, Arrays.copyOf(bounds, count), Arrays.copyOf(first, count),
-                Arrays.copyOf(reach, count), out, in);
+        return new NavRegions(
+                regionOf,
+                count,
+                Arrays.copyOf(bounds, count),
+                Arrays.copyOf(first, count),
+                Arrays.copyOf(reach, count),
+                out,
+                in);
     }
 
     /** Floods region {@code id} from cell {@code seed}. */
@@ -183,8 +193,10 @@ public final class NavRegionBuilder {
             int y = NavCell.y(cell);
             for (int j = section.columnStart(x, z), end = section.columnEnd(x, z); j < end; j++) {
                 long other = section.cell(j);
-                if (regionOf[j] == UNGROUPED && Math.abs(NavCell.y(other) - y) == 1
-                        && kind(section, j, other) == RUNG && NavCell.area(other) == NavCell.area(cell)
+                if (regionOf[j] == UNGROUPED
+                        && Math.abs(NavCell.y(other) - y) == 1
+                        && kind(section, j, other) == RUNG
+                        && NavCell.area(other) == NavCell.area(cell)
                         && band(NavCell.headroom(other)) == band(NavCell.headroom(cell))) {
                     regionOf[j] = (char) id;
                     if (top == stack.length) {
@@ -256,10 +268,18 @@ public final class NavRegionBuilder {
                 continue;
             }
             long cell = section.cell(i);
-            counts[section.hazard(i) != 0 ? 10 : NavCell.has(cell, NavCell.DOOR | NavCell.GATE) ? 11
-                    : NavCell.has(cell, NavCell.CLIMB | NavCell.SCAFFOLD) ? 12
-                    : NavCell.has(cell, NavCell.SWIM) ? 14 : NavCell.has(cell, NavCell.NO_FLOOR) ? 13
-                    : NavCell.headroom(cell) < GROUPED_HEIGHT ? 15 : 16]++;
+            counts[
+                    section.hazard(i) != 0
+                            ? 10
+                            : NavCell.has(cell, NavCell.DOOR | NavCell.GATE)
+                                    ? 11
+                                    : NavCell.has(cell, NavCell.CLIMB | NavCell.SCAFFOLD)
+                                            ? 12
+                                            : NavCell.has(cell, NavCell.SWIM)
+                                                    ? 14
+                                                    : NavCell.has(cell, NavCell.NO_FLOOR)
+                                                            ? 13
+                                                            : NavCell.headroom(cell) < GROUPED_HEIGHT ? 15 : 16]++;
         }
     }
 
@@ -275,8 +295,11 @@ public final class NavRegionBuilder {
         if (NavCell.has(cell, NavCell.SWIM)) {
             return WATER;
         }
-        return NavCell.has(cell, NavCell.CLIMB) && NavCell.has(cell, NavCell.NO_FLOOR)
-                && !NavCell.has(cell, NavCell.SCAFFOLD) ? RUNGS : LAND;
+        return NavCell.has(cell, NavCell.CLIMB)
+                        && NavCell.has(cell, NavCell.NO_FLOOR)
+                        && !NavCell.has(cell, NavCell.SCAFFOLD)
+                ? RUNGS
+                : LAND;
     }
 
     /** What kind of place cell {@code i} is, as far as grouping goes. */
@@ -284,7 +307,8 @@ public final class NavRegionBuilder {
         if (section.hazard(i) != 0) {
             return SINGLE;
         }
-        if (NavCell.has(cell, NavCell.CLIMB) && NavCell.has(cell, NavCell.NO_FLOOR)
+        if (NavCell.has(cell, NavCell.CLIMB)
+                && NavCell.has(cell, NavCell.NO_FLOOR)
                 && !NavCell.has(cell, NavCell.SWIM | NavCell.DOOR | NavCell.GATE | NavCell.SCAFFOLD)) {
             return RUNG;
         }
@@ -323,7 +347,8 @@ public final class NavRegionBuilder {
      */
     private static boolean joined(NavSection section, int i, long cell, int kind, int j, int side) {
         long other = section.cell(j);
-        if (kind(section, j, other) != kind || NavCell.area(other) != NavCell.area(cell)
+        if (kind(section, j, other) != kind
+                || NavCell.area(other) != NavCell.area(cell)
                 || band(NavCell.headroom(other)) != band(NavCell.headroom(cell))) {
             return false;
         }
@@ -361,8 +386,9 @@ public final class NavRegionBuilder {
         }
         // the side of the upper cell facing the lower one: walking onto it from there comes in through that side
         int towards = otherHigher ? side : side ^ 1;
-        int entered = towards == 0 ? NavEntryProfiles.WEST : towards == 1 ? NavEntryProfiles.EAST
-                : towards == 2 ? NavEntryProfiles.NORTH : NavEntryProfiles.SOUTH;
+        int entered = towards == 0
+                ? NavEntryProfiles.WEST
+                : towards == 1 ? NavEntryProfiles.EAST : towards == 2 ? NavEntryProfiles.NORTH : NavEntryProfiles.SOUTH;
         return Math.max(rise - profiles.entryLow(profile, entered), profiles.maxInnerRise(profile, entered))
                 <= BASE_STEP;
     }

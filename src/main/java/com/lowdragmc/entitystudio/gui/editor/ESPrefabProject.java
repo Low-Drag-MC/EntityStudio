@@ -13,26 +13,26 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.CollisionSettingsResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ComboGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.CurveResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.EditorAssetBridge;
 import com.lowdragmc.entitystudio.gui.editor.resource.ESResourceGroups;
+import com.lowdragmc.entitystudio.gui.editor.resource.EditorAssetBridge;
 import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.TargetingPresetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.GameplayCueResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.PhysicalMaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SenseResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeGraphNodeResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.TargetingPresetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.TeamSettingsResource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
@@ -48,15 +48,14 @@ import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import java.io.File;
+import java.io.IOException;
 import lombok.Getter;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.io.File;
-import java.io.IOException;
 
 /**
  * <b>The editor's document is a prefab.</b> Opening one, editing it and saving it is the whole of
@@ -114,27 +113,29 @@ public class ESPrefabProject implements IProject {
      */
     protected Resources createResources() {
         Resources.Builder shown = Resources.builder()
-                .add(SourceModelResource.INSTANCE,
+                .add(
+                        SourceModelResource.INSTANCE,
                         SkeletonResource.INSTANCE,
                         MeshResource.INSTANCE,
                         MaterialResource.INSTANCE,
                         TagTableResource.INSTANCE,
                         CurveResource.INSTANCE,
                         UIResource.INSTANCE)
-                .group(ESResourceGroups.ANIMATION,
+                .group(
+                        ESResourceGroups.ANIMATION,
                         ClipResource.INSTANCE,
                         BlendSpaceResource.INSTANCE,
                         MontageResource.INSTANCE,
                         AnimationBlueprintResource.INSTANCE)
-                .group(ESResourceGroups.PHYSICS,
+                .group(
+                        ESResourceGroups.PHYSICS,
                         PhysicsAssetResource.INSTANCE,
                         ChainPresetResource.INSTANCE,
                         PhysicalMaterialResource.INSTANCE,
                         CollisionSettingsResource.INSTANCE)
-                .group(ESResourceGroups.INPUT,
-                        InputActionResource.INSTANCE,
-                        InputContextResource.INSTANCE)
-                .group(ESResourceGroups.GAS,
+                .group(ESResourceGroups.INPUT, InputActionResource.INSTANCE, InputContextResource.INSTANCE)
+                .group(
+                        ESResourceGroups.GAS,
                         AbilityResource.INSTANCE,
                         AbilitySetResource.INSTANCE,
                         EffectResource.INSTANCE,
@@ -142,17 +143,18 @@ public class ESPrefabProject implements IProject {
                         CalculationResource.INSTANCE,
                         GameplayCueResource.INSTANCE,
                         ComboGraphResource.INSTANCE)
-                .group(ESResourceGroups.AI,
+                .group(
+                        ESResourceGroups.AI,
                         StateTreeResource.INSTANCE,
                         StateTreeGraphNodeResource.INSTANCE,
                         SenseResource.INSTANCE,
                         TeamSettingsResource.INSTANCE,
                         TargetingPresetResource.INSTANCE)
-                .group(ESResourceGroups.SCRIPT,
-                        ScriptResource.INSTANCE,
-                        MoveGraphResource.INSTANCE);
+                .group(ESResourceGroups.SCRIPT, ScriptResource.INSTANCE, MoveGraphResource.INSTANCE);
         // an add-on's kinds, after ours
-        AssetPickers.resources().stream().filter(resource -> !shown.contains(resource)).forEach(shown::add);
+        AssetPickers.resources().stream()
+                .filter(resource -> !shown.contains(resource))
+                .forEach(shown::add);
         if (!shown.contains(ColorsResource.INSTANCE)) {
             shown.add(ColorsResource.INSTANCE);
         }

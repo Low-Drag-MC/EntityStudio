@@ -46,32 +46,27 @@ public final class CharacterMoveBlock implements MoveStateBlock {
      *       ever told. An animation graph cannot have a crouch state it cannot ask about.</li>
      * </ul>
      */
-    public static final ESStateSchema<CharacterMoveBlock> SCHEMA =
-            ESStateSchema.<CharacterMoveBlock>builder()
-                    .bool("grounded", ESStateField.NET, b -> b.grounded, (b, v) -> b.grounded = v)
-                    .unitVec3("groundNormal", ESStateField.NET, b -> b.groundNormal)
-                    .varInt("airTicks", 0, b -> b.airTicks, (b, v) -> b.airTicks = v)
-                    .bool("jumpWasHeld", 0, b -> b.jumpWasHeld, (b, v) -> b.jumpWasHeld = v)
-                    .bool("crouching", ESStateField.NET, b -> b.crouching, (b, v) -> b.crouching = v)
-                    .bool("sprinting", ESStateField.NET, b -> b.sprinting, (b, v) -> b.sprinting = v)
-                    // NET like the other two: a watcher across the map has to animate it, and there
-                    // is nothing it could derive it from
-                    .bool("prone", ESStateField.NET, b -> b.prone, (b, v) -> b.prone = v)
-                    // NET: a watcher has to draw a flying body and cannot derive this from anything
-                    // it is sent — and SAVE, because vanilla saves Abilities.flying and a player who
-                    // logs out flying has to come back flying rather than fall out of the sky
-                    .bool("flying", ESStateField.NET | ESStateField.SAVE,
-                            b -> b.flying, (b, v) -> b.flying = v)
-                    .bool("flyToggleWasHeld", 0,
-                            b -> b.flyToggleWasHeld, (b, v) -> b.flyToggleWasHeld = v)
-                    // the sprint's edges and its double tap: requests a watcher does not have, as
-                    // jumpWasHeld is
-                    .bool("sneakWasHeld", 0, b -> b.sneakWasHeld, (b, v) -> b.sneakWasHeld = v)
-                    .bool("forwardWasEnough", 0,
-                            b -> b.forwardWasEnough, (b, v) -> b.forwardWasEnough = v)
-                    .varInt("sprintTriggerTime", 0,
-                            b -> b.sprintTriggerTime, (b, v) -> b.sprintTriggerTime = v)
-                    .build();
+    public static final ESStateSchema<CharacterMoveBlock> SCHEMA = ESStateSchema.<CharacterMoveBlock>builder()
+            .bool("grounded", ESStateField.NET, b -> b.grounded, (b, v) -> b.grounded = v)
+            .unitVec3("groundNormal", ESStateField.NET, b -> b.groundNormal)
+            .varInt("airTicks", 0, b -> b.airTicks, (b, v) -> b.airTicks = v)
+            .bool("jumpWasHeld", 0, b -> b.jumpWasHeld, (b, v) -> b.jumpWasHeld = v)
+            .bool("crouching", ESStateField.NET, b -> b.crouching, (b, v) -> b.crouching = v)
+            .bool("sprinting", ESStateField.NET, b -> b.sprinting, (b, v) -> b.sprinting = v)
+            // NET like the other two: a watcher across the map has to animate it, and there
+            // is nothing it could derive it from
+            .bool("prone", ESStateField.NET, b -> b.prone, (b, v) -> b.prone = v)
+            // NET: a watcher has to draw a flying body and cannot derive this from anything
+            // it is sent — and SAVE, because vanilla saves Abilities.flying and a player who
+            // logs out flying has to come back flying rather than fall out of the sky
+            .bool("flying", ESStateField.NET | ESStateField.SAVE, b -> b.flying, (b, v) -> b.flying = v)
+            .bool("flyToggleWasHeld", 0, b -> b.flyToggleWasHeld, (b, v) -> b.flyToggleWasHeld = v)
+            // the sprint's edges and its double tap: requests a watcher does not have, as
+            // jumpWasHeld is
+            .bool("sneakWasHeld", 0, b -> b.sneakWasHeld, (b, v) -> b.sneakWasHeld = v)
+            .bool("forwardWasEnough", 0, b -> b.forwardWasEnough, (b, v) -> b.forwardWasEnough = v)
+            .varInt("sprintTriggerTime", 0, b -> b.sprintTriggerTime, (b, v) -> b.sprintTriggerTime = v)
+            .build();
 
     public static final MoveStateBlockType<CharacterMoveBlock> TYPE =
             MoveStateBlocks.register("es:character", CharacterMoveBlock::new, SCHEMA);
@@ -236,8 +231,7 @@ public final class CharacterMoveBlock implements MoveStateBlock {
         float forward = forwardImpulse(input);
         // hasEnoughImpulseToStartSprinting, with the push scaled as KeyboardInput and aiStep scale it:
         // by a third crouched or crawling, by a fifth using an item — neither of which reaches 0.8
-        boolean enough = env.underWater ? forward > 1e-5f
-                : !prone && !crouching && !env.usingItem && forward >= 0.8f;
+        boolean enough = env.underWater ? forward > 1e-5f : !prone && !crouching && !env.usingItem && forward >= 0.8f;
         sneakWasHeld = sneak;
         forwardWasEnough = enough;
 
@@ -246,8 +240,8 @@ public final class CharacterMoveBlock implements MoveStateBlock {
         }
         boolean inWater = env.fluidHeight > 0f && !env.inLava;
         boolean key = input.has(MoveFlags.SPRINT);
-        boolean canStart = !sprinting && enough && env.fedEnoughToSprint && !env.usingItem
-                && !env.blind && !env.gliding;
+        boolean canStart =
+                !sprinting && enough && env.fedEnoughToSprint && !env.usingItem && !env.blind && !env.gliding;
         // the double tap: the push rising on the ground (or under water) while it was not a tick ago — from keys a
         // person taps only, as vanilla's is the local player's alone; a steering producer stops and goes as a matter
         // of course (MoveFlags.TAPPED)

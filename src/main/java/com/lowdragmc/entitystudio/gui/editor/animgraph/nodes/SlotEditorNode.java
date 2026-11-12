@@ -8,9 +8,8 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
-import net.minecraft.network.chat.Component;
-
 import java.util.List;
+import net.minecraft.network.chat.Component;
 
 /**
  * Slot (doc 24 §4.3): the point in the pose graph where montages playing on the named slot take
@@ -31,23 +30,25 @@ public class SlotEditorNode extends AnimEditorNode {
         context.addOption("slotName", TypeHandles.STRING)
                 .withDisplayName(Component.translatable("es.node.option.slot_name"))
                 .withDefaultValue(MontageSlotTrack.DEFAULT_SLOT)
-                .showInInspectorOnly().build();
+                .showInInspectorOnly()
+                .build();
     }
 
     /** The slot's name in the title — a character has a body slot and an upper-body one. */
     @Override
     public Component getDisplayName() {
         String slot = readStringOption("slotName", "");
-        return slot.isEmpty() ? super.getDisplayName()
-                : Component.translatable("es.node.slot.named", slot);
+        return slot.isEmpty() ? super.getDisplayName() : Component.translatable("es.node.slot.named", slot);
     }
 
     @Override
     public void onDefinePorts(IPortDefinitionContext context) {
         context.addInputPort("source", AnimTypeHandles.POSE_LOCAL)
-                .withDisplayName(Component.translatable("es.node.port.source")).build();
+                .withDisplayName(Component.translatable("es.node.port.source"))
+                .build();
         context.addOutputPort("pose", AnimTypeHandles.POSE_LOCAL)
-                .withDisplayName(Component.translatable("es.node.port.pose")).build();
+                .withDisplayName(Component.translatable("es.node.port.pose"))
+                .build();
         refreshTitle();
     }
 

@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.runtime.ai.perception;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
-
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -15,13 +14,13 @@ import java.util.function.Supplier;
  */
 final class SenseConfigRows {
 
-    private SenseConfigRows() {
-    }
+    private SenseConfigRows() {}
 
     static Configurator row(Supplier<AISenseConfig> getter, Consumer<AISenseConfig> setter) {
         List<String> ids = AISenses.configTypes();
         String fallback = ids.isEmpty() ? "" : ids.get(0);
-        return new ConfiguratorSelectorConfigurator<>("es.ai_perception.sense",
+        return new ConfiguratorSelectorConfigurator<>(
+                "es.ai_perception.sense",
                 () -> {
                     AISenseConfig current = getter.get();
                     return current == null ? fallback : current.configType();
@@ -33,7 +32,10 @@ final class SenseConfigRows {
                         setter.accept(made);
                     }
                 },
-                fallback, true, ids, AISenses::displayKey,
+                fallback,
+                true,
+                ids,
+                AISenses::displayKey,
                 (chosen, rows) -> {
                     AISenseConfig current = getter.get();
                     if (current != null) {

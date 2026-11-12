@@ -16,16 +16,15 @@ import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.IOptionBuilder;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * <b>A layered move to start, and what its parameters carry</b> — what Unreal's {@code Queue Layered Move} is handed as
@@ -74,15 +73,18 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
         if (builtIn != null) {
             return builtIn.create(new Arguments(parameters, builtIn.parameters(), body));
         }
-        MovementComponent mover = body == null ? null
-                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(body);
+        MovementComponent mover =
+                body == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(body);
         CompiledMoveGraph graph = mover == null ? null : mover.compiledMoveGraph(move);
         if (graph == null) {
             graph = MoveGraphAssets.compiled(move);
         }
         if (graph == null) {
-            WarnOnce.warn("queue-layered-move-missing:" + move, "[es] Queue Layered Move names '{}', which no library "
-                    + "here has or which does not compile — see the warning naming its errors.", move);
+            WarnOnce.warn(
+                    "queue-layered-move-missing:" + move,
+                    "[es] Queue Layered Move names '{}', which no library "
+                            + "here has or which does not compile — see the warning naming its errors.",
+                    move);
             return null;
         }
         GraphLayeredMove made = GraphLayeredMove.of(graph);
@@ -96,17 +98,23 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
      * nothing happened" starts.
      */
     private void apply(GraphLayeredMove made, String name, @Nullable Object value) {
-        boolean set = switch (value) {
-            case Vector3f vector -> made.setParameter(name, vector.x, vector.y, vector.z);
-            case Number number -> made.setParameter(name, number.floatValue());
-            case Boolean flag -> made.setParameter(name, flag ? 1f : 0f);
-            // what no pin of a declared type carries: an untouched pin reads back as its type's zero, never as null
-            case null, default -> true;
-        };
+        boolean set =
+                switch (value) {
+                    case Vector3f vector -> made.setParameter(name, vector.x, vector.y, vector.z);
+                    case Number number -> made.setParameter(name, number.floatValue());
+                    case Boolean flag -> made.setParameter(name, flag ? 1f : 0f);
+                    // what no pin of a declared type carries: an untouched pin reads back as its type's zero, never as
+                    // null
+                    case null, default -> true;
+                };
         if (!set) {
-            WarnOnce.warn("queue-layered-move-param:" + move + ":" + name, "[es] Queue Layered Move has a '{}' pin that "
-                    + "'{}' no longer declares — the graph was edited under this script, and what the pin carries is "
-                    + "dropped. Re-pick the move on the node to refresh its pins.", name, move);
+            WarnOnce.warn(
+                    "queue-layered-move-param:" + move + ":" + name,
+                    "[es] Queue Layered Move has a '{}' pin that "
+                            + "'{}' no longer declares — the graph was edited under this script, and what the pin carries is "
+                            + "dropped. Re-pick the move on the node to refresh its pins.",
+                    name,
+                    move);
         }
     }
 
@@ -154,9 +162,12 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
             String name = label.getString();
             option.withDisplayName(Component.empty())
                     .withDefaultValue("")
-                    .withConfigurable((value, type) -> IConfigurable.create(group ->
-                            group.addConfigurator(InspectorFields.assetRef(name, ESAssetKinds.MOVE_GRAPH,
-                                    () -> value.getValue() instanceof String ref ? ref : "", value::setValue))));
+                    .withConfigurable((value, type) ->
+                            IConfigurable.create(group -> group.addConfigurator(InspectorFields.assetRef(
+                                    name,
+                                    ESAssetKinds.MOVE_GRAPH,
+                                    () -> value.getValue() instanceof String ref ? ref : "",
+                                    value::setValue))));
         }
 
         @Override
@@ -171,7 +182,11 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
             }
             List<Pin> pins = new ArrayList<>();
             for (EventParams.Param declared : MoveGraphAssets.parameters(ref, "")) {
-                pins.add(new Pin(declared.name(), declared.type(), Component.literal(declared.name()), null,
+                pins.add(new Pin(
+                        declared.name(),
+                        declared.type(),
+                        Component.literal(declared.name()),
+                        null,
                         declared.declaredDefault()));
             }
             return pins;

@@ -39,8 +39,7 @@ public final class ESCommonComponents {
      */
     private static final java.util.List<ESComponentType> SHIPPED = new java.util.ArrayList<>();
 
-    private ESCommonComponents() {
-    }
+    private ESCommonComponents() {}
 
     static java.util.List<ESComponentType> shipped() {
         return java.util.List.copyOf(SHIPPED);
@@ -52,10 +51,14 @@ public final class ESCommonComponents {
 
     /** A collider started on {@code profile} by its Java factory, labelled as that profile is. */
     private static ESComponentType.Preset colliderPreset(
-            String profile, java.util.function.Function<com.lowdragmc.entitystudio.core.collision.EsShape,
-            com.lowdragmc.entitystudio.runtime.collision.ColliderComponent> factory) {
+            String profile,
+            java.util.function.Function<
+                            com.lowdragmc.entitystudio.core.collision.EsShape,
+                            com.lowdragmc.entitystudio.runtime.collision.ColliderComponent>
+                    factory) {
         int colon = profile.indexOf(':');
-        return new ESComponentType.Preset(profile.substring(colon + 1),
+        return new ESComponentType.Preset(
+                profile.substring(colon + 1),
                 com.lowdragmc.entitystudio.core.collision.ProfileName.labelKey(profile),
                 () -> factory.apply(new com.lowdragmc.entitystudio.core.collision.EsShape()));
     }
@@ -89,12 +92,10 @@ public final class ESCommonComponents {
         // query against an interactive one will need — and holds no drawing code. Unreal keeps
         // UWidgetComponent on the server on the same terms. Several to an object: a boss can carry a
         // health bar and a name plate, two interfaces at two offsets rather than one document.
-        shipped(ESComponentType.of(WorldUIComponent.TYPE, WorldUIComponent::new)
-                .category(ESComponentType.RENDERING));
+        shipped(ESComponentType.of(WorldUIComponent.TYPE, WorldUIComponent::new).category(ESComponentType.RENDERING));
         // A clip's playhead moves on the display's clock, not the simulation's — so it overrides
         // updateFrame and not updateTick, which is the whole of saying so.
-        shipped(ESComponentType.of("animation", AnimationComponent::new)
-                .category(ESComponentType.ANIMATION));
+        shipped(ESComponentType.of("animation", AnimationComponent::new).category(ESComponentType.ANIMATION));
         // One to an object, as Unreal's one AnimInstance to a skeletal mesh: a prefab animates several objects with
         // one each, and an entity carries several prefabs
         shipped(ESComponentType.of("animation_blueprint", AnimationBlueprintComponent::new)
@@ -141,13 +142,18 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.collision.ColliderComponent::new)
                 .category(ESComponentType.COLLISION)
                 .tickOrder(ESComponentType.TickOrder.COLLISION)
-                .presets(colliderPreset(com.lowdragmc.entitystudio.core.collision.CollisionProfiles.HURT_BOX,
+                .presets(
+                        colliderPreset(
+                                com.lowdragmc.entitystudio.core.collision.CollisionProfiles.HURT_BOX,
                                 com.lowdragmc.entitystudio.runtime.collision.ColliderComponent::hurtBox),
-                        colliderPreset(com.lowdragmc.entitystudio.core.collision.CollisionProfiles.SHIELD,
+                        colliderPreset(
+                                com.lowdragmc.entitystudio.core.collision.CollisionProfiles.SHIELD,
                                 com.lowdragmc.entitystudio.runtime.collision.ColliderComponent::shield),
-                        colliderPreset(com.lowdragmc.entitystudio.core.collision.CollisionProfiles.ATTACK_VOLUME,
+                        colliderPreset(
+                                com.lowdragmc.entitystudio.core.collision.CollisionProfiles.ATTACK_VOLUME,
                                 com.lowdragmc.entitystudio.runtime.collision.ColliderComponent::attackVolume),
-                        colliderPreset(com.lowdragmc.entitystudio.core.collision.CollisionProfiles.TRIGGER,
+                        colliderPreset(
+                                com.lowdragmc.entitystudio.core.collision.CollisionProfiles.TRIGGER,
                                 com.lowdragmc.entitystudio.runtime.collision.ColliderComponent::trigger)));
         // ⚠️ There is no "physics bone" component, and there was: a chain that swings is a NODE in an
         // animation blueprint (`AnimDynamicsNode`), which is where Unreal puts AnimDynamics and is the
@@ -207,7 +213,8 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent::new)
                 .category(ESComponentType.CONTROL)
                 .disallowMultiple()
-                .companions(com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent.TYPE,
+                .companions(
+                        com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent.TYPE));
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent.TYPE,
@@ -221,17 +228,20 @@ public final class ESCommonComponents {
                 .category(ESComponentType.CONTROL)
                 .disallowMultiple()
                 .companions(com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent.TYPE));
-        // Unreal's UNavigationInvokerComponent (doc 50 §5.11): navigation built round a body that follows no path itself
+        // Unreal's UNavigationInvokerComponent (doc 50 §5.11): navigation built round a body that follows no path
+        // itself
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.navigation.NavInvokerComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.navigation.NavInvokerComponent::new)
                 .category(ESComponentType.CONTROL));
-        // Unreal's ANavLinkProxy (doc 60 §3.2): simple links walked across, and a smart link a graph takes bodies across
+        // Unreal's ANavLinkProxy (doc 60 §3.2): simple links walked across, and a smart link a graph takes bodies
+        // across
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.navigation.NavLinkComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.navigation.NavLinkComponent::new)
                 .category(ESComponentType.CONTROL));
-        // Unreal's UNavModifierComponent (doc 60 §3.1): the ground round a body made another area — nobody's, by default
+        // Unreal's UNavModifierComponent (doc 60 §3.1): the ground round a body made another area — nobody's, by
+        // default
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.navigation.NavModifierComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.navigation.NavModifierComponent::new)
@@ -250,7 +260,8 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionStimuliSourceComponent::new)
                 .category(ESComponentType.CONTROL)
                 .disallowMultiple());
-        // Unreal's UStateTreeComponent (doc 52): a state tree run on the body — one component for AI and not, its context
+        // Unreal's UStateTreeComponent (doc 52): a state tree run on the body — one component for AI and not, its
+        // context
         // the body, everything else a node needs found on the body as external data
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent.TYPE,
@@ -272,14 +283,10 @@ public final class ESCommonComponents {
         // would take the whole object under it with it. Read by client/camera/ESCameraDriver.
         // One of each to an object, as Unity's camera: both are where their object is, and the arm finds its camera
         // under it
-        shipped(ESComponentType.of(
-                        CameraComponent.TYPE,
-                        CameraComponent::new)
+        shipped(ESComponentType.of(CameraComponent.TYPE, CameraComponent::new)
                 .category(ESComponentType.RENDERING)
                 .disallowMultiple());
-        shipped(ESComponentType.of(
-                        SpringArmComponent.TYPE,
-                        SpringArmComponent::new)
+        shipped(ESComponentType.of(SpringArmComponent.TYPE, SpringArmComponent::new)
                 .category(ESComponentType.RENDERING)
                 .disallowMultiple());
         // Declares an input context, and does nothing else — the client reconciles what is declared
@@ -330,13 +337,15 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.ability.target.RadiusTargetActor::new)
                 .category(ESComponentType.GAMEPLAY)
                 .disallowMultiple());
-        // Bones pulled toward the animation while they simulate — Unreal's UPhysicalAnimationComponent (doc 56 §20). Both
+        // Bones pulled toward the animation while they simulate — Unreal's UPhysicalAnimationComponent (doc 56 §20).
+        // Both
         // sides: the bodies run wherever the pose source's physics is asked for.
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent::new)
                 .category(ESComponentType.ANIMATION));
-        // A rigid body made of the colliders under its object (doc 56 §21.7): after what moves its object — the mover, the
+        // A rigid body made of the colliders under its object (doc 56 §21.7): after what moves its object — the mover,
+        // the
         // animation — so a body that follows is driven to where it is now; before the colliders, so one that simulates
         // has put its object there first. Between frames, before anything that draws where an object is.
         shipped(ESComponentType.of(
@@ -346,7 +355,8 @@ public final class ESCommonComponents {
                 .disallowMultiple()
                 .tickOrder((ESComponentType.TickOrder.ANIMATION + ESComponentType.TickOrder.COLLISION) / 2)
                 .frameOrder(ESComponentType.TickOrder.MOVEMENT / 2));
-        // Two rigid bodies held together — Unreal's UPhysicsConstraintComponent (doc 56 §21.7 #8): after the rigid bodies,
+        // Two rigid bodies held together — Unreal's UPhysicsConstraintComponent (doc 56 §21.7 #8): after the rigid
+        // bodies,
         // whose bodies it joins
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent.TYPE,

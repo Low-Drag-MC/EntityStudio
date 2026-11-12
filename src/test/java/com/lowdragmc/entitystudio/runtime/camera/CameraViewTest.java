@@ -1,13 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.camera;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import net.minecraft.client.Camera;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>The camera rig is built with Minecraft's own arithmetic.</b>
@@ -41,7 +41,8 @@ class CameraViewTest {
     }
 
     private static final float[][] ANGLES = {
-            {0f, 0f, 0f}, {90f, 0f, 0f}, {-135f, 30f, 0f}, {30f, -10f, 12f}, {200f, 75f, -40f}};
+        {0f, 0f, 0f}, {90f, 0f, 0f}, {-135f, 30f, 0f}, {30f, -10f, 12f}, {200f, 75f, -40f}
+    };
 
     /** ⭐ The lens for the same three angles, looking the same way with the same up. */
     @Test

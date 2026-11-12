@@ -1,17 +1,16 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext;
 import com.lowdragmc.entitystudio.core.movement.instant.SetUpDirectionEffect;
+import java.util.ArrayList;
+import java.util.List;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>A body's angles are measured against its up</b> (doc 43, R9.2): what goes in from the world is
@@ -62,12 +61,16 @@ class GravityFrameTest {
      */
     @Test
     void steppingOntoTheWallAheadFacesUpIt() {
-        MoveState state = new MoveState();   // facing +z, the wall's face looking back along -z
+        MoveState state = new MoveState(); // facing +z, the wall's face looking back along -z
 
         SetUpDirectionEffect.of(0f, 0f, -1f).apply(state, null);
 
         assertVec(0f, 1f, 0f, forwardOf(state), "facing up the wall");
-        assertVec(0f, 0f, -1f, state.orientation(new Quaternionf()).transform(new Vector3f(0f, 1f, 0f)),
+        assertVec(
+                0f,
+                0f,
+                -1f,
+                state.orientation(new Quaternionf()).transform(new Vector3f(0f, 1f, 0f)),
                 "standing on it");
         assertEquals(0f, state.pitch, 1e-4f, "and upright in its frame");
         assertEquals(0f, state.roll, 1e-4f);
@@ -94,11 +97,15 @@ class GravityFrameTest {
     /** From the world's up there is nothing to twist: the angles are simply the same numbers. */
     @Test
     void turningFromTheWorldsUpTwistsNothing() {
-        Vector3f[] ups = {new Vector3f(1f, 0f, 0f), new Vector3f(0f, 0f, 1f), new Vector3f(-1f, 0f, 0f),
-                new Vector3f(1f, 1f, 1f).normalize(), new Vector3f(0.3f, -0.9f, 0.1f).normalize()};
+        Vector3f[] ups = {
+            new Vector3f(1f, 0f, 0f),
+            new Vector3f(0f, 0f, 1f),
+            new Vector3f(-1f, 0f, 0f),
+            new Vector3f(1f, 1f, 1f).normalize(),
+            new Vector3f(0.3f, -0.9f, 0.1f).normalize()
+        };
         for (Vector3f up : ups) {
-            assertEquals(0f, MovementUtils.twistDegrees(new Vector3f(0f, 1f, 0f), up, 25f), 1e-3f,
-                    "onto " + up);
+            assertEquals(0f, MovementUtils.twistDegrees(new Vector3f(0f, 1f, 0f), up, 25f), 1e-3f, "onto " + up);
         }
     }
 
@@ -133,8 +140,7 @@ class GravityFrameTest {
     void walkingOverTheBottomOfAPlanetDoesNotSpin() {
         MoveState state = new MoveState();
         state.gravity.setUp(true, new Vector3f(1f, 0f, 0f));
-        state.yaw = MovementUtils.wrapDegrees(
-                yawFacing(state, new Vector3f(0f, 0f, 1f)));
+        state.yaw = MovementUtils.wrapDegrees(yawFacing(state, new Vector3f(0f, 0f, 1f)));
         assertVec(0f, 0f, 1f, forwardOf(state), "set up facing +z");
         for (int i = 1; i <= 180; i++) {
             // round the z axis from +x, under -y, to -x
@@ -156,15 +162,18 @@ class GravityFrameTest {
     @Test
     void gravityTurningTheUpTurnsTheBodyToo() {
         MoveState state = new MoveState();
-        com.lowdragmc.entitystudio.core.movement.instant.SetGravityEffect.of(0f, 0f, 20f).apply(state, null);
+        com.lowdragmc.entitystudio.core.movement.instant.SetGravityEffect.of(0f, 0f, 20f)
+                .apply(state, null);
         assertVec(0f, 0f, -1f, state.up(new Vector3f()), "gravity's up");
         assertVec(0f, 1f, 0f, forwardOf(state), "and facing up the wall it fell onto");
 
         state.yaw = 30f;
         Vector3f before = forwardOf(state);
-        com.lowdragmc.entitystudio.core.movement.instant.SetGravityEffect.of(20f, 0f, 0f).apply(state, null);
-        Vector3f carried = MovementUtils.shortestArc(new Vector3f(0f, 0f, -1f), new Vector3f(-1f, 0f, 0f),
-                new Vector3f(), new Quaternionf()).transform(new Vector3f(before));
+        com.lowdragmc.entitystudio.core.movement.instant.SetGravityEffect.of(20f, 0f, 0f)
+                .apply(state, null);
+        Vector3f carried = MovementUtils.shortestArc(
+                        new Vector3f(0f, 0f, -1f), new Vector3f(-1f, 0f, 0f), new Vector3f(), new Quaternionf())
+                .transform(new Vector3f(before));
         assertVec(carried.x, carried.y, carried.z, forwardOf(state), "carried by the arc onto the next wall");
     }
 
@@ -179,8 +188,8 @@ class GravityFrameTest {
         input.orientationIntent.set(0f, 1f, 0f);
         Vector3f up = new Vector3f(1f, 0f, 0f);
 
-        Vector3f target = MovementUtils.intendedOrientation(state, input, SharedSettings.defaults(),
-                up, new Vector3f());
+        Vector3f target =
+                MovementUtils.intendedOrientation(state, input, SharedSettings.defaults(), up, new Vector3f());
 
         assertEquals(90f, target.y, 1e-4f, "yaw");
         assertEquals(0f, target.x, 1e-4f, "pitch");
@@ -194,8 +203,7 @@ class GravityFrameTest {
         Vector3f[] velocity = new Vector3f[1];
         MoveIntent.MoveTarget onTheWall = new MoveIntent.MoveTarget() {
             @Override
-            public void setControlRotation(float yaw, float pitch) {
-            }
+            public void setControlRotation(float yaw, float pitch) {}
 
             @Override
             public void setOrientationIntent(Vector3fc direction) {
@@ -203,8 +211,7 @@ class GravityFrameTest {
             }
 
             @Override
-            public void setIntentFlags(int flags) {
-            }
+            public void setIntentFlags(int flags) {}
 
             @Override
             public void addInputVector(Vector3fc push) {
@@ -217,8 +224,7 @@ class GravityFrameTest {
             }
 
             @Override
-            public void setSuggestedMovementMode(String modeId) {
-            }
+            public void setSuggestedMovementMode(String modeId) {}
 
             @Override
             public float movementBaseYaw(int baseKind, long baseKey, int basePart) {
@@ -226,8 +232,7 @@ class GravityFrameTest {
             }
 
             @Override
-            public void receiveIntentBlocks(MoveIntent intent) {
-            }
+            public void receiveIntentBlocks(MoveIntent intent) {}
 
             @Override
             public Vector3f upDirection(Vector3f dest) {
@@ -263,10 +268,16 @@ class GravityFrameTest {
         env.resolveGravity(state.gravity);
         float[] ctx = MoveGraphContext.newBlock();
 
-        MoveGraphContext.fillFrame(ctx, state, new MoveInput(), env, SharedSettings.defaults(),
-                new Vector3f());
+        MoveGraphContext.fillFrame(ctx, state, new MoveInput(), env, SharedSettings.defaults(), new Vector3f());
 
-        assertVec(0f, 0f, 1f, new Vector3f(ctx[MoveGraphContext.FORWARD_X],
-                ctx[MoveGraphContext.FORWARD_X + 1], ctx[MoveGraphContext.FORWARD_X + 2]), "forward");
+        assertVec(
+                0f,
+                0f,
+                1f,
+                new Vector3f(
+                        ctx[MoveGraphContext.FORWARD_X],
+                        ctx[MoveGraphContext.FORWARD_X + 1],
+                        ctx[MoveGraphContext.FORWARD_X + 2]),
+                "forward");
     }
 }

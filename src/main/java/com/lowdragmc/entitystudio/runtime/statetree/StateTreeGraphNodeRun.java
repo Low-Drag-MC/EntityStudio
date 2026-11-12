@@ -32,9 +32,6 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import net.minecraft.locale.Language;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -42,6 +39,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import net.minecraft.locale.Language;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>One node made of a state tree node graph, running</b> — Unreal's Blueprint node instance ({@code UStateTree*BlueprintBase}
@@ -61,17 +60,23 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
     public static final class Call {
         @Nullable
         public final StateTreeTransitionResult transition;
+
         public final float deltaTime;
+
         @Nullable
         public final StateTreeRunStatus completionStatus;
         /** How Get Description is to write its answer; rich text for any other call. */
         public final NodeFormatting formatting;
+
         private boolean answered;
         private boolean condition;
         private float score;
         private String description = "";
 
-        Call(@Nullable StateTreeTransitionResult transition, float deltaTime, @Nullable StateTreeRunStatus completionStatus) {
+        Call(
+                @Nullable StateTreeTransitionResult transition,
+                float deltaTime,
+                @Nullable StateTreeRunStatus completionStatus) {
             this(transition, deltaTime, completionStatus, NodeFormatting.RICH_TEXT);
         }
 
@@ -80,8 +85,11 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
             this(null, 0.0f, null, formatting);
         }
 
-        private Call(@Nullable StateTreeTransitionResult transition, float deltaTime,
-                     @Nullable StateTreeRunStatus completionStatus, NodeFormatting formatting) {
+        private Call(
+                @Nullable StateTreeTransitionResult transition,
+                float deltaTime,
+                @Nullable StateTreeRunStatus completionStatus,
+                NodeFormatting formatting) {
             this.transition = transition;
             this.deltaTime = deltaTime;
             this.completionStatus = completionStatus;
@@ -134,15 +142,19 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
     private final String sayAs;
     /** Each entry class's nodes in the graph, found once. */
     private final Map<Class<?>, List<NodeModel>> entries = new HashMap<>();
+
     private final Map<UUID, LatentAction> latentActions = new HashMap<>();
     private final List<ScriptTask> tasks = new ArrayList<>();
     private final BoundEvents boundEvents = new BoundEvents(this::side);
     /** Unreal's cached weak execution context: set as the node is entered (or asked), gone as it leaves. */
     StateTreeWeakExecutionContext weak = StateTreeWeakExecutionContext.EMPTY;
+
     @Nullable
     private StateTreeComponent component;
+
     @Nullable
     private ESObject owner;
+
     @Nullable
     private StateTreePropertyBag bag;
     /** Counts each time the node is entered: a chain of an earlier entry still queued does not go on in a later one. */
@@ -182,8 +194,11 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
      * tree gave its defaults again (a transition to another root) gets none, as Unreal's object made then has none. From
      * here a wait coming back belongs to this entry, and Bind Event binds again.
      */
-    void enter(StateTreeExecutionContext context, StateTreePropertyBag data,
-               Map<UUID, StateTreeLinker.Handle<?>> components, boolean entering) {
+    void enter(
+            StateTreeExecutionContext context,
+            StateTreePropertyBag data,
+            Map<UUID, StateTreeLinker.Handle<?>> components,
+            boolean entering) {
         StateTreeGraphNodes.fillComponents(components, context, data);
         bag = data;
         StateTreeExecutionExtension extension = context.getExecutionExtension();
@@ -209,8 +224,12 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
      *
      * @return whether the flow threw
      */
-    boolean ask(StateTreeExecutionContext context, StateTreePropertyBag data,
-                Map<UUID, StateTreeLinker.Handle<?>> components, Class<?> entry, Call call) {
+    boolean ask(
+            StateTreeExecutionContext context,
+            StateTreePropertyBag data,
+            Map<UUID, StateTreeLinker.Handle<?>> components,
+            Class<?> entry,
+            Call call) {
         enter(context, data, components, true);
         runner.clearNodeState();
         try {
@@ -240,8 +259,11 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
                 try {
                     action.cancel();
                 } catch (Exception | LinkageError e) {
-                    WarnOnce.warn("state-tree-graph-cancel-threw", e, "a wait a state tree node graph left threw as it was"
-                            + " cancelled; the rest are let go all the same");
+                    WarnOnce.warn(
+                            "state-tree-graph-cancel-threw",
+                            e,
+                            "a wait a state tree node graph left threw as it was"
+                                    + " cancelled; the rest are let go all the same");
                 }
             }
         }
@@ -294,8 +316,11 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
                 try {
                     task.cancel();
                 } catch (Exception | LinkageError e) {
-                    WarnOnce.warn("state-tree-graph-task-cancel-threw", e, "an async task a state tree node graph held "
-                            + "threw as it was let go; the rest are let go all the same");
+                    WarnOnce.warn(
+                            "state-tree-graph-task-cancel-threw",
+                            e,
+                            "an async task a state tree node graph held "
+                                    + "threw as it was let go; the rest are let go all the same");
                 }
             }
         }
@@ -377,7 +402,8 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
     @ScriptCallable(name = "stateTreeSendEvent")
     public void sendEvent(GameplayTag tag, @Nullable Object payload, String origin) {
         if (!weak.sendEvent(tag == null ? GameplayTag.NONE : tag, payload, origin == null ? "" : origin)) {
-            WarnOnce.warn("state-tree-graph-send-event-failed-" + side(),
+            WarnOnce.warn(
+                    "state-tree-graph-send-event-failed-" + side(),
                     "Failed to send the event. The instance probably stopped.");
         }
     }
@@ -390,11 +416,15 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
      * @param priority    how it ranks against the tree's own transitions that pass
      */
     @ScriptCallable(name = "stateTreeRequestTransition")
-    public void requestTransition(StateTreeStateLink targetState,
-                                  @ScriptPin(defaultValue = "NORMAL") TransitionPriority priority) {
-        if (targetState == null || !weak.requestTransition(targetState.stateHandle,
-                priority == null ? TransitionPriority.NORMAL : priority, targetState.fallback)) {
-            WarnOnce.warn("state-tree-graph-request-transition-failed-" + side(),
+    public void requestTransition(
+            StateTreeStateLink targetState, @ScriptPin(defaultValue = "NORMAL") TransitionPriority priority) {
+        if (targetState == null
+                || !weak.requestTransition(
+                        targetState.stateHandle,
+                        priority == null ? TransitionPriority.NORMAL : priority,
+                        targetState.fallback)) {
+            WarnOnce.warn(
+                    "state-tree-graph-request-transition-failed-" + side(),
                     "Failed to request a transition. The instance probably stopped.");
         }
     }
@@ -453,7 +483,8 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
             StringBuilder words = new StringBuilder();
             for (String word : constant.name().split("_")) {
                 if (!word.isEmpty()) {
-                    words.append(words.isEmpty() ? "" : " ").append(word.charAt(0))
+                    words.append(words.isEmpty() ? "" : " ")
+                            .append(word.charAt(0))
                             .append(word.substring(1).toLowerCase(Locale.ROOT));
                 }
             }
@@ -584,8 +615,8 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
             return false;
         }
         if (live) {
-            EsLatentNodes.CustomScriptEventCall call = new EsLatentNodes.CustomScriptEventCall(name,
-                    args == null ? Map.of() : args);
+            EsLatentNodes.CustomScriptEventCall call =
+                    new EsLatentNodes.CustomScriptEventCall(name, args == null ? Map.of() : args);
             synced(() -> runner.executeNow(context(call), named));
         }
         return true;
@@ -599,7 +630,8 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
                 if (node instanceof ICustomNodeModel custom
                         && custom.getNode() instanceof EsLatentNodes.CustomScriptEvent event
                         && !event.eventName().isEmpty()) {
-                    found.computeIfAbsent(event.eventName(), k -> new ArrayList<>()).add(node);
+                    found.computeIfAbsent(event.eventName(), k -> new ArrayList<>())
+                            .add(node);
                 }
             }
             customEvents = found;
@@ -653,6 +685,10 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
     }
 
     private String side() {
-        return component != null && component.level() != null && component.level().isClientSide() ? "client" : "server";
+        return component != null
+                        && component.level() != null
+                        && component.level().isClientSide()
+                ? "client"
+                : "server";
     }
 }

@@ -4,14 +4,13 @@ import com.lowdragmc.entitystudio.core.physics.ConstraintEdits;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
 import com.lowdragmc.lowdraglib2.math.ITransform;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.function.Function;
 
 /**
  * <b>What the transform gizmo drags when joints are selected: their frames</b> — UE's constraint widget
@@ -42,6 +41,7 @@ final class ConstraintHandle implements ITransform {
     /** The selected joints as they were when the drag began, and what the drag moves; null between drags */
     @Nullable
     private Map<String, PhysicsConstraint> start;
+
     private Moves moves = Moves.BOTH;
 
     ConstraintHandle(PhysicsAssetEditorState state, Function<String, Matrix4f> boneWorld) {
@@ -118,14 +118,16 @@ final class ConstraintHandle implements ITransform {
     @Override
     public Vector3f localPosition() {
         PhysicsConstraint constraint = primary();
-        return constraint == null ? new Vector3f()
+        return constraint == null
+                ? new Vector3f()
                 : new Vector3f(moves() == Moves.CHILD ? constraint.childPosition : constraint.parentPosition);
     }
 
     @Override
     public Quaternionf localRotation() {
         PhysicsConstraint constraint = primary();
-        return constraint == null ? new Quaternionf()
+        return constraint == null
+                ? new Quaternionf()
                 : new Quaternionf(moves() == Moves.CHILD ? constraint.childRotation : constraint.parentRotation);
     }
 
@@ -136,8 +138,7 @@ final class ConstraintHandle implements ITransform {
     }
 
     @Override
-    public void localScale(Vector3f localScale) {
-    }
+    public void localScale(Vector3f localScale) {}
 
     // ------------------------------------------------------------------ writing: every selected joint
 
@@ -176,7 +177,9 @@ final class ConstraintHandle implements ITransform {
         if (frame == null) {
             return;
         }
-        Quaternionf delta = new Quaternionf(world).mul(frame.getUnnormalizedRotation(new Quaternionf()).invert()).normalize();
+        Quaternionf delta = new Quaternionf(world)
+                .mul(frame.getUnnormalizedRotation(new Quaternionf()).invert())
+                .normalize();
         from.forEach((name, before) -> {
             PhysicsConstraint constraint = state.asset().constraint(name);
             Matrix4f pivotFrame = frameOf(before, moves == Moves.CHILD);
@@ -197,7 +200,9 @@ final class ConstraintHandle implements ITransform {
     @Override
     public void localPosition(Vector3f local) {
         PhysicsConstraint constraint = primary();
-        Matrix4f bone = constraint == null ? null : boneWorld.apply(moves() == Moves.CHILD ? constraint.childBone : constraint.parentBone);
+        Matrix4f bone = constraint == null
+                ? null
+                : boneWorld.apply(moves() == Moves.CHILD ? constraint.childBone : constraint.parentBone);
         if (bone != null) {
             position(bone.transformPosition(new Vector3f(local)));
         }
@@ -206,7 +211,9 @@ final class ConstraintHandle implements ITransform {
     @Override
     public void localRotation(Quaternionf local) {
         PhysicsConstraint constraint = primary();
-        Matrix4f bone = constraint == null ? null : boneWorld.apply(moves() == Moves.CHILD ? constraint.childBone : constraint.parentBone);
+        Matrix4f bone = constraint == null
+                ? null
+                : boneWorld.apply(moves() == Moves.CHILD ? constraint.childBone : constraint.parentBone);
         if (bone != null) {
             rotation(bone.getUnnormalizedRotation(new Quaternionf()).mul(local));
         }
@@ -220,7 +227,8 @@ final class ConstraintHandle implements ITransform {
         if (bone == null) {
             return null;
         }
-        return child ? new Matrix4f(bone).translate(constraint.childPosition).rotate(constraint.childRotation)
+        return child
+                ? new Matrix4f(bone).translate(constraint.childPosition).rotate(constraint.childRotation)
                 : new Matrix4f(bone).translate(constraint.parentPosition).rotate(constraint.parentRotation);
     }
 
@@ -231,22 +239,27 @@ final class ConstraintHandle implements ITransform {
             return;
         }
         Vector3f was = bone.transformPosition(new Vector3f(child ? before.childPosition : before.parentPosition));
-        new Matrix4f(bone).invertAffine().transformPosition(was.add(delta), child ? constraint.childPosition : constraint.parentPosition);
+        new Matrix4f(bone)
+                .invertAffine()
+                .transformPosition(was.add(delta), child ? constraint.childPosition : constraint.parentPosition);
     }
 
     /** One end turned by {@code delta} about {@code pivot} in the scene: its place swung round, its frame turned. */
-    private void turnEnd(PhysicsConstraint before, PhysicsConstraint constraint, boolean child, Quaternionf delta,
-                         Vector3f pivot) {
+    private void turnEnd(
+            PhysicsConstraint before, PhysicsConstraint constraint, boolean child, Quaternionf delta, Vector3f pivot) {
         Matrix4f bone = boneWorld.apply(child ? constraint.childBone : constraint.parentBone);
         if (bone == null) {
             return;
         }
         Vector3f wasAt = bone.transformPosition(new Vector3f(child ? before.childPosition : before.parentPosition));
         Vector3f nowAt = delta.transform(wasAt.sub(pivot)).add(pivot);
-        new Matrix4f(bone).invertAffine().transformPosition(nowAt, child ? constraint.childPosition : constraint.parentPosition);
+        new Matrix4f(bone)
+                .invertAffine()
+                .transformPosition(nowAt, child ? constraint.childPosition : constraint.parentPosition);
         Quaternionf boneTurn = bone.getUnnormalizedRotation(new Quaternionf());
         Quaternionf wasTurn = new Quaternionf(boneTurn).mul(child ? before.childRotation : before.parentRotation);
         Quaternionf nowTurn = new Quaternionf(delta).mul(wasTurn);
-        (child ? constraint.childRotation : constraint.parentRotation).set(boneTurn.invert().mul(nowTurn).normalize());
+        (child ? constraint.childRotation : constraint.parentRotation)
+                .set(boneTurn.invert().mul(nowTurn).normalize());
     }
 }

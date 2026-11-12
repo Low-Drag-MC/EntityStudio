@@ -22,6 +22,7 @@ public abstract class StateTreeConditionBase extends StateTreeNodeBase {
     public int deltaIndent = 0;
     /** The debugger's forcing. */
     public ConditionEvaluationMode evaluationMode = ConditionEvaluationMode.EVALUATED;
+
     public boolean hasShouldCallStateChangeEvents = false;
     public boolean shouldStateChangeOnReselect = true;
 
@@ -30,13 +31,12 @@ public abstract class StateTreeConditionBase extends StateTreeNodeBase {
         return false;
     }
 
-    public void enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
-    }
+    public void enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {}
 
-    public void exitState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
-    }
+    public void exitState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {}
 
-    public void stateCompleted(StateTreeExecutionContext context, StateTreeRunStatus completionStatus,
-                               StateTreeActiveStates completedActiveStates) {
-    }
+    public void stateCompleted(
+            StateTreeExecutionContext context,
+            StateTreeRunStatus completionStatus,
+            StateTreeActiveStates completedActiveStates) {}
 }

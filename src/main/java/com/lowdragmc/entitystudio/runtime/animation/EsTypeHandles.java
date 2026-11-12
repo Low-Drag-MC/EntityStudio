@@ -4,13 +4,12 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
-
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * One editor pin type per {@link VarType} — the lane a variable occupies, drawn as a pin.
@@ -53,16 +52,14 @@ public final class EsTypeHandles {
      * somebody registers an accessor for the shape.
      */
     public static final class WideValue {
-        private WideValue() {
-        }
+        private WideValue() {}
     }
 
     private static final Map<String, TypeHandle> BY_ID = new ConcurrentHashMap<>();
     /** Reverse lookup, so wire compatibility can be decided from the type rather than the class. */
     private static final Map<TypeHandle, VarType> BY_HANDLE = new ConcurrentHashMap<>();
 
-    private EsTypeHandles() {
-    }
+    private EsTypeHandles() {}
 
     /** Class-load trigger; also forces KilaGraph's type registrations. */
     public static void init() {
@@ -105,19 +102,20 @@ public final class EsTypeHandles {
         }
         // widths KilaGraph already has a type for reuse it, so a mod's hsv3 and a Vector3 are the
         // same pin type and wire together without anyone arranging it
-        TypeHandle shared = switch (type.width()) {
-            case 2 -> com.lowdragmc.kilagraph.graph.type.KGTypeHandles.VEC2;
-            case 3 -> com.lowdragmc.kilagraph.graph.type.KGTypeHandles.VEC3;
-            case 4 -> com.lowdragmc.kilagraph.graph.type.KGTypeHandles.VEC4;
-            default -> null;
-        };
+        TypeHandle shared =
+                switch (type.width()) {
+                    case 2 -> com.lowdragmc.kilagraph.graph.type.KGTypeHandles.VEC2;
+                    case 3 -> com.lowdragmc.kilagraph.graph.type.KGTypeHandles.VEC3;
+                    case 4 -> com.lowdragmc.kilagraph.graph.type.KGTypeHandles.VEC4;
+                    default -> null;
+                };
         if (shared != null) {
             remember(shared, type);
             return shared;
         }
         return BY_ID.computeIfAbsent(type.id(), id -> {
-            TypeHandle handle = TypeHandleHelpers.customType(
-                    javaBinding(type.width()), "ES_VAR_" + id, type.displayName());
+            TypeHandle handle =
+                    TypeHandleHelpers.customType(javaBinding(type.width()), "ES_VAR_" + id, type.displayName());
             TypeHandleHelpers.setCustomColor(handle, type.color());
             TypeHandleHelpers.setCustomDefaultValue(handle, defaultFor(type.width()));
             remember(handle, type);
@@ -153,8 +151,7 @@ public final class EsTypeHandles {
         // pin expecting something else entirely. Assignability is the honest question for an object,
         // and it is the same question the cast at the reading end will ask.
         if (dst.isReference() || src.isReference()) {
-            return dst.isReference() && src.isReference()
-                    && dst.valueClass().isAssignableFrom(src.valueClass());
+            return dst.isReference() && src.isReference() && dst.valueClass().isAssignableFrom(src.valueClass());
         }
         return dst.width() == src.width();
     }

@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
@@ -20,19 +24,14 @@ import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
+import java.util.Set;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
-
-import java.util.List;
-import java.util.Set;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
 
 /**
  * <b>Latent functions</b> (doc 47) — a {@code @ScriptCallable} taking a {@code LatentInfo}, Unreal's
@@ -44,8 +43,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameTh
 @GameTestHolder(EntityStudio.MODID)
 public final class LatentFunctionsGameTest {
 
-    private LatentFunctionsGameTest() {
-    }
+    private LatentFunctionsGameTest() {}
 
     /**
      * ⭐ <b>The run stops at the node, and comes back at Completed when the action finishes</b> — and the function
@@ -59,7 +57,11 @@ public final class LatentFunctionsGameTest {
         Fixture own = run.own();
 
         run.script().callCustomScriptEvent("wait", ESGameTestHelpers.argsOf(1));
-        assertEq(helper, "the function started its wait, on the fixture the unwired target means", 1, own.signals.size());
+        assertEq(
+                helper,
+                "the function started its wait, on the fixture the unwired target means",
+                1,
+                own.signals.size());
         Signal signal = own.signals.get(0);
         assertEq(helper, "with the argument its pin brought", 1, signal.tag);
         assertEq(helper, "and the run stopped there: nothing after Completed ran", 0, own.calls);
@@ -122,18 +124,33 @@ public final class LatentFunctionsGameTest {
     @PrefixGameTestTemplate(false)
     public static void aLatentFunctionIsPlacedAsItsOwnNodeWhereARunCanWait(GameTestHelper helper) {
         EsScriptGraph graph = new EsScriptGraph();
-        NodeModel delay = GraphAuthoring.addFunction(graph.graphModel, FlowControlLibrary.class, "delay", new Vector2f());
-        assertTrue(helper, "placed as a latent call", delay instanceof ICustomNodeModel custom
-                && custom.getNode() instanceof MemberNodes.CallLatent);
-        assertEq(helper, "its inputs: Trigger and Duration", Set.of(MemberNodes.TRIGGER, "duration"),
+        NodeModel delay =
+                GraphAuthoring.addFunction(graph.graphModel, FlowControlLibrary.class, "delay", new Vector2f());
+        assertTrue(
+                helper,
+                "placed as a latent call",
+                delay instanceof ICustomNodeModel custom && custom.getNode() instanceof MemberNodes.CallLatent);
+        assertEq(
+                helper,
+                "its inputs: Trigger and Duration",
+                Set.of(MemberNodes.TRIGGER, "duration"),
                 delay.getInputsById().keySet());
-        assertEq(helper, "its one output: Completed", Set.of(MemberNodes.COMPLETED), delay.getOutputsById().keySet());
+        assertEq(
+                helper,
+                "its one output: Completed",
+                Set.of(MemberNodes.COMPLETED),
+                delay.getOutputsById().keySet());
 
         String ref = ScriptMembers.ref(FlowControlLibrary.class, "delay");
-        NodeModel plain = GraphAuthoring.addNode(graph.graphModel, MemberNodes.CallFunction.class, new Vector2f(0, 200));
+        NodeModel plain =
+                GraphAuthoring.addNode(graph.graphModel, MemberNodes.CallFunction.class, new Vector2f(0, 200));
         GraphAuthoring.setOption(plain, MemberNodes.MEMBER_OPTION, ref);
-        assertTrue(helper, "a plain call naming it does not resolve it", plain instanceof ICustomNodeModel custom
-                && custom.getNode() instanceof MemberNodes.CallFunction call && call.member() == null);
+        assertTrue(
+                helper,
+                "a plain call naming it does not resolve it",
+                plain instanceof ICustomNodeModel custom
+                        && custom.getNode() instanceof MemberNodes.CallFunction call
+                        && call.member() == null);
 
         assertTrue(helper, "offered in a script", offers(EsScriptGraph.class, ref));
         // Unreal offers a latent call in every ubergraph, an Animation Blueprint's event graph too
@@ -162,8 +179,8 @@ public final class LatentFunctionsGameTest {
     @PrefixGameTestTemplate(false)
     public static void aRetriggerableDelayCountsItsDurationFromTheLatestTrigger(GameTestHelper helper) {
         Run run = ScriptMembersGameTest.run(helper, ScriptMembersGameTest.onEvent("poke", chain -> {
-            NodeModel wait = chain.then(GraphAuthoring.addFunction(chain.model, FlowControlLibrary.class,
-                    "retriggerableDelay", chain.next()));
+            NodeModel wait = chain.then(GraphAuthoring.addFunction(
+                    chain.model, FlowControlLibrary.class, "retriggerableDelay", chain.next()));
             GraphAuthoring.setInputConstant(wait, "duration", 0.2f);
             NodeModel bump = GraphAuthoring.addFunction(chain.model, Fixture.class, "bump", chain.next());
             GraphAuthoring.wire(chain.model, wait, MemberNodes.COMPLETED, bump, MemberNodes.TRIGGER);
@@ -205,7 +222,8 @@ public final class LatentFunctionsGameTest {
         Run run = ScriptMembersGameTest.run(helper, saved);
         assertEq(helper, "nothing after Completed ran", 0, run.own().calls);
         assertTrue(helper, "it was said", WarnOnce.said("member-missing:com.example.Gone#waitAWhile"));
-        assertTrue(helper, "and the script did not give up over it", !run.runner().hasFailed());
+        assertTrue(
+                helper, "and the script did not give up over it", !run.runner().hasFailed());
         helper.succeed();
     }
 
@@ -218,21 +236,24 @@ public final class LatentFunctionsGameTest {
     @PrefixGameTestTemplate(false)
     public static void aWaitFinishedInsideARunComesBackOnce(GameTestHelper helper) {
         Run run = ScriptMembersGameTest.run(helper, ScriptMembersGameTest.onEvent("twice", chain -> {
-            NodeModel both = GraphAuthoring.addNode(chain.model,
-                    com.lowdragmc.kilagraph.blueprint.nodes.exec.SequenceNode.class, chain.next());
+            NodeModel both = GraphAuthoring.addNode(
+                    chain.model, com.lowdragmc.kilagraph.blueprint.nodes.exec.SequenceNode.class, chain.next());
             GraphAuthoring.wire(chain.model, chain.last, "next", both, "in");
             NodeModel wait = GraphAuthoring.addFunction(chain.model, Fixture.class, "waitForNothing", chain.next());
-            GraphAuthoring.wire(chain.model, both, com.lowdragmc.kilagraph.graph.core.PortIds.out(1), wait,
-                    MemberNodes.TRIGGER);
-            GraphAuthoring.wire(chain.model, both, com.lowdragmc.kilagraph.graph.core.PortIds.out(2), wait,
-                    MemberNodes.TRIGGER);
+            GraphAuthoring.wire(
+                    chain.model, both, com.lowdragmc.kilagraph.graph.core.PortIds.out(1), wait, MemberNodes.TRIGGER);
+            GraphAuthoring.wire(
+                    chain.model, both, com.lowdragmc.kilagraph.graph.core.PortIds.out(2), wait, MemberNodes.TRIGGER);
             NodeModel bump = GraphAuthoring.addFunction(chain.model, Fixture.class, "bump", chain.next());
             GraphAuthoring.wire(chain.model, wait, MemberNodes.COMPLETED, bump, MemberNodes.TRIGGER);
         }));
         run.script().callCustomScriptEvent("twice", (java.util.Map<String, Object>) null);
         assertEq(helper, "reached twice, finished at once, it went on once", 1, run.own().calls);
         run.script().callCustomScriptEvent("twice", (java.util.Map<String, Object>) null);
-        assertEq(helper, "and once more for the next run: the finished wait was let go when it went on", 2,
+        assertEq(
+                helper,
+                "and once more for the next run: the finished wait was let go when it went on",
+                2,
                 run.own().calls);
         helper.succeed();
     }
@@ -263,22 +284,26 @@ public final class LatentFunctionsGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aLatentCallWithNothingToWaitUnderSaysSoAndStops(GameTestHelper helper) {
-        Run run = ScriptMembersGameTest.run(helper, ScriptMembersGameTest.script(chain -> {
-        }));
+        Run run = ScriptMembersGameTest.run(helper, ScriptMembersGameTest.script(chain -> {}));
         CompoundTag saved = ScriptMembersGameTest.script(chain -> {
-            NodeModel wait = chain.then(GraphAuthoring.addFunction(chain.model, Fixture.class, "waitForSignal",
-                    chain.next()));
+            NodeModel wait =
+                    chain.then(GraphAuthoring.addFunction(chain.model, Fixture.class, "waitForSignal", chain.next()));
             NodeModel bump = GraphAuthoring.addFunction(chain.model, Fixture.class, "bump", chain.next());
             GraphAuthoring.wire(chain.model, wait, MemberNodes.COMPLETED, bump, MemberNodes.TRIGGER);
         });
         EsScriptRunner runner = EsScriptRunner.of(saved);
-        runner.execute(ScriptContext.of(run.root(), null, 0.05f, null),
+        runner.execute(
+                ScriptContext.of(run.root(), null, 0.05f, null),
                 runner.graph().entriesOf(EsScriptNodes.BeginPlay.class));
-        assertTrue(helper, "the function was not called — there is nothing to keep its wait",
+        assertTrue(
+                helper,
+                "the function was not called — there is nothing to keep its wait",
                 run.own().signals.isEmpty());
         assertEq(helper, "nothing after Completed ran", 0, run.own().calls);
-        assertTrue(helper, "and it was said", WarnOnce.said("member-latent-no-host:"
-                + ScriptMembers.ref(Fixture.class, "waitForSignal")));
+        assertTrue(
+                helper,
+                "and it was said",
+                WarnOnce.said("member-latent-no-host:" + ScriptMembers.ref(Fixture.class, "waitForSignal")));
         assertTrue(helper, "the script did not give up over it", !runner.hasFailed());
         helper.succeed();
     }

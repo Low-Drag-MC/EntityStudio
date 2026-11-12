@@ -73,16 +73,22 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
 
     private final AbilityActivation run;
     private final String instanceName;
+
     @Nullable
     private final String montage;
+
     private final float rate;
+
     @Nullable
     private final String startSection;
+
     private final boolean stopWhenAbilityEnds;
     private final float startTimeSeconds;
     private boolean allowInterruptAfterBlendOut;
+
     @Nullable
     private final ESObject object;
+
     private final boolean stopAllMontages;
     private final int predictionKey;
     private final RootMotionMix mix;
@@ -90,16 +96,26 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
     /** The play itself — what tells it from another play of the same montage (see {@link #onBlendingOut}). */
     @Nullable
     private MontageInstance play;
+
     @Nullable
     private MontageListener listener;
+
     @Nullable
     private Subscription cancelled;
 
-    private PlayMontageAndWaitTask(AbilityActivation run, @Nullable String instanceName, @Nullable String montage,
-                                   float rate, @Nullable String startSection, boolean stopWhenAbilityEnds,
-                                   float startTimeSeconds, boolean allowInterruptAfterBlendOut,
-                                   @Nullable ESObject object, boolean stopAllMontages, int predictionKey,
-                                   RootMotionMix mix) {
+    private PlayMontageAndWaitTask(
+            AbilityActivation run,
+            @Nullable String instanceName,
+            @Nullable String montage,
+            float rate,
+            @Nullable String startSection,
+            boolean stopWhenAbilityEnds,
+            float startTimeSeconds,
+            boolean allowInterruptAfterBlendOut,
+            @Nullable ESObject object,
+            boolean stopAllMontages,
+            int predictionKey,
+            RootMotionMix mix) {
         this.run = run;
         this.instanceName = instanceName == null ? "" : instanceName;
         this.montage = montage;
@@ -136,17 +152,31 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
      */
     @ScriptCallable
     public static PlayMontageAndWaitTask playMontageAndWait(
-            @ScriptPin(hidden = true) AbilityActivation owningAbility, String taskInstanceName,
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            String taskInstanceName,
             @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montageToPlay,
-            @ScriptPin(defaultValue = "1") float rate, String startSection,
-            @ScriptPin(defaultValue = "true") boolean stopWhenAbilityEnds, float startTimeSeconds,
-            boolean allowInterruptAfterBlendOut, @ScriptPin(defaultToSelf = true) ESObject object,
-            @ScriptPin(defaultValue = "true") boolean stopAllMontages, int predictionKey,
+            @ScriptPin(defaultValue = "1") float rate,
+            String startSection,
+            @ScriptPin(defaultValue = "true") boolean stopWhenAbilityEnds,
+            float startTimeSeconds,
+            boolean allowInterruptAfterBlendOut,
+            @ScriptPin(defaultToSelf = true) ESObject object,
+            @ScriptPin(defaultValue = "true") boolean stopAllMontages,
+            int predictionKey,
             @ScriptPin(defaultValue = "OVERRIDE_ALL") MoveMixMode rootMotionMixMode,
             RootMotionTurn turnDuringRootMotion) {
-        return new PlayMontageAndWaitTask(owningAbility, taskInstanceName, montageToPlay,
-                AbilitySystemCheats.scaleRate(rate), startSection, stopWhenAbilityEnds, startTimeSeconds,
-                allowInterruptAfterBlendOut, object, stopAllMontages, predictionKey,
+        return new PlayMontageAndWaitTask(
+                owningAbility,
+                taskInstanceName,
+                montageToPlay,
+                AbilitySystemCheats.scaleRate(rate),
+                startSection,
+                stopWhenAbilityEnds,
+                startTimeSeconds,
+                allowInterruptAfterBlendOut,
+                object,
+                stopAllMontages,
+                predictionKey,
                 new RootMotionMix(rootMotionMixMode, turnDuringRootMotion));
     }
 
@@ -186,8 +216,18 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
     /** Unreal's {@code Activate} ({@code :123-187}). */
     @Override
     public void activate() {
-        played = run.system().playMontage(run, MontagePlays.blueprintOf(object), montage, rate, startSection,
-                startTimeSeconds, stopAllMontages, predictionKey, mix, "Play Montage And Wait");
+        played = run.system()
+                .playMontage(
+                        run,
+                        MontagePlays.blueprintOf(object),
+                        montage,
+                        rate,
+                        startSection,
+                        startTimeSeconds,
+                        stopAllMontages,
+                        predictionKey,
+                        mix,
+                        "Play Montage And Wait");
         MontagePlayer player = played.player();
         play = player == null || !played.played() ? null : player.instance(played.instanceId());
         if (play == null) {
@@ -200,7 +240,8 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
         if (!run.shouldBroadcastTaskDelegates()) {
             return;
         }
-        // ⚠️ not once it has been let go (cancel closes this): a cancel broadcast under way as it went still calls it, and
+        // ⚠️ not once it has been let go (cancel closes this): a cancel broadcast under way as it went still calls it,
+        // and
         // it would stop a montage it was told to leave playing — Unreal removes the binding as the task goes
         cancelled = run.onGameplayAbilityCancelled.add(cancel -> {
             if (cancelled != null) {
@@ -269,7 +310,7 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
         if (interrupted) {
             allowInterruptAfterBlendOut = false;
             onInterrupted.broadcast(MontageEvent.NONE);
-            run.endTask(this);   // GUseAggressivePlayMontageAndWaitEndTask, on by default (:12)
+            run.endTask(this); // GUseAggressivePlayMontageAndWaitEndTask, on by default (:12)
         } else {
             onBlendOut.broadcast(MontageEvent.NONE);
         }
@@ -314,7 +355,9 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
      */
     private boolean stopPlayingMontage() {
         AbilitySystemComponent system = run.system();
-        if (play == null || system.getAnimatingAbility() != run || !play.assetRef().equals(system.getCurrentMontage())) {
+        if (play == null
+                || system.getAnimatingAbility() != run
+                || !play.assetRef().equals(system.getCurrentMontage())) {
             return false;
         }
         unlisten();

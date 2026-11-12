@@ -8,10 +8,9 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
-import net.minecraft.network.chat.Component;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
 
 /**
  * The section row: named points the montage's playback jumps between — Persona's section markers,
@@ -29,8 +28,7 @@ public class SectionTrackEditor extends PointLaneEditor<MontageDocument.Section>
     /** Amber, like Persona's {@code SectionTimingNodeColor}; not the notify green or the marker blue. */
     private static final int MARKER = 0xFFE0B040;
 
-    private SectionTrackEditor() {
-    }
+    private SectionTrackEditor() {}
 
     private static MontageDocument doc(ClipTimelineContext ctx) {
         return MontageEditorState.documentOf(ctx);
@@ -121,24 +119,30 @@ public class SectionTrackEditor extends PointLaneEditor<MontageDocument.Section>
     }
 
     @Override
-    protected void inspectOne(ClipTimelineContext ctx, ClipTrack track, MontageDocument.Section section,
-                              ConfiguratorGroup group) {
+    protected void inspectOne(
+            ClipTimelineContext ctx, ClipTrack track, MontageDocument.Section section, ConfiguratorGroup group) {
         MontageDocument document = doc(ctx);
         boolean first = document.sections().indexOf(section) == 0;
         // every row through edit(): read-only refused there, and one history entry per change —
         // a rename relinks every section that named this one, which is not a thing to lose to
         // an undo that skips it. ⚠️ The 5th argument is forceUpdate, not read-only.
-        group.addConfigurator(new StringConfigurator("es.montage.section.name",
-                section::name, value -> edit(ctx, "es.montage.edit.section",
-                        () -> document.renameSection(section, value)),
-                section.name(), false));
+        group.addConfigurator(new StringConfigurator(
+                "es.montage.section.name",
+                section::name,
+                value -> edit(ctx, "es.montage.edit.section", () -> document.renameSection(section, value)),
+                section.name(),
+                false));
         // forceUpdate: the marker is dragged on the lane, and the row has to follow it
-        NumberConfigurator at = new NumberConfigurator("es.montage.section.time",
-                section::time, value -> {
+        NumberConfigurator at = new NumberConfigurator(
+                "es.montage.section.time",
+                section::time,
+                value -> {
                     if (!first) {
                         edit(ctx, "es.montage.edit.section", () -> document.moveSection(section, value.floatValue()));
                     }
-                }, section.time(), true);
+                },
+                section.time(),
+                true);
         at.setRange(0f, Float.MAX_VALUE);
         if (first) {
             at.setTips(Component.translatable("es.montage.section.time.first"));
@@ -150,11 +154,16 @@ public class SectionTrackEditor extends PointLaneEditor<MontageDocument.Section>
         for (MontageDocument.Section other : document.sections()) {
             targets.add(other.name());
         }
-        SelectorConfigurator<String> next = new SelectorConfigurator<>("es.montage.section.next",
-                section::next, value -> edit(ctx, "es.montage.edit.section",
-                        () -> document.setSectionNext(section, value)),
-                section.next(), false, targets,
-                name -> name.isEmpty() ? Component.translatable("es.montage.section.next.none").getString() : name);
+        SelectorConfigurator<String> next = new SelectorConfigurator<>(
+                "es.montage.section.next",
+                section::next,
+                value -> edit(ctx, "es.montage.edit.section", () -> document.setSectionNext(section, value)),
+                section.next(),
+                false,
+                targets,
+                name -> name.isEmpty()
+                        ? Component.translatable("es.montage.section.next.none").getString()
+                        : name);
         next.selector.layout(l -> l.widthPercent(100));
         next.setTips(Component.translatable("es.montage.section.next.tips"));
         group.addConfigurator(next);
@@ -167,15 +176,14 @@ public class SectionTrackEditor extends PointLaneEditor<MontageDocument.Section>
 
     // ---- undo snapshot ----
 
-    private record SectionSnapshot(List<String[]> names, List<Float> times) {
-    }
+    private record SectionSnapshot(List<String[]> names, List<Float> times) {}
 
     @Override
     protected Object snapshot(TimelineDocument document) {
         List<String[]> names = new ArrayList<>();
         List<Float> times = new ArrayList<>();
         for (MontageDocument.Section section : ((MontageDocument) document).sections()) {
-            names.add(new String[]{section.name(), section.next()});
+            names.add(new String[] {section.name(), section.next()});
             times.add(section.time());
         }
         return new SectionSnapshot(names, times);

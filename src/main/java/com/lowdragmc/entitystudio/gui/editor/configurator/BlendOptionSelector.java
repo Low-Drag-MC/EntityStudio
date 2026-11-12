@@ -12,16 +12,15 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
 /**
  * <b>A blend's shape as one row</b> — Unreal's Blend Mode / Blend Type / Blend Option, wherever a blend is set: a transition,
@@ -39,8 +38,7 @@ public final class BlendOptionSelector {
     private static final int FRAME_COLOR = 0xFF9A9A9A;
     private static final int PREVIEW_COLOR = 0xFF8AC8FF;
 
-    private BlendOptionSelector() {
-    }
+    private BlendOptionSelector() {}
 
     /**
      * @param labelKey  the lang key of an option's name in this row
@@ -50,14 +48,25 @@ public final class BlendOptionSelector {
      *                  blend with no curve
      */
     public static ConfiguratorSelectorConfigurator<AlphaBlendOption> create(
-            String name, Supplier<AlphaBlendOption> getter, Consumer<AlphaBlendOption> setter,
-            AlphaBlendOption defaultValue, boolean forceUpdate, Function<AlphaBlendOption, String> labelKey,
-            @Nullable HeldCurve curve, @Nullable Supplier<? extends Configurator> customRow) {
+            String name,
+            Supplier<AlphaBlendOption> getter,
+            Consumer<AlphaBlendOption> setter,
+            AlphaBlendOption defaultValue,
+            boolean forceUpdate,
+            Function<AlphaBlendOption, String> labelKey,
+            @Nullable HeldCurve curve,
+            @Nullable Supplier<? extends Configurator> customRow) {
         if (curve != null) {
             curve.showEmptyAs(CurvePresets::linear);
         }
-        var selector = new ConfiguratorSelectorConfigurator<AlphaBlendOption>(name, getter, setter, defaultValue,
-                forceUpdate, List.of(AlphaBlendOption.values()), labelKey,
+        var selector = new ConfiguratorSelectorConfigurator<AlphaBlendOption>(
+                name,
+                getter,
+                setter,
+                defaultValue,
+                forceUpdate,
+                List.of(AlphaBlendOption.values()),
+                labelKey,
                 (option, container) -> {
                     if (option == AlphaBlendOption.CUSTOM && customRow != null) {
                         container.addConfigurator(customRow.get());
@@ -65,8 +74,8 @@ public final class BlendOptionSelector {
                 });
         // ⚠️ One provider does both: the dropdown's entries AND the row's own display are built from it, so the closed
         // row shows the shape it is set to without a second widget
-        selector.selector.setCandidateUIProvider(option -> new Swatch(shapeOf(option, curve),
-                Component.translatable(option == null ? "---" : labelKey.apply(option))));
+        selector.selector.setCandidateUIProvider(option -> new Swatch(
+                shapeOf(option, curve), Component.translatable(option == null ? "---" : labelKey.apply(option))));
         return selector;
     }
 
@@ -118,7 +127,8 @@ public final class BlendOptionSelector {
             textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL).textAlignVertical(Vertical.CENTER));
             setText(label);
             layout(layout -> {
-                // ⚠️ at most its slot: a configurator row's selector shows 8 pixels, not 10 (measured, es_abp_pin), and a
+                // ⚠️ at most its slot: a configurator row's selector shows 8 pixels, not 10 (measured, es_abp_pin), and
+                // a
                 // dropdown entry, whose height is its content's, takes the 10
                 layout.height(HEIGHT);
                 layout.maxHeightPercent(100);

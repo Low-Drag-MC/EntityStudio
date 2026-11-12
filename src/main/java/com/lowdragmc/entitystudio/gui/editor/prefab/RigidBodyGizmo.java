@@ -47,6 +47,7 @@ public class RigidBodyGizmo implements IComponentGizmo<AnimationBlueprintCompone
     private final ModelPass.Queue kept = new ModelPass.Queue();
     /** This frame's segments written out, six floats and a colour each: the joints', and the bodies' where none are kept */
     private final FloatArrayList segments = new FloatArrayList();
+
     private final IntArrayList colours = new IntArrayList();
     private final Matrix4d place = new Matrix4d(), worldToModel = new Matrix4d();
     private final Vector3d at = new Vector3d();
@@ -62,8 +63,8 @@ public class RigidBodyGizmo implements IComponentGizmo<AnimationBlueprintCompone
         if (instance == null || !ComponentGizmos.showAll(KIND) && focus != null && !FOCUS.equals(focus)) {
             return;
         }
-        MultiBufferSource.BufferSource batched = context.bufferSource() instanceof MultiBufferSource.BufferSource source
-                ? source : null;
+        MultiBufferSource.BufferSource batched =
+                context.bufferSource() instanceof MultiBufferSource.BufferSource source ? source : null;
         // the owner's space is on the stack: the model's, the frame the simulation's places are brought back into
         PoseStack.Pose pose = context.poseStack().last();
         segments.clear();
@@ -86,9 +87,11 @@ public class RigidBodyGizmo implements IComponentGizmo<AnimationBlueprintCompone
                 if (length < 1e-6f) {
                     continue;
                 }
-                out.addVertex(pose, s[o], s[o + 1], s[o + 2]).setColor(colour)
+                out.addVertex(pose, s[o], s[o + 1], s[o + 2])
+                        .setColor(colour)
                         .setNormal(pose, dx / length, dy / length, dz / length);
-                out.addVertex(pose, s[o + 3], s[o + 4], s[o + 5]).setColor(colour)
+                out.addVertex(pose, s[o + 3], s[o + 4], s[o + 5])
+                        .setColor(colour)
                         .setNormal(pose, dx / length, dy / length, dz / length);
             }
         }
@@ -121,7 +124,8 @@ public class RigidBodyGizmo implements IComponentGizmo<AnimationBlueprintCompone
                 if (keep) {
                     lines.body(bodies, i, pose.mul(frames[i], inOwner), colour, kept);
                 } else {
-                    lines.body(bodies, i, frames[i], (ax, ay, az, bx, by, bz) -> segment(ax, ay, az, bx, by, bz, colour));
+                    lines.body(
+                            bodies, i, frames[i], (ax, ay, az, bx, by, bz) -> segment(ax, ay, az, bx, by, bz, colour));
                 }
             }
             lines.joints(bodies, frames, (ax, ay, az, bx, by, bz) -> segment(ax, ay, az, bx, by, bz, JOINT));

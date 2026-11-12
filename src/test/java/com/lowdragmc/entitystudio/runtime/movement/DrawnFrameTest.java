@@ -1,14 +1,14 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>A change of up is drawn as a turn, not a cut</b> (doc 43, R9.6): the frame a body is drawn in
@@ -25,8 +25,8 @@ class DrawnFrameTest {
     }
 
     private static void assertSame(Quaternionf expected, Quaternionf actual, String message) {
-        float dot = Math.abs(expected.x * actual.x + expected.y * actual.y + expected.z * actual.z
-                + expected.w * actual.w);
+        float dot =
+                Math.abs(expected.x * actual.x + expected.y * actual.y + expected.z * actual.z + expected.w * actual.w);
         assertEquals(1f, dot, 1e-5f, message + ": " + expected + " against " + actual);
     }
 
@@ -48,7 +48,9 @@ class DrawnFrameTest {
 
         // it starts where the step the tick drew starts — a tick back
         assertSame(new Quaternionf(), frame.evaluate(4f, new Quaternionf()), "from the world's frame");
-        assertSame(MovementUtils.worldToGravity(WALL, new Quaternionf()), frame.evaluate(14f, new Quaternionf()),
+        assertSame(
+                MovementUtils.worldToGravity(WALL, new Quaternionf()),
+                frame.evaluate(14f, new Quaternionf()),
                 "on the wall's ten ticks later");
         assertFalse(frame.isSettled(13.9f));
         assertTrue(frame.isSettled(14f));
@@ -67,11 +69,15 @@ class DrawnFrameTest {
     void aSmallTurnTakesOneTick() {
         DrawnFrame frame = new DrawnFrame();
         frame.follow(WORLD_UP, 1, 0f, 10f);
-        Vector3f tilted = new Vector3f((float) Math.sin(Math.toRadians(2.0)), (float) Math.cos(Math.toRadians(2.0)), 0f);
+        Vector3f tilted =
+                new Vector3f((float) Math.sin(Math.toRadians(2.0)), (float) Math.cos(Math.toRadians(2.0)), 0f);
         frame.follow(tilted, 5, 0f, 10f);
 
         assertTrue(frame.isSettled(5f), "done by the end of the tick");
-        assertEquals(0.5f, angleFromUp(upOf(frame.evaluate(4.25f, new Quaternionf()))), 1e-2f,
+        assertEquals(
+                0.5f,
+                angleFromUp(upOf(frame.evaluate(4.25f, new Quaternionf()))),
+                1e-2f,
                 "and linear through it — no easing to stall at every tick");
     }
 
@@ -83,7 +89,7 @@ class DrawnFrameTest {
         frame.follow(WALL, 5, 0f, 10f);
         Quaternionf midway = frame.evaluate(8f, new Quaternionf());
 
-        frame.follow(new Vector3f(0f, -1f, 0f), 9, 0f, 10f);   // the next tick's step starts at 8
+        frame.follow(new Vector3f(0f, -1f, 0f), 9, 0f, 10f); // the next tick's step starts at 8
 
         assertSame(midway, frame.evaluate(8f, new Quaternionf()), "no jump");
     }
@@ -97,8 +103,8 @@ class DrawnFrameTest {
     void theTwistIsTakenBackOutOfTheStart() {
         DrawnFrame frame = new DrawnFrame();
         frame.follow(WALL, 1, 0f, 10f);
-        Quaternionf before = frame.evaluate(1f, new Quaternionf())
-                .mul(Orientation.toQuaternion(30f, 10f, 0f, new Quaternionf()));
+        Quaternionf before =
+                frame.evaluate(1f, new Quaternionf()).mul(Orientation.toQuaternion(30f, 10f, 0f, new Quaternionf()));
 
         Vector3f next = new Vector3f(0f, 0f, 1f);
         float twist = MovementUtils.twistDegrees(WALL, next, 30f);

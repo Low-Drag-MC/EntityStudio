@@ -1,5 +1,14 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprintUnresolved;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.montageSlotBlueprint;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+import static com.lowdragmc.entitystudio.test.gametest.ScriptMembersGameTest.inputs;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
@@ -27,6 +36,9 @@ import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -34,19 +46,6 @@ import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprintUnresolved;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.montageSlotBlueprint;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
-import static com.lowdragmc.entitystudio.test.gametest.ScriptMembersGameTest.inputs;
 
 /**
  * <b>The ability tasks as script members</b> (doc 47 §13) — what they took on from Unreal's signatures when they stopped
@@ -66,13 +65,12 @@ public final class AbilityTasksGameTest {
         AttributeSets.define(AttributeSetDef.of(SET, AttributeDef.atLeast(POWER, 0f, 0f)));
     }
 
-    private AbilityTasksGameTest() {
-    }
+    private AbilityTasksGameTest() {}
 
     /** A body with an ability system holding {@link #POWER}. */
     private static AbilitySystemComponent body(GameTestHelper helper, Entity pig) {
-        var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), clipLibrary(ref -> null, ref -> null),
-                root -> {
+        var component = giveBlueprintUnresolved(
+                pig, montageSlotBlueprint("idle"), clipLibrary(ref -> null, ref -> null), root -> {
                     AbilitySystemComponent system = new AbilitySystemComponent();
                     system.setAttributeSets(List.of(SET));
                     root.addComponent(system);
@@ -83,11 +81,11 @@ public final class AbilityTasksGameTest {
 
     /** An ability that does nothing but run, for tasks to be started in. */
     private static AbilityActivation running(GameTestHelper helper, AbilitySystemComponent system) {
-        AbilityDef idle = GameplayAbilities.define("estest:task_idle", AbilitySettings.NONE, () -> new GameplayAbility() {
-            @Override
-            public void onActivate(AbilityActivation run) {
-            }
-        });
+        AbilityDef idle =
+                GameplayAbilities.define("estest:task_idle", AbilitySettings.NONE, () -> new GameplayAbility() {
+                    @Override
+                    public void onActivate(AbilityActivation run) {}
+                });
         int handle = system.grantAbility(idle, 1);
         assertTrue(helper, "it runs", system.tryActivateAbility(handle));
         return system.activation(handle);
@@ -95,8 +93,8 @@ public final class AbilityTasksGameTest {
 
     /** Adds {@code amount} to {@link #POWER} by an instant effect, carrying {@code tag} as its own when not null. */
     private static void power(AbilitySystemComponent system, float amount, GameplayTag tag) {
-        var spec = system.makeOutgoingSpec(EffectDef.instant("estest:task_power_up",
-                EffectModifier.of(POWER, ModOp.ADD_BASE, amount)), 1, null);
+        var spec = system.makeOutgoingSpec(
+                EffectDef.instant("estest:task_power_up", EffectModifier.of(POWER, ModOp.ADD_BASE, amount)), 1, null);
         if (tag != null) {
             spec.addDynamicAssetTags(GameplayTagContainer.of(tag));
         }
@@ -146,22 +144,22 @@ public final class AbilityTasksGameTest {
         AbilityActivation run = running(helper, system);
         AttributeRef power = AttributeRef.of(POWER);
         List<String> heard = new ArrayList<>();
-        WaitAttributeChangeTask withFire = WaitAttributeChangeTask.waitForAttributeChange(run, power, FIRE,
-                GameplayTag.NONE, false, null);
+        WaitAttributeChangeTask withFire =
+                WaitAttributeChangeTask.waitForAttributeChange(run, power, FIRE, GameplayTag.NONE, false, null);
         withFire.onChange.add(changed -> heard.add("with"));
         run.beginTask(withFire);
-        WaitAttributeChangeTask withoutFire = WaitAttributeChangeTask.waitForAttributeChange(run, power,
-                GameplayTag.NONE, FIRE, false, null);
+        WaitAttributeChangeTask withoutFire =
+                WaitAttributeChangeTask.waitForAttributeChange(run, power, GameplayTag.NONE, FIRE, false, null);
         withoutFire.onChange.add(changed -> heard.add("without"));
         run.beginTask(withoutFire);
-        WaitAttributeChangeTask aboveFive = WaitAttributeChangeTask.waitForAttributeChangeWithComparison(run, power,
-                GameplayTag.NONE, GameplayTag.NONE, Comparison.GREATER_THAN, 5f, true, null);
+        WaitAttributeChangeTask aboveFive = WaitAttributeChangeTask.waitForAttributeChangeWithComparison(
+                run, power, GameplayTag.NONE, GameplayTag.NONE, Comparison.GREATER_THAN, 5f, true, null);
         aboveFive.onChange.add(changed -> heard.add("above"));
         run.beginTask(aboveFive);
 
         power(system, 1f, FIRE);
-        assertEq(helper, "a fire effect's change: the With wait hears it, the Without does not",
-                List.of("with"), heard);
+        assertEq(
+                helper, "a fire effect's change: the With wait hears it, the Without does not", List.of("with"), heard);
         heard.clear();
         power(system, 1f, null);
         assertEq(helper, "a plain effect's: the other way round", List.of("without"), heard);
@@ -191,8 +189,8 @@ public final class AbilityTasksGameTest {
         AbilitySystemComponent system = body(helper, pig);
         AbilityActivation run = running(helper, system);
         int before = system.tagListenerCount();
-        var wait = com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagRemovedTask
-                .waitGameplayTagRemove(run, WAITED, null, false);
+        var wait = com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagRemovedTask.waitGameplayTagRemove(
+                run, WAITED, null, false);
         AtomicInteger heard = new AtomicInteger();
         wait.removed.add(removed -> {
             heard.incrementAndGet();
@@ -215,8 +213,8 @@ public final class AbilityTasksGameTest {
         Entity pig = pig(helper, new BlockPos(1, 2, 1));
         AbilitySystemComponent system = body(helper, pig);
         AbilityActivation run = running(helper, system);
-        var wait = com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask
-                .waitGameplayEvent(run, WAITED, null, true, true);
+        var wait = com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask.waitGameplayEvent(
+                run, WAITED, null, true, true);
         AtomicInteger heard = new AtomicInteger();
         wait.eventReceived.add(received -> {
             heard.incrementAndGet();
@@ -239,8 +237,8 @@ public final class AbilityTasksGameTest {
         Entity plain = pig(helper, new BlockPos(3, 2, 1));
         AbilitySystemComponent system = body(helper, pig);
         AbilityActivation run = running(helper, system);
-        var wait = WaitAttributeChangeTask.waitForAttributeChange(run, AttributeRef.of(POWER), GameplayTag.NONE,
-                GameplayTag.NONE, true, plain);
+        var wait = WaitAttributeChangeTask.waitForAttributeChange(
+                run, AttributeRef.of(POWER), GameplayTag.NONE, GameplayTag.NONE, true, plain);
         AtomicInteger heard = new AtomicInteger();
         wait.onChange.add(changed -> heard.incrementAndGet());
         run.beginTask(wait);
@@ -260,10 +258,12 @@ public final class AbilityTasksGameTest {
         Entity pig = pig(helper, new BlockPos(1, 2, 1));
         AbilitySystemComponent system = body(helper, pig);
         AbilityActivation run = running(helper, system);
-        WaitTargetDataTask wait = WaitTargetDataTask.waitTargetData(run, "", WaitTargetDataTask.ConfirmationType.INSTANT,
-                null);
+        WaitTargetDataTask wait =
+                WaitTargetDataTask.waitTargetData(run, "", WaitTargetDataTask.ConfirmationType.INSTANT, null);
         run.beginTask(wait);
-        assertTrue(helper, "it said there was no class",
+        assertTrue(
+                helper,
+                "it said there was no class",
                 com.lowdragmc.entitystudio.core.util.WarnOnce.said("wait-target-data-no-class"));
         assertTrue(helper, "and is over", !run.hasTask(wait));
         run.end(true);
@@ -278,12 +278,18 @@ public final class AbilityTasksGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void tasksAreOfferedWhereARunCanHoldThem(GameTestHelper helper) {
-        assertTrue(helper, "in an ability's graph",
+        assertTrue(
+                helper,
+                "in an ability's graph",
                 com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.holdsTasks(EsAbilityGraph.class));
-        assertTrue(helper, "in a character script's",
+        assertTrue(
+                helper,
+                "in a character script's",
                 com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.holdsTasks(
                         com.lowdragmc.entitystudio.runtime.script.EsScriptGraph.class));
-        assertTrue(helper, "not in a calculation's",
+        assertTrue(
+                helper,
+                "not in a calculation's",
                 !com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.holdsTasks(
                         com.lowdragmc.entitystudio.runtime.script.EsCalculationGraph.class));
         helper.succeed();
@@ -352,16 +358,21 @@ public final class AbilityTasksGameTest {
 
         run.cancelTaskByInstanceName("other");
         run.timers().tick(0.05f);
-        assertTrue(helper, "⭐ a cancel by name is told, then ended", !run.hasTask(other)
-                && other.externallyCancelled == 1 && other.cancelled >= 1);
+        assertTrue(
+                helper,
+                "⭐ a cancel by name is told, then ended",
+                !run.hasTask(other) && other.externallyCancelled == 1 && other.cancelled >= 1);
 
         Named both = new Named("aim");
         run.beginTask(both);
         run.cancelTaskByInstanceName("AIM");
         run.endTaskByInstanceName("aim");
         run.timers().tick(0.05f);
-        assertTrue(helper, "⭐ cancelled and ended in one tick: ended first, as Unreal's, so it is never told it was "
-                + "cancelled — and the name is matched case aside", !run.hasTask(both) && both.externallyCancelled == 0);
+        assertTrue(
+                helper,
+                "⭐ cancelled and ended in one tick: ended first, as Unreal's, so it is never told it was "
+                        + "cancelled — and the name is matched case aside",
+                !run.hasTask(both) && both.externallyCancelled == 0);
 
         Named unnamed = new Named("");
         run.beginTask(unnamed);
@@ -382,16 +393,23 @@ public final class AbilityTasksGameTest {
     public static void waitTargetDataDrawsTheClassItsNodePicked(GameTestHelper helper) {
         var model = new EsAbilityGraph().graphModel;
         NodeModel node = GraphAuthoring.addFunction(model, WaitTargetDataTask.class, "waitTargetData", new Vector2f());
-        assertEq(helper, "no class, no spawn pins", List.of("trigger", "taskInstanceName", "confirmationType"),
+        assertEq(
+                helper,
+                "no class, no spawn pins",
+                List.of("trigger", "taskInstanceName", "confirmationType"),
                 inputs(node));
         GraphAuthoring.setOption(node, "targetClass", TargetActorClasses.RADIUS.toString());
         List<String> pins = inputs(node);
         String radius = PinExpansions.pinId("targetClass", "radius");
-        assertEq(helper, "the class's parameters follow, under the parameter's name",
-                List.of("trigger", "taskInstanceName", "confirmationType"), pins.subList(0, 3));
+        assertEq(
+                helper,
+                "the class's parameters follow, under the parameter's name",
+                List.of("trigger", "taskInstanceName", "confirmationType"),
+                pins.subList(0, 3));
         assertTrue(helper, "the radius among them: " + pins, pins.contains(radius));
         PortModel port = GraphAuthoring.port(node, radius, true);
-        assertTrue(helper, "⭐ with the Details row's tooltip", !port.getTooltips().isEmpty());
+        assertTrue(
+                helper, "⭐ with the Details row's tooltip", !port.getTooltips().isEmpty());
         helper.succeed();
     }
 }

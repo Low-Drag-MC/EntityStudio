@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.layered.LaunchMove;
@@ -18,9 +21,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3d;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * <b>Unreal's remaining shipped layered moves on real bodies</b> — {@code MoveTo},
  * {@code MoveToDynamic}, {@code RadialImpulse} and {@code Launch}: registered, carried by a mover
@@ -32,8 +32,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class UeLayeredMovesGameTest {
 
-    private UeLayeredMovesGameTest() {
-    }
+    private UeLayeredMovesGameTest() {}
 
     private static StudioEntity spawnMover(GameTestHelper helper, BlockPos at) {
         ESGameTestHelpers.buildFloor(helper);
@@ -44,7 +43,8 @@ public final class UeLayeredMovesGameTest {
 
     /** Differences, not coordinates — GameTest runs at world coordinates where a float step is large. */
     private static void assertAt(GameTestHelper helper, String label, Vector3d expected, StudioEntity entity) {
-        double off = Math.max(Math.abs(entity.getX() - expected.x),
+        double off = Math.max(
+                Math.abs(entity.getX() - expected.x),
                 Math.max(Math.abs(entity.getY() - expected.y), Math.abs(entity.getZ() - expected.z)));
         assertTrue(helper, label + ": off by " + off, off < 1e-3);
     }
@@ -91,7 +91,7 @@ public final class UeLayeredMovesGameTest {
         assertTrue(helper, "queued", mover.queueLayeredMove(move));
         for (int tick = 0; tick < 20; tick++) {
             if (tick == 10) {
-                pig.setPos(from.x + 2, from.y, from.z + 2);   // it walks off
+                pig.setPos(from.x + 2, from.y, from.z + 2); // it walks off
             }
             ESGameTestHelpers.tick(entity);
         }
@@ -122,7 +122,8 @@ public final class UeLayeredMovesGameTest {
 
         assertEq(helper, "pushed east at its magnitude", 6f, inside.movement().state().velocity.x, 1e-3f);
         assertTrue(helper, "and moved: " + (inside.getX() - insideX), inside.getX() - insideX > 0.25);
-        assertEq(helper, "the one outside was not pushed", 0f, outside.movement().state().velocity.x, 1e-6f);
+        assertEq(
+                helper, "the one outside was not pushed", 0f, outside.movement().state().velocity.x, 1e-6f);
         assertEq(helper, "nor moved", 0f, (float) (outside.getX() - outsideX), 1e-6f);
         helper.succeed();
     }

@@ -7,8 +7,7 @@ public final class SimulationState {
     /** Counts the server's messages, so a reader can tell a new one from the one it already acted on. */
     private static volatile int generation;
 
-    private SimulationState() {
-    }
+    private SimulationState() {}
 
     static void receive(SimulationPayloads.State state) {
         last = state;

@@ -6,14 +6,13 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.physics.PhysicsType;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
-import net.minecraft.network.chat.Component;
-
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
 import java.util.function.BiPredicate;
+import net.minecraft.network.chat.Component;
 
 /**
  * UE's viewport counts for a physics asset ({@code PhysicsAssetEditorMode.cpp:40-152}): its bodies and how many count
@@ -22,8 +21,7 @@ import java.util.function.BiPredicate;
  */
 final class PhysicsAssetStats {
 
-    private PhysicsAssetStats() {
-    }
+    private PhysicsAssetStats() {}
 
     static List<String> lines(PhysicsAsset asset) {
         List<String> lines = new ArrayList<>();
@@ -37,17 +35,24 @@ final class PhysicsAssetStats {
                 kinds.merge(shape.kind, 1, Integer::sum);
             }
         }
-        lines.add(PhysicsText.counted("es.physics.stats.bodies", asset.bodies.size(), bounds).getString());
+        lines.add(PhysicsText.counted("es.physics.stats.bodies", asset.bodies.size(), bounds)
+                .getString());
         StringJoiner shapes = new StringJoiner(" · ");
-        kinds.forEach((kind, count) -> shapes.add(Component.translatable(EnumAccessor.getEnumDisplayKey(kind)).getString() + " ×" + count));
+        kinds.forEach((kind, count) -> shapes.add(
+                Component.translatable(EnumAccessor.getEnumDisplayKey(kind)).getString() + " ×" + count));
         if (shapes.length() > 0) {
             lines.add(shapes.toString());
         }
-        lines.add(PhysicsText.counted("es.physics.stats.constraints", asset.constraints.size()).getString());
-        lines.add(PhysicsText.counted("es.physics.stats.pairs", collidingPairs(asset)).getString());
+        lines.add(PhysicsText.counted("es.physics.stats.constraints", asset.constraints.size())
+                .getString());
+        lines.add(PhysicsText.counted("es.physics.stats.pairs", collidingPairs(asset))
+                .getString());
         int moving = simulated(asset);
-        lines.add(PhysicsText.counted("es.physics.stats.cost", moving,
-                Component.translatable("es.physics.stats.cost." + tier(moving))).getString());
+        lines.add(PhysicsText.counted(
+                        "es.physics.stats.cost",
+                        moving,
+                        Component.translatable("es.physics.stats.cost." + tier(moving)))
+                .getString());
         return lines;
     }
 
@@ -78,7 +83,8 @@ final class PhysicsAssetStats {
         BiPredicate<String, String> collide = asset.collisionsUnder(constraint -> constraint.profile(null));
         for (int i = 0; i < bodies.size(); i++) {
             for (int j = i + 1; j < bodies.size(); j++) {
-                if (bodies.get(i).collisionEnabled && bodies.get(j).collisionEnabled
+                if (bodies.get(i).collisionEnabled
+                        && bodies.get(j).collisionEnabled
                         && collide.test(bodies.get(i).bone, bodies.get(j).bone)) {
                     pairs++;
                 }

@@ -31,8 +31,7 @@ import org.joml.Vector3fc;
 @ScriptClass(category = "es_movement")
 public final class BasedMovementLibrary {
 
-    private BasedMovementLibrary() {
-    }
+    private BasedMovementLibrary() {}
 
     /**
      * Where a base is and how it is turned.
@@ -42,9 +41,8 @@ public final class BasedMovementLibrary {
      * @param valid    whether there is a base
      */
     @ScriptStruct
-    public record BaseTransform(@ScriptProperty Vector3d location, @ScriptProperty Quaternionf rotation,
-                                @ScriptProperty boolean valid) {
-    }
+    public record BaseTransform(
+            @ScriptProperty Vector3d location, @ScriptProperty Quaternionf rotation, @ScriptProperty boolean valid) {}
 
     /**
      * How fast a base moves, and whether there was one to ask.
@@ -53,8 +51,7 @@ public final class BasedMovementLibrary {
      * @param didGetVelocity whether there was a base
      */
     @ScriptStruct
-    public record BaseVelocity(@ScriptProperty Vector3f worldVelocity, @ScriptProperty boolean didGetVelocity) {
-    }
+    public record BaseVelocity(@ScriptProperty Vector3f worldVelocity, @ScriptProperty boolean didGetVelocity) {}
 
     /**
      * A location taken onto a base or off it.
@@ -63,8 +60,7 @@ public final class BasedMovementLibrary {
      * @param valid    whether there was a base
      */
     @ScriptStruct
-    public record BasedLocation(@ScriptProperty Vector3d location, @ScriptProperty boolean valid) {
-    }
+    public record BasedLocation(@ScriptProperty Vector3d location, @ScriptProperty boolean valid) {}
 
     /**
      * A direction taken onto a base or off it.
@@ -73,8 +69,7 @@ public final class BasedMovementLibrary {
      * @param valid     whether there was a base
      */
     @ScriptStruct
-    public record BasedDirection(@ScriptProperty Vector3f direction, @ScriptProperty boolean valid) {
-    }
+    public record BasedDirection(@ScriptProperty Vector3f direction, @ScriptProperty boolean valid) {}
 
     /**
      * A rotation taken onto a base or off it.
@@ -83,8 +78,7 @@ public final class BasedMovementLibrary {
      * @param valid    whether there was a base
      */
     @ScriptStruct
-    public record BasedRotation(@ScriptProperty Vector3f rotation, @ScriptProperty boolean valid) {
-    }
+    public record BasedRotation(@ScriptProperty Vector3f rotation, @ScriptProperty boolean valid) {}
 
     // ---- the base itself ----
 
@@ -152,8 +146,8 @@ public final class BasedMovementLibrary {
      */
     @ScriptCallable(keywords = {"platform speed", "base speed", "tangential"})
     @ScriptPin(split = true)
-    public static BaseVelocity getMovementBaseVelocityAtPoint(@Nullable MovementBase movementBase,
-                                                              Vector3d worldPoint) {
+    public static BaseVelocity getMovementBaseVelocityAtPoint(
+            @Nullable MovementBase movementBase, Vector3d worldPoint) {
         if (!live(movementBase)) {
             return new BaseVelocity(new Vector3f(), false);
         }
@@ -201,14 +195,15 @@ public final class BasedMovementLibrary {
      */
     @ScriptCallable(keywords = {"local to world", "base space"})
     @ScriptPin(split = true)
-    public static BasedLocation transformBasedLocationToWorld(@Nullable MovementBase movementBase,
-                                                              Vector3d localLocation) {
+    public static BasedLocation transformBasedLocationToWorld(
+            @Nullable MovementBase movementBase, Vector3d localLocation) {
         Vector3d position = new Vector3d();
         Quaterniond rotation = new Quaterniond();
         if (!pose(movementBase, position, rotation)) {
             return new BasedLocation(new Vector3d(), false);
         }
-        return new BasedLocation(rotation.transform(localLocation, new Vector3d()).add(position), true);
+        return new BasedLocation(
+                rotation.transform(localLocation, new Vector3d()).add(position), true);
     }
 
     /**
@@ -219,8 +214,8 @@ public final class BasedMovementLibrary {
      */
     @ScriptCallable(keywords = {"world to local", "base space"})
     @ScriptPin(split = true)
-    public static BasedLocation transformWorldLocationToBased(@Nullable MovementBase movementBase,
-                                                              Vector3d worldSpaceLocation) {
+    public static BasedLocation transformWorldLocationToBased(
+            @Nullable MovementBase movementBase, Vector3d worldSpaceLocation) {
         Vector3d position = new Vector3d();
         Quaterniond rotation = new Quaterniond();
         if (!pose(movementBase, position, rotation)) {
@@ -237,8 +232,8 @@ public final class BasedMovementLibrary {
      */
     @ScriptCallable(keywords = {"local to world", "base space"})
     @ScriptPin(split = true)
-    public static BasedDirection transformBasedDirectionToWorld(@Nullable MovementBase movementBase,
-                                                                Vector3fc localDirection) {
+    public static BasedDirection transformBasedDirectionToWorld(
+            @Nullable MovementBase movementBase, Vector3fc localDirection) {
         Quaterniond rotation = new Quaterniond();
         if (!pose(movementBase, new Vector3d(), rotation)) {
             return new BasedDirection(new Vector3f(), false);
@@ -254,14 +249,14 @@ public final class BasedMovementLibrary {
      */
     @ScriptCallable(keywords = {"world to local", "base space"})
     @ScriptPin(split = true)
-    public static BasedDirection transformWorldDirectionToBased(@Nullable MovementBase movementBase,
-                                                                Vector3fc worldSpaceDirection) {
+    public static BasedDirection transformWorldDirectionToBased(
+            @Nullable MovementBase movementBase, Vector3fc worldSpaceDirection) {
         Quaterniond rotation = new Quaterniond();
         if (!pose(movementBase, new Vector3d(), rotation)) {
             return new BasedDirection(new Vector3f(), false);
         }
-        return new BasedDirection(new Quaternionf(rotation).transformInverse(worldSpaceDirection, new Vector3f()),
-                true);
+        return new BasedDirection(
+                new Quaternionf(rotation).transformInverse(worldSpaceDirection, new Vector3f()), true);
     }
 
     /**
@@ -275,8 +270,8 @@ public final class BasedMovementLibrary {
      */
     @ScriptCallable(keywords = {"local to world", "base space", "facing"})
     @ScriptPin(split = true)
-    public static BasedRotation transformBasedRotatorToWorld(@Nullable MovementBase movementBase,
-                                                             Vector3fc localRotator) {
+    public static BasedRotation transformBasedRotatorToWorld(
+            @Nullable MovementBase movementBase, Vector3fc localRotator) {
         Quaterniond rotation = new Quaterniond();
         if (!pose(movementBase, new Vector3d(), rotation)) {
             return new BasedRotation(new Vector3f(), false);
@@ -294,8 +289,8 @@ public final class BasedMovementLibrary {
      */
     @ScriptCallable(keywords = {"world to local", "base space", "facing"})
     @ScriptPin(split = true)
-    public static BasedRotation transformWorldRotatorToBased(@Nullable MovementBase movementBase,
-                                                             Vector3fc worldSpaceRotator) {
+    public static BasedRotation transformWorldRotatorToBased(
+            @Nullable MovementBase movementBase, Vector3fc worldSpaceRotator) {
         Quaterniond rotation = new Quaterniond();
         if (!pose(movementBase, new Vector3d(), rotation)) {
             return new BasedRotation(new Vector3f(), false);
@@ -315,8 +310,9 @@ public final class BasedMovementLibrary {
      */
     @ScriptCallable(keywords = {"local to world"})
     public static Vector3d transformLocationToWorld(Vector3d basePos, Quaternionfc baseQuat, Vector3d localLocation) {
-        return new Quaterniond(baseQuat.x(), baseQuat.y(), baseQuat.z(), baseQuat.w()).transform(localLocation,
-                new Vector3d()).add(basePos);
+        return new Quaterniond(baseQuat.x(), baseQuat.y(), baseQuat.z(), baseQuat.w())
+                .transform(localLocation, new Vector3d())
+                .add(basePos);
     }
 
     /**
@@ -327,8 +323,8 @@ public final class BasedMovementLibrary {
      * @param worldSpaceLocation where, in the world
      */
     @ScriptCallable(keywords = {"world to local"})
-    public static Vector3d transformLocationToLocal(Vector3d basePos, Quaternionfc baseQuat,
-                                                    Vector3d worldSpaceLocation) {
+    public static Vector3d transformLocationToLocal(
+            Vector3d basePos, Quaternionfc baseQuat, Vector3d worldSpaceLocation) {
         return new Quaterniond(baseQuat.x(), baseQuat.y(), baseQuat.z(), baseQuat.w())
                 .transformInverse(worldSpaceLocation.sub(basePos, new Vector3d()));
     }

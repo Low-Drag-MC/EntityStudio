@@ -98,7 +98,8 @@ public final class DrawnFrame {
         }
         evaluate(clock - 1f, from);
         if (twistDegrees != 0f) {
-            from.mul(Orientation.toQuaternion(twistDegrees, 0f, 0f, new Quaternionf()).conjugate());
+            from.mul(Orientation.toQuaternion(twistDegrees, 0f, 0f, new Quaternionf())
+                    .conjugate());
         }
         up.set(simulatedUp);
         to.set(scratch);

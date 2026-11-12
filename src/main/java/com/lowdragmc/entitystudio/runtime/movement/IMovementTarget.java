@@ -71,8 +71,7 @@ public interface IMovementTarget extends MoveExecutor {
      *
      * <p>Default no-op: a target that is not an entity has no body to point.
      */
-    default void setBodyOrientation(float yaw, float pitch, float roll) {
-    }
+    default void setBodyOrientation(float yaw, float pitch, float roll) {}
 
     /** Position without a sweep — teleports and server corrections, never ordinary movement. */
     void teleportTo(double x, double y, double z);

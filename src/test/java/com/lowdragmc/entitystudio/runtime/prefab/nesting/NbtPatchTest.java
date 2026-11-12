@@ -1,16 +1,15 @@
 package com.lowdragmc.entitystudio.runtime.prefab.nesting;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>What an override is</b>: the changes between a source value and an edited one — as narrow as
@@ -134,7 +133,8 @@ class NbtPatchTest {
 
         List<NbtPatch.Change> changes = NbtPatch.diff(withList("responses", from), withList("responses", to));
 
-        assertEquals(List.of(List.of("responses", "0", "response")),
+        assertEquals(
+                List.of(List.of("responses", "0", "response")),
                 changes.stream().map(NbtPatch.Change::path).toList());
         assertRoundTrip(withList("responses", from), withList("responses", to));
     }
@@ -195,7 +195,9 @@ class NbtPatchTest {
     @Test
     void removingAKeyTheSourceNoLongerHasIsReportedUnused() {
         NbtPatch.Change removal = NbtPatch.Change.remove(List.of("gone"));
-        assertEquals(List.of(removal), NbtPatch.apply(new CompoundTag(), List.of(removal)).unused());
+        assertEquals(
+                List.of(removal),
+                NbtPatch.apply(new CompoundTag(), List.of(removal)).unused());
     }
 
     @Test
@@ -218,7 +220,8 @@ class NbtPatchTest {
 
         List<NbtPatch.Change> changes = NbtPatch.diff(from, to);
 
-        assertEquals(List.of("modes", "entitystudio:modes/walk"), changes.getFirst().path());
+        assertEquals(
+                List.of("modes", "entitystudio:modes/walk"), changes.getFirst().path());
         assertRoundTrip(from, to);
     }
 
@@ -247,9 +250,14 @@ class NbtPatchTest {
         assertTrue(NbtPatch.isListSize(from, List.of("tags", NbtPatch.SIZE)));
         assertTrue(!NbtPatch.isListSize(from, List.of("box", "size")));
         List<NbtPatch.Change> sizeRow = PrefabUtility.changesUnder(from, to, List.of(List.of("box", "size")));
-        assertEquals(List.of(List.of("box", "size")), sizeRow.stream().map(NbtPatch.Change::path).toList(),
+        assertEquals(
+                List.of(List.of("box", "size")),
+                sizeRow.stream().map(NbtPatch.Change::path).toList(),
                 "a row for the key \"size\" reverts that key, not the whole compound");
-        assertEquals(1, PrefabUtility.changesUnder(from, to, List.of(List.of("tags", NbtPatch.SIZE))).size());
+        assertEquals(
+                1,
+                PrefabUtility.changesUnder(from, to, List.of(List.of("tags", NbtPatch.SIZE)))
+                        .size());
     }
 
     @Test
@@ -259,8 +267,10 @@ class NbtPatchTest {
         assertTrue(!NbtPatch.holds(data, NbtPatch.Change.set(List.of("settings", "runSpeed"), FloatTag.valueOf(8))));
         assertTrue(NbtPatch.holds(data, NbtPatch.Change.remove(List.of("gone"))));
         assertTrue(!NbtPatch.holds(data, NbtPatch.Change.remove(List.of("mode"))));
-        assertTrue(NbtPatch.holds(withList("l", strings("a")), NbtPatch.Change.set(List.of("l", NbtPatch.SIZE), IntTag.valueOf(1))));
-        assertTrue(!NbtPatch.holds(withList("l", strings("a", "b")), NbtPatch.Change.set(List.of("l", NbtPatch.SIZE), IntTag.valueOf(1))));
+        assertTrue(NbtPatch.holds(
+                withList("l", strings("a")), NbtPatch.Change.set(List.of("l", NbtPatch.SIZE), IntTag.valueOf(1))));
+        assertTrue(!NbtPatch.holds(
+                withList("l", strings("a", "b")), NbtPatch.Change.set(List.of("l", NbtPatch.SIZE), IntTag.valueOf(1))));
     }
 
     /** The same two values always give the same list, so saving twice never looks like two edits. */

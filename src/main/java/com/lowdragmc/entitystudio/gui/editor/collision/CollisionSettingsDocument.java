@@ -17,8 +17,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ToggleSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.texture.TextTexture;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The editable form of a {@link CollisionSettings}</b> — what the collision settings asset's tab
@@ -43,6 +42,7 @@ public final class CollisionSettingsDocument implements IConfigurable, InputAsse
 
     /** Every id field carries one of these — what a scenario finds them by. */
     public static final String CHANNEL_ID_FIELD = "es_collision_settings_channel_id";
+
     public static final String PROFILE_ID_FIELD = "es_collision_settings_profile_id";
     public static final String PROFILE_TYPE_FIELD = "es_collision_settings_profile_type";
     /** A profile row's grid, as the collider's: {@code es_collision_settings_response_<channel>_<response>}. */
@@ -70,8 +70,10 @@ public final class CollisionSettingsDocument implements IConfigurable, InputAsse
         public String objectType = CollisionChannels.HURT_ID;
         /** The rows this profile states; a channel it does not state answers that channel's default. */
         public final Map<String, ChannelResponse> responses = new LinkedHashMap<>();
+
         @Nullable
         public ChannelResponse fallback;
+
         public String description = "";
 
         ProfileRow copy() {
@@ -104,8 +106,7 @@ public final class CollisionSettingsDocument implements IConfigurable, InputAsse
     private final List<RedirectRow> channelRedirects = new ArrayList<>();
     private final List<RedirectRow> profileRedirects = new ArrayList<>();
 
-    public CollisionSettingsDocument() {
-    }
+    public CollisionSettingsDocument() {}
 
     public static CollisionSettingsDocument of(CollisionSettings settings) {
         CollisionSettingsDocument document = new CollisionSettingsDocument();
@@ -160,10 +161,11 @@ public final class CollisionSettingsDocument implements IConfigurable, InputAsse
                 rules.add(new ChannelRule(ResponseTable.ALL_CHANNELS, row.fallback));
             }
             row.responses.forEach((channel, response) -> rules.add(new ChannelRule(channel, response)));
-            profileDefs.add(new CollisionSettings.ProfileDef(row.id, row.enabled,
-                    row.objectType, rules, row.description));
+            profileDefs.add(
+                    new CollisionSettings.ProfileDef(row.id, row.enabled, row.objectType, rules, row.description));
         }
-        return new CollisionSettings(channelDefs, profileDefs, redirects(channelRedirects), redirects(profileRedirects));
+        return new CollisionSettings(
+                channelDefs, profileDefs, redirects(channelRedirects), redirects(profileRedirects));
     }
 
     private static List<CollisionSettings.Redirect> redirects(List<RedirectRow> rows) {
@@ -213,8 +215,8 @@ public final class CollisionSettingsDocument implements IConfigurable, InputAsse
 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        ArrayConfiguratorGroup<ChannelRow> channelRows = new ArrayConfiguratorGroup<>("es.collision_settings.channels",
-                false, () -> channels, this::channelRow, true);
+        ArrayConfiguratorGroup<ChannelRow> channelRows = new ArrayConfiguratorGroup<>(
+                "es.collision_settings.channels", false, () -> channels, this::channelRow, true);
         channelRows.setAddDefault(ChannelRow::new);
         channelRows.setCanAdd(true);
         channelRows.setCanRemove(true);
@@ -228,8 +230,8 @@ public final class CollisionSettingsDocument implements IConfigurable, InputAsse
         channelRows.removeButton.setId("es_collision_settings_channel_remove");
         father.addConfigurators(channelRows);
 
-        ArrayConfiguratorGroup<ProfileRow> profileRows = new ArrayConfiguratorGroup<>("es.collision_settings.profiles",
-                false, () -> profiles, this::profileRow, true);
+        ArrayConfiguratorGroup<ProfileRow> profileRows = new ArrayConfiguratorGroup<>(
+                "es.collision_settings.profiles", false, () -> profiles, this::profileRow, true);
         profileRows.setAddDefault(ProfileRow::new);
         profileRows.setCanAdd(true);
         profileRows.setCanRemove(true);
@@ -243,89 +245,134 @@ public final class CollisionSettingsDocument implements IConfigurable, InputAsse
         profileRows.removeButton.setId("es_collision_settings_profile_remove");
         father.addConfigurators(profileRows);
 
-        father.addConfigurators(redirectRows("es.collision_settings.channel_redirects", channelRedirects,
-                "es_collision_settings_channel_redirect"));
-        father.addConfigurators(redirectRows("es.collision_settings.profile_redirects", profileRedirects,
-                "es_collision_settings_profile_redirect"));
+        father.addConfigurators(redirectRows(
+                "es.collision_settings.channel_redirects", channelRedirects, "es_collision_settings_channel_redirect"));
+        father.addConfigurators(redirectRows(
+                "es.collision_settings.profile_redirects", profileRedirects, "es_collision_settings_profile_redirect"));
     }
 
     private Configurator channelRow(Supplier<ChannelRow> get, Consumer<ChannelRow> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
-        row.addConfigurators(idField("es.collision_settings.channel_id", "es.collision_settings.channel_id.tips",
-                CHANNEL_ID_FIELD, () -> get.get().id, text -> {
+        row.addConfigurators(idField(
+                "es.collision_settings.channel_id",
+                "es.collision_settings.channel_id.tips",
+                CHANNEL_ID_FIELD,
+                () -> get.get().id,
+                text -> {
                     get.get().id = text;
                     set.accept(get.get());
                 }));
         SelectorConfigurator<CollisionChannels.Kind> kind = new SelectorConfigurator<>(
-                "es.collision_settings.kind", () -> get.get().kind, value -> {
+                "es.collision_settings.kind",
+                () -> get.get().kind,
+                value -> {
                     get.get().kind = value == null ? CollisionChannels.Kind.OBJECT : value;
                     set.accept(get.get());
-                }, CollisionChannels.Kind.OBJECT, true, List.of(CollisionChannels.Kind.values()),
+                },
+                CollisionChannels.Kind.OBJECT,
+                true,
+                List.of(CollisionChannels.Kind.values()),
                 value -> "es.collision_settings.kind." + value.name().toLowerCase(Locale.ROOT));
         kind.setTips("es.collision_settings.kind.tips");
         row.addConfigurators(kind);
-        row.addConfigurators(responseRow("es.collision_settings.default_response", () -> get.get().defaultResponse,
-                value -> {
-                    get.get().defaultResponse = value;
-                    set.accept(get.get());
-                }).setTips("es.collision_settings.default_response.tips"));
+        row.addConfigurators(
+                responseRow("es.collision_settings.default_response", () -> get.get().defaultResponse, value -> {
+                            get.get().defaultResponse = value;
+                            set.accept(get.get());
+                        })
+                        .setTips("es.collision_settings.default_response.tips"));
         return row;
     }
 
     private Configurator profileRow(Supplier<ProfileRow> get, Consumer<ProfileRow> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
-        row.addConfigurators(idField("es.collision_settings.profile_id", "es.collision_settings.profile_id.tips",
-                PROFILE_ID_FIELD, () -> get.get().id, text -> {
+        row.addConfigurators(idField(
+                "es.collision_settings.profile_id",
+                "es.collision_settings.profile_id.tips",
+                PROFILE_ID_FIELD,
+                () -> get.get().id,
+                text -> {
                     get.get().id = text;
                     set.accept(get.get());
                 }));
-        SelectorConfigurator<CollisionEnabled> enabled = new SelectorConfigurator<>("es.collider.collision_enabled",
-                () -> get.get().enabled, value -> {
+        SelectorConfigurator<CollisionEnabled> enabled = new SelectorConfigurator<>(
+                "es.collider.collision_enabled",
+                () -> get.get().enabled,
+                value -> {
                     get.get().enabled = value == null ? CollisionEnabled.QUERY_ONLY : value;
                     set.accept(get.get());
-                }, CollisionEnabled.QUERY_ONLY, true, List.of(CollisionEnabled.values()),
+                },
+                CollisionEnabled.QUERY_ONLY,
+                true,
+                List.of(CollisionEnabled.values()),
                 ColliderComponent::collisionEnabledLabel);
         enabled.setTips("es.collision_settings.enabled.tips");
         row.addConfigurators(enabled);
-        SelectorConfigurator<String> type = new SelectorConfigurator<>("es.collider.object_type",
-                () -> get.get().objectType, value -> {
+        SelectorConfigurator<String> type = new SelectorConfigurator<>(
+                "es.collider.object_type",
+                () -> get.get().objectType,
+                value -> {
                     get.get().objectType = value == null ? "" : value;
                     set.accept(get.get());
-                }, get.get().objectType, true, objectTypes(get.get().objectType), ColliderComponent::channelLabel);
+                },
+                get.get().objectType,
+                true,
+                objectTypes(get.get().objectType),
+                ColliderComponent::channelLabel);
         type.setTips("es.collider.object_type.tips");
         type.setId(PROFILE_TYPE_FIELD);
         // live, as the grid below is: an object channel added to this table a moment ago is a type a
         // profile here may be
         row.addConfigurators(ColliderComponent.liveChoices(type, () -> objectTypes(get.get().objectType)));
-        row.addConfigurators(new StringConfigurator("es.collision_settings.description", () -> get.get().description,
-                text -> {
-                    get.get().description = text == null ? "" : text;
-                    set.accept(get.get());
-                }, "", true).setTips("es.collision_settings.description.tips"));
-        row.addConfigurators(ColliderComponent.responseGrid(this::allChannels, channel -> responseOf(get.get(), channel),
+        row.addConfigurators(new StringConfigurator(
+                        "es.collision_settings.description",
+                        () -> get.get().description,
+                        text -> {
+                            get.get().description = text == null ? "" : text;
+                            set.accept(get.get());
+                        },
+                        "",
+                        true)
+                .setTips("es.collision_settings.description.tips"));
+        row.addConfigurators(ColliderComponent.responseGrid(
+                this::allChannels,
+                channel -> responseOf(get.get(), channel),
                 (channel, value) -> {
                     get.get().responses.put(channel, value);
                     set.accept(get.get());
-                }, RESPONSE_ID));
+                },
+                RESPONSE_ID));
         return row;
     }
 
     private static ArrayConfiguratorGroup<RedirectRow> redirectRows(String name, List<RedirectRow> rows, String id) {
-        ArrayConfiguratorGroup<RedirectRow> group = new ArrayConfiguratorGroup<>(name, true, () -> rows,
+        ArrayConfiguratorGroup<RedirectRow> group = new ArrayConfiguratorGroup<>(
+                name,
+                true,
+                () -> rows,
                 (get, set) -> {
                     ConfiguratorGroup row = new ConfiguratorGroup("", false);
-                    row.addConfigurators(idField("es.collision_settings.from", "es.collision_settings.from.tips",
-                            id + "_from", () -> get.get().from, text -> {
+                    row.addConfigurators(idField(
+                            "es.collision_settings.from",
+                            "es.collision_settings.from.tips",
+                            id + "_from",
+                            () -> get.get().from,
+                            text -> {
                                 get.get().from = text;
                                 set.accept(get.get());
                             }));
-                    row.addConfigurators(idField("es.collision_settings.to", "es.collision_settings.to.tips",
-                            id + "_to", () -> get.get().to, text -> {
+                    row.addConfigurators(idField(
+                            "es.collision_settings.to",
+                            "es.collision_settings.to.tips",
+                            id + "_to",
+                            () -> get.get().to,
+                            text -> {
                                 get.get().to = text;
                                 set.accept(get.get());
                             }));
                     return row;
-                }, true);
+                },
+                true);
         group.setAddDefault(RedirectRow::new);
         group.setCanAdd(true);
         group.setCanRemove(true);
@@ -340,9 +387,14 @@ public final class CollisionSettingsDocument implements IConfigurable, InputAsse
     }
 
     /** A channel's default response: the three toggles, labelled as any other row here. */
-    private static ToggleSelectorConfigurator<ChannelResponse> responseRow(String name, Supplier<ChannelResponse> get,
-                                                                         Consumer<ChannelResponse> set) {
-        return new ToggleSelectorConfigurator<>(name, get, set, ChannelResponse.OVERLAP, true,
+    private static ToggleSelectorConfigurator<ChannelResponse> responseRow(
+            String name, Supplier<ChannelResponse> get, Consumer<ChannelResponse> set) {
+        return new ToggleSelectorConfigurator<>(
+                name,
+                get,
+                set,
+                ChannelResponse.OVERLAP,
+                true,
                 List.of(ChannelResponse.values()),
                 value -> "es.collision.response." + value.name().toLowerCase(Locale.ROOT),
                 value -> new TextTexture("es.collision.response." + value.name().toLowerCase(Locale.ROOT) + ".short"));
@@ -412,10 +464,10 @@ public final class CollisionSettingsDocument implements IConfigurable, InputAsse
      * A field an id is <b>written into</b> — {@code namespace:path}, validated as it is typed, the way
      * the tag table's name field is.
      */
-    private static StringConfigurator idField(String name, String tip, String id, Supplier<String> get,
-                                              Consumer<String> set) {
-        StringConfigurator field = new StringConfigurator(name, get, text -> set.accept(text == null ? "" : text.trim()),
-                "", true);
+    private static StringConfigurator idField(
+            String name, String tip, String id, Supplier<String> get, Consumer<String> set) {
+        StringConfigurator field =
+                new StringConfigurator(name, get, text -> set.accept(text == null ? "" : text.trim()), "", true);
         field.setTextValidator(CollisionSettingsDocument::isTypeable);
         field.setTips(tip);
         field.setId(id);
@@ -429,7 +481,12 @@ public final class CollisionSettingsDocument implements IConfigurable, InputAsse
         }
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
-            boolean ok = c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.' || c == '/'
+            boolean ok = c >= 'a' && c <= 'z'
+                    || c >= '0' && c <= '9'
+                    || c == '_'
+                    || c == '-'
+                    || c == '.'
+                    || c == '/'
                     || c == ':';
             if (!ok) {
                 return false;

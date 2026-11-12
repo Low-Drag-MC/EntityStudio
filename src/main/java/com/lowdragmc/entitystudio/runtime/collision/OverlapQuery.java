@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.core.collision.CollisionProfile;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -16,9 +18,6 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>A shape standing still</b> — Unreal's {@code Overlap} family (doc 41 §5.1). Made by
@@ -32,6 +31,7 @@ public final class OverlapQuery extends CollisionQuery<OverlapQuery> {
     private final EsShape shape;
     private final Quaternionf rotation;
     private final Vec3 at;
+
     @Nullable
     private final ColliderComponent myVolume;
 
@@ -74,7 +74,7 @@ public final class OverlapQuery extends CollisionQuery<OverlapQuery> {
     public List<OverlapResult> multi(List<OverlapResult> out) {
         out.clear();
         if (level == null || findsNothing() || !finite(at)) {
-            return out;   // an editor preview has no world to ask; nowhere and a name nothing registered meet nothing
+            return out; // an editor preview has no world to ask; nowhere and a name nothing registered meet nothing
         }
         if (volumes || physicsBodies) {
             collectVolumes(out);
@@ -85,8 +85,8 @@ public final class OverlapQuery extends CollisionQuery<OverlapQuery> {
         collectBlocks(out);
         if (drawsDebug()) {
             if (debugType != DrawDebugTrace.NONE) {
-                CollisionDebug.drawOverlap(level, shape, rotation, at, out, debugType, drawTime, traceColor,
-                        traceHitColor);
+                CollisionDebug.drawOverlap(
+                        level, shape, rotation, at, out, debugType, drawTime, traceColor, traceHitColor);
             }
             if (CollisionDebug.drawsTag(traceTag)) {
                 CollisionDebug.drawTaggedOverlap(level, shape, rotation, at, out);
@@ -98,15 +98,15 @@ public final class OverlapQuery extends CollisionQuery<OverlapQuery> {
     private void collectVolumes(List<OverlapResult> out) {
         ChannelResponse bodies = physicsBodyResponse();
         long mask = backendMaskAsked(bodies);
-        CollisionWorld collisionWorld = mask == 0L ? null
-                : CollisionWorld.forQuery(level, bodies != ChannelResponse.IGNORE);
+        CollisionWorld collisionWorld =
+                mask == 0L ? null : CollisionWorld.forQuery(level, bodies != ChannelResponse.IGNORE);
         if (collisionWorld == null) {
             return;
         }
         for (Object owner : collisionWorld.overlap(shape, at.x, at.y, at.z, rotation, backendCategory(), mask)) {
             if (owner instanceof PhysicsBody body) {
-                out.add(new OverlapResult(null, null, null, CollisionChannels.PHYSICS_BODY_ID,
-                        bodies == ChannelResponse.BLOCK, body));
+                out.add(new OverlapResult(
+                        null, null, null, CollisionChannels.PHYSICS_BODY_ID, bodies == ChannelResponse.BLOCK, body));
                 continue;
             }
             if (!(owner instanceof ColliderComponent volume) || volume == myVolume || !volumeTakesPart(volume)) {
@@ -114,8 +114,8 @@ public final class OverlapQuery extends CollisionQuery<OverlapQuery> {
             }
             ChannelResponse response = agree(volume.objectType(), volume.responses());
             if (response != ChannelResponse.IGNORE) {
-                out.add(new OverlapResult(volume.host(), volume, null, volume.objectType(),
-                        response == ChannelResponse.BLOCK));
+                out.add(new OverlapResult(
+                        volume.host(), volume, null, volume.objectType(), response == ChannelResponse.BLOCK));
             }
         }
     }
@@ -169,7 +169,11 @@ public final class OverlapQuery extends CollisionQuery<OverlapQuery> {
                     }
                     for (AABB part : collision.toAabbs()) {
                         if (Narrowphase.overlaps(shape, rotation, at.x, at.y, at.z, part.move(cursor))) {
-                            out.add(new OverlapResult(null, null, cursor.immutable(), CollisionChannels.WORLD_ID,
+                            out.add(new OverlapResult(
+                                    null,
+                                    null,
+                                    cursor.immutable(),
+                                    CollisionChannels.WORLD_ID,
                                     response == ChannelResponse.BLOCK));
                             break;
                         }

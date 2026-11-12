@@ -26,10 +26,12 @@ public final class ESServerConfig {
 
     /** Both sides' {@code maxMovingRagdolls}: each level holds its own, on each side */
     static final int DEFAULT_MOVING_RAGDOLLS = 16;
+
     static final String[] MAX_MOVING_RAGDOLLS_COMMENT = {
-            "How many ragdolls of one level may move at once; past it the ones that fell first are held where they lie",
-            "until something pushes them, wakes them or stands them up. Resting ones are free and not counted, nor is a",
-            "body with only an arm or the hair simulating. 0 is no limit. Each level counts its own, on each side."};
+        "How many ragdolls of one level may move at once; past it the ones that fell first are held where they lie",
+        "until something pushes them, wakes them or stands them up. Resting ones are free and not counted, nor is a",
+        "body with only an arm or the hair simulating. 0 is no limit. Each level counts its own, on each side."
+    };
 
     private static final int DEFAULT_BUDGET_MICROS = 2000;
     private static final int DEFAULT_SIGHT_TRACES = 18;
@@ -38,30 +40,30 @@ public final class ESServerConfig {
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
         builder.comment("Navigation (doc 50)").push("navigation");
-        NAVIGATION_THREADS = builder
-                .comment("Worker threads for building navigation data and finding paths.",
+        NAVIGATION_THREADS = builder.comment(
+                        "Worker threads for building navigation data and finding paths.",
                         "-1 picks for this machine: on a dedicated server cores minus two, at most six; in"
                                 + " singleplayer, which shares the machine with the game drawing it, half of that,"
                                 + " at most three; none with two cores or fewer, in which case the work runs on the"
                                 + " server thread within the budget below.",
                         "0 always runs it on the server thread.")
                 .defineInRange("workerThreads", -1, -1, 64);
-        NAVIGATION_EVERYWHERE = builder
-                .comment("Build navigation data for every loaded chunk, not only around navigation invokers.",
+        NAVIGATION_EVERYWHERE = builder.comment(
+                        "Build navigation data for every loaded chunk, not only around navigation invokers.",
                         "Paths are then ready anywhere at once, at the cost of building where nobody needs one.")
                 .define("buildEverywhere", false);
-        NAVIGATION_BUILD_AHEAD = builder
-                .comment("Build navigation ahead of a body going to a goal on ground not built yet: along the way on from"
+        NAVIGATION_BUILD_AHEAD = builder.comment(
+                        "Build navigation ahead of a body going to a goal on ground not built yet: along the way on from"
                                 + " where its path ends, toward the goal (short of the goal's own ground).",
                         "Off, ground is built round invokers only, as in Unreal, and a far goal is gone toward by a guess"
                                 + " across ground nobody has built, put right as the body comes to it.")
                 .define("buildAhead", true);
-        NAVIGATION_BUDGET_MICROS = builder
-                .comment("Server-thread time per tick, in microseconds, for copying sections to build and,"
-                        + " without worker threads, for building them.")
+        NAVIGATION_BUDGET_MICROS = builder.comment(
+                        "Server-thread time per tick, in microseconds, for copying sections to build and,"
+                                + " without worker threads, for building them.")
                 .defineInRange("serverThreadBudgetMicros", DEFAULT_BUDGET_MICROS, 100, 50_000);
-        NAVIGATION_REGION_GRAPH = builder
-                .comment("Ask the region graph before searching cell by cell: a goal it shows out of reach is answered"
+        NAVIGATION_REGION_GRAPH = builder.comment(
+                        "Ask the region graph before searching cell by cell: a goal it shows out of reach is answered"
                                 + " at once instead of after the whole node budget, a goal sealed off is gone towards"
                                 + " as near as can be, and a long search is held to a corridor through the graph.",
                         "Off, every search goes cell by cell within its node budget, and long paths come out"
@@ -70,39 +72,38 @@ public final class ESServerConfig {
                 .define("useRegionGraph", true);
         builder.pop();
         builder.comment("AI perception (doc 50 §6)").push("perception");
-        PERCEPTION_FORGET_STALE = builder
-                .comment("Forget a body once nothing is perceiving it any more and its stimuli have aged past their"
+        PERCEPTION_FORGET_STALE = builder.comment(
+                        "Forget a body once nothing is perceiving it any more and its stimuli have aged past their"
                                 + " sense's max age — Unreal's bForgetStaleActors.",
                         "Off, a body once perceived stays known until it goes away.")
                 .define("forgetStaleActors", false);
-        PERCEPTION_SIGHT_TRACES = builder
-                .comment("Line-of-sight checks sight makes per tick at most, all listeners together — Unreal's"
-                        + " MaxTracesPerTick, six a frame, here the same number a second at twenty ticks.")
+        PERCEPTION_SIGHT_TRACES = builder.comment(
+                        "Line-of-sight checks sight makes per tick at most, all listeners together — Unreal's"
+                                + " MaxTracesPerTick, six a frame, here the same number a second at twenty ticks.")
                 .defineInRange("sightTracesPerTick", DEFAULT_SIGHT_TRACES, 1, 10_000);
-        PERCEPTION_SIGHT_BUDGET_MICROS = builder
-                .comment("Server-thread time per tick sight may spend, in microseconds — Unreal's"
-                        + " MaxTimeSlicePerTick.")
+        PERCEPTION_SIGHT_BUDGET_MICROS = builder.comment(
+                        "Server-thread time per tick sight may spend, in microseconds — Unreal's"
+                                + " MaxTimeSlicePerTick.")
                 .defineInRange("sightBudgetMicros", DEFAULT_SIGHT_BUDGET_MICROS, 50, 50_000);
-        PERCEPTION_HEAR_GAME_EVENTS = builder
-                .comment("Every vanilla game event with a source body — a step, a splash, a block broken, a door"
+        PERCEPTION_HEAR_GAME_EVENTS = builder.comment(
+                        "Every vanilla game event with a source body — a step, a splash, a block broken, a door"
                                 + " opened — is a noise hearing perceives, carrying as far as the event does, by"
                                 + " vanilla's vibration rules (sneaking, wool, spectators).",
                         "Off, only noises reported on purpose (Report Noise Event, Make Noise) are heard.")
                 .define("hearGameEvents", true);
-        PERCEPTION_REPORT_DAMAGE = builder
-                .comment("Damage a body takes is reported to its own perception's damage sense, its attacker the"
+        PERCEPTION_REPORT_DAMAGE = builder.comment(
+                        "Damage a body takes is reported to its own perception's damage sense, its attacker the"
                                 + " source.",
                         "Off, only damage reported on purpose (Report Damage Event) is perceived — Unreal's way.")
                 .define("reportDamage", true);
-        PERCEPTION_VANILLA_ALLIES = builder
-                .comment("Two bodies vanilla calls allied — one scoreboard team, a pet and its owner — are friendly"
+        PERCEPTION_VANILLA_ALLIES = builder.comment(
+                        "Two bodies vanilla calls allied — one scoreboard team, a pet and its owner — are friendly"
                                 + " to each other where neither carries a team id of its own.",
                         "Off, as in Unreal: a body without a team id is neutral to everybody.")
                 .define("vanillaAlliesAreFriendly", false);
         builder.pop();
         builder.comment("Physics (doc 56)").push("physics");
-        MAX_MOVING_RAGDOLLS = builder
-                .comment(MAX_MOVING_RAGDOLLS_COMMENT)
+        MAX_MOVING_RAGDOLLS = builder.comment(MAX_MOVING_RAGDOLLS_COMMENT)
                 .defineInRange("maxMovingRagdolls", DEFAULT_MOVING_RAGDOLLS, 0, 1024);
         builder.pop();
         SPEC = builder.build();
@@ -113,7 +114,7 @@ public final class ESServerConfig {
         try {
             return MAX_MOVING_RAGDOLLS.get();
         } catch (IllegalStateException | NullPointerException ignored) {
-            return DEFAULT_MOVING_RAGDOLLS;   // not loaded yet
+            return DEFAULT_MOVING_RAGDOLLS; // not loaded yet
         }
     }
 
@@ -168,8 +169,7 @@ public final class ESServerConfig {
         }
     }
 
-    private ESServerConfig() {
-    }
+    private ESServerConfig() {}
 
     /** The configured worker count; −1 is "pick for this machine". */
     public static int navigationThreads() {

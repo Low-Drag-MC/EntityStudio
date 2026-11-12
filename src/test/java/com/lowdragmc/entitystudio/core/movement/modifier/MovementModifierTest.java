@@ -1,7 +1,13 @@
 package com.lowdragmc.entitystudio.core.movement.modifier;
 
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
@@ -9,12 +15,6 @@ import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>The modifier channel's rules</b>, each one stated as the thing that would break without it.
@@ -54,7 +54,10 @@ class MovementModifierTest {
         tick(state, authored, derived);
 
         assertEquals(wasSpeed * 0.5f, derived.characterMovement().maxSpeed, 1e-4f, "the derived copy is slowed");
-        assertEquals(wasSpeed, authored.characterMovement().maxSpeed, 1e-4f,
+        assertEquals(
+                wasSpeed,
+                authored.characterMovement().maxSpeed,
+                1e-4f,
                 "and the authored settings are exactly as the author left them");
 
         // and when it is gone, deriving again simply produces the authored values
@@ -102,15 +105,19 @@ class MovementModifierTest {
         state.modifiers.queue(ScaledSpeedModifier.of(0.5f, 1f));
         tick(state, authored, derived);
 
-        assertEquals(wasSwim * 0.5f, derived.get(SwimmingSettings.TYPE).swimSpeed, 1e-4f,
-                "a slowed body swims slowly");
-        assertEquals(wasRise * 0.5f, derived.get(SwimmingSettings.TYPE).verticalSwimSpeed, 1e-4f,
+        assertEquals(wasSwim * 0.5f, derived.get(SwimmingSettings.TYPE).swimSpeed, 1e-4f, "a slowed body swims slowly");
+        assertEquals(
+                wasRise * 0.5f,
+                derived.get(SwimmingSettings.TYPE).verticalSwimSpeed,
+                1e-4f,
                 "and surfaces slowly, or the slow is a sideways-only debuff");
-        assertEquals(wasFly * 0.5f, derived.get(FlightSettings.TYPE).flySpeed, 1e-4f,
-                "a slowed body flies slowly");
+        assertEquals(wasFly * 0.5f, derived.get(FlightSettings.TYPE).flySpeed, 1e-4f, "a slowed body flies slowly");
         assertEquals(wasClimb * 0.5f, derived.get(FlightSettings.TYPE).verticalSpeed, 1e-4f);
 
-        assertEquals(wasSwim, authored.get(SwimmingSettings.TYPE).swimSpeed, 1e-4f,
+        assertEquals(
+                wasSwim,
+                authored.get(SwimmingSettings.TYPE).swimSpeed,
+                1e-4f,
                 "and the author's numbers are untouched, as ever");
     }
 
@@ -183,7 +190,10 @@ class MovementModifierTest {
         }
         tick(state, authored, derived);
         assertEquals(0, state.modifiers.activeCount(), "gone once its duration is up");
-        assertEquals(authored.characterMovement().maxSpeed, derived.characterMovement().maxSpeed, 1e-4f,
+        assertEquals(
+                authored.characterMovement().maxSpeed,
+                derived.characterMovement().maxSpeed,
+                1e-4f,
                 "and the settings are the authored ones again");
     }
 
@@ -270,7 +280,10 @@ class MovementModifierTest {
         state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged(GameplayTag.of("wound")));
         tick(state, authored, derived);
         assertEquals(2, state.modifiers.activeCount(), "a different one is a different modifier");
-        assertEquals(authored.characterMovement().maxSpeed * 0.25f, derived.characterMovement().maxSpeed, 1e-4f,
+        assertEquals(
+                authored.characterMovement().maxSpeed * 0.25f,
+                derived.characterMovement().maxSpeed,
+                1e-4f,
                 "and two of them compose");
     }
 
@@ -300,7 +313,10 @@ class MovementModifierTest {
 
         state.modifiers.queue(SpeedCapModifier.of(2f, -1f).tagged(GameplayTag.of("snow")));
         tick(state, authored, derived);
-        assertEquals(1f, derived.characterMovement().maxSpeed, 1e-4f,
+        assertEquals(
+                1f,
+                derived.characterMovement().maxSpeed,
+                1e-4f,
                 "and a third, looser one does not loosen the tighter — caps do not compose upwards");
     }
 
@@ -348,7 +364,10 @@ class MovementModifierTest {
 
         state.modifiers.queue(ScaledTurnModifier.scaled(0.5f, -1f));
         tick(state, authored, derived);
-        assertEquals(-1f, derived.characterMovement().turningRate, 1e-4f,
+        assertEquals(
+                -1f,
+                derived.characterMovement().turningRate,
+                1e-4f,
                 "scaled, it would still be negative and still snap, but with a number nobody chose");
     }
 
@@ -382,7 +401,8 @@ class MovementModifierTest {
         state.modifiers.queue(SpeedCapModifier.of(2f, -1f));
         state.modifiers.flush(DT, contextFor(state));
         assertEquals(1, state.modifiers.activeCount());
-        assertFalse(state.modifiers.cancelByTag(GameplayTag.of("debuff"), false),
+        assertFalse(
+                state.modifiers.cancelByTag(GameplayTag.of("debuff"), false),
                 "and a cleanse by any tag leaves an untagged effect alone");
         assertEquals(1, state.modifiers.activeCount());
     }
@@ -425,11 +445,9 @@ class MovementModifierTest {
         mine.modifiers.flush(DT, contextFor(mine));
         theirs.modifiers.flush(DT, contextFor(theirs));
 
-        assertFalse(mine.modifiers.matches(theirs.modifiers),
-                "a different tag is a different modifier");
+        assertFalse(mine.modifiers.matches(theirs.modifiers), "a different tag is a different modifier");
         theirs.modifiers.activeAt(0).gameplayTags.set(GameplayTagContainer.of(GameplayTag.of("mud")));
-        assertTrue(mine.modifiers.matches(theirs.modifiers),
-                "and the same one once the tags agree");
+        assertTrue(mine.modifiers.matches(theirs.modifiers), "and the same one once the tags agree");
     }
 
     /** A copy carries everything the base owns, which is what a rollback restores from. */
@@ -575,7 +593,9 @@ class MovementModifierTest {
         state.modifiers.rolledBack(before, contextFor(state));
         state.modifiers.flush(DT, contextFor(state));
 
-        assertEquals(java.util.List.of("start stun"), Lifetime.EVENTS,
+        assertEquals(
+                java.util.List.of("start stun"),
+                Lifetime.EVENTS,
                 "started once, and running: the restore brought back the one it had");
     }
 
@@ -610,8 +630,8 @@ class MovementModifierTest {
         MovementModifiers.bootstrap();
         MoveState state = new MoveState();
         state.modifiers.queue(ScaledSpeedModifier.of(0.5f, 5f).tagged(GameplayTag.of("mud")));
-        state.modifiers.flush(DT, contextFor(state));          // that one is now active
-        state.modifiers.queue(ScaledSpeedModifier.of(2f, -1f).tagged(GameplayTag.of("haste")));   // still queued
+        state.modifiers.flush(DT, contextFor(state)); // that one is now active
+        state.modifiers.queue(ScaledSpeedModifier.of(2f, -1f).tagged(GameplayTag.of("haste"))); // still queued
 
         ESStateBytes out = new ESStateBytes(128);
         state.modifiers.write(out);
@@ -645,7 +665,8 @@ class MovementModifierTest {
         BytesOnly disk = new BytesOnly();
         schema.save(state, schema.saveMask(), disk);
         String saved = new String(disk.bytes.get("modifiers"), java.nio.charset.StandardCharsets.UTF_8);
-        assertTrue(saved.contains(ScaledSpeedModifier.TYPE.id()) && saved.contains(SpeedCapModifier.TYPE.id()),
+        assertTrue(
+                saved.contains(ScaledSpeedModifier.TYPE.id()) && saved.contains(SpeedCapModifier.TYPE.id()),
                 "both kinds are written by their ids");
 
         MoveState back = new MoveState();
@@ -653,7 +674,8 @@ class MovementModifierTest {
         assertEquals(1, back.modifiers.activeCount());
         assertEquals(1, back.modifiers.queuedCount());
         assertTrue(back.modifiers.activeAt(0) instanceof ScaledSpeedModifier scaled
-                && scaled.gameplayTags.hasTagExact(GameplayTag.of("mud")) && scaled.elapsed == DT);
+                && scaled.gameplayTags.hasTagExact(GameplayTag.of("mud"))
+                && scaled.elapsed == DT);
         assertTrue(back.modifiers.queuedAt(0) instanceof SpeedCapModifier cap
                 && cap.gameplayTags.hasTagExact(GameplayTag.of("cap")));
     }
@@ -673,8 +695,7 @@ class MovementModifierTest {
         }
 
         @Override
-        public void putBool(String name, boolean value) {
-        }
+        public void putBool(String name, boolean value) {}
 
         @Override
         public boolean getBool(String name, boolean fallback) {
@@ -682,8 +703,7 @@ class MovementModifierTest {
         }
 
         @Override
-        public void putInt(String name, int value) {
-        }
+        public void putInt(String name, int value) {}
 
         @Override
         public int getInt(String name, int fallback) {
@@ -691,8 +711,7 @@ class MovementModifierTest {
         }
 
         @Override
-        public void putFloat(String name, float value) {
-        }
+        public void putFloat(String name, float value) {}
 
         @Override
         public float getFloat(String name, float fallback) {
@@ -700,8 +719,7 @@ class MovementModifierTest {
         }
 
         @Override
-        public void putString(String name, String value) {
-        }
+        public void putString(String name, String value) {}
 
         @Override
         public String getString(String name, String fallback) {
@@ -709,8 +727,7 @@ class MovementModifierTest {
         }
 
         @Override
-        public void putVec3(String name, float x, float y, float z) {
-        }
+        public void putVec3(String name, float x, float y, float z) {}
 
         @Override
         public boolean getVec3(String name, org.joml.Vector3f dest) {
@@ -729,8 +746,7 @@ class MovementModifierTest {
         snapshot.copyFrom(state.modifiers);
         ((ScaledSpeedModifier) state.modifiers.activeAt(0)).speedScale = 0.1f;
 
-        assertEquals(0.5f, ((ScaledSpeedModifier) snapshot.activeAt(0)).speedScale, 1e-4f,
-                "the snapshot kept its own");
+        assertEquals(0.5f, ((ScaledSpeedModifier) snapshot.activeAt(0)).speedScale, 1e-4f, "the snapshot kept its own");
     }
 
     /**
@@ -775,8 +791,7 @@ class MovementModifierTest {
         left.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged(GameplayTag.of("mud")));
         right.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged(GameplayTag.of("mud")));
         assertNotEquals(left.modifiers.queuedCount(), 0);
-        assertTrue(left.matches(right),
-                "the same modifier with a different local handle is still the same modifier");
+        assertTrue(left.matches(right), "the same modifier with a different local handle is still the same modifier");
     }
 
     /**
@@ -804,7 +819,9 @@ class MovementModifierTest {
         restored.write(wire);
         state.modifiers.read(ESStateBytes.reading(wire.toByteArray()));
         assertEquals(1, state.modifiers.activeCount());
-        assertEquals(MovementModifier.NO_HANDLE, state.modifiers.activeAt(0).handle(),
+        assertEquals(
+                MovementModifier.NO_HANDLE,
+                state.modifiers.activeAt(0).handle(),
                 "a modifier off the wire has no local handle — that is the premise");
 
         // the client re-queues its own during the replay and keeps the handle it was given
@@ -813,7 +830,9 @@ class MovementModifierTest {
         state.modifiers.flush(DT, contextFor(state));
 
         assertEquals(1, state.modifiers.activeCount(), "still only one — it did not stack");
-        assertEquals(mine, state.modifiers.activeAt(0).handle(),
+        assertEquals(
+                mine,
+                state.modifiers.activeAt(0).handle(),
                 "and the running one answers to the handle the caller is holding");
         assertTrue(state.modifiers.cancel(mine), "so the caller can actually cancel it");
     }
@@ -826,7 +845,8 @@ class MovementModifierTest {
             state.modifiers.queue(ScaledSpeedModifier.of(0.9f, -1f).tagged(GameplayTag.of("t" + i)));
         }
         assertEquals(MovementModifierGroup.MAX_MODIFIERS, state.modifiers.queuedCount());
-        assertEquals(MovementModifier.NO_HANDLE,
+        assertEquals(
+                MovementModifier.NO_HANDLE,
                 state.modifiers.queue(ScaledSpeedModifier.of(0.9f, -1f).tagged(GameplayTag.of("one_more"))),
                 "and the one past the limit says so rather than being silently dropped");
     }
@@ -850,8 +870,7 @@ class MovementModifierTest {
         }
 
         @Override
-        public void applyTo(SharedSettings settings, MoveState state) {
-        }
+        public void applyTo(SharedSettings settings, MoveState state) {}
 
         @Override
         public void onStart(Context context) {
@@ -864,12 +883,10 @@ class MovementModifierTest {
         }
 
         @Override
-        public void write(com.lowdragmc.entitystudio.core.state.ESStateOut out) {
-        }
+        public void write(com.lowdragmc.entitystudio.core.state.ESStateOut out) {}
 
         @Override
-        public void read(com.lowdragmc.entitystudio.core.state.ESStateIn in) {
-        }
+        public void read(com.lowdragmc.entitystudio.core.state.ESStateIn in) {}
 
         @Override
         public MovementModifier copy() {
@@ -880,8 +897,7 @@ class MovementModifierTest {
     /** Counts its own start and end, so the event rules can be stated. */
     private static final class CountingModifier extends MovementModifier {
         static final MovementModifierType<CountingModifier> TYPE =
-                MovementModifiers.register("es:test/counting",
-                        () -> new CountingModifier(new int[1], new int[1], 0f));
+                MovementModifiers.register("es:test/counting", () -> new CountingModifier(new int[1], new int[1], 0f));
 
         private final int[] starts;
         private final int[] ends;
@@ -898,8 +914,7 @@ class MovementModifierTest {
         }
 
         @Override
-        public void applyTo(SharedSettings settings, MoveState state) {
-        }
+        public void applyTo(SharedSettings settings, MoveState state) {}
 
         @Override
         public void onStart(Context context) {
@@ -912,12 +927,10 @@ class MovementModifierTest {
         }
 
         @Override
-        public void write(com.lowdragmc.entitystudio.core.state.ESStateOut out) {
-        }
+        public void write(com.lowdragmc.entitystudio.core.state.ESStateOut out) {}
 
         @Override
-        public void read(com.lowdragmc.entitystudio.core.state.ESStateIn in) {
-        }
+        public void read(com.lowdragmc.entitystudio.core.state.ESStateIn in) {}
 
         @Override
         public MovementModifier copy() {

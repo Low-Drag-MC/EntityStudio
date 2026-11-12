@@ -18,9 +18,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodeGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodes;
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -29,6 +26,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.function.Function;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What the four nodes made of a graph share</b> ({@link StateTreeGraphTask}, {@link StateTreeGraphCondition},
@@ -58,8 +57,7 @@ public final class StateTreeGraphNodes {
         StateTreeGraphNodeRun run;
     }
 
-    private StateTreeGraphNodes() {
-    }
+    private StateTreeGraphNodes() {}
 
     /**
      * The asset's payload on the side asking — the library deriving the tree being compiled, else the client's (an editor
@@ -131,7 +129,8 @@ public final class StateTreeGraphNodes {
     @Nullable
     static StateTreeText typeTooltip(GraphNode node) {
         StateTreeGraphSignature signature = signatureOf(node);
-        return signature == null || signature.settings().tooltip.isEmpty() ? null
+        return signature == null || signature.settings().tooltip.isEmpty()
+                ? null
                 : StateTreeText.literal(signature.settings().tooltip);
     }
 
@@ -172,11 +171,13 @@ public final class StateTreeGraphNodes {
         if (!signature.settings().description.isEmpty()) {
             return written(signature.settings().description, formatting);
         }
-        if (context == null || !signature.has(EsStateTreeNodes.GetDescription.class)
+        if (context == null
+                || !signature.has(EsStateTreeNodes.GetDescription.class)
                 || !(context.instanceData() instanceof StateTreePropertyBag data)) {
             return null;
         }
-        StateTreeGraphNodeRun describer = describer(payload, signature, node.graph().ref());
+        StateTreeGraphNodeRun describer =
+                describer(payload, signature, node.graph().ref());
         String said = describer == null ? "" : describer.describe(data, context);
         return said.isEmpty() ? null : written(said, formatting);
     }
@@ -190,14 +191,15 @@ public final class StateTreeGraphNodes {
             Collections.synchronizedMap(new WeakHashMap<>());
 
     @Nullable
-    private static StateTreeGraphNodeRun describer(CompoundTag payload, StateTreeGraphSignature signature, String sayAs) {
+    private static StateTreeGraphNodeRun describer(
+            CompoundTag payload, StateTreeGraphSignature signature, String sayAs) {
         synchronized (DESCRIBERS) {
             StateTreeGraphNodeRun known = DESCRIBERS.get(payload);
             if (known != null) {
                 return known;
             }
-            EsScriptRunner runner = EsScriptRunner.of(StateTreeNodeGraphCodec.graphOf(payload),
-                    EsStateTreeNodeGraph.factory(signature.settings().base));
+            EsScriptRunner runner = EsScriptRunner.of(
+                    StateTreeNodeGraphCodec.graphOf(payload), EsStateTreeNodeGraph.factory(signature.settings().base));
             if (runner == null) {
                 return null;
             }
@@ -224,8 +226,8 @@ public final class StateTreeGraphNodes {
         }
         StateTreeNodeGraphSettings settings = StateTreeNodeGraphCodec.settingsOf(payload);
         if (settings.base != kind) {
-            context.addValidationError("The graph '" + node.graph().ref() + "' is a " + settings.base + " graph, not a "
-                    + kind + " one.");
+            context.addValidationError(
+                    "The graph '" + node.graph().ref() + "' is a " + settings.base + " graph, not a " + kind + " one.");
             return false;
         }
         if (StateTreeGraphSignature.of(payload) == null) {
@@ -257,11 +259,13 @@ public final class StateTreeGraphNodes {
         if (payload == null || signature == null) {
             return null;
         }
-        EsScriptRunner runner = EsScriptRunner.of(StateTreeNodeGraphCodec.graphOf(payload),
-                EsStateTreeNodeGraph.factory(kind));
+        EsScriptRunner runner =
+                EsScriptRunner.of(StateTreeNodeGraphCodec.graphOf(payload), EsStateTreeNodeGraph.factory(kind));
         if (runner == null) {
-            WarnOnce.warn("state-tree-graph-unrunnable-" + node.graph().ref(), "the state tree node graph '{}' could not"
-                    + " be made to run", node.graph().ref());
+            WarnOnce.warn(
+                    "state-tree-graph-unrunnable-" + node.graph().ref(),
+                    "the state tree node graph '{}' could not" + " be made to run",
+                    node.graph().ref());
             return null;
         }
         String sayAs = node.graph().ref();
@@ -293,7 +297,8 @@ public final class StateTreeGraphNodes {
     /** Whether {@code property} is a Context variable of a component's class — found on the owner, not bound. */
     static boolean findsContext(GraphNode node, String property) {
         // the compiled node asks what it was compiled with; one in an editor, what its graph says now
-        StateTreeGraphSignature signature = node.compiledPayload() != null ? compiledSignature(node) : signatureOf(node);
+        StateTreeGraphSignature signature =
+                node.compiledPayload() != null ? compiledSignature(node) : signatureOf(node);
         StateTreeGraphSignature.Variable variable = signature == null ? null : signature.variable(property);
         return variable != null && isComponentContext(variable);
     }
@@ -316,8 +321,10 @@ public final class StateTreeGraphNodes {
      * Blueprint's "Generate Abstract Class" keeps it out ({@code ue-blueprint-nodes.md} §9.1). Each called what a node of it
      * goes by, filed under its graph's Category, a new one made by {@code make}.
      */
-    static List<StateTreeNodeTypes.Entry> entries(StateTreeNodeTypes.Type type, StateTreeNodeTypes.Kind kind,
-                                                  Function<AssetRef, ? extends StateTreeNodeBase> make) {
+    static List<StateTreeNodeTypes.Entry> entries(
+            StateTreeNodeTypes.Type type,
+            StateTreeNodeTypes.Kind kind,
+            Function<AssetRef, ? extends StateTreeNodeBase> make) {
         List<StateTreeNodeTypes.Entry> entries = new ArrayList<>();
         ESAssets library = library();
         for (String ref : library.refs(ESAssetKinds.STATE_TREE_NODE)) {
@@ -338,9 +345,14 @@ public final class StateTreeGraphNodes {
                     category.add(level.trim());
                 }
             }
-            entries.add(new StateTreeNodeTypes.Entry(type.id() + "@" + ref, type,
-                    StateTreeText.literal(name == null ? ref : name), List.copyOf(category), () -> make.apply(graph),
-                    candidate -> candidate.getClass() == type.nodeClass() && candidate instanceof GraphNode of
+            entries.add(new StateTreeNodeTypes.Entry(
+                    type.id() + "@" + ref,
+                    type,
+                    StateTreeText.literal(name == null ? ref : name),
+                    List.copyOf(category),
+                    () -> make.apply(graph),
+                    candidate -> candidate.getClass() == type.nodeClass()
+                            && candidate instanceof GraphNode of
                             && graph.equals(of.graph())));
         }
         return entries;
@@ -361,8 +373,10 @@ public final class StateTreeGraphNodes {
      * an accident of their order; that one is bound by hand, as Unreal's Context property that matches nothing.
      */
     private static boolean isComponentContext(StateTreeGraphSignature.Variable variable) {
-        return variable.usage() == StateTreeProperty.Usage.CONTEXT && !variable.type().isContainer()
-                && ESComponent.class.isAssignableFrom(variable.type().type()) && variable.type().type() != ESComponent.class;
+        return variable.usage() == StateTreeProperty.Usage.CONTEXT
+                && !variable.type().isContainer()
+                && ESComponent.class.isAssignableFrom(variable.type().type())
+                && variable.type().type() != ESComponent.class;
     }
 
     /**
@@ -377,15 +391,18 @@ public final class StateTreeGraphNodes {
         Map<UUID, StateTreeLinker.Handle<?>> handles = new HashMap<>();
         for (StateTreeGraphSignature.Variable variable : signature.variables()) {
             if (isComponentContext(variable)) {
-                handles.put(variable.id(), linker.linkExternalData(variable.type().type()));
+                handles.put(
+                        variable.id(), linker.linkExternalData(variable.type().type()));
             }
         }
         return handles;
     }
 
     /** The components found into the node's data, before a call — unless a binding put something there. */
-    static void fillComponents(Map<UUID, StateTreeLinker.Handle<?>> handles, StateTreeExecutionContext context,
-                               StateTreePropertyBag data) {
+    static void fillComponents(
+            Map<UUID, StateTreeLinker.Handle<?>> handles,
+            StateTreeExecutionContext context,
+            StateTreePropertyBag data) {
         for (Map.Entry<UUID, StateTreeLinker.Handle<?>> handle : handles.entrySet()) {
             StateTreePropertyBag.Entry entry = data.entry(handle.getKey());
             if (entry != null && entry.value() == null) {

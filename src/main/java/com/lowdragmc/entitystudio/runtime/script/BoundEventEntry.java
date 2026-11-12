@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>An entry node that a declared event starts</b> — Unreal's component-bound event: the script is

@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.core.mesh.obj;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Wavefront OBJ, parsed. <b>Pure: a string in, geometry out</b>, no Minecraft and no files.
@@ -39,12 +38,10 @@ import java.util.Map;
  */
 public final class ObjParser {
 
-    private ObjParser() {
-    }
+    private ObjParser() {}
 
     /** What a face vertex refers to: an index into each of the three lists, -1 for absent. */
-    private record Corner(int position, int uv, int normal) {
-    }
+    private record Corner(int position, int uv, int normal) {}
 
     /** Accumulates one material's triangles, welding face vertices that are identical. */
     private static final class Group {
@@ -85,7 +82,7 @@ public final class ObjParser {
                 case "v" -> positions.add(floats(rest, 3));
                 case "vt" -> {
                     float[] uv = floats(rest, 2);
-                    uvs.add(new float[]{uv[0], flipV ? 1f - uv[1] : uv[1]});
+                    uvs.add(new float[] {uv[0], flipV ? 1f - uv[1] : uv[1]});
                 }
                 case "vn" -> normals.add(floats(rest, 3));
                 case "mtllib" -> mtlLib = rest;
@@ -109,7 +106,7 @@ public final class ObjParser {
         List<ObjMesh.ObjGroup> out = new ArrayList<>();
         for (Group group : groups.values()) {
             if (group.indices.isEmpty()) {
-                continue;   // a usemtl nothing was drawn with is not a material slot
+                continue; // a usemtl nothing was drawn with is not a material slot
             }
             out.add(build(group));
         }
@@ -124,8 +121,8 @@ public final class ObjParser {
      * enough for a fan. What a fan cannot do is a concave polygon with five or more sides, which is
      * a thing to fix when a model actually has one rather than to carry the code for now.
      */
-    private static void face(Group group, String rest, List<float[]> positions, List<float[]> uvs,
-                             List<float[]> normals) {
+    private static void face(
+            Group group, String rest, List<float[]> positions, List<float[]> uvs, List<float[]> normals) {
         String[] tokens = rest.split("\\s+");
         if (tokens.length < 3) {
             return;
@@ -150,8 +147,8 @@ public final class ObjParser {
      * <b>negative indices</b>, which count back from the end of the list as it stands at this line —
      * a form the format has always had and that exporters still emit.
      */
-    private static int corner(Group group, String token, List<float[]> positions, List<float[]> uvs,
-                              List<float[]> normals) {
+    private static int corner(
+            Group group, String token, List<float[]> positions, List<float[]> uvs, List<float[]> normals) {
         String[] parts = token.split("/", -1);
         int position = index(parts[0], positions.size());
         int uv = parts.length > 1 && !parts[1].isEmpty() ? index(parts[1], uvs.size()) : -1;
@@ -162,13 +159,19 @@ public final class ObjParser {
         if (existing != null) {
             return existing;
         }
-        float[] p = position >= 0 && position < positions.size() ? positions.get(position)
-                : new float[]{0, 0, 0};
-        float[] t = uv >= 0 && uv < uvs.size() ? uvs.get(uv) : new float[]{0, 0};
+        float[] p = position >= 0 && position < positions.size() ? positions.get(position) : new float[] {0, 0, 0};
+        float[] t = uv >= 0 && uv < uvs.size() ? uvs.get(uv) : new float[] {0, 0};
         float[] n = normal >= 0 && normal < normals.size() ? normals.get(normal) : null;
-        float[] vertex = {p[0], p[1], p[2], t[0], t[1],
-                n == null ? Float.NaN : n[0], n == null ? Float.NaN : n[1],
-                n == null ? Float.NaN : n[2]};
+        float[] vertex = {
+            p[0],
+            p[1],
+            p[2],
+            t[0],
+            t[1],
+            n == null ? Float.NaN : n[0],
+            n == null ? Float.NaN : n[1],
+            n == null ? Float.NaN : n[2]
+        };
         int at = group.vertices.size();
         group.vertices.add(vertex);
         group.byCorner.put(key, at);
@@ -218,8 +221,7 @@ public final class ObjParser {
      * Accumulating the faces' own normals gives flat shading where the file is flat and smooth
      * shading wherever it shares vertices, which is what the geometry itself says.
      */
-    private static void fillMissingNormals(float[] positions, float[] normals, boolean[] hasNormal,
-                                           int[] indices) {
+    private static void fillMissingNormals(float[] positions, float[] normals, boolean[] hasNormal, int[] indices) {
         boolean anyMissing = false;
         for (boolean has : hasNormal) {
             anyMissing |= !has;
@@ -309,7 +311,7 @@ public final class ObjParser {
                         out.put(name, new ObjMaterial(name, diffuse, alpha, map));
                     }
                     name = rest;
-                    diffuse = new float[]{1f, 1f, 1f};
+                    diffuse = new float[] {1f, 1f, 1f};
                     alpha = 1f;
                     map = null;
                 }
@@ -319,8 +321,7 @@ public final class ObjParser {
                 // every opaque material transparent and every transparent one solid.
                 case "Tr" -> alpha = 1f - Float.parseFloat(rest.split("\\s+")[0]);
                 case "map_Kd" -> map = lastToken(rest);
-                default -> {
-                }
+                default -> {}
             }
         }
         if (name != null) {
@@ -342,6 +343,5 @@ public final class ObjParser {
     }
 
     /** What an MTL says that this renderer's material can hold. */
-    public record ObjMaterial(String name, float[] diffuse, float alpha, @Nullable String texture) {
-    }
+    public record ObjMaterial(String name, float[] diffuse, float alpha, @Nullable String texture) {}
 }

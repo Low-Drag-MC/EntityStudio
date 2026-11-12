@@ -6,6 +6,10 @@ import com.lowdragmc.entitystudio.core.collision.CollisionProfile;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
@@ -16,11 +20,6 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Optional;
 
 /**
  * <b>A ray or a travelling shape</b> — Unreal's {@code LineTrace} and {@code Sweep} families
@@ -59,14 +58,21 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
 
     @Nullable
     private final EsShape shape;
+
     private final Quaternionf rotation;
     private final Vec3 from;
     private final Vec3 to;
+
     @Nullable
     private final ColliderComponent myVolume;
 
-    TraceQuery(Level level, @Nullable EsShape shape, Quaternionf rotation, Vec3 from, Vec3 to,
-               @Nullable ColliderComponent myVolume) {
+    TraceQuery(
+            Level level,
+            @Nullable EsShape shape,
+            Quaternionf rotation,
+            Vec3 from,
+            Vec3 to,
+            @Nullable ColliderComponent myVolume) {
         super(level);
         // a copy only when a number is not a size — a pin handed a negative half extent in
         this.shape = shape == null || shape.isSized() ? shape : shape.scaled(1f, new EsShape());
@@ -154,8 +160,8 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
 
     private void draw(List<HitResult> hits, boolean multi) {
         if (debugType != DrawDebugTrace.NONE) {
-            CollisionDebug.drawTrace(level, shape, rotation, from, to, hits, multi, debugType, drawTime, traceColor,
-                    traceHitColor);
+            CollisionDebug.drawTrace(
+                    level, shape, rotation, from, to, hits, multi, debugType, drawTime, traceColor, traceHitColor);
         }
         if (CollisionDebug.drawsTag(traceTag)) {
             CollisionDebug.drawTaggedTrace(level, shape, rotation, from, to, hits);
@@ -165,7 +171,7 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
     /** Everything along the way, what it starts inside included, sorted, not yet cut. */
     private List<HitResult> collect(List<HitResult> out) {
         if (level == null || findsNothing() || !finite(from) || !finite(to)) {
-            return out;   // an editor preview has no world to ask; nowhere and a name nothing registered meet nothing
+            return out; // an editor preview has no world to ask; nowhere and a name nothing registered meet nothing
         }
         double length = from.distanceTo(to);
         if (shape == null && length < NO_LENGTH) {
@@ -190,25 +196,24 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
         if (byTime != 0) {
             return byTime;
         }
-        return Boolean.compare(a.blocking(), b.blocking());   // an overlap before a block at the same time
+        return Boolean.compare(a.blocking(), b.blocking()); // an overlap before a block at the same time
     };
 
     /** One volume or rigid body the cast met, as the backend reported it — judged only once the cast has returned. */
-    private record Met(Object owner, Vec3 point, Vector3f normal, float fraction) {
-    }
+    private record Met(Object owner, Vec3 point, Vector3f normal, float fraction) {}
 
     private void collectVolumes(List<HitResult> out, double length) {
         ChannelResponse bodies = physicsBodyResponse();
         long category = backendCategory();
         long mask = backendMaskAsked(bodies);
-        CollisionWorld collisionWorld = mask == 0L ? null
-                : CollisionWorld.forQuery(level, bodies != ChannelResponse.IGNORE);
+        CollisionWorld collisionWorld =
+                mask == 0L ? null : CollisionWorld.forQuery(level, bodies != ChannelResponse.IGNORE);
         if (collisionWorld == null) {
             return;
         }
         List<Object> initial = new ArrayList<>(0);
-        for (Object owner : collisionWorld.overlap(shape == null ? POINT : shape, from.x, from.y, from.z, rotation,
-                category, mask)) {
+        for (Object owner : collisionWorld.overlap(
+                shape == null ? POINT : shape, from.x, from.y, from.z, rotation, category, mask)) {
             if (owner instanceof PhysicsBody body) {
                 initial.add(body);
                 out.add(initialOverlap(body, bodies == ChannelResponse.BLOCK));
@@ -231,21 +236,32 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
         // code: a line of sight asked from inside it re-aimed the backend's one cast callback, and every
         // volume after the first went missing from this cast
         List<Met> met = new ArrayList<>(2);
-        collisionWorld.castAll(shape, from.x, from.y, from.z, rotation, to.x, to.y, to.z, category, mask,
+        collisionWorld.castAll(
+                shape,
+                from.x,
+                from.y,
+                from.z,
+                rotation,
+                to.x,
+                to.y,
+                to.z,
+                category,
+                mask,
                 (owner, point, normal, fraction) -> {
                     // a rigid body of several shapes is met once, where the cast first meets it
                     if (owner instanceof ColliderComponent volume && volume != myVolume
                             || owner instanceof PhysicsBody body && met.stream().noneMatch(m -> m.owner() == body)) {
                         met.add(new Met(owner, new Vec3(point.x, point.y, point.z), new Vector3f(normal), fraction));
                     }
-                    return false;   // every volume is judged once the cast is done
+                    return false; // every volume is judged once the cast is done
                 });
         for (Met each : met) {
             if (initial.contains(each.owner())) {
                 continue;
             }
             ColliderComponent volume = each.owner() instanceof ColliderComponent part ? part : null;
-            ChannelResponse response = volume == null ? bodies
+            ChannelResponse response = volume == null
+                    ? bodies
                     : volumeTakesPart(volume) ? agree(volume.objectType(), volume.responses()) : ChannelResponse.IGNORE;
             if (response == ChannelResponse.IGNORE) {
                 continue;
@@ -273,12 +289,43 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
                 impactNormal = new Vector3f(normal);
             }
             boolean blocking = response == ChannelResponse.BLOCK;
-            out.add(volume != null
-                    ? new HitResult(volume.host(), volume, null, null, volume.objectType(), location, impact, normal,
-                            impactNormal, each.fraction(), each.fraction() * length, from, to, blocking, false, myVolume)
-                    : new HitResult(null, null, null, null, CollisionChannels.PHYSICS_BODY_ID, location, impact, normal,
-                            impactNormal, each.fraction(), each.fraction() * length, from, to, blocking, false, myVolume,
-                            (PhysicsBody) each.owner()));
+            out.add(
+                    volume != null
+                            ? new HitResult(
+                                    volume.host(),
+                                    volume,
+                                    null,
+                                    null,
+                                    volume.objectType(),
+                                    location,
+                                    impact,
+                                    normal,
+                                    impactNormal,
+                                    each.fraction(),
+                                    each.fraction() * length,
+                                    from,
+                                    to,
+                                    blocking,
+                                    false,
+                                    myVolume)
+                            : new HitResult(
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    CollisionChannels.PHYSICS_BODY_ID,
+                                    location,
+                                    impact,
+                                    normal,
+                                    impactNormal,
+                                    each.fraction(),
+                                    each.fraction() * length,
+                                    from,
+                                    to,
+                                    blocking,
+                                    false,
+                                    myVolume,
+                                    (PhysicsBody) each.owner()));
         }
     }
 
@@ -286,8 +333,24 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
     private HitResult initialOverlap(PhysicsBody body, boolean blocking) {
         Vec3 impact = shape == null ? from : body.position();
         Vector3f normal = shape == null ? backwards() : away(from, impact);
-        return new HitResult(null, null, null, null, CollisionChannels.PHYSICS_BODY_ID, from, impact, normal,
-                new Vector3f(normal), 0f, 0.0, from, to, blocking, true, myVolume, body);
+        return new HitResult(
+                null,
+                null,
+                null,
+                null,
+                CollisionChannels.PHYSICS_BODY_ID,
+                from,
+                impact,
+                normal,
+                new Vector3f(normal),
+                0f,
+                0.0,
+                from,
+                to,
+                blocking,
+                true,
+                myVolume,
+                body);
     }
 
     /**
@@ -298,8 +361,23 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
     private HitResult initialOverlap(ColliderComponent volume, boolean blocking) {
         Vec3 impact = shape == null ? from : volume.worldPositionAbsolute();
         Vector3f normal = shape == null ? backwards() : away(from, impact);
-        return new HitResult(volume.host(), volume, null, null, volume.objectType(), from, impact, normal,
-                new Vector3f(normal), 0f, 0.0, from, to, blocking, true, myVolume);
+        return new HitResult(
+                volume.host(),
+                volume,
+                null,
+                null,
+                volume.objectType(),
+                from,
+                impact,
+                normal,
+                new Vector3f(normal),
+                0f,
+                0.0,
+                from,
+                to,
+                blocking,
+                true,
+                myVolume);
     }
 
     private void collectBodies(List<HitResult> out, double length) {
@@ -334,12 +412,27 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
                 impactNormal = boxFace(box, impact, location);
                 // Unreal's rule as for a volume: a ray's two normals are one, and so are a box's; a sphere's
                 // or a capsule's Normal points from the contact into it
-                normal = shape == null || shape.kind == EsShape.Kind.BOX ? new Vector3f(impactNormal)
+                normal = shape == null || shape.kind == EsShape.Kind.BOX
+                        ? new Vector3f(impactNormal)
                         : towards(impact, location, impactNormal);
             }
-            out.add(new HitResult(entity, null, null, null, profile.objectType(), location, impact, normal,
-                    impactNormal, (float) exact, exact * length, from, to, response == ChannelResponse.BLOCK,
-                    initial, myVolume));
+            out.add(new HitResult(
+                    entity,
+                    null,
+                    null,
+                    null,
+                    profile.objectType(),
+                    location,
+                    impact,
+                    normal,
+                    impactNormal,
+                    (float) exact,
+                    exact * length,
+                    from,
+                    to,
+                    response == ChannelResponse.BLOCK,
+                    initial,
+                    myVolume));
         }
     }
 
@@ -370,8 +463,22 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
         Vec3 at = hit.getLocation();
         float time = (float) Math.min(1.0, from.distanceTo(at) / length);
         Vector3f normal = new Vector3f(hit.getDirection().step());
-        out.add(new HitResult(null, null, hit.getBlockPos(), hit.getDirection(), CollisionChannels.WORLD_ID,
-                at, at, normal, time, from.distanceTo(at), from, to, blocking, false, myVolume));
+        out.add(new HitResult(
+                null,
+                null,
+                hit.getBlockPos(),
+                hit.getDirection(),
+                CollisionChannels.WORLD_ID,
+                at,
+                at,
+                normal,
+                time,
+                from.distanceTo(at),
+                from,
+                to,
+                blocking,
+                false,
+                myVolume));
     }
 
     /**
@@ -390,9 +497,12 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
     private void sweepBlocks(List<HitResult> out, double length, LoadedBlocks blocks, boolean blocking) {
         // what it starts inside, exactly, as an overlap asks it
         AABB startBounds = Narrowphase.bounds(shape, from.x, from.y, from.z);
-        for (BlockPos pos : BlockPos.betweenClosed(LoadedBlocks.column(startBounds.minX),
-                net.minecraft.util.Mth.floor(startBounds.minY), LoadedBlocks.column(startBounds.minZ),
-                LoadedBlocks.column(startBounds.maxX), net.minecraft.util.Mth.floor(startBounds.maxY),
+        for (BlockPos pos : BlockPos.betweenClosed(
+                LoadedBlocks.column(startBounds.minX),
+                net.minecraft.util.Mth.floor(startBounds.minY),
+                LoadedBlocks.column(startBounds.minZ),
+                LoadedBlocks.column(startBounds.maxX),
+                net.minecraft.util.Mth.floor(startBounds.maxY),
                 LoadedBlocks.column(startBounds.maxZ))) {
             for (AABB part : blocks.boxes(pos)) {
                 if (Narrowphase.overlaps(shape, rotation, from.x, from.y, from.z, part)) {
@@ -405,9 +515,11 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
             }
         }
         if (length < NO_LENGTH) {
-            return;   // a sweep of no length is an overlap
+            return; // a sweep of no length is an overlap
         }
-        Vec3 end = length > LoadedBlocks.MAX_REACH ? from.add(to.subtract(from).scale(LoadedBlocks.MAX_REACH / length)) : to;
+        Vec3 end = length > LoadedBlocks.MAX_REACH
+                ? from.add(to.subtract(from).scale(LoadedBlocks.MAX_REACH / length))
+                : to;
         double reachable = from.distanceTo(end);
         int reach = net.minecraft.util.Mth.ceil(shape.boundingRadius());
         // ⚠️ Walked only where blocks can be. Above and below the world there are none, and a ground trace's drop of
@@ -437,41 +549,52 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
         AABB[] bestBox = {null};
         int[][] last = {null};
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        net.minecraft.world.level.BlockGetter.traverseBlocks(walkFrom, walkTo, this, (query, centre) -> {
-            // the blocks within the shape's reach of this cell — and one more below, for a fence or a wall standing
-            // half a block into the cell above it — less those the previous cell already asked about
-            int[] before = last[0];
-            for (int dx = -reach; dx <= reach; dx++) {
-                for (int dy = -reach - 1; dy <= reach; dy++) {
-                    for (int dz = -reach; dz <= reach; dz++) {
-                        int x = centre.getX() + dx;
-                        int y = centre.getY() + dy;
-                        int z = centre.getZ() + dz;
-                        if (before != null && Math.abs(x - before[0]) <= reach && y - before[1] >= -reach - 1
-                                && y - before[1] <= reach && Math.abs(z - before[2]) <= reach) {
-                            continue;
-                        }
-                        cursor.set(x, y, z);
-                        for (AABB part : blocks.boxes(cursor)) {
-                            Optional<Double> when = Narrowphase.sweep(shape, rotation, from, end, part);
-                            if (when.isPresent() && when.get() > 0.0 && when.get() < best[0]) {
-                                best[0] = when.get();
-                                bestPos[0] = cursor.immutable();
-                                bestBox[0] = part;
+        net.minecraft.world.level.BlockGetter.traverseBlocks(
+                walkFrom,
+                walkTo,
+                this,
+                (query, centre) -> {
+                    // the blocks within the shape's reach of this cell — and one more below, for a fence or a wall
+                    // standing
+                    // half a block into the cell above it — less those the previous cell already asked about
+                    int[] before = last[0];
+                    for (int dx = -reach; dx <= reach; dx++) {
+                        for (int dy = -reach - 1; dy <= reach; dy++) {
+                            for (int dz = -reach; dz <= reach; dz++) {
+                                int x = centre.getX() + dx;
+                                int y = centre.getY() + dy;
+                                int z = centre.getZ() + dz;
+                                if (before != null
+                                        && Math.abs(x - before[0]) <= reach
+                                        && y - before[1] >= -reach - 1
+                                        && y - before[1] <= reach
+                                        && Math.abs(z - before[2]) <= reach) {
+                                    continue;
+                                }
+                                cursor.set(x, y, z);
+                                for (AABB part : blocks.boxes(cursor)) {
+                                    Optional<Double> when = Narrowphase.sweep(shape, rotation, from, end, part);
+                                    if (when.isPresent() && when.get() > 0.0 && when.get() < best[0]) {
+                                        best[0] = when.get();
+                                        bestPos[0] = cursor.immutable();
+                                        bestBox[0] = part;
+                                    }
+                                }
                             }
                         }
                     }
-                }
-            }
-            last[0] = new int[]{centre.getX(), centre.getY(), centre.getZ()};
-            if (bestPos[0] == null) {
-                return null;
-            }
-            // the centre has left this cell after the first contact: nothing met later can have been met sooner
-            double leaves = new AABB(centre).clip(end, from).map(point -> 1.0 - end.distanceTo(point) / reachable)
-                    .orElse(1.0);
-            return leaves >= best[0] ? Boolean.TRUE : null;
-        }, query -> null);
+                    last[0] = new int[] {centre.getX(), centre.getY(), centre.getZ()};
+                    if (bestPos[0] == null) {
+                        return null;
+                    }
+                    // the centre has left this cell after the first contact: nothing met later can have been met sooner
+                    double leaves = new AABB(centre)
+                            .clip(end, from)
+                            .map(point -> 1.0 - end.distanceTo(point) / reachable)
+                            .orElse(1.0);
+                    return leaves >= best[0] ? Boolean.TRUE : null;
+                },
+                query -> null);
         if (bestPos[0] == null) {
             return;
         }
@@ -479,17 +602,45 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
         Vec3 location = lerp(t);
         Vec3 impact = clamp(location, bestBox[0]);
         Vector3f impactNormal = boxFace(bestBox[0], impact, location);
-        Vector3f normal = shape.kind == EsShape.Kind.BOX ? new Vector3f(impactNormal)
-                : towards(impact, location, impactNormal);
-        out.add(new HitResult(null, null, bestPos[0], Direction.getNearest(impactNormal.x, impactNormal.y, impactNormal.z),
-                CollisionChannels.WORLD_ID, location, impact, normal, impactNormal, (float) t, t * length, from, to,
-                blocking, false, myVolume));
+        Vector3f normal =
+                shape.kind == EsShape.Kind.BOX ? new Vector3f(impactNormal) : towards(impact, location, impactNormal);
+        out.add(new HitResult(
+                null,
+                null,
+                bestPos[0],
+                Direction.getNearest(impactNormal.x, impactNormal.y, impactNormal.z),
+                CollisionChannels.WORLD_ID,
+                location,
+                impact,
+                normal,
+                impactNormal,
+                (float) t,
+                t * length,
+                from,
+                to,
+                blocking,
+                false,
+                myVolume));
     }
 
     private HitResult blockInsideAt(BlockPos pos, boolean blocking) {
         Vector3f normal = backwards();
-        return new HitResult(null, null, pos, Direction.getNearest(normal.x, normal.y, normal.z),
-                CollisionChannels.WORLD_ID, from, from, normal, 0f, 0.0, from, to, blocking, true, myVolume);
+        return new HitResult(
+                null,
+                null,
+                pos,
+                Direction.getNearest(normal.x, normal.y, normal.z),
+                CollisionChannels.WORLD_ID,
+                from,
+                from,
+                normal,
+                0f,
+                0.0,
+                from,
+                to,
+                blocking,
+                true,
+                myVolume);
     }
 
     private Vec3 lerp(double t) {
@@ -497,7 +648,9 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
     }
 
     private static Vec3 clamp(Vec3 p, AABB box) {
-        return new Vec3(Math.max(box.minX, Math.min(box.maxX, p.x)), Math.max(box.minY, Math.min(box.maxY, p.y)),
+        return new Vec3(
+                Math.max(box.minX, Math.min(box.maxX, p.x)),
+                Math.max(box.minY, Math.min(box.maxY, p.y)),
                 Math.max(box.minZ, Math.min(box.maxZ, p.z)));
     }
 
@@ -512,8 +665,8 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
         }
         Quaternionf turn = volume.worldRotation();
         Quaternionf back = new Quaternionf(turn).conjugate();
-        Vector3f way = back.transform(new Vector3f((float) (to.x - from.x), (float) (to.y - from.y),
-                (float) (to.z - from.z)));
+        Vector3f way =
+                back.transform(new Vector3f((float) (to.x - from.x), (float) (to.y - from.y), (float) (to.z - from.z)));
         return turn.transform(Narrowphase.opposingFace(back.transform(new Vector3f(contact)), way.x, way.y, way.z));
     }
 
@@ -522,8 +675,8 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
      * out of — from the surface to the shape's middle for a sweep, the faces the point is on for a ray.
      */
     private Vector3f boxFace(AABB box, Vec3 impact, Vec3 location) {
-        Vector3f contact = new Vector3f((float) (location.x - impact.x), (float) (location.y - impact.y),
-                (float) (location.z - impact.z));
+        Vector3f contact = new Vector3f(
+                (float) (location.x - impact.x), (float) (location.y - impact.y), (float) (location.z - impact.z));
         if (contact.lengthSquared() < 1.0E-12f) {
             contact = Narrowphase.facesAt(box, impact.x, impact.y, impact.z);
         }
@@ -533,8 +686,8 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
 
     /** From the contact towards the travelling shape's middle — {@code surface} when the two coincide. */
     private static Vector3f towards(Vec3 impact, Vec3 location, Vector3f surface) {
-        Vector3f toward = new Vector3f((float) (location.x - impact.x), (float) (location.y - impact.y),
-                (float) (location.z - impact.z));
+        Vector3f toward = new Vector3f(
+                (float) (location.x - impact.x), (float) (location.y - impact.y), (float) (location.z - impact.z));
         return toward.lengthSquared() > 1.0E-12f ? toward.normalize() : toward.set(surface);
     }
 
@@ -546,8 +699,8 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
 
     /** From {@code there} back towards {@code here}; straight up when they coincide. */
     private static Vector3f away(Vec3 here, Vec3 there) {
-        Vector3f normal = new Vector3f((float) (here.x - there.x), (float) (here.y - there.y),
-                (float) (here.z - there.z));
+        Vector3f normal =
+                new Vector3f((float) (here.x - there.x), (float) (here.y - there.y), (float) (here.z - there.z));
         return normal.lengthSquared() > 1.0E-12f ? normal.normalize() : normal.set(0f, 1f, 0f);
     }
 }

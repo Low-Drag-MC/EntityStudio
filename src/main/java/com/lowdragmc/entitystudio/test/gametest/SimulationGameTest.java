@@ -1,13 +1,15 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.mixin.ChunkMapAccessor;
 import com.lowdragmc.entitystudio.mixin.PersistentEntitySectionManagerAccessor;
 import com.lowdragmc.entitystudio.mixin.ServerLevelEntitiesAccessor;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
-import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
-import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
@@ -16,17 +18,26 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import com.lowdragmc.entitystudio.runtime.simulation.ServerWideValues;
-import com.lowdragmc.entitystudio.runtime.simulation.SimulationTweaks;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationSnapshot;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationTweaks;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import io.netty.channel.embedded.EmbeddedChannel;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -57,7 +68,6 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.entity.ChunkEntities;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
@@ -65,6 +75,7 @@ import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.dimension.DimensionType;
+import net.minecraft.world.level.entity.ChunkEntities;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.level.storage.LevelResource;
@@ -78,18 +89,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.network.payload.SyncAttachmentsPayload;
 import net.neoforged.neoforge.network.registration.ChannelAttributes;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.CompletableFuture;
-import java.util.function.Consumer;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * A simulation's sandbox, and the player going in and coming back out as they were (doc 63 §5.1–§5.3).
  *
@@ -101,6 +100,7 @@ public final class SimulationGameTest {
 
     /** Sandboxes are the server's: kept apart from the other tests' mock players and levels. */
     private static final String BATCH = "es_simulation";
+
     private static final ResourceLocation EMPTY = ResourceLocation.fromNamespaceAndPath("estest", "sim_empty");
     private static final ResourceLocation WALKER = ResourceLocation.fromNamespaceAndPath("estest", "sim_walker");
     private static final ResourceLocation PLAYED = ResourceLocation.fromNamespaceAndPath("estest", "sim_played");
@@ -116,8 +116,8 @@ public final class SimulationGameTest {
 
     private static ServerPlayer player(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        Set<ResourceLocation> channels = ChannelAttributes.getOrCreateCommonChannels(
-                player.connection.getConnection(), ConnectionProtocol.PLAY);
+        Set<ResourceLocation> channels =
+                ChannelAttributes.getOrCreateCommonChannels(player.connection.getConnection(), ConnectionProtocol.PLAY);
         channels.add(SyncAttachmentsPayload.TYPE.id());
         Vec3 at = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 2, 1)));
         player.teleportTo(helper.getLevel(), at.x, at.y, at.z, 30f, 10f);
@@ -151,7 +151,9 @@ public final class SimulationGameTest {
     }
 
     private static void command(ServerPlayer player, String command) {
-        player.server.getCommands().performPrefixedCommand(player.createCommandSourceStack().withPermission(4), command);
+        player.server
+                .getCommands()
+                .performPrefixedCommand(player.createCommandSourceStack().withPermission(4), command);
     }
 
     /** ⭐ Everything the simulation did to the player is undone, and nothing of the sandbox outlives it. */
@@ -173,7 +175,10 @@ public final class SimulationGameTest {
         try {
             assertTrue(helper, "a sandbox was made", sandbox != null);
             key = sandbox.dimension();
-            assertTrue(helper, "it is one of the server's levels", helper.getLevel().getServer().getLevel(key) == sandbox);
+            assertTrue(
+                    helper,
+                    "it is one of the server's levels",
+                    helper.getLevel().getServer().getLevel(key) == sandbox);
             assertTrue(helper, "the player is in it", player.level() == sandbox);
             assertTrue(helper, "at its start", near(player.position(), sandbox.start()));
             assertEq(helper, "watching", GameType.SPECTATOR, player.gameMode.getGameModeForPlayer());
@@ -183,12 +188,21 @@ public final class SimulationGameTest {
         }
         helper.startSequence()
                 // an entity is in view once its chunk's status has caught up with the load, a tick later
-                .thenWaitUntil(() -> assertEq(helper, "one prop placed", 1, placed(sandbox, StudioEntity.class).size()))
+                .thenWaitUntil(() -> assertEq(
+                        helper,
+                        "one prop placed",
+                        1,
+                        placed(sandbox, StudioEntity.class).size()))
                 .thenExecute(() -> {
                     try {
-                        assertEq(helper, "carrying the prefab", EMPTY,
+                        assertEq(
+                                helper,
+                                "carrying the prefab",
+                                EMPTY,
                                 placed(sandbox, StudioEntity.class).getFirst().prefabRef());
-                        assertTrue(helper, "a living body would be a studio_living",
+                        assertTrue(
+                                helper,
+                                "a living body would be a studio_living",
                                 placed(sandbox, StudioLivingEntity.class).isEmpty());
 
                         player.getInventory().clearContent();
@@ -201,14 +215,20 @@ public final class SimulationGameTest {
                         assertTrue(helper, "home", player.level() == home);
                         assertTrue(helper, "where they stood", near(player.position(), stood));
                         assertEq(helper, "facing as they did", 30f, player.getYRot(), 1e-3f);
-                        assertEq(helper, "their diamonds", 3, player.getInventory().getItem(0).getCount());
+                        assertEq(
+                                helper,
+                                "their diamonds",
+                                3,
+                                player.getInventory().getItem(0).getCount());
                         assertEq(helper, "their health", 7f, player.getHealth(), 1e-3f);
                         assertTrue(helper, "their effect", player.hasEffect(MobEffects.MOVEMENT_SPEED));
                         assertTrue(helper, "not the simulation's", !player.hasEffect(MobEffects.POISON));
                         assertEq(helper, "their tags", Set.of("before"), player.getTags());
                         assertEq(helper, "their game mode", mode, player.gameMode.getGameModeForPlayer());
                         assertTrue(helper, "no longer simulating", !Simulations.isSimulating(player));
-                        assertTrue(helper, "nothing left of it on them",
+                        assertTrue(
+                                helper,
+                                "nothing left of it on them",
                                 player.getExistingDataOrNull(ESAttachments.SIMULATION) == null);
                     } finally {
                         leave(helper, player);
@@ -216,7 +236,9 @@ public final class SimulationGameTest {
                 })
                 .thenWaitUntil(() -> assertGone(helper, key))
                 // ⚠️ a level dropped at runtime: a table kept per level that still held it would leak a world a run
-                .thenExecute(() -> assertTrue(helper, "and nothing of EntityStudio's holds on to it",
+                .thenExecute(() -> assertTrue(
+                        helper,
+                        "and nothing of EntityStudio's holds on to it",
                         ESLevelRuntime.existing(sandbox) == null))
                 .thenSucceed();
     }
@@ -228,12 +250,16 @@ public final class SimulationGameTest {
         ServerPlayer player = player(helper);
         SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_LIVING, SimulationStage.FLAT);
         helper.startSequence()
-                .thenWaitUntil(() -> assertEq(helper, "one living body", 1,
+                .thenWaitUntil(() -> assertEq(
+                        helper,
+                        "one living body",
+                        1,
                         placed(sandbox, StudioLivingEntity.class).size()))
                 .thenExecute(() -> {
                     try {
                         Entity body = placed(sandbox, StudioLivingEntity.class).getFirst();
-                        assertTrue(helper, "in front of the start", body.position().distanceTo(sandbox.start()) > 4);
+                        assertTrue(
+                                helper, "in front of the start", body.position().distanceTo(sandbox.start()) > 4);
                         assertEq(helper, "facing it", sandbox.startYaw() + 180f, body.getYRot(), 1e-3f);
                         Simulations.stop(player);
                     } finally {
@@ -265,9 +291,13 @@ public final class SimulationGameTest {
         SandboxLevel sandbox = Simulations.start(player, WALKER, SimulationMode.PLACE_LIVING, SimulationStage.FLAT);
         Vec3[] to = new Vec3[1];
         helper.startSequence()
-                .thenWaitUntil(() -> assertTrue(helper, "a living body its mover drives",
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "a living body its mover drives",
                         placed(sandbox, StudioLivingEntity.class).size() == 1
-                                && ESEntityRuntime.drivingMover(placed(sandbox, StudioLivingEntity.class).getFirst()) != null))
+                                && ESEntityRuntime.drivingMover(placed(sandbox, StudioLivingEntity.class)
+                                                .getFirst())
+                                        != null))
                 .thenExecute(() -> {
                     Entity body = placed(sandbox, StudioLivingEntity.class).getFirst();
                     to[0] = body.position().add(2, 0, 1);
@@ -280,7 +310,12 @@ public final class SimulationGameTest {
                         assertTrue(helper, "where it was put", body.position().distanceTo(to[0]) < 1e-3);
                         assertEq(helper, "facing so", 90f, Mth.wrapDegrees(body.getYRot()), 1e-3f);
                         assertEq(helper, "looking down so", 30f, body.getXRot(), 1e-3f);
-                        assertEq(helper, "its mover too", 30f, ESEntityRuntime.drivingMover(body).state().pitch, 1e-3f);
+                        assertEq(
+                                helper,
+                                "its mover too",
+                                30f,
+                                ESEntityRuntime.drivingMover(body).state().pitch,
+                                1e-3f);
                         Simulations.moveTo(body, to[0], 90f, -120f);
                         assertEq(helper, "no further up than straight up", -90f, body.getXRot(), 1e-3f);
                         Simulations.stop(player);
@@ -302,12 +337,15 @@ public final class SimulationGameTest {
         register();
         ServerPlayer player = player(helper);
         SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLAY, SimulationStage.FLAT);
-        EmbeddedChannel channel = (EmbeddedChannel) player.connection.getConnection().channel();
+        EmbeddedChannel channel =
+                (EmbeddedChannel) player.connection.getConnection().channel();
         Vec3[] to = new Vec3[1];
         helper.startSequence()
                 .thenExecute(() -> {
                     assertTrue(helper, "a sandbox was made", sandbox != null);
-                    assertTrue(helper, "vanilla moves them: what they wear has no controls",
+                    assertTrue(
+                            helper,
+                            "vanilla moves them: what they wear has no controls",
                             ESEntityRuntime.drivingMover(player) == null);
                     channel.outboundMessages().clear();
                     to[0] = player.position().add(3, 1, -2);
@@ -326,9 +364,12 @@ public final class SimulationGameTest {
                                 told = position;
                             }
                         }
-                        assertTrue(helper, "their client told where", told != null
-                                && near(new Vec3(told.getX(), told.getY(), told.getZ()), to[0])
-                                && told.getRelativeArguments().isEmpty());
+                        assertTrue(
+                                helper,
+                                "their client told where",
+                                told != null
+                                        && near(new Vec3(told.getX(), told.getY(), told.getZ()), to[0])
+                                        && told.getRelativeArguments().isEmpty());
                         Simulations.stop(player);
                     } finally {
                         leave(helper, player);
@@ -353,14 +394,18 @@ public final class SimulationGameTest {
         SandboxLevel sandbox = Simulations.start(player, PLAYED, SimulationMode.PLAY, SimulationStage.FLAT);
         Vec3[] to = new Vec3[1];
         helper.startSequence()
-                .thenWaitUntil(() -> assertTrue(helper, "their mover drives them",
-                        ESEntityRuntime.drivingMover(player) != null))
+                .thenWaitUntil(() ->
+                        assertTrue(helper, "their mover drives them", ESEntityRuntime.drivingMover(player) != null))
                 .thenExecute(() -> {
                     to[0] = player.position().add(-2, 0, 3);
                     Simulations.moveTo(player, to[0], 120f, 0f);
                     assertTrue(helper, "there at once", near(player.position(), to[0]));
-                    assertEq(helper, "facing so", 120f,
-                            Mth.wrapDegrees(ESEntityRuntime.drivingMover(player).state().yaw), 1e-3f);
+                    assertEq(
+                            helper,
+                            "facing so",
+                            120f,
+                            Mth.wrapDegrees(ESEntityRuntime.drivingMover(player).state().yaw),
+                            1e-3f);
                 })
                 .thenIdle(5)
                 .thenExecute(() -> {
@@ -384,7 +429,8 @@ public final class SimulationGameTest {
         SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
         try {
             assertTrue(helper, "a sandbox was made", sandbox != null);
-            // ⚠️ not kill(): moved into the sandbox, a mock player is changing dimension till its client says otherwise —
+            // ⚠️ not kill(): moved into the sandbox, a mock player is changing dimension till its client says otherwise
+            // —
             // invulnerable — and it never does
             player.setHealth(0f);
             assertTrue(helper, "dead", player.isDeadOrDying());
@@ -414,7 +460,9 @@ public final class SimulationGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> {
                     var props = placed(sandbox, StudioEntity.class);
-                    assertTrue(helper, "the prop's tree is built",
+                    assertTrue(
+                            helper,
+                            "the prop's tree is built",
                             !props.isEmpty() && props.getFirst().esInstance(ESMount.BODY) != null);
                     built[0] = props.getFirst().esInstance(ESMount.BODY);
                 })
@@ -478,11 +526,16 @@ public final class SimulationGameTest {
         SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLAY, SimulationStage.FLAT);
         try {
             assertEq(helper, "playing", GameType.SURVIVAL, player.gameMode.getGameModeForPlayer());
-            assertEq(helper, "wearing the prefab and nothing else",
+            assertEq(
+                    helper,
+                    "wearing the prefab and nothing else",
                     List.of(new ESMount(Simulations.MOUNT_ID, EMPTY, ESMountFlags.ADDITIVE)),
                     IESEntity.of(player).esMounts());
             Simulations.stop(player);
-            assertEq(helper, "the hat is back, alone", List.of(new ESMount("hat", EMPTY, ESMountFlags.ADDITIVE)),
+            assertEq(
+                    helper,
+                    "the hat is back, alone",
+                    List.of(new ESMount("hat", EMPTY, ESMountFlags.ADDITIVE)),
                     IESEntity.of(player).esMounts());
         } finally {
             leave(helper, player);
@@ -500,8 +553,8 @@ public final class SimulationGameTest {
         SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
         player.teleportTo(sandbox, 40, -60, 40, 0f, 0f);
         player.setHealth(0f);
-        player.connection.handleClientCommand(new ServerboundClientCommandPacket(
-                ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
+        player.connection.handleClientCommand(
+                new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
         ServerPlayer reborn = player.connection.player;
         try {
             assertTrue(helper, "a new player", reborn != player);
@@ -536,8 +589,11 @@ public final class SimulationGameTest {
             assertTrue(helper, "a new player", back != player);
             assertTrue(helper, "the one its connection serves", back.connection.player == back);
             // by identity: a respawned player keeps the entity id, and Entity.equals compares ids
-            assertTrue(helper, "the one the server lists, alone", server.getPlayerList().getPlayer(back.getUUID()) == back
-                    && server.getPlayerList().getPlayers().stream().noneMatch(listed -> listed == player));
+            assertTrue(
+                    helper,
+                    "the one the server lists, alone",
+                    server.getPlayerList().getPlayer(back.getUUID()) == back
+                            && server.getPlayerList().getPlayers().stream().noneMatch(listed -> listed == player));
             assertTrue(helper, "alive", back.isAlive());
             assertTrue(helper, "home, where they stood", back.level() == home && near(back.position(), stood));
             assertTrue(helper, "no longer simulating", !Simulations.isSimulating(back));
@@ -560,12 +616,27 @@ public final class SimulationGameTest {
             player.inventoryMenu.getCraftSlots().setItem(0, new ItemStack(Items.GOLD_NUGGET));
             player.containerMenu.setCarried(new ItemStack(Items.IRON_NUGGET));
             Simulations.stop(player);
-            assertEq(helper, "the apple from the grid came home", 1, player.getInventory().countItem(Items.APPLE));
-            assertEq(helper, "and the bread from the cursor", 1, player.getInventory().countItem(Items.BREAD));
-            assertEq(helper, "nothing from the sandbox's grid", 0, player.getInventory().countItem(Items.GOLD_NUGGET));
+            assertEq(
+                    helper,
+                    "the apple from the grid came home",
+                    1,
+                    player.getInventory().countItem(Items.APPLE));
+            assertEq(
+                    helper,
+                    "and the bread from the cursor",
+                    1,
+                    player.getInventory().countItem(Items.BREAD));
+            assertEq(
+                    helper,
+                    "nothing from the sandbox's grid",
+                    0,
+                    player.getInventory().countItem(Items.GOLD_NUGGET));
             assertEq(helper, "nor from its cursor", 0, player.getInventory().countItem(Items.IRON_NUGGET));
-            assertTrue(helper, "the grid and the cursor are empty", player.inventoryMenu.getCraftSlots().isEmpty()
-                    && player.containerMenu.getCarried().isEmpty());
+            assertTrue(
+                    helper,
+                    "the grid and the cursor are empty",
+                    player.inventoryMenu.getCraftSlots().isEmpty()
+                            && player.containerMenu.getCarried().isEmpty());
         } finally {
             leave(helper, player);
         }
@@ -592,7 +663,8 @@ public final class SimulationGameTest {
             assertTrue(helper, "nor may the player", !player.canUsePortal(false));
             // a thrown projectile says yes without asking Entity's canUsePortal: it is the process that is refused
             portal.entityInside(helper.getLevel(), helper.absolutePos(new BlockPos(3, 2, 3)), thrownOutside);
-            assertTrue(helper, "outside, a snowball in a portal starts through it", thrownOutside.portalProcess != null);
+            assertTrue(
+                    helper, "outside, a snowball in a portal starts through it", thrownOutside.portalProcess != null);
             portal.entityInside(sandbox, BlockPos.containing(sandbox.start()), thrownInside);
             assertTrue(helper, "inside, it does not", thrownInside.portalProcess == null);
             Simulations.stop(player);
@@ -626,9 +698,15 @@ public final class SimulationGameTest {
             assertEq(helper, "the sandbox's clock is set", 18000L, sandbox.getDayTime());
             assertEq(helper, "the world's is not", realTime, overworld.getDayTime());
             command(player, "weather thunder");
-            assertTrue(helper, "the sandbox storms", sandbox.getLevelData().isRaining()
-                    && sandbox.getLevelData().isThundering());
-            assertEq(helper, "the world's weather is untouched", realRain, overworld.getLevelData().isRaining());
+            assertTrue(
+                    helper,
+                    "the sandbox storms",
+                    sandbox.getLevelData().isRaining() && sandbox.getLevelData().isThundering());
+            assertEq(
+                    helper,
+                    "the world's weather is untouched",
+                    realRain,
+                    overworld.getLevelData().isRaining());
             command(outsider, "time add 1");
             assertEq(helper, "time moved outside leaves the sandbox's clock", 18000L, sandbox.getDayTime());
             assertEq(helper, "and moves the world's", realTime + 1, overworld.getDayTime());
@@ -653,12 +731,12 @@ public final class SimulationGameTest {
         Consumer<PlayerEvent.PlayerChangedDimensionEvent> follow = event -> {
             if (event.getEntity() == player && player.level() instanceof SandboxLevel into) {
                 tried[0] = true;
-                pet.changeDimension(new DimensionTransition(into, player.position(), Vec3.ZERO, 0f, 0f,
-                        DimensionTransition.DO_NOTHING));
+                pet.changeDimension(new DimensionTransition(
+                        into, player.position(), Vec3.ZERO, 0f, 0f, DimensionTransition.DO_NOTHING));
             }
         };
-        NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, PlayerEvent.PlayerChangedDimensionEvent.class,
-                follow);
+        NeoForge.EVENT_BUS.addListener(
+                EventPriority.NORMAL, false, PlayerEvent.PlayerChangedDimensionEvent.class, follow);
         SandboxLevel sandbox = null;
         try {
             sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
@@ -695,8 +773,8 @@ public final class SimulationGameTest {
         SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
         try {
             maxHealth.addPermanentModifier(new AttributeModifier(added, 10, AttributeModifier.Operation.ADD_VALUE));
-            speed.addTransientModifier(new AttributeModifier(linked, 0.5,
-                    AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+            speed.addTransientModifier(
+                    new AttributeModifier(linked, 0.5, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
             armor.setBaseValue(armorBase + 7);
             Simulations.stop(player);
             assertTrue(helper, "the permanent one added inside is gone", !maxHealth.hasModifier(added));
@@ -721,13 +799,13 @@ public final class SimulationGameTest {
         SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
         var pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(3, 2, 3));
         try {
-            Entity left = player.changeDimension(new DimensionTransition(home, Vec3.ZERO, Vec3.ZERO, 0f, 0f,
-                    DimensionTransition.DO_NOTHING));
+            Entity left = player.changeDimension(
+                    new DimensionTransition(home, Vec3.ZERO, Vec3.ZERO, 0f, 0f, DimensionTransition.DO_NOTHING));
             assertTrue(helper, "the player cannot walk out", left == null && player.level() == sandbox);
             command(player, "execute in " + home.dimension().location() + " run tp @s 0 100 0");
             assertTrue(helper, "nor be teleported out", player.level() == sandbox);
-            Entity went = pig.changeDimension(new DimensionTransition(sandbox, sandbox.start(), Vec3.ZERO, 0f, 0f,
-                    DimensionTransition.DO_NOTHING));
+            Entity went = pig.changeDimension(new DimensionTransition(
+                    sandbox, sandbox.start(), Vec3.ZERO, 0f, 0f, DimensionTransition.DO_NOTHING));
             assertTrue(helper, "a pig cannot walk in", went == null && pig.level() == helper.getLevel());
             command(stranger, "execute in " + sandbox.dimension().location() + " run tp @s 0 -60 0");
             assertTrue(helper, "nor another player be teleported in", stranger.level() == home);
@@ -754,19 +832,29 @@ public final class SimulationGameTest {
         helper.startSequence()
                 .thenExecute(() -> {
                     try {
-                        sandboxes[0] = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
+                        sandboxes[0] =
+                                Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
                         player.getInventory().clearContent();
-                        sandboxes[1] = Simulations.start(player, EMPTY, SimulationMode.PLACE_LIVING,
-                                SimulationStage.FLAT);
+                        sandboxes[1] =
+                                Simulations.start(player, EMPTY, SimulationMode.PLACE_LIVING, SimulationStage.FLAT);
                         assertTrue(helper, "a second sandbox", sandboxes[1] != null && sandboxes[1] != sandboxes[0]);
                         assertTrue(helper, "the player in it", player.level() == sandboxes[1]);
                         assertTrue(helper, "the first closing", sandboxes[0].isClosing());
-                        assertEq(helper, "the new mode running", SimulationMode.PLACE_LIVING,
+                        assertEq(
+                                helper,
+                                "the new mode running",
+                                SimulationMode.PLACE_LIVING,
                                 Simulations.snapshot(player).mode());
                         Simulations.stop(player);
-                        assertTrue(helper, "home, where they stood before the first",
+                        assertTrue(
+                                helper,
+                                "home, where they stood before the first",
                                 player.level() == home && near(player.position(), stood));
-                        assertEq(helper, "with what they had before it", 2, player.getInventory().getItem(0).getCount());
+                        assertEq(
+                                helper,
+                                "with what they had before it",
+                                2,
+                                player.getInventory().getItem(0).getCount());
                     } catch (RuntimeException e) {
                         leave(helper, player);
                         throw e;
@@ -778,9 +866,13 @@ public final class SimulationGameTest {
                 })
                 .thenExecute(() -> {
                     try {
-                        sandboxes[2] = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
+                        sandboxes[2] =
+                                Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
                         // NeoForge keeps a tick-time entry per dimension key for good
-                        assertEq(helper, "a free name is used again", sandboxes[0].dimension().location(),
+                        assertEq(
+                                helper,
+                                "a free name is used again",
+                                sandboxes[0].dimension().location(),
                                 sandboxes[2].dimension().location());
                         Simulations.stop(player);
                     } finally {
@@ -802,8 +894,10 @@ public final class SimulationGameTest {
         SandboxLevel second = Simulations.start(two, EMPTY, SimulationMode.PLAY, SimulationStage.FLAT);
         try {
             assertTrue(helper, "a sandbox each", first != second && one.level() == first && two.level() == second);
-            assertTrue(helper, "each its owner's", first.owner().equals(one.getUUID())
-                    && second.owner().equals(two.getUUID()));
+            assertTrue(
+                    helper,
+                    "each its owner's",
+                    first.owner().equals(one.getUUID()) && second.owner().equals(two.getUUID()));
             Simulations.stop(one);
             assertTrue(helper, "one stopping takes only them home", one.level() == home && two.level() == second);
             assertTrue(helper, "the other still simulating", Simulations.isSimulating(two) && !second.isClosing());
@@ -831,8 +925,10 @@ public final class SimulationGameTest {
         helper.setBlock(foot, bed.setValue(BedBlock.PART, BedPart.FOOT));
         helper.setBlock(head, bed.setValue(BedBlock.PART, BedPart.HEAD));
         player.startSleeping(helper.absolutePos(head));
-        assertTrue(helper, "asleep, the bed taken", player.isSleeping()
-                && helper.getBlockState(head).getValue(BedBlock.OCCUPIED));
+        assertTrue(
+                helper,
+                "asleep, the bed taken",
+                player.isSleeping() && helper.getBlockState(head).getValue(BedBlock.OCCUPIED));
         SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
         try {
             assertTrue(helper, "awake in the sandbox", player.level() == sandbox && !player.isSleeping());
@@ -857,30 +953,47 @@ public final class SimulationGameTest {
             assertTrue(helper, "a prefab the server cannot read is refused", !Simulations.isSimulating(player));
             command(player, "es sim start " + EMPTY + " place_living");
             SimulationSnapshot running = Simulations.snapshot(player);
-            assertTrue(helper, "a named mode is used", running != null && running.mode() == SimulationMode.PLACE_LIVING
-                    && player.level() instanceof SandboxLevel);
+            assertTrue(
+                    helper,
+                    "a named mode is used",
+                    running != null
+                            && running.mode() == SimulationMode.PLACE_LIVING
+                            && player.level() instanceof SandboxLevel);
             command(player, "es sim start " + EMPTY + " nonsense");
             assertTrue(helper, "an unknown mode changes nothing", Simulations.snapshot(player) == running);
             command(player, "es sim stop");
             assertTrue(helper, "stop takes them home", player.level() == home && !Simulations.isSimulating(player));
             command(player, "es sim start " + EMPTY);
-            assertEq(helper, "no mode: the recommended one", SimulationMode.PLACE_PROP,
+            assertEq(
+                    helper,
+                    "no mode: the recommended one",
+                    SimulationMode.PLACE_PROP,
                     Simulations.snapshot(player).mode());
-            assertEq(helper, "no stage: superflat", SimulationStage.FLAT, Simulations.snapshot(player).stage());
+            assertEq(
+                    helper,
+                    "no stage: superflat",
+                    SimulationStage.FLAT,
+                    Simulations.snapshot(player).stage());
             command(player, "es sim stop");
             assertTrue(helper, "home again", player.level() == home);
             command(player, "es sim start " + EMPTY + " place_prop nowhere");
             assertTrue(helper, "an unknown stage is refused", !Simulations.isSimulating(player));
             command(player, "es sim start " + EMPTY + " place_prop world");
-            assertTrue(helper, "a named stage is used", Simulations.snapshot(player) != null
-                    && Simulations.snapshot(player).stage() == SimulationStage.WORLD
-                    && player.level() instanceof SandboxLevel copy && copy.source() == home);
+            assertTrue(
+                    helper,
+                    "a named stage is used",
+                    Simulations.snapshot(player) != null
+                            && Simulations.snapshot(player).stage() == SimulationStage.WORLD
+                            && player.level() instanceof SandboxLevel copy
+                            && copy.source() == home);
             command(player, "es sim stop");
             assertTrue(helper, "and home from it", player.level() == home);
         } finally {
             leave(helper, player);
         }
-        helper.succeedWhen(() -> assertTrue(helper, "no sandbox of theirs is left",
+        helper.succeedWhen(() -> assertTrue(
+                helper,
+                "no sandbox of theirs is left",
                 Sandboxes.all(helper.getLevel().getServer()).stream()
                         .noneMatch(sandbox -> sandbox.owner().equals(player.getUUID()))));
     }
@@ -908,25 +1021,41 @@ public final class SimulationGameTest {
         MinecraftServer server = helper.getLevel().getServer();
         SandboxLevel sandbox;
         try {
-            assertTrue(helper, "a refused start says so",
+            assertTrue(
+                    helper,
+                    "a refused start says so",
                     Simulations.start(player, EMPTY, SimulationMode.PLAY, SimulationStage.FLAT) == null);
-            assertTrue(helper, "and changed nothing", player.level() == home && near(player.position(), stood)
-                    && player.gameMode.getGameModeForPlayer() == mode && !Simulations.isSimulating(player)
-                    && player.getInventory().getItem(0).getCount() == 3);
-            var made = Sandboxes.all(server).stream().filter(level -> level.owner().equals(player.getUUID())).toList();
-            assertTrue(helper, "and the sandbox it made is closing",
+            assertTrue(
+                    helper,
+                    "and changed nothing",
+                    player.level() == home
+                            && near(player.position(), stood)
+                            && player.gameMode.getGameModeForPlayer() == mode
+                            && !Simulations.isSimulating(player)
+                            && player.getInventory().getItem(0).getCount() == 3);
+            var made = Sandboxes.all(server).stream()
+                    .filter(level -> level.owner().equals(player.getUUID()))
+                    .toList();
+            assertTrue(
+                    helper,
+                    "and the sandbox it made is closing",
                     made.size() == 1 && made.getFirst().isClosing());
 
             refusing[0] = false;
             sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
             refusing[0] = true;
             ServerPlayer still = Simulations.stop(player);
-            assertTrue(helper, "a refused stop leaves them simulating where they are", still == player
-                    && player.level() == sandbox && Simulations.isSimulating(player) && !sandbox.isClosing());
+            assertTrue(
+                    helper,
+                    "a refused stop leaves them simulating where they are",
+                    still == player
+                            && player.level() == sandbox
+                            && Simulations.isSimulating(player)
+                            && !sandbox.isClosing());
 
             leave(helper, player);
-            assertTrue(helper, "a refused logout keeps the snapshot for the next login",
-                    Simulations.isSimulating(player));
+            assertTrue(
+                    helper, "a refused logout keeps the snapshot for the next login", Simulations.isSimulating(player));
             assertTrue(helper, "and closes the sandbox anyway", sandbox.isClosing());
         } finally {
             NeoForge.EVENT_BUS.unregister(wall);
@@ -937,8 +1066,11 @@ public final class SimulationGameTest {
         ResourceKey<Level> key = sandbox.dimension();
         helper.succeedWhen(() -> {
             assertGone(helper, key);
-            assertTrue(helper, "nothing of theirs left open", Sandboxes.all(server).stream()
-                    .noneMatch(level -> level.owner().equals(player.getUUID())));
+            assertTrue(
+                    helper,
+                    "nothing of theirs left open",
+                    Sandboxes.all(server).stream()
+                            .noneMatch(level -> level.owner().equals(player.getUUID())));
         });
     }
 
@@ -953,7 +1085,11 @@ public final class SimulationGameTest {
         player.getInventory().clearContent();
         leave(helper, player);
         assertTrue(helper, "home", player.level() == home);
-        assertEq(helper, "with their emeralds", 5, player.getInventory().getItem(0).getCount());
+        assertEq(
+                helper,
+                "with their emeralds",
+                5,
+                player.getInventory().getItem(0).getCount());
         assertTrue(helper, "no longer simulating", !Simulations.isSimulating(player));
         succeedWhenGone(helper, sandbox.dimension());
     }
@@ -970,22 +1106,37 @@ public final class SimulationGameTest {
             Vec3 stood = player.position();
             player.getInventory().setItem(0, new ItemStack(Items.GOLD_INGOT, 4));
             CompoundTag before = player.saveWithoutId(new CompoundTag());
-            ResourceKey<Level> gone = ResourceKey.create(Registries.DIMENSION,
-                    ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "sim/crashed"));
+            ResourceKey<Level> gone = ResourceKey.create(
+                    Registries.DIMENSION, ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "sim/crashed"));
             // and a game rule the simulation changed, saved with the world as it was changed
             CompoundTag serverWide = new CompoundTag();
             serverWide.putBoolean(ServerWideValues.gameRuleKey(GameRules.RULE_KEEPINVENTORY), keep);
             rules.getRule(GameRules.RULE_KEEPINVENTORY).set(!keep, player.server);
-            player.setData(ESAttachments.SIMULATION, new SimulationSnapshot(before, Map.of(),
-                    helper.getLevel().dimension(), stood, player.getYRot(), player.getXRot(), EMPTY,
-                    SimulationMode.PLACE_PROP, SimulationStage.FLAT, gone, serverWide));
+            player.setData(
+                    ESAttachments.SIMULATION,
+                    new SimulationSnapshot(
+                            before,
+                            Map.of(),
+                            helper.getLevel().dimension(),
+                            stood,
+                            player.getYRot(),
+                            player.getXRot(),
+                            EMPTY,
+                            SimulationMode.PLACE_PROP,
+                            SimulationStage.FLAT,
+                            gone,
+                            serverWide));
             player.getInventory().clearContent();
             player.teleportTo(helper.getLevel(), stood.x + 6, stood.y, stood.z + 6, 0f, 0f);
 
             NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedInEvent(player));
 
             assertTrue(helper, "where they stood before", near(player.position(), stood));
-            assertEq(helper, "with their gold", 4, player.getInventory().getItem(0).getCount());
+            assertEq(
+                    helper,
+                    "with their gold",
+                    4,
+                    player.getInventory().getItem(0).getCount());
             assertEq(helper, "the game rule as it was", keep, rules.getBoolean(GameRules.RULE_KEEPINVENTORY));
             assertTrue(helper, "and the snapshot used up", !Simulations.isSimulating(player));
         } finally {
@@ -1009,7 +1160,8 @@ public final class SimulationGameTest {
         Difficulty difficulty = server.getWorldData().getDifficulty();
         Difficulty other = difficulty == Difficulty.HARD ? Difficulty.EASY : Difficulty.HARD;
         // never peaceful, which clears every level's monsters
-        Difficulty third = difficulty != Difficulty.EASY && other != Difficulty.EASY ? Difficulty.EASY : Difficulty.NORMAL;
+        Difficulty third =
+                difficulty != Difficulty.EASY && other != Difficulty.EASY ? Difficulty.EASY : Difficulty.NORMAL;
         float rate = server.tickRateManager().tickrate();
         boolean keep = server.getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY);
         SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
@@ -1022,19 +1174,38 @@ public final class SimulationGameTest {
             SimulationTweaks.setGameRule(player, GameRules.RULE_KEEPINVENTORY, !keep);
             SimulationTweaks.setGameRule(player, GameRules.RULE_KEEPINVENTORY, keep);
             SimulationTweaks.setGameRule(player, GameRules.RULE_KEEPINVENTORY, !keep);
-            assertEq(helper, "the difficulty changed", other, server.getWorldData().getDifficulty());
-            assertEq(helper, "half the speed", rate / 2, server.tickRateManager().tickrate(), 1e-4f);
+            assertEq(
+                    helper,
+                    "the difficulty changed",
+                    other,
+                    server.getWorldData().getDifficulty());
+            assertEq(
+                    helper, "half the speed", rate / 2, server.tickRateManager().tickrate(), 1e-4f);
             assertEq(helper, "the rule changed", !keep, server.getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY));
-            assertEq(helper, "three kept", 3, Simulations.snapshot(player).serverWide().size());
+            assertEq(
+                    helper,
+                    "three kept",
+                    3,
+                    Simulations.snapshot(player).serverWide().size());
             Simulations.stop(player);
-            assertEq(helper, "the difficulty back", difficulty, server.getWorldData().getDifficulty());
+            assertEq(
+                    helper,
+                    "the difficulty back",
+                    difficulty,
+                    server.getWorldData().getDifficulty());
             assertEq(helper, "the speed back", rate, server.tickRateManager().tickrate(), 1e-4f);
-            assertEq(helper, "the rule back, as it was before the first change", keep,
+            assertEq(
+                    helper,
+                    "the rule back, as it was before the first change",
+                    keep,
                     server.getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY));
             // a click the server only gets to after the end: nothing would put it back
             SimulationTweaks.setDifficulty(player, other);
             SimulationTweaks.setSpeed(player, 0.5f);
-            assertEq(helper, "not simulating: the difficulty left alone", difficulty,
+            assertEq(
+                    helper,
+                    "not simulating: the difficulty left alone",
+                    difficulty,
                     server.getWorldData().getDifficulty());
             assertEq(helper, "and the speed", rate, server.tickRateManager().tickrate(), 1e-4f);
         } finally {
@@ -1064,10 +1235,18 @@ public final class SimulationGameTest {
         try {
             assertTrue(helper, "a sandbox was made", sandbox != null);
             SimulationTweaks.setDifficulty(player, other);
-            assertEq(helper, "the difficulty changed", other, server.getWorldData().getDifficulty());
+            assertEq(
+                    helper,
+                    "the difficulty changed",
+                    other,
+                    server.getWorldData().getDifficulty());
             leave(helper, player);
             left = true;
-            assertEq(helper, "back as they logged out", difficulty, server.getWorldData().getDifficulty());
+            assertEq(
+                    helper,
+                    "back as they logged out",
+                    difficulty,
+                    server.getWorldData().getDifficulty());
         } finally {
             server.setDifficulty(difficulty, true);
             if (!left) {
@@ -1092,17 +1271,23 @@ public final class SimulationGameTest {
         op(corpse);
         SandboxLevel sandbox = Simulations.start(corpse, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
         corpse.setHealth(0f);
-        corpse.connection.handleClientCommand(new ServerboundClientCommandPacket(
-                ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
+        corpse.connection.handleClientCommand(
+                new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
         ServerPlayer reborn = corpse.connection.player;
         try {
             assertTrue(helper, "a new player", reborn != corpse);
             assertTrue(helper, "theirs is the sandbox", Simulations.ownSandbox(reborn) == sandbox);
-            assertTrue(helper, "the corpse still has its snapshot and its level", Simulations.isSimulating(corpse)
-                    && corpse.level() == sandbox);
+            assertTrue(
+                    helper,
+                    "the corpse still has its snapshot and its level",
+                    Simulations.isSimulating(corpse) && corpse.level() == sandbox);
             assertTrue(helper, "but no sandbox of its own", Simulations.ownSandbox(corpse) == null);
             SimulationTweaks.setDifficulty(corpse, other);
-            assertEq(helper, "and changes nothing shared", difficulty, server.getWorldData().getDifficulty());
+            assertEq(
+                    helper,
+                    "and changes nothing shared",
+                    difficulty,
+                    server.getWorldData().getDifficulty());
             Simulations.stop(reborn);
         } finally {
             server.setDifficulty(difficulty, true);
@@ -1116,14 +1301,30 @@ public final class SimulationGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void whatTheServerSharesIsKeptThroughASave(GameTestHelper helper) {
-        SimulationSnapshot kept = SimulationSnapshot.NONE.keeping(ServerWideValues.DIFFICULTY, StringTag.valueOf("hard"));
+        SimulationSnapshot kept =
+                SimulationSnapshot.NONE.keeping(ServerWideValues.DIFFICULTY, StringTag.valueOf("hard"));
         Tag saved = SimulationSnapshot.CODEC.encodeStart(NbtOps.INSTANCE, kept).getOrThrow();
-        assertEq(helper, "read back", "hard", SimulationSnapshot.CODEC.parse(NbtOps.INSTANCE, saved).getOrThrow()
-                .serverWide().getString(ServerWideValues.DIFFICULTY));
-        Tag bare = SimulationSnapshot.CODEC.encodeStart(NbtOps.INSTANCE, SimulationSnapshot.NONE).getOrThrow();
+        assertEq(
+                helper,
+                "read back",
+                "hard",
+                SimulationSnapshot.CODEC
+                        .parse(NbtOps.INSTANCE, saved)
+                        .getOrThrow()
+                        .serverWide()
+                        .getString(ServerWideValues.DIFFICULTY));
+        Tag bare = SimulationSnapshot.CODEC
+                .encodeStart(NbtOps.INSTANCE, SimulationSnapshot.NONE)
+                .getOrThrow();
         assertTrue(helper, "no field for none", bare instanceof CompoundTag tag && !tag.contains("server_wide"));
-        assertTrue(helper, "and read back as none", SimulationSnapshot.CODEC.parse(NbtOps.INSTANCE, bare).getOrThrow()
-                .serverWide().isEmpty());
+        assertTrue(
+                helper,
+                "and read back as none",
+                SimulationSnapshot.CODEC
+                        .parse(NbtOps.INSTANCE, bare)
+                        .getOrThrow()
+                        .serverWide()
+                        .isEmpty());
         helper.succeed();
     }
 
@@ -1140,13 +1341,15 @@ public final class SimulationGameTest {
         try {
             assertTrue(helper, "a sandbox was made", sandbox != null);
             long night = Math.floorMod(time, 24000) < 12000 ? 18000 : 6000;
-            SimulationTweaks.Weather weather = raining ? SimulationTweaks.Weather.CLEAR : SimulationTweaks.Weather.THUNDER;
+            SimulationTweaks.Weather weather =
+                    raining ? SimulationTweaks.Weather.CLEAR : SimulationTweaks.Weather.THUNDER;
             SimulationTweaks.setTimeOfDay(sandbox, night);
             SimulationTweaks.setWeather(sandbox, weather);
             assertEq(helper, "the sandbox's time set", night, SimulationTweaks.timeOfDay(sandbox));
             assertEq(helper, "its weather", weather, SimulationTweaks.weather(sandbox));
             assertEq(helper, "the overworld's time as it was", time, overworld.getDayTime());
-            assertEq(helper, "and its weather", raining, overworld.getLevelData().isRaining());
+            assertEq(
+                    helper, "and its weather", raining, overworld.getLevelData().isRaining());
             Simulations.stop(player);
         } finally {
             leave(helper, player);
@@ -1192,12 +1395,24 @@ public final class SimulationGameTest {
         helper.startSequence()
                 .thenExecute(() -> {
                     try {
-                        assertTrue(helper, "in a copy of the world", sandbox != null && player.level() == sandbox
-                                && sandbox.source() == home && sandbox.dimensionType() == home.dimensionType());
-                        assertTrue(helper, "where they stood, looking as they did", near(player.position(), stood)
-                                && Math.abs(player.getYRot() - 30f) < 1e-3f && Math.abs(player.getXRot() - 10f) < 1e-3f);
+                        assertTrue(
+                                helper,
+                                "in a copy of the world",
+                                sandbox != null
+                                        && player.level() == sandbox
+                                        && sandbox.source() == home
+                                        && sandbox.dimensionType() == home.dimensionType());
+                        assertTrue(
+                                helper,
+                                "where they stood, looking as they did",
+                                near(player.position(), stood)
+                                        && Math.abs(player.getYRot() - 30f) < 1e-3f
+                                        && Math.abs(player.getXRot() - 10f) < 1e-3f);
                         assertEq(helper, "the world's clock", home.getDayTime(), sandbox.getDayTime());
-                        assertEq(helper, "a block placed this tick, before anything was saved", Blocks.DIAMOND_BLOCK,
+                        assertEq(
+                                helper,
+                                "a block placed this tick, before anything was saved",
+                                Blocks.DIAMOND_BLOCK,
                                 sandbox.getBlockState(marker).getBlock());
                     } catch (RuntimeException e) {
                         pig.discard();
@@ -1211,17 +1426,23 @@ public final class SimulationGameTest {
                 })
                 .thenExecute(() -> {
                     try {
-                        assertTrue(helper, "a copy where the pig is", copy[0] != pig
-                                && copy[0].position().distanceTo(pig.position()) < 1e-3);
+                        assertTrue(
+                                helper,
+                                "a copy where the pig is",
+                                copy[0] != pig && copy[0].position().distanceTo(pig.position()) < 1e-3);
                         sandbox.setBlockAndUpdate(marker, Blocks.AIR.defaultBlockState());
                         copy[0].discard();
                         // its chunk's entities read again: the copy's own record, not the world's pig. ⚠️ Not joined:
                         // they are read into entities on the server thread
                         sandbox.save(null, false, false);
-                        reread.add(((PersistentEntitySectionManagerAccessor) ((ServerLevelEntitiesAccessor) (Object)
-                                sandbox).entitystudio$entityManager()).entitystudio$permanentStorage()
+                        reread.add(((PersistentEntitySectionManagerAccessor)
+                                        ((ServerLevelEntitiesAccessor) (Object) sandbox).entitystudio$entityManager())
+                                .entitystudio$permanentStorage()
                                 .loadEntities(new ChunkPos(pig.blockPosition())));
-                        assertEq(helper, "the world keeps its block", Blocks.DIAMOND_BLOCK,
+                        assertEq(
+                                helper,
+                                "the world keeps its block",
+                                Blocks.DIAMOND_BLOCK,
                                 home.getBlockState(marker).getBlock());
                         assertTrue(helper, "and its pig", pig.isAlive() && pig.level() == home);
                     } catch (RuntimeException e) {
@@ -1232,12 +1453,20 @@ public final class SimulationGameTest {
                 })
                 // ⚠️ an assertion above fails the test but not the sequence, whose next step runs in the same tick: an
                 // empty list here would crash the whole server rather than report it
-                .thenWaitUntil(() -> assertTrue(helper, "read again", !reread.isEmpty() && reread.getFirst().isDone()))
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "read again",
+                        !reread.isEmpty() && reread.getFirst().isDone()))
                 .thenExecute(() -> {
                     try {
-                        assertTrue(helper, "a copy gone stays gone", reread.getFirst().join().getEntities()
-                                .noneMatch(entity -> entity instanceof Entity loaded
-                                        && loaded.getUUID().equals(pig.getUUID())));
+                        assertTrue(
+                                helper,
+                                "a copy gone stays gone",
+                                reread.getFirst()
+                                        .join()
+                                        .getEntities()
+                                        .noneMatch(entity -> entity instanceof Entity loaded
+                                                && loaded.getUUID().equals(pig.getUUID())));
                         Simulations.stop(player);
                         assertTrue(helper, "home", player.level() == home && near(player.position(), stood));
                     } finally {
@@ -1261,19 +1490,35 @@ public final class SimulationGameTest {
         ServerPlayer player = player(helper);
         ServerLevel home = player.serverLevel();
         ChunkPos far = new ChunkPos(player.chunkPosition().x + 40, player.chunkPosition().z);
-        BlockPos gold = far.getMiddleBlockPosition(helper.absolutePos(BlockPos.ZERO).getY());
+        BlockPos gold =
+                far.getMiddleBlockPosition(helper.absolutePos(BlockPos.ZERO).getY());
         home.setBlockAndUpdate(gold, Blocks.GOLD_BLOCK.defaultBlockState());
         SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.WORLD);
         try {
             ChunkMap own = sandbox.getChunkSource().chunkMap;
-            assertTrue(helper, "not in the copy's own storage", own.read(far).join().isEmpty());
-            assertTrue(helper, "but read from the world's",
+            assertTrue(
+                    helper,
+                    "not in the copy's own storage",
+                    own.read(far).join().isEmpty());
+            assertTrue(
+                    helper,
+                    "but read from the world's",
                     ((ChunkMapAccessor) own).entitystudio$readChunk(far).join().isPresent());
-            assertEq(helper, "with the world's gold in it", Blocks.GOLD_BLOCK, sandbox.getBlockState(gold).getBlock());
+            assertEq(
+                    helper,
+                    "with the world's gold in it",
+                    Blocks.GOLD_BLOCK,
+                    sandbox.getBlockState(gold).getBlock());
             sandbox.setBlockAndUpdate(gold, Blocks.AIR.defaultBlockState());
             sandbox.save(null, true, false);
-            assertTrue(helper, "changed and saved, the copy has its own", own.read(far).join().isPresent());
-            assertEq(helper, "and the world's gold is where it was", Blocks.GOLD_BLOCK,
+            assertTrue(
+                    helper,
+                    "changed and saved, the copy has its own",
+                    own.read(far).join().isPresent());
+            assertEq(
+                    helper,
+                    "and the world's gold is where it was",
+                    Blocks.GOLD_BLOCK,
                     home.getBlockState(gold).getBlock());
             Simulations.stop(player);
         } finally {
@@ -1293,19 +1538,29 @@ public final class SimulationGameTest {
         player.teleportTo(helper.getLevel(), hovering.x, hovering.y, hovering.z, 30f, 10f);
         SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.WORLD);
         player.setHealth(0f);
-        player.connection.handleClientCommand(new ServerboundClientCommandPacket(
-                ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
+        player.connection.handleClientCommand(
+                new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
         ServerPlayer reborn = player.connection.player;
         try {
             BlockPos feet = reborn.blockPosition();
             assertTrue(helper, "in the copy", reborn.level() == sandbox);
-            assertTrue(helper, "under the start: " + reborn.position(), feet.getX() == BlockPos.containing(hovering).getX()
-                    && feet.getZ() == BlockPos.containing(hovering).getZ() && reborn.getY() < hovering.y - 1);
-            assertTrue(helper, "standing on its floor", !sandbox.getBlockState(feet.below())
-                    .getCollisionShape(sandbox, feet.below()).isEmpty());
+            assertTrue(
+                    helper,
+                    "under the start: " + reborn.position(),
+                    feet.getX() == BlockPos.containing(hovering).getX()
+                            && feet.getZ() == BlockPos.containing(hovering).getZ()
+                            && reborn.getY() < hovering.y - 1);
+            assertTrue(
+                    helper,
+                    "standing on its floor",
+                    !sandbox.getBlockState(feet.below())
+                            .getCollisionShape(sandbox, feet.below())
+                            .isEmpty());
             Simulations.stop(reborn);
-            assertTrue(helper, "home, where they hovered", reborn.level() == helper.getLevel()
-                    && near(reborn.position(), hovering));
+            assertTrue(
+                    helper,
+                    "home, where they hovered",
+                    reborn.level() == helper.getLevel() && near(reborn.position(), hovering));
         } finally {
             leave(helper, reborn);
         }
@@ -1322,24 +1577,37 @@ public final class SimulationGameTest {
         register();
         ServerPlayer player = player(helper);
         ServerLevel home = player.serverLevel();
-        Vec3 ahead = player.position().add(Vec3.directionFromRotation(0f, player.getYRot()).scale(5));
+        Vec3 ahead = player.position()
+                .add(Vec3.directionFromRotation(0f, player.getYRot()).scale(5));
         BlockPos wall = BlockPos.containing(ahead);
         home.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
         home.setBlockAndUpdate(wall.above(), Blocks.STONE.defaultBlockState());
         SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_LIVING, SimulationStage.WORLD);
         helper.startSequence()
-                .thenWaitUntil(() -> assertEq(helper, "one living body", 1,
+                .thenWaitUntil(() -> assertEq(
+                        helper,
+                        "one living body",
+                        1,
                         placed(sandbox, StudioLivingEntity.class).size()))
                 .thenExecute(() -> {
                     try {
                         Entity body = placed(sandbox, StudioLivingEntity.class).getFirst();
                         Vec3 flat = new Vec3(body.getX() - sandbox.start().x, 0, body.getZ() - sandbox.start().z);
-                        assertTrue(helper, "in front of the player: " + flat, flat.length() > 4 && flat.length() < 6
-                                && flat.normalize().dot(Vec3.directionFromRotation(0f, sandbox.startYaw())) > 0.9);
+                        assertTrue(
+                                helper,
+                                "in front of the player: " + flat,
+                                flat.length() > 4
+                                        && flat.length() < 6
+                                        && flat.normalize().dot(Vec3.directionFromRotation(0f, sandbox.startYaw()))
+                                                > 0.9);
                         assertEq(helper, "up out of the wall, onto it", wall.above(2), body.blockPosition());
                         BlockPos feet = body.blockPosition();
-                        assertTrue(helper, "not inside anything", sandbox.getBlockState(feet)
-                                .getCollisionShape(sandbox, feet).isEmpty());
+                        assertTrue(
+                                helper,
+                                "not inside anything",
+                                sandbox.getBlockState(feet)
+                                        .getCollisionShape(sandbox, feet)
+                                        .isEmpty());
                         Simulations.stop(player);
                     } finally {
                         home.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
@@ -1362,12 +1630,23 @@ public final class SimulationGameTest {
             assertEq(helper, "noon", 6000L, sandbox.getDayTime());
             sandbox.setDayTime(18000);
             assertEq(helper, "its clock moved", 18000L, sandbox.getDayTime());
-            assertEq(helper, "the world's did not", overworldTime, server.overworld().getDayTime());
+            assertEq(
+                    helper,
+                    "the world's did not",
+                    overworldTime,
+                    server.overworld().getDayTime());
             assertTrue(helper, "a flat sky", sandbox.isFlat());
             BlockPos start = BlockPos.containing(sandbox.start());
-            assertEq(helper, "standing on grass", Blocks.GRASS_BLOCK, sandbox.getBlockState(start.below()).getBlock());
+            assertEq(
+                    helper,
+                    "standing on grass",
+                    Blocks.GRASS_BLOCK,
+                    sandbox.getBlockState(start.below()).getBlock());
             assertTrue(helper, "with air above", sandbox.getBlockState(start).isAir());
-            assertEq(helper, "bedrock under it all", Blocks.BEDROCK,
+            assertEq(
+                    helper,
+                    "bedrock under it all",
+                    Blocks.BEDROCK,
                     sandbox.getBlockState(start.below(4)).getBlock());
         } finally {
             Sandboxes.close(sandbox);
@@ -1379,12 +1658,19 @@ public final class SimulationGameTest {
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
     public static void theRecommendationReadsTheComponents(GameTestHelper helper) {
-        assertEq(helper, "nothing on it: a prop", SimulationMode.PLACE_PROP, SimulationMode.recommend(new ESObject("x")));
+        assertEq(
+                helper,
+                "nothing on it: a prop",
+                SimulationMode.PLACE_PROP,
+                SimulationMode.recommend(new ESObject("x")));
         ESObject controls = new ESObject("controls");
         ESObject child = new ESObject("child");
         child.addComponent(new PlayerInputComponent());
         controls.addChild(child);
-        assertEq(helper, "someone's controls, anywhere in it: worn", SimulationMode.PLAY,
+        assertEq(
+                helper,
+                "someone's controls, anywhere in it: worn",
+                SimulationMode.PLAY,
                 SimulationMode.recommend(controls));
         ESObject brain = new ESObject("brain");
         brain.addComponent(new AIControllerComponent());

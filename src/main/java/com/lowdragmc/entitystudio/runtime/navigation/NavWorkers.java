@@ -7,14 +7,13 @@ import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
 import com.lowdragmc.entitystudio.core.navigation.NavRegionHierarchy;
 import com.lowdragmc.entitystudio.core.navigation.NavSectionBuilder;
 import com.lowdragmc.entitystudio.core.navigation.NavVolumeSearch;
-import net.neoforged.fml.loading.FMLEnvironment;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.concurrent.PriorityBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import net.neoforged.fml.loading.FMLEnvironment;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The threads navigation work runs on</b> (doc 50 §4.3).
@@ -46,10 +45,12 @@ public final class NavWorkers {
 
     @Nullable
     private static ThreadPoolExecutor pool;
+
     private static int poolThreads = -1;
     private static final AtomicLong SEQUENCE = new AtomicLong();
     /** Tasks handed out and not run yet ({@link #awaitIdle}); {@link #IDLE} is told when they come to none. */
     private static final AtomicInteger OUTSTANDING = new AtomicInteger();
+
     private static final Object IDLE = new Object();
 
     private static final ThreadLocal<NavSectionBuilder> BUILDERS = ThreadLocal.withInitial(NavSectionBuilder::new);
@@ -69,13 +70,13 @@ public final class NavWorkers {
         }
         return pathfinder;
     });
+
     private static final ThreadLocal<NavPathSmoother> SMOOTHERS = ThreadLocal.withInitial(NavPathSmoother::new);
     private static final ThreadLocal<NavVolumeSearch> VOLUME_SEARCHES = ThreadLocal.withInitial(NavVolumeSearch::new);
     private static final ThreadLocal<NavRegionHierarchy.Scratch> HIERARCHY_SCRATCH =
             ThreadLocal.withInitial(NavRegionHierarchy.Scratch::new);
 
-    private NavWorkers() {
-    }
+    private NavWorkers() {}
 
     /**
      * How many threads there are; 0 when work runs on the server thread. Picked, a dedicated server takes
@@ -140,12 +141,14 @@ public final class NavWorkers {
         }
         if (pool == null) {
             AtomicInteger count = new AtomicInteger();
-            pool = new ThreadPoolExecutor(threads, threads, 30, TimeUnit.SECONDS, new PriorityBlockingQueue<>(),
-                    runnable -> {
-                        Thread thread = new Thread(() -> {
-                            ON_WORKER.set(true);
-                            runnable.run();
-                        }, "EntityStudio Navigation #" + count.incrementAndGet());
+            pool = new ThreadPoolExecutor(
+                    threads, threads, 30, TimeUnit.SECONDS, new PriorityBlockingQueue<>(), runnable -> {
+                        Thread thread = new Thread(
+                                () -> {
+                                    ON_WORKER.set(true);
+                                    runnable.run();
+                                },
+                                "EntityStudio Navigation #" + count.incrementAndGet());
                         thread.setDaemon(true);
                         thread.setPriority(Thread.NORM_PRIORITY - 1);
                         return thread;
@@ -212,7 +215,8 @@ public final class NavWorkers {
         }
     }
 
-    private record Prioritized(long priority, long sequence, Runnable task) implements Runnable, Comparable<Prioritized> {
+    private record Prioritized(long priority, long sequence, Runnable task)
+            implements Runnable, Comparable<Prioritized> {
 
         @Override
         public void run() {

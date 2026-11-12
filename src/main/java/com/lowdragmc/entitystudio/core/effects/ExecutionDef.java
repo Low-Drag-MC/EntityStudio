@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -18,9 +17,11 @@ import java.util.List;
  * @param scopedModifiers    numbers folded in for this calculation only — see {@link ScopedModifier}
  * @param conditionalEffects effects applied to the same target when the execution succeeds
  */
-public record ExecutionDef(String calculation, GameplayTagContainer passedInTags,
-                           List<ScopedModifier> scopedModifiers,
-                           List<ConditionalEffect> conditionalEffects) {
+public record ExecutionDef(
+        String calculation,
+        GameplayTagContainer passedInTags,
+        List<ScopedModifier> scopedModifiers,
+        List<ConditionalEffect> conditionalEffects) {
 
     public ExecutionDef {
         calculation = calculation == null ? "" : calculation;
@@ -44,7 +45,6 @@ public record ExecutionDef(String calculation, GameplayTagContainer passedInTags
     }
 
     private static <T> List<T> copyOf(List<T> rows) {
-        return rows == null || rows.isEmpty() ? List.of()
-                : Collections.unmodifiableList(new ArrayList<>(rows));
+        return rows == null || rows.isEmpty() ? List.of() : Collections.unmodifiableList(new ArrayList<>(rows));
     }
 }

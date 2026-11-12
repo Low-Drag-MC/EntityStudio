@@ -13,8 +13,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  */
 public final class StateTreeGameplayTagConditions {
 
-    private StateTreeGameplayTagConditions() {
-    }
+    private StateTreeGameplayTagConditions() {}
 
     /** Unreal's {@code EGameplayContainerMatchType}. */
     public enum ContainerMatchType {
@@ -26,6 +25,7 @@ public final class StateTreeGameplayTagConditions {
     public static class MatchesTag extends StateTreeConditionBase {
         @Configurable(name = "es.state_tree.property.exact_match", tips = "es.state_tree.property.exact_match.tips")
         public boolean exactMatch;
+
         @Configurable(name = "es.state_tree.property.invert")
         public boolean invert;
 
@@ -33,6 +33,7 @@ public final class StateTreeGameplayTagConditions {
             @Configurable(name = "es.state_tree.property.left")
             @StateTreeProperty(StateTreeProperty.Usage.INPUT)
             public GameplayTag left = GameplayTag.NONE;
+
             @Configurable(name = "es.state_tree.property.right")
             public GameplayTag right = GameplayTag.NONE;
         }
@@ -47,8 +48,10 @@ public final class StateTreeGameplayTagConditions {
             Data data = context.getInstanceData(this, Data.class);
             if (context.isTracing()) {
                 // Unreal's trace text (StateTreeGameplayTagConditions.cpp:28-32)
-                context.setNodeCustomTraceText(true, StateTreeCommonConditions.notText(invert) + "'" + tagText(data.left)
-                        + "' matches '" + exactText(exactMatch) + tagText(data.right) + "'");
+                context.setNodeCustomTraceText(
+                        true,
+                        StateTreeCommonConditions.notText(invert) + "'" + tagText(data.left) + "' matches '"
+                                + exactText(exactMatch) + tagText(data.right) + "'");
             }
             boolean matches = exactMatch ? data.left.matchesExact(data.right) : data.left.matches(data.right);
             return matches ^ invert;
@@ -58,8 +61,11 @@ public final class StateTreeGameplayTagConditions {
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             Data data = context.instanceData() instanceof Data d ? d : new Data();
-            return sentence(invert, StateTreeDescriptions.boundOr(context, "left", () -> StateTreeDescriptions.tag(data.left)),
-                    StateTreeText.translatable("es.state_tree.desc.matches"), exactMatch,
+            return sentence(
+                    invert,
+                    StateTreeDescriptions.boundOr(context, "left", () -> StateTreeDescriptions.tag(data.left)),
+                    StateTreeText.translatable("es.state_tree.desc.matches"),
+                    exactMatch,
                     StateTreeDescriptions.boundOr(context, "right", () -> StateTreeDescriptions.tag(data.right)));
         }
 
@@ -103,10 +109,16 @@ public final class StateTreeGameplayTagConditions {
     }
 
     /** {@code [Not] left verb [exactly] right}, the verb subdued — every tag condition's description. */
-    static StateTreeText sentence(boolean invert, StateTreeText left, StateTreeText verb, boolean exact,
-                                  StateTreeText right) {
-        return StateTreeText.join(StateTreeDescriptions.invert(invert), left, StateTreeText.literal(" "), verb.subdued(),
-                StateTreeText.literal(" "), StateTreeDescriptions.exactly(exact), right);
+    static StateTreeText sentence(
+            boolean invert, StateTreeText left, StateTreeText verb, boolean exact, StateTreeText right) {
+        return StateTreeText.join(
+                StateTreeDescriptions.invert(invert),
+                left,
+                StateTreeText.literal(" "),
+                verb.subdued(),
+                StateTreeText.literal(" "),
+                StateTreeDescriptions.exactly(exact),
+                right);
     }
 
     /**
@@ -116,12 +128,14 @@ public final class StateTreeGameplayTagConditions {
     public static class HasTag extends StateTreeConditionBase {
         @Configurable(name = "es.state_tree.property.exact_match", tips = "es.state_tree.property.exact_match.tips")
         public boolean exactMatch;
+
         @Configurable(name = "es.state_tree.property.invert")
         public boolean invert;
 
         public static class Data {
             @Configurable(name = "es.state_tree.property.tag_container")
             public GameplayTagContainer tagContainer = new GameplayTagContainer();
+
             @Configurable(name = "es.state_tree.property.tag")
             public GameplayTag tag = GameplayTag.NONE;
         }
@@ -136,9 +150,12 @@ public final class StateTreeGameplayTagConditions {
             Data data = context.getInstanceData(this, Data.class);
             if (context.isTracing()) {
                 // Unreal's trace text (StateTreeGameplayTagConditions.cpp:79-83)
-                context.setNodeCustomTraceText(true, StateTreeCommonConditions.notText(invert) + "'"
-                        + containerText(data.tagContainer) + "' contains '" + exactText(exactMatch) + tagText(data.tag)
-                        + "'");
+                context.setNodeCustomTraceText(
+                        true,
+                        StateTreeCommonConditions.notText(invert) + "'"
+                                + containerText(data.tagContainer) + "' contains '" + exactText(exactMatch)
+                                + tagText(data.tag)
+                                + "'");
             }
             boolean has = exactMatch ? data.tagContainer.hasTagExact(data.tag) : data.tagContainer.hasTag(data.tag);
             return has ^ invert;
@@ -148,9 +165,12 @@ public final class StateTreeGameplayTagConditions {
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             Data data = context.instanceData() instanceof Data d ? d : new Data();
-            return sentence(invert, StateTreeDescriptions.boundOr(context, "tagContainer",
-                            () -> StateTreeDescriptions.tagContainer(data.tagContainer, 60)),
-                    StateTreeText.translatable("es.state_tree.desc.contains"), exactMatch,
+            return sentence(
+                    invert,
+                    StateTreeDescriptions.boundOr(
+                            context, "tagContainer", () -> StateTreeDescriptions.tagContainer(data.tagContainer, 60)),
+                    StateTreeText.translatable("es.state_tree.desc.contains"),
+                    exactMatch,
                     StateTreeDescriptions.boundOr(context, "tag", () -> StateTreeDescriptions.tag(data.tag)));
         }
 
@@ -167,8 +187,10 @@ public final class StateTreeGameplayTagConditions {
     public static class HasTags extends StateTreeConditionBase {
         @Configurable(name = "es.state_tree.property.match_type")
         public ContainerMatchType matchType = ContainerMatchType.ANY;
+
         @Configurable(name = "es.state_tree.property.exact_match", tips = "es.state_tree.property.exact_match.tips")
         public boolean exactMatch;
+
         @Configurable(name = "es.state_tree.property.invert")
         public boolean invert;
 
@@ -176,6 +198,7 @@ public final class StateTreeGameplayTagConditions {
             @Configurable(name = "es.state_tree.property.tag_container")
             @StateTreeProperty(StateTreeProperty.Usage.INPUT)
             public GameplayTagContainer tagContainer = new GameplayTagContainer();
+
             @Configurable(name = "es.state_tree.property.other_container")
             public GameplayTagContainer otherContainer = new GameplayTagContainer();
         }
@@ -188,18 +211,28 @@ public final class StateTreeGameplayTagConditions {
         @Override
         public boolean testCondition(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
-            boolean result = switch (matchType) {
-                case ANY -> exactMatch ? data.tagContainer.hasAnyExact(data.otherContainer)
-                        : data.tagContainer.hasAny(data.otherContainer);
-                case ALL -> exactMatch ? data.tagContainer.hasAllExact(data.otherContainer)
-                        : data.tagContainer.hasAll(data.otherContainer);
-            };
+            boolean result =
+                    switch (matchType) {
+                        case ANY ->
+                            exactMatch
+                                    ? data.tagContainer.hasAnyExact(data.otherContainer)
+                                    : data.tagContainer.hasAny(data.otherContainer);
+                        case ALL ->
+                            exactMatch
+                                    ? data.tagContainer.hasAllExact(data.otherContainer)
+                                    : data.tagContainer.hasAll(data.otherContainer);
+                    };
             if (context.isTracing()) {
                 // Unreal's trace text (StateTreeGameplayTagConditions.cpp:142-147): the match type as its value's name
-                context.setNodeCustomTraceText(true, StateTreeCommonConditions.notText(invert) + "'"
-                        + containerText(data.tagContainer) + "' contains '" + (matchType == ContainerMatchType.ANY
-                        ? "EGameplayContainerMatchType::Any" : "EGameplayContainerMatchType::All") + " "
-                        + exactText(exactMatch) + containerText(data.otherContainer) + "'");
+                context.setNodeCustomTraceText(
+                        true,
+                        StateTreeCommonConditions.notText(invert) + "'"
+                                + containerText(data.tagContainer) + "' contains '"
+                                + (matchType == ContainerMatchType.ANY
+                                        ? "EGameplayContainerMatchType::Any"
+                                        : "EGameplayContainerMatchType::All")
+                                + " "
+                                + exactText(exactMatch) + containerText(data.otherContainer) + "'");
             }
             return result ^ invert;
         }
@@ -211,12 +244,17 @@ public final class StateTreeGameplayTagConditions {
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             Data data = context.instanceData() instanceof Data d ? d : new Data();
-            StateTreeText anyOrAll = StateTreeText.translatable(matchType == ContainerMatchType.ANY
-                    ? "es.state_tree.desc.any" : "es.state_tree.desc.all");
-            return sentence(invert, StateTreeDescriptions.boundOr(context, "tagContainer",
-                            () -> StateTreeDescriptions.tagContainer(data.tagContainer, 60)),
-                    StateTreeText.translatable("es.state_tree.desc.contains_match", anyOrAll), exactMatch,
-                    StateTreeDescriptions.boundOr(context, "otherContainer",
+            StateTreeText anyOrAll = StateTreeText.translatable(
+                    matchType == ContainerMatchType.ANY ? "es.state_tree.desc.any" : "es.state_tree.desc.all");
+            return sentence(
+                    invert,
+                    StateTreeDescriptions.boundOr(
+                            context, "tagContainer", () -> StateTreeDescriptions.tagContainer(data.tagContainer, 60)),
+                    StateTreeText.translatable("es.state_tree.desc.contains_match", anyOrAll),
+                    exactMatch,
+                    StateTreeDescriptions.boundOr(
+                            context,
+                            "otherContainer",
                             () -> StateTreeDescriptions.tagContainer(data.otherContainer, 60)));
         }
 
@@ -233,6 +271,7 @@ public final class StateTreeGameplayTagConditions {
     public static class MatchesQuery extends StateTreeConditionBase {
         @Configurable(name = "es.state_tree.property.tag_query")
         public GameplayTagQuery tagQuery = GameplayTagQuery.EMPTY;
+
         @Configurable(name = "es.state_tree.property.invert")
         public boolean invert;
 
@@ -253,9 +292,11 @@ public final class StateTreeGameplayTagConditions {
             if (context.isTracing()) {
                 // Unreal's trace text (StateTreeGameplayTagConditions.cpp:195-198)
                 String query = tagQuery.isEmpty() ? "Empty" : tagQuery.toString();
-                context.setNodeCustomTraceText(true, StateTreeCommonConditions.notText(invert) + "'"
-                        + containerText(data.tagContainer) + "' matches " + (query.length() > 120
-                        ? query.substring(0, 120) + "..." : query));
+                context.setNodeCustomTraceText(
+                        true,
+                        StateTreeCommonConditions.notText(invert) + "'"
+                                + containerText(data.tagContainer) + "' matches "
+                                + (query.length() > 120 ? query.substring(0, 120) + "..." : query));
             }
             return tagQuery.matches(data.tagContainer) ^ invert;
         }
@@ -264,9 +305,12 @@ public final class StateTreeGameplayTagConditions {
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             Data data = context.instanceData() instanceof Data d ? d : new Data();
-            return sentence(invert, StateTreeDescriptions.boundOr(context, "tagContainer",
-                            () -> StateTreeDescriptions.tagContainer(data.tagContainer, 60)),
-                    StateTreeText.translatable("es.state_tree.desc.matches"), false,
+            return sentence(
+                    invert,
+                    StateTreeDescriptions.boundOr(
+                            context, "tagContainer", () -> StateTreeDescriptions.tagContainer(data.tagContainer, 60)),
+                    StateTreeText.translatable("es.state_tree.desc.matches"),
+                    false,
                     StateTreeDescriptions.tagQuery(tagQuery));
         }
 

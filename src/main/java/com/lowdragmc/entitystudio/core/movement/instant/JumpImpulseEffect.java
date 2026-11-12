@@ -58,8 +58,7 @@ public final class JumpImpulseEffect extends InstantMoveEffect {
     @ScriptProperty(kind = "movement_mode")
     public String airMode = "";
 
-    public JumpImpulseEffect() {
-    }
+    public JumpImpulseEffect() {}
 
     public static JumpImpulseEffect of(float upwardsSpeed) {
         JumpImpulseEffect effect = new JumpImpulseEffect();
@@ -82,14 +81,15 @@ public final class JumpImpulseEffect extends InstantMoveEffect {
     public boolean apply(MoveState state, Context context) {
         // ⚠️ The mode FIRST, as Unreal writes it first: the velocity below means nothing to a
         // walking mode, which zeroes it on the same tick before anything moves.
-        String mode = !airMode.isEmpty() ? airMode
+        String mode = !airMode.isEmpty()
+                ? airMode
                 : context != null ? context.settings().airMode() : MovementModes.FALLING;
         // ⚠️ Only a mode the body has — what Unreal's state machine checks before it takes one
         // (MovementModeStateMachine.cpp:166-173). Written blind, a body without it was in no mode at
         // all, and the solver skips every tick of that: a jump that froze the body where it stood.
         if (context == null || context.hasMode(mode)) {
             state.modeId = mode;
-            state.modeRequested = true;   // see MoveState.modeRequested
+            state.modeRequested = true; // see MoveState.modeRequested
         }
         // ⭐ Up is the body's (doc 43) — Unreal's `v - v.ProjectOnToNormal(Up) + Up * UpwardsSpeed`
         // (BasicInstantMovementEffects.cpp:218-261). With the world's up, that is setting y.

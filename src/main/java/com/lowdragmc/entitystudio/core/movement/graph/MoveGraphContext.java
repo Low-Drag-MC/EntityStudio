@@ -5,20 +5,19 @@ import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlocks;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.joml.Vector3f;
 
 /**
  * <b>The movement frame, as a block of floats</b> — everything an authored movement graph may read,
@@ -99,6 +98,7 @@ public final class MoveGraphContext {
     public static final int INTENT_X = 8;
     /** Where the controller is looking, which is not where the body faces. */
     public static final int CONTROL_YAW = 11;
+
     public static final int CONTROL_PITCH = 12;
     /**
      * Where the body is being asked to face — {@code MoveInput.orientationIntent}, three slots, a
@@ -118,6 +118,7 @@ public final class MoveGraphContext {
     public static final int GROUND_FRICTION = 18;
     /** 1 when the body is in water or lava, else 0. */
     public static final int IN_FLUID = 19;
+
     public static final int FLUID_HEIGHT = 20;
     public static final int STEP_HEIGHT = 21;
     public static final int SPEED_FACTOR = 22;
@@ -145,6 +146,7 @@ public final class MoveGraphContext {
      * target orientation and reading these there would be reading last caller's.
      */
     public static final int TARGET_YAW = 28;
+
     public static final int TARGET_PITCH = 29;
     public static final int TARGET_ROLL = 30;
 
@@ -178,41 +180,40 @@ public final class MoveGraphContext {
 
     private static Map<String, int[]> headReadings() {
         Map<String, int[]> head = new LinkedHashMap<>();
-        head.put("elapsed", new int[]{ELAPSED, 1});
-        head.put("duration", new int[]{DURATION, 1});
-        head.put("remaining", new int[]{REMAINING, 1});
-        head.put("delta_seconds", new int[]{DT, 1});
-        head.put("horizontal_speed", new int[]{HORIZONTAL_SPEED, 1});
-        head.put("forward", new int[]{FORWARD_X, 3});
-        head.put("intent", new int[]{INTENT_X, 3});
-        head.put("move_input_type", new int[]{MOVE_INPUT_TYPE, 1});
-        head.put("control_yaw", new int[]{CONTROL_YAW, 1});
-        head.put("control_pitch", new int[]{CONTROL_PITCH, 1});
-        head.put("orientation_intent", new int[]{ORIENTATION_X, 3});
-        head.put("flags", new int[]{FLAGS, 1});
-        head.put("gravity", new int[]{GRAVITY, 1});
-        head.put("ground_friction", new int[]{GROUND_FRICTION, 1});
-        head.put("in_fluid", new int[]{IN_FLUID, 1});
-        head.put("fluid_height", new int[]{FLUID_HEIGHT, 1});
-        head.put("step_height", new int[]{STEP_HEIGHT, 1});
-        head.put("speed_factor", new int[]{SPEED_FACTOR, 1});
-        head.put("max_walk_speed", new int[]{MAX_WALK_SPEED, 1});
-        head.put("acceleration", new int[]{ACCELERATION, 1});
-        head.put("braking", new int[]{BRAKING, 1});
-        head.put("jump_velocity", new int[]{JUMP_VELOCITY, 1});
-        head.put("turn_rate", new int[]{TURN_RATE, 1});
+        head.put("elapsed", new int[] {ELAPSED, 1});
+        head.put("duration", new int[] {DURATION, 1});
+        head.put("remaining", new int[] {REMAINING, 1});
+        head.put("delta_seconds", new int[] {DT, 1});
+        head.put("horizontal_speed", new int[] {HORIZONTAL_SPEED, 1});
+        head.put("forward", new int[] {FORWARD_X, 3});
+        head.put("intent", new int[] {INTENT_X, 3});
+        head.put("move_input_type", new int[] {MOVE_INPUT_TYPE, 1});
+        head.put("control_yaw", new int[] {CONTROL_YAW, 1});
+        head.put("control_pitch", new int[] {CONTROL_PITCH, 1});
+        head.put("orientation_intent", new int[] {ORIENTATION_X, 3});
+        head.put("flags", new int[] {FLAGS, 1});
+        head.put("gravity", new int[] {GRAVITY, 1});
+        head.put("ground_friction", new int[] {GROUND_FRICTION, 1});
+        head.put("in_fluid", new int[] {IN_FLUID, 1});
+        head.put("fluid_height", new int[] {FLUID_HEIGHT, 1});
+        head.put("step_height", new int[] {STEP_HEIGHT, 1});
+        head.put("speed_factor", new int[] {SPEED_FACTOR, 1});
+        head.put("max_walk_speed", new int[] {MAX_WALK_SPEED, 1});
+        head.put("acceleration", new int[] {ACCELERATION, 1});
+        head.put("braking", new int[] {BRAKING, 1});
+        head.put("jump_velocity", new int[] {JUMP_VELOCITY, 1});
+        head.put("turn_rate", new int[] {TURN_RATE, 1});
         // ⚠️ Listed, or a graph acting as a turn generator has no way to read the one argument it
         // exists to be given — the palette is built from this map, so a slot that is not in it is a
         // slot the author cannot name. That is the shape this project keeps repeating: the
         // mechanism wired up and the way to reach it left out.
-        head.put("target_yaw", new int[]{TARGET_YAW, 1});
-        head.put("target_pitch", new int[]{TARGET_PITCH, 1});
-        head.put("target_roll", new int[]{TARGET_ROLL, 1});
+        head.put("target_yaw", new int[] {TARGET_YAW, 1});
+        head.put("target_pitch", new int[] {TARGET_PITCH, 1});
+        head.put("target_roll", new int[] {TARGET_ROLL, 1});
         return Map.copyOf(head);
     }
 
-    private MoveGraphContext() {
-    }
+    private MoveGraphContext() {}
 
     // ---- the derived half ----
 
@@ -239,10 +240,13 @@ public final class MoveGraphContext {
      *
      * @param stateFields the numeric fields of {@link MoveState#schema}, and where each lands
      */
-    private record Layout(int generation, int size, Map<String, int[]> readings,
-                          List<ESStateField<MoveState>> stateFields, int[] stateSlots,
-                          List<IntentBinding> intentBindings) {
-    }
+    private record Layout(
+            int generation,
+            int size,
+            Map<String, int[]> readings,
+            List<ESStateField<MoveState>> stateFields,
+            int[] stateSlots,
+            List<IntentBinding> intentBindings) {}
 
     private static volatile Layout layout;
 
@@ -281,9 +285,9 @@ public final class MoveGraphContext {
             ESStateField<MoveState> field = schema.field(i);
             int width = field.numericWidth();
             if (width == 0) {
-                continue;   // the mode's name, the layered group: not numbers, so not readable
+                continue; // the mode's name, the layered group: not numbers, so not readable
             }
-            readings.put(field.name(), new int[]{next, width});
+            readings.put(field.name(), new int[] {next, width});
             stateFields.add(field);
             stateSlots.add(next);
             next += width;
@@ -307,21 +311,25 @@ public final class MoveGraphContext {
                 // state names are bare because they are MoveState.schema's own names, which is what
                 // that field is called everywhere else in the system; inventing a second name for
                 // it would cost more than the asymmetry does.
-                readings.put(INTENT_PREFIX + type.id() + "." + field.name(), new int[]{next, width});
+                readings.put(INTENT_PREFIX + type.id() + "." + field.name(), new int[] {next, width});
                 fields.add(field);
                 slots.add(next);
                 next += width;
             }
             if (!fields.isEmpty()) {
-                intentBindings.add(new IntentBinding(type, fields.toArray(new ESStateField<?>[0]),
-                        toArray(slots)));
+                intentBindings.add(new IntentBinding(type, fields.toArray(new ESStateField<?>[0]), toArray(slots)));
             }
         }
 
         // ⚠️ Unmodifiable rather than Map.copyOf: the palette and the "valid names are..." error
         // both read this, and copyOf does not keep insertion order
-        return new Layout(generation, next, Collections.unmodifiableMap(readings),
-                List.copyOf(stateFields), toArray(stateSlots), List.copyOf(intentBindings));
+        return new Layout(
+                generation,
+                next,
+                Collections.unmodifiableMap(readings),
+                List.copyOf(stateFields),
+                toArray(stateSlots),
+                List.copyOf(intentBindings));
     }
 
     private static int[] toArray(List<Integer> values) {
@@ -382,8 +390,8 @@ public final class MoveGraphContext {
      *
      * <p>Called once per generate round and shared by every source in it — see the class note.
      */
-    public static void fillFrame(float[] ctx, MoveState state, MoveInput input, MoveEnv env,
-                                 SharedSettings settings, Vector3f scratch) {
+    public static void fillFrame(
+            float[] ctx, MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, Vector3f scratch) {
         ctx[DT] = input.dt;
 
         ctx[HORIZONTAL_SPEED] = state.horizontalSpeed();
@@ -399,10 +407,14 @@ public final class MoveGraphContext {
         ctx[INTENT_X + 1] = input.intent.y;
         ctx[INTENT_X + 2] = input.intent.z;
         ctx[MOVE_INPUT_TYPE] = input.moveInputType.ordinal();
-        // ⚠️ nobody's look, the body's facing as it is now — as an AI controller with no focus looks where its pawn faces,
-        // each tick (Unreal's UpdateControlRotation, AIController.cpp:58-63, 445-466). The request's own copy is the facing
-        // when it was written: a request held since, as a body nothing steers holds its last, keeps the facing from back
-        // then, and a body a montage had turned since was turned back to it (the boss's step the wrong way before a turn)
+        // ⚠️ nobody's look, the body's facing as it is now — as an AI controller with no focus looks where its pawn
+        // faces,
+        // each tick (Unreal's UpdateControlRotation, AIController.cpp:58-63, 445-466). The request's own copy is the
+        // facing
+        // when it was written: a request held since, as a body nothing steers holds its last, keeps the facing from
+        // back
+        // then, and a body a montage had turned since was turned back to it (the boss's step the wrong way before a
+        // turn)
         boolean look = input.hasLook();
         ctx[CONTROL_YAW] = look ? input.controlYaw : state.yaw;
         ctx[CONTROL_PITCH] = look ? input.controlPitch : state.pitch;

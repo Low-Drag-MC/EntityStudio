@@ -14,15 +14,14 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Profiles</b> — UE's Profiles tab ({@code PhysicsAssetDetailsCustomization.cpp}): the physical animation profiles, then
@@ -33,14 +32,21 @@ import java.util.function.Supplier;
 public class PhysicsProfilesPanel extends UIElement {
 
     /** One half of the tab: its profile names, the one being edited, and what its buttons do */
-    private record Kind(String key, Supplier<List<String>> names, Supplier<@Nullable String> current,
-                        Consumer<@Nullable String> choose, Predicate<String> rename, Action create, Action duplicate,
-                        Action delete, Action assign, Action unassign, Action select) {
-    }
+    private record Kind(
+            String key,
+            Supplier<List<String>> names,
+            Supplier<@Nullable String> current,
+            Consumer<@Nullable String> choose,
+            Predicate<String> rename,
+            Action create,
+            Action duplicate,
+            Action delete,
+            Action assign,
+            Action unassign,
+            Action select) {}
 
     /** A button's command and when it may be pressed (UE's CanExecute) */
-    private record Action(BooleanSupplier run, BooleanSupplier can) {
-    }
+    private record Action(BooleanSupplier run, BooleanSupplier can) {}
 
     private final PhysicsAssetEditorState state;
     private final Inspector inspector = new Inspector();
@@ -48,23 +54,36 @@ public class PhysicsProfilesPanel extends UIElement {
     private final Kind constraint;
     /** Every button's enabling, looked at each tick */
     private final List<Runnable> enablers = new ArrayList<>();
+
     private String builtSignature;
 
     public PhysicsProfilesPanel(PhysicsAssetEditorState state, PhysicsAssetCommands commands) {
         this.state = state;
-        animation = new Kind("animation", () -> state.asset().physicalAnimationProfiles, state::animationProfile,
-                commands::setAnimationProfile, commands::renameAnimationProfile,
+        animation = new Kind(
+                "animation",
+                () -> state.asset().physicalAnimationProfiles,
+                state::animationProfile,
+                commands::setAnimationProfile,
+                commands::renameAnimationProfile,
                 new Action(commands::newAnimationProfile, () -> state.writable),
-                new Action(commands::duplicateAnimationProfile, () -> state.writable && state.animationProfile() != null),
+                new Action(
+                        commands::duplicateAnimationProfile, () -> state.writable && state.animationProfile() != null),
                 new Action(commands::deleteAnimationProfile, () -> state.writable && state.animationProfile() != null),
                 new Action(commands::assignBodies, commands::canAssignBodies),
                 new Action(commands::unassignBodies, commands::canUnassignBodies),
                 new Action(commands::selectBodiesInProfile, () -> state.animationProfile() != null));
-        constraint = new Kind("constraint", () -> state.asset().constraintProfiles, state::constraintProfile,
-                commands::setConstraintProfile, commands::renameConstraintProfile,
+        constraint = new Kind(
+                "constraint",
+                () -> state.asset().constraintProfiles,
+                state::constraintProfile,
+                commands::setConstraintProfile,
+                commands::renameConstraintProfile,
                 new Action(commands::newConstraintProfile, () -> state.writable),
-                new Action(commands::duplicateConstraintProfile, () -> state.writable && state.constraintProfile() != null),
-                new Action(commands::deleteConstraintProfile, () -> state.writable && state.constraintProfile() != null),
+                new Action(
+                        commands::duplicateConstraintProfile,
+                        () -> state.writable && state.constraintProfile() != null),
+                new Action(
+                        commands::deleteConstraintProfile, () -> state.writable && state.constraintProfile() != null),
                 new Action(commands::assignConstraints, commands::canAssignConstraints),
                 new Action(commands::unassignConstraints, commands::canUnassignConstraints),
                 new Action(commands::selectConstraintsInProfile, () -> state.constraintProfile() != null));
@@ -105,9 +124,13 @@ public class PhysicsProfilesPanel extends UIElement {
         if (state.writable && kind.current.get() != null) {
             group.addConfigurator(nameRow(kind));
         }
-        group.addConfigurator(buttons(button(kind, "new", kind.create), button(kind, "duplicate", kind.duplicate),
+        group.addConfigurator(buttons(
+                button(kind, "new", kind.create),
+                button(kind, "duplicate", kind.duplicate),
                 button(kind, "delete", kind.delete)));
-        group.addConfigurator(buttons(button(kind, "assign", kind.assign), button(kind, "unassign", kind.unassign),
+        group.addConfigurator(buttons(
+                button(kind, "assign", kind.assign),
+                button(kind, "unassign", kind.unassign),
                 button(kind, "select", kind.select)));
         return group;
     }
@@ -117,10 +140,16 @@ public class PhysicsProfilesPanel extends UIElement {
         List<String> options = new ArrayList<>();
         options.add("");
         options.addAll(kind.names.get());
-        var row = new SelectorConfigurator<>("es.physics.profiles.current", () -> {
-            String current = kind.current.get();
-            return current == null ? "" : current;
-        }, chosen -> kind.choose.accept(chosen == null || chosen.isEmpty() ? null : chosen), "", true, options,
+        var row = new SelectorConfigurator<>(
+                "es.physics.profiles.current",
+                () -> {
+                    String current = kind.current.get();
+                    return current == null ? "" : current;
+                },
+                chosen -> kind.choose.accept(chosen == null || chosen.isEmpty() ? null : chosen),
+                "",
+                true,
+                options,
                 name -> name.isEmpty() ? "es.physics.profiles.none" : name);
         row.setTips("es.physics.profiles." + kind.key + ".current.tips");
         row.setId("es_physics_profile_" + kind.key + "_current");
@@ -132,10 +161,12 @@ public class PhysicsProfilesPanel extends UIElement {
      * list already has is refused (UE's "Profile already exists") and the field shows the name again.
      */
     private Configurator nameRow(Kind kind) {
-        TextField field = CommitTextRow.field(() -> {
-            String current = kind.current.get();
-            return current == null ? "" : current;
-        }, kind.rename::test);
+        TextField field = CommitTextRow.field(
+                () -> {
+                    String current = kind.current.get();
+                    return current == null ? "" : current;
+                },
+                kind.rename::test);
         field.setId("es_physics_profile_" + kind.key + "_name_field");
         Configurator row = new Configurator("es.physics.profiles.name");
         row.addInlineChild(field);
@@ -146,9 +177,11 @@ public class PhysicsProfilesPanel extends UIElement {
 
     private Button button(Kind kind, String action, Action does) {
         Button button = new Button();
-        button.setText("es.physics.profiles." + action).setOnClick(e -> does.run.getAsBoolean())
+        button.setText("es.physics.profiles." + action)
+                .setOnClick(e -> does.run.getAsBoolean())
                 .setId("es_physics_profile_" + kind.key + "_" + action);
-        button.style(style -> style.tooltips(Component.translatable("es.physics.profiles." + kind.key + "." + action + ".tips")));
+        button.style(style ->
+                style.tooltips(Component.translatable("es.physics.profiles." + kind.key + "." + action + ".tips")));
         button.layout(l -> l.flex(1));
         boolean[] shown = {true};
         enablers.add(() -> {

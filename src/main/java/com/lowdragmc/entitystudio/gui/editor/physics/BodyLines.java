@@ -7,14 +7,13 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexBuffer;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Vector3f;
-
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
 
 /**
  * <b>A made physics asset's bodies and joints as lines</b>, where the simulation has them — one builder for the two places
@@ -42,12 +41,12 @@ public final class BodyLines {
     private final Map<PhysicsShape, ShapeTessellation> meshes = new IdentityHashMap<>();
     /** By shape object, its outline on the GPU and a copy of what it was made from — an edit changes a shape in place */
     private static final Map<PhysicsShape, Kept> KEPT = new IdentityHashMap<>();
+
     private final Matrix4f place = new Matrix4f();
     private final Vector3f a = new Vector3f();
     private final Vector3f b = new Vector3f();
 
-    private record Kept(PhysicsShape builtFrom, @Nullable VertexBuffer outline) {
-    }
+    private record Kept(PhysicsShape builtFrom, @Nullable VertexBuffer outline) {}
 
     /** Body {@code index}'s shapes, its frame at {@code frame}. */
     public void body(PhysicsAssetInstance bodies, int index, Matrix4fc frame, Sink sink) {
@@ -92,12 +91,16 @@ public final class BodyLines {
             float[] edges = ShapeTessellation.of(shape).edges;
             kept = new Kept(shape.copy(), ModelPass.upload(ESRenderTypes.gizmoLines(), out -> {
                 for (int e = 0; e + 5 < edges.length; e += 6) {
-                    float dx = edges[e + 3] - edges[e], dy = edges[e + 4] - edges[e + 1], dz = edges[e + 5] - edges[e + 2];
+                    float dx = edges[e + 3] - edges[e],
+                            dy = edges[e + 4] - edges[e + 1],
+                            dz = edges[e + 5] - edges[e + 2];
                     float length = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
                     if (length > 1e-6f) {
-                        out.addVertex(edges[e], edges[e + 1], edges[e + 2]).setColor(-1)
+                        out.addVertex(edges[e], edges[e + 1], edges[e + 2])
+                                .setColor(-1)
                                 .setNormal(dx / length, dy / length, dz / length);
-                        out.addVertex(edges[e + 3], edges[e + 4], edges[e + 5]).setColor(-1)
+                        out.addVertex(edges[e + 3], edges[e + 4], edges[e + 5])
+                                .setColor(-1)
                                 .setNormal(dx / length, dy / length, dz / length);
                     }
                 }
@@ -127,7 +130,7 @@ public final class BodyLines {
     public void joints(PhysicsAssetInstance bodies, Matrix4fc[] frames, Sink sink) {
         for (int j = 0; j < bodies.jointCount(); j++) {
             if (bodies.joint(j) == null) {
-                continue;   // broken
+                continue; // broken
             }
             PhysicsConstraint constraint = bodies.jointSource(j);
             int parent = bodies.jointParent(j), child = bodies.jointChild(j);

@@ -23,8 +23,10 @@ public final class ScriptAnswer {
 
     @Nullable
     private final Object question;
+
     @Nullable
     private Object answer;
+
     private final GameplayTagContainer relevantTags = new GameplayTagContainer();
     private boolean answered;
 

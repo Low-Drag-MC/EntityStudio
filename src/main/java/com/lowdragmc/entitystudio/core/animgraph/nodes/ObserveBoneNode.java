@@ -101,14 +101,21 @@ public final class ObserveBoneNode extends SkeletalControlNode<ObserveBoneNode.O
     }
 
     @Override
-    protected void evaluateSkeletalControl(AnimGraphInstance instance, Skeleton skeleton, Observed state,
-                                           ModelPose model, LocalPose local, BoneTransforms out) {
+    protected void evaluateSkeletalControl(
+            AnimGraphInstance instance,
+            Skeleton skeleton,
+            Observed state,
+            ModelPose model,
+            LocalPose local,
+            BoneTransforms out) {
         int joint = state.bone.index();
         Matrix4f transform = state.transform.set(model.matrix(joint));
         BoneSpaces.toBoneSpace(instance.rigToWorld(), skeleton, model, transform, joint, displaySpace, state.scratch);
         if (relativeToRefPose) {
             // GetRelativeTransform(ref) — ref⁻¹ × transform in our convention
-            skeleton.bindTransform(joint, state.reference).invertAffine(state.scratch).mulAffine(transform, transform);
+            skeleton.bindTransform(joint, state.reference)
+                    .invertAffine(state.scratch)
+                    .mulAffine(transform, transform);
         }
         transform.getTranslation(state.translation);
         transform.getUnnormalizedRotation(state.rotation).normalize();

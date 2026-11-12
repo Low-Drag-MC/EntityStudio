@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -28,8 +27,7 @@ public final class MoveStateBlocks {
     private static List<MoveStateBlockType<?>> sorted = List.of();
     private static int generation;
 
-    private MoveStateBlocks() {
-    }
+    private MoveStateBlocks() {}
 
     @SuppressWarnings("unchecked")
     public static synchronized <T extends MoveStateBlock> MoveStateBlockType<T> register(
@@ -121,8 +119,7 @@ public final class MoveStateBlocks {
     /** Forces a type's declaring class to initialise, which is what registers it. */
     private static void touch(MoveStateBlockType<?> type) {
         if (BY_ID.get(type.id()) != type) {
-            throw new IllegalStateException("a move state block was built without registering: "
-                    + type.id());
+            throw new IllegalStateException("a move state block was built without registering: " + type.id());
         }
         bootstrapped.add(type.id());
     }

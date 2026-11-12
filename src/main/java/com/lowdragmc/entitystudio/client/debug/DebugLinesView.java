@@ -3,10 +3,9 @@ package com.lowdragmc.entitystudio.client.debug;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.network.chat.Component;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
 
 /**
  * <b>Lines of a debugger, as labels</b> — one label a line, in the line's colour.

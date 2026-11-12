@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.client.notify;
 
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -43,8 +42,7 @@ public final class PreviewFxTimeline {
 
     private static final float EPSILON = 1e-4f;
 
-    private PreviewFxTimeline() {
-    }
+    private PreviewFxTimeline() {}
 
     /**
      * One effect to start, the montage time it starts at, and how far through its window the moment
@@ -79,8 +77,7 @@ public final class PreviewFxTimeline {
          * Pushes what a started effect's window animates, at the progress the replay has reached —
          * {@link PlaysPhotonFx#pushDrives} on whatever {@link #spawn} made of it.
          */
-        default void drive(Spawn spawn, float progress) {
-        }
+        default void drive(Spawn spawn, float progress) {}
     }
 
     /**
@@ -102,8 +99,11 @@ public final class PreviewFxTimeline {
             if (item.isState() && target >= item.endTime() - EPSILON) {
                 continue;
             }
-            out.add(new Spawn(item.time(), plays, item.id(), item.isState()
-                    ? TimedPhotonFxNotify.progressAt(target - item.time(), item.duration()) : 0f,
+            out.add(new Spawn(
+                    item.time(),
+                    plays,
+                    item.id(),
+                    item.isState() ? TimedPhotonFxNotify.progressAt(target - item.time(), item.duration()) : 0f,
                     item.isState() ? item.duration() : 0f));
         }
         out.sort(Comparator.comparingDouble(Spawn::at));

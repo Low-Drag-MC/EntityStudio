@@ -26,8 +26,7 @@ public final class RootMotionScaleNotify extends ConfiguredStateNotify<Void> imp
     @Configurable(name = "es.notify.warp.scale", tips = "es.notify.warp.scale.tips")
     private Vector3f scale = new Vector3f(1f, 1f, 1f);
 
-    public RootMotionScaleNotify() {
-    }
+    public RootMotionScaleNotify() {}
 
     public RootMotionScaleNotify(float x, float y, float z) {
         this.scale = new Vector3f(x, y, z);
@@ -57,9 +56,7 @@ public final class RootMotionScaleNotify extends ConfiguredStateNotify<Void> imp
     @Override
     public String label() {
         Vector3f s = scale == null ? new Vector3f(1f) : scale;
-        return s.x == s.y && s.x == s.z
-                ? String.format("×%.2g", s.x)
-                : String.format("×%.2g/%.2g/%.2g", s.x, s.y, s.z);
+        return s.x == s.y && s.x == s.z ? String.format("×%.2g", s.x) : String.format("×%.2g/%.2g/%.2g", s.x, s.y, s.z);
     }
 
     @Override
@@ -69,6 +66,5 @@ public final class RootMotionScaleNotify extends ConfiguredStateNotify<Void> imp
     }
 
     @Override
-    public void end(NotifyContext ctx, @Nullable Void state) {
-    }
+    public void end(NotifyContext ctx, @Nullable Void state) {}
 }

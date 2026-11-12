@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
@@ -29,6 +31,8 @@ import com.lowdragmc.minebox3d.physics.Geometry;
 import com.lowdragmc.minebox3d.physics.Overlaps;
 import com.lowdragmc.minebox3d.physics.QueryFilter;
 import com.lowdragmc.minebox3d.physics.WorldDef;
+import java.io.File;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -40,11 +44,6 @@ import org.joml.Matrix4d;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
-import java.io.File;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * <b>Physics assets on MineBox3D</b> (doc 56 §17.8, the 2a gate): a generated humanoid dropped on blocks lands in one
  * piece, nothing through the floor, every joint within its limits; a generated braid dragged by its head across a block
@@ -55,6 +54,7 @@ public final class PhysicsAssetGameTest {
 
     /** Blocks: how far a shape may sink into a block at rest (Box3D's linear slop and then some) or a joint come apart */
     private static final float SINK = 0.03f;
+
     private static final float STRETCH = 0.03f;
     /** Blocks: how far a joint may stretch for a moment on a hard landing, before projection puts it back */
     private static final float STRETCH_LANDING = 0.15f;
@@ -63,25 +63,34 @@ public final class PhysicsAssetGameTest {
     /** Radians: how far past a limit a joint may be at rest */
     private static final float PAST_LIMIT = 0.1f;
 
-    private PhysicsAssetGameTest() {
-    }
+    private PhysicsAssetGameTest() {}
 
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void physicsAssetsAndMaterialsAreAssetsOnBothSides(GameTestHelper helper) {
-        assertTrue(helper, "the physics asset kind is registered", ESAssetKinds.byId(ESAssetKinds.PHYSICS_ASSET_ID)
-                == ESAssetKinds.PHYSICS_ASSET && !ESAssetKinds.PHYSICS_ASSET.isClientOnly()
-                && PhysicsAssetCodec.TYPE.equals(ESAssetKinds.PHYSICS_ASSET.fileType()));
-        assertTrue(helper, "and the physical material", ESAssetKinds.byId(ESAssetKinds.PHYSICAL_MATERIAL_ID)
-                == ESAssetKinds.PHYSICAL_MATERIAL && !ESAssetKinds.PHYSICAL_MATERIAL.isClientOnly());
+        assertTrue(
+                helper,
+                "the physics asset kind is registered",
+                ESAssetKinds.byId(ESAssetKinds.PHYSICS_ASSET_ID) == ESAssetKinds.PHYSICS_ASSET
+                        && !ESAssetKinds.PHYSICS_ASSET.isClientOnly()
+                        && PhysicsAssetCodec.TYPE.equals(ESAssetKinds.PHYSICS_ASSET.fileType()));
+        assertTrue(
+                helper,
+                "and the physical material",
+                ESAssetKinds.byId(ESAssetKinds.PHYSICAL_MATERIAL_ID) == ESAssetKinds.PHYSICAL_MATERIAL
+                        && !ESAssetKinds.PHYSICAL_MATERIAL.isClientOnly());
         PhysicsTestModels.Model model = PhysicsTestModels.blockHumanoid();
         PhysicsAsset asset = PhysicsAssetGenerator.generate(model.skeleton(), model.meshes(), new GeneratorSettings());
-        assertTrue(helper, "an asset decodes through its kind as it was written",
+        assertTrue(
+                helper,
+                "an asset decodes through its kind as it was written",
                 asset.equals(ESAssetKinds.PHYSICS_ASSET.decode("test", PhysicsAssetCodec.write(asset))));
         PhysicalMaterial ice = new PhysicalMaterial();
         ice.friction = 0.02f;
-        assertTrue(helper, "and a material", ice.equals(ESAssetKinds.PHYSICAL_MATERIAL.decode("test",
-                PhysicalMaterialCodec.write(ice))));
+        assertTrue(
+                helper,
+                "and a material",
+                ice.equals(ESAssetKinds.PHYSICAL_MATERIAL.decode("test", PhysicalMaterialCodec.write(ice))));
         helper.succeed();
     }
 
@@ -100,9 +109,15 @@ public final class PhysicsAssetGameTest {
         settings.shapeType = GeneratorSettings.ShapeType.BLOCK_PARTS;
         PhysicsAsset asset = PhysicsAssetGenerator.generate(model.skeleton(), model.meshes(), settings);
         Vec3 feet = helper.absoluteVec(new Vec3(3, 3, 3));
-        Matrix4d modelToWorld = new Matrix4d().translation(feet.x, feet.y, feet.z).rotateX(-0.5);
-        PhysicsAssetInstance ragdoll = PhysicsAssetInstance.create(physics.world(), asset, model.skeleton(), bindPose(model),
-                modelToWorld, new PhysicsAssetInstance.Settings());
+        Matrix4d modelToWorld =
+                new Matrix4d().translation(feet.x, feet.y, feet.z).rotateX(-0.5);
+        PhysicsAssetInstance ragdoll = PhysicsAssetInstance.create(
+                physics.world(),
+                asset,
+                model.skeleton(),
+                bindPose(model),
+                modelToWorld,
+                new PhysicsAssetInstance.Settings());
         double floorTop = helper.absoluteVec(new Vec3(0, 2, 0)).y;
         double[] worst = new double[2];
         String[] where = {""};
@@ -125,14 +140,20 @@ public final class PhysicsAssetGameTest {
         helper.runAfterDelay(101, () -> {
             try {
                 assertTrue(helper, "no joint broke", ragdoll.jointCount() == 5 && allWhole(ragdoll));
-                // landing at 7.6 m/s a limb dips in for a step, as in any engine without continuous collision for it; it must
+                // landing at 7.6 m/s a limb dips in for a step, as in any engine without continuous collision for it;
+                // it must
                 // not go through, and at rest it stands on the floor
-                assertTrue(helper, "nothing went through the floor: " + worst[0] + " at " + where[0], worst[0] < THROUGH);
+                assertTrue(
+                        helper, "nothing went through the floor: " + worst[0] + " at " + where[0], worst[0] < THROUGH);
                 double resting = sunk(physics, helper, floorTop, 7);
-                assertTrue(helper, "at rest nothing is in the floor: " + resting + ", " + deepest(ragdoll, floorTop),
+                assertTrue(
+                        helper,
+                        "at rest nothing is in the floor: " + resting + ", " + deepest(ragdoll, floorTop),
                         resting < SINK);
-                // contacts are found once a step: at the level's 60 Hz a hard landing presses a limb in and stretches its joint
-                // for a moment (8 cm and 8.5 cm here; 4 cm and 1.8 cm at 120 Hz — doc 56 §17.10), which UE's projection (on,
+                // contacts are found once a step: at the level's 60 Hz a hard landing presses a limb in and stretches
+                // its joint
+                // for a moment (8 cm and 8.5 cm here; 4 cm and 1.8 cm at 120 Hz — doc 56 §17.10), which UE's projection
+                // (on,
                 // 5 cm) puts back; they must not come apart, and at rest they hold
                 assertTrue(helper, "no joint came apart, even landing: " + worst[1], worst[1] < STRETCH_LANDING);
                 float holding = stretch(ragdoll);
@@ -142,9 +163,14 @@ public final class PhysicsAssetGameTest {
                 for (int i = 0; i < ragdoll.bodyCount(); i++) {
                     Body body = ragdoll.body(i);
                     body.position(at).sub(feet.x, feet.y, feet.z);
-                    assertTrue(helper, body.name() + " fell, near where it was dropped: " + at,
+                    assertTrue(
+                            helper,
+                            body.name() + " fell, near where it was dropped: " + at,
                             at.y < 2 && Math.abs(at.x) < 3 && Math.abs(at.z) < 3);
-                    assertTrue(helper, body.name() + " at rest: " + body.linearVelocity(v), body.linearVelocity(v).length() < 0.1f);
+                    assertTrue(
+                            helper,
+                            body.name() + " at rest: " + body.linearVelocity(v),
+                            body.linearVelocity(v).length() < 0.1f);
                 }
                 withinLimits(helper, ragdoll);
             } finally {
@@ -170,14 +196,22 @@ public final class PhysicsAssetGameTest {
         ImportSettings asked = new ImportSettings(1f, false, true, false, 0f).withPhysicsAssetCreated(true);
         ImportResult imported = ImportPhysics.withPhysics(new GltfImporter().importModel(file, asked), asked);
         PhysicsAsset asset = imported.physics();
-        assertTrue(helper, "its own physics was read: " + imported.issues(), asset != null && asset.bodies.size() == 5
-                && asset.constraints.size() == 4);
+        assertTrue(
+                helper,
+                "its own physics was read: " + imported.issues(),
+                asset != null && asset.bodies.size() == 5 && asset.constraints.size() == 4);
         floor(helper, 6, 6);
         LevelPhysics physics = physics(helper);
         Vec3 feet = helper.absoluteVec(new Vec3(3, 3, 3));
-        Matrix4d modelToWorld = new Matrix4d().translation(feet.x, feet.y, feet.z).rotateX(-0.5);
-        PhysicsAssetInstance ragdoll = PhysicsAssetInstance.create(physics.world(), asset, imported.skeleton(),
-                bindPose(imported.skeleton()), modelToWorld, new PhysicsAssetInstance.Settings());
+        Matrix4d modelToWorld =
+                new Matrix4d().translation(feet.x, feet.y, feet.z).rotateX(-0.5);
+        PhysicsAssetInstance ragdoll = PhysicsAssetInstance.create(
+                physics.world(),
+                asset,
+                imported.skeleton(),
+                bindPose(imported.skeleton()),
+                modelToWorld,
+                new PhysicsAssetInstance.Settings());
         double floorTop = helper.absoluteVec(new Vec3(0, 2, 0)).y;
         double[] worst = new double[2];
         String[] where = {""};
@@ -199,9 +233,12 @@ public final class PhysicsAssetGameTest {
         helper.runAfterDelay(161, () -> {
             try {
                 assertTrue(helper, "no joint broke", ragdoll.jointCount() == 4 && allWhole(ragdoll));
-                assertTrue(helper, "nothing went through the floor: " + worst[0] + " at " + where[0], worst[0] < THROUGH);
+                assertTrue(
+                        helper, "nothing went through the floor: " + worst[0] + " at " + where[0], worst[0] < THROUGH);
                 double resting = sunk(physics, helper, floorTop, 7);
-                assertTrue(helper, "at rest nothing is in the floor: " + resting + ", " + deepest(ragdoll, floorTop),
+                assertTrue(
+                        helper,
+                        "at rest nothing is in the floor: " + resting + ", " + deepest(ragdoll, floorTop),
                         resting < SINK);
                 assertTrue(helper, "no joint came apart, even landing: " + worst[1], worst[1] < STRETCH_LANDING);
                 float holding = stretch(ragdoll);
@@ -211,7 +248,9 @@ public final class PhysicsAssetGameTest {
                 for (int i = 0; i < ragdoll.bodyCount(); i++) {
                     Body body = ragdoll.body(i);
                     body.position(at).sub(feet.x, feet.y, feet.z);
-                    assertTrue(helper, body.name() + " fell, near where it was dropped: " + at,
+                    assertTrue(
+                            helper,
+                            body.name() + " fell, near where it was dropped: " + at,
                             at.y < 0 && Math.abs(at.x) < 3 && Math.abs(at.z) < 3);
                     assertTrue(helper, body.name() + " at rest: " + body.linearVelocity(v), v.length() < 0.1f);
                 }
@@ -246,10 +285,16 @@ public final class PhysicsAssetGameTest {
             constraint.profile.linearLimit = 0.25f;
         }
         Vec3 at = helper.absoluteVec(new Vec3(3, 3, 3));
-        PhysicsAssetInstance big = PhysicsAssetInstance.create(physics.world(), asset, model.skeleton(), bindPose(model),
-                new Matrix4d().translation(at.x, at.y, at.z).scale(2), new PhysicsAssetInstance.Settings());
+        PhysicsAssetInstance big = PhysicsAssetInstance.create(
+                physics.world(),
+                asset,
+                model.skeleton(),
+                bindPose(model),
+                new Matrix4d().translation(at.x, at.y, at.z).scale(2),
+                new PhysicsAssetInstance.Settings());
         try {
-            assertTrue(helper, "made twice the size: twice the limit, " + linearLimit(big), near(linearLimit(big), 0.5f));
+            assertTrue(
+                    helper, "made twice the size: twice the limit, " + linearLimit(big), near(linearLimit(big), 0.5f));
             big.setProfile(null, true);
             assertTrue(helper, "and so after a profile swap: " + linearLimit(big), near(linearLimit(big), 0.5f));
             asset.constraints.getFirst().scaleLinearLimits = false;
@@ -300,28 +345,47 @@ public final class PhysicsAssetGameTest {
             p.angularPlasticityThreshold = 10;
         }
         Vec3 feet = helper.absoluteVec(new Vec3(3, 3, 3));
-        PhysicsAssetInstance ragdoll = PhysicsAssetInstance.create(physics.world(), asset, model.skeleton(), bindPose(model),
-                new Matrix4d().translation(feet.x, feet.y, feet.z), new PhysicsAssetInstance.Settings());
+        PhysicsAssetInstance ragdoll = PhysicsAssetInstance.create(
+                physics.world(),
+                asset,
+                model.skeleton(),
+                bindPose(model),
+                new Matrix4d().translation(feet.x, feet.y, feet.z),
+                new PhysicsAssetInstance.Settings());
         ConstraintProfile shared = ragdoll.jointSource(0).profile;
-        assertTrue(helper, "the joint runs on the asset's own profile until something changes it",
+        assertTrue(
+                helper,
+                "the joint runs on the asset's own profile until something changes it",
                 asset.constraints.stream().anyMatch(c -> c.profile == shared));
         ConstraintJoint joint = ragdoll.joint(0);
         // the child spun about the joint's own twist axis, hard
-        Vector3f twistAxis = joint.bodyA().rotation(new org.joml.Quaternionf()).mul(joint.localRotationA(new org.joml.Quaternionf()))
+        Vector3f twistAxis = joint.bodyA()
+                .rotation(new org.joml.Quaternionf())
+                .mul(joint.localRotationA(new org.joml.Quaternionf()))
                 .transform(new Vector3f(1, 0, 0));
         joint.bodyB().setAngularVelocity(twistAxis.x * 30, twistAxis.y * 30, twistAxis.z * 30);
-        // and one following its animation, none of it simulating, its limb turned half a right angle: a joint the solver
+        // and one following its animation, none of it simulating, its limb turned half a right angle: a joint the
+        // solver
         // never runs keeps its target (Chaos moves targets from a solve's results)
         Vec3 elsewhere = helper.absoluteVec(new Vec3(3, 6, 3));
-        PhysicsAssetInstance follows = PhysicsAssetInstance.create(physics.world(), asset, model.skeleton(), bindPose(model),
-                new Matrix4d().translation(elsewhere.x, elsewhere.y, elsewhere.z), new PhysicsAssetInstance.Settings());
+        PhysicsAssetInstance follows = PhysicsAssetInstance.create(
+                physics.world(),
+                asset,
+                model.skeleton(),
+                bindPose(model),
+                new Matrix4d().translation(elsewhere.x, elsewhere.y, elsewhere.z),
+                new PhysicsAssetInstance.Settings());
         for (int i = 0; i < follows.bodyCount(); i++) {
             follows.setSimulating(i, false);
         }
         Body limb = follows.joint(0).bodyB();
         org.joml.Vector3d limbAt = limb.position(new Vector3d());
-        limb.setTransform(limbAt.x, limbAt.y, limbAt.z, limb.rotation(new org.joml.Quaternionf())
-                .premul(new org.joml.Quaternionf().rotationAxis((float) Math.PI / 4, twistAxis)));
+        limb.setTransform(
+                limbAt.x,
+                limbAt.y,
+                limbAt.z,
+                limb.rotation(new org.joml.Quaternionf())
+                        .premul(new org.joml.Quaternionf().rotationAxis((float) Math.PI / 4, twistAxis)));
         List<Integer> deformed = new java.util.ArrayList<>();
         List<Integer> followed = new java.util.ArrayList<>();
         int[] ticks = new int[1];
@@ -335,10 +399,15 @@ public final class PhysicsAssetGameTest {
         helper.runAfterDelay(62, () -> {
             try {
                 assertTrue(helper, "the one following its animation kept its target: " + followed, followed.isEmpty());
-                assertTrue(helper, "its joint said it stayed bent: " + deformed, !deformed.isEmpty() && deformed.get(0) == 0);
+                assertTrue(
+                        helper,
+                        "its joint said it stayed bent: " + deformed,
+                        !deformed.isEmpty() && deformed.get(0) == 0);
                 org.joml.Quaternionf target = ragdoll.runningProfile(0).orientationTarget;
                 assertTrue(helper, "its own copy's target moved: " + target, Math.abs(target.w) < 0.99f);
-                assertTrue(helper, "the asset's profile did not: " + shared.orientationTarget,
+                assertTrue(
+                        helper,
+                        "the asset's profile did not: " + shared.orientationTarget,
                         shared.orientationTarget.w == 1);
             } finally {
                 ragdoll.close();
@@ -370,8 +439,13 @@ public final class PhysicsAssetGameTest {
 
         Vec3 start = helper.absoluteVec(new Vec3(2.5, 1.8, 2.5));
         ModelPose pose = bindPose(model);
-        PhysicsAssetInstance braid = PhysicsAssetInstance.create(physics.world(), asset, model.skeleton(), pose,
-                new Matrix4d().translation(start.x, start.y, start.z), new PhysicsAssetInstance.Settings());
+        PhysicsAssetInstance braid = PhysicsAssetInstance.create(
+                physics.world(),
+                asset,
+                model.skeleton(),
+                pose,
+                new Matrix4d().translation(start.x, start.y, start.z),
+                new PhysicsAssetInstance.Settings());
         Vec3 block = helper.absoluteVec(new Vec3(4, 2, 2));
         double floorTop = helper.absoluteVec(new Vec3(0, 2, 0)).y;
         double[] worst = new double[3];
@@ -406,7 +480,8 @@ public final class PhysicsAssetGameTest {
                         onTop++;
                     }
                 }
-                assertTrue(helper, "the braid lies on the block, at least three segments on its top:" + where, onTop >= 3);
+                assertTrue(
+                        helper, "the braid lies on the block, at least three segments on its top:" + where, onTop >= 3);
                 withinLimits(helper, braid);
             } finally {
                 braid.close();
@@ -450,8 +525,13 @@ public final class PhysicsAssetGameTest {
         asset.setPairRule("braid_1", "head", true);
 
         Vec3 at = helper.absoluteVec(new Vec3(2.5, 3, 2.5));
-        PhysicsAssetInstance braid = PhysicsAssetInstance.create(physics.world(), asset, model.skeleton(), bindPose(model),
-                new Matrix4d().translation(at.x, at.y, at.z), new PhysicsAssetInstance.Settings());
+        PhysicsAssetInstance braid = PhysicsAssetInstance.create(
+                physics.world(),
+                asset,
+                model.skeleton(),
+                bindPose(model),
+                new Matrix4d().translation(at.x, at.y, at.z),
+                new PhysicsAssetInstance.Settings());
         try {
             int firstJoint = -1;
             for (int i = 0; i < braid.jointCount(); i++) {
@@ -470,7 +550,9 @@ public final class PhysicsAssetGameTest {
                 assertRuns(helper, braid, i, i == firstJoint ? 80 : 5, true);
             }
             int last = firstJoint;
-            assertTrue(helper, "the loose link's joint lets it touch the head",
+            assertTrue(
+                    helper,
+                    "the loose link's joint lets it touch the head",
                     asset.collidesUnder("braid_1", "head", c -> braid.appliedProfile(last)));
             // UE's editor preview asks for the default where the profile has none
             braid.setProfile("Loose", true);
@@ -492,14 +574,17 @@ public final class PhysicsAssetGameTest {
     // ---- helpers ---------------------------------------------------------------------------------------------------
 
     /** What MineBox3D's joint {@code index} runs on: its swing 1 limit, and whether its two bodies collide. */
-    private static void assertRuns(GameTestHelper helper, PhysicsAssetInstance braid, int index, float swing1Degrees,
-                                   boolean collides) {
+    private static void assertRuns(
+            GameTestHelper helper, PhysicsAssetInstance braid, int index, float swing1Degrees, boolean collides) {
         ConstraintJoint joint = braid.joint(index);
         float limit = joint.settings(new ConstraintJointSettings()).swing1Limit;
         String name = braid.jointSource(index).name;
-        assertTrue(helper, name + " runs swing 1 at " + Math.toDegrees(limit) + "°, not " + swing1Degrees,
+        assertTrue(
+                helper,
+                name + " runs swing 1 at " + Math.toDegrees(limit) + "°, not " + swing1Degrees,
                 Math.abs(limit - Math.toRadians(swing1Degrees)) < 1e-4);
-        assertTrue(helper, name + "'s bodies collide: " + joint.collideConnected(), joint.collideConnected() == collides);
+        assertTrue(
+                helper, name + "'s bodies collide: " + joint.collideConnected(), joint.collideConnected() == collides);
     }
 
     private static ModelPose bindPose(PhysicsTestModels.Model model) {
@@ -515,7 +600,8 @@ public final class PhysicsAssetGameTest {
     }
 
     private static LevelPhysics physics(GameTestHelper helper) {
-        LevelPhysics physics = LevelPhysics.create(helper.getLevel(), new WorldDef().gravity(0, LevelPhysics.GRAVITY, 0));
+        LevelPhysics physics =
+                LevelPhysics.create(helper.getLevel(), new WorldDef().gravity(0, LevelPhysics.GRAVITY, 0));
         if (physics == null) {
             helper.fail("Box3D is not available: physics could not start");
         }
@@ -530,8 +616,15 @@ public final class PhysicsAssetGameTest {
         Vec3 corner = helper.absoluteVec(new Vec3(-1, 0, -1));
         float half = (size + 2) / 2f;
         for (double depth = 0.5; depth >= SINK - 1e-6; depth -= 0.01) {
-            if (physics.world().overlapShape(Geometry.Box.of(half, 0.5f, half), corner.x + half, floorTop - depth - 0.5,
-                    corner.z + half, QueryFilter.only(PhysicsAssetInstance.BODY_CATEGORY), new Overlaps(16)) > 0) {
+            if (physics.world()
+                            .overlapShape(
+                                    Geometry.Box.of(half, 0.5f, half),
+                                    corner.x + half,
+                                    floorTop - depth - 0.5,
+                                    corner.z + half,
+                                    QueryFilter.only(PhysicsAssetInstance.BODY_CATEGORY),
+                                    new Overlaps(16))
+                    > 0) {
                 return depth;
             }
         }
@@ -542,8 +635,15 @@ public final class PhysicsAssetGameTest {
     private static double sunkInto(LevelPhysics physics, double x, double y, double z) {
         for (double depth = 0.45; depth >= SINK - 1e-6; depth -= 0.01) {
             float half = (float) (0.5 - depth);
-            if (physics.world().overlapShape(Geometry.Box.of(half, half, half), x + 0.5, y + 0.5, z + 0.5,
-                    QueryFilter.only(PhysicsAssetInstance.BODY_CATEGORY), new Overlaps(16)) > 0) {
+            if (physics.world()
+                            .overlapShape(
+                                    Geometry.Box.of(half, half, half),
+                                    x + 0.5,
+                                    y + 0.5,
+                                    z + 0.5,
+                                    QueryFilter.only(PhysicsAssetInstance.BODY_CATEGORY),
+                                    new Overlaps(16))
+                    > 0) {
                 return depth;
             }
         }
@@ -606,15 +706,23 @@ public final class PhysicsAssetGameTest {
         }
     }
 
-    private static void within(GameTestHelper helper, String what, JointMotion motion, float radians, float lowerDegrees,
-                               float upperDegrees) {
+    private static void within(
+            GameTestHelper helper,
+            String what,
+            JointMotion motion,
+            float radians,
+            float lowerDegrees,
+            float upperDegrees) {
         if (motion == JointMotion.FREE) {
             return;
         }
         double lower = motion == JointMotion.LOCKED ? 0 : Math.toRadians(lowerDegrees);
         double upper = motion == JointMotion.LOCKED ? 0 : Math.toRadians(upperDegrees);
-        assertTrue(helper, what + " within " + lowerDegrees + "°.." + upperDegrees + "° (" + motion + "): "
-                + Math.toDegrees(radians) + "°", radians > lower - PAST_LIMIT && radians < upper + PAST_LIMIT);
+        assertTrue(
+                helper,
+                what + " within " + lowerDegrees + "°.." + upperDegrees + "° (" + motion + "): "
+                        + Math.toDegrees(radians) + "°",
+                radians > lower - PAST_LIMIT && radians < upper + PAST_LIMIT);
     }
 
     private static void floor(GameTestHelper helper, int x1, int z1) {

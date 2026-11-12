@@ -16,13 +16,12 @@ import com.lowdragmc.entitystudio.runtime.script.LatentInfo;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The Animation Blueprint a graph is running for</b> — Unreal's AnimInstance as {@code self} in its own graph: what an
@@ -44,6 +43,7 @@ public final class AnimationBlueprintRun implements LatentHost, ScriptTaskHost {
     /** What runs its graph's entries again; null for a run that has no graph behind it (a pin drawn in an editor) */
     @Nullable
     private final EventGraphExecution execution;
+
     private final Map<UUID, LatentAction> latentActions = new HashMap<>(0);
     private final List<ScriptTask> tasks = new ArrayList<>(0);
     private final BoundEvents boundEvents = new BoundEvents(this::side);
@@ -72,7 +72,9 @@ public final class AnimationBlueprintRun implements LatentHost, ScriptTaskHost {
      * every update opens with. Wire it into the Target of what reads the mover — left unwired, a Target reads nothing.
      */
     @Nullable
-    @ScriptCallable(pure = true, keywords = {"try get pawn owner", "movement component", "mover"})
+    @ScriptCallable(
+            pure = true,
+            keywords = {"try get pawn owner", "movement component", "mover"})
     public MovementComponent getOwningMovement() {
         AnimGraphInstance bound = instance;
         Object source = bound == null ? null : bound.movementSource();
@@ -136,8 +138,10 @@ public final class AnimationBlueprintRun implements LatentHost, ScriptTaskHost {
             step.run();
         } catch (Exception | LinkageError e) {
             StackTraceElement[] at = e.getStackTrace();
-            WarnOnce.warn("abp-let-go-threw-" + side() + "#" + e.getClass().getName() + "@"
-                            + (at.length == 0 ? "?" : at[0].toString()), e,
+            WarnOnce.warn(
+                    "abp-let-go-threw-" + side() + "#" + e.getClass().getName() + "@"
+                            + (at.length == 0 ? "?" : at[0].toString()),
+                    e,
                     "something an Animation Blueprint's Event Graph was letting go of threw; the rest is let go "
                             + "all the same");
         }
@@ -192,13 +196,14 @@ public final class AnimationBlueprintRun implements LatentHost, ScriptTaskHost {
     /** A custom event of its graph called — there and then, before the calling node goes on, as Unreal's call. */
     @Override
     public boolean callCustomScriptEvent(String name, @Nullable Map<String, Object> args) {
-        List<NodeModel> named = execution == null ? null : execution.customEvents().get(name);
+        List<NodeModel> named =
+                execution == null ? null : execution.customEvents().get(name);
         if (named == null || named.isEmpty()) {
             return false;
         }
         if (live) {
-            execution.runEntries(new EsLatentNodes.CustomScriptEventCall(name, args == null ? Map.of() : args), named,
-                    true);
+            execution.runEntries(
+                    new EsLatentNodes.CustomScriptEventCall(name, args == null ? Map.of() : args), named, true);
         }
         return true;
     }
@@ -256,7 +261,9 @@ public final class AnimationBlueprintRun implements LatentHost, ScriptTaskHost {
 
     String side() {
         Object host = instance == null ? null : instance.host();
-        var level = host instanceof ESObject object && object.tree() != null ? object.tree().level() : null;
+        var level = host instanceof ESObject object && object.tree() != null
+                ? object.tree().level()
+                : null;
         return level != null && level.isClientSide() ? "client" : "server";
     }
 }

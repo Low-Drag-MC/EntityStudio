@@ -49,6 +49,7 @@ public final class MoveIntentBuilder {
 
     /** The body's own facing, seeded at {@link #reset} — see {@link #character()}. */
     private float seedYaw;
+
     private float seedPitch;
 
     /** How many writes this gather has had — see {@link #touched()} and {@link #contributions()}. */

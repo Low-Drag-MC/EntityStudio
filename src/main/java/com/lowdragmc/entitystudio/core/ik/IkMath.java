@@ -54,8 +54,7 @@ public final class IkMath {
         return wrapped;
     }
 
-    private IkMath() {
-    }
+    private IkMath() {}
 
     /**
      * The shortest rotation taking unit vector {@code a} onto unit vector {@code b} —
@@ -66,9 +65,7 @@ public final class IkMath {
     public static Quaternionf findBetweenNormals(Vector3fc a, Vector3fc b, Quaternionf dest) {
         float w = 1f + a.dot(b);
         if (w >= 1e-6f) {
-            dest.set(a.y() * b.z() - a.z() * b.y(),
-                    a.z() * b.x() - a.x() * b.z(),
-                    a.x() * b.y() - a.y() * b.x(), w);
+            dest.set(a.y() * b.z() - a.z() * b.y(), a.z() * b.x() - a.x() * b.z(), a.x() * b.y() - a.y() * b.x(), w);
         } else {
             float x = Math.abs(a.x());
             float y = Math.abs(a.y());
@@ -80,9 +77,7 @@ public final class IkMath {
             } else {
                 bx = -1f;
             }
-            dest.set(a.y() * bz - a.z() * by,
-                    a.z() * bx - a.x() * bz,
-                    a.x() * by - a.y() * bx, 0f);
+            dest.set(a.y() * bz - a.z() * by, a.z() * bx - a.x() * bz, a.x() * by - a.y() * bx, 0f);
         }
         return dest.normalize();
     }
@@ -130,8 +125,13 @@ public final class IkMath {
      * @param softPercent the fraction of the chain's length at which softening starts; 1 is off
      * @param alpha       how much of the softening to apply, 0..1
      */
-    public static void softenEffector(Vector3fc root, float chainLength, float softPercent, float alpha,
-                                      Vector3f inOutEffector, Vector3f scratch) {
+    public static void softenEffector(
+            Vector3fc root,
+            float chainLength,
+            float softPercent,
+            float alpha,
+            Vector3f inOutEffector,
+            Vector3f scratch) {
         if (Math.abs(1f - softPercent) < KINDA_SMALL || chainLength <= KINDA_SMALL) {
             return;
         }
@@ -167,8 +167,16 @@ public final class IkMath {
      * @param scratch  two vectors of the caller's
      * @return {@code dest}: the delta rotation, identity when the target is at the location
      */
-    public static Quaternionf solveAim(Vector3fc location, Vector3fc target, Vector3fc aim, boolean useUp, Vector3fc up,
-                                       float clampDegrees, Quaternionf dest, Vector3f scratch, Vector3f scratch2) {
+    public static Quaternionf solveAim(
+            Vector3fc location,
+            Vector3fc target,
+            Vector3fc aim,
+            boolean useUp,
+            Vector3fc up,
+            float clampDegrees,
+            Quaternionf dest,
+            Vector3f scratch,
+            Vector3f scratch2) {
         Vector3f toTarget = scratch.set(target).sub(location);
         if (!safeNormalize(toTarget)) {
             return dest.identity();
@@ -210,7 +218,8 @@ public final class IkMath {
 
     /** Whether two vectors are within {@code tolerance} of each other on every component — {@code FVector::Equals}. */
     public static boolean nearlyEqual(Vector3fc a, Vector3fc b, float tolerance) {
-        return Math.abs(a.x() - b.x()) <= tolerance && Math.abs(a.y() - b.y()) <= tolerance
+        return Math.abs(a.x() - b.x()) <= tolerance
+                && Math.abs(a.y() - b.y()) <= tolerance
                 && Math.abs(a.z() - b.z()) <= tolerance;
     }
 }

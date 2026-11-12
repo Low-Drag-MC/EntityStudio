@@ -2,35 +2,22 @@ package com.lowdragmc.entitystudio.runtime.navigation.bench;
 
 import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.navigation.NavLink;
 import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
 import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
+import com.lowdragmc.entitystudio.core.navigation.NavQueryFilter;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingStatus;
-import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
-import com.lowdragmc.entitystudio.core.navigation.NavQueryFilter;
 import com.lowdragmc.entitystudio.runtime.navigation.NavInvoker;
 import com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavWorkers;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.BlockTags;
-import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.levelgen.FlatLevelSource;
-import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.storage.LevelResource;
-import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.common.ModConfigSpec;
-import org.jetbrains.annotations.Nullable;
-
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -45,6 +32,18 @@ import java.util.List;
 import java.util.Locale;
 import java.util.SplittableRandom;
 import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.FlatLevelSource;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.ModConfigSpec;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The navigation bench</b> (doc 50 §5.16): a crowd of walkers ({@link NavBenchWalker}) spread over an area of a real
@@ -60,7 +59,10 @@ public final class NavBench {
 
     /** How far from a walker the places it is sent to are, blocks along the ground. */
     public enum Band {
-        NEAR(8, 32), MID(32, 128), FAR(128, 512), VERY_FAR(512, 2000);
+        NEAR(8, 32),
+        MID(32, 128),
+        FAR(128, 512),
+        VERY_FAR(512, 2000);
 
         final int min;
         final int max;
@@ -80,8 +82,8 @@ public final class NavBench {
      * not ({@code navigation.buildAhead}, doc 50 §5.14), {@code churnSites} places changing their blocks over and over
      * round the crowd ({@link NavBenchChanges}; at 0 only its probes), warmed up then measured.
      */
-    public record Run(Band band, boolean regionGraph, boolean buildAhead, int warmupSeconds, int measureSeconds,
-                      int churnSites) {
+    public record Run(
+            Band band, boolean regionGraph, boolean buildAhead, int warmupSeconds, int measureSeconds, int churnSites) {
 
         Run(Band band, boolean regionGraph, int warmupSeconds, int measureSeconds) {
             this(band, regionGraph, true, warmupSeconds, measureSeconds, NO_CHANGES);
@@ -95,7 +97,8 @@ public final class NavBench {
         static final int NO_CHANGES = -1;
 
         String label() {
-            return (regionGraph ? "on" : "off") + (buildAhead ? "" : ", not built ahead")
+            return (regionGraph ? "on" : "off")
+                    + (buildAhead ? "" : ", not built ahead")
                     + (churnSites > 0 ? ", churn " + churnSites : churnSites == 0 ? ", no churn" : "");
         }
     }
@@ -105,8 +108,14 @@ public final class NavBench {
      * (forced chunks) and wait until it is, first — a dedicated bench server's; off, only the chunks loaded already are
      * walked in.
      */
-    public record Plan(int[] counts, List<Run> runs, int settleSeconds, int baselineSeconds, boolean force,
-                       Band[] longBands, int longPairs) {
+    public record Plan(
+            int[] counts,
+            List<Run> runs,
+            int settleSeconds,
+            int baselineSeconds,
+            boolean force,
+            Band[] longBands,
+            int longPairs) {
 
         public static Plan matrix(int[] counts, int warmupSeconds, int measureSeconds, boolean force) {
             return matrix(counts, Band.values(), warmupSeconds, measureSeconds, force);
@@ -136,8 +145,8 @@ public final class NavBench {
          * These bands without changes round the crowd and with {@code sites} changing over and over, in turn twice — the
          * first run of a session is dearer, and a move goes on from one run into the next — at each count.
          */
-        public static Plan churn(int[] counts, Band[] bands, int sites, int warmupSeconds, int measureSeconds,
-                                 boolean force) {
+        public static Plan churn(
+                int[] counts, Band[] bands, int sites, int warmupSeconds, int measureSeconds, boolean force) {
             List<Run> runs = new ArrayList<>();
             for (Band band : bands) {
                 for (int i = 0; i < 2; i++) {
@@ -149,8 +158,16 @@ public final class NavBench {
         }
 
         public static Plan one(int count, Band band, int warmupSeconds, int measureSeconds) {
-            return new Plan(new int[]{count}, List.of(new Run(band, true, warmupSeconds, measureSeconds),
-                    new Run(band, false, warmupSeconds, measureSeconds)), 120, 5, false, new Band[0], 0);
+            return new Plan(
+                    new int[] {count},
+                    List.of(
+                            new Run(band, true, warmupSeconds, measureSeconds),
+                            new Run(band, false, warmupSeconds, measureSeconds)),
+                    120,
+                    5,
+                    false,
+                    new Band[0],
+                    0);
         }
 
         /**
@@ -172,6 +189,7 @@ public final class NavBench {
     static final int LINKS = Integer.getInteger("entitystudio.navBench.links", 0);
     /** How high over the ground a flyer starts, and the most a place it is sent to is up. */
     private static final int FLY_LIFT = 12;
+
     private static final int FLY_UP_TO = 40;
     /** Walkers made a tick, at most: the level adds them, and each starts building navigation round itself. */
     private static final int SPAWNS_PER_TICK = 100;
@@ -189,8 +207,10 @@ public final class NavBench {
     private final SplittableRandom random;
     private final ArrayDeque<Step> steps = new ArrayDeque<>();
     private final List<Walker> crowd = new ArrayList<>();
+
     @Nullable
     private final Runnable onDone;
+
     private long tickStart;
     private boolean regionGraphBefore;
     private boolean buildAheadBefore;
@@ -208,9 +228,16 @@ public final class NavBench {
             coarse += level;
         }
         NavigationSystem.Stats stats = system.stats();
-        notes.add(String.format(Locale.ROOT, "- after %s: coarser levels %d MiB (%d groups), navigation %d MiB; %d coarse"
-                        + " cells made so far, %.1f s", run, coarse >> 20, account.coarseGroups(),
-                account.total() >> 20, stats.regionCellsMade(), stats.regionMakeNanos() / 1e9));
+        notes.add(String.format(
+                Locale.ROOT,
+                "- after %s: coarser levels %d MiB (%d groups), navigation %d MiB; %d coarse"
+                        + " cells made so far, %.1f s",
+                run,
+                coarse >> 20,
+                account.coarseGroups(),
+                account.total() >> 20,
+                stats.regionCellsMade(),
+                stats.regionMakeNanos() / 1e9));
     }
 
     /** {@link BuildAll}'s invoker, gone with the session. */
@@ -220,8 +247,16 @@ public final class NavBench {
     @Nullable
     private NavBenchChanges activeChanges;
 
-    private NavBench(ServerLevel level, int centerX, int centerZ, int radius, Plan plan, Path out, Consumer<String> say,
-                     long seed, @Nullable Runnable onDone) {
+    private NavBench(
+            ServerLevel level,
+            int centerX,
+            int centerZ,
+            int radius,
+            Plan plan,
+            Path out,
+            Consumer<String> say,
+            long seed,
+            @Nullable Runnable onDone) {
         this.level = level;
         this.centerX = centerX;
         this.centerZ = centerZ;
@@ -237,8 +272,16 @@ public final class NavBench {
      * Starts a session over the square {@code radius} blocks round the centre — only its loaded chunks are walked in —
      * writing its report under {@code out}. False when one is running already.
      */
-    public static boolean start(ServerLevel level, int centerX, int centerZ, int radius, Plan plan, Path out,
-                                Consumer<String> say, long seed, @Nullable Runnable onDone) {
+    public static boolean start(
+            ServerLevel level,
+            int centerX,
+            int centerZ,
+            int radius,
+            Plan plan,
+            Path out,
+            Consumer<String> say,
+            long seed,
+            @Nullable Runnable onDone) {
         if (running != null) {
             return false;
         }
@@ -271,7 +314,8 @@ public final class NavBench {
      * with thousands of bodies (review).
      */
     public static boolean enabled() {
-        return !net.neoforged.fml.loading.FMLEnvironment.production || System.getProperty("entitystudio.navBench") != null;
+        return !net.neoforged.fml.loading.FMLEnvironment.production
+                || System.getProperty("entitystudio.navBench") != null;
     }
 
     // ---- the server's ticks, timed from outside everything that runs in them ----
@@ -314,7 +358,8 @@ public final class NavBench {
         if (plan.force) {
             steps.add(new Force());
         }
-        // ⚠️ only on the bench's own server (a forced plan is its autorun's): run in someone's superflat world, it would
+        // ⚠️ only on the bench's own server (a forced plan is its autorun's): run in someone's superflat world, it
+        // would
         // build mazes and villages over whatever they built there (review)
         if (plan.force && level.getChunkSource().getGenerator() instanceof FlatLevelSource) {
             steps.add(new Furnish());
@@ -426,7 +471,10 @@ public final class NavBench {
             if (checked < total) {
                 return false;
             }
-            write(String.format(Locale.ROOT, "%n%d chunks forced and loaded in %.1f s%n", total,
+            write(String.format(
+                    Locale.ROOT,
+                    "%n%d chunks forced and loaded in %.1f s%n",
+                    total,
                     (System.nanoTime() - began) / 1e9));
             write(heap());
             return true;
@@ -438,21 +486,27 @@ public final class NavBench {
      * keeps it, and a file in its directory says round where and how far it was done.
      */
     private final class Furnish implements Step {
-        private final Path marker = level.getServer().getWorldPath(LevelResource.ROOT)
-                .resolve("es_nav_bench_furnished");
+        private final Path marker =
+                level.getServer().getWorldPath(LevelResource.ROOT).resolve("es_nav_bench_furnished");
         private final int first = Math.floorDiv(-radius, NavBenchFurnish.PLOT);
         private final int last = Math.floorDiv(radius - 1, NavBenchFurnish.PLOT);
         private final int across = last - first + 1;
+
         @Nullable
         private NavBenchFurnish furnish;
+
         private int done;
 
         @Override
         public boolean tick(long lastTickNanos) {
             if (furnish == null) {
                 try {
-                    String[] done = Files.exists(marker) ? Files.readString(marker).trim().split(" ") : new String[0];
-                    if (done.length == 3 && Integer.parseInt(done[0]) == centerX && Integer.parseInt(done[1]) == centerZ
+                    String[] done = Files.exists(marker)
+                            ? Files.readString(marker).trim().split(" ")
+                            : new String[0];
+                    if (done.length == 3
+                            && Integer.parseInt(done[0]) == centerX
+                            && Integer.parseInt(done[1]) == centerZ
                             && Integer.parseInt(done[2]) >= radius) {
                         write(String.format(Locale.ROOT, "%nsuperflat, furnished already%n"));
                         return true;
@@ -460,8 +514,8 @@ public final class NavBench {
                 } catch (IOException | NumberFormatException e) {
                     // furnished again
                 }
-                furnish = new NavBenchFurnish(level, level.getHeight(Heightmap.Types.WORLD_SURFACE, centerX, centerZ)
-                        - 1);
+                furnish = new NavBenchFurnish(
+                        level, level.getHeight(Heightmap.Types.WORLD_SURFACE, centerX, centerZ) - 1);
             }
             for (int n = 0; n < 2 && done < across * across; n++, done++) {
                 int px = centerX + (first + done % across) * NavBenchFurnish.PLOT;
@@ -472,8 +526,18 @@ public final class NavBench {
                 return false;
             }
             int[] c = furnish.counts;
-            write(String.format(Locale.ROOT, "%nsuperflat furnished: %d plots %d a side — %d mazes, %d villages, %d lakes,"
-                    + " %d hills, %d woods, %d ruins%n", done, NavBenchFurnish.PLOT, c[0], c[1], c[2], c[3], c[4], c[5]));
+            write(String.format(
+                    Locale.ROOT,
+                    "%nsuperflat furnished: %d plots %d a side — %d mazes, %d villages, %d lakes,"
+                            + " %d hills, %d woods, %d ruins%n",
+                    done,
+                    NavBenchFurnish.PLOT,
+                    c[0],
+                    c[1],
+                    c[2],
+                    c[3],
+                    c[4],
+                    c[5]));
             try {
                 Files.writeString(marker, centerX + " " + centerZ + " " + radius);
             } catch (IOException e) {
@@ -508,7 +572,8 @@ public final class NavBench {
                 int y = ground(x, z);
                 int ty = ground(tx, tz);
                 if (y != Integer.MIN_VALUE && ty != Integer.MIN_VALUE) {
-                    links.add(NavLink.between(x + 0.5, y, z + 0.5, tx + 0.5, ty, tz + 0.5).build());
+                    links.add(NavLink.between(x + 0.5, y, z + 0.5, tx + 0.5, ty, tz + 0.5)
+                            .build());
                 }
             }
             NavigationSystem.of(level).setLinks(NavBench.this, links);
@@ -562,8 +627,8 @@ public final class NavBench {
                         if (y == Integer.MIN_VALUE) {
                             continue;
                         }
-                        StudioLivingEntity body = NavBenchWalker.spawn(level, x + 0.5, FLIES ? y + FLY_LIFT : y,
-                                z + 0.5, FLIES);
+                        StudioLivingEntity body =
+                                NavBenchWalker.spawn(level, x + 0.5, FLIES ? y + FLY_LIFT : y, z + 0.5, FLIES);
                         if (body != null) {
                             crowd.add(new Walker(body));
                             made++;
@@ -608,13 +673,22 @@ public final class NavBench {
                     write(heap());
                     write(account(system.heapAccount()));
                     write(splits(system.regionSplitReasons()));
-                    write(String.format(Locale.ROOT, "%n### %d walkers%n%n%d places tried, %d walkers taken away"
+                    write(String.format(
+                            Locale.ROOT,
+                            "%n### %d walkers%n%n%d places tried, %d walkers taken away"
                                     + " again for getting nowhere; navigation round them %s in %.1f s: %d sections built"
                                     + " (%.1f s of the workers' time), %d with cells, %d cells, %d KiB; %d still owed%n",
-                            crowd.size(), tries, rejected, system.buildsOwed() == 0 ? "built" : "NOT all built",
-                            totalWaited / 20.0, stats.builds() - buildsBefore,
-                            (system.buildNanosTotal() - buildNanosBefore) / 1e9, stats.withCells(), stats.cells(),
-                            stats.memoryBytes() / 1024, system.buildsOwed()));
+                            crowd.size(),
+                            tries,
+                            rejected,
+                            system.buildsOwed() == 0 ? "built" : "NOT all built",
+                            totalWaited / 20.0,
+                            stats.builds() - buildsBefore,
+                            (system.buildNanosTotal() - buildNanosBefore) / 1e9,
+                            stats.withCells(),
+                            stats.cells(),
+                            stats.memoryBytes() / 1024,
+                            system.buildsOwed()));
                     return true;
                 }
             }
@@ -628,10 +702,10 @@ public final class NavBench {
                 return false;
             }
             Vec3 at = walker.body.position();
-            NavPathfinder.Result result = system.findPathSync(NavPathQuery.of(agent, at.x, at.y, at.z,
-                    at.x + MOBILE_TOWARD, at.y, at.z));
-            return result.path() != null && (result.path().explored() >= MOBILE_NODES
-                    || result.status() == NavPathfinder.Status.SUCCESS);
+            NavPathfinder.Result result =
+                    system.findPathSync(NavPathQuery.of(agent, at.x, at.y, at.z, at.x + MOBILE_TOWARD, at.y, at.z));
+            return result.path() != null
+                    && (result.path().explored() >= MOBILE_NODES || result.status() == NavPathfinder.Status.SUCCESS);
         }
     }
 
@@ -657,21 +731,27 @@ public final class NavBench {
                 return false;
             }
             long[] sorted = sorted(ticks);
-            write(String.format(Locale.ROOT, "%nstanding: server tick mean %.2f ms, p50 %.2f, p99 %.2f; navigation's"
-                            + " own %.3f ms a tick%n%n" + Measure.HEAD, mean(sorted) / 1e6, at(sorted, 0.5) / 1e6,
-                    at(sorted, 0.99) / 1e6, (system.tickNanosTotal() - navBefore) / 1e6 / ticks.size()));
+            write(String.format(
+                    Locale.ROOT,
+                    "%nstanding: server tick mean %.2f ms, p50 %.2f, p99 %.2f; navigation's" + " own %.3f ms a tick%n%n"
+                            + Measure.HEAD,
+                    mean(sorted) / 1e6,
+                    at(sorted, 0.5) / 1e6,
+                    at(sorted, 0.99) / 1e6,
+                    (system.tickNanosTotal() - navBefore) / 1e6 / ticks.size()));
             return true;
         }
     }
 
     /** One run: the crowd sent across the band again and again, warmed up, then measured. */
     private final class Measure implements Step {
-        static final String HEAD = "| band | region graph | moves asked /s | searches /s | wait (ticks) p50/p99 | search"
-                + " p50/p99/max (ms) | nodes p50/p99 | answered by (plain / out of reach / nearest / corridor / coarse /"
-                + " unbuilt) | p50 ms by way (plain / corridor / coarse / unbuilt) | found / partial / failed |"
-                + " server tick mean/p50/p99/max (ms) | nav own (ms/tick) | workers busy | moves done (ok / blocked /"
-                + " other / of which went nowhere) | approach b/s p50 | waiting at end |\n|---|---|---|---|---|---|---|---|"
-                + "---|---|---|---|---|---|---|---|\n";
+        static final String HEAD =
+                "| band | region graph | moves asked /s | searches /s | wait (ticks) p50/p99 | search"
+                        + " p50/p99/max (ms) | nodes p50/p99 | answered by (plain / out of reach / nearest / corridor / coarse /"
+                        + " unbuilt) | p50 ms by way (plain / corridor / coarse / unbuilt) | found / partial / failed |"
+                        + " server tick mean/p50/p99/max (ms) | nav own (ms/tick) | workers busy | moves done (ok / blocked /"
+                        + " other / of which went nowhere) | approach b/s p50 | waiting at end |\n|---|---|---|---|---|---|---|---|"
+                        + "---|---|---|---|---|---|---|---|\n";
 
         private final Run run;
         private int tick;
@@ -679,8 +759,9 @@ public final class NavBench {
         private final LongArrayList searchNanos = new LongArrayList();
         private final LongArrayList nodes = new LongArrayList();
         private final LongArrayList waited = new LongArrayList();
-        private final LongArrayList[] byWay = {new LongArrayList(), new LongArrayList(), new LongArrayList(),
-                new LongArrayList()};
+        private final LongArrayList[] byWay = {
+            new LongArrayList(), new LongArrayList(), new LongArrayList(), new LongArrayList()
+        };
         private final long[] ways = new long[6];
         private final long[] statuses = new long[3];
         private final long[] done = new long[3];
@@ -688,12 +769,15 @@ public final class NavBench {
         private long asked;
         /** Moves that ended where they began. */
         private long stuckMoves;
+
         private long navBefore;
         private long buildBefore;
         private long wallBefore;
         private long buildsAtStart;
+
         @Nullable
         private NavBenchChanges changes;
+
         private NavigationSystem.Stats statsBefore;
         private long owedSum;
         private int owedMax;
@@ -786,16 +870,26 @@ public final class NavBench {
             NavigationSystem.Stats after = system.stats();
             double seconds = run.measureSeconds();
             long[] waitedTicks = made.latencies();
-            notes.add(String.format(Locale.ROOT, "- changes, %d walkers, %s, %s: %d sites; %.0f block changes seen /s,"
+            notes.add(String.format(
+                    Locale.ROOT,
+                    "- changes, %d walkers, %s, %s: %d sites; %.0f block changes seen /s,"
                             + " %.0f sections built /s; owed to build mean %.1f / max %d; an ordinary change built after"
                             + " p50 %d / p99 %d / max %d ticks (%d measured, %d not within 20 s, %d where nothing is"
-                            + " built); coarse cells made %.2f s; searches a move %.2f", crowd.size(),
-                    run.band().label(), run.label(), made.siteCount(),
+                            + " built); coarse cells made %.2f s; searches a move %.2f",
+                    crowd.size(),
+                    run.band().label(),
+                    run.label(),
+                    made.siteCount(),
                     (after.changesSeen() - statsBefore.changesSeen()) / seconds,
-                    (after.builds() - statsBefore.builds()) / seconds, owedSum / Math.max(1.0, serverTicks.size()),
-                    owedMax, at(waitedTicks, 0.5), at(waitedTicks, 0.99),
-                    waitedTicks.length == 0 ? 0 : waitedTicks[waitedTicks.length - 1], waitedTicks.length,
-                    made.gaveUp(), made.untracked(),
+                    (after.builds() - statsBefore.builds()) / seconds,
+                    owedSum / Math.max(1.0, serverTicks.size()),
+                    owedMax,
+                    at(waitedTicks, 0.5),
+                    at(waitedTicks, 0.99),
+                    waitedTicks.length == 0 ? 0 : waitedTicks[waitedTicks.length - 1],
+                    waitedTicks.length,
+                    made.gaveUp(),
+                    made.untracked(),
                     (after.regionMakeNanos() - statsBefore.regionMakeNanos()) / 1e9,
                     searchNanos.size() / Math.max(1.0, asked)));
         }
@@ -856,31 +950,65 @@ public final class NavBench {
             long workerNanos = Arrays.stream(search).sum() + system.buildNanosTotal() - buildBefore;
             int threads = Math.max(1, NavWorkers.threads());
             double busy = workerNanos / (double) (wall * threads);
-            String row = String.format(Locale.ROOT, "| %s | %s | %.1f | %.1f | %d / %d | %.2f / %.2f / %.1f | %d / %d"
+            String row = String.format(
+                    Locale.ROOT,
+                    "| %s | %s | %.1f | %.1f | %d / %d | %.2f / %.2f / %.1f | %d / %d"
                             + " | %s | %s | %d / %d / %d | %.1f / %.1f / %.1f / %.1f | %.2f | %.0f%% of %d | %d / %d / %d"
                             + " / %d | %.2f | %d |\n",
-                    run.band().label(), run.label(), asked / seconds, searches / seconds,
-                    at(wait, 0.5), at(wait, 0.99), at(search, 0.5) / 1e6, at(search, 0.99) / 1e6,
-                    (search.length == 0 ? 0 : search[search.length - 1]) / 1e6, at(node, 0.5), at(node, 0.99),
-                    shares(ways, searches), wayTimes(), statuses[0], statuses[1], statuses[2], mean(server) / 1e6,
-                    at(server, 0.5) / 1e6, at(server, 0.99) / 1e6, (server.length == 0 ? 0 : server[server.length - 1])
-                            / 1e6, (system.tickNanosTotal() - navBefore) / 1e6 / Math.max(1, server.length),
-                    busy * 100, threads, done[0], done[1], done[2], stuckMoves, approach.median(), waitingAtEnd);
+                    run.band().label(),
+                    run.label(),
+                    asked / seconds,
+                    searches / seconds,
+                    at(wait, 0.5),
+                    at(wait, 0.99),
+                    at(search, 0.5) / 1e6,
+                    at(search, 0.99) / 1e6,
+                    (search.length == 0 ? 0 : search[search.length - 1]) / 1e6,
+                    at(node, 0.5),
+                    at(node, 0.99),
+                    shares(ways, searches),
+                    wayTimes(),
+                    statuses[0],
+                    statuses[1],
+                    statuses[2],
+                    mean(server) / 1e6,
+                    at(server, 0.5) / 1e6,
+                    at(server, 0.99) / 1e6,
+                    (server.length == 0 ? 0 : server[server.length - 1]) / 1e6,
+                    (system.tickNanosTotal() - navBefore) / 1e6 / Math.max(1, server.length),
+                    busy * 100,
+                    threads,
+                    done[0],
+                    done[1],
+                    done[2],
+                    stuckMoves,
+                    approach.median(),
+                    waitingAtEnd);
             write(row);
-            noteCoarse(system, crowd.size() + " walkers, " + run.band().label() + ", region graph "
-                    + run.label() + String.format(Locale.ROOT, ", %d sections built over the run",
-                    system.stats().builds() - buildsAtStart));
-            say.accept("nav bench " + crowd.size() + " × " + run.band().label() + (run.regionGraph() ? "" : " (no region"
-                    + " graph)") + ": " + String.format(Locale.ROOT, "%.0f searches/s, p50 %.2f ms, tick %.1f ms",
-                    searches / seconds, at(search, 0.5) / 1e6, mean(server) / 1e6));
+            noteCoarse(
+                    system,
+                    crowd.size() + " walkers, " + run.band().label() + ", region graph "
+                            + run.label()
+                            + String.format(
+                                    Locale.ROOT,
+                                    ", %d sections built over the run",
+                                    system.stats().builds() - buildsAtStart));
+            say.accept("nav bench " + crowd.size() + " × " + run.band().label()
+                    + (run.regionGraph() ? "" : " (no region" + " graph)") + ": "
+                    + String.format(
+                            Locale.ROOT,
+                            "%.0f searches/s, p50 %.2f ms, tick %.1f ms",
+                            searches / seconds,
+                            at(search, 0.5) / 1e6,
+                            mean(server) / 1e6));
         }
 
         private String wayTimes() {
             StringBuilder s = new StringBuilder();
             for (int i = 0; i < byWay.length; i++) {
                 long[] sorted = sorted(byWay[i]);
-                s.append(i == 0 ? "" : " / ").append(sorted.length == 0 ? "–"
-                        : String.format(Locale.ROOT, "%.2f", at(sorted, 0.5) / 1e6));
+                s.append(i == 0 ? "" : " / ")
+                        .append(sorted.length == 0 ? "–" : String.format(Locale.ROOT, "%.2f", at(sorted, 0.5) / 1e6));
             }
             return s.toString();
         }
@@ -906,8 +1034,8 @@ public final class NavBench {
             if (wholeArea == null) {
                 double half = (level.getMaxBuildHeight() - level.getMinBuildHeight()) / 2.0;
                 double reach = Math.sqrt(2.0 * radius * radius + half * half) + 16;
-                wholeArea = NavInvoker.at(new Vec3(centerX + 0.5, level.getMinBuildHeight() + half, centerZ + 0.5),
-                        reach, reach);
+                wholeArea = NavInvoker.at(
+                        new Vec3(centerX + 0.5, level.getMinBuildHeight() + half, centerZ + 0.5), reach, reach);
                 system.addInvoker(wholeArea);
                 began = System.nanoTime();
                 return false;
@@ -924,11 +1052,18 @@ public final class NavBench {
             write(heap());
             write(account(system.heapAccount()));
             write(splits(system.regionSplitReasons()));
-            write(String.format(Locale.ROOT, "%n### the whole area%n%nnavigation over it %s in %.1f s: %d sections with"
+            write(String.format(
+                    Locale.ROOT,
+                    "%n### the whole area%n%nnavigation over it %s in %.1f s: %d sections with"
                             + " cells, %d cells (%.1f s of the workers' time); coarser levels: %d cells made, %.1f s,"
-                            + " %.0f µs each%n", built ? "built" : "NOT all built",
-                    (System.nanoTime() - began) / 1e9, stats.withCells(), stats.cells(),
-                    system.buildNanosTotal() / 1e9, stats.regionCellsMade(), stats.regionMakeNanos() / 1e9,
+                            + " %.0f µs each%n",
+                    built ? "built" : "NOT all built",
+                    (System.nanoTime() - began) / 1e9,
+                    stats.withCells(),
+                    stats.cells(),
+                    system.buildNanosTotal() / 1e9,
+                    stats.regionCellsMade(),
+                    stats.regionMakeNanos() / 1e9,
                     stats.regionMakeNanos() / 1e3 / Math.max(1, stats.regionCellsMade())));
             write(String.format(Locale.ROOT, "%n%s%n%s%n", LongWays.HEAD, LongWays.RULE));
             return true;
@@ -942,14 +1077,16 @@ public final class NavBench {
      * took and how many nodes, how much dearer the way than the cheapest, and what answered.
      */
     private final class LongWays implements Step {
-        static final String HEAD = "| band | ways (places tried) | region graph | found whole | search p50/p90/p99/max (ms)"
-                + " | nodes p50/p99 | dearer than the cheapest, mean/worst | corridor / of it coarse / legs / had again |"
-                + " shown out of reach or gone for the nearest (each wrong) |";
+        static final String HEAD =
+                "| band | ways (places tried) | region graph | found whole | search p50/p90/p99/max (ms)"
+                        + " | nodes p50/p99 | dearer than the cheapest, mean/worst | corridor / of it coarse / legs / had again |"
+                        + " shown out of reach or gone for the nearest (each wrong) |";
         static final String RULE = "|---|---|---|---|---|---|---|---|---|";
         /** Finding ways is the search alone with nodes enough: this long of a tick at most, then the next. */
         private static final long FINDING_NANOS = 250_000_000L;
-        private static final NavQueryFilter ENOUGH = NavQueryFilter.defaults().toBuilder().maxSearchNodes(1 << 22)
-                .build();
+
+        private static final NavQueryFilter ENOUGH =
+                NavQueryFilter.defaults().toBuilder().maxSearchNodes(1 << 22).build();
         private final Band band;
         private final int pairs;
         private final List<NavPathQuery> ways = new ArrayList<>();
@@ -1059,8 +1196,7 @@ public final class NavBench {
                 system.setQueryRecorder(this::answered);
                 for (int i = 0; i < ways.size(); i++) {
                     index.put(ways.get(i), i);
-                    system.findPathAsync(ways.get(i), (id, result) -> {
-                    });
+                    system.findPathAsync(ways.get(i), (id, result) -> {});
                 }
             }
 
@@ -1106,14 +1242,36 @@ public final class NavBench {
                 long[] time = sorted(nanos);
                 long[] count = sorted(nodes);
                 int n = Math.max(1, ways.size());
-                NavBench.this.write(String.format(Locale.ROOT, "| %s | %d (%d) | %s | %d (%.0f%%) | %.2f / %.2f / %.2f /"
+                NavBench.this.write(String.format(
+                        Locale.ROOT,
+                        "| %s | %d (%d) | %s | %d (%.0f%%) | %.2f / %.2f / %.2f /"
                                 + " %.2f | %d / %d | %.3f / %.3f | %.0f%% / %.0f%% / %.0f%% / %.0f%% | %d |%n",
-                        band.label(), ways.size(), tries, label, found, 100.0 * found / n, at(time, 0.5) / 1e6,
-                        at(time, 0.9) / 1e6, at(time, 0.99) / 1e6, at(time, 1.0) / 1e6, at(count, 0.5),
-                        at(count, 0.99), found == 0 ? 0 : dearer / found, worst, 100.0 * uses[0] / n,
-                        100.0 * uses[1] / n, 100.0 * uses[2] / n, 100.0 * uses[3] / n, wrong));
-                notes.add(String.format(Locale.ROOT, "- %s, %s: %d sections built while it was answered, over %d ticks",
-                        band.label(), label, buildsAtDone - buildsAtAsk, tickAtDone - tickAtAsk));
+                        band.label(),
+                        ways.size(),
+                        tries,
+                        label,
+                        found,
+                        100.0 * found / n,
+                        at(time, 0.5) / 1e6,
+                        at(time, 0.9) / 1e6,
+                        at(time, 0.99) / 1e6,
+                        at(time, 1.0) / 1e6,
+                        at(count, 0.5),
+                        at(count, 0.99),
+                        found == 0 ? 0 : dearer / found,
+                        worst,
+                        100.0 * uses[0] / n,
+                        100.0 * uses[1] / n,
+                        100.0 * uses[2] / n,
+                        100.0 * uses[3] / n,
+                        wrong));
+                notes.add(String.format(
+                        Locale.ROOT,
+                        "- %s, %s: %d sections built while it was answered, over %d ticks",
+                        band.label(),
+                        label,
+                        buildsAtDone - buildsAtAsk,
+                        tickAtDone - tickAtAsk));
             }
         }
     }
@@ -1122,21 +1280,28 @@ public final class NavBench {
 
     private final class Walker {
         final StudioLivingEntity body;
+
         @Nullable
         AIControllerComponent ai;
+
         @Nullable
         PathFollowingComponent following;
+
         @Nullable
         Vec3 target;
+
         double startDistance;
         long sentAt = -1;
+
         @Nullable
         Vec3 sentFrom;
+
         boolean moving;
         /** Whether it was asked yet if it can get anywhere ({@link Grow}). */
         boolean checked;
         /** A move that ended where it began: not sent again before this tick — else it asks for a search a tick. */
         long restUntil;
+
         @Nullable
         Measure listening;
 
@@ -1152,7 +1317,8 @@ public final class NavBench {
                     ai.addMoveCompletedListener((id, result) -> {
                         moving = false;
                         long now = level.getGameTime();
-                        boolean stuck = result.code() != PathFollowingResult.Code.SUCCESS && sentFrom != null
+                        boolean stuck = result.code() != PathFollowingResult.Code.SUCCESS
+                                && sentFrom != null
                                 && body.position().distanceTo(sentFrom) < 1.0;
                         if (stuck) {
                             restUntil = now + 40;
@@ -1169,7 +1335,10 @@ public final class NavBench {
 
         /** Free to be sent on — on the ground, a walker: one sent on in the air has no ground to search from. */
         boolean idle() {
-            return ready() && !moving && body.isAlive() && (FLIES || body.onGround())
+            return ready()
+                    && !moving
+                    && body.isAlive()
+                    && (FLIES || body.onGround())
                     && level.getGameTime() >= restUntil;
         }
 
@@ -1269,25 +1438,28 @@ public final class NavBench {
         if (!level.hasChunk(x >> 4, z >> 4)) {
             return Integer.MIN_VALUE;
         }
-        BlockPos.MutableBlockPos floor = new BlockPos.MutableBlockPos(x,
-                level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1, z);
+        BlockPos.MutableBlockPos floor = new BlockPos.MutableBlockPos(
+                x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1, z);
         while (floor.getY() > level.getMinBuildHeight()) {
             BlockState state = level.getBlockState(floor);
-            if (!state.is(BlockTags.LOGS) && !state.is(BlockTags.LEAVES)
+            if (!state.is(BlockTags.LOGS)
+                    && !state.is(BlockTags.LEAVES)
                     && !state.getCollisionShape(level, floor).isEmpty()) {
                 break;
             }
             floor.move(Direction.DOWN);
         }
         BlockState state = level.getBlockState(floor);
-        if (floor.getY() <= level.getMinBuildHeight() || !state.getFluidState().isEmpty()
+        if (floor.getY() <= level.getMinBuildHeight()
+                || !state.getFluidState().isEmpty()
                 || !state.isFaceSturdy(level, floor, Direction.UP)) {
             return Integer.MIN_VALUE;
         }
         for (int up = 1; up <= 2; up++) {
             BlockPos room = floor.above(up);
             BlockState there = level.getBlockState(room);
-            if (!there.getCollisionShape(level, room).isEmpty() || !there.getFluidState().isEmpty()) {
+            if (!there.getCollisionShape(level, room).isEmpty()
+                    || !there.getFluidState().isEmpty()) {
                 return Integer.MIN_VALUE;
             }
         }
@@ -1297,10 +1469,20 @@ public final class NavBench {
     // ---- the report ----
 
     private void header() {
-        write(String.format(Locale.ROOT, "%n## nav bench %s%s%n%narea: %d blocks round (%d, %d) in %s, seed %d; %d"
-                        + " worker thread(s); counts %s; %d runs a count%n", now(), FLIES ? " (flying)" : "", radius,
-                centerX, centerZ, level.dimension().location(), level.getSeed(), NavWorkers.threads(),
-                Arrays.toString(plan.counts), plan.runs.size()));
+        write(String.format(
+                Locale.ROOT,
+                "%n## nav bench %s%s%n%narea: %d blocks round (%d, %d) in %s, seed %d; %d"
+                        + " worker thread(s); counts %s; %d runs a count%n",
+                now(),
+                FLIES ? " (flying)" : "",
+                radius,
+                centerX,
+                centerZ,
+                level.dimension().location(),
+                level.getSeed(),
+                NavWorkers.threads(),
+                Arrays.toString(plan.counts),
+                plan.runs.size()));
     }
 
     private void write(String text) {
@@ -1320,32 +1502,58 @@ public final class NavBench {
         for (int level = 2; level < account.coarse().length; level++) {
             coarse.append(level == 2 ? "" : " / ").append(account.coarse()[level] >> 20);
         }
-        return String.format(Locale.ROOT, "%nnavigation on the heap: %d MiB — cells %d, regions %d, edges inside sections"
+        return String.format(
+                Locale.ROOT,
+                "%nnavigation on the heap: %d MiB — cells %d, regions %d, edges inside sections"
                         + " %d, edges between sections %d, coarser levels %s (levels 2–5) MiB; %d sections with cells: %.0f"
                         + " regions, %.0f edges inside and %.0f between a section (%.1f side tables), %.0f KiB a"
-                        + " section; coarse: %d groups (%d of one group a level down), %d edges%n", account.total() >> 20,
+                        + " section; coarse: %d groups (%d of one group a level down), %d edges%n",
+                account.total() >> 20,
                 account.cells() >> 20,
-                account.regions() >> 20, account.regionLinks() >> 20, account.sideLinks() >> 20, coarse,
-                account.sectionsWithCells(), account.regionCount() / (double) sections,
-                account.innerEdges() / (double) sections, account.sideEdges() / (double) sections,
-                account.sideTables() / (double) sections, account.total() / 1024.0 / sections,
-                account.coarseGroups(), account.coarseSingles(), account.coarseEdges());
+                account.regions() >> 20,
+                account.regionLinks() >> 20,
+                account.sideLinks() >> 20,
+                coarse,
+                account.sectionsWithCells(),
+                account.regionCount() / (double) sections,
+                account.innerEdges() / (double) sections,
+                account.sideEdges() / (double) sections,
+                account.sideTables() / (double) sections,
+                account.total() / 1024.0 / sections,
+                account.coarseGroups(),
+                account.coarseSingles(),
+                account.coarseEdges());
     }
 
     /** {@link com.lowdragmc.entitystudio.core.navigation.NavRegionBuilder#splitReasons}, as shares. */
     private static String splits(long[] counts) {
         long pairs = Math.max(1, counts[0] + counts[1] + counts[2] + counts[3] + counts[4] + counts[5]);
         long regions = Math.max(1, counts[6] + counts[7] + counts[8] + counts[9]);
-        return String.format(Locale.ROOT, "%nneighbouring cells (a column apart, floors within a block and a half): %d"
+        return String.format(
+                Locale.ROOT,
+                "%nneighbouring cells (a column apart, floors within a block and a half): %d"
                         + " pairs — joined %.1f%%; apart by kind %.1f%%, area %.1f%%, headroom band %.1f%%, rise %.1f%%,"
                         + " otherwise %.1f%%; regions of one cell %.1f%%, 2–4 %.1f%%, 5–16 %.1f%%, more %.1f%%; the"
                         + " regions of one cell: something over the floor %.1f%%, a door or gate %.1f%%, a rung %.1f%%,"
                         + " no floor %.1f%%, deep water %.1f%%, ground under two blocks %.1f%%, ground with two %.1f%%%n",
-                pairs, 100.0 * counts[5] / pairs, 100.0 * counts[0] / pairs, 100.0 * counts[1] / pairs,
-                100.0 * counts[2] / pairs, 100.0 * counts[3] / pairs, 100.0 * counts[4] / pairs,
-                100.0 * counts[6] / regions, 100.0 * counts[7] / regions, 100.0 * counts[8] / regions,
-                100.0 * counts[9] / regions, share(counts, 10), share(counts, 11), share(counts, 12),
-                share(counts, 13), share(counts, 14), share(counts, 15), share(counts, 16));
+                pairs,
+                100.0 * counts[5] / pairs,
+                100.0 * counts[0] / pairs,
+                100.0 * counts[1] / pairs,
+                100.0 * counts[2] / pairs,
+                100.0 * counts[3] / pairs,
+                100.0 * counts[4] / pairs,
+                100.0 * counts[6] / regions,
+                100.0 * counts[7] / regions,
+                100.0 * counts[8] / regions,
+                100.0 * counts[9] / regions,
+                share(counts, 10),
+                share(counts, 11),
+                share(counts, 12),
+                share(counts, 13),
+                share(counts, 14),
+                share(counts, 15),
+                share(counts, 16));
     }
 
     /** Count {@code i}'s share of the regions of one cell, {@link #splits}' [10..16]. */
@@ -1362,11 +1570,16 @@ public final class NavBench {
         try {
             javax.management.MBeanServer server = java.lang.management.ManagementFactory.getPlatformMBeanServer();
             String histogram = (String) server.invoke(
-                    new javax.management.ObjectName("com.sun.management:type=DiagnosticCommand"), "gcClassHistogram",
-                    new Object[]{new String[0]}, new String[]{String[].class.getName()});
+                    new javax.management.ObjectName("com.sun.management:type=DiagnosticCommand"),
+                    "gcClassHistogram",
+                    new Object[] {new String[0]},
+                    new String[] {String[].class.getName()});
             Runtime runtime = Runtime.getRuntime();
-            s.append(String.format(Locale.ROOT, "%nheap after a full collection: %d MiB used of %d MiB%n%n```%n",
-                    (runtime.totalMemory() - runtime.freeMemory()) >> 20, runtime.maxMemory() >> 20));
+            s.append(String.format(
+                    Locale.ROOT,
+                    "%nheap after a full collection: %d MiB used of %d MiB%n%n```%n",
+                    (runtime.totalMemory() - runtime.freeMemory()) >> 20,
+                    runtime.maxMemory() >> 20));
             String[] lines = histogram.split("\\R");
             for (int i = 0; i < Math.min(lines.length, 33); i++) {
                 s.append(lines[i]).append('\n');
@@ -1397,8 +1610,8 @@ public final class NavBench {
     private static String shares(long[] counts, long total) {
         StringBuilder s = new StringBuilder();
         for (int i = 0; i < counts.length; i++) {
-            s.append(i == 0 ? "" : " / ").append(total == 0 ? "–"
-                    : String.format(Locale.ROOT, "%.0f%%", counts[i] * 100.0 / total));
+            s.append(i == 0 ? "" : " / ")
+                    .append(total == 0 ? "–" : String.format(Locale.ROOT, "%.0f%%", counts[i] * 100.0 / total));
         }
         return s.toString();
     }

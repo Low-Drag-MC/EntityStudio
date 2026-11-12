@@ -3,17 +3,16 @@ package com.lowdragmc.entitystudio.runtime.collision;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Quaternionf;
-
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 
 /**
  * <b>The query volumes of one level, on one side</b> — doc 28 §6.
@@ -81,11 +80,12 @@ public final class CollisionWorld {
         if (backend == null) {
             try {
                 MineBox3DBackend minebox = new MineBox3DBackend();
-                backend = minebox.isAvailable() ? minebox
+                backend = minebox.isAvailable()
+                        ? minebox
                         : new NoCollisionBackend("no MineBox3D native loaded for this platform");
             } catch (LinkageError missing) {
-                EntityStudio.LOGGER.error("[es] MineBox3D is missing from this build; collision queries are off",
-                        missing);
+                EntityStudio.LOGGER.error(
+                        "[es] MineBox3D is missing from this build; collision queries are off", missing);
                 backend = new NoCollisionBackend("MineBox3D is missing from this build");
             }
         }
@@ -112,6 +112,7 @@ public final class CollisionWorld {
      * first, for volumes nothing can find (doc 41 §3.4).
      */
     private final boolean holds;
+
     private final CollisionBackend.World world;
     /**
      * The thread that made this world — the level's own.
@@ -121,6 +122,7 @@ public final class CollisionWorld {
      * else has to be on it.
      */
     private final Thread thread;
+
     private int volumes;
     private boolean closed;
 
@@ -204,6 +206,7 @@ public final class CollisionWorld {
 
     /** The live volumes, for the census — concurrent, since the command may read a client's from the server thread. */
     private final Set<Volume> live = ConcurrentHashMap.newKeySet();
+
     private final CollisionStats stats = new CollisionStats();
 
     CollisionStats stats() {
@@ -216,8 +219,7 @@ public final class CollisionWorld {
     }
 
     /** The volumes by state. */
-    public record Census(int volumes, int inWorld, int withOverlapEvents, int off) {
-    }
+    public record Census(int volumes, int inWorld, int withOverlapEvents, int off) {}
 
     public Census census() {
         int inWorld = 0;
@@ -258,11 +260,14 @@ public final class CollisionWorld {
         if (Thread.currentThread() == thread) {
             return true;
         }
-        WarnOnce.warn("collision-thread",
+        WarnOnce.warn(
+                "collision-thread",
                 "[es] {} from {} instead of the level's own thread ({}) — refused. A native "
                         + "collision world is not safe against concurrent writes, and the failure "
                         + "mode is a dead process rather than a wrong answer.",
-                what, Thread.currentThread().getName(), thread.getName());
+                what,
+                Thread.currentThread().getName(),
+                thread.getName());
         return false;
     }
 
@@ -301,19 +306,18 @@ public final class CollisionWorld {
     }
 
     /** Every volume a shape sitting still overlaps — an attack window, an aura, a trigger. */
-    public List<Object> overlap(EsShape shape, Vec3 at, Quaternionf rotation,
-                                long queryChannel, long targetMask) {
+    public List<Object> overlap(EsShape shape, Vec3 at, Quaternionf rotation, long queryChannel, long targetMask) {
         return overlap(shape, at.x, at.y, at.z, rotation, queryChannel, targetMask);
     }
 
     /** {@link #overlap(EsShape, Vec3, Quaternionf, long, long)} for a caller holding the point as three doubles. */
-    public List<Object> overlap(EsShape shape, double x, double y, double z, Quaternionf rotation,
-                                long queryChannel, long targetMask) {
+    public List<Object> overlap(
+            EsShape shape, double x, double y, double z, Quaternionf rotation, long queryChannel, long targetMask) {
         if (closed || !onOurThread("overlapping a shape")) {
             return List.of();
         }
         if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z) || !rotation.isFinite()) {
-            return List.of();   // nowhere is met by nothing, and the native side is not asked
+            return List.of(); // nowhere is met by nothing, and the native side is not asked
         }
         long started = System.nanoTime();
         try {
@@ -330,8 +334,14 @@ public final class CollisionWorld {
      * <p>What {@code BLOCK} needs — see {@link CollisionBackend.World#castAll}. {@code shape} may be
      * null for a bare ray. Most callers want {@link Collision} rather than this.
      */
-    public void castAll(@Nullable EsShape shape, Vec3 from, Quaternionf rotation, Vec3 to,
-                        long queryChannel, long targetMask, CollisionBackend.CastSink sink) {
+    public void castAll(
+            @Nullable EsShape shape,
+            Vec3 from,
+            Quaternionf rotation,
+            Vec3 to,
+            long queryChannel,
+            long targetMask,
+            CollisionBackend.CastSink sink) {
         castAll(shape, from.x, from.y, from.z, rotation, to.x, to.y, to.z, queryChannel, targetMask, sink);
     }
 
@@ -344,17 +354,31 @@ public final class CollisionWorld {
      * eleven-million-block numbers rounded to a one-block grid give a length that can be a block out on
      * a swing of twenty centimetres.
      */
-    public void castAll(@Nullable EsShape shape, double fromX, double fromY, double fromZ,
-                        Quaternionf rotation, double toX, double toY, double toZ,
-                        long queryChannel, long targetMask, CollisionBackend.CastSink sink) {
+    public void castAll(
+            @Nullable EsShape shape,
+            double fromX,
+            double fromY,
+            double fromZ,
+            Quaternionf rotation,
+            double toX,
+            double toY,
+            double toZ,
+            long queryChannel,
+            long targetMask,
+            CollisionBackend.CastSink sink) {
         if (closed || !onOurThread("casting through a world")) {
             return;
         }
         float tx = (float) (toX - fromX);
         float ty = (float) (toY - fromY);
         float tz = (float) (toZ - fromZ);
-        if (!Double.isFinite(fromX) || !Double.isFinite(fromY) || !Double.isFinite(fromZ) || !Float.isFinite(tx)
-                || !Float.isFinite(ty) || !Float.isFinite(tz) || !rotation.isFinite()) {
+        if (!Double.isFinite(fromX)
+                || !Double.isFinite(fromY)
+                || !Double.isFinite(fromZ)
+                || !Float.isFinite(tx)
+                || !Float.isFinite(ty)
+                || !Float.isFinite(tz)
+                || !rotation.isFinite()) {
             return;
         }
         long started = System.nanoTime();
@@ -377,7 +401,8 @@ public final class CollisionWorld {
         world.close();
         volumes = 0;
         live.clear();
-        EntityStudio.LOGGER.debug("[es] collision world released for {}", level.dimension().location());
+        EntityStudio.LOGGER.debug(
+                "[es] collision world released for {}", level.dimension().location());
     }
 
     /**
@@ -391,6 +416,7 @@ public final class CollisionWorld {
 
         @Nullable
         private final CollisionWorld owner;
+
         @Nullable
         private final CollisionBackend.Body body;
         /** What a query hands back when it meets this — a collider component. */
@@ -398,10 +424,11 @@ public final class CollisionWorld {
         private final Object component;
         /** The switch as last written, for the census — a Java copy, since the native one is a guarded read. */
         private volatile boolean enabled = true;
+
         private boolean closed;
 
-        private Volume(@Nullable CollisionWorld owner, @Nullable CollisionBackend.Body body,
-                       @Nullable Object component) {
+        private Volume(
+                @Nullable CollisionWorld owner, @Nullable CollisionBackend.Body body, @Nullable Object component) {
             this.owner = owner;
             this.body = body;
             this.component = component;

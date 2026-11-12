@@ -1,12 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.ai.perception;
 
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.decoration.ArmorStand;
-import net.minecraft.world.level.Level;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -16,6 +9,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A level's perception</b> (doc 50 §6) — Unreal's {@code UAIPerceptionSystem} ({@code AIPerceptionSystem.cpp}): the
@@ -58,6 +57,7 @@ public final class PerceptionSystem {
     private final Map<Entity, Set<String>> sources = new HashMap<>();
     /** The pawns taken out of a sense that takes every pawn — Unreal's {@code UnregisterSource} of an auto-registered pawn. */
     private final Map<Entity, Set<String>> withdrawn = new HashMap<>();
+
     private final List<PendingSource> toRegister = new ArrayList<>();
     private final List<Delayed> delayed = new ArrayList<>();
     /** The pawns come in since the last tick, for the senses that want to know — see {@link #onNewPawn}. */
@@ -67,6 +67,7 @@ public final class PerceptionSystem {
      * level's uptime, and the clock stops — nothing delivered, nothing aged (perception review H1).
      */
     private double time;
+
     private double nextAging = AGING_RATE;
     private int nextListenerId;
     private final long[] tickNanos = new long[TIMED_TICKS];
@@ -75,11 +76,9 @@ public final class PerceptionSystem {
     private int timedTicks;
 
     /** A body to make a source of a sense next tick; {@code fresh} for a pawn new to the level. */
-    private record PendingSource(Entity source, String sense, boolean fresh) {
-    }
+    private record PendingSource(Entity source, String sense, boolean fresh) {}
 
-    private record Delayed(double deliverAt, PerceptionListener listener, Entity source, AIStimulus stimulus) {
-    }
+    private record Delayed(double deliverAt, PerceptionListener listener, Entity source, AIStimulus stimulus) {}
 
     private PerceptionSystem(ServerLevel level) {
         this.level = level;
@@ -291,7 +290,8 @@ public final class PerceptionSystem {
      * until it is registered for it again.
      */
     public void unregisterSource(Entity source, String sense) {
-        toRegister.removeIf(pending -> pending.source() == source && pending.sense().equals(sense));
+        toRegister.removeIf(
+                pending -> pending.source() == source && pending.sense().equals(sense));
         boolean was = isSource(source, sense);
         remove(sources, source, sense);
         if (isPawn(source) && takesEveryPawn(sense)) {

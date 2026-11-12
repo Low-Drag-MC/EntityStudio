@@ -1,5 +1,13 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addBreak;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addSetter;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect;
 import com.lowdragmc.entitystudio.core.physics.PhysicalAnimationSettings;
@@ -44,14 +52,6 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addBreak;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addSetter;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
-
 /**
  * <b>Yunling's physics, tried by hand</b> (doc 56 §20.10): three keys on her character, each a script of the pose
  * source's physics nodes as a game's would be.
@@ -88,6 +88,7 @@ public final class YunlingKeys {
     public static final String BLOW_KEY = "key.keyboard.h";
     /** The arm a blow swings and the forearm it lands on: the snow sword's rig's names, which hers are */
     public static final String ARM = "Dabi_L";
+
     public static final String FOREARM = "Xiaobi_L";
     /** Blocks a second a shove gives the whole body, along where she faces, and up */
     private static final float SHOVE_ALONG = 6f, SHOVE_UP = 2f;
@@ -99,22 +100,22 @@ public final class YunlingKeys {
     private static final String BOX_COLLIDES = "boxCollides";
     /** The server RPC her client tells where she lies by, and how far under her root body the ground is looked for */
     private static final String FOLLOW = "lyingAt";
+
     private static final float FOLLOW_REACH = 3f;
     /** The instant movement effect nodes' kind option and settings */
     private static final String EFFECT = "instantMovementEffect";
 
-    private YunlingKeys() {
-    }
+    private YunlingKeys() {}
 
     /** Writes the keys' actions, context and script into {@code folder}, and puts them on her character's root. */
     public static void addTo(ESObject root, String prefix, String folder) {
         String fall = action(folder, prefix + "Fall");
         String shove = action(folder, prefix + "Shove");
         String blow = action(folder, prefix + "Blow");
-        String contextRef = ComboGraphs.write(InputContextResource.INSTANCE, folder, prefix + "PhysicsKeys",
-                context(fall, shove, blow));
-        String scriptRef = ComboGraphs.write(ScriptResource.INSTANCE, folder, prefix + "PhysicsKeysScript",
-                script(fall, shove, blow));
+        String contextRef = ComboGraphs.write(
+                InputContextResource.INSTANCE, folder, prefix + "PhysicsKeys", context(fall, shove, blow));
+        String scriptRef = ComboGraphs.write(
+                ScriptResource.INSTANCE, folder, prefix + "PhysicsKeysScript", script(fall, shove, blow));
         InputContextComponent keys = new InputContextComponent();
         keys.setContextRef(contextRef);
         root.addComponent(keys);
@@ -135,8 +136,8 @@ public final class YunlingKeys {
     }
 
     private static String action(String folder, String name) {
-        return ComboGraphs.write(InputActionResource.INSTANCE, folder, name,
-                new InputActionDef().valueType(InputValueType.BOOL));
+        return ComboGraphs.write(
+                InputActionResource.INSTANCE, folder, name, new InputActionDef().valueType(InputValueType.BOOL));
     }
 
     private static InputContextDef context(String fall, String shove, String blow) {
@@ -144,7 +145,8 @@ public final class YunlingKeys {
         // third person only, as the snow sword's keys: F5 gives the world back
         context.perspective(PerspectiveFilter.THIRD_PERSON);
         context.bind(new InputBinding(KeySpec.raw(FALL_KEY), new InputMappingDef(fall).trigger(new PressedTrigger())));
-        context.bind(new InputBinding(KeySpec.raw(SHOVE_KEY), new InputMappingDef(shove).trigger(new PressedTrigger())));
+        context.bind(
+                new InputBinding(KeySpec.raw(SHOVE_KEY), new InputMappingDef(shove).trigger(new PressedTrigger())));
         context.bind(new InputBinding(KeySpec.raw(BLOW_KEY), new InputMappingDef(blow).trigger(new PressedTrigger())));
         return context;
     }
@@ -198,8 +200,8 @@ public final class YunlingKeys {
         NodeModel moved = addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, 2400));
         setOption(moved, "name", FOLLOW);
         InputExample.declare(moved, new EventParams.Param("at", KGTypeHandles.VEC3));
-        NodeModel teleport = addFunction(model, MovementComponent.class, "scheduleInstantMovementEffectAsAuthority",
-                new Vector2f(320, 2400));
+        NodeModel teleport = addFunction(
+                model, MovementComponent.class, "scheduleInstantMovementEffectAsAuthority", new Vector2f(320, 2400));
         setOption(teleport, EFFECT, TeleportEffect.TYPE.id());
         wire(model, moved, MemberNodes.NEXT, teleport, "trigger");
         wire(model, moved, EventParams.portId(0), teleport, PinExpansions.pinId(EFFECT, "targetLocation"));
@@ -218,7 +220,8 @@ public final class YunlingKeys {
         wire(model, limp, MemberNodes.NEXT, ragdoll, "trigger");
         boxCollides(model, ragdoll, false, 1760, 0);
         // the pose she lies in kept, for her blueprint to get up out of: Unreal's Save Pose Snapshot, then letting go
-        NodeModel keep = addFunction(model, AnimationBlueprintComponent.class, "savePoseSnapshot", new Vector2f(560, 320));
+        NodeModel keep =
+                addFunction(model, AnimationBlueprintComponent.class, "savePoseSnapshot", new Vector2f(560, 320));
         setInputConstant(keep, "snapshotName", SnowSwordExample.GET_UP_SNAPSHOT);
         wire(model, down, "trueExec", keep, "trigger");
         NodeModel getUp = simulate(model, false, 800, 320);
@@ -232,8 +235,8 @@ public final class YunlingKeys {
         NodeModel shoveKey = InputExample.event(model, shove, 640);
         NodeModel lying = branchOnLying(model, 320, 640);
         wire(model, shoveKey, "triggered", lying, "in");
-        NodeModel all = addFunction(model, PoseSourceComponent.class, "addImpulseToAllBodiesBelow",
-                new Vector2f(800, 640));
+        NodeModel all =
+                addFunction(model, PoseSourceComponent.class, "addImpulseToAllBodiesBelow", new Vector2f(800, 640));
         wire(model, lying, "trueExec", all, "trigger");
         wire(model, aheadAndUp(model, SHOVE_ALONG, SHOVE_UP, 320, 800), "out", all, "impulse");
         setInputConstant(all, "velChange", true);
@@ -248,8 +251,8 @@ public final class YunlingKeys {
         NodeModel pulled = pullArm(model, blowLetGo, pullSettings(model, 800, 1280), 800, 1120);
         NodeModel arm = armSimulates(model, true, 1280, 1120);
         wire(model, pulled, MemberNodes.NEXT, arm, "trigger");
-        NodeModel strike = addFunction(model, PoseSourceComponent.class, "addImpulseToAllBodiesBelow",
-                new Vector2f(1520, 1120));
+        NodeModel strike =
+                addFunction(model, PoseSourceComponent.class, "addImpulseToAllBodiesBelow", new Vector2f(1520, 1120));
         wire(model, arm, MemberNodes.NEXT, strike, "trigger");
         setInputConstant(strike, "boneName", ARM);
         setInputConstant(strike, "velChange", true);
@@ -271,12 +274,12 @@ public final class YunlingKeys {
      * The upper arm and the forearm pulled as {@code settings} says, after {@code after} — or let go, for none. Each body
      * by itself (Apply Physical Animation Settings), not Below. The last node.
      */
-    private static NodeModel pullArm(CustomGraphModelImpl model, NodeModel after, @Nullable NodeModel settings, float x,
-                                     float y) {
+    private static NodeModel pullArm(
+            CustomGraphModelImpl model, NodeModel after, @Nullable NodeModel settings, float x, float y) {
         NodeModel last = after;
-        for (String bone : new String[]{ARM, FOREARM}) {
-            NodeModel pull = addFunction(model, PhysicalAnimationComponent.class, "applyPhysicalAnimationSettings",
-                    new Vector2f(x, y));
+        for (String bone : new String[] {ARM, FOREARM}) {
+            NodeModel pull = addFunction(
+                    model, PhysicalAnimationComponent.class, "applyPhysicalAnimationSettings", new Vector2f(x, y));
             wire(model, last, MemberNodes.NEXT, pull, "trigger");
             setInputConstant(pull, "bodyName", bone);
             if (settings != null) {
@@ -298,7 +301,8 @@ public final class YunlingKeys {
         NodeModel lying = branchOnLying(model, x + 320, y);
         wire(model, tick, "next", lying, "in");
         // none for the bone: the root body, her pelvis
-        NodeModel pelvis = addFunction(model, PoseSourceComponent.class, "getCenterOfMass", new Vector2f(x + 560, y + 160));
+        NodeModel pelvis =
+                addFunction(model, PoseSourceComponent.class, "getCenterOfMass", new Vector2f(x + 560, y + 160));
         NodeModel down = addNode(model, VectorNodes.Make.class, new Vector2f(x + 560, y + 320));
         setInputConstant(down, "y", -FOLLOW_REACH);
         NodeModel below = addNode(model, VectorNodes.Add.class, new Vector2f(x + 800, y + 240));
@@ -332,8 +336,8 @@ public final class YunlingKeys {
     }
 
     private static NodeModel armSimulates(CustomGraphModelImpl model, boolean simulate, float x, float y) {
-        NodeModel node = addFunction(model, PoseSourceComponent.class, "setAllBodiesBelowSimulatePhysics",
-                new Vector2f(x, y));
+        NodeModel node =
+                addFunction(model, PoseSourceComponent.class, "setAllBodiesBelowSimulatePhysics", new Vector2f(x, y));
         setInputConstant(node, "boneName", ARM);
         setInputConstant(node, "newSimulate", simulate);
         setInputConstant(node, "includeSelf", true);
@@ -350,7 +354,8 @@ public final class YunlingKeys {
 
     /** A branch on whether she is down — her root body simulating. */
     private static NodeModel branchOnLying(CustomGraphModelImpl model, float x, float y) {
-        NodeModel lying = addFunction(model, PoseSourceComponent.class, "isSimulatingPhysics", new Vector2f(x, y + 160));
+        NodeModel lying =
+                addFunction(model, PoseSourceComponent.class, "isSimulatingPhysics", new Vector2f(x, y + 160));
         NodeModel branch = addNode(model, BranchNode.class, new Vector2f(x, y));
         wire(model, lying, MemberNodes.RESULT, branch, "cond");
         return branch;
@@ -399,8 +404,8 @@ public final class YunlingKeys {
         setInputConstant(turn, "mode", SpringSetting.Mode.FREQUENCY);
         setInputConstant(turn, "frequency", 1.5f);
         setInputConstant(turn, "dampingRatio", 0.6f);
-        NodeModel settings = addFunction(model, PhysicalAnimationSettings.class, "makePhysicalAnimationSettings",
-                new Vector2f(x + 240, y));
+        NodeModel settings = addFunction(
+                model, PhysicalAnimationSettings.class, "makePhysicalAnimationSettings", new Vector2f(x + 240, y));
         setInputConstant(settings, "isLocalSimulation", true);
         wire(model, turn, MemberNodes.RESULT, settings, "orientation");
         return settings;

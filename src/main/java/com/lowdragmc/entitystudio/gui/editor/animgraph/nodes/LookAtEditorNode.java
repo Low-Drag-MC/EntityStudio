@@ -2,17 +2,15 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.control.LookAtSettings;
-import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
-import net.minecraft.network.chat.Component;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
+import org.joml.Vector3f;
 
 /**
  * <b>Look At</b> — Unreal's node of the same name: the bone in the title, the look-at location as
@@ -26,8 +24,14 @@ public class LookAtEditorNode extends SkeletalControlEditorNode {
     public static final String TARGET_CATEGORY = "es.look_at.category.target";
     public static final String CONTROL_CATEGORY = "es.look_at.category.skeletal_control";
     static final List<String> TARGET_FIELDS = List.of("lookAtTarget");
-    static final List<String> CONTROL_FIELDS = List.of("lookAtAxis", "useLookUpAxis", "lookUpAxis", "interpolationType",
-            "lookAtClamp", "interpolationTime", "interpolationTriggerThreshold");
+    static final List<String> CONTROL_FIELDS = List.of(
+            "lookAtAxis",
+            "useLookUpAxis",
+            "lookUpAxis",
+            "interpolationType",
+            "lookAtClamp",
+            "interpolationTime",
+            "interpolationTriggerThreshold");
 
     private final SettingsRows rows = new SettingsRows(this, DEFAULTS);
 
@@ -54,9 +58,12 @@ public class LookAtEditorNode extends SkeletalControlEditorNode {
 
     @Override
     protected void defineOwnCategories(IOptionDefinitionContext context) {
-        rows.category(context, "targetCategory", TARGET_CATEGORY,
-                () -> rows.group(TARGET_CATEGORY, false, TARGET_FIELDS));
-        rows.category(context, "controlCategory", CONTROL_CATEGORY,
+        rows.category(
+                context, "targetCategory", TARGET_CATEGORY, () -> rows.group(TARGET_CATEGORY, false, TARGET_FIELDS));
+        rows.category(
+                context,
+                "controlCategory",
+                CONTROL_CATEGORY,
                 () -> rows.group(CONTROL_CATEGORY, false, CONTROL_FIELDS));
     }
 
@@ -65,7 +72,8 @@ public class LookAtEditorNode extends SkeletalControlEditorNode {
         // Unreal's LookAtLocation: a metre forward by default (100 of its centimetres)
         context.addInputPort("lookAtLocation", AnimTypeHandles.VECTOR)
                 .withDisplayName(Component.translatable("es.node.port.look_at_location"))
-                .withDefaultValue(new Vector3f(1f, 0f, 0f)).build();
+                .withDefaultValue(new Vector3f(1f, 0f, 0f))
+                .build();
     }
 
     @Override

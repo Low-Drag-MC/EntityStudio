@@ -43,10 +43,13 @@ public final class BonePlacement implements ColliderComponent.Placement {
         if (bones.boneWorld(bone, dest, partialTicks, originX, originY, originZ)) {
             return true;
         }
-        WarnOnce.warn("attack-no-bone-" + bone + "-" + window,
+        WarnOnce.warn(
+                "attack-no-bone-" + bone + "-" + window,
                 "attack window '{}' hangs its shape on bone '{}', which the pose here does not "
                         + "have — a misspelling, or a server whose Server Pose Evaluation is "
-                        + "Never. The window cannot hit until it does.", window, bone);
+                        + "Never. The window cannot hit until it does.",
+                window,
+                bone);
         return false;
     }
 }

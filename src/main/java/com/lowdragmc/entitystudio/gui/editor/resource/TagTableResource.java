@@ -26,8 +26,7 @@ public class TagTableResource extends Resource<TagTableDocument> {
 
     public static final TagTableResource INSTANCE = new TagTableResource();
 
-    protected TagTableResource() {
-    }
+    protected TagTableResource() {}
 
     @Override
     public IGuiTexture getIcon() {
@@ -42,7 +41,8 @@ public class TagTableResource extends Resource<TagTableDocument> {
     @Override
     public ResourceProviderContainer<TagTableDocument> createResourceProviderContainer(
             IResourceProvider<TagTableDocument> provider) {
-        return new InputAssetContainer<>(provider, getIcon(), ESIcons.TAG_TABLE_BG, TagTableDocument::new, TagTableDocument::copy);
+        return new InputAssetContainer<>(
+                provider, getIcon(), ESIcons.TAG_TABLE_BG, TagTableDocument::new, TagTableDocument::copy);
     }
 
     /**

@@ -12,10 +12,9 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreati
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector2f;
-
-import java.util.List;
 
 /**
  * <b>A movement graph</b>: what a body's movement does, drawn — Unreal's
@@ -112,15 +111,16 @@ public class MoveGraph extends Graph {
 
     @Override
     public boolean canExecuteCommand(com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.IGraphCommand command) {
-        if (command instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.GraphCommands.DeleteElementsCommand delete) {
+        if (command
+                instanceof
+                com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.GraphCommands.DeleteElementsCommand delete) {
             return delete.elementsToDelete.stream().noneMatch(MoveGraph::isFixedNode);
         }
         return super.canExecuteCommand(command);
     }
 
     public static boolean isFixedNode(com.lowdragmc.lowdraglib2.nodegraphtookit.model.GraphElementModel model) {
-        return model instanceof ICustomNodeModel custom
-                && custom.getNode() instanceof MoveResultEditorNodes.Proposed;
+        return model instanceof ICustomNodeModel custom && custom.getNode() instanceof MoveResultEditorNodes.Proposed;
     }
 
     /** Nothing nests below a movement graph — it is one expression island, like a rule. */

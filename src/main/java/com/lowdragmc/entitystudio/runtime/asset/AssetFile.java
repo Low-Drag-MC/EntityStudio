@@ -4,10 +4,6 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.lowdraglib2.LDLib2;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
-import org.jetbrains.annotations.Nullable;
-
 import java.io.File;
 import java.io.IOException;
 import java.util.HashMap;
@@ -15,6 +11,9 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * An asset file the editor's library wrote, read back by the reference that names it — without
@@ -29,8 +28,7 @@ public final class AssetFile {
     private static final String FILE_PREFIX = "file(./ldlib2/assets/";
     private static final String FILE_SUFFIX = ")";
 
-    private AssetFile() {
-    }
+    private AssetFile() {}
 
     /** The file a library reference names, or null for a reference of any other shape. */
     @Nullable
@@ -105,7 +103,8 @@ public final class AssetFile {
             if (kind.fileType() == null || !serves.test(kind)) {
                 return null;
             }
-            return kind.cast(caches.computeIfAbsent(kind, k -> new Cache<>(k.fileType(), k::decode)).get(ref));
+            return kind.cast(caches.computeIfAbsent(kind, k -> new Cache<>(k.fileType(), k::decode))
+                    .get(ref));
         }
 
         /** Every {@code <name>.<type>.nbt} under the assets directory, at any depth. */
@@ -118,12 +117,13 @@ public final class AssetFile {
             String suffix = "." + kind.fileType() + ".nbt";
             java.util.List<String> refs = new java.util.ArrayList<>();
             try (var files = java.nio.file.Files.walk(root.toPath())) {
-                files.filter(path -> path.getFileName().toString().endsWith(suffix)).forEach(path -> {
-                    String ref = refFor(path.toFile());
-                    if (ref != null) {
-                        refs.add(ref);
-                    }
-                });
+                files.filter(path -> path.getFileName().toString().endsWith(suffix))
+                        .forEach(path -> {
+                            String ref = refFor(path.toFile());
+                            if (ref != null) {
+                                refs.add(ref);
+                            }
+                        });
             } catch (IOException | java.io.UncheckedIOException e) {
                 EntityStudio.LOGGER.warn("[es] could not list the {} assets", kind.fileType(), e);
             }
@@ -136,8 +136,7 @@ public final class AssetFile {
      * while an integrated server runs is picked up, and a crowd of a thousand reads one file once.
      */
     public static final class Cache<T> {
-        private record Entry<T>(long modified, T asset) {
-        }
+        private record Entry<T>(long modified, T asset) {}
 
         private final String type;
         private final java.util.function.BiFunction<String, CompoundTag, T> decode;

@@ -6,16 +6,15 @@ import com.lowdragmc.entitystudio.gui.editor.ability.AbilityResourceProviderCont
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
-import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
  * The gameplay ability asset — {@code .es_ability.nbt} files.
@@ -41,8 +40,7 @@ public class AbilityResource extends Resource<CompoundTag> {
 
     public static final AbilityResource INSTANCE = new AbilityResource();
 
-    protected AbilityResource() {
-    }
+    protected AbilityResource() {}
 
     @Override
     public IGuiTexture getIcon() {

@@ -3,9 +3,8 @@ package com.lowdragmc.entitystudio.runtime.collision;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What a trace met</b> — Unreal's {@code OutHits}, its {@code OutHit} and the {@code bool} its traces answer, all
@@ -18,8 +17,10 @@ import java.util.List;
  */
 @ScriptStruct
 @ScriptClass(category = "es_collision", threadSafe = true)
-public record TraceResults(@ScriptProperty List<HitResult> hits, @ScriptProperty @Nullable HitResult blockingHit,
-                           @ScriptProperty boolean hit) {
+public record TraceResults(
+        @ScriptProperty List<HitResult> hits,
+        @ScriptProperty @Nullable HitResult blockingHit,
+        @ScriptProperty boolean hit) {
 
     /** The three answers out of a multi trace's hits. */
     public static TraceResults of(List<HitResult> hits) {

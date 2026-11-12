@@ -117,13 +117,17 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
      * rather than vanishing to one side.
      */
     @Configurable(name = "es.ui.pivot_x", tips = "es.ui.pivot.tips")
-    @ConfigNumber(range = {0, 1}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 1},
+            wheel = 0.05)
     @ScriptProperty(readOnly = true, getter = "pivotX")
     private float pivotX = 0.5f;
 
     /** Where the object's origin sits on the canvas, top to bottom, {@code 0..1} — the other half of {@link #pivotX}. */
     @Configurable(name = "es.ui.pivot_y", tips = "es.ui.pivot.tips")
-    @ConfigNumber(range = {0, 1}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 1},
+            wheel = 0.05)
     @ScriptProperty(readOnly = true, getter = "pivotY")
     private float pivotY = 0.5f;
 
@@ -140,7 +144,9 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
      * already has.
      */
     @Configurable(name = "es.ui.pixels_per_block", tips = "es.ui.pixels_per_block.tips")
-    @ConfigNumber(range = {1, 512}, wheel = 1)
+    @ConfigNumber(
+            range = {1, 512},
+            wheel = 1)
     @ScriptProperty(getter = "pixelsPerBlock", setter = "setPixelsPerBlock")
     private float pixelsPerBlock = 40f;
 
@@ -173,7 +179,9 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
      * affordable: drawing the quad is cheap, laying the interface out again is not.
      */
     @Configurable(name = "es.ui.redraw_interval", tips = "es.ui.redraw_interval.tips")
-    @ConfigNumber(range = {0, 5}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 5},
+            wheel = 0.05)
     @ScriptProperty(name = "redrawTime", getter = "redrawInterval", setter = "setRedrawInterval")
     private float redrawInterval = 0f;
 
@@ -206,8 +214,11 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
      * settings live on it — so the arc angle is only on screen under {@code cylinder}, where Unreal
      * shows it under {@code Plane} too ({@code WidgetComponent.h:639}, no {@code EditCondition}).
      */
-    @Configurable(name = "es.ui.geometry_mode", tips = "es.ui.geometry_mode.tips",
-            subConfigurable = true, subFlattenConfigurable = true)
+    @Configurable(
+            name = "es.ui.geometry_mode",
+            tips = "es.ui.geometry_mode.tips",
+            subConfigurable = true,
+            subFlattenConfigurable = true)
     private final GeometrySlot geometry = new GeometrySlot();
 
     /**
@@ -347,6 +358,7 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
     public void setRedrawInterval(float redrawInterval) {
         this.redrawInterval = Math.max(0f, redrawInterval);
     }
+
     public boolean drawAtDesiredSize() {
         return drawAtDesiredSize;
     }
@@ -607,7 +619,8 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
         public void deserializeNBT(HolderLookup.Provider provider, CompoundTag tag) {
             WorldUIGeometry made = WorldUIGeometries.create(tag.getString(ID));
             if (made == null) {
-                EntityStudio.LOGGER.warn("[world-ui] a World UI names a geometry nothing registered: '{}' — drawn flat",
+                EntityStudio.LOGGER.warn(
+                        "[world-ui] a World UI names a geometry nothing registered: '{}' — drawn flat",
                         tag.getString(ID));
                 made = new WorldUIGeometry.Plane();
             } else {
@@ -618,7 +631,8 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
 
         @Override
         public void buildConfigurator(ConfiguratorGroup father) {
-            var selector = new ConfiguratorSelectorConfigurator<>("es.ui.geometry_mode",
+            var selector = new ConfiguratorSelectorConfigurator<>(
+                    "es.ui.geometry_mode",
                     () -> current.id(),
                     chosen -> {
                         // another kind is another object; the same kind keeps its settings
@@ -627,7 +641,10 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
                             current = made;
                         }
                     },
-                    WorldUIGeometry.Plane.ID, true, WorldUIGeometries.ids(), id -> id,
+                    WorldUIGeometry.Plane.ID,
+                    true,
+                    WorldUIGeometries.ids(),
+                    id -> id,
                     (chosen, rows) -> ConfiguratorParser.createConfigurators(rows, current));
             selector.setTips("es.ui.geometry_mode.tips");
             father.addConfigurator(selector);

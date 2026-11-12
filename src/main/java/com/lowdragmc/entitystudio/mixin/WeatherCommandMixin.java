@@ -15,10 +15,17 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(WeatherCommand.class)
 public abstract class WeatherCommandMixin {
 
-    @WrapOperation(method = {"setClear", "setRain", "setThunder"}, at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/server/MinecraftServer;overworld()Lnet/minecraft/server/level/ServerLevel;"))
-    private static ServerLevel entitystudio$theSandboxsWeather(MinecraftServer server, Operation<ServerLevel> original,
-                                                              @Local(argsOnly = true) CommandSourceStack source) {
+    @WrapOperation(
+            method = {"setClear", "setRain", "setThunder"},
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/server/MinecraftServer;overworld()Lnet/minecraft/server/level/ServerLevel;"))
+    private static ServerLevel entitystudio$theSandboxsWeather(
+            MinecraftServer server,
+            Operation<ServerLevel> original,
+            @Local(argsOnly = true) CommandSourceStack source) {
         return source.getLevel() instanceof SandboxLevel sandbox ? sandbox : original.call(server);
     }
 }

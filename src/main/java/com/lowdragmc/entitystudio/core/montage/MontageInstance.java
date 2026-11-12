@@ -36,7 +36,11 @@ public final class MontageInstance {
     /** {@code ZERO_ANIMWEIGHT_THRESH}. */
     public static final float ZERO_WEIGHT = 0.00001f;
 
-    enum SubStepResult { MOVED, NOT_MOVED, INVALID_SECTION }
+    enum SubStepResult {
+        MOVED,
+        NOT_MOVED,
+        INVALID_SECTION
+    }
 
     private final MontagePlayer player;
     private final Montage montage;
@@ -48,6 +52,7 @@ public final class MontageInstance {
      * clip is additive against another clip ({@code ANIM_FRAME} / {@code ANIM_SCALED}, doc 30 §3.2).
      */
     private final Clip[][] baseClips;
+
     private final boolean hasRootMotion;
     /** The reference {@link #montage} was resolved from, or empty — see {@code MontagePlayer.play}. */
     private String assetRef = "";
@@ -77,6 +82,7 @@ public final class MontageInstance {
     private final int[] heldLinks;
     /** The prediction key the rate was last changed under ahead of the authority; 0 for none — see {@link #isRateHeld}. */
     private int heldRate;
+
     private float notifyWeight;
     private boolean enableAutoBlendOut = true;
     /**
@@ -95,6 +101,7 @@ public final class MontageInstance {
      * Factor profile reads it: it is what stops a bone jumping when a blend reverses mid-flight.
      */
     private float blendStartAlpha;
+
     private final int[] nextSections;
     private final int[] prevSections;
     private boolean terminated;
@@ -111,6 +118,7 @@ public final class MontageInstance {
     private int lastMarker = -1;
     /** This play's own branching point, montage seconds, and what it runs — see {@link #stopAt}; none while null. */
     private float stopPoint = -1f;
+
     @Nullable
     private Runnable atStopPoint;
     /** Whether the last sub-step stopped on {@link #stopPoint}. */
@@ -328,7 +336,7 @@ public final class MontageInstance {
             return false;
         }
         if (heldLinks[section] != 0 && !PredictionKeyDelegates.isPending(heldLinks[section])) {
-            heldLinks[section] = 0;   // settled, or given up on as stale without being told (dropStale)
+            heldLinks[section] = 0; // settled, or given up on as stale without being told (dropStale)
         }
         return heldLinks[section] != 0;
     }
@@ -487,7 +495,7 @@ public final class MontageInstance {
         }
         closeOpenWindows();
         terminated = true;
-        activeBlendProfile = "";   // AnimMontage.cpp:1810
+        activeBlendProfile = ""; // AnimMontage.cpp:1810
         player.queueEnded(montage, assetRef, instanceId, interrupted);
     }
 
@@ -729,7 +737,8 @@ public final class MontageInstance {
                     int recentNext = playingForward ? nextSections[current] : prevSections[current];
                     float endOffset = KINDA_SMALL / 2f;
                     if (recentNext >= 0) {
-                        position = playingForward ? montage.sectionStart(recentNext)
+                        position = playingForward
+                                ? montage.sectionStart(recentNext)
                                 : montage.sectionEnd(recentNext) - endOffset;
                         // a link that jumped somewhere else is a placement; two adjacent sections
                         // share their boundary and moved nothing — see positionPlaced
@@ -740,7 +749,8 @@ public final class MontageInstance {
                     } else {
                         // ran off the end with nowhere to go: park just inside the last section
                         playing = false;
-                        position = playingForward ? montage.sectionEnd(current) - endOffset
+                        position = playingForward
+                                ? montage.sectionEnd(current) - endOffset
                                 : montage.sectionStart(current);
                         break;
                     }
@@ -932,7 +942,7 @@ public final class MontageInstance {
         BranchingPointSink sink = player.notifySink();
         if (event.isState()) {
             if (point.begin()) {
-                sink.begin(this, event);   // a no-op if already open
+                sink.begin(this, event); // a no-op if already open
             } else if (sink.isActive(this, event)) {
                 sink.end(this, event, true);
             }
@@ -943,7 +953,7 @@ public final class MontageInstance {
 
     @Override
     public String toString() {
-        return "MontageInstance#" + instanceId + "[" + montage.name() + " @" + position
-                + (playing ? " playing" : "") + (isStopped() ? " stopping" : "") + " w=" + weight() + "]";
+        return "MontageInstance#" + instanceId + "[" + montage.name() + " @" + position + (playing ? " playing" : "")
+                + (isStopped() ? " stopping" : "") + " w=" + weight() + "]";
     }
 }

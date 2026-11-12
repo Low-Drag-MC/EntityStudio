@@ -5,12 +5,11 @@ import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>One thing an overlap found</b> — Unreal's {@code FOverlapResult} (doc 41 §5.2).
@@ -25,14 +24,21 @@ import java.util.List;
  */
 @ScriptStruct
 @ScriptClass(category = "es_collision", threadSafe = true)
-public record OverlapResult(@ScriptProperty(name = "actor") @Nullable Entity entity,
-                            @Nullable ColliderComponent volume, @ScriptProperty @Nullable BlockPos blockPos,
-                            @ScriptProperty String objectType, @ScriptProperty boolean blocking,
-                            @ScriptProperty @Nullable PhysicsBody physicsBody) {
+public record OverlapResult(
+        @ScriptProperty(name = "actor") @Nullable Entity entity,
+        @Nullable ColliderComponent volume,
+        @ScriptProperty @Nullable BlockPos blockPos,
+        @ScriptProperty String objectType,
+        @ScriptProperty boolean blocking,
+        @ScriptProperty @Nullable PhysicsBody physicsBody) {
 
     /** Anything found but a rigid body. */
-    public OverlapResult(@Nullable Entity entity, @Nullable ColliderComponent volume, @Nullable BlockPos blockPos,
-                         String objectType, boolean blocking) {
+    public OverlapResult(
+            @Nullable Entity entity,
+            @Nullable ColliderComponent volume,
+            @Nullable BlockPos blockPos,
+            String objectType,
+            boolean blocking) {
         this(entity, volume, blockPos, objectType, blocking, null);
     }
 

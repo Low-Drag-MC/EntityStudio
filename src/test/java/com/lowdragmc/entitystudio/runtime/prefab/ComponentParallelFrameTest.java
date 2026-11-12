@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Splitting a component's frame in two</b> — the render-thread half and the half that may run on
@@ -41,7 +40,8 @@ class ComponentParallelFrameTest {
     void aComponentWithNoWorkerHalfIsUnaffected() {
         ESComponent whole = new WholeOnRenderThread();
         assertTrue(whole.participatesInFrame());
-        assertFalse(whole.participatesInParallelFrame(),
+        assertFalse(
+                whole.participatesInParallelFrame(),
                 "a component that never asked for a worker must not be handed to one");
     }
 
@@ -167,7 +167,8 @@ class ComponentParallelFrameTest {
 
         adopt(root).updateFrame(0.1f, true, workers);
 
-        assertEquals(List.of("es_test_par_early", "es_test_par_late"),
+        assertEquals(
+                List.of("es_test_par_early", "es_test_par_late"),
                 workers.stream().map(ESComponent::type).toList());
     }
 
@@ -219,7 +220,6 @@ class ComponentParallelFrameTest {
         }
 
         @Override
-        public void updateFrame(float deltaSeconds) {
-        }
+        public void updateFrame(float deltaSeconds) {}
     }
 }

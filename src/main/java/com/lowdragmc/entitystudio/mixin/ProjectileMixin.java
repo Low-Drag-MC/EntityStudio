@@ -26,21 +26,23 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ProjectileMixin {
 
     @Inject(method = "shootFromRotation", at = @At("HEAD"), cancellable = true)
-    private void entitystudio$shotWhereATurnedBodyLooks(Entity shooter, float x, float y, float z,
-                                                        float velocity, float inaccuracy, CallbackInfo callback) {
+    private void entitystudio$shotWhereATurnedBodyLooks(
+            Entity shooter, float x, float y, float z, float velocity, float inaccuracy, CallbackInfo callback) {
         Vector3f up = IESEntity.of(shooter).esTurnedUp();
         if (up == null) {
             return;
         }
         Projectile self = (Projectile) (Object) this;
-        Vector3f direction = MovementUtils.localToWorld(up, new Vector3f(
-                -Mth.sin(y * Mth.DEG_TO_RAD) * Mth.cos(x * Mth.DEG_TO_RAD),
-                -Mth.sin((x + z) * Mth.DEG_TO_RAD),
-                Mth.cos(y * Mth.DEG_TO_RAD) * Mth.cos(x * Mth.DEG_TO_RAD)));
+        Vector3f direction = MovementUtils.localToWorld(
+                up,
+                new Vector3f(
+                        -Mth.sin(y * Mth.DEG_TO_RAD) * Mth.cos(x * Mth.DEG_TO_RAD),
+                        -Mth.sin((x + z) * Mth.DEG_TO_RAD),
+                        Mth.cos(y * Mth.DEG_TO_RAD) * Mth.cos(x * Mth.DEG_TO_RAD)));
         self.shoot(direction.x, direction.y, direction.z, velocity, inaccuracy);
         Vec3 known = shooter.getKnownMovement();
-        Vector3f carried = MovementUtils.worldToLocal(up, new Vector3f((float) known.x, (float) known.y,
-                (float) known.z));
+        Vector3f carried =
+                MovementUtils.worldToLocal(up, new Vector3f((float) known.x, (float) known.y, (float) known.z));
         if (shooter.onGround()) {
             carried.y = 0f;
         }

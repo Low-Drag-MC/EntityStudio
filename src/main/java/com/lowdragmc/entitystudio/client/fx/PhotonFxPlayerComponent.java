@@ -36,8 +36,8 @@ import org.jetbrains.annotations.Nullable;
  * ({@link LivePhotonFx#bindLevel}) in an editor — a preview that bound none shows nothing, and says
  * so once.
  */
-public final class PhotonFxPlayerComponent extends ESComponent implements FxPlayer,
-        com.lowdragmc.entitystudio.runtime.prefab.BoundedRenderer {
+public final class PhotonFxPlayerComponent extends ESComponent
+        implements FxPlayer, com.lowdragmc.entitystudio.runtime.prefab.BoundedRenderer {
 
     public static final String TYPE = "fx_player";
 
@@ -78,6 +78,7 @@ public final class PhotonFxPlayerComponent extends ESComponent implements FxPlay
 
     @Nullable
     private transient PhotonFxInstance instance;
+
     private transient boolean playing;
     private transient boolean warnedNoLevel;
 
@@ -245,8 +246,8 @@ public final class PhotonFxPlayerComponent extends ESComponent implements FxPlay
         if (!level.isClientSide()) {
             return;
         }
-        instance = FxSpawns.spawn(level, fx, new ObjectAnchor(object), attached,
-                new PhotonFxSource.Component(this), tree);
+        instance =
+                FxSpawns.spawn(level, fx, new ObjectAnchor(object), attached, new PhotonFxSource.Component(this), tree);
         if (instance == null) {
             // an FX this client cannot make — a mistyped id, a pack it lacks — is not retried every frame: Photon
             // opens the resource again and says so again each time. Said once there; Set FX Asset starts over

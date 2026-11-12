@@ -14,17 +14,16 @@ import com.lowdragmc.entitystudio.runtime.material.GameTextureSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.mojang.blaze3d.platform.NativeImage;
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.EnumMap;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * How each kind of {@link TextureSource} becomes pixels on this side — the client half of
@@ -55,11 +54,13 @@ public final class TextureSourceResolvers {
     /** What a World UI source shows before its first picture exists: nothing, rather than the missing texture for a frame. */
     private static final ResourceLocation NO_PICTURE_YET =
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "world_ui_no_picture");
+
     private static final Set<ResourceLocation> SOLIDS_REGISTERED = ConcurrentHashMap.newKeySet();
 
     /** Answers already made, so resolving the same texture every frame allocates nothing; bounded, never stale. */
     private static final Map<ResolvedTexture.Filter, Map<ResourceLocation, ResolvedTexture>> WHOLE =
             new EnumMap<>(ResolvedTexture.Filter.class);
+
     private static final Map<TextureAtlasSprite, ResolvedTexture> SPRITES = new ConcurrentHashMap<>();
     private static final int KEPT = 1024;
 
@@ -69,8 +70,7 @@ public final class TextureSourceResolvers {
         }
     }
 
-    private TextureSourceResolvers() {
-    }
+    private TextureSourceResolvers() {}
 
     public static <S extends TextureSource> void register(TextureSourceType<S> type, Resolver<S> resolver) {
         BY_ID.put(type.id(), resolver);
@@ -97,8 +97,13 @@ public final class TextureSourceResolvers {
             if (SPRITES.size() >= KEPT) {
                 SPRITES.clear();
             }
-            resolved = new ResolvedTexture(sprite.atlasLocation(), sprite.getU0(), sprite.getV0(), sprite.getU1(),
-                    sprite.getV1(), ResolvedTexture.Filter.AS_IS);
+            resolved = new ResolvedTexture(
+                    sprite.atlasLocation(),
+                    sprite.getU0(),
+                    sprite.getV0(),
+                    sprite.getU1(),
+                    sprite.getV1(),
+                    ResolvedTexture.Filter.AS_IS);
             SPRITES.put(sprite, resolved);
         }
         return resolved;
@@ -111,14 +116,16 @@ public final class TextureSourceResolvers {
      * @return never null; a texture the texture manager owns
      */
     @SuppressWarnings("unchecked")
-    public static ResolvedTexture resolve(TextureBinding binding, MaterialParam.UnboundTexture unbound,
-                                          MaterialDrawContext context) {
+    public static ResolvedTexture resolve(
+            TextureBinding binding, MaterialParam.UnboundTexture unbound, MaterialDrawContext context) {
         if (binding.isEmpty()) {
-            return whole(switch (unbound) {
-                case MISSING -> MissingTextureAtlasSprite.getLocation();
-                case WHITE -> white();
-                case BLACK -> black();
-            }, ResolvedTexture.Filter.AS_IS);
+            return whole(
+                    switch (unbound) {
+                        case MISSING -> MissingTextureAtlasSprite.getLocation();
+                        case WHITE -> white();
+                        case BLACK -> black();
+                    },
+                    ResolvedTexture.Filter.AS_IS);
         }
         TextureSource source = binding.source();
         if (source == null) {
@@ -126,38 +133,45 @@ public final class TextureSourceResolvers {
         }
         // ⚠️ A source read before its kind was registered stays the stand-in it was read as; handing that
         // to the kind's resolver would be a ClassCastException in the middle of a draw
-        Resolver<TextureSource> resolver = source instanceof UnknownTextureSource ? null
-                : (Resolver<TextureSource>) BY_ID.get(binding.sourceId());
+        Resolver<TextureSource> resolver =
+                source instanceof UnknownTextureSource ? null : (Resolver<TextureSource>) BY_ID.get(binding.sourceId());
         ResolvedTexture resolved = null;
         try {
             resolved = resolver == null ? null : resolver.resolve(source, context);
         } catch (RuntimeException e) {
             // an add-on's resolver throwing is a white texture and one log line, not a crashed client
             if (UNRESOLVED_REPORTED.add(binding.sourceId() + "#threw")) {
-                EntityStudio.LOGGER.warn("[es] the texture source '{}' threw while resolving — drawn white",
-                        binding.sourceId(), e);
+                EntityStudio.LOGGER.warn(
+                        "[es] the texture source '{}' threw while resolving — drawn white", binding.sourceId(), e);
             }
         }
         if (resolved != null) {
             return resolved;
         }
         if (UNRESOLVED_REPORTED.add(binding.sourceId())) {
-            EntityStudio.LOGGER.warn("[es] a material binds the texture source '{}', which {} — drawn white",
-                    binding.sourceId(), resolver == null ? "this client has no resolver for" : "could not answer");
+            EntityStudio.LOGGER.warn(
+                    "[es] a material binds the texture source '{}', which {} — drawn white",
+                    binding.sourceId(),
+                    resolver == null ? "this client has no resolver for" : "could not answer");
         }
         return whole(white(), ResolvedTexture.Filter.AS_IS);
     }
 
     /** The built-in kinds' resolvers, from client setup. */
     public static void registerBuiltins() {
-        register(BuiltinTextureSources.PLAYER_SKIN, (source, context) ->
-                whole(PlayerSkinTexture.resolve(context.host()), ResolvedTexture.Filter.AS_IS));
-        register(BuiltinTextureSources.WORLD_UI, (source, context) ->
-                whole(worldUi(context.owner()), ResolvedTexture.Filter.AS_IS));
+        register(
+                BuiltinTextureSources.PLAYER_SKIN,
+                (source, context) -> whole(PlayerSkinTexture.resolve(context.host()), ResolvedTexture.Filter.AS_IS));
+        register(
+                BuiltinTextureSources.WORLD_UI,
+                (source, context) -> whole(worldUi(context.owner()), ResolvedTexture.Filter.AS_IS));
         register(BuiltinTextureSources.WHITE, (source, context) -> whole(white(), ResolvedTexture.Filter.AS_IS));
         // a game texture is filtered the way vanilla's render types ask theirs to be, every time it is used
-        register(GameTextureSource.TYPE, (source, context) -> whole(source.location(),
-                source.blur() ? ResolvedTexture.Filter.LINEAR : ResolvedTexture.Filter.NEAREST));
+        register(
+                GameTextureSource.TYPE,
+                (source, context) -> whole(
+                        source.location(),
+                        source.blur() ? ResolvedTexture.Filter.LINEAR : ResolvedTexture.Filter.NEAREST));
         register(AtlasSpriteSource.TYPE, (source, context) -> {
             // ⚠️ Through the texture manager, not the model manager: its getAtlas throws on an atlas it
             // does not own (particles, paintings, a mod's own, a typo in the editor's row), mid-draw

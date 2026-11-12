@@ -1,15 +1,16 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -17,12 +18,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * End-to-end importer test on a hand-constructed glTF: 2-joint skeleton (Root -> Child at
@@ -56,7 +55,7 @@ class GltfImporterTest {
         buffer.putFloat(1).putFloat(0).putFloat(0);
         buffer.putFloat(0).putFloat(1).putFloat(0);
         // JOINTS_0 @36 (u8 x4): v0,v1 -> joint0; v2 -> joint1
-        buffer.put(new byte[]{0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0});
+        buffer.put(new byte[] {0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0});
         // WEIGHTS_0 @48: (1,0,0,0) x3
         for (int v = 0; v < 3; v++) {
             buffer.putFloat(1).putFloat(0).putFloat(0).putFloat(0);
@@ -80,7 +79,8 @@ class GltfImporterTest {
         buffer.putFloat(0).putFloat(0).putFloat(s).putFloat(c);
 
         String b64 = Base64.getEncoder().encodeToString(buffer.array());
-        String json = """
+        String json =
+                """
                 {
                   "asset": {"version": "2.0"},
                   "scene": 0,
@@ -122,7 +122,8 @@ class GltfImporterTest {
                   ],
                   "buffers": [{"byteLength": 272, "uri": "data:application/octet-stream;base64,$B64$"}]
                 }
-                """.replace("$B64$", b64);
+                """
+                        .replace("$B64$", b64);
         Path file = tempDir.resolve("test.gltf");
         Files.writeString(file, edit.apply(json));
         return file;
@@ -138,39 +139,52 @@ class GltfImporterTest {
      */
     @Test
     void aSkeletalImportLeavesSceneOutButKeepsWhatHangsUnderAJoint() throws IOException {
-        Path file = writeTestGltf(json -> mustReplace(mustReplace(mustReplace(mustReplace(json,
-                "\"scenes\": [{\"nodes\": [0, 2]}]", "\"scenes\": [{\"nodes\": [0, 2, 3]}]"),
-                "{\"name\": \"Child\", \"translation\": [0, 1, 0]},",
-                // the joint carries a mesh of its own as well as a child that carries one
-                "{\"name\": \"Child\", \"translation\": [0, 1, 0], \"mesh\": 1, \"children\": [4]},"),
-                "{\"name\": \"MeshNode\", \"mesh\": 0, \"skin\": 0}",
-                "{\"name\": \"MeshNode\", \"mesh\": 0, \"skin\": 0},\n"
-                        + "{\"name\": \"Floor\", \"mesh\": 1},\n"
-                        + "{\"name\": \"Helmet\", \"mesh\": 1}"),
+        Path file = writeTestGltf(json -> mustReplace(
+                mustReplace(
+                        mustReplace(
+                                mustReplace(
+                                        json,
+                                        "\"scenes\": [{\"nodes\": [0, 2]}]",
+                                        "\"scenes\": [{\"nodes\": [0, 2, 3]}]"),
+                                "{\"name\": \"Child\", \"translation\": [0, 1, 0]},",
+                                // the joint carries a mesh of its own as well as a child that carries one
+                                "{\"name\": \"Child\", \"translation\": [0, 1, 0], \"mesh\": 1, \"children\": [4]},"),
+                        "{\"name\": \"MeshNode\", \"mesh\": 0, \"skin\": 0}",
+                        "{\"name\": \"MeshNode\", \"mesh\": 0, \"skin\": 0},\n"
+                                + "{\"name\": \"Floor\", \"mesh\": 1},\n"
+                                + "{\"name\": \"Helmet\", \"mesh\": 1}"),
                 "}]}],\n  \"animations\"",
                 // the second mesh uses a material of its own — the file's SECOND material — so a
                 // slot numbered across the file would be 1 and a slot numbered per mesh is 0
                 "}]},\n  {\"primitives\": [{\"attributes\": {\"POSITION\": 0}, \"indices\": 3, \"material\": 0}]}],\n"
                         + "  \"materials\": [{\"name\": \"Paint\"}],\n  \"animations\""));
-        ImportResult result = new GltfImporter().importModel(file.toFile(),
-                new ImportSettings(1f, false, true, false, 0f));
+        ImportResult result =
+                new GltfImporter().importModel(file.toFile(), new ImportSettings(1f, false, true, false, 0f));
 
         assertTrue(result.success(), "issues: " + result.issues());
         var names = result.meshes().stream().map(Mesh::name).toList();
-        assertTrue(names.stream().anyMatch(n -> n.startsWith("MeshNode") || n.startsWith("mesh_")),
+        assertTrue(
+                names.stream().anyMatch(n -> n.startsWith("MeshNode") || n.startsWith("mesh_")),
                 "the skinned body is imported: " + names);
-        assertEquals(3, result.meshes().size(), "the body, the joint's own mesh and the helmet, not the floor: " + names);
+        assertEquals(
+                3, result.meshes().size(), "the body, the joint's own mesh and the helmet, not the floor: " + names);
         // ⚠️ the two rigid ones are bound to the joint they hang from. They used to come in as static
         // meshes frozen at the bind pose — "rides with the character" in the comment, standing still
         // in the game while the head turned under the helmet.
         for (Mesh mesh : result.meshes()) {
             assertTrue(mesh.isSkinned(), mesh.name() + " moves with the rig");
         }
-        assertEquals(2, result.meshes().stream()
-                        .filter(m -> m.skinJointCount() == 1 && m.skinJointName(0).equals("Child")).count(),
+        assertEquals(
+                2,
+                result.meshes().stream()
+                        .filter(m ->
+                                m.skinJointCount() == 1 && m.skinJointName(0).equals("Child"))
+                        .count(),
                 "and exactly two of them ride on one joint — on the joint and under it");
-        assertTrue(result.issues().stream().anyMatch(issue -> issue.code().equals("scene_prop_skipped")
-                        && issue.message().contains("Floor")),
+        assertTrue(
+                result.issues().stream()
+                        .anyMatch(issue -> issue.code().equals("scene_prop_skipped")
+                                && issue.message().contains("Floor")),
                 "and the floor is reported, not silently dropped: " + result.issues());
 
         // ⚠️ Slots are each mesh's own. The helmet is painted with the file's second material;
@@ -187,8 +201,8 @@ class GltfImporterTest {
 
     @Test
     void importsSkeletonMeshAndAnimation() throws IOException {
-        ImportResult result = new GltfImporter().importModel(
-                writeTestGltf().toFile(), new ImportSettings(1f, false, true, false, 0f));
+        ImportResult result = new GltfImporter()
+                .importModel(writeTestGltf().toFile(), new ImportSettings(1f, false, true, false, 0f));
 
         assertTrue(result.success(), "issues: " + result.issues());
 
@@ -214,9 +228,9 @@ class GltfImporterTest {
         assertEquals(-1f, v.y, EPS);
         var submesh = mesh.submesh(0);
         assertEquals(3, submesh.vertexCount());
-        assertEquals(1, submesh.joints()[8]);            // v2 -> joint 1
+        assertEquals(1, submesh.joints()[8]); // v2 -> joint 1
         assertEquals(1f, submesh.weights()[0], EPS);
-        assertEquals(0f, submesh.normals()[0], EPS);     // rebuilt flat normal (0,0,1)
+        assertEquals(0f, submesh.normals()[0], EPS); // rebuilt flat normal (0,0,1)
         assertEquals(1f, submesh.normals()[2], EPS);
         assertTrue(result.issues().stream().anyMatch(issue -> issue.code().equals("no_normals")));
 
@@ -253,20 +267,24 @@ class GltfImporterTest {
      */
     @Test
     void aFileWithNoSkinTakesItsSkeletonFromTheNodesItAnimates() throws IOException {
-        Path file = writeTestGltf(json -> mustReplace(mustReplace(mustReplace(json, SKIN, ""),
-                SKINNED_NODE, "{\"name\": \"MeshNode\"}"),
-                "\"scenes\": [{\"nodes\": [0, 2]}]", "\"scenes\": [{\"nodes\": [0]}]"));
-        ImportResult result = new GltfImporter().importModel(file.toFile(),
-                new ImportSettings(1f, false, true, false, 0f));
+        Path file = writeTestGltf(json -> mustReplace(
+                mustReplace(mustReplace(json, SKIN, ""), SKINNED_NODE, "{\"name\": \"MeshNode\"}"),
+                "\"scenes\": [{\"nodes\": [0, 2]}]",
+                "\"scenes\": [{\"nodes\": [0]}]"));
+        ImportResult result =
+                new GltfImporter().importModel(file.toFile(), new ImportSettings(1f, false, true, false, 0f));
 
         assertTrue(result.success(), "issues: " + result.issues());
         assertNotNull(result.skeleton(), "the animated node and the one above it are the skeleton");
         assertEquals(2, result.skeleton().jointCount(), "Child, which the clip turns, and Root above it");
-        assertEquals(0, result.skeleton().joint(result.skeleton().indexOf("Child")).parent());
+        assertEquals(
+                0, result.skeleton().joint(result.skeleton().indexOf("Child")).parent());
         assertEquals(-1, result.skeleton().indexOf("MeshNode"), "a node nothing animates is not a joint");
-        assertTrue(result.issues().stream().anyMatch(issue -> issue.code().equals("skeleton_from_nodes")),
+        assertTrue(
+                result.issues().stream().anyMatch(issue -> issue.code().equals("skeleton_from_nodes")),
                 "and the report says where the skeleton came from: " + result.issues());
-        assertTrue(result.issues().stream().noneMatch(issue -> issue.code().equals("anim_no_skeleton")),
+        assertTrue(
+                result.issues().stream().noneMatch(issue -> issue.code().equals("anim_no_skeleton")),
                 "no clip is dropped: " + result.issues());
 
         assertEquals(1, result.clips().size(), "the clip comes in");
@@ -292,19 +310,32 @@ class GltfImporterTest {
     void aRigidPartUnderAnAnimatedNodeIsBoundToItAndAStillPartStays() throws IOException {
         Path file = writeTestGltf(json -> {
             String edited = mustReplace(json, SKIN, "");
-            edited = mustReplace(edited, "{\"name\": \"Child\", \"translation\": [0, 1, 0]},",
+            edited = mustReplace(
+                    edited,
+                    "{\"name\": \"Child\", \"translation\": [0, 1, 0]},",
                     "{\"name\": \"Child\", \"translation\": [0, 1, 0], \"children\": [3]},");
-            edited = mustReplace(edited, SKINNED_NODE, "{\"name\": \"Ground\", \"mesh\": 1},\n"
-                    + "{\"name\": \"Part\", \"translation\": [0.5, 0, 0], \"mesh\": 1}");
-            return mustReplace(edited, "}]}],\n  \"animations\"",
+            edited = mustReplace(
+                    edited,
+                    SKINNED_NODE,
+                    "{\"name\": \"Ground\", \"mesh\": 1},\n"
+                            + "{\"name\": \"Part\", \"translation\": [0.5, 0, 0], \"mesh\": 1}");
+            return mustReplace(
+                    edited,
+                    "}]}],\n  \"animations\"",
                     "}]},\n  {\"primitives\": [{\"attributes\": {\"POSITION\": 0}, \"indices\": 3}]}],\n  \"animations\"");
         });
-        ImportResult result = new GltfImporter().importModel(file.toFile(),
-                new ImportSettings(1f, false, true, false, 0f));
+        ImportResult result =
+                new GltfImporter().importModel(file.toFile(), new ImportSettings(1f, false, true, false, 0f));
 
         assertTrue(result.success(), "issues: " + result.issues());
-        Mesh part = result.meshes().stream().filter(mesh -> mesh.name().equals("Part")).findFirst().orElseThrow();
-        Mesh ground = result.meshes().stream().filter(mesh -> mesh.name().equals("Ground")).findFirst().orElseThrow();
+        Mesh part = result.meshes().stream()
+                .filter(mesh -> mesh.name().equals("Part"))
+                .findFirst()
+                .orElseThrow();
+        Mesh ground = result.meshes().stream()
+                .filter(mesh -> mesh.name().equals("Ground"))
+                .findFirst()
+                .orElseThrow();
 
         assertFalse(ground.isSkinned(), "the part nothing moves is static geometry");
         assertTrue(part.isSkinned(), "the part under the animated node rides on it");
@@ -322,27 +353,30 @@ class GltfImporterTest {
         assertEquals(1f, first.y, EPS);
         LocalPose bind = new LocalPose(result.skeleton().jointCount());
         result.skeleton().copyBindPoseTo(bind);
-        var model = new com.lowdragmc.entitystudio.core.skeleton.ModelPose(result.skeleton().jointCount());
+        var model = new com.lowdragmc.entitystudio.core.skeleton.ModelPose(
+                result.skeleton().jointCount());
         model.computeFrom(result.skeleton(), bind);
         Vector3f atRest = new org.joml.Matrix4f(model.matrix(result.skeleton().indexOf("Child")))
-                .mul(part.inverseBind(0)).transformPosition(new Vector3f(first));
+                .mul(part.inverseBind(0))
+                .transformPosition(new Vector3f(first));
         assertEquals(first.x, atRest.x, EPS);
         assertEquals(first.y, atRest.y, EPS);
         assertEquals(first.z, atRest.z, EPS);
 
-        assertTrue(result.issues().stream().noneMatch(issue -> issue.code().equals("scene_prop_skipped")),
+        assertTrue(
+                result.issues().stream().noneMatch(issue -> issue.code().equals("scene_prop_skipped")),
                 "nothing is dropped as scenery: " + result.issues());
     }
 
     /** No skin and nothing animated is still what it always was: a static model with no skeleton. */
     @Test
     void aFileWithNoSkinAndNothingAnimatedIsStatic() throws IOException {
-        Path file = writeTestGltf(json -> mustReplace(mustReplace(mustReplace(json, SKIN, ""),
-                SKINNED_NODE, "{\"name\": \"MeshNode\", \"mesh\": 0}"),
+        Path file = writeTestGltf(json -> mustReplace(
+                mustReplace(mustReplace(json, SKIN, ""), SKINNED_NODE, "{\"name\": \"MeshNode\", \"mesh\": 0}"),
                 "\"channels\": [{\"sampler\": 0, \"target\": {\"node\": 1, \"path\": \"rotation\"}}]",
                 "\"channels\": []"));
-        ImportResult result = new GltfImporter().importModel(file.toFile(),
-                new ImportSettings(1f, false, true, false, 0f));
+        ImportResult result =
+                new GltfImporter().importModel(file.toFile(), new ImportSettings(1f, false, true, false, 0f));
 
         assertTrue(result.success(), "issues: " + result.issues());
         assertNull(result.skeleton());
@@ -363,8 +397,8 @@ class GltfImporterTest {
      */
     @Test
     void bakesScaleThroughTheRigAndFacingIntoTheRootJoint() throws IOException {
-        ImportResult result = new GltfImporter().importModel(
-                writeTestGltf().toFile(), new ImportSettings(2f, true, true, false, 0f));
+        ImportResult result =
+                new GltfImporter().importModel(writeTestGltf().toFile(), new ImportSettings(2f, true, true, false, 0f));
 
         assertTrue(result.success(), "issues: " + result.issues());
         LocalPose bind = new LocalPose(2);
@@ -376,7 +410,7 @@ class GltfImporterTest {
 
         Quaternionf rotation = new Quaternionf();
         bind.getRotation(0, rotation);
-        assertEquals(1f, Math.abs(rotation.y), 1e-4);    // ~180 deg around Y
+        assertEquals(1f, Math.abs(rotation.y), 1e-4); // ~180 deg around Y
         assertEquals(0f, Math.abs(rotation.w), 1e-4);
 
         Vector3f childT = new Vector3f();
@@ -396,14 +430,12 @@ class GltfImporterTest {
     @Test
     void fitsTheModelToAHeightInBlocks() throws IOException {
         var file = writeTestGltf().toFile();
-        ImportResult raw = new GltfImporter().importModel(file,
-                new ImportSettings(1f, false, true, false, 0f));
+        ImportResult raw = new GltfImporter().importModel(file, new ImportSettings(1f, false, true, false, 0f));
         assertTrue(raw.success(), "issues: " + raw.issues());
         float rawHeight = height(raw);
         assertTrue(rawHeight > EPS, "the fixture has to have some height to fit: " + rawHeight);
 
-        ImportResult fitted = new GltfImporter().importModel(file,
-                new ImportSettings(1f, false, true, false, 4f));
+        ImportResult fitted = new GltfImporter().importModel(file, new ImportSettings(1f, false, true, false, 4f));
         assertTrue(fitted.success(), "issues: " + fitted.issues());
 
         // the geometry itself, because the fit reaches it now
@@ -423,8 +455,7 @@ class GltfImporterTest {
         Vector3f after = new Vector3f();
         raw2.getTranslation(1, before);
         bind.getTranslation(1, after);
-        assertEquals(before.y * (4f / rawHeight), after.y, 1e-3f,
-                "the bind pose is scaled by the same factor");
+        assertEquals(before.y * (4f / rawHeight), after.y, 1e-3f, "the bind pose is scaled by the same factor");
     }
 
     /** The tallest converted mesh, in whatever units it came out in. */
@@ -457,7 +488,7 @@ class GltfImporterTest {
         buffer.putFloat(1).putFloat(0).putFloat(0);
         buffer.putFloat(0).putFloat(1).putFloat(0);
         // JOINTS_0 @36: every vertex on skin joint 2 (Child) — IK (0) and Root (1) carry nothing
-        buffer.put(new byte[]{2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0});
+        buffer.put(new byte[] {2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0});
         // WEIGHTS_0 @48
         for (int v = 0; v < 3; v++) {
             buffer.putFloat(1).putFloat(0).putFloat(0).putFloat(0);
@@ -481,7 +512,8 @@ class GltfImporterTest {
         buffer.putFloat(0).putFloat(0).putFloat(5);
 
         String b64 = Base64.getEncoder().encodeToString(buffer.array());
-        String json = """
+        String json =
+                """
                 {
                   "asset": {"version": "2.0"},
                   "scene": 0,
@@ -532,7 +564,8 @@ class GltfImporterTest {
                   ],
                   "buffers": [{"byteLength": 352, "uri": "data:application/octet-stream;base64,$B64$"}]
                 }
-                """.replace("$B64$", b64);
+                """
+                        .replace("$B64$", b64);
         Path file = tempDir.resolve("ik_rig.gltf");
         Files.writeString(file, json);
         return file;
@@ -540,13 +573,16 @@ class GltfImporterTest {
 
     @Test
     void anIkTargetBesideTheRootDoesNotStopTheRootsTravelBeingExtracted() throws IOException {
-        ImportResult result = new GltfImporter().importModel(
-                writeIkRigGltf().toFile(), new ImportSettings(1f, false, false, true, 0f));
+        ImportResult result = new GltfImporter()
+                .importModel(writeIkRigGltf().toFile(), new ImportSettings(1f, false, false, true, 0f));
         assertTrue(result.success(), "issues: " + result.issues());
         assertEquals(1, result.clips().size());
         var clip = result.clips().get(0);
         assertNotNull(clip.rootMotion(), "the lunge has root motion");
-        assertEquals("Root", clip.rootMotion().jointName(), "from the joint that heads the weighted hierarchy, not the IK target");
+        assertEquals(
+                "Root",
+                clip.rootMotion().jointName(),
+                "from the joint that heads the weighted hierarchy, not the IK target");
         Vector3f travel = clip.rootMotion().deltaBetween(0f, 1f, false, new Vector3f());
         assertEquals(2f, travel.x, 1e-4f, "Root's two units, not the target's five");
         assertEquals(0f, travel.z, 1e-4f);
@@ -563,7 +599,7 @@ class GltfImporterTest {
         buffer.putFloat(1).putFloat(0).putFloat(0);
         buffer.putFloat(0).putFloat(1).putFloat(0);
         // JOINTS_0 @36: every vertex on skin joint 3 (Child)
-        buffer.put(new byte[]{3, 0, 0, 0, 3, 0, 0, 0, 3, 0, 0, 0});
+        buffer.put(new byte[] {3, 0, 0, 0, 3, 0, 0, 0, 3, 0, 0, 0});
         for (int v = 0; v < 3; v++) {
             buffer.putFloat(1).putFloat(0).putFloat(0).putFloat(0);
         }
@@ -588,7 +624,8 @@ class GltfImporterTest {
         buffer.putFloat(0).putFloat(0).putFloat(0).putFloat(1);
 
         String b64 = Base64.getEncoder().encodeToString(buffer.array());
-        String json = """
+        String json =
+                """
                 {
                   "asset": {"version": "2.0"},
                   "scene": 0,
@@ -644,7 +681,8 @@ class GltfImporterTest {
                   ],
                   "buffers": [{"byteLength": 448, "uri": "data:application/octet-stream;base64,$B64$"}]
                 }
-                """.replace("$B64$", b64);
+                """
+                        .replace("$B64$", b64);
         Path file = tempDir.resolve("armature_rig.gltf");
         Files.writeString(file, json);
         return file;
@@ -652,12 +690,14 @@ class GltfImporterTest {
 
     @Test
     void anArmatureJointAboveTheRootWithOnlyARotationDoesNotTakeTheRootsPlace() throws IOException {
-        ImportResult result = new GltfImporter().importModel(
-                writeArmatureRigGltf().toFile(), new ImportSettings(1f, false, false, true, 0f));
+        ImportResult result = new GltfImporter()
+                .importModel(writeArmatureRigGltf().toFile(), new ImportSettings(1f, false, false, true, 0f));
         assertTrue(result.success(), "issues: " + result.issues());
         var clip = result.clips().get(0);
         assertNotNull(clip.rootMotion(), "the lunge has root motion");
-        assertEquals("Root", clip.rootMotion().jointName(),
+        assertEquals(
+                "Root",
+                clip.rootMotion().jointName(),
                 "from the joint the clip moves, not the armature it merely turns — which has no travel to lift");
         assertEquals(2f, clip.rootMotion().deltaBetween(0f, 1f, false, new Vector3f()).x, 1e-4f);
     }

@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.runtime.prefab.nesting;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -20,8 +19,7 @@ import java.util.function.Predicate;
 final class NameMatch {
 
     /** A name carried by several objects: under {@code parent} (by hierarchy) or anywhere (by name). */
-    record Ambiguity(ESObject parent, String name, int here, int there) {
-    }
+    record Ambiguity(ESObject parent, String name, int here, int there) {}
 
     /** from → to, in {@code from}'s order */
     final Map<ESObject, ESObject> pairs = new LinkedHashMap<>();
@@ -29,10 +27,10 @@ final class NameMatch {
     final List<ESObject> fromOnly = new ArrayList<>();
     /** the same for {@code to} */
     final List<ESObject> toOnly = new ArrayList<>();
+
     final List<Ambiguity> ambiguous = new ArrayList<>();
 
-    private NameMatch() {
-    }
+    private NameMatch() {}
 
     /** @param takesPart which of {@code from}'s objects may pair; one that may not stays unpaired with its subtree */
     static NameMatch of(ESObject from, ESObject to, ObjectMatchMode mode, Predicate<ESObject> takesPart) {
@@ -42,8 +40,7 @@ final class NameMatch {
         switch (mode) {
             case BY_HIERARCHY -> match.byHierarchy(from, to, takesPart, found);
             case BY_NAME -> match.byName(from, to, takesPart, found);
-            case NO_MATCHING_PERFORMED -> {
-            }
+            case NO_MATCHING_PERFORMED -> {}
         }
         from.forEachInSubtree(object -> {
             ESObject partner = found.get(object);
@@ -69,7 +66,8 @@ final class NameMatch {
         for (Map.Entry<String, List<ESObject>> entry : ours.entrySet()) {
             List<ESObject> there = theirs.getOrDefault(entry.getKey(), List.of());
             if (entry.getValue().size() > 1 || there.size() > 1) {
-                ambiguous.add(new Ambiguity(from, entry.getKey(), entry.getValue().size(), there.size()));
+                ambiguous.add(
+                        new Ambiguity(from, entry.getKey(), entry.getValue().size(), there.size()));
             }
         }
         for (Map.Entry<String, List<ESObject>> entry : ours.entrySet()) {
@@ -93,8 +91,9 @@ final class NameMatch {
                 continue;
             }
             if (entry.getValue().size() > 1 || there.size() > 1) {
-                ambiguous.add(new Ambiguity(from, entry.getKey(), entry.getValue().size(), there.size()));
-                continue;   // Unity: "the match cannot be performed"
+                ambiguous.add(
+                        new Ambiguity(from, entry.getKey(), entry.getValue().size(), there.size()));
+                continue; // Unity: "the match cannot be performed"
             }
             found.put(entry.getValue().getFirst(), there.getFirst());
         }
@@ -126,7 +125,8 @@ final class NameMatch {
         Set<ESComponent> taken = Collections.newSetFromMap(new IdentityHashMap<>());
         for (ESComponent component : from.components()) {
             for (ESComponent candidate : to.components()) {
-                if (!taken.contains(candidate) && candidate.id().equals(component.id())
+                if (!taken.contains(candidate)
+                        && candidate.id().equals(component.id())
                         && candidate.type().equals(component.type())) {
                     pairs.put(component, candidate);
                     taken.add(candidate);
@@ -137,7 +137,8 @@ final class NameMatch {
         Map<String, List<ESComponent>> theirs = new LinkedHashMap<>();
         for (ESComponent component : to.components()) {
             if (!taken.contains(component)) {
-                theirs.computeIfAbsent(component.type(), type -> new ArrayList<>()).add(component);
+                theirs.computeIfAbsent(component.type(), type -> new ArrayList<>())
+                        .add(component);
             }
         }
         Map<String, Integer> seen = new LinkedHashMap<>();

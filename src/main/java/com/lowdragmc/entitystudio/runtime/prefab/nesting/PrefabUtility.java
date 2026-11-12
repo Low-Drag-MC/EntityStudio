@@ -5,11 +5,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESReferences;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -23,6 +18,10 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Predicate;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Nested prefab operations on authoring trees, named after Unity's {@code PrefabUtility} (doc 42 §9).
@@ -33,8 +32,7 @@ public final class PrefabUtility {
     /** Unity's default overrides: an occurrence top's name, position and rotation. */
     static final Set<String> DEFAULT_OVERRIDE_KEYS = Set.of("name", "t", "r");
 
-    private PrefabUtility() {
-    }
+    private PrefabUtility() {}
 
     /**
      * {@code InstantiatePrefab}: a new occurrence of {@code prefab} as {@code parent}'s last child.
@@ -42,7 +40,8 @@ public final class PrefabUtility {
      * @return its top, or null (nothing added) when {@code prefab} cannot be read
      */
     @Nullable
-    public static ESObject instantiatePrefab(ESObject parent, ResourceLocation prefab, PrefabBaker.Templates templates) {
+    public static ESObject instantiatePrefab(
+            ESObject parent, ResourceLocation prefab, PrefabBaker.Templates templates) {
         ESObject root = new PrefabBaker(templates).place(PrefabInstanceRecord.of(prefab, UUID.randomUUID()));
         if (root != null) {
             parent.addChild(root);
@@ -68,13 +67,16 @@ public final class PrefabUtility {
      * re-pointing every reference to its objects. {@code plain} is left detached.
      * Converting a document root breaks what other prefabs say about its objects; see {@link #dependentsNaming}.
      */
-    public static ConversionResult convertToPrefabInstance(ESObject plain, ResourceLocation prefab,
-                                                           ConvertToPrefabInstanceSettings settings,
-                                                           PrefabBaker.Templates templates) {
+    public static ConversionResult convertToPrefabInstance(
+            ESObject plain,
+            ResourceLocation prefab,
+            ConvertToPrefabInstanceSettings settings,
+            PrefabBaker.Templates templates) {
         return PrefabConversion.convert(plain, prefab, settings, templates);
     }
 
-    public static ConversionResult convertToPrefabInstance(ESObject plain, ResourceLocation prefab, PrefabBaker.Templates templates) {
+    public static ConversionResult convertToPrefabInstance(
+            ESObject plain, ResourceLocation prefab, PrefabBaker.Templates templates) {
         return convertToPrefabInstance(plain, prefab, ConvertToPrefabInstanceSettings.DEFAULT, templates);
     }
 
@@ -82,14 +84,16 @@ public final class PrefabUtility {
      * {@code ReplacePrefabAssetOfPrefabInstance}: the occurrence keeps its identity and carries its overrides
      * over as {@code settings} say; overrides with no counterpart stay unused. Refused for a tree's root.
      */
-    public static ConversionResult replacePrefabAssetOfPrefabInstance(ESObject instanceRoot, ResourceLocation prefab,
-                                                                      PrefabReplacingSettings settings,
-                                                                      PrefabBaker.Templates templates) {
+    public static ConversionResult replacePrefabAssetOfPrefabInstance(
+            ESObject instanceRoot,
+            ResourceLocation prefab,
+            PrefabReplacingSettings settings,
+            PrefabBaker.Templates templates) {
         return PrefabConversion.replace(instanceRoot, prefab, settings, templates);
     }
 
-    public static ConversionResult replacePrefabAssetOfPrefabInstance(ESObject instanceRoot, ResourceLocation prefab,
-                                                                      PrefabBaker.Templates templates) {
+    public static ConversionResult replacePrefabAssetOfPrefabInstance(
+            ESObject instanceRoot, ResourceLocation prefab, PrefabBaker.Templates templates) {
         return replacePrefabAssetOfPrefabInstance(instanceRoot, prefab, PrefabReplacingSettings.DEFAULT, templates);
     }
 
@@ -101,10 +105,11 @@ public final class PrefabUtility {
      * reconnected to the new prefab, which it matches exactly. Refused for part of an occurrence, for a tree's
      * root, and for an id already taken.
      */
-    public static ConversionResult saveAsPrefabAssetAndConnect(ESObject object, ResourceLocation id, boolean original,
-                                                               Library library) {
+    public static ConversionResult saveAsPrefabAssetAndConnect(
+            ESObject object, ResourceLocation id, boolean original, Library library) {
         if (object.parent() == null) {
-            return ConversionResult.refusal("'" + object.name() + "' is the root of its tree, which is a prefab already");
+            return ConversionResult.refusal(
+                    "'" + object.name() + "' is the root of its tree, which is a prefab already");
         }
         if (library.exists(id)) {
             return ConversionResult.refusal(id + " is taken");
@@ -121,7 +126,7 @@ public final class PrefabUtility {
         CompoundTag file = null;
         if (link != null) {
             if (!original) {
-                file = PrefabFile.toTag(object);   // the occurrence as a record: a variant carrying its overrides
+                file = PrefabFile.toTag(object); // the occurrence as a record: a variant carrying its overrides
             }
             unpackPrefabInstance(object, false, library);
         }
@@ -129,7 +134,11 @@ public final class PrefabUtility {
             file = PrefabFile.wrap(new PrefabWriter().writeDetached(object));
         }
         ConversionResult result = library.write(id, file)
-                ? convertToPrefabInstance(object, id, ConvertToPrefabInstanceSettings.RECONNECT.withChangeRootNameToAssetName(false), library)
+                ? convertToPrefabInstance(
+                        object,
+                        id,
+                        ConvertToPrefabInstanceSettings.RECONNECT.withChangeRootNameToAssetName(false),
+                        library)
                 : ConversionResult.refusal("could not write " + id);
         if (!result.converted()) {
             links.forEach(ESObject::setPrefabLink);
@@ -169,14 +178,17 @@ public final class PrefabUtility {
     }
 
     /** The ids of {@code id}'s template that would go, each nested occurrence XOR-ing its instance in. */
-    private static Set<UUID> lost(ResourceLocation id, Map<ResourceLocation, List<PrefabInstanceRecord>> records,
-                                            Map<ResourceLocation, Set<UUID>> lost, Set<ResourceLocation> visiting) {
+    private static Set<UUID> lost(
+            ResourceLocation id,
+            Map<ResourceLocation, List<PrefabInstanceRecord>> records,
+            Map<ResourceLocation, Set<UUID>> lost,
+            Set<ResourceLocation> visiting) {
         Set<UUID> known = lost.get(id);
         if (known != null) {
             return known;
         }
         if (!visiting.add(id)) {
-            return Set.of();   // cyclic: never placed
+            return Set.of(); // cyclic: never placed
         }
         Set<UUID> out = new HashSet<>();
         for (PrefabInstanceRecord record : records.getOrDefault(id, List.of())) {
@@ -251,8 +263,10 @@ public final class PrefabUtility {
         if (tree == null || tree.prefabRef() == null || object.parent() == null) {
             return null;
         }
-        ESObject template = tree.assets().get(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.PREFAB,
-                tree.prefabRef().toString());
+        ESObject template = tree.assets()
+                .get(
+                        com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.PREFAB,
+                        tree.prefabRef().toString());
         ESObject inTemplate = template == null ? null : template.findByUuid(object.uuid());
         PrefabLink link = inTemplate == null ? null : inTemplate.prefabLink();
         return link != null && link.isRootOf(inTemplate) ? link.instance().prefab() : null;
@@ -325,7 +339,7 @@ public final class PrefabUtility {
         }
         ESComponent sourceComponent = source.componentById(component.id());
         if (sourceComponent == null || component.owner() != object) {
-            return false;   // added by the occurrence: nothing to go back to
+            return false; // added by the occurrence: nothing to go back to
         }
         CompoundTag reverted = revertUnder(component.serialize(), occurrence.pristine(sourceComponent), List.of(path));
         if (reverted == null) {
@@ -366,7 +380,8 @@ public final class PrefabUtility {
             if (sourceComponent == null) {
                 continue;
             }
-            CompoundTag data = revertUnder(component.serialize(), occurrence.pristine(sourceComponent), List.of(List.of()));
+            CompoundTag data =
+                    revertUnder(component.serialize(), occurrence.pristine(sourceComponent), List.of(List.of()));
             if (data != null) {
                 component.deserialize(data);
                 changed = true;
@@ -405,7 +420,7 @@ public final class PrefabUtility {
         ESComponent restored = ESObject.readComponent(envelope, object.uuid(), 0);
         object.addComponent(restored);
         if (restored.owner() != object) {
-            return null;   // refused: the object has one of that kind by now
+            return null; // refused: the object has one of that kind by now
         }
         List<ESComponent> sourceComponents = source.components();
         int index = 0;
@@ -501,8 +516,14 @@ public final class PrefabUtility {
                 defaults.add(modification);
             }
         }
-        PrefabInstanceRecord reverted = new PrefabInstanceRecord(occurrence.handle.prefab(),
-                occurrence.handle.instance(), defaults, List.of(), List.of(), List.of(), List.of());
+        PrefabInstanceRecord reverted = new PrefabInstanceRecord(
+                occurrence.handle.prefab(),
+                occurrence.handle.instance(),
+                defaults,
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of());
         ResourceLocation prefab = occurrence.handle.prefab();
         return replace(occurrence.handle, reverted, id -> id.equals(prefab) ? occurrence.template : null);
     }
@@ -515,10 +536,16 @@ public final class PrefabUtility {
         }
         PrefabInstanceHandle handle = link.instance();
         PrefabInstanceHandle.Unused unused = handle.unused();
-        EntityStudio.LOGGER.info("[es] removed unused overrides of '{}' ({}): {} value(s), {} removed object(s), "
+        EntityStudio.LOGGER.info(
+                "[es] removed unused overrides of '{}' ({}): {} value(s), {} removed object(s), "
                         + "{} removed component(s), {} added component(s), {} added object(s)",
-                instanceRoot.name(), handle.prefab(), unused.modified().size(), unused.removedObjects().size(),
-                unused.removedComponents().size(), unused.addedComponents().size(), unused.addedObjects().size());
+                instanceRoot.name(),
+                handle.prefab(),
+                unused.modified().size(),
+                unused.removedObjects().size(),
+                unused.removedComponents().size(),
+                unused.addedComponents().size(),
+                unused.addedObjects().size());
         handle.clearUnused();
         return true;
     }
@@ -559,8 +586,8 @@ public final class PrefabUtility {
     }
 
     /** {@code ApplyPropertyOverride} into the prefab at {@code level} of {@link #applyTargets}. */
-    public static ApplyResult applyPropertyOverride(ESObject object, @Nullable ESComponent component, List<String> path,
-                                                    int level, Library library) {
+    public static ApplyResult applyPropertyOverride(
+            ESObject object, @Nullable ESComponent component, List<String> path, int level, Library library) {
         return apply(object, level, library, target -> target.setProperties(object, component, List.of(path)));
     }
 
@@ -669,8 +696,7 @@ public final class PrefabUtility {
         return ok;
     }
 
-    private static ApplyResult apply(ESObject object, int level, Library library,
-                                     Predicate<ApplyTarget> change) {
+    private static ApplyResult apply(ESObject object, int level, Library library, Predicate<ApplyTarget> change) {
         ESObject at = object;
         while (at != null && at.prefabLink() == null) {
             at = at.parent();
@@ -683,8 +709,12 @@ public final class PrefabUtility {
         return apply(occurrence, link.inner(), level, library, change);
     }
 
-    private static ApplyResult apply(Occurrence occurrence, List<PrefabLink.Step> steps, int level, Library library,
-                                     Predicate<ApplyTarget> change) {
+    private static ApplyResult apply(
+            Occurrence occurrence,
+            List<PrefabLink.Step> steps,
+            int level,
+            Library library,
+            Predicate<ApplyTarget> change) {
         ApplyTarget target = ApplyTarget.open(occurrence, steps, level, library);
         if (target == null) {
             return ApplyResult.refusal("there is no prefab at that level, or it could not be read");
@@ -701,8 +731,12 @@ public final class PrefabUtility {
         }
         ResourceLocation prefab = occurrence.handle.prefab();
         ESObject now = library.template(prefab);
-        ESObject placed = now == null ? null
-                : replace(occurrence.handle, target.withoutApplied(changes), id -> id.equals(prefab) ? now : library.template(id));
+        ESObject placed = now == null
+                ? null
+                : replace(
+                        occurrence.handle,
+                        target.withoutApplied(changes),
+                        id -> id.equals(prefab) ? now : library.template(id));
         Map<ESObject, ESObject> replaced = new LinkedHashMap<>();
         if (placed != null) {
             replaced.put(occurrence.root, placed);
@@ -715,8 +749,8 @@ public final class PrefabUtility {
     /** A template object's steps as seen from the occurrence placing that template. */
     private static List<PrefabLink.Step> stepsOfTemplate(PrefabLink templateLink) {
         List<PrefabLink.Step> steps = new ArrayList<>(templateLink.inner().size() + 1);
-        steps.add(new PrefabLink.Step(templateLink.instance().prefab(), templateLink.instance().instance(),
-                templateLink.source()));
+        steps.add(new PrefabLink.Step(
+                templateLink.instance().prefab(), templateLink.instance().instance(), templateLink.source()));
         steps.addAll(templateLink.inner());
         return steps;
     }
@@ -755,7 +789,8 @@ public final class PrefabUtility {
      *
      * @return whether {@code instanceRoot} was an occurrence's top
      */
-    public static boolean unpackPrefabInstance(ESObject instanceRoot, boolean completely, PrefabBaker.Templates templates) {
+    public static boolean unpackPrefabInstance(
+            ESObject instanceRoot, boolean completely, PrefabBaker.Templates templates) {
         PrefabLink rootLink = instanceRoot.prefabLink();
         if (rootLink == null || !rootLink.isRootOf(instanceRoot)) {
             return false;
@@ -777,12 +812,13 @@ public final class PrefabUtility {
             }
             PrefabLink.Step step = link.inner().getFirst();
             PrefabInstanceHandle handle = inner.computeIfAbsent(List.of(step.prefab(), step.instance()), key -> {
-                PrefabInstanceHandle made = new PrefabInstanceHandle(step.prefab(),
-                        PrefabBaker.xor(outer.instance(), step.instance()), null, null);
+                PrefabInstanceHandle made = new PrefabInstanceHandle(
+                        step.prefab(), PrefabBaker.xor(outer.instance(), step.instance()), null, null);
                 // compared against what it was placed from, as any occurrence is, keeping what it could not apply
                 PrefabInstanceHandle placedFrom = innerHandle(outer, step);
                 ESObject template = placedFrom != null && placedFrom.template() != null
-                        ? placedFrom.template() : templates.template(step.prefab());
+                        ? placedFrom.template()
+                        : templates.template(step.prefab());
                 if (template != null) {
                     made.setTemplate(template);
                 }
@@ -791,21 +827,24 @@ public final class PrefabUtility {
                 }
                 return made;
             });
-            object.setPrefabLink(new PrefabLink(handle, step.source(), link.inner().subList(1, link.inner().size())));
+            object.setPrefabLink(new PrefabLink(
+                    handle, step.source(), link.inner().subList(1, link.inner().size())));
         }
         for (PrefabInstanceHandle handle : inner.values()) {
             for (ESObject object : members) {
                 PrefabLink link = object.prefabLink();
-                if (link != null && link.instance() == handle
-                        && (object.parent() == null || object.parent().prefabLink() == null
-                        || object.parent().prefabLink().instance() != handle)) {
+                if (link != null
+                        && link.instance() == handle
+                        && (object.parent() == null
+                                || object.parent().prefabLink() == null
+                                || object.parent().prefabLink().instance() != handle)) {
                     handle.setRoot(object);
                     break;
                 }
             }
             if (handle.template() == null) {
-                EntityStudio.LOGGER.warn("[es] {} could not be read while unpacking; its objects become plain ones",
-                        handle.prefab());
+                EntityStudio.LOGGER.warn(
+                        "[es] {} could not be read while unpacking; its objects become plain ones", handle.prefab());
                 for (ESObject object : members) {
                     PrefabLink link = object.prefabLink();
                     if (link != null && link.instance() == handle) {
@@ -827,8 +866,11 @@ public final class PrefabUtility {
         PrefabInstanceHandle[] found = {null};
         template.forEachInSubtree(object -> {
             PrefabLink link = object.prefabLink();
-            if (found[0] == null && link != null && link.isRootOf(object)
-                    && link.instance().instance().equals(step.instance()) && link.instance().prefab().equals(step.prefab())) {
+            if (found[0] == null
+                    && link != null
+                    && link.isRootOf(object)
+                    && link.instance().instance().equals(step.instance())
+                    && link.instance().prefab().equals(step.prefab())) {
                 found[0] = link.instance();
             }
         });
@@ -845,8 +887,8 @@ public final class PrefabUtility {
     }
 
     /** As above, skipping the occurrences {@code leave} names. */
-    public static Map<ESObject, ESObject> refreshInstances(ESObject root, PrefabBaker.Templates templates,
-                                                           Predicate<PrefabInstanceHandle> leave) {
+    public static Map<ESObject, ESObject> refreshInstances(
+            ESObject root, PrefabBaker.Templates templates, Predicate<PrefabInstanceHandle> leave) {
         List<PrefabInstanceHandle> handles = new ArrayList<>();
         root.forEachInSubtree(object -> {
             PrefabLink link = object.prefabLink();
@@ -858,7 +900,7 @@ public final class PrefabUtility {
         for (PrefabInstanceHandle handle : handles) {
             ESObject top = handle.root();
             if (top == null || (top != root && !top.isDescendantOf(root))) {
-                continue;   // replaced along with an enclosing occurrence
+                continue; // replaced along with an enclosing occurrence
             }
             if (leave.test(handle)) {
                 continue;
@@ -874,11 +916,14 @@ public final class PrefabUtility {
                 handle.setTemplate(now);
                 continue;
             }
-            ESObject placed = replace(handle, PrefabWriter.recordOf(handle), id -> id.equals(handle.prefab()) ? now : templates.template(id));
+            ESObject placed = replace(
+                    handle,
+                    PrefabWriter.recordOf(handle),
+                    id -> id.equals(handle.prefab()) ? now : templates.template(id));
             if (placed != null) {
                 replaced.put(top, placed);
                 if (top == root) {
-                    break;   // a variant's root: everything under it came along
+                    break; // a variant's root: everything under it came along
                 }
             }
         }
@@ -887,7 +932,8 @@ public final class PrefabUtility {
 
     /** Places {@code record} again and puts it where {@code handle}'s occurrence is. */
     @Nullable
-    private static ESObject replace(PrefabInstanceHandle handle, PrefabInstanceRecord record, PrefabBaker.Templates templates) {
+    private static ESObject replace(
+            PrefabInstanceHandle handle, PrefabInstanceRecord record, PrefabBaker.Templates templates) {
         ESObject old = handle.root();
         ESObject placed = new PrefabBaker(templates).place(record);
         if (old == null || placed == null) {
@@ -910,8 +956,10 @@ public final class PrefabUtility {
         List<List<String>> unders = new ArrayList<>(prefixes.size());
         for (List<String> prefix : prefixes) {
             // a list's size is under the list itself
-            unders.add(NbtPatch.isListSize(from, prefix) || NbtPatch.isListSize(to, prefix)
-                    ? prefix.subList(0, prefix.size() - 1) : prefix);
+            unders.add(
+                    NbtPatch.isListSize(from, prefix) || NbtPatch.isListSize(to, prefix)
+                            ? prefix.subList(0, prefix.size() - 1)
+                            : prefix);
         }
         List<NbtPatch.Change> out = new ArrayList<>();
         for (NbtPatch.Change change : NbtPatch.diff(from, to)) {
@@ -940,7 +988,8 @@ public final class PrefabUtility {
      * Whether placing {@code prefab} in {@code document} would nest {@code document} in itself
      * ("Cyclic Prefab nesting not supported"). An unreadable prefab is not a cycle.
      */
-    public static boolean wouldNest(ResourceLocation document, ResourceLocation prefab, PrefabBaker.Templates templates) {
+    public static boolean wouldNest(
+            ResourceLocation document, ResourceLocation prefab, PrefabBaker.Templates templates) {
         if (document.equals(prefab)) {
             return true;
         }

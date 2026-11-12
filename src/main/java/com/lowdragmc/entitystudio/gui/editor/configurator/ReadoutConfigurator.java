@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.gui.editor.configurator;
 
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-
 import java.util.function.Supplier;
 
 /**

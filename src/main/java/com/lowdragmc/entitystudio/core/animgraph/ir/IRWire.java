@@ -9,8 +9,8 @@ import java.util.UUID;
  * {@code priority}/{@code blendProfile} and {@code nestedKey} (nullable) points at the
  * transition-rule graph in {@link IRGraph#nested()}.
  */
-public record IRWire(UUID fromNode, String fromPort, UUID toNode, String toPort,
-                     Map<String, Object> attrs, String nestedKey) {
+public record IRWire(
+        UUID fromNode, String fromPort, UUID toNode, String toPort, Map<String, Object> attrs, String nestedKey) {
 
     public IRWire {
         attrs = Map.copyOf(attrs);

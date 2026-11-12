@@ -1,19 +1,18 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
-import com.lowdragmc.entitystudio.testsupport.AssetsDir;
-import net.minecraft.nbt.CompoundTag;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
-import java.io.File;
-import java.nio.file.Files;
-import java.nio.file.Path;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.testsupport.AssetsDir;
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * {@link AssetFile}: the reference-to-file rule a server resolves montages, clips and scripts by,
@@ -43,7 +42,11 @@ class AssetFileTest {
         try {
             File named = AssetFile.fileFor(ref("es/Attack.es_montage.nbt"));
             assertNotNull(named);
-            assertEquals(assets.resolve("es").resolve("Attack.es_montage.nbt").toFile().getAbsolutePath(),
+            assertEquals(
+                    assets.resolve("es")
+                            .resolve("Attack.es_montage.nbt")
+                            .toFile()
+                            .getAbsolutePath(),
                     named.getAbsolutePath());
             assertEquals(ref("es/Attack.es_montage.nbt"), AssetFile.refFor(named), "refFor is its inverse");
 
@@ -53,7 +56,8 @@ class AssetFileTest {
             assertNull(AssetFile.fileFor("file(./elsewhere/Attack.nbt)"));
             assertNull(AssetFile.fileFor(ref("../secrets.nbt")), "no climbing out");
             assertNull(AssetFile.fileFor(ref("")));
-            assertNull(AssetFile.refFor(assets.getParent().resolve("outside.nbt").toFile()));
+            assertNull(
+                    AssetFile.refFor(assets.getParent().resolve("outside.nbt").toFile()));
         } finally {
             AssetsDir.restore();
         }
@@ -99,7 +103,8 @@ class AssetFileTest {
             assertEquals(1, decodes[0]);
 
             AssetFile.write(file, TYPE, data("second"));
-            assertTrue(file.setLastModified(file.lastModified() + 2000L),
+            assertTrue(
+                    file.setLastModified(file.lastModified() + 2000L),
                     "the timestamp has to move, or this is not the case the test names");
             assertEquals("second", cache.get(ref));
             assertEquals(2, decodes[0], "the file changed under it: read and decoded again");
@@ -130,7 +135,9 @@ class AssetFileTest {
             assertNull(cache.get(ref));
 
             AssetFile.write(file, TYPE, data("right kind"));
-            assertEquals("right kind", cache.get(ref),
+            assertEquals(
+                    "right kind",
+                    cache.get(ref),
                     "⚠️ if a failed read were remembered, an asset saved under the wrong type once "
                             + "would stay missing until the process restarted, however many times "
                             + "the author fixed it");

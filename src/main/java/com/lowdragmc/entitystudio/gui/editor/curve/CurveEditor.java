@@ -6,13 +6,12 @@ import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentWeightMode;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * <b>What the curve asset editor does, without its widgets</b> — Unreal's {@code FCurveEditor} ({@code CurveEditor.cpp}) with
@@ -46,16 +45,41 @@ public final class CurveEditor {
 
     /** Unreal's interpolation commands ({@code CurveEditorCommands.cpp:30-35}), in the order its menus list them. */
     public enum Interpolation {
-        AUTO(RichCurveInterpMode.CUBIC, RichCurveTangentMode.AUTO, "es.curve_editor.interp.auto",
-                "es.curve_editor.interp.auto.tips", "es.curve_editor.undo.interp_auto", GLFW.GLFW_KEY_1),
-        USER(RichCurveInterpMode.CUBIC, RichCurveTangentMode.USER, "es.curve_editor.interp.user",
-                "es.curve_editor.interp.user.tips", "es.curve_editor.undo.interp_user", GLFW.GLFW_KEY_2),
-        BREAK(RichCurveInterpMode.CUBIC, RichCurveTangentMode.BREAK, "es.curve_editor.interp.break",
-                "es.curve_editor.interp.break.tips", "es.curve_editor.undo.interp_break", GLFW.GLFW_KEY_3),
-        LINEAR(RichCurveInterpMode.LINEAR, RichCurveTangentMode.AUTO, "es.curve_editor.interp.linear",
-                "es.curve_editor.interp.linear.tips", "es.curve_editor.undo.interp_linear", GLFW.GLFW_KEY_4),
-        CONSTANT(RichCurveInterpMode.CONSTANT, RichCurveTangentMode.AUTO, "es.curve_editor.interp.constant",
-                "es.curve_editor.interp.constant.tips", "es.curve_editor.undo.interp_constant", GLFW.GLFW_KEY_5);
+        AUTO(
+                RichCurveInterpMode.CUBIC,
+                RichCurveTangentMode.AUTO,
+                "es.curve_editor.interp.auto",
+                "es.curve_editor.interp.auto.tips",
+                "es.curve_editor.undo.interp_auto",
+                GLFW.GLFW_KEY_1),
+        USER(
+                RichCurveInterpMode.CUBIC,
+                RichCurveTangentMode.USER,
+                "es.curve_editor.interp.user",
+                "es.curve_editor.interp.user.tips",
+                "es.curve_editor.undo.interp_user",
+                GLFW.GLFW_KEY_2),
+        BREAK(
+                RichCurveInterpMode.CUBIC,
+                RichCurveTangentMode.BREAK,
+                "es.curve_editor.interp.break",
+                "es.curve_editor.interp.break.tips",
+                "es.curve_editor.undo.interp_break",
+                GLFW.GLFW_KEY_3),
+        LINEAR(
+                RichCurveInterpMode.LINEAR,
+                RichCurveTangentMode.AUTO,
+                "es.curve_editor.interp.linear",
+                "es.curve_editor.interp.linear.tips",
+                "es.curve_editor.undo.interp_linear",
+                GLFW.GLFW_KEY_4),
+        CONSTANT(
+                RichCurveInterpMode.CONSTANT,
+                RichCurveTangentMode.AUTO,
+                "es.curve_editor.interp.constant",
+                "es.curve_editor.interp.constant.tips",
+                "es.curve_editor.undo.interp_constant",
+                GLFW.GLFW_KEY_5);
 
         public final RichCurveInterpMode interpMode;
         public final RichCurveTangentMode tangentMode;
@@ -64,8 +88,13 @@ public final class CurveEditor {
         final String undoKey;
         final int keyCode;
 
-        Interpolation(RichCurveInterpMode interpMode, RichCurveTangentMode tangentMode, String nameKey, String tipsKey,
-                      String undoKey, int keyCode) {
+        Interpolation(
+                RichCurveInterpMode interpMode,
+                RichCurveTangentMode tangentMode,
+                String nameKey,
+                String tipsKey,
+                String undoKey,
+                int keyCode) {
             this.interpMode = interpMode;
             this.tangentMode = tangentMode;
             this.nameKey = nameKey;
@@ -101,8 +130,10 @@ public final class CurveEditor {
 
     /** The filters' settings — Unreal's filter class default objects: kept for the session, shared by every editor. */
     static final CurveEditorFilters.BakeSettings BAKE_SETTINGS = new CurveEditorFilters.BakeSettings();
+
     static final CurveEditorFilters.SimplifySettings SIMPLIFY_SETTINGS = new CurveEditorFilters.SimplifySettings();
-    static final CurveEditorFilters.SmartReduceSettings SMART_REDUCE_SETTINGS = new CurveEditorFilters.SmartReduceSettings();
+    static final CurveEditorFilters.SmartReduceSettings SMART_REDUCE_SETTINGS =
+            new CurveEditorFilters.SmartReduceSettings();
 
     private static final CurveEditorGrid.Lines NO_LINES = new CurveEditorGrid.Lines(List.of(), List.of(), List.of());
 
@@ -115,6 +146,7 @@ public final class CurveEditor {
     private boolean timeSnap = true;
     private boolean valueSnap = true;
     private double timeSnapRate = 10.0;
+
     @Nullable
     private Double gridSpacing;
     /** The value grid as the plot draws it now — what value snapping lands on. */
@@ -128,7 +160,8 @@ public final class CurveEditor {
         this.model = new CurveEditorModel(curve, () -> !host.canEdit());
     }
 
-    // ------------------------------------------------------------------------------------------------------------ the state
+    // ------------------------------------------------------------------------------------------------------------ the
+    // state
 
     public RichCurve curve() {
         return curve;
@@ -197,7 +230,8 @@ public final class CurveEditor {
         return valueSnap ? CurveEditorGrid.snapValue(value, valueGridLines.get()) : value;
     }
 
-    // ------------------------------------------------------------------------------------------------------------ changes
+    // ------------------------------------------------------------------------------------------------------------
+    // changes
 
     /**
      * Unreal's nested transactions ({@code UTransBuffer::Begin}/{@code End}): only the outermost change reaches the host,
@@ -230,7 +264,8 @@ public final class CurveEditor {
         }
     }
 
-    // ------------------------------------------------------------------------------------------------------------ selection
+    // ------------------------------------------------------------------------------------------------------------
+    // selection
 
     /** Unreal's {@code FSelectionCleanser}: keys an undo or a filter took away no longer selected, nothing on a locked curve. */
     public void cleanseSelection() {
@@ -307,7 +342,8 @@ public final class CurveEditor {
             selectToggle(key, type);
         } else if (selection.flagsOf(key) != 0) {
             if (type == CurveEditorSelection.LEAVE || type == CurveEditorSelection.ARRIVE) {
-                int opposite = type == CurveEditorSelection.LEAVE ? CurveEditorSelection.ARRIVE : CurveEditorSelection.LEAVE;
+                int opposite =
+                        type == CurveEditorSelection.LEAVE ? CurveEditorSelection.ARRIVE : CurveEditorSelection.LEAVE;
                 List<RichCurveKey> others = new ArrayList<>();
                 for (RichCurveKey selected : selection.keys()) {
                     // not the keys selected only on the other side
@@ -382,7 +418,8 @@ public final class CurveEditor {
         } else {
             boolean marqueeHasKeys = points.stream().anyMatch(point -> point.type() == CurveEditorSelection.KEY);
             // Unreal's three cases as it writes them (GetSelectionPreferences)
-            preferPoints = (marqueeHasKeys && !anyModifier) || (anyModifier && selectionHasKeys)
+            preferPoints = (marqueeHasKeys && !anyModifier)
+                    || (anyModifier && selectionHasKeys)
                     || (marqueeHasKeys && anyModifier && !selectionHasTangents);
             preferTangents = !preferPoints && anyModifier && selectionHasTangents;
         }
@@ -417,7 +454,8 @@ public final class CurveEditor {
         }
     }
 
-    // ------------------------------------------------------------------------------------------------------------ commands
+    // ------------------------------------------------------------------------------------------------------------
+    // commands
 
     /**
      * The common attributes — Unreal's {@code UpdateCommonCurveInfo} ({@code AttributeAccumulationUtils.cpp:12-97}): of the
@@ -433,18 +471,22 @@ public final class CurveEditor {
     }
 
     /** Unreal's {@code FKeyAttributes::MaskCommon}. */
-    private static CurveEditorModel.KeyAttributes maskCommon(CurveEditorModel.KeyAttributes a,
-                                                             CurveEditorModel.KeyAttributes b) {
+    private static CurveEditorModel.KeyAttributes maskCommon(
+            CurveEditorModel.KeyAttributes a, CurveEditorModel.KeyAttributes b) {
         CurveEditorModel.KeyAttributes common = new CurveEditorModel.KeyAttributes();
         common.interpMode = a.interpMode == b.interpMode ? a.interpMode : null;
         common.tangentMode = a.tangentMode == b.tangentMode ? a.tangentMode : null;
         common.tangentWeightMode = a.tangentWeightMode == b.tangentWeightMode ? a.tangentWeightMode : null;
-        common.arriveTangent = a.arriveTangent != null && a.arriveTangent.equals(b.arriveTangent) ? a.arriveTangent : null;
+        common.arriveTangent =
+                a.arriveTangent != null && a.arriveTangent.equals(b.arriveTangent) ? a.arriveTangent : null;
         common.leaveTangent = a.leaveTangent != null && a.leaveTangent.equals(b.leaveTangent) ? a.leaveTangent : null;
-        common.arriveTangentWeight = a.arriveTangentWeight != null && a.arriveTangentWeight.equals(b.arriveTangentWeight)
-                ? a.arriveTangentWeight : null;
+        common.arriveTangentWeight =
+                a.arriveTangentWeight != null && a.arriveTangentWeight.equals(b.arriveTangentWeight)
+                        ? a.arriveTangentWeight
+                        : null;
         common.leaveTangentWeight = a.leaveTangentWeight != null && a.leaveTangentWeight.equals(b.leaveTangentWeight)
-                ? a.leaveTangentWeight : null;
+                ? a.leaveTangentWeight
+                : null;
         return common;
     }
 
@@ -471,8 +513,13 @@ public final class CurveEditor {
             return;
         }
         List<RichCurveKey> keys = selection.isEmpty() ? new ArrayList<>(curve.keys()) : selectedKeys();
-        change(entry.undoKey, () -> model.setKeyAttributes(keys,
-                List.of(new CurveEditorModel.KeyAttributes().interp(entry.interpMode).tangentMode(entry.tangentMode))));
+        change(
+                entry.undoKey,
+                () -> model.setKeyAttributes(
+                        keys,
+                        List.of(new CurveEditorModel.KeyAttributes()
+                                .interp(entry.interpMode)
+                                .tangentMode(entry.tangentMode))));
     }
 
     /** Unreal's {@code CanToggleWeightedTangents}: a key in scope is cubic, and the curve has keys. */
@@ -507,14 +554,16 @@ public final class CurveEditor {
         RichCurveTangentWeightMode target = RichCurveTangentWeightMode.WEIGHTED_NONE;
         for (RichCurveKey key : keys) {
             CurveEditorModel.KeyAttributes attributes = model.keyAttributes(key, true);
-            if (attributes.tangentWeightMode != null && attributes.arriveTangentWeight == null
+            if (attributes.tangentWeightMode != null
+                    && attributes.arriveTangentWeight == null
                     && attributes.leaveTangentWeight == null) {
                 target = RichCurveTangentWeightMode.WEIGHTED_BOTH;
                 break;
             }
         }
         RichCurveTangentWeightMode mode = target;
-        change("es.curve_editor.undo.toggle_weighted",
+        change(
+                "es.curve_editor.undo.toggle_weighted",
                 () -> model.setKeyAttributes(keys, List.of(new CurveEditorModel.KeyAttributes().weightMode(mode))));
     }
 
@@ -551,8 +600,10 @@ public final class CurveEditor {
             if (!keys.isEmpty()) {
                 model.setKeyAttributes(keys, attributes);
                 if (!weightedKeys.isEmpty()) {
-                    model.setKeyAttributes(weightedKeys, List.of(new CurveEditorModel.KeyAttributes()
-                            .weightMode(RichCurveTangentWeightMode.WEIGHTED_BOTH)));
+                    model.setKeyAttributes(
+                            weightedKeys,
+                            List.of(new CurveEditorModel.KeyAttributes()
+                                    .weightMode(RichCurveTangentWeightMode.WEIGHTED_BOTH)));
                 }
             }
         });
@@ -628,8 +679,8 @@ public final class CurveEditor {
     private static String extrapolationUndoKey(RichCurveExtrapolation mode, boolean pre) {
         return switch (mode) {
             case CYCLE -> pre ? "es.curve_editor.undo.pre_cycle" : "es.curve_editor.undo.post_cycle";
-            case CYCLE_WITH_OFFSET -> pre ? "es.curve_editor.undo.pre_cycle_with_offset"
-                    : "es.curve_editor.undo.post_cycle_with_offset";
+            case CYCLE_WITH_OFFSET ->
+                pre ? "es.curve_editor.undo.pre_cycle_with_offset" : "es.curve_editor.undo.post_cycle_with_offset";
             case OSCILLATE -> pre ? "es.curve_editor.undo.pre_oscillate" : "es.curve_editor.undo.post_oscillate";
             case LINEAR -> pre ? "es.curve_editor.undo.pre_linear" : "es.curve_editor.undo.post_linear";
             case CONSTANT, NONE -> pre ? "es.curve_editor.undo.pre_constant" : "es.curve_editor.undo.post_constant";
@@ -660,13 +711,15 @@ public final class CurveEditor {
             selectAdd(existing, CurveEditorSelection.KEY);
             return;
         }
-        CurveEditorModel.InterpolationMode modes = model.getInterpolationMode(snappedTime, RichCurveInterpMode.LINEAR,
-                RichCurveTangentMode.AUTO);
-        CurveEditorModel.KeyAttributes attributes = new CurveEditorModel.KeyAttributes()
-                .interp(modes.interpMode()).tangentMode(modes.tangentMode());
+        CurveEditorModel.InterpolationMode modes =
+                model.getInterpolationMode(snappedTime, RichCurveInterpMode.LINEAR, RichCurveTangentMode.AUTO);
+        CurveEditorModel.KeyAttributes attributes =
+                new CurveEditorModel.KeyAttributes().interp(modes.interpMode()).tangentMode(modes.tangentMode());
         List<RichCurveKey> added = new ArrayList<>();
-        change("es.curve_editor.undo.add_key", () -> added.addAll(model.addKeys(
-                List.of(new float[]{(float) snappedTime, (float) value}), List.of(attributes))));
+        change(
+                "es.curve_editor.undo.add_key",
+                () -> added.addAll(
+                        model.addKeys(List.of(new float[] {(float) snappedTime, (float) value}), List.of(attributes))));
         for (RichCurveKey key : added) {
             selectAdd(key, CurveEditorSelection.KEY);
         }
@@ -679,10 +732,10 @@ public final class CurveEditor {
      * for the drag that follows: the caller ends it.
      */
     public RichCurveKey insertKey(double time, double value, boolean keepCurve) {
-        CurveEditorModel.InterpolationMode modes = model.getInterpolationMode(time, RichCurveInterpMode.LINEAR,
-                RichCurveTangentMode.AUTO);
-        CurveEditorModel.KeyAttributes attributes = new CurveEditorModel.KeyAttributes()
-                .interp(modes.interpMode()).tangentMode(modes.tangentMode());
+        CurveEditorModel.InterpolationMode modes =
+                model.getInterpolationMode(time, RichCurveInterpMode.LINEAR, RichCurveTangentMode.AUTO);
+        CurveEditorModel.KeyAttributes attributes =
+                new CurveEditorModel.KeyAttributes().interp(modes.interpMode()).tangentMode(modes.tangentMode());
         time = snapTime(time);
         value = snapValue(value);
         if (keepCurve) {
@@ -696,7 +749,8 @@ public final class CurveEditor {
             value = range.min();
         }
         beginChange();
-        RichCurveKey key = model.addKeys(List.of(new float[]{(float) time, (float) value}), List.of(attributes)).getFirst();
+        RichCurveKey key = model.addKeys(List.of(new float[] {(float) time, (float) value}), List.of(attributes))
+                .getFirst();
         selection.clear();
         selectAdd(key, CurveEditorSelection.KEY);
         return key;
@@ -736,14 +790,19 @@ public final class CurveEditor {
         }
         List<RichCurveKey> out = new ArrayList<>();
         String undoKey = hadSelection
-                ? (selection.count() == 1 ? "es.curve_editor.undo.filtered_curve" : "es.curve_editor.undo.filtered_curves")
+                ? (selection.count() == 1
+                        ? "es.curve_editor.undo.filtered_curve"
+                        : "es.curve_editor.undo.filtered_curves")
                 : "es.curve_editor.undo.filtered_all";
-        change(undoKey, () -> out.addAll(switch (filter) {
-            case BAKE -> CurveEditorFilters.bake(model, keySet, BAKE_SETTINGS);
-            case SIMPLIFY -> CurveEditorFilters.simplify(model, keySet, SIMPLIFY_SETTINGS);
-            case SMART_REDUCE -> CurveEditorFilters.smartReduce(model, keySet, SMART_REDUCE_SETTINGS);
-            case SMART_SNAP -> CurveEditorFilters.smartSnap(model, keySet, timeSnapRate);
-        }));
+        change(
+                undoKey,
+                () -> out.addAll(
+                        switch (filter) {
+                            case BAKE -> CurveEditorFilters.bake(model, keySet, BAKE_SETTINGS);
+                            case SIMPLIFY -> CurveEditorFilters.simplify(model, keySet, SIMPLIFY_SETTINGS);
+                            case SMART_REDUCE -> CurveEditorFilters.smartReduce(model, keySet, SMART_REDUCE_SETTINGS);
+                            case SMART_SNAP -> CurveEditorFilters.smartSnap(model, keySet, timeSnapRate);
+                        }));
         if (hadSelection) {
             selection.clear();
             for (RichCurveKey key : out) {
@@ -768,14 +827,17 @@ public final class CurveEditor {
         List<RichCurveKey> keys = selectedKeys();
         keys.removeIf(key -> !selection.isSelected(key, CurveEditorSelection.KEY));
         List<RichCurveKey> moved = new ArrayList<>();
-        change("es.curve_editor.undo.smart_snap", () -> moved.addAll(CurveEditorFilters.smartSnap(model, keys, timeSnapRate)));
+        change(
+                "es.curve_editor.undo.smart_snap",
+                () -> moved.addAll(CurveEditorFilters.smartSnap(model, keys, timeSnapRate)));
         selection.clear();
         for (RichCurveKey key : moved) {
             selectAdd(key, CurveEditorSelection.KEY);
         }
     }
 
-    // ------------------------------------------------------------------------------------------------------------ clipboard
+    // ------------------------------------------------------------------------------------------------------------
+    // clipboard
 
     /**
      * Unreal's {@code CopySelection} ({@code CurveEditor.cpp:1423-1530}) as text for the clipboard: the selected keys from the
@@ -799,7 +861,7 @@ public final class CurveEditor {
         List<double[]> positions = new ArrayList<>(keys.size());
         List<CurveEditorModel.KeyAttributes> attributes = new ArrayList<>(keys.size());
         for (RichCurveKey key : keys) {
-            positions.add(new double[]{key.time - offset, key.value});
+            positions.add(new double[] {key.time - offset, key.value});
             attributes.add(model.keyAttributes(key, false));
         }
         return CurveEditorClipboard.write(new CurveEditorClipboard.Buffer(positions, attributes, offset, wholeCurve));
@@ -929,7 +991,7 @@ public final class CurveEditor {
         }
         change(time ? "es.curve_editor.undo.edit_time" : "es.curve_editor.undo.edit_value", () -> {
             for (RichCurveKey key : keys) {
-                float[] position = time ? new float[]{typed, key.value} : new float[]{key.time, typed};
+                float[] position = time ? new float[] {typed, key.value} : new float[] {key.time, typed};
                 model.setKeyPositions(List.of(key), List.of(position));
             }
         });

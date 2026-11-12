@@ -18,7 +18,9 @@ public abstract class AISenseConfig {
      * ({@code perception.forgetStaleActors}) a body nothing perceives any more is forgotten.
      */
     @Configurable(name = "es.perception.max_age", tips = "es.perception.max_age.tips")
-    @ConfigNumber(range = {0f, 3600f}, wheel = 1f)
+    @ConfigNumber(
+            range = {0f, 3600f},
+            wheel = 1f)
     public float maxAge = 0f;
 
     /** Whether the listener has the sense on when it comes — Unreal's {@code bStartsEnabled}; Set Sense Enabled turns it. */

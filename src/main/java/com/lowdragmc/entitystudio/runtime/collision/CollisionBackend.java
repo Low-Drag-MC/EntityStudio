@@ -87,8 +87,8 @@ public interface CollisionBackend {
          * @param targetMask   which channels of volume to consider — an attack looking for
          *                     {@code es:hurt}
          */
-        java.util.List<Object> overlap(EsShape shape, double x, double y, double z, Quaternionf rotation,
-                                       long queryChannel, long targetMask);
+        java.util.List<Object> overlap(
+                EsShape shape, double x, double y, double z, Quaternionf rotation, long queryChannel, long targetMask);
 
         /**
          * Casts from {@code origin} along {@code translation} and reports <b>every</b> volume in the
@@ -103,8 +103,18 @@ public interface CollisionBackend {
          * <p>{@code shape} may be null for a bare ray. A volume the cast starts inside is met at
          * fraction 0. The sink must not query this world again.
          */
-        void castAll(@Nullable EsShape shape, double ox, double oy, double oz, Quaternionf rotation,
-                     float tx, float ty, float tz, long queryChannel, long targetMask, CastSink sink);
+        void castAll(
+                @Nullable EsShape shape,
+                double ox,
+                double oy,
+                double oz,
+                Quaternionf rotation,
+                float tx,
+                float ty,
+                float tz,
+                long queryChannel,
+                long targetMask,
+                CastSink sink);
 
         @Override
         void close();
@@ -163,8 +173,7 @@ public interface CollisionBackend {
         void setEnabled(boolean enabled);
 
         /** Whether an entity walking into it may step up onto it ({@link CanBeCharacterBase}). */
-        default void setCanCharacterStepUpOn(CanBeCharacterBase stepUpOn) {
-        }
+        default void setCanCharacterStepUpOn(CanBeCharacterBase stepUpOn) {}
 
         /** Where the physics has it now, in the level. */
         Vector3d position(Vector3d dest);

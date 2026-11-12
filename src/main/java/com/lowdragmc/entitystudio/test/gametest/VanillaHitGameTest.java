@@ -1,11 +1,15 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.collision.VanillaHits;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -17,11 +21,6 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.function.Predicate;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>Minecraft's own aiming finds our colliders</b> — doc 28 §5, through the real helper.
@@ -38,18 +37,15 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class VanillaHitGameTest {
 
-    private VanillaHitGameTest() {
-    }
+    private VanillaHitGameTest() {}
 
     private static final String BATCH = "collider";
 
     /** Vanilla's own crosshair predicate. */
-    private static final Predicate<Entity> PICKABLE =
-            e -> !e.isSpectator() && e.isPickable();
+    private static final Predicate<Entity> PICKABLE = e -> !e.isSpectator() && e.isPickable();
 
     /** A body carrying one hurt volume three blocks over its head, and a shooter well away from both. */
-    private record Scene(Pig target, Pig shooter, ColliderComponent volume) {
-    }
+    private record Scene(Pig target, Pig shooter, ColliderComponent volume) {}
 
     private static Scene scene(GameTestHelper helper) {
         CollisionChannels.bootstrap();
@@ -98,15 +94,18 @@ public final class VanillaHitGameTest {
         Vec3 from = from(scene);
         Vec3 to = to(scene);
         AABB search = new AABB(from, to).inflate(1.0);
-        assertTrue(helper, "the body itself is not in the search box — this is the broad-phase case",
+        assertTrue(
+                helper,
+                "the body itself is not in the search box — this is the broad-phase case",
                 !search.intersects(scene.target().getBoundingBox()));
 
-        EntityHitResult hit = ProjectileUtil.getEntityHitResult(
-                scene.shooter(), from, to, search, PICKABLE, 100.0);
+        EntityHitResult hit = ProjectileUtil.getEntityHitResult(scene.shooter(), from, to, search, PICKABLE, 100.0);
 
         assertTrue(helper, "vanilla's aiming found something", hit != null);
         assertEq(helper, "and it is the body the volume belongs to", scene.target(), hit.getEntity());
-        assertTrue(helper, "at the volume, not at the body's feet",
+        assertTrue(
+                helper,
+                "at the volume, not at the body's feet",
                 hit.getLocation().y > scene.target().getY() + 5.0);
         helper.succeed();
     }
@@ -124,8 +123,7 @@ public final class VanillaHitGameTest {
         Vec3 to = to(scene);
 
         EntityHitResult hit = ProjectileUtil.getEntityHitResult(
-                helper.getLevel(), scene.shooter(), from, to,
-                new AABB(from, to).inflate(1.0), PICKABLE);
+                helper.getLevel(), scene.shooter(), from, to, new AABB(from, to).inflate(1.0), PICKABLE);
 
         assertTrue(helper, "the thrown overload found it as well", hit != null);
         assertEq(helper, "and it is the same body", scene.target(), hit.getEntity());
@@ -147,7 +145,9 @@ public final class VanillaHitGameTest {
             return;
         }
         Scene scene = scene(helper);
-        assertTrue(helper, "by default a hurt volume is aimed at",
+        assertTrue(
+                helper,
+                "by default a hurt volume is aimed at",
                 scene.volume().responseTo(CollisionChannels.VANILLA_AIM_ID) != ChannelResponse.IGNORE);
 
         scene.volume().setResponse(CollisionChannels.VANILLA_AIM_ID, ChannelResponse.IGNORE);
@@ -180,10 +180,14 @@ public final class VanillaHitGameTest {
         Vec3 from = new Vec3(target.getX(), target.getY() + 3.0, target.getZ());
         Vec3 to = new Vec3(target.getX(), target.getY() + 0.2, target.getZ());
         AABB search = new AABB(from, to).inflate(1.0);
-        assertTrue(helper, "the line runs through the pig's box, which is the premise",
+        assertTrue(
+                helper,
+                "the line runs through the pig's box, which is the premise",
                 search.intersects(target.getBoundingBox()));
 
-        assertTrue(helper, "with a volume answering the aim, the box is not aimed at",
+        assertTrue(
+                helper,
+                "with a volume answering the aim, the box is not aimed at",
                 ProjectileUtil.getEntityHitResult(scene.shooter(), from, to, search, PICKABLE, 100.0) == null);
 
         scene.volume().setResponse(CollisionChannels.VANILLA_AIM_ID, ChannelResponse.IGNORE);
@@ -214,14 +218,17 @@ public final class VanillaHitGameTest {
         Pig target = scene.target();
         player.setPos(target.getX() + 1.0, target.getY() + 6.0, target.getZ());
 
-        assertTrue(helper, "vanilla's own check fails from here — the body is six blocks below",
+        assertTrue(
+                helper,
+                "vanilla's own check fails from here — the body is six blocks below",
                 !player.canInteractWithEntity(target.getBoundingBox(), 1.0));
-        assertTrue(helper, "but the volume is within reach",
-                VanillaHits.anyColliderWithinReach(player, target, 1.0));
+        assertTrue(helper, "but the volume is within reach", VanillaHits.anyColliderWithinReach(player, target, 1.0));
 
         // ...and it is the volume that decides, not merely "this entity has one somewhere"
         player.setPos(target.getX() + 12.0, target.getY() + 6.0, target.getZ());
-        assertTrue(helper, "twelve blocks away, nothing is within reach",
+        assertTrue(
+                helper,
+                "twelve blocks away, nothing is within reach",
                 !VanillaHits.anyColliderWithinReach(player, target, 1.0));
         helper.succeed();
     }
@@ -244,16 +251,20 @@ public final class VanillaHitGameTest {
         Pig target = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         ColliderGameTest.mountedInANestedPrefab(helper, target, c -> {
             c.shape().radius = 0.6f;
-            c.offset().set(0f, 6f, 0f);   // out of reach of the body, as in the scene above
+            c.offset().set(0f, 6f, 0f); // out of reach of the body, as in the scene above
         });
         ESGameTestHelpers.tick(target);
         ESGameTestHelpers.tick(target);
         var player = helper.makeMockServerPlayerInLevel();
         player.setPos(target.getX() + 1.0, target.getY() + 6.0, target.getZ());
 
-        assertTrue(helper, "vanilla's own check fails from here — the body is six blocks below",
+        assertTrue(
+                helper,
+                "vanilla's own check fails from here — the body is six blocks below",
                 !player.canInteractWithEntity(target.getBoundingBox(), 1.0));
-        assertTrue(helper, "but the nested volume is within reach",
+        assertTrue(
+                helper,
+                "but the nested volume is within reach",
                 VanillaHits.anyColliderWithinReach(player, target, 1.0));
         helper.succeed();
     }

@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
-
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -31,22 +30,29 @@ public final class InspectorFields {
          *
          * @param root supplies the tree the reference resolves against — the object's own root
          */
-        Configurator objectRef(String name, Supplier<ESObjectRef> getter,
-                               Consumer<ESObject> setter, Supplier<ESObject> root);
+        Configurator objectRef(
+                String name, Supplier<ESObjectRef> getter, Consumer<ESObject> setter, Supplier<ESObject> root);
 
         /** A reference to a component of an object of the same prefab, set by dragging its bar out of the Inspector. */
-        Configurator componentRef(String name, Supplier<ESComponentRef> getter,
-                                  Consumer<ESComponent> setter, Supplier<ESObject> root);
+        Configurator componentRef(
+                String name, Supplier<ESComponentRef> getter, Consumer<ESComponent> setter, Supplier<ESObject> root);
 
         /** The same, taking only a component of one of {@code types}: one of another class dropped on it is refused. */
-        default Configurator componentRef(String name, List<Class<? extends ESComponent>> types,
-                                          Supplier<ESComponentRef> getter, Consumer<ESComponent> setter,
-                                          Supplier<ESObject> root) {
-            return componentRef(name, getter, component -> {
-                if (component == null || takes(types, component)) {
-                    setter.accept(component);
-                }
-            }, root);
+        default Configurator componentRef(
+                String name,
+                List<Class<? extends ESComponent>> types,
+                Supplier<ESComponentRef> getter,
+                Consumer<ESComponent> setter,
+                Supplier<ESObject> root) {
+            return componentRef(
+                    name,
+                    getter,
+                    component -> {
+                        if (component == null || takes(types, component)) {
+                            setter.accept(component);
+                        }
+                    },
+                    root);
         }
 
         /**
@@ -72,8 +78,8 @@ public final class InspectorFields {
          * A prefab picked as a <b>class</b> — what a spawning node spawns, Unreal's class pin: the built-ins and the
          * library's prefabs, those whose template {@code accepts} (Unreal's {@code TSubclassOf}).
          */
-        default Configurator prefabClass(String name, Predicate<ESObject> accepts, Supplier<String> getter,
-                                         Consumer<String> setter) {
+        default Configurator prefabClass(
+                String name, Predicate<ESObject> accepts, Supplier<String> getter, Consumer<String> setter) {
             return assetRef(name, ESAssetKinds.PREFAB, getter, setter);
         }
     }
@@ -81,31 +87,41 @@ public final class InspectorFields {
     /** No editor installed: enough to see what a reference points at, not to change it. */
     private static final Factory PLAIN = new Factory() {
         @Override
-        public Configurator assetRef(String name, ESAssetKind<?> kind,
-                                     Supplier<String> getter, Consumer<String> setter) {
+        public Configurator assetRef(
+                String name, ESAssetKind<?> kind, Supplier<String> getter, Consumer<String> setter) {
             return new StringConfigurator(name, getter, setter, "", true);
         }
 
         @Override
-        public Configurator objectRef(String name, Supplier<ESObjectRef> getter,
-                                      Consumer<ESObject> setter, Supplier<ESObject> root) {
-            return new StringConfigurator(name, () -> {
-                ESObject target = getter.get().resolve(root.get());
-                return target == null ? "" : target.name();
-            }, value -> {
-            }, "", false);
+        public Configurator objectRef(
+                String name, Supplier<ESObjectRef> getter, Consumer<ESObject> setter, Supplier<ESObject> root) {
+            return new StringConfigurator(
+                    name,
+                    () -> {
+                        ESObject target = getter.get().resolve(root.get());
+                        return target == null ? "" : target.name();
+                    },
+                    value -> {},
+                    "",
+                    false);
         }
 
         @Override
-        public Configurator componentRef(String name, Supplier<ESComponentRef> getter,
-                                         Consumer<ESComponent> setter, Supplier<ESObject> root) {
-            return new StringConfigurator(name, () -> {
-                ESComponentRef ref = getter.get();
-                ESComponent target = ref.resolve(root.get());
-                return target == null ? "" : (target.owner() == null ? "?" : target.owner().name()) + "."
-                        + ESComponentRef.describe(target);
-            }, value -> {
-            }, "", false);
+        public Configurator componentRef(
+                String name, Supplier<ESComponentRef> getter, Consumer<ESComponent> setter, Supplier<ESObject> root) {
+            return new StringConfigurator(
+                    name,
+                    () -> {
+                        ESComponentRef ref = getter.get();
+                        ESComponent target = ref.resolve(root.get());
+                        return target == null
+                                ? ""
+                                : (target.owner() == null ? "?" : target.owner().name()) + "."
+                                        + ESComponentRef.describe(target);
+                    },
+                    value -> {},
+                    "",
+                    false);
         }
 
         // The three tag rows without an editor: text, kept well-formed. What an author sees on a
@@ -120,46 +136,53 @@ public final class InspectorFields {
 
         @Override
         public Configurator tagContainer(String name, Supplier<String> getter, Consumer<String> setter) {
-            return new StringConfigurator(name, getter,
-                    text -> setter.accept(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(text).write()),
-                    "", false);
+            return new StringConfigurator(
+                    name,
+                    getter,
+                    text -> setter.accept(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(text)
+                            .write()),
+                    "",
+                    false);
         }
 
         @Override
         public Configurator tagQuery(String name, Supplier<String> getter, Consumer<String> setter) {
             StringConfigurator row = new StringConfigurator(name, getter, setter, "", false);
-            row.setTextValidator(text -> com.lowdragmc.entitystudio.core.tags.GameplayTagQuery.problemWith(text) == null);
+            row.setTextValidator(
+                    text -> com.lowdragmc.entitystudio.core.tags.GameplayTagQuery.problemWith(text) == null);
             return row;
         }
     };
 
     private static Factory factory = PLAIN;
 
-    private InspectorFields() {
-    }
+    private InspectorFields() {}
 
     public static void install(Factory newFactory) {
         factory = newFactory == null ? PLAIN : newFactory;
     }
 
-    public static Configurator assetRef(String name, ESAssetKind<?> kind,
-                                        Supplier<String> getter, Consumer<String> setter) {
+    public static Configurator assetRef(
+            String name, ESAssetKind<?> kind, Supplier<String> getter, Consumer<String> setter) {
         return factory.assetRef(name, kind, getter, setter);
     }
 
-    public static Configurator objectRef(String name, Supplier<ESObjectRef> getter,
-                                         Consumer<ESObject> setter, Supplier<ESObject> root) {
+    public static Configurator objectRef(
+            String name, Supplier<ESObjectRef> getter, Consumer<ESObject> setter, Supplier<ESObject> root) {
         return factory.objectRef(name, getter, setter, root);
     }
 
-    public static Configurator componentRef(String name, Supplier<ESComponentRef> getter,
-                                            Consumer<ESComponent> setter, Supplier<ESObject> root) {
+    public static Configurator componentRef(
+            String name, Supplier<ESComponentRef> getter, Consumer<ESComponent> setter, Supplier<ESObject> root) {
         return factory.componentRef(name, getter, setter, root);
     }
 
-    public static Configurator componentRef(String name, List<Class<? extends ESComponent>> types,
-                                            Supplier<ESComponentRef> getter, Consumer<ESComponent> setter,
-                                            Supplier<ESObject> root) {
+    public static Configurator componentRef(
+            String name,
+            List<Class<? extends ESComponent>> types,
+            Supplier<ESComponentRef> getter,
+            Consumer<ESComponent> setter,
+            Supplier<ESObject> root) {
         return factory.componentRef(name, types, getter, setter, root);
     }
 
@@ -185,8 +208,8 @@ public final class InspectorFields {
         return factory.tagQuery(name, getter, setter);
     }
 
-    public static Configurator prefabClass(String name, Predicate<ESObject> accepts, Supplier<String> getter,
-                                           Consumer<String> setter) {
+    public static Configurator prefabClass(
+            String name, Predicate<ESObject> accepts, Supplier<String> getter, Consumer<String> setter) {
         return factory.prefabClass(name, accepts, getter, setter);
     }
 }

@@ -20,10 +20,9 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The tag vocabulary is edited in a tab and picked in a row.</b>
@@ -37,7 +36,10 @@ import java.util.List;
  * <p>The picker's answer to a word is asked of {@code GameplayTagConfigurator.search}; the montage row's picker is
  * driven with the mouse and the keyboard — opened by a click, searched, a row double-clicked, None chosen.
  */
-@LDLRegisterClient(name = "es_tag_editor", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_tag_editor",
+        group = EsUiTest.EDITOR_GROUP,
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class TagEditorScenario implements UIScenario {
 
@@ -56,7 +58,9 @@ public class TagEditorScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "editor", "tags").guiScale(2).scenarioTimeoutMs(120_000)
+        options.tags("entitystudio", "editor", "tags")
+                .guiScale(2)
+                .scenarioTimeoutMs(120_000)
                 .settleAfterAssertions(false);
     }
 
@@ -70,15 +74,20 @@ public class TagEditorScenario implements UIScenario {
             IResourceProvider<TagTableDocument> tables = EsUiTest.fileProvider(TagTableResource.INSTANCE);
             ctx.require("the project has a writable tag table library", tables != null);
             IResourcePath path = tables.createSubPath(TABLE_NAME);
-            tables.addResource(path, TagTableDocument.of(new GameplayTagTable(
-                    List.of(new GameplayTagTable.Entry(DECLARED.name(), "the scenario's window")), List.of())));
+            tables.addResource(
+                    path,
+                    TagTableDocument.of(new GameplayTagTable(
+                            List.of(new GameplayTagTable.Entry(DECLARED.name(), "the scenario's window")), List.of())));
             ctx.put(TABLE_PATH, path);
         });
 
         // ---- 1. the table opens in a tab and its tags are registered ----
         s.group("a tag table opens in its own editor and declares its tags", g -> {
-            g.step("open it through the container's edit flow", ctx ->
-                            EsUiTest.openByRef(ctx, TagTableResource.INSTANCE,
+            g.step(
+                            "open it through the container's edit flow",
+                            ctx -> EsUiTest.openByRef(
+                                    ctx,
+                                    TagTableResource.INSTANCE,
                                     ctx.<IResourcePath>get(TABLE_PATH).getPathWithType()))
                     .settleMs(500)
                     .check("an editor tab opened for it", ctx -> view(ctx) != null)
@@ -87,8 +96,10 @@ public class TagEditorScenario implements UIScenario {
                                 .getResource(ctx.<IResourcePath>get(TABLE_PATH));
                         return view(ctx).working() != stored;
                     })
-                    .check("with the declared row in it", ctx -> working(ctx).rows().size() == 1
-                            && working(ctx).rows().getFirst().name.equals(DECLARED.name()))
+                    .check(
+                            "with the declared row in it",
+                            ctx -> working(ctx).rows().size() == 1
+                                    && working(ctx).rows().getFirst().name.equals(DECLARED.name()))
                     // ⚠️⚠️ The field a tag is DECLARED in is a text box, not a picker. It was a
                     // picker for a while — the widget for referring to a tag that exists, in the one
                     // place whose job is to create one. Unreal's SAddNewGameplayTagWidget is an
@@ -102,8 +113,8 @@ public class TagEditorScenario implements UIScenario {
                     // path the runtime takes at startup, so an author opening the project sees the
                     // vocabulary without restarting anything.
                     .check("and the library's read of it registered the tag", ctx -> DECLARED.isRegistered())
-                    .check("whose comment the picker can show", ctx ->
-                            "the scenario's window".equals(DECLARED.comment()))
+                    .check("whose comment the picker can show", ctx -> "the scenario's window"
+                            .equals(DECLARED.comment()))
                     .check("and its tab is named after it", ctx -> {
                         String tab = EsUiTest.tabText(ctx, view(ctx));
                         ctx.log("tab: '" + tab + "'");
@@ -115,14 +126,18 @@ public class TagEditorScenario implements UIScenario {
         // ---- 1b. ⚠️ renamed while it is open, the tab goes with it — its title and where its Save writes ----
         // It did neither: the tab kept the old name, and Save (group 3) found nothing there and stayed dirty
         s.group("renaming the open table carries its tab along", g -> {
-            g.step("show the library's own tables in the resource panel", ctx ->
-                            ctx.require("the tag table panel opened on the file provider",
-                                    EsUiTest.openResourceType(ctx, TagTableResource.INSTANCE,
+            g.step(
+                            "show the library's own tables in the resource panel",
+                            ctx -> ctx.require(
+                                    "the tag table panel opened on the file provider",
+                                    EsUiTest.openResourceType(
+                                            ctx,
+                                            TagTableResource.INSTANCE,
                                             EsUiTest.fileProvider(TagTableResource.INSTANCE))))
                     .settleMs(500)
                     .step("rename it through the panel", ctx -> {
-                        var panel = EsUiTest.providerContainer(ctx, TagTableResource.INSTANCE,
-                                EsUiTest.fileProvider(TagTableResource.INSTANCE));
+                        var panel = EsUiTest.providerContainer(
+                                ctx, TagTableResource.INSTANCE, EsUiTest.fileProvider(TagTableResource.INSTANCE));
                         ctx.require("the tag table panel is on screen", panel != null);
                         IResourcePath renamed = panel.renameResourceTo(ctx.get(TABLE_PATH), TABLE_RENAMED);
                         ctx.require("the rename went through", renamed != null);
@@ -135,7 +150,9 @@ public class TagEditorScenario implements UIScenario {
                         return tab.equals(TABLE_RENAMED);
                     })
                     // ⚠️ the undo and the redo move the file too, and went round the hook the rename tells the tab by
-                    .step("undo the rename", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .step(
+                            "undo the rename",
+                            ctx -> EsUiTest.editor(ctx).historyView.undo())
                     .settleMs(300)
                     .check("the tab goes back to the old name", ctx -> {
                         String tab = EsUiTest.tabText(ctx, view(ctx));
@@ -158,14 +175,15 @@ public class TagEditorScenario implements UIScenario {
                         ctx.log("searching 'scenario' found " + hits);
                         return hits.contains(DECLARED.name()) && hits.contains("scenario");
                     })
-                    .check("the framework's own roots are there too", ctx ->
-                            pickerSearch(ctx, "state").contains("state"))
+                    .check("the framework's own roots are there too", ctx -> pickerSearch(ctx, "state")
+                            .contains("state"))
                     .check("a well-formed name nobody declared is offered as itself", ctx -> {
                         List<String> hits = pickerSearch(ctx, TYPED.name());
                         ctx.log("searching '" + TYPED + "' found " + hits);
                         return hits.contains(TYPED.name()) && !TYPED.isRegistered();
                     })
-                    .check("and a malformed one is not", ctx -> pickerSearch(ctx, "bad..name").isEmpty());
+                    .check("and a malformed one is not", ctx -> pickerSearch(ctx, "bad..name")
+                            .isEmpty());
         });
 
         // ---- 3. add a row, pick a tag, save: registered ----
@@ -179,21 +197,32 @@ public class TagEditorScenario implements UIScenario {
                         fields.get(fields.size() - 1).textField.setText(ADDED.name(), true);
                     })
                     .settleMs(300)
-                    .check("the row holds it", ctx -> working(ctx).rows().get(1).name.equals(ADDED.name()))
+                    .check(
+                            "the row holds it",
+                            ctx -> working(ctx).rows().get(1).name.equals(ADDED.name()))
                     .check("and the tab is dirty", ctx -> view(ctx).isDirty())
-                    .check("while the library still has one entry", ctx ->
-                            EsUiTest.fileProvider(TagTableResource.INSTANCE)
-                                    .getResource(ctx.<IResourcePath>get(TABLE_PATH)).rows().size() == 1)
+                    .check(
+                            "while the library still has one entry",
+                            ctx -> EsUiTest.fileProvider(TagTableResource.INSTANCE)
+                                            .getResource(ctx.<IResourcePath>get(TABLE_PATH))
+                                            .rows()
+                                            .size()
+                                    == 1)
                     .check("and the tag is not registered yet", ctx -> !ADDED.isRegistered());
             EsUiTest.clickPoint(g, "press Save", EsUiTest.at("#es_input_save"));
             g.settleMs(600)
                     .check("the tab is clean", ctx -> !view(ctx).isDirty())
-                    .check("the library has both entries", ctx ->
-                            EsUiTest.fileProvider(TagTableResource.INSTANCE)
-                                    .getResource(ctx.<IResourcePath>get(TABLE_PATH)).rows().size() == 2)
+                    .check(
+                            "the library has both entries",
+                            ctx -> EsUiTest.fileProvider(TagTableResource.INSTANCE)
+                                            .getResource(ctx.<IResourcePath>get(TABLE_PATH))
+                                            .rows()
+                                            .size()
+                                    == 2)
                     .check("and the saved tag is registered now", ctx -> ADDED.isRegistered())
-                    .check("with no redirect invented along the way", ctx ->
-                            working(ctx).toTable().redirects().isEmpty());
+                    .check(
+                            "with no redirect invented along the way",
+                            ctx -> working(ctx).toTable().redirects().isEmpty());
         });
 
         // ---- 3b. ⭐ renaming a row writes the redirect, the way Unreal's Rename dialog does ----
@@ -207,8 +236,9 @@ public class TagEditorScenario implements UIScenario {
                 fields.get(fields.size() - 1).textField.setText(RENAMED.name(), true);
             });
             g.settleMs(300)
-                    .check("the row holds the new name", ctx ->
-                            working(ctx).rows().get(1).name.equals(RENAMED.name()))
+                    .check(
+                            "the row holds the new name",
+                            ctx -> working(ctx).rows().get(1).name.equals(RENAMED.name()))
                     .check("and the table it would write carries the redirect", ctx -> {
                         var moved = working(ctx).toTable().redirects();
                         ctx.log("redirects: " + moved);
@@ -237,15 +267,17 @@ public class TagEditorScenario implements UIScenario {
 
         // ---- 4. a montage's Tags row is rows of pickers ----
         s.group("a montage's Tags row adds a tag through a picker", g -> {
-            g.step("create and open a montage", ctx -> EsUiTest.addAndOpen(ctx, MontageResource.INSTANCE,
-                            MONTAGE_NAME, MontageResource.empty(MONTAGE_NAME)))
+            g.step(
+                            "create and open a montage",
+                            ctx -> EsUiTest.addAndOpen(
+                                    ctx, MontageResource.INSTANCE, MONTAGE_NAME, MontageResource.empty(MONTAGE_NAME)))
                     .settleMs(800)
                     .check("the montage editor opened", ctx -> EsUiTest.montageView(ctx) != null)
-                    .check("with a Tags row that is a container of pickers", ctx ->
-                            containerRow(ctx) != null)
+                    .check("with a Tags row that is a container of pickers", ctx -> containerRow(ctx) != null)
                     .check("and no tags yet", ctx -> document(ctx).tags().isEmpty());
             EsUiTest.clickPoint(g, "press the Tags row's +", EsUiTest.at("#es_tag_container_add"));
-            g.settleMs(400).check("the row grew a picker", ctx -> !pickers(containerRow(ctx)).isEmpty());
+            g.settleMs(400).check("the row grew a picker", ctx -> !pickers(containerRow(ctx))
+                    .isEmpty());
             EsUiTest.clickPoint(g, "open the new row's picker", TagEditorScenario::lastPickerField);
             g.settleMs(400)
                     .awaitElement("#es_tag_picker_search")
@@ -253,7 +285,8 @@ public class TagEditorScenario implements UIScenario {
                         ctx.log("none " + ctx.count("#es_tag_pick_none") + ", scenario "
                                 + ctx.count("#es_tag_pick_scenario") + ", its window, folded "
                                 + ctx.count("#es_tag_pick_scenario_window"));
-                        return ctx.count("#es_tag_pick_none") == 1 && ctx.count("#es_tag_pick_scenario") == 1
+                        return ctx.count("#es_tag_pick_none") == 1
+                                && ctx.count("#es_tag_pick_scenario") == 1
                                 && ctx.count("#es_tag_pick_scenario_window") == 0;
                     })
                     .typeInto("#es_tag_picker_search", "window")
@@ -281,19 +314,20 @@ public class TagEditorScenario implements UIScenario {
                     .check("it opens on the tag, its comment beside the list", ctx -> {
                         ItemLibraryPanel<?> picker = openPicker(ctx);
                         String said = picker == null ? "" : EsUiTest.textOf(picker.descriptionPanel);
-                        ctx.log("description: '" + said + "', shown " + (picker != null
-                                && picker.descriptionPanel.isDisplayed()));
-                        return picker != null && picker.descriptionPanel.isDisplayed()
-                                && said.contains(DECLARED.name()) && said.contains("the scenario's window");
+                        ctx.log("description: '" + said + "', shown "
+                                + (picker != null && picker.descriptionPanel.isDisplayed()));
+                        return picker != null
+                                && picker.descriptionPanel.isDisplayed()
+                                && said.contains(DECLARED.name())
+                                && said.contains("the scenario's window");
                     })
                     .screenshot("97_tag_picker_on_the_tag");
             EsUiTest.doubleClick(g, "choose None", EsUiTest.at("#es_tag_pick_none"));
-            g.settleMs(400)
-                    .check("None empties it: the row goes", ctx -> {
-                        int rows = pickers(containerRow(ctx)).size();
-                        ctx.log("montage tags: " + document(ctx).tags() + ", rows: " + rows);
-                        return document(ctx).tags().isEmpty() && rows == 0;
-                    });
+            g.settleMs(400).check("None empties it: the row goes", ctx -> {
+                int rows = pickers(containerRow(ctx)).size();
+                ctx.log("montage tags: " + document(ctx).tags() + ", rows: " + rows);
+                return document(ctx).tags().isEmpty() && rows == 0;
+            });
         });
 
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
@@ -361,8 +395,9 @@ public class TagEditorScenario implements UIScenario {
         List<UIElement> fields = EsUiTest.descendantsWithIdPrefix(pickers.getLast(), "es_tag_field");
         ctx.require("which has a field", fields.size() == 1);
         UIElement field = fields.getFirst();
-        return new float[]{field.getPositionX() + field.getSizeWidth() / 2f,
-                field.getPositionY() + field.getSizeHeight() / 2f};
+        return new float[] {
+            field.getPositionX() + field.getSizeWidth() / 2f, field.getPositionY() + field.getSizeHeight() / 2f
+        };
     }
 
     /** The open tag picker, or null. */

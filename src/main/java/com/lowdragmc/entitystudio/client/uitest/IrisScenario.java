@@ -35,7 +35,10 @@ import net.minecraft.world.level.GameType;
  * <p>⚠️ It <b>fails</b> rather than skips when no pack is in use. A compatibility test that quietly
  * passes on a client with nothing to be compatible with is the most expensive kind of green.
  */
-@LDLRegisterClient(name = "es_iris", group = "entitystudio_iris", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_iris",
+        group = "entitystudio_iris",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class IrisScenario implements UIScenario {
 
@@ -80,16 +83,20 @@ public class IrisScenario implements UIScenario {
 
     /** The frame with the subject in it, to diff against the frame after it is taken away. */
     private static final String WITH_SUBJECT = "iris_with_subject";
+
     private static final String WITHOUT_SUBJECT = "iris_without_subject";
     /** Where the subject actually is, so the camera is aimed at it rather than near it. */
     private static final String SUBJECT_POS = "iris_subject_pos";
     /** Counters sampled while the subject is still there — see {@link #captureWith}. */
     private static final String SHADOW_DRAWS = "iris_shadow_draws";
+
     private static final String SHADOW_ENTRIES = "iris_shadow_entries";
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "render", "iris").guiScale(2).scenarioTimeoutMs(240_000)
+        options.tags("entitystudio", "render", "iris")
+                .guiScale(2)
+                .scenarioTimeoutMs(240_000)
                 .settleAfterAssertions(false);
     }
 
@@ -97,14 +104,13 @@ public class IrisScenario implements UIScenario {
     public void define(ScenarioBuilder s) {
         EsUiTest.restorePlayerOnTeardown(s);
         s.step("ask what this client is running", ctx -> {
-            ctx.log("Iris installed = " + IrisCompat.isModInstalled()
-                    + ", version = '" + IrisCompat.irisVersion() + "'");
-            ctx.log("pack = '" + IrisCompat.packName() + "', in use = "
-                    + IrisCompat.isUsingShaderPack());
-            ctx.require("Iris is installed — run this with runClientIris -PesIris",
-                    IrisCompat.isModInstalled());
-            ctx.require("a shader pack is in use — put one in runs/clientIris/shaderpacks and "
-                    + "enable it in runs/clientIris/config/iris.properties",
+            ctx.log("Iris installed = " + IrisCompat.isModInstalled() + ", version = '" + IrisCompat.irisVersion()
+                    + "'");
+            ctx.log("pack = '" + IrisCompat.packName() + "', in use = " + IrisCompat.isUsingShaderPack());
+            ctx.require("Iris is installed — run this with runClientIris -PesIris", IrisCompat.isModInstalled());
+            ctx.require(
+                    "a shader pack is in use — put one in runs/clientIris/shaderpacks and "
+                            + "enable it in runs/clientIris/config/iris.properties",
                     IrisCompat.isUsingShaderPack());
         });
 
@@ -125,13 +131,15 @@ public class IrisScenario implements UIScenario {
                     var player = sc.player();
                     player.connection.teleport(player.getX(), player.getY() + 20, player.getZ(), 0f, 0f);
                 })
-                .step("author a prop", ctx -> ctx.put(EsFixtures.PROP_PREFAB,
-                        EsFixtures.createPropPrefab()))
+                .step("author a prop", ctx -> ctx.put(EsFixtures.PROP_PREFAB, EsFixtures.createPropPrefab()))
                 .server("spawn it", sc -> {
-                    var source = sc.player().createCommandSourceStack()
-                            .withPermission(4).withSuppressedOutput();
-                    sc.server().getCommands().performPrefixedCommand(source,
-                            "es spawn " + sc.get(EsFixtures.PROP_PREFAB));
+                    var source = sc.player()
+                            .createCommandSourceStack()
+                            .withPermission(4)
+                            .withSuppressedOutput();
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(source, "es spawn " + sc.get(EsFixtures.PROP_PREFAB));
                     sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
                 })
                 .waitUntil("it reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null)
@@ -141,21 +149,22 @@ public class IrisScenario implements UIScenario {
                 .server("back off so the whole subject is in shot", sc -> {
                     var player = sc.player();
                     var facing = player.getLookAngle();
-                    player.connection.teleport(player.getX() - facing.x * 6, player.getY() + 1,
-                            player.getZ() - facing.z * 6, player.getYRot(), player.getXRot());
+                    player.connection.teleport(
+                            player.getX() - facing.x * 6,
+                            player.getY() + 1,
+                            player.getZ() - facing.z * 6,
+                            player.getYRot(),
+                            player.getXRot());
                 })
                 .step("start counting", ctx -> RenderPaths.resetTotals())
                 .settleMs(600);
 
-        s.group("a rigid mesh is rasterised by the pack", g -> g
-                .check("the shader-pack path was taken", ctx -> {
-                    logPaths(ctx);
-                    return RenderPaths.lastFrame(RenderPath.SHADER_PACK) > 0;
-                })
-                .check("nothing fell back to the CPU", ctx ->
-                        RenderPaths.total(RenderPath.CPU) == 0)
-                .check("and it paid for the pack's extra attributes once per mesh, not per subject",
-                        ctx -> {
+        s.group("a rigid mesh is rasterised by the pack", g -> g.check("the shader-pack path was taken", ctx -> {
+                            logPaths(ctx);
+                            return RenderPaths.lastFrame(RenderPath.SHADER_PACK) > 0;
+                        })
+                        .check("nothing fell back to the CPU", ctx -> RenderPaths.total(RenderPath.CPU) == 0)
+                        .check("and it paid for the pack's extra attributes once per mesh, not per subject", ctx -> {
                             ctx.log("compat streams resident = " + IrisMeshCache.size()
                                     + ", " + IrisMeshCache.gpuBytes() + " bytes"
                                     + ", vertex arrays rebuilt last frame = "
@@ -179,16 +188,16 @@ public class IrisScenario implements UIScenario {
         // ⭐ A/B rather than a colour, and that is the whole point: 23 packs light the same prop 23
         // different ways, so any "is this colour on screen" threshold is a knob to be re-tuned per
         // pack. "The frame changed where the subject was" needs no tuning at all.
-        s.step("remember the frame with the prop in it",
-                ctx -> ctx.put(WITH_SUBJECT, EsUiTest.screenSnapshot()));
+        s.step("remember the frame with the prop in it", ctx -> ctx.put(WITH_SUBJECT, EsUiTest.screenSnapshot()));
         EsUiTest.clearSubjects(s);
         s.step("and the frame without it", IrisScenario::captureWithout);
         // ⚠️ No lighting check on the prop, and not an oversight: it wears the missing texture,
         // whose checkerboard is half near-black texels, so it measures 0.26 against its surroundings
         // while perfectly lit. "Is this lit" is not a well-posed question about a subject that is
         // half black on purpose — it is asked of the character below, which measures 0.73.
-        s.group("and the prop was actually on screen", g -> g
-                .check("the frame changed where it was", IrisScenario::visiblePixels));
+        s.group(
+                "and the prop was actually on screen",
+                g -> g.check("the frame changed where it was", IrisScenario::visiblePixels));
 
         // ----------------------------------------------------------------- an overlay glint
         //
@@ -197,31 +206,38 @@ public class IrisScenario implements UIScenario {
         // doc 48 §5.7. Counted rather than seen: 23 packs draw a glint 23 ways, and a faint purple
         // shimmer is not a pixel threshold anybody should have to tune per pack.
         s.server("spawn the prop again", sc -> {
-                    var source = sc.player().createCommandSourceStack()
-                            .withPermission(4).withSuppressedOutput();
-                    sc.server().getCommands().performPrefixedCommand(source,
-                            "es spawn " + sc.get(EsFixtures.PROP_PREFAB));
+                    var source = sc.player()
+                            .createCommandSourceStack()
+                            .withPermission(4)
+                            .withSuppressedOutput();
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(source, "es spawn " + sc.get(EsFixtures.PROP_PREFAB));
                     sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
                 })
                 .waitUntil("it reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null)
                 .server("back off so it is in shot", sc -> {
                     var player = sc.player();
                     var facing = player.getLookAngle();
-                    player.connection.teleport(player.getX() - facing.x * 6, player.getY() + 1,
-                            player.getZ() - facing.z * 6, player.getYRot(), player.getXRot());
+                    player.connection.teleport(
+                            player.getX() - facing.x * 6,
+                            player.getY() + 1,
+                            player.getZ() - facing.z * 6,
+                            player.getYRot(),
+                            player.getXRot());
                 })
                 .waitUntil("its tree is up", ctx -> propRenderer(ctx) != null)
                 .step("give its renderer the enchantment glint as an overlay", ctx -> propRenderer(ctx)
-                        .setOverlayMaterial(com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials.ENCHANT_GLINT,
-                                false, 0))
+                        .setOverlayMaterial(
+                                com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials.ENCHANT_GLINT, false, 0))
                 .settleMs(900);
-        s.group("the glint goes through the pack's glint program", g -> g
-                .check("the pack has one", ctx -> IrisCompat.glintShader() != null)
-                .check("and the overlay was drawn with it", ctx -> {
-                    ctx.log("glint draws last frame = " + IrisDrawCall.glintDrawsLastFrame());
-                    return IrisDrawCall.glintDrawsLastFrame() > 0;
-                })
-                .check("over a base the pack drew", ctx -> RenderPaths.lastFrame(RenderPath.SHADER_PACK) > 0))
+        s.group("the glint goes through the pack's glint program", g -> g.check(
+                                "the pack has one", ctx -> IrisCompat.glintShader() != null)
+                        .check("and the overlay was drawn with it", ctx -> {
+                            ctx.log("glint draws last frame = " + IrisDrawCall.glintDrawsLastFrame());
+                            return IrisDrawCall.glintDrawsLastFrame() > 0;
+                        })
+                        .check("over a base the pack drew", ctx -> RenderPaths.lastFrame(RenderPath.SHADER_PACK) > 0))
                 .screenshot("15_glint_under_pack");
 
         // ----------------------------------------------------------------- a skinned character
@@ -232,13 +248,15 @@ public class IrisScenario implements UIScenario {
         // would also be true if the character had silently been drawn as its undeformed bind pose.
 
         EsUiTest.clearSubjects(s);
-        s.step("author a character", ctx -> ctx.put(EsFixtures.SUBJECT_PREFAB,
-                        EsFixtures.createSubjectPrefab()))
+        s.step("author a character", ctx -> ctx.put(EsFixtures.SUBJECT_PREFAB, EsFixtures.createSubjectPrefab()))
                 .server("spawn it and hold it up", sc -> {
-                    var source = sc.player().createCommandSourceStack()
-                            .withPermission(4).withSuppressedOutput();
-                    sc.server().getCommands().performPrefixedCommand(source,
-                            "es spawn " + sc.get(EsFixtures.SUBJECT_PREFAB));
+                    var source = sc.player()
+                            .createCommandSourceStack()
+                            .withPermission(4)
+                            .withSuppressedOutput();
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(source, "es spawn " + sc.get(EsFixtures.SUBJECT_PREFAB));
                     sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
                 })
                 .waitUntil("it reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null)
@@ -248,34 +266,38 @@ public class IrisScenario implements UIScenario {
                 .server("back off so the whole subject is in shot", sc -> {
                     var player = sc.player();
                     var facing = player.getLookAngle();
-                    player.connection.teleport(player.getX() - facing.x * 6, player.getY() + 1,
-                            player.getZ() - facing.z * 6, player.getYRot(), player.getXRot());
+                    player.connection.teleport(
+                            player.getX() - facing.x * 6,
+                            player.getY() + 1,
+                            player.getZ() - facing.z * 6,
+                            player.getYRot(),
+                            player.getXRot());
                 })
                 .step("start counting", ctx -> RenderPaths.resetTotals())
                 .settleMs(900);
 
-        s.group("a skinned character is deformed in compute and rasterised by the pack", g -> g
-                .check("the shader-pack path was taken", ctx -> {
-                    logPaths(ctx);
-                    return RenderPaths.lastFrame(RenderPath.SHADER_PACK) > 0;
-                })
-                .check("its vertices came from the deformation pool", ctx ->
-                        com.lowdragmc.entitystudio.client.render.deform.DeformScheduler.pool()
-                                .slotCount() > 0)
-                .check("nothing skinned in the vertex shader — the pack's program cannot", ctx ->
-                        RenderPaths.total(RenderPath.VERTEX_SKINNED) == 0)
-                .check("and nothing fell back to the CPU", ctx ->
-                        RenderPaths.total(RenderPath.CPU) == 0))
+        s.group("a skinned character is deformed in compute and rasterised by the pack", g -> g.check(
+                                "the shader-pack path was taken", ctx -> {
+                                    logPaths(ctx);
+                                    return RenderPaths.lastFrame(RenderPath.SHADER_PACK) > 0;
+                                })
+                        .check(
+                                "its vertices came from the deformation pool",
+                                ctx -> com.lowdragmc.entitystudio.client.render.deform.DeformScheduler.pool()
+                                                .slotCount()
+                                        > 0)
+                        .check(
+                                "nothing skinned in the vertex shader — the pack's program cannot",
+                                ctx -> RenderPaths.total(RenderPath.VERTEX_SKINNED) == 0)
+                        .check("and nothing fell back to the CPU", ctx -> RenderPaths.total(RenderPath.CPU) == 0))
                 .screenshot("20_character_under_pack");
 
-        s.step("remember the frame with the character in it",
-                ctx -> ctx.put(WITH_SUBJECT, EsUiTest.screenSnapshot()));
+        s.step("remember the frame with the character in it", ctx -> ctx.put(WITH_SUBJECT, EsUiTest.screenSnapshot()));
         EsUiTest.clearSubjects(s);
         s.step("and the frame without it", IrisScenario::captureWithout);
-        s.group("and the character was actually on screen", g -> g
-                .check("the frame changed where it was", IrisScenario::visiblePixels)
-                .check("and it was lit, not a silhouette in the dark",
-                        IrisScenario::litLikeItsSurroundings));
+        s.group("and the character was actually on screen", g -> g.check(
+                        "the frame changed where it was", IrisScenario::visiblePixels)
+                .check("and it was lit, not a silhouette in the dark", IrisScenario::litLikeItsSurroundings));
 
         // ----------------------------------------------------------------- the shadow map
         //
@@ -292,17 +314,21 @@ public class IrisScenario implements UIScenario {
         // design: with the subject overlapping its own shadow, "something changed" cannot tell the
         // two apart.
 
-        s.step("author a character to cast a shadow", ctx -> ctx.put(EsFixtures.SUBJECT_PREFAB,
-                        EsFixtures.createSubjectPrefab()))
+        s.step(
+                        "author a character to cast a shadow",
+                        ctx -> ctx.put(EsFixtures.SUBJECT_PREFAB, EsFixtures.createSubjectPrefab()))
                 // ⚠️ ABSOLUTE positions, computed from where the subject will be. Every earlier
                 // section teleports the player relative to where it already was, and by here those
                 // offsets have accumulated into a viewpoint nobody chose — the first version of this
                 // step framed an empty hillside.
                 .server("spawn it and pick a time of day that throws a shadow sideways", sc -> {
-                    var source = sc.player().createCommandSourceStack()
-                            .withPermission(4).withSuppressedOutput();
-                    sc.server().getCommands().performPrefixedCommand(source,
-                            "es spawn " + sc.get(EsFixtures.SUBJECT_PREFAB));
+                    var source = sc.player()
+                            .createCommandSourceStack()
+                            .withPermission(4)
+                            .withSuppressedOutput();
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(source, "es spawn " + sc.get(EsFixtures.SUBJECT_PREFAB));
                     sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
                     // ⚠️ Not midday: the sun overhead puts the shadow directly under the subject,
                     // where the subject is drawn too. Mid-morning throws it sideways onto ground
@@ -316,11 +342,15 @@ public class IrisScenario implements UIScenario {
                 .step("find it, and say where it is", ctx -> {
                     var subject = EsUiTest.studioEntity(ctx);
                     ctx.require("the subject reached the client", subject != null);
-                    ctx.log(String.format("subject at %.2f %.2f %.2f, camera at %.2f %.2f %.2f",
-                            subject.getX(), subject.getY(), subject.getZ(),
-                            ctx.mc().player.getX(), ctx.mc().player.getY(), ctx.mc().player.getZ()));
-                    ctx.put(SUBJECT_POS,
-                            new double[]{subject.getX(), subject.getY(), subject.getZ()});
+                    ctx.log(String.format(
+                            "subject at %.2f %.2f %.2f, camera at %.2f %.2f %.2f",
+                            subject.getX(),
+                            subject.getY(),
+                            subject.getZ(),
+                            ctx.mc().player.getX(),
+                            ctx.mc().player.getY(),
+                            ctx.mc().player.getZ()));
+                    ctx.put(SUBJECT_POS, new double[] {subject.getX(), subject.getY(), subject.getZ()});
                 })
                 // ⚠️⚠️ A CONTROL, and the scenario is worth nothing here without it. "Our character
                 // casts no shadow" has two completely different causes with one symptom: the pack or
@@ -329,14 +359,18 @@ public class IrisScenario implements UIScenario {
                 // screenshot — vanilla geometry that Iris shadows without our involvement.
                 .server("stand a control pillar beside it", sc -> {
                     double[] at = sc.get(SUBJECT_POS);
-                    var source = sc.player().createCommandSourceStack()
-                            .withPermission(4).withSuppressedOutput();
+                    var source = sc.player()
+                            .createCommandSourceStack()
+                            .withPermission(4)
+                            .withSuppressedOutput();
                     int x = (int) Math.floor(at[0]) + 2;
                     int y = (int) Math.floor(at[1]);
                     int z = (int) Math.floor(at[2]);
                     for (int i = 0; i < 3; i++) {
-                        sc.server().getCommands().performPrefixedCommand(source,
-                                "setblock " + x + " " + (y + i) + " " + z + " minecraft:stone");
+                        sc.server()
+                                .getCommands()
+                                .performPrefixedCommand(
+                                        source, "setblock " + x + " " + (y + i) + " " + z + " minecraft:stone");
                     }
                 })
                 // ⚠️ A control on the CONTROL. The first version of the step below framed the subject
@@ -371,8 +405,8 @@ public class IrisScenario implements UIScenario {
                 .check("Iris drew us into the shadow map", ctx -> {
                     int shadow = ctx.get(SHADOW_DRAWS);
                     int reached = ctx.get(SHADOW_ENTRIES);
-                    ctx.log("while it was there: the shadow pass reached us " + reached
-                            + " time(s) and drew " + shadow);
+                    ctx.log("while it was there: the shadow pass reached us " + reached + " time(s) and drew "
+                            + shadow);
                     ctx.log("pack shadow pass = " + IrisCompat.hasShadowPass()
                             + ", shadow.entities = " + IrisCompat.shadowRendersEntities()
                             + ", entity shadow distance x" + IrisCompat.entityShadowDistanceMul());
@@ -397,8 +431,7 @@ public class IrisScenario implements UIScenario {
             if (IrisCompat.degradations().isEmpty()) {
                 ctx.log("no degradations recorded");
             }
-            IrisCompat.degradations().forEach((code, message) ->
-                    ctx.log("degraded: " + code + " — " + message));
+            IrisCompat.degradations().forEach((code, message) -> ctx.log("degraded: " + code + " — " + message));
         });
 
         EsUiTest.clearSubjects(s);
@@ -408,10 +441,13 @@ public class IrisScenario implements UIScenario {
     @org.jetbrains.annotations.Nullable
     private static com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase propRenderer(TestContext ctx) {
         var entity = EsUiTest.studioEntity(ctx);
-        var tree = entity == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
-                .instance(entity, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
-        return tree == null ? null : tree.root()
-                .getComponentInChildren(com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase.class);
+        var tree = entity == null
+                ? null
+                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(
+                        entity, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
+        return tree == null
+                ? null
+                : tree.root().getComponentInChildren(com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase.class);
     }
 
     /**
@@ -454,8 +490,7 @@ public class IrisScenario implements UIScenario {
         int[] with = ctx.get(WITH_SUBJECT);
         int[] without = ctx.get(WITHOUT_SUBJECT);
         int differing = EsUiTest.pixelsDiffering(with, without, PIXEL_TOLERANCE);
-        ctx.log("pixels differing with the subject vs without = " + differing
-                + " (needs > " + VISIBLE_PIXELS + ")");
+        ctx.log("pixels differing with the subject vs without = " + differing + " (needs > " + VISIBLE_PIXELS + ")");
         return differing > VISIBLE_PIXELS;
     }
 
@@ -498,8 +533,9 @@ public class IrisScenario implements UIScenario {
         double subjectMean = (double) subject / counted;
         double backgroundMean = (double) background / counted;
         double ratio = backgroundMean == 0 ? 0 : subjectMean / backgroundMean;
-        ctx.log(String.format("subject luminance %.1f vs background %.1f over %d px — ratio %.3f "
-                + "(needs > %.2f)", subjectMean, backgroundMean, counted, ratio, MIN_LIT_RATIO));
+        ctx.log(String.format(
+                "subject luminance %.1f vs background %.1f over %d px — ratio %.3f " + "(needs > %.2f)",
+                subjectMean, backgroundMean, counted, ratio, MIN_LIT_RATIO));
         return ratio > MIN_LIT_RATIO;
     }
 

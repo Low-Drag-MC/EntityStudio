@@ -27,6 +27,7 @@ import org.jetbrains.annotations.Nullable;
 public abstract class AbilityAsync implements ScriptTask {
 
     protected final ScriptTaskHost host;
+
     @Nullable
     private AbilitySystemComponent abilitySystem;
 

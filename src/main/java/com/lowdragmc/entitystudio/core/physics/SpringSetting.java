@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-
 import java.util.Objects;
 
 /**
@@ -29,27 +28,34 @@ public final class SpringSetting {
     public Mode mode = Mode.FREQUENCY;
     /** Frequency mode: how many times a second it springs back (Hz). */
     @Configurable(name = "es.physics.spring.frequency", tips = "es.physics.spring.frequency.tips")
-    @ConfigNumber(range = {0, 100}, wheel = 0.1)
+    @ConfigNumber(
+            range = {0, 100},
+            wheel = 0.1)
     @ScriptProperty(readOnly = true)
     public float frequency;
     /** Frequency mode: 1 stops without swinging past, less swings, more is sluggish. */
     @Configurable(name = "es.physics.spring.damping_ratio", tips = "es.physics.spring.damping_ratio.tips")
-    @ConfigNumber(range = {0, 10}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 10},
+            wheel = 0.05)
     @ScriptProperty(readOnly = true)
     public float dampingRatio = 1;
     /** Physical mode: N per block, or N·m per radian for an angle. */
     @Configurable(name = "es.physics.spring.stiffness", tips = "es.physics.spring.stiffness.tips")
-    @ConfigNumber(range = {0, 10000000}, wheel = 1)
+    @ConfigNumber(
+            range = {0, 10000000},
+            wheel = 1)
     @ScriptProperty(readOnly = true)
     public float stiffness;
     /** Physical mode: N·s per block, or N·m·s per radian. */
     @Configurable(name = "es.physics.spring.damping", tips = "es.physics.spring.damping.tips")
-    @ConfigNumber(range = {0, 1000000}, wheel = 0.1)
+    @ConfigNumber(
+            range = {0, 1000000},
+            wheel = 0.1)
     @ScriptProperty(readOnly = true)
     public float damping;
 
-    public SpringSetting() {
-    }
+    public SpringSetting() {}
 
     public SpringSetting(float frequency, float dampingRatio) {
         this.frequency = frequency;
@@ -76,8 +82,8 @@ public final class SpringSetting {
      * @return the spring
      */
     @ScriptCallable(pure = true)
-    public static SpringSetting makeSpringSetting(Mode mode, float frequency, float dampingRatio, float stiffness,
-                                                  float damping) {
+    public static SpringSetting makeSpringSetting(
+            Mode mode, float frequency, float dampingRatio, float stiffness, float damping) {
         SpringSetting spring = new SpringSetting();
         spring.mode = mode == null ? Mode.FREQUENCY : mode;
         spring.frequency = Math.max(0, frequency);
@@ -151,8 +157,11 @@ public final class SpringSetting {
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof SpringSetting s && mode == s.mode && Float.compare(frequency, s.frequency) == 0
-                && Float.compare(dampingRatio, s.dampingRatio) == 0 && Float.compare(stiffness, s.stiffness) == 0
+        return o instanceof SpringSetting s
+                && mode == s.mode
+                && Float.compare(frequency, s.frequency) == 0
+                && Float.compare(dampingRatio, s.dampingRatio) == 0
+                && Float.compare(stiffness, s.stiffness) == 0
                 && Float.compare(damping, s.damping) == 0;
     }
 

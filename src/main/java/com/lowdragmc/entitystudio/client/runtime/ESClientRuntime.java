@@ -22,8 +22,7 @@ import net.neoforged.neoforge.event.tick.LevelTickEvent;
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class ESClientRuntime {
 
-    private ESClientRuntime() {
-    }
+    private ESClientRuntime() {}
 
     /**
      * Caches keyed on asset identity have to be dropped when the assets go away.
@@ -36,8 +35,7 @@ public final class ESClientRuntime {
      */
     @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
     public static final class GameBus {
-        private GameBus() {
-        }
+        private GameBus() {}
 
         @SubscribeEvent
         public static void onLoggedOut(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
@@ -99,8 +97,7 @@ public final class ESClientRuntime {
 
     @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
     public static final class ModBus {
-        private ModBus() {
-        }
+        private ModBus() {}
 
         /**
          * Component registration has to happen before anything deserialises a prefab: an
@@ -194,7 +191,8 @@ public final class ESClientRuntime {
         // an entity culled and never drawn (the camera's own, in first person) leaves no frustum behind for a doll
         com.lowdragmc.entitystudio.client.prefab.RenderBounds.forget();
         // the prefabs with no entity under them, queued like the entity pass's and before its flush
-        ClientLocalPrefabs.render(event.getPoseStack(),
+        ClientLocalPrefabs.render(
+                event.getPoseStack(),
                 net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(),
                 event.getCamera().getPosition());
         // ⚠️ Deform BEFORE the flush: everything the entity pass queued has to be written and made
@@ -205,8 +203,8 @@ public final class ESClientRuntime {
         // ⚠️ The upkeep belongs here and not on the components' teardown: these buffers are
         // client-side and a renderer component is not, so "whose side is this" stays a question the
         // tree answers rather than a class reaching across it.
-        MorphedMeshes.endFrame();   // deformed copies nobody drew this frame go back (doc 31 §3.3)
-        SortedMeshes.endFrame();    // and the depth-sorted index buffers, on the same rule
+        MorphedMeshes.endFrame(); // deformed copies nobody drew this frame go back (doc 31 §3.3)
+        SortedMeshes.endFrame(); // and the depth-sorted index buffers, on the same rule
         RenderPaths.endFrame();
         DeformScheduler.endFrame();
         // ⚠️ The shadow pass runs BEFORE this stage in the same frame, so its count is complete by
@@ -218,18 +216,25 @@ public final class ESClientRuntime {
 
         // and the collider outlines, on the same switch as vanilla's hitboxes. They own their own
         // flush and depth state, because they own the switch they only make sense under.
-        ColliderOutlines.render(event.getPoseStack(),
+        ColliderOutlines.render(
+                event.getPoseStack(),
                 net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(),
                 event.getCamera().getPosition());
         // and what queries asked to be drawn with — on no switch but their own
-        com.lowdragmc.entitystudio.client.render.DebugDrawRenderer.render(event.getPoseStack(),
-                net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(), event.getCamera());
+        com.lowdragmc.entitystudio.client.render.DebugDrawRenderer.render(
+                event.getPoseStack(),
+                net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(),
+                event.getCamera());
         // and the navigation cells /es nav show streams — on no switch but the command
-        com.lowdragmc.entitystudio.client.render.NavDebugRenderer.render(event.getPoseStack(),
-                net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(), event.getCamera());
+        com.lowdragmc.entitystudio.client.render.NavDebugRenderer.render(
+                event.getPoseStack(),
+                net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(),
+                event.getCamera());
         // and the AI perceptions the debugger is looking at — their cones, rings and stimuli (doc 50 §6)
-        com.lowdragmc.entitystudio.client.render.PerceptionDebugRenderer.render(event.getPoseStack(),
-                net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(), event.getCamera());
+        com.lowdragmc.entitystudio.client.render.PerceptionDebugRenderer.render(
+                event.getPoseStack(),
+                net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(),
+                event.getCamera());
     }
 
     /**

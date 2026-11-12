@@ -4,16 +4,14 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageRootMotion;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
-import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.warp.RootMotionModifier.Phase;
 import com.lowdragmc.entitystudio.core.warp.RootMotionModifier.State;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>One montage play's warping</b>: the windows found on the asset, and the state of each one
@@ -46,17 +44,13 @@ public final class MotionWarping {
 
     /** Unreal's {@code OnWarpBegin} / {@code OnWarpUpdate} / {@code OnWarpEnd}. */
     public interface Listener {
-        Listener NONE = new Listener() {
-        };
+        Listener NONE = new Listener() {};
 
-        default void onWarpBegin(WarpWindow window) {
-        }
+        default void onWarpBegin(WarpWindow window) {}
 
-        default void onWarpUpdate(WarpWindow window) {
-        }
+        default void onWarpUpdate(WarpWindow window) {}
 
-        default void onWarpEnd(WarpWindow window) {
-        }
+        default void onWarpEnd(WarpWindow window) {}
     }
 
     private static final class Active {
@@ -70,8 +64,10 @@ public final class MotionWarping {
     }
 
     private List<WarpWindow> windows = List.of();
+
     @Nullable
     private Montage bound;
+
     private final List<Active> active = new ArrayList<>(2);
     private Listener listener = Listener.NONE;
     /**
@@ -129,9 +125,14 @@ public final class MotionWarping {
      * @param from must not be after {@code to}; a caller scrubbing backwards negates the result
      * @param out  {@code [dx, dy, dz, dyaw]}, overwritten
      */
-    public static void travelScaled(Montage montage, MontageRootMotion.SegmentClips clips,
-                                    float from, float to, List<WarpWindow> windows,
-                                    float[] out, org.joml.Vector3f scratch) {
+    public static void travelScaled(
+            Montage montage,
+            MontageRootMotion.SegmentClips clips,
+            float from,
+            float to,
+            List<WarpWindow> windows,
+            float[] out,
+            org.joml.Vector3f scratch) {
         java.util.Arrays.fill(out, 0f);
         if (to <= from) {
             return;
@@ -141,7 +142,7 @@ public final class MotionWarping {
             if (!(window.modifier() instanceof ScaleModifier)) {
                 continue;
             }
-            for (float edge : new float[]{window.start(), window.end()}) {
+            for (float edge : new float[] {window.start(), window.end()}) {
                 if (edge > from && edge < to) {
                     cuts.add(edge);
                 }
@@ -213,8 +214,13 @@ public final class MotionWarping {
     }
 
     /** A clip window as track time, one per lap, clamped into the segment and the montage. */
-    private static void addClipWindows(List<WarpWindow> found, MontageSegment segment, NotifyEvent event,
-                                       WarpWindowSource source, String clipName, float montageLength) {
+    private static void addClipWindows(
+            List<WarpWindow> found,
+            MontageSegment segment,
+            NotifyEvent event,
+            WarpWindowSource source,
+            String clipName,
+            float montageLength) {
         float rate = Math.abs(segment.validPlayRate());
         float lap = (segment.animEnd() - segment.animStart()) / rate;
         if (lap <= 0f) {
@@ -436,7 +442,8 @@ public final class MotionWarping {
     /** The {@code /es warp} listing's: the window count, then each open window and its state ({@link WarpListing}). */
     @Override
     public String toString() {
-        StringBuilder text = new StringBuilder("MotionWarping[").append(windows.size()).append(" window(s)");
+        StringBuilder text =
+                new StringBuilder("MotionWarping[").append(windows.size()).append(" window(s)");
         for (int i = 0; i < active.size(); i++) {
             Active entry = active.get(i);
             WarpWindow window = windows.size() > entry.window ? windows.get(entry.window) : null;

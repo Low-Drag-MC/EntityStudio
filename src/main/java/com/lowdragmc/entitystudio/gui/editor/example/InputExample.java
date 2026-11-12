@@ -1,41 +1,41 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
-import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
-import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
-import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
-import com.lowdragmc.entitystudio.runtime.input.InputValueType;
-import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveInputField;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask;
+import com.lowdragmc.entitystudio.runtime.animation.PlayMontageTask;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
+import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
 import com.lowdragmc.entitystudio.runtime.input.InputCodecs;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
+import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
+import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.PrintNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.string.TrimNode;
-import org.jetbrains.annotations.Nullable;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.input.triggers.ChordTrigger;
+import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
-import com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask;
-import com.lowdragmc.entitystudio.runtime.animation.PlayMontageTask;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.PrintNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.string.TrimNode;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
@@ -86,15 +86,13 @@ import org.joml.Vector2f;
  */
 public final class InputExample {
 
-    private InputExample() {
-    }
+    private InputExample() {}
 
     /**
      * What {@link #build} produced — the two references a prefab points at, and the attack action
      * when the character was given one (null for the controls alone).
      */
-    public record Built(String contextRef, String scriptRef, @Nullable String attackActionRef) {
-    }
+    public record Built(String contextRef, String scriptRef, @Nullable String attackActionRef) {}
 
     /** The key the attack is on. Left mouse, as Unreal's third-person template binds it. */
     public static final String ATTACK_KEY = "key.mouse.left";
@@ -133,19 +131,27 @@ public final class InputExample {
      * ({@code orientToMovement}), so "forward" is always the way it is going. The other three sections
      * are for a strafe-locked character, whose body does not turn.
      */
-    public static Built build(String name, @Nullable String attackMontageRef,
-                              @Nullable String dodgeMontageRef, float[] dodgeStarts) {
-        String prone = CharacterExample.writeAsset(InputActionResource.INSTANCE, name + "Prone",
-                new InputActionDef().valueType(InputValueType.BOOL));
-        String attack = attackMontageRef == null ? null
-                : CharacterExample.writeAsset(InputActionResource.INSTANCE, name + "Attack",
+    public static Built build(
+            String name, @Nullable String attackMontageRef, @Nullable String dodgeMontageRef, float[] dodgeStarts) {
+        String prone = CharacterExample.writeAsset(
+                InputActionResource.INSTANCE, name + "Prone", new InputActionDef().valueType(InputValueType.BOOL));
+        String attack = attackMontageRef == null
+                ? null
+                : CharacterExample.writeAsset(
+                        InputActionResource.INSTANCE,
+                        name + "Attack",
                         new InputActionDef().valueType(InputValueType.BOOL));
-        String dodge = dodgeMontageRef == null ? null
-                : CharacterExample.writeAsset(InputActionResource.INSTANCE, name + "Dodge",
+        String dodge = dodgeMontageRef == null
+                ? null
+                : CharacterExample.writeAsset(
+                        InputActionResource.INSTANCE,
+                        name + "Dodge",
                         new InputActionDef().valueType(InputValueType.BOOL));
-        String context = CharacterExample.writeAsset(InputContextResource.INSTANCE,
-                name + "Controls", controls(prone, attack, dodge));
-        String script = CharacterExample.writeAsset(ScriptResource.INSTANCE, name + "Input",
+        String context = CharacterExample.writeAsset(
+                InputContextResource.INSTANCE, name + "Controls", controls(prone, attack, dodge));
+        String script = CharacterExample.writeAsset(
+                ScriptResource.INSTANCE,
+                name + "Input",
                 buildScript(prone, attack, attackMontageRef, dodge, dodgeMontageRef, dodgeStarts));
         return new Built(context, script, attack);
     }
@@ -176,13 +182,12 @@ public final class InputExample {
      */
     private static InputContextDef controls(String prone, @Nullable String attack, @Nullable String dodge) {
         // a copy, because a built-in is shared and read-only — see BuiltinInputs
-        InputContextDef context = InputCodecs.readContext(InputCodecs.writeContext(
-                BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS)));
+        InputContextDef context = InputCodecs.readContext(
+                InputCodecs.writeContext(BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS)));
 
         HoldTrigger hold = new HoldTrigger();
         hold.holdSeconds = PRONE_HOLD_SECONDS;
-        context.bind(new InputBinding(KeySpec.raw("key.keyboard.c"),
-                new InputMappingDef(prone).trigger(hold)));
+        context.bind(new InputBinding(KeySpec.raw("key.keyboard.c"), new InputMappingDef(prone).trigger(hold)));
         if (attack != null) {
             context.bind(new InputBinding(KeySpec.raw(ATTACK_KEY), new InputMappingDef(attack)));
         }
@@ -194,7 +199,8 @@ public final class InputExample {
             // every mapping every frame, so walking by itself would dodge.
             ChordTrigger whileMoving = new ChordTrigger();
             whileMoving.chordAction = BuiltinInputs.MOVE;
-            context.bind(new InputBinding(KeySpec.raw(DODGE_KEY),
+            context.bind(new InputBinding(
+                    KeySpec.raw(DODGE_KEY),
                     new InputMappingDef(dodge).trigger(new PressedTrigger()).trigger(whileMoving)));
         }
 
@@ -206,17 +212,21 @@ public final class InputExample {
         // The alternative is `view.turned_yaw`, which is how far the camera ALREADY turned. That is
         // a fine thing to read — a lean, a flick-to-dodge — and a terrible thing to feed back into
         // Add Control Rotation, which is what the built-in context used to invite.
-        context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_X),
-                new InputMappingDef(BuiltinInputs.LOOK)));
-        context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_Y),
+        context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_X), new InputMappingDef(BuiltinInputs.LOOK)));
+        context.bind(new InputBinding(
+                KeySpec.axis(KeyCatalogue.MOUSE_Y),
                 new InputMappingDef(BuiltinInputs.LOOK).modifier(swizzleForLook())));
         return context;
     }
 
     /** One event node per action, each wired to what that action means. */
-    private static CompoundTag buildScript(String prone, @Nullable String attack,
-                                           @Nullable String attackMontage, @Nullable String dodge,
-                                           @Nullable String dodgeMontage, float[] dodgeStarts) {
+    private static CompoundTag buildScript(
+            String prone,
+            @Nullable String attack,
+            @Nullable String attackMontage,
+            @Nullable String dodge,
+            @Nullable String dodgeMontage,
+            float[] dodgeStarts) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
@@ -252,8 +262,8 @@ public final class InputExample {
         // Triggered pin, one line. It turns the view every frame and the five above fill a request
         // that is assembled once a tick, and an author needs to know neither of those things.
         NodeModel look = event(model, BuiltinInputs.LOOK, 900);
-        NodeModel turn = GraphAuthoring.addFunction(model, ControllerComponent.class, "addControlRotation",
-                new Vector2f(320, 900));
+        NodeModel turn = GraphAuthoring.addFunction(
+                model, ControllerComponent.class, "addControlRotation", new Vector2f(320, 900));
         GraphAuthoring.wire(model, look, "triggered", turn, "trigger");
         // one wire: the action is Axis2D and the node takes one vector, so no break node between
         GraphAuthoring.wire(model, look, "value", turn, "look");
@@ -270,6 +280,7 @@ public final class InputExample {
 
     /** The RPC names, as the graph declares them. */
     public static final String RPC_ATTACK = "attack";
+
     public static final String RPC_DODGE = "dodge";
     private static final String KEY = "key";
     private static final String START = "start";
@@ -320,12 +331,10 @@ public final class InputExample {
         GraphAuthoring.wire(model, gateHere, "falseExec", predict, "trigger");
         // 2. the server: serves it under the client's key — the client owns the decision, see the javadoc.
         // Declared FIRST: a call node's pins are the entry's, so the entry has to exist to mirror.
-        NodeModel request = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class,
-                new Vector2f(0, 1450));
+        NodeModel request = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, 1450));
         GraphAuthoring.setOption(request, "name", RPC_ATTACK);
         declare(request, new EventParams.Param(KEY, TypeHandles.INT));
-        NodeModel ask = GraphAuthoring.addNode(model, EsScriptNodes.CallServerRpc.class,
-                new Vector2f(1000, 1100));
+        NodeModel ask = GraphAuthoring.addNode(model, EsScriptNodes.CallServerRpc.class, new Vector2f(1000, 1100));
         GraphAuthoring.setOption(ask, "name", RPC_ATTACK);
         GraphAuthoring.wire(model, predict, "next", ask, "trigger");
         GraphAuthoring.wire(model, played(model, predict, "key"), MemberNodes.VALUE, ask, EventParams.portId(0));
@@ -333,10 +342,9 @@ public final class InputExample {
         GraphAuthoring.wire(model, request, "next", serve, "trigger");
         GraphAuthoring.wire(model, request, EventParams.portId(0), serve, "predictionKey");
         // 3. the window: every copy hears it; the server is where a hit would be judged
-        NodeModel window = GraphAuthoring.addEvent(model,
-                com.lowdragmc.entitystudio.runtime.animation.MontageEvents.NOTIFY_BEGIN, new Vector2f(0, 2200));
-        NodeModel side = GraphAuthoring.addNode(model, EsScriptNodes.SwitchHasAuthority.class,
-                new Vector2f(320, 2200));
+        NodeModel window = GraphAuthoring.addEvent(
+                model, com.lowdragmc.entitystudio.runtime.animation.MontageEvents.NOTIFY_BEGIN, new Vector2f(0, 2200));
+        NodeModel side = GraphAuthoring.addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(320, 2200));
         GraphAuthoring.wire(model, window, "next", side, "trigger");
         NodeModel judge = GraphAuthoring.addNode(model, PrintNode.class, new Vector2f(620, 2200));
         // Print's value pin is dynamic and carries no constant of its own, so the text arrives on a
@@ -377,13 +385,10 @@ public final class InputExample {
         // the server: serves it under the client's key, from the section the client asked for.
         // Two declared parameters — the key it was predicted under and where it started — where this
         // used to build a compound with four nbt nodes and take it apart with two more.
-        NodeModel request = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class,
-                new Vector2f(0, y + 350));
+        NodeModel request = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, y + 350));
         GraphAuthoring.setOption(request, "name", RPC_DODGE);
-        declare(request, new EventParams.Param(KEY, TypeHandles.INT),
-                new EventParams.Param(START, TypeHandles.FLOAT));
-        NodeModel ask = GraphAuthoring.addNode(model, EsScriptNodes.CallServerRpc.class,
-                new Vector2f(1200, y));
+        declare(request, new EventParams.Param(KEY, TypeHandles.INT), new EventParams.Param(START, TypeHandles.FLOAT));
+        NodeModel ask = GraphAuthoring.addNode(model, EsScriptNodes.CallServerRpc.class, new Vector2f(1200, y));
         GraphAuthoring.setOption(ask, "name", RPC_DODGE);
         GraphAuthoring.wire(model, predict, "next", ask, "trigger");
         GraphAuthoring.wire(model, played(model, predict, "key"), MemberNodes.VALUE, ask, EventParams.portId(0));
@@ -409,8 +414,8 @@ public final class InputExample {
 
     /** An ability's {@code Play Montage And Wait} with its montage set, on the ability's own body. */
     static NodeModel playMontageAndWait(CustomGraphModelImpl model, String montage, float x, float y) {
-        NodeModel node = GraphAuthoring.addFunction(model, PlayMontageAndWaitTask.class, "playMontageAndWait",
-                new Vector2f(x, y));
+        NodeModel node = GraphAuthoring.addFunction(
+                model, PlayMontageAndWaitTask.class, "playMontageAndWait", new Vector2f(x, y));
         GraphAuthoring.setInputConstant(node, MONTAGE_TO_PLAY, montage);
         return node;
     }
@@ -434,8 +439,10 @@ public final class InputExample {
      * with its montage pin set; the target unwired, which is the script's own blueprint.
      */
     static NodeModel montageFunction(CustomGraphModelImpl model, String function, String montage, float x, float y) {
-        NodeModel node = GraphAuthoring.addFunction(model,
-                com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class, function,
+        NodeModel node = GraphAuthoring.addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class,
+                function,
                 new Vector2f(x, y));
         GraphAuthoring.setInputConstant(node, "montage", montage);
         return node;
@@ -446,16 +453,14 @@ public final class InputExample {
      * swizzle is how the second one gets there. The same shape the four movement keys use to feed
      * one 2D Move.
      */
-    static com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier
-            swizzleForLook() {
+    static com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier swizzleForLook() {
         var swizzle = new com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier();
         swizzle.order = com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier.Order.YXZ;
         return swizzle;
     }
 
     static NodeModel event(CustomGraphModelImpl model, String action, float y) {
-        NodeModel node = GraphAuthoring.addNode(model, EsInputNodes.InputActionEvent.class,
-                new Vector2f(0, y));
+        NodeModel node = GraphAuthoring.addNode(model, EsInputNodes.InputActionEvent.class, new Vector2f(0, y));
         GraphAuthoring.setOption(node, EsInputNodes.ACTION_OPTION, action);
         return node;
     }
@@ -491,11 +496,15 @@ public final class InputExample {
      */
     static void faceTravelWhileSprinting(CustomGraphModelImpl model, float y) {
         NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, y));
-        NodeModel sprinting = GraphAuthoring.addFunction(model,
-                com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent.class, "isSprinting",
+        NodeModel sprinting = GraphAuthoring.addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent.class,
+                "isSprinting",
                 new Vector2f(0, y + 140));
-        NodeModel face = GraphAuthoring.addSetter(model,
-                com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.class, "orientToMovement",
+        NodeModel face = GraphAuthoring.addSetter(
+                model,
+                com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.class,
+                "orientToMovement",
                 new Vector2f(320, y));
         GraphAuthoring.wire(model, tick, "next", face, "trigger");
         GraphAuthoring.wire(model, sprinting, MemberNodes.RESULT, face, MemberNodes.VALUE);

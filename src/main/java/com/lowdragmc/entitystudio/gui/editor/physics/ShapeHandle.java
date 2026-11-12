@@ -4,14 +4,13 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.lowdraglib2.math.ITransform;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.function.Function;
 
 /**
  * <b>What the transform gizmo drags in the physics asset editor: the selected shapes.</b> It sits on the last one selected,
@@ -139,7 +138,8 @@ final class ShapeHandle implements ITransform {
         if (primaryStart == null) {
             return;
         }
-        Vector3f delta = new Vector3f(world).sub(boneWorld.apply(key.bone()).transformPosition(new Vector3f(primaryStart.center)));
+        Vector3f delta = new Vector3f(world)
+                .sub(boneWorld.apply(key.bone()).transformPosition(new Vector3f(primaryStart.center)));
         from.forEach((each, was) -> {
             PhysicsShape shape = shape(each);
             Matrix4f bone = boneWorld.apply(each.bone());
@@ -203,8 +203,11 @@ final class ShapeHandle implements ITransform {
     static void scale(PhysicsShape shape, PhysicsShape before, Vector3f factor) {
         float min = (float) PhysicsShape.MIN_SIZE;
         switch (shape.kind) {
-            case BOX -> shape.halfExtents.set(Math.max(min, before.halfExtents.x * factor.x),
-                    Math.max(min, before.halfExtents.y * factor.y), Math.max(min, before.halfExtents.z * factor.z));
+            case BOX ->
+                shape.halfExtents.set(
+                        Math.max(min, before.halfExtents.x * factor.x),
+                        Math.max(min, before.halfExtents.y * factor.y),
+                        Math.max(min, before.halfExtents.z * factor.z));
             // a sphere has one size: the axis pulled furthest decides it
             case SPHERE -> shape.radius = Math.max(min, before.radius * farthestFromOne(factor.x, factor.y, factor.z));
             case CAPSULE -> {
@@ -228,7 +231,7 @@ final class ShapeHandle implements ITransform {
 
     private static float farthestFromOne(float a, float b, float c) {
         float best = a;
-        for (float f : new float[]{b, c}) {
+        for (float f : new float[] {b, c}) {
             if (Math.abs(f - 1) > Math.abs(best - 1)) {
                 best = f;
             }

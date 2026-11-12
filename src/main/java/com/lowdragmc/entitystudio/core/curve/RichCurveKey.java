@@ -16,6 +16,7 @@ public final class RichCurveKey {
     public RichCurveTangentMode tangentMode = RichCurveTangentMode.AUTO;
     /** Which tangents are weighted. */
     public RichCurveTangentWeightMode tangentWeightMode = RichCurveTangentWeightMode.WEIGHTED_NONE;
+
     public float time;
     public float value;
     /** The arriving tangent, when the previous key is cubic. */
@@ -28,8 +29,7 @@ public final class RichCurveKey {
     public float leaveTangentWeight;
 
     /** Unreal's default: at 0, value 0, Linear, Auto, not weighted. */
-    public RichCurveKey() {
-    }
+    public RichCurveKey() {}
 
     /** Unreal's {@code FRichCurveKey(Time, Value)}: Linear, Auto, not weighted, tangents 0. */
     public RichCurveKey(float time, float value) {
@@ -38,7 +38,8 @@ public final class RichCurveKey {
     }
 
     /** Unreal's {@code FRichCurveKey(Time, Value, Arrive, Leave, InterpMode)}: Auto, not weighted. */
-    public RichCurveKey(float time, float value, float arriveTangent, float leaveTangent, RichCurveInterpMode interpMode) {
+    public RichCurveKey(
+            float time, float value, float arriveTangent, float leaveTangent, RichCurveInterpMode interpMode) {
         this.time = time;
         this.value = value;
         this.arriveTangent = arriveTangent;
@@ -71,10 +72,13 @@ public final class RichCurveKey {
      * when cubic; the weights are not compared. Not {@code equals}: a key is a handle, compared by identity.
      */
     public boolean isSame(RichCurveKey other) {
-        return time == other.time && value == other.value && interpMode == other.interpMode
-                && tangentMode == other.tangentMode && tangentWeightMode == other.tangentWeightMode
+        return time == other.time
+                && value == other.value
+                && interpMode == other.interpMode
+                && tangentMode == other.tangentMode
+                && tangentWeightMode == other.tangentWeightMode
                 && (interpMode != RichCurveInterpMode.CUBIC
-                || (arriveTangent == other.arriveTangent && leaveTangent == other.leaveTangent));
+                        || (arriveTangent == other.arriveTangent && leaveTangent == other.leaveTangent));
     }
 
     @Override

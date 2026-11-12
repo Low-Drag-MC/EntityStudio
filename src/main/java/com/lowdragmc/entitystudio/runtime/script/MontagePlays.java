@@ -26,8 +26,7 @@ public final class MontagePlays {
     /** How fast a play the server refused fades — Unreal's {@code MONTAGE_PREDICTION_REJECT_FADETIME}. */
     public static final float PREDICTION_REJECT_FADE_SECONDS = 0.25f;
 
-    private MontagePlays() {
-    }
+    private MontagePlays() {}
 
     /**
      * What a play answered: the player it went to, this instance, the montage's length, and the prediction key it was
@@ -54,15 +53,35 @@ public final class MontagePlays {
      *                      it under the key its two copies share, and the copy steering the body under a new one
      * @param what          the node's name, for what is said
      */
-    public static Played play(@Nullable ScriptContext context, @Nullable AnimationBlueprintComponent blueprint,
-                              @Nullable String ref, float rate, float startAt, @Nullable String section,
-                              boolean stopAll, int predictionKey, RootMotionMix mix, String what) {
-        AbilityActivation run = context != null && context.latent() instanceof AbilityActivation activation
-                ? activation : null;
-        return play(context == null ? null : context.tree(), run,
+    public static Played play(
+            @Nullable ScriptContext context,
+            @Nullable AnimationBlueprintComponent blueprint,
+            @Nullable String ref,
+            float rate,
+            float startAt,
+            @Nullable String section,
+            boolean stopAll,
+            int predictionKey,
+            RootMotionMix mix,
+            String what) {
+        AbilityActivation run =
+                context != null && context.latent() instanceof AbilityActivation activation ? activation : null;
+        return play(
+                context == null ? null : context.tree(),
+                run,
                 context != null && context.isClient() && context.isLocallyControlled(),
-                context == null || context.owner() == null ? "?" : context.owner().name(),
-                blueprint, ref, rate, startAt, section, stopAll, predictionKey, mix, what);
+                context == null || context.owner() == null
+                        ? "?"
+                        : context.owner().name(),
+                blueprint,
+                ref,
+                rate,
+                startAt,
+                section,
+                stopAll,
+                predictionKey,
+                mix,
+                what);
     }
 
     /**
@@ -74,30 +93,47 @@ public final class MontagePlays {
      * @param predicting whether this copy plays the body's montages ahead of the server — the client that steers it
      * @param owner      who is playing it, for what is said
      */
-    public static Played play(@Nullable PrefabInstance tree, @Nullable AbilityActivation run, boolean predicting,
-                              String owner, @Nullable AnimationBlueprintComponent blueprint, @Nullable String ref,
-                              float rate, float startAt, @Nullable String section, boolean stopAll, int predictionKey,
-                              RootMotionMix mix, String what) {
+    public static Played play(
+            @Nullable PrefabInstance tree,
+            @Nullable AbilityActivation run,
+            boolean predicting,
+            String owner,
+            @Nullable AnimationBlueprintComponent blueprint,
+            @Nullable String ref,
+            float rate,
+            float startAt,
+            @Nullable String section,
+            boolean stopAll,
+            int predictionKey,
+            RootMotionMix mix,
+            String what) {
         String montageRef = ref == null ? "" : ref;
         if (blueprint == null) {
-            WarnOnce.warn("play-montage-no-blueprint:" + what + ":" + owner, "[es] {} on '{}' found no animation "
-                    + "blueprint to play on", what, owner);
+            WarnOnce.warn(
+                    "play-montage-no-blueprint:" + what + ":" + owner,
+                    "[es] {} on '{}' found no animation " + "blueprint to play on",
+                    what,
+                    owner);
             return Played.NONE;
         }
         MontagePlayer player = blueprint.montages();
-        Montage montage = tree == null || montageRef.isEmpty() ? null
-                : tree.assets().get(ESAssetKinds.MONTAGE, montageRef);
+        Montage montage =
+                tree == null || montageRef.isEmpty() ? null : tree.assets().get(ESAssetKinds.MONTAGE, montageRef);
         if (montage == null) {
             if (montageRef.isEmpty()) {
                 // an unwired, unchosen pin: quietly playing nothing is how a montage lost to a rename goes unnoticed
-                WarnOnce.warn("play-montage-empty:" + what, "[es] {} has no montage chosen — pick one or wire the pin",
-                        what);
+                WarnOnce.warn(
+                        "play-montage-empty:" + what, "[es] {} has no montage chosen — pick one or wire the pin", what);
             } else if (DynamicMontage.isDynamic(montageRef)) {
-                WarnOnce.warn("play-montage-clip-missing:" + montageRef, "[es] {} cannot play the clip '{}' as a montage "
-                        + "here — there is no such clip, or it has no length", what, DynamicMontage.clipOf(montageRef));
+                WarnOnce.warn(
+                        "play-montage-clip-missing:" + montageRef,
+                        "[es] {} cannot play the clip '{}' as a montage "
+                                + "here — there is no such clip, or it has no length",
+                        what,
+                        DynamicMontage.clipOf(montageRef));
             } else {
-                WarnOnce.warn("play-montage-missing:" + montageRef, "[es] {} found no montage at '{}'", what,
-                        montageRef);
+                WarnOnce.warn(
+                        "play-montage-missing:" + montageRef, "[es] {} found no montage at '{}'", what, montageRef);
             }
             return new Played(player, -1, 0f, predictionKey);
         }
@@ -119,21 +155,28 @@ public final class MontagePlays {
             // play that began at the first section for one instant carried that section's travel
             from = montage.sectionStart(sectionIndex);
         } else if (sectionNamed) {
-            WarnOnce.warn("play-montage-section:" + montageRef + ":" + section,
-                    "[es] {} '{}' names a starting section it has no section for: '{}'", what, montageRef, section);
+            WarnOnce.warn(
+                    "play-montage-section:" + montageRef + ":" + section,
+                    "[es] {} '{}' names a starting section it has no section for: '{}'",
+                    what,
+                    montageRef,
+                    section);
         }
         int id = player.play(montage, montageRef, rate, from, stopAll, key, mix);
-        if (id > 0 && run != null && !run.system().isAuthority()
+        if (id > 0
+                && run != null
+                && !run.system().isAuthority()
                 && run.system().predictionKeyForNewAction().isValidKey()) {
             // Unreal's OnPredictiveMontageRejected (AbilitySystemComponent_Abilities.cpp:3129–3134): what this client
             // predicted is taken back if the server says no
             int played = id;
-            PredictionKeyDelegates.newRejectedDelegate(run.system().predictionKeyForNewAction().current(), () -> {
-                MontageInstance instance = player.instance(played);
-                if (instance != null && instance.isPlaying()) {
-                    player.stopInstance(played, PREDICTION_REJECT_FADE_SECONDS);
-                }
-            });
+            PredictionKeyDelegates.newRejectedDelegate(
+                    run.system().predictionKeyForNewAction().current(), () -> {
+                        MontageInstance instance = player.instance(played);
+                        if (instance != null && instance.isPlaying()) {
+                            player.stopInstance(played, PREDICTION_REJECT_FADE_SECONDS);
+                        }
+                    });
         }
         return new Played(player, id, id > 0 ? montage.length() : 0f, key);
     }

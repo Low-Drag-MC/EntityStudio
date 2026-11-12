@@ -40,7 +40,9 @@ public class AlphaSettings {
     public String alphaCurveName = "";
 
     /** Unreal's {@code AlphaScaleBiasClamp} — the inner modifier of a {@code Float} alpha and the whole of a {@code Curve} one. */
-    @Configurable(name = "es.skeletal_control.alpha_scale_bias_clamp", tips = "es.skeletal_control.alpha_scale_bias_clamp.tips")
+    @Configurable(
+            name = "es.skeletal_control.alpha_scale_bias_clamp",
+            tips = "es.skeletal_control.alpha_scale_bias_clamp.tips")
     public InputScaleBiasClamp alphaScaleBiasClamp = new InputScaleBiasClamp();
 
     /** What the recipe remembers between updates, one per graph instance: the clamp's smoothing and the fade. */

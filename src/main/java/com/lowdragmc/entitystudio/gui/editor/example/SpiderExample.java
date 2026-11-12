@@ -1,7 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.require;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
-import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition;
 import com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition;
 import com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingFootDefinition;
@@ -29,17 +34,10 @@ import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import net.minecraft.resources.ResourceLocation;
-import org.joml.Vector2f;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.require;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+import net.minecraft.resources.ResourceLocation;
+import org.joml.Vector2f;
 
 /**
  * <b>A spider — eight legs on the ground.</b> Idle and walk, and the whole point of it: Foot
@@ -129,6 +127,7 @@ public final class SpiderExample {
      * feet can still reach one.
      */
     private static final float BODY_WIDTH = 2f;
+
     private static final float BODY_HEIGHT = 1.4f;
     private static final float BODY_EYE = 1.1f;
     /** A block, because this animal is four of them across — it steps over what a player climbs. */
@@ -143,8 +142,7 @@ public final class SpiderExample {
      * Each leg: the marker at its tip, the bone at its hip, the last real bone of the chain, and
      * how many bones it has.
      */
-    private record Leg(String marker, String thighBone, String lowerBone, int bones) {
-    }
+    private record Leg(String marker, String thighBone, String lowerBone, int bones) {}
 
     /**
      * The six legs that walk on the ground, front pair to back.
@@ -168,15 +166,16 @@ public final class SpiderExample {
         return legs;
     }
 
-    private SpiderExample() {
-    }
+    private SpiderExample() {}
 
     /**
      * The whole example from the library: finds the {@code spider} source, and builds from it.
      * Throws with the source's name in the message when the project has not imported it.
      */
     public static ResourceLocation install(String name) {
-        return install(name, CharacterExample.findSource("spider"),
+        return install(
+                name,
+                CharacterExample.findSource("spider"),
                 CharacterExample.refOf(
                         com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource.INSTANCE, "spider"));
     }
@@ -193,16 +192,16 @@ public final class SpiderExample {
         }
         root.setParent(null, false);
 
-        String blendSpaceRef = CharacterExample.writeBlendSpace(
-                locomotion(name, source.uuid()), name + "Locomotion");
+        String blendSpaceRef = CharacterExample.writeBlendSpace(locomotion(name, source.uuid()), name + "Locomotion");
         AnimationBlueprint blueprint = blueprint(sourceRef, blendSpaceRef);
-        String blueprintRef = CharacterExample.writeAsset(AnimationBlueprintResource.INSTANCE,
-                name + "Locomotion", AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
+        String blueprintRef = CharacterExample.writeAsset(
+                AnimationBlueprintResource.INSTANCE,
+                name + "Locomotion",
+                AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
         // the import's own clip player has to go — two pose sources on one rig is two writers — but
         // its rig comes across first, or the blueprint has nothing to pose (FoxExample says more)
-        var clipPlayer = root.getComponent(
-                com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent.class);
+        var clipPlayer = root.getComponent(com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent.class);
         var graph = new AnimationBlueprintComponent();
         if (clipPlayer != null) {
             graph.setSkeletonRef(clipPlayer.skeletonRef());
@@ -245,7 +244,8 @@ public final class SpiderExample {
         // standing against (BODY_WIDTH says why it is the torso's size and not the whole animal's)
         var body = new com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent()
                 .standing(BODY_WIDTH, BODY_HEIGHT, BODY_EYE);
-        // no other box: a spider has no crouch and no swimming pose, and a player's row left in would snap the box back to
+        // no other box: a spider has no crouch and no swimming pose, and a player's row left in would snap the box back
+        // to
         // a player's 0.6 the moment its tag was held
         body.shapes().clear();
         body.setStepHeight(STEP_HEIGHT, true);
@@ -266,9 +266,13 @@ public final class SpiderExample {
     /** Idle and walk over one axis — the two clips this demo needs. */
     private static BlendSpace locomotion(String name, String sourceUuid) {
         var speed = new BlendSpace.Axis(SPEED, 0f, WALK_SPEED, CharacterExample.AXIS_SMOOTHING);
-        return new BlendSpace(name + "Locomotion", speed, null, List.of(
-                new BlendSpace.Sample(clip(sourceUuid, IDLE), 0f, 0f),
-                new BlendSpace.Sample(clip(sourceUuid, WALK), WALK_SPEED, 0f)));
+        return new BlendSpace(
+                name + "Locomotion",
+                speed,
+                null,
+                List.of(
+                        new BlendSpace.Sample(clip(sourceUuid, IDLE), 0f, 0f),
+                        new BlendSpace.Sample(clip(sourceUuid, WALK), WALK_SPEED, 0f)));
     }
 
     /**
@@ -315,10 +319,22 @@ public final class SpiderExample {
         NodeModel guard = addNode(event, BranchNode.class, new Vector2f(-700, -200));
         wire(event, found, "out", guard, "cond");
         wire(event, entry, "next", guard, "in");
-        NodeModel speed = CharacterExample.read(event, mover,
-                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class, "getGroundSpeed", -460, -120);
-        NodeModel last = CharacterExample.set(event, guard, "trueExec", SPEED, speed,
-                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, -240, -200);
+        NodeModel speed = CharacterExample.read(
+                event,
+                mover,
+                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class,
+                "getGroundSpeed",
+                -460,
+                -120);
+        NodeModel last = CharacterExample.set(
+                event,
+                guard,
+                "trueExec",
+                SPEED,
+                speed,
+                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT,
+                -240,
+                -200);
 
         // How much wider than authored the feet have to step. The blend space's walk sample is laid
         // out at the speed the clip actually covers (WALK_SPEED), so at that speed the ratio is 1
@@ -444,5 +460,4 @@ public final class SpiderExample {
         wire(model, source, "pose", warp, "source");
         return warp;
     }
-
 }

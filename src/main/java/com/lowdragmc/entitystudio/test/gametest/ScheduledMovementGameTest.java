@@ -1,11 +1,14 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.CommonBlackboard;
 import com.lowdragmc.entitystudio.core.movement.ModeChangeRecord;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.instant.ApplyVelocityEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
@@ -14,16 +17,12 @@ import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MoveBatch;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.movement.ReplayBackend;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>Scheduled effects on real bodies</b> — Unreal's {@code ScheduleInstantMovementEffect}: that a
@@ -35,8 +34,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class ScheduledMovementGameTest {
 
-    private ScheduledMovementGameTest() {
-    }
+    private ScheduledMovementGameTest() {}
 
     private static StudioEntity spawnMover(GameTestHelper helper, BlockPos at) {
         ESGameTestHelpers.buildFloor(helper);
@@ -66,7 +64,7 @@ public final class ScheduledMovementGameTest {
         CharacterMovementComponent mover = entity.movement();
         ReplayBackend backend = new ReplayBackend(64);
         mover.setBackend(backend);
-        mover.setEventSchedulingMinDelay(0.15f);   // three frames
+        mover.setEventSchedulingMinDelay(0.15f); // three frames
 
         for (int i = 0; i < 4; i++) {
             ESGameTestHelpers.tick(entity);
@@ -83,8 +81,12 @@ public final class ScheduledMovementGameTest {
 
         assertTrue(helper, "replayed", backend.replayFrom(mover, entity, mark + 1));
 
-        assertEq(helper, "the replay ended where the run did (off by " + (entity.getZ() - z) + ")",
-                0f, (float) (entity.getZ() - z), 1e-6f);
+        assertEq(
+                helper,
+                "the replay ended where the run did (off by " + (entity.getZ() - z) + ")",
+                0f,
+                (float) (entity.getZ() - z),
+                1e-6f);
         assertTrue(helper, "in the same state", mover.state().matches(expected));
         helper.succeed();
     }
@@ -114,20 +116,24 @@ public final class ScheduledMovementGameTest {
 
         // frames 0..3 have run; the shove is for frame 5
         onTimeMover.receiveScheduled(-100L, 5, shove());
-        for (int i = 0; i < 4; i++) {   // frames 4..7
+        for (int i = 0; i < 4; i++) { // frames 4..7
             ESGameTestHelpers.tick(onTime);
             ESGameTestHelpers.tick(late);
         }
         // and the late one hears of it now, with frame 5 two frames behind it
         lateMover.receiveScheduled(-100L, 5, shove());
-        ESGameTestHelpers.tick(onTime);   // frame 8
-        ESGameTestHelpers.tick(late);     // replays 5..7, then frame 8
+        ESGameTestHelpers.tick(onTime); // frame 8
+        ESGameTestHelpers.tick(late); // replays 5..7, then frame 8
 
         double onTimeMoved = onTime.getZ() - onTimeStart;
         double lateMoved = late.getZ() - lateStart;
         assertTrue(helper, "the shove happened: moved " + onTimeMoved, onTimeMoved > 0.1);
-        assertEq(helper, "the late one ended where the on-time one did (off by "
-                + (lateMoved - onTimeMoved) + ")", 0f, (float) (lateMoved - onTimeMoved), 1e-6f);
+        assertEq(
+                helper,
+                "the late one ended where the on-time one did (off by " + (lateMoved - onTimeMoved) + ")",
+                0f,
+                (float) (lateMoved - onTimeMoved),
+                1e-6f);
         assertEq(helper, "by a replay", 1, lateMover.scheduledReplays());
         assertEq(helper, "which the one in time never needed", 0, onTimeMover.scheduledReplays());
         helper.succeed();
@@ -143,17 +149,19 @@ public final class ScheduledMovementGameTest {
     public static void aPredictingOwnersScheduleCountsItsOwnFrames(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
         CharacterMovementComponent mover = predictingOwner(entity);
-        mover.setEventSchedulingMinDelay(0.15f);   // three frames
-        ESGameTestHelpers.tick(entity);   // frame 0
-        ESGameTestHelpers.tick(entity);   // frame 1
+        mover.setEventSchedulingMinDelay(0.15f); // three frames
+        ESGameTestHelpers.tick(entity); // frame 0
+        ESGameTestHelpers.tick(entity); // frame 1
 
         double x = entity.getX();
-        assertTrue(helper, "scheduled", mover.scheduleInstantEffect(
-                TeleportEffect.to(x + 1.0, entity.getY(), entity.getZ())));
-        ESGameTestHelpers.tick(entity);   // frame 2
-        ESGameTestHelpers.tick(entity);   // frame 3
+        assertTrue(
+                helper,
+                "scheduled",
+                mover.scheduleInstantEffect(TeleportEffect.to(x + 1.0, entity.getY(), entity.getZ())));
+        ESGameTestHelpers.tick(entity); // frame 2
+        ESGameTestHelpers.tick(entity); // frame 3
         assertTrue(helper, "not yet", Math.abs(entity.getX() - x) < 0.5);
-        ESGameTestHelpers.tick(entity);   // frame 4
+        ESGameTestHelpers.tick(entity); // frame 4
         assertEq(helper, "on frame 1 + 3", 1f, (float) (entity.getX() - x), 1e-3f);
         helper.succeed();
     }
@@ -184,14 +192,20 @@ public final class ScheduledMovementGameTest {
         MoveState expected = mover.state().copy();
         assertTrue(helper, "the shove happened: moved " + (z - startZ), z - startZ > 0.1);
         // ⚠️ and once: an input that kept last frame's effects would hop the body on every frame after
-        assertTrue(helper, "once, and the body has landed and stopped: " + mover.state().modeId + " at "
+        assertTrue(
+                helper,
+                "once, and the body has landed and stopped: " + mover.state().modeId + " at "
                         + mover.state().velocity.z,
                 MovementModes.WALKING.equals(mover.state().modeId) && Math.abs(mover.state().velocity.z) < 0.05f);
 
         assertTrue(helper, "replayed", backend.replayFrom(mover, entity, mark + 1));
 
-        assertEq(helper, "the replay ended where the run did (off by " + (entity.getZ() - z) + ")",
-                0f, (float) (entity.getZ() - z), 1e-6f);
+        assertEq(
+                helper,
+                "the replay ended where the run did (off by " + (entity.getZ() - z) + ")",
+                0f,
+                (float) (entity.getZ() - z),
+                1e-6f);
         assertTrue(helper, "in the same state", mover.state().matches(expected));
         helper.succeed();
     }
@@ -232,11 +246,11 @@ public final class ScheduledMovementGameTest {
             ESGameTestHelpers.tick(entity);
         }
         double startZ = entity.getZ();
-        mover.receiveScheduled(-100L, 6, shove());   // for a frame this session has not reached
-        ESGameTestHelpers.tick(entity);               // frame 4: in the queue now, waiting for 6
-        mover.receiveScheduled(-101L, 7, shove());   // and one still on its way in
+        mover.receiveScheduled(-100L, 6, shove()); // for a frame this session has not reached
+        ESGameTestHelpers.tick(entity); // frame 4: in the queue now, waiting for 6
+        mover.receiveScheduled(-101L, 7, shove()); // and one still on its way in
         mover.assumeRole(MovementRole.AUTHORITY);
-        mover.assumeRole(MovementRole.AUTONOMOUS);    // a new session, numbered from 0 again
+        mover.assumeRole(MovementRole.AUTONOMOUS); // a new session, numbered from 0 again
         for (int i = 0; i < 10; i++) {
             ESGameTestHelpers.tick(entity);
         }
@@ -270,23 +284,27 @@ public final class ScheduledMovementGameTest {
         // first loses the ground it covered on frames 5 and 6
         onTimeMover.receiveScheduled(-100L, 5, shove());
         onTimeMover.receiveScheduled(-101L, 7, shove());
-        for (int i = 0; i < 5; i++) {   // frames 4..8
+        for (int i = 0; i < 5; i++) { // frames 4..8
             ESGameTestHelpers.tick(onTime);
             ESGameTestHelpers.tick(late);
         }
         lateMover.receiveScheduled(-100L, 5, shove());
-        ESGameTestHelpers.tick(onTime);   // frame 9
-        ESGameTestHelpers.tick(late);     // replays 5..8, then frame 9
+        ESGameTestHelpers.tick(onTime); // frame 9
+        ESGameTestHelpers.tick(late); // replays 5..8, then frame 9
         lateMover.receiveScheduled(-101L, 7, shove());
-        ESGameTestHelpers.tick(onTime);   // frame 10
-        ESGameTestHelpers.tick(late);     // replays 7..9, then frame 10
+        ESGameTestHelpers.tick(onTime); // frame 10
+        ESGameTestHelpers.tick(late); // replays 7..9, then frame 10
 
         double onTimeMoved = onTime.getZ() - onTimeStart;
         double lateMoved = late.getZ() - lateStart;
         assertTrue(helper, "the shoves happened: moved " + onTimeMoved, onTimeMoved > 0.1);
         assertEq(helper, "by two replays", 2, lateMover.scheduledReplays());
-        assertEq(helper, "and the late one ended where the on-time one did (off by "
-                + (lateMoved - onTimeMoved) + ")", 0f, (float) (lateMoved - onTimeMoved), 1e-6f);
+        assertEq(
+                helper,
+                "and the late one ended where the on-time one did (off by " + (lateMoved - onTimeMoved) + ")",
+                0f,
+                (float) (lateMoved - onTimeMoved),
+                1e-6f);
         helper.succeed();
     }
 
@@ -301,7 +319,7 @@ public final class ScheduledMovementGameTest {
     public static void aLateArrivalACorrectionCoversRunsOnce(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
         CharacterMovementComponent mover = predictingOwner(entity);
-        for (int i = 0; i < 7; i++) {   // frames 0..6
+        for (int i = 0; i < 7; i++) { // frames 0..6
             ESGameTestHelpers.tick(entity);
         }
         double startZ = entity.getZ();
@@ -314,8 +332,7 @@ public final class ScheduledMovementGameTest {
             ESGameTestHelpers.tick(entity);
         }
         assertEq(helper, "the correction was taken", 1, mover.correctionsApplied());
-        assertEq(helper, "and the shove it covers never ran on top of it", 0f,
-                (float) (entity.getZ() - startZ), 1e-3f);
+        assertEq(helper, "and the shove it covers never ran on top of it", 0f, (float) (entity.getZ() - startZ), 1e-3f);
         helper.succeed();
     }
 
@@ -331,17 +348,19 @@ public final class ScheduledMovementGameTest {
     public static void aCorrectionForWhereThisCopyAlreadyEndedIsNotTaken(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
         CharacterMovementComponent mover = predictingOwner(entity);
-        for (int i = 0; i < 9; i++) {   // frames 0..8
+        for (int i = 0; i < 9; i++) { // frames 0..8
             ESGameTestHelpers.tick(entity);
         }
         mover.receiveScheduled(-100L, 6, shove());
-        ESGameTestHelpers.tick(entity);   // replays 6..8, then frame 9 — in the air since frame 6
+        ESGameTestHelpers.tick(entity); // replays 6..8, then frame 9 — in the air since frame 6
         // what the server, which ran the shove on time, says of frame 9
         var word = com.lowdragmc.entitystudio.runtime.movement.MoveCorrection.of(9, mover);
         double at9 = entity.getZ();
-        ESGameTestHelpers.tick(entity);   // frames 10, 11
+        ESGameTestHelpers.tick(entity); // frames 10, 11
         ESGameTestHelpers.tick(entity);
-        assertTrue(helper, "still travelling, so frame 9 is not where it is now (" + (entity.getZ() - at9) + ")",
+        assertTrue(
+                helper,
+                "still travelling, so frame 9 is not where it is now (" + (entity.getZ() - at9) + ")",
                 Math.abs(entity.getZ() - at9) > 0.05);
 
         mover.receiveCorrection(word);
@@ -378,7 +397,7 @@ public final class ScheduledMovementGameTest {
     public static void aScheduleWaitsThroughTheDriversSilence(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
         CharacterMovementComponent mover = entity.movement();
-        mover.setEventSchedulingMinDelay(0.15f);   // three requests
+        mover.setEventSchedulingMinDelay(0.15f); // three requests
         for (int seq = 1; seq <= 3; seq++) {
             mover.prediction().receive(request(seq, entity));
             ESGameTestHelpers.tick(entity);
@@ -390,10 +409,12 @@ public final class ScheduledMovementGameTest {
         // "numbered as the last request" are the same few small numbers and this proves nothing —
         // a hand-ticked GameTest entity's clock does not run on its own
         entity.tickCount = 1000;
-        for (int i = 0; i < 15; i++) {   // quiet, and past the timeout that runs the body without it
+        for (int i = 0; i < 15; i++) { // quiet, and past the timeout that runs the body without it
             ESGameTestHelpers.tick(entity);
         }
-        assertTrue(helper, "the server ran the body through the silence",
+        assertTrue(
+                helper,
+                "the server ran the body through the silence",
                 mover.peekPrediction().isStopped());
         assertTrue(helper, "and the teleport waited", Math.abs(entity.getX() - x) < 0.5);
 
@@ -416,28 +437,32 @@ public final class ScheduledMovementGameTest {
     public static void whatRanOnTheLastRequestRunsOnceThroughASilence(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
         CharacterMovementComponent mover = entity.movement();
-        mover.setEventSchedulingMinDelay(0.05f);   // the next request
+        mover.setEventSchedulingMinDelay(0.05f); // the next request
         for (int seq = 1; seq <= 3; seq++) {
             mover.prediction().receive(request(seq, entity));
             ESGameTestHelpers.tick(entity);
         }
         double floor = entity.getY();
-        mover.scheduleInstantEffect(ApplyVelocityEffect.of(0f, 6f, 0f).additive(true)
-                .forcing(MovementModes.FALLING));
-        entity.tickCount = 1000;   // see aScheduleWaitsThroughTheDriversSilence
+        mover.scheduleInstantEffect(
+                ApplyVelocityEffect.of(0f, 6f, 0f).additive(true).forcing(MovementModes.FALLING));
+        entity.tickCount = 1000; // see aScheduleWaitsThroughTheDriversSilence
         mover.prediction().receive(request(4, entity));
-        ESGameTestHelpers.tick(entity);   // the shove, on request 4
+        ESGameTestHelpers.tick(entity); // the shove, on request 4
         double launched = entity.getY() - floor;
 
         double highest = entity.getY();
-        for (int i = 0; i < 40; i++) {   // quiet, and well past the timeout
+        for (int i = 0; i < 40; i++) { // quiet, and well past the timeout
             ESGameTestHelpers.tick(entity);
             highest = Math.max(highest, entity.getY());
         }
-        assertTrue(helper, "the server ran the body through the silence",
+        assertTrue(
+                helper,
+                "the server ran the body through the silence",
                 mover.peekPrediction().isStopped());
         assertTrue(helper, "the shove ran on its request: rose " + launched, launched > 0.1);
-        assertTrue(helper, "and never again: " + (highest - floor) + " above the floor at the most",
+        assertTrue(
+                helper,
+                "and never again: " + (highest - floor) + " above the floor at the most",
                 highest - floor < 1.0);
         helper.succeed();
     }
@@ -451,7 +476,7 @@ public final class ScheduledMovementGameTest {
     public static void aScheduleOutlastsTheSwitchToTheClientsNumbering(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
         CharacterMovementComponent mover = entity.movement();
-        mover.setEventSchedulingMinDelay(0.15f);   // three frames
+        mover.setEventSchedulingMinDelay(0.15f); // three frames
         // ⚠️ A game clock far from the requests' numbers — see aScheduleWaitsThroughTheDriversSilence
         entity.tickCount = 1000;
         ESGameTestHelpers.tick(entity);
@@ -473,8 +498,16 @@ public final class ScheduledMovementGameTest {
     /** A request whose number is {@code seq}, asking for nothing. */
     private static MoveBatch request(int seq, StudioEntity entity) {
         MoveState state = entity.movement().state();
-        return new MoveBatch(1, List.of(new MoveIntent(seq)), entity.getX(), entity.getY(), entity.getZ(),
-                0f, state.modeId, MoveBatch.NO_TRACK, MoveBatch.modifiersOf(state));
+        return new MoveBatch(
+                1,
+                List.of(new MoveIntent(seq)),
+                entity.getX(),
+                entity.getY(),
+                entity.getZ(),
+                0f,
+                state.modeId,
+                MoveBatch.NO_TRACK,
+                MoveBatch.modifiersOf(state));
     }
 
     /**
@@ -487,14 +520,14 @@ public final class ScheduledMovementGameTest {
     public static void aClientsRequestIsNumberedAsTheClientNumberedIt(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
         CharacterMovementComponent mover = entity.movement();
-        ESGameTestHelpers.tick(entity);   // a frame numbered by the game's clock first
+        ESGameTestHelpers.tick(entity); // a frame numbered by the game's clock first
 
         mover.prediction().receive(request(4200, entity));
-        mover.queueNextMode(mover.state().modeId, true);   // a re-entry: recorded whatever mode it is in
+        mover.queueNextMode(mover.state().modeId, true); // a re-entry: recorded whatever mode it is in
         ESGameTestHelpers.tick(entity);
 
-        ModeChangeRecord record = mover.rollbackBlackboard().tryGet(
-                CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
+        ModeChangeRecord record =
+                mover.rollbackBlackboard().tryGet(CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
         assertTrue(helper, "the change was recorded", record != null);
         assertEq(helper, "on the request's number", 4200, record.tick());
         helper.succeed();
@@ -510,15 +543,17 @@ public final class ScheduledMovementGameTest {
     public static void aServerSchedulesInTheClientsNumbering(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
         CharacterMovementComponent mover = entity.movement();
-        mover.setEventSchedulingMinDelay(0.15f);   // three requests
+        mover.setEventSchedulingMinDelay(0.15f); // three requests
         for (int seq = 1; seq <= 3; seq++) {
             mover.prediction().receive(request(seq, entity));
             ESGameTestHelpers.tick(entity);
         }
 
         double x = entity.getX();
-        assertTrue(helper, "scheduled", mover.scheduleInstantEffect(
-                TeleportEffect.to(x + 1.0, entity.getY(), entity.getZ())));
+        assertTrue(
+                helper,
+                "scheduled",
+                mover.scheduleInstantEffect(TeleportEffect.to(x + 1.0, entity.getY(), entity.getZ())));
         for (int seq = 4; seq <= 5; seq++) {
             mover.prediction().receive(request(seq, entity));
             ESGameTestHelpers.tick(entity);

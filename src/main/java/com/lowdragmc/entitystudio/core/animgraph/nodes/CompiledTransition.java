@@ -73,32 +73,53 @@ public final class CompiledTransition {
      * @param interrupt fired when a newer transition is taken while this crossfade is still the
      *                  newest one running
      */
-    public record Notifies(@Nullable NotifyEvent start, @Nullable NotifyEvent end,
-                           @Nullable NotifyEvent interrupt) {
+    public record Notifies(@Nullable NotifyEvent start, @Nullable NotifyEvent end, @Nullable NotifyEvent interrupt) {
 
         public static final Notifies NONE = new Notifies(null, null, null);
     }
 
-    public CompiledTransition(int target, ExprProgram rule, float duration, boolean hasExitTime,
-                              float exitTime) {
+    public CompiledTransition(int target, ExprProgram rule, float duration, boolean hasExitTime, float exitTime) {
         this(target, rule, duration, hasExitTime, exitTime, -1);
     }
 
-    public CompiledTransition(int target, ExprProgram rule, float duration, boolean hasExitTime,
-                              float exitTime, int profileIndex) {
+    public CompiledTransition(
+            int target, ExprProgram rule, float duration, boolean hasExitTime, float exitTime, int profileIndex) {
         this(target, rule, duration, hasExitTime, exitTime, profileIndex, AlphaBlendOption.DEFAULT, -1f);
     }
 
-    public CompiledTransition(int target, ExprProgram rule, float duration, boolean hasExitTime,
-                              float exitTime, int profileIndex, AlphaBlendOption blendMode,
-                              float minTimeBeforeReentry) {
-        this(target, rule, duration, hasExitTime, exitTime, profileIndex, blendMode,
-                minTimeBeforeReentry, new RichCurve(), Notifies.NONE);
+    public CompiledTransition(
+            int target,
+            ExprProgram rule,
+            float duration,
+            boolean hasExitTime,
+            float exitTime,
+            int profileIndex,
+            AlphaBlendOption blendMode,
+            float minTimeBeforeReentry) {
+        this(
+                target,
+                rule,
+                duration,
+                hasExitTime,
+                exitTime,
+                profileIndex,
+                blendMode,
+                minTimeBeforeReentry,
+                new RichCurve(),
+                Notifies.NONE);
     }
 
-    public CompiledTransition(int target, ExprProgram rule, float duration, boolean hasExitTime,
-                              float exitTime, int profileIndex, AlphaBlendOption blendMode,
-                              float minTimeBeforeReentry, RichCurve blendCurve, Notifies notifies) {
+    public CompiledTransition(
+            int target,
+            ExprProgram rule,
+            float duration,
+            boolean hasExitTime,
+            float exitTime,
+            int profileIndex,
+            AlphaBlendOption blendMode,
+            float minTimeBeforeReentry,
+            RichCurve blendCurve,
+            Notifies notifies) {
         this.notifies = notifies == null ? Notifies.NONE : notifies;
         this.target = target;
         this.rule = rule;

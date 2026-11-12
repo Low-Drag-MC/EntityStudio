@@ -1,18 +1,18 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * <b>Who gets told when the simulation is corrected</b> — Unreal's {@code OnPostSimulationRollback}
@@ -42,15 +42,18 @@ class MovementRollbackTest {
         }
 
         @Override
-        public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                                 ProposedMove out) {
-        }
+        public void generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {}
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove proposed, MoveExecutor executor,
-                             MoveExecutor.SweepResult scratch) {
-        }
+        public void simulate(
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                ProposedMove proposed,
+                MoveExecutor executor,
+                MoveExecutor.SweepResult scratch) {}
     }
 
     private static final class TwoModeMover extends MovementComponent {
@@ -63,7 +66,8 @@ class MovementRollbackTest {
 
         @Override
         protected ModeTable buildModes(ModeTable table) {
-            return table.put(new Noting("test:a", heard)).put(new Noting("test:b", heard))
+            return table.put(new Noting("test:a", heard))
+                    .put(new Noting("test:b", heard))
                     .starting("test:a");
         }
     }
@@ -108,15 +112,16 @@ class MovementRollbackTest {
         tick(mover, 1);
         mover.heard.clear();
 
-        mover.state().modeId = "test:b";   // what a restore does
+        mover.state().modeId = "test:b"; // what a restore does
         mover.notifySimulationRollback(7);
 
         assertEquals(java.util.List.of("exit test:a to test:b", "enter test:b from test:a"), mover.heard);
         mover.heard.clear();
-        tick(mover, 7);   // the frame run again, which is when the world reads what it wrote
-        var record = mover.rollbackBlackboard().tryGet(
-                com.lowdragmc.entitystudio.core.movement.CommonBlackboard.LAST_MODE_CHANGE_RECORD,
-                com.lowdragmc.entitystudio.core.movement.ModeChangeRecord.class);
+        tick(mover, 7); // the frame run again, which is when the world reads what it wrote
+        var record = mover.rollbackBlackboard()
+                .tryGet(
+                        com.lowdragmc.entitystudio.core.movement.CommonBlackboard.LAST_MODE_CHANGE_RECORD,
+                        com.lowdragmc.entitystudio.core.movement.ModeChangeRecord.class);
         assertEquals("test:b", record.mode());
         assertEquals("test:a", record.previousMode());
         assertEquals(7, record.tick(), "on the frame run again");
@@ -149,15 +154,18 @@ class MovementRollbackTest {
         }
 
         @Override
-        public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                                 ProposedMove out) {
-        }
+        public void generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {}
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove proposed, MoveExecutor executor,
-                             MoveExecutor.SweepResult scratch) {
-        }
+        public void simulate(
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                ProposedMove proposed,
+                MoveExecutor executor,
+                MoveExecutor.SweepResult scratch) {}
     }
 
     /** A watcher: the kind of component that derived something from ticks that were withdrawn. */
@@ -226,7 +234,7 @@ class MovementRollbackTest {
         BareMover mover = new BareMover();
         root.addComponent(mover);
 
-        mover.notifySimulationRollback(0);   // would not return at all if the two were one method
+        mover.notifySimulationRollback(0); // would not return at all if the two were one method
 
         assertEquals(1, mover.rollbackEpoch(), "announced once");
     }

@@ -7,12 +7,9 @@ package com.lowdragmc.entitystudio.core.statetree;
  */
 public abstract class StateTreeEvaluatorBase extends StateTreeNodeBase {
 
-    public void treeStart(StateTreeExecutionContext context) {
-    }
+    public void treeStart(StateTreeExecutionContext context) {}
 
-    public void treeStop(StateTreeExecutionContext context) {
-    }
+    public void treeStop(StateTreeExecutionContext context) {}
 
-    public void tick(StateTreeExecutionContext context, float deltaTime) {
-    }
+    public void tick(StateTreeExecutionContext context, float deltaTime) {}
 }

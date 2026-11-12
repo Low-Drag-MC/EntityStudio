@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.modifier;
 
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
@@ -42,8 +42,7 @@ public final class ScaledSpeedModifier extends MovementModifier {
     @ScriptProperty
     public float jumpScale = 1f;
 
-    public ScaledSpeedModifier() {
-    }
+    public ScaledSpeedModifier() {}
 
     /** A slow or a haste: one number scaling speed and how quickly it is reached. */
     public static ScaledSpeedModifier of(float scale, float seconds) {

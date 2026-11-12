@@ -12,16 +12,15 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class NativeMath {
 
-    private NativeMath() {
-    }
+    private NativeMath() {}
 
     /** Idempotent — the host may call it on every setup without accumulating anything. */
     public static void registerAll() {
-        register("es.lerp", new int[]{1, 1, 1}, 1, (host, regs, a, dst) -> {
+        register("es.lerp", new int[] {1, 1, 1}, 1, (host, regs, a, dst) -> {
             float t = regs[a + 2];
             regs[dst] = regs[a] + (regs[a + 1] - regs[a]) * (t < 0f ? 0f : Math.min(t, 1f));
         });
-        register("es.distance", new int[]{3, 3}, 1, (host, regs, a, dst) -> {
+        register("es.distance", new int[] {3, 3}, 1, (host, regs, a, dst) -> {
             float dx = regs[a] - regs[a + 3];
             float dy = regs[a + 1] - regs[a + 4];
             float dz = regs[a + 2] - regs[a + 5];
@@ -29,7 +28,7 @@ public final class NativeMath {
         });
         /* Signed, in degrees, about the Y axis — the question a locomotion graph actually asks
          * ("how far off my facing is my movement"), which an unsigned angle cannot answer. */
-        register("es.yaw_between", new int[]{3, 3}, 1, (host, regs, a, dst) -> {
+        register("es.yaw_between", new int[] {3, 3}, 1, (host, regs, a, dst) -> {
             float from = (float) Math.toDegrees(Math.atan2(-regs[a], regs[a + 2]));
             float to = (float) Math.toDegrees(Math.atan2(-regs[a + 3], regs[a + 5]));
             float difference = (to - from) % 360f;
@@ -41,7 +40,7 @@ public final class NativeMath {
             }
             regs[dst] = difference;
         });
-        register("es.cross", new int[]{3, 3}, 3, (host, regs, a, dst) -> {
+        register("es.cross", new int[] {3, 3}, 3, (host, regs, a, dst) -> {
             float ax = regs[a], ay = regs[a + 1], az = regs[a + 2];
             float bx = regs[a + 3], by = regs[a + 4], bz = regs[a + 5];
             // read every component before writing any: dst may overlap the arguments
@@ -50,7 +49,7 @@ public final class NativeMath {
             regs[dst + 2] = ax * by - ay * bx;
         });
         /** The horizontal part of a vector — what "speed" means when jumping must not count. */
-        register("es.flatten", new int[]{3}, 3, (host, regs, a, dst) -> {
+        register("es.flatten", new int[] {3}, 3, (host, regs, a, dst) -> {
             float x = regs[a];
             float z = regs[a + 2];
             regs[dst] = x;

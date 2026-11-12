@@ -55,8 +55,7 @@ public interface EffectComponent {
      * full stack turned away, is never told. {@code spec} is what the effect is made of then (Unreal's
      * {@code OurCopyOfSpec}).
      */
-    default void onApplied(EffectTarget target, EffectSpec spec) {
-    }
+    default void onApplied(EffectTarget target, EffectSpec spec) {}
 
     /**
      * The effect has been added to the body — lasting effects only, since an instant one never is.
@@ -69,19 +68,16 @@ public interface EffectComponent {
     }
 
     /** An instant application, or one tick of a periodic effect. */
-    default void onExecuted(EffectTarget target, EffectSpec spec) {
-    }
+    default void onExecuted(EffectTarget target, EffectSpec spec) {}
 
     /**
      * It went to sleep, or woke — and, with {@code false}, it arrived awake: see the class note. What a component holds
      * for the effect's awake life goes on with {@code false} and comes off with {@code true} or in {@link #onRemoved}.
      */
-    default void onInhibitionChanged(EffectTarget target, ActiveEffect active, boolean inhibited) {
-    }
+    default void onInhibitionChanged(EffectTarget target, ActiveEffect active, boolean inhibited) {}
 
     /** It is off — expired, removed, or its owner is going away. */
-    default void onRemoved(EffectTarget target, ActiveEffect active) {
-    }
+    default void onRemoved(EffectTarget target, ActiveEffect active) {}
 
     /**
      * What a component acts on: whoever has the effect. An interface so that {@code core} does not know what an
@@ -168,8 +164,8 @@ public interface EffectComponent {
          * — Unreal's {@code BlockAbilitiesWithTags} / {@code UnBlockAbilitiesWithTags}, counted, what Block Ability
          * Tags holds while its effect is awake.
          */
-        default void blockAbilitiesWithTags(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags, boolean block) {
-        }
+        default void blockAbilitiesWithTags(
+                com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags, boolean block) {}
 
         /**
          * Grants an ability because an effect is on — Unreal's {@code GiveAbility} of a spec whose
@@ -195,24 +191,20 @@ public interface EffectComponent {
         }
 
         /** Takes a grant back now, ending it if it runs — Unreal's {@code ClearAbility}. */
-        default void clearAbility(int handle) {
-        }
+        default void clearAbility(int handle) {}
 
         /** Takes a grant back once it is no longer running — Unreal's {@code SetRemoveAbilityOnEnd}. */
-        default void setRemoveAbilityOnEnd(int handle) {
-        }
+        default void setRemoveAbilityOnEnd(int handle) {}
 
         /**
          * Gives this body a vanilla potion effect beside a gameplay effect — what Apply Vanilla Mob Effect holds.
          *
          * @param source the gameplay effect it lasts as long as — or null for an instant one's single moment
          */
-        default void addVanillaMobEffect(String effectId, int amplifier, @Nullable ActiveEffect source) {
-        }
+        default void addVanillaMobEffect(String effectId, int amplifier, @Nullable ActiveEffect source) {}
 
         /** Takes back the vanilla potion effect {@link #addVanillaMobEffect} gave for {@code source}, if it is still that one. */
-        default void removeVanillaMobEffect(String effectId, int amplifier, ActiveEffect source) {
-        }
+        default void removeVanillaMobEffect(String effectId, int amplifier, ActiveEffect source) {}
 
         /** A random number in {@code [0,1)} — so a chance-to-apply is testable. */
         float random();
@@ -270,8 +262,7 @@ public interface EffectComponent {
          *
          * @param amount in Minecraft's knockback units; its melee is 0.4, and 0 means "do not move them"
          */
-        default void knockback(float amount, EffectSpec spec) {
-        }
+        default void knockback(float amount, EffectSpec spec) {}
 
         /**
          * The meta pass is over — called once after every meta attribute of one execution has been consumed, set or
@@ -281,8 +272,7 @@ public interface EffectComponent {
          * follows, so that {@code hurt()}'s own knockback can be refused; this puts it down again. Left set, it would
          * suppress the next unrelated shove.
          */
-        default void finishMetaPass() {
-        }
+        default void finishMetaPass() {}
 
         /** What {@link #damage} and {@link #heal} come to when nothing knows better. */
         private void moveHealth(float delta) {

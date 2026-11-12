@@ -11,15 +11,14 @@ import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The Inspector on one side's object of the running world (doc 63 §11.14, §11.18): this client's own, or the server's
@@ -34,16 +33,23 @@ public final class RuntimeObjectInspector implements IConfigurable {
     /** Where the server's object is looked for again; null for this client's. */
     @Nullable
     private final ObjectAddress address;
+
     private final ESObject object;
     /** The components when built — on the server's side, as read on its thread: any change means a rebuild. */
     private final List<ESComponent> built;
+
     private final Map<ESComponent, ConfiguratorGroup> groups = new IdentityHashMap<>();
     /** The component it was opened at, opened again after its tree is rebuilt. */
     @Nullable
     private UUID revealed;
 
-    private RuntimeObjectInspector(DebugHierarchyNode row, RuntimeCopy copy, @Nullable ObjectAddress address,
-                                   ESObject object, List<ESComponent> built, @Nullable UUID revealed) {
+    private RuntimeObjectInspector(
+            DebugHierarchyNode row,
+            RuntimeCopy copy,
+            @Nullable ObjectAddress address,
+            ESObject object,
+            List<ESComponent> built,
+            @Nullable UUID revealed) {
         this.row = row;
         this.copy = copy;
         this.address = address;
@@ -52,16 +58,21 @@ public final class RuntimeObjectInspector implements IConfigurable {
         this.revealed = revealed;
     }
 
-    public static RuntimeObjectInspector client(DebugHierarchyNode row, ESObject object,
-                                                @Nullable ESComponent revealed) {
-        return new RuntimeObjectInspector(row, RuntimeCopy.CLIENT, null, object, List.copyOf(object.components()),
+    public static RuntimeObjectInspector client(
+            DebugHierarchyNode row, ESObject object, @Nullable ESComponent revealed) {
+        return new RuntimeObjectInspector(
+                row,
+                RuntimeCopy.CLIENT,
+                null,
+                object,
+                List.copyOf(object.components()),
                 revealed == null ? null : revealed.id());
     }
 
-    public static RuntimeObjectInspector server(DebugHierarchyNode row, ObjectAddress address, ServerSide.Found found,
-                                                @Nullable UUID revealed) {
-        return new RuntimeObjectInspector(row, RuntimeCopy.SERVER, address, found.object(), found.components(),
-                revealed);
+    public static RuntimeObjectInspector server(
+            DebugHierarchyNode row, ObjectAddress address, ServerSide.Found found, @Nullable UUID revealed) {
+        return new RuntimeObjectInspector(
+                row, RuntimeCopy.SERVER, address, found.object(), found.components(), revealed);
     }
 
     /** A new instance, so the Inspector builds its rows again. */
@@ -121,25 +132,29 @@ public final class RuntimeObjectInspector implements IConfigurable {
         Entity body = row.resolveEntity();
         String where = (body == null ? "" : DebugNames.entity(body) + "  #" + body.getId() + DebugNames.STEP)
                 + DebugNames.path(row.resolveObject() == null ? object : row.resolveObject());
-        String key = copy == RuntimeCopy.SERVER ? "entitystudio.simulation.inspector.server_copy"
+        String key = copy == RuntimeCopy.SERVER
+                ? "entitystudio.simulation.inspector.server_copy"
                 : "entitystudio.simulation.inspector.client_copy";
         var whereRow = new Configurator();
         whereRow.setLabel(Component.translatable(key, where));
         // a row's label is one line by default; the path can be long
-        whereRow.label.textStyle(style -> style.textWrap(TextWrap.WRAP).adaptiveWidth(false).adaptiveHeight(true));
+        whereRow.label.textStyle(
+                style -> style.textWrap(TextWrap.WRAP).adaptiveWidth(false).adaptiveHeight(true));
         whereRow.label.layout(l -> l.heightAuto().flex(1));
         whereRow.inlineContainer.setDisplay(false);
         whereRow.setTips(Component.translatable(key + ".tips"));
         whereRow.setId("es_runtime_inspector_where");
-        var enabledRow = new BooleanConfigurator("es.object.enabled", object::isEnabled, object::setEnabled, true, true);
-        var visibleRow = new BooleanConfigurator("es.object.visible", object::isVisible, object::setVisible, true, true);
+        var enabledRow =
+                new BooleanConfigurator("es.object.enabled", object::isEnabled, object::setEnabled, true, true);
+        var visibleRow =
+                new BooleanConfigurator("es.object.visible", object::isVisible, object::setVisible, true, true);
         enabledRow.setId("es_runtime_enabled");
         visibleRow.setId("es_runtime_visible");
         father.addConfigurators(whereRow, enabledRow, visibleRow);
         int before = father.getConfigurators().size();
         object.transform().buildConfigurator(father);
-        List<Configurator> ownRows = new ArrayList<>(father.getConfigurators().subList(before,
-                father.getConfigurators().size()));
+        List<Configurator> ownRows = new ArrayList<>(father.getConfigurators()
+                .subList(before, father.getConfigurators().size()));
         ownRows.add(enabledRow);
         ownRows.add(visibleRow);
         for (ESComponent component : built) {
@@ -148,8 +163,8 @@ public final class RuntimeObjectInspector implements IConfigurable {
             if (copy == RuntimeCopy.SERVER) {
                 group.setWriteExecutor(ServerSide.writes(component));
             }
-            group.addConfigurators(new BooleanConfigurator("es.component.enabled", component::isEnabled,
-                    component::setEnabled, true, true));
+            group.addConfigurators(new BooleanConfigurator(
+                    "es.component.enabled", component::isEnabled, component::setEnabled, true, true));
             component.buildConfigurator(group);
             father.addConfigurators(group);
             groups.put(component, group);

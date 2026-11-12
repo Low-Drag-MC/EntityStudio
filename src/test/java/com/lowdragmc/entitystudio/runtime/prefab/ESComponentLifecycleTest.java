@@ -1,17 +1,16 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
-import net.minecraft.nbt.CompoundTag;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>When a component is running, and what it is told about starting and stopping.</b>
@@ -55,8 +54,8 @@ class ESComponentLifecycleTest {
         @Override
         public void onAttach() {
             // deliberately reaching for the tree here: the point is what it finds
-            events.add("attach:" + (owner == null ? "-" : owner.childObjects().size())
-                    + ":" + (tree() == null ? "no-tree" : "tree"));
+            events.add("attach:" + (owner == null ? "-" : owner.childObjects().size()) + ":"
+                    + (tree() == null ? "no-tree" : "tree"));
         }
 
         @Override
@@ -111,7 +110,9 @@ class ESComponentLifecycleTest {
         Diary diary = object.addComponent(new Diary());
         object.addChild(new ESObject("added afterwards"));
 
-        assertEquals(List.of("attach:0:no-tree"), diary.events,
+        assertEquals(
+                List.of("attach:0:no-tree"),
+                diary.events,
                 "attached is attached: no children yet, and nobody owns the tree");
     }
 
@@ -125,7 +126,9 @@ class ESComponentLifecycleTest {
 
         adopt(root);
 
-        assertEquals(List.of("attach:0:no-tree", "loaded:tree", "enable"), diary.events,
+        assertEquals(
+                List.of("attach:0:no-tree", "loaded:tree", "enable"),
+                diary.events,
                 "adopting is the moment the tree is whole, and loaded comes before enable");
     }
 
@@ -141,7 +144,9 @@ class ESComponentLifecycleTest {
         root.setEnabled(false);
         root.setEnabled(true);
 
-        assertEquals(List.of("disable:tree", "enable", "disable:tree", "enable"), diary.events,
+        assertEquals(
+                List.of("disable:tree", "enable", "disable:tree", "enable"),
+                diary.events,
                 "loaded is once ever; enable is every time");
     }
 
@@ -184,7 +189,9 @@ class ESComponentLifecycleTest {
 
         moving.setParent(off, false);
 
-        assertEquals(List.of("disable:tree"), deep.events,
+        assertEquals(
+                List.of("disable:tree"),
+                deep.events,
                 "a level below the object that moved, and nothing about it changed");
     }
 
@@ -199,7 +206,9 @@ class ESComponentLifecycleTest {
 
         branch.setParent(null, false);
 
-        assertEquals(List.of("disable:tree"), diary.events,
+        assertEquals(
+                List.of("disable:tree"),
+                diary.events,
                 "told while it could still reach the tree, then dropped from it");
         assertFalse(diary.isActive());
     }
@@ -225,7 +234,9 @@ class ESComponentLifecycleTest {
 
         root.removeComponent(diary);
 
-        assertEquals(List.of("disable:tree", "detach", "destroy"), diary.events,
+        assertEquals(
+                List.of("disable:tree", "detach", "destroy"),
+                diary.events,
                 "disable is where a component lets go, and it cannot reach anything after detach");
     }
 
@@ -255,8 +266,8 @@ class ESComponentLifecycleTest {
 
         root.removeComponent(removed);
 
-        assertEquals(List.of("disable:tree", "detach", "destroy"), removed.events,
-                "stopped, then unlinked, then ended");
+        assertEquals(
+                List.of("disable:tree", "detach", "destroy"), removed.events, "stopped, then unlinked, then ended");
         assertEquals(List.of(), untouched.events, "and nothing else was told anything");
     }
 
@@ -279,7 +290,9 @@ class ESComponentLifecycleTest {
         tree.destroy();
         root.removeComponent(diary);
 
-        assertEquals(List.of("disable:tree", "destroy", "detach"), diary.events,
+        assertEquals(
+                List.of("disable:tree", "destroy", "detach"),
+                diary.events,
                 "the tree ended it; removing it afterwards unlinks it and says nothing more");
     }
 
@@ -333,7 +346,9 @@ class ESComponentLifecycleTest {
         diary.setEnabled(false);
         root.removeComponent(diary);
 
-        assertEquals(List.of("detach", "destroy"), diary.events,
+        assertEquals(
+                List.of("detach", "destroy"),
+                diary.events,
                 "it had already let go, so there is no second disable — but it is still ended");
     }
 

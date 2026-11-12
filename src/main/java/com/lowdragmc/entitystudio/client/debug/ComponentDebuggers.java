@@ -31,7 +31,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -51,16 +50,14 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class ComponentDebuggers {
 
     /** One registration: a debugger and the class or interface it was registered for. */
-    public record Entry(Class<?> target, ComponentDebugger<?> debugger) {
-    }
+    public record Entry(Class<?> target, ComponentDebugger<?> debugger) {}
 
     /** class → the debuggers registered on exactly that class, in registration order. */
     private static final Map<Class<?>, List<Entry>> BY_TARGET = new LinkedHashMap<>();
     /** class → its whole chain, base first. Cleared by {@link #register}. */
     private static final Map<Class<?>, List<Entry>> RESOLVED = new ConcurrentHashMap<>();
 
-    private ComponentDebuggers() {
-    }
+    private ComponentDebuggers() {}
 
     /**
      * Gives every component of {@code target} — and of every subclass, or every implementor when it is
@@ -79,9 +76,12 @@ public final class ComponentDebuggers {
                 // two readings under one id, the second not being added should not be silent. (By title, not
                 // by class: one class made into several debuggers, as ComponentReading.of makes readings, is
                 // several debuggers.)
-                WarnOnce.warn("debugger-twice-" + target.getName() + "-" + debugger.titleKey(),
+                WarnOnce.warn(
+                        "debugger-twice-" + target.getName() + "-" + debugger.titleKey(),
                         "a debugger titled '{}' is already registered for {}; {} was not added",
-                        debugger.titleKey(), target.getSimpleName(), debugger);
+                        debugger.titleKey(),
+                        target.getSimpleName(),
+                        debugger);
                 return;
             }
         }
@@ -106,9 +106,11 @@ public final class ComponentDebuggers {
         register(CharacterMovementComponent.class, CharacterMoverDebugger.INSTANCE);
         register(AbilitySystemComponent.class, AbilitySystemDebugger.INSTANCE);
         register(PoseSourceComponent.class, PoseSourceDebugger.INSTANCE);
-        register(com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent.class,
+        register(
+                com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent.class,
                 com.lowdragmc.entitystudio.client.debug.builtin.RigidBodyDebugger.INSTANCE);
-        register(com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent.class,
+        register(
+                com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent.class,
                 com.lowdragmc.entitystudio.client.debug.builtin.PhysicsConstraintDebugger.INSTANCE);
         register(AnimationBlueprintComponent.class, AnimationBlueprintDebugger.INSTANCE);
         register(AnimationComponent.class, AnimationDebugger.INSTANCE);
@@ -116,10 +118,12 @@ public final class ComponentDebuggers {
         register(PlayerInputComponent.class, PlayerInputDebugger.INSTANCE);
         register(InputContextComponent.class, InputContextDebugger.INSTANCE);
         register(ControllerComponent.class, ControllerDebugger.INSTANCE);
-        register(com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent.class,
+        register(
+                com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent.class,
                 com.lowdragmc.entitystudio.client.debug.builtin.PerceptionDebugger.INSTANCE);
         register(ScriptComponent.class, ScriptDebugger.INSTANCE);
-        register(com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent.class,
+        register(
+                com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent.class,
                 com.lowdragmc.entitystudio.client.debug.builtin.StateTreeDebugger.INSTANCE);
         register(MotionWarpingComponent.class, MotionWarpingDebugger.INSTANCE);
         register(CameraComponent.class, CameraDebugger.INSTANCE);
@@ -152,8 +156,8 @@ public final class ComponentDebuggers {
         describe(debugger, context, into, true);
     }
 
-    private static void describe(ComponentDebugger<?> debugger, DebugContext<?> context, List<DebugLine> into,
-                                 boolean brief) {
+    private static void describe(
+            ComponentDebugger<?> debugger, DebugContext<?> context, List<DebugLine> into, boolean brief) {
         try {
             if (brief) {
                 debugger.describeBrief(context.as(), into);
@@ -161,8 +165,12 @@ public final class ComponentDebuggers {
                 debugger.describe(context.as(), into);
             }
         } catch (Exception | LinkageError e) {
-            WarnOnce.warn("debug-describe-" + debugger.getClass().getName(),
-                    "the debugger '{}' could not describe {}: {}", debugger.titleKey(), context.address(), e);
+            WarnOnce.warn(
+                    "debug-describe-" + debugger.getClass().getName(),
+                    "the debugger '{}' could not describe {}: {}",
+                    debugger.titleKey(),
+                    context.address(),
+                    e);
             into.add(new DebugLine("  could not describe this: " + e, DebugLine.BAD));
         }
     }
@@ -172,9 +180,12 @@ public final class ComponentDebuggers {
         try {
             return debugger.createSection(context.as());
         } catch (Exception | LinkageError e) {
-            WarnOnce.warn("debug-section-" + debugger.getClass().getName(),
-                    "the debugger '{}' could not build its section for {}: {}", debugger.titleKey(),
-                    context.address(), e);
+            WarnOnce.warn(
+                    "debug-section-" + debugger.getClass().getName(),
+                    "the debugger '{}' could not build its section for {}: {}",
+                    debugger.titleKey(),
+                    context.address(),
+                    e);
             return LinesSection.failed("could not build this section: " + e);
         }
     }

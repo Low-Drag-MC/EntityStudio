@@ -62,12 +62,21 @@ public final class StudioProfiler {
      * @param evaluationsPerFrame how many animators produced a pose. Against {@code animatorsPerFrame},
      *                        this is the throttling actually happening rather than being configured
      */
-    public record Sample(int frames, int entities, double passMsPerFrame, double waitMsPerFrame,
-                         double prepMsPerFrame,
-                         double evalMsPerFrame, double poseMsPerFrame, double eventMsPerFrame,
-                         double skinMsPerFrame, double submitMsPerFrame, double drawCallsPerFrame,
-                         double animatorsPerFrame, double evaluationsPerFrame,
-                         double windowSeconds) {
+    public record Sample(
+            int frames,
+            int entities,
+            double passMsPerFrame,
+            double waitMsPerFrame,
+            double prepMsPerFrame,
+            double evalMsPerFrame,
+            double poseMsPerFrame,
+            double eventMsPerFrame,
+            double skinMsPerFrame,
+            double submitMsPerFrame,
+            double drawCallsPerFrame,
+            double animatorsPerFrame,
+            double evaluationsPerFrame,
+            double windowSeconds) {
         /** What the whole mod cost this frame, in wall clock — <b>including the wait</b>. */
         public double totalMsPerFrame() {
             return passMsPerFrame + waitMsPerFrame + skinMsPerFrame + submitMsPerFrame;
@@ -89,10 +98,22 @@ public final class StudioProfiler {
                     "entities=%d frames=%d pass=%.3fms wait=%.3fms [prep=%.3fms (event=%.3fms) "
                             + "eval=%.3fms (pose=%.3fms)] skin=%.3fms submit=%.3fms total=%.3fms "
                             + "anim=%.0f eval=%.0f (1:%.2f) draws=%.1f fps=%.1f",
-                    entities, frames, passMsPerFrame, waitMsPerFrame, prepMsPerFrame, eventMsPerFrame,
+                    entities,
+                    frames,
+                    passMsPerFrame,
+                    waitMsPerFrame,
+                    prepMsPerFrame,
+                    eventMsPerFrame,
                     evalMsPerFrame,
-                    poseMsPerFrame, skinMsPerFrame, submitMsPerFrame, totalMsPerFrame(),
-                    animatorsPerFrame, evaluationsPerFrame, evaluationRatio(), drawCallsPerFrame, fps());
+                    poseMsPerFrame,
+                    skinMsPerFrame,
+                    submitMsPerFrame,
+                    totalMsPerFrame(),
+                    animatorsPerFrame,
+                    evaluationsPerFrame,
+                    evaluationRatio(),
+                    drawCallsPerFrame,
+                    fps());
         }
     }
 
@@ -112,17 +133,22 @@ public final class StudioProfiler {
      *                              {@code msPerTick} barely moving is the expected result, not a
      *                              disappointing one.
      */
-    public record TickSample(boolean clientSide, int ticks, int entities,
-                             double componentTicksPerTick, double msPerTick, double windowSeconds) {
+    public record TickSample(
+            boolean clientSide,
+            int ticks,
+            int entities,
+            double componentTicksPerTick,
+            double msPerTick,
+            double windowSeconds) {
         public double tps() {
             return windowSeconds <= 0 ? 0 : ticks / windowSeconds;
         }
 
         @Override
         public String toString() {
-            return String.format("%s: ticks=%d entities=%d components=%.1f/tick %.3fms/tick tps=%.1f",
-                    clientSide ? "client" : "server", ticks, entities,
-                    componentTicksPerTick, msPerTick, tps());
+            return String.format(
+                    "%s: ticks=%d entities=%d components=%.1f/tick %.3fms/tick tps=%.1f",
+                    clientSide ? "client" : "server", ticks, entities, componentTicksPerTick, msPerTick, tps());
         }
     }
 
@@ -165,6 +191,7 @@ public final class StudioProfiler {
      */
     private static final java.util.concurrent.atomic.AtomicLong PREP_NANOS =
             new java.util.concurrent.atomic.AtomicLong();
+
     private static final java.util.concurrent.atomic.AtomicLong EVAL_NANOS =
             new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong POSE_NANOS =
@@ -185,6 +212,7 @@ public final class StudioProfiler {
      * the pass would look like it had made the work free by deferring the join.
      */
     private static long waitNanos;
+
     private static long skinNanos;
     private static long submitNanos;
     private static long drawCalls;
@@ -204,6 +232,7 @@ public final class StudioProfiler {
 
     /** Nanoseconds a frame may take before it is recorded; 0 is off, which is the default. */
     private static volatile long spikeThresholdNanos;
+
     private static final Spike[] SPIKES = new Spike[16];
     private static int spikeCount;
     private static int spikeNext;
@@ -226,11 +255,21 @@ public final class StudioProfiler {
      * with {@code ourMs} at 0.9 is not an EntityStudio problem — it is a garbage collection, a chunk
      * being built, a shader being compiled — and knowing that costs one line instead of an evening.
      */
-    public record Spike(double wallMs, double ourMs, double passMs, double waitMs, double skinMs,
-                        double submitMs, double prepMs, double evalMs, int entities, long drawCalls) {
+    public record Spike(
+            double wallMs,
+            double ourMs,
+            double passMs,
+            double waitMs,
+            double skinMs,
+            double submitMs,
+            double prepMs,
+            double evalMs,
+            int entities,
+            long drawCalls) {
         @Override
         public String toString() {
-            return String.format("%.1f ms frame, ours %.2f ms [pass %.2f wait %.2f skin %.2f "
+            return String.format(
+                    "%.1f ms frame, ours %.2f ms [pass %.2f wait %.2f skin %.2f "
                             + "submit %.2f | prep %.2f eval %.2f] entities=%d draws=%d",
                     wallMs, ourMs, passMs, waitMs, skinMs, submitMs, prepMs, evalMs, entities, drawCalls);
         }
@@ -301,10 +340,17 @@ public final class StudioProfiler {
                 double waitMs = ms(wait - prevWait);
                 double skinMs = ms(skin - prevSkin);
                 double submitMs = ms(submit - prevSubmit);
-                Spike spike = new Spike(wall / 1_000_000.0,
-                        passMs + waitMs + skinMs + submitMs, passMs, waitMs, skinMs, submitMs,
-                        ms(prep - prevPrep), ms(eval - prevEval),
-                        entitiesAnimated, Math.max(0, draws - prevDraws));
+                Spike spike = new Spike(
+                        wall / 1_000_000.0,
+                        passMs + waitMs + skinMs + submitMs,
+                        passMs,
+                        waitMs,
+                        skinMs,
+                        submitMs,
+                        ms(prep - prevPrep),
+                        ms(eval - prevEval),
+                        entitiesAnimated,
+                        Math.max(0, draws - prevDraws));
                 synchronized (SPIKES) {
                     SPIKES[spikeNext] = spike;
                     spikeNext = (spikeNext + 1) % SPIKES.length;
@@ -326,8 +372,7 @@ public final class StudioProfiler {
         return Math.max(0L, nanos) / 1_000_000.0;
     }
 
-    private StudioProfiler() {
-    }
+    private StudioProfiler() {}
 
     /** Starts a fresh measurement window on both clocks. */
     public static void start() {
@@ -420,7 +465,7 @@ public final class StudioProfiler {
         }
         TickCounters counters = TICKS[clientSide ? 1 : 0];
         if (gameTime == counters.lastGameTime) {
-            return;   // another dimension of the same tick
+            return; // another dimension of the same tick
         }
         counters.lastGameTime = gameTime;
         counters.ticks++;
@@ -433,8 +478,13 @@ public final class StudioProfiler {
         TickCounters counters = TICKS[clientSide ? 1 : 0];
         double seconds = (System.nanoTime() - counters.windowStartNanos) / 1_000_000_000.0;
         int t = Math.max(1, counters.ticks);
-        TickSample sample = new TickSample(clientSide, counters.ticks, counters.peakEntities,
-                (double) counters.componentTicks / t, counters.nanos / 1_000_000.0 / t, seconds);
+        TickSample sample = new TickSample(
+                clientSide,
+                counters.ticks,
+                counters.peakEntities,
+                (double) counters.componentTicks / t,
+                counters.nanos / 1_000_000.0 / t,
+                seconds);
         counters.reset();
         return sample;
     }
@@ -561,9 +611,10 @@ public final class StudioProfiler {
         int f = Math.max(1, frames);
         // drained from core, which is where the Event Graph actually runs — see
         // AnimGraphInstance.setProfileEventGraph
-        long eventNanos = com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance
-                .takeEventGraphNanos();
-        Sample sample = new Sample(frames, peakEntities,
+        long eventNanos = com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance.takeEventGraphNanos();
+        Sample sample = new Sample(
+                frames,
+                peakEntities,
                 passNanos / 1_000_000.0 / f,
                 waitNanos / 1_000_000.0 / f,
                 PREP_NANOS.get() / 1_000_000.0 / f,
@@ -571,8 +622,11 @@ public final class StudioProfiler {
                 POSE_NANOS.get() / 1_000_000.0 / f,
                 eventNanos / 1_000_000.0 / f,
                 skinNanos / 1_000_000.0 / f,
-                submitNanos / 1_000_000.0 / f, (double) drawCalls / f,
-                (double) ANIMATORS.get() / f, (double) EVALUATIONS.get() / f, seconds);
+                submitNanos / 1_000_000.0 / f,
+                (double) drawCalls / f,
+                (double) ANIMATORS.get() / f,
+                (double) EVALUATIONS.get() / f,
+                seconds);
         reset();
         return sample;
     }

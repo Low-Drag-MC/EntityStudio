@@ -3,11 +3,10 @@ package com.lowdragmc.entitystudio.runtime.script;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphNodeRegistry;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>An ability's own graph</b> — Unreal's {@code UGameplayAbility} Blueprint (doc 33 §4.4).
@@ -25,8 +24,7 @@ import java.util.List;
 public class EsAbilityGraph extends EsScriptGraph {
 
     public static final GraphNodeRegistry NODE_REGISTRY = GraphNodeRegistry.create(
-            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "ability_graph"),
-            EsAbilityGraph.class);
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "ability_graph"), EsAbilityGraph.class);
 
     public EsAbilityGraph() {
         super();

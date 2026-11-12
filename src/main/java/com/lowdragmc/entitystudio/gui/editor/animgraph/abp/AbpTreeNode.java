@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
 import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One row of the blueprint outliner. The tree is tiny and fully derived from the document, so
@@ -24,12 +23,23 @@ import java.util.Objects;
  */
 public class AbpTreeNode implements ITreeNode<Object, Void> {
 
-    public enum Kind {ROOT, BASIC_SETTINGS, PREVIEW_VALUES, MAIN_GRAPH, EVENT_GRAPH, LAYERS, LAYER,
-        VARIABLES, VARIABLE}
+    public enum Kind {
+        ROOT,
+        BASIC_SETTINGS,
+        PREVIEW_VALUES,
+        MAIN_GRAPH,
+        EVENT_GRAPH,
+        LAYERS,
+        LAYER,
+        VARIABLES,
+        VARIABLE
+    }
 
     private final AnimationBlueprint blueprint;
+
     @Nullable
     private final AbpTreeNode parent;
+
     private final Kind kind;
     private final Object key;
     private final int dimension;
@@ -38,8 +48,8 @@ public class AbpTreeNode implements ITreeNode<Object, Void> {
         this(blueprint, null, Kind.ROOT, Kind.ROOT, 0);
     }
 
-    private AbpTreeNode(AnimationBlueprint blueprint, @Nullable AbpTreeNode parent, Kind kind, Object key,
-                        int dimension) {
+    private AbpTreeNode(
+            AnimationBlueprint blueprint, @Nullable AbpTreeNode parent, Kind kind, Object key, int dimension) {
         this.blueprint = blueprint;
         this.parent = parent;
         this.kind = kind;
@@ -54,8 +64,11 @@ public class AbpTreeNode implements ITreeNode<Object, Void> {
     /** The variable this row stands for, or null on any other kind. */
     @Nullable
     public com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase variable() {
-        return key instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable
-                .VariableDeclarationModelBase variable ? variable : null;
+        return key
+                        instanceof
+                        com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase variable
+                ? variable
+                : null;
     }
 
     /** The animation layer this row stands for, or null on any other kind. */
@@ -95,10 +108,8 @@ public class AbpTreeNode implements ITreeNode<Object, Void> {
         List<AbpTreeNode> children = new ArrayList<>();
         switch (kind) {
             case ROOT -> {
-                children.add(new AbpTreeNode(blueprint, this, Kind.BASIC_SETTINGS, Kind.BASIC_SETTINGS,
-                        dimension + 1));
-                children.add(new AbpTreeNode(blueprint, this, Kind.PREVIEW_VALUES, Kind.PREVIEW_VALUES,
-                        dimension + 1));
+                children.add(new AbpTreeNode(blueprint, this, Kind.BASIC_SETTINGS, Kind.BASIC_SETTINGS, dimension + 1));
+                children.add(new AbpTreeNode(blueprint, this, Kind.PREVIEW_VALUES, Kind.PREVIEW_VALUES, dimension + 1));
                 children.add(new AbpTreeNode(blueprint, this, Kind.MAIN_GRAPH, Kind.MAIN_GRAPH, dimension + 1));
                 children.add(new AbpTreeNode(blueprint, this, Kind.EVENT_GRAPH, Kind.EVENT_GRAPH, dimension + 1));
                 children.add(new AbpTreeNode(blueprint, this, Kind.LAYERS, Kind.LAYERS, dimension + 1));
@@ -114,8 +125,7 @@ public class AbpTreeNode implements ITreeNode<Object, Void> {
                     children.add(new AbpTreeNode(blueprint, this, Kind.VARIABLE, variable, dimension + 1));
                 }
             }
-            default -> {
-            }
+            default -> {}
         }
         return children;
     }

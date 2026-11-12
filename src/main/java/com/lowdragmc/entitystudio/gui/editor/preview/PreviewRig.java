@@ -15,15 +15,14 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A {@link PreviewSubject} as a tree in a viewport</b> — the one way every animation editor
@@ -45,8 +44,7 @@ public final class PreviewRig {
     /** Prefab templates, parsed once per version of the file — invalidated by timestamp. */
     private static final PrefabLoader.Cache PREFABS = new PrefabLoader.Cache();
 
-    private PreviewRig() {
-    }
+    private PreviewRig() {}
 
     /**
      * What a subject built into.
@@ -57,8 +55,13 @@ public final class PreviewRig {
      * @param poseSource  the component the subject came with, if any — what {@link #takeOver} replaces
      * @param skeletonRef the rig the preview poses: the override when one was given, else the subject's own
      */
-    public record Built(PrefabInstance tree, ESObject root, ESObject modelRoot,
-                        @Nullable PoseSourceComponent poseSource, String skeletonRef, String subjectSkeletonRef) {
+    public record Built(
+            PrefabInstance tree,
+            ESObject root,
+            ESObject modelRoot,
+            @Nullable PoseSourceComponent poseSource,
+            String skeletonRef,
+            String subjectSkeletonRef) {
 
         /** The object the pose source sits on — where the driver goes. */
         public ESObject driverHost() {
@@ -83,19 +86,21 @@ public final class PreviewRig {
         // its own owner with its own play gate: adopted BEFORE the model is built into it — a child
         // inherits the tree from its parent, so objects added to an unowned root resolve nothing
         PrefabInstance tree = PrefabInstance.forEditor(playing).adopt(root);
-        ESObject modelRoot = switch (subject.kind()) {
-            case SOURCE_MODEL -> buildSource(root, subject.ref());
-            case PREFAB -> buildPrefab(root, subject.ref());
-            // no subject, a skeleton: a rig with nothing to draw — an animation-only import, or an
-            // author who cleared the model. Still a rig to list, pose and correct.
-            case NONE -> PrefabBuilder.instantiate(root, "", override);
-        };
+        ESObject modelRoot =
+                switch (subject.kind()) {
+                    case SOURCE_MODEL -> buildSource(root, subject.ref());
+                    case PREFAB -> buildPrefab(root, subject.ref());
+                    // no subject, a skeleton: a rig with nothing to draw — an animation-only import, or an
+                    // author who cleared the model. Still a rig to list, pose and correct.
+                    case NONE -> PrefabBuilder.instantiate(root, "", override);
+                };
         if (modelRoot == null) {
             tree.destroy();
             EntityStudio.LOGGER.warn("preview: {} does not resolve to anything to show", subject);
             return null;
         }
-        List<PoseSourceComponent> sources = modelRoot.getComponentsInChildren(PoseSourceComponent.class, new ArrayList<>());
+        List<PoseSourceComponent> sources =
+                modelRoot.getComponentsInChildren(PoseSourceComponent.class, new ArrayList<>());
         PoseSourceComponent poseSource = sources.isEmpty() ? null : sources.get(0);
         String own = skeletonRefOf(poseSource);
         if (own.isEmpty()) {
@@ -171,8 +176,8 @@ public final class PreviewRig {
         return takeOver(built, driver, driver::setSkeletonRef, driver::rebindByName);
     }
 
-    private static <T extends PoseSourceComponent> T takeOver(Built built, T driver, Consumer<String> setSkeleton,
-                                                              Consumer<Skeleton> rebind) {
+    private static <T extends PoseSourceComponent> T takeOver(
+            Built built, T driver, Consumer<String> setSkeleton, Consumer<Skeleton> rebind) {
         ESObject host = built.driverHost();
         PoseSourceComponent original = built.poseSource();
         setSkeleton.accept(built.skeletonRef());
@@ -186,7 +191,9 @@ public final class PreviewRig {
             // because binding a bone needs the component to know its owner.
             bindByName(driver, built);
         }
-        if (original != null && !built.skeletonRef().isEmpty() && !built.skeletonRef().equals(built.subjectSkeletonRef())) {
+        if (original != null
+                && !built.skeletonRef().isEmpty()
+                && !built.skeletonRef().equals(built.subjectSkeletonRef())) {
             rebind.accept(AssetLookup.findByRef(SkeletonResource.INSTANCE, built.skeletonRef()));
         }
         return driver;
@@ -210,7 +217,8 @@ public final class PreviewRig {
                 if (template == null) {
                     return "";
                 }
-                List<PoseSourceComponent> sources = template.getComponentsInChildren(PoseSourceComponent.class, new ArrayList<>());
+                List<PoseSourceComponent> sources =
+                        template.getComponentsInChildren(PoseSourceComponent.class, new ArrayList<>());
                 return sources.isEmpty() ? "" : skeletonRefOf(sources.get(0));
             }
             default -> {

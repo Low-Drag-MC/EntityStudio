@@ -5,6 +5,8 @@ import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.DriveSettings;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.LimitSettings;
+import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
+import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
@@ -20,8 +22,6 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.asset.PhysicsAssetCodec;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
-import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
-import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
@@ -50,6 +50,17 @@ import com.lowdragmc.minebox3d.physics.ConstraintJoint;
 import com.lowdragmc.minebox3d.physics.ConstraintJointDef;
 import com.lowdragmc.minebox3d.physics.ConstraintJointSettings;
 import com.lowdragmc.minebox3d.physics.WorldEvents;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.world.level.Level;
@@ -64,18 +75,6 @@ import org.joml.Quaternionfc;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
-
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * <b>Two rigid bodies held together</b> (doc 56 §21.7 #8) — Unreal's {@code UPhysicsConstraintComponent}: a joint between
@@ -93,8 +92,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     public static final String TYPE = "physics_constraint";
 
     /** What an end takes — Unreal's: a component with one body, or one with a body per bone and the bone */
-    private static final List<Class<? extends ESComponent>> ENDS = List.of(RigidBodyComponent.class,
-            PoseSourceComponent.class);
+    private static final List<Class<? extends ESComponent>> ENDS =
+            List.of(RigidBodyComponent.class, PoseSourceComponent.class);
 
     // ⚠️ the four drawn by endRows, each bone row under its component's
     /** Unreal's Component Name 1 */
@@ -106,64 +105,84 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
 
     @Persisted
     private ESComponentRef component2 = new ESComponentRef();
+
     @Persisted
     private String boneName2 = "";
 
-    @Configurable(name = "es.physics_constraint.profile", tips = "es.physics_constraint.profile.tips", subConfigurable = true)
+    @Configurable(
+            name = "es.physics_constraint.profile",
+            tips = "es.physics_constraint.profile.tips",
+            subConfigurable = true)
     private final ConstraintProfile profile = new ConstraintProfile();
     /**
      * Unreal's {@code AngularRotationOffset}: Frame 2, Component 2's, turned from the component's own frame by these degrees
      * about X, Y and Z — the limits and the drives' targets read from there, so a swing goes further one way than the other
      */
-    @Configurable(name = "es.physics_constraint.angular_rotation_offset", tips = "es.physics_constraint.angular_rotation_offset.tips")
-    @ConfigNumber(range = {-180, 180}, wheel = 1)
+    @Configurable(
+            name = "es.physics_constraint.angular_rotation_offset",
+            tips = "es.physics_constraint.angular_rotation_offset.tips")
+    @ConfigNumber(
+            range = {-180, 180},
+            wheel = 1)
     private final Vector3f angularRotationOffset = new Vector3f();
     /** Unreal's {@code bScaleLinearLimits}: the linear limit times the component's scale, its smallest axis's */
-    @Configurable(name = "es.physics_constraint.scale_linear_limits", tips = "es.physics_constraint.scale_linear_limits.tips")
+    @Configurable(
+            name = "es.physics_constraint.scale_linear_limits",
+            tips = "es.physics_constraint.scale_linear_limits.tips")
     private boolean scaleLinearLimits = true;
 
     /** What a broken joint hands over — Unreal's {@code FConstraintBrokenSignature}: a component's is always 0. */
-    public record ConstraintBroken(int constraintIndex) {
-    }
+    public record ConstraintBroken(int constraintIndex) {}
 
     /**
      * <b>The joint broke</b> — Unreal's {@code OnConstraintBroken}: pulled past its breaking force or torque, it let its
      * two bodies go. Not for one broken on purpose ({@code Break Constraint}). Where its bodies run.
      */
-    public static final ESEvent<PhysicsConstraintComponent, ConstraintBroken> ON_CONSTRAINT_BROKEN = ESEvent
-            .builder("entitystudio:physics_constraint/constraint_broken", "es.event.physics_constraint.constraint_broken",
-                    PhysicsConstraintComponent.class, ConstraintBroken.class)
+    public static final ESEvent<PhysicsConstraintComponent, ConstraintBroken> ON_CONSTRAINT_BROKEN = ESEvent.builder(
+                    "entitystudio:physics_constraint/constraint_broken",
+                    "es.event.physics_constraint.constraint_broken",
+                    PhysicsConstraintComponent.class,
+                    ConstraintBroken.class)
             .docs("es.event.physics_constraint.constraint_broken")
             .category("es.event.category.physics")
             .providedBy("es.event.provider.physics_constraint")
             .side(ESEvent.Side.BOTH)
             .delegate(constraint -> constraint.broken)
             .locator(ESEventLocators.inTree(PhysicsConstraintComponent.class))
-            .param("constraintIndex", Integer.class, "es.event.param.constraint_index", ConstraintBroken::constraintIndex)
+            .param(
+                    "constraintIndex",
+                    Integer.class,
+                    "es.event.param.constraint_index",
+                    ConstraintBroken::constraintIndex)
             .build();
 
     private final transient MulticastDelegate<ConstraintBroken> broken = new MulticastDelegate<>();
 
     /** What a joint that stays bent hands over — Unreal's {@code FPlasticDeformationEventSignature}: a component's is 0. */
-    public record PlasticDeformation(int constraintIndex) {
-    }
+    public record PlasticDeformation(int constraintIndex) {}
 
     /**
      * <b>The joint stayed bent</b> — Unreal's {@code OnPlasticDeformation}: bent past its plasticity threshold, its drive
      * now pulls toward where it is. Where its bodies run.
      */
-    public static final ESEvent<PhysicsConstraintComponent, PlasticDeformation> ON_PLASTIC_DEFORMATION = ESEvent
-            .builder("entitystudio:physics_constraint/plastic_deformation",
-                    "es.event.physics_constraint.plastic_deformation", PhysicsConstraintComponent.class,
-                    PlasticDeformation.class)
-            .docs("es.event.physics_constraint.plastic_deformation")
-            .category("es.event.category.physics")
-            .providedBy("es.event.provider.physics_constraint")
-            .side(ESEvent.Side.BOTH)
-            .delegate(constraint -> constraint.deformed)
-            .locator(ESEventLocators.inTree(PhysicsConstraintComponent.class))
-            .param("constraintIndex", Integer.class, "es.event.param.constraint_index", PlasticDeformation::constraintIndex)
-            .build();
+    public static final ESEvent<PhysicsConstraintComponent, PlasticDeformation> ON_PLASTIC_DEFORMATION =
+            ESEvent.builder(
+                            "entitystudio:physics_constraint/plastic_deformation",
+                            "es.event.physics_constraint.plastic_deformation",
+                            PhysicsConstraintComponent.class,
+                            PlasticDeformation.class)
+                    .docs("es.event.physics_constraint.plastic_deformation")
+                    .category("es.event.category.physics")
+                    .providedBy("es.event.provider.physics_constraint")
+                    .side(ESEvent.Side.BOTH)
+                    .delegate(constraint -> constraint.deformed)
+                    .locator(ESEventLocators.inTree(PhysicsConstraintComponent.class))
+                    .param(
+                            "constraintIndex",
+                            Integer.class,
+                            "es.event.param.constraint_index",
+                            PlasticDeformation::constraintIndex)
+                    .build();
 
     private final transient MulticastDelegate<PlasticDeformation> deformed = new MulticastDelegate<>();
     /** What its linear plasticity's threshold is a share of, measured when its joint was made; NaN before */
@@ -172,29 +191,36 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     /** Given by a script, in place of the two references: a rigid body or a pose source, and a pose source's bone */
     @Nullable
     private transient ESComponent given1;
+
     @Nullable
     private transient ESComponent given2;
+
     private transient String givenBone1 = "";
     private transient String givenBone2 = "";
     private transient boolean given;
 
     @Nullable
     private transient LevelPhysicsScene scene;
+
     @Nullable
     private transient ConstraintJoint joint;
     /** The world end's: a static body where the joint is, for a component left empty */
     @Nullable
     private transient Body ground;
+
     @Nullable
     private transient Body held1;
+
     @Nullable
     private transient Body held2;
+
     private transient boolean isBroken;
     /** The ends the frames below were worked out for; null before */
     @Nullable
     private transient Object framedFor;
     /** Unreal's Frame 1 and Frame 2: Component 1's — the child's — and Component 2's, the parent's */
     private final transient EndFrame frame1 = new EndFrame();
+
     private final transient EndFrame frame2 = new EndFrame();
 
     /** Which end's frame — Unreal's {@code EConstraintFrame}: Frame 1 is Component 1's, the child; Frame 2 the parent's. */
@@ -210,12 +236,15 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     private static final class EndFrame {
         final Vector3d at = new Vector3d();
         final Quaternionf turn = new Quaternionf();
+
         @Nullable
         Matrix4d inLevel;
+
         boolean known;
         /** A script's place and turn for it (Set Constraint Reference Frame), laid over what the component's place gives */
         @Nullable
         Vector3d givenAt;
+
         @Nullable
         Quaternionf givenTurn;
 
@@ -230,7 +259,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         void lay() {
             if (inLevel != null) {
                 Vector3d place = givenAt != null ? givenAt : inLevel.getTranslation(new Vector3d());
-                Quaterniond rotation = givenTurn != null ? new Quaterniond(givenTurn)
+                Quaterniond rotation = givenTurn != null
+                        ? new Quaterniond(givenTurn)
                         : inLevel.getNormalizedRotation(new Quaterniond());
                 inLevel.translationRotate(place.x, place.y, place.z, rotation);
             } else {
@@ -261,7 +291,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
      * Its two references and bones, as an author sets them in the Inspector: a rigid body, or a pose source and the bone
      * whose body it is — empty its root body; none for the world. The child first, the parent second (Unreal's).
      */
-    public void setEnds(@Nullable ESComponent first, String firstBone, @Nullable ESComponent second, String secondBone) {
+    public void setEnds(
+            @Nullable ESComponent first, String firstBone, @Nullable ESComponent second, String secondBone) {
         component1 = new ESComponentRef(first);
         boneName1 = first instanceof PoseSourceComponent && firstBone != null ? firstBone : "";
         component2 = new ESComponentRef(second);
@@ -339,8 +370,10 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         // ⚠️ refused, not thrown: MineBox3D throws for one body at both ends or two worlds, which crashed the entity's
         // tick on every load of the world
         if (a != null && a == b || a != null && a.world() != now.world() || b != null && b.world() != now.world()) {
-            WarnOnce.warn("physics-constraint-ends-" + System.identityHashCode(this), "[es] a physics constraint "
-                    + "joins one body to itself, or a body of another world: it holds nothing");
+            WarnOnce.warn(
+                    "physics-constraint-ends-" + System.identityHashCode(this),
+                    "[es] a physics constraint "
+                            + "joins one body to itself, or a body of another world: it holds nothing");
             return;
         }
         Matrix4d frame = framePlace();
@@ -349,8 +382,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         }
         Body child = a != null ? a : ground(frame);
         Body parent = b != null ? b : ground(frame);
-        ConstraintJointDef def = new ConstraintJointDef().bodies(parent, child)
-                .collideConnected(!profile.disableCollision);
+        ConstraintJointDef def =
+                new ConstraintJointDef().bodies(parent, child).collideConnected(!profile.disableCollision);
         // made again — a body made again, a client's copy sent anew — it holds them as it first did, not as they
         // happen to lie now
         Object ends = endsNow();
@@ -360,22 +393,32 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
             frame2.forget();
         }
         place(frame1, a, frame);
-        place(frame2, b, new Matrix4d(frame).rotate(new Quaterniond().rotateXYZ(Math.toRadians(angularRotationOffset.x),
-                Math.toRadians(angularRotationOffset.y), Math.toRadians(angularRotationOffset.z))));
+        place(
+                frame2,
+                b,
+                new Matrix4d(frame)
+                        .rotate(new Quaterniond()
+                                .rotateXYZ(
+                                        Math.toRadians(angularRotationOffset.x),
+                                        Math.toRadians(angularRotationOffset.y),
+                                        Math.toRadians(angularRotationOffset.z))));
         Vector3d at = new Vector3d();
         Quaternionf turn = new Quaternionf();
         local(frame2, parent, at, turn);
         def.localFrameA((float) at.x, (float) at.y, (float) at.z, turn);
         local(frame1, child, at, turn);
         def.localFrameB((float) at.x, (float) at.y, (float) at.z, turn);
-        def.thresholds(threshold(profile.linearBreakable, profile.linearBreakThreshold),
+        def.thresholds(
+                threshold(profile.linearBreakable, profile.linearBreakThreshold),
                 threshold(profile.angularBreakable, profile.angularBreakThreshold));
         PhysicsAssetInstance.toJoint(safe(profile), def.settings, linearScale());
         try {
             joint = now.world().createJoint(def);
         } catch (RuntimeException refused) {
-            WarnOnce.warn("physics-constraint-" + System.identityHashCode(this), "[es] a physics constraint could "
-                    + "not be made: {}", refused.getMessage());
+            WarnOnce.warn(
+                    "physics-constraint-" + System.identityHashCode(this),
+                    "[es] a physics constraint could " + "not be made: {}",
+                    refused.getMessage());
             joint = null;
             return;
         }
@@ -425,7 +468,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
 
     /** Which two ends the frames were worked out for: given ones, or the references. */
     private Object endsNow() {
-        return given ? List.of(given1 == null ? "" : given1, givenBone1, given2 == null ? "" : given2, givenBone2)
+        return given
+                ? List.of(given1 == null ? "" : given1, givenBone1, given2 == null ? "" : given2, givenBone2)
                 : List.of(component1, boneName1, component2, boneName2);
     }
 
@@ -475,7 +519,9 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
             return 1;
         }
         Vec3 origin = tree.levelOrigin(1f);
-        Vector3f scale = owner.levelMatrix(new Matrix4f(), 1f, origin.x, origin.y, origin.z).getScale(new Vector3f()).absolute();
+        Vector3f scale = owner.levelMatrix(new Matrix4f(), 1f, origin.x, origin.y, origin.z)
+                .getScale(new Vector3f())
+                .absolute();
         float smallest = Math.min(scale.x, Math.min(scale.y, scale.z));
         return Float.isFinite(smallest) && smallest > 0 ? smallest : 1;
     }
@@ -504,7 +550,10 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     private static Vector3d frameIn(Body body, Matrix4d frame, Quaternionf turnOut) {
         Vector3d at = body.position(new Vector3d());
         Quaternionf turn = body.rotation(new Quaternionf());
-        Matrix4d local = new Matrix4d().translationRotate(at.x, at.y, at.z, new Quaterniond(turn)).invert().mul(frame);
+        Matrix4d local = new Matrix4d()
+                .translationRotate(at.x, at.y, at.z, new Quaterniond(turn))
+                .invert()
+                .mul(frame);
         turnOut.set(new Quaternionf(local.getNormalizedRotation(new Quaterniond())));
         return local.getTranslation(new Vector3d());
     }
@@ -512,8 +561,11 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     private Body ground(Matrix4d frame) {
         if (ground == null || !ground.isValid()) {
             Vector3d at = frame.getTranslation(new Vector3d());
-            ground = scene.world().createBody(new BodyDef().type(BodyType.STATIC).position(at.x, at.y, at.z)
-                    .name("entitystudio:constraint_ground"));
+            ground = scene.world()
+                    .createBody(new BodyDef()
+                            .type(BodyType.STATIC)
+                            .position(at.x, at.y, at.z)
+                            .name("entitystudio:constraint_ground"));
         }
         return ground;
     }
@@ -521,8 +573,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     // ---- after the level's steps: broken by itself ----
 
     @Override
-    public void beforeTick(float tickSeconds) {
-    }
+    public void beforeTick(float tickSeconds) {}
 
     @Override
     public void afterTick() {
@@ -575,6 +626,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     private transient int plasticCount;
     /** How many times it was given its components — a client works its frames out again when the server's changes */
     private transient int joins;
+
     private transient int heardJoins;
     /**
      * A client has had the server's state once: what that first state says happened before it was here — a client joining
@@ -607,12 +659,24 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
         super.defineState(builder);
         // ⚠️ "targets" after "broken": the first state a client has is marked heard when both are read
-        builder.as(PhysicsConstraintComponent.class).custom("broken", ESStateField.NET,
-                PhysicsConstraintComponent::writeBroken, PhysicsConstraintComponent::readBroken);
-        builder.as(PhysicsConstraintComponent.class).custom("targets", ESStateField.NET,
-                PhysicsConstraintComponent::writeTargets, PhysicsConstraintComponent::readTargetsThenHeard);
-        builder.as(PhysicsConstraintComponent.class).custom("saved", ESStateField.SAVE,
-                PhysicsConstraintComponent::writeSaved, PhysicsConstraintComponent::readSaved);
+        builder.as(PhysicsConstraintComponent.class)
+                .custom(
+                        "broken",
+                        ESStateField.NET,
+                        PhysicsConstraintComponent::writeBroken,
+                        PhysicsConstraintComponent::readBroken);
+        builder.as(PhysicsConstraintComponent.class)
+                .custom(
+                        "targets",
+                        ESStateField.NET,
+                        PhysicsConstraintComponent::writeTargets,
+                        PhysicsConstraintComponent::readTargetsThenHeard);
+        builder.as(PhysicsConstraintComponent.class)
+                .custom(
+                        "saved",
+                        ESStateField.SAVE,
+                        PhysicsConstraintComponent::writeSaved,
+                        PhysicsConstraintComponent::readSaved);
     }
 
     private void writeBroken(ESStateOut out) {
@@ -715,8 +779,9 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         try (DataInputStream data = new DataInputStream(new ByteArrayInputStream(bytes))) {
             PhysicsAssetCodec.readProfile(NbtIo.read(data), profile);
         } catch (IOException | RuntimeException unreadable) {
-            WarnOnce.warn("physics-constraint-saved", "[es] a physics constraint's saved settings could not be read; "
-                    + "it runs on its prefab's");
+            WarnOnce.warn(
+                    "physics-constraint-saved",
+                    "[es] a physics constraint's saved settings could not be read; " + "it runs on its prefab's");
         }
         dropJoint();
         isBroken = wasBroken;
@@ -795,8 +860,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
      * @param boneName2  the pose source's bone; ignored for a rigid body
      */
     @ScriptCallable
-    public void setConstrainedComponents(@Nullable ESComponent component1, String boneName1,
-                                         @Nullable ESComponent component2, String boneName2) {
+    public void setConstrainedComponents(
+            @Nullable ESComponent component1, String boneName1, @Nullable ESComponent component2, String boneName2) {
         given = true;
         given1 = component1;
         given2 = component2;
@@ -825,9 +890,11 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
      * @param boneName2  the pose source's bone; empty for a rigid body
      */
     @ScriptStruct
-    public record ConstrainedComponents(@ScriptProperty @Nullable ESComponent component1, @ScriptProperty String boneName1,
-                                        @ScriptProperty @Nullable ESComponent component2, @ScriptProperty String boneName2) {
-    }
+    public record ConstrainedComponents(
+            @ScriptProperty @Nullable ESComponent component1,
+            @ScriptProperty String boneName1,
+            @ScriptProperty @Nullable ESComponent component2,
+            @ScriptProperty String boneName2) {}
 
     /** Which two it holds together — Unreal's {@code GetConstrainedComponents}: what a script gave it, or its references. */
     @ScriptCallable
@@ -980,8 +1047,10 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
      * @param plasticityType            whenever, or only when the child came nearer, or went further
      */
     @ScriptCallable
-    public void setLinearPlasticity(boolean linearPlasticity, float linearPlasticityThreshold,
-                                    ConstraintProfile.PlasticityType plasticityType) {
+    public void setLinearPlasticity(
+            boolean linearPlasticity,
+            float linearPlasticityThreshold,
+            ConstraintProfile.PlasticityType plasticityType) {
         profile.linearPlasticity = linearPlasticity;
         profile.linearPlasticityThreshold = Math.max(0, linearPlasticityThreshold);
         if (plasticityType != null) {
@@ -1121,8 +1190,10 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
 
     private void perUnitMass(DriveSettings drive, boolean accelerationMode) {
         if (!drive.spring.setPerUnitMass(accelerationMode)) {
-            WarnOnce.warn("physics-constraint-acceleration-" + System.identityHashCode(this), "[es] a physics "
-                    + "constraint's drive is a damper with no spring: it stays in physical units, its mass not left out");
+            WarnOnce.warn(
+                    "physics-constraint-acceleration-" + System.identityHashCode(this),
+                    "[es] a physics "
+                            + "constraint's drive is a damper with no spring: it stays in physical units, its mass not left out");
         }
     }
 
@@ -1146,7 +1217,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
      */
     @ScriptCallable
     public void setAngularOrientationTarget(Vector3fc posTarget) {
-        profile.orientationTarget.identity()
+        profile.orientationTarget
+                .identity()
                 .rotateY((float) Math.toRadians(posTarget.y()))
                 .rotateX((float) Math.toRadians(posTarget.x()))
                 .rotateZ((float) Math.toRadians(posTarget.z()));
@@ -1226,8 +1298,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
      * @param angularForce the torque, N·m
      */
     @ScriptStruct
-    public record ConstraintForces(@ScriptProperty Vector3f linearForce, @ScriptProperty Vector3f angularForce) {
-    }
+    public record ConstraintForces(@ScriptProperty Vector3f linearForce, @ScriptProperty Vector3f angularForce) {}
 
     /**
      * How hard it pulls now — Unreal's {@code GetConstraintForce}: the force and the torque it holds the two with, in the
@@ -1394,8 +1465,11 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
      * @param projectionAngularTolerance degrees; kept, not used — Chaos's joint solver does not teleport angles either
      */
     @ScriptCallable
-    public void setProjectionParams(float projectionLinearAlpha, float projectionAngularAlpha,
-                                    float projectionLinearTolerance, float projectionAngularTolerance) {
+    public void setProjectionParams(
+            float projectionLinearAlpha,
+            float projectionAngularAlpha,
+            float projectionLinearTolerance,
+            float projectionAngularTolerance) {
         profile.projectionLinearAlpha = Math.max(0, Math.min(1, projectionLinearAlpha));
         profile.projectionAngularAlpha = Math.max(0, Math.min(1, projectionAngularAlpha));
         profile.projectionLinearTolerance = Math.max(0, projectionLinearTolerance);
@@ -1412,10 +1486,20 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        endRows(father, true, "es.physics_constraint.component1", "es.physics_constraint.component1.tips",
-                "es.physics_constraint.bone1", "es.physics_constraint.bone1.tips");
-        endRows(father, false, "es.physics_constraint.component2", "es.physics_constraint.component2.tips",
-                "es.physics_constraint.bone2", "es.physics_constraint.bone2.tips");
+        endRows(
+                father,
+                true,
+                "es.physics_constraint.component1",
+                "es.physics_constraint.component1.tips",
+                "es.physics_constraint.bone1",
+                "es.physics_constraint.bone1.tips");
+        endRows(
+                father,
+                false,
+                "es.physics_constraint.component2",
+                "es.physics_constraint.component2.tips",
+                "es.physics_constraint.bone2",
+                "es.physics_constraint.bone2.tips");
         ConfiguratorParser.createConfigurators(father, this);
         father.addConfigurator(limitGroup("swing", profile.swingLimitSettings));
         father.addConfigurator(limitGroup("twist", profile.twistLimitSettings));
@@ -1439,10 +1523,18 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
      * An end's rows, Unreal's Component Name and Constraint Bone: the component, a rigid body or a pose source; under it,
      * only while it is a pose source, which of its physics asset's bodies. A component that is not one leaves no bone.
      */
-    private void endRows(ConfiguratorGroup father, boolean first, String componentName, String componentTips,
-                         String boneName, String boneTips) {
-        Configurator component = InspectorFields.componentRef(componentName, ENDS,
-                () -> first ? component1 : component2, picked -> {
+    private void endRows(
+            ConfiguratorGroup father,
+            boolean first,
+            String componentName,
+            String componentTips,
+            String boneName,
+            String boneTips) {
+        Configurator component = InspectorFields.componentRef(
+                componentName,
+                ENDS,
+                () -> first ? component1 : component2,
+                picked -> {
                     String bone = picked instanceof PoseSourceComponent ? (first ? boneName1 : boneName2) : "";
                     if (first) {
                         component1 = new ESComponentRef(picked);
@@ -1451,17 +1543,24 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
                         component2 = new ESComponentRef(picked);
                         boneName2 = bone;
                     }
-                }, () -> owner() == null ? null : owner().root());
+                },
+                () -> owner() == null ? null : owner().root());
         component.setTips(componentTips);
         PoseSourceComponent source = poseSourceAt(first);
-        var bone = new SelectorConfigurator<>(boneName,
-                () -> first ? boneName1 : boneName2, name -> {
+        var bone = new SelectorConfigurator<>(
+                boneName,
+                () -> first ? boneName1 : boneName2,
+                name -> {
                     if (first) {
                         boneName1 = name == null ? "" : name;
                     } else {
                         boneName2 = name == null ? "" : name;
                     }
-                }, "", true, bonesOf(source), name -> name.isEmpty() ? "es.physics_constraint.bone.root" : name);
+                },
+                "",
+                true,
+                bonesOf(source),
+                name -> name.isEmpty() ? "es.physics_constraint.bone.root" : name);
         bone.setTips(boneTips);
         bone.setId(first ? "es_physics_constraint_bone1" : "es_physics_constraint_bone2");
         bone.setDisplay(source != null);
@@ -1488,8 +1587,11 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     private List<String> bonesOf(@Nullable PoseSourceComponent source) {
         List<String> bones = new ArrayList<>();
         bones.add("");
-        PhysicsAsset asset = source == null || source.physicsAssetRef().isEmpty() ? null
-                : assets().get(ESAssetKinds.PHYSICS_ASSET, source.physicsAssetRef().ref());
+        PhysicsAsset asset = source == null || source.physicsAssetRef().isEmpty()
+                ? null
+                : assets().get(
+                                ESAssetKinds.PHYSICS_ASSET,
+                                source.physicsAssetRef().ref());
         if (asset != null) {
             for (PhysicsBody body : asset.bodies) {
                 if (!bones.contains(body.bone)) {
@@ -1518,28 +1620,36 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
 
     /** A spring as the physics asset writes one (doc 56 §17.2): Hz and a damping ratio, or in physical units. */
     private static void springRows(ConfiguratorGroup group, SpringSetting spring) {
-        var mode = new ConfiguratorSelectorConfigurator<>("es.physics.spring.mode", () -> spring.mode,
-                chosen -> spring.mode = chosen, SpringSetting.Mode.FREQUENCY, true,
-                List.of(SpringSetting.Mode.values()), EnumAccessor::getEnumDisplayKey, (chosen, rows) -> {
-            if (chosen == SpringSetting.Mode.FREQUENCY) {
-                rows.addConfigurator(number("frequency", () -> spring.frequency, v -> spring.frequency = v, 100, 0.1f));
-                rows.addConfigurator(number("damping_ratio", () -> spring.dampingRatio, v -> spring.dampingRatio = v,
-                        10, 0.05f));
-            } else {
-                rows.addConfigurator(number("stiffness", () -> spring.stiffness, v -> spring.stiffness = v, 10000000,
-                        1));
-                rows.addConfigurator(number("damping", () -> spring.damping, v -> spring.damping = v, 1000000, 0.1f));
-            }
-        });
+        var mode = new ConfiguratorSelectorConfigurator<>(
+                "es.physics.spring.mode",
+                () -> spring.mode,
+                chosen -> spring.mode = chosen,
+                SpringSetting.Mode.FREQUENCY,
+                true,
+                List.of(SpringSetting.Mode.values()),
+                EnumAccessor::getEnumDisplayKey,
+                (chosen, rows) -> {
+                    if (chosen == SpringSetting.Mode.FREQUENCY) {
+                        rows.addConfigurator(
+                                number("frequency", () -> spring.frequency, v -> spring.frequency = v, 100, 0.1f));
+                        rows.addConfigurator(number(
+                                "damping_ratio", () -> spring.dampingRatio, v -> spring.dampingRatio = v, 10, 0.05f));
+                    } else {
+                        rows.addConfigurator(
+                                number("stiffness", () -> spring.stiffness, v -> spring.stiffness = v, 10000000, 1));
+                        rows.addConfigurator(
+                                number("damping", () -> spring.damping, v -> spring.damping = v, 1000000, 0.1f));
+                    }
+                });
         mode.setTips("es.physics.spring.mode.tips");
         group.addConfigurator(mode);
     }
 
-    private static NumberConfigurator number(String name, Supplier<Float> get, Consumer<Float> set, float max,
-                                             float wheel) {
+    private static NumberConfigurator number(
+            String name, Supplier<Float> get, Consumer<Float> set, float max, float wheel) {
         String key = "es.physics.spring." + name;
-        NumberConfigurator row = new NumberConfigurator(key, get::get,
-                value -> set.accept(Math.max(0, Math.min(max, value.floatValue()))), 0f, true);
+        NumberConfigurator row = new NumberConfigurator(
+                key, get::get, value -> set.accept(Math.max(0, Math.min(max, value.floatValue()))), 0f, true);
         row.setRange(0f, max).setWheel(wheel);
         row.setTips(key + ".tips");
         return row;
@@ -1549,12 +1659,20 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     private Configurator orientationTargetRow() {
         @SuppressWarnings("unchecked")
         var accessor = (IConfiguratorAccessor<Vector3f>) ConfiguratorAccessors.findByType(Vector3f.class);
-        Configurator row = accessor.create("es.physics.constraint.orientation_target", () -> {
-            Vector3f radians = profile.orientationTarget.getEulerAnglesXYZ(new Vector3f());
-            return new Vector3f((float) Math.toDegrees(radians.x), (float) Math.toDegrees(radians.y),
-                    (float) Math.toDegrees(radians.z));
-        }, degrees -> profile.orientationTarget.identity().rotateXYZ((float) Math.toRadians(degrees.x),
-                (float) Math.toRadians(degrees.y), (float) Math.toRadians(degrees.z)), true, null, null);
+        Configurator row = accessor.create(
+                "es.physics.constraint.orientation_target",
+                () -> {
+                    Vector3f radians = profile.orientationTarget.getEulerAnglesXYZ(new Vector3f());
+                    return new Vector3f((float) Math.toDegrees(radians.x), (float) Math.toDegrees(radians.y), (float)
+                            Math.toDegrees(radians.z));
+                },
+                degrees -> profile.orientationTarget
+                        .identity()
+                        .rotateXYZ((float) Math.toRadians(degrees.x), (float) Math.toRadians(degrees.y), (float)
+                                Math.toRadians(degrees.z)),
+                true,
+                null,
+                null);
         row.setTips("es.physics.constraint.orientation_target.tips");
         return row;
     }
@@ -1573,8 +1691,10 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
             joint.setTorqueThreshold(threshold(profile.angularBreakable, profile.angularBreakThreshold));
             joint.wakeBodies();
         } catch (RuntimeException refused) {
-            WarnOnce.warn("physics-constraint-settings-" + System.identityHashCode(this),
-                    "[es] a physics constraint's settings were refused: {}", refused.getMessage());
+            WarnOnce.warn(
+                    "physics-constraint-settings-" + System.identityHashCode(this),
+                    "[es] a physics constraint's settings were refused: {}",
+                    refused.getMessage());
         }
     }
 }

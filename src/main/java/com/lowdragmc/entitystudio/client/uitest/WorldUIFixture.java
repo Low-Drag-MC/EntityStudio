@@ -34,13 +34,11 @@ final class WorldUIFixture {
     private static final double SUBJECT_Z = 4.0;
 
     /** How the player stood before the scenario moved it — see {@link #cleanUp}. */
-    private record Home(double x, double y, double z, float yaw, float pitch, GameType gameMode) {
-    }
+    private record Home(double x, double y, double z, float yaw, float pitch, GameType gameMode) {}
 
     private static final String HOME = "es.world_ui.home";
 
-    private WorldUIFixture() {
-    }
+    private WorldUIFixture() {}
 
     /**
      * Spectator mode, a villager four blocks ahead, and the health bar mounted {@code additive}.
@@ -61,8 +59,15 @@ final class WorldUIFixture {
         // sets and which is therefore gone by the time anything after it could read it.
         return s.server("remember how the player stood", sc -> {
                     var player = sc.player();
-                    sc.put(HOME, new Home(player.getX(), player.getY(), player.getZ(),
-                            player.getYRot(), player.getXRot(), player.gameMode.getGameModeForPlayer()));
+                    sc.put(
+                            HOME,
+                            new Home(
+                                    player.getX(),
+                                    player.getY(),
+                                    player.getZ(),
+                                    player.getYRot(),
+                                    player.getXRot(),
+                                    player.gameMode.getGameModeForPlayer()));
                 })
                 .setGameMode(GameType.SPECTATOR)
                 .server("put a villager in front of the camera", sc -> {
@@ -71,12 +76,17 @@ final class WorldUIFixture {
                     run(sc, "kill @e[type=minecraft:villager]");
                     // NoAI so it stands still: a subject that wanders out of frame between two
                     // captures would read as "the bar went away".
-                    run(sc, "summon minecraft:villager ~ ~ ~" + SUBJECT_Z
-                            + " {NoAI:1b,PersistenceRequired:1b,Silent:1b}");
+                    run(
+                            sc,
+                            "summon minecraft:villager ~ ~ ~" + SUBJECT_Z
+                                    + " {NoAI:1b,PersistenceRequired:1b,Silent:1b}");
                 })
                 .serverTicks(5)
-                .server("mount " + prefab + " on it", sc -> run(sc,
-                        "es mount @e[type=minecraft:villager,limit=1] " + MOUNT + " " + prefab + " additive"))
+                .server(
+                        "mount " + prefab + " on it",
+                        sc -> run(
+                                sc,
+                                "es mount @e[type=minecraft:villager,limit=1] " + MOUNT + " " + prefab + " additive"))
                 // ⚠️ Wait for the tree, do not count ticks at it. The mount is built inside
                 // ESEntityRuntime.sync once the server has told the client about it, and how long
                 // that takes is not a fixed number of ticks — on a shard that is importing source

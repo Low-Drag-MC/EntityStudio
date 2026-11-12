@@ -11,8 +11,7 @@ final class PhysicsMasses {
 
     private static final PhysicalMaterial DEFAULT = new PhysicalMaterial();
 
-    private PhysicsMasses() {
-    }
+    private PhysicsMasses() {}
 
     /** The body's material, or the default one when it names none or one the library does not have (as the runtime does). */
     static PhysicalMaterial material(@Nullable String ref) {

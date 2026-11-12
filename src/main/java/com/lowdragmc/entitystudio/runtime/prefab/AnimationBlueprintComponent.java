@@ -1,12 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.EntityStudio;
-
 import com.lowdragmc.entitystudio.core.animgraph.AnimBlueprintSource;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
-import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
 import com.lowdragmc.entitystudio.core.animgraph.EventGraphRunner;
 import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
@@ -14,38 +12,43 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
-import com.lowdragmc.entitystudio.core.montage.MontagePose;
 import com.lowdragmc.entitystudio.core.montage.Montage;
-import com.lowdragmc.entitystudio.core.script.ScriptCallable;
-import com.lowdragmc.entitystudio.core.script.ScriptPin;
-import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
-import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageListener;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.montage.MontagePose;
 import com.lowdragmc.entitystudio.core.montage.MontageReplication;
 import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.notify.NotifyDispatcher;
 import com.lowdragmc.entitystudio.core.notify.NotifyEnvironment;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.state.*;
+import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
 import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
 import com.lowdragmc.entitystudio.runtime.animation.EntityAnimator;
 import com.lowdragmc.entitystudio.runtime.animation.ExposedVariables;
 import com.lowdragmc.entitystudio.runtime.animation.SharedBindings;
-import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
-import com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
+import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
+import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -54,13 +57,6 @@ import net.minecraft.util.StringRepresentable;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Set;
-import java.util.function.Function;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * Runs an Animation Blueprint and <b>outputs a {@link ModelPose}</b> (design doc 17 D4, §5).
@@ -79,6 +75,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @Configurable(name = "es.abp.blueprint")
     @ESAssetRef(ESAssetKinds.BLUEPRINT_ID)
     private AssetRef blueprint = AssetRef.EMPTY;
+
     @Configurable(name = "es.abp.skeleton")
     @ESAssetRef(ESAssetKinds.SKELETON_ID)
     private AssetRef skeleton = AssetRef.EMPTY;
@@ -94,6 +91,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @ESAssetRef(ESAssetKinds.BLUEPRINT_ID)
     @ConfigList(canReorder = false)
     private List<AssetRef> layers = new ArrayList<>();
+
     @Configurable(name = "speed")
     private float speed = 1f;
 
@@ -250,7 +248,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private transient int exposedRecheck;
     /** Bumped whenever the projection is replaced, so Inspector rows can notice — see buildOverrideRows. */
     private transient int exposedVersion;
+
     private static final int EXPOSED_RECHECK_TICKS = 60;
+
     @Nullable
     private transient List<VariableDeclarationModelBase> exposedCache;
     /**
@@ -260,6 +260,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * the frame forks; its snapshot is what the Slot nodes read on the worker.
      */
     private final transient MontagePlayer montages = new MontagePlayer(this::resolveMontageClip);
+
     private final transient float[] montageRootMotion = new float[4];
 
     {
@@ -292,8 +293,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         ESObject root = owner();
         var tree = root == null ? null : root.tree();
         var host = tree == null ? null : tree.host();
-        var handle = host == null ? null
-                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(host);
+        var handle = host == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(host);
         return handle != null && handle.drawnRecently();
     }
 
@@ -368,13 +368,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     @Nullable
     private transient Skeleton serverRig;
+
     private transient String serverRigKey = "";
+
     @Nullable
     private transient LocalPose serverLocalPose;
+
     @Nullable
     private transient ModelPose serverModelPose;
     /** Whether {@link #serverModelPose} describes the current tick; false hands the bones back. */
     private transient boolean serverPoseValid;
+
     private final transient MontagePose.Cache serverPoseCache = new MontagePose.Cache();
 
     /** What the server posed last tick, for tests and the inspector; -1 when it posed nothing. */
@@ -443,6 +447,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
     /** Which clock last advanced the montages, so a change of hands can close what it left open. */
     private transient boolean montagesWereOnTheTick;
+
     private transient boolean montageClockKnown;
 
     /**
@@ -598,8 +603,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             if (instance.assetRef().isEmpty()) {
                 // played by object, not by name: nothing another copy could resolve, so the move
                 // cannot exist — the montage still plays, its travel is simply not applied
-                EntityStudio.LOGGER.warn("montage '{}' has root motion but was played without a reference; "
-                        + "a mover cannot carry it", instance.montage().name());
+                EntityStudio.LOGGER.warn(
+                        "montage '{}' has root motion but was played without a reference; " + "a mover cannot carry it",
+                        instance.montage().name());
                 return;
             }
             if (predicted(instance) && mover.isSteeredByRequests()) {
@@ -661,7 +667,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         @Override
         public void onMontagePlayRateChanged(MontageInstance instance, float playRate) {
             if (instance.instanceId() != carried || instance.isInterrupted()) {
-                return;   // cut: see onMontageSectionChanged
+                return; // cut: see onMontageSectionChanged
             }
             var mover = hostMover();
             if (mover != null) {
@@ -669,15 +675,22 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             }
         }
 
-        private void carry(com.lowdragmc.entitystudio.runtime.movement.MovementComponent mover, MontageInstance instance) {
-            if (predicted(instance) && mover.requestMontageMove(MontageMoveIntentBlock.START,
-                    instance.assetRef(), instance.position(), instance.playRate(), 0f, instance.predictionKey(),
-                    instance.rootMotionMix())) {
+        private void carry(
+                com.lowdragmc.entitystudio.runtime.movement.MovementComponent mover, MontageInstance instance) {
+            if (predicted(instance)
+                    && mover.requestMontageMove(
+                            MontageMoveIntentBlock.START,
+                            instance.assetRef(),
+                            instance.position(),
+                            instance.playRate(),
+                            0f,
+                            instance.predictionKey(),
+                            instance.rootMotionMix())) {
                 // the predicting owner: the move rides the next request and starts on both ends
                 // on the tick that request names — a start and every re-anchor alike
                 carried = instance.instanceId();
                 carriedByRequest = true;
-                carriedMove = null;   // not ours to end; the request stream's CANCEL does that
+                carriedMove = null; // not ours to end; the request stream's CANCEL does that
                 return;
             }
             carriedByRequest = false;
@@ -721,8 +734,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             ESObject root = owner();
             var tree = root == null ? null : root.tree();
             var move = MontageRootMotionMove.of(
-                    instance.assetRef(), instance.position(), instance.playRate(), instance.montage(),
-                    tree == null ? 1f : tree.modelToBlocks(), instance.rootMotionMix());
+                    instance.assetRef(),
+                    instance.position(),
+                    instance.playRate(),
+                    instance.montage(),
+                    tree == null ? 1f : tree.modelToBlocks(),
+                    instance.rootMotionMix());
             if (mover.queueLayeredMove(move)) {
                 carried = instance.instanceId();
                 // ⚠️ Remembered so that this montage's end can take back exactly what it put in.
@@ -732,14 +749,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             } else {
                 carried = -1;
                 carriedMove = null;
-                EntityStudio.LOGGER.warn("montage '{}': the mover's layered move group is full, its root motion is dropped",
+                EntityStudio.LOGGER.warn(
+                        "montage '{}': the mover's layered move group is full, its root motion is dropped",
                         instance.montage().name());
             }
         }
 
         @Override
-        public void onMontageEnded(Montage montage, String assetRef, int instanceId,
-                                   boolean interrupted) {
+        public void onMontageEnded(Montage montage, String assetRef, int instanceId, boolean interrupted) {
             if (instanceId != carried) {
                 return;
             }
@@ -791,9 +808,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             }
             // under its play's key: a CANCEL for the play a START this tick re-anchors is not dropped for it
             if (carriedByRequest
-                    && mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, instance.assetRef(),
-                            0f, 1f, fade, instance.predictionKey())) {
-                return;   // the tick the request names is where both ends start the fade
+                    && mover.requestMontageMove(
+                            MontageMoveIntentBlock.CANCEL,
+                            instance.assetRef(),
+                            0f,
+                            1f,
+                            fade,
+                            instance.predictionKey())) {
+                return; // the tick the request names is where both ends start the fade
             }
             if (carriedMove instanceof MontageRootMotionMove montage) {
                 montage.cutAfter(fade);
@@ -894,6 +916,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      */
     @Nullable
     private transient Supplier<CompoundTag> liveIr;
+
     @Nullable
     private transient CompoundTag lastLiveIr;
     /**
@@ -906,6 +929,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      */
     @Nullable
     private transient Supplier<CompoundTag> liveEventGraph;
+
     @Nullable
     private transient CompoundTag lastLiveEventGraph;
     /** A Java blueprint this host handed over directly; see {@link #setBlueprintSource}. */
@@ -928,6 +952,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * does not mean chasing the model across the viewport.
      */
     private transient boolean applyRootMotion = true;
+
     @Nullable
     private transient RootMotionMode rootMotionOverride;
     /** Scratch for {@code [dx, dy, dz, dyaw]} — the accumulator hands out into it every frame. */
@@ -936,8 +961,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     // ---- resolution bookkeeping ----
     @Nullable
     private String resolvedBlueprint;
+
     @Nullable
     private String resolvedSkeleton;
+
     @Nullable
     private CompoundTag resolvedIr;
     /** The Event Graph tag this component last built from — the re-save check compares identity. */
@@ -955,11 +982,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private transient boolean rebuildRequested;
     /** Cache key of the skeleton actually bound, so a re-resolve can tell whether it moved. */
     private String resolvedSkeletonKey = "";
+
     private final AssetRetry retry = new AssetRetry();
     /** The live path polls the open document instead, on its own fixed cadence. */
     private int liveRetryCooldown;
+
     private int assetCheckCooldown;
     private String lastParamSignature = "";
+
     @Nullable
     private String lastFailureSignature;
     /** Set when the layer set changed; applied on the next frame without rebuilding the base. */
@@ -968,9 +998,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private final java.util.Map<String, AnimGraphInstance> layerInstances = new java.util.LinkedHashMap<>();
     /** The ir tag each cached overlay was built from — identity changes when the asset is re-saved. */
     private final java.util.Map<String, CompoundTag> layerIr = new java.util.LinkedHashMap<>();
+
     private int layerCheckCooldown;
     /** Spaces out link retries while a reference cannot be resolved (see {@link #advance}). */
     private int layerRetryCooldown;
+
     @Nullable
     private String lastEmptyLayerRef;
 
@@ -1070,9 +1102,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     public void setVariable(String name, @Nullable Object value) {
         VariableDeclarationModelBase declaration = exposedVariable(name);
         if (declaration == null) {
-            ESRpc.warnOnce("abp-variable:" + effectiveBlueprintRef() + ":" + name,
+            ESRpc.warnOnce(
+                    "abp-variable:" + effectiveBlueprintRef() + ":" + name,
                     "blueprint {} exposes no variable '{}' — the value was not set",
-                    effectiveBlueprintRef(), name);
+                    effectiveBlueprintRef(),
+                    name);
             return;
         }
         ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
@@ -1249,7 +1283,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     // ---- steering montages, from a script (doc 47): Unreal's UAnimInstance Montage_* functions ----
     //
     // A montage pin left empty means every montage, as Unreal's null does; one naming a montage the library cannot
-    // resolve is NOT "every montage" — that is how a Stop Montage whose asset was renamed would stop everything the body
+    // resolve is NOT "every montage" — that is how a Stop Montage whose asset was renamed would stop everything the
+    // body
     // plays — and the call is dropped and said once.
 
     /** What {@link #montagePlay} hands back — Unreal's {@code EMontagePlayReturnType}. */
@@ -1286,18 +1321,30 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * Unreal's divides by zero.
      */
     @ScriptCallable(category = "es_montage")
-    public float montagePlay(ScriptContext context,
-                             @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montageToPlay,
-                             @ScriptPin(defaultValue = "1") float inPlayRate, MontagePlayReturnType returnValueType,
-                             float inTimeToStartMontageAt, @ScriptPin(defaultValue = "true") boolean stopAllMontages) {
-        var played = MontagePlays.play(context, this, montageToPlay, inPlayRate,
-                inTimeToStartMontageAt, "", stopAllMontages, 0,
-                RootMotionMix.DEFAULT, "Montage Play");
+    public float montagePlay(
+            ScriptContext context,
+            @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montageToPlay,
+            @ScriptPin(defaultValue = "1") float inPlayRate,
+            MontagePlayReturnType returnValueType,
+            float inTimeToStartMontageAt,
+            @ScriptPin(defaultValue = "true") boolean stopAllMontages) {
+        var played = MontagePlays.play(
+                context,
+                this,
+                montageToPlay,
+                inPlayRate,
+                inTimeToStartMontageAt,
+                "",
+                stopAllMontages,
+                0,
+                RootMotionMix.DEFAULT,
+                "Montage Play");
         if (!played.played()) {
             return 0f;
         }
         return returnValueType == MontagePlayReturnType.DURATION && inPlayRate != 0f
-                ? played.length() / inPlayRate : played.length();
+                ? played.length() / inPlayRate
+                : played.length();
     }
 
     /**
@@ -1308,8 +1355,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * @param montage        which
      */
     @ScriptCallable(category = "es_montage")
-    public void montageStop(@ScriptPin(defaultValue = "-1") float inBlendOutTime,
-                            @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
+    public void montageStop(
+            @ScriptPin(defaultValue = "-1") float inBlendOutTime,
+            @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
         Selection which = select(montage, "Montage Stop");
         if (which.valid()) {
             montages.stop(inBlendOutTime, which.montage());
@@ -1325,8 +1373,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * @param montage     which; empty for the one playing
      */
     @ScriptCallable(category = "es_montage")
-    public void montageJumpToSection(ScriptContext context, String sectionName,
-                                     @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
+    public void montageJumpToSection(
+            ScriptContext context,
+            String sectionName,
+            @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
         Selection which = select(montage, "Montage Jump To Section");
         if (which.valid() && sectionName != null && !sectionName.isEmpty()) {
             montages.jumpToSection(sectionName, which.montage(), context.isClient() && context.isLocallyControlled());
@@ -1343,10 +1393,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * @param montage             which; empty for the one playing
      */
     @ScriptCallable(category = "es_montage")
-    public void montageSetNextSection(String sectionNameToChange, String nextSection,
-                                      @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
+    public void montageSetNextSection(
+            String sectionNameToChange,
+            String nextSection,
+            @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
         Selection which = select(montage, "Montage Set Next Section");
-        if (!which.valid() || sectionNameToChange == null || sectionNameToChange.isEmpty()
+        if (!which.valid()
+                || sectionNameToChange == null
+                || sectionNameToChange.isEmpty()
                 || !namesASection(which.montage(), sectionNameToChange)) {
             return;
         }
@@ -1388,8 +1442,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * @param newPlayRate 1 is normal speed; below zero plays backwards
      */
     @ScriptCallable(category = "es_montage")
-    public void montageSetPlayRate(@ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage,
-                                   @ScriptPin(defaultValue = "1") float newPlayRate) {
+    public void montageSetPlayRate(
+            @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage,
+            @ScriptPin(defaultValue = "1") float newPlayRate) {
         Selection which = select(montage, "Montage Set Play Rate");
         if (which.valid()) {
             montages.setPlayRate(newPlayRate, which.montage());
@@ -1426,8 +1481,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * @param newPosition where
      */
     @ScriptCallable(category = "es_montage")
-    public void montageSetPosition(@ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage,
-                                   float newPosition) {
+    public void montageSetPosition(
+            @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage, float newPosition) {
         Selection which = select(montage, "Montage Set Position");
         if (which.valid()) {
             montages.setPosition(newPosition, which.montage());
@@ -1480,8 +1535,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         PrefabInstance tree = owner == null ? null : owner.tree();
         Montage montage = tree == null ? null : tree.assets().get(ESAssetKinds.MONTAGE, ref);
         if (montage == null) {
-            com.lowdragmc.entitystudio.runtime.rpc.ESRpc.warnOnce("montage-ref:" + what + ":" + ref,
-                    "{} names a montage the library cannot resolve: '{}' — the call was dropped", what, ref);
+            com.lowdragmc.entitystudio.runtime.rpc.ESRpc.warnOnce(
+                    "montage-ref:" + what + ":" + ref,
+                    "{} names a montage the library cannot resolve: '{}' — the call was dropped",
+                    what,
+                    ref);
             return Selection.NONE;
         }
         return new Selection(montage, true);
@@ -1541,8 +1599,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     public void setBlueprint(AssetRef value) {
         AssetRef next = value == null ? AssetRef.EMPTY : value;
         if (next.equals(blueprint)) {
-            return;   // replicated state re-arrives every frame; rebuilding on it would reset
-        }             // every playhead and state machine 60 times a second
+            return; // replicated state re-arrives every frame; rebuilding on it would reset
+        } // every playhead and state machine 60 times a second
         if (!blueprint.isEmpty()) {
             // another blueprint is another set of variables — Unreal's new AnimInstance starts
             // blank. Only on a genuine switch: the first assignment (a load, a replicated tree
@@ -1624,7 +1682,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             }
         }
         if (next.equals(layers)) {
-            return;   // replicated state re-arrives every frame; relinking on it would churn
+            return; // replicated state re-arrives every frame; relinking on it would churn
         }
         layers = next;
         layersDirty = true;
@@ -1660,7 +1718,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         }
         rootMotionOverride = wanted;
         applyRootMotion = apply;
-        invalidate();   // the mode is compiled in, so it takes a rebuild
+        invalidate(); // the mode is compiled in, so it takes a rebuild
     }
 
     public boolean isPreviewInPlace() {
@@ -1775,8 +1833,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private transient boolean frameDispatchPending;
     /** Whether this frame's pose was evaluated — Unreal's {@code bDoEvaluation}, which Post Evaluate waits on. */
     private transient boolean frameEvaluated;
+
     private transient float frameStep;
     private transient boolean frameUpdate;
+
     @Nullable
     private transient ESUpdateRate frameRate;
 
@@ -1803,7 +1863,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             // ⚠️ No graph, but possibly montages: a client copy of a prefab with no rig is exactly
             // what a replicated montage arrives on, and returning here without advancing them is
             // how such a copy ends up holding a montage frozen at the position it was told.
-            if ((rate == null || rate.shouldUpdate()) && !montagesRunOnTick()
+            if ((rate == null || rate.shouldUpdate())
+                    && !montagesRunOnTick()
                     && !montages.instances().isEmpty()) {
                 claimMontageClock(false);
                 advanceMontagesAlone(montageStep(seconds + (rate == null ? 0f : rate.additionalTime())));
@@ -1881,6 +1942,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     /** Whether this animator's instance has run Initialize Animation, and Linked Animation Layers Initialized */
     private boolean initializeAnnounced;
+
     private boolean layersAnnounced;
 
     /**
@@ -2074,8 +2136,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         if (root == null || graph == null) {
             return;
         }
-        java.util.List<MeshRendererBase> renderers = root.getComponentsInChildren(MeshRendererBase.class,
-                new java.util.ArrayList<>());
+        java.util.List<MeshRendererBase> renderers =
+                root.getComponentsInChildren(MeshRendererBase.class, new java.util.ArrayList<>());
         for (MeshRendererBase renderer : renderers) {
             var mesh = renderer.mesh();
             if (mesh == null) {
@@ -2135,11 +2197,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         current.instance().setGroundProbe(probe);
         if (probe instanceof com.lowdragmc.entitystudio.runtime.collision.BlockColumnProbe blocks && host != null) {
             // Unreal's IsMovingOnGround(): the mover's word, not vanilla's flag — see the setter
-            blocks.setGrounded(mover instanceof com.lowdragmc.entitystudio.runtime.movement.CharacterMovementView legs
-                    ? legs.isGrounded() : host.onGround());
+            blocks.setGrounded(
+                    mover instanceof com.lowdragmc.entitystudio.runtime.movement.CharacterMovementView legs
+                            ? legs.isGrounded()
+                            : host.onGround());
         }
-        current.instance().setNotifyEnvironment(liveIr != null || (tree != null && tree.isEditor()),
-                isDedicatedServer());
+        current.instance()
+                .setNotifyEnvironment(liveIr != null || (tree != null && tree.isEditor()), isDedicatedServer());
         var env = current.instance().notifyEnvironment();
         var level = tree == null ? null : tree.level();
         env.setClientSide(level != null && level.isClientSide());
@@ -2202,8 +2266,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * offer goes into.
      */
     private final transient com.lowdragmc.entitystudio.runtime.combat.AttackReports attackReports =
-            new com.lowdragmc.entitystudio.runtime.combat.AttackReports(this::reportablePlay, this::gameTime,
-                    this::sendAttackReports, this::montagesArePosed);
+            new com.lowdragmc.entitystudio.runtime.combat.AttackReports(
+                    this::reportablePlay, this::gameTime, this::sendAttackReports, this::montagesArePosed);
 
     {
         putNotifyService(com.lowdragmc.entitystudio.runtime.combat.AttackReports.class, attackReports);
@@ -2223,11 +2287,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @Nullable
     private com.lowdragmc.entitystudio.runtime.combat.AttackReports.Play reportablePlay(int montageInstanceId) {
         MontageInstance instance = montages.instance(montageInstanceId);
-        if (instance == null || instance.predictionKey() == 0 || instance.assetRef().isEmpty()) {
+        if (instance == null
+                || instance.predictionKey() == 0
+                || instance.assetRef().isEmpty()) {
             return null;
         }
-        return new com.lowdragmc.entitystudio.runtime.combat.AttackReports.Play(instance.assetRef(),
-                instance.predictionKey());
+        return new com.lowdragmc.entitystudio.runtime.combat.AttackReports.Play(
+                instance.assetRef(), instance.predictionKey());
     }
 
     private long gameTime() {
@@ -2251,8 +2317,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     static final String SERVER_ATTACK_REPORTS = "server_attack_reports";
 
-    private void sendAttackReports(com.lowdragmc.entitystudio.runtime.combat.AttackReports.Play play, String source,
-                                   int notify, CompoundTag reports) {
+    private void sendAttackReports(
+            com.lowdragmc.entitystudio.runtime.combat.AttackReports.Play play,
+            String source,
+            int notify,
+            CompoundTag reports) {
         rpc(SERVER_ATTACK_REPORTS, play.montage(), play.key(), source, notify, reports);
     }
 
@@ -2265,14 +2334,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     protected void defineRpcs(com.lowdragmc.entitystudio.core.rpc.ESRpcSchema.Builder<ESComponent> builder) {
         super.defineRpcs(builder);
         builder.as(AnimationBlueprintComponent.class)
-                .server(SERVER_ATTACK_REPORTS, com.lowdragmc.entitystudio.core.rpc.RpcArgs.of(
+                .server(
+                        SERVER_ATTACK_REPORTS,
+                        com.lowdragmc.entitystudio.core.rpc.RpcArgs.of(
                                 com.lowdragmc.entitystudio.core.rpc.RpcArgTypes.STRING,
                                 com.lowdragmc.entitystudio.core.rpc.RpcArgTypes.INT,
                                 com.lowdragmc.entitystudio.core.rpc.RpcArgTypes.STRING,
                                 com.lowdragmc.entitystudio.core.rpc.RpcArgTypes.INT,
                                 com.lowdragmc.entitystudio.core.rpc.RpcArgTypes.NBT),
-                        (self, args, call) -> self.receiveAttackReports((String) args[0], (Integer) args[1],
-                                (String) args[2], (Integer) args[3], (CompoundTag) args[4]));
+                        (self, args, call) -> self.receiveAttackReports(
+                                (String) args[0], (Integer) args[1], (String) args[2], (Integer) args[3], (CompoundTag)
+                                        args[4]));
     }
 
     private void receiveAttackReports(String montage, int key, String source, int notify, CompoundTag reports) {
@@ -2280,8 +2352,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         if (level == null || level.isClientSide() || reports == null) {
             return;
         }
-        attackReports.receive(new com.lowdragmc.entitystudio.runtime.combat.AttackReports.Play(montage, key), source,
-                notify, reports, level);
+        attackReports.receive(
+                new com.lowdragmc.entitystudio.runtime.combat.AttackReports.Play(montage, key),
+                source,
+                notify,
+                reports,
+                level);
     }
 
     /** Re-checks layer assets and retries broken links, both on their own cooldowns. */
@@ -2340,7 +2416,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             // (MontageRootMotionBridge); applying it here as well would move the body twice — once
             // in the world and once inside its own prefab space
             boolean moverCarries = hostMover() != null;
-            if (!moverCarries && mode != RootMotionMode.NO_ROOT_MOTION_EXTRACTION
+            if (!moverCarries
+                    && mode != RootMotionMode.NO_ROOT_MOTION_EXTRACTION
                     && mode != RootMotionMode.IGNORE_ROOT_MOTION) {
                 for (int i = 0; i < 4; i++) {
                     rootMotionDelta[i] += montageRootMotion[i];
@@ -2352,9 +2429,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return;
         }
         Quaternionf rotation = new Quaternionf(owner.transform().localRotation());
-        Vector3f step = new Vector3f(rootMotionDelta[0], rootMotionDelta[1], rootMotionDelta[2])
-                .rotate(rotation);
-        owner.transform().localPosition().add(step);   // the accessor is the live vector, by contract
+        Vector3f step = new Vector3f(rootMotionDelta[0], rootMotionDelta[1], rootMotionDelta[2]).rotate(rotation);
+        owner.transform().localPosition().add(step); // the accessor is the live vector, by contract
         if (rootMotionDelta[3] != 0f) {
             owner.transform().localRotation(rotation.rotateY(rootMotionDelta[3]));
         }
@@ -2393,7 +2469,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             resolveLive();
             return;
         }
-        boolean same = blueprint.ref().equals(resolvedBlueprint) && skeleton.ref().equals(resolvedSkeleton);
+        boolean same =
+                blueprint.ref().equals(resolvedBlueprint) && skeleton.ref().equals(resolvedSkeleton);
         if (same && animator != null) {
             // ⚠️ A Java blueprint has no file behind it, so there is nothing to poll and nothing
             // that could invalidate. Remembered from the rebuild rather than looked up again: this
@@ -2491,7 +2568,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         exposedFor = null;
         exposedTag = null;
         exposedCache = null;
-        exposedRecheck = 0;   // a rebuild is exactly when the cadence above must not be waited out
+        exposedRecheck = 0; // a rebuild is exactly when the cadence above must not be waited out
         // ⚠️⚠️⚠️ <b>Read back immediately, and here rather than anywhere downstream.</b> Reading the
         // projection is what tells the context which variables the author ticked to replicate, and
         // for a long time the only thing that did it was applyVariableOverrides — which returns
@@ -2509,8 +2586,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // Java before the library, the way BuiltInPrefabs sits in front of the prefab library: an
         // id the engine or a mod relies on must not be overridable by a file that happened to take
         // the name. An explicit source beats both — that is a host saying "this one, this graph".
-        AnimBlueprintSource source = explicitSource != null
-                ? explicitSource : BuiltInBlueprints.get(effectiveBlueprintRef());
+        AnimBlueprintSource source =
+                explicitSource != null ? explicitSource : BuiltInBlueprints.get(effectiveBlueprintRef());
         activeSource = source;
         if (source != null) {
             rebuildFromSource(source);
@@ -2520,7 +2597,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         if (liveIr != null) {
             irTag = liveIr.get();
             if (irTag == null) {
-                return;   // a half-built graph is normal while editing — keep the last good instance
+                return; // a half-built graph is normal while editing — keep the last good instance
             }
             lastLiveIr = irTag;
         } else {
@@ -2549,11 +2626,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         boolean shareable = liveIr == null && rootMotionOverride == null;
         resolvedSkeletonKey = skeleton.ref();
         AnimGraphBinding binding = shareable
-                ? SharedBindings.get(effectiveBlueprintRef(), resolvedSkeletonKey,
-                        () -> buildBinding(irTag, rig))
+                ? SharedBindings.get(effectiveBlueprintRef(), resolvedSkeletonKey, () -> buildBinding(irTag, rig))
                 : buildBinding(irTag, rig);
         if (binding == null) {
-            return;   // keep the last good instance (Stale); the failure was logged once
+            return; // keep the last good instance (Stale); the failure was logged once
         }
         installAnimator(binding, null);
     }
@@ -2591,11 +2667,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // graph, so a binding made under one must never reach a crowd playing the other.)
         boolean shareable = rootMotionOverride == null && explicitSource == null;
         AnimGraphBinding binding = shareable
-                ? SharedBindings.get(effectiveBlueprintRef(), resolvedSkeletonKey,
-                        () -> bindSource(source, rig))
+                ? SharedBindings.get(effectiveBlueprintRef(), resolvedSkeletonKey, () -> bindSource(source, rig))
                 : bindSource(source, rig);
         if (binding == null) {
-            return;   // keep the last good instance; the source logged its own reason
+            return; // keep the last good instance; the source logged its own reason
         }
         installAnimator(binding, source);
     }
@@ -2612,8 +2687,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         if (graph == null) {
             return null;
         }
-        AnimGraphBinding binding = AnimGraphBinding.bind(graph, rig,
-                libraryResolvers(), blendSpaceResolver());
+        AnimGraphBinding binding = AnimGraphBinding.bind(graph, rig, libraryResolvers(), blendSpaceResolver());
         for (String diagnostic : binding.diagnostics()) {
             EntityStudio.LOGGER.warn("java blueprint '{}': {}", blueprint.ref(), diagnostic);
         }
@@ -2746,7 +2820,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * graph that gets edited produces wrong answers rather than an error.
      */
     private void installEventGraph(AnimGraphBinding binding) {
-        CompoundTag tag = liveEventGraph != null ? liveEventGraph.get()
+        CompoundTag tag = liveEventGraph != null
+                ? liveEventGraph.get()
                 : assets().get(ESAssetKinds.BLUEPRINT_EVENT_GRAPH, effectiveBlueprintRef());
         if (liveEventGraph != null) {
             lastLiveEventGraph = tag;
@@ -2761,12 +2836,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // a live document is one graph per open editor, so it is not worth sharing; a saved asset
         // is one graph for the whole crowd, which is what makes the prepared structure shared
         var graph = live
-                ? com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs
-                        .deserializeStandalone(tag, binding.graph().params())
-                : com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs
-                        .get(effectiveBlueprintRef(), tag, binding.graph().params());
-        animator.instance().setEventGraph(
-                com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution.create(graph, !live));
+                ? com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs.deserializeStandalone(
+                        tag, binding.graph().params())
+                : com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs.get(
+                        effectiveBlueprintRef(), tag, binding.graph().params());
+        animator.instance()
+                .setEventGraph(com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution.create(graph, !live));
     }
 
     /**
@@ -2795,7 +2870,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             dropLayer(entry.getValue());
             return true;
         });
-        base.linkLayers(null);   // back to Self first, so a removed overlay really goes away
+        base.linkLayers(null); // back to Self first, so a removed overlay really goes away
         if (refs.isEmpty()) {
             return true;
         }
@@ -2821,8 +2896,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 dropLayer(layerInstances.remove(ref));
                 if (!ref.equals(lastEmptyLayerRef)) {
                     lastEmptyLayerRef = ref;
-                    EntityStudio.LOGGER.warn("blueprint '{}': layer overlay '{}' cannot be linked: {}",
-                            blueprint.ref(), ref, e.getMessage());
+                    EntityStudio.LOGGER.warn(
+                            "blueprint '{}': layer overlay '{}' cannot be linked: {}",
+                            blueprint.ref(),
+                            ref,
+                            e.getMessage());
                 }
                 continue;
             }
@@ -2831,8 +2909,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                     // silence here reads as "the overlay does nothing"; the cause is almost always
                     // a signature mismatch, which the author cannot see from the viewport
                     lastEmptyLayerRef = ref;
-                    EntityStudio.LOGGER.warn("blueprint '{}': layer overlay '{}' implements none of the "
-                            + "layers this graph calls (names and input poses must match)", blueprint.ref(), ref);
+                    EntityStudio.LOGGER.warn(
+                            "blueprint '{}': layer overlay '{}' implements none of the "
+                                    + "layers this graph calls (names and input poses must match)",
+                            blueprint.ref(),
+                            ref);
                 }
             } else if (ref.equals(lastEmptyLayerRef)) {
                 // it works now, so the NEXT failure is news again — a latch that only ever sets
@@ -2896,10 +2977,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         if (eventTag != null) {
             // a linked blueprint runs its OWN Event Graph, against its own variable table — that is
             // how a weapon overlay derives its own parameters without the base knowing they exist
-            var graph = com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs
-                    .get(ref, eventTag, binding.graph().params());
-            impl.setEventGraph(
-                    com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution.create(graph, true));
+            var graph = com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs.get(
+                    ref, eventTag, binding.graph().params());
+            impl.setEventGraph(com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution.create(graph, true));
         }
         return impl;
     }
@@ -2913,12 +2993,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             }
             CompileResult result = AnimGraphCompiler.compile(layerIrGraph);
             if (!result.success()) {
-                EntityStudio.LOGGER.warn("layer overlay '{}' failed to compile: {}", ref,
+                EntityStudio.LOGGER.warn(
+                        "layer overlay '{}' failed to compile: {}",
+                        ref,
                         result.report().errors());
                 return null;
             }
-            AnimGraphBinding binding = AnimGraphBinding.bind(result.graph(), skeleton,
-                    libraryResolvers(), blendSpaceResolver());
+            AnimGraphBinding binding =
+                    AnimGraphBinding.bind(result.graph(), skeleton, libraryResolvers(), blendSpaceResolver());
             for (String diagnostic : binding.diagnostics()) {
                 EntityStudio.LOGGER.warn("layer overlay '{}': {}", ref, diagnostic);
             }
@@ -2950,13 +3032,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             String signature = blueprint.ref() + "|" + result.report().errors();
             if (!signature.equals(lastFailureSignature)) {
                 lastFailureSignature = signature;
-                EntityStudio.LOGGER.warn("blueprint '{}' failed to compile: {}",
-                        blueprint.ref(), result.report().errors());
+                EntityStudio.LOGGER.warn(
+                        "blueprint '{}' failed to compile: {}",
+                        blueprint.ref(),
+                        result.report().errors());
             }
             return null;
         }
-        AnimGraphBinding binding = AnimGraphBinding.bind(result.graph(), skeleton,
-                libraryResolvers(), blendSpaceResolver());
+        AnimGraphBinding binding =
+                AnimGraphBinding.bind(result.graph(), skeleton, libraryResolvers(), blendSpaceResolver());
         for (String diagnostic : binding.diagnostics()) {
             // visible at default log level — "clip not found" / "joint not in skeleton" are the two
             // most common reasons a blueprint silently plays bind pose
@@ -3027,8 +3111,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         sync.run();
         // ⚠️ On the FATHER, because the group is not in the tree while the blueprint exposes nothing
         // — and "nothing, then something" is exactly the transition this exists for.
-        father.addEventListener(com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents.TICK,
-                event -> sync.run());
+        father.addEventListener(com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents.TICK, event -> sync.run());
     }
 
     /** @return whether any variable produced a row — a type with no editor produces none. */
@@ -3037,7 +3120,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         for (VariableDeclarationModelBase declaration : exposedAsRead()) {
             String name = declaration.getName();
             ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
-            var row = ScriptVariableKinds.row(kind, name,
+            var row = ScriptVariableKinds.row(
+                    kind,
+                    name,
                     () -> shownOverride(name),
                     value -> setVariable(name, value),
                     () -> owner == null ? null : owner.root(),
@@ -3056,8 +3141,6 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         super.afterDeserialize();
         invalidate();
     }
-
-
 
     // ---- replicated state ----
 
@@ -3085,17 +3168,28 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         super.defineState(builder);
         int both = ESStateField.NET | ESStateField.SAVE;
         builder.as(AnimationBlueprintComponent.class)
-                .utf("blueprint", both, AnimationBlueprintComponent::blueprintRef,
+                .utf(
+                        "blueprint",
+                        both,
+                        AnimationBlueprintComponent::blueprintRef,
                         AnimationBlueprintComponent::setBlueprintRef)
-                .f32("speed", both, component -> component.speed,
-                        (component, value) -> component.speed = value)
-                .custom("layers", both, AnimationBlueprintComponent::writeLayers,
+                .f32("speed", both, component -> component.speed, (component, value) -> component.speed = value)
+                .custom(
+                        "layers",
+                        both,
+                        AnimationBlueprintComponent::writeLayers,
                         AnimationBlueprintComponent::readLayers)
-                .custom("vars", both, AnimationBlueprintComponent::writeVariables,
+                .custom(
+                        "vars",
+                        both,
+                        AnimationBlueprintComponent::writeVariables,
                         AnimationBlueprintComponent::readVariables)
                 // the montages, to every watcher: what is playing, where, and under which key
                 // (doc 24 §4.5) — NET only, a montage is not a decision a world reloads
-                .custom("montages", ESStateField.NET, AnimationBlueprintComponent::writeMontages,
+                .custom(
+                        "montages",
+                        ESStateField.NET,
+                        AnimationBlueprintComponent::writeMontages,
                         AnimationBlueprintComponent::readMontages);
     }
 
@@ -3103,6 +3197,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private final transient java.util.Map<Integer, Integer> replicatedMontages = new java.util.HashMap<>();
     /** {@code MontagePlayer.version()} as of the last record written. */
     private transient int publishedMontages = -1;
+
     private transient int montageKeyframe;
     /**
      * A position keyframe every second while anything plays: the montage's own clock is the
@@ -3113,8 +3208,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     /** How long the server waits before asking the library again for a skeleton it could not read. */
     private static final int SERVER_RIG_RETRY_TICKS = 200;
+
     @Nullable
     private transient String serverRigFailedKey;
+
     private transient int serverRigRetryIn;
 
     /**
@@ -3165,10 +3262,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     private void applyMontages(List<MontageReplication.Record> records) {
-        MontageReplication.apply(records, montages,
-                ref -> assets().get(ESAssetKinds.MONTAGE, ref), replicatedMontages,
-                ref -> com.lowdragmc.entitystudio.runtime.rpc.ESRpc.warnOnce("montage-rep-missing:" + ref,
-                        "a replicated montage names '{}', which this side cannot resolve", ref),
+        MontageReplication.apply(
+                records,
+                montages,
+                ref -> assets().get(ESAssetKinds.MONTAGE, ref),
+                replicatedMontages,
+                ref -> com.lowdragmc.entitystudio.runtime.rpc.ESRpc.warnOnce(
+                        "montage-rep-missing:" + ref,
+                        "a replicated montage names '{}', which this side cannot resolve",
+                        ref),
                 predictsOwnMontages());
     }
 
@@ -3203,8 +3305,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return;
         }
         var level = level();
-        var timeline = level == null ? null
-                : com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.timelineOf(level);
+        var timeline =
+                level == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.timelineOf(level);
         long at = timeline == null ? com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline.NONE : timeline.frame();
         while (!montagesDue.isEmpty()) {
             DueMontages due = montagesDue.peekFirst();
@@ -3222,8 +3324,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     /** Montage records waiting for the timeline to reach their frame, oldest first. */
     private final transient java.util.ArrayDeque<DueMontages> montagesDue = new java.util.ArrayDeque<>(2);
 
-    private record DueMontages(long frame, List<MontageReplication.Record> records) {
-    }
+    private record DueMontages(long frame, List<MontageReplication.Record> records) {}
 
     private void writeLayers(ESStateOut out) {
         List<String> refs = layerRefs();
@@ -3384,8 +3485,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // the author's switch, applied where the frame pass reads it — one line rather than a second
         // flag the list would have to learn about
         setParallelFrameEnabled(parallelPoseGraph);
-        prepareFrame(running ? deltaSeconds : 0f,
-                tree == null || !updateRateOptimization ? null : tree.updateRate());
+        prepareFrame(running ? deltaSeconds : 0f, tree == null || !updateRateOptimization ? null : tree.updateRate());
         preUpdateAnimDynamics(running ? deltaSeconds : 0f);
         StudioProfiler.endPrepare(started);
     }
@@ -3468,7 +3568,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         int elapsed = animDynamicsSampledTick < 0 ? 0 : tick - animDynamicsSampledTick;
         animDynamicsSampledTick = tick;
         if (elapsed <= 0) {
-            return;   // the first sight of this host, or a host that went backwards: nothing to differentiate
+            return; // the first sight of this host, or a host that went backwards: nothing to differentiate
         }
         tree.hostToWorld(animDynamicsTickMatrix, 1f);
         animDynamicsTickMatrix.mul(animDynamicsModelToActor);
@@ -3483,19 +3583,21 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      */
     private static final com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe PREVIEW_GROUND =
             com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe.flat(0f);
+
     private transient com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe groundProbe;
     /** What {@link #groundProbe} was made for: the entity, or — for a tree put in the level by itself — the level. */
     private transient Object groundProbeHost;
     /** What a graph with no entity under it stands on — the editor's Floor switch, or the plain floor line. */
-    private transient java.util.function.Supplier<com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe> previewGround =
-            () -> PREVIEW_GROUND;
+    private transient java.util.function.Supplier<com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe>
+            previewGround = () -> PREVIEW_GROUND;
 
     /**
      * The ground a preview's Foot Placement probes, read every update — the ABP editor hands in
      * its View menu's Floor ({@code PreviewFloor.probe}), so switching it off takes the ground away
      * under the feet the next frame.
      */
-    public void setPreviewGround(java.util.function.Supplier<com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe> ground) {
+    public void setPreviewGround(
+            java.util.function.Supplier<com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe> ground) {
         this.previewGround = ground == null ? () -> PREVIEW_GROUND : ground;
     }
 
@@ -3519,9 +3621,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         if (groundProbeHost != by || groundProbe == null) {
             groundProbeHost = by;
             // with no entity under it, it stands where its tree was put
-            groundProbe = host != null ? new com.lowdragmc.entitystudio.runtime.collision.BlockColumnProbe(host)
-                    : new com.lowdragmc.entitystudio.runtime.collision.BlockColumnProbe(level,
-                    () -> tree.levelOrigin(1f));
+            groundProbe = host != null
+                    ? new com.lowdragmc.entitystudio.runtime.collision.BlockColumnProbe(host)
+                    : new com.lowdragmc.entitystudio.runtime.collision.BlockColumnProbe(
+                            level, () -> tree.levelOrigin(1f));
         }
         return groundProbe;
     }
@@ -3532,14 +3635,18 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * from a whole block near it, as a float far out is centimetres off — gravity and the world's clock, and once a tick
      * where the rig was at the tick, which is what the simulation space's moving is measured from.
      */
-    private void preUpdateRigidBodies(AnimGraphInstance instance, @Nullable PrefabInstance tree,
-                                      @Nullable net.minecraft.world.entity.Entity host, float deltaSeconds) {
+    private void preUpdateRigidBodies(
+            AnimGraphInstance instance,
+            @Nullable PrefabInstance tree,
+            @Nullable net.minecraft.world.entity.Entity host,
+            float deltaSeconds) {
         // this frame's radial pushes, taken whether or not a node is here to use them (Unreal resets them every tick)
         rigidBodyRadial = radialForNodes(tree);
         var nodes = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode.class);
         boolean any = !nodes.isEmpty();
         for (AnimGraphInstance layer : instance.linkedInstances()) {
-            any |= !layer.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode.class).isEmpty();
+            any |= !layer.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode.class)
+                    .isEmpty();
         }
         if (!any) {
             return;
@@ -3551,7 +3658,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         }
         // switched off — on this body (Unreal's bDisableRigidBodyAnimNode) or on this machine (p.RigidBodyNode): the
         // animation passes through and the physics is let go
-        if (!allowsRigidBodyAnimNode() || !com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver.Provider.enabled()) {
+        if (!allowsRigidBodyAnimNode()
+                || !com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver.Provider.enabled()) {
             forEachRigidBody(instance, com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode::disable);
             return;
         }
@@ -3561,8 +3669,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         if (inLevel) {
             net.minecraft.world.phys.Vec3 origin = tree.levelOrigin(FrameTime.partialTicks());
             rigidBodyAnchor.set(Math.floor(origin.x), Math.floor(origin.y), Math.floor(origin.z));
-            tree.hostToWorld(rigidBodyMatrix, FrameTime.partialTicks(),
-                    rigidBodyAnchor.x, rigidBodyAnchor.y, rigidBodyAnchor.z).mul(animDynamicsModelToActor);
+            tree.hostToWorld(
+                            rigidBodyMatrix,
+                            FrameTime.partialTicks(),
+                            rigidBodyAnchor.x,
+                            rigidBodyAnchor.y,
+                            rigidBodyAnchor.z)
+                    .mul(animDynamicsModelToActor);
             rigidBodyTime = FrameTime.worldSeconds();
             // an entity moves per tick: its place at the tick, once; a tree standing by itself moves when moved
             sample = host == null || host.tickCount != rigidBodySampledTick;
@@ -3579,11 +3692,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             rigidBodySampledTick = host.tickCount;
             net.minecraft.world.phys.Vec3 at = tree.levelOrigin(1f);
             rigidBodySampleAnchor.set(Math.floor(at.x), Math.floor(at.y), Math.floor(at.z));
-            tree.hostToWorld(rigidBodySampleMatrix, 1f,
-                    rigidBodySampleAnchor.x, rigidBodySampleAnchor.y, rigidBodySampleAnchor.z).mul(animDynamicsModelToActor);
+            tree.hostToWorld(
+                            rigidBodySampleMatrix,
+                            1f,
+                            rigidBodySampleAnchor.x,
+                            rigidBodySampleAnchor.y,
+                            rigidBodySampleAnchor.z)
+                    .mul(animDynamicsModelToActor);
             // Unreal's ResetDynamics(TeleportPhysics) comes with the teleport; Minecraft's say nothing, so a tick's
             // move further than a dash is one
-            jumped = rigidBodyLastSample != null && rigidBodyLastSample.distanceToSqr(at) > TELEPORT_DISTANCE * TELEPORT_DISTANCE;
+            jumped = rigidBodyLastSample != null
+                    && rigidBodyLastSample.distanceToSqr(at) > TELEPORT_DISTANCE * TELEPORT_DISTANCE;
             rigidBodyLastSample = at;
         } else {
             rigidBodySampleAnchor.set(rigidBodyAnchor);
@@ -3592,7 +3711,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // and the jumps ES's own movement says it made, however short (a teleport effect)
         var mover = hostMover();
         int teleports = mover == null ? Integer.MIN_VALUE : mover.teleports();
-        jumped |= teleports != rigidBodyTeleports && rigidBodyTeleports != Integer.MIN_VALUE
+        jumped |= teleports != rigidBodyTeleports
+                && rigidBodyTeleports != Integer.MIN_VALUE
                 && teleports != Integer.MIN_VALUE;
         rigidBodyTeleports = teleports;
         rigidBodyGravity.set(0f, -gravityOf(tree), 0f);
@@ -3615,7 +3735,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      *             to the animation, still
      */
     @com.lowdragmc.entitystudio.core.script.ScriptCallable(category = "es_physics")
-    public void resetAnimInstanceDynamics(com.lowdragmc.entitystudio.core.animgraph.control.RigidBodyTeleportType type) {
+    public void resetAnimInstanceDynamics(
+            com.lowdragmc.entitystudio.core.animgraph.control.RigidBodyTeleportType type) {
         AnimGraphInstance instance = instance();
         if (instance != null) {
             forEachRigidBody(instance, (node, at) -> node.resetDynamics(at, type));
@@ -3639,8 +3760,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /** Every Rigid Body node of the running graph and its linked layers, with the instance it runs in. */
-    private static void forEachRigidBody(AnimGraphInstance instance, java.util.function.BiConsumer<
-            com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode, AnimGraphInstance> action) {
+    private static void forEachRigidBody(
+            AnimGraphInstance instance,
+            java.util.function.BiConsumer<
+                            com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode, AnimGraphInstance>
+                    action) {
         for (var node : instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode.class)) {
             action.accept(node, instance);
         }
@@ -3660,9 +3784,19 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             String ref = node.overrideAssetRef(instance);
             com.lowdragmc.entitystudio.core.physics.PhysicsAsset asset = !ref.isEmpty()
                     ? assets().get(ESAssetKinds.PHYSICS_ASSET, ref)
-                    : node.settings().defaultToSkeletalMeshPhysicsAsset && !physicsAssetRef().isEmpty()
-                    ? assets().get(ESAssetKinds.PHYSICS_ASSET, physicsAssetRef().ref()) : null;
-            node.preUpdate(instance, asset, materialsOf(asset), rigidBodyAnchor, rigidBodyMatrix, rigidBodyGravity,
+                    : node.settings().defaultToSkeletalMeshPhysicsAsset
+                                    && !physicsAssetRef().isEmpty()
+                            ? assets().get(
+                                            ESAssetKinds.PHYSICS_ASSET,
+                                            physicsAssetRef().ref())
+                            : null;
+            node.preUpdate(
+                    instance,
+                    asset,
+                    materialsOf(asset),
+                    rigidBodyAnchor,
+                    rigidBodyMatrix,
+                    rigidBodyGravity,
                     rigidBodyTime);
             if (sample) {
                 node.sampleMotion(instance, rigidBodySampleAnchor, rigidBodySampleMatrix, sampleTime);
@@ -3670,14 +3804,18 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             node.radialForces(instance, rigidBodyRadial);
             PrefabInstance tree = tree();
             net.minecraft.world.entity.Entity host = tree == null ? null : tree.host();
-            node.gatherWorld(instance, tree == null ? null : tree.level(), host, FrameTime.partialTicks(),
+            node.gatherWorld(
+                    instance,
+                    tree == null ? null : tree.level(),
+                    host,
+                    FrameTime.partialTicks(),
                     rigidBodyFrameSeconds);
         }
     }
 
     /** This frame's radial pushes on this body, as a Rigid Body node takes them: the last tick's and this one's. */
-    private java.util.List<com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver.RadialForce> radialForNodes(
-            @Nullable PrefabInstance tree) {
+    private java.util.List<com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver.RadialForce>
+            radialForNodes(@Nullable PrefabInstance tree) {
         net.minecraft.world.level.Level level = tree == null ? null : tree.level();
         java.util.List<RadialPush> pushes = takePendingRadialForces();
         if (pushes.isEmpty() || level == null) {
@@ -3691,9 +3829,16 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             // asked for while nothing drew it: stale by now, as Unreal's would have been reset
             if (now - push.tick() <= 1) {
                 forces.add(new com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver.RadialForce(
-                        push.origin().x(), push.origin().y(), push.origin().z(), push.radius(), push.strength(),
-                        push.falloff() == com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.Falloff.LINEAR,
-                        push.ignoreMass(), push.impulse(), time));
+                        push.origin().x(),
+                        push.origin().y(),
+                        push.origin().z(),
+                        push.radius(),
+                        push.strength(),
+                        push.falloff()
+                                == com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.Falloff.LINEAR,
+                        push.ignoreMass(),
+                        push.impulse(),
+                        time));
             }
         }
         return forces;
@@ -3720,7 +3865,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             }
         }
         if (rigidBodyMaterials.size() > 8) {
-            rigidBodyMaterials.clear();   // re-saved assets are new objects: the old ones go
+            rigidBodyMaterials.clear(); // re-saved assets are new objects: the old ones go
         }
         var materials = java.util.Map.copyOf(found);
         rigidBodyMaterials.put(asset, materials);
@@ -3734,18 +3879,21 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private final transient org.joml.Vector3f rigidBodyGravity = new org.joml.Vector3f();
     /** Unreal's {@code WorldTimeSeconds}: the world's clock in a level, a preview's own off it */
     private transient double rigidBodyTime;
+
     private transient float rigidBodyFrameSeconds;
     private transient java.util.List<com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver.RadialForce>
             rigidBodyRadial = java.util.List.of();
     private transient int rigidBodySampledTick = Integer.MIN_VALUE;
     /** The host mover's teleport count as last seen; MIN_VALUE before it has been */
     private transient int rigidBodyTeleports = Integer.MIN_VALUE;
+
     @Nullable
     private transient net.minecraft.world.phys.Vec3 rigidBodyLastSample;
     /** By asset object, its physical materials by reference */
-    private final transient java.util.Map<com.lowdragmc.entitystudio.core.physics.PhysicsAsset,
-            java.util.Map<String, com.lowdragmc.entitystudio.core.physics.PhysicalMaterial>> rigidBodyMaterials =
-            new java.util.IdentityHashMap<>();
+    private final transient java.util.Map<
+                    com.lowdragmc.entitystudio.core.physics.PhysicsAsset,
+                    java.util.Map<String, com.lowdragmc.entitystudio.core.physics.PhysicalMaterial>>
+            rigidBodyMaterials = new java.util.IdentityHashMap<>();
 
     private static final float TICK_SECONDS = 1f / 20f;
     private final transient org.joml.Matrix4f animDynamicsMatrix = new org.joml.Matrix4f();
@@ -3771,5 +3919,4 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         }
         return 32f;
     }
-
 }

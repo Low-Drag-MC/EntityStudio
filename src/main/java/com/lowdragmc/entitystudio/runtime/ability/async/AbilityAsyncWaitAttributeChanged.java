@@ -36,9 +36,8 @@ public final class AbilityAsyncWaitAttributeChanged extends AbilityAsync {
      */
     @ScriptStruct
     @ScriptClass(category = "es_ability_async")
-    public record Changed(@ScriptProperty AttributeRef attribute, @ScriptProperty float newValue,
-                          @ScriptProperty float oldValue) {
-    }
+    public record Changed(
+            @ScriptProperty AttributeRef attribute, @ScriptProperty float newValue, @ScriptProperty float oldValue) {}
 
     /** The attribute moved. */
     @ScriptDelegate
@@ -46,12 +45,17 @@ public final class AbilityAsyncWaitAttributeChanged extends AbilityAsync {
 
     private final AttributeRef attribute;
     private final boolean onlyTriggerOnce;
+
     @Nullable
     private AttributeContainer.Listener listener;
+
     private boolean answered;
 
-    private AbilityAsyncWaitAttributeChanged(ScriptTaskHost host, @Nullable Entity targetActor,
-                                             @Nullable AttributeRef attribute, boolean onlyTriggerOnce) {
+    private AbilityAsyncWaitAttributeChanged(
+            ScriptTaskHost host,
+            @Nullable Entity targetActor,
+            @Nullable AttributeRef attribute,
+            boolean onlyTriggerOnce) {
         super(host, targetActor);
         this.attribute = attribute == null ? AttributeRef.EMPTY : attribute;
         this.onlyTriggerOnce = onlyTriggerOnce;
@@ -68,8 +72,10 @@ public final class AbilityAsyncWaitAttributeChanged extends AbilityAsync {
      */
     @ScriptCallable(keywords = {"wait attribute changed", "attribute changed"})
     public static AbilityAsyncWaitAttributeChanged waitForAttributeChanged(
-            @ScriptPin(hidden = true) ScriptTaskHost host, @ScriptPin(defaultToSelf = true) @Nullable Entity targetActor,
-            AttributeRef attribute, boolean onlyTriggerOnce) {
+            @ScriptPin(hidden = true) ScriptTaskHost host,
+            @ScriptPin(defaultToSelf = true) @Nullable Entity targetActor,
+            AttributeRef attribute,
+            boolean onlyTriggerOnce) {
         return new AbilityAsyncWaitAttributeChanged(host, targetActor, attribute, onlyTriggerOnce);
     }
 
@@ -82,8 +88,9 @@ public final class AbilityAsyncWaitAttributeChanged extends AbilityAsync {
         }
         if (attribute.isEmpty()) {
             // Unreal says nothing — an author who forgot the attribute hears it here; what follows is still Unreal's
-            WarnOnce.warn("ability-async-no-attribute", "[es] Wait For Attribute Changed was given no attribute, so it "
-                    + "watches nothing");
+            WarnOnce.warn(
+                    "ability-async-no-attribute",
+                    "[es] Wait For Attribute Changed was given no attribute, so it " + "watches nothing");
         }
         String id = attribute.id();
         listener = (owner, def, oldValue, newValue) -> {

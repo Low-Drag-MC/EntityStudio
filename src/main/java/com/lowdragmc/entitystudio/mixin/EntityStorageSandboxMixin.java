@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
@@ -12,9 +14,6 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-
-import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
 
 /**
  * A copy of the world reads the entities of a chunk it has none of its own of from the world's save (doc 63 §6).
@@ -29,14 +28,22 @@ public abstract class EntityStorageSandboxMixin {
     @Final
     private ServerLevel level;
 
-    @WrapOperation(method = "loadEntities", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/level/chunk/storage/SimpleRegionStorage;read(Lnet/minecraft/world/level/ChunkPos;)Ljava/util/concurrent/CompletableFuture;"))
+    @WrapOperation(
+            method = "loadEntities",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/level/chunk/storage/SimpleRegionStorage;read(Lnet/minecraft/world/level/ChunkPos;)Ljava/util/concurrent/CompletableFuture;"))
     private CompletableFuture<Optional<CompoundTag>> entitystudio$orTheWorlds(
             SimpleRegionStorage own, ChunkPos pos, Operation<CompletableFuture<Optional<CompoundTag>>> original) {
         CompletableFuture<Optional<CompoundTag>> mine = original.call(own, pos);
-        if (!(level instanceof SandboxLevel sandbox) || sandbox.source() == null
-                || !(((PersistentEntitySectionManagerAccessor) ((ServerLevelEntitiesAccessor) sandbox.source())
-                .entitystudio$entityManager()).entitystudio$permanentStorage() instanceof EntityStorage world)) {
+        if (!(level instanceof SandboxLevel sandbox)
+                || sandbox.source() == null
+                || !(((PersistentEntitySectionManagerAccessor)
+                                        ((ServerLevelEntitiesAccessor) sandbox.source()).entitystudio$entityManager())
+                                .entitystudio$permanentStorage()
+                        instanceof EntityStorage world)) {
             return mine;
         }
         SimpleRegionStorage regions = ((EntityStorageAccessor) world).entitystudio$regions();

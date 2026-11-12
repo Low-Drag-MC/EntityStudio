@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.curve;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.core.curve.RichCurveExtrapolation;
@@ -9,10 +13,6 @@ import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentWeightMode;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>Curves on disk</b> ({@link CurveCodec}, {@link RichCurveCodec}) — a library curve and a curve held where it is used,
@@ -104,7 +104,8 @@ class CurveCodecTest {
             curve.addKey(i / 60f, (float) Math.sin(i / 60f));
         }
         CompoundTag tag = RichCurveCodec.writeCurve(curve);
-        assertEquals(java.util.Set.of("t", "v"), tag.getAllKeys(), tag.getAllKeys().toString());
+        assertEquals(
+                java.util.Set.of("t", "v"), tag.getAllKeys(), tag.getAllKeys().toString());
         RichCurve read = new RichCurve();
         RichCurveCodec.readCurve(tag, read);
         assertEquals(curve, read);
@@ -162,10 +163,11 @@ class CurveCodecTest {
     @Test
     void aBrokenCurveReadsWhatItCan() {
         CompoundTag tag = new CompoundTag();
-        tag.putIntArray("t", new int[]{Float.floatToRawIntBits(2f), Float.floatToRawIntBits(1f), Float.floatToRawIntBits(3f)});
-        tag.putIntArray("v", new int[]{Float.floatToRawIntBits(20f), Float.floatToRawIntBits(10f)});
-        tag.putByteArray("m", new byte[]{(byte) 0x7F});
-        tag.putIntArray("at", new int[]{Float.floatToRawIntBits(5f)});
+        tag.putIntArray(
+                "t", new int[] {Float.floatToRawIntBits(2f), Float.floatToRawIntBits(1f), Float.floatToRawIntBits(3f)});
+        tag.putIntArray("v", new int[] {Float.floatToRawIntBits(20f), Float.floatToRawIntBits(10f)});
+        tag.putByteArray("m", new byte[] {(byte) 0x7F});
+        tag.putIntArray("at", new int[] {Float.floatToRawIntBits(5f)});
         tag.putByte("pre", (byte) 42);
         RichCurve read = new RichCurve();
         RichCurveCodec.readCurve(tag, read);

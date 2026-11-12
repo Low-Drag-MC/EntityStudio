@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -40,8 +39,7 @@ public final class RowListOption<T> {
     private List<T> cache = List.of();
     private String cacheFor = null;
 
-    public RowListOption(AnimEditorNode node, String optionId,
-                         Function<String, T> parse, Function<T, String> write) {
+    public RowListOption(AnimEditorNode node, String optionId, Function<String, T> parse, Function<T, String> write) {
         this.node = node;
         this.optionId = optionId;
         this.parse = parse;

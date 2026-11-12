@@ -12,14 +12,16 @@ public abstract class GameRendererGameViewMixin {
 
     private static final double NOWHERE = -1.0E6;
 
-    @ModifyExpressionValue(method = "render", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/MouseHandler;xpos()D"))
+    @ModifyExpressionValue(
+            method = "render",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/MouseHandler;xpos()D"))
     private double entitystudio$pointerXWhileTheGameViewPlays(double x) {
         return GameViewInput.captured() ? NOWHERE : x;
     }
 
-    @ModifyExpressionValue(method = "render", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/MouseHandler;ypos()D"))
+    @ModifyExpressionValue(
+            method = "render",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/MouseHandler;ypos()D"))
     private double entitystudio$pointerYWhileTheGameViewPlays(double y) {
         return GameViewInput.captured() ? NOWHERE : y;
     }

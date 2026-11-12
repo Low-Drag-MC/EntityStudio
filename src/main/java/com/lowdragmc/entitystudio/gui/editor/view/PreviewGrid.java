@@ -35,9 +35,11 @@ public final class PreviewGrid {
     private static final int SEGMENTS = 12;
     /** The coarse level's patch never grows past this, whatever the zoom. */
     private static final float MAX_EXTENT = 600f;
+
     private static final int MINOR_COLOR = 0xFF8A8A8A;
     /** Every tenth line, so the eye can count cells. */
     private static final int MAJOR_COLOR = 0xFFC4C4C4;
+
     private static final int AXIS_X_COLOR = 0xFFE06A6A;
     private static final int AXIS_Z_COLOR = 0xFF6A8AE0;
     /**
@@ -46,8 +48,7 @@ public final class PreviewGrid {
      */
     private static final float ORTHO_RANGE = 1f;
 
-    private PreviewGrid() {
-    }
+    private PreviewGrid() {}
 
     /** Draws the grid for a scene: its target, zoom, projection and view direction all come from it. */
     public static void draw(PoseStack poseStack, MultiBufferSource buffers, Scene scene) {
@@ -63,8 +64,13 @@ public final class PreviewGrid {
      * @param depthLimit how far along {@code forward}, either way from {@code center}, the view
      *                   still reaches — the ortho slab's half-depth, or infinity in perspective
      */
-    public static void draw(PoseStack poseStack, MultiBufferSource buffers, Vector3f center, float zoom,
-                            Vector3f forward, float depthLimit) {
+    public static void draw(
+            PoseStack poseStack,
+            MultiBufferSource buffers,
+            Vector3f center,
+            float zoom,
+            Vector3f forward,
+            float depthLimit) {
         float fine = cellSize(zoom);
         float coarse = fine * 10f;
         VertexConsumer consumer = buffers.getBuffer(RenderType.lines());
@@ -80,8 +86,14 @@ public final class PreviewGrid {
      * One level of the grid: lines every {@code step} out to {@code extent}, skipping those that
      * fall on a multiple of {@code skipEvery} (0 = skip none).
      */
-    private static void level(VertexConsumer consumer, PoseStack.Pose pose, Vector3f center,
-                              float step, float extent, Fade fade, float skipEvery) {
+    private static void level(
+            VertexConsumer consumer,
+            PoseStack.Pose pose,
+            Vector3f center,
+            float step,
+            float extent,
+            Fade fade,
+            float skipEvery) {
         int halfCells = Math.max(1, Math.round(extent / step));
         // snapping the patch origin to the spacing is what makes panning look like an endless grid
         // rather than a plate sliding along under the model
@@ -91,14 +103,36 @@ public final class PreviewGrid {
             // constant-x line: runs along Z, so at x=0 it IS the Z axis
             float x = originX + i * step;
             if (!onMultiple(x, skipEvery, step)) {
-                line(consumer, pose, x, originZ - extent, x, originZ + extent,
-                        colorOf(x, step, AXIS_Z_COLOR), originX, originZ, extent, false, fade);
+                line(
+                        consumer,
+                        pose,
+                        x,
+                        originZ - extent,
+                        x,
+                        originZ + extent,
+                        colorOf(x, step, AXIS_Z_COLOR),
+                        originX,
+                        originZ,
+                        extent,
+                        false,
+                        fade);
             }
             // constant-z line: runs along X
             float z = originZ + i * step;
             if (!onMultiple(z, skipEvery, step)) {
-                line(consumer, pose, originX - extent, z, originX + extent, z,
-                        colorOf(z, step, AXIS_X_COLOR), originX, originZ, extent, true, fade);
+                line(
+                        consumer,
+                        pose,
+                        originX - extent,
+                        z,
+                        originX + extent,
+                        z,
+                        colorOf(z, step, AXIS_X_COLOR),
+                        originX,
+                        originZ,
+                        extent,
+                        true,
+                        fade);
             }
         }
     }
@@ -134,8 +168,7 @@ public final class PreviewGrid {
             return axisColor;
         }
         float decade = step * 10f;
-        return Math.abs(coordinate - Math.round(coordinate / decade) * decade) < epsilon
-                ? MAJOR_COLOR : MINOR_COLOR;
+        return Math.abs(coordinate - Math.round(coordinate / decade) * decade) < epsilon ? MAJOR_COLOR : MINOR_COLOR;
     }
 
     /**
@@ -143,9 +176,19 @@ public final class PreviewGrid {
      * distance from the patch centre (vertex colours interpolate along a segment, but a single
      * segment could only fade linearly end to end).
      */
-    private static void line(VertexConsumer consumer, PoseStack.Pose pose,
-                             float x1, float z1, float x2, float z2, int color,
-                             float centreX, float centreZ, float extent, boolean alongX, Fade fade) {
+    private static void line(
+            VertexConsumer consumer,
+            PoseStack.Pose pose,
+            float x1,
+            float z1,
+            float x2,
+            float z2,
+            int color,
+            float centreX,
+            float centreZ,
+            float extent,
+            boolean alongX,
+            Fade fade) {
         float prevX = x1, prevZ = z1;
         float prevAlpha = falloff(prevX, prevZ, centreX, centreZ, extent) * fade.at(prevX, prevZ);
         for (int s = 1; s <= SEGMENTS; s++) {
@@ -187,7 +230,8 @@ public final class PreviewGrid {
             if (Float.isInfinite(depthLimit)) {
                 return 1f;
             }
-            float depth = Math.abs((x - center.x) * forward.x + (0f - center.y) * forward.y + (z - center.z) * forward.z);
+            float depth =
+                    Math.abs((x - center.x) * forward.x + (0f - center.y) * forward.y + (z - center.z) * forward.z);
             float start = depthLimit * 0.7f;
             if (depth <= start) {
                 return 1f;
@@ -200,8 +244,14 @@ public final class PreviewGrid {
         }
     }
 
-    private static void vertex(VertexConsumer consumer, PoseStack.Pose pose, float x, float z,
-                               int color, float alphaScale, boolean alongX) {
+    private static void vertex(
+            VertexConsumer consumer,
+            PoseStack.Pose pose,
+            float x,
+            float z,
+            int color,
+            float alphaScale,
+            boolean alongX) {
         int alpha = (int) (((color >>> 24) & 0xFF) * alphaScale);
         consumer.addVertex(pose, x, 0f, z)
                 .setColor((color & 0x00FFFFFF) | (alpha << 24))

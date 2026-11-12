@@ -21,8 +21,10 @@ public class StateNodeModel extends SubgraphNodeModel {
 
     @Persisted
     private String enteredNotify = "";
+
     @Persisted
     private String leftNotify = "";
+
     @Persisted
     private String fullyBlendedNotify = "";
 

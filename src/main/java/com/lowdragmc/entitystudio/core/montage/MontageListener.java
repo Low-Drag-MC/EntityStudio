@@ -15,16 +15,13 @@ import com.lowdragmc.entitystudio.core.notify.NotifyFire;
  */
 public interface MontageListener {
 
-    default void onMontageStarted(MontageInstance instance) {
-    }
+    default void onMontageStarted(MontageInstance instance) {}
 
     /** Queued by the first {@code stop}; not again when a later stop only shortens the blend. */
-    default void onMontageBlendingOut(MontageInstance instance, boolean interrupted) {
-    }
+    default void onMontageBlendingOut(MontageInstance instance, boolean interrupted) {}
 
     /** The blend-in arrived at full weight. */
-    default void onMontageBlendedIn(MontageInstance instance) {
-    }
+    default void onMontageBlendedIn(MontageInstance instance) {}
 
     /**
      * The instance is gone. Carries the id rather than the instance because by the time this is
@@ -35,12 +32,10 @@ public interface MontageListener {
      * wanted to know <i>which</i> montage ended could otherwise only compare the display name, which
      * two montages in different folders can share.
      */
-    default void onMontageEnded(Montage montage, String assetRef, int instanceId, boolean interrupted) {
-    }
+    default void onMontageEnded(Montage montage, String assetRef, int instanceId, boolean interrupted) {}
 
     /** A section boundary was crossed or jumped to; {@code looped} when it re-entered itself. */
-    default void onMontageSectionChanged(MontageInstance instance, String section, boolean looped) {
-    }
+    default void onMontageSectionChanged(MontageInstance instance, String section, boolean looped) {}
 
     /**
      * The rate a running instance plays at was changed.
@@ -59,13 +54,10 @@ public interface MontageListener {
      * somebody made, not something discovered while advancing, so there is no step for it to be
      * delivered at the end of.
      */
-    default void onMontagePlayRateChanged(MontageInstance instance, float playRate) {
-    }
+    default void onMontagePlayRateChanged(MontageInstance instance, float playRate) {}
 
     /** A native branching-point window opened — see {@code es:montage_notify_window}. */
-    default void onMontageNotifyBegin(int instanceId, String notifyName, NotifyFire fire) {
-    }
+    default void onMontageNotifyBegin(int instanceId, String notifyName, NotifyFire fire) {}
 
-    default void onMontageNotifyEnd(int instanceId, String notifyName, NotifyFire fire) {
-    }
+    default void onMontageNotifyEnd(int instanceId, String notifyName, NotifyFire fire) {}
 }

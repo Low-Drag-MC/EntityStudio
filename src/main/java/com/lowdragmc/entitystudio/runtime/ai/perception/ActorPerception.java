@@ -3,10 +3,9 @@ package com.lowdragmc.entitystudio.runtime.ai.perception;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 /**
  * <b>What a listener knows of one body, for a script</b> — Unreal's {@code FActorPerceptionBlueprintInfo}
@@ -20,7 +19,8 @@ import java.util.List;
  */
 @ScriptStruct
 @ScriptClass(category = "es_ai/es_perception")
-public record ActorPerception(@ScriptProperty @Nullable Entity target,
-                              @ScriptProperty List<AIStimulus> lastSensedStimuli,
-                              @ScriptProperty boolean hostile, @ScriptProperty boolean friendly) {
-}
+public record ActorPerception(
+        @ScriptProperty @Nullable Entity target,
+        @ScriptProperty List<AIStimulus> lastSensedStimuli,
+        @ScriptProperty boolean hostile,
+        @ScriptProperty boolean friendly) {}

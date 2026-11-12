@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.debug;
 
+import java.util.Objects;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.server.level.ServerPlayer;
-
-import java.util.Objects;
 
 /**
  * <b>One thing a debugger may ask the server to do with a component it shows</b> — a state tree's breakpoints set, a run
@@ -50,15 +49,21 @@ public interface ComponentCommand<C, A> {
     int DEBUGGER_PERMISSION = 2;
 
     /** A command from a function, at the debugger's own permission. */
-    static <C, A> ComponentCommand<C, A> of(String id, Class<C> target, StreamCodec<? super RegistryFriendlyByteBuf, A> codec,
-                                            Runner<? super C, ? super A> runner) {
+    static <C, A> ComponentCommand<C, A> of(
+            String id,
+            Class<C> target,
+            StreamCodec<? super RegistryFriendlyByteBuf, A> codec,
+            Runner<? super C, ? super A> runner) {
         return of(id, target, DEBUGGER_PERMISSION, codec, runner);
     }
 
     /** A command from a function that needs operator level {@code permission}. */
-    static <C, A> ComponentCommand<C, A> of(String id, Class<C> target, int permission,
-                                            StreamCodec<? super RegistryFriendlyByteBuf, A> codec,
-                                            Runner<? super C, ? super A> runner) {
+    static <C, A> ComponentCommand<C, A> of(
+            String id,
+            Class<C> target,
+            int permission,
+            StreamCodec<? super RegistryFriendlyByteBuf, A> codec,
+            Runner<? super C, ? super A> runner) {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(codec, "codec");

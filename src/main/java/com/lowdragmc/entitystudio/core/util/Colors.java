@@ -16,8 +16,7 @@ import org.joml.Vector4fc;
  */
 public final class Colors {
 
-    private Colors() {
-    }
+    private Colors() {}
 
     /** A 0..1 channel as a byte: rounded, clamped, NaN to 0. */
     public static int channel(float value) {
@@ -35,14 +34,15 @@ public final class Colors {
 
     /** red green blue alpha in x y z w, 0..1. */
     public static Vector4f rgba(int argb) {
-        return new Vector4f((argb >> 16 & 0xFF) / 255f, (argb >> 8 & 0xFF) / 255f, (argb & 0xFF) / 255f,
-                (argb >>> 24) / 255f);
+        return new Vector4f(
+                (argb >> 16 & 0xFF) / 255f, (argb >> 8 & 0xFF) / 255f, (argb & 0xFF) / 255f, (argb >>> 24) / 255f);
     }
 
     /** {@code float[]{r, g, b, a}}, 0..1. */
     public static float[] rgbaArray(int argb) {
-        return new float[]{(argb >> 16 & 0xFF) / 255f, (argb >> 8 & 0xFF) / 255f, (argb & 0xFF) / 255f,
-                (argb >>> 24) / 255f};
+        return new float[] {
+            (argb >> 16 & 0xFF) / 255f, (argb >> 8 & 0xFF) / 255f, (argb & 0xFF) / 255f, (argb >>> 24) / 255f
+        };
     }
 
     /**
@@ -58,7 +58,8 @@ public final class Colors {
                 return rgba((int) Long.parseLong(trimmed.substring(2), 16));
             }
             String body = trimmed.startsWith("(") && trimmed.endsWith(")")
-                    ? trimmed.substring(1, trimmed.length() - 1) : trimmed;
+                    ? trimmed.substring(1, trimmed.length() - 1)
+                    : trimmed;
             String[] parts = body.split(",");
             if (parts.length < 3 || parts.length > 4) {
                 return null;
@@ -67,7 +68,8 @@ public final class Colors {
             for (int i = 0; i < parts.length; i++) {
                 String part = parts[i].strip();
                 int equals = part.indexOf('=');
-                channels[i] = Float.parseFloat(equals < 0 ? part : part.substring(equals + 1).strip());
+                channels[i] = Float.parseFloat(
+                        equals < 0 ? part : part.substring(equals + 1).strip());
             }
             return new Vector4f(channels[0], channels[1], channels[2], channels[3]);
         } catch (NumberFormatException e) {

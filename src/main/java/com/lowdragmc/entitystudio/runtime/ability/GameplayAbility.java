@@ -48,16 +48,14 @@ public interface GameplayAbility {
      * It was taken away — Unreal's {@code OnRemoveAbility} ({@code AbilitySystemComponent_Abilities.cpp:675-680}),
      * after every run of it has been ended.
      */
-    default void onRemoveAbility(AbilityActivation instance) {
-    }
+    default void onRemoveAbility(AbilityActivation instance) {}
 
     /**
      * The body it acts through was set — Unreal's {@code OnAvatarSet}. The ability system is on the body here and
      * never changes it, so this is told once, from {@link #onGiveAbility}: what Unreal says suits a passive that
      * starts itself the moment it is given.
      */
-    default void onAvatarSet(AbilityActivation instance) {
-    }
+    default void onAvatarSet(AbilityActivation instance) {}
 
     /**
      * The ability begins. Unreal's {@code ActivateAbility}.
@@ -114,16 +112,20 @@ public interface GameplayAbility {
      * @param targetTags           the same of its target
      * @param optionalRelevantTags given what failed, when not null
      */
-    default boolean doesAbilitySatisfyTagRequirements(AbilityActivation source, @Nullable GameplayTagContainer sourceTags,
-                                                      @Nullable GameplayTagContainer targetTags,
-                                                      @Nullable GameplayTagContainer optionalRelevantTags) {
-        return source.system().doesAbilitySatisfyTagRequirements(source.spec(), sourceTags, targetTags,
-                optionalRelevantTags);
+    default boolean doesAbilitySatisfyTagRequirements(
+            AbilityActivation source,
+            @Nullable GameplayTagContainer sourceTags,
+            @Nullable GameplayTagContainer targetTags,
+            @Nullable GameplayTagContainer optionalRelevantTags) {
+        return source.system()
+                .doesAbilitySatisfyTagRequirements(source.spec(), sourceTags, targetTags, optionalRelevantTags);
     }
 
-    // ---- its cost and its cooldown: Unreal's C++ virtuals, which a Blueprint cannot override (GameplayAbility.h:350-366) ----
+    // ---- its cost and its cooldown: Unreal's C++ virtuals, which a Blueprint cannot override
+    // (GameplayAbility.h:350-366) ----
     //
-    // Asked of the instance that answers for the grant by the start's gates, and of the run by its commits. Each default is
+    // Asked of the instance that answers for the grant by the start's gates, and of the run by its commits. Each
+    // default is
     // the built-in one; an override calls GameplayAbility.super.x(...) where a C++ one calls Super::X.
 
     /**
@@ -133,8 +135,9 @@ public interface GameplayAbility {
      * @param optionalRelevantTags given why it is not, when not null
      */
     default boolean checkCooldown(AbilityActivation instance, @Nullable GameplayTagContainer optionalRelevantTags) {
-        return instance.system().checkCooldownTags(instance.getCooldownTags(), instance.getCooldownGameplayEffect(),
-                optionalRelevantTags);
+        return instance.system()
+                .checkCooldownTags(
+                        instance.getCooldownTags(), instance.getCooldownGameplayEffect(), optionalRelevantTags);
     }
 
     /** Starts its cooldown — Unreal's {@code ApplyCooldown} ({@code :1106-1113}). Built in: its {@link #getCooldownGameplayEffect}. */
@@ -149,7 +152,8 @@ public interface GameplayAbility {
      * @param optionalRelevantTags given why it could not, when not null
      */
     default boolean checkCost(AbilityActivation instance, @Nullable GameplayTagContainer optionalRelevantTags) {
-        return instance.system().checkCostEffects(instance.spec(), instance.getCostGameplayEffect(), optionalRelevantTags);
+        return instance.system()
+                .checkCostEffects(instance.spec(), instance.getCostGameplayEffect(), optionalRelevantTags);
     }
 
     /** Spends its cost — Unreal's {@code ApplyCost} ({@code :1138-1145}). Built in: its cost effect, then the extras. */
@@ -190,16 +194,14 @@ public interface GameplayAbility {
      *                  cancel — rather than ended; taken away while it ran is ended, as in Unreal, not cancelled, and
      *                  one that something hearing its cancel ended first is told what that end said
      */
-    default void onEnd(AbilityActivation run, boolean cancelled) {
-    }
+    default void onEnd(AbilityActivation run, boolean cancelled) {}
 
     /**
      * The whole commit went through — Unreal's {@code K2_CommitExecute}, called by {@code CommitAbility}
      * after the cooldown and the cost were applied ({@code GameplayAbility.cpp:600–603}). ⚠️ Not by
      * {@code Commit Ability Cost} or {@code Commit Ability Cooldown} alone, as in Unreal.
      */
-    default void onCommitExecute(AbilityActivation run) {
-    }
+    default void onCommitExecute(AbilityActivation run) {}
 
     /**
      * Fills in a spec this ability made, before anything is done with it — Unreal's {@code BP_EditSpecValues}
@@ -215,8 +217,7 @@ public interface GameplayAbility {
      * @param run  the run making it
      * @param spec the spec, its context this ability's
      */
-    default void editSpecValues(AbilityActivation run, com.lowdragmc.entitystudio.core.effects.EffectSpec spec) {
-    }
+    default void editSpecValues(AbilityActivation run, com.lowdragmc.entitystudio.core.effects.EffectSpec spec) {}
 
     /**
      * What a spec this ability makes carries from it — Unreal's {@code ApplyAbilityTagsToGameplayEffectSpec}
@@ -231,9 +232,10 @@ public interface GameplayAbility {
      * @param spec  the spec
      * @param grant the run's grant, or null when it has gone
      */
-    default void applyAbilityTagsToGameplayEffectSpec(AbilityActivation run,
-                                                      com.lowdragmc.entitystudio.core.effects.EffectSpec spec,
-                                                      @Nullable com.lowdragmc.entitystudio.core.ability.AbilitySpec grant) {
+    default void applyAbilityTagsToGameplayEffectSpec(
+            AbilityActivation run,
+            com.lowdragmc.entitystudio.core.effects.EffectSpec spec,
+            @Nullable com.lowdragmc.entitystudio.core.ability.AbilitySpec grant) {
         run.applyAbilityTagsToSpec(spec, grant);
     }
 
@@ -241,12 +243,10 @@ public interface GameplayAbility {
      * A task of this run began waiting on the player's confirm or cancel ({@code Wait Confirm Cancel}) —
      * Unreal's {@code OnWaitingForConfirmInputBegin}, the moment a HUD shows "click to confirm".
      */
-    default void onWaitingForConfirmInputBegin(AbilityActivation run) {
-    }
+    default void onWaitingForConfirmInputBegin(AbilityActivation run) {}
 
     /** It stopped waiting — Unreal's {@code OnWaitingForConfirmInputEnd}. */
-    default void onWaitingForConfirmInputEnd(AbilityActivation run) {
-    }
+    default void onWaitingForConfirmInputEnd(AbilityActivation run) {}
 
     /**
      * <b>A move of its combo graph is starting</b> (doc 57 §11.4) — ours: before its montage plays, so what the play is
@@ -257,8 +257,7 @@ public interface GameplayAbility {
      * @param move the move's name
      * @param from the name of the move it went on from; empty for the first
      */
-    default void onComboMoveStarting(AbilityActivation run, String move, String from) {
-    }
+    default void onComboMoveStarting(AbilityActivation run, String move, String from) {}
 
     /**
      * <b>A move of its combo graph began</b> (doc 57 §11.4) — ours: what an ability does that differs by move (an aim, a
@@ -267,8 +266,7 @@ public interface GameplayAbility {
      * @param move the move's name
      * @param from the name of the move it went on from; empty for the first
      */
-    default void onComboMoveStarted(AbilityActivation run, String move, String from) {
-    }
+    default void onComboMoveStarted(AbilityActivation run, String move, String from) {}
 
     /**
      * <b>A Montage Notify of the combo move playing fired</b> — ours: Play Montage And Wait's {@code On Notify Begin}, for a
@@ -277,16 +275,14 @@ public interface GameplayAbility {
      * @param move   the move's name
      * @param notify the notify's name
      */
-    default void onComboMoveNotify(AbilityActivation run, String move, String notify) {
-    }
+    default void onComboMoveNotify(AbilityActivation run, String move, String notify) {}
 
     /**
      * And ended — another move taking over, the combo over, or cut short with the ability.
      *
      * @param interrupted whether the ability was ended or cancelled under it, rather than the combo going on or playing out
      */
-    default void onComboMoveEnded(AbilityActivation run, String move, boolean interrupted) {
-    }
+    default void onComboMoveEnded(AbilityActivation run, String move, boolean interrupted) {}
 
     /**
      * The input this grant answers to was pressed while it runs — Unreal's {@code InputPressed}
@@ -294,12 +290,10 @@ public interface GameplayAbility {
      * replicates its input directly ({@link com.lowdragmc.entitystudio.core.ability.AbilityNetSettings#replicateInputDirectly}).
      * A graph ability waits for it with {@code Wait Input Press} instead, as a Blueprint does.
      */
-    default void onInputPressed(AbilityActivation run) {
-    }
+    default void onInputPressed(AbilityActivation run) {}
 
     /** And released — Unreal's {@code InputReleased}. */
-    default void onInputReleased(AbilityActivation run) {
-    }
+    default void onInputReleased(AbilityActivation run) {}
 
     /**
      * A custom script event called on this run by name — {@code run.callCustomScriptEvent(name, args)}, a

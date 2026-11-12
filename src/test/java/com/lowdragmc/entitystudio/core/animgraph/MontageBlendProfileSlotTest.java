@@ -1,13 +1,21 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.SlotNodeTest.attach;
+import static com.lowdragmc.entitystudio.core.animgraph.SlotNodeTest.frame;
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.GB;
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.compileOk;
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.opts;
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.resolver;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
-import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
@@ -18,18 +26,8 @@ import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
-import java.util.Map;
-
-import static com.lowdragmc.entitystudio.core.animgraph.SlotNodeTest.attach;
-import static com.lowdragmc.entitystudio.core.animgraph.SlotNodeTest.frame;
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.GB;
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.compileOk;
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.opts;
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.resolver;
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>A montage blending in under a per-bone table</b>, through the slot node (doc 24 §4.15) —
@@ -57,20 +55,22 @@ class MontageBlendProfileSlotTest {
 
     private static Skeleton rig(BlendProfile... profiles) {
         Joint[] joints = {new Joint("root", -1), new Joint("spine", 0), new Joint("arm", 1)};
-        return new Skeleton(joints, new LocalPose(3),
-                java.util.Arrays.stream(profiles).collect(
-                        java.util.stream.Collectors.toMap(BlendProfile::name, p -> p)));
+        return new Skeleton(
+                joints,
+                new LocalPose(3),
+                java.util.Arrays.stream(profiles)
+                        .collect(java.util.stream.Collectors.toMap(BlendProfile::name, p -> p)));
     }
 
     /** A clip holding both the spine and the arm at {@code x} for a second. */
     private static Clip spineAndArm(String name, float x) {
-        return new Clip(name, 1f, false, new Track[]{held("spine", x), held("arm", x)},
-                Clip.NO_NOTIFIES, null);
+        return new Clip(name, 1f, false, new Track[] {held("spine", x), held("arm", x)}, Clip.NO_NOTIFIES, null);
     }
 
     private static Track held(String joint, float x) {
-        return new Track(joint, TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{x, 0f, 0f, x, 0f, 0f});
+        return new Track(joint, TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+            x, 0f, 0f, x, 0f, 0f
+        });
     }
 
     private static Montage profiled(Clip clip, float blendIn, String profile) {
@@ -82,20 +82,33 @@ class MontageBlendProfileSlotTest {
     }
 
     private static Montage grouped(Clip clip, String group, String profile, float blendIn) {
-        return new Montage(clip.name() + "_m", group,
-                List.of(new MontageSlotTrack(SLOT,
-                        List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
-                Montage.defaultSections(), new MontageBlend(blendIn, AlphaBlendOption.LINEAR, profile),
-                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), -1f, false, "", 0, Clip.NO_NOTIFIES);
+        return new Montage(
+                clip.name() + "_m",
+                group,
+                List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
+                Montage.defaultSections(),
+                new MontageBlend(blendIn, AlphaBlendOption.LINEAR, profile),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                -1f,
+                false,
+                "",
+                0,
+                Clip.NO_NOTIFIES);
     }
 
     /** A montage that names the same table on the way in and on the way out — see the reversal test. */
     private static Montage profiledBothWays(Clip clip, float blend, String profile) {
-        return new Montage(clip.name() + "_m", Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack(SLOT,
-                        List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
-                Montage.defaultSections(), new MontageBlend(blend, AlphaBlendOption.LINEAR, profile),
-                new MontageBlend(blend, AlphaBlendOption.LINEAR, profile), -1f, false, "", 0,
+        return new Montage(
+                clip.name() + "_m",
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
+                Montage.defaultSections(),
+                new MontageBlend(blend, AlphaBlendOption.LINEAR, profile),
+                new MontageBlend(blend, AlphaBlendOption.LINEAR, profile),
+                -1f,
+                false,
+                "",
+                0,
                 Clip.NO_NOTIFIES);
     }
 
@@ -112,8 +125,8 @@ class MontageBlendProfileSlotTest {
     @Test
     void theProfiledBonesAreFurtherThroughTheBlendThanTheRest() {
         Clip swing = spineAndArm("swing", 2f);
-        Skeleton rig = rig(new BlendProfile("UpperBody", BlendProfileMode.TIME_FACTOR,
-                List.of(new BlendProfile.Entry("spine", 0.5f, false))));
+        Skeleton rig = rig(new BlendProfile(
+                "UpperBody", BlendProfileMode.TIME_FACTOR, List.of(new BlendProfile.Entry("spine", 0.5f, false))));
         AnimGraphInstance instance = instance(rig, spineAndArm("idle", 0f));
         MontagePlayer player = attach(instance, swing);
 
@@ -136,8 +149,8 @@ class MontageBlendProfileSlotTest {
     @Test
     void theSnapshotCarriesWhichEasingTheBlendUses() {
         Clip swing = spineAndArm("swing", 2f);
-        Skeleton rig = rig(new BlendProfile("UpperBody", BlendProfileMode.TIME_FACTOR,
-                List.of(new BlendProfile.Entry("spine", 0.5f, false))));
+        Skeleton rig = rig(new BlendProfile(
+                "UpperBody", BlendProfileMode.TIME_FACTOR, List.of(new BlendProfile.Entry("spine", 0.5f, false))));
         AnimGraphInstance instance = instance(rig, spineAndArm("idle", 0f));
         MontagePlayer player = attach(instance, swing);
 
@@ -164,8 +177,8 @@ class MontageBlendProfileSlotTest {
     @Test
     void aBoneDoesNotJumpWhenTheBlendReversesMidFlight() {
         Clip swing = spineAndArm("swing", 2f);
-        Skeleton rig = rig(new BlendProfile("UpperBody", BlendProfileMode.TIME_FACTOR,
-                List.of(new BlendProfile.Entry("spine", 0.4f, false))));
+        Skeleton rig = rig(new BlendProfile(
+                "UpperBody", BlendProfileMode.TIME_FACTOR, List.of(new BlendProfile.Entry("spine", 0.4f, false))));
         AnimGraphInstance instance = instance(rig, spineAndArm("idle", 0f));
         MontagePlayer player = attach(instance, swing);
         Montage montage = profiledBothWays(swing, 1f, "UpperBody");
@@ -190,8 +203,8 @@ class MontageBlendProfileSlotTest {
     void aMontagePushedOutOfItsGroupBlendsOutUnderTheNewMontagesProfile() {
         Clip first = spineAndArm("first", 2f);
         Clip second = spineAndArm("second", 5f);
-        Skeleton rig = rig(new BlendProfile("UpperBody", BlendProfileMode.TIME_FACTOR,
-                List.of(new BlendProfile.Entry("spine", 0.5f, false))));
+        Skeleton rig = rig(new BlendProfile(
+                "UpperBody", BlendProfileMode.TIME_FACTOR, List.of(new BlendProfile.Entry("spine", 0.5f, false))));
         AnimGraphInstance instance = instance(rig, spineAndArm("idle", 0f));
         MontagePlayer player = attach(instance, first, second);
 
@@ -201,7 +214,9 @@ class MontageBlendProfileSlotTest {
 
         player.play(profiled(second, 0.5f, "UpperBody"));
 
-        assertEquals("UpperBody", player.instance(pushed).activeBlendProfile(),
+        assertEquals(
+                "UpperBody",
+                player.instance(pushed).activeBlendProfile(),
                 "and blends out under the one that pushed it");
     }
 
@@ -209,8 +224,8 @@ class MontageBlendProfileSlotTest {
     @Test
     void theProfileIsGoneOnceTheBlendIsDone() {
         Clip swing = spineAndArm("swing", 2f);
-        Skeleton rig = rig(new BlendProfile("UpperBody", BlendProfileMode.TIME_FACTOR,
-                List.of(new BlendProfile.Entry("spine", 0.5f, false))));
+        Skeleton rig = rig(new BlendProfile(
+                "UpperBody", BlendProfileMode.TIME_FACTOR, List.of(new BlendProfile.Entry("spine", 0.5f, false))));
         AnimGraphInstance instance = instance(rig, spineAndArm("idle", 0f));
         MontagePlayer player = attach(instance, swing);
 
@@ -219,7 +234,9 @@ class MontageBlendProfileSlotTest {
 
         assertEquals(2f, x(instance, 1), EPS);
         assertEquals(2f, x(instance, 2), EPS);
-        assertEquals("", player.instances().get(0).activeBlendProfile(),
+        assertEquals(
+                "",
+                player.instances().get(0).activeBlendProfile(),
                 "and the instance has dropped it, so nothing pays for it any more");
     }
 
@@ -227,8 +244,8 @@ class MontageBlendProfileSlotTest {
     @Test
     void aWeightFactorScalesHowFarTheBoneComesRatherThanWhen() {
         Clip swing = spineAndArm("swing", 2f);
-        Skeleton rig = rig(new BlendProfile("Harder", BlendProfileMode.WEIGHT_FACTOR,
-                List.of(new BlendProfile.Entry("spine", 2f, false))));
+        Skeleton rig = rig(new BlendProfile(
+                "Harder", BlendProfileMode.WEIGHT_FACTOR, List.of(new BlendProfile.Entry("spine", 2f, false))));
         AnimGraphInstance instance = instance(rig, spineAndArm("idle", 0f));
         MontagePlayer player = attach(instance, swing);
 
@@ -269,8 +286,8 @@ class MontageBlendProfileSlotTest {
     void aPlainMontageIsNormalisedAgainstAProfiledOneBoneByBone() {
         Clip near = spineAndArm("near", 2f);
         Clip far = spineAndArm("far", 10f);
-        Skeleton rig = rig(new BlendProfile("UpperBody", BlendProfileMode.TIME_FACTOR,
-                List.of(new BlendProfile.Entry("spine", 0.5f, false))));
+        Skeleton rig = rig(new BlendProfile(
+                "UpperBody", BlendProfileMode.TIME_FACTOR, List.of(new BlendProfile.Entry("spine", 0.5f, false))));
         AnimGraphInstance instance = instance(rig, spineAndArm("idle", 0f));
         MontagePlayer player = attach(instance, near, far);
 

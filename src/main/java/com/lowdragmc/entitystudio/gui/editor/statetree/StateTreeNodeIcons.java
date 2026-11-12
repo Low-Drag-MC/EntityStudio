@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyFunctionBase;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.TextTexture;
-
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -23,8 +22,7 @@ public final class StateTreeNodeIcons {
             StateTreeNodeBase.ICON_TAG, "#",
             StateTreePropertyFunctionBase.ICON_FUNCTION, "ƒ"));
 
-    private StateTreeNodeIcons() {
-    }
+    private StateTreeNodeIcons() {}
 
     /** Draws icon {@code name} as {@code glyph}. */
     public static void register(String name, String glyph) {

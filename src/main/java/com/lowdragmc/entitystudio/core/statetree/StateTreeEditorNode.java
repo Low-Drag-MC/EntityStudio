@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ExpressionOperand;
-import org.jetbrains.annotations.Nullable;
-
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A node as the editor keeps it</b> — Unreal's {@code FStateTreeEditorNode} ({@code StateTreeEditorNode.h}): the node
@@ -22,9 +21,12 @@ public final class StateTreeEditorNode<T extends StateTreeNodeBase> {
 
     /** What bindings to its instance data name — given anew to a copy (a paste, a duplicate), as Unreal's {@code ID}. */
     public UUID id;
+
     private final T node;
+
     @Nullable
     private Object instanceData;
+
     @Nullable
     private Object executionRuntimeData;
     /** Conditions and considerations: how deep in the expression's parentheses (0–4). */

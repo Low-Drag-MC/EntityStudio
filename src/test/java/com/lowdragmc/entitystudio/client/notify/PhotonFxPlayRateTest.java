@@ -1,8 +1,10 @@
 package com.lowdragmc.entitystudio.client.notify;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Track;
-import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
@@ -15,13 +17,10 @@ import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.core.notify.NotifyRef;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * <b>How fast a Photon FX notify plays its FX</b> — the notify's own Play Rate, and Unreal's
@@ -46,23 +45,30 @@ class PhotonFxPlayRateTest {
         env.setClientSide(true);
         NotifyEvent event = NotifyEvent.instant(1, 0.5f, 0, new PlayPhotonFxNotify("photon:test"));
         NotifyRef ref = new NotifyRef(event, "montage", "montage", 1f, 0.5f, false, instanceId);
-        return new NotifyContext(new NotifyFire(ref, NotifyPhase.POINT, 0f, 0f, false, 1),
-                new Object(), null, montages, env);
+        return new NotifyContext(
+                new NotifyFire(ref, NotifyPhase.POINT, 0f, 0f, false, 1), new Object(), null, montages, env);
     }
 
     /** A player with one montage playing at {@code rate}, and the id it is playing under. */
-    private record Playing(MontagePlayer player, int instanceId) {
-    }
+    private record Playing(MontagePlayer player, int instanceId) {}
 
     private static Playing playing(float rate) {
         // one 1 s clip on the default slot, instant blends — the fixtures are built here rather than
         // borrowed from MontagePlayerTest, which is package-private and should stay that way
         Clip clip = new Clip("swing", 1f, false, new Track[0], Clip.NO_NOTIFIES, null);
         MontageBlend instant = new MontageBlend(0f, AlphaBlendOption.LINEAR, "");
-        Montage montage = new Montage("swing_m", Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack("DefaultSlot",
-                        List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
-                List.of(), instant, instant, Montage.BLEND_OUT_TRIGGER_DEFAULT, true, "", 0,
+        Montage montage = new Montage(
+                "swing_m",
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(
+                        "DefaultSlot", List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
+                List.of(),
+                instant,
+                instant,
+                Montage.BLEND_OUT_TRIGGER_DEFAULT,
+                true,
+                "",
+                0,
                 Clip.NO_NOTIFIES);
         MontagePlayer player = new MontagePlayer(name -> clip.name().equals(name) ? clip : null);
         int id = player.play(montage, rate, 0f, true);
@@ -109,9 +115,15 @@ class PhotonFxPlayRateTest {
         notify.setPlayRate(0.75f);
         notify.setFollowAnimationRate(true);
         Playing playing = playing(2f);
-        assertEquals(0.75f, PhotonFxNotifies.rateFor(delivery(playing.player(), 0), notify), 1e-6f,
+        assertEquals(
+                0.75f,
+                PhotonFxNotifies.rateFor(delivery(playing.player(), 0), notify),
+                1e-6f,
                 "id 0 is a clip, not this montage");
-        assertEquals(0.75f, PhotonFxNotifies.rateFor(delivery(null, playing.instanceId()), notify), 1e-6f,
+        assertEquals(
+                0.75f,
+                PhotonFxNotifies.rateFor(delivery(null, playing.instanceId()), notify),
+                1e-6f,
                 "and no player at all is the same answer");
     }
 
@@ -121,8 +133,7 @@ class PhotonFxPlayRateTest {
         Playing playing = playing(3f);
         TimedPhotonFxNotify notify = new TimedPhotonFxNotify("photon:test");
         notify.setFollowAnimationRate(true);
-        assertEquals(1f, PhotonFxNotifies.rateFor(
-                delivery(playing.player(), playing.instanceId() + 7), notify), 1e-6f);
+        assertEquals(1f, PhotonFxNotifies.rateFor(delivery(playing.player(), playing.instanceId() + 7), notify), 1e-6f);
     }
 
     /** ⚠️ A montage played backwards is still an FX playing forwards — Unreal takes the absolute too. */
@@ -131,8 +142,7 @@ class PhotonFxPlayRateTest {
         Playing playing = playing(-2f);
         TimedPhotonFxNotify notify = new TimedPhotonFxNotify("photon:test");
         notify.setFollowAnimationRate(true);
-        assertEquals(2f, PhotonFxNotifies.rateFor(
-                delivery(playing.player(), playing.instanceId()), notify), 1e-6f);
+        assertEquals(2f, PhotonFxNotifies.rateFor(delivery(playing.player(), playing.instanceId()), notify), 1e-6f);
     }
 
     /**
@@ -171,11 +181,14 @@ class PhotonFxPlayRateTest {
         TimedPhotonFxNotify notify = new TimedPhotonFxNotify("photon:test");
         notify.setPlayRate(2f);
         var tag = notify.save();
-        tag.putFloat("playRate", -2f);   // what the setter would have refused
+        tag.putFloat("playRate", -2f); // what the setter would have refused
         TimedPhotonFxNotify loaded = new TimedPhotonFxNotify();
         loaded.load(tag);
         assertEquals(-2f, loaded.playRate(), 1e-6f, "the file's value is what it is");
-        assertEquals(0f, PhotonFxNotifies.rateFor(delivery(null, 0), loaded), 1e-6f,
+        assertEquals(
+                0f,
+                PhotonFxNotifies.rateFor(delivery(null, 0), loaded),
+                1e-6f,
                 "and the rate anything is played at is never negative");
     }
 

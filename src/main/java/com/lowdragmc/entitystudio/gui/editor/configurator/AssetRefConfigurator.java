@@ -27,11 +27,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.styletemplate.Sprites;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphResourceProviderContainer;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-
 import java.io.File;
 import java.nio.file.Path;
 import java.util.List;
@@ -39,6 +34,10 @@ import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
 /**
  * A configurator for references to library assets (mesh, material, graph, …): shows the
@@ -62,9 +61,13 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
     @Nullable
     private String locatedFor;
 
-    public AssetRefConfigurator(String name, Supplier<String> supplier, Consumer<String> onUpdate,
-                                Resource<T> assetResource, Class<T> assetClass,
-                                Function<String, IGuiTexture> previewOf) {
+    public AssetRefConfigurator(
+            String name,
+            Supplier<String> supplier,
+            Consumer<String> onUpdate,
+            Resource<T> assetResource,
+            Class<T> assetClass,
+            Function<String, IGuiTexture> previewOf) {
         // polled: a node's option draws this row twice, on the node and in the Inspector, and a pick
         // in one has to show in the other
         super(name, supplier, value -> onUpdate.accept(value == null ? "" : value), "", true);
@@ -85,21 +88,23 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
         });
         var preview = new UIElement();
         preview.layout(layout -> {
-            layout.setPipelineState(StyleOrigin.DEFAULT);
-            layout.flex(1);
-            layout.height(14);
-            layout.paddingAll(2);
-            layout.flexDirection(FlexDirection.ROW);
-            layout.gapAll(2);
-            layout.setPipelineState(StyleOrigin.INLINE);
-        }).style(style -> {
-            style.setPipelineState(StyleOrigin.DEFAULT);
-            style.backgroundTexture(Sprites.RECT_RD_SOLID);
-            style.setPipelineState(StyleOrigin.IMPORTANT);
-            style.overlayTexture(DynamicTexture.of(() -> preview.isSelfOrChildHover()
-                    ? Sprites.RECT_RD_T_SOLID : IGuiTexture.EMPTY));
-            style.setPipelineState(StyleOrigin.INLINE);
-        }).addClass("configurator_preview_bg");
+                    layout.setPipelineState(StyleOrigin.DEFAULT);
+                    layout.flex(1);
+                    layout.height(14);
+                    layout.paddingAll(2);
+                    layout.flexDirection(FlexDirection.ROW);
+                    layout.gapAll(2);
+                    layout.setPipelineState(StyleOrigin.INLINE);
+                })
+                .style(style -> {
+                    style.setPipelineState(StyleOrigin.DEFAULT);
+                    style.backgroundTexture(Sprites.RECT_RD_SOLID);
+                    style.setPipelineState(StyleOrigin.IMPORTANT);
+                    style.overlayTexture(DynamicTexture.of(
+                            () -> preview.isSelfOrChildHover() ? Sprites.RECT_RD_T_SOLID : IGuiTexture.EMPTY));
+                    style.setPipelineState(StyleOrigin.INLINE);
+                })
+                .addClass("configurator_preview_bg");
 
         Label label = new Label();
         label.bindDataSource(SupplierDataSource.of(() -> shown(getValue())));
@@ -124,12 +129,14 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
             layout.setPipelineState(StyleOrigin.INLINE);
         });
         preview.addChild(label);
-        preview.addChild(new UIElement().layout(layout -> {
-            layout.setPipelineState(StyleOrigin.DEFAULT);
-            layout.heightPercent(100);
-            layout.setAspectRatio(1f);
-            layout.setPipelineState(StyleOrigin.INLINE);
-        }).style(style -> style.backgroundTexture(DynamicTexture.of(() -> previewOf.apply(getValue())))));
+        preview.addChild(new UIElement()
+                .layout(layout -> {
+                    layout.setPipelineState(StyleOrigin.DEFAULT);
+                    layout.heightPercent(100);
+                    layout.setAspectRatio(1f);
+                    layout.setPipelineState(StyleOrigin.INLINE);
+                })
+                .style(style -> style.backgroundTexture(DynamicTexture.of(() -> previewOf.apply(getValue())))));
         // the left button only: the right one is the row's menu (copy, paste, none)
         preview.addEventListener(UIEvents.MOUSE_DOWN, event -> {
             // ⚠️ not in a read-only panel (an inactive one, as the debugger's Details are), nor a read-only row
@@ -227,7 +234,12 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
         }
         // normalized only to ask whether it is inside: the browser compares by path, and the file as the reference
         // resolves is spelled from the game directory, as its root is
-        Path root = editor.resourceView.getAssetBrowser().getRoot().toPath().toAbsolutePath().normalize();
+        Path root = editor.resourceView
+                .getAssetBrowser()
+                .getRoot()
+                .toPath()
+                .toAbsolutePath()
+                .normalize();
         return path.file.toPath().toAbsolutePath().normalize().startsWith(root) ? path.file : null;
     }
 
@@ -295,15 +307,18 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
 
     private void showLibraryDialog(UIEvent event) {
         String previous = getValue();
-        Dialog dialog = assetResource.getResourceInstance().createSelectorDialog(event.x, event.y,
-                selectedValue -> {
-                    String ref = refOf(selectedValue);
-                    if (ref != null) {
-                        updateValueActively(ref);
-                    }
-                },
-                () -> updateValueActively(previous)
-        );
+        Dialog dialog = assetResource
+                .getResourceInstance()
+                .createSelectorDialog(
+                        event.x,
+                        event.y,
+                        selectedValue -> {
+                            String ref = refOf(selectedValue);
+                            if (ref != null) {
+                                updateValueActively(ref);
+                            }
+                        },
+                        () -> updateValueActively(previous));
         // Unity's object picker opens on None; here it is a button before Confirm and Cancel
         Button none = new Button();
         none.setText("es.asset_ref.none");
@@ -343,8 +358,8 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
      * {@code UIRefConfigurator}. A registered id has no file and no library value to map back to a
      * path, so it is a second source of choices for the field rather than a library entry.
      */
-    protected final void showLibraryOrBuiltIns(UIEvent event, List<ResourceLocation> builtIns,
-                                               IGuiTexture icon, Component browse, Component builtIn) {
+    protected final void showLibraryOrBuiltIns(
+            UIEvent event, List<ResourceLocation> builtIns, IGuiTexture icon, Component browse, Component builtIn) {
         if (builtIns.isEmpty()) {
             showLibraryDialog(event);
             return;
@@ -405,8 +420,8 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
         ResourceInstance<T> instance = assetResource.getResourceInstance();
         var path = instance.findResourcePath(assetValue);
         if (path == null) {
-            EntityStudio.LOGGER.warn("Asset value has no library entry in '{}' — reference left as it was",
-                    assetResource.getName());
+            EntityStudio.LOGGER.warn(
+                    "Asset value has no library entry in '{}' — reference left as it was", assetResource.getName());
             return null;
         }
         return path.getPathWithType();

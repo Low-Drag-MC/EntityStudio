@@ -1,18 +1,17 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
-import net.minecraft.nbt.CompoundTag;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Which components tick, in what order, how often, and with how much time.</b>
@@ -74,8 +73,7 @@ class ComponentTickTest {
         }
 
         @Override
-        public void deserialize(CompoundTag tag) {
-        }
+        public void deserialize(CompoundTag tag) {}
     }
 
     /**
@@ -286,10 +284,10 @@ class ComponentTickTest {
      */
     @Test
     void tickOrderBeatsDocumentOrderAndSpansTrees() {
-        ESComponents.register(ESComponentType.of("es_test_ordered_anim", Ticker::new)
-                .tickOrder(ESComponentType.TickOrder.ANIMATION));
-        ESComponents.register(ESComponentType.of("es_test_ordered_move", Ticker::new)
-                .tickOrder(ESComponentType.TickOrder.MOVEMENT));
+        ESComponents.register(
+                ESComponentType.of("es_test_ordered_anim", Ticker::new).tickOrder(ESComponentType.TickOrder.ANIMATION));
+        ESComponents.register(
+                ESComponentType.of("es_test_ordered_move", Ticker::new).tickOrder(ESComponentType.TickOrder.MOVEMENT));
         List<String> order = new ArrayList<>();
 
         ESObject wings = new ESObject("wings");
@@ -303,13 +301,15 @@ class ComponentTickTest {
         adopt(boss);
         ESUpdateList list = new ESUpdateList(ESUpdateList.Phase.TICK);
         list.begin(1);
-        list.add(wings);   // the wings' tree is added FIRST
+        list.add(wings); // the wings' tree is added FIRST
         list.add(boss);
         list.end();
 
         list.runTick();
 
-        assertEquals(List.of("es_test_ordered_move", "es_test_ordered_anim"), order,
+        assertEquals(
+                List.of("es_test_ordered_move", "es_test_ordered_anim"),
+                order,
                 "the mover runs first although its tree was added second");
     }
 
@@ -345,7 +345,10 @@ class ComponentTickTest {
 
         assertEquals(3, ticker.count(), "twelve ticks at one in four");
         for (float dt : ticker.ticks) {
-            assertEquals(4 * ESUpdateList.TICK_SECONDS, dt, 1e-6f,
+            assertEquals(
+                    4 * ESUpdateList.TICK_SECONDS,
+                    dt,
+                    1e-6f,
                     "four ticks' worth of time, or it would integrate a quarter of the motion");
         }
     }
@@ -544,8 +547,8 @@ class ComponentTickTest {
         list.end();
 
         assertEquals(1, list.size());
-        assertThrows(IndexOutOfBoundsException.class, () -> list.get(1),
-                "and the slot it used to be in is not readable");
+        assertThrows(
+                IndexOutOfBoundsException.class, () -> list.get(1), "and the slot it used to be in is not readable");
     }
 
     // ---- the count the profiler reports ----

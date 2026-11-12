@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.physics.AngularDriveMode;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
@@ -10,20 +15,14 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.physics.PhysicsType;
 import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.core.physics.SwingShape;
+import java.io.File;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.io.File;
-import java.util.Set;
-import java.util.stream.Collectors;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A ragdoll exported from Blender 5.2 by the {@code KHR_physics_rigid_bodies} add-on (0.6.1; the scene is
@@ -46,7 +45,9 @@ class KhrPhysicsBlenderTest {
     }
 
     private static ImportResult imported(ImportSettings settings) throws Exception {
-        File file = new File(KhrPhysicsBlenderTest.class.getResource("/importer/khr_ragdoll.gltf").toURI());
+        File file = new File(KhrPhysicsBlenderTest.class
+                .getResource("/importer/khr_ragdoll.gltf")
+                .toURI());
         ImportResult imported = ImportPhysics.withPhysics(new GltfImporter().importModel(file, settings), settings);
         assertTrue(imported.success(), "issues: " + imported.issues());
         assertNotNull(imported.physics(), "issues: " + imported.issues());
@@ -56,9 +57,11 @@ class KhrPhysicsBlenderTest {
     @Test
     void itsBodiesAreTheFilesNotFitted() {
         assertTrue(result.issues().stream().anyMatch(issue -> issue.code().equals("physics_from_file")));
-        assertTrue(result.issues().stream().noneMatch(issue -> issue.code().equals("physics_joint_approximated")),
+        assertTrue(
+                result.issues().stream().noneMatch(issue -> issue.code().equals("physics_joint_approximated")),
                 "every joint Blender writes is held exactly: " + result.issues());
-        assertEquals(Set.of("RB_Hips", "RB_Spine", "RB_Arm_L", "RB_Head", "RB_Tail"),
+        assertEquals(
+                Set.of("RB_Hips", "RB_Spine", "RB_Arm_L", "RB_Head", "RB_Tail"),
                 asset.bodies.stream().map(body -> body.bone).collect(Collectors.toSet()));
         assertEquals(4, asset.constraints.size());
         for (PhysicsBody body : asset.bodies) {
@@ -67,7 +70,8 @@ class KhrPhysicsBlenderTest {
         }
         assertEquals(10, asset.body("RB_Hips").massKg, EPS);
         assertEquals(0.5f, asset.body("RB_Tail").gravityScale, EPS);
-        assertTrue(result.skeleton().indexOf("Spine") > result.skeleton().indexOf("RB_Spine"),
+        assertTrue(
+                result.skeleton().indexOf("Spine") > result.skeleton().indexOf("RB_Spine"),
                 "the bone hangs under its body's node");
     }
 
@@ -100,11 +104,14 @@ class KhrPhysicsBlenderTest {
     void theDefaultBakeTurnsAndScalesItWhole() throws Exception {
         ImportResult baked = imported(ImportSettings.DEFAULT.withPhysicsAssetCreated(true));
         framesMeet(baked);
-        float scale = baked.physics().body("RB_Head").shapes.getFirst().radius / asset.body("RB_Head").shapes.getFirst().radius;
+        float scale = baked.physics().body("RB_Head").shapes.getFirst().radius
+                / asset.body("RB_Head").shapes.getFirst().radius;
         assertTrue(Math.abs(scale - 1) > 0.01f, "brought to its height: " + scale);
         assertEquals(0.12f * scale, baked.physics().body("RB_Spine").shapes.getFirst().radius, EPS);
-        assertEquals(asset.constraintBetween("RB_Arm_L", "RB_Spine").profile.lowerTwistLimit,
-                baked.physics().constraintBetween("RB_Arm_L", "RB_Spine").profile.lowerTwistLimit, 0.01f);
+        assertEquals(
+                asset.constraintBetween("RB_Arm_L", "RB_Spine").profile.lowerTwistLimit,
+                baked.physics().constraintBetween("RB_Arm_L", "RB_Spine").profile.lowerTwistLimit,
+                0.01f);
     }
 
     private static void framesMeet(ImportResult result) {
@@ -113,15 +120,19 @@ class KhrPhysicsBlenderTest {
             Vector3f parentAt = parent.transformPosition(new Vector3f(constraint.parentPosition));
             Vector3f childAt = child.transformPosition(new Vector3f(constraint.childPosition));
             assertTrue(parentAt.equals(childAt, EPS), constraint.childBone + ": " + parentAt + " vs " + childAt);
-            Quaternionf parentTurn = parent.getUnnormalizedRotation(new Quaternionf()).mul(constraint.parentRotation);
-            Quaternionf childTurn = child.getUnnormalizedRotation(new Quaternionf()).mul(constraint.childRotation);
-            assertTrue(Math.abs(parentTurn.dot(childTurn)) > 1 - EPS, constraint.childBone + ": " + parentTurn + " vs "
-                    + childTurn);
+            Quaternionf parentTurn =
+                    parent.getUnnormalizedRotation(new Quaternionf()).mul(constraint.parentRotation);
+            Quaternionf childTurn =
+                    child.getUnnormalizedRotation(new Quaternionf()).mul(constraint.childRotation);
+            assertTrue(
+                    Math.abs(parentTurn.dot(childTurn)) > 1 - EPS,
+                    constraint.childBone + ": " + parentTurn + " vs " + childTurn);
         }
     }
 
     private static Matrix4f bone(ImportResult result, String name) {
-        return result.skeleton().bindComponentTransform(result.skeleton().indexOf(name), new Matrix4f(), new Matrix4f());
+        return result.skeleton()
+                .bindComponentTransform(result.skeleton().indexOf(name), new Matrix4f(), new Matrix4f());
     }
 
     @Test
@@ -160,7 +171,8 @@ class KhrPhysicsBlenderTest {
         assertEquals(-90, p.lowerTwistLimit, 0.01f);
         assertEquals(10, p.upperTwistLimit, 0.01f);
         // the hinge empty's Z, turned to Blender's -Y: glTF's +Z
-        assertTrue(new Vector3f(0, 0, 1).equals(hinge.parentRotation.transform(new Vector3f(1, 0, 0)), EPS),
+        assertTrue(
+                new Vector3f(0, 0, 1).equals(hinge.parentRotation.transform(new Vector3f(1, 0, 0)), EPS),
                 "" + hinge.parentRotation.transform(new Vector3f(1, 0, 0)));
         Vector3f parentAnchor = new Vector3f(hinge.parentPosition), childAnchor = new Vector3f(hinge.childPosition);
         assertTrue(parentAnchor.length() > 0.1f && childAnchor.length() > 0.1f, "pivots off both bodies' centres");

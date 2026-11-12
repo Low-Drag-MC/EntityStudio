@@ -1,14 +1,21 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
-import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -16,13 +23,6 @@ import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
-import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>What switching a component off does to a real body in a real world.</b>
@@ -43,8 +43,7 @@ import java.util.List;
 @GameTestHolder(EntityStudio.MODID)
 public final class ComponentSwitchGameTest {
 
-    private ComponentSwitchGameTest() {
-    }
+    private ComponentSwitchGameTest() {}
 
     /**
      * <b>A switched-off mover hands the body back to vanilla.</b>
@@ -65,8 +64,7 @@ public final class ComponentSwitchGameTest {
         mover.setEnabled(false);
 
         assertTrue(helper, "and now nothing of ours is", !DrivenEntities.isDriven(pig));
-        assertTrue(helper, "which is what every suppression asks",
-                ESEntityRuntime.drivingMover(pig) == null);
+        assertTrue(helper, "which is what every suppression asks", ESEntityRuntime.drivingMover(pig) == null);
         helper.succeed();
     }
 
@@ -98,8 +96,12 @@ public final class ComponentSwitchGameTest {
         double plainMoved = plain.getZ() - plainZ;
         double offMoved = switchedOff.getZ() - offZ;
         assertTrue(helper, "the control moved at all (" + plainMoved + ")", plainMoved > 0.5);
-        assertEq(helper, "and the one whose mover is off moved exactly as far",
-                (float) plainMoved, (float) offMoved, 1e-4f);
+        assertEq(
+                helper,
+                "and the one whose mover is off moved exactly as far",
+                (float) plainMoved,
+                (float) offMoved,
+                1e-4f);
         helper.succeed();
     }
 
@@ -123,16 +125,15 @@ public final class ComponentSwitchGameTest {
         mover.setEnabled(true);
 
         assertTrue(helper, "and took it back", DrivenEntities.isDriven(pig));
-        assertTrue(helper, "the same mover, not a rebuilt one",
-                ESEntityRuntime.drivingMover(pig) == mover);
+        assertTrue(helper, "the same mover, not a rebuilt one", ESEntityRuntime.drivingMover(pig) == mover);
         // and it drives: a mover that is named but does not move is the failure one step later
         MoverPrefabs.walk(pig, 4f);
         double start = pig.getZ();
         for (int i = 0; i < 10; i++) {
             ESGameTestHelpers.tick(pig);
         }
-        assertTrue(helper, "it moves the body again (" + (pig.getZ() - start) + ")",
-                Math.abs(pig.getZ() - start) > 0.5);
+        assertTrue(
+                helper, "it moves the body again (" + (pig.getZ() - start) + ")", Math.abs(pig.getZ() - start) > 0.5);
         helper.succeed();
     }
 
@@ -181,7 +182,9 @@ public final class ComponentSwitchGameTest {
 
         first.setEnabled(false);
 
-        assertTrue(helper, "and with it off, the second one drives — not nothing",
+        assertTrue(
+                helper,
+                "and with it off, the second one drives — not nothing",
                 ESEntityRuntime.drivingMover(pig) == second);
         assertTrue(helper, "so the body is still ours", DrivenEntities.isDriven(pig));
         helper.succeed();
@@ -217,8 +220,8 @@ public final class ComponentSwitchGameTest {
         // by EntityLeaveLevelEvent, synchronously — see EntityLifecycleGameTest.
         pig.discard();
 
-        assertEq(helper, "stopped, then ended — in that order", "[enable, disable, destroy]",
-                epitaph.events.toString());
+        assertEq(
+                helper, "stopped, then ended — in that order", "[enable, disable, destroy]", epitaph.events.toString());
         assertTrue(helper, "and the tree is gone", ESEntityRuntime.of(pig) == null);
         helper.succeed();
     }
@@ -256,13 +259,10 @@ public final class ComponentSwitchGameTest {
         IESEntity.of(pig).removeESMount(MoverPrefabs.MOUNT);
         ESLevelRuntime.tick(pig);
 
-        assertEq(helper, "the tree it was on was ended", "[enable, disable, destroy]",
-                epitaph.events.toString());
-        assertEq(helper, "and the one still mounted was not touched", "[enable]",
-                survivor.events.toString());
+        assertEq(helper, "the tree it was on was ended", "[enable, disable, destroy]", epitaph.events.toString());
+        assertEq(helper, "and the one still mounted was not touched", "[enable]", survivor.events.toString());
         assertTrue(helper, "which is still there", ESEntityRuntime.instance(pig, "wings") != null);
-        assertTrue(helper, "while the removed one is not",
-                ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT) == null);
+        assertTrue(helper, "while the removed one is not", ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT) == null);
         helper.succeed();
     }
 

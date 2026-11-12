@@ -4,13 +4,12 @@ import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.body.StanceShape;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.client.utils.RenderBufferUtils;
+import java.util.ArrayList;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * {@link BodyShapeComponent}'s box and eye height in F3+B's colours, at the tree's origin (where the entity stands),

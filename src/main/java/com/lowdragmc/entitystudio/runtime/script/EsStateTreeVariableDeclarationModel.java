@@ -8,7 +8,6 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImp
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
-
 import java.util.List;
 import java.util.Locale;
 
@@ -30,7 +29,8 @@ public class EsStateTreeVariableDeclarationModel extends VariableDeclarationMode
     /** What {@code declaration} is to the tree: a Parameter for one that cannot say. */
     public static StateTreeProperty.Usage usageOf(VariableDeclarationModelBase declaration) {
         return declaration instanceof EsStateTreeVariableDeclarationModel model && model.stateTreeUsage != null
-                ? model.stateTreeUsage : StateTreeProperty.Usage.PARAMETER;
+                ? model.stateTreeUsage
+                : StateTreeProperty.Usage.PARAMETER;
     }
 
     /** @return false when the declaration cannot carry it */
@@ -49,22 +49,32 @@ public class EsStateTreeVariableDeclarationModel extends VariableDeclarationMode
      */
     public static List<StateTreeProperty.Usage> usagesFor(StateTreeNodeTypes.Kind kind) {
         return kind == StateTreeNodeTypes.Kind.TASK || kind == StateTreeNodeTypes.Kind.EVALUATOR
-                ? List.of(StateTreeProperty.Usage.INPUT, StateTreeProperty.Usage.PARAMETER, StateTreeProperty.Usage.OUTPUT,
-                StateTreeProperty.Usage.CONTEXT)
-                : List.of(StateTreeProperty.Usage.INPUT, StateTreeProperty.Usage.PARAMETER, StateTreeProperty.Usage.CONTEXT);
+                ? List.of(
+                        StateTreeProperty.Usage.INPUT,
+                        StateTreeProperty.Usage.PARAMETER,
+                        StateTreeProperty.Usage.OUTPUT,
+                        StateTreeProperty.Usage.CONTEXT)
+                : List.of(
+                        StateTreeProperty.Usage.INPUT,
+                        StateTreeProperty.Usage.PARAMETER,
+                        StateTreeProperty.Usage.CONTEXT);
     }
 
     /** The Default Value rows, and under them what the variable is to the tree — the row Unreal's Category is. */
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
         super.buildConfigurator(father);
-        if (!(getGraphModel() instanceof CustomGraphModelImpl model && model.getGraph() instanceof EsStateTreeNodeGraph graph)) {
+        if (!(getGraphModel() instanceof CustomGraphModelImpl model
+                && model.getGraph() instanceof EsStateTreeNodeGraph graph)) {
             return;
         }
         SelectorConfigurator<StateTreeProperty.Usage> usage = new SelectorConfigurator<>(
-                "es.state_tree_node.variable.usage", () -> usageOf(this),
+                "es.state_tree_node.variable.usage",
+                () -> usageOf(this),
                 value -> setUsage(this, value == null ? StateTreeProperty.Usage.PARAMETER : value),
-                StateTreeProperty.Usage.PARAMETER, true, usagesFor(graph.kind()),
+                StateTreeProperty.Usage.PARAMETER,
+                true,
+                usagesFor(graph.kind()),
                 value -> "es.state_tree_node.usage." + value.name().toLowerCase(Locale.ROOT));
         usage.setTips("es.state_tree_node.variable.usage.tips");
         usage.setId("es_st_node_variable_usage");

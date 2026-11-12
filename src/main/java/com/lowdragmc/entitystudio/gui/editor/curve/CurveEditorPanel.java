@@ -21,17 +21,16 @@ import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
-import net.minecraft.client.Minecraft;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-import org.lwjgl.glfw.GLFW;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
 import java.util.function.Supplier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * <b>The curve asset editor's widgets</b> — Unreal's {@code SCurveEditorPanel} as the curve asset tab builds it for one
@@ -49,9 +48,20 @@ public class CurveEditorPanel extends UIElement {
 
     /** Unreal's time-snap presets ({@code SCurveEditorPanel.cpp:1566-1576}): the rate and its label. */
     private static final double[] SNAP_RATES = {12, 15, 24, 25, 30, 48, 50, 60, 100, 120, 240};
-    private static final String[] SNAP_RATE_LABELS = {"82ms (1/12s)", "66ms (1/15s)", "42ms (1/24s)", "40ms (1/25s)",
-            "33ms (1/30s)", "21ms (1/48s)", "20ms (1/50s)", "16ms (1/60s)", "10ms (1/100s)", "8ms (1/120s)",
-            "4ms (1/240s)"};
+
+    private static final String[] SNAP_RATE_LABELS = {
+        "82ms (1/12s)",
+        "66ms (1/15s)",
+        "42ms (1/24s)",
+        "40ms (1/25s)",
+        "33ms (1/30s)",
+        "21ms (1/48s)",
+        "20ms (1/50s)",
+        "16ms (1/60s)",
+        "10ms (1/100s)",
+        "8ms (1/120s)",
+        "4ms (1/240s)"
+    };
     /** Unreal's grid spacings ({@code SCurveEditorPanel.cpp:1593-1617}); then Automatic. */
     private static final double[] GRID_SPACINGS = {0.1, 0.5, 1, 2, 5, 10, 50, 100};
 
@@ -61,11 +71,14 @@ public class CurveEditorPanel extends UIElement {
     public final TextField valueField = new TextField();
     /** What each key field was last given to show. */
     private String shownTime = "";
+
     private String shownValue = "";
     /** A time or a value being typed, its change open until the typing ends, and where its keys were when it began. */
     private boolean typing;
+
     private final List<RichCurveKey> typingKeys = new ArrayList<>();
     private final List<float[]> typingFrom = new ArrayList<>();
+
     @Nullable
     private CurveEditorFilterDialog filterDialog;
 
@@ -103,7 +116,8 @@ public class CurveEditorPanel extends UIElement {
         view.zoomToFit(editor.selection.isEmpty() ? null : editor.selectedKeys());
     }
 
-    // ------------------------------------------------------------------------------------------------------------ clipboard
+    // ------------------------------------------------------------------------------------------------------------
+    // clipboard
 
     /** "Copy" (Ctrl+C): the selected keys — or, none selected, the whole curve — onto the clipboard. */
     public void copyKeys() {
@@ -129,7 +143,8 @@ public class CurveEditorPanel extends UIElement {
         }
     }
 
-    // ------------------------------------------------------------------------------------------------------------ filters
+    // ------------------------------------------------------------------------------------------------------------
+    // filters
 
     /** "Filter..." — Unreal's filter window, one at a time, Bake chosen. */
     public void openFilterDialog() {
@@ -152,11 +167,13 @@ public class CurveEditorPanel extends UIElement {
         }
     }
 
-    // ------------------------------------------------------------------------------------------------------------ keyboard
+    // ------------------------------------------------------------------------------------------------------------
+    // keyboard
 
     /** The panel's keys — Unreal's command bindings ({@code CurveEditorCommands.cpp}, {@code SCurveEditorPanel.cpp:349-493}). */
     private void onKeyDown(UIEvent event) {
-        if (event.target instanceof TextField || (event.target != null && event.target.getParent() instanceof TextField)) {
+        if (event.target instanceof TextField
+                || (event.target != null && event.target.getParent() instanceof TextField)) {
             return;
         }
         boolean control = (event.modifiers & GLFW.GLFW_MOD_CONTROL) != 0;
@@ -217,7 +234,8 @@ public class CurveEditorPanel extends UIElement {
         }
     }
 
-    // ------------------------------------------------------------------------------------------------------------ toolbar
+    // ------------------------------------------------------------------------------------------------------------
+    // toolbar
 
     /** Unreal's toolbar ({@code SCurveEditorPanel.cpp:1387-1556}), left to right; it wraps when the tab is narrow. */
     private UIElement buildToolbar() {
@@ -231,19 +249,34 @@ public class CurveEditorPanel extends UIElement {
             layout.gapAll(2);
             layout.paddingAll(2);
         });
-        bar.addChild(menuButton("es_curve_view_menu", () -> Component.translatable("es.curve_editor.view"),
-                "es.curve_editor.view.tips", this::viewMenu));
+        bar.addChild(menuButton(
+                "es_curve_view_menu",
+                () -> Component.translatable("es.curve_editor.view"),
+                "es.curve_editor.view.tips",
+                this::viewMenu));
         bar.addChild(keyField(timeField, "es_curve_key_time", "es.curve_editor.time.tips", true));
         bar.addChild(keyField(valueField, "es_curve_key_value", "es.curve_editor.value.tips", false));
-        bar.addChild(menuButton("es_curve_axis_snap", () -> Component.translatable(axisSnapNameKey(
-                CurveEditorSettings.axisSnap())), "es.curve_editor.axis_snapping.tips", this::axisSnapMenu));
-        bar.addChild(toggle("es_curve_time_snap", "es.curve_editor.input_snapping.tips", editor::timeSnap,
-                editor::setTimeSnap));
-        bar.addChild(menuButton("es_curve_time_snap_rate", this::timeSnapRateText, "es.curve_editor.time_snapping.tips",
+        bar.addChild(menuButton(
+                "es_curve_axis_snap",
+                () -> Component.translatable(axisSnapNameKey(CurveEditorSettings.axisSnap())),
+                "es.curve_editor.axis_snapping.tips",
+                this::axisSnapMenu));
+        bar.addChild(toggle(
+                "es_curve_time_snap", "es.curve_editor.input_snapping.tips", editor::timeSnap, editor::setTimeSnap));
+        bar.addChild(menuButton(
+                "es_curve_time_snap_rate",
+                this::timeSnapRateText,
+                "es.curve_editor.time_snapping.tips",
                 this::timeSnapMenu));
-        bar.addChild(toggle("es_curve_value_snap", "es.curve_editor.output_snapping.tips", editor::valueSnap,
+        bar.addChild(toggle(
+                "es_curve_value_snap",
+                "es.curve_editor.output_snapping.tips",
+                editor::valueSnap,
                 editor::setValueSnap));
-        bar.addChild(menuButton("es_curve_grid_spacing", this::gridSpacingText, "es.curve_editor.grid_snapping.tips",
+        bar.addChild(menuButton(
+                "es_curve_grid_spacing",
+                this::gridSpacingText,
+                "es.curve_editor.grid_snapping.tips",
                 this::gridSpacingMenu));
         Button tangentMode = menuButton("es_curve_tangent_mode", this::tangentModeLabel, null, this::tangentModeMenu);
         Component[] tangentTips = {null};
@@ -255,14 +288,23 @@ public class CurveEditorPanel extends UIElement {
             }
         });
         bar.addChild(tangentMode);
-        Button weighted = commandButton("es_curve_weighted", "es.curve_editor.weighted", "es.curve_editor.weighted.tips",
+        Button weighted = commandButton(
+                "es_curve_weighted",
+                "es.curve_editor.weighted",
+                "es.curve_editor.weighted.tips",
                 editor::toggleWeightedTangents);
         bar.addChild(weighted);
-        Button flatten = commandButton("es_curve_flatten", "es.curve_editor.flatten", "es.curve_editor.flatten.tips",
+        Button flatten = commandButton(
+                "es_curve_flatten",
+                "es.curve_editor.flatten",
+                "es.curve_editor.flatten.tips",
                 editor::flattenSelection);
         bar.addChild(flatten);
-        Button straighten = commandButton("es_curve_straighten", "es.curve_editor.straighten",
-                "es.curve_editor.straighten.tips", editor::straightenSelection);
+        Button straighten = commandButton(
+                "es_curve_straighten",
+                "es.curve_editor.straighten",
+                "es.curve_editor.straighten.tips",
+                editor::straightenSelection);
         bar.addChild(straighten);
         boolean[] weightedShown = {false};
         // ⚠️ from the bar, not each button's own tick: LDLib2 does not tick an element that is not active, so a button
@@ -275,13 +317,17 @@ public class CurveEditorPanel extends UIElement {
             boolean checked = editor.isWeightedCommon();
             if (checked != weightedShown[0]) {
                 weightedShown[0] = checked;
-                weighted.textStyle(style -> style.textColor(checked ? ColorPattern.YELLOW.color : ColorPattern.WHITE.color));
+                weighted.textStyle(
+                        style -> style.textColor(checked ? ColorPattern.YELLOW.color : ColorPattern.WHITE.color));
             }
         });
-        bar.addChild(menuButton("es_curve_curves_menu", () -> Component.translatable("es.curve_editor.curves"),
-                "es.curve_editor.curves.tips", this::curvesMenu));
-        bar.addChild(commandButton("es_curve_filter", "es.curve_editor.filter", "es.curve_editor.filter.tips",
-                this::openFilterDialog));
+        bar.addChild(menuButton(
+                "es_curve_curves_menu",
+                () -> Component.translatable("es.curve_editor.curves"),
+                "es.curve_editor.curves.tips",
+                this::curvesMenu));
+        bar.addChild(commandButton(
+                "es_curve_filter", "es.curve_editor.filter", "es.curve_editor.filter.tips", this::openFilterDialog));
         return bar;
     }
 
@@ -294,8 +340,8 @@ public class CurveEditorPanel extends UIElement {
     }
 
     /** A combo button: its label read each frame, its menu opened under it. */
-    private static Button menuButton(String id, Supplier<Component> label, @Nullable String tipsKey,
-                                     Supplier<TreeBuilder.Menu> menu) {
+    private static Button menuButton(
+            String id, Supplier<Component> label, @Nullable String tipsKey, Supplier<TreeBuilder.Menu> menu) {
         Button button = new Button();
         Component[] shown = {label.get()};
         button.setText(shown[0]).setId(id);
@@ -345,8 +391,11 @@ public class CurveEditorPanel extends UIElement {
     }
 
     private void updateKeyFields() {
-        // a field holding no number (emptied, a lone "-") tells no one — LDLib2 keeps its last number — so it is looked at
-        if (typing && ((timeField.isFocused() && timeField.isError()) || (valueField.isFocused() && valueField.isError()))) {
+        // a field holding no number (emptied, a lone "-") tells no one — LDLib2 keeps its last number — so it is looked
+        // at
+        if (typing
+                && ((timeField.isFocused() && timeField.isError())
+                        || (valueField.isFocused() && valueField.isError()))) {
             editor.model.setKeyPositions(typingKeys, typingFrom);
         }
         boolean any = !editor.selection.isEmpty() && editor.editable();
@@ -369,8 +418,8 @@ public class CurveEditorPanel extends UIElement {
         if (!text.equals(field.getValue())) {
             field.setValue(text, false);
         }
-        Component placeholder = Component.translatable(!any ? (time ? "es.curve_editor.time" : "es.curve_editor.value")
-                : "es.curve_editor.multiple_values");
+        Component placeholder = Component.translatable(
+                !any ? (time ? "es.curve_editor.time" : "es.curve_editor.value") : "es.curve_editor.multiple_values");
         if (!placeholder.equals(field.getTextFieldStyle().placeholder())) {
             field.textFieldStyle(style -> style.placeholder(placeholder));
         }
@@ -396,7 +445,7 @@ public class CurveEditorPanel extends UIElement {
             typing = true;
             typingKeys.addAll(keys);
             for (RichCurveKey key : keys) {
-                typingFrom.add(new float[]{key.time, key.value});
+                typingFrom.add(new float[] {key.time, key.value});
             }
             editor.beginChange();
         }
@@ -451,7 +500,8 @@ public class CurveEditorPanel extends UIElement {
         typing = false;
         typingKeys.clear();
         typingFrom.clear();
-        editor.endChange(Component.translatable(time ? "es.curve_editor.undo.edit_time" : "es.curve_editor.undo.edit_value"));
+        editor.endChange(
+                Component.translatable(time ? "es.curve_editor.undo.edit_time" : "es.curve_editor.undo.edit_value"));
         String typed = (time ? timeField : valueField).getValue();
         if (time) {
             shownTime = typed;
@@ -460,7 +510,8 @@ public class CurveEditorPanel extends UIElement {
         }
     }
 
-    // ------------------------------------------------------------------------------------------------------------ menus
+    // ------------------------------------------------------------------------------------------------------------
+    // menus
 
     /** One interpolation entry of a menu: ticked when common, greyed out with no keys. */
     void interpolationEntry(TreeBuilder.Menu menu, CurveEditor.Interpolation entry) {
@@ -501,15 +552,22 @@ public class CurveEditorPanel extends UIElement {
         menu.crossLine();
         menu.disabledLeaf("es.curve_editor.tangent_visibility");
         for (CurveEditorSettings.TangentVisibility visibility : CurveEditorSettings.TangentVisibility.values()) {
-            menu.leaf(CurveEditorSettings.tangentVisibility() == visibility ? Icons.CHECK : IGuiTexture.EMPTY,
-                    tangentVisibilityNameKey(visibility), () -> CurveEditorSettings.setTangentVisibility(visibility));
+            menu.leaf(
+                    CurveEditorSettings.tangentVisibility() == visibility ? Icons.CHECK : IGuiTexture.EMPTY,
+                    tangentVisibilityNameKey(visibility),
+                    () -> CurveEditorSettings.setTangentVisibility(visibility));
         }
         menu.crossLine();
-        menu.leaf(CurveEditorSettings.autoFrame() ? Icons.CHECK : IGuiTexture.EMPTY, "es.curve_editor.auto_frame",
+        menu.leaf(
+                CurveEditorSettings.autoFrame() ? Icons.CHECK : IGuiTexture.EMPTY,
+                "es.curve_editor.auto_frame",
                 () -> CurveEditorSettings.setAutoFrame(!CurveEditorSettings.autoFrame()));
-        menu.leaf(CurveEditorSettings.toolTips() ? Icons.CHECK : IGuiTexture.EMPTY, "es.curve_editor.curve_tool_tips",
+        menu.leaf(
+                CurveEditorSettings.toolTips() ? Icons.CHECK : IGuiTexture.EMPTY,
+                "es.curve_editor.curve_tool_tips",
                 () -> CurveEditorSettings.setToolTips(!CurveEditorSettings.toolTips()));
-        menu.leaf(CurveEditorSettings.valueIndicators() ? Icons.CHECK : IGuiTexture.EMPTY,
+        menu.leaf(
+                CurveEditorSettings.valueIndicators() ? Icons.CHECK : IGuiTexture.EMPTY,
                 "es.curve_editor.value_indicators",
                 () -> CurveEditorSettings.setValueIndicators(!CurveEditorSettings.valueIndicators()));
         return menu;
@@ -536,7 +594,9 @@ public class CurveEditorPanel extends UIElement {
     private TreeBuilder.Menu axisSnapMenu() {
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
         for (CurveEditorSettings.AxisSnap snap : CurveEditorSettings.AxisSnap.values()) {
-            menu.leaf(CurveEditorSettings.axisSnap() == snap ? Icons.CHECK : IGuiTexture.EMPTY, axisSnapNameKey(snap),
+            menu.leaf(
+                    CurveEditorSettings.axisSnap() == snap ? Icons.CHECK : IGuiTexture.EMPTY,
+                    axisSnapNameKey(snap),
                     () -> CurveEditorSettings.setAxisSnap(snap));
         }
         return menu;
@@ -557,18 +617,25 @@ public class CurveEditorPanel extends UIElement {
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
         for (int i = 0; i < SNAP_RATES.length; i++) {
             double rate = SNAP_RATES[i];
-            menu.leaf(editor.timeSnapRate() == rate ? Icons.CHECK : IGuiTexture.EMPTY,
-                    Component.literal(SNAP_RATE_LABELS[i]), () -> editor.setTimeSnapRate(rate));
+            menu.leaf(
+                    editor.timeSnapRate() == rate ? Icons.CHECK : IGuiTexture.EMPTY,
+                    Component.literal(SNAP_RATE_LABELS[i]),
+                    () -> editor.setTimeSnapRate(rate));
         }
         menu.crossLine();
-        menu.leaf("es.curve_editor.custom", () -> askNumber("es.curve_editor.custom_rate",
-                CurveEditorGrid.asNumber(editor.timeSnapRate(), 3).replace(",", ""), editor::setTimeSnapRate));
+        menu.leaf(
+                "es.curve_editor.custom",
+                () -> askNumber(
+                        "es.curve_editor.custom_rate",
+                        CurveEditorGrid.asNumber(editor.timeSnapRate(), 3).replace(",", ""),
+                        editor::setTimeSnapRate));
         return menu;
     }
 
     private Component gridSpacingText() {
         Double spacing = editor.gridSpacing();
-        return spacing == null ? Component.translatable("es.curve_editor.grid.automatic")
+        return spacing == null
+                ? Component.translatable("es.curve_editor.grid.automatic")
                 : Component.literal(CurveEditorGrid.asNumber(spacing, 6));
     }
 
@@ -578,14 +645,24 @@ public class CurveEditorPanel extends UIElement {
         Double current = editor.gridSpacing();
         menu.disabledLeaf("es.curve_editor.grid_spacing");
         for (double spacing : GRID_SPACINGS) {
-            menu.leaf(current != null && current == spacing ? Icons.CHECK : IGuiTexture.EMPTY,
-                    Component.literal(CurveEditorGrid.asNumber(spacing, 6)), () -> editor.setGridSpacing(spacing));
+            menu.leaf(
+                    current != null && current == spacing ? Icons.CHECK : IGuiTexture.EMPTY,
+                    Component.literal(CurveEditorGrid.asNumber(spacing, 6)),
+                    () -> editor.setGridSpacing(spacing));
         }
-        menu.leaf(current == null ? Icons.CHECK : IGuiTexture.EMPTY, "es.curve_editor.grid.automatic",
+        menu.leaf(
+                current == null ? Icons.CHECK : IGuiTexture.EMPTY,
+                "es.curve_editor.grid.automatic",
                 () -> editor.setGridSpacing(null));
         menu.crossLine();
-        menu.leaf("es.curve_editor.custom", () -> askNumber("es.curve_editor.custom_spacing",
-                current == null ? "" : CurveEditorGrid.asNumber(current, 6).replace(",", ""), editor::setGridSpacing));
+        menu.leaf(
+                "es.curve_editor.custom",
+                () -> askNumber(
+                        "es.curve_editor.custom_spacing",
+                        current == null
+                                ? ""
+                                : CurveEditorGrid.asNumber(current, 6).replace(",", ""),
+                        editor::setGridSpacing));
         return menu;
     }
 
@@ -597,15 +674,16 @@ public class CurveEditorPanel extends UIElement {
         }
         // ⚠️ no validator: one turns away each keystroke that is not yet a number ("0" on the way to "0.5")
         Dialog.stringEditorDialog(titleKey, initial, null, text -> {
-            if (text == null) {
-                return;
-            }
-            try {
-                onNumber.accept(Double.parseDouble(text.trim()));
-            } catch (NumberFormatException ignored) {
-                // not a number: nothing changes, as the setters refuse 0 and less
-            }
-        }).show(mui);
+                    if (text == null) {
+                        return;
+                    }
+                    try {
+                        onNumber.accept(Double.parseDouble(text.trim()));
+                    } catch (NumberFormatException ignored) {
+                        // not a number: nothing changes, as the setters refuse 0 and less
+                    }
+                })
+                .show(mui);
     }
 
     /** Unreal's {@code GetTangentModeLabel}: the common mode's name, "Mixed" or "No keys". */
@@ -656,8 +734,13 @@ public class CurveEditorPanel extends UIElement {
     /** Unreal's Curves menu ({@code SCurveEditorPanel.cpp:1215-1245}): Pre-Infinity and Post-Infinity. */
     private TreeBuilder.Menu curvesMenu() {
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
-        RichCurveExtrapolation[] order = {RichCurveExtrapolation.CONSTANT, RichCurveExtrapolation.CYCLE,
-                RichCurveExtrapolation.CYCLE_WITH_OFFSET, RichCurveExtrapolation.LINEAR, RichCurveExtrapolation.OSCILLATE};
+        RichCurveExtrapolation[] order = {
+            RichCurveExtrapolation.CONSTANT,
+            RichCurveExtrapolation.CYCLE,
+            RichCurveExtrapolation.CYCLE_WITH_OFFSET,
+            RichCurveExtrapolation.LINEAR,
+            RichCurveExtrapolation.OSCILLATE
+        };
         menu.disabledLeaf("es.curve_editor.pre_infinity");
         for (RichCurveExtrapolation mode : order) {
             extrapolationEntry(menu, mode, true);
@@ -697,8 +780,8 @@ public class CurveEditorPanel extends UIElement {
             return;
         }
         var root = mui.ui.rootElement;
-        var at = root.worldToLocalLayoutOffset(new Vector2f(anchor.getPositionX(),
-                anchor.getPositionY() + anchor.getSizeHeight()));
+        var at = root.worldToLocalLayoutOffset(
+                new Vector2f(anchor.getPositionX(), anchor.getPositionY() + anchor.getSizeHeight()));
         var opened = new Menu<>(menu.build(), TreeBuilder.Menu::uiProvider)
                 .setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
                 .setOnNodeClicked(TreeBuilder.Menu::handle);
@@ -711,7 +794,8 @@ public class CurveEditorPanel extends UIElement {
     }
 
     /** {@code menu} opened at the screen point {@code (screenX, screenY)}, {@code beforeEntry} run before an entry's action. */
-    static void openContextMenu(UIElement owner, TreeBuilder.Menu menu, float screenX, float screenY, Runnable beforeEntry) {
+    static void openContextMenu(
+            UIElement owner, TreeBuilder.Menu menu, float screenX, float screenY, Runnable beforeEntry) {
         var mui = owner.getModularUI();
         if (mui == null) {
             return;

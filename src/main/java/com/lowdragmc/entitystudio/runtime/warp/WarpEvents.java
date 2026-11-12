@@ -17,14 +17,13 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import org.joml.Vector3dc;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Function;
 
 /**
  * <b>What a mover's motion warping asks of user code, as events</b>: a window's begin, update and end
@@ -63,7 +62,9 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
     // ---- what the entries carry ----
 
     public enum WarpEventKind {
-        BEGIN, UPDATE, END
+        BEGIN,
+        UPDATE,
+        END
     }
 
     /** What {@code On Warp Begin/Update/End} carries into its run. */
@@ -180,10 +181,11 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
         pending.clear();
         for (WarpEvent event : told) {
             (switch (event.kind()) {
-                case BEGIN -> begin;
-                case UPDATE -> update;
-                case END -> end;
-            }).broadcast(event);
+                        case BEGIN -> begin;
+                        case UPDATE -> update;
+                        case END -> end;
+                    })
+                    .broadcast(event);
         }
     }
 
@@ -263,19 +265,19 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
     };
 
     /** {@code OnWarpBegin}: a window the playhead entered started affecting the body's travel. */
-    public static final ESEvent<WarpEvents, WarpEvent> ON_WARP_BEGIN = windowEvent("entitystudio:warp/begin",
-            "es.event.warp.begin", "kg.node.es_on_warp_begin", events -> events.begin);
+    public static final ESEvent<WarpEvents, WarpEvent> ON_WARP_BEGIN = windowEvent(
+            "entitystudio:warp/begin", "es.event.warp.begin", "kg.node.es_on_warp_begin", events -> events.begin);
 
     /** {@code OnWarpUpdate}: once per tick while a window affects the travel. */
-    public static final ESEvent<WarpEvents, WarpEvent> ON_WARP_UPDATE = windowEvent("entitystudio:warp/update",
-            "es.event.warp.update", "kg.node.es_on_warp_update", events -> events.update);
+    public static final ESEvent<WarpEvents, WarpEvent> ON_WARP_UPDATE = windowEvent(
+            "entitystudio:warp/update", "es.event.warp.update", "kg.node.es_on_warp_update", events -> events.update);
 
     /** {@code OnWarpEnd}: the window stopped affecting the travel — passed, or went quiet for want of a target. */
-    public static final ESEvent<WarpEvents, WarpEvent> ON_WARP_END = windowEvent("entitystudio:warp/end",
-            "es.event.warp.end", "kg.node.es_on_warp_end", events -> events.end);
+    public static final ESEvent<WarpEvents, WarpEvent> ON_WARP_END =
+            windowEvent("entitystudio:warp/end", "es.event.warp.end", "kg.node.es_on_warp_end", events -> events.end);
 
-    private static ESEvent<WarpEvents, WarpEvent> windowEvent(String id, String label, String docs,
-                                                             Function<WarpEvents, MulticastDelegate<WarpEvent>> delegate) {
+    private static ESEvent<WarpEvents, WarpEvent> windowEvent(
+            String id, String label, String docs, Function<WarpEvents, MulticastDelegate<WarpEvent>> delegate) {
         return ESEvent.builder(id, label, WarpEvents.class, WarpEvent.class)
                 .docs(docs)
                 .category("es.event.category.motion_warping")
@@ -283,13 +285,20 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
                 .side(ESEvent.Side.SIMULATING)
                 .delegate(delegate)
                 .locator(ENTITY_MOVERS)
-                .filter("target", "es.event.filter.warp_target", TypeHandles.STRING,
+                .filter(
+                        "target",
+                        "es.event.filter.warp_target",
+                        TypeHandles.STRING,
                         (name, event) -> name.equals(event.targetName()))
                 .param("target", String.class, "es.event.param.warp_target", WarpEvent::targetName)
-                .param("source", String.class, "es.event.param.warp_source", event -> event.window().source())
-                .param("start", Float.class, "es.event.param.start", event -> event.window().start())
-                .param("end", Float.class, "es.event.param.end", event -> event.window().end())
-                .param("index", Integer.class, "es.event.param.index", event -> event.window().index())
+                .param("source", String.class, "es.event.param.warp_source", event -> event.window()
+                        .source())
+                .param("start", Float.class, "es.event.param.start", event -> event.window()
+                        .start())
+                .param("end", Float.class, "es.event.param.end", event -> event.window()
+                        .end())
+                .param("index", Integer.class, "es.event.param.index", event -> event.window()
+                        .index())
                 .build();
     }
 
@@ -298,8 +307,11 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
      * travel — model space, the animation's own units — and the turn in body degrees. {@code Set Root Motion} is
      * the answer. ⚠️ An event rather than Unreal's function override: our graphs have no function to override.
      */
-    public static final ESEvent<WarpEvents, RootMotionCall> ON_ROOT_MOTION = ESEvent
-            .builder("entitystudio:warp/root_motion", "es.event.warp.root_motion", WarpEvents.class, RootMotionCall.class)
+    public static final ESEvent<WarpEvents, RootMotionCall> ON_ROOT_MOTION = ESEvent.builder(
+                    "entitystudio:warp/root_motion",
+                    "es.event.warp.root_motion",
+                    WarpEvents.class,
+                    RootMotionCall.class)
             .docs("kg.node.es_on_root_motion")
             .category("es.event.category.motion_warping")
             .providedBy("es.event.provider.motion_warping")
@@ -319,8 +331,8 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
      * judged, with the body and the location it measures against. {@code Set Warp Condition} says whether it holds;
      * not reaching it means it does not.
      */
-    public static final ESEvent<WarpEvents, ConditionCall> ON_WARP_CONDITION = ESEvent
-            .builder("entitystudio:warp/condition", "es.event.warp.condition", WarpEvents.class, ConditionCall.class)
+    public static final ESEvent<WarpEvents, ConditionCall> ON_WARP_CONDITION = ESEvent.builder(
+                    "entitystudio:warp/condition", "es.event.warp.condition", WarpEvents.class, ConditionCall.class)
             .docs("kg.node.es_on_warp_condition")
             .category("es.event.category.motion_warping")
             .providedBy("es.event.provider.motion_warping")

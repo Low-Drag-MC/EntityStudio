@@ -49,12 +49,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import org.appliedenergistics.yoga.YogaEdge;
-import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
-
 import java.io.File;
 import java.util.Collections;
 import java.util.HashMap;
@@ -66,6 +60,11 @@ import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import org.appliedenergistics.yoga.YogaEdge;
+import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * <b>The State Tree editor</b> — Unreal's StateTree asset editor ({@code StateTreeEditor.cpp}, research {@code ue-editor.md}
@@ -98,6 +97,7 @@ public class StateTreeEditorView extends View {
     private final StateTreeDocument document;
     /** @return true when the tree reached its file — a failed save must not clear the dirty flag. */
     private final Predicate<CompoundTag> onSave;
+
     private final Set<View> panes = Collections.newSetFromMap(new IdentityHashMap<>());
 
     private final StateTreeStatesPanel states;
@@ -113,7 +113,9 @@ public class StateTreeEditorView extends View {
 
     @Nullable
     private IResourcePath assetPath;
+
     private int savedVersion;
+
     @Nullable
     private CompoundTag pendingBefore;
     /** The tree after the last recorded step — what {@link #recordChange} goes back to. */
@@ -123,6 +125,7 @@ public class StateTreeEditorView extends View {
     private Map<UUID, Object> sourceAssets;
     /** The trees its Linked Asset states ran as the tree last took them — {@link #followSavedAssets}. */
     private Map<UUID, LinkedTree> linkedTrees;
+
     private int ticks;
 
     public StateTreeEditorView(StateTreeDocument document, Predicate<CompoundTag> onSave) {
@@ -142,8 +145,8 @@ public class StateTreeEditorView extends View {
         return new StateTreeEditorView(document, saved -> false, source);
     }
 
-    private StateTreeEditorView(StateTreeDocument document, Predicate<CompoundTag> onSave,
-                                @Nullable StateTreeDebugSource debugSource) {
+    private StateTreeEditorView(
+            StateTreeDocument document, Predicate<CompoundTag> onSave, @Nullable StateTreeDebugSource debugSource) {
         super(VIEW_NAME, StateTreeResource.INSTANCE.getIcon());
         this.document = document;
         this.onSave = onSave;
@@ -167,25 +170,33 @@ public class StateTreeEditorView extends View {
         // ⚠️ flex(1), not the 100% height a SplittableWindow gives itself: the toolbar row is above it
         root.layout(l -> l.heightAuto().flex(1));
         root.setViewFilter(panes::contains);
-        var columns = root.splitStyle(style -> style.percentage(20).minPercentage(10).maxPercentage(45))
+        var columns = root.splitStyle(
+                        style -> style.percentage(20).minPercentage(10).maxPercentage(45))
                 .splitNew(YogaEdge.LEFT);
         SplittableWindow left = columns.getFirst().setImmortal(true);
-        var rest = columns.getSecond().setImmortal(true)
-                .splitStyle(style -> style.percentage(debugSource == null ? 63 : 72).minPercentage(30).maxPercentage(90))
+        var rest = columns.getSecond()
+                .setImmortal(true)
+                .splitStyle(style -> style.percentage(debugSource == null ? 63 : 72)
+                        .minPercentage(30)
+                        .maxPercentage(90))
                 .splitNew(YogaEdge.LEFT);
         // the debugger's tabs want more of the height than the compiler's results do
-        var centre = rest.getFirst().setImmortal(true)
-                .splitStyle(style -> style.percentage(debugSource == null ? 78 : 58).minPercentage(25).maxPercentage(95))
+        var centre = rest.getFirst()
+                .setImmortal(true)
+                .splitStyle(style -> style.percentage(debugSource == null ? 78 : 58)
+                        .minPercentage(25)
+                        .maxPercentage(95))
                 .splitNew(YogaEdge.TOP);
         SplittableWindow right = rest.getSecond().setImmortal(true);
 
         View assetPane = pane("es.state_tree.editor.pane.asset_details", Icons.SETTINGS, assetDetails);
         resultsPane = pane("es.state_tree.editor.pane.compiler_results", Icons.INFORMATION, results);
-        View outliner = pane("es.state_tree.editor.pane.outliner", Icons.WIDGET_GROUP,
-                new StateTreeOutlinerPanel(this, states));
+        View outliner = pane(
+                "es.state_tree.editor.pane.outliner", Icons.WIDGET_GROUP, new StateTreeOutlinerPanel(this, states));
         if (debugSource == null) {
             dock(left, assetPane);
-            // Unreal's left stack: Asset Details in front, Outliner and Statistics behind it (StateTreeEditor.cpp:184-190);
+            // Unreal's left stack: Asset Details in front, Outliner and Statistics behind it
+            // (StateTreeEditor.cpp:184-190);
             // its Outliner shares the States tab's icon
             dock(left, outliner);
             dock(left, pane("es.state_tree.editor.pane.statistics", Icons.SORT, new StateTreeStatisticsPanel(this)));
@@ -332,25 +343,39 @@ public class StateTreeEditorView extends View {
         status.style(style -> style.tooltips(Component.translatable("es.state_tree.editor.compile.status.tips")));
 
         Button compile = new Button();
-        compile.setText("es.state_tree.editor.compile").setOnClick(e -> compile()).setId("es_state_tree_compile");
+        compile.setText("es.state_tree.editor.compile")
+                .setOnClick(e -> compile())
+                .setId("es_state_tree_compile");
         compile.style(style -> style.tooltips(Component.translatable("es.state_tree.editor.compile.tips")));
 
         Button options = new Button();
         options.setText("▾").setOnClick(e -> openCompileOptions(e)).setId("es_state_tree_compile_options");
         options.style(style -> style.tooltips(Component.translatable("es.state_tree.editor.save_on_compile")));
 
-        // Unreal's New Task / New Condition / New Consideration, after the compile section (StateTreeEditorModeToolkit.cpp:326-438)
-        Button newTask = newNodeButton(StateTreeNodeTypes.Kind.TASK, "es_state_tree_new_task",
-                "es.state_tree.editor.new_task", "es.state_tree.editor.new_task.tips");
-        Button newCondition = newNodeButton(StateTreeNodeTypes.Kind.CONDITION, "es_state_tree_new_condition",
-                "es.state_tree.editor.new_condition", "es.state_tree.editor.new_condition.tips");
-        Button newConsideration = newNodeButton(StateTreeNodeTypes.Kind.CONSIDERATION, "es_state_tree_new_consideration",
-                "es.state_tree.editor.new_consideration", "es.state_tree.editor.new_consideration.tips");
+        // Unreal's New Task / New Condition / New Consideration, after the compile section
+        // (StateTreeEditorModeToolkit.cpp:326-438)
+        Button newTask = newNodeButton(
+                StateTreeNodeTypes.Kind.TASK,
+                "es_state_tree_new_task",
+                "es.state_tree.editor.new_task",
+                "es.state_tree.editor.new_task.tips");
+        Button newCondition = newNodeButton(
+                StateTreeNodeTypes.Kind.CONDITION,
+                "es_state_tree_new_condition",
+                "es.state_tree.editor.new_condition",
+                "es.state_tree.editor.new_condition.tips");
+        Button newConsideration = newNodeButton(
+                StateTreeNodeTypes.Kind.CONSIDERATION,
+                "es_state_tree_new_consideration",
+                "es.state_tree.editor.new_consideration",
+                "es.state_tree.editor.new_consideration.tips");
 
         Button save = new Button();
-        save.setText("es.state_tree.editor.save").setOnClick(e -> saveDocument()).setId("es_state_tree_save");
-        save.style(style -> style.tooltips(Component.translatable(document.writable
-                ? "es.state_tree.editor.save.tips" : "es.state_tree.editor.read_only")));
+        save.setText("es.state_tree.editor.save")
+                .setOnClick(e -> saveDocument())
+                .setId("es_state_tree_save");
+        save.style(style -> style.tooltips(Component.translatable(
+                document.writable ? "es.state_tree.editor.save.tips" : "es.state_tree.editor.read_only")));
         row.addEventListener(UIEvents.TICK, e -> {
             save.setActive(document.writable && isDirty());
             // each while the schema allows a node of its kind written as a graph (:336-353)
@@ -361,11 +386,13 @@ public class StateTreeEditorView extends View {
 
         Label label = new Label();
         label.setId("es_state_tree_status");
-        label.bindDataSource(SupplierDataSource.of(() -> Component.translatable(document.writable
-                ? (isDirty() ? "es.state_tree.editor.status.unsaved" : "es.state_tree.editor.status.saved")
-                : "es.state_tree.editor.read_only")));
-        label.textStyle(style -> style.textColor(document.writable ? ColorPattern.LIGHT_GRAY.color
-                : ColorPattern.YELLOW.color).textAlignVertical(Vertical.CENTER));
+        label.bindDataSource(SupplierDataSource.of(() -> Component.translatable(
+                document.writable
+                        ? (isDirty() ? "es.state_tree.editor.status.unsaved" : "es.state_tree.editor.status.saved")
+                        : "es.state_tree.editor.read_only")));
+        label.textStyle(
+                style -> style.textColor(document.writable ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
+                        .textAlignVertical(Vertical.CENTER));
         label.layout(l -> l.flex(1).heightPercent(100));
 
         row.addChildren(status, compile, options, newTask, newCondition, newConsideration, save, label);
@@ -395,15 +422,22 @@ public class StateTreeEditorView extends View {
             return;
         }
         // the asset's name alone, as Unreal's dialog offers it: the file's type is put on as it is saved
-        File first = new File(treeFolder(StateTreeGraphNodeResource.INSTANCE), switch (kind) {
-            case TASK -> "StateTreeTask";
-            case CONDITION -> "StateTreeCondition";
-            case EVALUATOR -> "StateTreeEvaluator";
-            case CONSIDERATION -> "StateTreeConsideration";
-            // Unreal has no Blueprint property function
-            case PROPERTY_FUNCTION -> throw new IllegalArgumentException("a property function is not written as a graph");
-        } + "_New");
-        saveNewAsset(editor, StateTreeGraphNodeResource.INSTANCE, first, "es.state_tree.editor.new_node.list_folder",
+        File first = new File(
+                treeFolder(StateTreeGraphNodeResource.INSTANCE),
+                switch (kind) {
+                            case TASK -> "StateTreeTask";
+                            case CONDITION -> "StateTreeCondition";
+                            case EVALUATOR -> "StateTreeEvaluator";
+                            case CONSIDERATION -> "StateTreeConsideration";
+                            // Unreal has no Blueprint property function
+                            case PROPERTY_FUNCTION ->
+                                throw new IllegalArgumentException("a property function is not written as a graph");
+                        } + "_New");
+        saveNewAsset(
+                editor,
+                StateTreeGraphNodeResource.INSTANCE,
+                first,
+                "es.state_tree.editor.new_node.list_folder",
                 (provider, file) -> createNodeGraph(editor, provider, file, kind));
     }
 
@@ -413,32 +447,47 @@ public class StateTreeEditorView extends View {
      * listed or nothing is made, asked first ({@code listFolderKey}), as an import asks (doc 45): only a listed folder's
      * assets are found by what names them.
      */
-    private static void saveNewAsset(Editor editor, Resource<CompoundTag> resource, File first, String listFolderKey,
-                                     BiConsumer<FileResourceProvider<CompoundTag>, File> make) {
+    private static void saveNewAsset(
+            Editor editor,
+            Resource<CompoundTag> resource,
+            File first,
+            String listFolderKey,
+            BiConsumer<FileResourceProvider<CompoundTag>, File> make) {
         String suffix = resource.getFileExtension();
-        Dialog.showFileDialog("es.state_tree.editor.new_asset.title", LDLib2.getAssetsDir(), false, first,
-                Dialog.suffixFilter(suffix), picked -> {
-                    if (picked == null || picked.isDirectory()) {
-                        return;
-                    }
-                    File file = picked.getName().endsWith(suffix) ? picked
-                            : new File(picked.getParentFile(), picked.getName() + suffix);
-                    if (file.exists()) {
-                        Dialog.showNotification("es.state_tree.editor.new_asset.title", "es.state_tree.editor.new_asset.taken",
-                                null).show(editor);
-                        return;
-                    }
-                    var listed = ResourceFolders.find(resource, file.getParentFile());
-                    if (listed != null) {
-                        make.accept(listed, file);
-                        return;
-                    }
-                    Dialog.showCheckBox("es.state_tree.editor.new_asset.title", listFolderKey, list -> {
-                        if (list) {
-                            make.accept(ResourceFolders.at(resource, file.getParentFile()), file);
-                        }
-                    }).show(editor);
-                }).show(editor);
+        Dialog.showFileDialog(
+                        "es.state_tree.editor.new_asset.title",
+                        LDLib2.getAssetsDir(),
+                        false,
+                        first,
+                        Dialog.suffixFilter(suffix),
+                        picked -> {
+                            if (picked == null || picked.isDirectory()) {
+                                return;
+                            }
+                            File file = picked.getName().endsWith(suffix)
+                                    ? picked
+                                    : new File(picked.getParentFile(), picked.getName() + suffix);
+                            if (file.exists()) {
+                                Dialog.showNotification(
+                                                "es.state_tree.editor.new_asset.title",
+                                                "es.state_tree.editor.new_asset.taken",
+                                                null)
+                                        .show(editor);
+                                return;
+                            }
+                            var listed = ResourceFolders.find(resource, file.getParentFile());
+                            if (listed != null) {
+                                make.accept(listed, file);
+                                return;
+                            }
+                            Dialog.showCheckBox("es.state_tree.editor.new_asset.title", listFolderKey, list -> {
+                                        if (list) {
+                                            make.accept(ResourceFolders.at(resource, file.getParentFile()), file);
+                                        }
+                                    })
+                                    .show(editor);
+                        })
+                .show(editor);
     }
 
     /**
@@ -454,13 +503,21 @@ public class StateTreeEditorView extends View {
             return;
         }
         StateTreeSchemas.Type type = schema == null ? null : StateTreeSchemas.byClass(schema.getClass());
-        CompoundTag payload = type == null ? StateTreeDocument.newPayload() : StateTreeDocument.newPayload(type.create());
-        saveNewAsset(editor, StateTreeResource.INSTANCE, new File(treeFolder(StateTreeResource.INSTANCE), "NewStateTree"),
-                "es.state_tree.editor.new_tree.list_folder", (provider, file) -> {
+        CompoundTag payload =
+                type == null ? StateTreeDocument.newPayload() : StateTreeDocument.newPayload(type.create());
+        saveNewAsset(
+                editor,
+                StateTreeResource.INSTANCE,
+                new File(treeFolder(StateTreeResource.INSTANCE), "NewStateTree"),
+                "es.state_tree.editor.new_tree.list_folder",
+                (provider, file) -> {
                     IResourcePath path = new FilePath(file);
                     if (!provider.addResource(path, payload)) {
-                        Dialog.showNotification("es.state_tree.editor.new_asset.title",
-                                "es.state_tree.editor.new_tree.write_error", null).show(editor);
+                        Dialog.showNotification(
+                                        "es.state_tree.editor.new_asset.title",
+                                        "es.state_tree.editor.new_tree.write_error",
+                                        null)
+                                .show(editor);
                         return;
                     }
                     ResourcePages.refresh(editor, StateTreeResource.INSTANCE, provider);
@@ -491,12 +548,13 @@ public class StateTreeEditorView extends View {
     /**
      * The new graph written, the pages that list its folder told (Unreal's {@code AssetCreated}), and opened in its editor.
      */
-    private static void createNodeGraph(Editor editor, FileResourceProvider<CompoundTag> provider, File file,
-                                        StateTreeNodeTypes.Kind kind) {
+    private static void createNodeGraph(
+            Editor editor, FileResourceProvider<CompoundTag> provider, File file, StateTreeNodeTypes.Kind kind) {
         IResourcePath path = new FilePath(file);
         if (!provider.addResource(path, StateTreeGraphNodeDocument.newPayload(kind))) {
-            Dialog.showNotification("es.state_tree.editor.new_asset.title", "es.state_tree.editor.new_node.write_error",
-                    null).show(editor);
+            Dialog.showNotification(
+                            "es.state_tree.editor.new_asset.title", "es.state_tree.editor.new_node.write_error", null)
+                    .show(editor);
             return;
         }
         ResourcePages.refresh(editor, StateTreeGraphNodeResource.INSTANCE, provider);
@@ -540,7 +598,9 @@ public class StateTreeEditorView extends View {
         boolean trees = false;
         for (var entry : linked.entrySet()) {
             LinkedTree was = linkedTrees.get(entry.getKey());
-            trees |= was != null && was.ref().equals(entry.getValue().ref()) && was.tree() != entry.getValue().tree();
+            trees |= was != null
+                    && was.ref().equals(entry.getValue().ref())
+                    && was.tree() != entry.getValue().tree();
         }
         linkedTrees = linked;
         if (!nodes && !trees) {
@@ -556,8 +616,7 @@ public class StateTreeEditorView extends View {
     }
 
     /** A Linked Asset state's tree as it was found: the asset named, and what it compiled to — null for none. */
-    private record LinkedTree(String ref, @Nullable StateTree tree) {
-    }
+    private record LinkedTree(String ref, @Nullable StateTree tree) {}
 
     /** What each Linked Asset state of the tree that names a tree runs now — {@link #followSavedAssets}. */
     private Map<UUID, LinkedTree> linkedTreesNow() {
@@ -578,19 +637,28 @@ public class StateTreeEditorView extends View {
         }
         int current = (int) EditorPrefs.number(SAVE_ON_COMPILE, 0);
         var menu = TreeBuilder.Menu.start();
-        String[] keys = {"es.state_tree.editor.save_on_compile.never", "es.state_tree.editor.save_on_compile.success",
-                "es.state_tree.editor.save_on_compile.always"};
+        String[] keys = {
+            "es.state_tree.editor.save_on_compile.never",
+            "es.state_tree.editor.save_on_compile.success",
+            "es.state_tree.editor.save_on_compile.always"
+        };
         for (int i = 0; i < keys.length; i++) {
             int choice = i;
-            menu.leaf(choice == current ? Icons.RADIOBOX_MARKED : Icons.RADIOBOX_BLANK, keys[i],
+            menu.leaf(
+                    choice == current ? Icons.RADIOBOX_MARKED : Icons.RADIOBOX_BLANK,
+                    keys[i],
                     () -> EditorPrefs.setNumber(SAVE_ON_COMPILE, choice));
         }
         menu.crossLine();
-        // Unreal's File ▸ Developer ▸ Settings ▸ Display Nodes IDs (StateTreeEditor.cpp:401-462): the asset editor's own menu,
+        // Unreal's File ▸ Developer ▸ Settings ▸ Display Nodes IDs (StateTreeEditor.cpp:401-462): the asset editor's
+        // own menu,
         // here its compile menu; always there (Unreal's only with an IDE installed)
-        menu.branch("es.state_tree.editor.developer", sub -> sub.leaf(StateTreeEditorSettings.displayIds()
-                        ? Icons.CHECKBOX_MARKED : Icons.CHECKBOX_BLANK, "es.state_tree.editor.display_ids",
-                () -> StateTreeEditorSettings.setDisplayIds(!StateTreeEditorSettings.displayIds())));
+        menu.branch(
+                "es.state_tree.editor.developer",
+                sub -> sub.leaf(
+                        StateTreeEditorSettings.displayIds() ? Icons.CHECKBOX_MARKED : Icons.CHECKBOX_BLANK,
+                        "es.state_tree.editor.display_ids",
+                        () -> StateTreeEditorSettings.setDisplayIds(!StateTreeEditorSettings.displayIds())));
         editor.openMenu(event.x, event.y, menu);
     }
 
@@ -638,7 +706,8 @@ public class StateTreeEditorView extends View {
             return;
         }
         for (var open : editor.rootWindow.getAllViews()) {
-            if (open instanceof StateTreeEditorView view && view.assetPath() != null
+            if (open instanceof StateTreeEditorView view
+                    && view.assetPath() != null
                     && tree.equals(view.assetPath().getPathWithType())) {
                 view.focusFound(stateId, nodeId);
                 return;
@@ -674,19 +743,23 @@ public class StateTreeEditorView extends View {
     void focusBindingPath(PropertyBindingPath path) {
         details.clearLight();
         assetDetails.clearLight();
-        StateTreeEditorStructs.Struct struct = path.structId() == null ? null
-                : StateTreeEditorStructs.find(document.data(), path.structId());
+        StateTreeEditorStructs.Struct struct =
+                path.structId() == null ? null : StateTreeEditorStructs.find(document.data(), path.structId());
         if (struct == null || struct.kind() == StateTreeDataHandle.Source.CONTEXT) {
             return;
         }
         String first = path.isEmpty() ? null : path.segments().getFirst().name();
-        String fallback = switch (struct.kind()) {
-            case STATE_PARAMETER -> first == null ? "es_st_category_state_parameters" : "es_st_parameter_value_state_" + first;
-            case GLOBAL_PARAMETER -> first == null ? "es_st_category_root_parameters" : "es_st_parameter_value_root_" + first;
-            case STATE_EVENT -> "es_st_payload_state";
-            case TRANSITION_EVENT, NONE -> struct.transition() == null ? null : "es_st_transition_" + struct.transition().id;
-            default -> struct.node() == null ? null : "es_st_node_" + struct.node().id;
-        };
+        String fallback =
+                switch (struct.kind()) {
+                    case STATE_PARAMETER ->
+                        first == null ? "es_st_category_state_parameters" : "es_st_parameter_value_state_" + first;
+                    case GLOBAL_PARAMETER ->
+                        first == null ? "es_st_category_root_parameters" : "es_st_parameter_value_root_" + first;
+                    case STATE_EVENT -> "es_st_payload_state";
+                    case TRANSITION_EVENT, NONE ->
+                        struct.transition() == null ? null : "es_st_transition_" + struct.transition().id;
+                    default -> struct.node() == null ? null : "es_st_node_" + struct.node().id;
+                };
         if (struct.state() != null) {
             document.select(List.of(struct.state().id));
             details.focusPath(path, fallback);
@@ -711,8 +784,8 @@ public class StateTreeEditorView extends View {
     }
 
     private Component tabName() {
-        String name = assetPath == null ? Component.translatable(VIEW_NAME).getString()
-                : AssetLookup.displayName(assetPath);
+        String name =
+                assetPath == null ? Component.translatable(VIEW_NAME).getString() : AssetLookup.displayName(assetPath);
         return Component.literal(document.writable && isDirty() ? name + " *" : name);
     }
 
@@ -724,8 +797,9 @@ public class StateTreeEditorView extends View {
         if (!onSave.test(document.toPayload())) {
             Editor editor = getEditor();
             if (editor != null) {
-                Dialog.showNotification("es.state_tree.editor.save.failed", "es.state_tree.editor.save.write_error",
-                        null).show(editor);
+                Dialog.showNotification(
+                                "es.state_tree.editor.save.failed", "es.state_tree.editor.save.write_error", null)
+                        .show(editor);
             }
             return false;
         }
@@ -809,8 +883,8 @@ public class StateTreeEditorView extends View {
     private void record(Component name, CompoundTag before, CompoundTag after, @Nullable Object source) {
         Editor editor = getEditor();
         if (editor != null) {
-            editor.historyView.pushHistory(name,
-                    EditAction.of(() -> document.restore(after), () -> document.restore(before)), source, false);
+            editor.historyView.pushHistory(
+                    name, EditAction.of(() -> document.restore(after), () -> document.restore(before)), source, false);
         }
     }
 
@@ -845,7 +919,9 @@ public class StateTreeEditorView extends View {
      * a row that is an editor of its own ({@link StepwiseEdits}, a curve drawn in place), each of its gestures one step.
      */
     public void recordRowChange(Configurator row) {
-        recordChange("es.state_tree.editor.undo.set_property", row instanceof StepwiseEdits stepwise ? stepwise.editStep() : row);
+        recordChange(
+                "es.state_tree.editor.undo.set_property",
+                row instanceof StepwiseEdits stepwise ? stepwise.editStep() : row);
     }
 
     // ------------------------------------------------------------------ closing
@@ -857,14 +933,18 @@ public class StateTreeEditorView extends View {
             closeImmediately();
             return;
         }
-        Dialog.showCancelableCheck("Dialog.notify", "view.save_before_close.info", save -> {
-            if (save && !saveDocument()) {
-                return;
-            }
-            releasePanes();
-            closeImmediately();
-        }, () -> {
-        }).show(this);
+        Dialog.showCancelableCheck(
+                        "Dialog.notify",
+                        "view.save_before_close.info",
+                        save -> {
+                            if (save && !saveDocument()) {
+                                return;
+                            }
+                            releasePanes();
+                            closeImmediately();
+                        },
+                        () -> {})
+                .show(this);
     }
 
     private void releasePanes() {

@@ -7,10 +7,9 @@ import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
-import net.minecraft.network.chat.Component;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
 
 /**
  * <b>The editor half of a skeletal control</b> — Unreal's {@code UAnimGraphNode_SkeletalControlBase}:
@@ -50,8 +49,7 @@ public abstract class SkeletalControlEditorNode extends AnimEditorNode {
     protected abstract void defineOwnOptions(IOptionDefinitionContext context);
 
     /** The node's own Inspector categories, drawn above Alpha and Performance as Unreal orders them. */
-    protected void defineOwnCategories(IOptionDefinitionContext context) {
-    }
+    protected void defineOwnCategories(IOptionDefinitionContext context) {}
 
     /** The option ids of the node's own that reach the IR; the shared ones are added here. */
     protected abstract List<String> ownExportedOptions();
@@ -69,7 +67,10 @@ public abstract class SkeletalControlEditorNode extends AnimEditorNode {
         if (hasAlpha()) {
             alphaRows.category(context, "alphaCategory", ALPHA_CATEGORY, this::alphaCategory);
         }
-        alphaRows.category(context, "performanceCategory", PERFORMANCE_CATEGORY,
+        alphaRows.category(
+                context,
+                "performanceCategory",
+                PERFORMANCE_CATEGORY,
                 () -> alphaRows.group(PERFORMANCE_CATEGORY, true, PERFORMANCE_FIELDS));
     }
 
@@ -88,13 +89,13 @@ public abstract class SkeletalControlEditorNode extends AnimEditorNode {
     }
 
     /** The node's own pins, between {@code source} and the alpha pin. */
-    protected void defineOwnPorts(IPortDefinitionContext context) {
-    }
+    protected void defineOwnPorts(IPortDefinitionContext context) {}
 
     @Override
     public final void onDefinePorts(IPortDefinitionContext context) {
         context.addInputPort("source", AnimTypeHandles.POSE_LOCAL)
-                .withDisplayName(Component.translatable("es.node.port.source")).build();
+                .withDisplayName(Component.translatable("es.node.port.source"))
+                .build();
         defineOwnPorts(context);
         // the settings the author promoted, after the node's own pins as Unreal lists optional ones
         for (SettingsRows table : tables) {
@@ -106,7 +107,8 @@ public abstract class SkeletalControlEditorNode extends AnimEditorNode {
             AlphaRows.definePin(context, alphaInputType(), 1f);
         }
         context.addOutputPort("pose", AnimTypeHandles.POSE_LOCAL)
-                .withDisplayName(Component.translatable("es.node.port.pose")).build();
+                .withDisplayName(Component.translatable("es.node.port.pose"))
+                .build();
         // the title names the bone, and the bone is a Details row now — so the title has to follow it
         refreshTitle();
     }

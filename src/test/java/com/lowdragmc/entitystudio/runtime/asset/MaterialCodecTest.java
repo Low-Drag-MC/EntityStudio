@@ -1,5 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.Material;
@@ -8,13 +15,6 @@ import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.core.material.TextureBinding;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The material codec: the typed envelope, and what an old file reads as. */
 class MaterialCodecTest {
@@ -32,7 +32,7 @@ class MaterialCodecTest {
                 .withTwoSided(true);
         MaterialData back = roundTrip(material);
         assertEquals(material, back);
-        assertArrayEquals(new float[]{0.8f, 0.4f, 0.04f, 1f}, back.tint(), 0f);
+        assertArrayEquals(new float[] {0.8f, 0.4f, 0.04f, 1f}, back.tint(), 0f);
         assertEquals(BlendMode.OPAQUE, back.blend());
         assertTrue(back.twoSided());
         assertNull(back.state().cutoff(), "the shader's own cutoff: agreement, not an override");
@@ -90,7 +90,8 @@ class MaterialCodecTest {
     @Test
     void anOldFileReadsAsTheDefaultMaterialOfItsName() {
         CompoundTag v2 = MaterialCodec.write(MaterialData.defaultMaterial("old")
-                .withParam(BuiltinShaders.TINT, MaterialValue.color(0.25f, 0.5f, 1f, 1f))).getCompound("settings");
+                        .withParam(BuiltinShaders.TINT, MaterialValue.color(0.25f, 0.5f, 1f, 1f)))
+                .getCompound("settings");
         v2.putInt("version", 2);
         v2.putString("name", "old");
         assertEquals(MaterialData.defaultMaterial("old"), MaterialCodec.read(v2));
@@ -109,14 +110,14 @@ class MaterialCodecTest {
                 .withParam(BuiltinShaders.TINT, MaterialValue.color(0.5f, 0.5f, 0.5f, 1f)));
         CompoundTag future = new CompoundTag();
         future.putString("type", "MATRIX3");
-        future.putIntArray("value", new int[]{1, 2, 3});
+        future.putIntArray("value", new int[] {1, 2, 3});
         written.getCompound("settings").getCompound("params").put("Warp", future);
         written.getCompound("settings").getCompound("state").putString("blend", "GLOW");
 
         Material read = MaterialCodec.read(written);
         MaterialData data = assertInstanceOf(MaterialData.class, read);
         assertFalse(data.overrides("Warp"), "the unknown kind is gone");
-        assertArrayEquals(new float[]{0.5f, 0.5f, 0.5f, 1f}, data.tint(), 0f, "and the known one stayed");
+        assertArrayEquals(new float[] {0.5f, 0.5f, 0.5f, 1f}, data.tint(), 0f, "and the known one stayed");
         assertNull(data.state().blend(), "an unknown blend follows the shader");
         assertEquals(BlendMode.CUTOUT, data.blend());
     }

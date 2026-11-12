@@ -18,10 +18,12 @@ public final class CameraViewer {
 
     /** Where the eyes are, in the rig's space. */
     public double eyeX;
+
     public double eyeY;
     public double eyeZ;
     /** Where the view looks — the body's control rotation, measured against its up. */
     public float viewYaw;
+
     public float viewPitch;
     public float partialTicks = 1f;
     /** Third person: arms reach out. In first person they fold away onto their pivot. */

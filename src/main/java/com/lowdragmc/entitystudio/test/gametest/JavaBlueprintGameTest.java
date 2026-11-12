@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimBlueprintSource;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBuilder;
@@ -13,8 +15,8 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.LoopMode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.animation.SharedBindings;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BuiltInBlueprints;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -24,8 +26,6 @@ import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * An Animation Blueprint <b>written in Java</b>, on a real entity, through the real component.
@@ -48,8 +48,7 @@ public final class JavaBlueprintGameTest {
     /** {@code clipLibrary()} answers "a" with spine x=1 and anything else with x=3. */
     private static final ResourceLocation TEST_ID = ResourceLocation.fromNamespaceAndPath("entitystudio", "test_blend");
 
-    private JavaBlueprintGameTest() {
-    }
+    private JavaBlueprintGameTest() {}
 
     /** {@code Blend(a, b, alpha=Alpha)} — the same shape the authored fixtures use. */
     private static CompiledAnimGraph blendGraph(@Nullable RootMotionMode override) {
@@ -58,12 +57,23 @@ public final class JavaBlueprintGameTest {
         if (override != null) {
             builder.rootMotionMode(override);
         }
-        builder.mainRoot(new OutputPoseNode(new BlendNode(
-                new SequencePlayerNode(builder.clipSlot("a"),
-                        ValuePin.constant(1f), LoopMode.LOOP, 0f, builder.nextStateSlot()),
-                new SequencePlayerNode(builder.clipSlot("b"),
-                        ValuePin.constant(1f), LoopMode.LOOP, 0f, builder.nextStateSlot()),
-                ValuePin.param(alpha), builder.nextStateSlot()), builder.nextStateSlot()));
+        builder.mainRoot(new OutputPoseNode(
+                new BlendNode(
+                        new SequencePlayerNode(
+                                builder.clipSlot("a"),
+                                ValuePin.constant(1f),
+                                LoopMode.LOOP,
+                                0f,
+                                builder.nextStateSlot()),
+                        new SequencePlayerNode(
+                                builder.clipSlot("b"),
+                                ValuePin.constant(1f),
+                                LoopMode.LOOP,
+                                0f,
+                                builder.nextStateSlot()),
+                        ValuePin.param(alpha),
+                        builder.nextStateSlot()),
+                builder.nextStateSlot()));
         return builder.build();
     }
 
@@ -97,8 +107,7 @@ public final class JavaBlueprintGameTest {
         AnimGraphInstance instance = abp.instance();
         assertTrue(helper, "the Java blueprint produced an animator", instance != null);
         // the variable table is the Java one now, not the fixture's "Speed"
-        assertTrue(helper, "its parameter table is the one the builder declared",
-                instance.paramIndex("Alpha") >= 0);
+        assertTrue(helper, "its parameter table is the one the builder declared", instance.paramIndex("Alpha") >= 0);
         assertEq(helper, "and the fixture's own variable is gone", -1, instance.paramIndex("Speed"));
 
         int alpha = instance.paramIndex("Alpha");
@@ -134,8 +143,7 @@ public final class JavaBlueprintGameTest {
         Pig pig = pig(helper, new BlockPos(1, 2, 1));
         AnimationBlueprintComponent abp = giveBlueprintReading(pig, "Speed");
         assertTrue(helper, "the fixture resolved first", abp != null);
-        assertEq(helper, "the driver's blueprint ref is empty, as a preview host's is",
-                "", abp.blueprintRef());
+        assertEq(helper, "the driver's blueprint ref is empty, as a preview host's is", "", abp.blueprintRef());
 
         useJava(abp, singleClipSource("a"));
         assertEq(helper, "the first source plays clip a", 1f, spineOf(abp), EPS);
@@ -152,8 +160,9 @@ public final class JavaBlueprintGameTest {
             if (override != null) {
                 builder.rootMotionMode(override);
             }
-            builder.mainRoot(new OutputPoseNode(new SequencePlayerNode(builder.clipSlot(clip),
-                    ValuePin.constant(1f), LoopMode.LOOP, 0f, builder.nextStateSlot()),
+            builder.mainRoot(new OutputPoseNode(
+                    new SequencePlayerNode(
+                            builder.clipSlot(clip), ValuePin.constant(1f), LoopMode.LOOP, 0f, builder.nextStateSlot()),
                     builder.nextStateSlot()));
             return builder.build();
         };
@@ -207,19 +216,23 @@ public final class JavaBlueprintGameTest {
         SharedBindings.invalidateAll();
 
         AnimationBlueprintComponent first = adoptKnight(helper);
-        assertTrue(helper, "a component that was never given a blueprint still resolved one",
-                first.instance() != null);
-        assertTrue(helper, "and it is the one the subclass named",
-                first.instance().paramIndex("Alpha") >= 0);
+        assertTrue(helper, "a component that was never given a blueprint still resolved one", first.instance() != null);
+        assertTrue(
+                helper, "and it is the one the subclass named", first.instance().paramIndex("Alpha") >= 0);
         assertEq(helper, "the author set nothing", "", first.blueprintRef());
         int afterFirst = SharedBindings.size();
         assertTrue(helper, "it cached a shared binding (size=" + afterFirst + ")", afterFirst > 0);
 
         AnimationBlueprintComponent second = adoptKnight(helper);
         assertTrue(helper, "a second one resolved too", second.instance() != null);
-        assertEq(helper, "and shared the first one's binding rather than compiling again",
-                afterFirst, SharedBindings.size());
-        assertTrue(helper, "they really are the same binding",
+        assertEq(
+                helper,
+                "and shared the first one's binding rather than compiling again",
+                afterFirst,
+                SharedBindings.size());
+        assertTrue(
+                helper,
+                "they really are the same binding",
                 first.instance().binding() == second.instance().binding());
         helper.succeed();
     }
@@ -238,7 +251,8 @@ public final class JavaBlueprintGameTest {
         KnightAbp abp = new KnightAbp();
         abp.setSkeletonRef("s");
         root.addComponent(abp);
-        com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.in(clipLibrary()).adopt(root);
+        com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.in(clipLibrary())
+                .adopt(root);
         abp.resolveNow();
         return abp;
     }
@@ -285,8 +299,7 @@ public final class JavaBlueprintGameTest {
 
         // 0.25 of the way from clip a (x=1) to clip b (x=3) is 1.5 — and it is the FIRST evaluation
         // that shows it, which is the whole point of running the Event Graph inside the update
-        assertEq(helper, "the first update's pose already uses the value that update derived",
-                1.5f, spineOf(abp), EPS);
+        assertEq(helper, "the first update's pose already uses the value that update derived", 1.5f, spineOf(abp), EPS);
         assertEq(helper, "and again on the next", 2f, spineOf(abp), EPS);
         helper.succeed();
     }
@@ -305,14 +318,17 @@ public final class JavaBlueprintGameTest {
         AnimationBlueprintComponent abp = giveBlueprintReading(pig, "Speed");
         assertTrue(helper, "the fixture resolved first", abp != null);
 
-        abp.setPreviewInPlace(true);   // what the viewport's Process Root Motion toggle drives
+        abp.setPreviewInPlace(true); // what the viewport's Process Root Motion toggle drives
         useJava(abp, override -> {
             seen[0] = override;
             return blendGraph(override);
         });
         assertTrue(helper, "the source was asked with an override, got " + seen[0], seen[0] != null);
-        assertEq(helper, "and the graph came back in that mode",
-                seen[0], abp.instance().binding().graph().rootMotionMode());
+        assertEq(
+                helper,
+                "and the graph came back in that mode",
+                seen[0],
+                abp.instance().binding().graph().rootMotionMode());
         helper.succeed();
     }
 

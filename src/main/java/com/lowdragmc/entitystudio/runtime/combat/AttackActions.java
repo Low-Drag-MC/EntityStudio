@@ -16,17 +16,16 @@ import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * <b>What a hit does, once it has landed</b> — the actions on an attack (doc 41 §7.5), run on the
@@ -62,6 +61,7 @@ public final class AttackActions implements IConfigurable {
     public static final class SetByCaller {
         @Configurable(name = "es.notify.attack.set_by_caller_tag", tips = "es.notify.attack.set_by_caller_tag.tips")
         public GameplayTag tag;
+
         @Configurable(name = "es.notify.attack.set_by_caller_value", tips = "es.notify.attack.set_by_caller_value.tips")
         public float value;
 
@@ -276,8 +276,8 @@ public final class AttackActions implements IConfigurable {
     }
 
     private Configurator setByCallerRows() {
-        ArrayConfiguratorGroup<SetByCaller> rows = new ArrayConfiguratorGroup<>("es.notify.attack.set_by_caller",
-                false, () -> setByCaller, this::setByCallerRow, true);
+        ArrayConfiguratorGroup<SetByCaller> rows = new ArrayConfiguratorGroup<>(
+                "es.notify.attack.set_by_caller", false, () -> setByCaller, this::setByCallerRow, true);
         rows.setTips("es.notify.attack.set_by_caller.tips");
         rows.setAddDefault(() -> new SetByCaller(GameplayTag.NONE, 0f));
         rows.setCanAdd(true);

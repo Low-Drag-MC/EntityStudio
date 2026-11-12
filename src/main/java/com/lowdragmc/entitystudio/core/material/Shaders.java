@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.core.material;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The registry of {@link ShaderDescription}s — every shader a material can run on, the built-ins
@@ -20,8 +19,7 @@ public final class Shaders {
     private static final Map<String, ShaderDescription> BY_ID = new ConcurrentHashMap<>();
     private static final List<ShaderDescription> ORDERED = new CopyOnWriteArrayList<>();
 
-    private Shaders() {
-    }
+    private Shaders() {}
 
     /**
      * Registers a shader. Registering the same one again is a no-op, so a description's own static

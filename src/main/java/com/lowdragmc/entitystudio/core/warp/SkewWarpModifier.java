@@ -91,28 +91,35 @@ public final class SkewWarpModifier extends WarpModifier {
         }
     }
 
-    private void warpTranslation(WarpContext ctx, State state, float[] total, float[] inWindow, float[] extra,
-                                 float[] delta) {
+    private void warpTranslation(
+            WarpContext ctx, State state, float[] total, float[] inWindow, float[] extra, float[] delta) {
         // the target relative to the body: the one place the world's doubles become a float
         Vector3f toTarget = ctx.fromBody(state.cachedTarget.x, state.cachedTarget.y, state.cachedTarget.z, ctx.v1);
         if (ignoreVertical) {
             toTarget.y = 0f;
         }
-        if (!WarpMath.nearlyZero(state.totalWithinWindow[0], state.totalWithinWindow[1], state.totalWithinWindow[2],
+        if (!WarpMath.nearlyZero(
+                state.totalWithinWindow[0],
+                state.totalWithinWindow[1],
+                state.totalWithinWindow[2],
                 ROOT_MOTION_THRESHOLD)) {
             // the animation moves: warp what it does this tick
             if (WarpMath.nearlyZero(inWindow[0], inWindow[1], inWindow[2], ROOT_MOTION_THRESHOLD)) {
-                return;   // a tick with nothing to warp keeps what was extracted
+                return; // a tick with nothing to warp keeps what was extracted
             }
             // the target into the animation's space, then less what the animation will still do
             // after the window when it is meant to arrive at the animation's end
             Vector3f targetModel = WarpMath.worldToModel(toTarget, ctx.bodyYaw, ctx.modelScale, ctx.v3);
-            targetModel.sub(state.remainingAfterNotify[0], state.remainingAfterNotify[1], state.remainingAfterNotify[2]);
+            targetModel.sub(
+                    state.remainingAfterNotify[0], state.remainingAfterNotify[1], state.remainingAfterNotify[2]);
             if (ignoreVertical) {
                 targetModel.y = 0f;
             }
-            Vector3f warped = warpTranslation(new Vector3f(inWindow[0], inWindow[1], inWindow[2]),
-                    new Vector3f(total[0], total[1], total[2]), targetModel, new Vector3f());
+            Vector3f warped = warpTranslation(
+                    new Vector3f(inWindow[0], inWindow[1], inWindow[2]),
+                    new Vector3f(total[0], total[1], total[2]),
+                    targetModel,
+                    new Vector3f());
             warped.add(extra[0], extra[1], extra[2]);
             if (maxSpeedClampRatio > 0f) {
                 clampToAnimationSpeed(warped, inWindow);
@@ -157,8 +164,9 @@ public final class SkewWarpModifier extends WarpModifier {
                 warped.z *= scale;
             }
         } else {
-            float max = (float) Math.sqrt(inWindow[0] * inWindow[0] + inWindow[1] * inWindow[1] + inWindow[2] * inWindow[2])
-                    * maxSpeedClampRatio;
+            float max =
+                    (float) Math.sqrt(inWindow[0] * inWindow[0] + inWindow[1] * inWindow[1] + inWindow[2] * inWindow[2])
+                            * maxSpeedClampRatio;
             float length = warped.length();
             if (length > max && length > 0f) {
                 warped.mul(max / length);
@@ -194,12 +202,14 @@ public final class SkewWarpModifier extends WarpModifier {
         }
         float totalLength = total.length();
         if (totalLength < 1e-6f) {
-            return dest.set(delta);   // nothing left to warp: the animation's own step
+            return dest.set(delta); // nothing left to warp: the animation's own step
         }
         // the frame: along the animation, then the most-upward axis not along it, then sideways
         Vector3f along = new Vector3f(total).div(totalLength);
         Vector3f reference = Math.abs(along.y) < 0.9f ? new Vector3f(0f, 1f, 0f) : new Vector3f(0f, 0f, -1f);
-        Vector3f up = new Vector3f(reference).sub(new Vector3f(along).mul(reference.dot(along))).normalize();
+        Vector3f up = new Vector3f(reference)
+                .sub(new Vector3f(along).mul(reference.dot(along)))
+                .normalize();
         Vector3f side = new Vector3f(along).cross(up).normalize();
 
         float dx = delta.dot(along);

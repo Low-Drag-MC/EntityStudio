@@ -3,10 +3,9 @@ package com.lowdragmc.entitystudio.runtime.cue;
 import com.lowdragmc.entitystudio.runtime.audio.SoundPlayback;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What one moment of a cue plays</b> — Unreal's {@code FGameplayCueNotify_BurstEffects} /
@@ -83,8 +82,7 @@ public record CueEffects(List<CueParticle> particles, List<CueSound> sounds) {
 
         public static final Running NONE = new Running(List.of(), List.of());
 
-        record Heard(CueSound sound, SoundPlayback.SoundHandle handle) {
-        }
+        record Heard(CueSound sound, SoundPlayback.SoundHandle handle) {}
 
         /** Whether any of it still plays. */
         public boolean isAlive() {
@@ -110,8 +108,10 @@ public record CueEffects(List<CueParticle> particles, List<CueSound> sounds) {
                 handle.stop(force);
             }
             for (Heard heard : sounds) {
-                heard.handle().stop(force ? 0f : heard.sound().loopingFadeOutDuration(),
-                        heard.sound().loopingFadeVolumeLevel());
+                heard.handle()
+                        .stop(
+                                force ? 0f : heard.sound().loopingFadeOutDuration(),
+                                heard.sound().loopingFadeVolumeLevel());
             }
         }
     }

@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
@@ -23,9 +26,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * <b>A body that stands on a wall, in a real world</b> (doc 43, R9.4): pulled toward +x, it falls
  * against a wall of stone, lands on it, walks along it and walks off its edge — swept by its own box
@@ -38,8 +38,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class WallWalkGameTest {
 
-    private WallWalkGameTest() {
-    }
+    private WallWalkGameTest() {}
 
     /** The wall: stone at x = 4, five high and three wide, its face toward -x at x = 4. */
     private static void buildWall(GameTestHelper helper) {
@@ -205,8 +204,12 @@ public final class WallWalkGameTest {
         }
         assertTrue(helper, "it fell", fell);
         assertEq(helper, "and landed on the ceiling", MovementModes.WALKING, mover.state().modeId);
-        assertEq(helper, "feet on its underside", (double) helper.absolutePos(new BlockPos(0, ceilingY, 0)).getY(),
-                pig.getY(), 1e-4);
+        assertEq(
+                helper,
+                "feet on its underside",
+                (double) helper.absolutePos(new BlockPos(0, ceilingY, 0)).getY(),
+                pig.getY(),
+                1e-4);
         return before - pig.getHealth();
     }
 
@@ -253,8 +256,8 @@ public final class WallWalkGameTest {
         // a ceiling, and a ladder hung under it on a block of its own
         helper.setBlock(new BlockPos(5, 6, 5), Blocks.STONE);
         helper.setBlock(new BlockPos(6, 5, 5), Blocks.STONE);
-        helper.setBlock(new BlockPos(5, 5, 5),
-                Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST));
+        helper.setBlock(
+                new BlockPos(5, 5, 5), Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST));
         StudioEntity body = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 3, 1));
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(3, 3, 5));
         MoveEnv env = new MoveEnv();
@@ -282,10 +285,14 @@ public final class WallWalkGameTest {
         // is not in the tag — so only the hook, asked about the block the feet are in, can say so
         helper.setBlock(new BlockPos(5, 6, 3), Blocks.STONE);
         helper.setBlock(new BlockPos(6, 4, 3), Blocks.STONE);
-        helper.setBlock(new BlockPos(5, 4, 3),
-                Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST));
-        helper.setBlock(new BlockPos(5, 5, 3), Blocks.OAK_TRAPDOOR.defaultBlockState()
-                .setValue(TrapDoorBlock.FACING, Direction.WEST).setValue(TrapDoorBlock.OPEN, true));
+        helper.setBlock(
+                new BlockPos(5, 4, 3), Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST));
+        helper.setBlock(
+                new BlockPos(5, 5, 3),
+                Blocks.OAK_TRAPDOOR
+                        .defaultBlockState()
+                        .setValue(TrapDoorBlock.FACING, Direction.WEST)
+                        .setValue(TrapDoorBlock.OPEN, true));
         pig.setPos(helper.absoluteVec(new Vec3(5.5, 6.0, 3.5)));
         MoveEnvSampler.sample(pig, env, settings, down);
         assertTrue(helper, "on the ceiling, in an open trapdoor over a ladder", env.climbable);
@@ -306,8 +313,8 @@ public final class WallWalkGameTest {
 
         double free = walkUp(onStone, onStone.movement(), 8);
         double slowed = walkUp(onSoulSand, onSoulSand.movement(), 8);
-        assertTrue(helper, "slowed on the soul sand: " + slowed + " against " + free,
-                slowed < free * 0.6 && slowed > 0.1);
+        assertTrue(
+                helper, "slowed on the soul sand: " + slowed + " against " + free, slowed < free * 0.6 && slowed > 0.1);
         helper.succeed();
     }
 
@@ -348,10 +355,20 @@ public final class WallWalkGameTest {
         StudioEntity entity = pulledWestAtAWallOf(helper, 5, Blocks.GOLD_BLOCK);
         tick(entity, 40);
 
-        assertEq(helper, "standing on it", MovementModes.WALKING, entity.movement().state().modeId);
-        assertEq(helper, "feet on its face", helper.absolutePos(new BlockPos(1, 0, 0)).getX(),
-                entity.getX(), 1e-4);
-        assertTrue(helper, "and on the wall, says the entity: " + entity.getBlockStateOn(),
+        assertEq(
+                helper,
+                "standing on it",
+                MovementModes.WALKING,
+                entity.movement().state().modeId);
+        assertEq(
+                helper,
+                "feet on its face",
+                helper.absolutePos(new BlockPos(1, 0, 0)).getX(),
+                entity.getX(),
+                1e-4);
+        assertTrue(
+                helper,
+                "and on the wall, says the entity: " + entity.getBlockStateOn(),
                 entity.getBlockStateOn().is(Blocks.GOLD_BLOCK));
         helper.succeed();
     }
@@ -440,8 +457,11 @@ public final class WallWalkGameTest {
                 }
             }
         };
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.NORMAL,
-                false, net.neoforged.neoforge.event.VanillaGameEvent.class, listener);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                net.neoforged.bus.api.EventPriority.NORMAL,
+                false,
+                net.neoforged.neoforge.event.VanillaGameEvent.class,
+                listener);
         try {
             for (int i = 0; i < 16; i++) {
                 onTheWall.movement().addInputVector(new Vector3f(0f, 1f, 0f));
@@ -454,10 +474,16 @@ public final class WallWalkGameTest {
         }
 
         assertTrue(helper, "the walk along the floor was heard at all: " + steps[1], steps[1] >= 2);
-        assertTrue(helper, "and the same walk along the wall as often: " + steps[0] + " against " + steps[1],
+        assertTrue(
+                helper,
+                "and the same walk along the wall as often: " + steps[0] + " against " + steps[1],
                 Math.abs(steps[0] - steps[1]) <= 1);
-        assertEq(helper, "the walked distance vanilla bobs a view by, the same",
-                onTheFloor.walkDist - floorWalked, onTheWall.walkDist - wallWalked, 1e-3f);
+        assertEq(
+                helper,
+                "the walked distance vanilla bobs a view by, the same",
+                onTheFloor.walkDist - floorWalked,
+                onTheWall.walkDist - wallWalked,
+                1e-3f);
         helper.succeed();
     }
 
@@ -498,14 +524,20 @@ public final class WallWalkGameTest {
         entity.fallDistance = 10f;
 
         // down its down, which is -x: three blocks through the water, in one move
-        new com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget(entity).sweep(
-                new Vector3f(-3f, 0f, 0f), new Vector3f(1f, 0f, 0f),
-                new com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult());
+        new com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget(entity)
+                .sweep(
+                        new Vector3f(-3f, 0f, 0f),
+                        new Vector3f(1f, 0f, 0f),
+                        new com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult());
         // ⚠️ and gone again before a tick lets it flow into the tests beside this one
         helper.setBlock(new BlockPos(2, 4, 5), Blocks.AIR);
 
-        assertEq(helper, "the fall before the water forgiven, and only this move's counted",
-                3f, entity.fallDistance, 1e-3f);
+        assertEq(
+                helper,
+                "the fall before the water forgiven, and only this move's counted",
+                3f,
+                entity.fallDistance,
+                1e-3f);
         helper.succeed();
     }
 
@@ -520,7 +552,7 @@ public final class WallWalkGameTest {
     @GameTest(template = "empty", batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH, timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
     public static void aSneakingPlayerStopsAtAWallsEdge(GameTestHelper helper) {
-        buildWall(helper, 0, 3, Blocks.STONE);   // x = 0, z 2..4: its edge is at z = 5
+        buildWall(helper, 0, 3, Blocks.STONE); // x = 0, z 2..4: its edge is at z = 5
         var player = helper.makeMockServerPlayerInLevel();
         try {
             player.setPos(helper.absoluteVec(new Vec3(3.5, 4.0, 3.5)));
@@ -540,14 +572,16 @@ public final class WallWalkGameTest {
             }
             assertTrue(helper, "sneaking", player.isShiftKeyDown());
             for (int i = 0; i < 40; i++) {
-                mover.addInputVector(new Vector3f(0f, 0f, 1f));   // along the wall, at its edge
+                mover.addInputVector(new Vector3f(0f, 0f, 1f)); // along the wall, at its edge
                 mover.tickMovement();
             }
 
             double edge = helper.absolutePos(new BlockPos(0, 0, 5)).getZ();
             assertEq(helper, "still on the wall", MovementModes.WALKING, mover.modeId());
             assertEq(helper, "feet still on its face", face, player.getX(), 1e-4);
-            assertTrue(helper, "stopped at the edge, the feet over the wall: " + (player.getZ() - edge),
+            assertTrue(
+                    helper,
+                    "stopped at the edge, the feet over the wall: " + (player.getZ() - edge),
                     player.getZ() - edge < player.getBbWidth() * 0.5 && player.getZ() - edge > 0.0);
 
             // and standing up again, the same walk goes off it
@@ -579,13 +613,17 @@ public final class WallWalkGameTest {
 
         // a spot a little way into the wall, further up it
         Vec3 into = helper.absoluteVec(new Vec3(0.6, 6.0, 3.5));
-        mover.queueInstantEffect(com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect.to(
-                into.x, into.y, into.z));
+        mover.queueInstantEffect(
+                com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect.to(into.x, into.y, into.z));
         tick(entity, 10);
 
         assertEq(helper, "moved up the wall to where it was sent", into.y, entity.getY(), 1e-3);
-        assertEq(helper, "and standing on the face, out of the wall",
-                helper.absoluteVec(new Vec3(1.0, 0.0, 0.0)).x, entity.getX(), 1e-4);
+        assertEq(
+                helper,
+                "and standing on the face, out of the wall",
+                helper.absoluteVec(new Vec3(1.0, 0.0, 0.0)).x,
+                entity.getX(),
+                1e-4);
         assertEq(helper, "on it", MovementModes.WALKING, mover.state().modeId);
         helper.succeed();
     }
@@ -642,7 +680,7 @@ public final class WallWalkGameTest {
 
         boolean fell = false;
         for (int i = 0; i < 60 && !fell; i++) {
-            mover.addInputVector(new Vector3f(0f, 0f, 1f));   // along the wall, to its edge at z = 3
+            mover.addInputVector(new Vector3f(0f, 0f, 1f)); // along the wall, to its edge at z = 3
             ESGameTestHelpers.tick(entity);
             fell = MovementModes.FALLING.equals(mover.state().modeId);
         }
@@ -650,7 +688,9 @@ public final class WallWalkGameTest {
         assertTrue(helper, "walked off it into falling", fell);
         Vec3 before = entity.position();
         tick(entity, 5);
-        assertTrue(helper, "and falls along its down, which is +x: " + before + " -> " + entity.position(),
+        assertTrue(
+                helper,
+                "and falls along its down, which is +x: " + before + " -> " + entity.position(),
                 entity.getX() > before.x + 0.1);
         helper.succeed();
     }

@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
@@ -15,10 +20,10 @@ import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import com.lowdragmc.entitystudio.runtime.combat.AttackActions;
 import com.lowdragmc.entitystudio.runtime.combat.AttackInfo;
 import com.lowdragmc.entitystudio.runtime.combat.AttackReportEvent;
 import com.lowdragmc.entitystudio.runtime.combat.AttackReports;
-import com.lowdragmc.entitystudio.runtime.combat.AttackActions;
 import com.lowdragmc.entitystudio.runtime.combat.AttackWindow;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
@@ -29,6 +34,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -44,15 +52,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Consumer;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 
 /**
  * <b>A hit the steering player's client reports, checked on the server</b> (doc 32 §10) — the server's half, against
@@ -80,8 +79,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 @GameTestHolder(EntityStudio.MODID)
 public final class AttackReportGameTest {
 
-    private AttackReportGameTest() {
-    }
+    private AttackReportGameTest() {}
 
     private static final String BATCH = "attack_report";
     private static final String MONTAGE_REF = "slash_reported";
@@ -98,6 +96,7 @@ public final class AttackReportGameTest {
         /** The mock player driving it; null for a mob. */
         @Nullable
         ServerPlayer driver;
+
         int instanceId;
         String source;
         int event = -1;
@@ -111,9 +110,10 @@ public final class AttackReportGameTest {
 
     /** The spine rises from 0.3 to 4.3 blocks over one second. */
     private static Clip rise() {
-        Track rise = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0f, 0.3f, 0f, 0f, 4.3f, 0f});
-        return new Clip("rise", 1f, false, new Track[]{rise}, Clip.NO_NOTIFIES, null);
+        Track rise = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+            0f, 0.3f, 0f, 0f, 4.3f, 0f
+        });
+        return new Clip("rise", 1f, false, new Track[] {rise}, Clip.NO_NOTIFIES, null);
     }
 
     private static ESObject hurt(String name, float height) {
@@ -143,7 +143,8 @@ public final class AttackReportGameTest {
     }
 
     private static ColliderComponent part(Entity body, String name) {
-        for (ColliderComponent collider : ESEntityRuntime.instance(body, MoverPrefabs.MOUNT).root()
+        for (ColliderComponent collider : ESEntityRuntime.instance(body, MoverPrefabs.MOUNT)
+                .root()
                 .getComponentsInChildren(ColliderComponent.class, new ArrayList<>())) {
             if (collider.owner() != null && name.equals(collider.owner().name())) {
                 return collider;
@@ -163,8 +164,10 @@ public final class AttackReportGameTest {
         Attacker attacker = attacker(helper, boat, configure);
         ServerPlayer driver = helper.makeMockServerPlayerInLevel();
         assertTrue(helper, "the player took the helm", driver.startRiding(boat, true));
-        assertTrue(helper, "and steers it", ESEntityRuntime.controllingPlayer(boat) == driver
-                && !ESEntityRuntime.isLocallyControlled(boat));
+        assertTrue(
+                helper,
+                "and steers it",
+                ESEntityRuntime.controllingPlayer(boat) == driver && !ESEntityRuntime.isLocallyControlled(boat));
         attacker.driver = driver;
         return attacker;
     }
@@ -174,8 +177,8 @@ public final class AttackReportGameTest {
         AttackNotify notify = new AttackNotify("Slash");
         configure.accept(notify);
         Clip clip = rise();
-        Montage montage = ESGameTestHelpers.montageOf("slash_reported_montage", clip,
-                NotifyEvent.state(1, 0.2f, 0.4f, 0, notify));
+        Montage montage = ESGameTestHelpers.montageOf(
+                "slash_reported_montage", clip, NotifyEvent.state(1, 0.2f, 0.4f, 0, notify));
         var instance = MoverPrefabs.giveBody(body, () -> {
             ESObject root = new ESObject("attacker");
             AnimationBlueprintComponent abp = new AnimationBlueprintComponent();
@@ -184,14 +187,18 @@ public final class AttackReportGameTest {
             hand.addComponent(ColliderComponent.attackVolume(EsShape.sphere(HAND_RADIUS)));
             root.addChild(hand);
             abp.setSkeletonRef("rig");
-            abp.setBones(new ESObject[]{null, hand, null});
+            abp.setBones(new ESObject[] {null, hand, null});
             return root;
         });
         assertTrue(helper, "the attacker's tree built", instance != null);
         var animation = instance.root().getComponent(AnimationBlueprintComponent.class);
-        PrefabInstance.in(clipLibrary(ref -> clip.name().equals(ref) ? clip : null, ref -> null,
+        PrefabInstance.in(clipLibrary(
+                        ref -> clip.name().equals(ref) ? clip : null,
+                        ref -> null,
                         ref -> MONTAGE_REF.equals(ref) ? montage : null))
-                .host(body).controlledBy(() -> true).adopt(instance.root());
+                .host(body)
+                .controlledBy(() -> true)
+                .adopt(instance.root());
         animation.setServerPoseEvaluation(ServerPoseEvaluation.WHILE_MONTAGE_PLAYING);
         Attacker attacker = new Attacker(body, animation, montage);
         animation.montages().addListener(new MontageListener() {
@@ -234,17 +241,30 @@ public final class AttackReportGameTest {
      * <b>The client's report</b> of the hand meeting {@code part} at {@code point}, sent up the real call: an outbox of
      * the server's own component, whose way up on the server is the call run on the spot.
      */
-    private static void report(GameTestHelper helper, Attacker attacker, Entity body, @Nullable ColliderComponent part,
-                               Vec3 point) {
+    private static void report(
+            GameTestHelper helper, Attacker attacker, Entity body, @Nullable ColliderComponent part, Vec3 point) {
         assertTrue(helper, "the window has opened, so its name is known", attacker.event >= 0);
-        AttackReports.Outbox outbox = attacker.animation.attackReports().outbox(attacker.instanceId, attacker.source,
-                attacker.event);
+        AttackReports.Outbox outbox =
+                attacker.animation.attackReports().outbox(attacker.instanceId, attacker.source, attacker.event);
         assertTrue(helper, "a play its client predicted can be reported", outbox != null);
-        HitResult met = new HitResult(body, part, null, null,
-                part == null ? CollisionChannels.BODY_ID : part.objectType(), point, point,
-                new Vector3f(-1, 0, 0), 0.5f, 0.0, point, point, false, false, null);
-        AttackInfo info = new AttackInfo(attacker.body, null, "Slash", 1, attacker.instanceId, new AttackActions(),
-                false);
+        HitResult met = new HitResult(
+                body,
+                part,
+                null,
+                null,
+                part == null ? CollisionChannels.BODY_ID : part.objectType(),
+                point,
+                point,
+                new Vector3f(-1, 0, 0),
+                0.5f,
+                0.0,
+                point,
+                point,
+                false,
+                false,
+                null);
+        AttackInfo info =
+                new AttackInfo(attacker.body, null, "Slash", 1, attacker.instanceId, new AttackActions(), false);
         outbox.hit(new Hit(met, info, null, "", 0.5f, true), 0);
         outbox.flush();
     }
@@ -295,8 +315,7 @@ public final class AttackReportGameTest {
             return;
         }
         Pig pig = target(helper, new BlockPos(6, 2, 4), hurt("Chest", CHEST_HEIGHT));
-        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {
-        });
+        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {});
         List<Hit> hits = new ArrayList<>();
         AutoCloseable told = taken(pig, attacker, hits);
         play(helper, attacker, KEY);
@@ -316,12 +335,11 @@ public final class AttackReportGameTest {
             return;
         }
         Pig pig = target(helper, new BlockPos(6, 2, 4), hurt("Chest", CHEST_HEIGHT));
-        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {
-        });
+        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {});
         List<Hit> hits = new ArrayList<>();
         AutoCloseable told = taken(pig, attacker, hits);
         play(helper, attacker, KEY);
-        ticks(attacker, 6);   // 0.3 s: the window opened at 0.2
+        ticks(attacker, 6); // 0.3 s: the window opened at 0.2
         Vec3 seen = chestFacing(pig);
         report(helper, attacker, pig, part(pig, "Chest"), seen);
         ticks(attacker, 14);
@@ -332,8 +350,15 @@ public final class AttackReportGameTest {
         assertTrue(helper, "landed on the server, where damage is dealt from", hit.authority());
         assertEq(helper, "on the chest", "Chest", hit.targetPartName());
         assertEq(helper, "which is this side's collider", part(pig, "Chest"), hit.targetPart());
-        assertTrue(helper, "at the point the client saw: " + hit.point(), hit.point().distanceTo(seen) < 1e-6);
-        assertEq(helper, "swung by the hand", "Hand", hit.source() == null ? "?" : hit.source().owner().name());
+        assertTrue(
+                helper,
+                "at the point the client saw: " + hit.point(),
+                hit.point().distanceTo(seen) < 1e-6);
+        assertEq(
+                helper,
+                "swung by the hand",
+                "Hand",
+                hit.source() == null ? "?" : hit.source().owner().name());
         assertEq(helper, "named after the window", "Slash", hit.window());
         done(helper, attacker, told);
     }
@@ -346,8 +371,7 @@ public final class AttackReportGameTest {
             return;
         }
         Pig pig = target(helper, new BlockPos(6, 2, 4), hurt("Chest", CHEST_HEIGHT));
-        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {
-        });
+        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {});
         List<Hit> hits = new ArrayList<>();
         AutoCloseable told = taken(pig, attacker, hits);
         play(helper, attacker, KEY);
@@ -369,8 +393,7 @@ public final class AttackReportGameTest {
             return;
         }
         Pig far = target(helper, new BlockPos(4, 2, 0), hurt("Chest", CHEST_HEIGHT));
-        Attacker attacker = attacker(helper, 4.5, 9.5, notify -> {
-        });
+        Attacker attacker = attacker(helper, 4.5, 9.5, notify -> {});
         List<Hit> hits = new ArrayList<>();
         AutoCloseable told = taken(far, attacker, hits);
         play(helper, attacker, KEY);
@@ -395,8 +418,7 @@ public final class AttackReportGameTest {
             return;
         }
         Pig pig = target(helper, new BlockPos(8, 2, 4), hurt("Chest", CHEST_HEIGHT));
-        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {
-        });
+        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {});
         List<Hit> hits = new ArrayList<>();
         AutoCloseable told = taken(pig, attacker, hits);
         play(helper, attacker, KEY);
@@ -422,8 +444,7 @@ public final class AttackReportGameTest {
             return;
         }
         Pig pig = target(helper, new BlockPos(6, 2, 4), hurt("Chest", CHEST_HEIGHT));
-        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {
-        });
+        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {});
         List<Hit> hits = new ArrayList<>();
         AutoCloseable told = taken(pig, attacker, hits);
         play(helper, attacker, -KEY);
@@ -443,12 +464,11 @@ public final class AttackReportGameTest {
             return;
         }
         Pig pig = target(helper, new BlockPos(6, 2, 4), hurt("Chest", CHEST_HEIGHT));
-        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {
-        });
+        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {});
         List<Hit> hits = new ArrayList<>();
         AutoCloseable told = taken(pig, attacker, hits);
         play(helper, attacker, KEY);
-        ticks(attacker, 2);   // 0.1 s: the window opens at 0.2
+        ticks(attacker, 2); // 0.1 s: the window opens at 0.2
         // the client opened it first: its name is the dispatcher's, the same on both sides
         attacker.source = attacker.montage.name();
         attacker.event = 1;
@@ -471,12 +491,11 @@ public final class AttackReportGameTest {
             return;
         }
         Pig pig = target(helper, new BlockPos(6, 2, 4), hurt("Chest", CHEST_HEIGHT));
-        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {
-        });
+        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {});
         List<Hit> hits = new ArrayList<>();
         AutoCloseable told = taken(pig, attacker, hits);
         play(helper, attacker, KEY);
-        ticks(attacker, 14);   // 0.7 s: the window closed at 0.6
+        ticks(attacker, 14); // 0.7 s: the window closed at 0.6
         helper.runAfterDelay(AttackReports.GRACE_TICKS - 5, () -> {
             report(helper, attacker, pig, part(pig, "Chest"), chestFacing(pig));
             assertEq(helper, "fifteen ticks after its window closed, it lands", 1, hits.size());
@@ -491,8 +510,7 @@ public final class AttackReportGameTest {
             return;
         }
         Pig pig = target(helper, new BlockPos(6, 2, 4), hurt("Chest", CHEST_HEIGHT));
-        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {
-        });
+        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {});
         List<Hit> hits = new ArrayList<>();
         AutoCloseable told = taken(pig, attacker, hits);
         play(helper, attacker, KEY);
@@ -513,8 +531,7 @@ public final class AttackReportGameTest {
             return;
         }
         Pig near = target(helper, new BlockPos(5, 2, 4), hurt("Chest", CHEST_HEIGHT));
-        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {
-        });
+        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {});
         List<Hit> hits = new ArrayList<>();
         AutoCloseable told = taken(near, attacker, hits);
         play(helper, attacker, KEY);
@@ -552,7 +569,11 @@ public final class AttackReportGameTest {
         ticks(attacker, 3);
         assertEq(helper, "two hits", 2, hits.size());
         assertEq(helper, "the first on the part it named", "Head", hits.get(0).targetPartName());
-        assertEq(helper, "and the second on the part it named", "Chest", hits.get(1).targetPartName());
+        assertEq(
+                helper,
+                "and the second on the part it named",
+                "Chest",
+                hits.get(1).targetPartName());
         done(helper, attacker, told);
     }
 
@@ -564,8 +585,7 @@ public final class AttackReportGameTest {
             return;
         }
         Pig pig = target(helper, new BlockPos(6, 2, 4), hurt("Chest", CHEST_HEIGHT));
-        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {
-        });
+        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {});
         var scoreboard = helper.getLevel().getScoreboard();
         String name = "esreport" + Integer.toHexString(System.identityHashCode(pig));
         var team = scoreboard.addPlayerTeam(name);
@@ -598,8 +618,7 @@ public final class AttackReportGameTest {
                 helper.setBlock(new BlockPos(5, y, z), Blocks.STONE);
             }
         }
-        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {
-        });
+        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {});
         List<Hit> hits = new ArrayList<>();
         AutoCloseable told = taken(pig, attacker, hits);
         play(helper, attacker, KEY);
@@ -618,8 +637,7 @@ public final class AttackReportGameTest {
             return;
         }
         Pig pig = target(helper, new BlockPos(6, 2, 4), hurt("Chest", CHEST_HEIGHT));
-        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {
-        });
+        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {});
         List<Hit> heard = new ArrayList<>();
         Consumer<AttackReportEvent> veto = event -> {
             if (event.hit().attacker() == attacker.body) {
@@ -639,8 +657,10 @@ public final class AttackReportGameTest {
             NeoForge.EVENT_BUS.unregister(veto);
         }
         assertEq(helper, "the listener was asked once", 1, heard.size());
-        assertTrue(helper, "about the hit the report would land", heard.get(0).reported()
-                && heard.get(0).target() == pig);
+        assertTrue(
+                helper,
+                "about the hit the report would land",
+                heard.get(0).reported() && heard.get(0).target() == pig);
         assertEq(helper, "and refused it: no hit", 0, hits.size());
         done(helper, attacker, told);
     }
@@ -656,13 +676,10 @@ public final class AttackReportGameTest {
         if (skip(helper)) {
             return;
         }
-        Attacker predicted = attacker(helper, 2.5, 2.5, notify -> {
-        });
-        Attacker serversOwn = attacker(helper, 6.5, 2.5, notify -> {
-        });
+        Attacker predicted = attacker(helper, 2.5, 2.5, notify -> {});
+        Attacker serversOwn = attacker(helper, 6.5, 2.5, notify -> {});
         Attacker onServer = attacker(helper, 2.5, 6.5, notify -> notify.rules().produceHitsOnServer(true));
-        Attacker mob = attacker(helper, pig(helper, new BlockPos(6, 2, 6)), notify -> {
-        });
+        Attacker mob = attacker(helper, pig(helper, new BlockPos(6, 2, 6)), notify -> {});
         play(helper, predicted, KEY);
         play(helper, serversOwn, 0);
         play(helper, onServer, KEY);
@@ -674,7 +691,9 @@ public final class AttackReportGameTest {
         assertEq(helper, "a play the server made on its own does not", Boolean.FALSE, takes(serversOwn));
         assertEq(helper, "nor one whose window produces its hits on the server", Boolean.FALSE, takes(onServer));
         assertEq(helper, "nor one on a mob", Boolean.FALSE, takes(mob));
-        assertTrue(helper, "and the server's own play cannot even be reported up",
+        assertTrue(
+                helper,
+                "and the server's own play cannot even be reported up",
                 serversOwn.animation.attackReports().outbox(serversOwn.instanceId, "x", 1) == null);
         gone(helper, serversOwn);
         gone(helper, onServer);

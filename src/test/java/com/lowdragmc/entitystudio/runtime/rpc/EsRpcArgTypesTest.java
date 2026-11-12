@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.rpc;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -7,12 +13,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link EsRpcArgTypes}: <b>an author hands over the live thing, and an address is what travels.</b>
@@ -58,7 +58,8 @@ class EsRpcArgTypesTest {
         assertTrue(back[0] instanceof ESObjectRef, "an address travels, not the object: " + back[0]);
         ESObjectRef ref = (ESObjectRef) back[0];
         assertSame(hand, ref.resolve(root), "and it names the object at that place in the tree");
-        assertNull(ref.resolve(new ESObject("SomeoneElse")),
+        assertNull(
+                ref.resolve(new ESObject("SomeoneElse")),
                 "a tree without that uuid answers nothing rather than guessing");
     }
 
@@ -95,8 +96,10 @@ class EsRpcArgTypesTest {
         ESObject sender = template.copy();
         ESObject receiver = template.copy();
 
-        Object[] back = roundTrip(RpcArgs.of(EsRpcArgTypes.OBJECT_REF, EsRpcArgTypes.COMPONENT_REF),
-                sender.findByName("Hand"), sender.findByName("Hand").components().getFirst());
+        Object[] back = roundTrip(
+                RpcArgs.of(EsRpcArgTypes.OBJECT_REF, EsRpcArgTypes.COMPONENT_REF),
+                sender.findByName("Hand"),
+                sender.findByName("Hand").components().getFirst());
 
         ESObject receiversHand = receiver.findByName("Hand");
         assertSame(receiversHand, ((ESObjectRef) back[0]).resolve(receiver));
@@ -121,8 +124,7 @@ class EsRpcArgTypesTest {
      */
     @Test
     void aValueOfTheWrongKindBecomesAnUnsetReference() {
-        Object[] back = roundTrip(RpcArgs.of(EsRpcArgTypes.OBJECT_REF, EsRpcArgTypes.COMPONENT_REF),
-                42, null);
+        Object[] back = roundTrip(RpcArgs.of(EsRpcArgTypes.OBJECT_REF, EsRpcArgTypes.COMPONENT_REF), 42, null);
 
         assertFalse(((ESObjectRef) back[0]).isSet());
         assertFalse(((ESComponentRef) back[1]).isSet());

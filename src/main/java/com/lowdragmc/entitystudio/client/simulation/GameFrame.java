@@ -29,13 +29,13 @@ public final class GameFrame {
 
     @Nullable
     private static TextureTarget target;
+
     private static int frame;
     private static int wantedAt = Integer.MIN_VALUE / 2;
     private static int copiedAt = Integer.MIN_VALUE / 2;
     private static int copies;
 
-    private GameFrame() {
-    }
+    private GameFrame() {}
 
     /** A view is drawing the frame: keep copying it. With no world there is nothing to copy, and the texture goes. */
     public static void request() {
@@ -103,8 +103,17 @@ public final class GameFrame {
             }
             GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.frameBufferId);
             GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, target.frameBufferId);
-            GlStateManager._glBlitFrameBuffer(0, 0, main.width, main.height, 0, 0, target.width, target.height,
-                    GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
+            GlStateManager._glBlitFrameBuffer(
+                    0,
+                    0,
+                    main.width,
+                    main.height,
+                    0,
+                    0,
+                    target.width,
+                    target.height,
+                    GL11.GL_COLOR_BUFFER_BIT,
+                    GL11.GL_NEAREST);
             // ⚠️ the world leaves the main target's alpha wherever it likes: opaque, or the view would blend it away
             target.bindWrite(false);
             RenderSystem.colorMask(false, false, false, true);

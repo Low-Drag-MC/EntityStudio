@@ -4,11 +4,10 @@ import com.lowdragmc.entitystudio.runtime.targeting.TargetingRequest;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingResult;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingTaskTypes;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.entity.Entity;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.Entity;
 
 /**
  * <b>Keeps bodies of some kinds, drops others</b> — Unreal's {@code UTargetingFilterTask_ActorClass}
@@ -24,11 +23,13 @@ public class ActorClassFilter extends FilterTask {
     /** Entity type ids — {@code minecraft:pig}. */
     @Configurable(name = "es.targeting.actor_class.required", tips = "es.targeting.actor_class.required.tips")
     public List<String> requiredActorTypes = new ArrayList<>();
+
     @Configurable(name = "es.targeting.actor_class.ignored", tips = "es.targeting.actor_class.ignored.tips")
     public List<String> ignoredActorTypes = new ArrayList<>();
 
     /** Java only — not saved with the preset. */
     public final List<Class<?>> requiredClasses = new ArrayList<>(0);
+
     public final List<Class<?>> ignoredClasses = new ArrayList<>(0);
 
     @Override

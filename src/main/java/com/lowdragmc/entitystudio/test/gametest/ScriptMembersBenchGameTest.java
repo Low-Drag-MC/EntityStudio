@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -7,7 +10,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
@@ -21,20 +23,16 @@ import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.lang.management.ManagementFactory;
+import java.util.Arrays;
+import java.util.Map;
+import java.util.function.Function;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
-
-import java.lang.management.ManagementFactory;
-import java.util.Arrays;
-import java.util.Map;
-import java.util.function.Function;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>What a script member node costs</b> (doc 47 §8.2) — per call, against a node that does nothing, so what is
@@ -63,16 +61,15 @@ public final class ScriptMembersBenchGameTest {
     private static final int LOAD_WARMUP = 40;
     private static final int LOAD_RUNS = 20;
 
-    private ScriptMembersBenchGameTest() {
-    }
+    private ScriptMembersBenchGameTest() {}
 
     /** One chain's cost, or one graph's load: nanoseconds and bytes per run of the whole of it. */
-    record Result(String label, double nsPerRun, double bytesPerRun) {
-    }
+    record Result(String label, double nsPerRun, double bytesPerRun) {}
 
     /** The chains, by their custom event: the Noop one first, which every other is measured against. */
-    private static final String[] EVENTS = {"noop", "multiply", "bump", "nudge", "twice", "getCounter", "setCounter",
-            "bodyEnabled", "timeSinceCreation"};
+    private static final String[] EVENTS = {
+        "noop", "multiply", "bump", "nudge", "twice", "getCounter", "setCounter", "bodyEnabled", "timeSinceCreation"
+    };
 
     @GameTest(template = "empty", batch = "script_members_bench")
     @PrefixGameTestTemplate(false)
@@ -84,13 +81,20 @@ public final class ScriptMembersBenchGameTest {
             assertTrue(helper, event + " runs", run.script().callCustomScriptEvent(event, (Map<String, Object>) null));
         }
         assertTrue(helper, "Twice answered", sinkAfter(run, "twice") instanceof Number n && n.floatValue() == 5f);
-        assertTrue(helper, "Get Actor Enable Collision found the body", Boolean.TRUE.equals(sinkAfter(run, "bodyEnabled")));
-        assertTrue(helper, "Get Time Since Creation found the tree's clock",
+        assertTrue(
+                helper,
+                "Get Actor Enable Collision found the body",
+                Boolean.TRUE.equals(sinkAfter(run, "bodyEnabled")));
+        assertTrue(
+                helper,
+                "Get Time Since Creation found the tree's clock",
                 sinkAfter(run, "timeSinceCreation") instanceof Number n && n.floatValue() > 0f);
 
         Result[] results = measureCalls(run.script());
         Result noop = results[0];
-        assertTrue(helper, "this JVM counts what a thread allocates, which is what the check below reads",
+        assertTrue(
+                helper,
+                "this JVM counts what a thread allocates, which is what the check below reads",
                 noop.bytesPerRun() >= 0);
 
         EntityStudio.LOGGER.info("[es bench] ===== script members, per node, a Noop's cost taken off =====");
@@ -111,9 +115,13 @@ public final class ScriptMembersBenchGameTest {
         EntityStudio.LOGGER.info("[es bench] ===== loading a graph, per node, an empty graph's cost taken off =====");
         for (int i = 1; i < loads.length; i++) {
             Result load = loads[i];
-            EntityStudio.LOGGER.info("[es bench] {}", String.format("%-18s %7.2f us/node  %7.2f KB/node",
-                    load.label(), (load.nsPerRun() - empty.nsPerRun()) / LOAD_NODES / 1000.0,
-                    (load.bytesPerRun() - empty.bytesPerRun()) / LOAD_NODES / 1024.0));
+            EntityStudio.LOGGER.info(
+                    "[es bench] {}",
+                    String.format(
+                            "%-18s %7.2f us/node  %7.2f KB/node",
+                            load.label(),
+                            (load.nsPerRun() - empty.nsPerRun()) / LOAD_NODES / 1000.0,
+                            (load.bytesPerRun() - empty.bytesPerRun()) / LOAD_NODES / 1024.0));
         }
 
         // last, since a wait left pending keeps the run's outputs for as long as it is (KilaGraph CONVENTIONS §10)
@@ -121,18 +129,28 @@ public final class ScriptMembersBenchGameTest {
                 run.runner().graph().entriesOf(MemberNodes.CallLatent.class);
         java.util.List<Object> started = new java.util.ArrayList<>();
         Result[] latent = measureLatent(run.script(), waits, started);
-        EntityStudio.LOGGER.info("[es bench] ===== a latent call reached while it waits, one Noop's cost taken off =====");
+        EntityStudio.LOGGER.info(
+                "[es bench] ===== a latent call reached while it waits, one Noop's cost taken off =====");
         for (int i = 1; i < latent.length; i++) {
-            EntityStudio.LOGGER.info("[es bench] {}", String.format("%-18s %7.1f ns/call  %7.1f B/call",
-                    latent[i].label(), latent[i].nsPerRun() - latent[0].nsPerRun(),
-                    latent[i].bytesPerRun() - latent[0].bytesPerRun()));
+            EntityStudio.LOGGER.info(
+                    "[es bench] {}",
+                    String.format(
+                            "%-18s %7.1f ns/call  %7.1f B/call",
+                            latent[i].label(),
+                            latent[i].nsPerRun() - latent[0].nsPerRun(),
+                            latent[i].bytesPerRun() - latent[0].bytesPerRun()));
         }
         assertEq(helper, "two waits were started", 2, started.size());
         for (int i = 0; i < waits.size(); i++) {
-            assertTrue(helper, "each is still the one its first call started, reached all the while it waited",
-                    started.get(i) != null && run.script().latentAction(waits.get(i).getUid()) == started.get(i));
+            assertTrue(
+                    helper,
+                    "each is still the one its first call started, reached all the while it waited",
+                    started.get(i) != null
+                            && run.script().latentAction(waits.get(i).getUid()) == started.get(i));
         }
-        assertTrue(helper, "a Delay reached while it waits — one fed from Tick — allocates nothing beyond a Noop: "
+        assertTrue(
+                helper,
+                "a Delay reached while it waits — one fed from Tick — allocates nothing beyond a Noop: "
                         + (latent[1].bytesPerRun() - latent[0].bytesPerRun()) + " B",
                 latent[1].bytesPerRun() - latent[0].bytesPerRun() <= 0.5);
         helper.succeed();
@@ -143,9 +161,10 @@ public final class ScriptMembersBenchGameTest {
      * costs every tick — against one {@code Noop}. The Delay lets its wait run on; the Retriggerable one sets its
      * timer again, which is a timer's worth of allocation, as it was as a node of its own.
      */
-    private static Result[] measureLatent(ScriptComponent script,
-                                         java.util.List<com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel> waits,
-                                         java.util.List<Object> started) {
+    private static Result[] measureLatent(
+            ScriptComponent script,
+            java.util.List<com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel> waits,
+            java.util.List<Object> started) {
         String[] events = {"noopOnce", "delayPending", "retriggerPending"};
         Runnable[] bodies = new Runnable[events.length];
         for (int i = 0; i < events.length; i++) {
@@ -166,9 +185,13 @@ public final class ScriptMembersBenchGameTest {
     }
 
     private static String row(Result result, Result noop) {
-        return String.format("%-18s %7.1f ns/node  %7.1f B/node   (chain: %.0f ns, %.0f B per run)", result.label(),
-                (result.nsPerRun() - noop.nsPerRun()) / CHAIN, (result.bytesPerRun() - noop.bytesPerRun()) / CHAIN,
-                result.nsPerRun(), result.bytesPerRun());
+        return String.format(
+                "%-18s %7.1f ns/node  %7.1f B/node   (chain: %.0f ns, %.0f B per run)",
+                result.label(),
+                (result.nsPerRun() - noop.nsPerRun()) / CHAIN,
+                (result.bytesPerRun() - noop.bytesPerRun()) / CHAIN,
+                result.nsPerRun(),
+                result.bytesPerRun());
     }
 
     /** Every chain's cost, in {@link #EVENTS}' order. */
@@ -188,26 +211,28 @@ public final class ScriptMembersBenchGameTest {
     private static Result[] measureLoads(GameTestHelper helper) {
         String[] labels = {"empty", "multiply", "findObject", "twice", "bump", "setDrawSize", "setCounter"};
         CompoundTag[] graphs = {
-                graph(0, model -> null),
-                graph(LOAD_NODES, model -> {
-                    NodeModel node = GraphAuthoring.addNode(model, MultiplyNode.class, new Vector2f());
-                    GraphAuthoring.setInputConstant(node, PortIds.in(1), 2.5f);
-                    return node;
-                }),
-                graph(LOAD_NODES, model -> {
-                    NodeModel node = GraphAuthoring.addFunction(model, ESObject.class, "findObject", new Vector2f());
-                    GraphAuthoring.setInputConstant(node, "path", "arm");
-                    return node;
-                }),
-                graph(LOAD_NODES, model -> {
-                    NodeModel node = GraphAuthoring.addFunction(model, Fixture.class, "twice", new Vector2f());
-                    GraphAuthoring.setInputConstant(node, "x", 2.5f);
-                    return node;
-                }),
-                graph(LOAD_NODES, model -> GraphAuthoring.addFunction(model, Fixture.class, "bump", new Vector2f())),
-                graph(LOAD_NODES, model -> GraphAuthoring.addFunction(model, WorldUIComponent.class, "setDrawSize",
-                        new Vector2f())),
-                graph(LOAD_NODES, model -> GraphAuthoring.addSetter(model, Fixture.class, "counter", new Vector2f()))};
+            graph(0, model -> null),
+            graph(LOAD_NODES, model -> {
+                NodeModel node = GraphAuthoring.addNode(model, MultiplyNode.class, new Vector2f());
+                GraphAuthoring.setInputConstant(node, PortIds.in(1), 2.5f);
+                return node;
+            }),
+            graph(LOAD_NODES, model -> {
+                NodeModel node = GraphAuthoring.addFunction(model, ESObject.class, "findObject", new Vector2f());
+                GraphAuthoring.setInputConstant(node, "path", "arm");
+                return node;
+            }),
+            graph(LOAD_NODES, model -> {
+                NodeModel node = GraphAuthoring.addFunction(model, Fixture.class, "twice", new Vector2f());
+                GraphAuthoring.setInputConstant(node, "x", 2.5f);
+                return node;
+            }),
+            graph(LOAD_NODES, model -> GraphAuthoring.addFunction(model, Fixture.class, "bump", new Vector2f())),
+            graph(
+                    LOAD_NODES,
+                    model -> GraphAuthoring.addFunction(model, WorldUIComponent.class, "setDrawSize", new Vector2f())),
+            graph(LOAD_NODES, model -> GraphAuthoring.addSetter(model, Fixture.class, "counter", new Vector2f()))
+        };
         Runnable[] bodies = new Runnable[graphs.length];
         for (int i = 0; i < graphs.length; i++) {
             CompoundTag saved = graphs[i];
@@ -280,42 +305,62 @@ public final class ScriptMembersBenchGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         float[] y = {0f};
         chain(model, "noop", y, m -> GraphAuthoring.addNode(m, NoopNode.class, new Vector2f()));
-        pulled(model, "multiply", y, m -> {
-            NodeModel multiply = GraphAuthoring.addNode(m, MultiplyNode.class, new Vector2f());
-            GraphAuthoring.setInputConstant(multiply, PortIds.in(1), 2.5f);
-            GraphAuthoring.setInputConstant(multiply, PortIds.in(2), 2f);
-            return multiply;
-        }, "out");
+        pulled(
+                model,
+                "multiply",
+                y,
+                m -> {
+                    NodeModel multiply = GraphAuthoring.addNode(m, MultiplyNode.class, new Vector2f());
+                    GraphAuthoring.setInputConstant(multiply, PortIds.in(1), 2.5f);
+                    GraphAuthoring.setInputConstant(multiply, PortIds.in(2), 2f);
+                    return multiply;
+                },
+                "out");
         chain(model, "bump", y, m -> GraphAuthoring.addFunction(m, Fixture.class, "bump", new Vector2f()));
         chain(model, "nudge", y, m -> {
             NodeModel nudge = GraphAuthoring.addFunction(m, Fixture.class, "nudge", new Vector2f());
             GraphAuthoring.setInputConstant(nudge, "amount", 1.5f);
             return nudge;
         });
-        pulled(model, "twice", y, m -> {
-            NodeModel twice = GraphAuthoring.addFunction(m, Fixture.class, "twice", new Vector2f());
-            GraphAuthoring.setInputConstant(twice, "x", 2.5f);
-            return twice;
-        }, MemberNodes.RESULT);
-        pulled(model, "getCounter", y, m -> GraphAuthoring.addGetter(m, Fixture.class, "counter", new Vector2f()),
+        pulled(
+                model,
+                "twice",
+                y,
+                m -> {
+                    NodeModel twice = GraphAuthoring.addFunction(m, Fixture.class, "twice", new Vector2f());
+                    GraphAuthoring.setInputConstant(twice, "x", 2.5f);
+                    return twice;
+                },
+                MemberNodes.RESULT);
+        pulled(
+                model,
+                "getCounter",
+                y,
+                m -> GraphAuthoring.addGetter(m, Fixture.class, "counter", new Vector2f()),
                 MemberNodes.VALUE);
         chain(model, "setCounter", y, m -> {
             NodeModel set = GraphAuthoring.addSetter(m, Fixture.class, "counter", new Vector2f());
             GraphAuthoring.setInputConstant(set, MemberNodes.VALUE, 3);
             return set;
         });
-        pulled(model, "bodyEnabled", y,
+        pulled(
+                model,
+                "bodyEnabled",
+                y,
                 m -> GraphAuthoring.addFunction(m, Body.class, "getActorEnableCollision", new Vector2f()),
                 MemberNodes.RESULT);
-        pulled(model, "timeSinceCreation", y,
+        pulled(
+                model,
+                "timeSinceCreation",
+                y,
                 m -> GraphAuthoring.addFunction(m, ESTimers.class, "getTimeSinceCreation", new Vector2f()),
                 MemberNodes.RESULT);
         once(model, "noopOnce", y, GraphAuthoring.addNode(model, NoopNode.class, new Vector2f()), "in");
         NodeModel delay = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay", new Vector2f());
         GraphAuthoring.setInputConstant(delay, "duration", 1000f);
         once(model, "delayPending", y, delay, MemberNodes.TRIGGER);
-        NodeModel retrigger = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "retriggerableDelay",
-                new Vector2f());
+        NodeModel retrigger =
+                GraphAuthoring.addFunction(model, FlowControlLibrary.class, "retriggerableDelay", new Vector2f());
         GraphAuthoring.setInputConstant(retrigger, "duration", 1000f);
         once(model, "retriggerPending", y, retrigger, MemberNodes.TRIGGER);
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -327,8 +372,8 @@ public final class ScriptMembersBenchGameTest {
     }
 
     /** A custom event running {@value #CHAIN} exec nodes made by {@code make}, one after another. */
-    private static void chain(CustomGraphModelImpl model, String event, float[] y,
-                              Function<CustomGraphModelImpl, NodeModel> make) {
+    private static void chain(
+            CustomGraphModelImpl model, String event, float[] y, Function<CustomGraphModelImpl, NodeModel> make) {
         NodeModel last = event(model, event, y);
         String out = "next";
         for (int i = 0; i < CHAIN; i++) {
@@ -341,8 +386,12 @@ public final class ScriptMembersBenchGameTest {
     }
 
     /** A custom event running {@value #CHAIN} Set Vars, each pulling {@code port} of its own pure node. */
-    private static void pulled(CustomGraphModelImpl model, String event, float[] y,
-                               Function<CustomGraphModelImpl, NodeModel> make, String port) {
+    private static void pulled(
+            CustomGraphModelImpl model,
+            String event,
+            float[] y,
+            Function<CustomGraphModelImpl, NodeModel> make,
+            String port) {
         NodeModel last = event(model, event, y);
         for (int i = 0; i < CHAIN; i++) {
             NodeModel set = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f());

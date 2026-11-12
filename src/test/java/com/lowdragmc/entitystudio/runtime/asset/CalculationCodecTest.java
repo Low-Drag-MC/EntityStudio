@@ -1,20 +1,19 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
-import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
-import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
-import com.lowdragmc.entitystudio.core.effects.CalculationDef;
-import com.lowdragmc.entitystudio.core.effects.CalculationSettings;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import net.minecraft.nbt.CompoundTag;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
+import com.lowdragmc.entitystudio.core.effects.CalculationDef;
+import com.lowdragmc.entitystudio.core.effects.CalculationSettings;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import java.util.List;
+import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>A calculation is a document now</b> — a graph <i>and</i> the class defaults beside it
@@ -32,18 +31,22 @@ class CalculationCodecTest {
     @Test
     void theClassDefaultsSurviveTheRoundTrip() {
         CalculationSettings settings = new CalculationSettings(
-                List.of(AttributeCapture.of(AttributeSets.ARMOR, AttributeCapture.Side.TARGET, false),
+                List.of(
+                        AttributeCapture.of(AttributeSets.ARMOR, AttributeCapture.Side.TARGET, false),
                         AttributeCapture.of(AttributeSets.ATTACK_POWER, AttributeCapture.Side.SOURCE, true)),
                 true,
                 List.of(AttributeCapture.of(AttributeSets.MAX_HEALTH, AttributeCapture.Side.TARGET, false)),
                 GameplayTagContainer.parse("calc.bonus"));
 
-        CalculationDef read = CalculationCodec.read("es:formula",
-                CalculationCodec.write(new CalculationDef("es:formula", graphLike(), settings)));
+        CalculationDef read = CalculationCodec.read(
+                "es:formula", CalculationCodec.write(new CalculationDef("es:formula", graphLike(), settings)));
 
         assertEquals(2, read.settings().capture().size());
-        assertEquals(AttributeSets.ATTACK_POWER, read.settings().capture().get(1).attribute().id());
-        assertEquals(AttributeCapture.Side.SOURCE, read.settings().capture().get(1).side());
+        assertEquals(
+                AttributeSets.ATTACK_POWER,
+                read.settings().capture().get(1).attribute().id());
+        assertEquals(
+                AttributeCapture.Side.SOURCE, read.settings().capture().get(1).side());
         assertTrue(read.settings().capture().get(1).snapshot());
         assertFalse(read.settings().capture().getFirst().snapshot());
         assertTrue(read.settings().requiresPassedInTags());
@@ -55,7 +58,8 @@ class CalculationCodecTest {
     /** The graph is handed out as the same instance every time — what a calculation's cache is keyed on. */
     @Test
     void theGraphIsTheSameInstanceEachTime() {
-        CompoundTag payload = CalculationCodec.write(new CalculationDef("es:drawn", graphLike(), CalculationSettings.NONE));
+        CompoundTag payload =
+                CalculationCodec.write(new CalculationDef("es:drawn", graphLike(), CalculationSettings.NONE));
 
         assertSame(CalculationCodec.graphOf(payload), CalculationCodec.graphOf(payload));
     }
@@ -63,8 +67,8 @@ class CalculationCodecTest {
     /** And the other direction: a document with only settings is not mistaken for a graph. */
     @Test
     void aDocumentWithNoGraphIsNotReadAsOne() {
-        CompoundTag payload = CalculationCodec.write(new CalculationDef("es:blank", null,
-                new CalculationSettings(List.of(), true, List.of(), GameplayTagContainer.EMPTY)));
+        CompoundTag payload = CalculationCodec.write(new CalculationDef(
+                "es:blank", null, new CalculationSettings(List.of(), true, List.of(), GameplayTagContainer.EMPTY)));
 
         assertTrue(CalculationCodec.graphOf(payload).isEmpty());
         assertNull(CalculationCodec.read("es:blank", payload).graph());
@@ -78,20 +82,17 @@ class CalculationCodecTest {
      */
     @Test
     void anEmptyDeclarationAllowsEverythingAndANonEmptyOneDoesNot() {
-        AttributeCapture armour = AttributeCapture.of(AttributeSets.ARMOR,
-                AttributeCapture.Side.TARGET, false);
-        AttributeCapture power = AttributeCapture.of(AttributeSets.ATTACK_POWER,
-                AttributeCapture.Side.SOURCE, true);
+        AttributeCapture armour = AttributeCapture.of(AttributeSets.ARMOR, AttributeCapture.Side.TARGET, false);
+        AttributeCapture power = AttributeCapture.of(AttributeSets.ATTACK_POWER, AttributeCapture.Side.SOURCE, true);
 
         assertTrue(CalculationSettings.NONE.allows(power));
 
-        CalculationSettings declared = new CalculationSettings(List.of(armour), false, List.of(),
-                GameplayTagContainer.EMPTY);
+        CalculationSettings declared =
+                new CalculationSettings(List.of(armour), false, List.of(), GameplayTagContainer.EMPTY);
         assertTrue(declared.allows(armour));
         assertFalse(declared.allows(power));
         // ⚠️ The side is part of the permission: the same attribute off the other body is a
         // different capture, and Unreal's definition carries the side for exactly this reason.
-        assertFalse(declared.allows(AttributeCapture.of(AttributeSets.ARMOR,
-                AttributeCapture.Side.SOURCE, false)));
+        assertFalse(declared.allows(AttributeCapture.of(AttributeSets.ARMOR, AttributeCapture.Side.SOURCE, false)));
     }
 }

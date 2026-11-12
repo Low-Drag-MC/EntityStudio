@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.clip.Clip;
@@ -22,8 +24,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
-
 /**
  * A montage on a real entity, driven the way the world drives it (doc 24 §4.9.2): the Slot node
  * poses the entity from the montage's snapshot, the dispatch delivers what the montage queued, and
@@ -41,8 +41,7 @@ public final class MontageGameTest {
 
     private static final float EPS = 1e-3f;
 
-    private MontageGameTest() {
-    }
+    private MontageGameTest() {}
 
     /**
      * The montage editor's preview graph extracts root motion from montages — the game's default
@@ -56,23 +55,33 @@ public final class MontageGameTest {
         // Assembled in Java now rather than compiled from IR, so this asks the compiled graph
         // directly — which is also the stronger question: the mode the runtime will use, not the
         // mode a tag claimed on the way in.
-        var graph = com.lowdragmc.entitystudio.gui.editor.montage.MontagePreviewGraph
-                .build(MontageSlotTrack.DEFAULT_SLOT, null);
-        assertEq(helper, "the preview graph's root motion mode",
+        var graph = com.lowdragmc.entitystudio.gui.editor.montage.MontagePreviewGraph.build(
+                MontageSlotTrack.DEFAULT_SLOT, null);
+        assertEq(
+                helper,
+                "the preview graph's root motion mode",
                 com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
                 graph.rootMotionMode());
         var slot = graph.mainRoot() instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode out
-                ? out.input() : null;
-        assertTrue(helper, "and it is Slot -> Output",
+                ? out.input()
+                : null;
+        assertTrue(
+                helper,
+                "and it is Slot -> Output",
                 slot instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.SlotNode);
-        assertEq(helper, "playing the preview slot", MontageSlotTrack.DEFAULT_SLOT,
+        assertEq(
+                helper,
+                "playing the preview slot",
+                MontageSlotTrack.DEFAULT_SLOT,
                 ((com.lowdragmc.entitystudio.core.animgraph.nodes.SlotNode) slot).slotName());
         // ⚠️ A host may ask for a different mode (the viewport's Process Root Motion toggle), and a
         // source that ignored it would hand a shared binding back in the wrong one.
-        assertEq(helper, "and an override is honoured",
+        assertEq(
+                helper,
+                "and an override is honoured",
                 com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.IGNORE_ROOT_MOTION,
-                com.lowdragmc.entitystudio.gui.editor.montage.MontagePreviewGraph
-                        .build(MontageSlotTrack.DEFAULT_SLOT,
+                com.lowdragmc.entitystudio.gui.editor.montage.MontagePreviewGraph.build(
+                                MontageSlotTrack.DEFAULT_SLOT,
                                 com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.IGNORE_ROOT_MOTION)
                         .rootMotionMode());
         helper.succeed();
@@ -96,9 +105,10 @@ public final class MontageGameTest {
 
     /** Spine x runs 0 → 10 over one second. */
     private static Clip swing() {
-        Track track = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0, 1f}, new float[]{0, 0, 0, 10f, 0, 0});
-        return new Clip("swing", 1f, false, new Track[]{track}, Clip.NO_NOTIFIES, null);
+        Track track = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0, 1f}, new float[] {
+            0, 0, 0, 10f, 0, 0
+        });
+        return new Clip("swing", 1f, false, new Track[] {track}, Clip.NO_NOTIFIES, null);
     }
 
     /** The root travels four blocks along +x in one second, and offers that as root motion. */
@@ -112,7 +122,8 @@ public final class MontageGameTest {
         return pose.tx(1);
     }
 
-    private static AnimationBlueprintComponent onAPig(GameTestHelper helper, AnimationBlueprint blueprint, Clip... clips) {
+    private static AnimationBlueprintComponent onAPig(
+            GameTestHelper helper, AnimationBlueprint blueprint, Clip... clips) {
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
         var component = giveBlueprint(pig, blueprint, clipLibrary(ref -> {
@@ -150,7 +161,8 @@ public final class MontageGameTest {
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aMontagePlayedOnAServerEntityPosesItThroughTheSlotAndItsNotifiesArriveOnTheTick(GameTestHelper helper) {
+    public static void aMontagePlayedOnAServerEntityPosesItThroughTheSlotAndItsNotifiesArriveOnTheTick(
+            GameTestHelper helper) {
         AnimationBlueprint blueprint = slotBlueprint();
         onNotifySetSpeed(blueprint, "queued_hit", 42f);
         onNotifySetSpeed(blueprint, "branch_hit", 7f);
@@ -162,10 +174,14 @@ public final class MontageGameTest {
         frameThenTick(pigOf);
         assertEq(helper, "before the montage the slot shows the source", 1f, spineX(instance), EPS);
 
-        Montage montage = ESGameTestHelpers.montageOf("swing_montage", swing,
-                NotifyEvent.instant(1, 0.15f, 0, new com.lowdragmc.entitystudio.runtime.notify.NamedNotify("branch_hit"))
+        Montage montage = ESGameTestHelpers.montageOf(
+                "swing_montage",
+                swing,
+                NotifyEvent.instant(
+                                1, 0.15f, 0, new com.lowdragmc.entitystudio.runtime.notify.NamedNotify("branch_hit"))
                         .withTickType(NotifyTickType.BRANCHING_POINT),
-                NotifyEvent.instant(2, 0.3f, 0, new com.lowdragmc.entitystudio.runtime.notify.NamedNotify("queued_hit")));
+                NotifyEvent.instant(
+                        2, 0.3f, 0, new com.lowdragmc.entitystudio.runtime.notify.NamedNotify("queued_hit")));
         int id = montages.play(montage);
         assertTrue(helper, "the montage started", id > 0 && montages.isPlaying(montage));
 
@@ -179,7 +195,9 @@ public final class MontageGameTest {
         }
         // the third tick crosses 0.15 s; a branching point is synchronous, so the Event Graph ran
         // it inside that very tick
-        assertTrue(helper, "the branching point fired on the tick that crossed 0.15 s (" + frames + " calls)",
+        assertTrue(
+                helper,
+                "the branching point fired on the tick that crossed 0.15 s (" + frames + " calls)",
                 frames == 3);
         // ⚠️ An exact value, not a band. The pose follows on the NEXT frame, which snapshots the
         // montage where the tick left it: three ticks = 0.15 s, and the clip is 10 units per
@@ -188,8 +206,8 @@ public final class MontageGameTest {
         frameThenTick(pigOf);
         frames++;
         float atBranch = spineX(instance);
-        assertEq(helper, "and the pose is the montage at the position the previous tick left it",
-                1.5f, atBranch, 1e-3f);
+        assertEq(
+                helper, "and the pose is the montage at the position the previous tick left it", 1.5f, atBranch, 1e-3f);
 
         while (instance.getParam(instance.paramIndex("Speed")) != 42f && frames < 40) {
             frameThenTick(pigOf);
@@ -197,11 +215,19 @@ public final class MontageGameTest {
         }
         // the sixth tick crosses 0.3 s and the tick's own dispatch delivers what it queued —
         // nothing the test called, and no frame join
-        assertTrue(helper, "the queued notify was delivered on the tick that crossed 0.3 s (" + frames + " calls)",
+        assertTrue(
+                helper,
+                "the queued notify was delivered on the tick that crossed 0.3 s (" + frames + " calls)",
                 frames == 6);
-        assertEq(helper, "the montage's position is the ticks it was given", frames / 20f,
-                montages.position(montage), 0.001f);
-        assertTrue(helper, "nothing is left in either queue",
+        assertEq(
+                helper,
+                "the montage's position is the ticks it was given",
+                frames / 20f,
+                montages.position(montage),
+                0.001f);
+        assertTrue(
+                helper,
+                "nothing is left in either queue",
                 montages.notifyQueue().isEmpty() && instance.notifyQueue().isEmpty());
         helper.succeed();
     }
@@ -217,7 +243,7 @@ public final class MontageGameTest {
 
         component.montages().play(ESGameTestHelpers.montageOf("lunge_montage", lunge));
         for (int i = 0; i < 10; i++) {
-            frameThenTick(pigOf);   // ten ticks: half a second of montage on a server entity
+            frameThenTick(pigOf); // ten ticks: half a second of montage on a server entity
         }
         float travelled = owner.transform().localPosition().x - before;
         assertEq(helper, "half a second of a four-block-per-second lunge", 2f, travelled, 0.15f);
@@ -242,8 +268,11 @@ public final class MontageGameTest {
         assertTrue(helper, "playing", component.montages().isActive(montage));
 
         component.setEnabled(false);
-        assertTrue(helper, "gone with the component", component.montages().instances().isEmpty()
-                && !component.montages().isActive(montage));
+        assertTrue(
+                helper,
+                "gone with the component",
+                component.montages().instances().isEmpty()
+                        && !component.montages().isActive(montage));
         helper.succeed();
     }
 }

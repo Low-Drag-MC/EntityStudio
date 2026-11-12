@@ -17,17 +17,18 @@ import org.jetbrains.annotations.Nullable;
  * travel through {@code Set Root Motion}. Nothing answering means the travel passes through, said
  * once.
  */
-public final class ScriptRootMotionNotify extends ConfiguredStateNotify<Void> implements WarpWindowSource, RelabelableByName {
+public final class ScriptRootMotionNotify extends ConfiguredStateNotify<Void>
+        implements WarpWindowSource, RelabelableByName {
 
     public static final String ID = "es:script_root_motion";
-    public static final NotifyType<ScriptRootMotionNotify> TYPE = NotifyTypes.register(
-            NotifyType.builder(ID, NotifyKind.STATE, ScriptRootMotionNotify::new).build());
+    public static final NotifyType<ScriptRootMotionNotify> TYPE =
+            NotifyTypes.register(NotifyType.builder(ID, NotifyKind.STATE, ScriptRootMotionNotify::new)
+                    .build());
 
     @Configurable(name = "es.notify.warp.event", tips = "es.notify.warp.event.tips")
     private String event = "";
 
-    public ScriptRootMotionNotify() {
-    }
+    public ScriptRootMotionNotify() {}
 
     public ScriptRootMotionNotify(String event) {
         this.event = event == null ? "" : event;
@@ -75,6 +76,5 @@ public final class ScriptRootMotionNotify extends ConfiguredStateNotify<Void> im
     }
 
     @Override
-    public void end(NotifyContext ctx, @Nullable Void state) {
-    }
+    public void end(NotifyContext ctx, @Nullable Void state) {}
 }

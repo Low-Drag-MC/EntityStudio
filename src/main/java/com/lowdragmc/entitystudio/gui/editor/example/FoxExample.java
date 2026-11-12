@@ -1,17 +1,22 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.require;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
+import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
-import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition;
-import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
@@ -23,17 +28,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
+import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
-
-import java.util.List;
-import java.util.Map;
-
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.require;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 /**
  * <b>The fox: the smallest character there is, and a tail that swings.</b>
@@ -58,12 +57,14 @@ public final class FoxExample {
 
     /** The source the fox comes from, and the three clips it ships with. */
     public static final String SOURCE = "fox";
+
     public static final String IDLE = "Survey";
     public static final String WALK = "Walk";
     public static final String RUN = "Run";
 
     /** The tail, bottom to top — a real three-bone chain in a real imported rig. */
     public static final String TAIL_ROOT = "b_Tail01_012";
+
     public static final String TAIL_TIP = "b_Tail03_014";
     /** A bone the tail should not swing through — the fox's own hip, right in front of it. */
     public static final String TAIL_BLOCKER = "b_Hip_01";
@@ -92,10 +93,10 @@ public final class FoxExample {
 
     /** Where the samples sit on the speed axis, in blocks per second. */
     private static final float WALK_SPEED = 2f;
+
     private static final float RUN_SPEED = 5.6f;
 
-    private FoxExample() {
-    }
+    private FoxExample() {}
 
     /**
      * Writes the blend space, the blueprint and the prefab, and hands back the prefab's id.
@@ -110,18 +111,18 @@ public final class FoxExample {
         // the model root IS the prefab root, exactly as an import writes it
         root.setParent(null, false);
 
-        String blendSpaceRef = CharacterExample.writeBlendSpace(
-                locomotion(name, source.uuid()), name + "Locomotion");
+        String blendSpaceRef = CharacterExample.writeBlendSpace(locomotion(name, source.uuid()), name + "Locomotion");
         AnimationBlueprint blueprint = blueprint(sourceRef, blendSpaceRef);
-        String blueprintRef = CharacterExample.writeAsset(AnimationBlueprintResource.INSTANCE,
-                name + "Locomotion", AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
+        String blueprintRef = CharacterExample.writeAsset(
+                AnimationBlueprintResource.INSTANCE,
+                name + "Locomotion",
+                AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
         // ⚠️ The import already put an AnimationComponent on the root, playing the first clip it
         // found. It has to go — two pose sources on one rig is two things writing one pose — but its
         // RIG comes across first: the skeleton it resolved and the bone objects it bound. Without
         // them the blueprint has nothing to pose and produces no chain, no pose and no error.
-        var clipPlayer = root.getComponent(
-                com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent.class);
+        var clipPlayer = root.getComponent(com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent.class);
         var graph = new AnimationBlueprintComponent();
         if (clipPlayer != null) {
             graph.setSkeletonRef(clipPlayer.skeletonRef());
@@ -146,10 +147,14 @@ public final class FoxExample {
     /** Idle, walk, run over one axis — the honest shape for a set with no strafes. */
     private static BlendSpace locomotion(String name, String sourceUuid) {
         var speed = new BlendSpace.Axis(SPEED, 0f, RUN_SPEED, CharacterExample.AXIS_SMOOTHING);
-        return new BlendSpace(name + "Locomotion", speed, null, List.of(
-                new BlendSpace.Sample(clip(sourceUuid, IDLE), 0f, 0f),
-                new BlendSpace.Sample(clip(sourceUuid, WALK), WALK_SPEED, 0f),
-                new BlendSpace.Sample(clip(sourceUuid, RUN), RUN_SPEED, 0f)));
+        return new BlendSpace(
+                name + "Locomotion",
+                speed,
+                null,
+                List.of(
+                        new BlendSpace.Sample(clip(sourceUuid, IDLE), 0f, 0f),
+                        new BlendSpace.Sample(clip(sourceUuid, WALK), WALK_SPEED, 0f),
+                        new BlendSpace.Sample(clip(sourceUuid, RUN), RUN_SPEED, 0f)));
     }
 
     /**
@@ -176,8 +181,7 @@ public final class FoxExample {
         // whole reason a physics chain is a graph node at all. "Go rigid while this is happening" is
         // something the graph knows; wired to a pin it can be answered by a state, a curve or a
         // script, and the fox is where that is demonstrated as well as tested.
-        com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults
-                .set(blueprint.addVariable(VarType.FLOAT), 1f);
+        com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults.set(blueprint.addVariable(VarType.FLOAT), 1f);
         blueprint.renameVariable(blueprint.variables().getLast(), TAIL_ALPHA);
         blueprint.refreshVariableTypedNodes();
 
@@ -194,17 +198,28 @@ public final class FoxExample {
         wire(event, entry, "next", guard, "in");
         // ⚠️ "trueExec", not "next": this is the first write after the guard, so it hangs off the
         // branch's true side. Everything after it would chain from "next".
-        NodeModel speed = CharacterExample.read(event, mover,
-                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class, "getGroundSpeed", -460, -120);
-        CharacterExample.set(event, guard, "trueExec", SPEED, speed,
-                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, -240, -200);
+        NodeModel speed = CharacterExample.read(
+                event,
+                mover,
+                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class,
+                "getGroundSpeed",
+                -460,
+                -120);
+        CharacterExample.set(
+                event,
+                guard,
+                "trueExec",
+                SPEED,
+                speed,
+                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT,
+                -240,
+                -200);
 
         // ---- the Anim Graph: locomotion, then the tail ----
         CustomGraphModelImpl model = main.graphModel;
         NodeModel player = addNode(model, BlendSpacePlayerEditorNode.class, new Vector2f(-460, 0));
         setOption(player, "blendSpace", blendSpaceRef);
-        NodeModel speedIn = addNode(model, GetVariableEditorNodes.GetFloat.class,
-                new Vector2f(-720, -40));
+        NodeModel speedIn = addNode(model, GetVariableEditorNodes.GetFloat.class, new Vector2f(-720, -40));
         setOption(speedIn, "var", SPEED);
         wire(model, speedIn, "out", player, "x");
 
@@ -228,10 +243,11 @@ public final class FoxExample {
         // gravity always wins: the tail sags until the cone stops it and hangs there.
         setOption(tail, "angularSpringConstant", TAIL_ANGULAR_SPRING);
         // a ball on the hip, so the tail cannot swing through the animal it belongs to
-        setOption(tail, "sphericalLimits",
+        setOption(
+                tail,
+                "sphericalLimits",
                 AnimPhysSphericalLimit.write(new AnimPhysSphericalLimit(TAIL_BLOCKER, 0f, 0f, 0f, 0.22f, false)));
-        NodeModel alpha = addNode(model, GetVariableEditorNodes.GetFloat.class,
-                new Vector2f(-420, 120));
+        NodeModel alpha = addNode(model, GetVariableEditorNodes.GetFloat.class, new Vector2f(-420, 120));
         setOption(alpha, "var", TAIL_ALPHA);
         wire(model, alpha, "out", tail, "alpha");
         wire(model, player, "pose", tail, "source");

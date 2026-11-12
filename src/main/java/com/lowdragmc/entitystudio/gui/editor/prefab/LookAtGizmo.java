@@ -5,13 +5,12 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.LookAtNode;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.client.utils.RenderBufferUtils;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>What a Look At is looking at</b> — Unreal's {@code ConditionalDebugDraw}: a yellow line from
@@ -57,7 +56,8 @@ public class LookAtGizmo implements IComponentGizmo<AnimationBlueprintComponent>
             Vector3f to = bound.currentTarget(new Vector3f());
             target.add(new Pair<>(new Vector3f(bone), to));
             cross(target, to);
-            if (node.settings().interpolationTime > 0f && bound.accumulatedInterpolationTime() < node.settings().interpolationTime) {
+            if (node.settings().interpolationTime > 0f
+                    && bound.accumulatedInterpolationTime() < node.settings().interpolationTime) {
                 previous.add(new Pair<>(new Vector3f(bone), bound.previousTarget(new Vector3f())));
             }
             Vector3f aim = bound.aim(new Vector3f());
@@ -96,7 +96,8 @@ public class LookAtGizmo implements IComponentGizmo<AnimationBlueprintComponent>
         Vector3f last = null;
         for (int i = 0; i <= SEGMENTS; i++) {
             double t = 2.0 * Math.PI * i / SEGMENTS;
-            Vector3f point = new Vector3f(center).fma((float) (radius * Math.cos(t)), a).fma((float) (radius * Math.sin(t)), b);
+            Vector3f point =
+                    new Vector3f(center).fma((float) (radius * Math.cos(t)), a).fma((float) (radius * Math.sin(t)), b);
             if (last != null) {
                 into.add(new Pair<>(last, point));
             }

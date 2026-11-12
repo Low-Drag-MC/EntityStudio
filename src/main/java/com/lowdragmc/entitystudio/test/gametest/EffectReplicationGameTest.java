@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.shared;
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.EffectReplicationMode;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
@@ -18,18 +23,12 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.test.gametest.AbilityCopies.Copy;
+import java.util.Arrays;
+import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.Arrays;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.shared;
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>A client's copies of the authority's effects</b> — Unreal's replicated {@code ActiveGameplayEffects}: who is
@@ -46,12 +45,12 @@ public class EffectReplicationGameTest {
     private static final GameplayTag MIGHTY = GameplayTag.of("rep.mighty");
     private static final GameplayTag STUNNED = GameplayTag.of("rep.stunned");
 
-    private EffectReplicationGameTest() {
-    }
+    private EffectReplicationGameTest() {}
 
     /** +5 max health for thirty seconds, stacking to three, granting a tag — registered, so a client can find it. */
     private static EffectDef might() {
-        return GameplayEffects.define(EffectDef.builder("estest:rep_might").lasting(30f)
+        return GameplayEffects.define(EffectDef.builder("estest:rep_might")
+                .lasting(30f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 3)
                 .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 5f))
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(MIGHTY)))
@@ -77,11 +76,17 @@ public class EffectReplicationGameTest {
             String who = copy == owner ? "the owner" : "another client";
             assertEq(helper, who + " holds one copy", 1, copy.active().size());
             ActiveEffect held = copy.active().getFirst();
-            assertTrue(helper, who + "'s is a copy, filed under the server's handle",
+            assertTrue(
+                    helper,
+                    who + "'s is a copy, filed under the server's handle",
                     held.isMirror() && held.replicationId() == handle);
             assertEq(helper, who + "'s copy has both stacks", 2, held.stacks());
-            assertEq(helper, who + " works out the modifier at two stacks", 30f,
-                    copy.attribute(AttributeSets.MAX_HEALTH), EPS);
+            assertEq(
+                    helper,
+                    who + " works out the modifier at two stacks",
+                    30f,
+                    copy.attribute(AttributeSets.MAX_HEALTH),
+                    EPS);
             assertTrue(helper, who + " holds the tag it grants", copy.hasTag(MIGHTY));
         }
 
@@ -92,7 +97,10 @@ public class EffectReplicationGameTest {
         assertTrue(helper, "the server takes it off", server.removeEffect(handle));
         tell(server, other);
         tell(server, owner);
-        assertTrue(helper, "and every copy goes with it", other.active().isEmpty() && owner.active().isEmpty());
+        assertTrue(
+                helper,
+                "and every copy goes with it",
+                other.active().isEmpty() && owner.active().isEmpty());
         assertEq(helper, "with its modifier", 20f, other.attribute(AttributeSets.MAX_HEALTH), EPS);
         assertTrue(helper, "and its tag", !other.hasTag(MIGHTY) && !owner.hasTag(MIGHTY));
         helper.succeed();
@@ -121,11 +129,17 @@ public class EffectReplicationGameTest {
         tell(minimal, minimalOther);
         tell(minimal, minimalOwner);
 
-        assertEq(helper, "under Mixed the owner holds a copy", 1, mixedOwner.active().size());
+        assertEq(
+                helper,
+                "under Mixed the owner holds a copy",
+                1,
+                mixedOwner.active().size());
         assertEq(helper, "and works out its modifier", 25f, mixedOwner.attribute(AttributeSets.MAX_HEALTH), EPS);
         assertTrue(helper, "the others hold none", mixedOther.active().isEmpty());
         assertTrue(helper, "but are told the tag", mixedOther.hasTag(MIGHTY));
-        assertTrue(helper, "under Minimal nobody holds one",
+        assertTrue(
+                helper,
+                "under Minimal nobody holds one",
                 minimalOther.active().isEmpty() && minimalOwner.active().isEmpty());
         assertTrue(helper, "the others are told the tag", minimalOther.hasTag(MIGHTY));
         assertTrue(helper, "and the owner is told nothing at all", !minimalOwner.hasTag(MIGHTY));
@@ -144,7 +158,8 @@ public class EffectReplicationGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aCopyKeepsTheServersNumbersAndClock(GameTestHelper helper) {
-        EffectDef boon = GameplayEffects.define(EffectDef.builder("estest:rep_boon").lasting(10f)
+        EffectDef boon = GameplayEffects.define(EffectDef.builder("estest:rep_boon")
+                .lasting(10f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 2)
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT)))
                 .build());
@@ -155,27 +170,46 @@ public class EffectReplicationGameTest {
         copy.effects().setClock(() -> now[0]);
         server.applyEffect(EffectSpec.of(boon).setByCaller(AMOUNT, 7f), 0);
         tell(server, copy);
-        assertEq(helper, "the copy installs the number the server worked out", 7f,
-                copy.attribute(AttributeSets.ARMOR), EPS);
+        assertEq(
+                helper,
+                "the copy installs the number the server worked out",
+                7f,
+                copy.attribute(AttributeSets.ARMOR),
+                EPS);
 
         byte[] before = shared(server);
         now[0] += 60;
         server.effects().tick(3f);
-        assertTrue(helper, "three seconds of a clock running down is not a change",
-                Arrays.equals(before, shared(server)));
+        assertTrue(
+                helper, "three seconds of a clock running down is not a change", Arrays.equals(before, shared(server)));
         ActiveEffect held = copy.active().getFirst();
-        assertEq(helper, "the copy counts the time left from the server's start", 7f,
-                copy.effects().timeRemaining(held), EPS);
-        assertEq(helper, "which is what the server has left", 7f,
-                server.effects().timeRemaining(server.active().getFirst()), EPS);
+        assertEq(
+                helper,
+                "the copy counts the time left from the server's start",
+                7f,
+                copy.effects().timeRemaining(held),
+                EPS);
+        assertEq(
+                helper,
+                "which is what the server has left",
+                7f,
+                server.effects().timeRemaining(server.active().getFirst()),
+                EPS);
 
         server.applyEffect(EffectSpec.of(boon).setByCaller(AMOUNT, 7f), 0);
         tell(server, copy);
-        assertEq(helper, "a stack that starts the clock over reaches the copy", 10f,
-                copy.effects().timeRemaining(held), EPS);
-        assertEq(helper, "and the copy scales the server's number by it", 14f,
-                copy.attribute(AttributeSets.ARMOR), EPS);
-        assertTrue(helper, "still one copy, updated rather than replaced", copy.active().getFirst() == held);
+        assertEq(
+                helper,
+                "a stack that starts the clock over reaches the copy",
+                10f,
+                copy.effects().timeRemaining(held),
+                EPS);
+        assertEq(
+                helper, "and the copy scales the server's number by it", 14f, copy.attribute(AttributeSets.ARMOR), EPS);
+        assertTrue(
+                helper,
+                "still one copy, updated rather than replaced",
+                copy.active().getFirst() == held);
 
         // the body stops ticking for four seconds (out of simulation distance): its clock keeps its time
         now[0] += 80;
@@ -184,10 +218,18 @@ public class EffectReplicationGameTest {
         server.effects().tick(0.05f);
         tell(server, copy);
         ActiveEffect onServer = server.active().getFirst();
-        assertEq(helper, "the server's clock did not run while it did not tick", 9.9f,
-                server.effects().timeRemaining(onServer), EPS);
-        assertEq(helper, "and the copy counts from where it is, not past it", 9.9f,
-                copy.effects().timeRemaining(held), EPS);
+        assertEq(
+                helper,
+                "the server's clock did not run while it did not tick",
+                9.9f,
+                server.effects().timeRemaining(onServer),
+                EPS);
+        assertEq(
+                helper,
+                "and the copy counts from where it is, not past it",
+                9.9f,
+                copy.effects().timeRemaining(held),
+                EPS);
         helper.succeed();
     }
 
@@ -205,33 +247,60 @@ public class EffectReplicationGameTest {
     @PrefixGameTestTemplate(false)
     public static void aStackWithANewApplicationReachesTheCopyInPlace(GameTestHelper helper) {
         com.lowdragmc.entitystudio.core.clip.ClipCurve byLevel = new com.lowdragmc.entitystudio.core.clip.ClipCurve(
-                "level", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                new float[]{1f, 2f}, new float[]{1f, 3f});
-        EffectDef rally = GameplayEffects.define(EffectDef.builder("estest:rep_rally").lasting(30f)
-                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0).factorInStackCount(false)
+                "level", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[] {1f, 2f}, new float[] {
+                    1f, 3f
+                });
+        EffectDef rally = GameplayEffects.define(EffectDef.builder("estest:rep_rally")
+                .lasting(30f)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0)
+                .factorInStackCount(false)
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, EffectMagnitude.scalable(2f, byLevel)))
                 .build());
         AbilitySystemComponent server = loaded(new AbilitySystemComponent());
         Copy copy = loaded(new Copy(false));
-        server.applyEffect(new EffectSpec(rally, 1, com.lowdragmc.entitystudio.core.effects.EffectContext.NONE, null)
-                .addDynamicGrantedTags(GameplayTagContainer.of(FROSTED)), 0);
+        server.applyEffect(
+                new EffectSpec(rally, 1, com.lowdragmc.entitystudio.core.effects.EffectContext.NONE, null)
+                        .addDynamicGrantedTags(GameplayTagContainer.of(FROSTED)),
+                0);
         tell(server, copy);
         ActiveEffect held = copy.active().getFirst();
         assertEq(helper, "the copy works out the first level", 2f, copy.attribute(AttributeSets.ARMOR), EPS);
         assertTrue(helper, "and holds the tag its application grants", copy.hasTag(FROSTED));
 
-        server.applyEffect(new EffectSpec(rally, 2,
-                com.lowdragmc.entitystudio.core.effects.EffectContext.NONE.withAbility("estest:rally_ability", 2), null)
-                .addDynamicGrantedTags(GameplayTagContainer.of(SCORCHED)), 0);
+        server.applyEffect(
+                new EffectSpec(
+                                rally,
+                                2,
+                                com.lowdragmc.entitystudio.core.effects.EffectContext.NONE.withAbility(
+                                        "estest:rally_ability", 2),
+                                null)
+                        .addDynamicGrantedTags(GameplayTagContainer.of(SCORCHED)),
+                0);
         tell(server, copy);
-        assertTrue(helper, "still one copy, the same one", copy.active().size() == 1 && copy.active().getFirst() == held);
-        assertEq(helper, "made of the second application: its level", 2, held.spec().level());
-        assertEq(helper, "and its context", "estest:rally_ability", held.spec().context().abilityId());
+        assertTrue(
+                helper,
+                "still one copy, the same one",
+                copy.active().size() == 1 && copy.active().getFirst() == held);
+        assertEq(
+                helper,
+                "made of the second application: its level",
+                2,
+                held.spec().level());
+        assertEq(
+                helper,
+                "and its context",
+                "estest:rally_ability",
+                held.spec().context().abilityId());
         assertEq(helper, "worth what the server's level-two stack is", 6f, copy.attribute(AttributeSets.ARMOR), EPS);
-        assertTrue(helper, "holding the second application's tag and not the first's",
+        assertTrue(
+                helper,
+                "holding the second application's tag and not the first's",
                 copy.hasTag(SCORCHED) && !copy.hasTag(FROSTED));
 
-        assertTrue(helper, "the server takes it off", server.removeEffect(server.active().getFirst().handle()));
+        assertTrue(
+                helper,
+                "the server takes it off",
+                server.removeEffect(server.active().getFirst().handle()));
         tell(server, copy);
         assertTrue(helper, "and the copy lets go of the tag with it", !copy.hasTag(SCORCHED) && !copy.hasTag(FROSTED));
         helper.succeed();
@@ -248,7 +317,8 @@ public class EffectReplicationGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aCopyIsReMadeOnlyWhenItsApplicationChanged(GameTestHelper helper) {
-        EffectDef mark = GameplayEffects.define(EffectDef.builder("estest:rep_mark").lasting(30f)
+        EffectDef mark = GameplayEffects.define(EffectDef.builder("estest:rep_mark")
+                .lasting(30f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0)
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f))
                 .build());
@@ -269,35 +339,56 @@ public class EffectReplicationGameTest {
 
         server.applyEffect(new EffectSpec(mark, 1, none, null).addDynamicAssetTags(GameplayTagContainer.of(HEAVY)), 0);
         tell(server, copy);
-        assertTrue(helper, "a stack said to be heavy: a new spec, saying so",
+        assertTrue(
+                helper,
+                "a stack said to be heavy: a new spec, saying so",
                 held.spec() != first && held.spec().dynamicAssetTags().hasTagExact(HEAVY));
         EffectSpec heavy = held.spec();
 
-        server.applyEffect(new EffectSpec(mark, 1, none, null).addDynamicAssetTags(GameplayTagContainer.of(HEAVY))
-                .addDynamicGrantedTags(GameplayTagContainer.of(SCORCHED)), 0);
+        server.applyEffect(
+                new EffectSpec(mark, 1, none, null)
+                        .addDynamicAssetTags(GameplayTagContainer.of(HEAVY))
+                        .addDynamicGrantedTags(GameplayTagContainer.of(SCORCHED)),
+                0);
         tell(server, copy);
-        assertTrue(helper, "one granting a tag besides: a new spec, and the copy holds the tag",
+        assertTrue(
+                helper,
+                "one granting a tag besides: a new spec, and the copy holds the tag",
                 held.spec() != heavy && copy.hasTag(SCORCHED));
         EffectSpec scorching = held.spec();
 
-        server.applyEffect(new EffectSpec(mark, 1, none.withAbility("estest:rep_ability"), null)
-                .addDynamicAssetTags(GameplayTagContainer.of(HEAVY))
-                .addDynamicGrantedTags(GameplayTagContainer.of(SCORCHED)), 0);
+        server.applyEffect(
+                new EffectSpec(mark, 1, none.withAbility("estest:rep_ability"), null)
+                        .addDynamicAssetTags(GameplayTagContainer.of(HEAVY))
+                        .addDynamicGrantedTags(GameplayTagContainer.of(SCORCHED)),
+                0);
         tell(server, copy);
-        assertTrue(helper, "one from another ability and nothing else: a new spec, with that context",
-                held.spec() != scorching && "estest:rep_ability".equals(held.spec().context().abilityId()));
+        assertTrue(
+                helper,
+                "one from another ability and nothing else: a new spec, with that context",
+                held.spec() != scorching
+                        && "estest:rep_ability".equals(held.spec().context().abilityId()));
         EffectSpec contexted = held.spec();
         tell(server, copy);
-        assertTrue(helper, "told that again, it is kept: what it is compared with is what it was last sent",
+        assertTrue(
+                helper,
+                "told that again, it is kept: what it is compared with is what it was last sent",
                 held.spec() == contexted);
 
-        server.applyEffect(new EffectSpec(mark, 2, none.withAbility("estest:rep_ability"), null)
-                .addDynamicAssetTags(GameplayTagContainer.of(HEAVY))
-                .addDynamicGrantedTags(GameplayTagContainer.of(SCORCHED)), 0);
+        server.applyEffect(
+                new EffectSpec(mark, 2, none.withAbility("estest:rep_ability"), null)
+                        .addDynamicAssetTags(GameplayTagContainer.of(HEAVY))
+                        .addDynamicGrantedTags(GameplayTagContainer.of(SCORCHED)),
+                0);
         tell(server, copy);
-        assertTrue(helper, "one at another level and nothing else: a new spec, at that level",
+        assertTrue(
+                helper,
+                "one at another level and nothing else: a new spec, at that level",
                 held.spec() != contexted && held.spec().level() == 2);
-        assertTrue(helper, "and still the one copy", copy.active().size() == 1 && copy.active().getFirst() == held);
+        assertTrue(
+                helper,
+                "and still the one copy",
+                copy.active().size() == 1 && copy.active().getFirst() == held);
         helper.succeed();
     }
 
@@ -310,21 +401,31 @@ public class EffectReplicationGameTest {
     @PrefixGameTestTemplate(false)
     public static void aHitInTheContextDoesNotReMakeTheCopyEveryList(GameTestHelper helper) {
         var host = helper.spawn(net.minecraft.world.entity.EntityType.SHEEP, new net.minecraft.core.BlockPos(1, 2, 1));
-        var struck = helper.spawn(net.minecraft.world.entity.EntityType.SHEEP, new net.minecraft.core.BlockPos(2, 2, 1));
+        var struck =
+                helper.spawn(net.minecraft.world.entity.EntityType.SHEEP, new net.minecraft.core.BlockPos(2, 2, 1));
         try {
-            EffectDef mark = GameplayEffects.define(EffectDef.builder("estest:rep_struck").lasting(30f)
+            EffectDef mark = GameplayEffects.define(EffectDef.builder("estest:rep_struck")
+                    .lasting(30f)
                     .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f))
                     .build());
             AbilitySystemComponent server = loaded(new AbilitySystemComponent());
             Copy copy = loaded(new Copy(false)).hostedBy(host);
-            var hit = com.lowdragmc.entitystudio.runtime.collision.HitResult.found(struck, null,
-                    new net.minecraft.world.phys.Vec3(0, 1, 0), null, true);
-            server.applyEffect(new EffectSpec(mark, 1, com.lowdragmc.entitystudio.core.effects.EffectContext
-                    .from(host, host).withKeptHit(com.lowdragmc.entitystudio.runtime.combat.KeptHit.of(hit), true),
-                    null), 0);
+            var hit = com.lowdragmc.entitystudio.runtime.collision.HitResult.found(
+                    struck, null, new net.minecraft.world.phys.Vec3(0, 1, 0), null, true);
+            server.applyEffect(
+                    new EffectSpec(
+                            mark,
+                            1,
+                            com.lowdragmc.entitystudio.core.effects.EffectContext.from(host, host)
+                                    .withKeptHit(com.lowdragmc.entitystudio.runtime.combat.KeptHit.of(hit), true),
+                            null),
+                    0);
             tell(server, copy);
             ActiveEffect held = copy.active().getFirst();
-            assertTrue(helper, "the copy's context carries the hit", held.spec().context().hit() != null);
+            assertTrue(
+                    helper,
+                    "the copy's context carries the hit",
+                    held.spec().context().hit() != null);
             EffectSpec first = held.spec();
 
             tell(server, copy);
@@ -344,11 +445,16 @@ public class EffectReplicationGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void anEffectIsFoundByTheTagsItsApplicationGrants(GameTestHelper helper) {
-        EffectDef cooldown = GameplayEffects.define(EffectDef.builder("estest:rep_shared_cooldown").lasting(3f).build());
+        EffectDef cooldown = GameplayEffects.define(
+                EffectDef.builder("estest:rep_shared_cooldown").lasting(3f).build());
         AbilitySystemComponent server = loaded(new AbilitySystemComponent());
         server.applyEffect(EffectSpec.of(cooldown).addDynamicGrantedTags(GameplayTagContainer.of(FROSTED)), 0);
-        assertEq(helper, "the time left of the effect that grants it", 3f,
-                server.longestEffectTime(GameplayTagContainer.of(FROSTED)).remaining(), EPS);
+        assertEq(
+                helper,
+                "the time left of the effect that grants it",
+                3f,
+                server.longestEffectTime(GameplayTagContainer.of(FROSTED)).remaining(),
+                EPS);
         helper.succeed();
     }
 
@@ -370,7 +476,8 @@ public class EffectReplicationGameTest {
 
         rider.setOwner(false);
         rider.updateTick(0.05f);
-        assertTrue(helper, "no longer the owner, the copy is gone", rider.active().isEmpty());
+        assertTrue(
+                helper, "no longer the owner, the copy is gone", rider.active().isEmpty());
         assertEq(helper, "with its modifier", 20f, rider.attribute(AttributeSets.MAX_HEALTH), EPS);
         assertTrue(helper, "and its tag", !rider.hasTag(MIGHTY));
         helper.succeed();
@@ -385,19 +492,24 @@ public class EffectReplicationGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aCopyDecidesItsOwnInhibitionAndNothingElse(GameTestHelper helper) {
-        EffectDef afterglow = GameplayEffects.define(EffectDef.builder("estest:rep_afterglow").lasting(5f)
+        EffectDef afterglow = GameplayEffects.define(EffectDef.builder("estest:rep_afterglow")
+                .lasting(5f)
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f))
                 .build());
-        EffectDef ward = GameplayEffects.define(EffectDef.builder("estest:rep_ward").lasting(1f)
+        EffectDef ward = GameplayEffects.define(EffectDef.builder("estest:rep_ward")
+                .lasting(1f)
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 4f))
-                .component(new EffectComponents.TargetTagRequirements(new GameplayTagRequirements(),
-                        new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.of(STUNNED),
-                                GameplayTagQuery.EMPTY),
+                .component(new EffectComponents.TargetTagRequirements(
+                        new GameplayTagRequirements(),
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY, GameplayTagContainer.of(STUNNED), GameplayTagQuery.EMPTY),
                         GameplayTagQuery.EMPTY))
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(MIGHTY)))
                 .component(new EffectComponents.AdditionalEffects(List.of(), List.of(afterglow.id())))
                 .build());
-        EffectDef bleed = GameplayEffects.define(EffectDef.builder("estest:rep_bleed").infinite().every(0.5f, false)
+        EffectDef bleed = GameplayEffects.define(EffectDef.builder("estest:rep_bleed")
+                .infinite()
+                .every(0.5f, false)
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f))
                 .build());
         AbilitySystemComponent server = loaded(new AbilitySystemComponent());
@@ -414,10 +526,16 @@ public class EffectReplicationGameTest {
         assertTrue(helper, "a stun this client holds inhibits its copy", ward2.isInhibited());
         assertEq(helper, "which takes its modifier out", 0f, copy.attribute(AttributeSets.ARMOR), EPS);
         assertTrue(helper, "and its tag", !copy.hasTag(MIGHTY));
-        assertTrue(helper, "and leaves the server's alone", !server.active().getFirst().isInhibited());
+        assertTrue(
+                helper,
+                "and leaves the server's alone",
+                !server.active().getFirst().isInhibited());
 
         copy.effects().tick(5f);
-        assertEq(helper, "the copy's clock runs out nothing, and the bleed never bites here", 2,
+        assertEq(
+                helper,
+                "the copy's clock runs out nothing, and the bleed never bites here",
+                2,
                 copy.active().size());
         assertEq(helper, "not even once", 0f, copy.attribute(AttributeSets.ARMOR), EPS);
 
@@ -426,11 +544,16 @@ public class EffectReplicationGameTest {
         assertEq(helper, "woken, the copy puts its modifier back", 4f, copy.attribute(AttributeSets.ARMOR), EPS);
 
         server.effects().tick(1.1f);
-        assertTrue(helper, "the server's ward runs out, and brings its afterglow",
+        assertTrue(
+                helper,
+                "the server's ward runs out, and brings its afterglow",
                 server.effectStacks("estest:rep_afterglow") == 1);
         tell(server, copy);
         assertTrue(helper, "the copy lets go of the ward", copy.effectStacks("estest:rep_ward") == 0);
-        assertEq(helper, "and holds the afterglow once — the server's, not one of its own", 1,
+        assertEq(
+                helper,
+                "and holds the afterglow once — the server's, not one of its own",
+                1,
                 copy.effectStacks("estest:rep_afterglow"));
         assertTrue(helper, "the ward's tag went with it", !copy.hasTag(MIGHTY));
         assertEq(helper, "and its copy listens to no tag any more", listening, copy.tagListenerCount());
@@ -444,8 +567,10 @@ public class EffectReplicationGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void anEffectAClientCannotFindIsSkipped(GameTestHelper helper) {
-        EffectDef unknown = EffectDef.builder("estest:rep_nowhere").lasting(9f)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 3f)).build();
+        EffectDef unknown = EffectDef.builder("estest:rep_nowhere")
+                .lasting(9f)
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 3f))
+                .build();
         AbilitySystemComponent server = loaded(new AbilitySystemComponent());
         Copy copy = loaded(new Copy(false));
         server.applyEffect(EffectSpec.of(unknown), 0);

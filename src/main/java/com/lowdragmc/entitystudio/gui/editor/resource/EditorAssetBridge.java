@@ -2,8 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
 import com.lowdragmc.entitystudio.client.material.TextureSourceResolvers;
-import com.lowdragmc.entitystudio.core.material.MaterialParam;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.material.MaterialParam;
 import com.lowdragmc.entitystudio.gui.editor.ability.AbilitySetDocument;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BlueprintRefConfigurator;
@@ -35,13 +35,12 @@ import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Teaches the runtime where the client's assets are and how to draw an asset-reference row — the one
@@ -58,8 +57,7 @@ public final class EditorAssetBridge {
 
     private static boolean installed;
 
-    private EditorAssetBridge() {
-    }
+    private EditorAssetBridge() {}
 
     public static void install() {
         if (installed) {
@@ -69,8 +67,8 @@ public final class EditorAssetBridge {
         registerPickers();
         // the asset files only for a kind no Resource holds: the library reads the same files, and
         // two readers would hand out two instances of one asset
-        ESAssets.installClient(ESAssets.of(new LibrarySource(),
-                new AssetFile.Source(kind -> AssetPickers.resourceOf(kind) == null), PREFABS));
+        ESAssets.installClient(ESAssets.of(
+                new LibrarySource(), new AssetFile.Source(kind -> AssetPickers.resourceOf(kind) == null), PREFABS));
         InspectorFields.install(new EditorFields());
     }
 
@@ -115,32 +113,40 @@ public final class EditorAssetBridge {
 
     private static final class EditorFields implements InspectorFields.Factory {
         @Override
-        public Configurator assetRef(String name, ESAssetKind<?> kind,
-                                     Supplier<String> getter, Consumer<String> setter) {
+        public Configurator assetRef(
+                String name, ESAssetKind<?> kind, Supplier<String> getter, Consumer<String> setter) {
             return AssetPickers.row(name, kind, getter, setter);
         }
 
         @Override
-        public Configurator objectRef(String name, Supplier<ESObjectRef> getter,
-                                      Consumer<ESObject> setter, Supplier<ESObject> root) {
+        public Configurator objectRef(
+                String name, Supplier<ESObjectRef> getter, Consumer<ESObject> setter, Supplier<ESObject> root) {
             return new ObjectRefConfigurator(name, () -> getter.get().resolve(root.get()), setter, root);
         }
 
         @Override
-        public Configurator componentRef(String name, Supplier<ESComponentRef> getter,
-                                         Consumer<ESComponent> setter, Supplier<ESObject> root) {
+        public Configurator componentRef(
+                String name, Supplier<ESComponentRef> getter, Consumer<ESComponent> setter, Supplier<ESObject> root) {
             return componentRef(name, List.of(ESComponent.class), getter, setter, root);
         }
 
         @Override
-        public Configurator componentRef(String name, List<Class<? extends ESComponent>> types,
-                                         Supplier<ESComponentRef> getter, Consumer<ESComponent> setter,
-                                         Supplier<ESObject> root) {
-            return new ComponentRefConfigurator(name, () -> getter.get().resolve(root.get()), component -> {
-                if (component == null || InspectorFields.takes(types, component)) {
-                    setter.accept(component);
-                }
-            }, types, root);
+        public Configurator componentRef(
+                String name,
+                List<Class<? extends ESComponent>> types,
+                Supplier<ESComponentRef> getter,
+                Consumer<ESComponent> setter,
+                Supplier<ESObject> root) {
+            return new ComponentRefConfigurator(
+                    name,
+                    () -> getter.get().resolve(root.get()),
+                    component -> {
+                        if (component == null || InspectorFields.takes(types, component)) {
+                            setter.accept(component);
+                        }
+                    },
+                    types,
+                    root);
         }
 
         @Override
@@ -159,8 +165,8 @@ public final class EditorAssetBridge {
         }
 
         @Override
-        public Configurator prefabClass(String name, Predicate<ESObject> accepts, Supplier<String> getter,
-                                        Consumer<String> setter) {
+        public Configurator prefabClass(
+                String name, Predicate<ESObject> accepts, Supplier<String> getter, Consumer<String> setter) {
             return PrefabRefRow.classRow(name, accepts, getter, setter);
         }
     }
@@ -173,29 +179,46 @@ public final class EditorAssetBridge {
         AssetPickers.register(ESAssetKinds.MESH, MeshResource.INSTANCE, ref -> Icons.MESH);
         AssetPickers.register(ESAssetKinds.MATERIAL, MaterialResource.INSTANCE, EditorAssetBridge::materialPreview);
         AssetPickers.register(ESAssetKinds.CLIP, ClipResource.INSTANCE, ref -> ClipResource.INSTANCE.getIcon());
-        AssetPickers.register(ESAssetKinds.SKELETON, SkeletonResource.INSTANCE, ref -> SkeletonResource.INSTANCE.getIcon());
-        AssetPickers.register(ESAssetKinds.PHYSICS_ASSET, PhysicsAssetResource.INSTANCE,
+        AssetPickers.register(
+                ESAssetKinds.SKELETON, SkeletonResource.INSTANCE, ref -> SkeletonResource.INSTANCE.getIcon());
+        AssetPickers.register(
+                ESAssetKinds.PHYSICS_ASSET,
+                PhysicsAssetResource.INSTANCE,
                 ref -> PhysicsAssetResource.INSTANCE.getIcon());
-        AssetPickers.register(ESAssetKinds.PHYSICAL_MATERIAL, PhysicalMaterialResource.INSTANCE,
+        AssetPickers.register(
+                ESAssetKinds.PHYSICAL_MATERIAL,
+                PhysicalMaterialResource.INSTANCE,
                 ref -> PhysicalMaterialResource.INSTANCE.getIcon());
-        AssetPickers.register(ESAssetKinds.BLUEPRINT, AnimationBlueprintResource.INSTANCE,
+        AssetPickers.register(
+                ESAssetKinds.BLUEPRINT,
+                AnimationBlueprintResource.INSTANCE,
                 ref -> AnimationBlueprintResource.INSTANCE.getIcon());
         // ⚠️ and its own row on top: a blueprint may be one registered in Java, which has no file
         // in the library to browse to — see BlueprintRefConfigurator
         AssetPickers.registerRow(ESAssetKinds.BLUEPRINT, BlueprintRefConfigurator::new);
-        AssetPickers.register(ESAssetKinds.BLEND_SPACE, BlendSpaceResource.INSTANCE, ref -> BlendSpaceResource.INSTANCE.getIcon());
-        AssetPickers.register(ESAssetKinds.INPUT_ACTION, InputActionResource.INSTANCE,
-                ref -> InputActionResource.INSTANCE.getIcon());
-        AssetPickers.register(ESAssetKinds.INPUT_CONTEXT, InputContextResource.INSTANCE,
+        AssetPickers.register(
+                ESAssetKinds.BLEND_SPACE, BlendSpaceResource.INSTANCE, ref -> BlendSpaceResource.INSTANCE.getIcon());
+        AssetPickers.register(
+                ESAssetKinds.INPUT_ACTION, InputActionResource.INSTANCE, ref -> InputActionResource.INSTANCE.getIcon());
+        AssetPickers.register(
+                ESAssetKinds.INPUT_CONTEXT,
+                InputContextResource.INSTANCE,
                 ref -> InputContextResource.INSTANCE.getIcon());
-        AssetPickers.register(ESAssetKinds.TARGETING_PRESET, TargetingPresetResource.INSTANCE,
+        AssetPickers.register(
+                ESAssetKinds.TARGETING_PRESET,
+                TargetingPresetResource.INSTANCE,
                 ref -> TargetingPresetResource.INSTANCE.getIcon());
-        AssetPickers.register(ESAssetKinds.GAMEPLAY_CUE, GameplayCueResource.INSTANCE,
+        AssetPickers.register(
+                ESAssetKinds.GAMEPLAY_CUE,
+                GameplayCueResource.INSTANCE,
                 com.lowdragmc.entitystudio.gui.editor.effects.GameplayCueDocument.class,
-                (ref, document) -> document.toDef(), ref -> GameplayCueResource.INSTANCE.getIcon());
+                (ref, document) -> document.toDef(),
+                ref -> GameplayCueResource.INSTANCE.getIcon());
         AssetPickers.register(ESAssetKinds.SCRIPT, ScriptResource.INSTANCE, ref -> ScriptResource.INSTANCE.getIcon());
-        AssetPickers.register(ESAssetKinds.MONTAGE, MontageResource.INSTANCE, ref -> MontageResource.INSTANCE.getIcon());
-        AssetPickers.register(ESAssetKinds.MOVE_GRAPH, MoveGraphResource.INSTANCE, ref -> MoveGraphResource.INSTANCE.getIcon());
+        AssetPickers.register(
+                ESAssetKinds.MONTAGE, MontageResource.INSTANCE, ref -> MontageResource.INSTANCE.getIcon());
+        AssetPickers.register(
+                ESAssetKinds.MOVE_GRAPH, MoveGraphResource.INSTANCE, ref -> MoveGraphResource.INSTANCE.getIcon());
         // and its own row on top: Unreal's shipped moves are Java, with no file to browse to — see
         // MoveGraphRefConfigurator
         AssetPickers.registerRow(ESAssetKinds.MOVE_GRAPH, MoveGraphRefConfigurator::new);
@@ -210,23 +233,46 @@ public final class EditorAssetBridge {
         // Resources panel and the double-click to open. The registry itself is asked first
         // (GameplayAssets.REGISTRIES). The library holds the editor's form, made into the runtime's
         // on every ask, so a preview runs the edit the author just made.
-        AssetPickers.register(ESAssetKinds.EFFECT, EffectResource.INSTANCE, EffectDocument.class,
-                (ref, document) -> document.toDef(ref), ref -> EffectResource.INSTANCE.getIcon());
-        AssetPickers.register(ESAssetKinds.ABILITY, AbilityResource.INSTANCE, CompoundTag.class,
-                AbilityCodec::read, ref -> AbilityResource.INSTANCE.getIcon());
-        AssetPickers.register(ESAssetKinds.ABILITY_SET, AbilitySetResource.INSTANCE, AbilitySetDocument.class,
-                (ref, document) -> document.toDef(ref), ref -> AbilitySetResource.INSTANCE.getIcon());
-        AssetPickers.register(ESAssetKinds.ATTRIBUTE_SET, AttributeSetResource.INSTANCE, AttributeSetDocument.class,
-                (ref, document) -> document.toDef(ref), ref -> AttributeSetResource.INSTANCE.getIcon());
-        AssetPickers.register(ESAssetKinds.COMBO_GRAPH, ComboGraphResource.INSTANCE, ref -> ComboGraphResource.INSTANCE.getIcon());
-        AssetPickers.register(ESAssetKinds.CALCULATION, CalculationResource.INSTANCE, ref -> CalculationResource.INSTANCE.getIcon());
+        AssetPickers.register(
+                ESAssetKinds.EFFECT,
+                EffectResource.INSTANCE,
+                EffectDocument.class,
+                (ref, document) -> document.toDef(ref),
+                ref -> EffectResource.INSTANCE.getIcon());
+        AssetPickers.register(
+                ESAssetKinds.ABILITY,
+                AbilityResource.INSTANCE,
+                CompoundTag.class,
+                AbilityCodec::read,
+                ref -> AbilityResource.INSTANCE.getIcon());
+        AssetPickers.register(
+                ESAssetKinds.ABILITY_SET,
+                AbilitySetResource.INSTANCE,
+                AbilitySetDocument.class,
+                (ref, document) -> document.toDef(ref),
+                ref -> AbilitySetResource.INSTANCE.getIcon());
+        AssetPickers.register(
+                ESAssetKinds.ATTRIBUTE_SET,
+                AttributeSetResource.INSTANCE,
+                AttributeSetDocument.class,
+                (ref, document) -> document.toDef(ref),
+                ref -> AttributeSetResource.INSTANCE.getIcon());
+        AssetPickers.register(
+                ESAssetKinds.COMBO_GRAPH, ComboGraphResource.INSTANCE, ref -> ComboGraphResource.INSTANCE.getIcon());
+        AssetPickers.register(
+                ESAssetKinds.CALCULATION, CalculationResource.INSTANCE, ref -> CalculationResource.INSTANCE.getIcon());
         AssetPickers.register(ESAssetKinds.SENSE, SenseResource.INSTANCE, ref -> SenseResource.INSTANCE.getIcon());
-        AssetPickers.register(ESAssetKinds.STATE_TREE, StateTreeResource.INSTANCE, ref -> StateTreeResource.INSTANCE.getIcon());
-        AssetPickers.register(ESAssetKinds.STATE_TREE_NODE, StateTreeGraphNodeResource.INSTANCE,
+        AssetPickers.register(
+                ESAssetKinds.STATE_TREE, StateTreeResource.INSTANCE, ref -> StateTreeResource.INSTANCE.getIcon());
+        AssetPickers.register(
+                ESAssetKinds.STATE_TREE_NODE,
+                StateTreeGraphNodeResource.INSTANCE,
                 ref -> StateTreeGraphNodeResource.INSTANCE.getIcon());
         // the sense assets are senses to name too — in a pin, a field — beside the declared ones
-        com.lowdragmc.entitystudio.runtime.ai.perception.AISenses.addSenseSource(() ->
-                AssetLookup.listRefs(SenseResource.INSTANCE).stream().map(java.util.Map.Entry::getKey).toList());
+        com.lowdragmc.entitystudio.runtime.ai.perception.AISenses.addSenseSource(
+                () -> AssetLookup.listRefs(SenseResource.INSTANCE).stream()
+                        .map(java.util.Map.Entry::getKey)
+                        .toList());
         // a prefab is an id, not a library resource: its row searches the installed ones — see PrefabRefRow
         AssetPickers.registerRow(ESAssetKinds.PREFAB, PrefabRefRow::row);
     }
@@ -235,8 +281,8 @@ public final class EditorAssetBridge {
         if (materialName != null && !materialName.isEmpty()) {
             if (AssetLookup.findByRef(MaterialResource.INSTANCE, materialName) instanceof MaterialData material
                     && !material.baseColor().isEmpty()) {
-                return MaterialResource.tileOf(TextureSourceResolvers.resolve(material.baseColor(),
-                        MaterialParam.UnboundTexture.MISSING, MaterialDrawContext.NONE));
+                return MaterialResource.tileOf(TextureSourceResolvers.resolve(
+                        material.baseColor(), MaterialParam.UnboundTexture.MISSING, MaterialDrawContext.NONE));
             }
         }
         return Icons.MATERIAL;

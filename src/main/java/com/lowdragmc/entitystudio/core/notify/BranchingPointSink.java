@@ -41,16 +41,13 @@ public interface BranchingPointSink {
     /** Takes everything and does nothing — a player nobody is listening to. */
     BranchingPointSink NONE = new BranchingPointSink() {
         @Override
-        public void point(MontageInstance instance, NotifyEvent event) {
-        }
+        public void point(MontageInstance instance, NotifyEvent event) {}
 
         @Override
-        public void begin(MontageInstance instance, NotifyEvent event) {
-        }
+        public void begin(MontageInstance instance, NotifyEvent event) {}
 
         @Override
-        public void end(MontageInstance instance, NotifyEvent event, boolean reachedEnd) {
-        }
+        public void end(MontageInstance instance, NotifyEvent event, boolean reachedEnd) {}
 
         @Override
         public boolean isActive(MontageInstance instance, NotifyEvent event) {
@@ -58,7 +55,6 @@ public interface BranchingPointSink {
         }
 
         @Override
-        public void tick(MontageInstance instance, float deltaSeconds) {
-        }
+        public void tick(MontageInstance instance, float deltaSeconds) {}
     };
 }

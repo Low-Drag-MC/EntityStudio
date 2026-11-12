@@ -1,31 +1,30 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.clip.AdditiveBasePose;
 import com.lowdragmc.entitystudio.core.clip.AdditiveSettings;
 import com.lowdragmc.entitystudio.core.clip.AdditiveType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
-import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
  * NBT round-trip tests. Uses net.minecraft NBT classes directly — they are self-contained
@@ -41,8 +40,8 @@ class CodecRoundTripTest {
         bind.setTranslation(1, 0f, 1.5f, 0f);
         bind.setRotation(2, 0f, 0.7071068f, 0f, 0.7071068f);
         bind.setScale(2, 2f, 2f, 2f);
-        Skeleton skeleton = new Skeleton(new Joint[]{
-                new Joint("Root", -1), new Joint("Spine", 0), new Joint("Head", 1)}, bind);
+        Skeleton skeleton =
+                new Skeleton(new Joint[] {new Joint("Root", -1), new Joint("Spine", 0), new Joint("Head", 1)}, bind);
 
         CompoundTag tag = SkeletonCodec.write(skeleton);
         Skeleton back = SkeletonCodec.read(tag);
@@ -64,18 +63,23 @@ class CodecRoundTripTest {
 
     @Test
     void clipRoundTripPreservesSampling() {
-        Track cubic = new Track("Root", TrackPath.TRANSLATION, Interpolation.CUBIC,
-                new float[]{0f, 2f},
-                new float[]{0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0.5f, 0, 0, 0, 0, 0});
-        Track rot = new Track("Head", TrackPath.ROTATION, Interpolation.LINEAR,
-                new float[]{0f, 1f},
-                new float[]{0, 0, 0, 1, 0, 0, 0.7071068f, 0.7071068f});
+        Track cubic = new Track("Root", TrackPath.TRANSLATION, Interpolation.CUBIC, new float[] {0f, 2f}, new float[] {
+            0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0.5f, 0, 0, 0, 0, 0
+        });
+        Track rot = new Track("Head", TrackPath.ROTATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+            0, 0, 0, 1, 0, 0, 0.7071068f, 0.7071068f
+        });
         RootMotionTrack rootMotion = new RootMotionTrack(
-                new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                        new float[]{0f, 2f}, new float[]{0, 0, 0, 2, 0, 0}), 2f);
-        Clip clip = new Clip("walk", 2f, true,
-                new Track[]{cubic, rot},
-                new NotifyEvent[]{TestNotifies.point(0.5f, "footstep")},
+                new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 2f}, new float[] {
+                    0, 0, 0, 2, 0, 0
+                }),
+                2f);
+        Clip clip = new Clip(
+                "walk",
+                2f,
+                true,
+                new Track[] {cubic, rot},
+                new NotifyEvent[] {TestNotifies.point(0.5f, "footstep")},
                 rootMotion);
 
         Clip back = ClipCodec.read(ClipCodec.write(clip));
@@ -89,8 +93,7 @@ class CodecRoundTripTest {
         assertNotNull(back.rootMotion());
 
         // sampling equivalence beats field-by-field comparison
-        Skeleton skeleton = new Skeleton(new Joint[]{new Joint("Root", -1), new Joint("Head", 0)},
-                new LocalPose(2));
+        Skeleton skeleton = new Skeleton(new Joint[] {new Joint("Root", -1), new Joint("Head", 0)}, new LocalPose(2));
         LocalPose expected = new LocalPose(2);
         LocalPose actual = new LocalPose(2);
         for (float t = 0f; t <= 2f; t += 0.1f) {
@@ -136,7 +139,8 @@ class CodecRoundTripTest {
     @Test
     void theAdditiveSettingsSurviveTheFileAndAreAbsentForAnOrdinaryClip() {
         Clip plain = new Clip("c", 1f, false, new Track[0], Clip.NO_NOTIFIES, null);
-        assertFalse(ClipCodec.write(plain).contains("additive"),
+        assertFalse(
+                ClipCodec.write(plain).contains("additive"),
                 "an ordinary clip writes no additive block, so files written before it existed read back unchanged");
         assertSame(AdditiveSettings.NONE, ClipCodec.read(ClipCodec.write(plain)).additive());
 

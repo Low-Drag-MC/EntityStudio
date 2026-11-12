@@ -9,7 +9,9 @@ import org.joml.Vector3f;
  * pair of limits out of {@code AngularLimitsMin/Max}.
  */
 public enum AnimPhysTwistAxis {
-    AxisX, AxisY, AxisZ;
+    AxisX,
+    AxisY,
+    AxisZ;
 
     /** The unit vector of this axis. */
     public Vector3f unit(Vector3f dest) {

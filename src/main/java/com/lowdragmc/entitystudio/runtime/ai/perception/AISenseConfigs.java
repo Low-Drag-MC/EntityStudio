@@ -21,13 +21,12 @@ public final class AISenseConfigs {
 
     private static final String SENSE = "sense";
 
-    public static final Codec<AISenseConfig> CODEC = CompoundTag.CODEC.xmap(AISenseConfigs::read,
-            AISenseConfigs::write);
-    public static final StreamCodec<ByteBuf, AISenseConfig> STREAM_CODEC = ByteBufCodecs.COMPOUND_TAG.map(
-            AISenseConfigs::read, AISenseConfigs::write);
+    public static final Codec<AISenseConfig> CODEC =
+            CompoundTag.CODEC.xmap(AISenseConfigs::read, AISenseConfigs::write);
+    public static final StreamCodec<ByteBuf, AISenseConfig> STREAM_CODEC =
+            ByteBufCodecs.COMPOUND_TAG.map(AISenseConfigs::read, AISenseConfigs::write);
 
-    private AISenseConfigs() {
-    }
+    private AISenseConfigs() {}
 
     public static CompoundTag write(AISenseConfig config) {
         if (config instanceof Unknown unknown) {
@@ -42,7 +41,8 @@ public final class AISenseConfigs {
         String id = tag.getString(SENSE);
         AISenseConfig config = AISenses.createConfig(id);
         if (config == null) {
-            EntityStudio.LOGGER.warn("[es] a perception config names a sense nothing declares: {} — kept, not used", id);
+            EntityStudio.LOGGER.warn(
+                    "[es] a perception config names a sense nothing declares: {} — kept, not used", id);
             return new Unknown(id, tag.copy());
         }
         PersistedParser.deserializeNBT(tag, config, ESRegistries.lookup());

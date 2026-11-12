@@ -12,7 +12,6 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
 import com.lowdragmc.entitystudio.runtime.ability.GenericReplicatedEvent;
 import com.lowdragmc.entitystudio.runtime.ability.ScopedPredictionWindow;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -33,8 +32,7 @@ public final class WaitInputReleaseTask implements AbilityTask {
      */
     @ScriptStruct
     @ScriptClass(category = "es_ability_task")
-    public record Released(@ScriptProperty float timeHeld) {
-    }
+    public record Released(@ScriptProperty float timeHeld) {}
 
     /** The input came up. */
     @ScriptDelegate
@@ -61,8 +59,8 @@ public final class WaitInputReleaseTask implements AbilityTask {
      * @return the task
      */
     @ScriptCallable
-    public static WaitInputReleaseTask waitInputRelease(@ScriptPin(hidden = true) AbilityActivation owningAbility,
-                                                        boolean testAlreadyReleased) {
+    public static WaitInputReleaseTask waitInputRelease(
+            @ScriptPin(hidden = true) AbilityActivation owningAbility, boolean testAlreadyReleased) {
         return new WaitInputReleaseTask(owningAbility, testAlreadyReleased);
     }
 
@@ -74,10 +72,14 @@ public final class WaitInputReleaseTask implements AbilityTask {
             onReleaseCallback();
             return;
         }
-        unbind.add(system.addReplicatedEventListener(GenericReplicatedEvent.INPUT_RELEASED, run.spec().handle(),
-                run.activationKey(), this::onReleaseCallback));
-        if (run.isForRemoteClient() && !system.callReplicatedEventDelegateIfSet(GenericReplicatedEvent.INPUT_RELEASED,
-                run.spec().handle(), run.activationKey())) {
+        unbind.add(system.addReplicatedEventListener(
+                GenericReplicatedEvent.INPUT_RELEASED,
+                run.spec().handle(),
+                run.activationKey(),
+                this::onReleaseCallback));
+        if (run.isForRemoteClient()
+                && !system.callReplicatedEventDelegateIfSet(
+                        GenericReplicatedEvent.INPUT_RELEASED, run.spec().handle(), run.activationKey())) {
             waitingOnPlayer = true;
             run.notifyTaskWaitingOnPlayerData();
         }
@@ -94,11 +96,14 @@ public final class WaitInputReleaseTask implements AbilityTask {
         boolean predicting = run.isPredictingClient();
         try (ScopedPredictionWindow ignored = ScopedPredictionWindow.client(system, predicting)) {
             if (predicting) {
-                system.sendServerSetReplicatedEvent(GenericReplicatedEvent.INPUT_RELEASED, run.spec().handle(),
-                        run.activationKey(), system.scopedPredictionKey());
+                system.sendServerSetReplicatedEvent(
+                        GenericReplicatedEvent.INPUT_RELEASED,
+                        run.spec().handle(),
+                        run.activationKey(),
+                        system.scopedPredictionKey());
             } else {
-                system.consumeGenericReplicatedEvent(GenericReplicatedEvent.INPUT_RELEASED, run.spec().handle(),
-                        run.activationKey());
+                system.consumeGenericReplicatedEvent(
+                        GenericReplicatedEvent.INPUT_RELEASED, run.spec().handle(), run.activationKey());
             }
             if (run.shouldBroadcastTaskDelegates()) {
                 onRelease.broadcast(new Released((float) held));

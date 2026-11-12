@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.ik.Plane3;
-import org.joml.Vector3f;
-
 import java.util.function.BiConsumer;
+import org.joml.Vector3f;
 
 /**
  * <b>The lines that say what Foot Placement did</b>, built once and drawn by both viewers.
@@ -41,8 +40,7 @@ public final class FootPlacementOutline {
     private static final float CROSS = 0.04f;
     private static final int SEGMENTS = 24;
 
-    private FootPlacementOutline() {
-    }
+    private FootPlacementOutline() {}
 
     /**
      * Every line of one node's state, as {@code (part, {x1,y1,z1,x2,y2,z2})} in component space.
@@ -51,8 +49,7 @@ public final class FootPlacementOutline {
      * there would be a drawing of zeros at the rig's origin, which reads as "the solver sent my
      * foot to the middle of the body".
      */
-    public static void edges(FootPlacementNode node, FootPlacementNode.Bound bound,
-                             BiConsumer<Part, float[]> out) {
+    public static void edges(FootPlacementNode node, FootPlacementNode.Bound bound, BiConsumer<Part, float[]> out) {
         float unplantRadius = node.settings().plantSettings.unplantRadius;
         float replantRadius = unplantRadius * node.settings().plantSettings.replantRadiusRatio;
         Plane3 plane = new Plane3();
@@ -66,11 +63,12 @@ public final class FootPlacementOutline {
                 continue;
             }
             cross(out, Part.FK, leg.fkFoot(new Vector3f()));
-            Part part = switch (leg.plantType()) {
-                case Planted -> Part.PLANTED;
-                case Replanted -> Part.REPLANTED;
-                case Unplanted -> Part.UNPLANTED;
-            };
+            Part part =
+                    switch (leg.plantType()) {
+                        case Planted -> Part.PLANTED;
+                        case Replanted -> Part.REPLANTED;
+                        case Unplanted -> Part.UNPLANTED;
+                    };
             Vector3f foot = leg.correctedFoot(new Vector3f());
             cross(out, part, foot);
             leg.plantPlane(plane);
@@ -113,18 +111,17 @@ public final class FootPlacementOutline {
     }
 
     private static void cross(BiConsumer<Part, float[]> out, Part part, Vector3f at) {
-        out.accept(part, new float[]{at.x - CROSS, at.y, at.z, at.x + CROSS, at.y, at.z});
-        out.accept(part, new float[]{at.x, at.y - CROSS, at.z, at.x, at.y + CROSS, at.z});
-        out.accept(part, new float[]{at.x, at.y, at.z - CROSS, at.x, at.y, at.z + CROSS});
+        out.accept(part, new float[] {at.x - CROSS, at.y, at.z, at.x + CROSS, at.y, at.z});
+        out.accept(part, new float[] {at.x, at.y - CROSS, at.z, at.x, at.y + CROSS, at.z});
+        out.accept(part, new float[] {at.x, at.y, at.z - CROSS, at.x, at.y, at.z + CROSS});
     }
 
     private static void segment(BiConsumer<Part, float[]> out, Part part, Vector3f from, Vector3f to) {
-        out.accept(part, new float[]{from.x, from.y, from.z, to.x, to.y, to.z});
+        out.accept(part, new float[] {from.x, from.y, from.z, to.x, to.y, to.z});
     }
 
     /** A circle of {@code radius} about {@code center} lying in {@code plane}. */
-    private static void circle(BiConsumer<Part, float[]> out, Part part, Vector3f center, Plane3 plane,
-                               float radius) {
+    private static void circle(BiConsumer<Part, float[]> out, Part part, Vector3f center, Plane3 plane, float radius) {
         if (radius <= 0f) {
             return;
         }

@@ -8,5 +8,4 @@ package com.lowdragmc.entitystudio.core.skeleton;
  * @param name   unique joint name within the skeleton
  * @param parent index of the parent joint, {@code -1} for the root
  */
-public record Joint(String name, int parent) {
-}
+public record Joint(String name, int parent) {}

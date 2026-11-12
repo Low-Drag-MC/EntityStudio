@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.physics.AngularDriveMode;
 import com.lowdragmc.entitystudio.core.physics.ChainPresets;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
@@ -12,27 +14,24 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsChain;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
-import com.lowdragmc.entitystudio.core.physics.gen.ChainGenerator;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.physics.PhysicsType;
 import com.lowdragmc.entitystudio.core.physics.Provenance;
 import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.core.physics.SwingShape;
+import com.lowdragmc.entitystudio.core.physics.gen.ChainGenerator;
 import com.lowdragmc.entitystudio.core.physics.gen.GeneratorSettings;
 import com.lowdragmc.entitystudio.core.physics.gen.PhysicsAssetGenerator;
 import com.lowdragmc.entitystudio.test.gametest.PhysicsTestModels;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
-import org.joml.Quaternionf;
-import org.junit.jupiter.api.Test;
-
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
-
-import static org.junit.jupiter.api.Assertions.*;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import org.joml.Quaternionf;
+import org.junit.jupiter.api.Test;
 
 /** <b>The two physics assets on disk</b>: every field back as it went, through the bytes; a missing one its default. */
 class PhysicsAssetCodecTest {
@@ -74,8 +73,11 @@ class PhysicsAssetCodecTest {
         pull.maxAngularForce = 50;
         body.physicalAnimation.put("hit", pull);
         body.provenance.override(Provenance.SHAPES);
-        PhysicsShape hull = PhysicsShape.convex(new float[]{0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1}, new int[]{0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3})
-                .at(0.1f, 0.2f, 0.3f).turned(new Quaternionf().rotateX(0.3f));
+        PhysicsShape hull = PhysicsShape.convex(
+                        new float[] {0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1},
+                        new int[] {0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3})
+                .at(0.1f, 0.2f, 0.3f)
+                .turned(new Quaternionf().rotateX(0.3f));
         hull.name = "hull";
         hull.contributeToMass = false;
         hull.collisionEnabled = false;
@@ -130,8 +132,8 @@ class PhysicsAssetCodecTest {
         // the head for it to keep apart from
         GeneratorSettings headOnly = new GeneratorSettings();
         headOnly.includeChildBones = false;
-        PhysicsAsset asset = PhysicsAssetGenerator.generateBones(new PhysicsAsset(), braid.skeleton(), braid.meshes(),
-                headOnly, java.util.List.of("head"));
+        PhysicsAsset asset = PhysicsAssetGenerator.generateBones(
+                new PhysicsAsset(), braid.skeleton(), braid.meshes(), headOnly, java.util.List.of("head"));
         PhysicsChain chain = new PhysicsChain();
         chain.id = "c1";
         chain.name = "Ponytail";

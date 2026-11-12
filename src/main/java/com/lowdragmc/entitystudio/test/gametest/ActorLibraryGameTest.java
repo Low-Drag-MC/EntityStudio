@@ -24,8 +24,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(EntityStudio.MODID)
 public final class ActorLibraryGameTest {
 
-    private ActorLibraryGameTest() {
-    }
+    private ActorLibraryGameTest() {}
 
     /** Out where a float has no fraction left: the spacing of floats at twelve million is one. */
     private static final double FAR = 12_345_678.25;
@@ -55,34 +54,52 @@ public final class ActorLibraryGameTest {
         assertNear(helper, "distance", Math.sqrt(13.0), ActorLibrary.getDistanceTo(a, b), 1e-5);
         assertNear(helper, "squared distance", 13.0, ActorLibrary.getSquaredDistanceTo(a, b), 1e-4);
         assertNear(helper, "horizontal distance", 3.0, ActorLibrary.getHorizontalDistanceTo(a, b), 1e-5);
-        assertNear(helper, "squared horizontal distance", 9.0, ActorLibrary.getSquaredHorizontalDistanceTo(a, b),
-                1e-4);
+        assertNear(helper, "squared horizontal distance", 9.0, ActorLibrary.getSquaredHorizontalDistanceTo(a, b), 1e-4);
         assertNear(helper, "vertical distance", 2.0, ActorLibrary.getVerticalDistanceTo(a, b), 1e-5);
         double cos5 = Math.cos(Math.toRadians(5.0));
-        assertNear(helper, "⭐ horizontal dot product: cos 5°, from the body, not the look", cos5,
-                ActorLibrary.getHorizontalDotProductTo(a, b), 1e-6);
-        assertNear(helper, "dot product: the way up counts", 3.0 * cos5 / Math.sqrt(13.0),
-                ActorLibrary.getDotProductTo(a, b), 1e-6);
+        assertNear(
+                helper,
+                "⭐ horizontal dot product: cos 5°, from the body, not the look",
+                cos5,
+                ActorLibrary.getHorizontalDotProductTo(a, b),
+                1e-6);
+        assertNear(
+                helper,
+                "dot product: the way up counts",
+                3.0 * cos5 / Math.sqrt(13.0),
+                ActorLibrary.getDotProductTo(a, b),
+                1e-6);
 
         place(b, a, 3.0, BODY + 180f, 0.0);
         assertNear(helper, "straight behind", -1.0, ActorLibrary.getHorizontalDotProductTo(a, b), 1e-6);
         place(b, a, 0.0, BODY, 2.0);
-        assertNear(helper, "straight above, along the ground", 0.0, ActorLibrary.getHorizontalDotProductTo(a, b),
-                1e-6);
+        assertNear(helper, "straight above, along the ground", 0.0, ActorLibrary.getHorizontalDotProductTo(a, b), 1e-6);
         assertNear(helper, "straight above", 0.0, ActorLibrary.getDotProductTo(a, b), 1e-6);
 
         place(b, a, 3.0, BODY + 40f, -2.0);
-        assertNear(helper, "the other below: still how far apart, up and down", 2.0,
-                ActorLibrary.getVerticalDistanceTo(a, b), 1e-5);
+        assertNear(
+                helper,
+                "the other below: still how far apart, up and down",
+                2.0,
+                ActorLibrary.getVerticalDistanceTo(a, b),
+                1e-5);
         place(b, a, 0.0, BODY, 0.0);
         assertNear(helper, "in one place: no way to it", 0.0, ActorLibrary.getDotProductTo(a, b), 0.0);
         assertNear(helper, "nor along the ground", 0.0, ActorLibrary.getHorizontalDotProductTo(a, b), 0.0);
 
         assertNear(helper, "no other actor: distance", 0.0, ActorLibrary.getDistanceTo(a, null), 0.0);
-        assertNear(helper, "no other actor: dot product, Unreal's failure", -2.0, ActorLibrary.getDotProductTo(a, null),
+        assertNear(
+                helper,
+                "no other actor: dot product, Unreal's failure",
+                -2.0,
+                ActorLibrary.getDotProductTo(a, null),
                 0.0);
-        assertNear(helper, "⭐ no actor: Unreal's call on None, left at zero", 0.0,
-                ActorLibrary.getHorizontalDotProductTo(null, b), 0.0);
+        assertNear(
+                helper,
+                "⭐ no actor: Unreal's call on None, left at zero",
+                0.0,
+                ActorLibrary.getHorizontalDotProductTo(null, b),
+                0.0);
         helper.succeed();
     }
 
@@ -116,7 +133,11 @@ public final class ActorLibraryGameTest {
         eye.xRotO = eye.getXRot();
         Vec3 ahead = eye.position().add(up.normalize().scale(3.0));
         target.setPos(ahead.x, ahead.y, ahead.z);
-        assertNear(helper, "⭐ an eye of ender, nose first as an arrow", 1.0, ActorLibrary.getDotProductTo(eye, target),
+        assertNear(
+                helper,
+                "⭐ an eye of ender, nose first as an arrow",
+                1.0,
+                ActorLibrary.getDotProductTo(eye, target),
                 1e-5);
 
         // as AbstractMinecart turns it on a rail: yRot = atan2(z, x), east toward south
@@ -124,7 +145,11 @@ public final class ActorLibraryGameTest {
         cart.moveTo(FAR, 100.0, -FAR, rail, 0f);
         double radians = Math.toRadians(rail);
         target.setPos(cart.getX() + Math.cos(radians) * 3.0, cart.getY(), cart.getZ() + Math.sin(radians) * 3.0);
-        assertNear(helper, "⭐ a minecart, a quarter turn round", 1.0, ActorLibrary.getHorizontalDotProductTo(cart, target),
+        assertNear(
+                helper,
+                "⭐ a minecart, a quarter turn round",
+                1.0,
+                ActorLibrary.getHorizontalDotProductTo(cart, target),
                 1e-5);
         helper.succeed();
     }
@@ -151,11 +176,19 @@ public final class ActorLibraryGameTest {
         arrow.shoot(up.x, up.y, up.z, 1f, 0f);
         Vec3 ahead = arrow.position().add(up.normalize().scale(3.0));
         target.setPos(ahead.x, ahead.y, ahead.z);
-        assertNear(helper, "⭐ an arrow shot up and off the axes, at what is that way of it", 1.0,
-                ActorLibrary.getDotProductTo(arrow, target), 1e-5);
+        assertNear(
+                helper,
+                "⭐ an arrow shot up and off the axes, at what is that way of it",
+                1.0,
+                ActorLibrary.getDotProductTo(arrow, target),
+                1e-5);
         double level = Math.sqrt(up.x * up.x + up.z * up.z) / up.length();
-        assertNear(helper, "and along the ground, its nose up: the cosine of its climb", level,
-                ActorLibrary.getHorizontalDotProductTo(arrow, target), 1e-5);
+        assertNear(
+                helper,
+                "and along the ground, its nose up: the cosine of its climb",
+                level,
+                ActorLibrary.getHorizontalDotProductTo(arrow, target),
+                1e-5);
 
         Vec3 down = new Vec3(2.0, -1.0, -1.0);
         fireball.setPos(FAR, 100.0, -FAR);
@@ -163,16 +196,24 @@ public final class ActorLibraryGameTest {
         ProjectileUtil.rotateTowardsMovement(fireball, 1f);
         ahead = fireball.position().add(down.normalize().scale(3.0));
         target.setPos(ahead.x, ahead.y, ahead.z);
-        assertNear(helper, "⭐ a fireball flying down and off the axes, at what is that way of it", 1.0,
-                ActorLibrary.getDotProductTo(fireball, target), 1e-5);
+        assertNear(
+                helper,
+                "⭐ a fireball flying down and off the axes, at what is that way of it",
+                1.0,
+                ActorLibrary.getDotProductTo(fireball, target),
+                1e-5);
         helper.succeed();
     }
 
     /** {@code other} put {@code along} blocks along the ground from {@code from}, Minecraft's yaw {@code way}, {@code up} higher. */
     private static void place(Entity other, Entity from, double along, float way, double up) {
         double radians = Math.toRadians(way);
-        other.moveTo(from.getX() - Math.sin(radians) * along, from.getY() + up, from.getZ() + Math.cos(radians) * along,
-                0f, 0f);
+        other.moveTo(
+                from.getX() - Math.sin(radians) * along,
+                from.getY() + up,
+                from.getZ() + Math.cos(radians) * along,
+                0f,
+                0f);
     }
 
     private static void assertNear(GameTestHelper helper, String what, double expected, float actual, double within) {

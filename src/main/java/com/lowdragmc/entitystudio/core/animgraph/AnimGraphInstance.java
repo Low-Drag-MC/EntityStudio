@@ -2,24 +2,21 @@ package com.lowdragmc.entitystudio.core.animgraph;
 
 import com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram;
 import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunction;
-import com.lowdragmc.entitystudio.core.notify.NamedNotifyTarget;
-import com.lowdragmc.entitystudio.core.notify.NotifyEnvironment;
-import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
-import com.lowdragmc.entitystudio.core.notify.NotifyContext;
-import com.lowdragmc.entitystudio.core.notify.NotifyDispatcher;
-import com.lowdragmc.entitystudio.core.notify.NotifyFire;
-import com.lowdragmc.entitystudio.core.notify.NotifyQueue;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.LinkedAnimLayerNode;
+import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.notify.NamedNotifyTarget;
+import com.lowdragmc.entitystudio.core.notify.NotifyContext;
+import com.lowdragmc.entitystudio.core.notify.NotifyDispatcher;
+import com.lowdragmc.entitystudio.core.notify.NotifyEnvironment;
+import com.lowdragmc.entitystudio.core.notify.NotifyFire;
+import com.lowdragmc.entitystudio.core.notify.NotifyQueue;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.PosePool;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.function.Consumer;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The mutable evaluation state of one bound graph — the core of the future AnimInstance.
@@ -44,6 +41,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * of the network, put there by whoever decides what this graph is about.
      */
     private final Object[] refs;
+
     private final float[] exprRegs;
     /** Rule-graph context: [0] = state time, [1] = playback ratio. Written by the state machine. */
     public final float[] exprCtx = new float[2];
@@ -89,6 +87,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      */
     @Nullable
     private EventGraphRunner eventGraph;
+
     private final PosePool pool;
     /** State-machine enter/exit events, for the host to drain. See {@link GraphEvent}. */
     private final List<GraphEvent> events = new ArrayList<>();
@@ -97,16 +96,15 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * on, and delivered by {@link #dispatchNotifies} on the game thread. See
      * {@link NotifyQueue} for why the two are separate.
      */
-    private final NotifyQueue notifyQueue =
-            new NotifyQueue();
+    private final NotifyQueue notifyQueue = new NotifyQueue();
     /**
      * Where the crossings go: the one table of open windows, per instance like Unreal's, and the
      * calls on the notifies themselves. This instance is its {@link NamedNotifyTarget} — the
      * {@code UAnimInstance} a named notify reaches — and its host, montage player and environment
      * are handed on as they arrive.
      */
-    private final NotifyDispatcher notifyDispatcher =
-            new NotifyDispatcher(new NotifyEnvironment());
+    private final NotifyDispatcher notifyDispatcher = new NotifyDispatcher(new NotifyEnvironment());
+
     @Nullable
     private MontagePlayer montages;
     /**
@@ -139,6 +137,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * per distinct name per entity and never in the steady state.
      */
     private String[] curveNames;
+
     private int curveCount;
     // pose caches (Save/Use Cached Pose): lazily evaluated once per frame; the update gate is
     // the max weight of LAST frame's users (one-frame lag, design doc 06 §5.11)
@@ -188,6 +187,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * feet cannot pop mid-stride.
      */
     private final float[] syncPhase;
+
     private final float[] syncPhaseDelta;
     private final float[] syncLeaderDuration;
     private final float[] syncBestWeight;
@@ -203,6 +203,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * sorting the tick records so the leader ticks first, which a fixed graph topology cannot do.
      */
     private final com.lowdragmc.entitystudio.core.clip.Clip[] syncLeaderClip;
+
     private final com.lowdragmc.entitystudio.core.clip.Clip[] syncNextClip;
 
     AnimGraphInstance(AnimGraphBinding binding) {
@@ -309,7 +310,9 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
             weights[slot] = weight;
         }
         float[] nodeWeights = debugNodeWeights;
-        if (nodeWeights != null && nodeStateSlot >= 0 && nodeStateSlot < nodeWeights.length
+        if (nodeWeights != null
+                && nodeStateSlot >= 0
+                && nodeStateSlot < nodeWeights.length
                 && weight > nodeWeights[nodeStateSlot]) {
             nodeWeights[nodeStateSlot] = weight;
         }
@@ -345,8 +348,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      */
     public java.util.List<com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode> animDynamicsNodes() {
         if (animDynamicsNodes == null) {
-            var found = new java.util.ArrayList<
-                    com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode>();
+            var found = new java.util.ArrayList<com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode>();
             for (AnimNode graphRoot : binding.graph().allRoots()) {
                 graphRoot.visitSubtree(node -> {
                     if (node instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode chain) {
@@ -382,11 +384,13 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * its own answer, and whoever draws for both asks both ({@link #linkedInstances()}).
      */
     @SuppressWarnings("unchecked")
-    public <T extends com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode> java.util.List<T> nodesOf(Class<T> type) {
+    public <T extends com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode> java.util.List<T> nodesOf(
+            Class<T> type) {
         java.util.List<?> cached = nodesByType.get(type);
         if (cached == null) {
             java.util.List<T> found = new java.util.ArrayList<>();
-            for (com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode root : binding.graph().allRoots()) {
+            for (com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode root :
+                    binding.graph().allRoots()) {
                 root.visitSubtree(node -> {
                     if (type.isInstance(node)) {
                         found.add(type.cast(node));
@@ -521,9 +525,8 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      *             which one's markers would be the group's is a question with no answer. Such a
      *             candidate can still lead; the group simply falls back to phase sync under it.
      */
-    public void reportSyncCandidate(int group, float weight, float duration,
-                                    @Nullable
-                                    com.lowdragmc.entitystudio.core.clip.Clip clip) {
+    public void reportSyncCandidate(
+            int group, float weight, float duration, @Nullable com.lowdragmc.entitystudio.core.clip.Clip clip) {
         int hosted = hostSyncGroup(group);
         if (hosted >= 0) {
             syncHost.reportSyncCandidate(hosted, weight, duration, clip);
@@ -589,8 +592,8 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
             syncPhaseDelta[g] = duration > 1e-6f ? dt / duration : 0f;
             syncPhase[g] = wrapPhase(syncPhase[g] + syncPhaseDelta[g]);
             syncBestWeight[g] = -1f;
-            syncNextDuration[g] = duration;   // keep the current rate when nothing is relevant
-            syncNextClip[g] = syncLeaderClip[g];   // and the same leader's clip with it
+            syncNextDuration[g] = duration; // keep the current rate when nothing is relevant
+            syncNextClip[g] = syncLeaderClip[g]; // and the same leader's clip with it
         }
     }
 
@@ -744,9 +747,11 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     private static volatile boolean profileEventGraph;
     /** 1 = every update. See {@link #setEventUpdateInterval}. */
     private int eventUpdateInterval = 1;
+
     private int eventUpdateCountdown;
     /** Time owed to the Event Graph since it last ran — never dropped, only deferred. */
     private float eventPendingDt;
+
     private static final java.util.concurrent.atomic.AtomicLong EVENT_GRAPH_NANOS =
             new java.util.concurrent.atomic.AtomicLong();
 
@@ -887,7 +892,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     private void beginFrame(float dt) {
         frame++;
         if (eventGraphRanAhead) {
-            eventGraphRanAhead = false;   // this step's Event Graph already ran — see runEventGraphs
+            eventGraphRanAhead = false; // this step's Event Graph already ran — see runEventGraphs
         } else {
             tickEventGraph(dt);
         }
@@ -1001,16 +1006,20 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * deepest nesting ever reached and never allocates again.
      */
     private LocalPose[] layerInputs = new LocalPose[0];
+
     private int layerInputTop;
     private int layerInputBase = -1;
     /** Layer roots already advanced this frame — see {@link #updateLayerRoot}. */
     private String[] updatedLayerRoots = new String[0];
+
     private int updatedLayerRootCount;
 
     /** A layer root of this graph by name, or {@code null} — Main is never a layer. */
     @Nullable
     public AnimNode layerRoot(String layerName) {
-        return CompiledAnimGraph.MAIN_ROOT.equals(layerName) ? null : binding.graph().root(layerName);
+        return CompiledAnimGraph.MAIN_ROOT.equals(layerName)
+                ? null
+                : binding.graph().root(layerName);
     }
 
     /**
@@ -1023,8 +1032,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     public boolean implementsLayer(String layerName, String[] inputNames) {
         var declared = binding.graph().layer(layerName);
         return declared != null
-                && declared.matches(com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer
-                        .of(layerName, inputNames));
+                && declared.matches(com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer.of(layerName, inputNames));
     }
 
     /**
@@ -1053,8 +1061,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
             }
         }
         if (updatedLayerRootCount == updatedLayerRoots.length) {
-            updatedLayerRoots = java.util.Arrays.copyOf(updatedLayerRoots,
-                    Math.max(4, updatedLayerRootCount * 2));
+            updatedLayerRoots = java.util.Arrays.copyOf(updatedLayerRoots, Math.max(4, updatedLayerRootCount * 2));
         }
         updatedLayerRoots[updatedLayerRootCount++] = layerName;
         return true;
@@ -1134,8 +1141,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         if (impl == this) {
             return true;
         }
-        java.util.Set<AnimGraphInstance> seen =
-                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        java.util.Set<AnimGraphInstance> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         java.util.ArrayDeque<AnimGraphInstance> pending = new java.util.ArrayDeque<>(impl.linkedInstances);
         while (!pending.isEmpty()) {
             AnimGraphInstance next = pending.pop();
@@ -1328,6 +1334,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     /** Cached target of {@link #hoistCurvesTo}; a relink or a grown table rebuilds it. */
     @Nullable
     private AnimGraphInstance curveHoistParent;
+
     @Nullable
     private int[] curveHoist;
 
@@ -1363,7 +1370,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
 
     public void endLayerInputs(int previousBase) {
         for (int i = layerInputBase; i < layerInputTop; i++) {
-            layerInputs[i] = null;   // the poses go back to the pool; do not keep them reachable
+            layerInputs[i] = null; // the poses go back to the pool; do not keep them reachable
         }
         layerInputTop = layerInputBase;
         layerInputBase = previousBase;
@@ -1748,8 +1755,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * The montages playing on the component this graph belongs to — what every Slot node reads.
      * Set by the component that owns both; null in a graph nothing plays montages on.
      */
-    public void setMontagePlayer(@Nullable
-                                 MontagePlayer montages) {
+    public void setMontagePlayer(@Nullable MontagePlayer montages) {
         this.montages = montages;
         notifyDispatcher.setMontages(montages);
         // the links are made before the component hands the player over, so the layers are told

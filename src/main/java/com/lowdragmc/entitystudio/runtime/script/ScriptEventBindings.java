@@ -6,13 +6,12 @@ import com.lowdragmc.entitystudio.runtime.event.ESEventCall;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A script's event entries, subscribed</b> — Unreal's {@code BindDynamicDelegates} for one Blueprint:
@@ -43,12 +42,10 @@ public final class ScriptEventBindings {
         String side();
     }
 
-    private record Entry(NodeModel node, Map<String, String> options) {
-    }
+    private record Entry(NodeModel node, Map<String, String> options) {}
 
     /** What a group subscribes to — the same key in a re-indexed graph is the same subscription. */
-    private record Key(ESEvent<?, ?> event, String objectName) {
-    }
+    private record Key(ESEvent<?, ?> event, String objectName) {}
 
     private record Group(Key key, List<Entry> entries) {
         ESEvent<?, ?> event() {
@@ -57,12 +54,10 @@ public final class ScriptEventBindings {
     }
 
     /** A firing owed to a group once it has begun — see {@link ESEvent.Replay}. */
-    private record Owed(Group group, Object source, Object payload) {
-    }
+    private record Owed(Group group, Object source, Object payload) {}
 
     /** One group listening on one source — {@code held} until it is let go of, which its listener asks first. */
-    private record Bound(Group group, Object source, Subscription subscription, Held held) {
-    }
+    private record Bound(Group group, Object source, Subscription subscription, Held held) {}
 
     /** Whether a subscription is still held. */
     private static final class Held {
@@ -73,10 +68,12 @@ public final class ScriptEventBindings {
     private List<Group> groups = List.of();
     /** Bumped by every {@link #index}, so a firing can tell the graph changed under it. */
     private int generation;
+
     private final List<Bound> bound = new ArrayList<>(0);
     /** The memo of each group's locator the subscriptions were made against; null when not subscribed. */
     @Nullable
     private List<Object> subscribedMemos;
+
     private List<Owed> owed = List.of();
 
     public ScriptEventBindings(Host host) {
@@ -93,11 +90,11 @@ public final class ScriptEventBindings {
         }
         Map<Key, Group> byKey = new LinkedHashMap<>();
         for (NodeModel node : graph.entriesOf(BoundEventEntry.class)) {
-            BoundEventEntry entry = node instanceof ICustomNodeModel custom && custom.getNode() instanceof BoundEventEntry e
-                    ? e : null;
+            BoundEventEntry entry =
+                    node instanceof ICustomNodeModel custom && custom.getNode() instanceof BoundEventEntry e ? e : null;
             ESEvent<?, ?> event = entry == null ? null : entry.event();
             if (event == null) {
-                continue;   // an entry with no event picked yet is unfinished, not wrong
+                continue; // an entry with no event picked yet is unfinished, not wrong
             }
             String objectName = event.locator().takesObjectName() ? entry.objectName() : "";
             Group group = byKey.computeIfAbsent(new Key(event, objectName), key -> new Group(key, new ArrayList<>(2)));
@@ -131,20 +128,26 @@ public final class ScriptEventBindings {
         List<Bound> kept = new ArrayList<>(bound.size());
         List<Owed> nowOwed = new ArrayList<>(owed);
         for (Group group : groups) {
-            for (Object source : group.event().locateUnchecked(owner, group.key().objectName())) {
+            for (Object source :
+                    group.event().locateUnchecked(owner, group.key().objectName())) {
                 Bound had = take(group, source);
                 if (had != null) {
                     kept.add(had);
                     continue;
                 }
-                // ⚠️ a subscription let go of runs nothing — one whose unsubscribe threw may still be on its source, and
+                // ⚠️ a subscription let go of runs nothing — one whose unsubscribe threw may still be on its source,
+                // and
                 // would run the old graph's entries on the new one, or run them twice once subscribed again
                 Held held = new Held();
-                kept.add(new Bound(group, source, group.event().listenUnchecked(source, Map.of(), payload -> {
-                    if (held.on) {
-                        dispatch(group, source, payload);
-                    }
-                }), held));
+                kept.add(new Bound(
+                        group,
+                        source,
+                        group.event().listenUnchecked(source, Map.of(), payload -> {
+                            if (held.on) {
+                                dispatch(group, source, payload);
+                            }
+                        }),
+                        held));
                 collectOwed(group, source, nowOwed);
             }
         }
@@ -223,9 +226,12 @@ public final class ScriptEventBindings {
         } catch (Exception | LinkageError e) {
             StackTraceElement[] at = e.getStackTrace();
             String event = one.group().event().id();
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("script-event-close-threw-" + host.side() + "-" + event
-                            + "#" + e.getClass().getName() + "@" + (at.length == 0 ? "?" : at[0].toString()), e,
-                    "unsubscribing a script's entry from '{}' threw; the rest are let go all the same", event);
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "script-event-close-threw-" + host.side() + "-" + event + "#"
+                            + e.getClass().getName() + "@" + (at.length == 0 ? "?" : at[0].toString()),
+                    e,
+                    "unsubscribing a script's entry from '{}' threw; the rest are let go all the same",
+                    event);
         }
     }
 

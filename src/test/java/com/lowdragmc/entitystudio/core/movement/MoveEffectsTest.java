@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * The vanilla behaviours that are <b>not</b> modes: slow falling, levitation, the speed attribute
@@ -33,8 +33,8 @@ class MoveEffectsTest {
         MoveState rising = Worlds.in(MovementModes.FALLING);
         rising.velocity.y = 8.4f;
         Worlds.run(rising, new MoveInput(), slow, Worlds.characterTable(), Worlds.NOWHERE, 1);
-        assertEquals(8.4f - MoveEnv.VANILLA_GRAVITY / 20f, rising.velocity.y, 1e-3f,
-                "on the way up it is ordinary gravity");
+        assertEquals(
+                8.4f - MoveEnv.VANILLA_GRAVITY / 20f, rising.velocity.y, 1e-3f, "on the way up it is ordinary gravity");
 
         MoveState sinking = Worlds.in(MovementModes.FALLING);
         sinking.velocity.y = -1f;
@@ -49,15 +49,12 @@ class MoveEffectsTest {
         slow.descentGravity = 0.01f * 20f * 20f;
 
         MoveState gentle = Worlds.in(MovementModes.FALLING);
-        Vector3f drifted = Worlds.run(gentle, new MoveInput(), slow, Worlds.characterTable(),
-                Worlds.NOWHERE, 60);
+        Vector3f drifted = Worlds.run(gentle, new MoveInput(), slow, Worlds.characterTable(), Worlds.NOWHERE, 60);
 
         MoveState plain = Worlds.in(MovementModes.FALLING);
-        Vector3f fell = Worlds.run(plain, new MoveInput(), new MoveEnv(), Worlds.characterTable(),
-                Worlds.NOWHERE, 60);
+        Vector3f fell = Worlds.run(plain, new MoveInput(), new MoveEnv(), Worlds.characterTable(), Worlds.NOWHERE, 60);
 
-        assertTrue(drifted.y > fell.y * 0.2f,
-                "three seconds: drifting " + drifted.y + " against falling " + fell.y);
+        assertTrue(drifted.y > fell.y * 0.2f, "three seconds: drifting " + drifted.y + " against falling " + fell.y);
     }
 
     /**
@@ -71,7 +68,7 @@ class MoveEffectsTest {
     void levitationLiftsAtItsOwnSpeedRatherThanFightingGravity() {
         MoveEnv env = new MoveEnv();
         env.levitating = true;
-        env.levitationSpeed = 2f;   // amplifier 1
+        env.levitationSpeed = 2f; // amplifier 1
 
         MoveState state = Worlds.in(MovementModes.FALLING);
         Worlds.run(state, new MoveInput(), env, Worlds.characterTable(), Worlds.NOWHERE, 60);
@@ -126,7 +123,10 @@ class MoveEffectsTest {
         state.velocity.set(0f, 0f, 4.317f * 1.2f);
         Worlds.run(state, forward(), hasted, Worlds.characterTable(), Worlds.NOWHERE, 20);
 
-        assertEquals(4.317f * 1.2f, state.velocity.z, 0.05f,
+        assertEquals(
+                4.317f * 1.2f,
+                state.velocity.z,
+                0.05f,
                 "air control should be steering toward the same ceiling, not braking to 4.317");
     }
 

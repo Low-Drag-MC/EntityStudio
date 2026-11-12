@@ -1,27 +1,26 @@
 package com.lowdragmc.entitystudio.gui.editor.curve;
 
-import com.lowdragmc.entitystudio.core.curve.RichCurve;
-import com.lowdragmc.entitystudio.core.curve.RichCurveExtrapolation;
-import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
-import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
-import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
-import com.lowdragmc.entitystudio.core.curve.RichCurveTangentWeightMode;
-import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.contents.TranslatableContents;
-import org.jetbrains.annotations.Nullable;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
+import com.lowdragmc.entitystudio.core.curve.RichCurveExtrapolation;
+import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
+import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
+import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
+import com.lowdragmc.entitystudio.core.curve.RichCurveTangentWeightMode;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.Test;
 
 /**
  * The curve asset editor's commands and selection ({@link CurveEditor}, doc 52 research {@code ue-curve-editor.md} §3–§4):
@@ -38,6 +37,7 @@ class CurveEditorTest {
         boolean canEdit = true;
         final List<String> steps = new ArrayList<>();
         int openChanges;
+
         @Nullable
         private CompoundTag before;
 
@@ -65,8 +65,10 @@ class CurveEditorTest {
             CompoundTag was = before;
             before = null;
             if (was != null && !was.equals(RichCurveCodec.writeCurve(curve))) {
-                steps.add(name.getContents() instanceof TranslatableContents translatable ? translatable.getKey()
-                        : name.getString());
+                steps.add(
+                        name.getContents() instanceof TranslatableContents translatable
+                                ? translatable.getKey()
+                                : name.getString());
             }
         }
     }
@@ -78,15 +80,16 @@ class CurveEditorTest {
         return new CurveEditor(curve, host);
     }
 
-    private static RichCurveKey key(RichCurve curve, float time, float value, RichCurveInterpMode interp,
-                                    RichCurveTangentMode mode) {
+    private static RichCurveKey key(
+            RichCurve curve, float time, float value, RichCurveInterpMode interp, RichCurveTangentMode mode) {
         RichCurveKey key = curve.addKey(time, value);
         key.interpMode = interp;
         key.tangentMode = mode;
         return key;
     }
 
-    // ------------------------------------------------------------------------------------------------------ interpolation
+    // ------------------------------------------------------------------------------------------------------
+    // interpolation
 
     @Test
     void anInterpolationGoesToEveryKeyWithNoneSelectedElseToTheSelectionAsOneStep() {
@@ -141,7 +144,8 @@ class CurveEditorTest {
         CurveEditor editor = editor(curve);
         curve.autoSetTangents();
         editor.toggleWeightedTangents();
-        assertEquals(RichCurveTangentWeightMode.WEIGHTED_NONE, b.tangentWeightMode, "nothing selected: nothing happens");
+        assertEquals(
+                RichCurveTangentWeightMode.WEIGHTED_NONE, b.tangentWeightMode, "nothing selected: nothing happens");
         assertTrue(host.steps.isEmpty());
 
         editor.selectAdd(linear, CurveEditorSelection.KEY);
@@ -159,10 +163,12 @@ class CurveEditorTest {
         editor.toggleWeightedTangents();
         assertEquals(RichCurveTangentWeightMode.WEIGHTED_NONE, b.tangentWeightMode, "all weighted: off");
         assertEquals(seeded, b.arriveTangentWeight, "turning off keeps the weights");
-        assertEquals(List.of("es.curve_editor.undo.toggle_weighted", "es.curve_editor.undo.toggle_weighted"), host.steps);
+        assertEquals(
+                List.of("es.curve_editor.undo.toggle_weighted", "es.curve_editor.undo.toggle_weighted"), host.steps);
     }
 
-    // ------------------------------------------------------------------------------------------------------ flatten, straighten
+    // ------------------------------------------------------------------------------------------------------ flatten,
+    // straighten
 
     @Test
     void flattenZeroesTheTangentsMakesAutoUserAndReseedsAWeightedKeysWeights() {
@@ -216,7 +222,8 @@ class CurveEditorTest {
         assertEquals(List.of("es.curve_editor.undo.straighten"), host.steps);
     }
 
-    // ------------------------------------------------------------------------------------------------------ delete, extrapolation
+    // ------------------------------------------------------------------------------------------------------ delete,
+    // extrapolation
 
     @Test
     void deletingTheLastKeyLeavesTheValueAtZeroAsTheDefault() {
@@ -238,7 +245,8 @@ class CurveEditorTest {
         curve.addKey(1, 1);
         CurveEditor editor = editor(curve);
         editor.setExtrapolation(RichCurveExtrapolation.CYCLE, true);
-        assertEquals(RichCurveExtrapolation.CONSTANT, curve.preInfinityExtrap, "nothing selected: no curve to set it on");
+        assertEquals(
+                RichCurveExtrapolation.CONSTANT, curve.preInfinityExtrap, "nothing selected: no curve to set it on");
         editor.selectAdd(a, CurveEditorSelection.KEY);
         editor.setExtrapolation(RichCurveExtrapolation.CYCLE, true);
         editor.setExtrapolation(RichCurveExtrapolation.OSCILLATE, false);
@@ -248,7 +256,8 @@ class CurveEditorTest {
         assertEquals(List.of("es.curve_editor.undo.pre_cycle", "es.curve_editor.undo.post_oscillate"), host.steps);
     }
 
-    // ------------------------------------------------------------------------------------------------------ adding keys
+    // ------------------------------------------------------------------------------------------------------ adding
+    // keys
 
     @Test
     void addKeySnapsTimeAndValueSelectsANearbyKeyInsteadAndCarriesTheInterpolation() {
@@ -257,8 +266,8 @@ class CurveEditorTest {
         key(curve, 1, 0.8f, RichCurveInterpMode.CUBIC, RichCurveTangentMode.AUTO);
         curve.autoSetTangents();
         CurveEditor editor = editor(curve);
-        editor.setValueGridLines(() -> new CurveEditorGrid.Lines(List.of(0.0, 1.0), List.of("0", "1"),
-                List.of(0.25, 0.5, 0.75)));
+        editor.setValueGridLines(
+                () -> new CurveEditorGrid.Lines(List.of(0.0, 1.0), List.of("0", "1"), List.of(0.25, 0.5, 0.75)));
         editor.addKeyAt(0.04);
         assertEquals(2, curve.numKeys(), "0.04 snaps to 0 at 10 fps: the key there is selected instead");
         assertEquals(List.of(a), editor.selectedKeys());
@@ -305,8 +314,8 @@ class CurveEditorTest {
         curve.addKey(0, 0);
         curve.addKey(1, 1);
         CurveEditor editor = editor(curve);
-        editor.setValueGridLines(() -> new CurveEditorGrid.Lines(List.of(0.0, 1.0), List.of("0", "1"),
-                List.of(0.25, 0.5, 0.75)));
+        editor.setValueGridLines(
+                () -> new CurveEditorGrid.Lines(List.of(0.0, 1.0), List.of("0", "1"), List.of(0.25, 0.5, 0.75)));
         RichCurveKey free = editor.insertKey(0.31, 0.9, false);
         assertEquals(0.3f, free.time, 1e-7f);
         assertEquals(1f, free.value, "the mouse's 0.9 snapped to the nearest line");
@@ -447,7 +456,7 @@ class CurveEditorTest {
     /** Unreal's scrubber is the time given here, snapped; Paste deletes the keys between the first and last pasted. */
     @Test
     void aPasteStartsAtTheTimeGivenAndOverwritesItsRangeWhileMergeKeepsIt() {
-        String copied = keysFromZero(new float[]{0f, 5f}, new float[]{1f, 6f});
+        String copied = keysFromZero(new float[] {0f, 5f}, new float[] {1f, 6f});
         for (CurveEditor.PasteMode mode : CurveEditor.PasteMode.values()) {
             RichCurve target = new RichCurve();
             RichCurveKey before = target.addKey(0, 1);
@@ -475,7 +484,7 @@ class CurveEditorTest {
     /** Paste Relative moves the values so that the first pasted key lands on the last key at or before the time. */
     @Test
     void pasteRelativeLandsOnTheKeyBeforeOrOnTheCurveWithNone() {
-        String copied = keysFromZero(new float[]{0f, 3f}, new float[]{0.5f, 4f});
+        String copied = keysFromZero(new float[] {0f, 3f}, new float[] {0.5f, 4f});
         RichCurve target = new RichCurve();
         target.addKey(0, 10);
         target.addKey(1, 20);
@@ -486,7 +495,11 @@ class CurveEditorTest {
         assertEquals(21f, target.findKey(1.7f).value, EPS);
 
         assertTrue(editor.pasteKeys(copied, CurveEditor.PasteMode.MERGE, true, -1.0));
-        assertEquals(10f, target.findKey(-1f).value, EPS, "no key before -1: the curve's value there, held from the first key");
+        assertEquals(
+                10f,
+                target.findKey(-1f).value,
+                EPS,
+                "no key before -1: the curve's value there, held from the first key");
         assertEquals(11f, target.findKey(-0.5f).value, EPS);
     }
 
@@ -531,25 +544,38 @@ class CurveEditorTest {
         target.addKey(0, 1);
         CurveEditor editor = editor(target);
         String overflowing = CurveEditorClipboard.write(new CurveEditorClipboard.Buffer(
-                List.<double[]>of(new double[]{3e38, 0}), List.of(new CurveEditorModel.KeyAttributes()), 3e38, false));
-        String valueOverflowing = keysFromZero(new float[]{0f, -3e38f}, new float[]{1f, 3e38f});
-        for (String text : new String[]{null, "", "hello", "{}", "{es_curve_keys:1b,offset:0.0d,absolute:0b,keys:[]}",
-                "{es_curve_keys:1b,offset:0.0d,absolute:0b,keys:[{t:0.0d,v:0.0f,i:9b}]}",
-                "{es_curve_keys:1b,offset:0.0d,absolute:0b,keys:[{t:0.0d,v:0.0f,at:1e39f}]}",
-                "{es_curve_keys:1b,offset:0.0d,absolute:0b,keys:[{t:1e309d,v:0.0f}]}",
-                "{es_curve_keys:1b,offset:0.0d,absolute:0b,keys:[{v:1.0f}]}",
-                "{es_curve_keys:1b,offset:0.0d,absolute:0b,keys:[{t:0.0d}]}", overflowing}) {
-            assertFalse(editor.pasteKeys(text, CurveEditor.PasteMode.OVERWRITE_RANGE, false, null), String.valueOf(text));
+                List.<double[]>of(new double[] {3e38, 0}), List.of(new CurveEditorModel.KeyAttributes()), 3e38, false));
+        String valueOverflowing = keysFromZero(new float[] {0f, -3e38f}, new float[] {1f, 3e38f});
+        for (String text : new String[] {
+            null,
+            "",
+            "hello",
+            "{}",
+            "{es_curve_keys:1b,offset:0.0d,absolute:0b,keys:[]}",
+            "{es_curve_keys:1b,offset:0.0d,absolute:0b,keys:[{t:0.0d,v:0.0f,i:9b}]}",
+            "{es_curve_keys:1b,offset:0.0d,absolute:0b,keys:[{t:0.0d,v:0.0f,at:1e39f}]}",
+            "{es_curve_keys:1b,offset:0.0d,absolute:0b,keys:[{t:1e309d,v:0.0f}]}",
+            "{es_curve_keys:1b,offset:0.0d,absolute:0b,keys:[{v:1.0f}]}",
+            "{es_curve_keys:1b,offset:0.0d,absolute:0b,keys:[{t:0.0d}]}",
+            overflowing
+        }) {
+            assertFalse(
+                    editor.pasteKeys(text, CurveEditor.PasteMode.OVERWRITE_RANGE, false, null), String.valueOf(text));
         }
         target.addKey(-10, 3e38f);
-        assertFalse(editor.pasteKeys(valueOverflowing, CurveEditor.PasteMode.OVERWRITE_RANGE, true, -5.0),
+        assertFalse(
+                editor.pasteKeys(valueOverflowing, CurveEditor.PasteMode.OVERWRITE_RANGE, true, -5.0),
                 "moved from -3e38 onto 3e38, the keys would be past a float");
         assertEquals(2, target.numKeys());
         assertTrue(host.steps.isEmpty());
 
         String atTheEdge = CurveEditorClipboard.write(new CurveEditorClipboard.Buffer(
-                List.<double[]>of(new double[]{Float.MAX_VALUE, 0}), List.of(new CurveEditorModel.KeyAttributes()), 0.0, true));
-        assertTrue(editor.pasteKeys(atTheEdge, CurveEditor.PasteMode.OVERWRITE_RANGE, true, null),
+                List.<double[]>of(new double[] {Float.MAX_VALUE, 0}),
+                List.of(new CurveEditorModel.KeyAttributes()),
+                0.0,
+                true));
+        assertTrue(
+                editor.pasteKeys(atTheEdge, CurveEditor.PasteMode.OVERWRITE_RANGE, true, null),
                 "the largest float is a time: the key at it is the earliest pasted, relative to it");
         assertNotNull(target.findKey(Float.MAX_VALUE));
     }
@@ -579,7 +605,7 @@ class CurveEditorTest {
         List<double[]> times = new ArrayList<>();
         List<CurveEditorModel.KeyAttributes> attributes = new ArrayList<>();
         for (float[] position : positions) {
-            times.add(new double[]{position[0], position[1]});
+            times.add(new double[] {position[0], position[1]});
             attributes.add(new CurveEditorModel.KeyAttributes().interp(RichCurveInterpMode.LINEAR));
         }
         return CurveEditorClipboard.write(new CurveEditorClipboard.Buffer(times, attributes, 0.0, false));
@@ -646,7 +672,9 @@ class CurveEditorTest {
         editor.selectByClick(a, CurveEditorSelection.KEY, false, false, false);
         assertEquals(List.of(a, b), editor.selection.keys(), "a selected key pressed: the selection kept, to drag");
         editor.selectByClick(b, CurveEditorSelection.LEAVE, false, false, false);
-        assertEquals(CurveEditorSelection.LEAVE, editor.selection.flagsOf(a),
+        assertEquals(
+                CurveEditorSelection.LEAVE,
+                editor.selection.flagsOf(a),
                 "the leaving handle of every selected key instead, so they turn together");
         assertEquals(CurveEditorSelection.LEAVE, editor.selection.flagsOf(b));
         editor.selectByClick(c, CurveEditorSelection.ARRIVE, false, false, false);
@@ -710,14 +738,17 @@ class CurveEditorTest {
         assertEquals(CurveEditorSelection.ARRIVE, editor.selection.flagsOf(b));
 
         editor.selectByMarquee(List.of(aKey), true, false, false);
-        assertEquals(CurveEditorSelection.LEAVE, editor.selection.flagsOf(a),
+        assertEquals(
+                CurveEditorSelection.LEAVE,
+                editor.selection.flagsOf(a),
                 "Shift onto handles alone: handles preferred, the key in it not added");
         assertEquals(CurveEditorSelection.ARRIVE, editor.selection.flagsOf(b));
 
         editor.selectByMarquee(List.of(aKey), false, false, false);
-        editor.selectByMarquee(List.of(new CurveEditorSelection.Handle(b, CurveEditorSelection.KEY), bArrive), true, false,
-                false);
-        assertEquals(List.of(a, b), editor.selection.keys(), "Shift onto keys: keys preferred, the handle in it dropped");
+        editor.selectByMarquee(
+                List.of(new CurveEditorSelection.Handle(b, CurveEditorSelection.KEY), bArrive), true, false, false);
+        assertEquals(
+                List.of(a, b), editor.selection.keys(), "Shift onto keys: keys preferred, the handle in it dropped");
         assertEquals(CurveEditorSelection.KEY, editor.selection.flagsOf(b));
 
         editor.selectByMarquee(List.of(), false, false, false);
@@ -740,9 +771,15 @@ class CurveEditorTest {
         editor.addKeyAt(0.5);
         editor.applyFilter(CurveEditor.Filter.BAKE);
         editor.smartSnapSelection();
-        assertFalse(editor.pasteKeys(CurveEditorClipboard.write(new CurveEditorClipboard.Buffer(
-                List.<double[]>of(new double[]{0.5, 1}), List.of(new CurveEditorModel.KeyAttributes()), 0.0, true)),
-                CurveEditor.PasteMode.MERGE, false, null));
+        assertFalse(editor.pasteKeys(
+                CurveEditorClipboard.write(new CurveEditorClipboard.Buffer(
+                        List.<double[]>of(new double[] {0.5, 1}),
+                        List.of(new CurveEditorModel.KeyAttributes()),
+                        0.0,
+                        true)),
+                CurveEditor.PasteMode.MERGE,
+                false,
+                null));
         assertNotNull(editor.copySelection(), "a locked curve still copies");
         editor.cutSelection();
         assertEquals(1, curve.numKeys());

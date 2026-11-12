@@ -54,10 +54,12 @@ public final class NavDebugRenderer {
      * high over a maze is farther from it than either.
      */
     private static final double DRAW_DISTANCE = NavDebug.MAX_RADIUS + 16;
+
     private static final float LIFT = 0.02f;
     private static final float INSET = 0.08f;
     /** A search's nodes sit just over the cells, and a path over both. */
     private static final float NODE_LIFT = 0.05f;
+
     private static final float NODE_HALF = 0.18f;
     private static final float PATH_LIFT = 0.1f;
     private static final float POINT_HALF = 0.12f;
@@ -65,6 +67,7 @@ public final class NavDebugRenderer {
     private static final int RING_SEGMENTS = 24;
     /** A name tag's size, and how far over the head the lowest line sits. */
     private static final float LABEL_SCALE = 0.025f;
+
     private static final double LABEL_LIFT = 0.3;
 
     private static final int TARGET = 0xFF40FF40;
@@ -72,8 +75,7 @@ public final class NavDebugRenderer {
     private static final int SHORT = 0xFFFF4040;
     private static final int SEARCH_PATH = 0xFFFF60FF;
 
-    private NavDebugRenderer() {
-    }
+    private NavDebugRenderer() {}
 
     public static void render(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Camera camera) {
         if (NavDebugView.isEmpty()) {
@@ -103,7 +105,12 @@ public final class NavDebugRenderer {
         }
         ClientLevel level = Minecraft.getInstance().level;
         for (NavDebugView.Body body : NavDebugView.bodies()) {
-            path(lines, pose, eye, body.path(), level == null ? null : level.getEntity(body.path().entityId()),
+            path(
+                    lines,
+                    pose,
+                    eye,
+                    body.path(),
+                    level == null ? null : level.getEntity(body.path().entityId()),
                     partialTick);
         }
         bufferSource.endBatch(RenderType.lines());
@@ -113,7 +120,14 @@ public final class NavDebugRenderer {
             for (NavDebugView.Body body : NavDebugView.bodies()) {
                 Entity entity = level.getEntity(body.path().entityId());
                 if (entity != null) {
-                    label(poseStack, bufferSource, camera, body, entity, partialTick, now,
+                    label(
+                            poseStack,
+                            bufferSource,
+                            camera,
+                            body,
+                            entity,
+                            partialTick,
+                            now,
                             trace != null && trace.entityId() == body.path().entityId());
                 }
             }
@@ -130,6 +144,7 @@ public final class NavDebugRenderer {
      */
     @Nullable
     private static VertexBuffer squares, outlines;
+
     private static boolean kept;
     private static int keptVersion;
     private static long keptWhen;
@@ -141,7 +156,9 @@ public final class NavDebugRenderer {
     private static void keepCells(Vec3 eye) {
         boolean near = keptAt.distanceToSqr(eye) < MOVED_TOO_FAR * MOVED_TOO_FAR;
         // a wide view arrives over many packets: made again at most a few times a second while they come
-        if (kept && near && (keptVersion == NavDebugView.cellsVersion() || System.currentTimeMillis() - keptWhen < 250)) {
+        if (kept
+                && near
+                && (keptVersion == NavDebugView.cellsVersion() || System.currentTimeMillis() - keptWhen < 250)) {
             return;
         }
         keptWhen = System.currentTimeMillis();
@@ -190,8 +207,8 @@ public final class NavDebugRenderer {
             char[] regions = level > 0 ? NavDebugView.regions(key) : null;
             // a coarser level's group is its cell's: coloured by that cell and the group, the same over every section
             int shift = Math.max(0, level - 1);
-            long unit = NavSection.key(NavSection.keyX(key) >> shift, NavSection.keyY(key) >> shift,
-                    NavSection.keyZ(key) >> shift);
+            long unit = NavSection.key(
+                    NavSection.keyX(key) >> shift, NavSection.keyY(key) >> shift, NavSection.keyZ(key) >> shift);
             long[] cells = section.getValue();
             for (int i = 0; i < cells.length; i++) {
                 long cell = cells[i];
@@ -238,8 +255,13 @@ public final class NavDebugRenderer {
     // ---- the search ----
 
     /** The search's nodes: the expanded ones filled, into {@code quads}; or the open ones outlined, into {@code lines}. */
-    private static void nodes(@Nullable VertexConsumer quads, @Nullable VertexConsumer lines, Matrix4f pose, Vec3 eye,
-                              NavDebugPayloads.Trace trace, boolean closed) {
+    private static void nodes(
+            @Nullable VertexConsumer quads,
+            @Nullable VertexConsumer lines,
+            Matrix4f pose,
+            Vec3 eye,
+            NavDebugPayloads.Trace trace,
+            boolean closed) {
         float max = NavDebugView.traceMaxCost();
         int[] xs = trace.x();
         int[] zs = trace.z();
@@ -284,9 +306,16 @@ public final class NavDebugRenderer {
         }
         double[] points = trace.path();
         for (int i = 3; i + 2 < points.length; i += 3) {
-            segment(lines, pose, (float) (points[i - 3] - eye.x), (float) (points[i - 2] + PATH_LIFT - eye.y),
-                    (float) (points[i - 1] - eye.z), (float) (points[i] - eye.x),
-                    (float) (points[i + 1] + PATH_LIFT - eye.y), (float) (points[i + 2] - eye.z), SEARCH_PATH);
+            segment(
+                    lines,
+                    pose,
+                    (float) (points[i - 3] - eye.x),
+                    (float) (points[i - 2] + PATH_LIFT - eye.y),
+                    (float) (points[i - 1] - eye.z),
+                    (float) (points[i] - eye.x),
+                    (float) (points[i + 1] + PATH_LIFT - eye.y),
+                    (float) (points[i + 2] - eye.z),
+                    SEARCH_PATH);
         }
         double[] ends = trace.ends();
         if (ends.length == 6) {
@@ -302,22 +331,39 @@ public final class NavDebugRenderer {
 
     // ---- the paths ----
 
-    private static void path(VertexConsumer lines, Matrix4f pose, Vec3 eye, NavDebugPayloads.BodyPath body,
-                             @Nullable Entity entity, float partialTick) {
+    private static void path(
+            VertexConsumer lines,
+            Matrix4f pose,
+            Vec3 eye,
+            NavDebugPayloads.BodyPath body,
+            @Nullable Entity entity,
+            float partialTick) {
         double[] points = body.points();
         int size = points.length / 3;
         boolean dim = !body.ownPath();
         for (int i = 1; i < size; i++) {
             int argb = kindColour(i < body.kinds().length ? body.kinds()[i] : NavPath.WALK);
-            segment(lines, pose, (float) (points[i * 3 - 3] - eye.x), (float) (points[i * 3 - 2] + PATH_LIFT - eye.y),
-                    (float) (points[i * 3 - 1] - eye.z), (float) (points[i * 3] - eye.x),
-                    (float) (points[i * 3 + 1] + PATH_LIFT - eye.y), (float) (points[i * 3 + 2] - eye.z),
+            segment(
+                    lines,
+                    pose,
+                    (float) (points[i * 3 - 3] - eye.x),
+                    (float) (points[i * 3 - 2] + PATH_LIFT - eye.y),
+                    (float) (points[i * 3 - 1] - eye.z),
+                    (float) (points[i * 3] - eye.x),
+                    (float) (points[i * 3 + 1] + PATH_LIFT - eye.y),
+                    (float) (points[i * 3 + 2] - eye.z),
                     dim ? dim(argb) : argb);
         }
         for (int i = 0; i < size; i++) {
             int argb = kindColour(i < body.kinds().length ? body.kinds()[i] : NavPath.WALK);
-            cross(lines, pose, (float) (points[i * 3] - eye.x), (float) (points[i * 3 + 1] + PATH_LIFT - eye.y),
-                    (float) (points[i * 3 + 2] - eye.z), POINT_HALF, dim ? dim(argb) : argb);
+            cross(
+                    lines,
+                    pose,
+                    (float) (points[i * 3] - eye.x),
+                    (float) (points[i * 3 + 1] + PATH_LIFT - eye.y),
+                    (float) (points[i * 3 + 2] - eye.z),
+                    POINT_HALF,
+                    dim ? dim(argb) : argb);
         }
         // where it is steered: the point walked to as it is really aimed for — a doorway's or a ladder's clear middle,
         // the goal itself on the last stretch — with a line from the body to it
@@ -329,8 +375,16 @@ public final class NavDebugRenderer {
             cross(lines, pose, x, y, z, TARGET_HALF, TARGET);
             if (entity != null) {
                 Vec3 at = entity.getPosition(partialTick);
-                segment(lines, pose, (float) (at.x - eye.x), (float) (at.y + PATH_LIFT - eye.y), (float) (at.z - eye.z),
-                        x, y, z, TARGET);
+                segment(
+                        lines,
+                        pose,
+                        (float) (at.x - eye.x),
+                        (float) (at.y + PATH_LIFT - eye.y),
+                        (float) (at.z - eye.z),
+                        x,
+                        y,
+                        z,
+                        TARGET);
             }
         }
         if (body.partial() && size > 0) {
@@ -350,8 +404,16 @@ public final class NavDebugRenderer {
             for (int k = 0; k < RING_SEGMENTS; k++) {
                 float a0 = Mth.TWO_PI * k / RING_SEGMENTS;
                 float a1 = Mth.TWO_PI * (k + 1) / RING_SEGMENTS;
-                segment(lines, pose, x + radius * Mth.cos(a0), y, z + radius * Mth.sin(a0), x + radius * Mth.cos(a1), y,
-                        z + radius * Mth.sin(a1), RING);
+                segment(
+                        lines,
+                        pose,
+                        x + radius * Mth.cos(a0),
+                        y,
+                        z + radius * Mth.sin(a0),
+                        x + radius * Mth.cos(a1),
+                        y,
+                        z + radius * Mth.sin(a1),
+                        RING);
             }
         }
     }
@@ -382,8 +444,15 @@ public final class NavDebugRenderer {
      * another on the screen, whichever way the body is looked at. ⚠️ Not vanilla's floating text a line at a time: that
      * stacks them in the world, and from above they fall on top of each other.
      */
-    private static void label(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Camera camera,
-                              NavDebugView.Body body, Entity entity, float partialTick, long now, boolean lookedAt) {
+    private static void label(
+            PoseStack poseStack,
+            MultiBufferSource.BufferSource bufferSource,
+            Camera camera,
+            NavDebugView.Body body,
+            Entity entity,
+            float partialTick,
+            long now,
+            boolean lookedAt) {
         boolean success = body.path().lastCode() == PathFollowingResult.Code.SUCCESS.ordinal();
         String[] lines = {body.status(), body.last(now), lookedAt ? NavDebugView.traceSummary() : ""};
         int[] colours = {0xFFFFFFFF, success ? 0xFF80FF80 : 0xFFFF8060, 0xFFFFE060};
@@ -392,8 +461,8 @@ public final class NavDebugRenderer {
         Vec3 eye = camera.getPosition();
         Vec3 at = entity.getPosition(partialTick);
         poseStack.pushPose();
-        poseStack.translate((float) (at.x - eye.x), (float) (at.y + entity.getBbHeight() + LABEL_LIFT - eye.y),
-                (float) (at.z - eye.z));
+        poseStack.translate((float) (at.x - eye.x), (float) (at.y + entity.getBbHeight() + LABEL_LIFT - eye.y), (float)
+                (at.z - eye.z));
         poseStack.mulPose(camera.rotation());
         poseStack.scale(LABEL_SCALE, -LABEL_SCALE, LABEL_SCALE);
         Matrix4f pose = poseStack.last().pose();
@@ -410,11 +479,29 @@ public final class NavDebugRenderer {
                 bottom -= font.lineHeight + 1;
                 float left = -font.width(lines[i]) / 2f;
                 if (pass == 0) {
-                    font.drawInBatch(lines[i], left, bottom, 0x20000000 | colours[i] & 0xFFFFFF, false, pose,
-                            bufferSource, Font.DisplayMode.SEE_THROUGH, backing, LightTexture.FULL_BRIGHT);
+                    font.drawInBatch(
+                            lines[i],
+                            left,
+                            bottom,
+                            0x20000000 | colours[i] & 0xFFFFFF,
+                            false,
+                            pose,
+                            bufferSource,
+                            Font.DisplayMode.SEE_THROUGH,
+                            backing,
+                            LightTexture.FULL_BRIGHT);
                 } else {
-                    font.drawInBatch(lines[i], left, bottom, colours[i], false, pose, bufferSource,
-                            Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
+                    font.drawInBatch(
+                            lines[i],
+                            left,
+                            bottom,
+                            colours[i],
+                            false,
+                            pose,
+                            bufferSource,
+                            Font.DisplayMode.NORMAL,
+                            0,
+                            LightTexture.FULL_BRIGHT);
                 }
             }
         }
@@ -452,8 +539,16 @@ public final class NavDebugRenderer {
     }
 
     /** One line in any direction — its normal worked out, nothing allocated. */
-    private static void segment(VertexConsumer buffer, Matrix4f pose, float x0, float y0, float z0, float x1, float y1,
-                                float z1, int argb) {
+    private static void segment(
+            VertexConsumer buffer,
+            Matrix4f pose,
+            float x0,
+            float y0,
+            float z0,
+            float x1,
+            float y1,
+            float z1,
+            int argb) {
         float dx = x1 - x0;
         float dy = y1 - y0;
         float dz = z1 - z0;
@@ -466,8 +561,19 @@ public final class NavDebugRenderer {
     }
 
     /** One axis-aligned line, its normal given — every frame, for every cell: nothing allocated. */
-    private static void line(VertexConsumer buffer, Matrix4f pose, float x0, float y0, float z0, float x1, float y1,
-                             float z1, float nx, float ny, float nz, int argb) {
+    private static void line(
+            VertexConsumer buffer,
+            Matrix4f pose,
+            float x0,
+            float y0,
+            float z0,
+            float x1,
+            float y1,
+            float z1,
+            float nx,
+            float ny,
+            float nz,
+            int argb) {
         buffer.addVertex(pose, x0, y0, z0).setColor(argb).setNormal(nx, ny, nz);
         buffer.addVertex(pose, x1, y1, z1).setColor(argb).setNormal(nx, ny, nz);
     }
@@ -483,8 +589,10 @@ public final class NavDebugRenderer {
      * Regions' colours: told apart from each other, none of them ordinary ground's green — a square in region view is
      * never mistaken for one in ground view — and none near white, which a path's lines are.
      */
-    private static final int[] REGION_COLOURS = {0xE04040, 0xE08030, 0xE0D040, 0x40C0E0, 0x4060E0, 0x9050E0,
-            0xE040C0, 0xF0A0A0, 0xA0A0F0, 0xC08050, 0xB06030, 0x60A0A0};
+    private static final int[] REGION_COLOURS = {
+        0xE04040, 0xE08030, 0xE0D040, 0x40C0E0, 0x4060E0, 0x9050E0, 0xE040C0, 0xF0A0A0, 0xA0A0F0, 0xC08050, 0xB06030,
+        0x60A0A0
+    };
 
     /**
      * Region or group {@code region} of the unit {@code key} — a section, or a coarser level's cell — 's colour: the same

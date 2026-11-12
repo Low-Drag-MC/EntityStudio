@@ -1,7 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.montage;
 
-import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
-
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
@@ -11,14 +9,14 @@ import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.NotifyList;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyDocument;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.runtime.asset.MontageCodec;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The edit-time, mutable form of a {@link Montage} — the montage editor's document (doc 24 §4.7,
@@ -69,20 +67,42 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
             this.loopCount = loopCount;
         }
 
-        public String clipRef() { return clipRef; }
-        public float startPos() { return startPos; }
-        public float animStart() { return animStart; }
-        public float animEnd() { return animEnd; }
-        public float playRate() { return playRate; }
-        public int loopCount() { return loopCount; }
+        public String clipRef() {
+            return clipRef;
+        }
+
+        public float startPos() {
+            return startPos;
+        }
+
+        public float animStart() {
+            return animStart;
+        }
+
+        public float animEnd() {
+            return animEnd;
+        }
+
+        public float playRate() {
+            return playRate;
+        }
+
+        public int loopCount() {
+            return loopCount;
+        }
 
         /** The asset form, which is also where the length arithmetic lives. */
         public MontageSegment toSegment() {
             return new MontageSegment(clipRef, startPos, animStart, animEnd, playRate, loopCount);
         }
 
-        public float length() { return MontageSegment.lengthOf(animStart, animEnd, playRate, loopCount); }
-        public float endPos() { return startPos + length(); }
+        public float length() {
+            return MontageSegment.lengthOf(animStart, animEnd, playRate, loopCount);
+        }
+
+        public float endPos() {
+            return startPos + length();
+        }
 
         Segment copy() {
             return new Segment(clipRef, startPos, animStart, animEnd, playRate, loopCount);
@@ -98,9 +118,13 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
             this.name = name;
         }
 
-        public String name() { return name; }
+        public String name() {
+            return name;
+        }
         /** Live view, in track order. */
-        public List<Segment> segments() { return segments; }
+        public List<Segment> segments() {
+            return segments;
+        }
 
         public float length() {
             float end = 0f;
@@ -123,11 +147,21 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
             this.next = next;
         }
 
-        public String name() { return name; }
-        public float time() { return time; }
+        public String name() {
+            return name;
+        }
+
+        public float time() {
+            return time;
+        }
         /** The section played after this one, or empty for none. */
-        public String next() { return next; }
-        public boolean hasNext() { return !next.isEmpty(); }
+        public String next() {
+            return next;
+        }
+
+        public boolean hasNext() {
+            return !next.isEmpty();
+        }
     }
 
     // ------------------------------------------------------------------ state
@@ -137,6 +171,7 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
     /** What kind of montage this is — see {@link Montage#tags()}. Edited in place by the tags row. */
     private final com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags =
             new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
+
     private final List<Slot> slots = new ArrayList<>();
     private final List<Section> sections = new ArrayList<>();
     private MontageBlend blendIn = MontageBlend.DEFAULT;
@@ -158,6 +193,7 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
 
     @Nullable
     private Montage cachedAsset;
+
     private int cachedVersion = -1;
 
     private MontageDocument(String name) {
@@ -174,8 +210,13 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
             MontageSlotTrack track = montage.slotTrack(s);
             Slot slot = new Slot(track.slot());
             for (MontageSegment segment : track.segments()) {
-                slot.segments.add(new Segment(segment.clipName(), segment.startPos(), segment.animStart(),
-                        segment.animEnd(), segment.playRate(), segment.loopCount()));
+                slot.segments.add(new Segment(
+                        segment.clipName(),
+                        segment.startPos(),
+                        segment.animStart(),
+                        segment.animEnd(),
+                        segment.playRate(),
+                        segment.loopCount()));
             }
             doc.slots.add(slot);
         }
@@ -230,9 +271,21 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
         }
         float length = duration();
         NotifyEvent[] events = notifyLanes.toEvents(length);
-        cachedAsset = new Montage(name, group, tracks, built, blendIn, blendOut, blendOutTriggerTime,
-                autoBlendOut, syncGroup, syncSlotIndex, events, notifyLanes.toTracks(),
-                buildCurves().toArray(new com.lowdragmc.entitystudio.core.clip.ClipCurve[0]), tags);
+        cachedAsset = new Montage(
+                name,
+                group,
+                tracks,
+                built,
+                blendIn,
+                blendOut,
+                blendOutTriggerTime,
+                autoBlendOut,
+                syncGroup,
+                syncSlotIndex,
+                events,
+                notifyLanes.toTracks(),
+                buildCurves().toArray(new com.lowdragmc.entitystudio.core.clip.ClipCurve[0]),
+                tags);
         cachedVersion = version();
         return cachedAsset;
     }
@@ -249,10 +302,11 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
         return end;
     }
 
-
     // ------------------------------------------------------------------ identity and blends
 
-    public String name() { return name; }
+    public String name() {
+        return name;
+    }
 
     public void setName(String value) {
         String next = value == null || value.isEmpty() ? "Montage" : value;
@@ -261,7 +315,9 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
         touch();
     }
 
-    public String group() { return group; }
+    public String group() {
+        return group;
+    }
 
     public void setGroup(String value) {
         String next = value == null || value.isEmpty() ? Montage.DEFAULT_GROUP : value;
@@ -288,7 +344,9 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
         return tags;
     }
 
-    public MontageBlend blendIn() { return blendIn; }
+    public MontageBlend blendIn() {
+        return blendIn;
+    }
 
     public void setBlendIn(MontageBlend value) {
         if (value == null || value.equals(blendIn)) return;
@@ -296,7 +354,9 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
         touch();
     }
 
-    public MontageBlend blendOut() { return blendOut; }
+    public MontageBlend blendOut() {
+        return blendOut;
+    }
 
     public void setBlendOut(MontageBlend value) {
         if (value == null || value.equals(blendOut)) return;
@@ -304,7 +364,9 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
         touch();
     }
 
-    public float blendOutTriggerTime() { return blendOutTriggerTime; }
+    public float blendOutTriggerTime() {
+        return blendOutTriggerTime;
+    }
 
     /** Negative means "the blend-out time"; anything else is seconds before the end. */
     public void setBlendOutTriggerTime(float value) {
@@ -314,7 +376,9 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
         touch();
     }
 
-    public boolean autoBlendOut() { return autoBlendOut; }
+    public boolean autoBlendOut() {
+        return autoBlendOut;
+    }
 
     public void setAutoBlendOut(boolean value) {
         if (value == autoBlendOut) return;
@@ -322,7 +386,9 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
         touch();
     }
 
-    public String syncGroup() { return syncGroup; }
+    public String syncGroup() {
+        return syncGroup;
+    }
 
     public void setSyncGroup(String value) {
         String next = value == null ? "" : value;
@@ -331,14 +397,20 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
         touch();
     }
 
-    public int syncSlotIndex() { return syncSlotIndex; }
+    public int syncSlotIndex() {
+        return syncSlotIndex;
+    }
 
     // ------------------------------------------------------------------ preview (editor-only)
 
-    public PreviewSubject previewSubject() { return previewSubject; }
+    public PreviewSubject previewSubject() {
+        return previewSubject;
+    }
 
     /** The bare mesh a file from before the subject existed named, or {@code ""} — see {@code PreviewSubjects.forLegacyMesh}. */
-    public String legacyPreviewMeshRef() { return legacyPreviewMeshRef; }
+    public String legacyPreviewMeshRef() {
+        return legacyPreviewMeshRef;
+    }
 
     public void setPreviewSubject(@Nullable PreviewSubject subject) {
         PreviewSubject next = subject == null ? PreviewSubject.NONE : subject;
@@ -347,7 +419,9 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
         touch();
     }
 
-    public String previewSkeletonRef() { return previewSkeletonRef; }
+    public String previewSkeletonRef() {
+        return previewSkeletonRef;
+    }
 
     public void setPreviewSkeletonRef(@Nullable String ref) {
         String next = ref == null ? "" : ref;
@@ -384,7 +458,9 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
     // ------------------------------------------------------------------ slots
 
     /** Live view, in row order. Never empty: a montage always has a slot to drop a clip on. */
-    public List<Slot> slots() { return slots; }
+    public List<Slot> slots() {
+        return slots;
+    }
 
     @Nullable
     public Slot slotNamed(String name) {
@@ -615,7 +691,9 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
     // ------------------------------------------------------------------ sections
 
     /** Live view, in time order. Never empty: the first is always at 0. */
-    public List<Section> sections() { return sections; }
+    public List<Section> sections() {
+        return sections;
+    }
 
     @Nullable
     private Section sectionNamed(String name) {
@@ -637,8 +715,8 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
         for (int i = 2; sectionNamed(unique) != null; i++) {
             unique = base + " " + i;
         }
-        Section section = new Section(unique, Math.max(0f, Math.min(time, Math.max(0f, duration()))),
-                MontageSection.NONE);
+        Section section =
+                new Section(unique, Math.max(0f, Math.min(time, Math.max(0f, duration()))), MontageSection.NONE);
         sections.add(section);
         ensureStartingSection();
         // ⚠️ The section BEFORE this one in time, which is what an author inserting one in the
@@ -764,7 +842,9 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
 
     /** Everything else {@link NotifyDocument} needs is a default over this. */
     @Override
-    public NotifyList notifyLanes() { return notifyLanes; }
+    public NotifyList notifyLanes() {
+        return notifyLanes;
+    }
 
     @Override
     public com.lowdragmc.entitystudio.core.notify.NotifySource notifySource() {
@@ -846,7 +926,12 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
         for (Slot slot : slots) {
             segments += slot.segments.size();
         }
-        return String.format(java.util.Locale.ROOT, "%d slots, %d segments, %d sections, %.3fs",
-                slots.size(), segments, sections.size(), duration());
+        return String.format(
+                java.util.Locale.ROOT,
+                "%d slots, %d segments, %d sections, %.3fs",
+                slots.size(),
+                segments,
+                sections.size(),
+                duration());
     }
 }

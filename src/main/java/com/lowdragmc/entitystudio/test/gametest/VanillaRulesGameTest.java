@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
@@ -21,8 +23,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>Minecraft's behaviours as dials the ability system owns</b> — doc 33 §18.
@@ -48,24 +48,32 @@ public class VanillaRulesGameTest {
     private static final float EPS = 1e-4f;
     /** An incoming-damage effect that halves whatever it is handed. */
     private static final String HALVING_EFFECT = "estest:incoming_halved";
+
     private static final String HALVE_EXECUTION = "estest:halve";
     /** An effect that writes no damage at all, for "an author's mistake does not delete the hit". */
     private static final String MUTE_EFFECT = "estest:writes_no_damage";
     /** An incoming-healing effect that doubles what Minecraft offered. */
     private static final String DOUBLING_EFFECT = "estest:incoming_doubled";
+
     private static final String DOUBLE_EXECUTION = "estest:double_healing";
     /** A lasting effect that doubles what this body takes — the dial, turned by a buff. */
     private static final String BRITTLE_EFFECT = "estest:brittle";
 
     static {
-        Executions.define(HALVE_EXECUTION, (context, output) ->
-                output.add(AttributeSets.DAMAGE, context.setByCaller(DamageExecution.DAMAGE_CALLER, 0f) * 0.5f));
-        Executions.define(DOUBLE_EXECUTION, (context, output) -> output.add(AttributeSets.HEALING,
-                context.setByCaller(IncomingHealingExecution.HEALING_CALLER, 0f) * 2f));
+        Executions.define(
+                HALVE_EXECUTION,
+                (context, output) -> output.add(
+                        AttributeSets.DAMAGE, context.setByCaller(DamageExecution.DAMAGE_CALLER, 0f) * 0.5f));
+        Executions.define(
+                DOUBLE_EXECUTION,
+                (context, output) -> output.add(
+                        AttributeSets.HEALING, context.setByCaller(IncomingHealingExecution.HEALING_CALLER, 0f) * 2f));
     }
 
-    private record Fixture(net.minecraft.world.entity.animal.Pig pig, AbilitySystemComponent system,
-                           net.minecraft.world.entity.animal.Pig attacker) {
+    private record Fixture(
+            net.minecraft.world.entity.animal.Pig pig,
+            AbilitySystemComponent system,
+            net.minecraft.world.entity.animal.Pig attacker) {
         LivingEntity body() {
             return pig;
         }
@@ -96,10 +104,12 @@ public class VanillaRulesGameTest {
         buildFloor(helper);
         var pig = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
         var assets = withEffects(clipLibrary(ref -> null, ref -> null), ref -> switch (ref) {
-            case HALVING_EFFECT -> EffectDef.builder(HALVING_EFFECT).execution(HALVE_EXECUTION).build();
-            case DOUBLING_EFFECT -> EffectDef.builder(DOUBLING_EFFECT).execution(DOUBLE_EXECUTION).build();
-            case MUTE_EFFECT -> EffectDef.instant(MUTE_EFFECT,
-                    EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, 4f));
+            case HALVING_EFFECT ->
+                EffectDef.builder(HALVING_EFFECT).execution(HALVE_EXECUTION).build();
+            case DOUBLING_EFFECT ->
+                EffectDef.builder(DOUBLING_EFFECT).execution(DOUBLE_EXECUTION).build();
+            case MUTE_EFFECT ->
+                EffectDef.instant(MUTE_EFFECT, EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, 4f));
             default -> null;
         });
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets, root -> {
@@ -156,8 +166,12 @@ public class VanillaRulesGameTest {
 
         float before = f.health();
         hurtBy(f, 8f);
-        assertEq(helper, "armour reduced it by Minecraft's own curve",
-                vanillaArmourReduction(8f, 20f), 8f - (before - f.health()), 1e-3f);
+        assertEq(
+                helper,
+                "armour reduced it by Minecraft's own curve",
+                vanillaArmourReduction(8f, 20f),
+                8f - (before - f.health()),
+                1e-3f);
 
         // and the second hit inside the window is eaten, as Minecraft eats it
         float between = f.health();
@@ -181,14 +195,20 @@ public class VanillaRulesGameTest {
     @PrefixGameTestTemplate(false)
     public static void abodyWithoutTheVanillaSetStillBehavesLikeMinecraft(GameTestHelper helper) {
         Fixture f = body(helper, "", false);
-        assertTrue(helper, "this body really has not got the dials",
+        assertTrue(
+                helper,
+                "this body really has not got the dials",
                 !f.system.attributes().has(VanillaRule.ARMOR.attribute()));
         f.body().getAttribute(Attributes.ARMOR).setBaseValue(20d);
 
         float before = f.health();
         hurtBy(f, 8f);
-        assertEq(helper, "and its armour reduces by Minecraft's own curve",
-                vanillaArmourReduction(8f, 20f), 8f - (before - f.health()), 1e-3f);
+        assertEq(
+                helper,
+                "and its armour reduces by Minecraft's own curve",
+                vanillaArmourReduction(8f, 20f),
+                8f - (before - f.health()),
+                1e-3f);
 
         float between = f.health();
         f.body().hurt(f.body().level().damageSources().mobAttack(f.attacker), 1f);
@@ -213,8 +233,12 @@ public class VanillaRulesGameTest {
         hurtBy(f, 6f);
 
         assertEq(helper, "the hit was halved by our effect", 3f, before - f.health(), EPS);
-        assertEq(helper, "and our reading agrees with the health bar", f.health(),
-                f.system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(
+                helper,
+                "and our reading agrees with the health bar",
+                f.health(),
+                f.system.attribute(AttributeSets.HEALTH),
+                EPS);
         helper.succeed();
     }
 
@@ -284,10 +308,12 @@ public class VanillaRulesGameTest {
     @PrefixGameTestTemplate(false)
     public static void anEffectCanTurnADialAndGiveItBack(GameTestHelper helper) {
         Fixture f = body(helper);
-        assertTrue(helper, "the debuff went on",
-                f.system.applyEffectToSelf(EffectDef.builder(BRITTLE_EFFECT).lasting(60f)
-                        .modifier(EffectModifier.of(VanillaRule.DAMAGE_TAKEN.attribute(),
-                                ModOp.MULTIPLY_ADDITIVE, 2f))
+        assertTrue(
+                helper,
+                "the debuff went on",
+                f.system.applyEffectToSelf(EffectDef.builder(BRITTLE_EFFECT)
+                        .lasting(60f)
+                        .modifier(EffectModifier.of(VanillaRule.DAMAGE_TAKEN.attribute(), ModOp.MULTIPLY_ADDITIVE, 2f))
                         .build()));
         int handle = f.system.active().get(0).handle();
 
@@ -333,8 +359,12 @@ public class VanillaRulesGameTest {
 
         hurtBy(f, 8f);
 
-        assertEq(helper, "half the reduction, so more of the hit landed",
-                8f - vanillaArmourReduction(8f, 20f) * 0.5f, before - f.health(), 1e-3f);
+        assertEq(
+                helper,
+                "half the reduction, so more of the hit landed",
+                8f - vanillaArmourReduction(8f, 20f) * 0.5f,
+                before - f.health(),
+                1e-3f);
         helper.succeed();
     }
 
@@ -369,12 +399,25 @@ public class VanillaRulesGameTest {
     @PrefixGameTestTemplate(false)
     public static void theHurtSoundIsTheStruckBodysToSay(GameTestHelper helper) {
         Fixture f = body(helper);
-        assertEq(helper, "a body with no ability system: Minecraft's sound", 1f,
-                VanillaDamageBridge.factor(f.attacker(), VanillaRule.HURT_SOUND), 0f);
-        assertEq(helper, "an untouched dial: Minecraft's", 1f, VanillaDamageBridge.factor(f.body(), VanillaRule.HURT_SOUND),
+        assertEq(
+                helper,
+                "a body with no ability system: Minecraft's sound",
+                1f,
+                VanillaDamageBridge.factor(f.attacker(), VanillaRule.HURT_SOUND),
+                0f);
+        assertEq(
+                helper,
+                "an untouched dial: Minecraft's",
+                1f,
+                VanillaDamageBridge.factor(f.body(), VanillaRule.HURT_SOUND),
                 0f);
         f.dial(VanillaRule.HURT_SOUND, 0.5f);
-        assertEq(helper, "⭐ the sound at a half", 0.5f, VanillaDamageBridge.factor(f.body(), VanillaRule.HURT_SOUND), 0f);
+        assertEq(
+                helper,
+                "⭐ the sound at a half",
+                0.5f,
+                VanillaDamageBridge.factor(f.body(), VanillaRule.HURT_SOUND),
+                0f);
         helper.succeed();
     }
 
@@ -387,18 +430,34 @@ public class VanillaRulesGameTest {
     @PrefixGameTestTemplate(false)
     public static void theHurtTiltIsTheStruckBodysCameraToSay(GameTestHelper helper) {
         Fixture f = body(helper);
-        assertEq(helper, "a body with nothing of ours: Minecraft's tilt", 1f,
-                com.lowdragmc.entitystudio.runtime.camera.CameraComponent.hurtTiltOf(f.attacker()), 0f);
-        assertEq(helper, "a body with no camera: Minecraft's tilt", 1f,
-                com.lowdragmc.entitystudio.runtime.camera.CameraComponent.hurtTiltOf(f.body()), 0f);
+        assertEq(
+                helper,
+                "a body with nothing of ours: Minecraft's tilt",
+                1f,
+                com.lowdragmc.entitystudio.runtime.camera.CameraComponent.hurtTiltOf(f.attacker()),
+                0f);
+        assertEq(
+                helper,
+                "a body with no camera: Minecraft's tilt",
+                1f,
+                com.lowdragmc.entitystudio.runtime.camera.CameraComponent.hurtTiltOf(f.body()),
+                0f);
         var camera = new com.lowdragmc.entitystudio.runtime.camera.CameraComponent();
         camera.hurtTilt = 0f;
         f.system().owner().addComponent(camera);
-        assertEq(helper, "⭐ its camera's: none", 0f,
-                com.lowdragmc.entitystudio.runtime.camera.CameraComponent.hurtTiltOf(f.body()), 0f);
+        assertEq(
+                helper,
+                "⭐ its camera's: none",
+                0f,
+                com.lowdragmc.entitystudio.runtime.camera.CameraComponent.hurtTiltOf(f.body()),
+                0f);
         camera.hurtTilt = 2f;
-        assertEq(helper, "⭐ and twice Minecraft's", 2f,
-                com.lowdragmc.entitystudio.runtime.camera.CameraComponent.hurtTiltOf(f.body()), 0f);
+        assertEq(
+                helper,
+                "⭐ and twice Minecraft's",
+                2f,
+                com.lowdragmc.entitystudio.runtime.camera.CameraComponent.hurtTiltOf(f.body()),
+                0f);
         helper.succeed();
     }
 
@@ -415,7 +474,12 @@ public class VanillaRulesGameTest {
 
         f.body().knockback(1.0, 1.0, 0.0);
 
-        assertEq(helper, "it did not move", 0f, (float) f.body().getDeltaMovement().horizontalDistance(), 1e-3f);
+        assertEq(
+                helper,
+                "it did not move",
+                0f,
+                (float) f.body().getDeltaMovement().horizontalDistance(),
+                1e-3f);
         helper.succeed();
     }
 
@@ -519,8 +583,12 @@ public class VanillaRulesGameTest {
         // has none, so a heal Minecraft caused reaches our reading on the next reconcile rather than
         // immediately. Asserted so that the latency is a stated property and not a surprise.
         frameThenTick(f.pig);
-        assertEq(helper, "and our reading catches up on the next tick", 14f,
-                f.system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(
+                helper,
+                "and our reading catches up on the next tick",
+                14f,
+                f.system.attribute(AttributeSets.HEALTH),
+                EPS);
         helper.succeed();
     }
 
@@ -532,15 +600,19 @@ public class VanillaRulesGameTest {
     public static void dyingClearsTheEffectsWhenTheDialIsOn(GameTestHelper helper) {
         Fixture f = body(helper);
         f.dial(VanillaRule.CLEAR_ON_DEATH, 1f);
-        f.system.applyEffectToSelf(EffectDef.builder("estest:a_buff").lasting(60f)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 5f)).build());
+        f.system.applyEffectToSelf(EffectDef.builder("estest:a_buff")
+                .lasting(60f)
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 5f))
+                .build());
         assertTrue(helper, "it is carrying something", !f.system.active().isEmpty());
 
         f.body().hurt(f.body().level().damageSources().generic(), 1000f);
 
         assertTrue(helper, "the body is dead", f.body().isDeadOrDying());
         assertTrue(helper, "and carrying nothing", f.system.active().isEmpty());
-        assertTrue(helper, "and says so",
+        assertTrue(
+                helper,
+                "and says so",
                 f.system.hasTag(com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags.STATE_DEAD));
         helper.succeed();
     }
@@ -550,14 +622,18 @@ public class VanillaRulesGameTest {
     @PrefixGameTestTemplate(false)
     public static void dyingLeavesTheEffectsOnByDefault(GameTestHelper helper) {
         Fixture f = body(helper);
-        f.system.applyEffectToSelf(EffectDef.builder("estest:a_curse").lasting(60f)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 5f)).build());
+        f.system.applyEffectToSelf(EffectDef.builder("estest:a_curse")
+                .lasting(60f)
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 5f))
+                .build());
 
         f.body().hurt(f.body().level().damageSources().generic(), 1000f);
 
         assertTrue(helper, "the body is dead", f.body().isDeadOrDying());
         assertTrue(helper, "and still carrying its curse", !f.system.active().isEmpty());
-        assertTrue(helper, "and says it is dead all the same",
+        assertTrue(
+                helper,
+                "and says it is dead all the same",
                 f.system.hasTag(com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags.STATE_DEAD));
         helper.succeed();
     }
@@ -573,16 +649,29 @@ public class VanillaRulesGameTest {
     @PrefixGameTestTemplate(false)
     public static void ourMaxHealthBuffReachesMinecraft(GameTestHelper helper) {
         Fixture f = body(helper);
-        assertEq(helper, "our ceiling starts agreeing with the body", 20f,
-                f.system.attribute(AttributeSets.MAX_HEALTH), EPS);
-        assertTrue(helper, "and we have contributed nothing to it",
+        assertEq(
+                helper,
+                "our ceiling starts agreeing with the body",
+                20f,
+                f.system.attribute(AttributeSets.MAX_HEALTH),
+                EPS);
+        assertTrue(
+                helper,
+                "and we have contributed nothing to it",
                 !f.body().getAttribute(Attributes.MAX_HEALTH).hasModifier(VanillaAttributeBridge.ID));
 
         f.system.attributes().addModifier(7, AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 10f);
 
         assertEq(helper, "Minecraft sees thirty", 30f, f.body().getMaxHealth(), EPS);
-        assertEq(helper, "as one modifier of ours", 10f, (float) f.body()
-                .getAttribute(Attributes.MAX_HEALTH).getModifier(VanillaAttributeBridge.ID).amount(), EPS);
+        assertEq(
+                helper,
+                "as one modifier of ours",
+                10f,
+                (float) f.body()
+                        .getAttribute(Attributes.MAX_HEALTH)
+                        .getModifier(VanillaAttributeBridge.ID)
+                        .amount(),
+                EPS);
 
         // ⚠️⚠️⚠️ And it STAYS thirty. The reconcile runs every tick and reads Minecraft's ceiling
         // back into our base; reading the whole value rather than Minecraft's own base would fold
@@ -592,8 +681,12 @@ public class VanillaRulesGameTest {
             frameThenTick(f.pig);
         }
         assertEq(helper, "and is still thirty three ticks later", 30f, f.body().getMaxHealth(), EPS);
-        assertEq(helper, "with our base still Minecraft's own part", 20f,
-                f.system.attributes().base(AttributeSets.MAX_HEALTH), EPS);
+        assertEq(
+                helper,
+                "with our base still Minecraft's own part",
+                20f,
+                f.system.attributes().base(AttributeSets.MAX_HEALTH),
+                EPS);
         helper.succeed();
     }
 
@@ -608,7 +701,9 @@ public class VanillaRulesGameTest {
         f.system.attributes().removeSource(7);
 
         assertEq(helper, "and twenty again once it is gone", 20f, f.body().getMaxHealth(), EPS);
-        assertTrue(helper, "with nothing of ours left on it",
+        assertTrue(
+                helper,
+                "with nothing of ours left on it",
                 !f.body().getAttribute(Attributes.MAX_HEALTH).hasModifier(VanillaAttributeBridge.ID));
         helper.succeed();
     }
@@ -626,8 +721,12 @@ public class VanillaRulesGameTest {
 
         f.system.attributes().addModifier(7, AttributeSets.MOVE_SPEED, ModOp.ADD_BASE, 2f);
 
-        assertEq(helper, "two blocks a second is a tenth of a block a tick", 0.1f,
-                (float) (f.body().getAttributeValue(Attributes.MOVEMENT_SPEED) - before), 1e-4f);
+        assertEq(
+                helper,
+                "two blocks a second is a tenth of a block a tick",
+                0.1f,
+                (float) (f.body().getAttributeValue(Attributes.MOVEMENT_SPEED) - before),
+                1e-4f);
         helper.succeed();
     }
 }

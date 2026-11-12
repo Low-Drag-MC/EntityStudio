@@ -1,13 +1,13 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>A velocity asked for rather than a direction</b> — Unreal's {@code EMoveInputType::Velocity},
@@ -36,8 +36,8 @@ class VelocityInputTest {
         return settings;
     }
 
-    private static void run(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                            MoveExecutor world, int ticks) {
+    private static void run(
+            MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, MoveExecutor world, int ticks) {
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         for (int i = 0; i < ticks; i++) {
             MoveSolver.step(state, input, env, settings, Worlds.characterTable(), world, scratch);
@@ -135,8 +135,7 @@ class VelocityInputTest {
         SharedSettings settings = accelerating(false);
         run(state, input, new MoveEnv(), settings, Worlds.FLOOR, 2);
         float crouched = settings.characterMovement().maxSpeed
-                * settings.get(com.lowdragmc.entitystudio.core.movement.settings.StanceSettings.TYPE)
-                .crouchMultiplier;
+                * settings.get(com.lowdragmc.entitystudio.core.movement.settings.StanceSettings.TYPE).crouchMultiplier;
         assertEquals(crouched, state.velocity.x, 1e-4f);
     }
 
@@ -180,7 +179,7 @@ class VelocityInputTest {
         MoveState state = Worlds.in(MovementModes.FLYING);
         state.block(CharacterMoveBlock.TYPE).flying = true;
         MoveInput input = velocity(1f, -1f, 0f);
-        input.set(MoveFlags.JUMP, true);   // would ask to climb
+        input.set(MoveFlags.JUMP, true); // would ask to climb
         run(state, input, allowed, settings, Worlds.NOWHERE, 1);
         assertEquals(-1f, state.velocity.y, 1e-5f, "down, as the velocity said");
         assertEquals(1f, state.velocity.x, 1e-5f);
@@ -208,10 +207,9 @@ class VelocityInputTest {
         MoveState state = walking();
         MoveInput stick = new MoveInput();
         stick.intent.set(1f, 0f, 0f);
-        SharedSettings settings = accelerating(false);   // says nothing about a stick
+        SharedSettings settings = accelerating(false); // says nothing about a stick
         CharacterMovementSettings character = settings.characterMovement();
         run(state, stick, new MoveEnv(), settings, Worlds.FLOOR, 1);
-        assertEquals(Math.min(character.maxSpeed, character.acceleration * DT), state.velocity.x,
-                1e-4f);
+        assertEquals(Math.min(character.maxSpeed, character.acceleration * DT), state.velocity.x, 1e-4f);
     }
 }

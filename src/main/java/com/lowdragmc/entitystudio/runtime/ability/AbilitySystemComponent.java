@@ -3,9 +3,9 @@ package com.lowdragmc.entitystudio.runtime.ability;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
-import com.lowdragmc.entitystudio.core.ability.AbilitySystemCheats;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
+import com.lowdragmc.entitystudio.core.ability.AbilitySystemCheats;
 import com.lowdragmc.entitystudio.core.ability.AbilitySystemSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
 import com.lowdragmc.entitystudio.core.ability.EffectReplicationMode;
@@ -16,41 +16,38 @@ import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import com.lowdragmc.entitystudio.core.ability.PredictionKeyDelegates;
 import com.lowdragmc.entitystudio.core.ability.TagReplicationState;
 import com.lowdragmc.entitystudio.core.ability.VanillaRule;
+import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
+import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
+import com.lowdragmc.entitystudio.core.effects.ActiveEffects;
+import com.lowdragmc.entitystudio.core.effects.BuiltInEffects;
+import com.lowdragmc.entitystudio.core.effects.EffectComponent;
+import com.lowdragmc.entitystudio.core.effects.EffectComponents;
+import com.lowdragmc.entitystudio.core.effects.EffectContext;
+import com.lowdragmc.entitystudio.core.effects.EffectCue;
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectDuration;
+import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.effects.EffectQuery;
+import com.lowdragmc.entitystudio.core.effects.EffectRemovalInfo;
+import com.lowdragmc.entitystudio.core.effects.EffectSpec;
+import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
 import com.lowdragmc.entitystudio.core.montage.DynamicMontage;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
+import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
+import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
+import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptSide;
-import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
-import com.lowdragmc.entitystudio.core.effects.EffectComponents;
-import com.lowdragmc.entitystudio.core.effects.EffectModifier;
-import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
-import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
-import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
-import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
-import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
-import com.lowdragmc.entitystudio.core.effects.ActiveEffects;
-import com.lowdragmc.entitystudio.core.effects.BuiltInEffects;
-import com.lowdragmc.entitystudio.core.effects.EffectComponent;
-import com.lowdragmc.entitystudio.core.effects.EffectContext;
-import com.lowdragmc.entitystudio.core.effects.EffectCue;
-import com.lowdragmc.entitystudio.core.effects.EffectDef;
-import com.lowdragmc.entitystudio.core.effects.EffectDuration;
-import com.lowdragmc.entitystudio.core.effects.EffectQuery;
-import com.lowdragmc.entitystudio.core.effects.EffectRemovalInfo;
-import com.lowdragmc.entitystudio.core.effects.EffectSpec;
-import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
-import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
-import com.lowdragmc.entitystudio.core.util.Thrown;
-import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
-import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
-import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
@@ -62,14 +59,15 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.core.tags.TagWire;
-import com.lowdragmc.entitystudio.runtime.event.ESEvent;
-import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
-import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
-import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Thrown;
 import com.lowdragmc.entitystudio.runtime.ability.target.GameplayAbilityTargetActor;
+import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.event.ESEvent;
+import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -79,21 +77,14 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.rpc.NetObjects;
+import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
-import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
-import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.Level;
-import org.jetbrains.annotations.Nullable;
-
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
@@ -109,6 +100,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Consumer;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The one place gameplay state lives on a body</b> — Unreal's {@code UAbilitySystemComponent}.
@@ -130,19 +129,17 @@ import java.util.function.Consumer;
 @ScriptClass(category = "es_abilities")
 public class AbilitySystemComponent extends ESComponent
         implements EffectComponent.EffectTarget,
-        com.lowdragmc.entitystudio.runtime.combat.HitReceiver,
-        com.lowdragmc.entitystudio.core.tags.GameplayTagAssetInterface,
-        com.lowdragmc.entitystudio.runtime.body.BodyDeath {
+                com.lowdragmc.entitystudio.runtime.combat.HitReceiver,
+                com.lowdragmc.entitystudio.core.tags.GameplayTagAssetInterface,
+                com.lowdragmc.entitystudio.runtime.body.BodyDeath {
 
     public static final String TYPE = "ability_system";
 
     /** A registration on {@link #addTagListener}, for removal. */
-    public record TagRegistration(GameplayTag tag, EventType type, GameplayTagCountContainer.Listener listener) {
-    }
+    public record TagRegistration(GameplayTag tag, EventType type, GameplayTagCountContainer.Listener listener) {}
 
     /** One count change of one tag, as {@link #ON_TAG_CHANGED} hands it over. */
-    public record TagCountChanged(GameplayTag tag, int count, int previousCount) {
-    }
+    public record TagCountChanged(GameplayTag tag, int count, int previousCount) {}
 
     /**
      * <b>A tag's count on this body moved</b> — every count change of every tag, heard on the ability system the
@@ -156,21 +153,28 @@ public class AbilitySystemComponent extends ESComponent
      * <p>⚠️ The filter matches exactly: a change is told once per tag in its chain (the tag, then each ancestor), so
      * an entry on {@code state} takes the {@code state} change and not also the {@code state.stunned} one.
      */
-    public static final ESEvent<AbilitySystemComponent, TagCountChanged> ON_TAG_CHANGED = ESEvent
-            .builder("entitystudio:ability_system/tag_changed", "es.event.ability_system.tag_changed",
-                    AbilitySystemComponent.class, TagCountChanged.class)
+    public static final ESEvent<AbilitySystemComponent, TagCountChanged> ON_TAG_CHANGED = ESEvent.builder(
+                    "entitystudio:ability_system/tag_changed",
+                    "es.event.ability_system.tag_changed",
+                    AbilitySystemComponent.class,
+                    TagCountChanged.class)
             .docs("kg.node.es_on_tag_changed")
             .category("es.event.category.ability")
             .providedBy("es.event.provider.ability_system")
             .subscriber((system, listener) -> {
-                TagRegistration registration = system.addTagListener(EventType.ANY_COUNT_CHANGE,
+                TagRegistration registration = system.addTagListener(
+                        EventType.ANY_COUNT_CHANGE,
                         (tag, count, previous) -> listener.accept(new TagCountChanged(tag, count, previous)));
                 return () -> system.removeTagListener(registration);
             })
             .locator(ESEventLocators.single(AbilitySystems::of, "es.event.locator.ability_system"))
-            .filter("tag", "es.node.option.tag_filter", EsTagTypeHandles.TAG,
+            .filter(
+                    "tag",
+                    "es.node.option.tag_filter",
+                    EsTagTypeHandles.TAG,
                     (filter, change) -> change.tag() == GameplayTag.tryOf(filter))
-            .param("tag", EsTagTypeHandles.TAG, "es.event.param.tag", change -> change.tag().name())
+            .param("tag", EsTagTypeHandles.TAG, "es.event.param.tag", change -> change.tag()
+                    .name())
             .param("count", Integer.class, "es.event.param.count", TagCountChanged::count)
             .param("held", Boolean.class, "es.event.param.held", change -> change.count() > 0)
             .build();
@@ -182,83 +186,122 @@ public class AbilitySystemComponent extends ESComponent
      * <p>Unreal hands a Blueprint this only through {@code Wait Gameplay Effect Applied To Self} and its async
      * action — the delegate itself is native. An entry is ours, as {@link #ON_TAG_CHANGED} is.
      */
-    public static final ESEvent<AbilitySystemComponent, EffectApplied> ON_GAMEPLAY_EFFECT_APPLIED_TO_SELF = ESEvent
-            .builder("entitystudio:ability_system/effect_applied_to_self",
-                    "es.event.ability_system.effect_applied_to_self", AbilitySystemComponent.class, EffectApplied.class)
-            .docs("kg.node.es_on_effect_applied_to_self")
-            .category("es.event.category.ability")
-            .providedBy("es.event.provider.ability_system")
-            .side(ESEvent.Side.SIMULATING)
-            .delegate(system -> system.appliedToSelf)
-            .locator(ESEventLocators.single(AbilitySystems::of, "es.event.locator.ability_system"))
-            .filter("assetTag", "es.event.filter.effect_asset_tag", EsTagTypeHandles.TAG,
-                    (filter, applied) -> hasAssetTag(applied.spec(), filter))
-            .param("source", Entity.class, "es.event.param.effect_source", EffectApplied::body)
-            .param("effect", String.class, "es.event.param.effect", applied -> applied.spec().def().id())
-            .param("spec", EffectSpec.class, "es.event.param.effect_spec", EffectApplied::spec)
-            .param("activeHandle", Integer.class, "es.event.param.active_handle", EffectApplied::activeHandle)
-            .build();
+    public static final ESEvent<AbilitySystemComponent, EffectApplied> ON_GAMEPLAY_EFFECT_APPLIED_TO_SELF =
+            ESEvent.builder(
+                            "entitystudio:ability_system/effect_applied_to_self",
+                            "es.event.ability_system.effect_applied_to_self",
+                            AbilitySystemComponent.class,
+                            EffectApplied.class)
+                    .docs("kg.node.es_on_effect_applied_to_self")
+                    .category("es.event.category.ability")
+                    .providedBy("es.event.provider.ability_system")
+                    .side(ESEvent.Side.SIMULATING)
+                    .delegate(system -> system.appliedToSelf)
+                    .locator(ESEventLocators.single(AbilitySystems::of, "es.event.locator.ability_system"))
+                    .filter(
+                            "assetTag",
+                            "es.event.filter.effect_asset_tag",
+                            EsTagTypeHandles.TAG,
+                            (filter, applied) -> hasAssetTag(applied.spec(), filter))
+                    .param("source", Entity.class, "es.event.param.effect_source", EffectApplied::body)
+                    .param("effect", String.class, "es.event.param.effect", applied -> applied.spec()
+                            .def()
+                            .id())
+                    .param("spec", EffectSpec.class, "es.event.param.effect_spec", EffectApplied::spec)
+                    .param("activeHandle", Integer.class, "es.event.param.active_handle", EffectApplied::activeHandle)
+                    .build();
 
     /**
      * <b>This body applied an effect to one</b> — Unreal's {@code OnGameplayEffectAppliedDelegateToTarget}
      * ({@link #onGameplayEffectAppliedToTarget}): told on the applier's side, the effect's instigator's.
      */
-    public static final ESEvent<AbilitySystemComponent, EffectApplied> ON_GAMEPLAY_EFFECT_APPLIED_TO_TARGET = ESEvent
-            .builder("entitystudio:ability_system/effect_applied_to_target",
-                    "es.event.ability_system.effect_applied_to_target", AbilitySystemComponent.class,
-                    EffectApplied.class)
-            .docs("kg.node.es_on_effect_applied_to_target")
-            .category("es.event.category.ability")
-            .providedBy("es.event.provider.ability_system")
-            .side(ESEvent.Side.SIMULATING)
-            .delegate(system -> system.appliedToTarget)
-            .locator(ESEventLocators.single(AbilitySystems::of, "es.event.locator.ability_system"))
-            .filter("assetTag", "es.event.filter.effect_asset_tag", EsTagTypeHandles.TAG,
-                    (filter, applied) -> hasAssetTag(applied.spec(), filter))
-            .param("target", Entity.class, "es.event.param.effect_target", EffectApplied::body)
-            .param("effect", String.class, "es.event.param.effect", applied -> applied.spec().def().id())
-            .param("spec", EffectSpec.class, "es.event.param.effect_spec", EffectApplied::spec)
-            .param("activeHandle", Integer.class, "es.event.param.active_handle", EffectApplied::activeHandle)
-            .build();
+    public static final ESEvent<AbilitySystemComponent, EffectApplied> ON_GAMEPLAY_EFFECT_APPLIED_TO_TARGET =
+            ESEvent.builder(
+                            "entitystudio:ability_system/effect_applied_to_target",
+                            "es.event.ability_system.effect_applied_to_target",
+                            AbilitySystemComponent.class,
+                            EffectApplied.class)
+                    .docs("kg.node.es_on_effect_applied_to_target")
+                    .category("es.event.category.ability")
+                    .providedBy("es.event.provider.ability_system")
+                    .side(ESEvent.Side.SIMULATING)
+                    .delegate(system -> system.appliedToTarget)
+                    .locator(ESEventLocators.single(AbilitySystems::of, "es.event.locator.ability_system"))
+                    .filter(
+                            "assetTag",
+                            "es.event.filter.effect_asset_tag",
+                            EsTagTypeHandles.TAG,
+                            (filter, applied) -> hasAssetTag(applied.spec(), filter))
+                    .param("target", Entity.class, "es.event.param.effect_target", EffectApplied::body)
+                    .param("effect", String.class, "es.event.param.effect", applied -> applied.spec()
+                            .def()
+                            .id())
+                    .param("spec", EffectSpec.class, "es.event.param.effect_spec", EffectApplied::spec)
+                    .param("activeHandle", Integer.class, "es.event.param.active_handle", EffectApplied::activeHandle)
+                    .build();
 
     /**
      * <b>An effect's tags and modifiers went on this body</b> — Unreal's
      * {@code OnActiveGameplayEffectAddedDelegateToSelf} ({@link #onActiveGameplayEffectAddedToSelf}): a lasting effect
      * that arrived awake, and every one that wakes.
      */
-    public static final ESEvent<AbilitySystemComponent, EffectApplied> ON_ACTIVE_GAMEPLAY_EFFECT_ADDED = ESEvent
-            .builder("entitystudio:ability_system/active_effect_added",
-                    "es.event.ability_system.active_effect_added", AbilitySystemComponent.class, EffectApplied.class)
-            .docs("kg.node.es_on_active_effect_added")
-            .category("es.event.category.ability")
-            .providedBy("es.event.provider.ability_system")
-            .delegate(system -> system.addedToSelf)
-            .locator(ESEventLocators.single(AbilitySystems::of, "es.event.locator.ability_system"))
-            .filter("assetTag", "es.event.filter.effect_asset_tag", EsTagTypeHandles.TAG,
-                    (filter, applied) -> hasAssetTag(applied.spec(), filter))
-            .param("effect", String.class, "es.event.param.effect", applied -> applied.spec().def().id())
-            .param("spec", EffectSpec.class, "es.event.param.effect_spec", EffectApplied::spec)
-            .param("activeHandle", Integer.class, "es.event.param.active_handle", EffectApplied::activeHandle)
-            .build();
+    public static final ESEvent<AbilitySystemComponent, EffectApplied> ON_ACTIVE_GAMEPLAY_EFFECT_ADDED =
+            ESEvent.builder(
+                            "entitystudio:ability_system/active_effect_added",
+                            "es.event.ability_system.active_effect_added",
+                            AbilitySystemComponent.class,
+                            EffectApplied.class)
+                    .docs("kg.node.es_on_active_effect_added")
+                    .category("es.event.category.ability")
+                    .providedBy("es.event.provider.ability_system")
+                    .delegate(system -> system.addedToSelf)
+                    .locator(ESEventLocators.single(AbilitySystems::of, "es.event.locator.ability_system"))
+                    .filter(
+                            "assetTag",
+                            "es.event.filter.effect_asset_tag",
+                            EsTagTypeHandles.TAG,
+                            (filter, applied) -> hasAssetTag(applied.spec(), filter))
+                    .param("effect", String.class, "es.event.param.effect", applied -> applied.spec()
+                            .def()
+                            .id())
+                    .param("spec", EffectSpec.class, "es.event.param.effect_spec", EffectApplied::spec)
+                    .param("activeHandle", Integer.class, "es.event.param.active_handle", EffectApplied::activeHandle)
+                    .build();
 
     /**
      * <b>An effect came off this body</b> — Unreal's {@code OnAnyGameplayEffectRemovedDelegate}
      * ({@link #onAnyGameplayEffectRemoved}).
      */
-    public static final ESEvent<AbilitySystemComponent, EffectRemovalInfo> ON_GAMEPLAY_EFFECT_REMOVED = ESEvent
-            .builder("entitystudio:ability_system/effect_removed",
-                    "es.event.ability_system.effect_removed", AbilitySystemComponent.class, EffectRemovalInfo.class)
+    public static final ESEvent<AbilitySystemComponent, EffectRemovalInfo> ON_GAMEPLAY_EFFECT_REMOVED = ESEvent.builder(
+                    "entitystudio:ability_system/effect_removed",
+                    "es.event.ability_system.effect_removed",
+                    AbilitySystemComponent.class,
+                    EffectRemovalInfo.class)
             .docs("kg.node.es_on_effect_removed")
             .category("es.event.category.ability")
             .providedBy("es.event.provider.ability_system")
             .delegate(system -> system.anyRemoved)
             .locator(ESEventLocators.single(AbilitySystems::of, "es.event.locator.ability_system"))
-            .filter("assetTag", "es.event.filter.effect_asset_tag", EsTagTypeHandles.TAG,
-                    (filter, info) -> info.activeEffect() != null && hasAssetTag(info.activeEffect().spec(), filter))
-            .param("effect", String.class, "es.event.param.effect",
-                    info -> info.activeEffect() == null ? "" : info.activeEffect().def().id())
-            .param("activeHandle", Integer.class, "es.event.param.active_handle",
-                    info -> info.activeEffect() == null ? 0 : info.activeEffect().handle())
+            .filter(
+                    "assetTag",
+                    "es.event.filter.effect_asset_tag",
+                    EsTagTypeHandles.TAG,
+                    (filter, info) -> info.activeEffect() != null
+                            && hasAssetTag(info.activeEffect().spec(), filter))
+            .param(
+                    "effect",
+                    String.class,
+                    "es.event.param.effect",
+                    info -> info.activeEffect() == null
+                            ? ""
+                            : info.activeEffect().def().id())
+            .param(
+                    "activeHandle",
+                    Integer.class,
+                    "es.event.param.active_handle",
+                    info -> info.activeEffect() == null
+                            ? 0
+                            : info.activeEffect().handle())
             .param("removalInfo", EffectRemovalInfo.class, "es.event.param.removal_info", info -> info)
             .build();
 
@@ -266,31 +309,40 @@ public class AbilitySystemComponent extends ESComponent
      * <b>A periodic effect on this body executed</b> — Unreal's {@code OnPeriodicGameplayEffectExecuteDelegateOnSelf}
      * ({@link #onPeriodicGameplayEffectExecuteOnSelf}). The authority's alone: nobody else runs a period.
      */
-    public static final ESEvent<AbilitySystemComponent, EffectApplied> ON_PERIODIC_GAMEPLAY_EFFECT_EXECUTED = ESEvent
-            .builder("entitystudio:ability_system/periodic_effect_executed",
-                    "es.event.ability_system.periodic_effect_executed", AbilitySystemComponent.class,
-                    EffectApplied.class)
-            .docs("kg.node.es_on_periodic_effect_executed")
-            .category("es.event.category.ability")
-            .providedBy("es.event.provider.ability_system")
-            .side(ESEvent.Side.SERVER)
-            .delegate(system -> system.periodicOnSelf)
-            .locator(ESEventLocators.single(AbilitySystems::of, "es.event.locator.ability_system"))
-            .filter("assetTag", "es.event.filter.effect_asset_tag", EsTagTypeHandles.TAG,
-                    (filter, applied) -> hasAssetTag(applied.spec(), filter))
-            .param("source", Entity.class, "es.event.param.effect_source", EffectApplied::body)
-            .param("effect", String.class, "es.event.param.effect", applied -> applied.spec().def().id())
-            .param("spec", EffectSpec.class, "es.event.param.effect_spec", EffectApplied::spec)
-            .param("activeHandle", Integer.class, "es.event.param.active_handle", EffectApplied::activeHandle)
-            .build();
+    public static final ESEvent<AbilitySystemComponent, EffectApplied> ON_PERIODIC_GAMEPLAY_EFFECT_EXECUTED =
+            ESEvent.builder(
+                            "entitystudio:ability_system/periodic_effect_executed",
+                            "es.event.ability_system.periodic_effect_executed",
+                            AbilitySystemComponent.class,
+                            EffectApplied.class)
+                    .docs("kg.node.es_on_periodic_effect_executed")
+                    .category("es.event.category.ability")
+                    .providedBy("es.event.provider.ability_system")
+                    .side(ESEvent.Side.SERVER)
+                    .delegate(system -> system.periodicOnSelf)
+                    .locator(ESEventLocators.single(AbilitySystems::of, "es.event.locator.ability_system"))
+                    .filter(
+                            "assetTag",
+                            "es.event.filter.effect_asset_tag",
+                            EsTagTypeHandles.TAG,
+                            (filter, applied) -> hasAssetTag(applied.spec(), filter))
+                    .param("source", Entity.class, "es.event.param.effect_source", EffectApplied::body)
+                    .param("effect", String.class, "es.event.param.effect", applied -> applied.spec()
+                            .def()
+                            .id())
+                    .param("spec", EffectSpec.class, "es.event.param.effect_spec", EffectApplied::spec)
+                    .param("activeHandle", Integer.class, "es.event.param.active_handle", EffectApplied::activeHandle)
+                    .build();
 
     /**
      * <b>An immunity on this body turned an effect away</b> — Unreal's {@code OnImmunityBlockGameplayEffectDelegate}
      * ({@link #onImmunityBlockGameplayEffect}).
      */
     public static final ESEvent<AbilitySystemComponent, ImmunityBlocked> ON_GAMEPLAY_EFFECT_BLOCKED_BY_IMMUNITY =
-            ESEvent.builder("entitystudio:ability_system/effect_blocked_by_immunity",
-                            "es.event.ability_system.effect_blocked_by_immunity", AbilitySystemComponent.class,
+            ESEvent.builder(
+                            "entitystudio:ability_system/effect_blocked_by_immunity",
+                            "es.event.ability_system.effect_blocked_by_immunity",
+                            AbilitySystemComponent.class,
                             ImmunityBlocked.class)
                     .docs("kg.node.es_on_effect_blocked_by_immunity")
                     .category("es.event.category.ability")
@@ -298,12 +350,19 @@ public class AbilitySystemComponent extends ESComponent
                     .side(ESEvent.Side.SIMULATING)
                     .delegate(system -> system.immunityBlocked)
                     .locator(ESEventLocators.single(AbilitySystems::of, "es.event.locator.ability_system"))
-                    .filter("assetTag", "es.event.filter.effect_asset_tag", EsTagTypeHandles.TAG,
+                    .filter(
+                            "assetTag",
+                            "es.event.filter.effect_asset_tag",
+                            EsTagTypeHandles.TAG,
                             (filter, blocked) -> hasAssetTag(blocked.blockedSpec(), filter))
-                    .param("effect", String.class, "es.event.param.effect",
-                            blocked -> blocked.blockedSpec().def().id())
+                    .param("effect", String.class, "es.event.param.effect", blocked -> blocked.blockedSpec()
+                            .def()
+                            .id())
                     .param("spec", EffectSpec.class, "es.event.param.effect_spec", ImmunityBlocked::blockedSpec)
-                    .param("immunityHandle", Integer.class, "es.event.param.immunity_handle",
+                    .param(
+                            "immunityHandle",
+                            Integer.class,
+                            "es.event.param.immunity_handle",
                             blocked -> blocked.immunity().handle())
                     .build();
 
@@ -323,8 +382,7 @@ public class AbilitySystemComponent extends ESComponent
     @ConfigList(canReorder = false)
     @ESAssetRef(ESAssetKinds.ATTRIBUTE_SET_ID)
     private List<AssetRef> attributeSets = new ArrayList<>(List.of(
-            AssetRef.of(AttributeSets.VITALS), AssetRef.of(AttributeSets.COMBAT),
-            AssetRef.of(AttributeSets.VANILLA)));
+            AssetRef.of(AttributeSets.VITALS), AssetRef.of(AttributeSets.COMBAT), AssetRef.of(AttributeSets.VANILLA)));
 
     /**
      * The level its attributes start at — what each attribute's level curve is read at as the sets are granted
@@ -343,6 +401,7 @@ public class AbilitySystemComponent extends ESComponent
     }
     /** A client's copies of the authority's effects, by the authority's handle — one map per field they come in. */
     private final Map<Integer, ActiveEffect> mirrored = new HashMap<>(0);
+
     private final Map<Integer, ActiveEffect> ownerMirrored = new HashMap<>(0);
     /** Whether this client's copy was the owner's at the last tick — losing it drops {@link #ownerMirrored}. */
     private boolean wasOwnerCopy;
@@ -352,8 +411,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     private final Map<Integer, EncodedContext> contextWire = new HashMap<>(0);
 
-    private record EncodedContext(EffectContext context, byte[] bytes) {
-    }
+    private record EncodedContext(EffectContext context, byte[] bytes) {}
 
     /**
      * Each grant's source object as it crosses the wire — written once each time it is set
@@ -361,8 +419,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     private final Map<Integer, EncodedSource> sourceWire = new HashMap<>(0);
 
-    private record EncodedSource(@Nullable java.lang.ref.WeakReference<Object> reference, @Nullable CompoundTag tag) {
-    }
+    private record EncodedSource(@Nullable java.lang.ref.WeakReference<Object> reference, @Nullable CompoundTag tag) {}
     /** For a chance-to-apply — rolled where {@code canApply} runs, the authority's and a predicting client's. */
     private static final java.util.Random RANDOM = new java.util.Random();
 
@@ -397,13 +454,15 @@ public class AbilitySystemComponent extends ESComponent
      * The effect every hit on this body is run through, or empty to leave Minecraft's number as
      * Minecraft worked it out.
      */
-    @Configurable(name = "es.ability_system.incoming_damage_effect",
+    @Configurable(
+            name = "es.ability_system.incoming_damage_effect",
             tips = "es.ability_system.incoming_damage_effect.tips")
     @ESAssetRef(ESAssetKinds.EFFECT_ID)
     private AssetRef incomingDamageEffect = AssetRef.EMPTY;
 
     /** The same for healing. */
-    @Configurable(name = "es.ability_system.incoming_healing_effect",
+    @Configurable(
+            name = "es.ability_system.incoming_healing_effect",
             tips = "es.ability_system.incoming_healing_effect.tips")
     @ESAssetRef(ESAssetKinds.EFFECT_ID)
     private AssetRef incomingHealingEffect = AssetRef.EMPTY;
@@ -437,6 +496,7 @@ public class AbilitySystemComponent extends ESComponent
      * ({@link #effectBlockedAbilityTags}) only so that the debugger can say which; every gate asks both.
      */
     private final GameplayTagCountContainer abilityBlockedTags = new GameplayTagCountContainer();
+
     private int nextHandle = 1;
 
     /**
@@ -453,6 +513,7 @@ public class AbilitySystemComponent extends ESComponent
             TagReplicationState.TAG_ONLY, new GameplayTagCountContainer(),
             TagReplicationState.COUNT_TO_OWNER, new GameplayTagCountContainer(),
             TagReplicationState.TAG_AND_COUNT_TO_ALL, new GameplayTagCountContainer()));
+
     private final GameplayTagCountContainer localTags = tagLayers.get(TagReplicationState.NONE);
     private final GameplayTagCountContainer replicatedTags = tagLayers.get(TagReplicationState.TAG_AND_COUNT_TO_ALL);
 
@@ -465,6 +526,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /** Outer listeners, per tag; only tags something listens on have an entry. */
     private final Map<GameplayTag, List<TagRegistration>> tagListeners = new HashMap<>(0);
+
     private final List<TagRegistration> anyTagListeners = new ArrayList<>(0);
     /** Whether the hooks on the containers are in, made when the first outer listener arrives. */
     private boolean hooked;
@@ -807,9 +869,11 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     private void refuse(String what) {
-        ESRpc.warnOnce("asc-replicated-tag-client:" + what,
+        ESRpc.warnOnce(
+                "asc-replicated-tag-client:" + what,
                 "a client asked to {} a replicated tag; only the server holds those — use a loose tag "
-                        + "for this copy, or make the change on the authority", what);
+                        + "for this copy, or make the change on the authority",
+                what);
     }
 
     // ---- loose tags, from a script (doc 47) ----
@@ -825,8 +889,11 @@ public class AbilitySystemComponent extends ESComponent
      * @return whether it is held — false with no tag, or when a client asked for a replicated one
      */
     @ScriptCallable(name = "addLooseGameplayTag", category = "es_tags", keywords = "add tag")
-    public boolean addLooseGameplayTag(ScriptContext context, GameplayTag gameplayTag,
-                                       @ScriptPin(defaultValue = "1") int count, boolean shouldReplicate) {
+    public boolean addLooseGameplayTag(
+            ScriptContext context,
+            GameplayTag gameplayTag,
+            @ScriptPin(defaultValue = "1") int count,
+            boolean shouldReplicate) {
         return changeLooseTag(context, gameplayTag, count, shouldReplicate, true);
     }
 
@@ -840,8 +907,11 @@ public class AbilitySystemComponent extends ESComponent
      * @return whether it was let go of — false with no tag, or when a client asked for a replicated one
      */
     @ScriptCallable(name = "removeLooseGameplayTag", category = "es_tags", keywords = "remove tag")
-    public boolean removeLooseGameplayTag(ScriptContext context, GameplayTag gameplayTag,
-                                          @ScriptPin(defaultValue = "1") int count, boolean shouldReplicate) {
+    public boolean removeLooseGameplayTag(
+            ScriptContext context,
+            GameplayTag gameplayTag,
+            @ScriptPin(defaultValue = "1") int count,
+            boolean shouldReplicate) {
         return changeLooseTag(context, gameplayTag, count, shouldReplicate, false);
     }
 
@@ -854,8 +924,8 @@ public class AbilitySystemComponent extends ESComponent
      * @return whether they are held — false for none, or when a client asked for replicated ones
      */
     @ScriptCallable(name = "addLooseGameplayTags", category = "es_tags", keywords = "add tags")
-    public boolean addLooseGameplayTags(ScriptContext context, GameplayTagContainer gameplayTags,
-                                        boolean shouldReplicate) {
+    public boolean addLooseGameplayTags(
+            ScriptContext context, GameplayTagContainer gameplayTags, boolean shouldReplicate) {
         boolean all = !gameplayTags.isEmpty();
         for (GameplayTag tag : gameplayTags.explicit()) {
             all &= changeLooseTag(context, tag, 1, shouldReplicate, true);
@@ -872,8 +942,8 @@ public class AbilitySystemComponent extends ESComponent
      * @return whether they were let go of — false for none, or when a client asked for replicated ones
      */
     @ScriptCallable(name = "removeLooseGameplayTags", category = "es_tags", keywords = "remove tags")
-    public boolean removeLooseGameplayTags(ScriptContext context, GameplayTagContainer gameplayTags,
-                                           boolean shouldReplicate) {
+    public boolean removeLooseGameplayTags(
+            ScriptContext context, GameplayTagContainer gameplayTags, boolean shouldReplicate) {
         boolean[] all = {!gameplayTags.isEmpty()};
         changeTags(() -> {
             for (GameplayTag tag : gameplayTags.explicit()) {
@@ -883,8 +953,7 @@ public class AbilitySystemComponent extends ESComponent
         return all[0];
     }
 
-    private boolean changeLooseTag(ScriptContext context, GameplayTag tag, int count, boolean replicated,
-                                   boolean add) {
+    private boolean changeLooseTag(ScriptContext context, GameplayTag tag, int count, boolean replicated, boolean add) {
         if (tag == null || tag.isNone()) {
             return false;
         }
@@ -921,7 +990,8 @@ public class AbilitySystemComponent extends ESComponent
      * Hears changes to a tag's combined count. Unreal's {@code RegisterGameplayTagEvent}; the
      * two flavours are {@link EventType}'s.
      */
-    public TagRegistration addTagListener(GameplayTag tag, EventType type, GameplayTagCountContainer.Listener listener) {
+    public TagRegistration addTagListener(
+            GameplayTag tag, EventType type, GameplayTagCountContainer.Listener listener) {
         ensureHooks();
         TagRegistration registration = new TagRegistration(tag, type, listener);
         tagListeners.computeIfAbsent(tag, t -> new ArrayList<>(2)).add(registration);
@@ -943,7 +1013,8 @@ public class AbilitySystemComponent extends ESComponent
     /** What an effect's tag requirement re-asks on: {@code tag} coming or going, told once the change is whole. */
     @Override
     public Runnable onTagNewOrRemoved(GameplayTag tag, Runnable changed) {
-        TagRegistration registration = addTagListener(tag, EventType.NEW_OR_REMOVED, (moved, now, was) -> changed.run());
+        TagRegistration registration =
+                addTagListener(tag, EventType.NEW_OR_REMOVED, (moved, now, was) -> changed.run());
         return () -> removeTagListener(registration);
     }
 
@@ -962,7 +1033,8 @@ public class AbilitySystemComponent extends ESComponent
         if (registration == null) {
             return;
         }
-        // ⚠️ a registration on no tag is either one hearing every tag or one the one-tag form filed under no tag (a wait
+        // ⚠️ a registration on no tag is either one hearing every tag or one the one-tag form filed under no tag (a
+        // wait
         // given none): looked for in both, or the second stays for good
         if (registration.tag.isNone() && takeOut(anyTagListeners, registration)) {
             return;
@@ -1016,7 +1088,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     private void changeTags(Runnable change) {
         if (gatheredTagTellings != null || !hooked) {
-            change.run();   // a part of the change being gathered — or nothing hears the layers yet
+            change.run(); // a part of the change being gathered — or nothing hears the layers yet
             return;
         }
         List<Runnable> gathered = new ArrayList<>(0);
@@ -1073,8 +1145,11 @@ public class AbilitySystemComponent extends ESComponent
      * missing); any other {@code Error} goes on out.
      */
     private void triggeredThrew(AbilitySpec spec, String startedBy, Throwable thrown) {
-        com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-triggered-threw-" + threwAt(spec.def().id(), thrown),
-                thrown, "'{}', started by {}, threw as it started; the others went on without it", spec.def().id(),
+        com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                "ability-triggered-threw-" + threwAt(spec.def().id(), thrown),
+                thrown,
+                "'{}', started by {}, threw as it started; the others went on without it",
+                spec.def().id(),
                 startedBy);
     }
 
@@ -1102,12 +1177,12 @@ public class AbilitySystemComponent extends ESComponent
      */
     private void onLayerChanged(GameplayTag tag) {
         if (layersQuiet) {
-            return;   // a move across layers, told once it is over
+            return; // a move across layers, told once it is over
         }
         int newCombined = tagCount(tag);
         int oldCombined = reportedCounts.getInt(tag);
         if (newCombined == oldCombined) {
-            return;   // a client's layer moved under the larger one
+            return; // a client's layer moved under the larger one
         }
         if (newCombined == 0) {
             reportedCounts.removeInt(tag);
@@ -1120,7 +1195,8 @@ public class AbilitySystemComponent extends ESComponent
             gatherTellings(into, tag, newCombined, oldCombined, significant);
             return;
         }
-        // a layer written outside a change — nothing here writes one so (a test or a debug view might): told as it comes
+        // a layer written outside a change — nothing here writes one so (a test or a debug view might): told as it
+        // comes
         List<Runnable> alone = new ArrayList<>(4);
         gatherTellings(alone, tag, newCombined, oldCombined, significant);
         alone.forEach(Runnable::run);
@@ -1154,11 +1230,18 @@ public class AbilitySystemComponent extends ESComponent
      * Those of {@code from} this move tells — of {@code only} kind, or each as its kind asks — the last added first, each
      * told then only if it still listens ({@link #tellEach}).
      */
-    private void gather(List<Runnable> into, List<TagRegistration> from, GameplayTag tag, int now, int was,
-                        boolean significant, @Nullable EventType only) {
+    private void gather(
+            List<Runnable> into,
+            List<TagRegistration> from,
+            GameplayTag tag,
+            int now,
+            int was,
+            boolean significant,
+            @Nullable EventType only) {
         for (int i = from.size() - 1; i >= 0; i--) {
             TagRegistration registration = from.get(i);
-            boolean told = only != null ? registration.type == only
+            boolean told = only != null
+                    ? registration.type == only
                     : registration.type == EventType.ANY_COUNT_CHANGE || significant;
             if (told) {
                 into.add(() -> {
@@ -1209,8 +1292,11 @@ public class AbilitySystemComponent extends ESComponent
      * Blueprint's broken handler costs Unreal's broadcast nothing. What is kept is what {@link #triggeredThrew} keeps.
      */
     void listenerThrew(String what, Throwable thrown) {
-        com.lowdragmc.entitystudio.core.util.WarnOnce.warn("asc-listener-threw-" + threwAt(what, thrown), thrown,
-                "something waiting on {} threw; the others are told all the same", what);
+        com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                "asc-listener-threw-" + threwAt(what, thrown),
+                thrown,
+                "something waiting on {} threw; the others are told all the same",
+                what);
     }
 
     /**
@@ -1245,8 +1331,11 @@ public class AbilitySystemComponent extends ESComponent
         try {
             registration.listener.onTagCountChanged(tag, now, was);
         } catch (Exception | LinkageError e) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("asc-tag-listener-threw-" + threwAt(tag.name(), e), e,
-                    "something listening to '{}' threw; the change goes on without it", tag.name());
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "asc-tag-listener-threw-" + threwAt(tag.name(), e),
+                    e,
+                    "something listening to '{}' threw; the change goes on without it",
+                    tag.name());
         }
     }
 
@@ -1284,8 +1373,10 @@ public class AbilitySystemComponent extends ESComponent
                 if (newCount > 0) {
                     try {
                         // no key: Unreal passes FPredictionKey() here, not the scoped one (:2678)
-                        internalTryActivateAbility(spec.handle(), PredictionKey.NONE, GameplayEventData.of(
-                                tag, hostEntity(), hostEntity(), newCount));
+                        internalTryActivateAbility(
+                                spec.handle(),
+                                PredictionKey.NONE,
+                                GameplayEventData.of(tag, hostEntity(), hostEntity(), newCount));
                     } catch (Exception | LinkageError e) {
                         triggeredThrew(spec, "'" + tag.name() + "' coming on", e);
                     }
@@ -1308,9 +1399,11 @@ public class AbilitySystemComponent extends ESComponent
         for (String id : attributeSets()) {
             AttributeSetDef set = assets().get(ESAssetKinds.ATTRIBUTE_SET, id);
             if (set == null) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("attribute-set-" + id,
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                        "attribute-set-" + id,
                         "[es] no attribute set called '%s', in the registry or the library — "
-                                + "this body has none of its attributes", id);
+                                + "this body has none of its attributes",
+                        id);
                 continue;
             }
             attributes.grant(set);
@@ -1328,8 +1421,8 @@ public class AbilitySystemComponent extends ESComponent
         for (String ref : isAuthority() ? abilityRefs() : List.<String>of()) {
             AbilityDef ability = resolveAbility(ref);
             if (ability == null) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-ref-" + ref,
-                        "[es] no ability asset called '%s' — this body was not granted it", ref);
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                        "ability-ref-" + ref, "[es] no ability asset called '%s' — this body was not granted it", ref);
                 continue;
             }
             grantAbility(ability, 1);
@@ -1337,15 +1430,16 @@ public class AbilitySystemComponent extends ESComponent
         for (String ref : isAuthority() ? abilitySetRefs() : List.<String>of()) {
             AbilitySetDef set = assets().get(ESAssetKinds.ABILITY_SET, ref);
             if (set == null) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-set-ref-" + ref,
-                        "[es] no ability set asset called '%s' — this body was not given it", ref);
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                        "ability-set-ref-" + ref,
+                        "[es] no ability set asset called '%s' — this body was not given it",
+                        ref);
                 continue;
             }
             giveAbilities(set);
         }
         // ⚠️ once, here, not inside install(): install is retried until the body is in a world
-        attributes.addListener((owner, def, oldValue, newValue) ->
-                VanillaAttributeBridge.onChanged(this, def.id()));
+        attributes.addListener((owner, def, oldValue, newValue) -> VanillaAttributeBridge.onChanged(this, def.id()));
         attributeBridgeInstalled = VanillaAttributeBridge.install(this);
     }
 
@@ -1365,7 +1459,8 @@ public class AbilitySystemComponent extends ESComponent
         // a press waiting for a window goes too (doc 57), and a client whose request was held hears so
         clearBufferedStart();
         for (AbilityActivation run : allRunning()) {
-            // cancelled if it may be, and otherwise ended — Unreal's CancelAbilities, then ClearAllAbilities "because not
+            // cancelled if it may be, and otherwise ended — Unreal's CancelAbilities, then ClearAllAbilities "because
+            // not
             // all abilities CanBeCanceled()" (AbilitySystemComponent_Abilities.cpp:1398-1406)
             if (!run.cancel(true)) {
                 run.end(false, true);
@@ -1441,9 +1536,12 @@ public class AbilitySystemComponent extends ESComponent
     private void applyHitEffect(com.lowdragmc.entitystudio.runtime.combat.Hit hit, String ref, EffectContext context) {
         EffectDef def = resolveEffect(ref);
         if (def == null) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("hit-effect-" + ref,
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "hit-effect-" + ref,
                     "[es] the attack '{}' names the effect '{}', which is not in this prefab's library "
-                            + "— the hit landed and applied nothing of it", hit.window(), ref);
+                            + "— the hit landed and applied nothing of it",
+                    hit.window(),
+                    ref);
             return;
         }
         EffectSpec spec = new EffectSpec(def, 1, context, attributes)
@@ -1461,8 +1559,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         // a body with no ability system still takes it — see PlainBodyTarget; almost nothing a character fights in
         // Minecraft has one
-        var plain = com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget.of(
-                hit.target(), hostEntity());
+        var plain = com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget.of(hit.target(), hostEntity());
         if (plain != null) {
             plain.apply(spec, sourceId);
         }
@@ -1472,15 +1569,27 @@ public class AbilitySystemComponent extends ESComponent
      * One of an attack's events, to {@code to} — Unreal's {@code SendGameplayEventToActor}: the attack's tags as the
      * instigator's, the struck body's own as the target's, and the hit as one {@code SingleTargetHit} of target data.
      */
-    private static void sendHitEvent(AbilitySystemComponent to, GameplayTag tag,
-                                     com.lowdragmc.entitystudio.runtime.combat.Hit hit, EffectContext context) {
+    private static void sendHitEvent(
+            AbilitySystemComponent to,
+            GameplayTag tag,
+            com.lowdragmc.entitystudio.runtime.combat.Hit hit,
+            EffectContext context) {
         if (!tag.isValid()) {
             return;
         }
         AbilitySystemComponent victim = AbilitySystems.of(hit.target());
         GameplayTagContainer targetTags = victim == null ? GameplayTagContainer.EMPTY : victim.ownedTags();
-        to.handleGameplayEvent(new GameplayEventData(tag, hit.attacker(), hit.target(), 0f,
-                hit.actions().attackTags, targetTags, context, TargetDataHandle.fromHit(hit), null, null));
+        to.handleGameplayEvent(new GameplayEventData(
+                tag,
+                hit.attacker(),
+                hit.target(),
+                0f,
+                hit.actions().attackTags,
+                targetTags,
+                context,
+                TargetDataHandle.fromHit(hit),
+                null,
+                null));
     }
 
     // ---- how much of Minecraft applies to this body (doc 33 §18) ----
@@ -1573,9 +1682,12 @@ public class AbilitySystemComponent extends ESComponent
         for (AbilitySetDef.Entry entry : set.abilities()) {
             AbilityDef ability = resolveAbility(entry.ability());
             if (ability == null) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-set-row-" + set.id() + "/" + entry.ability(),
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                        "ability-set-row-" + set.id() + "/" + entry.ability(),
                         "[es] ability set '%s' names an ability '%s' the library does not have — that row "
-                                + "was not granted", set.id(), entry.ability());
+                                + "was not granted",
+                        set.id(),
+                        entry.ability());
                 continue;
             }
             grantAbility(ability, 1, entry.inputId());
@@ -1624,12 +1736,15 @@ public class AbilitySystemComponent extends ESComponent
             return;
         }
         if (level < 1) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("attribute-level-below-one",
-                    "Init Attribute Set Defaults at level {}: there is no level below one — nothing set", level);
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "attribute-level-below-one",
+                    "Init Attribute Set Defaults at level {}: there is no level below one — nothing set",
+                    level);
             return;
         }
         List<String> levelled = setBasesAtLevel(level, initialInit);
-        // on a living body the level's numbers are the body's — its ceiling's as Minecraft's base, with whatever else is
+        // on a living body the level's numbers are the body's — its ceiling's as Minecraft's base, with whatever else
+        // is
         // on the body on top — the ceiling first, so a health the level set is under the new one rather than the old
         if (attributeBridgeInstalled && hostEntity() instanceof LivingEntity living) {
             float health = attributes.base(AttributeSets.HEALTH);
@@ -1664,9 +1779,14 @@ public class AbilitySystemComponent extends ESComponent
                 continue;
             }
             if (!def.hasBaseAt(attributeLevel)) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("attribute-level-" + id,
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                        "attribute-level-" + id,
                         "the attribute '{}' has no base at level {} — its level curve runs from {} to {}; left "
-                                + "as it is", id, attributeLevel, def.baseCurve().startTime(), def.baseCurve().endTime());
+                                + "as it is",
+                        id,
+                        attributeLevel,
+                        def.baseCurve().startTime(),
+                        def.baseCurve().endTime());
                 continue;
             }
             attributes.setBase(id, def.baseAt(attributeLevel));
@@ -1723,7 +1843,9 @@ public class AbilitySystemComponent extends ESComponent
         var cached = calculations.get(ref);
         if (cached == null || !cached.isFor(payload)) {
             // a document: the graph and the class defaults beside it (doc 33 §24)
-            cached = com.lowdragmc.entitystudio.runtime.script.CalculationExecution.of(ref, payload,
+            cached = com.lowdragmc.entitystudio.runtime.script.CalculationExecution.of(
+                    ref,
+                    payload,
                     com.lowdragmc.entitystudio.runtime.asset.CalculationCodec.readSettings(
                             payload.getCompound("settings")));
             calculations.put(ref, cached);
@@ -1756,7 +1878,9 @@ public class AbilitySystemComponent extends ESComponent
      * ({@code AbilitySystemComponent_Abilities.cpp:577-578}) and told to the owner's client with the grant.
      */
     public int grantAbility(AbilityDef ability, int level, int inputId, List<AbilityTrigger> dynamicAbilityTriggers) {
-        return grantAbility(AbilitySpec.Grant.of(ability).withLevel(level).withInputId(inputId)
+        return grantAbility(AbilitySpec.Grant.of(ability)
+                .withLevel(level)
+                .withInputId(inputId)
                 .withDynamicAbilityTriggers(dynamicAbilityTriggers));
     }
 
@@ -1766,7 +1890,9 @@ public class AbilitySystemComponent extends ESComponent
      * and carries its tags ({@code GameplayAbility.cpp:1392-1399}, {@code :1907-1928}). ⚠️ Held weakly, as Unreal's is.
      */
     public int grantAbility(AbilityDef ability, int level, int inputId, @Nullable Object sourceObject) {
-        return grantAbility(AbilitySpec.Grant.of(ability).withLevel(level).withInputId(inputId)
+        return grantAbility(AbilitySpec.Grant.of(ability)
+                .withLevel(level)
+                .withInputId(inputId)
                 .withSourceObject(sourceObject));
     }
 
@@ -1790,8 +1916,10 @@ public class AbilitySystemComponent extends ESComponent
         if (!isAuthority()) {
             // Unreal's GiveAbility: "called on ability %s on the client, not allowed!"
             // (AbilitySystemComponent_Abilities.cpp:301-306)
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-grant-client-" + ability.id(),
-                    "a client asked to grant '{}'; only the server grants abilities — its owner is told", ability.id());
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "ability-grant-client-" + ability.id(),
+                    "a client asked to grant '{}'; only the server grants abilities — its owner is told",
+                    ability.id());
             return 0;
         }
         AbilitySpec spec = new AbilitySpec(nextHandle++, ability, grant.level(), grant.inputId());
@@ -1838,7 +1966,7 @@ public class AbilitySystemComponent extends ESComponent
             return;
         }
         try {
-            abilitySource(spec);   // made, and told it was given (tellGiven)
+            abilitySource(spec); // made, and told it was given (tellGiven)
         } catch (Exception | LinkageError e) {
             couldNotMake(spec, e);
         }
@@ -1864,17 +1992,26 @@ public class AbilitySystemComponent extends ESComponent
      * Whether it may start, now — {@link #canActivateAbility}, asked by a start of {@code source}. A gate that throws
      * refuses, said once, so a client that asked is still answered rather than left predicting.
      */
-    private boolean mayActivate(AbilitySpec spec, @Nullable AbilityActivation source, @Nullable GameplayEventData event,
-                                @Nullable GameplayTagContainer relevant) {
+    private boolean mayActivate(
+            AbilitySpec spec,
+            @Nullable AbilityActivation source,
+            @Nullable GameplayEventData event,
+            @Nullable GameplayTagContainer relevant) {
         refusedOutsideWindows = false;
         try {
-            String why = refusal(spec, source, event == null ? null : event.instigatorTags(),
-                    event == null ? null : event.targetTags(), relevant);
+            String why = refusal(
+                    spec,
+                    source,
+                    event == null ? null : event.instigatorTags(),
+                    event == null ? null : event.targetTags(),
+                    relevant);
             // identity: the one reason a start may wait out (waitForWindow)
             refusedOutsideWindows = why == OUTSIDE_INTERRUPT_WINDOWS;
             return why == null;
         } catch (Exception | LinkageError e) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-gate-threw-" + threwAt(spec.def().id(), e), e,
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "ability-gate-threw-" + threwAt(spec.def().id(), e),
+                    e,
                     "whether '{}' may start could not be asked — what it asks threw; the start is refused",
                     spec.def().id());
             return false;
@@ -1905,8 +2042,10 @@ public class AbilitySystemComponent extends ESComponent
      * still goes to whoever asked for the start ({@link #callActivateAbility}).
      */
     private void couldNotMake(AbilitySpec spec, Throwable thrown) {
-        com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-make-threw-" + threwAt(spec.def().id(), thrown),
-                thrown, "'{}' could not be made; it is given all the same, and a start that cannot make it is refused",
+        com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                "ability-make-threw-" + threwAt(spec.def().id(), thrown),
+                thrown,
+                "'{}' could not be made; it is given all the same, and a start that cannot make it is refused",
                 spec.def().id());
     }
 
@@ -1925,7 +2064,8 @@ public class AbilitySystemComponent extends ESComponent
             run.end(false, true);
         }
         // the instance it was told it was given on, never one made now (tellGiven)
-        AbilityActivation told = spec.def().settings().net().instancedPerActor() ? primaryInstances.get(spec.handle())
+        AbilityActivation told = spec.def().settings().net().instancedPerActor()
+                ? primaryInstances.get(spec.handle())
                 : AbilityActivation.hearsGiveAndRemove(spec) ? defaultInstances.get(spec.handle()) : null;
         if (toldGiven.remove(spec.handle()) && told != null) {
             told.onRemoveAbility();
@@ -1955,8 +2095,7 @@ public class AbilitySystemComponent extends ESComponent
      *
      * @param exact whether only {@code tag} itself is heard, not its children
      */
-    public record EventRegistration(GameplayTag tag, boolean exact, EventListener listener) {
-    }
+    public record EventRegistration(GameplayTag tag, boolean exact, EventListener listener) {}
 
     /** Those hearing one tag alone, by it — Unreal's {@code GenericGameplayEventCallbacks}. */
     private final Map<GameplayTag, List<EventRegistration>> exactEventListeners = new HashMap<>(0);
@@ -1983,7 +2122,9 @@ public class AbilitySystemComponent extends ESComponent
      */
     public EventRegistration addEventListener(GameplayTag tag, boolean exact, EventListener listener) {
         EventRegistration registration = new EventRegistration(tag, exact, listener);
-        (exact ? exactEventListeners : eventListeners).computeIfAbsent(tag, t -> new ArrayList<>(2)).add(registration);
+        (exact ? exactEventListeners : eventListeners)
+                .computeIfAbsent(tag, t -> new ArrayList<>(2))
+                .add(registration);
         return registration;
     }
 
@@ -2025,11 +2166,14 @@ public class AbilitySystemComponent extends ESComponent
         if (event == null) {
             return 0;
         }
-        // one sent with no tag goes on too, as Unreal's (:2564-2604): it starts nothing, and reaches those listening with
+        // one sent with no tag goes on too, as Unreal's (:2564-2604): it starts nothing, and reaches those listening
+        // with
         // no tag
         int started = triggerAbilities(event);
-        // ⚠️ Unreal's order (AbilitySystemComponent_Abilities.cpp:2587-2601): those hearing the event's own tag alone, then
-        // each tag it is under in the order first listened on — those lists taken once the first are told; one listening
+        // ⚠️ Unreal's order (AbilitySystemComponent_Abilities.cpp:2587-2601): those hearing the event's own tag alone,
+        // then
+        // each tag it is under in the order first listened on — those lists taken once the first are told; one
+        // listening
         // with no tag hears every event (:2598)
         List<EventRegistration> exact = exactEventListeners.get(event.tag());
         if (exact != null) {
@@ -2056,8 +2200,11 @@ public class AbilitySystemComponent extends ESComponent
         try {
             registration.listener().onGameplayEvent(event);
         } catch (Exception | LinkageError e) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("asc-event-listener-threw-" + threwAt(event.tag().name(), e),
-                    e, "something listening for '{}' threw; the others hear it all the same", event.tag().name());
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "asc-event-listener-threw-" + threwAt(event.tag().name(), e),
+                    e,
+                    "something listening for '{}' threw; the others hear it all the same",
+                    event.tag().name());
         }
     }
 
@@ -2074,14 +2221,16 @@ public class AbilitySystemComponent extends ESComponent
     private int triggerAbilities(GameplayEventData event) {
         int started = 0;
         AbilitySpec[] granted = abilities.toArray(new AbilitySpec[0]);
-        // the grants with a combo graph the event has been put to — once, at the nearest tag a link of theirs takes, whether
-        // it pressed the combo going or started it: a start at the child's tag is not then pressed again at the parent's,
+        // the grants with a combo graph the event has been put to — once, at the nearest tag a link of theirs takes,
+        // whether
+        // it pressed the combo going or started it: a start at the child's tag is not then pressed again at the
+        // parent's,
         // and the start already asked every tag above (ComboAbilityBody.shouldRespondToEvent) (doc 57 §11.4)
         java.util.Set<AbilitySpec> combos = null;
         for (GameplayTag level = event.tag(); level != null && !level.isNone(); level = level.parent()) {
             for (AbilitySpec spec : granted) {
                 if (!triggeredOn(spec, level) || !hasNetworkAuthorityToActivateTriggeredAbility(spec)) {
-                    continue;   // "the server or client will handle activating the trigger"
+                    continue; // "the server or client will handle activating the trigger"
                 }
                 if (spec.def().settings().hasComboGraph()) {
                     if (combos != null && combos.contains(spec)) {
@@ -2111,7 +2260,8 @@ public class AbilitySystemComponent extends ESComponent
     /** Whether a tag trigger of the grant names {@code tag} — Unreal's {@code OwnedTagTriggeredAbilities[Tag]} holds it. */
     private static boolean monitors(AbilitySpec spec, GameplayTag tag) {
         for (AbilityTrigger trigger : spec.triggers()) {
-            if (trigger.source() != AbilityTrigger.Source.GAMEPLAY_EVENT && trigger.tag().equals(tag)) {
+            if (trigger.source() != AbilityTrigger.Source.GAMEPLAY_EVENT
+                    && trigger.tag().equals(tag)) {
                 return true;
             }
         }
@@ -2121,7 +2271,8 @@ public class AbilitySystemComponent extends ESComponent
     /** Whether a gameplay event sent as {@code tag} itself is one of the grant's triggers. */
     private static boolean triggeredOn(AbilitySpec spec, GameplayTag tag) {
         for (AbilityTrigger trigger : spec.triggers()) {
-            if (trigger.source() == AbilityTrigger.Source.GAMEPLAY_EVENT && trigger.tag().equals(tag)) {
+            if (trigger.source() == AbilityTrigger.Source.GAMEPLAY_EVENT
+                    && trigger.tag().equals(tag)) {
                 return true;
             }
         }
@@ -2151,8 +2302,10 @@ public class AbilitySystemComponent extends ESComponent
         }
         if (!isAuthority()) {
             // Unreal's ClearAbility: "Attempted to call ClearAbility() on the client"
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-revoke-client-" + spec.def().id(),
-                    "a client asked to revoke '{}'; only the server takes abilities away", spec.def().id());
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "ability-revoke-client-" + spec.def().id(),
+                    "a client asked to revoke '{}'; only the server takes abilities away",
+                    spec.def().id());
             return false;
         }
         // ⚠️ once: a run ending on the way out may itself revoke the grant — Unreal's PendingRemove
@@ -2163,8 +2316,10 @@ public class AbilitySystemComponent extends ESComponent
         markStateDirty();
         if (spec.isActivating()) {
             // ⚠️ revoked from inside its own activation: Unreal locks the ability list over the whole activation
-            // (AbilitySystemComponent_Abilities.cpp:1723-1724) and a ClearAbility made inside waits (:516-524) — the run
-            // begins, and ends as the grant goes (callActivateAbility). Unreal's lock covers every grant; this, only one
+            // (AbilitySystemComponent_Abilities.cpp:1723-1724) and a ClearAbility made inside waits (:516-524) — the
+            // run
+            // begins, and ends as the grant goes (callActivateAbility). Unreal's lock covers every grant; this, only
+            // one
             spec.setRemovedOnceActivated(true);
             return true;
         }
@@ -2287,16 +2442,16 @@ public class AbilitySystemComponent extends ESComponent
             return false;
         }
         NetExecutionPolicy policy = spec.def().settings().net().executionPolicy();
-        if (!isLocallyControlled() && (policy == NetExecutionPolicy.LOCAL_ONLY
-                || policy == NetExecutionPolicy.LOCAL_PREDICTED)) {
+        if (!isLocallyControlled()
+                && (policy == NetExecutionPolicy.LOCAL_ONLY || policy == NetExecutionPolicy.LOCAL_PREDICTED)) {
             if (allowRemoteActivation) {
                 rpc(CLIENT_TRY_ACTIVATE, handle);
                 return true;
             }
             return false;
         }
-        if (!isAuthority() && (policy == NetExecutionPolicy.SERVER_ONLY
-                || policy == NetExecutionPolicy.SERVER_INITIATED)) {
+        if (!isAuthority()
+                && (policy == NetExecutionPolicy.SERVER_ONLY || policy == NetExecutionPolicy.SERVER_INITIATED)) {
             if (!allowRemoteActivation) {
                 return false;
             }
@@ -2320,7 +2475,8 @@ public class AbilitySystemComponent extends ESComponent
                 rpc(SERVER_TRY_ACTIVATE, handle, spec.isInputPressed(), 0, new CompoundTag());
                 return true;
             }
-            // ours (doc 57): refused here only for what it would cancel being outside its windows, it is sent anyway, as a
+            // ours (doc 57): refused here only for what it would cancel being outside its windows, it is sent anyway,
+            // as a
             // press that waits — the server, which runs it, holds it until its own play lets it in (waitForWindow)
             if (refusedOutsideWindows && spec.def().settings().buffers()) {
                 rpc(SERVER_WAIT_TO_ACTIVATE, handle, 0, new CompoundTag());
@@ -2354,8 +2510,9 @@ public class AbilitySystemComponent extends ESComponent
      * @return whether any of them started, or was sent to where it runs
      */
     @ScriptCallable(keywords = "activate ability by tag")
-    public boolean tryActivateAbilitiesByTag(@Nullable GameplayTagContainer gameplayTagContainer,
-                                             @ScriptPin(defaultValue = "true") boolean allowRemoteActivation) {
+    public boolean tryActivateAbilitiesByTag(
+            @Nullable GameplayTagContainer gameplayTagContainer,
+            @ScriptPin(defaultValue = "true") boolean allowRemoteActivation) {
         boolean any = false;
         Throwable thrown = null;
         for (AbilitySpec spec : activatableAbilitiesWithAllTags(gameplayTagContainer, true)) {
@@ -2391,17 +2548,19 @@ public class AbilitySystemComponent extends ESComponent
     @ScriptCallable(keywords = {"combo", "move", "activate combo"})
     public boolean tryActivateComboAt(@Nullable GameplayTagContainer abilityTags, String move) {
         List<AbilitySpec> candidates = abilityTags == null || abilityTags.isEmpty()
-                ? List.copyOf(abilities).stream().filter(this::satisfiesTagRequirements).toList()
+                ? List.copyOf(abilities).stream()
+                        .filter(this::satisfiesTagRequirements)
+                        .toList()
                 : activatableAbilitiesWithAllTags(abilityTags, true);
         for (AbilitySpec spec : candidates) {
             if (!spec.def().settings().hasComboGraph()) {
                 continue;
             }
-            com.lowdragmc.entitystudio.core.combo.ComboGraph graph =
-                    GameplayAssets.get(ESAssetKinds.COMBO_GRAPH, this, spec.def().settings().comboGraph());
+            com.lowdragmc.entitystudio.core.combo.ComboGraph graph = GameplayAssets.get(
+                    ESAssetKinds.COMBO_GRAPH, this, spec.def().settings().comboGraph());
             com.lowdragmc.entitystudio.core.combo.ComboMove at = graph == null ? null : graph.moveNamed(move);
             if (at == null) {
-                continue;   // a body may carry several combos — the one whose graph has the move is the one asked
+                continue; // a body may carry several combos — the one whose graph has the move is the one asked
             }
             com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun going = goingCombo(spec);
             if (going != null) {
@@ -2411,8 +2570,17 @@ public class AbilitySystemComponent extends ESComponent
                     || !hasNetworkAuthorityToActivateTriggeredAbility(spec)) {
                 return false;
             }
-            GameplayEventData start = new GameplayEventData(GameplayTag.NONE, hostEntity(), null, 0f, null, null, null,
-                    null, new com.lowdragmc.entitystudio.core.combo.ComboStart(move), null);
+            GameplayEventData start = new GameplayEventData(
+                    GameplayTag.NONE,
+                    hostEntity(),
+                    null,
+                    0f,
+                    null,
+                    null,
+                    null,
+                    null,
+                    new com.lowdragmc.entitystudio.core.combo.ComboStart(move),
+                    null);
             return internalTryActivateAbility(spec.handle(), scopedPredictionKey, start);
         }
         return false;
@@ -2424,11 +2592,13 @@ public class AbilitySystemComponent extends ESComponent
      *
      * @param abilityTags the asset tags the combo's ability carries — all of them; none for any combo
      */
-    @ScriptCallable(pure = true, keywords = {"combo", "move"})
+    @ScriptCallable(
+            pure = true,
+            keywords = {"combo", "move"})
     public String getComboMove(@Nullable GameplayTagContainer abilityTags) {
         for (AbilitySpec spec : abilities) {
-            if (spec.def().settings().hasComboGraph() && (abilityTags == null
-                    || spec.def().settings().assetTags().hasAll(abilityTags))) {
+            if (spec.def().settings().hasComboGraph()
+                    && (abilityTags == null || spec.def().settings().assetTags().hasAll(abilityTags))) {
                 com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun going = goingCombo(spec);
                 if (going != null && going.move() != null) {
                     return going.move().name();
@@ -2473,18 +2643,39 @@ public class AbilitySystemComponent extends ESComponent
      * {@code from}, {@code position} seconds into it, along {@code link}, the next move predicted under {@code key} — at
      * once, or at the move's cancel point ({@link #sendComboWentOn}).
      */
-    public void sendComboPress(int handle, PredictionKey activationKey, PredictionKey key, PredictionKey from,
-                               GameplayTag input, java.util.UUID link, float position) {
-        rpc(SERVER_COMBO_PRESS, handle, activationKey.current(), activationKey.isServerInitiated(), key.current(),
-                from.current(), from.isServerInitiated(), position, input.name(), link.toString());
+    public void sendComboPress(
+            int handle,
+            PredictionKey activationKey,
+            PredictionKey key,
+            PredictionKey from,
+            GameplayTag input,
+            java.util.UUID link,
+            float position) {
+        rpc(
+                SERVER_COMBO_PRESS,
+                handle,
+                activationKey.current(),
+                activationKey.isServerInitiated(),
+                key.current(),
+                from.current(),
+                from.isServerInitiated(),
+                position,
+                input.name(),
+                link.toString());
     }
 
     /**
      * The owner's combo went on — on the server, to its run under {@code activationKey}, which goes on with it as its own
      * play allows, or refuses it ({@code ComboRun.clientPress}). Refused at once when the run is gone or plays no combo.
      */
-    public void serverComboPress(int handle, PredictionKey activationKey, PredictionKey key, PredictionKey from,
-                                 GameplayTag input, @Nullable java.util.UUID link, float position) {
+    public void serverComboPress(
+            int handle,
+            PredictionKey activationKey,
+            PredictionKey key,
+            PredictionKey from,
+            GameplayTag input,
+            @Nullable java.util.UUID link,
+            float position) {
         com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun combo = comboHeard(handle, activationKey);
         if (combo == null || link == null || input.isNone() || !key.isLocalClientKey()) {
             rejectComboPress(handle, activationKey, key);
@@ -2511,12 +2702,14 @@ public class AbilitySystemComponent extends ESComponent
      * before ({@link #catchUpCombos}); null for a grant its client does not predict, or a run gone.
      */
     @Nullable
-    private com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun comboHeard(int handle, PredictionKey activationKey) {
+    private com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun comboHeard(
+            int handle, PredictionKey activationKey) {
         // a message under a held start's key: the client has started it — so does the server (doc 57 §10.6)
         startIfHeld(activationKey);
         catchUpCombos();
         AbilitySpec spec = ability(handle);
-        if (spec == null || !activationKey.isValidKey()
+        if (spec == null
+                || !activationKey.isValidKey()
                 || spec.def().settings().net().executionPolicy() != NetExecutionPolicy.LOCAL_PREDICTED) {
             return null;
         }
@@ -2552,7 +2745,12 @@ public class AbilitySystemComponent extends ESComponent
      */
     public void rejectComboPress(int handle, PredictionKey activationKey, PredictionKey key) {
         if (key.isValidKey()) {
-            rpc(CLIENT_COMBO_REJECTED, handle, activationKey.current(), activationKey.isServerInitiated(), key.current());
+            rpc(
+                    CLIENT_COMBO_REJECTED,
+                    handle,
+                    activationKey.current(),
+                    activationKey.isServerInitiated(),
+                    key.current());
             acknowledgeClientKey(key);
         }
     }
@@ -2583,12 +2781,14 @@ public class AbilitySystemComponent extends ESComponent
         if (!spec.def().settings().hasComboGraph()) {
             return;
         }
-        com.lowdragmc.entitystudio.core.combo.ComboGraph graph =
-                GameplayAssets.get(ESAssetKinds.COMBO_GRAPH, this, spec.def().settings().comboGraph());
+        com.lowdragmc.entitystudio.core.combo.ComboGraph graph = GameplayAssets.get(
+                ESAssetKinds.COMBO_GRAPH, this, spec.def().settings().comboGraph());
         if (graph == null) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("combo-graph-missing-" + spec.def().id(),
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "combo-graph-missing-" + spec.def().id(),
                     "the ability '{}' names the combo graph '{}', which this library does not have; nothing presses it",
-                    spec.def().id(), spec.def().settings().comboGraph());
+                    spec.def().id(),
+                    spec.def().settings().comboGraph());
             return;
         }
         List<AbilityTrigger> triggers = new ArrayList<>();
@@ -2615,8 +2815,9 @@ public class AbilitySystemComponent extends ESComponent
      * @return whether it started, or was sent to where it runs
      */
     @ScriptCallable(keywords = "activate ability")
-    public boolean tryActivateAbilityByClass(@ScriptPin(kind = "asset:" + ESAssetKinds.ABILITY_ID) String abilityToActivate,
-                                             @ScriptPin(defaultValue = "true") boolean allowRemoteActivation) {
+    public boolean tryActivateAbilityByClass(
+            @ScriptPin(kind = "asset:" + ESAssetKinds.ABILITY_ID) String abilityToActivate,
+            @ScriptPin(defaultValue = "true") boolean allowRemoteActivation) {
         AbilitySpec spec = grantNamed(abilityToActivate, "Try Activate Ability By Class");
         return spec != null && tryActivateAbility(spec.handle(), allowRemoteActivation);
     }
@@ -2655,8 +2856,11 @@ public class AbilitySystemComponent extends ESComponent
         }
         AbilitySpec spec = abilityNamed(ref);
         if (spec == null) {
-            ESRpc.warnOnce("ability-not-granted:" + what + ":" + ref,
-                    "{} names the ability '{}', which this body has not been granted", what, ref);
+            ESRpc.warnOnce(
+                    "ability-not-granted:" + what + ":" + ref,
+                    "{} names the ability '{}', which this body has not been granted",
+                    what,
+                    ref);
         }
         return spec;
     }
@@ -2670,13 +2874,17 @@ public class AbilitySystemComponent extends ESComponent
      * @return the grant's handle — what Clear Ability takes; 0 when nothing was granted
      */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
-    public int giveAbility(@ScriptPin(kind = "asset:" + ESAssetKinds.ABILITY_ID) String abilityClass,
-                           int level, @ScriptPin(defaultValue = "-1") int inputID) {
+    public int giveAbility(
+            @ScriptPin(kind = "asset:" + ESAssetKinds.ABILITY_ID) String abilityClass,
+            int level,
+            @ScriptPin(defaultValue = "-1") int inputID) {
         AbilityDef def = abilityClass == null || abilityClass.isEmpty() ? null : resolveAbility(abilityClass);
         if (def == null) {
             if (abilityClass != null && !abilityClass.isEmpty()) {
-                ESRpc.warnOnce("give-ability-missing:" + abilityClass,
-                        "Give Ability names '{}', which is not an ability", abilityClass);
+                ESRpc.warnOnce(
+                        "give-ability-missing:" + abilityClass,
+                        "Give Ability names '{}', which is not an ability",
+                        abilityClass);
             }
             return 0;
         }
@@ -2693,7 +2901,8 @@ public class AbilitySystemComponent extends ESComponent
     @ScriptCallable(pure = true, category = "es_effects")
     public EffectComponents.UIData getGameplayEffectUIData(
             @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass) {
-        EffectDef def = gameplayEffectClass == null || gameplayEffectClass.isEmpty() ? null
+        EffectDef def = gameplayEffectClass == null || gameplayEffectClass.isEmpty()
+                ? null
                 : resolveEffect(gameplayEffectClass);
         EffectComponents.UIData data = def == null ? null : EffectComponents.first(def, EffectComponents.UIData.class);
         return data == null ? EffectComponents.UIData.NONE : data;
@@ -2711,13 +2920,17 @@ public class AbilitySystemComponent extends ESComponent
      * @return the grant's handle; 0 when it was not granted, or granted and could not start
      */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
-    public int giveAbilityAndActivateOnce(@ScriptPin(kind = "asset:" + ESAssetKinds.ABILITY_ID) String abilityClass,
-                                          int level, @ScriptPin(defaultValue = "-1") int inputID) {
+    public int giveAbilityAndActivateOnce(
+            @ScriptPin(kind = "asset:" + ESAssetKinds.ABILITY_ID) String abilityClass,
+            int level,
+            @ScriptPin(defaultValue = "-1") int inputID) {
         AbilityDef def = abilityClass == null || abilityClass.isEmpty() ? null : resolveAbility(abilityClass);
         if (def == null) {
             if (abilityClass != null && !abilityClass.isEmpty()) {
-                ESRpc.warnOnce("give-ability-missing:" + abilityClass,
-                        "Give Ability And Activate Once names '{}', which is not an ability", abilityClass);
+                ESRpc.warnOnce(
+                        "give-ability-missing:" + abilityClass,
+                        "Give Ability And Activate Once names '{}', which is not an ability",
+                        abilityClass);
             }
             return 0;
         }
@@ -2735,9 +2948,10 @@ public class AbilitySystemComponent extends ESComponent
      * @param event what it is started with, as a trigger's event would be, or null
      * @return the grant's handle, or 0
      */
-    public int grantAbilityAndActivateOnce(AbilityDef ability, int level, int inputId,
-                                           @Nullable GameplayEventData event) {
-        return grantAbilityAndActivateOnce(AbilitySpec.Grant.of(ability).withLevel(level).withInputId(inputId), event);
+    public int grantAbilityAndActivateOnce(
+            AbilityDef ability, int level, int inputId, @Nullable GameplayEventData event) {
+        return grantAbilityAndActivateOnce(
+                AbilitySpec.Grant.of(ability).withLevel(level).withInputId(inputId), event);
     }
 
     /**
@@ -2748,13 +2962,17 @@ public class AbilitySystemComponent extends ESComponent
     public int grantAbilityAndActivateOnce(AbilitySpec.Grant grant, @Nullable GameplayEventData event) {
         AbilityDef ability = grant.ability();
         if (ability.settings().net().executionPolicy() == NetExecutionPolicy.LOCAL_ONLY) {
-            ESRpc.warnOnce("give-activate-once-local:" + ability.id(), "Give Ability And Activate Once cannot run '{}', "
-                    + "which only ever runs on its player's client", ability.id());
+            ESRpc.warnOnce(
+                    "give-activate-once-local:" + ability.id(),
+                    "Give Ability And Activate Once cannot run '{}', " + "which only ever runs on its player's client",
+                    ability.id());
             return 0;
         }
         if (!isAuthority()) {
-            ESRpc.warnOnce("give-activate-once-client:" + ability.id(),
-                    "a client asked to grant and run '{}'; only the server grants abilities", ability.id());
+            ESRpc.warnOnce(
+                    "give-activate-once-client:" + ability.id(),
+                    "a client asked to grant and run '{}'; only the server grants abilities",
+                    ability.id());
             return 0;
         }
         int handle = grantAbility(grant);
@@ -2839,8 +3057,8 @@ public class AbilitySystemComponent extends ESComponent
      * @param exactMatch every one of the tags, rather than any of them
      */
     @ScriptCallable
-    public List<Integer> findAllAbilitiesWithTags(GameplayTagContainer tags,
-                                                  @ScriptPin(defaultValue = "true") boolean exactMatch) {
+    public List<Integer> findAllAbilitiesWithTags(
+            GameplayTagContainer tags, @ScriptPin(defaultValue = "true") boolean exactMatch) {
         List<Integer> handles = new ArrayList<>(1);
         GameplayTagContainer wanted = tags == null ? GameplayTagContainer.EMPTY : tags;
         for (AbilitySpec spec : abilities) {
@@ -2905,8 +3123,8 @@ public class AbilitySystemComponent extends ESComponent
      *                                  ({@link #satisfiesTagRequirements}) — Unreal's default
      * @return a list of its own, so activating what it names cannot change it underfoot
      */
-    public List<AbilitySpec> activatableAbilitiesWithAllTags(@Nullable GameplayTagContainer tags,
-                                                            boolean satisfyingTagRequirements) {
+    public List<AbilitySpec> activatableAbilitiesWithAllTags(
+            @Nullable GameplayTagContainer tags, boolean satisfyingTagRequirements) {
         if (tags == null || tags.isEmpty()) {
             return List.of();
         }
@@ -2929,8 +3147,11 @@ public class AbilitySystemComponent extends ESComponent
         try {
             return satisfiesTagRequirements(spec, keptSource(spec), null, null, null);
         } catch (Exception | LinkageError e) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-gate-threw-" + threwAt(spec.def().id(), e), e,
-                    "whether '{}' may start could not be asked — what it asks threw; it is left out", spec.def().id());
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "ability-gate-threw-" + threwAt(spec.def().id(), e),
+                    e,
+                    "whether '{}' may start could not be asked — what it asks threw; it is left out",
+                    spec.def().id());
             return false;
         }
     }
@@ -2957,9 +3178,11 @@ public class AbilitySystemComponent extends ESComponent
      *                   the instigator, as Unreal passes {@code nullptr} for an activation by name
      * @param targetTags the same for its target
      */
-    public boolean doesAbilitySatisfyTagRequirements(AbilitySpec spec, @Nullable GameplayTagContainer sourceTags,
-                                                     @Nullable GameplayTagContainer targetTags,
-                                                     @Nullable GameplayTagContainer optionalRelevantTags) {
+    public boolean doesAbilitySatisfyTagRequirements(
+            AbilitySpec spec,
+            @Nullable GameplayTagContainer sourceTags,
+            @Nullable GameplayTagContainer targetTags,
+            @Nullable GameplayTagContainer optionalRelevantTags) {
         return tagRequirementsRefusal(spec.def().settings(), sourceTags, targetTags, optionalRelevantTags) == null;
     }
 
@@ -2967,11 +3190,14 @@ public class AbilitySystemComponent extends ESComponent
      * The same, asked of the instance that answers for the grant ({@code source}) when there is one — a Java ability may
      * have its own answer — and of the built-in when there is none.
      */
-    private boolean satisfiesTagRequirements(AbilitySpec spec, @Nullable AbilityActivation source,
-                                             @Nullable GameplayTagContainer sourceTags,
-                                             @Nullable GameplayTagContainer targetTags,
-                                             @Nullable GameplayTagContainer optionalRelevantTags) {
-        return source != null ? source.doesAbilitySatisfyTagRequirements(sourceTags, targetTags, optionalRelevantTags)
+    private boolean satisfiesTagRequirements(
+            AbilitySpec spec,
+            @Nullable AbilityActivation source,
+            @Nullable GameplayTagContainer sourceTags,
+            @Nullable GameplayTagContainer targetTags,
+            @Nullable GameplayTagContainer optionalRelevantTags) {
+        return source != null
+                ? source.doesAbilitySatisfyTagRequirements(sourceTags, targetTags, optionalRelevantTags)
                 : doesAbilitySatisfyTagRequirements(spec, sourceTags, targetTags, optionalRelevantTags);
     }
 
@@ -2980,9 +3206,11 @@ public class AbilitySystemComponent extends ESComponent
      * {@code relevant} is given everything — or null when nothing stops it.
      */
     @Nullable
-    private String tagRequirementsRefusal(AbilitySettings settings, @Nullable GameplayTagContainer sourceTags,
-                                          @Nullable GameplayTagContainer targetTags,
-                                          @Nullable GameplayTagContainer relevant) {
+    private String tagRequirementsRefusal(
+            AbilitySettings settings,
+            @Nullable GameplayTagContainer sourceTags,
+            @Nullable GameplayTagContainer targetTags,
+            @Nullable GameplayTagContainer relevant) {
         TagCheck check = new TagCheck(relevant);
         GameplayTagContainer owned = ownedTags();
         // blocked first, "so OptionalRelevantTags will contain blocked tags first" (GameplayAbility.cpp:406-416): its
@@ -2991,20 +3219,26 @@ public class AbilitySystemComponent extends ESComponent
         check.blocked(settings.assetTags(), effectBlockedAbilityTags.explicitTags(), "blocked by an effect");
         check.blocked(owned, settings.activationRequirements().ignore(), "tag requirements not met");
         if (sourceTags != null) {
-            check.blocked(sourceTags, settings.sourceRequirements().ignore(),
+            check.blocked(
+                    sourceTags,
+                    settings.sourceRequirements().ignore(),
                     "the event's instigator does not meet its source tags");
         }
         if (targetTags != null) {
-            check.blocked(targetTags, settings.targetRequirements().ignore(),
+            check.blocked(
+                    targetTags,
+                    settings.targetRequirements().ignore(),
                     "the event's target does not meet its target tags");
         }
         // then what is required (:419-427)
         check.missing(owned, settings.activationRequirements(), "tag requirements not met");
         if (sourceTags != null) {
-            check.missing(sourceTags, settings.sourceRequirements(), "the event's instigator does not meet its source tags");
+            check.missing(
+                    sourceTags, settings.sourceRequirements(), "the event's instigator does not meet its source tags");
         }
         if (targetTags != null) {
-            check.missing(targetTags, settings.targetRequirements(), "the event's target does not meet its target tags");
+            check.missing(
+                    targetTags, settings.targetRequirements(), "the event's target does not meet its target tags");
         }
         // and, only when nothing has failed, whether its tags are blocked another way — which a custom Are Ability Tags
         // Blocked is the only way to make true, so it can say no tag but the generic one (:429-439)
@@ -3022,8 +3256,10 @@ public class AbilitySystemComponent extends ESComponent
     private static final class TagCheck {
         @Nullable
         private final GameplayTagContainer relevant;
+
         private boolean blocked;
         private boolean missing;
+
         @Nullable
         private String reason;
 
@@ -3055,7 +3291,8 @@ public class AbilitySystemComponent extends ESComponent
         void missing(GameplayTagContainer tags, GameplayTagRequirements requirements, String why) {
             GameplayTagContainer required = requirements.require();
             boolean lacking = !required.isEmpty() && !tags.hasAll(required);
-            boolean unmatched = !requirements.query().isEmpty() && !requirements.query().matches(tags);
+            boolean unmatched =
+                    !requirements.query().isEmpty() && !requirements.query().matches(tags);
             if (!lacking && !unmatched) {
                 return;
             }
@@ -3111,8 +3348,9 @@ public class AbilitySystemComponent extends ESComponent
      */
     @ScriptCallable(pure = true)
     public boolean areAbilityTagsBlocked(@Nullable GameplayTagContainer tags) {
-        return tags != null && (tags.hasAny(abilityBlockedTags.explicitTags())
-                || tags.hasAny(effectBlockedAbilityTags.explicitTags()));
+        return tags != null
+                && (tags.hasAny(abilityBlockedTags.explicitTags())
+                        || tags.hasAny(effectBlockedAbilityTags.explicitTags()));
     }
 
     /**
@@ -3161,8 +3399,12 @@ public class AbilitySystemComponent extends ESComponent
      * @param sentUnder on a client, the key its request already went to the server under, which it is predicted under
      *                  without sending it again; null to make one and send it, as any start does
      */
-    private boolean internalTryActivate(int handle, PredictionKey key, @Nullable GameplayEventData event, Asked asked,
-                                        @Nullable PredictionKey sentUnder) {
+    private boolean internalTryActivate(
+            int handle,
+            PredictionKey key,
+            @Nullable GameplayEventData event,
+            Asked asked,
+            @Nullable PredictionKey sentUnder) {
         // "InternalTryActivateAbilityFailureTags.Reset()" — first, so a refusal before anything is asked reads empty
         failureTags.clear();
         AbilitySpec spec = ability(handle);
@@ -3180,32 +3422,37 @@ public class AbilitySystemComponent extends ESComponent
         boolean local = isLocallyControlled();
         AbilityNetSettings net = spec.def().settings().net();
         NetExecutionPolicy policy = net.executionPolicy();
-        if (!local && (policy == NetExecutionPolicy.LOCAL_ONLY
-                || (policy == NetExecutionPolicy.LOCAL_PREDICTED && !key.isValidKey()))) {
+        if (!local
+                && (policy == NetExecutionPolicy.LOCAL_ONLY
+                        || (policy == NetExecutionPolicy.LOCAL_PREDICTED && !key.isValidKey()))) {
             // "If we have a valid prediction key, the ability was started on the local client so it's okay"
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-not-local-" + spec.def().id(),
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "ability-not-local-" + spec.def().id(),
                     "'{}' is {} and cannot be started on a copy nobody here is steering — its "
                             + "player's client starts it (use Try Activate Ability, which sends it there)",
-                    spec.def().id(), policy);
+                    spec.def().id(),
+                    policy);
             failedOnTheNetwork(spec);
             return false;
         }
-        if (!isAuthority() && (policy == NetExecutionPolicy.SERVER_ONLY
-                || policy == NetExecutionPolicy.SERVER_INITIATED)) {
+        if (!isAuthority()
+                && (policy == NetExecutionPolicy.SERVER_ONLY || policy == NetExecutionPolicy.SERVER_INITIATED)) {
             failedOnTheNetwork(spec);
             return false;
         }
         if (spec.isPendingRemove()) {
-            return false;   // on its way out (Unreal's TryActivateAbility refuses PendingRemove, :1615-1618)
+            return false; // on its way out (Unreal's TryActivateAbility refuses PendingRemove, :1615-1618)
         }
         boolean perActor = net.instancedPerActor();
-        // Unreal's AbilitySource (AbilitySystemComponent_Abilities.cpp:1796-1798) answers whether to respond to an event
+        // Unreal's AbilitySource (AbilitySystemComponent_Abilities.cpp:1796-1798) answers whether to respond to an
+        // event
         // and whether it may start. A Per Execution run's own instance is built after the gates, as Unreal's
         // CreateNewInstanceOfAbility is (:1915-1919, :1947-1956) — a refused press builds nothing
         AbilityActivation source;
         try {
             madeAsGiven(spec);
-            // ⚠️ and asked again after: what its giving does may have taken the grant away or let the body go — Unreal's
+            // ⚠️ and asked again after: what its giving does may have taken the grant away or let the body go —
+            // Unreal's
             // ability-list lock keeps a ClearAbility made inside a start from landing (:1723-1724, :495-524), and its
             // OnGiveAbility never runs inside one
             if (ability(handle) != spec || spec.isPendingRemove() || !isKept()) {
@@ -3248,8 +3495,10 @@ public class AbilitySystemComponent extends ESComponent
             return false;
         }
         if (perActor && source.isStarting()) {
-            // ⚠️ Not started again on top of the run it is being set up for (a tag it puts on triggering it). The grant is
-            // not counted active yet (`ActiveCount++` comes last, GameplayAbility.cpp:1012), so Unreal's check below lets
+            // ⚠️ Not started again on top of the run it is being set up for (a tag it puts on triggering it). The grant
+            // is
+            // not counted active yet (`ActiveCount++` comes last, GameplayAbility.cpp:1012), so Unreal's check below
+            // lets
             // it through and runs the instance a second time over itself; refused here, retrigger or not
             return false;
         }
@@ -3261,7 +3510,8 @@ public class AbilitySystemComponent extends ESComponent
                 return false;
             }
             source.end(false, true);
-            // ⚠️ and not a grant the end took away — Remove After Activation goes as its last run ends — nor on a body its
+            // ⚠️ and not a grant the end took away — Remove After Activation goes as its last run ends — nor on a body
+            // its
             // On End let go of (an object above switched off, its branch taken out): asked now, it would send for a run
             // the body's own switch-off then gives up on without a word
             if (spec.isActive() || ability(handle) != spec || spec.isPendingRemove() || !isKept()) {
@@ -3281,43 +3531,59 @@ public class AbilitySystemComponent extends ESComponent
             return false;
         }
         if (policy == NetExecutionPolicy.LOCAL_ONLY || isAuthority()) {
-            boolean serverKey = isAuthority() && (!key.isValidKey()
-                    || policy == NetExecutionPolicy.SERVER_INITIATED || policy == NetExecutionPolicy.SERVER_ONLY);
+            boolean serverKey = isAuthority()
+                    && (!key.isValidKey()
+                            || policy == NetExecutionPolicy.SERVER_INITIATED
+                            || policy == NetExecutionPolicy.SERVER_ONLY);
             PredictionKey activationKey = serverKey ? PredictionKey.createNewServerInitiatedKey(true) : key;
-            activation.setActivated(isAuthority() ? AbilityActivation.ActivationMode.AUTHORITY
-                    : AbilityActivation.ActivationMode.NON_AUTHORITY, activationKey, false);
+            activation.setActivated(
+                    isAuthority()
+                            ? AbilityActivation.ActivationMode.AUTHORITY
+                            : AbilityActivation.ActivationMode.NON_AUTHORITY,
+                    activationKey,
+                    false);
             try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, activationKey)) {
                 if (!local && policy != NetExecutionPolicy.SERVER_ONLY) {
-                    rpc(CLIENT_ACTIVATE_SUCCEED, handle, activationKey.current(), activationKey.isServerInitiated(),
+                    rpc(
+                            CLIENT_ACTIVATE_SUCCEED,
+                            handle,
+                            activationKey.current(),
+                            activationKey.isServerInitiated(),
                             GameplayEventWire.writeOptional(event, level()));
                     // "This will get copied into the instanced abilities"
-                    activation.setActivated(activation.mode(), activationKey, net.serverRespectsRemoteAbilityCancellation());
+                    activation.setActivated(
+                            activation.mode(), activationKey, net.serverRespectsRemoteAbilityCancellation());
                 }
                 callActivateAbility(spec, activation, event);
             }
-            markAbilitySpecDirty(spec);   // :1983
-            abilityLastActivatedTime = gameTick() / 20f;   // :1984-1988
+            markAbilitySpecDirty(spec); // :1983
+            abilityLastActivatedTime = gameTick() / 20f; // :1984-1988
             startedAfterAll(handle);
             return true;
         }
         // a client predicting a LocalPredicted ability — under the key its press was already sent with, when it waited
         // for a window and the server holds that request (waitForWindow): sent once, not again
-        try (ScopedPredictionWindow ignored = sentUnder != null ? ScopedPredictionWindow.reinstall(this, sentUnder)
+        try (ScopedPredictionWindow ignored = sentUnder != null
+                ? ScopedPredictionWindow.reinstall(this, sentUnder)
                 : ScopedPredictionWindow.client(this, true)) {
             PredictionKey predicted = scopedPredictionKey;
             activation.setPredicting(predicted);
             // "This must be called immediately after GeneratePredictionKey to prevent problems with
             // recursively activating abilities"
             if (sentUnder == null) {
-                rpc(SERVER_TRY_ACTIVATE, handle, spec.isInputPressed(), predicted.current(),
+                rpc(
+                        SERVER_TRY_ACTIVATE,
+                        handle,
+                        spec.isInputPressed(),
+                        predicted.current(),
                         GameplayEventWire.writeOptional(event, level()));
             }
             // "When this prediction key is caught up, we better know if the ability was confirmed or rejected"
-            PredictionKeyDelegates.newCaughtUpDelegate(predicted.current(),
-                    () -> onClientActivateAbilityCaughtUp(handle, predicted.current()));
+            PredictionKeyDelegates.newCaughtUpDelegate(
+                    predicted.current(), () -> onClientActivateAbilityCaughtUp(handle, predicted.current()));
             callActivateAbility(spec, activation, event);
         }
-        abilityLastActivatedTime = gameTick() / 20f;   // :1984-1988, after either branch
+        abilityLastActivatedTime = gameTick() / 20f; // :1984-1988, after either branch
         startedAfterAll(handle);
         return true;
     }
@@ -3433,7 +3699,10 @@ public class AbilitySystemComponent extends ESComponent
     private boolean outsideInterruptWindows(AbilitySpec spec, float slack) {
         GameplayTagContainer cancels = spec.def().settings().cancelAbilitiesWithTag();
         AbilityActivation running = animatingAbility;
-        if (cancels.isEmpty() || running == null || !running.isActive() || !running.canBeCanceled()
+        if (cancels.isEmpty()
+                || running == null
+                || !running.isActive()
+                || !running.canBeCanceled()
                 || !running.spec().def().settings().assetTags().hasAny(cancels)) {
             return false;
         }
@@ -3462,8 +3731,10 @@ public class AbilitySystemComponent extends ESComponent
      * server's. None for one the client waits on: it starts it as its own play reaches the window, and so does the server.
      */
     private float interruptWindowSlack() {
-        boolean clientsLead = gateAsked == Asked.CLIENT_STARTED || (gateAsked != Asked.CLIENT_WAITS
-                && scopedPredictionKey.isValidKey() && !scopedPredictionKey.isServerInitiated());
+        boolean clientsLead = gateAsked == Asked.CLIENT_STARTED
+                || (gateAsked != Asked.CLIENT_WAITS
+                        && scopedPredictionKey.isValidKey()
+                        && !scopedPredictionKey.isServerInitiated());
         return isAuthority() && clientsLead ? Math.max(0f, AbilitySystemSettings.interruptWindowSlackSeconds) : 0f;
     }
 
@@ -3487,8 +3758,12 @@ public class AbilitySystemComponent extends ESComponent
      * A client that started it already ({@link Asked#CLIENT_STARTED}) is not waited for: it runs it, and what it sends
      * about the run would find nothing here — refused, as Unreal's server refuses it.
      */
-    private void waitForWindow(AbilitySpec spec, @Nullable GameplayEventData event, Asked asked,
-                               NetExecutionPolicy policy, boolean local) {
+    private void waitForWindow(
+            AbilitySpec spec,
+            @Nullable GameplayEventData event,
+            Asked asked,
+            NetExecutionPolicy policy,
+            boolean local) {
         if (asked == Asked.CLIENT_WAITS) {
             heldForClient = true;
             return;
@@ -3500,10 +3775,15 @@ public class AbilitySystemComponent extends ESComponent
         if (!isAuthority() && local && policy == NetExecutionPolicy.LOCAL_PREDICTED) {
             try (ScopedPredictionWindow ignored = ScopedPredictionWindow.client(this, true)) {
                 sent = scopedPredictionKey;
-                rpc(SERVER_WAIT_TO_ACTIVATE, spec.handle(), sent.current(), GameplayEventWire.writeOptional(event, level()));
+                rpc(
+                        SERVER_WAIT_TO_ACTIVATE,
+                        spec.handle(),
+                        sent.current(),
+                        GameplayEventWire.writeOptional(event, level()));
             }
         }
-        waitInstead(new BufferedStart(spec.handle(), event, spec.def().settings().bufferSeconds(), sent));
+        waitInstead(
+                new BufferedStart(spec.handle(), event, spec.def().settings().bufferSeconds(), sent));
     }
 
     /**
@@ -3526,7 +3806,9 @@ public class AbilitySystemComponent extends ESComponent
      * player takes back the press they regret. Not while a run is being set up or let go of, nor from inside a retry.
      */
     public void letWaitingStartsIn() {
-        if ((buffered != null || !heldRequests.isEmpty()) && runsChanging == 0 && !retryingBuffered
+        if ((buffered != null || !heldRequests.isEmpty())
+                && runsChanging == 0
+                && !retryingBuffered
                 && !answeringHeldRequests) {
             tickBufferedStart(0f);
         }
@@ -3610,7 +3892,11 @@ public class AbilitySystemComponent extends ESComponent
         boolean started;
         retryingBuffered = true;
         try {
-            started = internalTryActivate(waiting.handle(), PredictionKey.NONE, waiting.event(), Asked.HERE,
+            started = internalTryActivate(
+                    waiting.handle(),
+                    PredictionKey.NONE,
+                    waiting.event(),
+                    Asked.HERE,
                     waiting.key().isValidKey() ? waiting.key() : null);
         } catch (Exception | LinkageError e) {
             // its body threw as it started: begun, and given up on (AbilityActivation.abandon)
@@ -3650,7 +3936,8 @@ public class AbilitySystemComponent extends ESComponent
         if (!answerClientRequest(handle, key, event, waits ? Asked.CLIENT_WAITS : Asked.CLIENT_STARTED)) {
             return;
         }
-        HeldRequest held = new HeldRequest(handle, key, event, spec.def().settings().bufferSeconds());
+        HeldRequest held =
+                new HeldRequest(handle, key, event, spec.def().settings().bufferSeconds());
         if (heldRequests.size() >= MAX_HELD_CLIENT_REQUESTS) {
             refuseHeldRequest(held);
             return;
@@ -3721,7 +4008,7 @@ public class AbilitySystemComponent extends ESComponent
             for (HeldRequest request : List.copyOf(heldRequests)) {
                 int at = heldRequests.indexOf(request);
                 if (at < 0) {
-                    continue;   // let go meanwhile, by what one started before it did
+                    continue; // let go meanwhile, by what one started before it did
                 }
                 AbilitySpec spec = ability(request.handle());
                 if (spec != null && request.left() >= 0f && outsideInterruptWindows(spec, 0f)) {
@@ -3796,7 +4083,9 @@ public class AbilitySystemComponent extends ESComponent
     /** The grant of the start waiting for a window here, or else of the first client request held, or -1. */
     public int bufferedStartHandle() {
         BufferedStart waiting = buffered;
-        return waiting != null ? waiting.handle() : heldRequests.isEmpty() ? -1 : heldRequests.get(0).handle();
+        return waiting != null
+                ? waiting.handle()
+                : heldRequests.isEmpty() ? -1 : heldRequests.get(0).handle();
     }
 
     /**
@@ -3857,7 +4146,8 @@ public class AbilitySystemComponent extends ESComponent
      * Starts the run — Unreal's {@code CallActivateAbility}: {@code PreActivate} (whether it may be cancelled,
      * the owned tags, who hears of starts, the block and cancel sets, the count) and then the body.
      */
-    private void callActivateAbility(AbilitySpec spec, AbilityActivation activation, @Nullable GameplayEventData event) {
+    private void callActivateAbility(
+            AbilitySpec spec, AbilityActivation activation, @Nullable GameplayEventData event) {
         int handle = spec.handle();
         activation.beginRun(event);
         AbilitySettings settings = spec.def().settings();
@@ -3870,7 +4160,8 @@ public class AbilitySystemComponent extends ESComponent
         spec.beginActivation();
         // ⚠️ The finally is load-bearing: what is applied here must not stay applied when the body throws, or the tag
         // stays for good and the grant can never be pressed again. The body's own exception still propagates to whoever
-        // asked for the start (Thrown.first for by-tag and by-input); a start nobody asked for by a call is said where it
+        // asked for the start (Thrown.first for by-tag and by-input); a start nobody asked for by a call is said where
+        // it
         // was made (triggeredThrew, remoteStartThrew, handlePendingActivations).
         boolean begun = false;
         // set up until its own start is over (doc 57: what waits for a window is not tried meanwhile — changeTags): a
@@ -3948,8 +4239,8 @@ public class AbilitySystemComponent extends ESComponent
      * @param event the event starting it, or null for an activation by name, which skips those two sets
      */
     public boolean canActivateAbility(int handle, @Nullable GameplayEventData event) {
-        return canActivateAbility(handle, event == null ? null : event.instigatorTags(),
-                event == null ? null : event.targetTags(), null);
+        return canActivateAbility(
+                handle, event == null ? null : event.instigatorTags(), event == null ? null : event.targetTags(), null);
     }
 
     /**
@@ -3976,9 +4267,11 @@ public class AbilitySystemComponent extends ESComponent
      * @param optionalRelevantTags given what said no and why: the failure tags of {@link AbilitySystemSettings} that are
      *                             set, and the tags that did it — Unreal's {@code OptionalRelevantTags}
      */
-    public boolean canActivateAbility(int handle, @Nullable GameplayTagContainer sourceTags,
-                                      @Nullable GameplayTagContainer targetTags,
-                                      @Nullable GameplayTagContainer optionalRelevantTags) {
+    public boolean canActivateAbility(
+            int handle,
+            @Nullable GameplayTagContainer sourceTags,
+            @Nullable GameplayTagContainer targetTags,
+            @Nullable GameplayTagContainer optionalRelevantTags) {
         AbilitySpec spec = ability(handle);
         return spec != null && refusal(spec, keptSource(spec), sourceTags, targetTags, optionalRelevantTags) == null;
     }
@@ -4006,11 +4299,18 @@ public class AbilitySystemComponent extends ESComponent
             return "not granted";
         }
         try {
-            return refusal(spec, keptSource(spec), event == null ? null : event.instigatorTags(),
-                    event == null ? null : event.targetTags(), null);
+            return refusal(
+                    spec,
+                    keptSource(spec),
+                    event == null ? null : event.instigatorTags(),
+                    event == null ? null : event.targetTags(),
+                    null);
         } catch (Exception | LinkageError e) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-gate-threw-" + threwAt(spec.def().id(), e), e,
-                    "whether '{}' may start could not be asked — what it asks threw", spec.def().id());
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "ability-gate-threw-" + threwAt(spec.def().id(), e),
+                    e,
+                    "whether '{}' may start could not be asked — what it asks threw",
+                    spec.def().id());
             return "what it asks threw";
         }
     }
@@ -4023,8 +4323,12 @@ public class AbilitySystemComponent extends ESComponent
      *               — then what is built in answers for it
      */
     @Nullable
-    private String refusal(AbilitySpec spec, @Nullable AbilityActivation source, @Nullable GameplayTagContainer sourceTags,
-                           @Nullable GameplayTagContainer targetTags, @Nullable GameplayTagContainer relevant) {
+    private String refusal(
+            AbilitySpec spec,
+            @Nullable AbilityActivation source,
+            @Nullable GameplayTagContainer sourceTags,
+            @Nullable GameplayTagContainer targetTags,
+            @Nullable GameplayTagContainer relevant) {
         // ⚠️ Not on a body switched off or gone, or being let go of (isKept): what it was running ends as it is
         // (onDisable), and a run begun on it would hold its tags and blocks with nothing left to end it. Ours, not
         // Unreal's, whose component switch does not touch abilities: switching off here is where a body is let go of
@@ -4046,15 +4350,17 @@ public class AbilitySystemComponent extends ESComponent
         }
         // neither asked while the cheats say so (GameplayAbility.cpp:508, 518)
         if (!AbilitySystemCheats.ignoreCooldowns) {
-            boolean offCooldown = source != null ? source.checkCooldown(relevant)
-                    : checkCooldownTags(cooldownTagsOf(cooldownGameplayEffectOf(spec)), cooldownGameplayEffectOf(spec),
-                    relevant);
+            boolean offCooldown = source != null
+                    ? source.checkCooldown(relevant)
+                    : checkCooldownTags(
+                            cooldownTagsOf(cooldownGameplayEffectOf(spec)), cooldownGameplayEffectOf(spec), relevant);
             if (!offCooldown) {
                 return "on cooldown";
             }
         }
         if (!AbilitySystemCheats.ignoreCosts) {
-            boolean affordable = source != null ? source.checkCost(relevant)
+            boolean affordable = source != null
+                    ? source.checkCost(relevant)
                     : checkCostEffects(spec, costGameplayEffectOf(spec), relevant);
             if (!affordable) {
                 return "cannot afford the cost";
@@ -4071,7 +4377,8 @@ public class AbilitySystemComponent extends ESComponent
             return "its input is blocked";
         }
         // ours (doc 57): what it would cancel says when it may be — its montage's interruptible windows; a block by
-        // another name, so it comes with the blocks, before the ability's own answer. Not asked of a start the server let
+        // another name, so it comes with the blocks, before the ability's own answer. Not asked of a start the server
+        // let
         // in, which this client follows (clientActivateSucceeded)
         if (gateAsked != Asked.LET_IN && outsideInterruptWindows(spec, interruptWindowSlack())) {
             addFailTag(relevant, AbilitySystemSettings.activateFailInterruptWindowTag);
@@ -4143,7 +4450,8 @@ public class AbilitySystemComponent extends ESComponent
             return;
         }
         if (newInhibit && userAbilityActivationInhibited) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-inhibited-twice-" + side(),
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "ability-inhibited-twice-" + side(),
                     "the user's ability activation was inhibited while it already was; it is not counted, so the first "
                             + "lift lets every start through again");
         }
@@ -4180,9 +4488,11 @@ public class AbilitySystemComponent extends ESComponent
     private EffectDef resolveCost(String ref) {
         EffectDef cost = resolveEffect(ref);
         if (cost == null) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-cost-missing-" + ref,
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "ability-cost-missing-" + ref,
                     "[es] an ability's cost names '%s', which is not an effect in the library — "
-                            + "it is treated as free", ref);
+                            + "it is treated as free",
+                    ref);
         }
         return cost;
     }
@@ -4228,16 +4538,20 @@ public class AbilitySystemComponent extends ESComponent
      *
      * @param cooldownEffect the effect they came from, for that warning
      */
-    public boolean checkCooldownTags(@Nullable GameplayTagContainer cooldownTags, @Nullable EffectDef cooldownEffect,
-                                     @Nullable GameplayTagContainer optionalRelevantTags) {
+    public boolean checkCooldownTags(
+            @Nullable GameplayTagContainer cooldownTags,
+            @Nullable EffectDef cooldownEffect,
+            @Nullable GameplayTagContainer optionalRelevantTags) {
         if (cooldownTags == null) {
             return true;
         }
         if (cooldownTags.isEmpty()) {
             if (cooldownEffect != null) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-cooldown-no-tags-" + cooldownEffect.id(),
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                        "ability-cooldown-no-tags-" + cooldownEffect.id(),
                         "the cooldown effect '{}' grants no tags, so nothing is ever cooling down by it — an effect is "
-                                + "a cooldown by the tags its Grant Tags To Target component grants", cooldownEffect.id());
+                                + "a cooldown by the tags its Grant Tags To Target component grants",
+                        cooldownEffect.id());
             }
             return true;
         }
@@ -4257,8 +4571,8 @@ public class AbilitySystemComponent extends ESComponent
      * {@code cost} and the grant's Additional Costs, at its level; a body that cannot gives
      * {@link AbilitySystemSettings#activateFailCostTag} alone, as Unreal's names no attribute.
      */
-    public boolean checkCostEffects(AbilitySpec spec, @Nullable EffectDef cost,
-                                    @Nullable GameplayTagContainer optionalRelevantTags) {
+    public boolean checkCostEffects(
+            AbilitySpec spec, @Nullable EffectDef cost, @Nullable GameplayTagContainer optionalRelevantTags) {
         // from the ability's own context, as Unreal's CheckCost asks (:1123) — a bare spec all the same: no tags of the
         // ability, no set-by-caller numbers, no Edit Spec Values (GameplayEffect.cpp:5497-5527)
         EffectContext context = abilityEffectContext(spec);
@@ -4314,7 +4628,8 @@ public class AbilitySystemComponent extends ESComponent
      */
     public boolean commitAbility(AbilityActivation run) {
         AbilitySpec spec = run.spec();
-        if (ability(spec.handle()) != spec || (!AbilitySystemCheats.ignoreCooldowns && !run.checkCooldown(null))
+        if (ability(spec.handle()) != spec
+                || (!AbilitySystemCheats.ignoreCooldowns && !run.checkCooldown(null))
                 || (!AbilitySystemCheats.ignoreCosts && !run.checkCost(null))) {
             return false;
         }
@@ -4425,7 +4740,9 @@ public class AbilitySystemComponent extends ESComponent
         }
         AbilityActivation instance = instanceFor(spec);
         EffectDef cooldown = instance == null ? cooldownGameplayEffectOf(spec) : null;
-        return instance != null ? instance.checkCooldown(null) : checkCooldownTags(cooldownTagsOf(cooldown), cooldown, null);
+        return instance != null
+                ? instance.checkCooldown(null)
+                : checkCooldownTags(cooldownTagsOf(cooldown), cooldown, null);
     }
 
     /**
@@ -4476,8 +4793,8 @@ public class AbilitySystemComponent extends ESComponent
             return EffectTime.NONE;
         }
         AbilityActivation instance = instanceFor(spec);
-        return cooldownTimeRemaining(instance != null ? instance.getCooldownTags()
-                : cooldownTagsOf(cooldownGameplayEffectOf(spec)));
+        return cooldownTimeRemaining(
+                instance != null ? instance.getCooldownTags() : cooldownTagsOf(cooldownGameplayEffectOf(spec)));
     }
 
     /** The same, by the cooldown tags — {@link EffectTime#NONE} for none. */
@@ -4517,8 +4834,10 @@ public class AbilitySystemComponent extends ESComponent
 
     // ---- who hears what abilities do on this body (doc 33 §35.28 G) ----
     //
-    // Unreal's native multicast delegates on the component (AbilitySystemComponent.h:541-557), none of which a Blueprint
-    // can bind — a graph hears two through Wait Ability Activate and Wait For New Ability Commit. Each told by tellEach.
+    // Unreal's native multicast delegates on the component (AbilitySystemComponent.h:541-557), none of which a
+    // Blueprint
+    // can bind — a graph hears two through Wait Ability Activate and Wait For New Ability Commit. Each told by
+    // tellEach.
 
     private final List<Consumer<AbilityActivation>> activatedListeners = new ArrayList<>(0);
     private final List<Consumer<AbilityActivation>> committedListeners = new ArrayList<>(0);
@@ -4538,9 +4857,11 @@ public class AbilitySystemComponent extends ESComponent
      *                             {@link AbilityActivation#onGameplayAbilityEndedWithData} has the real answer
      * @param wasCancelled         whether it was cancelled rather than ended
      */
-    public record AbilityEndedData(AbilityActivation abilityThatEnded, int abilitySpecHandle,
-                                   boolean replicateEndAbility, boolean wasCancelled) {
-    }
+    public record AbilityEndedData(
+            AbilityActivation abilityThatEnded,
+            int abilitySpecHandle,
+            boolean replicateEndAbility,
+            boolean wasCancelled) {}
 
     /**
      * An activation that was refused — what Unreal's {@code AbilityFailedCallbacks} hand over: the ability and why.
@@ -4551,9 +4872,8 @@ public class AbilitySystemComponent extends ESComponent
      * @param failureReason the failure tags of {@link AbilitySystemSettings} that are set, and the tags that refused it —
      *                      empty when none of those is set, or when the event it was asked about was turned down
      */
-    public record AbilityFailed(AbilitySpec spec, @Nullable AbilityActivation ability,
-                                GameplayTagContainer failureReason) {
-    }
+    public record AbilityFailed(
+            AbilitySpec spec, @Nullable AbilityActivation ability, GameplayTagContainer failureReason) {}
 
     /** Told that a run may now be cancelled, or may not — see {@link #onAbilityCanBeCanceledChanged}. */
     @FunctionalInterface
@@ -4627,13 +4947,17 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     private void notifyAbilityCommit(AbilityActivation ability) {
-        tellEach("the commit of '" + ability.spec().def().id() + "'", committedListeners,
+        tellEach(
+                "the commit of '" + ability.spec().def().id() + "'",
+                committedListeners,
                 listener -> listener.accept(ability));
     }
 
     /** Unreal's {@code NotifyAbilityActivated}. */
     void notifyAbilityActivated(AbilityActivation ability) {
-        tellEach("the start of '" + ability.spec().def().id() + "'", activatedListeners,
+        tellEach(
+                "the start of '" + ability.spec().def().id() + "'",
+                activatedListeners,
                 listener -> listener.accept(ability));
     }
 
@@ -4641,9 +4965,10 @@ public class AbilitySystemComponent extends ESComponent
      * Unreal's {@code NotifyAbilityFailed} ({@code AbilitySystemComponent_Abilities.cpp:2559-2562}): every listener told
      * the grant, the instance that answered for it and why.
      */
-    public void notifyAbilityFailed(AbilitySpec spec, @Nullable AbilityActivation ability,
-                                    GameplayTagContainer failureReason) {
-        AbilityFailed failed = new AbilityFailed(spec, ability, failureReason.copy().immutable());
+    public void notifyAbilityFailed(
+            AbilitySpec spec, @Nullable AbilityActivation ability, GameplayTagContainer failureReason) {
+        AbilityFailed failed =
+                new AbilityFailed(spec, ability, failureReason.copy().immutable());
         tellEach("the refusal of '" + spec.def().id() + "'", failedListeners, listener -> listener.accept(failed));
     }
 
@@ -4672,8 +4997,10 @@ public class AbilitySystemComponent extends ESComponent
     /** Unreal's {@code HandleChangeAbilityCanBeCanceled}, as {@link #onAbilityCanBeCanceledChanged} hears it. */
     void handleChangeAbilityCanBeCanceled(AbilityActivation ability, boolean canBeCanceled) {
         GameplayTagContainer tags = ability.spec().def().settings().assetTags();
-        tellEach("'" + ability.spec().def().id() + "' becoming " + (canBeCanceled ? "cancellable" : "uncancellable"),
-                canBeCanceledListeners, listener -> listener.changed(tags, ability, canBeCanceled));
+        tellEach(
+                "'" + ability.spec().def().id() + "' becoming " + (canBeCanceled ? "cancellable" : "uncancellable"),
+                canBeCanceledListeners,
+                listener -> listener.changed(tags, ability, canBeCanceled));
     }
 
     /**
@@ -4733,8 +5060,10 @@ public class AbilitySystemComponent extends ESComponent
      * @param ignore a run spared — Unreal's {@code Ignore}
      * @return how many runs were cancelled
      */
-    public int cancelAbilities(@Nullable GameplayTagContainer withTags, @Nullable GameplayTagContainer withoutTags,
-                               @Nullable AbilityActivation ignore) {
+    public int cancelAbilities(
+            @Nullable GameplayTagContainer withTags,
+            @Nullable GameplayTagContainer withoutTags,
+            @Nullable AbilityActivation ignore) {
         int cancelled = 0;
         for (AbilitySpec spec : List.copyOf(abilities)) {
             if (!spec.isActive()) {
@@ -5133,9 +5462,11 @@ public class AbilitySystemComponent extends ESComponent
      * exactly like a working ability whose effect did not apply.
      */
     private static void warnNothingToRun(AbilitySpec spec) {
-        com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-no-entry-" + spec.def().id(),
+        com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                "ability-no-entry-" + spec.def().id(),
                 "the ability '{}' has no Activate Ability entry in its graph, so there is "
-                        + "nothing to run — open the asset and add one", spec.def().id());
+                        + "nothing to run — open the asset and add one",
+                spec.def().id());
     }
 
     /**
@@ -5146,8 +5477,8 @@ public class AbilitySystemComponent extends ESComponent
      */
     @Nullable
     private AbilityActivation abilitySource(AbilitySpec spec) {
-        Map<Integer, AbilityActivation> kept = spec.def().settings().net().instancedPerActor()
-                ? primaryInstances : defaultInstances;
+        Map<Integer, AbilityActivation> kept =
+                spec.def().settings().net().instancedPerActor() ? primaryInstances : defaultInstances;
         AbilityActivation instance = kept.get(spec.handle());
         if (instance == null) {
             instance = AbilityActivation.of(this, spec);
@@ -5180,13 +5511,11 @@ public class AbilitySystemComponent extends ESComponent
      * @param montage   the montage; null on a copy told of it, which resolves it when asked
      * @param ref       the montage as the library names it — what the server's records and a client's requests name it by
      */
-    private record LocalAnimMontage(@Nullable AnimationBlueprintComponent blueprint, @Nullable Montage montage,
-                                    String ref) {
-    }
+    private record LocalAnimMontage(
+            @Nullable AnimationBlueprintComponent blueprint, @Nullable Montage montage, String ref) {}
 
     /** What the current-montage calls act on: the current montage and the player it plays on. */
-    private record Current(MontagePlayer player, Montage montage, String ref) {
-    }
+    private record Current(MontagePlayer player, Montage montage, String ref) {}
 
     @Nullable
     private LocalAnimMontage localAnimMontage;
@@ -5213,10 +5542,23 @@ public class AbilitySystemComponent extends ESComponent
      * @param startTimeSeconds where to start, in seconds
      * @return the montage's length, or -1 when nothing played — Unreal's {@code Duration}
      */
-    public float playMontage(@Nullable AbilityActivation animatingAbility, String montage, float playRate,
-                             @Nullable String startSectionName, float startTimeSeconds) {
-        MontagePlays.Played played = playMontage(animatingAbility, MontagePlays.blueprintOf(owner()), montage, playRate,
-                startSectionName, startTimeSeconds, true, 0, RootMotionMix.DEFAULT, "Play Montage");
+    public float playMontage(
+            @Nullable AbilityActivation animatingAbility,
+            String montage,
+            float playRate,
+            @Nullable String startSectionName,
+            float startTimeSeconds) {
+        MontagePlays.Played played = playMontage(
+                animatingAbility,
+                MontagePlays.blueprintOf(owner()),
+                montage,
+                playRate,
+                startSectionName,
+                startTimeSeconds,
+                true,
+                0,
+                RootMotionMix.DEFAULT,
+                "Play Montage");
         return played.played() ? played.length() : -1f;
     }
 
@@ -5230,14 +5572,32 @@ public class AbilitySystemComponent extends ESComponent
      * @param what          the caller's name, for what is said
      * @return the play — the player and the instance to listen to
      */
-    public MontagePlays.Played playMontage(@Nullable AbilityActivation animatingAbility,
-                                           @Nullable AnimationBlueprintComponent blueprint, @Nullable String montage,
-                                           float playRate, @Nullable String startSectionName, float startTimeSeconds,
-                                           boolean stopAllMontages, int predictionKey, RootMotionMix mix, String what) {
+    public MontagePlays.Played playMontage(
+            @Nullable AbilityActivation animatingAbility,
+            @Nullable AnimationBlueprintComponent blueprint,
+            @Nullable String montage,
+            float playRate,
+            @Nullable String startSectionName,
+            float startTimeSeconds,
+            boolean stopAllMontages,
+            int predictionKey,
+            RootMotionMix mix,
+            String what) {
         ESObject object = owner();
-        MontagePlays.Played played = MontagePlays.play(object == null ? null : object.tree(), animatingAbility,
-                !isAuthority() && isLocallyControlled(), object == null ? "?" : object.name(), blueprint, montage,
-                playRate, startTimeSeconds, startSectionName, stopAllMontages, predictionKey, mix, what);
+        MontagePlays.Played played = MontagePlays.play(
+                object == null ? null : object.tree(),
+                animatingAbility,
+                !isAuthority() && isLocallyControlled(),
+                object == null ? "?" : object.name(),
+                blueprint,
+                montage,
+                playRate,
+                startTimeSeconds,
+                startSectionName,
+                stopAllMontages,
+                predictionKey,
+                mix,
+                what);
         MontagePlayer player = played.player();
         MontageInstance instance = player == null || !played.played() ? null : player.instance(played.instanceId());
         if (instance == null || blueprint == null) {
@@ -5252,7 +5612,7 @@ public class AbilitySystemComponent extends ESComponent
         if (animatingAbility != null) {
             animatingAbility.setCurrentMontage(instance.assetRef(), instance);
         }
-        markStateDirty();   // what a watcher is told is current (writeCurrentMontage)
+        markStateDirty(); // what a watcher is told is current (writeCurrentMontage)
         return played;
     }
 
@@ -5268,11 +5628,16 @@ public class AbilitySystemComponent extends ESComponent
      *         played ({@code :3762-3769})
      */
     @Nullable
-    public String playSlotAnimationAsDynamicMontage(@Nullable AbilityActivation animatingAbility, @Nullable String animAsset,
-                                                    @Nullable String slotName, float blendInTime, float blendOutTime,
-                                                    float playRate, float startTimeSeconds) {
-        return playSlotAnimationAsDynamicMontageWithFractionalLoops(animatingAbility, animAsset, slotName, blendInTime,
-                blendOutTime, playRate, startTimeSeconds, 1f);
+    public String playSlotAnimationAsDynamicMontage(
+            @Nullable AbilityActivation animatingAbility,
+            @Nullable String animAsset,
+            @Nullable String slotName,
+            float blendInTime,
+            float blendOutTime,
+            float playRate,
+            float startTimeSeconds) {
+        return playSlotAnimationAsDynamicMontageWithFractionalLoops(
+                animatingAbility, animAsset, slotName, blendInTime, blendOutTime, playRate, startTimeSeconds, 1f);
     }
 
     /**
@@ -5280,14 +5645,18 @@ public class AbilitySystemComponent extends ESComponent
      * {@code PlaySlotAnimationAsDynamicMontage_WithFractionalLoops} ({@code :3762-3770}).
      */
     @Nullable
-    public String playSlotAnimationAsDynamicMontageWithFractionalLoops(@Nullable AbilityActivation animatingAbility,
-                                                                       @Nullable String animAsset,
-                                                                       @Nullable String slotName, float blendInTime,
-                                                                       float blendOutTime, float playRate,
-                                                                       float startTimeSeconds, float playCount) {
+    public String playSlotAnimationAsDynamicMontageWithFractionalLoops(
+            @Nullable AbilityActivation animatingAbility,
+            @Nullable String animAsset,
+            @Nullable String slotName,
+            float blendInTime,
+            float blendOutTime,
+            float playRate,
+            float startTimeSeconds,
+            float playCount) {
         DynamicMontage recipe = new DynamicMontage(animAsset, slotName, blendInTime, blendOutTime, playCount);
-        MontagePlays.Played played = playDynamicMontage(animatingAbility, recipe, playRate, startTimeSeconds,
-                "Play Slot Animation As Dynamic Montage");
+        MontagePlays.Played played = playDynamicMontage(
+                animatingAbility, recipe, playRate, startTimeSeconds, "Play Slot Animation As Dynamic Montage");
         return played.played() ? recipe.ref() : null;
     }
 
@@ -5298,16 +5667,33 @@ public class AbilitySystemComponent extends ESComponent
      *
      * @param what the caller's name, for what is said
      */
-    public MontagePlays.Played playDynamicMontage(@Nullable AbilityActivation animatingAbility, DynamicMontage recipe,
-                                                  float playRate, float startTimeSeconds, String what) {
+    public MontagePlays.Played playDynamicMontage(
+            @Nullable AbilityActivation animatingAbility,
+            DynamicMontage recipe,
+            float playRate,
+            float startTimeSeconds,
+            String what) {
         String problem = recipe.problem();
         if (problem != null) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("dynamic-montage-invalid:" + what + ":" + recipe.ref(),
-                    "[es] {} makes no montage of '{}': {}", what, recipe.clip(), problem);
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "dynamic-montage-invalid:" + what + ":" + recipe.ref(),
+                    "[es] {} makes no montage of '{}': {}",
+                    what,
+                    recipe.clip(),
+                    problem);
             return MontagePlays.Played.NONE;
         }
-        return playMontage(animatingAbility, MontagePlays.blueprintOf(owner()), recipe.ref(), playRate, null,
-                startTimeSeconds, true, 0, RootMotionMix.DEFAULT, what);
+        return playMontage(
+                animatingAbility,
+                MontagePlays.blueprintOf(owner()),
+                recipe.ref(),
+                playRate,
+                null,
+                startTimeSeconds,
+                true,
+                0,
+                RootMotionMix.DEFAULT,
+                what);
     }
 
     /**
@@ -5403,7 +5789,7 @@ public class AbilitySystemComponent extends ESComponent
         float position = current.player().position(current.montage());
         if (!rpc(SERVER_CURRENT_MONTAGE_SET_NEXT_SECTION_NAME, current.ref(), position, from, to, key.current())
                 && key.isValidKey()) {
-            PredictionKeyDelegates.reject(key.current());   // nobody will answer it: let the link go back to the records
+            PredictionKeyDelegates.reject(key.current()); // nobody will answer it: let the link go back to the records
         }
     }
 
@@ -5413,7 +5799,9 @@ public class AbilitySystemComponent extends ESComponent
      */
     public String currentMontageGetNextSectionName() {
         MontageInstance active = activeCurrentMontage();
-        return active == null ? "" : active.montage().sectionName(active.nextSectionIndex(active.currentSectionIndex()));
+        return active == null
+                ? ""
+                : active.montage().sectionName(active.nextSectionIndex(active.currentSectionIndex()));
     }
 
     /**
@@ -5525,8 +5913,12 @@ public class AbilitySystemComponent extends ESComponent
      *
      * <p>⚠️ The client's position is kept inside the montage — Unreal moves to it as it is ({@code AnimMontage.h:558}).
      */
-    public void serverCurrentMontageSetNextSectionName(String clientAnimation, float clientPosition, String sectionName,
-                                                       String nextSectionName, PredictionKey predictionKey) {
+    public void serverCurrentMontageSetNextSectionName(
+            String clientAnimation,
+            float clientPosition,
+            String sectionName,
+            String nextSectionName,
+            PredictionKey predictionKey) {
         catchUpCombos();
         startIfHeld(predictionKey);
         try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, predictionKey)) {
@@ -5620,7 +6012,8 @@ public class AbilitySystemComponent extends ESComponent
         AnimationBlueprintComponent blueprint = local.blueprint();
         if (blueprint == null && object != null) {
             Montage playing = montage;
-            blueprint = object.getComponentInChildren(AnimationBlueprintComponent.class,
+            blueprint = object.getComponentInChildren(
+                    AnimationBlueprintComponent.class,
                     candidate -> candidate.montages().activeInstance(playing) != null);
             if (blueprint == null) {
                 blueprint = MontagePlays.blueprintOf(object);
@@ -5650,7 +6043,8 @@ public class AbilitySystemComponent extends ESComponent
      */
     private void readCurrentMontage(ESStateIn in) {
         String ref = in.utf();
-        if (isLocallyControlled() || ref.isEmpty()
+        if (isLocallyControlled()
+                || ref.isEmpty()
                 || (localAnimMontage != null && localAnimMontage.ref().equals(ref))) {
             return;
         }
@@ -5685,8 +6079,7 @@ public class AbilitySystemComponent extends ESComponent
      * @param blockedSpec what was turned away
      * @param immunity    the effect on this body that did it
      */
-    public record ImmunityBlocked(EffectSpec blockedSpec, ActiveEffect immunity) {
-    }
+    public record ImmunityBlocked(EffectSpec blockedSpec, ActiveEffect immunity) {}
 
     private final transient MulticastDelegate<EffectApplied> appliedToSelf = new MulticastDelegate<>();
     private final transient MulticastDelegate<EffectApplied> appliedToTarget = new MulticastDelegate<>();
@@ -5796,8 +6189,8 @@ public class AbilitySystemComponent extends ESComponent
         @Override
         public void added(ActiveEffect effect) {
             if (!addedToSelf.isEmpty()) {
-                addedToSelf.broadcast(new EffectApplied(AbilitySystemComponent.this, effect.spec().copy(),
-                        effect.handle()));
+                addedToSelf.broadcast(new EffectApplied(
+                        AbilitySystemComponent.this, effect.spec().copy(), effect.handle()));
             }
         }
 
@@ -5807,8 +6200,8 @@ public class AbilitySystemComponent extends ESComponent
             EffectSpec told = effect.spec().copy();
             periodicOnSelf.broadcast(new EffectApplied(instigator, told, effect.handle()));
             if (instigator != null) {
-                instigator.periodicOnTarget.broadcast(new EffectApplied(AbilitySystemComponent.this, told,
-                        effect.handle()));
+                instigator.periodicOnTarget.broadcast(
+                        new EffectApplied(AbilitySystemComponent.this, told, effect.handle()));
             }
         }
 
@@ -5864,18 +6257,18 @@ public class AbilitySystemComponent extends ESComponent
     private int cuePredictionKey;
 
     /** A cue this client played in a prediction, which the server's copy of the same will not play again. */
-    private record PredictedCue(String effect, int key, GameplayCueEvent event, long tick) {
-    }
+    private record PredictedCue(String effect, int key, GameplayCueEvent event, long tick) {}
 
     private final transient List<PredictedCue> predictedCues = new ArrayList<>(0);
     /** How long a predicted cue waits for the server's: the round trip, with room. */
     private static final long PREDICTED_CUE_TICKS = 100L;
 
     /** Each of the effect's cues, once — Unreal's loop over {@code Spec.Def->GameplayCues}. */
-    private void playCue(EffectDef def, int level, EffectContext context, GameplayCueEvent event,
-                         Map<String, Float> modified) {
+    private void playCue(
+            EffectDef def, int level, EffectContext context, GameplayCueEvent event, Map<String, Float> modified) {
         for (EffectCue cue : def.cues()) {
-            GameplayCueManager.handle(owner(), cue.tags(), event, GameplayCueParameters.of(cue, level, context, modified));
+            GameplayCueManager.handle(
+                    owner(), cue.tags(), event, GameplayCueParameters.of(cue, level, context, modified));
         }
     }
 
@@ -5922,8 +6315,7 @@ public class AbilitySystemComponent extends ESComponent
      * id of the authority's; its wire form written once as it goes on, as Unreal sends an item once
      * ({@link #sourceWire}).
      */
-    private record HeldCue(int id, GameplayTag tag, PredictionKey key, GameplayCueParameters parameters, byte[] wire) {
-    }
+    private record HeldCue(int id, GameplayTag tag, PredictionKey key, GameplayCueParameters parameters, byte[] wire) {}
 
     private HeldCue heldCue(GameplayTag tag, PredictionKey key, GameplayCueParameters parameters) {
         return new HeldCue(nextCueId++, tag, key, parameters, nbtBytes(parameters.write(wireLevel())));
@@ -5935,6 +6327,7 @@ public class AbilitySystemComponent extends ESComponent
         final GameplayCueParameters parameters;
         /** The owner's copy ignores the minimal list's: it plays its own, from the effects it is sent. */
         final boolean ignored;
+
         boolean predictivelyRemoved;
 
         CopiedCue(GameplayTag tag, GameplayCueParameters parameters, boolean ignored) {
@@ -5952,6 +6345,7 @@ public class AbilitySystemComponent extends ESComponent
      * it is sent, so it ignores these.
      */
     private final List<HeldCue> minimalCues = new ArrayList<>(0);
+
     private int nextCueId = 1;
     private final Map<Integer, CopiedCue> copiedHeldCues = new HashMap<>();
     private final Map<Integer, CopiedCue> copiedMinimalCues = new HashMap<>();
@@ -5984,8 +6378,12 @@ public class AbilitySystemComponent extends ESComponent
      * it as a prediction, taken back when its key resolves.
      */
     public void addGameplayCue(@Nullable GameplayTag gameplayCueTag, @Nullable EffectContext effectContext) {
-        addGameplayCue(gameplayCueTag, GameplayCueParameters.of(effectContext == null || effectContext == EffectContext.NONE
-                ? scriptEffectContext(null) : effectContext));
+        addGameplayCue(
+                gameplayCueTag,
+                GameplayCueParameters.of(
+                        effectContext == null || effectContext == EffectContext.NONE
+                                ? scriptEffectContext(null)
+                                : effectContext));
     }
 
     /** {@link #addGameplayCue(GameplayTag, EffectContext)} with the parameters given. */
@@ -6000,15 +6398,18 @@ public class AbilitySystemComponent extends ESComponent
             addLocalCueTag(gameplayCueTag);
             markStateDirty();
             // a server key under Mixed is dropped, as Unreal's is (:1585-1590) — it would trip the owner's absorption
-            PredictionKey key = replicationMode == EffectReplicationMode.MIXED && scopedPredictionKey.isServerInitiated()
-                    ? PredictionKey.NONE : scopedPredictionKey;
+            PredictionKey key =
+                    replicationMode == EffectReplicationMode.MIXED && scopedPredictionKey.isServerInitiated()
+                            ? PredictionKey.NONE
+                            : scopedPredictionKey;
             sendTagCue(gameplayCueTag, GameplayCueEvent.ON_ACTIVE, told, key, false);
             if (!wasHeld && GameplayCueManager.playsOn(owner())) {
                 playCue(gameplayCueTag, GameplayCueEvent.WHILE_ACTIVE, told);
             }
         } else if (scopedPredictionKey.isLocalClientKey()) {
             // Unreal's PredictiveAdd (GameplayCueInterface.cpp:433-442) and OnPredictiveGameplayCueCatchup
-            // (AbilitySystemComponent.cpp:2003-2013): held until the key resolves, Removed then if nothing else holds it
+            // (AbilitySystemComponent.cpp:2003-2013): held until the key resolves, Removed then if nothing else holds
+            // it
             addLocalCueTag(gameplayCueTag);
             PredictionKeyDelegates.newRejectOrCaughtUpDelegate(scopedPredictionKey.current(), () -> {
                 removeLocalCueTag(gameplayCueTag);
@@ -6115,7 +6516,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     private void minimalCue(EffectSpec spec, GameplayCueEvent event, Map<String, Float> modified) {
         if (event != GameplayCueEvent.ON_ACTIVE && event != GameplayCueEvent.REMOVED) {
-            return;   // While Active comes with the list; an execution is sent anyway
+            return; // While Active comes with the list; an execution is sent anyway
         }
         for (EffectCue cue : spec.def().cues()) {
             GameplayCueParameters told = GameplayCueParameters.of(cue, spec.level(), spec.context(), modified);
@@ -6126,7 +6527,8 @@ public class AbilitySystemComponent extends ESComponent
                     sendTagCue(tag, GameplayCueEvent.ON_ACTIVE, told, PredictionKey.NONE, true);
                 } else {
                     // ⚠️ One entry for the one effect coming off. Unreal's takes off every entry of the tag
-                    // (RemoveGameplayCue_MinimalReplication → RemoveCue), so of two effects playing one cue the first to
+                    // (RemoveGameplayCue_MinimalReplication → RemoveCue), so of two effects playing one cue the first
+                    // to
                     // come off takes it off everybody but the owner
                     removeHeld(minimalCues, tag, false, false);
                 }
@@ -6140,15 +6542,25 @@ public class AbilitySystemComponent extends ESComponent
      *
      * @param minimal one of the minimal list's, which the owner's copy under Mixed skips
      */
-    private void sendTagCue(GameplayTag tag, GameplayCueEvent event, GameplayCueParameters parameters,
-                            PredictionKey key, boolean minimal) {
+    private void sendTagCue(
+            GameplayTag tag,
+            GameplayCueEvent event,
+            GameplayCueParameters parameters,
+            PredictionKey key,
+            boolean minimal) {
         if (GameplayCueManager.playsOn(owner())) {
             playCue(tag, event, parameters);
             return;
         }
         Entity host = hostEntity();
-        rpc(MULTICAST_TAG_CUE, tag.name(), event.ordinal(), parameters.write(host == null ? null : host.level()),
-                key.current(), key.isServerInitiated(), minimal);
+        rpc(
+                MULTICAST_TAG_CUE,
+                tag.name(),
+                event.ordinal(),
+                parameters.write(host == null ? null : host.level()),
+                key.current(),
+                key.isServerInitiated(),
+                minimal);
     }
 
     private void multicastTagCue(String tagName, int event, CompoundTag payload, PredictionKey key, boolean minimal) {
@@ -6264,24 +6676,31 @@ public class AbilitySystemComponent extends ESComponent
         modified.forEach(did::putFloat);
         payload.put("modified", did);
         PredictionKey key = cueApplyingKey;
-        rpc(MULTICAST_GAMEPLAY_CUE, spec.def().id(), spec.level(), event.ordinal(), payload, key.current(),
+        rpc(
+                MULTICAST_GAMEPLAY_CUE,
+                spec.def().id(),
+                spec.level(),
+                event.ordinal(),
+                payload,
+                key.current(),
                 key.isServerInitiated());
     }
 
     private void multicastGameplayCue(String effect, int level, int event, CompoundTag payload, PredictionKey key) {
         if (isAuthority() || event < 0 || event >= GameplayCueEvent.values().length) {
-            return;   // the server runs its own multicast too, and plays nothing
+            return; // the server runs its own multicast too, and plays nothing
         }
         GameplayCueEvent what = GameplayCueEvent.values()[event];
         if (key.current() != 0 && !key.isServerInitiated() && takePredictedCue(effect, key.current(), what)) {
-            return;   // played already, as it was predicted — Unreal's IsLocalClientKey check
+            return; // played already, as it was predicted — Unreal's IsLocalClientKey check
         }
         EffectDef def = resolveEffect(effect);
         if (def == null) {
             return;
         }
         net.minecraft.world.level.Level world = level();
-        EffectContext context = world == null ? EffectContext.NONE
+        EffectContext context = world == null
+                ? EffectContext.NONE
                 : GameplayEventWire.readContext(payload.getCompound("context"), world);
         CompoundTag did = payload.getCompound("modified");
         Map<String, Float> modified = new HashMap<>();
@@ -6336,7 +6755,8 @@ public class AbilitySystemComponent extends ESComponent
         }
         tickTasks(deltaSeconds);
         tickBufferedStart(deltaSeconds);
-        // ⚠️ retried here because there is no event for "the body is in a world now": a component built before its entity
+        // ⚠️ retried here because there is no event for "the body is in a world now": a component built before its
+        // entity
         // exists (every prefab assembled in code) has nothing to bridge to at onLoaded
         if (!attributeBridgeInstalled) {
             attributeBridgeInstalled = VanillaAttributeBridge.install(this);
@@ -6366,7 +6786,8 @@ public class AbilitySystemComponent extends ESComponent
         if (!isAuthority()) {
             // ⚠️ Not under a key the server has already answered: nothing would ever take the prediction back
             return key.isValidForMorePrediction() && !isAcknowledged(key.current())
-                    ? predictEffect(spec, sourceId, key.current()) : -1;
+                    ? predictEffect(spec, sourceId, key.current())
+                    : -1;
         }
         PredictionKey outerKey = cueApplyingKey;
         cueApplyingKey = key == null ? PredictionKey.NONE : key;
@@ -6396,7 +6817,8 @@ public class AbilitySystemComponent extends ESComponent
         return effects.applyPredicted(spec, sourceId, new ActiveEffects.PredictionSink() {
             @Override
             public void added(ActiveEffect effect) {
-                // "Make sure we remove predicted effects when they are caught up or rejected" (GameplayEffect.cpp:4519-4533)
+                // "Make sure we remove predicted effects when they are caught up or rejected"
+                // (GameplayEffect.cpp:4519-4533)
                 PredictionKeyDelegates.newRejectOrCaughtUpDelegate(key, () -> effects.remove(effect.handle()));
             }
 
@@ -6456,7 +6878,8 @@ public class AbilitySystemComponent extends ESComponent
      * clients that are not sent the list are told it is held.
      */
     private TagReplicationState effectGrantedTagState() {
-        return replicationMode == EffectReplicationMode.FULL ? TagReplicationState.NONE
+        return replicationMode == EffectReplicationMode.FULL
+                ? TagReplicationState.NONE
                 : TagReplicationState.SIMULATED_TAG_ONLY;
     }
 
@@ -6484,7 +6907,7 @@ public class AbilitySystemComponent extends ESComponent
             acrossLayers(moved, () -> {
                 for (ActiveEffect effect : effects.list()) {
                     if (effect.isMirror() || effect.isInhibited()) {
-                        continue;   // a dormant effect holds none of its tags
+                        continue; // a dormant effect holds none of its tags
                     }
                     for (var granted : EffectComponents.of(effect.def(), EffectComponents.GrantTagsToTarget.class)) {
                         for (GameplayTag tag : granted.tags()) {
@@ -6507,7 +6930,8 @@ public class AbilitySystemComponent extends ESComponent
 
     /** Unreal's {@code ShouldReplicateActivationOwnedTags} ({@code GameplayAbility.cpp:990}). */
     private static TagReplicationState activationOwnedTagState() {
-        return AbilitySystemSettings.replicateActivationOwnedTags ? TagReplicationState.COUNT_TO_OWNER
+        return AbilitySystemSettings.replicateActivationOwnedTags
+                ? TagReplicationState.COUNT_TO_OWNER
                 : TagReplicationState.NONE;
     }
 
@@ -6562,16 +6986,24 @@ public class AbilitySystemComponent extends ESComponent
     public int grantAbilityFromEffect(String abilityRef, int level, int inputId, ActiveEffect source) {
         AbilityDef def = abilityRef == null || abilityRef.isEmpty() ? null : resolveAbility(abilityRef);
         if (def == null) {
-            ESRpc.warnOnce("effect-grants-missing:" + source.def().id() + ":" + abilityRef,
-                    "the effect '{}' grants '{}', which is not an ability", source.def().id(), abilityRef);
+            ESRpc.warnOnce(
+                    "effect-grants-missing:" + source.def().id() + ":" + abilityRef,
+                    "the effect '{}' grants '{}', which is not an ability",
+                    source.def().id(),
+                    abilityRef);
             return 0;
         }
         // from what the effect came from, with the numbers its spec was given — Unreal's GrantAbilities
         // (AbilitiesGameplayEffectComponent.cpp:93-96): its context's source object and its tag set-by-callers, not its
         // named ones
-        return grant(AbilitySpec.Grant.of(def).withLevel(level).withInputId(inputId)
-                .withSourceObject(source.spec().context().sourceObject())
-                .withSetByCallerTagMagnitudes(source.spec().callerMagnitudes().byTag()), source.handle());
+        return grant(
+                AbilitySpec.Grant.of(def)
+                        .withLevel(level)
+                        .withInputId(inputId)
+                        .withSourceObject(source.spec().context().sourceObject())
+                        .withSetByCallerTagMagnitudes(
+                                source.spec().callerMagnitudes().byTag()),
+                source.handle());
     }
 
     @Override
@@ -6579,7 +7011,8 @@ public class AbilitySystemComponent extends ESComponent
         List<Integer> handles = new ArrayList<>(1);
         String wanted = AbilityDef.idOf(abilityRef);
         for (AbilitySpec spec : abilities) {
-            if (spec.gameplayEffectHandle() == source.handle() && spec.def().id().equals(wanted)) {
+            if (spec.gameplayEffectHandle() == source.handle()
+                    && spec.def().id().equals(wanted)) {
                 handles.add(spec.handle());
             }
         }
@@ -6725,10 +7158,12 @@ public class AbilitySystemComponent extends ESComponent
             mirrorVanillaHealth(living);
             if (before > 0f && living.isDeadOrDying() && !living.level().isClientSide()) {
                 // the last of its health taken by a plain write is still a death (doc 52 §4.18.7), as Lyra's health set
-                // calls one however Health reached 0 — Minecraft's setHealth(0) alone dies without dying: no death event,
+                // calls one however Health reached 0 — Minecraft's setHealth(0) alone dies without dying: no death
+                // event,
                 // no loot, the body gone a second later. From the effect writing it, when one is.
                 ActiveEffects.ModCallback writing = effects.currentModCallback(AttributeSets.HEALTH);
-                DamageSource source = writing == null ? living.damageSources().generic()
+                DamageSource source = writing == null
+                        ? living.damageSources().generic()
                         : EsDamage.effectSource(living, writing.spec(), null);
                 recordDamageTaken(source, before - value);
                 living.die(source);
@@ -6825,18 +7260,28 @@ public class AbilitySystemComponent extends ESComponent
      * @return what it is worth after; {@code raw} unchanged when there is no usable effect
      */
     public float incomingDamage(@Nullable Entity attacker, float raw) {
-        return runIncoming(incomingDamageEffect.ref(), BuiltInEffects.incomingDamage(), AttributeSets.DAMAGE,
+        return runIncoming(
+                incomingDamageEffect.ref(),
+                BuiltInEffects.incomingDamage(),
+                AttributeSets.DAMAGE,
                 com.lowdragmc.entitystudio.core.effects.DamageExecution.DAMAGE_CALLER,
-                attacker, raw, true);
+                attacker,
+                raw,
+                true);
     }
 
     /**
      * What an incoming heal is worth — {@link #incomingDamage}'s twin.
      */
     public float incomingHealing(float raw) {
-        return runIncoming(incomingHealingEffect.ref(), BuiltInEffects.incomingHealing(), AttributeSets.HEALING,
+        return runIncoming(
+                incomingHealingEffect.ref(),
+                BuiltInEffects.incomingHealing(),
+                AttributeSets.HEALING,
                 com.lowdragmc.entitystudio.core.effects.IncomingHealingExecution.HEALING_CALLER,
-                null, raw, false);
+                null,
+                raw,
+                false);
     }
 
     /**
@@ -6845,26 +7290,37 @@ public class AbilitySystemComponent extends ESComponent
      * @param damage whether the sink's damage or its healing is the answer — the other is subtracted, so an
      *               incoming-damage effect that also heals nets out
      */
-    private float runIncoming(String ref, EffectDef builtIn, String meta, GameplayTag caller,
-                              @Nullable Entity attacker, float raw, boolean damage) {
+    private float runIncoming(
+            String ref,
+            EffectDef builtIn,
+            String meta,
+            GameplayTag caller,
+            @Nullable Entity attacker,
+            float raw,
+            boolean damage) {
         EffectDef def = ref.isBlank() ? builtIn : resolveEffect(ref);
         if (def == null) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("incoming-effect-" + ref,
-                    "[es] no effect asset called '%s' — this body's incoming %s is Minecraft's", ref, meta);
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "incoming-effect-" + ref,
+                    "[es] no effect asset called '%s' — this body's incoming %s is Minecraft's",
+                    ref,
+                    meta);
             return raw;
         }
         if (!BuiltInEffects.produces(def, meta)) {
             // said once and the number left alone, rather than silently becoming zero: an effect with no such output is
             // almost always a mistake
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("incoming-effect-mute-" + def.id(),
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "incoming-effect-mute-" + def.id(),
                     "[es] '%s' is this body's incoming effect but writes no %s — "
-                            + "leaving the number as Minecraft worked it out", def.id(), meta);
+                            + "leaving the number as Minecraft worked it out",
+                    def.id(),
+                    meta);
             return raw;
         }
         AbilitySystemComponent from = AbilitySystems.of(attacker);
-        EffectSpec spec = new EffectSpec(def, 1,
-                EffectContext.from(attacker, attacker),
-                from == null ? null : from.attributes())
+        EffectSpec spec = new EffectSpec(
+                        def, 1, EffectContext.from(attacker, attacker), from == null ? null : from.attributes())
                 // ⚠️ this body's library: an incoming hit's effect is configured on the victim (incomingDamageEffect)
                 .fromLibrary(this::resolveEffect, this::calculation)
                 .captureSourceTags(from == null ? null : from.ownedTags())
@@ -6900,6 +7356,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     @Nullable
     private DamageSource lastDamageSource;
+
     private float lastDamageTaken;
 
     /**
@@ -6935,13 +7392,24 @@ public class AbilitySystemComponent extends ESComponent
      */
     private GameplayEventData deathEvent(DamageSource source, GameplayTagContainer targetTags) {
         Entity killer = source.getEntity();
-        EffectSpec spec = source instanceof com.lowdragmc.entitystudio.runtime.combat.EsDamageSource ours ? ours.spec() : null;
+        EffectSpec spec =
+                source instanceof com.lowdragmc.entitystudio.runtime.combat.EsDamageSource ours ? ours.spec() : null;
         AbilitySystemComponent killers = AbilitySystems.of(killer);
-        GameplayTagContainer killerTags = spec != null ? spec.capturedSourceTags()
+        GameplayTagContainer killerTags = spec != null
+                ? spec.capturedSourceTags()
                 : killers != null ? killers.ownedTags() : GameplayTagContainer.EMPTY;
         float blow = source == lastDamageSource ? lastDamageTaken : 0f;
-        return new GameplayEventData(EsGameplayTags.EVENT_DEATH, killer, hostEntity(), blow, killerTags, targetTags,
-                spec == null ? EffectContext.NONE : spec.context(), TargetDataHandle.EMPTY, null, null);
+        return new GameplayEventData(
+                EsGameplayTags.EVENT_DEATH,
+                killer,
+                hostEntity(),
+                blow,
+                killerTags,
+                targetTags,
+                spec == null ? EffectContext.NONE : spec.context(),
+                TargetDataHandle.EMPTY,
+                null,
+                null);
     }
 
     /** A hit Minecraft has finished with: what it took, kept for the death it may turn out to be. */
@@ -7015,8 +7483,12 @@ public class AbilitySystemComponent extends ESComponent
      * application, the stacking policies asked once ({@link EffectSpec#withStacks}).
      */
     public boolean applyEffectToSelf(EffectDef effect, int level, int stacks) {
-        return effect != null && applyEffect(makeOutgoingSpec(effect, level, EffectContext.NONE)
-                .withStacks(stacks), 0) >= 0;
+        return effect != null
+                && applyEffect(
+                                makeOutgoingSpec(effect, level, EffectContext.NONE)
+                                        .withStacks(stacks),
+                                0)
+                        >= 0;
     }
 
     /**
@@ -7052,10 +7524,11 @@ public class AbilitySystemComponent extends ESComponent
      *         and left nothing behind, -1 when it did not apply
      */
     @ScriptCallable(category = "es_effects")
-    public int applyGameplayEffectToSelf(ScriptContext context,
-                                         @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
-                                         @ScriptPin(defaultValue = "1") int level,
-                                         @ScriptPin(defaultValue = "1") int stacks) {
+    public int applyGameplayEffectToSelf(
+            ScriptContext context,
+            @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
+            @ScriptPin(defaultValue = "1") int level,
+            @ScriptPin(defaultValue = "1") int stacks) {
         return applyFromScript(context, gameplayEffectClass, this, level, stacks, "Apply Gameplay Effect To Self");
     }
 
@@ -7074,13 +7547,17 @@ public class AbilitySystemComponent extends ESComponent
      * @return the active effect's handle — see Apply Gameplay Effect To Self
      */
     @ScriptCallable(category = "es_effects")
-    public int applyGameplayEffectToTarget(ScriptContext context,
-                                           @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
-                                           @Nullable Entity targetEntity, @ScriptPin(defaultValue = "1") int level,
-                                           @ScriptPin(defaultValue = "1") int stacks) {
+    public int applyGameplayEffectToTarget(
+            ScriptContext context,
+            @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
+            @Nullable Entity targetEntity,
+            @ScriptPin(defaultValue = "1") int level,
+            @ScriptPin(defaultValue = "1") int stacks) {
         AbilitySystemComponent receiver = receiverOf(context, targetEntity, "Apply Gameplay Effect To Target");
-        return receiver == null ? -1
-                : applyFromScript(context, gameplayEffectClass, receiver, level, stacks, "Apply Gameplay Effect To Target");
+        return receiver == null
+                ? -1
+                : applyFromScript(
+                        context, gameplayEffectClass, receiver, level, stacks, "Apply Gameplay Effect To Target");
     }
 
     /**
@@ -7101,22 +7578,26 @@ public class AbilitySystemComponent extends ESComponent
      * @return how many bodies took it
      */
     @ScriptCallable(category = "es_effects")
-    public int applyGameplayEffectToTargets(ScriptContext context,
-                                            @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
-                                            List<Entity> targets, @ScriptPin(defaultValue = "1") int level,
-                                            @ScriptPin(defaultValue = "1") int stacks) {
+    public int applyGameplayEffectToTargets(
+            ScriptContext context,
+            @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
+            List<Entity> targets,
+            @ScriptPin(defaultValue = "1") int level,
+            @ScriptPin(defaultValue = "1") int stacks) {
         if (targets.isEmpty() || gameplayEffectClass == null || gameplayEffectClass.isEmpty()) {
             return 0;
         }
         // through THIS body's library: the reference was typed into a graph on this prefab, so the asset is its
         EffectDef effect = GameplayAssets.get(ESAssetKinds.EFFECT, this, gameplayEffectClass);
         if (effect == null) {
-            ESRpc.warnOnce("apply-to-targets-missing:" + gameplayEffectClass,
-                    "Apply Gameplay Effect To Targets found no effect at '{}'", gameplayEffectClass);
+            ESRpc.warnOnce(
+                    "apply-to-targets-missing:" + gameplayEffectClass,
+                    "Apply Gameplay Effect To Targets found no effect at '{}'",
+                    gameplayEffectClass);
             return 0;
         }
-        return applyEffectToTargets(TargetDataHandle.fromActors(targets, false), effect, level, stacks,
-                scriptEffectContext(context), null);
+        return applyEffectToTargets(
+                TargetDataHandle.fromActors(targets, false), effect, level, stacks, scriptEffectContext(context), null);
     }
 
     /**
@@ -7130,17 +7611,19 @@ public class AbilitySystemComponent extends ESComponent
      */
     @Nullable
     @ScriptCallable(name = "makeOutgoingSpec", pure = true, category = "es_effects")
-    public EffectSpec makeOutgoingSpecFromScript(ScriptContext context,
-                                                 @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID)
-                                                 String gameplayEffectClass,
-                                                 @ScriptPin(defaultValue = "1") int level) {
+    public EffectSpec makeOutgoingSpecFromScript(
+            ScriptContext context,
+            @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
+            @ScriptPin(defaultValue = "1") int level) {
         if (gameplayEffectClass == null || gameplayEffectClass.isEmpty()) {
             return null;
         }
         EffectDef def = GameplayAssets.get(ESAssetKinds.EFFECT, this, gameplayEffectClass);
         if (def == null) {
-            ESRpc.warnOnce("make-spec-missing:" + gameplayEffectClass,
-                    "Make Outgoing Spec names '{}', which is not an effect in the library", gameplayEffectClass);
+            ESRpc.warnOnce(
+                    "make-spec-missing:" + gameplayEffectClass,
+                    "Make Outgoing Spec names '{}', which is not an effect in the library",
+                    gameplayEffectClass);
             return null;
         }
         return makeOutgoingSpec(def, level, scriptEffectContext(context));
@@ -7155,7 +7638,9 @@ public class AbilitySystemComponent extends ESComponent
      */
     @ScriptCallable(category = "es_effects")
     public int applyGameplayEffectSpecToSelf(ScriptContext context, @Nullable EffectSpec specHandle) {
-        return specHandle == null ? -1 : applySpecFromScript(context, specHandle, this, "Apply Gameplay Effect Spec To Self");
+        return specHandle == null
+                ? -1
+                : applySpecFromScript(context, specHandle, this, "Apply Gameplay Effect Spec To Self");
     }
 
     /**
@@ -7167,11 +7652,12 @@ public class AbilitySystemComponent extends ESComponent
      * @return the active effect's handle — see Apply Gameplay Effect To Self
      */
     @ScriptCallable(category = "es_effects")
-    public int applyGameplayEffectSpecToTarget(ScriptContext context, @Nullable EffectSpec specHandle,
-                                               @Nullable Entity targetEntity) {
-        AbilitySystemComponent receiver = specHandle == null ? null
-                : receiverOf(context, targetEntity, "Apply Gameplay Effect Spec To Target");
-        return receiver == null ? -1
+    public int applyGameplayEffectSpecToTarget(
+            ScriptContext context, @Nullable EffectSpec specHandle, @Nullable Entity targetEntity) {
+        AbilitySystemComponent receiver =
+                specHandle == null ? null : receiverOf(context, targetEntity, "Apply Gameplay Effect Spec To Target");
+        return receiver == null
+                ? -1
                 : applySpecFromScript(context, specHandle, receiver, "Apply Gameplay Effect Spec To Target");
     }
 
@@ -7218,13 +7704,17 @@ public class AbilitySystemComponent extends ESComponent
         if (gameplayEffect == null || gameplayEffect.isEmpty()) {
             return;
         }
-        int instigator = instigatorAbilitySystemComponent == null ? 0
-                : instigatorAbilitySystemComponent.hostEntity() == null ? -1
-                : instigatorAbilitySystemComponent.hostEntity().getId();
+        int instigator = instigatorAbilitySystemComponent == null
+                ? 0
+                : instigatorAbilitySystemComponent.hostEntity() == null
+                        ? -1
+                        : instigatorAbilitySystemComponent.hostEntity().getId();
         String id = EffectDef.idOf(gameplayEffect);
-        removeActiveEffects(EffectQuery.matching(effect -> id.equals(effect.def().id())
-                && (instigatorAbilitySystemComponent == null
-                || effect.spec().context().instigatorId() == instigator)), stacksToRemove);
+        removeActiveEffects(
+                EffectQuery.matching(effect -> id.equals(effect.def().id())
+                        && (instigatorAbilitySystemComponent == null
+                                || effect.spec().context().instigatorId() == instigator)),
+                stacksToRemove);
     }
 
     /**
@@ -7391,8 +7881,8 @@ public class AbilitySystemComponent extends ESComponent
      * @param newValue       the number from now on
      */
     @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
-    public void updateActiveGameplayEffectSetByCallerMagnitude(int activeHandle, GameplayTag setByCallerTag,
-                                                               float newValue) {
+    public void updateActiveGameplayEffectSetByCallerMagnitude(
+            int activeHandle, GameplayTag setByCallerTag, float newValue) {
         if (setByCallerTag != null && !setByCallerTag.isNone()) {
             updateActiveGameplayEffectSetByCallerMagnitudes(activeHandle, Map.of(setByCallerTag, newValue));
         }
@@ -7492,9 +7982,15 @@ public class AbilitySystemComponent extends ESComponent
             return "";
         }
         return effect.def().id() + " [" + activeHandle + "] stacks " + effect.stacks() + ", level "
-                + effect.spec().level() + ", " + (getActiveGameplayEffectTotalDuration(activeHandle) < 0f ? "infinite"
-                : String.format(java.util.Locale.ROOT, "%.2fs of %.2fs left", effects.timeRemaining(effect),
-                getActiveGameplayEffectTotalDuration(activeHandle))) + (effect.isInhibited() ? ", inhibited" : "");
+                + effect.spec().level() + ", "
+                + (getActiveGameplayEffectTotalDuration(activeHandle) < 0f
+                        ? "infinite"
+                        : String.format(
+                                java.util.Locale.ROOT,
+                                "%.2fs of %.2fs left",
+                                effects.timeRemaining(effect),
+                                getActiveGameplayEffectTotalDuration(activeHandle)))
+                + (effect.isInhibited() ? ", inhibited" : "");
     }
 
     /**
@@ -7518,7 +8014,8 @@ public class AbilitySystemComponent extends ESComponent
      * @param sourceGameplayEffect the effect
      */
     @ScriptCallable(pure = true, category = "es_effects")
-    public int getGameplayEffectCount(@ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String sourceGameplayEffect) {
+    public int getGameplayEffectCount(
+            @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String sourceGameplayEffect) {
         return sourceGameplayEffect == null || sourceGameplayEffect.isEmpty() ? 0 : effectStacks(sourceGameplayEffect);
     }
 
@@ -7579,29 +8076,39 @@ public class AbilitySystemComponent extends ESComponent
     @Nullable
     private AbilitySystemComponent receiverOf(@Nullable ScriptContext context, @Nullable Entity named, String what) {
         if (named == null) {
-            com.lowdragmc.entitystudio.runtime.combat.Hit hit = context == null ? null
-                    : context.extra(com.lowdragmc.entitystudio.runtime.combat.Hit.class);
+            com.lowdragmc.entitystudio.runtime.combat.Hit hit =
+                    context == null ? null : context.extra(com.lowdragmc.entitystudio.runtime.combat.Hit.class);
             named = hit == null ? null : hit.target();
         }
         if (named == null) {
             // ⚠️ nobody, as Unreal's with no target (AbilitySystemComponent.cpp:611-615) — not this body: a target
             // variable that emptied when its body died must not turn the effect on the one sending it
-            ESRpc.warnOnce("apply-effect-no-target:" + what, "{} had no target, and no hit this run answers — nothing "
-                    + "was applied; Apply Gameplay Effect To Self is the one for this body", what);
+            ESRpc.warnOnce(
+                    "apply-effect-no-target:" + what,
+                    "{} had no target, and no hit this run answers — nothing "
+                            + "was applied; Apply Gameplay Effect To Self is the one for this body",
+                    what);
             return null;
         }
         AbilitySystemComponent system = AbilitySystems.of(named);
         if (system == null) {
-            ESRpc.warnOnce("apply-effect-victim-no-asc:" + named.getType(),
+            ESRpc.warnOnce(
+                    "apply-effect-victim-no-asc:" + named.getType(),
                     "{} was aimed at a {}, which carries no Ability System component; it has no attributes to change",
-                    what, named.getType());
+                    what,
+                    named.getType());
         }
         return system;
     }
 
     /** One effect from this body onto {@code receiver} — the reference read through this body's library. */
-    private int applyFromScript(ScriptContext context, @Nullable String ref, AbilitySystemComponent receiver, int level,
-                                int stacks, String what) {
+    private int applyFromScript(
+            ScriptContext context,
+            @Nullable String ref,
+            AbilitySystemComponent receiver,
+            int level,
+            int stacks,
+            String what) {
         if (ref == null || ref.isEmpty()) {
             return -1;
         }
@@ -7609,8 +8116,8 @@ public class AbilitySystemComponent extends ESComponent
         // library at all
         EffectDef def = GameplayAssets.get(ESAssetKinds.EFFECT, this, ref);
         if (def == null) {
-            ESRpc.warnOnce("apply-effect-missing:" + ref, "{} names '{}', which is not an effect in the library",
-                    what, ref);
+            ESRpc.warnOnce(
+                    "apply-effect-missing:" + ref, "{} names '{}', which is not an effect in the library", what, ref);
             return -1;
         }
         EffectSpec spec = new EffectSpec(def, level, scriptEffectContext(context), attributes)
@@ -7621,8 +8128,8 @@ public class AbilitySystemComponent extends ESComponent
         return applySpecFromScript(context, spec, receiver, what);
     }
 
-    private int applySpecFromScript(ScriptContext context, EffectSpec spec, AbilitySystemComponent receiver,
-                                    String what) {
+    private int applySpecFromScript(
+            ScriptContext context, EffectSpec spec, AbilitySystemComponent receiver, String what) {
         PredictionKey key = applyingKey(context, receiver, what);
         if (key == null) {
             return -1;
@@ -7642,8 +8149,11 @@ public class AbilitySystemComponent extends ESComponent
         if (!receiver.isAuthority() && !key.isValidForMorePrediction()) {
             // said once, not swallowed — but not for an ability's client run, whose server run applies it
             if (!AbilityActivation.isClientRun(context)) {
-                ESRpc.warnOnce("apply-effect-client:" + what, "{} ran on a client outside a prediction window and did "
-                        + "nothing: attributes are the server's. Gate the graph on Has Authority.", what);
+                ESRpc.warnOnce(
+                        "apply-effect-client:" + what,
+                        "{} ran on a client outside a prediction window and did "
+                                + "nothing: attributes are the server's. Gate the graph on Has Authority.",
+                        what);
             }
             return null;
         }
@@ -7680,7 +8190,8 @@ public class AbilitySystemComponent extends ESComponent
      */
     public EffectContext abilityEffectContext(AbilitySpec grant) {
         Entity body = hostEntity();
-        EffectContext context = EffectContext.from(body, body).withAbility(grant.def().id(), grant.level());
+        EffectContext context =
+                EffectContext.from(body, body).withAbility(grant.def().id(), grant.level());
         Object source = grant.sourceObject();
         return source == null ? context : context.withSourceObject(source);
     }
@@ -7697,8 +8208,8 @@ public class AbilitySystemComponent extends ESComponent
             // and what its grant came from, as the ability's own MakeEffectContext says (GameplayAbility.cpp:1907-1928)
             made = running.withGrantSource(made.withAbility(running.spec().def().id(), running.level()));
         }
-        com.lowdragmc.entitystudio.runtime.combat.Hit hit = context == null ? null
-                : context.extra(com.lowdragmc.entitystudio.runtime.combat.Hit.class);
+        com.lowdragmc.entitystudio.runtime.combat.Hit hit =
+                context == null ? null : context.extra(com.lowdragmc.entitystudio.runtime.combat.Hit.class);
         return hit == null ? made : made.withHit(hit);
     }
 
@@ -7732,8 +8243,8 @@ public class AbilitySystemComponent extends ESComponent
 
     /** The same, each application worth {@code stacks} stacks — Unreal's {@code ApplyGameplayEffectToTarget}. */
     public int applyEffectToTargets(TargetDataHandle targets, EffectDef effect, int level, int stacks) {
-        return applyEffectToTargets(targets, effect, level, stacks,
-                EffectContext.from(hostEntity(), hostEntity()), null);
+        return applyEffectToTargets(
+                targets, effect, level, stacks, EffectContext.from(hostEntity(), hostEntity()), null);
     }
 
     /**
@@ -7744,15 +8255,21 @@ public class AbilitySystemComponent extends ESComponent
      * <p>⚠️ A body with no ability system still takes it (see above) but has no handle to give back, so
      * {@code handles} can be shorter than the count.
      */
-    public int applyEffectToTargets(TargetDataHandle targets, EffectDef effect, int level, int stacks,
-                                    EffectContext context, @Nullable List<Integer> handles) {
+    public int applyEffectToTargets(
+            TargetDataHandle targets,
+            EffectDef effect,
+            int level,
+            int stacks,
+            EffectContext context,
+            @Nullable List<Integer> handles) {
         if (effect == null) {
             return 0;
         }
-        return applyToTargets(targets, handles, entry -> new EffectSpec(effect, level, entry.addTo(context, false), attributes)
-                .fromLibrary(this::resolveEffect, this::calculation)
-                .captureSourceTags(ownedTags())
-                .withStacks(stacks));
+        return applyToTargets(
+                targets, handles, entry -> new EffectSpec(effect, level, entry.addTo(context, false), attributes)
+                        .fromLibrary(this::resolveEffect, this::calculation)
+                        .captureSourceTags(ownedTags())
+                        .withStacks(stacks));
     }
 
     /**
@@ -7764,15 +8281,18 @@ public class AbilitySystemComponent extends ESComponent
      * @param handles each application's handle is added to it, when given
      * @return how many bodies it was applied to
      */
-    public int applySpecToTargets(TargetDataHandle targets, @Nullable EffectSpec spec, @Nullable List<Integer> handles) {
+    public int applySpecToTargets(
+            TargetDataHandle targets, @Nullable EffectSpec spec, @Nullable List<Integer> handles) {
         if (spec == null) {
             return 0;
         }
         return applyToTargets(targets, handles, entry -> spec.copyWithContext(entry.addTo(spec.context(), false)));
     }
 
-    private int applyToTargets(@Nullable TargetDataHandle targets, @Nullable List<Integer> handles,
-                               java.util.function.Function<TargetData, EffectSpec> specFor) {
+    private int applyToTargets(
+            @Nullable TargetDataHandle targets,
+            @Nullable List<Integer> handles,
+            java.util.function.Function<TargetData, EffectSpec> specFor) {
         // Unreal's ApplyGameplayEffectSpecToTarget: the server, or a client predicting under this body's window
         PredictionKey key = targetPredictionKey();
         if (targets == null || targets.isEmpty() || !isAuthority() && !key.isValidForMorePrediction()) {
@@ -7812,6 +8332,7 @@ public class AbilitySystemComponent extends ESComponent
     static final String SERVER_TRY_ACTIVATE = "server_try_activate";
     /** Ours (doc 57): a press that waits for a window, sent as it is pressed ({@link #serverWaitToActivateAbility}). */
     static final String SERVER_WAIT_TO_ACTIVATE = "server_wait_to_activate";
+
     static final String CLIENT_TRY_ACTIVATE = "client_try_activate";
     static final String CLIENT_ACTIVATE_SUCCEED = "client_activate_succeed";
     static final String CLIENT_ACTIVATE_FAILED = "client_activate_failed";
@@ -7852,9 +8373,8 @@ public class AbilitySystemComponent extends ESComponent
      * @param partiallyActivated whether it was a confirmation ({@code ClientActivateAbilitySucceed}) rather
      *                           than a request to start it ({@code ClientTryActivateAbility})
      */
-    private record PendingActivation(int handle, PredictionKey key, @Nullable GameplayEventData event,
-                                     boolean partiallyActivated) {
-    }
+    private record PendingActivation(
+            int handle, PredictionKey key, @Nullable GameplayEventData event, boolean partiallyActivated) {}
 
     private final List<PendingActivation> pendingServerActivatedAbilities = new ArrayList<>(0);
 
@@ -7892,8 +8412,8 @@ public class AbilitySystemComponent extends ESComponent
      * Unreal's is); none otherwise, and the server's answer is the first the client sees of it.
      */
     public PredictionKey targetPredictionKey() {
-        PredictionKey key = AbilitySystemSettings.predictTargetGameplayEffects ? predictionKeyForNewAction()
-                : PredictionKey.NONE;
+        PredictionKey key =
+                AbilitySystemSettings.predictTargetGameplayEffects ? predictionKeyForNewAction() : PredictionKey.NONE;
         // the caster's key, answered already: the target's copy could never be told to take it back
         return key.isValidKey() && isAcknowledged(key.current()) ? PredictionKey.NONE : key;
     }
@@ -7957,8 +8477,8 @@ public class AbilitySystemComponent extends ESComponent
      * ({@link AbilitySystemSettings#interruptWindowSlackSeconds}); one they still refuse is refused. Its combos caught up
      * first ({@link #catchUpCombos}): the windows it asks are those of the move the client is in.
      */
-    public void serverTryActivateAbility(int handle, boolean inputPressed, PredictionKey key,
-                                         @Nullable GameplayEventData event) {
+    public void serverTryActivateAbility(
+            int handle, boolean inputPressed, PredictionKey key, @Nullable GameplayEventData event) {
         catchUpCombos();
         serverActivationRequests++;
         if (acceptsClientRequest(handle, key)) {
@@ -7993,7 +8513,8 @@ public class AbilitySystemComponent extends ESComponent
             return false;
         }
         if (spec.def().settings().net().securityPolicy().refusesClientExecution()) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-security-execution-" + spec.def().id(),
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "ability-security-execution-" + spec.def().id(),
                     "a client asked to start '{}', whose security policy lets only the server start it; refused",
                     spec.def().id());
             rpc(CLIENT_ACTIVATE_FAILED, handle, key.current());
@@ -8011,8 +8532,12 @@ public class AbilitySystemComponent extends ESComponent
     private void remoteStartThrew(int handle, String startedBy, Throwable thrown) {
         AbilitySpec spec = ability(handle);
         String named = spec == null ? "#" + handle : spec.def().id();
-        com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-remote-threw-" + threwAt(named, thrown), thrown,
-                "'{}', started by {}, threw as it started; it was gone past", named, startedBy);
+        com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                "ability-remote-threw-" + threwAt(named, thrown),
+                thrown,
+                "'{}', started by {}, threw as it started; it was gone past",
+                named,
+                startedBy);
     }
 
     /**
@@ -8088,7 +8613,7 @@ public class AbilitySystemComponent extends ESComponent
         try {
             madeAsGiven(spec);
             if (ability(handle) != spec || !isActive()) {
-                return;   // its giving let it go — see internalTryActivateAbility
+                return; // its giving let it go — see internalTryActivateAbility
             }
             activation = net.instancedPerActor() ? abilitySource(spec) : AbilityActivation.of(this, spec);
         } catch (Exception | LinkageError e) {
@@ -8107,8 +8632,8 @@ public class AbilitySystemComponent extends ESComponent
                 return;
             }
         }
-        activation.setActivated(AbilityActivation.ActivationMode.CONFIRMED,
-                key.isServerInitiated() ? key : PredictionKey.NONE, true);
+        activation.setActivated(
+                AbilityActivation.ActivationMode.CONFIRMED, key.isServerInitiated() ? key : PredictionKey.NONE, true);
         callActivateAbility(spec, activation, event);
     }
 
@@ -8187,14 +8712,19 @@ public class AbilitySystemComponent extends ESComponent
             } catch (Exception | LinkageError e) {
                 AbilitySpec spec = ability(info.handle());
                 String named = spec == null ? "#" + info.handle() : spec.def().id();
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-pending-threw-" + threwAt(named, e), e,
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                        "ability-pending-threw-" + threwAt(named, e),
+                        e,
                         "'{}', started by the server and waiting for its grant, threw as it started; the rest of what the "
-                                + "server sent is read all the same", named);
+                                + "server sent is read all the same",
+                        named);
             }
             if (!pendingServerActivatedAbilities.isEmpty()) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-pending-dropped-" + info.handle(),
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                        "ability-pending-dropped-" + info.handle(),
                         "the server started ability #{} on this client, and its grant still had not arrived "
-                                + "when the next ones did; the activation is dropped", info.handle());
+                                + "when the next ones did; the activation is dropped",
+                        info.handle());
                 pendingServerActivatedAbilities.clear();
             }
         }
@@ -8217,7 +8747,11 @@ public class AbilitySystemComponent extends ESComponent
         PredictionKey key = run.activationKey();
         if (isAuthority()) {
             if (!isLocallyControlled()) {
-                rpc(cancelled ? CLIENT_CANCEL_ABILITY : CLIENT_END_ABILITY, handle, key.current(), key.isServerInitiated());
+                rpc(
+                        cancelled ? CLIENT_CANCEL_ABILITY : CLIENT_END_ABILITY,
+                        handle,
+                        key.current(),
+                        key.isServerInitiated());
             }
         } else if (!net.securityPolicy().refusesClientTermination()) {
             if (cancelled) {
@@ -8268,7 +8802,10 @@ public class AbilitySystemComponent extends ESComponent
     private boolean isKept() {
         ESObject object = owner();
         PrefabInstance tree = object == null ? null : object.tree();
-        return tree != null && !tree.isDestroyed() && isActive() && object.isActiveInTree()
+        return tree != null
+                && !tree.isDestroyed()
+                && isActive()
+                && object.isActiveInTree()
                 && object.root() == tree.root();
     }
 
@@ -8360,14 +8897,12 @@ public class AbilitySystemComponent extends ESComponent
     static final String CLIENT_SET_REPLICATED_EVENT = "client_set_replicated_event";
 
     /** One run's cache is named by its grant and the key it was started under — Unreal's {@code FGameplayAbilitySpecHandleAndPredictionKey}. */
-    private record CacheKey(int handle, PredictionKey key) {
-    }
+    private record CacheKey(int handle, PredictionKey key) {}
 
     private final Map<CacheKey, AbilityReplicatedDataCache> abilityTargetDataMap = new HashMap<>(0);
 
     /** What {@link #callOrAddReplicatedDelegate} did: ran it at once, or registered it (and how to take it back). */
-    public record Registration(boolean calledNow, Runnable remove) {
-    }
+    public record Registration(boolean calledNow, Runnable remove) {}
 
     private AbilityReplicatedDataCache findOrAdd(int handle, PredictionKey key) {
         return abilityTargetDataMap.computeIfAbsent(new CacheKey(handle, key), k -> new AbilityReplicatedDataCache());
@@ -8417,8 +8952,8 @@ public class AbilitySystemComponent extends ESComponent
 
     /** Unreal's {@code GetReplicatedDataOfGenericReplicatedEvent}: whether the signal came, and its payload. */
     @Nullable
-    public AbilityReplicatedDataCache.ReplicatedEvent replicatedEvent(GenericReplicatedEvent type, int handle,
-                                                                       PredictionKey key) {
+    public AbilityReplicatedDataCache.ReplicatedEvent replicatedEvent(
+            GenericReplicatedEvent type, int handle, PredictionKey key) {
         AbilityReplicatedDataCache cache = replicatedData(handle, key);
         return cache == null ? null : cache.event(type);
     }
@@ -8433,8 +8968,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /** Hears the run's target data arrive — Unreal's {@code AbilityTargetDataSetDelegate}. */
-    public Runnable addTargetDataSetListener(int handle, PredictionKey key,
-                                             java.util.function.BiConsumer<TargetDataHandle, GameplayTag> listener) {
+    public Runnable addTargetDataSetListener(
+            int handle, PredictionKey key, java.util.function.BiConsumer<TargetDataHandle, GameplayTag> listener) {
         AbilityReplicatedDataCache cache = findOrAdd(handle, key);
         cache.targetSetListeners.add(listener);
         return () -> cache.targetSetListeners.remove(listener);
@@ -8448,9 +8983,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /** Hears one signal about the run — Unreal's {@code AbilityReplicatedEventDelegate}. */
-    public Runnable addReplicatedEventListener(GenericReplicatedEvent type, int handle, PredictionKey key,
-                                               Runnable listener) {
-        AbilityReplicatedDataCache.ReplicatedEvent event = findOrAdd(handle, key).event(type);
+    public Runnable addReplicatedEventListener(
+            GenericReplicatedEvent type, int handle, PredictionKey key, Runnable listener) {
+        AbilityReplicatedDataCache.ReplicatedEvent event =
+                findOrAdd(handle, key).event(type);
         event.listeners.add(listener);
         return () -> event.listeners.remove(listener);
     }
@@ -8522,15 +9058,14 @@ public class AbilitySystemComponent extends ESComponent
      * Runs {@code listener} now if the signal already came, or waits for it — Unreal's
      * {@code CallOrAddReplicatedDelegate}. What a server-side wait on a client's confirm is made of.
      */
-    public Registration callOrAddReplicatedDelegate(GenericReplicatedEvent type, int handle, PredictionKey key,
-                                                    Runnable listener) {
+    public Registration callOrAddReplicatedDelegate(
+            GenericReplicatedEvent type, int handle, PredictionKey key, Runnable listener) {
         AbilityReplicatedDataCache cache = findOrAdd(handle, key);
         if (cache.event(type).triggered) {
             try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, cache.predictionKey, false)) {
                 listener.run();
             }
-            return new Registration(true, () -> {
-            });
+            return new Registration(true, () -> {});
         }
         cache.event(type).listeners.add(listener);
         return new Registration(false, () -> cache.event(type).listeners.remove(listener));
@@ -8542,14 +9077,18 @@ public class AbilitySystemComponent extends ESComponent
      *
      * @return whether anybody was waiting
      */
-    public boolean invokeReplicatedEvent(GenericReplicatedEvent type, int handle, PredictionKey key,
-                                         PredictionKey currentKey) {
+    public boolean invokeReplicatedEvent(
+            GenericReplicatedEvent type, int handle, PredictionKey key, PredictionKey currentKey) {
         return invokeReplicatedEventWithPayload(type, handle, key, currentKey, null);
     }
 
     /** The same carrying a vector — Unreal's {@code InvokeReplicatedEventWithPayload}. */
-    public boolean invokeReplicatedEventWithPayload(GenericReplicatedEvent type, int handle, PredictionKey key,
-                                                    PredictionKey currentKey, @Nullable org.joml.Vector3f payload) {
+    public boolean invokeReplicatedEventWithPayload(
+            GenericReplicatedEvent type,
+            int handle,
+            PredictionKey key,
+            PredictionKey currentKey,
+            @Nullable org.joml.Vector3f payload) {
         AbilityReplicatedDataCache cache = findOrAdd(handle, key);
         AbilityReplicatedDataCache.ReplicatedEvent event = cache.event(type);
         event.triggered = true;
@@ -8588,8 +9127,12 @@ public class AbilitySystemComponent extends ESComponent
      * ({@code AbilitySystemComponent_Abilities.cpp:3978–4004}): under the key the client made for it, the
      * data replaces whatever was there (the last sent wins), is marked confirmed, and whoever waits is told.
      */
-    public void serverSetReplicatedTargetData(int handle, PredictionKey key, TargetDataHandle data,
-                                              GameplayTag applicationTag, PredictionKey currentKey) {
+    public void serverSetReplicatedTargetData(
+            int handle,
+            PredictionKey key,
+            TargetDataHandle data,
+            GameplayTag applicationTag,
+            PredictionKey currentKey) {
         catchUpCombos();
         startIfHeld(key);
         startIfHeld(currentKey);
@@ -8630,14 +9173,18 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /** Unreal's {@code ServerSetReplicatedEvent_Implementation}: a client's signal, under its key. */
-    public void serverSetReplicatedEvent(GenericReplicatedEvent type, int handle, PredictionKey key,
-                                         PredictionKey currentKey) {
+    public void serverSetReplicatedEvent(
+            GenericReplicatedEvent type, int handle, PredictionKey key, PredictionKey currentKey) {
         serverSetReplicatedEventWithPayload(type, handle, key, currentKey, null);
     }
 
     /** Unreal's {@code ServerSetReplicatedEventWithPayload_Implementation}. */
-    public void serverSetReplicatedEventWithPayload(GenericReplicatedEvent type, int handle, PredictionKey key,
-                                                    PredictionKey currentKey, @Nullable org.joml.Vector3f payload) {
+    public void serverSetReplicatedEventWithPayload(
+            GenericReplicatedEvent type,
+            int handle,
+            PredictionKey key,
+            PredictionKey currentKey,
+            @Nullable org.joml.Vector3f payload) {
         catchUpCombos();
         startIfHeld(key);
         startIfHeld(currentKey);
@@ -8671,31 +9218,59 @@ public class AbilitySystemComponent extends ESComponent
      * Sends this client's aim for the run up — Unreal's {@code CallServerSetReplicatedTargetData}: what
      * {@code Wait Target Data} does with what the player picked, under the key of the window it opened.
      */
-    public void sendServerSetReplicatedTargetData(int handle, PredictionKey key, TargetDataHandle data,
-                                                  GameplayTag applicationTag, PredictionKey currentKey) {
-        rpc(SERVER_SET_REPLICATED_TARGET_DATA, handle, key.current(), key.isServerInitiated(),
+    public void sendServerSetReplicatedTargetData(
+            int handle,
+            PredictionKey key,
+            TargetDataHandle data,
+            GameplayTag applicationTag,
+            PredictionKey currentKey) {
+        rpc(
+                SERVER_SET_REPLICATED_TARGET_DATA,
+                handle,
+                key.current(),
+                key.isServerInitiated(),
                 TargetDataTypes.write(data == null ? TargetDataHandle.EMPTY : data),
-                applicationTag == null ? "" : applicationTag.name(), currentKey.current());
+                applicationTag == null ? "" : applicationTag.name(),
+                currentKey.current());
     }
 
     /** Unreal's {@code ServerSetReplicatedTargetDataCancelled}, sent. */
     public void sendServerSetReplicatedTargetDataCancelled(int handle, PredictionKey key, PredictionKey currentKey) {
-        rpc(SERVER_SET_REPLICATED_TARGET_DATA_CANCELLED, handle, key.current(), key.isServerInitiated(),
+        rpc(
+                SERVER_SET_REPLICATED_TARGET_DATA_CANCELLED,
+                handle,
+                key.current(),
+                key.isServerInitiated(),
                 currentKey.current());
     }
 
     /** Unreal's {@code ServerSetReplicatedEvent}, sent. */
-    public void sendServerSetReplicatedEvent(GenericReplicatedEvent type, int handle, PredictionKey key,
-                                             PredictionKey currentKey) {
-        rpc(SERVER_SET_REPLICATED_EVENT, type.ordinal(), handle, key.current(), key.isServerInitiated(),
+    public void sendServerSetReplicatedEvent(
+            GenericReplicatedEvent type, int handle, PredictionKey key, PredictionKey currentKey) {
+        rpc(
+                SERVER_SET_REPLICATED_EVENT,
+                type.ordinal(),
+                handle,
+                key.current(),
+                key.isServerInitiated(),
                 currentKey.current());
     }
 
     /** Unreal's {@code ServerSetReplicatedEventWithPayload}, sent. */
-    public void sendServerSetReplicatedEventWithPayload(GenericReplicatedEvent type, int handle, PredictionKey key,
-                                                        PredictionKey currentKey, org.joml.Vector3f payload) {
-        rpc(SERVER_SET_REPLICATED_EVENT_WITH_PAYLOAD, type.ordinal(), handle, key.current(), key.isServerInitiated(),
-                currentKey.current(), payload);
+    public void sendServerSetReplicatedEventWithPayload(
+            GenericReplicatedEvent type,
+            int handle,
+            PredictionKey key,
+            PredictionKey currentKey,
+            org.joml.Vector3f payload) {
+        rpc(
+                SERVER_SET_REPLICATED_EVENT_WITH_PAYLOAD,
+                type.ordinal(),
+                handle,
+                key.current(),
+                key.isServerInitiated(),
+                currentKey.current(),
+                payload);
     }
 
     /** Unreal's {@code ClientSetReplicatedEvent}, sent to the owner. */
@@ -8874,8 +9449,8 @@ public class AbilitySystemComponent extends ESComponent
                 abilitySpecInputPressed(spec);
                 // "This is not replicated here. If someone is listening, they may replicate the InputPressed event
                 // to the server."
-                invokeReplicatedEvent(GenericReplicatedEvent.INPUT_PRESSED, spec.handle(), activationKeyOf(spec),
-                        PredictionKey.NONE);
+                invokeReplicatedEvent(
+                        GenericReplicatedEvent.INPUT_PRESSED, spec.handle(), activationKeyOf(spec), PredictionKey.NONE);
             } else {
                 try {
                     tryActivateAbility(spec.handle());
@@ -8903,7 +9478,10 @@ public class AbilitySystemComponent extends ESComponent
                     rpc(SERVER_SET_INPUT_RELEASED, spec.handle());
                 }
                 abilitySpecInputReleased(spec);
-                invokeReplicatedEvent(GenericReplicatedEvent.INPUT_RELEASED, spec.handle(), activationKeyOf(spec),
+                invokeReplicatedEvent(
+                        GenericReplicatedEvent.INPUT_RELEASED,
+                        spec.handle(),
+                        activationKeyOf(spec),
                         PredictionKey.NONE);
             }
         }
@@ -9140,96 +9718,207 @@ public class AbilitySystemComponent extends ESComponent
     protected void defineRpcs(ESRpcSchema.Builder<ESComponent> builder) {
         super.defineRpcs(builder);
         builder.as(AbilitySystemComponent.class)
-                .server(SERVER_TRY_ACTIVATE, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.INT, RpcArgTypes.NBT),
-                        (self, args, call) -> self.serverTryActivateAbility((Integer) args[0], (Boolean) args[1],
-                                key(args[2], false), self.eventArg(args[3])))
-                .server(SERVER_WAIT_TO_ACTIVATE, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.NBT),
-                        (self, args, call) -> self.serverWaitToActivateAbility((Integer) args[0], key(args[1], false),
-                                self.eventArg(args[2])))
-                .client(CLIENT_TRY_ACTIVATE, RpcArgs.of(RpcArgTypes.INT),
+                .server(
+                        SERVER_TRY_ACTIVATE,
+                        RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.INT, RpcArgTypes.NBT),
+                        (self, args, call) -> self.serverTryActivateAbility(
+                                (Integer) args[0], (Boolean) args[1], key(args[2], false), self.eventArg(args[3])))
+                .server(
+                        SERVER_WAIT_TO_ACTIVATE,
+                        RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.NBT),
+                        (self, args, call) -> self.serverWaitToActivateAbility(
+                                (Integer) args[0], key(args[1], false), self.eventArg(args[2])))
+                .client(
+                        CLIENT_TRY_ACTIVATE,
+                        RpcArgs.of(RpcArgTypes.INT),
                         (self, args, call) -> self.clientTryActivateAbility((Integer) args[0]))
-                .client(CLIENT_ACTIVATE_SUCCEED, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.NBT),
-                        (self, args, call) -> self.clientActivateAbilitySucceed((Integer) args[0],
-                                key(args[1], args[2]), self.eventArg(args[3])))
-                .client(CLIENT_ACTIVATE_FAILED, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT),
+                .client(
+                        CLIENT_ACTIVATE_SUCCEED,
+                        RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.NBT),
+                        (self, args, call) -> self.clientActivateAbilitySucceed(
+                                (Integer) args[0], key(args[1], args[2]), self.eventArg(args[3])))
+                .client(
+                        CLIENT_ACTIVATE_FAILED,
+                        RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT),
                         (self, args, call) -> self.clientActivateAbilityFailed((Integer) args[0], (Integer) args[1]))
-                .server(SERVER_END_ABILITY, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.INT),
-                        (self, args, call) -> self.serverEndAbility((Integer) args[0], key(args[1], args[2]),
-                                key(args[3], false)))
-                .server(SERVER_CANCEL_ABILITY, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL),
+                .server(
+                        SERVER_END_ABILITY,
+                        RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.INT),
+                        (self, args, call) ->
+                                self.serverEndAbility((Integer) args[0], key(args[1], args[2]), key(args[3], false)))
+                .server(
+                        SERVER_CANCEL_ABILITY,
+                        RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL),
                         (self, args, call) -> self.serverCancelAbility((Integer) args[0], key(args[1], args[2])))
                 // Unreal's ServerSetInputPressed / Released: reliable, and only for an ability that asks for them
-                .server(SERVER_SET_INPUT_PRESSED, RpcArgs.of(RpcArgTypes.INT),
+                .server(
+                        SERVER_SET_INPUT_PRESSED,
+                        RpcArgs.of(RpcArgTypes.INT),
                         (self, args, call) -> self.serverSetInputPressed((Integer) args[0]))
-                .server(SERVER_SET_INPUT_RELEASED, RpcArgs.of(RpcArgTypes.INT),
+                .server(
+                        SERVER_SET_INPUT_RELEASED,
+                        RpcArgs.of(RpcArgTypes.INT),
                         (self, args, call) -> self.serverSetInputReleased((Integer) args[0]))
-                .client(CLIENT_END_ABILITY, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL),
-                        (self, args, call) -> self.remoteEndOrCancelAbility((Integer) args[0], key(args[1], args[2]), false))
-                .client(CLIENT_CANCEL_ABILITY, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL),
-                        (self, args, call) -> self.remoteEndOrCancelAbility((Integer) args[0], key(args[1], args[2]), true))
-                // ours (doc 57 §11.5): reliable, as the montage RPCs are — a press lost is a move the server never plays
-                .server(SERVER_COMBO_PRESS, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.INT,
-                                RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.FLOAT, RpcArgTypes.STRING, RpcArgTypes.STRING),
-                        (self, args, call) -> self.serverComboPress((Integer) args[0], key(args[1], args[2]),
-                                key(args[3], false), key(args[4], args[5]), tagArg(args[7]), uuidArg(args[8]),
+                .client(
+                        CLIENT_END_ABILITY,
+                        RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL),
+                        (self, args, call) ->
+                                self.remoteEndOrCancelAbility((Integer) args[0], key(args[1], args[2]), false))
+                .client(
+                        CLIENT_CANCEL_ABILITY,
+                        RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL),
+                        (self, args, call) ->
+                                self.remoteEndOrCancelAbility((Integer) args[0], key(args[1], args[2]), true))
+                // ours (doc 57 §11.5): reliable, as the montage RPCs are — a press lost is a move the server never
+                // plays
+                .server(
+                        SERVER_COMBO_PRESS,
+                        RpcArgs.of(
+                                RpcArgTypes.INT,
+                                RpcArgTypes.INT,
+                                RpcArgTypes.BOOL,
+                                RpcArgTypes.INT,
+                                RpcArgTypes.INT,
+                                RpcArgTypes.BOOL,
+                                RpcArgTypes.FLOAT,
+                                RpcArgTypes.STRING,
+                                RpcArgTypes.STRING),
+                        (self, args, call) -> self.serverComboPress(
+                                (Integer) args[0],
+                                key(args[1], args[2]),
+                                key(args[3], false),
+                                key(args[4], args[5]),
+                                tagArg(args[7]),
+                                uuidArg(args[8]),
                                 (Float) args[6]))
-                .server(SERVER_COMBO_WENT_ON, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.INT),
-                        (self, args, call) -> self.serverComboWentOn((Integer) args[0], key(args[1], args[2]),
-                                key(args[3], false)))
-                .client(CLIENT_COMBO_REJECTED, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.INT),
-                        (self, args, call) -> self.clientComboRejected((Integer) args[0], key(args[1], args[2]),
-                                (Integer) args[3]))
-                .server(SERVER_SET_REPLICATED_TARGET_DATA, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL,
-                                RpcArgTypes.NBT, RpcArgTypes.STRING, RpcArgTypes.INT),
-                        (self, args, call) -> self.serverSetReplicatedTargetData((Integer) args[0], key(args[1], args[2]),
-                                self.targetDataArg(args[3]), tagArg(args[4]), key(args[5], false)))
-                .server(SERVER_SET_REPLICATED_TARGET_DATA_CANCELLED,
+                .server(
+                        SERVER_COMBO_WENT_ON,
                         RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.INT),
-                        (self, args, call) -> self.serverSetReplicatedTargetDataCancelled((Integer) args[0],
-                                key(args[1], args[2]), key(args[3], false)))
-                .server(SERVER_SET_REPLICATED_EVENT, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.INT,
-                                RpcArgTypes.BOOL, RpcArgTypes.INT),
-                        (self, args, call) -> self.serverSetReplicatedEvent(GenericReplicatedEvent.byOrdinal((Integer) args[0]),
-                                (Integer) args[1], key(args[2], args[3]), key(args[4], false)),
+                        (self, args, call) ->
+                                self.serverComboWentOn((Integer) args[0], key(args[1], args[2]), key(args[3], false)))
+                .client(
+                        CLIENT_COMBO_REJECTED,
+                        RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.INT),
+                        (self, args, call) ->
+                                self.clientComboRejected((Integer) args[0], key(args[1], args[2]), (Integer) args[3]))
+                .server(
+                        SERVER_SET_REPLICATED_TARGET_DATA,
+                        RpcArgs.of(
+                                RpcArgTypes.INT,
+                                RpcArgTypes.INT,
+                                RpcArgTypes.BOOL,
+                                RpcArgTypes.NBT,
+                                RpcArgTypes.STRING,
+                                RpcArgTypes.INT),
+                        (self, args, call) -> self.serverSetReplicatedTargetData(
+                                (Integer) args[0],
+                                key(args[1], args[2]),
+                                self.targetDataArg(args[3]),
+                                tagArg(args[4]),
+                                key(args[5], false)))
+                .server(
+                        SERVER_SET_REPLICATED_TARGET_DATA_CANCELLED,
+                        RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.INT),
+                        (self, args, call) -> self.serverSetReplicatedTargetDataCancelled(
+                                (Integer) args[0], key(args[1], args[2]), key(args[3], false)))
+                .server(
+                        SERVER_SET_REPLICATED_EVENT,
+                        RpcArgs.of(
+                                RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.INT),
+                        (self, args, call) -> self.serverSetReplicatedEvent(
+                                GenericReplicatedEvent.byOrdinal((Integer) args[0]),
+                                (Integer) args[1],
+                                key(args[2], args[3]),
+                                key(args[4], false)),
                         (self, args, call) -> validEvent(args[0]))
-                .server(SERVER_SET_REPLICATED_EVENT_WITH_PAYLOAD, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT,
-                                RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.INT, RpcArgTypes.VEC3),
+                .server(
+                        SERVER_SET_REPLICATED_EVENT_WITH_PAYLOAD,
+                        RpcArgs.of(
+                                RpcArgTypes.INT,
+                                RpcArgTypes.INT,
+                                RpcArgTypes.INT,
+                                RpcArgTypes.BOOL,
+                                RpcArgTypes.INT,
+                                RpcArgTypes.VEC3),
                         (self, args, call) -> self.serverSetReplicatedEventWithPayload(
-                                GenericReplicatedEvent.byOrdinal((Integer) args[0]), (Integer) args[1],
-                                key(args[2], args[3]), key(args[4], false), (org.joml.Vector3f) args[5]),
+                                GenericReplicatedEvent.byOrdinal((Integer) args[0]),
+                                (Integer) args[1],
+                                key(args[2], args[3]),
+                                key(args[4], false),
+                                (org.joml.Vector3f) args[5]),
                         (self, args, call) -> validEvent(args[0]))
-                .client(CLIENT_SET_REPLICATED_EVENT, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.INT,
-                                RpcArgTypes.BOOL),
+                .client(
+                        CLIENT_SET_REPLICATED_EVENT,
+                        RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL),
                         (self, args, call) -> {
                             if (validEvent(args[0])) {
-                                self.clientSetReplicatedEvent(GenericReplicatedEvent.byOrdinal((Integer) args[0]),
-                                        (Integer) args[1], key(args[2], args[3]));
+                                self.clientSetReplicatedEvent(
+                                        GenericReplicatedEvent.byOrdinal((Integer) args[0]),
+                                        (Integer) args[1],
+                                        key(args[2], args[3]));
                             }
                         })
-                // Unreal's three ServerCurrentMontage* (reliable, AbilitySystemComponent.h:1802-1812), the two that hold
-                // what the client did carrying the key they hold it under (doc 33 §35.31 F). ⚠️ A rate or a position that
+                // Unreal's three ServerCurrentMontage* (reliable, AbilitySystemComponent.h:1802-1812), the two that
+                // hold
+                // what the client did carrying the key they hold it under (doc 33 §35.31 F). ⚠️ A rate or a position
+                // that
                 // is not a number is refused, where Unreal's _Validate says yes to everything (:3634-3637, :3714-3717)
-                .server(SERVER_CURRENT_MONTAGE_SET_NEXT_SECTION_NAME, RpcArgs.of(RpcArgTypes.STRING, RpcArgTypes.FLOAT,
-                                RpcArgTypes.STRING, RpcArgTypes.STRING, RpcArgTypes.INT),
-                        (self, args, call) -> self.serverCurrentMontageSetNextSectionName((String) args[0],
-                                (Float) args[1], (String) args[2], (String) args[3], key(args[4], false)),
-                        (self, args, call) -> Float.isFinite((Float) args[1]))
-                .server(SERVER_CURRENT_MONTAGE_JUMP_TO_SECTION_NAME, RpcArgs.of(RpcArgTypes.STRING, RpcArgTypes.STRING),
-                        (self, args, call) -> self.serverCurrentMontageJumpToSectionName((String) args[0],
-                                (String) args[1]))
-                .server(SERVER_CURRENT_MONTAGE_SET_PLAY_RATE, RpcArgs.of(RpcArgTypes.STRING, RpcArgTypes.FLOAT,
+                .server(
+                        SERVER_CURRENT_MONTAGE_SET_NEXT_SECTION_NAME,
+                        RpcArgs.of(
+                                RpcArgTypes.STRING,
+                                RpcArgTypes.FLOAT,
+                                RpcArgTypes.STRING,
+                                RpcArgTypes.STRING,
                                 RpcArgTypes.INT),
-                        (self, args, call) -> self.serverCurrentMontageSetPlayRate((String) args[0], (Float) args[1],
-                                key(args[2], false)),
+                        (self, args, call) -> self.serverCurrentMontageSetNextSectionName(
+                                (String) args[0],
+                                (Float) args[1],
+                                (String) args[2],
+                                (String) args[3],
+                                key(args[4], false)),
                         (self, args, call) -> Float.isFinite((Float) args[1]))
-                .multicast(MULTICAST_GAMEPLAY_CUE, RpcArgs.of(RpcArgTypes.STRING, RpcArgTypes.INT, RpcArgTypes.INT,
-                                RpcArgTypes.NBT, RpcArgTypes.INT, RpcArgTypes.BOOL),
-                        (self, args, call) -> self.multicastGameplayCue((String) args[0], (Integer) args[1],
-                                (Integer) args[2], (CompoundTag) args[3], key(args[4], args[5])))
-                .multicast(MULTICAST_TAG_CUE, RpcArgs.of(RpcArgTypes.STRING, RpcArgTypes.INT, RpcArgTypes.NBT,
-                                RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.BOOL),
-                        (self, args, call) -> self.multicastTagCue((String) args[0], (Integer) args[1],
-                                (CompoundTag) args[2], key(args[3], args[4]), (Boolean) args[5]));
+                .server(
+                        SERVER_CURRENT_MONTAGE_JUMP_TO_SECTION_NAME,
+                        RpcArgs.of(RpcArgTypes.STRING, RpcArgTypes.STRING),
+                        (self, args, call) ->
+                                self.serverCurrentMontageJumpToSectionName((String) args[0], (String) args[1]))
+                .server(
+                        SERVER_CURRENT_MONTAGE_SET_PLAY_RATE,
+                        RpcArgs.of(RpcArgTypes.STRING, RpcArgTypes.FLOAT, RpcArgTypes.INT),
+                        (self, args, call) -> self.serverCurrentMontageSetPlayRate(
+                                (String) args[0], (Float) args[1], key(args[2], false)),
+                        (self, args, call) -> Float.isFinite((Float) args[1]))
+                .multicast(
+                        MULTICAST_GAMEPLAY_CUE,
+                        RpcArgs.of(
+                                RpcArgTypes.STRING,
+                                RpcArgTypes.INT,
+                                RpcArgTypes.INT,
+                                RpcArgTypes.NBT,
+                                RpcArgTypes.INT,
+                                RpcArgTypes.BOOL),
+                        (self, args, call) -> self.multicastGameplayCue(
+                                (String) args[0],
+                                (Integer) args[1],
+                                (Integer) args[2],
+                                (CompoundTag) args[3],
+                                key(args[4], args[5])))
+                .multicast(
+                        MULTICAST_TAG_CUE,
+                        RpcArgs.of(
+                                RpcArgTypes.STRING,
+                                RpcArgTypes.INT,
+                                RpcArgTypes.NBT,
+                                RpcArgTypes.INT,
+                                RpcArgTypes.BOOL,
+                                RpcArgTypes.BOOL),
+                        (self, args, call) -> self.multicastTagCue(
+                                (String) args[0],
+                                (Integer) args[1],
+                                (CompoundTag) args[2],
+                                key(args[3], args[4]),
+                                (Boolean) args[5]));
     }
 
     static final String MULTICAST_GAMEPLAY_CUE = "multicast_gameplay_cue";
@@ -9269,38 +9958,67 @@ public class AbilitySystemComponent extends ESComponent
     protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
         super.defineState(builder);
         builder.as(AbilitySystemComponent.class)
-                .custom("tags", ESStateField.NET, AbilitySystemComponent::writeTags,
-                        AbilitySystemComponent::readTags)
-                .custom("attributes", ESStateField.NET, AbilitySystemComponent::writeAttributes,
+                .custom("tags", ESStateField.NET, AbilitySystemComponent::writeTags, AbilitySystemComponent::readTags)
+                .custom(
+                        "attributes",
+                        ESStateField.NET,
+                        AbilitySystemComponent::writeAttributes,
                         AbilitySystemComponent::readAttributes)
                 // Unreal's ActiveGameplayEffects under Full: COND_None (GameplayEffect.cpp:5183-5217)
-                .custom("effects", ESStateField.NET, AbilitySystemComponent::writeEffects,
+                .custom(
+                        "effects",
+                        ESStateField.NET,
+                        AbilitySystemComponent::writeEffects,
                         AbilitySystemComponent::readEffects)
                 // Unreal's ActiveGameplayCues (COND_None) and MinimalReplicationGameplayCues (COND_SkipOwner, only
                 // under Mixed and Minimal — the owner's copy skips them here), AbilitySystemComponent.cpp:1854-1885
-                .custom("cues", ESStateField.NET, AbilitySystemComponent::writeHeldCues,
+                .custom(
+                        "cues",
+                        ESStateField.NET,
+                        AbilitySystemComponent::writeHeldCues,
                         AbilitySystemComponent::readHeldCues)
-                .custom("minimalCues", ESStateField.NET, AbilitySystemComponent::writeMinimalCues,
+                .custom(
+                        "minimalCues",
+                        ESStateField.NET,
+                        AbilitySystemComponent::writeMinimalCues,
                         AbilitySystemComponent::readMinimalCues)
                 // Unreal's RepAnimMontageInfo (COND_None, AbilitySystemComponent.cpp:1852-1855) — only which montage is
                 // current: the montages themselves travel with the animation blueprint's records (doc 24 §4.5)
-                .custom("currentMontage", ESStateField.NET, AbilitySystemComponent::writeCurrentMontage,
+                .custom(
+                        "currentMontage",
+                        ESStateField.NET,
+                        AbilitySystemComponent::writeCurrentMontage,
                         AbilitySystemComponent::readCurrentMontage)
                 // Unreal's ActivatableAbilities, COND_ReplayOrOwner (AbilitySystemComponent.cpp:1861)
-                .custom("abilities", ESStateField.OWNER, AbilitySystemComponent::writeAbilities,
+                .custom(
+                        "abilities",
+                        ESStateField.OWNER,
+                        AbilitySystemComponent::writeAbilities,
                         AbilitySystemComponent::readAbilities)
                 // after "tags", whose presence these counts go over: the owner's message follows the shared one
-                .custom("ownerTags", ESStateField.OWNER, AbilitySystemComponent::writeOwnerTags,
+                .custom(
+                        "ownerTags",
+                        ESStateField.OWNER,
+                        AbilitySystemComponent::writeOwnerTags,
                         AbilitySystemComponent::readOwnerTags)
                 // and under Mixed: COND_OwnerOnly
-                .custom("ownerEffects", ESStateField.OWNER, AbilitySystemComponent::writeOwnerEffects,
+                .custom(
+                        "ownerEffects",
+                        ESStateField.OWNER,
+                        AbilitySystemComponent::writeOwnerEffects,
                         AbilitySystemComponent::readOwnerEffects)
                 // Unreal's BlockedAbilityBindings, COND_OwnerOnly (AbilitySystemComponent.cpp:1868-1869)
-                .custom("blockedInputs", ESStateField.OWNER, AbilitySystemComponent::writeBlockedInputs,
+                .custom(
+                        "blockedInputs",
+                        ESStateField.OWNER,
+                        AbilitySystemComponent::writeBlockedInputs,
                         AbilitySystemComponent::readBlockedInputs)
                 // ⚠️ last, as Unreal's ReplicatedPredictionKeyMap is ("must come last so that other replicated state is
                 // applied before the key is caught up")
-                .custom("predictionKeys", ESStateField.OWNER, AbilitySystemComponent::writeAcknowledgedKeys,
+                .custom(
+                        "predictionKeys",
+                        ESStateField.OWNER,
+                        AbilitySystemComponent::writeAcknowledgedKeys,
                         AbilitySystemComponent::readAcknowledgedKeys);
     }
 
@@ -9317,7 +10035,8 @@ public class AbilitySystemComponent extends ESComponent
             out.varInt(spec.level());
             // Unreal's InputID rides with the spec; InputPressed is each side's own
             out.varInt(spec.inputId() + 1);
-            // and its DynamicAbilityTriggers (replicated, GameplayAbilitySpec.h): what starts it on the owner's side too
+            // and its DynamicAbilityTriggers (replicated, GameplayAbilitySpec.h): what starts it on the owner's side
+            // too
             out.varInt(spec.dynamicAbilityTriggers().size());
             for (AbilityTrigger trigger : spec.dynamicAbilityTriggers()) {
                 TagWire.write(out, trigger.tag());
@@ -9392,7 +10111,8 @@ public class AbilitySystemComponent extends ESComponent
             TagWire.read(in, dynamicSourceTags);
             Object sourceObject = NetObjects.read(readNbt(in), wireLevel());
             AbilitySpec existing = ability(handle);
-            // ⚠️ the grant's own triggers are not compared: Unreal reads them only as it is given (RegisterAbilityTriggers
+            // ⚠️ the grant's own triggers are not compared: Unreal reads them only as it is given
+            // (RegisterAbilityTriggers
             // in OnGiveAbility); its level, dynamic source tags and source object are replicated properties
             if (existing != null && existing.def().id().equals(id) && existing.inputId() == inputId) {
                 existing.setLevel(level);
@@ -9403,8 +10123,10 @@ public class AbilitySystemComponent extends ESComponent
             }
             AbilityDef def = resolveAbility(id);
             if (def == null) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-client-missing-" + id,
-                        "the server granted '{}', which this client has no ability called — it cannot run here", id);
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                        "ability-client-missing-" + id,
+                        "the server granted '{}', which this client has no ability called — it cannot run here",
+                        id);
                 continue;
             }
             AbilitySpec spec = new AbilitySpec(handle, def, level, inputId);
@@ -9588,10 +10310,20 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /** One effect of the authority's list, as read — what {@link #readEffectList} takes in once the whole list is in. */
-    private record EffectEntry(int handle, String id, int level, int sourceId, int stacks, float duration,
-                               long startTick, float period, float[] single, GameplayTagContainer assetTags,
-                               GameplayTagContainer grantedTags, List<Integer> granted, byte[] contextBytes) {
-    }
+    private record EffectEntry(
+            int handle,
+            String id,
+            int level,
+            int sourceId,
+            int stacks,
+            float duration,
+            long startTick,
+            float period,
+            float[] single,
+            GameplayTagContainer assetTags,
+            GameplayTagContainer grantedTags,
+            List<Integer> granted,
+            byte[] contextBytes) {}
 
     /**
      * Takes the authority's list as the copies this field brought: missing ones let go of, new ones added, changed ones
@@ -9630,8 +10362,20 @@ public class AbilitySystemComponent extends ESComponent
                 granted.add(in.varInt());
             }
             byte[] contextBytes = in.bytes();
-            entries.add(new EffectEntry(handle, id, level, sourceId, stacks, duration, startTick, period, single,
-                    assetTags, grantedTags, granted, contextBytes));
+            entries.add(new EffectEntry(
+                    handle,
+                    id,
+                    level,
+                    sourceId,
+                    stacks,
+                    duration,
+                    startTick,
+                    period,
+                    single,
+                    assetTags,
+                    grantedTags,
+                    granted,
+                    contextBytes));
             idOf.put(handle, id);
         }
 
@@ -9655,16 +10399,25 @@ public class AbilitySystemComponent extends ESComponent
             }
             EffectDef def = resolveEffect(entry.id());
             if (def == null || def.modifiers().size() != entry.single().length) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("effect-mirror-" + entry.id(),
-                        "the server holds the effect '{}', which this client {}", entry.id(),
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                        "effect-mirror-" + entry.id(),
+                        "the server holds the effect '{}', which this client {}",
+                        entry.id(),
                         def == null ? "does not have" : "has with different modifiers");
                 continue;
             }
             EffectSpec spec = new EffectSpec(def, entry.level(), decodeContext(entry.contextBytes()), null)
                     .addDynamicAssetTags(entry.assetTags())
                     .addDynamicGrantedTags(entry.grantedTags());
-            ActiveEffect added = effects.addMirror(entry.handle(), spec, entry.sourceId(), entry.stacks(),
-                    entry.duration(), entry.startTick(), entry.period(), entry.single());
+            ActiveEffect added = effects.addMirror(
+                    entry.handle(),
+                    spec,
+                    entry.sourceId(),
+                    entry.stacks(),
+                    entry.duration(),
+                    entry.startTick(),
+                    entry.period(),
+                    entry.single());
             added.setReplicatedContext(entry.contextBytes());
             added.setGrantedAbilityHandles(entry.granted());
             kept.put(entry.handle(), added);
@@ -9675,17 +10428,19 @@ public class AbilitySystemComponent extends ESComponent
             // a stack that landed with a spec of its own is taken in place — removed and added again, the copy would
             // replay its cues. ⚠️ The context compared as wire bytes: a decoded hit never compares equal
             EffectSpec held = copy.spec();
-            if (held.level() != entry.level() || !held.dynamicAssetTags().equals(entry.assetTags())
+            if (held.level() != entry.level()
+                    || !held.dynamicAssetTags().equals(entry.assetTags())
                     || !held.dynamicGrantedTags().equals(entry.grantedTags())
                     || !java.util.Arrays.equals(copy.replicatedContext(), entry.contextBytes())) {
-                effects.respecMirror(copy, new EffectSpec(copy.def(), entry.level(),
-                        decodeContext(entry.contextBytes()), null)
-                        .addDynamicAssetTags(entry.assetTags())
-                        .addDynamicGrantedTags(entry.grantedTags()));
+                effects.respecMirror(
+                        copy,
+                        new EffectSpec(copy.def(), entry.level(), decodeContext(entry.contextBytes()), null)
+                                .addDynamicAssetTags(entry.assetTags())
+                                .addDynamicGrantedTags(entry.grantedTags()));
                 copy.setReplicatedContext(entry.contextBytes());
             }
-            effects.updateMirror(copy, entry.stacks(), entry.duration(), entry.startTick(), entry.period(),
-                    entry.single());
+            effects.updateMirror(
+                    copy, entry.stacks(), entry.duration(), entry.startTick(), entry.period(), entry.single());
             copy.setGrantedAbilityHandles(entry.granted());
         }
         copies.clear();
@@ -9704,7 +10459,7 @@ public class AbilitySystemComponent extends ESComponent
         CompoundTag tag = nbtOf(bytes);
         Entity host = hostEntity();
         if (host == null) {
-            tag.remove("hit");   // a hit is read against a world, and a fixture has none
+            tag.remove("hit"); // a hit is read against a world, and a fixture has none
         }
         return GameplayEventWire.readContext(tag, host == null ? null : host.level());
     }
@@ -9721,7 +10476,8 @@ public class AbilitySystemComponent extends ESComponent
         for (var entry : told.entrySet()) {
             TagWire.write(out, entry.getKey());
             out.varInt(entry.getValue().ordinal());
-            out.varInt(entry.getValue() == TagReplicationState.TAG_AND_COUNT_TO_ALL ? heldExplicitly(entry.getKey()) : 1);
+            out.varInt(
+                    entry.getValue() == TagReplicationState.TAG_AND_COUNT_TO_ALL ? heldExplicitly(entry.getKey()) : 1);
         }
     }
 
@@ -9751,8 +10507,9 @@ public class AbilitySystemComponent extends ESComponent
             if (layer.getKey() == TagReplicationState.NONE) {
                 continue;
             }
-            layer.getValue().forEachExplicit((tag, count) -> told.merge(tag, layer.getKey(),
-                    (a, b) -> a.ordinal() >= b.ordinal() ? a : b));
+            layer.getValue()
+                    .forEachExplicit((tag, count) ->
+                            told.merge(tag, layer.getKey(), (a, b) -> a.ordinal() >= b.ordinal() ? a : b));
         }
         return told;
     }
@@ -9782,7 +10539,8 @@ public class AbilitySystemComponent extends ESComponent
         incoming.defaultReturnValue(0);
         for (int i = 0; i < count; i++) {
             GameplayTag tag = TagWire.read(in);
-            TagReplicationState state = TagReplicationState.values()[Math.min(in.varInt(), TagReplicationState.values().length - 1)];
+            TagReplicationState state =
+                    TagReplicationState.values()[Math.min(in.varInt(), TagReplicationState.values().length - 1)];
             int held = in.varInt();
             if (tag.isNone() || held <= 0 || owner && state == TagReplicationState.SIMULATED_TAG_ONLY) {
                 continue;
@@ -9827,7 +10585,9 @@ public class AbilitySystemComponent extends ESComponent
      */
     public boolean isOwnerCopy() {
         Entity host = hostEntity();
-        return !isAuthority() && host != null && ESEntityRuntime.owningPlayer(host) instanceof Player player
+        return !isAuthority()
+                && host != null
+                && ESEntityRuntime.owningPlayer(host) instanceof Player player
                 && player.isLocalPlayer();
     }
 

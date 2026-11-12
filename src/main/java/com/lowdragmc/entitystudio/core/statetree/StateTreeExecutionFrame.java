@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.HashMap;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>One running frame of a tree</b> — Unreal's {@code FStateTreeExecutionFrame}
@@ -50,6 +49,7 @@ public final class StateTreeExecutionFrame {
      */
     @Nullable
     StateTreeExecutionFrame globalParametersFrame;
+
     int globalParametersState = StateTreeStateHandle.INVALID;
     /** The parameters {@link #globalParameters} last found to be its tree's — checked once per instance. */
     @Nullable
@@ -60,6 +60,7 @@ public final class StateTreeExecutionFrame {
      * a Linked state has no parameters of its own.
      */
     StateTreeExecutionFrame rootParametersFrame;
+
     int rootParametersState;
     /**
      * Its tree's external data as the context running it collected it — Unreal's {@code ExternalDataBaseIndex}: set by each
@@ -109,7 +110,8 @@ public final class StateTreeExecutionFrame {
         frame.haveEntered = other.haveEntered;
         frame.enteredFrom = other;
         other.haveEntered = false;
-        // the global parameters the other frame reads — a linked asset's root parameters, in a frame above (EC:996-1007)
+        // the global parameters the other frame reads — a linked asset's root parameters, in a frame above
+        // (EC:996-1007)
         frame.globalParametersFrame = other.globalParametersFrame;
         frame.globalParametersState = other.globalParametersState;
         frame.externalData = other.externalData;
@@ -122,8 +124,8 @@ public final class StateTreeExecutionFrame {
      * state's ({@code linkedAssetState} in {@code parent}): "Pass the linked state's parameters as global parameters to the
      * linked asset."
      */
-    static StateTreeExecutionFrame linkedAsset(int frameId, StateTree asset, int root, StateTreeExecutionFrame parent,
-                                               int linkedAssetState) {
+    static StateTreeExecutionFrame linkedAsset(
+            int frameId, StateTree asset, int root, StateTreeExecutionFrame parent, int linkedAssetState) {
         StateTreeExecutionFrame frame = new StateTreeExecutionFrame(asset, root, frameId, true);
         frame.globalParametersFrame = parent;
         frame.globalParametersState = linkedAssetState;
@@ -135,7 +137,8 @@ public final class StateTreeExecutionFrame {
      * tree as {@code parent}, not global — its nodes read the globals and the global parameters {@code parent}'s read, and
      * its root's parameters are the Linked state's ({@code linkedState} in {@code parent}).
      */
-    static StateTreeExecutionFrame linked(int frameId, int linkedRoot, StateTreeExecutionFrame parent, int linkedState) {
+    static StateTreeExecutionFrame linked(
+            int frameId, int linkedRoot, StateTreeExecutionFrame parent, int linkedState) {
         StateTreeExecutionFrame frame = new StateTreeExecutionFrame(parent.tree, linkedRoot, frameId, false);
         frame.globalsFrame = parent.globalsFrame;
         frame.globalParametersFrame = parent.globalParametersFrame;

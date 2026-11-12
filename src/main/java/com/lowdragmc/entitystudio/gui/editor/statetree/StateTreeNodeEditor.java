@@ -34,26 +34,19 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
-import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
-
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -61,6 +54,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * <b>Nodes in Details</b> — Unreal's {@code FStateTreeEditorNodeDetails} and {@code StateTreeEditorNodeUtils}
@@ -190,14 +188,14 @@ final class StateTreeNodeEditor {
      * A property function's input rows for another editor's rows (a state's parameters): its data's rows as a node's are,
      * each with its binding column from {@code bindings}, its Outputs not shown.
      */
-    static StateTreeBindingRows.FunctionRows functionRows(StateTreeEditorView host, UIElement owner, Runnable rebuild,
-                                                          StateTreeBindingRows bindings) {
+    static StateTreeBindingRows.FunctionRows functionRows(
+            StateTreeEditorView host, UIElement owner, Runnable rebuild, StateTreeBindingRows bindings) {
         StateTreeNodeEditor rows = new StateTreeNodeEditor(host, owner, rebuild, bindings);
         return (into, function) -> rows.addFields(into, function.instanceData(), function.id, true);
     }
 
-    private StateTreeNodeEditor(StateTreeEditorView host, UIElement owner, Runnable requestRebuild,
-                                StateTreeBindingRows bindings) {
+    private StateTreeNodeEditor(
+            StateTreeEditorView host, UIElement owner, Runnable requestRebuild, StateTreeBindingRows bindings) {
         this.host = host;
         this.owner = owner;
         this.requestRebuild = requestRebuild;
@@ -214,8 +212,7 @@ final class StateTreeNodeEditor {
     }
 
     /** The node with {@code id} in the list, and where it is. */
-    private record Found(List<StateTreeEditorNode<?>> list, int index, StateTreeEditorNode<?> node) {
-    }
+    private record Found(List<StateTreeEditorNode<?>> list, int index, StateTreeEditorNode<?> node) {}
 
     @Nullable
     private Found find(ListRef ref, UUID id) {
@@ -251,7 +248,9 @@ final class StateTreeNodeEditor {
         add.setId("es_st_add_node_" + ref.idPart());
         StateTreeDetailsPanel.addCategoryButton(group, add);
         if (withEmpty) {
-            Button empty = StateTreeDetailsPanel.headerButton("✕", "es.state_tree.editor.details.delete_all_nodes",
+            Button empty = StateTreeDetailsPanel.headerButton(
+                    "✕",
+                    "es.state_tree.editor.details.delete_all_nodes",
                     e -> edit("es.state_tree.editor.undo.delete_all_nodes", () -> {
                         List<StateTreeEditorNode<?>> list = ref.resolve(data());
                         if (list != null) {
@@ -324,9 +323,10 @@ final class StateTreeNodeEditor {
         StateTreeEditorTickMarks.TaskMark[] shown = {null};
         Runnable show = () -> {
             Found now = find(ref, id);
-            StateTreeEditorTickMarks.TaskMark kind = now == null
-                    || !StateTreeEditorSettings.showsNode(StateTreeEditorSettings.FLAG) ? StateTreeEditorTickMarks.TaskMark.NONE
-                    : StateTreeEditorTickMarks.taskMark(host.document().compiled(), now.node);
+            StateTreeEditorTickMarks.TaskMark kind =
+                    now == null || !StateTreeEditorSettings.showsNode(StateTreeEditorSettings.FLAG)
+                            ? StateTreeEditorTickMarks.TaskMark.NONE
+                            : StateTreeEditorTickMarks.taskMark(host.document().compiled(), now.node);
             if (kind == shown[0]) {
                 return;
             }
@@ -335,8 +335,10 @@ final class StateTreeNodeEditor {
             if (kind != StateTreeEditorTickMarks.TaskMark.NONE) {
                 boolean onEvents = kind == StateTreeEditorTickMarks.TaskMark.TICKS_ON_EVENTS;
                 mark.setText(Component.literal(onEvents ? StateTreeStateRow.TICK_ON_EVENT : StateTreeStateRow.TICK));
-                mark.style(style -> style.tooltips(Component.translatable(onEvents
-                        ? "es.state_tree.editor.node.tick.ticks_on_events" : "es.state_tree.editor.node.tick.ticks")));
+                mark.style(style -> style.tooltips(Component.translatable(
+                        onEvents
+                                ? "es.state_tree.editor.node.tick.ticks_on_events"
+                                : "es.state_tree.editor.node.tick.ticks")));
             }
         };
         show.run();
@@ -376,12 +378,12 @@ final class StateTreeNodeEditor {
         // 1–2: indent ± and the operand — conditions and considerations, the first item only its IF / IS
         if (ref.expression()) {
             if (found.index > 0 && writable) {
-                Button outdent = smallButton("‹", "es.state_tree.editor.node.outdent",
-                        e -> setIndent(ref, id, node.expressionIndent - 1));
+                Button outdent = smallButton(
+                        "‹", "es.state_tree.editor.node.outdent", e -> setIndent(ref, id, node.expressionIndent - 1));
                 outdent.setId("es_st_node_outdent_" + id);
                 outdent.setActive(node.expressionIndent > 0);
-                Button indent = smallButton("›", "es.state_tree.editor.node.indent",
-                        e -> setIndent(ref, id, node.expressionIndent + 1));
+                Button indent = smallButton(
+                        "›", "es.state_tree.editor.node.indent", e -> setIndent(ref, id, node.expressionIndent + 1));
                 indent.setId("es_st_node_indent_" + id);
                 line.addChildren(outdent, indent);
             }
@@ -430,28 +432,46 @@ final class StateTreeNodeEditor {
         }
         // 9: what it is switched to, then its menu
         if (base instanceof StateTreeTaskBase task && !task.taskEnabled) {
-            StateTreeDetailsPanel.addToHeader(group, headerWord(Component.translatable("es.state_tree.editor.node.disabled")
-                    .getString(), StateTreeWidgets.HEADER_MUTED));
+            StateTreeDetailsPanel.addToHeader(
+                    group,
+                    headerWord(
+                            Component.translatable("es.state_tree.editor.node.disabled")
+                                    .getString(),
+                            StateTreeWidgets.HEADER_MUTED));
         }
         if (base instanceof StateTreeConditionBase condition
                 && condition.evaluationMode != ConditionEvaluationMode.EVALUATED) {
-            StateTreeDetailsPanel.addToHeader(group, headerWord(Component.translatable(
-                    condition.evaluationMode == ConditionEvaluationMode.FORCED_TRUE ? "es.state_tree.editor.node.true"
-                            : "es.state_tree.editor.node.false").getString(), StateTreeWidgets.HEADER_WARN));
+            StateTreeDetailsPanel.addToHeader(
+                    group,
+                    headerWord(
+                            Component.translatable(
+                                            condition.evaluationMode == ConditionEvaluationMode.FORCED_TRUE
+                                                    ? "es.state_tree.editor.node.true"
+                                                    : "es.state_tree.editor.node.false")
+                                    .getString(),
+                            StateTreeWidgets.HEADER_WARN));
         }
-        // a node written as a graph: Unreal's Browse to BP and Edit BP (StateTreeEditorNodeDetails.cpp:623-686, 2055-2120)
-        if (base instanceof StateTreeGraphNodes.GraphNode graphNode && !graphNode.graph().isEmpty()) {
-            Button browse = StateTreeWidgets.headerIconButton(Icons.FOLDER, "es.state_tree.editor.node.browse_graph",
-                    StateTreeWidgets.HEADER_BUTTON, e -> browseTo(graphNode.graph()));
+        // a node written as a graph: Unreal's Browse to BP and Edit BP (StateTreeEditorNodeDetails.cpp:623-686,
+        // 2055-2120)
+        if (base instanceof StateTreeGraphNodes.GraphNode graphNode
+                && !graphNode.graph().isEmpty()) {
+            Button browse = StateTreeWidgets.headerIconButton(
+                    Icons.FOLDER,
+                    "es.state_tree.editor.node.browse_graph",
+                    StateTreeWidgets.HEADER_BUTTON,
+                    e -> browseTo(graphNode.graph()));
             browse.setId("es_st_node_browse_" + id);
-            Button open = StateTreeWidgets.headerIconButton(Icons.EDIT_FILE, "es.state_tree.editor.node.edit_graph",
-                    StateTreeWidgets.HEADER_BUTTON, e -> openGraph(graphNode.graph()));
+            Button open = StateTreeWidgets.headerIconButton(
+                    Icons.EDIT_FILE,
+                    "es.state_tree.editor.node.edit_graph",
+                    StateTreeWidgets.HEADER_BUTTON,
+                    e -> openGraph(graphNode.graph()));
             open.setId("es_st_node_edit_" + id);
             StateTreeDetailsPanel.addToHeader(group, browse);
             StateTreeDetailsPanel.addToHeader(group, open);
         }
-        Button menu = StateTreeDetailsPanel.headerButton("⋯", "es.state_tree.editor.details.item_actions",
-                e -> openMenu(e, ref, id, title));
+        Button menu = StateTreeDetailsPanel.headerButton(
+                "⋯", "es.state_tree.editor.details.item_actions", e -> openMenu(e, ref, id, title));
         menu.setId("es_st_node_menu_" + id);
         StateTreeDetailsPanel.addToHeader(group, menu);
         // a right click anywhere on the header opens the same menu (StateTreeEditorNodeDetails.cpp:839-864)
@@ -479,23 +499,31 @@ final class StateTreeNodeEditor {
     private UIElement operand(ListRef ref, Found found, boolean writable) {
         boolean conditions = ref.kind() == StateTreeNodeTypes.Kind.CONDITION;
         if (found.index == 0) {
-            return headerWord(Component.translatable(conditions ? "es.state_tree.editor.operand.if"
-                    : "es.state_tree.editor.operand.is").getString(), StateTreeWidgets.HEADER_MUTED);
+            return headerWord(
+                    Component.translatable(
+                                    conditions ? "es.state_tree.editor.operand.if" : "es.state_tree.editor.operand.is")
+                            .getString(),
+                    StateTreeWidgets.HEADER_MUTED);
         }
         ExpressionOperand operand = found.node.expressionOperand;
-        Button button = smallButton(Component.translatable(StateTreeTexts.enumKey(operand)).getString(),
-                "es.state_tree.editor.node.operand", e -> {
+        Button button = smallButton(
+                Component.translatable(StateTreeTexts.enumKey(operand)).getString(),
+                "es.state_tree.editor.node.operand",
+                e -> {
                     Editor editor = host.getEditor();
                     if (editor == null || !writable) {
                         return;
                     }
                     var menu = TreeBuilder.Menu.start();
-                    List<ExpressionOperand> choices = conditions ? List.of(ExpressionOperand.AND, ExpressionOperand.OR)
+                    List<ExpressionOperand> choices = conditions
+                            ? List.of(ExpressionOperand.AND, ExpressionOperand.OR)
                             : List.of(ExpressionOperand.AND, ExpressionOperand.OR, ExpressionOperand.MULTIPLY);
                     UUID id = found.node.id;
                     for (ExpressionOperand choice : choices) {
-                        menu.leaf(choice == operand ? Icons.RADIOBOX_MARKED : Icons.RADIOBOX_BLANK,
-                                StateTreeTexts.enumKey(choice), () -> edit("es.state_tree.editor.undo.set_property", () -> {
+                        menu.leaf(
+                                choice == operand ? Icons.RADIOBOX_MARKED : Icons.RADIOBOX_BLANK,
+                                StateTreeTexts.enumKey(choice),
+                                () -> edit("es.state_tree.editor.undo.set_property", () -> {
                                     Found at = find(ref, id);
                                     if (at != null) {
                                         at.node.expressionOperand = choice;
@@ -506,11 +534,12 @@ final class StateTreeNodeEditor {
                 });
         button.setId("es_st_node_operand_" + found.node.id);
         // Unreal's colour for each, from the stylesheet: a button's face is light in ore, dark elsewhere
-        button.addClass(switch (operand) {
-            case OR -> "es-st-operand-or";
-            case MULTIPLY -> "es-st-operand-multiply";
-            default -> "es-st-operand-and";
-        });
+        button.addClass(
+                switch (operand) {
+                    case OR -> "es-st-operand-or";
+                    case MULTIPLY -> "es-st-operand-multiply";
+                    default -> "es-st-operand-and";
+                });
         // as wide as its word — MULTIPLY is wider than AND — and no narrower than the shortest, so a column lines up
         button.layout(l -> {
             l.minWidth(34);
@@ -526,11 +555,13 @@ final class StateTreeNodeEditor {
      */
     private UIElement completion(ListRef ref, UUID id, StateTreeTaskBase task, boolean writable) {
         boolean considered = task.isTaskConsideredForCompletion();
-        Button button = smallButton(considered ? "◉" : "○", considered ? "es.state_tree.editor.node.completion.on"
-                : "es.state_tree.editor.node.completion.off", e -> edit("es.state_tree.editor.undo.toggle_completion_task",
-                () -> {
+        Button button = smallButton(
+                considered ? "◉" : "○",
+                considered ? "es.state_tree.editor.node.completion.on" : "es.state_tree.editor.node.completion.off",
+                e -> edit("es.state_tree.editor.undo.toggle_completion_task", () -> {
                     Found at = find(ref, id);
-                    if (at != null && at.node.getNode() instanceof StateTreeTaskBase t
+                    if (at != null
+                            && at.node.getNode() instanceof StateTreeTaskBase t
                             && t.canEditTaskConsideredForCompletion()) {
                         t.consideredForCompletion = !t.consideredForCompletion;
                     }
@@ -557,14 +588,18 @@ final class StateTreeNodeEditor {
         String own = base.getTypeName();
         if (own != null && !own.isEmpty()) {
             StateTreeText tips = base.getTypeTooltip();
-            return tips == null ? Component.literal(own) : Component.literal(own + "\n")
-                    .append(StateTreeTexts.text(tips).withStyle(ChatFormatting.GRAY));
+            return tips == null
+                    ? Component.literal(own)
+                    : Component.literal(own + "\n")
+                            .append(StateTreeTexts.text(tips).withStyle(ChatFormatting.GRAY));
         }
         StateTreeNodeTypes.Type type = StateTreeNodeTypes.byClass(base.getClass());
         if (type == null) {
             return Component.literal(base.getClass().getSimpleName());
         }
-        return StateTreeTexts.typeName(type).copy().append("\n")
+        return StateTreeTexts.typeName(type)
+                .copy()
+                .append("\n")
                 .append(Component.translatable(type.tipsKey()).withStyle(ChatFormatting.GRAY));
     }
 
@@ -615,7 +650,8 @@ final class StateTreeNodeEditor {
             if (function && usage == StateTreeProperty.Usage.OUTPUT) {
                 continue;
             }
-            PropertyBindingPath path = dataId == null ? null
+            PropertyBindingPath path = dataId == null
+                    ? null
                     : new PropertyBindingPath(dataId, List.of(new PropertyBindingPath.Segment(field.getName(), -1)));
             if (dataId != null && usage != StateTreeProperty.Usage.PARAMETER) {
                 Configurator row = capLabel(pillRow(field, usage));
@@ -623,8 +659,10 @@ final class StateTreeNodeEditor {
                 bindings.attach(row, path);
             } else if (field.isAnnotationPresent(Configurable.class)) {
                 int before = group.getConfigurators().size();
-                ConfiguratorParser.createFieldConfigurator(field, group, field.getDeclaringClass(), new HashMap<>(), holder);
-                for (Configurator row : group.getConfigurators().subList(before, group.getConfigurators().size())) {
+                ConfiguratorParser.createFieldConfigurator(
+                        field, group, field.getDeclaringClass(), new HashMap<>(), holder);
+                for (Configurator row : group.getConfigurators()
+                        .subList(before, group.getConfigurators().size())) {
                     capLabel(row);
                     if (path != null && row.getSourceField() == field) {
                         bindings.attachAll(row, path);
@@ -641,8 +679,11 @@ final class StateTreeNodeEditor {
     }
 
     /** Unreal's order of a node's flattened properties ({@code StateTreeEditorNodeDetails.cpp:1188-1191}). */
-    private static final List<StateTreeProperty.Usage> USAGE_ORDER = List.of(StateTreeProperty.Usage.CONTEXT,
-            StateTreeProperty.Usage.INPUT, StateTreeProperty.Usage.PARAMETER, StateTreeProperty.Usage.OUTPUT);
+    private static final List<StateTreeProperty.Usage> USAGE_ORDER = List.of(
+            StateTreeProperty.Usage.CONTEXT,
+            StateTreeProperty.Usage.INPUT,
+            StateTreeProperty.Usage.PARAMETER,
+            StateTreeProperty.Usage.OUTPUT);
 
     /**
      * A bag's rows — the properties of a node written as a graph ({@code ue-blueprint-nodes.md} §7.2): its Contexts, Inputs and
@@ -650,19 +691,22 @@ final class StateTreeNodeEditor {
      * marked rows as a Java node's fields have, a Parameter its value — each with its binding column, its path carrying the
      * property's id.
      */
-    private void addBagRows(ConfiguratorGroup group, ListRef ref, StateTreeEditorNode<?> node, StateTreePropertyBag bag) {
+    private void addBagRows(
+            ConfiguratorGroup group, ListRef ref, StateTreeEditorNode<?> node, StateTreePropertyBag bag) {
         StateTreeNodeBase base = node.getNode();
         List<StateTreePropertyBag.Entry> shown = new ArrayList<>();
         for (StateTreePropertyBag.Entry entry : bag.entries()) {
-            if (entry.usage() != StateTreeProperty.Usage.PARAMETER || base == null || base.showsParameter(entry.name())) {
+            if (entry.usage() != StateTreeProperty.Usage.PARAMETER
+                    || base == null
+                    || base.showsParameter(entry.name())) {
                 shown.add(entry);
             }
         }
         shown.sort(Comparator.comparingInt(entry -> USAGE_ORDER.indexOf(entry.usage())));
         for (StateTreePropertyBag.Entry entry : shown) {
             String name = entry.name();
-            PropertyBindingPath path = new PropertyBindingPath(node.id,
-                    List.of(new PropertyBindingPath.Segment(name, -1).withNameAndId(name, entry.id())));
+            PropertyBindingPath path = new PropertyBindingPath(
+                    node.id, List.of(new PropertyBindingPath.Segment(name, -1).withNameAndId(name, entry.id())));
             Configurator row;
             if (entry.usage() != StateTreeProperty.Usage.PARAMETER) {
                 row = new Configurator();
@@ -671,9 +715,11 @@ final class StateTreeNodeEditor {
                 group.addConfigurators(capLabel(row));
                 bindings.attach(row, path);
             } else {
-                row = entry.type().type() == StateTreeStateLink.class && !entry.type().isContainer()
+                row = entry.type().type() == StateTreeStateLink.class
+                                && !entry.type().isContainer()
                         ? linkRow(ref, node.id, name)
-                        : StateTreeParameterRows.valueRow(name, entry.type(), () -> bag.get(name), value -> bag.set(name, value));
+                        : StateTreeParameterRows.valueRow(
+                                name, entry.type(), () -> bag.get(name), value -> bag.set(name, value));
                 group.addConfigurators(capLabel(row));
                 bindings.attachAll(row, path);
             }
@@ -689,8 +735,11 @@ final class StateTreeNodeEditor {
         Button button = StateTreeWidgets.fit(new Button());
         Supplier<StateTreeStateLink> current = () -> {
             Found found = find(ref, id);
-            return found != null && found.node.instanceData() instanceof StateTreePropertyBag bag
-                    && bag.get(property) instanceof StateTreeStateLink link ? link : new StateTreeStateLink();
+            return found != null
+                            && found.node.instanceData() instanceof StateTreePropertyBag bag
+                            && bag.get(property) instanceof StateTreeStateLink link
+                    ? link
+                    : new StateTreeStateLink();
         };
         Component[] shown = new Component[1];
         Runnable show = () -> {
@@ -701,15 +750,23 @@ final class StateTreeNodeEditor {
             }
             shown[0] = text;
             button.setText(text);
-            button.style(style -> style.tooltips(StateTreeTexts.isMissing(data(), link)
-                    ? Component.translatable("es.state_tree.editor.details.state_missing") : text));
+            button.style(style -> style.tooltips(
+                    StateTreeTexts.isMissing(data(), link)
+                            ? Component.translatable("es.state_tree.editor.details.state_missing")
+                            : text));
         };
         show.run();
         button.addEventListener(UIEvents.TICK, e -> show.run());
         button.setOnClick(e -> {
             if (host.document().writable) {
-                StateTreeStatePicker.show(owner, e.x, e.y, data(), false, current.get(), link ->
-                        edit("es.state_tree.editor.undo.set_property", () -> {
+                StateTreeStatePicker.show(
+                        owner,
+                        e.x,
+                        e.y,
+                        data(),
+                        false,
+                        current.get(),
+                        link -> edit("es.state_tree.editor.undo.set_property", () -> {
                             Found found = find(ref, id);
                             if (found != null && found.node.instanceData() instanceof StateTreePropertyBag bag) {
                                 bag.set(property, link);
@@ -724,7 +781,8 @@ final class StateTreeNodeEditor {
     /** Unreal's IN / OUT / CONTEXT row for a field ({@link #marked}). */
     private Configurator pillRow(Field field, StateTreeProperty.Usage usage) {
         Configurable configurable = field.getAnnotation(Configurable.class);
-        Configurator row = configurable != null && !configurable.name().isEmpty() ? new Configurator(configurable.name())
+        Configurator row = configurable != null && !configurable.name().isEmpty()
+                ? new Configurator(configurable.name())
                 : new Configurator();
         if (configurable == null || configurable.name().isEmpty()) {
             row.setLabel(Component.literal(humanize(field.getName())));
@@ -743,21 +801,27 @@ final class StateTreeNodeEditor {
             l.alignItems(AlignItems.CENTER);
             l.gapAll(3);
         });
-        String pill = switch (usage) {
-            case INPUT -> "in";
-            case OUTPUT -> "out";
-            default -> "context";
-        };
-        String tips = switch (usage) {
-            case INPUT -> "es.state_tree.editor.pill.in.tips";
-            case OUTPUT -> "es.state_tree.editor.pill.out.tips";
-            default -> "es.state_tree.editor.pill.context_property.tips";
-        };
-        Label mark = StateTreeWidgets.pill(usage, Component.translatable("es.state_tree.editor.pill." + pill),
-                Component.translatable(tips));
-        // the type at the end of the cell, as the ABP's variable list: the context it is joined to, or the slack, before it
-        Label type = StateTreeWidgets.typeAtEnd(Component.literal(typeName(valueType)), false,
-                usage == StateTreeProperty.Usage.CONTEXT ? StateTreeWidgets.TYPE_SHARE_BESIDE_WORDS
+        String pill =
+                switch (usage) {
+                    case INPUT -> "in";
+                    case OUTPUT -> "out";
+                    default -> "context";
+                };
+        String tips =
+                switch (usage) {
+                    case INPUT -> "es.state_tree.editor.pill.in.tips";
+                    case OUTPUT -> "es.state_tree.editor.pill.out.tips";
+                    default -> "es.state_tree.editor.pill.context_property.tips";
+                };
+        Label mark = StateTreeWidgets.pill(
+                usage, Component.translatable("es.state_tree.editor.pill." + pill), Component.translatable(tips));
+        // the type at the end of the cell, as the ABP's variable list: the context it is joined to, or the slack,
+        // before it
+        Label type = StateTreeWidgets.typeAtEnd(
+                Component.literal(typeName(valueType)),
+                false,
+                usage == StateTreeProperty.Usage.CONTEXT
+                        ? StateTreeWidgets.TYPE_SHARE_BESIDE_WORDS
                         : StateTreeWidgets.TYPE_SHARE);
         // the mark beside the name (Unreal's name cell), the type the value — which a binding folds away
         row.lineContainer.addChildAt(mark, row.lineContainer.getChildren().indexOf(row.label) + 1);
@@ -766,16 +830,20 @@ final class StateTreeNodeEditor {
         } else {
             String context = contextFor(valueType);
             Label joined = StateTreeWidgets.fit(new Label());
-            joined.setText(context != null ? Component.literal("↪ " + context)
-                    : onOwner ? Component.translatable("es.state_tree.editor.node.context.on_owner")
-                    : Component.translatable("es.state_tree.editor.node.context.not_found").withStyle(ChatFormatting.GOLD));
+            joined.setText(
+                    context != null
+                            ? Component.literal("↪ " + context)
+                            : onOwner
+                                    ? Component.translatable("es.state_tree.editor.node.context.on_owner")
+                                    : Component.translatable("es.state_tree.editor.node.context.not_found")
+                                            .withStyle(ChatFormatting.GOLD));
             joined.textStyle(style -> style.textAlignVertical(Vertical.CENTER));
             if (context != null) {
-                joined.style(style -> style.tooltips(Component.translatable("es.state_tree.editor.node.context.connected",
-                        context)));
+                joined.style(style ->
+                        style.tooltips(Component.translatable("es.state_tree.editor.node.context.connected", context)));
             } else if (onOwner) {
-                joined.style(style -> style.tooltips(Component.translatable(
-                        "es.state_tree.editor.node.context.on_owner.tips")));
+                joined.style(style ->
+                        style.tooltips(Component.translatable("es.state_tree.editor.node.context.on_owner.tips")));
             }
             row.addInlineChild(joined);
         }
@@ -858,7 +926,9 @@ final class StateTreeNodeEditor {
             if (base instanceof StateTreeTaskBase task) {
                 menu.crossLine();
                 boolean enabled = task.taskEnabled;
-                menu.leaf(enabled ? Icons.CHECKBOX_MARKED : Icons.CHECKBOX_BLANK, "es.state_tree.editor.node.menu.task_enabled",
+                menu.leaf(
+                        enabled ? Icons.CHECKBOX_MARKED : Icons.CHECKBOX_BLANK,
+                        "es.state_tree.editor.node.menu.task_enabled",
                         () -> edit("es.state_tree.editor.undo.toggle_task_enabled", () -> {
                             Found at = find(ref, id);
                             if (at != null && at.node.getNode() instanceof StateTreeTaskBase t) {
@@ -869,7 +939,8 @@ final class StateTreeNodeEditor {
             if (base instanceof StateTreeConditionBase condition) {
                 menu.crossLine();
                 for (ConditionEvaluationMode mode : ConditionEvaluationMode.values()) {
-                    menu.leaf(condition.evaluationMode == mode ? Icons.RADIOBOX_MARKED : Icons.RADIOBOX_BLANK,
+                    menu.leaf(
+                            condition.evaluationMode == mode ? Icons.RADIOBOX_MARKED : Icons.RADIOBOX_BLANK,
                             "es.state_tree.editor.node.menu." + mode.name().toLowerCase(java.util.Locale.ROOT),
                             () -> edit("es.state_tree.editor.undo.condition_evaluation_mode", () -> {
                                 Found at = find(ref, id);
@@ -904,22 +975,28 @@ final class StateTreeNodeEditor {
             return;
         }
         menu.leaf(Icons.PASTE, "es.state_tree.editor.menu.paste", () -> paste(ref, id));
-        menu.leaf(Icons.COPY, "es.state_tree.editor.menu.duplicate", () -> edit(
-                "es.state_tree.editor.undo.duplicate_node", () -> {
+        menu.leaf(
+                Icons.COPY,
+                "es.state_tree.editor.menu.duplicate",
+                () -> edit("es.state_tree.editor.undo.duplicate_node", () -> {
                     Found at = find(ref, id);
                     if (at != null) {
                         StateTreeEditorOps.duplicateNode(data(), at.list, at.index);
                     }
                 }));
-        menu.leaf(Icons.DELETE, "es.state_tree.editor.menu.delete", () -> edit("es.state_tree.editor.undo.delete_node",
-                () -> {
+        menu.leaf(
+                Icons.DELETE,
+                "es.state_tree.editor.menu.delete",
+                () -> edit("es.state_tree.editor.undo.delete_node", () -> {
                     Found at = find(ref, id);
                     if (at != null) {
                         at.list.remove(at.index);
                     }
                 }));
-        menu.leaf(Icons.DELETE, "es.state_tree.editor.menu.delete_all", () -> edit(
-                "es.state_tree.editor.undo.delete_all_nodes", () -> {
+        menu.leaf(
+                Icons.DELETE,
+                "es.state_tree.editor.menu.delete_all",
+                () -> edit("es.state_tree.editor.undo.delete_all_nodes", () -> {
                     List<StateTreeEditorNode<?>> list = ref.resolve(data());
                     if (list != null) {
                         list.clear();
@@ -936,8 +1013,11 @@ final class StateTreeNodeEditor {
             }
         }
         if (!copied.isEmpty()) {
-            Minecraft.getInstance().keyboardHandler.setClipboard(StateTreeCodec.writeEditorData(copied, List.of(),
-                    StateTreeEditorOps.bindingsIntoNodes(data(), copied)).toString());
+            Minecraft.getInstance()
+                    .keyboardHandler
+                    .setClipboard(StateTreeCodec.writeEditorData(
+                                    copied, List.of(), StateTreeEditorOps.bindingsIntoNodes(data(), copied))
+                            .toString());
         }
     }
 
@@ -952,8 +1032,8 @@ final class StateTreeNodeEditor {
         if (copies == null) {
             return;
         }
-        StateTreeEditorOps.PasteRefusal refusal = StateTreeEditorOps.canPasteNodes(schema(), ref.kind(), copies.nodes(),
-                copies.transitions());
+        StateTreeEditorOps.PasteRefusal refusal =
+                StateTreeEditorOps.canPasteNodes(schema(), ref.kind(), copies.nodes(), copies.transitions());
         if (refusal != null) {
             refuse(host, refusal, kindName(ref.kind()));
             return;
@@ -966,8 +1046,8 @@ final class StateTreeNodeEditor {
             if (at == null) {
                 return;
             }
-            List<StateTreeEditorPropertyBinding> moved = StateTreeEditorOps.reidentifyNodes(copies.nodes(), List.of(),
-                    copies.bindings());
+            List<StateTreeEditorPropertyBinding> moved =
+                    StateTreeEditorOps.reidentifyNodes(copies.nodes(), List.of(), copies.bindings());
             StateTreeEditorOps.pasteNodes(at.list, at.index, copies.nodes());
             moved.forEach(data()::addPropertyBinding);
         });
@@ -983,12 +1063,16 @@ final class StateTreeNodeEditor {
             return;
         }
         StateTreeSchema schema = host.document().data().schema;
-        Component message = switch (refusal.reason()) {
-            case INVALID_DATA -> Component.translatable("es.state_tree.editor.paste.invalid_data");
-            case WRONG_KIND -> Component.translatable("es.state_tree.editor.paste.wrong_kind", wanted);
-            case NOT_ALLOWED_BY_SCHEMA -> Component.translatable("es.state_tree.editor.paste.not_allowed_by_schema",
-                    nodeTypeName(refusal.node()), schemaName(schema));
-        };
+        Component message =
+                switch (refusal.reason()) {
+                    case INVALID_DATA -> Component.translatable("es.state_tree.editor.paste.invalid_data");
+                    case WRONG_KIND -> Component.translatable("es.state_tree.editor.paste.wrong_kind", wanted);
+                    case NOT_ALLOWED_BY_SCHEMA ->
+                        Component.translatable(
+                                "es.state_tree.editor.paste.not_allowed_by_schema",
+                                nodeTypeName(refusal.node()),
+                                schemaName(schema));
+                };
         showRefusal(editor, message);
     }
 
@@ -996,9 +1080,13 @@ final class StateTreeNodeEditor {
     static void showRefusal(Editor editor, Component message) {
         Dialog dialog = new Dialog();
         dialog.setTitle("es.state_tree.editor.paste.refused");
-        dialog.addContent(new Label().textStyle(style -> style.textWrap(TextWrap.WRAP).adaptiveHeight(true))
-                .setText(message).layout(l -> l.widthPercent(100)));
-        dialog.addButton(new Button().setOnClick(e -> dialog.close()).setText("ldlib.gui.tips.confirm")
+        dialog.addContent(new Label()
+                .textStyle(style -> style.textWrap(TextWrap.WRAP).adaptiveHeight(true))
+                .setText(message)
+                .layout(l -> l.widthPercent(100)));
+        dialog.addButton(new Button()
+                .setOnClick(e -> dialog.close())
+                .setText("ldlib.gui.tips.confirm")
                 .addClass("__confirm-button__"));
         dialog.show(editor);
     }
@@ -1010,13 +1098,14 @@ final class StateTreeNodeEditor {
 
     /** The lang key of {@link #kindName}. */
     static String kindKey(StateTreeNodeTypes.Kind kind) {
-        return "es.state_tree.editor.kind." + switch (kind) {
-            case TASK -> "task";
-            case CONDITION -> "condition";
-            case EVALUATOR -> "evaluator";
-            case CONSIDERATION -> "consideration";
-            case PROPERTY_FUNCTION -> "property_function";
-        };
+        return "es.state_tree.editor.kind."
+                + switch (kind) {
+                    case TASK -> "task";
+                    case CONDITION -> "condition";
+                    case EVALUATOR -> "evaluator";
+                    case CONSIDERATION -> "consideration";
+                    case PROPERTY_FUNCTION -> "property_function";
+                };
     }
 
     private static Component nodeTypeName(@Nullable StateTreeNodeBase node) {
@@ -1025,7 +1114,8 @@ final class StateTreeNodeEditor {
 
     private static Component schemaName(@Nullable StateTreeSchema schema) {
         StateTreeSchemas.Type type = schema == null ? null : StateTreeSchemas.byClass(schema.getClass());
-        return type == null ? Component.literal(schema == null ? "?" : schema.getClass().getSimpleName())
+        return type == null
+                ? Component.literal(schema == null ? "?" : schema.getClass().getSimpleName())
                 : Component.translatable(type.nameKey());
     }
 
@@ -1108,7 +1198,8 @@ final class StateTreeNodeEditor {
         if (editor == null) {
             return;
         }
-        for (var entry : StateTreeGraphNodeResource.INSTANCE.getResourceInstance().listAllResourceEntries()) {
+        for (var entry :
+                StateTreeGraphNodeResource.INSTANCE.getResourceInstance().listAllResourceEntries()) {
             if (graph.ref().equals(entry.path().getPathWithType())) {
                 var container = StateTreeGraphNodeResource.INSTANCE.createResourceProviderContainer(entry.provider());
                 container.setEditor(editor);
@@ -1121,8 +1212,10 @@ final class StateTreeNodeEditor {
     /** Browse to BP: the Assets tab opened at the graph's file, the file selected — as an asset row's folder button does. */
     private void browseTo(AssetRef graph) {
         Editor editor = host.getEditor();
-        if (editor == null || editor.resourceView == null
-                || !(IResourcePath.parse(graph.ref()) instanceof FilePath path) || !path.file.isFile()) {
+        if (editor == null
+                || editor.resourceView == null
+                || !(IResourcePath.parse(graph.ref()) instanceof FilePath path)
+                || !path.file.isFile()) {
             return;
         }
         editor.resourceView.tabView.selectTab(editor.resourceView.getAssetBrowserTab());

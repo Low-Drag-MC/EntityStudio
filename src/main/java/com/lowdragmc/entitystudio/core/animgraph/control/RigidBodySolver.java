@@ -4,16 +4,15 @@ import com.lowdragmc.entitystudio.core.physics.PhysicalMaterial;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.joml.Vector3f;
-
-import java.util.List;
-import java.util.Map;
-import java.util.function.Supplier;
 
 /**
  * <b>What steps a Rigid Body node's bodies</b> (doc 56 §18) — Unreal's ImmediatePhysics simulation behind a seam: core has
@@ -29,8 +28,7 @@ public interface RigidBodySolver extends AutoCloseable {
         /** Unreal's {@code p.RigidBodyNode}: whether Rigid Body nodes simulate at all here (a client's setting) */
         private static volatile java.util.function.BooleanSupplier enabled = () -> true;
 
-        private Provider() {
-        }
+        private Provider() {}
 
         public static void install(@Nullable Supplier<RigidBodySolver> made) {
             factory = made;
@@ -61,9 +59,16 @@ public interface RigidBodySolver extends AutoCloseable {
      * of speed (or an acceleration) for each body rather than the strength shared out by mass. {@code time}: the feed's
      * clock when it was handed over, so one no step took in time is let go.
      */
-    record RadialForce(double x, double y, double z, float radius, float strength, boolean linear, boolean ignoreMass,
-                       boolean impulse, double time) {
-    }
+    record RadialForce(
+            double x,
+            double y,
+            double z,
+            float radius,
+            float strength,
+            boolean linear,
+            boolean ignoreMass,
+            boolean impulse,
+            double time) {}
 
     /**
      * What the game thread tells a node before it is evaluated — Unreal's {@code PreUpdate}: the asset to build from, the
@@ -72,6 +77,7 @@ public interface RigidBodySolver extends AutoCloseable {
      */
     final class Feed {
         public boolean fed;
+
         @Nullable
         public PhysicsAsset asset;
         /** The asset's physical materials by reference, looked up when the asset was */
@@ -81,6 +87,7 @@ public interface RigidBodySolver extends AutoCloseable {
          * float's resolution a million blocks out is 6 cm (see {@code PrefabInstance.hostToWorld}).
          */
         public final Vector3d anchor = new Vector3d();
+
         public final Matrix4f rigToAnchor = new Matrix4f();
         /** The world's gravity, blocks/s² — Unreal's movement component's */
         public final Vector3f gravity = new Vector3f(0, -32, 0);
@@ -96,6 +103,7 @@ public interface RigidBodySolver extends AutoCloseable {
          */
         @Nullable
         public Object level;
+
         @Nullable
         public Object host;
         /** The frame's place between ticks: where the level's moving bodies are drawn */
@@ -116,6 +124,7 @@ public interface RigidBodySolver extends AutoCloseable {
          * {@code AnimDynamicsSim.sampleMotion} learnt).
          */
         public final Vector3d[] sampleAnchors = {new Vector3d(), new Vector3d(), new Vector3d()};
+
         public final Matrix4f[] sampleRigs = {new Matrix4f(), new Matrix4f(), new Matrix4f()};
         public final double[] sampleTimes = new double[SAMPLES];
         /** How many of the samples are real, up to {@link #SAMPLES}; 0 after a jump */
@@ -141,8 +150,7 @@ public interface RigidBodySolver extends AutoCloseable {
      * Unreal's {@code PreUpdate} world half, on the game thread after the feed is written: what of the world the bodies may
      * meet gathered into the simulation — Enable World Geometry ({@code UpdateWorldGeometry}, {@code CollectWorldObjects}).
      */
-    default void gather(RigidBodySettings settings, Feed feed) {
-    }
+    default void gather(RigidBodySettings settings, Feed feed) {}
 
     /**
      * Unreal's {@code EvaluateSkeletalControl_AnyThread} past the node's gates: reset or step, then the simulated bones'
@@ -153,12 +161,26 @@ public interface RigidBodySolver extends AutoCloseable {
      *                     {@code AccumulatedDeltaTime})
      * @param velocityPose the pose kept for Transfer Bone Velocities, model space, or null
      */
-    void evaluate(RigidBodySettings settings, Skeleton skeleton, int baseBone, ModelPose input, float dt, Feed feed,
-                  @Nullable ModelPose velocityPose, BoneTransforms out);
+    void evaluate(
+            RigidBodySettings settings,
+            Skeleton skeleton,
+            int baseBone,
+            ModelPose input,
+            float dt,
+            Feed feed,
+            @Nullable ModelPose velocityPose,
+            BoneTransforms out);
 
     /** What a debugger shows: the bodies, the last frame's steps and their time, and what of the world is in. */
-    record Stats(int bodies, int simulated, int steps, float stepMillis, boolean deferred, int terrainSections,
-                 int entityProxies, int bodyCopies) {
+    record Stats(
+            int bodies,
+            int simulated,
+            int steps,
+            float stepMillis,
+            boolean deferred,
+            int terrainSections,
+            int entityProxies,
+            int bodyCopies) {
         public static final Stats NONE = new Stats(0, 0, 0, 0, false, 0, 0, 0);
     }
 

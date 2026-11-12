@@ -6,6 +6,11 @@ import com.lowdragmc.entitystudio.core.navigation.NavAreas;
 import com.lowdragmc.entitystudio.core.navigation.NavBlockInfo;
 import com.lowdragmc.entitystudio.core.navigation.NavEntryProfiles;
 import com.lowdragmc.entitystudio.mixin.TrapDoorBlockAccessor;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -54,12 +59,6 @@ import net.neoforged.neoforge.common.extensions.IBlockExtension;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import org.jetbrains.annotations.Nullable;
 
-import java.lang.reflect.Method;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.List;
-
 /**
  * <b>Every block state's {@link NavBlockInfo}</b> — layer L0 of doc 50 §4.2, worked out once and kept
  * on the states themselves ({@link NavStateInfo}).
@@ -105,8 +104,8 @@ public final class NavBlockTable {
      */
     private static final PathTypeCache AT_POSITION = new PathTypeCache();
     /** What a state that could not be worked out is: solid, which never sends anybody through it. */
-    private static final long CONSERVATIVE = NavBlockInfo.of(NavBlockInfo.SOLID, 16, 0)
-            | NavBlockInfo.COLLIDES | NavBlockInfo.FULL;
+    private static final long CONSERVATIVE =
+            NavBlockInfo.of(NavBlockInfo.SOLID, 16, 0) | NavBlockInfo.COLLIDES | NavBlockInfo.FULL;
 
     private final int generation;
     private final NavEntryProfiles profiles;
@@ -117,8 +116,15 @@ public final class NavBlockTable {
     private final int failed;
     private final long buildNanos;
 
-    private NavBlockTable(int generation, NavEntryProfiles profiles, Rules rules, int states, int colliding,
-                          int dynamic, int failed, long buildNanos) {
+    private NavBlockTable(
+            int generation,
+            NavEntryProfiles profiles,
+            Rules rules,
+            int states,
+            int colliding,
+            int dynamic,
+            int failed,
+            long buildNanos) {
         this.generation = generation;
         this.profiles = profiles;
         this.rules = rules;
@@ -130,16 +136,14 @@ public final class NavBlockTable {
     }
 
     /** A ground area and the block tag that gives it — {@link #tagOf}. */
-    private record AreaTag(int area, TagKey<Block> tag) {
-    }
+    private record AreaTag(int area, TagKey<Block> tag) {}
 
     /**
      * What a table was built by, besides the blocks: the area tags and the openables registered then — kept, so a
      * block a dynamic shape makes worked out later ({@link #computeAt}), and a door path following opens
      * ({@link #openableOf}), are read by the same as the table was.
      */
-    private record Rules(AreaTag[] areaTags, List<NavOpenables.Registered> openables) {
-    }
+    private record Rules(AreaTag[] areaTags, List<NavOpenables.Registered> openables) {}
 
     /**
      * <b>What opens {@code state}</b>, as the table in use has it (doc 50 §5.10) — the registry as it was when the table
@@ -273,12 +277,25 @@ public final class NavBlockTable {
             ((NavStateInfo) states.get(i)).entitystudio$setNavInfo(infos[i]);
         }
         int generation = ++lastGeneration;
-        NavBlockTable table = new NavBlockTable(generation, interner.build(), rules, infos.length, colliding, dynamic,
-                failed, System.nanoTime() - start);
+        NavBlockTable table = new NavBlockTable(
+                generation,
+                interner.build(),
+                rules,
+                infos.length,
+                colliding,
+                dynamic,
+                failed,
+                System.nanoTime() - start);
         current = table;
-        EntityStudio.LOGGER.info("[es] navigation block table: {} states, {} collide, {} dynamic, {} failed,"
-                        + " {} entry profiles, built in {} ms", infos.length, colliding, dynamic, failed,
-                table.profiles.size(), table.buildNanos / 1_000_000);
+        EntityStudio.LOGGER.info(
+                "[es] navigation block table: {} states, {} collide, {} dynamic, {} failed,"
+                        + " {} entry profiles, built in {} ms",
+                infos.length,
+                colliding,
+                dynamic,
+                failed,
+                table.profiles.size(),
+                table.buildNanos / 1_000_000);
         NavigationSystem.blockTableChanged();
         return table;
     }
@@ -294,16 +311,26 @@ public final class NavBlockTable {
         NavBlockTable table = current;
         long info;
         try {
-            info = compute(state, level, pos, AT_POSITION, null, table == null
-                    ? new Rules(new AreaTag[0], NavOpenables.registered()) : table.rules);
+            info = compute(
+                    state,
+                    level,
+                    pos,
+                    AT_POSITION,
+                    null,
+                    table == null ? new Rules(new AreaTag[0], NavOpenables.registered()) : table.rules);
         } catch (Throwable t) {
             info = CONSERVATIVE;
         }
         return info & ~NavBlockInfo.DYNAMIC;
     }
 
-    static long compute(BlockState state, BlockGetter level, BlockPos pos, PathTypeCache pathTypes,
-                        @Nullable NavEntryProfiles.Interner interner, Rules rules) {
+    static long compute(
+            BlockState state,
+            BlockGetter level,
+            BlockPos pos,
+            PathTypeCache pathTypes,
+            @Nullable NavEntryProfiles.Interner interner,
+            Rules rules) {
         AreaTag[] areaTags = rules.areaTags();
         Block block = state.getBlock();
         VoxelShape shape = shapeOf(state, level, pos);
@@ -384,10 +411,12 @@ public final class NavBlockTable {
             kind = NavBlockInfo.HONEY;
         } else if (NodeEvaluator.isBurningBlock(state) || raw == PathType.DAMAGE_FIRE) {
             kind = NavBlockInfo.BURNING;
-        } else if (block instanceof CactusBlock || block instanceof SweetBerryBushBlock
+        } else if (block instanceof CactusBlock
+                || block instanceof SweetBerryBushBlock
                 || raw == PathType.DAMAGE_OTHER) {
             kind = NavBlockInfo.DAMAGING;
-        } else if (block instanceof WitherRoseBlock || block instanceof PointedDripstoneBlock
+        } else if (block instanceof WitherRoseBlock
+                || block instanceof PointedDripstoneBlock
                 || raw == PathType.DAMAGE_CAUTIOUS) {
             kind = NavBlockInfo.CAUTIOUS;
         } else if (block instanceof BaseRailBlock || raw == PathType.RAIL || raw == PathType.UNPASSABLE_RAIL) {
@@ -414,7 +443,8 @@ public final class NavBlockTable {
         int fluidKind = NavBlockInfo.FLUID_NONE;
         if (!fluid.isEmpty()) {
             fluidKind = fluid.is(FluidTags.LAVA) || raw == PathType.LAVA
-                    ? NavBlockInfo.FLUID_LAVA : NavBlockInfo.FLUID_WATER;
+                    ? NavBlockInfo.FLUID_LAVA
+                    : NavBlockInfo.FLUID_WATER;
             info = NavBlockInfo.withFluid(info, fluidKind, Math.round(fluid.getOwnHeight() * 16f));
         }
 
@@ -476,8 +506,8 @@ public final class NavBlockTable {
     }
 
     /** How bad it is to be next to this, vanilla's {@code checkNeighbourBlocks} plus the hook. */
-    private static int dangerOf(BlockState state, BlockGetter level, BlockPos pos, int kind, int fluidKind,
-                                PathType raw) {
+    private static int dangerOf(
+            BlockState state, BlockGetter level, BlockPos pos, int kind, int fluidKind, PathType raw) {
         int danger = NavBlockInfo.DANGER_NONE;
         if (kind == NavBlockInfo.BURNING || fluidKind == NavBlockInfo.FLUID_LAVA) {
             danger = NavBlockInfo.DANGER_FIRE;
@@ -495,13 +525,14 @@ public final class NavBlockTable {
             adjacent = null;
         }
         if (adjacent != null) {
-            int hooked = switch (adjacent) {
-                case DANGER_FIRE, DAMAGE_FIRE, LAVA -> NavBlockInfo.DANGER_FIRE;
-                case DANGER_OTHER, DAMAGE_OTHER -> NavBlockInfo.DANGER_OTHER;
-                case DAMAGE_CAUTIOUS -> NavBlockInfo.DANGER_CAUTIOUS;
-                case WATER_BORDER, WATER -> NavBlockInfo.DANGER_WATER;
-                default -> NavBlockInfo.DANGER_NONE;
-            };
+            int hooked =
+                    switch (adjacent) {
+                        case DANGER_FIRE, DAMAGE_FIRE, LAVA -> NavBlockInfo.DANGER_FIRE;
+                        case DANGER_OTHER, DAMAGE_OTHER -> NavBlockInfo.DANGER_OTHER;
+                        case DAMAGE_CAUTIOUS -> NavBlockInfo.DANGER_CAUTIOUS;
+                        case WATER_BORDER, WATER -> NavBlockInfo.DANGER_WATER;
+                        default -> NavBlockInfo.DANGER_NONE;
+                    };
             danger = Math.max(danger, hooked);
         }
         return danger;
@@ -567,10 +598,14 @@ public final class NavBlockTable {
 
     private static boolean isDynamic(BlockState state) {
         Block block = state.getBlock();
-        if (block.hasDynamicShape() && !(block instanceof ScaffoldingBlock || block instanceof PowderSnowBlock
-                || block instanceof PointedDripstoneBlock || block instanceof BambooStalkBlock
-                || block instanceof BambooSaplingBlock || block instanceof MovingPistonBlock
-                || block instanceof ShulkerBoxBlock)) {
+        if (block.hasDynamicShape()
+                && !(block instanceof ScaffoldingBlock
+                        || block instanceof PowderSnowBlock
+                        || block instanceof PointedDripstoneBlock
+                        || block instanceof BambooStalkBlock
+                        || block instanceof BambooSaplingBlock
+                        || block instanceof MovingPistonBlock
+                        || block instanceof ShulkerBoxBlock)) {
             return true;
         }
         return HOOKS.get(block.getClass()) != 0;
@@ -598,19 +633,24 @@ public final class NavBlockTable {
         protected Integer computeValue(Class<?> type) {
             try {
                 int hooks = 0;
-                if (answers(type.getMethod("getBlockPathType", BlockState.class, BlockGetter.class, BlockPos.class,
-                        Mob.class))) {
+                if (answers(type.getMethod(
+                        "getBlockPathType", BlockState.class, BlockGetter.class, BlockPos.class, Mob.class))) {
                     hooks |= HOOK_PATH_TYPE;
                 }
-                if (answers(type.getMethod("getAdjacentBlockPathType", BlockState.class, BlockGetter.class,
-                        BlockPos.class, Mob.class, PathType.class))) {
+                if (answers(type.getMethod(
+                        "getAdjacentBlockPathType",
+                        BlockState.class,
+                        BlockGetter.class,
+                        BlockPos.class,
+                        Mob.class,
+                        PathType.class))) {
                     hooks |= HOOK_ADJACENT;
                 }
                 if (answers(type.getMethod("isBurning", BlockState.class, BlockGetter.class, BlockPos.class))) {
                     hooks |= HOOK_BURNING;
                 }
-                Method ladder = type.getMethod("isLadder", BlockState.class, LevelReader.class, BlockPos.class,
-                        LivingEntity.class);
+                Method ladder = type.getMethod(
+                        "isLadder", BlockState.class, LevelReader.class, BlockPos.class, LivingEntity.class);
                 if (answers(ladder) && ladder.getDeclaringClass() != TrapDoorBlock.class) {
                     hooks |= HOOK_LADDER;
                 }

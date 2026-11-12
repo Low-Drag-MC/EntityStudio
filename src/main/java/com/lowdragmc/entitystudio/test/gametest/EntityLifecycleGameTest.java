@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
@@ -11,9 +14,6 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>When an entity stops existing, what happens to the prefabs it was carrying.</b>
@@ -50,8 +50,7 @@ public final class EntityLifecycleGameTest {
      */
     private static final String ALONE = "es_level_unload";
 
-    private EntityLifecycleGameTest() {
-    }
+    private EntityLifecycleGameTest() {}
 
     private static ComponentSwitchGameTest.Epitaph carried(GameTestHelper helper, Pig pig) {
         ESComponents.register(ComponentSwitchGameTest.Epitaph.TYPE, ComponentSwitchGameTest.Epitaph::new);
@@ -83,11 +82,17 @@ public final class EntityLifecycleGameTest {
 
         pig.discard();
 
-        assertEq(helper, "stopped, then ended — in the same call as the removal",
-                "[enable, disable, destroy]", epitaph.events.toString());
+        assertEq(
+                helper,
+                "stopped, then ended — in the same call as the removal",
+                "[enable, disable, destroy]",
+                epitaph.events.toString());
         assertTrue(helper, "and the runtime is gone", ESEntityRuntime.of(pig) == null);
-        assertEq(helper, "and the level is holding one fewer",
-                before - 1, ESLevelRuntime.activeCount(helper.getLevel()));
+        assertEq(
+                helper,
+                "and the level is holding one fewer",
+                before - 1,
+                ESLevelRuntime.activeCount(helper.getLevel()));
         helper.succeed();
     }
 
@@ -106,8 +111,7 @@ public final class EntityLifecycleGameTest {
         var epitaph = carried(helper, pig);
 
         pig.discard();
-        assertEq(helper, "the event released it, once", "[enable, disable, destroy]",
-                epitaph.events.toString());
+        assertEq(helper, "the event released it, once", "[enable, disable, destroy]", epitaph.events.toString());
         ESLevelRuntime.prune(helper.getLevel());
 
         // ⚠️ On THIS entity's own record, not on how many the level holds. The count is level-wide
@@ -115,7 +119,10 @@ public final class EntityLifecycleGameTest {
         // the two reads moved the number and failed a test that had found nothing wrong — observed,
         // once in two runs. It also says what the comment above says: a second release would deliver
         // a second onDestroy, and that is what is being ruled out.
-        assertEq(helper, "and the sweep did not release it again", "[enable, disable, destroy]",
+        assertEq(
+                helper,
+                "and the sweep did not release it again",
+                "[enable, disable, destroy]",
                 epitaph.events.toString());
         assertTrue(helper, "its runtime is gone either way", ESEntityRuntime.of(pig) == null);
         helper.succeed();
@@ -137,8 +144,7 @@ public final class EntityLifecycleGameTest {
 
         pig.remove(net.minecraft.world.entity.Entity.RemovalReason.KILLED);
 
-        assertEq(helper, "killed is finished with too", "[enable, disable, destroy]",
-                epitaph.events.toString());
+        assertEq(helper, "killed is finished with too", "[enable, disable, destroy]", epitaph.events.toString());
         assertTrue(helper, "and its runtime is gone", ESEntityRuntime.of(pig) == null);
         helper.succeed();
     }
@@ -164,17 +170,17 @@ public final class EntityLifecycleGameTest {
         var epitaph = carried(helper, pig);
         int levelsBefore = ESLevelRuntime.activeLevelCount();
         assertTrue(helper, "this level is being tracked", levelsBefore > 0);
-        assertTrue(helper, "and it holds the pig's trees",
-                ESLevelRuntime.activeCount(helper.getLevel()) > 0);
+        assertTrue(helper, "and it holds the pig's trees", ESLevelRuntime.activeCount(helper.getLevel()) > 0);
 
         ESLevelRuntime.unload(helper.getLevel());
 
-        assertEq(helper, "everything in it was told", "[enable, disable, destroy]",
-                epitaph.events.toString());
+        assertEq(helper, "everything in it was told", "[enable, disable, destroy]", epitaph.events.toString());
         assertEq(helper, "the level holds nothing", 0, ESLevelRuntime.activeCount(helper.getLevel()));
-        assertEq(helper, "and the level itself is no longer held — this is the one that would "
-                        + "retain a whole world",
-                levelsBefore - 1, ESLevelRuntime.activeLevelCount());
+        assertEq(
+                helper,
+                "and the level itself is no longer held — this is the one that would " + "retain a whole world",
+                levelsBefore - 1,
+                ESLevelRuntime.activeLevelCount());
         helper.succeed();
     }
 
@@ -209,8 +215,7 @@ public final class EntityLifecycleGameTest {
 
         assertTrue(helper, "it is alive", !pig.isRemoved());
         assertEq(helper, "so nothing ended it", "[enable]", epitaph.events.toString());
-        assertTrue(helper, "and it is the same runtime, not a rebuilt one",
-                ESEntityRuntime.of(pig) == runtime);
+        assertTrue(helper, "and it is the same runtime, not a rebuilt one", ESEntityRuntime.of(pig) == runtime);
         helper.succeed();
     }
 
@@ -242,14 +247,15 @@ public final class EntityLifecycleGameTest {
         pig.discard();
 
         assertTrue(helper, "it is removed", pig.isRemoved());
-        assertTrue(helper, "and the event could not see it — it was untracked before it was removed, "
-                + "so nothing fired", ESEntityRuntime.of(pig) != null);
+        assertTrue(
+                helper,
+                "and the event could not see it — it was untracked before it was removed, " + "so nothing fired",
+                ESEntityRuntime.of(pig) != null);
         assertEq(helper, "so nothing has ended it yet", "[enable]", epitaph.events.toString());
 
         ESLevelRuntime.prune(helper.getLevel());
 
-        assertEq(helper, "the sweep is what ends these", "[enable, disable, destroy]",
-                epitaph.events.toString());
+        assertEq(helper, "the sweep is what ends these", "[enable, disable, destroy]", epitaph.events.toString());
         assertTrue(helper, "and its runtime is gone", ESEntityRuntime.of(pig) == null);
         helper.succeed();
     }
@@ -278,8 +284,7 @@ public final class EntityLifecycleGameTest {
         ESGameTestHelpers.tick(pig);
 
         assertTrue(helper, "still gone", ESEntityRuntime.of(pig) == null);
-        assertEq(helper, "and it was ended exactly once", "[enable, disable, destroy]",
-                epitaph.events.toString());
+        assertEq(helper, "and it was ended exactly once", "[enable, disable, destroy]", epitaph.events.toString());
         helper.succeed();
     }
 
@@ -301,8 +306,11 @@ public final class EntityLifecycleGameTest {
 
         bare.discard();
 
-        assertEq(helper, "nothing was tracked, so nothing was freed",
-                before, ESLevelRuntime.activeCount(helper.getLevel()));
+        assertEq(
+                helper,
+                "nothing was tracked, so nothing was freed",
+                before,
+                ESLevelRuntime.activeCount(helper.getLevel()));
         assertTrue(helper, "and it never had a runtime", ESEntityRuntime.of(bare) == null);
         helper.succeed();
     }

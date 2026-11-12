@@ -7,14 +7,13 @@ import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.Map;
-import java.util.List;
-import java.util.TreeSet;
 
 /**
  * Folds an {@linkplain ClipDocument.AdditiveChannel additive layer} into a clip's own tracks —
@@ -65,8 +64,7 @@ import java.util.TreeSet;
  */
 public final class AdditiveBake {
 
-    private AdditiveBake() {
-    }
+    private AdditiveBake() {}
 
     public static Clip bake(Clip base, List<ClipDocument.AdditiveChannel> layer, @Nullable Skeleton skeleton) {
         return bake(base, layer, Map.of(), skeleton);
@@ -83,8 +81,11 @@ public final class AdditiveBake {
      * @param skeleton the rig to take a base transform from for a joint the clip does not animate,
      *                 or null — see {@link ClipDocument#setBakeSkeleton}
      */
-    public static Clip bake(Clip base, List<ClipDocument.AdditiveChannel> layer,
-                            Map<String, BonePose> posed, @Nullable Skeleton skeleton) {
+    public static Clip bake(
+            Clip base,
+            List<ClipDocument.AdditiveChannel> layer,
+            Map<String, BonePose> posed,
+            @Nullable Skeleton skeleton) {
         if (layer.isEmpty() && posed.isEmpty()) {
             return base;
         }
@@ -119,18 +120,30 @@ public final class AdditiveBake {
         // were dropped here for exactly as long as it took the authoring scenario to look in the
         // saved file for one it had just placed — and so were the notify tracks' names, Force Root
         // Lock and the additive settings, until a review read this line.
-        return new Clip(base.name(), base.duration(), base.loop(), tracks.toArray(new Track[0]),
-                copyNotifies(base), base.notifyTracks(), copyCurves(base), copyMarkers(base), base.rootMotion())
+        return new Clip(
+                        base.name(),
+                        base.duration(),
+                        base.loop(),
+                        tracks.toArray(new Track[0]),
+                        copyNotifies(base),
+                        base.notifyTracks(),
+                        copyCurves(base),
+                        copyMarkers(base),
+                        base.rootMotion())
                 .withRootMotionEnabled(base.enableRootMotion())
                 .withForceRootLock(base.forceRootLock())
                 .withAdditive(base.additive());
     }
 
     /** One joint: compose base∘layer at every time either side has a key, and rebuild its tracks. */
-    private static void bakeJoint(Clip base, List<ClipDocument.AdditiveChannel> layer,
-                                  @Nullable BonePose posed, String joint,
-                                  @Nullable Skeleton skeleton, @Nullable LocalPose bind,
-                                  List<Track> out) {
+    private static void bakeJoint(
+            Clip base,
+            List<ClipDocument.AdditiveChannel> layer,
+            @Nullable BonePose posed,
+            String joint,
+            @Nullable Skeleton skeleton,
+            @Nullable LocalPose bind,
+            List<Track> out) {
         Track baseT = trackOf(base, joint, TrackPath.TRANSLATION);
         Track baseR = trackOf(base, joint, TrackPath.ROTATION);
         Track baseS = trackOf(base, joint, TrackPath.SCALE);
@@ -222,8 +235,8 @@ public final class AdditiveBake {
      * <p>The rotation the offset is turned by is the <b>keyed correction's</b> rotation, not the
      * base's: within correction space that is what plays the role of the parent transform.
      */
-    static void composeCorrection(float[] correction, @Nullable BonePose posed,
-                                  ClipDocument.AdditivePath path, float[] keyedRotation) {
+    static void composeCorrection(
+            float[] correction, @Nullable BonePose posed, ClipDocument.AdditivePath path, float[] keyedRotation) {
         if (posed == null || posed.isIdentity()) {
             return;
         }
@@ -240,7 +253,8 @@ public final class AdditiveBake {
             }
             case ROTATION -> {
                 Quaternionf composed = eulerToQuaternion(correction)
-                        .mul(eulerToQuaternion(delta)).normalize();
+                        .mul(eulerToQuaternion(delta))
+                        .normalize();
                 float[] euler = quaternionToEuler(composed);
                 correction[0] = euler[0];
                 correction[1] = euler[1];
@@ -262,13 +276,25 @@ public final class AdditiveBake {
      * inverse of the composition is computed against the same base the composition used, rather than
      * against a second, nearly-identical reading of it.
      */
-    public static void baseTransform(Clip source, @Nullable Skeleton skeleton, String joint, float t,
-                                     Vector3f translation, Quaternionf rotation, Vector3f scale) {
-        readBase(trackOf(source, joint, TrackPath.TRANSLATION),
+    public static void baseTransform(
+            Clip source,
+            @Nullable Skeleton skeleton,
+            String joint,
+            float t,
+            Vector3f translation,
+            Quaternionf rotation,
+            Vector3f scale) {
+        readBase(
+                trackOf(source, joint, TrackPath.TRANSLATION),
                 trackOf(source, joint, TrackPath.ROTATION),
                 trackOf(source, joint, TrackPath.SCALE),
-                t, bindPose(skeleton), skeleton == null ? -1 : skeleton.indexOf(joint),
-                new float[4], translation, rotation, scale);
+                t,
+                bindPose(skeleton),
+                skeleton == null ? -1 : skeleton.indexOf(joint),
+                new float[4],
+                translation,
+                rotation,
+                scale);
     }
 
     /**
@@ -285,9 +311,16 @@ public final class AdditiveBake {
      * scaled flat has no meaningful correction axis and refusing to record would be worse than
      * recording no correction on that axis.
      */
-    public static void inverseCompose(Vector3f baseT, Quaternionf baseR, Vector3f baseS,
-                                      Vector3f posedT, Quaternionf posedR, Vector3f posedS,
-                                      Vector3f outT, Quaternionf outR, Vector3f outS) {
+    public static void inverseCompose(
+            Vector3f baseT,
+            Quaternionf baseR,
+            Vector3f baseS,
+            Vector3f posedT,
+            Quaternionf posedR,
+            Vector3f posedS,
+            Vector3f outT,
+            Quaternionf outR,
+            Vector3f outS) {
         Quaternionf inverse = new Quaternionf(baseR).conjugate();
         outR.set(inverse).mul(posedR).normalize();
         Vector3f offset = new Vector3f(posedT).sub(baseT);
@@ -309,10 +342,9 @@ public final class AdditiveBake {
      */
     public static float[] quaternionToEuler(Quaternionf rotation) {
         Vector3f radians = rotation.getEulerAnglesXYZ(new Vector3f());
-        return new float[]{
-                (float) Math.toDegrees(radians.x),
-                (float) Math.toDegrees(radians.y),
-                (float) Math.toDegrees(radians.z)};
+        return new float[] {
+            (float) Math.toDegrees(radians.x), (float) Math.toDegrees(radians.y), (float) Math.toDegrees(radians.z)
+        };
     }
 
     /**
@@ -323,9 +355,17 @@ public final class AdditiveBake {
      * to ask, the fallback is identity: wrong for a joint whose bind pose is not identity, but the
      * only thing available, and the editor always has a rig by the time anything can be posed.
      */
-    private static void readBase(@Nullable Track baseT, @Nullable Track baseR, @Nullable Track baseS,
-                                 float t, @Nullable LocalPose bind, int jointIndex,
-                                 float[] scratch, Vector3f translation, Quaternionf rotation, Vector3f scale) {
+    private static void readBase(
+            @Nullable Track baseT,
+            @Nullable Track baseR,
+            @Nullable Track baseS,
+            float t,
+            @Nullable LocalPose bind,
+            int jointIndex,
+            float[] scratch,
+            Vector3f translation,
+            Quaternionf rotation,
+            Vector3f scale) {
         if (baseT != null) {
             baseT.sample(t, -1, scratch);
             translation.set(scratch[0], scratch[1], scratch[2]);
@@ -359,8 +399,8 @@ public final class AdditiveBake {
      * same answer the bake uses, and two implementations of "what is the correction here" is one
      * more than there should be.
      */
-    public static void sampleChannel(@Nullable ClipDocument.KeyChannel channel,
-                                     ClipDocument.AdditivePath path, float t, float[] out) {
+    public static void sampleChannel(
+            @Nullable ClipDocument.KeyChannel channel, ClipDocument.AdditivePath path, float t, float[] out) {
         float identity = path.identity();
         out[0] = identity;
         out[1] = identity;
@@ -372,8 +412,9 @@ public final class AdditiveBake {
         // so a correction obeys the same STEP/LINEAR/CUBIC rules as every other keyed thing here.
         float[][] packed = ClipDocument.packKeys(channel, false);
         for (int c = 0; c < 3; c++) {
-            out[c] = new ClipCurve("c", channel.interp(), packed[0],
-                    KeyedDocument.componentValues(packed[1], channel, c)).valueAt(t);
+            out[c] = new ClipCurve(
+                            "c", channel.interp(), packed[0], KeyedDocument.componentValues(packed[1], channel, c))
+                    .valueAt(t);
         }
     }
 
@@ -386,10 +427,9 @@ public final class AdditiveBake {
      * therefore reads the same here as anywhere else in the editor.
      */
     public static Quaternionf eulerToQuaternion(float[] degrees) {
-        return new Quaternionf().rotateXYZ(
-                (float) Math.toRadians(degrees[0]),
-                (float) Math.toRadians(degrees[1]),
-                (float) Math.toRadians(degrees[2]));
+        return new Quaternionf()
+                .rotateXYZ((float) Math.toRadians(degrees[0]), (float) Math.toRadians(degrees[1]), (float)
+                        Math.toRadians(degrees[2]));
     }
 
     /**
@@ -425,10 +465,13 @@ public final class AdditiveBake {
      * and a base track sampled only where the correction has keys would flatten the animation
      * between them.
      */
-    private static float[] sampleTimes(@Nullable Track baseT, @Nullable Track baseR, @Nullable Track baseS,
-                                       @Nullable ClipDocument.KeyChannel layT,
-                                       @Nullable ClipDocument.KeyChannel layR,
-                                       @Nullable ClipDocument.KeyChannel layS) {
+    private static float[] sampleTimes(
+            @Nullable Track baseT,
+            @Nullable Track baseR,
+            @Nullable Track baseS,
+            @Nullable ClipDocument.KeyChannel layT,
+            @Nullable ClipDocument.KeyChannel layR,
+            @Nullable ClipDocument.KeyChannel layS) {
         TreeSet<Float> times = new TreeSet<>();
         addTimes(times, baseT);
         addTimes(times, baseR);
@@ -483,10 +526,12 @@ public final class AdditiveBake {
     }
 
     @Nullable
-    private static ClipDocument.AdditiveChannel channelOf(List<ClipDocument.AdditiveChannel> layer,
-                                                          String joint, ClipDocument.AdditivePath path) {
+    private static ClipDocument.AdditiveChannel channelOf(
+            List<ClipDocument.AdditiveChannel> layer, String joint, ClipDocument.AdditivePath path) {
         for (ClipDocument.AdditiveChannel channel : layer) {
-            if (channel.path() == path && channel.jointName().equals(joint) && !channel.keys().isEmpty()) {
+            if (channel.path() == path
+                    && channel.jointName().equals(joint)
+                    && !channel.keys().isEmpty()) {
                 return channel;
             }
         }

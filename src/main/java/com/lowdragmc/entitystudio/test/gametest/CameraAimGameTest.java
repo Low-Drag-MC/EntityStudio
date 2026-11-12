@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
@@ -16,9 +19,6 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>Who decides where a camera points, and where the editor draws it.</b>
@@ -39,11 +39,11 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class CameraAimGameTest {
 
-    private CameraAimGameTest() {
-    }
+    private CameraAimGameTest() {}
 
     /** Where the player is looking, in this test: a yaw and a pitch nothing else uses. */
     private static final float VIEW_YAW = 40f;
+
     private static final float VIEW_PITCH = -15f;
 
     /** What the arm's object is turned to, distinct from the view on every axis. */
@@ -59,21 +59,22 @@ public final class CameraAimGameTest {
         return mounted(helper, ESGameTestHelpers.pig(helper, new BlockPos(2, 2, 2)), objectYaw);
     }
 
-    private static SpringArmComponent mounted(GameTestHelper helper, net.minecraft.world.entity.LivingEntity pig,
-                                              float objectYaw) {
+    private static SpringArmComponent mounted(
+            GameTestHelper helper, net.minecraft.world.entity.LivingEntity pig, float objectYaw) {
         pig.setYRot(0f);
         pig.yBodyRot = 0f;
         pig.yBodyRotO = 0f;
 
         ESObject root = new ESObject("CameraRig");
         ESObject boom = new ESObject("CameraBoom");
-        boom.transform().localRotation(
-                com.lowdragmc.entitystudio.core.movement.Orientation.toQuaternion(
+        boom.transform()
+                .localRotation(com.lowdragmc.entitystudio.core.movement.Orientation.toQuaternion(
                         objectYaw, 0f, 0f, new Quaternionf()));
         boom.addComponent(new SpringArmComponent());
         root.addChild(boom);
 
-        var instance = PrefabInstance.in(ESGameTestHelpers.oneTree(root)).host(pig)
+        var instance = PrefabInstance.in(ESGameTestHelpers.oneTree(root))
+                .host(pig)
                 .instantiate(ResourceLocation.parse("estest:camera_rig"));
         assertTrue(helper, "the tree was built", instance != null);
         // ⚠️⚠️ From the INSTANCE, not the template. `instantiate` deep-copies, so the component
@@ -112,7 +113,9 @@ public final class CameraAimGameTest {
 
         Vector3f aimed = arm.aimedRotation(VIEW_YAW, VIEW_PITCH, 1f, new Vector3f());
 
-        assertTrue(helper, "the view is not what came back: " + aimed.x,
+        assertTrue(
+                helper,
+                "the view is not what came back: " + aimed.x,
                 Math.abs(net.minecraft.util.Mth.wrapDegrees(aimed.x - VIEW_YAW)) > 1f);
         assertEq(helper, "pitch comes from the object, which is level", 0f, aimed.y, 0.01f);
         helper.succeed();
@@ -126,7 +129,7 @@ public final class CameraAimGameTest {
     @PrefixGameTestTemplate(false)
     public static void anAxisCanBeKeptWhileTheRestFollow(GameTestHelper helper) {
         SpringArmComponent arm = mounted(helper, OBJECT_YAW);
-        arm.inheritPitch = false;   // and followViewRotation stays on
+        arm.inheritPitch = false; // and followViewRotation stays on
 
         Vector3f aimed = arm.aimedRotation(VIEW_YAW, VIEW_PITCH, 1f, new Vector3f());
 
@@ -156,8 +159,7 @@ public final class CameraAimGameTest {
         float facingEast = arm.aimedRotation(VIEW_YAW, VIEW_PITCH, 1f, new Vector3f()).x;
 
         float turned = Math.abs(net.minecraft.util.Mth.wrapDegrees(facingEast - facingNorth));
-        assertEq(helper, "the arm turned with the body (" + facingNorth + " -> " + facingEast + ")",
-                90f, turned, 0.5f);
+        assertEq(helper, "the arm turned with the body (" + facingNorth + " -> " + facingEast + ")", 90f, turned, 0.5f);
         helper.succeed();
     }
 
@@ -177,8 +179,12 @@ public final class CameraAimGameTest {
 
         Vector3f aimed = arm.aimedRotation(VIEW_YAW, VIEW_PITCH, 1f, new Vector3f());
 
-        assertEq(helper, "the body's yaw, which is 0, not its back (" + aimed.x + ")",
-                0f, net.minecraft.util.Mth.wrapDegrees(aimed.x), 0.01f);
+        assertEq(
+                helper,
+                "the body's yaw, which is 0, not its back (" + aimed.x + ")",
+                0f,
+                net.minecraft.util.Mth.wrapDegrees(aimed.x),
+                0.01f);
         assertEq(helper, "and level", 0f, aimed.y, 0.01f);
         helper.succeed();
     }
@@ -218,8 +224,7 @@ public final class CameraAimGameTest {
     }
 
     private static void assertNear(GameTestHelper helper, String label, Vector3f expected, Vector3f actual) {
-        assertTrue(helper, label + ": expected " + expected + ", got " + actual,
-                expected.distance(actual) < 1e-3f);
+        assertTrue(helper, label + ": expected " + expected + ", got " + actual, expected.distance(actual) < 1e-3f);
     }
 
     private static void assertNear(GameTestHelper helper, String label, Vector3f expected, Vector3d actual) {
@@ -264,10 +269,13 @@ public final class CameraAimGameTest {
         CameraView view = restingCamera(helper, root).restView(true, new CameraView());
 
         float eyes = net.minecraft.world.entity.player.Player.DEFAULT_EYE_HEIGHT;
-        assertNear(helper, "the pivot is the arm's object's offset from the eyes",
-                new Vector3f(1f, eyes + 0.5f, 0f), view.pivot);
-        assertNear(helper, "and the lens is across, up and back from it",
-                new Vector3f(2f, eyes + 1f, 4f), view.position);
+        assertNear(
+                helper,
+                "the pivot is the arm's object's offset from the eyes",
+                new Vector3f(1f, eyes + 0.5f, 0f),
+                view.pivot);
+        assertNear(
+                helper, "and the lens is across, up and back from it", new Vector3f(2f, eyes + 1f, 4f), view.position);
         // ⚠️ and in first person the arm folds onto its pivot
         CameraView inside = restingCamera(helper, root).restView(false, new CameraView());
         assertTrue(helper, "first person sits on the pivot", inside.pivot.distance(inside.position) < 1e-4);
@@ -300,17 +308,27 @@ public final class CameraAimGameTest {
 
         float eyes = net.minecraft.world.entity.player.Player.DEFAULT_EYE_HEIGHT;
         // at rest the end of the arm is square to the prefab, so the lens's transform reads as is
-        assertNear(helper, "the lens is its object's offset from the end of the arm",
-                new Vector3f(0f, eyes + 0.3f, 4f), view.position);
-        assertNear(helper, "and looks where its object is turned: twenty degrees down",
-                tipped.transform(new Vector3f(0f, 0f, -1f)), view.forward(new Vector3f()));
+        assertNear(
+                helper,
+                "the lens is its object's offset from the end of the arm",
+                new Vector3f(0f, eyes + 0.3f, 4f),
+                view.position);
+        assertNear(
+                helper,
+                "and looks where its object is turned: twenty degrees down",
+                tipped.transform(new Vector3f(0f, 0f, -1f)),
+                view.forward(new Vector3f()));
         assertNear(helper, "the arm still starts at the eyes", new Vector3f(0f, eyes, 0f), view.pivot);
 
         Matrix4f world = camera.owner().transform().localToWorld();
-        assertNear(helper, "the lens's object is where the camera is",
+        assertNear(
+                helper,
+                "the lens's object is where the camera is",
                 view.position.get(new Vector3f()),
                 world.getTranslation(new Vector3f()));
-        assertNear(helper, "and faces the same way",
+        assertNear(
+                helper,
+                "and faces the same way",
                 view.forward(new Vector3f()),
                 world.getNormalizedRotation(new Quaternionf()).transform(new Vector3f(0f, 0f, -1f)));
 
@@ -333,11 +351,17 @@ public final class CameraAimGameTest {
         lens.transform().localRotation(tipped);
 
         CameraView view = restingCamera(helper, root).restView(true, new CameraView());
-        assertTrue(helper, "a turn, not a turn and a scale: " + view.rotation,
+        assertTrue(
+                helper,
+                "a turn, not a turn and a scale: " + view.rotation,
                 Math.abs(view.rotation.lengthSquared() - 1) < 1e-4f);
-        assertNear(helper, "looking where its object is turned", tipped.transform(new Vector3f(0f, 0f, -1f)),
+        assertNear(
+                helper,
+                "looking where its object is turned",
+                tipped.transform(new Vector3f(0f, 0f, -1f)),
                 view.forward(new Vector3f()));
-        assertNear(helper, "up as its object has it", tipped.transform(new Vector3f(0f, 1f, 0f)), view.up(new Vector3f()));
+        assertNear(
+                helper, "up as its object has it", tipped.transform(new Vector3f(0f, 1f, 0f)), view.up(new Vector3f()));
         helper.succeed();
     }
 
@@ -345,8 +369,8 @@ public final class CameraAimGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aFixedCameraUnderAScaledObjectLooksDownItsZ(GameTestHelper helper) {
-        Quaternionf turned = com.lowdragmc.entitystudio.core.movement.Orientation.toQuaternion(
-                70f, 20f, 0f, new Quaternionf());
+        Quaternionf turned =
+                com.lowdragmc.entitystudio.core.movement.Orientation.toQuaternion(70f, 20f, 0f, new Quaternionf());
         ESObject root = new ESObject("FixedCamera");
         ESObject scaled = new ESObject("Big");
         scaled.transform().localScale(new Vector3f(2f));
@@ -359,9 +383,15 @@ public final class CameraAimGameTest {
         root.addChild(scaled);
 
         CameraView view = restingCamera(helper, root).restView(true, new CameraView());
-        assertTrue(helper, "a turn, not a turn and a scale: " + view.rotation,
+        assertTrue(
+                helper,
+                "a turn, not a turn and a scale: " + view.rotation,
                 Math.abs(view.rotation.lengthSquared() - 1) < 1e-4f);
-        assertNear(helper, "down its object's -Z", turned.transform(new Vector3f(0f, 0f, -1f)), view.forward(new Vector3f()));
+        assertNear(
+                helper,
+                "down its object's -Z",
+                turned.transform(new Vector3f(0f, 0f, -1f)),
+                view.forward(new Vector3f()));
         helper.succeed();
     }
 
@@ -370,8 +400,7 @@ public final class CameraAimGameTest {
     @PrefixGameTestTemplate(false)
     public static void theBodyShapeSaysWhereTheEyesAre(GameTestHelper helper) {
         ESObject root = new ESObject("TallRig");
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent()
-                .standing(0.8f, 2.8f, 2.5f));
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent().standing(0.8f, 2.8f, 2.5f));
         root.addComponent(new CameraComponent());
 
         CameraView view = restingCamera(helper, root).restView(true, new CameraView());
@@ -388,15 +417,18 @@ public final class CameraAimGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theRestingCameraPointsWhereTheGameWouldPointIt(GameTestHelper helper) {
-        Quaternionf turned = com.lowdragmc.entitystudio.core.movement.Orientation.toQuaternion(
-                70f, 20f, 0f, new Quaternionf());
+        Quaternionf turned =
+                com.lowdragmc.entitystudio.core.movement.Orientation.toQuaternion(70f, 20f, 0f, new Quaternionf());
         Vector3f down = turned.transform(new Vector3f(0f, 0f, -1f));
 
         ESObject armRoot = new ESObject("FixedArm");
         SpringArmComponent fixedArm = arm(4f);
         fixedArm.followViewRotation = false;
         rig(armRoot, fixedArm, new CameraComponent()).transform().localRotation(new Quaternionf(turned));
-        assertNear(helper, "a fixed arm looks down its object's -Z, and its lens with it", down,
+        assertNear(
+                helper,
+                "a fixed arm looks down its object's -Z, and its lens with it",
+                down,
                 restingCamera(helper, armRoot).restView(true, new CameraView()).forward(new Vector3f()));
 
         ESObject bareRoot = new ESObject("FixedCamera");
@@ -406,7 +438,10 @@ public final class CameraAimGameTest {
         fixed.followViewRotation = false;
         carrier.addComponent(fixed);
         bareRoot.addChild(carrier);
-        assertNear(helper, "and so does a fixed camera with no arm", down,
+        assertNear(
+                helper,
+                "and so does a fixed camera with no arm",
+                down,
                 restingCamera(helper, bareRoot).restView(true, new CameraView()).forward(new Vector3f()));
 
         ESObject limitedRoot = new ESObject("TopDown");
@@ -414,10 +449,15 @@ public final class CameraAimGameTest {
         limited.pitchMin = 30f;
         limited.pitchMax = 60f;
         rig(limitedRoot, arm(4f), limited);
-        Vector3f forward = restingCamera(helper, limitedRoot).restView(true, new CameraView())
+        Vector3f forward = restingCamera(helper, limitedRoot)
+                .restView(true, new CameraView())
                 .forward(new Vector3f());
-        assertEq(helper, "the view rests as low as the limits allow, 30 degrees down",
-                (float) -Math.sin(Math.toRadians(30f)), forward.y, 1e-4f);
+        assertEq(
+                helper,
+                "the view rests as low as the limits allow, 30 degrees down",
+                (float) -Math.sin(Math.toRadians(30f)),
+                forward.y,
+                1e-4f);
         helper.succeed();
     }
 }

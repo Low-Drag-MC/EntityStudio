@@ -1,10 +1,12 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import net.minecraft.world.entity.EntityDimensions;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
@@ -18,13 +20,11 @@ import com.lowdragmc.minebox3d.mc.entity.EntityShapes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>The box a body wears is the prefab's, at the stance its mover is in</b> — doc 28 §3–§4, on
@@ -37,8 +37,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class BodyShapeGameTest {
 
-    private BodyShapeGameTest() {
-    }
+    private BodyShapeGameTest() {}
 
     /** Vanilla's pig, for the assertions that say "back to normal". */
     private static final float PIG_SIZE = 0.9f;
@@ -98,8 +97,12 @@ public final class BodyShapeGameTest {
         assertEq(helper, "height is the shape's", 2.4f, pig.getBbHeight(), 1e-4f);
         assertEq(helper, "and so is the width", 1.2f, pig.getBbWidth(), 1e-4f);
         assertEq(helper, "and the eyes moved with it", 2.0f, pig.getEyeHeight(), 1e-4f);
-        assertEq(helper, "the bounding box itself is the new size",
-                2.4f, (float) (pig.getBoundingBox().maxY - pig.getBoundingBox().minY), 1e-4f);
+        assertEq(
+                helper,
+                "the bounding box itself is the new size",
+                2.4f,
+                (float) (pig.getBoundingBox().maxY - pig.getBoundingBox().minY),
+                1e-4f);
         helper.succeed();
     }
 
@@ -114,10 +117,13 @@ public final class BodyShapeGameTest {
         LivingEntity pig = ESGameTestHelpers.pig(helper, SPAWN);
         var tree = MoverPrefabs.giveBody(pig, () -> body(dragon()));
         BodyShapeComponent shape = tree.root().getComponent(BodyShapeComponent.class);
-        assertTrue(helper, "on to begin with", shape.isPhysicsCollisionEnabled() && EntityShapes.hasPhysicsCollision(pig));
+        assertTrue(
+                helper, "on to begin with", shape.isPhysicsCollisionEnabled() && EntityShapes.hasPhysicsCollision(pig));
         shape.setPhysicsCollisionEnabled(false);
         // what MineBox3D does with it (no proxy, its moves through the bodies) is MineBox3D's own GameTests'
-        assertTrue(helper, "off: MineBox3D counts it out",
+        assertTrue(
+                helper,
+                "off: MineBox3D counts it out",
                 !EntityShapes.hasPhysicsCollision(pig) && EntityShapes.isExcluded(pig));
         shape.setEnabled(false);
         assertTrue(helper, "the shape switched off, the pig's own again", EntityShapes.hasPhysicsCollision(pig));
@@ -145,11 +151,15 @@ public final class BodyShapeGameTest {
 
         mover.setSneaking(false);
         ESGameTestHelpers.tick(pig);
-        assertEq(helper, "mover stands again (at " + pig.position() + ", standing fits="
+        assertEq(
+                helper,
+                "mover stands again (at " + pig.position() + ", standing fits="
                         + com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(pig, standingBox(dragon()))
-                        + ", crouch fits=" + com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(pig, crouchBox(dragon()))
+                        + ", crouch fits="
+                        + com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(pig, crouchBox(dragon()))
                         + ", legs crouching=" + mover.isCrouching() + ")",
-                Stance.STANDING, mover.stance());
+                Stance.STANDING,
+                mover.stance());
         assertEq(helper, "standing again", 2.4f, pig.getBbHeight(), 1e-4f);
         helper.succeed();
     }
@@ -169,7 +179,10 @@ public final class BodyShapeGameTest {
 
         mover.queueNextMode(HOVER);
         ESGameTestHelpers.tick(pig);
-        assertEq(helper, "in the mode: holds its tag (mode " + mover.modeId() + ")", true,
+        assertEq(
+                helper,
+                "in the mode: holds its tag (mode " + mover.modeId() + ")",
+                true,
                 mover.hasGameplayTag(HOVERING, true));
         assertEq(helper, "and wears the row for it", 0.9f, pig.getBbHeight(), 1e-4f);
         assertEq(helper, "its eyes too", 0.7f, pig.getEyeHeight(), 1e-4f);
@@ -207,8 +220,9 @@ public final class BodyShapeGameTest {
         LivingEntity pig = ESGameTestHelpers.pig(helper, SPAWN);
         MoverPrefabs.giveBody(pig, () -> body(dragon().when(DUCKING, 1.2f, 1.1f, 0.9f)));
         CharacterMovementComponent mover = moverOf(pig);
-        int handle = mover.queueModifier(
-                com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier.of(1f, -1f).tagged(DUCKING));
+        int handle =
+                mover.queueModifier(com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier.of(1f, -1f)
+                        .tagged(DUCKING));
         ESGameTestHelpers.tick(pig);
         ESGameTestHelpers.tick(pig);
         assertEq(helper, "the modifier running: its row's box", 1.1f, pig.getBbHeight(), 1e-4f);
@@ -244,7 +258,9 @@ public final class BodyShapeGameTest {
         assertEq(helper, "off: the pig's own box", PIG_SIZE, pig.getBbHeight(), 1e-4f);
 
         live.setEnabled(true);
-        assertTrue(helper, "on, before any tick: not the 2.4 standing box inside a 2-high gap (" + pig.getBbHeight() + ")",
+        assertTrue(
+                helper,
+                "on, before any tick: not the 2.4 standing box inside a 2-high gap (" + pig.getBbHeight() + ")",
                 pig.getBbHeight() < 2f);
         ESGameTestHelpers.tick(pig);
         assertEq(helper, "settled with room asked for: the crouch box", 1.5f, pig.getBbHeight(), 1e-4f);
@@ -270,23 +286,25 @@ public final class BodyShapeGameTest {
                 }
 
                 @Override
-                public void generateMove(com.lowdragmc.entitystudio.core.movement.MoveState state,
-                                         com.lowdragmc.entitystudio.core.movement.MoveInput input,
-                                         com.lowdragmc.entitystudio.core.movement.MoveEnv env,
-                                         com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
-                                         com.lowdragmc.entitystudio.core.movement.ProposedMove out) {
+                public void generateMove(
+                        com.lowdragmc.entitystudio.core.movement.MoveState state,
+                        com.lowdragmc.entitystudio.core.movement.MoveInput input,
+                        com.lowdragmc.entitystudio.core.movement.MoveEnv env,
+                        com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
+                        com.lowdragmc.entitystudio.core.movement.ProposedMove out) {
                     out.velocity.zero();
                     out.delta.zero();
                 }
 
                 @Override
-                public void simulate(com.lowdragmc.entitystudio.core.movement.MoveState state,
-                                     com.lowdragmc.entitystudio.core.movement.MoveInput input,
-                                     com.lowdragmc.entitystudio.core.movement.MoveEnv env,
-                                     com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
-                                     com.lowdragmc.entitystudio.core.movement.ProposedMove proposed,
-                                     com.lowdragmc.entitystudio.core.movement.MoveExecutor executor,
-                                     com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult sweep) {
+                public void simulate(
+                        com.lowdragmc.entitystudio.core.movement.MoveState state,
+                        com.lowdragmc.entitystudio.core.movement.MoveInput input,
+                        com.lowdragmc.entitystudio.core.movement.MoveEnv env,
+                        com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
+                        com.lowdragmc.entitystudio.core.movement.ProposedMove proposed,
+                        com.lowdragmc.entitystudio.core.movement.MoveExecutor executor,
+                        com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult sweep) {
                     sweep.reset();
                     state.velocity.zero();
                 }
@@ -307,7 +325,8 @@ public final class BodyShapeGameTest {
         float vanilla = 0.86875f;
         mover.setSneaking(true);
         ESGameTestHelpers.tick(pig);
-        assertEq(helper, "crouching: its riders' seat up the crouch box", vanilla * 1.5f / PIG_SIZE, riders(pig), 1e-4f);
+        assertEq(
+                helper, "crouching: its riders' seat up the crouch box", vanilla * 1.5f / PIG_SIZE, riders(pig), 1e-4f);
         mover.setSneaking(false);
         ESGameTestHelpers.tick(pig);
         assertEq(helper, "standing again: up the standing box", vanilla * 2.4f / PIG_SIZE, riders(pig), 1e-4f);
@@ -334,12 +353,18 @@ public final class BodyShapeGameTest {
         }
         LivingEntity covered = ESGameTestHelpers.pig(helper, new BlockPos(7, 2, 4));
         BodyShapeComponent shape = dragon();
-        assertTrue(helper, "open air, standing fits: " + whyNoFit(open, standingBox(shape)),
+        assertTrue(
+                helper,
+                "open air, standing fits: " + whyNoFit(open, standingBox(shape)),
                 com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(open, standingBox(shape)));
-        assertTrue(helper, "under the ceiling, standing does not (pig at " + covered.position()
-                        + ", ceiling " + helper.getBlockState(new BlockPos(7, 4, 4)) + ")",
+        assertTrue(
+                helper,
+                "under the ceiling, standing does not (pig at " + covered.position() + ", ceiling "
+                        + helper.getBlockState(new BlockPos(7, 4, 4)) + ")",
                 !com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(covered, standingBox(shape)));
-        assertTrue(helper, "but the crouch does",
+        assertTrue(
+                helper,
+                "but the crouch does",
                 com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(covered, crouchBox(shape)));
         helper.succeed();
     }
@@ -364,18 +389,21 @@ public final class BodyShapeGameTest {
         CharacterMovementComponent mover = moverOf(pig);
 
         // the first settle: asked to stand, no room for it, takes the largest stance that fits
-        assertEq(helper, "under the ceiling the body arrives crouched (pig at " + pig.position()
+        assertEq(
+                helper,
+                "under the ceiling the body arrives crouched (pig at " + pig.position()
                         + ", height " + pig.getBbHeight() + ", shape on tree=" + (mover.bodyShape() != null)
-                        + ", standing fits=" + com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(pig, standingBox(dragon())) + ")",
-                Stance.CROUCHING, mover.stance());
+                        + ", standing fits="
+                        + com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(pig, standingBox(dragon())) + ")",
+                Stance.CROUCHING,
+                mover.stance());
         assertEq(helper, "and wears the crouch box", 1.5f, pig.getBbHeight(), 1e-4f);
 
         mover.setSneaking(true);
         ESGameTestHelpers.tick(pig);
         mover.setSneaking(false);
         ESGameTestHelpers.tick(pig);
-        assertEq(helper, "letting go of crouch under the ceiling changes nothing",
-                Stance.CROUCHING, mover.stance());
+        assertEq(helper, "letting go of crouch under the ceiling changes nothing", Stance.CROUCHING, mover.stance());
         assertEq(helper, "still the crouch box", 1.5f, pig.getBbHeight(), 1e-4f);
 
         for (int x = 3; x <= 5; x++) {
@@ -464,15 +492,19 @@ public final class BodyShapeGameTest {
         LivingEntity stopped = walker(helper, new BlockPos(6, 2, 1), 1.0f, false);
         // absolute coordinates: a test structure sits wherever the batch put it
         double floor = climber.getY();
-        double stepFace = stopped.getZ() + 1.5;   // spawned at z + 0.5 of block 1; the step starts at block 3
+        double stepFace = stopped.getZ() + 1.5; // spawned at z + 0.5 of block 1; the step starts at block 3
         for (int i = 0; i < 40; i++) {
             ESGameTestHelpers.tick(climber);
             ESGameTestHelpers.tick(stopped);
         }
-        assertTrue(helper, "the shape's step height climbs the block, rose " + (climber.getY() - floor),
+        assertTrue(
+                helper,
+                "the shape's step height climbs the block, rose " + (climber.getY() - floor),
                 climber.getY() > floor + 0.9);
-        assertTrue(helper, "the pig's own 0.6 does not, rose " + (stopped.getY() - floor)
-                        + " and stands at z=" + stopped.getZ() + " against a step face at " + stepFace,
+        assertTrue(
+                helper,
+                "the pig's own 0.6 does not, rose " + (stopped.getY() - floor) + " and stands at z=" + stopped.getZ()
+                        + " against a step face at " + stepFace,
                 stopped.getY() < floor + 0.1 && stopped.getZ() < stepFace);
         // ⚠️ Taken down again: the step runs well past this test's one-block structure, into the
         // cells the batch gives its neighbours, and a body a neighbour moves there walks into it —
@@ -491,8 +523,10 @@ public final class BodyShapeGameTest {
     private static String whyNoFit(LivingEntity entity, net.minecraft.world.entity.EntityDimensions dims) {
         var box = dims.makeBoundingBox(entity.position()).deflate(1.0E-7);
         var level = entity.level();
-        StringBuilder out = new StringBuilder("pig at ").append(entity.position())
-                .append(" box ").append(box);
+        StringBuilder out = new StringBuilder("pig at ")
+                .append(entity.position())
+                .append(" box ")
+                .append(box);
         int blocks = 0;
         for (var voxel : level.getBlockCollisions(entity, box)) {
             if (!voxel.isEmpty()) {
@@ -508,14 +542,20 @@ public final class BodyShapeGameTest {
         for (var voxel : entities) {
             out.append(" e:").append(voxel.bounds());
         }
-        out.append(" noCollision(entity)=").append(level.noCollision(entity, box))
-                .append(" noCollision(null)=").append(level.noCollision(null, box))
-                .append(" border=").append(level.getWorldBorder().isInsideCloseToBorder(entity, box));
+        out.append(" noCollision(entity)=")
+                .append(level.noCollision(entity, box))
+                .append(" noCollision(null)=")
+                .append(level.noCollision(null, box))
+                .append(" border=")
+                .append(level.getWorldBorder().isInsideCloseToBorder(entity, box));
         // what the world actually holds around the feet, by absolute position
         BlockPos feet = BlockPos.containing(entity.position());
-        for (BlockPos at : new BlockPos[]{feet, feet.west(), feet.north(), feet.west().north(),
-                feet.below(), feet.above(), feet.east(), feet.south()}) {
-            out.append(" ").append(at.subtract(feet)).append('=')
+        for (BlockPos at : new BlockPos[] {
+            feet, feet.west(), feet.north(), feet.west().north(), feet.below(), feet.above(), feet.east(), feet.south()
+        }) {
+            out.append(" ")
+                    .append(at.subtract(feet))
+                    .append('=')
                     .append(level.getBlockState(at).getBlock().getName().getString());
         }
         return out.toString();
@@ -544,10 +584,14 @@ public final class BodyShapeGameTest {
             ESGameTestHelpers.tick(climber);
             ESGameTestHelpers.tick(stopped);
         }
-        assertTrue(helper, "the shape's step height climbs the block, rose " + (climber.getY() - floor),
+        assertTrue(
+                helper,
+                "the shape's step height climbs the block, rose " + (climber.getY() - floor),
                 climber.getY() > floor + 0.9);
-        assertTrue(helper, "without the shape's say, 0.6 does not, rose " + (stopped.getY() - floor)
-                        + " and stands at z=" + stopped.getZ() + " against a step face at " + stepFace,
+        assertTrue(
+                helper,
+                "without the shape's say, 0.6 does not, rose " + (stopped.getY() - floor) + " and stands at z="
+                        + stopped.getZ() + " against a step face at " + stepFace,
                 stopped.getY() < floor + 0.1 && stopped.getZ() < stepFace);
         for (int x = -1; x <= 8; x++) {
             for (int z = 3; z <= 7; z++) {
@@ -564,8 +608,7 @@ public final class BodyShapeGameTest {
         StudioEntity body = helper.spawn(ESEntities.STUDIO_ENTITY.get(), at);
         body.setYRot(0f);
         MoverPrefabs.giveBody(body, () -> {
-            BodyShapeComponent shape = new BodyShapeComponent()
-                    .standing(0.9f, 0.9f, 0.7f);
+            BodyShapeComponent shape = new BodyShapeComponent().standing(0.9f, 0.9f, 0.7f);
             shape.setStepHeight(stepHeight, override);
             ESObject root = body(shape);
             WalkForwardComponent walk = new WalkForwardComponent();
@@ -579,11 +622,10 @@ public final class BodyShapeGameTest {
     /** A pig walking +Z under a mover, with a shape whose step height may or may not be its own. */
     private static LivingEntity walker(GameTestHelper helper, BlockPos at, float stepHeight, boolean override) {
         LivingEntity pig = ESGameTestHelpers.pig(helper, at);
-        pig.setYRot(0f);   // vanilla's yaw 0 faces +Z
+        pig.setYRot(0f); // vanilla's yaw 0 faces +Z
         pig.yBodyRot = 0f;
         MoverPrefabs.giveBody(pig, () -> {
-            BodyShapeComponent shape = new BodyShapeComponent()
-                    .standing(0.9f, 0.9f, 0.7f);
+            BodyShapeComponent shape = new BodyShapeComponent().standing(0.9f, 0.9f, 0.7f);
             shape.setStepHeight(stepHeight, override);
             ESObject root = body(shape);
             WalkForwardComponent walk = new WalkForwardComponent();

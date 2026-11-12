@@ -38,8 +38,7 @@ public final class ESViewMetrics {
     /** Which frame the value above was captured on, so the first stage of a frame is the one that wins. */
     private static int capturedFrame = -1;
 
-    private ESViewMetrics() {
-    }
+    private ESViewMetrics() {}
 
     /**
      * The last measured world projection scale, or 0 before the first level render.
@@ -99,7 +98,10 @@ public final class ESViewMetrics {
         // the middle of the entity, not its feet: measuring from the feet of something tall standing
         // next to the camera makes it a quarter of the size it looks
         return ESScreenProjection.radiusSquared(
-                entity.getX() - eye.x, entity.getY() + height * 0.5 - eye.y, entity.getZ() - eye.z,
-                height * 0.5f, multiple);
+                entity.getX() - eye.x,
+                entity.getY() + height * 0.5 - eye.y,
+                entity.getZ() - eye.z,
+                height * 0.5f,
+                multiple);
     }
 }

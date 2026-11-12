@@ -19,12 +19,14 @@ public final class OrientedBox {
 
     /** The centre. */
     public double x;
+
     public double y;
     public double z;
     /** The three axes, unit length, one after another: the body's +x, its up (+y), its +z. */
     public final double[] axes = new double[9];
     /** Half the box along each axis. */
     public double e0;
+
     public double e1;
     public double e2;
 
@@ -32,8 +34,7 @@ public final class OrientedBox {
      * Stands a box of vanilla's shape along {@code frame}'s up, its feet at {@code (x, y, z)} —
      * where an entity's position is.
      */
-    public OrientedBox standing(double x, double y, double z, Quaternionfc frame,
-                                double halfWidth, double halfHeight) {
+    public OrientedBox standing(double x, double y, double z, Quaternionfc frame, double halfWidth, double halfHeight) {
         Vector3f axis = new Vector3f();
         setAxis(0, frame.transform(axis.set(1f, 0f, 0f)));
         setAxis(1, frame.transform(axis.set(0f, 1f, 0f)));

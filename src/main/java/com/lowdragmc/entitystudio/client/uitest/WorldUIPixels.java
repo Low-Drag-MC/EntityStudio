@@ -24,8 +24,7 @@ public final class WorldUIPixels {
     /** Per-channel slack when matching the fill — framebuffer rounding, nothing more. */
     private static final int TOLERANCE = 24;
 
-    private WorldUIPixels() {
-    }
+    private WorldUIPixels() {}
 
     /**
      * Bar-fill pixels per framebuffer column — the bar's width is how many columns are non-zero, and
@@ -59,10 +58,10 @@ public final class WorldUIPixels {
     static int[] pixelAt(double fx, double fy) {
         try (NativeImage frame = FrameCapture.grab()) {
             if (frame == null) {
-                return new int[]{0, 0, 0};
+                return new int[] {0, 0, 0};
             }
             int abgr = frame.getPixelRGBA((int) (frame.getWidth() * fx), (int) (frame.getHeight() * fy));
-            return new int[]{abgr & 0xFF, (abgr >> 8) & 0xFF, (abgr >> 16) & 0xFF};
+            return new int[] {abgr & 0xFF, (abgr >> 8) & 0xFF, (abgr >> 16) & 0xFF};
         }
     }
 

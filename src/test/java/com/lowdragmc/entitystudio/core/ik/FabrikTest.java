@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.core.ik;
 
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * FABRIK, against the algorithm Unreal ships ({@code AnimationCore::SolveFabrik}).
@@ -31,8 +31,7 @@ class FabrikTest {
 
     private static void assertLengthsKept(Fabrik.Chain chain, float bone) {
         for (int i = 1; i < chain.count(); i++) {
-            assertEquals(bone, chain.position(i).distance(chain.position(i - 1)), EPS,
-                    "bone " + i + " changed length");
+            assertEquals(bone, chain.position(i).distance(chain.position(i - 1)), EPS, "bone " + i + " changed length");
         }
     }
 
@@ -58,7 +57,7 @@ class FabrikTest {
      */
     @Test
     void aGoalOutOfReachStraightensTheChain() {
-        Fabrik.Chain chain = straight(4, 1f);   // reach 3
+        Fabrik.Chain chain = straight(4, 1f); // reach 3
         Vector3f goal = new Vector3f(0f, 10f, 0f);
 
         assertTrue(Fabrik.solve(chain, goal, 0.01f, 10));
@@ -95,7 +94,7 @@ class FabrikTest {
     @Test
     void theChainKeepsItsLengthsThroughAHardFold() {
         Fabrik.Chain chain = straight(6, 1f);
-        Vector3f goal = new Vector3f(-1f, 1f, 0f);   // behind the root
+        Vector3f goal = new Vector3f(-1f, 1f, 0f); // behind the root
 
         assertTrue(Fabrik.solve(chain, goal, 0.001f, 40));
 
@@ -156,8 +155,7 @@ class FabrikTest {
         Fabrik.solve(chain, new Vector3f(0f, 0f, 0f), 0.01f, 20);
         for (int i = 0; i < chain.count(); i++) {
             Vector3f at = chain.position(i);
-            assertTrue(Float.isFinite(at.x) && Float.isFinite(at.y) && Float.isFinite(at.z),
-                    "link " + i + " is " + at);
+            assertTrue(Float.isFinite(at.x) && Float.isFinite(at.y) && Float.isFinite(at.z), "link " + i + " is " + at);
         }
     }
 

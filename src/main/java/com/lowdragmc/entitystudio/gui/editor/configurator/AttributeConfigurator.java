@@ -10,15 +10,14 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.utils.search.IResultHandler;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.NotNull;
-import org.joml.Vector2f;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.NotNull;
+import org.joml.Vector2f;
 
 /**
  * <b>The attribute picker</b> — type part of a name and every attribute the project has is offered,
@@ -43,8 +42,8 @@ import java.util.function.Supplier;
  */
 public class AttributeConfigurator extends SearchComponentConfigurator<String> {
 
-    public AttributeConfigurator(String name, Supplier<String> supplier, Consumer<String> onUpdate,
-                                 boolean forceUpdate) {
+    public AttributeConfigurator(
+            String name, Supplier<String> supplier, Consumer<String> onUpdate, boolean forceUpdate) {
         this(name, supplier, onUpdate, forceUpdate, false);
     }
 
@@ -52,8 +51,8 @@ public class AttributeConfigurator extends SearchComponentConfigurator<String> {
      * @param allowNone whether {@code ""} is a legal answer — a capture's attribute may be unset,
      *                  a modifier's may not
      */
-    public AttributeConfigurator(String name, Supplier<String> supplier, Consumer<String> onUpdate,
-                                 boolean forceUpdate, boolean allowNone) {
+    public AttributeConfigurator(
+            String name, Supplier<String> supplier, Consumer<String> onUpdate, boolean forceUpdate, boolean allowNone) {
         this(name, supplier, onUpdate, forceUpdate, allowNone, id -> true);
     }
 
@@ -65,9 +64,13 @@ public class AttributeConfigurator extends SearchComponentConfigurator<String> {
      *                than a list being snapshotted, because which formula the row names can change
      *                while the row is open.
      */
-    public AttributeConfigurator(String name, Supplier<String> supplier, Consumer<String> onUpdate,
-                                 boolean forceUpdate, boolean allowNone,
-                                 java.util.function.Predicate<String> offered) {
+    public AttributeConfigurator(
+            String name,
+            Supplier<String> supplier,
+            Consumer<String> onUpdate,
+            boolean forceUpdate,
+            boolean allowNone,
+            java.util.function.Predicate<String> offered) {
         super(name, supplier, onUpdate, new Search(allowNone, offered), forceUpdate);
     }
 
@@ -78,11 +81,14 @@ public class AttributeConfigurator extends SearchComponentConfigurator<String> {
      */
     public static void registerPinEditor() {
         com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers.setCustomConfigurable(
-                com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles.ATTRIBUTE, (value, type) ->
-                        com.lowdragmc.lowdraglib2.configurator.IConfigurable.create(group ->
-                                group.addConfigurator(new AttributeConfigurator("",
-                                        () -> value.getValue() instanceof String id ? id : "", value::setValue,
-                                        true, true))));
+                com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles.ATTRIBUTE,
+                (value, type) -> com.lowdragmc.lowdraglib2.configurator.IConfigurable.create(
+                        group -> group.addConfigurator(new AttributeConfigurator(
+                                "",
+                                () -> value.getValue() instanceof String id ? id : "",
+                                value::setValue,
+                                true,
+                                true))));
     }
 
     /**

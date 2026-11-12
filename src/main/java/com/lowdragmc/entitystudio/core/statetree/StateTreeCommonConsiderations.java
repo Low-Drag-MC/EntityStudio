@@ -10,8 +10,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class StateTreeCommonConsiderations {
 
-    private StateTreeCommonConsiderations() {
-    }
+    private StateTreeCommonConsiderations() {}
 
     /** Unreal's {@code FStateTreeConstantConsideration}: a fixed score (clamped to 0..1 by the base). */
     public static class Constant extends StateTreeConsiderationBase {
@@ -35,8 +34,8 @@ public final class StateTreeCommonConsiderations {
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             Data data = context.instanceData() instanceof Data d ? d : new Data();
-            return StateTreeDescriptions.boundOr(context, "constant",
-                    () -> StateTreeText.literal(StateTreeText.number(data.constant, 1, 2)));
+            return StateTreeDescriptions.boundOr(
+                    context, "constant", () -> StateTreeText.literal(StateTreeText.number(data.constant, 1, 2)));
         }
     }
 
@@ -84,13 +83,20 @@ public final class StateTreeCommonConsiderations {
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             Data data = context.instanceData() instanceof Data d ? d : new Data();
-            StateTreeText input = StateTreeDescriptions.boundOr(context, "input",
-                    () -> StateTreeText.literal(StateTreeText.number(data.input, 1, 2)));
-            StateTreeText interval = StateTreeDescriptions.boundOr(context, "interval",
-                    () -> StateTreeDescriptions.interval(StateTreeText.literal(StateTreeText.number(data.interval.min, 1, 2)),
+            StateTreeText input = StateTreeDescriptions.boundOr(
+                    context, "input", () -> StateTreeText.literal(StateTreeText.number(data.input, 1, 2)));
+            StateTreeText interval = StateTreeDescriptions.boundOr(
+                    context,
+                    "interval",
+                    () -> StateTreeDescriptions.interval(
+                            StateTreeText.literal(StateTreeText.number(data.interval.min, 1, 2)),
                             StateTreeText.literal(StateTreeText.number(data.interval.max, 1, 2))));
-            return StateTreeText.join(input, StateTreeText.literal(" "),
-                    StateTreeText.translatable("es.state_tree.desc.in").subdued(), StateTreeText.literal(" "), interval);
+            return StateTreeText.join(
+                    input,
+                    StateTreeText.literal(" "),
+                    StateTreeText.translatable("es.state_tree.desc.in").subdued(),
+                    StateTreeText.literal(" "),
+                    interval);
         }
     }
 
@@ -152,8 +158,12 @@ public final class StateTreeCommonConsiderations {
          * constant, unbound to none; the pairs are emptied whenever their enum is no longer the input's.
          */
         @Override
-        public void onBindingChanged(java.util.UUID id, @Nullable Object instanceData, PropertyBindingPath source,
-                                     PropertyBindingPath target, BindingLookup lookup) {
+        public void onBindingChanged(
+                java.util.UUID id,
+                @Nullable Object instanceData,
+                PropertyBindingPath source,
+                PropertyBindingPath target,
+                BindingLookup lookup) {
             if (target.structId() == null || !(instanceData instanceof Data data)) {
                 return;
             }
@@ -162,8 +172,8 @@ public final class StateTreeCommonConsiderations {
                 if (leaf != null) {
                     Class<?> bound = leaf.isContainer() ? null : leaf.type();
                     @SuppressWarnings("unchecked")
-                    Class<? extends Enum<?>> newEnum = bound != null && bound.isEnum() ? (Class<? extends Enum<?>>) bound
-                            : null;
+                    Class<? extends Enum<?>> newEnum =
+                            bound != null && bound.isEnum() ? (Class<? extends Enum<?>>) bound : null;
                     if (data.input.enumType() != newEnum) {
                         data.input.initialize(newEnum);
                     }

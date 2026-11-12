@@ -1,11 +1,24 @@
 package com.lowdragmc.entitystudio.runtime.prefab.nesting;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -15,20 +28,6 @@ import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Editing an occurrence through {@link PrefabUtility} (doc 42 §6): overrides, revert, apply, unpack,
@@ -118,6 +117,7 @@ class PrefabEditingTest {
     private final Map<ResourceLocation, CompoundTag> files = new HashMap<>();
     /** Prefabs that are there and cannot be read — damaged, or from a newer build. */
     private final java.util.Set<ResourceLocation> unreadable = new java.util.HashSet<>();
+
     private PrefabTemplates templates;
     private PrefabUtility.Library library;
 
@@ -135,7 +135,7 @@ class PrefabEditingTest {
 
             @Override
             public long stamp(ResourceLocation id) {
-                return 0;   // never moves: only an explicit invalidation can make a template stale
+                return 0; // never moves: only an explicit invalidation can make a template stale
             }
         });
         library = new PrefabUtility.Library() {
@@ -247,8 +247,11 @@ class PrefabEditingTest {
         assertFalse(overrides.isOverridden(sword.findByName("gem"), false));
         assertTrue(overrides.isOverridden(blade, stats(blade), "speed"));
         assertFalse(overrides.isOverridden(blade, stats(blade), "label"));
-        assertEquals(List.of(List.of("speed")),
-                overrides.modificationsOf(blade, stats(blade)).stream().map(m -> m.change().path()).toList());
+        assertEquals(
+                List.of(List.of("speed")),
+                overrides.modificationsOf(blade, stats(blade)).stream()
+                        .map(m -> m.change().path())
+                        .toList());
         assertTrue(overrides.modificationsOf(blade, null).isEmpty(), "its own properties are the source's");
     }
 
@@ -319,7 +322,11 @@ class PrefabEditingTest {
         ESObject sword = sword(knightWithSword());
         ESObject blade = sword.findByName("blade");
         stats(blade).slots = new ArrayList<>(List.of("a"));
-        List<String> path = PrefabOverrides.of(sword).modificationsOf(blade, stats(blade)).getFirst().change().path();
+        List<String> path = PrefabOverrides.of(sword)
+                .modificationsOf(blade, stats(blade))
+                .getFirst()
+                .change()
+                .path();
         assertEquals(List.of("slots", NbtPatch.SIZE), path, "what the Overrides list shows for it");
 
         assertTrue(PrefabUtility.revertPropertyOverride(blade, stats(blade), path));
@@ -409,11 +416,13 @@ class PrefabEditingTest {
         assertTrue(PrefabOverrides.of(sword).removedObjects().isEmpty());
 
         // and one that is not first goes back after the one before it
-        sword.addChild(new ESObject("tassel"));   // added, after the source's two
+        sword.addChild(new ESObject("tassel")); // added, after the source's two
         ESObject gem = sword.findByName("gem");
         gem.setParent(null, false);
         ESObject gemBack = PrefabUtility.revertRemovedGameObject(sword, swordGem.uuid());
-        assertEquals(List.of("blade", "gem", "tassel"), sword.childObjects().stream().map(ESObject::name).toList());
+        assertEquals(
+                List.of("blade", "gem", "tassel"),
+                sword.childObjects().stream().map(ESObject::name).toList());
         assertSame(gemBack, sword.findByName("gem"));
     }
 
@@ -464,7 +473,8 @@ class PrefabEditingTest {
         ESObject blade = sword(knight).findByName("blade");
         stats(blade).speed = 7;
 
-        PrefabUtility.ApplyResult result = PrefabUtility.applyPropertyOverride(blade, stats(blade), List.of("speed"), 0, library);
+        PrefabUtility.ApplyResult result =
+                PrefabUtility.applyPropertyOverride(blade, stats(blade), List.of("speed"), 0, library);
 
         assertTrue(result.applied(), result.refused());
         assertEquals(7f, stats(open(SWORD).findByName("blade")).speed, "the sword's file has it");
@@ -481,7 +491,8 @@ class PrefabEditingTest {
         stats(blade).speed = 7;
         stats(blade).label = "dull";
 
-        PrefabUtility.ApplyResult result = PrefabUtility.applyPropertyOverride(blade, stats(blade), List.of("speed"), 0, library);
+        PrefabUtility.ApplyResult result =
+                PrefabUtility.applyPropertyOverride(blade, stats(blade), List.of("speed"), 0, library);
 
         assertTrue(result.applied(), result.refused());
         assertEquals("edge", stats(open(SWORD).findByName("blade")).label);
@@ -497,7 +508,8 @@ class PrefabEditingTest {
         ESObject sword = sword(knight);
         stats(sword).target.set(sword.findByName("gem"));
 
-        PrefabUtility.ApplyResult result = PrefabUtility.applyPropertyOverride(sword, stats(sword), List.of("target"), 0, library);
+        PrefabUtility.ApplyResult result =
+                PrefabUtility.applyPropertyOverride(sword, stats(sword), List.of("target"), 0, library);
 
         assertTrue(result.applied(), result.refused());
         ESObject file = open(SWORD);
@@ -513,7 +525,8 @@ class PrefabEditingTest {
         stats(sword).target.set(knight.findByName("hand"));
         CompoundTag before = files.get(SWORD).copy();
 
-        PrefabUtility.ApplyResult result = PrefabUtility.applyPropertyOverride(sword, stats(sword), List.of("target"), 0, library);
+        PrefabUtility.ApplyResult result =
+                PrefabUtility.applyPropertyOverride(sword, stats(sword), List.of("target"), 0, library);
 
         assertFalse(result.applied());
         assertTrue(result.refused().contains("not part of"), result.refused());
@@ -644,7 +657,7 @@ class PrefabEditingTest {
         ESObject placed = PrefabUtility.instantiatePrefab(new ESObject("knight"), SWORD, library);
         ESComponent blueprint = placed.addComponent(new PrefabConversionTest.Blueprint());
         fox.addComponent(new PrefabConversionTest.Clip());
-        save(SWORD, fox);   // since it was placed, the fox has an animation source of its own
+        save(SWORD, fox); // since it was placed, the fox has an animation source of its own
         CompoundTag before = files.get(SWORD).copy();
 
         PrefabUtility.ApplyResult result = PrefabUtility.applyAddedComponent(blueprint, 0, library);
@@ -689,8 +702,8 @@ class PrefabEditingTest {
         stats(right.findByName("blade")).label = "right's";
         stats(left.findByName("blade")).speed = 7;
 
-        PrefabUtility.ApplyResult result = PrefabUtility.applyPropertyOverride(left.findByName("blade"),
-                stats(left.findByName("blade")), List.of("speed"), 0, library);
+        PrefabUtility.ApplyResult result = PrefabUtility.applyPropertyOverride(
+                left.findByName("blade"), stats(left.findByName("blade")), List.of("speed"), 0, library);
 
         assertTrue(result.applied(), result.refused());
         ESObject newRight = hand.childObjects().get(1);
@@ -733,7 +746,8 @@ class PrefabEditingTest {
         assertEquals(List.of(SWORD, GEM), PrefabUtility.applyTargets(gem));
         ESObject scabbard = new ESObject("scabbard");
         gem.addChild(scabbard);
-        assertEquals(List.of(SWORD, GEM), PrefabUtility.applyTargets(scabbard), "an added object applies where it hangs");
+        assertEquals(
+                List.of(SWORD, GEM), PrefabUtility.applyTargets(scabbard), "an added object applies where it hangs");
     }
 
     /** "Apply to Prefab 'gem'": the gem's file changes, the sword's does not. */
@@ -743,11 +757,13 @@ class PrefabEditingTest {
         ESObject gem = sword(knight).findByName("gemstone");
         stats(gem).speed = 9;
 
-        PrefabUtility.ApplyResult result = PrefabUtility.applyPropertyOverride(gem, stats(gem), List.of("speed"), 1, library);
+        PrefabUtility.ApplyResult result =
+                PrefabUtility.applyPropertyOverride(gem, stats(gem), List.of("speed"), 1, library);
 
         assertTrue(result.applied(), result.refused());
         assertEquals(9f, stats(open(GEM)).speed);
-        assertTrue(PrefabInstanceRecord.read(gemRecordIn(files.get(SWORD))).isPristine(), "the sword says nothing of it");
+        assertTrue(
+                PrefabInstanceRecord.read(gemRecordIn(files.get(SWORD))).isPristine(), "the sword says nothing of it");
         ESObject newGem = result.root().findByName("gemstone");
         assertEquals(9f, stats(newGem).speed);
         assertFalse(PrefabOverrides.of(newGem).isOverridden(newGem, true));
@@ -760,7 +776,8 @@ class PrefabEditingTest {
         ESObject gem = sword(knight).findByName("gemstone");
         stats(gem).speed = 9;
 
-        PrefabUtility.ApplyResult result = PrefabUtility.applyPropertyOverride(gem, stats(gem), List.of("speed"), 0, library);
+        PrefabUtility.ApplyResult result =
+                PrefabUtility.applyPropertyOverride(gem, stats(gem), List.of("speed"), 0, library);
 
         assertTrue(result.applied(), result.refused());
         assertEquals(1f, stats(open(GEM)).speed, "the gem's own file is untouched");
@@ -793,7 +810,10 @@ class PrefabEditingTest {
         assertEquals(before, knight.serialize(), "every object and value, and every id, as it was");
 
         save(KNIGHT, knight);
-        CompoundTag hand = files.get(KNIGHT).getCompound("root").getList("children", Tag.TAG_COMPOUND).getCompound(0);
+        CompoundTag hand = files.get(KNIGHT)
+                .getCompound("root")
+                .getList("children", Tag.TAG_COMPOUND)
+                .getCompound(0);
         CompoundTag swordEntry = hand.getList("children", Tag.TAG_COMPOUND).getCompound(0);
         assertFalse(PrefabInstanceRecord.isRecord(swordEntry), "the sword is the knight's own now");
         assertEquals(before, open(KNIGHT).serialize(), "and reads back the same");
@@ -845,7 +865,7 @@ class PrefabEditingTest {
     void aSourceWrittenBackAsItWasPlacesNothingAgain() {
         ESObject knight = knightWithSword();
         ESObject sword = sword(knight);
-        save(SWORD, swordRoot);   // the same sword: its template is dropped and built anew
+        save(SWORD, swordRoot); // the same sword: its template is dropped and built anew
 
         assertTrue(PrefabUtility.refreshInstances(knight, library).isEmpty());
         assertSame(sword, sword(knight));
@@ -865,9 +885,13 @@ class PrefabEditingTest {
         hand.addChild(copy);
 
         assertTrue(PrefabUtility.isOutermostInstanceRoot(copy));
-        assertFalse(PrefabUtility.instanceOf(copy).instance().equals(PrefabUtility.instanceOf(sword).instance()),
+        assertFalse(
+                PrefabUtility.instanceOf(copy)
+                        .instance()
+                        .equals(PrefabUtility.instanceOf(sword).instance()),
                 "an occurrence of its own");
-        assertFalse(copy.findByName("blade").uuid().equals(sword.findByName("blade").uuid()), "answering to its own ids");
+        assertFalse(
+                copy.findByName("blade").uuid().equals(sword.findByName("blade").uuid()), "answering to its own ids");
         assertEquals(7f, stats(copy.findByName("blade")).speed, "with what the original overrode");
         assertTrue(PrefabOverrides.of(copy).isOverridden(copy.findByName("blade"), false), "as an override, still");
         assertSame(copy.findByName("blade"), stats(copy).target.resolve(knight), "its reference names its own blade");
@@ -899,9 +923,14 @@ class PrefabEditingTest {
         assertFalse(copiedPeg.uuid().equals(peg.uuid()));
         assertSame(copiedPeg, stats(copy).target.resolve(knight), "inside the copy, to the copy");
         assertSame(hand, stats(copiedPeg).target.resolve(knight), "outside it, where it pointed");
-        ESObject copiedSword = copy.childObjects().stream().filter(PrefabUtility::isOutermostInstanceRoot).findFirst().orElse(null);
+        ESObject copiedSword = copy.childObjects().stream()
+                .filter(PrefabUtility::isOutermostInstanceRoot)
+                .findFirst()
+                .orElse(null);
         assertNotNull(copiedSword, "the sword on the rack is still an occurrence");
-        assertFalse(PrefabUtility.instanceOf(copiedSword).instance().equals(PrefabUtility.instanceOf(held).instance()));
+        assertFalse(PrefabUtility.instanceOf(copiedSword)
+                .instance()
+                .equals(PrefabUtility.instanceOf(held).instance()));
     }
 
     /** One of an occurrence's own objects copies as an object of the tree's: the copy is not part of it. */
@@ -955,7 +984,10 @@ class PrefabEditingTest {
 
         assertTrue(PrefabUtility.removeUnusedOverrides(sword));
         save(KNIGHT, reopened);
-        CompoundTag entry = files.get(KNIGHT).getCompound("root").getList("children", Tag.TAG_COMPOUND).getCompound(0);
+        CompoundTag entry = files.get(KNIGHT)
+                .getCompound("root")
+                .getList("children", Tag.TAG_COMPOUND)
+                .getCompound(0);
         assertTrue(PrefabInstanceRecord.read(entry).isPristine(), "" + entry);
     }
 
@@ -1066,10 +1098,14 @@ class PrefabEditingTest {
         stats(swordBlade).speed = 8;
         save(SWORD, swordRoot);
 
-        assertTrue(PrefabUtility.refreshInstances(knight, library, handle -> true).isEmpty(), "left as it is");
+        assertTrue(
+                PrefabUtility.refreshInstances(knight, library, handle -> true).isEmpty(), "left as it is");
         assertSame(sword, sword(knight));
         assertEquals(5f, stats(sword.findByName("blade")).speed, "the value it was placed with");
-        assertEquals(1, PrefabUtility.refreshInstances(knight, library, handle -> false).size(), "and placed again when not");
+        assertEquals(
+                1,
+                PrefabUtility.refreshInstances(knight, library, handle -> false).size(),
+                "and placed again when not");
         assertEquals(8f, stats(sword(knight).findByName("blade")).speed);
     }
 

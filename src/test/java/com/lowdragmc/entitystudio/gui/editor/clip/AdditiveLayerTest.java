@@ -1,23 +1,22 @@
 package com.lowdragmc.entitystudio.gui.editor.clip;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.TestGraphs;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The additive layer: Unreal's Additive Layer Tracks, and the three lines of composition maths
@@ -40,9 +39,9 @@ class AdditiveLayerTest {
         bind.setTranslation(0, 0f, 0f, 0f);
         // a bind pose that is emphatically not identity, so "fell back to identity" is visible
         bind.setTranslation(1, 3f, 0f, 0f);
-        bind.setRotation(1, 0f, 0.7071068f, 0f, 0.7071068f);   // 90 degrees about Y
+        bind.setRotation(1, 0f, 0.7071068f, 0f, 0.7071068f); // 90 degrees about Y
         bind.setScale(1, 2f, 2f, 2f);
-        return new Skeleton(new Joint[]{new Joint("root", -1), new Joint("bone", 0)}, bind);
+        return new Skeleton(new Joint[] {new Joint("root", -1), new Joint("bone", 0)}, bind);
     }
 
     private static Track track(String joint, TrackPath path, float[] times, float[] values) {
@@ -113,19 +112,23 @@ class AdditiveLayerTest {
     @Test
     void rotationComposesAsBaseTimesLayerNotTheOtherWayRound() {
         Quaternionf base = new Quaternionf().rotateY((float) Math.toRadians(90));
-        ClipDocument doc = document(track("bone", TrackPath.ROTATION,
-                new float[]{0f, 1f},
-                new float[]{base.x, base.y, base.z, base.w, base.x, base.y, base.z, base.w}));
+        ClipDocument doc = document(track("bone", TrackPath.ROTATION, new float[] {0f, 1f}, new float[] {
+            base.x, base.y, base.z, base.w, base.x, base.y, base.z, base.w
+        }));
         var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.ROTATION);
         key(doc, channel, 0f, 30f, 0f, 0f);
         key(doc, channel, 1f, 30f, 0f, 0f);
 
         Quaternionf actual = rotationAt(doc.toAsset(), "bone", 0f);
         Quaternionf right = new Quaternionf(base).mul(new Quaternionf().rotateX((float) Math.toRadians(30)));
-        Quaternionf wrong = new Quaternionf().rotateX((float) Math.toRadians(30)).mul(base);
+        Quaternionf wrong =
+                new Quaternionf().rotateX((float) Math.toRadians(30)).mul(base);
 
         assertSameRotation(right, actual, "base * layer");
-        assertNotEquals(1f, Math.abs(wrong.dot(actual)), 1e-3f,
+        assertNotEquals(
+                1f,
+                Math.abs(wrong.dot(actual)),
+                1e-3f,
                 "the two orders must be distinguishable, or this test proves nothing");
     }
 
@@ -140,12 +143,11 @@ class AdditiveLayerTest {
     void translationIsTransformedByTheBaseNotAddedToIt() {
         Quaternionf base = new Quaternionf().rotateY((float) Math.toRadians(90));
         ClipDocument doc = document(
-                track("bone", TrackPath.TRANSLATION, new float[]{0f, 1f},
-                        new float[]{10f, 0f, 0f, 10f, 0f, 0f}),
-                track("bone", TrackPath.ROTATION, new float[]{0f, 1f},
-                        new float[]{base.x, base.y, base.z, base.w, base.x, base.y, base.z, base.w}),
-                track("bone", TrackPath.SCALE, new float[]{0f, 1f},
-                        new float[]{2f, 2f, 2f, 2f, 2f, 2f}));
+                track("bone", TrackPath.TRANSLATION, new float[] {0f, 1f}, new float[] {10f, 0f, 0f, 10f, 0f, 0f}),
+                track("bone", TrackPath.ROTATION, new float[] {0f, 1f}, new float[] {
+                    base.x, base.y, base.z, base.w, base.x, base.y, base.z, base.w
+                }),
+                track("bone", TrackPath.SCALE, new float[] {0f, 1f}, new float[] {2f, 2f, 2f, 2f, 2f, 2f}));
         var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.TRANSLATION);
         key(doc, channel, 0f, 1f, 0f, 0f);
         key(doc, channel, 1f, 1f, 0f, 0f);
@@ -163,8 +165,8 @@ class AdditiveLayerTest {
     /** Scale is component-wise multiplication, so 2 corrected by 1.5 is 3, not 3.5. */
     @Test
     void scaleMultipliesComponentWise() {
-        ClipDocument doc = document(track("bone", TrackPath.SCALE, new float[]{0f, 1f},
-                new float[]{2f, 4f, 8f, 2f, 4f, 8f}));
+        ClipDocument doc =
+                document(track("bone", TrackPath.SCALE, new float[] {0f, 1f}, new float[] {2f, 4f, 8f, 2f, 4f, 8f}));
         var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE);
         key(doc, channel, 0f, 1.5f, 0.5f, 1f);
         key(doc, channel, 1f, 1.5f, 0.5f, 1f);
@@ -190,10 +192,10 @@ class AdditiveLayerTest {
         Quaternionf start = new Quaternionf();
         Quaternionf end = new Quaternionf().rotateY((float) Math.toRadians(90));
         ClipDocument doc = document(
-                track("bone", TrackPath.TRANSLATION, new float[]{0f, 1f},
-                        new float[]{0f, 0f, 0f, 0f, 0f, 0f}),
-                track("bone", TrackPath.ROTATION, new float[]{0f, 1f},
-                        new float[]{start.x, start.y, start.z, start.w, end.x, end.y, end.z, end.w}));
+                track("bone", TrackPath.TRANSLATION, new float[] {0f, 1f}, new float[] {0f, 0f, 0f, 0f, 0f, 0f}),
+                track("bone", TrackPath.ROTATION, new float[] {0f, 1f}, new float[] {
+                    start.x, start.y, start.z, start.w, end.x, end.y, end.z, end.w
+                }));
         var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.TRANSLATION);
         key(doc, channel, 0f, 1f, 0f, 0f);
         key(doc, channel, 1f, 1f, 0f, 0f);
@@ -220,8 +222,8 @@ class AdditiveLayerTest {
      */
     @Test
     void aJointWithNoTrackGetsOneComposedAgainstTheBindPose() {
-        ClipDocument doc = document(track("root", TrackPath.TRANSLATION,
-                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 0f, 0f, 0f}));
+        ClipDocument doc = document(
+                track("root", TrackPath.TRANSLATION, new float[] {0f, 1f}, new float[] {0f, 0f, 0f, 0f, 0f, 0f}));
         doc.setBakeSkeleton(rig());
         var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.TRANSLATION);
         key(doc, channel, 0f, 1f, 0f, 0f);
@@ -238,8 +240,8 @@ class AdditiveLayerTest {
     /** Without a rig there is nothing to compose against, so it degrades rather than throwing. */
     @Test
     void withoutARigTheFallbackIsIdentityAndItStillProducesAClip() {
-        ClipDocument doc = document(track("root", TrackPath.TRANSLATION,
-                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 0f, 0f, 0f}));
+        ClipDocument doc = document(
+                track("root", TrackPath.TRANSLATION, new float[] {0f, 1f}, new float[] {0f, 0f, 0f, 0f, 0f, 0f}));
         var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.TRANSLATION);
         key(doc, channel, 0f, 1f, 2f, 3f);
 
@@ -255,10 +257,11 @@ class AdditiveLayerTest {
      */
     @Test
     void onlyTheCorrectedPathIsRebuiltAndTheRestIsCarriedThrough() {
-        Track translation = track("bone", TrackPath.TRANSLATION,
-                new float[]{0f, 0.5f, 1f}, new float[]{0, 0, 0, 1, 0, 0, 2, 0, 0});
-        ClipDocument doc = document(translation, track("bone", TrackPath.SCALE,
-                new float[]{0f, 1f}, new float[]{1f, 1f, 1f, 1f, 1f, 1f}));
+        Track translation = track(
+                "bone", TrackPath.TRANSLATION, new float[] {0f, 0.5f, 1f}, new float[] {0, 0, 0, 1, 0, 0, 2, 0, 0});
+        ClipDocument doc = document(
+                translation,
+                track("bone", TrackPath.SCALE, new float[] {0f, 1f}, new float[] {1f, 1f, 1f, 1f, 1f, 1f}));
         var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE);
         key(doc, channel, 0f, 2f, 2f, 2f);
 
@@ -272,30 +275,30 @@ class AdditiveLayerTest {
     /** Keys land at the union of both sides' times, so a correction between pose keys survives. */
     @Test
     void theBakedTrackIsKeyedAtTheUnionOfBothSidesTimes() {
-        ClipDocument doc = document(track("bone", TrackPath.SCALE,
-                new float[]{0f, 1f}, new float[]{1f, 1f, 1f, 1f, 1f, 1f}));
+        ClipDocument doc =
+                document(track("bone", TrackPath.SCALE, new float[] {0f, 1f}, new float[] {1f, 1f, 1f, 1f, 1f, 1f}));
         var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE);
         key(doc, channel, 0.25f, 2f, 2f, 2f);
         key(doc, channel, 0.75f, 1f, 1f, 1f);
 
         Track baked = trackOf(doc.toAsset(), "bone", TrackPath.SCALE);
         assertNotNull(baked);
-        assertArrayEquals(new float[]{0f, 0.25f, 0.75f, 1f}, baked.copyTimes(), EPS);
+        assertArrayEquals(new float[] {0f, 0.25f, 0.75f, 1f}, baked.copyTimes(), EPS);
     }
 
     /** An empty layer must not rebuild anything at all — the clip comes back as it went in. */
     @Test
     void anEmptyLayerLeavesTheClipUntouched() {
-        Clip source = clip(track("bone", TrackPath.TRANSLATION,
-                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 1f, 0f, 0f}));
+        Clip source =
+                clip(track("bone", TrackPath.TRANSLATION, new float[] {0f, 1f}, new float[] {0f, 0f, 0f, 1f, 0f, 0f}));
         assertSame(source, AdditiveBake.bake(source, List.of(), null));
     }
 
     /** A channel that exists but has no keys is not a correction. */
     @Test
     void anEmptyChannelIsNotACorrection() {
-        ClipDocument doc = document(track("bone", TrackPath.SCALE,
-                new float[]{0f, 1f}, new float[]{4f, 4f, 4f, 4f, 4f, 4f}));
+        ClipDocument doc =
+                document(track("bone", TrackPath.SCALE, new float[] {0f, 1f}, new float[] {4f, 4f, 4f, 4f, 4f, 4f}));
         doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE);
         assertEquals(4f, scaleAt(doc.toAsset(), "bone", 0f).x, EPS);
     }
@@ -312,8 +315,8 @@ class AdditiveLayerTest {
      */
     @Test
     void bakingIsIdempotent() {
-        ClipDocument doc = document(track("bone", TrackPath.SCALE,
-                new float[]{0f, 1f}, new float[]{2f, 2f, 2f, 2f, 2f, 2f}));
+        ClipDocument doc =
+                document(track("bone", TrackPath.SCALE, new float[] {0f, 1f}, new float[] {2f, 2f, 2f, 2f, 2f, 2f}));
         var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE);
         key(doc, channel, 0f, 3f, 3f, 3f);
 
@@ -331,19 +334,22 @@ class AdditiveLayerTest {
      */
     @Test
     void aCorrectionKeepsTheClipsOwnSettings() {
-        ClipDocument doc = document(track("bone", TrackPath.SCALE,
-                new float[]{0f, 1f}, new float[]{2f, 2f, 2f, 2f, 2f, 2f}));
+        ClipDocument doc =
+                document(track("bone", TrackPath.SCALE, new float[] {0f, 1f}, new float[] {2f, 2f, 2f, 2f, 2f, 2f}));
         doc.setForceRootLock(true);
         doc.setEnableRootMotion(true);
         doc.setAdditiveType(com.lowdragmc.entitystudio.core.clip.AdditiveType.LOCAL_SPACE);
         var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE);
         key(doc, channel, 0f, 3f, 3f, 3f);
 
-        for (Clip baked : List.of(doc.toAsset(), ClipDocument.fromFileTag(doc.toFileTag()).toAsset())) {
+        for (Clip baked :
+                List.of(doc.toAsset(), ClipDocument.fromFileTag(doc.toFileTag()).toAsset())) {
             assertEquals(6f, scaleAt(baked, "bone", 0f).x, EPS, "the correction is in");
             assertTrue(baked.forceRootLock(), "Force Root Lock");
             assertTrue(baked.enableRootMotion(), "Enable Root Motion");
-            assertEquals(com.lowdragmc.entitystudio.core.clip.AdditiveType.LOCAL_SPACE, baked.additive().type(),
+            assertEquals(
+                    com.lowdragmc.entitystudio.core.clip.AdditiveType.LOCAL_SPACE,
+                    baked.additive().type(),
                     "the additive settings");
         }
     }
@@ -351,12 +357,19 @@ class AdditiveLayerTest {
     /** The notify tracks' names are the clip's too, and a correction does not rename them. */
     @Test
     void aCorrectionKeepsTheNotifyTracksNames() {
-        Clip named = new Clip("c", 1f, false,
-                new Track[]{track("bone", TrackPath.SCALE, new float[]{0f, 1f}, new float[]{2f, 2f, 2f, 2f, 2f, 2f})},
-                Clip.NO_NOTIFIES, new com.lowdragmc.entitystudio.core.notify.NotifyTrack[]{
-                        new com.lowdragmc.entitystudio.core.notify.NotifyTrack("Steps")},
+        Clip named = new Clip(
+                "c",
+                1f,
+                false,
+                new Track[] {track("bone", TrackPath.SCALE, new float[] {0f, 1f}, new float[] {2f, 2f, 2f, 2f, 2f, 2f})
+                },
+                Clip.NO_NOTIFIES,
+                new com.lowdragmc.entitystudio.core.notify.NotifyTrack[] {
+                    new com.lowdragmc.entitystudio.core.notify.NotifyTrack("Steps")
+                },
                 new com.lowdragmc.entitystudio.core.clip.ClipCurve[0],
-                new com.lowdragmc.entitystudio.core.clip.SyncMarker[0], null);
+                new com.lowdragmc.entitystudio.core.clip.SyncMarker[0],
+                null);
         ClipDocument doc = ClipDocument.fromAsset(named);
         assertEquals("Steps", doc.toAsset().notifyTrack(0).name(), "the control: uncorrected, the name is there");
         var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE);
@@ -370,15 +383,18 @@ class AdditiveLayerTest {
      */
     @Test
     void aFileRoundTripReproducesTheSameBakedClip() {
-        ClipDocument doc = document(track("bone", TrackPath.SCALE,
-                new float[]{0f, 1f}, new float[]{2f, 2f, 2f, 2f, 2f, 2f}));
+        ClipDocument doc =
+                document(track("bone", TrackPath.SCALE, new float[] {0f, 1f}, new float[] {2f, 2f, 2f, 2f, 2f, 2f}));
         var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE);
         key(doc, channel, 0f, 3f, 3f, 3f);
 
         ClipDocument reopened = ClipDocument.fromFileTag(doc.toFileTag());
         assertEquals(1, reopened.additiveChannels().size(), "the layer came back");
         assertEquals(6f, scaleAt(reopened.toAsset(), "bone", 0f).x, EPS, "and not 18");
-        assertEquals(2f, scaleAt(reopened.sourceAsset(), "bone", 0f).x, EPS,
+        assertEquals(
+                2f,
+                scaleAt(reopened.sourceAsset(), "bone", 0f).x,
+                EPS,
                 "the un-baked source came back too, so the correction is still removable");
 
         // and again, because a fixed point that only holds for one hop is not a fixed point
@@ -404,8 +420,8 @@ class AdditiveLayerTest {
      */
     @Test
     void theBakedCorrectionSurvivesTheFileAndReachesAPoseAGraphProduces() {
-        ClipDocument doc = document(track("bone", TrackPath.SCALE,
-                new float[]{0f, 1f}, new float[]{2f, 2f, 2f, 2f, 2f, 2f}));
+        ClipDocument doc =
+                document(track("bone", TrackPath.SCALE, new float[] {0f, 1f}, new float[] {2f, 2f, 2f, 2f, 2f, 2f}));
         var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE);
         key(doc, channel, 0f, 3f, 3f, 3f);
 
@@ -414,8 +430,10 @@ class AdditiveLayerTest {
         Skeleton skeleton = rig();
 
         var graph = TestGraphs.compileOk(TestGraphs.clipBody(baked.name()));
-        var instance = AnimGraphBinding.bind(graph, skeleton, TestGraphs.resolver(baked)).newInstance();
-        assertTrue(instance.binding().diagnostics().isEmpty(),
+        var instance = AnimGraphBinding.bind(graph, skeleton, TestGraphs.resolver(baked))
+                .newInstance();
+        assertTrue(
+                instance.binding().diagnostics().isEmpty(),
                 "the baked clip bound to the rig without a single dropped track: "
                         + instance.binding().diagnostics());
 
@@ -442,13 +460,17 @@ class AdditiveLayerTest {
      */
     @Test
     void theBakeCarriesAcrossEverythingItDoesNotTouch() {
-        Clip base = new Clip("c", 1f, true,
-                new Track[]{track("bone", TrackPath.SCALE, new float[]{0f, 1f},
-                        new float[]{2f, 2f, 2f, 2f, 2f, 2f})},
-                new NotifyEvent[]{com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0.4f, "footstep")},
+        Clip base = new Clip(
+                "c",
+                1f,
+                true,
+                new Track[] {track("bone", TrackPath.SCALE, new float[] {0f, 1f}, new float[] {2f, 2f, 2f, 2f, 2f, 2f})
+                },
+                new NotifyEvent[] {com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0.4f, "footstep")},
                 new com.lowdragmc.entitystudio.core.clip.ClipCurve[0],
-                new com.lowdragmc.entitystudio.core.clip.SyncMarker[]{
-                        new com.lowdragmc.entitystudio.core.clip.SyncMarker(0.2f, "LeftFoot")},
+                new com.lowdragmc.entitystudio.core.clip.SyncMarker[] {
+                    new com.lowdragmc.entitystudio.core.clip.SyncMarker(0.2f, "LeftFoot")
+                },
                 null);
         ClipDocument doc = ClipDocument.fromAsset(base);
         var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE);
@@ -469,8 +491,8 @@ class AdditiveLayerTest {
      */
     @Test
     void anUndoSnapshotRoundTripsWithoutDoublingTheCorrection() {
-        ClipDocument doc = document(track("bone", TrackPath.SCALE,
-                new float[]{0f, 1f}, new float[]{2f, 2f, 2f, 2f, 2f, 2f}));
+        ClipDocument doc =
+                document(track("bone", TrackPath.SCALE, new float[] {0f, 1f}, new float[] {2f, 2f, 2f, 2f, 2f, 2f}));
         var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE);
         key(doc, channel, 0f, 3f, 3f, 3f);
 
@@ -486,8 +508,8 @@ class AdditiveLayerTest {
     /** Removing the correction has to give the original animation back, exactly. */
     @Test
     void removingACorrectionRestoresTheOriginalAnimation() {
-        ClipDocument doc = document(track("bone", TrackPath.SCALE,
-                new float[]{0f, 1f}, new float[]{2f, 2f, 2f, 5f, 5f, 5f}));
+        ClipDocument doc =
+                document(track("bone", TrackPath.SCALE, new float[] {0f, 1f}, new float[] {2f, 2f, 2f, 5f, 5f, 5f}));
         var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE);
         key(doc, channel, 0.5f, 3f, 3f, 3f);
         assertNotEquals(2f, scaleAt(doc.toAsset(), "bone", 0f).x, EPS);
@@ -496,15 +518,17 @@ class AdditiveLayerTest {
         Clip back = doc.toAsset();
         assertEquals(2f, scaleAt(back, "bone", 0f).x, EPS);
         assertEquals(5f, scaleAt(back, "bone", 1f).x, EPS);
-        assertEquals(2, trackOf(back, "bone", TrackPath.SCALE).keyCount(),
+        assertEquals(
+                2,
+                trackOf(back, "bone", TrackPath.SCALE).keyCount(),
                 "and the extra sample time the bake introduced is gone with it");
     }
 
     /** Corrections extend the clip, or the bake would produce a track the Clip constructor refuses. */
     @Test
     void aCorrectionPastTheLastPoseKeyExtendsTheDuration() {
-        ClipDocument doc = document(track("bone", TrackPath.SCALE,
-                new float[]{0f, 1f}, new float[]{1f, 1f, 1f, 1f, 1f, 1f}));
+        ClipDocument doc =
+                document(track("bone", TrackPath.SCALE, new float[] {0f, 1f}, new float[] {1f, 1f, 1f, 1f, 1f, 1f}));
         var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE);
         key(doc, channel, 2.5f, 2f, 2f, 2f);
         assertEquals(2.5f, doc.duration(), EPS);
@@ -529,21 +553,17 @@ class AdditiveLayerTest {
     @Test
     void anUnKeyedPoseBakesTheSameAsKeyingIt() {
         ClipDocument doc = document(
-                track("bone", TrackPath.TRANSLATION, new float[]{0f, 1f},
-                        new float[]{1, 2, 3, 1, 2, 3}),
-                track("bone", TrackPath.ROTATION, new float[]{0f, 1f},
-                        new float[]{0, 0.7071068f, 0, 0.7071068f, 0, 0.7071068f, 0, 0.7071068f}),
-                track("bone", TrackPath.SCALE, new float[]{0f, 1f},
-                        new float[]{2, 2, 2, 2, 2, 2}));
+                track("bone", TrackPath.TRANSLATION, new float[] {0f, 1f}, new float[] {1, 2, 3, 1, 2, 3}),
+                track("bone", TrackPath.ROTATION, new float[] {0f, 1f}, new float[] {
+                    0, 0.7071068f, 0, 0.7071068f, 0, 0.7071068f, 0, 0.7071068f
+                }),
+                track("bone", TrackPath.SCALE, new float[] {0f, 1f}, new float[] {2, 2, 2, 2, 2, 2}));
         doc.setBakeSkeleton(rig());
         // ⚠️ An existing correction that already TURNS the bone, so the offset below has something
         // to be turned by. With an identity keyed rotation the whole question is invisible.
-        key(doc, doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.TRANSLATION),
-                0.5f, 0.25f, -0.5f, 0.75f);
-        key(doc, doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.ROTATION),
-                0.5f, 0f, 40f, 0f);
-        key(doc, doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE),
-                0.5f, 1.5f, 1.5f, 1.5f);
+        key(doc, doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.TRANSLATION), 0.5f, 0.25f, -0.5f, 0.75f);
+        key(doc, doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.ROTATION), 0.5f, 0f, 40f, 0f);
+        key(doc, doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE), 0.5f, 1.5f, 1.5f, 1.5f);
 
         // now move the bone: an offset AND a turn AND a resize, none of them identity
         BonePose posed = doc.posedBone("bone");
@@ -564,17 +584,17 @@ class AdditiveLayerTest {
         assertEquals(previewT.x, keyedT.x, EPS, "the offset moved when the pose was keyed");
         assertEquals(previewT.y, keyedT.y, EPS, "the offset moved when the pose was keyed");
         assertEquals(previewT.z, keyedT.z, EPS, "the offset moved when the pose was keyed");
-        assertSameRotation(previewR, rotationAt(doc.toAsset(), "bone", 0.5f),
-                "the rotation moved when the pose was keyed");
-        assertEquals(previewS.x, scaleAt(doc.toAsset(), "bone", 0.5f).x, EPS,
-                "the scale moved when the pose was keyed");
+        assertSameRotation(
+                previewR, rotationAt(doc.toAsset(), "bone", 0.5f), "the rotation moved when the pose was keyed");
+        assertEquals(
+                previewS.x, scaleAt(doc.toAsset(), "bone", 0.5f).x, EPS, "the scale moved when the pose was keyed");
     }
 
     /** An un-keyed pose is not an edit: it cannot be saved, so it must not mark the document dirty. */
     @Test
     void movingABoneIsNotAnEditButKeyingItIs() {
-        ClipDocument doc = document(track("bone", TrackPath.TRANSLATION,
-                new float[]{0f, 1f}, new float[]{1, 2, 3, 1, 2, 3}));
+        ClipDocument doc =
+                document(track("bone", TrackPath.TRANSLATION, new float[] {0f, 1f}, new float[] {1, 2, 3, 1, 2, 3}));
         doc.setBakeSkeleton(rig());
         int version = doc.version();
 
@@ -591,8 +611,8 @@ class AdditiveLayerTest {
         // exists to catch.
         Vector3f shown = translationAt(doc.toAsset(), "bone", 0.5f);
         assertEquals(1f, shown.x, EPS, "the offset is not added along the parent's axes");
-        assertEquals(3f - 0.8f, shown.z, EPS,
-                "a moved bone has to be visible before it is keyed, turned by its own base");
+        assertEquals(
+                3f - 0.8f, shown.z, EPS, "a moved bone has to be visible before it is keyed, turned by its own base");
 
         ClipRecorder.foldPoseIntoKeys(doc, "bone", posed, 0.5f);
         assertTrue(doc.version() != version, "keying it IS an edit");
@@ -607,10 +627,9 @@ class AdditiveLayerTest {
      */
     @Test
     void theRigTheBakeUsesIsNotAnEdit() {
-        ClipDocument doc = document(track("other", TrackPath.TRANSLATION,
-                new float[]{0f, 1f}, new float[]{0, 0, 0, 0, 0, 0}));
-        key(doc, doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.TRANSLATION),
-                0.5f, 1f, 0f, 0f);
+        ClipDocument doc =
+                document(track("other", TrackPath.TRANSLATION, new float[] {0f, 1f}, new float[] {0, 0, 0, 0, 0, 0}));
+        key(doc, doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.TRANSLATION), 0.5f, 1f, 0f, 0f);
         Clip beforeRig = doc.toAsset();
         int version = doc.version();
 
@@ -619,10 +638,13 @@ class AdditiveLayerTest {
         assertNotSame(beforeRig, doc.toAsset(), "but the bake has to notice the rig arrived");
         // bind pose: translation (3,0,0), rotation 90 deg about Y, scale 2 -> offset (1,0,0)
         // becomes base.transformPosition(offset) = 3 + rot*(2*1) on X -> 3 + (0,0,-2) ... on Z
-        assertEquals(3f, translationAt(doc.toAsset(), "bone", 0.5f).x, EPS,
+        assertEquals(
+                3f,
+                translationAt(doc.toAsset(), "bone", 0.5f).x,
+                EPS,
                 "the correction has to compose against the rig's bind pose");
-        assertEquals(-2f, translationAt(doc.toAsset(), "bone", 0.5f).z, EPS,
-                "and the bind rotation has to turn the offset");
+        assertEquals(
+                -2f, translationAt(doc.toAsset(), "bone", 0.5f).z, EPS, "and the bind rotation has to turn the offset");
     }
     /**
      * ⚠️ <b>The shared composition turns the offset by the keyed rotation.</b>
@@ -645,13 +667,12 @@ class AdditiveLayerTest {
         BonePose posed = new BonePose();
         posed.translation().set(1f, 0f, 0f);
 
-        AdditiveBake.composeCorrection(correction, posed, ClipDocument.AdditivePath.TRANSLATION,
-                new float[]{0f, 90f, 0f});
+        AdditiveBake.composeCorrection(
+                correction, posed, ClipDocument.AdditivePath.TRANSLATION, new float[] {0f, 90f, 0f});
 
         assertEquals(0f, correction[0], EPS, "the offset was added along the wrong axes");
         assertEquals(0f, correction[1], EPS, "the offset was added along the wrong axes");
-        assertEquals(-1f, correction[2], EPS,
-                "a +X offset under a 90 deg Y correction has to come out along -Z");
+        assertEquals(-1f, correction[2], EPS, "a +X offset under a 90 deg Y correction has to come out along -Z");
     }
 
     /** The same, for the two paths that are not a rotation of anything. */
@@ -662,13 +683,11 @@ class AdditiveLayerTest {
         posed.scale().set(2f, 2f, 2f);
 
         float[] rotation = {0f, 40f, 0f};
-        AdditiveBake.composeCorrection(rotation, posed, ClipDocument.AdditivePath.ROTATION,
-                new float[]{0f, 40f, 0f});
+        AdditiveBake.composeCorrection(rotation, posed, ClipDocument.AdditivePath.ROTATION, new float[] {0f, 40f, 0f});
         assertEquals(70f, rotation[1], 1e-2f, "two turns about the same axis add up");
 
         float[] scale = {1.5f, 1.5f, 1.5f};
-        AdditiveBake.composeCorrection(scale, posed, ClipDocument.AdditivePath.SCALE,
-                new float[]{0f, 0f, 0f});
+        AdditiveBake.composeCorrection(scale, posed, ClipDocument.AdditivePath.SCALE, new float[] {0f, 0f, 0f});
         assertEquals(3f, scale[0], EPS, "scales multiply, they do not add");
     }
 }

@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What a kind of component is</b> — Unreal's Class Default Object, Unity's type plus its
@@ -42,6 +41,7 @@ public final class ESComponentType {
 
     /** Categories the Add Component menu groups by. Lang keys, not an enum — add-ons need their own. */
     public static final String RENDERING = "es.category.rendering";
+
     public static final String ANIMATION = "es.category.animation";
     public static final String MOVEMENT = "es.category.movement";
     public static final String CONTROL = "es.category.control";
@@ -89,8 +89,7 @@ public final class ESComponentType {
          */
         public static final int COLLISION = 200;
 
-        private TickOrder() {
-        }
+        private TickOrder() {}
     }
 
     /**
@@ -120,8 +119,10 @@ public final class ESComponentType {
     }
 
     private final String id;
+
     @Nullable
     private final Supplier<ESComponent> factory;
+
     private String displayName;
     private String category = MISCELLANEOUS;
     private boolean allowsMultiple = true;
@@ -136,7 +137,7 @@ public final class ESComponentType {
     private ESComponentType(String id, @Nullable Supplier<ESComponent> factory) {
         this.id = id;
         this.factory = factory;
-        this.displayName = id;   // the ids are already lang keys for the types that have one
+        this.displayName = id; // the ids are already lang keys for the types that have one
     }
 
     /**
@@ -251,8 +252,7 @@ public final class ESComponentType {
      * @param displayName a lang key
      * @param factory     makes the component as this way starts it
      */
-    public record Preset(String id, String displayName, Supplier<? extends ESComponent> factory) {
-    }
+    public record Preset(String id, String displayName, Supplier<? extends ESComponent> factory) {}
 
     /**
      * The ways this kind is offered in the Add Component menu. A kind with presets is shown as a

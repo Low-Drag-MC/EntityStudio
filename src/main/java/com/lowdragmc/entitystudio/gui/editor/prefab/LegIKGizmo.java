@@ -5,13 +5,12 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.LegIKNode;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.client.utils.RenderBufferUtils;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>What a Leg IK solved</b>: each leg's joints joined foot to hip, and a small cross on the IK

@@ -1,8 +1,6 @@
 package com.lowdragmc.entitystudio.core.physics;
 
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -12,6 +10,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A physics asset</b> ({@code es_physics_asset}, doc 56 §17.2) — UE's {@code UPhysicsAsset}: rigid bodies on a
@@ -22,6 +21,7 @@ public final class PhysicsAsset {
 
     /** At most one per bone (UE) */
     public final List<PhysicsBody> bodies = new ArrayList<>();
+
     public final List<PhysicsConstraint> constraints = new ArrayList<>();
     public final List<CollisionGroup> collisionGroups = new ArrayList<>();
     public final List<BodyPairRule> pairRules = new ArrayList<>();
@@ -29,9 +29,12 @@ public final class PhysicsAsset {
     public final List<PhysicsChain> chains = new ArrayList<>();
     /** The constraint profiles' names, in the order the editor lists them */
     public final List<String> constraintProfiles = new ArrayList<>();
+
     public final List<String> physicalAnimationProfiles = new ArrayList<>();
     /** UE's: a dedicated server never loads it */
-    @Configurable(name = "es.physics.asset.not_for_dedicated_server", tips = "es.physics.asset.not_for_dedicated_server.tips")
+    @Configurable(
+            name = "es.physics.asset.not_for_dedicated_server",
+            tips = "es.physics.asset.not_for_dedicated_server.tips")
     public boolean notForDedicatedServer;
     /** UE's: what Simulate in the editor shows — the asset as a ragdoll (World, UE's default) or in a Rigid Body node */
     @Configurable(name = "es.physics.asset.solver_type", tips = "es.physics.asset.solver_type.tips")
@@ -221,11 +224,16 @@ public final class PhysicsAsset {
 
     @Override
     public boolean equals(Object x) {
-        return x instanceof PhysicsAsset o && bodies.equals(o.bodies) && constraints.equals(o.constraints)
-                && collisionGroups.equals(o.collisionGroups) && pairRules.equals(o.pairRules) && chains.equals(o.chains)
+        return x instanceof PhysicsAsset o
+                && bodies.equals(o.bodies)
+                && constraints.equals(o.constraints)
+                && collisionGroups.equals(o.collisionGroups)
+                && pairRules.equals(o.pairRules)
+                && chains.equals(o.chains)
                 && constraintProfiles.equals(o.constraintProfiles)
                 && physicalAnimationProfiles.equals(o.physicalAnimationProfiles)
-                && notForDedicatedServer == o.notForDedicatedServer && solverType == o.solverType;
+                && notForDedicatedServer == o.notForDedicatedServer
+                && solverType == o.solverType;
     }
 
     @Override

@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.collision.BlockColumnProbe;
 import net.minecraft.core.BlockPos;
@@ -11,8 +13,6 @@ import net.minecraft.world.level.block.StairBlock;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * Foot Placement's ground probe against real blocks — what JUnit cannot reach: the block column
@@ -44,7 +44,9 @@ public final class FootPlacementGameTest {
         }
         helper.setBlock(new BlockPos(2, storey, 2), Blocks.STONE);
         helper.setBlock(new BlockPos(3, storey, 2), Blocks.STONE_SLAB);
-        helper.setBlock(new BlockPos(4, storey, 2), Blocks.STONE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.EAST));
+        helper.setBlock(
+                new BlockPos(4, storey, 2),
+                Blocks.STONE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.EAST));
         helper.setBlock(new BlockPos(5, storey, 2), Blocks.OAK_FENCE);
         helper.setBlock(new BlockPos(5, storey - 1, 2), Blocks.STONE);
     }
@@ -65,8 +67,15 @@ public final class FootPlacementGameTest {
     }
 
     /** A column scan from 2.5 above the storey's base down to half a block below it. */
-    private static boolean scan(GameTestHelper helper, BlockColumnProbe probe, int storey, int x, double fx, float radius,
-                                Vector3f hit, Vector3f normal) {
+    private static boolean scan(
+            GameTestHelper helper,
+            BlockColumnProbe probe,
+            int storey,
+            int x,
+            double fx,
+            float radius,
+            Vector3f hit,
+            Vector3f normal) {
         double base = base(helper, storey);
         return probe.sweepColumn(worldX(helper, x, fx), worldZ(helper), base + 2.5, base - 0.5, radius, hit, normal);
     }
@@ -95,21 +104,38 @@ public final class FootPlacementGameTest {
         assertTrue(helper, "the stair's upper step", scan(helper, probe, storey, 4, 0.75, 0f, hit, normal));
         assertEq(helper, "is a whole block", base + 1f, hit.y, EPS);
         // ⚠️ and the step is told apart along x, not z: VoxelShape.max(Y, a, b) reads a as z and b as x
-        assertTrue(helper, "the lower step, further along z", scan(helper, probe, storey, 4, 0.25, 0f, hit, normal)
-                && probe.sweepColumn(worldX(helper, 4, 0.25), worldZ(helper) + 0.3, base + 2.5, base - 0.5, 0f, hit, normal));
+        assertTrue(
+                helper,
+                "the lower step, further along z",
+                scan(helper, probe, storey, 4, 0.25, 0f, hit, normal)
+                        && probe.sweepColumn(
+                                worldX(helper, 4, 0.25),
+                                worldZ(helper) + 0.3,
+                                base + 2.5,
+                                base - 0.5,
+                                0f,
+                                hit,
+                                normal));
         assertEq(helper, "is still half a block", base + 0.5f, hit.y, EPS);
 
         assertTrue(helper, "a fence post", scan(helper, probe, storey, 5, 0.5, 0f, hit, normal));
         assertEq(helper, "stands a block and a half", base + 1.5f, hit.y, EPS);
         assertTrue(helper, "beside the post", scan(helper, probe, storey, 5, 0.1, 0f, hit, normal));
         assertEq(helper, "the column falls through to the stone below", base, hit.y, EPS);
-        assertTrue(helper, "but a sweep with a radius reaches the post", scan(helper, probe, storey, 5, 0.3, 0.1f, hit, normal));
+        assertTrue(
+                helper,
+                "but a sweep with a radius reaches the post",
+                scan(helper, probe, storey, 5, 0.3, 0.1f, hit, normal));
         assertEq(helper, "and takes the highest of its columns", base + 1.5f, hit.y, EPS);
 
         assertTrue(helper, "an empty column is a miss", !scan(helper, probe, storey, 6, 0.5, 0f, hit, normal));
-        assertTrue(helper, "a probe too short to reach the stone misses too",
+        assertTrue(
+                helper,
+                "a probe too short to reach the stone misses too",
                 !probe.sweepColumn(worldX(helper, 2, 0.5), worldZ(helper), base + 2.5, base + 1.5, 0f, hit, normal));
-        assertTrue(helper, "a probe starting inside the stone hits",
+        assertTrue(
+                helper,
+                "a probe starting inside the stone hits",
                 probe.sweepColumn(worldX(helper, 2, 0.5), worldZ(helper), base + 0.5, base - 0.5, 0f, hit, normal));
         assertEq(helper, "where it started, as a penetrating sweep reports", base + 0.5f, hit.y, EPS);
 
@@ -139,7 +165,9 @@ public final class FootPlacementGameTest {
         float floatY = hit.y;
         assertTrue(helper, "the float entry finds the block put under it", viaFloat);
         assertEq(helper, "on top of it", base + 1f, floatY, EPS);
-        assertTrue(helper, "and the scan, handed the float's own numbers, finds it too",
+        assertTrue(
+                helper,
+                "and the scan, handed the float's own numbers, finds it too",
                 probe.sweepColumn(start.x, start.z, base + 2.5, base - 0.5, 0f, hit, normal));
         assertEq(helper, "at the same height", hit.y, floatY, EPS);
 
@@ -154,8 +182,12 @@ public final class FootPlacementGameTest {
 
         Vector3f floor = new Vector3f();
         assertTrue(helper, "the floor is known", probe.floorLocation(floor));
-        assertEq(helper, "at the height this test put the body", (float) helper.absolutePos(new BlockPos(1, 2, 1)).getY(),
-                floor.y, 0.51f);
+        assertEq(
+                helper,
+                "at the height this test put the body",
+                (float) helper.absolutePos(new BlockPos(1, 2, 1)).getY(),
+                floor.y,
+                0.51f);
         helper.succeed();
     }
 
@@ -171,8 +203,14 @@ public final class FootPlacementGameTest {
         Vector3f normal = new Vector3f();
         double base = base(helper, storey);
         double z = worldZ(helper);
-        double[] xs = {worldX(helper, 2, 0.5), worldX(helper, 3, 0.5), worldX(helper, 4, 0.25), worldX(helper, 4, 0.75),
-                worldX(helper, 5, 0.5), worldX(helper, 6, 0.5)};
+        double[] xs = {
+            worldX(helper, 2, 0.5),
+            worldX(helper, 3, 0.5),
+            worldX(helper, 4, 0.25),
+            worldX(helper, 4, 0.75),
+            worldX(helper, 5, 0.5),
+            worldX(helper, 6, 0.5)
+        };
         // the warm-up bakes the partial shapes' tables and lets the JIT see the path
         int hits = 0;
         for (int i = 0; i < 3000; i++) {
@@ -184,11 +222,14 @@ public final class FootPlacementGameTest {
         // does not qualify: they live in a static map, another test in the same JVM fills it, and a
         // scan that returned early without touching a block would still find it full. Five of the
         // six columns hold something, so five sixths of the sweeps owe a hit.
-        assertEq(helper, "the warm-up really scanned the columns (tables baked: "
-                + BlockColumnProbe.bakedStates() + ")", 2500, hits);
+        assertEq(
+                helper,
+                "the warm-up really scanned the columns (tables baked: " + BlockColumnProbe.bakedStates() + ")",
+                2500,
+                hits);
         var bean = java.lang.management.ManagementFactory.getThreadMXBean();
         if (!(bean instanceof com.sun.management.ThreadMXBean threads) || !threads.isThreadAllocatedMemoryEnabled()) {
-            helper.succeed();   // this JVM cannot measure per-thread allocation; the scan above still ran
+            helper.succeed(); // this JVM cannot measure per-thread allocation; the scan above still ran
             return;
         }
         long thread = Thread.currentThread().threadId();

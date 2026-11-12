@@ -11,11 +11,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodes;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A consideration written as a graph</b> — Unreal's {@code FStateTreeBlueprintConsiderationWrapper}
@@ -32,6 +31,7 @@ public class StateTreeGraphConsideration extends StateTreeConsiderationBase impl
 
     @Nullable
     private transient CompoundTag payload;
+
     private transient Map<UUID, StateTreeLinker.Handle<?>> components = Map.of();
 
     /** A new node of {@code graph}. */
@@ -91,20 +91,25 @@ public class StateTreeGraphConsideration extends StateTreeConsiderationBase impl
 
     @Override
     public ValidationResult compile(CompileContext context) {
-        return StateTreeGraphNodes.compile(this, StateTreeNodeTypes.Kind.CONSIDERATION, context) ? ValidationResult.VALID
+        return StateTreeGraphNodes.compile(this, StateTreeNodeTypes.Kind.CONSIDERATION, context)
+                ? ValidationResult.VALID
                 : ValidationResult.INVALID;
     }
 
     @Override
     protected float getScore(StateTreeExecutionContext context) {
-        StateTreeGraphNodeRun run = StateTreeGraphNodes.runFor(this, StateTreeNodeTypes.Kind.CONSIDERATION,
-                context.getExecutionRuntimeData(this));
+        StateTreeGraphNodeRun run = StateTreeGraphNodes.runFor(
+                this, StateTreeNodeTypes.Kind.CONSIDERATION, context.getExecutionRuntimeData(this));
         if (run == null || !run.signature.has(EsStateTreeNodes.GetScore.class)) {
             return 0.0f;
         }
         StateTreeGraphNodeRun.Call call = new StateTreeGraphNodeRun.Call(null, 0.0f, null);
-        boolean threw = run.ask(context, context.getInstanceData(this, StateTreePropertyBag.class), components,
-                EsStateTreeNodes.GetScore.class, call);
+        boolean threw = run.ask(
+                context,
+                context.getInstanceData(this, StateTreePropertyBag.class),
+                components,
+                EsStateTreeNodes.GetScore.class,
+                call);
         return call.scoreAnswer(threw);
     }
 

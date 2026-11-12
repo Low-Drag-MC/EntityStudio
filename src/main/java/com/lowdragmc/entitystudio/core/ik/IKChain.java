@@ -85,8 +85,8 @@ public final class IKChain {
      * @param rotationLimit    whether the minimum-angle constraint applies
      * @param minRotationAngle degrees, clamped to 0..90
      */
-    public void initialize(Vector3f[] positions, int count, Vector3fc hingeAxis, boolean rotationLimit,
-                           float minRotationAngle) {
+    public void initialize(
+            Vector3f[] positions, int count, Vector3fc hingeAxis, boolean rotationLimit, float minRotationAngle) {
         if (location.length != count) {
             location = grow(count);
             linkAxisZ = grow(count);
@@ -122,8 +122,8 @@ public final class IKChain {
     }
 
     /** {@code ReachTarget}: moves the links so the foot reaches (or reaches for) the goal. */
-    public void reachTarget(Vector3fc target, float reachPrecision, int maxIterations,
-                            float softPercentLength, float softAlpha) {
+    public void reachTarget(
+            Vector3fc target, float reachPrecision, int maxIterations, float softPercentLength, float softAlpha) {
         if (!initialized) {
             return;
         }
@@ -170,18 +170,18 @@ public final class IKChain {
 
     /** The three-link case, with the remembered bend direction — {@code FIKChain::SolveTwoBoneIK}. */
     private void solveTwoBoneIK(Vector3fc target) {
-        Vector3f pA = location[0];   // foot
-        Vector3f pB = location[1];   // knee
-        Vector3f pC = location[2];   // hip / root
+        Vector3f pA = location[0]; // foot
+        Vector3f pB = location[1]; // knee
+        Vector3f pC = location[2]; // hip / root
 
         // move the foot directly to the goal
         pA.set(target);
 
         Vector3f hipToFoot = a.set(pA).sub(pC);
         // the law of cosines: the goal is reachable and the leg is already in the right plane
-        float upper = length[1];   // hip to knee
-        float reach = hipToFoot.length();   // hip to foot
-        float lower = length[0];   // knee to foot
+        float upper = length[1]; // hip to knee
+        float reach = hipToFoot.length(); // hip to foot
+        float lower = length[0]; // knee to foot
         float twoAB = 2f * upper * reach;
         float cosC = Math.abs(twoAB) > IkMath.SMALL ? (upper * upper + reach * reach - lower * lower) / twoAB : 0f;
         float angleC = (float) Math.acos(cosC < -1f ? -1f : Math.min(cosC, 1f));
@@ -206,7 +206,9 @@ public final class IKChain {
         // With a hinge axis the bend direction is remembered, for the frames the pose cannot say —
         // "we do this instead of using an explicit one, so we carry over the pole vector that
         // animators use"
-        if (hingeRotationAxis.lengthSquared() > 0f && hipToFootDir.lengthSquared() > 0f && Math.abs(upper) > IkMath.SMALL) {
+        if (hingeRotationAxis.lengthSquared() > 0f
+                && hipToFootDir.lengthSquared() > 0f
+                && Math.abs(upper) > IkMath.SMALL) {
             float kneeBendDot = hipToKnee.dot(hipToFootDir) / upper;
             Vector3f cachedReal = realBendDir[1];
             Vector3f cachedBase = baseBendDir[1];
@@ -216,7 +218,7 @@ public final class IKChain {
                 hingeRotationAxis.cross(hipToFootDir, cachedBase);
             } else if (cachedReal.lengthSquared() > 0f) {
                 // too straight to tell: the remembered direction, re-oriented as the hinge turned
-                Vector3f currentBase = c;   // hipToKnee is not needed past this point
+                Vector3f currentBase = c; // hipToKnee is not needed past this point
                 hingeRotationAxis.cross(hipToFootDir, currentBase);
                 // ⚠️ Handed on as they come, the way Unreal hands on its own
                 // HingeRotationAxis ^ HipToFootDir (AnimNode_LegIK.cpp:389-391): FindBetweenNormals
@@ -261,7 +263,9 @@ public final class IKChain {
         }
 
         // re-position the limb to distribute the pull between foot and hip
-        Vector3f pull = a.set(target).sub(location[0]).mul(PULL_DISTRIBUTION)
+        Vector3f pull = a.set(target)
+                .sub(location[0])
+                .mul(PULL_DISTRIBUTION)
                 .fma(1f - PULL_DISTRIBUTION, b.set(rootTarget).sub(location[numLinks - 1]));
         for (int i = 0; i < numLinks; i++) {
             location[i].add(pull);
@@ -278,7 +282,10 @@ public final class IKChain {
                 backwardPull = copyInto(backwardPull);
                 backwardPull.backwardReach(rootTarget);
                 for (int i = 0; i < numLinks; i++) {
-                    location[i].set(forwardPull.location[i]).add(backwardPull.location[i]).mul(0.5f);
+                    location[i]
+                            .set(forwardPull.location[i])
+                            .add(backwardPull.location[i])
+                            .mul(0.5f);
                 }
             } else {
                 forwardReach(target);

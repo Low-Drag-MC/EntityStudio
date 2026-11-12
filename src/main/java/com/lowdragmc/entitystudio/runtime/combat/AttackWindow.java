@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.collision.LineOfSight;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -13,9 +15,6 @@ import net.neoforged.neoforge.entity.PartEntity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>One open attack window</b>: the volumes it swings, swept from where they were last tick to
@@ -114,8 +113,7 @@ public final class AttackWindow {
          * Told once by the window it swings for whether that window follows the pose — a source that keeps what
          * {@link #sampleBetween} needs need not keep it for a window that will never ask.
          */
-        default void followPose(boolean on) {
-        }
+        default void followPose(boolean on) {}
 
         /** The collider this source is, or null for an inline shape. */
         @Nullable
@@ -150,8 +148,15 @@ public final class AttackWindow {
     public interface Query {
 
         /** Everything a shape travelling from one point to another meets, nearest first, cut at the first blocker. */
-        List<HitResult> cast(EsShape shape, double fromX, double fromY, double fromZ, Quaternionf rotation,
-                             double toX, double toY, double toZ);
+        List<HitResult> cast(
+                EsShape shape,
+                double fromX,
+                double fromY,
+                double fromZ,
+                Quaternionf rotation,
+                double toX,
+                double toY,
+                double toZ);
 
         /** Everything a shape standing at a point overlaps, at time zero; nothing is cut. */
         List<HitResult> overlap(EsShape shape, double x, double y, double z, Quaternionf rotation);
@@ -160,8 +165,7 @@ public final class AttackWindow {
          * The source the next casts are for — a volume's {@code ignoreWhenOverlapping} is left out of
          * them, as Unreal leaves a component's ignored actors out of its moves; null for an inline shape.
          */
-        default void asking(@Nullable ColliderComponent source) {
-        }
+        default void asking(@Nullable ColliderComponent source) {}
 
         /** Whether a rigid body that stops the swing stands between two points, short of the second. */
         default boolean rigidBodyBetween(Vec3 from, Vec3 to) {
@@ -190,8 +194,7 @@ public final class AttackWindow {
      * already looked up on this side, plus which of the window's sources met it and how far through that tick's
      * sweep.
      */
-    public record Report(int source, HitResult result, float fraction) {
-    }
+    public record Report(int source, HitResult result, float fraction) {}
 
     /** What {@link #admit} made of a report. */
     public enum Verdict {
@@ -245,6 +248,7 @@ public final class AttackWindow {
     private double reach;
     /** The sphere a report is looked for on this side in — see {@link #admit}. */
     private final EsShape around = EsShape.sphere(1f);
+
     private static final Quaternionf UPRIGHT = new Quaternionf();
 
     /**
@@ -360,8 +364,8 @@ public final class AttackWindow {
         // the reach first: it is arithmetic, and a report held for it is asked again every tick
         Entity attacker = info.attacker();
         if (attacker != null) {
-            double far = Math.sqrt(sq(point.x - attacker.getX()) + sq(point.y - attacker.getY())
-                    + sq(point.z - attacker.getZ()));
+            double far = Math.sqrt(
+                    sq(point.x - attacker.getX()) + sq(point.y - attacker.getY()) + sq(point.z - attacker.getZ()));
             if (far > reach + slack + travelPerTick(attacker) * BEHIND_TICKS) {
                 return Verdict.OUT_OF_REACH;
             }
@@ -371,8 +375,11 @@ public final class AttackWindow {
         // was moving is that much further on here. A margin rather than a look back at where it was, as decided for
         // doc 32 §10 (Unreal has neither)
         Entity struck = target instanceof Entity entity ? entity : null;
-        around.radius = (float) (slack + (struck == null ? 0.0
-                : com.lowdragmc.entitystudio.runtime.movement.MovementComponent.travelOver(struck, BEHIND_TICKS)));
+        around.radius = (float) (slack
+                + (struck == null
+                        ? 0.0
+                        : com.lowdragmc.entitystudio.runtime.movement.MovementComponent.travelOver(
+                                struck, BEHIND_TICKS)));
         query.asking(tracked.source.collider());
         HitResult found = sameTarget(query.overlap(around, point.x, point.y, point.z, UPRIGHT), target, said);
         if (found == null) {
@@ -382,21 +389,41 @@ public final class AttackWindow {
         // be or this side's own — a normal that is not a direction would turn a cue, a trace that is not a line
         // would be a knock back's way
         Vec3 from = attacker != null ? attacker.getEyePosition() : point;
-        HitResult result = new HitResult(found.entity(), found.volume(), null, null, found.objectType(),
-                point, point, direction(said.normal(), found.normal()),
-                direction(said.impactNormal(), found.impactNormal()), unit(said.time()), from.distanceTo(point),
-                from, point, found.blocking(), found.startPenetrating(), tracked.source.collider());
+        HitResult result = new HitResult(
+                found.entity(),
+                found.volume(),
+                null,
+                null,
+                found.objectType(),
+                point,
+                point,
+                direction(said.normal(), found.normal()),
+                direction(said.impactNormal(), found.impactNormal()),
+                unit(said.time()),
+                from.distanceTo(point),
+                from,
+                point,
+                found.blocking(),
+                found.startPenetrating(),
+                tracked.source.collider());
         if (lineOfSight && !seen(result)) {
             return Verdict.REFUSED;
         }
         // ⚠️ nor a crate between where this side last had the blade and the point: a crate the client does not have —
         // one nobody synced is the server's alone — let its report cut through what this side's own sweep stops at
-        if (tracked.primed && query.rigidBodyBetween(new Vec3(tracked.previous.x, tracked.previous.y, tracked.previous.z),
-                point)) {
+        if (tracked.primed
+                && query.rigidBodyBetween(
+                        new Vec3(tracked.previous.x, tracked.previous.y, tracked.previous.z), point)) {
             return Verdict.REFUSED;
         }
-        Hit hit = new Hit(result, info, tracked.source.collider(), tracked.source.bone(), unit(report.fraction()),
-                !ledger.hasHit(target), true);
+        Hit hit = new Hit(
+                result,
+                info,
+                tracked.source.collider(),
+                tracked.source.bone(),
+                unit(report.fraction()),
+                !ledger.hasHit(target),
+                true);
         if (attacker != null) {
             // the server's own say, Unreal's OnReplicatedTargetDataReceived — and only in a world: a window with no
             // attacker is a test's, with no bus behind it
@@ -480,8 +507,10 @@ public final class AttackWindow {
         if (attacker == null) {
             return;
         }
-        double far = Math.sqrt(sq(sample.x - attacker.getX()) + sq(sample.y - attacker.getY())
-                + sq(sample.z - attacker.getZ())) + sample.shape.boundingRadius();
+        double far = Math.sqrt(sq(sample.x - attacker.getX())
+                        + sq(sample.y - attacker.getY())
+                        + sq(sample.z - attacker.getZ()))
+                + sample.shape.boundingRadius();
         if (far > reach) {
             reach = far;
         }
@@ -597,8 +626,11 @@ public final class AttackWindow {
             if (sweep) {
                 sweep(tracked);
             } else {
-                report(query.overlap(current.shape, current.x, current.y, current.z, current.rotation),
-                        tracked, 0f, 1f);
+                report(
+                        query.overlap(current.shape, current.x, current.y, current.z, current.rotation),
+                        tracked,
+                        0f,
+                        1f);
             }
             tracked.previous.set(current);
         }
@@ -613,8 +645,7 @@ public final class AttackWindow {
      * positions come from the caller. Needs no {@link #begin()} — and a caller that wants "what the
      * volume is touching right now" wants exactly {@link #begin()} instead, which is an overlap.
      */
-    public void sweepBetween(double fromX, double fromY, double fromZ,
-                             double toX, double toY, double toZ) {
+    public void sweepBetween(double fromX, double fromY, double fromZ, double toX, double toY, double toZ) {
         // seen from where the sweep starts rather than from the attacker's eyes: a thrust or a
         // projectile's step is aimed from its own start, which may be nowhere near the attacker's head
         sightFrom = new Vec3(fromX, fromY, fromZ);
@@ -628,7 +659,7 @@ public final class AttackWindow {
             }
             query.asking(tracked.source.collider());
             Sample from = tracked.previous;
-            from.set(current);   // the shape and the turn, which are the volume's own
+            from.set(current); // the shape and the turn, which are the volume's own
             from.x = fromX;
             from.y = fromY;
             from.z = fromZ;
@@ -697,8 +728,7 @@ public final class AttackWindow {
         if (takesReports) {
             measure(current);
         }
-        report(query.overlap(current.shape, current.x, current.y, current.z, current.rotation),
-                tracked, 0f, 1f);
+        report(query.overlap(current.shape, current.x, current.y, current.z, current.rotation), tracked, 0f, 1f);
     }
 
     private void sweep(Tracked tracked) {
@@ -711,8 +741,7 @@ public final class AttackWindow {
         // a standing volume touches is an overlap, which is what a re-hit interval wants to keep
         // finding.
         if (!moved(from, current)) {
-            report(query.overlap(current.shape, current.x, current.y, current.z, current.rotation),
-                    tracked, 0f, 1f);
+            report(query.overlap(current.shape, current.x, current.y, current.z, current.rotation), tracked, 0f, 1f);
             return;
         }
         if (followPose && sweepAlongThePose(tracked)) {
@@ -724,11 +753,19 @@ public final class AttackWindow {
             double t0 = (double) k / steps;
             double t1 = (double) (k + 1) / steps;
             from.rotation.slerp(current.rotation, (float) t0, stepRotation);
-            report(query.cast(current.shape,
-                            lerp(from.x, current.x, t0), lerp(from.y, current.y, t0), lerp(from.z, current.z, t0),
+            report(
+                    query.cast(
+                            current.shape,
+                            lerp(from.x, current.x, t0),
+                            lerp(from.y, current.y, t0),
+                            lerp(from.z, current.z, t0),
                             stepRotation,
-                            lerp(from.x, current.x, t1), lerp(from.y, current.y, t1), lerp(from.z, current.z, t1)),
-                    tracked, k * width, width);
+                            lerp(from.x, current.x, t1),
+                            lerp(from.y, current.y, t1),
+                            lerp(from.z, current.z, t1)),
+                    tracked,
+                    k * width,
+                    width);
         }
     }
 
@@ -756,8 +793,10 @@ public final class AttackWindow {
             return false;
         }
         Source source = tracked.source;
-        if (!source.sampleBetween(1f, pieceEnd) || !samePlace(pieceEnd, current)
-                || !source.sampleBetween(0f, pieceStart) || !samePlace(pieceStart, from)) {
+        if (!source.sampleBetween(1f, pieceEnd)
+                || !samePlace(pieceEnd, current)
+                || !source.sampleBetween(0f, pieceStart)
+                || !samePlace(pieceStart, from)) {
             return false;
         }
         float width = 1f / steps;
@@ -770,8 +809,19 @@ public final class AttackWindow {
                 }
                 end = pieceEnd;
             }
-            report(query.cast(current.shape, pieceStart.x, pieceStart.y, pieceStart.z, pieceStart.rotation,
-                    end.x, end.y, end.z), tracked, k * width, width);
+            report(
+                    query.cast(
+                            current.shape,
+                            pieceStart.x,
+                            pieceStart.y,
+                            pieceStart.z,
+                            pieceStart.rotation,
+                            end.x,
+                            end.y,
+                            end.z),
+                    tracked,
+                    k * width,
+                    width);
             placeOf(end, pieceStart);
         }
         return true;
@@ -828,7 +878,7 @@ public final class AttackWindow {
         for (int i = 0; i < results.size() && !closed; i++) {
             HitResult result = results.get(i);
             if (result.isBlock()) {
-                continue;   // a wall stops the sweep (the query cut the list there) and is nobody to hit
+                continue; // a wall stops the sweep (the query cut the list there) and is nobody to hit
             }
             Object target = targetOf(result);
             if (target == null) {
@@ -844,8 +894,13 @@ public final class AttackWindow {
             if (!ledger.admit(target, reHitSeconds, maxHits)) {
                 continue;
             }
-            Hit hit = new Hit(result, info, tracked.source.collider(), tracked.source.bone(),
-                    fractionOffset + result.time() * fractionScale, first);
+            Hit hit = new Hit(
+                    result,
+                    info,
+                    tracked.source.collider(),
+                    tracked.source.bone(),
+                    fractionOffset + result.time() * fractionScale,
+                    first);
             sink.onHit(hit);
             if (forward != null && !closed) {
                 forward.hit(hit, sources.indexOf(tracked));
@@ -915,9 +970,11 @@ public final class AttackWindow {
         if (clear(attacker.level(), from, result.impactPoint(), struck)) {
             return true;
         }
-        Vec3 centre = result.entity() != null ? result.entity().getBoundingBox().getCenter()
-                : result.volume() != null ? result.volume().worldPositionAbsolute()
-                : struck != null ? struck.position() : null;
+        Vec3 centre = result.entity() != null
+                ? result.entity().getBoundingBox().getCenter()
+                : result.volume() != null
+                        ? result.volume().worldPositionAbsolute()
+                        : struck != null ? struck.position() : null;
         return centre != null && clear(attacker.level(), from, centre, struck);
     }
 

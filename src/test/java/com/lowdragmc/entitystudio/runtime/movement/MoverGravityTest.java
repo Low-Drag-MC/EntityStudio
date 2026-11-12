@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
@@ -9,10 +13,6 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>Gravity and up on the mover</b> (doc 43, R9.1) — Unreal's {@code SetGravityOverride},
@@ -63,12 +63,10 @@ class MoverGravityTest {
         }
 
         @Override
-        public void setLookRotation(float yaw, float pitch) {
-        }
+        public void setLookRotation(float yaw, float pitch) {}
 
         @Override
-        public void teleportTo(double x, double y, double z) {
-        }
+        public void teleportTo(double x, double y, double z) {}
     };
 
     private static MoveInput tick(int number) {
@@ -119,7 +117,7 @@ class MoverGravityTest {
     @Test
     void aGravityFlipCanBeScheduled() {
         CharacterMovementComponent mover = mover();
-        mover.setEventSchedulingMinDelay(0.1f);   // two frames
+        mover.setEventSchedulingMinDelay(0.1f); // two frames
         mover.solve(tick(10), TARGET);
         mover.scheduleInstantEffect(SetGravityEffect.of(0f, 30f, 0f));
 
@@ -140,11 +138,11 @@ class MoverGravityTest {
         mover.setUpDirectionOverride(true, new Vector3f(1f, 0f, 0f));
         mover.solve(tick(1), TARGET);
 
-        mover.state().velocity.set(0f, 3f, 4f);   // along the +x wall
+        mover.state().velocity.set(0f, 3f, 4f); // along the +x wall
         assertEquals(5f, mover.horizontalSpeed(), 1e-5f, "running along it");
         assertEquals(0f, mover.verticalSpeed(), 1e-5f);
 
-        mover.state().velocity.set(-2f, 0f, 0f);   // toward it
+        mover.state().velocity.set(-2f, 0f, 0f); // toward it
         assertEquals(0f, mover.horizontalSpeed(), 1e-5f);
         assertEquals(-2f, mover.verticalSpeed(), 1e-5f, "falling onto it");
     }

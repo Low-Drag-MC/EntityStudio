@@ -10,10 +10,9 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.member.PinTypes;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.math.HDRColor;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-
-import java.util.UUID;
 
 /**
  * The argument types that know about <b>this</b> game's object model, registered from
@@ -32,8 +31,11 @@ import java.util.UUID;
 public final class EsRpcArgTypes {
 
     /** An entity, by network id — resolved in the receiver's own level, null when it is not there. */
-    public static final RpcArgType ENTITY = RpcArgTypes.register("entity", EntityRef.class,
-            EntityRef.NONE, null,
+    public static final RpcArgType ENTITY = RpcArgTypes.register(
+            "entity",
+            EntityRef.class,
+            EntityRef.NONE,
+            null,
             value -> value instanceof net.minecraft.world.entity.Entity entity ? new EntityRef(entity.getId()) : null,
             (out, value) -> out.varInt(((EntityRef) value).id()),
             in -> new EntityRef(in.varInt()));
@@ -43,15 +45,22 @@ public final class EsRpcArgTypes {
      * form it is saved in — these are mutable objects with one authored representation each, and a
      * second one on the wire would be a second thing to keep in step for no gain.
      */
-    public static final RpcArgType OBJECT_REF = RpcArgTypes.register("object_ref", ESObjectRef.class,
-            new ESObjectRef(), value -> new ESObjectRef(),
+    public static final RpcArgType OBJECT_REF = RpcArgTypes.register(
+            "object_ref",
+            ESObjectRef.class,
+            new ESObjectRef(),
+            value -> new ESObjectRef(),
             EsRpcArgTypes::asObjectRef,
             (out, value) -> out.utf(((ESObjectRef) value).serialize().getAsString()),
             in -> ESObjectRef.deserialize(in.utf()));
 
     /** One component of one object, by the same rule: the object's uuid and the component's own id. */
-    public static final RpcArgType COMPONENT_REF = RpcArgTypes.register("component_ref", ESComponentRef.class,
-            new ESComponentRef(), value -> new ESComponentRef(), EsRpcArgTypes::asComponentRef,
+    public static final RpcArgType COMPONENT_REF = RpcArgTypes.register(
+            "component_ref",
+            ESComponentRef.class,
+            new ESComponentRef(),
+            value -> new ESComponentRef(),
+            EsRpcArgTypes::asComponentRef,
             (out, value) -> {
                 ESComponentRef ref = (ESComponentRef) value;
                 out.utf(ref.object() == null ? "" : ref.object().toString());
@@ -79,8 +88,12 @@ public final class EsRpcArgTypes {
      * A colour — the script's colour pin (doc 49), sent as the {@code HDRColor} it is: four channels and an intensity.
      * Four floats or an ARGB int handed in are taken as one.
      */
-    public static final RpcArgType COLOR = RpcArgTypes.register("color", HDRColor.class,
-            new HDRColor(0f, 0f, 0f, 0f, 1f), value -> new HDRColor((HDRColor) value), PinTypes::colorOf,
+    public static final RpcArgType COLOR = RpcArgTypes.register(
+            "color",
+            HDRColor.class,
+            new HDRColor(0f, 0f, 0f, 0f, 1f),
+            value -> new HDRColor((HDRColor) value),
+            PinTypes::colorOf,
             (out, value) -> {
                 HDRColor color = (HDRColor) value;
                 out.f32(color.getR());
@@ -92,8 +105,12 @@ public final class EsRpcArgTypes {
             in -> new HDRColor(in.f32(), in.f32(), in.f32(), in.f32(), in.f32()));
 
     /** A block position — three varints, which is what every other block address in the game is. */
-    public static final RpcArgType BLOCK_POS = RpcArgTypes.register("block_pos", BlockPos.class,
-            BlockPos.ZERO, null, null,
+    public static final RpcArgType BLOCK_POS = RpcArgTypes.register(
+            "block_pos",
+            BlockPos.class,
+            BlockPos.ZERO,
+            null,
+            null,
             (out, value) -> {
                 BlockPos pos = (BlockPos) value;
                 out.varInt(pos.getX());
@@ -112,20 +129,18 @@ public final class EsRpcArgTypes {
      * place.
      */
     static {
-        RpcArgPins.declare(ENTITY, KGTypeHandles.ENTITY,
-                (carrier, side) -> ((EntityRef) carrier).resolve(side.level()));
-        RpcArgPins.declare(OBJECT_REF, EsScriptTypeHandles.OBJECT,
-                (carrier, side) -> ((ESObjectRef) carrier).resolve(side.receiverRoot()));
-        RpcArgPins.declare(COMPONENT_REF, EsScriptTypeHandles.COMPONENT,
-                (carrier, side) -> ((ESComponentRef) carrier).resolve(side.receiverRoot()));
+        RpcArgPins.declare(
+                ENTITY, KGTypeHandles.ENTITY, (carrier, side) -> ((EntityRef) carrier).resolve(side.level()));
+        RpcArgPins.declare(OBJECT_REF, EsScriptTypeHandles.OBJECT, (carrier, side) -> ((ESObjectRef) carrier)
+                .resolve(side.receiverRoot()));
+        RpcArgPins.declare(COMPONENT_REF, EsScriptTypeHandles.COMPONENT, (carrier, side) -> ((ESComponentRef) carrier)
+                .resolve(side.receiverRoot()));
     }
 
-    private EsRpcArgTypes() {
-    }
+    private EsRpcArgTypes() {}
 
     /** Registers them. Called from common setup — see {@link RpcArgTypes} for why not from a class load. */
-    public static void bootstrap() {
-    }
+    public static void bootstrap() {}
 
     /**
      * <b>What an author has in hand becomes what travels.</b> A blueprint pin of this type is an
@@ -166,8 +181,8 @@ public final class EsRpcArgTypes {
 
         /** The entity this names in {@code level}, or null: it may be gone, or never have been sent. */
         @org.jetbrains.annotations.Nullable
-        public net.minecraft.world.entity.Entity resolve(@org.jetbrains.annotations.Nullable
-                                                         net.minecraft.world.level.Level level) {
+        public net.minecraft.world.entity.Entity resolve(
+                @org.jetbrains.annotations.Nullable net.minecraft.world.level.Level level) {
             return level == null || id < 0 ? null : level.getEntity(id);
         }
     }

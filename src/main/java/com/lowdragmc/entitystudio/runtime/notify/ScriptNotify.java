@@ -38,8 +38,7 @@ public final class ScriptNotify extends ConfiguredInstantNotify implements Relab
 
     private final ScriptNotifyRunner runner = new ScriptNotifyRunner();
 
-    public ScriptNotify() {
-    }
+    public ScriptNotify() {}
 
     public ScriptNotify(String scriptRef) {
         this.script = AssetRef.of(scriptRef);

@@ -20,8 +20,7 @@ public class SenseResource extends Resource<CompoundTag> {
 
     public static final SenseResource INSTANCE = new SenseResource();
 
-    protected SenseResource() {
-    }
+    protected SenseResource() {}
 
     @Override
     public IGuiTexture getIcon() {

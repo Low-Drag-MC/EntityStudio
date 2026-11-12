@@ -47,8 +47,7 @@ public final class Orientation {
 
     private static final float DEG_TO_RAD = (float) StrictMath.PI / 180f;
 
-    private Orientation() {
-    }
+    private Orientation() {}
 
     /**
      * The rotation that takes the identity basis to this body's, in world space.
@@ -58,9 +57,7 @@ public final class Orientation {
      * belongs to the model, not to the orientation, so it is not folded in here.
      */
     public static Quaternionf toQuaternion(float yaw, float pitch, float roll, Quaternionf dest) {
-        return dest.rotationY(-yaw * DEG_TO_RAD)
-                .rotateX(pitch * DEG_TO_RAD)
-                .rotateZ(roll * DEG_TO_RAD);
+        return dest.rotationY(-yaw * DEG_TO_RAD).rotateX(pitch * DEG_TO_RAD).rotateZ(roll * DEG_TO_RAD);
     }
 
     /**
@@ -74,7 +71,8 @@ public final class Orientation {
         float yawRad = yaw * DEG_TO_RAD;
         float pitchRad = pitch * DEG_TO_RAD;
         float cosPitch = (float) StrictMath.cos(pitchRad);
-        return dest.set(-(float) StrictMath.sin(yawRad) * cosPitch,
+        return dest.set(
+                -(float) StrictMath.sin(yawRad) * cosPitch,
                 -(float) StrictMath.sin(pitchRad),
                 (float) StrictMath.cos(yawRad) * cosPitch);
     }
@@ -127,7 +125,8 @@ public final class Orientation {
         float yaw = yawOf(forward.x, forward.z);
         float pitch = pitchOf(forward.y);
         // undo the yaw and the pitch, and whatever is left of the up vector is the roll
-        Vector3f up = SCRATCH.get().set(rotation)
+        Vector3f up = SCRATCH.get()
+                .set(rotation)
                 .premul(toQuaternion(yaw, pitch, 0f, new Quaternionf()).invert())
                 .transform(new Vector3f(0f, 1f, 0f));
         float roll = (float) StrictMath.toDegrees(StrictMath.atan2(-up.x, up.y));

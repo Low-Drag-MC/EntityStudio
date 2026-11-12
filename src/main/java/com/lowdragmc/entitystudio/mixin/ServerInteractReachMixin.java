@@ -47,18 +47,22 @@ public abstract class ServerInteractReachMixin {
      */
     @WrapOperation(
             method = "handleInteract",
-            at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/server/level/ServerPlayer;canInteractWithEntity"
-                            + "(Lnet/minecraft/world/phys/AABB;D)Z"))
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lnet/minecraft/server/level/ServerPlayer;canInteractWithEntity"
+                                    + "(Lnet/minecraft/world/phys/AABB;D)Z"))
     private boolean entitystudio$collidersAreWithinReachToo(
-            ServerPlayer self, AABB box, double padding, Operation<Boolean> original,
+            ServerPlayer self,
+            AABB box,
+            double padding,
+            Operation<Boolean> original,
             ServerboundInteractPacket packet) {
         if (original.call(self, box, padding)) {
             return true;
         }
         Level level = self.level();
         Entity target = packet.getTarget(self.serverLevel());
-        return target != null && level != null
-                && VanillaHits.anyColliderWithinReach(self, target, padding);
+        return target != null && level != null && VanillaHits.anyColliderWithinReach(self, target, padding);
     }
 }

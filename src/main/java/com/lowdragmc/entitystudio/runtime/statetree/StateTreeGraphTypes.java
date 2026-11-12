@@ -7,9 +7,8 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Type;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A graph variable's type as a state tree property's, and its value across</b> — what a state tree node graph's variable
@@ -19,8 +18,7 @@ import java.lang.reflect.Type;
  */
 public final class StateTreeGraphTypes {
 
-    private StateTreeGraphTypes() {
-    }
+    private StateTreeGraphTypes() {}
 
     /** The property type of a variable of {@code handle}; {@code Object} for one that names no class. */
     public static StateTreePropertyType propertyType(TypeHandle handle) {

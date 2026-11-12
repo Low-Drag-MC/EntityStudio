@@ -1,20 +1,19 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
-import net.minecraft.gametest.framework.GameTest;
-import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ForkJoinTask;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * <b>A crowd running one Event Graph on several threads gets the same answers as one thread.</b>
@@ -39,10 +38,10 @@ public final class EventGraphParallelGameTest {
 
     /** Enough executors that the pool really slices them, and enough to make a race likely. */
     private static final int CROWD = 400;
+
     private static final int FRAMES = 8;
 
-    private EventGraphParallelGameTest() {
-    }
+    private EventGraphParallelGameTest() {}
 
     /**
      * ⚠️ <b>Refuses to seal, and says so, rather than diverging.</b> The whole protocol rests on
@@ -58,20 +57,20 @@ public final class EventGraphParallelGameTest {
         List<AnimGraphInstance> crowd = crowd(shape(), 4);
 
         // has never run: there is no prepared structure to seal, so the answer is no
-        assertTrue(helper, "not ready before its first run",
-                !crowd.get(0).eventGraphsReadyForWorker());
+        assertTrue(helper, "not ready before its first run", !crowd.get(0).eventGraphsReadyForWorker());
 
         for (AnimGraphInstance instance : crowd) {
             instance.update(1f / 60f);
         }
-        assertTrue(helper, "ready once it has run once and sealed",
-                crowd.get(0).eventGraphsReadyForWorker());
+        assertTrue(helper, "ready once it has run once and sealed", crowd.get(0).eventGraphsReadyForWorker());
 
         // and the host switch really gates it — a dedicated server or a serial frame must not seal
         EventGraphExecution.setWorkerExecutionAllowed(false);
         List<AnimGraphInstance> unswitched = crowd(shape(), 2);
         unswitched.get(0).update(1f / 60f);
-        assertTrue(helper, "the host said no worker, so nothing was sealed",
+        assertTrue(
+                helper,
+                "the host said no worker, so nothing was sealed",
                 !unswitched.get(0).eventGraphsReadyForWorker());
         EventGraphExecution.setWorkerExecutionAllowed(true);
         helper.succeed();
@@ -90,8 +89,7 @@ public final class EventGraphParallelGameTest {
         // the warm-up frame, on this thread for both — which is also what seals them
         step(serial, 0);
         step(parallel, 0);
-        assertTrue(helper, "the crowd sealed and is ready",
-                parallel.get(0).eventGraphsReadyForWorker());
+        assertTrue(helper, "the crowd sealed and is ready", parallel.get(0).eventGraphsReadyForWorker());
 
         ForkJoinPool pool = new ForkJoinPool(4);
         try {
@@ -99,15 +97,20 @@ public final class EventGraphParallelGameTest {
                 step(serial, frame);
                 stepInParallel(pool, parallel, frame);
                 for (int i = 0; i < CROWD; i++) {
-                    assertEq(helper, "subject " + i + " on frame " + frame,
-                            derived(serial.get(i)), derived(parallel.get(i)));
+                    assertEq(
+                            helper,
+                            "subject " + i + " on frame " + frame,
+                            derived(serial.get(i)),
+                            derived(parallel.get(i)));
                 }
             }
         } finally {
             pool.shutdownNow();
         }
 
-        assertTrue(helper, "and no lookup ever missed the sealed node set",
+        assertTrue(
+                helper,
+                "and no lookup ever missed the sealed node set",
                 parallel.get(0).eventGraphsReadyForWorker());
         helper.succeed();
     }
@@ -130,12 +133,11 @@ public final class EventGraphParallelGameTest {
         for (AnimGraphInstance instance : crowd) {
             ((EventGraphExecution) instance.eventGraph()).graphEdited();
         }
-        assertTrue(helper, "an edited graph is back to warming up",
-                !crowd.get(0).eventGraphsReadyForWorker());
+        assertTrue(
+                helper, "an edited graph is back to warming up", !crowd.get(0).eventGraphsReadyForWorker());
 
         step(crowd, 1);
-        assertTrue(helper, "and seals again on its next run",
-                crowd.get(0).eventGraphsReadyForWorker());
+        assertTrue(helper, "and seals again on its next run", crowd.get(0).eventGraphsReadyForWorker());
         helper.succeed();
     }
 

@@ -5,10 +5,9 @@ import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.List;
 
 /**
  * Where the side's {@link FxPlayback} is kept: the client installs one at client setup, a
@@ -33,8 +32,7 @@ public final class FxPlaybacks {
     @Nullable
     private static volatile FxPlayback current;
 
-    private FxPlaybacks() {
-    }
+    private FxPlaybacks() {}
 
     @Nullable
     public static FxPlayback current() {
@@ -65,11 +63,15 @@ public final class FxPlaybacks {
      */
     @Nullable
     @ScriptCallable(name = "spawnFX")
-    public static FxHandle spawn(@ScriptPin(kind = "fx") String fx,
-                                 @ScriptPin(defaultToSelf = true) @Nullable ESObject attachTo, String bone,
-                                 Vector3f offset, Vector3f rotation,
-                                 @ScriptPin(defaultValue = "1, 1, 1") Vector3f scale,
-                                 @ScriptPin(defaultValue = "true") boolean attached, String tag) {
+    public static FxHandle spawn(
+            @ScriptPin(kind = "fx") String fx,
+            @ScriptPin(defaultToSelf = true) @Nullable ESObject attachTo,
+            String bone,
+            Vector3f offset,
+            Vector3f rotation,
+            @ScriptPin(defaultValue = "1, 1, 1") Vector3f scale,
+            @ScriptPin(defaultValue = "true") boolean attached,
+            String tag) {
         FxPlayback playback = current;
         if (playback == null || attachTo == null || fx == null || fx.isEmpty()) {
             return null;

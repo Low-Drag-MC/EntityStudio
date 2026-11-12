@@ -29,8 +29,7 @@ public final class LineOfSight {
      */
     public static final double SLACK = 0.1;
 
-    private LineOfSight() {
-    }
+    private LineOfSight() {}
 
     /** Whether nothing stands between {@code from} and {@code to}, short of the last {@link #SLACK}. */
     public static boolean clear(Level level, Vec3 from, Vec3 to) {
@@ -50,10 +49,11 @@ public final class LineOfSight {
         return !rigidBodyBetween(level, from, to, length - SLACK, looking);
     }
 
-    private static boolean rigidBodyBetween(Level level, Vec3 from, Vec3 to, double within,
-                                            @Nullable PhysicsBody looking) {
+    private static boolean rigidBodyBetween(
+            Level level, Vec3 from, Vec3 to, double within, @Nullable PhysicsBody looking) {
         CollisionProfile actor = CollisionProfiles.get(CollisionProfiles.PHYSICS_ACTOR);
-        if (actor == null || !actor.enabled().hasQuery()
+        if (actor == null
+                || !actor.enabled().hasQuery()
                 || actor.responses().get(CollisionChannels.VISIBILITY_ID) != ChannelResponse.BLOCK) {
             return false;
         }
@@ -63,8 +63,14 @@ public final class LineOfSight {
         }
         double length = from.distanceTo(to);
         boolean[] blocked = {false};
-        world.castAll(null, from, Collision.NO_TURN, to, CollisionChannels.bit(CollisionChannels.VISIBILITY_ID),
-                CollisionChannels.bit(CollisionChannels.PHYSICS_BODY_ID), (owner, point, normal, fraction) -> {
+        world.castAll(
+                null,
+                from,
+                Collision.NO_TURN,
+                to,
+                CollisionChannels.bit(CollisionChannels.VISIBILITY_ID),
+                CollisionChannels.bit(CollisionChannels.PHYSICS_BODY_ID),
+                (owner, point, normal, fraction) -> {
                     blocked[0] = owner instanceof PhysicsBody && owner != looking && fraction * length < within;
                     return blocked[0];
                 });

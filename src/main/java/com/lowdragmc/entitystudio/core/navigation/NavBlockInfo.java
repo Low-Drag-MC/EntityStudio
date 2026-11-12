@@ -39,8 +39,7 @@ package com.lowdragmc.entitystudio.core.navigation;
  */
 public final class NavBlockInfo {
 
-    private NavBlockInfo() {
-    }
+    private NavBlockInfo() {}
 
     // ---- kinds: what the builder does with the block ----
 
@@ -62,11 +61,13 @@ public final class NavBlockInfo {
     public static final int SCAFFOLDING = 7;
     /** A fence or a wall: 1.5 tall, so nothing that cannot jump that high gets over it. */
     public static final int FENCE = 8;
+
     public static final int LEAVES = 9;
     public static final int RAIL = 10;
     public static final int COBWEB = 11;
     /** Powder snow: nothing collides with it, so a body that walks onto it sinks. */
     public static final int POWDER_SNOW = 12;
+
     public static final int HONEY = 13;
     /** Burns what is in it or on it: fire, lava, magma, a lit campfire. */
     public static final int BURNING = 14;

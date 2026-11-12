@@ -13,12 +13,11 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.ItemLibraryPanel;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.LinkedHashMap;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Unity's Add Component</b>: a popup at the cursor with a search field over the categorised list,
@@ -61,8 +60,7 @@ final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibrary.Ent
      * What was chosen: the kind, and how to make it — the kind's own factory, or one of its
      * {@linkplain ESComponentType#presets() presets}.
      */
-    record Pick(ESComponentType type, Supplier<? extends ESComponent> factory) {
-    }
+    record Pick(ESComponentType type, Supplier<? extends ESComponent> factory) {}
 
     /**
      * Opens the picker at the cursor and hands the choice back — the picker decides what may be
@@ -88,17 +86,19 @@ final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibrary.Ent
         for (ESComponentType type : ESComponents.all()) {
             ESComponent probe = ESComponents.create(type.id());
             if (probe == null || object.addRefusalReason(probe) != null) {
-                continue;   // unknown, or an add that would be refused
+                continue; // unknown, or an add that would be refused
             }
             Entry category = categories.computeIfAbsent(type.category(), Entry::category);
             if (type.presets().isEmpty()) {
                 builder.branch(category, b -> b.leaf(Entry.of(type), null));
             } else {
-                builder.branch(category, b -> b.branch(Entry.folderOf(type), f -> {
-                    for (ESComponentType.Preset preset : type.presets()) {
-                        f.leaf(Entry.of(type, preset), null);
-                    }
-                }));
+                builder.branch(
+                        category,
+                        b -> b.branch(Entry.folderOf(type), f -> {
+                            for (ESComponentType.Preset preset : type.presets()) {
+                                f.leaf(Entry.of(type, preset), null);
+                            }
+                        }));
             }
         }
         return builder.build();
@@ -118,13 +118,19 @@ final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibrary.Ent
         /** How a pick of this row makes its component; null for a folder, which is not a pick. */
         @Nullable
         private final Supplier<? extends ESComponent> factory;
+
         private final IGuiTexture icon;
         private final Component displayName;
         private final String searchableName;
         private final String uiId;
 
-        private Entry(@Nullable ESComponentType type, @Nullable Supplier<? extends ESComponent> factory,
-                      IGuiTexture icon, Component displayName, String searchableName, String uiId) {
+        private Entry(
+                @Nullable ESComponentType type,
+                @Nullable Supplier<? extends ESComponent> factory,
+                IGuiTexture icon,
+                Component displayName,
+                String searchableName,
+                String uiId) {
             this.type = type;
             this.factory = factory;
             this.icon = icon;
@@ -135,8 +141,13 @@ final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibrary.Ent
 
         static Entry of(ESComponentType type) {
             // the id, so typing "mesh" finds mesh_renderer whether or not the language file is loaded
-            return new Entry(type, () -> ESComponents.create(type.id()), ComponentIcons.of(type),
-                    Component.translatable(type.displayName()), type.id(), type.id());
+            return new Entry(
+                    type,
+                    () -> ESComponents.create(type.id()),
+                    ComponentIcons.of(type),
+                    Component.translatable(type.displayName()),
+                    type.id(),
+                    type.id());
         }
 
         /**
@@ -144,20 +155,28 @@ final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibrary.Ent
          * every way of adding one and "trigger" finds that one.
          */
         static Entry of(ESComponentType type, ESComponentType.Preset preset) {
-            return new Entry(type, preset.factory(), ComponentIcons.of(type),
-                    Component.translatable(preset.displayName()), type.id() + " " + preset.id(),
+            return new Entry(
+                    type,
+                    preset.factory(),
+                    ComponentIcons.of(type),
+                    Component.translatable(preset.displayName()),
+                    type.id() + " " + preset.id(),
                     type.id() + "_" + preset.id());
         }
 
         /** A kind with presets: its own folder, drawn with its icon, which is not itself a pick. */
         static Entry folderOf(ESComponentType type) {
-            return new Entry(null, null, ComponentIcons.of(type), Component.translatable(type.displayName()),
-                    type.id(), type.id());
+            return new Entry(
+                    null,
+                    null,
+                    ComponentIcons.of(type),
+                    Component.translatable(type.displayName()),
+                    type.id(),
+                    type.id());
         }
 
         static Entry category(String key) {
-            return new Entry(null, null, Icons.FOLDER, Component.translatable(key), key,
-                    key.replace('.', '_'));
+            return new Entry(null, null, Icons.FOLDER, Component.translatable(key), key, key.replace('.', '_'));
         }
 
         /** The throwaway root the search results hang from; flattened, so never drawn. */

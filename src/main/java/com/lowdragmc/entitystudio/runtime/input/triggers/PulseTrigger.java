@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.runtime.input.TriggerContext;
 import com.lowdragmc.entitystudio.runtime.input.TriggerState;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-
 import java.util.Locale;
 
 /**
@@ -22,7 +21,9 @@ public final class PulseTrigger extends TimedTrigger {
     public boolean triggerOnStart = true;
 
     @Configurable(name = "es.input.interval_seconds", tips = "es.input.interval_seconds.tip")
-    @ConfigNumber(range = {0, 10}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 10},
+            wheel = 0.05)
     public float intervalSeconds = 1f;
 
     /** How many times it may fire per hold. Zero is unlimited. */
@@ -77,8 +78,13 @@ public final class PulseTrigger extends TimedTrigger {
             return "";
         }
         float due = intervalSeconds * (fired + 1);
-        return String.format(Locale.ROOT, "Triggers:%d/%d, Interval:%.2f/%.2f", fired, limit,
-                due > 0f ? heldSeconds / due : 0f, intervalSeconds);
+        return String.format(
+                Locale.ROOT,
+                "Triggers:%d/%d, Interval:%.2f/%.2f",
+                fired,
+                limit,
+                due > 0f ? heldSeconds / due : 0f,
+                intervalSeconds);
     }
 
     @Override

@@ -27,8 +27,7 @@ public class InputContextResource extends Resource<InputContextDef> {
 
     public static final InputContextResource INSTANCE = new InputContextResource();
 
-    protected InputContextResource() {
-    }
+    protected InputContextResource() {}
 
     @Override
     public IGuiTexture getIcon() {
@@ -44,7 +43,11 @@ public class InputContextResource extends Resource<InputContextDef> {
     @Override
     public ResourceProviderContainer<InputContextDef> createResourceProviderContainer(
             IResourceProvider<InputContextDef> provider) {
-        return new InputAssetContainer<>(provider, getIcon(), ESIcons.INPUT_CONTEXT_BG, InputContextDef::new,
+        return new InputAssetContainer<>(
+                provider,
+                getIcon(),
+                ESIcons.INPUT_CONTEXT_BG,
+                InputContextDef::new,
                 def -> InputCodecs.readContext(InputCodecs.writeContext(def)));
     }
 

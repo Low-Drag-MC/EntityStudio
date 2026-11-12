@@ -40,7 +40,10 @@ import org.jetbrains.annotations.Nullable;
  * {@code ScheduledMovementGameTest.aLateArrivalEndsWhereAnOnTimeOneWould} drives that on one machine,
  * through the same {@code receiveScheduled} this scenario's first half arrives through.
  */
-@LDLRegister(name = "es_mp_scheduled", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_scheduled",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpScheduledScenario implements MPScenario {
 
@@ -59,8 +62,9 @@ public class MpScheduledScenario implements MPScenario {
 
     @Nullable
     private static ModeChangeRecord lastChange(@Nullable MovementComponent mover) {
-        return mover == null ? null : mover.rollbackBlackboard().tryGet(
-                CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
+        return mover == null
+                ? null
+                : mover.rollbackBlackboard().tryGet(CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
     }
 
     /** The frame of the last change, or -1 before there has been one. */
@@ -72,7 +76,8 @@ public class MpScheduledScenario implements MPScenario {
     /** Whether the last change was a landing after {@code after}: back on its feet from a fall. */
     private static boolean landedAfter(@Nullable MovementComponent mover, int after) {
         ModeChangeRecord record = lastChange(mover);
-        return record != null && record.tick() > after
+        return record != null
+                && record.tick() > after
                 && MovementModes.FALLING.equals(record.previousMode())
                 && !MovementModes.FALLING.equals(record.mode());
     }
@@ -87,20 +92,19 @@ public class MpScheduledScenario implements MPScenario {
     @Override
     public void define(MPScenarioBuilder s) {
         s.server("author the fixture prefabs on the server", sc -> EsMpFixtures.install());
-        s.allClients("author them on each client too", b -> b
-                .step("write", ctx -> EsMpFixtures.install()));
+        s.allClients("author them on each client too", b -> b.step("write", ctx -> EsMpFixtures.install()));
 
         s.server("stand the driver, the watcher behind", sc -> EsMpStage.stand(sc, 0, -6, 0f));
         s.serverSettle(20);
 
-        s.server("give the driver a mover",
+        s.server(
+                "give the driver a mover",
                 sc -> EsMpStage.mount(sc, EsMpFixtures.MOUNT, EsMpFixtures.STRAFE_LOCKED, "control"));
         s.serverWaitUntil("the server has one", sc -> EsMpStage.driverMover(sc) != null);
 
         // walking, so a request goes up every tick: the server runs the body once per request, and
         // a frame the client never asks for is a frame the server never numbers
-        s.client(EsMpStage.DRIVER, "the driver takes the controls and walks", b -> b
-                .timeoutMs(20_000)
+        s.client(EsMpStage.DRIVER, "the driver takes the controls and walks", b -> b.timeoutMs(20_000)
                 .waitUntil("the mount arrives", ctx -> EsMpClient.ownMover(ctx) != null)
                 .timeoutMs(15_000)
                 .waitUntil("and this copy is the one predicting", ctx -> {
@@ -123,8 +127,7 @@ public class MpScheduledScenario implements MPScenario {
         aLaunchTheClientAsksForIsItsOwn(s, "queues", false);
         aPlainServerScheduleIsTheServersOwn(s);
 
-        s.teardownAllClients("give the keyboard back", b -> b
-                .step("release", EsMpClient::release)
+        s.teardownAllClients("give the keyboard back", b -> b.step("release", EsMpClient::release)
                 .step("first person", EsMpClient::firstPerson));
         s.teardownServer("unmount", sc -> {
             EsMpStage.unmount(sc, EsMpFixtures.MOUNT);
@@ -137,43 +140,48 @@ public class MpScheduledScenario implements MPScenario {
      * the same frame, and the client is not corrected.
      */
     private static void theServersLaunchRunsOnTheSameFrame(MPScenarioBuilder s) {
-        s.server("note the server's last change of mode, before it schedules",
+        s.server(
+                "note the server's last change of mode, before it schedules",
                 sc -> sc.put(SERVER_BEFORE, lastChangeFrame(EsMpStage.driverMover(sc))));
-        s.server("schedule a launch as the authority, on the server only", sc ->
-                sc.check("scheduled", EsMpStage.driverMover(sc).scheduleInstantEffectAsAuthority(launch())));
+        s.server(
+                "schedule a launch as the authority, on the server only",
+                sc -> sc.check("scheduled", EsMpStage.driverMover(sc).scheduleInstantEffectAsAuthority(launch())));
 
-        s.client(EsMpStage.DRIVER, "the client is launched and lands", b -> b
-                .timeoutMs(10_000)
+        s.client(EsMpStage.DRIVER, "the client is launched and lands", b -> b.timeoutMs(10_000)
                 .waitUntil("it went up", ctx -> ctx.mc().player.getY() > ctx.<Double>get(GROUND_Y) + 1.0)
                 .timeoutMs(10_000)
                 .waitUntil("and came down", ctx -> {
                     var player = ctx.mc().player;
-                    return player != null && player.onGround()
-                            && player.getY() < ctx.<Double>get(GROUND_Y) + 0.1;
+                    return player != null && player.onGround() && player.getY() < ctx.<Double>get(GROUND_Y) + 0.1;
                 }));
         // latched on the record rather than read off the velocity: by the time this runs the
         // server's copy may well be down again, and "is in the air now" would miss it
-        s.serverWaitUntil("the server's copy was launched and has landed", sc ->
-                landedAfter(EsMpStage.driverMover(sc), sc.<Integer>get(SERVER_BEFORE)));
-        s.fetch(SERVER_LANDED, "the frame the server's copy landed on", Integer.class,
+        s.serverWaitUntil(
+                "the server's copy was launched and has landed",
+                sc -> landedAfter(EsMpStage.driverMover(sc), sc.<Integer>get(SERVER_BEFORE)));
+        s.fetch(
+                SERVER_LANDED,
+                "the frame the server's copy landed on",
+                Integer.class,
                 sc -> lastChangeFrame(EsMpStage.driverMover(sc)));
 
-        s.client(EsMpStage.DRIVER, "the two ends agree", b -> b
-                .check("they landed on the same frame, so they launched on the same frame", ctx -> {
-                    MovementComponent mover = EsMpClient.ownMover(ctx);
-                    int server = ctx.get(SERVER_LANDED);
-                    ctx.log("the server's launch: landed on frame " + lastChangeFrame(mover)
-                            + " here, " + server + " on the server");
-                    return landedAfter(mover, -1) && lastChangeFrame(mover) == server;
-                })
+        s.client(EsMpStage.DRIVER, "the two ends agree", b -> b.check(
+                        "they landed on the same frame, so they launched on the same frame", ctx -> {
+                            MovementComponent mover = EsMpClient.ownMover(ctx);
+                            int server = ctx.get(SERVER_LANDED);
+                            ctx.log("the server's launch: landed on frame " + lastChangeFrame(mover) + " here, "
+                                    + server + " on the server");
+                            return landedAfter(mover, -1) && lastChangeFrame(mover) == server;
+                        })
                 .check("and the client was not corrected", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     int before = ctx.get(CORRECTIONS);
                     ctx.log("corrections " + before + " -> " + mover.correctionsApplied());
                     return mover.correctionsApplied() == before;
                 })
-                .step("note the corrections again", ctx -> ctx.put(CORRECTIONS,
-                        EsMpClient.ownMover(ctx).correctionsApplied())));
+                .step(
+                        "note the corrections again",
+                        ctx -> ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied())));
     }
 
     /**
@@ -186,31 +194,39 @@ public class MpScheduledScenario implements MPScenario {
      * of how far corrections moved it — records the pull down however briefly it was up.
      */
     private static void aLaunchTheClientAsksForIsItsOwn(MPScenarioBuilder s, String how, boolean schedule) {
-        s.server("note the server's last change of mode, before the client " + how + " a launch",
+        s.server(
+                "note the server's last change of mode, before the client " + how + " a launch",
                 sc -> sc.put(SERVER_BEFORE, lastChangeFrame(EsMpStage.driverMover(sc))));
-        s.client(EsMpStage.DRIVER, "the client " + how + " a launch for itself", b -> b
-                .step("note how far corrections have pulled it so far", ctx ->
-                        ctx.put(RISE_BEFORE, EsMpClient.ownMover(ctx).correctionRise()))
-                .check(how, ctx -> schedule ? EsMpClient.ownMover(ctx).scheduleInstantEffect(launch())
-                        : EsMpClient.ownMover(ctx).queueInstantEffect(launch())));
+        s.client(EsMpStage.DRIVER, "the client " + how + " a launch for itself", b -> b.step(
+                        "note how far corrections have pulled it so far",
+                        ctx -> ctx.put(RISE_BEFORE, EsMpClient.ownMover(ctx).correctionRise()))
+                .check(
+                        how,
+                        ctx -> schedule
+                                ? EsMpClient.ownMover(ctx).scheduleInstantEffect(launch())
+                                : EsMpClient.ownMover(ctx).queueInstantEffect(launch())));
 
-        s.client(EsMpStage.DRIVER, "it ran it, and was put back down by the server", b -> b
-                .timeoutMs(10_000)
+        s.client(EsMpStage.DRIVER, "it ran it, and was put back down by the server", b -> b.timeoutMs(10_000)
                 .waitUntil("corrected down from where its own launch took it, and on the ground", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     var player = ctx.mc().player;
                     double pulled = ctx.<Double>get(RISE_BEFORE) - mover.correctionRise();
                     ctx.log("corrections " + ctx.get(CORRECTIONS) + " -> " + mover.correctionsApplied()
                             + ", pulled down " + pulled + ", at " + player.getY());
-                    return mover.correctionsApplied() > ctx.<Integer>get(CORRECTIONS) && pulled > 0.2
-                            && player.onGround() && player.getY() < ctx.<Double>get(GROUND_Y) + 0.1;
+                    return mover.correctionsApplied() > ctx.<Integer>get(CORRECTIONS)
+                            && pulled > 0.2
+                            && player.onGround()
+                            && player.getY() < ctx.<Double>get(GROUND_Y) + 0.1;
                 })
                 .settleMs(1000)
-                .step("note the corrections again", ctx -> ctx.put(CORRECTIONS,
-                        EsMpClient.ownMover(ctx).correctionsApplied())));
-        s.server("the server's copy was never launched", sc -> sc.check(
-                "no launch and so no landing: its last change of mode is the one before",
-                lastChangeFrame(EsMpStage.driverMover(sc)) == sc.<Integer>get(SERVER_BEFORE)));
+                .step(
+                        "note the corrections again",
+                        ctx -> ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied())));
+        s.server(
+                "the server's copy was never launched",
+                sc -> sc.check(
+                        "no launch and so no landing: its last change of mode is the one before",
+                        lastChangeFrame(EsMpStage.driverMover(sc)) == sc.<Integer>get(SERVER_BEFORE)));
     }
 
     /**
@@ -224,21 +240,24 @@ public class MpScheduledScenario implements MPScenario {
         // by mistake would be dropped there as heard already — and the client, corrected for the
         // wrong reason, would hide the mistake this is here to catch
         s.serverSettle(150);
-        s.server("note the server's last change of mode, before its own schedule",
+        s.server(
+                "note the server's last change of mode, before its own schedule",
                 sc -> sc.put(SERVER_BEFORE, lastChangeFrame(EsMpStage.driverMover(sc))));
-        s.server("schedule a launch plainly, on the server only", sc ->
-                sc.check("scheduled", EsMpStage.driverMover(sc).scheduleInstantEffect(launch())));
-        s.serverWaitUntil("the server's copy was launched and has landed", sc ->
-                landedAfter(EsMpStage.driverMover(sc), sc.<Integer>get(SERVER_BEFORE)));
-        s.client(EsMpStage.DRIVER, "the client was not told, and was corrected into it", b -> b
-                .timeoutMs(10_000)
+        s.server(
+                "schedule a launch plainly, on the server only",
+                sc -> sc.check("scheduled", EsMpStage.driverMover(sc).scheduleInstantEffect(launch())));
+        s.serverWaitUntil(
+                "the server's copy was launched and has landed",
+                sc -> landedAfter(EsMpStage.driverMover(sc), sc.<Integer>get(SERVER_BEFORE)));
+        s.client(EsMpStage.DRIVER, "the client was not told, and was corrected into it", b -> b.timeoutMs(10_000)
                 .waitUntil("corrected, and back on the ground", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     var player = ctx.mc().player;
-                    ctx.log("corrections " + ctx.get(CORRECTIONS) + " -> " + mover.correctionsApplied()
-                            + ", at " + player.getY());
+                    ctx.log("corrections " + ctx.get(CORRECTIONS) + " -> " + mover.correctionsApplied() + ", at "
+                            + player.getY());
                     return mover.correctionsApplied() > ctx.<Integer>get(CORRECTIONS)
-                            && player.onGround() && player.getY() < ctx.<Double>get(GROUND_Y) + 0.1;
+                            && player.onGround()
+                            && player.getY() < ctx.<Double>get(GROUND_Y) + 0.1;
                 }));
     }
 }

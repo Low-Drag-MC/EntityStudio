@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -19,9 +22,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
-import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -30,6 +33,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImp
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -45,11 +49,6 @@ import org.joml.Quaternionf;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * <b>Spawning a prefab with what its class exposes on spawn</b> (doc 41 §17.10.9) — Unreal's
  * {@code Spawn Actor from Class}: an exposed variable of the prefab's script is a pin on the node, and the
@@ -58,8 +57,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class SpawnPrefabGameTest {
 
-    private SpawnPrefabGameTest() {
-    }
+    private SpawnPrefabGameTest() {}
 
     private static final ResourceLocation SPAWNER = ResourceLocation.fromNamespaceAndPath("estest", "spawner");
     private static final ResourceLocation THING = ResourceLocation.fromNamespaceAndPath("estest", "spawned_thing");
@@ -147,8 +145,17 @@ public final class SpawnPrefabGameTest {
         for (var port : spawn.getInputsByDisplayOrder()) {
             pins.add(port.getPortId());
         }
-        assertEq(helper, "the class's pin in the class's place, and every pin after it", List.of("trigger",
-                PinExpansions.pinId("prefabClass", "size"), "location", "rotation", "serverOnly", "instigator"), pins);
+        assertEq(
+                helper,
+                "the class's pin in the class's place, and every pin after it",
+                List.of(
+                        "trigger",
+                        PinExpansions.pinId("prefabClass", "size"),
+                        "location",
+                        "rotation",
+                        "serverOnly",
+                        "instigator"),
+                pins);
         helper.succeed();
     }
 
@@ -164,12 +171,17 @@ public final class SpawnPrefabGameTest {
         // the thing first: the spawner's node draws its pins from it
         ESAssets.installServer(ESAssets.of(new Library(null, thing)));
         List<String> names = SpawnParameters.of(THING, ESAssets.server()).stream()
-                .map(SpawnParameters.Parameter::name).toList();
+                .map(SpawnParameters.Parameter::name)
+                .toList();
         assertEq(helper, "⭐ the exposed variable is the class's one parameter", List.of("size"), names);
-        assertEq(helper, "with the declaration's default on it", 1f,
+        assertEq(
+                helper,
+                "with the declaration's default on it",
+                1f,
                 SpawnParameters.of(THING, ESAssets.server()).get(0).classDefault());
 
-        Vector3f at = helper.absoluteVec(new net.minecraft.world.phys.Vec3(3.5, 2, 3.5)).toVector3f();
+        Vector3f at = helper.absoluteVec(new net.minecraft.world.phys.Vec3(3.5, 2, 3.5))
+                .toVector3f();
         ESAssets.installServer(ESAssets.of(new Library(spawnerScript(at), thing)));
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
         IESEntity.of(entity).addESMount(new ESMount("spawner", SPAWNER, ESMountFlags.CONTROL_ONLY));
@@ -177,8 +189,8 @@ public final class SpawnPrefabGameTest {
 
         // on the server it stands on a body of its own
         StudioEntity body = null;
-        for (StudioEntity candidate : helper.getLevel().getEntities(ESEntities.STUDIO_ENTITY.get(),
-                candidate -> THING.equals(candidate.prefabRef()))) {
+        for (StudioEntity candidate : helper.getLevel()
+                .getEntities(ESEntities.STUDIO_ENTITY.get(), candidate -> THING.equals(candidate.prefabRef()))) {
             if (candidate.position().distanceToSqr(at.x, at.y, at.z) < 1e-6) {
                 body = candidate;
             }
@@ -190,10 +202,16 @@ public final class SpawnPrefabGameTest {
             ScriptComponent script = spawned.root().getComponent(ScriptComponent.class);
             assertTrue(helper, "running its script", script != null && script.runner() != null);
             // before its body has ticked at all: Unreal's BeginPlay runs inside SpawnActor
-            assertEq(helper, "⭐ its Begin Play has run, and read what the pin gave it", 5f,
+            assertEq(
+                    helper,
+                    "⭐ its Begin Play has run, and read what the pin gave it",
+                    5f,
                     script.runner().variable("seenAtBeginPlay"));
             ScriptComponent spawner = ESEntityRuntime.find(entity, ScriptComponent.class);
-            assertEq(helper, "and the node handed back its root", spawned.root(),
+            assertEq(
+                    helper,
+                    "and the node handed back its root",
+                    spawned.root(),
                     spawner.runner().variable("spawned"));
         } finally {
             if (body != null) {
@@ -277,19 +295,30 @@ public final class SpawnPrefabGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aMountedPrefabIsWornAndDestroyPrefabTakesItOff(GameTestHelper helper) {
-        ESAssets.installServer(ESAssets.of(new Scripted(java.util.Map.of(WEARER, WEARER_SCRIPT, WORN, WORN_SCRIPT),
+        ESAssets.installServer(ESAssets.of(new Scripted(
+                java.util.Map.of(WEARER, WEARER_SCRIPT, WORN, WORN_SCRIPT),
                 java.util.Map.of(WEARER_SCRIPT, wearerScript(), WORN_SCRIPT, wornScript()))));
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
         try {
             IESEntity.of(entity).addESMount(new ESMount("wearer", WEARER, ESMountFlags.CONTROL_ONLY));
             ESLevelRuntime.tick(entity);
-            ScriptComponent wearer = ESEntityRuntime.instance(entity, "wearer").root().getComponent(ScriptComponent.class);
-            assertEq(helper, "the wearer's Begin Play mounted it", true, wearer.runner().variable("mounted"));
+            ScriptComponent wearer =
+                    ESEntityRuntime.instance(entity, "wearer").root().getComponent(ScriptComponent.class);
+            assertEq(
+                    helper,
+                    "the wearer's Begin Play mounted it",
+                    true,
+                    wearer.runner().variable("mounted"));
             ESMount worn = IESEntity.of(entity).esMount("worn");
-            assertTrue(helper, "⭐ the body wears it, as the node said: " + worn, worn != null
-                    && WORN.equals(worn.prefab()) && worn.flags() == ESMountFlags.NONE);
+            assertTrue(
+                    helper,
+                    "⭐ the body wears it, as the node said: " + worn,
+                    worn != null && WORN.equals(worn.prefab()) && worn.flags() == ESMountFlags.NONE);
             ESLevelRuntime.tick(entity);
-            assertTrue(helper, "⭐ and its own Destroy Prefab took it off again", IESEntity.of(entity).esMount("worn") == null);
+            assertTrue(
+                    helper,
+                    "⭐ and its own Destroy Prefab took it off again",
+                    IESEntity.of(entity).esMount("worn") == null);
             assertTrue(helper, "leaving the wearer on", IESEntity.of(entity).esMount("wearer") != null);
         } finally {
             entity.discard();
@@ -301,15 +330,25 @@ public final class SpawnPrefabGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void getInstigatorAnswersWhoItWasSpawnedFor(GameTestHelper helper) {
-        ESAssets.installServer(ESAssets.of(new Scripted(java.util.Map.of(ASKER, ASKER_SCRIPT),
-                java.util.Map.of(ASKER_SCRIPT, askerScript()))));
+        ESAssets.installServer(ESAssets.of(
+                new Scripted(java.util.Map.of(ASKER, ASKER_SCRIPT), java.util.Map.of(ASKER_SCRIPT, askerScript()))));
         var pig = ESGameTestHelpers.pig(helper, new BlockPos(3, 2, 3));
-        StudioEntity body = StudioEntities.spawn(helper.getLevel(), ASKER, helper.absoluteVec(new Vec3(1.5, 2, 1.5)),
-                new Quaternionf(), StudioEntities.Options.DEFAULT, tree -> tree.setInstigator(pig));
+        StudioEntity body = StudioEntities.spawn(
+                helper.getLevel(),
+                ASKER,
+                helper.absoluteVec(new Vec3(1.5, 2, 1.5)),
+                new Quaternionf(),
+                StudioEntities.Options.DEFAULT,
+                tree -> tree.setInstigator(pig));
         try {
             assertTrue(helper, "it spawned", body != null);
-            ScriptComponent script = ESEntityRuntime.instance(body, ESMount.BODY).root().getComponent(ScriptComponent.class);
-            assertEq(helper, "⭐ its Begin Play read the one it was spawned for", pig, script.runner().variable("spawnedFor"));
+            ScriptComponent script =
+                    ESEntityRuntime.instance(body, ESMount.BODY).root().getComponent(ScriptComponent.class);
+            assertEq(
+                    helper,
+                    "⭐ its Begin Play read the one it was spawned for",
+                    pig,
+                    script.runner().variable("spawnedFor"));
         } finally {
             if (body != null) {
                 body.discard();
@@ -347,23 +386,35 @@ public final class SpawnPrefabGameTest {
     public static void aSpawnedBodyStandsTurnedAsItWasTold(GameTestHelper helper) {
         ESAssets.installServer(ESAssets.of(new Plain(PLAIN)));
         Vec3 at = helper.absoluteVec(new Vec3(2.5, 3, 2.5));
-        Quaternionf turned = new Quaternionf().rotationYXZ((float) Math.toRadians(35), (float) Math.toRadians(20),
-                (float) Math.toRadians(-15));
-        StudioEntity body = StudioEntities.spawn(helper.getLevel(), PLAIN, at, turned, StudioEntities.Options.DEFAULT,
-                null);
-        PrefabInstance placed = PrefabInstance.placedIn(helper.getLevel(), at, turned).instantiate(PLAIN);
+        Quaternionf turned = new Quaternionf()
+                .rotationYXZ((float) Math.toRadians(35), (float) Math.toRadians(20), (float) Math.toRadians(-15));
+        StudioEntity body =
+                StudioEntities.spawn(helper.getLevel(), PLAIN, at, turned, StudioEntities.Options.DEFAULT, null);
+        PrefabInstance placed =
+                PrefabInstance.placedIn(helper.getLevel(), at, turned).instantiate(PLAIN);
         assertTrue(helper, "it spawned, and a placed twin was made to compare with", body != null && placed != null);
         try {
-            ESObject ahead = ESEntityRuntime.instance(body, ESMount.BODY).root().childObjects().get(0);
+            ESObject ahead = ESEntityRuntime.instance(body, ESMount.BODY)
+                    .root()
+                    .childObjects()
+                    .get(0);
             ESObject twin = placed.root().childObjects().get(0);
             Vec3 there = ahead.levelPosition();
             Vec3 wanted = twin.levelPosition();
-            helper.getLevel().getServer().sendSystemMessage(net.minecraft.network.chat.Component.literal(
-                    "[es] turned body: child at " + there + ", placed twin's at " + wanted));
-            assertTrue(helper, "⭐ its child stands where the placement puts it: " + there + " vs " + wanted,
+            helper.getLevel()
+                    .getServer()
+                    .sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                            "[es] turned body: child at " + there + ", placed twin's at " + wanted));
+            assertTrue(
+                    helper,
+                    "⭐ its child stands where the placement puts it: " + there + " vs " + wanted,
                     there.distanceTo(wanted) < 1e-3);
-            float angle = ahead.levelRotation().difference(twin.levelRotation(), new Quaternionf()).angle();
-            assertTrue(helper, "and is turned the same way, off by " + Math.toDegrees(angle) + "°",
+            float angle = ahead.levelRotation()
+                    .difference(twin.levelRotation(), new Quaternionf())
+                    .angle();
+            assertTrue(
+                    helper,
+                    "and is turned the same way, off by " + Math.toDegrees(angle) + "°",
                     Math.abs(Math.toDegrees(angle)) < 0.1 || Math.abs(Math.toDegrees(angle) - 360) < 0.1);
         } finally {
             if (body != null) {
@@ -386,10 +437,15 @@ public final class SpawnPrefabGameTest {
     public static void aSpawnedBodyIsNotSavedAndOneKeptOnTheServerIsToldToNobody(GameTestHelper helper) {
         ESAssets.installServer(ESAssets.of(new Plain(PLAIN)));
         Vec3 at = helper.absoluteVec(new Vec3(2.5, 3, 2.5));
-        StudioEntity seen = StudioEntities.spawn(helper.getLevel(), PLAIN, at, new Quaternionf(),
-                StudioEntities.Options.DEFAULT, null);
-        StudioEntity kept = StudioEntities.spawn(helper.getLevel(), PLAIN, at, new Quaternionf(),
-                StudioEntities.Options.DEFAULT.withServerOnly(true).withSaved(true), null);
+        StudioEntity seen = StudioEntities.spawn(
+                helper.getLevel(), PLAIN, at, new Quaternionf(), StudioEntities.Options.DEFAULT, null);
+        StudioEntity kept = StudioEntities.spawn(
+                helper.getLevel(),
+                PLAIN,
+                at,
+                new Quaternionf(),
+                StudioEntities.Options.DEFAULT.withServerOnly(true).withSaved(true),
+                null);
         @SuppressWarnings("removal")
         var player = helper.makeMockServerPlayerInLevel();
         try {
@@ -399,7 +455,9 @@ public final class SpawnPrefabGameTest {
             assertTrue(helper, "⭐ a player near it is told about it", seen.broadcastToPlayer(player));
             assertTrue(helper, "⭐ but not about one kept on the server", !kept.broadcastToPlayer(player));
             StudioEntity command = ESEntities.STUDIO_ENTITY.get().create(helper.getLevel());
-            assertTrue(helper, "and a body made any other way is saved and told about, as it was",
+            assertTrue(
+                    helper,
+                    "and a body made any other way is saved and told about, as it was",
                     command != null && command.isSaved() && !command.isServerOnly());
         } finally {
             if (seen != null) {
@@ -427,18 +485,20 @@ public final class SpawnPrefabGameTest {
         GraphAuthoring.wire(model, begin, "next", destroy, "trigger");
         CompoundTag script = model.serializeNBT(Platform.getFrozenRegistry());
 
-        PrefabInstance placed = PrefabInstance.placedIn(helper.getLevel(), helper.absoluteVec(new Vec3(2, 2, 2)),
-                new Quaternionf()).adopt(new ESObject("placed"));
+        PrefabInstance placed = PrefabInstance.placedIn(
+                        helper.getLevel(), helper.absoluteVec(new Vec3(2, 2, 2)), new Quaternionf())
+                .adopt(new ESObject("placed"));
         runBeginPlay(script, placed.root());
         assertTrue(helper, "the prefab standing by itself is gone", placed.isDestroyed());
 
         ESGameTestHelpers.buildFloor(helper);
         // a pig wearing one: the mount comes off, the pig stays
-        net.minecraft.world.entity.animal.Pig pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG,
-                new BlockPos(1, 2, 1));
+        net.minecraft.world.entity.animal.Pig pig =
+                helper.spawn(net.minecraft.world.entity.EntityType.PIG, new BlockPos(1, 2, 1));
         MoverPrefabs.give(pig);
         PrefabInstance onPig = ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT);
-        assertTrue(helper, "the pig wears it", onPig != null && IESEntity.of(pig).esMount(MoverPrefabs.MOUNT) != null);
+        assertTrue(
+                helper, "the pig wears it", onPig != null && IESEntity.of(pig).esMount(MoverPrefabs.MOUNT) != null);
         runBeginPlay(script, onPig.root());
         assertTrue(helper, "a worn one is taken off", IESEntity.of(pig).esMount(MoverPrefabs.MOUNT) == null);
         assertTrue(helper, "and its wearer stays", pig.isAlive());
@@ -454,7 +514,8 @@ public final class SpawnPrefabGameTest {
 
     private static void runBeginPlay(CompoundTag script, ESObject owner) {
         var runner = com.lowdragmc.entitystudio.runtime.script.EsScriptRunner.of(script);
-        runner.execute(com.lowdragmc.entitystudio.runtime.script.ScriptContext.of(owner, null, 0f, null),
+        runner.execute(
+                com.lowdragmc.entitystudio.runtime.script.ScriptContext.of(owner, null, 0f, null),
                 runner.graph().entriesOf(EsScriptNodes.BeginPlay.class));
     }
 
@@ -469,8 +530,8 @@ public final class SpawnPrefabGameTest {
         ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
         assertTrue(helper, "the nether is loaded", nether != null);
         int levels = ESLevelRuntime.activeLevelCount();
-        PrefabInstance tree = PrefabInstance.placedIn(nether, Vec3.ZERO, new Quaternionf())
-                .adopt(new ESObject("never placed"));
+        PrefabInstance tree =
+                PrefabInstance.placedIn(nether, Vec3.ZERO, new Quaternionf()).adopt(new ESObject("never placed"));
         LocalPrefabs.destroy(tree);
         assertTrue(helper, "it is gone", tree.isDestroyed());
         assertEq(helper, "and no level gained a runtime by it", levels, ESLevelRuntime.activeLevelCount());

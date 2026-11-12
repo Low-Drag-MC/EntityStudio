@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.collision;
 
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.joml.Vector3f;
 
 /**
  * <b>The wireframe of an {@link EsShape}</b>, in the volume's own space, as flat
@@ -25,8 +24,7 @@ import java.util.List;
  */
 public final class ShapeOutline {
 
-    private ShapeOutline() {
-    }
+    private ShapeOutline() {}
 
     /**
      * How many segments a drawn circle has.
@@ -56,10 +54,10 @@ public final class ShapeOutline {
                 circle(lines, shape.radius, -shape.halfHeight, 0, 2);
                 float r = shape.radius;
                 float h = shape.halfHeight;
-                lines.add(new float[]{r, -h, 0f, r, h, 0f});
-                lines.add(new float[]{-r, -h, 0f, -r, h, 0f});
-                lines.add(new float[]{0f, -h, r, 0f, h, r});
-                lines.add(new float[]{0f, -h, -r, 0f, h, -r});
+                lines.add(new float[] {r, -h, 0f, r, h, 0f});
+                lines.add(new float[] {-r, -h, 0f, -r, h, 0f});
+                lines.add(new float[] {0f, -h, r, 0f, h, r});
+                lines.add(new float[] {0f, -h, -r, 0f, h, -r});
                 cap(lines, r, h, 1f);
                 cap(lines, r, h, -1f);
             }
@@ -73,19 +71,20 @@ public final class ShapeOutline {
         for (int sx = -1; sx <= 1; sx += 2) {
             for (int sy = -1; sy <= 1; sy += 2) {
                 for (int sz = -1; sz <= 1; sz += 2) {
-                    corners[i++] = new float[]{sx * half.x, sy * half.y, sz * half.z};
+                    corners[i++] = new float[] {sx * half.x, sy * half.y, sz * half.z};
                 }
             }
         }
         // the index pairs of a cube whose corners were generated in (x, y, z) sign order
         int[][] pairs = {
-                {0, 1}, {2, 3}, {4, 5}, {6, 7},
-                {0, 2}, {1, 3}, {4, 6}, {5, 7},
-                {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+            {0, 1}, {2, 3}, {4, 5}, {6, 7},
+            {0, 2}, {1, 3}, {4, 6}, {5, 7},
+            {0, 4}, {1, 5}, {2, 6}, {3, 7}
+        };
         for (int[] pair : pairs) {
             float[] a = corners[pair[0]];
             float[] b = corners[pair[1]];
-            lines.add(new float[]{a[0], a[1], a[2], b[0], b[1], b[2]});
+            lines.add(new float[] {a[0], a[1], a[2], b[0], b[1], b[2]});
         }
     }
 
@@ -106,14 +105,13 @@ public final class ShapeOutline {
             point[axisB] = (float) (Math.sin(angle) * radius);
             point[3 - axisA - axisB] = along;
             if (previous != null) {
-                lines.add(new float[]{previous[0], previous[1], previous[2],
-                        point[0], point[1], point[2]});
+                lines.add(new float[] {previous[0], previous[1], previous[2], point[0], point[1], point[2]});
             } else {
                 first = point;
             }
             previous = point;
         }
-        lines.add(new float[]{previous[0], previous[1], previous[2], first[0], first[1], first[2]});
+        lines.add(new float[] {previous[0], previous[1], previous[2], first[0], first[1], first[2]});
     }
 
     /** Two arcs over one end of a capsule, in the XY and ZY planes. */
@@ -126,11 +124,10 @@ public final class ShapeOutline {
                 float flat = (float) (Math.cos(angle) * radius);
                 float up = (float) (Math.sin(angle) * radius) * direction;
                 float[] point = plane == 0
-                        ? new float[]{flat, halfHeight * direction + up, 0f}
-                        : new float[]{0f, halfHeight * direction + up, flat};
+                        ? new float[] {flat, halfHeight * direction + up, 0f}
+                        : new float[] {0f, halfHeight * direction + up, flat};
                 if (previous != null) {
-                    lines.add(new float[]{previous[0], previous[1], previous[2],
-                            point[0], point[1], point[2]});
+                    lines.add(new float[] {previous[0], previous[1], previous[2], point[0], point[1], point[2]});
                 }
                 previous = point;
             }

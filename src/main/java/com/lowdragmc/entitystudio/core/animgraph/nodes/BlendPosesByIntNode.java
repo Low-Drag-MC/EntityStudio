@@ -14,8 +14,13 @@ public final class BlendPosesByIntNode extends BlendListNode {
      * @param blendTimes   one per pose: how long fading into it takes
      * @param profileIndex the binding's blend profile slot, or −1
      */
-    public BlendPosesByIntNode(AnimNode[] poses, ValuePin index, ValuePin[] blendTimes, BlendListSettings settings,
-                               int profileIndex, int stateSlot) {
+    public BlendPosesByIntNode(
+            AnimNode[] poses,
+            ValuePin index,
+            ValuePin[] blendTimes,
+            BlendListSettings settings,
+            int profileIndex,
+            int stateSlot) {
         super(poses, blendTimes, settings, sameProfile(poses.length, profileIndex), stateSlot);
         this.index = index;
     }

@@ -26,8 +26,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class RigDrop {
 
-    private RigDrop() {
-    }
+    private RigDrop() {}
 
     /**
      * The bone name a dragged object offers a branch filter, or {@code null} — {@link
@@ -53,6 +52,7 @@ public final class RigDrop {
     @Nullable
     public static String maskOf(@Nullable Object dragged) {
         return dragged instanceof DraggedRigItem item && item.isProfileFor(BlendProfileMode.BLEND_MASK)
-                ? item.name() : null;
+                ? item.name()
+                : null;
     }
 }

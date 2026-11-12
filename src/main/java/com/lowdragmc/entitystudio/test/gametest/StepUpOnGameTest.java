@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
@@ -26,6 +28,7 @@ import com.lowdragmc.minebox3d.physics.BodyDef;
 import com.lowdragmc.minebox3d.physics.Geometry;
 import com.lowdragmc.minebox3d.physics.Shape;
 import com.lowdragmc.minebox3d.physics.ShapeDef;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -38,10 +41,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
-
-import java.util.function.Supplier;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>Can Character Step Up On</b> (MineBox3D doc 04 §11.2 #1, as Unreal's Mover): a vanilla mob and a body set to push walk
@@ -57,8 +56,7 @@ public final class StepUpOnGameTest {
     private static final double FLOOR = 2;
     private static final double WALK = 0.15;
 
-    private StepUpOnGameTest() {
-    }
+    private StepUpOnGameTest() {}
 
     private static boolean available(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable() || LevelPhysicsScene.of(helper.getLevel()) == null) {
@@ -75,7 +73,9 @@ public final class StepUpOnGameTest {
     }
 
     private static RigidBodyComponent rigidBody(StudioEntity entity) {
-        return ESEntityRuntime.instance(entity, MoverPrefabs.MOUNT).root().getComponentInChildren(RigidBodyComponent.class);
+        return ESEntityRuntime.instance(entity, MoverPrefabs.MOUNT)
+                .root()
+                .getComponentInChildren(RigidBodyComponent.class);
     }
 
     private static ArmorStand stand(GameTestHelper helper, double x, double z) {
@@ -123,8 +123,8 @@ public final class StepUpOnGameTest {
 
     /** How far up the board's east end points: the sine of its tip, whichever way its entity faces. */
     private static float eastEndUp(StudioEntity seesaw) {
-        org.joml.Vector3f along = rigidBody(seesaw).currentBody().rotation(new Quaternionf())
-                .transform(new org.joml.Vector3f(1, 0, 0));
+        org.joml.Vector3f along =
+                rigidBody(seesaw).currentBody().rotation(new Quaternionf()).transform(new org.joml.Vector3f(1, 0, 0));
         return along.x >= 0 ? along.y : -along.y;
     }
 
@@ -144,7 +144,8 @@ public final class StepUpOnGameTest {
         ArmorStand stand = stand(helper, 0.8, 2.5);
         StudioEntity walker = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(0, 2, 6));
         walker.setPos(helper.absoluteVec(new Vec3(0.8, FLOOR, 6.5)));
-        CharacterMovementComponent mover = MoverPrefabs.give(walker, m -> m.setRigidBodies(RigidBodyInteraction.PUSHES));
+        CharacterMovementComponent mover =
+                MoverPrefabs.give(walker, m -> m.setRigidBodies(RigidBodyInteraction.PUSHES));
         boolean[] walking = {false};
         double[] highest = new double[2];
         helper.onEachTick(() -> {
@@ -157,21 +158,27 @@ public final class StepUpOnGameTest {
             highest[1] = Math.max(highest[1], feet(helper, walker));
         });
         helper.startSequence()
-                .thenWaitUntil(() -> assertTrue(helper, "standing", stand.tickCount > 2 && walker.tickCount > 2
-                        && mover.isGrounded()))
+                .thenWaitUntil(() -> assertTrue(
+                        helper, "standing", stand.tickCount > 2 && walker.tickCount > 2 && mover.isGrounded()))
                 .thenExecute(() -> {
                     tipWest(forStand);
                     tipWest(forBody);
                 })
                 .thenExecuteAfter(5, () -> {
-                    assertTrue(helper, "the boards lie tipped, west end down: " + eastEndUp(forStand) + ", "
-                            + eastEndUp(forBody), eastEndUp(forStand) > 0.15f && eastEndUp(forBody) > 0.15f);
+                    assertTrue(
+                            helper,
+                            "the boards lie tipped, west end down: " + eastEndUp(forStand) + ", " + eastEndUp(forBody),
+                            eastEndUp(forStand) > 0.15f && eastEndUp(forBody) > 0.15f);
                     walking[0] = true;
                 })
                 .thenExecuteAfter(40, () -> {
                     walking[0] = false;
-                    assertTrue(helper, "the vanilla mob walked up the board: highest feet " + highest[0], highest[0] > 0.45);
-                    assertTrue(helper, "and so did the body set to push: highest feet " + highest[1], highest[1] > 0.45);
+                    assertTrue(
+                            helper,
+                            "the vanilla mob walked up the board: highest feet " + highest[0],
+                            highest[0] > 0.45);
+                    assertTrue(
+                            helper, "and so did the body set to push: highest feet " + highest[1], highest[1] > 0.45);
                     stand.discard();
                     walker.discard();
                     helper.succeed();
@@ -208,8 +215,8 @@ public final class StepUpOnGameTest {
             }
         });
         helper.startSequence()
-                .thenWaitUntil(() -> assertTrue(helper, "standing, the crates down", stepper.tickCount > 2
-                        && pusher.tickCount > 20))
+                .thenWaitUntil(() ->
+                        assertTrue(helper, "standing, the crates down", stepper.tickCount > 2 && pusher.tickCount > 20))
                 .thenExecute(() -> {
                     start[0] = rigidBody(onto).currentBody().position(new Vector3d()).x;
                     start[1] = rigidBody(pushed).currentBody().position(new Vector3d()).x;
@@ -218,8 +225,14 @@ public final class StepUpOnGameTest {
                 .thenExecuteAfter(25, () -> {
                     walking[0] = false;
                     double went = rigidBody(pushed).currentBody().position(new Vector3d()).x - start[1];
-                    assertTrue(helper, "stepped onto the crate that says yes: highest feet " + highest[0], highest[0] > 0.35);
-                    assertTrue(helper, "without pushing it first: it had gone " + ontoWhenOn[0], Math.abs(ontoWhenOn[0]) < 0.1);
+                    assertTrue(
+                            helper,
+                            "stepped onto the crate that says yes: highest feet " + highest[0],
+                            highest[0] > 0.35);
+                    assertTrue(
+                            helper,
+                            "without pushing it first: it had gone " + ontoWhenOn[0],
+                            Math.abs(ontoWhenOn[0]) < 0.1);
                     assertTrue(helper, "not onto the one that says no: highest feet " + highest[1], highest[1] < 0.05);
                     assertTrue(helper, "it pushed that one along: " + went, went > 0.3);
                     stepper.discard();
@@ -248,26 +261,35 @@ public final class StepUpOnGameTest {
             root.addComponent(new BodyShapeComponent());
             return root;
         });
-        BodyShapeComponent shape = ESEntityRuntime.instance(character, MoverPrefabs.MOUNT).root()
+        BodyShapeComponent shape = ESEntityRuntime.instance(character, MoverPrefabs.MOUNT)
+                .root()
                 .getComponentInChildren(BodyShapeComponent.class);
-        assertTrue(helper, "a living entity's own box says no, a character's capsule",
+        assertTrue(
+                helper,
+                "a living entity's own box says no, a character's capsule",
                 !MineBox3DBodyKind.canBeBaseForCharacter(mob));
-        assertTrue(helper, "an entity without a body shape says yes, an actor", MineBox3DBodyKind.canBeBaseForCharacter(prop));
+        assertTrue(
+                helper,
+                "an entity without a body shape says yes, an actor",
+                MineBox3DBodyKind.canBeBaseForCharacter(prop));
         assertTrue(helper, "a body shape says no by default", !MineBox3DBodyKind.canBeBaseForCharacter(character));
         // through MineBox3D: a shape of a body that is a part of the character (the entity its body never meets)
         Vec3 at = helper.absoluteVec(new Vec3(6.5, 4, 3.5));
         Body part = LevelPhysics.of(helper.getLevel()).createBody(new BodyDef().position(at.x, at.y, at.z));
         Shape owned = part.createShape(new ShapeDef(), Geometry.Box.of(0.25f, 0.25f, 0.25f));
         LevelBodies.setIgnoredEntity(part, character);
-        for (StepUpOn says : new StepUpOn[]{StepUpOn.YES, StepUpOn.OWNER}) {
+        for (StepUpOn says : new StepUpOn[] {StepUpOn.YES, StepUpOn.OWNER}) {
             EntityCollisions.setStepUpOn(owned, says);
-            assertTrue(helper, "a part of a character that says " + says + ": no, as its owner says",
+            assertTrue(
+                    helper,
+                    "a part of a character that says " + says + ": no, as its owner says",
                     !EntityCollisions.canStepUpOnto(owned, mob));
         }
         shape.setCanCharacterStepUpOn(CanBeCharacterBase.YES);
         assertTrue(helper, "its body shape set to yes: yes", EntityCollisions.canStepUpOnto(owned, mob));
         shape.setCanCharacterStepUpOn(CanBeCharacterBase.OWNER);
-        assertTrue(helper, "set to its owner's own answer: yes, an actor's", EntityCollisions.canStepUpOnto(owned, mob));
+        assertTrue(
+                helper, "set to its owner's own answer: yes, an actor's", EntityCollisions.canStepUpOnto(owned, mob));
         EntityCollisions.setStepUpOn(owned, StepUpOn.NO);
         assertTrue(helper, "but a part that says no: no", !EntityCollisions.canStepUpOnto(owned, mob));
         EntityCollisions.setStepUpOn(owned, StepUpOn.YES);
@@ -275,7 +297,9 @@ public final class StepUpOnGameTest {
         LevelBodies.setIgnoredEntity(part, prop);
         assertTrue(helper, "a part of a prop: yes", EntityCollisions.canStepUpOnto(owned, mob));
         LevelBodies.setIgnoredEntity(part, mob);
-        assertTrue(helper, "a part of an entity this mod does not carry: no say, so yes",
+        assertTrue(
+                helper,
+                "a part of an entity this mod does not carry: no say, so yes",
                 EntityCollisions.canStepUpOnto(owned, prop));
         part.destroy();
         mob.discard();

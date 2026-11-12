@@ -10,13 +10,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import dev.vfyjxf.taffy.style.TaffyPosition;
-import net.minecraft.client.Minecraft;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
+import net.minecraft.client.Minecraft;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What this viewport is drawing and what it costs</b> — Persona's Mesh Info, in the top-left
@@ -43,6 +42,7 @@ public final class PreviewStatsOverlay extends UIElement {
      * only has to contain it, and the element draws nothing of its own and takes no clicks.
      */
     private static final int WIDTH = 144;
+
     private static final int HEIGHT = 40;
 
     private final PreviewStats.Source source;
@@ -77,8 +77,8 @@ public final class PreviewStatsOverlay extends UIElement {
      * "fps". The clip editor has the bar (it poses bones); the montage and skeleton viewports switch
      * the gizmo off and do not, so the readout follows the bar rather than budgeting for it.
      */
-    public static PreviewStatsOverlay attachTo(SceneEditor sceneEditor, PreviewStats.Source source,
-                                               BooleanSupplier shown) {
+    public static PreviewStatsOverlay attachTo(
+            SceneEditor sceneEditor, PreviewStats.Source source, BooleanSupplier shown) {
         PreviewStatsOverlay overlay = new PreviewStatsOverlay(source, shown);
         overlay.setId("es_preview_stats");
         overlay.clearOf = sceneEditor.gizmoBar;
@@ -94,7 +94,8 @@ public final class PreviewStatsOverlay extends UIElement {
      * not, and a Persona user expects the answer to be the same in the next window they open.
      */
     public static PreviewOptionsMenu.Option option() {
-        return new PreviewOptionsMenu.Option("es.preview.stats",
+        return new PreviewOptionsMenu.Option(
+                "es.preview.stats",
                 () -> EditorPrefs.flag(EditorPrefs.SHOW_STATS, SHOWN_BY_DEFAULT),
                 on -> EditorPrefs.setFlag(EditorPrefs.SHOW_STATS, on));
     }
@@ -116,21 +117,27 @@ public final class PreviewStatsOverlay extends UIElement {
      * whole tree whenever the author picks another model, and a readout holding the previous one
      * would quietly describe a body that is no longer on screen.
      */
-    public static PreviewStats.Source of(@Nullable PrefabSceneAdapter adapter,
-                                         Supplier<@Nullable ESObject> root,
-                                         Supplier<@Nullable Skeleton> rig,
-                                         Supplier<@Nullable PreviewPhotonFx> effects) {
-        return of(adapter, root, () -> {
-            Skeleton skeleton = rig.get();
-            return skeleton == null ? 0 : skeleton.jointCount();
-        }, effects);
+    public static PreviewStats.Source of(
+            @Nullable PrefabSceneAdapter adapter,
+            Supplier<@Nullable ESObject> root,
+            Supplier<@Nullable Skeleton> rig,
+            Supplier<@Nullable PreviewPhotonFx> effects) {
+        return of(
+                adapter,
+                root,
+                () -> {
+                    Skeleton skeleton = rig.get();
+                    return skeleton == null ? 0 : skeleton.jointCount();
+                },
+                effects);
     }
 
     /** As above, for a viewport with no single previewed rig: its bones counted however it likes. */
-    public static PreviewStats.Source of(@Nullable PrefabSceneAdapter adapter,
-                                         Supplier<@Nullable ESObject> root,
-                                         IntSupplier bones,
-                                         Supplier<@Nullable PreviewPhotonFx> effects) {
+    public static PreviewStats.Source of(
+            @Nullable PrefabSceneAdapter adapter,
+            Supplier<@Nullable ESObject> root,
+            IntSupplier bones,
+            Supplier<@Nullable PreviewPhotonFx> effects) {
         return new PreviewStats.Source() {
             @Override
             public float animationMillis() {
@@ -159,11 +166,17 @@ public final class PreviewStatsOverlay extends UIElement {
         List<String> lines = lines();
         float left = leftEdge();
         float y = getPositionY() + PADDING;
-        DrawerHelper.drawSolidRect(context.graphics, left, getPositionY(),
-                width(lines), PADDING * 2 + LINE * lines.size(), BACKGROUND);
+        DrawerHelper.drawSolidRect(
+                context.graphics, left, getPositionY(), width(lines), PADDING * 2 + LINE * lines.size(), BACKGROUND);
         for (int i = 0; i < lines.size(); i++) {
-            DrawerHelper.drawText(context.graphics, lines.get(i), left + PADDING, y + i * LINE, SCALE,
-                    i == 0 ? TEXT_COLOR : DIM_COLOR, false);
+            DrawerHelper.drawText(
+                    context.graphics,
+                    lines.get(i),
+                    left + PADDING,
+                    y + i * LINE,
+                    SCALE,
+                    i == 0 ? TEXT_COLOR : DIM_COLOR,
+                    false);
         }
     }
 

@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
-import net.minecraft.world.phys.HitResult;
-import org.junit.jupiter.api.Test;
-
-import java.util.HashSet;
-import java.util.Set;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.HashSet;
+import java.util.Set;
+import net.minecraft.world.phys.HitResult;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Which vanilla interaction a click is about to perform, and which perspectives a context is live
@@ -36,23 +35,17 @@ class VanillaInteractionTest {
      */
     @Test
     void aLeftClickIsBreakingAttackingOrSwingingAtNothing() {
-        assertEquals(VanillaInteraction.BREAK_BLOCK,
-                VanillaInteraction.forAttack(HitResult.Type.BLOCK));
-        assertEquals(VanillaInteraction.ATTACK_ENTITY,
-                VanillaInteraction.forAttack(HitResult.Type.ENTITY));
-        assertEquals(VanillaInteraction.SWING_AT_NOTHING,
-                VanillaInteraction.forAttack(HitResult.Type.MISS));
+        assertEquals(VanillaInteraction.BREAK_BLOCK, VanillaInteraction.forAttack(HitResult.Type.BLOCK));
+        assertEquals(VanillaInteraction.ATTACK_ENTITY, VanillaInteraction.forAttack(HitResult.Type.ENTITY));
+        assertEquals(VanillaInteraction.SWING_AT_NOTHING, VanillaInteraction.forAttack(HitResult.Type.MISS));
     }
 
     /** Right click likewise: a block, a mob, or the item in hand. */
     @Test
     void aRightClickIsAtABlockAtAMobOrAtNothing() {
-        assertEquals(VanillaInteraction.USE_BLOCK,
-                VanillaInteraction.forUse(HitResult.Type.BLOCK));
-        assertEquals(VanillaInteraction.INTERACT_ENTITY,
-                VanillaInteraction.forUse(HitResult.Type.ENTITY));
-        assertEquals(VanillaInteraction.USE_ITEM,
-                VanillaInteraction.forUse(HitResult.Type.MISS));
+        assertEquals(VanillaInteraction.USE_BLOCK, VanillaInteraction.forUse(HitResult.Type.BLOCK));
+        assertEquals(VanillaInteraction.INTERACT_ENTITY, VanillaInteraction.forUse(HitResult.Type.ENTITY));
+        assertEquals(VanillaInteraction.USE_ITEM, VanillaInteraction.forUse(HitResult.Type.MISS));
     }
 
     /**
@@ -79,10 +72,10 @@ class VanillaInteractionTest {
     void everyInteractionHasItsOwnLabel() {
         Set<String> labels = new HashSet<>();
         for (VanillaInteraction interaction : VanillaInteraction.values()) {
-            assertTrue(interaction.label().startsWith("es.input.suppress."),
+            assertTrue(
+                    interaction.label().startsWith("es.input.suppress."),
                     interaction + " is labelled " + interaction.label());
-            assertTrue(labels.add(interaction.label()),
-                    interaction + " shares its label with another interaction");
+            assertTrue(labels.add(interaction.label()), interaction + " shares its label with another interaction");
         }
     }
 
@@ -91,8 +84,7 @@ class VanillaInteractionTest {
     @Test
     void anyIsLiveEverywhereIncludingWhereThereIsNoCamera() {
         for (ViewPerspective perspective : ViewPerspective.values()) {
-            assertTrue(PerspectiveFilter.ANY.matches(perspective),
-                    "ANY has to match " + perspective);
+            assertTrue(PerspectiveFilter.ANY.matches(perspective), "ANY has to match " + perspective);
         }
     }
 

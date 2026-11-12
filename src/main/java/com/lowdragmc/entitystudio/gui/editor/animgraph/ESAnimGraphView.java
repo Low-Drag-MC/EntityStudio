@@ -1,7 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph;
 
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes;
 import com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
@@ -17,8 +15,8 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
-import org.jetbrains.annotations.Nullable;
 import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
@@ -56,8 +54,7 @@ public class ESAnimGraphView extends GraphView {
         // canvas behind. That is how dragging a blend profile onto a transition's picker came to
         // drop it on the graph and do nothing at all, with nothing anywhere looking wrong.
         // Default origin, so a panel the user has resized keeps their size.
-        com.lowdragmc.lowdraglib2.gui.ui.Style.defaultPipeline(inspectorPanel.getLayout(),
-                l -> l.height(240));
+        com.lowdragmc.lowdraglib2.gui.ui.Style.defaultPipeline(inspectorPanel.getLayout(), l -> l.height(240));
         var previewPanel = new GraphPanel(this, preview);
         // ⚠️ Taller and wider than the framework's 150×150. This panel is where EVERY node's
         // properties are edited, and our richest node — Anim Dynamics — has eight categories in it;
@@ -69,8 +66,8 @@ public class ESAnimGraphView extends GraphView {
         // panel much past this reaches under the minimap's title bar — where the bottom of the list
         // is still drawn but every click on it goes to the minimap instead. At 340 the scenario's
         // press of the limit list's + button silently did nothing.
-        com.lowdragmc.lowdraglib2.gui.ui.Style.defaultPipeline(inspectorPanel.getLayout(),
-                l -> l.width(200).height(260));
+        com.lowdragmc.lowdraglib2.gui.ui.Style.defaultPipeline(
+                inspectorPanel.getLayout(), l -> l.width(200).height(260));
         getPanelLayer().addChildren(inspectorPanel, previewPanel);
         dockManager.register(inspectorPanel, DockSlot.TOP_RIGHT);
         dockManager.register(previewPanel, DockSlot.BOTTOM_RIGHT);
@@ -132,11 +129,12 @@ public class ESAnimGraphView extends GraphView {
         }
         ModelElement element = super.createAndAddModelElement(model);
         // a player node shows where its playhead is while it is being debugged (see PlayheadTexture)
-        if (element != null && model instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel node
+        if (element != null
+                && model instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel node
                 && isPlayer(node)) {
             java.util.UUID uid = node.getUid();
-            element.style(style -> style.overlayTexture(new PlayheadTexture(
-                    () -> AnimGraphDebug.playheadOf(AnimGraphDebug.instanceOf(element), uid))));
+            element.style(style -> style.overlayTexture(
+                    new PlayheadTexture(() -> AnimGraphDebug.playheadOf(AnimGraphDebug.instanceOf(element), uid))));
         }
         return element;
     }
@@ -144,8 +142,12 @@ public class ESAnimGraphView extends GraphView {
     /** Whether a node plays an animation over time — a Sequence Player or a Blend Space Player. */
     private static boolean isPlayer(com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel node) {
         return node instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel custom
-                && (custom.getNode() instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode
-                || custom.getNode() instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode);
+                && (custom.getNode()
+                                instanceof
+                                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode
+                        || custom.getNode()
+                                instanceof
+                                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode);
     }
 
     /** The bespoke state machine canvas, when this level is one — used by the autotest harness. */
@@ -181,8 +183,8 @@ public class ESAnimGraphView extends GraphView {
         // ⚠️ Read-only is checked here as well as by the framework: the framework's menu comes back
         // empty, and appending to it would open a menu whose one entry edits the graph directly
         if (!isReadOnly() && getGraph() instanceof AnimGraph) {
-            var localPosition = snapPosition(
-                    getContentViewContainer().worldToLocalLayoutOffset(new Vector2f(mouseX, mouseY)));
+            var localPosition =
+                    snapPosition(getContentViewContainer().worldToLocalLayoutOffset(new Vector2f(mouseX, mouseY)));
             menu.leaf("es.menu.add_state_machine", () -> addStateMachine(localPosition));
         }
         return menu;
@@ -217,9 +219,13 @@ public class ESAnimGraphView extends GraphView {
             if (graph instanceof com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph) {
                 Vector2f at = dropPosition(event);
                 var menu = TreeBuilder.Menu.start()
-                        .leaf(Component.translatable("es.abp.drop_get", dragged.variable().getName()),
+                        .leaf(
+                                Component.translatable(
+                                        "es.abp.drop_get", dragged.variable().getName()),
                                 () -> AbpVariableNodes.create(graph.graphModel, dragged.variable(), at, true))
-                        .leaf(Component.translatable("es.abp.drop_set", dragged.variable().getName()),
+                        .leaf(
+                                Component.translatable(
+                                        "es.abp.drop_set", dragged.variable().getName()),
                                 () -> AbpVariableNodes.createSetter(graph.graphModel, dragged.variable(), at));
                 var editor = getFirstAncestorOfType(com.lowdragmc.lowdraglib2.editor.ui.Editor.class);
                 if (editor != null) {
@@ -248,7 +254,6 @@ public class ESAnimGraphView extends GraphView {
         }
     }
 
-
     private Vector2f dropPosition(UIEvent event) {
         return snapPosition(getContentViewContainer().worldToLocalLayoutOffset(new Vector2f(event.x, event.y)));
     }
@@ -260,7 +265,8 @@ public class ESAnimGraphView extends GraphView {
         if (isReadOnly() || !(graph instanceof AnimGraph || graph instanceof TransitionRuleGraph)) {
             return;
         }
-        var center = new Vector2f(graphView.getContentX() + graphView.getContentWidth() / 2f,
+        var center = new Vector2f(
+                graphView.getContentX() + graphView.getContentWidth() / 2f,
                 graphView.getContentY() + graphView.getContentHeight() / 2f);
         var position = snapPosition(getContentViewContainer().worldToLocalLayoutOffset(center));
         // never an Event Graph: the guard above already narrowed this to a pose graph or a rule
@@ -271,8 +277,13 @@ public class ESAnimGraphView extends GraphView {
         var model = getGraph().graphModel;
         AnimStateMachineGraph inner = new AnimStateMachineGraph(true);
         model.addLocalSubgraph(inner.graphModel);
-        var node = model.createNodeWithType(StateMachineNodeModel.class, "State Machine", position, null,
-                n -> n.setLocalSubgraph(inner.graphModel), SpawnFlags.DEFAULT);
+        var node = model.createNodeWithType(
+                StateMachineNodeModel.class,
+                "State Machine",
+                position,
+                null,
+                n -> n.setLocalSubgraph(inner.graphModel),
+                SpawnFlags.DEFAULT);
         node.defineNode();
     }
 
@@ -284,8 +295,13 @@ public class ESAnimGraphView extends GraphView {
         var model = getGraph().graphModel;
         AnimGraph body = new AnimGraph(true);
         model.addLocalSubgraph(body.graphModel);
-        var node = model.createNodeWithType(StateNodeModel.class, "State", position, null,
-                n -> n.setLocalSubgraph(body.graphModel), SpawnFlags.DEFAULT);
+        var node = model.createNodeWithType(
+                StateNodeModel.class,
+                "State",
+                position,
+                null,
+                n -> n.setLocalSubgraph(body.graphModel),
+                SpawnFlags.DEFAULT);
         node.defineNode();
     }
 
@@ -297,7 +313,8 @@ public class ESAnimGraphView extends GraphView {
         }
         // ⚠️ read-only looks a rule up and never makes one: diving into a transition without a rule
         // used to give it one, an edit nobody asked for
-        var ruleModel = isReadOnly() ? smModel.ruleGraphFor(wire.getUid()) : smModel.getOrCreateRuleGraph(wire.getUid());
+        var ruleModel =
+                isReadOnly() ? smModel.ruleGraphFor(wire.getUid()) : smModel.getOrCreateRuleGraph(wire.getUid());
         var editorView = getFirstAncestorOfType(GraphEditorView.class);
         if (editorView == null || ruleModel == null) {
             return;

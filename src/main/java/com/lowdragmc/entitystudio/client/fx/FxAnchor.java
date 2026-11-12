@@ -53,7 +53,8 @@ public interface FxAnchor {
      * An effect hung on {@code world}, an anchor's matrix: {@code offset} in the anchor's frame — its scale included, as
      * Unreal scales an attached component's relative location — and {@code rotation} composed onto the anchor's turn.
      */
-    static void place(Matrix4fc world, Vector3fc offset, Quaternionfc rotation, Vector3f position, Quaternionf orientation) {
+    static void place(
+            Matrix4fc world, Vector3fc offset, Quaternionfc rotation, Vector3f position, Quaternionf orientation) {
         world.transformPosition(offset, position);
         world.getUnnormalizedRotation(orientation).mul(rotation);
     }

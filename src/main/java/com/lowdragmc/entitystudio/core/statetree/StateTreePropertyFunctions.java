@@ -12,8 +12,7 @@ import org.joml.Quaternionf;
  */
 public final class StateTreePropertyFunctions {
 
-    private StateTreePropertyFunctions() {
-    }
+    private StateTreePropertyFunctions() {}
 
     // =====================================================================================================================
     // Logic — StateTreeBooleanAlgebraPropertyFunctions
@@ -23,8 +22,10 @@ public final class StateTreePropertyFunctions {
     public static class BoolOperationData {
         @Configurable(name = "es.state_tree.property.left")
         public boolean left;
+
         @Configurable(name = "es.state_tree.property.right")
         public boolean right;
+
         @Configurable(name = "es.state_tree.property.result")
         @StateTreeProperty(StateTreeProperty.Usage.OUTPUT)
         public boolean result;
@@ -51,8 +52,10 @@ public final class StateTreePropertyFunctions {
         /** {@code StateTreeBooleanAlgebraPropertyFunctions.cpp:14-29}: {@code (Left op Right)}. */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
-            BoolOperationData data = context.instanceData() instanceof BoolOperationData d ? d : new BoolOperationData();
-            return StateTreeDescriptions.mathOperation(StateTreeText.translatable(operationKey()),
+            BoolOperationData data =
+                    context.instanceData() instanceof BoolOperationData d ? d : new BoolOperationData();
+            return StateTreeDescriptions.mathOperation(
+                    StateTreeText.translatable(operationKey()),
                     StateTreeDescriptions.boundOr(context, "left", () -> StateTreeDescriptions.bool(data.left)),
                     StateTreeDescriptions.boundOr(context, "right", () -> StateTreeDescriptions.bool(data.right)));
         }
@@ -101,6 +104,7 @@ public final class StateTreePropertyFunctions {
     public static class NotData {
         @Configurable(name = "es.state_tree.property.input")
         public boolean input;
+
         @Configurable(name = "es.state_tree.property.result")
         @StateTreeProperty(StateTreeProperty.Usage.OUTPUT)
         public boolean result;
@@ -123,8 +127,10 @@ public final class StateTreePropertyFunctions {
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             NotData data = context.instanceData() instanceof NotData d ? d : new NotData();
-            return StateTreeText.join(StateTreeText.literal("("),
-                    StateTreeText.translatable("es.state_tree.desc.not").subdued(), StateTreeText.literal(" "),
+            return StateTreeText.join(
+                    StateTreeText.literal("("),
+                    StateTreeText.translatable("es.state_tree.desc.not").subdued(),
+                    StateTreeText.literal(" "),
                     StateTreeDescriptions.boundOr(context, "input", () -> StateTreeDescriptions.bool(data.input)),
                     StateTreeText.literal(")"));
         }
@@ -138,8 +144,10 @@ public final class StateTreePropertyFunctions {
     public static class FloatOperationData {
         @Configurable(name = "es.state_tree.property.left")
         public float left;
+
         @Configurable(name = "es.state_tree.property.right")
         public float right;
+
         @Configurable(name = "es.state_tree.property.result")
         @StateTreeProperty(StateTreeProperty.Usage.OUTPUT)
         public float result;
@@ -166,12 +174,14 @@ public final class StateTreePropertyFunctions {
         /** {@code StateTreeNodeDescriptionHelpers.h:77-94}: {@code (Left op Right)}. */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
-            FloatOperationData data = context.instanceData() instanceof FloatOperationData d ? d
-                    : new FloatOperationData();
-            return StateTreeDescriptions.mathOperation(StateTreeText.literal(sign()),
-                    StateTreeDescriptions.boundOr(context, "left", () -> StateTreeText.literal(StateTreeText.number(data.left))),
-                    StateTreeDescriptions.boundOr(context, "right",
-                            () -> StateTreeText.literal(StateTreeText.number(data.right))));
+            FloatOperationData data =
+                    context.instanceData() instanceof FloatOperationData d ? d : new FloatOperationData();
+            return StateTreeDescriptions.mathOperation(
+                    StateTreeText.literal(sign()),
+                    StateTreeDescriptions.boundOr(
+                            context, "left", () -> StateTreeText.literal(StateTreeText.number(data.left))),
+                    StateTreeDescriptions.boundOr(
+                            context, "right", () -> StateTreeText.literal(StateTreeText.number(data.right))));
         }
     }
 
@@ -231,6 +241,7 @@ public final class StateTreePropertyFunctions {
     public static class SingleFloatData {
         @Configurable(name = "es.state_tree.property.input")
         public float input;
+
         @Configurable(name = "es.state_tree.property.result")
         @StateTreeProperty(StateTreeProperty.Usage.OUTPUT)
         public float result;
@@ -258,8 +269,10 @@ public final class StateTreePropertyFunctions {
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             SingleFloatData data = context.instanceData() instanceof SingleFloatData d ? d : new SingleFloatData();
-            return StateTreeDescriptions.singleParamFunction(function(), StateTreeDescriptions.boundOr(context, "input",
-                    () -> StateTreeText.literal(StateTreeText.number(data.input))));
+            return StateTreeDescriptions.singleParamFunction(
+                    function(),
+                    StateTreeDescriptions.boundOr(
+                            context, "input", () -> StateTreeText.literal(StateTreeText.number(data.input))));
         }
     }
 
@@ -297,8 +310,10 @@ public final class StateTreePropertyFunctions {
     public static class IntOperationData {
         @Configurable(name = "es.state_tree.property.left")
         public int left;
+
         @Configurable(name = "es.state_tree.property.right")
         public int right;
+
         @Configurable(name = "es.state_tree.property.result")
         @StateTreeProperty(StateTreeProperty.Usage.OUTPUT)
         public int result;
@@ -324,10 +339,12 @@ public final class StateTreePropertyFunctions {
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             IntOperationData data = context.instanceData() instanceof IntOperationData d ? d : new IntOperationData();
-            return StateTreeDescriptions.mathOperation(StateTreeText.literal(sign()),
-                    StateTreeDescriptions.boundOr(context, "left", () -> StateTreeText.literal(StateTreeText.number(data.left))),
-                    StateTreeDescriptions.boundOr(context, "right",
-                            () -> StateTreeText.literal(StateTreeText.number(data.right))));
+            return StateTreeDescriptions.mathOperation(
+                    StateTreeText.literal(sign()),
+                    StateTreeDescriptions.boundOr(
+                            context, "left", () -> StateTreeText.literal(StateTreeText.number(data.left))),
+                    StateTreeDescriptions.boundOr(
+                            context, "right", () -> StateTreeText.literal(StateTreeText.number(data.right))));
         }
     }
 
@@ -387,6 +404,7 @@ public final class StateTreePropertyFunctions {
     public static class SingleIntData {
         @Configurable(name = "es.state_tree.property.input")
         public int input;
+
         @Configurable(name = "es.state_tree.property.result")
         @StateTreeProperty(StateTreeProperty.Usage.OUTPUT)
         public int result;
@@ -412,8 +430,10 @@ public final class StateTreePropertyFunctions {
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             SingleIntData data = context.instanceData() instanceof SingleIntData d ? d : new SingleIntData();
-            return StateTreeDescriptions.singleParamFunction(function(), StateTreeDescriptions.boundOr(context, "input",
-                    () -> StateTreeText.literal(StateTreeText.number(data.input))));
+            return StateTreeDescriptions.singleParamFunction(
+                    function(),
+                    StateTreeDescriptions.boundOr(
+                            context, "input", () -> StateTreeText.literal(StateTreeText.number(data.input))));
         }
     }
 
@@ -451,8 +471,10 @@ public final class StateTreePropertyFunctions {
     public static class MakeIntervalData {
         @Configurable(name = "es.state_tree.property.min")
         public float min = 0.0f;
+
         @Configurable(name = "es.state_tree.property.max")
         public float max = 1.0f;
+
         @Configurable(name = "es.state_tree.property.result", subConfigurable = true)
         @StateTreeProperty(StateTreeProperty.Usage.OUTPUT)
         public StateTreeFloatInterval result = new StateTreeFloatInterval(0.0f, 1.0f);
@@ -477,8 +499,10 @@ public final class StateTreePropertyFunctions {
         public StateTreeText getDescription(DescriptionContext context) {
             MakeIntervalData data = context.instanceData() instanceof MakeIntervalData d ? d : new MakeIntervalData();
             return StateTreeDescriptions.interval(
-                    StateTreeDescriptions.boundOr(context, "min", () -> StateTreeText.literal(StateTreeText.number(data.min))),
-                    StateTreeDescriptions.boundOr(context, "max", () -> StateTreeText.literal(StateTreeText.number(data.max))));
+                    StateTreeDescriptions.boundOr(
+                            context, "min", () -> StateTreeText.literal(StateTreeText.number(data.min))),
+                    StateTreeDescriptions.boundOr(
+                            context, "max", () -> StateTreeText.literal(StateTreeText.number(data.max))));
         }
     }
 
@@ -490,8 +514,10 @@ public final class StateTreePropertyFunctions {
     public static class MakeTransformData {
         @Configurable(name = "es.state_tree.property.translation")
         public Vec3 translation = Vec3.ZERO;
+
         @Configurable(name = "es.state_tree.property.rotation")
         public Quaternionf rotation = new Quaternionf();
+
         @Configurable(name = "es.state_tree.property.transform", subConfigurable = true)
         @StateTreeProperty(StateTreeProperty.Usage.OUTPUT)
         public StateTreeTransform transform = new StateTreeTransform();
@@ -523,9 +549,11 @@ public final class StateTreePropertyFunctions {
     public static class BreakTransformData {
         @Configurable(name = "es.state_tree.property.transform", subConfigurable = true)
         public StateTreeTransform transform = new StateTreeTransform();
+
         @Configurable(name = "es.state_tree.property.translation")
         @StateTreeProperty(StateTreeProperty.Usage.OUTPUT)
         public Vec3 translation = Vec3.ZERO;
+
         @Configurable(name = "es.state_tree.property.rotation")
         @StateTreeProperty(StateTreeProperty.Usage.OUTPUT)
         public Quaternionf rotation = new Quaternionf();

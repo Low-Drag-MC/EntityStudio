@@ -5,11 +5,10 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Scene;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import dev.vfyjxf.taffy.style.TaffyPosition;
-import org.joml.Vector2f;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 /**
  * <b>Which way the camera is facing</b> — the small XYZ triad in the bottom-left corner of every
@@ -66,16 +65,17 @@ public final class ViewAxes extends UIElement {
     static Vector3f[] basis(float yawDegrees, float pitchDegrees) {
         double yaw = Math.toRadians(yawDegrees);
         double pitch = Math.toRadians(pitchDegrees);
-        Vector3f toEye = new Vector3f((float) Math.cos(yaw), (float) Math.tan(pitch), (float) Math.sin(yaw)).normalize();
+        Vector3f toEye =
+                new Vector3f((float) Math.cos(yaw), (float) Math.tan(pitch), (float) Math.sin(yaw)).normalize();
         Vector3f forward = new Vector3f(toEye).negate();
         Vector3f up = new Vector3f(0f, 1f, 0f);
         Vector3f right = new Vector3f(forward).cross(up);
         if (right.lengthSquared() < 1e-8f) {
-            right.set(0f, 0f, -1f);   // looking straight down: any horizontal right will do
+            right.set(0f, 0f, -1f); // looking straight down: any horizontal right will do
         }
         right.normalize();
         Vector3f cameraUp = new Vector3f(right).cross(forward).normalize();
-        return new Vector3f[]{right, cameraUp, forward};
+        return new Vector3f[] {right, cameraUp, forward};
     }
 
     @Override
@@ -95,9 +95,11 @@ public final class ViewAxes extends UIElement {
             int color = (int) arm[3];
             float tx = ox + arm[0] * ARM;
             float ty = oy + arm[1] * ARM;
-            DrawerHelper.drawLines(context.graphics, List.of(new Vector2f(ox, oy), new Vector2f(tx, ty)), color, color, 1.2f);
+            DrawerHelper.drawLines(
+                    context.graphics, List.of(new Vector2f(ox, oy), new Vector2f(tx, ty)), color, color, 1.2f);
             String label = labels[(int) arm[4]];
-            DrawerHelper.drawText(context.graphics, label, tx + arm[0] * 4f - 2f, ty + arm[1] * 4f - 3f, LABEL_SCALE, color);
+            DrawerHelper.drawText(
+                    context.graphics, label, tx + arm[0] * 4f - 2f, ty + arm[1] * 4f - 3f, LABEL_SCALE, color);
         }
     }
 
@@ -108,6 +110,6 @@ public final class ViewAxes extends UIElement {
         float sy = -axis.dot(basis[1]);
         float depth = axis.dot(basis[2]);
         int index = x > 0f ? 0 : y > 0f ? 1 : 2;
-        return new float[]{sx, sy, depth, color, index};
+        return new float[] {sx, sy, depth, color, index};
     }
 }

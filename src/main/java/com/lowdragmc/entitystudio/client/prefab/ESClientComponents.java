@@ -31,8 +31,7 @@ public final class ESClientComponents {
 
     private static boolean registered;
 
-    private ESClientComponents() {
-    }
+    private ESClientComponents() {}
 
     public static void register() {
         if (registered) {
@@ -56,13 +55,12 @@ public final class ESClientComponents {
         // asked Photon for an FX there, which compiled shaders off the render thread and broke every
         // Photon material for the session. The flag makes a server TREE demote it (PrefabInstance).
         ESComponents.register(com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.of(
-                        PhotonFxPlayerComponent.TYPE,
-                        PhotonFxPlayerComponent::new)
+                        PhotonFxPlayerComponent.TYPE, PhotonFxPlayerComponent::new)
                 .category(com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.RENDERING)
                 .clientOnly());
         // it plays an FX file: Photon's own icon for one
-        ComponentIcons.register(ESComponents.of(PhotonFxPlayerComponent.TYPE),
-                com.lowdragmc.photon.client.PhotonIcons.FX_FILE);
+        ComponentIcons.register(
+                ESComponents.of(PhotonFxPlayerComponent.TYPE), com.lowdragmc.photon.client.PhotonIcons.FX_FILE);
         // Photon draws it, and how far its effect reaches nothing here knows (RenderBounds)
         ComponentDrawers.drawnElsewhere(ESComponents.of(PhotonFxPlayerComponent.TYPE));
         // by type object, not by string: a typo used to mean "silently never drawn", and the two
@@ -71,18 +69,18 @@ public final class ESClientComponents {
         ComponentDrawers.register(ESComponents.of("skinned_mesh_renderer"), SkinnedMeshDrawer.INSTANCE);
         // ⚠️ The drawer only submits the quad. The interface behind it is rendered off-screen at
         // the top of the frame by WorldUIs — see its class note on why that cannot happen here.
-        ComponentDrawers.register(ESComponents.of(
-                com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent.TYPE),
+        ComponentDrawers.register(
+                ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent.TYPE),
                 WorldUIDrawer.INSTANCE);
         // one drawer against two types: they differ only in where the stack comes from
-        ComponentDrawers.register(ESComponents.of(
-                com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent.TYPE),
+        ComponentDrawers.register(
+                ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent.TYPE),
                 ItemDrawer.INSTANCE);
-        ComponentDrawers.register(ESComponents.of(
-                com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent.TYPE),
+        ComponentDrawers.register(
+                ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent.TYPE),
                 ItemDrawer.INSTANCE);
-        ComponentDrawers.register(ESComponents.of(
-                com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent.TYPE),
+        ComponentDrawers.register(
+                ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent.TYPE),
                 BlockDrawer.INSTANCE);
         // and what each kind looks like in a list — see ComponentIcons for why this is not a field
         // on the type, which is where the display name and the category do live
@@ -90,24 +88,23 @@ public final class ESClientComponents {
         ComponentIcons.register(ESComponents.of("mesh_renderer"), Icons.MODEL);
         // an item picture for the three that draw items and blocks: no glyph in Icons says "a block",
         // and LDLib2's own "pick an item" button is an ItemStackTexture for the same reason
-        ComponentIcons.register(ESComponents.of(
-                        com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent.TYPE),
+        ComponentIcons.register(
+                ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent.TYPE),
                 new ItemStackTexture(Items.DIAMOND_SWORD));
-        ComponentIcons.register(ESComponents.of(
-                        com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent.TYPE),
+        ComponentIcons.register(
+                ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent.TYPE),
                 new ItemStackTexture(Items.CHEST));
-        ComponentIcons.register(ESComponents.of(
-                        com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent.TYPE),
+        ComponentIcons.register(
+                ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent.TYPE),
                 new ItemStackTexture(Items.STONE));
         // the same glyph LDLib2's own UIResource uses, so a world UI reads as the same kind of
         // thing in our list as it does in the library it points into
-        ComponentIcons.register(ESComponents.of(
-                        com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent.TYPE),
-                Icons.WIDGET_BASIC);
-        ComponentIcons.register(ESComponents.of(
-                com.lowdragmc.entitystudio.runtime.camera.CameraComponent.TYPE), Icons.CAMERA);
-        ComponentIcons.register(ESComponents.of(
-                com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent.TYPE), Icons.RIGHT);
+        ComponentIcons.register(
+                ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent.TYPE), Icons.WIDGET_BASIC);
+        ComponentIcons.register(
+                ESComponents.of(com.lowdragmc.entitystudio.runtime.camera.CameraComponent.TYPE), Icons.CAMERA);
+        ComponentIcons.register(
+                ESComponents.of(com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent.TYPE), Icons.RIGHT);
         // a component that runs an asset looks like that asset
         icon("animation", "animation_clip");
         icon("animation_blueprint", "abp");
@@ -128,7 +125,8 @@ public final class ESClientComponents {
         icon(com.lowdragmc.entitystudio.runtime.navigation.NavInvokerComponent.TYPE, "component_nav_invoker");
         icon(com.lowdragmc.entitystudio.runtime.navigation.NavLinkComponent.TYPE, "component_nav_link");
         icon(com.lowdragmc.entitystudio.runtime.navigation.NavModifierComponent.TYPE, "component_nav_modifier");
-        icon(com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionStimuliSourceComponent.TYPE,
+        icon(
+                com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionStimuliSourceComponent.TYPE,
                 "component_stimuli_source");
         icon(com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.TYPE, "component_ability_system");
         icon(com.lowdragmc.entitystudio.runtime.combat.BossBarComponent.TYPE, "component_boss_bar");
@@ -137,10 +135,14 @@ public final class ESClientComponents {
         icon(com.lowdragmc.entitystudio.runtime.ability.target.GroundTraceTargetActor.TYPE, "component_ground_trace");
         icon(com.lowdragmc.entitystudio.runtime.ability.target.RadiusTargetActor.TYPE, "component_radius_target");
         icon(com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.TYPE, "component_motion_warping");
-        icon(com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent.TYPE, "component_physical_animation");
+        icon(
+                com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent.TYPE,
+                "component_physical_animation");
         icon(com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent.TYPE, "component_spring_arm");
         icon(com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent.TYPE, "component_rigid_body");
-        icon(com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent.TYPE, "component_physics_constraint");
+        icon(
+                com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent.TYPE,
+                "component_physics_constraint");
     }
 
     /** One of this mod's icons (textures/gui/icon) for a component type; drawn by tools/make_asset_icons.py. */

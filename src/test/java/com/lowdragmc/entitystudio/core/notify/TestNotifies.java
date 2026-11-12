@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.core.notify;
 
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Notify types for the {@code core} unit tests — pure {@code core}, no registry, no LDLib2.
@@ -17,8 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class TestNotifies {
 
-    private TestNotifies() {
-    }
+    private TestNotifies() {}
 
     private static final AtomicInteger IDS = new AtomicInteger(1);
 
@@ -46,8 +44,9 @@ public final class TestNotifies {
 
     /** The test double of {@code es:notify}: goes to the named target. */
     public static final class Named extends InstantNotify {
-        public static final NotifyType<Named> TYPE = NotifyTypes.register(
-                NotifyType.builder("es_test:named", NotifyKind.INSTANT, () -> new Named("")).build());
+        public static final NotifyType<Named> TYPE =
+                NotifyTypes.register(NotifyType.builder("es_test:named", NotifyKind.INSTANT, () -> new Named(""))
+                        .build());
         private String name;
 
         public Named(String name) {
@@ -102,7 +101,8 @@ public final class TestNotifies {
     /** The test double of {@code es:notify_state}. */
     public static final class NamedState extends StateNotify<Void> {
         public static final NotifyType<NamedState> TYPE = NotifyTypes.register(
-                NotifyType.builder("es_test:named_state", NotifyKind.STATE, () -> new NamedState("")).build());
+                NotifyType.builder("es_test:named_state", NotifyKind.STATE, () -> new NamedState(""))
+                        .build());
         private String name;
 
         public NamedState(String name) {
@@ -172,15 +172,15 @@ public final class TestNotifies {
 
     /** Writes down every call — a third-party instant type. */
     public static final class Recording extends InstantNotify {
-        public static final NotifyType<Recording> TYPE = NotifyTypes.register(
-                NotifyType.builder("es_test:recording", NotifyKind.INSTANT, Recording::new).build());
+        public static final NotifyType<Recording> TYPE =
+                NotifyTypes.register(NotifyType.builder("es_test:recording", NotifyKind.INSTANT, Recording::new)
+                        .build());
         public final List<String> calls = new ArrayList<>();
         public final List<NotifyContext> contexts = new ArrayList<>();
         public Object lastHost;
         private String tag = "";
 
-        public Recording() {
-        }
+        public Recording() {}
 
         public Recording(String tag) {
             this.tag = tag;
@@ -219,12 +219,12 @@ public final class TestNotifies {
     /** Writes down every phase, and hands a counter through begin → tick → end. */
     public static final class RecordingState extends StateNotify<int[]> {
         public static final NotifyType<RecordingState> TYPE = NotifyTypes.register(
-                NotifyType.builder("es_test:recording_state", NotifyKind.STATE, RecordingState::new).build());
+                NotifyType.builder("es_test:recording_state", NotifyKind.STATE, RecordingState::new)
+                        .build());
         public final List<String> calls = new ArrayList<>();
         private String tag = "";
 
-        public RecordingState() {
-        }
+        public RecordingState() {}
 
         public RecordingState(String tag) {
             this.tag = tag;
@@ -243,7 +243,7 @@ public final class TestNotifies {
         @Override
         public int[] begin(NotifyContext ctx) {
             calls.add("BEGIN:" + ctx.name() + ":" + ctx.totalDuration());
-            return new int[]{0};
+            return new int[] {0};
         }
 
         @Override
@@ -307,14 +307,14 @@ public final class TestNotifies {
         }
 
         @Override
-        public void load(CompoundTag tag) {
-        }
+        public void load(CompoundTag tag) {}
     }
 
     /** An instant that throws once. */
     public static final class InstantBomb extends InstantNotify {
-        public static final NotifyType<InstantBomb> TYPE = NotifyTypes.register(
-                NotifyType.builder("es_test:instant_bomb", NotifyKind.INSTANT, InstantBomb::new).build());
+        public static final NotifyType<InstantBomb> TYPE =
+                NotifyTypes.register(NotifyType.builder("es_test:instant_bomb", NotifyKind.INSTANT, InstantBomb::new)
+                        .build());
         public int calls;
 
         @Override
@@ -334,15 +334,16 @@ public final class TestNotifies {
         }
 
         @Override
-        public void load(CompoundTag tag) {
-        }
+        public void load(CompoundTag tag) {}
     }
 
     /** A type that only a montage may carry — the test double of a Montage Notify. */
     public static final class MontageOnly extends InstantNotify {
-        public static final NotifyType<MontageOnly> TYPE = NotifyTypes.register(
-                NotifyType.builder("es_test:montage_only", NotifyKind.INSTANT, MontageOnly::new)
-                        .montageOnly().nativeBranchingPoint().build());
+        public static final NotifyType<MontageOnly> TYPE =
+                NotifyTypes.register(NotifyType.builder("es_test:montage_only", NotifyKind.INSTANT, MontageOnly::new)
+                        .montageOnly()
+                        .nativeBranchingPoint()
+                        .build());
 
         @Override
         public NotifyType<?> type() {
@@ -350,8 +351,7 @@ public final class TestNotifies {
         }
 
         @Override
-        public void notify(NotifyContext ctx) {
-        }
+        public void notify(NotifyContext ctx) {}
 
         @Override
         public CompoundTag save() {
@@ -359,7 +359,6 @@ public final class TestNotifies {
         }
 
         @Override
-        public void load(CompoundTag tag) {
-        }
+        public void load(CompoundTag tag) {}
     }
 }

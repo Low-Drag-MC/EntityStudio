@@ -7,7 +7,6 @@ import com.lowdragmc.entitystudio.runtime.input.modifiers.ScalarModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.ScaleByDeltaTimeModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.SmoothModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier;
-
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -28,8 +27,7 @@ public final class InputModifiers {
         register(ResponseCurveModifier.ID, ResponseCurveModifier::new);
     }
 
-    private InputModifiers() {
-    }
+    private InputModifiers() {}
 
     public static synchronized void register(String id, Supplier<InputModifier> factory) {
         BY_ID.putIfAbsent(id, factory);

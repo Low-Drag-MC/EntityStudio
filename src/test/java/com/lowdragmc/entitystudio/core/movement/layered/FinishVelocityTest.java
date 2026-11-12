@@ -1,23 +1,23 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>What a layered move leaves behind on the tick it ends.</b>
@@ -50,7 +50,7 @@ class FinishVelocityTest {
         input.dt = TICK;
         out.reset();
         group.generate(state, input, env, settings, MIXER, out);
-        out.velocity.set(modeProposal);   // stand in for the mode's own generateMove
+        out.velocity.set(modeProposal); // stand in for the mode's own generateMove
         group.applyFinishVelocity(out, TICK);
     }
 
@@ -66,7 +66,7 @@ class FinishVelocityTest {
         group.add(oneTick(MoveMixMode.OVERRIDE_VELOCITY, 12f));
 
         tick(group, new Vector3f(0f, 0f, 12f));
-        tick(group, new Vector3f(0f, 0f, 10f));   // the move is gone; walking is decelerating
+        tick(group, new Vector3f(0f, 0f, 10f)); // the move is gone; walking is decelerating
 
         assertTrue(group.isEmpty());
         assertEquals(10f, out.velocity.z, 1e-6f, "nothing asked to change it");
@@ -112,7 +112,7 @@ class FinishVelocityTest {
         group.add(launch);
 
         tick(group, new Vector3f(0f, 0f, 30f));
-        tick(group, new Vector3f(6f, 0f, 8f));   // 10 blocks/s, pointing 3-4-5
+        tick(group, new Vector3f(6f, 0f, 8f)); // 10 blocks/s, pointing 3-4-5
 
         assertEquals(5f, out.velocity.length(), 1e-5f, "halved to the cap");
         assertEquals(3f, out.velocity.x, 1e-5f, "and the direction is untouched");
@@ -141,7 +141,7 @@ class FinishVelocityTest {
      */
     @Test
     void anOverridesResidualBeatsAnAdditives() {
-        for (boolean overrideFirst : new boolean[]{true, false}) {
+        for (boolean overrideFirst : new boolean[] {true, false}) {
             LinearVelocityMove wind = oneTick(MoveMixMode.ADDITIVE_VELOCITY, 2f);
             wind.finish.settleAt(0f, 0f, 99f);
             LinearVelocityMove dash = oneTick(MoveMixMode.OVERRIDE_VELOCITY, 12f);
@@ -179,7 +179,7 @@ class FinishVelocityTest {
     /** With two clamps there is nothing to add, so the tighter one wins. Unreal says the same. */
     @Test
     void theTighterOfTwoClampsWins() {
-        for (boolean looseFirst : new boolean[]{true, false}) {
+        for (boolean looseFirst : new boolean[] {true, false}) {
             LinearVelocityMove loose = oneTick(MoveMixMode.ADDITIVE_VELOCITY, 1f);
             loose.finish.clampTo(9f);
             LinearVelocityMove tight = oneTick(MoveMixMode.ADDITIVE_VELOCITY, 1f);
@@ -207,10 +207,8 @@ class FinishVelocityTest {
      */
     @Test
     void aResidualReachesTheStateThroughTheSolver() {
-        ModeTable modes = new ModeTable()
-                .put(new WalkingMode())
-                .put(new FallingMode())
-                .starting(MovementModes.WALKING);
+        ModeTable modes =
+                new ModeTable().put(new WalkingMode()).put(new FallingMode()).starting(MovementModes.WALKING);
         MoveExecutor floor = (delta, result) -> {
             result.reset();
             result.moved.set(delta.x, Math.max(delta.y, 0f), delta.z);
@@ -231,17 +229,18 @@ class FinishVelocityTest {
         assertEquals(12f, dashing.velocity.z, 1e-4f, "the dash is running");
 
         MoveSolver.step(dashing, idle, env, settings, modes, floor, scratch);
-        assertEquals(0f, dashing.velocity.z, 1e-4f,
+        assertEquals(
+                0f,
+                dashing.velocity.z,
+                1e-4f,
                 "the dash ended and asked the body to stop, and walking never knew it was there");
     }
 
     /** The control for the one above: the same dash without the parting word decelerates instead. */
     @Test
     void withoutOneTheModeSimplyDeceleratesFromWhereverTheMoveLeftIt() {
-        ModeTable modes = new ModeTable()
-                .put(new WalkingMode())
-                .put(new FallingMode())
-                .starting(MovementModes.WALKING);
+        ModeTable modes =
+                new ModeTable().put(new WalkingMode()).put(new FallingMode()).starting(MovementModes.WALKING);
         MoveExecutor floor = (delta, result) -> {
             result.reset();
             result.moved.set(delta.x, Math.max(delta.y, 0f), delta.z);
@@ -259,7 +258,10 @@ class FinishVelocityTest {
         MoveSolver.step(dashing, idle, env, settings, modes, floor, scratch);
         MoveSolver.step(dashing, idle, env, settings, modes, floor, scratch);
 
-        assertEquals(12f - settings.characterMovement().deceleration * TICK, dashing.velocity.z, 1e-4f,
+        assertEquals(
+                12f - settings.characterMovement().deceleration * TICK,
+                dashing.velocity.z,
+                1e-4f,
                 "one tick of braking, not a stop and not a hard cut");
     }
 
@@ -281,7 +283,8 @@ class FinishVelocityTest {
         FinishVelocity back = decoded.moves().getFirst().finish;
         assertEquals(FinishVelocity.Mode.SET, back.mode);
         assertEquals(3f, back.velocity.z, 1e-6f);
-        assertTrue(decoded.moves().get(1).finish.isDefault(),
+        assertTrue(
+                decoded.moves().get(1).finish.isDefault(),
                 "and a move with none stays with none — the presence bit is not a default");
     }
 
@@ -310,8 +313,7 @@ class FinishVelocityTest {
     @Test
     void aSnapshotTakenMidCancelStillHandsOnTheFinishVelocity() {
         LayeredMoveGroup live = new LayeredMoveGroup();
-        LinearVelocityMove dash = LinearVelocityMove.push(new Vector3f(0f, 0f, 12f), 1f,
-                MoveMixMode.OVERRIDE_VELOCITY);
+        LinearVelocityMove dash = LinearVelocityMove.push(new Vector3f(0f, 0f, 12f), 1f, MoveMixMode.OVERRIDE_VELOCITY);
         dash.finish.settleAt(0f, 0f, 3f);
         live.add(dash);
         tick(live, new Vector3f(0f, 0f, 12f));
@@ -329,8 +331,7 @@ class FinishVelocityTest {
     @Test
     void cancellingEverythingStillHandsOnTheFinishVelocity() {
         LayeredMoveGroup group = new LayeredMoveGroup();
-        LinearVelocityMove dash = LinearVelocityMove.push(new Vector3f(0f, 0f, 12f), 1f,
-                MoveMixMode.OVERRIDE_VELOCITY);
+        LinearVelocityMove dash = LinearVelocityMove.push(new Vector3f(0f, 0f, 12f), 1f, MoveMixMode.OVERRIDE_VELOCITY);
         dash.finish.settleAt(0f, 0f, 3f);
         group.add(dash);
         tick(group, new Vector3f(0f, 0f, 12f));
@@ -360,7 +361,7 @@ class FinishVelocityTest {
         out.reset();
         live.generate(state, input, env, settings, MIXER, out);
         out.reset();
-        live.generate(state, input, env, settings, MIXER, out);   // the move finishes; a residual is pending
+        live.generate(state, input, env, settings, MIXER, out); // the move finishes; a residual is pending
 
         live.copyFrom(new LayeredMoveGroup());
 

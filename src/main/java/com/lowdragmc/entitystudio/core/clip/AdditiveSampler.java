@@ -30,6 +30,7 @@ public final class AdditiveSampler {
     private final AdditiveSettings settings;
     /** The base pose, already in the space the subtraction happens in; null only for ANIM_SCALED. */
     private final @Nullable LocalPose constantBase;
+
     private final @Nullable Clip baseClip;
     private final @Nullable ClipBinding baseBinding;
     private final String issue;
@@ -41,12 +42,20 @@ public final class AdditiveSampler {
      * carry its base's value as well as its own.
      */
     private final float[] constantCurveBase;
+
     private final int[] scaledCurveIndex;
 
-    private AdditiveSampler(Clip clip, ClipBinding binding, Skeleton rig, AdditiveSettings settings,
-                            @Nullable LocalPose constantBase, @Nullable Clip baseClip,
-                            @Nullable ClipBinding baseBinding, String issue,
-                            float[] constantCurveBase, int[] scaledCurveIndex) {
+    private AdditiveSampler(
+            Clip clip,
+            ClipBinding binding,
+            Skeleton rig,
+            AdditiveSettings settings,
+            @Nullable LocalPose constantBase,
+            @Nullable Clip baseClip,
+            @Nullable ClipBinding baseBinding,
+            String issue,
+            float[] constantCurveBase,
+            int[] scaledCurveIndex) {
         this.clip = clip;
         this.binding = binding;
         this.rig = rig;
@@ -78,8 +87,8 @@ public final class AdditiveSampler {
         String issue = "";
         AdditiveBasePose mode = settings.basePose();
         if (mode.needsBaseClip() && baseClip == null) {
-            issue = "additive clip '" + clip.name() + "' wanted base pose " + mode + " from '"
-                    + settings.baseClipRef() + "', which is not here — measuring from the bind pose instead";
+            issue = "additive clip '" + clip.name() + "' wanted base pose " + mode + " from '" + settings.baseClipRef()
+                    + "', which is not here — measuring from the bind pose instead";
             mode = AdditiveBasePose.REF_POSE;
         }
         ClipBinding baseBinding = mode.needsBaseClip() ? ClipBinding.bind(baseClip, rig) : null;
@@ -107,13 +116,21 @@ public final class AdditiveSampler {
             scaledCurveIndex[i] = inBase;
             if (inBase >= 0 && !mode.variesOverTime()) {
                 // the base pose is one instant, so its curve value is one number
-                constantCurveBase[i] = sampleCurveOnce(curveSource, inBase,
-                        frameTime(curveSource, settings.baseFrame()));
+                constantCurveBase[i] =
+                        sampleCurveOnce(curveSource, inBase, frameTime(curveSource, settings.baseFrame()));
             }
         }
-        return new AdditiveSampler(clip, binding, rig, settings, constant,
-                mode.needsBaseClip() ? baseClip : null, baseBinding, issue,
-                constantCurveBase, scaledCurveIndex);
+        return new AdditiveSampler(
+                clip,
+                binding,
+                rig,
+                settings,
+                constant,
+                mode.needsBaseClip() ? baseClip : null,
+                baseBinding,
+                issue,
+                constantCurveBase,
+                scaledCurveIndex);
     }
 
     private static float sampleCurveOnce(Clip clip, int curveIndex, float time) {
@@ -183,10 +200,10 @@ public final class AdditiveSampler {
         if (!settings.basePose().variesOverTime()) {
             return own - constantCurveBase[curveIndex];
         }
-        float fraction = clip.duration() > 0f
-                ? Math.min(1f, Math.max(0f, clip.normalizeTime(time) / clip.duration())) : 0f;
-        return own - cursors.additiveBaseCursors(baseClip)
-                .sampleCurve(baseClip, inBase, baseClip.duration() * fraction);
+        float fraction =
+                clip.duration() > 0f ? Math.min(1f, Math.max(0f, clip.normalizeTime(time) / clip.duration())) : 0f;
+        return own
+                - cursors.additiveBaseCursors(baseClip).sampleCurve(baseClip, inBase, baseClip.duration() * fraction);
     }
 
     private LocalPose baseAt(float time, SampleCursors cursors) {
@@ -196,10 +213,9 @@ public final class AdditiveSampler {
         // ANIM_SCALED: the base clip at the same normalized time (AnimSequence.cpp:1943-1954)
         LocalPose base = cursors.additiveBase(rig.jointCount());
         rig.copyBindPoseTo(base);
-        float fraction = clip.duration() > 0f
-                ? Math.min(1f, Math.max(0f, clip.normalizeTime(time) / clip.duration())) : 0f;
-        baseClip.sample(baseClip.duration() * fraction, baseBinding, base,
-                cursors.additiveBaseCursors(baseClip));
+        float fraction =
+                clip.duration() > 0f ? Math.min(1f, Math.max(0f, clip.normalizeTime(time) / clip.duration())) : 0f;
+        baseClip.sample(baseClip.duration() * fraction, baseBinding, base, cursors.additiveBaseCursors(baseClip));
         withRootAsAuthored(baseClip, baseBinding, base, baseClip.duration() * fraction);
         if (settings.type().isMeshSpaceRotation()) {
             base.toMeshRotation(rig);

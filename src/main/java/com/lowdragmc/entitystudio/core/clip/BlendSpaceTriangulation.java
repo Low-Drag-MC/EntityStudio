@@ -27,27 +27,37 @@ public final class BlendSpaceTriangulation {
     /** Below this cross product (in unit space) the samples count as collinear. */
     private static final float COLLINEAR_EPS = 1e-5f;
 
-    private record Triangle(int a, int b, int c) {
-    }
+    private record Triangle(int a, int b, int c) {}
 
     private final int sampleCount;
     /** Samples in normalized [0,1] axis space. */
     private final float[] xs;
+
     private final float[] ys;
     private final BlendSpace.Axis axisX;
-    private final BlendSpace.Axis axisY;   // null on a 1D space
+    private final BlendSpace.Axis axisY; // null on a 1D space
     private final boolean oneDimensional;
     /** 1D path: sample indices ordered along the line, with their position on it. */
     private final int[] order;
+
     private final float[] position;
     /** 1D path: the line's direction in unit space (x-axis for a declared 1D space). */
     private final float lineDirX, lineDirY;
+
     private final List<Triangle> triangles;
 
-    private BlendSpaceTriangulation(int sampleCount, float[] xs, float[] ys,
-                                    BlendSpace.Axis axisX, BlendSpace.Axis axisY,
-                                    boolean oneDimensional, int[] order, float[] position,
-                                    float lineDirX, float lineDirY, List<Triangle> triangles) {
+    private BlendSpaceTriangulation(
+            int sampleCount,
+            float[] xs,
+            float[] ys,
+            BlendSpace.Axis axisX,
+            BlendSpace.Axis axisY,
+            boolean oneDimensional,
+            int[] order,
+            float[] position,
+            float lineDirX,
+            float lineDirY,
+            List<Triangle> triangles) {
         this.sampleCount = sampleCount;
         this.xs = xs;
         this.ys = ys;
@@ -90,11 +100,11 @@ public final class BlendSpaceTriangulation {
             for (int i = 0; i < n; i++) {
                 position[i] = xs[i] * dirX + ys[i] * dirY;
             }
-            return new BlendSpaceTriangulation(n, xs, ys, axisX, axisY, true,
-                    sortedByPosition(position), position, dirX, dirY, List.of());
+            return new BlendSpaceTriangulation(
+                    n, xs, ys, axisX, axisY, true, sortedByPosition(position), position, dirX, dirY, List.of());
         }
-        return new BlendSpaceTriangulation(n, xs, ys, axisX, axisY, false, new int[0], new float[0],
-                0f, 0f, delaunay(xs, ys, n));
+        return new BlendSpaceTriangulation(
+                n, xs, ys, axisX, axisY, false, new int[0], new float[0], 0f, 0f, delaunay(xs, ys, n));
     }
 
     /** True when the samples cannot form a triangle and the solver blends along a line instead. */
@@ -167,7 +177,7 @@ public final class BlendSpaceTriangulation {
             int b = order[i + 1];
             if (p >= position[a] && p <= position[b]) {
                 float span = position[b] - position[a];
-                if (span <= 1e-6f) {      // duplicate samples: no gradient to blend across
+                if (span <= 1e-6f) { // duplicate samples: no gradient to blend across
                     out[a] = 1f;
                     return;
                 }
@@ -177,7 +187,7 @@ public final class BlendSpaceTriangulation {
                 return;
             }
         }
-        out[last] = 1f;   // unreachable unless the positions are not sorted
+        out[last] = 1f; // unreachable unless the positions are not sorted
     }
 
     // ---- 2D
@@ -215,7 +225,8 @@ public final class BlendSpaceTriangulation {
         float ax = xs[a], ay = ys[a];
         float dx = xs[b] - ax, dy = ys[b] - ay;
         float lengthSquared = dx * dx + dy * dy;
-        float t = lengthSquared < 1e-12f ? 0f
+        float t = lengthSquared < 1e-12f
+                ? 0f
                 : Math.max(0f, Math.min(1f, ((nx - ax) * dx + (ny - ay) * dy) / lengthSquared));
         float px = ax + dx * t, py = ay + dy * t;
         float distance = (nx - px) * (nx - px) + (ny - py) * (ny - py);
@@ -234,11 +245,11 @@ public final class BlendSpaceTriangulation {
         float cx = xs[triangle.c], cy = ys[triangle.c];
         float area = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
         if (Math.abs(area) < 1e-12f) {
-            return new float[]{-1f, -1f, -1f};
+            return new float[] {-1f, -1f, -1f};
         }
         float w0 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / area;
         float w1 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / area;
-        return new float[]{w0, w1, 1f - w0 - w1};
+        return new float[] {w0, w1, 1f - w0 - w1};
     }
 
     // ---- construction helpers
@@ -290,7 +301,7 @@ public final class BlendSpaceTriangulation {
                 }
             }
         }
-        return new int[]{bestA, bestB};
+        return new int[] {bestA, bestB};
     }
 
     private static int[] sortedByPosition(float[] position) {
@@ -317,9 +328,12 @@ public final class BlendSpaceTriangulation {
         float[] py = new float[n + 3];
         System.arraycopy(xs, 0, px, 0, n);
         System.arraycopy(ys, 0, py, 0, n);
-        px[n] = -10f;     py[n] = -10f;
-        px[n + 1] = 10f;  py[n + 1] = -10f;
-        px[n + 2] = 0f;   py[n + 2] = 10f;
+        px[n] = -10f;
+        py[n] = -10f;
+        px[n + 1] = 10f;
+        py[n + 1] = -10f;
+        px[n + 2] = 0f;
+        py[n + 2] = 10f;
 
         List<Triangle> triangles = new ArrayList<>();
         triangles.add(new Triangle(n, n + 1, n + 2));
@@ -356,7 +370,7 @@ public final class BlendSpaceTriangulation {
                 return;
             }
         }
-        edges.add(new int[]{a, b});
+        edges.add(new int[] {a, b});
     }
 
     private static boolean inCircumcircle(float[] px, float[] py, Triangle triangle, float x, float y) {

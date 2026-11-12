@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.prefab.nesting;
 
-import net.minecraft.resources.ResourceLocation;
-
 import java.util.List;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * What a convert or replace found, for a person to read; entries are named by path from the top.
@@ -13,10 +12,19 @@ import java.util.List;
  * @param orderNotKept order or parent the prefab's structure cannot express; the prefab's is kept
  * @param notKept      what could not be carried over, and why
  */
-public record ConversionReport(ResourceLocation prefab, int paired, int overrides, List<String> overridden,
-                               List<String> added, List<String> removed,
-                               List<String> addedComponents, List<String> removedComponents, List<String> appeared,
-                               List<String> ambiguous, List<String> orderNotKept, List<String> notKept) {
+public record ConversionReport(
+        ResourceLocation prefab,
+        int paired,
+        int overrides,
+        List<String> overridden,
+        List<String> added,
+        List<String> removed,
+        List<String> addedComponents,
+        List<String> removedComponents,
+        List<String> appeared,
+        List<String> ambiguous,
+        List<String> orderNotKept,
+        List<String> notKept) {
 
     public ConversionReport {
         overridden = List.copyOf(overridden);
@@ -31,14 +39,25 @@ public record ConversionReport(ResourceLocation prefab, int paired, int override
     }
 
     public boolean isExact() {
-        return added.isEmpty() && removed.isEmpty() && addedComponents.isEmpty() && removedComponents.isEmpty()
-                && appeared.isEmpty() && ambiguous.isEmpty() && orderNotKept.isEmpty() && notKept.isEmpty();
+        return added.isEmpty()
+                && removed.isEmpty()
+                && addedComponents.isEmpty()
+                && removedComponents.isEmpty()
+                && appeared.isEmpty()
+                && ambiguous.isEmpty()
+                && orderNotKept.isEmpty()
+                && notKept.isEmpty();
     }
 
     public String describe() {
         StringBuilder out = new StringBuilder();
-        out.append("an occurrence of ").append(prefab).append(": ").append(paired).append(" object(s) found in it, ")
-                .append(overrides).append(" value(s) of theirs differing from it\n");
+        out.append("an occurrence of ")
+                .append(prefab)
+                .append(": ")
+                .append(paired)
+                .append(" object(s) found in it, ")
+                .append(overrides)
+                .append(" value(s) of theirs differing from it\n");
         section(out, "values differing from it, kept as overrides", overridden);
         section(out, "added (the prefab does not have them)", added);
         section(out, "left out (the prefab has them, the tree did not)", removed);

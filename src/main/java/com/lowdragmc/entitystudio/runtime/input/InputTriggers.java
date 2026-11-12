@@ -7,11 +7,10 @@ import com.lowdragmc.entitystudio.runtime.input.triggers.HoldAndReleaseTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.PulseTrigger;
+import com.lowdragmc.entitystudio.runtime.input.triggers.ReleasedTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.RepeatedPressTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.RepeatedTapTrigger;
-import com.lowdragmc.entitystudio.runtime.input.triggers.ReleasedTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger;
-
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -52,8 +51,7 @@ public final class InputTriggers {
         register(ChordBlockerTrigger.BLOCKER_ID, ChordBlockerTrigger::new);
     }
 
-    private InputTriggers() {
-    }
+    private InputTriggers() {}
 
     public static synchronized void register(String id, Supplier<InputTrigger> factory) {
         BY_ID.putIfAbsent(id, factory);

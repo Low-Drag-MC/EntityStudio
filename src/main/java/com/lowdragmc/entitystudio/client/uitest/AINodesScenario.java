@@ -32,12 +32,11 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>The AI and navigation nodes, as an author meets them</b> (doc 50 §5.11): AI MoveTo a wait with its two ends and
@@ -49,7 +48,10 @@ import java.util.List;
  * only a drawn node can say: every filter and capability pin is a string underneath, and a search instead of a text box
  * is decided by the parameter's kind alone.
  */
-@LDLRegisterClient(name = "es_ai_nodes", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_ai_nodes",
+        group = EsUiTest.EDITOR_GROUP,
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class AINodesScenario implements UIScenario {
 
@@ -57,13 +59,16 @@ public class AINodesScenario implements UIScenario {
     private static final String SUBJECT = "AISubject";
     /** Registered by this scenario, as an add-on would: there for the rest of the client's run, used by nobody. */
     private static final String FILTER = "entitystudio:uitest_wary";
+
     private static final String AI_MOVE_TO = "aiMoveTo";
     private static final String MOVE_TO_ACTOR = "moveToActor";
     private static final String HAS_CAPABILITY = "hasCapability";
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "editor", "script", "ai").guiScale(2).scenarioTimeoutMs(120_000)
+        options.tags("entitystudio", "editor", "script", "ai")
+                .guiScale(2)
+                .scenarioTimeoutMs(120_000)
                 .settleAfterAssertions(false);
     }
 
@@ -76,32 +81,42 @@ public class AINodesScenario implements UIScenario {
         });
         EsUiTest.openEditorWithProject(s);
         s.settleMs(600)
-                .step("create and open a script holding AI MoveTo, Move To Actor, Has Capability and On Move "
-                        + "Completed", ctx -> EsUiTest.addAndOpen(ctx, ScriptResource.INSTANCE, ASSET, fixture()))
-                .waitUntil("the graph editor is open on it", ctx -> scriptView(ctx) != null
-                        && node(ctx, AI_MOVE_TO) != null && node(ctx, MOVE_TO_ACTOR) != null)
+                .step(
+                        "create and open a script holding AI MoveTo, Move To Actor, Has Capability and On Move "
+                                + "Completed",
+                        ctx -> EsUiTest.addAndOpen(ctx, ScriptResource.INSTANCE, ASSET, fixture()))
+                .waitUntil(
+                        "the graph editor is open on it",
+                        ctx -> scriptView(ctx) != null
+                                && node(ctx, AI_MOVE_TO) != null
+                                && node(ctx, MOVE_TO_ACTOR) != null)
                 // ⚠️ opened behind the Scene, its tab not chosen: what is drawn — the screenshot — is the Scene
-                .step("bring its tab to the front", ctx -> scriptView(ctx).getViewContainer().selectView(
-                        scriptView(ctx)));
+                .step(
+                        "bring its tab to the front",
+                        ctx -> scriptView(ctx).getViewContainer().selectView(scriptView(ctx)));
         EsUiTest.collapseScene(s, AINodesScenario::scriptView);
         // into the visible canvas, clear of the panels in its corners — see ScriptEventParamsScenario
         s.step("bring the nodes into the visible canvas", ctx -> {
-            GraphView view = scriptView(ctx).getCurrentView();
-            var container = view.getContentViewContainer();
-            // right of the Blackboard, left of the canvas's own Inspector
-            node(ctx, AI_MOVE_TO).setPosition(container.worldToLocalLayoutOffset(
-                    new Vector2f(view.getPositionX() + 190f, view.getPositionY() + 80f)));
-            node(ctx, MOVE_TO_ACTOR).setPosition(container.worldToLocalLayoutOffset(
-                    new Vector2f(view.getPositionX() + 680f, view.getPositionY() + 80f)));
-            node(ctx, HAS_CAPABILITY).setPosition(container.worldToLocalLayoutOffset(
-                    new Vector2f(view.getPositionX() + 190f, view.getPositionY() + 420f)));
-            moveCompleted(ctx).setPosition(container.worldToLocalLayoutOffset(
-                    new Vector2f(view.getPositionX() + 680f, view.getPositionY() + 460f)));
-            view.clearAllSelected();
-        }).settleMs(500);
+                    GraphView view = scriptView(ctx).getCurrentView();
+                    var container = view.getContentViewContainer();
+                    // right of the Blackboard, left of the canvas's own Inspector
+                    node(ctx, AI_MOVE_TO)
+                            .setPosition(container.worldToLocalLayoutOffset(
+                                    new Vector2f(view.getPositionX() + 190f, view.getPositionY() + 80f)));
+                    node(ctx, MOVE_TO_ACTOR)
+                            .setPosition(container.worldToLocalLayoutOffset(
+                                    new Vector2f(view.getPositionX() + 680f, view.getPositionY() + 80f)));
+                    node(ctx, HAS_CAPABILITY)
+                            .setPosition(container.worldToLocalLayoutOffset(
+                                    new Vector2f(view.getPositionX() + 190f, view.getPositionY() + 420f)));
+                    moveCompleted(ctx)
+                            .setPosition(container.worldToLocalLayoutOffset(
+                                    new Vector2f(view.getPositionX() + 680f, view.getPositionY() + 460f)));
+                    view.clearAllSelected();
+                })
+                .settleMs(500);
 
-        s.group("AI MoveTo is a wait with two ends", g -> g
-                .check("titled as Unreal's", ctx -> {
+        s.group("AI MoveTo is a wait with two ends", g -> g.check("titled as Unreal's", ctx -> {
                     String title = node(ctx, AI_MOVE_TO).getTitle().getString();
                     ctx.log("title '" + title + "'");
                     return "AI MoveTo".equals(title);
@@ -114,8 +129,13 @@ public class AINodesScenario implements UIScenario {
                 .check("taking Unreal's pins, a Pawn first", ctx -> {
                     List<String> inputs = inputs(node(ctx, AI_MOVE_TO));
                     ctx.log("inputs " + inputs);
-                    return inputs.equals(List.of(MemberNodes.TRIGGER, "pawn", "destination", "targetActor",
-                            "acceptanceRadius", "stopOnOverlap"));
+                    return inputs.equals(List.of(
+                            MemberNodes.TRIGGER,
+                            "pawn",
+                            "destination",
+                            "targetActor",
+                            "acceptanceRadius",
+                            "stopOnOverlap"));
                 })
                 .check("at the one set of defaults — a tenth of the body's radius, its own radius counted", ctx -> {
                     Object radius = constant(node(ctx, AI_MOVE_TO), "acceptanceRadius");
@@ -124,17 +144,25 @@ public class AINodesScenario implements UIScenario {
                     return Float.valueOf(-1f).equals(radius) && Boolean.TRUE.equals(overlap);
                 }));
 
-        s.group("Move To Actor's pins are Unreal's, at the one set of defaults", g -> g
-                .check("Goal, Acceptance Radius, Stop On Overlap, Use Pathfinding, Can Strafe, Filter Class, Allow "
-                        + "Partial Path", ctx -> {
-                    List<String> inputs = inputs(node(ctx, MOVE_TO_ACTOR));
-                    ctx.log("inputs " + inputs);
-                    return inputs.containsAll(List.of("goal", "acceptanceRadius", "stopOnOverlap", "usePathfinding",
-                            "canStrafe", "filterClass", "allowPartialPath"));
-                })
+        s.group("Move To Actor's pins are Unreal's, at the one set of defaults", g -> g.check(
+                        "Goal, Acceptance Radius, Stop On Overlap, Use Pathfinding, Can Strafe, Filter Class, Allow "
+                                + "Partial Path",
+                        ctx -> {
+                            List<String> inputs = inputs(node(ctx, MOVE_TO_ACTOR));
+                            ctx.log("inputs " + inputs);
+                            return inputs.containsAll(List.of(
+                                    "goal",
+                                    "acceptanceRadius",
+                                    "stopOnOverlap",
+                                    "usePathfinding",
+                                    "canStrafe",
+                                    "filterClass",
+                                    "allowPartialPath"));
+                        })
                 .check("not strafing, partial paths allowed", ctx -> {
                     NodeModel move = node(ctx, MOVE_TO_ACTOR);
-                    ctx.log("strafe " + constant(move, "canStrafe") + ", partial " + constant(move, "allowPartialPath"));
+                    ctx.log("strafe " + constant(move, "canStrafe") + ", partial "
+                            + constant(move, "allowPartialPath"));
                     return !Boolean.TRUE.equals(constant(move, "canStrafe"))
                             && Boolean.TRUE.equals(constant(move, "allowPartialPath"));
                 })
@@ -144,35 +172,41 @@ public class AINodesScenario implements UIScenario {
                     return outputs.containsAll(List.of("result", "requestId"));
                 }));
 
-        s.group("a filter and a capability are picked, not spelled", g -> g
-                .check("Filter Class is a search offering every registered filter, an add-on's too", ctx -> {
-                    List<String> found = new ArrayList<>();
-                    SearchComponentConfigurator<String> filters = searchOffering(ctx, NavQueryFilters.DEFAULT);
-                    ctx.require("a search offering the default filter", filters != null);
-                    filters.search("", found::add);
-                    ctx.log("the filter search offers " + found);
-                    // blank first: the default where it is used, to put back once a filter was picked (review M4)
-                    return !found.isEmpty() && found.get(0).isEmpty() && found.contains(NavQueryFilters.DEFAULT)
-                            && found.contains(FILTER);
-                })
+        s.group("a filter and a capability are picked, not spelled", g -> g.check(
+                        "Filter Class is a search offering every registered filter, an add-on's too", ctx -> {
+                            List<String> found = new ArrayList<>();
+                            SearchComponentConfigurator<String> filters = searchOffering(ctx, NavQueryFilters.DEFAULT);
+                            ctx.require("a search offering the default filter", filters != null);
+                            filters.search("", found::add);
+                            ctx.log("the filter search offers " + found);
+                            // blank first: the default where it is used, to put back once a filter was picked (review
+                            // M4)
+                            return !found.isEmpty()
+                                    && found.get(0).isEmpty()
+                                    && found.contains(NavQueryFilters.DEFAULT)
+                                    && found.contains(FILTER);
+                        })
                 .check("and Capability a search offering the capabilities, found by a word", ctx -> {
                     SearchComponentConfigurator<String> capabilities = searchOffering(ctx, NavCapabilities.SWIM.id());
                     ctx.require("a search offering the capabilities", capabilities != null);
                     List<String> found = new ArrayList<>();
                     capabilities.search("door", found::add);
                     ctx.log("'door' finds " + found);
-                    return found.contains(NavCapabilities.OPEN_DOORS.id()) && !found.contains(NavCapabilities.SWIM.id());
+                    return found.contains(NavCapabilities.OPEN_DOORS.id())
+                            && !found.contains(NavCapabilities.SWIM.id());
                 })
                 .screenshot("99_ai_nodes"));
-        s.step("pick the add-on's filter on Move To Actor", ctx ->
-                searchOffering(ctx, NavQueryFilters.DEFAULT).searchComponent.setSelected(FILTER, true));
+        s.step("pick the add-on's filter on Move To Actor", ctx -> searchOffering(ctx, NavQueryFilters.DEFAULT)
+                .searchComponent
+                .setSelected(FILTER, true));
         s.waitUntil("it is written to the pin", ctx -> {
             Object picked = constant(node(ctx, MOVE_TO_ACTOR), "filterClass");
             ctx.log("filter class " + picked);
             return FILTER.equals(picked);
         });
-        s.step("and the default picked again", ctx ->
-                searchOffering(ctx, NavQueryFilters.DEFAULT).searchComponent.setSelected("", true));
+        s.step("and the default picked again", ctx -> searchOffering(ctx, NavQueryFilters.DEFAULT)
+                .searchComponent
+                .setSelected("", true));
         s.waitUntil("the pin is blank again: the controller's default", ctx -> {
             Object picked = constant(node(ctx, MOVE_TO_ACTOR), "filterClass");
             ctx.log("filter class " + picked);
@@ -186,18 +220,23 @@ public class AINodesScenario implements UIScenario {
         });
 
         // ---- the Inspector, beside the script: the default filter a dropdown of the registered ones
-        EsUiTest.collapseView(s, "the Hierarchy, so the whole component is reachable",
-                ctx -> EsUiTest.editor(ctx).hierarchyView, ctx -> EsUiTest.editor(ctx).inspectorView);
-        s.settleMs(400).step("an object with an AI controller, selected", ctx -> {
-            ESObject root = EsUiTest.editor(ctx).prefabRoot();
-            ctx.require("the project has a root", root != null);
-            ESObject subject = new ESObject(SUBJECT);
-            root.addChild(subject);
-            ESComponent created = ESComponents.create(AIControllerComponent.TYPE);
-            ctx.require("the AI controller exists", created != null);
-            subject.addComponent(created);
-            EsUiTest.editor(ctx).onObjectSelected(subject);
-        }).settleMs(500)
+        EsUiTest.collapseView(
+                s,
+                "the Hierarchy, so the whole component is reachable",
+                ctx -> EsUiTest.editor(ctx).hierarchyView,
+                ctx -> EsUiTest.editor(ctx).inspectorView);
+        s.settleMs(400)
+                .step("an object with an AI controller, selected", ctx -> {
+                    ESObject root = EsUiTest.editor(ctx).prefabRoot();
+                    ctx.require("the project has a root", root != null);
+                    ESObject subject = new ESObject(SUBJECT);
+                    root.addChild(subject);
+                    ESComponent created = ESComponents.create(AIControllerComponent.TYPE);
+                    ctx.require("the AI controller exists", created != null);
+                    subject.addComponent(created);
+                    EsUiTest.editor(ctx).onObjectSelected(subject);
+                })
+                .settleMs(500)
                 // a component's group comes up folded; its bar's title is the fold control
                 .click("#es_component_label_" + AIControllerComponent.TYPE)
                 .settleMs(400)
@@ -205,10 +244,13 @@ public class AINodesScenario implements UIScenario {
                 .check("offering the default, every registered filter, an add-on's too", ctx -> {
                     List<String> candidates = filterDropdown(ctx).selector.getCandidates();
                     ctx.log("candidates " + candidates);
-                    return candidates.contains("") && candidates.contains(NavQueryFilters.DEFAULT)
+                    return candidates.contains("")
+                            && candidates.contains(NavQueryFilters.DEFAULT)
                             && candidates.contains(FILTER);
                 })
-                .check("set to the default", ctx -> controller(ctx).defaultNavigationFilterName().isBlank())
+                .check(
+                        "set to the default",
+                        ctx -> controller(ctx).defaultNavigationFilterName().isBlank())
                 .check("beside it Allow Strafe, off, and Set Control Rotation From Pawn Orientation, on", ctx -> {
                     BooleanConfigurator strafe = tick(ctx, "Allow Strafe");
                     BooleanConfigurator fromPawn = tick(ctx, "Set Control Rotation From Pawn Orientation");
@@ -219,22 +261,32 @@ public class AINodesScenario implements UIScenario {
                 .screenshot("99_ai_controller_inspector")
                 // two edits, so that undoing the second lands on the first: undoing the only one goes back to the
                 // project as it was opened, before this scenario put its object in
-                .step("tick Allow Strafe", ctx -> tick(ctx, "Allow Strafe").toggle.setOn(true, true))
+                .step(
+                        "tick Allow Strafe",
+                        ctx -> tick(ctx, "Allow Strafe").toggle.setOn(true, true))
                 .settleMs(200)
-                .check("the controller strafes for AI MoveTo", ctx -> controller(ctx).allowStrafe())
-                .step("pick the add-on's filter", ctx -> filterDropdown(ctx).selector.setSelected(FILTER))
+                .check("the controller strafes for AI MoveTo", ctx -> controller(ctx)
+                        .allowStrafe())
+                .step(
+                        "pick the add-on's filter",
+                        ctx -> filterDropdown(ctx).selector.setSelected(FILTER))
                 .settleMs(200)
-                .check("the controller's default filter is it", ctx ->
-                        NavFilterName.of(FILTER).equals(controller(ctx).defaultNavigationFilterName()))
+                .check("the controller's default filter is it", ctx -> NavFilterName.of(FILTER)
+                        .equals(controller(ctx).defaultNavigationFilterName()))
                 .step("undo", ctx -> {
                     List<String> names = new ArrayList<>();
-                    EsUiTest.editor(ctx).historyView.getUndoStack().forEach(item -> names.add(item.name().getString()));
+                    EsUiTest.editor(ctx)
+                            .historyView
+                            .getUndoStack()
+                            .forEach(item -> names.add(item.name().getString()));
                     ctx.log("history before undo: " + names);
                     EsUiTest.editor(ctx).historyView.undo();
                 })
                 .settleMs(300)
-                .check("undo puts the default filter back, and leaves Allow Strafe ticked", ctx ->
-                        controller(ctx).defaultNavigationFilterName().isBlank() && controller(ctx).allowStrafe());
+                .check(
+                        "undo puts the default filter back, and leaves Allow Strafe ticked",
+                        ctx -> controller(ctx).defaultNavigationFilterName().isBlank()
+                                && controller(ctx).allowStrafe());
 
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
         s.teardown("take the script back out of the library", ctx -> {
@@ -331,7 +383,9 @@ public class AINodesScenario implements UIScenario {
     @Nullable
     private static Object constant(NodeModel node, String port) {
         PortModel model = node.getInputsById().get(port);
-        return model == null || model.getEmbeddedValue() == null ? null : model.getEmbeddedValue().getValue();
+        return model == null || model.getEmbeddedValue() == null
+                ? null
+                : model.getEmbeddedValue().getValue();
     }
 
     @Nullable
@@ -352,8 +406,11 @@ public class AINodesScenario implements UIScenario {
             return null;
         }
         for (var node : view.getCurrentView().getGraph().graphModel.getNodeModels()) {
-            if (node instanceof ICustomNodeModel custom && custom.getNode() instanceof MemberNodes.MemberNode<?> call
-                    && call.member() != null && name.equals(call.member().name()) && node instanceof NodeModel model) {
+            if (node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof MemberNodes.MemberNode<?> call
+                    && call.member() != null
+                    && name.equals(call.member().name())
+                    && node instanceof NodeModel model) {
                 return model;
             }
         }

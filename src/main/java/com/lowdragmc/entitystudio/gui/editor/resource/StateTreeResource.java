@@ -20,8 +20,7 @@ public class StateTreeResource extends Resource<CompoundTag> {
 
     public static final StateTreeResource INSTANCE = new StateTreeResource();
 
-    protected StateTreeResource() {
-    }
+    protected StateTreeResource() {}
 
     @Override
     public IGuiTexture getIcon() {
@@ -44,7 +43,8 @@ public class StateTreeResource extends Resource<CompoundTag> {
     }
 
     @Override
-    public ResourceProviderContainer<CompoundTag> createResourceProviderContainer(IResourceProvider<CompoundTag> provider) {
+    public ResourceProviderContainer<CompoundTag> createResourceProviderContainer(
+            IResourceProvider<CompoundTag> provider) {
         return new StateTreeResourceProviderContainer(provider);
     }
 }

@@ -35,12 +35,21 @@ public abstract class LevelChunkNavMixin {
     @Final
     Level level;
 
-    @WrapOperation(method = "setBlockState",
-            at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/world/level/chunk/LevelChunkSection;setBlockState(IIILnet/minecraft/world/level/block/state/BlockState;)Lnet/minecraft/world/level/block/state/BlockState;"))
-    private BlockState entitystudio$noticeForNavigation(LevelChunkSection section, int x, int y, int z, BlockState state,
-                                                        Operation<BlockState> original,
-                                                        @Local(argsOnly = true) BlockPos pos) {
+    @WrapOperation(
+            method = "setBlockState",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/level/chunk/LevelChunkSection;setBlockState(IIILnet/minecraft/world/level/block/state/BlockState;)Lnet/minecraft/world/level/block/state/BlockState;"))
+    private BlockState entitystudio$noticeForNavigation(
+            LevelChunkSection section,
+            int x,
+            int y,
+            int z,
+            BlockState state,
+            Operation<BlockState> original,
+            @Local(argsOnly = true) BlockPos pos) {
         BlockState previous = original.call(section, x, y, z, state);
         if (previous != state && !level.isClientSide) {
             NavigationSystem.blockChanged(level, pos, previous, state);

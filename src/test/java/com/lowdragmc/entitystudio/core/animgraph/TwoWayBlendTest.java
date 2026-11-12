@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
@@ -9,12 +12,8 @@ import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-import org.junit.jupiter.api.Test;
-
 import java.util.Map;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
 
 /**
  * The Blend node as Unreal's Two Way Blend ({@code AnimNode_TwoWayBlend.cpp}): the alpha by each of its three
@@ -43,7 +42,8 @@ class TwoWayBlendTest {
         g.wire(blend, "pose", out, "result");
         g.var("alpha", VarType.FLOAT, 0f);
         g.var("on", VarType.BOOL, 0f);
-        return AnimGraphBinding.bind(compileOk(g.build()), skeleton3(), resolver(a, b)).newInstance();
+        return AnimGraphBinding.bind(compileOk(g.build()), skeleton3(), resolver(a, b))
+                .newInstance();
     }
 
     private static AnimGraphInstance zeroTen(Map<String, Object> options) {
@@ -72,8 +72,13 @@ class TwoWayBlendTest {
      */
     @Test
     void aNumberGoesThroughItsClampThenItsScaleBias() {
-        AnimGraphInstance inst = zeroTen(opts("alphaScaleBiasClamp/clampResult", true,
-                "alphaScaleBiasClamp/clampMax", 0.2f, "alphaScaleBias/scale", 2f));
+        AnimGraphInstance inst = zeroTen(opts(
+                "alphaScaleBiasClamp/clampResult",
+                true,
+                "alphaScaleBiasClamp/clampMax",
+                0.2f,
+                "alphaScaleBias/scale",
+                2f));
         inst.setFloat(inst.paramIndex("alpha"), 0.25f);
         inst.update(0.1f);
         assertEquals(4f, spineX(inst), EPS);
@@ -82,8 +87,8 @@ class TwoWayBlendTest {
     /** The clamp's Interp Result: a jump in the number is eased toward at the interp speed, not taken at once. */
     @Test
     void aNumberEasesTowardItsTargetAtTheClampsInterpSpeed() {
-        AnimGraphInstance inst = zeroTen(opts("alphaScaleBiasClamp/interpResult", true,
-                "alphaScaleBiasClamp/interpSpeedIncreasing", 5f));
+        AnimGraphInstance inst = zeroTen(
+                opts("alphaScaleBiasClamp/interpResult", true, "alphaScaleBiasClamp/interpSpeedIncreasing", 5f));
         inst.update(0.1f);
         inst.setFloat(inst.paramIndex("alpha"), 1f);
         inst.update(0.1f);
@@ -96,8 +101,15 @@ class TwoWayBlendTest {
     /** A switch: on fades to B over Blend In Time, off back to A over Blend Out Time, along the blend option. */
     @Test
     void aSwitchFadesInAndOutOverItsOwnTimes() {
-        AnimGraphInstance inst = zeroTen(opts("alphaInputType", "Bool", "alphaBoolBlend/blendInTime", 0.4f,
-                "alphaBoolBlend/blendOutTime", 0.2f, "alphaBoolBlend/blendOption", "LINEAR"));
+        AnimGraphInstance inst = zeroTen(opts(
+                "alphaInputType",
+                "Bool",
+                "alphaBoolBlend/blendInTime",
+                0.4f,
+                "alphaBoolBlend/blendOutTime",
+                0.2f,
+                "alphaBoolBlend/blendOption",
+                "LINEAR"));
         int on = inst.paramIndex("on");
         inst.update(0.1f);
         assertEquals(0f, spineX(inst), EPS, "off from the start: no fade in from nothing");
@@ -120,8 +132,10 @@ class TwoWayBlendTest {
      */
     @Test
     void aCurveAlphaReadsWhatThePreviousUpdateFinishedWith() {
-        AnimGraphInstance inst = blend(opts("alphaInputType", "Curve", "alphaCurveName", "Mix"),
-                withCurve("a", 0f, "Mix", 0.7f), withCurve("b", 10f, "Mix", 0.7f));
+        AnimGraphInstance inst = blend(
+                opts("alphaInputType", "Curve", "alphaCurveName", "Mix"),
+                withCurve("a", 0f, "Mix", 0.7f),
+                withCurve("b", 10f, "Mix", 0.7f));
         inst.update(0.1f);
         assertEquals(0f, spineX(inst), EPS, "nothing finished before the first update");
         inst.update(0.1f);
@@ -133,9 +147,18 @@ class TwoWayBlendTest {
     /** The curve path goes through the clamp table, not the outer scale and bias — as Unreal's does. */
     @Test
     void aCurveAlphaGoesThroughTheClampAndNotTheScaleBias() {
-        AnimGraphInstance inst = blend(opts("alphaInputType", "Curve", "alphaCurveName", "Mix",
-                        "alphaScaleBiasClamp/scale", 0.5f, "alphaScaleBias/bias", 0.3f),
-                withCurve("a", 0f, "Mix", 0.8f), withCurve("b", 10f, "Mix", 0.8f));
+        AnimGraphInstance inst = blend(
+                opts(
+                        "alphaInputType",
+                        "Curve",
+                        "alphaCurveName",
+                        "Mix",
+                        "alphaScaleBiasClamp/scale",
+                        0.5f,
+                        "alphaScaleBias/bias",
+                        0.3f),
+                withCurve("a", 0f, "Mix", 0.8f),
+                withCurve("b", 10f, "Mix", 0.8f));
         inst.update(0.1f);
         inst.update(0.1f);
         assertEquals(4f, spineX(inst), EPS);
@@ -150,9 +173,11 @@ class TwoWayBlendTest {
      */
     @Test
     void resetChildOnActivationRestartsAPoseThatComesBack() {
-        for (boolean reset : new boolean[]{false, true}) {
-            AnimGraphInstance inst = blend(opts("resetChildOnActivation", reset),
-                    constX("a", "spine", 0f, 1f, true), linearX("b", "spine", 0f, 10f, 1f, false));
+        for (boolean reset : new boolean[] {false, true}) {
+            AnimGraphInstance inst = blend(
+                    opts("resetChildOnActivation", reset),
+                    constX("a", "spine", 0f, 1f, true),
+                    linearX("b", "spine", 0f, 10f, 1f, false));
             int alpha = inst.paramIndex("alpha");
             inst.setFloat(alpha, 1f);
             inst.update(0.5f);
@@ -167,14 +192,16 @@ class TwoWayBlendTest {
     /** The same for A, and through a partial alpha: relevant again is relevant again, whatever the share. */
     @Test
     void resetChildOnActivationRestartsASideComingBackToAPartialShare() {
-        AnimGraphInstance inst = blend(opts("resetChildOnActivation", true),
-                linearX("a", "spine", 0f, 10f, 1f, false), constX("b", "spine", 0f, 1f, true));
+        AnimGraphInstance inst = blend(
+                opts("resetChildOnActivation", true),
+                linearX("a", "spine", 0f, 10f, 1f, false),
+                constX("b", "spine", 0f, 1f, true));
         int alpha = inst.paramIndex("alpha");
-        inst.update(0.5f);            // A alone, 0.5 s in
+        inst.update(0.5f); // A alone, 0.5 s in
         inst.setFloat(alpha, 1f);
-        inst.update(0.2f);            // B alone: A has no weight
+        inst.update(0.2f); // B alone: A has no weight
         inst.setFloat(alpha, 0.5f);
-        inst.update(0.1f);            // A back at half: restarted, 0.1 s in
+        inst.update(0.1f); // A back at half: restarted, 0.1 s in
         assertEquals(0.5f * 1f, spineX(inst), EPS);
     }
 
@@ -184,15 +211,27 @@ class TwoWayBlendTest {
      */
     @Test
     void alwaysUpdateChildrenKeepsTheHiddenPosePlaying() {
-        for (boolean always : new boolean[]{false, true}) {
-            AnimGraphInstance inst = blend(opts("alwaysUpdateChildren", always),
-                    constX("a", "spine", 0f, 1f, true), new Clip("b", 1f, false,
-                            new Track[]{linearXTrack("spine", 0f, 10f, 1f)}, Clip.NO_NOTIFIES,
-                            new ClipCurve[]{new ClipCurve("Hidden", Interpolation.LINEAR, new float[]{0f, 1f},
-                                    new float[]{1f, 1f})}, null));
+        for (boolean always : new boolean[] {false, true}) {
+            AnimGraphInstance inst = blend(
+                    opts("alwaysUpdateChildren", always),
+                    constX("a", "spine", 0f, 1f, true),
+                    new Clip(
+                            "b",
+                            1f,
+                            false,
+                            new Track[] {linearXTrack("spine", 0f, 10f, 1f)},
+                            Clip.NO_NOTIFIES,
+                            new ClipCurve[] {
+                                new ClipCurve(
+                                        "Hidden", Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {1f, 1f})
+                            },
+                            null));
             inst.update(0.3f);
-            assertEquals(always ? 2f * com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode.RELEVANCY_EPS : 0f,
-                    inst.curveValue("Hidden"), 1e-7f, "always = " + always + ": the hidden pose's share");
+            assertEquals(
+                    always ? 2f * com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode.RELEVANCY_EPS : 0f,
+                    inst.curveValue("Hidden"),
+                    1e-7f,
+                    "always = " + always + ": the hidden pose's share");
             inst.setFloat(inst.paramIndex("alpha"), 1f);
             inst.update(0f);
             assertEquals(always ? 3f : 0f, spineX(inst), EPS, "always = " + always);
@@ -207,13 +246,13 @@ class TwoWayBlendTest {
      */
     @Test
     void aSideIsRelevantByTheNodesOwnAlpha() {
-        AnimGraphInstance inst = blend(Map.of(),
-                linearX("a", "spine", 0f, 10f, 1f, false), linearX("b", "spine", 0f, 10f, 1f, false));
+        AnimGraphInstance inst =
+                blend(Map.of(), linearX("a", "spine", 0f, 10f, 1f, false), linearX("b", "spine", 0f, 10f, 1f, false));
         int alpha = inst.paramIndex("alpha");
         inst.setFloat(alpha, 5e-5f);
-        inst.update(0.2f);            // both relevant: both 0.2 s in
+        inst.update(0.2f); // both relevant: both 0.2 s in
         inst.setFloat(alpha, 1f - 5e-6f);
-        inst.update(0.3f);            // only B: A stays at 0.2 s, B goes to 0.5 s
+        inst.update(0.3f); // only B: A stays at 0.2 s, B goes to 0.5 s
         inst.setFloat(alpha, 0f);
         inst.update(0f);
         assertEquals(2f, spineX(inst), EPS, "A was frozen at 0.2 s");
@@ -244,8 +283,11 @@ class TwoWayBlendTest {
         g.wire(pa, "pose", blend, "a");
         g.wire(pb, "pose", blend, "b");
         g.wire(blend, "pose", out, "result");
-        AnimGraphInstance unwired = AnimGraphBinding.bind(compileOk(g.build()), skeleton3(),
-                resolver(constX("a", "spine", 0f, 1f, true), constX("b", "spine", 10f, 1f, true))).newInstance();
+        AnimGraphInstance unwired = AnimGraphBinding.bind(
+                        compileOk(g.build()),
+                        skeleton3(),
+                        resolver(constX("a", "spine", 0f, 1f, true), constX("b", "spine", 10f, 1f, true)))
+                .newInstance();
         unwired.update(0.1f);
         assertEquals(10f, spineX(unwired), EPS, "unwired, the switch is on");
 
@@ -259,8 +301,8 @@ class TwoWayBlendTest {
     /** Back to the start, a switch that was fading starts again from where it stands — snapped, as at first. */
     @Test
     void aRewindSnapsTheSwitchAgain() {
-        AnimGraphInstance inst = zeroTen(opts("alphaInputType", "Bool", "alphaBoolBlend/blendInTime", 1f,
-                "alphaBoolBlend/blendOption", "LINEAR"));
+        AnimGraphInstance inst = zeroTen(opts(
+                "alphaInputType", "Bool", "alphaBoolBlend/blendInTime", 1f, "alphaBoolBlend/blendOption", "LINEAR"));
         inst.update(0.1f);
         inst.setBool(inst.paramIndex("on"), true);
         inst.update(0.1f);
@@ -287,11 +329,14 @@ class TwoWayBlendTest {
         g.wire(blend, "pose", out, "result");
         g.var("alpha", VarType.FLOAT, 0f);
         g.var("always", VarType.BOOL, 0f);
-        AnimGraphInstance inst = AnimGraphBinding.bind(compileOk(g.build()), skeleton3(),
-                resolver(constX("a", "spine", 0f, 1f, true), linearX("b", "spine", 0f, 10f, 1f, false))).newInstance();
-        inst.update(0.2f);        // off: the hidden pose stays at its start
+        AnimGraphInstance inst = AnimGraphBinding.bind(
+                        compileOk(g.build()),
+                        skeleton3(),
+                        resolver(constX("a", "spine", 0f, 1f, true), linearX("b", "spine", 0f, 10f, 1f, false)))
+                .newInstance();
+        inst.update(0.2f); // off: the hidden pose stays at its start
         inst.setBool(inst.paramIndex("always"), true);
-        inst.update(0.3f);        // on: it plays 0.3 s unseen
+        inst.update(0.3f); // on: it plays 0.3 s unseen
         inst.setFloat(inst.paramIndex("alpha"), 1f);
         inst.update(0f);
         assertEquals(3f, spineX(inst), EPS);
@@ -299,9 +344,15 @@ class TwoWayBlendTest {
 
     /** A clip holding the spine's x, with a named curve held at a value. */
     private static Clip withCurve(String name, float spine, String curve, float value) {
-        return new Clip(name, 1f, true, new Track[]{linearXTrack("spine", spine, spine, 1f)}, Clip.NO_NOTIFIES,
-                new ClipCurve[]{new ClipCurve(curve, Interpolation.LINEAR, new float[]{0f, 1f},
-                        new float[]{value, value})},
+        return new Clip(
+                name,
+                1f,
+                true,
+                new Track[] {linearXTrack("spine", spine, spine, 1f)},
+                Clip.NO_NOTIFIES,
+                new ClipCurve[] {
+                    new ClipCurve(curve, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {value, value})
+                },
                 null);
     }
 }

@@ -18,8 +18,7 @@ import java.util.List;
  */
 public final class BuiltinShaders {
 
-    private BuiltinShaders() {
-    }
+    private BuiltinShaders() {}
 
     public static final String LIT_ID = "es:lit";
     public static final String UNLIT_ID = "es:unlit";
@@ -48,17 +47,17 @@ public final class BuiltinShaders {
             MaterialParam.texture(EMISSION, MaterialParam.UnboundTexture.WHITE),
             MaterialParam.color(EMISSION_COLOR, 0f, 0f, 0f, 1f));
 
-    public static final ShaderDescription LIT = Shaders.register(
-            new ShaderDescription(LIT_ID, LIT_PARAMS, ENTITY_DEFAULTS));
+    public static final ShaderDescription LIT =
+            Shaders.register(new ShaderDescription(LIT_ID, LIT_PARAMS, ENTITY_DEFAULTS));
 
-    public static final ShaderDescription UNLIT = Shaders.register(new ShaderDescription(UNLIT_ID, List.of(
-            MaterialParam.texture(BASE_COLOR),
-            MaterialParam.color(TINT, 1f, 1f, 1f, 1f)), ENTITY_DEFAULTS));
+    public static final ShaderDescription UNLIT = Shaders.register(new ShaderDescription(
+            UNLIT_ID,
+            List.of(MaterialParam.texture(BASE_COLOR), MaterialParam.color(TINT, 1f, 1f, 1f, 1f)),
+            ENTITY_DEFAULTS));
 
-    public static final ShaderDescription LIT_DECAL = Shaders.register(new ShaderDescription(LIT_DECAL_ID,
-            LIT_PARAMS, ENTITY_DEFAULTS, ShaderDescription.DepthTest.EQUAL, true, TINT));
+    public static final ShaderDescription LIT_DECAL = Shaders.register(new ShaderDescription(
+            LIT_DECAL_ID, LIT_PARAMS, ENTITY_DEFAULTS, ShaderDescription.DepthTest.EQUAL, true, TINT));
 
     /** Touches this class, so the built-ins are registered before the first lookup. */
-    public static void bootstrap() {
-    }
+    public static void bootstrap() {}
 }

@@ -39,17 +39,16 @@ import com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Quaternionf;
-
 import java.io.File;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 
 /**
  * <b>Physics assets ready to simulate</b> (doc 56 §17.13.5) — what the physics asset editor's Simulate is for, without
@@ -119,23 +118,26 @@ public final class PhysicsAssetExample {
         }
     }
 
-    private PhysicsAssetExample() {
-    }
+    private PhysicsAssetExample() {}
 
     /**
      * What was written: each asset's reference, the animation yunling plays, and the character she walks about as ("" for
      * both with the snow sword missing).
      */
-    public record Installed(String yunling, String ragdoll, String walk, String ragdollSkipped, String character,
-                            String physicsCharacter, List<Prop> props) {
-    }
+    public record Installed(
+            String yunling,
+            String ragdoll,
+            String walk,
+            String ragdollSkipped,
+            String character,
+            String physicsCharacter,
+            List<Prop> props) {}
 
     /**
      * A prop to spawn in the world: its prefab's reference, what it is, and what to do with it — lines of
      * {@link com.lowdragmc.entitystudio.client.ChatMarkup}.
      */
-    public record Prop(String ref, String what, List<String> tryIt) {
-    }
+    public record Prop(String ref, String what, List<String> tryIt) {}
 
     /** Where her character goes: the prefab's name and the library folder of what it is made of. */
     public static final String CHARACTER_FOLDER = "physics_yunling";
@@ -145,32 +147,46 @@ public final class PhysicsAssetExample {
         String[] character = new String[2];
         String yunling = installYunling(name + "Yunling", walk, character);
         List<Prop> props = List.of(
-                new Prop(installCrate(name + "Crate"), "a barrel that is a rigid body", List.of(
-                        "as a vanilla player, walk into it to push it; jump on it, knock it off a ledge, drop a ragdoll "
-                                + "on it",
-                        "⚠ as an ES character (her, below) it is a wall: her mover pushes no rigid body, as Unreal's "
-                                + "Mover does not — worn with the physics backend (her twin, below) she pushes it",
-                        "spawn a few and stack them")),
-                new Prop(installLidCrate(name + "LidCrate"), "the barrel with a lid on a hinge", List.of(
-                        "push it over as a vanilla player and the lid swings open about its back edge")),
-                new Prop(installBentPost(name + "LampPost"), "a lamp post that stays bent (angular plasticity)", List.of(
-                        "leaned more than 10° it stays leaning where you leave it, nudged less it springs back up",
-                        "lean it by walking into it as her physics twin (below); a vanilla player pushes only by the "
-                                + "speed of each step, of which a body a joint holds takes next to none, and her default "
-                                + "mover pushes no rigid body")),
-                new Prop(installTurnstile(name + "Turnstile"), "a turnstile on a motor", List.of(
-                        "a twist velocity drive: a quarter turn a second, at most 300 N·m",
-                        "stand in its way and it pushes you")),
-                new Prop(installSeesaw(name + "Seesaw"), "a seesaw: a board on a pivot", List.of(
-                        "as her physics twin (below), walk up one end and over the middle: it tips under her; jump near "
-                                + "the middle and the jump kicks her side down",
-                        "as her with the default mover it stays put: that mover puts no weight on rigid bodies",
-                        "with one end down, walk up it as yourself unmounted, or lead a mob up: vanilla entities step up "
-                                + "a rigid body as movers do - its collider's {n:Can Character Step Up On}")));
+                new Prop(
+                        installCrate(name + "Crate"),
+                        "a barrel that is a rigid body",
+                        List.of(
+                                "as a vanilla player, walk into it to push it; jump on it, knock it off a ledge, drop a ragdoll "
+                                        + "on it",
+                                "⚠ as an ES character (her, below) it is a wall: her mover pushes no rigid body, as Unreal's "
+                                        + "Mover does not — worn with the physics backend (her twin, below) she pushes it",
+                                "spawn a few and stack them")),
+                new Prop(
+                        installLidCrate(name + "LidCrate"),
+                        "the barrel with a lid on a hinge",
+                        List.of("push it over as a vanilla player and the lid swings open about its back edge")),
+                new Prop(
+                        installBentPost(name + "LampPost"),
+                        "a lamp post that stays bent (angular plasticity)",
+                        List.of(
+                                "leaned more than 10° it stays leaning where you leave it, nudged less it springs back up",
+                                "lean it by walking into it as her physics twin (below); a vanilla player pushes only by the "
+                                        + "speed of each step, of which a body a joint holds takes next to none, and her default "
+                                        + "mover pushes no rigid body")),
+                new Prop(
+                        installTurnstile(name + "Turnstile"),
+                        "a turnstile on a motor",
+                        List.of(
+                                "a twist velocity drive: a quarter turn a second, at most 300 N·m",
+                                "stand in its way and it pushes you")),
+                new Prop(
+                        installSeesaw(name + "Seesaw"),
+                        "a seesaw: a board on a pivot",
+                        List.of(
+                                "as her physics twin (below), walk up one end and over the middle: it tips under her; jump near "
+                                        + "the middle and the jump kicks her side down",
+                                "as her with the default mover it stays put: that mover puts no weight on rigid bodies",
+                                "with one end down, walk up it as yourself unmounted, or lead a mob up: vanilla entities step up "
+                                        + "a rigid body as movers do - its collider's {n:Can Character Step Up On}")));
         // the ragdoll is the smaller half: without mc_man she is still worth opening
         try {
-            return new Installed(yunling, installRagdoll(name + "Ragdoll"), walk[0], "", character[0], character[1],
-                    props);
+            return new Installed(
+                    yunling, installRagdoll(name + "Ragdoll"), walk[0], "", character[0], character[1], props);
         } catch (IllegalStateException skipped) {
             return new Installed(yunling, "", walk[0], skipped.getMessage(), character[0], character[1], props);
         }
@@ -263,6 +279,7 @@ public final class PhysicsAssetExample {
 
     /** The lamp post's height: two fence posts and the lantern on them */
     public static final float POST_HEIGHT = 2 + 9 / 16f;
+
     private static final float POST_FOOT = 0.2f;
     public static final float POST_KG = 20;
 
@@ -288,7 +305,8 @@ public final class PhysicsAssetExample {
         root.addComponent(pole);
         RigidBodyComponent body = new RigidBodyComponent();
         body.setMassOverrideInKg(POST_KG, true);
-        // weightless: Minecraft's gravity on a leaning post outpulls a spring soft enough to push past, and it would creep
+        // weightless: Minecraft's gravity on a leaning post outpulls a spring soft enough to push past, and it would
+        // creep
         // down past each threshold to the ground
         body.setEnableGravity(false);
         root.addComponent(body);
@@ -311,7 +329,8 @@ public final class PhysicsAssetExample {
         p.angularDriveMode = AngularDriveMode.TWIST_AND_SWING;
         p.swingDrive.positionDrive = true;
         p.swingDrive.velocityDrive = true;
-        // in physical units, damped to a stop about its foot — a post turning about its end, which the acceleration mode's
+        // in physical units, damped to a stop about its foot — a post turning about its end, which the acceleration
+        // mode's
         // spring does not know
         float inertia = POST_KG * POST_HEIGHT * POST_HEIGHT / 3;
         float stiffness = 1500;
@@ -327,6 +346,7 @@ public final class PhysicsAssetExample {
 
     /** The seesaw's board: its half length, and its middle's height above the foot, where it turns */
     public static final float SEESAW_REACH = 2.5f;
+
     public static final float SEESAW_HEIGHT = 0.6f;
 
     public static String installSeesaw(String name) {
@@ -372,6 +392,7 @@ public final class PhysicsAssetExample {
 
     /** The turnstile's arms' height above its foot, and their reach from the middle */
     public static final float TURNSTILE_HEIGHT = 1.25f;
+
     public static final float TURNSTILE_REACH = 1.5f;
     /** How fast its motor turns it, degrees a second */
     public static final float TURNSTILE_SPEED = 90;
@@ -387,7 +408,7 @@ public final class PhysicsAssetExample {
      */
     public static ESObject turnstile(String name) {
         ESObject root = new ESObject(name);
-        for (boolean across : new boolean[]{false, true}) {
+        for (boolean across : new boolean[] {false, true}) {
             ColliderComponent bar = new ColliderComponent();
             bar.shape().kind = EsShape.Kind.BOX;
             bar.shape().halfExtents.set(across ? 0.1f : TURNSTILE_REACH, 0.1f, across ? TURNSTILE_REACH : 0.1f);
@@ -395,7 +416,14 @@ public final class PhysicsAssetExample {
             bar.setProfile(CollisionProfiles.PHYSICS_ACTOR);
             root.addComponent(bar);
             float length = 2 * TURNSTILE_REACH;
-            root.addChild(block("Bar", Blocks.STRIPPED_OAK_LOG, 0, TURNSTILE_HEIGHT, 0, across ? 0.2f : length, 0.2f,
+            root.addChild(block(
+                    "Bar",
+                    Blocks.STRIPPED_OAK_LOG,
+                    0,
+                    TURNSTILE_HEIGHT,
+                    0,
+                    across ? 0.2f : length,
+                    0.2f,
                     across ? length : 0.2f));
         }
         // the upright it turns on, drawn with it: a post turning about itself looks the same
@@ -441,7 +469,8 @@ public final class PhysicsAssetExample {
     private static String installYunling(String name, String[] walk, String[] character) {
         SnowSwordExample.Registered snow = snowSword();
         // her file faces −Z as the snow sword's does; at the snow sword's scale its clips' bone lengths are hers
-        ImportSettings settings = snow == null ? ImportSettings.DEFAULT.facingAuthoredForward()
+        ImportSettings settings = snow == null
+                ? ImportSettings.DEFAULT.facingAuthoredForward()
                 : new ImportSettings(scaleOf(skeletonOf(snow.model())), false, true, true, 0f);
         Registered registered = register(SOURCE_FILE, SOURCE_NAME, settings);
         // ⚠️ the library answers from before an import for half a second: what was just parsed is not listed yet
@@ -457,11 +486,19 @@ public final class PhysicsAssetExample {
             return assetRef;
         }
         String prefab = CHARACTER_FOLDER + "/" + name.toLowerCase(java.util.Locale.ROOT);
-        var built = SnowSwordExample.install(SnowSwordExample.SOURCE, name, prefab, CHARACTER_FOLDER,
-                new SnowSwordExample.OtherModel(registered.model(), assetRef,
-                        root -> YunlingKeys.addTo(root, name, CHARACTER_FOLDER), prefab + PHYSICS_TWIN));
+        var built = SnowSwordExample.install(
+                SnowSwordExample.SOURCE,
+                name,
+                prefab,
+                CHARACTER_FOLDER,
+                new SnowSwordExample.OtherModel(
+                        registered.model(),
+                        assetRef,
+                        root -> YunlingKeys.addTo(root, name, CHARACTER_FOLDER),
+                        prefab + PHYSICS_TWIN));
         character[0] = built.prefabRef().toString();
-        character[1] = built.physicsTwinRef() == null ? "" : built.physicsTwinRef().toString();
+        character[1] =
+                built.physicsTwinRef() == null ? "" : built.physicsTwinRef().toString();
         return assetRef;
     }
 
@@ -501,13 +538,12 @@ public final class PhysicsAssetExample {
         if (clip == null || clip.forceRootLock()) {
             return ref;
         }
-        return CharacterExample.copiedFrom(ref, CharacterExample.writeAsset(ClipResource.INSTANCE, assetName,
-                clip.withForceRootLock(true)));
+        return CharacterExample.copiedFrom(
+                ref, CharacterExample.writeAsset(ClipResource.INSTANCE, assetName, clip.withForceRootLock(true)));
     }
 
     /** A library entry for a source: its reference and the model */
-    private record Registered(String ref, SourceModel model) {
-    }
+    private record Registered(String ref, SourceModel model) {}
 
     /** The library's entry for {@code file} with {@code settings}, found by file name — or made — and corrected to them. */
     private static Registered register(String file, String displayName, ImportSettings settings) {
@@ -523,8 +559,8 @@ public final class PhysicsAssetExample {
             // the uuid carried across: it keys the cache, and a new one would orphan what was made from it
             SourceModel corrected = new SourceModel(found.fileName(), found.uuid(), settings);
             parse(corrected);
-            return new Registered(CharacterExample.writeAsset(SourceModelResource.INSTANCE, entry.getValue(), corrected),
-                    corrected);
+            return new Registered(
+                    CharacterExample.writeAsset(SourceModelResource.INSTANCE, entry.getValue(), corrected), corrected);
         }
         if (!new File(SourceCache.sourcesDir(), file).isFile()) {
             throw new IllegalStateException("no " + file + " in " + SourceCache.sourcesDir()
@@ -538,7 +574,9 @@ public final class PhysicsAssetExample {
     /** Parsed into its cache, or what stopped it said — not an empty rig found later. */
     private static void parse(SourceModel model) {
         List<ImportIssue> issues = SourceCache.ensureParsed(model);
-        List<ImportIssue> errors = issues.stream().filter(issue -> issue.severity() == ImportIssue.Severity.ERROR).toList();
+        List<ImportIssue> errors = issues.stream()
+                .filter(issue -> issue.severity() == ImportIssue.Severity.ERROR)
+                .toList();
         if (!errors.isEmpty()) {
             throw new IllegalStateException("could not import " + model.fileName() + ": " + errors);
         }
@@ -552,7 +590,8 @@ public final class PhysicsAssetExample {
      */
     static PhysicsAsset yunling(Skeleton skeleton, List<Mesh> meshes) {
         PhysicsAsset asset = PhysicsAssetGenerator.generate(skeleton, meshes, new GeneratorSettings());
-        // her body Default: following the animation in a Rigid Body node (RBAN, what Simulate shows), a ragdoll when the game
+        // her body Default: following the animation in a Rigid Body node (RBAN, what Simulate shows), a ragdoll when
+        // the game
         // turns her to physics (World) — UE's way of having both in one asset
         asset.solverType = PhysicsAssetSolverType.RBAN;
         for (PhysicsBody body : asset.bodies) {
@@ -566,9 +605,13 @@ public final class PhysicsAssetExample {
             if (!bone.startsWith(LOOSE) || above.startsWith(LOOSE) && Kind.of(above) == Kind.of(bone)) {
                 continue;
             }
-            chains.computeIfAbsent(Kind.of(bone), kind -> chain(asset, kind)).roots.add(bone);
+            chains.computeIfAbsent(Kind.of(bone), kind -> chain(asset, kind))
+                    .roots
+                    .add(bone);
             if (above.startsWith(LOOSE)) {
-                chains.computeIfAbsent(Kind.of(above), kind -> chain(asset, kind)).excluded.add(bone);
+                chains.computeIfAbsent(Kind.of(above), kind -> chain(asset, kind))
+                        .excluded
+                        .add(bone);
             }
         }
         ChainGenerator.makeAll(asset, new ChainGenerator.Fits(skeleton, meshes));
@@ -576,7 +619,8 @@ public final class PhysicsAssetExample {
     }
 
     private static PhysicsChain chain(PhysicsAsset asset, Kind kind) {
-        PhysicsChain chain = new PhysicsChain().setSettings(kind.preset.settings().get());
+        PhysicsChain chain =
+                new PhysicsChain().setSettings(kind.preset.settings().get());
         chain.id = ChainGenerator.newId(asset);
         chain.name = kind.chainName;
         chain.preset = kind.preset.name();
@@ -589,7 +633,8 @@ public final class PhysicsAssetExample {
     private static String installRagdoll(String name) {
         Registered mcMan = mcMan();
         SourceModel source = mcMan.model();
-        PhysicsAsset asset = PhysicsAssetGenerator.generate(skeletonOf(source), meshesOf(source), new GeneratorSettings());
+        PhysicsAsset asset =
+                PhysicsAssetGenerator.generate(skeletonOf(source), meshesOf(source), new GeneratorSettings());
         String walk = new CharacterExample.Clips(List.of(source.uuid()), ClipSet.MC_MAN)
                 .or(ClipSet.MC_MAN.walk(), ClipSet.MC_MAN.idle());
         return write(name, asset, mcMan.ref(), walk);
@@ -640,7 +685,8 @@ public final class PhysicsAssetExample {
                 }
             }
         }
-        throw new IllegalStateException("no rig imported from " + source.fileName() + " — import it in the Resources panel");
+        throw new IllegalStateException(
+                "no rig imported from " + source.fileName() + " — import it in the Resources panel");
     }
 
     /** Every mesh a source was imported into — what generating fits shapes to. */

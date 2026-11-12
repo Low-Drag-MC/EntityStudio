@@ -1,5 +1,14 @@
 package com.lowdragmc.entitystudio.client.debug.builtin;
 
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.degrees;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.fixed;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.lower;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.number;
+
 import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
 import com.lowdragmc.entitystudio.client.debug.DebugContext;
 import com.lowdragmc.entitystudio.client.debug.DebugLine;
@@ -11,19 +20,9 @@ import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.movement.MoverReading;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugText.degrees;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugText.fixed;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugText.lower;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugText.number;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Every mover's section</b> — the drawing half of Unreal's {@code FGameplayDebuggerCategory_Mover};
@@ -44,8 +43,7 @@ public final class MoverDebugger implements ComponentDebugger<MovementComponent>
      */
     private static final int FIELDS_PER_LINE = 2;
 
-    private MoverDebugger() {
-    }
+    private MoverDebugger() {}
 
     @Override
     public String titleKey() {
@@ -67,8 +65,8 @@ public final class MoverDebugger implements ComponentDebugger<MovementComponent>
      * The lines, from a reading and this client's copy — what {@link #describe} says, callable without a
      * context.
      */
-    public static void lines(@Nullable MoverDebugSnapshot reading, @Nullable MovementComponent own,
-                             List<DebugLine> into) {
+    public static void lines(
+            @Nullable MoverDebugSnapshot reading, @Nullable MovementComponent own, List<DebugLine> into) {
         if (reading == null) {
             return;
         }
@@ -92,8 +90,8 @@ public final class MoverDebugger implements ComponentDebugger<MovementComponent>
         }
     }
 
-    private static void header(MoverDebugSnapshot.Header header, @Nullable MovementComponent own,
-                               List<DebugLine> into) {
+    private static void header(
+            MoverDebugSnapshot.Header header, @Nullable MovementComponent own, List<DebugLine> into) {
         if (!header.driving()) {
             into.add(new DebugLine("  [observing]", DebugLine.BAD));
         }
@@ -109,9 +107,10 @@ public final class MoverDebugger implements ComponentDebugger<MovementComponent>
             if (own.role() == MovementRole.AUTONOMOUS) {
                 // and where the reason is: MoveDebug logs each correction with what the two sides
                 // disagreed about first
-                client += own.correctionsApplied() == 0 ? ", never corrected"
-                        : ", corrected " + own.correctionsApplied() + "× ("
-                        + fixed(own.correctionDistance()) + " blocks) — /es movelog true says why";
+                client += own.correctionsApplied() == 0
+                        ? ", never corrected"
+                        : ", corrected " + own.correctionsApplied() + "× (" + fixed(own.correctionDistance())
+                                + " blocks) — /es movelog true says why";
                 if (own.scheduledReplays() > 0) {
                     // a shove the server put on a frame this client had already run, replayed into place: not a
                     // disagreement, but the same smoothing over the same kind of jump
@@ -129,7 +128,9 @@ public final class MoverDebugger implements ComponentDebugger<MovementComponent>
         if (!mode.previous().isEmpty()) {
             since.append("from ").append(mode.previous());
             if (mode.ticksIn() >= 0) {
-                since.append(", ").append(mode.ticksIn()).append(mode.ticksIn() == 1 ? " tick" : " ticks")
+                since.append(", ")
+                        .append(mode.ticksIn())
+                        .append(mode.ticksIn() == 1 ? " tick" : " ticks")
                         .append(" ago");
             }
         }
@@ -152,15 +153,24 @@ public final class MoverDebugger implements ComponentDebugger<MovementComponent>
         // ⚠️ Faster than the mode says it goes is worth a colour: a layered move, a modifier or an
         // outside push is carrying the body, and which one is further down this panel.
         boolean over = motion.speed() > motion.maxSpeed() + 0.01f;
-        into.add(new DebugLine("  speed " + fixed(motion.speed()) + "  max " + fixed(motion.maxSpeed())
-                + "  vertical " + fixed(motion.verticalSpeed()), over ? MODIFIED : WHITE));
+        into.add(new DebugLine(
+                "  speed " + fixed(motion.speed()) + "  max " + fixed(motion.maxSpeed()) + "  vertical "
+                        + fixed(motion.verticalSpeed()),
+                over ? MODIFIED : WHITE));
         into.add(new DebugLine("  velocity " + vec(motion.velocity()), WHITE));
-        into.add(new DebugLine("  intent " + vec(motion.intent()), motion.intent().isZero() ? DIM : WHITE));
-        into.add(new DebugLine("  facing " + degrees(motion.orientation().x()) + "  pitch "
-                + degrees(motion.orientation().y()) + "  roll " + degrees(motion.orientation().z()), WHITE));
+        into.add(new DebugLine(
+                "  intent " + vec(motion.intent()), motion.intent().isZero() ? DIM : WHITE));
+        into.add(new DebugLine(
+                "  facing " + degrees(motion.orientation().x()) + "  pitch "
+                        + degrees(motion.orientation().y()) + "  roll "
+                        + degrees(motion.orientation().z()),
+                WHITE));
         if (!motion.turnRate().isZero()) {
-            into.add(new DebugLine("  turning " + degrees(motion.turnRate().x()) + ", "
-                    + degrees(motion.turnRate().y()) + ", " + degrees(motion.turnRate().z()) + " °/s", WHITE));
+            into.add(new DebugLine(
+                    "  turning " + degrees(motion.turnRate().x()) + ", "
+                            + degrees(motion.turnRate().y()) + ", "
+                            + degrees(motion.turnRate().z()) + " °/s",
+                    WHITE));
         }
     }
 
@@ -170,7 +180,8 @@ public final class MoverDebugger implements ComponentDebugger<MovementComponent>
             into.add(new DebugLine("  nothing asked", DIM));
             return;
         }
-        into.add(new DebugLine("  move " + vec(input.intent()) + "  " + input.type(),
+        into.add(new DebugLine(
+                "  move " + vec(input.intent()) + "  " + input.type(),
                 input.intent().isZero() ? DIM : WHITE));
         if (input.flags() != 0) {
             into.add(new DebugLine("  held: " + flags(input.flags()), WHITE));
@@ -193,8 +204,8 @@ public final class MoverDebugger implements ComponentDebugger<MovementComponent>
         }
         into.add(new DebugLine("Layered moves", HEADING));
         for (MoverDebugSnapshot.Move move : moves) {
-            StringBuilder text = new StringBuilder("  " + move.type() + "  " + move.mix() + "  "
-                    + clock(move.elapsed(), move.duration()));
+            StringBuilder text = new StringBuilder(
+                    "  " + move.type() + "  " + move.mix() + "  " + clock(move.elapsed(), move.duration()));
             if (move.priority() != 0) {
                 text.append("  p").append(move.priority());
             }
@@ -214,8 +225,8 @@ public final class MoverDebugger implements ComponentDebugger<MovementComponent>
         }
         into.add(new DebugLine("Modifiers", HEADING));
         for (MoverDebugSnapshot.Modifier modifier : modifiers) {
-            StringBuilder text = new StringBuilder("  " + modifier.type() + " #" + modifier.handle()
-                    + "  " + clock(modifier.elapsed(), modifier.duration()));
+            StringBuilder text = new StringBuilder("  " + modifier.type() + " #" + modifier.handle() + "  "
+                    + clock(modifier.elapsed(), modifier.duration()));
             if (modifier.queued()) {
                 text.append("  [queued]");
             }
@@ -244,7 +255,10 @@ public final class MoverDebugger implements ComponentDebugger<MovementComponent>
                 line.setLength(0);
                 onLine = 0;
             }
-            line.append(onLine == 0 ? "" : "  ").append(field.name()).append('=').append(field.value());
+            line.append(onLine == 0 ? "" : "  ")
+                    .append(field.name())
+                    .append('=')
+                    .append(field.value());
             onLine++;
         }
         if (onLine > 0) {

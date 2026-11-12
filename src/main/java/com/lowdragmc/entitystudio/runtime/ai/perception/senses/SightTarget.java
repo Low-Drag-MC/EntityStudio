@@ -22,8 +22,7 @@ public interface SightTarget {
      * @param observer         the listener's body, which no look should take for a wall
      * @param wasVisible       whether this listener saw it the last time it looked
      */
-    record Context(Vec3 observerLocation, @Nullable Entity observer, boolean wasVisible) {
-    }
+    record Context(Vec3 observerLocation, @Nullable Entity observer, boolean wasVisible) {}
 
     /**
      * What it says.

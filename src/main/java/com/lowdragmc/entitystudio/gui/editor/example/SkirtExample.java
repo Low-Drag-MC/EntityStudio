@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysAngularConstraintType;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition;
@@ -19,17 +23,12 @@ import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
-
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
 /**
  * <b>Cloth authored as bones, on a character that walks</b>: eleven four-bone skirt panels and a
@@ -67,6 +66,7 @@ public final class SkirtExample {
 
     /** The managed file this recipe is about, and the name the library entry gets. */
     public static final String SOURCE_FILE = "skirt.glb";
+
     public static final String SOURCE_NAME = "skirt";
 
     /**
@@ -105,22 +105,33 @@ public final class SkirtExample {
      */
     private static final ImportSettings IMPORT = new ImportSettings(
             ESObject.AUTHORED_HEIGHT / AUTHORED_UNITS_TALL,
-            false,      // rotateY180 — authored −Z forward
-            true,       // defaultLoop — locomotion cycles all loop
-            true,       // extractRootMotion — walk on the spot, the mover carries the body
-            0f);        // fitHeight — 0 means "use the scale above"; everything written, seven clips
-                        // among it (see ClipSet.SKIRT)
+            false, // rotateY180 — authored −Z forward
+            true, // defaultLoop — locomotion cycles all loop
+            true, // extractRootMotion — walk on the spot, the mover carries the body
+            0f); // fitHeight — 0 means "use the scale above"; everything written, seven clips
+    // among it (see ClipSet.SKIRT)
 
     /** Where the chains live on the rig: eleven skirt panels of four bones, plus the front sash. */
     public static final List<Chain> CHAINS = List.of(
-            panel("Skirt_Front", "L"), panel("Skirt_Front", "R"),
-            panel("Skirt_FrontSide", "L"), panel("Skirt_FrontSide", "R"),
-            panel("Skirt_Side", "L"), panel("Skirt_Side", "R"),
-            panel("Skirt_BackSide", "L"), panel("Skirt_BackSide", "R"),
-            panel("Skirt_Back", "L"), panel("Skirt_Back", "R"),
+            panel("Skirt_Front", "L"),
+            panel("Skirt_Front", "R"),
+            panel("Skirt_FrontSide", "L"),
+            panel("Skirt_FrontSide", "R"),
+            panel("Skirt_Side", "L"),
+            panel("Skirt_Side", "R"),
+            panel("Skirt_BackSide", "L"),
+            panel("Skirt_BackSide", "R"),
+            panel("Skirt_Back", "L"),
+            panel("Skirt_Back", "R"),
             panel("Skirt_BackCenter", "C"),
-            new Chain(List.of("piaodai.000", "piaodai.001", "piaodai.002", "piaodai.003",
-                    "piaodai.004", "piaodai.005", "piaodai.006")));
+            new Chain(List.of(
+                    "piaodai.000",
+                    "piaodai.001",
+                    "piaodai.002",
+                    "piaodai.003",
+                    "piaodai.004",
+                    "piaodai.005",
+                    "piaodai.006")));
 
     /** {@code <base>_01_<side>} … {@code _04_<side>}, which is how this rig names a skirt panel. */
     private static Chain panel(String base, String side) {
@@ -148,6 +159,7 @@ public final class SkirtExample {
 
     /** The thighs the panels are not allowed through — the bones the limit balls ride on. */
     public static final String THIGH_L = "Datui_L";
+
     public static final String THIGH_R = "Datui_R";
 
     /** How much of each chain's answer is used: 0 is the bind pose untouched, 1 is all of it. */
@@ -311,8 +323,7 @@ public final class SkirtExample {
     /** And on its derivative, radians per second squared. */
     public static final float MAX_SPIN_ACCELERATION = 60f;
 
-    private SkirtExample() {
-    }
+    private SkirtExample() {}
 
     /**
      * How far the body may lag the camera, in degrees — {@link CharacterExample}'s own default
@@ -374,35 +385,34 @@ public final class SkirtExample {
         // one-dimensional: this set has no strafes, hence ORIENT_TO_MOVEMENT
         String locomotionRef = CharacterExample.writeBlendSpace(
                 CharacterExample.locomotionSpace(name, clips, false), name + "Locomotion");
-        String crouchRef = CharacterExample.writeBlendSpace(
-                CharacterExample.crouchSpace(name, clips), name + "Crouch");
+        String crouchRef = CharacterExample.writeBlendSpace(CharacterExample.crouchSpace(name, clips), name + "Crouch");
         String swimRef = clips.hasAll(ClipSet.SKIRT.swimIdle(), ClipSet.SKIRT.swimForward())
-                ? CharacterExample.writeBlendSpace(
-                        CharacterExample.swimSpace(name, clips), name + "Swim")
+                ? CharacterExample.writeBlendSpace(CharacterExample.swimSpace(name, clips), name + "Swim")
                 : null;
         // ⚠️ Creative flight gets a state of its own, both of whose samples are the idle — see
         // ClipSet.SKIRT. Without one a flying body sits in the airborne loop, which here is a kneel.
-        String flyRef = ClipSet.SKIRT.hasFlight()
-                && clips.hasAll(ClipSet.SKIRT.flyIdle(), ClipSet.SKIRT.flyForward())
-                ? CharacterExample.writeBlendSpace(
-                        CharacterExample.flySpace(name, clips), name + "Fly")
+        String flyRef = ClipSet.SKIRT.hasFlight() && clips.hasAll(ClipSet.SKIRT.flyIdle(), ClipSet.SKIRT.flyForward())
+                ? CharacterExample.writeBlendSpace(CharacterExample.flySpace(name, clips), name + "Fly")
                 : null;
 
-        AnimationBlueprint blueprint = CharacterExample.buildBlueprint(registered.ref(), clips,
-                locomotionRef, crouchRef, swimRef, flyRef, false, SkirtExample::chains);
-        String blueprintRef = CharacterExample.writeAsset(AnimationBlueprintResource.INSTANCE,
+        AnimationBlueprint blueprint = CharacterExample.buildBlueprint(
+                registered.ref(), clips, locomotionRef, crouchRef, swimRef, flyRef, false, SkirtExample::chains);
+        String blueprintRef = CharacterExample.writeAsset(
+                AnimationBlueprintResource.INSTANCE,
                 name + BLUEPRINT_SUFFIX,
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
-        ESObject root = CharacterExample.buildPrefab(name, registered.model(), blueprintRef,
-                ORIENT_TO_MOVEMENT, InputExample.build(name));
+        ESObject root = CharacterExample.buildPrefab(
+                name, registered.model(), blueprintRef, ORIENT_TO_MOVEMENT, InputExample.build(name));
         // ⚠️ Stated rather than left as PrefabBuilder measured it, which is the tallest single mesh —
         // a leg on this character (see AUTHORED_UNITS_TALL). The import scale was chosen to make this
         // exact, so it is the true drawn height and not a correction.
         root.setUnitHeight(ESObject.AUTHORED_HEIGHT);
         if (!clips.missing().isEmpty()) {
-            EntityStudio.LOGGER.warn("[es] the skirt example was built without {} — whatever wanted "
-                    + "them fell back to a clip that does exist", clips.missing());
+            EntityStudio.LOGGER.warn(
+                    "[es] the skirt example was built without {} — whatever wanted "
+                            + "them fell back to a clip that does exist",
+                    clips.missing());
         }
         return CharacterExample.writePrefab(name, root);
     }
@@ -421,14 +431,12 @@ public final class SkirtExample {
      * <p>⚠️ Laid out on a row of their own below the main line, because Output Pose is fixed at
      * {@code (260, 0)} and twelve nodes stepping right from the slot would be drawn through it.
      */
-    private static NodeModel chains(AnimationBlueprint blueprint, CustomGraphModelImpl model,
-                                    NodeModel pose) {
+    private static NodeModel chains(AnimationBlueprint blueprint, CustomGraphModelImpl model, NodeModel pose) {
         // ⚠️ A variable rather than a number typed on each node, which is the whole reason a physics
         // chain is a graph node at all: "go rigid while this is happening" is something the graph
         // knows. It is also the switch to look at this demo with — put it to 0 in the blueprint's
         // variable table and the skirt is welded to the legs, which is the honest before-and-after.
-        com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults
-                .set(blueprint.addVariable(VarType.FLOAT), 1f);
+        com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults.set(blueprint.addVariable(VarType.FLOAT), 1f);
         blueprint.renameVariable(blueprint.variables().getLast(), ALPHA);
         blueprint.refreshVariableTypedNodes();
 
@@ -448,17 +456,18 @@ public final class SkirtExample {
             setOption(panel, "simSpaceAngularAlpha", SPIN_ALPHA);
             setOption(panel, "maxAngularVelocity", MAX_SPIN);
             setOption(panel, "maxAngularAcceleration", MAX_SPIN_ACCELERATION);
-            setOption(panel, "bodies", rows(chain).stream()
-                    .map(AnimPhysBodyDefinition::write)
-                    .collect(java.util.stream.Collectors.joining(
-                            AnimDynamicsEditorNode.ROW_SEPARATOR)));
+            setOption(
+                    panel,
+                    "bodies",
+                    rows(chain).stream()
+                            .map(AnimPhysBodyDefinition::write)
+                            .collect(java.util.stream.Collectors.joining(AnimDynamicsEditorNode.ROW_SEPARATOR)));
             setOption(panel, "sphericalLimits", limits);
 
             // ⚠️ One getter per node rather than one fanned out to twelve. An alpha pin that never
             // received its wire is not an error and does not look like one: the node's own default is
             // "all of it", so a dropped link would leave the demo working and the switch dead.
-            NodeModel alpha = addNode(model, GetVariableEditorNodes.GetFloat.class,
-                    new Vector2f(x - 40f, 410f));
+            NodeModel alpha = addNode(model, GetVariableEditorNodes.GetFloat.class, new Vector2f(x - 40f, 410f));
             setOption(alpha, "var", ALPHA);
             wire(model, alpha, "out", panel, "alpha");
 
@@ -533,10 +542,8 @@ public final class SkirtExample {
     private static String thighLimits() {
         List<String> rows = new ArrayList<>();
         for (String thigh : List.of(THIGH_L, THIGH_R)) {
-            rows.add(AnimPhysSphericalLimit.write(
-                    new AnimPhysSphericalLimit(thigh, 0f, 0.12f, 0f, 0.055f, false)));
-            rows.add(AnimPhysSphericalLimit.write(
-                    new AnimPhysSphericalLimit(thigh, 0f, 0.28f, 0f, 0.10f, false)));
+            rows.add(AnimPhysSphericalLimit.write(new AnimPhysSphericalLimit(thigh, 0f, 0.12f, 0f, 0.055f, false)));
+            rows.add(AnimPhysSphericalLimit.write(new AnimPhysSphericalLimit(thigh, 0f, 0.28f, 0f, 0.10f, false)));
         }
         return String.join(AnimDynamicsEditorNode.ROW_SEPARATOR, rows);
     }
@@ -544,8 +551,7 @@ public final class SkirtExample {
     // ---- the source ----
 
     /** A library entry for {@link #SOURCE_FILE}: its reference, its display name and the model. */
-    public record Registered(String ref, String name, SourceModel model) {
-    }
+    public record Registered(String ref, String name, SourceModel model) {}
 
     /**
      * The library's entry for {@code skirt.glb}, registered with {@link #IMPORT} if it is not there

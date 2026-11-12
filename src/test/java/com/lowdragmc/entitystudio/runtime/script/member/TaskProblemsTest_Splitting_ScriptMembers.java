@@ -13,16 +13,25 @@ public final class TaskProblemsTest_Splitting_ScriptMembers implements ScriptMem
 
     @Override
     public void declare(ScriptMemberSink sink) {
-        sink.function("splitANumber").isStatic().doc("Hands over a number taken apart.")
-                .returns(int.class).returnSplit()
+        sink.function("splitANumber")
+                .isStatic()
+                .doc("Hands over a number taken apart.")
+                .returns(int.class)
+                .returnSplit()
                 .invoker((self, call) -> call.returnInt(1));
-        sink.function("splitOverAnInput").isStatic().doc("Hands over a removal whose count is also an input.")
+        sink.function("splitOverAnInput")
+                .isStatic()
+                .doc("Hands over a removal whose count is also an input.")
                 .param("stackCount", int.class)
-                .returns(EffectRemovalInfo.class).returnSplit()
+                .returns(EffectRemovalInfo.class)
+                .returnSplit()
                 .invoker((self, call) -> call.returnValue(null));
-        sink.function("splitFine").isStatic().doc("Hands over a removal taken apart.")
+        sink.function("splitFine")
+                .isStatic()
+                .doc("Hands over a removal taken apart.")
                 .param("howMany", int.class)
-                .returns(EffectRemovalInfo.class).returnSplit()
+                .returns(EffectRemovalInfo.class)
+                .returnSplit()
                 .invoker((self, call) -> call.returnValue(null));
     }
 }

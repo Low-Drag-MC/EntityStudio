@@ -1,25 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.clip;
 
-import com.lowdragmc.entitystudio.core.clip.AdditiveBasePose;
-import com.lowdragmc.entitystudio.core.clip.AdditiveSettings;
-import com.lowdragmc.entitystudio.core.clip.AdditiveType;
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.ClipBinding;
-import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.core.notify.TestNotifies;
-import com.lowdragmc.entitystudio.core.clip.Interpolation;
-import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
-import com.lowdragmc.entitystudio.core.clip.SampleCursors;
-import com.lowdragmc.entitystudio.core.clip.Track;
-import com.lowdragmc.entitystudio.core.clip.TrackPath;
-import com.lowdragmc.entitystudio.core.skeleton.Joint;
-import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -27,7 +7,26 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.clip.AdditiveBasePose;
+import com.lowdragmc.entitystudio.core.clip.AdditiveSettings;
+import com.lowdragmc.entitystudio.core.clip.AdditiveType;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipBinding;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
+import com.lowdragmc.entitystudio.core.clip.SampleCursors;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.TestNotifies;
+import com.lowdragmc.entitystudio.core.skeleton.Joint;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.Test;
 
 /**
  * The clip editor's document layer. {@link Clip} throws on invalid data and a throw in a UI
@@ -42,33 +41,53 @@ class ClipDocumentTest {
 
     /** A CUBIC translation track: two keys, each {@code (inTangent, value, outTangent)}. */
     private static Track cubicTranslation() {
-        return new Track("Root", TrackPath.TRANSLATION, Interpolation.CUBIC,
-                new float[]{0f, 2f},
-                new float[]{
-                        // key 0: in (0,0,0)  value (1,0,0)  out (3,0,0)
-                        0, 0, 0, 1, 0, 0, 3, 0, 0,
-                        // key 1: in (5,0,0)  value (0.5,0,0)  out (0,0,0)
-                        5, 0, 0, 0.5f, 0, 0, 0, 0, 0});
+        return new Track("Root", TrackPath.TRANSLATION, Interpolation.CUBIC, new float[] {0f, 2f}, new float[] {
+            // key 0: in (0,0,0)  value (1,0,0)  out (3,0,0)
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            3,
+            0,
+            0,
+            // key 1: in (5,0,0)  value (0.5,0,0)  out (0,0,0)
+            5,
+            0,
+            0,
+            0.5f,
+            0,
+            0,
+            0,
+            0,
+            0
+        });
     }
 
     private static Track linearRotation() {
-        return new Track("Head", TrackPath.ROTATION, Interpolation.LINEAR,
-                new float[]{0f, 1f},
-                new float[]{0, 0, 0, 1, 0, 0, 0.7071068f, 0.7071068f});
+        return new Track("Head", TrackPath.ROTATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+            0, 0, 0, 1, 0, 0, 0.7071068f, 0.7071068f
+        });
     }
 
     private static Clip walk() {
         RootMotionTrack rootMotion = new RootMotionTrack(
-                new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                        new float[]{0f, 2f}, new float[]{0, 0, 0, 2, 0, 0}), 2f);
-        return new Clip("walk", 2f, true,
-                new Track[]{cubicTranslation(), linearRotation()},
-                new NotifyEvent[]{TestNotifies.point(0.5f, "footstep")},
+                new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 2f}, new float[] {
+                    0, 0, 0, 2, 0, 0
+                }),
+                2f);
+        return new Clip(
+                "walk",
+                2f,
+                true,
+                new Track[] {cubicTranslation(), linearRotation()},
+                new NotifyEvent[] {TestNotifies.point(0.5f, "footstep")},
                 rootMotion);
     }
 
     private static Skeleton twoJoints() {
-        return new Skeleton(new Joint[]{new Joint("Root", -1), new Joint("Head", 0)}, new LocalPose(2));
+        return new Skeleton(new Joint[] {new Joint("Root", -1), new Joint("Head", 0)}, new LocalPose(2));
     }
 
     private static void assertSamplesEqual(Clip expected, Clip actual, Skeleton skeleton) {
@@ -159,9 +178,10 @@ class ClipDocumentTest {
         ClipDocument doc = ClipDocument.fromAsset(walk());
         ClipDocument.Channel channel = doc.channel("Root", TrackPath.TRANSLATION);
 
-        doc.insertKey(channel, 2f, new float[]{9f, 9f, 9f});
+        doc.insertKey(channel, 2f, new float[] {9f, 9f, 9f});
 
-        assertEquals(2, channel.keyCount(), "Track needs strictly ascending times; two keys at one instant cannot exist");
+        assertEquals(
+                2, channel.keyCount(), "Track needs strictly ascending times; two keys at one instant cannot exist");
         assertEquals(9f, channel.key(1).value()[0], EPS);
     }
 
@@ -196,7 +216,7 @@ class ClipDocumentTest {
         assertEquals(3, doc.channels().size(), "the empty row stays in the editor");
         assertEquals(2, doc.toAsset().trackCount(), "but a track with no keyframes is not written");
 
-        doc.insertKey(channel, 0.5f, new float[]{1f, 1f, 1f});
+        doc.insertKey(channel, 0.5f, new float[] {1f, 1f, 1f});
         assertEquals(3, doc.toAsset().trackCount());
     }
 
@@ -214,10 +234,11 @@ class ClipDocumentTest {
      */
     @Test
     void switchingALinearChannelToCubicActuallyCurvesIt() {
-        Track linear = new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f, 2f},
-                new float[]{0, 0, 0, 4, 1, 0, 6, 5, 0});
-        Clip original = new Clip("ramp", 2f, false, new Track[]{linear}, Clip.NO_NOTIFIES, null);
+        Track linear =
+                new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f, 2f}, new float[] {
+                    0, 0, 0, 4, 1, 0, 6, 5, 0
+                });
+        Clip original = new Clip("ramp", 2f, false, new Track[] {linear}, Clip.NO_NOTIFIES, null);
         ClipDocument doc = ClipDocument.fromAsset(original);
         ClipDocument.Channel channel = doc.channel("Root", TrackPath.TRANSLATION);
 
@@ -243,15 +264,15 @@ class ClipDocumentTest {
     /** The same rule for a key added later, so one channel does not mix two tangent conventions. */
     @Test
     void aKeyAddedToACubicChannelGetsTheSameAutomaticTangent() {
-        Track cubic = new Track("Root", TrackPath.TRANSLATION, Interpolation.CUBIC,
-                new float[]{0f, 2f},
-                new float[]{0, 0, 0, 0, 0, 0, 0, 0, 0,
-                            0, 0, 0, 6, 0, 0, 0, 0, 0});
-        ClipDocument doc = ClipDocument.fromAsset(
-                new Clip("ramp", 2f, false, new Track[]{cubic}, Clip.NO_NOTIFIES, null));
+        Track cubic = new Track("Root", TrackPath.TRANSLATION, Interpolation.CUBIC, new float[] {0f, 2f}, new float[] {
+            0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 6, 0, 0, 0, 0, 0
+        });
+        ClipDocument doc =
+                ClipDocument.fromAsset(new Clip("ramp", 2f, false, new Track[] {cubic}, Clip.NO_NOTIFIES, null));
         ClipDocument.Channel channel = doc.channel("Root", TrackPath.TRANSLATION);
 
-        ClipDocument.Key added = doc.insertKey(channel, 1f, new float[]{4f, 0f, 0f});
+        ClipDocument.Key added = doc.insertKey(channel, 1f, new float[] {4f, 0f, 0f});
 
         assertEquals(3f, added.inTangent()[0], EPS, "(6 - 0) / (2 - 0)");
         assertEquals(3f, added.outTangent()[0], EPS, "arrive and leave are the same in auto mode");
@@ -271,12 +292,12 @@ class ClipDocumentTest {
         ClipDocument doc = ClipDocument.fromAsset(walk());
         assertFalse(doc.animatedJoints().contains("Tail"));
 
-        ClipDocument.AdditiveChannel channel =
-                doc.ensureAdditiveChannel("Tail", ClipDocument.AdditivePath.ROTATION);
-        assertFalse(doc.animatedJoints().contains("Tail"),
+        ClipDocument.AdditiveChannel channel = doc.ensureAdditiveChannel("Tail", ClipDocument.AdditivePath.ROTATION);
+        assertFalse(
+                doc.animatedJoints().contains("Tail"),
                 "an empty correction row is not a correction — sourceAsset drops it");
 
-        doc.insertKey(channel, 0.5f, new float[]{0f, 12f, 0f});
+        doc.insertKey(channel, 0.5f, new float[] {0f, 12f, 0f});
         assertTrue(doc.animatedJoints().contains("Tail"));
     }
 
@@ -300,14 +321,17 @@ class ClipDocumentTest {
         assertEquals("file:skeleton/amy.es_skeleton", reopened.previewSkeletonRef());
 
         doc.setPreviewSubject(PreviewSubject.prefab("entitystudio:hfman"));
-        assertEquals(PreviewSubject.prefab("entitystudio:hfman"),
-                ClipDocument.fromFileTag(doc.toFileTag()).previewSubject(), "a prefab subject too");
+        assertEquals(
+                PreviewSubject.prefab("entitystudio:hfman"),
+                ClipDocument.fromFileTag(doc.toFileTag()).previewSubject(),
+                "a prefab subject too");
     }
 
     /** A clip that never recorded one reads back empty rather than inventing something. */
     @Test
     void aClipWithNoPreviewRecordedComesBackWithNone() {
-        ClipDocument reopened = ClipDocument.fromFileTag(ClipDocument.fromAsset(walk()).toFileTag());
+        ClipDocument reopened =
+                ClipDocument.fromFileTag(ClipDocument.fromAsset(walk()).toFileTag());
 
         assertEquals(PreviewSubject.NONE, reopened.previewSubject());
         assertEquals("", reopened.previewSkeletonRef());
@@ -333,7 +357,8 @@ class ClipDocumentTest {
         assertEquals(PreviewSubject.NONE, reopened.previewSubject());
         assertEquals("file:mesh/amy.es_mesh", reopened.legacyPreviewMeshRef());
         assertEquals("file:skeleton/amy.es_skeleton", reopened.previewSkeletonRef());
-        assertFalse(reopened.toFileTag().getCompound("esEditor").contains("previewMesh"),
+        assertFalse(
+                reopened.toFileTag().getCompound("esEditor").contains("previewMesh"),
                 "the old key is not carried forward once the file is written again");
         assertEquals("", ClipDocument.fromFileTag(reopened.toFileTag()).legacyPreviewMeshRef());
     }
@@ -366,10 +391,13 @@ class ClipDocumentTest {
         ClipDocument doc = ClipDocument.fromAsset(walk());
         doc.setPreviewSubject(PreviewSubject.prefab("entitystudio:chosen"));
 
-        doc.setPreviewIfUnset(PreviewSubject.source("file:source/guessed.es_source"), "file:skeleton/guessed.es_skeleton");
+        doc.setPreviewIfUnset(
+                PreviewSubject.source("file:source/guessed.es_source"), "file:skeleton/guessed.es_skeleton");
 
         assertEquals(PreviewSubject.prefab("entitystudio:chosen"), doc.previewSubject());
-        assertEquals("file:skeleton/guessed.es_skeleton", doc.previewSkeletonRef(),
+        assertEquals(
+                "file:skeleton/guessed.es_skeleton",
+                doc.previewSkeletonRef(),
                 "the half that was missing is still filled in");
     }
 
@@ -414,7 +442,8 @@ class ClipDocumentTest {
         assertTrue(doc.sample(channel, 0f, out));
         assertEquals(1f, out[3], EPS);
 
-        assertFalse(doc.sample(doc.ensureChannel("Head", TrackPath.SCALE, Interpolation.LINEAR), 0f, out),
+        assertFalse(
+                doc.sample(doc.ensureChannel("Head", TrackPath.SCALE, Interpolation.LINEAR), 0f, out),
                 "an empty channel has nothing to sample and must say so rather than return garbage");
     }
 
@@ -480,11 +509,13 @@ class ClipDocumentTest {
     void tracksInUseAreCoveredEvenWhenTheFileNamesFewer() {
         ClipDocument doc = ClipDocument.fromAsset(walk());
         doc.addNotifyTrack();
-        doc.renameNotifyTrack(0, "Feet");   // a name, so the file lists the tracks at all
+        doc.renameNotifyTrack(0, "Feet"); // a name, so the file lists the tracks at all
         doc.addNotify(0.3f, 1, new TestNotifies.Named("swing"));
         CompoundTag file = doc.toFileTag();
-        assertEquals(2, file.getList("notifyTracks", net.minecraft.nbt.Tag.TAG_COMPOUND).size());
-        file.getList("notifyTracks", net.minecraft.nbt.Tag.TAG_COMPOUND).remove(1);   // a hand-edited file
+        assertEquals(
+                2,
+                file.getList("notifyTracks", net.minecraft.nbt.Tag.TAG_COMPOUND).size());
+        file.getList("notifyTracks", net.minecraft.nbt.Tag.TAG_COMPOUND).remove(1); // a hand-edited file
         ClipDocument reopened = ClipDocument.fromFileTag(file);
         assertEquals(List.of("Feet", "2"), reopened.notifyTrackNames(), "grown to cover the notify's track");
         assertEquals(1, notifyNamed(reopened, "swing").track(), "and the notify is still on it");
@@ -552,7 +583,10 @@ class ClipDocumentTest {
 
     // notifies sort by time, so "the one I added" is found by name, not by where it landed
     private static ClipDocument.NotifyItem notifyNamed(ClipDocument doc, String name) {
-        return doc.notifies().stream().filter(n -> n.label().equals(name)).findFirst().orElseThrow();
+        return doc.notifies().stream()
+                .filter(n -> n.label().equals(name))
+                .findFirst()
+                .orElseThrow();
     }
 
     private static NotifyEvent assetNotifyNamed(ClipDocument doc, String name) {
@@ -590,7 +624,8 @@ class ClipDocumentTest {
         assertEquals(0f, late.time(), EPS, "a negative event time is outside [0, duration] and would throw");
         assertEquals(3, doc.toAsset().notifyCount());
         for (int i = 1; i < doc.toAsset().notifyCount(); i++) {
-            assertTrue(doc.toAsset().notify(i - 1).time() <= doc.toAsset().notify(i).time());
+            assertTrue(doc.toAsset().notify(i - 1).time()
+                    <= doc.toAsset().notify(i).time());
         }
     }
 
@@ -651,27 +686,38 @@ class ClipDocumentTest {
      */
     @Test
     void aDurationWriteThatChangesNothingObservableIsNotAnEdit() {
-        Clip clip = new Clip("run", 50f / 3f, true,
-                new Track[]{new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                        new float[]{0f, 50f / 3f}, new float[]{0, 0, 0, 1, 0, 0})},
-                Clip.NO_NOTIFIES, null);
+        Clip clip = new Clip(
+                "run",
+                50f / 3f,
+                true,
+                new Track[] {
+                    new Track(
+                            "Root",
+                            TrackPath.TRANSLATION,
+                            Interpolation.LINEAR,
+                            new float[] {0f, 50f / 3f},
+                            new float[] {0, 0, 0, 1, 0, 0})
+                },
+                Clip.NO_NOTIFIES,
+                null);
         ClipDocument document = ClipDocument.fromAsset(clip);
         int version = document.version();
 
         // what the widget shows, parsed back — six significant digits, as in the screenshot
         document.setAuthoredDuration(16.6667f);
 
-        assertEquals(version, document.version(),
+        assertEquals(
+                version,
+                document.version(),
                 "a rounded round-trip of the displayed duration must not dirty the document");
-        assertEquals(50f / 3f, document.duration(), EPS,
-                "and it must not shorten the clip below its own keys either");
+        assertEquals(50f / 3f, document.duration(), EPS, "and it must not shorten the clip below its own keys either");
     }
 
     @Test
     void aDurationWriteThatDoesChangeTheClipIsStillAnEdit() {
         ClipDocument document = ClipDocument.fromAsset(walk());
         int version = document.version();
-        document.setAuthoredDuration(9f);   // past the content: this one really does pad the clip
+        document.setAuthoredDuration(9f); // past the content: this one really does pad the clip
         assertTrue(document.version() != version, "padding past the content is a real edit");
         assertEquals(9f, document.duration(), EPS);
     }

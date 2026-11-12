@@ -24,8 +24,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
  */
 public final class NavDebugToggle {
 
-    private NavDebugToggle() {
-    }
+    private NavDebugToggle() {}
 
     /**
      * The next setting, asked of the server and said in the chat.
@@ -42,15 +41,19 @@ public final class NavDebugToggle {
         boolean paths = NavDebugView.showingPaths();
         int cells = NavDebugView.showingCells();
         boolean regions = cells > 0 && NavDebugView.showingRegions() > 0;
-        int next = !paths ? cells == 0 ? NavDebugPayloads.SHOW_PATHS
-                : regions ? NavDebugPayloads.SHOW_PATHS_AND_REGIONS : NavDebugPayloads.SHOW_PATHS_AND_CELLS
-                : cells == 0 ? NavDebugPayloads.SHOW_PATHS_AND_CELLS
-                : !regions ? NavDebugPayloads.SHOW_PATHS_AND_REGIONS : NavDebugPayloads.SHOW_NOTHING;
+        int next = !paths
+                ? cells == 0
+                        ? NavDebugPayloads.SHOW_PATHS
+                        : regions ? NavDebugPayloads.SHOW_PATHS_AND_REGIONS : NavDebugPayloads.SHOW_PATHS_AND_CELLS
+                : cells == 0
+                        ? NavDebugPayloads.SHOW_PATHS_AND_CELLS
+                        : !regions ? NavDebugPayloads.SHOW_PATHS_AND_REGIONS : NavDebugPayloads.SHOW_NOTHING;
         String said;
         if (!connection.hasChannel(NavDebugPayloads.Show.TYPE)) {
             // a server without this mod: nothing would answer
             said = "es.nav_debug.unavailable";
-        } else if (next != NavDebugPayloads.SHOW_NOTHING && !minecraft.hasSingleplayerServer()
+        } else if (next != NavDebugPayloads.SHOW_NOTHING
+                && !minecraft.hasSingleplayerServer()
                 && !player.hasPermissions(2)) {
             said = "es.nav_debug.refused";
         } else {
@@ -62,8 +65,12 @@ public final class NavDebugToggle {
                 // ahead of the server's word, so a second press straight after goes on from this one
                 boolean withCells = next == NavDebugPayloads.SHOW_PATHS_AND_CELLS
                         || next == NavDebugPayloads.SHOW_PATHS_AND_REGIONS;
-                NavDebugView.setShowing(true, withCells ? cells > 0 ? cells : NavDebug.DEFAULT_RADIUS : 0,
-                        next != NavDebugPayloads.SHOW_PATHS_AND_REGIONS ? 0 : regions ? NavDebugView.showingRegions() : 1);
+                NavDebugView.setShowing(
+                        true,
+                        withCells ? cells > 0 ? cells : NavDebug.DEFAULT_RADIUS : 0,
+                        next != NavDebugPayloads.SHOW_PATHS_AND_REGIONS
+                                ? 0
+                                : regions ? NavDebugView.showingRegions() : 1);
             }
             said = switch (next) {
                 case NavDebugPayloads.SHOW_PATHS -> "es.nav_debug.paths";
@@ -74,10 +81,14 @@ public final class NavDebugToggle {
         }
         Component message = Component.translatable(said);
         // vanilla's KeyboardHandler.debugFeedbackTranslated, which is private
-        minecraft.gui.getChat().addMessage(Component.empty()
-                .append(Component.translatable("debug.prefix").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD))
-                .append(CommonComponents.SPACE)
-                .append(message));
+        minecraft
+                .gui
+                .getChat()
+                .addMessage(Component.empty()
+                        .append(Component.translatable("debug.prefix")
+                                .withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD))
+                        .append(CommonComponents.SPACE)
+                        .append(message));
         return message;
     }
 }

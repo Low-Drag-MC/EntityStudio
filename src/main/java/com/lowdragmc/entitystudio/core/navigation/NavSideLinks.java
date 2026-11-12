@@ -42,8 +42,8 @@ final class NavSideLinks {
      * <b>The edges between {@code section} and {@code neighbour}</b>, in direction {@code d} from it — kept on the
      * section, or worked out again when they were worked out against another neighbour.
      */
-    static NavSideLinks between(NavSection section, NavSection neighbour, int d, NavRegionMoves moves,
-                                NavRegionLinks.Builder builder) {
+    static NavSideLinks between(
+            NavSection section, NavSection neighbour, int d, NavRegionMoves moves, NavRegionLinks.Builder builder) {
         if (neighbour.isEmpty() || section.isEmpty()) {
             return NONE;
         }
@@ -58,17 +58,33 @@ final class NavSideLinks {
     }
 
     /** <b>Works out the edges between {@code section} and {@code neighbour}</b>, both with cells. */
-    static NavSideLinks of(NavSection section, NavSection neighbour, NavRegionMoves moves,
-                           NavRegionLinks.Builder builder) {
+    static NavSideLinks of(
+            NavSection section, NavSection neighbour, NavRegionMoves moves, NavRegionLinks.Builder builder) {
         NavRegions own = section.regions();
         NavRegions theirs = neighbour.regions();
         builder.clear();
-        moves.enumerate(section, neighbour, (from, to, need, all, any) -> builder.add(own.region(from),
-                theirs.region(to), need, all, any, NavRegionLinks.leaving(section.cell(from))));
+        moves.enumerate(
+                section,
+                neighbour,
+                (from, to, need, all, any) -> builder.add(
+                        own.region(from),
+                        theirs.region(to),
+                        need,
+                        all,
+                        any,
+                        NavRegionLinks.leaving(section.cell(from))));
         NavRegionLinks out = builder.build(own.count(), true);
         builder.clear();
-        moves.enumerate(neighbour, section, (from, to, need, all, any) -> builder.add(theirs.region(from),
-                own.region(to), need, all, any, NavRegionLinks.leaving(neighbour.cell(from))));
+        moves.enumerate(
+                neighbour,
+                section,
+                (from, to, need, all, any) -> builder.add(
+                        theirs.region(from),
+                        own.region(to),
+                        need,
+                        all,
+                        any,
+                        NavRegionLinks.leaving(neighbour.cell(from))));
         NavRegionLinks in = builder.build(own.count(), false);
         return new NavSideLinks(neighbour.version(), neighbour.generation(), neighbour.size(), out, in);
     }

@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.event;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Every event a script can hear</b>, by id — what a node's event list shows and what a saved node is
@@ -20,8 +19,7 @@ public final class ESEvents {
 
     private static final Map<String, ESEvent<?, ?>> EVENTS = new LinkedHashMap<>();
 
-    private ESEvents() {
-    }
+    private ESEvents() {}
 
     /** Adds an event; registering one id twice is refused, since two meanings for one saved name is a silent swap. */
     public static synchronized <S, P> ESEvent<S, P> register(ESEvent<S, P> event) {

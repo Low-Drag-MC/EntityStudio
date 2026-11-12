@@ -1,12 +1,12 @@
 package com.lowdragmc.entitystudio.core.ik;
 
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * CCDIK, against the algorithm Unreal ships ({@code AnimationCore::SolveCCDIK}).
@@ -37,8 +37,11 @@ class CcdIkTest {
 
     private static void assertLengthsKept(CcdIk.Chain chain, float bone) {
         for (int i = 1; i < chain.count(); i++) {
-            assertEquals(bone, chain.transform(i).translation.distance(chain.transform(i - 1).translation),
-                    EPS, "bone " + i + " changed length");
+            assertEquals(
+                    bone,
+                    chain.transform(i).translation.distance(chain.transform(i - 1).translation),
+                    EPS,
+                    "bone " + i + " changed length");
         }
     }
 
@@ -68,8 +71,8 @@ class CcdIkTest {
         CcdIk.Chain chain = straight(5, 1f);
         float[] noneMayTurn = {0f, 0f, 0f, 0f, 0f};
 
-        assertFalse(CcdIk.solve(chain, new Vector3f(2f, 2f, 0f), 0.01f, 30, true, false, noneMayTurn,
-                new CcdIk.Scratch()));
+        assertFalse(
+                CcdIk.solve(chain, new Vector3f(2f, 2f, 0f), 0.01f, 30, true, false, noneMayTurn, new CcdIk.Scratch()));
 
         assertEquals(4f, chain.transform(4).translation.x, EPS, "the chain is exactly where it started");
     }
@@ -90,8 +93,8 @@ class CcdIkTest {
         // ⚠️ measured on the JOINT, not on the tip: turning a joint by ten degrees swings the tip
         // about that joint, and the tip's angle as seen from the ROOT is a different number (five,
         // here). The limit is on the joint.
-        assertEquals(10f, turnedDegrees(chain, 1), 0.5f,
-                "the middle joint turned by its limit, not by the whole angle");
+        assertEquals(
+                10f, turnedDegrees(chain, 1), 0.5f, "the middle joint turned by its limit, not by the whole angle");
     }
 
     /**
@@ -106,10 +109,8 @@ class CcdIkTest {
 
         CcdIk.solve(chain, new Vector3f(0f, 2f, 0f), 0.001f, 50, true, true, tenDegrees, new CcdIk.Scratch());
 
-        assertEquals(Math.toRadians(10f), chain.angleDelta(1), 0.01f,
-                "the joint spent its ten degrees and no more");
-        assertEquals(10f, turnedDegrees(chain, 1), 0.5f,
-                "so fifty iterations turn it no further than one did");
+        assertEquals(Math.toRadians(10f), chain.angleDelta(1), 0.01f, "the joint spent its ten degrees and no more");
+        assertEquals(10f, turnedDegrees(chain, 1), 0.5f, "so fifty iterations turn it no further than one did");
     }
 
     /** Without the limit flag the same chain keeps stepping and gets much further. */
@@ -123,9 +124,11 @@ class CcdIkTest {
         CcdIk.solve(limited, goal, 0.001f, 50, true, true, tenDegrees, new CcdIk.Scratch());
         CcdIk.solve(free, goal, 0.001f, 50, true, false, tenDegrees, new CcdIk.Scratch());
 
-        assertTrue(free.transform(2).translation.distance(goal) < limited.transform(2).translation.distance(goal),
-                "the unlimited chain gets nearer: " + free.transform(2).translation
-                        + " against " + limited.transform(2).translation);
+        assertTrue(
+                free.transform(2).translation.distance(goal)
+                        < limited.transform(2).translation.distance(goal),
+                "the unlimited chain gets nearer: " + free.transform(2).translation + " against "
+                        + limited.transform(2).translation);
     }
 
     /** {@code bStartFromTail} decides which end does the work — Unreal's default is from the tail. */
@@ -146,7 +149,8 @@ class CcdIkTest {
         // them ends up nearer depends on the pose, so the assertion is that they differ.
         Vector3f tailFirst = fromTail.transform(3).translation;
         Vector3f rootFirst = fromRoot.transform(3).translation;
-        assertTrue(tailFirst.distance(rootFirst) > 0.05f,
+        assertTrue(
+                tailFirst.distance(rootFirst) > 0.05f,
                 "the sweep order changes the pose: " + tailFirst + " against " + rootFirst);
     }
 
@@ -160,16 +164,14 @@ class CcdIkTest {
     @Test
     void aTipAlreadyOnTheGoalDoesNothing() {
         CcdIk.Chain chain = straight(4, 1f);
-        assertFalse(CcdIk.solve(chain, new Vector3f(3f, 0f, 0f), 0.01f, 10, true, false, null,
-                new CcdIk.Scratch()));
+        assertFalse(CcdIk.solve(chain, new Vector3f(3f, 0f, 0f), 0.01f, 10, true, false, null, new CcdIk.Scratch()));
     }
 
     /** Two links have no joint between root and tip to turn. */
     @Test
     void aChainTooShortToSweepReportsNothing() {
         CcdIk.Chain chain = straight(2, 1f);
-        assertFalse(CcdIk.solve(chain, new Vector3f(0f, 1f, 0f), 0.01f, 10, true, false, null,
-                new CcdIk.Scratch()));
+        assertFalse(CcdIk.solve(chain, new Vector3f(0f, 1f, 0f), 0.01f, 10, true, false, null, new CcdIk.Scratch()));
     }
 
     /**
@@ -186,13 +188,13 @@ class CcdIkTest {
         CcdIk.Chain chain = straight(4, 1f);
         float[] wide = {180f, 180f, 180f, 180f};
 
-        assertTrue(CcdIk.solve(chain, new Vector3f(-0.5f, 0.5f, 0f), 0.001f, 40, true, false, wide,
-                new CcdIk.Scratch()), "the solve moved something, so the NaN sweep means something");
+        assertTrue(
+                CcdIk.solve(chain, new Vector3f(-0.5f, 0.5f, 0f), 0.001f, 40, true, false, wide, new CcdIk.Scratch()),
+                "the solve moved something, so the NaN sweep means something");
 
         for (int i = 0; i < chain.count(); i++) {
             Vector3f at = chain.transform(i).translation;
-            assertTrue(Float.isFinite(at.x) && Float.isFinite(at.y) && Float.isFinite(at.z),
-                    "link " + i + " is " + at);
+            assertTrue(Float.isFinite(at.x) && Float.isFinite(at.y) && Float.isFinite(at.z), "link " + i + " is " + at);
             assertTrue(Float.isFinite(chain.transform(i).rotation.w), "link " + i + " rotation");
         }
         assertLengthsKept(chain, 1f);

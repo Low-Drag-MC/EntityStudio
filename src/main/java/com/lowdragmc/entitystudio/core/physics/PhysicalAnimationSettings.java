@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-
 import java.util.Objects;
 
 /**
@@ -32,12 +31,16 @@ public final class PhysicalAnimationSettings {
     public final SpringSetting position = new SpringSetting();
     /** The most force the position pull uses, N; 0 for no limit. */
     @Configurable(name = "es.physics.animation.max_linear_force", tips = "es.physics.animation.max_linear_force.tips")
-    @ConfigNumber(range = {0, 10000000}, wheel = 1)
+    @ConfigNumber(
+            range = {0, 10000000},
+            wheel = 1)
     @ScriptProperty(readOnly = true)
     public float maxLinearForce;
     /** The most torque the orientation pull uses, N·m; 0 for no limit. */
     @Configurable(name = "es.physics.animation.max_angular_force", tips = "es.physics.animation.max_angular_force.tips")
-    @ConfigNumber(range = {0, 10000000}, wheel = 1)
+    @ConfigNumber(
+            range = {0, 10000000},
+            wheel = 1)
     @ScriptProperty(readOnly = true)
     public float maxAngularForce;
 
@@ -54,9 +57,12 @@ public final class PhysicalAnimationSettings {
      * @return the settings
      */
     @ScriptCallable(pure = true)
-    public static PhysicalAnimationSettings makePhysicalAnimationSettings(boolean isLocalSimulation, SpringSetting orientation,
-                                                                          SpringSetting position, float maxLinearForce,
-                                                                          float maxAngularForce) {
+    public static PhysicalAnimationSettings makePhysicalAnimationSettings(
+            boolean isLocalSimulation,
+            SpringSetting orientation,
+            SpringSetting position,
+            float maxLinearForce,
+            float maxAngularForce) {
         PhysicalAnimationSettings settings = new PhysicalAnimationSettings();
         settings.local = isLocalSimulation;
         if (orientation != null) {
@@ -85,8 +91,11 @@ public final class PhysicalAnimationSettings {
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof PhysicalAnimationSettings p && local == p.local && orientation.equals(p.orientation)
-                && position.equals(p.position) && Float.compare(maxLinearForce, p.maxLinearForce) == 0
+        return o instanceof PhysicalAnimationSettings p
+                && local == p.local
+                && orientation.equals(p.orientation)
+                && position.equals(p.position)
+                && Float.compare(maxLinearForce, p.maxLinearForce) == 0
                 && Float.compare(maxAngularForce, p.maxAngularForce) == 0;
     }
 

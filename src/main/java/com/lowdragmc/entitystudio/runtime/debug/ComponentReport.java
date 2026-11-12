@@ -3,15 +3,14 @@ package com.lowdragmc.entitystudio.runtime.debug;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Everything the server read off one component, at one moment</b> — a reading from each
@@ -59,22 +58,25 @@ public record ComponentReport(ComponentAddress address, boolean found, Map<Strin
      * encoder, and on a remote connection that is the operator disconnected, for a debugging aid.
      */
     private static void write(RegistryFriendlyByteBuf buffer, ComponentReport value) {
-        List<Map.Entry<String, RegistryFriendlyByteBuf>> encoded = new ArrayList<>(value.readings().size());
+        List<Map.Entry<String, RegistryFriendlyByteBuf>> encoded =
+                new ArrayList<>(value.readings().size());
         try {
             for (Map.Entry<String, Object> entry : value.readings().entrySet()) {
                 ComponentReading<?, ?> reading = ComponentReadings.byId(entry.getKey());
                 if (reading == null) {
                     continue;
                 }
-                RegistryFriendlyByteBuf body = new RegistryFriendlyByteBuf(Unpooled.buffer(),
-                        buffer.registryAccess());
+                RegistryFriendlyByteBuf body = new RegistryFriendlyByteBuf(Unpooled.buffer(), buffer.registryAccess());
                 try {
                     encode(reading, body, entry.getValue());
                     encoded.add(Map.entry(entry.getKey(), body));
                 } catch (Exception | LinkageError e) {
                     body.release();
-                    WarnOnce.warn("debug-encode-" + entry.getKey(),
-                            "could not encode the debugger's '{}' reading: {}", entry.getKey(), e);
+                    WarnOnce.warn(
+                            "debug-encode-" + entry.getKey(),
+                            "could not encode the debugger's '{}' reading: {}",
+                            entry.getKey(),
+                            e);
                 }
             }
             ComponentAddress.STREAM_CODEC.encode(buffer, value.address());
@@ -105,13 +107,14 @@ public record ComponentReport(ComponentAddress address, boolean found, Map<Strin
             ByteBuf bytes = buffer.readSlice(buffer.readVarInt());
             ComponentReading<?, ?> reading = ComponentReadings.byId(id);
             if (reading == null) {
-                WarnOnce.warn("debug-unknown-reading-" + id,
-                        "the server sent a debugger reading of '{}', which nothing here registered — skipped", id);
+                WarnOnce.warn(
+                        "debug-unknown-reading-" + id,
+                        "the server sent a debugger reading of '{}', which nothing here registered — skipped",
+                        id);
                 continue;
             }
             try {
-                readings.put(id, reading.codec().decode(new RegistryFriendlyByteBuf(bytes,
-                        buffer.registryAccess())));
+                readings.put(id, reading.codec().decode(new RegistryFriendlyByteBuf(bytes, buffer.registryAccess())));
             } catch (Exception | LinkageError e) {
                 // one reading's mistake costs that section, not the others and not the connection
                 WarnOnce.warn("debug-decode-" + id, "could not decode the debugger's '{}' reading: {}", id, e);

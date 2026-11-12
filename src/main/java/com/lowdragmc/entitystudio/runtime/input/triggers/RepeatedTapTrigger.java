@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.runtime.input.TriggerContext;
 import com.lowdragmc.entitystudio.runtime.input.TriggerState;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-
 import java.util.Locale;
 
 /**
@@ -31,12 +30,16 @@ public final class RepeatedTapTrigger extends TimedTrigger {
 
     /** How long after a tap the next one still counts as part of the same sequence. */
     @Configurable(name = "es.input.repeat_seconds", tips = "es.input.repeat_seconds.tip")
-    @ConfigNumber(range = {0, 5}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 5},
+            wheel = 0.05)
     public float repeatSeconds = 0.5f;
 
     /** Each individual tap still has to be a tap rather than a hold. */
     @Configurable(name = "es.input.tap_release_seconds", tips = "es.input.repeat_release_seconds.tip")
-    @ConfigNumber(range = {0, 2}, wheel = 0.01)
+    @ConfigNumber(
+            range = {0, 2},
+            wheel = 0.01)
     public float releaseSeconds = 0.2f;
 
     private int tapsSoFar;
@@ -59,8 +62,7 @@ public final class RepeatedTapTrigger extends TimedTrigger {
             awaiting = false;
         }
 
-        boolean released = base == TriggerState.NONE
-                && (isActuated(lastValue) || context.releases() > 0);
+        boolean released = base == TriggerState.NONE && (isActuated(lastValue) || context.releases() > 0);
         if (released && before < releaseSeconds) {
             tapsSoFar++;
             expiresAt = context.now() + repeatSeconds;

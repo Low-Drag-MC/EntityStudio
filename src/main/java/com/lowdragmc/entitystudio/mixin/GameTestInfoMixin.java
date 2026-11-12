@@ -57,14 +57,20 @@ public abstract class GameTestInfoMixin {
     @Inject(method = "prepareTestStructure", at = @At("RETURN"))
     private void entitystudio$forceTheScene(CallbackInfoReturnable<GameTestInfo> cir) {
         if (entitystudio$ours()) {
-            entitystudio$scene(StructureUtils.getStructureBoundingBox(structureBlockEntity)).intersectingChunks()
+            entitystudio$scene(StructureUtils.getStructureBoundingBox(structureBlockEntity))
+                    .intersectingChunks()
                     .forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, true));
         }
     }
 
-    @WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/gametest/framework/StructureUtils;"
-            + "getStructureBoundingBox(Lnet/minecraft/world/level/block/entity/StructureBlockEntity;)"
-            + "Lnet/minecraft/world/level/levelgen/structure/BoundingBox;"))
+    @WrapOperation(
+            method = "tick",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lnet/minecraft/gametest/framework/StructureUtils;"
+                                    + "getStructureBoundingBox(Lnet/minecraft/world/level/block/entity/StructureBlockEntity;)"
+                                    + "Lnet/minecraft/world/level/levelgen/structure/BoundingBox;"))
     private BoundingBox entitystudio$waitForTheScene(StructureBlockEntity structure, Operation<BoundingBox> original) {
         BoundingBox box = original.call(structure);
         return entitystudio$ours() ? entitystudio$scene(box) : box;

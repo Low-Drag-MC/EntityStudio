@@ -20,6 +20,7 @@ public abstract class WarpModifier extends RootMotionModifier {
 
     /** Which {@link WarpTarget} on the body this window lands on — {@code WarpTargetName}. */
     public final String warpTargetName;
+
     public final WarpPointProvider warpPointProvider;
     /** The warp point for {@link WarpPointProvider#STATIC}, model space — {@code WarpPointAnimTransform}. */
     public final Vector3f warpPointPosition;
@@ -27,13 +28,16 @@ public abstract class WarpModifier extends RootMotionModifier {
     public final float warpPointYawDeg;
     /** The bone for {@link WarpPointProvider#BONE} — {@code WarpPointAnimBoneName}. */
     public final String warpPointBone;
+
     public final boolean warpTranslation;
     /** {@code bIgnoreZAxis}: the vertical stays the animation's; the target's height is ignored. */
     public final boolean ignoreVertical;
     /** How a window with no translation of its own adds it — {@code AddTranslationEasingFunc}. */
     public final AlphaBlendOption addTranslationEasing;
+
     @Nullable
     public final RichCurve addTranslationCurve;
+
     public final boolean warpRotation;
     public final WarpRotationType rotationType;
     public final WarpRotationMethod rotationMethod;
@@ -76,8 +80,10 @@ public abstract class WarpModifier extends RootMotionModifier {
         boolean warpTranslation = true;
         boolean ignoreVertical = true;
         AlphaBlendOption addTranslationEasing = AlphaBlendOption.DEFAULT;
+
         @Nullable
         RichCurve addTranslationCurve;
+
         boolean warpRotation = true;
         WarpRotationType rotationType = WarpRotationType.DEFAULT;
         WarpRotationMethod rotationMethod = WarpRotationMethod.SLERP;
@@ -192,9 +198,12 @@ public abstract class WarpModifier extends RootMotionModifier {
         WarpTarget target = ctx.targets.find(warpTargetName);
         if (target == null) {
             state.phase = Phase.DISABLED;
-            WarnOnce.warn("warp-no-target:" + ctx.window.source() + ":" + warpTargetName,
+            WarnOnce.warn(
+                    "warp-no-target:" + ctx.window.source() + ":" + warpTargetName,
                     "a warp window on '{}' asks for a warp target named '{}' that the body does not have; "
-                            + "the animation plays as authored", ctx.window.source(), warpTargetName);
+                            + "the animation plays as authored",
+                    ctx.window.source(),
+                    warpTargetName);
             return;
         }
         state.warpingPaused = target.warpingPaused();
@@ -220,7 +229,8 @@ public abstract class WarpModifier extends RootMotionModifier {
             }
         }
         boolean changed = !state.hasCachedTarget
-                || Math.abs(state.cachedTarget.x - tx) > 1e-4 || Math.abs(state.cachedTarget.y - ty) > 1e-4
+                || Math.abs(state.cachedTarget.x - tx) > 1e-4
+                || Math.abs(state.cachedTarget.y - ty) > 1e-4
                 || Math.abs(state.cachedTarget.z - tz) > 1e-4
                 || Math.abs(WarpMath.deltaAngleDeg(state.cachedTargetYaw, tyaw)) > 1e-3f;
         if (changed) {
@@ -255,7 +265,10 @@ public abstract class WarpModifier extends RootMotionModifier {
             if (found) {
                 // root relative to the typed point: rotate the difference into the point's frame
                 float pointYaw = (float) Math.toRadians(warpPointYawDeg);
-                Vector3f rel = ctx.v1.set(out[0], out[1], out[2]).sub(warpPointPosition).rotateY(-pointYaw);
+                Vector3f rel = ctx.v1
+                        .set(out[0], out[1], out[2])
+                        .sub(warpPointPosition)
+                        .rotateY(-pointYaw);
                 out[0] = rel.x;
                 out[1] = rel.y;
                 out[2] = rel.z;
@@ -263,9 +276,13 @@ public abstract class WarpModifier extends RootMotionModifier {
             }
         }
         if (!found) {
-            WarnOnce.warn("warp-point:" + ctx.window.source() + ":" + warpPointProvider + ":" + warpPointBone,
+            WarnOnce.warn(
+                    "warp-point:" + ctx.window.source() + ":" + warpPointProvider + ":" + warpPointBone,
                     "a warp window on '{}' names a {} warp point ('{}') the animation cannot answer; "
-                            + "the root itself is used", ctx.window.source(), warpPointProvider, warpPointBone);
+                            + "the root itself is used",
+                    ctx.window.source(),
+                    warpPointProvider,
+                    warpPointBone);
             state.hasWarpPointOffset = false;
             return;
         }
@@ -279,7 +296,8 @@ public abstract class WarpModifier extends RootMotionModifier {
     /** {@code GetTargetRotation} ({@code RootMotionModifier.cpp:527-548}), body yaw degrees. */
     public float targetRotation(WarpContext ctx, State state) {
         float base = rotationType == WarpRotationType.FACING
-                ? WarpMath.facingYaw((float) (state.cachedTarget.x - ctx.body.x), (float) (state.cachedTarget.z - ctx.body.z))
+                ? WarpMath.facingYaw(
+                        (float) (state.cachedTarget.x - ctx.body.x), (float) (state.cachedTarget.z - ctx.body.z))
                 : state.cachedTargetYaw;
         return WarpMath.wrapDeg(base + additionalRotationOffset);
     }

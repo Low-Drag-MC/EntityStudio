@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import net.minecraft.nbt.CompoundTag;
-import org.junit.jupiter.api.Test;
-
-import java.util.Set;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Set;
+import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.Test;
 
 /**
  * The {@code .esprefab} NBT shape is a persistence contract: a saved prefab has to survive every
@@ -23,7 +22,8 @@ class PrefabNbtContractTest {
     void keySetIsStable() {
         ESObject object = new ESObject("body");
         CompoundTag tag = object.serialize();
-        assertEquals(Set.of("name", "uuid", "enabled", "visible", "t", "r", "s", "components", "children"),
+        assertEquals(
+                Set.of("name", "uuid", "enabled", "visible", "t", "r", "s", "components", "children"),
                 tag.getAllKeys(),
                 "the base key set every saved prefab contains — nothing missing, nothing extra");
     }
@@ -39,7 +39,6 @@ class PrefabNbtContractTest {
         assertEquals(1.75f, root.serialize().getFloat("unitHeight"), 1e-6f);
     }
 
-
     /** An absent switch means on, for both: a tree written without them was running and drawn. */
     @Test
     void absentSwitchesMeanOn() {
@@ -49,6 +48,4 @@ class PrefabNbtContractTest {
         assertTrue(ESObject.deserialize(tag).isVisible());
         assertTrue(ESObject.deserialize(tag).isEnabled());
     }
-
-
 }

@@ -22,18 +22,23 @@ public class NavInvokerComponent extends ESComponent {
 
     /** Within this many blocks, navigation is built — Unreal's {@code TileGenerationRadius}, 3000 cm. */
     @Configurable(name = "es.nav_invoker.generation_radius", tips = "es.nav_invoker.generation_radius.tips")
-    @ConfigNumber(range = {0f, 256f}, wheel = 8f)
+    @ConfigNumber(
+            range = {0f, 256f},
+            wheel = 8f)
     @ScriptProperty(readOnly = true, getter = "generationRadius")
     private float generationRadius = 30f;
 
     /** Beyond this many blocks from every invoker, built navigation is let go of — Unreal's {@code TileRemovalRadius}. */
     @Configurable(name = "es.nav_invoker.removal_radius", tips = "es.nav_invoker.removal_radius.tips")
-    @ConfigNumber(range = {0f, 256f}, wheel = 8f)
+    @ConfigNumber(
+            range = {0f, 256f},
+            wheel = 8f)
     @ScriptProperty(readOnly = true, getter = "removalRadius")
     private float removalRadius = 50f;
 
     @Nullable
     private NavInvoker invoker;
+
     @Nullable
     private NavigationSystem invokerSystem;
 
@@ -81,7 +86,10 @@ public class NavInvokerComponent extends ESComponent {
      */
     private void startInvoking() {
         Entity host = hostEntity();
-        if (invoker != null || host == null || !(host.level() instanceof ServerLevel server) || generationRadius <= 0f) {
+        if (invoker != null
+                || host == null
+                || !(host.level() instanceof ServerLevel server)
+                || generationRadius <= 0f) {
             return;
         }
         invoker = new NavInvoker() {

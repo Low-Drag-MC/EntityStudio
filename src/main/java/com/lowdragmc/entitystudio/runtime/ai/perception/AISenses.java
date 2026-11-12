@@ -12,14 +12,13 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.senses.TeamSense;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.TeamSenseConfig;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.TouchSense;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.TouchSenseConfig;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Every sense anyone has declared</b> (doc 50 §6.3) — Unreal's sense classes, by id: what each level's
@@ -39,8 +38,7 @@ public final class AISenses {
     public static final String PREDICTION = PredictionSense.ID;
 
     /** @param sense null for a kind of config with no sense of its own — {@link ScriptSenseConfig}'s */
-    private record Entry(@Nullable Supplier<? extends AISense> sense, Supplier<? extends AISenseConfig> config) {
-    }
+    private record Entry(@Nullable Supplier<? extends AISense> sense, Supplier<? extends AISenseConfig> config) {}
 
     private static final Map<String, Entry> BY_ID = new LinkedHashMap<>();
     /** Where senses that are not declared here come from, for a choice to offer them — the sense assets of a library. */
@@ -56,12 +54,11 @@ public final class AISenses {
         registerConfigType(ScriptSenseConfig.TYPE, ScriptSenseConfig::new);
     }
 
-    private AISenses() {
-    }
+    private AISenses() {}
 
     /** Declares a sense: what each level makes of it, and a fresh config of it with its defaults. */
-    public static synchronized void register(String id, Supplier<? extends AISense> sense,
-                                             Supplier<? extends AISenseConfig> config) {
+    public static synchronized void register(
+            String id, Supplier<? extends AISense> sense, Supplier<? extends AISenseConfig> config) {
         BY_ID.putIfAbsent(id, new Entry(sense, config));
     }
 

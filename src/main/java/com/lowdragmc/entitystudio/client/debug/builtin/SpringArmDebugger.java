@@ -1,15 +1,5 @@
 package com.lowdragmc.entitystudio.client.debug.builtin;
 
-import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
-import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
-import com.lowdragmc.entitystudio.client.debug.DebugContext;
-import com.lowdragmc.entitystudio.client.debug.DebugLine;
-import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
-import net.minecraft.client.Minecraft;
-import net.minecraft.world.entity.Entity;
-
-import java.util.List;
-
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
@@ -17,6 +7,15 @@ import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugText.degrees;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugText.fixed;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugText.number;
+
+import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
+import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
+import com.lowdragmc.entitystudio.client.debug.DebugContext;
+import com.lowdragmc.entitystudio.client.debug.DebugLine;
+import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.Entity;
 
 /**
  * <b>Every spring arm's section</b> — what Unreal's {@code USpringArmComponent} answers about its last
@@ -39,8 +38,7 @@ public final class SpringArmDebugger implements ComponentDebugger<SpringArmCompo
     /** Below this a lagged pivot is on the body — blocks. */
     private static final double ON_THE_BODY = 0.005;
 
-    private SpringArmDebugger() {
-    }
+    private SpringArmDebugger() {}
 
     @Override
     public String titleKey() {
@@ -71,9 +69,19 @@ public final class SpringArmDebugger implements ComponentDebugger<SpringArmCompo
      * @param positionLag its position lag speed, per second; 0 is none
      * @param lagMax      the furthest the pivot may fall behind; 0 is no limit
      */
-    public record Seen(Standing standing, boolean folded, float reach, float clearReach, float aimYaw, float aimPitch,
-                       float armYaw, float armPitch, float rotationLag, double pivotLag, float positionLag,
-                       float lagMax) {
+    public record Seen(
+            Standing standing,
+            boolean folded,
+            float reach,
+            float clearReach,
+            float aimYaw,
+            float aimPitch,
+            float armYaw,
+            float armPitch,
+            float rotationLag,
+            double pivotLag,
+            float positionLag,
+            float lagMax) {
 
         /** Only where it stands — all an arm that is not being placed says. */
         public static Seen only(Standing standing) {
@@ -109,9 +117,19 @@ public final class SpringArmDebugger implements ComponentDebugger<SpringArmCompo
         if (!arm.isPlaced()) {
             return Seen.only(Standing.NOT_PLACED_YET);
         }
-        return new Seen(Standing.PLACED, Minecraft.getInstance().options.getCameraType().isFirstPerson(),
-                arm.lastReach(), arm.lastClearReach(), arm.aimYaw(), arm.aimPitch(), arm.yaw(), arm.pitch(),
-                arm.rotationLagSpeed, arm.pivotLag(), arm.positionLagSpeed, arm.lagMaxDistance);
+        return new Seen(
+                Standing.PLACED,
+                Minecraft.getInstance().options.getCameraType().isFirstPerson(),
+                arm.lastReach(),
+                arm.lastClearReach(),
+                arm.aimYaw(),
+                arm.aimPitch(),
+                arm.yaw(),
+                arm.pitch(),
+                arm.rotationLagSpeed,
+                arm.pivotLag(),
+                arm.positionLagSpeed,
+                arm.lagMaxDistance);
     }
 
     /**
@@ -120,8 +138,7 @@ public final class SpringArmDebugger implements ComponentDebugger<SpringArmCompo
      */
     public static void brief(Seen seen, List<DebugLine> into) {
         switch (seen.standing()) {
-            case NOT_LOOKED_THROUGH -> {
-            }
+            case NOT_LOOKED_THROUGH -> {}
             case NOT_THE_CAMERAS, NOT_PLACED_YET -> into.add(standing(seen));
             case PLACED -> into.add(reach(seen));
         }
@@ -131,8 +148,8 @@ public final class SpringArmDebugger implements ComponentDebugger<SpringArmCompo
     private static DebugLine standing(Seen seen) {
         return switch (seen.standing()) {
             case NOT_LOOKED_THROUGH -> CameraDebugger.NOT_LOOKED_THROUGH;
-            case NOT_THE_CAMERAS -> new DebugLine("  the camera in charge does not hang off this arm — it is not "
-                    + "placed", DIM);
+            case NOT_THE_CAMERAS ->
+                new DebugLine("  the camera in charge does not hang off this arm — it is not " + "placed", DIM);
             case NOT_PLACED_YET -> new DebugLine("  not placed yet", DIM);
             case PLACED -> throw new IllegalStateException("a placed arm says more than its standing");
         };
@@ -177,15 +194,19 @@ public final class SpringArmDebugger implements ComponentDebugger<SpringArmCompo
 
         into.add(new DebugLine("Pivot", HEADING));
         if (seen.pivotLag() < ON_THE_BODY) {
-            into.add(new DebugLine("  on the body" + (seen.positionLag() > 0f
-                    ? "  (position lag " + number(seen.positionLag()) + "/s)" : ""), seen.positionLag() > 0f ? WHITE : DIM));
+            into.add(new DebugLine(
+                    "  on the body"
+                            + (seen.positionLag() > 0f ? "  (position lag " + number(seen.positionLag()) + "/s)" : ""),
+                    seen.positionLag() > 0f ? WHITE : DIM));
             return;
         }
         // Unreal's lag markers turn red when the maximum distance is what holds the pivot
         boolean held = seen.lagMax() > 0f && seen.pivotLag() >= seen.lagMax() - 1e-3;
-        into.add(new DebugLine("  " + fixed(seen.pivotLag()) + " behind the body"
-                + (held ? "  held at the max " + number(seen.lagMax()) : "")
-                + "  (position lag " + number(seen.positionLag()) + "/s)", MODIFIED));
+        into.add(new DebugLine(
+                "  " + fixed(seen.pivotLag()) + " behind the body"
+                        + (held ? "  held at the max " + number(seen.lagMax()) : "")
+                        + "  (position lag " + number(seen.positionLag()) + "/s)",
+                MODIFIED));
     }
 
     /** Degrees into (−180, 180] — the short way round, the way the arm eases its yaw. */

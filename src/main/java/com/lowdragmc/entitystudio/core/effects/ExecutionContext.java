@@ -6,11 +6,10 @@ import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * What a calculation is handed — Unreal's {@code FGameplayEffectCustomExecutionParameters}
@@ -30,8 +29,10 @@ import java.util.Map;
 public final class ExecutionContext {
 
     private final EffectSpec spec;
+
     @Nullable
     private final AttributeContainer source;
+
     private final AttributeContainer target;
     private final GameplayTagContainer sourceTags;
     private final GameplayTagContainer targetTags;
@@ -51,19 +52,42 @@ public final class ExecutionContext {
      */
     private final boolean declaredByGraph;
 
-    ExecutionContext(EffectSpec spec, @Nullable AttributeContainer source, AttributeContainer target,
-                     GameplayTagContainer sourceTags, GameplayTagContainer targetTags,
-                     GameplayTagContainer passedInTags, int stacks,
-                     Map<String, Float> scopedCaptures, Map<String, Float> transients) {
-        this(spec, source, target, sourceTags, targetTags, passedInTags, stacks, scopedCaptures,
-                transients, CalculationSettings.NONE, false);
+    ExecutionContext(
+            EffectSpec spec,
+            @Nullable AttributeContainer source,
+            AttributeContainer target,
+            GameplayTagContainer sourceTags,
+            GameplayTagContainer targetTags,
+            GameplayTagContainer passedInTags,
+            int stacks,
+            Map<String, Float> scopedCaptures,
+            Map<String, Float> transients) {
+        this(
+                spec,
+                source,
+                target,
+                sourceTags,
+                targetTags,
+                passedInTags,
+                stacks,
+                scopedCaptures,
+                transients,
+                CalculationSettings.NONE,
+                false);
     }
 
-    ExecutionContext(EffectSpec spec, @Nullable AttributeContainer source, AttributeContainer target,
-                     GameplayTagContainer sourceTags, GameplayTagContainer targetTags,
-                     GameplayTagContainer passedInTags, int stacks,
-                     Map<String, Float> scopedCaptures, Map<String, Float> transients,
-                     CalculationSettings declared, boolean declaredByGraph) {
+    ExecutionContext(
+            EffectSpec spec,
+            @Nullable AttributeContainer source,
+            AttributeContainer target,
+            GameplayTagContainer sourceTags,
+            GameplayTagContainer targetTags,
+            GameplayTagContainer passedInTags,
+            int stacks,
+            Map<String, Float> scopedCaptures,
+            Map<String, Float> transients,
+            CalculationSettings declared,
+            boolean declaredByGraph) {
         this.declared = declared == null ? CalculationSettings.NONE : declared;
         this.declaredByGraph = declaredByGraph;
         this.spec = spec;
@@ -117,8 +141,7 @@ public final class ExecutionContext {
      * is as much a declaration as {@code true}.
      */
     public GameplayTagContainer passedInTags() {
-        return !declaredByGraph || declared.requiresPassedInTags()
-                ? passedInTags : GameplayTagContainer.EMPTY;
+        return !declaredByGraph || declared.requiresPassedInTags() ? passedInTags : GameplayTagContainer.EMPTY;
     }
 
     /**
@@ -127,9 +150,18 @@ public final class ExecutionContext {
      * Java execution keeps the undeclared context it was handed (see {@link #declaredByGraph}).
      */
     public ExecutionContext declaring(CalculationSettings settings) {
-        return new ExecutionContext(spec, source, target, sourceTags, targetTags, passedInTags,
-                stacks, scopedCaptures, transients,
-                settings == null ? CalculationSettings.NONE : settings, true);
+        return new ExecutionContext(
+                spec,
+                source,
+                target,
+                sourceTags,
+                targetTags,
+                passedInTags,
+                stacks,
+                scopedCaptures,
+                transients,
+                settings == null ? CalculationSettings.NONE : settings,
+                true);
     }
 
     /**
@@ -147,7 +179,8 @@ public final class ExecutionContext {
                     "capture-undeclared-" + capture.attribute().id() + "-" + capture.side(),
                     "[es] a formula read %s on the %s without declaring it, so it read 0 — "
                             + "add it to Relevant Attributes To Capture in the formula's Details",
-                    capture.attribute().id(), capture.side().name().toLowerCase(java.util.Locale.ROOT));
+                    capture.attribute().id(),
+                    capture.side().name().toLowerCase(java.util.Locale.ROOT));
             return 0f;
         }
         Float adjusted = scopedCaptures.get(keyOf(capture));
@@ -258,16 +291,19 @@ public final class ExecutionContext {
      *                    threw it. Only means anything on the source side: a target is read live
      */
     @ScriptCallable(pure = true)
-    public float captureAttribute(com.lowdragmc.entitystudio.core.attributes.AttributeRef attribute,
-                                  @ScriptPin(defaultValue = "TARGET") AttributeCapture.Side side,
-                                  @ScriptPin(defaultValue = "MAGNITUDE") AttributeCapture.Calculation calculation,
-                                  @ScriptPin(defaultValue = "true") boolean snapshot) {
+    public float captureAttribute(
+            com.lowdragmc.entitystudio.core.attributes.AttributeRef attribute,
+            @ScriptPin(defaultValue = "TARGET") AttributeCapture.Side side,
+            @ScriptPin(defaultValue = "MAGNITUDE") AttributeCapture.Calculation calculation,
+            @ScriptPin(defaultValue = "true") boolean snapshot) {
         if (attribute == null || attribute.isEmpty()) {
             return 0f;
         }
-        return capture(new AttributeCapture(attribute,
+        return capture(new AttributeCapture(
+                attribute,
                 side == null ? AttributeCapture.Side.TARGET : side,
-                calculation == null ? AttributeCapture.Calculation.MAGNITUDE : calculation, snapshot));
+                calculation == null ? AttributeCapture.Calculation.MAGNITUDE : calculation,
+                snapshot));
     }
 
     /**
@@ -283,11 +319,12 @@ public final class ExecutionContext {
         if (tag == null || tag.isNone()) {
             return false;
         }
-        GameplayTagContainer tags = switch (side == null ? TagSet.TARGET : side) {
-            case SOURCE -> sourceTags();
-            case PASSED_IN -> passedInTags();
-            case TARGET -> targetTags();
-        };
+        GameplayTagContainer tags =
+                switch (side == null ? TagSet.TARGET : side) {
+                    case SOURCE -> sourceTags();
+                    case PASSED_IN -> passedInTags();
+                    case TARGET -> targetTags();
+                };
         return tags.hasTag(tag);
     }
 
@@ -296,13 +333,22 @@ public final class ExecutionContext {
      * over the source's armour does not move the target's.
      */
     static String keyOf(AttributeCapture capture) {
-        return capture.side().name() + '|' + capture.calculation().name() + '|' + capture.attribute().id();
+        return capture.side().name()
+                + '|'
+                + capture.calculation().name()
+                + '|'
+                + capture.attribute().id();
     }
 
     /** Builds the context for one run — the scoped modifiers are evaluated here, once. */
-    static ExecutionContext build(ExecutionDef def, EffectSpec spec, @Nullable AttributeContainer source,
-                                  AttributeContainer target, GameplayTagContainer sourceTags,
-                                  GameplayTagContainer targetTags, int stacks) {
+    static ExecutionContext build(
+            ExecutionDef def,
+            EffectSpec spec,
+            @Nullable AttributeContainer source,
+            AttributeContainer target,
+            GameplayTagContainer sourceTags,
+            GameplayTagContainer targetTags,
+            int stacks) {
         Map<String, Float> captures = new HashMap<>();
         Map<String, Float> transients = new HashMap<>();
         for (ScopedModifier scoped : def.scopedModifiers()) {
@@ -319,14 +365,15 @@ public final class ExecutionContext {
             } else {
                 String key = keyOf(scoped.capture());
                 AttributeContainer from = scoped.capture().side() == AttributeCapture.Side.SOURCE
-                        ? spec.sourceFor(scoped.capture()) : target;
-                float base = captures.containsKey(key) ? captures.get(key)
+                        ? spec.sourceFor(scoped.capture())
+                        : target;
+                float base = captures.containsKey(key)
+                        ? captures.get(key)
                         : (from == null ? 0f : scoped.capture().read(from));
                 captures.put(key, EffectApplication.applyToBase(base, scoped.op(), magnitude));
             }
         }
-        return new ExecutionContext(spec, source, target, sourceTags, targetTags, def.passedInTags(),
-                stacks, captures, transients);
+        return new ExecutionContext(
+                spec, source, target, sourceTags, targetTags, def.passedInTags(), stacks, captures, transients);
     }
-
 }

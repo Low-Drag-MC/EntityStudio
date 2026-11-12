@@ -35,8 +35,7 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class TeamDamageGate {
 
-    private TeamDamageGate() {
-    }
+    private TeamDamageGate() {}
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onIncomingDamage(LivingIncomingDamageEvent event) {

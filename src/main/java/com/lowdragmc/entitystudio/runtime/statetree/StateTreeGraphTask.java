@@ -14,11 +14,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodes;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A task written as a graph</b> — Unreal's {@code FStateTreeBlueprintTaskWrapper}
@@ -133,7 +132,8 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
     public boolean isTaskConsideredForCompletion() {
         StateTreeGraphSignature signature = StateTreeGraphNodes.signatureOf(this);
         return signature != null && !signature.settings().canEditConsideredForCompletion
-                ? signature.settings().consideredForCompletion : consideredForCompletion;
+                ? signature.settings().consideredForCompletion
+                : consideredForCompletion;
     }
 
     @Override
@@ -153,7 +153,9 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
             return followedCompletion;
         }
         StateTreeGraphSignature signature = StateTreeGraphNodes.signatureOf(this);
-        return signature == null ? super.defaultConsideredForCompletion() : signature.settings().consideredForCompletion;
+        return signature == null
+                ? super.defaultConsideredForCompletion()
+                : signature.settings().consideredForCompletion;
     }
 
     /**
@@ -195,7 +197,8 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
         }
         run.enter(context, data, components, true);
         run.runStatus = StateTreeRunStatus.RUNNING;
-        return run.answering(run.entries(EsStateTreeNodes.EnterState.class),
+        return run.answering(
+                run.entries(EsStateTreeNodes.EnterState.class),
                 new StateTreeGraphNodeRun.Call(transition.copy(), 0.0f, null));
     }
 
@@ -203,8 +206,11 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
     @Override
     public StateTreeRunStatus tick(StateTreeExecutionContext context, float deltaTime) {
         StateTreeGraphNodeRun.TaskRun run = runOf(context);
-        return run == null ? StateTreeRunStatus.RUNNING : run.answering(run.entries(EsStateTreeNodes.TaskTick.class),
-                new StateTreeGraphNodeRun.Call(null, deltaTime, null));
+        return run == null
+                ? StateTreeRunStatus.RUNNING
+                : run.answering(
+                        run.entries(EsStateTreeNodes.TaskTick.class),
+                        new StateTreeGraphNodeRun.Call(null, deltaTime, null));
     }
 
     /** Unreal's {@code ExitState} ({@code :63-78}): Exit State run, then its waits and timers let go, its context too. */
@@ -214,17 +220,22 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
         if (run == null) {
             return;
         }
-        run.run(run.entries(EsStateTreeNodes.ExitState.class), new StateTreeGraphNodeRun.Call(transition.copy(), 0.0f, null));
+        run.run(
+                run.entries(EsStateTreeNodes.ExitState.class),
+                new StateTreeGraphNodeRun.Call(transition.copy(), 0.0f, null));
         run.leave();
     }
 
     /** Unreal's {@code StateCompleted} ({@code :80-86}). */
     @Override
-    public void stateCompleted(StateTreeExecutionContext context, StateTreeRunStatus completionStatus,
-                               StateTreeActiveStates completedActiveStates) {
+    public void stateCompleted(
+            StateTreeExecutionContext context,
+            StateTreeRunStatus completionStatus,
+            StateTreeActiveStates completedActiveStates) {
         StateTreeGraphNodeRun run = runOf(context);
         if (run != null) {
-            run.run(run.entries(EsStateTreeNodes.StateCompleted.class),
+            run.run(
+                    run.entries(EsStateTreeNodes.StateCompleted.class),
                     new StateTreeGraphNodeRun.Call(null, 0.0f, completionStatus));
         }
     }

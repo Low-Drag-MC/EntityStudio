@@ -45,7 +45,10 @@ import net.minecraft.util.Mth;
  * {@code FrameVisibility.WHEN_DRAWN}). Two views of one instant is the point: what the person
  * pressing the key sees, and what everyone else sees.
  */
-@LDLRegister(name = "es_mp_character", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_character",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpCharacterScenario implements MPScenario {
 
@@ -95,12 +98,13 @@ public class MpCharacterScenario implements MPScenario {
     public void define(MPScenarioBuilder s) {
         // The precondition, asked of every process before anything else, because "the watcher sees
         // nothing" has three completely different causes and this rules one of them out by name.
-        s.server("the server has the character prefab", sc ->
-                sc.check(MISSING, EsMpFixtures.has(CHARACTER)));
-        s.allClients("and so does each client", b -> b
-                .step("look for it", ctx -> ctx.check(MISSING, EsMpFixtures.has(CHARACTER))));
+        s.server("the server has the character prefab", sc -> sc.check(MISSING, EsMpFixtures.has(CHARACTER)));
+        s.allClients(
+                "and so does each client",
+                b -> b.step("look for it", ctx -> ctx.check(MISSING, EsMpFixtures.has(CHARACTER))));
 
-        s.server("stand the driver, and the watcher at the far end of the walk",
+        s.server(
+                "stand the driver, and the watcher at the far end of the walk",
                 sc -> EsMpStage.stand(sc, 2, WATCHER_AHEAD, 180f));
         s.serverSettle(20);
 
@@ -108,16 +112,13 @@ public class MpCharacterScenario implements MPScenario {
         // own player model, so the character comes out wearing a Steve inside it — visible in the
         // first version of this scenario's screenshot as a green torso and a bare arm poking out of
         // the coat, and invisible to every assertion, because both models are in the right place.
-        s.server("mount the character on the driver",
-                sc -> EsMpStage.mount(sc, MOUNT, CHARACTER, "replace"));
-        s.serverWaitUntil("the server builds its tree and has a mover",
-                sc -> EsMpStage.driverMover(sc) != null);
+        s.server("mount the character on the driver", sc -> EsMpStage.mount(sc, MOUNT, CHARACTER, "replace"));
+        s.serverWaitUntil("the server builds its tree and has a mover", sc -> EsMpStage.driverMover(sc) != null);
 
-        s.client(EsMpStage.DRIVER, "the driver wears it and walks", b -> b
-                .step("get behind the body", EsMpClient::thirdPerson)
+        s.client(EsMpStage.DRIVER, "the driver wears it and walks", b -> b.step(
+                        "get behind the body", EsMpClient::thirdPerson)
                 .timeoutMs(25_000)
-                .waitUntil("the tree builds here", ctx ->
-                        EsMpClient.ownMover(ctx) != null)
+                .waitUntil("the tree builds here", ctx -> EsMpClient.ownMover(ctx) != null)
                 .settleMs(WALK_MS)
                 .step("hold W", EsMpClient::holdForward)
                 // Taken here rather than after the watcher's block: the driver keeps walking through
@@ -131,23 +132,35 @@ public class MpCharacterScenario implements MPScenario {
                 })
                 .screenshot("41_character_driver_own_view"));
 
-        s.fetch(SERVER_YAW, "the body angle the server holds", Double.class,
+        s.fetch(
+                SERVER_YAW,
+                "the body angle the server holds",
+                Double.class,
                 sc -> EsMpStage.driverDouble(sc, MovementComponent::yaw));
-        s.fetch(SERVER_SPEED, "and how fast it thinks the driver is going", Double.class,
+        s.fetch(
+                SERVER_SPEED,
+                "and how fast it thinks the driver is going",
+                Double.class,
                 sc -> EsMpStage.driverDouble(sc, MovementComponent::horizontalSpeed));
-        s.fetch(SERVER_DELTA, "and what the ENTITY's deltaMovement is there",
-                String.class, sc -> String.valueOf(sc.player(EsMpStage.DRIVER).getDeltaMovement()));
+        s.fetch(
+                SERVER_DELTA,
+                "and what the ENTITY's deltaMovement is there",
+                String.class,
+                sc -> String.valueOf(sc.player(EsMpStage.DRIVER).getDeltaMovement()));
 
         s.client(EsMpStage.WATCHER, "the watcher sees a character, not a player model", b -> {
-            b.timeoutMs(25_000).waitUntil("a tree for the driver reaches this client", ctx ->
-                    EsMpClient.hasInstance(ctx, EsMpStage.DRIVER_NAME, MOUNT));
+            b.timeoutMs(25_000)
+                    .waitUntil(
+                            "a tree for the driver reaches this client",
+                            ctx -> EsMpClient.hasInstance(ctx, EsMpStage.DRIVER_NAME, MOUNT));
 
             // Geometry, not just structure. The server holds this same tree with the renderer on it
             // and resolves no mesh for it at all (ESAssets.forServer), so "the component is there"
             // and "there is something to draw" are different claims and only a client can make the
             // second one.
-            b.check("and it carries something that draws geometry", ctx ->
-                    EsMpClient.hasSkinnedMesh(ctx, EsMpStage.DRIVER_NAME));
+            b.check(
+                    "and it carries something that draws geometry",
+                    ctx -> EsMpClient.hasSkinnedMesh(ctx, EsMpStage.DRIVER_NAME));
 
             b.check("the driver is walking", ctx -> {
                 double speed = ctx.get(SERVER_SPEED);
@@ -160,10 +173,11 @@ public class MpCharacterScenario implements MPScenario {
             // holds a real deltaMovement and the watching client holds zero, so the loss is in
             // transit and not in the graph. Every hand-off in that chain reads as "standing still"
             // when it breaks, so a log that prints only the last one leaves you guessing.
-            b.step("where the speed is, all the way along", ctx -> ctx.log(
-                    "server entity deltaMovement = " + ctx.get(SERVER_DELTA)
-                            + "; here " + EsMpClient.velocityChain(ctx, EsMpStage.DRIVER_NAME,
-                                            CharacterExample.SPEED)));
+            b.step(
+                    "where the speed is, all the way along",
+                    ctx -> ctx.log("server entity deltaMovement = " + ctx.get(SERVER_DELTA)
+                            + "; here "
+                            + EsMpClient.velocityChain(ctx, EsMpStage.DRIVER_NAME, CharacterExample.SPEED)));
 
             // ⚠️ The two checks that say the graph is RUNNING here, as opposed to a model merely
             // EXISTING here. A rig with no graph draws quite happily in its bind pose, and every
@@ -181,8 +195,7 @@ public class MpCharacterScenario implements MPScenario {
                 double first = EsMpClient.poseFingerprint(ctx, EsMpStage.DRIVER_NAME);
                 ctx.put(POSE_MIN, first);
                 ctx.put(POSE_MAX, first);
-                ctx.put(FRAME_BEFORE,
-                        com.lowdragmc.entitystudio.client.runtime.ESFrameDriver.frame());
+                ctx.put(FRAME_BEFORE, com.lowdragmc.entitystudio.client.runtime.ESFrameDriver.frame());
             });
             // ⚠️ Wait for FRAMES, not milliseconds. `settleMs(400)` delivered eight rendered frames
             // — about 90 ms of animation — so the window depended on how fast this client happened
@@ -202,8 +215,8 @@ public class MpCharacterScenario implements MPScenario {
                     ctx.put(POSE_MIN, Math.min(ctx.<Double>get(POSE_MIN), sample));
                     ctx.put(POSE_MAX, Math.max(ctx.<Double>get(POSE_MAX), sample));
                 }
-                return com.lowdragmc.entitystudio.client.runtime.ESFrameDriver.frame()
-                        - (int) ctx.get(FRAME_BEFORE) >= 60;
+                return com.lowdragmc.entitystudio.client.runtime.ESFrameDriver.frame() - (int) ctx.get(FRAME_BEFORE)
+                        >= 60;
             });
             b.check("and the pose it is drawn in is moving like a walk", ctx -> {
                 double before = ctx.get(POSE_MIN);
@@ -259,20 +272,22 @@ public class MpCharacterScenario implements MPScenario {
             // Aimed LAST, not first. Where the driver was when this block started is not where they
             // are when the shutter opens.
             b.step("look at the driver", ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME));
-            b.step("say how far away they ended up", ctx -> ctx.log("the driver is "
-                    + EsMpClient.distanceTo(ctx, EsMpStage.DRIVER_NAME) + " blocks away"));
-            b.timeoutMs(10_000).waitUntil("and this client has actually drawn it", ctx ->
-                    EsMpClient.drawnRecently(ctx, EsMpStage.DRIVER_NAME, 1_000));
+            b.step(
+                    "say how far away they ended up",
+                    ctx -> ctx.log(
+                            "the driver is " + EsMpClient.distanceTo(ctx, EsMpStage.DRIVER_NAME) + " blocks away"));
+            b.timeoutMs(10_000)
+                    .waitUntil(
+                            "and this client has actually drawn it",
+                            ctx -> EsMpClient.drawnRecently(ctx, EsMpStage.DRIVER_NAME, 1_000));
             b.settleMs(300).screenshot("40_character_as_the_watcher_sees_it");
         });
 
-        s.client(EsMpStage.DRIVER, "the driver stops", b -> b
-                .step("release", EsMpClient::release));
+        s.client(EsMpStage.DRIVER, "the driver stops", b -> b.step("release", EsMpClient::release));
 
         s.server("unmount", sc -> EsMpStage.unmount(sc, MOUNT));
 
-        s.teardownAllClients("give the keyboard and the camera back", b -> b
-                .step("release", EsMpClient::release)
+        s.teardownAllClients("give the keyboard and the camera back", b -> b.step("release", EsMpClient::release)
                 .step("first person", EsMpClient::firstPerson));
         s.teardownServer("hand the driver back to vanilla", sc -> {
             EsMpStage.unmount(sc, MOUNT);

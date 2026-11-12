@@ -9,11 +9,10 @@ import com.lowdragmc.entitystudio.core.animgraph.control.SkeletalControlAlpha;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.function.Consumer;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.function.Consumer;
 
 /**
  * <b>A node that moves some bones of the pose flowing through it</b> — Unreal's
@@ -71,8 +70,7 @@ import java.util.function.Consumer;
 public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> extends AnimNode {
 
     /** What the compiler hands every skeletal control besides its own options. */
-    public record Links(AnimNode source, SkeletalControlAlpha alpha, ValuePin alphaPin, ValuePin enabledPin) {
-    }
+    public record Links(AnimNode source, SkeletalControlAlpha alpha, ValuePin alphaPin, ValuePin enabledPin) {}
 
     protected final AnimNode source;
     private final SkeletalControlAlpha alpha;
@@ -80,6 +78,7 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
     private final ValuePin enabledPin;
     /** The node's own settings table, as compiled — what an instance with nothing wired reads. */
     private final Object settings;
+
     private final SettingsPins pins;
 
     protected SkeletalControlNode(Links links, int stateSlot) {
@@ -105,6 +104,7 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
         final ModelPose model;
         /** The animation's own locals of the joints written this frame — what a partial alpha blends back to. */
         final LocalPose saved;
+
         final BoneTransforms writes;
         /** The alpha recipe's memory — its clamp's smoothing, its fade, its curve. */
         final AlphaSettings.State alphaState = new AlphaSettings.State();
@@ -128,6 +128,7 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
          * carries every branch beside it.
          */
         final float[] branchRootMotion = new float[4];
+
         float deltaSeconds;
         /** {@link #isValidToEvaluate} as of the last update. */
         boolean valid;
@@ -137,6 +138,7 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
          * reads to start afresh after a spell of being gated off or weightless.
          */
         boolean wasRelevant;
+
         boolean relevant;
         /**
          * Whether this control actually wrote bones on the frame just evaluated — false while its
@@ -190,16 +192,20 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
     protected abstract boolean isValidToEvaluate(Skeleton skeleton, S state);
 
     /** {@code UpdateInternal}: per-frame work that is not the solve — reading pins, advancing timers. */
-    protected void updateInternal(AnimGraphInstance instance, S state, float dt) {
-    }
+    protected void updateInternal(AnimGraphInstance instance, S state, float dt) {}
 
     /**
      * {@code EvaluateSkeletalControl_AnyThread}: read {@code model} (and {@code local}), and hand
      * back the moved bones in {@code out}, in component space. A node that only looks — Observe
      * Bone — writes nothing and the pose passes through.
      */
-    protected abstract void evaluateSkeletalControl(AnimGraphInstance instance, Skeleton skeleton, S state,
-                                                    ModelPose model, LocalPose local, BoneTransforms out);
+    protected abstract void evaluateSkeletalControl(
+            AnimGraphInstance instance,
+            Skeleton skeleton,
+            S state,
+            ModelPose model,
+            LocalPose local,
+            BoneTransforms out);
 
     /** The state this node keeps per instance; override to return a subclass. */
     @SuppressWarnings("unchecked")
@@ -278,7 +284,7 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
         s.wasRelevant = s.relevant;
         s.relevant = false;
         if (!lodEnabled(instance)) {
-            return;   // ⚠️ not even the pins: Unreal evaluates the exposed inputs inside the gate (:80)
+            return; // ⚠️ not even the pins: Unreal evaluates the exposed inputs inside the gate (:80)
         }
         pins.apply(instance, s.settings);
         s.actualAlpha = clampAlpha(AlphaPins.alpha(alpha, s.alphaState, instance, alphaPin, enabledPin, false, dt));
@@ -358,9 +364,16 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
             } else if (parent >= first) {
                 // a descendant of something that moved: its local is untouched, its model follows
                 model.translationRotateScale(
-                        out.tx(joint), out.ty(joint), out.tz(joint),
-                        out.rx(joint), out.ry(joint), out.rz(joint), out.rw(joint),
-                        out.sx(joint), out.sy(joint), out.sz(joint));
+                        out.tx(joint),
+                        out.ty(joint),
+                        out.tz(joint),
+                        out.rx(joint),
+                        out.ry(joint),
+                        out.rz(joint),
+                        out.rw(joint),
+                        out.sx(joint),
+                        out.sy(joint),
+                        out.sz(joint));
                 s.model.matrix(parent).mulAffine(model, model);
             }
         }

@@ -22,7 +22,10 @@ import org.jetbrains.annotations.Nullable;
  * <b>A physical animation component's Pose Source row</b> (doc 56 §20.11): the component on a body pulls the cape's pose
  * source, dragged into its row — the row shows it, and the component resolves to it.
  */
-@LDLRegisterClient(name = "es_physical_animation_inspector", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_physical_animation_inspector",
+        group = EsUiTest.EDITOR_GROUP,
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class PhysicalAnimationInspectorScenario implements UIScenario {
 
@@ -30,7 +33,9 @@ public class PhysicalAnimationInspectorScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "editor", "physics").guiScale(2).scenarioTimeoutMs(120_000)
+        options.tags("entitystudio", "editor", "physics")
+                .guiScale(2)
+                .scenarioTimeoutMs(120_000)
                 .settleAfterAssertions(false);
     }
 
@@ -48,13 +53,14 @@ public class PhysicalAnimationInspectorScenario implements UIScenario {
             ctx.put(PREFAB, EsFixtures.writePrefab("uitest_physical_animation_inspector", body));
         });
         s.step("open the prefab", ctx -> {
-            var file = PrefabLoader.fileFor(ctx.get(PREFAB));
-            try {
-                EsUiTest.editor(ctx).loadProject(ESPrefabProject.TYPE.loadProjectFromFile(file), file);
-            } catch (Exception e) {
-                ctx.require("the prefab opened: " + e, false);
-            }
-        }).settleMs(300);
+                    var file = PrefabLoader.fileFor(ctx.get(PREFAB));
+                    try {
+                        EsUiTest.editor(ctx).loadProject(ESPrefabProject.TYPE.loadProjectFromFile(file), file);
+                    } catch (Exception e) {
+                        ctx.require("the prefab opened: " + e, false);
+                    }
+                })
+                .settleMs(300);
         // the project open asks whether to save it first — "no", answered when it is asked, however late it comes
         s.step("not saving the open project, until the prefab is in", ctx -> {
             for (var button : ctx.query().select(".__reject-button__").list()) {
@@ -66,17 +72,24 @@ public class PhysicalAnimationInspectorScenario implements UIScenario {
                 ctx.repeat("the prefab to come in");
             }
         });
-        s.waitUntil("the prefab in the editor", ctx -> component(ctx) != null && ctx.query().type(Dialog.class).count() == 0)
-                .step("select the body", ctx -> EsUiTest.editor(ctx).hierarchyView.select(EsUiTest.editor(ctx)
-                        .prefabRoot()))
-                .waitUntil("its physical animation shown", ctx -> ctx.exists("#es_component_icon_"
-                        + PhysicalAnimationComponent.TYPE))
+        s.waitUntil(
+                        "the prefab in the editor",
+                        ctx -> component(ctx) != null
+                                && ctx.query().type(Dialog.class).count() == 0)
+                .step("select the body", ctx -> EsUiTest.editor(ctx)
+                        .hierarchyView
+                        .select(EsUiTest.editor(ctx).prefabRoot()))
+                .waitUntil(
+                        "its physical animation shown",
+                        ctx -> ctx.exists("#es_component_icon_" + PhysicalAnimationComponent.TYPE))
                 .check("it pulls the cape's pose source", ctx -> {
-                    ESObject cape = EsUiTest.editor(ctx).prefabRoot().childObjects().getFirst();
+                    ESObject cape =
+                            EsUiTest.editor(ctx).prefabRoot().childObjects().getFirst();
                     return component(ctx).poseSource() == cape.getComponent(AnimationComponent.class);
                 })
                 // folded as it opens: its bar unfolds it (a settle waits after its own step)
-                .settleMs(400).step("unfold it", ctx -> {
+                .settleMs(400)
+                .step("unfold it", ctx -> {
                     var bounds = ElementBounds.of(ctx.el("#es_component_icon_" + PhysicalAnimationComponent.TYPE)
                             .element());
                     ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);

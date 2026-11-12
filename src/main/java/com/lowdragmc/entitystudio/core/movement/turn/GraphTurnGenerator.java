@@ -2,9 +2,9 @@ package com.lowdragmc.entitystudio.core.movement.turn;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphAssets;
 import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext;
@@ -86,8 +86,7 @@ public class GraphTurnGenerator extends TurnGenerator {
     /** One component of the value authored for {@code name}, or {@code fallback} when nothing was. */
     public float value(String name, int component, float fallback) {
         float[] authored = values.get(name);
-        return authored == null || component < 0 || component >= authored.length
-                ? fallback : authored[component];
+        return authored == null || component < 0 || component >= authored.length ? fallback : authored[component];
     }
 
     /**
@@ -108,7 +107,7 @@ public class GraphTurnGenerator extends TurnGenerator {
             values.put(name, held);
         }
         held[component] = authored;
-        valuesEdited = true;   // so the next tick refills the parameter block
+        valuesEdited = true; // so the next tick refills the parameter block
     }
 
     private static final float[] EMPTY = new float[0];
@@ -132,9 +131,17 @@ public class GraphTurnGenerator extends TurnGenerator {
     }
 
     @Override
-    public Vector3f getTurn(float targetYaw, float targetPitch, float targetRoll,
-                            MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                            float dt, ProposedMove proposed, Vector3f out) {
+    public Vector3f getTurn(
+            float targetYaw,
+            float targetPitch,
+            float targetRoll,
+            MoveState state,
+            MoveInput input,
+            MoveEnv env,
+            SharedSettings settings,
+            float dt,
+            ProposedMove proposed,
+            Vector3f out) {
         out.zero();
         CompiledMoveGraph graph = bind(env);
         if (graph == null || dt <= 0f) {
@@ -286,7 +293,8 @@ public class GraphTurnGenerator extends TurnGenerator {
             values.put(name, held);
             read += 2 + width;
         }
-        graphRef = read >= fields.length ? ""
+        graphRef = read >= fields.length
+                ? ""
                 : String.join(" ", java.util.Arrays.copyOfRange(fields, read, fields.length));
     }
 

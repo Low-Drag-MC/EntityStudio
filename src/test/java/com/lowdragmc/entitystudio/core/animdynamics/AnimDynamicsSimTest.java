@@ -1,21 +1,20 @@
 package com.lowdragmc.entitystudio.core.animdynamics;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.List;
+import java.util.function.Consumer;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.function.Consumer;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>Everything around the solver</b> — {@link AnimDynamicsSim}: the space the chain is simulated
@@ -40,10 +39,7 @@ class AnimDynamicsSimTest {
 
     private static Skeleton buildSkeleton() {
         Joint[] joints = {
-                new Joint("root", -1),
-                new Joint("tail1", 0),
-                new Joint("tail2", 1),
-                new Joint("tail3", 2),
+            new Joint("root", -1), new Joint("tail1", 0), new Joint("tail2", 1), new Joint("tail3", 2),
         };
         LocalPose bind = new LocalPose(4);
         bind.identity();
@@ -73,8 +69,10 @@ class AnimDynamicsSimTest {
         // ⚠️ Read BEFORE the chain is applied: the model pose handed in is the node's scratch, and
         // writeLocal composes the simulated bones into it on the way to the local pose
         animated.matrix(3).getTranslation(animatedTip);
-        assertTrue(sim.apply(1f / 60f, skeleton, animated, local, "tail1", "tail3", settings,
-                bodies, List.of(), List.of()), "the chain built and stepped");
+        assertTrue(
+                sim.apply(
+                        1f / 60f, skeleton, animated, local, "tail1", "tail3", settings, bodies, List.of(), List.of()),
+                "the chain built and stepped");
         simulated.computeFrom(skeleton, local);
     }
 
@@ -167,7 +165,10 @@ class AnimDynamicsSimTest {
         inSpaceAxes.measure(halfSize, halfSize, 9.8f, settings);
         frames(inSpaceAxes, settings, 60);
         assertTrue(fellInWorldAxes.y < -0.2f, "it fell, tip at " + fellInWorldAxes);
-        assertEquals(fellInWorldAxes.y, tip().y, 1.0E-4f,
+        assertEquals(
+                fellInWorldAxes.y,
+                tip().y,
+                1.0E-4f,
                 "the same vector in the space's axes falls the same: " + fellInWorldAxes + " vs " + tip());
     }
 
@@ -188,8 +189,13 @@ class AnimDynamicsSimTest {
      * as the component does, three frames a tick; the peaks are reset once the start-up is over so
      * that what is measured is the steady state.
      */
-    private void travel(AnimDynamicsSim sim, AnimDynamicsSettings settings, Vector3f direction,
-                        int ticks, Matrix4f modelToActor, boolean rigMovesInsideActor) {
+    private void travel(
+            AnimDynamicsSim sim,
+            AnimDynamicsSettings settings,
+            Vector3f direction,
+            int ticks,
+            Matrix4f modelToActor,
+            boolean rigMovesInsideActor) {
         Matrix4f rigToWorld = new Matrix4f();
         Matrix4f actor = new Matrix4f(modelToActor);
         for (int tick = 0; tick < ticks; tick++) {
@@ -203,7 +209,7 @@ class AnimDynamicsSimTest {
             sim.measure(rigToWorld, actor, 9.8f, settings);
             sim.sampleMotion(rigToWorld, actor, 1f / 20f, settings);
             if (tick == 3) {
-                sim.resetPeaks();   // the start IS an acceleration, and a real one; not what is under test
+                sim.resetPeaks(); // the start IS an acceleration, and a real one; not what is under test
             }
             frames(sim, settings, 3);
         }
@@ -223,14 +229,19 @@ class AnimDynamicsSimTest {
         settings.componentLinearVelScale = 0f;
         AnimDynamicsSim sim = new AnimDynamicsSim();
         travel(sim, settings, new Vector3f(1f, 0f, 0f), 25, IDENTITY, false);
-        assertTrue(sim.peakExternalAcceleration() < 0.01f,
+        assertTrue(
+                sim.peakExternalAcceleration() < 0.01f,
                 "at a steady speed the acceleration scale injects nothing: " + sim.peakExternalAcceleration());
 
         settings.componentLinearVelScale = 1f;
         AnimDynamicsSim streaming = new AnimDynamicsSim();
         travel(streaming, settings, new Vector3f(1f, 0f, 0f), 25, IDENTITY, false);
-        assertEquals(2f, streaming.peakExternalAcceleration(), 0.5f,
-                "the velocity scale injects the speed itself, two blocks a second: " + streaming.peakExternalAcceleration());
+        assertEquals(
+                2f,
+                streaming.peakExternalAcceleration(),
+                0.5f,
+                "the velocity scale injects the speed itself, two blocks a second: "
+                        + streaming.peakExternalAcceleration());
     }
 
     /**
@@ -256,7 +267,10 @@ class AnimDynamicsSimTest {
 
         AnimDynamicsSim oneToOne = new AnimDynamicsSim();
         travel(oneToOne, settings, new Vector3f(1f, 0f, 0f), 25, IDENTITY, false);
-        assertEquals(0.5f, oneToOne.peakExternalAcceleration(), 1.0E-3f,
+        assertEquals(
+                0.5f,
+                oneToOne.peakExternalAcceleration(),
+                1.0E-3f,
                 "a rig at one unit to the block clamps where it says: " + oneToOne.peakExternalAcceleration());
 
         // the same rig drawn at half size: two model units to the block, so the same half a block per
@@ -265,9 +279,11 @@ class AnimDynamicsSimTest {
         AnimDynamicsSim scaled = new AnimDynamicsSim();
         travel(scaled, settings, new Vector3f(1f, 0f, 0f), 25, halfSize, false);
         assertEquals(2f, scaled.modelUnitsPerBlock(), 1.0E-4f, "set up: two model units to the block");
-        assertEquals(1f, scaled.peakExternalAcceleration(), 1.0E-3f,
-                "and the same authored ceiling is the same acceleration there: "
-                        + scaled.peakExternalAcceleration());
+        assertEquals(
+                1f,
+                scaled.peakExternalAcceleration(),
+                1.0E-3f,
+                "and the same authored ceiling is the same acceleration there: " + scaled.peakExternalAcceleration());
     }
 
     /**
@@ -317,7 +333,7 @@ class AnimDynamicsSimTest {
 
         settings.simulationSpace = AnimPhysSimSpaceType.Component;
         AnimDynamicsSim own = new AnimDynamicsSim();
-        own.sampleMotion(IDENTITY, IDENTITY, 1f / 20f, settings);   // the first sample only remembers where the rig was
+        own.sampleMotion(IDENTITY, IDENTITY, 1f / 20f, settings); // the first sample only remembers where the rig was
         own.sampleMotion(IDENTITY, IDENTITY, 1f / 20f, settings);
         assertEquals(2f, own.peakAngularVelocity(), 1.0E-5f, "the rig's space: the spin through the alpha");
     }
@@ -329,17 +345,28 @@ class AnimDynamicsSimTest {
      */
     @Test
     void aBoneRelativeSpaceRidesWithItsBone() {
-        assertTrue(deviationWhileABoneTurns(AnimPhysSimSpaceType.Component, "", 0) > 0.3f,
+        assertTrue(
+                deviationWhileABoneTurns(AnimPhysSimSpaceType.Component, "", 0) > 0.3f,
                 "in the rig's own space the chain is left behind by the turning root");
-        assertEquals(0f, deviationWhileABoneTurns(AnimPhysSimSpaceType.BoneRelative, "root", 0), 1.0E-3f,
+        assertEquals(
+                0f,
+                deviationWhileABoneTurns(AnimPhysSimSpaceType.BoneRelative, "root", 0),
+                1.0E-3f,
                 "in the root's own space the chain rides with it");
-        assertEquals(0f, deviationWhileABoneTurns(AnimPhysSimSpaceType.RootRelative, "", 0), 1.0E-3f,
+        assertEquals(
+                0f,
+                deviationWhileABoneTurns(AnimPhysSimSpaceType.RootRelative, "", 0),
+                1.0E-3f,
                 "root-relative is the same thing without naming the bone");
         // ⚠️ and it is THE NAMED bone's space, not the root's under another name: with the chain's
         // own bound bone turning and the root standing still, only the space named after it is quiet
-        assertTrue(deviationWhileABoneTurns(AnimPhysSimSpaceType.RootRelative, "", 1) > 0.3f,
+        assertTrue(
+                deviationWhileABoneTurns(AnimPhysSimSpaceType.RootRelative, "", 1) > 0.3f,
                 "root-relative is left behind by a bone below the root");
-        assertEquals(0f, deviationWhileABoneTurns(AnimPhysSimSpaceType.BoneRelative, "tail1", 1), 1.0E-3f,
+        assertEquals(
+                0f,
+                deviationWhileABoneTurns(AnimPhysSimSpaceType.BoneRelative, "tail1", 1),
+                1.0E-3f,
                 "the space of that very bone rides with it");
     }
 
@@ -353,7 +380,7 @@ class AnimDynamicsSimTest {
         for (int i = 0; i < 30; i++) {
             sim.measure(IDENTITY, IDENTITY, 9.8f, settings);
             frame(sim, settings, pose -> {
-                angle[0] += (float) Math.toRadians(2);   // two degrees a frame: a brisk turn
+                angle[0] += (float) Math.toRadians(2); // two degrees a frame: a brisk turn
                 Quaternionf turn = new Quaternionf().rotationY(angle[0]);
                 pose.setRotation(turning, turn.x, turn.y, turn.z, turn.w);
             });
@@ -379,7 +406,8 @@ class AnimDynamicsSimTest {
         settings.simulationSpace = AnimPhysSimSpaceType.Actor;
         AnimDynamicsSim actor = new AnimDynamicsSim();
         travel(actor, settings, new Vector3f(0f, 0f, 1f), 25, IDENTITY, true);
-        assertTrue(actor.peakExternalAcceleration() < 0.01f,
+        assertTrue(
+                actor.peakExternalAcceleration() < 0.01f,
                 "the prefab's space does not: " + actor.peakExternalAcceleration());
 
         AnimDynamicsSim carried = new AnimDynamicsSim();
@@ -502,12 +530,15 @@ class AnimDynamicsSimTest {
             sim.measure(rigToWorld, IDENTITY, 32f, settings);
             frame(sim, settings, null);
         }
-        assertEquals(1, sim.builds(),
+        assertEquals(
+                1,
+                sim.builds(),
                 "turning rebuilt the chain " + (sim.builds() - 1) + " times, and every one of those"
                         + " snapped it back to the animated pose");
-        assertTrue(tip().y < sagged * 0.8f,
-                "the chain was thrown back towards the animation by turning: tip at " + tip()
-                        + ", it had sagged to " + sagged);
+        assertTrue(
+                tip().y < sagged * 0.8f,
+                "the chain was thrown back towards the animation by turning: tip at " + tip() + ", it had sagged to "
+                        + sagged);
     }
 
     /**

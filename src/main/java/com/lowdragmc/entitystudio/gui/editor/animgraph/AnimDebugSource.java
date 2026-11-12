@@ -4,12 +4,11 @@ import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.ref.WeakReference;
 import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What an anim graph on screen is debugging</b> — Unreal's "debug object" for an Animation Blueprint

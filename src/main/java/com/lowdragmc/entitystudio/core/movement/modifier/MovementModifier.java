@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.modifier;
 
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
@@ -117,12 +117,10 @@ public abstract class MovementModifier {
      * Once, when it becomes active — Unreal's {@code OnStart}. Inside the simulation: see the class
      * note for what that allows.
      */
-    public void onStart(Context context) {
-    }
+    public void onStart(Context context) {}
 
     /** Once, when it stops being active, however it stopped — Unreal's {@code OnEnd}. */
-    public void onEnd(Context context) {
-    }
+    public void onEnd(Context context) {}
 
     /**
      * <b>Just before each slice of a tick it is active for</b> — Unreal's {@code OnPreMovement},
@@ -135,8 +133,7 @@ public abstract class MovementModifier {
      *
      * @param slice the part of the tick about to run; {@code slice.dt} is how long it is
      */
-    public void onPreMovement(Context context, com.lowdragmc.entitystudio.core.movement.MoveInput slice) {
-    }
+    public void onPreMovement(Context context, com.lowdragmc.entitystudio.core.movement.MoveInput slice) {}
 
     /**
      * <b>Just after each slice</b> — Unreal's {@code OnPostMovement}. The body has moved and turned
@@ -147,8 +144,7 @@ public abstract class MovementModifier {
      * every sub-step whatever happened in it, and a modifier that pairs them — counting, say — is
      * entitled to have them pair.
      */
-    public void onPostMovement(Context context, com.lowdragmc.entitystudio.core.movement.MoveInput slice) {
-    }
+    public void onPostMovement(Context context, com.lowdragmc.entitystudio.core.movement.MoveInput slice) {}
 
     /**
      * Whether it is done. The default is Unreal's: a duration decides, and a negative one never
@@ -196,7 +192,8 @@ public abstract class MovementModifier {
      */
     public final boolean hasGameplayTag(GameplayTag tag, boolean exact) {
         GameplayTagContainer kind = kindGameplayTags();
-        return exact ? gameplayTags.hasTagExact(tag) || kind.hasTagExact(tag)
+        return exact
+                ? gameplayTags.hasTagExact(tag) || kind.hasTagExact(tag)
                 : gameplayTags.hasTag(tag) || kind.hasTag(tag);
     }
 

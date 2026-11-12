@@ -4,8 +4,6 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.BindPoseNode;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -13,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The bookkeeping half of making a {@link CompiledAnimGraph}: every index a node constructor takes
@@ -52,6 +51,7 @@ public final class AnimGraphBuilder {
 
     @Nullable
     private ParameterTable prebuiltParams;
+
     private boolean built;
     private int stateSlots;
     private int maxExprRegs;
@@ -68,8 +68,7 @@ public final class AnimGraphBuilder {
      * Unreal keeps the same tables on every generated class; what costs is <b>recording</b>, and that is
      * per instance and off until something debugs it ({@link AnimGraphInstance#acquireDebug}).
      */
-    public AnimGraphBuilder() {
-    }
+    public AnimGraphBuilder() {}
 
     // ---- variables -------------------------------------------------------------------------
 
@@ -122,8 +121,8 @@ public final class AnimGraphBuilder {
         for (int i = 0; i < defaults.length; i++) {
             defaults[i] = variableDefaults.get(i);
         }
-        return new ParameterTable(variableNames.toArray(new String[0]),
-                variableTypes.toArray(new VarType[0]), defaults);
+        return new ParameterTable(
+                variableNames.toArray(new String[0]), variableTypes.toArray(new VarType[0]), defaults);
     }
 
     // ---- slot allocation -------------------------------------------------------------------
@@ -205,8 +204,8 @@ public final class AnimGraphBuilder {
     }
 
     /** Says which machine an editor state became a state of — every one, when it was compiled twice. */
-    public void assignDebugMachine(UUID editorStateUid,
-                                   com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode machine) {
+    public void assignDebugMachine(
+            UUID editorStateUid, com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode machine) {
         debugMachines.computeIfAbsent(editorStateUid, uid -> new ArrayList<>()).add(machine);
     }
 
@@ -260,9 +259,18 @@ public final class AnimGraphBuilder {
             // compiled and pointing at this index
             caches[i] = new CachedPoseDef(cacheNames.get(i), cacheRoot == null ? new BindPoseNode() : cacheRoot);
         }
-        CompiledAnimGraph graph = new CompiledAnimGraph(roots, layers, syncGroupNames, parameterTable(),
-                clipNames, profileSlots.toArray(new BlendProfileSlot[0]), caches, stateSlots, maxExprRegs,
-                new CompiledAnimGraph.DebugInfo(debugSlots, debugNodes, debugMachines), rootMotionMode);
+        CompiledAnimGraph graph = new CompiledAnimGraph(
+                roots,
+                layers,
+                syncGroupNames,
+                parameterTable(),
+                clipNames,
+                profileSlots.toArray(new BlendProfileSlot[0]),
+                caches,
+                stateSlots,
+                maxExprRegs,
+                new CompiledAnimGraph.DebugInfo(debugSlots, debugNodes, debugMachines),
+                rootMotionMode);
         checkStateSlots(graph);
         return graph;
     }
@@ -274,14 +282,13 @@ public final class AnimGraphBuilder {
             root.visitSubtree(node -> {
                 int slot = node.stateSlot();
                 if (slot < 0) {
-                    return;   // stateless, and there are many
+                    return; // stateless, and there are many
                 }
                 if (slot >= stateSlots) {
                     problems.add(node.getClass().getSimpleName() + " carries state slot " + slot
                             + ", which this builder never issued (" + stateSlots + " issued)");
                 } else if (!seen.add(slot)) {
-                    problems.add(node.getClass().getSimpleName() + " shares state slot " + slot
-                            + " with another node");
+                    problems.add(node.getClass().getSimpleName() + " shares state slot " + slot + " with another node");
                 }
             });
         }

@@ -6,8 +6,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -17,6 +15,7 @@ import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The editor's half of each asset kind</b>, registered by kind on the client: the {@link Resource}
@@ -28,8 +27,11 @@ import java.util.function.Supplier;
  */
 public final class AssetPickers {
 
-    private record Picker<R, T>(Resource<R> resource, Class<R> storedClass,
-                                BiFunction<String, R, ? extends T> load, Function<String, IGuiTexture> preview) {
+    private record Picker<R, T>(
+            Resource<R> resource,
+            Class<R> storedClass,
+            BiFunction<String, R, ? extends T> load,
+            Function<String, IGuiTexture> preview) {
 
         Configurator row(String name, Supplier<String> getter, Consumer<String> setter) {
             return new AssetRefConfigurator<>(name, getter, setter, resource, storedClass, preview);
@@ -55,8 +57,7 @@ public final class AssetPickers {
         Configurator row(String name, Supplier<String> getter, Consumer<String> setter);
     }
 
-    private AssetPickers() {
-    }
+    private AssetPickers() {}
 
     public static <T> void register(ESAssetKind<T> kind, Resource<T> resource, Function<String, IGuiTexture> preview) {
         register(kind, resource, kind.valueClass(), (ref, stored) -> stored, preview);
@@ -69,9 +70,12 @@ public final class AssetPickers {
      * <p>⚠️ Called on every ask, so what an author edits in place is seen at once; the result is a new
      * instance each time, which is an edit on every call to a caller that watches identity.
      */
-    public static <R, T> void register(ESAssetKind<T> kind, Resource<R> resource, Class<R> storedClass,
-                                       BiFunction<String, R, ? extends T> load,
-                                       Function<String, IGuiTexture> preview) {
+    public static <R, T> void register(
+            ESAssetKind<T> kind,
+            Resource<R> resource,
+            Class<R> storedClass,
+            BiFunction<String, R, ? extends T> load,
+            Function<String, IGuiTexture> preview) {
         PICKERS.put(kind, new Picker<>(resource, storedClass, load, preview));
     }
 
@@ -110,8 +114,8 @@ public final class AssetPickers {
     }
 
     /** The kind's picker row, or a text box for a kind nobody registered a picker for. */
-    public static Configurator row(String name, @Nullable ESAssetKind<?> kind,
-                                   Supplier<String> getter, Consumer<String> setter) {
+    public static Configurator row(
+            String name, @Nullable ESAssetKind<?> kind, Supplier<String> getter, Consumer<String> setter) {
         RowFactory custom = kind == null ? null : CUSTOM_ROWS.get(kind);
         if (custom != null) {
             return custom.row(name, getter, setter);

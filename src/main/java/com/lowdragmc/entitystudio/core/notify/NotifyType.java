@@ -39,8 +39,14 @@ public final class NotifyType<N extends Notify> {
     private final int color;
     private final boolean unknown;
 
-    private NotifyType(String id, NotifyKind kind, Supplier<N> factory, Predicate<NotifySource> placement,
-                       boolean nativeBranchingPoint, int color, boolean unknown) {
+    private NotifyType(
+            String id,
+            NotifyKind kind,
+            Supplier<N> factory,
+            Predicate<NotifySource> placement,
+            boolean nativeBranchingPoint,
+            int color,
+            boolean unknown) {
         this.id = id;
         this.kind = kind;
         this.factory = factory;
@@ -60,8 +66,7 @@ public final class NotifyType<N extends Notify> {
      * never fires; it exists so that every {@link Notify} has a type and every event a colour.
      */
     static NotifyType<UnknownNotify> unknown(String id, NotifyKind kind) {
-        return new NotifyType<>(id, kind, () -> new UnknownNotify(id, kind), source -> false, false,
-                0xFFC04040, true);
+        return new NotifyType<>(id, kind, () -> new UnknownNotify(id, kind), source -> false, false, 0xFFC04040, true);
     }
 
     /** The registry id, {@code namespace:path} — {@code es:play_sound}. Also what the asset file stores. */

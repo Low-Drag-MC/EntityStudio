@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ILibraryItem;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ItemLibraryPanel;
@@ -16,16 +17,14 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
-import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Where a transition goes</b> — Unreal's state-link picker ({@code StateTreeStateLinkDetails}, {@code ue-editor.md} §5.4):
@@ -40,8 +39,8 @@ final class StateTreeStatePicker extends ItemLibraryPanel<StateTreeStatePicker.E
     private final StateTreeEditorData data;
     private final boolean subtreesOnly;
 
-    private StateTreeStatePicker(UIElement host, StateTreeEditorData data, boolean subtreesOnly,
-                                 @Nullable StateTreeStateLink current) {
+    private StateTreeStatePicker(
+            UIElement host, StateTreeEditorData data, boolean subtreesOnly, @Nullable StateTreeStateLink current) {
         super(host, Entry::root);
         this.data = data;
         this.subtreesOnly = subtreesOnly;
@@ -53,11 +52,22 @@ final class StateTreeStatePicker extends ItemLibraryPanel<StateTreeStatePicker.E
         tree.setFlattenRoot(true);
         var builder = TreeBuilder.<Entry, Void>start(Entry.root());
         if (!subtreesOnly) {
-            for (TransitionType kind : new TransitionType[]{TransitionType.NONE, TransitionType.PARENT,
-                    TransitionType.NEXT_STATE, TransitionType.NEXT_SELECTABLE_STATE, TransitionType.NEXT_PARENT,
-                    TransitionType.NEXT_SELECTABLE_PARENT, TransitionType.SUCCEEDED, TransitionType.FAILED}) {
+            for (TransitionType kind : new TransitionType[] {
+                TransitionType.NONE,
+                TransitionType.PARENT,
+                TransitionType.NEXT_STATE,
+                TransitionType.NEXT_SELECTABLE_STATE,
+                TransitionType.NEXT_PARENT,
+                TransitionType.NEXT_SELECTABLE_PARENT,
+                TransitionType.SUCCEEDED,
+                TransitionType.FAILED
+            }) {
                 StateTreeStateLink link = new StateTreeStateLink(kind);
-                builder.leaf(Entry.of(link, StateTreeTexts.target(data, link), "kind_" + kind.name().toLowerCase()),
+                builder.leaf(
+                        Entry.of(
+                                link,
+                                StateTreeTexts.target(data, link),
+                                "kind_" + kind.name().toLowerCase()),
                         null);
             }
         }
@@ -81,8 +91,8 @@ final class StateTreeStatePicker extends ItemLibraryPanel<StateTreeStatePicker.E
         if (kept != null && !kept.contains(state.id)) {
             return;
         }
-        boolean listed = state.selectionBehavior != SelectionBehavior.NONE
-                && (!subtreesOnly || state.type == StateType.SUBTREE);
+        boolean listed =
+                state.selectionBehavior != SelectionBehavior.NONE && (!subtreesOnly || state.type == StateType.SUBTREE);
         if (!listed) {
             for (StateTreeEditorState child : state.children) {
                 addState(builder, child, kept);
@@ -105,7 +115,8 @@ final class StateTreeStatePicker extends ItemLibraryPanel<StateTreeStatePicker.E
     @Nullable
     private static TreeNode<Entry, Void> find(TreeNode<Entry, Void> node, StateTreeStateLink link) {
         StateTreeStateLink here = node.getKey().link;
-        if (here != null && here.linkType == link.linkType
+        if (here != null
+                && here.linkType == link.linkType
                 && (link.linkType != TransitionType.GOTO_STATE || Objects.equals(here.id, link.id))) {
             return node;
         }
@@ -142,8 +153,14 @@ final class StateTreeStatePicker extends ItemLibraryPanel<StateTreeStatePicker.E
      * Opens the picker at the cursor, {@code current} selected; {@code onPicked} is handed the link chosen — nothing when it
      * is dismissed.
      */
-    static void show(UIElement host, float x, float y, StateTreeEditorData data, boolean subtreesOnly,
-                     @Nullable StateTreeStateLink current, Consumer<StateTreeStateLink> onPicked) {
+    static void show(
+            UIElement host,
+            float x,
+            float y,
+            StateTreeEditorData data,
+            boolean subtreesOnly,
+            @Nullable StateTreeStateLink current,
+            Consumer<StateTreeStateLink> onPicked) {
         new StateTreeStatePicker(host, data, subtreesOnly, current).show(x, y, picked -> {
             if (picked != null && picked.link != null) {
                 onPicked.accept(picked.link);
@@ -171,12 +188,14 @@ final class StateTreeStatePicker extends ItemLibraryPanel<StateTreeStatePicker.E
     static final class Entry implements ILibraryItem {
         @Nullable
         final StateTreeStateLink link;
+
         private final IGuiTexture icon;
         private final Component name;
         private final String searchable;
         final String uiId;
 
-        private Entry(@Nullable StateTreeStateLink link, IGuiTexture icon, Component name, String searchable, String uiId) {
+        private Entry(
+                @Nullable StateTreeStateLink link, IGuiTexture icon, Component name, String searchable, String uiId) {
             this.link = link;
             this.icon = icon;
             this.name = name;
@@ -185,8 +204,12 @@ final class StateTreeStatePicker extends ItemLibraryPanel<StateTreeStatePicker.E
         }
 
         static Entry of(StateTreeStateLink link, Component name, String uiId) {
-            return new Entry(link, link.linkType == TransitionType.GOTO_STATE ? Icons.WIDGET_GROUP : Icons.RIGHT,
-                    name, name.getString(), uiId);
+            return new Entry(
+                    link,
+                    link.linkType == TransitionType.GOTO_STATE ? Icons.WIDGET_GROUP : Icons.RIGHT,
+                    name,
+                    name.getString(),
+                    uiId);
         }
 
         static Entry group(String key) {

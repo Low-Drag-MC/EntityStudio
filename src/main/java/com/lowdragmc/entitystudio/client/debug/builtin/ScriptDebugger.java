@@ -1,5 +1,12 @@
 package com.lowdragmc.entitystudio.client.debug.builtin;
 
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.BAD;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.shortId;
+
 import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
 import com.lowdragmc.entitystudio.client.debug.DebugContext;
 import com.lowdragmc.entitystudio.client.debug.DebugLine;
@@ -11,8 +18,6 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptReading;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.GraphElementModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -21,13 +26,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.function.Function;
-
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.BAD;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugText.shortId;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Every script's section</b> — Unreal's Blueprint debugger for one debug object, in text: the variables'
@@ -65,8 +64,7 @@ public final class ScriptDebugger implements ComponentDebugger<ScriptComponent> 
     /** Per component, what its runner's graph declares — client thread only, like every describe. */
     private static final Map<ScriptComponent, Shape> SHAPES = new WeakHashMap<>();
 
-    private ScriptDebugger() {
-    }
+    private ScriptDebugger() {}
 
     @Override
     public String titleKey() {
@@ -85,8 +83,8 @@ public final class ScriptDebugger implements ComponentDebugger<ScriptComponent> 
         EsScriptRunner runner = own.resolvedRunner();
         // ⚠️ The waits cut where the server's reading cuts them — the first LATENT_CAP in uid order, the same on both
         // sides. Uncut here, every wait past the server's last would read as this client's alone.
-        ScriptDebugSnapshot local = ScriptReading.of(own, shape.declared, Integer.MAX_VALUE,
-                ScriptDebugSnapshot.LATENT_CAP);
+        ScriptDebugSnapshot local =
+                ScriptReading.of(own, shape.declared, Integer.MAX_VALUE, ScriptDebugSnapshot.LATENT_CAP);
         lines(local, server, uid -> shape.title(uid, runner), shape.customEvents, into);
     }
 
@@ -106,8 +104,8 @@ public final class ScriptDebugger implements ComponentDebugger<ScriptComponent> 
     }
 
     /** The declared variables a server's reading can be compared on: every one it lists, and — listing all — any. */
-    private static List<ScriptReading.Declared> comparable(List<ScriptReading.Declared> declared,
-                                                           @Nullable ScriptDebugSnapshot server) {
+    private static List<ScriptReading.Declared> comparable(
+            List<ScriptReading.Declared> declared, @Nullable ScriptDebugSnapshot server) {
         if (server == null || !server.status().hasGraph()) {
             return List.of();
         }
@@ -133,19 +131,25 @@ public final class ScriptDebugger implements ComponentDebugger<ScriptComponent> 
      * @param nodeTitle    a node's title by its uid, in this client's graph
      * @param customEvents the script's {@code Custom Script Event} names
      */
-    public static void lines(@Nullable ScriptDebugSnapshot local, @Nullable ScriptDebugSnapshot server,
-                             Function<String, String> nodeTitle, List<String> customEvents, List<DebugLine> into) {
+    public static void lines(
+            @Nullable ScriptDebugSnapshot local,
+            @Nullable ScriptDebugSnapshot server,
+            Function<String, String> nodeTitle,
+            List<String> customEvents,
+            List<DebugLine> into) {
         ScriptDebugSnapshot first = server != null ? server : local;
         if (first == null) {
             return;
         }
         ScriptDebugSnapshot client = server != null ? local : null;
         String state = state(first);
-        into.add(new DebugLine("Script  " + name(first) + "  " + state, first.status().isBad() ? BAD : HEADING));
+        into.add(new DebugLine(
+                "Script  " + name(first) + "  " + state, first.status().isBad() ? BAD : HEADING));
         if (client != null && !state(client).equals(state)) {
             // ⚠️ begun there and not here is a Begin Play one side has not run — or, failed on one side, a node that
             // threw on that machine only
-            into.add(new DebugLine("  ≠ this client: " + state(client), client.status().isBad() ? BAD : MODIFIED));
+            into.add(new DebugLine(
+                    "  ≠ this client: " + state(client), client.status().isBad() ? BAD : MODIFIED));
         }
         if (local == null) {
             into.add(new DebugLine("  this client's copy is gone — the server's is shown", DIM));
@@ -169,25 +173,26 @@ public final class ScriptDebugger implements ComponentDebugger<ScriptComponent> 
 
     /** The server's reading to compare this client's copy with — null when there is not both, or no graph there. */
     @Nullable
-    private static ScriptDebugSnapshot comparedServer(@Nullable ScriptDebugSnapshot local,
-                                                      @Nullable ScriptDebugSnapshot server) {
+    private static ScriptDebugSnapshot comparedServer(
+            @Nullable ScriptDebugSnapshot local, @Nullable ScriptDebugSnapshot server) {
         return local != null && server != null && server.status().hasGraph() ? server : null;
     }
 
     /** What a status that is wrong means, and on which side. */
     private static void explain(Status status, String side, List<DebugLine> into) {
         switch (status) {
-            case UNRESOLVED -> into.add(new DebugLine("  " + side + " has no such script in its library, or it "
-                    + "would not load", BAD));
-            case FAILED -> into.add(new DebugLine("  a node threw on " + side + " — that copy runs nothing more; its "
-                    + "log says why", BAD));
-            default -> {
-            }
+            case UNRESOLVED ->
+                into.add(new DebugLine(
+                        "  " + side + " has no such script in its library, or it " + "would not load", BAD));
+            case FAILED ->
+                into.add(new DebugLine(
+                        "  a node threw on " + side + " — that copy runs nothing more; its " + "log says why", BAD));
+            default -> {}
         }
     }
 
-    private static void variables(ScriptDebugSnapshot listed, @Nullable ScriptDebugSnapshot server,
-                                  List<DebugLine> into) {
+    private static void variables(
+            ScriptDebugSnapshot listed, @Nullable ScriptDebugSnapshot server, List<DebugLine> into) {
         if (listed.variables().isEmpty()) {
             return;
         }
@@ -195,8 +200,12 @@ public final class ScriptDebugger implements ComponentDebugger<ScriptComponent> 
         for (Variable variable : listed.variables()) {
             String servers = serverValue(server, variable.name());
             boolean differs = servers != null && !servers.equals(variable.value());
-            into.add(differs ? differing(variable, servers) : new DebugLine("  " + variable.name()
-                    + (variable.exposed() ? "*" : "") + " = " + variable.value(), WHITE));
+            into.add(
+                    differs
+                            ? differing(variable, servers)
+                            : new DebugLine(
+                                    "  " + variable.name() + (variable.exposed() ? "*" : "") + " = " + variable.value(),
+                                    WHITE));
         }
         int more = listed.variableCount() - listed.variables().size();
         if (more > 0) {
@@ -206,8 +215,9 @@ public final class ScriptDebugger implements ComponentDebugger<ScriptComponent> 
 
     /** {@code hp = 7  ≠ this client: 3} — the server's value, then this client's. */
     private static DebugLine differing(Variable mine, String servers) {
-        return new DebugLine("  " + mine.name() + (mine.exposed() ? "*" : "") + " = " + servers
-                + "  ≠ this client: " + mine.value(), MODIFIED);
+        return new DebugLine(
+                "  " + mine.name() + (mine.exposed() ? "*" : "") + " = " + servers + "  ≠ this client: " + mine.value(),
+                MODIFIED);
     }
 
     /**
@@ -241,9 +251,12 @@ public final class ScriptDebugger implements ComponentDebugger<ScriptComponent> 
      * <p>⚠️ Both lists are compared on their first {@link ScriptDebugSnapshot#LATENT_CAP} only — what a reading
      * names, the first in uid order on either side. A wait past the server's cut is not a wait the server lacks.
      */
-    private static void latent(ScriptDebugSnapshot listed, @Nullable ScriptDebugSnapshot local,
-                               @Nullable ScriptDebugSnapshot server, Function<String, String> nodeTitle,
-                               List<DebugLine> into) {
+    private static void latent(
+            ScriptDebugSnapshot listed,
+            @Nullable ScriptDebugSnapshot local,
+            @Nullable ScriptDebugSnapshot server,
+            Function<String, String> nodeTitle,
+            List<DebugLine> into) {
         if (server == null || local == null) {
             if (!listed.latent().isEmpty()) {
                 into.add(new DebugLine("  latent: " + grouped(listed.latent(), nodeTitle), WHITE));
@@ -262,8 +275,7 @@ public final class ScriptDebugger implements ComponentDebugger<ScriptComponent> 
     }
 
     private static List<String> cut(List<String> waits) {
-        return waits.size() > ScriptDebugSnapshot.LATENT_CAP ? waits.subList(0, ScriptDebugSnapshot.LATENT_CAP)
-                : waits;
+        return waits.size() > ScriptDebugSnapshot.LATENT_CAP ? waits.subList(0, ScriptDebugSnapshot.LATENT_CAP) : waits;
     }
 
     private static String waits(List<String> nodes, Function<String, String> nodeTitle) {
@@ -271,16 +283,17 @@ public final class ScriptDebugger implements ComponentDebugger<ScriptComponent> 
     }
 
     /** Tasks and bound events — the server's count, and this client's after one that differs. */
-    private static void running(ScriptDebugSnapshot first, @Nullable ScriptDebugSnapshot client,
-                                List<DebugLine> into) {
+    private static void running(ScriptDebugSnapshot first, @Nullable ScriptDebugSnapshot client, List<DebugLine> into) {
         int clientTasks = client == null ? first.tasks() : client.tasks();
         int clientBound = client == null ? first.boundEvents() : client.boundEvents();
         if (first.tasks() == 0 && first.boundEvents() == 0 && clientTasks == 0 && clientBound == 0) {
             return;
         }
         boolean differs = clientTasks != first.tasks() || clientBound != first.boundEvents();
-        into.add(new DebugLine("  tasks " + count(first.tasks(), clientTasks) + "  ·  bound events "
-                + count(first.boundEvents(), clientBound), differs ? MODIFIED : DIM));
+        into.add(new DebugLine(
+                "  tasks " + count(first.tasks(), clientTasks) + "  ·  bound events "
+                        + count(first.boundEvents(), clientBound),
+                differs ? MODIFIED : DIM));
     }
 
     private static String count(int servers, int clients) {
@@ -307,8 +320,8 @@ public final class ScriptDebugger implements ComponentDebugger<ScriptComponent> 
      *
      * @param local this client's copy — only the variables it can be compared on need be written out in it
      */
-    public static void brief(@Nullable ScriptDebugSnapshot local, @Nullable ScriptDebugSnapshot server,
-                             List<DebugLine> into) {
+    public static void brief(
+            @Nullable ScriptDebugSnapshot local, @Nullable ScriptDebugSnapshot server, List<DebugLine> into) {
         ScriptDebugSnapshot first = server != null ? server : local;
         if (first == null) {
             return;
@@ -318,7 +331,8 @@ public final class ScriptDebugger implements ComponentDebugger<ScriptComponent> 
         boolean differs = client != null && !state(client).equals(state);
         boolean bad = first.status().isBad() || differs && client.status().isBad();
         // a fact, not a heading: the overlay names the component on the line above
-        into.add(new DebugLine("  " + name(first) + "  " + state + (differs ? "  ≠ this client: " + state(client) : ""),
+        into.add(new DebugLine(
+                "  " + name(first) + "  " + state + (differs ? "  ≠ this client: " + state(client) : ""),
                 bad ? BAD : differs ? MODIFIED : first.active() ? WHITE : DIM));
 
         ScriptDebugSnapshot compared = comparedServer(local, server);
@@ -349,13 +363,14 @@ public final class ScriptDebugger implements ComponentDebugger<ScriptComponent> 
 
     /** {@code begun}, {@code not begun, switched off} — where a copy stands, compared as one fact. */
     private static String state(ScriptDebugSnapshot snapshot) {
-        String word = switch (snapshot.status()) {
-            case NO_SCRIPT -> "no script";
-            case UNRESOLVED -> "unresolved";
-            case NOT_BEGUN -> "not begun";
-            case BEGUN -> "begun";
-            case FAILED -> "FAILED";
-        };
+        String word =
+                switch (snapshot.status()) {
+                    case NO_SCRIPT -> "no script";
+                    case UNRESOLVED -> "unresolved";
+                    case NOT_BEGUN -> "not begun";
+                    case BEGUN -> "begun";
+                    case FAILED -> "FAILED";
+                };
         return snapshot.active() ? word : word + ", switched off";
     }
 
@@ -369,7 +384,9 @@ public final class ScriptDebugger implements ComponentDebugger<ScriptComponent> 
         Shape shape = SHAPES.get(component);
         if (shape == null || shape.epoch != component.runnerEpoch()) {
             EsScriptRunner runner = component.resolvedRunner();
-            shape = new Shape(component.runnerEpoch(), runner == null ? List.of() : ScriptReading.declared(runner),
+            shape = new Shape(
+                    component.runnerEpoch(),
+                    runner == null ? List.of() : ScriptReading.declared(runner),
                     sorted(component.indexedCustomScriptEventNames()));
             SHAPES.put(component, shape);
         }

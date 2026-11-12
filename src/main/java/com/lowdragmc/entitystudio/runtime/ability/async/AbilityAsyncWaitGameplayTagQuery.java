@@ -11,12 +11,11 @@ import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagQueryTask.TriggerCondition;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Waits until a body's tags match a query — or stop matching</b>, from any script — Unreal's
@@ -45,9 +44,12 @@ public final class AbilityAsyncWaitGameplayTagQuery extends AbilityAsync {
     private boolean queryState;
     private boolean answered;
 
-    private AbilityAsyncWaitGameplayTagQuery(ScriptTaskHost host, @Nullable Entity targetActor,
-                                             @Nullable GameplayTagQuery tagQuery, @Nullable TriggerCondition condition,
-                                             boolean onlyTriggerOnce) {
+    private AbilityAsyncWaitGameplayTagQuery(
+            ScriptTaskHost host,
+            @Nullable Entity targetActor,
+            @Nullable GameplayTagQuery tagQuery,
+            @Nullable TriggerCondition condition,
+            boolean onlyTriggerOnce) {
         super(host, targetActor);
         this.tagQuery = tagQuery == null ? GameplayTagQuery.EMPTY : tagQuery;
         this.condition = condition == null ? TriggerCondition.WHEN_TRUE : condition;
@@ -67,8 +69,10 @@ public final class AbilityAsyncWaitGameplayTagQuery extends AbilityAsync {
      */
     @ScriptCallable(keywords = {"wait gameplay tag query", "tag query"})
     public static AbilityAsyncWaitGameplayTagQuery waitGameplayTagQueryOnActor(
-            @ScriptPin(hidden = true) ScriptTaskHost host, @ScriptPin(defaultToSelf = true) @Nullable Entity targetActor,
-            GameplayTagQuery tagQuery, @ScriptPin(defaultValue = "when_true") TriggerCondition triggerCondition,
+            @ScriptPin(hidden = true) ScriptTaskHost host,
+            @ScriptPin(defaultToSelf = true) @Nullable Entity targetActor,
+            GameplayTagQuery tagQuery,
+            @ScriptPin(defaultValue = "when_true") TriggerCondition triggerCondition,
             boolean onlyTriggerOnce) {
         return new AbilityAsyncWaitGameplayTagQuery(host, targetActor, tagQuery, triggerCondition, onlyTriggerOnce);
     }
@@ -89,9 +93,10 @@ public final class AbilityAsyncWaitGameplayTagQuery extends AbilityAsync {
         // the opposite of the condition, so one already met triggers at once (:32)
         queryState = condition != TriggerCondition.WHEN_TRUE;
         for (GameplayTag tag : new LinkedHashSet<>(tagQuery.tags())) {
-            registrations.add(system.addTagListener(tag, EventType.NEW_OR_REMOVED,
-                    (heard, newCount, oldCount) -> changed()));
-            // ⚠️ and the changes of count that cross no zero, which only an exact term can answer to: a count takes in the
+            registrations.add(
+                    system.addTagListener(tag, EventType.NEW_OR_REMOVED, (heard, newCount, oldCount) -> changed()));
+            // ⚠️ and the changes of count that cross no zero, which only an exact term can answer to: a count takes in
+            // the
             // tag's children, so "exactly a" can come or go while a's count stays above zero (a.b held all along)
             registrations.add(system.addTagListener(tag, EventType.ANY_COUNT_CHANGE, (heard, newCount, oldCount) -> {
                 if ((newCount > 0) == (oldCount > 0)) {

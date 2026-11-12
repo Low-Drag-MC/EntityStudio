@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.core.debug;
 
 import io.netty.buffer.ByteBuf;
+import java.util.List;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3fc;
-
-import java.util.List;
 
 /**
  * <b>One mover, as a reading</b> — what the debugger's Mover panel draws.
@@ -36,9 +35,16 @@ import java.util.List;
  * @param state     every state block it keeps, by field name
  * @param world     what the world under it said — floor, base, gravity, the sampled environment
  */
-public record MoverDebugSnapshot(Header header, Mode mode, Motion motion, Input input,
-                                 List<Move> layered, List<Modifier> modifiers, List<String> tags,
-                                 List<Block> state, Block world) {
+public record MoverDebugSnapshot(
+        Header header,
+        Mode mode,
+        Motion motion,
+        Input input,
+        List<Move> layered,
+        List<Modifier> modifiers,
+        List<String> tags,
+        List<Block> state,
+        Block world) {
 
     /** Three floats — a velocity, a direction, or yaw/pitch/roll. */
     public record Vec(float x, float y, float z) {
@@ -46,10 +52,7 @@ public record MoverDebugSnapshot(Header header, Mode mode, Motion motion, Input 
         public static final Vec ZERO = new Vec(0f, 0f, 0f);
 
         public static final StreamCodec<ByteBuf, Vec> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.FLOAT, Vec::x,
-                ByteBufCodecs.FLOAT, Vec::y,
-                ByteBufCodecs.FLOAT, Vec::z,
-                Vec::new);
+                ByteBufCodecs.FLOAT, Vec::x, ByteBufCodecs.FLOAT, Vec::y, ByteBufCodecs.FLOAT, Vec::z, Vec::new);
 
         public static Vec of(Vector3fc vector) {
             return new Vec(vector.x(), vector.y(), vector.z());
@@ -74,10 +77,14 @@ public record MoverDebugSnapshot(Header header, Mode mode, Motion motion, Input 
     public record Header(boolean driving, String role, String driver, int backlog) {
 
         public static final StreamCodec<ByteBuf, Header> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.BOOL, Header::driving,
-                ByteBufCodecs.STRING_UTF8, Header::role,
-                ByteBufCodecs.STRING_UTF8, Header::driver,
-                ByteBufCodecs.VAR_INT, Header::backlog,
+                ByteBufCodecs.BOOL,
+                Header::driving,
+                ByteBufCodecs.STRING_UTF8,
+                Header::role,
+                ByteBufCodecs.STRING_UTF8,
+                Header::driver,
+                ByteBufCodecs.VAR_INT,
+                Header::backlog,
                 Header::new);
     }
 
@@ -91,16 +98,27 @@ public record MoverDebugSnapshot(Header header, Mode mode, Motion motion, Input 
      * @param transitions the rules that may take it out of {@link #current}: its own, then the
      *                    table's global ones marked {@code (global)} — Unreal's "Active Transitions"
      */
-    public record Mode(String current, boolean requested, String previous, int ticksIn,
-                       List<String> table, List<String> transitions) {
+    public record Mode(
+            String current,
+            boolean requested,
+            String previous,
+            int ticksIn,
+            List<String> table,
+            List<String> transitions) {
 
         public static final StreamCodec<ByteBuf, Mode> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.STRING_UTF8, Mode::current,
-                ByteBufCodecs.BOOL, Mode::requested,
-                ByteBufCodecs.STRING_UTF8, Mode::previous,
-                ByteBufCodecs.VAR_INT, Mode::ticksIn,
-                Codecs.STRINGS, Mode::table,
-                Codecs.STRINGS, Mode::transitions,
+                ByteBufCodecs.STRING_UTF8,
+                Mode::current,
+                ByteBufCodecs.BOOL,
+                Mode::requested,
+                ByteBufCodecs.STRING_UTF8,
+                Mode::previous,
+                ByteBufCodecs.VAR_INT,
+                Mode::ticksIn,
+                Codecs.STRINGS,
+                Mode::table,
+                Codecs.STRINGS,
+                Mode::transitions,
                 Mode::new);
 
         public Mode {
@@ -118,8 +136,8 @@ public record MoverDebugSnapshot(Header header, Mode mode, Motion motion, Input 
      * @param orientation   yaw, pitch and roll, degrees
      * @param turnRate      how fast it is turning, degrees per second, as (pitch, yaw, roll)
      */
-    public record Motion(Vec velocity, float speed, float verticalSpeed, float maxSpeed, Vec intent,
-                         Vec orientation, Vec turnRate) {
+    public record Motion(
+            Vec velocity, float speed, float verticalSpeed, float maxSpeed, Vec intent, Vec orientation, Vec turnRate) {
 
         /**
          * ⚠️ Written out by hand because {@code StreamCodec.composite} stops at six fields and this
@@ -136,9 +154,14 @@ public record MoverDebugSnapshot(Header header, Mode mode, Motion motion, Input 
                     Vec.STREAM_CODEC.encode(buffer, value.orientation());
                     Vec.STREAM_CODEC.encode(buffer, value.turnRate());
                 },
-                buffer -> new Motion(Vec.STREAM_CODEC.decode(buffer), buffer.readFloat(),
-                        buffer.readFloat(), buffer.readFloat(), Vec.STREAM_CODEC.decode(buffer),
-                        Vec.STREAM_CODEC.decode(buffer), Vec.STREAM_CODEC.decode(buffer)));
+                buffer -> new Motion(
+                        Vec.STREAM_CODEC.decode(buffer),
+                        buffer.readFloat(),
+                        buffer.readFloat(),
+                        buffer.readFloat(),
+                        Vec.STREAM_CODEC.decode(buffer),
+                        Vec.STREAM_CODEC.decode(buffer),
+                        Vec.STREAM_CODEC.decode(buffer)));
     }
 
     /**
@@ -154,8 +177,8 @@ public record MoverDebugSnapshot(Header header, Mode mode, Motion motion, Input 
      * @param orientation   the direction it asked to face, world space; zero when it asked for none
      * @param blocks        every input block it carried beyond the character one, by field name
      */
-    public record Input(int tick, String type, Vec intent, int flags, String suggestedMode,
-                        Vec orientation, List<Block> blocks) {
+    public record Input(
+            int tick, String type, Vec intent, int flags, String suggestedMode, Vec orientation, List<Block> blocks) {
 
         /** ⚠️ By hand, for the reason {@link Motion#STREAM_CODEC} gives. */
         public static final StreamCodec<ByteBuf, Input> STREAM_CODEC = StreamCodec.of(
@@ -168,10 +191,14 @@ public record MoverDebugSnapshot(Header header, Mode mode, Motion motion, Input 
                     Vec.STREAM_CODEC.encode(buffer, value.orientation());
                     Codecs.BLOCKS.encode(buffer, value.blocks());
                 },
-                buffer -> new Input(ByteBufCodecs.VAR_INT.decode(buffer),
-                        ByteBufCodecs.STRING_UTF8.decode(buffer), Vec.STREAM_CODEC.decode(buffer),
-                        ByteBufCodecs.VAR_INT.decode(buffer), ByteBufCodecs.STRING_UTF8.decode(buffer),
-                        Vec.STREAM_CODEC.decode(buffer), Codecs.BLOCKS.decode(buffer)));
+                buffer -> new Input(
+                        ByteBufCodecs.VAR_INT.decode(buffer),
+                        ByteBufCodecs.STRING_UTF8.decode(buffer),
+                        Vec.STREAM_CODEC.decode(buffer),
+                        ByteBufCodecs.VAR_INT.decode(buffer),
+                        ByteBufCodecs.STRING_UTF8.decode(buffer),
+                        Vec.STREAM_CODEC.decode(buffer),
+                        Codecs.BLOCKS.decode(buffer)));
 
         public Input {
             blocks = List.copyOf(blocks);
@@ -179,8 +206,7 @@ public record MoverDebugSnapshot(Header header, Mode mode, Motion motion, Input 
 
         /** Whether it asked for anything at all — the common answer for a body nothing steers. */
         public boolean isEmpty() {
-            return intent.isZero() && flags == 0 && suggestedMode.isEmpty() && orientation.isZero()
-                    && blocks.isEmpty();
+            return intent.isZero() && flags == 0 && suggestedMode.isEmpty() && orientation.isZero() && blocks.isEmpty();
         }
     }
 
@@ -195,8 +221,8 @@ public record MoverDebugSnapshot(Header header, Mode mode, Motion motion, Input 
      * @param finish   the velocity it leaves behind when it ends
      * @param tags     the tags it gives the body while it runs
      */
-    public record Move(String type, String mix, float elapsed, float duration, int priority,
-                       String finish, List<String> tags) {
+    public record Move(
+            String type, String mix, float elapsed, float duration, int priority, String finish, List<String> tags) {
 
         /** ⚠️ By hand, for the reason {@link Motion#STREAM_CODEC} gives. */
         public static final StreamCodec<ByteBuf, Move> STREAM_CODEC = StreamCodec.of(
@@ -209,13 +235,16 @@ public record MoverDebugSnapshot(Header header, Mode mode, Motion motion, Input 
                     ByteBufCodecs.STRING_UTF8.encode(buffer, value.finish());
                     Codecs.STRINGS.encode(buffer, value.tags());
                 },
-                buffer -> new Move(ByteBufCodecs.STRING_UTF8.decode(buffer),
-                        ByteBufCodecs.STRING_UTF8.decode(buffer), buffer.readFloat(), buffer.readFloat(),
-                        ByteBufCodecs.VAR_INT.decode(buffer), ByteBufCodecs.STRING_UTF8.decode(buffer),
+                buffer -> new Move(
+                        ByteBufCodecs.STRING_UTF8.decode(buffer),
+                        ByteBufCodecs.STRING_UTF8.decode(buffer),
+                        buffer.readFloat(),
+                        buffer.readFloat(),
+                        ByteBufCodecs.VAR_INT.decode(buffer),
+                        ByteBufCodecs.STRING_UTF8.decode(buffer),
                         Codecs.STRINGS.decode(buffer)));
 
-        static final StreamCodec<ByteBuf, List<Move>> LIST_CODEC =
-                STREAM_CODEC.apply(ByteBufCodecs.list());
+        static final StreamCodec<ByteBuf, List<Move>> LIST_CODEC = STREAM_CODEC.apply(ByteBufCodecs.list());
 
         public Move {
             tags = List.copyOf(tags);
@@ -229,20 +258,24 @@ public record MoverDebugSnapshot(Header header, Mode mode, Motion motion, Input 
      * @param duration seconds it lasts; negative until something cancels it
      * @param queued   waiting for the next tick to start, rather than running
      */
-    public record Modifier(String type, int handle, float elapsed, float duration, boolean queued,
-                           List<String> tags) {
+    public record Modifier(String type, int handle, float elapsed, float duration, boolean queued, List<String> tags) {
 
         public static final StreamCodec<ByteBuf, Modifier> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.STRING_UTF8, Modifier::type,
-                ByteBufCodecs.VAR_INT, Modifier::handle,
-                ByteBufCodecs.FLOAT, Modifier::elapsed,
-                ByteBufCodecs.FLOAT, Modifier::duration,
-                ByteBufCodecs.BOOL, Modifier::queued,
-                Codecs.STRINGS, Modifier::tags,
+                ByteBufCodecs.STRING_UTF8,
+                Modifier::type,
+                ByteBufCodecs.VAR_INT,
+                Modifier::handle,
+                ByteBufCodecs.FLOAT,
+                Modifier::elapsed,
+                ByteBufCodecs.FLOAT,
+                Modifier::duration,
+                ByteBufCodecs.BOOL,
+                Modifier::queued,
+                Codecs.STRINGS,
+                Modifier::tags,
                 Modifier::new);
 
-        static final StreamCodec<ByteBuf, List<Modifier>> LIST_CODEC =
-                STREAM_CODEC.apply(ByteBufCodecs.list());
+        static final StreamCodec<ByteBuf, List<Modifier>> LIST_CODEC = STREAM_CODEC.apply(ByteBufCodecs.list());
 
         public Modifier {
             tags = List.copyOf(tags);
@@ -253,17 +286,17 @@ public record MoverDebugSnapshot(Header header, Mode mode, Motion motion, Input 
     public record Field(String name, String value) {
 
         public static final StreamCodec<ByteBuf, Field> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.STRING_UTF8, Field::name,
-                ByteBufCodecs.STRING_UTF8, Field::value,
-                Field::new);
+                ByteBufCodecs.STRING_UTF8, Field::name, ByteBufCodecs.STRING_UTF8, Field::value, Field::new);
     }
 
     /** A block of named values — a state block, an input block, or the world under the body. */
     public record Block(String id, List<Field> fields) {
 
         public static final StreamCodec<ByteBuf, Block> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.STRING_UTF8, Block::id,
-                Field.STREAM_CODEC.apply(ByteBufCodecs.list()), Block::fields,
+                ByteBufCodecs.STRING_UTF8,
+                Block::id,
+                Field.STREAM_CODEC.apply(ByteBufCodecs.list()),
+                Block::fields,
                 Block::new);
 
         public Block {
@@ -294,34 +327,35 @@ public record MoverDebugSnapshot(Header header, Mode mode, Motion motion, Input 
      */
     private static final class Codecs {
 
-        static final StreamCodec<ByteBuf, List<String>> STRINGS =
-                ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list());
-        static final StreamCodec<ByteBuf, List<Block>> BLOCKS =
-                Block.STREAM_CODEC.apply(ByteBufCodecs.list());
+        static final StreamCodec<ByteBuf, List<String>> STRINGS = ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list());
+        static final StreamCodec<ByteBuf, List<Block>> BLOCKS = Block.STREAM_CODEC.apply(ByteBufCodecs.list());
 
-        private Codecs() {
-        }
+        private Codecs() {}
     }
 
     /** ⚠️ By hand, for the reason {@link Motion#STREAM_CODEC} gives — nine fields. */
-    public static final StreamCodec<RegistryFriendlyByteBuf, MoverDebugSnapshot> STREAM_CODEC =
-            StreamCodec.of(
-                    (buffer, value) -> {
-                        Header.STREAM_CODEC.encode(buffer, value.header());
-                        Mode.STREAM_CODEC.encode(buffer, value.mode());
-                        Motion.STREAM_CODEC.encode(buffer, value.motion());
-                        Input.STREAM_CODEC.encode(buffer, value.input());
-                        Move.LIST_CODEC.encode(buffer, value.layered());
-                        Modifier.LIST_CODEC.encode(buffer, value.modifiers());
-                        Codecs.STRINGS.encode(buffer, value.tags());
-                        Codecs.BLOCKS.encode(buffer, value.state());
-                        Block.STREAM_CODEC.encode(buffer, value.world());
-                    },
-                    buffer -> new MoverDebugSnapshot(Header.STREAM_CODEC.decode(buffer),
-                            Mode.STREAM_CODEC.decode(buffer), Motion.STREAM_CODEC.decode(buffer),
-                            Input.STREAM_CODEC.decode(buffer), Move.LIST_CODEC.decode(buffer),
-                            Modifier.LIST_CODEC.decode(buffer), Codecs.STRINGS.decode(buffer),
-                            Codecs.BLOCKS.decode(buffer), Block.STREAM_CODEC.decode(buffer)));
+    public static final StreamCodec<RegistryFriendlyByteBuf, MoverDebugSnapshot> STREAM_CODEC = StreamCodec.of(
+            (buffer, value) -> {
+                Header.STREAM_CODEC.encode(buffer, value.header());
+                Mode.STREAM_CODEC.encode(buffer, value.mode());
+                Motion.STREAM_CODEC.encode(buffer, value.motion());
+                Input.STREAM_CODEC.encode(buffer, value.input());
+                Move.LIST_CODEC.encode(buffer, value.layered());
+                Modifier.LIST_CODEC.encode(buffer, value.modifiers());
+                Codecs.STRINGS.encode(buffer, value.tags());
+                Codecs.BLOCKS.encode(buffer, value.state());
+                Block.STREAM_CODEC.encode(buffer, value.world());
+            },
+            buffer -> new MoverDebugSnapshot(
+                    Header.STREAM_CODEC.decode(buffer),
+                    Mode.STREAM_CODEC.decode(buffer),
+                    Motion.STREAM_CODEC.decode(buffer),
+                    Input.STREAM_CODEC.decode(buffer),
+                    Move.LIST_CODEC.decode(buffer),
+                    Modifier.LIST_CODEC.decode(buffer),
+                    Codecs.STRINGS.decode(buffer),
+                    Codecs.BLOCKS.decode(buffer),
+                    Block.STREAM_CODEC.decode(buffer)));
 
     public MoverDebugSnapshot {
         layered = List.copyOf(layered);

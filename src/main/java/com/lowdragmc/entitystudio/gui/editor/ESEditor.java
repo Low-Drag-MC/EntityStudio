@@ -1,13 +1,13 @@
 package com.lowdragmc.entitystudio.gui.editor;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
+import com.lowdragmc.entitystudio.client.debug.DebugPanels;
+import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
+import com.lowdragmc.entitystudio.client.simulation.GameViewInput;
+import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
+import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
+import com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing;
 import com.lowdragmc.entitystudio.gui.editor.simulation.EditorSimulation;
 import com.lowdragmc.entitystudio.gui.editor.simulation.GameView;
 import com.lowdragmc.entitystudio.gui.editor.simulation.PlayButton;
@@ -18,60 +18,58 @@ import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeObjectInspector;
 import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeSettingsView;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ServerObjectMissing;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ServerSide;
-import com.lowdragmc.entitystudio.runtime.debug.ObjectAddress;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
-import net.minecraft.network.chat.Component;
-import java.util.List;
-import com.lowdragmc.entitystudio.runtime.entity.ESMount;
-import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.gui.editor.view.HierarchyView;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewSceneView;
 import com.lowdragmc.entitystudio.gui.editor.view.TransportBar;
-import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
-import com.lowdragmc.entitystudio.client.simulation.GameViewInput;
+import com.lowdragmc.entitystudio.runtime.debug.ObjectAddress;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.editor.keymap.EditorAction;
+import com.lowdragmc.lowdraglib2.editor.keymap.EditorKeymapDispatcher;
 import com.lowdragmc.lowdraglib2.editor.keymap.KeyChord;
 import com.lowdragmc.lowdraglib2.editor.keymap.KeyContext;
-import com.lowdragmc.lowdraglib2.editor.keymap.EditorKeymapDispatcher;
 import com.lowdragmc.lowdraglib2.editor.keymap.KeymapContext;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.player.Player;
 import com.lowdragmc.lowdraglib2.editor.project.IProject;
-import com.lowdragmc.entitystudio.client.debug.DebugPanels;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
-import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import dev.vfyjxf.taffy.style.TaffyPosition;
 import com.lowdragmc.lowdraglib2.editor.ui.browser.AssetBrowser;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
-import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
-import org.lwjgl.glfw.GLFW;
-
-import java.util.function.Consumer;
-import java.util.function.Predicate;
-import net.minecraft.MethodsReturnNonnullByDefault;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-
-import javax.annotation.ParametersAreNonnullByDefault;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.io.File;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
-import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
-import com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import javax.annotation.ParametersAreNonnullByDefault;
+import net.minecraft.MethodsReturnNonnullByDefault;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * The EntityStudio editor shell — Unity-like layout around a prefab document:
@@ -88,6 +86,7 @@ public class ESEditor extends Editor {
     public final HierarchyView hierarchyView = new HierarchyView();
     /** What Play starts, and starting it — before the views that show it. */
     public final EditorSimulation simulation = new EditorSimulation(this);
+
     public final GameView gameView = new GameView(this);
     /** The running world's Hierarchy, beside the document's (doc 63 §11.8). */
     public final View runtimeView = new View("entitystudio.view.runtime", ESIcons.RUNTIME);
@@ -126,9 +125,11 @@ public class ESEditor extends Editor {
     private ESObject lastSelected;
     /** The Runtime pane has the Inspector: given back to {@link #lastSelected} when the simulation ends. */
     private boolean inspectorOnRunning;
+
     private RuntimeCopy runtimeCopy = RuntimeCopy.CLIENT;
     /** Ticks till the server's object shown, or missing, is looked for again — a reload rebuilds its tree there. */
     private int serverCheck;
+
     private static final int SERVER_CHECK_TICKS = 10;
 
     /**
@@ -198,7 +199,8 @@ public class ESEditor extends Editor {
     public boolean isShown() {
         var window = getWindow();
         var os = window == null ? null : window.getOsWindow();
-        return isOnScreen() && (os == null || os.window() == null || !os.window().isIconified());
+        return isOnScreen()
+                && (os == null || os.window() == null || !os.window().isIconified());
     }
 
     /**
@@ -288,7 +290,8 @@ public class ESEditor extends Editor {
             inspectServerSide(objectRow, object, component, shown);
             return;
         }
-        if (!(shown instanceof RuntimeObjectInspector running) || running.copy() != RuntimeCopy.CLIENT
+        if (!(shown instanceof RuntimeObjectInspector running)
+                || running.copy() != RuntimeCopy.CLIENT
                 || running.object() != object) {
             showRunning(RuntimeObjectInspector.client(objectRow, object, component));
         } else {
@@ -300,17 +303,22 @@ public class ESEditor extends Editor {
 
     @Nullable
     private static DebugHierarchyNode runningRow(@Nullable Object shown) {
-        return shown instanceof RuntimeObjectInspector running ? running.row()
-                : shown instanceof RuntimeEntityInspector body ? body.row()
-                : shown instanceof RuntimeMountInspector mount ? mount.row()
-                : shown instanceof ServerObjectMissing missing ? missing.row() : null;
+        return shown instanceof RuntimeObjectInspector running
+                ? running.row()
+                : shown instanceof RuntimeEntityInspector body
+                        ? body.row()
+                        : shown instanceof RuntimeMountInspector mount
+                                ? mount.row()
+                                : shown instanceof ServerObjectMissing missing ? missing.row() : null;
     }
 
     private void inspectBody(DebugHierarchyNode row, @Nullable Object shown) {
         inspectorOnRunning = true;
         bringForward(inspectorView);
-        if (shown instanceof RuntimeEntityInspector body && body.copy() == runtimeCopy
-                && body.entity().getId() == row.entityId() && body.isCurrent()) {
+        if (shown instanceof RuntimeEntityInspector body
+                && body.copy() == runtimeCopy
+                && body.entity().getId() == row.entityId()
+                && body.isCurrent()) {
             return;
         }
         if (runtimeCopy == RuntimeCopy.SERVER) {
@@ -344,8 +352,8 @@ public class ESEditor extends Editor {
         return null;
     }
 
-    private void inspectServerSide(DebugHierarchyNode objectRow, ESObject object, @Nullable ESComponent component,
-                                   @Nullable Object shown) {
+    private void inspectServerSide(
+            DebugHierarchyNode objectRow, ESObject object, @Nullable ESComponent component, @Nullable Object shown) {
         ObjectAddress address = ObjectAddress.of(object);
         if (address == null) {
             return;
@@ -366,8 +374,8 @@ public class ESEditor extends Editor {
     }
 
     /** @param found null when the server did not answer in time: shown as missing, and looked for again */
-    private void showServerSide(DebugHierarchyNode row, ObjectAddress address, @Nullable UUID revealed,
-                                @Nullable ServerSide.Found found) {
+    private void showServerSide(
+            DebugHierarchyNode row, ObjectAddress address, @Nullable UUID revealed, @Nullable ServerSide.Found found) {
         serverCheck = SERVER_CHECK_TICKS;
         if (found == null || found.object() == null) {
             inspectorView.inspect(new ServerObjectMissing(row, address, revealed));
@@ -441,7 +449,8 @@ public class ESEditor extends Editor {
         showRunning(RuntimeObjectInspector.client(objectRow, now, revealed));
         // quietly: the Inspector shows it already, and must not come in front of a live tab for it
         if (runtime.selectedRow() == null) {
-            DebugHierarchyNode row = revealed == null ? objectRow
+            DebugHierarchyNode row = revealed == null
+                    ? objectRow
                     : DebugHierarchyNode.of(revealed, running.row().listing());
             runtime.reselect(row == null ? objectRow : row);
         }
@@ -515,7 +524,8 @@ public class ESEditor extends Editor {
             return;
         }
         ESComponent component = revealed == null ? null : now.componentById(revealed);
-        DebugHierarchyNode take = component != null ? DebugHierarchyNode.of(component, row.listing())
+        DebugHierarchyNode take = component != null
+                ? DebugHierarchyNode.of(component, row.listing())
                 : DebugHierarchyNode.of(now, row.listing());
         if (take != null) {
             runtime.reselect(take);
@@ -558,7 +568,8 @@ public class ESEditor extends Editor {
      * folds and eye toggles are carried over by id; the old root is kept whole for the undo.
      */
     public void swapDocumentRoot(ESObject newRoot) {
-        if (!(getCurrentProject() instanceof ESPrefabProject prefab) || documentTree == null
+        if (!(getCurrentProject() instanceof ESPrefabProject prefab)
+                || documentTree == null
                 || prefab.getPrefabRoot() == newRoot) {
             return;
         }
@@ -573,8 +584,8 @@ public class ESEditor extends Editor {
         });
         // the old tree is only kept for an undo, which carries the toggles back the same way
         EditorVisibility.forget(old);
-        ESObject selected = lastSelected != null && (lastSelected == old || lastSelected.isDescendantOf(old))
-                ? lastSelected : null;
+        ESObject selected =
+                lastSelected != null && (lastSelected == old || lastSelected.isDescendantOf(old)) ? lastSelected : null;
         Set<UUID> unfolded = hierarchyView.unfoldedIds();
         sceneView.showPrefab(documentTree);
         hierarchyView.showPrefab(newRoot);
@@ -626,10 +637,12 @@ public class ESEditor extends Editor {
                     }
                 })
                 .setCandidateUIProvider(candidate -> new Label()
-                        .textStyle(style -> style.textAlignHorizontal(Horizontal.LEFT)
-                                .textAlignVertical(Vertical.CENTER))
-                        .setText(candidate == null ? Component.literal("---")
-                                : Component.translatable(candidate.translationKey())));
+                        .textStyle(style ->
+                                style.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER))
+                        .setText(
+                                candidate == null
+                                        ? Component.literal("---")
+                                        : Component.translatable(candidate.translationKey())));
         copy.setId("es_runtime_copy");
         copy.layout(l -> l.height(14).flexShrink(0));
         copy.style(style -> style.tooltips(Component.translatable("entitystudio.simulation.copy.tips")))
@@ -666,9 +679,10 @@ public class ESEditor extends Editor {
         // A click in the viewport selects in THIS editor — through the adapter that owns the proxies,
         // because a proxy belongs to one document and the preview panels build adapters of their own.
         sceneView.adapter.setOnSelect(this::onObjectSelected);
-        sceneView.adapter.setInspectorFocus(component ->
-                inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
-                        ? shown.focusOf(component) : null);
+        sceneView.adapter.setInspectorFocus(
+                component -> inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
+                        ? shown.focusOf(component)
+                        : null);
         // Unity's Create Prefab: a Hierarchy row dragged onto a folder of the asset browser
         resourceView.getAssetBrowser().addDropHandler(new AssetBrowser.DropHandler() {
             @Override
@@ -692,9 +706,11 @@ public class ESEditor extends Editor {
     @Override
     public void screenTick() {
         super.screenTick();
-        if (lastSelected != null && isOnScreen()
+        if (lastSelected != null
+                && isOnScreen()
                 && inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
-                && shown.object() == lastSelected && shown.detailsChanged()) {
+                && shown.object() == lastSelected
+                && shown.detailsChanged()) {
             InspectorRefresh.request();
         }
         bringRevealedIntoView();
@@ -708,8 +724,10 @@ public class ESEditor extends Editor {
 
     /** The file's stamp and content when this editor last agreed with it. */
     private long diskStamp;
+
     @Nullable
     private CompoundTag diskTag;
+
     private boolean askingReload;
 
     private void rememberDisk() {
@@ -736,7 +754,7 @@ public class ESEditor extends Editor {
         CompoundTag onDisk = new PrefabFile(file).readTag();
         CompoundTag mine = PrefabFile.toTag(root);
         if (onDisk == null || onDisk.equals(mine)) {
-            diskTag = mine;   // this editor's own save
+            diskTag = mine; // this editor's own save
             return;
         }
         if (mine.equals(diskTag)) {
@@ -744,15 +762,16 @@ public class ESEditor extends Editor {
             return;
         }
         askingReload = true;
-        Dialog.showCheckBox("entitystudio.prefab.changed_on_disk",
-                "entitystudio.prefab.changed_on_disk.ask", reload -> {
-                    askingReload = false;
-                    if (reload) {
-                        reloadDocument(file);
-                    } else {
-                        diskTag = onDisk;
-                    }
-                }).show(getModularUI());
+        Dialog.showCheckBox(
+                        "entitystudio.prefab.changed_on_disk", "entitystudio.prefab.changed_on_disk.ask", reload -> {
+                            askingReload = false;
+                            if (reload) {
+                                reloadDocument(file);
+                            } else {
+                                diskTag = onDisk;
+                            }
+                        })
+                .show(getModularUI());
     }
 
     private void reloadDocument(File file) {
@@ -816,6 +835,7 @@ public class ESEditor extends Editor {
     /** The component {@link #reveal} is bringing into view in the Inspector, and the ticks it has waited. */
     @Nullable
     private ESComponent revealing;
+
     private int revealTicks;
 
     /**
@@ -836,7 +856,8 @@ public class ESEditor extends Editor {
             return;
         }
         var inspected = inspectorView.inspector.getInspectedConfigurable();
-        ConfiguratorGroup group = inspected instanceof ESObjectInspector shown ? shown.groupOf(revealing)
+        ConfiguratorGroup group = inspected instanceof ESObjectInspector shown
+                ? shown.groupOf(revealing)
                 : inspected instanceof RuntimeObjectInspector running ? running.groupOf(revealing) : null;
         if (++revealTicks > 40) {
             revealing = null;
@@ -871,7 +892,8 @@ public class ESEditor extends Editor {
         var proxy = sceneView.adapter.proxyFor(object);
         // the object's OWN transform, not the proxy's — ESTransform is an ITransform, so the gizmo
         // drags the data directly and there is nothing to copy back
-        sceneView.sceneEditor.setTransformGizmoTarget(proxy == null ? null : proxy.data().transform());
+        sceneView.sceneEditor.setTransformGizmoTarget(
+                proxy == null ? null : proxy.data().transform());
         inspectorView.inspect(new ESObjectInspector(object, proxy, this));
     }
 
@@ -907,11 +929,16 @@ public class ESEditor extends Editor {
         super.initKeymap();
         var notTyping = KeyContext.notTyping();
         var gizmoUsable = notTyping.and(KeyContext.of(
-                context -> !activeScene().isCameraMoving() && !gameView.isCameraMoving(), KeyContext.SPECIFICITY_STATE));
+                context -> !activeScene().isCameraMoving() && !gameView.isCameraMoving(),
+                KeyContext.SPECIFICITY_STATE));
 
         keymap.registerAll(
-                transportAction(ESEditorActions.PLAY_PAUSE, KeyChord.key(GLFW.GLFW_KEY_SPACE),
-                        KeyChord.UNBOUND, notTyping, target -> {
+                transportAction(
+                        ESEditorActions.PLAY_PAUSE,
+                        KeyChord.key(GLFW.GLFW_KEY_SPACE),
+                        KeyChord.UNBOUND,
+                        notTyping,
+                        target -> {
                             if (target.isPlaying()) {
                                 target.pause();
                             } else {
@@ -919,30 +946,58 @@ public class ESEditor extends Editor {
                             }
                             return true;
                         }),
-                transportAction(ESEditorActions.TO_START, KeyChord.key(GLFW.GLFW_KEY_HOME),
-                        KeyChord.UNBOUND, notTyping, target -> {
+                transportAction(
+                        ESEditorActions.TO_START,
+                        KeyChord.key(GLFW.GLFW_KEY_HOME),
+                        KeyChord.UNBOUND,
+                        notTyping,
+                        target -> {
                             target.toStart();
                             return true;
                         }),
-                transportAction(ESEditorActions.TO_END, KeyChord.key(GLFW.GLFW_KEY_END),
-                        KeyChord.UNBOUND, notTyping, scrub(TransportBar.Target::toEnd)),
-                transportAction(ESEditorActions.STEP_BACK, KeyChord.key(GLFW.GLFW_KEY_LEFT),
-                        KeyChord.key(GLFW.GLFW_KEY_COMMA), notTyping, scrub(TransportBar.Target::stepBackward)),
-                transportAction(ESEditorActions.STEP_FORWARD, KeyChord.key(GLFW.GLFW_KEY_RIGHT),
-                        KeyChord.key(GLFW.GLFW_KEY_PERIOD), notTyping, scrub(TransportBar.Target::stepForward)),
-                transportAction(ESEditorActions.TOGGLE_LOOP, KeyChord.key(GLFW.GLFW_KEY_L),
-                        KeyChord.UNBOUND, notTyping, target -> {
+                transportAction(
+                        ESEditorActions.TO_END,
+                        KeyChord.key(GLFW.GLFW_KEY_END),
+                        KeyChord.UNBOUND,
+                        notTyping,
+                        scrub(TransportBar.Target::toEnd)),
+                transportAction(
+                        ESEditorActions.STEP_BACK,
+                        KeyChord.key(GLFW.GLFW_KEY_LEFT),
+                        KeyChord.key(GLFW.GLFW_KEY_COMMA),
+                        notTyping,
+                        scrub(TransportBar.Target::stepBackward)),
+                transportAction(
+                        ESEditorActions.STEP_FORWARD,
+                        KeyChord.key(GLFW.GLFW_KEY_RIGHT),
+                        KeyChord.key(GLFW.GLFW_KEY_PERIOD),
+                        notTyping,
+                        scrub(TransportBar.Target::stepForward)),
+                transportAction(
+                        ESEditorActions.TOGGLE_LOOP,
+                        KeyChord.key(GLFW.GLFW_KEY_L),
+                        KeyChord.UNBOUND,
+                        notTyping,
+                        target -> {
                             if (!target.canLoop()) return false;
                             target.setLooping(!target.isLooping());
                             return true;
                         }),
-                transportAction(ESEditorActions.SLOWER, KeyChord.key(GLFW.GLFW_KEY_LEFT_BRACKET),
-                        KeyChord.UNBOUND, notTyping, target -> stepRate(target, -1)),
-                transportAction(ESEditorActions.FASTER, KeyChord.key(GLFW.GLFW_KEY_RIGHT_BRACKET),
-                        KeyChord.UNBOUND, notTyping, target -> stepRate(target, 1)),
-
+                transportAction(
+                        ESEditorActions.SLOWER,
+                        KeyChord.key(GLFW.GLFW_KEY_LEFT_BRACKET),
+                        KeyChord.UNBOUND,
+                        notTyping,
+                        target -> stepRate(target, -1)),
+                transportAction(
+                        ESEditorActions.FASTER,
+                        KeyChord.key(GLFW.GLFW_KEY_RIGHT_BRACKET),
+                        KeyChord.UNBOUND,
+                        notTyping,
+                        target -> stepRate(target, 1)),
                 gizmoAction(ESEditorActions.GIZMO_NONE, TransformGizmo.Mode.NONE, GLFW.GLFW_KEY_Q, gizmoUsable),
-                gizmoAction(ESEditorActions.GIZMO_TRANSLATE, TransformGizmo.Mode.TRANSLATE, GLFW.GLFW_KEY_W, gizmoUsable),
+                gizmoAction(
+                        ESEditorActions.GIZMO_TRANSLATE, TransformGizmo.Mode.TRANSLATE, GLFW.GLFW_KEY_W, gizmoUsable),
                 gizmoAction(ESEditorActions.GIZMO_ROTATE, TransformGizmo.Mode.ROTATE, GLFW.GLFW_KEY_E, gizmoUsable),
                 gizmoAction(ESEditorActions.GIZMO_SCALE, TransformGizmo.Mode.SCALE, GLFW.GLFW_KEY_R, gizmoUsable),
                 EditorAction.builder(ESEditorActions.GIZMO_SPACE)
@@ -951,8 +1006,10 @@ public class ESEditor extends Editor {
                         .when(gizmoUsable)
                         .onAction(context -> withScene(scene -> {
                             var gizmo = scene.getTransformGizmo();
-                            gizmo.setSpace(gizmo.getSpace() == TransformGizmo.Space.LOCAL
-                                    ? TransformGizmo.Space.GLOBAL : TransformGizmo.Space.LOCAL);
+                            gizmo.setSpace(
+                                    gizmo.getSpace() == TransformGizmo.Space.LOCAL
+                                            ? TransformGizmo.Space.GLOBAL
+                                            : TransformGizmo.Space.LOCAL);
                         }))
                         .build(),
 
@@ -1037,8 +1094,12 @@ public class ESEditor extends Editor {
      * <p>{@code action} reports whether it did anything, and a false — no transport here, or one that
      * cannot do this — passes the chord on instead of swallowing it.
      */
-    private EditorAction transportAction(ResourceLocation id, KeyChord chord, KeyChord alternative,
-                                         KeyContext when, Predicate<TransportBar.Target> action) {
+    private EditorAction transportAction(
+            ResourceLocation id,
+            KeyChord chord,
+            KeyChord alternative,
+            KeyContext when,
+            Predicate<TransportBar.Target> action) {
         return EditorAction.builder(id)
                 .category(ESEditorActions.CATEGORY_PLAYBACK)
                 .defaultChord(chord)
@@ -1053,7 +1114,8 @@ public class ESEditor extends Editor {
 
     /** The focus in the Game view or the Runtime pane: what is selected in the running world is what a key acts on. */
     private boolean inRunningWorld(KeymapContext context) {
-        UIElement focused = context instanceof EditorKeymapDispatcher dispatcher ? dispatcher.getFocusedElement() : null;
+        UIElement focused =
+                context instanceof EditorKeymapDispatcher dispatcher ? dispatcher.getFocusedElement() : null;
         return focused != null && (holds(focused, gameView) || holds(focused, runtimeView));
     }
 
@@ -1105,7 +1167,8 @@ public class ESEditor extends Editor {
                 .category(ESEditorActions.CATEGORY_SCENE)
                 .defaultChord(KeyChord.key(key))
                 .when(when)
-                .onAction(context -> withScene(scene -> scene.getTransformGizmo().setMode(mode)))
+                .onAction(
+                        context -> withScene(scene -> scene.getTransformGizmo().setMode(mode)))
                 .build();
     }
 
@@ -1204,8 +1267,10 @@ public class ESEditor extends Editor {
         // half off; they are gone, because "the editor shows the asset and lets you edit it" is not a
         // mode. A viewport that plays animation is a preview, and a preview builds its own tree
         // ({@code PreviewRig}) with its own transport.
-        documentTree = root == null ? null
-                : PrefabInstance.forEditor(() -> false).beingEdited(true)
+        documentTree = root == null
+                ? null
+                : PrefabInstance.forEditor(() -> false)
+                        .beingEdited(true)
                         .adopt(ESPrefabProject.idOf(projectFile), root);
         sceneView.showPrefab(documentTree);
         hierarchyView.showPrefab(root);
@@ -1243,44 +1308,53 @@ public class ESEditor extends Editor {
         }
         var type = ESPrefabProject.TYPE;
         File root = type.getRootSavePath(getCurrentProject(), com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir());
-        File initial = defaultSaveFile != null ? defaultSaveFile
+        File initial = defaultSaveFile != null
+                ? defaultSaveFile
                 : type.getDefaultSaveFile(getCurrentProject(), com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir());
         Dialog.showFileDialog(
-                "ldlib.gui.editor.tips.save_as", root, false, initial,
-                Dialog.suffixFilter(PrefabFile.EXTENSION),
-                file -> {
-                    if (file == null || file.isDirectory()) {
-                        if (onFinish != null) {
-                            onFinish.run();
-                        }
-                        return;
-                    }
-                    File target = file.getName().endsWith(PrefabFile.EXTENSION) ? file
-                            : new File(file.getParentFile(), file.getName() + PrefabFile.EXTENSION);
-                    ResourceLocation id = PrefabLoader.idFor(target);
-                    if (id == null) {
-                        Dialog.showNotification(
-                                "entitystudio.prefab.bad_name",
-                                PrefabLoader.NAMING_RULE,
-                                () -> saveAsProject(initial, onFinish)).show(getModularUI());
-                        return;
-                    }
-                    if (prefabs.wouldHoldItselfAs(id)) {
-                        Dialog.showNotification(
-                                "entitystudio.prefab.nesting", "entitystudio.prefab.save_as.cyclic",
-                                () -> saveAsProject(initial, onFinish)).show(getModularUI());
-                        return;
-                    }
-                    try {
-                        type.saveProjectToFile(getCurrentProject(), target);
-                        currentProjectFile = target;
-                    } catch (Exception e) {
-                        EntityStudio.LOGGER.error("could not save the prefab {}", target, e);
-                    }
-                    if (onFinish != null) {
-                        onFinish.run();
-                    }
-                }).show(getModularUI());
+                        "ldlib.gui.editor.tips.save_as",
+                        root,
+                        false,
+                        initial,
+                        Dialog.suffixFilter(PrefabFile.EXTENSION),
+                        file -> {
+                            if (file == null || file.isDirectory()) {
+                                if (onFinish != null) {
+                                    onFinish.run();
+                                }
+                                return;
+                            }
+                            File target = file.getName().endsWith(PrefabFile.EXTENSION)
+                                    ? file
+                                    : new File(file.getParentFile(), file.getName() + PrefabFile.EXTENSION);
+                            ResourceLocation id = PrefabLoader.idFor(target);
+                            if (id == null) {
+                                Dialog.showNotification(
+                                                "entitystudio.prefab.bad_name",
+                                                PrefabLoader.NAMING_RULE,
+                                                () -> saveAsProject(initial, onFinish))
+                                        .show(getModularUI());
+                                return;
+                            }
+                            if (prefabs.wouldHoldItselfAs(id)) {
+                                Dialog.showNotification(
+                                                "entitystudio.prefab.nesting",
+                                                "entitystudio.prefab.save_as.cyclic",
+                                                () -> saveAsProject(initial, onFinish))
+                                        .show(getModularUI());
+                                return;
+                            }
+                            try {
+                                type.saveProjectToFile(getCurrentProject(), target);
+                                currentProjectFile = target;
+                            } catch (Exception e) {
+                                EntityStudio.LOGGER.error("could not save the prefab {}", target, e);
+                            }
+                            if (onFinish != null) {
+                                onFinish.run();
+                            }
+                        })
+                .show(getModularUI());
     }
 
     @Override

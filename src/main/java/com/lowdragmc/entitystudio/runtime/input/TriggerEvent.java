@@ -83,8 +83,7 @@ public enum TriggerEvent {
          * started half of a same-tick start-and-trigger.
          */
         public boolean fires(TriggerEvent bound) {
-            return bound == reported()
-                    || (bound == TriggerEvent.STARTED && this == STARTED_AND_TRIGGERED);
+            return bound == reported() || (bound == TriggerEvent.STARTED && this == STARTED_AND_TRIGGERED);
         }
     }
 
@@ -105,21 +104,24 @@ public enum TriggerEvent {
      */
     public static Internal transition(TriggerState from, TriggerState to) {
         return switch (from) {
-            case NONE -> switch (to) {
-                case ONGOING -> Internal.STARTED;
-                case TRIGGERED -> Internal.STARTED_AND_TRIGGERED;
-                case NONE -> Internal.NONE;
-            };
-            case ONGOING -> switch (to) {
-                case NONE -> Internal.CANCELED;
-                case ONGOING -> Internal.ONGOING;
-                case TRIGGERED -> Internal.TRIGGERED;
-            };
-            case TRIGGERED -> switch (to) {
-                case TRIGGERED -> Internal.TRIGGERED;
-                case ONGOING -> Internal.ONGOING;
-                case NONE -> Internal.COMPLETED;
-            };
+            case NONE ->
+                switch (to) {
+                    case ONGOING -> Internal.STARTED;
+                    case TRIGGERED -> Internal.STARTED_AND_TRIGGERED;
+                    case NONE -> Internal.NONE;
+                };
+            case ONGOING ->
+                switch (to) {
+                    case NONE -> Internal.CANCELED;
+                    case ONGOING -> Internal.ONGOING;
+                    case TRIGGERED -> Internal.TRIGGERED;
+                };
+            case TRIGGERED ->
+                switch (to) {
+                    case TRIGGERED -> Internal.TRIGGERED;
+                    case ONGOING -> Internal.ONGOING;
+                    case NONE -> Internal.COMPLETED;
+                };
         };
     }
 }

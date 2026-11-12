@@ -1,28 +1,26 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
-import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
-
-import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayerInputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.ModifierFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The Animation Blueprint document (design doc 14 §2.1) — Unreal's Animation Blueprint asset:
@@ -51,6 +49,7 @@ public class AnimationBlueprint {
     public static final String PREVIEW_SOURCE_TAG = "previewSource";
     /** Written only when the subject is a prefab; a Source Model subject keeps the pre-record byte layout. */
     public static final String PREVIEW_PREFAB_TAG = "previewPrefab";
+
     public static final String TARGET_SKELETON_TAG = "targetSkeleton";
     public static final String ROOT_MOTION_MODE_TAG = "rootMotionMode";
     public static final String EVENT_TAG = ESAssetKinds.BLUEPRINT_EVENT_SEGMENT;
@@ -59,12 +58,12 @@ public class AnimationBlueprint {
     private static final String DEFAULT_VARIABLE_NAME = "NewVar";
     private static final String DEFAULT_LAYER_NAME = "NewLayer";
 
-
     /**
      * The animation layers this blueprint declares (design doc 06 §5.15) — reusable pose
      * functions, and the interface another blueprint implements to override one at runtime.
      */
     private final List<AbpLayer> layers = new ArrayList<>();
+
     private final AnimGraph mainGraph;
     /**
      * The Event Graph — Unreal's {@code Blueprint Update Animation}: runs once per update, before
@@ -221,7 +220,7 @@ public class AnimationBlueprint {
     public boolean canRenameLayer(AbpLayer layer, @Nullable String newName) {
         String trimmed = newName == null ? "" : newName.trim();
         if (trimmed.isEmpty() || "Main".equals(trimmed)) {
-            return false;   // Main names the Anim Graph's root; a layer called Main is ambiguous
+            return false; // Main names the Anim Graph's root; a layer called Main is ambiguous
         }
         return trimmed.equals(layer.name()) || layer(trimmed) == null;
     }
@@ -403,8 +402,7 @@ public class AnimationBlueprint {
      * single-player editor would look.
      */
     public boolean isReplicated(VariableDeclarationModelBase variable) {
-        return com.lowdragmc.entitystudio.runtime.eventgraph.EsVariableDeclarationModel
-                .isReplicated(variable);
+        return com.lowdragmc.entitystudio.runtime.eventgraph.EsVariableDeclarationModel.isReplicated(variable);
     }
 
     /**
@@ -412,18 +410,18 @@ public class AnimationBlueprint {
      * have offered the tick
      */
     public boolean setReplicated(VariableDeclarationModelBase variable, boolean replicated) {
-        if (replicated && !com.lowdragmc.entitystudio.runtime.animation.EsVarTypes
-                .canReplicate(variable.getDataTypeHandle())) {
+        if (replicated
+                && !com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.canReplicate(
+                        variable.getDataTypeHandle())) {
             return false;
         }
-        return com.lowdragmc.entitystudio.runtime.eventgraph.EsVariableDeclarationModel
-                .setReplicated(variable, replicated);
+        return com.lowdragmc.entitystudio.runtime.eventgraph.EsVariableDeclarationModel.setReplicated(
+                variable, replicated);
     }
 
     /** Which lane and width a declaration occupies — see {@code EsVarTypes} for the whole rule. */
     public static VarType typeOf(VariableDeclarationModelBase variable) {
-        return com.lowdragmc.entitystudio.runtime.animation.EsVarTypes
-                .of(variable.getDataTypeHandle());
+        return com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.of(variable.getDataTypeHandle());
     }
 
     /**
@@ -467,9 +465,16 @@ public class AnimationBlueprint {
      */
     @Nullable
     public VariableDeclarationModelBase addVariable(TypeHandle type) {
-        return eventGraph.graphModel.createGraphVariableDeclaration(type,
-                uniqueName(DEFAULT_VARIABLE_NAME), ModifierFlags.NONE, VariableScope.LOCAL,
-                null, Integer.MAX_VALUE, null, null, null);
+        return eventGraph.graphModel.createGraphVariableDeclaration(
+                type,
+                uniqueName(DEFAULT_VARIABLE_NAME),
+                ModifierFlags.NONE,
+                VariableScope.LOCAL,
+                null,
+                Integer.MAX_VALUE,
+                null,
+                null,
+                null);
     }
 
     /**
@@ -486,8 +491,7 @@ public class AnimationBlueprint {
             // Said out loud rather than returned quietly: every caller here goes straight on to
             // renameVariable, which takes null without complaint, so the variable would simply not
             // be there and every node naming it would dangle with nothing to explain why.
-            EntityStudio.LOGGER.warn("no type handle resolves '{}'; no variable was declared",
-                    type.id());
+            EntityStudio.LOGGER.warn("no type handle resolves '{}'; no variable was declared", type.id());
             return null;
         }
         return addVariable(handle);
@@ -547,7 +551,8 @@ public class AnimationBlueprint {
      */
     private static void remapOption(
             com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model,
-            String optionId, java.util.Map<String, String> renames) {
+            String optionId,
+            java.util.Map<String, String> renames) {
         for (var node : model.getNodeModels()) {
             if (!(node instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel nodeModel)) {
                 continue;
@@ -560,8 +565,8 @@ public class AnimationBlueprint {
             String from = readOption(nodeModel, optionId);
             String to = from == null ? null : renames.get(from);
             if (to != null) {
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode
-                        .writeOption(nodeModel, optionId, to);
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode.writeOption(
+                        nodeModel, optionId, to);
             }
         }
         var nested = model.getLocalSubGraphs();
@@ -639,29 +644,28 @@ public class AnimationBlueprint {
                 }
             }
             VarType type = parseType(tag.getString("type"), width);
-            TypeHandle handle = com.lowdragmc.entitystudio.runtime.animation.EsVarTypes
-                    .handleOf(type);
+            TypeHandle handle = com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.handleOf(type);
             if (handle == null) {
-                EntityStudio.LOGGER.warn("variable '{}' was declared as '{}', which nothing can "
-                        + "resolve — it was dropped rather than retyped", name, type.id());
+                EntityStudio.LOGGER.warn(
+                        "variable '{}' was declared as '{}', which nothing can "
+                                + "resolve — it was dropped rather than retyped",
+                        name,
+                        type.id());
                 continue;
             }
             float[] defaults = new float[type.width()];
             for (int c = 0; c < defaults.length; c++) {
                 String key = c == 0 ? "default" : "default" + c;
-                defaults[c] = tag.contains(key) ? tag.getFloat(key)
-                        : tag.getFloat(c == 1 ? "defaultY" : "defaultZ");
+                defaults[c] = tag.contains(key) ? tag.getFloat(key) : tag.getFloat(c == 1 ? "defaultY" : "defaultZ");
             }
             // ⚠️ LOCAL, the same as a variable declared today. Giving migrated ones EXPOSED instead
             // would be the second rule that depends on when a file was written, and the first one —
             // the replicate default — is being removed for exactly that: two blueprints side by side
             // in one editor behaving differently, with nothing on screen to say why.
-            var declaration = eventGraph.graphModel.createGraphVariableDeclaration(handle, name,
-                    ModifierFlags.NONE, VariableScope.LOCAL, null, Integer.MAX_VALUE,
-                    null, null, null);
+            var declaration = eventGraph.graphModel.createGraphVariableDeclaration(
+                    handle, name, ModifierFlags.NONE, VariableScope.LOCAL, null, Integer.MAX_VALUE, null, null, null);
             if (declaration != null) {
-                com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults
-                        .write(declaration, type, defaults);
+                com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults.write(declaration, type, defaults);
             }
         }
     }

@@ -39,6 +39,7 @@ public final class EntityMovementTarget implements IMovementTarget {
      * achieved value only when it reads low. Subtract first, narrow the (small) difference after.
      */
     private double beforeX;
+
     private double beforeY;
     private double beforeZ;
 
@@ -63,9 +64,8 @@ public final class EntityMovementTarget implements IMovementTarget {
         entity.setDeltaMovement(delta.x, delta.y, delta.z);
         entity.move(MoverType.SELF, new Vec3(delta.x, delta.y, delta.z));
 
-        out.moved.set((float) (entity.getX() - beforeX),
-                (float) (entity.getY() - beforeY),
-                (float) (entity.getZ() - beforeZ));
+        out.moved.set((float) (entity.getX() - beforeX), (float) (entity.getY() - beforeY), (float)
+                (entity.getZ() - beforeZ));
         out.horizontalCollision = entity.horizontalCollision;
         out.verticalCollision = entity.verticalCollision;
         out.onGround = entity.onGround();
@@ -108,17 +108,17 @@ public final class EntityMovementTarget implements IMovementTarget {
         entity.wasOnFire = entity.isOnFire();
         var vanilla = (com.lowdragmc.entitystudio.mixin.EntityInvoker) entity;
         Vector3f asked = stuck(vanilla, delta, up);
-        var frame = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToGravity(up,
-                new org.joml.Quaternionf());
-        var box = new com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox().standing(0, 0, 0, frame,
-                entity.getBbWidth() * 0.5, entity.getBbHeight() * 0.5);
+        var frame =
+                com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToGravity(up, new org.joml.Quaternionf());
+        var box = new com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox()
+                .standing(0, 0, 0, frame, entity.getBbWidth() * 0.5, entity.getBbHeight() * 0.5);
         double stepHeight = entity.maxUpStep();
         var result = RESULT.get();
         try {
             collectObstacles(box, asked, stepHeight, x0, y0, z0);
             asked = backOffFromEdge(asked, up, frame);
-            com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.move(box, OBSTACLES.get(),
-                    asked.x, asked.y, asked.z, stepHeight, entity.onGround(), result);
+            com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.move(
+                    box, OBSTACLES.get(), asked.x, asked.y, asked.z, stepHeight, entity.onGround(), result);
         } finally {
             releaseObstacles();
         }
@@ -146,17 +146,16 @@ public final class EntityMovementTarget implements IMovementTarget {
      * the move, which reach a step down on every side.
      */
     private Vector3f backOffFromEdge(Vector3f asked, org.joml.Vector3fc up, org.joml.Quaternionfc frame) {
-        if (!(entity instanceof net.minecraft.world.entity.player.Player player)
-                || player.getAbilities().flying) {
+        if (!(entity instanceof net.minecraft.world.entity.player.Player player) || player.getAbilities().flying) {
             return asked;
         }
-        Vector3f local = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(up,
-                new Vector3f(asked));
+        Vector3f local = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(up, new Vector3f(asked));
         float step = player.maxUpStep();
         if (local.y > 0f
                 || !((com.lowdragmc.entitystudio.mixin.PlayerInvoker) player).entitystudio$isStayingOnGroundSurface()
-                || !(player.onGround() || player.fallDistance < step
-                && !canFallAtLeast(0.0, 0.0, step - player.fallDistance, up, frame))) {
+                || !(player.onGround()
+                        || player.fallDistance < step
+                                && !canFallAtLeast(0.0, 0.0, step - player.fallDistance, up, frame))) {
             return asked;
         }
         double x = local.x;
@@ -207,8 +206,8 @@ public final class EntityMovementTarget implements IMovementTarget {
         var result = RESULT.get();
         try {
             collectObstacles(box, down, 0.0, entity.getX(), entity.getY(), entity.getZ());
-            com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.move(box, OBSTACLES.get(),
-                    down.x, down.y, down.z, 0.0, false, result);
+            com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.move(
+                    box, OBSTACLES.get(), down.x, down.y, down.z, 0.0, false, result);
         } finally {
             releaseObstacles();
         }
@@ -245,7 +244,9 @@ public final class EntityMovementTarget implements IMovementTarget {
         Vec3 landed = entity.getDeltaMovement();
         double along = motion.x * up.x() + motion.y * up.y() + motion.z * up.z();
         double now = landed.x * up.x() + landed.y * up.y() + landed.z * up.z();
-        entity.setDeltaMovement(motion.x + (now - along) * up.x(), motion.y + (now - along) * up.y(),
+        entity.setDeltaMovement(
+                motion.x + (now - along) * up.x(),
+                motion.y + (now - along) * up.y(),
                 motion.z + (now - along) * up.z());
     }
 
@@ -253,11 +254,11 @@ public final class EntityMovementTarget implements IMovementTarget {
      * Whether nothing is under the feet, moved {@code (x, z)} across, for {@code distance} down the
      * body's down — {@code Player.canFallAtLeast}, with the body's footprint and its down.
      */
-    private boolean canFallAtLeast(double x, double z, float distance, org.joml.Vector3fc up,
-                                   org.joml.Quaternionfc frame) {
+    private boolean canFallAtLeast(
+            double x, double z, float distance, org.joml.Vector3fc up, org.joml.Quaternionfc frame) {
         double depth = distance + 1.0E-5;
-        Vector3f at = com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up,
-                new Vector3f((float) x, (float) -depth, (float) z));
+        Vector3f at = com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(
+                up, new Vector3f((float) x, (float) -depth, (float) z));
         var slab = SLAB.get().standing(at.x, at.y, at.z, frame, entity.getBbWidth() * 0.5, depth * 0.5);
         return !OBSTACLES.get().sweep(slab, 0.0, 0.0, 0.0, PROBE.get());
     }
@@ -266,17 +267,23 @@ public final class EntityMovementTarget implements IMovementTarget {
      * A move of a block or more that passes through water, a web or anything else that breaks a fall
      * forgives the fall so far — {@code Entity.move}'s one clip, which knows nothing of up.
      */
-    private void forgiveTheFallThroughWhatStopsIt(double x0, double y0, double z0,
-                                                  com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.Result result) {
+    private void forgiveTheFallThroughWhatStopsIt(
+            double x0,
+            double y0,
+            double z0,
+            com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.Result result) {
         double lengthSq = result.mx * result.mx + result.my * result.my + result.mz * result.mz;
         if (entity.fallDistance == 0.0F || lengthSq < 1.0) {
             return;
         }
         Vec3 from = new Vec3(x0, y0, z0);
-        var hit = entity.level().clip(new net.minecraft.world.level.ClipContext(from,
-                from.add(result.mx, result.my, result.mz),
-                net.minecraft.world.level.ClipContext.Block.FALLDAMAGE_RESETTING,
-                net.minecraft.world.level.ClipContext.Fluid.WATER, entity));
+        var hit = entity.level()
+                .clip(new net.minecraft.world.level.ClipContext(
+                        from,
+                        from.add(result.mx, result.my, result.mz),
+                        net.minecraft.world.level.ClipContext.Block.FALLDAMAGE_RESETTING,
+                        net.minecraft.world.level.ClipContext.Fluid.WATER,
+                        entity));
         if (hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
             entity.resetFallDistance();
         }
@@ -287,14 +294,13 @@ public final class EntityMovementTarget implements IMovementTarget {
      * by it per world axis and then forgets it ({@code Entity.move}), and the slow axis is the
      * vertical one — which for a turned body is its up, so it is applied in the body's frame.
      */
-    private Vector3f stuck(com.lowdragmc.entitystudio.mixin.EntityInvoker vanilla, Vector3f delta,
-                           org.joml.Vector3fc up) {
+    private Vector3f stuck(
+            com.lowdragmc.entitystudio.mixin.EntityInvoker vanilla, Vector3f delta, org.joml.Vector3fc up) {
         net.minecraft.world.phys.Vec3 stuck = vanilla.entitystudio$stuckSpeedMultiplier();
         if (stuck.lengthSqr() <= 1.0E-7) {
             return delta;
         }
-        Vector3f local = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(up,
-                new Vector3f(delta));
+        Vector3f local = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(up, new Vector3f(delta));
         local.mul((float) stuck.x, (float) stuck.y, (float) stuck.z);
         vanilla.entitystudio$setStuckSpeedMultiplier(Vec3.ZERO);
         entity.setDeltaMovement(Vec3.ZERO);
@@ -322,9 +328,10 @@ public final class EntityMovementTarget implements IMovementTarget {
 
     /** A move the physics makes, cut back from an edge as vanilla cuts a sneaking player's ({@code maybeBackOffFromEdge}). */
     Vec3 backedOffFromAnEdge(Vec3 move) {
-        return entity.noPhysics ? move
-                : ((com.lowdragmc.entitystudio.mixin.EntityInvoker) entity).entitystudio$maybeBackOffFromEdge(move,
-                MoverType.SELF);
+        return entity.noPhysics
+                ? move
+                : ((com.lowdragmc.entitystudio.mixin.EntityInvoker) entity)
+                        .entitystudio$maybeBackOffFromEdge(move, MoverType.SELF);
     }
 
     /**
@@ -350,8 +357,10 @@ public final class EntityMovementTarget implements IMovementTarget {
         entity.verticalCollision = landed;
         entity.verticalCollisionBelow = landed;
         forgiveTheFallThroughWhatStopsIt(x0, y0, z0, result);
-        touchWhatItStandsIn((com.lowdragmc.entitystudio.mixin.EntityInvoker) entity,
-                com.lowdragmc.entitystudio.core.movement.MovementUtils.WORLD_UP, result,
+        touchWhatItStandsIn(
+                (com.lowdragmc.entitystudio.mixin.EntityInvoker) entity,
+                com.lowdragmc.entitystudio.core.movement.MovementUtils.WORLD_UP,
+                result,
                 new Vector3f((float) result.mx, (float) result.my, (float) result.mz));
     }
 
@@ -362,10 +371,11 @@ public final class EntityMovementTarget implements IMovementTarget {
      *
      * @param asked what the move asked for, once a web had its say — vanilla's {@code pos}
      */
-    private void touchWhatItStandsIn(com.lowdragmc.entitystudio.mixin.EntityInvoker vanilla,
-                                     org.joml.Vector3fc up,
-                                     com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.Result result,
-                                     Vector3f asked) {
+    private void touchWhatItStandsIn(
+            com.lowdragmc.entitystudio.mixin.EntityInvoker vanilla,
+            org.joml.Vector3fc up,
+            com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.Result result,
+            Vector3f asked) {
         // the block a fifth of a block under the feet along -up — vanilla's getOnPosLegacy, turned
         net.minecraft.core.BlockPos under = net.minecraft.core.BlockPos.containing(
                 entity.getX() - up.x() * 0.2, entity.getY() - up.y() * 0.2, entity.getZ() - up.z() * 0.2);
@@ -395,36 +405,40 @@ public final class EntityMovementTarget implements IMovementTarget {
      *
      * @param under the block a fifth of a block under the feet — {@code getOnPosLegacy}, turned
      */
-    private void stepSounds(com.lowdragmc.entitystudio.mixin.EntityInvoker vanilla, org.joml.Vector3fc up,
-                            com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.Result result,
-                            net.minecraft.core.BlockPos under,
-                            net.minecraft.world.level.block.state.BlockState state, Vector3f asked) {
+    private void stepSounds(
+            com.lowdragmc.entitystudio.mixin.EntityInvoker vanilla,
+            org.joml.Vector3fc up,
+            com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.Result result,
+            net.minecraft.core.BlockPos under,
+            net.minecraft.world.level.block.state.BlockState state,
+            Vector3f asked) {
         Entity.MovementEmission emission = vanilla.entitystudio$getMovementEmission();
         if (!emission.emitsAnything() || entity.isPassenger()) {
             return;
         }
-        Vector3f moved = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(up,
-                new Vector3f((float) result.mx, (float) result.my, (float) result.mz));
-        entity.flyDist += (float) (Math.sqrt(result.mx * result.mx + result.my * result.my
-                + result.mz * result.mz) * 0.6);
+        Vector3f moved = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(
+                up, new Vector3f((float) result.mx, (float) result.my, (float) result.mz));
+        entity.flyDist +=
+                (float) (Math.sqrt(result.mx * result.mx + result.my * result.my + result.mz * result.mz) * 0.6);
         // getOnPos, turned: the block the feet are on
         net.minecraft.core.BlockPos on = net.minecraft.core.BlockPos.containing(
                 entity.getX() - up.x() * 1.0E-5, entity.getY() - up.y() * 1.0E-5, entity.getZ() - up.z() * 1.0E-5);
-        net.minecraft.world.level.block.state.BlockState onState = entity.level().getBlockState(on);
+        net.minecraft.world.level.block.state.BlockState onState =
+                entity.level().getBlockState(on);
         double climbed = vanilla.entitystudio$isStateClimbable(onState) ? moved.y : 0.0;
         entity.walkDist += (float) Math.sqrt(moved.x * moved.x + moved.z * moved.z) * 0.6F;
         entity.moveDist += (float) Math.sqrt(moved.x * moved.x + climbed * climbed + moved.z * moved.z) * 0.6F;
         if (entity.moveDist > vanilla.entitystudio$nextStepAt() && !onState.isAir()) {
             // what was asked, in the body's frame: vanilla's "crouching and asked for no fall" is its y
-            Vector3f local = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(up,
-                    new Vector3f(asked));
+            Vector3f local =
+                    com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(up, new Vector3f(asked));
             Vec3 askedLocal = new Vec3(local.x, local.y, local.z);
             boolean same = on.equals(under);
-            boolean stepped = vanilla.entitystudio$vibrationAndSoundEffectsFromBlock(under, state,
-                    emission.emitsSounds(), same, askedLocal);
+            boolean stepped = vanilla.entitystudio$vibrationAndSoundEffectsFromBlock(
+                    under, state, emission.emitsSounds(), same, askedLocal);
             if (!same) {
-                stepped |= vanilla.entitystudio$vibrationAndSoundEffectsFromBlock(on, onState, false,
-                        emission.emitsEvents(), askedLocal);
+                stepped |= vanilla.entitystudio$vibrationAndSoundEffectsFromBlock(
+                        on, onState, false, emission.emitsEvents(), askedLocal);
             }
             if (stepped) {
                 vanilla.entitystudio$setNextStepAt(vanilla.entitystudio$nextStep());
@@ -447,10 +461,13 @@ public final class EntityMovementTarget implements IMovementTarget {
      * catches again starts over, and rain, water or powder snow puts it out.
      */
     private void fireChecks(com.lowdragmc.entitystudio.mixin.EntityInvoker vanilla) {
-        boolean extinguishing = entity.isInPowderSnow || entity.isInWaterRainOrBubble()
+        boolean extinguishing = entity.isInPowderSnow
+                || entity.isInWaterRainOrBubble()
                 || entity.isInFluidType((type, height) -> entity.canFluidExtinguish(type));
-        if (entity.level().getBlockStatesIfLoaded(entity.getBoundingBox().deflate(1.0E-6)).noneMatch(
-                s -> s.is(net.minecraft.tags.BlockTags.FIRE) || s.is(net.minecraft.world.level.block.Blocks.LAVA))) {
+        if (entity.level()
+                .getBlockStatesIfLoaded(entity.getBoundingBox().deflate(1.0E-6))
+                .noneMatch(s ->
+                        s.is(net.minecraft.tags.BlockTags.FIRE) || s.is(net.minecraft.world.level.block.Blocks.LAVA))) {
             if (entity.getRemainingFireTicks() <= 0) {
                 entity.setRemainingFireTicks(-vanilla.entitystudio$getFireImmuneTicks());
             }
@@ -508,8 +525,13 @@ public final class EntityMovementTarget implements IMovementTarget {
      * entity sees them: scaffolding, powder snow and the rest decide per entity),
      * {@code getEntityCollisions} (a boat, a shulker) and the world border when it is close.
      */
-    private void collectObstacles(com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox box,
-                                  Vector3f delta, double stepHeight, double x0, double y0, double z0) {
+    private void collectObstacles(
+            com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox box,
+            Vector3f delta,
+            double stepHeight,
+            double x0,
+            double y0,
+            double z0) {
         var obstacles = OBSTACLES.get();
         obstacles.clear();
         double grow = stepHeight + 1.0E-3;
@@ -532,8 +554,8 @@ public final class EntityMovementTarget implements IMovementTarget {
             addShape(border.getCollisionShape(), x0, y0, z0);
         }
         // and the rigid bodies, swept as exactly (doc 58 §16)
-        obstacles.setExtra(com.lowdragmc.entitystudio.runtime.movement.base.MineBox3DObstacles.at(level, x0, y0, z0,
-                carriedWith, entity));
+        obstacles.setExtra(com.lowdragmc.entitystudio.runtime.movement.base.MineBox3DObstacles.at(
+                level, x0, y0, z0, carriedWith, entity));
     }
 
     /**
@@ -551,9 +573,11 @@ public final class EntityMovementTarget implements IMovementTarget {
      * through the base and touches nothing: the entity's motion and contact flags are its mode's, not the carry's.
      */
     @Override
-    public void sweepCarry(Vector3f delta, org.joml.Vector3fc up,
-                           @org.jetbrains.annotations.Nullable com.lowdragmc.entitystudio.core.movement.MovementBase base,
-                           SweepResult out) {
+    public void sweepCarry(
+            Vector3f delta,
+            org.joml.Vector3fc up,
+            @org.jetbrains.annotations.Nullable com.lowdragmc.entitystudio.core.movement.MovementBase base,
+            SweepResult out) {
         if (com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(up)) {
             sweep(delta, out);
             return;
@@ -573,8 +597,8 @@ public final class EntityMovementTarget implements IMovementTarget {
         carriedWith = base;
         try {
             collectObstacles(box, delta, 0.0, x0, y0, z0);
-            com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.move(box, OBSTACLES.get(),
-                    delta.x, delta.y, delta.z, 0.0, false, result);
+            com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.move(
+                    box, OBSTACLES.get(), delta.x, delta.y, delta.z, 0.0, false, result);
         } finally {
             carriedWith = null;
             releaseObstacles();
@@ -601,16 +625,19 @@ public final class EntityMovementTarget implements IMovementTarget {
     /** Per thread: a server and a client in one process move entities on two. */
     private static final ThreadLocal<com.lowdragmc.entitystudio.core.movement.sweep.BoxList> OBSTACLES =
             ThreadLocal.withInitial(com.lowdragmc.entitystudio.core.movement.sweep.BoxList::new);
+
     private static final ThreadLocal<com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.Result> RESULT =
             ThreadLocal.withInitial(com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.Result::new);
     /** The ground a sneaking player looks for under its feet — see {@link #canFallAtLeast}. */
     private static final ThreadLocal<com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox> SLAB =
             ThreadLocal.withInitial(com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox::new);
+
     private static final ThreadLocal<com.lowdragmc.entitystudio.core.movement.sweep.SweepHit> PROBE =
             ThreadLocal.withInitial(com.lowdragmc.entitystudio.core.movement.sweep.SweepHit::new);
     /** The floor check's box, frame and direction — see {@link #floorBelow}: asked every tick of a montage on the ground. */
     private static final ThreadLocal<com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox> FLOOR_BOX =
             ThreadLocal.withInitial(com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox::new);
+
     private static final ThreadLocal<org.joml.Quaternionf> FLOOR_FRAME =
             ThreadLocal.withInitial(org.joml.Quaternionf::new);
     private static final ThreadLocal<Vector3f> FLOOR_DOWN = ThreadLocal.withInitial(Vector3f::new);
@@ -631,7 +658,8 @@ public final class EntityMovementTarget implements IMovementTarget {
     }
 
     // ⚠️ read and written in one convention, a body's: a minecart's and a projectile's own read back and written back
-    // (IESEntity.hostLookYaw / hostYRot) — read converted and written raw, a mover lent to a cart turned it a quarter turn
+    // (IESEntity.hostLookYaw / hostYRot) — read converted and written raw, a mover lent to a cart turned it a quarter
+    // turn
     // on its first tick, and an arrow's flipped
 
     @Override
@@ -724,8 +752,7 @@ public final class EntityMovementTarget implements IMovementTarget {
         for (int step = 0; step <= RESOLVE_STEPS; step++) {
             double candidateY = y + step * RESOLVE_STEP_HEIGHT;
             net.minecraft.world.phys.AABB at = new net.minecraft.world.phys.AABB(
-                    x - halfWidth, candidateY, z - halfWidth,
-                    x + halfWidth, candidateY + height, z + halfWidth);
+                    x - halfWidth, candidateY, z - halfWidth, x + halfWidth, candidateY + height, z + halfWidth);
             if (entity.level().noCollision(entity, at)) {
                 teleportTo(x, candidateY, z);
                 return true;
@@ -746,10 +773,10 @@ public final class EntityMovementTarget implements IMovementTarget {
         if (com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(up)) {
             return teleportResolved(x, y, z);
         }
-        var frame = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToGravity(up,
-                new org.joml.Quaternionf());
-        var box = new com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox().standing(0, 0, 0, frame,
-                entity.getBbWidth() * 0.5, entity.getBbHeight() * 0.5);
+        var frame =
+                com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToGravity(up, new org.joml.Quaternionf());
+        var box = new com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox()
+                .standing(0, 0, 0, frame, entity.getBbWidth() * 0.5, entity.getBbHeight() * 0.5);
         Vector3f still = new Vector3f();
         for (int step = 0; step <= RESOLVE_STEPS; step++) {
             double lift = step * RESOLVE_STEP_HEIGHT;
@@ -780,5 +807,6 @@ public final class EntityMovementTarget implements IMovementTarget {
      * answer, and the caller is told.
      */
     private static final int RESOLVE_STEPS = 4;
+
     private static final double RESOLVE_STEP_HEIGHT = 0.5;
 }

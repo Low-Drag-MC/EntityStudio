@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReferenceArray;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>One cell of a coarser level of the region graph</b> (doc 50 §4.15, §5.12): a cube {@code 2^(level − 1)} sections a
@@ -45,6 +44,7 @@ public final class NavRegionCell {
     private final Object[] children;
     /** Per child: each of its regions or groups, the group here it is in; null for a child that is not there. */
     private final int[][] up;
+
     private final int count;
     private final int[] minX;
     private final int[] maxX;
@@ -52,19 +52,38 @@ public final class NavRegionCell {
     private final int[] maxZ;
     /** Floors, sixteenths of a block above y = 0. */
     private final int[] minFloor;
+
     private final int[] maxFloor;
     private final int[] reach;
     /** Per group, what it is ({@link NavRegionBuilder#nature}): only its like is joined with it a level up. */
     private final byte[] nature;
     /** A bit per child that is not there, or is itself missing some of what is under it. */
     private final int unknownChildren;
+
     private final NavRegionLinks out;
     private final NavRegionLinks in;
     private final AtomicReferenceArray<NavSideLinks> sides;
 
-    NavRegionCell(int level, int x, int y, int z, long stamp, Object[] children, int[][] up, int count, int[] minX,
-                  int[] maxX, int[] minZ, int[] maxZ, int[] minFloor, int[] maxFloor, int[] reach, byte[] nature,
-                  int unknownChildren, NavRegionLinks out, NavRegionLinks in) {
+    NavRegionCell(
+            int level,
+            int x,
+            int y,
+            int z,
+            long stamp,
+            Object[] children,
+            int[][] up,
+            int count,
+            int[] minX,
+            int[] maxX,
+            int[] minZ,
+            int[] maxZ,
+            int[] minFloor,
+            int[] maxFloor,
+            int[] reach,
+            byte[] nature,
+            int unknownChildren,
+            NavRegionLinks out,
+            NavRegionLinks in) {
         this.level = level;
         this.x = x;
         this.y = y;
@@ -92,8 +111,25 @@ public final class NavRegionCell {
      * which no section under it is ever built for.
      */
     static NavRegionCell empty(int level, int x, int y, int z) {
-        return new NavRegionCell(level, x, y, z, 0L, new Object[8], new int[8][], 0, new int[0], new int[0], new int[0],
-                new int[0], new int[0], new int[0], new int[0], new byte[0], 0, NavRegionLinks.NONE,
+        return new NavRegionCell(
+                level,
+                x,
+                y,
+                z,
+                0L,
+                new Object[8],
+                new int[8][],
+                0,
+                new int[0],
+                new int[0],
+                new int[0],
+                new int[0],
+                new int[0],
+                new int[0],
+                new int[0],
+                new byte[0],
+                0,
+                NavRegionLinks.NONE,
                 NavRegionLinks.NONE);
     }
 
@@ -182,9 +218,12 @@ public final class NavRegionCell {
             int childMinX = (2 * x + (i & 1)) * blocks;
             int childMinY = (2 * y + (i >> 1 & 1)) * blocks;
             int childMinZ = (2 * z + (i >> 2 & 1)) * blocks;
-            if (maxX + 1 >= childMinX && minX - 1 < childMinX + blocks
-                    && maxZ + 1 >= childMinZ && minZ - 1 < childMinZ + blocks
-                    && maxFloor + 256 >= childMinY * 16 && minFloor - 256 < (childMinY + blocks) * 16) {
+            if (maxX + 1 >= childMinX
+                    && minX - 1 < childMinX + blocks
+                    && maxZ + 1 >= childMinZ
+                    && minZ - 1 < childMinZ + blocks
+                    && maxFloor + 256 >= childMinY * 16
+                    && minFloor - 256 < (childMinY + blocks) * 16) {
                 if (!(children[i] instanceof NavRegionCell made)
                         || made.nearUnknown(minX, maxX, minFloor, maxFloor, minZ, maxZ)) {
                     return true;
@@ -254,9 +293,14 @@ public final class NavRegionCell {
 
     /** What it takes on the heap, headers and alignment counted; adds its groups and edges to {@code counts} [0] and [1]. */
     long heapBytes(long[] counts) {
-        long bytes = 96 + NavSection.arrayBytes(children.length, 4) + NavSection.arrayBytes(up.length, 4)
-                + 7 * NavSection.arrayBytes(count, 4) + NavSection.arrayBytes(count, 1) + out.heapBytes()
-                + in.heapBytes() + 16
+        long bytes = 96
+                + NavSection.arrayBytes(children.length, 4)
+                + NavSection.arrayBytes(up.length, 4)
+                + 7 * NavSection.arrayBytes(count, 4)
+                + NavSection.arrayBytes(count, 1)
+                + out.heapBytes()
+                + in.heapBytes()
+                + 16
                 + NavSection.arrayBytes(27, 4);
         for (int[] map : up) {
             bytes += map == null ? 0 : NavSection.arrayBytes(map.length, 4);

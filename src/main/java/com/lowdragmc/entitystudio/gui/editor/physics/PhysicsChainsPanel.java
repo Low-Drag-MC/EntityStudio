@@ -29,11 +29,10 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.io.File;
 import java.util.List;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Chains</b> (doc 56 §17.14, beyond UE — PhysBones, Magica Cloth): a page beside Tools and Profiles listing the asset's
@@ -77,11 +76,19 @@ public class PhysicsChainsPanel extends UIElement {
      * buttons can be pressed now.
      */
     private String signature() {
-        StringBuilder out = new StringBuilder().append(state.writable).append('|').append(commands.canMakeChain())
-                .append(commands.chainRoots().isEmpty()).append(commands.opposites() != null)
+        StringBuilder out = new StringBuilder()
+                .append(state.writable)
+                .append('|')
+                .append(commands.canMakeChain())
+                .append(commands.chainRoots().isEmpty())
+                .append(commands.opposites() != null)
                 .append(commands.selectedChains());
         for (PhysicsChain chain : state.asset().chains) {
-            out.append('|').append(chain.id).append(chain.roots).append(chain.excluded).append(chain.limitShape)
+            out.append('|')
+                    .append(chain.id)
+                    .append(chain.roots)
+                    .append(chain.excluded)
+                    .append(chain.limitShape)
                     .append(chain.preset);
         }
         return out.toString();
@@ -92,20 +99,21 @@ public class PhysicsChainsPanel extends UIElement {
         inspector.inspect(IConfigurable.create(father -> {
             if (state.writable) {
                 Button make = new Button();
-                make.setText("es.physics.chain.new").setOnClick(e -> NewChainDialog.show(this, commands))
+                make.setText("es.physics.chain.new")
+                        .setOnClick(e -> NewChainDialog.show(this, commands))
                         .setId("es_physics_chain_new");
                 boolean can = commands.canMakeChain();
                 // greyed, it says why
-                make.style(style -> style.tooltips(Component.translatable(can ? "es.physics.chain.new.tips"
-                        : "es.physics.chain.new.no_model")));
+                make.style(style -> style.tooltips(
+                        Component.translatable(can ? "es.physics.chain.new.tips" : "es.physics.chain.new.no_model")));
                 make.layout(l -> l.widthPercent(100));
                 make.setActive(can);
                 father.addConfigurator(new PanelConfigurator(make));
             }
             List<PhysicsChain> chains = state.asset().chains;
             if (chains.isEmpty()) {
-                father.addConfigurator(PhysicsDetailsPanel.note(() -> Component.translatable("es.physics.chain.none_yet"),
-                        PhysicsDetailsPanel.TEXT_DIM));
+                father.addConfigurator(PhysicsDetailsPanel.note(
+                        () -> Component.translatable("es.physics.chain.none_yet"), PhysicsDetailsPanel.TEXT_DIM));
             }
             // one chain open; of several, those of the selection
             var selected = commands.selectedChains();
@@ -135,29 +143,56 @@ public class PhysicsChainsPanel extends UIElement {
 
     private ConfiguratorGroup chainGroup(String id, int index, boolean folded) {
         String suffix = Integer.toString(index);
-        return PhysicsDetailsPanel.group(() -> PhysicsText.counted("es.physics.chain.title", bodies(id), chain(id).name),
-                "es.physics.chain.title", folded, g -> {
+        return PhysicsDetailsPanel.group(
+                () -> PhysicsText.counted("es.physics.chain.title", bodies(id), chain(id).name),
+                "es.physics.chain.title",
+                folded,
+                g -> {
                     g.addConfigurator(nameRow(id, index));
-                    Button mirror = state.writable ? button("es.physics.chain.mirror", "es_physics_chain_mirror_" + index,
-                            () -> commands.mirrorChain(id)) : null;
+                    Button mirror = state.writable
+                            ? button(
+                                    "es.physics.chain.mirror",
+                                    "es_physics_chain_mirror_" + index,
+                                    () -> commands.mirrorChain(id))
+                            : null;
                     if (mirror != null) {
                         mirror.setActive(commands.opposites() != null);
                     }
                     g.addConfigurator(buttons(
-                            button("es.physics.chain.select", "es_physics_chain_select_" + index, () -> commands.selectChain(id)),
+                            button(
+                                    "es.physics.chain.select",
+                                    "es_physics_chain_select_" + index,
+                                    () -> commands.selectChain(id)),
                             mirror,
-                            state.writable ? button("es.physics.chain.delete", "es_physics_chain_delete_" + index,
-                                    () -> commands.deleteChain(id)) : null));
+                            state.writable
+                                    ? button(
+                                            "es.physics.chain.delete",
+                                            "es_physics_chain_delete_" + index,
+                                            () -> commands.deleteChain(id))
+                                    : null));
                     // without a model nothing can be fitted: the lists would stop matching the bodies
                     boolean bonesEditable = commands.canMakeChain();
-                    g.addConfigurator(BoneListRows.group("es.physics.chain.starts", "es.physics.chain.starts.empty",
-                            () -> chain(id).roots, roots -> commands.setChainBones(id, roots, chain(id).excluded),
-                            commands::rig, commands::chainRoots, bonesEditable, "es_physics_chain_roots_" + index));
-                    g.addConfigurator(BoneListRows.group("es.physics.chain.excluded", "es.physics.chain.excluded.empty",
-                            () -> chain(id).excluded, excluded -> commands.setChainBones(id, chain(id).roots, excluded),
-                            commands::rig, commands::chainRoots, bonesEditable, "es_physics_chain_excluded_" + index));
+                    g.addConfigurator(BoneListRows.group(
+                            "es.physics.chain.starts",
+                            "es.physics.chain.starts.empty",
+                            () -> chain(id).roots,
+                            roots -> commands.setChainBones(id, roots, chain(id).excluded),
+                            commands::rig,
+                            commands::chainRoots,
+                            bonesEditable,
+                            "es_physics_chain_roots_" + index));
+                    g.addConfigurator(BoneListRows.group(
+                            "es.physics.chain.excluded",
+                            "es.physics.chain.excluded.empty",
+                            () -> chain(id).excluded,
+                            excluded -> commands.setChainBones(id, chain(id).roots, excluded),
+                            commands::rig,
+                            commands::chainRoots,
+                            bonesEditable,
+                            "es_physics_chain_excluded_" + index));
                     // one line; what a built-in preset is for on hover
-                    Configurator preset = PhysicsDetailsPanel.note(() -> presetNote(chain(id)), PhysicsDetailsPanel.TEXT_DIM);
+                    Configurator preset =
+                            PhysicsDetailsPanel.note(() -> presetNote(chain(id)), PhysicsDetailsPanel.TEXT_DIM);
                     ChainPresets.Preset loaded = builtin(chain(id).preset);
                     if (loaded != null) {
                         preset.setTips(loaded.whyKey());
@@ -165,10 +200,16 @@ public class PhysicsChainsPanel extends UIElement {
                     g.addConfigurator(preset);
                     if (state.writable) {
                         Button[] load = new Button[1];
-                        load[0] = button("es.physics.chain.load_preset", "es_physics_chain_load_" + index,
+                        load[0] = button(
+                                "es.physics.chain.load_preset",
+                                "es_physics_chain_load_" + index,
                                 () -> openPresets(load[0], id));
-                        g.addConfigurator(buttons(load[0], button("es.physics.chain.save_preset", "es_physics_chain_save_" + index,
-                                () -> savePreset(id))));
+                        g.addConfigurator(buttons(
+                                load[0],
+                                button(
+                                        "es.physics.chain.save_preset",
+                                        "es_physics_chain_save_" + index,
+                                        () -> savePreset(id))));
                     }
                     ChainSettingsRows.settings(g, () -> chain(id), commands.chainEdits(id), suffix);
                     g.addConfigurator(groupRow(id, index));
@@ -190,8 +231,11 @@ public class PhysicsChainsPanel extends UIElement {
         if (builtin == null) {
             return Component.translatable("es.physics.chain.from_preset", chain.preset);
         }
-        return Component.translatable(chain.settingsEqual(builtin.settings().get()) ? "es.physics.chain.from_builtin"
-                : "es.physics.chain.from_builtin_changed", Component.translatable(builtin.nameKey()));
+        return Component.translatable(
+                chain.settingsEqual(builtin.settings().get())
+                        ? "es.physics.chain.from_builtin"
+                        : "es.physics.chain.from_builtin_changed",
+                Component.translatable(builtin.nameKey()));
     }
 
     /**
@@ -212,8 +256,12 @@ public class PhysicsChainsPanel extends UIElement {
             }
         }
         ChainPreset[] picked = {null};
-        Dialog dialog = library.createSelectorDialog(anchor.getPositionX(), anchor.getPositionY() + anchor.getSizeHeight(),
-                preset -> picked[0] = preset, () -> picked[0] = null, loadedFrom);
+        Dialog dialog = library.createSelectorDialog(
+                anchor.getPositionX(),
+                anchor.getPositionY() + anchor.getSizeHeight(),
+                preset -> picked[0] = preset,
+                () -> picked[0] = null,
+                loadedFrom);
         dialog.setId("es_physics_chain_preset_picker");
         // ⚠️ its own Confirm only closes it: the picked one is loaded here
         for (UIElement button : dialog.buttonContainer.getChildren()) {
@@ -256,32 +304,44 @@ public class PhysicsChainsPanel extends UIElement {
         }
         String suffix = ChainPresetResource.INSTANCE.getFileExtension();
         FileResourceProvider<ChainPreset> library = ResourceFolders.library(ChainPresetResource.INSTANCE);
-        File first = new File(library != null ? library.resourceLocation : ResourceFolders.root(), chain(id).name.replace(' ', '_'));
+        File first = new File(
+                library != null ? library.resourceLocation : ResourceFolders.root(),
+                chain(id).name.replace(' ', '_'));
         Dialog.showFileDialog(SAVE_TITLE, LDLib2.getAssetsDir(), false, first, Dialog.suffixFilter(suffix), picked -> {
-            if (picked == null || picked.isDirectory()) {
-                return;
-            }
-            File file = picked.getName().endsWith(suffix) ? picked : new File(picked.getParentFile(), picked.getName() + suffix);
-            if (file.exists()) {
-                Dialog.showNotification(SAVE_TITLE, "es.curve.save.taken", null).show(editor);
-                return;
-            }
-            var listed = ResourceFolders.find(ChainPresetResource.INSTANCE, file.getParentFile());
-            if (listed != null) {
-                writePreset(editor, listed, file, id);
-                return;
-            }
-            Dialog.showCheckBox(SAVE_TITLE, "es.physics.chain.save_preset.list_folder", list -> {
-                if (list) {
-                    writePreset(editor, ResourceFolders.at(ChainPresetResource.INSTANCE, file.getParentFile()), file, id);
-                }
-            }).show(editor);
-        }).show(editor);
+                    if (picked == null || picked.isDirectory()) {
+                        return;
+                    }
+                    File file = picked.getName().endsWith(suffix)
+                            ? picked
+                            : new File(picked.getParentFile(), picked.getName() + suffix);
+                    if (file.exists()) {
+                        Dialog.showNotification(SAVE_TITLE, "es.curve.save.taken", null)
+                                .show(editor);
+                        return;
+                    }
+                    var listed = ResourceFolders.find(ChainPresetResource.INSTANCE, file.getParentFile());
+                    if (listed != null) {
+                        writePreset(editor, listed, file, id);
+                        return;
+                    }
+                    Dialog.showCheckBox(SAVE_TITLE, "es.physics.chain.save_preset.list_folder", list -> {
+                                if (list) {
+                                    writePreset(
+                                            editor,
+                                            ResourceFolders.at(ChainPresetResource.INSTANCE, file.getParentFile()),
+                                            file,
+                                            id);
+                                }
+                            })
+                            .show(editor);
+                })
+                .show(editor);
     }
 
     private void writePreset(Editor editor, FileResourceProvider<ChainPreset> provider, File file, String id) {
         if (!provider.addResource(new FilePath(file), new ChainPreset(chain(id)))) {
-            Dialog.showNotification(SAVE_TITLE, "es.physics.chain.save_preset.write_error", null).show(editor);
+            Dialog.showNotification(SAVE_TITLE, "es.physics.chain.save_preset.write_error", null)
+                    .show(editor);
             return;
         }
         ResourcePages.refresh(editor, ChainPresetResource.INSTANCE, provider);
@@ -314,7 +374,8 @@ public class PhysicsChainsPanel extends UIElement {
 
     /** Its collision group, once typed: committed a letter at a time, every prefix typed would be made a group. */
     private Configurator groupRow(String id, int index) {
-        Component name = Component.translatable("es.physics.edit.set", Component.translatable("es.physics.chain.group"));
+        Component name =
+                Component.translatable("es.physics.edit.set", Component.translatable("es.physics.chain.group"));
         TextField field = CommitTextRow.field(() -> chain(id).group, wanted -> {
             if (wanted.isBlank() || wanted.equals(chain(id).group)) {
                 return;

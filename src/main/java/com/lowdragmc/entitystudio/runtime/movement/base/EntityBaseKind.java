@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.BaseRef;
 import com.lowdragmc.entitystudio.core.movement.MovementBase;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -11,8 +12,6 @@ import net.minecraft.world.level.entity.EntityTypeTest;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
-
-import java.util.List;
 
 /**
  * <b>An entity as something to stand on</b>: whatever says {@code canBeCollidedWith} — a boat, a shulker, a minecart.
@@ -27,8 +26,7 @@ public final class EntityBaseKind implements MovementBaseKind {
     public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "entity");
     public static final EntityBaseKind INSTANCE = new EntityBaseKind();
 
-    private EntityBaseKind() {
-    }
+    private EntityBaseKind() {}
 
     @Override
     public ResourceLocation id() {
@@ -135,16 +133,49 @@ public final class EntityBaseKind implements MovementBaseKind {
         public boolean velocityAt(double x, double y, double z, Vector3d out) {
             EntityBaseTracks.Track track = EntityBaseTracks.of(entity.level()).watch(entity);
             if (track.samples >= 2) {
-                return chord(x, y, z, track.x1, track.y1, track.z1, track.yaw1, track.x2, track.y2, track.z2, track.yaw2,
+                return chord(
+                        x,
+                        y,
+                        z,
+                        track.x1,
+                        track.y1,
+                        track.z1,
+                        track.yaw1,
+                        track.x2,
+                        track.y2,
+                        track.z2,
+                        track.yaw2,
                         out);
             }
-            return chord(x, y, z, entity.getX(), entity.getY(), entity.getZ(), entity.getYRot(), entity.xo, entity.yo,
-                    entity.zo, entity.yRotO, out);
+            return chord(
+                    x,
+                    y,
+                    z,
+                    entity.getX(),
+                    entity.getY(),
+                    entity.getZ(),
+                    entity.getYRot(),
+                    entity.xo,
+                    entity.yo,
+                    entity.zo,
+                    entity.yRotO,
+                    out);
         }
 
         /** How far the point at {@code (x, y, z)} on the entity at {@code now} came from where it was at {@code was}. */
-        private boolean chord(double x, double y, double z, double nowX, double nowY, double nowZ, float nowYaw,
-                              double wasX, double wasY, double wasZ, float wasYaw, Vector3d out) {
+        private boolean chord(
+                double x,
+                double y,
+                double z,
+                double nowX,
+                double nowY,
+                double nowZ,
+                float nowYaw,
+                double wasX,
+                double wasY,
+                double wasZ,
+                float wasYaw,
+                Vector3d out) {
             double rx = x - nowX;
             double rz = z - nowZ;
             double turned = StrictMath.toRadians(MovementUtils.wrapDegrees(nowYaw - wasYaw));

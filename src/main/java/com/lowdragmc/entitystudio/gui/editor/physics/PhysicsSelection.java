@@ -7,18 +7,14 @@ package com.lowdragmc.entitystudio.gui.editor.physics;
 public sealed interface PhysicsSelection {
 
     /** A bone, with or without a body — what bodies are added to */
-    record Bone(String bone) implements PhysicsSelection {
-    }
+    record Bone(String bone) implements PhysicsSelection {}
 
     /** The body on a bone */
-    record Body(String bone) implements PhysicsSelection {
-    }
+    record Body(String bone) implements PhysicsSelection {}
 
     /** One shape of the body on a bone, by its place in the body's list */
-    record Shape(String bone, int index) implements PhysicsSelection {
-    }
+    record Shape(String bone, int index) implements PhysicsSelection {}
 
     /** A constraint, by its joint name (UE's {@code JointName}: the child bone's, or {@code UserConstraint_N}) */
-    record Constraint(String name) implements PhysicsSelection {
-    }
+    record Constraint(String name) implements PhysicsSelection {}
 }

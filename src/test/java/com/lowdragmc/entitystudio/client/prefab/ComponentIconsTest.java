@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
@@ -7,9 +10,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
  * <b>What an object shows in the Hierarchy is its first component's icon.</b>
@@ -45,9 +45,11 @@ class ComponentIconsTest {
 
     @Test
     void aKindNobodyGaveAnIconFallsBack() {
-        assertSame(ComponentIcons.DEFAULT, ComponentIcons.of(plain),
-                "no icon must mean the default, not nothing to draw");
-        assertSame(ComponentIcons.DEFAULT, ComponentIcons.of(ESComponents.of("icon_never_registered")),
+        assertSame(
+                ComponentIcons.DEFAULT, ComponentIcons.of(plain), "no icon must mean the default, not nothing to draw");
+        assertSame(
+                ComponentIcons.DEFAULT,
+                ComponentIcons.of(ESComponents.of("icon_never_registered")),
                 "and a type nobody registered at all has no index to look up");
     }
 
@@ -57,18 +59,20 @@ class ComponentIconsTest {
         object.addComponent(new Marker("icon_b"));
         object.addComponent(new Marker("icon_a"));
 
-        assertSame(ComponentIcons.DEFAULT, ComponentIcons.ofFirstComponent(object),
-                "the first one is the plain one");
+        assertSame(ComponentIcons.DEFAULT, ComponentIcons.ofFirstComponent(object), "the first one is the plain one");
 
         object.setComponentIndex(object.components().get(1), 0);
 
-        assertSame(MARKER, ComponentIcons.ofFirstComponent(object),
+        assertSame(
+                MARKER,
+                ComponentIcons.ofFirstComponent(object),
                 "moving one to the top is how an author says what the object is");
     }
 
     @Test
     void anObjectWithNoComponentsHasNoIconOfItsOwn() {
-        assertNull(ComponentIcons.ofFirstComponent(new ESObject("empty")),
+        assertNull(
+                ComponentIcons.ofFirstComponent(new ESObject("empty")),
                 "null, so the caller can pick what a bare object looks like");
     }
 

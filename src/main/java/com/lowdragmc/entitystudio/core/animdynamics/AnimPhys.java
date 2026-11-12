@@ -54,11 +54,11 @@ public final class AnimPhys {
      * defaults ({@code AnimPhysicsSolver.cpp:51-58}).
      */
     private static final float CENTRIFUGAL_ALPHA = 1.0f;
+
     private static final float CORIOLIS_ALPHA = 0.5f;
     private static final float EULER_ALPHA = 1.0f;
 
-    private AnimPhys() {
-    }
+    private AnimPhys() {}
 
     /**
      * One substep.
@@ -74,10 +74,18 @@ public final class AnimPhys {
      * @param angularVel  the simulation space's own angular velocity, for the fictitious forces
      * @param angularAcc  and its angular acceleration
      */
-    public static void physicsUpdate(float deltaTime, AnimPhysBody[] bodies, int bodyCount,
-                                     AnimPhysLimits limits, Vector3f gravity, Vector3f externalAcc,
-                                     Vector3f angularVel, Vector3f angularAcc,
-                                     int preIterations, int postIterations, Scratch scratch) {
+    public static void physicsUpdate(
+            float deltaTime,
+            AnimPhysBody[] bodies,
+            int bodyCount,
+            AnimPhysLimits limits,
+            Vector3f gravity,
+            Vector3f externalAcc,
+            Vector3f angularVel,
+            Vector3f angularAcc,
+            int preIterations,
+            int postIterations,
+            Scratch scratch) {
         for (int i = 0; i < bodyCount; i++) {
             initialiseBodyVelocity(deltaTime, bodies[i], gravity);
         }
@@ -150,9 +158,8 @@ public final class AnimPhys {
      * not keep, and its input is zero for every configuration this version can author. Written down
      * rather than silently dropped.
      */
-    private static void applyFictitiousForces(float deltaTime, AnimPhysBody body,
-                                              Vector3f angularVel, Vector3f angularAcc,
-                                              Scratch scratch) {
+    private static void applyFictitiousForces(
+            float deltaTime, AnimPhysBody body, Vector3f angularVel, Vector3f angularAcc, Scratch scratch) {
         Vector3f velocity = scratch.a.set(body.linearMomentum).mul(body.inverseMass);
         Vector3f wxr = angularVel.cross(body.position, scratch.b);
         Vector3f centrifugal = angularVel.cross(wxr, scratch.c).mul(CENTRIFUGAL_ALPHA);
@@ -194,12 +201,9 @@ public final class AnimPhys {
         // ⚠️ The first stage is the body's own orientation, whose R·I⁻¹·Rᵀ is already sitting in
         // inverseWorldSpaceTensor — so it skips the three matrix products the other three need.
         Quaternionf d1 = spinQuat(body.inverseWorldSpaceTensor, body, start, scratch.d1, scratch);
-        Quaternionf d2 = diffQ(addScaled(scratch.stage, start, d1, deltaTime / 2f), body,
-                scratch.d2, scratch);
-        Quaternionf d3 = diffQ(addScaled(scratch.stage, start, d2, deltaTime / 2f), body,
-                scratch.d3, scratch);
-        Quaternionf d4 = diffQ(addScaled(scratch.stage, start, d3, deltaTime), body,
-                scratch.d4, scratch);
+        Quaternionf d2 = diffQ(addScaled(scratch.stage, start, d1, deltaTime / 2f), body, scratch.d2, scratch);
+        Quaternionf d3 = diffQ(addScaled(scratch.stage, start, d2, deltaTime / 2f), body, scratch.d3, scratch);
+        Quaternionf d4 = diffQ(addScaled(scratch.stage, start, d3, deltaTime), body, scratch.d4, scratch);
 
         float sixth = deltaTime / 6f;
         float third = deltaTime / 3f;
@@ -217,10 +221,9 @@ public final class AnimPhys {
     }
 
     /** {@code dest = base + delta · scale}, componentwise — quaternions as four-vectors, as RK needs. */
-    private static Quaternionf addScaled(Quaternionf dest, Quaternionf base, Quaternionf delta,
-                                         float scale) {
-        return dest.set(base.x + delta.x * scale, base.y + delta.y * scale,
-                base.z + delta.z * scale, base.w + delta.w * scale);
+    private static Quaternionf addScaled(Quaternionf dest, Quaternionf base, Quaternionf delta, float scale) {
+        return dest.set(
+                base.x + delta.x * scale, base.y + delta.y * scale, base.z + delta.z * scale, base.w + delta.w * scale);
     }
 
     /**
@@ -229,8 +232,7 @@ public final class AnimPhys {
      * <p>The tensor is re-expressed in the axes of the <b>given</b> orientation rather than the
      * body's current one, which is what makes the intermediate Runge-Kutta stages mean anything.
      */
-    private static Quaternionf diffQ(Quaternionf orientation, AnimPhysBody body, Quaternionf dest,
-                                     Scratch scratch) {
+    private static Quaternionf diffQ(Quaternionf orientation, AnimPhysBody body, Quaternionf dest, Scratch scratch) {
         Quaternionf unit = scratch.unit.set(orientation);
         float length = unit.lengthSquared();
         if (length > 1.0E-12f && Float.isFinite(length)) {
@@ -239,15 +241,19 @@ public final class AnimPhys {
             unit.identity();
         }
         Matrix3f rotation = scratch.rotation.set(unit);
-        Matrix3f applied = scratch.applied.set(rotation).mul(body.inverseTensorOverMass)
+        Matrix3f applied = scratch.applied
+                .set(rotation)
+                .mul(body.inverseTensorOverMass)
                 .mul(rotation.transpose(scratch.transposed));
         return spinQuat(applied, body, unit, dest, scratch);
     }
 
     /** {@code ½ (T · L) ⊗ q}, given the world-space inverse tensor {@code T} already composed. */
-    private static Quaternionf spinQuat(Matrix3f worldInverseTensor, AnimPhysBody body,
-                                        Quaternionf unit, Quaternionf dest, Scratch scratch) {
-        Vector3f halfSpin = worldInverseTensor.transform(scratch.g.set(body.angularMomentum)).mul(0.5f);
+    private static Quaternionf spinQuat(
+            Matrix3f worldInverseTensor, AnimPhysBody body, Quaternionf unit, Quaternionf dest, Scratch scratch) {
+        Vector3f halfSpin = worldInverseTensor
+                .transform(scratch.g.set(body.angularMomentum))
+                .mul(0.5f);
         // (halfSpin, 0) ⊗ unit
         return dest.set(
                 halfSpin.x * unit.w + halfSpin.y * unit.z - halfSpin.z * unit.y,
@@ -276,6 +282,7 @@ public final class AnimPhys {
         final Quaternionf d4 = new Quaternionf();
         /** ⚠️ Reused across the four RK stages, which is safe only because each is consumed at once. */
         final Quaternionf stage = new Quaternionf();
+
         final Quaternionf unit = new Quaternionf();
         final Matrix3f rotation = new Matrix3f();
         final Matrix3f applied = new Matrix3f();

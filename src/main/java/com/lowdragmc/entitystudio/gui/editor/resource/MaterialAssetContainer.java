@@ -14,11 +14,10 @@ import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.util.Tuple;
-
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.util.Tuple;
 
 /**
  * <b>Materials are created and edited here</b>, the way input assets are: {@code +} in the panel
@@ -34,18 +33,19 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public class MaterialAssetContainer extends ResourceProviderContainer<Material> {
 
-    private static final Map<UUID, Tuple<IResourcePath, InputAssetEditorView<?>>> OPEN_VIEWS =
-            Maps.newHashMap();
+    private static final Map<UUID, Tuple<IResourcePath, InputAssetEditorView<?>>> OPEN_VIEWS = Maps.newHashMap();
 
     public MaterialAssetContainer(IResourceProvider<Material> provider) {
         super(provider);
         setAddDefault(() -> MaterialData.defaultMaterial("material"));
         // drag a material tile onto a renderer's material slot (AssetRefConfigurator) to assign it
         setOnDragProvider(provider::getResource);
-        setUiSupplier(path -> new UIElement().layout(layout -> {
-            layout.widthPercent(100);
-            layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(MaterialResource.previewTexture(provider.getResource(path)))));
+        setUiSupplier(path -> new UIElement()
+                .layout(layout -> {
+                    layout.widthPercent(100);
+                    layout.heightPercent(100);
+                })
+                .style(style -> style.backgroundTexture(MaterialResource.previewTexture(provider.getResource(path)))));
         setCanOpen(path -> true);
         setOnEdit((container, path) -> openForEdit(path));
     }
@@ -76,7 +76,9 @@ public class MaterialAssetContainer extends ResourceProviderContainer<Material> 
         // the path can change under the tab (a rename); the open entry is the live answer, this the last one known
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
         InputAssetEditorView<MaterialDocument> view = new InputAssetEditorView<>(
-                MaterialDocument.of(asset), writable, Icons.MATERIAL,
+                MaterialDocument.of(asset),
+                writable,
+                Icons.MATERIAL,
                 edited -> save(pathOf(uuid, pathCache), edited),
                 () -> copyResource(pathOf(uuid, pathCache)));
         view.setAssetPath(path);

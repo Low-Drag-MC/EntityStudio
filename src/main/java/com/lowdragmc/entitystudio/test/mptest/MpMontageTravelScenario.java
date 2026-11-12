@@ -1,18 +1,17 @@
 package com.lowdragmc.entitystudio.test.mptest;
 
-import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
+import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
-import net.minecraft.util.Mth;
-import net.minecraft.world.entity.player.Player;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
 
 /**
  * <b>Watching somebody else's montage carry them</b> — what a second player actually sees while a
@@ -40,7 +39,10 @@ import java.util.List;
  * the same connection, in the same session, then the second is not being drawn badly — it is going
  * thirty times faster.
  */
-@LDLRegister(name = "es_mp_montage_travel", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_montage_travel",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpMontageTravelScenario implements MPScenario {
 
@@ -82,9 +84,9 @@ public class MpMontageTravelScenario implements MPScenario {
                 .settleMs(500)
                 .screenshot("70_before_the_attack"));
 
-        s.client(EsMpStage.DRIVER, "the driver attacks", b -> b
-                .timeoutMs(25_000)
-                .waitUntil("its Begin Play ran and the montage was asked for",
+        s.client(EsMpStage.DRIVER, "the driver attacks", b -> b.timeoutMs(25_000)
+                .waitUntil(
+                        "its Begin Play ran and the montage was asked for",
                         ctx -> EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "sent") != null));
 
         s.client(EsMpStage.WATCHER, "what the watcher draws while it is carried", b -> {
@@ -109,19 +111,21 @@ public class MpMontageTravelScenario implements MPScenario {
             b.check("the watcher saw it travel", ctx -> {
                 List<Double> drawn = ctx.get(DRAWN);
                 double moved = Math.abs(drawn.getLast() - drawn.getFirst());
-                ctx.log("over " + drawn.size() + " frames the watcher drew it travel " + moved
-                        + " blocks; " + report(drawn));
+                ctx.log("over " + drawn.size() + " frames the watcher drew it travel " + moved + " blocks; "
+                        + report(drawn));
                 return moved > 0.2;
             });
             // ⚠️⚠️ Logged, not asserted — the same call the arc scenario makes and for the same
             // reason: a frame-rate-derived number is not a threshold anything can hold to. What it
             // is for is being read beside the two windows, against the knock-up's figures.
-            b.check("and it is still being drawn", ctx -> !ctx.<List<Double>>get(DRAWN).isEmpty());
+            b.check("and it is still being drawn", ctx -> !ctx.<List<Double>>get(DRAWN)
+                    .isEmpty());
         });
         // ⚠️ Begin Play plays before the owner's requests are flowing, so the server carries this
         // travel itself and the driver claims none: nothing to bear out, and nothing may be refused
-        s.server("the server refused none of the travel the driver asked for", sc ->
-                EsMpStage.checkMontageClaims(sc, 0));
+        s.server(
+                "the server refused none of the travel the driver asked for",
+                sc -> EsMpStage.checkMontageClaims(sc, 0));
         // take the prefab off, so the next scenario's body carries only what it mounts itself
         s.server("tidy up", sc -> EsMpStage.unmount(sc, EsMpFixtures.MOUNT));
     }
@@ -143,7 +147,7 @@ public class MpMontageTravelScenario implements MPScenario {
                 still++;
             }
         }
-        return "biggest single-frame step " + biggest + ", frames with no movement " + still
-                + " of " + (drawn.size() - 1);
+        return "biggest single-frame step " + biggest + ", frames with no movement " + still + " of "
+                + (drawn.size() - 1);
     }
 }

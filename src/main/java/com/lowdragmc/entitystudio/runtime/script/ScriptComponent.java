@@ -1,47 +1,43 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
-import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.rpc.RpcInvocation;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
 import com.lowdragmc.entitystudio.runtime.event.ESEventCall;
-import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
-import net.minecraft.world.entity.Entity;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.Tag;
-
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>A script on a prefab — Unreal's Actor Blueprint, as a component.</b> Runs on both sides.
@@ -116,7 +112,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     /** Rebuilt when the reference changes or the asset is saved over. */
     @Nullable
     private EsScriptRunner runner;
+
     private String resolvedScript = "";
+
     @Nullable
     private CompoundTag resolvedTag;
     /** Bumped every time the runner is resolved anew or dropped; {@link #detailsEpoch} reports it. */
@@ -219,15 +217,18 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         }
         VariableDeclarationModelBase declaration = exposedVariable(active, name);
         if (declaration == null) {
-            ESRpc.warnOnce("script-variable:" + script.ref() + ":" + name,
-                    "script {} declares no exposed variable '{}' — the value was not set", script.ref(), name);
+            ESRpc.warnOnce(
+                    "script-variable:" + script.ref() + ":" + name,
+                    "script {} declares no exposed variable '{}' — the value was not set",
+                    script.ref(),
+                    name);
             return;
         }
         ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
         Object stored = kind.stored(value, root(), declaration);
         if (stored == null) {
             variableOverrides.remove(name);
-            active.clearVariable(name);   // absent, so the graph reads the declaration's default
+            active.clearVariable(name); // absent, so the graph reads the declaration's default
             return;
         }
         variableOverrides.put(name, ScriptVariableKinds.wrap(kind, stored, declaration));
@@ -255,7 +256,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     private Object shownOverride(String name) {
         CompoundTag saved = variableOverrides.get(name);
         EsScriptRunner active = runner;
-        return saved == null ? null : ScriptVariableKinds.unwrap(saved, active == null ? null : exposedVariable(active, name));
+        return saved == null
+                ? null
+                : ScriptVariableKinds.unwrap(saved, active == null ? null : exposedVariable(active, name));
     }
 
     /** The names this instance has values of its own for. */
@@ -279,8 +282,11 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         EsScriptRunner active = runner();
         VariableDeclarationModelBase declaration = active == null ? null : exposedVariable(active, name);
         if (declaration == null) {
-            ESRpc.warnOnce("script-variable-read:" + script.ref() + ":" + name,
-                    "script {} exposes no variable '{}' — it reads as nothing", script.ref(), name);
+            ESRpc.warnOnce(
+                    "script-variable-read:" + script.ref() + ":" + name,
+                    "script {} exposes no variable '{}' — it reads as nothing",
+                    script.ref(),
+                    name);
             return null;
         }
         return active.hasVariable(name) ? active.variable(name) : declaredDefault(declaration);
@@ -297,8 +303,11 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         EsScriptRunner active = runner();
         VariableDeclarationModelBase declaration = active == null ? null : exposedVariable(active, name);
         if (declaration == null) {
-            ESRpc.warnOnce("script-variable-write:" + script.ref() + ":" + name,
-                    "script {} exposes no variable '{}' — the write was dropped", script.ref(), name);
+            ESRpc.warnOnce(
+                    "script-variable-write:" + script.ref() + ":" + name,
+                    "script {} exposes no variable '{}' — the write was dropped",
+                    script.ref(),
+                    name);
             return false;
         }
         ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
@@ -326,7 +335,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         for (VariableDeclarationModelBase declaration : exposed) {
             runner.clearVariable(declaration.getName());
         }
-        for (Iterator<Map.Entry<String, CompoundTag>> it = variableOverrides.entrySet().iterator(); it.hasNext(); ) {
+        for (Iterator<Map.Entry<String, CompoundTag>> it =
+                        variableOverrides.entrySet().iterator();
+                it.hasNext(); ) {
             Map.Entry<String, CompoundTag> entry = it.next();
             String name = entry.getKey();
             VariableDeclarationModelBase declaration = null;
@@ -336,18 +347,23 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
                 }
             }
             if (declaration == null) {
-                ESRpc.warnOnce("script-override-stale:" + script.ref() + ":" + name,
+                ESRpc.warnOnce(
+                        "script-override-stale:" + script.ref() + ":" + name,
                         "script {}: the saved value of '{}' was dropped — the script no longer exposes it",
-                        script.ref(), name);
+                        script.ref(),
+                        name);
                 it.remove();
                 continue;
             }
             ScriptVariableKinds.Kind kind = ScriptVariableKinds.kindOf(entry.getValue());
             Object stored = ScriptVariableKinds.unwrap(entry.getValue(), declaration);
             if (kind == null || stored == null) {
-                ESRpc.warnOnce("script-override-unread:" + script.ref() + ":" + name,
+                ESRpc.warnOnce(
+                        "script-override-unread:" + script.ref() + ":" + name,
                         "script {}: the saved value of '{}' was kept but not applied — saved as {}, declared {}",
-                        script.ref(), name, kind == null ? "a kind this build does not know" : kind.id(),
+                        script.ref(),
+                        name,
+                        kind == null ? "a kind this build does not know" : kind.id(),
                         declaration.getDataType());
                 continue;
             }
@@ -391,7 +407,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         List<VariableDeclarationModelBase> exposed = new ArrayList<>();
         // ⚠️ The model's list is sparse — a deleted variable leaves a null so the indices the nodes
         // hold stay put. Without the guard, deleting one crashed this on the next Inspector rebuild.
-        for (VariableDeclarationModelBase declaration : runner.graph().graphModel.getGraphVariableModels()) {
+        for (VariableDeclarationModelBase declaration :
+                runner.graph().graphModel.getGraphVariableModels()) {
             if (declaration != null && declaration.getScope() == VariableScope.EXPOSED) {
                 exposed.add(declaration);
             }
@@ -433,9 +450,14 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         for (VariableDeclarationModelBase declaration : exposedVariables(active)) {
             String name = declaration.getName();
             ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
-            Configurator row = ScriptVariableKinds.row(kind, name,
-                    () -> shownOverride(name), value -> setVariable(name, value), this::root,
-                    declaredDefault(declaration), declaration);
+            Configurator row = ScriptVariableKinds.row(
+                    kind,
+                    name,
+                    () -> shownOverride(name),
+                    value -> setVariable(name, value),
+                    this::root,
+                    declaredDefault(declaration),
+                    declaration);
             if (row != null) {
                 father.addConfigurators(row);
             }
@@ -612,9 +634,12 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
                 task.tickTask(deltaSeconds);
             } catch (Exception | LinkageError e) {
                 StackTraceElement[] at = e.getStackTrace();
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("script-task-tick-threw-" + side() + "-"
-                                + resolvedScript + "#" + e.getClass().getName() + "@" + (at.length == 0 ? "?" : at[0]), e,
-                        "a task of the script '{}' threw as it ticked; it has ended", resolvedScript);
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                        "script-task-tick-threw-" + side() + "-" + resolvedScript + "#"
+                                + e.getClass().getName() + "@" + (at.length == 0 ? "?" : at[0]),
+                        e,
+                        "a task of the script '{}' threw as it ticked; it has ended",
+                        resolvedScript);
                 endTask(task);
             }
         }
@@ -738,9 +763,12 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         } catch (Exception | LinkageError e) {
             StackTraceElement[] at = e.getStackTrace();
             String going = resolvedScript;
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("script-let-go-threw-" + side() + "-" + going + "#"
-                            + e.getClass().getName() + "@" + (at.length == 0 ? "?" : at[0].toString()), e,
-                    "something the script '{}' was letting go of threw; the rest is let go all the same", going);
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "script-let-go-threw-" + side() + "-" + going + "#"
+                            + e.getClass().getName() + "@" + (at.length == 0 ? "?" : at[0].toString()),
+                    e,
+                    "something the script '{}' was letting go of threw; the rest is let go all the same",
+                    going);
         }
     }
 
@@ -781,7 +809,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         if (active != null && isActive() && runsHere() && node.getGraphModel() == active.graph().graphModel) {
             active.execute(context(ScriptContext.timeOf(extra), extra), List.of(node));
         } else if (extra instanceof LatentInfo.Resume finished) {
-            finished.completes();   // the node will not go on, so its finished wait is let go here
+            finished.completes(); // the node will not go on, so its finished wait is let go here
         }
     }
 
@@ -828,7 +856,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         }
         EsScriptRunner active = runner;
         if (active != null && isActive() && runsHere()) {
-            active.executeNow(context(0f, new EsLatentNodes.CustomScriptEventCall(name, args == null ? Map.of() : args)),
+            active.executeNow(
+                    context(0f, new EsLatentNodes.CustomScriptEventCall(name, args == null ? Map.of() : args)),
                     entries);
         }
         return true;
@@ -852,7 +881,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
      *
      * @return whether any of them declares it
      */
-    public static boolean callCustomScriptEvent(@Nullable ESTarget target, String name, @Nullable Map<String, Object> args) {
+    public static boolean callCustomScriptEvent(
+            @Nullable ESTarget target, String name, @Nullable Map<String, Object> args) {
         if (target instanceof ScriptComponent one) {
             return one.callCustomScriptEvent(name, args);
         }
@@ -892,7 +922,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
             return List.of();
         }
         return entries.get(0) instanceof ICustomNodeModel custom
-                && custom.getNode() instanceof EsLatentNodes.CustomScriptEventEntry event ? event.params() : List.of();
+                        && custom.getNode() instanceof EsLatentNodes.CustomScriptEventEntry event
+                ? event.params()
+                : List.of();
     }
 
     @Override
@@ -919,7 +951,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         }
         EsScriptRunner active = runner();
         if (active == null) {
-            return;   // no script, or none this side can read yet: begin when it arrives
+            return; // no script, or none this side can read yet: begin when it arrives
         }
         begun = true;
         if (!beginPlay.isEmpty()) {
@@ -964,9 +996,14 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         if (definition == null || definition.kind() != kind) {
             // said once per script and name: a Call Server RPC wired to a Multicast entry runs
             // on the wrong side silently otherwise, which is the failure the kind exists to prevent
-            ESRpc.warnOnce("rpc-call-kind:" + script.ref() + ":" + name, definition == null
-                    ? "script {} calls rpc '{}' which it does not declare"
-                    : "script {} calls rpc '{}' as {} but it is declared {}", script.ref(), name, kind,
+            ESRpc.warnOnce(
+                    "rpc-call-kind:" + script.ref() + ":" + name,
+                    definition == null
+                            ? "script {} calls rpc '{}' which it does not declare"
+                            : "script {} calls rpc '{}' as {} but it is declared {}",
+                    script.ref(),
+                    name,
+                    kind,
                     definition == null ? null : definition.kind());
             return false;
         }
@@ -981,17 +1018,18 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     private void runRpc(NodeModel entry, RpcKind kind, Object[] args, RpcInvocation invocation) {
         EsScriptRunner active = runner;
         if (active == null || !isActive()) {
-            return;   // a switched-off script's entries are as silent as the rest of it
+            return; // a switched-off script's entries are as silent as the rest of it
         }
         Entity sender = invocation.sender() instanceof Entity e ? e : null;
-        active.executeNow(context(0f, new RpcContext(kind, args == null ? new Object[0] : args, sender,
-                invocation.local())), List.of(entry));
+        active.executeNow(
+                context(0f, new RpcContext(kind, args == null ? new Object[0] : args, sender, invocation.local())),
+                List.of(entry));
     }
 
     private ESRpcSchema<ESComponent> buildRpcSchema(EsScriptGraph graph) {
         List<NodeModel> entries = new ArrayList<>();
-        for (Class<?> type : List.of(EsScriptNodes.ServerRpc.class, EsScriptNodes.ClientRpc.class,
-                EsScriptNodes.MulticastRpc.class)) {
+        for (Class<?> type : List.of(
+                EsScriptNodes.ServerRpc.class, EsScriptNodes.ClientRpc.class, EsScriptNodes.MulticastRpc.class)) {
             entries.addAll(graph.entriesOf(type));
         }
         // by name, so the index is the same on both ends whatever order the author placed them in
@@ -1002,16 +1040,19 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
             String name = nameOf(node);
             RpcKind kind = kindOf(node);
             if (name.isEmpty() || kind == null) {
-                continue;   // an entry without a name cannot be called; not an error, just unfinished
+                continue; // an entry without a name cannot be called; not an error, just unfinished
             }
             if (name.equals(last)) {
-                ESRpc.warnOnce("rpc-dup:" + script.ref() + ":" + name,
-                        "script {} declares rpc '{}' twice; only the first is reachable", script.ref(), name);
+                ESRpc.warnOnce(
+                        "rpc-dup:" + script.ref() + ":" + name,
+                        "script {} declares rpc '{}' twice; only the first is reachable",
+                        script.ref(),
+                        name);
                 continue;
             }
             last = name;
-            ESRpcSchema.RpcHandler<ESComponent> handler = (component, args, invocation) ->
-                    ((ScriptComponent) component).runRpc(node, kind, args, invocation);
+            ESRpcSchema.RpcHandler<ESComponent> handler =
+                    (component, args, invocation) -> ((ScriptComponent) component).runRpc(node, kind, args, invocation);
             // What the entry declares, and nothing at all for one that declares none. Both ends read
             // the declaration out of the same asset, so the digest agrees without anything about it
             // travelling.
@@ -1027,13 +1068,15 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
 
     private static String nameOf(NodeModel node) {
         return node instanceof ICustomNodeModel custom && custom.getNode() instanceof EsScriptNodes.RpcEntry entry
-                ? entry.rpcName() : "";
+                ? entry.rpcName()
+                : "";
     }
 
     @Nullable
     private static RpcKind kindOf(NodeModel node) {
         return node instanceof ICustomNodeModel custom && custom.getNode() instanceof EsScriptNodes.RpcEntry entry
-                ? entry.rpcKind() : null;
+                ? entry.rpcKind()
+                : null;
     }
 
     // ---- what the debugger reads (doc 51): ScriptReading on the server, ScriptDebugger on a client ----
@@ -1086,7 +1129,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
             return null;
         }
         if (owner == null || owner.tree() == null) {
-            return runner;   // not on a tree yet: whatever was last resolved, or nothing
+            return runner; // not on a tree yet: whatever was last resolved, or nothing
         }
         CompoundTag tag = assets().get(ESAssetKinds.SCRIPT, ref);
         // Identity, not equality: the library hands out a new tag when an asset is saved over, which
@@ -1101,8 +1144,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
             index(runner);
             if (runner != null) {
                 // the chains a Delay, a task or a bound event will resume read their entry's outputs
-                runner.retainExecOutputsWhile(() -> !latentActions.isEmpty() || !tasks.isEmpty()
-                        || !boundEvents.isEmpty());
+                runner.retainExecOutputsWhile(
+                        () -> !latentActions.isEmpty() || !tasks.isEmpty() || !boundEvents.isEmpty());
                 boundEvents.open();
                 applyOverrides(runner);
                 if (!pendingVariables.isEmpty()) {

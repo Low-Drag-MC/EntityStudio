@@ -3,12 +3,11 @@ package com.lowdragmc.entitystudio.runtime.input;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.ESRegistries;
 import com.lowdragmc.lowdraglib2.utils.PersistedParser;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 /**
  * The two input assets on disk.
@@ -44,8 +43,7 @@ public final class InputCodecs {
     private static final String KEY = "key";
     private static final String ACTION = "action";
 
-    private InputCodecs() {
-    }
+    private InputCodecs() {}
 
     // ---- action ----
 
@@ -60,10 +58,9 @@ public final class InputCodecs {
 
     public static InputActionDef readAction(CompoundTag tag) {
         InputActionDef action = new InputActionDef()
-                .valueType(enumOf(InputValueType.class, tag.getString(VALUE_TYPE),
-                        InputValueType.BOOL))
-                .accumulation(enumOf(ActionAccumulation.class, tag.getString(ACCUMULATION),
-                        ActionAccumulation.HIGHEST_ABSOLUTE));
+                .valueType(enumOf(InputValueType.class, tag.getString(VALUE_TYPE), InputValueType.BOOL))
+                .accumulation(enumOf(
+                        ActionAccumulation.class, tag.getString(ACCUMULATION), ActionAccumulation.HIGHEST_ABSOLUTE));
         readTriggers(tag.getList(TRIGGERS, Tag.TAG_COMPOUND), action.triggers());
         readModifiers(tag.getList(MODIFIERS, Tag.TAG_COMPOUND), action.modifiers());
         return action;
@@ -101,16 +98,15 @@ public final class InputCodecs {
     }
 
     public static InputContextDef readContext(CompoundTag tag) {
-        InputContextDef context = new InputContextDef().priority(tag.getInt(PRIORITY))
-                .perspective(enumOf(PerspectiveFilter.class, tag.getString(PERSPECTIVE),
-                        PerspectiveFilter.ANY));
+        InputContextDef context = new InputContextDef()
+                .priority(tag.getInt(PRIORITY))
+                .perspective(enumOf(PerspectiveFilter.class, tag.getString(PERSPECTIVE), PerspectiveFilter.ANY));
         ListTag suppress = tag.getList(SUPPRESS, Tag.TAG_STRING);
         for (int i = 0; i < suppress.size(); i++) {
             // ⚠️ null rather than a fallback: there is no sensible default interaction to suppress,
             // and guessing one would turn a name this build does not know into vanilla behaviour
             // disappearing somewhere the author never asked for it
-            VanillaInteraction interaction =
-                    enumOf(VanillaInteraction.class, suppress.getString(i), null);
+            VanillaInteraction interaction = enumOf(VanillaInteraction.class, suppress.getString(i), null);
             if (interaction != null) {
                 context.suppress.add(interaction);
             }
@@ -145,8 +141,10 @@ public final class InputCodecs {
             String id = tag.getString(ID);
             InputTrigger trigger = InputTriggers.create(id);
             if (trigger == null) {
-                EntityStudio.LOGGER.warn("[es] input asset names a trigger nothing registered: {}"
-                        + " — the action it qualifies will fire on different terms", id);
+                EntityStudio.LOGGER.warn(
+                        "[es] input asset names a trigger nothing registered: {}"
+                                + " — the action it qualifies will fire on different terms",
+                        id);
                 continue;
             }
             PersistedParser.deserializeNBT(tag, trigger, ESRegistries.lookup());
@@ -170,8 +168,10 @@ public final class InputCodecs {
             String id = tag.getString(ID);
             InputModifier modifier = InputModifiers.create(id);
             if (modifier == null) {
-                EntityStudio.LOGGER.warn("[es] input asset names a modifier nothing registered: {}"
-                        + " — the value reaching the action will be the unshaped one", id);
+                EntityStudio.LOGGER.warn(
+                        "[es] input asset names a modifier nothing registered: {}"
+                                + " — the value reaching the action will be the unshaped one",
+                        id);
                 continue;
             }
             PersistedParser.deserializeNBT(tag, modifier, ESRegistries.lookup());
@@ -192,8 +192,10 @@ public final class InputCodecs {
         try {
             return Enum.valueOf(type, name);
         } catch (IllegalArgumentException e) {
-            EntityStudio.LOGGER.warn("[es] input asset names an unknown {}: {} — {}",
-                    type.getSimpleName(), name,
+            EntityStudio.LOGGER.warn(
+                    "[es] input asset names an unknown {}: {} — {}",
+                    type.getSimpleName(),
+                    name,
                     fallback == null ? "it is dropped" : "using " + fallback);
             return fallback;
         }

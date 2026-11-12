@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.navigation.NavPathfindingMode;
 import com.lowdragmc.entitystudio.core.navigation.NavQueryFilter;
 import com.lowdragmc.entitystudio.runtime.navigation.NavInvoker;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
+import java.util.Locale;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
@@ -24,8 +25,6 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-import java.util.Locale;
-
 /**
  * <b>The region graph in a real level</b> (doc 50 §5.12): a goal walled in, on a pillar, or on an island a body cannot
  * swim to is answered at once — {@code TestPath} and a find that takes no partial path expand no node — while a find
@@ -38,8 +37,7 @@ public final class NavigationRegionGameTest {
     private static final String BATCH = "navigation_regions";
     private static final NavAgent NON_SWIMMER = NavAgent.HUMANOID.without(NavCapabilities.SWIM);
 
-    private NavigationRegionGameTest() {
-    }
+    private NavigationRegionGameTest() {}
 
     private static Vec3 at(GameTestHelper helper, double x, double y, double z) {
         BlockPos origin = helper.absolutePos(BlockPos.ZERO);
@@ -86,26 +84,31 @@ public final class NavigationRegionGameTest {
      * What a goal out of reach is answered with, and how much was spent on it: no node, from the region graph; the
      * same answer the long way with the graph turned off.
      */
-    private static void assertAnsweredAtOnce(GameTestHelper helper, NavigationSystem system, NavPathQuery query,
-                                             String what) {
+    private static void assertAnsweredAtOnce(
+            GameTestHelper helper, NavigationSystem system, NavPathQuery query, String what) {
         NavPathQuery whole = query.withAllowPartialPaths(false);
         NavPathfinder.TestResult tested = system.testPath(whole, NavPathfindingMode.REGULAR);
-        helper.assertTrue(!tested.exists() && tested.visited() == 0, what + ": out of reach with no node expanded — "
-                + tested);
+        helper.assertTrue(
+                !tested.exists() && tested.visited() == 0, what + ": out of reach with no node expanded — " + tested);
         NavPathfinder.Result found = system.findPathSync(whole);
-        helper.assertTrue(found.status() == NavPathfinder.Status.FAIL && found.path() == null,
+        helper.assertTrue(
+                found.status() == NavPathfinder.Status.FAIL && found.path() == null,
                 what + ": a find that takes no partial path fails at once — " + found.status());
         NavPathfinder.Result partial = system.findPathSync(query);
-        helper.assertTrue(partial.status() == NavPathfinder.Status.PARTIAL && partial.path() != null
-                && partial.path().size() > 1, what + ": one that takes a partial path still gets the closest place — "
-                + partial.status());
-        helper.assertTrue(!system.testPathSync(query, NavPathfindingMode.HIERARCHICAL),
+        helper.assertTrue(
+                partial.status() == NavPathfinder.Status.PARTIAL
+                        && partial.path() != null
+                        && partial.path().size() > 1,
+                what + ": one that takes a partial path still gets the closest place — " + partial.status());
+        helper.assertTrue(
+                !system.testPathSync(query, NavPathfindingMode.HIERARCHICAL),
                 what + ": the hierarchical test says no as well");
         regionGraph().set(false);
         try {
             NavPathfinder.TestResult alone = system.testPath(whole, NavPathfindingMode.REGULAR);
-            helper.assertTrue(!alone.exists() && alone.visited() > 0, what + ": the same answer cell by cell, the long"
-                    + " way — " + alone);
+            helper.assertTrue(
+                    !alone.exists() && alone.visited() > 0,
+                    what + ": the same answer cell by cell, the long" + " way — " + alone);
         } finally {
             regionGraph().set(true);
         }
@@ -131,16 +134,24 @@ public final class NavigationRegionGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "still building"))
                 .thenExecute(() -> {
-                    assertAnsweredAtOnce(helper, system, query(NavAgent.HUMANOID, outside, at(helper, 24.5, 2, 21.5)),
+                    assertAnsweredAtOnce(
+                            helper,
+                            system,
+                            query(NavAgent.HUMANOID, outside, at(helper, 24.5, 2, 21.5)),
                             "into the room");
-                    assertAnsweredAtOnce(helper, system, query(NavAgent.HUMANOID, outside, at(helper, 4.5, 7, 20.5)),
+                    assertAnsweredAtOnce(
+                            helper,
+                            system,
+                            query(NavAgent.HUMANOID, outside, at(helper, 4.5, 7, 20.5)),
                             "onto the pillar");
                     NavPathQuery across = query(NavAgent.HUMANOID, outside, at(helper, 12.5, 2, 26.5))
                             .withAllowPartialPaths(false);
-                    helper.assertTrue(system.findPathSync(across).status() == NavPathfinder.Status.SUCCESS,
+                    helper.assertTrue(
+                            system.findPathSync(across).status() == NavPathfinder.Status.SUCCESS,
                             "across open ground: found");
                     NavPathfinder.TestResult hierarchical = system.testPath(across, NavPathfindingMode.HIERARCHICAL);
-                    helper.assertTrue(hierarchical.exists() && hierarchical.visited() < 32,
+                    helper.assertTrue(
+                            hierarchical.exists() && hierarchical.visited() < 32,
                             "and the hierarchical test finds a way through a few regions — " + hierarchical);
                     system.removeInvoker(invoker);
                 })
@@ -168,8 +179,11 @@ public final class NavigationRegionGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "still building"))
                 .thenExecute(() -> {
-                    helper.assertTrue(system.findPathSync(query(NavAgent.HUMANOID, shore, island)
-                            .withAllowPartialPaths(false)).status() == NavPathfinder.Status.SUCCESS,
+                    helper.assertTrue(
+                            system.findPathSync(query(NavAgent.HUMANOID, shore, island)
+                                                    .withAllowPartialPaths(false))
+                                            .status()
+                                    == NavPathfinder.Status.SUCCESS,
                             "a swimmer swims the moat and climbs out onto the island");
                     assertAnsweredAtOnce(helper, system, query(NON_SWIMMER, shore, island), "a body that cannot swim");
                     system.removeInvoker(invoker);
@@ -203,7 +217,8 @@ public final class NavigationRegionGameTest {
                 .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "building the wall's section again"))
                 .thenExecute(() -> {
                     helper.assertTrue(system.testPathSync(in), "in through the gap");
-                    helper.assertTrue(system.testPathSync(in, NavPathfindingMode.HIERARCHICAL),
+                    helper.assertTrue(
+                            system.testPathSync(in, NavPathfindingMode.HIERARCHICAL),
                             "and the hierarchical test sees it too");
                     helper.setBlock(gap, Blocks.STONE);
                     helper.setBlock(gap.above(), Blocks.STONE);
@@ -220,8 +235,11 @@ public final class NavigationRegionGameTest {
     private static final int BASE = NavigationMazeGameTest.BASE;
 
     private static void place(GameTestHelper helper, int x, int y, int z, BlockState state) {
-        helper.getLevel().setBlock(helper.absolutePos(new BlockPos(x, y, z)), state,
-                Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        helper.getLevel()
+                .setBlock(
+                        helper.absolutePos(new BlockPos(x, y, z)),
+                        state,
+                        Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
     }
 
     /**
@@ -245,15 +263,20 @@ public final class NavigationRegionGameTest {
         BlockState air = Blocks.AIR.defaultBlockState();
         Vec3 shore = at(helper, 20.5, BASE + 1, 63.5);
         Vec3 island = at(helper, 61.5, BASE + 1, 62.5);
-        // ⚠️ cell by cell, round the shore to the water's edge and over the island's patches takes more than the default
+        // ⚠️ cell by cell, round the shore to the water's edge and over the island's patches takes more than the
+        // default
         // 4096 nodes, with the region graph or without: given them, the levels must let the search look
-        NavQueryFilter more = NavQueryFilter.defaults().toBuilder().maxSearchNodes(1 << 16).build();
+        NavQueryFilter more =
+                NavQueryFilter.defaults().toBuilder().maxSearchNodes(1 << 16).build();
         int[] asked = {0, 0};
         helper.startSequence()
                 .thenExecute(() -> {
                     for (int x = 0; x < 127; x++) {
                         for (int z = 0; z < 127; z++) {
-                            boolean lake = x >= 36 && x <= 90 && z >= 36 && z <= 90
+                            boolean lake = x >= 36
+                                    && x <= 90
+                                    && z >= 36
+                                    && z <= 90
                                     && !(x >= 44 && x <= 82 && z >= 44 && z <= 82);
                             for (int y = 1; y <= BASE; y++) {
                                 place(helper, x, y, z, lake && y >= BASE - 2 ? water : stone);
@@ -270,14 +293,15 @@ public final class NavigationRegionGameTest {
                     // the coarser levels are made where searches ask for them (doc 50 §5.16): the first question asks,
                     // and is answered without them
                     NavPathQuery across = query(NON_SWIMMER, shore, island).withAllowPartialPaths(false);
-                    NavPathfinder.TestResult first = system.testPath(across.withFilter(more), NavPathfindingMode.REGULAR);
+                    NavPathfinder.TestResult first =
+                            system.testPath(across.withFilter(more), NavPathfindingMode.REGULAR);
                     helper.assertTrue(!first.exists(), "asked first: " + first);
                 })
                 // asked again as each lot it asked for is made, until a coarse level answers
                 .thenWaitUntil(() -> {
                     helper.assertTrue(system.isHierarchySettled(), "making what it asked for");
-                    NavPathfinder.TestResult again = system.testPath(query(NON_SWIMMER, shore, island)
-                            .withAllowPartialPaths(false), NavPathfindingMode.REGULAR);
+                    NavPathfinder.TestResult again = system.testPath(
+                            query(NON_SWIMMER, shore, island).withAllowPartialPaths(false), NavPathfindingMode.REGULAR);
                     asked[0]++;
                     helper.assertTrue(again.visited() == 0, "asked " + asked[0] + " times: " + again);
                 })
@@ -285,21 +309,28 @@ public final class NavigationRegionGameTest {
                 // its cells are made, until a coarse level answers
                 .thenWaitUntil(() -> {
                     helper.assertTrue(system.isHierarchySettled(), "making what it asked for");
-                    NavPathfinder.TestResult hierarchical = system.testPath(query(NON_SWIMMER, shore, island)
-                            .withAllowPartialPaths(false), NavPathfindingMode.HIERARCHICAL);
+                    NavPathfinder.TestResult hierarchical = system.testPath(
+                            query(NON_SWIMMER, shore, island).withAllowPartialPaths(false),
+                            NavPathfindingMode.HIERARCHICAL);
                     asked[1]++;
-                    helper.assertTrue(!hierarchical.exists() && hierarchical.visited() <= 32, "the hierarchical test,"
-                            + " asked " + asked[1] + " times: " + hierarchical);
+                    helper.assertTrue(
+                            !hierarchical.exists() && hierarchical.visited() <= 32,
+                            "the hierarchical test," + " asked " + asked[1] + " times: " + hierarchical);
                 })
                 .thenExecute(() -> {
-                    EntityStudio.LOGGER.info("[es] nav regions: the island shown out of reach by a coarse level after {}"
-                            + " questions, and to the hierarchical test after {}", asked[0] + 1, asked[1]);
+                    EntityStudio.LOGGER.info(
+                            "[es] nav regions: the island shown out of reach by a coarse level after {}"
+                                    + " questions, and to the hierarchical test after {}",
+                            asked[0] + 1,
+                            asked[1]);
                     // a go a level a question, about: not a cell a question (measured 3 and 1)
-                    helper.assertTrue(asked[0] <= 6 && asked[1] <= 6, "within a few questions: " + (asked[0] + 1)
-                            + ", " + asked[1]);
+                    helper.assertTrue(
+                            asked[0] <= 6 && asked[1] <= 6,
+                            "within a few questions: " + (asked[0] + 1) + ", " + asked[1]);
                     NavPathQuery across = query(NON_SWIMMER, shore, island).withAllowPartialPaths(false);
                     NavPathfinder.TestResult tested = system.testPath(across, NavPathfindingMode.REGULAR);
-                    helper.assertTrue(!tested.exists() && tested.visited() == 0,
+                    helper.assertTrue(
+                            !tested.exists() && tested.visited() == 0,
                             "a body that cannot swim: out of reach, shown by a coarser level at once — " + tested);
                     // what that saves: the same question, with the region graph and without (reported, not asserted)
                     long[] nanos = new long[2];
@@ -318,8 +349,11 @@ public final class NavigationRegionGameTest {
                             regionGraph().set(true);
                         }
                     }
-                    EntityStudio.LOGGER.info("[es] nav regions: an island of patched ground, a body that cannot swim — {} µs"
-                            + " with the region graph, {} µs cell by cell", nanos[0] / 1000, nanos[1] / 1000);
+                    EntityStudio.LOGGER.info(
+                            "[es] nav regions: an island of patched ground, a body that cannot swim — {} µs"
+                                    + " with the region graph, {} µs cell by cell",
+                            nanos[0] / 1000,
+                            nanos[1] / 1000);
                     // taking a partial path, as a move does: the shore nearest the island, gone for once the island is
                     // shown sealed off — no farther than the search alone gets (doc 50 §5.12 G4c)
                     NavPathQuery partial = query(NON_SWIMMER, shore, island);
@@ -335,23 +369,37 @@ public final class NavigationRegionGameTest {
                     } finally {
                         regionGraph().set(true);
                     }
-                    helper.assertTrue(near.status() == NavPathfinder.Status.PARTIAL && near.path() != null
-                            && alone.path() != null, "a partial path, either way: " + near.status() + ", " + alone.status());
+                    helper.assertTrue(
+                            near.status() == NavPathfinder.Status.PARTIAL
+                                    && near.path() != null
+                                    && alone.path() != null,
+                            "a partial path, either way: " + near.status() + ", " + alone.status());
                     double nearEnd = endDistance(near.path(), island);
                     double aloneEnd = endDistance(alone.path(), island);
-                    helper.assertTrue(nearEnd <= aloneEnd + 1e-6, "on the shore no farther from the island: " + nearEnd
-                            + " against " + aloneEnd);
+                    helper.assertTrue(
+                            nearEnd <= aloneEnd + 1e-6,
+                            "on the shore no farther from the island: " + nearEnd + " against " + aloneEnd);
                     // ⚠️ a path's own count is its last search's: one gone for the nearest place had 512 more before it
-                    helper.assertTrue(near.path().explored() + 512 < alone.path().explored(), "with fewer nodes: "
-                            + near.path().explored() + " (and up to 512 before it) against " + alone.path().explored());
-                    EntityStudio.LOGGER.info("[es] nav regions: a partial path to the island — {} µs with the region graph,"
-                            + " {} µs cell by cell, ending {} and {} blocks off", nearNanos / 1000, began / 1000,
-                            String.format(Locale.ROOT, "%.2f", nearEnd), String.format(Locale.ROOT, "%.2f", aloneEnd));
+                    helper.assertTrue(
+                            near.path().explored() + 512 < alone.path().explored(),
+                            "with fewer nodes: " + near.path().explored() + " (and up to 512 before it) against "
+                                    + alone.path().explored());
+                    EntityStudio.LOGGER.info(
+                            "[es] nav regions: a partial path to the island — {} µs with the region graph,"
+                                    + " {} µs cell by cell, ending {} and {} blocks off",
+                            nearNanos / 1000,
+                            began / 1000,
+                            String.format(Locale.ROOT, "%.2f", nearEnd),
+                            String.format(Locale.ROOT, "%.2f", aloneEnd));
                     // ⚠️ a failed assertion here is not the one reported: the steps after it run in the same tick, and
                     // the last to fail is what the test says — so each says what it saw
-                    NavPathfinder.TestResult swum = system.testPath(query(NavAgent.HUMANOID, shore, island)
-                            .withAllowPartialPaths(false).withFilter(more), NavPathfindingMode.REGULAR);
-                    helper.assertTrue(swum.exists(), "a swimmer swims the lake and climbs out onto the island — " + swum);
+                    NavPathfinder.TestResult swum = system.testPath(
+                            query(NavAgent.HUMANOID, shore, island)
+                                    .withAllowPartialPaths(false)
+                                    .withFilter(more),
+                            NavPathfindingMode.REGULAR);
+                    helper.assertTrue(
+                            swum.exists(), "a swimmer swims the lake and climbs out onto the island — " + swum);
                     // a bridge across, a block wide, level with the shore and the island
                     for (int x = 36; x <= 43; x++) {
                         place(helper, x, BASE, 63, stone);
@@ -360,7 +408,8 @@ public final class NavigationRegionGameTest {
                 .thenWaitUntil(() -> helper.assertTrue(system.isHierarchySettled(), "building the bridge in"))
                 .thenExecute(() -> {
                     NavPathQuery across = query(NON_SWIMMER, shore, island).withAllowPartialPaths(false);
-                    NavPathfinder.TestResult over = system.testPath(across.withFilter(more), NavPathfindingMode.REGULAR);
+                    NavPathfinder.TestResult over =
+                            system.testPath(across.withFilter(more), NavPathfindingMode.REGULAR);
                     NavPathfinder.TestResult alone;
                     regionGraph().set(false);
                     try {
@@ -370,7 +419,8 @@ public final class NavigationRegionGameTest {
                     }
                     helper.assertTrue(over.exists(), "over the bridge — " + over + "; cell by cell alone, " + alone);
                     NavPathfinder.TestResult hierarchical = system.testPath(across, NavPathfindingMode.HIERARCHICAL);
-                    helper.assertTrue(hierarchical.exists() && hierarchical.visited() <= 32,
+                    helper.assertTrue(
+                            hierarchical.exists() && hierarchical.visited() <= 32,
                             "and the hierarchical test sees the way at a coarser level — " + hierarchical);
                     for (int x = 36; x <= 43; x++) {
                         place(helper, x, BASE, 63, water);
@@ -378,16 +428,25 @@ public final class NavigationRegionGameTest {
                 })
                 .thenWaitUntil(() -> helper.assertTrue(system.isHierarchySettled(), "taking the bridge away"))
                 .thenExecute(() -> {
-                    NavPathfinder.TestResult again = system.testPath(query(NON_SWIMMER, shore, island)
-                            .withAllowPartialPaths(false), NavPathfindingMode.REGULAR);
-                    helper.assertTrue(!again.exists() && again.visited() == 0, "out of reach again, at once — " + again);
-                    helper.assertTrue(!system.testPathSync(query(NON_SWIMMER, shore, island).withAllowPartialPaths(false),
-                            NavPathfindingMode.HIERARCHICAL), "and to the hierarchical test");
+                    NavPathfinder.TestResult again = system.testPath(
+                            query(NON_SWIMMER, shore, island).withAllowPartialPaths(false), NavPathfindingMode.REGULAR);
+                    helper.assertTrue(
+                            !again.exists() && again.visited() == 0, "out of reach again, at once — " + again);
+                    helper.assertTrue(
+                            !system.testPathSync(
+                                    query(NON_SWIMMER, shore, island).withAllowPartialPaths(false),
+                                    NavPathfindingMode.HIERARCHICAL),
+                            "and to the hierarchical test");
                     NavigationSystem.Stats stats = system.stats();
-                    EntityStudio.LOGGER.info("[es] nav regions: the island's level — {} cells made over the field and"
+                    EntityStudio.LOGGER.info(
+                            "[es] nav regions: the island's level — {} cells made over the field and"
                                     + " round it, {} KiB; {} made since the level loaded, {} µs each",
-                            stats.regionCells(), stats.regionCellBytes() / 1024, stats.regionCellsMade(),
-                            stats.regionCellsMade() == 0 ? 0 : stats.regionMakeNanos() / stats.regionCellsMade() / 1000);
+                            stats.regionCells(),
+                            stats.regionCellBytes() / 1024,
+                            stats.regionCellsMade(),
+                            stats.regionCellsMade() == 0
+                                    ? 0
+                                    : stats.regionMakeNanos() / stats.regionCellsMade() / 1000);
                 })
                 .thenSucceed();
     }
@@ -397,7 +456,8 @@ public final class NavigationRegionGameTest {
     /** How far from {@code goal} a path ends. */
     private static double endDistance(NavPath path, Vec3 goal) {
         int last = path.size() - 1;
-        return Math.sqrt(Math.pow(path.x(last) - goal.x, 2) + Math.pow(path.y(last) - goal.y, 2)
+        return Math.sqrt(Math.pow(path.x(last) - goal.x, 2)
+                + Math.pow(path.y(last) - goal.y, 2)
                 + Math.pow(path.z(last) - goal.z, 2));
     }
 

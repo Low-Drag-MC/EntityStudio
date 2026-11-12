@@ -6,10 +6,9 @@ import com.lowdragmc.photon.client.fx.timeline.property.ColorPropertyType;
 import com.lowdragmc.photon.client.gameobject.FXObject;
 import com.lowdragmc.photon.client.gameobject.FXObjectType;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Which properties of an FX object a notify can animate</b>, and how wide each one is — asked of
@@ -45,8 +44,7 @@ public final class FxPropertyTypes {
      */
     public static final int HDR_COLOR_CHANNELS = 5;
 
-    private FxPropertyTypes() {
-    }
+    private FxPropertyTypes() {}
 
     /** The properties of this object kind a drive can write, in Photon's own order. */
     public static List<AnimatedPropertyType> drivable(FXObjectType type) {

@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveGroup;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveType;
@@ -8,10 +12,6 @@ import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>"Which way is it trying to go" is a different quantity from "which way is it going".</b>
@@ -38,8 +38,7 @@ class DirectionIntentTest {
     private MoveMixMode generate(LayeredMoveGroup group) {
         input.dt = 0.05f;
         out.reset();
-        return group.generate(state, input, env, settings, new MovementMixer(), out)
-                ? out.mixMode : null;
+        return group.generate(state, input, env, settings, new MovementMixer(), out) ? out.mixMode : null;
     }
 
     /** ⚠️ Zero is a real answer and "nothing said" is a different one — hence the flag. */
@@ -76,8 +75,7 @@ class DirectionIntentTest {
         group.add(new Steering(MoveMixMode.ADDITIVE_VELOCITY, 0f, 0f, 1f));
 
         generate(group);
-        assertFalse(out.hasDirectionIntent,
-                "a body under a total override is not steering itself");
+        assertFalse(out.hasDirectionIntent, "a body under a total override is not steering itself");
     }
 
     /** Between two moves that both have an opinion, priority decides — as it does for velocity. */
@@ -111,11 +109,11 @@ class DirectionIntentTest {
         out.hasDirectionIntent = true;
 
         ProposedMove layers = new ProposedMove();
-        layers.velocity.set(8f, 0f, 0f);       // a shove, with no opinion about intent
+        layers.velocity.set(8f, 0f, 0f); // a shove, with no opinion about intent
 
         layers.mixMode = MoveMixMode.ADDITIVE_VELOCITY;
-        new MovementMixer().mixProposedMoves(layers, new org.joml.Vector3f(0f, 1f, 0f), 0.05f,
-                SharedSettings.defaults(), out);
+        new MovementMixer()
+                .mixProposedMoves(layers, new org.joml.Vector3f(0f, 1f, 0f), 0.05f, SharedSettings.defaults(), out);
         assertTrue(out.hasDirectionIntent, "the mode still wants to walk");
         assertEquals(1f, out.directionIntent.z, 1e-5f);
     }
@@ -188,8 +186,7 @@ class DirectionIntentTest {
         assertTrue(walking.matches(still));
 
         walking.moveDirectionIntent.set(0f, 0f, 1f);
-        assertFalse(walking.matches(still),
-                "a body pushing at a wall and one standing still are not the same state");
+        assertFalse(walking.matches(still), "a body pushing at a wall and one standing still are not the same state");
 
         MoveState copy = new MoveState();
         copy.copyFrom(walking);
@@ -198,9 +195,8 @@ class DirectionIntentTest {
 
     /** A move whose whole contribution is an intent. */
     private static final class Steering extends LayeredMove {
-        static final LayeredMoveType<Steering> TYPE =
-                LayeredMoves.register("es:test/steering",
-                        () -> new Steering(MoveMixMode.ADDITIVE_VELOCITY, 0f, 0f, 0f));
+        static final LayeredMoveType<Steering> TYPE = LayeredMoves.register(
+                "es:test/steering", () -> new Steering(MoveMixMode.ADDITIVE_VELOCITY, 0f, 0f, 0f));
 
         private final float x;
         private final float y;
@@ -220,8 +216,8 @@ class DirectionIntentTest {
         }
 
         @Override
-        public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                    SharedSettings settings, ProposedMove out) {
+        public boolean generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
             out.directionIntent.set(x, y, z);
             out.hasDirectionIntent = true;
             return true;

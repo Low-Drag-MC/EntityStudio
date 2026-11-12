@@ -5,11 +5,10 @@ import com.lowdragmc.kilagraph.graph.exec.EvaluationEnvironment;
 import com.lowdragmc.kilagraph.graph.exec.GraphExecutor;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One script: a KilaGraph executor over a deserialised graph, run once per call.
@@ -29,6 +28,7 @@ public final class EsScriptRunner {
     private final EsScriptGraph graph;
     /** The environment, as the executor holds it and as each run binds into it — one object */
     private final EvaluationEnvironment environment;
+
     private final BindableRunEnvironment binding;
     private final GraphExecutor executor;
     /** What it is said to be when it gives up */
@@ -65,6 +65,7 @@ public final class EsScriptRunner {
      * queued is a wait coming back, which Unreal runs on a tick of its own.
      */
     private boolean running;
+
     private final java.util.ArrayDeque<Object[]> deferred = new java.util.ArrayDeque<>();
     /**
      * How deep runs may be in one another on one thread, whichever runners they are on — Unreal's
@@ -81,8 +82,8 @@ public final class EsScriptRunner {
     /** @see #retainExecOutputsWhile */
     private BooleanSupplier retainExecOutputs = () -> false;
 
-    private <E extends EvaluationEnvironment & BindableRunEnvironment> EsScriptRunner(EsScriptGraph graph,
-                                                                                      E environment, String whatItRuns) {
+    private <E extends EvaluationEnvironment & BindableRunEnvironment> EsScriptRunner(
+            EsScriptGraph graph, E environment, String whatItRuns) {
         this.graph = graph;
         this.environment = environment;
         this.binding = environment;
@@ -96,9 +97,8 @@ public final class EsScriptRunner {
      *
      * @param whatItRuns what it is said to be when it gives up — "an Animation Blueprint's Event Graph"
      */
-    public static <E extends EvaluationEnvironment & BindableRunEnvironment> EsScriptRunner over(EsScriptGraph graph,
-                                                                                               E environment,
-                                                                                               String whatItRuns) {
+    public static <E extends EvaluationEnvironment & BindableRunEnvironment> EsScriptRunner over(
+            EsScriptGraph graph, E environment, String whatItRuns) {
         return new EsScriptRunner(graph, environment, whatItRuns);
     }
 
@@ -127,8 +127,8 @@ public final class EsScriptRunner {
      * class that may never have been touched.
      */
     @Nullable
-    public static EsScriptRunner of(@Nullable CompoundTag graphTag,
-                                    java.util.function.Supplier<? extends EsScriptGraph> factory) {
+    public static EsScriptRunner of(
+            @Nullable CompoundTag graphTag, java.util.function.Supplier<? extends EsScriptGraph> factory) {
         if (graphTag == null || graphTag.isEmpty()) {
             return null;
         }
@@ -143,9 +143,12 @@ public final class EsScriptRunner {
             // once for this saved graph and the place it broke: what carries it may ask again — an ability's grant
             // asks at each start — and a node class that is not there is not there the next time either
             StackTraceElement[] at = e.getStackTrace();
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("script-load-threw-"
-                            + Integer.toHexString(System.identityHashCode(graphTag)) + "#" + e.getClass().getName() + "@"
-                            + (at.length == 0 ? "?" : at[0].toString()), e,
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "script-load-threw-"
+                            + Integer.toHexString(System.identityHashCode(graphTag)) + "#"
+                            + e.getClass().getName() + "@"
+                            + (at.length == 0 ? "?" : at[0].toString()),
+                    e,
                     "a script graph failed to load; what carries it does nothing with it");
             return null;
         }
@@ -186,7 +189,7 @@ public final class EsScriptRunner {
         }
         if (running) {
             // copied: callers reuse their entry list between runs
-            deferred.add(new Object[]{context, List.copyOf(entries), after});
+            deferred.add(new Object[] {context, List.copyOf(entries), after});
             return false;
         }
         running = true;
@@ -240,9 +243,11 @@ public final class EsScriptRunner {
         if (depth[0] >= RECURSE_LIMIT) {
             depth[1] = 1;
             NodeModel entry = entries.getFirst();
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("script-recursion-" + entry.getUid(),
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "script-recursion-" + entry.getUid(),
                     "script runs went {} deep in one another — Unreal's infinite script recursion — at '{}': what was asked"
-                            + " for after that was dropped until the outermost run ended", RECURSE_LIMIT,
+                            + " for after that was dropped until the outermost run ended",
+                    RECURSE_LIMIT,
                     entry.getTitle().getString());
             return false;
         }
@@ -346,8 +351,10 @@ public final class EsScriptRunner {
         }
         StackTraceElement[] at = e.getStackTrace();
         String place = e.getClass().getName() + "@" + (at.length == 0 ? "?" : at[0].toString());
-        com.lowdragmc.entitystudio.core.util.WarnOnce.warn("graph-flow-threw-" + failuresSaidOn + "-" + failuresSaidAs + "#"
-                        + Integer.toHexString(System.identityHashCode(failuresSaidFor)) + "-" + place, e,
+        com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                "graph-flow-threw-" + failuresSaidOn + "-" + failuresSaidAs + "#"
+                        + Integer.toHexString(System.identityHashCode(failuresSaidFor)) + "-" + place,
+                e,
                 "the graph of '{}' threw; the flow it was in stopped, and the rest of it goes on — said once for this"
                         + " place",
                 failuresSaidAs);

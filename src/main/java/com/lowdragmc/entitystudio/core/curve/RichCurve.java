@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.core.curve;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A float curve of keys</b> — Unreal's {@code FRichCurve} with its {@code FRealCurve} base and the evaluation in
@@ -38,7 +37,7 @@ public final class RichCurve {
     private static final float TWO_PI = 6.28318530717f;
     /** {@link #weightedEvalForTwoKeys}'s coefficients and roots, one pair a thread. */
     private static final ThreadLocal<double[][]> WEIGHTED_SCRATCH =
-            ThreadLocal.withInitial(() -> new double[][]{new double[4], new double[3]});
+            ThreadLocal.withInitial(() -> new double[][] {new double[4], new double[3]});
 
     private final ArrayList<RichCurveKey> keys = new ArrayList<>();
     /** Unreal's {@code DefaultValue}: what the curve reads with no keys; {@link #UNSET} reads the caller's default. */
@@ -49,11 +48,9 @@ public final class RichCurve {
     public RichCurveExtrapolation postInfinityExtrap = RichCurveExtrapolation.CONSTANT;
 
     /** A curve's extent in time or in value — Unreal's {@code GetTimeRange} / {@code GetValueRange} out-parameters. */
-    public record Range(float min, float max) {
-    }
+    public record Range(float min, float max) {}
 
-    public RichCurve() {
-    }
+    public RichCurve() {}
 
     /** Another curve with copies of these keys, the same default value and extrapolation. */
     public RichCurve copy() {
@@ -86,16 +83,21 @@ public final class RichCurve {
         if (this == o) {
             return true;
         }
-        if (!(o instanceof RichCurve other) || keys.size() != other.keys.size()
+        if (!(o instanceof RichCurve other)
+                || keys.size() != other.keys.size()
                 || Float.compare(defaultValue, other.defaultValue) != 0
-                || preInfinityExtrap != other.preInfinityExtrap || postInfinityExtrap != other.postInfinityExtrap) {
+                || preInfinityExtrap != other.preInfinityExtrap
+                || postInfinityExtrap != other.postInfinityExtrap) {
             return false;
         }
         for (int i = 0; i < keys.size(); i++) {
             RichCurveKey a = keys.get(i);
             RichCurveKey b = other.keys.get(i);
-            if (a.interpMode != b.interpMode || a.tangentMode != b.tangentMode || a.tangentWeightMode != b.tangentWeightMode
-                    || Float.compare(a.time, b.time) != 0 || Float.compare(a.value, b.value) != 0
+            if (a.interpMode != b.interpMode
+                    || a.tangentMode != b.tangentMode
+                    || a.tangentWeightMode != b.tangentWeightMode
+                    || Float.compare(a.time, b.time) != 0
+                    || Float.compare(a.value, b.value) != 0
                     || Float.compare(a.arriveTangent, b.arriveTangent) != 0
                     || Float.compare(a.arriveTangentWeight, b.arriveTangentWeight) != 0
                     || Float.compare(a.leaveTangent, b.leaveTangent) != 0
@@ -130,7 +132,8 @@ public final class RichCurve {
         return "RichCurve" + keys;
     }
 
-    // ------------------------------------------------------------------------------------------------------------ the keys
+    // ------------------------------------------------------------------------------------------------------------ the
+    // keys
 
     /** The keys in time order — Unreal's {@code GetConstRefOfKeys}: change them through the curve. */
     public List<RichCurveKey> keys() {
@@ -409,7 +412,8 @@ public final class RichCurve {
         return true;
     }
 
-    // ------------------------------------------------------------------------------------------------------------ reading
+    // ------------------------------------------------------------------------------------------------------------
+    // reading
 
     /** {@link #eval(float, float)} with 0 as the default. */
     public float eval(float time) {
@@ -430,7 +434,8 @@ public final class RichCurve {
             float minTime = keys.getFirst().time;
             float maxTime = keys.get(numKeys - 1).time;
             if (inTime <= minTime) {
-                if (preInfinityExtrap != RichCurveExtrapolation.LINEAR && preInfinityExtrap != RichCurveExtrapolation.CONSTANT) {
+                if (preInfinityExtrap != RichCurveExtrapolation.LINEAR
+                        && preInfinityExtrap != RichCurveExtrapolation.CONSTANT) {
                     int cycleCount = cycleCount(minTime, maxTime, inTime);
                     inTime = cycleTime(minTime, maxTime, inTime, cycleCount);
                     cycleCount = Math.abs(cycleCount);
@@ -444,7 +449,8 @@ public final class RichCurve {
                     }
                 }
             } else if (inTime >= maxTime) {
-                if (postInfinityExtrap != RichCurveExtrapolation.LINEAR && postInfinityExtrap != RichCurveExtrapolation.CONSTANT) {
+                if (postInfinityExtrap != RichCurveExtrapolation.LINEAR
+                        && postInfinityExtrap != RichCurveExtrapolation.CONSTANT) {
                     int cycleCount = cycleCount(minTime, maxTime, inTime);
                     inTime = cycleTime(minTime, maxTime, inTime, cycleCount);
                     cycleCount = Math.abs(cycleCount);
@@ -578,8 +584,8 @@ public final class RichCurve {
     }
 
     /** Unreal's {@code FeaturePointMethod}; {@code minMax} is its {@code MinVal} and {@code MaxV}. */
-    private void featurePoints(float startTime, float endTime, float startValue, float mu, int depth, int maxDepth,
-                               float[] minMax) {
+    private void featurePoints(
+            float startTime, float endTime, float startValue, float mu, int depth, int maxDepth, float[] minMax) {
         if (depth >= maxDepth) {
             return;
         }
@@ -596,14 +602,16 @@ public final class RichCurve {
             float curTangent = value - prevValue;
             if (sign(curTangent) != sign(prevTangent)) {
                 float featurePointTime = currentTime - mu * 2.0f;
-                featurePoints(featurePointTime, currentTime, eval(featurePointTime), mu * 0.4f, depth + 1, maxDepth, minMax);
+                featurePoints(
+                        featurePointTime, currentTime, eval(featurePointTime), mu * 0.4f, depth + 1, maxDepth, minMax);
             }
             prevTangent = curTangent;
             prevValue = value;
         }
     }
 
-    // ------------------------------------------------------------------------------------------------------------ tangents
+    // ------------------------------------------------------------------------------------------------------------
+    // tangents
 
     /** {@link #autoSetTangents(float)} with no tension, as every caller of Unreal's passes. */
     public void autoSetTangents() {
@@ -664,7 +672,8 @@ public final class RichCurve {
         }
     }
 
-    // ------------------------------------------------------------------------------------------------------------ one segment
+    // ------------------------------------------------------------------------------------------------------------ one
+    // segment
 
     /**
      * The value at {@code inTime} between two neighbouring keys — Unreal's {@code UE::Curves::EvalForTwoKeys}
@@ -687,9 +696,18 @@ public final class RichCurve {
                     final float p2 = p3 - (key2.arriveTangent * diff * oneThird);
                     return bezierInterp(p0, p1, p2, p3, alpha);
                 }
-                return weightedEvalForTwoKeys(key1.value, key1.time, key1.leaveTangent, key1.leaveTangentWeight,
-                        key1.tangentWeightMode, key2.value, key2.time, key2.arriveTangent, key2.arriveTangentWeight,
-                        key2.tangentWeightMode, inTime);
+                return weightedEvalForTwoKeys(
+                        key1.value,
+                        key1.time,
+                        key1.leaveTangent,
+                        key1.leaveTangentWeight,
+                        key1.tangentWeightMode,
+                        key2.value,
+                        key2.time,
+                        key2.arriveTangent,
+                        key2.arriveTangentWeight,
+                        key2.tangentWeightMode,
+                        inTime);
             }
             return inTime < key2.time ? key1.value : key2.value;
         }
@@ -699,9 +717,9 @@ public final class RichCurve {
     /** Unreal's {@code IsItNotWeighted} ({@code CurveEvaluation.cpp:193-197}): the first key's leaving side and the second's arriving side both plain. */
     private static boolean isItNotWeighted(RichCurveKey key1, RichCurveKey key2) {
         return (key1.tangentWeightMode == RichCurveTangentWeightMode.WEIGHTED_NONE
-                || key1.tangentWeightMode == RichCurveTangentWeightMode.WEIGHTED_ARRIVE)
+                        || key1.tangentWeightMode == RichCurveTangentWeightMode.WEIGHTED_ARRIVE)
                 && (key2.tangentWeightMode == RichCurveTangentWeightMode.WEIGHTED_NONE
-                || key2.tangentWeightMode == RichCurveTangentWeightMode.WEIGHTED_LEAVE);
+                        || key2.tangentWeightMode == RichCurveTangentWeightMode.WEIGHTED_LEAVE);
     }
 
     /** Unreal's {@code BezierInterp} ({@code CurveEvaluation.h:25-36}): de Casteljau. */
@@ -719,10 +737,18 @@ public final class RichCurve {
      * points along its tangent, as long as its weight (a third of the chord along the tangent when that side is not weighted);
      * the time {@code inTime} is solved for on the time cubic, and the value cubic read there.
      */
-    static float weightedEvalForTwoKeys(float key1Value, float key1Time, float key1LeaveTangent, float key1LeaveTangentWeight,
-                                        RichCurveTangentWeightMode key1TangentWeightMode, float key2Value, float key2Time,
-                                        float key2ArriveTangent, float key2ArriveTangentWeight,
-                                        RichCurveTangentWeightMode key2TangentWeightMode, float inTime) {
+    static float weightedEvalForTwoKeys(
+            float key1Value,
+            float key1Time,
+            float key1LeaveTangent,
+            float key1LeaveTangentWeight,
+            RichCurveTangentWeightMode key1TangentWeightMode,
+            float key2Value,
+            float key2Time,
+            float key2ArriveTangent,
+            float key2ArriveTangentWeight,
+            RichCurveTangentWeightMode key2TangentWeightMode,
+            float inTime) {
         final float diff = key2Time - key1Time;
         final float alpha = (inTime - key1Time) / diff;
         final float oneThird = 1.0f / 3.0f;
@@ -764,7 +790,8 @@ public final class RichCurve {
         final float normalizedX1 = dx1 / rangeX;
         final float normalizedX2 = dx2 / rangeX;
 
-        // in double, for the root finding — into this thread's scratch, so that a weighted key read every frame allocates
+        // in double, for the root finding — into this thread's scratch, so that a weighted key read every frame
+        // allocates
         // nothing (a pose is worked out on worker threads, each with its own)
         double[][] scratch = WEIGHTED_SCRATCH.get();
         double[] coeff = scratch[0];
@@ -865,7 +892,8 @@ public final class RichCurve {
         return numSolutions;
     }
 
-    // ------------------------------------------------------------------------------------------------------------ Unreal's FMath
+    // ------------------------------------------------------------------------------------------------------------
+    // Unreal's FMath
 
     /** {@code SolveCubic}'s cube root: {@code pow} with a third, sign kept. */
     private static double cbrt(double x) {
@@ -924,8 +952,11 @@ public final class RichCurve {
         float y = reducedAngle(value);
         float y2 = y * y;
         // 11-degree minimax approximation
-        return (((((-2.3889859e-08f * y2 + 2.7525562e-06f) * y2 - 0.00019840874f) * y2 + 0.0083333310f) * y2 - 0.16666667f)
-                * y2 + 1.0f) * y;
+        return (((((-2.3889859e-08f * y2 + 2.7525562e-06f) * y2 - 0.00019840874f) * y2 + 0.0083333310f) * y2
+                                        - 0.16666667f)
+                                * y2
+                        + 1.0f)
+                * y;
     }
 
     /** {@code FMath::SinCos}'s cosine for a float: Unreal's polynomial. */
@@ -934,7 +965,9 @@ public final class RichCurve {
         float sign = reducedSign(value);
         float y2 = y * y;
         // 10-degree minimax approximation
-        float p = ((((-2.6051615e-07f * y2 + 2.4760495e-05f) * y2 - 0.0013888378f) * y2 + 0.041666638f) * y2 - 0.5f) * y2 + 1.0f;
+        float p =
+                ((((-2.6051615e-07f * y2 + 2.4760495e-05f) * y2 - 0.0013888378f) * y2 + 0.041666638f) * y2 - 0.5f) * y2
+                        + 1.0f;
         return sign * p;
     }
 

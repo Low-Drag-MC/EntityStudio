@@ -2,8 +2,8 @@ package com.lowdragmc.entitystudio.core.animgraph.control;
 
 import com.lowdragmc.entitystudio.core.ik.IkMath;
 import com.lowdragmc.entitystudio.core.ik.Trs;
-import org.joml.Vector3f;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import org.joml.Vector3f;
 
 /**
  * Unreal's {@code FWarpingVectorValue} ({@code BoneControllerTypes.h:38-50}): a direction plus the
@@ -19,8 +19,7 @@ public final class WarpingVector {
     @Configurable(name = "es.warping_vector.vector", tips = "es.warping_vector.vector.tips")
     public Vector3f vector = new Vector3f(0f, 1f, 0f);
 
-    public WarpingVector() {
-    }
+    public WarpingVector() {}
 
     public WarpingVector(WarpingVectorMode mode, float x, float y, float z) {
         this.mode = mode;
@@ -35,7 +34,8 @@ public final class WarpingVector {
      * @param ikFootRootCS     the IK foot root in the rig's space, for a direction relative to it
      * @param fallback         what to answer when the authored vector has no length
      */
-    public Vector3f asComponentSpaceDirection(Trs componentToWorld, Trs ikFootRootCS, Vector3f fallback, Vector3f dest) {
+    public Vector3f asComponentSpaceDirection(
+            Trs componentToWorld, Trs ikFootRootCS, Vector3f fallback, Vector3f dest) {
         dest.set(vector);
         if (!IkMath.safeNormalize(dest)) {
             return dest.set(fallback);

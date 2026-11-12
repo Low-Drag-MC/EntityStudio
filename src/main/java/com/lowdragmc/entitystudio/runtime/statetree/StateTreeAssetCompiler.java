@@ -13,11 +13,10 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayDeque;
 import java.util.List;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A state tree asset, compiled</b> — how {@code ESAssetKinds.COMPILED_STATE_TREE} is derived: once per asset instance and
@@ -32,8 +31,7 @@ public final class StateTreeAssetCompiler {
     /** The references being compiled on this thread — what a loop of linked assets runs into. */
     private static final ThreadLocal<ArrayDeque<String>> COMPILING = ThreadLocal.withInitial(ArrayDeque::new);
 
-    private StateTreeAssetCompiler() {
-    }
+    private StateTreeAssetCompiler() {}
 
     /** The compiled tree, named by its reference for messages, or null when it does not compile — said, with the reasons. */
     @Nullable
@@ -52,7 +50,8 @@ public final class StateTreeAssetCompiler {
         StateTree tree;
         COMPILING.get().push(ref);
         try {
-            // validated first, as Unreal's compile is and as the editor's is: a binding that no longer resolves (a node's
+            // validated first, as Unreal's compile is and as the editor's is: a binding that no longer resolves (a
+            // node's
             // field renamed by a mod update) dropped here too, so what the editor shows compiling is what runs
             StateTreeEditorValidation.validate(data);
             tree = new StateTreeCompiler(log).compile(data);
@@ -110,7 +109,8 @@ public final class StateTreeAssetCompiler {
         List<StateTreePropertyBag.Entry> before = was.defaultParameters().entries();
         List<StateTreePropertyBag.Entry> after = now.defaultParameters().entries();
         for (int i = 0; i < before.size(); i++) {
-            if (!StateTreeStructs.valueEquals(before.get(i).value(), after.get(i).value())) {
+            if (!StateTreeStructs.valueEquals(
+                    before.get(i).value(), after.get(i).value())) {
                 return false;
             }
         }

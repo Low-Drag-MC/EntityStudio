@@ -2,9 +2,8 @@ package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.UpdatePhase;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>One thing a traced run did</b> — Unreal's trace event variant ({@code FStateTreeTraceEventVariantType},
@@ -29,11 +28,23 @@ import java.util.List;
  * @param tick      the game tick it happened in
  * @param execution which run of the tree, counting from 1 — Unreal's "Execution #N", a new one each time the tree starts
  */
-public record StateTreeTraceEvent(long seq, long tick, int execution, Kind kind, StateTreeTraceEventType type,
-                                  UpdatePhase phase, @Nullable StateTree tree, int index, int target,
-                                  StateTreeRunStatus status, TransitionPriority priority, SourceType source,
-                                  Verbosity verbosity, @Nullable String text, @Nullable List<Property> data,
-                                  @Nullable List<Frame> frames) {
+public record StateTreeTraceEvent(
+        long seq,
+        long tick,
+        int execution,
+        Kind kind,
+        StateTreeTraceEventType type,
+        UpdatePhase phase,
+        @Nullable StateTree tree,
+        int index,
+        int target,
+        StateTreeRunStatus status,
+        TransitionPriority priority,
+        SourceType source,
+        Verbosity verbosity,
+        @Nullable String text,
+        @Nullable List<Property> data,
+        @Nullable List<Frame> frames) {
 
     /** Unreal's variant types, but its property and node events (the first is only made by its UI, the second a base). */
     public enum Kind {
@@ -71,12 +82,10 @@ public record StateTreeTraceEvent(long seq, long tick, int execution, Kind kind,
      * One property of a node's data as it was at the event — Unreal's instance data exported as text, but kept as rows: its
      * nesting a depth rather than parentheses to parse back, so a value holding a comma or a bracket is not cut apart.
      */
-    public record Property(int depth, String name, String value) {
-    }
+    public record Property(int depth, String name, String value) {}
 
     /** One frame's active states, root first, in the tree the frame runs. */
-    public record Frame(StateTree tree, int[] states) {
-    }
+    public record Frame(StateTree tree, int[] states) {}
 
     public boolean isPhase(UpdatePhase phase) {
         return kind == Kind.PHASE && this.phase == phase;

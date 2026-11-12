@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
@@ -11,9 +13,6 @@ import net.minecraft.world.level.block.state.properties.DoorHingeSide;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.Vec3;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>An obstacle course for a body following somebody</b> (doc 50 §5.11, G3c's second commit) — the same every time,
@@ -46,6 +45,7 @@ public final class NavCourse {
     public static final int LADDER_X = 23;
     /** The water's first and last columns. */
     public static final int WATER_FROM = 31;
+
     public static final int WATER_TO = 35;
 
     /**
@@ -62,18 +62,22 @@ public final class NavCourse {
     public static final double HEAD_START = 6.0;
 
     /** A place along it worth stopping to look at, and what is there. */
-    public record Station(String name, double x) {
-    }
+    public record Station(String name, double x) {}
 
     /** Where to look, in order. */
     public static final List<Station> STATIONS = List.of(
-            new Station("stairs up", 4.5), new Station("slab", 8.5), new Station("moss carpet", 11.5),
-            new Station("door", DOOR_X + 0.5), new Station("jump", 17.5), new Station("drop", 20.5),
-            new Station("ladder", LADDER_X + 0.5), new Station("stairs down", 28.5),
-            new Station("water", (WATER_FROM + WATER_TO) / 2.0 + 0.5), new Station("end", LENGTH - 1.5));
+            new Station("stairs up", 4.5),
+            new Station("slab", 8.5),
+            new Station("moss carpet", 11.5),
+            new Station("door", DOOR_X + 0.5),
+            new Station("jump", 17.5),
+            new Station("drop", 20.5),
+            new Station("ladder", LADDER_X + 0.5),
+            new Station("stairs down", 28.5),
+            new Station("water", (WATER_FROM + WATER_TO) / 2.0 + 0.5),
+            new Station("end", LENGTH - 1.5));
 
-    private NavCourse() {
-    }
+    private NavCourse() {}
 
     /** Where a block goes: x along the course, y up from its base, z across. */
     @FunctionalInterface
@@ -115,15 +119,18 @@ public final class NavCourse {
         } else if (x >= 27 && x <= 29) {
             builder.set(x, top, z, stairs(Direction.WEST));
         } else if (x == 8) {
-            builder.set(x, top, z, Blocks.SMOOTH_STONE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE,
-                    SlabType.BOTTOM));
+            builder.set(
+                    x, top, z, Blocks.SMOOTH_STONE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM));
         } else if (x >= 10 && x <= 12) {
             builder.set(x, top, z, Blocks.MOSS_CARPET.defaultBlockState());
         } else if (x == DOOR_X) {
             // a wall across, its one way through a door in the middle, shut
             if (z == 1) {
-                BlockState door = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST)
-                        .setValue(DoorBlock.HINGE, DoorHingeSide.LEFT).setValue(DoorBlock.OPEN, false);
+                BlockState door = Blocks.OAK_DOOR
+                        .defaultBlockState()
+                        .setValue(DoorBlock.FACING, Direction.EAST)
+                        .setValue(DoorBlock.HINGE, DoorHingeSide.LEFT)
+                        .setValue(DoorBlock.OPEN, false);
                 builder.set(x, top, z, door.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER));
                 builder.set(x, top + 1, z, door.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
                 for (int y = top + 2; y <= WALL_TOP; y++) {

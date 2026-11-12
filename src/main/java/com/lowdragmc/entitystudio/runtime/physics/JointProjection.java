@@ -34,17 +34,20 @@ final class JointProjection {
     private static final float STEP = 1 / 60f;
     /** Chaos's {@code Chaos_Joint_VelProjectionAlpha} */
     private static final float VELOCITY_ALPHA = 0.1f;
+
     private static final float LINEAR_DEAD = 5e-4f;
     private static final float ANGULAR_DEAD = (float) Math.toRadians(0.5);
 
-    private JointProjection() {
-    }
+    private JointProjection() {}
 
     static void project(ConstraintJoint joint, ConstraintProfile p) {
         Body parent = joint.bodyA();
         Body child = joint.bodyB();
         // ⚠️ nor a client's copy of a body the server simulates: the server's place is where it is
-        if (!p.projection || child.type() != BodyType.DYNAMIC || !parent.isEnabled() || !child.isEnabled()
+        if (!p.projection
+                || child.type() != BodyType.DYNAMIC
+                || !parent.isEnabled()
+                || !child.isEnabled()
                 || SyncedBodies.isReplica(child)) {
             return;
         }
@@ -66,7 +69,8 @@ final class JointProjection {
     private static boolean teleport(ConstraintJoint joint, ConstraintProfile p) {
         // right for a joint locked in place, which is what a ragdoll's are — ⚠️ not one out of the simulation (a body
         // switched off, or parked off loaded ground): it holds nothing, and its body stays
-        boolean locked = p.linearXMotion == JointMotion.LOCKED && p.linearYMotion == JointMotion.LOCKED
+        boolean locked = p.linearXMotion == JointMotion.LOCKED
+                && p.linearYMotion == JointMotion.LOCKED
                 && p.linearZMotion == JointMotion.LOCKED;
         if (!locked || joint.linearSeparation() <= p.projectionLinearTolerance) {
             return false;
@@ -93,8 +97,8 @@ final class JointProjection {
         Vector3d b = anchor(joint, false);
         Quaternionf frame = frameA(joint);
         // the child's anchor from the parent's, in the parent's frame
-        Vector3f off = frame.conjugate(new Quaternionf()).transform(new Vector3f((float) (b.x - a.x),
-                (float) (b.y - a.y), (float) (b.z - a.z)));
+        Vector3f off = frame.conjugate(new Quaternionf())
+                .transform(new Vector3f((float) (b.x - a.x), (float) (b.y - a.y), (float) (b.z - a.z)));
         JointMotion[] motions = {p.linearXMotion, p.linearYMotion, p.linearZMotion};
         Vector3f error = new Vector3f();
         Vector3f limited = new Vector3f();
@@ -148,23 +152,32 @@ final class JointProjection {
         // the turn it may have: its twist (about its own X) and its swing clamped to their limits; a soft limit is the
         // solver's, as Chaos's projection leaves it
         float twistAngle = (float) (2 * Math.atan2(twist.x, twist.w));
-        float twistAllowed = p.twistLimitSettings.soft ? twistAngle : switch (p.twistMotion) {
-            case LOCKED -> 0;
-            case LIMITED -> Math.max((float) Math.toRadians(Math.min(p.lowerTwistLimit, p.upperTwistLimit)),
-                    Math.min((float) Math.toRadians(Math.max(p.lowerTwistLimit, p.upperTwistLimit)), twistAngle));
-            case FREE -> twistAngle;
-        };
+        float twistAllowed = p.twistLimitSettings.soft
+                ? twistAngle
+                : switch (p.twistMotion) {
+                    case LOCKED -> 0;
+                    case LIMITED ->
+                        Math.max(
+                                (float) Math.toRadians(Math.min(p.lowerTwistLimit, p.upperTwistLimit)),
+                                Math.min(
+                                        (float) Math.toRadians(Math.max(p.lowerTwistLimit, p.upperTwistLimit)),
+                                        twistAngle));
+                    case FREE -> twistAngle;
+                };
         float half = (float) Math.sqrt(swing.y * swing.y + swing.z * swing.z);
         float swingAngle = 2 * (float) Math.atan2(half, swing.w);
         float swing2 = half > 1e-6f ? swing.y / half * swingAngle : 0;
         float swing1 = half > 1e-6f ? swing.z / half * swingAngle : 0;
-        float[] allowed = p.swingLimitSettings.soft ? new float[]{swing1, swing2} : allowedSwing(p, swing1, swing2);
+        float[] allowed = p.swingLimitSettings.soft ? new float[] {swing1, swing2} : allowedSwing(p, swing1, swing2);
         Vector3f swingVector = new Vector3f(0, allowed[1], allowed[0]);
         Quaternionf clamped = rotationOf(swingVector).mul(new Quaternionf().rotationX(twistAllowed));
         // from where it is to where it may be, in the level: frameA · clamped · relative⁻¹ · frameA⁻¹ — so a twist is
         // turned back about the child's own axis, not the parent's
-        Quaternionf delta = new Quaternionf(frame).mul(clamped).mul(new Quaternionf(relative).conjugate())
-                .mul(new Quaternionf(frame).conjugate()).normalize();
+        Quaternionf delta = new Quaternionf(frame)
+                .mul(clamped)
+                .mul(new Quaternionf(relative).conjugate())
+                .mul(new Quaternionf(frame).conjugate())
+                .normalize();
         if (delta.w < 0) {
             delta.set(-delta.x, -delta.y, -delta.z, -delta.w);
         }
@@ -179,7 +192,8 @@ final class JointProjection {
         MassData mass = body.massData(new MassData());
         Vector3d centre = body.toWorld(mass.centerX, mass.centerY, mass.centerZ, new Vector3d());
         Vector3f move = new Vector3f();
-        boolean locked = p.linearXMotion == JointMotion.LOCKED && p.linearYMotion == JointMotion.LOCKED
+        boolean locked = p.linearXMotion == JointMotion.LOCKED
+                && p.linearYMotion == JointMotion.LOCKED
                 && p.linearZMotion == JointMotion.LOCKED;
         if (locked) {
             // Chaos's DP1 = -α (DR1 × arm): turned about its centre of mass, moved so its anchor stays
@@ -204,9 +218,9 @@ final class JointProjection {
         if (!free1 && !free2 && limit1 > 0 && limit2 > 0 && ellipse) {
             float outside = (swing1 / limit1) * (swing1 / limit1) + (swing2 / limit2) * (swing2 / limit2);
             float keep = outside <= 1 ? 1 : (float) (1 / Math.sqrt(outside));
-            return new float[]{swing1 * keep, swing2 * keep};
+            return new float[] {swing1 * keep, swing2 * keep};
         }
-        return new float[]{free1 ? swing1 : clamp(swing1, limit1), free2 ? swing2 : clamp(swing2, limit2)};
+        return new float[] {free1 ? swing1 : clamp(swing1, limit1), free2 ? swing2 : clamp(swing2, limit2)};
     }
 
     private static float clamp(float angle, float limit) {
@@ -216,14 +230,18 @@ final class JointProjection {
     /** The turn a rotation vector stands for. */
     private static Quaternionf rotationOf(Vector3f vector) {
         float angle = vector.length();
-        return angle < 1e-9f ? new Quaternionf() : new Quaternionf().rotationAxis(angle, vector.x / angle,
-                vector.y / angle, vector.z / angle);
+        return angle < 1e-9f
+                ? new Quaternionf()
+                : new Quaternionf().rotationAxis(angle, vector.x / angle, vector.y / angle, vector.z / angle);
     }
 
     private static Vector3f rotated(Vector3f v, Vector3f turn) {
         float angle = turn.length();
-        return angle < 1e-9f ? new Vector3f(v) : new Quaternionf().rotationAxis(angle, turn.x / angle, turn.y / angle,
-                turn.z / angle).transform(new Vector3f(v));
+        return angle < 1e-9f
+                ? new Vector3f(v)
+                : new Quaternionf()
+                        .rotationAxis(angle, turn.x / angle, turn.y / angle, turn.z / angle)
+                        .transform(new Vector3f(v));
     }
 
     /** I⁻¹ in the level: R · I⁻¹ · Rᵀ, about the centre of mass. */
@@ -240,9 +258,13 @@ final class JointProjection {
     /** The child moved and turned about {@code centre} — its centre of mass — now, a tenth of it as velocity (Chaos's). */
     private static void shift(Body child, Vector3d centre, Vector3f move, Vector3f turn) {
         Vector3d origin = child.position(new Vector3d());
-        Vector3f fromCentre = rotated(new Vector3f((float) (origin.x - centre.x), (float) (origin.y - centre.y),
-                (float) (origin.z - centre.z)), turn);
-        Vector3d at = new Vector3d(centre).add(fromCentre.x, fromCentre.y, fromCentre.z).add(move.x, move.y, move.z);
+        Vector3f fromCentre = rotated(
+                new Vector3f(
+                        (float) (origin.x - centre.x), (float) (origin.y - centre.y), (float) (origin.z - centre.z)),
+                turn);
+        Vector3d at = new Vector3d(centre)
+                .add(fromCentre.x, fromCentre.y, fromCentre.z)
+                .add(move.x, move.y, move.z);
         Quaternionf rotation = child.rotation(new Quaternionf());
         float angle = turn.length();
         if (angle > 1e-9f) {

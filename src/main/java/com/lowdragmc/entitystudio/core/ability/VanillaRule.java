@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.core.ability;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
-
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -83,8 +82,19 @@ public record VanillaRule(String id, String attribute, float defaultValue, float
     private static final Map<String, VanillaRule> RULES = new ConcurrentHashMap<>();
 
     static {
-        for (VanillaRule rule : List.of(ARMOR, PROTECTION, RESISTANCE, ABSORPTION, SHIELD, KNOCKBACK,
-                FALL_DAMAGE, HEALING, DAMAGE_TAKEN, HURT_COOLDOWN, CLEAR_ON_DEATH, HURT_SOUND)) {
+        for (VanillaRule rule : List.of(
+                ARMOR,
+                PROTECTION,
+                RESISTANCE,
+                ABSORPTION,
+                SHIELD,
+                KNOCKBACK,
+                FALL_DAMAGE,
+                HEALING,
+                DAMAGE_TAKEN,
+                HURT_COOLDOWN,
+                CLEAR_ON_DEATH,
+                HURT_SOUND)) {
             define(rule);
         }
     }

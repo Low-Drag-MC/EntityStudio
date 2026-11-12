@@ -2,9 +2,7 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
-import com.lowdragmc.entitystudio.core.animgraph.control.BoneControlSpace;
 import com.lowdragmc.entitystudio.core.animgraph.control.BoneReference;
-import com.lowdragmc.entitystudio.core.animgraph.control.BoneRotationSource;
 import com.lowdragmc.entitystudio.core.animgraph.control.BoneSpaces;
 import com.lowdragmc.entitystudio.core.animgraph.control.BoneTransforms;
 import com.lowdragmc.entitystudio.core.animgraph.control.FabrikSettings;
@@ -45,8 +43,13 @@ public final class FabrikNode extends SkeletalControlNode<FabrikNode.Bound> {
     private final FabrikSettings settings;
     private final VectorPin effectorLocation;
 
-    public FabrikNode(Links links, String tipBone, String rootBone, FabrikSettings settings,
-                      VectorPin effectorLocation, int stateSlot) {
+    public FabrikNode(
+            Links links,
+            String tipBone,
+            String rootBone,
+            FabrikSettings settings,
+            VectorPin effectorLocation,
+            int stateSlot) {
         super(links, stateSlot);
         this.tipBone = tipBone;
         this.rootBone = rootBone;
@@ -57,6 +60,7 @@ public final class FabrikNode extends SkeletalControlNode<FabrikNode.Bound> {
     public static final class Bound extends State implements SolvedChain {
         /** The bones of the chain, root first — every one of them, zero-length included. */
         int[] bones = new int[0];
+
         int boneCount;
         /** For each bone, the chain link it belongs to; a zero-length bone shares its parent's. */
         int[] linkOf = new int[0];
@@ -64,6 +68,7 @@ public final class FabrikNode extends SkeletalControlNode<FabrikNode.Bound> {
         int[] boneOfLink = new int[0];
         /** The incoming pose, which every delta is measured against. */
         Vector3f[] sourcePos = new Vector3f[0];
+
         Vector3f[] pos = new Vector3f[0];
         Quaternionf[] rot = new Quaternionf[0];
         Vector3f[] scale = new Vector3f[0];
@@ -156,7 +161,7 @@ public final class FabrikNode extends SkeletalControlNode<FabrikNode.Bound> {
         state.effectorBone.initialize(skeleton, settings.effectorTarget.name());
         int tip = tipBone.isEmpty() ? -1 : skeleton.indexOf(tipBone);
         int root = rootBone.isEmpty() ? -1 : skeleton.indexOf(rootBone);
-        int depth = skeleton.chainLength(tip, root);   // 0 if the tip is not below the root
+        int depth = skeleton.chainLength(tip, root); // 0 if the tip is not below the root
         if (depth == 0) {
             return;
         }
@@ -179,12 +184,23 @@ public final class FabrikNode extends SkeletalControlNode<FabrikNode.Bound> {
     }
 
     @Override
-    protected void evaluateSkeletalControl(AnimGraphInstance instance, Skeleton skeleton, Bound s,
-                                           ModelPose model, LocalPose local, BoneTransforms out) {
+    protected void evaluateSkeletalControl(
+            AnimGraphInstance instance,
+            Skeleton skeleton,
+            Bound s,
+            ModelPose model,
+            LocalPose local,
+            BoneTransforms out) {
         // the effector pin, in whatever frame it was given, as a component-space transform
         s.m.translation(s.effectorPin);
-        BoneSpaces.toComponentSpace(instance.rigToWorld(), skeleton, model, s.m,
-                s.effectorBone.index(), settings.effectorTransformSpace, s.m2);
+        BoneSpaces.toComponentSpace(
+                instance.rigToWorld(),
+                skeleton,
+                model,
+                s.m,
+                s.effectorBone.index(),
+                settings.effectorTransformSpace,
+                s.m2);
         s.m.getTranslation(s.effector);
         s.m.getUnnormalizedRotation(s.effectorRot).normalize();
 

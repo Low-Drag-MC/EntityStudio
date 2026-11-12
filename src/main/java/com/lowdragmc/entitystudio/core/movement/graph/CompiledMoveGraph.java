@@ -4,9 +4,8 @@ import com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.movement.layered.FinishVelocity;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>An authored movement graph, compiled</b> — the in-memory artifact a
@@ -53,8 +52,10 @@ public final class CompiledMoveGraph {
     private final String ref;
 
     private final ExprProgram generate;
+
     @Nullable
     private final ExprProgram start;
+
     @Nullable
     private final ExprProgram finished;
 
@@ -90,17 +91,24 @@ public final class CompiledMoveGraph {
      * offset from the start of the parameter block, not from the start of the table — state lives
      * past the end of it and is nobody's to override.
      */
-    public record Parameter(String name, VarType type, int slot) {
-    }
+    public record Parameter(String name, VarType type, int slot) {}
 
     /** What a caller may fill in, in the order the author declared them. */
     private final List<Parameter> parameters;
 
-    public CompiledMoveGraph(String ref, ExprProgram generate, @Nullable ExprProgram start,
-                             @Nullable ExprProgram finished, String[] modes,
-                             float[] defaultParameters, float[] defaultState,
-                             MoveMixMode mixMode, int priority, float defaultDuration,
-                             FinishVelocity finish, List<Parameter> parameters) {
+    public CompiledMoveGraph(
+            String ref,
+            ExprProgram generate,
+            @Nullable ExprProgram start,
+            @Nullable ExprProgram finished,
+            String[] modes,
+            float[] defaultParameters,
+            float[] defaultState,
+            MoveMixMode mixMode,
+            int priority,
+            float defaultDuration,
+            FinishVelocity finish,
+            List<Parameter> parameters) {
         int stateCount = defaultState.length;
         int expected = MoveGraphResult.SIZE + stateCount;
         if (generate.resultWidth() != expected) {
@@ -109,8 +117,8 @@ public final class CompiledMoveGraph {
                     + generate.resultWidth());
         }
         if (start != null && start.resultWidth() != stateCount) {
-            throw new IllegalArgumentException("OnStart must answer exactly the state block: "
-                    + stateCount + ", not " + start.resultWidth());
+            throw new IllegalArgumentException(
+                    "OnStart must answer exactly the state block: " + stateCount + ", not " + start.resultWidth());
         }
         if (finished != null && finished.resultWidth() != 1) {
             throw new IllegalArgumentException("IsFinished must answer one number");

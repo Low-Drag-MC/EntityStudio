@@ -9,13 +9,12 @@ import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
 import com.lowdragmc.entitystudio.runtime.prefab.ExposeOnSpawn;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Everyone within a radius — Unreal's {@code AGameplayAbilityTargetActor_Radius}
@@ -71,7 +70,9 @@ public class RadiusTargetActor extends GameplayAbilityTargetActor {
 
     /** Unreal's {@code MakeTargetData}: one {@code ActorArray}, its source the start location, not the literal origin. */
     protected TargetDataHandle makeTargetData(List<Entity> actors) {
-        return owningAbility == null ? TargetDataHandle.EMPTY : TargetDataHandle.fromActors(startLocation(), actors, false);
+        return owningAbility == null
+                ? TargetDataHandle.EMPTY
+                : TargetDataHandle.fromActors(startLocation(), actors, false);
     }
 
     /**
@@ -85,7 +86,8 @@ public class RadiusTargetActor extends GameplayAbilityTargetActor {
             return hitActors;
         }
         List<OverlapResult> overlaps = Collision.overlap(level, EsShape.sphere(radius), Collision.NO_TURN, origin)
-                .byObjectTypes(CollisionChannels.BODY_ID).multi();
+                .byObjectTypes(CollisionChannels.BODY_ID)
+                .multi();
         for (OverlapResult overlap : overlaps) {
             Entity body = overlap.entity();
             if (body instanceof LivingEntity && !hitActors.contains(body) && passesFilter(body)) {
@@ -94,8 +96,14 @@ public class RadiusTargetActor extends GameplayAbilityTargetActor {
         }
         if (debug) {
             // Unreal's: red when it found nobody, for two seconds
-            DebugDraw.shape(level, EsShape.sphere(radius), Collision.NO_TURN, origin,
-                    hitActors.isEmpty() ? DebugDraw.RED : DebugDraw.GREEN, false, DEBUG_SECONDS);
+            DebugDraw.shape(
+                    level,
+                    EsShape.sphere(radius),
+                    Collision.NO_TURN,
+                    origin,
+                    hitActors.isEmpty() ? DebugDraw.RED : DebugDraw.GREEN,
+                    false,
+                    DEBUG_SECONDS);
         }
         return hitActors;
     }

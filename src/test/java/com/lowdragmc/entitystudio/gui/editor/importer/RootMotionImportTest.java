@@ -1,24 +1,23 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.nodes.RootMotionSupport;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Import-time root motion extraction (design doc 05 §4) on a hand-built glTF whose ROOT walks two
@@ -55,7 +54,7 @@ class RootMotionImportTest {
         buffer.putFloat(1).putFloat(0).putFloat(0);
         buffer.putFloat(0).putFloat(1).putFloat(0);
         // JOINTS_0 @36
-        buffer.put(new byte[]{0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0});
+        buffer.put(new byte[] {0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0});
         // WEIGHTS_0 @48
         for (int v = 0; v < 3; v++) {
             buffer.putFloat(1).putFloat(0).putFloat(0).putFloat(0);
@@ -82,7 +81,8 @@ class RootMotionImportTest {
         buffer.putFloat(0).putFloat((float) Math.sin(to)).putFloat(0).putFloat((float) Math.cos(to));
 
         String b64 = Base64.getEncoder().encodeToString(buffer.array());
-        String json = """
+        String json =
+                """
                 {
                   "asset": {"version": "2.0"},
                   "scene": 0,
@@ -132,7 +132,8 @@ class RootMotionImportTest {
                   ],
                   "buffers": [{"byteLength": 296, "uri": "data:application/octet-stream;base64,$B64$"}]
                 }
-                """.replace("$B64$", b64);
+                """
+                        .replace("$B64$", b64);
         Path file = tempDir.resolve("walk.gltf");
         Files.writeString(file, json);
         return file;
@@ -146,8 +147,7 @@ class RootMotionImportTest {
     private ImportResult importWith(boolean extract, float restYaw) throws IOException {
         // no bake (keeps the math readable) and no loop: a looping clip sampled at exactly
         // its duration wraps back to key 0, which would silently read as "no travel"
-        return importWith(new ImportSettings(1f, false, false, extract, 0f)
-                .withVerticalRootMotion(false), restYaw);
+        return importWith(new ImportSettings(1f, false, false, extract, 0f).withVerticalRootMotion(false), restYaw);
     }
 
     /** The default split: the height lifted as well. */
@@ -162,8 +162,8 @@ class RootMotionImportTest {
     }
 
     private ImportResult importWith(ImportSettings settings, float restYaw, float startHeight) throws IOException {
-        ImportResult result = new GltfImporter().importModel(writeWalkingGltf(restYaw, startHeight).toFile(),
-                settings);
+        ImportResult result = new GltfImporter()
+                .importModel(writeWalkingGltf(restYaw, startHeight).toFile(), settings);
         assertTrue(result.success(), "issues: " + result.issues());
         return result;
     }
@@ -185,11 +185,17 @@ class RootMotionImportTest {
             Vector3f lifted = motion.samplePosition(t, new Vector3f());
             assertEquals(t, lifted.y, EPS, "the climb is travel at t=" + t);
             assertEquals(t * 2f, lifted.z, EPS, "beside the walk at t=" + t);
-            assertEquals(0f, poseAt(result, clip, t).ty(root), EPS,
+            assertEquals(
+                    0f,
+                    poseAt(result, clip, t).ty(root),
+                    EPS,
                     "and the pose stays at the height it started from at t=" + t);
         }
         RootMotionTrack level = importWith(true).clips().get(0).rootMotion();
-        assertEquals(level.startHeight(), level.samplePosition(1f, new Vector3f()).y, EPS,
+        assertEquals(
+                level.startHeight(),
+                level.samplePosition(1f, new Vector3f()).y,
+                EPS,
                 "asked not to, the same file's curve stays level");
     }
 
@@ -216,8 +222,8 @@ class RootMotionImportTest {
         float start = 0.5f;
         float restYaw = (float) Math.toRadians(30);
         ImportResult untouched = importWith(new ImportSettings(1f, false, false, false, 0f), restYaw, start);
-        ImportResult level = importWith(new ImportSettings(1f, false, false, true, 0f)
-                .withVerticalRootMotion(false), restYaw, start);
+        ImportResult level = importWith(
+                new ImportSettings(1f, false, false, true, 0f).withVerticalRootMotion(false), restYaw, start);
         ImportResult lifted = importWith(new ImportSettings(1f, false, false, true, 0f), restYaw, start);
         int root = untouched.skeleton().indexOf("Root");
 
@@ -227,23 +233,31 @@ class RootMotionImportTest {
                 Clip clip = split.clips().get(0);
                 ClipBinding binding = ClipBinding.bind(clip, split.skeleton());
                 LocalPose pose = poseAt(split, clip, t);
-                RootMotionSupport.applyToPose(binding, pose,
+                RootMotionSupport.applyToPose(
+                        binding,
+                        pose,
                         RootMotionSupport.travelInPose(clip.rootMotion(), t, new Vector3f()),
                         clip.rootMotion().turnAt(t));
                 String which = (split == level ? "level" : "lifted") + " at t=" + t;
                 assertEquals(original.tx(root), pose.tx(root), EPS, which);
                 assertEquals(original.ty(root), pose.ty(root), EPS, "the height, " + which);
                 assertEquals(original.tz(root), pose.tz(root), EPS, which);
-                assertEquals(1f, Math.abs(original.getRotation(root, new Quaternionf())
-                                .dot(pose.getRotation(root, new Quaternionf()))), 1e-4f,
+                assertEquals(
+                        1f,
+                        Math.abs(original.getRotation(root, new Quaternionf())
+                                .dot(pose.getRotation(root, new Quaternionf()))),
+                        1e-4f,
                         "the heading, " + which);
 
                 LocalPose asAuthored = poseAt(split, clip, t);
                 binding.addRootRise(asAuthored, clip.rootMotion().riseAt(t));
                 binding.addRootTurn(asAuthored, clip.rootMotion().turnAt(t));
                 assertEquals(original.ty(root), asAuthored.ty(root), EPS, "the height alone, " + which);
-                assertEquals(1f, Math.abs(original.getRotation(root, new Quaternionf())
-                                .dot(asAuthored.getRotation(root, new Quaternionf()))), 1e-4f,
+                assertEquals(
+                        1f,
+                        Math.abs(original.getRotation(root, new Quaternionf())
+                                .dot(asAuthored.getRotation(root, new Quaternionf()))),
+                        1e-4f,
                         "the heading alone, " + which);
                 assertEquals(0f, asAuthored.tz(root), EPS, "with the travel left where it was, " + which);
             }
@@ -273,8 +287,8 @@ class RootMotionImportTest {
         assertEquals(0f, end.y, EPS, "the curve holds exactly what left the pose: horizontal only");
         // and the heading left with it: 90° over the second, as the fixture turns
         assertNotNull(motion.rotation(), "a root that turns must produce a heading curve");
-        assertEquals(Math.PI / 2, motion.deltaYawBetween(0f, 1f, false), 1e-3,
-                "the whole 90 degrees is travel, not pose");
+        assertEquals(
+                Math.PI / 2, motion.deltaYawBetween(0f, 1f, false), 1e-3, "the whole 90 degrees is travel, not pose");
 
         // ...and the pose left behind stays on the spot, keeping the vertical bob and losing the turn
         int root = result.skeleton().indexOf("Root");
@@ -339,7 +353,10 @@ class RootMotionImportTest {
             float travelled = motion.deltaYawBetween(0f, t, false);
 
             assertEquals(0f, left, 1e-3f, "the pose keeps no heading of its own at t=" + t);
-            assertEquals(original, travelled + left, 1e-3f,
+            assertEquals(
+                    original,
+                    travelled + left,
+                    1e-3f,
                     "pose and curve together must rebuild the original turn at t=" + t);
         }
     }
@@ -368,16 +385,21 @@ class RootMotionImportTest {
         assertNotNull(motion);
         int root = lifted.skeleton().indexOf("Root");
 
-        assertEquals(restYaw, yawOf(poseAt(lifted, liftedClip, 0f), root), 1e-3f,
+        assertEquals(
+                restYaw,
+                yawOf(poseAt(lifted, liftedClip, 0f), root),
+                1e-3f,
                 "the rig's own rest heading stays in the pose — it is not travel");
-        assertEquals(0f, motion.deltaYawBetween(0f, 0f, false), 1e-4f,
-                "and the curve starts from no turn at all");
+        assertEquals(0f, motion.deltaYawBetween(0f, 0f, false), 1e-4f, "and the curve starts from no turn at all");
 
         for (float t = 0f; t <= 1f; t += 0.25f) {
             float original = yawOf(poseAt(untouched, originalClip, t), root);
             float left = yawOf(poseAt(lifted, liftedClip, t), root);
             assertEquals(restYaw, left, 1e-3f, "the pose holds the rest heading and no more, t=" + t);
-            assertEquals(original, motion.deltaYawBetween(0f, t, false) + left, 1e-3f,
+            assertEquals(
+                    original,
+                    motion.deltaYawBetween(0f, t, false) + left,
+                    1e-3f,
                     "pose and curve rebuild the original at t=" + t);
         }
     }
@@ -391,8 +413,11 @@ class RootMotionImportTest {
     @Test
     void theTurnCanStayInThePose() throws IOException {
         float restYaw = (float) Math.toRadians(30);
-        ImportResult kept = importWith(new ImportSettings(1f, false, false, true, 0f)
-                .withVerticalRootMotion(false).withRootMotionTurn(false), restYaw);
+        ImportResult kept = importWith(
+                new ImportSettings(1f, false, false, true, 0f)
+                        .withVerticalRootMotion(false)
+                        .withRootMotionTurn(false),
+                restYaw);
         ImportResult untouched = importWith(false, restYaw);
         Clip keptClip = kept.clips().get(0);
         Clip originalClip = untouched.clips().get(0);
@@ -405,7 +430,10 @@ class RootMotionImportTest {
         for (float t = 0f; t <= 1f; t += 0.25f) {
             assertEquals(0f, motion.deltaYawBetween(0f, t, false), 1e-6f, "nothing turns the body, t=" + t);
             LocalPose pose = poseAt(kept, keptClip, t);
-            assertEquals(yawOf(poseAt(untouched, originalClip, t), root), yawOf(pose, root), 1e-3f,
+            assertEquals(
+                    yawOf(poseAt(untouched, originalClip, t), root),
+                    yawOf(pose, root),
+                    1e-3f,
                     "the pose turns exactly as authored, t=" + t);
             assertEquals(0f, pose.tz(root), EPS, "and stays on the spot, t=" + t);
         }
@@ -441,11 +469,17 @@ class RootMotionImportTest {
      */
     @Test
     void aClipWhoseRootStandsStillHasNoRootMotionAndKeepsItsPose() throws IOException {
-        ImportResult result = new GltfImporter().importModel(writeRootAndSwayGltf().toFile(),
-                new ImportSettings(1f, false, false, true, 0f));
+        ImportResult result = new GltfImporter()
+                .importModel(writeRootAndSwayGltf().toFile(), new ImportSettings(1f, false, false, true, 0f));
         assertTrue(result.success(), "issues: " + result.issues());
-        Clip walk = result.clips().stream().filter(c -> c.name().equals("walk")).findFirst().orElseThrow();
-        Clip sway = result.clips().stream().filter(c -> c.name().equals("sway")).findFirst().orElseThrow();
+        Clip walk = result.clips().stream()
+                .filter(c -> c.name().equals("walk"))
+                .findFirst()
+                .orElseThrow();
+        Clip sway = result.clips().stream()
+                .filter(c -> c.name().equals("sway"))
+                .findFirst()
+                .orElseThrow();
 
         assertNotNull(walk.rootMotion(), "the walk's root travels: that is the file's root motion joint");
         assertEquals("Root", walk.rootMotion().jointName());
@@ -468,7 +502,7 @@ class RootMotionImportTest {
         buffer.putFloat(1).putFloat(2).putFloat(0);
         buffer.putFloat(0).putFloat(3).putFloat(0);
         // JOINTS_0 @36: every vertex on Leg (joint 2)
-        buffer.put(new byte[]{2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0});
+        buffer.put(new byte[] {2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0});
         // WEIGHTS_0 @48
         for (int v = 0; v < 3; v++) {
             buffer.putFloat(1).putFloat(0).putFloat(0).putFloat(0);
@@ -476,7 +510,7 @@ class RootMotionImportTest {
         // indices @96 (+2 bytes padding)
         buffer.putShort((short) 0).putShort((short) 1).putShort((short) 2).putShort((short) 0);
         // inverse binds @104: Root at the origin, Hips at y=1, Leg at y=2 — column-major
-        for (float height : new float[]{0f, 1f, 2f}) {
+        for (float height : new float[] {0f, 1f, 2f}) {
             buffer.putFloat(1).putFloat(0).putFloat(0).putFloat(0);
             buffer.putFloat(0).putFloat(1).putFloat(0).putFloat(0);
             buffer.putFloat(0).putFloat(0).putFloat(1).putFloat(0);
@@ -496,7 +530,8 @@ class RootMotionImportTest {
         buffer.putFloat(0).putFloat((float) Math.sin(half)).putFloat(0).putFloat((float) Math.cos(half));
 
         String b64 = Base64.getEncoder().encodeToString(buffer.array());
-        String json = """
+        String json =
+                """
                 {
                   "asset": {"version": "2.0"},
                   "scene": 0,
@@ -552,7 +587,8 @@ class RootMotionImportTest {
                   ],
                   "buffers": [{"byteLength": 384, "uri": "data:application/octet-stream;base64,$B64$"}]
                 }
-                """.replace("$B64$", b64);
+                """
+                        .replace("$B64$", b64);
         Path file = tempDir.resolve("sway.gltf");
         Files.writeString(file, json);
         return file;
@@ -568,15 +604,18 @@ class RootMotionImportTest {
      */
     @Test
     void aRootUnderAScaledZUpArmatureHasItsHeadingLiftedAndPutBack() throws IOException {
-        ImportResult result = new GltfImporter().importModel(writeArmatureTurnGltf().toFile(),
-                new ImportSettings(1f, false, false, true, 0f));
+        ImportResult result = new GltfImporter()
+                .importModel(writeArmatureTurnGltf().toFile(), new ImportSettings(1f, false, false, true, 0f));
         assertTrue(result.success(), "issues: " + result.issues());
         Clip clip = result.clips().get(0);
         RootMotionTrack motion = clip.rootMotion();
         assertNotNull(motion);
         assertEquals("Hips", motion.jointName());
         assertEquals(2f, motion.deltaBetween(0f, 1f, false, new Vector3f()).z, 1e-3f, "the travel, in blocks");
-        assertEquals((float) Math.PI / 2, Math.abs(motion.deltaYawBetween(0f, 1f, false)), 1e-3f,
+        assertEquals(
+                (float) Math.PI / 2,
+                Math.abs(motion.deltaYawBetween(0f, 1f, false)),
+                1e-3f,
                 "the quarter turn about the model's up is lifted");
 
         // and put back: turning the pose's root by a quarter about the model's up
@@ -586,12 +625,13 @@ class RootMotionImportTest {
         ClipBinding.bind(clip, result.skeleton()).addRootTurn(pose, (float) Math.PI / 2);
         Quaternionf after = modelRotation(result, pose, hips);
         Quaternionf expected = new Quaternionf().rotationY((float) Math.PI / 2).mul(before);
-        assertEquals(1f, Math.abs(after.dot(expected)), 1e-4f, "turned about the model's up: " + after
-                + " for " + expected);
+        assertEquals(
+                1f, Math.abs(after.dot(expected)), 1e-4f, "turned about the model's up: " + after + " for " + expected);
     }
 
     private static Quaternionf modelRotation(ImportResult result, LocalPose pose, int joint) {
-        var model = new com.lowdragmc.entitystudio.core.skeleton.ModelPose(result.skeleton().jointCount());
+        var model = new com.lowdragmc.entitystudio.core.skeleton.ModelPose(
+                result.skeleton().jointCount());
         model.computeFrom(result.skeleton(), pose);
         return model.matrix(joint).getUnnormalizedRotation(new Quaternionf());
     }
@@ -609,7 +649,7 @@ class RootMotionImportTest {
         buffer.putFloat(0.3f).putFloat(1).putFloat(0);
         buffer.putFloat(0).putFloat(1.3f).putFloat(0);
         // JOINTS_0 @36: every vertex on Hips (joint 1)
-        buffer.put(new byte[]{1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0});
+        buffer.put(new byte[] {1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0});
         // WEIGHTS_0 @48
         for (int v = 0; v < 3; v++) {
             buffer.putFloat(1).putFloat(0).putFloat(0).putFloat(0);
@@ -617,9 +657,10 @@ class RootMotionImportTest {
         // indices @96 (+2 bytes padding)
         buffer.putShort((short) 0).putShort((short) 1).putShort((short) 2).putShort((short) 0);
         // inverse binds @104
-        org.joml.Matrix4f armature = new org.joml.Matrix4f().rotationX((float) Math.toRadians(-90)).scale(0.01f);
+        org.joml.Matrix4f armature =
+                new org.joml.Matrix4f().rotationX((float) Math.toRadians(-90)).scale(0.01f);
         org.joml.Matrix4f hips = new org.joml.Matrix4f(armature).translate(0, 0, 100);
-        for (org.joml.Matrix4f bind : new org.joml.Matrix4f[]{armature, hips}) {
+        for (org.joml.Matrix4f bind : new org.joml.Matrix4f[] {armature, hips}) {
             for (float value : bind.invert(new org.joml.Matrix4f()).get(new float[16])) {
                 buffer.putFloat(value);
             }
@@ -636,7 +677,8 @@ class RootMotionImportTest {
 
         String b64 = Base64.getEncoder().encodeToString(buffer.array());
         float armatureHalf = (float) Math.toRadians(-90) / 2;
-        String json = """
+        String json =
+                """
                 {
                   "asset": {"version": "2.0"},
                   "scene": 0,
@@ -687,9 +729,10 @@ class RootMotionImportTest {
                   ],
                   "buffers": [{"byteLength": 296, "uri": "data:application/octet-stream;base64,$B64$"}]
                 }
-                """.replace("$B64$", b64)
-                .replace("$AX$", String.valueOf((float) Math.sin(armatureHalf)))
-                .replace("$AW$", String.valueOf((float) Math.cos(armatureHalf)));
+                """
+                        .replace("$B64$", b64)
+                        .replace("$AX$", String.valueOf((float) Math.sin(armatureHalf)))
+                        .replace("$AW$", String.valueOf((float) Math.cos(armatureHalf)));
         Path file = tempDir.resolve("armature_turn.gltf");
         Files.writeString(file, json);
         return file;

@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import java.nio.FloatBuffer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -16,8 +17,6 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.system.MemoryUtil;
-
-import java.nio.FloatBuffer;
 
 /**
  * Draws one section of one mesh, for one subject — rigid or deformed, the editor or the world.
@@ -53,8 +52,7 @@ public final class MeshDrawCall {
     private static int paletteLocation = -1;
     private static int paletteProgram = -1;
 
-    private MeshDrawCall() {
-    }
+    private MeshDrawCall() {}
 
     /**
      * Draws one section with the given per-subject constants.
@@ -62,9 +60,15 @@ public final class MeshDrawCall {
      * @param palette the bone matrices, already refreshed for this frame, or null for rigid geometry
      * @return false when the GPU path is unavailable and the caller must fall back
      */
-    public static boolean draw(MeshRenderData mesh, MeshSection section, @Nullable SkinPalette palette,
-                               @Nullable DeformPool.Slot slot, PoseStack.Pose pose,
-                               DrawMaterial material, int packedLight, int packedOverlay) {
+    public static boolean draw(
+            MeshRenderData mesh,
+            MeshSection section,
+            @Nullable SkinPalette palette,
+            @Nullable DeformPool.Slot slot,
+            PoseStack.Pose pose,
+            DrawMaterial material,
+            int packedLight,
+            int packedOverlay) {
         return draw(mesh, section, palette, slot, pose, material, packedLight, packedOverlay, -1);
     }
 
@@ -72,16 +76,23 @@ public final class MeshDrawCall {
      * @param sortedIndices a depth-sorted index buffer for this subject, or -1 for the mesh's own —
      *                      see {@code SortedMeshes}
      */
-    public static boolean draw(MeshRenderData mesh, MeshSection section, @Nullable SkinPalette palette,
-                               @Nullable DeformPool.Slot slot, PoseStack.Pose pose,
-                               DrawMaterial material, int packedLight, int packedOverlay,
-                               int sortedIndices) {
+    public static boolean draw(
+            MeshRenderData mesh,
+            MeshSection section,
+            @Nullable SkinPalette palette,
+            @Nullable DeformPool.Slot slot,
+            PoseStack.Pose pose,
+            DrawMaterial material,
+            int packedLight,
+            int packedOverlay,
+            int sortedIndices) {
         // Three ways to get a vertex, in order of preference: already deformed into the pool, or
         // deformed by the vertex shader as it draws, or not deformed at all. The first two produce
         // the same picture; only the second and third differ in what they are for.
         boolean fromPool = slot != null;
         boolean deformInShader = !fromPool && palette != null;
-        MeshRenderData.Binding binding = fromPool ? MeshRenderData.Binding.DEFORMED
+        MeshRenderData.Binding binding = fromPool
+                ? MeshRenderData.Binding.DEFORMED
                 : deformInShader ? MeshRenderData.Binding.SKINNED : MeshRenderData.Binding.RIGID;
         ShaderPrograms.Variant variant = ShaderPrograms.Variant.of(binding, false);
         // the pass's own shader; one whose program could not be built is drawn plain rather than lost
@@ -113,8 +124,10 @@ public final class MeshDrawCall {
         // instead of copying them by hand. The hand-rolled version read the light directions off
         // whichever shader happened to be bound last, which is stale by definition and showed up
         // as characters lit noticeably darker than everything around them.
-        shader.setDefaultUniforms(VertexFormat.Mode.TRIANGLES,
-                RenderSystem.getModelViewMatrix(), RenderSystem.getProjectionMatrix(),
+        shader.setDefaultUniforms(
+                VertexFormat.Mode.TRIANGLES,
+                RenderSystem.getModelViewMatrix(),
+                RenderSystem.getProjectionMatrix(),
                 minecraft.getWindow());
         RenderSystem.setupShaderLights(shader);
 
@@ -154,9 +167,10 @@ public final class MeshDrawCall {
         if (fromPool) {
             // the pool is bound as a storage buffer for the draw, the same buffer the compute pass
             // wrote through — a buffer object is untyped, so no copy happens anywhere
-            org.lwjgl.opengl.GL30.glBindBufferBase(org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BUFFER,
-                    POOL_BINDING, com.lowdragmc.entitystudio.client.render.deform.DeformScheduler
-                            .poolBufferId());
+            org.lwjgl.opengl.GL30.glBindBufferBase(
+                    org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BUFFER,
+                    POOL_BINDING,
+                    com.lowdragmc.entitystudio.client.render.deform.DeformScheduler.poolBufferId());
         }
         mesh.draw(section, binding, 1, sortedIndices);
         shader.clear();

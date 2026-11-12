@@ -1,16 +1,16 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>{@code onStart}/{@code onEnd}, and the thing they exist to make possible.</b>
@@ -31,8 +31,7 @@ class LayeredMoveHooksTest {
     private void generate(LayeredMoveGroup group) {
         input.dt = 0.05f;
         out.reset();
-        group.generate(state, input, env, settings,
-                new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out);
+        group.generate(state, input, env, settings, new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out);
     }
 
     // ---- the hooks themselves ----
@@ -108,8 +107,8 @@ class LayeredMoveHooksTest {
         assertTrue(replayed.elapsed > 0f, "the copy carries the clock");
 
         generate(snapshot);
-        assertEquals(0, replayed.starts,
-                "the replayed move was already running; starting it again would redo its sampling");
+        assertEquals(
+                0, replayed.starts, "the replayed move was already running; starting it again would redo its sampling");
     }
 
     // ---- what the hook buys: a move that reads the world when it starts ----
@@ -123,13 +122,12 @@ class LayeredMoveHooksTest {
      */
     @Test
     void startRelativeResolvesAgainstTheFacingItStartedWith() {
-        LinearVelocityMove move = LinearVelocityMove.push(
-                new Vector3f(0f, 0f, 6f), 10f, MoveMixMode.OVERRIDE_VELOCITY);
+        LinearVelocityMove move = LinearVelocityMove.push(new Vector3f(0f, 0f, 6f), 10f, MoveMixMode.OVERRIDE_VELOCITY);
         move.space = LinearVelocityMove.Space.START_RELATIVE;
 
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(move);
-        state.yaw = 90f;                 // turned between queueing and starting
+        state.yaw = 90f; // turned between queueing and starting
         generate(group);
         assertEquals(-6f, out.velocity.x, 1e-4f, "it went the way the body faced when it started");
         assertEquals(0f, out.velocity.z, 1e-4f);
@@ -144,8 +142,7 @@ class LayeredMoveHooksTest {
     /** ⚠️ And it is rewritten in world axes, so a replay cannot rotate it twice. */
     @Test
     void startRelativeBecomesWorldSoItIsNeverResolvedTwice() {
-        LinearVelocityMove move = LinearVelocityMove.push(
-                new Vector3f(0f, 0f, 6f), 10f, MoveMixMode.OVERRIDE_VELOCITY);
+        LinearVelocityMove move = LinearVelocityMove.push(new Vector3f(0f, 0f, 6f), 10f, MoveMixMode.OVERRIDE_VELOCITY);
         move.space = LinearVelocityMove.Space.START_RELATIVE;
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(move);
@@ -162,8 +159,7 @@ class LayeredMoveHooksTest {
      */
     @Test
     void alwaysRelativeFollowsTheBody() {
-        LinearVelocityMove move = LinearVelocityMove.push(
-                new Vector3f(0f, 0f, 6f), 10f, MoveMixMode.OVERRIDE_VELOCITY);
+        LinearVelocityMove move = LinearVelocityMove.push(new Vector3f(0f, 0f, 6f), 10f, MoveMixMode.OVERRIDE_VELOCITY);
         move.space = LinearVelocityMove.Space.ALWAYS_RELATIVE;
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(move);
@@ -177,7 +173,9 @@ class LayeredMoveHooksTest {
         assertEquals(-6f, out.velocity.x, 1e-4f, "it turned with the body");
         assertEquals(0f, out.velocity.z, 1e-4f);
 
-        assertEquals(LinearVelocityMove.Space.ALWAYS_RELATIVE, move.space,
+        assertEquals(
+                LinearVelocityMove.Space.ALWAYS_RELATIVE,
+                move.space,
                 "and it stays relative — the field is never rewritten");
     }
 
@@ -186,8 +184,8 @@ class LayeredMoveHooksTest {
     void theSpaceRoundTripsThroughTheWire() {
         LayeredMoves.bootstrap();
         for (LinearVelocityMove.Space space : LinearVelocityMove.Space.values()) {
-            LinearVelocityMove move = LinearVelocityMove.push(
-                    new Vector3f(1f, 2f, 3f), 5f, MoveMixMode.ADDITIVE_VELOCITY);
+            LinearVelocityMove move =
+                    LinearVelocityMove.push(new Vector3f(1f, 2f, 3f), 5f, MoveMixMode.ADDITIVE_VELOCITY);
             move.space = space;
 
             ESStateBytes bytes = new ESStateBytes(64);
@@ -227,8 +225,8 @@ class LayeredMoveHooksTest {
         }
 
         @Override
-        public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                    SharedSettings settings, ProposedMove out) {
+        public boolean generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
             return false;
         }
 

@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.core.state;
 
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import org.joml.Vector3f;
 
 /**
  * What one kind of thing replicates, declared once.
@@ -244,8 +243,7 @@ public final class ESStateSchema<T> {
         while (remaining != 0L) {
             int index = Long.numberOfTrailingZeros(remaining);
             remaining &= remaining - 1;
-            if (fields.get(index).captureIfChanged(target, shadow, index, primBase[index],
-                    refBase[index], scratch)) {
+            if (fields.get(index).captureIfChanged(target, shadow, index, primBase[index], refBase[index], scratch)) {
                 changed |= 1L << index;
             }
         }
@@ -331,8 +329,7 @@ public final class ESStateSchema<T> {
          */
         public <S extends T> Builder<S> as(Class<S> type) {
             Builder<S> view = new Builder<>();
-            view.sink = field -> add(field.projectedFrom(field.name(), field.flags(),
-                    type::cast, type::cast));
+            view.sink = field -> add(field.projectedFrom(field.name(), field.flags(), type::cast, type::cast));
             return view;
         }
 
@@ -353,13 +350,11 @@ public final class ESStateSchema<T> {
          * A float rounded to {@code 1/scale} before it is sent <b>and before it is compared</b>, so
          * that noise below the quantum is not traffic.
          */
-        public Builder<T> f32q(String name, int flags, float scale, FloatGetter<T> getter,
-                               FloatSetter<T> setter) {
+        public Builder<T> f32q(String name, int flags, float scale, FloatGetter<T> getter, FloatSetter<T> setter) {
             return add(new ESStateField.F32QField<>(name, flags, scale, getter, setter));
         }
 
-        public Builder<T> utf(String name, int flags, Function<T, String> getter,
-                              RefSetter<T, String> setter) {
+        public Builder<T> utf(String name, int flags, Function<T, String> getter, RefSetter<T, String> setter) {
             return add(new ESStateField.UtfField<>(name, flags, getter, setter));
         }
 
@@ -377,8 +372,7 @@ public final class ESStateSchema<T> {
         }
 
         /** The escape hatch — see {@link ESStateField.CustomField}. */
-        public Builder<T> custom(String name, int flags, CustomWriter<T> writer,
-                                 CustomReader<T> reader) {
+        public Builder<T> custom(String name, int flags, CustomWriter<T> writer, CustomReader<T> reader) {
             return add(new ESStateField.CustomField<>(name, flags, writer, reader));
         }
 
@@ -394,8 +388,8 @@ public final class ESStateSchema<T> {
          *              were declared as — a block's whole state travels in a correction while only
          *              part of it is any use to a watcher
          */
-        public <S> Builder<T> embed(String prefix, ESStateSchema<S> schema, int flags,
-                                    Function<T, S> live, Function<T, S> peek) {
+        public <S> Builder<T> embed(
+                String prefix, ESStateSchema<S> schema, int flags, Function<T, S> live, Function<T, S> peek) {
             for (int i = 0; i < schema.size(); i++) {
                 ESStateField<S> inner = schema.field(i);
                 String name = prefix.isEmpty() ? inner.name() : prefix + "." + inner.name();

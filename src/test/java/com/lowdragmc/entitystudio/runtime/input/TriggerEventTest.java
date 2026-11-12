@@ -1,13 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
-import org.junit.jupiter.api.Test;
-
 import static com.lowdragmc.entitystudio.runtime.input.TriggerState.NONE;
 import static com.lowdragmc.entitystudio.runtime.input.TriggerState.ONGOING;
 import static com.lowdragmc.entitystudio.runtime.input.TriggerState.TRIGGERED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The whole state machine, transition by transition.</b>

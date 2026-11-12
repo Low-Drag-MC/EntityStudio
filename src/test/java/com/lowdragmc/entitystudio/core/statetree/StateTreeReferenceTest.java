@@ -1,11 +1,5 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.UUID;
-
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG1;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG2;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG3;
@@ -16,6 +10,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
 
 /**
  * Not Unreal's tests — {@code StateTreeReference.cpp} and {@code StateTreeReference.h:177-255}: a reference's parameters follow
@@ -148,13 +147,17 @@ class StateTreeReferenceTest extends StateTreeTestBase {
         StateTreeReferenceOverrides overrides = new StateTreeReferenceOverrides();
         overrides.addOverride(TAG1, reference);
         reference.setStateTree(treeOf("B"));
-        assertSame(tree, overrides.getOverrideItems().get(0).stateTreeReference().getStateTree());
+        assertSame(
+                tree, overrides.getOverrideItems().get(0).stateTreeReference().getStateTree());
         StateTreeReferenceOverrides copy = overrides.copy();
-        assertNotSame(overrides.getOverrideItems().get(0).stateTreeReference(),
+        assertNotSame(
+                overrides.getOverrideItems().get(0).stateTreeReference(),
                 copy.getOverrideItems().get(0).stateTreeReference());
     }
 
     private static List<GameplayTag> tags(StateTreeReferenceOverrides overrides) {
-        return overrides.getOverrideItems().stream().map(StateTreeReferenceOverrides.Item::stateTag).toList();
+        return overrides.getOverrideItems().stream()
+                .map(StateTreeReferenceOverrides.Item::stateTag)
+                .toList();
     }
 }

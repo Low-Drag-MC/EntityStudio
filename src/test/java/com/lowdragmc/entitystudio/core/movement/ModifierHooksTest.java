@@ -1,23 +1,22 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifierType;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifiers;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
-import org.joml.Vector3f;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>A modifier's {@code onPreMovement}/{@code onPostMovement}</b> — Unreal's, around every sub-step
@@ -35,8 +34,7 @@ class ModifierHooksTest {
     /** Writes down every hook, with the slice it was handed and whether it was a lived tick. */
     private static class Recording extends MovementModifier {
         static final MovementModifierType<Recording> TYPE =
-                MovementModifiers.register("es:test/hook_recording",
-                        () -> new Recording("", new ArrayList<>()));
+                MovementModifiers.register("es:test/hook_recording", () -> new Recording("", new ArrayList<>()));
 
         final String name;
         final List<String> events;
@@ -53,8 +51,7 @@ class ModifierHooksTest {
         }
 
         @Override
-        public void applyTo(SharedSettings settings, MoveState state) {
-        }
+        public void applyTo(SharedSettings settings, MoveState state) {}
 
         @Override
         public void onPreMovement(Context context, MoveInput slice) {
@@ -67,12 +64,10 @@ class ModifierHooksTest {
         }
 
         @Override
-        public void write(ESStateOut out) {
-        }
+        public void write(ESStateOut out) {}
 
         @Override
-        public void read(ESStateIn in) {
-        }
+        public void read(ESStateIn in) {}
 
         @Override
         public MovementModifier copy() {
@@ -104,28 +99,35 @@ class ModifierHooksTest {
     /** A mode that does nothing, so the hooks are the only thing that happens. */
     private record Idle(String id) implements MovementMode {
         @Override
-        public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 SharedSettings settings, ProposedMove out) {
-        }
+        public void generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {}
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove proposed, MoveExecutor executor,
-                             MoveExecutor.SweepResult scratch) {
-        }
+        public void simulate(
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                ProposedMove proposed,
+                MoveExecutor executor,
+                MoveExecutor.SweepResult scratch) {}
     }
 
     /** Spends half the slice and hands the rest to {@code next}. */
     private record HandsOver(String id, String next) implements MovementMode {
         @Override
-        public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 SharedSettings settings, ProposedMove out) {
-        }
+        public void generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {}
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove proposed, MoveExecutor executor,
-                             MoveExecutor.SweepResult scratch) {
+        public void simulate(
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                ProposedMove proposed,
+                MoveExecutor executor,
+                MoveExecutor.SweepResult scratch) {
             proposed.requestMode(next, input.dt / 2f);
         }
     }
@@ -144,8 +146,7 @@ class ModifierHooksTest {
     private static void step(MoveState state, ModeTable table, MoveSolver.Scratch scratch) {
         MoveInput input = new MoveInput();
         input.dt = DT;
-        MoveSolver.step(state, input, new MoveEnv(), SharedSettings.defaults(), table,
-                Worlds.NOWHERE, scratch);
+        MoveSolver.step(state, input, new MoveEnv(), SharedSettings.defaults(), table, Worlds.NOWHERE, scratch);
     }
 
     // ---- when ----
@@ -167,10 +168,8 @@ class ModifierHooksTest {
     void aTickTheModeHandsOnHasHooksAroundEachSlice() {
         List<String> events = new ArrayList<>();
         MoveState state = running("a", new Recording("", events));
-        step(state, new ModeTable().put(new HandsOver("a", "b")).put(new Idle("b")),
-                new MoveSolver.Scratch());
-        assertEquals(List.of("pre " + DT, "post " + DT, "pre " + DT / 2f, "post " + DT / 2f),
-                events);
+        step(state, new ModeTable().put(new HandsOver("a", "b")).put(new Idle("b")), new MoveSolver.Scratch());
+        assertEquals(List.of("pre " + DT, "post " + DT, "pre " + DT / 2f, "post " + DT / 2f), events);
     }
 
     /**
@@ -181,19 +180,17 @@ class ModifierHooksTest {
     void aSliceATransitionTookStillEndsWithAPost() {
         List<String> events = new ArrayList<>();
         MoveState state = running("a", new Recording("", events));
-        ModeTable table = new ModeTable().put(new Idle("a")).put(new Idle("b"))
-                .transition("a", new MoveTransition() {
-                    @Override
-                    public String id() {
-                        return "es:test/always_b";
-                    }
+        ModeTable table = new ModeTable().put(new Idle("a")).put(new Idle("b")).transition("a", new MoveTransition() {
+            @Override
+            public String id() {
+                return "es:test/always_b";
+            }
 
-                    @Override
-                    public String evaluate(MoveState state, MoveInput input, MoveEnv env,
-                                           SharedSettings settings) {
-                        return "b";
-                    }
-                });
+            @Override
+            public String evaluate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings) {
+                return "b";
+            }
+        });
         step(state, table, new MoveSolver.Scratch());
         assertEquals("b", state.modeId);
         assertEquals(List.of("pre " + DT, "post " + DT, "pre " + DT, "post " + DT), events);
@@ -227,11 +224,10 @@ class ModifierHooksTest {
             }
         };
         Recording after = new Recording("after ", events);
-        after.tagged(GameplayTag.of("after"));   // or the two match and the second is refused as a duplicate
+        after.tagged(GameplayTag.of("after")); // or the two match and the second is refused as a duplicate
         MoveState state = running("a", quitter, after);
         step(state, new ModeTable().put(new Idle("a")), new MoveSolver.Scratch());
-        assertEquals(List.of("quitter pre " + DT, "after pre " + DT, "quitter post " + DT,
-                "after post " + DT), events);
+        assertEquals(List.of("quitter pre " + DT, "after pre " + DT, "quitter post " + DT, "after post " + DT), events);
     }
 
     /**
@@ -249,8 +245,7 @@ class ModifierHooksTest {
             }
         };
         MoveState state = running("a", watcher);
-        step(state, new ModeTable().put(new HandsOver("a", "b")).put(new Idle("b")),
-                new MoveSolver.Scratch());
+        step(state, new ModeTable().put(new HandsOver("a", "b")).put(new Idle("b")), new MoveSolver.Scratch());
         assertEquals(List.of("pre " + DT, "post in b", "pre " + DT / 2f, "post in b"), events);
     }
 
@@ -275,14 +270,12 @@ class ModifierHooksTest {
         MoveState replay = new MoveState();
         replay.copyFrom(crouched);
 
-        Vector3f freeWent = Worlds.run(free, input, new MoveEnv(), Worlds.characterTable(),
-                Worlds.FLOOR, 10);
-        Vector3f crouchedWent = Worlds.run(crouched, input, new MoveEnv(), Worlds.characterTable(),
-                Worlds.FLOOR, 10);
-        Vector3f replayWent = Worlds.run(replay, input, new MoveEnv(), Worlds.characterTable(),
-                Worlds.FLOOR, 10);
+        Vector3f freeWent = Worlds.run(free, input, new MoveEnv(), Worlds.characterTable(), Worlds.FLOOR, 10);
+        Vector3f crouchedWent = Worlds.run(crouched, input, new MoveEnv(), Worlds.characterTable(), Worlds.FLOOR, 10);
+        Vector3f replayWent = Worlds.run(replay, input, new MoveEnv(), Worlds.characterTable(), Worlds.FLOOR, 10);
 
-        assertTrue(crouchedWent.z < freeWent.z * 0.6f,
+        assertTrue(
+                crouchedWent.z < freeWent.z * 0.6f,
                 "the hook's crouch slowed the walk: " + crouchedWent.z + " vs " + freeWent.z);
         assertEquals(crouchedWent.z, replayWent.z, 0f, "and a replay from the snapshot is exact");
         assertTrue(crouched.matches(replay));
@@ -296,8 +289,16 @@ class ModifierHooksTest {
     void aPredictionRunsTheHooksAndSaysItIsNotALivedTick() {
         List<String> events = new ArrayList<>();
         MoveState state = running(MovementModes.WALKING, new Recording("", events));
-        MovePredictor.predict(state, new MoveInput(), new MoveEnv(), SharedSettings.defaults(),
-                Worlds.characterTable(), DT, 1, new MovePredictor.Scratch(), new MoveTrajectory(4));
+        MovePredictor.predict(
+                state,
+                new MoveInput(),
+                new MoveEnv(),
+                SharedSettings.defaults(),
+                Worlds.characterTable(),
+                DT,
+                1,
+                new MovePredictor.Scratch(),
+                new MoveTrajectory(4));
         assertEquals(List.of("pre " + DT + " again", "post " + DT + " again"), events);
     }
 
@@ -327,14 +328,15 @@ class ModifierHooksTest {
     void aModifierIsFoundByItsClassSubclassesIncludedActiveFirst() {
         MoveState state = new MoveState();
         Recording first = new Recording("first", new ArrayList<>());
-        Recording sub = new Recording("sub", new ArrayList<>()) {
-        };
+        Recording sub = new Recording("sub", new ArrayList<>()) {};
         sub.tagged(GameplayTag.of("sub"));
         state.modifiers.queue(sub);
         state.modifiers.flush(0f, () -> state);
         state.modifiers.queue(first);
 
-        assertSame(sub, state.modifiers.find(Recording.class),
+        assertSame(
+                sub,
+                state.modifiers.find(Recording.class),
                 "a subclass answers for its parent, and the active one before the queued one");
         assertNull(state.modifiers.find(ScaledSpeedModifier.class));
 

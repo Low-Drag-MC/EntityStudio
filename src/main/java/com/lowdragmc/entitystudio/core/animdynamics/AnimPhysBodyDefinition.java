@@ -56,7 +56,9 @@ public final class AnimPhysBodyDefinition {
 
     // ---- constraint setup ----
 
-    @Configurable(name = "es.anim_dynamics.angular_constraint_type", tips = "es.anim_dynamics.angular_constraint_type.tips")
+    @Configurable(
+            name = "es.anim_dynamics.angular_constraint_type",
+            tips = "es.anim_dynamics.angular_constraint_type.tips")
     public AnimPhysAngularConstraintType angularConstraintType = AnimPhysAngularConstraintType.Cone;
 
     /** Which of the bone's axes is the twist axis, for an {@code Angular} range. */
@@ -65,7 +67,9 @@ public final class AnimPhysBodyDefinition {
 
     /** Half-angle of the cone, degrees, when the type is {@code Cone}. */
     @Configurable(name = "es.anim_dynamics.cone_angle", tips = "es.anim_dynamics.cone_angle.tips")
-    @ConfigNumber(range = {0, 180}, wheel = 1)
+    @ConfigNumber(
+            range = {0, 180},
+            wheel = 1)
     public float coneAngle = 30f;
 
     /** Per-axis lower bounds, degrees, when the type is {@code Angular}; equal bounds lock an axis. */
@@ -100,12 +104,15 @@ public final class AnimPhysBodyDefinition {
      * The body's radius against a limit sphere or plane, blocks — and, for a fitted body, half the
      * thickness of its box.
      */
-    @Configurable(name = "es.anim_dynamics.sphere_collision_radius", tips = "es.anim_dynamics.sphere_collision_radius.tips")
-    @ConfigNumber(range = {0.01, 2}, wheel = 0.01)
+    @Configurable(
+            name = "es.anim_dynamics.sphere_collision_radius",
+            tips = "es.anim_dynamics.sphere_collision_radius.tips")
+    @ConfigNumber(
+            range = {0.01, 2},
+            wheel = 0.01)
     public float sphereCollisionRadius = 0.06f;
 
-    public AnimPhysBodyDefinition() {
-    }
+    public AnimPhysBodyDefinition() {}
 
     /** Whether the linear setup is a plain ball joint — Unreal's {@code bLinearFullyLocked}. */
     public boolean linearFullyLocked() {
@@ -115,8 +122,7 @@ public final class AnimPhysBodyDefinition {
     }
 
     private static boolean locked(AnimPhysLinearConstraintType type, float min, float max) {
-        return type == AnimPhysLinearConstraintType.Limited && Math.abs(max - min) < 1.0E-6f
-                && Math.abs(min) < 1.0E-6f;
+        return type == AnimPhysLinearConstraintType.Limited && Math.abs(max - min) < 1.0E-6f && Math.abs(min) < 1.0E-6f;
     }
 
     /** Whether the box is left to be fitted to the bone. */
@@ -169,17 +175,23 @@ public final class AnimPhysBodyDefinition {
         if (parts.length > i) body.boundBone = BoneName.of(parts[i++]);
         if (parts.length > i) readVector(parts[i++], body.boxExtents);
         if (parts.length > i) readVector(parts[i++], body.localJointOffset);
-        if (parts.length > i) body.angularConstraintType = readEnum(parts[i++], AnimPhysAngularConstraintType.class, body.angularConstraintType);
+        if (parts.length > i)
+            body.angularConstraintType =
+                    readEnum(parts[i++], AnimPhysAngularConstraintType.class, body.angularConstraintType);
         if (parts.length > i) body.twistAxis = readEnum(parts[i++], AnimPhysTwistAxis.class, body.twistAxis);
         if (parts.length > i) body.coneAngle = parseFloat(parts[i++], body.coneAngle);
         if (parts.length > i) readVector(parts[i++], body.angularLimitsMin);
         if (parts.length > i) readVector(parts[i++], body.angularLimitsMax);
-        if (parts.length > i) body.linearXLimitType = readEnum(parts[i++], AnimPhysLinearConstraintType.class, body.linearXLimitType);
-        if (parts.length > i) body.linearYLimitType = readEnum(parts[i++], AnimPhysLinearConstraintType.class, body.linearYLimitType);
-        if (parts.length > i) body.linearZLimitType = readEnum(parts[i++], AnimPhysLinearConstraintType.class, body.linearZLimitType);
+        if (parts.length > i)
+            body.linearXLimitType = readEnum(parts[i++], AnimPhysLinearConstraintType.class, body.linearXLimitType);
+        if (parts.length > i)
+            body.linearYLimitType = readEnum(parts[i++], AnimPhysLinearConstraintType.class, body.linearYLimitType);
+        if (parts.length > i)
+            body.linearZLimitType = readEnum(parts[i++], AnimPhysLinearConstraintType.class, body.linearZLimitType);
         if (parts.length > i) readVector(parts[i++], body.linearAxesMin);
         if (parts.length > i) readVector(parts[i++], body.linearAxesMax);
-        if (parts.length > i) body.collisionType = readEnum(parts[i++], AnimPhysCollisionType.class, body.collisionType);
+        if (parts.length > i)
+            body.collisionType = readEnum(parts[i++], AnimPhysCollisionType.class, body.collisionType);
         if (parts.length > i) body.sphereCollisionRadius = parseFloat(parts[i], body.sphereCollisionRadius);
         return body;
     }

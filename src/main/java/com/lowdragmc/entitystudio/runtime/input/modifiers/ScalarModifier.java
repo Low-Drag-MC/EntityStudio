@@ -11,13 +11,21 @@ public final class ScalarModifier extends InputModifier {
     public static final String ID = "es:scalar";
 
     @Configurable(name = "es.input.scale_x", tips = "es.input.scale_x.tip")
-    @ConfigNumber(range = {-100, 100}, wheel = 0.1)
+    @ConfigNumber(
+            range = {-100, 100},
+            wheel = 0.1)
     public float x = 1f;
+
     @Configurable(name = "es.input.scale_y", tips = "es.input.scale_y.tip")
-    @ConfigNumber(range = {-100, 100}, wheel = 0.1)
+    @ConfigNumber(
+            range = {-100, 100},
+            wheel = 0.1)
     public float y = 1f;
+
     @Configurable(name = "es.input.scale_z", tips = "es.input.scale_z.tip")
-    @ConfigNumber(range = {-100, 100}, wheel = 0.1)
+    @ConfigNumber(
+            range = {-100, 100},
+            wheel = 0.1)
     public float z = 1f;
 
     @Override

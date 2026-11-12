@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.statetree;
 
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 
 /**
  * <b>The State Tree editor's view settings</b> — Unreal's {@code UStateTreeEditorUserSettings}
@@ -18,6 +17,7 @@ public final class StateTreeEditorSettings {
 
     /** Unreal's {@code EStateTreeEditorUserSettingsNodeType} bits ({@code StateTreeEditorUserSettings.h:8-20}). */
     public static final int CONDITION = 1;
+
     public static final int TASK = 2;
     public static final int TRANSITION = 4;
     public static final int FLAG = 8;
@@ -37,6 +37,7 @@ public final class StateTreeEditorSettings {
     public static final String NODE_HEIGHT = "state_tree.node_height";
     /** The default heights (Unreal's are 32 and 16 of its pixels). */
     public static final float DEFAULT_STATE_HEIGHT = 12f;
+
     public static final float DEFAULT_NODE_HEIGHT = 9f;
     /** Unreal's {@code ClampMin}. */
     static final float MIN_HEIGHT = 8f;
@@ -44,8 +45,7 @@ public final class StateTreeEditorSettings {
     private static boolean displayIds;
     private static int version;
 
-    private StateTreeEditorSettings() {
-    }
+    private StateTreeEditorSettings() {}
 
     /** Bumped on every change: the States rows are made again when it moves. */
     static int version() {
@@ -109,15 +109,16 @@ public final class StateTreeEditorSettings {
 
     /** A flag's name as the combo lists it — Unreal's enum entries have no display name, so their identifiers. */
     static Component flagName(int bit) {
-        return Component.translatable(switch (bit) {
-            case CONDITION -> "es.state_tree.editor.view.flag.condition";
-            case TASK -> "es.state_tree.editor.view.flag.task";
-            case TRANSITION -> "es.state_tree.editor.view.flag.transition";
-            case FLAG -> "es.state_tree.editor.view.flag.flag";
-            case PARAMETER -> "es.state_tree.editor.view.flag.parameter";
-            case UTILITY -> "es.state_tree.editor.view.flag.utility";
-            default -> "es.state_tree.editor.view.flag.evaluator";
-        });
+        return Component.translatable(
+                switch (bit) {
+                    case CONDITION -> "es.state_tree.editor.view.flag.condition";
+                    case TASK -> "es.state_tree.editor.view.flag.task";
+                    case TRANSITION -> "es.state_tree.editor.view.flag.transition";
+                    case FLAG -> "es.state_tree.editor.view.flag.flag";
+                    case PARAMETER -> "es.state_tree.editor.view.flag.parameter";
+                    case UTILITY -> "es.state_tree.editor.view.flag.utility";
+                    default -> "es.state_tree.editor.view.flag.evaluator";
+                });
     }
 
     /**

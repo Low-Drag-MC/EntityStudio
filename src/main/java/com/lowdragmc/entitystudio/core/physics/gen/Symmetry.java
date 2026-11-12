@@ -11,9 +11,6 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsChain;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.physics.ProfileEdits;
 import com.lowdragmc.entitystudio.core.physics.Provenance;
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumSet;
@@ -24,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Symmetry</b> (doc 56 §17.14, 2e-3): a change made on one side made on the other in the same step — beyond UE, as
@@ -34,37 +32,41 @@ import java.util.Set;
  */
 public final class Symmetry {
 
-    private Symmetry() {
-    }
+    private Symmetry() {}
 
     /**
      * An edit's source that makes both sides itself — Mirror: symmetry leaves it alone (followed, it would be mirrored back
      * onto where it came from). A new one for each, so two never run together into one undo step.
      */
-    public static final class BothSides {
-    }
+    public static final class BothSides {}
 
     /**
      * What the other side was made from inside one edit or one drag — every frame of a drag measured from where it began, so
      * what the last frame made over must not be taken for the author's change.
      */
     public static final class Written {
-        private final Set<String> bodies = new HashSet<>(), joints = new HashSet<>(), chains = new HashSet<>(),
-                rules = new HashSet<>(), grouped = new HashSet<>();
+        private final Set<String> bodies = new HashSet<>(),
+                joints = new HashSet<>(),
+                chains = new HashSet<>(),
+                rules = new HashSet<>(),
+                grouped = new HashSet<>();
     }
 
     /**
      * What {@link #mirror} made over; the bones it could not, on the middle or with nothing across them; and the chains that
      * are their own mirror image already (both sides, or the middle)
      */
-    public record Report(Set<String> made, Set<String> alone, Set<String> both) {
-    }
+    public record Report(Set<String> made, Set<String> alone, Set<String> both) {}
 
     // ------------------------------------------------------------------ following
 
     /** What changed from {@code before} to {@code asset} on one side, made on the other; chains made with {@code fits}. */
-    public static void follow(PhysicsAsset before, PhysicsAsset asset, Mirror.Opposites opposites, Written written,
-                              @Nullable ChainGenerator.Fits fits) {
+    public static void follow(
+            PhysicsAsset before,
+            PhysicsAsset asset,
+            Mirror.Opposites opposites,
+            Written written,
+            @Nullable ChainGenerator.Fits fits) {
         followChains(before, asset, opposites, written, fits);
         followBodies(before, asset, opposites, written);
         followJoints(before, asset, opposites, written);
@@ -72,8 +74,12 @@ public final class Symmetry {
         followGroups(before, asset, opposites, written);
     }
 
-    private static void followChains(PhysicsAsset before, PhysicsAsset asset, Mirror.Opposites opposites, Written written,
-                                     @Nullable ChainGenerator.Fits fits) {
+    private static void followChains(
+            PhysicsAsset before,
+            PhysicsAsset asset,
+            Mirror.Opposites opposites,
+            Written written,
+            @Nullable ChainGenerator.Fits fits) {
         Set<String> ids = new LinkedHashSet<>();
         before.chains.forEach(chain -> ids.add(chain.id));
         asset.chains.forEach(chain -> ids.add(chain.id));
@@ -146,8 +152,8 @@ public final class Symmetry {
      * has nothing across left out of it), and its name the other side's when the name says one. True when which bones it
      * covers changed.
      */
-    private static boolean setAcross(PhysicsAsset asset, PhysicsChain chain, PhysicsChain into, List<String> roots,
-                                     Mirror.Opposites opposites) {
+    private static boolean setAcross(
+            PhysicsAsset asset, PhysicsChain chain, PhysicsChain into, List<String> roots, Mirror.Opposites opposites) {
         List<String> excluded = new ArrayList<>();
         for (String bone : chain.excluded) {
             String other = opposites.of(bone);
@@ -186,7 +192,8 @@ public final class Symmetry {
         return null;
     }
 
-    private static void followBodies(PhysicsAsset before, PhysicsAsset asset, Mirror.Opposites opposites, Written written) {
+    private static void followBodies(
+            PhysicsAsset before, PhysicsAsset asset, Mirror.Opposites opposites, Written written) {
         Set<String> bones = new LinkedHashSet<>();
         before.bodies.forEach(body -> bones.add(body.bone));
         asset.bodies.forEach(body -> bones.add(body.bone));
@@ -197,8 +204,11 @@ public final class Symmetry {
             }
             EnumSet<Mirror.BodyPart> parts = authors(was, now);
             String other = opposites.of(bone);
-            if (parts.isEmpty() || other == null || other.equals(bone)
-                    || !written.bodies.contains(other) && !authors(before.body(other), asset.body(other)).isEmpty()) {
+            if (parts.isEmpty()
+                    || other == null
+                    || other.equals(bone)
+                    || !written.bodies.contains(other)
+                            && !authors(before.body(other), asset.body(other)).isEmpty()) {
                 continue;
             }
             PhysicsBody there = asset.body(other);
@@ -259,7 +269,8 @@ public final class Symmetry {
         return parts;
     }
 
-    private static void followJoints(PhysicsAsset before, PhysicsAsset asset, Mirror.Opposites opposites, Written written) {
+    private static void followJoints(
+            PhysicsAsset before, PhysicsAsset asset, Mirror.Opposites opposites, Written written) {
         Map<String, PhysicsConstraint> wasByChild = byChild(before), nowByChild = byChild(asset);
         Set<String> children = new LinkedHashSet<>(wasByChild.keySet());
         children.addAll(nowByChild.keySet());
@@ -270,8 +281,12 @@ public final class Symmetry {
             }
             EnumSet<Mirror.JointPart> parts = authors(was, now);
             String other = opposites.of(child);
-            if (parts.isEmpty() || other == null || other.equals(child) || !written.joints.contains(other)
-                    && !authors(wasByChild.get(other), nowByChild.get(other)).isEmpty()) {
+            if (parts.isEmpty()
+                    || other == null
+                    || other.equals(child)
+                    || !written.joints.contains(other)
+                            && !authors(wasByChild.get(other), nowByChild.get(other))
+                                    .isEmpty()) {
                 continue;
             }
             PhysicsConstraint there = Mirror.jointOf(asset, other);
@@ -288,11 +303,13 @@ public final class Symmetry {
                     continue;
                 }
                 there = new PhysicsConstraint(other, now.parentBone);
-                there.name = freeJointName(asset, Mirror.mirrorName(now.name) != null ? Mirror.mirrorName(now.name) : other);
+                there.name =
+                        freeJointName(asset, Mirror.mirrorName(now.name) != null ? Mirror.mirrorName(now.name) : other);
                 asset.constraints.add(there);
                 parts = EnumSet.allOf(Mirror.JointPart.class);
             }
-            // the way round the two were written to each other — asked of the frames before the change: a joint turned a
+            // the way round the two were written to each other — asked of the frames before the change: a joint turned
+            // a
             // quarter (Q) would leave it a toss — and its settings written that way again with its frames
             boolean turned = Mirror.turned(was != null ? was : now, fresh ? null : there, opposites);
             if (parts.contains(Mirror.JointPart.FRAMES)) {
@@ -335,8 +352,10 @@ public final class Symmetry {
             if (!hand.isOverridden(Provenance.FRAMES) && was.parentBone.equals(now.parentBone)) {
                 parts.remove(Mirror.JointPart.FRAMES);
             }
-            boolean angles = hand.isOverridden(Provenance.TWIST) || hand.isOverridden(Provenance.SWING1)
-                    || hand.isOverridden(Provenance.SWING2) || hand.isOverridden(Provenance.DRIVE);
+            boolean angles = hand.isOverridden(Provenance.TWIST)
+                    || hand.isOverridden(Provenance.SWING1)
+                    || hand.isOverridden(Provenance.SWING2)
+                    || hand.isOverridden(Provenance.DRIVE);
             if (!angles && onlyChainsSettings(was, now)) {
                 parts.remove(Mirror.JointPart.SETTINGS);
             }
@@ -382,7 +401,8 @@ public final class Symmetry {
         }
     }
 
-    private static void followRules(PhysicsAsset before, PhysicsAsset asset, Mirror.Opposites opposites, Written written) {
+    private static void followRules(
+            PhysicsAsset before, PhysicsAsset asset, Mirror.Opposites opposites, Written written) {
         Map<String, Boolean> was = rules(before), now = rules(asset);
         // a chain writes its own, and its across writes theirs
         Set<String> chains = new HashSet<>();
@@ -400,7 +420,8 @@ public final class Symmetry {
                 continue;
             }
             String across = pair(a, b);
-            if (across.equals(key) || !written.rules.contains(across) && !Objects.equals(was.get(across), now.get(across))) {
+            if (across.equals(key)
+                    || !written.rules.contains(across) && !Objects.equals(was.get(across), now.get(across))) {
                 continue;
             }
             Boolean collide = now.get(key);
@@ -425,19 +446,24 @@ public final class Symmetry {
         return a.compareTo(b) <= 0 ? a + "|" + b : b + "|" + a;
     }
 
-    private static void followGroups(PhysicsAsset before, PhysicsAsset asset, Mirror.Opposites opposites, Written written) {
+    private static void followGroups(
+            PhysicsAsset before, PhysicsAsset asset, Mirror.Opposites opposites, Written written) {
         Map<String, String> wasIn = groups(before), nowIn = groups(asset);
         for (PhysicsBody body : List.copyOf(asset.bodies)) {
             String bone = body.bone;
             String now = nowIn.get(bone);
             // a chain keeps its bodies in its own group
-            if (written.grouped.contains(bone) || Objects.equals(wasIn.get(bone), now) || before.body(bone) == null
+            if (written.grouped.contains(bone)
+                    || Objects.equals(wasIn.get(bone), now)
+                    || before.body(bone) == null
                     || chainMade(body.provenance)) {
                 continue;
             }
             String other = opposites.of(bone);
             PhysicsBody there = other == null ? null : asset.body(other);
-            if (there == null || other.equals(bone) || chainMade(there.provenance)
+            if (there == null
+                    || other.equals(bone)
+                    || chainMade(there.provenance)
                     || !written.grouped.contains(other) && !Objects.equals(wasIn.get(other), nowIn.get(other))) {
                 continue;
             }
@@ -476,10 +502,16 @@ public final class Symmetry {
      *
      * @param joints the selected joints, by the bone they end at
      */
-    public static Report mirror(PhysicsAsset asset, Mirror.Opposites opposites, Collection<String> bodies,
-                                Collection<String> joints, @Nullable ChainGenerator.Fits fits) {
+    public static Report mirror(
+            PhysicsAsset asset,
+            Mirror.Opposites opposites,
+            Collection<String> bodies,
+            Collection<String> joints,
+            @Nullable ChainGenerator.Fits fits) {
         Set<String> made = new LinkedHashSet<>(), alone = new LinkedHashSet<>(), both = new LinkedHashSet<>();
-        Set<String> chainIds = new LinkedHashSet<>(), loose = new LinkedHashSet<>(), looseJoints = new LinkedHashSet<>();
+        Set<String> chainIds = new LinkedHashSet<>(),
+                loose = new LinkedHashSet<>(),
+                looseJoints = new LinkedHashSet<>();
         for (String bone : bodies) {
             PhysicsBody body = asset.body(bone);
             String chain = body == null ? null : Provenance.chainId(body.provenance.source);
@@ -570,24 +602,28 @@ public final class Symmetry {
     }
 
     /** What was edited by hand on a chain's bodies and joints, made over onto the chain across's — as edited by hand there. */
-    private static void handEditsAcross(PhysicsAsset asset, PhysicsChain chain, PhysicsChain other, Mirror.Opposites opposites) {
+    private static void handEditsAcross(
+            PhysicsAsset asset, PhysicsChain chain, PhysicsChain other, Mirror.Opposites opposites) {
         String source = Provenance.chain(chain.id), otherSource = Provenance.chain(other.id);
         for (PhysicsBody body : List.copyOf(asset.bodies)) {
             String bone = opposites.of(body.bone);
             PhysicsBody there = bone == null ? null : asset.body(bone);
-            if (!source.equals(body.provenance.source) || there == null || !otherSource.equals(there.provenance.source)) {
+            if (!source.equals(body.provenance.source)
+                    || there == null
+                    || !otherSource.equals(there.provenance.source)) {
                 continue;
             }
             Provenance hand = body.provenance;
             for (Mirror.BodyPart part : Mirror.BodyPart.values()) {
-                boolean edited = switch (part) {
-                    case SHAPES -> hand.isOverridden(Provenance.SHAPES);
-                    case TYPE -> hand.isOverridden(Provenance.TYPE);
-                    case MASS -> hand.isOverridden(Provenance.MASS);
-                    case DAMPING -> hand.isOverridden(Provenance.DAMPING);
-                    case GRAVITY -> hand.isOverridden(Provenance.GRAVITY);
-                    case OTHER -> false;
-                };
+                boolean edited =
+                        switch (part) {
+                            case SHAPES -> hand.isOverridden(Provenance.SHAPES);
+                            case TYPE -> hand.isOverridden(Provenance.TYPE);
+                            case MASS -> hand.isOverridden(Provenance.MASS);
+                            case DAMPING -> hand.isOverridden(Provenance.DAMPING);
+                            case GRAVITY -> hand.isOverridden(Provenance.GRAVITY);
+                            case OTHER -> false;
+                        };
                 if (edited) {
                     Mirror.across(part, body, there, opposites);
                 }
@@ -596,7 +632,9 @@ public final class Symmetry {
         for (PhysicsConstraint joint : List.copyOf(asset.constraints)) {
             String bone = opposites.of(joint.childBone);
             PhysicsConstraint there = bone == null ? null : Mirror.jointOf(asset, bone);
-            if (!source.equals(joint.provenance.source) || there == null || !otherSource.equals(there.provenance.source)) {
+            if (!source.equals(joint.provenance.source)
+                    || there == null
+                    || !otherSource.equals(there.provenance.source)) {
                 continue;
             }
             Provenance hand = joint.provenance;
@@ -604,8 +642,10 @@ public final class Symmetry {
             if (hand.isOverridden(Provenance.FRAMES)) {
                 Mirror.across(Mirror.JointPart.FRAMES, joint, there, opposites, turned);
             }
-            if (hand.isOverridden(Provenance.TWIST) || hand.isOverridden(Provenance.SWING1)
-                    || hand.isOverridden(Provenance.SWING2) || hand.isOverridden(Provenance.DRIVE)) {
+            if (hand.isOverridden(Provenance.TWIST)
+                    || hand.isOverridden(Provenance.SWING1)
+                    || hand.isOverridden(Provenance.SWING2)
+                    || hand.isOverridden(Provenance.DRIVE)) {
                 Mirror.across(Mirror.JointPart.SETTINGS, joint, there, opposites, turned);
             }
         }
@@ -614,7 +654,8 @@ public final class Symmetry {
     /** UE's: the pairs {@code bone} has a rule for, the same across (a pair with one on the middle across it too); its group. */
     private static void pairsAndGroupAcross(PhysicsAsset asset, String bone, String other, Mirror.Opposites opposites) {
         for (BodyPairRule rule : List.copyOf(asset.pairRules)) {
-            String partner = rule.boneA().equals(bone) ? rule.boneB() : rule.boneB().equals(bone) ? rule.boneA() : null;
+            String partner =
+                    rule.boneA().equals(bone) ? rule.boneB() : rule.boneB().equals(bone) ? rule.boneA() : null;
             String across = partner == null ? null : opposites.of(partner);
             if (across != null && asset.body(across) != null) {
                 asset.setPairRule(other, across, rule.collide());

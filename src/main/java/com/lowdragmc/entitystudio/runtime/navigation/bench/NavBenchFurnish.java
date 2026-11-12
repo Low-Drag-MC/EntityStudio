@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.navigation.bench;
 
 import com.lowdragmc.entitystudio.test.gametest.NavMaze;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.SplittableRandom;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -17,10 +20,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.SlabType;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.SplittableRandom;
 
 /**
  * <b>Furnishes a superflat bench world</b> (doc 50 §5.16): the square round the centre cut into plots
@@ -42,6 +41,7 @@ final class NavBenchFurnish {
     private final ServerLevel level;
     /** The top block of the ground. */
     private final int base;
+
     private final BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
     /** How many plots got each thing: maze, village, lake, hills, wood, ruins. */
     final int[] counts = new int[6];
@@ -85,15 +85,15 @@ final class NavBenchFurnish {
         int width = 1 + random.nextInt(2);
         int most = (PLOT - 2 * MARGIN - 1) / (width + 1);
         int rooms = most - random.nextInt(4);
-        NavMaze maze = NavMaze.generate(rooms, width, random.nextLong(), 0.2 + random.nextDouble() * 0.2,
-                random.nextBoolean());
+        NavMaze maze = NavMaze.generate(
+                rooms, width, random.nextLong(), 0.2 + random.nextDouble() * 0.2, random.nextBoolean());
         int ox = x0 + (PLOT - maze.size) / 2;
         int oz = z0 + (PLOT - maze.size) / 2;
         maze.build((x, y, z, state) -> set(ox + x, base + y, oz + z, state));
         // ways in: a gap in the middle of each side, at the floor's base
         int mid = maze.size / 2;
         for (int y = 1; y <= NavMaze.WALL_HEIGHT; y++) {
-            for (int[] gap : new int[][]{{mid, 0}, {mid, maze.size - 1}, {0, mid}, {maze.size - 1, mid}}) {
+            for (int[] gap : new int[][] {{mid, 0}, {mid, maze.size - 1}, {0, mid}, {maze.size - 1, mid}}) {
                 if (maze.isOpen(Math.clamp(gap[0], 1, maze.size - 2), Math.clamp(gap[1], 1, maze.size - 2))) {
                     set(ox + gap[0], base + y, oz + gap[1], Blocks.AIR.defaultBlockState());
                 }
@@ -113,21 +113,24 @@ final class NavBenchFurnish {
             int z = z0 + MARGIN + random.nextInt(PLOT - 2 * MARGIN - d);
             boolean clear = true;
             for (int[] other : placed) {
-                if (x < other[0] + other[2] + 4 && other[0] < x + w + 4 && z < other[1] + other[3] + 4
+                if (x < other[0] + other[2] + 4
+                        && other[0] < x + w + 4
+                        && z < other[1] + other[3] + 4
                         && other[1] < z + d + 4) {
                     clear = false;
                     break;
                 }
             }
             if (clear) {
-                placed.add(new int[]{x, z, w, d});
+                placed.add(new int[] {x, z, w, d});
                 house(x, z, w, d, random);
             }
         }
     }
 
     private void house(int x, int z, int w, int d, SplittableRandom random) {
-        BlockState wall = random.nextBoolean() ? Blocks.COBBLESTONE.defaultBlockState()
+        BlockState wall = random.nextBoolean()
+                ? Blocks.COBBLESTONE.defaultBlockState()
                 : Blocks.SPRUCE_PLANKS.defaultBlockState();
         BlockState floor = Blocks.OAK_PLANKS.defaultBlockState();
         boolean upstairs = random.nextInt(100) < 35;
@@ -142,12 +145,15 @@ final class NavBenchFurnish {
                 if (upstairs && !edge) {
                     set(x + i, base + 4, z + j, floor);
                 }
-                set(x + i, base + roof, z + j, Blocks.OAK_SLAB.defaultBlockState().setValue(SlabBlock.TYPE,
-                        SlabType.BOTTOM));
+                set(
+                        x + i,
+                        base + roof,
+                        z + j,
+                        Blocks.OAK_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM));
             }
         }
         // windows, a block up, every few blocks along each wall
-        for (int y : upstairs ? new int[]{2, 6} : new int[]{2}) {
+        for (int y : upstairs ? new int[] {2, 6} : new int[] {2}) {
             for (int i = 2; i < w - 2; i += 3) {
                 set(x + i, base + y, z, Blocks.GLASS.defaultBlockState());
                 set(x + i, base + y, z + d - 1, Blocks.GLASS.defaultBlockState());
@@ -214,15 +220,21 @@ final class NavBenchFurnish {
                     continue;
                 }
                 // along the edge: joined to the posts either side of it on the edge
-                set(gx + i, base + 1, gz + j, fence
-                        .setValue(CrossCollisionBlock.NORTH, edgeX && j > 0)
-                        .setValue(CrossCollisionBlock.SOUTH, edgeX && j < gd - 1)
-                        .setValue(CrossCollisionBlock.WEST, edgeZ && i > 0)
-                        .setValue(CrossCollisionBlock.EAST, edgeZ && i < gw - 1));
+                set(
+                        gx + i,
+                        base + 1,
+                        gz + j,
+                        fence.setValue(CrossCollisionBlock.NORTH, edgeX && j > 0)
+                                .setValue(CrossCollisionBlock.SOUTH, edgeX && j < gd - 1)
+                                .setValue(CrossCollisionBlock.WEST, edgeZ && i > 0)
+                                .setValue(CrossCollisionBlock.EAST, edgeZ && i < gw - 1));
             }
         }
-        set(gx + gw / 2, base + 1, gz + gd - 1, Blocks.OAK_FENCE_GATE.defaultBlockState()
-                .setValue(FenceGateBlock.FACING, Direction.SOUTH));
+        set(
+                gx + gw / 2,
+                base + 1,
+                gz + gd - 1,
+                Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING, Direction.SOUTH));
     }
 
     // ---- a lake ----
@@ -307,7 +319,7 @@ final class NavBenchFurnish {
             if (!clear) {
                 continue;
             }
-            placed.add(new int[]{x, z});
+            placed.add(new int[] {x, z});
             int trunk = 4 + random.nextInt(3);
             for (int y = 1; y <= trunk; y++) {
                 set(x, base + y, z, log);
@@ -317,7 +329,8 @@ final class NavBenchFurnish {
                 int reach = y == trunk + 1 ? 1 : 2;
                 for (int i = -reach; i <= reach; i++) {
                     for (int j = -reach; j <= reach; j++) {
-                        if ((i != 0 || j != 0 || y > trunk) && Math.abs(i) + Math.abs(j) < 2 * reach + 1
+                        if ((i != 0 || j != 0 || y > trunk)
+                                && Math.abs(i) + Math.abs(j) < 2 * reach + 1
                                 && !(Math.abs(i) == reach && Math.abs(j) == reach && random.nextBoolean())) {
                             set(x + i, base + y, z + j, leaves);
                         }
@@ -337,7 +350,10 @@ final class NavBenchFurnish {
             }
         }
         for (int i = 0; i < 10; i++) {
-            set(x0 + MARGIN + random.nextInt(PLOT - 2 * MARGIN), base + 1, z0 + MARGIN + random.nextInt(PLOT - 2 * MARGIN),
+            set(
+                    x0 + MARGIN + random.nextInt(PLOT - 2 * MARGIN),
+                    base + 1,
+                    z0 + MARGIN + random.nextInt(PLOT - 2 * MARGIN),
                     leaves);
         }
     }
@@ -353,7 +369,8 @@ final class NavBenchFurnish {
             int z = z0 + MARGIN + random.nextInt(PLOT - 2 * MARGIN - (alongX ? 0 : length));
             int height = 2 + random.nextInt(3);
             int gap = random.nextInt(length);
-            BlockState stone = random.nextBoolean() ? Blocks.MOSSY_COBBLESTONE.defaultBlockState()
+            BlockState stone = random.nextBoolean()
+                    ? Blocks.MOSSY_COBBLESTONE.defaultBlockState()
                     : Blocks.STONE_BRICKS.defaultBlockState();
             for (int i = 0; i < length; i++) {
                 if (Math.abs(i - gap) <= 1) {

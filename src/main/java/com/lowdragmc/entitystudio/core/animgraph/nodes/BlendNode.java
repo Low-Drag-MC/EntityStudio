@@ -5,7 +5,6 @@ import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.TwoWayBlendSettings;
 import com.lowdragmc.entitystudio.core.animgraph.control.AlphaSettings;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-
 import java.util.function.Consumer;
 
 /**
@@ -28,6 +27,7 @@ import java.util.function.Consumer;
 public final class BlendNode extends AnimNode {
     /** {@link BlendListNode}'s reading of Unreal's {@code GetSmallestRelevantWeight}, for the same reason. */
     private static final float SMALLEST_RELEVANT_WEIGHT = 2f * RELEVANCY_EPS;
+
     private static final TwoWayBlendSettings DEFAULTS = new TwoWayBlendSettings();
 
     private final AnimNode a;
@@ -47,8 +47,14 @@ public final class BlendNode extends AnimNode {
      * @param alpha   the {@code Float} recipe's pin
      * @param enabled the {@code Bool} recipe's pin
      */
-    public BlendNode(AnimNode a, AnimNode b, TwoWayBlendSettings settings, SettingsPins pins, ValuePin alpha,
-                     ValuePin enabled, int stateSlot) {
+    public BlendNode(
+            AnimNode a,
+            AnimNode b,
+            TwoWayBlendSettings settings,
+            SettingsPins pins,
+            ValuePin alpha,
+            ValuePin enabled,
+            int stateSlot) {
         super(stateSlot);
         this.a = a;
         this.b = b;
@@ -62,6 +68,7 @@ public final class BlendNode extends AnimNode {
         final AlphaSettings.State alphaState = new AlphaSettings.State();
         /** Unreal's {@code InternalBlendAlpha}. */
         float alpha;
+
         boolean aRelevant;
         boolean bRelevant;
         /** What this instance reads — the compiled settings, or a copy the wired pins write. */

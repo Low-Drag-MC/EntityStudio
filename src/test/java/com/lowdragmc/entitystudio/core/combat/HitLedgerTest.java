@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.core.combat;
 
-import org.junit.jupiter.api.Test;
-
-import java.lang.management.ManagementFactory;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.lang.management.ManagementFactory;
+import org.junit.jupiter.api.Test;
 
 /**
  * {@link HitLedger}: the three counting rules of an attack window, on their own — design doc 32
@@ -114,7 +113,7 @@ class HitLedgerTest {
         HitLedger ledger = new HitLedger();
         ledger.admit(a, 0.05f, 0);
         ledger.admit(b, 0.05f, 0);
-        for (int i = 0; i < 1000; i++) {   // warm up
+        for (int i = 0; i < 1000; i++) { // warm up
             ledger.advance(0.05f);
             ledger.admit(a, 0.05f, 0);
             ledger.admit(b, 0f, 0);
@@ -123,8 +122,8 @@ class HitLedgerTest {
         long before = threads.getThreadAllocatedBytes(id);
         for (int i = 0; i < 10_000; i++) {
             ledger.advance(0.05f);
-            ledger.admit(a, 0.05f, 0);   // a re-hit every tick: an existing key rewritten
-            ledger.admit(b, 0f, 0);      // refused every tick
+            ledger.admit(a, 0.05f, 0); // a re-hit every tick: an existing key rewritten
+            ledger.admit(b, 0f, 0); // refused every tick
             ledger.hasHit(b);
         }
         long allocated = threads.getThreadAllocatedBytes(id) - before;

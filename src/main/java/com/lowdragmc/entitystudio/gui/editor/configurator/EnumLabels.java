@@ -13,8 +13,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class EnumLabels {
 
-    private EnumLabels() {
-    }
+    private EnumLabels() {}
 
     public static String key(@Nullable String rowKey, Enum<?> constant) {
         if (rowKey != null) {

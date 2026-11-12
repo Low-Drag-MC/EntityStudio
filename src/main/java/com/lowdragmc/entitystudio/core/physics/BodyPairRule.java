@@ -8,7 +8,9 @@ public record BodyPairRule(String boneA, String boneB, boolean collide) {
 
     /** With the two names in a fixed order, so a pair is one rule whichever way round it was given. */
     public static BodyPairRule of(String one, String other, boolean collide) {
-        return one.compareTo(other) <= 0 ? new BodyPairRule(one, other, collide) : new BodyPairRule(other, one, collide);
+        return one.compareTo(other) <= 0
+                ? new BodyPairRule(one, other, collide)
+                : new BodyPairRule(other, one, collide);
     }
 
     public boolean is(String one, String other) {

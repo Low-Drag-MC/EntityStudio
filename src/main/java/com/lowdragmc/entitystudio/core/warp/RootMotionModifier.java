@@ -28,7 +28,9 @@ import org.joml.Vector3f;
 public abstract class RootMotionModifier {
 
     public enum Phase {
-        WAITING, ACTIVE, DISABLED;
+        WAITING,
+        ACTIVE,
+        DISABLED;
 
         private static final Phase[] VALUES = values();
 
@@ -57,17 +59,21 @@ public abstract class RootMotionModifier {
         public final org.joml.Vector3d start = new org.joml.Vector3d();
         /** Which way it faced then, body yaw degrees — {@code StartTransform}'s rotation. */
         public float startYaw;
+
         public boolean hasCachedTarget;
         /** The target transform last applied, world — {@code CachedTargetTransform}. */
         public final org.joml.Vector3d cachedTarget = new org.joml.Vector3d();
+
         public float cachedTargetYaw;
         /** Whether the warp point lookup was attempted, so a failed one is not retried every tick. */
         public boolean warpPointResolved;
+
         public boolean hasWarpPointOffset;
         /** The root relative to the warp point, model space — {@code CachedOffsetFromWarpPoint}. */
         public final Vector3f warpPointOffset = new Vector3f();
         /** Radians about {@code +Y}, model space. */
         public float warpPointOffsetYaw;
+
         public boolean warpingPaused;
         public boolean rootMotionPaused;
 
@@ -151,10 +157,21 @@ public abstract class RootMotionModifier {
         @Override
         public String toString() {
             // ROOT: compared between a server and a client by the debugger, which need not share a locale
-            return phase + (phase == Phase.ACTIVE ? String.format(java.util.Locale.ROOT, " since %.3f", actualStartTime) : "")
-                    + (hasCachedTarget ? String.format(java.util.Locale.ROOT, " -> (%.2f, %.2f, %.2f) yaw %.1f",
-                    cachedTarget.x, cachedTarget.y, cachedTarget.z, cachedTargetYaw) : "")
-                    + (warpingPaused ? " [warping paused]" : "") + (rootMotionPaused ? " [root motion paused]" : "");
+            return phase
+                    + (phase == Phase.ACTIVE
+                            ? String.format(java.util.Locale.ROOT, " since %.3f", actualStartTime)
+                            : "")
+                    + (hasCachedTarget
+                            ? String.format(
+                                    java.util.Locale.ROOT,
+                                    " -> (%.2f, %.2f, %.2f) yaw %.1f",
+                                    cachedTarget.x,
+                                    cachedTarget.y,
+                                    cachedTarget.z,
+                                    cachedTargetYaw)
+                            : "")
+                    + (warpingPaused ? " [warping paused]" : "")
+                    + (rootMotionPaused ? " [root motion paused]" : "");
         }
     }
 
@@ -184,8 +201,7 @@ public abstract class RootMotionModifier {
      * Once per tick while the window is relevant and not disabled, before {@link #process} —
      * Unreal's {@code Update}. Where a warp finds its target and notices it moved.
      */
-    public void update(WarpContext ctx, State state) {
-    }
+    public void update(WarpContext ctx, State state) {}
 
     /**
      * Rewrites this tick's root motion in place — Unreal's {@code ProcessRootMotion}. Called only

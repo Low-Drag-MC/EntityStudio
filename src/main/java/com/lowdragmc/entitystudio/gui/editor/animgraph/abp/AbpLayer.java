@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimLayerGraph;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;

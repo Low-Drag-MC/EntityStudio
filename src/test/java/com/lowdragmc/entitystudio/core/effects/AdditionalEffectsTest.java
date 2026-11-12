@@ -1,19 +1,18 @@
 package com.lowdragmc.entitystudio.core.effects;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Unreal 5.8's Additional Effects component</b> ({@code AdditionalEffectsGameplayEffectComponent.cpp}) — what an
@@ -29,7 +28,8 @@ class AdditionalEffectsTest {
 
     /** One armour a stack, stacking to five on the target, lasting ten seconds. */
     private static EffectDef plate(String id) {
-        return EffectDef.builder(id).lasting(10f)
+        return EffectDef.builder(id)
+                .lasting(10f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f))
                 .build();
@@ -37,8 +37,8 @@ class AdditionalEffectsTest {
 
     /** As much health as the Set By Caller says, at once. */
     private static EffectDef jolt(String id) {
-        return EffectDef.instant(id,
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT)));
+        return EffectDef.instant(
+                id, EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT)));
     }
 
     private static EffectDef with(String id, float seconds, EffectComponents.AdditionalEffects additional) {
@@ -56,8 +56,15 @@ class AdditionalEffectsTest {
     void whatItBringsOnApplicationWaitsForTheAppliersTags() {
         Body body = new Body();
         body.library.put("es:plate", plate("es:plate"));
-        EffectDef strike = with("es:strike", 5f, new EffectComponents.AdditionalEffects(false, List.of(
-                new ConditionalEffect("es:plate", GameplayTagContainer.of(ENRAGED))), List.of(), List.of(), List.of()));
+        EffectDef strike = with(
+                "es:strike",
+                5f,
+                new EffectComponents.AdditionalEffects(
+                        false,
+                        List.of(new ConditionalEffect("es:plate", GameplayTagContainer.of(ENRAGED))),
+                        List.of(),
+                        List.of(),
+                        List.of()));
 
         body.effects.apply(EffectSpec.of(strike).captureSourceTags(GameplayTagContainer.of()), 0);
         assertEquals(0f, body.armour(), EPS, "a calm applier: nothing");
@@ -74,10 +81,16 @@ class AdditionalEffectsTest {
     void madeFromTheApplicationItReadsItsSetByCaller() {
         Body body = new Body();
         body.library.put("es:jolt", jolt("es:jolt"));
-        EffectDef copied = with("es:copied", 5f, new EffectComponents.AdditionalEffects(true,
-                List.of(ConditionalEffect.of("es:jolt")), List.of(), List.of(), List.of()));
-        EffectDef fresh = with("es:fresh", 5f, new EffectComponents.AdditionalEffects(false,
-                List.of(ConditionalEffect.of("es:jolt")), List.of(), List.of(), List.of()));
+        EffectDef copied = with(
+                "es:copied",
+                5f,
+                new EffectComponents.AdditionalEffects(
+                        true, List.of(ConditionalEffect.of("es:jolt")), List.of(), List.of(), List.of()));
+        EffectDef fresh = with(
+                "es:fresh",
+                5f,
+                new EffectComponents.AdditionalEffects(
+                        false, List.of(ConditionalEffect.of("es:jolt")), List.of(), List.of(), List.of()));
 
         body.effects.apply(EffectSpec.of(fresh).setByCaller(AMOUNT, -3f), 0);
         assertEquals(20f, body.health(), EPS, "made afresh, it reads no Set By Caller");
@@ -97,8 +110,11 @@ class AdditionalEffectsTest {
         for (String id : List.of("es:always", "es:normal", "es:early")) {
             body.library.put(id, EffectDef.builder(id).lasting(30f).build());
         }
-        EffectDef freeze = with("es:freeze", 1f, new EffectComponents.AdditionalEffects(false, List.of(),
-                List.of("es:always"), List.of("es:normal"), List.of("es:early")));
+        EffectDef freeze = with(
+                "es:freeze",
+                1f,
+                new EffectComponents.AdditionalEffects(
+                        false, List.of(), List.of("es:always"), List.of("es:normal"), List.of("es:early")));
 
         body.effects.apply(EffectSpec.of(freeze), 0);
         body.effects.tick(1.1f);
@@ -132,10 +148,26 @@ class AdditionalEffectsTest {
         body.library.put("es:plate", plate("es:plate"));
         body.library.put("es:mail", plate("es:mail"));
         body.library.put("es:hide", plate("es:hide"));
-        EffectDef armoured = with("es:armoured", 10f, new EffectComponents.AdditionalEffects(false, List.of(
-                new ConditionalEffect("es:plate", null, ConditionalEffect.RemovalPolicy.REMOVE_GRANTED_EFFECT_ON_END, 2),
-                new ConditionalEffect("es:mail", null, ConditionalEffect.RemovalPolicy.REMOVE_GRANTED_EFFECT_ON_END, -1),
-                ConditionalEffect.of("es:hide")), List.of(), List.of(), List.of()));
+        EffectDef armoured = with(
+                "es:armoured",
+                10f,
+                new EffectComponents.AdditionalEffects(
+                        false,
+                        List.of(
+                                new ConditionalEffect(
+                                        "es:plate",
+                                        null,
+                                        ConditionalEffect.RemovalPolicy.REMOVE_GRANTED_EFFECT_ON_END,
+                                        2),
+                                new ConditionalEffect(
+                                        "es:mail",
+                                        null,
+                                        ConditionalEffect.RemovalPolicy.REMOVE_GRANTED_EFFECT_ON_END,
+                                        -1),
+                                ConditionalEffect.of("es:hide")),
+                        List.of(),
+                        List.of(),
+                        List.of()));
 
         int first = body.effects.apply(EffectSpec.of(armoured), 0);
         body.effects.apply(EffectSpec.of(armoured), 0);
@@ -156,11 +188,22 @@ class AdditionalEffectsTest {
     @Test
     void everyEffectOfThatDefinitionComesOffWhoeverAppliedIt() {
         Body body = new Body();
-        body.library.put("es:plate", EffectDef.builder("es:plate").lasting(10f)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f)).build());
-        EffectDef armoured = with("es:armoured", 10f, new EffectComponents.AdditionalEffects(false, List.of(
-                new ConditionalEffect("es:plate", null, ConditionalEffect.RemovalPolicy.REMOVE_GRANTED_EFFECT_ON_END,
-                        -1)), List.of(), List.of(), List.of()));
+        body.library.put(
+                "es:plate",
+                EffectDef.builder("es:plate")
+                        .lasting(10f)
+                        .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f))
+                        .build());
+        EffectDef armoured = with(
+                "es:armoured",
+                10f,
+                new EffectComponents.AdditionalEffects(
+                        false,
+                        List.of(new ConditionalEffect(
+                                "es:plate", null, ConditionalEffect.RemovalPolicy.REMOVE_GRANTED_EFFECT_ON_END, -1)),
+                        List.of(),
+                        List.of(),
+                        List.of()));
         body.effects.apply(EffectSpec.of(body.library.get("es:plate")), 0);
         int handle = body.effects.apply(EffectSpec.of(armoured), 0);
         assertEquals(2f, body.armour(), EPS);
@@ -179,17 +222,30 @@ class AdditionalEffectsTest {
     void aRemovalThatSetsOffAnotherTakesEachStackOnce() {
         Body body = new Body();
         body.library.put("es:ward", EffectDef.builder("es:ward").lasting(30f).build());
-        body.library.put("es:shatter", EffectDef.builder("es:shatter")
-                .component(new EffectComponents.RemoveOtherEffects(List.of(EffectQuery.ofDefinition("es:ward"))))
-                .build());
-        body.library.put("es:slow", EffectDef.builder("es:slow").lasting(30f)
-                .stacking(Stacking.Type.AGGREGATE_BY_SOURCE, 5)
-                .component(new EffectComponents.AdditionalEffects(false, List.of(), List.of(), List.of(),
-                        List.of("es:shatter")))
-                .build());
-        EffectDef blessing = with("es:blessing", 30f, new EffectComponents.AdditionalEffects(false, List.of(
-                new ConditionalEffect("es:slow", null, ConditionalEffect.RemovalPolicy.REMOVE_GRANTED_EFFECT_ON_END, 1)),
-                List.of(), List.of(), List.of()));
+        body.library.put(
+                "es:shatter",
+                EffectDef.builder("es:shatter")
+                        .component(
+                                new EffectComponents.RemoveOtherEffects(List.of(EffectQuery.ofDefinition("es:ward"))))
+                        .build());
+        body.library.put(
+                "es:slow",
+                EffectDef.builder("es:slow")
+                        .lasting(30f)
+                        .stacking(Stacking.Type.AGGREGATE_BY_SOURCE, 5)
+                        .component(new EffectComponents.AdditionalEffects(
+                                false, List.of(), List.of(), List.of(), List.of("es:shatter")))
+                        .build());
+        EffectDef blessing = with(
+                "es:blessing",
+                30f,
+                new EffectComponents.AdditionalEffects(
+                        false,
+                        List.of(new ConditionalEffect(
+                                "es:slow", null, ConditionalEffect.RemovalPolicy.REMOVE_GRANTED_EFFECT_ON_END, 1)),
+                        List.of(),
+                        List.of(),
+                        List.of()));
 
         body.effects.apply(EffectSpec.of(body.library.get("es:ward")), 0);
         int handle = body.effects.apply(EffectSpec.of(blessing), 0);
@@ -211,11 +267,20 @@ class AdditionalEffectsTest {
     @Test
     void whatComesOnAsItComesOffSeesTheApplierAsItIsThen() {
         Body body = new Body();
-        body.library.put("es:shatter", EffectDef.instant("es:shatter", new EffectModifier(
-                AttributeRef.of(AttributeSets.HEALTH), ModOp.ADD_BASE, EffectMagnitude.constant(-5f),
-                GameplayTagContainer.of(ENRAGED), GameplayTagContainer.EMPTY)));
-        EffectDef freeze = with("es:freeze", 30f, new EffectComponents.AdditionalEffects(false, List.of(),
-                List.of("es:shatter"), List.of(), List.of()));
+        body.library.put(
+                "es:shatter",
+                EffectDef.instant(
+                        "es:shatter",
+                        new EffectModifier(
+                                AttributeRef.of(AttributeSets.HEALTH),
+                                ModOp.ADD_BASE,
+                                EffectMagnitude.constant(-5f),
+                                GameplayTagContainer.of(ENRAGED),
+                                GameplayTagContainer.EMPTY)));
+        EffectDef freeze = with(
+                "es:freeze",
+                30f,
+                new EffectComponents.AdditionalEffects(false, List.of(), List.of("es:shatter"), List.of(), List.of()));
 
         body.effects.remove(body.effects.apply(EffectSpec.of(freeze).captureSourceTags(GameplayTagContainer.of()), 0));
         assertEquals(20f, body.health(), EPS, "nobody to look up: calm, as the freeze captured them");
@@ -230,9 +295,16 @@ class AdditionalEffectsTest {
     void aCopyThatDoesNotDecideTakesNothingOff() {
         Body body = new Body();
         body.library.put("es:plate", plate("es:plate"));
-        EffectDef armoured = with("es:armoured", 10f, new EffectComponents.AdditionalEffects(false, List.of(
-                new ConditionalEffect("es:plate", null, ConditionalEffect.RemovalPolicy.REMOVE_GRANTED_EFFECT_ON_END,
-                        -1)), List.of(), List.of(), List.of()));
+        EffectDef armoured = with(
+                "es:armoured",
+                10f,
+                new EffectComponents.AdditionalEffects(
+                        false,
+                        List.of(new ConditionalEffect(
+                                "es:plate", null, ConditionalEffect.RemovalPolicy.REMOVE_GRANTED_EFFECT_ON_END, -1)),
+                        List.of(),
+                        List.of(),
+                        List.of()));
         int handle = body.effects.apply(EffectSpec.of(armoured), 0);
         body.authority = false;
         body.effects.remove(handle);
@@ -250,8 +322,10 @@ class AdditionalEffectsTest {
     @Test
     void takingStacksOffIsNotTakingTheEffectOff() {
         Body body = new Body();
-        body.library.put("es:always", EffectDef.builder("es:always").lasting(30f).build());
-        EffectDef plate = EffectDef.builder("es:plate").lasting(10f)
+        body.library.put(
+                "es:always", EffectDef.builder("es:always").lasting(30f).build());
+        EffectDef plate = EffectDef.builder("es:plate")
+                .lasting(10f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f))
                 .component(new EffectComponents.AdditionalEffects(List.of(), List.of("es:always")))

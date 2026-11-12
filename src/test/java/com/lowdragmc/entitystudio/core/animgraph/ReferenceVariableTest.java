@@ -1,16 +1,5 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
-import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
-import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
-import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
-import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import org.junit.jupiter.api.Test;
-
-import java.util.Map;
-
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.GB;
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.compileOk;
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.opts;
@@ -23,6 +12,16 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
+import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
+import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
 
 /**
  * A variable that holds an object instead of numbers — design doc 14 §7.4.
@@ -52,8 +51,7 @@ class ReferenceVariableTest {
     private static final float EPS = 1e-4f;
 
     /** Something core certainly does not know about. Its identity is all this test needs. */
-    interface Mover {
-    }
+    interface Mover {}
 
     private static final VarType MOVER = register("test:mover", Mover.class);
     /** A second reference type, for the "two references do not become interchangeable" checks. */
@@ -105,8 +103,9 @@ class ReferenceVariableTest {
      */
     @Test
     void aNumericTypeStillCannotBeDeclaredWithNoComponents() {
-        assertThrows(IllegalArgumentException.class, () -> new VarType(
-                "test:empty", "Empty", VarType.Widget.CONTINUOUS, new String[0], new float[0], 0));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new VarType("test:empty", "Empty", VarType.Widget.CONTINUOUS, new String[0], new float[0], 0));
     }
 
     // ---- layout
@@ -182,8 +181,7 @@ class ReferenceVariableTest {
         int index = inst.refIndex("mover");
         assertNull(inst.getRef(index), "nothing has resolved yet");
 
-        Mover value = new Mover() {
-        };
+        Mover value = new Mover() {};
         inst.setRef(index, value);
         assertSame(value, inst.getRef(index));
 
@@ -199,7 +197,7 @@ class ReferenceVariableTest {
         assertEquals(0, inst.refCount());
         assertNull(inst.getRef(0));
         assertNull(inst.getRef(-1));
-        inst.setRef(4, new Object());   // must not throw
+        inst.setRef(4, new Object()); // must not throw
     }
 
     // ---- the refusals
@@ -273,8 +271,7 @@ class ReferenceVariableTest {
 
     @Test
     void aReferenceCannotCarryNumbers() {
-        assertThrows(IllegalArgumentException.class,
-                () -> new IRVariable("mover", MOVER, new float[]{1f}));
+        assertThrows(IllegalArgumentException.class, () -> new IRVariable("mover", MOVER, new float[] {1f}));
     }
 
     /**
@@ -305,9 +302,10 @@ class ReferenceVariableTest {
         g.wire(which, "out", player, "clip");
         g.wire(player, "pose", out, "result");
 
-        AnimGraphBinding binding = AnimGraphBinding.bind(compileOk(g.build()), skeleton3(),
-                resolver(TestGraphs.constX("a", "spine", 1f, 1f, true),
-                        TestGraphs.constX("b", "spine", 7f, 1f, true)));
+        AnimGraphBinding binding = AnimGraphBinding.bind(
+                compileOk(g.build()),
+                skeleton3(),
+                resolver(TestGraphs.constX("a", "spine", 1f, 1f, true), TestGraphs.constX("b", "spine", 7f, 1f, true)));
 
         AnimGraphInstance first = binding.newInstance();
         AnimGraphInstance second = binding.newInstance();

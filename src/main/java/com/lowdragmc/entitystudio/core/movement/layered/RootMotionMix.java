@@ -16,7 +16,8 @@ package com.lowdragmc.entitystudio.core.movement.layered;
 public record RootMotionMix(MoveMixMode mixMode, RootMotionTurn turn) {
 
     /** What a play that says nothing gets: Unreal's {@code OverrideAll}, and the mover's own rule for turning. */
-    public static final RootMotionMix DEFAULT = new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.MOVER_SETTING);
+    public static final RootMotionMix DEFAULT =
+            new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.MOVER_SETTING);
 
     public RootMotionMix {
         mixMode = mixMode == null ? MoveMixMode.OVERRIDE_ALL : mixMode;

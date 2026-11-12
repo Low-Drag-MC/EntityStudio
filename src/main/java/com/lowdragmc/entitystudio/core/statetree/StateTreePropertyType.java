@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The type of a bindable property</b> — what Unreal reads off an {@code FProperty}: its class (a primitive class for a

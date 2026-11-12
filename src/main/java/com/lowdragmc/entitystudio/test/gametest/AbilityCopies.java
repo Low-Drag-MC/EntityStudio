@@ -14,8 +14,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
  */
 final class AbilityCopies {
 
-    private AbilityCopies() {
-    }
+    private AbilityCopies() {}
 
     /** A client's copy: the owner's, or somebody else's — and it may stop being the owner's. */
     static class Copy extends AbilitySystemComponent {
@@ -80,28 +79,33 @@ final class AbilityCopies {
         }
 
         @Override
-        public void serverTryActivateAbility(int handle, boolean inputPressed,
-                                             com.lowdragmc.entitystudio.core.ability.PredictionKey key,
-                                             @org.jetbrains.annotations.Nullable
-                                             com.lowdragmc.entitystudio.core.ability.GameplayEventData event) {
+        public void serverTryActivateAbility(
+                int handle,
+                boolean inputPressed,
+                com.lowdragmc.entitystudio.core.ability.PredictionKey key,
+                @org.jetbrains.annotations.Nullable com.lowdragmc.entitystudio.core.ability.GameplayEventData event) {
             told.add("try " + key.current());
         }
 
         @Override
-        public void serverWaitToActivateAbility(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey key,
-                                                @org.jetbrains.annotations.Nullable
-                                                com.lowdragmc.entitystudio.core.ability.GameplayEventData event) {
+        public void serverWaitToActivateAbility(
+                int handle,
+                com.lowdragmc.entitystudio.core.ability.PredictionKey key,
+                @org.jetbrains.annotations.Nullable com.lowdragmc.entitystudio.core.ability.GameplayEventData event) {
             told.add("wait " + key.current());
         }
 
         @Override
-        public void serverEndAbility(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey,
-                                     com.lowdragmc.entitystudio.core.ability.PredictionKey predictionKey) {
+        public void serverEndAbility(
+                int handle,
+                com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey,
+                com.lowdragmc.entitystudio.core.ability.PredictionKey predictionKey) {
             told.add("end " + activationKey.current());
         }
 
         @Override
-        public void serverCancelAbility(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey) {
+        public void serverCancelAbility(
+                int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey) {
             told.add("cancel " + activationKey.current());
         }
 
@@ -111,16 +115,19 @@ final class AbilityCopies {
         }
 
         @Override
-        public void serverCurrentMontageSetNextSectionName(String clientAnimation, float clientPosition,
-                                                           String sectionName, String nextSectionName,
-                                                           com.lowdragmc.entitystudio.core.ability.PredictionKey key) {
+        public void serverCurrentMontageSetNextSectionName(
+                String clientAnimation,
+                float clientPosition,
+                String sectionName,
+                String nextSectionName,
+                com.lowdragmc.entitystudio.core.ability.PredictionKey key) {
             told.add("next " + clientAnimation + " " + clientPosition + " " + sectionName + " " + nextSectionName + " "
                     + key.current());
         }
 
         @Override
-        public void serverCurrentMontageSetPlayRate(String clientAnimation, float playRate,
-                                                    com.lowdragmc.entitystudio.core.ability.PredictionKey key) {
+        public void serverCurrentMontageSetPlayRate(
+                String clientAnimation, float playRate, com.lowdragmc.entitystudio.core.ability.PredictionKey key) {
             told.add("rate " + clientAnimation + " " + playRate + " " + key.current());
         }
     }
@@ -149,9 +156,10 @@ final class AbilityCopies {
         }
 
         @Override
-        public void clientActivateAbilitySucceed(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey key,
-                                                 @org.jetbrains.annotations.Nullable
-                                                 com.lowdragmc.entitystudio.core.ability.GameplayEventData event) {
+        public void clientActivateAbilitySucceed(
+                int handle,
+                com.lowdragmc.entitystudio.core.ability.PredictionKey key,
+                @org.jetbrains.annotations.Nullable com.lowdragmc.entitystudio.core.ability.GameplayEventData event) {
             told.add("succeed " + key.current());
         }
 
@@ -161,8 +169,8 @@ final class AbilityCopies {
         }
 
         @Override
-        public void remoteEndOrCancelAbility(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey key,
-                                             boolean cancelled) {
+        public void remoteEndOrCancelAbility(
+                int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey key, boolean cancelled) {
             told.add((cancelled ? "cancel " : "end ") + key.current());
         }
 
@@ -191,12 +199,12 @@ final class AbilityCopies {
         final java.util.List<String> toClient = new java.util.ArrayList<>();
         /** What the client told the server of its combo, in order: {@code combo <key>}, {@code went_on <key>}. */
         final java.util.List<String> toServer = new java.util.ArrayList<>();
+
         private int delayTicks;
         private final java.util.ArrayDeque<Due> inFlight = new java.util.ArrayDeque<>();
         private int now;
 
-        private record Due(int at, Runnable delivery) {
-        }
+        private record Due(int at, Runnable delivery) {}
 
         Link(int delayTicks) {
             this.delayTicks = delayTicks;
@@ -236,29 +244,34 @@ final class AbilityCopies {
         }
 
         @Override
-        public void serverTryActivateAbility(int handle, boolean inputPressed,
-                                             com.lowdragmc.entitystudio.core.ability.PredictionKey key,
-                                             @org.jetbrains.annotations.Nullable
-                                             com.lowdragmc.entitystudio.core.ability.GameplayEventData event) {
+        public void serverTryActivateAbility(
+                int handle,
+                boolean inputPressed,
+                com.lowdragmc.entitystudio.core.ability.PredictionKey key,
+                @org.jetbrains.annotations.Nullable com.lowdragmc.entitystudio.core.ability.GameplayEventData event) {
             link.send(() -> link.server.serverTryActivateAbility(handle, inputPressed, key, event));
         }
 
         @Override
-        public void serverWaitToActivateAbility(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey key,
-                                                @org.jetbrains.annotations.Nullable
-                                                com.lowdragmc.entitystudio.core.ability.GameplayEventData event) {
+        public void serverWaitToActivateAbility(
+                int handle,
+                com.lowdragmc.entitystudio.core.ability.PredictionKey key,
+                @org.jetbrains.annotations.Nullable com.lowdragmc.entitystudio.core.ability.GameplayEventData event) {
             link.send(() -> link.server.serverWaitToActivateAbility(handle, key, event));
         }
 
         @Override
-        public void serverEndAbility(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey,
-                                     com.lowdragmc.entitystudio.core.ability.PredictionKey predictionKey) {
-            link.send(() -> link.server.fromClient(() -> link.server.serverEndAbility(handle, activationKey,
-                    predictionKey)));
+        public void serverEndAbility(
+                int handle,
+                com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey,
+                com.lowdragmc.entitystudio.core.ability.PredictionKey predictionKey) {
+            link.send(() ->
+                    link.server.fromClient(() -> link.server.serverEndAbility(handle, activationKey, predictionKey)));
         }
 
         @Override
-        public void serverCancelAbility(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey) {
+        public void serverCancelAbility(
+                int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey) {
             link.send(() -> link.server.fromClient(() -> link.server.serverCancelAbility(handle, activationKey)));
         }
 
@@ -268,33 +281,41 @@ final class AbilityCopies {
         }
 
         @Override
-        public void serverCurrentMontageSetNextSectionName(String clientAnimation, float clientPosition,
-                                                           String sectionName, String nextSectionName,
-                                                           com.lowdragmc.entitystudio.core.ability.PredictionKey key) {
-            link.send(() -> link.server.serverCurrentMontageSetNextSectionName(clientAnimation, clientPosition,
-                    sectionName, nextSectionName, key));
+        public void serverCurrentMontageSetNextSectionName(
+                String clientAnimation,
+                float clientPosition,
+                String sectionName,
+                String nextSectionName,
+                com.lowdragmc.entitystudio.core.ability.PredictionKey key) {
+            link.send(() -> link.server.serverCurrentMontageSetNextSectionName(
+                    clientAnimation, clientPosition, sectionName, nextSectionName, key));
         }
 
         @Override
-        public void serverCurrentMontageSetPlayRate(String clientAnimation, float playRate,
-                                                    com.lowdragmc.entitystudio.core.ability.PredictionKey key) {
+        public void serverCurrentMontageSetPlayRate(
+                String clientAnimation, float playRate, com.lowdragmc.entitystudio.core.ability.PredictionKey key) {
             link.send(() -> link.server.serverCurrentMontageSetPlayRate(clientAnimation, playRate, key));
         }
 
         @Override
-        public void serverComboPress(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey,
-                                     com.lowdragmc.entitystudio.core.ability.PredictionKey key,
-                                     com.lowdragmc.entitystudio.core.ability.PredictionKey from,
-                                     com.lowdragmc.entitystudio.core.tags.GameplayTag input,
-                                     @org.jetbrains.annotations.Nullable java.util.UUID link, float position) {
+        public void serverComboPress(
+                int handle,
+                com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey,
+                com.lowdragmc.entitystudio.core.ability.PredictionKey key,
+                com.lowdragmc.entitystudio.core.ability.PredictionKey from,
+                com.lowdragmc.entitystudio.core.tags.GameplayTag input,
+                @org.jetbrains.annotations.Nullable java.util.UUID link,
+                float position) {
             this.link.toServer.add("combo " + key.current());
-            this.link.send(() -> this.link.server.serverComboPress(handle, activationKey, key, from, input, link,
-                    position));
+            this.link.send(
+                    () -> this.link.server.serverComboPress(handle, activationKey, key, from, input, link, position));
         }
 
         @Override
-        public void serverComboWentOn(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey,
-                                      com.lowdragmc.entitystudio.core.ability.PredictionKey key) {
+        public void serverComboWentOn(
+                int handle,
+                com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey,
+                com.lowdragmc.entitystudio.core.ability.PredictionKey key) {
             link.toServer.add("went_on " + key.current());
             link.send(() -> link.server.serverComboWentOn(handle, activationKey, key));
         }
@@ -348,9 +369,10 @@ final class AbilityCopies {
         }
 
         @Override
-        public void clientActivateAbilitySucceed(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey key,
-                                                 @org.jetbrains.annotations.Nullable
-                                                 com.lowdragmc.entitystudio.core.ability.GameplayEventData event) {
+        public void clientActivateAbilitySucceed(
+                int handle,
+                com.lowdragmc.entitystudio.core.ability.PredictionKey key,
+                @org.jetbrains.annotations.Nullable com.lowdragmc.entitystudio.core.ability.GameplayEventData event) {
             link.toClient.add("succeed " + key.current());
             link.send(() -> link.client.clientActivateAbilitySucceed(handle, key, event));
         }
@@ -362,15 +384,15 @@ final class AbilityCopies {
         }
 
         @Override
-        public void clientComboRejected(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey,
-                                        int key) {
+        public void clientComboRejected(
+                int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey, int key) {
             link.toClient.add("combo_rejected " + key);
             link.send(() -> link.client.clientComboRejected(handle, activationKey, key));
         }
 
         @Override
-        public void remoteEndOrCancelAbility(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey key,
-                                             boolean cancelled) {
+        public void remoteEndOrCancelAbility(
+                int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey key, boolean cancelled) {
             if (fromClient) {
                 super.remoteEndOrCancelAbility(handle, key, cancelled);
                 return;
@@ -386,7 +408,8 @@ final class AbilityCopies {
     }
 
     /** The same, reading its assets — an ability's cost, say — from {@code library}. */
-    static <T extends AbilitySystemComponent> T loaded(T system, com.lowdragmc.entitystudio.runtime.prefab.ESAssets library) {
+    static <T extends AbilitySystemComponent> T loaded(
+            T system, com.lowdragmc.entitystudio.runtime.prefab.ESAssets library) {
         ESObject root = new ESObject();
         root.addComponent(system);
         PrefabInstance.in(library).editor(true).adopt(root);

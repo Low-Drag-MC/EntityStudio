@@ -16,14 +16,12 @@ public final class PreviewFloor {
 
     private static final GroundProbe FLOOR = GroundProbe.flat(0f);
 
-    private PreviewFloor() {
-    }
+    private PreviewFloor() {}
 
     /** The View-menu entry. */
     public static PreviewOptionsMenu.Option option() {
-        return new PreviewOptionsMenu.Option("es.preview.floor",
-                PreviewFloor::isShown,
-                on -> EditorPrefs.setFlag(EditorPrefs.SHOW_FLOOR, on));
+        return new PreviewOptionsMenu.Option(
+                "es.preview.floor", PreviewFloor::isShown, on -> EditorPrefs.setFlag(EditorPrefs.SHOW_FLOOR, on));
     }
 
     public static boolean isShown() {

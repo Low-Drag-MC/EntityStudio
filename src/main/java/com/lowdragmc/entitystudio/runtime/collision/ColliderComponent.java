@@ -12,8 +12,8 @@ import com.lowdragmc.entitystudio.core.collision.ProfileName;
 import com.lowdragmc.entitystudio.core.collision.ResponseTable;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
-import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.util.Subscription;
@@ -38,6 +38,15 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -49,16 +58,6 @@ import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.BiConsumer;
-import java.util.function.BiFunction;
-import java.util.function.Consumer;
-import java.util.function.Function;
-import java.util.function.Supplier;
 
 /**
  * <b>One query volume on a body</b> — a hurt box, a shield, a blade, a trigger (doc 41 §4).
@@ -199,7 +198,9 @@ public class ColliderComponent extends ESComponent {
     static final class Contact {
         @Nullable
         final Entity self;
+
         final Entity other;
+
         @Nullable
         final ColliderComponent otherVolume;
 
@@ -281,10 +282,11 @@ public class ColliderComponent extends ESComponent {
      * whatever prefab has the animation — the only portable way to point at an object is what it is
      * called, the same reason a bone is a name.
      */
-    public static List<ColliderComponent> find(PrefabInstance tree, @Nullable String under,
-                                               java.util.Collection<String> objectTypes) {
+    public static List<ColliderComponent> find(
+            PrefabInstance tree, @Nullable String under, java.util.Collection<String> objectTypes) {
         List<ColliderComponent> found = new ArrayList<>(2);
-        ESObject from = under == null || under.isEmpty() ? tree.root() : tree.root().findByName(under);
+        ESObject from =
+                under == null || under.isEmpty() ? tree.root() : tree.root().findByName(under);
         if (from == null) {
             return found;
         }
@@ -351,6 +353,7 @@ public class ColliderComponent extends ESComponent {
     /** The tree a carried volume is on; null for every volume an object carries. */
     @Nullable
     private transient PrefabInstance carriedOn;
+
     @Nullable
     private transient Placement placement;
 
@@ -361,8 +364,13 @@ public class ColliderComponent extends ESComponent {
      * prefab would be, so a shield's overlaps see it and every query meets it; its owner ticks it
      * ({@link #updateTick}) and ends it ({@link #discard()}), because no object does.
      */
-    public static ColliderComponent carried(PrefabInstance tree, String profile, EsShape shape, Vector3f offset,
-                                            Vector3f rotation, Placement placement) {
+    public static ColliderComponent carried(
+            PrefabInstance tree,
+            String profile,
+            EsShape shape,
+            Vector3f offset,
+            Vector3f rotation,
+            Placement placement) {
         ColliderComponent volume = withProfile(profile, shape, true);
         volume.carriedOn = tree;
         volume.placement = placement;
@@ -432,8 +440,12 @@ public class ColliderComponent extends ESComponent {
         String id = profile.strip();
         CollisionProfile values = CollisionProfiles.get(id);
         if (values == null) {
-            WarnOnce.warn("collider-profile-" + id, "[es] collision profile '{}' is not found — the volume "
-                    + "keeps its values and is Custom. Registered: {}", id, CollisionProfiles.ids());
+            WarnOnce.warn(
+                    "collider-profile-" + id,
+                    "[es] collision profile '{}' is not found — the volume "
+                            + "keeps its values and is Custom. Registered: {}",
+                    id,
+                    CollisionProfiles.ids());
             becomeCustom();
             return;
         }
@@ -542,8 +554,8 @@ public class ColliderComponent extends ESComponent {
     }
 
     /** @param writesSwitch whether {@code enabled} is written rather than carried over — see {@link #setProfile} */
-    private void applyValues(CollisionEnabled enabled, String objectType, ResponseTable responses,
-                             boolean writesSwitch) {
+    private void applyValues(
+            CollisionEnabled enabled, String objectType, ResponseTable responses, boolean writesSwitch) {
         CollisionEnabled was = collisionMode();
         this.collisionEnabled = enabled;
         if (writesSwitch && leases > 0) {
@@ -801,20 +813,29 @@ public class ColliderComponent extends ESComponent {
     @ScriptPin(split = true)
     public OverlapResults componentOverlapActors(
             @ScriptPin(kind = "collision_object_types") String objectTypes,
-            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            @Nullable List<Entity> actorsToIgnore,
+            @ScriptPin(defaultValue = "true") boolean ignoreSelf,
             DrawDebugTrace drawDebugType,
             @ScriptPin(kind = "color", defaultValue = com.lowdragmc.entitystudio.runtime.debug.DebugDraw.RED_PIN)
-            int traceColor,
+                    int traceColor,
             @ScriptPin(kind = "color", defaultValue = com.lowdragmc.entitystudio.runtime.debug.DebugDraw.GREEN_PIN)
-            int traceHitColor,
+                    int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
         OverlapQuery query = Collision.overlapVolume(this).world(false);
         if (objectTypes != null && !objectTypes.isBlank()) {
             query.byObjectTypes(CollisionLibrary.types(objectTypes.trim()));
         }
         List<OverlapResult> found = new ArrayList<>(2);
-        CollisionLibrary.common(query, "componentOverlapActors", ignoreSelf ? host() : null, actorsToIgnore,
-                drawDebugType, traceColor, traceHitColor, drawTime).multi(found);
+        CollisionLibrary.common(
+                        query,
+                        "componentOverlapActors",
+                        ignoreSelf ? host() : null,
+                        actorsToIgnore,
+                        drawDebugType,
+                        traceColor,
+                        traceHitColor,
+                        drawTime)
+                .multi(found);
         return OverlapResults.of(found);
     }
 
@@ -914,8 +935,8 @@ public class ColliderComponent extends ESComponent {
      * @param shouldIgnore false takes it back
      */
     @ScriptCallable(name = "ignoreComponentWhenMoving")
-    public void ignoreVolumeWhenOverlapping(ColliderComponent component,
-                                            @ScriptPin(defaultValue = "true") boolean shouldIgnore) {
+    public void ignoreVolumeWhenOverlapping(
+            ColliderComponent component, @ScriptPin(defaultValue = "true") boolean shouldIgnore) {
         pruneIgnored();
         if (component == null || component == this) {
             return;
@@ -959,8 +980,8 @@ public class ColliderComponent extends ESComponent {
         ignoredEntities.removeIf(ColliderComponent::goneForGood);
         // a volume whose tree was released is nowhere any more; one on a tree put in the level by itself has no
         // entity to be gone with, and stays until its tree goes
-        ignoredVolumes.removeIf(volume -> volume.discarded || volume.tree() == null
-                || volume.host() != null && goneForGood(volume.host()));
+        ignoredVolumes.removeIf(volume ->
+                volume.discarded || volume.tree() == null || volume.host() != null && goneForGood(volume.host()));
     }
 
     /**
@@ -1071,22 +1092,31 @@ public class ColliderComponent extends ESComponent {
      * Shape is on the tree and on no object, so a per-object subscription would not hear it. Both sides.
      */
     public static final ESEvent<PrefabInstance, Overlap> ON_COMPONENT_BEGIN_OVERLAP = overlapEvent(
-            "entitystudio:collider/begin_overlap", "es.event.collider.begin_overlap", "kg.node.es_on_overlap_begin",
-            true, (body, listener) -> body.onComponentBeginOverlap(listener))
-            .replay(tree -> {
-                List<Overlap> open = new ArrayList<>(0);
-                for (ColliderComponent volume : tree.root().getComponentsInChildren(ColliderComponent.class,
-                        new ArrayList<>(2))) {
-                    open.addAll(volume.openOverlaps());
-                }
-                return open;
-            }, (tree, overlap) -> overlap.volume() != null && overlap.volume().holds(overlap))
+                    "entitystudio:collider/begin_overlap",
+                    "es.event.collider.begin_overlap",
+                    "kg.node.es_on_overlap_begin",
+                    true,
+                    (body, listener) -> body.onComponentBeginOverlap(listener))
+            .replay(
+                    tree -> {
+                        List<Overlap> open = new ArrayList<>(0);
+                        for (ColliderComponent volume :
+                                tree.root().getComponentsInChildren(ColliderComponent.class, new ArrayList<>(2))) {
+                            open.addAll(volume.openOverlaps());
+                        }
+                        return open;
+                    },
+                    (tree, overlap) ->
+                            overlap.volume() != null && overlap.volume().holds(overlap))
             .build();
 
     /** <b>It stopped</b> — Unreal's {@code OnComponentEndOverlap}. */
     public static final ESEvent<PrefabInstance, Overlap> ON_COMPONENT_END_OVERLAP = overlapEvent(
-            "entitystudio:collider/end_overlap", "es.event.collider.end_overlap", "kg.node.es_on_overlap_end",
-            false, (body, listener) -> body.onComponentEndOverlap(listener))
+                    "entitystudio:collider/end_overlap",
+                    "es.event.collider.end_overlap",
+                    "kg.node.es_on_overlap_end",
+                    false,
+                    (body, listener) -> body.onComponentEndOverlap(listener))
             .closes(ON_COMPONENT_BEGIN_OVERLAP)
             .build();
 
@@ -1097,8 +1127,8 @@ public class ColliderComponent extends ESComponent {
      */
     private static Subscription ownVolumes(PrefabInstance tree, Consumer<? super Overlap> listener, boolean begin) {
         List<Subscription> each = new ArrayList<>(2);
-        for (ColliderComponent volume : tree.root().getComponentsInChildren(ColliderComponent.class,
-                new ArrayList<>(2))) {
+        for (ColliderComponent volume :
+                tree.root().getComponentsInChildren(ColliderComponent.class, new ArrayList<>(2))) {
             Consumer<Overlap> hear = listener::accept;
             each.add(begin ? volume.onBeginOverlap(hear) : volume.onEndOverlap(hear));
         }
@@ -1106,13 +1136,17 @@ public class ColliderComponent extends ESComponent {
     }
 
     private static ESEvent.Builder<PrefabInstance, Overlap> overlapEvent(
-            String id, String label, String docs, boolean begin,
+            String id,
+            String label,
+            String docs,
+            boolean begin,
             BiFunction<Body, Consumer<Overlap>, Subscription> subscribe) {
         return ESEvent.builder(id, label, PrefabInstance.class, Overlap.class)
                 .docs(docs)
                 .category("es.event.category.collision")
                 .providedBy("es.event.provider.collider")
-                .subscriber((tree, listener) -> tree.host() == null ? ownVolumes(tree, listener, begin)
+                .subscriber((tree, listener) -> tree.host() == null
+                        ? ownVolumes(tree, listener, begin)
                         : subscribe.apply(Body.of(tree.host()), overlap -> {
                             // the volume's tree, not its object's: a window's Shape is on this tree and on no object
                             if (overlap.volume() != null && overlap.volume().tree() == tree) {
@@ -1120,7 +1154,10 @@ public class ColliderComponent extends ESComponent {
                             }
                         }))
                 .locator(ESEventLocators.single(ESObject::tree, "es.event.locator.own_tree"))
-                .filter("volume", "es.event.filter.volume", TypeHandles.STRING,
+                .filter(
+                        "volume",
+                        "es.event.filter.volume",
+                        TypeHandles.STRING,
                         (name, overlap) -> name.equals(nameOf(overlap.volume())))
                 .param("other", Entity.class, "es.event.param.other", Overlap::other)
                 .param("name", String.class, "es.event.param.volume_name", overlap -> nameOf(overlap.volume()))
@@ -1187,7 +1224,8 @@ public class ColliderComponent extends ESComponent {
             ChannelResponse fallback = ChannelResponse.OVERLAP;
             if (tag.contains("defaultResponse")) {
                 try {
-                    fallback = ChannelResponse.valueOf(tag.getString("defaultResponse").toUpperCase(Locale.ROOT));
+                    fallback = ChannelResponse.valueOf(
+                            tag.getString("defaultResponse").toUpperCase(Locale.ROOT));
                 } catch (IllegalArgumentException ignored) {
                     // an unknown name reads as the old default, as ChannelRule does for a row
                 }
@@ -1228,39 +1266,54 @@ public class ColliderComponent extends ESComponent {
         ConfiguratorGroup group = new ConfiguratorGroup("es.collider.collision", false);
         group.setTips("es.collider.collision.tips");
 
-        SelectorConfigurator<String> profileRow = new SelectorConfigurator<>("es.collider.preset",
-                this::profile, chosen -> {
+        SelectorConfigurator<String> profileRow = new SelectorConfigurator<>(
+                "es.collider.preset",
+                this::profile,
+                chosen -> {
                     if (!CollisionProfiles.CUSTOM.equals(chosen)) {
                         setProfile(chosen);
                     } else {
                         becomeCustom();
                     }
-                }, profile.id(), true, presetChoices(), ProfileName::labelKey);
+                },
+                profile.id(),
+                true,
+                presetChoices(),
+                ProfileName::labelKey);
         profileRow.setTips("es.collider.preset.tips");
         profileRow.setId("es_collider_preset");
         group.addConfigurator(liveChoices(profileRow, this::presetChoices));
 
-        SelectorConfigurator<CollisionEnabled> enabledRow = new SelectorConfigurator<>("es.collider.collision_enabled",
-                () -> collisionEnabled, (CollisionEnabled chosen) -> setCollisionEnabled(chosen),
-                CollisionEnabled.QUERY_ONLY, true, List.of(CollisionEnabled.values()),
+        SelectorConfigurator<CollisionEnabled> enabledRow = new SelectorConfigurator<>(
+                "es.collider.collision_enabled",
+                () -> collisionEnabled,
+                (CollisionEnabled chosen) -> setCollisionEnabled(chosen),
+                CollisionEnabled.QUERY_ONLY,
+                true,
+                List.of(CollisionEnabled.values()),
                 ColliderComponent::collisionEnabledLabel);
         enabledRow.setTips("es.collider.collision_enabled.tips");
         enabledRow.setId("es_collider_enabled");
         group.addConfigurator(enabledRow);
 
-        SelectorConfigurator<String> typeRow = new SelectorConfigurator<>("es.collider.object_type",
-                this::objectType, this::setObjectType, objectType(), true, objectTypeChoices(),
+        SelectorConfigurator<String> typeRow = new SelectorConfigurator<>(
+                "es.collider.object_type",
+                this::objectType,
+                this::setObjectType,
+                objectType(),
+                true,
+                objectTypeChoices(),
                 ColliderComponent::channelLabel);
         typeRow.setTips("es.collider.object_type.tips");
         group.addConfigurator(liveChoices(typeRow, this::objectTypeChoices));
 
-        BooleanConfigurator eventsRow = new BooleanConfigurator("es.collider.overlap_events",
-                () -> generateOverlapEvents, this::setGenerateOverlapEvents, false, true);
+        BooleanConfigurator eventsRow = new BooleanConfigurator(
+                "es.collider.overlap_events", () -> generateOverlapEvents, this::setGenerateOverlapEvents, false, true);
         eventsRow.setTips("es.collider.overlap_events.tips");
         group.addConfigurator(eventsRow);
 
-        group.addConfigurator(responseGrid(ColliderComponent::registeredChannels, this::responseTo,
-                this::setResponse, "es_collider_response_"));
+        group.addConfigurator(responseGrid(
+                ColliderComponent::registeredChannels, this::responseTo, this::setResponse, "es_collider_response_"));
         return group;
     }
 
@@ -1323,9 +1376,11 @@ public class ColliderComponent extends ESComponent {
      *                 {@code ..._ignore}, {@code ..._overlap}, {@code ..._block} — so a scenario presses
      *                 the actual toggle rather than calling what it is wired to
      */
-    public static ConfiguratorGroup responseGrid(Supplier<List<String>> channels,
-                                                 Function<String, ChannelResponse> get,
-                                                 BiConsumer<String, ChannelResponse> set, String idPrefix) {
+    public static ConfiguratorGroup responseGrid(
+            Supplier<List<String>> channels,
+            Function<String, ChannelResponse> get,
+            BiConsumer<String, ChannelResponse> set,
+            String idPrefix) {
         return new ResponseGrid(channels, get, set, idPrefix);
     }
 
@@ -1339,8 +1394,11 @@ public class ColliderComponent extends ESComponent {
         private final String idPrefix;
         private List<String> built = List.of();
 
-        ResponseGrid(Supplier<List<String>> channels, Function<String, ChannelResponse> get,
-                     BiConsumer<String, ChannelResponse> set, String idPrefix) {
+        ResponseGrid(
+                Supplier<List<String>> channels,
+                Function<String, ChannelResponse> get,
+                BiConsumer<String, ChannelResponse> set,
+                String idPrefix) {
             super("es.collider.responses", false);
             this.channels = channels;
             this.get = get;
@@ -1369,10 +1427,15 @@ public class ColliderComponent extends ESComponent {
 
         private Configurator row(String channel) {
             ToggleSelectorConfigurator<ChannelResponse> row = new ToggleSelectorConfigurator<>(
-                    channelLabel(channel), () -> get.apply(channel), value -> set.accept(channel, value),
-                    ChannelResponse.OVERLAP, true, CHOICES,
+                    channelLabel(channel),
+                    () -> get.apply(channel),
+                    value -> set.accept(channel, value),
+                    ChannelResponse.OVERLAP,
+                    true,
+                    CHOICES,
                     value -> "es.collision.response." + value.name().toLowerCase(Locale.ROOT),
-                    value -> new TextTexture("es.collision.response." + value.name().toLowerCase(Locale.ROOT) + ".short"));
+                    value -> new TextTexture(
+                            "es.collision.response." + value.name().toLowerCase(Locale.ROOT) + ".short"));
             // a longer name rolls on hover rather than pushing its row's toggles out of line (a
             // configurator's label sizes itself to its text — adaptive width — which wins over any
             // width set on it, so that is turned off first)
@@ -1414,6 +1477,7 @@ public class ColliderComponent extends ESComponent {
     private transient Level registeredIn;
     /** The filter {@link #volume} was made with — a change remakes the volume. */
     private transient long registeredChannel;
+
     private transient long registeredMask;
     /** The per-axis scale {@link #volume} was made at — zero before it was made. */
     private final transient Vector3f registeredScale = new Vector3f();
@@ -1424,18 +1488,21 @@ public class ColliderComponent extends ESComponent {
     private transient CollisionWorld registeredWorld;
     /** The shape the volume was made with — edited in place, it has to be made again. */
     private final transient EsShape registeredShape = new EsShape();
+
     private final transient Matrix4f world = new Matrix4f();
     /**
      * Where the last tick's placement was measured from — the tree's own place in the level, so that {@link #position}
      * is a few blocks in a float however far out the tree stands.
      */
     private final transient Vector3d placedOrigin = new Vector3d();
+
     private final transient Vector3f position = new Vector3f();
     private final transient Quaternionf orientation = new Quaternionf();
     private final transient Matrix4f local = new Matrix4f();
     private final transient Quaternionf localTurn = new Quaternionf();
     /** What was last handed to the backend, in the level, so a volume that has not moved costs no native call. */
     private final transient Vector3d writtenPosition = new Vector3d(Double.NaN, Double.NaN, Double.NaN);
+
     private final transient Quaternionf writtenOrientation = new Quaternionf();
 
     /**
@@ -1451,7 +1518,7 @@ public class ColliderComponent extends ESComponent {
         ensureVolume(level);
         writeTransform();
         placeSolid(level);
-        drawnThisFrame = false;   // a frame that does not work it out again draws where the tick put it
+        drawnThisFrame = false; // a frame that does not work it out again draws where the tick put it
         syncPart(level);
         updateOverlaps();
     }
@@ -1465,13 +1532,16 @@ public class ColliderComponent extends ESComponent {
 
     @Nullable
     private transient CollisionBackend.Solid solid;
+
     @Nullable
     private transient CollisionWorld solidWorld;
+
     private transient long solidCategory;
     private transient long solidMask;
     private final transient EsShape solidShape = new EsShape();
     /** Where the solid was last driven, in the level; NaN before it was placed */
     private final transient Vector3d solidAt = new Vector3d(Double.NaN, Double.NaN, Double.NaN);
+
     private final transient Matrix4f solidFrame = new Matrix4f();
     private final transient Vector3d solidOrigin = new Vector3d();
     private final transient Vector3f solidPosition = new Vector3f();
@@ -1484,7 +1554,8 @@ public class ColliderComponent extends ESComponent {
     private void placeSolid(Level level) {
         // the switch first: every hurt box asks this each tick, and a query-only one should cost nothing more;
         // and one a rigid body is made of is a shape of that body (doc 56 §21.7 #1)
-        if (!isPhysicsCollisionEnabled() || !Body.enabled(host())
+        if (!isPhysicsCollisionEnabled()
+                || !Body.enabled(host())
                 || com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent.holding(this) != null) {
             dropSolid();
             return;
@@ -1516,7 +1587,10 @@ public class ColliderComponent extends ESComponent {
         }
         CollisionWorld world = CollisionWorld.of(level);
         EsShape want = placedShape();
-        if (solid == null || solidWorld != world || solidCategory != category || solidMask != mask
+        if (solid == null
+                || solidWorld != world
+                || solidCategory != category
+                || solidMask != mask
                 || !want.sameAs(solidShape)) {
             dropSolid();
             solid = world.addSolid(want, category, mask, host());
@@ -1602,8 +1676,12 @@ public class ColliderComponent extends ESComponent {
         // stepping aside the moment one of its blades lights up would end its overlap with every
         // trigger it stands in and begin it again through the blade. Rigid bodies are not pairs: an overlap event is
         // between two entities
-        for (OverlapResult found : Collision.overlapVolume(this).ignoreBlocks().world(false)
-                .preciseFirst(false).physicsBodies(false).multi()) {
+        for (OverlapResult found : Collision.overlapVolume(this)
+                .ignoreBlocks()
+                .world(false)
+                .preciseFirst(false)
+                .physicsBodies(false)
+                .multi()) {
             Entity other = found.entity();
             ColliderComponent otherVolume = found.volume();
             if (other == null) {
@@ -1645,7 +1723,7 @@ public class ColliderComponent extends ESComponent {
         }
         for (Contact contact : now) {
             if (!reportsOverlaps()) {
-                return;   // a begin handler switched it off; the switch already ended what it held
+                return; // a begin handler switched it off; the switch already ended what it held
             }
             // and the other side asked again, as Unreal's CanComponentsGenerateOverlap is before every
             // begin: a handler may have switched it off, or removed it, since the query found it
@@ -1662,7 +1740,9 @@ public class ColliderComponent extends ESComponent {
      * one may have changed any of it.
      */
     private boolean stillThere(Contact contact) {
-        if (contact.other.isRemoved() || !Body.enabled(contact.other) || ignores(contact.other)
+        if (contact.other.isRemoved()
+                || !Body.enabled(contact.other)
+                || ignores(contact.other)
                 || ignoresVolume(contact.otherVolume)) {
             return false;
         }
@@ -1671,13 +1751,16 @@ public class ColliderComponent extends ESComponent {
                 return false;
             }
             CollisionProfile body = Body.profileOf(contact.other);
-            return ChannelResponse.min(responseTo(body.objectType()), body.responses().get(objectType()))
+            return ChannelResponse.min(
+                            responseTo(body.objectType()), body.responses().get(objectType()))
                     == ChannelResponse.OVERLAP;
         }
         ColliderComponent other = contact.otherVolume;
-        return other.reportsOverlaps() && !other.ignores(host()) && !other.ignoresVolume(this)
+        return other.reportsOverlaps()
+                && !other.ignores(host())
+                && !other.ignoresVolume(this)
                 && ChannelResponse.min(responseTo(other.objectType()), other.responseTo(objectType()))
-                == ChannelResponse.OVERLAP;
+                        == ChannelResponse.OVERLAP;
     }
 
     /**
@@ -1920,8 +2003,8 @@ public class ColliderComponent extends ESComponent {
         if (!drawnThisFrame) {
             return worldPositionAbsolute();
         }
-        return new Vec3(drawnOrigin.x + drawnPosition.x, drawnOrigin.y + drawnPosition.y,
-                drawnOrigin.z + drawnPosition.z);
+        return new Vec3(
+                drawnOrigin.x + drawnPosition.x, drawnOrigin.y + drawnPosition.y, drawnOrigin.z + drawnPosition.z);
     }
 
     /** How it is turned where it is drawn — see {@link #drawnPositionAbsolute()}. Live and reused. */
@@ -1963,13 +2046,20 @@ public class ColliderComponent extends ESComponent {
         }
         CollisionWorld world = CollisionWorld.of(level);
         Vector3f wantScale = worldScale(new Vector3f());
-        boolean sameScale = registeredScale.x > 0f && close(wantScale.x, registeredScale.x)
-                && close(wantScale.y, registeredScale.y) && close(wantScale.z, registeredScale.z);
+        boolean sameScale = registeredScale.x > 0f
+                && close(wantScale.x, registeredScale.x)
+                && close(wantScale.y, registeredScale.y)
+                && close(wantScale.z, registeredScale.z);
         // a dead volume is kept only where no volume can be made: one from a write on the wrong thread
         // would otherwise stand for this collider for good
-        boolean sameWorld = volume != null && registeredWorld == world && registeredIn == level
+        boolean sameWorld = volume != null
+                && registeredWorld == world
+                && registeredIn == level
                 && (!volume.isDead() || !world.canHold());
-        if (sameWorld && registeredChannel == wantChannel && registeredMask == wantMask && sameScale
+        if (sameWorld
+                && registeredChannel == wantChannel
+                && registeredMask == wantMask
+                && sameScale
                 && shape.sameAs(registeredShape)) {
             return;
         }
@@ -1977,9 +2067,12 @@ public class ColliderComponent extends ESComponent {
             release();
             // ⚠️ After release, which says "not running": placeOrRemove leaves a missing volume's reason alone
             outOfWorld = OutOfWorld.UNKNOWN_OBJECT_TYPE;
-            WarnOnce.warn("collider-channel-" + channel,
+            WarnOnce.warn(
+                    "collider-channel-" + channel,
                     "[es] collider's object type '{}' is not a registered channel — it will never "
-                            + "be found. Registered: {}", channel, CollisionChannels.ids());
+                            + "be found. Registered: {}",
+                    channel,
+                    CollisionChannels.ids());
             return;
         }
         if (sameWorld) {
@@ -2030,7 +2123,8 @@ public class ColliderComponent extends ESComponent {
                 return dest.set(1f);
             }
             PrefabInstance tree = tree();
-            frame.scaling(tree == null ? 1f : tree.hostScale()).mul(owner.transform().localToWorld());
+            frame.scaling(tree == null ? 1f : tree.hostScale())
+                    .mul(owner.transform().localToWorld());
         }
         return axisScales(frame.rotate(turn(new Quaternionf())), dest);
     }
@@ -2065,7 +2159,8 @@ public class ColliderComponent extends ESComponent {
      * reads as 1, and nothing collapses below a ten-thousandth.
      */
     public static Vector3f axisScales(Matrix4f matrix, Vector3f dest) {
-        return dest.set(axis(matrix.m00(), matrix.m01(), matrix.m02()),
+        return dest.set(
+                axis(matrix.m00(), matrix.m01(), matrix.m02()),
                 axis(matrix.m10(), matrix.m11(), matrix.m12()),
                 axis(matrix.m20(), matrix.m21(), matrix.m22()));
     }
@@ -2077,12 +2172,12 @@ public class ColliderComponent extends ESComponent {
 
     /** The largest axis of a matrix's scale. */
     public static float uniformScale(Matrix4f matrix) {
-        float x = (float) Math.sqrt(matrix.m00() * matrix.m00() + matrix.m01() * matrix.m01()
-                + matrix.m02() * matrix.m02());
-        float y = (float) Math.sqrt(matrix.m10() * matrix.m10() + matrix.m11() * matrix.m11()
-                + matrix.m12() * matrix.m12());
-        float z = (float) Math.sqrt(matrix.m20() * matrix.m20() + matrix.m21() * matrix.m21()
-                + matrix.m22() * matrix.m22());
+        float x = (float)
+                Math.sqrt(matrix.m00() * matrix.m00() + matrix.m01() * matrix.m01() + matrix.m02() * matrix.m02());
+        float y = (float)
+                Math.sqrt(matrix.m10() * matrix.m10() + matrix.m11() * matrix.m11() + matrix.m12() * matrix.m12());
+        float z = (float)
+                Math.sqrt(matrix.m20() * matrix.m20() + matrix.m21() * matrix.m21() + matrix.m22() * matrix.m22());
         float largest = Math.max(x, Math.max(y, z));
         return Float.isFinite(largest) && largest > 1.0E-4f ? largest : 1f;
     }
@@ -2132,8 +2227,10 @@ public class ColliderComponent extends ESComponent {
             orientation.normalize();
         }
         if (!finite(position) || !finite(orientation)) {
-            WarnOnce.warn("collider-nan", "[es] a collider's transform came out not-a-number and "
-                    + "the volume was taken out of the world for this frame");
+            WarnOnce.warn(
+                    "collider-nan",
+                    "[es] a collider's transform came out not-a-number and "
+                            + "the volume was taken out of the world for this frame");
             volume.setEnabled(false);
             inWorld = false;
             outOfWorld = OutOfWorld.NOT_A_NUMBER;
@@ -2146,7 +2243,8 @@ public class ColliderComponent extends ESComponent {
         // §13.1), and a volume standing still — a trigger, a body at rest — would otherwise pay it
         // every tick. `!(… <=)` so that the NaN a new volume's written position is reset to forces the
         // write: a volume made again in place is still in the world
-        if (!inWorld || !(writtenPosition.distanceSquared(x, y, z) <= 1.0E-10)
+        if (!inWorld
+                || !(writtenPosition.distanceSquared(x, y, z) <= 1.0E-10)
                 || Math.abs(writtenOrientation.dot(orientation)) < 1f - 1.0E-9f) {
             volume.setTransform(x, y, z, orientation);
             writtenPosition.set(x, y, z);
@@ -2204,21 +2302,23 @@ public class ColliderComponent extends ESComponent {
         if (tree == null || tree.level() == null || owner == null && placement == null) {
             return false;
         }
-        if (owner != null && owner.transform().isBoundToJoint() && !owner.transform().isDrivenByPose()) {
-            return false;   // a reference pose is a matrix, not a place
+        if (owner != null
+                && owner.transform().isBoundToJoint()
+                && !owner.transform().isDrivenByPose()) {
+            return false; // a reference pose is a matrix, not a place
         }
         Vec3 at = tree.levelOrigin(partialTicks);
         if (placement != null) {
             if (!placement.place(dest, partialTicks, at.x, at.y, at.z)) {
-                return false;   // ⚠️ the origin kept too: with this one, the last place read as somewhere it never was
+                return false; // ⚠️ the origin kept too: with this one, the last place read as somewhere it never was
             }
         } else {
             owner.levelMatrix(dest, partialTicks, at.x, at.y, at.z);
         }
         origin.set(at.x, at.y, at.z);
         turn(localTurn);
-        local.translationRotateScale(offset.x, offset.y, offset.z,
-                localTurn.x, localTurn.y, localTurn.z, localTurn.w, 1f, 1f, 1f);
+        local.translationRotateScale(
+                offset.x, offset.y, offset.z, localTurn.x, localTurn.y, localTurn.z, localTurn.w, 1f, 1f, 1f);
         dest.mul(local);
         return true;
     }
@@ -2325,7 +2425,6 @@ public class ColliderComponent extends ESComponent {
         PrefabInstance tree = tree();
         return tree == null ? null : tree.host();
     }
-
 
     @Override
     public void onDisable() {

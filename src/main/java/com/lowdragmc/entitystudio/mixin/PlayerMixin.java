@@ -72,8 +72,7 @@ public abstract class PlayerMixin {
     @Inject(method = "travel", at = @At("HEAD"))
     private void entitystudio$rememberVelocity(Vec3 travelVector, CallbackInfo callback) {
         Player self = (Player) (Object) this;
-        entitystudio$velocityBeforeTravel =
-                DrivenEntities.isDriven(self) ? self.getDeltaMovement() : null;
+        entitystudio$velocityBeforeTravel = DrivenEntities.isDriven(self) ? self.getDeltaMovement() : null;
     }
 
     @Inject(method = "travel", at = @At("TAIL"))
@@ -91,13 +90,14 @@ public abstract class PlayerMixin {
      * from its mover every tick, so the call alone was undone on the next — the sprint is handed the
      * stop instead, on this copy, as the client's own attack and the server's each make it.
      */
-    @WrapOperation(method = "attack", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/entity/player/Player;setSprinting(Z)V"))
-    private void entitystudio$aSprintingHitEndsTheSprint(Player self, boolean sprinting,
-                                                         Operation<Void> original) {
+    @WrapOperation(
+            method = "attack",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;setSprinting(Z)V"))
+    private void entitystudio$aSprintingHitEndsTheSprint(Player self, boolean sprinting, Operation<Void> original) {
         original.call(self, sprinting);
-        if (!sprinting && DrivenEntities.drivingMover(self)
-                instanceof com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent legs) {
+        if (!sprinting
+                && DrivenEntities.drivingMover(self)
+                        instanceof com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent legs) {
             legs.setSprinting(false);
         }
     }
@@ -111,10 +111,15 @@ public abstract class PlayerMixin {
      * and puts them on one of its frames ({@code MovementComponent.absorbExternalPush}, doc 54 §9) — so with the server's
      * copy put back, the blow moved nobody on either end. Left in place, the server's mover takes it as the shove it is.
      */
-    @WrapOperation(method = "attack", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/entity/Entity;setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V"))
-    private void entitystudio$theBlowStaysStruck(net.minecraft.world.entity.Entity target, Vec3 before,
-                                                Operation<Void> original) {
+    @WrapOperation(
+            method = "attack",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/entity/Entity;setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V"))
+    private void entitystudio$theBlowStaysStruck(
+            net.minecraft.world.entity.Entity target, Vec3 before, Operation<Void> original) {
         if (target != (Object) this && DrivenEntities.isDriven(target)) {
             return;
         }
@@ -145,8 +150,7 @@ public abstract class PlayerMixin {
     @Inject(method = "updatePlayerPose", at = @At("TAIL"))
     private void entitystudio$moverOwnsTheStance(CallbackInfo callback) {
         Player self = (Player) (Object) this;
-        com.lowdragmc.entitystudio.runtime.movement.MovementComponent mover =
-                DrivenEntities.drivingMover(self);
+        com.lowdragmc.entitystudio.runtime.movement.MovementComponent mover = DrivenEntities.drivingMover(self);
         if (mover == null) {
             return;
         }
@@ -168,21 +172,27 @@ public abstract class PlayerMixin {
      * measured in its own frame, so the throw is too: it is turned out of it here, the way it was
      * worked out. What it does afterwards is the world's; an item falls the world's way down.
      */
-    @Inject(method = "drop(Lnet/minecraft/world/item/ItemStack;ZZ)Lnet/minecraft/world/entity/item/ItemEntity;",
+    @Inject(
+            method = "drop(Lnet/minecraft/world/item/ItemStack;ZZ)Lnet/minecraft/world/entity/item/ItemEntity;",
             at = @At("RETURN"))
     private void entitystudio$droppedFromATurnedBodysEyes(
-            net.minecraft.world.item.ItemStack stack, boolean dropAround, boolean includeThrowerName,
-            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.entity.item.ItemEntity> callback) {
+            net.minecraft.world.item.ItemStack stack,
+            boolean dropAround,
+            boolean includeThrowerName,
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<
+                            net.minecraft.world.entity.item.ItemEntity>
+                    callback) {
         net.minecraft.world.entity.item.ItemEntity item = callback.getReturnValue();
-        org.joml.Vector3f up = com.lowdragmc.entitystudio.runtime.entity.IESEntity.of((Player) (Object) this).esTurnedUp();
+        org.joml.Vector3f up = com.lowdragmc.entitystudio.runtime.entity.IESEntity.of((Player) (Object) this)
+                .esTurnedUp();
         if (item == null || up == null) {
             return;
         }
         Vec3 eye = ((Player) (Object) this).getEyePosition();
         item.setPos(eye.x - up.x * 0.3, eye.y - up.y * 0.3, eye.z - up.z * 0.3);
         Vec3 thrown = item.getDeltaMovement();
-        org.joml.Vector3f world = com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up,
-                new org.joml.Vector3f((float) thrown.x, (float) thrown.y, (float) thrown.z));
+        org.joml.Vector3f world = com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(
+                up, new org.joml.Vector3f((float) thrown.x, (float) thrown.y, (float) thrown.z));
         item.setDeltaMovement(world.x, world.y, world.z);
     }
 }

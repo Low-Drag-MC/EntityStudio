@@ -10,11 +10,10 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import java.util.List;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-
-import java.util.List;
 
 /**
  * Library container for {@link Montage} assets — {@code .es_montage.nbt} files (doc 24 §4.1),
@@ -62,9 +61,17 @@ public class MontageResource extends Resource<Montage> {
 
     /** What a new montage is: one default slot with nothing on it, one section at 0. */
     public static Montage empty(String name) {
-        return new Montage(name, Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT)), Montage.defaultSections(),
-                MontageBlend.DEFAULT, MontageBlend.DEFAULT, Montage.BLEND_OUT_TRIGGER_DEFAULT, true, "", 0,
+        return new Montage(
+                name,
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT)),
+                Montage.defaultSections(),
+                MontageBlend.DEFAULT,
+                MontageBlend.DEFAULT,
+                Montage.BLEND_OUT_TRIGGER_DEFAULT,
+                true,
+                "",
+                0,
                 Clip.NO_NOTIFIES);
     }
 

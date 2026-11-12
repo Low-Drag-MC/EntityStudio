@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.arch;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -11,9 +12,7 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>A tooltip that was written must be shown.</b>
@@ -38,14 +37,12 @@ class ConfigurableTipsTest {
 
     /** {@code @Configurable(name = "x.y")} — the whole annotation, so its {@code tips} is visible. */
     private static final Pattern CONFIGURABLE =
-            Pattern.compile("@Configurable\\(\\s*name\\s*=\\s*\"([^\"]+)\"([^)]*)\\)",
-                    Pattern.DOTALL);
+            Pattern.compile("@Configurable\\(\\s*name\\s*=\\s*\"([^\"]+)\"([^)]*)\\)", Pattern.DOTALL);
 
     @Test
     void everyTooltipThatWasWrittenIsPointedAt() throws IOException {
         String lang = Files.readString(
-                Path.of("src/main/resources/assets/entitystudio/lang/en_us.json"),
-                StandardCharsets.UTF_8);
+                Path.of("src/main/resources/assets/entitystudio/lang/en_us.json"), StandardCharsets.UTF_8);
 
         List<String> orphans = new ArrayList<>();
         try (Stream<Path> sources = Files.walk(Path.of("src/main/java"))) {
@@ -56,22 +53,24 @@ class ConfigurableTipsTest {
                     String name = configurable.group(1);
                     String rest = configurable.group(2);
                     if (rest.contains("tips")) {
-                        continue;   // it points somewhere; LangCoverageTest checks where
+                        continue; // it points somewhere; LangCoverageTest checks where
                     }
-                    for (String suffix : new String[]{".tips", ".tip"}) {
+                    for (String suffix : new String[] {".tips", ".tip"}) {
                         if (lang.contains('"' + name + suffix + '"')) {
-                            orphans.add(source.getFileName() + ": " + name + " has "
-                                    + name + suffix + " in en_us.json and does not use it");
+                            orphans.add(source.getFileName() + ": " + name + " has " + name + suffix
+                                    + " in en_us.json and does not use it");
                         }
                     }
                 }
             }
         }
 
-        assertTrue(orphans.isEmpty(), orphans.size()
-                + " tooltip(s) written and never shown — add tips = \"<name>.tips\" to the "
-                + "@Configurable, or delete the text if it is not wanted:\n"
-                + String.join("\n", orphans));
+        assertTrue(
+                orphans.isEmpty(),
+                orphans.size()
+                        + " tooltip(s) written and never shown — add tips = \"<name>.tips\" to the "
+                        + "@Configurable, or delete the text if it is not wanted:\n"
+                        + String.join("\n", orphans));
     }
 
     /**
@@ -96,14 +95,15 @@ class ConfigurableTipsTest {
         int found = 0;
         try (Stream<Path> sources = Files.walk(Path.of("src/main/java"))) {
             for (Path source : sources.filter(ConfigurableTipsTest::isAuthored).toList()) {
-                Matcher configurable = CONFIGURABLE.matcher(
-                        Files.readString(source, StandardCharsets.UTF_8));
+                Matcher configurable = CONFIGURABLE.matcher(Files.readString(source, StandardCharsets.UTF_8));
                 while (configurable.find()) {
                     found++;
                 }
             }
         }
-        assertFalse(found < 100, "only " + found + " @Configurable annotations found — the scan is "
-                + "broken, and this file would pass on an empty repository");
+        assertFalse(
+                found < 100,
+                "only " + found + " @Configurable annotations found — the scan is "
+                        + "broken, and this file would pass on an empty repository");
     }
 }

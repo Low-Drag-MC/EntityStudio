@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Every kind of component there is — serialization dispatch, and what the Inspector's "Add
@@ -38,8 +37,7 @@ public final class ESComponents {
      */
     private static final Map<String, ESComponentType> UNREGISTERED = new LinkedHashMap<>();
 
-    private ESComponents() {
-    }
+    private ESComponents() {}
 
     /**
      * Declares a type and gives it its {@link ESComponentType#localIndex()}.
@@ -58,8 +56,12 @@ public final class ESComponents {
         ESComponentType existing = TYPES.get(type.id());
         if (existing != null) {
             if (!existing.declaresTheSameAs(type)) {
-                EntityStudio.LOGGER.warn("Component type '{}' is already registered as {} — the "
-                        + "second declaration ({}) is IGNORED, not merged", type.id(), existing, type);
+                EntityStudio.LOGGER.warn(
+                        "Component type '{}' is already registered as {} — the "
+                                + "second declaration ({}) is IGNORED, not merged",
+                        type.id(),
+                        existing,
+                        type);
             }
             return existing;
         }

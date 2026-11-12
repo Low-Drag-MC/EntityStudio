@@ -17,6 +17,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.mojang.blaze3d.vertex.PoseStack;
+import java.io.File;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.HolderLookup;
@@ -24,8 +25,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
-
-import java.io.File;
 
 /** Project container for {@link Mesh} assets (.esmesh payloads). Import-only; no add menu. */
 public class MeshResource extends Resource<Mesh> {
@@ -51,8 +50,9 @@ public class MeshResource extends Resource<Mesh> {
         if (tag instanceof CompoundTag compound) {
             return MeshCodec.read(compound);
         }
-        return new Mesh("empty", new String[0], new Matrix4f[0], new SubMesh[]{
-                new SubMesh(0, new float[3], new float[]{0, 1, 0}, new float[2], null, null, null, new int[0])});
+        return new Mesh("empty", new String[0], new Matrix4f[0], new SubMesh[] {
+            new SubMesh(0, new float[3], new float[] {0, 1, 0}, new float[2], null, null, null, new int[0])
+        });
     }
 
     /**
@@ -75,12 +75,14 @@ public class MeshResource extends Resource<Mesh> {
         // ⚠️ Nothing decoded here: building the panel builds every tile at once, and this used to read every mesh
         // in the library before the panel showed anything
         container.setUiSupplier(path -> {
-            var thumbnail = MeshThumbnails.of(provider, path, MeshCodec::read, MeshResource::frameCamera,
-                    MeshResource::drawMeshPreview);
-            return new UIElement().layout(layout -> {
+            var thumbnail = MeshThumbnails.of(
+                    provider, path, MeshCodec::read, MeshResource::frameCamera, MeshResource::drawMeshPreview);
+            return new UIElement()
+                    .layout(layout -> {
                         layout.widthPercent(100);
                         layout.heightPercent(100);
-                    }).style(style -> style.backgroundTexture(thumbnail))
+                    })
+                    .style(style -> style.backgroundTexture(thumbnail))
                     // FBO renderers are expensive GPU resources: release with the tile
                     .addEventListener(UIEvents.REMOVED, e -> thumbnail.release());
         });
@@ -120,7 +122,8 @@ public class MeshResource extends Resource<Mesh> {
             max.set(1, 1, 1);
         }
         var center = new Vector3f((min.x + max.x) / 2f, (min.y + max.y) / 2f, (min.z + max.z) / 2f);
-        var zoom = (float) (3.5 * Math.sqrt(Math.max(Math.max(Math.max(max.x - min.x + 1, max.y - min.y + 1), max.z - min.z + 1), 1)));
+        var zoom = (float) (3.5
+                * Math.sqrt(Math.max(Math.max(Math.max(max.x - min.x + 1, max.y - min.y + 1), max.z - min.z + 1), 1)));
         fboRenderer.setCameraLookAt(center, zoom, Math.toRadians(-135), Math.toRadians(25));
     }
 
@@ -145,8 +148,8 @@ public class MeshResource extends Resource<Mesh> {
         bufferSource.endBatch();
     }
 
-    private static void emitEdge(com.mojang.blaze3d.vertex.VertexConsumer consumer, PoseStack.Pose pose,
-                                 float[] positions, int a, int b) {
+    private static void emitEdge(
+            com.mojang.blaze3d.vertex.VertexConsumer consumer, PoseStack.Pose pose, float[] positions, int a, int b) {
         float ax = positions[a * 3], ay = positions[a * 3 + 1], az = positions[a * 3 + 2];
         float bx = positions[b * 3], by = positions[b * 3 + 1], bz = positions[b * 3 + 2];
         Vector3f direction = new Vector3f(bx - ax, by - ay, bz - az);
@@ -155,9 +158,11 @@ public class MeshResource extends Resource<Mesh> {
         } else {
             direction.normalize();
         }
-        consumer.addVertex(pose, ax, ay, az).setColor(255, 255, 255, 255)
+        consumer.addVertex(pose, ax, ay, az)
+                .setColor(255, 255, 255, 255)
                 .setNormal(pose, direction.x, direction.y, direction.z);
-        consumer.addVertex(pose, bx, by, bz).setColor(255, 255, 255, 255)
+        consumer.addVertex(pose, bx, by, bz)
+                .setColor(255, 255, 255, 255)
                 .setNormal(pose, direction.x, direction.y, direction.z);
     }
 }

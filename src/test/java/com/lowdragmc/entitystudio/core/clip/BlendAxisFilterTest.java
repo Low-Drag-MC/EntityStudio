@@ -1,9 +1,9 @@
 package com.lowdragmc.entitystudio.core.clip;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * One axis of a blend space's input smoothing, against what Unreal's {@code FFIRFilterTimeBased}
@@ -52,8 +52,11 @@ class BlendAxisFilterTest {
     @Test
     void theFirstInputIsTakenEvenOnAFrameOfNoLength() {
         BlendAxisFilter filter = new BlendAxisFilter();
-        assertEquals(42f, filter.update(42f,
-                speedAxis(BlendSpace.Smoothing.of(0.5f, BlendSpace.SmoothingType.SPRING_DAMPER)), 0f), 0f);
+        assertEquals(
+                42f,
+                filter.update(
+                        42f, speedAxis(BlendSpace.Smoothing.of(0.5f, BlendSpace.SmoothingType.SPRING_DAMPER)), 0f),
+                0f);
     }
 
     @Test
@@ -130,8 +133,8 @@ class BlendAxisFilterTest {
     @Test
     void maxSpeedLimitsHowFastAnExponentialMoves() {
         BlendAxisFilter filter = new BlendAxisFilter();
-        BlendSpace.Axis a = directionAxis(false,
-                new BlendSpace.Smoothing(0.2f, BlendSpace.SmoothingType.EXPONENTIAL, 1f, 90f));
+        BlendSpace.Axis a =
+                directionAxis(false, new BlendSpace.Smoothing(0.2f, BlendSpace.SmoothingType.EXPONENTIAL, 1f, 90f));
         float previous = filter.update(0f, a, DT);
         for (int i = 0; i < 30; i++) {
             float next = filter.update(170f, a, DT);
@@ -153,8 +156,8 @@ class BlendAxisFilterTest {
     @Test
     void aCriticalSpringLagsASteadyRampByItsTimeConstant() {
         BlendAxisFilter filter = new BlendAxisFilter();
-        BlendSpace.Axis a = axis(-10000f, 10000f, false,
-                BlendSpace.Smoothing.of(0.5f, BlendSpace.SmoothingType.SPRING_DAMPER));
+        BlendSpace.Axis a =
+                axis(-10000f, 10000f, false, BlendSpace.Smoothing.of(0.5f, BlendSpace.SmoothingType.SPRING_DAMPER));
         float dt = 1e-3f;
         float input = 0f;
         float out = filter.update(input, a, dt);
@@ -168,8 +171,8 @@ class BlendAxisFilterTest {
     @Test
     void aCriticalSpringNeverPassesItsTarget() {
         BlendAxisFilter filter = new BlendAxisFilter();
-        BlendSpace.Axis a = axis(-1000f, 1000f, false,
-                BlendSpace.Smoothing.of(0.3f, BlendSpace.SmoothingType.SPRING_DAMPER));
+        BlendSpace.Axis a =
+                axis(-1000f, 1000f, false, BlendSpace.Smoothing.of(0.3f, BlendSpace.SmoothingType.SPRING_DAMPER));
         filter.update(0f, a, DT);
         float highest = 0f;
         for (int i = 0; i < 240; i++) {
@@ -186,10 +189,10 @@ class BlendAxisFilterTest {
 
         BlendAxisFilter critical = new BlendAxisFilter();
         BlendAxisFilter over = new BlendAxisFilter();
-        BlendSpace.Axis criticalAxis = axis(-1000f, 1000f, false,
-                new BlendSpace.Smoothing(0.3f, BlendSpace.SmoothingType.SPRING_DAMPER, 1f, 0f));
-        BlendSpace.Axis overAxis = axis(-1000f, 1000f, false,
-                new BlendSpace.Smoothing(0.3f, BlendSpace.SmoothingType.SPRING_DAMPER, 3f, 0f));
+        BlendSpace.Axis criticalAxis = axis(
+                -1000f, 1000f, false, new BlendSpace.Smoothing(0.3f, BlendSpace.SmoothingType.SPRING_DAMPER, 1f, 0f));
+        BlendSpace.Axis overAxis = axis(
+                -1000f, 1000f, false, new BlendSpace.Smoothing(0.3f, BlendSpace.SmoothingType.SPRING_DAMPER, 3f, 0f));
         critical.update(0f, criticalAxis, DT);
         over.update(0f, overAxis, DT);
         float c = run(critical, criticalAxis, 100f, 10);
@@ -241,8 +244,8 @@ class BlendAxisFilterTest {
     @Test
     void maxSpeedLimitsASpringsRateToo() {
         BlendAxisFilter filter = new BlendAxisFilter();
-        BlendSpace.Axis a = axis(-1000f, 1000f, false,
-                new BlendSpace.Smoothing(0.1f, BlendSpace.SmoothingType.SPRING_DAMPER, 1f, 60f));
+        BlendSpace.Axis a = axis(
+                -1000f, 1000f, false, new BlendSpace.Smoothing(0.1f, BlendSpace.SmoothingType.SPRING_DAMPER, 1f, 60f));
         float previous = filter.update(0f, a, DT);
         for (int i = 0; i < 120; i++) {
             float next = filter.update(500f, a, DT);
@@ -344,8 +347,7 @@ class BlendAxisFilterTest {
     /** The same drive without Wrap Input — the defect, kept as a control on the test above. */
     @Test
     void withoutWrapInputTheSameFlipsDragTheValueAcrossTheAxis() {
-        BlendSpace.Axis a = directionAxis(false,
-                BlendSpace.Smoothing.of(0.4f, BlendSpace.SmoothingType.EXPONENTIAL));
+        BlendSpace.Axis a = directionAxis(false, BlendSpace.Smoothing.of(0.4f, BlendSpace.SmoothingType.EXPONENTIAL));
         BlendAxisFilter filter = new BlendAxisFilter();
         float nearestAhead = 180f;
         for (int frame = 0; frame < 240; frame++) {

@@ -10,13 +10,12 @@ import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>A thrown snowball finds a collider, over a real connection</b> — and both machines agree where
@@ -43,7 +42,10 @@ import java.util.List;
  * the same reason: down at the body, vanilla's own box answers and the scenario would be green with
  * {@code ProjectileUtilMixin} deleted.
  */
-@LDLRegister(name = "es_mp_collider_projectile", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_collider_projectile",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpColliderProjectileScenario implements MPScenario {
 
@@ -66,8 +68,7 @@ public class MpColliderProjectileScenario implements MPScenario {
     @Override
     public void define(MPScenarioBuilder s) {
         s.server("author the fixture prefabs on the server", sc -> EsMpFixtures.install());
-        s.allClients("author them on each client too", b -> b
-                .step("write", ctx -> EsMpFixtures.install()));
+        s.allClients("author them on each client too", b -> b.step("write", ctx -> EsMpFixtures.install()));
 
         s.server("stand them apart", sc -> EsMpStage.stand(sc, ASIDE, 0, -90f));
         s.server("the thrower in creative; the victim in survival so a hit shows", sc -> {
@@ -83,13 +84,13 @@ public class MpColliderProjectileScenario implements MPScenario {
             EsMpStage.mount(sc, EsMpFixtures.MOUNT, EsMpFixtures.STRAFE_FREE, "control");
             EsMpStage.mount(sc, "collider", EsMpFixtures.HIGH_COLLIDER, "control");
         });
-        s.serverWaitUntil("the server built them", sc ->
-                colliderOn(sc.player(EsMpStage.DRIVER)) != null
-                        && EsMpStage.driverMover(sc) != null);
-        s.client(EsMpStage.WATCHER, "this client has a copy of the volume", b -> b
-                .timeoutMs(20_000)
-                .waitUntil("the tree reached this copy", ctx ->
-                        EsMpClient.colliderPosition(ctx, EsMpStage.DRIVER_NAME) != null));
+        s.serverWaitUntil(
+                "the server built them",
+                sc -> colliderOn(sc.player(EsMpStage.DRIVER)) != null && EsMpStage.driverMover(sc) != null);
+        s.client(EsMpStage.WATCHER, "this client has a copy of the volume", b -> b.timeoutMs(20_000)
+                .waitUntil(
+                        "the tree reached this copy",
+                        ctx -> EsMpClient.colliderPosition(ctx, EsMpStage.DRIVER_NAME) != null));
 
         // ---- claim one: the two sides place it in the same spot, while the body is moving ----
 
@@ -107,29 +108,34 @@ public class MpColliderProjectileScenario implements MPScenario {
         // its body, its distance sideways from it, and its absolute height are all constants of the
         // walk, so each one crosses intact however long the trip takes — and between them they pin
         // the placement down completely.
-        s.fetch(SERVER_UP, "how far above its body the server puts the volume", Double.class,
-                sc -> volumeAt(sc.player(EsMpStage.DRIVER)).y - sc.player(EsMpStage.DRIVER).getY());
+        s.fetch(
+                SERVER_UP,
+                "how far above its body the server puts the volume",
+                Double.class,
+                sc -> volumeAt(sc.player(EsMpStage.DRIVER)).y
+                        - sc.player(EsMpStage.DRIVER).getY());
         s.fetch(SERVER_FLAT, "and how far sideways", Double.class, sc -> {
             Vec3 at = volumeAt(sc.player(EsMpStage.DRIVER));
             ServerPlayer victim = sc.player(EsMpStage.DRIVER);
             return Math.hypot(at.x - victim.getX(), at.z - victim.getZ());
         });
-        s.fetch(SERVER_ABS_Y, "and at what height in the level", Double.class,
-                sc -> volumeAt(sc.player(EsMpStage.DRIVER)).y);
+        s.fetch(SERVER_ABS_Y, "and at what height in the level", Double.class, sc -> volumeAt(
+                        sc.player(EsMpStage.DRIVER))
+                .y);
 
-        s.client(EsMpStage.WATCHER, "this client puts the volume where the server does", b -> b
-                .check("the height above the body agrees", ctx -> {
-                    Vec3 here = EsMpClient.colliderPosition(ctx, EsMpStage.DRIVER_NAME);
-                    var victim = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
-                    if (here == null || victim == null) {
-                        ctx.log("this client has no volume at all");
-                        return false;
-                    }
-                    double there = ctx.get(SERVER_UP);
-                    double mine = here.y - victim.getY();
-                    ctx.log("server " + there + " above its body, here " + mine);
-                    return Math.abs(mine - there) < 0.05;
-                })
+        s.client(EsMpStage.WATCHER, "this client puts the volume where the server does", b -> b.check(
+                        "the height above the body agrees", ctx -> {
+                            Vec3 here = EsMpClient.colliderPosition(ctx, EsMpStage.DRIVER_NAME);
+                            var victim = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
+                            if (here == null || victim == null) {
+                                ctx.log("this client has no volume at all");
+                                return false;
+                            }
+                            double there = ctx.get(SERVER_UP);
+                            double mine = here.y - victim.getY();
+                            ctx.log("server " + there + " above its body, here " + mine);
+                            return Math.abs(mine - there) < 0.05;
+                        })
                 .check("and so does the distance sideways", ctx -> {
                     Vec3 here = EsMpClient.colliderPosition(ctx, EsMpStage.DRIVER_NAME);
                     var victim = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
@@ -169,15 +175,13 @@ public class MpColliderProjectileScenario implements MPScenario {
         s.server("put the thrower beside the volume, with a snowball", sc -> {
             ServerPlayer thrower = sc.player(EsMpStage.WATCHER);
             ServerPlayer victim = sc.player(EsMpStage.DRIVER);
-            thrower.connection.teleport(victim.getX() + ASIDE, victim.getY() + UP,
-                    victim.getZ(), -90f, 0f);
+            thrower.connection.teleport(victim.getX() + ASIDE, victim.getY() + UP, victim.getZ(), -90f, 0f);
             // creative alone still falls, and a thrower drifting downwards aims at where the volume
             // was rather than where it is
             thrower.getAbilities().flying = true;
             thrower.onUpdateAbilities();
             thrower.getInventory().items.clear();
-            thrower.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
-                    new ItemStack(Items.SNOWBALL, 16));
+            thrower.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.SNOWBALL, 16));
             listenForImpacts();
         });
         s.serverSettle(10);
@@ -188,16 +192,16 @@ public class MpColliderProjectileScenario implements MPScenario {
             Vec3 at = volumeAt(sc.player(EsMpStage.DRIVER));
             ServerPlayer thrower = sc.player(EsMpStage.WATCHER);
             ServerPlayer victim = sc.player(EsMpStage.DRIVER);
-            sc.check("the thrower is within a couple of blocks of it (" + at + ")",
+            sc.check(
+                    "the thrower is within a couple of blocks of it (" + at + ")",
                     thrower.position().distanceTo(at) < ASIDE + 1.0);
-            sc.check("and nowhere near the body itself",
-                    thrower.position().distanceTo(victim.position()) > 6.0);
+            sc.check("and nowhere near the body itself", thrower.position().distanceTo(victim.position()) > 6.0);
         });
 
-        s.client(EsMpStage.WATCHER, "aim at the volume and throw", b -> b
-                .timeoutMs(20_000)
-                .waitUntil("the victim is on this client", ctx ->
-                        EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME) != null)
+        s.client(EsMpStage.WATCHER, "aim at the volume and throw", b -> b.timeoutMs(20_000)
+                .waitUntil(
+                        "the victim is on this client",
+                        ctx -> EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME) != null)
                 .step("look at it", ctx -> {
                     Vec3 at = EsMpClient.colliderPosition(ctx, EsMpStage.DRIVER_NAME);
                     if (at != null) {
@@ -205,9 +209,11 @@ public class MpColliderProjectileScenario implements MPScenario {
                     }
                 })
                 .settleMs(600)
-                .step("throw", ctx -> ctx.log("threw at "
-                        + EsMpClient.colliderPosition(ctx, EsMpStage.DRIVER_NAME)
-                        + " — " + EsMpClient.useHeldItem(ctx))));
+                .step(
+                        "throw",
+                        ctx -> ctx.log("threw at "
+                                + EsMpClient.colliderPosition(ctx, EsMpStage.DRIVER_NAME)
+                                + " — " + EsMpClient.useHeldItem(ctx))));
 
         // ⚠️ Waited for, not sampled: the barrier releases when the CLIENT's step is done, and the
         // use-item packet still has to cross and be processed on a server tick. Asking once, one
@@ -217,22 +223,23 @@ public class MpColliderProjectileScenario implements MPScenario {
         s.serverSettle(20);
         s.server("...thrown from where we think, at what we think", sc -> {
             ServerPlayer thrower = sc.player(EsMpStage.WATCHER);
-            int used = thrower.getStats().getValue(
-                    net.minecraft.stats.Stats.ITEM_USED.get(Items.SNOWBALL));
-            sc.check("the thrower is holding snowballs (" + thrower.getMainHandItem()
+            int used = thrower.getStats().getValue(net.minecraft.stats.Stats.ITEM_USED.get(Items.SNOWBALL));
+            sc.check(
+                    "the thrower is holding snowballs (" + thrower.getMainHandItem()
                             + ", facing " + thrower.getYRot() + "/" + thrower.getXRot()
                             + " from " + thrower.position() + ")",
                     thrower.getMainHandItem().getItem() == Items.SNOWBALL);
-            sc.check("and the server ran the item's use (stat=" + used
-                            + ", live projectiles=" + snowballsNear(thrower) + ")", used > 0);
+            sc.check(
+                    "and the server ran the item's use (stat=" + used + ", live projectiles=" + snowballsNear(thrower)
+                            + ")",
+                    used > 0);
         });
 
         s.serverSettle(10);
 
         s.server("the server's snowball found the volume", sc -> {
             ServerPlayer victim = sc.player(EsMpStage.DRIVER);
-            sc.check("the snowball's own hit result named the victim (" + lastImpact + ")",
-                    lastImpact == victim);
+            sc.check("the snowball's own hit result named the victim (" + lastImpact + ")", lastImpact == victim);
         });
 
         tidyUp(s);
@@ -272,8 +279,7 @@ public class MpColliderProjectileScenario implements MPScenario {
             // survival, on the ground, facing +Z — the opening every scenario assumes
             EsMpStage.stand(sc, 0, -4, 0f);
         });
-        s.serverWaitUntil("and the extra tree is gone", sc ->
-                colliderOn(sc.player(EsMpStage.DRIVER)) == null);
+        s.serverWaitUntil("and the extra tree is gone", sc -> colliderOn(sc.player(EsMpStage.DRIVER)) == null);
     }
 
     /**
@@ -295,6 +301,7 @@ public class MpColliderProjectileScenario implements MPScenario {
      * or not the target happens to be something a snowball can hurt.
      */
     private static volatile net.minecraft.world.entity.Entity lastImpact;
+
     private static boolean listening;
 
     /** Starts recording snowball impacts on this server; idempotent. */
@@ -307,12 +314,10 @@ public class MpColliderProjectileScenario implements MPScenario {
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 (net.neoforged.neoforge.event.entity.ProjectileImpactEvent event) -> {
                     if (event.getProjectile().level().isClientSide
-                            || !(event.getProjectile()
-                            instanceof net.minecraft.world.entity.projectile.Snowball)) {
+                            || !(event.getProjectile() instanceof net.minecraft.world.entity.projectile.Snowball)) {
                         return;
                     }
-                    if (event.getRayTraceResult()
-                            instanceof net.minecraft.world.phys.EntityHitResult hit) {
+                    if (event.getRayTraceResult() instanceof net.minecraft.world.phys.EntityHitResult hit) {
                         lastImpact = hit.getEntity();
                     }
                 });
@@ -320,8 +325,11 @@ public class MpColliderProjectileScenario implements MPScenario {
 
     /** Every snowball in flight anywhere near the thrower. */
     private static List<net.minecraft.world.entity.Entity> snowballsNear(ServerPlayer thrower) {
-        return thrower.serverLevel().getEntities(thrower, thrower.getBoundingBox().inflate(40.0),
-                e -> e instanceof net.minecraft.world.entity.projectile.Snowball);
+        return thrower.serverLevel()
+                .getEntities(
+                        thrower,
+                        thrower.getBoundingBox().inflate(40.0),
+                        e -> e instanceof net.minecraft.world.entity.projectile.Snowball);
     }
 
     /** Where the server has the victim's volume — {@code Vec3.ZERO} when it has none. */

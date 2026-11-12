@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Field;
 import java.util.function.Function;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A property function: a value worked out as it is read</b> — Unreal's {@code FStateTreePropertyFunctionBase}
@@ -23,8 +22,7 @@ public abstract class StateTreePropertyFunctionBase extends StateTreeNodeBase {
     private static volatile Function<Class<?>, Integer> typeColors = type -> null;
 
     /** Unreal's {@code Execute}: works its Output out of its inputs, which were copied in just before. */
-    public void execute(StateTreeExecutionContext context) {
-    }
+    public void execute(StateTreeExecutionContext context) {}
 
     @Override
     public String getIconName() {

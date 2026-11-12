@@ -4,6 +4,7 @@ import com.google.common.collect.Maps;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
@@ -19,15 +20,13 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
-import net.minecraft.util.Tuple;
-import org.jetbrains.annotations.Nullable;
-
 import java.io.File;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.util.Tuple;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Resource panel behaviour for animation clips — the {@code es_animation} counterpart of
@@ -67,12 +66,14 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
         // dragging a tile carries its path, so a reference target records the path and not a copy
         this.onDragProvider = path -> new DraggedAsset(provider.getResource(path), path);
         setAddDefault(() -> ClipDocument.empty("Animation").toAsset());
-        setCanEdit(path -> true);   // see the class comment: opening is not editing
+        setCanEdit(path -> true); // see the class comment: opening is not editing
         setOnEdit((container, path) -> openForEdit(path));
-        setUiSupplier(path -> new UIElement().layout(layout -> {
-            layout.widthPercent(100);
-            layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(ESIcons.ANIMATION_CLIP_BG)));
+        setUiSupplier(path -> new UIElement()
+                .layout(layout -> {
+                    layout.widthPercent(100);
+                    layout.heightPercent(100);
+                })
+                .style(style -> style.backgroundTexture(ESIcons.ANIMATION_CLIP_BG)));
         setOnMenu(this::appendMenu);
     }
 
@@ -153,7 +154,8 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
 
         UUID uuid = UUID.randomUUID();
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
-        ClipEditorView view = new ClipEditorView(state,
+        ClipEditorView view = new ClipEditorView(
+                state,
                 saved -> {
                     var opened = OPEN_VIEWS.get(uuid);
                     IResourcePath realPath = opened == null ? pathCache.get() : opened.getA();
@@ -240,12 +242,16 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
         if (clip == null || editor == null) {
             return;
         }
-        String suggested = path instanceof FilePath filePath
-                ? ClipFiles.plainName(filePath.file) : clip.name();
+        String suggested = path instanceof FilePath filePath ? ClipFiles.plainName(filePath.file) : clip.name();
         File defaultFile = new File(ClipFiles.defaultSaveDir(), suggested + ClipFiles.EXTENSION);
-        Dialog.showFileDialog("es.clip.copy.title", ClipFiles.libraryRoot(), false, defaultFile,
-                node -> !ClipFiles.isInsideCache(node.getKey()),
-                target -> completeCopy(editor, clip, target)).show(editor);
+        Dialog.showFileDialog(
+                        "es.clip.copy.title",
+                        ClipFiles.libraryRoot(),
+                        false,
+                        defaultFile,
+                        node -> !ClipFiles.isInsideCache(node.getKey()),
+                        target -> completeCopy(editor, clip, target))
+                .show(editor);
     }
 
     private void completeCopy(Editor editor, Clip clip, File target) {
@@ -254,16 +260,17 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
             // the tree already hid these; this is the belt to that pair of braces, because the cost
             // of getting it wrong is an edited clip that vanishes at the next re-import. The same
             // refusal is inside copyTo, so no caller can route around it.
-            Dialog.showNotification("es.clip.copy.failed", "es.clip.copy.in_cache", null).show(editor);
+            Dialog.showNotification("es.clip.copy.failed", "es.clip.copy.in_cache", null)
+                    .show(editor);
             return;
         }
         if (file.exists()) {
-            Dialog.showCheckBox("es.clip.copy.title", "es.clip.copy.overwrite",
-                    confirmed -> {
+            Dialog.showCheckBox("es.clip.copy.title", "es.clip.copy.overwrite", confirmed -> {
                         if (confirmed) {
                             writeAndOpen(editor, clip, file);
                         }
-                    }).show(editor);
+                    })
+                    .show(editor);
             return;
         }
         writeAndOpen(editor, clip, file);
@@ -290,7 +297,8 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
     private void writeAndOpen(Editor editor, Clip clip, File file) {
         IResourcePath copyPath = copyTo(clip, file);
         if (copyPath == null) {
-            Dialog.showNotification("es.clip.copy.failed", "es.clip.copy.write_error", null).show(editor);
+            Dialog.showNotification("es.clip.copy.failed", "es.clip.copy.write_error", null)
+                    .show(editor);
             return;
         }
         // the copy is a different asset at a different path, so it opens as its own document —

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.physics;
 
+import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAssetSolverType;
@@ -8,13 +9,7 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.physics.PhysicsType;
 import com.lowdragmc.entitystudio.core.physics.ShapeOverlap;
-import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
@@ -24,6 +19,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.ToDoubleFunction;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 /**
  * <b>What may shake or fly apart</b> (doc 56 §17.14, 2e-4, beyond UE): the ways of setting an asset up that make it jitter,
@@ -36,6 +35,7 @@ final class PhysicsWarnings {
     static final double MASS_RATIO = 10;
     /** A limit under this is a lock that jitters */
     static final float SMALL_LIMIT = 5;
+
     private static final int NAMES_SHOWN = 4;
 
     enum Kind {
@@ -68,8 +68,7 @@ final class PhysicsWarnings {
         }
     }
 
-    private PhysicsWarnings() {
-    }
+    private PhysicsWarnings() {}
 
     /**
      * What may go wrong with {@code asset}, each kind once; overlaps only with a rig to place the bodies in.
@@ -92,8 +91,13 @@ final class PhysicsWarnings {
                 double a = mass.applyAsDouble(child), b = mass.applyAsDouble(parent);
                 double ratio = Math.max(a, b) / Math.max(1.0e-6, Math.min(a, b));
                 if (ratio >= MASS_RATIO) {
-                    add(names, select, Kind.MASS_RATIO, String.format(java.util.Locale.ROOT, "%s ×%.0f", joint.name, ratio),
-                            new PhysicsSelection.Body(child.bone), new PhysicsSelection.Body(parent.bone));
+                    add(
+                            names,
+                            select,
+                            Kind.MASS_RATIO,
+                            String.format(java.util.Locale.ROOT, "%s ×%.0f", joint.name, ratio),
+                            new PhysicsSelection.Body(child.bone),
+                            new PhysicsSelection.Body(parent.bone));
                 }
             }
             if ((childMoves || parentMoves) && small(joint.profile)) {
@@ -134,8 +138,8 @@ final class PhysicsWarnings {
             }
         }
         List<Warning> warnings = new ArrayList<>();
-        names.forEach((kind, listed) -> warnings.add(new Warning(kind, listed, List.copyOf(select.get(kind)),
-                kind == Kind.OVERLAP ? pairs : List.of())));
+        names.forEach((kind, listed) -> warnings.add(
+                new Warning(kind, listed, List.copyOf(select.get(kind)), kind == Kind.OVERLAP ? pairs : List.of())));
         return warnings;
     }
 
@@ -151,8 +155,12 @@ final class PhysicsWarnings {
                 || p.twistMotion == JointMotion.LIMITED && p.upperTwistLimit - p.lowerTwistLimit < SMALL_LIMIT;
     }
 
-    private static void add(Map<Kind, List<String>> names, Map<Kind, Set<PhysicsSelection>> select, Kind kind, String name,
-                            PhysicsSelection... what) {
+    private static void add(
+            Map<Kind, List<String>> names,
+            Map<Kind, Set<PhysicsSelection>> select,
+            Kind kind,
+            String name,
+            PhysicsSelection... what) {
         names.computeIfAbsent(kind, k -> new ArrayList<>()).add(name);
         select.computeIfAbsent(kind, k -> new LinkedHashSet<>()).addAll(List.of(what));
     }
@@ -161,8 +169,12 @@ final class PhysicsWarnings {
      * Pairs that overlap where they rest and still collide: pushed apart the moment it starts. Each body's shapes bounded by
      * a sphere first — most pairs are far apart.
      */
-    private static void overlaps(PhysicsAsset asset, Skeleton skeleton, Map<Kind, List<String>> names,
-                                 Map<Kind, Set<PhysicsSelection>> select, List<String[]> pairs) {
+    private static void overlaps(
+            PhysicsAsset asset,
+            Skeleton skeleton,
+            Map<Kind, List<String>> names,
+            Map<Kind, Set<PhysicsSelection>> select,
+            List<String[]> pairs) {
         List<PhysicsBody> bodies = asset.bodies;
         int n = bodies.size();
         Matrix4f[] model = new Matrix4f[n];
@@ -175,7 +187,8 @@ final class PhysicsWarnings {
                 continue;
             }
             model[i] = skeleton.bindComponentTransform(joint, new Matrix4f(), scratch);
-            centre[i] = model[i].transformPosition(new Vector3f(bodies.get(i).shapes.getFirst().center));
+            centre[i] =
+                    model[i].transformPosition(new Vector3f(bodies.get(i).shapes.getFirst().center));
             for (PhysicsShape shape : bodies.get(i).shapes) {
                 Vector3f at = model[i].transformPosition(new Vector3f(shape.center));
                 radius[i] = Math.max(radius[i], at.distance(centre[i]) + reach(shape));
@@ -185,14 +198,24 @@ final class PhysicsWarnings {
         for (int i = 0; i < n; i++) {
             for (int j = i + 1; j < n; j++) {
                 PhysicsBody a = bodies.get(i), b = bodies.get(j);
-                if (model[i] == null || model[j] == null || centre[i].distance(centre[j]) > radius[i] + radius[j]
-                        || !a.collisionEnabled || !b.collisionEnabled || !simulates(a, asset) && !simulates(b, asset)
-                        || !collide.test(a.bone, b.bone) || !touch(a, model[i], b, model[j])) {
+                if (model[i] == null
+                        || model[j] == null
+                        || centre[i].distance(centre[j]) > radius[i] + radius[j]
+                        || !a.collisionEnabled
+                        || !b.collisionEnabled
+                        || !simulates(a, asset) && !simulates(b, asset)
+                        || !collide.test(a.bone, b.bone)
+                        || !touch(a, model[i], b, model[j])) {
                     continue;
                 }
-                add(names, select, Kind.OVERLAP, a.bone + " ↔ " + b.bone, new PhysicsSelection.Body(a.bone),
+                add(
+                        names,
+                        select,
+                        Kind.OVERLAP,
+                        a.bone + " ↔ " + b.bone,
+                        new PhysicsSelection.Body(a.bone),
                         new PhysicsSelection.Body(b.bone));
-                pairs.add(new String[]{a.bone, b.bone});
+                pairs.add(new String[] {a.bone, b.bone});
             }
         }
     }
@@ -206,8 +229,10 @@ final class PhysicsWarnings {
             case CONVEX -> {
                 float far = 0;
                 for (int i = 0; i + 2 < shape.convexPoints.length; i += 3) {
-                    far = Math.max(far, new Vector3f(shape.convexPoints[i], shape.convexPoints[i + 1],
-                            shape.convexPoints[i + 2]).length());
+                    far = Math.max(
+                            far,
+                            new Vector3f(shape.convexPoints[i], shape.convexPoints[i + 1], shape.convexPoints[i + 2])
+                                    .length());
                 }
                 yield far;
             }

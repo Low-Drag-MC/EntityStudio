@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
@@ -14,9 +17,6 @@ import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * <b>{@code /es collision stats} counts what it says</b> (doc 41 §13.3), and a volume remembers when
  * it last began an overlap — what F3+B flashes on.
@@ -27,8 +27,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class CollisionStatsGameTest {
 
-    private CollisionStatsGameTest() {
-    }
+    private CollisionStatsGameTest() {}
 
     private static final String BATCH = "collision_stats";
 
@@ -69,11 +68,18 @@ public final class CollisionStatsGameTest {
         assertEq(helper, "two of them in the world", 2, after.inWorld() - before.inWorld());
         assertEq(helper, "one noticing overlaps", 1, after.withOverlapEvents() - before.withOverlapEvents());
         assertEq(helper, "one switched off", 1, after.off() - before.off());
-        assertTrue(helper, "and the command reads out this level's server world", CollisionStats.report().stream()
-                .anyMatch(line -> line.startsWith("[server] " + pig.level().dimension().location())));
+        assertTrue(
+                helper,
+                "and the command reads out this level's server world",
+                CollisionStats.report().stream()
+                        .anyMatch(line -> line.startsWith(
+                                "[server] " + pig.level().dimension().location())));
 
         pig.discard();
-        assertEq(helper, "a body that goes takes its volumes out of the count", before.volumes(),
+        assertEq(
+                helper,
+                "a body that goes takes its volumes out of the count",
+                before.volumes(),
                 world.census().volumes());
         helper.succeed();
     }
@@ -114,8 +120,10 @@ public final class CollisionStatsGameTest {
             c.offset().set(0f, 3f, 0f);
         });
         ESGameTestHelpers.tick(walker);
-        assertTrue(helper, "the blade is lit and has found nothing", blade.isInWorld()
-                && blade.overlapBeganAt() == Long.MIN_VALUE);
+        assertTrue(
+                helper,
+                "the blade is lit and has found nothing",
+                blade.isInWorld() && blade.overlapBeganAt() == Long.MIN_VALUE);
         var at = trigger.worldPositionAbsolute();
         walker.setPos(at.x, walker.getY() + at.y - blade.worldPositionAbsolute().y, at.z);
         // the walker's tick places the blade and asks what it meets: the blade opens the pair, and the
@@ -130,9 +138,13 @@ public final class CollisionStatsGameTest {
 
         helper.runAfterDelay(1, () -> {
             CollisionStats.Tick last = CollisionStats.last(carrier.level());
-            assertTrue(helper, "the level's last tick counted a begun overlap, a query, a body scan and a "
-                    + "placing: " + last, last.overlapsBegun() >= 1 && last.queries() >= 1 && last.bodyScans() >= 1
-                    && last.transforms() >= 1);
+            assertTrue(
+                    helper,
+                    "the level's last tick counted a begun overlap, a query, a body scan and a " + "placing: " + last,
+                    last.overlapsBegun() >= 1
+                            && last.queries() >= 1
+                            && last.bodyScans() >= 1
+                            && last.transforms() >= 1);
             helper.succeed();
         });
     }

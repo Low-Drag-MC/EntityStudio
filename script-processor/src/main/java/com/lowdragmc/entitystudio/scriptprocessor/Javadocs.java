@@ -30,10 +30,10 @@ final class Javadocs {
     private static final char BULLET = 0x2022;
     /** Around a lifted inline tag's index — control characters no comment holds. */
     private static final char LIFT_OPEN = 1;
+
     private static final char LIFT_CLOSE = 2;
 
-    private Javadocs() {
-    }
+    private Javadocs() {}
 
     static Doc parse(String raw) {
         if (raw == null || raw.isBlank()) {
@@ -47,7 +47,10 @@ final class Javadocs {
         int open = 0;
         for (String line : raw.split("\\R", -1)) {
             String trimmed = line.strip();
-            if (open == 0 && trimmed.length() > 1 && trimmed.charAt(0) == '@' && Character.isLetter(trimmed.charAt(1))) {
+            if (open == 0
+                    && trimmed.length() > 1
+                    && trimmed.charAt(0) == '@'
+                    && Character.isLetter(trimmed.charAt(1))) {
                 current = new StringBuilder();
                 blocks.add(current);
             }
@@ -195,7 +198,7 @@ final class Javadocs {
             case "inheritDoc" -> "";
             // javadoc's own rendering of it in a description
             case "return" -> "Returns " + collapse(content) + ".";
-            default -> collapse(content);   // code, literal, and anything unknown: its text
+            default -> collapse(content); // code, literal, and anything unknown: its text
         };
     }
 
@@ -225,7 +228,8 @@ final class Javadocs {
         if (name.startsWith("#")) {
             try {
                 int code = name.length() > 1 && (name.charAt(1) == 'x' || name.charAt(1) == 'X')
-                        ? Integer.parseInt(name.substring(2), 16) : Integer.parseInt(name.substring(1));
+                        ? Integer.parseInt(name.substring(2), 16)
+                        : Integer.parseInt(name.substring(1));
                 return Character.isValidCodePoint(code) ? new String(Character.toChars(code)) : null;
             } catch (NumberFormatException e) {
                 return null;
@@ -307,8 +311,7 @@ final class Javadocs {
                     }
                     case "br", "ul", "ol", "tr" -> out.append('\n');
                     case "td", "th" -> out.append(' ');
-                    default -> {
-                    }
+                    default -> {}
                 }
                 i = close + 1;
             } else {
@@ -347,7 +350,8 @@ final class Javadocs {
      */
     private static String collapse(String text) {
         StringBuilder out = new StringBuilder(text.length());
-        String[] paragraphs = text.replaceAll("\\s*\\n\\s*(?=" + BULLET + ")", "\n").split("\\n\\s*\\n");
+        String[] paragraphs =
+                text.replaceAll("\\s*\\n\\s*(?=" + BULLET + ")", "\n").split("\\n\\s*\\n");
         for (String paragraph : paragraphs) {
             String[] lines = paragraph.split("\\n(?=\\s*" + BULLET + ")");
             StringBuilder joined = new StringBuilder();

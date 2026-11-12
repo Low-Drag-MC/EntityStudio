@@ -1,53 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
-import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.montage.Montage;
-import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
-import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.core.warp.ConditionContext;
-import com.lowdragmc.entitystudio.core.warp.DistanceCondition;
-import com.lowdragmc.entitystudio.core.warp.OffsetDirection;
-import com.lowdragmc.entitystudio.core.warp.SwitchOffCondition;
-import com.lowdragmc.entitystudio.core.warp.SwitchOffEffect;
-import com.lowdragmc.entitystudio.core.warp.WarpContext;
-import com.lowdragmc.entitystudio.core.warp.WarpMath;
-import com.lowdragmc.entitystudio.core.warp.WarpRotationType;
-import com.lowdragmc.entitystudio.core.warp.WarpTarget;
-import com.lowdragmc.entitystudio.core.util.WarnOnce;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
-import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
-import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
-import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
-import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoBlocks;
-import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.NearestEntityNode;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import net.minecraft.nbt.CompoundTag;
-import org.joml.Vector2f;
-import org.joml.Vector3d;
-
-import java.util.List;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify;
-import com.lowdragmc.entitystudio.runtime.notify.RootMotionScaleNotify;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
-import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
-import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
-import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.world.entity.Entity;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import org.joml.Vector3f;
-
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
@@ -60,12 +15,55 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.montage
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.rootMotionClip;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.setFrom;
-import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.entitystudio.runtime.warp.WarpEvents;
 
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.core.warp.ConditionContext;
+import com.lowdragmc.entitystudio.core.warp.DistanceCondition;
+import com.lowdragmc.entitystudio.core.warp.OffsetDirection;
+import com.lowdragmc.entitystudio.core.warp.SwitchOffCondition;
+import com.lowdragmc.entitystudio.core.warp.SwitchOffEffect;
+import com.lowdragmc.entitystudio.core.warp.WarpContext;
+import com.lowdragmc.entitystudio.core.warp.WarpMath;
+import com.lowdragmc.entitystudio.core.warp.WarpRotationType;
+import com.lowdragmc.entitystudio.core.warp.WarpTarget;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify;
+import com.lowdragmc.entitystudio.runtime.notify.RootMotionScaleNotify;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
+import com.lowdragmc.entitystudio.runtime.warp.WarpEvents;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoBlocks;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.NearestEntityNode;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Entity;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector2f;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
  * Motion warping on a body in the world (doc 34): a montage's lunge bent onto a warp target the
@@ -94,8 +92,8 @@ public class MotionWarpingGameTest {
     private static Entity body;
 
     /** A pig with a mover, the slot blueprint and — when asked — a motion warping component, facing +z. */
-    private static AnimationBlueprintComponent onAWarpingPig(GameTestHelper helper, Montage montage, boolean warping,
-                                                              Clip... clips) {
+    private static AnimationBlueprintComponent onAWarpingPig(
+            GameTestHelper helper, Montage montage, boolean warping, Clip... clips) {
         return onAWarpingPig(helper, montage, warping, null, clips);
     }
 
@@ -107,16 +105,23 @@ public class MotionWarpingGameTest {
      * The same, carrying a script as well — for the three window events, which are user-facing nodes
      * and reach nothing else in any suite.
      */
-    private static AnimationBlueprintComponent onAWarpingPig(GameTestHelper helper, Montage montage, boolean warping,
-                                                             @org.jetbrains.annotations.Nullable CompoundTag script,
-                                                             Clip... clips) {
+    private static AnimationBlueprintComponent onAWarpingPig(
+            GameTestHelper helper,
+            Montage montage,
+            boolean warping,
+            @org.jetbrains.annotations.Nullable CompoundTag script,
+            Clip... clips) {
         return onAWarpingPig(helper, montage, warping, script, false, clips);
     }
 
     /** The same, the script riding a child object of the body — as a weapon's does — when {@code onAWeapon}. */
-    private static AnimationBlueprintComponent onAWarpingPig(GameTestHelper helper, Montage montage, boolean warping,
-                                                             @org.jetbrains.annotations.Nullable CompoundTag script,
-                                                             boolean onAWeapon, Clip... clips) {
+    private static AnimationBlueprintComponent onAWarpingPig(
+            GameTestHelper helper,
+            Montage montage,
+            boolean warping,
+            @org.jetbrains.annotations.Nullable CompoundTag script,
+            boolean onAWeapon,
+            Clip... clips) {
         buildFloor(helper);
         var pig = pig(helper, new BlockPos(6, 2, 3));
         pig.setYRot(0f);
@@ -124,8 +129,11 @@ public class MotionWarpingGameTest {
             living.yBodyRot = 0f;
             living.yBodyRotO = 0f;
         }
-        var component = giveBlueprint(pig, slotBlueprint(),
-                clipLibrary(ref -> {
+        var component = giveBlueprint(
+                pig,
+                slotBlueprint(),
+                clipLibrary(
+                        ref -> {
                             if ("idle".equals(ref)) {
                                 return constX("idle", "spine", 1f, 1f, true);
                             }
@@ -190,8 +198,8 @@ public class MotionWarpingGameTest {
 
         // ⚠️ So that "no warp event arrived" and "this graph never ran at all" are different
         // failures rather than the same null
-        NodeModel tick = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.Tick.class,
-                new Vector2f(0, 960));
+        NodeModel tick = addNode(
+                model, com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.Tick.class, new Vector2f(0, 960));
         wire(model, tick, "next", setFrom(model, "ticked", tick, "deltaSeconds", 300, 960), "trigger");
         return model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
     }
@@ -228,7 +236,9 @@ public class MotionWarpingGameTest {
         int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true);
         assertTrue(helper, "the montage started", id > 0);
         MovementComponent mover = ESEntityRuntime.mover(body);
-        assertTrue(helper, "and queued its move",
+        assertTrue(
+                helper,
+                "and queued its move",
                 mover.state().layered.moves().stream().anyMatch(m -> m instanceof MontageRootMotionMove));
     }
 
@@ -251,7 +261,9 @@ public class MotionWarpingGameTest {
         play(component, montage, helper);
         runTheLunge();
         float travelled = (float) (x0 - body.getX());
-        assertTrue(helper, "the control lunge went about four blocks along −x: " + travelled,
+        assertTrue(
+                helper,
+                "the control lunge went about four blocks along −x: " + travelled,
                 travelled > 3.3f && travelled < 4.3f);
         assertEq(helper, "and nothing sideways", 0f, (float) (body.getZ() - z0), 0.2f);
         body.setPos(x0, y0, z0);
@@ -275,17 +287,26 @@ public class MotionWarpingGameTest {
         // facing +z, the lunge goes −x; the target is twice as far along it and two blocks to +z
         // ⚠️ Doubles all the way: a test world sits thirteen million blocks out, where a float
         // holds a position to a whole block — the reason every world position in the warp is a double
-        assertTrue(helper, "the target was set", warping.addOrUpdateWarpTargetFromLocation(TARGET,
-                x0 - 8, body.getY(), z0 + 2));
+        assertTrue(
+                helper,
+                "the target was set",
+                warping.addOrUpdateWarpTargetFromLocation(TARGET, x0 - 8, body.getY(), z0 + 2));
 
         play(component, montage, helper);
         frameThenTick(body);
         MovementComponent mover = ESEntityRuntime.mover(body);
         MontageRootMotionMove move = (MontageRootMotionMove) mover.state().layered.moves().stream()
-                .filter(m -> m instanceof MontageRootMotionMove).findFirst().orElse(null);
-        assertTrue(helper, "the move found the window", move != null && move.warping().windows().size() == 1);
+                .filter(m -> m instanceof MontageRootMotionMove)
+                .findFirst()
+                .orElse(null);
+        assertTrue(
+                helper,
+                "the move found the window",
+                move != null && move.warping().windows().size() == 1);
         assertTrue(helper, "and is warping", move.warping().isWarping());
-        assertTrue(helper, "the mover sampled the target into its env",
+        assertTrue(
+                helper,
+                "the mover sampled the target into its env",
                 mover.stateEnvWarpTargetsForTest().find(TARGET) != null);
 
         runTheLunge();
@@ -322,8 +343,11 @@ public class MotionWarpingGameTest {
         // a second pig six blocks along the lunge; stop one block short of it, on our side
         var other = pig(helper, new BlockPos(0, 2, 3));
         other.setPos(x0 - 6, other.getY(), z0);
-        assertTrue(helper, "the target follows the other pig", warping.addOrUpdateWarpTargetFromEntity(TARGET, other,
-                "", true, OffsetDirection.TARGET_TO_OWNER, new Vector3f(1f, 0f, 0f), 0f));
+        assertTrue(
+                helper,
+                "the target follows the other pig",
+                warping.addOrUpdateWarpTargetFromEntity(
+                        TARGET, other, "", true, OffsetDirection.TARGET_TO_OWNER, new Vector3f(1f, 0f, 0f), 0f));
 
         play(component, montage, helper);
         for (int i = 0; i < 10; i++) {
@@ -343,8 +367,11 @@ public class MotionWarpingGameTest {
     /** The resolved target, as the mover's last sample saw it, sits where the offset put it. */
     private static void WarpTargetOnTheMove(GameTestHelper helper, double expectedX) {
         var resolved = ESEntityRuntime.mover(body).stateEnvWarpTargetsForTest().find(TARGET);
-        assertTrue(helper, "the following target was resolved for the solver", resolved != null && resolved.isFollowing());
-        assertTrue(helper, "a block short of the other pig, on our side: " + resolved.x() + " vs " + expectedX,
+        assertTrue(
+                helper, "the following target was resolved for the solver", resolved != null && resolved.isFollowing());
+        assertTrue(
+                helper,
+                "a block short of the other pig, on our side: " + resolved.x() + " vs " + expectedX,
                 Math.abs(resolved.x() - expectedX) < 0.05);
     }
 
@@ -353,7 +380,11 @@ public class MotionWarpingGameTest {
     @PrefixGameTestTemplate(false)
     public static void aFacingWarpTurnsTheBodyTowardTheTarget(GameTestHelper helper) {
         Clip lunge = lunge();
-        NotifyEvent window = NotifyEvent.state(1, 0f, 1f, 0,
+        NotifyEvent window = NotifyEvent.state(
+                1,
+                0f,
+                1f,
+                0,
                 new MotionWarpNotify(TARGET).setWarpTranslation(false).setRotationType(WarpRotationType.FACING));
         Montage montage = montageOf("warp_lunge_face", lunge, window);
         var component = onAWarpingPig(helper, montage, true, lunge);
@@ -368,7 +399,9 @@ public class MotionWarpingGameTest {
         runTheLunge();
         // the body moved along −x while turning; it faces where the target is from where it ended
         float expected = WarpMath.facingYaw(body.getX(), body.getZ(), tx, tz);
-        assertTrue(helper, "the body turned from " + before + " to " + mover.state().yaw + ", target at " + expected,
+        assertTrue(
+                helper,
+                "the body turned from " + before + " to " + mover.state().yaw + ", target at " + expected,
                 Math.abs(WarpMath.deltaAngleDeg(mover.state().yaw, expected)) < 6f);
         helper.succeed();
     }
@@ -378,8 +411,8 @@ public class MotionWarpingGameTest {
     @PrefixGameTestTemplate(false)
     public static void aScaleWindowDoublesTheTravel(GameTestHelper helper) {
         Clip lunge = lunge();
-        Montage montage = montageOf("warp_lunge_scale", lunge,
-                NotifyEvent.state(1, 0f, 1f, 0, new RootMotionScaleNotify(2f, 1f, 1f)));
+        Montage montage = montageOf(
+                "warp_lunge_scale", lunge, NotifyEvent.state(1, 0f, 1f, 0, new RootMotionScaleNotify(2f, 1f, 1f)));
         var component = onAWarpingPig(helper, montage, false, lunge);
         double x0 = body.getX();
         play(component, montage, helper);
@@ -398,13 +431,30 @@ public class MotionWarpingGameTest {
     public static void removingEveryTargetKeepsAConditionWaitingForOne(GameTestHelper helper) {
         MotionWarpingComponent warping = new MotionWarpingComponent();
         warping.addOrUpdateWarpTargetFromLocation("here", 1, 2, 3);
-        warping.addSwitchOffCondition("here", new DistanceCondition(SwitchOffEffect.PAUSE_ROOT_MOTION,
-                DistanceCondition.Op.LESS_THAN, DistanceCondition.Axes.IGNORE_VERTICAL, 1.5f));
-        warping.addSwitchOffCondition("later", new DistanceCondition(SwitchOffEffect.PAUSE_ROOT_MOTION,
-                DistanceCondition.Op.LESS_THAN, DistanceCondition.Axes.IGNORE_VERTICAL, 1.5f));
+        warping.addSwitchOffCondition(
+                "here",
+                new DistanceCondition(
+                        SwitchOffEffect.PAUSE_ROOT_MOTION,
+                        DistanceCondition.Op.LESS_THAN,
+                        DistanceCondition.Axes.IGNORE_VERTICAL,
+                        1.5f));
+        warping.addSwitchOffCondition(
+                "later",
+                new DistanceCondition(
+                        SwitchOffEffect.PAUSE_ROOT_MOTION,
+                        DistanceCondition.Op.LESS_THAN,
+                        DistanceCondition.Axes.IGNORE_VERTICAL,
+                        1.5f));
         assertEq(helper, "one target removed", 1, warping.removeAllWarpTargets());
-        assertTrue(helper, "and its condition with it", warping.switchOffConditions().of("here").isEmpty());
-        assertEq(helper, "the one waiting for a target stays", 1, warping.switchOffConditions().of("later").size());
+        assertTrue(
+                helper,
+                "and its condition with it",
+                warping.switchOffConditions().of("here").isEmpty());
+        assertEq(
+                helper,
+                "the one waiting for a target stays",
+                1,
+                warping.switchOffConditions().of("later").size());
         helper.succeed();
     }
 
@@ -418,15 +468,24 @@ public class MotionWarpingGameTest {
         MotionWarpingComponent warping = MotionWarpings.of(body);
         double x0 = body.getX();
         warping.addOrUpdateWarpTargetFromLocation(TARGET, x0 - 6, body.getY(), body.getZ());
-        warping.addSwitchOffCondition(TARGET, new DistanceCondition(SwitchOffEffect.PAUSE_ROOT_MOTION,
-                DistanceCondition.Op.LESS_THAN, DistanceCondition.Axes.IGNORE_VERTICAL, 1.5f));
+        warping.addSwitchOffCondition(
+                TARGET,
+                new DistanceCondition(
+                        SwitchOffEffect.PAUSE_ROOT_MOTION,
+                        DistanceCondition.Op.LESS_THAN,
+                        DistanceCondition.Axes.IGNORE_VERTICAL,
+                        1.5f));
 
         play(component, montage, helper);
         runTheLunge();
         float travelled = (float) (x0 - body.getX());
-        assertTrue(helper, "stopped a block and a half short of the target, not on it: " + travelled,
+        assertTrue(
+                helper,
+                "stopped a block and a half short of the target, not on it: " + travelled,
                 travelled > 3.9f && travelled < 4.9f);
-        assertTrue(helper, "the target says root motion is paused",
+        assertTrue(
+                helper,
+                "the target says root motion is paused",
                 warping.findWarpTarget(TARGET).rootMotionPaused());
         helper.succeed();
     }
@@ -447,7 +506,7 @@ public class MotionWarpingGameTest {
     public static void theRememberedWarpingComponentFollowsTheEntity(GameTestHelper helper) {
         Clip lunge = lunge();
         Montage montage = montageOf("warp_pairing", lunge, translationWindow());
-        onAWarpingPig(helper, montage, false, lunge);   // a mover, and no warping component yet
+        onAWarpingPig(helper, montage, false, lunge); // a mover, and no warping component yet
         MovementComponent mover = ESEntityRuntime.mover(body);
         frameThenTick(body);
         assertTrue(helper, "nothing to pair with yet", mover.warpSource() == null);
@@ -460,20 +519,30 @@ public class MotionWarpingGameTest {
         // and it is really the one being sampled, not just the one remembered
         added.addOrUpdateWarpTargetFromLocation(TARGET, body.getX() - 3, body.getY(), body.getZ());
         frameThenTick(body);
-        assertEq(helper, "whose targets reach the solver", 1,
+        assertEq(
+                helper,
+                "whose targets reach the solver",
+                1,
                 mover.stateEnvWarpTargetsForTest().all().size());
 
         // ⚠️ No structural change whatsoever: the shape epoch is the same before and after
         added.setEnabled(false);
         frameThenTick(body);
         assertTrue(helper, "a switched-off component is let go of", mover.warpSource() == null);
-        assertEq(helper, "and its targets stop reaching the solver", 0,
+        assertEq(
+                helper,
+                "and its targets stop reaching the solver",
+                0,
                 mover.stateEnvWarpTargetsForTest().all().size());
 
         added.setEnabled(true);
         frameThenTick(body);
         assertEq(helper, "switched back on, it is found again", added, mover.warpSource());
-        assertEq(helper, "targets and all", 1, mover.stateEnvWarpTargetsForTest().all().size());
+        assertEq(
+                helper,
+                "targets and all",
+                1,
+                mover.stateEnvWarpTargetsForTest().all().size());
         helper.succeed();
     }
 
@@ -502,8 +571,11 @@ public class MotionWarpingGameTest {
         root.addChild(spare);
         frameThenTick(body);
         assertTrue(helper, "two of them says so, naming where they sit", WarnOnce.said(key));
-        assertEq(helper, "and the one on the root is still the one used",
-                root.getComponent(MotionWarpingComponent.class), mover.warpSource());
+        assertEq(
+                helper,
+                "and the one on the root is still the one used",
+                root.getComponent(MotionWarpingComponent.class),
+                mover.warpSource());
         helper.succeed();
     }
 
@@ -533,10 +605,9 @@ public class MotionWarpingGameTest {
         MotionWarpingComponent onTheRoot = new MotionWarpingComponent();
         root.addComponent(onTheRoot);
         frameThenTick(body);
-        assertTrue(helper, "the child's is still running, so nothing about it says to look again",
-                onTheChild.isActive());
-        assertEq(helper, "and yet the nearer one is what the search returns now", onTheRoot,
-                mover.warpSource());
+        assertTrue(
+                helper, "the child's is still running, so nothing about it says to look again", onTheChild.isActive());
+        assertEq(helper, "and yet the nearer one is what the search returns now", onTheRoot, mover.warpSource());
         helper.succeed();
     }
 
@@ -551,22 +622,28 @@ public class MotionWarpingGameTest {
     public static void aScriptHearsAWindowBeginUpdateAndEnd(GameTestHelper helper) {
         Clip lunge = lunge();
         // the window is the first half, so the playhead leaves it while the montage plays on
-        Montage montage = montageOf("warp_events", lunge,
+        Montage montage = montageOf(
+                "warp_events",
+                lunge,
                 NotifyEvent.state(1, 0f, 0.5f, 0, new MotionWarpNotify(TARGET).setWarpRotation(false)));
         var component = onAWarpingPig(helper, montage, true, warpEventScript(), lunge);
         letTheScriptResolve(helper);
-        MotionWarpings.of(body).addOrUpdateWarpTargetFromLocation(TARGET,
-                body.getX() - 6, body.getY(), body.getZ());
+        MotionWarpings.of(body).addOrUpdateWarpTargetFromLocation(TARGET, body.getX() - 6, body.getY(), body.getZ());
 
         play(component, montage, helper);
         runTheLunge();
-        assertEq(helper, "On Warp Begin ran, and knows which target the window was aimed at",
-                TARGET, scriptVariable("begunOn"));
-        assertEq(helper, "On Warp Update ran, and knows which asset the window came off",
-                montage.name(), scriptVariable("updatedFrom"));
+        assertEq(
+                helper,
+                "On Warp Begin ran, and knows which target the window was aimed at",
+                TARGET,
+                scriptVariable("begunOn"));
+        assertEq(
+                helper,
+                "On Warp Update ran, and knows which asset the window came off",
+                montage.name(),
+                scriptVariable("updatedFrom"));
         assertEq(helper, "On Warp End ran when the playhead left the window", TARGET, scriptVariable("endedOn"));
-        assertTrue(helper, "and the handler filtered to another name never ran",
-                scriptVariable("wrong") == null);
+        assertTrue(helper, "and the handler filtered to another name never ran", scriptVariable("wrong") == null);
         helper.succeed();
     }
 
@@ -583,18 +660,18 @@ public class MotionWarpingGameTest {
     @PrefixGameTestTemplate(false)
     public static void anInterruptedMontageStillEndsItsOpenWindows(GameTestHelper helper) {
         Clip lunge = lunge();
-        Montage montage = montageOf("warp_interrupted", lunge, translationWindow());   // the whole clip
+        Montage montage = montageOf("warp_interrupted", lunge, translationWindow()); // the whole clip
         var component = onAWarpingPig(helper, montage, true, warpEventScript(), lunge);
         letTheScriptResolve(helper);
-        MotionWarpings.of(body).addOrUpdateWarpTargetFromLocation(TARGET,
-                body.getX() - 6, body.getY(), body.getZ());
+        MotionWarpings.of(body).addOrUpdateWarpTargetFromLocation(TARGET, body.getX() - 6, body.getY(), body.getZ());
 
         play(component, montage, helper);
         boolean everWarped = false;
         for (int i = 0; i < 6; i++) {
             frameThenTick(body);
             for (var move : ESEntityRuntime.mover(body).state().layered.moves()) {
-                everWarped |= move instanceof MontageRootMotionMove m && m.warping().isWarping();
+                everWarped |=
+                        move instanceof MontageRootMotionMove m && m.warping().isWarping();
             }
         }
         assertTrue(helper, "the window was open at some point", everWarped);
@@ -608,7 +685,9 @@ public class MotionWarpingGameTest {
             frameThenTick(body);
         }
         assertEq(helper, "cutting the montage short ends the window", TARGET, scriptVariable("endedOn"));
-        assertTrue(helper, "and the move is gone with it",
+        assertTrue(
+                helper,
+                "and the move is gone with it",
                 ESEntityRuntime.mover(body).state().layered.moves().stream()
                         .noneMatch(move -> move instanceof MontageRootMotionMove));
         helper.succeed();
@@ -637,8 +716,7 @@ public class MotionWarpingGameTest {
         Montage montage = montageOf("warp_cleared", lunge, translationWindow());
         var component = onAWarpingPig(helper, montage, true, warpEventScript(), lunge);
         letTheScriptResolve(helper);
-        MotionWarpings.of(body).addOrUpdateWarpTargetFromLocation(TARGET,
-                body.getX() - 6, body.getY(), body.getZ());
+        MotionWarpings.of(body).addOrUpdateWarpTargetFromLocation(TARGET, body.getX() - 6, body.getY(), body.getZ());
 
         play(component, montage, helper);
         for (int i = 0; i < 6 && scriptVariable("begunOn") == null; i++) {
@@ -647,14 +725,18 @@ public class MotionWarpingGameTest {
         assertEq(helper, "the window is open and the script heard it", TARGET, scriptVariable("begunOn"));
         assertTrue(helper, "and has not heard it end, because it has not", scriptVariable("endedOn") == null);
 
-        assertTrue(helper, "there is something to clear",
+        assertTrue(
+                helper,
+                "there is something to clear",
                 ESEntityRuntime.mover(body).clearLayeredMoves());
         // the cancel is a request; the flush that carries it out is the next generate
         for (int i = 0; i < 4 && scriptVariable("endedOn") == null; i++) {
             frameThenTick(body);
         }
         assertEq(helper, "clearing every move ends the window too", TARGET, scriptVariable("endedOn"));
-        assertTrue(helper, "and the move is gone with it",
+        assertTrue(
+                helper,
+                "and the move is gone with it",
                 ESEntityRuntime.mover(body).state().layered.moves().stream()
                         .noneMatch(move -> move instanceof MontageRootMotionMove));
         helper.succeed();
@@ -675,8 +757,8 @@ public class MotionWarpingGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
-        NodeModel drop = GraphAuthoring.addFunction(model, MotionWarpingComponent.class, "removeWarpTarget",
-                new Vector2f(300, 0));
+        NodeModel drop = GraphAuthoring.addFunction(
+                model, MotionWarpingComponent.class, "removeWarpTarget", new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(drop, "name", TARGET);
         wire(model, tick, "next", drop, "trigger");
 
@@ -692,8 +774,8 @@ public class MotionWarpingGameTest {
         GraphAuthoring.setInputConstant(nearest, "radius", 5.0);
         GraphAuthoring.setInputConstant(nearest, "livingOnly", true);
 
-        NodeModel add = GraphAuthoring.addFunction(model, MotionWarpingComponent.class,
-                "addOrUpdateWarpTargetFromEntity", new Vector2f(600, 0));
+        NodeModel add = GraphAuthoring.addFunction(
+                model, MotionWarpingComponent.class, "addOrUpdateWarpTargetFromEntity", new Vector2f(600, 0));
         GraphAuthoring.setInputConstant(add, "name", TARGET);
         GraphAuthoring.setInputConstant(add, "follow", true);
         GraphAuthoring.setInputConstant(add, "direction", OffsetDirection.TARGET_TO_OWNER);
@@ -701,23 +783,23 @@ public class MotionWarpingGameTest {
         wire(model, nearest, "out", add, "entity");
         wire(model, drop, "next", add, "trigger");
 
-        NodeModel tooFar = GraphAuthoring.addFunction(model, MotionWarpings.class, "createSwitchOffDistanceCondition",
-                new Vector2f(600, 600));
+        NodeModel tooFar = GraphAuthoring.addFunction(
+                model, MotionWarpings.class, "createSwitchOffDistanceCondition", new Vector2f(600, 600));
         GraphAuthoring.setInputConstant(tooFar, "effect", SwitchOffEffect.CANCEL_WARPING);
         GraphAuthoring.setInputConstant(tooFar, "operator", DistanceCondition.Op.GREATER_THAN);
         GraphAuthoring.setInputConstant(tooFar, "axes", DistanceCondition.Axes.IGNORE_VERTICAL);
         GraphAuthoring.setInputConstant(tooFar, "distance", GIVE_UP);
-        NodeModel giveUp = GraphAuthoring.addFunction(model, MotionWarpingComponent.class, "addSwitchOffCondition",
-                new Vector2f(900, 0));
+        NodeModel giveUp = GraphAuthoring.addFunction(
+                model, MotionWarpingComponent.class, "addSwitchOffCondition", new Vector2f(900, 0));
         GraphAuthoring.setInputConstant(giveUp, "targetName", TARGET);
         wire(model, tooFar, MemberNodes.RESULT, giveUp, "condition");
         wire(model, add, "next", giveUp, "trigger");
 
-        NodeModel found = GraphAuthoring.addFunction(model, MotionWarpingComponent.class, "findWarpTarget",
-                new Vector2f(900, 300));
+        NodeModel found = GraphAuthoring.addFunction(
+                model, MotionWarpingComponent.class, "findWarpTarget", new Vector2f(900, 300));
         GraphAuthoring.setInputConstant(found, "name", TARGET);
-        NodeModel following = GraphAuthoring.addFunction(model, WarpTarget.class, "isWarpTargetFollowing",
-                new Vector2f(1200, 300));
+        NodeModel following =
+                GraphAuthoring.addFunction(model, WarpTarget.class, "isWarpTargetFollowing", new Vector2f(1200, 300));
         wire(model, found, MemberNodes.RESULT, following, "target");
         NodeModel keep = setFrom(model, "following", following, MemberNodes.RESULT, 1200, 0);
         // Find Warp Target has execution pins, as Unreal's: it runs in the line, and what it found is read after
@@ -748,11 +830,17 @@ public class MotionWarpingGameTest {
         assertTrue(helper, "the script put the target on the wearer's component", target != null);
         assertEq(helper, "on the other pig", other.getId(), target.entityId());
         assertTrue(helper, "following it", target.isFollowing());
-        assertEq(helper, "stopping short on the line back to the body", OffsetDirection.TARGET_TO_OWNER,
+        assertEq(
+                helper,
+                "stopping short on the line back to the body",
+                OffsetDirection.TARGET_TO_OWNER,
                 target.offsetDirection());
         assertEq(helper, "a block short", 1f, target.locationOffset().x, 1e-6f);
         List<SwitchOffCondition> conditions = warping.switchOffConditions().of(TARGET);
-        assertEq(helper, "one condition however many ticks it ran — the drop takes the last one's", 1,
+        assertEq(
+                helper,
+                "one condition however many ticks it ran — the drop takes the last one's",
+                1,
                 conditions.size());
         assertTrue(helper, "a distance condition", conditions.get(0) instanceof DistanceCondition);
         DistanceCondition tooFar = (DistanceCondition) conditions.get(0);
@@ -760,7 +848,9 @@ public class MotionWarpingGameTest {
         assertEq(helper, "horizontally", DistanceCondition.Axes.IGNORE_VERTICAL, tooFar.axes);
         assertEq(helper, "twelve blocks", GIVE_UP, tooFar.distance, 1e-6f);
         assertEq(helper, "cancelling the warp", SwitchOffEffect.CANCEL_WARPING, tooFar.effect);
-        assertTrue(helper, "measured against the target it sits on — the pin's own default",
+        assertTrue(
+                helper,
+                "measured against the target it sits on — the pin's own default",
                 tooFar.useWarpTargetAsLocation);
         assertEq(helper, "and read back through the target's own function", true, scriptVariable("following"));
         helper.succeed();
@@ -776,8 +866,14 @@ public class MotionWarpingGameTest {
         onAWarpingPig(helper, montage, false, aimScript(), true, lunge);
         pig(helper, new BlockPos(3, 2, 3));
         letTheScriptResolve(helper);
-        assertTrue(helper, "the drop said the body has no warping", WarnOnce.said("target-none:Remove Warp Target:weapon"));
-        assertTrue(helper, "and so did the add", WarnOnce.said("target-none:Add Or Update Warp Target From Entity:weapon"));
+        assertTrue(
+                helper,
+                "the drop said the body has no warping",
+                WarnOnce.said("target-none:Remove Warp Target:weapon"));
+        assertTrue(
+                helper,
+                "and so did the add",
+                WarnOnce.said("target-none:Add Or Update Warp Target From Entity:weapon"));
         assertEq(helper, "the script ran on past them", false, scriptVariable("following"));
         helper.succeed();
     }
@@ -792,22 +888,22 @@ public class MotionWarpingGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel bend = GraphAuthoring.addEvent(model, WarpEvents.ON_ROOT_MOTION, new Vector2f(0, 0));
         GraphAuthoring.setFilter(bend, "event", "bend");
-        NodeModel travel = GraphAuthoring.addFunction(model, WarpEvents.RootMotionCall.class,
-                "setRootMotion", new Vector2f(300, 0));
+        NodeModel travel = GraphAuthoring.addFunction(
+                model, WarpEvents.RootMotionCall.class, "setRootMotion", new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(travel, "travel", new Vector3f(1f, 2f, 3f));
         GraphAuthoring.setInputConstant(travel, "yaw", 45f);
         wire(model, bend, "next", travel, "trigger");
 
         NodeModel judge = GraphAuthoring.addEvent(model, WarpEvents.ON_WARP_CONDITION, new Vector2f(0, 300));
         GraphAuthoring.setFilter(judge, "event", "judge");
-        NodeModel holds = GraphAuthoring.addFunction(model, WarpEvents.ConditionCall.class,
-                "setWarpCondition", new Vector2f(300, 300));
+        NodeModel holds = GraphAuthoring.addFunction(
+                model, WarpEvents.ConditionCall.class, "setWarpCondition", new Vector2f(300, 300));
         GraphAuthoring.setInputConstant(holds, "holds", true);
         wire(model, judge, "next", holds, "trigger");
 
         NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 600));
-        NodeModel stray = GraphAuthoring.addFunction(model, WarpEvents.RootMotionCall.class,
-                "setRootMotion", new Vector2f(300, 600));
+        NodeModel stray = GraphAuthoring.addFunction(
+                model, WarpEvents.RootMotionCall.class, "setRootMotion", new Vector2f(300, 600));
         wire(model, tick, "next", stray, "trigger");
         wire(model, stray, "next", setFrom(model, "ticked", tick, "deltaSeconds", 600, 600), "trigger");
         return model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
@@ -840,7 +936,9 @@ public class MotionWarpingGameTest {
         ConditionContext judged = new ConditionContext(new Vector3d(), 0f, new Vector3d(1, 0, 0), 0f, null);
         assertTrue(helper, "On Warp Condition answered that it holds", events.check("judge", judged));
         assertTrue(helper, "another event does not hold", !events.check("weigh", judged));
-        assertTrue(helper, "Set Root Motion outside an entry reached nothing, and said so",
+        assertTrue(
+                helper,
+                "Set Root Motion outside an entry reached nothing, and said so",
                 WarnOnce.said("target-none:Set Root Motion:" + scripted.owner().name()));
         helper.succeed();
     }
@@ -861,20 +959,44 @@ public class MotionWarpingGameTest {
         onAWarpingPig(helper, montage, true, readingScript(), lunge);
         letTheScriptResolve(helper);
 
-        assertEq(helper, "Extract Root Motion From Animation: the whole lunge is four blocks", 4f,
-                ((Number) scriptVariable("reach")).floatValue(), 1e-3f);
+        assertEq(
+                helper,
+                "Extract Root Motion From Animation: the whole lunge is four blocks",
+                4f,
+                ((Number) scriptVariable("reach")).floatValue(),
+                1e-3f);
         assertEq(helper, "and half of it two", 2f, ((Number) scriptVariable("halfway")).floatValue(), 1e-3f);
-        assertEq(helper, "Extract Root Motion Yaw From Animation: a lunge that never turns turns nothing", 0f,
-                ((Number) scriptVariable("turn")).floatValue(), 1e-3f);
-        assertEq(helper, "Get Motion Warping Windows From Animation: both windows", 2,
+        assertEq(
+                helper,
+                "Extract Root Motion Yaw From Animation: a lunge that never turns turns nothing",
+                0f,
+                ((Number) scriptVariable("turn")).floatValue(),
+                1e-3f);
+        assertEq(
+                helper,
+                "Get Motion Warping Windows From Animation: both windows",
+                2,
                 ((Number) scriptVariable("windows")).intValue());
-        assertEq(helper, "… For Warp Target: the one toward the target", 1,
+        assertEq(
+                helper,
+                "… For Warp Target: the one toward the target",
+                1,
                 ((Number) scriptVariable("toTarget")).intValue());
-        assertEq(helper, "and it is the one over the whole lunge", 1f,
-                ((Number) scriptVariable("toTargetEnds")).floatValue(), 1e-3f);
-        assertEq(helper, "a montage the library does not have carries nothing", 0f,
-                ((Number) scriptVariable("nowhere")).floatValue(), 1e-6f);
-        assertTrue(helper, "and that is said",
+        assertEq(
+                helper,
+                "and it is the one over the whole lunge",
+                1f,
+                ((Number) scriptVariable("toTargetEnds")).floatValue(),
+                1e-3f);
+        assertEq(
+                helper,
+                "a montage the library does not have carries nothing",
+                0f,
+                ((Number) scriptVariable("nowhere")).floatValue(),
+                1e-6f);
+        assertTrue(
+                helper,
+                "and that is said",
                 WarnOnce.said("warp-utility-montage:Extract Root Motion From Animation:no_such_montage"));
         helper.succeed();
     }
@@ -889,48 +1011,56 @@ public class MotionWarpingGameTest {
         NodeModel reach = length(model, whole, 300, 300);
         NodeModel half = extract(model, MONTAGE_REF, 0.5f, 0, 600);
         NodeModel halfway = length(model, half, 300, 600);
-        NodeModel turn = GraphAuthoring.addFunction(model, MotionWarpings.class, "extractRootMotionYawFromAnimation",
-                new Vector2f(0, 900));
+        NodeModel turn = GraphAuthoring.addFunction(
+                model, MotionWarpings.class, "extractRootMotionYawFromAnimation", new Vector2f(0, 900));
         GraphAuthoring.setInputConstant(turn, "animation", MONTAGE_REF);
         GraphAuthoring.setInputConstant(turn, "startTime", 0f);
         GraphAuthoring.setInputConstant(turn, "endTime", 1f);
-        NodeModel all = GraphAuthoring.addFunction(model, MotionWarpings.class, "getMotionWarpingWindowsFromAnimation",
-                new Vector2f(0, 1200));
+        NodeModel all = GraphAuthoring.addFunction(
+                model, MotionWarpings.class, "getMotionWarpingWindowsFromAnimation", new Vector2f(0, 1200));
         GraphAuthoring.setInputConstant(all, "animation", MONTAGE_REF);
         NodeModel windows = size(model, all, 300, 1200);
-        NodeModel toTarget = GraphAuthoring.addFunction(model, MotionWarpings.class,
-                "getMotionWarpingWindowsForWarpTargetFromAnimation", new Vector2f(0, 1500));
+        NodeModel toTarget = GraphAuthoring.addFunction(
+                model,
+                MotionWarpings.class,
+                "getMotionWarpingWindowsForWarpTargetFromAnimation",
+                new Vector2f(0, 1500));
         GraphAuthoring.setInputConstant(toTarget, "animation", MONTAGE_REF);
         GraphAuthoring.setInputConstant(toTarget, "warpTargetName", TARGET);
         NodeModel targeted = size(model, toTarget, 300, 1500);
         // ⚠️ the element type first: the output is defined from it
-        NodeModel first = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.list.ListGetNode.class,
-                new Vector2f(300, 1700));
+        NodeModel first =
+                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.list.ListGetNode.class, new Vector2f(300, 1700));
         setOption(first, "type", com.lowdragmc.entitystudio.runtime.warp.MotionWarpingWindowData.class.getName());
         wire(model, toTarget, MemberNodes.RESULT, first, "list");
         GraphAuthoring.setInputConstant(first, "index", 0);
-        NodeModel ends = GraphAuthoring.addBreak(model,
-                com.lowdragmc.entitystudio.runtime.warp.MotionWarpingWindowData.class, new Vector2f(600, 1700));
+        NodeModel ends = GraphAuthoring.addBreak(
+                model, com.lowdragmc.entitystudio.runtime.warp.MotionWarpingWindowData.class, new Vector2f(600, 1700));
         wire(model, first, "value", ends, MemberNodes.STRUCT);
         NodeModel missing = extract(model, "no_such_montage", 1f, 0, 1900);
         NodeModel nowhere = length(model, missing, 300, 1900);
 
         // with execution pins, as Unreal's: each runs in the line, and what it answered is read after
         NodeModel last = tick;
-        for (NodeModel call : new NodeModel[]{whole, half, turn, all, toTarget, missing}) {
+        for (NodeModel call : new NodeModel[] {whole, half, turn, all, toTarget, missing}) {
             wire(model, last, "next", call, "trigger");
             last = call;
         }
         NodeModel set = setFrom(model, "reach", reach, "out", 900, 0);
         wire(model, last, "next", set, "trigger");
         last = set;
-        Object[][] rest = {{"halfway", halfway, "out"}, {"turn", turn, MemberNodes.RESULT},
-                {"windows", windows, "size"}, {"toTarget", targeted, "size"},
-                {"toTargetEnds", ends, "endTime"}, {"nowhere", nowhere, "out"},
-                {"ticked", tick, "deltaSeconds"}};
+        Object[][] rest = {
+            {"halfway", halfway, "out"},
+            {"turn", turn, MemberNodes.RESULT},
+            {"windows", windows, "size"},
+            {"toTarget", targeted, "size"},
+            {"toTargetEnds", ends, "endTime"},
+            {"nowhere", nowhere, "out"},
+            {"ticked", tick, "deltaSeconds"}
+        };
         for (int i = 0; i < rest.length; i++) {
-            NodeModel next = setFrom(model, (String) rest[i][0], (NodeModel) rest[i][1], (String) rest[i][2],
-                    900 + 300 * (i + 1), 0);
+            NodeModel next = setFrom(
+                    model, (String) rest[i][0], (NodeModel) rest[i][1], (String) rest[i][2], 900 + 300 * (i + 1), 0);
             wire(model, last, "next", next, "trigger");
             last = next;
         }
@@ -938,8 +1068,8 @@ public class MotionWarpingGameTest {
     }
 
     private static NodeModel extract(CustomGraphModelImpl model, String montage, float to, float x, float y) {
-        NodeModel node = GraphAuthoring.addFunction(model, MotionWarpings.class, "extractRootMotionFromAnimation",
-                new Vector2f(x, y));
+        NodeModel node = GraphAuthoring.addFunction(
+                model, MotionWarpings.class, "extractRootMotionFromAnimation", new Vector2f(x, y));
         GraphAuthoring.setInputConstant(node, "animation", montage);
         GraphAuthoring.setInputConstant(node, "startTime", 0f);
         GraphAuthoring.setInputConstant(node, "endTime", to);
@@ -947,15 +1077,15 @@ public class MotionWarpingGameTest {
     }
 
     private static NodeModel length(CustomGraphModelImpl model, NodeModel vector, float x, float y) {
-        NodeModel node = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
-                new Vector2f(x, y));
+        NodeModel node = addNode(
+                model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class, new Vector2f(x, y));
         wire(model, vector, MemberNodes.RESULT, node, "in");
         return node;
     }
 
     private static NodeModel size(CustomGraphModelImpl model, NodeModel list, float x, float y) {
-        NodeModel node = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.list.ListSizeNode.class,
-                new Vector2f(x, y));
+        NodeModel node =
+                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.list.ListSizeNode.class, new Vector2f(x, y));
         wire(model, list, MemberNodes.RESULT, node, "list");
         return node;
     }

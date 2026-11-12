@@ -25,6 +25,7 @@ public final class IntentFrames {
     private final MoveIntentBuilder pressed = new MoveIntentBuilder();
     /** Whether a tick has taken the current frame's buttons already — so starting the next does not hand them on twice. */
     private boolean frameTaken;
+
     private int stamp;
 
     /** Where this frame's writes go. */

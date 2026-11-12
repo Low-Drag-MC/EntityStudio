@@ -1,21 +1,5 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareBool;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.Stand;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.StandNoReselect;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.StandNoTick;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.TestLog;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContext;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ConditionEvaluationMode;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ReactivateRule;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.change;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG1;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
@@ -27,6 +11,21 @@ import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.try
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareBool;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.Stand;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.StandNoReselect;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.StandNoTick;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.TestLog;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContext;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ConditionEvaluationMode;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ReactivateRule;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Selection and transition rules no Unreal test reaches</b> ({@code ue-test-suite.md} §4.4) — ours, written against
@@ -182,11 +181,11 @@ class StateTreeSelectionTest extends StateTreeTestBase {
      */
     @Test
     void tasksAreAskedAboutTransitionsByTheirPriority() {
-        for (boolean firstIsHigh : new boolean[]{false, true}) {
+        for (boolean firstIsHigh : new boolean[] {false, true}) {
             StateTreeEditorData data = newEditorData();
             StateTreeEditorState a = data.addSubTree("Root").addChildState("A");
-            StateTreeEditorNode<StateTreeTestFixtures.PrintValueTT> t1 = a.addTask(
-                    new StateTreeTestFixtures.PrintValueTT("T1"));
+            StateTreeEditorNode<StateTreeTestFixtures.PrintValueTT> t1 =
+                    a.addTask(new StateTreeTestFixtures.PrintValueTT("T1"));
             a.addTask(new StateTreeTestFixtures.PrintValueTT("T2"));
             if (firstIsHigh) {
                 t1.getNode().transitionHandlingPriority = TransitionPriority.HIGH;
@@ -197,15 +196,17 @@ class StateTreeSelectionTest extends StateTreeTestBase {
             exec.tick(0.1f);
             String first = firstIsHigh ? "T1" : "T2";
             String second = firstIsHigh ? "T2" : "T1";
-            assertLog(exec, exec.expect(first, "TriggerTransitions0").then(second, "TriggerTransitions0"),
+            assertLog(
+                    exec,
+                    exec.expect(first, "TriggerTransitions0").then(second, "TriggerTransitions0"),
                     first + " is asked first");
         }
     }
 
     @Test
     void aTransitionNoHigherThanTheOneRequestedIsNotEvenTested() {
-        for (TransitionPriority rootPriority : new TransitionPriority[]{TransitionPriority.NORMAL,
-                TransitionPriority.HIGH}) {
+        for (TransitionPriority rootPriority :
+                new TransitionPriority[] {TransitionPriority.NORMAL, TransitionPriority.HIGH}) {
             StateTreeEditorData data = newEditorData();
             StateTreeEditorState root = data.addSubTree("Root");
             StateTreeEditorState a = root.addChildState("A");
@@ -215,7 +216,8 @@ class StateTreeSelectionTest extends StateTreeTestBase {
             x.addTask(new StandNoTick("TaskX"));
             y.addTask(new StandNoTick("TaskY"));
             a.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, x);
-            StateTreeEditorTransition fromRoot = root.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, y);
+            StateTreeEditorTransition fromRoot =
+                    root.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, y);
             fromRoot.priority = rootPriority;
             fromRoot.addCondition(new StateTreeTestFixtures.CondPrintValue("RootCond"));
             TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
@@ -248,7 +250,8 @@ class StateTreeSelectionTest extends StateTreeTestBase {
         TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
         exec.start();
         assertActive(exec, "Root", "A");
-        follow.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, c).priority = TransitionPriority.HIGH;
+        follow.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, c).priority =
+                TransitionPriority.HIGH;
         exec = new TestContext(compile(data), new StateTreeInstanceData());
         exec.start();
         assertActive(exec, "Root", "C");
@@ -263,7 +266,7 @@ class StateTreeSelectionTest extends StateTreeTestBase {
      */
     @Test
     void aTasklessLeafCompletesOnlyWhenTheWholePathHasNoTasks() {
-        for (String taskOn : new String[]{"root", "global", "nowhere"}) {
+        for (String taskOn : new String[] {"root", "global", "nowhere"}) {
             StateTreeEditorData data = newEditorData();
             StateTreeEditorState root = data.addSubTree("Root");
             if (taskOn.equals("root")) {
@@ -326,8 +329,10 @@ class StateTreeSelectionTest extends StateTreeTestBase {
         }
 
         @Override
-        public void stateCompleted(StateTreeExecutionContext context, StateTreeRunStatus completionStatus,
-                                   StateTreeActiveStates completedActiveStates) {
+        public void stateCompleted(
+                StateTreeExecutionContext context,
+                StateTreeRunStatus completionStatus,
+                StateTreeActiveStates completedActiveStates) {
             context.getExternalData(logHandle).log(name, "StateCompleted");
         }
     }
@@ -348,17 +353,28 @@ class StateTreeSelectionTest extends StateTreeTestBase {
 
         TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
         exec.start();
-        assertLog(exec, exec.expect("Cond1", "TestCondition").then("Cond2", "TestCondition")
-                .then("Cond1", "EnterState=Changed").then("Cond2", "EnterState=Changed").then("TaskA", "EnterState"),
+        assertLog(
+                exec,
+                exec.expect("Cond1", "TestCondition")
+                        .then("Cond2", "TestCondition")
+                        .then("Cond1", "EnterState=Changed")
+                        .then("Cond2", "EnterState=Changed")
+                        .then("TaskA", "EnterState"),
                 "tested while selecting; told in order before the state's tasks enter");
         assertNoLog(exec, exec.expect("Silent", "EnterState=Changed"), "only conditions that ask are told");
         exec.logClear();
 
         exec.tick(0.1f);
         assertActive(exec, "Root", "B");
-        assertLog(exec, exec.expect("TaskA", "StateCompleted").then("Cond2", "StateCompleted")
-                .then("Cond1", "StateCompleted").then("TaskA", "ExitState").then("Cond2", "ExitState=Changed")
-                .then("Cond1", "ExitState=Changed").then("TaskB", "EnterState"),
+        assertLog(
+                exec,
+                exec.expect("TaskA", "StateCompleted")
+                        .then("Cond2", "StateCompleted")
+                        .then("Cond1", "StateCompleted")
+                        .then("TaskA", "ExitState")
+                        .then("Cond2", "ExitState=Changed")
+                        .then("Cond1", "ExitState=Changed")
+                        .then("TaskB", "EnterState"),
                 "completed after the tasks, in reverse; exited after the tasks, in reverse");
         assertNoLog(exec, exec.expect("Silent", "StateCompleted"), "silent");
         assertNoLog(exec, exec.expect("Silent", "ExitState=Changed"), "silent");
@@ -367,15 +383,15 @@ class StateTreeSelectionTest extends StateTreeTestBase {
     @Test
     void aSustainedStatesConditionsAreToldOnlyIfTheyAsk() {
         List<String> runs = new ArrayList<>();
-        for (boolean onReselect : new boolean[]{true, false}) {
+        for (boolean onReselect : new boolean[] {true, false}) {
             StateTreeEditorData data = newEditorData();
             StateTreeEditorState root = data.addSubTree("Root");
             StateTreeEditorState a = root.addChildState("A");
             StateTreeEditorNode<CallbackCond> cond = a.addEnterCondition(new CallbackCond("Cond"));
             cond.getNode().shouldStateChangeOnReselect = onReselect;
             a.addTask(new StandNoReselect("TaskA")).getNode().ticksToCompletion = 100;
-            StateTreeEditorTransition reselect = a.addTransition(TransitionTrigger.ON_EVENT, TAG1, TransitionType.GOTO_STATE,
-                    a);
+            StateTreeEditorTransition reselect =
+                    a.addTransition(TransitionTrigger.ON_EVENT, TAG1, TransitionType.GOTO_STATE, a);
             reselect.reactivateTargetState = ReactivateRule.DEFAULT;
             TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
             exec.start();
@@ -383,7 +399,8 @@ class StateTreeSelectionTest extends StateTreeTestBase {
             exec.sendEvent(TAG1);
             exec.tick(0.1f);
             assertActive(exec, "Root", "A");
-            runs.add(onReselect + ": exit " + exec.expect("Cond", "ExitState=Sustained").found() + ", enter "
+            runs.add(onReselect + ": exit "
+                    + exec.expect("Cond", "ExitState=Sustained").found() + ", enter "
                     + exec.expect("Cond", "EnterState=Sustained").found());
             assertNoLog(exec, exec.expect("TaskA", "ExitState"), "the task does not ask");
         }

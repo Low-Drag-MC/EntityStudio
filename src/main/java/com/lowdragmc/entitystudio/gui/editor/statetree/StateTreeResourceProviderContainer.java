@@ -11,13 +11,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.util.Tuple;
-
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.Tuple;
 
 /**
  * <b>The Resources panel's page of state trees</b>: Add makes a new tree ({@link StateTreeDocument#newPayload}), and a
@@ -35,10 +34,12 @@ public class StateTreeResourceProviderContainer extends ResourceProviderContaine
         super(provider);
         this.onDragProvider = path -> new DraggedAsset(provider.getResource(path), path);
         setAddDefault(StateTreeDocument::newPayload);
-        setUiSupplier(path -> new UIElement().layout(layout -> {
-            layout.widthPercent(100);
-            layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(ESIcons.STATE_TREE_BG)));
+        setUiSupplier(path -> new UIElement()
+                .layout(layout -> {
+                    layout.widthPercent(100);
+                    layout.heightPercent(100);
+                })
+                .style(style -> style.backgroundTexture(ESIcons.STATE_TREE_BG)));
         // a built-in or locked tree opens to be read, as the input assets' do
         setCanOpen(path -> true);
         setOnEdit(this::openForEdit);
@@ -84,7 +85,8 @@ public class StateTreeResourceProviderContainer extends ResourceProviderContaine
         StateTreeEditorView view = new StateTreeEditorView(document, saved -> {
             var opened = OPENED_VIEWS.get(uuid);
             IResourcePath realPath = opened == null ? pathCache.get() : opened.getA();
-            if (!resourceProvider.hasResource(realPath) || !resourceProvider.canEdit(realPath)
+            if (!resourceProvider.hasResource(realPath)
+                    || !resourceProvider.canEdit(realPath)
                     || !resourceProvider.addResource(realPath, saved)) {
                 return false;
             }

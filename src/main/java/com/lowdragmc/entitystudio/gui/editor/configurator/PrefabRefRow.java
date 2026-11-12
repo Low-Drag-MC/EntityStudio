@@ -8,17 +8,16 @@ import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
-import net.minecraft.client.resources.language.I18n;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A prefab, picked from every prefab installed</b> — the row a prefab reference draws (a target actor's
@@ -34,8 +33,7 @@ import java.util.function.Supplier;
  */
 public final class PrefabRefRow {
 
-    private PrefabRefRow() {
-    }
+    private PrefabRefRow() {}
 
     public static Configurator row(String name, Supplier<String> getter, Consumer<String> setter) {
         return classRow(name, null, getter, setter);
@@ -45,8 +43,8 @@ public final class PrefabRefRow {
      * Only the prefabs whose template {@code accepts} — Unreal's {@code TSubclassOf}: a target actor class
      * lists what has a target actor at its root.
      */
-    public static Configurator classRow(String name, @Nullable Predicate<ESObject> accepts,
-                                        Supplier<String> getter, Consumer<String> setter) {
+    public static Configurator classRow(
+            String name, @Nullable Predicate<ESObject> accepts, Supplier<String> getter, Consumer<String> setter) {
         List<ResourceLocation> ids = new ArrayList<>(BuiltInPrefabs.ids());
         for (ResourceLocation id : PrefabLoader.list()) {
             if (!ids.contains(id)) {
@@ -63,9 +61,14 @@ public final class PrefabRefRow {
         }
         String now = getter.get();
         if (now != null && !now.isEmpty() && !candidates.contains(now)) {
-            candidates.add(now);   // one that is gone still shows what was chosen, not a blank
+            candidates.add(now); // one that is gone still shows what was chosen, not a blank
         }
-        return new SearchComponentConfigurator<>(name, getter, id -> setter.accept(id == null ? "" : id), "", true,
+        return new SearchComponentConfigurator<>(
+                name,
+                getter,
+                id -> setter.accept(id == null ? "" : id),
+                "",
+                true,
                 (word, handler) -> {
                     String search = word.toLowerCase(Locale.ROOT);
                     for (String id : candidates) {
@@ -78,7 +81,7 @@ public final class PrefabRefRow {
                     }
                 },
                 id -> id,
-                UIElementProvider.text(id -> Component.literal(
-                        id == null || id.isEmpty() ? I18n.get("es.preview.prefab.none") : id)));
+                UIElementProvider.text(
+                        id -> Component.literal(id == null || id.isEmpty() ? I18n.get("es.preview.prefab.none") : id)));
     }
 }

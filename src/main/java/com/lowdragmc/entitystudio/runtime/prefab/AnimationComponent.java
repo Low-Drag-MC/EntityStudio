@@ -1,21 +1,18 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipBinding;
+import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
-import com.lowdragmc.entitystudio.core.clip.ClipBinding;
-import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-import org.jetbrains.annotations.Nullable;
-
-import java.util.HashSet;
-import java.util.Set;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Plays a single animation clip — the Unity legacy Animation component analog, and what a freshly
@@ -34,12 +31,16 @@ public class AnimationComponent extends PoseSourceComponent {
     @Configurable(name = "entitystudio.animation.clip")
     @ESAssetRef(ESAssetKinds.CLIP_ID)
     private AssetRef clip = AssetRef.EMPTY;
+
     @Configurable(name = "es.abp.skeleton")
     @ESAssetRef(ESAssetKinds.SKELETON_ID)
     private AssetRef skeleton = AssetRef.EMPTY;
     /** How fast the clip plays — 1 as authored, 2 twice as fast; Unreal's {@code Get/SetPlayRate} on a skeletal mesh. */
     @Configurable(name = "speed")
-    @ScriptProperty(getter = "playRate", setter = "setPlayRate", category = "es_animation_playback",
+    @ScriptProperty(
+            getter = "playRate",
+            setter = "setPlayRate",
+            category = "es_animation_playback",
             keywords = "play rate")
     private float speed = 1f;
 
@@ -52,31 +53,40 @@ public class AnimationComponent extends PoseSourceComponent {
      * prefab standing in bind pose.
      */
     private boolean playing = true;
+
     private float time;
 
     @Nullable
     private Clip resolvedClip;
+
     @Nullable
     private Skeleton resolvedSkeleton;
+
     @Nullable
     private LocalPose pose;
+
     @Nullable
     private ModelPose modelPose;
+
     private int poseVersion;
+
     @Nullable
     private String resolvedFor;
     /** Track index -> skeleton joint index, -1 for a track this skeleton has no joint for. */
     private int[] trackJoints = new int[0];
+
     private int[] trackCursors = new int[0];
     /** Where the clip's lifted root is on this skeleton, to put its height back — see {@link #applyPose}. */
     @Nullable
     private ClipBinding rootBinding;
+
     private final float[] scratch = new float[4];
     private final AssetRetry retry = new AssetRetry();
 
     /** Editor-only; see {@link #setLiveClip}. Never serialized — a document is not an asset. */
     @Nullable
     private Supplier<Clip> liveClip;
+
     @Nullable
     private Clip liveClipInstance;
     /** False until the current live supplier has been bound once, so a null clip still rebinds. */
@@ -129,7 +139,8 @@ public class AnimationComponent extends PoseSourceComponent {
         return poseVersion;
     }
 
-    // ---- playback API (used by the preview transport, and by scripts as Unreal's single-node animation functions) ----
+    // ---- playback API (used by the preview transport, and by scripts as Unreal's single-node animation functions)
+    // ----
     //
     // ⚠️ On the copy it is called on: the playhead is not replicated, as Unreal's single-node instance's is not.
 
@@ -155,7 +166,7 @@ public class AnimationComponent extends PoseSourceComponent {
     public void stop() {
         playing = false;
         setTime(0);
-        endNotifyStates();   // a rewind cuts every open window short; nothing will tick it again
+        endNotifyStates(); // a rewind cuts every open window short; nothing will tick it again
     }
 
     /** Whether the clip is advancing — Unreal's {@code IsPlaying} on a skeletal mesh. */
@@ -240,7 +251,7 @@ public class AnimationComponent extends PoseSourceComponent {
         }
         this.clip = next;
         invalidate();
-        InspectorRefresh.request();   // clip-dependent rows follow the new reference
+        InspectorRefresh.request(); // clip-dependent rows follow the new reference
     }
 
     /**
@@ -255,7 +266,7 @@ public class AnimationComponent extends PoseSourceComponent {
         setClipName(newAnimToPlay == null ? "" : newAnimToPlay);
         // the new clip resolved before the pose is put at its start: Apply Pose samples what is resolved
         resolve();
-        endNotifyStates();   // the clip it was in is left: its open windows close, as a rewind closes them
+        endNotifyStates(); // the clip it was in is left: its open windows close, as a rewind closes them
         speed = 1f;
         playing = false;
         setTime(0);
@@ -392,7 +403,7 @@ public class AnimationComponent extends PoseSourceComponent {
     @Override
     public void updateFrame(float deltaSeconds) {
         frameStep = 0f;
-        clip();   // lazy resolution; every consumer goes through this
+        clip(); // lazy resolution; every consumer goes through this
         var owner = owner();
         if (owner == null) {
             return;
@@ -483,7 +494,7 @@ public class AnimationComponent extends PoseSourceComponent {
         if (!playing || seconds <= 0f) {
             return false;
         }
-        resolveIfLive();   // editing while it plays has to show, see resolveIfLive
+        resolveIfLive(); // editing while it plays has to show, see resolveIfLive
         boolean placed = playheadJustSet;
         playheadJustSet = false;
         float previous = time;
@@ -536,8 +547,8 @@ public class AnimationComponent extends PoseSourceComponent {
         // of crossing (NotifyQueue.add), which is the only place that reads this flag; the copy this
         // used to set on the environment was never read, so a dedicated server ran every notify that
         // had opted out of it. AnimGraphInstance and AnimationBlueprintComponent bind the queue too.
-        notifyQueue.setDedicatedServer(level != null && level.getServer() != null
-                && level.getServer().isDedicatedServer());
+        notifyQueue.setDedicatedServer(
+                level != null && level.getServer() != null && level.getServer().isDedicatedServer());
     }
 
     /** Answers a bone's world matrix off this player's last evaluated pose, for a notify that attaches to one. */
@@ -564,7 +575,8 @@ public class AnimationComponent extends PoseSourceComponent {
      * is looking, not playing: dragging the playhead across a footstep in the timeline should not
      * stamp a footprint, and Unreal's scrub does not fire notifies either.
      */
-    public void setNotifyListener(@Nullable java.util.function.Consumer<com.lowdragmc.entitystudio.core.notify.NotifyFire> listener) {
+    public void setNotifyListener(
+            @Nullable java.util.function.Consumer<com.lowdragmc.entitystudio.core.notify.NotifyFire> listener) {
         if (notifyListener != null) {
             notifyDispatcher.removeListener(notifyListener);
         }
@@ -652,7 +664,7 @@ public class AnimationComponent extends PoseSourceComponent {
         }
         resolvedFor = clip.ref();
         Clip found = assets().get(ESAssetKinds.CLIP, clip.ref());
-        Skeleton bones = assets().get(ESAssetKinds.SKELETON, skeleton.ref());   // stated, never guessed
+        Skeleton bones = assets().get(ESAssetKinds.SKELETON, skeleton.ref()); // stated, never guessed
         if (found == null || bones == null) {
             retry.failed();
         } else {
@@ -702,7 +714,6 @@ public class AnimationComponent extends PoseSourceComponent {
         rootBinding = nextClip.rootMotion() == null ? null : ClipBinding.bind(nextClip, nextSkeleton);
         applyPose();
     }
-
 
     // ---- inspector / serialization ----
 

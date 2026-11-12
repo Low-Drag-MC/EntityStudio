@@ -58,7 +58,8 @@ public final class TextureSourceType<S extends TextureSource> {
 
     @Override
     public boolean equals(Object o) {
-        return this == o || (o instanceof TextureSourceType<?> other && id.equals(other.id) && unknown == other.unknown);
+        return this == o
+                || (o instanceof TextureSourceType<?> other && id.equals(other.id) && unknown == other.unknown);
     }
 
     @Override

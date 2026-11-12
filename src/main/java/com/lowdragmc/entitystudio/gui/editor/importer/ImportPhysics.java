@@ -10,7 +10,6 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
-
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,8 +23,7 @@ import java.util.List;
  */
 public final class ImportPhysics {
 
-    private ImportPhysics() {
-    }
+    private ImportPhysics() {}
 
     /**
      * The source model a physics asset in a source's cache was made for — what the physics asset editor previews it on when
@@ -38,7 +36,8 @@ public final class ImportPhysics {
         }
         File kindFolder = file.file.getParentFile();
         File uuidFolder = kindFolder == null ? null : kindFolder.getParentFile();
-        if (uuidFolder == null || !ImportedKind.PHYSICS.folder.equals(kindFolder.getName())
+        if (uuidFolder == null
+                || !ImportedKind.PHYSICS.folder.equals(kindFolder.getName())
                 || !SourceCache.cacheRoot().equals(uuidFolder.getParentFile())) {
             return PreviewSubject.NONE;
         }
@@ -53,8 +52,10 @@ public final class ImportPhysics {
     /** The physics asset in the cache of the source model {@code sourceRef} names, or {@code ""}. */
     public static String madeWith(String sourceRef) {
         SourceModel source = AssetLookup.findByRef(SourceModelResource.INSTANCE, sourceRef);
-        File[] made = source == null ? null : new File(SourceCache.cacheDir(source.uuid()), ImportedKind.PHYSICS.folder)
-                .listFiles((dir, name) -> name.endsWith(".nbt"));
+        File[] made = source == null
+                ? null
+                : new File(SourceCache.cacheDir(source.uuid()), ImportedKind.PHYSICS.folder)
+                        .listFiles((dir, name) -> name.endsWith(".nbt"));
         return made == null || made.length == 0 ? "" : new FilePath(made[0]).getPathWithType();
     }
 
@@ -80,16 +81,31 @@ public final class ImportPhysics {
                 return result;
             }
             List<ImportIssue> issues = new ArrayList<>(result.issues());
-            issues.add(ImportIssue.info("physics_fitted", "The physics asset was fitted to the skinned meshes: "
-                    + asset.bodies.size() + " bodies, " + asset.constraints.size() + " constraints."));
-            return new ImportResult(result.skeleton(), result.meshes(), result.materials(), result.textures(),
-                    result.clips(), result.meshMaterials(), issues, asset);
+            issues.add(ImportIssue.info(
+                    "physics_fitted",
+                    "The physics asset was fitted to the skinned meshes: " + asset.bodies.size() + " bodies, "
+                            + asset.constraints.size() + " constraints."));
+            return new ImportResult(
+                    result.skeleton(),
+                    result.meshes(),
+                    result.materials(),
+                    result.textures(),
+                    result.clips(),
+                    result.meshMaterials(),
+                    issues,
+                    asset);
         } catch (RuntimeException e) {
             EntityStudio.LOGGER.error("Making a physics asset for an import failed", e);
             List<ImportIssue> issues = new ArrayList<>(result.issues());
             issues.add(ImportIssue.warning("physics_failed", "No physics asset was made: " + e.getMessage()));
-            return new ImportResult(result.skeleton(), result.meshes(), result.materials(), result.textures(), result.clips(),
-                    result.meshMaterials(), issues);
+            return new ImportResult(
+                    result.skeleton(),
+                    result.meshes(),
+                    result.materials(),
+                    result.textures(),
+                    result.clips(),
+                    result.meshMaterials(),
+                    issues);
         }
     }
 }

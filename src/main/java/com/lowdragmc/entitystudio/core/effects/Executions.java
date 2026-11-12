@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The calculations an effect can run — Unreal's {@code UGameplayEffectExecutionCalculation}, as a registry of named
@@ -35,8 +34,7 @@ public final class Executions {
         installBuiltIns();
     }
 
-    private Executions() {
-    }
+    private Executions() {}
 
     /** Registers a calculation, replacing any earlier one of the same name. */
     public static void define(String id, Execution execution) {
@@ -68,16 +66,20 @@ public final class Executions {
      * @return whether a calculation actually ran, to tell "the execution said no conditional effects" from "there was
      *         no execution", as Unreal does ({@code GameplayEffect.cpp:3275})
      */
-    public static boolean run(String id, ExecutionContext context, ExecutionOutput output,
-                              @Nullable java.util.function.Function<String, Execution> authored) {
+    public static boolean run(
+            String id,
+            ExecutionContext context,
+            ExecutionOutput output,
+            @Nullable java.util.function.Function<String, Execution> authored) {
         Execution execution = id == null ? null : REGISTERED.get(id.toLowerCase(Locale.ROOT));
         if (execution == null && authored != null && id != null) {
             execution = authored.apply(id);
         }
         if (execution == null) {
-            WarnOnce.warn("execution-" + id,
-                    "[es] nothing called '%s' is registered or in the library; the effect ran "
-                            + "without it", id);
+            WarnOnce.warn(
+                    "execution-" + id,
+                    "[es] nothing called '%s' is registered or in the library; the effect ran " + "without it",
+                    id);
             return false;
         }
         execution.run(context, output);

@@ -2,20 +2,19 @@ package com.lowdragmc.entitystudio.core.movement.layered;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The layered moves one mover is running — <b>part of its state, and therefore part of its
@@ -266,7 +265,7 @@ public final class LayeredMoveGroup {
             return false;
         }
         if (queued.remove(move)) {
-            return true;   // never started: nothing ran, so nothing is left behind
+            return true; // never started: nothing ran, so nothing is left behind
         }
         if (!moves.contains(move)) {
             return false;
@@ -291,17 +290,20 @@ public final class LayeredMoveGroup {
      *            combination's when this returns true
      * @return whether any move contributed — Unreal's {@code bHasLayeredMoveContributions}
      */
-    public boolean generate(MoveState state, MoveInput input, MoveEnv env,
-                            SharedSettings settings,
-                            com.lowdragmc.entitystudio.core.movement.MovementMixer mixer,
-                            ProposedMove out) {
+    public boolean generate(
+            MoveState state,
+            MoveInput input,
+            MoveEnv env,
+            SharedSettings settings,
+            com.lowdragmc.entitystudio.core.movement.MovementMixer mixer,
+            ProposedMove out) {
         LayeredMove.Context context = contextOf(state, env, settings);
         flush(state, input, env, settings, context);
         if (moves.isEmpty()) {
             return false;
         }
         mixer.resetMixerState();
-        out.mixMode = MoveMixMode.ADDITIVE_VELOCITY;   // Unreal starts the combination additive
+        out.mixMode = MoveMixMode.ADDITIVE_VELOCITY; // Unreal starts the combination additive
         boolean contributed = false;
         for (int i = 0; i < moves.size(); i++) {
             LayeredMove move = moves.get(i);
@@ -392,8 +394,7 @@ public final class LayeredMoveGroup {
      * than once per tick, for the reason the scratch buffers above exist.
      */
     private LayeredMove.Context contextOf(MoveState state, MoveEnv env, SharedSettings settings) {
-        if (context == null || contextState != state || contextEnv != env
-                || contextSettings != settings) {
+        if (context == null || contextState != state || contextEnv != env || contextSettings != settings) {
             contextState = state;
             contextEnv = env;
             contextSettings = settings;
@@ -432,6 +433,7 @@ public final class LayeredMoveGroup {
     private boolean applyResidual;
     /** Whether the move that left the residual was one that kept the mode's vertical velocity. */
     private boolean residualKeepsVertical;
+
     private final org.joml.Vector3f residual = new org.joml.Vector3f();
     private float residualClamp = -1f;
     private boolean residualOverridden;
@@ -451,8 +453,8 @@ public final class LayeredMoveGroup {
      * did not collect its {@link FinishVelocity}, so a <b>cut</b> montage left the body coasting on
      * the clip's last velocity. See {@link #queued}.
      */
-    private void flush(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                       LayeredMove.Context context) {
+    private void flush(
+            MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, LayeredMove.Context context) {
         moves.removeIf(move -> {
             // ⚠️ With the frame, not without: a move whose ending is a rule rather than a duration
             // is being asked before anything has generated this tick, so its own cached view of the
@@ -535,8 +537,7 @@ public final class LayeredMoveGroup {
                 } else if (!clampOverridden) {
                     // "no way to really add clamping", as Unreal's own comment puts it, so the
                     // tighter of the two wins
-                    residualClamp = residualClamp < 0f ? finish.clamp
-                            : Math.min(residualClamp, finish.clamp);
+                    residualClamp = residualClamp < 0f ? finish.clamp : Math.min(residualClamp, finish.clamp);
                 }
             }
         }
@@ -721,10 +722,13 @@ public final class LayeredMoveGroup {
      * twenty times a second is a log nobody reads.
      */
     private static void warnDropped(int index) {
-        WarnOnce.warn("layered-move-index:" + index,
+        WarnOnce.warn(
+                "layered-move-index:" + index,
                 "a layered move of wire index {} was dropped: this side has {} kind(s) registered. "
                         + "Either LayeredMoves.bootstrap() did not run, or a kind was added without "
-                        + "being listed there.", index, LayeredMoves.sorted().size());
+                        + "being listed there.",
+                index,
+                LayeredMoves.sorted().size());
     }
 
     /**
@@ -760,8 +764,11 @@ public final class LayeredMoveGroup {
         StringBuilder out = new StringBuilder("[");
         for (int i = 0; i < moves.size(); i++) {
             LayeredMove move = moves.get(i);
-            out.append(i == 0 ? "" : ", ").append(move.type().id())
-                    .append('(').append(move.mixMode).append(' ')
+            out.append(i == 0 ? "" : ", ")
+                    .append(move.type().id())
+                    .append('(')
+                    .append(move.mixMode)
+                    .append(' ')
                     .append(String.format("%.2f/%.2f", move.elapsed, move.duration));
             if (move.priority != 0) {
                 out.append(" p").append(move.priority);

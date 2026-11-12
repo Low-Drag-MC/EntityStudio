@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
@@ -8,18 +11,18 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 /** A skinned mesh bounded by its physics asset's bodies (doc 62 §7): those set to Consider for Bounds, or every one. */
 class SkinBoundsTest {
 
     @Test
     void onlyTheBodiesConsideredForBoundsUnlessAllAre() {
         float[] positions = {0, 0, 0, 1, 0, 0, 0, 1, 0};
-        Mesh mesh = new Mesh("m", new String[]{"hips", "hand"}, new Matrix4f[]{new Matrix4f(), new Matrix4f()},
-                new SubMesh[]{new SubMesh(0, positions, new float[positions.length], new float[6], null, null, null,
-                        new int[]{0, 1, 2})});
+        Mesh mesh = new Mesh(
+                "m", new String[] {"hips", "hand"}, new Matrix4f[] {new Matrix4f(), new Matrix4f()}, new SubMesh[] {
+                    new SubMesh(0, positions, new float[positions.length], new float[6], null, null, null, new int[] {
+                        0, 1, 2
+                    })
+                });
         PhysicsAsset asset = new PhysicsAsset();
         PhysicsBody hips = new PhysicsBody("hips");
         hips.shapes.add(PhysicsShape.sphere(0.5f));

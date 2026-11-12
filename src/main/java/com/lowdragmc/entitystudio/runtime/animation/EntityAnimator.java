@@ -233,16 +233,16 @@ public final class EntityAnimator {
         }
     }
 
-    private static void collectLinkedSinks(AnimGraphInstance from,
-                                           java.util.List<AnimContext.ParameterSink> out) {
+    private static void collectLinkedSinks(AnimGraphInstance from, java.util.List<AnimContext.ParameterSink> out) {
         for (AnimGraphInstance linked : from.linkedInstances()) {
             out.add(new InstanceSink(linked));
-            collectLinkedSinks(linked, out);   // cycles are refused at link time
+            collectLinkedSinks(linked, out); // cycles are refused at link time
         }
     }
 
     @org.jetbrains.annotations.Nullable
     private java.util.List<AnimContext.ParameterSink> linkedSinks;
+
     private int linkGeneration = -1;
 
     /** Adapts a graph instance to what {@link AnimContext} needs, keeping core free of runtime. */

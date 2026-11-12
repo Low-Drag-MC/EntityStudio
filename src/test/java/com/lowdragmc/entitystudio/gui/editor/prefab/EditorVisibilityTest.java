@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>The Hierarchy's eye belongs to a document, and the set it is kept in does not.</b>
@@ -47,10 +47,9 @@ class EditorVisibilityTest {
 
         EditorVisibility.forget(a);
 
-        assertFalse(EditorVisibility.isHidden(a.childObjects().get(0)),
-                "the document being closed is forgotten");
-        assertTrue(EditorVisibility.isHidden(b.childObjects().get(0)),
-                "and the one still open keeps what its author hid");
+        assertFalse(EditorVisibility.isHidden(a.childObjects().get(0)), "the document being closed is forgotten");
+        assertTrue(
+                EditorVisibility.isHidden(b.childObjects().get(0)), "and the one still open keeps what its author hid");
     }
 
     /** Every object of the tree, not just the root — the eye is per object. */

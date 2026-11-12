@@ -51,12 +51,14 @@ public final class BlendAxisFilter {
     private static final double SMALL = 1e-8;
     /** How many inputs a windowed filter starts with room for, and how many more it adds when full. */
     private static final int FIRST_WINDOW = 10;
+
     private static final int GROW_BY = 5;
     private static final float E = (float) Math.E;
 
     private boolean primed;
     /** What the state was started under, so a change in either starts it again, as Unreal's does. */
     private BlendSpace.SmoothingType primedType;
+
     private float primedTime;
     /** Unreal's {@code LastOutput}. */
     private float output;
@@ -170,7 +172,8 @@ public final class BlendAxisFilter {
     private void exponential(float input, BlendSpace.Smoothing smoothing, float dt) {
         float from = value;
         float timeConstant = smoothing.time() / E;
-        value = timeConstant <= MIN_TIME_CONSTANT ? input
+        value = timeConstant <= MIN_TIME_CONSTANT
+                ? input
                 : input + (value - input) * (float) Math.exp(-dt / timeConstant);
         if (smoothing.maxSpeed() > 0f) {
             float step = smoothing.maxSpeed() * dt;

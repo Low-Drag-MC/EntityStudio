@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.runtime.input.triggers.ChordBlockerTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.ChordTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.DownTrigger;
@@ -11,14 +16,8 @@ import com.lowdragmc.entitystudio.runtime.input.triggers.ReleasedTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.RepeatedPressTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.RepeatedTapTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * What each built-in trigger actually does, at one tick per 50 ms.
@@ -54,8 +53,7 @@ class TriggerBehaviourTest {
 
     @Test
     void pressedFiresOnlyOnTheEdge() {
-        TriggerState[] states = run(new PressedTrigger(), new TestContext(),
-                false, true, true, false, true);
+        TriggerState[] states = run(new PressedTrigger(), new TestContext(), false, true, true, false, true);
         assertEquals(TriggerState.NONE, states[0]);
         assertEquals(TriggerState.TRIGGERED, states[1]);
         assertEquals(TriggerState.NONE, states[2], "holding is not pressing again");
@@ -76,8 +74,7 @@ class TriggerBehaviourTest {
         TestContext context = new TestContext().edges(1, 1);
         TriggerGroup group = new TriggerGroup();
         group.reset();
-        TriggerState state = group.evaluate(context, List.of(new PressedTrigger()),
-                InputValue.of(false), TICK);
+        TriggerState state = group.evaluate(context, List.of(new PressedTrigger()), InputValue.of(false), TICK);
         assertEquals(TriggerState.TRIGGERED, state);
     }
 
@@ -93,7 +90,7 @@ class TriggerBehaviourTest {
     @Test
     void holdWaitsOutItsThresholdThenFiresEveryTick() {
         HoldTrigger hold = new HoldTrigger();
-        hold.holdSeconds = 0.15f;   // three ticks
+        hold.holdSeconds = 0.15f; // three ticks
         TriggerState[] states = run(hold, new TestContext(), true, true, true, true, false);
 
         assertEquals(TriggerState.ONGOING, states[0]);
@@ -166,8 +163,7 @@ class TriggerBehaviourTest {
         doubleTap.repeatSeconds = 0.3f;
         doubleTap.releaseSeconds = 0.15f;
 
-        TriggerState[] states = run(doubleTap, new TestContext(),
-                true, false, false, true, false);
+        TriggerState[] states = run(doubleTap, new TestContext(), true, false, false, true, false);
         assertEquals(TriggerState.ONGOING, states[1], "one tap is a sequence in progress");
         assertEquals(TriggerState.ONGOING, states[2], "…and it stays ongoing while it waits");
         assertEquals(TriggerState.TRIGGERED, states[4], "the second tap completes it");
@@ -178,16 +174,17 @@ class TriggerBehaviourTest {
     void twoTapsTooFarApartAreTwoSingleTaps() {
         RepeatedTapTrigger doubleTap = new RepeatedTapTrigger();
         doubleTap.taps = 2;
-        doubleTap.repeatSeconds = 0.1f;      // two ticks
+        doubleTap.repeatSeconds = 0.1f; // two ticks
         doubleTap.releaseSeconds = 0.15f;
 
-        TriggerState[] states = run(doubleTap, new TestContext(),
-                true, false, false, false, false, true, false);
+        TriggerState[] states = run(doubleTap, new TestContext(), true, false, false, false, false, true, false);
         assertEquals(TriggerState.NONE, states[4], "the window closes with nothing in it");
         // ⚠️ Ongoing, not None: the late tap is not a failure, it is the first tap of a NEW
         // sequence. Asserting None here — which the first version of this test did — would have been
         // asserting that a double tap can never be started twice
-        assertEquals(TriggerState.ONGOING, states[6],
+        assertEquals(
+                TriggerState.ONGOING,
+                states[6],
                 "the second tap starts a fresh sequence rather than completing the stale one");
         assertNotEquals(TriggerState.TRIGGERED, states[6], "and it certainly does not fire");
     }
@@ -198,8 +195,7 @@ class TriggerBehaviourTest {
      */
     @Test
     void aRepeatedPressFiresOnTheSecondPressWhileItIsHeld() {
-        TriggerState[] states = run(new RepeatedPressTrigger(), new TestContext(),
-                true, false, true, true, true);
+        TriggerState[] states = run(new RepeatedPressTrigger(), new TestContext(), true, false, true, true, true);
         assertEquals(TriggerState.ONGOING, states[0], "one press is a sequence in progress");
         assertEquals(TriggerState.ONGOING, states[1], "…and it stays ongoing while it waits");
         assertEquals(TriggerState.TRIGGERED, states[2], "the second press completes it, still held");
@@ -217,8 +213,7 @@ class TriggerBehaviourTest {
     /** ⚠️ No hold limit — vanilla has none: a first press held past a tap's 0.2 s still counts. */
     @Test
     void aRepeatedPressDoesNotCareHowLongAPressIsHeld() {
-        TriggerState[] states = run(new RepeatedPressTrigger(), new TestContext(),
-                true, true, true, true, false, true);
+        TriggerState[] states = run(new RepeatedPressTrigger(), new TestContext(), true, true, true, true, false, true);
         assertEquals(TriggerState.TRIGGERED, states[5], "a quarter of a second after the first press");
     }
 
@@ -226,9 +221,8 @@ class TriggerBehaviourTest {
     @Test
     void twoPressesTooFarApartStartOver() {
         RepeatedPressTrigger doublePress = new RepeatedPressTrigger();
-        doublePress.repeatSeconds = 0.12f;   // between the second and the third tick
-        TriggerState[] states = run(doublePress, new TestContext(),
-                true, false, false, false, false, true);
+        doublePress.repeatSeconds = 0.12f; // between the second and the third tick
+        TriggerState[] states = run(doublePress, new TestContext(), true, false, false, false, false, true);
         assertEquals(TriggerState.NONE, states[4], "the window closes with nothing in it");
         assertEquals(TriggerState.ONGOING, states[5], "and the late press starts a fresh sequence");
     }
@@ -238,8 +232,9 @@ class TriggerBehaviourTest {
     void aRepeatedPressCountsThePressesInsideOneEvaluation() {
         TriggerGroup group = new TriggerGroup();
         TestContext context = new TestContext().edges(2, 2);
-        assertEquals(TriggerState.TRIGGERED, group.evaluate(context,
-                List.of(new RepeatedPressTrigger()), InputValue.of(false), TICK));
+        assertEquals(
+                TriggerState.TRIGGERED,
+                group.evaluate(context, List.of(new RepeatedPressTrigger()), InputValue.of(false), TICK));
     }
 
     /**
@@ -295,8 +290,7 @@ class TriggerBehaviourTest {
         chord.chordAction = "es:sneak";
 
         TestContext without = new TestContext();
-        assertEquals(TriggerState.NONE,
-                run(chord, without, true)[0], "no chord, no action");
+        assertEquals(TriggerState.NONE, run(chord, without, true)[0], "no chord, no action");
 
         TestContext with = new TestContext().state("es:sneak", TriggerState.TRIGGERED);
         assertEquals(TriggerState.TRIGGERED, run(chord, with, true)[0]);
@@ -318,12 +312,14 @@ class TriggerBehaviourTest {
         group.reset();
         TriggerState state = group.evaluate(
                 new TestContext().state("es:sneak", TriggerState.TRIGGERED),
-                List.of(new DownTrigger(), blocker), InputValue.of(true), TICK);
+                List.of(new DownTrigger(), blocker),
+                InputValue.of(true),
+                TICK);
         assertEquals(TriggerState.NONE, state);
 
         group.reset();
-        TriggerState unblocked = group.evaluate(new TestContext(),
-                List.of(new DownTrigger(), blocker), InputValue.of(true), TICK);
+        TriggerState unblocked =
+                group.evaluate(new TestContext(), List.of(new DownTrigger(), blocker), InputValue.of(true), TICK);
         assertEquals(TriggerState.TRIGGERED, unblocked, "and lets it through otherwise");
     }
 
@@ -344,16 +340,26 @@ class TriggerBehaviourTest {
         HoldTrigger copy = (HoldTrigger) original.copy();
         assertEquals(0.2f, copy.holdSeconds, 0f);
         assertEquals(0.25f, copy.actuationThreshold, 0f);
-        assertEquals(TriggerState.ONGOING, run(copy, new TestContext(), true)[0],
+        assertEquals(
+                TriggerState.ONGOING,
+                run(copy, new TestContext(), true)[0],
                 "a fresh instance has not been held for anything");
     }
 
     /** Everything with an id is reachable by it, or an asset cannot be loaded back. */
     @Test
     void everyBuiltInTriggerIsRegistered() {
-        for (String id : List.of(DownTrigger.ID, PressedTrigger.ID, ReleasedTrigger.ID,
-                HoldTrigger.ID, HoldAndReleaseTrigger.ID, TapTrigger.ID, RepeatedTapTrigger.ID,
-                RepeatedPressTrigger.ID, PulseTrigger.ID, ChordTrigger.ID,
+        for (String id : List.of(
+                DownTrigger.ID,
+                PressedTrigger.ID,
+                ReleasedTrigger.ID,
+                HoldTrigger.ID,
+                HoldAndReleaseTrigger.ID,
+                TapTrigger.ID,
+                RepeatedTapTrigger.ID,
+                RepeatedPressTrigger.ID,
+                PulseTrigger.ID,
+                ChordTrigger.ID,
                 ChordBlockerTrigger.BLOCKER_ID)) {
             InputTrigger created = InputTriggers.create(id);
             assertNotNull(created, id + " is not in the registry");

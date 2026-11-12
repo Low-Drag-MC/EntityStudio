@@ -34,8 +34,7 @@ public final class RepeatTask implements AbilityTask {
      */
     @ScriptStruct
     @ScriptClass(category = "es_ability_task")
-    public record Action(@ScriptProperty int actionNumber) {
-    }
+    public record Action(@ScriptProperty int actionNumber) {}
 
     /** One of the actions — its number, from 0. */
     @ScriptDelegate
@@ -49,6 +48,7 @@ public final class RepeatTask implements AbilityTask {
     private final float timeBetweenActions;
     private final int totalActionCount;
     private int actionCounter;
+
     @Nullable
     private ESTimers.Handle timer;
 
@@ -67,8 +67,8 @@ public final class RepeatTask implements AbilityTask {
      * @return the task
      */
     @ScriptCallable
-    public static RepeatTask repeatAction(@ScriptPin(hidden = true) AbilityActivation owningAbility,
-                                          float timeBetweenActions, int totalActionCount) {
+    public static RepeatTask repeatAction(
+            @ScriptPin(hidden = true) AbilityActivation owningAbility, float timeBetweenActions, int totalActionCount) {
         return new RepeatTask(owningAbility, timeBetweenActions, totalActionCount);
     }
 
@@ -133,7 +133,10 @@ public final class RepeatTask implements AbilityTask {
     /** Unreal's: the interval and how many it has done ({@code AbilityTask_Repeat.cpp:75-78}). */
     @Override
     public String debugString() {
-        return String.format(java.util.Locale.ROOT, "RepeatAction. TimeBetweenActions: %.2f. ActionCounter: %d",
-                timeBetweenActions, actionCounter);
+        return String.format(
+                java.util.Locale.ROOT,
+                "RepeatAction. TimeBetweenActions: %.2f. ActionCounter: %d",
+                timeBetweenActions,
+                actionCounter);
     }
 }

@@ -20,8 +20,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class AbilitySystems {
 
-    private AbilitySystems() {
-    }
+    private AbilitySystems() {}
 
     /**
      * The component for a notify's host, a script's owner, a target pin — anything that is an

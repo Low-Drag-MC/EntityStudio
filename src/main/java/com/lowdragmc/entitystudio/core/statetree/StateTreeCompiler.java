@@ -10,8 +10,6 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TasksCompletion;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Field;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -25,6 +23,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Editor data in, a runnable tree out</b> — Unreal's {@code FStateTreeCompiler} ({@code StateTreeCompiler.cpp}), ported
@@ -78,6 +77,7 @@ public final class StateTreeCompiler {
     private final Map<UUID, Integer> idToTransition = new HashMap<>();
     /** Unreal's {@code IDToStructValue}: the value of each binding source that has one (not the context, not events). */
     private final Map<UUID, Object> structValues = new HashMap<>();
+
     private int globalTaskEndBit;
     private StateTreeTasksStatus.Mask globalTasksMask;
     private int evaluatorsBegin;
@@ -123,8 +123,10 @@ public final class StateTreeCompiler {
             log.error("Parameters", "Could not copy the parameters: " + e.getMessage());
             return null;
         }
-        bindingsCompiler.addSourceStruct(new StateTreeBindableStructDesc("Parameters",
-                new StateTreePropertyAccess.BagLayout(rootParameters), StateTreeDataHandle.of(Source.GLOBAL_PARAMETER, 0),
+        bindingsCompiler.addSourceStruct(new StateTreeBindableStructDesc(
+                "Parameters",
+                new StateTreePropertyAccess.BagLayout(rootParameters),
+                StateTreeDataHandle.of(Source.GLOBAL_PARAMETER, 0),
                 data.rootParametersId));
         structValues.put(data.rootParametersId, rootParameters);
 
@@ -132,11 +134,18 @@ public final class StateTreeCompiler {
         List<StateTreeSchema.ContextDataDesc> context = schema.contextData();
         for (int i = 0; i < context.size(); i++) {
             StateTreeSchema.ContextDataDesc desc = context.get(i);
-            bindingsCompiler.addSourceStruct(new StateTreeBindableStructDesc(desc.name(),
-                    new StateTreePropertyAccess.ClassLayout(desc.type()), StateTreeDataHandle.of(Source.CONTEXT, i), desc.id()));
+            bindingsCompiler.addSourceStruct(new StateTreeBindableStructDesc(
+                    desc.name(),
+                    new StateTreePropertyAccess.ClassLayout(desc.type()),
+                    StateTreeDataHandle.of(Source.CONTEXT, i),
+                    desc.id()));
         }
-        if (!createStates() || !createEvaluators() || !createGlobalTasks() || !createStateTasksAndParameters()
-                || !createStateTransitions() || !createStateConsiderations()) {
+        if (!createStates()
+                || !createEvaluators()
+                || !createGlobalTasks()
+                || !createStateTasksAndParameters()
+                || !createStateTransitions()
+                || !createStateConsiderations()) {
             return null;
         }
 
@@ -146,10 +155,22 @@ public final class StateTreeCompiler {
             roots[i] = frameRoots.get(i);
             masks[i] = frameMasks.get(i);
         }
-        StateTree tree = new StateTree(schema, states.toArray(new StateTreeCompactState[0]),
-                transitions.toArray(new StateTreeCompactTransition[0]), nodes.toArray(new StateTreeNodeBase[0]),
-                instanceTemplates.toArray(), runtimeTemplates.toArray(), roots, masks, evaluatorsBegin, evaluatorsNum,
-                globalTasksBegin, globalTasksNum, globalTasksMask, rootParameters, bindings);
+        StateTree tree = new StateTree(
+                schema,
+                states.toArray(new StateTreeCompactState[0]),
+                transitions.toArray(new StateTreeCompactTransition[0]),
+                nodes.toArray(new StateTreeNodeBase[0]),
+                instanceTemplates.toArray(),
+                runtimeTemplates.toArray(),
+                roots,
+                masks,
+                evaluatorsBegin,
+                evaluatorsNum,
+                globalTasksBegin,
+                globalTasksNum,
+                globalTasksMask,
+                rootParameters,
+                bindings);
         tree.idToState.putAll(idToState);
         tree.idToNode.putAll(idToNode);
         tree.idToTransition.putAll(idToTransition);
@@ -219,7 +240,8 @@ public final class StateTreeCompiler {
                 if (state.type == StateType.SUBTREE && !createStateRecursive(state, StateTreeStateHandle.INVALID)) {
                     return false;
                 }
-                // Unreal's TArray::Pop takes the last pushed, and Append pushes the children in order; an ArrayDeque takes
+                // Unreal's TArray::Pop takes the last pushed, and Append pushes the children in order; an ArrayDeque
+                // takes
                 // no null, where Unreal's loop skips one
                 for (StateTreeEditorState child : state.children) {
                     if (child != null) {
@@ -237,8 +259,10 @@ public final class StateTreeCompiler {
         log.scopeState(state);
         String where = state.name;
         if ((state.type == StateType.LINKED_ASSET || state.type == StateType.LINKED) && !state.children.isEmpty()) {
-            log.warning(where, "Linked State cannot have child states, because the state selection will enter to the "
-                    + "linked state on activation.");
+            log.warning(
+                    where,
+                    "Linked State cannot have child states, because the state selection will enter to the "
+                            + "linked state on activation.");
         }
         int handle = states.size();
         StateTreeCompactState compact = new StateTreeCompactState();
@@ -311,8 +335,8 @@ public final class StateTreeCompiler {
                 continue;
             }
             int index = nodes.size();
-            StateTreeBindableStructDesc desc = createNode(null, editorNode, Source.EVALUATOR, StateTreeStateHandle.INVALID,
-                    "Global");
+            StateTreeBindableStructDesc desc =
+                    createNode(null, editorNode, Source.EVALUATOR, StateTreeStateHandle.INVALID, "Global");
             if (desc == null) {
                 ok = false;
                 continue;
@@ -354,8 +378,10 @@ public final class StateTreeCompiler {
         }
         MaskResult mask = makeCompletionTasksMask(0, created);
         globalTaskEndBit = mask.fullEndBit();
-        TasksCompletion control = schema.allowTasksCompletion() ? editorData.globalTasksCompletion : TasksCompletion.ANY;
-        globalTasksMask = new StateTreeTasksStatus.Mask(mask.mask(), mask.bufferIndex(), mask.firstBitOffset(), control);
+        TasksCompletion control =
+                schema.allowTasksCompletion() ? editorData.globalTasksCompletion : TasksCompletion.ANY;
+        globalTasksMask =
+                new StateTreeTasksStatus.Mask(mask.mask(), mask.bufferIndex(), mask.firstBitOffset(), control);
         if (mask.firstBitOffset() != 0) {
             log.error("", "Internal Error. Global task bit offset starts at 0.");
             return false;
@@ -390,10 +416,13 @@ public final class StateTreeCompiler {
                 continue;
             }
             // a subtree's are the subtree's parameters, found where its frame says (StateTreeCompiler.cpp:1177-1184)
-            Source parametersSource = state.type == StateType.SUBTREE ? Source.SUBTREE_PARAMETER : Source.STATE_PARAMETER;
-            StateTreeBindableStructDesc paramsDesc = new StateTreeBindableStructDesc(statePaths.get(handle) + "/Parameters",
-                    new StateTreePropertyAccess.BagLayout(compact.parameters), StateTreeDataHandle.of(parametersSource,
-                    0, handle), state.parametersId);
+            Source parametersSource =
+                    state.type == StateType.SUBTREE ? Source.SUBTREE_PARAMETER : Source.STATE_PARAMETER;
+            StateTreeBindableStructDesc paramsDesc = new StateTreeBindableStructDesc(
+                    statePaths.get(handle) + "/Parameters",
+                    new StateTreePropertyAccess.BagLayout(compact.parameters),
+                    StateTreeDataHandle.of(parametersSource, 0, handle),
+                    state.parametersId);
             bindingsCompiler.addSourceStruct(paramsDesc);
             structValues.put(state.parametersId, compact.parameters);
 
@@ -404,7 +433,8 @@ public final class StateTreeCompiler {
                 StateTreeBindableStructDesc eventDesc = new StateTreeBindableStructDesc(
                         statePaths.get(handle) + "/EnterConditions/Enter Event",
                         new StateTreePropertyAccess.EventLayout(state.requiredEventToEnter.payloadStruct),
-                        StateTreeDataHandle.of(Source.STATE_EVENT, 0, handle), state.eventId());
+                        StateTreeDataHandle.of(Source.STATE_EVENT, 0, handle),
+                        state.eventId());
                 bindingsCompiler.addSourceStruct(eventDesc);
                 if (!compact.requiredEventToEnter.isValid()) {
                     log.error(eventDesc.name(), "Event is marked as required, but isn't set up.");
@@ -413,20 +443,22 @@ public final class StateTreeCompiler {
                 }
             }
             if (compact.depth >= StateTreeActiveStates.MAX_STATES) {
-                log.error(paramsDesc.name(), "Exceeds the maximum depth of execution (" + StateTreeActiveStates.MAX_STATES
-                        + ")");
+                log.error(
+                        paramsDesc.name(),
+                        "Exceeds the maximum depth of execution (" + StateTreeActiveStates.MAX_STATES + ")");
                 ok = false;
                 continue;
             }
             if (state.type != StateType.SUBTREE) {
-                // StateTreeCompiler.cpp:1243-1266: the functions bound into the parameters come before the state's tasks
+                // StateTreeCompiler.cpp:1243-1266: the functions bound into the parameters come before the state's
+                // tasks
                 int functionsBegin = nodes.size();
                 if (!createPropertyFunctionsForStruct(state.parametersId)) {
                     ok = false;
                     continue;
                 }
-                int[] batch = createBindingsForStruct(paramsDesc, compact.parameters, false, null, functionsBegin,
-                        nodes.size());
+                int[] batch = createBindingsForStruct(
+                        paramsDesc, compact.parameters, false, null, functionsBegin, nodes.size());
                 if (batch == null) {
                     ok = false;
                     continue;
@@ -480,8 +512,8 @@ public final class StateTreeCompiler {
             int startBit = StateTreeStateHandle.isValid(compact.parent) ? nextBit[compact.parent] : globalTaskEndBit;
             MaskResult mask = makeCompletionTasksMask(startBit, created);
             TasksCompletion control = schema.allowTasksCompletion() ? state.tasksCompletion : TasksCompletion.ANY;
-            compact.completionMask = new StateTreeTasksStatus.Mask(mask.mask(), mask.bufferIndex(), mask.firstBitOffset(),
-                    control);
+            compact.completionMask =
+                    new StateTreeTasksStatus.Mask(mask.mask(), mask.bufferIndex(), mask.firstBitOffset(), control);
             nextBit[handle] = mask.fullEndBit();
             Integer frame = stateToFrame.get(handle);
             if (frame == null) {
@@ -546,8 +578,10 @@ public final class StateTreeCompiler {
                     }
                 }
                 if (linkedParent != null) {
-                    log.error(where, "State is linked to it's parent subtree '" + linkedParent.name
-                            + "', which will create infinite loop.");
+                    log.error(
+                            where,
+                            "State is linked to it's parent subtree '" + linkedParent.name
+                                    + "', which will create infinite loop.");
                     ok = false;
                     continue;
                 }
@@ -558,8 +592,10 @@ public final class StateTreeCompiler {
                     continue;
                 }
                 if (sourceStates.get(target).type != StateType.SUBTREE) {
-                    log.error(where, "State '" + state.name + "' is linked to subtree '" + sourceStates.get(target).name
-                            + "', which is not a subtree.");
+                    log.error(
+                            where,
+                            "State '" + state.name + "' is linked to subtree '" + sourceStates.get(target).name
+                                    + "', which is not a subtree.");
                     ok = false;
                     continue;
                 }
@@ -571,7 +607,8 @@ public final class StateTreeCompiler {
                     ok = false;
                     continue;
                 }
-                // an asset not found — none, or one being compiled further up a loop of assets — is Unreal's null pointer
+                // an asset not found — none, or one being compiled further up a loop of assets — is Unreal's null
+                // pointer
                 StateTree asset = state.linkedAsset == null ? null : editorData.assets.get(state.linkedAsset);
                 if (asset != null) {
                     if (asset.schema() == null) {
@@ -580,9 +617,12 @@ public final class StateTreeCompiler {
                         continue;
                     }
                     if (asset.schema().getClass() != schema.getClass()) {
-                        log.error(where, "Linked State Tree asset '" + asset + "' must have same schema class as this asset. "
-                                + "Linked asset has '" + asset.schema().getClass().getSimpleName() + "', expected '"
-                                + schema.getClass().getSimpleName() + "'.");
+                        log.error(
+                                where,
+                                "Linked State Tree asset '" + asset + "' must have same schema class as this asset. "
+                                        + "Linked asset has '"
+                                        + asset.schema().getClass().getSimpleName() + "', expected '"
+                                        + schema.getClass().getSimpleName() + "'.");
                         ok = false;
                         continue;
                     }
@@ -602,27 +642,34 @@ public final class StateTreeCompiler {
                 compactTransition.priority = transition.priority;
                 if (transition.trigger == TransitionTrigger.ON_DELEGATE) {
                     // ⏳ delegates (doc 52 §2.2 point 7): nothing can be bound to one yet
-                    log.error(where, "On Delegate Transition to '" + transition.state.name
-                            + "' requires to be bound to some delegate dispatcher.");
+                    log.error(
+                            where,
+                            "On Delegate Transition to '" + transition.state.name
+                                    + "' requires to be bound to some delegate dispatcher.");
                     transitionsOk = false;
                     continue;
                 }
                 compactTransition.reactivateRule = transition.reactivateTargetState;
                 compactTransition.enabled = transition.transitionEnabled;
                 if (transition.delayTransition) {
-                    compactTransition.delay = StateTreeRandomTimeDuration.of(transition.delayDuration,
-                            transition.delayRandomVariance);
+                    compactTransition.delay =
+                            StateTreeRandomTimeDuration.of(transition.delayDuration, transition.delayRandomVariance);
                 }
-                if (compact.selectionBehavior == SelectionBehavior.TRY_FOLLOW_TRANSITIONS && transition.delayTransition) {
-                    log.warning(where, "Transition to '" + transition.state.name
-                            + "' with delay will be ignored during state selection.");
+                if (compact.selectionBehavior == SelectionBehavior.TRY_FOLLOW_TRANSITIONS
+                        && transition.delayTransition) {
+                    log.warning(
+                            where,
+                            "Transition to '" + transition.state.name
+                                    + "' with delay will be ignored during state selection.");
                 }
                 if (TransitionTrigger.hasAny(transition.trigger, TransitionTrigger.ON_STATE_COMPLETED)) {
                     compactTransition.priority = TransitionPriority.NONE;
                     compactTransition.delay = StateTreeRandomTimeDuration.EMPTY;
                     if (transition.state.linkType == TransitionType.NONE) {
-                        log.error(where, "State completion transition to '" + transition.state.name
-                                + "' must have transition to valid state, 'None' not accepted.");
+                        log.error(
+                                where,
+                                "State completion transition to '" + transition.state.name
+                                        + "' must have transition to valid state, 'None' not accepted.");
                         transitionsOk = false;
                         continue;
                     }
@@ -638,20 +685,24 @@ public final class StateTreeCompiler {
                 if (StateTreeStateHandle.isValid(compactTransition.state)
                         && !StateTreeStateHandle.isCompletion(compactTransition.state)
                         && states.get(compactTransition.state).type == StateType.SUBTREE) {
-                    log.warning(where, "Transitioning directly to a Subtree State '" + states.get(compactTransition.state).name
-                            + "' is not recommended, as it may have unexpected results. Subtree States should be used with "
-                            + "Linked States instead.");
+                    log.warning(
+                            where,
+                            "Transitioning directly to a Subtree State '" + states.get(compactTransition.state).name
+                                    + "' is not recommended, as it may have unexpected results. Subtree States should be used with "
+                                    + "Linked States instead.");
                 }
                 String transitionPath = statePaths.get(handle) + "/Transition[" + t + "]";
                 if (transition.trigger == TransitionTrigger.ON_EVENT) {
                     compactTransition.requiredEvent = transition.requiredEvent.toCompact();
                     compactTransition.consumeEventOnSelect = transition.requiredEvent.consumeEventOnSelect;
-                    StateTreeBindableStructDesc eventDesc = new StateTreeBindableStructDesc(transitionPath
-                            + "/Transition Event", new StateTreePropertyAccess.EventLayout(
-                            transition.requiredEvent.payloadStruct), StateTreeDataHandle.of(Source.TRANSITION_EVENT,
-                            transitionIndex), transition.eventId());
+                    StateTreeBindableStructDesc eventDesc = new StateTreeBindableStructDesc(
+                            transitionPath + "/Transition Event",
+                            new StateTreePropertyAccess.EventLayout(transition.requiredEvent.payloadStruct),
+                            StateTreeDataHandle.of(Source.TRANSITION_EVENT, transitionIndex),
+                            transition.eventId());
                     if (!transition.requiredEvent.isValid()) {
-                        log.error(eventDesc.name(), "On Event Transition requires at least tag or payload to be set up.");
+                        log.error(
+                                eventDesc.name(), "On Event Transition requires at least tag or payload to be set up.");
                         transitionsOk = false;
                         continue;
                     }
@@ -660,8 +711,10 @@ public final class StateTreeCompiler {
                         StateTreeCompactState target = states.get(compactTransition.state);
                         if (target.requiredEventToEnter.isValid()
                                 && !target.requiredEventToEnter.isSubsetOf(compactTransition.requiredEvent)) {
-                            log.error(eventDesc.name(), "On Event transition to '" + target.name
-                                    + "' will never succeed as transition and state required events are incompatible.");
+                            log.error(
+                                    eventDesc.name(),
+                                    "On Event transition to '" + target.name
+                                            + "' will never succeed as transition and state required events are incompatible.");
                             transitionsOk = false;
                             continue;
                         }
@@ -669,17 +722,18 @@ public final class StateTreeCompiler {
                     bindingsCompiler.addSourceStruct(eventDesc);
                 }
                 if (compactTransition.enabled) {
-                    compact.hasTickTriggerTransitions |= TransitionTrigger.hasAny(transition.trigger, TransitionTrigger.ON_TICK);
-                    compact.hasEventTriggerTransitions |= TransitionTrigger.hasAny(transition.trigger,
-                            TransitionTrigger.ON_EVENT);
-                    compact.hasDelegateTriggerTransitions |= TransitionTrigger.hasAny(transition.trigger,
-                            TransitionTrigger.ON_DELEGATE);
-                    compact.hasCompletedTriggerTransitions |= TransitionTrigger.hasAny(transition.trigger,
-                            TransitionTrigger.ON_STATE_COMPLETED);
-                    compact.hasSucceededTriggerTransitions |= TransitionTrigger.hasAny(transition.trigger,
-                            TransitionTrigger.ON_STATE_SUCCEEDED);
-                    compact.hasFailedTriggerTransitions |= TransitionTrigger.hasAny(transition.trigger,
-                            TransitionTrigger.ON_STATE_FAILED);
+                    compact.hasTickTriggerTransitions |=
+                            TransitionTrigger.hasAny(transition.trigger, TransitionTrigger.ON_TICK);
+                    compact.hasEventTriggerTransitions |=
+                            TransitionTrigger.hasAny(transition.trigger, TransitionTrigger.ON_EVENT);
+                    compact.hasDelegateTriggerTransitions |=
+                            TransitionTrigger.hasAny(transition.trigger, TransitionTrigger.ON_DELEGATE);
+                    compact.hasCompletedTriggerTransitions |=
+                            TransitionTrigger.hasAny(transition.trigger, TransitionTrigger.ON_STATE_COMPLETED);
+                    compact.hasSucceededTriggerTransitions |=
+                            TransitionTrigger.hasAny(transition.trigger, TransitionTrigger.ON_STATE_SUCCEEDED);
+                    compact.hasFailedTriggerTransitions |=
+                            TransitionTrigger.hasAny(transition.trigger, TransitionTrigger.ON_STATE_FAILED);
                 }
                 compactTransition.conditionsBegin = nodes.size();
                 if (!createConditions(state, transitionPath, transition.conditions)) {
@@ -717,7 +771,8 @@ public final class StateTreeCompiler {
             ExpressionOperand operand = first ? ExpressionOperand.COPY : editorNode.expressionOperand;
             int current = first ? 0 : clampIndent(editorNode.expressionIndent);
             int next = i + 1 < conditions.size() && conditions.get(i + 1) != null
-                    ? clampIndent(conditions.get(i + 1).expressionIndent) : 0;
+                    ? clampIndent(conditions.get(i + 1).expressionIndent)
+                    : 0;
             if (!createCondition(state, path, editorNode, operand, next - current)) {
                 ok = false;
             }
@@ -730,22 +785,30 @@ public final class StateTreeCompiler {
     }
 
     /** {@code StateTreeCompiler.cpp:2450-2486}. */
-    private boolean createCondition(StateTreeEditorState state, String path, StateTreeEditorNode<?> editorNode,
-                                    ExpressionOperand operand, int deltaIndent) {
+    private boolean createCondition(
+            StateTreeEditorState state,
+            String path,
+            StateTreeEditorNode<?> editorNode,
+            ExpressionOperand operand,
+            int deltaIndent) {
         if (!(editorNode.getNode() instanceof StateTreeConditionBase)) {
             log.error(editorNode.getName(), "The node is not a condition.");
             return false;
         }
         int index = nodes.size();
-        StateTreeBindableStructDesc desc = createNode(state, editorNode, Source.CONDITION, idToState.get(state.id), path);
+        StateTreeBindableStructDesc desc =
+                createNode(state, editorNode, Source.CONDITION, idToState.get(state.id), path);
         if (desc == null) {
             return false;
         }
         StateTreeConditionBase condition = (StateTreeConditionBase) nodes.get(index);
         if (condition.evaluationMode == ConditionEvaluationMode.FORCED_FALSE
                 || condition.evaluationMode == ConditionEvaluationMode.FORCED_TRUE) {
-            log.info(desc.name(), "The condition result will always be "
-                    + (condition.evaluationMode == ConditionEvaluationMode.FORCED_TRUE ? "True" : "False") + ".");
+            log.info(
+                    desc.name(),
+                    "The condition result will always be "
+                            + (condition.evaluationMode == ConditionEvaluationMode.FORCED_TRUE ? "True" : "False")
+                            + ".");
         }
         condition.operand = operand;
         condition.deltaIndent = deltaIndent;
@@ -764,11 +827,13 @@ public final class StateTreeCompiler {
             StateTreeEditorState state = sourceStates.get(handle);
             log.scopeState(state);
             compact.considerationsBegin = nodes.size();
-            if (!state.considerations.isEmpty() && (state.parent == null
-                    || !usesUtility(state.parent.selectionBehavior))) {
-                log.warning(state.name, "State's Utility Considerations data are compiled but they don't have effect.The "
-                        + "Utility Considerations are used only when parent State's Selection Behavior is:\"Try Select "
-                        + "Children with Highest Utility\" or \"Try Select Children At Random Weighted By Utility\".");
+            if (!state.considerations.isEmpty()
+                    && (state.parent == null || !usesUtility(state.parent.selectionBehavior))) {
+                log.warning(
+                        state.name,
+                        "State's Utility Considerations data are compiled but they don't have effect.The "
+                                + "Utility Considerations are used only when parent State's Selection Behavior is:\"Try Select "
+                                + "Children with Highest Utility\" or \"Try Select Children At Random Weighted By Utility\".");
             }
             boolean considerationsOk = true;
             for (int i = 0; i < state.considerations.size(); i++) {
@@ -785,10 +850,16 @@ public final class StateTreeCompiler {
                 ExpressionOperand operand = first ? ExpressionOperand.COPY : editorNode.expressionOperand;
                 int current = first ? 0 : clampIndent(editorNode.expressionIndent);
                 int next = i + 1 < state.considerations.size() && state.considerations.get(i + 1) != null
-                        ? clampIndent(state.considerations.get(i + 1).expressionIndent) : 0;
+                        ? clampIndent(state.considerations.get(i + 1).expressionIndent)
+                        : 0;
                 int index = nodes.size();
-                if (createNode(state, editorNode, Source.CONSIDERATION, handle,
-                        statePaths.get(handle) + "/Considerations") == null) {
+                if (createNode(
+                                state,
+                                editorNode,
+                                Source.CONSIDERATION,
+                                handle,
+                                statePaths.get(handle) + "/Considerations")
+                        == null) {
                     considerationsOk = false;
                     break;
                 }
@@ -820,8 +891,8 @@ public final class StateTreeCompiler {
     // =====================================================================================================================
 
     /** {@code StateTreeCompiler.cpp:2622-2674}. */
-    private boolean createTask(@Nullable StateTreeEditorState state, StateTreeEditorNode<?> editorNode, Source source,
-                               int stateHandle) {
+    private boolean createTask(
+            @Nullable StateTreeEditorState state, StateTreeEditorNode<?> editorNode, Source source, int stateHandle) {
         int index = nodes.size();
         String path = state == null ? "Global" : statePaths.get(stateHandle);
         StateTreeBindableStructDesc desc = createNode(state, editorNode, source, stateHandle, path);
@@ -839,8 +910,12 @@ public final class StateTreeCompiler {
      * state links resolved, the node's own {@code compile} run, and its instance data registered as a binding source.
      */
     @Nullable
-    private StateTreeBindableStructDesc createNode(@Nullable StateTreeEditorState state, StateTreeEditorNode<?> editorNode,
-                                                   Source source, int stateHandle, String path) {
+    private StateTreeBindableStructDesc createNode(
+            @Nullable StateTreeEditorState state,
+            StateTreeEditorNode<?> editorNode,
+            Source source,
+            int stateHandle,
+            String path) {
         StateTreeNodeBase template = editorNode.getNode();
         String name = path + "/" + editorNode.getName();
         Class<?> instanceType = template.getInstanceDataType();
@@ -860,7 +935,9 @@ public final class StateTreeCompiler {
             if (layout == null) {
                 // the node says why first: one made of an asset knows whether it is unset, missing or unreadable
                 if (!saysWhyItCannotCompile(name, template)) {
-                    log.error(name, "The instance data's layout cannot be told: what the node is made from cannot be read.");
+                    log.error(
+                            name,
+                            "The instance data's layout cannot be told: what the node is made from cannot be read.");
                 }
                 return null;
             }
@@ -904,8 +981,8 @@ public final class StateTreeCompiler {
         StateTreePropertyAccess.Layout layout = instanceCopy instanceof StateTreePropertyBag bag
                 ? new StateTreePropertyAccess.BagLayout(bag)
                 : new StateTreePropertyAccess.ClassLayout(instanceType != null ? instanceType : Object.class);
-        StateTreeBindableStructDesc desc = new StateTreeBindableStructDesc(name, layout,
-                StateTreeDataHandle.of(source, index, stateHandle), editorNode.id);
+        StateTreeBindableStructDesc desc = new StateTreeBindableStructDesc(
+                name, layout, StateTreeDataHandle.of(source, index, stateHandle), editorNode.id);
         if (!compileAndValidateNode(state, desc, node, instanceCopy)) {
             return null;
         }
@@ -953,8 +1030,11 @@ public final class StateTreeCompiler {
     }
 
     /** {@code StateTreeCompiler.cpp:2553-2620}. */
-    private boolean compileAndValidateNode(@Nullable StateTreeEditorState state, StateTreeBindableStructDesc desc,
-                                           StateTreeNodeBase node, @Nullable Object instance) {
+    private boolean compileAndValidateNode(
+            @Nullable StateTreeEditorState state,
+            StateTreeBindableStructDesc desc,
+            StateTreeNodeBase node,
+            @Nullable Object instance) {
         if (instance != null && !resolveStateLinks(state, instance, new IdentityHashMap<>())) {
             return false;
         }
@@ -976,7 +1056,8 @@ public final class StateTreeCompiler {
             @Override
             public boolean hasBindingForProperty(String propertyName) {
                 for (StateTreeEditorPropertyBinding binding : editorData.bindings) {
-                    if (desc.id().equals(binding.targetPath().structId()) && !binding.targetPath().isEmpty()
+                    if (desc.id().equals(binding.targetPath().structId())
+                            && !binding.targetPath().isEmpty()
                             && binding.targetPath().segments().get(0).name().equals(propertyName)) {
                         return true;
                     }
@@ -1055,17 +1136,18 @@ public final class StateTreeCompiler {
     }
 
     private static boolean isStructValue(@Nullable Object value) {
-        return value instanceof StateTreeStateLink || value instanceof Collection<?>
+        return value instanceof StateTreeStateLink
+                || value instanceof Collection<?>
                 || (value != null && value.getClass().isArray())
                 || (value != null && StateTreeStructs.isStruct(value.getClass()));
     }
 
-    private record ResolvedLink(int handle, SelectionFallback fallback) {
-    }
+    private record ResolvedLink(int handle, SelectionFallback fallback) {}
 
     /** {@code StateTreeCompiler.cpp:2326-2448}; null on an error (logged). */
     @Nullable
-    private ResolvedLink resolveTransitionStateAndFallback(@Nullable StateTreeEditorState source, StateTreeStateLink link) {
+    private ResolvedLink resolveTransitionStateAndFallback(
+            @Nullable StateTreeEditorState source, StateTreeStateLink link) {
         String where = source != null ? source.name : "";
         int handle = StateTreeStateHandle.INVALID;
         switch (link.linkType) {
@@ -1074,12 +1156,16 @@ public final class StateTreeCompiler {
                 StateTreeEditorState targetState = target == null ? null : sourceStates.get(target);
                 if (targetState != null) {
                     if (source != null && targetState.rootState() != source.rootState()) {
-                        log.warning(where, "Target state '" + link.name
-                                + "' is in different subtree. Verify that this is intentional.");
+                        log.warning(
+                                where,
+                                "Target state '" + link.name
+                                        + "' is in different subtree. Verify that this is intentional.");
                     }
                     if (targetState.selectionBehavior == SelectionBehavior.NONE) {
-                        log.error(where, "The target State '" + link.name
-                                + "' is not selectable, it's selection behavior is set to None.");
+                        log.error(
+                                where,
+                                "The target State '" + link.name
+                                        + "' is not selectable, it's selection behavior is set to None.");
                         return null;
                     }
                 }
@@ -1097,8 +1183,9 @@ public final class StateTreeCompiler {
                 }
                 Integer target = idToState.get(parent.id);
                 if (target == null) {
-                    log.error(where, "Failed to resolve transition parent state, no handle found for '" + parent.name
-                            + "'.");
+                    log.error(
+                            where,
+                            "Failed to resolve transition parent state, no handle found for '" + parent.name + "'.");
                     return null;
                 }
                 handle = target;
@@ -1111,21 +1198,25 @@ public final class StateTreeCompiler {
                 }
                 Integer target = idToState.get(next.id);
                 if (target == null) {
-                    log.error(where, "Failed to resolve transition next state, no handle found for '" + next.name + "'.");
+                    log.error(
+                            where, "Failed to resolve transition next state, no handle found for '" + next.name + "'.");
                     return null;
                 }
                 handle = target;
             }
             case NEXT_PARENT, NEXT_SELECTABLE_PARENT -> {
-                StateTreeEditorState next = source != null && source.parent != null
-                        ? source.parent.nextSelectableSiblingState() : null;
+                StateTreeEditorState next =
+                        source != null && source.parent != null ? source.parent.nextSelectableSiblingState() : null;
                 if (next == null) {
-                    log.error(where, "Failed to resolve transition, there's no selectable next state for the parent state.");
+                    log.error(
+                            where,
+                            "Failed to resolve transition, there's no selectable next state for the parent state.");
                     return null;
                 }
                 Integer target = idToState.get(next.id);
                 if (target == null) {
-                    log.error(where, "Failed to resolve transition next state, no handle found for '" + next.name + "'.");
+                    log.error(
+                            where, "Failed to resolve transition next state, no handle found for '" + next.name + "'.");
                     return null;
                 }
                 handle = target;
@@ -1135,8 +1226,9 @@ public final class StateTreeCompiler {
             case NONE -> handle = StateTreeStateHandle.INVALID;
         }
         SelectionFallback fallback = link.linkType == TransitionType.NEXT_SELECTABLE_STATE
-                || link.linkType == TransitionType.NEXT_SELECTABLE_PARENT
-                ? SelectionFallback.NEXT_SELECTABLE_SIBLING : SelectionFallback.NONE;
+                        || link.linkType == TransitionType.NEXT_SELECTABLE_PARENT
+                ? SelectionFallback.NEXT_SELECTABLE_SIBLING
+                : SelectionFallback.NONE;
         return new ResolvedLink(handle, fallback);
     }
 
@@ -1194,7 +1286,8 @@ public final class StateTreeCompiler {
     private boolean createPropertyFunctionsForStruct(UUID structId) {
         for (StateTreeEditorPropertyBinding binding : editorData.bindings) {
             StateTreeEditorNode<?> function = binding.function();
-            if (function != null && structId.equals(binding.targetPath().structId())
+            if (function != null
+                    && structId.equals(binding.targetPath().structId())
                     && !createPropertyFunction(function)) {
                 return false;
             }
@@ -1221,8 +1314,8 @@ public final class StateTreeCompiler {
                 return false;
             }
             int index = nodes.size();
-            StateTreeBindableStructDesc desc = createNode(null, editorNode, Source.PROPERTY_FUNCTION,
-                    StateTreeStateHandle.INVALID, PROPERTY_FUNCTIONS);
+            StateTreeBindableStructDesc desc = createNode(
+                    null, editorNode, Source.PROPERTY_FUNCTION, StateTreeStateHandle.INVALID, PROPERTY_FUNCTIONS);
             if (desc == null) {
                 return false;
             }
@@ -1249,17 +1342,21 @@ public final class StateTreeCompiler {
      * output batch, which runs none. Null on an error; else {input batch, output batch}, {@code -1} for none.
      */
     @Nullable
-    private int[] createBindingsForStruct(StateTreeBindableStructDesc target, @Nullable Object targetValue,
-                                          boolean withOutput, @Nullable StateTreeNodeBase node, int functionsBegin,
-                                          int functionsEnd) {
+    private int[] createBindingsForStruct(
+            StateTreeBindableStructDesc target,
+            @Nullable Object targetValue,
+            boolean withOutput,
+            @Nullable StateTreeNodeBase node,
+            int functionsBegin,
+            int functionsEnd) {
         List<StateTreeEditorPropertyBinding> copy = new ArrayList<>();
         List<StateTreeEditorPropertyBinding> output = new ArrayList<>();
         if (!getAndValidateBindings(target, targetValue, copy, output, node)) {
             return null;
         }
         boolean functions = functionsBegin != functionsEnd;
-        int input = bindingsCompiler.compileBatch(target, copy, false, functions ? functionsBegin : -1,
-                functions ? functionsEnd : -1);
+        int input = bindingsCompiler.compileBatch(
+                target, copy, false, functions ? functionsBegin : -1, functions ? functionsEnd : -1);
         if (input == -2) {
             return null;
         }
@@ -1270,13 +1367,16 @@ public final class StateTreeCompiler {
                 return null;
             }
         }
-        return new int[]{input, out};
+        return new int[] {input, out};
     }
 
     /** The path on to the value inside, when it ends at a {@link StateTreeAnyEnum}; else the path. */
     private static PropertyBindingPath toAnyEnumValue(StateTreePropertyAccess.Layout layout, PropertyBindingPath path) {
-        StateTreePropertyAccess.ResolvedPath resolved = StateTreePropertyAccess.resolve(layout, path, new StringBuilder());
-        if (resolved == null || resolved.isWhole() || resolved.leafType() == null
+        StateTreePropertyAccess.ResolvedPath resolved =
+                StateTreePropertyAccess.resolve(layout, path, new StringBuilder());
+        if (resolved == null
+                || resolved.isWhole()
+                || resolved.leafType() == null
                 || resolved.leafType().type() != StateTreeAnyEnum.class) {
             return path;
         }
@@ -1286,10 +1386,12 @@ public final class StateTreeCompiler {
     }
 
     /** {@code StateTreeCompiler.cpp:2833-3188}. */
-    private boolean getAndValidateBindings(StateTreeBindableStructDesc target, @Nullable Object targetValue,
-                                           List<StateTreeEditorPropertyBinding> copyBindings,
-                                           List<StateTreeEditorPropertyBinding> outputBindings,
-                                           @Nullable StateTreeNodeBase node) {
+    private boolean getAndValidateBindings(
+            StateTreeBindableStructDesc target,
+            @Nullable Object targetValue,
+            List<StateTreeEditorPropertyBinding> copyBindings,
+            List<StateTreeEditorPropertyBinding> outputBindings,
+            @Nullable StateTreeNodeBase node) {
         boolean ok = true;
         Set<UUID> accessible = null;
         for (StateTreeEditorPropertyBinding binding : editorData.bindings) {
@@ -1299,8 +1401,10 @@ public final class StateTreeCompiler {
             UUID sourceId = binding.sourcePath().structId();
             StateTreeBindableStructDesc source = bindingsCompiler.sourceById(sourceId);
             if (source == null) {
-                log.error(target.name(), "Failed to find binding source property '" + binding.sourcePath()
-                        + "' for target " + StateTreePropertyBindingCompiler.describe(target, binding.targetPath()) + ".");
+                log.error(
+                        target.name(),
+                        "Failed to find binding source property '" + binding.sourcePath() + "' for target "
+                                + StateTreePropertyBindingCompiler.describe(target, binding.targetPath()) + ".");
                 ok = false;
                 continue;
             }
@@ -1309,51 +1413,65 @@ public final class StateTreeCompiler {
             }
             if (!accessible.contains(sourceId)) {
                 StateTreeEditorStructs.Struct sourceVisit = StateTreeEditorStructs.find(editorData, sourceId);
-                if (sourceVisit != null && sourceVisit.kind() == Source.TASK && !acceptsTaskInstanceData(target.source())) {
-                    log.error(target.name(), "Property at " + StateTreePropertyBindingCompiler.describe(source,
-                            binding.sourcePath()) + " cannot be bound to " + StateTreePropertyBindingCompiler.describe(target,
-                            binding.targetPath()) + ", because the binding source " + source.name()
-                            + " is a task instance data that is possibly not instantiated before " + target.name()
-                            + " in the tree.");
+                if (sourceVisit != null
+                        && sourceVisit.kind() == Source.TASK
+                        && !acceptsTaskInstanceData(target.source())) {
+                    log.error(
+                            target.name(),
+                            "Property at " + StateTreePropertyBindingCompiler.describe(source, binding.sourcePath())
+                                    + " cannot be bound to "
+                                    + StateTreePropertyBindingCompiler.describe(target, binding.targetPath())
+                                    + ", because the binding source " + source.name()
+                                    + " is a task instance data that is possibly not instantiated before "
+                                    + target.name()
+                                    + " in the tree.");
                 } else {
-                    log.error(target.name(), "Property at " + StateTreePropertyBindingCompiler.describe(source,
-                            binding.sourcePath()) + " cannot be bound to " + StateTreePropertyBindingCompiler.describe(target,
-                            binding.targetPath()) + ", because the binding source " + source.name()
-                            + " is not updated before " + target.name() + " in the tree.");
+                    log.error(
+                            target.name(),
+                            "Property at " + StateTreePropertyBindingCompiler.describe(source, binding.sourcePath())
+                                    + " cannot be bound to "
+                                    + StateTreePropertyBindingCompiler.describe(target, binding.targetPath())
+                                    + ", because the binding source " + source.name()
+                                    + " is not updated before " + target.name() + " in the tree.");
                 }
                 ok = false;
                 continue;
             }
-            // StateTreeCompiler.cpp:2931-2963: the paths learn the classes of the objects they go through from the values
+            // StateTreeCompiler.cpp:2931-2963: the paths learn the classes of the objects they go through from the
+            // values
             // (a binding made through an Object field holding a Foo resolves into Foo's fields)
             StringBuilder error = new StringBuilder();
             PropertyBindingPath sourcePathFromValue = binding.sourcePath();
             Object sourceValue = structValues.get(sourceId);
             if (sourceValue != null) {
-                sourcePathFromValue = StateTreePropertyAccess.updateSegmentsFromValue(source.layout(), sourceValue,
-                        binding.sourcePath(), error);
+                sourcePathFromValue = StateTreePropertyAccess.updateSegmentsFromValue(
+                        source.layout(), sourceValue, binding.sourcePath(), error);
                 if (sourcePathFromValue == null) {
-                    log.error(target.name(), "Malformed target property path for binding source property '"
-                            + binding.sourcePath() + "' for source " + StateTreePropertyBindingCompiler.describe(target,
-                            binding.targetPath()) + ".");
+                    log.error(
+                            target.name(),
+                            "Malformed target property path for binding source property '"
+                                    + binding.sourcePath() + "' for source "
+                                    + StateTreePropertyBindingCompiler.describe(target, binding.targetPath()) + ".");
                     ok = false;
                     continue;
                 }
             }
             PropertyBindingPath targetPathFromValue = binding.targetPath();
             if (targetValue != null) {
-                targetPathFromValue = StateTreePropertyAccess.updateSegmentsFromValue(target.layout(), targetValue,
-                        binding.targetPath(), error);
+                targetPathFromValue = StateTreePropertyAccess.updateSegmentsFromValue(
+                        target.layout(), targetValue, binding.targetPath(), error);
                 if (targetPathFromValue == null) {
-                    log.error(target.name(), "Malformed target property path for binding source property '"
-                            + binding.sourcePath() + "' for target " + StateTreePropertyBindingCompiler.describe(target,
-                            binding.targetPath()) + ".");
+                    log.error(
+                            target.name(),
+                            "Malformed target property path for binding source property '"
+                                    + binding.sourcePath() + "' for target "
+                                    + StateTreePropertyBindingCompiler.describe(target, binding.targetPath()) + ".");
                     ok = false;
                     continue;
                 }
             }
-            StateTreePropertyAccess.ResolvedPath targetPath = StateTreePropertyAccess.resolve(target.layout(),
-                    targetPathFromValue, error);
+            StateTreePropertyAccess.ResolvedPath targetPath =
+                    StateTreePropertyAccess.resolve(target.layout(), targetPathFromValue, error);
             if (targetPath == null) {
                 log.error(target.name(), "Failed to resolve binding path in " + target.name() + ": " + error);
                 ok = false;
@@ -1365,43 +1483,61 @@ public final class StateTreeCompiler {
                 continue;
             }
             boolean output = binding.output();
-            StateTreeProperty.Usage usage = usageOf(target.layout(), targetPath.steps().get(0));
+            StateTreeProperty.Usage usage =
+                    usageOf(target.layout(), targetPath.steps().get(0));
             if (usage == StateTreeProperty.Usage.OUTPUT) {
                 if (!output) {
-                    log.info(target.name(), "Automatically fixed Binding to be output one because target property "
-                            + StateTreePropertyBindingCompiler.describe(target, binding.targetPath()) + " is output property.");
+                    log.info(
+                            target.name(),
+                            "Automatically fixed Binding to be output one because target property "
+                                    + StateTreePropertyBindingCompiler.describe(target, binding.targetPath())
+                                    + " is output property.");
                     output = true;
                 }
             } else if (output) {
-                log.info(target.name(), "Automatically fixed Binding to be non output one because target property "
-                        + StateTreePropertyBindingCompiler.describe(target, binding.targetPath()) + " is not output property.");
+                log.info(
+                        target.name(),
+                        "Automatically fixed Binding to be non output one because target property "
+                                + StateTreePropertyBindingCompiler.describe(target, binding.targetPath())
+                                + " is not output property.");
                 output = false;
             }
-            // StateTreeCompiler.cpp:3042-3057: a binding to or from an any-enum copies into or out of its value — which is
+            // StateTreeCompiler.cpp:3042-3057: a binding to or from an any-enum copies into or out of its value — which
+            // is
             // what lets one bind an enum of any type to it
             StateTreeEditorPropertyBinding fixed = new StateTreeEditorPropertyBinding(
                     toAnyEnumValue(source.layout(), sourcePathFromValue),
-                    toAnyEnumValue(target.layout(), targetPathFromValue), output);
+                    toAnyEnumValue(target.layout(), targetPathFromValue),
+                    output);
             (output ? outputBindings : copyBindings).add(fixed);
         }
         if (!ok) {
             return false;
         }
         if (target.layout() instanceof StateTreePropertyAccess.BagLayout(StateTreePropertyBag bag)) {
-            // a bag node's properties: no Input of one can be optional — Unreal's Blueprint variables have no way to say
+            // a bag node's properties: no Input of one can be optional — Unreal's Blueprint variables have no way to
+            // say
             // so (52-research/ue-blueprint-nodes.md §7.3)
             for (StateTreePropertyBag.Entry entry : bag.entries()) {
                 if (!PropertyBindingPath.isSegmentName(entry.name())) {
                     // a path is saved as its text: such a name would come back as other segments
-                    log.error(target.name(), "Property '" + entry.name() + "' on " + target.name()
-                            + " has a name a binding path cannot hold ('.', '[' or ']').");
+                    log.error(
+                            target.name(),
+                            "Property '" + entry.name() + "' on " + target.name()
+                                    + " has a name a binding path cannot hold ('.', '[' or ']').");
                     ok = false;
                     continue;
                 }
                 StateTreePropertyType type = entry.type();
-                ok &= checkUsage(target, new PropertyBindingPath.Segment(entry.name(), -1, null, entry.id()),
-                        entry.usage(), false, type.isContainer() ? List.class : type.type(), copyBindings,
-                        segment -> bag.entryFor(segment.name(), segment.id()) == entry, node);
+                ok &= checkUsage(
+                        target,
+                        new PropertyBindingPath.Segment(entry.name(), -1, null, entry.id()),
+                        entry.usage(),
+                        false,
+                        type.isContainer() ? List.class : type.type(),
+                        copyBindings,
+                        segment -> bag.entryFor(segment.name(), segment.id()) == entry,
+                        node);
             }
             return ok;
         }
@@ -1412,8 +1548,15 @@ public final class StateTreeCompiler {
             StateTreeProperty meta = field.getAnnotation(StateTreeProperty.class);
             if (meta != null) {
                 String name = field.getName();
-                ok &= checkUsage(target, new PropertyBindingPath.Segment(name, -1), meta.value(), meta.optional(),
-                        field.getType(), copyBindings, segment -> segment.name().equals(name), node);
+                ok &= checkUsage(
+                        target,
+                        new PropertyBindingPath.Segment(name, -1),
+                        meta.value(),
+                        meta.optional(),
+                        field.getType(),
+                        copyBindings,
+                        segment -> segment.name().equals(name),
+                        node);
             }
         }
         return ok;
@@ -1425,22 +1568,30 @@ public final class StateTreeCompiler {
      * ({@link StateTreeNodeBase#findsContext}); else it is an error, as one that cannot hold an object. {@code property} is
      * the segment the auto-binding's path is made of: a bag property's carries its id, so that binding follows a rename.
      */
-    private boolean checkUsage(StateTreeBindableStructDesc target, PropertyBindingPath.Segment property,
-                               StateTreeProperty.Usage usage, boolean optional, Class<?> type,
-                               List<StateTreeEditorPropertyBinding> copyBindings,
-                               Predicate<PropertyBindingPath.Segment> names, @Nullable StateTreeNodeBase node) {
+    private boolean checkUsage(
+            StateTreeBindableStructDesc target,
+            PropertyBindingPath.Segment property,
+            StateTreeProperty.Usage usage,
+            boolean optional,
+            Class<?> type,
+            List<StateTreeEditorPropertyBinding> copyBindings,
+            Predicate<PropertyBindingPath.Segment> names,
+            @Nullable StateTreeNodeBase node) {
         String name = property.name();
         if (usage == StateTreeProperty.Usage.INPUT) {
             if (!optional && !isBound(names, copyBindings)) {
-                log.error(target.name(), "Input property '" + name + "' on " + target.name()
-                        + " is expected to have a binding.");
+                log.error(
+                        target.name(),
+                        "Input property '" + name + "' on " + target.name() + " is expected to have a binding.");
                 return false;
             }
         } else if (usage == StateTreeProperty.Usage.CONTEXT) {
             // Unreal takes an object or a struct property only: no number, text, enum, array or list
             if (StateTreePropertyAccess.isPlain(type) || type.isArray() || Collection.class.isAssignableFrom(type)) {
-                log.error(target.name(), "The type of Context property '" + name + "' on " + target.name()
-                        + " is expected to be Object Reference or Struct.");
+                log.error(
+                        target.name(),
+                        "The type of Context property '" + name + "' on " + target.name()
+                                + " is expected to be Object Reference or Struct.");
                 return false;
             }
             if (!isBound(names, copyBindings)) {
@@ -1449,22 +1600,27 @@ public final class StateTreeCompiler {
                     return true;
                 }
                 if (desc == null) {
-                    log.error(target.name(), "Could not find matching Context object for Context property '" + name
-                            + "' on '" + target.name() + "'. Property must have manual binding.");
+                    log.error(
+                            target.name(),
+                            "Could not find matching Context object for Context property '" + name + "' on '"
+                                    + target.name() + "'. Property must have manual binding.");
                     return false;
                 }
-                copyBindings.add(new StateTreeEditorPropertyBinding(PropertyBindingPath.empty(desc.id()),
-                        new PropertyBindingPath(target.id(), List.of(property)), false));
+                copyBindings.add(new StateTreeEditorPropertyBinding(
+                        PropertyBindingPath.empty(desc.id()),
+                        new PropertyBindingPath(target.id(), List.of(property)),
+                        false));
             }
         }
         return true;
     }
 
     /** Whether a binding targets the property whose segments {@code names} says name it. */
-    private static boolean isBound(Predicate<PropertyBindingPath.Segment> names,
-                                   List<StateTreeEditorPropertyBinding> bindings) {
+    private static boolean isBound(
+            Predicate<PropertyBindingPath.Segment> names, List<StateTreeEditorPropertyBinding> bindings) {
         for (StateTreeEditorPropertyBinding binding : bindings) {
-            if (!binding.targetPath().isEmpty() && names.test(binding.targetPath().segments().get(0))) {
+            if (!binding.targetPath().isEmpty()
+                    && names.test(binding.targetPath().segments().get(0))) {
                 return true;
             }
         }
@@ -1472,8 +1628,8 @@ public final class StateTreeCompiler {
     }
 
     /** The usage of a path's first property: a field's annotation, a bag's entry; a Parameter when it says none. */
-    private static StateTreeProperty.Usage usageOf(StateTreePropertyAccess.Layout layout,
-                                                   StateTreePropertyAccess.Step step) {
+    private static StateTreeProperty.Usage usageOf(
+            StateTreePropertyAccess.Layout layout, StateTreePropertyAccess.Step step) {
         if (step.field() != null) {
             StateTreeProperty meta = step.field().getAnnotation(StateTreeProperty.class);
             return meta == null ? StateTreeProperty.Usage.PARAMETER : meta.value();
@@ -1490,7 +1646,9 @@ public final class StateTreeCompiler {
      * the kind of both a state's and a subtree's parameters.
      */
     private static boolean acceptsTaskInstanceData(Source target) {
-        return target != Source.STATE_PARAMETER && target != Source.SUBTREE_PARAMETER && target != Source.CONDITION
+        return target != Source.STATE_PARAMETER
+                && target != Source.SUBTREE_PARAMETER
+                && target != Source.CONDITION
                 && target != Source.CONSIDERATION;
     }
 
@@ -1569,8 +1727,7 @@ public final class StateTreeCompiler {
     // Completion masks — StateTreeCompiler.cpp:363-432
     // =====================================================================================================================
 
-    private record MaskResult(int mask, int bufferIndex, int firstBitOffset, int fullEndBit) {
-    }
+    private record MaskResult(int mask, int bufferIndex, int firstBitOffset, int fullEndBit) {}
 
     /** Unreal's {@code MakeCompletionTasksMask}, bit for bit. */
     private static MaskResult makeCompletionTasksMask(int fullStartBit, List<StateTreeEditorNode<?>> tasks) {

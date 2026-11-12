@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.gui.editor.effects;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
@@ -11,9 +17,9 @@ import com.lowdragmc.entitystudio.core.effects.DamageExecution;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
-import com.lowdragmc.entitystudio.core.effects.MagnitudeType;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.ExecutionDef;
+import com.lowdragmc.entitystudio.core.effects.MagnitudeType;
 import com.lowdragmc.entitystudio.core.effects.ScopedModifier;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -21,15 +27,8 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.runtime.asset.EffectCodec;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>What the editor does to an effect it opens.</b>
@@ -89,7 +88,8 @@ class EffectDocumentTest {
         for (var component : EffectDef.class.getRecordComponents()) {
             Object set = component.getAccessor().invoke(full);
             Object unset = component.getAccessor().invoke(empty);
-            assertFalse(java.util.Objects.equals(set, unset),
+            assertFalse(
+                    java.util.Objects.equals(set, unset),
                     "the fixture leaves " + component.getName() + " at its default");
         }
     }
@@ -102,7 +102,8 @@ class EffectDocumentTest {
     @Test
     void everyComponentKindIsOfferedByTheEditorAndHeldToTheRoundTrip() throws ReflectiveOperationException {
         var inFixture = everything().components().stream()
-                .map(com.lowdragmc.entitystudio.core.effects.EffectComponent::kind).toList();
+                .map(com.lowdragmc.entitystudio.core.effects.EffectComponent::kind)
+                .toList();
         int kinds = 0;
         for (Class<?> nested : EffectComponents.class.getDeclaredClasses()) {
             if (!nested.isRecord()
@@ -126,23 +127,37 @@ class EffectDocumentTest {
     @Test
     void theRecordsBelowAnEffectHaveTheFieldsTheEditorKeeps() {
         assertEquals(12, EffectMagnitude.class.getRecordComponents().length, "EffectMagnitude → MagnitudeRow");
-        assertEquals(1, EffectComponents.ChanceToApply.class.getRecordComponents().length,
+        assertEquals(
+                1,
+                EffectComponents.ChanceToApply.class.getRecordComponents().length,
                 "ChanceToApply → EffectComponentRow");
-        assertEquals(4, AttributeCapture.class.getRecordComponents().length, "AttributeCapture → MagnitudeRow, ScopedRow");
+        assertEquals(
+                4, AttributeCapture.class.getRecordComponents().length, "AttributeCapture → MagnitudeRow, ScopedRow");
         assertEquals(5, EffectModifier.class.getRecordComponents().length, "EffectModifier → EffectDocument.Row");
-        assertEquals(4, ScopedModifier.class.getRecordComponents().length, "ScopedModifier → EffectExecutionRow.ScopedRow");
+        assertEquals(
+                4, ScopedModifier.class.getRecordComponents().length, "ScopedModifier → EffectExecutionRow.ScopedRow");
         assertEquals(4, ExecutionDef.class.getRecordComponents().length, "ExecutionDef → EffectExecutionRow");
         assertEquals(4, ConditionalEffect.class.getRecordComponents().length, "ConditionalEffect → ConditionalRow");
         // the editor keeps six: the source object, the handles to ignore and the custom match are a running game's
-        assertEquals(9, com.lowdragmc.entitystudio.core.effects.EffectQuery.class.getRecordComponents().length,
+        assertEquals(
+                9,
+                com.lowdragmc.entitystudio.core.effects.EffectQuery.class.getRecordComponents().length,
                 "EffectQuery → EffectQueryRow");
-        assertEquals(4, com.lowdragmc.entitystudio.core.effects.EffectCue.class.getRecordComponents().length,
+        assertEquals(
+                4,
+                com.lowdragmc.entitystudio.core.effects.EffectCue.class.getRecordComponents().length,
                 "EffectCue → EffectDocument.CueRow");
-        assertEquals(4, EffectComponents.GrantAbilities.AbilityGrant.class.getRecordComponents().length,
+        assertEquals(
+                4,
+                EffectComponents.GrantAbilities.AbilityGrant.class.getRecordComponents().length,
                 "AbilityGrant → EffectComponentRow.GrantRow");
-        assertEquals(3, EffectComponents.TargetTagRequirements.class.getRecordComponents().length,
+        assertEquals(
+                3,
+                EffectComponents.TargetTagRequirements.class.getRecordComponents().length,
                 "TargetTagRequirements → EffectComponentRow");
-        assertEquals(5, EffectComponents.AdditionalEffects.class.getRecordComponents().length,
+        assertEquals(
+                5,
+                EffectComponents.AdditionalEffects.class.getRecordComponents().length,
                 "AdditionalEffects → EffectComponentRow");
         assertEquals(3, EffectComponents.UIData.class.getRecordComponents().length, "UIData → EffectComponentRow");
     }
@@ -160,8 +175,8 @@ class EffectDocumentTest {
         ClipCurve curve = row.toMagnitude().curve();
 
         assertEquals(3, curve.keyCount());
-        assertArrayEquals(new float[]{1f, 2f, 3f}, curve.copyTimes());
-        assertArrayEquals(new float[]{1f, 5f, 9f}, curve.copyValues(), "the first row at a level wins");
+        assertArrayEquals(new float[] {1f, 2f, 3f}, curve.copyTimes());
+        assertArrayEquals(new float[] {1f, 5f, 9f}, curve.copyValues(), "the first row at a level wins");
         assertEquals(10f, row.toMagnitude().compute(2, null, null, null), 1e-4f, "2 × curve(2)");
     }
 
@@ -188,16 +203,21 @@ class EffectDocumentTest {
     /** An Infinite effect stays one — the fixture lasts for a while, which leaves the third policy to this. */
     @Test
     void anInfiniteEffectStaysInfinite() {
-        EffectDef infinite = EffectDef.builder("estest:infinite").infinite()
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f)).build();
+        EffectDef infinite = EffectDef.builder("estest:infinite")
+                .infinite()
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f))
+                .build();
 
-        assertEquals(EffectCodec.write(infinite), EffectCodec.write(EffectDocument.of(infinite).toDef(infinite.id())));
+        assertEquals(
+                EffectCodec.write(infinite),
+                EffectCodec.write(EffectDocument.of(infinite).toDef(infinite.id())));
     }
 
     /** And made to last for a while after opening, it lasts the default — an Infinite effect says no length either. */
     @Test
     void anInfiniteEffectMadeToLastLastsTheDefault() {
-        EffectDocument document = EffectDocument.of(EffectDef.builder("estest:infinite").infinite().build());
+        EffectDocument document = EffectDocument.of(
+                EffectDef.builder("estest:infinite").infinite().build());
 
         document.setDuration(com.lowdragmc.entitystudio.core.effects.EffectDuration.HAS_DURATION);
 
@@ -211,7 +231,8 @@ class EffectDocumentTest {
      */
     @Test
     void aPeriodGivenToAnEffectBuiltWithNoneExecutesOnApplicationByDefault() {
-        EffectDocument document = EffectDocument.of(EffectDef.builder("estest:still").lasting(3f).every(0f, false).build());
+        EffectDocument document = EffectDocument.of(
+                EffectDef.builder("estest:still").lasting(3f).every(0f, false).build());
 
         document.period().value = 1f;
 
@@ -221,18 +242,24 @@ class EffectDocumentTest {
     /** A period in a form Java gave it — the editor offers a scalable float alone, as Unreal does — is kept, not lost. */
     @Test
     void aPeriodInAnotherFormIsKept() {
-        EffectDef paced = EffectDef.builder("estest:paced").lasting(3f)
-                .every(EffectMagnitude.setByCaller(AMOUNT), true).build();
+        EffectDef paced = EffectDef.builder("estest:paced")
+                .lasting(3f)
+                .every(EffectMagnitude.setByCaller(AMOUNT), true)
+                .build();
 
-        assertEquals(EffectCodec.write(paced), EffectCodec.write(EffectDocument.of(paced).toDef(paced.id())));
+        assertEquals(
+                EffectCodec.write(paced),
+                EffectCodec.write(EffectDocument.of(paced).toDef(paced.id())));
     }
 
     /** A requirement that asks nothing is written as nothing, whether it is null or empty. */
     @Test
     void anEmptyRequirementIsWrittenAsNothing() {
-        assertTrue(com.lowdragmc.entitystudio.runtime.asset.TagNbt.writeRequirements(null).isEmpty());
+        assertTrue(com.lowdragmc.entitystudio.runtime.asset.TagNbt.writeRequirements(null)
+                .isEmpty());
         assertTrue(com.lowdragmc.entitystudio.runtime.asset.TagNbt.writeRequirements(new GameplayTagRequirements(
-                GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY, GameplayTagQuery.EMPTY)).isEmpty());
+                        GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY, GameplayTagQuery.EMPTY))
+                .isEmpty());
     }
 
     /** A key at level 0 is a key — the lowest a curve can have, and kept. */
@@ -243,7 +270,7 @@ class EffectDocumentTest {
         row.curve.keys.add(key(0f, 2f));
         row.curve.keys.add(key(1f, 3f));
 
-        assertArrayEquals(new float[]{0f, 1f}, row.toMagnitude().curve().copyTimes());
+        assertArrayEquals(new float[] {0f, 1f}, row.toMagnitude().curve().copyTimes());
     }
 
     /**
@@ -340,11 +367,16 @@ class EffectDocumentTest {
     /** Its cues and their two switches (doc 33 §29), field by field — and a cue row with no tags is not saved. */
     @Test
     void theCuesSurviveBeingOpenedAndSaved() {
-        EffectDef original = EffectDef.builder("estest:cued").lasting(3f)
+        EffectDef original = EffectDef.builder("estest:cued")
+                .lasting(3f)
                 .cue(new com.lowdragmc.entitystudio.core.effects.EffectCue(
                         com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse("gameplaycue.cued"),
-                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of("es:health"), 2f, 4f))
-                .requireModifierSuccessToTriggerCues(false).suppressStackingCues(true).build();
+                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of("es:health"),
+                        2f,
+                        4f))
+                .requireModifierSuccessToTriggerCues(false)
+                .suppressStackingCues(true)
+                .build();
 
         EffectDocument document = EffectDocument.of(original);
         document.cueRows().add(new EffectDocument.CueRow());
@@ -366,8 +398,9 @@ class EffectDocumentTest {
         assertEquals(1, round.executions().size());
         ExecutionDef execution = round.executions().getFirst();
         assertEquals(DamageExecution.ID, execution.calculation());
-        assertTrue(execution.passedInTags().hasTag(
-                com.lowdragmc.entitystudio.core.tags.GameplayTag.of("damage.fire")), "passed-in tags");
+        assertTrue(
+                execution.passedInTags().hasTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of("damage.fire")),
+                "passed-in tags");
 
         assertEquals(2, execution.scopedModifiers().size(), "scoped modifiers");
         ScopedModifier overArmour = execution.scopedModifiers().getFirst();
@@ -383,8 +416,11 @@ class EffectDocumentTest {
 
         assertEquals(1, execution.conditionalEffects().size());
         assertEquals("estest:ignite", execution.conditionalEffects().getFirst().effect());
-        assertTrue(execution.conditionalEffects().getFirst().requiredSourceTags().hasTag(
-                com.lowdragmc.entitystudio.core.tags.GameplayTag.of("state.enraged")));
+        assertTrue(execution
+                .conditionalEffects()
+                .getFirst()
+                .requiredSourceTags()
+                .hasTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of("state.enraged")));
     }
 
     /**
@@ -449,69 +485,114 @@ class EffectDocumentTest {
         GameplayTagContainer enraged = GameplayTagContainer.parse("state.enraged");
         // ⚠️ a curve name and an interpolation of their own: the document's defaults are "level" and Linear, and a
         // field held at its default is a field the round trip cannot tell was dropped
-        ClipCurve cubic = new ClipCurve("by_rank", Interpolation.CUBIC, new float[]{1f, 4f},
-                new float[]{0f, 1f, 0.5f, 0.25f, 3f, 0f});
-        ClipCurve steps = new ClipCurve("level", Interpolation.STEP, new float[]{1f, 3f}, new float[]{2f, 4f});
+        ClipCurve cubic = new ClipCurve(
+                "by_rank", Interpolation.CUBIC, new float[] {1f, 4f}, new float[] {0f, 1f, 0.5f, 0.25f, 3f, 0f});
+        ClipCurve steps = new ClipCurve("level", Interpolation.STEP, new float[] {1f, 3f}, new float[] {2f, 4f});
         return EffectDef.builder("estest:everything")
                 .lasting(EffectMagnitude.setByCaller(AMOUNT))
                 .maxDuration(EffectMagnitude.scalable(20f, steps))
                 // false: the document's own default is Unreal's true
                 .every(EffectMagnitude.scalable(1.5f, cubic), false)
                 .periodInhibitionPolicy(com.lowdragmc.entitystudio.core.effects.PeriodInhibitionPolicy.RESET_PERIOD)
-                .modifier(new EffectModifier(AttributeRef.of(AttributeSets.HEALTH), ModOp.ADD_BASE,
-                        EffectMagnitude.scalable(-2f, linear(1f, 5f, 1f, 3f)), fire, enraged))
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.MULTIPLY_ADDITIVE,
-                        EffectMagnitude.fromAttribute(0.5f, new AttributeCapture(AttributeRef.of(AttributeSets.MAX_HEALTH),
-                                AttributeCapture.Side.SOURCE, AttributeCapture.Calculation.BASE_VALUE, false), 1f, 2f)
+                .modifier(new EffectModifier(
+                        AttributeRef.of(AttributeSets.HEALTH),
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.scalable(-2f, linear(1f, 5f, 1f, 3f)),
+                        fire,
+                        enraged))
+                .modifier(EffectModifier.of(
+                        AttributeSets.ARMOR,
+                        ModOp.MULTIPLY_ADDITIVE,
+                        EffectMagnitude.fromAttribute(
+                                        0.5f,
+                                        new AttributeCapture(
+                                                AttributeRef.of(AttributeSets.MAX_HEALTH),
+                                                AttributeCapture.Side.SOURCE,
+                                                AttributeCapture.Calculation.BASE_VALUE,
+                                                false),
+                                        1f,
+                                        2f)
                                 // each of the three numbers its own curve, one of them a step curve
                                 .withLevelCurves(linear(1f, 4f, 1f, 2f), steps, linear(2f, 6f, 1f, 0.5f))
                                 // a name and a cubic of its own, and a key at zero, where a fresh row lands
-                                .withAttributeCurve(new ClipCurve("armour_to_reduction", Interpolation.CUBIC,
-                                        new float[]{0f, 10f, 50f}, new float[]{0f, 0f, 0f, 0f, 0.5f, 0.01f, 0f, 0.8f, 0f}))))
+                                .withAttributeCurve(new ClipCurve(
+                                        "armour_to_reduction",
+                                        Interpolation.CUBIC,
+                                        new float[] {0f, 10f, 50f},
+                                        new float[] {0f, 0f, 0f, 0f, 0.5f, 0.01f, 0f, 0.8f, 0f}))))
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT)))
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE,
-                        EffectMagnitude.setByCallerName("legacy_amount")))
+                .modifier(EffectModifier.of(
+                        AttributeSets.ARMOR, ModOp.ADD_BASE, EffectMagnitude.setByCallerName("legacy_amount")))
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, EffectMagnitude.custom("estest:calc")))
-                .execution(new ExecutionDef(DamageExecution.ID, fire,
-                        List.of(ScopedModifier.over(
-                                        new AttributeCapture(AttributeRef.of(AttributeSets.ARMOR),
+                .execution(new ExecutionDef(
+                        DamageExecution.ID,
+                        fire,
+                        List.of(
+                                ScopedModifier.over(
+                                        new AttributeCapture(
+                                                AttributeRef.of(AttributeSets.ARMOR),
                                                 AttributeCapture.Side.SOURCE,
-                                                AttributeCapture.Calculation.BASE_VALUE, true),
-                                        ModOp.MULTIPLY_ADDITIVE, EffectMagnitude.setByCaller(AMOUNT)),
-                                ScopedModifier.transientValue(DamageExecution.MULTIPLIER,
-                                        ModOp.DIVIDE_ADDITIVE, EffectMagnitude.scalable(2f, steps))),
+                                                AttributeCapture.Calculation.BASE_VALUE,
+                                                true),
+                                        ModOp.MULTIPLY_ADDITIVE,
+                                        EffectMagnitude.setByCaller(AMOUNT)),
+                                ScopedModifier.transientValue(
+                                        DamageExecution.MULTIPLIER,
+                                        ModOp.DIVIDE_ADDITIVE,
+                                        EffectMagnitude.scalable(2f, steps))),
                         List.of(new ConditionalEffect("estest:ignite", enraged))))
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse("state.burning")))
                 .component(new EffectComponents.AssetTags(GameplayTagContainer.parse("effect.poison")))
                 .component(new EffectComponents.TargetTagRequirements(
-                        new GameplayTagRequirements(GameplayTagContainer.parse("state.wet"),
-                                GameplayTagContainer.parse("state.dry"), GameplayTagQuery.parse("any(state.cold)")),
-                        new GameplayTagRequirements(GameplayTagContainer.parse("state.alive"),
-                                GameplayTagContainer.parse("state.warded"), GameplayTagQuery.parse("none(state.immune)")),
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.parse("state.wet"),
+                                GameplayTagContainer.parse("state.dry"),
+                                GameplayTagQuery.parse("any(state.cold)")),
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.parse("state.alive"),
+                                GameplayTagContainer.parse("state.warded"),
+                                GameplayTagQuery.parse("none(state.immune)")),
                         GameplayTagQuery.parse("any(state.cured)")))
                 .component(new EffectComponents.BlockAbilityTags(GameplayTagContainer.parse("ability.cast")))
                 .component(new EffectComponents.CancelAbilityTags(GameplayTagContainer.parse("ability.channel")))
                 .component(new EffectComponents.Immunity(List.of(
-                        new com.lowdragmc.entitystudio.core.effects.EffectQuery(GameplayTagQuery.parse("any(state.wet)"),
-                                GameplayTagQuery.parse("any(effect.frost)"), GameplayTagQuery.parse("all(source.spell)"),
-                                GameplayTagQuery.parse("none(state.calm)"), AttributeRef.of(AttributeSets.ARMOR), null,
-                                "estest:chill", List.of(), null),
+                        new com.lowdragmc.entitystudio.core.effects.EffectQuery(
+                                GameplayTagQuery.parse("any(state.wet)"),
+                                GameplayTagQuery.parse("any(effect.frost)"),
+                                GameplayTagQuery.parse("all(source.spell)"),
+                                GameplayTagQuery.parse("none(state.calm)"),
+                                AttributeRef.of(AttributeSets.ARMOR),
+                                null,
+                                "estest:chill",
+                                List.of(),
+                                null),
                         com.lowdragmc.entitystudio.core.effects.EffectQuery.ofEffectTags(
                                 GameplayTagQuery.parse("any(effect.ice)")))))
                 .component(new EffectComponents.RemoveOtherEffects(GameplayTagQuery.parse("any(effect.regen)")))
                 .component(new EffectComponents.ChanceToApply(EffectMagnitude.scalable(0.25f, linear(1f, 3f, 1f, 3f))))
-                .component(new EffectComponents.AdditionalEffects(true, List.of(
-                        new ConditionalEffect("estest:spark", GameplayTagContainer.parse("state.enraged"),
-                                ConditionalEffect.RemovalPolicy.REMOVE_GRANTED_EFFECT_ON_END, 2),
-                        ConditionalEffect.of("estest:glow")),
-                        List.of("estest:ash"), List.of("estest:ember"), List.of("estest:shatter")))
+                .component(new EffectComponents.AdditionalEffects(
+                        true,
+                        List.of(
+                                new ConditionalEffect(
+                                        "estest:spark",
+                                        GameplayTagContainer.parse("state.enraged"),
+                                        ConditionalEffect.RemovalPolicy.REMOVE_GRANTED_EFFECT_ON_END,
+                                        2),
+                                ConditionalEffect.of("estest:glow")),
+                        List.of("estest:ash"),
+                        List.of("estest:ember"),
+                        List.of("estest:shatter")))
                 .component(new EffectComponents.GrantAbilities(List.of(new EffectComponents.GrantAbilities.AbilityGrant(
-                        "estest:flame", EffectMagnitude.scalable(1f, linear(1f, 2f, 1f, 2f)), 3,
+                        "estest:flame",
+                        EffectMagnitude.scalable(1f, linear(1f, 2f, 1f, 2f)),
+                        3,
                         EffectComponents.GrantAbilities.RemovalPolicy.REMOVE_ABILITY_ON_END))))
                 .component(new EffectComponents.UIData("estest.name", "estest.description", "estest:icon"))
                 .component(new EffectComponents.ApplyVanillaMobEffect("minecraft:slowness", 2))
                 .stacking(Stacking.Type.AGGREGATE_BY_SOURCE, 3)
-                .stackPolicies(Stacking.DurationPolicy.EXTEND_DURATION, Stacking.PeriodPolicy.NEVER_RESET,
+                .stackPolicies(
+                        Stacking.DurationPolicy.EXTEND_DURATION,
+                        Stacking.PeriodPolicy.NEVER_RESET,
                         Stacking.ExpirationPolicy.REMOVE_SINGLE_STACK_AND_REFRESH_DURATION)
                 .overflow(List.of("estest:burst"), true)
                 .clearStackOnOverflow(true)
@@ -532,17 +613,21 @@ class EffectDocumentTest {
                 .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -2f))
                 .component(new com.lowdragmc.entitystudio.core.effects.EffectComponents.AssetTags(
                         GameplayTagContainer.parse("effect.poison")))
-                .execution(new ExecutionDef(DamageExecution.ID,
+                .execution(new ExecutionDef(
+                        DamageExecution.ID,
                         GameplayTagContainer.parse("damage.fire"),
-                        List.of(ScopedModifier.over(
-                                        new AttributeCapture(AttributeRef.of(AttributeSets.ARMOR),
+                        List.of(
+                                ScopedModifier.over(
+                                        new AttributeCapture(
+                                                AttributeRef.of(AttributeSets.ARMOR),
                                                 AttributeCapture.Side.TARGET,
-                                                AttributeCapture.Calculation.MAGNITUDE, false),
-                                        ModOp.ADD_BASE, EffectMagnitude.constant(-5f)),
-                                ScopedModifier.transientValue(DamageExecution.MULTIPLIER,
-                                        ModOp.ADD_BASE, EffectMagnitude.constant(2f))),
-                        List.of(new ConditionalEffect("estest:ignite",
-                                GameplayTagContainer.parse("state.enraged")))))
+                                                AttributeCapture.Calculation.MAGNITUDE,
+                                                false),
+                                        ModOp.ADD_BASE,
+                                        EffectMagnitude.constant(-5f)),
+                                ScopedModifier.transientValue(
+                                        DamageExecution.MULTIPLIER, ModOp.ADD_BASE, EffectMagnitude.constant(2f))),
+                        List.of(new ConditionalEffect("estest:ignite", GameplayTagContainer.parse("state.enraged")))))
                 .build();
     }
 

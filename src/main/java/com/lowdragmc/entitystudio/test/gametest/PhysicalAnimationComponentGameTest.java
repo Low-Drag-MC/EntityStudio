@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
@@ -12,8 +14,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * Which pose source a physical animation component pulls (doc 56 §20.11): the one dragged into its Pose Source row, the
  * nearest at or above its object when none is, nothing when the one dragged in is gone — not another — and the one a
@@ -22,8 +22,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class PhysicalAnimationComponentGameTest {
 
-    private PhysicalAnimationComponentGameTest() {
-    }
+    private PhysicalAnimationComponentGameTest() {}
 
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

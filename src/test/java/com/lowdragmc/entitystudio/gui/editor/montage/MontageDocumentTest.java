@@ -1,5 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.montage;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
@@ -8,17 +15,9 @@ import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The montage document's Persona rules: packed segments, pinned sections, relinking renames. */
 class MontageDocumentTest {
@@ -41,19 +40,20 @@ class MontageDocumentTest {
     void segmentsPackFromZeroInStartOrderAndTheLengthFollows() {
         MontageDocument doc = MontageDocument.empty("m");
         MontageDocument.Slot slot = doc.slots().get(0);
-        MontageDocument.Segment a = doc.addSegment(slot, "a", 1f, 5f);     // asked for 5, lands at 0
+        MontageDocument.Segment a = doc.addSegment(slot, "a", 1f, 5f); // asked for 5, lands at 0
         assertEquals(0f, a.startPos(), 0f);
         assertEquals(1f, doc.duration(), EPS);
-        MontageDocument.Segment b = doc.addSegment(slot, "b", 0.5f, 0.2f); // asked for 0.2: sorts after a's 0, packs to a's end
+        MontageDocument.Segment b =
+                doc.addSegment(slot, "b", 0.5f, 0.2f); // asked for 0.2: sorts after a's 0, packs to a's end
         assertEquals(0f, a.startPos(), 0f);
         assertEquals(1f, b.startPos(), EPS);
         assertEquals(1.5f, doc.duration(), EPS);
 
-        doc.moveSegment(a, 10f);                                         // drag past the neighbour: reordered
+        doc.moveSegment(a, 10f); // drag past the neighbour: reordered
         assertEquals(0f, b.startPos(), 0f);
         assertEquals(0.5f, a.startPos(), EPS);
         assertEquals(List.of(b, a), slot.segments());
-        doc.moveSegment(a, -0.3f);                                       // and back, dragged left of the first
+        doc.moveSegment(a, -0.3f); // and back, dragged left of the first
         assertEquals(List.of(a, b), slot.segments());
         assertEquals(0f, a.startPos(), 0f);
         assertEquals(1f, b.startPos(), EPS);
@@ -76,11 +76,11 @@ class MontageDocumentTest {
         assertEquals(0.5f, b.startPos(), EPS);
         doc.setSegmentLoopCount(a, 4);
         assertEquals(2f, b.startPos(), EPS);
-        assertFalse(doc.setSegmentRange(a, 1f, 1f));                     // an empty range is refused
+        assertFalse(doc.setSegmentRange(a, 1f, 1f)); // an empty range is refused
         doc.resetSegmentLength(a, 2f);
         assertEquals(0f, a.animStart(), 0f);
         assertEquals(2f, a.animEnd(), 0f);
-        assertEquals(4f, b.startPos(), EPS);                              // 4 laps of 2 s at rate 2
+        assertEquals(4f, b.startPos(), EPS); // 4 laps of 2 s at rate 2
     }
 
     @Test
@@ -89,18 +89,20 @@ class MontageDocumentTest {
         doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
         MontageDocument.Section b = doc.addSection(null, 1.5f);
         assertEquals("Section2", b.name());
-        assertEquals("Section2", doc.sections().get(0).next());          // the previous one got linked to it
-        MontageDocument.Section c = doc.addSection("Section2", 0.5f);   // taken: uniquified
+        assertEquals("Section2", doc.sections().get(0).next()); // the previous one got linked to it
+        MontageDocument.Section c = doc.addSection("Section2", 0.5f); // taken: uniquified
         assertEquals("Section2 2", c.name());
-        assertEquals(List.of("Default", "Section2 2", "Section2"),
+        assertEquals(
+                List.of("Default", "Section2 2", "Section2"),
                 doc.sections().stream().map(MontageDocument.Section::name).toList());
 
-        doc.moveSection(doc.sections().get(0), 1f);                     // the first does not move
+        doc.moveSection(doc.sections().get(0), 1f); // the first does not move
         assertEquals(0f, doc.sections().get(0).time(), 0f);
         doc.moveSection(c, 1.8f);
-        assertEquals(List.of("Default", "Section2", "Section2 2"),
+        assertEquals(
+                List.of("Default", "Section2", "Section2 2"),
                 doc.sections().stream().map(MontageDocument.Section::name).toList());
-        doc.moveSection(c, 9f);                                          // clamped to the length
+        doc.moveSection(c, 9f); // clamped to the length
         assertEquals(2f, c.time(), 0f);
     }
 
@@ -134,7 +136,7 @@ class MontageDocumentTest {
         assertTrue(doc.renameSection(loop, "Cycle"));
         assertEquals("Cycle", doc.sections().get(0).next());
         assertEquals("Cycle", loop.next());
-        assertFalse(doc.renameSection(loop, "Default"));                  // taken
+        assertFalse(doc.renameSection(loop, "Default")); // taken
         assertFalse(doc.renameSection(loop, ""));
         assertFalse(doc.setSectionNext(loop, "Nowhere"));
         assertTrue(doc.setSectionNext(loop, ""));
@@ -175,7 +177,7 @@ class MontageDocumentTest {
         var notify = doc.addNotify(1.8f, 0, new com.lowdragmc.entitystudio.core.notify.TestNotifies.NamedState("hit"));
         doc.setNotifyDuration(notify, 0.2f);
 
-        doc.setSegmentRange(segment, 0f, 1f);                    // the montage is now 1 s long
+        doc.setSegmentRange(segment, 0f, 1f); // the montage is now 1 s long
         assertEquals(1f, doc.duration(), EPS);
         assertEquals(1f, late.time(), EPS);
         assertEquals(0.8f, notify.time(), EPS, "back far enough for the whole window to fit");
@@ -204,7 +206,8 @@ class MontageDocumentTest {
         MontageDocument.Section second = doc.addSection("B", 1.5f);
         assertEquals("B", doc.sections().get(0).next());
         MontageDocument.Section middle = doc.addSection("C", 0.5f);
-        assertEquals(List.of("Default", "C", "B"),
+        assertEquals(
+                List.of("Default", "C", "B"),
                 doc.sections().stream().map(MontageDocument.Section::name).toList());
         // Default already led to B, so it keeps that; C is what the new one hangs off nothing
         assertEquals("B", doc.sections().get(0).next());
@@ -244,7 +247,7 @@ class MontageDocumentTest {
         assertFalse(doc.renameSlot(second, "DefaultSlot"));
         doc.setPreviewSlot("UpperBody");
         assertTrue(doc.renameSlot(second, "Arms"));
-        assertEquals("Arms", doc.previewSlot());                          // the preview slot follows a rename
+        assertEquals("Arms", doc.previewSlot()); // the preview slot follows a rename
         doc.addSegment(second, "a", 1f, 0f);
         MontageDocument.Slot copy = doc.duplicateSlot(second);
         assertEquals("Arms Copy", copy.name());
@@ -254,7 +257,7 @@ class MontageDocumentTest {
         assertTrue(doc.removeSlot(second));
         assertTrue(doc.removeSlot(doc.slots().get(1)));
         assertFalse(doc.removeSlot(first));
-        assertEquals("DefaultSlot", doc.previewSlot());                   // back to the first when the named one is gone
+        assertEquals("DefaultSlot", doc.previewSlot()); // back to the first when the named one is gone
     }
 
     @Test
@@ -307,13 +310,18 @@ class MontageDocumentTest {
     void aSnapshotRestoresInPlaceAndTheFileTagCarriesTheEditorSegment() {
         // opened from an asset, because syncSlotIndex has no setter and this is the only way an
         // author's document arrives carrying one
-        MontageDocument doc = MontageDocument.fromAsset(new Montage("Attack", "Combat",
+        MontageDocument doc = MontageDocument.fromAsset(new Montage(
+                "Attack",
+                "Combat",
                 List.of(new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("swing", 0f, 1f)))),
                 Montage.defaultSections(),
                 new MontageBlend(0.1f, AlphaBlendOption.EXP_OUT, "InProfile"),
                 new MontageBlend(0.4f, AlphaBlendOption.CUBIC, "OutProfile"),
-                0.3f, false, "Combo", 2,
-                new NotifyEvent[]{com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0.2f, "hit")}));
+                0.3f,
+                false,
+                "Combo",
+                2,
+                new NotifyEvent[] {com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0.2f, "hit")}));
         doc.setPreviewSubject(PreviewSubject.prefab("entitystudio:hfman"));
         doc.setPreviewSkeletonRef("rig");
         doc.addNotifyTrack();
@@ -365,13 +373,20 @@ class MontageDocumentTest {
     void anAssetRoundTripsThroughTheDocument() {
         // ⚠️ blendOut, syncGroup and syncSlotIndex non-default on the way in: at their defaults the
         // document could drop them entirely and this would still be green
-        Montage montage = new Montage("m", "G",
-                List.of(new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("a", 0f, 0.2f, 1f, -1f, 2))),
+        Montage montage = new Montage(
+                "m",
+                "G",
+                List.of(
+                        new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("a", 0f, 0.2f, 1f, -1f, 2))),
                         new MontageSlotTrack("Face")),
                 List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 1f, "B")),
-                new MontageBlend(0.5f), new MontageBlend(0.75f, AlphaBlendOption.EXP_IN, "Profile"),
-                0.2f, false, "Combo", 3,
-                new NotifyEvent[]{com.lowdragmc.entitystudio.core.notify.TestNotifies.state(0.1f, 0.3f, "w")});
+                new MontageBlend(0.5f),
+                new MontageBlend(0.75f, AlphaBlendOption.EXP_IN, "Profile"),
+                0.2f,
+                false,
+                "Combo",
+                3,
+                new NotifyEvent[] {com.lowdragmc.entitystudio.core.notify.TestNotifies.state(0.1f, 0.3f, "w")});
         MontageDocument doc = MontageDocument.fromAsset(montage);
         Montage back = doc.toAsset();
         assertEquals(montage.length(), back.length(), EPS);
@@ -393,11 +408,11 @@ class MontageDocumentTest {
         MontageDocument doc = MontageDocument.empty("m");
         int version = doc.version();
         doc.setPreviewIfUnset(PreviewSubject.source("model"), "rig");
-        assertEquals(version, doc.version());                            // not an edit
+        assertEquals(version, doc.version()); // not an edit
         assertEquals(PreviewSubject.source("model"), doc.previewSubject());
         assertEquals("rig", doc.previewSkeletonRef());
         doc.setPreviewIfUnset(PreviewSubject.source("other"), "other");
-        assertEquals(PreviewSubject.source("model"), doc.previewSubject());   // only when unset
+        assertEquals(PreviewSubject.source("model"), doc.previewSubject()); // only when unset
         assertEquals("rig", doc.previewSkeletonRef());
     }
 
@@ -449,8 +464,8 @@ class MontageDocumentTest {
         assertEquals(0, doc.toAsset().curveCount());
 
         var curve = doc.addCurve("Hit", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR);
-        doc.insertKey(curve, 0.5f, new float[]{1f});
-        doc.insertKey(curve, 1.5f, new float[]{3f});
+        doc.insertKey(curve, 0.5f, new float[] {1f});
+        doc.insertKey(curve, 1.5f, new float[] {3f});
 
         Montage asset = doc.toAsset();
         assertEquals(1, asset.curveCount());
@@ -477,7 +492,7 @@ class MontageDocumentTest {
         var curve = doc.addCurve("Hit", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR);
         int version = doc.version();
 
-        doc.insertKey(curve, 0.5f, new float[]{1f});
+        doc.insertKey(curve, 0.5f, new float[] {1f});
 
         assertNotEquals(version, doc.version());
     }
@@ -488,7 +503,7 @@ class MontageDocumentTest {
         MontageDocument doc = MontageDocument.empty("m");
         doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
         var curve = doc.addCurve("Hit", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR);
-        doc.insertKey(curve, 0.5f, new float[]{2f});
+        doc.insertKey(curve, 0.5f, new float[] {2f});
         CompoundTag saved = doc.toFileTag();
 
         MontageDocument reopened = MontageDocument.fromFileTag(saved);
@@ -501,7 +516,7 @@ class MontageDocumentTest {
         // pass without the clear, and the first thing anyone undoes is the curve they just added.
         MontageDocument live = MontageDocument.empty("m");
         var stale = live.addCurve("Stale", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR);
-        live.insertKey(stale, 0.25f, new float[]{9f});
+        live.insertKey(stale, 0.25f, new float[] {9f});
         live.restore(saved);
         assertEquals(1, live.curves().size());
         assertEquals("Hit", live.curves().get(0).name());
@@ -519,7 +534,7 @@ class MontageDocumentTest {
         MontageDocument doc = MontageDocument.empty("m");
         doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
         var curve = doc.addCurve("Hit", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR);
-        doc.insertKey(curve, 5f, new float[]{1f});
+        doc.insertKey(curve, 5f, new float[] {1f});
 
         assertEquals(2f, doc.duration(), EPS);
         assertEquals(2f, doc.toAsset().length(), EPS);

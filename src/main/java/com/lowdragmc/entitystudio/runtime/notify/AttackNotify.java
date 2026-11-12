@@ -26,13 +26,12 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSelector;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.List;
 
 /**
  * <b>Attack Window</b> — the notify state that decides whether a swing hits (design doc 32 §3.2, doc 41
@@ -65,12 +64,13 @@ import java.util.List;
  * client's moves carry, and missed blows the player watched land. {@link AttackRules#produceHitsOnServer} turns it
  * off for a window.
  */
-public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
-        implements RelabelableByName, PlacedNotify {
+public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> implements RelabelableByName, PlacedNotify {
 
     public static final String ID = "es:attack";
-    public static final NotifyType<AttackNotify> TYPE = NotifyTypes.register(
-            NotifyType.builder(ID, NotifyKind.STATE, AttackNotify::new).color(0xFFE0574A).build());
+    public static final NotifyType<AttackNotify> TYPE =
+            NotifyTypes.register(NotifyType.builder(ID, NotifyKind.STATE, AttackNotify::new)
+                    .color(0xFFE0574A)
+                    .build());
 
     /**
      * Where the attack volumes come from — see the class note.
@@ -189,20 +189,25 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
     @Configurable(name = "es.notify.attack.name", tips = "es.notify.attack.name.tips")
     private String name = "";
 
-    @Configurable(name = "es.notify.attack.volume", tips = "es.notify.attack.volume.tips",
-            subConfigurable = true, collapse = false)
+    @Configurable(
+            name = "es.notify.attack.volume",
+            tips = "es.notify.attack.volume.tips",
+            subConfigurable = true,
+            collapse = false)
     private final Volume volume = new Volume();
 
-    @Configurable(name = "es.notify.attack.targets", tips = "es.notify.attack.targets.tips",
-            subConfigurable = true, collapse = false)
+    @Configurable(
+            name = "es.notify.attack.targets",
+            tips = "es.notify.attack.targets.tips",
+            subConfigurable = true,
+            collapse = false)
     private final AttackRules rules = new AttackRules();
 
     /** Drawn as a fold of its own and saved by hand — {@link AttackActions} carries its own codec. */
     private AttackActions actions = new AttackActions();
 
     /** The only constructor: {@link NotifyType} makes one and the author fills the rows in. */
-    public AttackNotify() {
-    }
+    public AttackNotify() {}
 
     public AttackNotify(String name) {
         setName(name);
@@ -311,7 +316,7 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
     public void load(CompoundTag tag) {
         super.load(tag);
         if (volume.mode == null) {
-            volume.mode = SourceMode.VOLUMES;   // "colliders", before doc 41 named it
+            volume.mode = SourceMode.VOLUMES; // "colliders", before doc 41 named it
         }
         actions = new AttackActions();
         if (tag == null) {
@@ -343,7 +348,8 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
                 continue;
             }
             try {
-                actions.setByCaller(key, Float.parseFloat(entry.getString("value").trim()));
+                actions.setByCaller(
+                        key, Float.parseFloat(entry.getString("value").trim()));
             } catch (NumberFormatException ignored) {
                 // not a number: nothing but a graph ever read it
             }
@@ -356,7 +362,8 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
      * nothing (whoever answers the attack) when they were on and the target was the usual hurt box.
      */
     private void migrateTargets(@Nullable CompoundTag old) {
-        if (old == null || old.contains("onlyObjectTypes")
+        if (old == null
+                || old.contains("onlyObjectTypes")
                 || !old.contains("targetChannel") && !old.contains("hitPlainBodies")) {
             return;
         }
@@ -470,12 +477,15 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
     public void setScale(Vector3f scale) {
         EsShape shape = volume.shape.shape;
         switch (shape.kind) {
-            case BOX -> shape.halfExtents.set(EsShape.clampRadius(Math.abs(scale.x)),
-                    EsShape.clampRadius(Math.abs(scale.y)), EsShape.clampRadius(Math.abs(scale.z)));
+            case BOX ->
+                shape.halfExtents.set(
+                        EsShape.clampRadius(Math.abs(scale.x)),
+                        EsShape.clampRadius(Math.abs(scale.y)),
+                        EsShape.clampRadius(Math.abs(scale.z)));
             // ⚠️ The average of the three, not one axis: a sphere has one number and the gizmo has three
             // handles, so dragging any of them has to grow it
-            case SPHERE -> shape.radius = EsShape.clampRadius(
-                    (Math.abs(scale.x) + Math.abs(scale.y) + Math.abs(scale.z)) / 3f);
+            case SPHERE ->
+                shape.radius = EsShape.clampRadius((Math.abs(scale.x) + Math.abs(scale.y) + Math.abs(scale.z)) / 3f);
             case CAPSULE -> {
                 shape.radius = EsShape.clampRadius((Math.abs(scale.x) + Math.abs(scale.z)) / 2f);
                 shape.halfHeight = EsShape.clampHalfHeight(Math.abs(scale.y));
@@ -500,15 +510,16 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
         PrefabInstance tree = owner == null ? null : owner.tree();
         Entity host = tree == null ? null : tree.host();
         if (host == null) {
-            return null;   // a preview: no world to ask. The editor draws the volume itself.
+            return null; // a preview: no world to ask. The editor draws the volume itself.
         }
-        Attacks.Attack attack = Attacks.by(tree).named(name)
+        Attacks.Attack attack = Attacks.by(tree)
+                .named(name)
                 .activation(ctx.instanceId(), ctx.montageInstanceId())
-                .rules(rules).actions(actions);
+                .rules(rules)
+                .actions(actions);
         ShapeSource shape = volume.shape;
         if (volume.mode == SourceMode.SHAPE) {
-            attack.shape(ctx.bones(), shape.bone.name(), shape.shape, shape.offset, shape.rotation,
-                    shape.profile.id());
+            attack.shape(ctx.bones(), shape.bone.name(), shape.shape, shape.offset, shape.rotation, shape.profile.id());
         } else {
             attack.volumes(sourceChannel(), sourceUnder());
         }
@@ -517,7 +528,8 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
         AttackReports.Outbox outbox = null;
         if (reports != null) {
             if (host.level().isClientSide()) {
-                outbox = reports.outbox(ctx.montageInstanceId(), ctx.sourceName(), ctx.event().id());
+                outbox = reports.outbox(
+                        ctx.montageInstanceId(), ctx.sourceName(), ctx.event().id());
                 attack.forwardTo(outbox);
             } else {
                 attack.takeReports();
@@ -529,10 +541,10 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
             // not inside the window
             OpenAttackWindows.opened(window);
             if (outbox != null) {
-                outbox.flush();   // what the opening overlap met
+                outbox.flush(); // what the opening overlap met
             } else if (window.takesReports()) {
-                reports.opened(ctx.montageInstanceId(), ctx.sourceName(), ctx.event().id(), window,
-                        rules.reportTolerance);
+                reports.opened(
+                        ctx.montageInstanceId(), ctx.sourceName(), ctx.event().id(), window, rules.reportTolerance);
             }
         }
         return window;
@@ -555,13 +567,15 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
      */
     @Nullable
     private AttackReports reported(NotifyContext ctx, PrefabInstance tree, Entity host) {
-        if (rules.produceHitsOnServer || ctx.montageInstanceId() == 0 || !tree.controlsHost()
+        if (rules.produceHitsOnServer
+                || ctx.montageInstanceId() == 0
+                || !tree.controlsHost()
                 || ESEntityRuntime.controllingPlayer(host) == null) {
             return null;
         }
         boolean steeringHere = ESEntityRuntime.isLocallyControlled(host);
         if (host.level().isClientSide() != steeringHere) {
-            return null;   // a watcher, or a server whose own AI steers it
+            return null; // a watcher, or a server whose own AI steers it
         }
         AttackReports reports = ctx.env().service(AttackReports.class);
         return reports != null && reports.playOf(ctx.montageInstanceId()) != null ? reports : null;
@@ -589,7 +603,7 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
             }
             AttackReports reports = window.takesReports() ? ctx.env().service(AttackReports.class) : null;
             if (reports != null) {
-                reports.closed(window);   // and goes on taking the reports that come after it for a while
+                reports.closed(window); // and goes on taking the reports that come after it for a while
             }
         }
         MontageNotify.broadcast(ctx, name, false);

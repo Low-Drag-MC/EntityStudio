@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.core.state;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * The one sink and source everything encodes through.
@@ -27,7 +27,7 @@ class ESStateBytesTest {
         buffer.f32(-1.25f);
         buffer.f64(Math.PI);
         buffer.utf("es:walking");
-        buffer.bytes(new byte[]{1, 2, 3}, 0, 3);
+        buffer.bytes(new byte[] {1, 2, 3}, 0, 3);
 
         ESStateBytes in = ESStateBytes.reading(buffer.toByteArray());
         assertTrue(in.bool());

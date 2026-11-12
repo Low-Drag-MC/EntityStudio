@@ -46,16 +46,18 @@ public final class IrisDrawCall {
      * either — a shadow lands on ground the subject may also cover, in a colour the pack chooses.
      */
     private static int shadowDraws;
+
     private static int shadowDrawsLastFrame;
     /** Times this method was ENTERED during the shadow pass, whether or not a draw came out of it. */
     private static int shadowEntries;
+
     private static int shadowEntriesLastFrame;
     /** Passes drawn with the pack's glint program — an enchantment glint over a mesh (doc 48 §5.7). */
     private static int glintDraws;
+
     private static int glintDrawsLastFrame;
 
-    private IrisDrawCall() {
-    }
+    private IrisDrawCall() {}
 
     /** How many of our draws went into the shadow map last frame. */
     public static int shadowDrawsLastFrame() {
@@ -96,10 +98,17 @@ public final class IrisDrawCall {
      *         another path. The caller must honour it: drawing nothing is the one outcome that looks
      *         like a bug in somebody else's mod.
      */
-    public static boolean draw(Mesh mesh, MeshRenderData data, MeshSection section,
-                               boolean skinned, @Nullable DeformPool.Slot slot, PoseStack.Pose pose,
-                               DrawMaterial material, int packedLight, int packedOverlay,
-                               int sortedIndices) {
+    public static boolean draw(
+            Mesh mesh,
+            MeshRenderData data,
+            MeshSection section,
+            boolean skinned,
+            @Nullable DeformPool.Slot slot,
+            PoseStack.Pose pose,
+            DrawMaterial material,
+            int packedLight,
+            int packedOverlay,
+            int sortedIndices) {
         // asked once: the two counters have to agree about which pass this was, or "entries >= draws"
         // stops being an invariant and the two stop being comparable
         boolean shadowPass = IrisCompat.isShadowPass();
@@ -110,9 +119,11 @@ public final class IrisDrawCall {
         // has no palette, no joints and no idea the geometry moves. DeformPolicy forces caching on
         // under a pack precisely so this is reachable, but the pool can still be full.
         if (skinned && slot == null) {
-            IrisCompat.degrade("skinned_without_slot", "a skinned mesh could not get a deformation "
-                    + "pool slot, so it is drawn without the pack's shading — raise "
-                    + "rendering.deformPoolBudgetMiB in entitystudio-client.toml");
+            IrisCompat.degrade(
+                    "skinned_without_slot",
+                    "a skinned mesh could not get a deformation "
+                            + "pool slot, so it is drawn without the pack's shading — raise "
+                            + "rendering.deformPoolBudgetMiB in entitystudio-client.toml");
             return false;
         }
         // ⚠️ The pack's program, not the material's: a pack takes over every program it draws with,
@@ -128,10 +139,14 @@ public final class IrisDrawCall {
         if (shader == null) {
             return false;
         }
-        if (!glint && !material.program().wholeUnderPack() && DEGRADED_SHADERS.add(material.shader().id())) {
-            IrisCompat.degrade("shader_" + material.shader().id(), "the shader '" + material.shader().id()
-                    + "' is drawn by the pack's entity program — its own GLSL does not run under a pack, only "
-                    + "its main texture and tint reach the screen");
+        if (!glint
+                && !material.program().wholeUnderPack()
+                && DEGRADED_SHADERS.add(material.shader().id())) {
+            IrisCompat.degrade(
+                    "shader_" + material.shader().id(),
+                    "the shader '" + material.shader().id()
+                            + "' is drawn by the pack's entity program — its own GLSL does not run under a pack, only "
+                            + "its main texture and tint reach the screen");
         }
         // ⚠️ Iris masks colour and depth while a shader it does not manage is applied. If that lock
         // is still held, every draw below writes nothing at all — silently, and only under a pack.
@@ -171,8 +186,8 @@ public final class IrisDrawCall {
         // the model in is exactly what makes it one — the round trip lands in the right place.
         // gl_NormalMatrix picks up the model rotation for the same reason, which is also correct.
         MODEL_VIEW.set(RenderSystem.getModelViewMatrix()).mul(pose.pose());
-        shader.setDefaultUniforms(VertexFormat.Mode.TRIANGLES, MODEL_VIEW,
-                RenderSystem.getProjectionMatrix(), minecraft.getWindow());
+        shader.setDefaultUniforms(
+                VertexFormat.Mode.TRIANGLES, MODEL_VIEW, RenderSystem.getProjectionMatrix(), minecraft.getWindow());
         RenderSystem.setupShaderLights(shader);
         shader.setSampler("Sampler0", textureId);
 
@@ -187,8 +202,16 @@ public final class IrisDrawCall {
 
         int geometrySource = slot != null ? DeformScheduler.poolBufferId() : data.geometryBuffer();
         int geometryVertex = slot != null ? slot.offset() : 0;
-        boolean drawn = IrisMeshCache.get(mesh, data).draw(section, shader.getId(), geometrySource,
-                geometryVertex, packedLight, packedOverlay, sortedIndices, IrisCompat.itemId(material.packItem()));
+        boolean drawn = IrisMeshCache.get(mesh, data)
+                .draw(
+                        section,
+                        shader.getId(),
+                        geometrySource,
+                        geometryVertex,
+                        packedLight,
+                        packedOverlay,
+                        sortedIndices,
+                        IrisCompat.itemId(material.packItem()));
         if (drawn && shadowPass) {
             shadowDraws++;
         }

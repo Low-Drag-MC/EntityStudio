@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.IFieldValueConfigurable;
-
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -14,16 +13,18 @@ import java.util.function.Supplier;
  */
 public final class ChoiceOptions {
 
-    private ChoiceOptions() {
-    }
+    private ChoiceOptions() {}
 
     /**
      * From a plain getter and setter — for a setting whose value is wrapped, and so cannot hand over its
      * {@code IFieldValueConfigurable} directly (see {@code PinnableOptions}); {@code label} maps a stored choice to the
      * lang key it is shown by.
      */
-    public static IConfigurable build(Supplier<String> get, java.util.function.Consumer<String> set,
-                                      List<String> choices, java.util.function.Function<String, String> label) {
+    public static IConfigurable build(
+            Supplier<String> get,
+            java.util.function.Consumer<String> set,
+            List<String> choices,
+            java.util.function.Function<String, String> label) {
         String fallback = choices.isEmpty() ? "" : choices.getFirst();
         return IConfigurable.create(group -> group.addConfigurator(new SelectorConfigurator<>(
                 "",
@@ -31,7 +32,11 @@ public final class ChoiceOptions {
                     String value = get.get();
                     return value == null || value.isEmpty() ? fallback : value;
                 },
-                set, fallback, true, choices, label)));
+                set,
+                fallback,
+                true,
+                choices,
+                label)));
     }
 
     public static IConfigurable build(IFieldValueConfigurable value, Supplier<List<String>> choices) {
@@ -39,15 +44,18 @@ public final class ChoiceOptions {
     }
 
     /** {@code label} maps the stored raw value (e.g. a resource path) to its displayed text. */
-    public static IConfigurable build(IFieldValueConfigurable value, Supplier<List<String>> choices,
-                                      java.util.function.Function<String, String> label) {
+    public static IConfigurable build(
+            IFieldValueConfigurable value,
+            Supplier<List<String>> choices,
+            java.util.function.Function<String, String> label) {
         List<String> resolved = choices.get();
         String fallback = resolved.isEmpty() ? "" : resolved.getFirst();
         return IConfigurable.create(group -> group.addConfigurator(new SelectorConfigurator<>(
                 "",
                 () -> value.getValue() instanceof String s ? s : fallback,
                 value::setValue,
-                fallback, value.forceUpdate(),
+                fallback,
+                value.forceUpdate(),
                 resolved,
                 label)));
     }

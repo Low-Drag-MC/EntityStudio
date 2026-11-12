@@ -1,18 +1,17 @@
 package com.lowdragmc.entitystudio.core.effects;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>When an effect's cues play</b> (doc 33 §29) — Unreal's {@code InvokeGameplayCueEvent} call sites, each read off a
@@ -61,8 +60,10 @@ class GameplayCueEventsTest {
     void aLastingEffectsCuesGoOnBeforeItIsToldAddedAndComeOffBeforeItIsToldRemoved() {
         Log log = new Log();
         Body body = body(log);
-        EffectDef buff = glowing("es:glow").lasting(10f)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 4f)).build();
+        EffectDef buff = glowing("es:glow")
+                .lasting(10f)
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 4f))
+                .build();
 
         int handle = body.effects.apply(EffectSpec.of(buff), 0);
         assertEquals(List.of("ON_ACTIVE", "WHILE_ACTIVE", "added"), log.lines);
@@ -81,20 +82,31 @@ class GameplayCueEventsTest {
         Body body = body(log);
         body.with(AttributeSets.HEALTH, 20f);
 
-        body.effects.apply(EffectSpec.of(glowing("es:hit")
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -3f)).build()), 0);
+        body.effects.apply(
+                EffectSpec.of(glowing("es:hit")
+                        .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -3f))
+                        .build()),
+                0);
         assertEquals(List.of("EXECUTED sent"), log.lines, "an execution is sent: no copy can see it");
         assertEquals(-3f, log.lastModified.get(AttributeSets.HEALTH), 1e-4f);
 
         // a modifier on an attribute this body has not got lands nowhere — Unreal's InternalExecuteMod fails
         log.lines.clear();
-        EffectModifier nowhere = new EffectModifier(AttributeRef.of("estest:mana"), ModOp.ADD_BASE,
-                EffectMagnitude.constant(-1f), GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY);
+        EffectModifier nowhere = new EffectModifier(
+                AttributeRef.of("estest:mana"),
+                ModOp.ADD_BASE,
+                EffectMagnitude.constant(-1f),
+                GameplayTagContainer.EMPTY,
+                GameplayTagContainer.EMPTY);
         body.effects.apply(EffectSpec.of(glowing("es:miss").modifier(nowhere).build()), 0);
         assertEquals(List.of(), log.lines, "nothing landed, so nothing plays");
 
-        body.effects.apply(EffectSpec.of(glowing("es:miss_anyway").modifier(nowhere)
-                .requireModifierSuccessToTriggerCues(false).build()), 0);
+        body.effects.apply(
+                EffectSpec.of(glowing("es:miss_anyway")
+                        .modifier(nowhere)
+                        .requireModifierSuccessToTriggerCues(false)
+                        .build()),
+                0);
         assertEquals(List.of("EXECUTED sent"), log.lines, "unless the effect does not ask for success");
 
         // and an effect with nothing to execute at all always plays — a pure "flash"
@@ -113,7 +125,10 @@ class GameplayCueEventsTest {
         Body body = body(log);
         body.with(AttributeSets.HEALTH, 20f);
 
-        body.effects.apply(EffectSpec.of(glowing("es:handled").execution("estest:cue_handled").build()), 0);
+        body.effects.apply(
+                EffectSpec.of(
+                        glowing("es:handled").execution("estest:cue_handled").build()),
+                0);
 
         assertEquals(19f, body.health(), 1e-4f, "it ran");
         assertEquals(List.of(), log.lines);
@@ -124,8 +139,11 @@ class GameplayCueEventsTest {
         Log log = new Log();
         Body body = body(log);
         body.with(AttributeSets.HEALTH, 20f);
-        EffectDef poison = glowing("es:poison_cue").lasting(10f).every(1f, false)
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)).build();
+        EffectDef poison = glowing("es:poison_cue")
+                .lasting(10f)
+                .every(1f, false)
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
+                .build();
 
         body.effects.apply(EffectSpec.of(poison), 0);
         log.lines.clear();
@@ -141,9 +159,11 @@ class GameplayCueEventsTest {
         // AddActiveGameplayEffectGrantedTagsAndModifiers loops the cues around a call that loops them again
         Log log = new Log();
         Body body = body(log);
-        EffectDef twice = EffectDef.builder("es:two_cues").lasting(5f)
+        EffectDef twice = EffectDef.builder("es:two_cues")
+                .lasting(5f)
                 .cue(EffectCue.of(GameplayTagContainer.of(CUE)))
-                .cue(EffectCue.of(GameplayTagContainer.of(SECOND_CUE))).build();
+                .cue(EffectCue.of(GameplayTagContainer.of(SECOND_CUE)))
+                .build();
 
         body.effects.apply(EffectSpec.of(twice), 0);
 
@@ -156,7 +176,10 @@ class GameplayCueEventsTest {
     void aStackLandingPlaysTheCuesAgainAndSendsThemUnlessTheEffectSuppressesIt() {
         Log log = new Log();
         Body body = body(log);
-        EffectDef stacking = glowing("es:stacks").lasting(5f).stacking(Stacking.Type.AGGREGATE_BY_TARGET, 3).build();
+        EffectDef stacking = glowing("es:stacks")
+                .lasting(5f)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 3)
+                .build();
         body.effects.apply(EffectSpec.of(stacking), 0);
         log.lines.clear();
 
@@ -166,8 +189,11 @@ class GameplayCueEventsTest {
 
         Log quiet = new Log();
         Body other = body(quiet);
-        EffectDef suppressed = glowing("es:quiet_stacks").lasting(5f)
-                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 3).suppressStackingCues(true).build();
+        EffectDef suppressed = glowing("es:quiet_stacks")
+                .lasting(5f)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 3)
+                .suppressStackingCues(true)
+                .build();
         other.effects.apply(EffectSpec.of(suppressed), 0);
         quiet.lines.clear();
         other.effects.apply(EffectSpec.of(suppressed), 0);
@@ -179,10 +205,12 @@ class GameplayCueEventsTest {
         Log log = new Log();
         Body body = body(log);
         body.addTag(CALM, 1);
-        EffectDef focus = glowing("es:focus").infinite()
-                .component(new EffectComponents.TargetTagRequirements(null,
-                        new GameplayTagRequirements(GameplayTagContainer.of(CALM), GameplayTagContainer.EMPTY,
-                                null), null))
+        EffectDef focus = glowing("es:focus")
+                .infinite()
+                .component(new EffectComponents.TargetTagRequirements(
+                        null,
+                        new GameplayTagRequirements(GameplayTagContainer.of(CALM), GameplayTagContainer.EMPTY, null),
+                        null))
                 .build();
         body.effects.apply(EffectSpec.of(focus), 0);
         log.lines.clear();
@@ -238,8 +266,7 @@ class GameplayCueEventsTest {
             }
 
             @Override
-            public void stacked(ActiveEffect effect, int stacks) {
-            }
+            public void stacked(ActiveEffect effect, int stacks) {}
         });
         assertEquals(List.of("ON_ACTIVE", "WHILE_ACTIVE", "added"), log.lines, "played as it was predicted");
 
@@ -249,7 +276,7 @@ class GameplayCueEventsTest {
         assertEquals(List.of("added"), log.lines, "the server's copy does not play it again");
 
         log.lines.clear();
-        body.effects.remove(made.getFirst().handle());   // the key caught up
+        body.effects.remove(made.getFirst().handle()); // the key caught up
         assertEquals(List.of("removed"), log.lines, "and the prediction going takes nothing off");
         assertEquals(1, body.tagCount(CUE), "the copy still holds the tag");
 
@@ -264,7 +291,8 @@ class GameplayCueEventsTest {
         Body body = body(log);
         body.with(AttributeSets.HEALTH, 20f);
         EffectDef hit = glowing("es:predicted_hit")
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -2f)).build();
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -2f))
+                .build();
         List<ActiveEffect> made = new ArrayList<>();
         body.effects.applyPredicted(EffectSpec.of(hit), 0, new ActiveEffects.PredictionSink() {
             @Override
@@ -273,8 +301,7 @@ class GameplayCueEventsTest {
             }
 
             @Override
-            public void stacked(ActiveEffect effect, int stacks) {
-            }
+            public void stacked(ActiveEffect effect, int stacks) {}
         });
         assertEquals(List.of("added", "EXECUTED sent"), log.lines);
         assertEquals(-2f, log.lastModified.get(AttributeSets.HEALTH), 1e-4f, "what it would do, for the magnitude");

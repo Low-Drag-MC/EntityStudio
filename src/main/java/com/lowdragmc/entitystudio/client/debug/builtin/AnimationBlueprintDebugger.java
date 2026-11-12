@@ -1,25 +1,5 @@
 package com.lowdragmc.entitystudio.client.debug.builtin;
 
-import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
-import com.lowdragmc.entitystudio.client.debug.DebugContext;
-import com.lowdragmc.entitystudio.client.debug.DebugLine;
-import com.lowdragmc.entitystudio.client.debug.DebugSection;
-import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
-import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
-import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.CompiledStateMachine;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
-import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
-import com.lowdragmc.entitystudio.core.montage.MontageInstance;
-import com.lowdragmc.entitystudio.runtime.debug.DebugText;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
-import java.util.Locale;
-
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.BAD;
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
@@ -28,6 +8,25 @@ import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugText.fixed;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugText.number;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugText.shortId;
+
+import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
+import com.lowdragmc.entitystudio.client.debug.DebugContext;
+import com.lowdragmc.entitystudio.client.debug.DebugLine;
+import com.lowdragmc.entitystudio.client.debug.DebugSection;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
+import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.CompiledStateMachine;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.runtime.debug.DebugText;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import java.util.List;
+import java.util.Locale;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>An animation blueprint's debugger</b> — Unreal's Animation Blueprint debugging, read only: in the
@@ -44,8 +43,7 @@ public final class AnimationBlueprintDebugger implements ComponentDebugger<Anima
 
     public static final AnimationBlueprintDebugger INSTANCE = new AnimationBlueprintDebugger();
 
-    private AnimationBlueprintDebugger() {
-    }
+    private AnimationBlueprintDebugger() {}
 
     @Override
     public String titleKey() {
@@ -70,8 +68,8 @@ public final class AnimationBlueprintDebugger implements ComponentDebugger<Anima
      *
      * @param instance the instance to describe — the component's own, or one of its linked layers'
      */
-    public static void lines(AnimationBlueprintComponent component, @Nullable AnimGraphInstance instance,
-                             List<DebugLine> into) {
+    public static void lines(
+            AnimationBlueprintComponent component, @Nullable AnimGraphInstance instance, List<DebugLine> into) {
         into.add(new DebugLine("Blueprint  " + shortId(component.blueprintRef()), HEADING));
         if (instance == null) {
             // ⚠️ said rather than left blank: an instance appears once its blueprint, skeleton and
@@ -90,7 +88,8 @@ public final class AnimationBlueprintDebugger implements ComponentDebugger<Anima
      * Each Rigid Body node (doc 56 §18): the asset it simulates, whether it ran this frame, its bodies, the frame's steps
      * and what they cost, and what of the world is in its simulation.
      */
-    private static void rigidBodies(AnimationBlueprintComponent component, AnimGraphInstance instance, List<DebugLine> into) {
+    private static void rigidBodies(
+            AnimationBlueprintComponent component, AnimGraphInstance instance, List<DebugLine> into) {
         List<RigidBodyNode> nodes = instance.nodesOf(RigidBodyNode.class);
         if (nodes.isEmpty()) {
             return;
@@ -98,8 +97,11 @@ public final class AnimationBlueprintDebugger implements ComponentDebugger<Anima
         into.add(new DebugLine("Rigid bodies  " + RigidBodySimulation.liveWorlds() + " worlds", HEADING));
         for (RigidBodyNode node : nodes) {
             String ref = node.overrideAssetRef(instance);
-            String asset = !ref.isEmpty() ? shortId(ref) : node.asset(instance) != null
-                    ? shortId(component.physicsAssetRef().ref()) + " (the body's)" : "no physics asset";
+            String asset = !ref.isEmpty()
+                    ? shortId(ref)
+                    : node.asset(instance) != null
+                            ? shortId(component.physicsAssetRef().ref()) + " (the body's)"
+                            : "no physics asset";
             RigidBodySolver solver = node.solver(instance);
             if (solver == null) {
                 into.add(new DebugLine("  " + asset + "  not simulated yet", DIM));
@@ -114,8 +116,13 @@ public final class AnimationBlueprintDebugger implements ComponentDebugger<Anima
                 text.append(" deferred");
             }
             if (stats.terrainSections() + stats.entityProxies() + stats.bodyCopies() > 0) {
-                text.append(" · world ").append(stats.terrainSections()).append(" sections ")
-                        .append(stats.entityProxies()).append(" entities ").append(stats.bodyCopies()).append(" bodies");
+                text.append(" · world ")
+                        .append(stats.terrainSections())
+                        .append(" sections ")
+                        .append(stats.entityProxies())
+                        .append(" entities ")
+                        .append(stats.bodyCopies())
+                        .append(" bodies");
             }
             into.add(new DebugLine(text.toString(), running ? WHITE : DIM));
         }
@@ -146,7 +153,9 @@ public final class AnimationBlueprintDebugger implements ComponentDebugger<Anima
             for (StateMachineNode.ActiveTransition transition : active) {
                 // the state's own weight, not 1 − alpha: with crossfades stacked, a newer one scales
                 // everything before it, and "1 − alpha" is only the oldest's share
-                text.append("  ← ").append(compiled.state(transition.from()).name()).append(' ')
+                text.append("  ← ")
+                        .append(compiled.state(transition.from()).name())
+                        .append(' ')
                         .append(percent(machine.stateWeight(instance, transition.from())));
             }
             into.add(new DebugLine(text.toString(), active.isEmpty() ? WHITE : MODIFIED));
@@ -165,8 +174,12 @@ public final class AnimationBlueprintDebugger implements ComponentDebugger<Anima
             if (section != null && !section.isEmpty()) {
                 text.append("  ").append(section);
             }
-            text.append("  ").append(fixed(montage.position())).append("s  ×").append(number(montage.playRate()))
-                    .append("  w ").append(fixed(montage.weight()));
+            text.append("  ")
+                    .append(fixed(montage.position()))
+                    .append("s  ×")
+                    .append(number(montage.playRate()))
+                    .append("  w ")
+                    .append(fixed(montage.weight()));
             if (montage.isStopped()) {
                 text.append("  [blending out]");
             } else if (!montage.isPlaying()) {

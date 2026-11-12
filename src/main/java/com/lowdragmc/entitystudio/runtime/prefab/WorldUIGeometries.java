@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Every kind of {@link WorldUIGeometry}: the built-ins, and whatever a mod registers.
@@ -23,8 +22,7 @@ public final class WorldUIGeometries {
         register(WorldUIGeometry.None.ID, WorldUIGeometry.None::new);
     }
 
-    private WorldUIGeometries() {
-    }
+    private WorldUIGeometries() {}
 
     /**
      * Registers a kind. The first registration of an id wins, so a mod cannot replace a built-in.

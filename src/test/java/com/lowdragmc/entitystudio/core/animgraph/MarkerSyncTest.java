@@ -1,13 +1,13 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.linearXTrack;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.SyncMarker;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import org.junit.jupiter.api.Test;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.linearXTrack;
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The arithmetic behind marker sync, both directions — Unreal's
@@ -34,8 +34,15 @@ class MarkerSyncTest {
     }
 
     private static Clip clip(String name, float duration, boolean loop, SyncMarker... markers) {
-        return new Clip(name, duration, loop, new Track[]{linearXTrack("spine", 0f, 1f, duration)},
-                Clip.NO_NOTIFIES, new ClipCurve[0], markers, null);
+        return new Clip(
+                name,
+                duration,
+                loop,
+                new Track[] {linearXTrack("spine", 0f, 1f, duration)},
+                Clip.NO_NOTIFIES,
+                new ClipCurve[0],
+                markers,
+                null);
     }
 
     // ---- leader: time -> position
@@ -95,13 +102,16 @@ class MarkerSyncTest {
      */
     @Test
     void aFollowerLandsHalfWayBetweenItsOwnMarkersNotAtTheLeadersFraction() {
-        MarkerSync.Position leader = MarkerSync.positionAt(walk(), 0.35f);   // 35% through the walk
+        MarkerSync.Position leader = MarkerSync.positionAt(walk(), 0.35f); // 35% through the walk
 
         float runTime = MarkerSync.timeFor(run(), leader, 0.2f);
 
         // 0.15 + 0.5 x (0.4 - 0.15) = 0.275, which is 55% through the run — NOT 35%
         assertEquals(0.275f, runTime, EPS);
-        assertNotEquals(0.35f * 0.5f, runTime, 0.01f,
+        assertNotEquals(
+                0.35f * 0.5f,
+                runTime,
+                0.01f,
                 "phase sync would have put it at 35% of 0.5s = 0.175, with the feet nowhere near");
     }
 
@@ -111,7 +121,10 @@ class MarkerSyncTest {
         MarkerSync.Position atLeftFoot = MarkerSync.positionAt(walk(), 0.1f);
 
         assertEquals(0f, atLeftFoot.alpha(), EPS, "the leader is exactly on LeftFoot");
-        assertEquals(0.15f, MarkerSync.timeFor(run(), atLeftFoot, 0.1f), EPS,
+        assertEquals(
+                0.15f,
+                MarkerSync.timeFor(run(), atLeftFoot, 0.1f),
+                EPS,
                 "so the follower is exactly on its own LeftFoot");
     }
 
@@ -126,9 +139,10 @@ class MarkerSyncTest {
         Clip oneFooted = clip("hop", 0.5f, true, new SyncMarker(0.2f, "LeftFoot"));
         MarkerSync.Position leader = MarkerSync.positionAt(walk(), 0.35f);
 
-        assertEquals(-1f, MarkerSync.timeFor(oneFooted, leader, 0.2f),
-                "no RightFoot to head towards, so no answer");
-        assertEquals(-1f, MarkerSync.timeFor(clip("bare", 1f, true), leader, 0.2f),
+        assertEquals(-1f, MarkerSync.timeFor(oneFooted, leader, 0.2f), "no RightFoot to head towards, so no answer");
+        assertEquals(
+                -1f,
+                MarkerSync.timeFor(clip("bare", 1f, true), leader, 0.2f),
                 "and a clip with no markers at all likewise");
     }
 
@@ -139,14 +153,25 @@ class MarkerSyncTest {
     @Test
     void withRepeatedNamesTheNearestCandidatePairWins() {
         // two full steps in one clip: L R L R
-        Clip twoSteps = clip("twoSteps", 2f, true,
-                new SyncMarker(0.1f, "LeftFoot"), new SyncMarker(0.6f, "RightFoot"),
-                new SyncMarker(1.1f, "LeftFoot"), new SyncMarker(1.6f, "RightFoot"));
-        MarkerSync.Position leader = MarkerSync.positionAt(walk(), 0.35f);   // half way L -> R
+        Clip twoSteps = clip(
+                "twoSteps",
+                2f,
+                true,
+                new SyncMarker(0.1f, "LeftFoot"),
+                new SyncMarker(0.6f, "RightFoot"),
+                new SyncMarker(1.1f, "LeftFoot"),
+                new SyncMarker(1.6f, "RightFoot"));
+        MarkerSync.Position leader = MarkerSync.positionAt(walk(), 0.35f); // half way L -> R
 
-        assertEquals(0.35f, MarkerSync.timeFor(twoSteps, leader, 0.3f), EPS,
+        assertEquals(
+                0.35f,
+                MarkerSync.timeFor(twoSteps, leader, 0.3f),
+                EPS,
                 "near the first step, the first L->R pair wins");
-        assertEquals(1.35f, MarkerSync.timeFor(twoSteps, leader, 1.3f), EPS,
+        assertEquals(
+                1.35f,
+                MarkerSync.timeFor(twoSteps, leader, 1.3f),
+                EPS,
                 "near the second, the second does — same position, different answer");
     }
 
@@ -160,9 +185,14 @@ class MarkerSyncTest {
      */
     @Test
     void theNearestPairIsMeasuredAcrossTheLoopSeamToo() {
-        Clip twoSteps = clip("twoSteps", 2f, true,
-                new SyncMarker(0.1f, "LeftFoot"), new SyncMarker(0.6f, "RightFoot"),
-                new SyncMarker(1.1f, "LeftFoot"), new SyncMarker(1.6f, "RightFoot"));
+        Clip twoSteps = clip(
+                "twoSteps",
+                2f,
+                true,
+                new SyncMarker(0.1f, "LeftFoot"),
+                new SyncMarker(0.6f, "RightFoot"),
+                new SyncMarker(1.1f, "LeftFoot"),
+                new SyncMarker(1.6f, "RightFoot"));
         // leader nearly all the way from RightFoot to the next lap's LeftFoot
         MarkerSync.Position leader = MarkerSync.positionAt(walk(), 0.05f);
         assertEquals(0.9f, leader.alpha(), EPS);

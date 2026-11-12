@@ -23,6 +23,7 @@ public final class GizmoDragBracket {
 
     @Nullable
     private TimelineHost.GizmoDrag drag;
+
     private boolean open;
 
     public GizmoDragBracket(SceneEditor sceneEditor) {

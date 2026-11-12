@@ -2,9 +2,9 @@ package com.lowdragmc.entitystudio.core.movement.graph;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveType;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoves;
@@ -55,8 +55,7 @@ public final class GraphLayeredMove extends LayeredMove {
 
     private static final float[] EMPTY = new float[0];
 
-    public GraphLayeredMove() {
-    }
+    public GraphLayeredMove() {}
 
     /**
      * An activation of {@code graph}, with its authored defaults applied.
@@ -104,8 +103,8 @@ public final class GraphLayeredMove extends LayeredMove {
     }
 
     @Override
-    public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                SharedSettings settings, ProposedMove out) {
+    public boolean generateMove(
+            MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
         CompiledMoveGraph graph = bind(env);
         if (graph == null || !(input.dt > 0f)) {
             return false;
@@ -215,8 +214,10 @@ public final class GraphLayeredMove extends LayeredMove {
 
     @Nullable
     private transient CompiledMoveGraph bound;
+
     @Nullable
     private transient MoveGraphAssets boundTo;
+
     private transient boolean failedToBind;
     private transient float[] ctx = EMPTY;
     private transient float[] regs = EMPTY;

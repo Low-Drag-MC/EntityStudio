@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
 import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
@@ -33,11 +38,6 @@ import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector4f;
 
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
-
 /**
  * <b>A circle on the ground that shows where an ability aims</b> (doc 41 §17.10) — the reticle prefab, its ring, its
  * material and its script, and the targeting keys that put it down or take it away while it is up. What the wither
@@ -63,12 +63,12 @@ public final class GroundReticle {
     public static final Vector4f INVALID_TINT = new Vector4f(1f, 0.3f, 0.3f, 0.9f);
     /** How far in from the rim the ring's solid edge reaches, as a share of its radius. */
     private static final float RING_INNER = 0.85f;
+
     private static final int RING_SEGMENTS = 48;
     /** The fill inside the rim — mostly see-through, so the ground under the circle still reads. */
     private static final int FILL_ALPHA = 60;
 
-    private GroundReticle() {
-    }
+    private GroundReticle() {}
 
     /**
      * <b>The reticle prefab</b> — {@link WorldReticleComponent} at its root, which is what Unreal's
@@ -83,7 +83,7 @@ public final class GroundReticle {
         look.transform().localPosition(0f, 0.05f, 0f);
         MeshRendererComponent ring = new MeshRendererComponent();
         ring.setMesh(AssetRef.of(meshRef));
-        ring.setMaterials(new String[]{materialRef});
+        ring.setMaterials(new String[] {materialRef});
         look.addComponent(ring);
         root.addChild(look);
         ScriptComponent script = new ScriptComponent();
@@ -120,21 +120,19 @@ public final class GroundReticle {
         for (int s = 0; s < n; s++) {
             int fill = 1 + s * 3;
             int nextFill = 1 + ((s + 1) % n) * 3;
-            int[] triangles = {
-                    0, nextFill, fill,
-                    fill + 1, nextFill + 1, fill + 2,
-                    fill + 2, nextFill + 1, nextFill + 2};
+            int[] triangles = {0, nextFill, fill, fill + 1, nextFill + 1, fill + 2, fill + 2, nextFill + 1, nextFill + 2
+            };
             for (int index : triangles) {
                 indices[i++] = index;
             }
         }
         SubMesh ring = new SubMesh(0, positions, normals, uv, colors, null, null, indices);
-        return new Mesh(name, new String[0], new Matrix4f[0], new SubMesh[]{ring});
+        return new Mesh(name, new String[0], new Matrix4f[0], new SubMesh[] {ring});
     }
 
     /** One vertex of the ring: flat, facing up, white with the given alpha. */
-    private static void vertex(float[] positions, float[] normals, float[] uv, byte[] colors, int v, float x, float z,
-                               int alpha) {
+    private static void vertex(
+            float[] positions, float[] normals, float[] uv, byte[] colors, int v, float x, float z, int alpha) {
         positions[v * 3] = x;
         positions[v * 3 + 2] = z;
         normals[v * 3 + 1] = 1f;
@@ -148,7 +146,9 @@ public final class GroundReticle {
     static MaterialData ringMaterial(String name) {
         return new MaterialData(name, BuiltinShaders.UNLIT_ID, java.util.Map.of(), RenderStateOverrides.NONE)
                 .withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.WHITE))
-                .withParam(BuiltinShaders.TINT, MaterialValue.color(VALID_TINT.x, VALID_TINT.y, VALID_TINT.z, VALID_TINT.w))
+                .withParam(
+                        BuiltinShaders.TINT,
+                        MaterialValue.color(VALID_TINT.x, VALID_TINT.y, VALID_TINT.z, VALID_TINT.w))
                 .withBlend(BlendMode.TRANSLUCENT)
                 .withTwoSided(true);
     }
@@ -165,14 +165,14 @@ public final class GroundReticle {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
-        NodeModel initialized = GraphAuthoring.addEvent(model, WorldReticleComponent.ON_PARAMETERS_INITIALIZED,
-                new Vector2f(0, 0));
+        NodeModel initialized =
+                GraphAuthoring.addEvent(model, WorldReticleComponent.ON_PARAMETERS_INITIALIZED, new Vector2f(0, 0));
         NodeModel size = addFunction(model, ESTransform.class, "setLocalScale", new Vector2f(300, 0));
         wire(model, initialized, "next", size, "trigger");
         wire(model, initialized, "aoeScale", size, "scale");
 
-        NodeModel changed = GraphAuthoring.addEvent(model, WorldReticleComponent.ON_VALID_TARGET_CHANGED,
-                new Vector2f(0, 300));
+        NodeModel changed =
+                GraphAuthoring.addEvent(model, WorldReticleComponent.ON_VALID_TARGET_CHANGED, new Vector2f(0, 300));
         NodeModel which = addNode(model, BranchNode.class, new Vector2f(300, 300));
         wire(model, changed, "next", which, "in");
         wire(model, changed, "valid", which, "cond");
@@ -180,14 +180,14 @@ public final class GroundReticle {
         NodeModel ringObject = addFunction(model, ESObject.class, "findObject", new Vector2f(300, 560));
         setInputConstant(ringObject, "path", "Ring");
         // a renderer's Set Color Parameter Value On Materials — a script function of the renderer (doc 47)
-        NodeModel green = addFunction(model, MeshRendererBase.class, "setColorParameterValueOnMaterials",
-                new Vector2f(600, 200));
+        NodeModel green =
+                addFunction(model, MeshRendererBase.class, "setColorParameterValueOnMaterials", new Vector2f(600, 200));
         setInputConstant(green, "parameterName", TINT_PARAMETER);
         setInputConstant(green, "parameterValue", HDRColor.fromPremultiplied(new Vector4f(VALID_TINT)));
         wire(model, ringObject, MemberNodes.RESULT, green, "target");
         wire(model, which, "trueExec", green, "trigger");
-        NodeModel red = addFunction(model, MeshRendererBase.class, "setColorParameterValueOnMaterials",
-                new Vector2f(600, 420));
+        NodeModel red =
+                addFunction(model, MeshRendererBase.class, "setColorParameterValueOnMaterials", new Vector2f(600, 420));
         setInputConstant(red, "parameterName", TINT_PARAMETER);
         setInputConstant(red, "parameterValue", HDRColor.fromPremultiplied(new Vector4f(INVALID_TINT)));
         wire(model, ringObject, MemberNodes.RESULT, red, "target");
@@ -200,10 +200,15 @@ public final class GroundReticle {
      * own — so while it is added they confirm and cancel and do not swing — and nothing of Minecraft's on them either.
      */
     static InputContextDef targetingContext(String confirm, String cancel) {
-        InputContextDef context = new InputContextDef().priority(TARGETING_PRIORITY)
-                .suppressing(VanillaInteraction.BREAK_BLOCK, VanillaInteraction.ATTACK_ENTITY,
-                        VanillaInteraction.SWING_AT_NOTHING, VanillaInteraction.USE_BLOCK,
-                        VanillaInteraction.INTERACT_ENTITY, VanillaInteraction.USE_ITEM);
+        InputContextDef context = new InputContextDef()
+                .priority(TARGETING_PRIORITY)
+                .suppressing(
+                        VanillaInteraction.BREAK_BLOCK,
+                        VanillaInteraction.ATTACK_ENTITY,
+                        VanillaInteraction.SWING_AT_NOTHING,
+                        VanillaInteraction.USE_BLOCK,
+                        VanillaInteraction.INTERACT_ENTITY,
+                        VanillaInteraction.USE_ITEM);
         context.bind(new InputBinding(KeySpec.raw(CONFIRM_KEY), new InputMappingDef(confirm)));
         context.bind(new InputBinding(KeySpec.raw(CANCEL_KEY), new InputMappingDef(cancel)));
         return context;

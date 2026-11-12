@@ -10,8 +10,8 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrackUIState;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
-import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -26,15 +26,14 @@ import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Locale;
 
 /**
  * One slot's row: its segments as blocks — Persona's {@code SAnimSegmentsPanel}, as it behaves in
@@ -56,15 +55,16 @@ public class SlotTrackEditor extends ClipTrackEditor {
     private static final int BLOCK_SELECTED_EDGE = 0xFFFFFFFF;
     private static final int BLOCK_EDGE = 0xFF1A1A1A;
 
-    private SlotTrackEditor() {
-    }
+    private SlotTrackEditor() {}
 
     /** What a slot row remembers between frames: which block is selected, and the drag in flight. */
     public static final class SlotUIState extends ClipTrackUIState {
         @Nullable
         MontageDocument.Segment selected;
+
         boolean dragging;
         float grabOffset;
+
         @Nullable
         CompoundTag dragSnapshot;
         /**
@@ -143,7 +143,10 @@ public class SlotTrackEditor extends ClipTrackEditor {
     @Override
     public UIElement buildLane(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
         SlotUIState st = (SlotUIState) state;
-        UIElement lane = laneShell(ctx, track, "es_montage_lane_slot",
+        UIElement lane = laneShell(
+                ctx,
+                track,
+                "es_montage_lane_slot",
                 (graphics, x, y, w, h) -> drawSegments(ctx, graphics, track, st, x, y, w, h));
         lane.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> onHoverTooltips(ctx, track, lane, e));
         lane.addEventListener(UIEvents.MOUSE_DOWN, e -> onMouseDown(ctx, track, st, e));
@@ -162,8 +165,15 @@ public class SlotTrackEditor extends ClipTrackEditor {
         return lane;
     }
 
-    private void drawSegments(ClipTimelineContext ctx, GuiGraphics graphics, ClipTrack track, SlotUIState st,
-                              float x, float y, float width, float height) {
+    private void drawSegments(
+            ClipTimelineContext ctx,
+            GuiGraphics graphics,
+            ClipTrack track,
+            SlotUIState st,
+            float x,
+            float y,
+            float width,
+            float height) {
         for (MontageDocument.Segment segment : segments(ctx, track)) {
             float x0 = ctx.timeToScreenX(segment.startPos());
             float x1 = ctx.timeToScreenX(segment.endPos());
@@ -206,11 +216,15 @@ public class SlotTrackEditor extends ClipTrackEditor {
             return;
         }
         event.hoverTooltips = new com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips(
-                List.of(Component.literal(AssetLookup.displayName(hit.clipRef())),
-                        Component.translatable("es.montage.segment.at",
+                List.of(
+                        Component.literal(AssetLookup.displayName(hit.clipRef())),
+                        Component.translatable(
+                                "es.montage.segment.at",
                                 String.format(Locale.ROOT, "%.3f", hit.startPos()),
                                 String.format(Locale.ROOT, "%.3f", hit.endPos()))),
-                null, null, null);
+                null,
+                null,
+                null);
     }
 
     // ---- interaction ----
@@ -259,14 +273,14 @@ public class SlotTrackEditor extends ClipTrackEditor {
 
     private void select(ClipTimelineContext ctx, ClipTrack track, SlotUIState st, MontageDocument.Segment segment) {
         st.selected = segment;
-        ctx.selectItemIn(track);   // a plain click: the notify or the section that was selected lets go
+        ctx.selectItemIn(track); // a plain click: the notify or the section that was selected lets go
         ctx.inspectProperty(track, IConfigurable.create(group -> inspectSegment(ctx, track, segment, group)));
     }
 
     /** The box select crossed this row: the first block inside the range is the one (a slot selects one block). */
     @Override
-    public boolean selectInRange(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state,
-                                 float x0, float x1, boolean additive) {
+    public boolean selectInRange(
+            ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state, float x0, float x1, boolean additive) {
         SlotUIState st = (SlotUIState) state;
         MontageDocument.Slot slot = slotOf(ctx, track);
         if (slot == null) {
@@ -385,7 +399,7 @@ public class SlotTrackEditor extends ClipTrackEditor {
         });
         menu.leaf("es.montage.menu.preview_slot", () -> {
             ((MontageEditorState) ctx.state()).setPreviewSlot(slot.name());
-            ctx.requestRebuild();   // the header's mark moved
+            ctx.requestRebuild(); // the header's mark moved
         });
     }
 
@@ -400,7 +414,8 @@ public class SlotTrackEditor extends ClipTrackEditor {
     }
 
     @Override
-    public void buildTrackMenu(TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
+    public void buildTrackMenu(
+            TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
         MontageDocument.Slot slot = slotOf(ctx, track);
         if (slot != null && ctx.writable()) {
             slotMenu(menu, ctx, slot);
@@ -417,23 +432,31 @@ public class SlotTrackEditor extends ClipTrackEditor {
         }
         boolean readOnly = !ctx.writable();
         return IConfigurable.create(group -> {
-            group.addConfigurator(new StringConfigurator("es.montage.slot.name", slot::name, value -> {
-                if (readOnly) {
-                    return;
-                }
-                CompoundTag before = doc(ctx).snapshot();
-                if (doc(ctx).renameSlot(slot, value)) {
-                    push(ctx, "es.montage.edit.rename_slot", before);
-                }
-            }, slot.name(), false));
-            BooleanConfigurator preview = new BooleanConfigurator("es.montage.slot.preview",
+            group.addConfigurator(new StringConfigurator(
+                    "es.montage.slot.name",
+                    slot::name,
+                    value -> {
+                        if (readOnly) {
+                            return;
+                        }
+                        CompoundTag before = doc(ctx).snapshot();
+                        if (doc(ctx).renameSlot(slot, value)) {
+                            push(ctx, "es.montage.edit.rename_slot", before);
+                        }
+                    },
+                    slot.name(),
+                    false));
+            BooleanConfigurator preview = new BooleanConfigurator(
+                    "es.montage.slot.preview",
                     () -> slot.name().equals(doc(ctx).previewSlot()),
                     on -> {
                         if (on) {
                             ((MontageEditorState) ctx.state()).setPreviewSlot(slot.name());
                             ctx.requestRebuild();
                         }
-                    }, slot.name().equals(doc(ctx).previewSlot()), false);
+                    },
+                    slot.name().equals(doc(ctx).previewSlot()),
+                    false);
             preview.setTips(Component.translatable("es.montage.slot.preview.tips"));
             group.addConfigurator(preview);
         });
@@ -450,12 +473,12 @@ public class SlotTrackEditor extends ClipTrackEditor {
      * in front of you. Starting Position is derived too (the segments before it decide it), so it
      * is a live row as well rather than a number field nobody can type into.
      */
-    private void inspectSegment(ClipTimelineContext ctx, ClipTrack track, MontageDocument.Segment segment,
-                                ConfiguratorGroup group) {
+    private void inspectSegment(
+            ClipTimelineContext ctx, ClipTrack track, MontageDocument.Segment segment, ConfiguratorGroup group) {
         MontageDocument document = doc(ctx);
         boolean readOnly = !ctx.writable();
-        group.addConfigurator(InspectorFields.assetRef("es.montage.segment.clip", ESAssetKinds.CLIP,
-                segment::clipRef, ref -> {
+        group.addConfigurator(
+                InspectorFields.assetRef("es.montage.segment.clip", ESAssetKinds.CLIP, segment::clipRef, ref -> {
                     if (readOnly) {
                         return;
                     }
@@ -465,51 +488,77 @@ public class SlotTrackEditor extends ClipTrackEditor {
                     push(ctx, "es.montage.edit.segment", before);
                     ctx.refreshPreview();
                 }));
-        var start = DetailsRows.readOnlyRow("es.montage.segment.start",
-                () -> String.format(Locale.ROOT, "%.3f s", segment.startPos()));
+        var start = DetailsRows.readOnlyRow(
+                "es.montage.segment.start", () -> String.format(Locale.ROOT, "%.3f s", segment.startPos()));
         start.setTips(Component.translatable("es.montage.segment.start.tips"));
         group.addConfigurator(start);
         // ⚠️ The 5th argument is forceUpdate, not read-only: segmentEdit refuses a read-only document
-        NumberConfigurator animStart = new NumberConfigurator("es.montage.segment.anim_start",
-                segment::animStart, value -> segmentEdit(ctx, track, segment,
+        NumberConfigurator animStart = new NumberConfigurator(
+                "es.montage.segment.anim_start",
+                segment::animStart,
+                value -> segmentEdit(
+                        ctx,
+                        track,
+                        segment,
                         () -> document.setSegmentRange(segment, value.floatValue(), segment.animEnd())),
-                segment.animStart(), false);
+                segment.animStart(),
+                false);
         animStart.setRange(0f, Float.MAX_VALUE);
         animStart.setTips(Component.translatable("es.montage.segment.anim_start.tips"));
         group.addConfigurator(animStart);
-        NumberConfigurator animEnd = new NumberConfigurator("es.montage.segment.anim_end",
-                segment::animEnd, value -> segmentEdit(ctx, track, segment,
+        NumberConfigurator animEnd = new NumberConfigurator(
+                "es.montage.segment.anim_end",
+                segment::animEnd,
+                value -> segmentEdit(
+                        ctx,
+                        track,
+                        segment,
                         () -> document.setSegmentRange(segment, segment.animStart(), value.floatValue())),
-                segment.animEnd(), false);
+                segment.animEnd(),
+                false);
         animEnd.setRange(0f, Float.MAX_VALUE);
         animEnd.setTips(Component.translatable("es.montage.segment.anim_end.tips"));
         group.addConfigurator(animEnd);
-        NumberConfigurator rate = new NumberConfigurator("es.montage.segment.play_rate",
-                segment::playRate, value -> segmentEdit(ctx, track, segment, () -> {
+        NumberConfigurator rate = new NumberConfigurator(
+                "es.montage.segment.play_rate",
+                segment::playRate,
+                value -> segmentEdit(ctx, track, segment, () -> {
                     document.setSegmentPlayRate(segment, value.floatValue());
-                    return true;   // any rate is taken (a near-zero one reads as 1)
+                    return true; // any rate is taken (a near-zero one reads as 1)
                 }),
-                segment.playRate(), false);
+                segment.playRate(),
+                false);
         rate.setTips(Component.translatable("es.montage.segment.play_rate.tips"));
         group.addConfigurator(rate);
-        NumberConfigurator loops = new NumberConfigurator("es.montage.segment.loop_count",
-                segment::loopCount, value -> segmentEdit(ctx, track, segment, () -> {
+        NumberConfigurator loops = new NumberConfigurator(
+                "es.montage.segment.loop_count",
+                segment::loopCount,
+                value -> segmentEdit(ctx, track, segment, () -> {
                     document.setSegmentLoopCount(segment, value.intValue());
                     return true;
                 }),
-                segment.loopCount(), false);
+                segment.loopCount(),
+                false);
         loops.setRange(1, 1000);
         loops.setTips(Component.translatable("es.montage.segment.loop_count.tips"));
         group.addConfigurator(loops);
-        var length = DetailsRows.readOnlyRow("es.montage.segment.length",
-                () -> String.format(Locale.ROOT, "%.3f s  =  %d × (%.3f − %.3f) ÷ %.2f",
-                        segment.length(), segment.loopCount(), segment.animEnd(), segment.animStart(),
+        var length = DetailsRows.readOnlyRow(
+                "es.montage.segment.length",
+                () -> String.format(
+                        Locale.ROOT,
+                        "%.3f s  =  %d × (%.3f − %.3f) ÷ %.2f",
+                        segment.length(),
+                        segment.loopCount(),
+                        segment.animEnd(),
+                        segment.animStart(),
                         Math.abs(segment.playRate())));
         length.setTips(Component.translatable("es.montage.segment.length.tips"));
         group.addConfigurator(length);
         if (!readOnly) {
-            ButtonConfigurator reset = new ButtonConfigurator("es.montage.segment.reset",
-                    "es.montage.segment.reset.button", button -> resetSegment(ctx, track, segment));
+            ButtonConfigurator reset = new ButtonConfigurator(
+                    "es.montage.segment.reset",
+                    "es.montage.segment.reset.button",
+                    button -> resetSegment(ctx, track, segment));
             reset.setId("es_montage_segment_reset");
             group.addConfigurator(reset);
         }
@@ -522,8 +571,11 @@ public class SlotTrackEditor extends ClipTrackEditor {
      * the row commits on every keystroke, and "0." is the value the document already holds while
      * "0.3" is being typed — rebuilding then took the caret away after the first character.
      */
-    private void segmentEdit(ClipTimelineContext ctx, ClipTrack track, MontageDocument.Segment segment,
-                             java.util.function.BooleanSupplier mutation) {
+    private void segmentEdit(
+            ClipTimelineContext ctx,
+            ClipTrack track,
+            MontageDocument.Segment segment,
+            java.util.function.BooleanSupplier mutation) {
         if (!ctx.writable()) {
             return;
         }
@@ -545,7 +597,7 @@ public class SlotTrackEditor extends ClipTrackEditor {
             return;
         }
         ctx.pushApplied(key, () -> restore(ctx, after), () -> restore(ctx, before));
-        ctx.requestRebuild();   // a slot may have come or gone; a segment redraws anyway
+        ctx.requestRebuild(); // a slot may have come or gone; a segment redraws anyway
     }
 
     private static void restore(ClipTimelineContext ctx, CompoundTag tag) {

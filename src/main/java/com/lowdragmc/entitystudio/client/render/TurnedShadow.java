@@ -30,19 +30,25 @@ import org.joml.Vector3f;
  */
 public final class TurnedShadow {
 
-    private static final RenderType SHADOW = RenderType.entityShadow(
-            ResourceLocation.withDefaultNamespace("textures/misc/shadow.png"));
+    private static final RenderType SHADOW =
+            RenderType.entityShadow(ResourceLocation.withDefaultNamespace("textures/misc/shadow.png"));
 
-    private TurnedShadow() {
-    }
+    private TurnedShadow() {}
 
     /**
      * Vanilla's arguments, and the frame the body is drawn in.
      *
      * @return whether a shadow was cast — false for an up off the world's axes
      */
-    public static boolean render(PoseStack stack, MultiBufferSource buffers, Entity entity, float weight,
-                                 float partialTicks, LevelReader level, float size, Quaternionfc frame) {
+    public static boolean render(
+            PoseStack stack,
+            MultiBufferSource buffers,
+            Entity entity,
+            float weight,
+            float partialTicks,
+            LevelReader level,
+            float size,
+            Quaternionfc frame) {
         Vector3f up = gridAxis(frame.transform(new Vector3f(0f, 1f, 0f)));
         if (up == null) {
             return false;
@@ -100,8 +106,20 @@ public final class TurnedShadow {
                         continue;
                     }
                     under.set(bx - (int) up.x, by - (int) up.y, bz - (int) up.z);
-                    castOn(pose, consumer, level, in, under, faceX - x, faceY - y, faceZ - z,
-                            across, along, up, size, weight - (float) ShadowLayers.height(feet, face) * 0.5F);
+                    castOn(
+                            pose,
+                            consumer,
+                            level,
+                            in,
+                            under,
+                            faceX - x,
+                            faceY - y,
+                            faceZ - z,
+                            across,
+                            along,
+                            up,
+                            size,
+                            weight - (float) ShadowLayers.height(feet, face) * 0.5F);
                 }
             }
         }
@@ -114,12 +132,24 @@ public final class TurnedShadow {
      *
      * @param faceX where the face's centre is, from the body — as are the other two
      */
-    private static void castOn(PoseStack.Pose pose, VertexConsumer consumer, LevelReader level, BlockPos in,
-                               BlockPos under, double faceX, double faceY, double faceZ, Vector3f across,
-                               Vector3f along, Vector3f up, float size, float weight) {
+    private static void castOn(
+            PoseStack.Pose pose,
+            VertexConsumer consumer,
+            LevelReader level,
+            BlockPos in,
+            BlockPos under,
+            double faceX,
+            double faceY,
+            double faceZ,
+            Vector3f across,
+            Vector3f along,
+            Vector3f up,
+            float size,
+            float weight) {
         BlockState state = level.getBlockState(under);
         int light = level.getMaxLocalRawBrightness(in);
-        if (state.getRenderShape() == RenderShape.INVISIBLE || light <= 3
+        if (state.getRenderShape() == RenderShape.INVISIBLE
+                || light <= 3
                 || !state.isCollisionShapeFullBlock(level, under)) {
             return;
         }
@@ -136,9 +166,19 @@ public final class TurnedShadow {
         corner(pose, consumer, color, faceX, faceY, faceZ, across, along, up, 1, -1, size);
     }
 
-    private static void corner(PoseStack.Pose pose, VertexConsumer consumer, int color, double faceX,
-                               double faceY, double faceZ, Vector3f across, Vector3f along, Vector3f up,
-                               int a, int b, float size) {
+    private static void corner(
+            PoseStack.Pose pose,
+            VertexConsumer consumer,
+            int color,
+            double faceX,
+            double faceY,
+            double faceZ,
+            Vector3f across,
+            Vector3f along,
+            Vector3f up,
+            int a,
+            int b,
+            float size) {
         float px = (float) (faceX + (across.x * a + along.x * b) * 0.5);
         float py = (float) (faceY + (across.y * a + along.y * b) * 0.5);
         float pz = (float) (faceZ + (across.z * a + along.z * b) * 0.5);
@@ -146,8 +186,18 @@ public final class TurnedShadow {
         float onAcross = px * across.x + py * across.y + pz * across.z;
         float onAlong = px * along.x + py * along.y + pz * along.z;
         Vector3f at = pose.pose().transformPosition(px, py, pz, new Vector3f());
-        consumer.addVertex(at.x, at.y, at.z, color, -onAcross / 2.0F / size + 0.5F, -onAlong / 2.0F / size + 0.5F,
-                OverlayTexture.NO_OVERLAY, LightTexture.FULL_BRIGHT, up.x, up.y, up.z);
+        consumer.addVertex(
+                at.x,
+                at.y,
+                at.z,
+                color,
+                -onAcross / 2.0F / size + 0.5F,
+                -onAlong / 2.0F / size + 0.5F,
+                OverlayTexture.NO_OVERLAY,
+                LightTexture.FULL_BRIGHT,
+                up.x,
+                up.y,
+                up.z);
     }
 
     /** {@code v} as the world axis it lies along, signed — or null when it lies along none. */

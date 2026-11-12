@@ -3,11 +3,10 @@ package com.lowdragmc.entitystudio.runtime.script;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphNodeRegistry;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A damage formula as a graph</b> — Unreal's {@code UGameplayEffectExecutionCalculation}
@@ -29,8 +28,7 @@ import java.util.List;
 public class EsCalculationGraph extends EsScriptGraph implements EsFunctionGraph {
 
     public static final GraphNodeRegistry NODE_REGISTRY = GraphNodeRegistry.create(
-            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "calculation_graph"),
-            EsCalculationGraph.class);
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "calculation_graph"), EsCalculationGraph.class);
 
     public EsCalculationGraph() {
         super();

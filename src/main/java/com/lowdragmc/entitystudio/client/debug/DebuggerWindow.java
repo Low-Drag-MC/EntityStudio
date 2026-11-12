@@ -25,17 +25,16 @@ import com.lowdragmc.lowdraglib2.gui.ui.style.StylesheetManager;
 import com.lowdragmc.lowdraglib2.gui.ui.window.ModularUIWindow;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.client.Minecraft;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
-import org.appliedenergistics.yoga.YogaEdge;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.WeakHashMap;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import org.appliedenergistics.yoga.YogaEdge;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The debugger, in a window of its own</b> — the {@link DebugPanels}, with the Hierarchy on the left and the tabs
@@ -69,12 +68,10 @@ public final class DebuggerWindow extends ModularUIWindow {
      * Where the last one was put, and whether it was pinned — for the session, not on disk: a debugger
      * you re-place on your second monitor every time is one you stop opening.
      */
-    private record Placement(int x, int y, int width, int height, boolean alwaysOnTop) {
-    }
+    private record Placement(int x, int y, int width, int height, boolean alwaysOnTop) {}
 
     /** A size of {@code 0} = not placed yet: sized from the game window, see {@link #open()}. */
-    private static Placement lastPlacement = new Placement(Integer.MIN_VALUE, Integer.MIN_VALUE,
-            0, 0, false);
+    private static Placement lastPlacement = new Placement(Integer.MIN_VALUE, Integer.MIN_VALUE, 0, 0, false);
     /**
      * The first window's share of the game window, each way. ⚠️ A share, not pixels: the GUI scale is the
      * game window's, so a fixed 900×520 was 450×260 at scale 2 and a postage stamp at the 4 a 4K screen
@@ -93,6 +90,7 @@ public final class DebuggerWindow extends ModularUIWindow {
     private SplittableWindow tabPane;
     /** Shown in the tab pane while no tab is open — what to do, said rather than blank. */
     private final View emptyView = new View("es.debugger.no_components", Icons.INFORMATION);
+
     private final DebugPanels panels = new DebugPanels(new DebugPanels.Host() {
         @Nullable
         @Override
@@ -133,8 +131,12 @@ public final class DebuggerWindow extends ModularUIWindow {
         var game = Minecraft.getInstance().getWindow();
         int width = at.width() > 0 ? at.width() : (int) (game.getScreenWidth() * DEFAULT_SHARE);
         int height = at.height() > 0 ? at.height() : (int) (game.getScreenHeight() * DEFAULT_SHARE);
-        if (!window.open(offsetBy(at.x(), offset), offsetBy(at.y(), offset),
-                Math.max(MIN_WIDTH, width), Math.max(MIN_HEIGHT, height), false)) {
+        if (!window.open(
+                offsetBy(at.x(), offset),
+                offsetBy(at.y(), offset),
+                Math.max(MIN_WIDTH, width),
+                Math.max(MIN_HEIGHT, height),
+                false)) {
             window.panels.dispose();
             return false;
         }
@@ -219,7 +221,10 @@ public final class DebuggerWindow extends ModularUIWindow {
                 .setOn(lastPlacement.alwaysOnTop(), false)
                 .setOnToggleChanged(this::setAlwaysOnTop)
                 .toggleStyle(style -> {
-                    style.unmarkTexture(Icons.MAGNET.copy().setColor(ColorPattern.GRAY.color).scale(0.8f));
+                    style.unmarkTexture(Icons.MAGNET
+                            .copy()
+                            .setColor(ColorPattern.GRAY.color)
+                            .scale(0.8f));
                     style.markTexture(Icons.MAGNET.copy().scale(0.8f));
                 })
                 .layout(l -> {
@@ -230,12 +235,14 @@ public final class DebuggerWindow extends ModularUIWindow {
         // hidden, not disabled, where the platform will not honour it
         pin.setDisplay(OsWindow.supportsAlwaysOnTop());
 
-        Button maximize = (Button) new Button().setOnClick(e -> toggleMaximized())
+        Button maximize = (Button) new Button()
+                .setOnClick(e -> toggleMaximized())
                 .noText()
                 .addPreIcon(DynamicTexture.of(() -> isMaximized() ? Icons.WINDOW_RESTORE : Icons.WINDOW_MAXIMIZE))
                 .addClass("__white_icon__")
                 .layout(l -> l.height(12).setAspectRatio(1f));
-        Button close = (Button) new Button().setOnClick(e -> onCloseRequested())
+        Button close = (Button) new Button()
+                .setOnClick(e -> onCloseRequested())
                 .noText()
                 .addPreIcon(Icons.WINDOW_CLOSE)
                 .addClass("__white_icon__")
@@ -262,8 +269,8 @@ public final class DebuggerWindow extends ModularUIWindow {
         });
         // nothing from anywhere else may be docked in here, and these may not leave
         windows.setViewFilter(panes::contains);
-        var columns = windows
-                .splitStyle(style -> style.percentage(26).minPercentage(10).maxPercentage(60))
+        var columns = windows.splitStyle(
+                        style -> style.percentage(26).minPercentage(10).maxPercentage(60))
                 .splitNew(YogaEdge.LEFT);
 
         View hierarchyView = new View("es.debugger.hierarchy", Icons.FILE);
@@ -310,8 +317,8 @@ public final class DebuggerWindow extends ModularUIWindow {
     /** Pins the window, and remembers the choice for the next one opened. */
     @Override
     public void setAlwaysOnTop(boolean onTop) {
-        lastPlacement = new Placement(lastPlacement.x(), lastPlacement.y(),
-                lastPlacement.width(), lastPlacement.height(), onTop);
+        lastPlacement = new Placement(
+                lastPlacement.x(), lastPlacement.y(), lastPlacement.width(), lastPlacement.height(), onTop);
         super.setAlwaysOnTop(onTop);
     }
 
@@ -325,8 +332,11 @@ public final class DebuggerWindow extends ModularUIWindow {
         OPEN.remove(this);
         var bounds = restoredBounds();
         if (bounds != null) {
-            lastPlacement = new Placement(bounds.x(), bounds.y(),
-                    Math.max(MIN_WIDTH, bounds.width()), Math.max(MIN_HEIGHT, bounds.height()),
+            lastPlacement = new Placement(
+                    bounds.x(),
+                    bounds.y(),
+                    Math.max(MIN_WIDTH, bounds.width()),
+                    Math.max(MIN_HEIGHT, bounds.height()),
                     lastPlacement.alwaysOnTop());
         }
         try {
@@ -387,7 +397,8 @@ public final class DebuggerWindow extends ModularUIWindow {
 
     /** Whether the tab pane is showing what to do — no tab open, and the hint in their place. */
     public boolean showsHintForTests() {
-        return !panels.hasTabs() && emptyView.getViewContainer() != null
+        return !panels.hasTabs()
+                && emptyView.getViewContainer() != null
                 && emptyView.getViewContainer().isViewSelected(emptyView);
     }
 

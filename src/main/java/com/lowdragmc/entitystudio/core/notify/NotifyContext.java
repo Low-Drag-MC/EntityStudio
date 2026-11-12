@@ -30,14 +30,21 @@ public final class NotifyContext {
 
     private final NotifyFire fire;
     private final Object host;
+
     @Nullable
     private final NamedNotifyTarget namedTarget;
+
     @Nullable
     private final MontagePlayer montages;
+
     private final NotifyEnvironment env;
 
-    public NotifyContext(NotifyFire fire, Object host, @Nullable NamedNotifyTarget namedTarget,
-                         @Nullable MontagePlayer montages, NotifyEnvironment env) {
+    public NotifyContext(
+            NotifyFire fire,
+            Object host,
+            @Nullable NamedNotifyTarget namedTarget,
+            @Nullable MontagePlayer montages,
+            NotifyEnvironment env) {
         this.fire = fire;
         this.host = host;
         this.namedTarget = namedTarget;

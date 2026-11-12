@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.core.statetree;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateChangeType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.UpdatePhase;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -20,13 +19,11 @@ import java.util.function.Consumer;
  */
 final class StateTreeTestFixtures {
 
-    private StateTreeTestFixtures() {
-    }
+    private StateTreeTestFixtures() {}
 
     /** Unreal's {@code FStateTreeTestLog}: what the nodes say, by node name. */
     static final class TestLog {
-        record Item(String name, String message) {
-        }
+        record Item(String name, String message) {}
 
         final List<Item> items = new ArrayList<>();
 
@@ -66,8 +63,7 @@ final class StateTreeTestFixtures {
             public int currentTick;
         }
 
-        Stand() {
-        }
+        Stand() {}
 
         Stand(String name) {
             this.name = name;
@@ -111,8 +107,10 @@ final class StateTreeTestFixtures {
         }
 
         @Override
-        public void stateCompleted(StateTreeExecutionContext context, StateTreeRunStatus completionStatus,
-                                   StateTreeActiveStates completedActiveStates) {
+        public void stateCompleted(
+                StateTreeExecutionContext context,
+                StateTreeRunStatus completionStatus,
+                StateTreeActiveStates completedActiveStates) {
             context.getExternalData(logHandle).log(name, "StateCompleted");
         }
 
@@ -154,8 +152,10 @@ final class StateTreeTestFixtures {
     /** Unreal's {@code FTestTask_PrintValueInstanceData} (:354-395). */
     static class PrintValueData {
         public int value;
+
         @StateTreeProperty(StateTreeProperty.Usage.OUTPUT)
         public int outputValue;
+
         public List<Integer> arrayValue = new ArrayList<>();
         public StateTreeRunStatus enterStateRunStatus = StateTreeRunStatus.RUNNING;
         public StateTreeRunStatus tickRunStatus = StateTreeRunStatus.RUNNING;
@@ -187,8 +187,7 @@ final class StateTreeTestFixtures {
         BiConsumer<StateTreeExecutionContext, PrintValue> customExitStateFunc;
         BiConsumer<StateTreeExecutionContext, PrintValue> customTickFunc;
 
-        PrintValue() {
-        }
+        PrintValue() {}
 
         PrintValue(String name) {
             this.name = name;
@@ -263,8 +262,7 @@ final class StateTreeTestFixtures {
         public int resetValue;
         public List<Integer> resetArrayValue = new ArrayList<>();
 
-        PrintAndReset() {
-        }
+        PrintAndReset() {}
 
         PrintAndReset(String name) {
             super(name);
@@ -335,8 +333,7 @@ final class StateTreeTestFixtures {
             public boolean boolB;
         }
 
-        TaskB() {
-        }
+        TaskB() {}
 
         TaskB(String name) {
             this.name = name;
@@ -365,8 +362,7 @@ final class StateTreeTestFixtures {
         public UpdatePhase phase = UpdatePhase.UNSET;
         StateTreeLinker.Handle<TestLog> logHandle;
 
-        StopTree() {
-        }
+        StopTree() {}
 
         StopTree(String name) {
             this.name = name;
@@ -408,12 +404,12 @@ final class StateTreeTestFixtures {
         static class Data {
             @StateTreeProperty(StateTreeProperty.Usage.OUTPUT)
             public int intA;
+
             @StateTreeProperty(StateTreeProperty.Usage.OUTPUT)
             public int intB;
         }
 
-        IntegersOutput() {
-        }
+        IntegersOutput() {}
 
         IntegersOutput(String name) {
             this.name = name;
@@ -438,8 +434,7 @@ final class StateTreeTestFixtures {
     static class IntWrapper {
         public int value;
 
-        IntWrapper() {
-        }
+        IntWrapper() {}
 
         IntWrapper(int value) {
             this.value = value;
@@ -474,18 +469,21 @@ final class StateTreeTestFixtures {
             public List<IntWrapper> inputIntWrapperArray = new ArrayList<>();
             public int inputIntA;
             public int inputIntB;
+
             @StateTreeProperty(StateTreeProperty.Usage.OUTPUT)
             public boolean outputBool;
+
             @StateTreeProperty(StateTreeProperty.Usage.OUTPUT)
             public int outputInt;
+
             @StateTreeProperty(StateTreeProperty.Usage.OUTPUT)
             public IntWrapper outputIntWrapper = new IntWrapper();
+
             @StateTreeProperty(StateTreeProperty.Usage.OUTPUT)
             public List<IntWrapper> outputIntWrapperArray = new ArrayList<>();
         }
 
-        OutputBindingsTask() {
-        }
+        OutputBindingsTask() {}
 
         OutputBindingsTask(String name) {
             this.name = name;
@@ -533,8 +531,7 @@ final class StateTreeTestFixtures {
 
     /** Unreal's {@code FTestEval_A} (:244-256). */
     static class EvalA extends StateTreeEvaluatorBase {
-        EvalA() {
-        }
+        EvalA() {}
 
         EvalA(String name) {
             this.name = name;
@@ -553,8 +550,7 @@ final class StateTreeTestFixtures {
         BiConsumer<StateTreeExecutionContext, EvalCustom> customExitStateFunc;
         BiConsumer<StateTreeExecutionContext, EvalCustom> customTickFunc;
 
-        EvalCustom() {
-        }
+        EvalCustom() {}
 
         EvalCustom(String name) {
             this.name = name;
@@ -607,8 +603,7 @@ final class StateTreeTestFixtures {
     static class TestCond extends StateTreeConditionBase {
         public boolean testConditionResult = true;
 
-        TestCond() {
-        }
+        TestCond() {}
 
         TestCond(boolean result) {
             this.testConditionResult = result;
@@ -634,8 +629,7 @@ final class StateTreeTestFixtures {
             public boolean success = true;
         }
 
-        BoolCond() {
-        }
+        BoolCond() {}
 
         BoolCond(String name) {
             this.name = name;
@@ -665,8 +659,7 @@ final class StateTreeTestFixtures {
         StateTreeLinker.Handle<TestLog> logHandle;
         BiPredicate<StateTreeExecutionContext, CondPrintValue> customTestConditionFunc;
 
-        CondPrintValue() {
-        }
+        CondPrintValue() {}
 
         CondPrintValue(String name) {
             this.name = name;
@@ -710,8 +703,7 @@ final class StateTreeTestFixtures {
     static class PropertyStructA {
         public int a;
 
-        PropertyStructA() {
-        }
+        PropertyStructA() {}
 
         PropertyStructA(int a) {
             this.a = a;
@@ -734,8 +726,7 @@ final class StateTreeTestFixtures {
         public int b;
         public PropertyStructB structB = new PropertyStructB();
 
-        PropertyStruct() {
-        }
+        PropertyStruct() {}
 
         PropertyStruct(int a, int b) {
             this.a = a;
@@ -751,8 +742,10 @@ final class StateTreeTestFixtures {
     static class PropertyCopy {
         public PropertyStruct item = new PropertyStruct();
         public List<PropertyStruct> array = new ArrayList<>();
+
         @StateTreeProperty(fixedSize = true)
         public List<PropertyStruct> fixedArray = new ArrayList<>();
+
         public PropertyStruct[] cArray = {new PropertyStruct(), new PropertyStruct(), new PropertyStruct()};
         public List<Float> arrayOfFloat = new ArrayList<>();
         public List<Double> arrayOfDouble = new ArrayList<>();
@@ -812,17 +805,16 @@ final class StateTreeTestFixtures {
 
     /** Unreal's {@code ECppClassEnumByte} and friends (:162-196), as Java's one kind of enum. */
     enum TestEnum {
-        A, B, C
+        A,
+        B,
+        C
     }
 
     /** An enum whose constants have bodies — each its own class, the Java flavour that Unreal's four do not have. */
     enum TestBodyEnum {
-        A {
-        },
-        B {
-        },
-        C {
-        }
+        A {},
+        B {},
+        C {}
     }
 
     /** Unreal's {@code FStructWithEnum} (:198-211). */
@@ -831,8 +823,7 @@ final class StateTreeTestFixtures {
         public TestEnum plain = TestEnum.A;
         public TestBodyEnum withBody = TestBodyEnum.A;
 
-        StructWithEnum() {
-        }
+        StructWithEnum() {}
 
         StructWithEnum(TestEnum plain, TestBodyEnum withBody) {
             this.plain = plain;

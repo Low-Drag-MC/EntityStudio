@@ -20,12 +20,11 @@ import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
-
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Consumer;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * Where montages enter the pose graph — Unreal's {@code FAnimNode_Slot} with
@@ -85,6 +84,7 @@ public final class SlotNode extends AnimNode {
          * scalar path ({@code AnimInstanceProxy.cpp:2023-2034}).
          */
         float totalWeight;
+
         final Map<Clip, Bound> bound = new HashMap<>();
         /** Each montage's own curves, resolved to this instance's curve table. Same cap as {@link #bound}. */
         final Map<Montage, MontageCurves> montageCurves = new HashMap<>();
@@ -95,6 +95,7 @@ public final class SlotNode extends AnimNode {
         MontageBoneBlend.Scratch perBone;
         /** Scratch for one curve sample — this runs every update and must not allocate. */
         final float[] curveSample = new float[1];
+
         final Vector3f travel = new Vector3f();
     }
 
@@ -213,8 +214,8 @@ public final class SlotNode extends AnimNode {
      * segments is a hole in the <i>animation</i>, not in the montage's curve. Nesting it inside the
      * segment lookup made a curve go silent for the length of the gap.
      */
-    private void contributeCurves(AnimGraphInstance instance, State s, MontagePlayer montages, float weight,
-                                  float total) {
+    private void contributeCurves(
+            AnimGraphInstance instance, State s, MontagePlayer montages, float weight, float total) {
         float normalise = total > 1f ? 1f / total : 1f;
         for (int i = 0; i < montages.evalCount(); i++) {
             MontageEvalState state = montages.evalState(i);
@@ -231,11 +232,11 @@ public final class SlotNode extends AnimNode {
                 Clip clip = state.instance().clip(slotIndex, segmentIndex);
                 if (clip != null && clip.curveCount() > 0) {
                     Bound bound = bind(instance, s, clip, state.instance().baseClip(slotIndex, segmentIndex));
-                    float time = MontagePose.sampleTime(clip,
-                            track.segments().get(segmentIndex).animPositionAt(position));
+                    float time = MontagePose.sampleTime(
+                            clip, track.segments().get(segmentIndex).animPositionAt(position));
                     for (int c = 0; c < bound.curveSlots.length; c++) {
                         if (montage.curve(clip.curve(c).name()) != null) {
-                            continue;   // the montage overrides this one — Combine, not accumulate
+                            continue; // the montage overrides this one — Combine, not accumulate
                         }
                         instance.accumulateCurve(bound.curveSlots[c], share * bound.cursors.sampleCurve(clip, c, time));
                     }
@@ -254,8 +255,8 @@ public final class SlotNode extends AnimNode {
      * what make a curve sample O(1) rather than a scan from the first key — the same trick
      * {@code SampleCursors} plays for a clip's curves.
      */
-    private void contributeMontageCurves(AnimGraphInstance instance, State s, Montage montage,
-                                         float position, float share) {
+    private void contributeMontageCurves(
+            AnimGraphInstance instance, State s, Montage montage, float position, float share) {
         if (montage.curveCount() == 0) {
             return;
         }
@@ -313,7 +314,8 @@ public final class SlotNode extends AnimNode {
         for (int i = 0; i < montages.evalCount(); i++) {
             MontageEvalState state = montages.evalState(i);
             float w = state.weight() * scale;
-            if (w <= RELEVANCY_EPS || !contributes(state)
+            if (w <= RELEVANCY_EPS
+                    || !contributes(state)
                     || MontageAdditive.kindOf(state, slotName).isAdditive()) {
                 continue;
             }
@@ -339,9 +341,14 @@ public final class SlotNode extends AnimNode {
      *                 because Unreal explicitly does not normalise additives there
      *                 ({@code AnimInstanceProxy.cpp:1756} "we don't normalize the additive poses")
      */
-    private void accumulateAdditives(AnimGraphInstance instance, State s, MontagePlayer montages,
-                                     LocalPose out, LocalPose sample,
-                                     @Nullable MontageBoneBlend.Scratch perJoint, float scale) {
+    private void accumulateAdditives(
+            AnimGraphInstance instance,
+            State s,
+            MontagePlayer montages,
+            LocalPose out,
+            LocalPose sample,
+            @Nullable MontageBoneBlend.Scratch perJoint,
+            float scale) {
         for (int i = 0; i < montages.evalCount(); i++) {
             MontageEvalState state = montages.evalState(i);
             AdditiveType kind = MontageAdditive.kindOf(state, slotName);
@@ -377,7 +384,8 @@ public final class SlotNode extends AnimNode {
     private boolean anyBlendProfile(AnimGraphInstance instance, State s, MontagePlayer montages) {
         for (int i = 0; i < montages.evalCount(); i++) {
             MontageEvalState state = montages.evalState(i);
-            if (state.weight() <= RELEVANCY_EPS || !state.montage().isValidSlot(slotName)
+            if (state.weight() <= RELEVANCY_EPS
+                    || !state.montage().isValidSlot(slotName)
                     || state.blendProfile().isEmpty()) {
                 continue;
             }
@@ -407,10 +415,10 @@ public final class SlotNode extends AnimNode {
      * running; a row per pose would mean a second dimension to grow and to bound. If this ever shows
      * up in a profile, that is the trade to revisit.
      */
-    private void evaluatePerBone(AnimGraphInstance instance, State s, MontagePlayer montages,
-                                 LocalPose out, boolean sourceKept) {
-        MontageBoneBlend.Scratch bone = MontageBoneBlend.scratchFor(s.perBone,
-                instance.binding().skeleton().jointCount());
+    private void evaluatePerBone(
+            AnimGraphInstance instance, State s, MontagePlayer montages, LocalPose out, boolean sourceKept) {
+        MontageBoneBlend.Scratch bone = MontageBoneBlend.scratchFor(
+                s.perBone, instance.binding().skeleton().jointCount());
         s.perBone = bone;
         bone.reset();
         for (int i = 0; i < montages.evalCount(); i++) {
@@ -485,13 +493,14 @@ public final class SlotNode extends AnimNode {
         // A locked clip's root is held at its first frame whether or not the travel is taken
         // (Unreal: extracting, or bForceRootLock).
         RootMotionTrack motion = clip.rootMotion();
-        boolean taken = slotIndex == 0 && clip.enableRootMotion()
+        boolean taken = slotIndex == 0
+                && clip.enableRootMotion()
                 && instance.rootMotionMode() != RootMotionMode.NO_ROOT_MOTION_EXTRACTION;
         if (motion != null && clip.forceRootLock()) {
             bound.binding.lockRoot(dest, motion);
         } else if (motion != null && !taken) {
-            RootMotionSupport.applyToPose(bound.binding, dest,
-                    RootMotionSupport.travelInPose(motion, time, s.travel), motion.turnAt(time));
+            RootMotionSupport.applyToPose(
+                    bound.binding, dest, RootMotionSupport.travelInPose(motion, time, s.travel), motion.turnAt(time));
         }
     }
 

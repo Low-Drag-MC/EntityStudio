@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
@@ -14,8 +16,6 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>A studio entity that is alive</b> — doc 33 §22.
@@ -94,14 +94,15 @@ public class StudioLivingEntityGameTest {
     @PrefixGameTestTemplate(false)
     public static void theWholeEffectPipelineWorksOnIt(GameTestHelper helper) {
         StudioLivingEntity body = spawn(helper, new BlockPos(2, 2, 2));
-        var component = giveBlueprintUnresolved(body, montageSlotBlueprint("idle"),
+        var component = giveBlueprintUnresolved(
+                body,
+                montageSlotBlueprint("idle"),
                 clipLibrary(ref -> null, ref -> null),
                 root -> root.addComponent(new AbilitySystemComponent()));
         AbilitySystemComponent system = component.owner().getComponent(AbilitySystemComponent.class);
         frameThenTick(body);
 
-        assertEq(helper, "our reading is a view of its real health", 20f,
-                system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(helper, "our reading is a view of its real health", 20f, system.attribute(AttributeSets.HEALTH), EPS);
 
         // ⚠️ Both sides, because the shipped formula is power minus armour and a body hitting
         // itself reads both off the same container — five against two is three, and three is a
@@ -109,11 +110,11 @@ public class StudioLivingEntityGameTest {
         system.attributes().setBase(AttributeSets.ATTACK_POWER, 5f);
         system.attributes().setBase(AttributeSets.ARMOR, 2f);
         system.applyEffectToSelf(EffectDef.builder("estest:living_strike")
-                .execution(DamageExecution.ID).build());
+                .execution(DamageExecution.ID)
+                .build());
 
         assertEq(helper, "the formula's answer reached the health bar", 17f, body.getHealth(), EPS);
-        assertEq(helper, "and our reading followed it", 17f,
-                system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(helper, "and our reading followed it", 17f, system.attribute(AttributeSets.HEALTH), EPS);
         helper.succeed();
     }
 
@@ -125,7 +126,9 @@ public class StudioLivingEntityGameTest {
     @PrefixGameTestTemplate(false)
     public static void ourAttributesReachItsMinecraftMap(GameTestHelper helper) {
         StudioLivingEntity body = spawn(helper, new BlockPos(2, 2, 2));
-        var component = giveBlueprintUnresolved(body, montageSlotBlueprint("idle"),
+        var component = giveBlueprintUnresolved(
+                body,
+                montageSlotBlueprint("idle"),
                 clipLibrary(ref -> null, ref -> null),
                 root -> root.addComponent(new AbilitySystemComponent()));
         AbilitySystemComponent system = component.owner().getComponent(AbilitySystemComponent.class);
@@ -154,7 +157,9 @@ public class StudioLivingEntityGameTest {
     @PrefixGameTestTemplate(false)
     public static void anotherModsMaxHealthBuffDoesNotCostTheBodyHealth(GameTestHelper helper) {
         StudioLivingEntity body = spawn(helper, new BlockPos(2, 2, 2));
-        var component = giveBlueprintUnresolved(body, montageSlotBlueprint("idle"),
+        var component = giveBlueprintUnresolved(
+                body,
+                montageSlotBlueprint("idle"),
                 clipLibrary(ref -> null, ref -> null),
                 root -> root.addComponent(new AbilitySystemComponent()));
         AbilitySystemComponent system = component.owner().getComponent(AbilitySystemComponent.class);
@@ -162,23 +167,31 @@ public class StudioLivingEntityGameTest {
         // ⚠️ Somebody else's, with an id that is not ours — a potion, a trinket, another mod.
         var ceiling = body.getAttribute(Attributes.MAX_HEALTH);
         ceiling.addPermanentModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(
-                net.minecraft.resources.ResourceLocation.parse("estest:someone_else"), 8d,
+                net.minecraft.resources.ResourceLocation.parse("estest:someone_else"),
+                8d,
                 net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));
         body.setHealth(28f);
         frameThenTick(body);
 
-        assertEq(helper, "our ceiling is what Minecraft really says, buff included", 28f,
-                system.attribute(AttributeSets.MAX_HEALTH), EPS);
-        assertEq(helper, "and our health is not clamped below the real bar", 28f,
-                system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(
+                helper,
+                "our ceiling is what Minecraft really says, buff included",
+                28f,
+                system.attribute(AttributeSets.MAX_HEALTH),
+                EPS);
+        assertEq(
+                helper,
+                "and our health is not clamped below the real bar",
+                28f,
+                system.attribute(AttributeSets.HEALTH),
+                EPS);
 
         float before = body.getHealth();
-        system.applyEffectToSelf(EffectDef.instant("estest:scratch",
-                com.lowdragmc.entitystudio.core.effects.EffectModifier.of(
-                        AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
+        system.applyEffectToSelf(EffectDef.instant(
+                "estest:scratch",
+                com.lowdragmc.entitystudio.core.effects.EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
 
-        assertEq(helper, "⚠️ one point of damage takes exactly one", 1f,
-                before - body.getHealth(), EPS);
+        assertEq(helper, "⚠️ one point of damage takes exactly one", 1f, before - body.getHealth(), EPS);
         helper.succeed();
     }
 
@@ -198,8 +211,7 @@ public class StudioLivingEntityGameTest {
             frameThenTick(body);
         }
 
-        assertTrue(helper, "it fell (from " + start + " to " + body.getY() + ")",
-                body.getY() < start - 0.5);
+        assertTrue(helper, "it fell (from " + start + " to " + body.getY() + ")", body.getY() < start - 0.5);
         assertTrue(helper, "and landed on the floor", body.onGround());
         helper.succeed();
     }
@@ -216,8 +228,7 @@ public class StudioLivingEntityGameTest {
 
         body.setBlueprintOverride("estest:some_blueprint");
 
-        assertTrue(helper, "it remembered what to play",
-                "estest:some_blueprint".equals(body.blueprintOverride()));
+        assertTrue(helper, "it remembered what to play", "estest:some_blueprint".equals(body.blueprintOverride()));
         assertTrue(helper, "and it is one of ours", body.prefabRef() == null);
         helper.succeed();
     }
@@ -254,10 +265,20 @@ public class StudioLivingEntityGameTest {
         var box = new net.minecraft.world.phys.AABB(
                 helper.absoluteVec(new net.minecraft.world.phys.Vec3(0, 0, 0)),
                 helper.absoluteVec(new net.minecraft.world.phys.Vec3(8, 8, 8)));
-        assertEq(helper, "the alive branch made a living body", (Object) 1,
-                helper.getLevel().getEntities(ESEntities.STUDIO_LIVING.get(), box, e -> true).size());
-        assertEq(helper, "and the plain branch still makes the cheap one", (Object) 1,
-                helper.getLevel().getEntities(ESEntities.STUDIO_ENTITY.get(), box, e -> true).size());
+        assertEq(
+                helper,
+                "the alive branch made a living body",
+                (Object) 1,
+                helper.getLevel()
+                        .getEntities(ESEntities.STUDIO_LIVING.get(), box, e -> true)
+                        .size());
+        assertEq(
+                helper,
+                "and the plain branch still makes the cheap one",
+                (Object) 1,
+                helper.getLevel()
+                        .getEntities(ESEntities.STUDIO_ENTITY.get(), box, e -> true)
+                        .size());
         helper.succeed();
     }
 
@@ -287,9 +308,13 @@ public class StudioLivingEntityGameTest {
         StudioLivingEntity body = made.getFirst();
         // a few ticks of vanilla's head turn, which is what pulled it round
         helper.runAfterDelay(5, () -> {
-            assertTrue(helper, "its look is the way it was put down, at " + body.getYRot(),
+            assertTrue(
+                    helper,
+                    "its look is the way it was put down, at " + body.getYRot(),
                     net.minecraft.util.Mth.degreesDifferenceAbs(body.getYRot(), 180f) < 1e-3f);
-            assertTrue(helper, "and so is its body, at " + body.yBodyRot,
+            assertTrue(
+                    helper,
+                    "and so is its body, at " + body.yBodyRot,
                     net.minecraft.util.Mth.degreesDifferenceAbs(body.yBodyRot, 180f) < 1e-3f);
             helper.succeed();
         });

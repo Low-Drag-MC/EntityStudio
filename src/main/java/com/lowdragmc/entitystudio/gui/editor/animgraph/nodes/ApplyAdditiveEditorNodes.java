@@ -19,16 +19,17 @@ import net.minecraft.network.chat.Component;
  */
 public final class ApplyAdditiveEditorNodes {
 
-    private ApplyAdditiveEditorNodes() {
-    }
+    private ApplyAdditiveEditorNodes() {}
 
     private abstract static class Base extends AnimEditorNode {
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
             context.addInputPort("base", AnimTypeHandles.POSE_LOCAL)
-                    .withDisplayName(Component.translatable("es.node.port.base")).build();
+                    .withDisplayName(Component.translatable("es.node.port.base"))
+                    .build();
             context.addInputPort("additive", AnimTypeHandles.POSE_LOCAL)
-                    .withDisplayName(Component.translatable("es.node.port.additive")).build();
+                    .withDisplayName(Component.translatable("es.node.port.additive"))
+                    .build();
             // 1 rather than a blend's 0: an additive with nothing wired to its alpha is meant to be on
             context.addInputPort("alpha", TypeHandles.FLOAT)
                     .withDisplayName(Component.translatable("es.node.port.alpha"))

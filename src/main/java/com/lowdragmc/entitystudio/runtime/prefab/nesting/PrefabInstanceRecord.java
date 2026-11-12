@@ -1,15 +1,14 @@
 package com.lowdragmc.entitystudio.runtime.prefab.nesting;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
 
 /**
  * A nested occurrence as saved by its containing prefab — Unity's {@code PrefabInstance} + {@code m_Modification}
@@ -22,25 +21,21 @@ public final class PrefabInstanceRecord {
     public static final String PREFAB_KEY = "prefab";
 
     /** A changed value; of the object's own properties when {@code component} is null. */
-    public record Modification(UUID target, @Nullable UUID component, NbtPatch.Change change) {
-    }
+    public record Modification(UUID target, @Nullable UUID component, NbtPatch.Change change) {}
 
-    public record ComponentKey(UUID target, UUID component) {
-    }
+    public record ComponentKey(UUID target, UUID component) {}
 
     /**
      * @param after     the source component it follows, or null for first
      * @param component the component envelope {@code {id, type, data}}
      */
-    public record AddedComponent(UUID target, @Nullable UUID after, CompoundTag component) {
-    }
+    public record AddedComponent(UUID target, @Nullable UUID after, CompoundTag component) {}
 
     /**
      * @param after  the source child it follows, or null for first
      * @param object the saved object, which may hold nested records
      */
-    public record AddedObject(UUID target, @Nullable UUID after, CompoundTag object) {
-    }
+    public record AddedObject(UUID target, @Nullable UUID after, CompoundTag object) {}
 
     private final ResourceLocation prefab;
     private final UUID instance;
@@ -50,9 +45,14 @@ public final class PrefabInstanceRecord {
     private final List<AddedComponent> addedComponents;
     private final List<AddedObject> addedObjects;
 
-    public PrefabInstanceRecord(ResourceLocation prefab, UUID instance, List<Modification> modified,
-                                List<UUID> removedObjects, List<ComponentKey> removedComponents,
-                                List<AddedComponent> addedComponents, List<AddedObject> addedObjects) {
+    public PrefabInstanceRecord(
+            ResourceLocation prefab,
+            UUID instance,
+            List<Modification> modified,
+            List<UUID> removedObjects,
+            List<ComponentKey> removedComponents,
+            List<AddedComponent> addedComponents,
+            List<AddedObject> addedObjects) {
         this.prefab = prefab;
         this.instance = instance;
         this.modified = List.copyOf(modified);
@@ -96,8 +96,11 @@ public final class PrefabInstanceRecord {
     }
 
     public boolean isPristine() {
-        return modified.isEmpty() && removedObjects.isEmpty() && removedComponents.isEmpty()
-                && addedComponents.isEmpty() && addedObjects.isEmpty();
+        return modified.isEmpty()
+                && removedObjects.isEmpty()
+                && removedComponents.isEmpty()
+                && addedComponents.isEmpty()
+                && addedObjects.isEmpty();
     }
 
     // ---- the file ----
@@ -208,7 +211,9 @@ public final class PrefabInstanceRecord {
         for (CompoundTag entry : compounds(tag, "addedComponents")) {
             UUID target = uuid(entry.getString("target"));
             if (target != null && entry.contains("component", Tag.TAG_COMPOUND)) {
-                addedComponents.add(new AddedComponent(target, uuid(entry.getString("after")),
+                addedComponents.add(new AddedComponent(
+                        target,
+                        uuid(entry.getString("after")),
                         entry.getCompound("component").copy()));
             }
         }
@@ -216,12 +221,14 @@ public final class PrefabInstanceRecord {
         for (CompoundTag entry : compounds(tag, "addedObjects")) {
             UUID target = uuid(entry.getString("target"));
             if (target != null && entry.contains("object", Tag.TAG_COMPOUND)) {
-                addedObjects.add(new AddedObject(target, uuid(entry.getString("after")),
+                addedObjects.add(new AddedObject(
+                        target,
+                        uuid(entry.getString("after")),
                         entry.getCompound("object").copy()));
             }
         }
-        return new PrefabInstanceRecord(prefab, instance, modified, removedObjects, removedComponents,
-                addedComponents, addedObjects);
+        return new PrefabInstanceRecord(
+                prefab, instance, modified, removedObjects, removedComponents, addedComponents, addedObjects);
     }
 
     private static List<CompoundTag> compounds(CompoundTag tag, String key) {

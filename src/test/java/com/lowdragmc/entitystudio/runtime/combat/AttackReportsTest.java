@@ -1,23 +1,22 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link AttackReports} without a world (doc 32 §10): which window a report goes to, how long a report waits for its
@@ -33,8 +32,11 @@ class AttackReportsTest {
     private final long[] now = {100};
     private final boolean[] posed = {true};
     private final List<Object[]> sent = new ArrayList<>();
-    private final AttackReports reports = new AttackReports(PLAYS, () -> now[0],
-            (play, source, notify, message) -> sent.add(new Object[]{play, source, notify, message}), () -> posed[0]);
+    private final AttackReports reports = new AttackReports(
+            PLAYS,
+            () -> now[0],
+            (play, source, notify, message) -> sent.add(new Object[] {play, source, notify, message}),
+            () -> posed[0]);
 
     /** A blade that stands where it is told. */
     private static final class Blade implements AttackWindow.Source {
@@ -65,8 +67,15 @@ class AttackReportsTest {
     private static AttackWindow.Query finding(ColliderComponent part) {
         return new AttackWindow.Query() {
             @Override
-            public List<HitResult> cast(EsShape shape, double fromX, double fromY, double fromZ, Quaternionf rotation,
-                                        double toX, double toY, double toZ) {
+            public List<HitResult> cast(
+                    EsShape shape,
+                    double fromX,
+                    double fromY,
+                    double fromZ,
+                    Quaternionf rotation,
+                    double toX,
+                    double toY,
+                    double toZ) {
                 return List.of();
             }
 
@@ -78,8 +87,22 @@ class AttackReportsTest {
     }
 
     private static HitResult on(ColliderComponent part, Vec3 point) {
-        return new HitResult(null, part, null, null, part.objectType(), point, point, new Vector3f(0, 1, 0), 0f,
-                0.0, point, point, false, false, null);
+        return new HitResult(
+                null,
+                part,
+                null,
+                null,
+                part.objectType(),
+                point,
+                point,
+                new Vector3f(0, 1, 0),
+                0f,
+                0.0,
+                point,
+                point,
+                false,
+                false,
+                null);
     }
 
     /** A window that takes reports, its hits collected, with its blade's overlaps meeting nothing at its start. */
@@ -87,8 +110,15 @@ class AttackReportsTest {
         AttackWindow.Query finding = finding(part);
         AttackWindow.Query query = new AttackWindow.Query() {
             @Override
-            public List<HitResult> cast(EsShape shape, double fromX, double fromY, double fromZ, Quaternionf rotation,
-                                        double toX, double toY, double toZ) {
+            public List<HitResult> cast(
+                    EsShape shape,
+                    double fromX,
+                    double fromY,
+                    double fromZ,
+                    Quaternionf rotation,
+                    double toX,
+                    double toY,
+                    double toZ) {
                 return List.of();
             }
 
@@ -98,8 +128,12 @@ class AttackReportsTest {
                 return x == 0 && y == 0 && z == 0 ? List.of() : finding.overlap(shape, x, y, z, rotation);
             }
         };
-        AttackWindow window = new AttackWindow(List.of(new Blade()), query, hits::add,
-                new AttackInfo(null, null, "Slash", 1, 1, new AttackActions(), true), new AttackRules());
+        AttackWindow window = new AttackWindow(
+                List.of(new Blade()),
+                query,
+                hits::add,
+                new AttackInfo(null, null, "Slash", 1, 1, new AttackActions(), true),
+                new AttackRules());
         window.takeReports();
         window.begin();
         return window;
@@ -249,7 +283,8 @@ class AttackReportsTest {
         assertEquals(1, sent.size(), "a full message goes at once");
         outbox.flush();
         assertEquals(2, sent.size());
-        assertEquals(1, ((CompoundTag) sent.get(1)[3]).getList("r", Tag.TAG_COMPOUND).size());
+        assertEquals(
+                1, ((CompoundTag) sent.get(1)[3]).getList("r", Tag.TAG_COMPOUND).size());
     }
 
     @Test
@@ -280,7 +315,9 @@ class AttackReportsTest {
         outbox.hit(new Hit(on(chest, new Vec3(2, 1, 0)), info, null, "", 0f, true), 0);
         outbox.flush();
         assertEquals(1, sent.size());
-        assertEquals(1, ((CompoundTag) sent.get(0)[3]).getList("r", Tag.TAG_COMPOUND).size(),
+        assertEquals(
+                1,
+                ((CompoundTag) sent.get(0)[3]).getList("r", Tag.TAG_COMPOUND).size(),
                 "only the hit landed while posed");
     }
 }

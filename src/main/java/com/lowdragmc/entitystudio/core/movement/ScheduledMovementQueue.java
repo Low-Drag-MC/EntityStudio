@@ -3,10 +3,9 @@ package com.lowdragmc.entitystudio.core.movement;
 import com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffect;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Instant effects and layered moves waiting for a frame</b> — what Unreal's state machine keeps as
@@ -57,8 +56,10 @@ public final class ScheduledMovementQueue {
 
     private static final class Entry {
         final long origin;
+
         @Nullable
         final InstantMoveEffect effect;
+
         @Nullable
         final LayeredMove move;
         /** The frame to run on, or {@link #NOT_YET} while it is still counted by {@link #delay}. */
@@ -68,8 +69,12 @@ public final class ScheduledMovementQueue {
         /** The frame it ran on, or {@link #NOT_YET}. */
         int ranOn = NOT_YET;
 
-        Entry(long origin, @Nullable InstantMoveEffect effect, @Nullable LayeredMove move,
-              int executeFrame, int delay) {
+        Entry(
+                long origin,
+                @Nullable InstantMoveEffect effect,
+                @Nullable LayeredMove move,
+                int executeFrame,
+                int delay) {
             this.origin = origin;
             this.effect = effect;
             this.move = move;
@@ -151,8 +156,8 @@ public final class ScheduledMovementQueue {
      * @return whether anything waiting carried it
      */
     public boolean cancelMovesWithTag(GameplayTag tag, boolean exact) {
-        return entries.removeIf(entry -> entry.ranOn == NOT_YET && entry.move != null
-                && entry.move.hasGameplayTag(tag, exact));
+        return entries.removeIf(
+                entry -> entry.ranOn == NOT_YET && entry.move != null && entry.move.hasGameplayTag(tag, exact));
     }
 
     /** Whether a waiting layered move carries {@code tag} — Unreal's {@code HasFeaturesWithTag} (:799-806). */
@@ -186,8 +191,8 @@ public final class ScheduledMovementQueue {
             if (entry.executeFrame == NOT_YET) {
                 entry.executeFrame = frame + entry.delay - 1;
             }
-            boolean runs = (replaying && entry.ranOn == frame)
-                    || (entry.ranOn == NOT_YET && frame >= entry.executeFrame);
+            boolean runs =
+                    (replaying && entry.ranOn == frame) || (entry.ranOn == NOT_YET && frame >= entry.executeFrame);
             if (!runs) {
                 continue;
             }

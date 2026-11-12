@@ -20,8 +20,7 @@ public class GameplayCueResource extends Resource<GameplayCueDocument> {
 
     public static final GameplayCueResource INSTANCE = new GameplayCueResource();
 
-    protected GameplayCueResource() {
-    }
+    protected GameplayCueResource() {}
 
     @Override
     public IGuiTexture getIcon() {
@@ -36,7 +35,8 @@ public class GameplayCueResource extends Resource<GameplayCueDocument> {
     @Override
     public ResourceProviderContainer<GameplayCueDocument> createResourceProviderContainer(
             IResourceProvider<GameplayCueDocument> provider) {
-        return new InputAssetContainer<>(provider, getIcon(), ESIcons.GAMEPLAY_CUE_BG, GameplayCueDocument::new, GameplayCueDocument::copy);
+        return new InputAssetContainer<>(
+                provider, getIcon(), ESIcons.GAMEPLAY_CUE_BG, GameplayCueDocument::new, GameplayCueDocument::copy);
     }
 
     @Override
@@ -46,7 +46,8 @@ public class GameplayCueResource extends Resource<GameplayCueDocument> {
 
     @Override
     public GameplayCueDocument deserializeResource(Tag nbt, HolderLookup.Provider provider) {
-        return nbt instanceof CompoundTag tag ? GameplayCueDocument.of(GameplayCueNotifyCodec.read(tag))
+        return nbt instanceof CompoundTag tag
+                ? GameplayCueDocument.of(GameplayCueNotifyCodec.read(tag))
                 : new GameplayCueDocument();
     }
 }

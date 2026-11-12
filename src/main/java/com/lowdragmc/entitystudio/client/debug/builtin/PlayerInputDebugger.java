@@ -1,5 +1,13 @@
 package com.lowdragmc.entitystudio.client.debug.builtin;
 
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.BAD;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.lower;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.shortId;
+
 import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
 import com.lowdragmc.entitystudio.client.debug.DebugContext;
 import com.lowdragmc.entitystudio.client.debug.DebugLine;
@@ -13,22 +21,13 @@ import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.input.TriggerEvent;
 import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
 import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.BAD;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugText.lower;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugText.shortId;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A player input component's section</b> — whether this client is the one making its input, whether anything
@@ -63,11 +62,10 @@ public final class PlayerInputDebugger implements ComponentDebugger<PlayerInputC
     private static final int TRIGGERED_COLOUR = 0xFF7CFC7C;
 
     /** This client's own player, with no mover here predicting it — a fault, so said on both surfaces. */
-    private static final DebugLine NOT_STEERED = new DebugLine("  not steered from this client — no mover drives "
-            + "this body here, so no key reaches it", BAD);
+    private static final DebugLine NOT_STEERED = new DebugLine(
+            "  not steered from this client — no mover drives " + "this body here, so no key reaches it", BAD);
 
-    private PlayerInputDebugger() {
-    }
+    private PlayerInputDebugger() {}
 
     @Override
     public String titleKey() {
@@ -75,9 +73,13 @@ public final class PlayerInputDebugger implements ComponentDebugger<PlayerInputC
     }
 
     /** How the component stands — read off it. */
-    public record Steering(int listeners, int lastProducedTick, boolean interrupted,
-                           boolean orientToMovement, boolean finishTurns, boolean baseRelative) {
-    }
+    public record Steering(
+            int listeners,
+            int lastProducedTick,
+            boolean interrupted,
+            boolean orientToMovement,
+            boolean finishTurns,
+            boolean baseRelative) {}
 
     /**
      * One pushed context.
@@ -86,9 +88,14 @@ public final class PlayerInputDebugger implements ComponentDebugger<PlayerInputC
      * @param fromComponents of those, by input context components on this client's player
      * @param fromGraphs     and by graphs ({@code Add Mapping Context}); what is left was pushed by code
      */
-    public record ContextRow(String ref, int priority, int pushed, int fromComponents, int fromGraphs,
-                             PerspectiveFilter perspective, boolean live) {
-    }
+    public record ContextRow(
+            String ref,
+            int priority,
+            int pushed,
+            int fromComponents,
+            int fromGraphs,
+            PerspectiveFilter perspective,
+            boolean live) {}
 
     /**
      * One action being evaluated.
@@ -97,13 +104,15 @@ public final class PlayerInputDebugger implements ComponentDebugger<PlayerInputC
      * @param value    written as Unreal writes it ({@link #value})
      * @param triggers what its own triggers say, or empty
      */
-    public record ActionRow(String id, TriggerEvent event, float seconds, String value, String triggers) {
-    }
+    public record ActionRow(String id, TriggerEvent event, float seconds, String value, String triggers) {}
 
     /** This client's Enhanced Input state — one keyboard, so one of these, whatever body is asked about. */
-    public record Stack(ViewPerspective perspective, boolean mouseTaken, Set<VanillaInteraction> suppressed,
-                        List<ContextRow> contexts, List<ActionRow> actions) {
-    }
+    public record Stack(
+            ViewPerspective perspective,
+            boolean mouseTaken,
+            Set<VanillaInteraction> suppressed,
+            List<ContextRow> contexts,
+            List<ActionRow> actions) {}
 
     @Override
     public void describe(DebugContext<PlayerInputComponent> context, List<DebugLine> into) {
@@ -114,8 +123,12 @@ public final class PlayerInputDebugger implements ComponentDebugger<PlayerInputC
         Entity body = context.entity();
         InputMadeOn madeOn = InputMadeOn.of(body);
         // nothing of this client's stack is read for a body it does not steer: it is not that body's
-        lines(madeOn, DebugNames.entity(body), steering(input),
-                madeOn == InputMadeOn.THIS_CLIENT ? stack(body) : null, into);
+        lines(
+                madeOn,
+                DebugNames.entity(body),
+                steering(input),
+                madeOn == InputMadeOn.THIS_CLIENT ? stack(body) : null,
+                into);
     }
 
     /** Steering and the actions doing something — the contexts and the quiet actions are the window's. */
@@ -129,14 +142,18 @@ public final class PlayerInputDebugger implements ComponentDebugger<PlayerInputC
         InputMadeOn madeOn = InputMadeOn.of(body);
         // ⚠️ One keyboard, so one set of actions — this client's, not this component's. A body wearing two prefabs
         // with a player input each would list them twice; they go under the one the runtime ranks first.
-        boolean actionsHere = madeOn == InputMadeOn.THIS_CLIENT
-                && ESEntityRuntime.find(body, PlayerInputComponent.class) == input;
+        boolean actionsHere =
+                madeOn == InputMadeOn.THIS_CLIENT && ESEntityRuntime.find(body, PlayerInputComponent.class) == input;
         brief(madeOn, steering(input), actionsHere ? busyActions() : List.of(), into);
     }
 
     private static Steering steering(PlayerInputComponent input) {
-        return new Steering(input.inputListenerCount(), input.lastProducedTick(), input.steeringInterrupted(),
-                input.orientRotationToMovement(), input.maintainLastInputOrientation(),
+        return new Steering(
+                input.inputListenerCount(),
+                input.lastProducedTick(),
+                input.steeringInterrupted(),
+                input.orientRotationToMovement(),
+                input.maintainLastInputOrientation(),
                 input.useBaseRelativeMovement());
     }
 
@@ -148,16 +165,21 @@ public final class PlayerInputDebugger implements ComponentDebugger<PlayerInputC
         Map<String, Integer> graphs = InputContextDebugger.graphClaims();
         List<ContextRow> contexts = new ArrayList<>();
         for (ESInputRuntime.ContextView view : runtime.contextsForDebug()) {
-            contexts.add(new ContextRow(view.ref(), view.priority(), runtime.pushCount(view.ref()),
-                    components.getOrDefault(view.ref(), 0), graphs.getOrDefault(view.ref(), 0),
-                    view.perspective(), view.live()));
+            contexts.add(new ContextRow(
+                    view.ref(),
+                    view.priority(),
+                    runtime.pushCount(view.ref()),
+                    components.getOrDefault(view.ref(), 0),
+                    graphs.getOrDefault(view.ref(), 0),
+                    view.perspective(),
+                    view.live()));
         }
         List<ActionRow> actions = new ArrayList<>();
         for (String id : runtime.actionsForDebug()) {
             actions.add(action(runtime, id, runtime.state(id)));
         }
-        return new Stack(runtime.perspective(), runtime.consumesMouse(), runtime.suppressedForDebug(), contexts,
-                actions);
+        return new Stack(
+                runtime.perspective(), runtime.consumesMouse(), runtime.suppressedForDebug(), contexts, actions);
     }
 
     /**
@@ -178,8 +200,12 @@ public final class PlayerInputDebugger implements ComponentDebugger<PlayerInputC
 
     private static ActionRow action(ESInputRuntime runtime, String id, ActionInstance state) {
         TriggerEvent event = state.event();
-        return new ActionRow(id, event, event == TriggerEvent.TRIGGERED ? state.triggeredSeconds()
-                : state.elapsedSeconds(), value(state.value()), runtime.actionTriggerDebugState(id));
+        return new ActionRow(
+                id,
+                event,
+                event == TriggerEvent.TRIGGERED ? state.triggeredSeconds() : state.elapsedSeconds(),
+                value(state.value()),
+                runtime.actionTriggerDebugState(id));
     }
 
     /**
@@ -190,11 +216,10 @@ public final class PlayerInputDebugger implements ComponentDebugger<PlayerInputC
      * @param owner the body's name, for "made on X's client"
      * @param stack this client's input stack — null where the input is not made here, and then not read
      */
-    public static void lines(InputMadeOn madeOn, String owner, Steering steering, @Nullable Stack stack,
-                             List<DebugLine> into) {
+    public static void lines(
+            InputMadeOn madeOn, String owner, Steering steering, @Nullable Stack stack, List<DebugLine> into) {
         switch (madeOn) {
-            case THIS_CLIENT -> {
-            }
+            case THIS_CLIENT -> {}
             case NOT_STEERED -> {
                 into.add(NOT_STEERED);
                 return;
@@ -206,23 +231,30 @@ public final class PlayerInputDebugger implements ComponentDebugger<PlayerInputC
         }
         into.add(new DebugLine("Steering", HEADING));
         if (steering.listeners() == 0) {
-            into.add(new DebugLine("  steered from this client, but no Input Action entry listens — no request "
-                    + "is made unless another object's script writes to it", BAD));
+            into.add(new DebugLine(
+                    "  steered from this client, but no Input Action entry listens — no request "
+                            + "is made unless another object's script writes to it",
+                    BAD));
         } else {
-            into.add(new DebugLine("  steered from this client · " + steering.listeners() + " Input Action "
-                    + (steering.listeners() == 1 ? "entry listens" : "entries listen"), WHITE));
+            into.add(new DebugLine(
+                    "  steered from this client · " + steering.listeners() + " Input Action "
+                            + (steering.listeners() == 1 ? "entry listens" : "entries listen"),
+                    WHITE));
         }
         if (steering.lastProducedTick() == Integer.MIN_VALUE) {
             into.add(new DebugLine("  no request made yet", DIM));
         } else if (steering.interrupted()) {
             into.add(new DebugLine("  steering interrupted after #" + steering.lastProducedTick(), MODIFIED));
         } else {
-            into.add(new DebugLine("  last request #" + steering.lastProducedTick()
-                    + " — what the server ran on is the mover's Input", DIM));
+            into.add(new DebugLine(
+                    "  last request #" + steering.lastProducedTick() + " — what the server ran on is the mover's Input",
+                    DIM));
         }
-        into.add(new DebugLine("  faces " + (steering.orientToMovement() ? "where it moves" : "where it looks")
-                + (steering.finishTurns() ? " · finishes turns" : "")
-                + (steering.baseRelative() ? " · relative to what it stands on" : ""), DIM));
+        into.add(new DebugLine(
+                "  faces " + (steering.orientToMovement() ? "where it moves" : "where it looks")
+                        + (steering.finishTurns() ? " · finishes turns" : "")
+                        + (steering.baseRelative() ? " · relative to what it stands on" : ""),
+                DIM));
         if (stack == null) {
             return;
         }
@@ -241,8 +273,7 @@ public final class PlayerInputDebugger implements ComponentDebugger<PlayerInputC
      */
     public static void brief(InputMadeOn madeOn, Steering steering, List<ActionRow> actions, List<DebugLine> into) {
         switch (madeOn) {
-            case THIS_CLIENT -> {
-            }
+            case THIS_CLIENT -> {}
             case NOT_STEERED -> {
                 into.add(NOT_STEERED);
                 return;
@@ -269,8 +300,7 @@ public final class PlayerInputDebugger implements ComponentDebugger<PlayerInputC
             return new DebugLine(listening + " · no request yet", DIM);
         }
         if (steering.interrupted()) {
-            return new DebugLine(listening + " · steering interrupted after #" + steering.lastProducedTick(),
-                    MODIFIED);
+            return new DebugLine(listening + " · steering interrupted after #" + steering.lastProducedTick(), MODIFIED);
         }
         return new DebugLine(listening + " · last request #" + steering.lastProducedTick(), WHITE);
     }
@@ -300,9 +330,12 @@ public final class PlayerInputDebugger implements ComponentDebugger<PlayerInputC
             return;
         }
         for (ContextRow context : contexts) {
-            StringBuilder line = new StringBuilder("  ").append(shortId(context.ref()))
-                    .append("  p=").append(context.priority())
-                    .append("  ×").append(context.pushed());
+            StringBuilder line = new StringBuilder("  ")
+                    .append(shortId(context.ref()))
+                    .append("  p=")
+                    .append(context.priority())
+                    .append("  ×")
+                    .append(context.pushed());
             List<String> from = new ArrayList<>(3);
             if (context.fromComponents() > 0) {
                 from.add(context.fromComponents() == 1 ? "component" : context.fromComponents() + " components");
@@ -318,7 +351,9 @@ public final class PlayerInputDebugger implements ComponentDebugger<PlayerInputC
                 line.append("  ").append(String.join(", ", from));
             }
             if (!context.live()) {
-                line.append("  — off in this perspective (").append(lower(context.perspective())).append(" only)");
+                line.append("  — off in this perspective (")
+                        .append(lower(context.perspective()))
+                        .append(" only)");
             }
             into.add(new DebugLine(line.toString(), context.live() ? WHITE : DIM));
         }
@@ -337,10 +372,15 @@ public final class PlayerInputDebugger implements ComponentDebugger<PlayerInputC
 
     /** {@code es_jump  triggered  0.250s  (true)  Triggers: …} — Unreal's action line. */
     private static DebugLine action(ActionRow action) {
-        StringBuilder line = new StringBuilder("  ").append(shortId(action.id()))
-                .append("  ").append(lower(action.event()))
-                .append("  ").append(String.format(Locale.ROOT, "%.3fs", action.seconds()))
-                .append("  (").append(action.value()).append(')');
+        StringBuilder line = new StringBuilder("  ")
+                .append(shortId(action.id()))
+                .append("  ")
+                .append(lower(action.event()))
+                .append("  ")
+                .append(String.format(Locale.ROOT, "%.3fs", action.seconds()))
+                .append("  (")
+                .append(action.value())
+                .append(')');
         if (!action.triggers().isEmpty()) {
             line.append("  Triggers: ").append(action.triggers());
         }

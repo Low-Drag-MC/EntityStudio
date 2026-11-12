@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.client.debug;
 
-import com.lowdragmc.entitystudio.runtime.debug.DebugClassChain;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.runtime.debug.DebugClassChain;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Which debuggers a component shows</b> — {@link ComponentDebuggers} over {@link DebugClassChain}: every
@@ -20,11 +19,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ComponentDebuggersTest {
 
-    interface Marked {
-    }
+    interface Marked {}
 
-    interface MarkedMore extends Marked {
-    }
+    interface MarkedMore extends Marked {}
 
     static class Base extends ESComponent {
         @Override
@@ -98,7 +95,8 @@ class ComponentDebuggersTest {
         int markedMore = chain.indexOf(MarkedMore.class);
         int child = chain.indexOf(Child.class);
         assertTrue(esComponent >= 0 && esComponent < base, "ESComponent before the class under it: " + chain);
-        assertTrue(base < marked && marked < markedMore && markedMore < child,
+        assertTrue(
+                base < marked && marked < markedMore && markedMore < child,
                 "the interfaces a level adds come in with that level, a parent interface first: " + chain);
         assertEquals(GrandChild.class, chain.getLast(), "and the class itself last: " + chain);
         assertEquals(chain.size(), chain.stream().distinct().count(), "nothing twice: " + chain);
@@ -118,9 +116,13 @@ class ComponentDebuggersTest {
         register(Base.class, "base");
 
         assertEquals(List.of("base"), titles(Base.class), "the base shows only its own");
-        assertEquals(List.of("base", "marked", "child"), titles(Child.class),
+        assertEquals(
+                List.of("base", "marked", "child"),
+                titles(Child.class),
                 "a subclass its parent's, then the interface it brings, then its own");
-        assertEquals(List.of("base", "marked", "child", "grandchild"), titles(GrandChild.class),
+        assertEquals(
+                List.of("base", "marked", "child", "grandchild"),
+                titles(GrandChild.class),
                 "and two levels down, all of them");
     }
 

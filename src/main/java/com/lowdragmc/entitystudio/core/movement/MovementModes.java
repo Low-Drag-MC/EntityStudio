@@ -100,7 +100,7 @@ public final class MovementModes {
                 .put(new ClimbingMode())
                 .put(new FlyingMode())
                 .put(new GlidingMode())
-                .starting(FALLING);   // start airborne; the first tick finds the floor
+                .starting(FALLING); // start airborne; the first tick finds the floor
         // a fresh rule per placement, not one shared: each placement's numbers are its own.
         // ⚠️ Flight first — the order a mode's rules are added in is the order they are asked in
         for (String mode : java.util.List.of(WALKING, FALLING, SWIMMING, CLIMBING, GLIDING)) {
@@ -121,6 +121,5 @@ public final class MovementModes {
         return table;
     }
 
-    private MovementModes() {
-    }
+    private MovementModes() {}
 }

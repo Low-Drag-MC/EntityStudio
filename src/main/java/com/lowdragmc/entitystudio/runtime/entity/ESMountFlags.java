@@ -108,8 +108,7 @@ public final class ESMountFlags {
     /** First bit a third party may claim. Everything below is reserved. */
     public static final int CUSTOM_0 = 1 << 8;
 
-    private ESMountFlags() {
-    }
+    private ESMountFlags() {}
 
     public static boolean has(int flags, int flag) {
         return (flags & flag) != 0;
@@ -132,8 +131,7 @@ public final class ESMountFlags {
     /** <b>Logic.</b> Drive the body from a prefab that is never drawn — the host keeps its own look. */
     public static final int LOGIC = CONTROL | HIDE_SELF_RENDER;
 
-    private record Named(String name, int flags) {
-    }
+    private record Named(String name, int flags) {}
 
     /**
      * The names {@code /es mount} accepts and {@code /es status} prints.

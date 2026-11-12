@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -39,17 +38,42 @@ import java.util.List;
  * {@code LastRecvFrame} back to none, {@code NetworkPredictionWorldManager.h:476-477}), which its
  * role set-up does; nothing tells this server's copy a client started over, so the client says so.
  */
-public record MoveBatch(int session, List<MoveIntent> moves, double clientX, double clientY,
-                        double clientZ, float clientYaw, String clientMode, float clientTrack,
-                        int clientModifiers, BaseClaim clientBase) {
+public record MoveBatch(
+        int session,
+        List<MoveIntent> moves,
+        double clientX,
+        double clientY,
+        double clientZ,
+        float clientYaw,
+        String clientMode,
+        float clientTrack,
+        int clientModifiers,
+        BaseClaim clientBase) {
 
     /** {@link #clientTrack} when no montage is carrying the body — Unreal's own sentinel. */
     public static final float NO_TRACK = -1f;
 
     /** A claim made standing on nothing. */
-    public MoveBatch(int session, List<MoveIntent> moves, double clientX, double clientY, double clientZ,
-                     float clientYaw, String clientMode, float clientTrack, int clientModifiers) {
-        this(session, moves, clientX, clientY, clientZ, clientYaw, clientMode, clientTrack, clientModifiers,
+    public MoveBatch(
+            int session,
+            List<MoveIntent> moves,
+            double clientX,
+            double clientY,
+            double clientZ,
+            float clientYaw,
+            String clientMode,
+            float clientTrack,
+            int clientModifiers) {
+        this(
+                session,
+                moves,
+                clientX,
+                clientY,
+                clientZ,
+                clientYaw,
+                clientMode,
+                clientTrack,
+                clientModifiers,
                 BaseClaim.NONE);
     }
 
@@ -98,8 +122,7 @@ public record MoveBatch(int session, List<MoveIntent> moves, double clientX, dou
      */
     public static float trackOf(com.lowdragmc.entitystudio.core.movement.MoveState state) {
         for (var move : state.layered.moves()) {
-            if (move instanceof com.lowdragmc.entitystudio.core.movement.layered
-                    .MontageRootMotionMove montage) {
+            if (move instanceof com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove montage) {
                 return montage.elapsed;
             }
         }
@@ -195,9 +218,11 @@ public record MoveBatch(int session, List<MoveIntent> moves, double clientX, dou
         int fields = in.varInt();
         short digest = (short) in.i16();
         if (fields != schema.size() || schema.digest(fields) != digest) {
-            EntityStudio.LOGGER.error("[es] a movement request was written against {} fields whose "
-                    + "shape this side does not share — dropping it rather than decoding it into "
-                    + "the wrong ones", fields);
+            EntityStudio.LOGGER.error(
+                    "[es] a movement request was written against {} fields whose "
+                            + "shape this side does not share — dropping it rather than decoding it into "
+                            + "the wrong ones",
+                    fields);
             return empty();
         }
         List<MoveIntent> moves = new ArrayList<>(count);
@@ -212,7 +237,8 @@ public record MoveBatch(int session, List<MoveIntent> moves, double clientX, dou
         float track = in.f32();
         int modifiers = in.i32();
         BaseRef base = BaseRef.read(in);
-        BaseClaim claim = base.isNone() ? BaseClaim.NONE
+        BaseClaim claim = base.isNone()
+                ? BaseClaim.NONE
                 : new BaseClaim(base.kind(), base.key(), base.part(), in.f64(), in.f64(), in.f64());
         return new MoveBatch(session, moves, x, y, z, yaw, mode, track, modifiers, claim);
     }

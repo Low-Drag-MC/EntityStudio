@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.client.render.iris;
 
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
-
 import java.util.IdentityHashMap;
 import java.util.Map;
 
@@ -19,8 +18,7 @@ public final class IrisMeshCache {
 
     private static final Map<Mesh, IrisMeshData> MESHES = new IdentityHashMap<>();
 
-    private IrisMeshCache() {
-    }
+    private IrisMeshCache() {}
 
     public static IrisMeshData get(Mesh mesh, MeshRenderData data) {
         return MESHES.computeIfAbsent(mesh, key -> new IrisMeshData(key, data));

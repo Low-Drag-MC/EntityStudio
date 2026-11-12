@@ -21,8 +21,7 @@ public interface PhysicsScene {
         void afterTick();
 
         /** The scene is going (its level unloaded): its bodies with it, and the scene forgotten. */
-        default void sceneClosed() {
-        }
+        default void sceneClosed() {}
 
         /** What a level's limit on moving ragdolls sees of it (doc 56 §20.13). */
         default Ragdoll ragdoll() {
@@ -43,8 +42,7 @@ public interface PhysicsScene {
         }
 
         /** Let go by that limit: room again. */
-        default void releaseRagdoll() {
-        }
+        default void releaseRagdoll() {}
     }
 
     /** What a level's limit on moving ragdolls counts. */

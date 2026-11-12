@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.runtime;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -8,9 +9,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The correction offset is applied in exactly one place.</b>
@@ -71,8 +70,11 @@ class VisualOffsetIsAppliedOnceTest {
     @Test
     void onlyTheSharedHelperReadsTheOffset() throws IOException {
         List<Path> callers = sourcesCalling("visualOffset(");
-        List<String> names = callers.stream().map(p -> p.getFileName().toString()).sorted().toList();
-        assertEquals(List.of(THE_ONE_CALLER), names,
+        List<String> names =
+                callers.stream().map(p -> p.getFileName().toString()).sorted().toList();
+        assertEquals(
+                List.of(THE_ONE_CALLER),
+                names,
                 () -> "visualOffset() should be read in one place and read there by every renderer; "
                         + "found " + names + ". A renderer applying it itself offsets that body "
                         + "twice — it overshoots and springs back.");
@@ -86,8 +88,10 @@ class VisualOffsetIsAppliedOnceTest {
     @Test
     void andTheRenderPathReachesIt() throws IOException {
         List<Path> users = sourcesCalling("MoverVisualOffset.of(");
-        List<String> names = users.stream().map(p -> p.getFileName().toString()).sorted().toList();
-        assertTrue(names.contains("EntityRenderDispatcherMixin.java"),
+        List<String> names =
+                users.stream().map(p -> p.getFileName().toString()).sorted().toList();
+        assertTrue(
+                names.contains("EntityRenderDispatcherMixin.java"),
                 () -> "the mixin that offsets every drawn entity should be the caller; found " + names);
     }
 }

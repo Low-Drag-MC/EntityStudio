@@ -19,12 +19,11 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
-import net.minecraft.network.chat.Component;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
 
 /**
  * <b>What a movement graph answers with</b> — the three nodes a graph ends in.
@@ -49,8 +48,7 @@ import java.util.function.Supplier;
  */
 public final class MoveResultEditorNodes {
 
-    private MoveResultEditorNodes() {
-    }
+    private MoveResultEditorNodes() {}
 
     // ⚠️⚠️⚠️ There was a `description(key)` helper here — a wrapped TextElement — and three nodes
     // in this file plus two next door called it. That was the whole of the documentation panel in
@@ -78,11 +76,16 @@ public final class MoveResultEditorNodes {
      * the default for a name it does not recognise, so a typo in {@code mixMode} produced a move
      * that ran, replicated, and mixed the wrong way, with nothing said anywhere.
      */
-    private static SelectorConfigurator<String> choice(String nameKey, IFieldValueConfigurable value,
-                                                       Enum<?>[] constants, String fallback) {
-        return new SelectorConfigurator<>(nameKey,
+    private static SelectorConfigurator<String> choice(
+            String nameKey, IFieldValueConfigurable value, Enum<?>[] constants, String fallback) {
+        return new SelectorConfigurator<>(
+                nameKey,
                 () -> value.getValue() instanceof String chosen ? chosen : fallback,
-                value::setValue, fallback, false, names(constants), name -> label(constants, name));
+                value::setValue,
+                fallback,
+                false,
+                names(constants),
+                name -> label(constants, name));
     }
 
     /** A persisted name's dropdown label — its constant's display key; a name none has is shown as it is. */
@@ -108,17 +111,20 @@ public final class MoveResultEditorNodes {
      * value, so the blank entry is reachable by typing what it reads as rather than only by
      * clearing the box.
      */
-    private static SearchComponentConfigurator<String> search(String nameKey, IFieldValueConfigurable value,
-                                                              Supplier<List<String>> suggestions) {
+    private static SearchComponentConfigurator<String> search(
+            String nameKey, IFieldValueConfigurable value, Supplier<List<String>> suggestions) {
         Supplier<List<String>> candidates = () -> {
             List<String> all = new ArrayList<>();
             all.add("");
             all.addAll(suggestions.get());
             return all;
         };
-        return new SearchComponentConfigurator<>(nameKey,
+        return new SearchComponentConfigurator<>(
+                nameKey,
                 () -> value.getValue() instanceof String chosen ? chosen : "",
-                chosen -> value.setValue(chosen == null ? "" : chosen), "", true,
+                chosen -> value.setValue(chosen == null ? "" : chosen),
+                "",
+                true,
                 (word, handler) -> {
                     String query = word.toLowerCase(Locale.ROOT);
                     for (String candidate : candidates.get()) {
@@ -126,15 +132,18 @@ public final class MoveResultEditorNodes {
                             return;
                         }
                         if (candidate.toLowerCase(Locale.ROOT).contains(query)
-                                || blankLabel().getString().toLowerCase(Locale.ROOT)
-                                .contains(query) && candidate.isEmpty()) {
+                                || blankLabel()
+                                                .getString()
+                                                .toLowerCase(Locale.ROOT)
+                                                .contains(query)
+                                        && candidate.isEmpty()) {
                             handler.accept(candidate);
                         }
                     }
                 },
                 chosen -> chosen,
-                UIElementProvider.text(chosen -> chosen == null || chosen.isEmpty()
-                        ? blankLabel() : Component.literal(chosen)));
+                UIElementProvider.text(
+                        chosen -> chosen == null || chosen.isEmpty() ? blankLabel() : Component.literal(chosen)));
     }
 
     /** What "no mode is asked for" reads as, rather than an empty row that looks like a bug. */
@@ -159,8 +168,16 @@ public final class MoveResultEditorNodes {
 
         @Override
         public List<String> exportedOptions() {
-            return List.of("mode", "mixMode", "priority", "duration", "finishMode",
-                    "finishX", "finishY", "finishZ", "finishClamp");
+            return List.of(
+                    "mode",
+                    "mixMode",
+                    "priority",
+                    "duration",
+                    "finishMode",
+                    "finishX",
+                    "finishY",
+                    "finishZ",
+                    "finishClamp");
         }
 
         /**
@@ -196,9 +213,8 @@ public final class MoveResultEditorNodes {
                     .withDisplayName(Component.empty())
                     .withTooltips(Tooltips.of("es.move.setting.mode.tips"))
                     .withDefaultValue("")
-                    .withConfigurable((value, type) -> IConfigurable.create(group ->
-                            group.addConfigurator(search("es.move.setting.mode", value,
-                                    MovementModes::ids))))
+                    .withConfigurable((value, type) -> IConfigurable.create(
+                            group -> group.addConfigurator(search("es.move.setting.mode", value, MovementModes::ids))))
                     .build();
             // ⚠️ Stored by NAME, like the transition's blend mode: an enum ordinal moves the day the
             // list grows, and this one is persisted. A closed set, so a dropdown — and it used to be
@@ -207,41 +223,51 @@ public final class MoveResultEditorNodes {
                     .withDisplayName(Component.empty())
                     .withTooltips(Tooltips.of("es.move.setting.mix_mode.tips"))
                     .withDefaultValue(MoveMixMode.ADDITIVE_VELOCITY.name())
-                    .withConfigurable((value, type) -> IConfigurable.create(group ->
-                            group.addConfigurator(choice("es.move.setting.mix_mode", value,
-                                    MoveMixMode.values(), MoveMixMode.ADDITIVE_VELOCITY.name()))))
+                    .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(choice(
+                            "es.move.setting.mix_mode",
+                            value,
+                            MoveMixMode.values(),
+                            MoveMixMode.ADDITIVE_VELOCITY.name()))))
                     .build();
             context.addOption("priority", TypeHandles.INT)
                     .withDisplayName(Component.translatable("es.move.setting.priority"))
                     .withTooltips(Tooltips.of("es.move.setting.priority.tips"))
-                    .withDefaultValue(0).build();
+                    .withDefaultValue(0)
+                    .build();
             /// Seconds; 0 is one tick and negative is until cancelled — {@code LayeredMove.duration}.
             context.addOption("duration", TypeHandles.FLOAT)
                     .withDisplayName(Component.translatable("es.move.setting.duration"))
                     .withTooltips(Tooltips.of("es.move.setting.duration.tips"))
-                    .withDefaultValue(0f).build();
+                    .withDefaultValue(0f)
+                    .build();
             context.addOption("finishMode", TypeHandles.STRING)
                     .withDisplayName(Component.empty())
                     .withTooltips(Tooltips.of("es.move.setting.finish_mode.tips"))
                     .withDefaultValue(FinishVelocity.Mode.MAINTAIN.name())
-                    .withConfigurable((value, type) -> IConfigurable.create(group ->
-                            group.addConfigurator(choice("es.move.setting.finish_mode", value,
-                                    FinishVelocity.Mode.values(), FinishVelocity.Mode.MAINTAIN.name()))))
+                    .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(choice(
+                            "es.move.setting.finish_mode",
+                            value,
+                            FinishVelocity.Mode.values(),
+                            FinishVelocity.Mode.MAINTAIN.name()))))
                     .build();
             // ⚠️ Only one of these four is read, and which depends on the mode above: Set uses the
             // three, Clamp uses the fourth, Maintain uses none — see FinishVelocity.
             context.addOption("finishX", TypeHandles.FLOAT)
                     .withDisplayName(Component.translatable("es.move.setting.finish_x"))
-                    .withDefaultValue(0f).build();
+                    .withDefaultValue(0f)
+                    .build();
             context.addOption("finishY", TypeHandles.FLOAT)
                     .withDisplayName(Component.translatable("es.move.setting.finish_y"))
-                    .withDefaultValue(0f).build();
+                    .withDefaultValue(0f)
+                    .build();
             context.addOption("finishZ", TypeHandles.FLOAT)
                     .withDisplayName(Component.translatable("es.move.setting.finish_z"))
-                    .withDefaultValue(0f).build();
+                    .withDefaultValue(0f)
+                    .build();
             context.addOption("finishClamp", TypeHandles.FLOAT)
                     .withDisplayName(Component.translatable("es.move.setting.finish_clamp"))
-                    .withDefaultValue(0f).build();
+                    .withDefaultValue(0f)
+                    .build();
         }
 
         @Override
@@ -257,21 +283,24 @@ public final class MoveResultEditorNodes {
             context.addInputPort("yaw", TypeHandles.FLOAT)
                     .withDisplayName(Component.translatable("es.node.port.turn_yaw"))
                     .withTooltips(Tooltips.of("es.node.port.turn_yaw.tips"))
-                    .withDefaultValue(0f).build();
+                    .withDefaultValue(0f)
+                    .build();
             context.addInputPort("pitch", TypeHandles.FLOAT)
                     .withDisplayName(Component.translatable("es.node.port.turn_pitch"))
                     .withTooltips(Tooltips.of("es.node.port.turn_pitch.tips"))
-                    .withDefaultValue(0f).build();
+                    .withDefaultValue(0f)
+                    .build();
             context.addInputPort("roll", TypeHandles.FLOAT)
                     .withDisplayName(Component.translatable("es.node.port.turn_roll"))
                     .withTooltips(Tooltips.of("es.node.port.turn_roll.tips"))
-                    .withDefaultValue(0f).build();
+                    .withDefaultValue(0f)
+                    .build();
             context.addInputPort("contributed", TypeHandles.BOOL)
                     .withDisplayName(Component.translatable("es.node.port.contributed"))
                     .withTooltips(Tooltips.of("es.node.port.contributed.tips"))
-                    .withDefaultValue(true).build();
+                    .withDefaultValue(true)
+                    .build();
         }
-
     }
 
     /**
@@ -307,7 +336,8 @@ public final class MoveResultEditorNodes {
          */
         private String portTipKey() {
             return NodeTypeIds.MOVE_SET_STATE.equals(irTypeId())
-                    ? "es.node.move.set_state.desc.port" : "es.node.move.initial_state.desc.port";
+                    ? "es.node.move.set_state.desc.port"
+                    : "es.node.move.initial_state.desc.port";
         }
 
         @Override
@@ -315,7 +345,8 @@ public final class MoveResultEditorNodes {
             context.addOption("var", TypeHandles.STRING)
                     .withDisplayName(Component.translatable("es.move.setting.var"))
                     .withTooltips(Tooltips.of("es.move.setting.var.tips"))
-                    .withDefaultValue("").build();
+                    .withDefaultValue("")
+                    .build();
         }
 
         @Override

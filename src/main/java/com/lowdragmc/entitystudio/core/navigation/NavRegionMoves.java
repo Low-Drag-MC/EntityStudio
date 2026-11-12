@@ -154,8 +154,8 @@ final class NavRegionMoves {
      * Into the next column along an axis — {@code NavPathfinder.side}: walked, up a stair, jumped, climbed over from a
      * ladder, out of the water, down, fallen, swum, waded, through a door.
      */
-    private static void side(NavSection fs, int u, long cellU, NavSection ts, int v, long cellV, int rise, int dx,
-                             int dz, Sink sink) {
+    private static void side(
+            NavSection fs, int u, long cellU, NavSection ts, int v, long cellV, int rise, int dx, int dz, Sink sink) {
         // leaving: a doorway along its axis only, and only a body narrow enough; a shut gate along its axis
         boolean narrow = false;
         if (NavCell.has(cellU, NavCell.DOOR)) {
@@ -180,13 +180,26 @@ final class NavRegionMoves {
                     return;
                 }
                 // the bottom of deep water: swum at for a body whose head is out, waded along for one that walks it
-                sink.step(u, v, NavRegionLinks.need(rise, 0, -rise, 0,
-                        Math.min(roomV - Math.max(0, -rise), rise > 0 ? roomU - rise : 255), narrow), ground,
+                sink.step(
+                        u,
+                        v,
+                        NavRegionLinks.need(
+                                rise,
+                                0,
+                                -rise,
+                                0,
+                                Math.min(roomV - Math.max(0, -rise), rise > 0 ? roomU - rise : 255),
+                                narrow),
+                        ground,
                         SWIM | UNDERWATER);
             }
             if (rise > 0 && rise <= UP && !wetU) {
                 // jumped into: a swimmer at the surface, or one walking the bottom
-                sink.step(u, v, NavRegionLinks.need(0, rise, 0, 0, Math.min(roomV, roomU - rise), narrow), JUMP | ground,
+                sink.step(
+                        u,
+                        v,
+                        NavRegionLinks.need(0, rise, 0, 0, Math.min(roomV, roomU - rise), narrow),
+                        JUMP | ground,
                         0L);
             }
             return;
@@ -229,8 +242,9 @@ final class NavRegionMoves {
             int profile = NavCell.profile(cellV);
             if (profile != 0 && rise <= 16 + STEP) {
                 // up a stair's front, from this side
-                int side = dx > 0 ? NavEntryProfiles.WEST : dx < 0 ? NavEntryProfiles.EAST
-                        : dz > 0 ? NavEntryProfiles.NORTH : NavEntryProfiles.SOUTH;
+                int side = dx > 0
+                        ? NavEntryProfiles.WEST
+                        : dx < 0 ? NavEntryProfiles.EAST : dz > 0 ? NavEntryProfiles.NORTH : NavEntryProfiles.SOUTH;
                 int step = stairStep(ts.profiles(), profile, side, rise);
                 sink.step(u, v, NavRegionLinks.need(Math.max(step, rise - 16), 0, 0, 0, room, narrow), walked, 0L);
             }
@@ -244,8 +258,7 @@ final class NavRegionMoves {
             }
             if (NavCell.has(cellU, NavCell.CLIMB | NavCell.SCAFFOLD)) {
                 // holding a ladder, up it and over: up to a block and a step
-                sink.step(u, v, NavRegionLinks.need(rise - 16, 0, 0, 0, jumped, narrow), CLIMB | ground | doorway,
-                        0L);
+                sink.step(u, v, NavRegionLinks.need(rise - 16, 0, 0, 0, jumped, narrow), CLIMB | ground | doorway, 0L);
             }
             return;
         }
@@ -254,14 +267,19 @@ final class NavRegionMoves {
         int profile = NavCell.profile(cellU);
         if (profile != 0 && drop <= 16 + STEP) {
             // down a stair's front: the way up it from this side, backwards
-            int side = dx > 0 ? NavEntryProfiles.EAST : dx < 0 ? NavEntryProfiles.WEST
-                    : dz > 0 ? NavEntryProfiles.SOUTH : NavEntryProfiles.NORTH;
+            int side = dx > 0
+                    ? NavEntryProfiles.EAST
+                    : dx < 0 ? NavEntryProfiles.WEST : dz > 0 ? NavEntryProfiles.SOUTH : NavEntryProfiles.NORTH;
             int step = stairStep(fs.profiles(), profile, side, drop);
             sink.step(u, v, NavRegionLinks.need(Math.max(step, drop - 16), 0, 0, 0, room, narrow), walked, 0L);
         }
         if (drop > 0) {
-            sink.step(u, v, NavRegionLinks.need(0, 0, drop, 0, room, narrow), (rung != 0L ? CLIMB : DROP) | ground
-                    | doorway, 0L);
+            sink.step(
+                    u,
+                    v,
+                    NavRegionLinks.need(0, 0, drop, 0, room, narrow),
+                    (rung != 0L ? CLIMB : DROP) | ground | doorway,
+                    0L);
         }
     }
 
@@ -285,9 +303,21 @@ final class NavRegionMoves {
      * walks level into, nobody takes it — a terrace's corner, a wall's — and the least rise into each is a step the body
      * needs as well.
      */
-    private static void diagonal(NavSection fs, int u, long cellU, NavSection ts, int v, long cellV, int rise, int lx,
-                                 int lz, int dx, int dz, Sink sink) {
-        if (Math.abs(rise) > STEP || NavCell.has(cellU, NavCell.DOOR)
+    private static void diagonal(
+            NavSection fs,
+            int u,
+            long cellU,
+            NavSection ts,
+            int v,
+            long cellV,
+            int rise,
+            int lx,
+            int lz,
+            int dx,
+            int dz,
+            Sink sink) {
+        if (Math.abs(rise) > STEP
+                || NavCell.has(cellU, NavCell.DOOR)
                 || NavCell.has(cellU, NavCell.GATE) && !NavCell.has(cellU, NavCell.OPEN)
                 || NavCell.has(cellV, NavCell.NO_FLOOR | NavCell.DOOR | NavCell.CLIMB | NavCell.SCAFFOLD)
                 || NavCell.has(cellV, NavCell.GATE) && !NavCell.has(cellV, NavCell.OPEN)) {
@@ -323,7 +353,8 @@ final class NavRegionMoves {
         int high = floor + STEP;
         int least = Integer.MAX_VALUE;
         for (int sy = low >> 8; sy <= high >> 8; sy++) {
-            NavSection section = fs.x() == sx && fs.y() == sy && fs.z() == sz ? fs
+            NavSection section = fs.x() == sx && fs.y() == sy && fs.z() == sz
+                    ? fs
                     : ts.x() == sx && ts.y() == sy && ts.z() == sz ? ts : null;
             if (section == null) {
                 int bottom = Math.max(low, sy << 8);
@@ -349,11 +380,16 @@ final class NavRegionMoves {
     private static void vertical(NavSection fs, int u, long cellU, NavSection ts, int v, long cellV, Sink sink) {
         int above = (ts.y() << 4) + NavCell.y(cellV) - ((fs.y() << 4) + NavCell.y(cellU));
         if (above == 1) {
-            if (!NavCell.has(cellU, NavCell.CLIMB | NavCell.SCAFFOLD) || NavCell.has(cellV, NavCell.SWIM | NavCell.DOOR)
+            if (!NavCell.has(cellU, NavCell.CLIMB | NavCell.SCAFFOLD)
+                    || NavCell.has(cellV, NavCell.SWIM | NavCell.DOOR)
                     || NavCell.has(cellV, NavCell.GATE) && !NavCell.has(cellV, NavCell.OPEN)) {
                 return;
             }
-            sink.step(u, v, NavRegionLinks.need(0, 0, 0, 0, NavCell.headroom(cellV), false), CLIMB | ground(ts, v, cellV),
+            sink.step(
+                    u,
+                    v,
+                    NavRegionLinks.need(0, 0, 0, 0, NavCell.headroom(cellV), false),
+                    CLIMB | ground(ts, v, cellV),
                     0L);
         } else if (above == -1) {
             if (!NavCell.has(cellV, NavCell.CLIMB | NavCell.SCAFFOLD) || NavCell.has(cellV, NavCell.SWIM)) {

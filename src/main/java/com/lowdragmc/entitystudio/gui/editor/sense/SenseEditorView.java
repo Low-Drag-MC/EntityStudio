@@ -10,13 +10,12 @@ import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.nbt.CompoundTag;
-import org.appliedenergistics.yoga.YogaEdge;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Consumer;
+import net.minecraft.nbt.CompoundTag;
+import org.appliedenergistics.yoga.YogaEdge;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The sense editor</b> — Unreal's AI Sense Blueprint editor, in two panes (doc 50 §6):
@@ -40,6 +39,7 @@ public class SenseEditorView extends View {
     private final Inspector inspector = new Inspector();
     /** Our own panes, so nothing from the surrounding editor can be docked in here. */
     private final Set<View> panes = new HashSet<>();
+
     @Nullable
     private IResourcePath assetPath;
 
@@ -72,19 +72,20 @@ public class SenseEditorView extends View {
         addChild(rootWindow);
 
         addEventListener(UIEvents.DRAG_PERFORM, e -> {
-            if (e.dragHandler != null && e.dragHandler.draggingObject instanceof View view
-                    && panes.contains(view)) {
+            if (e.dragHandler != null && e.dragHandler.draggingObject instanceof View view && panes.contains(view)) {
                 e.stopPropagation();
             }
         });
 
         document.setOnChanged(graphEditor::markAsDirty);
         graphEditor.loadGraph(document.graph(), onSaved);
-        addEventListener(UIEvents.ADDED, e -> inspector.inspect(document, null, () -> { }));
+        addEventListener(UIEvents.ADDED, e -> inspector.inspect(document, null, () -> {}));
     }
 
-    private static View pane(String name, com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture icon,
-                             com.lowdragmc.lowdraglib2.gui.ui.UIElement content) {
+    private static View pane(
+            String name,
+            com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture icon,
+            com.lowdragmc.lowdraglib2.gui.ui.UIElement content) {
         View view = new View(name, icon);
         view.addChild(content);
         return view;
@@ -107,19 +108,24 @@ public class SenseEditorView extends View {
             removeSelf();
             return;
         }
-        Dialog.showCancelableCheck("Dialog.notify", "view.save_before_close.info",
-                save -> {
-                    if (save) {
-                        graphEditor.notifySaved();
-                    }
-                    graphEditor.clear();
-                    removeSelf();
-                }, Runnables.doNothing()).show(getModularUI());
+        Dialog.showCancelableCheck(
+                        "Dialog.notify",
+                        "view.save_before_close.info",
+                        save -> {
+                            if (save) {
+                                graphEditor.notifySaved();
+                            }
+                            graphEditor.clear();
+                            removeSelf();
+                        },
+                        Runnables.doNothing())
+                .show(getModularUI());
     }
 
     /** The asset's name, as the other document editors' tabs say it, with the unsaved marker. */
     private net.minecraft.network.chat.Component tabName() {
-        String name = assetPath == null ? net.minecraft.network.chat.Component.translatable(VIEW_NAME).getString()
+        String name = assetPath == null
+                ? net.minecraft.network.chat.Component.translatable(VIEW_NAME).getString()
                 : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(assetPath);
         return net.minecraft.network.chat.Component.literal(graphEditor.isDirty() ? name + " *" : name);
     }

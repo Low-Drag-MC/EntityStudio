@@ -1,53 +1,45 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import com.lowdragmc.entitystudio.core.movement.BaseRef;
+import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
+import com.lowdragmc.entitystudio.core.movement.ModeTable;
+import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveInputLocks;
 import com.lowdragmc.entitystudio.core.movement.MoveInputType;
-import com.lowdragmc.entitystudio.core.movement.BaseRef;
-import com.lowdragmc.entitystudio.core.movement.MovementBase;
-import com.lowdragmc.entitystudio.runtime.movement.base.MovementBaseKinds;
-import com.lowdragmc.entitystudio.core.movement.turn.TurnOverride;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
-import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
-import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
-import com.lowdragmc.entitystudio.core.movement.instant.InstantEffectQueue;
-import com.lowdragmc.entitystudio.core.movement.instant.ChangeModeEffect;
-import com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffect;
-import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.MovePredictor;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
-import com.lowdragmc.entitystudio.core.movement.MoveTrajectory;
-import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
-import com.lowdragmc.entitystudio.core.movement.ModeTable;
-import com.lowdragmc.entitystudio.core.movement.MoverTags;
-import com.lowdragmc.entitystudio.core.movement.StateTags;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import com.lowdragmc.entitystudio.core.movement.Stance;
-import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
-import com.lowdragmc.entitystudio.runtime.body.BodyShapes;
+import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
+import com.lowdragmc.entitystudio.core.movement.MoveTrajectory;
 import com.lowdragmc.entitystudio.core.movement.MoveTransition;
+import com.lowdragmc.entitystudio.core.movement.MovementBase;
 import com.lowdragmc.entitystudio.core.movement.MovementForNavigation;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementSettings;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
-import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
-import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.Stance;
+import com.lowdragmc.entitystudio.core.movement.StateTags;
+import com.lowdragmc.entitystudio.core.movement.instant.ChangeModeEffect;
+import com.lowdragmc.entitystudio.core.movement.instant.InstantEffectQueue;
+import com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffect;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
-import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
-import com.lowdragmc.entitystudio.core.util.Subscription;
-import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
+import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
+import com.lowdragmc.entitystudio.core.movement.turn.TurnOverride;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
@@ -55,31 +47,31 @@ import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptSide;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
-import com.lowdragmc.entitystudio.runtime.event.ESEvent;
-import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
-import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
-import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
-import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Subscription;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
+import com.lowdragmc.entitystudio.runtime.body.BodyShapes;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.event.ESEvent;
+import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
+import com.lowdragmc.entitystudio.runtime.movement.base.MovementBaseKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.utils.PersistedParser;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.phys.Vec3;
-import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -87,7 +79,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -119,8 +116,7 @@ import org.joml.Vector3fc;
  * script's own body.
  */
 @ScriptClass(category = "es_movement")
-public abstract class MovementComponent extends ESComponent
-        implements MovementView, MoveIntent.MoveTarget {
+public abstract class MovementComponent extends ESComponent implements MovementView, MoveIntent.MoveTarget {
 
     /** Where a mode's authored numbers live inside {@code _additional}. */
     public static final String MODES_KEY = "modes";
@@ -237,6 +233,7 @@ public abstract class MovementComponent extends ESComponent
     private final Vector3f pendingOrientation = new Vector3f();
     /** {@link #setVelocityInput}'s, and whether it was called this tick — see there. */
     private final Vector3f pendingVelocityInput = new Vector3f();
+
     private boolean pendingIsVelocity;
     private String pendingSuggestedMode = "";
     /** See {@link MoveInput#baseYawApplied}. */
@@ -376,7 +373,7 @@ public abstract class MovementComponent extends ESComponent
      */
     public void setTarget(@Nullable IMovementTarget target, boolean owned) {
         if (this.target instanceof PhysicsMovementTarget physical && physical != target) {
-            endPhysics(physical);   // its body would go on walking at its last ask, for good
+            endPhysics(physical); // its body would go on walking at its last ask, for good
         }
         this.target = target;
         this.ownsTarget = owned && target != null;
@@ -459,8 +456,7 @@ public abstract class MovementComponent extends ESComponent
         ESObject root = owner();
         int epoch = root == null ? -1 : root.structureEpoch();
         if (epoch != drivingEpoch) {
-            MovementComponent driving =
-                    com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(entity);
+            MovementComponent driving = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(entity);
             isDriving = driving == null || driving == this;
             drivingEpoch = epoch;
         }
@@ -580,8 +576,7 @@ public abstract class MovementComponent extends ESComponent
         return cached.schema();
     }
 
-    private record CachedMoveSchema(int generation, ESStateSchema<MoveState> schema) {
-    }
+    private record CachedMoveSchema(int generation, ESStateSchema<MoveState> schema) {}
 
     /** One per mover class. Concurrent because trees are pumped on two threads in single player. */
     private static final java.util.Map<Class<?>, CachedMoveSchema> MOVE_SCHEMAS =
@@ -604,8 +599,12 @@ public abstract class MovementComponent extends ESComponent
     protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
         super.defineState(builder);
         builder.as(MovementComponent.class)
-                .embed("", moveStateSchema(), ESStateField.NET | ESStateField.SAVE,
-                MovementComponent::replicationTarget, mover -> mover.state);
+                .embed(
+                        "",
+                        moveStateSchema(),
+                        ESStateField.NET | ESStateField.SAVE,
+                        MovementComponent::replicationTarget,
+                        mover -> mover.state);
     }
 
     /**
@@ -976,7 +975,7 @@ public abstract class MovementComponent extends ESComponent
         mode.onRegistered(id, env);
         for (MoveTransition rule : table.transitionsOf(id)) {
             if (alreadyRunning.contains(rule)) {
-                continue;   // also on another mode, and registered there
+                continue; // also on another mode, and registered there
             }
             for (MovementSettingsType<?> type : rule.sharedSettingsClasses()) {
                 settings.install(type);
@@ -1098,8 +1097,7 @@ public abstract class MovementComponent extends ESComponent
     }
 
     @Nullable
-    private transient com.lowdragmc.entitystudio.core.movement.ProcessGeneratedMovement
-            processGeneratedMovement;
+    private transient com.lowdragmc.entitystudio.core.movement.ProcessGeneratedMovement processGeneratedMovement;
 
     /** The starting mode as it will be once {@code leaving} is gone. */
     private String startingModeWithout(ModeTable table, String leaving) {
@@ -1170,7 +1168,9 @@ public abstract class MovementComponent extends ESComponent
      * shot leading a target on a moving deck aims by this. Get Velocity leaves the base out, as Unreal's does, because
      * the walk an animation plays is the body's own.
      */
-    @ScriptCallable(pure = true, keywords = {"velocity with base", "absolute velocity", "platform"})
+    @ScriptCallable(
+            pure = true,
+            keywords = {"velocity with base", "absolute velocity", "platform"})
     public Vector3f getWorldVelocity() {
         return movementBaseVelocity(new Vector3f()).add(state.velocity);
     }
@@ -1184,7 +1184,9 @@ public abstract class MovementComponent extends ESComponent
      * Based Movement functions ask about it.
      */
     @Nullable
-    @ScriptCallable(pure = true, keywords = {"platform", "standing on", "base", "floor"})
+    @ScriptCallable(
+            pure = true,
+            keywords = {"platform", "standing on", "base", "floor"})
     public MovementBase getMovementBase() {
         return state.isCarriedByBase() ? state.liveMovementBase() : null;
     }
@@ -1203,7 +1205,9 @@ public abstract class MovementComponent extends ESComponent
      * included: a body near the rim of a turntable reads the rim's speed. It is what the body takes with it when it
      * jumps off.
      */
-    @ScriptCallable(pure = true, keywords = {"platform speed", "base speed"})
+    @ScriptCallable(
+            pure = true,
+            keywords = {"platform speed", "base speed"})
     public Vector3f getMovementBaseVelocity() {
         return movementBaseVelocity(new Vector3f());
     }
@@ -1218,7 +1222,7 @@ public abstract class MovementComponent extends ESComponent
         if (base.velocityAt(entity.getX(), entity.getY(), entity.getZ(), baseVelocityRead)) {
             return dest.set((float) baseVelocityRead.x, (float) baseVelocityRead.y, (float) baseVelocityRead.z);
         }
-        return dest.set(liveBaseVelocity);   // a kind that cannot tell: the last tick's carry over its length
+        return dest.set(liveBaseVelocity); // a kind that cannot tell: the last tick's carry over its length
     }
 
     private final org.joml.Vector3d baseVelocityRead = new org.joml.Vector3d();
@@ -1231,7 +1235,10 @@ public abstract class MovementComponent extends ESComponent
      *
      * For animation, which has to look the same on every client, read Get Movement Intent.
      */
-    @ScriptCallable(pure = true, threadSafe = true, keywords = {"requested move", "input vector"})
+    @ScriptCallable(
+            pure = true,
+            threadSafe = true,
+            keywords = {"requested move", "input vector"})
     public Vector3f getLastInputVector() {
         return requestedMove(new Vector3f());
     }
@@ -1246,8 +1253,10 @@ public abstract class MovementComponent extends ESComponent
      * @implNote Unreal lerps it between states on a simulated proxy ({@code MoverDataModelTypes.cpp:340}); a
      * watcher here takes each tick's value as it comes.
      */
-    @ScriptCallable(pure = true, threadSafe = true, keywords = {"movement intent", "move direction intent",
-            "acceleration", "should move"})
+    @ScriptCallable(
+            pure = true,
+            threadSafe = true,
+            keywords = {"movement intent", "move direction intent", "acceleration", "should move"})
     public Vector3f getMovementIntent() {
         return movementIntent(new Vector3f());
     }
@@ -1267,8 +1276,11 @@ public abstract class MovementComponent extends ESComponent
      * @param mode the mode's id
      */
     @ScriptCallable(pure = true, threadSafe = true)
-    public boolean isMovementMode(@ScriptPin(kind = "movement_mode",
-            defaultValue = com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING) String mode) {
+    public boolean isMovementMode(
+            @ScriptPin(
+                            kind = "movement_mode",
+                            defaultValue = com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING)
+                    String mode) {
         String now = modeId();
         return now != null && now.equals(mode);
     }
@@ -1277,7 +1289,10 @@ public abstract class MovementComponent extends ESComponent
      * How fast the body moves along its ground, blocks per second — the speed a walk or a run is picked by: Unreal's
      * {@code VSizeXY(Velocity)}, taken across the body's own up rather than the world's.
      */
-    @ScriptCallable(pure = true, threadSafe = true, keywords = {"speed", "horizontal speed", "vsize xy"})
+    @ScriptCallable(
+            pure = true,
+            threadSafe = true,
+            keywords = {"speed", "horizontal speed", "vsize xy"})
     public float getGroundSpeed() {
         return horizontalSpeed();
     }
@@ -1292,7 +1307,10 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /** Which way the body faces, degrees, Minecraft's yaw — Unreal's {@code GetActorRotation().Yaw}. */
-    @ScriptCallable(pure = true, threadSafe = true, keywords = {"facing", "body yaw", "actor rotation"})
+    @ScriptCallable(
+            pure = true,
+            threadSafe = true,
+            keywords = {"facing", "body yaw", "actor rotation"})
     public float getActorYaw() {
         return yaw();
     }
@@ -1326,11 +1344,16 @@ public abstract class MovementComponent extends ESComponent
      * last frame's rate to this one's — as Unreal's interpolated sync state is ({@code MoverDataModelTypes.cpp:342});
      * read as the frame's alone, a turn's rate stepped at each tick under a body drawn turning smoothly.
      */
-    @ScriptCallable(pure = true, threadSafe = true, keywords = {"turn rate", "turning", "spin", "rotation speed"})
+    @ScriptCallable(
+            pure = true,
+            threadSafe = true,
+            keywords = {"turn rate", "turning", "spin", "rotation speed"})
     public Vector3f getAngularVelocityDegrees() {
         if (interpolating) {
-            return new Vector3f(drawnAngularVelocityFrom).lerp(state.angularVelocityDegrees,
-                    com.lowdragmc.entitystudio.runtime.prefab.FrameTime.partialTicks());
+            return new Vector3f(drawnAngularVelocityFrom)
+                    .lerp(
+                            state.angularVelocityDegrees,
+                            com.lowdragmc.entitystudio.runtime.prefab.FrameTime.partialTicks());
         }
         return new Vector3f(state.angularVelocityDegrees);
     }
@@ -1343,7 +1366,10 @@ public abstract class MovementComponent extends ESComponent
      * offset worked out from the two is zero on a body nobody aims: Unreal's {@code GetBaseAimRotation().Yaw}, which
      * is the controller's rotation when there is one and the actor's otherwise ({@code Pawn.cpp:1005-1018}).
      */
-    @ScriptCallable(pure = true, threadSafe = true, keywords = {"aim", "look", "control rotation", "base aim rotation"})
+    @ScriptCallable(
+            pure = true,
+            threadSafe = true,
+            keywords = {"aim", "look", "control rotation", "base aim rotation"})
     public float getControlYaw() {
         return controlYaw();
     }
@@ -1352,7 +1378,10 @@ public abstract class MovementComponent extends ESComponent
      * Where the body is being told to look, pitch, degrees, <b>positive down</b> — Minecraft's, the opposite of
      * Unreal's {@code GetBaseAimRotation().Pitch}; the body's own pitch until anything steers it.
      */
-    @ScriptCallable(pure = true, threadSafe = true, keywords = {"aim", "look", "control rotation", "base aim rotation"})
+    @ScriptCallable(
+            pure = true,
+            threadSafe = true,
+            keywords = {"aim", "look", "control rotation", "base aim rotation"})
     public float getControlPitch() {
         return controlPitch();
     }
@@ -1416,8 +1445,7 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /** Ends every layered move of a kind. */
-    public boolean cancelLayeredMoves(
-            com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveType<?> type) {
+    public boolean cancelLayeredMoves(com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveType<?> type) {
         boolean removed = state.layered.cancel(type);
         if (removed) {
             markStateDirty();
@@ -1429,8 +1457,7 @@ public abstract class MovementComponent extends ESComponent
      * Ends one layered move, if that exact move is still running — see
      * {@link com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveGroup#cancel(com.lowdragmc.entitystudio.core.movement.layered.LayeredMove)}.
      */
-    public boolean cancelLayeredMove(
-            @Nullable com.lowdragmc.entitystudio.core.movement.layered.LayeredMove move) {
+    public boolean cancelLayeredMove(@Nullable com.lowdragmc.entitystudio.core.movement.layered.LayeredMove move) {
         boolean removed = state.layered.cancel(move);
         if (removed) {
             markStateDirty();
@@ -1495,8 +1522,7 @@ public abstract class MovementComponent extends ESComponent
      * The same, with the blend-out a CANCEL should let the travel fade over — see
      * {@link MontageMoveIntentBlock#fadeOut}.
      */
-    public boolean requestMontageMove(int op, String montageRef, float startPosition, float playRate,
-                                      float fadeOut) {
+    public boolean requestMontageMove(int op, String montageRef, float startPosition, float playRate, float fadeOut) {
         return requestMontageMove(op, montageRef, startPosition, playRate, fadeOut, 0);
     }
 
@@ -1507,18 +1533,24 @@ public abstract class MovementComponent extends ESComponent
      * there, as no predicted play has one. A CANCEL's key says which play was cut: one for the play a
      * START this tick re-anchors overrides that START, where any other CANCEL gives way to it.
      */
-    public boolean requestMontageMove(int op, String montageRef, float startPosition, float playRate,
-                                      float fadeOut, int predictionKey) {
-        return requestMontageMove(op, montageRef, startPosition, playRate, fadeOut, predictionKey,
-                RootMotionMix.DEFAULT);
+    public boolean requestMontageMove(
+            int op, String montageRef, float startPosition, float playRate, float fadeOut, int predictionKey) {
+        return requestMontageMove(
+                op, montageRef, startPosition, playRate, fadeOut, predictionKey, RootMotionMix.DEFAULT);
     }
 
     /**
      * The same, for a play that says how its travel mixes in — see {@link RootMotionMix}. A CANCEL
      * ignores it.
      */
-    public boolean requestMontageMove(int op, String montageRef, float startPosition, float playRate,
-                                      float fadeOut, int predictionKey, RootMotionMix mix) {
+    public boolean requestMontageMove(
+            int op,
+            String montageRef,
+            float startPosition,
+            float playRate,
+            float fadeOut,
+            int predictionKey,
+            RootMotionMix mix) {
         if (role != MovementRole.AUTONOMOUS || producers().isEmpty()) {
             return false;
         }
@@ -1535,7 +1567,8 @@ public abstract class MovementComponent extends ESComponent
             // took it). The two together say what a START cut at once says: nothing of a montage's
             // carries the body — what the START would have replaced included, so the CANCEL names none.
             if (montageRequested && montageRequest.isStart()) {
-                if (predictionKey == 0 || predictionKey != montageRequest.predictionKey
+                if (predictionKey == 0
+                        || predictionKey != montageRequest.predictionKey
                         || !montageRef.equals(montageRequest.montageRef)) {
                     return true;
                 }
@@ -1552,6 +1585,7 @@ public abstract class MovementComponent extends ESComponent
 
     /** What {@link #requestMontageMove} was last asked, until a gather takes it. */
     private final MontageMoveIntentBlock montageRequest = new MontageMoveIntentBlock();
+
     private boolean montageRequested;
 
     /**
@@ -1661,9 +1695,10 @@ public abstract class MovementComponent extends ESComponent
         return move != null && schedule(null, move, true);
     }
 
-    private boolean schedule(@Nullable InstantMoveEffect effect,
-                             @Nullable com.lowdragmc.entitystudio.core.movement.layered.LayeredMove move,
-                             boolean asAuthority) {
+    private boolean schedule(
+            @Nullable InstantMoveEffect effect,
+            @Nullable com.lowdragmc.entitystudio.core.movement.layered.LayeredMove move,
+            boolean asAuthority) {
         if (role == MovementRole.SIMULATED || (asAuthority && role != MovementRole.AUTHORITY)) {
             return false;
         }
@@ -1674,14 +1709,17 @@ public abstract class MovementComponent extends ESComponent
         if (lastSimFrame == NO_FRAME_YET) {
             // no frame to count from yet: pinned by the first one. Nobody can be told which frame
             // that is, so a client driving this body learns of it by the ordinary correction
-            return effect != null ? scheduled.scheduleAfter(origin, delay, effect)
+            return effect != null
+                    ? scheduled.scheduleAfter(origin, delay, effect)
                     : scheduled.scheduleAfter(origin, delay, move);
         }
         // Unreal's GetScheduledNetworkTime: the current frame — the last one run — plus the delay
         int frame = lastSimFrame + delay;
-        boolean added = effect != null ? scheduled.schedule(origin, frame, effect)
-                : scheduled.schedule(origin, frame, move);
-        if (added && asAuthority && prediction != null
+        boolean added =
+                effect != null ? scheduled.schedule(origin, frame, effect) : scheduled.schedule(origin, frame, move);
+        if (added
+                && asAuthority
+                && prediction != null
                 && hostEntity() instanceof net.minecraft.server.level.ServerPlayer driver) {
             MoveNetwork.sendScheduled(driver, origin, frame, effect, move);
         }
@@ -1698,8 +1736,7 @@ public abstract class MovementComponent extends ESComponent
      * <p>On the mover rather than the backend, where Unreal keeps it: our backends are shared by
      * every mover, and Unreal tunes it per actor all the same (its {@code NetworkPhysicsSettingsComponent}).
      */
-    @Configurable(name = "es.movement.event_scheduling_min_delay",
-            tips = "es.movement.event_scheduling_min_delay.tips")
+    @Configurable(name = "es.movement.event_scheduling_min_delay", tips = "es.movement.event_scheduling_min_delay.tips")
     @com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber(range = {0, 5})
     protected float eventSchedulingMinDelay = 0.3f;
 
@@ -1731,11 +1768,12 @@ public abstract class MovementComponent extends ESComponent
      * on through that silence — see {@link #scheduleForTheDriver}.
      */
     private int silentShoveFrame = NO_FRAME_YET;
+
     private int silentShoveOn;
     /** Reused lists for what comes due on a frame. */
     private final List<InstantMoveEffect> dueEffects = new ArrayList<>(2);
-    private final List<com.lowdragmc.entitystudio.core.movement.layered.LayeredMove> dueMoves =
-            new ArrayList<>(2);
+
+    private final List<com.lowdragmc.entitystudio.core.movement.layered.LayeredMove> dueMoves = new ArrayList<>(2);
 
     /**
      * Puts in what comes due on the tick. Before the instant effects, which is Unreal's order: a
@@ -1761,8 +1799,7 @@ public abstract class MovementComponent extends ESComponent
     private final java.util.concurrent.ConcurrentLinkedQueue<ReceivedSchedule> receivedScheduled =
             new java.util.concurrent.ConcurrentLinkedQueue<>();
 
-    private record ReceivedSchedule(long origin, int frame, Object item) {
-    }
+    private record ReceivedSchedule(long origin, int frame, Object item) {}
 
     /**
      * Called from the network: the server scheduled {@code item} for this body's frame
@@ -1770,7 +1807,8 @@ public abstract class MovementComponent extends ESComponent
      * {@link #receiveCorrection}.
      */
     public void receiveScheduled(long origin, int frame, Object item) {
-        if (item instanceof InstantMoveEffect || item instanceof com.lowdragmc.entitystudio.core.movement.layered.LayeredMove) {
+        if (item instanceof InstantMoveEffect
+                || item instanceof com.lowdragmc.entitystudio.core.movement.layered.LayeredMove) {
             receivedScheduled.add(new ReceivedSchedule(origin, frame, item));
         }
     }
@@ -1787,8 +1825,10 @@ public abstract class MovementComponent extends ESComponent
         while ((received = receivedScheduled.poll()) != null) {
             boolean added = received.item() instanceof InstantMoveEffect effect
                     ? scheduled.schedule(received.origin(), received.frame(), effect)
-                    : scheduled.schedule(received.origin(), received.frame(),
-                    (com.lowdragmc.entitystudio.core.movement.layered.LayeredMove) received.item());
+                    : scheduled.schedule(
+                            received.origin(),
+                            received.frame(),
+                            (com.lowdragmc.entitystudio.core.movement.layered.LayeredMove) received.item());
             if (added && lastSimFrame != NO_FRAME_YET && received.frame() <= lastSimFrame) {
                 earliestLate = Math.min(earliestLate, received.frame());
             }
@@ -1860,9 +1900,10 @@ public abstract class MovementComponent extends ESComponent
      * @return false for a copy that does not simulate its own movement, and in answer to another end's hit
      */
     @ScriptCallable(name = "setGravityOverride")
-    public boolean setGravityOverrideFrom(boolean overrideGravity,
-                                          @ScriptPin(defaultValue = "0, 0, 0") Vector3fc gravityAcceleration,
-                                          ScriptContext run) {
+    public boolean setGravityOverrideFrom(
+            boolean overrideGravity,
+            @ScriptPin(defaultValue = "0, 0, 0") Vector3fc gravityAcceleration,
+            ScriptContext run) {
         return !run.answersAHitDecidedElsewhere() && setGravityOverride(overrideGravity, gravityAcceleration);
     }
 
@@ -1876,9 +1917,10 @@ public abstract class MovementComponent extends ESComponent
      * @return false for a copy that does not simulate its own movement, and in answer to another end's hit
      */
     @ScriptCallable(name = "setUpDirectionOverride")
-    public boolean setUpDirectionOverrideFrom(boolean overrideUpDirection,
-                                              @ScriptPin(defaultValue = "0, 1, 0") Vector3fc upDirection,
-                                              ScriptContext run) {
+    public boolean setUpDirectionOverrideFrom(
+            boolean overrideUpDirection,
+            @ScriptPin(defaultValue = "0, 1, 0") Vector3fc upDirection,
+            ScriptContext run) {
         return !run.answersAHitDecidedElsewhere() && setUpDirectionOverride(overrideUpDirection, upDirection);
     }
 
@@ -1928,8 +1970,7 @@ public abstract class MovementComponent extends ESComponent
      * goes stale; see {@code MovementUtils.worldToGravity}).
      */
     public org.joml.Quaternionf worldToGravity(org.joml.Quaternionf dest) {
-        return com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToGravity(
-                upDirection(new Vector3f()), dest);
+        return com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToGravity(upDirection(new Vector3f()), dest);
     }
 
     /** The inverse — Unreal's {@code GetGravityToWorldTransform}. */
@@ -1997,11 +2038,13 @@ public abstract class MovementComponent extends ESComponent
      * @return the handle to cancel it with; none when no kind was picked or on a client
      */
     @ScriptCallable(name = "queueMovementModifier", side = ScriptSide.AUTHORITY_ONLY)
-    public int queueMovementModifierFrom(@Nullable MovementModifier movementModifier,
-                                         @ScriptPin(defaultValue = "-1") float duration) {
+    public int queueMovementModifierFrom(
+            @Nullable MovementModifier movementModifier, @ScriptPin(defaultValue = "-1") float duration) {
         if (movementModifier == null) {
-            WarnOnce.warn("queue-modifier-kind", "[es] Queue Movement Modifier has no kind picked, or names one nothing "
-                    + "here registered, so it did nothing.");
+            WarnOnce.warn(
+                    "queue-modifier-kind",
+                    "[es] Queue Movement Modifier has no kind picked, or names one nothing "
+                            + "here registered, so it did nothing.");
             return MovementModifier.NO_HANDLE;
         }
         if (refusedOnAClient(hostEntity(), "Queue Movement Modifier")) {
@@ -2019,8 +2062,11 @@ public abstract class MovementComponent extends ESComponent
         if (body == null || !body.level().isClientSide()) {
             return false;
         }
-        WarnOnce.warn("movement-node-client:" + what, "[es] {} ran on a client and did nothing: what it queues is the "
-                + "server's, and the next correction would remove one a client queued on its own.", what);
+        WarnOnce.warn(
+                "movement-node-client:" + what,
+                "[es] {} ran on a client and did nothing: what it queues is the "
+                        + "server's, and the next correction would remove one a client queued on its own.",
+                what);
         return true;
     }
 
@@ -2047,9 +2093,14 @@ public abstract class MovementComponent extends ESComponent
      *                     ({@code LayeredMove.gameplayTags})
      * @return whether it started: false on a body nothing can drive, on a client, or for a move this side cannot make
      */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"knock up", "launch", "dash", "root motion"})
-    public static boolean queueLayeredMove(ScriptContext run, @Nullable Entity body, @Nullable LayeredMoveClass move,
-                                           @Nullable GameplayTagContainer gameplayTags) {
+    @ScriptCallable(
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"knock up", "launch", "dash", "root motion"})
+    public static boolean queueLayeredMove(
+            ScriptContext run,
+            @Nullable Entity body,
+            @Nullable LayeredMoveClass move,
+            @Nullable GameplayTagContainer gameplayTags) {
         if (move == null) {
             WarnOnce.warn("queue-layered-move-none", "[es] Queue Layered Move has no move picked, so it did nothing.");
             return false;
@@ -2067,8 +2118,11 @@ public abstract class MovementComponent extends ESComponent
         }
         boolean started = TemporaryMovers.start(moved, made);
         if (!started) {
-            WarnOnce.warn("movement-node-no-mover:Queue Layered Move", "[es] Queue Layered Move did nothing to {}: it "
-                    + "has no EntityStudio mover and cannot be lent one.", moved.getType().getDescriptionId());
+            WarnOnce.warn(
+                    "movement-node-no-mover:Queue Layered Move",
+                    "[es] Queue Layered Move did nothing to {}: it "
+                            + "has no EntityStudio mover and cannot be lent one.",
+                    moved.getType().getDescriptionId());
         }
         return started;
     }
@@ -2135,8 +2189,8 @@ public abstract class MovementComponent extends ESComponent
      * reason {@link #findMovementModifier} gives.
      */
     @Nullable
-    public <T extends com.lowdragmc.entitystudio.core.movement.layered.LayeredMove> T
-    findActiveLayeredMoveByType(Class<T> kind) {
+    public <T extends com.lowdragmc.entitystudio.core.movement.layered.LayeredMove> T findActiveLayeredMoveByType(
+            Class<T> kind) {
         T found = state.layered.findActive(kind);
         return found == null ? null : kind.cast(found.copy());
     }
@@ -2204,9 +2258,11 @@ public abstract class MovementComponent extends ESComponent
      * @return whether it was queued
      */
     @ScriptCallable(name = "queueNextMode", keywords = "queue next movement mode")
-    public boolean queueNextModeFrom(ScriptContext run, @ScriptPin(kind = "movement_mode") String desiredModeName,
-                                     boolean shouldReenter) {
-        return desiredModeName != null && !desiredModeName.isEmpty() && !run.answersAHitDecidedElsewhere()
+    public boolean queueNextModeFrom(
+            ScriptContext run, @ScriptPin(kind = "movement_mode") String desiredModeName, boolean shouldReenter) {
+        return desiredModeName != null
+                && !desiredModeName.isEmpty()
+                && !run.answersAHitDecidedElsewhere()
                 && queueNextMode(desiredModeName, shouldReenter);
     }
 
@@ -2225,10 +2281,18 @@ public abstract class MovementComponent extends ESComponent
      * @param instantMovementEffect the kind and its settings
      * @return whether it was queued — false with no kind picked, or one nothing here registered
      */
-    @ScriptCallable(keywords = {"teleport", "jump impulse", "apply velocity", "add impulse", "launch character",
-            "instant effect"})
+    @ScriptCallable(
+            keywords = {
+                "teleport",
+                "jump impulse",
+                "apply velocity",
+                "add impulse",
+                "launch character",
+                "instant effect"
+            })
     public boolean queueInstantMovementEffect(ScriptContext run, @Nullable InstantMoveEffect instantMovementEffect) {
-        return pickedEffect(instantMovementEffect, "Queue Instant Movement Effect") && !run.answersAHitDecidedElsewhere()
+        return pickedEffect(instantMovementEffect, "Queue Instant Movement Effect")
+                && !run.answersAHitDecidedElsewhere()
                 && queueInstantEffect(instantMovementEffect);
     }
 
@@ -2245,7 +2309,8 @@ public abstract class MovementComponent extends ESComponent
     @ScriptCallable(keywords = {"teleport", "jump impulse", "apply velocity", "instant effect", "same frame"})
     public boolean scheduleInstantMovementEffect(ScriptContext run, @Nullable InstantMoveEffect instantMovementEffect) {
         return pickedEffect(instantMovementEffect, "Schedule Instant Movement Effect")
-                && !run.answersAHitDecidedElsewhere() && scheduleInstantEffect(instantMovementEffect);
+                && !run.answersAHitDecidedElsewhere()
+                && scheduleInstantEffect(instantMovementEffect);
     }
 
     /**
@@ -2257,8 +2322,9 @@ public abstract class MovementComponent extends ESComponent
      * @param instantMovementEffect the kind and its settings
      * @return whether it was scheduled — false with no kind picked and when the queue is full
      */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"knockback", "launch pad", "teleport",
-            "instant effect", "same frame"})
+    @ScriptCallable(
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"knockback", "launch pad", "teleport", "instant effect", "same frame"})
     public boolean scheduleInstantMovementEffectAsAuthority(@Nullable InstantMoveEffect instantMovementEffect) {
         return pickedEffect(instantMovementEffect, "Schedule Instant Movement Effect (Authority)")
                 && scheduleInstantEffectAsAuthority(instantMovementEffect);
@@ -2267,8 +2333,10 @@ public abstract class MovementComponent extends ESComponent
     /** Whether the node picked a kind this side has — said once when it did not. */
     private static boolean pickedEffect(@Nullable InstantMoveEffect effect, String what) {
         if (effect == null) {
-            WarnOnce.warn("instant-effect-kind:" + what, "[es] {} has no kind picked, or names one nothing here "
-                    + "registered, so it did nothing.", what);
+            WarnOnce.warn(
+                    "instant-effect-kind:" + what,
+                    "[es] {} has no kind picked, or names one nothing here " + "registered, so it did nothing.",
+                    what);
             return false;
         }
         return true;
@@ -2302,13 +2370,16 @@ public abstract class MovementComponent extends ESComponent
     private boolean applyInstantEffects(MoveInput input, MoveExecutor executor) {
         boolean any = !input.localEffects.isEmpty();
         boolean suggested = !input.suggestedMovementMode.isEmpty();
-        if (!any && pendingInstantEffects.isEmpty() && preSimulationEffects.isEmpty() && !suggested
+        if (!any
+                && pendingInstantEffects.isEmpty()
+                && preSimulationEffects.isEmpty()
+                && !suggested
                 && dueEffects.isEmpty()) {
             return false;
         }
         InstantMoveEffect.Context context = instantContext(executor);
-        if (suggested && MoveSolver.wouldLeave(input.suggestedMovementMode, state, input, env,
-                context.settings(), modes())) {
+        if (suggested
+                && MoveSolver.wouldLeave(input.suggestedMovementMode, state, input, env, context.settings(), modes())) {
             // not taken at all: its own rules would send the body straight back, and entering it
             // anyway runs an onEnter the body was never allowed — see MoveSolver.wouldLeave
             suggested = false;
@@ -2463,6 +2534,7 @@ public abstract class MovementComponent extends ESComponent
 
     @Nullable
     private MoveExecutor instantContextFor;
+
     @Nullable
     private InstantMoveEffect.Context instantContext;
 
@@ -2495,9 +2567,12 @@ public abstract class MovementComponent extends ESComponent
             // recently GATHERED, which is a different tick from the one being solved and no tick at
             // all during a replay. It read as a one-tick skew between the two ends that was not
             // there, and a session went into chasing it.
-            MoveDebug.montageEvent(host != null && host.level().isClientSide ? "client ran" : "server ran",
+            MoveDebug.montageEvent(
+                    host != null && host.level().isClientSide ? "client ran" : "server ran",
                     stream != null ? stream.lastAppliedSeq() : input.tick,
-                    request.op, request.montageRef, request.startPosition);
+                    request.op,
+                    request.montageRef,
+                    request.startPosition);
         }
         // ⭐ On a server running a client's request, held to the server's own play of the montage
         // first — which montage, how fast, from where (MontageClaims). Never on a replay: a server
@@ -2509,7 +2584,10 @@ public abstract class MovementComponent extends ESComponent
                 rate = montageClaims().admit(request, this::serverPlay);
                 if (Float.isNaN(rate)) {
                     // refused: nothing the server plays bears it out, and nothing is ended by it
-                    warnRefusedTravel(request.montageRef, request.predictionKey, montageClaims().refusal());
+                    warnRefusedTravel(
+                            request.montageRef,
+                            request.predictionKey,
+                            montageClaims().refusal());
                     return;
                 }
                 mix = montageClaims().admittedMix();
@@ -2537,13 +2615,17 @@ public abstract class MovementComponent extends ESComponent
         var montage = env.assets == null ? null : env.assets.montage(ref);
         if (montage == null) {
             // ⚠️ once, not once a request: the reference is a client's to name, a new one every tick if it likes
-            WarnOnce.warn("montage-travel-unresolved", "montage '{}' was asked to move a body this side cannot resolve "
-                    + "it for; its travel is dropped — said for the first such montage only", ref);
+            WarnOnce.warn(
+                    "montage-travel-unresolved",
+                    "montage '{}' was asked to move a body this side cannot resolve "
+                            + "it for; its travel is dropped — said for the first such montage only",
+                    ref);
             return changed;
         }
         var tree = tree();
-        return state.layered.add(MontageRootMotionMove.of(ref, position, rate, montage,
-                tree == null ? 1f : tree.modelToBlocks(), mix)) | changed;
+        return state.layered.add(MontageRootMotionMove.of(
+                        ref, position, rate, montage, tree == null ? 1f : tree.modelToBlocks(), mix))
+                | changed;
     }
 
     /** The server's check on the montage travel a client asks for — see {@link MontageClaims}. */
@@ -2571,8 +2653,11 @@ public abstract class MovementComponent extends ESComponent
         }
         boolean changed = action.takeBack()
                 ? cancelTravelOf(action.ref())
-                : startMontageTravel(action.ref(), travelledAt(action.ref(), action.rate(), action.position()),
-                action.rate(), action.mix());
+                : startMontageTravel(
+                        action.ref(),
+                        travelledAt(action.ref(), action.rate(), action.position()),
+                        action.rate(),
+                        action.mix());
         if (changed) {
             markStateDirty();
         }
@@ -2610,22 +2695,45 @@ public abstract class MovementComponent extends ESComponent
         }
         String said = "montage-travel:" + reason;
         switch (reason) {
-            case NO_KEY -> WarnOnce.warn(said, "montage '{}' did not move the body on the server: its request "
-                    + "carried no prediction key, so there is no play to hold the travel to. Play Montage on "
-                    + "the owning client makes one; travel requested from Java has to pass it", ref);
-            case OTHER_MONTAGE -> WarnOnce.warn(said, "montage '{}' did not move the body on the server: what "
-                    + "the server plays under prediction key {} is another montage", ref, key);
-            case UNPROVEN -> WarnOnce.warn(said, "montage '{}' did not move the body on the server: its play had "
-                    + "not reached the server, and since an earlier travel on this body came to nothing the "
-                    + "server runs none on the client's word until one is borne out on arrival", ref);
-            case NOT_PLAYED -> WarnOnce.warn(said, "montage '{}' travel was taken back on the server: nothing "
-                    + "there played it under prediction key {} within {} ticks. A predicted montage has to be "
-                    + "played on the server too, under the same key — Play Montage's key into the Server RPC, "
-                    + "and the RPC's value into the server's Play Montage prediction key — or its RPC reached "
-                    + "the server that long after the request", ref, key, MontageClaims.GRACE_TICKS);
-            case OUTLIVED -> WarnOnce.warn(said, "montage '{}' travel was taken back on the server: the "
-                    + "server's play of it ended and the owner's cancel did not follow within {} ticks",
-                    ref, MontageClaims.END_GRACE_TICKS);
+            case NO_KEY ->
+                WarnOnce.warn(
+                        said,
+                        "montage '{}' did not move the body on the server: its request "
+                                + "carried no prediction key, so there is no play to hold the travel to. Play Montage on "
+                                + "the owning client makes one; travel requested from Java has to pass it",
+                        ref);
+            case OTHER_MONTAGE ->
+                WarnOnce.warn(
+                        said,
+                        "montage '{}' did not move the body on the server: what "
+                                + "the server plays under prediction key {} is another montage",
+                        ref,
+                        key);
+            case UNPROVEN ->
+                WarnOnce.warn(
+                        said,
+                        "montage '{}' did not move the body on the server: its play had "
+                                + "not reached the server, and since an earlier travel on this body came to nothing the "
+                                + "server runs none on the client's word until one is borne out on arrival",
+                        ref);
+            case NOT_PLAYED ->
+                WarnOnce.warn(
+                        said,
+                        "montage '{}' travel was taken back on the server: nothing "
+                                + "there played it under prediction key {} within {} ticks. A predicted montage has to be "
+                                + "played on the server too, under the same key — Play Montage's key into the Server RPC, "
+                                + "and the RPC's value into the server's Play Montage prediction key — or its RPC reached "
+                                + "the server that long after the request",
+                        ref,
+                        key,
+                        MontageClaims.GRACE_TICKS);
+            case OUTLIVED ->
+                WarnOnce.warn(
+                        said,
+                        "montage '{}' travel was taken back on the server: the "
+                                + "server's play of it ended and the owner's cancel did not follow within {} ticks",
+                        ref,
+                        MontageClaims.END_GRACE_TICKS);
         }
     }
 
@@ -2634,7 +2742,8 @@ public abstract class MovementComponent extends ESComponent
     private MontageClaims.Play serverPlay(int key) {
         var player = montagePlayer();
         var play = player == null ? null : player.instanceByPredictionKey(key);
-        return play == null ? null
+        return play == null
+                ? null
                 : new MontageClaims.Play(play.assetRef(), play.position(), play.playRate(), play.rootMotionMix());
     }
 
@@ -2726,8 +2835,7 @@ public abstract class MovementComponent extends ESComponent
         boolean removed = false;
         var moves = state.layered.moves();
         for (int i = moves.size() - 1; i >= 0; i--) {
-            if (moves.get(i) instanceof MontageRootMotionMove montage
-                    && ref.equals(montage.montageRef)) {
+            if (moves.get(i) instanceof MontageRootMotionMove montage && ref.equals(montage.montageRef)) {
                 removed |= state.layered.cancel(moves.get(i));
             }
         }
@@ -2795,6 +2903,7 @@ public abstract class MovementComponent extends ESComponent
      * {@code LivingEntity.tick} captures its own.
      */
     private float renderYawO;
+
     private float renderPitchO;
     private float renderRollO;
 
@@ -2813,7 +2922,8 @@ public abstract class MovementComponent extends ESComponent
             // never ticked — an editor preview, or the moment before the first tick — so there is
             // no drawing to ease: the state's own frame
             return state.gravity.hasUp() || state.gravity.hasGravity()
-                    ? dest.premul(state.worldToGravity(new Quaternionf())) : dest;
+                    ? dest.premul(state.worldToGravity(new Quaternionf()))
+                    : dest;
         }
         if (drawnFrame.isWorldFrame(time)) {
             return dest;
@@ -3108,8 +3218,8 @@ public abstract class MovementComponent extends ESComponent
             return Float.NaN;
         }
         base.pose(basePosition, baseRotation);
-        return MovementUtils.twistYawDegrees(baseRotation.x, baseRotation.y, baseRotation.z, baseRotation.w,
-                upDirection(baseUp));
+        return MovementUtils.twistYawDegrees(
+                baseRotation.x, baseRotation.y, baseRotation.z, baseRotation.w, upDirection(baseUp));
     }
 
     private final org.joml.Vector3d basePosition = new org.joml.Vector3d();
@@ -3216,8 +3326,11 @@ public abstract class MovementComponent extends ESComponent
                 float found = movementBaseYaw(asked.movementBaseKind, asked.movementBaseKey, asked.movementBasePart);
                 baseYaw = Float.isNaN(found) ? 0f : found;
             }
-            turn.applyTo(intentBuilder, turn.facesWarpTarget() ? towardWarpTarget(turn.warpTarget()) : null,
-                    baseYaw, turnScratch);
+            turn.applyTo(
+                    intentBuilder,
+                    turn.facesWarpTarget() ? towardWarpTarget(turn.warpTarget()) : null,
+                    baseYaw,
+                    turnScratch);
             List<InputProducerComponent> found = producers();
             for (int i = 0; i < found.size(); i++) {
                 found.get(i).onOrientationOverridden();
@@ -3229,11 +3342,13 @@ public abstract class MovementComponent extends ESComponent
         // after the locks: a body whose walk is still held is not asked to move
         if (!endOnMove.isEmpty()) {
             CharacterIntentBlock asked = intentBuilder.peekCharacter();
-            boolean moving = asked != null && (asked.moveInputType == MoveInputType.VELOCITY
-                    ? asked.velocity.lengthSquared() > 1e-6f : !asked.isIdle());
+            boolean moving = asked != null
+                    && (asked.moveInputType == MoveInputType.VELOCITY
+                            ? asked.velocity.lengthSquared() > 1e-6f
+                            : !asked.isIdle());
             for (int i = endOnMove.size() - 1; i >= 0; i--) {
                 if (i >= endOnMove.size()) {
-                    continue;   // what an end did shortened the list
+                    continue; // what an end did shortened the list
                 }
                 EndOnMove ending = endOnMove.get(i);
                 if (!ending.live()) {
@@ -3277,8 +3392,8 @@ public abstract class MovementComponent extends ESComponent
         if (target == null || !target.isResolved()) {
             return null;
         }
-        Vector3f toward = turnTarget.set((float) (target.x() - host.getX()), (float) (target.y() - host.getY()),
-                (float) (target.z() - host.getZ()));
+        Vector3f toward = turnTarget.set((float) (target.x() - host.getX()), (float) (target.y() - host.getY()), (float)
+                (target.z() - host.getZ()));
         Vector3f up = upDirection(turnUp);
         if (!MovementUtils.isWorldUp(up)) {
             MovementUtils.worldToLocal(up, toward);
@@ -3508,7 +3623,7 @@ public abstract class MovementComponent extends ESComponent
         // what had started and not yet been told it ended, as the state being thrown away had it
         state.modifiers.startedInto(startedBeforeRollback);
         snapshot.restore(this, entity);
-        leftAt(entity);   // put here on purpose: not "moved by something else" to the next tick
+        leftAt(entity); // put here on purpose: not "moved by something else" to the next tick
         state.modifiers.rolledBack(startedBeforeRollback, modifierContext());
         startedBeforeRollback.clear();
         notifySimulationRollback(newPendingFrame);
@@ -3539,8 +3654,7 @@ public abstract class MovementComponent extends ESComponent
         rolledBackSinceDispatch = true;
         // what the pieces left each other describes a timeline that has just been thrown away —
         // Unreal invalidates its board here too (KinematicActorSimulation.cpp:144)
-        env.blackboard.invalidate(com.lowdragmc.entitystudio.core.movement.MoverBlackboard
-                .InvalidationReason.ROLLBACK);
+        env.blackboard.invalidate(com.lowdragmc.entitystudio.core.movement.MoverBlackboard.InvalidationReason.ROLLBACK);
         // ...and winds the rollback board back to the frame about to be run again — Unreal's
         // order (KinematicActorSimulation.cpp:144-149)
         env.rollbackBlackboard.beginRollback(newPendingFrame);
@@ -3653,7 +3767,7 @@ public abstract class MovementComponent extends ESComponent
      */
     private void tickPredicted() {
         dropCorrectionAlreadyAgreedWith();
-        applyReceivedScheduled();   // before the correction, whose replay may be the one that places it
+        applyReceivedScheduled(); // before the correction, whose replay may be the one that places it
         applyPendingCorrection();
         takeFrameStates();
         resimulatePhysicsIfAsked();
@@ -3666,7 +3780,7 @@ public abstract class MovementComponent extends ESComponent
         tickMovement();
         Entity entity = hostEntity();
         if (entity == null || !entity.level().isClientSide) {
-            return;   // a test holding an autonomous mover with no connection behind it
+            return; // a test holding an autonomous mover with no connection behind it
         }
         ReplayBackend replay = backend instanceof ReplayBackend replaying ? replaying : null;
         int seq = replay == null ? -1 : replay.latestTick();
@@ -3727,7 +3841,9 @@ public abstract class MovementComponent extends ESComponent
         MoveCorrection state;
         Entity entity = hostEntity();
         while ((state = receivedFrameStates.poll()) != null) {
-            if (entity != null && backend instanceof ReplayBackend replay && target instanceof PhysicsMovementTarget physical
+            if (entity != null
+                    && backend instanceof ReplayBackend replay
+                    && target instanceof PhysicsMovementTarget physical
                     && state.into(frameStateSnapshot, this, entity)) {
                 replay.serverStateAfter(physical, state.seq(), frameStateSnapshot);
             }
@@ -3754,9 +3870,11 @@ public abstract class MovementComponent extends ESComponent
     private void dropCorrectionAlreadyAgreedWith() {
         MoveCorrection correction = pendingCorrection;
         Entity entity = hostEntity();
-        if (correction == null || entity == null || !(backend instanceof ReplayBackend replay)
+        if (correction == null
+                || entity == null
+                || !(backend instanceof ReplayBackend replay)
                 || target instanceof PhysicsMovementTarget) {
-            return;   // a physics character's is the server's state for a frame, kept as its frame states are
+            return; // a physics character's is the server's state for a frame, kept as its frame states are
         }
         MoveState own;
         if (correction.seq() == replay.latestTick()) {
@@ -3783,7 +3901,9 @@ public abstract class MovementComponent extends ESComponent
             return false;
         }
         double dx, dy, dz;
-        if (own.hasMovementBase() && server.hasMovementBase() && own.movementBaseKind() == server.movementBaseKind()
+        if (own.hasMovementBase()
+                && server.hasMovementBase()
+                && own.movementBaseKind() == server.movementBaseKind()
                 && own.movementBaseKey() == server.movementBaseKey()
                 && own.movementBasePart() == server.movementBasePart()) {
             dx = own.relativeX() - server.relativeX();
@@ -3845,7 +3965,8 @@ public abstract class MovementComponent extends ESComponent
         }
         // ⚠️ On the base where this client has it now, before the offset is measured: with nothing to replay (the
         // correction names the newest move, as on a LAN it mostly does) the restore left the body where the SERVER saw
-        // the base, and the drawing would jump back by the two ends' disagreement about the base and creep forward again
+        // the base, and the drawing would jump back by the two ends' disagreement about the base and creep forward
+        // again
         based.resolveIn(entity.level());
         state.resolveMovementBase(based);
         carryToBase(entity);
@@ -4036,7 +4157,9 @@ public abstract class MovementComponent extends ESComponent
      */
     private void choosePhysicsTarget(Entity entity) {
         boolean predicting = role == MovementRole.AUTONOMOUS;
-        boolean wanted = isPhysicsBackend() && ownsTarget && !entity.isPassenger()
+        boolean wanted = isPhysicsBackend()
+                && ownsTarget
+                && !entity.isPassenger()
                 && (predicting || !entity.level().isClientSide);
         if (target instanceof PhysicsMovementTarget physical) {
             if (wanted && physical.isFor(entity)) {
@@ -4116,7 +4239,7 @@ public abstract class MovementComponent extends ESComponent
     public void tickMovement() {
         Entity entity = hostEntity();
         if (entity == null) {
-            return;   // nothing to move: an editor preview, or a tree with no host
+            return; // nothing to move: an editor preview, or a tree with no host
         }
         if (target == null) {
             // Found rather than given: this mover was authored onto a prefab tree and the tree
@@ -4155,11 +4278,11 @@ public abstract class MovementComponent extends ESComponent
         double wasZ = entity.getZ();
         absorbExternalPush(entity);
         if (target instanceof PhysicsMovementTarget physical) {
-            pullPhysics(physical);   // doc 61 §3.2
+            pullPhysics(physical); // doc 61 §3.2
         }
         backend.tick(this, entity);
         noteTravel(entity);
-        frameOverride = NO_FRAME_YET;   // this tick's, taken or not — never the next one's
+        frameOverride = NO_FRAME_YET; // this tick's, taken or not — never the next one's
         rememberOurOwnVelocity(entity);
         applyOrientation();
         boolean simulated = ownsTarget && role != MovementRole.SIMULATED && !interpolating;
@@ -4216,10 +4339,11 @@ public abstract class MovementComponent extends ESComponent
         if (!(entity instanceof LivingEntity living) || DrivenEntities.drivingMover(entity) != this) {
             return;
         }
-        Vector3f came = new Vector3f((float) (entity.getX() - entity.xo), (float) (entity.getY() - entity.yo),
-                (float) (entity.getZ() - entity.zo));
+        Vector3f came = new Vector3f((float) (entity.getX() - entity.xo), (float) (entity.getY() - entity.yo), (float)
+                (entity.getZ() - entity.zo));
         com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(upDirection(new Vector3f()), came);
-        float stride = entity instanceof net.minecraft.world.entity.animal.FlyingAnimal ? came.length()
+        float stride = entity instanceof net.minecraft.world.entity.animal.FlyingAnimal
+                ? came.length()
                 : (float) Math.sqrt(came.x * came.x + came.z * came.z);
         ((com.lowdragmc.entitystudio.mixin.LivingEntityInvoker) living).entitystudio$updateWalkAnimation(stride);
     }
@@ -4235,8 +4359,7 @@ public abstract class MovementComponent extends ESComponent
      * {@code EXPLOSION_KNOCKBACK_RESISTANCE}, both applied before the push ever reaches us), and a
      * second scale on top of those would be two answers to one question.
      */
-    @Configurable(name = "es.movement.pushed_by_the_world",
-            tips = "es.movement.pushed_by_the_world.tips")
+    @Configurable(name = "es.movement.pushed_by_the_world", tips = "es.movement.pushed_by_the_world.tips")
     protected boolean pushedByTheWorld = true;
 
     /** Whether the world may shove this body — see {@link #pushedByTheWorld}. */
@@ -4255,8 +4378,7 @@ public abstract class MovementComponent extends ESComponent
      * Applied is never raised. The carry at the start of each tick still happens. Turn it off for a crowd of bodies that
      * never stand on anything that moves.
      */
-    @Configurable(name = "es.movement.supports_based_movement",
-            tips = "es.movement.supports_based_movement.tips")
+    @Configurable(name = "es.movement.supports_based_movement", tips = "es.movement.supports_based_movement.tips")
     protected boolean supportsBasedMovement = true;
 
     public boolean isSupportsBasedMovement() {
@@ -4302,6 +4424,7 @@ public abstract class MovementComponent extends ESComponent
      * that no longer happened.
      */
     private final Vector3f ourLastVelocity = new Vector3f();
+
     private boolean haveWrittenVelocity;
 
     /**
@@ -4395,11 +4518,11 @@ public abstract class MovementComponent extends ESComponent
      */
     private void absorbExternalPush(Entity entity) {
         if (!mayAbsorbPushes()) {
-            haveWrittenVelocity = false;   // whatever it holds now is not ours to compare against
+            haveWrittenVelocity = false; // whatever it holds now is not ours to compare against
             return;
         }
         if (!haveWrittenVelocity) {
-            return;   // no baseline yet: the first tick would read the body's whole existing motion
+            return; // no baseline yet: the first tick would read the body's whole existing motion
         }
         Vec3 now = entity.getDeltaMovement();
         /*
@@ -4430,24 +4553,46 @@ public abstract class MovementComponent extends ESComponent
         }
         if (role == MovementRole.AUTONOMOUS) {
             // the server's to decide, and it puts it on one of this copy's frames — see above
-            MoveDebug.push(this, "left to the server", ourLastVelocity.x, ourLastVelocity.y, ourLastVelocity.z,
-                    (float) now.x, (float) now.y, (float) now.z);
+            MoveDebug.push(
+                    this,
+                    "left to the server",
+                    ourLastVelocity.x,
+                    ourLastVelocity.y,
+                    ourLastVelocity.z,
+                    (float) now.x,
+                    (float) now.y,
+                    (float) now.z);
             return;
         }
         if (target instanceof PhysicsMovementTarget physical) {
             // a body in the physics is shoved as one (doc 61): into its velocity, which its drive then meets
-            MoveDebug.push(this, "into the body", ourLastVelocity.x, ourLastVelocity.y, ourLastVelocity.z,
-                    (float) now.x, (float) now.y, (float) now.z);
+            MoveDebug.push(
+                    this,
+                    "into the body",
+                    ourLastVelocity.x,
+                    ourLastVelocity.y,
+                    ourLastVelocity.z,
+                    (float) now.x,
+                    (float) now.y,
+                    (float) now.z);
             physical.push(dx * 20f, dy * 20f, dz * 20f);
             return;
         }
         // per tick out there, per second in here
         var push = com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove.push(
-                new Vector3f(dx * 20f, dy * 20f, dz * 20f), 0f,
+                new Vector3f(dx * 20f, dy * 20f, dz * 20f),
+                0f,
                 com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.ADDITIVE_VELOCITY);
         int frame = scheduleForTheDriver(push);
-        MoveDebug.push(this, frame == NO_FRAME_YET ? "taken" : "put on frame " + frame,
-                ourLastVelocity.x, ourLastVelocity.y, ourLastVelocity.z, (float) now.x, (float) now.y, (float) now.z);
+        MoveDebug.push(
+                this,
+                frame == NO_FRAME_YET ? "taken" : "put on frame " + frame,
+                ourLastVelocity.x,
+                ourLastVelocity.y,
+                ourLastVelocity.z,
+                (float) now.x,
+                (float) now.y,
+                (float) now.z);
         if (frame == NO_FRAME_YET) {
             queueLayeredMove(push);
         }
@@ -4481,7 +4626,8 @@ public abstract class MovementComponent extends ESComponent
      *         run yet, or a full queue — and the shove is this copy's alone, next tick
      */
     private int scheduleForTheDriver(com.lowdragmc.entitystudio.core.movement.layered.LayeredMove push) {
-        if (!isDrivenByAClient() || lastSimFrame == NO_FRAME_YET
+        if (!isDrivenByAClient()
+                || lastSimFrame == NO_FRAME_YET
                 || !(hostEntity() instanceof net.minecraft.server.level.ServerPlayer driver)) {
             return NO_FRAME_YET;
         }
@@ -4563,7 +4709,8 @@ public abstract class MovementComponent extends ESComponent
             return;
         }
         queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove.push(
-                new Vector3f((float) push.x * 20f, (float) push.y * 20f, (float) push.z * 20f), 0f,
+                new Vector3f((float) push.x * 20f, (float) push.y * 20f, (float) push.z * 20f),
+                0f,
                 com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.ADDITIVE_VELOCITY));
     }
 
@@ -4613,7 +4760,7 @@ public abstract class MovementComponent extends ESComponent
         // vanilla's gravity, as the per-tick step it writes into deltaMovement (blocks/s² → /tick²)
         float gravityStep = env.gravity / 400f + PUSH_EPSILON;
         if (Math.abs((float) now.y - ourY) > gravityStep) {
-            return false;   // more vertical change than falling can account for: somebody shoved
+            return false; // more vertical change than falling can account for: somebody shoved
         }
         float ourX = ourLastVelocity.x;
         float ourZ = ourLastVelocity.z;
@@ -4625,7 +4772,7 @@ public abstract class MovementComponent extends ESComponent
         // k is how much of our own horizontal velocity survives; friction only ever shrinks it
         float k = (float) (now.x * ourX + now.z * ourZ) / lengthSq;
         if (k < 0f || k > 1f) {
-            return false;   // reversed or sped up: nothing vanilla's own drag can do
+            return false; // reversed or sped up: nothing vanilla's own drag can do
         }
         float perpX = (float) now.x - k * ourX;
         float perpZ = (float) now.z - k * ourZ;
@@ -4732,7 +4879,8 @@ public abstract class MovementComponent extends ESComponent
         if (!entity.level().isClientSide || ownsTarget || entity.getType().trackDeltas()) {
             return;
         }
-        com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn("[es] a mover is watching a {} — vanilla "
+        com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn(
+                "[es] a mover is watching a {} — vanilla "
                         + "does not broadcast that type's velocity, so this copy will read zero and "
                         + "anything blending on speed will see it standing still",
                 net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
@@ -4789,7 +4937,7 @@ public abstract class MovementComponent extends ESComponent
                 com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.timelineOf(entity.level());
         MoveState told = timeline == null ? null : replicated.at(timeline.frame());
         if (told == null) {
-            return;   // nothing said yet: where the spawn put it
+            return; // nothing said yet: where the spawn put it
         }
         double fromX = entity.getX();
         double fromY = entity.getY();
@@ -4808,7 +4956,7 @@ public abstract class MovementComponent extends ESComponent
                 based.resolveIn(entity.level());
                 state.resolveMovementBase(based);
             }
-            state.catchUpWithMovementBase();   // in the air off it too: drawn off the deck as this client has it
+            state.catchUpWithMovementBase(); // in the air off it too: drawn off the deck as this client has it
         }
         if (entity.isPassenger()) {
             // a passenger is where its vehicle seats it, and the vehicle is drawn by vanilla's own
@@ -4869,6 +5017,7 @@ public abstract class MovementComponent extends ESComponent
 
     /** How far behind its own simulation the <b>drawn</b> body is, and shrinking. */
     private double offsetX, offsetY, offsetZ;
+
     private double prevOffsetX, prevOffsetY, prevOffsetZ;
 
     /** Fraction of the offset that survives a tick. 0.7 spends about 90% of it in seven ticks. */
@@ -4923,11 +5072,12 @@ public abstract class MovementComponent extends ESComponent
             // left armed, it would turn the head back toward it on the next tick
             lerpSteps = 0;
         }
-        setBackend(switch (role) {
-            case AUTHORITY -> StandaloneBackend.INSTANCE;
-            case AUTONOMOUS -> new ReplayBackend();
-            case SIMULATED -> SimulatedBackend.INSTANCE;
-        });
+        setBackend(
+                switch (role) {
+                    case AUTHORITY -> StandaloneBackend.INSTANCE;
+                    case AUTONOMOUS -> new ReplayBackend();
+                    case SIMULATED -> SimulatedBackend.INSTANCE;
+                });
     }
 
     /**
@@ -4943,8 +5093,8 @@ public abstract class MovementComponent extends ESComponent
      * <p>The look angles are vanilla's alone — nothing of ours carries where a body looks — so a
      * watching copy eases toward them over the packet's steps, as {@code LivingEntity.lerpTo} does.
      */
-    public void absorbReplicatedPosition(Entity entity, double x, double y, double z,
-                                         float yRot, float xRot, int steps) {
+    public void absorbReplicatedPosition(
+            Entity entity, double x, double y, double z, float yRot, float xRot, int steps) {
         if (role == MovementRole.AUTONOMOUS) {
             return;
         }
@@ -4958,8 +5108,7 @@ public abstract class MovementComponent extends ESComponent
         if (lerpSteps <= 0) {
             return;
         }
-        entity.setYRot(entity.getYRot()
-                + net.minecraft.util.Mth.wrapDegrees(lerpYRot - entity.getYRot()) / lerpSteps);
+        entity.setYRot(entity.getYRot() + net.minecraft.util.Mth.wrapDegrees(lerpYRot - entity.getYRot()) / lerpSteps);
         entity.setXRot(entity.getXRot() + (lerpXRot - entity.getXRot()) / lerpSteps);
         lerpSteps--;
     }
@@ -5037,11 +5186,11 @@ public abstract class MovementComponent extends ESComponent
 
     /** What to add to the drawn position this frame. Zero unless a correction just happened. */
     public Vec3 visualOffset(float partialTicks) {
-        if (offsetX == 0 && offsetY == 0 && offsetZ == 0
-                && prevOffsetX == 0 && prevOffsetY == 0 && prevOffsetZ == 0) {
+        if (offsetX == 0 && offsetY == 0 && offsetZ == 0 && prevOffsetX == 0 && prevOffsetY == 0 && prevOffsetZ == 0) {
             return Vec3.ZERO;
         }
-        return new Vec3(net.minecraft.util.Mth.lerp(partialTicks, prevOffsetX, offsetX),
+        return new Vec3(
+                net.minecraft.util.Mth.lerp(partialTicks, prevOffsetX, offsetX),
                 net.minecraft.util.Mth.lerp(partialTicks, prevOffsetY, offsetY),
                 net.minecraft.util.Mth.lerp(partialTicks, prevOffsetZ, offsetZ));
     }
@@ -5082,8 +5231,10 @@ public abstract class MovementComponent extends ESComponent
         }
         return warpEvents;
     }
+
     @Nullable
     private transient com.lowdragmc.entitystudio.runtime.warp.WorldEntityLocator warpLocator;
+
     @Nullable
     private transient net.minecraft.world.level.Level warpLocatorOf;
     /** True for the length of a replay, so a script does not hear a warp begin twice. */
@@ -5092,10 +5243,13 @@ public abstract class MovementComponent extends ESComponent
     /** The two components {@link #sampleWarping} reads off the entity; see {@link #refreshWarpSources}. */
     @Nullable
     private transient com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent warpComponent;
+
     @Nullable
     private transient com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent warpBlueprint;
+
     @Nullable
     private transient com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime warpSourcesOf;
+
     private transient int warpSourcesEpoch = Integer.MIN_VALUE;
 
     /**
@@ -5143,11 +5297,13 @@ public abstract class MovementComponent extends ESComponent
         // should not re-walk for the blueprint it already has, every tick, because of the one it
         // has not got
         if (shapeChanged || !stillRunning(warpBlueprint)) {
-            warpBlueprint = runtime == null ? null
+            warpBlueprint = runtime == null
+                    ? null
                     : runtime.find(com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class);
         }
         if (shapeChanged || !stillRunning(warpComponent)) {
-            warpComponent = runtime == null ? null
+            warpComponent = runtime == null
+                    ? null
                     : runtime.find(com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class);
             if (shapeChanged && warpComponent != null) {
                 warnIfSeveralWarpComponents(runtime);
@@ -5156,15 +5312,13 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /** A remembered component is worth keeping only while it is the one {@code find} would return. */
-    private static boolean stillRunning(
-            @Nullable com.lowdragmc.entitystudio.runtime.prefab.ESComponent component) {
+    private static boolean stillRunning(@Nullable com.lowdragmc.entitystudio.runtime.prefab.ESComponent component) {
         return component != null && component.isActive();
     }
 
-    private static void warnIfSeveralWarpComponents(
-            com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime runtime) {
-        var all = runtime.findAll(com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class,
-                new java.util.ArrayList<>());
+    private static void warnIfSeveralWarpComponents(com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime runtime) {
+        var all = runtime.findAll(
+                com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class, new java.util.ArrayList<>());
         if (all.size() < 2) {
             return;
         }
@@ -5175,9 +5329,12 @@ public abstract class MovementComponent extends ESComponent
             where.append(where.isEmpty() ? "" : ", ")
                     .append(candidate.owner() == null ? "?" : candidate.owner().name());
         }
-        com.lowdragmc.entitystudio.core.util.WarnOnce.warn(warpComponentsKey(where.toString()),
+        com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                warpComponentsKey(where.toString()),
                 "a body carries {} motion warping components ({}); its movement uses the one on the "
-                        + "controlling mount and the others are never read", all.size(), where);
+                        + "controlling mount and the others are never read",
+                all.size(),
+                where);
     }
 
     /** The {@code WarnOnce} key that says a body carries several warping components — for a test. */
@@ -5256,12 +5413,14 @@ public abstract class MovementComponent extends ESComponent
         var block = intentBuilder.block(com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.TYPE);
         warpOwner.set(entity.getX(), entity.getY(), entity.getZ());
         var events = warpEvents();
-        events.muted = false;   // the live tick, whatever a correction replayed just before it
+        events.muted = false; // the live tick, whatever a correction replayed just before it
         warping.resolveInto(block.targets, warpOwner, state.yaw, warpLocator(entity), events, true);
         // the frame the bodies those targets follow were drawn at — what the server measures them against
         var timeline = com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.timelineOf(entity.level());
-        block.viewFrame = timeline == null || timeline.frame() == com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline.NONE
-                ? com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.NO_FRAME : timeline.frame();
+        block.viewFrame =
+                timeline == null || timeline.frame() == com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline.NONE
+                        ? com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.NO_FRAME
+                        : timeline.frame();
         warpSnapshotTaken = true;
     }
 
@@ -5286,7 +5445,7 @@ public abstract class MovementComponent extends ESComponent
     private void takeWarpTargets(MoveInput input) {
         var asked = input.peekIntentBlock(com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.TYPE);
         if (asked == null) {
-            return;   // nobody steering resolved any: the sample's own stand
+            return; // nobody steering resolved any: the sample's own stand
         }
         if (prediction == null) {
             env.warpTargets.copyFrom(asked.targets);
@@ -5302,7 +5461,9 @@ public abstract class MovementComponent extends ESComponent
         int behind = asked.viewFrame == com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.NO_FRAME
                 ? com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline.MAX_FRAMES + 1
                 : (int) Math.max(1, Math.min(TRAVEL_TICKS, now - asked.viewFrame + 1));
-        com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.hold(asked.targets, env.warpTargets,
+        com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.hold(
+                asked.targets,
+                env.warpTargets,
                 new com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.Judge() {
                     @Override
                     public double margin(int entityId) {
@@ -5325,8 +5486,9 @@ public abstract class MovementComponent extends ESComponent
                     @Override
                     public boolean letsGo(com.lowdragmc.entitystudio.core.warp.WarpTarget target) {
                         var warping = warpComponent;
-                        return warping != null && warping.switchOffConditions().wouldCancel(target, env.position,
-                                state.yaw, warpLocator(host));
+                        return warping != null
+                                && warping.switchOffConditions()
+                                        .wouldCancel(target, env.position, state.yaw, warpLocator(host));
                     }
 
                     @Override
@@ -5334,10 +5496,15 @@ public abstract class MovementComponent extends ESComponent
                         var warping = warpComponent;
                         return warping != null && warping.switchOffConditions().canLetGo(name);
                     }
-                }, heldTargets);
+                },
+                heldTargets);
         if (MoveDebug.logCorrections && !heldTargets.equals(asked.targets)) {
-            com.lowdragmc.entitystudio.EntityStudio.LOGGER.info("[es][server] warp targets at frame {} held to ours: "
-                    + "theirs {} ours {} took {}", input.tick, asked.targets, env.warpTargets, heldTargets);
+            com.lowdragmc.entitystudio.EntityStudio.LOGGER.info(
+                    "[es][server] warp targets at frame {} held to ours: " + "theirs {} ours {} took {}",
+                    input.tick,
+                    asked.targets,
+                    env.warpTargets,
+                    heldTargets);
         }
         env.warpTargets.copyFrom(heldTargets);
     }
@@ -5356,7 +5523,8 @@ public abstract class MovementComponent extends ESComponent
      */
     public static double travelOver(Entity entity, int ticks) {
         MovementComponent mover = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(entity);
-        return mover != null ? mover.travelOverLastTicks(entity.level().getGameTime(), ticks)
+        return mover != null
+                ? mover.travelOverLastTicks(entity.level().getGameTime(), ticks)
                 : entity.getDeltaMovement().length() * ticks;
     }
 
@@ -5368,6 +5536,7 @@ public abstract class MovementComponent extends ESComponent
     private final float[] travelByTick = new float[TRAVEL_TICKS];
     /** The game tick the newest slot of {@link #travelByTick} is for; {@code Long.MIN_VALUE} before any. */
     private long travelTick = Long.MIN_VALUE;
+
     private double travelFromX;
     private double travelFromY;
     private double travelFromZ;
@@ -5473,14 +5642,17 @@ public abstract class MovementComponent extends ESComponent
 
     @Nullable
     private transient com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent blueprint;
+
     @Nullable
     private transient ESObject blueprintOf;
+
     private transient int blueprintEpoch = -1;
 
     // the tree's library, in the shape a montage root-motion move reads; rebuilt only when the
     // tree's library changes, which is never in practice and once on a test's re-adoption
     @Nullable
     private transient com.lowdragmc.entitystudio.core.montage.MontageAssets montageAssets;
+
     @Nullable
     private transient ESAssets montageAssetsOf;
 
@@ -5541,6 +5713,7 @@ public abstract class MovementComponent extends ESComponent
 
     @Nullable
     private ESAssets moveGraphAssetsOf;
+
     @Nullable
     private com.lowdragmc.entitystudio.core.movement.graph.MoveGraphAssets moveGraphAssets;
 
@@ -5645,8 +5818,7 @@ public abstract class MovementComponent extends ESComponent
      * the owner predicting it, and again on every replay of the tick. What it decides has to follow
      * from the state and the input, as a mode's does; anything else happens once per replay.
      */
-    protected void onPreSimulationTick(MoveInput input) {
-    }
+    protected void onPreSimulationTick(MoveInput input) {}
 
     /** Something outside the mover's own class that wants {@link #onPreSimulationTick} too. */
     @FunctionalInterface
@@ -5676,8 +5848,7 @@ public abstract class MovementComponent extends ESComponent
      * the state, as {@link #onPreSimulationTick}'s does — queueing a layered move is right; anything
      * the world would notice twice asks {@code env.resimulating} first.
      */
-    protected void onMovementModeChanged(String previous, String next) {
-    }
+    protected void onMovementModeChanged(String previous, String next) {}
 
     /** Something outside the mover's own class that wants {@link #onMovementModeChanged} too. */
     @FunctionalInterface
@@ -5862,7 +6033,8 @@ public abstract class MovementComponent extends ESComponent
      */
     @ScriptCallable(pure = true)
     public boolean hasFeaturesWithTag(GameplayTag tagToFind, boolean requireExactMatch) {
-        return state.modifiers.hasTag(tagToFind, requireExactMatch) || state.layered.hasTag(tagToFind, requireExactMatch)
+        return state.modifiers.hasTag(tagToFind, requireExactMatch)
+                || state.layered.hasTag(tagToFind, requireExactMatch)
                 || scheduled.hasMoveWithTag(tagToFind, requireExactMatch);
     }
 
@@ -5879,13 +6051,11 @@ public abstract class MovementComponent extends ESComponent
      * added and removed from outside are announced at once.
      */
     public interface GameplayTagListener {
-        default void onGameplayTagAdded(MovementComponent mover, GameplayTag tag, MoverEventContext context,
-                                        boolean external) {
-        }
+        default void onGameplayTagAdded(
+                MovementComponent mover, GameplayTag tag, MoverEventContext context, boolean external) {}
 
-        default void onGameplayTagRemoved(MovementComponent mover, GameplayTag tag, MoverEventContext context,
-                                          boolean external) {
-        }
+        default void onGameplayTagRemoved(
+                MovementComponent mover, GameplayTag tag, MoverEventContext context, boolean external) {}
     }
 
     /**
@@ -5900,14 +6070,12 @@ public abstract class MovementComponent extends ESComponent
      *                         non-Chaos backends never set it; this does. Not set on a proxy, whose
      *                         state is simply replaced by what arrives
      */
-    public record MoverEventContext(int frame, boolean causedByRollback) {
-    }
+    public record MoverEventContext(int frame, boolean causedByRollback) {}
 
     // ---- the mover's events as a script hears them (ESEvent) ----
 
     /** One tag arriving or going, as {@link #ON_GAMEPLAY_TAG_ADDED} and {@link #ON_GAMEPLAY_TAG_REMOVED} hand it over. */
-    public record GameplayTagChange(GameplayTag tag, boolean external, boolean causedByRollback) {
-    }
+    public record GameplayTagChange(GameplayTag tag, boolean external, boolean causedByRollback) {}
 
     /**
      * <b>The mover driving the body the script rides</b> — the one its unwired tag nodes talk about, which may
@@ -5927,7 +6095,10 @@ public abstract class MovementComponent extends ESComponent
         public Object memo(ESObject listener) {
             MovementComponent mover = drivingMoverOf(listener);
             Entity host = listener.tree() == null ? null : listener.tree().host();
-            return Arrays.asList(ESEventLocators.treeMemo(listener), host != null && host.isPassenger(), mover,
+            return Arrays.asList(
+                    ESEventLocators.treeMemo(listener),
+                    host != null && host.isPassenger(),
+                    mover,
                     mover != null && mover.isActive());
         }
 
@@ -5949,12 +6120,12 @@ public abstract class MovementComponent extends ESComponent
      * this copy runs — a correction's replay in a round of its own — and at once for a tag added from outside;
      * see {@link GameplayTagListener}. The filter hears the tag or any child of it.
      */
-    public static final ESEvent<MovementComponent, GameplayTagChange> ON_GAMEPLAY_TAG_ADDED = tagEvent(
-            "entitystudio:mover/gameplay_tag_added", "es.event.mover.gameplay_tag_added", true);
+    public static final ESEvent<MovementComponent, GameplayTagChange> ON_GAMEPLAY_TAG_ADDED =
+            tagEvent("entitystudio:mover/gameplay_tag_added", "es.event.mover.gameplay_tag_added", true);
 
     /** <b>The body stopped holding a tag</b> — Unreal's {@code OnGameplayTagRemoved} on the mover. */
-    public static final ESEvent<MovementComponent, GameplayTagChange> ON_GAMEPLAY_TAG_REMOVED = tagEvent(
-            "entitystudio:mover/gameplay_tag_removed", "es.event.mover.gameplay_tag_removed", false);
+    public static final ESEvent<MovementComponent, GameplayTagChange> ON_GAMEPLAY_TAG_REMOVED =
+            tagEvent("entitystudio:mover/gameplay_tag_removed", "es.event.mover.gameplay_tag_removed", false);
 
     private static ESEvent<MovementComponent, GameplayTagChange> tagEvent(String id, String label, boolean added) {
         return ESEvent.builder(id, label, MovementComponent.class, GameplayTagChange.class)
@@ -5964,16 +6135,16 @@ public abstract class MovementComponent extends ESComponent
                 .subscriber((mover, listener) -> {
                     GameplayTagListener adapted = new GameplayTagListener() {
                         @Override
-                        public void onGameplayTagAdded(MovementComponent m, GameplayTag tag, MoverEventContext context,
-                                                       boolean external) {
+                        public void onGameplayTagAdded(
+                                MovementComponent m, GameplayTag tag, MoverEventContext context, boolean external) {
                             if (added) {
                                 listener.accept(new GameplayTagChange(tag, external, context.causedByRollback()));
                             }
                         }
 
                         @Override
-                        public void onGameplayTagRemoved(MovementComponent m, GameplayTag tag,
-                                                         MoverEventContext context, boolean external) {
+                        public void onGameplayTagRemoved(
+                                MovementComponent m, GameplayTag tag, MoverEventContext context, boolean external) {
                             if (!added) {
                                 listener.accept(new GameplayTagChange(tag, external, context.causedByRollback()));
                             }
@@ -5987,9 +6158,13 @@ public abstract class MovementComponent extends ESComponent
                     GameplayTag wanted = GameplayTag.tryOf(filter);
                     return wanted != null && change.tag().matches(wanted);
                 })
-                .param("tag", EsTagTypeHandles.TAG, "es.event.param.tag", change -> change.tag().name())
+                .param("tag", EsTagTypeHandles.TAG, "es.event.param.tag", change -> change.tag()
+                        .name())
                 .param("external", Boolean.class, "es.event.param.external", GameplayTagChange::external)
-                .param("causedByRollback", Boolean.class, "es.event.param.caused_by_rollback",
+                .param(
+                        "causedByRollback",
+                        Boolean.class,
+                        "es.event.param.caused_by_rollback",
                         GameplayTagChange::causedByRollback)
                 .build();
     }
@@ -6007,9 +6182,11 @@ public abstract class MovementComponent extends ESComponent
      * body — and never during a correction's replay ({@link #announceImpact}), so a graph gates on authority
      * only for what is the server's to do.
      */
-    public static final ESEvent<MovementComponent, MovementImpact> ON_MOVEMENT_IMPACT = ESEvent
-            .builder("entitystudio:mover/movement_impact", "es.event.mover.movement_impact",
-                    MovementComponent.class, MovementImpact.class)
+    public static final ESEvent<MovementComponent, MovementImpact> ON_MOVEMENT_IMPACT = ESEvent.builder(
+                    "entitystudio:mover/movement_impact",
+                    "es.event.mover.movement_impact",
+                    MovementComponent.class,
+                    MovementImpact.class)
             .docs("kg.node.es_on_movement_impact")
             .category("es.event.category.movement")
             .providedBy("es.event.provider.mover")
@@ -6040,8 +6217,7 @@ public abstract class MovementComponent extends ESComponent
      * @param deltaTime   the seconds of simulation since it was last told: a frame's length, two on a server that ran
      *                    two of a client's frames in one tick; the last frame's on a change of base
      */
-    public record BasedMovementApplied(Vector3fc translation, float turn, float deltaTime) {
-    }
+    public record BasedMovementApplied(Vector3fc translation, float turn, float deltaTime) {}
 
     /**
      * <b>The body's base carried it</b> — Unreal's {@code OnBasedMovementApplied} ({@code MoverComponent.h:138-141}):
@@ -6054,16 +6230,21 @@ public abstract class MovementComponent extends ESComponent
      * during a correction's replay. A mover with Supports Based Movement off never raises it. ⚠️ The carry at the start
      * of a tick is told as it was asked: a wall that stopped part of it is not taken off (Unreal's is).
      */
-    public static final ESEvent<MovementComponent, BasedMovementApplied> ON_BASED_MOVEMENT_APPLIED = ESEvent
-            .builder("entitystudio:mover/based_movement_applied", "es.event.mover.based_movement_applied",
-                    MovementComponent.class, BasedMovementApplied.class)
+    public static final ESEvent<MovementComponent, BasedMovementApplied> ON_BASED_MOVEMENT_APPLIED = ESEvent.builder(
+                    "entitystudio:mover/based_movement_applied",
+                    "es.event.mover.based_movement_applied",
+                    MovementComponent.class,
+                    BasedMovementApplied.class)
             .docs("es.event.mover.based_movement_applied")
             .category("es.event.category.movement")
             .providedBy("es.event.provider.mover")
             .side(ESEvent.Side.SIMULATING)
             .delegate(mover -> mover.basedMovementDelegate)
             .locator(ESEventLocators.inTree(MovementComponent.class))
-            .param("translation", Vector3f.class, "es.event.param.translation",
+            .param(
+                    "translation",
+                    Vector3f.class,
+                    "es.event.param.translation",
                     applied -> new Vector3f(applied.translation()))
             .param("turn", Float.class, "es.event.param.turn", BasedMovementApplied::turn)
             .param("deltaTime", Float.class, "es.event.param.delta_time", BasedMovementApplied::deltaTime)
@@ -6099,6 +6280,7 @@ public abstract class MovementComponent extends ESComponent
     private final GameplayTagContainer externalTags = new GameplayTagContainer();
     /** What the simulation gave the body when the listeners were last told — Unreal's {@code InternalGameplayTags}. */
     private final GameplayTagContainer dispatchedTags = new GameplayTagContainer();
+
     private final GameplayTagContainer collectingTags = new GameplayTagContainer();
     private boolean rolledBackSinceDispatch;
 
@@ -6230,12 +6412,16 @@ public abstract class MovementComponent extends ESComponent
         // ⚠️ After the instant effects and before the step. After, because an effect may have
         // forced a mode and a remap modifier is entitled to redirect the mode the tick actually
         // runs in; before, because the settings a tick uses must not change part-way through it.
-        SharedSettings effective = MoveSolver.deriveSettings(
-                state, input.dt, settings, scratch, modifierContext());
-        scratch.modifierContext = modifierContext();   // so the hooks can tell a replay
+        SharedSettings effective = MoveSolver.deriveSettings(state, input.dt, settings, scratch, modifierContext());
+        scratch.modifierContext = modifierContext(); // so the hooks can tell a replay
         scratch.mixer = movementMixer();
         scratch.processGeneratedMovement = processGeneratedMovement;
-        MoveSolver.step(state, input, env, effective, modes(),
+        MoveSolver.step(
+                state,
+                input,
+                env,
+                effective,
+                modes(),
                 impacts.begin(executor, state, input.dt, legs != null && legs.grounded),
                 scratch);
         MoveDebug.traced(this, input);
@@ -6270,13 +6456,17 @@ public abstract class MovementComponent extends ESComponent
      * inside a rollback that restored another — see {@link #notifySimulationRollback}.
      */
     private void activateMode(int tick) {
-        ModeTable table = modes();   // which fills a state that names no mode with the starting one
+        ModeTable table = modes(); // which fills a state that names no mode with the starting one
         if (state.modeId.equals(activeMode)) {
             return;
         }
-        MoveSolver.enterModeAfterWrite(state, table,
+        MoveSolver.enterModeAfterWrite(
+                state,
+                table,
                 activeMode == null ? com.lowdragmc.entitystudio.core.movement.MovementModes.NONE : activeMode,
-                false, env, tick);
+                false,
+                env,
+                tick);
         activeMode = state.modeId;
     }
 
@@ -6321,8 +6511,7 @@ public abstract class MovementComponent extends ESComponent
      *
      * @param dt the tick's length, which the carry is spread over for {@link MoveEnv#baseVelocity}
      */
-    private void adoptWorldTransform(@Nullable CharacterMoveBlock legs, SharedSettings effective,
-                                     float dt) {
+    private void adoptWorldTransform(@Nullable CharacterMoveBlock legs, SharedSettings effective, float dt) {
         env.baseCarry.zero();
         env.baseVelocity.zero();
         env.baseCarryYaw = 0f;
@@ -6338,7 +6527,7 @@ public abstract class MovementComponent extends ESComponent
         }
         state.setLocationWorld(entity.getX(), entity.getY(), entity.getZ());
         if (!env.resimulating && leftAtLevel != null && entity.level() != leftAtLevel) {
-            state.setMovementBase(null);   // into another level: a key names a base only in its own
+            state.setMovementBase(null); // into another level: a key names a base only in its own
         }
         // after a correction or a load the state names a base and holds no object behind it
         based.resolveIn(entity.level());
@@ -6347,7 +6536,7 @@ public abstract class MovementComponent extends ESComponent
             // moved by something else since its base was settled: on what it stands on now, not on what it left
             settleMovementBase(legs);
             if (state.hasMovementBase() && !state.isCarriedByBase()) {
-                state.setMovementBase(null);   // put in the air, not jumped off: nothing to be measured against
+                state.setMovementBase(null); // put in the air, not jumped off: nothing to be measured against
             }
         }
         MovementBase base = state.liveMovementBase();
@@ -6360,15 +6549,15 @@ public abstract class MovementComponent extends ESComponent
             // it stood
             return;
         }
-        env.baseCarry.set((float) (state.locationX() - wasX), (float) (state.locationY() - wasY),
-                (float) (state.locationZ() - wasZ));
+        env.baseCarry.set((float) (state.locationX() - wasX), (float) (state.locationY() - wasY), (float)
+                (state.locationZ() - wasZ));
         // the turn since the last capture, Δ = now · was⁻¹: the facing takes as much of it as turns about the body's
         // up, and the drawn body's lag behind the simulated one is a displacement on the deck that turns with it
         state.capturedBaseRotation(baseRotation).mul(baseWasRotation.conjugate());
         var character = effective.characterMovement();
         if (character == null || !character.ignoreBaseRotation) {
-            env.baseCarryYaw = MovementUtils.twistYawDegrees(baseRotation.x, baseRotation.y, baseRotation.z,
-                    baseRotation.w, upDirection(baseUp));
+            env.baseCarryYaw = MovementUtils.twistYawDegrees(
+                    baseRotation.x, baseRotation.y, baseRotation.z, baseRotation.w, upDirection(baseUp));
         }
         if (!env.resimulating) {
             rotateVisualOffset(baseRotation);
@@ -6388,7 +6577,7 @@ public abstract class MovementComponent extends ESComponent
         }
         float carried = env.baseCarry.lengthSquared();
         if (carried == 0f) {
-            return;   // a still base, every tick: the body is where it was
+            return; // a still base, every tick: the body is where it was
         }
         if (carried <= TOO_SMALL_TO_SWEEP) {
             // put rather than swept: Entity.move would drop it and the body would slide off a creeping base
@@ -6426,7 +6615,7 @@ public abstract class MovementComponent extends ESComponent
                 state.rebindMovementBase(standing);
             }
             if (!state.isCarriedByBase()) {
-                state.setMovementBase(standing);   // down on the deck it jumped off: carried by it again
+                state.setMovementBase(standing); // down on the deck it jumped off: carried by it again
             }
         } else if (standing == null && !grounded && held != null && stillOffItsDeck()) {
             // off it into the air — a jump, a step off its edge: still measured against it, not carried (MoveState's
@@ -6457,8 +6646,13 @@ public abstract class MovementComponent extends ESComponent
     /** Where this body says it is on its base — carried by it or left into the air — for the server to compare there. */
     public MoveBatch.BaseClaim baseClaim() {
         return state.hasMovementBase()
-                ? new MoveBatch.BaseClaim(state.movementBaseKind(), state.movementBaseKey(), state.movementBasePart(),
-                state.relativeX(), state.relativeY(), state.relativeZ())
+                ? new MoveBatch.BaseClaim(
+                        state.movementBaseKind(),
+                        state.movementBaseKey(),
+                        state.movementBasePart(),
+                        state.relativeX(),
+                        state.relativeY(),
+                        state.relativeZ())
                 : MoveBatch.BaseClaim.NONE;
     }
 
@@ -6482,7 +6676,7 @@ public abstract class MovementComponent extends ESComponent
         }
         if (leftAtLevel == null || entity.level() == leftAtLevel) {
             based.resolveIn(entity.level());
-            state.resolveMovementBase(based);   // the same base made again since (a replica rebuilt) is still it
+            state.resolveMovementBase(based); // the same base made again since (a replica rebuilt) is still it
         }
         MovementBase base = state.liveMovementBase();
         if (base == null) {
@@ -6502,7 +6696,7 @@ public abstract class MovementComponent extends ESComponent
         carriedAfterTick.zero();
         turnedAfterTick = 0f;
         if (!state.isCarriedByBase()) {
-            return true;   // in the air off it: not carried, and its next tick says where it came down
+            return true; // in the air off it: not carried, and its next tick says where it came down
         }
         boolean on = true;
         // moved by something else since its base was settled (a teleport after its tick): carrying it now would swing
@@ -6514,8 +6708,8 @@ public abstract class MovementComponent extends ESComponent
             float wasYaw = state.yaw;
             on = carryToBase(entity);
             leftAt(entity);
-            carriedAfterTick.set((float) (entity.getX() - wasX), (float) (entity.getY() - wasY),
-                    (float) (entity.getZ() - wasZ));
+            carriedAfterTick.set(
+                    (float) (entity.getX() - wasX), (float) (entity.getY() - wasY), (float) (entity.getZ() - wasZ));
             turnedAfterTick = MovementUtils.wrapDegrees(state.yaw - wasYaw);
             basedUntold.add(carriedAfterTick);
             basedTurnUntold += turnedAfterTick;
@@ -6528,12 +6722,15 @@ public abstract class MovementComponent extends ESComponent
 
     /** What the base carried and turned the body by at the start of its last live frame (path A) — the debugger's. */
     final Vector3f carriedInTick = new Vector3f();
+
     float turnedInTick;
     /** The same for the last carry after the level's tick (path B). */
     final Vector3f carriedAfterTick = new Vector3f();
+
     float turnedAfterTick;
     /** What On Based Movement Applied has yet to tell — carried and turned since it last did, over how long. */
     private final Vector3f basedUntold = new Vector3f();
+
     private float basedTurnUntold;
     private float basedSecondsUntold;
     /** The last live frame's length — Unreal's {@code GetLastTimeStep}. */
@@ -6545,6 +6742,7 @@ public abstract class MovementComponent extends ESComponent
     private boolean liveFrameUntold;
     /** The base it has been telling about — Unreal's tick dependency on it. */
     private int basedToldKind = BaseRef.NO_KIND;
+
     private long basedToldKey;
     private int basedToldPart = BaseRef.NO_PART;
 
@@ -6566,8 +6764,8 @@ public abstract class MovementComponent extends ESComponent
         }
         liveFrameUntold = false;
         if (!basedMovementDelegate.isEmpty()) {
-            basedMovementDelegate.broadcast(new BasedMovementApplied(new Vector3f(basedUntold), basedTurnUntold,
-                    basedSecondsUntold));
+            basedMovementDelegate.broadcast(
+                    new BasedMovementApplied(new Vector3f(basedUntold), basedTurnUntold, basedSecondsUntold));
         }
         forgetUntoldBasedMovement();
     }
@@ -6639,9 +6837,10 @@ public abstract class MovementComponent extends ESComponent
         state.capturedBaseRotation(baseRotation).mul(baseWasRotation.conjugate());
         rotateVisualOffset(baseRotation);
         var character = preSimulationSettings().characterMovement();
-        float turn = character != null && character.ignoreBaseRotation ? 0f
-                : MovementUtils.twistYawDegrees(baseRotation.x, baseRotation.y, baseRotation.z, baseRotation.w,
-                upDirection(baseUp));
+        float turn = character != null && character.ignoreBaseRotation
+                ? 0f
+                : MovementUtils.twistYawDegrees(
+                        baseRotation.x, baseRotation.y, baseRotation.z, baseRotation.w, upDirection(baseUp));
         if (dx == 0f && dy == 0f && dz == 0f && turn == 0f) {
             return true;
         }
@@ -6653,7 +6852,8 @@ public abstract class MovementComponent extends ESComponent
             // ⚠️ the sweep writes the carry into deltaMovement, and left there the next tick reads it as a shove
             // (absorbExternalPush) and moves the body a second time
             Vec3 velocity = entity.getDeltaMovement();
-            target.sweepCarry(carryAfterTickScratch, upDirection(baseUp), state.liveMovementBase(), carryAfterTickSweep);
+            target.sweepCarry(
+                    carryAfterTickScratch, upDirection(baseUp), state.liveMovementBase(), carryAfterTickSweep);
             entity.setDeltaMovement(velocity);
             // where the sweep got it, on the base: a body stopped short has slid along the deck rather than being
             // pulled back through what stopped it next tick
@@ -6681,8 +6881,10 @@ public abstract class MovementComponent extends ESComponent
      * only in its own level.
      */
     private double leftAtX = Double.NaN;
+
     private double leftAtY;
     private double leftAtZ;
+
     @Nullable
     private net.minecraft.world.level.Level leftAtLevel;
 
@@ -6694,7 +6896,9 @@ public abstract class MovementComponent extends ESComponent
     }
 
     private boolean movedSinceLeft(Entity entity) {
-        return entity.getX() != leftAtX || entity.getY() != leftAtY || entity.getZ() != leftAtZ
+        return entity.getX() != leftAtX
+                || entity.getY() != leftAtY
+                || entity.getZ() != leftAtZ
                 || entity.level() != leftAtLevel;
     }
 
@@ -6732,8 +6936,7 @@ public abstract class MovementComponent extends ESComponent
         }
         // mixed and processed as the tick would be, or a custom mixer's body predicts as a default one
         predictScratch.simulateWith(movementMixer(), processGeneratedMovement);
-        MovePredictor.predict(state, pending, env, settings, modes(), dt, wanted, predictScratch,
-                trajectory);
+        MovePredictor.predict(state, pending, env, settings, modes(), dt, wanted, predictScratch, trajectory);
         return trajectory;
     }
 
@@ -6747,9 +6950,11 @@ public abstract class MovementComponent extends ESComponent
      */
     @ScriptStruct
     @ScriptClass(category = "es_movement")
-    public record PredictedMovement(@ScriptProperty Vector3f offset, @ScriptProperty Vector3f velocity,
-                                    @ScriptProperty String mode, @ScriptProperty boolean grounded) {
-    }
+    public record PredictedMovement(
+            @ScriptProperty Vector3f offset,
+            @ScriptProperty Vector3f velocity,
+            @ScriptProperty String mode,
+            @ScriptProperty boolean grounded) {}
 
     /**
      * <b>Where this body is heading, if nothing changes</b> — Unreal's {@code GetPredictedTrajectory}, read at its end:
@@ -6767,8 +6972,8 @@ public abstract class MovementComponent extends ESComponent
      * @return where it ends up; nothing moved when it looks no time ahead
      */
     @ScriptCallable(keywords = {"predicted trajectory", "future trajectory"})
-    public PredictedMovement predictMovement(@ScriptPin(defaultValue = "0.5") float seconds,
-                                             @ScriptPin(defaultValue = "10") int samples) {
+    public PredictedMovement predictMovement(
+            @ScriptPin(defaultValue = "0.5") float seconds, @ScriptPin(defaultValue = "10") int samples) {
         float ahead = Math.max(0f, seconds);
         int steps = Math.max(1, samples);
         Vector3f offset = new Vector3f();
@@ -6795,6 +7000,7 @@ public abstract class MovementComponent extends ESComponent
 
     @Nullable
     private MoveTrajectory trajectory;
+
     @Nullable
     private MovePredictor.Scratch predictScratch;
 
@@ -6951,7 +7157,8 @@ public abstract class MovementComponent extends ESComponent
         BodyShapes.Settled was = settled;
         if (was == null || was.stance() != wanted || was.row() != row) {
             BodyShapes.Settled asked = new BodyShapes.Settled(wanted, row);
-            settled = shape == null || !shape.isActive() ? asked
+            settled = shape == null || !shape.isActive()
+                    ? asked
                     : BodyShapes.settle(asked, was, shape, dims -> BodyShapes.fits(entity, dims));
         }
         BodyShapes.applyIfChanged(entity);
@@ -7023,6 +7230,7 @@ public abstract class MovementComponent extends ESComponent
 
     @Nullable
     private transient BodyShapeComponent bodyShape;
+
     private transient int bodyShapeEpoch = -1;
 
     // ---- inspector and NBT for the modes ----
@@ -7037,7 +7245,7 @@ public abstract class MovementComponent extends ESComponent
      */
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        super.buildConfigurator(father);   // this component's own @Configurable rows
+        super.buildConfigurator(father); // this component's own @Configurable rows
         ModeTable table = modes();
         // ⭐ A group per settings bundle, before the modes, because these are the numbers several
         // of them share. What is here is decided by what the modes declared — a mover with no swim
@@ -7068,8 +7276,7 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /** A named, collapsible box — omitted entirely when the thing has nothing to tune. */
-    private static void addGroup(ConfiguratorGroup father, String title, Object annotated,
-                                 boolean folded) {
+    private static void addGroup(ConfiguratorGroup father, String title, Object annotated, boolean folded) {
         ConfiguratorGroup group = new ConfiguratorGroup(title, folded);
         ConfiguratorParser.createConfigurators(group, annotated);
         if (annotated instanceof com.lowdragmc.entitystudio.core.movement.modes.WalkingMode walking) {
@@ -7153,16 +7360,14 @@ public abstract class MovementComponent extends ESComponent
         }
     }
 
-    private static void put(CompoundTag into, String id, Object annotated,
-                            HolderLookup.Provider provider) {
+    private static void put(CompoundTag into, String id, Object annotated, HolderLookup.Provider provider) {
         CompoundTag one = PersistedParser.serializeNBT(annotated, provider);
         if (!one.isEmpty()) {
             into.put(id, one);
         }
     }
 
-    private static void read(CompoundTag from, String id, Object annotated,
-                             HolderLookup.Provider provider) {
+    private static void read(CompoundTag from, String id, Object annotated, HolderLookup.Provider provider) {
         // absent means "written before this thing had that number", which must leave its own default
         // standing rather than zero it
         if (from.get(id) instanceof CompoundTag one) {

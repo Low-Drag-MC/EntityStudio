@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.client.runtime;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
@@ -73,16 +72,15 @@ public final class ESAnimParallel {
         // to be "no" — and two independent defaults that have to agree is exactly how a switch ends
         // up half on. This class is loaded by the frame driver's first `enabled()`, before anything
         // has asked a runner whether it is ready.
-        com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution
-                .setWorkerExecutionAllowed(enabled);
+        com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution.setWorkerExecutionAllowed(enabled);
     }
+
     @org.jetbrains.annotations.Nullable
     private static ThreadPoolExecutor pool;
     /** One complaint per session: work that throws does it for every entity, every frame. */
     private static boolean reported;
 
-    private ESAnimParallel() {
-    }
+    private ESAnimParallel() {}
 
     public static boolean enabled() {
         return enabled;
@@ -96,8 +94,7 @@ public final class ESAnimParallel {
         enabled = value;
         // the Event Graph half only leaves the render thread when there is a worker to leave it for,
         // because getting it there means sealing a structure that is otherwise free to grow
-        com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution
-                .setWorkerExecutionAllowed(value);
+        com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution.setWorkerExecutionAllowed(value);
     }
 
     /** How many threads are available besides the caller's. 0 means everything runs inline. */
@@ -145,16 +142,16 @@ public final class ESAnimParallel {
             int requested = requestedWorkers;
             // Half the machine, capped at eight — on the flat part of the sweep in setWorkerCount,
             // and the smallest count that is on it.
-            int threads = requested > 0 ? requested
-                    : Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 1, 8);
+            int threads =
+                    requested > 0 ? requested : Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 1, 8);
             final int[] index = {0};
-            current = new ThreadPoolExecutor(threads, threads, 0L, TimeUnit.MILLISECONDS,
-                    new LinkedBlockingQueue<>(), runnable -> {
-                var thread = new Thread(runnable, "es-anim-" + index[0]++);
-                // daemon so a hung evaluation can never keep the game from closing
-                thread.setDaemon(true);
-                return thread;
-            });
+            current = new ThreadPoolExecutor(
+                    threads, threads, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>(), runnable -> {
+                        var thread = new Thread(runnable, "es-anim-" + index[0]++);
+                        // daemon so a hung evaluation can never keep the game from closing
+                        thread.setDaemon(true);
+                        return thread;
+                    });
             // ⚠️ Started now, not on first use. A pool that grows lazily gives the first frames to
             // whichever thread exists at that moment, and the first frames of a crowd appearing are
             // exactly the ones that need the help.

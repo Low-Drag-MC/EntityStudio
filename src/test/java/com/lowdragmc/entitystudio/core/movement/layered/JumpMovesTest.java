@@ -1,21 +1,21 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
-import com.lowdragmc.entitystudio.core.curve.RichCurve;
-import com.lowdragmc.entitystudio.core.curve.VectorCurve;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.state.ESStateBytes;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.curve.VectorCurve;
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
+import com.lowdragmc.entitystudio.core.movement.MoveInput;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * The two launch moves, with no world and no Minecraft — {@link JumpImpulseMove} and
@@ -37,8 +37,10 @@ class JumpMovesTest {
     private MoveMixMode generate(LayeredMoveGroup group, float dt) {
         input.dt = dt;
         out.reset();
-        return group.generate(state, input, env, settings,
-                new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out) ? out.mixMode : null;
+        return group.generate(
+                        state, input, env, settings, new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out)
+                ? out.mixMode
+                : null;
     }
 
     // ---- JumpImpulseMove ----
@@ -144,11 +146,10 @@ class JumpMovesTest {
      */
     @Test
     void aJumpToOfAnyDurationArrives() {
-        for (float seconds : new float[]{0.25f, 0.5f, 1f, 2f}) {
+        for (float seconds : new float[] {0.25f, 0.5f, 1f, 2f}) {
             LayeredMoveGroup group = new LayeredMoveGroup();
             group.add(JumpToMove.of(4f, 1.5f, seconds));
-            assertEquals(4f, integrate(group, 0.05f).z, 1e-3f,
-                    "a " + seconds + "s jump must still cover its distance");
+            assertEquals(4f, integrate(group, 0.05f).z, 1e-3f, "a " + seconds + "s jump must still cover its distance");
         }
     }
 
@@ -201,9 +202,10 @@ class JumpMovesTest {
     @Test
     void aFlatTimeMappingCurveMakesTheBodyHangAtTheTop() {
         JumpToMove hanging = JumpToMove.of(0f, 3f, 1f);
-        hanging.timeMapping = linear(new float[]{0f, 0.3f, 0.7f, 1f}, new float[]{0f, 0.5f, 0.5f, 1f});
+        hanging.timeMapping = linear(new float[] {0f, 0.3f, 0.7f, 1f}, new float[] {0f, 0.5f, 0.5f, 1f});
 
-        assertTrue(hangTicks(hanging) > 4 * hangTicks(JumpToMove.of(0f, 3f, 1f)),
+        assertTrue(
+                hangTicks(hanging) > 4 * hangTicks(JumpToMove.of(0f, 3f, 1f)),
                 "a flat middle has to hold the body up for far longer than a parabola's apex does");
     }
 
@@ -231,7 +233,7 @@ class JumpMovesTest {
     void aPathOffsetUpInBlocksIsReadAsDrawn() {
         JumpToMove move = JumpToMove.of(0f, -1f, 0.5f);
         move.pathOffset = new VectorCurve();
-        move.pathOffset.y.set(linear(new float[]{0f, 0.5f, 1f}, new float[]{0f, 3f, 0f}));
+        move.pathOffset.y.set(linear(new float[] {0f, 0.5f, 1f}, new float[] {0f, 3f, 0f}));
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(move);
 
@@ -251,11 +253,13 @@ class JumpMovesTest {
      */
     @Test
     void aSidewaysPathOffsetBendsTheArcAndStillLands() {
-        for (float yaw : new float[]{0f, 90f}) {
+        for (float yaw : new float[] {0f, 90f}) {
             state.yaw = yaw;
             JumpToMove move = JumpToMove.of(4f, 2f, 1f);
-            move.pathOffset = vector(new float[]{0f, 0.5f, 1f}, new float[]{0f, 1.5f, 0f}, new float[]{0f, 1f, 0f},
-                    new float[]{0f, 0f, 0f});
+            move.pathOffset = vector(
+                    new float[] {0f, 0.5f, 1f}, new float[] {0f, 1.5f, 0f}, new float[] {0f, 1f, 0f}, new float[] {
+                        0f, 0f, 0f
+                    });
             LayeredMoveGroup group = new LayeredMoveGroup();
             group.add(move);
 
@@ -280,8 +284,10 @@ class JumpMovesTest {
     @Test
     void aForwardPathOffsetDrawsTheBodyBackAndStillLands() {
         JumpToMove move = JumpToMove.of(4f, 1f, 1f);
-        move.pathOffset = vector(new float[]{0f, 0.2f, 1f}, new float[]{0f, 0f, 0f}, new float[]{0f, 0f, 0f},
-                new float[]{0f, -1.5f, 0f});
+        move.pathOffset =
+                vector(new float[] {0f, 0.2f, 1f}, new float[] {0f, 0f, 0f}, new float[] {0f, 0f, 0f}, new float[] {
+                    0f, -1.5f, 0f
+                });
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(move);
         float travelled = 0f;
@@ -300,7 +306,7 @@ class JumpMovesTest {
     @Test
     void aPaceThatDipsDrawsTheBodyBackFirst() {
         JumpToMove move = JumpToMove.of(4f, 1f, 1f);
-        move.timeMapping = linear(new float[]{0f, 0.2f, 1f}, new float[]{0f, -0.2f, 1f});
+        move.timeMapping = linear(new float[] {0f, 0.2f, 1f}, new float[] {0f, -0.2f, 1f});
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(move);
         float travelled = 0f;
@@ -314,7 +320,7 @@ class JumpMovesTest {
     /** It goes where the body is facing, unless it was told otherwise. */
     @Test
     void aJumpToFollowsTheBodyYawOrItsOwn() {
-        state.yaw = 90f;   // yaw turns toward -X, so 90 faces west
+        state.yaw = 90f; // yaw turns toward -X, so 90 faces west
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(JumpToMove.of(4f, 1f, 0.5f));
         Vector3f followed = integrate(group, 0.05f);
@@ -361,7 +367,7 @@ class JumpMovesTest {
         move.jumpYaw = 45f;
         move.elapsed = 0.3f;
         move.priority = 4;
-        move.timeMapping = linear(new float[]{0f, 0.5f, 1f}, new float[]{0f, 0.5f, 1f});
+        move.timeMapping = linear(new float[] {0f, 0.5f, 1f}, new float[] {0f, 0.5f, 1f});
 
         ESStateBytes bytes = new ESStateBytes(64);
         move.write(bytes);
@@ -379,8 +385,10 @@ class JumpMovesTest {
         assertEquals(move.timeMapping, read.timeMapping, "the curve key for key");
         assertEquals(null, read.pathOffset, "and an absent curve stays absent");
 
-        move.pathOffset = vector(new float[]{0f, 0.5f, 1f}, new float[]{0f, 1f, 0f}, new float[]{0f, 2f, 0f},
-                new float[]{0f, -0.5f, 0f});
+        move.pathOffset =
+                vector(new float[] {0f, 0.5f, 1f}, new float[] {0f, 1f, 0f}, new float[] {0f, 2f, 0f}, new float[] {
+                    0f, -0.5f, 0f
+                });
         move.timeMapping = null;
         ESStateBytes again = new ESStateBytes(64);
         move.write(again);

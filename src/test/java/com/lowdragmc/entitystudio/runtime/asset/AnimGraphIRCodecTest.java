@@ -1,18 +1,17 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import net.minecraft.nbt.CompoundTag;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.*;
+import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.Test;
 
 /** Round-trip semantics for {@link AnimGraphIRCodec} (arrays compared structurally, order preserved). */
 public class AnimGraphIRCodecTest {
@@ -21,14 +20,12 @@ public class AnimGraphIRCodecTest {
      * A four-wide type {@code core} does not define — <b>derived, not registered</b>. The bake path
      * stores type ids, so a type the animation system was never told about has to survive one.
      */
-    private static final VarType CUSTOM = com.lowdragmc.entitystudio.runtime.animation.EsVarTypes
-            .of(com.lowdragmc.entitystudio.runtime.animation.EsVarTypes
-                    .handleFor(org.joml.Vector4f.class));
+    private static final VarType CUSTOM = com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.of(
+            com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.handleFor(org.joml.Vector4f.class));
 
     /** A zero-width type: no numbers to round-trip, only its identity and its place in the layout. */
-    private static final VarType REFERENCE = com.lowdragmc.entitystudio.runtime.animation.EsVarTypes
-            .of(com.lowdragmc.entitystudio.runtime.animation.EsVarTypes
-                    .handleFor(Runnable.class));
+    private static final VarType REFERENCE = com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.of(
+            com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.handleFor(Runnable.class));
 
     /**
      * A reference type nothing registered — the mod that defined it was removed — must come back
@@ -43,10 +40,12 @@ public class AnimGraphIRCodecTest {
     @Test
     void anAbsentReferenceTypeComesBackWithoutTakingASlot() {
         UUID out = UUID.randomUUID();
-        IRGraph graph = new IRGraph(IRGraph.CURRENT_VERSION, IRGraph.ANIMGRAPH,
-                List.of(new IRNode(out, "anim.output_pose", Map.of())), List.of(),
-                List.of(IRVariable.reference("gone", REFERENCE),
-                        new IRVariable("after", VarType.FLOAT, 7.5f)),
+        IRGraph graph = new IRGraph(
+                IRGraph.CURRENT_VERSION,
+                IRGraph.ANIMGRAPH,
+                List.of(new IRNode(out, "anim.output_pose", Map.of())),
+                List.of(),
+                List.of(IRVariable.reference("gone", REFERENCE), new IRVariable("after", VarType.FLOAT, 7.5f)),
                 Map.of());
 
         CompoundTag tag = AnimGraphIRCodec.write(graph);
@@ -55,9 +54,12 @@ public class AnimGraphIRCodecTest {
         tag.getList("variables", 10).getCompound(0).putString("typeId", "somemod:absent_ref");
 
         IRGraph loaded = AnimGraphIRCodec.read(tag);
-        assertEquals(0, loaded.variables().get(0).type().width(),
-                "an absent reference type must not claim a float slot");
-        assertEquals(7.5f, loaded.variables().get(1).defaultValue(), 1e-6f,
+        assertEquals(
+                0, loaded.variables().get(0).type().width(), "an absent reference type must not claim a float slot");
+        assertEquals(
+                7.5f,
+                loaded.variables().get(1).defaultValue(),
+                1e-6f,
                 "and the variable after it must keep its own value");
     }
 
@@ -72,46 +74,71 @@ public class AnimGraphIRCodecTest {
         UUID result = UUID.randomUUID();
         UUID get = UUID.randomUUID();
 
-        IRGraph rule = new IRGraph(IRGraph.CURRENT_VERSION, IRGraph.TRANSITION_RULE,
-                List.of(new IRNode(result, "rule.result", Map.of()),
+        IRGraph rule = new IRGraph(
+                IRGraph.CURRENT_VERSION,
+                IRGraph.TRANSITION_RULE,
+                List.of(
+                        new IRNode(result, "rule.result", Map.of()),
                         new IRNode(get, "var.get", Map.of("var", "speed"))),
                 List.of(new IRWire(get, "out", result, "in")),
-                List.of(), Map.of());
+                List.of(),
+                Map.of());
 
-        IRGraph stateBody = new IRGraph(IRGraph.CURRENT_VERSION, IRGraph.ANIMGRAPH,
+        IRGraph stateBody = new IRGraph(
+                IRGraph.CURRENT_VERSION,
+                IRGraph.ANIMGRAPH,
                 List.of(new IRNode(UUID.randomUUID(), "anim.output_pose", Map.of())),
-                List.of(), List.of(), Map.of());
+                List.of(),
+                List.of(),
+                Map.of());
 
-        IRGraph sm = new IRGraph(IRGraph.CURRENT_VERSION, IRGraph.STATE_MACHINE,
-                List.of(new IRNode(entry, "sm.entry", Map.of()),
+        IRGraph sm = new IRGraph(
+                IRGraph.CURRENT_VERSION,
+                IRGraph.STATE_MACHINE,
+                List.of(
+                        new IRNode(entry, "sm.entry", Map.of()),
                         new IRNode(idle, "sm.state", Map.of("name", "Idle")),
                         new IRNode(walk, "sm.state", Map.of("name", "Walk"))),
-                List.of(new IRWire(entry, "out", idle, "in"),
-                        new IRWire(idle, "out", walk, "in",
+                List.of(
+                        new IRWire(entry, "out", idle, "in"),
+                        new IRWire(
+                                idle,
+                                "out",
+                                walk,
+                                "in",
                                 Map.of("duration", 0.25f, "hasExitTime", true, "exitTime", 0.9f, "priority", 3),
                                 "rule0")),
                 List.of(),
                 Map.of("rule0", rule, idle.toString(), stateBody, walk.toString(), stateBody));
 
-        IRGraph root = new IRGraph(IRGraph.CURRENT_VERSION, IRGraph.ANIMGRAPH,
-                List.of(new IRNode(out, "anim.output_pose", Map.of()),
-                        new IRNode(seq, "anim.sequence_player", Map.of(
-                                "clip", "walk", "loop", "Once", "startPosition", 0.5f, "pin.playRate", 2f)),
-                        new IRNode(smNode, "anim.layered_blend_per_bone", Map.of(
-                                "layers", 1,
-                                "layer0.bones", new String[]{"arm", "spine"},
-                                "layer0.depths", new int[]{0, -1},
-                                "weightsDebug", new float[]{0.25f, 0.75f},
-                                "enabled", true))),
+        IRGraph root = new IRGraph(
+                IRGraph.CURRENT_VERSION,
+                IRGraph.ANIMGRAPH,
+                List.of(
+                        new IRNode(out, "anim.output_pose", Map.of()),
+                        new IRNode(
+                                seq,
+                                "anim.sequence_player",
+                                Map.of("clip", "walk", "loop", "Once", "startPosition", 0.5f, "pin.playRate", 2f)),
+                        new IRNode(
+                                smNode,
+                                "anim.layered_blend_per_bone",
+                                Map.of(
+                                        "layers", 1,
+                                        "layer0.bones", new String[] {"arm", "spine"},
+                                        "layer0.depths", new int[] {0, -1},
+                                        "weightsDebug", new float[] {0.25f, 0.75f},
+                                        "enabled", true))),
                 List.of(new IRWire(seq, "pose", out, "result")),
-                List.of(new IRVariable("speed", VarType.FLOAT, 1.5f),
+                List.of(
+                        new IRVariable("speed", VarType.FLOAT, 1.5f),
                         new IRVariable("jump", VarType.BOOL, 0f),
                         // components deliberately all different: writing only the first used to
                         // survive this test because equality compared identities
-                        new IRVariable("facing", VarType.VECTOR, new float[]{0.25f, -2f, 1f}),
+                        new IRVariable("facing", VarType.VECTOR, new float[] {0.25f, -2f, 1f}),
                         // a type core does not define, at a width nothing here was written for:
                         // the bake path stores type IDS now, so a mod's type has to survive it
-                        new IRVariable("tint", CUSTOM, new float[]{0.1f, 0.2f, 0.3f, 0.4f}),
+                        new IRVariable("tint", CUSTOM, new float[] {0.1f, 0.2f, 0.3f, 0.4f}),
                         // a reference: no numbers, and it must survive with its type and its
                         // place in the layout intact
                         IRVariable.reference("mount", REFERENCE)),
@@ -124,9 +151,13 @@ public class AnimGraphIRCodecTest {
 
     @Test
     void unsupportedOptionTypeRejected() {
-        IRGraph bad = new IRGraph(IRGraph.CURRENT_VERSION, IRGraph.ANIMGRAPH,
+        IRGraph bad = new IRGraph(
+                IRGraph.CURRENT_VERSION,
+                IRGraph.ANIMGRAPH,
                 List.of(new IRNode(UUID.randomUUID(), "anim.output_pose", Map.of("weird", 3.0d))),
-                List.of(), List.of(), Map.of());
+                List.of(),
+                List.of(),
+                Map.of());
         assertThrows(IllegalArgumentException.class, () -> AnimGraphIRCodec.write(bad));
     }
 

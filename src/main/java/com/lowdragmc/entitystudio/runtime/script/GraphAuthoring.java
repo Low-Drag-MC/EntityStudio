@@ -18,11 +18,10 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeOption;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
 /**
  * Building a graph in code, through the same model the editor's own mouse goes through.
@@ -45,8 +44,7 @@ import java.util.List;
  */
 public final class GraphAuthoring {
 
-    private GraphAuthoring() {
-    }
+    private GraphAuthoring() {}
 
     public static NodeModel addNode(CustomGraphModelImpl model, Class<? extends Node> nodeClass) {
         return addNode(model, nodeClass, new Vector2f());
@@ -58,8 +56,7 @@ public final class GraphAuthoring {
      * <p>Worth having even when nothing looks at it: everything spawned at the origin overlaps into
      * an unreadable pile, and an example asset is meant to be opened and read.
      */
-    public static NodeModel addNode(CustomGraphModelImpl model, Class<? extends Node> nodeClass,
-                                    Vector2f position) {
+    public static NodeModel addNode(CustomGraphModelImpl model, Class<? extends Node> nodeClass, Vector2f position) {
         var data = new GraphNodeCreationData(model, position, SpawnFlags.DEFAULT, null);
         return (NodeModel) CustomGraphModelImpl.createNodeFromData(data, nodeClass);
     }
@@ -103,8 +100,8 @@ public final class GraphAuthoring {
         MoveIntentBlockType<?> block = fields[0].block();
         for (MoveInputField field : fields) {
             if (field.block() != block) {
-                throw new IllegalArgumentException("one Set Movement Input writes one block: " + field
-                        + " is not a field of " + block.id());
+                throw new IllegalArgumentException(
+                        "one Set Movement Input writes one block: " + field + " is not a field of " + block.id());
             }
         }
         setOption(node, EsInputNodes.SetMovementInput.INPUT_OPTION, block.id());
@@ -155,8 +152,8 @@ public final class GraphAuthoring {
         return addProperty(model, owner, name, MemberNodes.SetProperty.class, position);
     }
 
-    private static NodeModel addProperty(CustomGraphModelImpl model, Class<?> owner, String name,
-                                         Class<? extends Node> node, Vector2f position) {
+    private static NodeModel addProperty(
+            CustomGraphModelImpl model, Class<?> owner, String name, Class<? extends Node> node, Vector2f position) {
         MemberProperty property = ScriptMembers.of(owner).property(name);
         if (property == null) {
             throw new IllegalArgumentException(owner.getSimpleName() + " has no script property '" + name + "'");
@@ -182,8 +179,10 @@ public final class GraphAuthoring {
     @Nullable
     public static NodeModel findEvent(CustomGraphModelImpl model, ESEvent<?, ?> event) {
         for (var node : model.getNodeModels()) {
-            if (node instanceof NodeModel nodeModel && node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof EsDelegateNodes.OnEvent entry && entry.event() == event) {
+            if (node instanceof NodeModel nodeModel
+                    && node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof EsDelegateNodes.OnEvent entry
+                    && entry.event() == event) {
                 return nodeModel;
             }
         }
@@ -199,8 +198,10 @@ public final class GraphAuthoring {
      * block's port types come from the parent it is created under: created loose and attached
      * afterwards it would carry the untyped ports of a block with no context.
      */
-    public static NodeModel addBlock(CustomGraphModelImpl model, NodeModel context,
-                                     Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.BlockNode> blockClass) {
+    public static NodeModel addBlock(
+            CustomGraphModelImpl model,
+            NodeModel context,
+            Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.BlockNode> blockClass) {
         if (!(context instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ContextNodeModel contextModel)) {
             throw new IllegalArgumentException("not a context node: " + context.getName());
         }
@@ -257,7 +258,8 @@ public final class GraphAuthoring {
             }
             node.defineNode();
             if (pinned) {
-                // ⚠️⚠️ And the pin's own value, while nothing is wired into it: a pinned setting reads its PORT, and the
+                // ⚠️⚠️ And the pin's own value, while nothing is wired into it: a pinned setting reads its PORT, and
+                // the
                 // port was made with the value the setting held then — a redefine keeps a port's constant. A setting
                 // pinned by default (a blend list's blend times) written here once compiled the old number: the sword
                 // example said 0.15 s and played 0.1
@@ -288,15 +290,15 @@ public final class GraphAuthoring {
             throw new IllegalStateException("No input constant for " + portId);
         }
         if (!constant.trySetValue(value)) {
-            throw new IllegalArgumentException("Input " + portId + " takes " + constant.getType().getTypeName()
+            throw new IllegalArgumentException("Input " + portId + " takes "
+                    + constant.getType().getTypeName()
                     + ", not " + (value == null ? "null" : value.getClass().getSimpleName() + " " + value)
                     + " — it would not save");
         }
     }
 
     public static PortModel port(NodeModel node, String portId, boolean input) {
-        for (PortModel candidate : input ? node.getInputsByDisplayOrder()
-                : node.getOutputsByDisplayOrder()) {
+        for (PortModel candidate : input ? node.getInputsByDisplayOrder() : node.getOutputsByDisplayOrder()) {
             if (portId.equals(candidate.getPortId())) {
                 return candidate;
             }
@@ -310,8 +312,7 @@ public final class GraphAuthoring {
     }
 
     /** Wires node A's output to node B's input, through the graph model. */
-    public static void wire(CustomGraphModelImpl model, NodeModel from, String fromPort,
-                            NodeModel to, String toPort) {
+    public static void wire(CustomGraphModelImpl model, NodeModel from, String fromPort, NodeModel to, String toPort) {
         connect(model, from, fromPort, to, toPort);
     }
 
@@ -322,8 +323,8 @@ public final class GraphAuthoring {
      * blend duration, the priority — hangs off that wire's uid. Fishing it back out of the model
      * afterwards works only while there is one, which is exactly not the case in a locomotion graph.
      */
-    public static WireModel connect(CustomGraphModelImpl model, NodeModel from, String fromPort,
-                                    NodeModel to, String toPort) {
+    public static WireModel connect(
+            CustomGraphModelImpl model, NodeModel from, String fromPort, NodeModel to, String toPort) {
         return model.createWire(port(to, toPort, true), port(from, fromPort, false));
     }
 
@@ -331,7 +332,8 @@ public final class GraphAuthoring {
     @Nullable
     public static NodeModel find(CustomGraphModelImpl model, Class<?> nodeClass) {
         for (var node : model.getNodeModels()) {
-            if (node instanceof NodeModel nodeModel && node instanceof ICustomNodeModel custom
+            if (node instanceof NodeModel nodeModel
+                    && node instanceof ICustomNodeModel custom
                     && nodeClass.isInstance(custom.getNode())) {
                 return nodeModel;
             }

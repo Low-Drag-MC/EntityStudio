@@ -10,14 +10,14 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
  */
 final class StateTreeScrolling {
 
-    private StateTreeScrolling() {
-    }
+    private StateTreeScrolling() {}
 
     /** Whether all of {@code element} is in the scroller's view — false for one not laid out yet. */
     static boolean inView(ScrollerView scroller, UIElement element) {
         float top = scroller.viewPort.getPositionY();
         float bottom = top + scroller.viewPort.getSizeHeight();
-        return element.getSizeHeight() > 0 && element.getPositionY() >= top - 0.5f
+        return element.getSizeHeight() > 0
+                && element.getPositionY() >= top - 0.5f
                 && element.getPositionY() + element.getSizeHeight() <= bottom + 0.5f;
     }
 

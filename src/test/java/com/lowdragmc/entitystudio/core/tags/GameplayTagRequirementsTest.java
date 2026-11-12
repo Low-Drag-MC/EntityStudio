@@ -1,12 +1,12 @@
 package com.lowdragmc.entitystudio.core.tags;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /** {@link GameplayTagRequirements}: {@code GameplayEffectTypes.cpp:1165-1172}, all three parts. */
 class GameplayTagRequirementsTest {
@@ -39,11 +39,11 @@ class GameplayTagRequirementsTest {
         assertFalse(gate.met(new GameplayTagContainer()), "armed is required");
         assertFalse(gate.met(GameplayTagContainer.of(ARMED, DEAD)), "dead is ignored");
         // hierarchical on both sides
-        GameplayTagRequirements anyState = new GameplayTagRequirements(
-                GameplayTagContainer.of(STATE), new GameplayTagContainer(), null);
+        GameplayTagRequirements anyState =
+                new GameplayTagRequirements(GameplayTagContainer.of(STATE), new GameplayTagContainer(), null);
         assertTrue(anyState.met(GameplayTagContainer.of(DEAD)));
-        GameplayTagRequirements noState = new GameplayTagRequirements(
-                new GameplayTagContainer(), GameplayTagContainer.of(STATE), null);
+        GameplayTagRequirements noState =
+                new GameplayTagRequirements(new GameplayTagContainer(), GameplayTagContainer.of(STATE), null);
         assertFalse(noState.met(GameplayTagContainer.of(DEAD)));
     }
 
@@ -62,7 +62,8 @@ class GameplayTagRequirementsTest {
     @Test
     void againstCounts() {
         GameplayTagRequirements gate = new GameplayTagRequirements(
-                GameplayTagContainer.of(ARMED), GameplayTagContainer.of(STUNNED),
+                GameplayTagContainer.of(ARMED),
+                GameplayTagContainer.of(STUNNED),
                 GameplayTagQuery.parse("none(state.dead)"));
         GameplayTagCountContainer counts = new GameplayTagCountContainer();
         assertFalse(gate.met(counts));
@@ -78,7 +79,9 @@ class GameplayTagRequirementsTest {
     @Test
     void copyAndEquality() {
         GameplayTagRequirements gate = new GameplayTagRequirements(
-                GameplayTagContainer.of(ARMED), GameplayTagContainer.of(STUNNED), GameplayTagQuery.parse("none(state.dead)"));
+                GameplayTagContainer.of(ARMED),
+                GameplayTagContainer.of(STUNNED),
+                GameplayTagQuery.parse("none(state.dead)"));
         GameplayTagRequirements copy = gate.copy();
         assertEquals(gate, copy);
         assertEquals(gate.hashCode(), copy.hashCode());

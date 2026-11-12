@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio.client.debug;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A component class's debugger</b> — Unity's {@code [CustomEditor(typeof(T))]} for the debugger: what
@@ -47,7 +46,8 @@ public interface ComponentDebugger<C> {
 
     /** Which side of {@code F3 + E} a component's card goes on. */
     enum Side {
-        LEFT, RIGHT
+        LEFT,
+        RIGHT
     }
 
     /** A translation key: its section's title in the window. */
@@ -71,8 +71,7 @@ public interface ComponentDebugger<C> {
      * <p>⚠️ Called every frame a surface draws. Read, format, return; anything expensive belongs in the server's
      * reading or in a section that keeps its own state.
      */
-    default void describe(DebugContext<C> context, List<DebugLine> into) {
-    }
+    default void describe(DebugContext<C> context, List<DebugLine> into) {}
 
     /**
      * <b>What {@code F3 + E} says of it</b> — all of {@link #describe} unless overridden. A component that

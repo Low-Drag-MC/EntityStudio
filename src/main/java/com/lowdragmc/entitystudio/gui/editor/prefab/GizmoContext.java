@@ -24,10 +24,13 @@ import org.jetbrains.annotations.Nullable;
  *                     ⚠️ Passed rather than looked up, for the same reason {@code selected} is.
  * @param inspectorFocus the Inspector's focus per component ({@link #focusOf}); null where the viewport has no Inspector
  */
-public record GizmoContext(PoseStack poseStack, MultiBufferSource bufferSource,
-                           float partialTicks, boolean selected,
-                           @Nullable String chainFocus,
-                           @Nullable java.util.function.Function<ESComponent, String> inspectorFocus) {
+public record GizmoContext(
+        PoseStack poseStack,
+        MultiBufferSource bufferSource,
+        float partialTicks,
+        boolean selected,
+        @Nullable String chainFocus,
+        @Nullable java.util.function.Function<ESComponent, String> inspectorFocus) {
 
     /** What a gizmo with more than one thing to show should show for {@code component}; see {@code ESObjectInspector.focusOf}. */
     @Nullable
@@ -49,7 +52,6 @@ public record GizmoContext(PoseStack poseStack, MultiBufferSource bufferSource,
      * {@code PrefabSceneAdapter.drawGizmos}.
      */
     public com.mojang.blaze3d.vertex.VertexConsumer lines() {
-        return bufferSource.getBuffer(
-                com.lowdragmc.entitystudio.client.render.ESRenderTypes.gizmoLines());
+        return bufferSource.getBuffer(com.lowdragmc.entitystudio.client.render.ESRenderTypes.gizmoLines());
     }
 }

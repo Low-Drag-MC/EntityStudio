@@ -12,13 +12,12 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
 /**
  * <b>A combo graph on the canvas</b> (doc 57 §11.6) — the animation blueprint's state machine canvas
@@ -273,7 +272,9 @@ public class ComboGraphCanvas extends BoxGraphCanvas<UUID, ComboLink> {
     /** A new move at {@code world} (its box centred there), playing {@code montage} — none for an empty one — selected. */
     public ComboMove addMove(String montage, Vector2f world) {
         String base = montage.isEmpty() ? "Move" : AssetLookup.displayName(montage);
-        ComboMove move = new ComboMove().setName(uniqueName(base)).setMontage(montage)
+        ComboMove move = new ComboMove()
+                .setName(uniqueName(base))
+                .setMontage(montage)
                 .setPosition(world.x - BoxElement.STATE_W / 2, world.y - BoxElement.STATE_H / 2);
         graph().addMove(move);
         host.commit("es.combo.undo.add_move");
@@ -299,9 +300,8 @@ public class ComboGraphCanvas extends BoxGraphCanvas<UUID, ComboLink> {
         if (move == null) {
             return;
         }
-        Dialog.stringEditorDialog("es.combo.menu.rename_move", move.name(),
-                        name -> name != null && !name.isBlank(),
-                        name -> {
+        Dialog.stringEditorDialog(
+                        "es.combo.menu.rename_move", move.name(), name -> name != null && !name.isBlank(), name -> {
                             ComboMove current = graph().move(node);
                             if (current != null) {
                                 current.setName(name.trim());

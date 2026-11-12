@@ -28,12 +28,11 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.List;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.lwjgl.glfw.GLFW;
-
-import java.util.List;
 
 /**
  * The state machine canvas: framing on open, transition markers, and the two interaction zones of a
@@ -44,7 +43,10 @@ import java.util.List;
  * is under — a distinction that is invisible to every other kind of test and immediately obvious to
  * a user who tries to drag a state and gets a wire instead.
  */
-@LDLRegisterClient(name = "es_state_machine", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_state_machine",
+        group = EsUiTest.EDITOR_GROUP,
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class StateMachineScenario implements UIScenario {
 
@@ -56,7 +58,8 @@ public class StateMachineScenario implements UIScenario {
     @Override
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
-        s.settleMs(1000).step("create and open a state machine", EsFixtures::createAndOpenStateMachine)
+        s.settleMs(1000)
+                .step("create and open a state machine", EsFixtures::createAndOpenStateMachine)
                 .waitUntil("the blueprint editor is open", ctx -> EsUiTest.blueprintView(ctx) != null);
         EsUiTest.collapseScene(s, EsUiTest::blueprintView);
         s.screenshot("20_sm_main_graph");
@@ -64,19 +67,21 @@ public class StateMachineScenario implements UIScenario {
         // The editor's own navigation API rather than a synthetic double click on the node: what
         // this scenario looks at is how the canvas RENDERS, and the dive gesture itself is already
         // covered by the GameTests.
-        s.settleMs(800).step("dive into the state machine", ctx -> {
-            ABPEditorView view = EsUiTest.blueprintView(ctx);
-            ctx.require("a blueprint editor is open", view != null);
-            var graph = view.graphEditor().getGraph();
-            ctx.require("a graph is loaded", graph != null);
-            for (var node : graph.graphModel.getNodeModels()) {
-                if (node instanceof StateMachineNodeModel smNode) {
-                    view.graphEditor().enterSubgraph(smNode);
-                    return;
-                }
-            }
-            throw new IllegalStateException("no state machine node found");
-        }).waitUntil("the state machine canvas is up", ctx -> canvas(ctx) != null)
+        s.settleMs(800)
+                .step("dive into the state machine", ctx -> {
+                    ABPEditorView view = EsUiTest.blueprintView(ctx);
+                    ctx.require("a blueprint editor is open", view != null);
+                    var graph = view.graphEditor().getGraph();
+                    ctx.require("a graph is loaded", graph != null);
+                    for (var node : graph.graphModel.getNodeModels()) {
+                        if (node instanceof StateMachineNodeModel smNode) {
+                            view.graphEditor().enterSubgraph(smNode);
+                            return;
+                        }
+                    }
+                    throw new IllegalStateException("no state machine node found");
+                })
+                .waitUntil("the state machine canvas is up", ctx -> canvas(ctx) != null)
                 .screenshot("21_sm_canvas");
 
         // three transitions between two states collapse onto ONE line with three markers
@@ -89,9 +94,11 @@ public class StateMachineScenario implements UIScenario {
             EsUiTest.clickPoint(g, "the first transition marker", ctx -> {
                 List<Vector2f> markers = markers(ctx);
                 ctx.require("there is a marker to click", !markers.isEmpty());
-                return new float[]{markers.getFirst().x, markers.getFirst().y};
+                return new float[] {markers.getFirst().x, markers.getFirst().y};
             });
-            g.check("the transition is selected", ctx -> canvas(ctx) != null && canvas(ctx).hasSelection())
+            g.check(
+                            "the transition is selected",
+                            ctx -> canvas(ctx) != null && canvas(ctx).hasSelection())
                     // the graph's OWN inspector, the same one stock node selection uses — the
                     // blueprint's Details pane must be left alone
                     .check("its properties are in the graph inspector", StateMachineScenario::graphInspectorHasContent)
@@ -110,8 +117,7 @@ public class StateMachineScenario implements UIScenario {
                 List<IRWire> wires = transitionWires(ctx);
                 ctx.require("the fixture's three transitions are in the IR", wires.size() == 3);
                 for (IRWire wire : wires) {
-                    ctx.log("blendMode = " + wire.stringAttr("blendMode", "") + ", curve = "
-                            + curveOf(wire));
+                    ctx.log("blendMode = " + wire.stringAttr("blendMode", "") + ", curve = " + curveOf(wire));
                     if (!AlphaBlendOption.DEFAULT.name().equals(wire.stringAttr("blendMode", ""))
                             || !curveOf(wire).isEmpty()) {
                         return false;
@@ -122,17 +128,18 @@ public class StateMachineScenario implements UIScenario {
             // ⚠️ The curve row belongs to Custom and to nothing else: a curve editor sitting under
             // HermiteCubic edits something nothing reads. The row is a
             // ConfiguratorSelectorConfigurator, so this is the half that says the swap happens.
-            g.check("a built-in mode offers no curve row at all", ctx ->
-                    ctx.count("#es_transition_blend_curve") == 0);
+            g.check("a built-in mode offers no curve row at all", ctx -> ctx.count("#es_transition_blend_curve") == 0);
 
-            g.settleMs(400).step("pick the Custom blend mode", ctx -> {
-                @SuppressWarnings("unchecked")
-                Selector<AlphaBlendOption> selector = ctx.el("#es_transition_blend_mode")
-                        .as(Selector.class);
-                // ⚠️ setSelected, not setValue: setValue moves the widget and never runs the
-                // row's writer, which is how a "green" row can write nothing at all
-                selector.setSelected(AlphaBlendOption.CUSTOM);
-            }).check("the IR says Custom", ctx -> transitionWire(ctx, AlphaBlendOption.CUSTOM) != null)
+            g.settleMs(400)
+                    .step("pick the Custom blend mode", ctx -> {
+                        @SuppressWarnings("unchecked")
+                        Selector<AlphaBlendOption> selector =
+                                ctx.el("#es_transition_blend_mode").as(Selector.class);
+                        // ⚠️ setSelected, not setValue: setValue moves the widget and never runs the
+                        // row's writer, which is how a "green" row can write nothing at all
+                        selector.setSelected(AlphaBlendOption.CUSTOM);
+                    })
+                    .check("the IR says Custom", ctx -> transitionWire(ctx, AlphaBlendOption.CUSTOM) != null)
                     .check("and the curve row arrived with it", ctx -> ctx.count("#es_transition_blend_curve") == 1)
                     // picking the mode writes the mode alone — one undo step, nothing left behind under
                     // another mode; the curve of no keys plays linear and is shown as that line (the
@@ -144,8 +151,10 @@ public class StateMachineScenario implements UIScenario {
                     // behind, and a drag's move steps PAN THE GRAPH — which also drops the
                     // selection, so every step after it fails for a reason of its own. Framed on
                     // the line, not on no keys (time to 2.1), so a point aimed at is the one hit.
-                    .waitUntil("the plot is laid out on screen and framed on the line", ctx ->
-                            plot(ctx).isVisible() && plot(ctx).getContentWidth() > 10f
+                    .waitUntil(
+                            "the plot is laid out on screen and framed on the line",
+                            ctx -> plot(ctx).isVisible()
+                                    && plot(ctx).getContentWidth() > 10f
                                     && plot(ctx).viewMaxInput() < 2f)
                     // ⚠️⚠️ And that the whole box is in the panel and can be hit. The Inspector here is
                     // narrower than Unreal's 200-wide plot: a plot that wide ran past the panel's edge,
@@ -155,17 +164,18 @@ public class StateMachineScenario implements UIScenario {
                     .check("every corner of the plot is in the panel and belongs to the plot", ctx -> {
                         var mui = ctx.requireUI();
                         InlineCurveEditor p = plot(ctx);
-                        for (float fx : new float[]{0.03f, 0.5f, 0.97f}) {
-                            for (float fy : new float[]{0.97f, 0.5f, 0.03f}) {
+                        for (float fx : new float[] {0.03f, 0.5f, 0.97f}) {
+                            for (float fy : new float[] {0.97f, 0.5f, 0.03f}) {
                                 float x = p.getContentX() + fx * p.getContentWidth();
                                 float y = p.getContentY() + fy * p.getContentHeight();
                                 if (fx < 0.5f && fy < 0.5f) {
-                                    continue;   // the zoom buttons' corner
+                                    continue; // the zoom buttons' corner
                                 }
                                 // the plot, or a key of it there — the line's ends sit in two of the corners — but
                                 // not one of the plot's buttons or fields drawn over it
                                 var hit = mui.hitTestAtScreen(x, y);
-                                boolean control = hit instanceof Button || hit instanceof TextField
+                                boolean control = hit instanceof Button
+                                        || hit instanceof TextField
                                         || (hit != null && hit.getParent() instanceof TextField);
                                 if (hit != p && (!p.isAncestorOf(hit) || control)) {
                                     ctx.log("something else owns " + fx + "," + fy);
@@ -179,23 +189,31 @@ public class StateMachineScenario implements UIScenario {
 
             // a key of one's own: Shift+click away from the line adds one where the mouse is
             g.keyDown(GLFW.GLFW_KEY_LEFT_SHIFT);
-            EsUiTest.clickPoint(g, "Shift+click a new key into the middle",
+            EsUiTest.clickPoint(
+                    g,
+                    "Shift+click a new key into the middle",
                     ctx -> point(ctx, plot(ctx).screenFor(0.5f, 0.85f)));
             g.keyUp(GLFW.GLFW_KEY_LEFT_SHIFT);
-            g.waitUntil("the IR has three keys, the new one where it was put", ctx ->
-                    drawn(ctx).numKeys() == 3 && near(drawn(ctx).key(1), 0.5f, 0.85f))
-                    .check("between the two of the line it was shown as", ctx ->
-                            drawn(ctx).key(0).time == 0f && drawn(ctx).key(0).value == 0f
-                                    && drawn(ctx).key(2).time == 1f && drawn(ctx).key(2).value == 1f)
+            g.waitUntil(
+                            "the IR has three keys, the new one where it was put",
+                            ctx -> drawn(ctx).numKeys() == 3 && near(drawn(ctx).key(1), 0.5f, 0.85f))
+                    .check(
+                            "between the two of the line it was shown as",
+                            ctx -> drawn(ctx).key(0).time == 0f
+                                    && drawn(ctx).key(0).value == 0f
+                                    && drawn(ctx).key(2).time == 1f
+                                    && drawn(ctx).key(2).value == 1f)
                     // the key selected, its Time and Value fields take it — below the plot, covering none of it,
                     // the Value under the Time when the two do not fit on one line
-                    .waitUntil("the key's fields take it", ctx -> ctx.el("#es_curve_value").element().isActive()
-                            && ctx.el("#es_curve_value").element().getSizeWidth() > 0)
+                    .waitUntil(
+                            "the key's fields take it",
+                            ctx -> ctx.el("#es_curve_value").element().isActive()
+                                    && ctx.el("#es_curve_value").element().getSizeWidth() > 0)
                     .check("both below the plot, as wide as it at most, and theirs to click", ctx -> {
                         var mui = ctx.requireUI();
                         InlineCurveEditor p = plot(ctx);
                         float plotBottom = p.getPositionY() + p.getSizeHeight();
-                        for (String id : new String[]{"#es_curve_time", "#es_curve_value"}) {
+                        for (String id : new String[] {"#es_curve_time", "#es_curve_value"}) {
                             var field = ctx.el(id).element();
                             float right = field.getPositionX() + field.getSizeWidth();
                             float centerX = field.getPositionX() + field.getSizeWidth() / 2;
@@ -203,23 +221,34 @@ public class StateMachineScenario implements UIScenario {
                             var hit = mui.hitTestAtScreen(centerX, centerY);
                             ctx.log(id + " at " + field.getPositionY() + " ends at " + right + "; the plot's bottom "
                                     + plotBottom + ", right " + (p.getPositionX() + p.getSizeWidth()));
-                            if (field.getPositionY() < plotBottom || right > p.getPositionX() + p.getSizeWidth()
-                                    || hit == null || (hit != field && !field.isAncestorOf(hit))) {
+                            if (field.getPositionY() < plotBottom
+                                    || right > p.getPositionX() + p.getSizeWidth()
+                                    || hit == null
+                                    || (hit != field && !field.isAncestorOf(hit))) {
                                 return false;
                             }
                         }
                         return true;
                     });
 
-            EsUiTest.drag(g, "drag that key somewhere else",
-                    ctx -> point(ctx, plot(ctx).screenFor(drawn(ctx).key(1).time, drawn(ctx).key(1).value)),
+            EsUiTest.drag(
+                    g,
+                    "drag that key somewhere else",
+                    ctx -> point(
+                            ctx,
+                            plot(ctx)
+                                    .screenFor(
+                                            drawn(ctx).key(1).time, drawn(ctx).key(1).value)),
                     ctx -> point(ctx, plot(ctx).screenFor(DRAGGED_X, DRAGGED_Y)));
             // the gesture ends a pixel off its target on purpose (see EsUiTest.drag), so this is
             // "the key went where it was pulled", not an exact coordinate
-            g.waitUntil("the dragged key landed in the IR", ctx ->
-                    drawn(ctx).numKeys() == 3 && near(drawn(ctx).key(1), DRAGGED_X, DRAGGED_Y))
-                    .check("and the ends stayed where they were", ctx ->
-                            near(drawn(ctx).key(0), 0f, 0f) && near(drawn(ctx).key(2), 1f, 1f))
+            g.waitUntil(
+                            "the dragged key landed in the IR",
+                            ctx -> drawn(ctx).numKeys() == 3 && near(drawn(ctx).key(1), DRAGGED_X, DRAGGED_Y))
+                    .check(
+                            "and the ends stayed where they were",
+                            ctx -> near(drawn(ctx).key(0), 0f, 0f)
+                                    && near(drawn(ctx).key(2), 1f, 1f))
                     .screenshot("27_sm_transition_curve_dragged");
 
             // the closed row draws the shape that plays — under the line where the key was pulled
@@ -229,31 +258,43 @@ public class StateMachineScenario implements UIScenario {
                 float expected = AlphaBlendOption.CUSTOM.apply(DRAGGED_X, drawn(ctx));
                 ctx.log("drawn at " + DRAGGED_X + " = " + (swatch == null ? "none" : swatch.valueAt(DRAGGED_X))
                         + ", plays " + expected);
-                return swatch != null && Math.abs(swatch.valueAt(DRAGGED_X) - expected) < 1e-4f
+                return swatch != null
+                        && Math.abs(swatch.valueAt(DRAGGED_X) - expected) < 1e-4f
                         && expected < DRAGGED_X - 0.05f;
             });
 
             // the library's presets copy in over the curve, as in every curve row
             EsUiTest.clickPoint(g, "Load", ctx -> {
                 var bounds = field(ctx).loadButton;
-                return new float[]{bounds.getPositionX() + bounds.getSizeWidth() / 2,
-                        bounds.getPositionY() + bounds.getSizeHeight() / 2};
+                return new float[] {
+                    bounds.getPositionX() + bounds.getSizeWidth() / 2,
+                    bounds.getPositionY() + bounds.getSizeHeight() / 2
+                };
             });
             g.waitUntil("the library's menu", ctx -> ctx.exists("#es_curve_field_menu"));
-            EsUiTest.hoverMenuBranch(g, "open Presets", Component.translatable("es.curve.presets").getString());
+            EsUiTest.hoverMenuBranch(
+                    g,
+                    "open Presets",
+                    Component.translatable("es.curve.presets").getString());
             EsUiTest.clickMenuLeaf(g, "Ease Out", "Ease Out");
-            g.waitUntil("the IR carries Ease Out's curve", ctx -> drawn(ctx).equals(CurvePresets.ALL.stream()
-                    .filter(p -> p.name().equals("Ease Out")).findFirst().orElseThrow().curve().get()));
+            g.waitUntil("the IR carries Ease Out's curve", ctx -> drawn(ctx)
+                    .equals(CurvePresets.ALL.stream()
+                            .filter(p -> p.name().equals("Ease Out"))
+                            .findFirst()
+                            .orElseThrow()
+                            .curve()
+                            .get()));
 
             // ⚠️ Opened through the widget, not clicked: a collapsed group's rows are not laid out,
             // so no query matches them — and by this point the header of a group further down is
             // itself below the fold, where a click lands on the canvas behind and clears the
             // selection.
-            g.settleMs(300).step("open the Rules group", ctx -> ctx
-                            .el("#es_transition_rules_group").as(ConfiguratorGroup.class)
+            g.settleMs(300)
+                    .step("open the Rules group", ctx -> ctx.el("#es_transition_rules_group")
+                            .as(ConfiguratorGroup.class)
                             .setCollapse(false))
-                    .step("type a re-entry delay", ctx -> ctx
-                            .el("#es_transition_min_time_before_reentry").as(TextField.class)
+                    .step("type a re-entry delay", ctx -> ctx.el("#es_transition_min_time_before_reentry")
+                            .as(TextField.class)
                             .setText("0.75", true))
                     .check("the delay reached the IR", ctx -> {
                         IRWire wire = transitionWire(ctx, AlphaBlendOption.CUSTOM);
@@ -271,13 +312,16 @@ public class StateMachineScenario implements UIScenario {
                 ctx.log("grey pixels before = " + ctx.get(GREY_BEFORE, 0));
                 return canvas(ctx) != null && canvas(ctx).disabledTransitionCount() == 0;
             });
-            g.settleMs(300).step("flip the Disabled toggle", ctx -> ctx
-                            .el("#es_transition_disabled").as(Toggle.class).setOn(true, true))
+            g.settleMs(300)
+                    .step("flip the Disabled toggle", ctx -> ctx.el("#es_transition_disabled")
+                            .as(Toggle.class)
+                            .setOn(true, true))
                     // ⚠️ Both halves: the canvas's own count, and PIXELS. The count alone would
                     // pass with a canvas that knows which transition is off and draws it exactly
                     // as before, which is the whole thing the switch needed to say on the graph.
-                    .check("the canvas counts one switched off", ctx ->
-                            canvas(ctx) != null && canvas(ctx).disabledTransitionCount() == 1)
+                    .check(
+                            "the canvas counts one switched off",
+                            ctx -> canvas(ctx) != null && canvas(ctx).disabledTransitionCount() == 1)
                     .settleMs(200)
                     .check("and one marker is actually drawn grey", ctx -> {
                         int before = ctx.get(GREY_BEFORE, 0);
@@ -298,8 +342,7 @@ public class StateMachineScenario implements UIScenario {
                         // whether the toggle reached the compiler's input at all
                         ABPEditorView view = EsUiTest.blueprintView(ctx);
                         ctx.require("a blueprint is open", view != null);
-                        var compiled = AnimGraphCompiler.compile(
-                                AnimGraphFrontend.translate(view.blueprint()));
+                        var compiled = AnimGraphCompiler.compile(AnimGraphFrontend.translate(view.blueprint()));
                         ctx.log("report = " + compiled.report().messages());
                         return compiled.success();
                     })
@@ -309,31 +352,42 @@ public class StateMachineScenario implements UIScenario {
             // What Start and End then do is asserted end to end in AnimNotifyGameTest, which has a
             // real notify registry and a real Event Graph, and when Interrupt fires in
             // TransitionSettingsTest; here the question is again only whether the rows write them down.
-            g.settleMs(300).step("type the three notify names", ctx -> {
-                ctx.el("#es_transition_notifies_group").as(ConfiguratorGroup.class)
-                        .setCollapse(false);
-                ctx.el("#es_transition_start_notify").as(TextField.class).setText("Departed", true);
-                ctx.el("#es_transition_end_notify").as(TextField.class).setText("Arrived", true);
-                ctx.el("#es_transition_interrupt_notify").as(TextField.class).setText("CutShort", true);
-            }).check("all three names reached the IR, each under its own key", ctx -> {
-                IRWire wire = transitionWire(ctx, AlphaBlendOption.CUSTOM);
-                ctx.require("the Custom wire is still there", wire != null);
-                ctx.log("start = '" + wire.stringAttr("startNotify", "") + "', end = '"
-                        + wire.stringAttr("endNotify", "") + "', interrupt = '"
-                        + wire.stringAttr("interruptNotify", "") + "'");
-                return "Departed".equals(wire.stringAttr("startNotify", ""))
-                        && "Arrived".equals(wire.stringAttr("endNotify", ""))
-                        && "CutShort".equals(wire.stringAttr("interruptNotify", ""));
-            }).screenshot("29_sm_transition_notifies");
+            g.settleMs(300)
+                    .step("type the three notify names", ctx -> {
+                        ctx.el("#es_transition_notifies_group")
+                                .as(ConfiguratorGroup.class)
+                                .setCollapse(false);
+                        ctx.el("#es_transition_start_notify")
+                                .as(TextField.class)
+                                .setText("Departed", true);
+                        ctx.el("#es_transition_end_notify").as(TextField.class).setText("Arrived", true);
+                        ctx.el("#es_transition_interrupt_notify")
+                                .as(TextField.class)
+                                .setText("CutShort", true);
+                    })
+                    .check("all three names reached the IR, each under its own key", ctx -> {
+                        IRWire wire = transitionWire(ctx, AlphaBlendOption.CUSTOM);
+                        ctx.require("the Custom wire is still there", wire != null);
+                        ctx.log("start = '" + wire.stringAttr("startNotify", "") + "', end = '"
+                                + wire.stringAttr("endNotify", "") + "', interrupt = '"
+                                + wire.stringAttr("interruptNotify", "") + "'");
+                        return "Departed".equals(wire.stringAttr("startNotify", ""))
+                                && "Arrived".equals(wire.stringAttr("endNotify", ""))
+                                && "CutShort".equals(wire.stringAttr("interruptNotify", ""));
+                    })
+                    .screenshot("29_sm_transition_notifies");
         });
 
-        s.group("selecting a state reaches the same pane", g -> g
-                .settleMs(600).step("select a state", ctx -> {
+        s.group("selecting a state reaches the same pane", g -> g.settleMs(600)
+                .step("select a state", ctx -> {
                     ABPEditorView view = EsUiTest.blueprintView(ctx);
                     StateMachineCanvas canvas = canvas(ctx);
                     ctx.require("there is a state machine canvas", view != null && canvas != null);
-                    for (var node : view.graphEditor().getCurrentView().getGraph()
-                            .graphModel.getNodeModels()) {
+                    for (var node : view.graphEditor()
+                            .getCurrentView()
+                            .getGraph()
+                            .graphModel
+                            .getNodeModels()) {
                         if (node instanceof StateNodeModel state) {
                             canvas.selectState(state);
                             return;
@@ -345,8 +399,11 @@ public class StateMachineScenario implements UIScenario {
                 .screenshot("23_sm_state_selected")
                 // Unreal's state node Events (StateEntered / StateLeft / StateFullyBlended); when they fire is
                 // AnimNotifyGameTest's — here only whether the rows write them down
-                .settleMs(300).step("type the state's three notify names", ctx -> {
-                    ctx.el("#es_state_notifies_group").as(ConfiguratorGroup.class).setCollapse(false);
+                .settleMs(300)
+                .step("type the state's three notify names", ctx -> {
+                    ctx.el("#es_state_notifies_group")
+                            .as(ConfiguratorGroup.class)
+                            .setCollapse(false);
                     ctx.el("#es_state_entered_notify").as(TextField.class).setText("In", true);
                     ctx.el("#es_state_left_notify").as(TextField.class).setText("Out", true);
                     ctx.el("#es_state_fully_blended_notify").as(TextField.class).setText("Full", true);
@@ -354,9 +411,12 @@ public class StateMachineScenario implements UIScenario {
                 .check("all three reached the state in the IR, each under its own key", ctx -> {
                     ABPEditorView view = EsUiTest.blueprintView(ctx);
                     ctx.require("a blueprint is open", view != null);
-                    for (IRGraph nested : AnimGraphFrontend.translate(view.blueprint()).nested().values()) {
+                    for (IRGraph nested : AnimGraphFrontend.translate(view.blueprint())
+                            .nested()
+                            .values()) {
                         for (var node : nested.nodes()) {
-                            if ("sm.state".equals(node.typeId()) && !node.stringOption("enteredNotify", "").isEmpty()) {
+                            if ("sm.state".equals(node.typeId())
+                                    && !node.stringOption("enteredNotify", "").isEmpty()) {
                                 ctx.log(node.stringOption("name", "") + ": " + node.options());
                                 return "In".equals(node.stringOption("enteredNotify", ""))
                                         && "Out".equals(node.stringOption("leftNotify", ""))
@@ -369,33 +429,37 @@ public class StateMachineScenario implements UIScenario {
                 .screenshot("23b_sm_state_notifies"));
 
         s.group("the drawn frame is the transition-drag zone", g -> {
-            EsUiTest.hoverPoint(g, "hover the state's frame band",
+            EsUiTest.hoverPoint(
+                    g,
+                    "hover the state's frame band",
                     ctx -> point(ctx, canvas(ctx).frameZonePoint()));
             g.check("the frame band reports the ring zone", ctx -> {
-                var box = canvas(ctx) == null ? null : canvas(ctx).firstStateBox();
-                return box != null && box.isRingHover();
-            }).screenshot("24_sm_frame_zone");
+                        var box = canvas(ctx) == null ? null : canvas(ctx).firstStateBox();
+                        return box != null && box.isRingHover();
+                    })
+                    .screenshot("24_sm_frame_zone");
         });
 
         s.group("the body is not", g -> {
-            EsUiTest.hoverPoint(g, "hover the state's body",
-                    ctx -> point(ctx, canvas(ctx).bodyZonePoint()));
+            EsUiTest.hoverPoint(
+                    g, "hover the state's body", ctx -> point(ctx, canvas(ctx).bodyZonePoint()));
             g.check("the body does not report the ring zone", ctx -> {
-                var box = canvas(ctx) == null ? null : canvas(ctx).firstStateBox();
-                return box != null && !box.isRingHover();
-            }).screenshot("25_sm_body_zone");
+                        var box = canvas(ctx) == null ? null : canvas(ctx).firstStateBox();
+                        return box != null && !box.isRingHover();
+                    })
+                    .screenshot("25_sm_body_zone");
         });
 
         s.group("clicking empty canvas drops both the selection and the panel", g -> {
             EsUiTest.clickPoint(g, "empty canvas", ctx -> {
                 StateMachineCanvas canvas = canvas(ctx);
                 ctx.require("there is a state machine canvas", canvas != null);
-                return new float[]{canvas.getPositionX() + 20,
-                        canvas.getPositionY() + canvas.getSizeHeight() - 20};
+                return new float[] {canvas.getPositionX() + 20, canvas.getPositionY() + canvas.getSizeHeight() - 20};
             });
-            g.check("the selection cleared", ctx -> canvas(ctx) != null && !canvas(ctx).hasSelection())
-                    .check("and the graph inspector emptied with it",
-                            ctx -> !graphInspectorHasContent(ctx));
+            g.check(
+                            "the selection cleared",
+                            ctx -> canvas(ctx) != null && !canvas(ctx).hasSelection())
+                    .check("and the graph inspector emptied with it", ctx -> !graphInspectorHasContent(ctx));
         });
 
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
@@ -403,18 +467,18 @@ public class StateMachineScenario implements UIScenario {
 
     private static float[] point(TestContext ctx, @Nullable Vector2f at) {
         ctx.require("the state box has that zone on screen", at != null);
-        return new float[]{at.x, at.y};
+        return new float[] {at.x, at.y};
     }
 
     /** Where the added key is dragged to, in curve units. */
     private static final float DRAGGED_X = 0.35f;
+
     private static final float DRAGGED_Y = 0.25f;
 
     /** How much of the canvas is the fill a switched-off transition's marker is drawn in. */
     private static int greyMarkerPixels(TestContext ctx) {
         StateMachineCanvas canvas = canvas(ctx);
-        return canvas == null ? 0
-                : EsUiTest.countPixels(canvas, StateMachineCanvas.DISABLED_FILL, 6);
+        return canvas == null ? 0 : EsUiTest.countPixels(canvas, StateMachineCanvas.DISABLED_FILL, 6);
     }
 
     private static final String GREY_BEFORE = "greyMarkerPixelsBefore";
@@ -442,7 +506,8 @@ public class StateMachineScenario implements UIScenario {
     @Nullable
     private static BlendOptionSelector.Swatch swatch(TestContext ctx) {
         @SuppressWarnings("unchecked")
-        Selector<AlphaBlendOption> selector = ctx.el("#es_transition_blend_mode").as(Selector.class);
+        Selector<AlphaBlendOption> selector =
+                ctx.el("#es_transition_blend_mode").as(Selector.class);
         for (var child : selector.preview.getChildren()) {
             if (child instanceof BlendOptionSelector.Swatch swatch) {
                 return swatch;
@@ -458,7 +523,8 @@ public class StateMachineScenario implements UIScenario {
             return List.of();
         }
         List<IRWire> wires = new java.util.ArrayList<>();
-        for (IRGraph nested : AnimGraphFrontend.translate(view.blueprint()).nested().values()) {
+        for (IRGraph nested :
+                AnimGraphFrontend.translate(view.blueprint()).nested().values()) {
             if (!IRGraph.STATE_MACHINE.equals(nested.graphType())) {
                 continue;
             }
@@ -499,7 +565,8 @@ public class StateMachineScenario implements UIScenario {
     private static StateMachineCanvas canvas(TestContext ctx) {
         ABPEditorView view = EsUiTest.blueprintView(ctx);
         return view != null && view.graphEditor().getCurrentView() instanceof ESAnimGraphView graphView
-                ? graphView.stateMachineCanvas() : null;
+                ? graphView.stateMachineCanvas()
+                : null;
     }
 
     private static List<Vector2f> markers(TestContext ctx) {

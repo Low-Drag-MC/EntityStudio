@@ -20,8 +20,7 @@ import net.minecraft.nbt.Tag;
  */
 public final class TagNbt {
 
-    private TagNbt() {
-    }
+    private TagNbt() {}
 
     public static ListTag writeTags(GameplayTagContainer tags) {
         ListTag list = new ListTag();
@@ -58,7 +57,7 @@ public final class TagNbt {
     }
 
     public static GameplayTagRequirements readRequirements(CompoundTag tag) {
-        return new GameplayTagRequirements(readTags(tag, "require"), readTags(tag, "ignore"),
-                GameplayTagQuery.parse(tag.getString("query")));
+        return new GameplayTagRequirements(
+                readTags(tag, "require"), readTags(tag, "ignore"), GameplayTagQuery.parse(tag.getString("query")));
     }
 }

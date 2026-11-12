@@ -12,28 +12,27 @@ import com.lowdragmc.photon.client.fx.FX;
 import com.lowdragmc.photon.client.fx.FXHelper;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
 import com.lowdragmc.photon.client.gameobject.emitter.IParticleEmitter;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /** The FX picker every FX-playing thing draws: a search over every {@code .fx} the client can see, as Photon's own sub-emitter setting draws it. */
 public final class FxPickers {
 
-    private FxPickers() {
-    }
+    private FxPickers() {}
 
     /**
      * @param father the group to add the row to
      * @param nameKey the row's label key; its {@code .tips} is the tooltip
      */
-    public static void addPhotonFxPicker(ConfiguratorGroup father, String nameKey, Supplier<String> current, Consumer<String> chosen) {
+    public static void addPhotonFxPicker(
+            ConfiguratorGroup father, String nameKey, Supplier<String> current, Consumer<String> chosen) {
         // asked when the search runs, like the sibling pickers: a row built before the packs were
         // walked would offer nothing for the rest of its life. FXHelper.listAllFX caches the answer
         // and drops it on reload, so asking per keystroke costs one volatile read
@@ -45,8 +44,13 @@ public final class FxPickers {
      * only a client knows what FX there are. Unlabelled, as every inline pin editor is.
      */
     public static void registerPinEditor() {
-        TypeHandleHelpers.setCustomConfigurable(EsScriptTypeHandles.FX_ASSET, (value, type) -> IConfigurable.create(group ->
-                addSearch(group, "", () -> value.getValue() instanceof String id ? id : "", value::setValue,
+        TypeHandleHelpers.setCustomConfigurable(
+                EsScriptTypeHandles.FX_ASSET,
+                (value, type) -> IConfigurable.create(group -> addSearch(
+                        group,
+                        "",
+                        () -> value.getValue() instanceof String id ? id : "",
+                        value::setValue,
                         FxPickers::allFx)));
     }
 
@@ -59,8 +63,12 @@ public final class FxPickers {
     }
 
     /** A picker over the objects of the FX {@code fx} names right now — asked when the search runs, so a change of FX is seen. */
-    public static void addObjectPicker(ConfiguratorGroup father, String nameKey, Supplier<String> fx,
-                                       Supplier<String> current, Consumer<String> chosen) {
+    public static void addObjectPicker(
+            ConfiguratorGroup father,
+            String nameKey,
+            Supplier<String> fx,
+            Supplier<String> current,
+            Consumer<String> chosen) {
         warmOnTick(addSearch(father, nameKey, current, chosen, () -> objectNames(fx.get())), fx);
     }
 
@@ -69,20 +77,34 @@ public final class FxPickers {
      * animate — its own transform, and each of its runtime slots that has keyframable channels
      * ({@link FxPropertyTypes#paths}).
      */
-    public static void addPropertyPicker(ConfiguratorGroup father, String nameKey, Supplier<String> fx,
-                                         Supplier<String> object, Supplier<String> current, Consumer<String> chosen) {
-        warmOnTick(addSearch(father, nameKey, current, chosen, () -> FxPropertyTypes.paths(fx.get(), object.get())), fx);
+    public static void addPropertyPicker(
+            ConfiguratorGroup father,
+            String nameKey,
+            Supplier<String> fx,
+            Supplier<String> object,
+            Supplier<String> current,
+            Consumer<String> chosen) {
+        warmOnTick(
+                addSearch(father, nameKey, current, chosen, () -> FxPropertyTypes.paths(fx.get(), object.get())), fx);
     }
 
-    private static Configurator addSearch(ConfiguratorGroup father, String nameKey, Supplier<String> current, Consumer<String> chosen,
-                                          Supplier<List<String>> candidates) {
-        var picker = new SearchComponentConfigurator<>(nameKey, current,
-                value -> chosen.accept(value == null ? "" : value), "", true,
+    private static Configurator addSearch(
+            ConfiguratorGroup father,
+            String nameKey,
+            Supplier<String> current,
+            Consumer<String> chosen,
+            Supplier<List<String>> candidates) {
+        var picker = new SearchComponentConfigurator<>(
+                nameKey,
+                current,
+                value -> chosen.accept(value == null ? "" : value),
+                "",
+                true,
                 (word, handler) -> {
                     String search = word.toLowerCase(Locale.ROOT);
                     for (String candidate : candidates.get()) {
                         if (Thread.currentThread().isInterrupted()) {
-                            return;   // the search runs off-thread and is cancelled when the query moves on
+                            return; // the search runs off-thread and is cancelled when the query moves on
                         }
                         if (candidate.toLowerCase(Locale.ROOT).contains(search)) {
                             handler.accept(candidate);

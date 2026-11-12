@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
@@ -21,6 +24,7 @@ import com.lowdragmc.minebox3d.physics.BodyDef;
 import com.lowdragmc.minebox3d.physics.BodyType;
 import com.lowdragmc.minebox3d.physics.Geometry;
 import com.lowdragmc.minebox3d.physics.ShapeDef;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -32,11 +36,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * <b>The level's rigid bodies in our queries</b> (doc 56 §19, batch 4b): a crate is met as {@code es:physics_body} on
  * {@code es:physics_actor}'s table — a swing stops at it and counts it a hit, sight stops at it, Minecraft's aim does not
@@ -45,8 +44,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class PhysicsBodyHitGameTest {
 
-    private PhysicsBodyHitGameTest() {
-    }
+    private PhysicsBodyHitGameTest() {}
 
     private static final String BATCH = "physics_body_hits";
 
@@ -56,7 +54,10 @@ public final class PhysicsBodyHitGameTest {
      */
     private static Body crate(GameTestHelper helper, Vec3 at, BodyType type) {
         LevelPhysics physics = LevelPhysics.of(helper.getLevel());
-        Body body = physics.createBody(new BodyDef().type(type).position(at.x, at.y, at.z).gravityScale(0f)
+        Body body = physics.createBody(new BodyDef()
+                .type(type)
+                .position(at.x, at.y, at.z)
+                .gravityScale(0f)
                 .name("es_test:crate"));
         body.createShape(new ShapeDef().density(200), Geometry.Box.of(0.5f, 0.5f, 0.5f));
         LevelBodies.setPushedByEntities(body, false);
@@ -90,8 +91,11 @@ public final class PhysicsBodyHitGameTest {
     }
 
     private static List<Hit> swing(Pig attacker, Vec3 from, Vec3 to) {
-        return Attacks.by(attacker).named("Shove").source(ball(from)).sink(hit -> {
-        }).sweep(from, to);
+        return Attacks.by(attacker)
+                .named("Shove")
+                .source(ball(from))
+                .sink(hit -> {})
+                .sweep(from, to);
     }
 
     /**
@@ -108,22 +112,32 @@ public final class PhysicsBodyHitGameTest {
         CollisionProfiles.bootstrap();
         ESGameTestHelpers.buildFloor(helper);
         Pig attacker = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 3));
-        var crate = helper.spawn(com.lowdragmc.entitystudio.runtime.entity.ESEntities.STUDIO_ENTITY.get(),
-                new BlockPos(3, 2, 3));
-        MoverPrefabs.giveBody(crate, () -> com.lowdragmc.entitystudio.gui.editor.example.PhysicsAssetExample.crate("Crate"));
+        var crate = helper.spawn(
+                com.lowdragmc.entitystudio.runtime.entity.ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 3));
+        MoverPrefabs.giveBody(
+                crate, () -> com.lowdragmc.entitystudio.gui.editor.example.PhysicsAssetExample.crate("Crate"));
         helper.runAfterDelay(4, () -> {
-            var body = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.find(crate,
-                    com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent.class);
+            var body = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.find(
+                    crate, com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent.class);
             Vec3 from = attacker.position().add(0, 0.5, 0);
             Vec3 to = from.add(4, 0, 0);
-            Hit hit = swing(attacker, from, to).stream().filter(each -> each.target() == crate).findFirst().orElse(null);
+            Hit hit = swing(attacker, from, to).stream()
+                    .filter(each -> each.target() == crate)
+                    .findFirst()
+                    .orElse(null);
             assertTrue(helper, "the crate's entity is struck", hit != null);
-            assertTrue(helper, "and the hit's body is its rigid body's",
+            assertTrue(
+                    helper,
+                    "and the hit's body is its rigid body's",
                     hit.physicsBody() != null && hit.physicsBody() == body.getPhysicsBody());
             body.setSimulatePhysics(false);
-            Hit again = swing(attacker, from, to).stream().filter(each -> each.target() == crate).findFirst()
+            Hit again = swing(attacker, from, to).stream()
+                    .filter(each -> each.target() == crate)
+                    .findFirst()
                     .orElse(null);
-            assertTrue(helper, "not simulating, struck still but no crate to push",
+            assertTrue(
+                    helper,
+                    "not simulating, struck still but no crate to push",
                     again != null && again.physicsBody() == null);
             helper.succeed();
         });
@@ -151,25 +165,45 @@ public final class PhysicsBodyHitGameTest {
             List<Hit> hits = swing(attacker, from, to);
             assertEq(helper, "the crate alone: " + hits, 1, hits.size());
             Hit hit = hits.get(0);
-            assertTrue(helper, "it is the crate", hit.physicsBody() != null && hit.physicsBody().body() == crate);
+            assertTrue(
+                    helper,
+                    "it is the crate",
+                    hit.physicsBody() != null && hit.physicsBody().body() == crate);
             assertTrue(helper, "nobody is its target", hit.target() == null && hit.targetPart() == null);
             // a crate is no shield: read as one, the window's actions — its Event To Instigator — never ran for it
-            assertTrue(helper, "but blocked nothing, and the window's actions run for it",
+            assertTrue(
+                    helper,
+                    "but blocked nothing, and the window's actions run for it",
                     !hit.blocked() && hit.actions().runFor(hit));
-            assertEq(helper, "met as a rigid body", CollisionChannels.PHYSICS_BODY_ID, hit.result().objectType());
-            assertTrue(helper, "on its near face: " + hit.point(),
+            assertEq(
+                    helper,
+                    "met as a rigid body",
+                    CollisionChannels.PHYSICS_BODY_ID,
+                    hit.result().objectType());
+            assertTrue(
+                    helper,
+                    "on its near face: " + hit.point(),
                     Math.abs(hit.point().x - (crate.position(new org.joml.Vector3d()).x - 0.5)) < 0.05);
             assertTrue(helper, "the same crate, the same object", hit.physicsBody() == PhysicsBody.of(crate, null));
 
-            assertTrue(helper, "asked without rigid bodies, the swing goes through to the pig",
+            assertTrue(
+                    helper,
+                    "asked without rigid bodies, the swing goes through to the pig",
                     Collision.sweep(helper.getLevel(), EsShape.sphere(0.2f), Collision.NO_TURN, from, to)
-                            .byChannel(CollisionChannels.ATTACK_ID).world(false).physicsBodies(false).ignore(attacker)
-                            .multi().stream().anyMatch(each -> each.entity() == behind));
+                            .byChannel(CollisionChannels.ATTACK_ID)
+                            .world(false)
+                            .physicsBodies(false)
+                            .ignore(attacker)
+                            .multi()
+                            .stream()
+                            .anyMatch(each -> each.entity() == behind));
         } finally {
             crate.destroy();
         }
         List<Hit> after = swing(attacker, from, to);
-        assertTrue(helper, "with the crate gone the pig is cut: " + after,
+        assertTrue(
+                helper,
+                "with the crate gone the pig is cut: " + after,
                 after.size() == 1 && after.get(0).target() == behind);
         helper.succeed();
     }
@@ -197,15 +231,25 @@ public final class PhysicsBodyHitGameTest {
         try {
             assertTrue(helper, "a crate between hides it", !LineOfSight.clear(helper.getLevel(), eye, there));
             PhysicsBody looked = PhysicsBody.of(crate, helper.getLevel());
-            assertTrue(helper, "but not itself, looked at through its middle",
+            assertTrue(
+                    helper,
+                    "but not itself, looked at through its middle",
                     LineOfSight.clear(helper.getLevel(), eye, middle, looked));
             List<HitResult> aim = Collision.trace(helper.getLevel(), eye, there)
-                    .byChannel(CollisionChannels.VANILLA_AIM_ID).world(false).multi();
-            assertTrue(helper, "Minecraft's aim does not meet it: " + aim,
+                    .byChannel(CollisionChannels.VANILLA_AIM_ID)
+                    .world(false)
+                    .multi();
+            assertTrue(
+                    helper,
+                    "Minecraft's aim does not meet it: " + aim,
                     aim.stream().noneMatch(HitResult::isPhysicsBody));
-            List<OverlapResult> found = Collision.overlap(helper.getLevel(), EsShape.sphere(0.6f), Collision.NO_TURN,
-                    middle).byChannel(CollisionChannels.ATTACK_ID).multi();
-            assertTrue(helper, "an overlap finds it: " + found,
+            List<OverlapResult> found = Collision.overlap(
+                            helper.getLevel(), EsShape.sphere(0.6f), Collision.NO_TURN, middle)
+                    .byChannel(CollisionChannels.ATTACK_ID)
+                    .multi();
+            assertTrue(
+                    helper,
+                    "an overlap finds it: " + found,
                     found.stream().anyMatch(each -> each.physicsBody() == looked));
         } finally {
             crate.destroy();
@@ -231,12 +275,14 @@ public final class PhysicsBodyHitGameTest {
         float mass = crate.getMass();
         assertEq(helper, "a block of 200 a cube: 200", 200f, mass, 0.5f);
         // on its back face, high up: pushed along +x, turned about z
-        crate.addImpulseAtLocation(new Vector3f(mass * 3f, 0f, 0f),
-                new org.joml.Vector3d(at.x - 0.5, at.y + 0.4, at.z));
+        crate.addImpulseAtLocation(
+                new Vector3f(mass * 3f, 0f, 0f), new org.joml.Vector3d(at.x - 0.5, at.y + 0.4, at.z));
         crate.addImpulse(new Vector3f(0f, 0f, 2f), true);
         assertEq(helper, "three blocks a second along x at once", 3f, crate.getPhysicsLinearVelocity().x, 0.01f);
         assertEq(helper, "and two along z, whatever it weighs", 2f, crate.getPhysicsLinearVelocity().z, 0.01f);
-        assertTrue(helper, "turning about z: " + crate.getPhysicsAngularVelocityInRadians(),
+        assertTrue(
+                helper,
+                "turning about z: " + crate.getPhysicsAngularVelocityInRadians(),
                 crate.getPhysicsAngularVelocityInRadians().z < -0.5f);
         helper.runAfterDelay(5, () -> {
             try {
@@ -271,9 +317,15 @@ public final class PhysicsBodyHitGameTest {
         Body crate = crate(helper, from.add(to).scale(0.5).add(0, 0, 0.6), BodyType.DYNAMIC);
         try {
             List<Hit> hits = swing(attacker, from, to);
-            assertTrue(helper, "the crate is struck: " + hits,
-                    hits.stream().anyMatch(each -> each.physicsBody() != null && each.physicsBody().body() == crate));
-            assertTrue(helper, "and the pig beyond is cut too: " + hits,
+            assertTrue(
+                    helper,
+                    "the crate is struck: " + hits,
+                    hits.stream()
+                            .anyMatch(each -> each.physicsBody() != null
+                                    && each.physicsBody().body() == crate));
+            assertTrue(
+                    helper,
+                    "and the pig beyond is cut too: " + hits,
                     hits.stream().anyMatch(each -> each.target() == behind));
         } finally {
             crate.destroy();
@@ -302,10 +354,19 @@ public final class PhysicsBodyHitGameTest {
         Body deck = crate(helper, from.add(to).scale(0.5), BodyType.KINEMATIC);
         try {
             List<Hit> hits = swing(attacker, from, to);
-            assertTrue(helper, "the pig is cut through it: " + hits,
-                    hits.size() == 1 && hits.get(0).target() == behind && hits.get(0).physicsBody() == null);
-            assertTrue(helper, "and sight goes through it", LineOfSight.clear(helper.getLevel(),
-                    attacker.getEyePosition(), behind.getBoundingBox().getCenter()));
+            assertTrue(
+                    helper,
+                    "the pig is cut through it: " + hits,
+                    hits.size() == 1
+                            && hits.get(0).target() == behind
+                            && hits.get(0).physicsBody() == null);
+            assertTrue(
+                    helper,
+                    "and sight goes through it",
+                    LineOfSight.clear(
+                            helper.getLevel(),
+                            attacker.getEyePosition(),
+                            behind.getBoundingBox().getCenter()));
         } finally {
             deck.destroy();
         }
@@ -331,8 +392,11 @@ public final class PhysicsBodyHitGameTest {
         try {
             // the blade inside the crate's near half, toward the attacker
             Vec3 blade = middle.add(-0.3, 0, 0);
-            List<Hit> hits = Attacks.by(attacker).named("Shove").source(ball(blade)).sink(hit -> {
-            }).overlap();
+            List<Hit> hits = Attacks.by(attacker)
+                    .named("Shove")
+                    .source(ball(blade))
+                    .sink(hit -> {})
+                    .overlap();
             assertEq(helper, "the crate: " + hits, 1, hits.size());
             Vector3f normal = hits.get(0).normal();
             assertTrue(helper, "facing back at the blade, toward the attacker: " + normal, normal.x < -0.9f);
@@ -361,8 +425,18 @@ public final class PhysicsBodyHitGameTest {
             deck.addImpulse(new Vector3f(3f, 0f, 0f), true);
             deck.addImpulseAtLocation(new Vector3f(600f, 0f, 0f), new org.joml.Vector3d(at.x, at.y, at.z));
             deck.addAngularImpulseInRadians(new Vector3f(0f, 2f, 0f), true);
-            assertEq(helper, "no push moved it", 0f, deck.getPhysicsLinearVelocity().length(), 1e-6f);
-            assertEq(helper, "nor turned it", 0f, deck.getPhysicsAngularVelocityInRadians().length(), 1e-6f);
+            assertEq(
+                    helper,
+                    "no push moved it",
+                    0f,
+                    deck.getPhysicsLinearVelocity().length(),
+                    1e-6f);
+            assertEq(
+                    helper,
+                    "nor turned it",
+                    0f,
+                    deck.getPhysicsAngularVelocityInRadians().length(),
+                    1e-6f);
             deck.setPhysicsLinearVelocity(new Vector3f(0f, 0f, 1.5f), false);
             assertEq(helper, "a velocity set is set", 1.5f, deck.getPhysicsLinearVelocity().z, 1e-5f);
         } finally {
@@ -387,8 +461,8 @@ public final class PhysicsBodyHitGameTest {
         Pig attacker = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 3));
         Vec3 blade = attacker.position().add(0.5, 0.6, 0);
         Vec3 point = attacker.position().add(4.5, 0.6, 0);
-        var query = new com.lowdragmc.entitystudio.runtime.combat.LevelSweepQuery(helper.getLevel(),
-                CollisionChannels.ATTACK_ID, List.of(), null);
+        var query = new com.lowdragmc.entitystudio.runtime.combat.LevelSweepQuery(
+                helper.getLevel(), CollisionChannels.ATTACK_ID, List.of(), null);
         assertTrue(helper, "nothing between", !query.rigidBodyBetween(blade, point));
         Body deck = crate(helper, attacker.position().add(2.5, 0.6, 0), BodyType.KINEMATIC);
         assertTrue(helper, "a deck between does not count", !query.rigidBodyBetween(blade, point));
@@ -396,7 +470,10 @@ public final class PhysicsBodyHitGameTest {
         Body crate = crate(helper, attacker.position().add(2.5, 0.6, 0), BodyType.DYNAMIC);
         try {
             assertTrue(helper, "a crate between is found", query.rigidBodyBetween(blade, point));
-            assertTrue(helper, "one past the point is not", !query.rigidBodyBetween(blade, attacker.position().add(1.5, 0.6, 0)));
+            assertTrue(
+                    helper,
+                    "one past the point is not",
+                    !query.rigidBodyBetween(blade, attacker.position().add(1.5, 0.6, 0)));
         } finally {
             crate.destroy();
         }

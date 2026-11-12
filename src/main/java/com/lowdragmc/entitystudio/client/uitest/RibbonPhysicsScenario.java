@@ -16,15 +16,14 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>Does the body's own movement drive a physics chain?</b> — the question a chain on an animated
@@ -72,7 +71,10 @@ import java.util.List;
  *       one the fox has — and then it settles back down.</li>
  * </ol>
  */
-@LDLRegisterClient(name = "es_anim_dynamics_ribbon", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_anim_dynamics_ribbon",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class RibbonPhysicsScenario implements UIScenario {
 
@@ -87,6 +89,7 @@ public class RibbonPhysicsScenario implements UIScenario {
     /** {@code AnimDynamicsOutlines.CHAIN} without its alpha — what the screen is searched for. */
     private static final int CHAIN_COLOUR =
             com.lowdragmc.entitystudio.client.render.AnimDynamicsOutlines.CHAIN & 0xFFFFFF;
+
     private static final String SAMPLES = "es.ribbon.samples";
     private static final String LEAN_SUM = "es.ribbon.lean_sum";
     private static final String LAG_SUM = "es.ribbon.lag_sum";
@@ -104,7 +107,9 @@ public class RibbonPhysicsScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "world", "animation").guiScale(2).scenarioTimeoutMs(300_000)
+        options.tags("entitystudio", "world", "animation")
+                .guiScale(2)
+                .scenarioTimeoutMs(300_000)
                 .settleAfterAssertions(false);
     }
 
@@ -115,7 +120,9 @@ public class RibbonPhysicsScenario implements UIScenario {
         // ⚠️ No reimportSources, and that is not an oversight: this subject has no source model. Its rig,
         // its mesh and its material are built from code, so this scenario also covers "a prefab whose
         // assets never went through the importer" — which nothing else does.
-        s.settleMs(800).step("author the ribbon: a skeleton, a mesh, a material, a blueprint, a prefab",
+        s.settleMs(800)
+                .step(
+                        "author the ribbon: a skeleton, a mesh, a material, a blueprint, a prefab",
                         ctx -> ctx.log("prefab " + ctx.put(PREFAB, RibbonExample.install("Ribbon"))))
                 .step("close the editor", ctx -> ctx.mc().setScreen(null));
 
@@ -134,12 +141,18 @@ public class RibbonPhysicsScenario implements UIScenario {
                 // W was held, and the scenario timed out waiting for a speed that was never coming.
                 .server("wear the ribbon", sc -> {
                     ResourceLocation prefab = sc.get(PREFAB);
-                    sc.server().getCommands().performPrefixedCommand(
-                            sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                            "es mount @s " + MOUNT + " " + prefab + " additive");
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(
+                                    sc.player()
+                                            .createCommandSourceStack()
+                                            .withPermission(4)
+                                            .withSuppressedOutput(),
+                                    "es mount @s " + MOUNT + " " + prefab + " additive");
                 });
-        s.step("look at it from behind", ctx ->
-                ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+        s.step(
+                "look at it from behind",
+                ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
 
         s.group("worn, the chain is the six segments of a rig nothing imported", g -> {
             g.timeoutMs(20_000).waitUntil("the player's own copy of the blueprint resolves", ctx -> {
@@ -150,8 +163,7 @@ public class RibbonPhysicsScenario implements UIScenario {
                 AnimDynamicsChain chain = chain(ctx);
                 Skeleton skeleton = skeleton(ctx);
                 if (chain == null || skeleton == null || !chain.isBuilt()) {
-                    ctx.log("no chain yet: sim=" + sim(ctx) + " built="
-                            + (chain != null && chain.isBuilt()));
+                    ctx.log("no chain yet: sim=" + sim(ctx) + " built=" + (chain != null && chain.isBuilt()));
                     return false;
                 }
                 List<String> names = new ArrayList<>();
@@ -161,8 +173,7 @@ public class RibbonPhysicsScenario implements UIScenario {
                 ctx.log("chain = " + names);
                 return chain.bodyCount() == RibbonExample.SEGMENTS
                         && names.get(0).equals(RibbonExample.segment(1))
-                        && names.get(RibbonExample.SEGMENTS - 1)
-                                .equals(RibbonExample.segment(RibbonExample.SEGMENTS));
+                        && names.get(RibbonExample.SEGMENTS - 1).equals(RibbonExample.segment(RibbonExample.SEGMENTS));
             });
             // ⚠️ One model unit is one block here, by construction — so every threshold below is in
             // blocks and means it. On the fox this factor is the difference between a tail simulated at
@@ -376,18 +387,17 @@ public class RibbonPhysicsScenario implements UIScenario {
             });
             // at a steady speed there is no acceleration to inject either, so this must go essentially
             // all the way back to hanging — not merely "less"
-            g.timeoutMs(30_000).waitUntil("the same body at the same speed hangs straight down again",
-                    ctx -> {
-                        Vector3f offset = trail(ctx);
-                        if (offset == null) {
-                            return false;
-                        }
-                        float sideways = horizontal(offset);
-                        ctx.log("sideways " + sideways + " with the scale at 0 at " + speed(ctx)
-                                + " b/s (it was " + ctx.get(WALKING) + " with the scale at "
-                                + RibbonExample.VEL_SCALE + ")");
-                        return sideways < Math.max(0.05f, ctx.<Float>get(WALKING) * 0.25f);
-                    });
+            g.timeoutMs(30_000).waitUntil("the same body at the same speed hangs straight down again", ctx -> {
+                Vector3f offset = trail(ctx);
+                if (offset == null) {
+                    return false;
+                }
+                float sideways = horizontal(offset);
+                ctx.log("sideways " + sideways + " with the scale at 0 at " + speed(ctx)
+                        + " b/s (it was " + ctx.get(WALKING) + " with the scale at "
+                        + RibbonExample.VEL_SCALE + ")");
+                return sideways < Math.max(0.05f, ctx.<Float>get(WALKING) * 0.25f);
+            });
             g.screenshot("12_ribbon_without_the_scale");
             g.step("and give it back", ctx -> {
                 AnimDynamicsNode node = node(ctx);
@@ -416,8 +426,8 @@ public class RibbonPhysicsScenario implements UIScenario {
                 }
                 float sideways = horizontal(offset);
                 float lag = lag(ctx);
-                ctx.log("rebuilding: lean " + sideways + " of " + ctx.get(WALKING) + ", lagging " + lag
-                        + " along " + travelDirection(ctx));
+                ctx.log("rebuilding: lean " + sideways + " of " + ctx.get(WALKING) + ", lagging " + lag + " along "
+                        + travelDirection(ctx));
                 // and it has to be TRAILING when we let go, or there is nothing to be thrown forward
                 return sideways > ctx.<Float>get(WALKING) * 0.8f && lag > sideways * 0.7f;
             });
@@ -430,17 +440,17 @@ public class RibbonPhysicsScenario implements UIScenario {
             // ⚠️⚠️ Measured as a SIGN CHANGE in the level's axes, not as a magnitude: the deceleration
             // throws the tip past vertical to the far side, and "it got bigger" would also be true of a
             // chain that merely swung further back. The direction it ends up on is the whole claim.
-            g.timeoutMs(30_000).waitUntil("the tip is thrown past vertical, ahead of where the body was"
-                    + " going", ctx -> {
-                Vector3f offset = trail(ctx);
-                if (offset == null) {
-                    return false;
-                }
-                float ahead = -lastLag(ctx);
-                ctx.log("ahead by " + ahead + " blocks (sideways " + horizontal(offset)
-                        + ", steady walking lag was " + ctx.get(WALKING) + ")");
-                return ahead > 0.04f;
-            });
+            g.timeoutMs(30_000)
+                    .waitUntil("the tip is thrown past vertical, ahead of where the body was" + " going", ctx -> {
+                        Vector3f offset = trail(ctx);
+                        if (offset == null) {
+                            return false;
+                        }
+                        float ahead = -lastLag(ctx);
+                        ctx.log("ahead by " + ahead + " blocks (sideways " + horizontal(offset)
+                                + ", steady walking lag was " + ctx.get(WALKING) + ")");
+                        return ahead > 0.04f;
+                    });
             g.screenshot("13_ribbon_braking");
             g.timeoutMs(30_000).waitUntil("and then the tip comes back under the anchor", ctx -> {
                 Vector3f offset = trail(ctx);
@@ -458,13 +468,17 @@ public class RibbonPhysicsScenario implements UIScenario {
         // with the drawing OFF, then the count with it on, then off again. "There are blue pixels" is
         // not a measurement of anything on a screen that has a sky in it.
         s.group("F3+B draws the chain that is under the skin", g -> {
-            g.step("hitboxes off to start", ctx ->
-                    ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false));
-            g.settleMs(400).step("count the chain's colour with nothing drawn", ctx ->
-                    ctx.log("baseline = " + ctx.put(CHAIN_OFF,
-                            EsUiTest.countPixelsOnScreen(CHAIN_COLOUR, 12))));
-            g.step("turn hitboxes on, as F3+B does", ctx ->
-                    ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(true));
+            g.step(
+                    "hitboxes off to start",
+                    ctx -> ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false));
+            g.settleMs(400)
+                    .step(
+                            "count the chain's colour with nothing drawn",
+                            ctx -> ctx.log("baseline = "
+                                    + ctx.put(CHAIN_OFF, EsUiTest.countPixelsOnScreen(CHAIN_COLOUR, 12))));
+            g.step(
+                    "turn hitboxes on, as F3+B does",
+                    ctx -> ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(true));
             g.settleMs(600).check("the bodies and their arms appear", ctx -> {
                 int on = EsUiTest.countPixelsOnScreen(CHAIN_COLOUR, 12);
                 int before = ctx.get(CHAIN_OFF);
@@ -473,8 +487,7 @@ public class RibbonPhysicsScenario implements UIScenario {
                 return on > before + 40;
             });
             g.screenshot("16_chain_under_f3b");
-            g.step("and off again", ctx ->
-                    ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false));
+            g.step("and off again", ctx -> ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false));
             // ⚠️ Both ways, which is what stops "the ribbon happens to be bluish" from passing the check
             // above — the same trap es_collider_outline was written around
             g.settleMs(600).check("and go away with the switch", ctx -> {
@@ -489,10 +502,12 @@ public class RibbonPhysicsScenario implements UIScenario {
         // client is then waiting in a world where the player is already wearing somebody. The hit-box
         // switch goes back for the same reason: it is a client-wide render setting, and the next
         // scenario to count pixels would be counting this one's boxes.
-        s.teardown("put the hit boxes back", ctx ->
-                ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false));
-        s.teardownServer("take the ribbon off again", sc ->
-                sc.server().getCommands().performPrefixedCommand(
+        s.teardown(
+                "put the hit boxes back",
+                ctx -> ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false));
+        s.teardownServer("take the ribbon off again", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
                         sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                         "es unmount @s " + MOUNT));
     }
@@ -548,8 +563,8 @@ public class RibbonPhysicsScenario implements UIScenario {
         if (player == null) {
             return null;
         }
-        Vector3f direction = new Vector3f((float) (player.getX() - player.xOld), 0f,
-                (float) (player.getZ() - player.zOld));
+        Vector3f direction =
+                new Vector3f((float) (player.getX() - player.xOld), 0f, (float) (player.getZ() - player.zOld));
         return direction.length() < 1.0E-4f ? null : direction.normalize();
     }
 
@@ -667,7 +682,8 @@ public class RibbonPhysicsScenario implements UIScenario {
         AnimationBlueprintComponent graph = abp(ctx);
         AnimGraphInstance instance = graph == null ? null : graph.instance();
         return instance == null || instance.animDynamicsNodes().isEmpty()
-                ? null : instance.animDynamicsNodes().get(0);
+                ? null
+                : instance.animDynamicsNodes().get(0);
     }
 
     @Nullable

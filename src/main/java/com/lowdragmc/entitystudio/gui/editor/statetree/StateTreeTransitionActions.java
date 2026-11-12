@@ -8,13 +8,12 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
-import net.minecraft.client.Minecraft;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What a transition's menu does</b> — the same in Details and on its chip in a States row (Unreal's
@@ -62,15 +61,19 @@ final class StateTreeTransitionActions {
         }
         menu.leaf(Icons.PASTE, "es.state_tree.editor.menu.paste", () -> paste(stateId, id));
         menu.leaf(Icons.COPY, "es.state_tree.editor.menu.duplicate", () -> duplicate(stateId, id));
-        menu.leaf(Icons.DELETE, "es.state_tree.editor.menu.delete", () -> edit("es.state_tree.editor.undo.delete_transition",
-                () -> {
+        menu.leaf(
+                Icons.DELETE,
+                "es.state_tree.editor.menu.delete",
+                () -> edit("es.state_tree.editor.undo.delete_transition", () -> {
                     StateTreeEditorState state = data().findState(stateId);
                     if (state != null) {
                         state.transitions.removeIf(t -> t.id.equals(id));
                     }
                 }));
-        menu.leaf(Icons.DELETE, "es.state_tree.editor.menu.delete_all", () -> edit(
-                "es.state_tree.editor.undo.delete_all_transitions", () -> {
+        menu.leaf(
+                Icons.DELETE,
+                "es.state_tree.editor.menu.delete_all",
+                () -> edit("es.state_tree.editor.undo.delete_all_transitions", () -> {
                     StateTreeEditorState state = data().findState(stateId);
                     if (state != null) {
                         state.transitions.clear();
@@ -87,8 +90,13 @@ final class StateTreeTransitionActions {
             }
         }
         if (!transitions.isEmpty()) {
-            Minecraft.getInstance().keyboardHandler.setClipboard(StateTreeCodec.writeEditorData(List.of(), transitions,
-                    StateTreeEditorOps.bindingsIntoTransitions(data(), transitions)).toString());
+            Minecraft.getInstance()
+                    .keyboardHandler
+                    .setClipboard(StateTreeCodec.writeEditorData(
+                                    List.of(),
+                                    transitions,
+                                    StateTreeEditorOps.bindingsIntoTransitions(data(), transitions))
+                            .toString());
         }
     }
 
@@ -103,8 +111,8 @@ final class StateTreeTransitionActions {
         if (copies == null) {
             return;
         }
-        StateTreeEditorOps.PasteRefusal refusal = StateTreeEditorOps.canPasteTransitions(data().schema, copies.nodes(),
-                copies.transitions());
+        StateTreeEditorOps.PasteRefusal refusal =
+                StateTreeEditorOps.canPasteTransitions(data().schema, copies.nodes(), copies.transitions());
         if (refusal != null) {
             StateTreeNodeEditor.refuse(host, refusal, Component.translatable("es.state_tree.editor.kind.transition"));
             return;
@@ -118,8 +126,8 @@ final class StateTreeTransitionActions {
             if (state == null || at == null) {
                 return;
             }
-            List<StateTreeEditorPropertyBinding> moved = StateTreeEditorOps.reidentifyNodes(List.of(),
-                    copies.transitions(), copies.bindings());
+            List<StateTreeEditorPropertyBinding> moved =
+                    StateTreeEditorOps.reidentifyNodes(List.of(), copies.transitions(), copies.bindings());
             StateTreeEditorOps.pasteTransitions(state.transitions, state.transitions.indexOf(at), copies.transitions());
             moved.forEach(data()::addPropertyBinding);
         });
@@ -133,13 +141,13 @@ final class StateTreeTransitionActions {
             if (state == null || at == null) {
                 return;
             }
-            StateTreeCodec.EditorDataFragment copy = StateTreeCodec.readEditorData(StateTreeCodec.writeEditorData(List.of(),
-                    List.of(at), StateTreeEditorOps.bindingsIntoTransitions(data(), List.of(at))));
+            StateTreeCodec.EditorDataFragment copy = StateTreeCodec.readEditorData(StateTreeCodec.writeEditorData(
+                    List.of(), List.of(at), StateTreeEditorOps.bindingsIntoTransitions(data(), List.of(at))));
             if (copy == null) {
                 return;
             }
-            List<StateTreeEditorPropertyBinding> moved = StateTreeEditorOps.reidentifyNodes(List.of(), copy.transitions(),
-                    copy.bindings());
+            List<StateTreeEditorPropertyBinding> moved =
+                    StateTreeEditorOps.reidentifyNodes(List.of(), copy.transitions(), copy.bindings());
             state.transitions.addAll(state.transitions.indexOf(at), copy.transitions());
             moved.forEach(data()::addPropertyBinding);
         });

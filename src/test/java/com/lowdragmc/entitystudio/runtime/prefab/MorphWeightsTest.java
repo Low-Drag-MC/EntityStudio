@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.mesh.MorphTarget;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateSync;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The morph weights a renderer carries — design doc 31 §3.3: set by name, replicated and saved, and
@@ -22,10 +21,12 @@ class MorphWeightsTest {
     private static SubMesh face() {
         float[] positions = {0, 0, 0, 1, 0, 0, 2, 0, 0};
         float[] normals = {0, 1, 0, 0, 1, 0, 0, 1, 0};
-        MorphTarget smile = new MorphTarget("Smile", new int[]{1}, new float[]{0, 1, 0}, null);
-        MorphTarget blink = new MorphTarget("Blink", new int[]{0}, new float[]{0, -1, 0}, null);
-        return new SubMesh(0, positions, normals, new float[6], null, null, null, new int[]{0, 1, 2},
-                new MorphTarget[]{smile, blink});
+        MorphTarget smile = new MorphTarget("Smile", new int[] {1}, new float[] {0, 1, 0}, null);
+        MorphTarget blink = new MorphTarget("Blink", new int[] {0}, new float[] {0, -1, 0}, null);
+        return new SubMesh(
+                0, positions, normals, new float[6], null, null, null, new int[] {0, 1, 2}, new MorphTarget[] {
+                    smile, blink
+                });
     }
 
     private static SkinnedMeshRendererComponent renderer() {
@@ -36,7 +37,8 @@ class MorphWeightsTest {
     void aRendererWithNoWeightsSetHasNothingToDeformWith() {
         SkinnedMeshRendererComponent renderer = renderer();
         assertTrue(renderer.morphTargetsInUse().isEmpty());
-        assertNull(renderer.morphWeightsFor(face()),
+        assertNull(
+                renderer.morphWeightsFor(face()),
                 "null is what tells the draw path to use the shared, undeformed buffer");
     }
 
@@ -64,9 +66,13 @@ class MorphWeightsTest {
     void aNameTheMeshDoesNotHaveContributesNothingToItsArray() {
         SkinnedMeshRendererComponent renderer = renderer();
         renderer.setMorphWeight("SomethingElse", 1f);
-        assertNull(renderer.morphWeightsFor(face()),
+        assertNull(
+                renderer.morphWeightsFor(face()),
                 "a weight for a shape this mesh has no target for leaves it undeformed");
-        assertEquals(1f, renderer.morphWeight("SomethingElse"), EPS,
+        assertEquals(
+                1f,
+                renderer.morphWeight("SomethingElse"),
+                EPS,
                 "but it is still remembered — the mesh may be about to change");
     }
 
@@ -166,7 +172,10 @@ class MorphWeightsTest {
 
         SkinnedMeshRendererComponent restored = renderer();
         assertTrue(ESStateSync.restore(List.of(restored), saved));
-        assertEquals(0f, restored.morphWeight("Smile"), EPS,
+        assertEquals(
+                0f,
+                restored.morphWeight("Smile"),
+                EPS,
                 "the receiver derives it from the same animation, so sending it would be two truths");
     }
 
@@ -216,7 +225,10 @@ class MorphWeightsTest {
         restored.setMorphWeight("Blink", 1f);
         assertTrue(ESStateSync.restore(List.of(restored), saved));
         assertEquals(0.5f, restored.morphWeight("Smile"), EPS);
-        assertEquals(0f, restored.morphWeight("Blink"), EPS,
+        assertEquals(
+                0f,
+                restored.morphWeight("Blink"),
+                EPS,
                 "the authority's table is the table, not an addition to this copy's");
     }
 

@@ -4,13 +4,12 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource
 import com.lowdragmc.entitystudio.runtime.prefab.BuiltInBlueprints;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
-
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * The Animation Blueprint row: the asset library <b>plus</b> the blueprints registered in Java.
@@ -28,8 +27,7 @@ import java.util.function.Supplier;
 public class BlueprintRefConfigurator extends AssetRefConfigurator<CompoundTag> {
 
     public BlueprintRefConfigurator(String name, Supplier<String> supplier, Consumer<String> onUpdate) {
-        super(name, supplier, onUpdate, AnimationBlueprintResource.INSTANCE, CompoundTag.class,
-                ref -> Icons.NODE);
+        super(name, supplier, onUpdate, AnimationBlueprintResource.INSTANCE, CompoundTag.class, ref -> Icons.NODE);
     }
 
     @Override
@@ -39,7 +37,10 @@ public class BlueprintRefConfigurator extends AssetRefConfigurator<CompoundTag> 
 
     @Override
     protected void showSelectorDialog(UIEvent event) {
-        showLibraryOrBuiltIns(event, builtIns(), Icons.NODE,
+        showLibraryOrBuiltIns(
+                event,
+                builtIns(),
+                Icons.NODE,
                 Component.translatable("es.abp.blueprint.browse"),
                 Component.translatable("es.abp.blueprint.built_in"));
     }

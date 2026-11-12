@@ -23,6 +23,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
@@ -33,9 +35,6 @@ import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>The physics assets' bodies on the bodies in the world, under F3+B</b> (doc 56 §20.13): a pose source's — a ragdoll, a
@@ -65,15 +64,16 @@ public final class PhysicsBodyOutlines {
     public static final int HELD = 0xFFB59CFF;
     /** Out of the simulation (UE's physics disabled) */
     public static final int OFF = 0x60FFFFFF;
+
     private static final int JOINT = 0xFFFFF27A;
 
     private static final BodyLines LINES = new BodyLines();
 
-    private PhysicsBodyOutlines() {
-    }
+    private PhysicsBodyOutlines() {}
 
     /** With the bodies kept on the GPU, the rest — joints, anchors, rigid bodies — written after them, over them */
     private static final FloatArrayList HELD_BACK = new FloatArrayList();
+
     private static final IntArrayList HELD_BACK_COLOURS = new IntArrayList();
 
     /**
@@ -82,8 +82,13 @@ public final class PhysicsBodyOutlines {
      * @param kept where the assets' bodies go, drawn from the GPU after the buffer is — and then the rest is held back for
      *             {@link #drawHeldBack}; null writes everything into the buffer
      */
-    public static void draw(PoseStack poseStack, VertexConsumer buffer, @Nullable ModelPass.Queue kept, Vec3 camera,
-                            Minecraft minecraft, float partialTicks) {
+    public static void draw(
+            PoseStack poseStack,
+            VertexConsumer buffer,
+            @Nullable ModelPass.Queue kept,
+            Vec3 camera,
+            Minecraft minecraft,
+            float partialTicks) {
         HELD_BACK.clear();
         HELD_BACK_COLOURS.clear();
         if (minecraft.level == null) {
@@ -132,15 +137,19 @@ public final class PhysicsBodyOutlines {
         Vector3f a = new Vector3f(), b = new Vector3f();
         for (int i = 0; i < HELD_BACK_COLOURS.size(); i++) {
             int o = i * 6;
-            ColliderOutlines.segment(buffer, pose, a.set(s[o], s[o + 1], s[o + 2]), b.set(s[o + 3], s[o + 4], s[o + 5]),
+            ColliderOutlines.segment(
+                    buffer,
+                    pose,
+                    a.set(s[o], s[o + 1], s[o + 2]),
+                    b.set(s[o + 3], s[o + 4], s[o + 5]),
                     HELD_BACK_COLOURS.getInt(i));
         }
         HELD_BACK.clear();
         HELD_BACK_COLOURS.clear();
     }
 
-    private static void drawPoseSource(PhysicsAssetInstance bodies, boolean held, Vec3 camera, float partialTicks,
-                                       Drawing drawing) {
+    private static void drawPoseSource(
+            PhysicsAssetInstance bodies, boolean held, Vec3 camera, float partialTicks, Drawing drawing) {
         Matrix4f[] frames = new Matrix4f[bodies.bodyCount()];
         Vector3d at = new Vector3d();
         Quaternionf turn = new Quaternionf();
@@ -149,10 +158,14 @@ public final class PhysicsBodyOutlines {
                 continue;
             }
             bodies.readBody(i, partialTicks, at, turn);
-            frames[i] = new Matrix4f().translationRotate((float) (at.x - camera.x), (float) (at.y - camera.y),
-                    (float) (at.z - camera.z), turn);
-            drawing.colour = bodies.isDisabled(i) ? OFF : !bodies.isSimulating(i) ? FOLLOWING : held ? HELD
-                    : bodies.body(i).isAwake() ? SIMULATING : ASLEEP;
+            frames[i] = new Matrix4f()
+                    .translationRotate(
+                            (float) (at.x - camera.x), (float) (at.y - camera.y), (float) (at.z - camera.z), turn);
+            drawing.colour = bodies.isDisabled(i)
+                    ? OFF
+                    : !bodies.isSimulating(i)
+                            ? FOLLOWING
+                            : held ? HELD : bodies.body(i).isAwake() ? SIMULATING : ASLEEP;
             drawing.body(bodies, i, frames[i]);
         }
         drawing.colour = JOINT;
@@ -163,8 +176,8 @@ public final class PhysicsBodyOutlines {
      * ⚠️ Where the pose has them, as the Anim Dynamics chains are drawn: brought into the rig's space by where it was when
      * the node last evaluated, then out by where the rig is this frame — so a body is drawn where the bone it moves is drawn.
      */
-    private static void drawRigidBodyNodes(PrefabInstance tree, AnimationBlueprintComponent graph, Vec3 camera,
-                                           float partialTicks, Drawing drawing) {
+    private static void drawRigidBodyNodes(
+            PrefabInstance tree, AnimationBlueprintComponent graph, Vec3 camera, float partialTicks, Drawing drawing) {
         AnimGraphInstance instance = graph.instance();
         ESObject rig = graph.poseRoot();
         if (instance == null || rig == null) {
@@ -197,7 +210,8 @@ public final class PhysicsBodyOutlines {
                 body.position(at);
                 body.rotation(turn);
                 frames[i] = new Matrix4f(modelToCamera)
-                        .mul(new Matrix4f(worldToModel.mul(place.translation(at).rotate(new Quaterniond(turn)), place)));
+                        .mul(new Matrix4f(
+                                worldToModel.mul(place.translation(at).rotate(new Quaterniond(turn)), place)));
                 // ⚠️ not asked whether it is awake: that is a call into a world only the worker stepping it may hold
                 drawing.colour = bodies.isSimulating(i) ? SIMULATING : FOLLOWING;
                 drawing.body(bodies, i, frames[i]);
@@ -218,10 +232,11 @@ public final class PhysicsBodyOutlines {
         }
         Vector3d at = body.renderPosition(partialTicks, new Vector3d());
         Quaternionf turn = body.renderRotation(partialTicks, new Quaternionf());
-        Matrix4f frame = new Matrix4f().translationRotate((float) (at.x - camera.x), (float) (at.y - camera.y),
-                (float) (at.z - camera.z), turn);
-        boolean simulating = SyncedBodies.isReplica(body) ? SyncedBodies.isDynamicOnServer(body)
-                : body.type() == BodyType.DYNAMIC;
+        Matrix4f frame = new Matrix4f()
+                .translationRotate(
+                        (float) (at.x - camera.x), (float) (at.y - camera.y), (float) (at.z - camera.z), turn);
+        boolean simulating =
+                SyncedBodies.isReplica(body) ? SyncedBodies.isDynamicOnServer(body) : body.type() == BodyType.DYNAMIC;
         drawing.colour = !simulating ? FOLLOWING : SyncedBodies.isReplica(body) || body.isAwake() ? SIMULATING : ASLEEP;
         for (Shape shape : body.shapes()) {
             if (shape.isValid() && !shape.isSensor()) {
@@ -231,8 +246,8 @@ public final class PhysicsBodyOutlines {
     }
 
     /** A constraint's two anchors as crosses, apart when it is pulled open. */
-    private static void drawConstraint(PhysicsConstraintComponent constraint, Vec3 camera, float partialTicks,
-                                       Drawing drawing) {
+    private static void drawConstraint(
+            PhysicsConstraintComponent constraint, Vec3 camera, float partialTicks, Drawing drawing) {
         ConstraintJoint joint = constraint.isActive() ? constraint.joint() : null;
         if (joint == null) {
             return;
@@ -247,7 +262,8 @@ public final class PhysicsBodyOutlines {
             return;
         }
         Vector3d at = body.renderPosition(partialTicks, new Vector3d());
-        Vector3f p = body.renderRotation(partialTicks, new Quaternionf()).transform(new Vector3f(local))
+        Vector3f p = body.renderRotation(partialTicks, new Quaternionf())
+                .transform(new Vector3f(local))
                 .add((float) (at.x - camera.x), (float) (at.y - camera.y), (float) (at.z - camera.z));
         float r = 0.06f;
         drawing.segment(p.x - r, p.y, p.z, p.x + r, p.y, p.z);
@@ -259,7 +275,8 @@ public final class PhysicsBodyOutlines {
     private static void edges(Geometry geometry, Matrix4f frame, Drawing drawing) {
         switch (geometry) {
             case Geometry.Box box -> {
-                Matrix4f m = new Matrix4f(frame).translate(box.cx(), box.cy(), box.cz())
+                Matrix4f m = new Matrix4f(frame)
+                        .translate(box.cx(), box.cy(), box.cz())
                         .rotate(new Quaternionf(box.qx(), box.qy(), box.qz(), box.qw()));
                 float[] s = {-1, 1};
                 Vector3f a = new Vector3f(), b = new Vector3f();
@@ -284,9 +301,10 @@ public final class PhysicsBodyOutlines {
                 Vector3f b = new Vector3f(capsule.bx(), capsule.by(), capsule.bz());
                 Vector3f along = new Vector3f(b).sub(a);
                 Quaternionf turn = along.lengthSquared() > 1e-12f
-                        ? new Quaternionf().rotationTo(0, 1, 0, along.x, along.y, along.z) : new Quaternionf();
+                        ? new Quaternionf().rotationTo(0, 1, 0, along.x, along.y, along.z)
+                        : new Quaternionf();
                 float r = capsule.radius();
-                for (Vector3f end : new Vector3f[]{a, b}) {
+                for (Vector3f end : new Vector3f[] {a, b}) {
                     Matrix4f m = new Matrix4f(frame).translate(end).rotate(turn);
                     ring(m, r, 1, drawing);
                     ring(m, r, 0, drawing);
@@ -320,11 +338,12 @@ public final class PhysicsBodyOutlines {
         for (int i = 0; i <= 16; i++) {
             double t = i * Math.PI / 8;
             float c = (float) Math.cos(t) * radius, s = (float) Math.sin(t) * radius;
-            Vector3f p = switch (axis) {
-                case 0 -> new Vector3f(0, c, s);
-                case 1 -> new Vector3f(c, 0, s);
-                default -> new Vector3f(c, s, 0);
-            };
+            Vector3f p =
+                    switch (axis) {
+                        case 0 -> new Vector3f(0, c, s);
+                        case 1 -> new Vector3f(c, 0, s);
+                        default -> new Vector3f(c, s, 0);
+                    };
             if (last != null) {
                 line(m, last, p, drawing);
             }
@@ -342,8 +361,10 @@ public final class PhysicsBodyOutlines {
     private static final class Drawing implements BodyLines.Sink {
         private final VertexConsumer buffer;
         private final Matrix4f pose;
+
         @Nullable
         private final ModelPass.Queue kept;
+
         private final Vector3f a = new Vector3f();
         private final Vector3f b = new Vector3f();
         private final Matrix4f placed = new Matrix4f();

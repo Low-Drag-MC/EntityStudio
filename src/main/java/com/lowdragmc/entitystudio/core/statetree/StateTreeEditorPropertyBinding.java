@@ -11,10 +11,14 @@ import org.jetbrains.annotations.Nullable;
  * {@code PropertyFunctionNode} ({@code PropertyBindingBinding.h:126-129}): its source path starts at that node's id, and the
  * bindings into the node's inputs are bindings like any other.
  */
-public record StateTreeEditorPropertyBinding(PropertyBindingPath sourcePath, PropertyBindingPath targetPath,
-                                             boolean output, @Nullable StateTreeEditorNode<?> function) {
+public record StateTreeEditorPropertyBinding(
+        PropertyBindingPath sourcePath,
+        PropertyBindingPath targetPath,
+        boolean output,
+        @Nullable StateTreeEditorNode<?> function) {
 
-    public StateTreeEditorPropertyBinding(PropertyBindingPath sourcePath, PropertyBindingPath targetPath, boolean output) {
+    public StateTreeEditorPropertyBinding(
+            PropertyBindingPath sourcePath, PropertyBindingPath targetPath, boolean output) {
         this(sourcePath, targetPath, output, null);
     }
 

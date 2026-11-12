@@ -14,13 +14,12 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
-import net.minecraft.client.resources.language.I18n;
-import net.minecraft.network.chat.Component;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.network.chat.Component;
 
 /**
  * <b>Reading the movement frame</b> — the only way an authored graph can ask about anything.
@@ -46,8 +45,7 @@ import java.util.function.Consumer;
  */
 public final class MoveReadingEditorNodes {
 
-    private MoveReadingEditorNodes() {
-    }
+    private MoveReadingEditorNodes() {}
 
     /** The readings of a given width, sorted, for a selector's list. */
     private static List<String> readingsOfWidth(int width) {
@@ -76,7 +74,8 @@ public final class MoveReadingEditorNodes {
             return I18n.get(key);
         }
         int dot = reading.lastIndexOf('.');
-        return dot < 0 ? humanise(reading)
+        return dot < 0
+                ? humanise(reading)
                 : blockName(reading.substring(0, dot)) + " · " + humanise(reading.substring(dot + 1));
     }
 
@@ -121,21 +120,22 @@ public final class MoveReadingEditorNodes {
         context.addOption("reading", TypeHandles.STRING)
                 .withDisplayName(Component.empty())
                 .withDefaultValue(fallback)
-                .withConfigurable((value, type) -> IConfigurable.create(group ->
-                        group.addConfigurator(picker(value, width, fallback))))
+                .withConfigurable((value, type) ->
+                        IConfigurable.create(group -> group.addConfigurator(picker(value, width, fallback))))
                 .build();
     }
 
-    private static SearchComponentConfigurator<String> picker(IFieldValueConfigurable value,
-                                                              int width, String fallback) {
-        return new SearchComponentConfigurator<>("es.move.reading",
+    private static SearchComponentConfigurator<String> picker(
+            IFieldValueConfigurable value, int width, String fallback) {
+        return new SearchComponentConfigurator<>(
+                "es.move.reading",
                 () -> value.getValue() instanceof String chosen ? chosen : fallback,
                 chosen -> value.setValue(chosen == null ? fallback : chosen),
-                fallback, true,
+                fallback,
+                true,
                 (word, handler) -> matches(word, width, handler),
                 MoveReadingEditorNodes::label,
-                UIElementProvider.text(reading ->
-                        Component.literal(reading == null ? "---" : label(reading))));
+                UIElementProvider.text(reading -> Component.literal(reading == null ? "---" : label(reading))));
     }
 
     /**
@@ -187,7 +187,6 @@ public final class MoveReadingEditorNodes {
                     .withTooltips(Tooltips.of("es.node.move.value.port"))
                     .build();
         }
-
     }
 
     /** A vector off the frame: the velocity, the facing, what was asked for, the floor's normal. */
@@ -216,6 +215,5 @@ public final class MoveReadingEditorNodes {
                     .withTooltips(Tooltips.of("es.node.move.vector.port"))
                     .build();
         }
-
     }
 }

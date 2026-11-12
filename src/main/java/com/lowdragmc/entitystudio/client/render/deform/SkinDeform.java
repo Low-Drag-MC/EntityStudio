@@ -5,14 +5,13 @@ import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
 import com.lowdragmc.lowdraglib2.client.shader.management.ShaderSSBO;
 import com.mojang.blaze3d.systems.RenderSystem;
+import java.util.Arrays;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL43;
-
-import java.util.Arrays;
 
 /**
  * Skinning as a deformation stage: bone matrices in, a geometry stream out.
@@ -39,6 +38,7 @@ public final class SkinDeform implements AutoCloseable {
 
     /** Storage buffer binding points, matching the {@code layout(binding = N)} in es_skin.comp. */
     private static final int BINDING_GEOMETRY_IN = 0;
+
     private static final int BINDING_SKIN_IN = 1;
     private static final int BINDING_PALETTE = 2;
     private static final int BINDING_GEOMETRY_OUT = 3;
@@ -49,10 +49,12 @@ public final class SkinDeform implements AutoCloseable {
 
     @Nullable
     private ComputeProgram program;
+
     private boolean attempted;
 
     @Nullable
     private ShaderSSBO palettes;
+
     private float[] paletteRows = new float[0];
     private int paletteFloats;
     private int paletteCapacity;
@@ -61,6 +63,7 @@ public final class SkinDeform implements AutoCloseable {
     private ShaderSSBO subjects;
     /** Pairs of (outputBase, paletteBase), one per subject, in dispatch-group order. */
     private int[] subjectTable = new int[0];
+
     private int subjectInts;
     private int subjectCapacity;
 
@@ -68,8 +71,8 @@ public final class SkinDeform implements AutoCloseable {
     public boolean isAvailable() {
         if (!attempted) {
             attempted = true;
-            program = ComputeProgram.load(ResourceLocation.fromNamespaceAndPath(
-                    EntityStudio.MODID, "shaders/es_skin.comp"));
+            program = ComputeProgram.load(
+                    ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "shaders/es_skin.comp"));
         }
         return program != null;
     }
@@ -192,8 +195,12 @@ public final class SkinDeform implements AutoCloseable {
      * @return false when this client cannot run it, and the caller must draw them the other way
      */
     public boolean dispatchGroup(MeshRenderData mesh, DeformPool pool, int subjectBase, int count) {
-        if (!isAvailable() || palettes == null || subjects == null || pool.buffer() == null
-                || mesh.skinBuffer() < 0 || count <= 0) {
+        if (!isAvailable()
+                || palettes == null
+                || subjects == null
+                || pool.buffer() == null
+                || mesh.skinBuffer() < 0
+                || count <= 0) {
             return false;
         }
         ComputeProgram compute = program;

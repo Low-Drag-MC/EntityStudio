@@ -39,7 +39,10 @@ import org.joml.Vector3f;
  * watcher below will build a tree and this scenario will go red — deliberately, saying so, with the
  * old number next to the new one.
  */
-@LDLRegister(name = "es_mp_missing_prefab", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_missing_prefab",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpMissingPrefabScenario implements MPScenario {
 
@@ -58,14 +61,15 @@ public class MpMissingPrefabScenario implements MPScenario {
     @Override
     public void define(MPScenarioBuilder s) {
         s.server("author the fixture prefabs on the server", sc -> EsMpFixtures.install());
-        s.allClients("author them on each client too", b -> b
-                .step("write", ctx -> EsMpFixtures.install()));
+        s.allClients("author them on each client too", b -> b.step("write", ctx -> EsMpFixtures.install()));
 
         // ...and then take it away from exactly one of them. Deleting rather than never writing it,
         // because the run directory survives between runs and "never written" would silently become
         // "left over from last time" the first time this scenario is reordered.
-        s.client(EsMpStage.WATCHER, "the watcher loses the prefab from its library", b -> b
-                .step("delete it", ctx -> {
+        s.client(
+                EsMpStage.WATCHER,
+                "the watcher loses the prefab from its library",
+                b -> b.step("delete it", ctx -> {
                     boolean had = EsMpFixtures.uninstall(EsMpFixtures.STRAFE_LOCKED);
                     ctx.check("it was there to delete, so this really is the missing-asset case", had);
                     ctx.check("and now it is not", !EsMpFixtures.has(EsMpFixtures.STRAFE_LOCKED));
@@ -78,19 +82,23 @@ public class MpMissingPrefabScenario implements MPScenario {
             EsMpStage.resetDriver(sc);
             EsMpStage.mount(sc, EsMpFixtures.MOUNT, EsMpFixtures.STRAFE_LOCKED, "control");
         });
-        s.serverWaitUntil("the server, which does have the asset, builds its tree",
-                sc -> EsMpStage.driverMover(sc) != null);
+        s.serverWaitUntil(
+                "the server, which does have the asset, builds its tree", sc -> EsMpStage.driverMover(sc) != null);
 
-        s.client(EsMpStage.DRIVER, "the driver, which also has it, takes the controls", b -> b
-                .timeoutMs(20_000)
-                .waitUntil("the tree builds here",
-                        ctx -> EsMpClient.ownMover(ctx) != null)
+        s.client(EsMpStage.DRIVER, "the driver, which also has it, takes the controls", b -> b.timeoutMs(20_000)
+                .waitUntil("the tree builds here", ctx -> EsMpClient.ownMover(ctx) != null)
                 .settleMs(STRAFE_MS)
                 .step("hold A", EsMpClient::holdLeft));
 
-        s.fetch(SERVER_YAW, "the body angle the server holds", Double.class,
+        s.fetch(
+                SERVER_YAW,
+                "the body angle the server holds",
+                Double.class,
                 sc -> EsMpStage.driverDouble(sc, MovementComponent::yaw));
-        s.fetch(SERVER_TRAVEL_YAW, "which way the server has the driver travelling", Double.class,
+        s.fetch(
+                SERVER_TRAVEL_YAW,
+                "which way the server has the driver travelling",
+                Double.class,
                 MpMissingPrefabScenario::serverTravelYaw);
 
         s.client(EsMpStage.WATCHER, "the watcher, which does not have it, copes", b -> {
@@ -98,16 +106,17 @@ public class MpMissingPrefabScenario implements MPScenario {
             // whether or not this side can resolve it; only the TREE needs the file. If this check
             // ever fails the fault is in replication and has nothing to do with assets, and the two
             // would otherwise present identically as "the watcher sees nothing".
-            b.timeoutMs(20_000).waitUntil("the mount attachment still arrives", ctx ->
-                    EsMpClient.mountCount(ctx, EsMpStage.DRIVER_NAME) > 0);
+            b.timeoutMs(20_000)
+                    .waitUntil(
+                            "the mount attachment still arrives",
+                            ctx -> EsMpClient.mountCount(ctx, EsMpStage.DRIVER_NAME) > 0);
 
             b.check("but no tree is built from it", ctx -> {
                 boolean built = EsMpClient.hasInstance(ctx, EsMpStage.DRIVER_NAME, EsMpFixtures.MOUNT);
                 ctx.log("the watcher's tree for the driver: " + (built ? "built" : "absent"));
                 return !built;
             });
-            b.check("and therefore no mover", ctx ->
-                    EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME) == null);
+            b.check("and therefore no mover", ctx -> EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME) == null);
 
             // The three things that must hold whatever the asset situation is.
             b.check("the driver is still there and still moving on this screen", ctx -> {
@@ -135,14 +144,12 @@ public class MpMissingPrefabScenario implements MPScenario {
             b.settleMs(300).screenshot("30_watcher_without_the_prefab");
         });
 
-        s.client(EsMpStage.DRIVER, "the driver lets go", b -> b
-                .step("release", EsMpClient::release));
+        s.client(EsMpStage.DRIVER, "the driver lets go", b -> b.step("release", EsMpClient::release));
 
         s.server("unmount", sc -> EsMpStage.unmount(sc, EsMpFixtures.MOUNT));
 
         // Put the library back, so this scenario cannot decide what the next one is testing.
-        s.teardownAllClients("restore the library", b -> b
-                .step("rewrite the fixtures", ctx -> EsMpFixtures.install()));
+        s.teardownAllClients("restore the library", b -> b.step("rewrite the fixtures", ctx -> EsMpFixtures.install()));
         s.teardownServer("hand the players back to vanilla", sc -> {
             EsMpStage.unmount(sc, EsMpFixtures.MOUNT);
             EsMpStage.creative(sc);

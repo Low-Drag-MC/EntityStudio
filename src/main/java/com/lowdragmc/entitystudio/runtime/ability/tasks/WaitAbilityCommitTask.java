@@ -34,8 +34,7 @@ public final class WaitAbilityCommitTask implements AbilityTask {
      */
     @ScriptStruct
     @ScriptClass(category = "es_ability_task")
-    public record Committed(@ScriptProperty AbilityActivation activatedAbility) {
-    }
+    public record Committed(@ScriptProperty AbilityActivation activatedAbility) {}
 
     /** An ability committed. */
     @ScriptDelegate
@@ -46,12 +45,18 @@ public final class WaitAbilityCommitTask implements AbilityTask {
     private final GameplayTag withoutTag;
     private final GameplayTagQuery query;
     private final boolean triggerOnce;
+
     @Nullable
     private Runnable listening;
+
     private boolean answered;
 
-    private WaitAbilityCommitTask(AbilityActivation run, @Nullable GameplayTag withTag, @Nullable GameplayTag withoutTag,
-                                  @Nullable GameplayTagQuery query, boolean triggerOnce) {
+    private WaitAbilityCommitTask(
+            AbilityActivation run,
+            @Nullable GameplayTag withTag,
+            @Nullable GameplayTag withoutTag,
+            @Nullable GameplayTagQuery query,
+            boolean triggerOnce) {
         this.run = run;
         this.withTag = withTag == null ? GameplayTag.NONE : withTag;
         this.withoutTag = withoutTag == null ? GameplayTag.NONE : withoutTag;
@@ -69,10 +74,11 @@ public final class WaitAbilityCommitTask implements AbilityTask {
      * @return the task
      */
     @ScriptCallable(displayName = "Wait For New Ability Commit")
-    public static WaitAbilityCommitTask waitForAbilityCommit(@ScriptPin(hidden = true) AbilityActivation owningAbility,
-                                                             @Nullable GameplayTag withTag,
-                                                             @Nullable GameplayTag withoutTag,
-                                                             @ScriptPin(defaultValue = "true") boolean triggerOnce) {
+    public static WaitAbilityCommitTask waitForAbilityCommit(
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            @Nullable GameplayTag withTag,
+            @Nullable GameplayTag withoutTag,
+            @ScriptPin(defaultValue = "true") boolean triggerOnce) {
         return new WaitAbilityCommitTask(owningAbility, withTag, withoutTag, null, triggerOnce);
     }
 
@@ -85,9 +91,10 @@ public final class WaitAbilityCommitTask implements AbilityTask {
      * @return the task
      */
     @ScriptCallable(displayName = "Wait For New Ability Commit Query")
-    public static WaitAbilityCommitTask waitForAbilityCommitQuery(@ScriptPin(hidden = true) AbilityActivation owningAbility,
-                                                                  @Nullable GameplayTagQuery query,
-                                                                  @ScriptPin(defaultValue = "true") boolean triggerOnce) {
+    public static WaitAbilityCommitTask waitForAbilityCommitQuery(
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            @Nullable GameplayTagQuery query,
+            @ScriptPin(defaultValue = "true") boolean triggerOnce) {
         return new WaitAbilityCommitTask(owningAbility, null, null, query, triggerOnce);
     }
 

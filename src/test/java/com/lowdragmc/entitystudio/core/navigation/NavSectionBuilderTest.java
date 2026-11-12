@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
-import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
-import org.junit.jupiter.api.Test;
-
-import java.util.Arrays;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
+import java.util.Arrays;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The section builder's rules</b> (doc 50 §4.14), against blocks written by hand.
@@ -20,7 +19,8 @@ class NavSectionBuilderTest {
 
     // ---- blocks, as the table would describe them ----
 
-    private static final long STONE = NavBlockInfo.of(NavBlockInfo.SOLID, 16, 0) | NavBlockInfo.COLLIDES | NavBlockInfo.FULL;
+    private static final long STONE =
+            NavBlockInfo.of(NavBlockInfo.SOLID, 16, 0) | NavBlockInfo.COLLIDES | NavBlockInfo.FULL;
     private static final long BOTTOM_SLAB = NavBlockInfo.of(NavBlockInfo.SOLID, 8, 0) | NavBlockInfo.COLLIDES;
     private static final long TOP_SLAB = NavBlockInfo.of(NavBlockInfo.SOLID, 16, 8) | NavBlockInfo.COLLIDES;
     private static final long CARPET = NavBlockInfo.of(NavBlockInfo.SOLID, 1, 0) | NavBlockInfo.COLLIDES;
@@ -28,13 +28,16 @@ class NavSectionBuilderTest {
     private static final long LADDER = NavBlockInfo.of(NavBlockInfo.CLIMBABLE, 16, 0) | NavBlockInfo.COLLIDES;
     private static final long CACTUS = NavBlockInfo.withDanger(
             NavBlockInfo.of(NavBlockInfo.DAMAGING, 15, 0) | NavBlockInfo.COLLIDES, NavBlockInfo.DANGER_OTHER);
-    private static final long LAVA = NavBlockInfo.withDanger(NavBlockInfo.withFluid(
-            NavBlockInfo.of(NavBlockInfo.BURNING, 0, 0), NavBlockInfo.FLUID_LAVA, 14), NavBlockInfo.DANGER_FIRE);
-    private static final long WATER = NavBlockInfo.withDanger(NavBlockInfo.withFluid(
-            NavBlockInfo.of(NavBlockInfo.PLANT, 0, 0), NavBlockInfo.FLUID_WATER, 14), NavBlockInfo.DANGER_WATER);
-    private static final long POWDER_SNOW = NavBlockInfo.withSpeed(NavBlockInfo.of(NavBlockInfo.POWDER_SNOW, 0, 0), 0.9f);
-    private static final long SOUL_SAND = NavBlockInfo.withSpeed(
-            NavBlockInfo.of(NavBlockInfo.SOLID, 14, 0) | NavBlockInfo.COLLIDES, 0.4f);
+    private static final long LAVA = NavBlockInfo.withDanger(
+            NavBlockInfo.withFluid(NavBlockInfo.of(NavBlockInfo.BURNING, 0, 0), NavBlockInfo.FLUID_LAVA, 14),
+            NavBlockInfo.DANGER_FIRE);
+    private static final long WATER = NavBlockInfo.withDanger(
+            NavBlockInfo.withFluid(NavBlockInfo.of(NavBlockInfo.PLANT, 0, 0), NavBlockInfo.FLUID_WATER, 14),
+            NavBlockInfo.DANGER_WATER);
+    private static final long POWDER_SNOW =
+            NavBlockInfo.withSpeed(NavBlockInfo.of(NavBlockInfo.POWDER_SNOW, 0, 0), 0.9f);
+    private static final long SOUL_SAND =
+            NavBlockInfo.withSpeed(NavBlockInfo.of(NavBlockInfo.SOLID, 14, 0) | NavBlockInfo.COLLIDES, 0.4f);
     private static final long SHUT_OAK_DOOR = NavBlockInfo.withFacing(
             NavBlockInfo.of(NavBlockInfo.DOOR, 16, 0) | NavBlockInfo.COLLIDES | NavBlockInfo.BY_HAND, 3);
     private static final long OPEN_GATE = NavBlockInfo.withFacing(
@@ -43,14 +46,18 @@ class NavSectionBuilderTest {
             NavBlockInfo.of(NavBlockInfo.GATE, 24, 0) | NavBlockInfo.COLLIDES | NavBlockInfo.BY_HAND, 0);
     /** Mangrove mud: a full block's footprint whose top stops at 14/16, like soul sand without the slowing. */
     private static final long MUD = NavBlockInfo.of(NavBlockInfo.SOLID, 14, 0) | NavBlockInfo.COLLIDES;
+
     private static final long COBWEB = NavBlockInfo.withSpeed(NavBlockInfo.of(NavBlockInfo.COBWEB, 0, 0), 0.25f);
     /** A big dripleaf's leaf: a floor floating in its block, 11/16 to 15/16. */
     private static final long DRIPLEAF = NavBlockInfo.of(NavBlockInfo.SOLID, 15, 11) | NavBlockInfo.COLLIDES;
+
     private static final long MAGMA = NavBlockInfo.withDanger(
-            NavBlockInfo.of(NavBlockInfo.BURNING, 16, 0) | NavBlockInfo.COLLIDES | NavBlockInfo.FULL, NavBlockInfo.DANGER_FIRE);
+            NavBlockInfo.of(NavBlockInfo.BURNING, 16, 0) | NavBlockInfo.COLLIDES | NavBlockInfo.FULL,
+            NavBlockInfo.DANGER_FIRE);
     private static final long RAIL = NavBlockInfo.of(NavBlockInfo.RAIL, 0, 0);
     /** Minecraft's 2D data values: 0 south, 1 west, 2 north, 3 east. */
     private static final int NORTH = 2;
+
     private static final long LADDER_NORTH = NavBlockInfo.withFacing(LADDER | NavBlockInfo.LADDER, NORTH);
     private static final long OPEN_TRAPDOOR_NORTH = NavBlockInfo.withFacing(
             NavBlockInfo.of(NavBlockInfo.TRAPDOOR, 16, 0) | NavBlockInfo.COLLIDES | NavBlockInfo.OPEN, NORTH);
@@ -109,7 +116,9 @@ class NavSectionBuilderTest {
         long cell = cell(section, 5, 1, 5);
         assertEquals(0, NavCell.floor(cell));
         assertEquals(NavAreas.DEFAULT.index(), NavCell.area(cell));
-        assertEquals((1 + NavSectionBuilder.HEADROOM_REACH + 1) * 16 - 16, NavCell.headroom(cell),
+        assertEquals(
+                (1 + NavSectionBuilder.HEADROOM_REACH + 1) * 16 - 16,
+                NavCell.headroom(cell),
                 "nothing within reach: at least what was looked at — the reach, and the rest of the feet block");
         assertEquals(256, section.size(), "one cell per column, nothing else");
         assertEquals(7, section.version());
@@ -146,7 +155,8 @@ class NavSectionBuilderTest {
 
     @Test
     void aCarpetOnAFenceIsStoodOnAtTheFencesHeight() {
-        NavSection section = build(new Blocks().floor(0, STONE).put(3, 1, 3, FENCE).put(3, 2, 3, CARPET));
+        NavSection section =
+                build(new Blocks().floor(0, STONE).put(3, 1, 3, FENCE).put(3, 2, 3, CARPET));
         assertEquals(8, NavCell.floor(cell(section, 3, 2, 3)), "the fence reaches 8/16 into the carpet's block");
     }
 
@@ -167,13 +177,18 @@ class NavSectionBuilderTest {
 
     @Test
     void aThinFloorOverSomethingSlowOrBurningIsSlowOrBurning() {
-        NavSection section = build(new Blocks().floor(0, STONE)
-                .put(2, 1, 2, SOUL_SAND).put(2, 2, 2, CARPET)
-                .put(9, 1, 9, MAGMA).put(9, 2, 9, CARPET));
+        NavSection section = build(new Blocks()
+                .floor(0, STONE)
+                .put(2, 1, 2, SOUL_SAND)
+                .put(2, 2, 2, CARPET)
+                .put(9, 1, 9, MAGMA)
+                .put(9, 2, 9, CARPET));
         assertEquals(38, NavCell.slow(cell(section, 2, 2, 2)), "a carpet does not keep soul sand's pull off");
         assertEquals(NavAreas.DAMAGE_FIRE.index(), NavCell.area(cell(section, 9, 2, 9)), "nor magma's heat");
         NavSection slab = build(new Blocks().floor(0, MAGMA).put(9, 1, 9, BOTTOM_SLAB));
-        assertEquals(NavAreas.DANGER_FIRE.index(), NavCell.area(cell(slab, 9, 1, 9)),
+        assertEquals(
+                NavAreas.DANGER_FIRE.index(),
+                NavCell.area(cell(slab, 9, 1, 9)),
                 "half a slab does: only the magma around it is near");
     }
 
@@ -181,31 +196,39 @@ class NavSectionBuilderTest {
 
     @Test
     void headroomRunsToTheFirstThingAHeadHits() {
-        NavSection section = build(new Blocks().floor(0, STONE).put(1, 3, 1, STONE).put(2, 3, 2, TOP_SLAB));
+        NavSection section =
+                build(new Blocks().floor(0, STONE).put(1, 3, 1, STONE).put(2, 3, 2, TOP_SLAB));
         assertEquals(32, NavCell.headroom(cell(section, 1, 1, 1)), "two blocks of air");
         assertEquals(40, NavCell.headroom(cell(section, 2, 1, 2)), "two and a half, under a top slab");
     }
 
     @Test
     void lessThanHalfABlockOfRoomIsNoPlaceAtAll() {
-        NavSection section = build(new Blocks().floor(0, STONE).put(1, 1, 1, BOTTOM_SLAB).put(1, 2, 1, TOP_SLAB));
+        NavSection section =
+                build(new Blocks().floor(0, STONE).put(1, 1, 1, BOTTOM_SLAB).put(1, 2, 1, TOP_SLAB));
         // the slab's top at 1.5, the top slab's bottom at 2.5: one block of room — kept
         assertEquals(16, NavCell.headroom(cell(section, 1, 1, 1)));
-        NavSection tight = build(new Blocks().floor(0, STONE).put(1, 1, 1, CARPET)
+        NavSection tight = build(new Blocks()
+                .floor(0, STONE)
+                .put(1, 1, 1, CARPET)
                 .put(1, 2, 1, NavBlockInfo.of(NavBlockInfo.SOLID, 16, 4) | NavBlockInfo.COLLIDES));
         // carpet top at 1 + 1/16, ceiling at 2 + 4/16: 19/16 — kept; with the ceiling at 1 + 6/16 it would not be
         assertEquals(19, NavCell.headroom(cell(tight, 1, 1, 1)));
         // soul sand's top at 1 + 14/16 under stone at 2: two sixteenths of room
-        NavSection none = build(new Blocks().floor(0, STONE).put(1, 1, 1, SOUL_SAND).put(1, 2, 1, STONE));
+        NavSection none =
+                build(new Blocks().floor(0, STONE).put(1, 1, 1, SOUL_SAND).put(1, 2, 1, STONE));
         noCell(none, 1, 1, 1);
     }
 
     @Test
     void halfABlockOfRoomIsTheLeastThatIsKept() {
-        NavSection half = build(new Blocks().floor(0, STONE).put(1, 1, 1, BOTTOM_SLAB).put(1, 2, 1, STONE));
+        NavSection half =
+                build(new Blocks().floor(0, STONE).put(1, 1, 1, BOTTOM_SLAB).put(1, 2, 1, STONE));
         assertEquals(NavSectionBuilder.MIN_HEADROOM, NavCell.headroom(cell(half, 1, 1, 1)));
-        NavSection less = build(new Blocks().floor(0, STONE)
-                .put(1, 1, 1, NavBlockInfo.of(NavBlockInfo.SOLID, 9, 0) | NavBlockInfo.COLLIDES).put(1, 2, 1, STONE));
+        NavSection less = build(new Blocks()
+                .floor(0, STONE)
+                .put(1, 1, 1, NavBlockInfo.of(NavBlockInfo.SOLID, 9, 0) | NavBlockInfo.COLLIDES)
+                .put(1, 2, 1, STONE));
         noCell(less, 1, 1, 1);
     }
 
@@ -220,7 +243,8 @@ class NavSectionBuilderTest {
     @Test
     void somethingTheHookSaysToKeepOutOfIsNeitherRoomNorRoof() {
         long avoid = NavBlockInfo.of(NavBlockInfo.AVOID, 0, 0);
-        NavSection section = build(new Blocks().floor(0, STONE).put(4, 1, 4, avoid).put(6, 3, 6, avoid));
+        NavSection section =
+                build(new Blocks().floor(0, STONE).put(4, 1, 4, avoid).put(6, 3, 6, avoid));
         noCell(section, 4, 1, 4);
         noCell(section, 4, 2, 4);
         assertEquals(32, NavCell.headroom(cell(section, 6, 1, 6)), "and nobody puts their head in it either");
@@ -260,10 +284,11 @@ class NavSectionBuilderTest {
 
     @Test
     void theWorstDangerAroundWinsNotTheFirstFound() {
-        NavSection section = build(new Blocks().floor(0, STONE)
-                .put(3, 1, 4, CACTUS)
-                .put(5, 1, 4, LAVA));
-        assertEquals(NavAreas.DANGER_FIRE.index(), NavCell.area(cell(section, 4, 1, 4)),
+        NavSection section =
+                build(new Blocks().floor(0, STONE).put(3, 1, 4, CACTUS).put(5, 1, 4, LAVA));
+        assertEquals(
+                NavAreas.DANGER_FIRE.index(),
+                NavCell.area(cell(section, 4, 1, 4)),
                 "lava on one side beats a cactus on the other, whichever the scan meets first");
         assertEquals(NavAreas.DANGER_OTHER.index(), NavCell.area(cell(section, 2, 1, 4)), "only the cactus near here");
         assertEquals(NavAreas.DEFAULT.index(), NavCell.area(cell(section, 8, 1, 8)), "nothing near here");
@@ -271,11 +296,19 @@ class NavSectionBuilderTest {
 
     @Test
     void theWorstOfWhatIsUnderfootAndWhatIsAroundWins() {
-        NavSection section = build(new Blocks().floor(0, STONE).put(4, 1, 4, RAIL).put(5, 1, 4, CACTUS)
-                .put(9, 1, 9, WATER).put(10, 1, 9, CACTUS));
-        assertEquals(NavAreas.DANGER_OTHER.index(), NavCell.area(cell(section, 4, 1, 4)),
+        NavSection section = build(new Blocks()
+                .floor(0, STONE)
+                .put(4, 1, 4, RAIL)
+                .put(5, 1, 4, CACTUS)
+                .put(9, 1, 9, WATER)
+                .put(10, 1, 9, CACTUS));
+        assertEquals(
+                NavAreas.DANGER_OTHER.index(),
+                NavCell.area(cell(section, 4, 1, 4)),
                 "a rail next to a cactus is the cactus's danger, not just a rail");
-        assertEquals(NavAreas.WATER.index(), NavCell.area(cell(section, 9, 1, 9)),
+        assertEquals(
+                NavAreas.WATER.index(),
+                NavCell.area(cell(section, 9, 1, 9)),
                 "in water next to a cactus is the water, which vanilla's malus ranks worse");
     }
 
@@ -284,17 +317,23 @@ class NavSectionBuilderTest {
         // what a block tag gives a block (doc 50 §5.10), honey's area standing in for an add-on's
         int own = NavAreas.STICKY_HONEY.index();
         long tall = NavBlockInfo.withArea(NavBlockInfo.of(NavBlockInfo.PLANT, 0, 0), own);
-        NavSection section = build(new Blocks().floor(0, STONE)
+        NavSection section = build(new Blocks()
+                .floor(0, STONE)
                 .put(2, 0, 2, NavBlockInfo.withArea(STONE, own))
                 .put(5, 1, 5, tall)
                 .put(8, 2, 8, tall)
                 .put(11, 1, 11, NavBlockInfo.withArea(CARPET, own))
-                .put(13, 0, 13, NavBlockInfo.withArea(STONE, own)).put(13, 1, 13, CARPET));
+                .put(13, 0, 13, NavBlockInfo.withArea(STONE, own))
+                .put(13, 1, 13, CARPET));
         assertEquals(own, NavCell.area(cell(section, 2, 1, 2)), "on it");
-        assertEquals(NavAreas.DEFAULT.index(), NavCell.area(cell(section, 13, 1, 13)),
+        assertEquals(
+                NavAreas.DEFAULT.index(),
+                NavCell.area(cell(section, 13, 1, 13)),
                 "under a carpet it is not what the body stands on: only burning and pricking reach through");
         assertEquals(own, NavCell.area(cell(section, 5, 1, 5)), "in it, at the feet");
-        assertEquals(NavAreas.DEFAULT.index(), NavCell.area(cell(section, 8, 1, 8)),
+        assertEquals(
+                NavAreas.DEFAULT.index(),
+                NavCell.area(cell(section, 8, 1, 8)),
                 "a block over the body's head is not the ground it stands on");
         int over = section.hazard(section.find(8, 1, 8));
         assertEquals(own, NavCell.hazardArea(over), "but it is in the body's way, a block up");
@@ -310,10 +349,13 @@ class NavSectionBuilderTest {
         int swipe = NavAreas.JUMP.index();
         long door = NavBlockInfo.withArea(SHUT_OAK_DOOR, swipe);
         long gate = NavBlockInfo.withArea(SHUT_GATE, swipe);
-        NavSection section = build(new Blocks().floor(0, STONE)
-                .put(5, 1, 5, door).put(5, 2, 5, door | NavBlockInfo.UPPER)
+        NavSection section = build(new Blocks()
+                .floor(0, STONE)
+                .put(5, 1, 5, door)
+                .put(5, 2, 5, door | NavBlockInfo.UPPER)
                 .put(7, 1, 7, gate)
-                .put(9, 1, 9, SHUT_OAK_DOOR).put(9, 2, 9, SHUT_OAK_DOOR | NavBlockInfo.UPPER)
+                .put(9, 1, 9, SHUT_OAK_DOOR)
+                .put(9, 2, 9, SHUT_OAK_DOOR | NavBlockInfo.UPPER)
                 .put(11, 1, 11, NavBlockInfo.withArea(SHUT_OAK_DOOR, NavAreas.STICKY_HONEY.index()))
                 .put(11, 2, 11, SHUT_OAK_DOOR | NavBlockInfo.UPPER));
         int at = section.find(5, 1, 5);
@@ -323,18 +365,25 @@ class NavSectionBuilderTest {
         assertEquals(swipe, section.opening(section.find(7, 1, 7)), "a gate's the same");
         assertEquals(NavAreas.DEFAULT.index(), NavCell.area(section.cell(section.find(7, 1, 7))));
         assertEquals(-1, section.opening(section.find(9, 1, 9)), "a plain door is the built-in one");
-        assertEquals(-1, section.opening(section.find(11, 1, 11)),
+        assertEquals(
+                -1,
+                section.opening(section.find(11, 1, 11)),
                 "ground is not a way of opening anything: the built-in one stands");
         assertEquals(NavAreas.DEFAULT.index(), NavCell.area(section.cell(section.find(11, 1, 11))));
         assertEquals(-1, section.opening(section.find(3, 1, 3)), "and ground is no door");
         // the same doors, plain: nothing kept for them at all
-        NavSection plain = build(new Blocks().floor(0, STONE)
-                .put(5, 1, 5, SHUT_OAK_DOOR).put(5, 2, 5, SHUT_OAK_DOOR | NavBlockInfo.UPPER)
+        NavSection plain = build(new Blocks()
+                .floor(0, STONE)
+                .put(5, 1, 5, SHUT_OAK_DOOR)
+                .put(5, 2, 5, SHUT_OAK_DOOR | NavBlockInfo.UPPER)
                 .put(7, 1, 7, SHUT_GATE)
-                .put(9, 1, 9, SHUT_OAK_DOOR).put(9, 2, 9, SHUT_OAK_DOOR | NavBlockInfo.UPPER)
-                .put(11, 1, 11, SHUT_OAK_DOOR).put(11, 2, 11, SHUT_OAK_DOOR | NavBlockInfo.UPPER));
+                .put(9, 1, 9, SHUT_OAK_DOOR)
+                .put(9, 2, 9, SHUT_OAK_DOOR | NavBlockInfo.UPPER)
+                .put(11, 1, 11, SHUT_OAK_DOOR)
+                .put(11, 2, 11, SHUT_OAK_DOOR | NavBlockInfo.UPPER));
         assertEquals(section.size(), plain.size());
-        assertTrue(section.memoryBytes() - plain.memoryBytes() >= section.size(),
+        assertTrue(
+                section.memoryBytes() - plain.memoryBytes() >= section.size(),
                 "a section of plain doors keeps no opening per cell: " + plain.memoryBytes() + " against "
                         + section.memoryBytes());
     }
@@ -342,7 +391,8 @@ class NavSectionBuilderTest {
     @Test
     void swimmingOrASituationIsNoWayOfOpeningADoor() {
         // what registering an openable refuses (NavAreas.isOpening), refused again here: it is asked per state
-        NavSection section = build(new Blocks().floor(0, STONE)
+        NavSection section = build(new Blocks()
+                .floor(0, STONE)
                 .put(3, 1, 3, NavBlockInfo.withArea(SHUT_OAK_DOOR, NavAreas.SWIM.index()))
                 .put(3, 2, 3, SHUT_OAK_DOOR | NavBlockInfo.UPPER)
                 .put(7, 1, 7, NavBlockInfo.withArea(SHUT_OAK_DOOR, NavAreas.DOORWAY.index()))
@@ -355,20 +405,23 @@ class NavSectionBuilderTest {
 
     @Test
     void aHazardOverTheFloorIsKeptForTheSearchToWeigh() {
-        NavSection section = build(new Blocks().floor(0, STONE).put(3, 2, 3, COBWEB).put(7, 3, 7, COBWEB));
+        NavSection section =
+                build(new Blocks().floor(0, STONE).put(3, 2, 3, COBWEB).put(7, 3, 7, COBWEB));
         int head = section.hazard(section.find(3, 1, 3));
         assertTrue(head != 0, "a cobweb a block up");
         assertEquals(NavAreas.COBWEB.index(), NavCell.hazardArea(head));
         assertEquals(16, NavCell.hazardHeight(head));
         assertEquals(48, NavCell.hazardSlow(head), "(1 - 0.25) * 64");
         assertEquals(32, NavCell.hazardHeight(section.hazard(section.find(7, 1, 7))), "two blocks up");
-        assertEquals(NavAreas.DEFAULT.index(), NavCell.area(cell(section, 3, 1, 3)), "the cell's own ground is untouched");
+        assertEquals(
+                NavAreas.DEFAULT.index(), NavCell.area(cell(section, 3, 1, 3)), "the cell's own ground is untouched");
         assertEquals(0, section.hazard(section.find(10, 1, 10)), "nothing over here");
     }
 
     @Test
     void standingInLavaIsLavaAndOnACactusIsDamage() {
-        NavSection section = build(new Blocks().floor(0, STONE).put(4, 1, 4, LAVA).put(8, 1, 8, CACTUS));
+        NavSection section =
+                build(new Blocks().floor(0, STONE).put(4, 1, 4, LAVA).put(8, 1, 8, CACTUS));
         assertEquals(NavAreas.LAVA.index(), NavCell.area(cell(section, 4, 1, 4)));
         assertEquals(NavAreas.DAMAGE_OTHER.index(), NavCell.area(cell(section, 8, 1, 8)), "the cactus top, 15/16 up");
         assertEquals(15, NavCell.floor(cell(section, 8, 1, 8)));
@@ -376,7 +429,8 @@ class NavSectionBuilderTest {
 
     @Test
     void powderSnowIsSunkIntoNotStoodOn() {
-        NavSection section = build(new Blocks().floor(0, STONE).put(4, 1, 4, POWDER_SNOW).put(4, 2, 4, POWDER_SNOW));
+        NavSection section =
+                build(new Blocks().floor(0, STONE).put(4, 1, 4, POWDER_SNOW).put(4, 2, 4, POWDER_SNOW));
         long bottom = cell(section, 4, 1, 4);
         assertEquals(NavAreas.POWDER_SNOW.index(), NavCell.area(bottom), "at the bottom, in it");
         assertEquals(6, NavCell.slow(bottom), "(1 - 0.9) * 64");
@@ -388,7 +442,8 @@ class NavSectionBuilderTest {
 
     @Test
     void shallowWaterIsWalkedInAndTheSurfaceOfDeepWaterIsSwum() {
-        NavSection section = build(new Blocks().floor(0, STONE).put(7, 1, 7, WATER).put(7, 2, 7, WATER));
+        NavSection section =
+                build(new Blocks().floor(0, STONE).put(7, 1, 7, WATER).put(7, 2, 7, WATER));
         long bottom = cell(section, 7, 1, 7);
         assertEquals(NavAreas.WATER.index(), NavCell.area(bottom));
         assertEquals((2 * 16 + 14 - 16 + 1) / 2, NavCell.water(bottom), "from the floor to the surface, in eighths");
@@ -398,14 +453,18 @@ class NavSectionBuilderTest {
 
     @Test
     void theFluidOverAFloorInsideItsBlockIsWhatTheBodyStandsIn() {
-        NavSection section = build(new Blocks().floor(0, STONE)
-                .put(3, 1, 3, MUD).put(3, 2, 3, WATER)
-                .put(8, 1, 8, SOUL_SAND).put(8, 2, 8, LAVA));
+        NavSection section = build(new Blocks()
+                .floor(0, STONE)
+                .put(3, 1, 3, MUD)
+                .put(3, 2, 3, WATER)
+                .put(8, 1, 8, SOUL_SAND)
+                .put(8, 2, 8, LAVA));
         long mud = cell(section, 3, 1, 3);
         assertEquals(NavAreas.WATER.index(), NavCell.area(mud), "the water over a mangrove's mud");
         assertEquals((2 * 16 + 14 - (16 + 14) + 1) / 2, NavCell.water(mud), "from the mud's top to the surface");
         assertTrue(NavCell.has(mud, NavCell.SWIM), "a block of water over it is deep enough to swim");
-        assertEquals(NavAreas.LAVA.index(), NavCell.area(cell(section, 8, 1, 8)), "the lava over the nether's soul sand");
+        assertEquals(
+                NavAreas.LAVA.index(), NavCell.area(cell(section, 8, 1, 8)), "the lava over the nether's soul sand");
     }
 
     // ---- what a body holds on to ----
@@ -424,7 +483,7 @@ class NavSectionBuilderTest {
             long rung = cell(section, 6, y, 6);
             assertTrue(NavCell.has(rung, NavCell.CLIMB) && NavCell.has(rung, NavCell.NO_FLOOR), "rung " + y);
         }
-        noCell(section, 6, 5, 6);  // above the top rung there is nothing to hold or stand on: a body steps off sideways
+        noCell(section, 6, 5, 6); // above the top rung there is nothing to hold or stand on: a body steps off sideways
     }
 
     @Test
@@ -438,29 +497,36 @@ class NavSectionBuilderTest {
                 .put(12, 1, 12, OPEN_TRAPDOOR_NORTH);
         NavSection section = build(blocks);
         long hatch = cell(section, 6, 4, 6);
-        assertTrue(NavCell.has(hatch, NavCell.CLIMB) && NavCell.has(hatch, NavCell.NO_FLOOR),
+        assertTrue(
+                NavCell.has(hatch, NavCell.CLIMB) && NavCell.has(hatch, NavCell.NO_FLOOR),
                 "climbed through, as NeoForge's makesOpenTrapdoorAboveClimbable says");
-        noCell(section, 9, 4, 9);   // facing the other way: no ladder under it as far as the game is concerned
+        noCell(section, 9, 4, 9); // facing the other way: no ladder under it as far as the game is concerned
         noCell(section, 12, 1, 12); // standing open on the ground: a panel nobody walks into
         noCell(section, 12, 2, 12); // or stands on
     }
 
     @Test
     void aDoorCellKnowsItsDoorAndWhichWayItIsPassed() {
-        Blocks blocks = new Blocks().floor(0, STONE).put(4, 1, 4, SHUT_OAK_DOOR)
-                .put(4, 2, 4, SHUT_OAK_DOOR | NavBlockInfo.UPPER).put(9, 1, 9, OPEN_GATE);
+        Blocks blocks = new Blocks()
+                .floor(0, STONE)
+                .put(4, 1, 4, SHUT_OAK_DOOR)
+                .put(4, 2, 4, SHUT_OAK_DOOR | NavBlockInfo.UPPER)
+                .put(9, 1, 9, OPEN_GATE);
         NavSection section = build(blocks);
         long door = cell(section, 4, 1, 4);
         assertTrue(NavCell.has(door, NavCell.DOOR) && NavCell.has(door, NavCell.BY_HAND));
         assertFalse(NavCell.has(door, NavCell.OPEN));
         assertTrue(NavCell.has(door, NavCell.AXIS_X), "facing east: walked through along x");
-        assertEquals((1 + NavSectionBuilder.HEADROOM_REACH + 1) * 16 - 16, NavCell.headroom(door),
+        assertEquals(
+                (1 + NavSectionBuilder.HEADROOM_REACH + 1) * 16 - 16,
+                NavCell.headroom(door),
                 "the door's own halves are no ceiling");
         noCell(section, 4, 2, 4);
         long gate = cell(section, 9, 1, 9);
         assertTrue(NavCell.has(gate, NavCell.GATE) && NavCell.has(gate, NavCell.OPEN));
         assertFalse(NavCell.has(gate, NavCell.AXIS_X), "facing south: along z");
-        NavSection north = build(new Blocks().floor(0, STONE).put(4, 1, 4, NavBlockInfo.withFacing(SHUT_OAK_DOOR, NORTH)));
+        NavSection north =
+                build(new Blocks().floor(0, STONE).put(4, 1, 4, NavBlockInfo.withFacing(SHUT_OAK_DOOR, NORTH)));
         assertFalse(NavCell.has(cell(north, 4, 1, 4), NavCell.AXIS_X), "facing north: along z");
         NavSection west = build(new Blocks().floor(0, STONE).put(4, 1, 4, NavBlockInfo.withFacing(SHUT_OAK_DOOR, 1)));
         assertTrue(NavCell.has(cell(west, 4, 1, 4), NavCell.AXIS_X), "facing west: along x");
@@ -473,7 +539,8 @@ class NavSectionBuilderTest {
         NavSection section = build(blocks);
         assertTrue(NavCell.has(cell(section, 0, 1, 5), NavCell.EDGE_UNKNOWN));
         assertFalse(NavCell.has(cell(section, 1, 1, 5), NavCell.EDGE_UNKNOWN));
-        assertTrue(NavCell.has(cell(section, 0, 1, 9), NavCell.EDGE_UNKNOWN),
+        assertTrue(
+                NavCell.has(cell(section, 0, 1, 9), NavCell.EDGE_UNKNOWN),
                 "standing in water does not stop it looking around");
     }
 
@@ -481,7 +548,8 @@ class NavSectionBuilderTest {
     void nothingToStandOnIsAnEmptySection() {
         NavSection section = build(new Blocks());
         assertTrue(section.isEmpty());
-        NavSection solid = new NavSectionBuilder().build(0, 0, 0, 0, 0, NavEntryProfiles.flatOnly(), (x, y, z) -> STONE);
+        NavSection solid =
+                new NavSectionBuilder().build(0, 0, 0, 0, 0, NavEntryProfiles.flatOnly(), (x, y, z) -> STONE);
         assertTrue(solid.isEmpty(), "inside stone there is nowhere to be either");
     }
 
@@ -507,7 +575,8 @@ class NavSectionBuilderTest {
         assertEquals(8, profiles.maxInnerRise(id, NavEntryProfiles.SOUTH), "then half a block more");
         assertEquals(0, profiles.entryLow(id, NavEntryProfiles.NORTH), "from the back: the whole height at once");
         assertEquals(0, profiles.maxInnerRise(id, NavEntryProfiles.NORTH));
-        assertEquals(0, profiles.entryLow(id, NavEntryProfiles.EAST), "from a side the edge already holds the high half");
+        assertEquals(
+                0, profiles.entryLow(id, NavEntryProfiles.EAST), "from a side the edge already holds the high half");
     }
 
     @Test

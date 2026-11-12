@@ -36,6 +36,7 @@ public final class StateTreeCompactState {
 
     /** Unreal's {@code EventDataIndex.IsValid()}: the state needs an event to be entered. */
     boolean hasRequiredEventToEnter;
+
     StateTreeEventDesc requiredEventToEnter = StateTreeEventDesc.NONE;
     boolean consumeEventOnSelect = true;
     boolean checkPrerequisitesWhenActivatingChildDirectly;
@@ -60,6 +61,7 @@ public final class StateTreeCompactState {
     /** The state's parameters as compiled, or null. */
     @Nullable
     StateTreePropertyBag parameters;
+
     int parameterBindingsBatch = -1;
     boolean copyParameterBindingsOnTick;
 
@@ -141,13 +143,15 @@ public final class StateTreeCompactState {
 
     /** {@code StateTreeTypes.h:803-806}. */
     boolean shouldTickTransitions(boolean hasEvents, boolean hasDelegates) {
-        return hasTickTriggerTransitions || (hasEvents && hasEventTriggerTransitions)
+        return hasTickTriggerTransitions
+                || (hasEvents && hasEventTriggerTransitions)
                 || (hasDelegates && hasDelegateTriggerTransitions);
     }
 
     /** {@code StateTreeTypes.h:815-820}. */
     boolean shouldTickCompletionTransitions(boolean succeeded, boolean failed) {
-        return hasCompletedTriggerTransitions || (hasSucceededTriggerTransitions && succeeded)
+        return hasCompletedTriggerTransitions
+                || (hasSucceededTriggerTransitions && succeeded)
                 || (hasFailedTriggerTransitions && failed);
     }
 

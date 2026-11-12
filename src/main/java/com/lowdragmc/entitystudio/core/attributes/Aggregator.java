@@ -38,8 +38,7 @@ public final class Aggregator {
      * @param magnitude ⚠️ the multiplier for the multiply ops ({@code 1.5}, not {@code 0.5}) — see
      *                  {@link ModOp#bias()}
      */
-    public record Mod(int source, ModOp op, float magnitude) {
-    }
+    public record Mod(int source, ModOp op, float magnitude) {}
 
     private final List<Mod> mods = new ArrayList<>(0);
 
@@ -98,7 +97,8 @@ public final class Aggregator {
             }
         }
         if (Math.abs(division) < NEARLY_ZERO) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("attribute-divide-by-zero",
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "attribute-divide-by-zero",
                     "[es] the Divide (Additive) modifiers on an attribute summed to 0; using 1 instead");
             division = 1f;
         }

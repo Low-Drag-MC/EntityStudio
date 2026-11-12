@@ -7,10 +7,9 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
-import net.minecraft.network.chat.Component;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
 
 /**
  * <b>Leg IK</b> — Unreal's node of the same name: its Settings, and a <b>list of legs</b>, each a
@@ -26,7 +25,8 @@ public class LegIKEditorNode extends SkeletalControlEditorNode {
     private static final LegIKSettings DEFAULTS = new LegIKSettings();
     public static final String SETTINGS_CATEGORY = "es.leg_ik.category.settings";
     public static final String LEGS_CATEGORY = "es.leg_ik.category.legs";
-    static final List<String> SETTINGS_FIELDS = List.of("reachPrecision", "maxIterations", "softPercentLength", "softAlpha");
+    static final List<String> SETTINGS_FIELDS =
+            List.of("reachPrecision", "maxIterations", "softPercentLength", "softAlpha");
     private final SettingsRows rows = new SettingsRows(this, DEFAULTS);
     private final RowListOption<LegIKDefinition> legRows =
             new RowListOption<>(this, "legs", LegIKDefinition::parse, LegIKDefinition::write);
@@ -44,16 +44,32 @@ public class LegIKEditorNode extends SkeletalControlEditorNode {
         context.addOption("legs", TypeHandles.STRING)
                 .withDisplayName(Component.translatable("es.node.option.legs"))
                 .withDefaultValue("")
-                .showInInspectorOnly().withoutConfigurator().build();
+                .showInInspectorOnly()
+                .withoutConfigurator()
+                .build();
     }
 
     @Override
     protected void defineOwnCategories(IOptionDefinitionContext context) {
-        rows.category(context, "settingsCategory", SETTINGS_CATEGORY,
+        rows.category(
+                context,
+                "settingsCategory",
+                SETTINGS_CATEGORY,
                 () -> rows.group(SETTINGS_CATEGORY, false, SETTINGS_FIELDS));
-        rows.category(context, "legsCategory", LEGS_CATEGORY, () -> new RowListConfigurator<>(
-                LEGS_CATEGORY, this::legs, this::setLegs, LegIKDefinition::new, LegIKDefinition.class,
-                "es.leg_ik.leg", leg -> leg.fkFootBone.name(), this::previewSkeleton, "es_leg_ik_leg"));
+        rows.category(
+                context,
+                "legsCategory",
+                LEGS_CATEGORY,
+                () -> new RowListConfigurator<>(
+                        LEGS_CATEGORY,
+                        this::legs,
+                        this::setLegs,
+                        LegIKDefinition::new,
+                        LegIKDefinition.class,
+                        "es.leg_ik.leg",
+                        leg -> leg.fkFootBone.name(),
+                        this::previewSkeleton,
+                        "es_leg_ik_leg"));
     }
 
     @Override

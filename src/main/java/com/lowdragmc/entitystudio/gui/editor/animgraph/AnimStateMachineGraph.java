@@ -13,11 +13,9 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.GraphElementModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector2f;
-
-import java.util.List;
 
 /**
  * A state machine graph (STATE_MACHINE, design doc 06 §6): the fixed Entry node plus State
@@ -28,7 +26,8 @@ import java.util.List;
 public class AnimStateMachineGraph extends Graph {
 
     public static final GraphNodeRegistry NODE_REGISTRY = GraphNodeRegistry.create(
-            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "anim_state_machine"), AnimStateMachineGraph.class);
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "anim_state_machine"),
+            AnimStateMachineGraph.class);
 
     public AnimStateMachineGraph() {
         this(true);
@@ -91,8 +90,8 @@ public class AnimStateMachineGraph extends Graph {
 
     private void ensureFixedEntry() {
         boolean present = graphModel.getNodeModels().stream()
-                .anyMatch(model -> model instanceof ICustomNodeModel custom
-                        && custom.getNode() instanceof EntryEditorNode);
+                .anyMatch(model ->
+                        model instanceof ICustomNodeModel custom && custom.getNode() instanceof EntryEditorNode);
         if (!present) {
             var data = new GraphNodeCreationData(graphModel, new Vector2f(-260, 0), SpawnFlags.DEFAULT, null);
             CustomGraphModelImpl.createNodeFromData(data, EntryEditorNode.class);

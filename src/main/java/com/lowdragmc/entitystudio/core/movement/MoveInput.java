@@ -86,6 +86,7 @@ public final class MoveInput {
      * pointing at — see {@link #hasLook()}.
      */
     public float controlYaw;
+
     public float controlPitch;
 
     /**

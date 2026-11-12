@@ -16,10 +16,9 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * <b>The ability cheats reach the clients</b> — doc 33 §37.13 (37c1): the GAS example's arcane bolt (J) on the driver,
@@ -38,12 +37,16 @@ import java.util.concurrent.atomic.AtomicInteger;
  * them off again, telling every client, so no scenario after this one starts with them on. Seeded: the example is
  * written by {@code es_gas}.
  */
-@LDLRegister(name = "es_mp_ability_cheats", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_ability_cheats",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpAbilityCheatsScenario implements MPScenario {
 
     /** What {@code es_gas} writes. */
     private static final ResourceLocation PREFAB = PrefabLoader.defaultId(PrefabLoader.nameFrom("GasDemo"));
+
     private static final String MOUNT = "body";
     private static final float START = GasExample.MAX_MANA;
     private static final float TWICE = GasExample.MAX_MANA - 2 * GasExample.MANA_PER_CAST;
@@ -74,18 +77,22 @@ public class MpAbilityCheatsScenario implements MPScenario {
         });
         s.serverWaitUntil("the server's copy has the bolt and the mana", sc -> {
             AbilitySystemComponent system = serverSystem(sc);
-            return system != null && arcane(system) != null && system.attributes().has(GasExample.MANA);
+            return system != null
+                    && arcane(system) != null
+                    && system.attributes().has(GasExample.MANA);
         });
         s.server("the cheats are off; note how many activations have been asked for", sc -> {
-            sc.check("the server's cheats are off", !AbilitySystemCheats.ignoreCooldowns
-                    && !AbilitySystemCheats.ignoreCosts && AbilitySystemCheats.globalAbilityScale == 1f);
+            sc.check(
+                    "the server's cheats are off",
+                    !AbilitySystemCheats.ignoreCooldowns
+                            && !AbilitySystemCheats.ignoreCosts
+                            && AbilitySystemCheats.globalAbilityScale == 1f);
             AbilitySystemComponent system = serverSystem(sc);
             sc.check("the mana is full", system.attributes().base(GasExample.MANA) == START);
             requestsBefore = system.serverActivationRequests();
         });
 
-        s.client(EsMpStage.DRIVER, "the driver casts, and is refused while it cools down", b -> b
-                .timeoutMs(25_000)
+        s.client(EsMpStage.DRIVER, "the driver casts, and is refused while it cools down", b -> b.timeoutMs(25_000)
                 .waitUntil("its own copy has the bolt, and full mana", ctx -> {
                     AbilitySystemComponent own = own(ctx);
                     return own != null && arcane(own) != null && own.attribute(GasExample.MANA) == START;
@@ -110,7 +117,8 @@ public class MpAbilityCheatsScenario implements MPScenario {
                 .timeoutMs(10_000)
                 .waitUntil("the bolt committed", ctx -> COMMITS.get() == 1)
                 .timeoutMs(10_000)
-                .waitUntil("the bolt has finished, still cooling down", ctx -> !arcane(own(ctx)).isActive())
+                .waitUntil("the bolt has finished, still cooling down", ctx -> !arcane(own(ctx))
+                        .isActive())
                 .check("cooling down, it is refused right here", ctx -> {
                     AbilitySystemComponent own = own(ctx);
                     String why = own.whyNotActivate(arcane(own).handle());
@@ -119,15 +127,14 @@ public class MpAbilityCheatsScenario implements MPScenario {
                 }));
 
         s.server("switch cooldowns off, for everyone", sc -> EsMpStage.command(sc, "es ability ignorecooldowns true"));
-        s.server("the server's own switch is on", sc ->
-                sc.check("ignoring cooldowns", AbilitySystemCheats.ignoreCooldowns));
+        s.server(
+                "the server's own switch is on",
+                sc -> sc.check("ignoring cooldowns", AbilitySystemCheats.ignoreCooldowns));
 
-        s.client(EsMpStage.WATCHER, "the watcher is told", b -> b
-                .timeoutMs(10_000)
+        s.client(EsMpStage.WATCHER, "the watcher is told", b -> b.timeoutMs(10_000)
                 .waitUntil("⭐ ignoring cooldowns, as the server said", ctx -> AbilitySystemCheats.ignoreCooldowns));
 
-        s.client(EsMpStage.DRIVER, "the driver casts again, still cooling down", b -> b
-                .timeoutMs(10_000)
+        s.client(EsMpStage.DRIVER, "the driver casts again, still cooling down", b -> b.timeoutMs(10_000)
                 .waitUntil("⭐ told: ignoring cooldowns", ctx -> AbilitySystemCheats.ignoreCooldowns)
                 .check("⭐ still cooling down, and nothing here refuses it", ctx -> {
                     AbilitySystemComponent own = own(ctx);
@@ -151,7 +158,8 @@ public class MpAbilityCheatsScenario implements MPScenario {
                     AbilitySystemComponent own = own(ctx);
                     ctx.log("mana " + own.attribute(GasExample.MANA) + " (base "
                             + own.attributes().base(GasExample.MANA) + ")");
-                    return own.attribute(GasExample.MANA) == TWICE && own.attributes().base(GasExample.MANA) == TWICE;
+                    return own.attribute(GasExample.MANA) == TWICE
+                            && own.attributes().base(GasExample.MANA) == TWICE;
                 }));
 
         s.serverSettle(20);

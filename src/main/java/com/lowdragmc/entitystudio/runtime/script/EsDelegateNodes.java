@@ -21,13 +21,12 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Events a script hears</b> — one node for every event any class declares ({@link ESEvent}), and the
@@ -84,12 +83,10 @@ public final class EsDelegateNodes {
         }
     }
 
-    private EsDelegateNodes() {
-    }
+    private EsDelegateNodes() {}
 
     /** Class-load trigger — {@code EsScriptGraph} calls it so the registry has seen these nodes. */
-    public static void init() {
-    }
+    public static void init() {}
 
     // ---- what the nodes share ----
 
@@ -239,7 +236,8 @@ public final class EsDelegateNodes {
                 return super.getDisplayName();
             }
             String object = objectName();
-            return object.isEmpty() ? Component.translatable(event.label())
+            return object.isEmpty()
+                    ? Component.translatable(event.label())
                     : Component.translatable(event.label()).append(" (" + object + ")");
         }
 
@@ -271,7 +269,9 @@ public final class EsDelegateNodes {
      * same answer an entry on that object would get.
      */
     private static List<Object> sourcesOf(ExecContext ctx, ESEvent<?, ?> event, String node) {
-        return BoundEvents.sourcesOf(event, ScriptTargets.aimedAt(ctx, EsScriptEnv.contextOf(ctx), node),
+        return BoundEvents.sourcesOf(
+                event,
+                ScriptTargets.aimedAt(ctx, EsScriptEnv.contextOf(ctx), node),
                 ctx.getInput("entity", Entity.class, null));
     }
 
@@ -304,8 +304,10 @@ public final class EsDelegateNodes {
     private static LatentHost openHostOf(ExecContext ctx, String node) {
         LatentHost host = hostOf(ctx, node);
         if (host != null && !host.boundEvents().isOpen()) {
-            WarnOnce.warn("event-node-closed:" + node, "{} ran after its graph let go of what it binds (End Play, "
-                    + "On End Ability) and bound nothing", node);
+            WarnOnce.warn(
+                    "event-node-closed:" + node,
+                    "{} ran after its graph let go of what it binds (End Play, " + "On End Ability) and bound nothing",
+                    node);
             return null;
         }
         return host;
@@ -320,7 +322,10 @@ public final class EsDelegateNodes {
      *
      * <p>The filter pins are read on every firing, as an {@code Event} entry reads its own.
      */
-    @NodeAttribute(name = "es_bind_event", group = GROUP, graphTypes = {EsScriptGraph.class, EsAbilityGraph.class})
+    @NodeAttribute(
+            name = "es_bind_event",
+            group = GROUP,
+            graphTypes = {EsScriptGraph.class, EsAbilityGraph.class})
     public static class BindEvent extends AnnotatedNode {
         @ExecInputPort
         public ExecutionFlow trigger;
@@ -365,7 +370,8 @@ public final class EsDelegateNodes {
         @Override
         public Component getDisplayName() {
             ESEvent<?, ?> event = event();
-            return event == null ? super.getDisplayName()
+            return event == null
+                    ? super.getDisplayName()
                     : Component.translatable("es.node.bind_event.title", Component.translatable(event.label()));
         }
 
@@ -405,18 +411,29 @@ public final class EsDelegateNodes {
             LatentHost host = openHostOf(ctx, "Bind Event");
             List<Object> sources = event == null || host == null ? List.of() : sourcesOf(ctx, event, "Bind Event");
             for (Object source : sources) {
-                host.boundEvents().bind(event, source, node, held -> event.listenUnchecked(source, Map.of(), payload -> {
-                    // nothing a graph that went ever bound runs, nor a binding whose unsubscribe or subscribe threw, even
-                    // if it is still on the source; one Unbind Event took off cleanly, in a graph still running, is told a
-                    // broadcast already under way (BoundEvents). Run inside the broadcast, as Unreal's delegate runs its
-                    // bound event — fired from inside the graph's own flow, before that flow goes on
-                    if (held.getAsBoolean()) {
-                        host.resumeNow(node, new BoundEventFired(node, new ESEventCall(event, source, payload)));
-                    }
-                }));
+                host.boundEvents()
+                        .bind(
+                                event,
+                                source,
+                                node,
+                                held -> event.listenUnchecked(source, Map.of(), payload -> {
+                                    // nothing a graph that went ever bound runs, nor a binding whose unsubscribe or
+                                    // subscribe threw, even
+                                    // if it is still on the source; one Unbind Event took off cleanly, in a graph still
+                                    // running, is told a
+                                    // broadcast already under way (BoundEvents). Run inside the broadcast, as Unreal's
+                                    // delegate runs its
+                                    // bound event — fired from inside the graph's own flow, before that flow goes on
+                                    if (held.getAsBoolean()) {
+                                        host.resumeNow(
+                                                node,
+                                                new BoundEventFired(node, new ESEventCall(event, source, payload)));
+                                    }
+                                }));
             }
-            ctx.setOutput(BINDING_PIN, sources.isEmpty() ? BoundEvents.Handle.NONE
-                    : new BoundEvents.Handle(event, sources, node));
+            ctx.setOutput(
+                    BINDING_PIN,
+                    sources.isEmpty() ? BoundEvents.Handle.NONE : new BoundEvents.Handle(event, sources, node));
             ctx.setOutput("bound", !sources.isEmpty());
             ctx.flow("next");
         }

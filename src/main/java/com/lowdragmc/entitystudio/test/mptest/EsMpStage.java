@@ -1,16 +1,15 @@
 package com.lowdragmc.entitystudio.test.mptest;
 
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPRoles;
+import java.util.function.ToDoubleFunction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.function.ToDoubleFunction;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 
 /**
  * The bit of world every multi-process scenario sets up, and the two roles they all cast.
@@ -41,10 +40,10 @@ public final class EsMpStage {
     public static final double X = 8.5;
     /** Standing height on the default superflat: grass tops out at y = -61. */
     public static final double Y = -60.0;
+
     public static final double Z = 8.5;
 
-    private EsMpStage() {
-    }
+    private EsMpStage() {}
 
     /**
      * Puts a player on the ground at {@code (x, Y, z)}, facing {@code yaw}, at a dead stop.
@@ -120,9 +119,10 @@ public final class EsMpStage {
      * reads as the command being broken.
      */
     public static void command(ServerContext sc, String command) {
-        sc.server().getCommands().performPrefixedCommand(
-                sc.server().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                command);
+        sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.server().createCommandSourceStack().withPermission(4).withSuppressedOutput(), command);
     }
 
     /** The mover the dedicated server holds for the driver, or null when it has none. */
@@ -164,9 +164,10 @@ public final class EsMpStage {
         int confirmed = mover == null ? -1 : mover.montageClaimsConfirmed();
         int rejected = mover == null ? -1 : mover.montageClaimsRejected();
         int cancelled = mover == null ? -1 : mover.montageClaimsCancelled();
-        sc.log("the server's check on the driver's montage travel: " + confirmed + " borne out, "
-                + rejected + " refused, " + cancelled + " taken back");
-        sc.check("the server bore out the driver's montage travel (" + confirmed + " of at least " + atLeast
+        sc.log("the server's check on the driver's montage travel: " + confirmed + " borne out, " + rejected
+                + " refused, " + cancelled + " taken back");
+        sc.check(
+                "the server bore out the driver's montage travel (" + confirmed + " of at least " + atLeast
                         + ") and refused (" + rejected + ") and took back (" + cancelled + ") none of it",
                 confirmed >= atLeast && rejected == 0 && cancelled == 0);
     }

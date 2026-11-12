@@ -17,11 +17,10 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
-import net.minecraft.network.chat.Component;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import net.minecraft.network.chat.Component;
 
 /**
  * <b>Anim Dynamics</b> — Unreal's node of the same name: a run of bones that swings behind the pose
@@ -85,38 +84,62 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
      * @param fields   the {@link AnimDynamicsSettings} fields under it, in Unreal's order, or empty
      *                 for a category that is a list
      */
-    private record Category(String optionId, String label, boolean collapsed, List<String> fields) {
-    }
+    private record Category(String optionId, String label, boolean collapsed, List<String> fields) {}
 
     /** Unreal's {@code Setup}: which bones, in which space. */
-    private static final Category SETUP = new Category("setupCategory", "es.anim_dynamics.category.setup",
-            false, List.of("chain", "simulationSpace", "relativeSpaceBone"));
+    private static final Category SETUP = new Category(
+            "setupCategory",
+            "es.anim_dynamics.category.setup",
+            false,
+            List.of("chain", "simulationSpace", "relativeSpaceBone"));
     /** Unreal's {@code PhysicsParameters} → {@code Body Definitions}: one row per bone of the chain. */
-    private static final Category BODIES = new Category("bodiesCategory", "es.anim_dynamics.category.bodies",
-            false, List.of());
+    private static final Category BODIES =
+            new Category("bodiesCategory", "es.anim_dynamics.category.bodies", false, List.of());
     /** Unreal's {@code PhysicsParameters}, minus what it marks {@code AdvancedDisplay}. */
-    private static final Category PHYSICS = new Category("physicsCategory", "es.anim_dynamics.category.physics",
-            false, List.of("gravityScale", "useGravityOverride", "gravityOverride", "gravityOverrideInSimSpace",
-            "angularSpringConstant", "linearSpringConstant",
-            "componentLinearAccScale", "componentLinearVelScale", "componentAppliedLinearAccClamp"));
+    private static final Category PHYSICS = new Category(
+            "physicsCategory",
+            "es.anim_dynamics.category.physics",
+            false,
+            List.of(
+                    "gravityScale",
+                    "useGravityOverride",
+                    "gravityOverride",
+                    "gravityOverrideInSimSpace",
+                    "angularSpringConstant",
+                    "linearSpringConstant",
+                    "componentLinearAccScale",
+                    "componentLinearVelScale",
+                    "componentAppliedLinearAccClamp"));
     /** Unreal's {@code Forces}. */
-    private static final Category FORCES = new Category("forcesCategory", "es.anim_dynamics.category.forces",
-            false, List.of("externalForce"));
+    private static final Category FORCES =
+            new Category("forcesCategory", "es.anim_dynamics.category.forces", false, List.of("externalForce"));
     /** Unreal's {@code SimSpaceSettings} struct — how much of the body's own turning reaches the chain. */
-    private static final Category SIM_SPACE = new Category("simSpaceCategory", "es.anim_dynamics.category.sim_space",
-            true, List.of("simSpaceAngularAlpha", "externalAngularVelocity",
-            "maxAngularVelocity", "maxAngularAcceleration"));
+    private static final Category SIM_SPACE = new Category(
+            "simSpaceCategory",
+            "es.anim_dynamics.category.sim_space",
+            true,
+            List.of("simSpaceAngularAlpha", "externalAngularVelocity", "maxAngularVelocity", "maxAngularAcceleration"));
     /** Unreal's {@code SphericalLimits}. */
-    private static final Category SPHERICAL = new Category("sphericalCategory", "es.anim_dynamics.category.spherical",
-            false, List.of());
+    private static final Category SPHERICAL =
+            new Category("sphericalCategory", "es.anim_dynamics.category.spherical", false, List.of());
     /** Unreal's {@code PlanarLimits}. */
-    private static final Category PLANAR = new Category("planarCategory", "es.anim_dynamics.category.planar",
-            false, List.of());
+    private static final Category PLANAR =
+            new Category("planarCategory", "es.anim_dynamics.category.planar", false, List.of());
     /** What Unreal marks {@code AdvancedDisplay} on {@code PhysicsParameters}, plus our reset distance. */
-    private static final Category ADVANCED = new Category("advancedCategory", "es.anim_dynamics.category.advanced",
-            true, List.of("linearDamping", "angularDamping", "angularBiasOverride",
-            "numSolverIterationsPreUpdate", "numSolverIterationsPostUpdate", "substepHz", "resetDistance",
-            "doUpdate", "doEval"));
+    private static final Category ADVANCED = new Category(
+            "advancedCategory",
+            "es.anim_dynamics.category.advanced",
+            true,
+            List.of(
+                    "linearDamping",
+                    "angularDamping",
+                    "angularBiasOverride",
+                    "numSolverIterationsPreUpdate",
+                    "numSolverIterationsPostUpdate",
+                    "substepHz",
+                    "resetDistance",
+                    "doUpdate",
+                    "doEval"));
 
     /**
      * Every category, in the order the Inspector shows them — which is the order Unreal's own
@@ -192,7 +215,9 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
             context.addOption(list, TypeHandles.STRING)
                     .withDisplayName(Component.translatable("es.node.option." + list))
                     .withDefaultValue("")
-                    .showInInspectorOnly().withoutConfigurator().build();
+                    .showInInspectorOnly()
+                    .withoutConfigurator()
+                    .build();
         }
         // ---- what the Inspector draws: Unreal's categories, titled and collapsible ----
         // ⚠️ Driven by the list, not by a second hand-written sequence: the Inspector shows options
@@ -232,8 +257,8 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
         refs.add(new BoneRef("tipBone", "es.node.option.chain_end", boneOption("tipBone")));
         if (com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSimSpaceType.BoneRelative.name()
                 .equals(readStringOption("simulationSpace", DEFAULTS.simulationSpace.name()))) {
-            refs.add(new BoneRef("relativeSpaceBone", "es.anim_dynamics.relative_space_bone",
-                    boneOption("relativeSpaceBone")));
+            refs.add(new BoneRef(
+                    "relativeSpaceBone", "es.anim_dynamics.relative_space_bone", boneOption("relativeSpaceBone")));
         }
         for (AnimPhysSphericalLimit limit : sphericalLimits()) {
             refs.add(new BoneRef("sphericalLimits", "es.node.option.sphericalLimits", limit.bone.name()));
@@ -247,16 +272,19 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
     @Override
     public void onDefinePorts(IPortDefinitionContext context) {
         context.addInputPort("source", AnimTypeHandles.POSE_LOCAL)
-                .withDisplayName(Component.translatable("es.node.port.source")).build();
+                .withDisplayName(Component.translatable("es.node.port.source"))
+                .build();
         // ⚠️ A pin and not just an option, which is the whole difference between this and the
         // component it replaced: Unreal's FAnimNode_SkeletalControlBase shows Alpha as a pin by
         // default (meta = PinShownByDefault), because "go rigid while this is happening" is a thing
         // the graph knows and the asset does not.
         context.addInputPort("alpha", TypeHandles.FLOAT)
                 .withDisplayName(Component.translatable("es.node.port.alpha"))
-                .withDefaultValue(1f).build();
+                .withDefaultValue(1f)
+                .build();
         context.addOutputPort("pose", AnimTypeHandles.POSE_LOCAL)
-                .withDisplayName(Component.translatable("es.node.port.pose")).build();
+                .withDisplayName(Component.translatable("es.node.port.pose"))
+                .build();
         refreshTitle();
     }
 
@@ -274,6 +302,7 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
      * rebuilt every row on every tick and took the keyboard away after each character typed.
      */
     private List<AnimPhysBodyDefinition> bodiesCache = List.of();
+
     private String bodiesCacheFor = null;
     private List<AnimPhysSphericalLimit> sphericalCache = List.of();
     private String sphericalCacheFor = null;
@@ -308,14 +337,16 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
         if (skeleton == null) {
             return rows;
         }
-        int[] joints = AnimDynamicsChain.chainJoints(skeleton, boneOption("rootBone"),
-                boneOption("tipBone"), readBoolOption("chain", DEFAULTS.chain));
+        int[] joints = AnimDynamicsChain.chainJoints(
+                skeleton, boneOption("rootBone"), boneOption("tipBone"), readBoolOption("chain", DEFAULTS.chain));
         if (joints == null) {
-            return rows;   // no such chain on this rig: nothing to key the rows by, so nothing is touched
+            return rows; // no such chain on this rig: nothing to key the rows by, so nothing is touched
         }
         boolean inStep = joints.length == rows.size();
         for (int i = 0; inStep && i < joints.length; i++) {
-            inStep = skeleton.joint(joints[i]).name().equals(rows.get(i).boundBone.name());
+            inStep = skeleton.joint(joints[i])
+                    .name()
+                    .equals(rows.get(i).boundBone.name());
         }
         if (inStep) {
             return rows;

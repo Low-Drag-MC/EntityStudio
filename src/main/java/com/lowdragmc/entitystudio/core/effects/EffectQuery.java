@@ -6,10 +6,9 @@ import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.function.Predicate;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Which active effects</b> — Unreal's {@code FGameplayEffectQuery} ({@code GameplayEffect.h}, matched by
@@ -31,11 +30,16 @@ import java.util.function.Predicate;
  * @param customMatch             asked last, or null — {@code CustomMatchDelegate}; Java's, as Unreal's native one is
  */
 @ScriptClass(category = "es_effects")
-public record EffectQuery(GameplayTagQuery owningTagQuery, GameplayTagQuery effectTagQuery,
-                          GameplayTagQuery sourceSpecTagQuery, GameplayTagQuery sourceAggregateTagQuery,
-                          @Nullable AttributeRef modifyingAttribute, @Nullable Object effectSource,
-                          String effectDefinition, List<Integer> ignoreHandles,
-                          @Nullable Predicate<ActiveEffect> customMatch) {
+public record EffectQuery(
+        GameplayTagQuery owningTagQuery,
+        GameplayTagQuery effectTagQuery,
+        GameplayTagQuery sourceSpecTagQuery,
+        GameplayTagQuery sourceAggregateTagQuery,
+        @Nullable AttributeRef modifyingAttribute,
+        @Nullable Object effectSource,
+        String effectDefinition,
+        List<Integer> ignoreHandles,
+        @Nullable Predicate<ActiveEffect> customMatch) {
 
     /** Asks nothing — and so, as Unreal's empty query, matches every effect. */
     public static final EffectQuery EMPTY = new EffectQuery(null, null, null, null, null, null, "", List.of(), null);
@@ -66,14 +70,24 @@ public record EffectQuery(GameplayTagQuery owningTagQuery, GameplayTagQuery effe
      * @return the query
      */
     @ScriptCallable(pure = true, category = "es_effects")
-    public static EffectQuery makeGameplayEffectQuery(GameplayTagQuery owningTagQuery, GameplayTagQuery effectTagQuery,
-                                                      GameplayTagQuery sourceSpecTagQuery,
-                                                      GameplayTagQuery sourceAggregateTagQuery,
-                                                      @Nullable AttributeRef modifyingAttribute,
-                                                      @Nullable Object effectSource,
-                                                      @ScriptPin(kind = "asset:effect") String effectDefinition) {
-        return new EffectQuery(owningTagQuery, effectTagQuery, sourceSpecTagQuery, sourceAggregateTagQuery,
-                modifyingAttribute, effectSource, effectDefinition, List.of(), null);
+    public static EffectQuery makeGameplayEffectQuery(
+            GameplayTagQuery owningTagQuery,
+            GameplayTagQuery effectTagQuery,
+            GameplayTagQuery sourceSpecTagQuery,
+            GameplayTagQuery sourceAggregateTagQuery,
+            @Nullable AttributeRef modifyingAttribute,
+            @Nullable Object effectSource,
+            @ScriptPin(kind = "asset:effect") String effectDefinition) {
+        return new EffectQuery(
+                owningTagQuery,
+                effectTagQuery,
+                sourceSpecTagQuery,
+                sourceAggregateTagQuery,
+                modifyingAttribute,
+                effectSource,
+                effectDefinition,
+                List.of(),
+                null);
     }
 
     // ---- Unreal's MakeQuery_* (GameplayEffect.cpp:6227-6305) ----
@@ -143,17 +157,30 @@ public record EffectQuery(GameplayTagQuery owningTagQuery, GameplayTagQuery effe
 
     /** The same, never matching these handles. */
     public EffectQuery ignoring(List<Integer> handles) {
-        return new EffectQuery(owningTagQuery, effectTagQuery, sourceSpecTagQuery, sourceAggregateTagQuery,
-                modifyingAttribute, effectSource, effectDefinition, handles, customMatch);
+        return new EffectQuery(
+                owningTagQuery,
+                effectTagQuery,
+                sourceSpecTagQuery,
+                sourceAggregateTagQuery,
+                modifyingAttribute,
+                effectSource,
+                effectDefinition,
+                handles,
+                customMatch);
     }
 
     // ---- matching ----
 
     /** Whether it asks nothing at all — Unreal's {@code IsEmpty} ({@code :6211-6225}). */
     public boolean isEmpty() {
-        return customMatch == null && owningTagQuery.isEmpty() && effectTagQuery.isEmpty()
-                && sourceAggregateTagQuery.isEmpty() && sourceSpecTagQuery.isEmpty() && modifyingAttribute == null
-                && effectSource == null && effectDefinition.isEmpty();
+        return customMatch == null
+                && owningTagQuery.isEmpty()
+                && effectTagQuery.isEmpty()
+                && sourceAggregateTagQuery.isEmpty()
+                && sourceSpecTagQuery.isEmpty()
+                && modifyingAttribute == null
+                && effectSource == null
+                && effectDefinition.isEmpty();
     }
 
     /** Whether an active effect answers it — its handle, the custom match, then its application. */

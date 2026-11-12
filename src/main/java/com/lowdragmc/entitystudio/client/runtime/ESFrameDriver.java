@@ -7,15 +7,14 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityTicker;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>The frame pass, driven once per frame, in one place.</b>
@@ -60,8 +59,7 @@ public final class ESFrameDriver {
     /** What the current frame's {@code deltaSeconds} was, for the renderer's catch-up. */
     private static float lastDeltaSeconds;
 
-    private ESFrameDriver() {
-    }
+    private ESFrameDriver() {}
 
     public static int frame() {
         return frame;
@@ -111,7 +109,7 @@ public final class ESFrameDriver {
         long previous = lastPassNanos;
         lastPassNanos = now;
         if (previous == 0L) {
-            return 0f;   // the first pass has no interval to report, and zero is the honest answer
+            return 0f; // the first pass has no interval to report, and zero is the honest answer
         }
         float seconds = (now - previous) / 1_000_000_000f;
         return seconds > MAX_FRAME_SECONDS ? STALLED_FRAME_SECONDS : seconds;
@@ -119,6 +117,7 @@ public final class ESFrameDriver {
 
     /** Vanilla's own ceiling for a stalled frame: 7 ticks, replaced by half a tick. */
     private static final float MAX_FRAME_SECONDS = 7f * ESUpdateList.TICK_SECONDS;
+
     private static final float STALLED_FRAME_SECONDS = 0.5f * ESUpdateList.TICK_SECONDS;
 
     /**
@@ -204,8 +203,10 @@ public final class ESFrameDriver {
      * TickRateManager.isEntityFrozen}). Unreal's pause stops the animation with the world.
      */
     public static float deltaFor(Entity entity) {
-        return Minecraft.getInstance().isPaused() || entity.level().tickRateManager().isEntityFrozen(entity)
-                ? 0f : lastDeltaSeconds;
+        return Minecraft.getInstance().isPaused()
+                        || entity.level().tickRateManager().isEntityFrozen(entity)
+                ? 0f
+                : lastDeltaSeconds;
     }
 
     /**

@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Locale;
 import java.util.function.Function;
 import java.util.function.IntSupplier;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One kind of asset a reference can name — a montage, a clip, a script — and the key
@@ -44,21 +43,30 @@ public final class ESAssetKind<T> {
     private final String id;
     private final Class<T> valueClass;
     private final String displayName;
+
     @Nullable
     private final String fileType;
+
     @Nullable
     private final Decoder<? extends T> decode;
+
     private final boolean clientOnly;
+
     @Nullable
     private final ESAssetKind<?> base;
+
     @Nullable
     private final Derivation<Object, ? extends T> derivation;
+
     @Nullable
     private final IntSupplier generation;
+
     @Nullable
     private final ESAssetKind<?> part;
+
     @Nullable
     private final Function<String, String> partRef;
+
     @Nullable
     private final Derivation<Object, ? extends T> composition;
 
@@ -82,7 +90,8 @@ public final class ESAssetKind<T> {
             if (!name.isEmpty()) {
                 name.append(' ');
             }
-            name.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1).toLowerCase(Locale.ROOT));
+            name.append(Character.toUpperCase(word.charAt(0)))
+                    .append(word.substring(1).toLowerCase(Locale.ROOT));
         }
         this.displayName = name.toString();
     }
@@ -175,21 +184,30 @@ public final class ESAssetKind<T> {
     public static final class Builder<T> {
         private final String id;
         private final Class<T> valueClass;
+
         @Nullable
         private String fileType;
+
         @Nullable
         private Decoder<? extends T> decode;
+
         private boolean clientOnly;
+
         @Nullable
         private ESAssetKind<?> base;
+
         @Nullable
         private Derivation<Object, ? extends T> derivation;
+
         @Nullable
         private IntSupplier generation;
+
         @Nullable
         private ESAssetKind<?> part;
+
         @Nullable
         private Function<String, String> partRef;
+
         @Nullable
         private Derivation<Object, ? extends T> composition;
 
@@ -252,8 +270,8 @@ public final class ESAssetKind<T> {
          * @param compose the value, from the reference and the part; null when the recipe makes none
          */
         @SuppressWarnings("unchecked")
-        public <B> Builder<T> composedOf(ESAssetKind<B> part, Function<String, String> partRef,
-                                         Derivation<? super B, ? extends T> compose) {
+        public <B> Builder<T> composedOf(
+                ESAssetKind<B> part, Function<String, String> partRef, Derivation<? super B, ? extends T> compose) {
             this.part = part;
             this.partRef = partRef;
             this.composition = (Derivation<Object, ? extends T>) (Derivation<?, ?>) compose;

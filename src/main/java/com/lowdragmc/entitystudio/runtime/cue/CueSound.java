@@ -24,10 +24,17 @@ import org.jetbrains.annotations.Nullable;
  * @param locallyControlledSource whose control {@code locallyControlledPolicy} asks about
  * @param locallyControlledPolicy whether it plays for the player in control, for everyone else, or for all
  */
-public record CueSound(String sound, String bone, boolean attached, float volume, float pitch,
-                       float loopingFadeOutDuration, float loopingFadeVolumeLevel, float chanceToPlay,
-                       CueParticle.LocallyControlledSource locallyControlledSource,
-                       CueParticle.LocallyControlledPolicy locallyControlledPolicy) {
+public record CueSound(
+        String sound,
+        String bone,
+        boolean attached,
+        float volume,
+        float pitch,
+        float loopingFadeOutDuration,
+        float loopingFadeVolumeLevel,
+        float chanceToPlay,
+        CueParticle.LocallyControlledSource locallyControlledSource,
+        CueParticle.LocallyControlledPolicy locallyControlledPolicy) {
 
     /** Unreal's {@code LoopingFadeOutDuration} default ({@code GameplayCueNotifyTypes.cpp:494}). */
     public static final float DEFAULT_FADE_OUT = 0.5f;
@@ -38,10 +45,11 @@ public record CueSound(String sound, String bone, boolean attached, float volume
         loopingFadeOutDuration = Math.max(0f, loopingFadeOutDuration);
         loopingFadeVolumeLevel = Math.clamp(loopingFadeVolumeLevel, 0f, 1f);
         chanceToPlay = Math.clamp(chanceToPlay, 0f, 1f);
-        locallyControlledSource = locallyControlledSource == null ? CueParticle.LocallyControlledSource.INSTIGATOR
+        locallyControlledSource = locallyControlledSource == null
+                ? CueParticle.LocallyControlledSource.INSTIGATOR
                 : locallyControlledSource;
-        locallyControlledPolicy = locallyControlledPolicy == null ? CueParticle.LocallyControlledPolicy.ALWAYS
-                : locallyControlledPolicy;
+        locallyControlledPolicy =
+                locallyControlledPolicy == null ? CueParticle.LocallyControlledPolicy.ALWAYS : locallyControlledPolicy;
     }
 
     /** A sound at the body, played every time — Unreal's defaults ({@code GameplayCueNotifyTypes.cpp:213-223,490-499}). */
@@ -63,7 +71,9 @@ public record CueSound(String sound, String bone, boolean attached, float volume
     public SoundPlayback.SoundHandle play(ESObject target, GameplayCueParameters parameters, boolean looping) {
         SoundPlayback playback = SoundPlaybacks.current();
         CueSpawnContext spawn = CueSpawnContext.of(target, parameters);
-        if (isEmpty() || playback == null || spawn == null
+        if (isEmpty()
+                || playback == null
+                || spawn == null
                 || !spawn.shouldSpawn(chanceToPlay, locallyControlledSource, locallyControlledPolicy)) {
             return null;
         }

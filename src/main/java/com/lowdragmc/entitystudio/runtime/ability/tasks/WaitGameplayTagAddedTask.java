@@ -18,8 +18,8 @@ public final class WaitGameplayTagAddedTask extends WaitGameplayTagTask {
     @ScriptDelegate
     public final MulticastDelegate<Void> added = new MulticastDelegate<>();
 
-    private WaitGameplayTagAddedTask(AbilityActivation run, @Nullable GameplayTag tag, @Nullable Entity external,
-                                     boolean onlyTriggerOnce) {
+    private WaitGameplayTagAddedTask(
+            AbilityActivation run, @Nullable GameplayTag tag, @Nullable Entity external, boolean onlyTriggerOnce) {
         super(run, tag, external, onlyTriggerOnce);
     }
 
@@ -34,9 +34,11 @@ public final class WaitGameplayTagAddedTask extends WaitGameplayTagTask {
      * @return the task
      */
     @ScriptCallable
-    public static WaitGameplayTagAddedTask waitGameplayTagAdd(@ScriptPin(hidden = true) AbilityActivation owningAbility,
-                                                              GameplayTag tag, @Nullable Entity inOptionalExternalTarget,
-                                                              boolean onlyTriggerOnce) {
+    public static WaitGameplayTagAddedTask waitGameplayTagAdd(
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            GameplayTag tag,
+            @Nullable Entity inOptionalExternalTarget,
+            boolean onlyTriggerOnce) {
         return new WaitGameplayTagAddedTask(owningAbility, tag, inOptionalExternalTarget, onlyTriggerOnce);
     }
 

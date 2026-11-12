@@ -1,14 +1,14 @@
 package com.lowdragmc.entitystudio.gui.editor.curve;
 
-import com.lowdragmc.entitystudio.core.curve.CurvePresets;
-import com.lowdragmc.entitystudio.core.curve.RichCurve;
-import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.curve.CurvePresets;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
+import org.junit.jupiter.api.Test;
 
 /**
  * The working curve a curve row edits when the curve is not an object of its own where it is kept (doc 53 §5.3): one object
@@ -63,7 +63,7 @@ class HeldCurveTest {
         });
 
         RichCurve working = held.get();
-        held.set(working);   // nothing changed
+        held.set(working); // nothing changed
         assertSame(working, held.get(), "the curve being edited is still the one to edit");
 
         working.addKey(0.5f, 0.2f);
@@ -75,7 +75,7 @@ class HeldCurveTest {
     @Test
     void anEditThatIsNotKeptIsReadAgain() {
         RichCurve[] kept = {curve(0f, 0f, 1f, 1f)};
-        HeldCurve held = HeldCurve.ofCopy(() -> kept[0], value -> { });
+        HeldCurve held = HeldCurve.ofCopy(() -> kept[0], value -> {});
 
         RichCurve working = held.get();
         working.addKey(0.5f, 0.2f);
@@ -112,7 +112,7 @@ class HeldCurveTest {
         assertEquals(RichCurveCodec.toText(working), text[0]);
         assertSame(working, held.get(), "its own text is not another curve");
 
-        text[0] = RichCurveCodec.toText(curve(0f, 1f, 1f, 0f));   // an undo
+        text[0] = RichCurveCodec.toText(curve(0f, 1f, 1f, 0f)); // an undo
         RichCurve again = held.get();
         assertNotSame(working, again);
         assertEquals(RichCurveCodec.fromText(text[0]), again);
@@ -126,7 +126,8 @@ class HeldCurveTest {
     @Test
     void aCurveOfNoKeysIsShownAsTheGivenShapeAndKeptAsNone() {
         String[] text = {""};
-        HeldCurve asText = HeldCurve.ofText(() -> text[0], value -> text[0] = value).showEmptyAs(CurvePresets::linear);
+        HeldCurve asText =
+                HeldCurve.ofText(() -> text[0], value -> text[0] = value).showEmptyAs(CurvePresets::linear);
         RichCurve shown = asText.get();
         assertEquals(CurvePresets.linear(), shown);
         assertEquals("", text[0], "nothing written by showing it");
@@ -137,7 +138,8 @@ class HeldCurveTest {
 
         RichCurve shared = new RichCurve();
         RichCurve[] kept = {shared};
-        HeldCurve asCopy = HeldCurve.ofCopy(() -> kept[0], value -> kept[0] = value).showEmptyAs(CurvePresets::linear);
+        HeldCurve asCopy =
+                HeldCurve.ofCopy(() -> kept[0], value -> kept[0] = value).showEmptyAs(CurvePresets::linear);
         assertEquals(CurvePresets.linear(), asCopy.get());
         assertTrue(shared.isEmpty(), "the shared curve is not given the line");
         assertSame(shared, kept[0]);
@@ -147,7 +149,8 @@ class HeldCurveTest {
     @Test
     void aCurveEditedDownToNoKeysIsShownAsTheGivenShape() {
         String[] text = {RichCurveCodec.toText(curve(0f, 0f, 0.5f, 0.2f, 1f, 1f))};
-        HeldCurve held = HeldCurve.ofText(() -> text[0], value -> text[0] = value).showEmptyAs(CurvePresets::linear);
+        HeldCurve held =
+                HeldCurve.ofText(() -> text[0], value -> text[0] = value).showEmptyAs(CurvePresets::linear);
         RichCurve working = held.get();
         while (!working.isEmpty()) {
             working.deleteKey(working.lastKey());

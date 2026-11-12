@@ -39,8 +39,8 @@ public interface NavLinkCustom {
      * When it does: whether a body whose feet are at ({@code x}, …) has come to its start, the way going from
      * {@code start} to {@code end} (x, y, z each) — Unreal's {@code HasReachedLinkStart}.
      */
-    default boolean hasReachedLinkStart(Object pathFollowing, double x, double y, double z, double[] start,
-                                        double[] end) {
+    default boolean hasReachedLinkStart(
+            Object pathFollowing, double x, double y, double z, double[] start, double[] end) {
         return false;
     }
 }

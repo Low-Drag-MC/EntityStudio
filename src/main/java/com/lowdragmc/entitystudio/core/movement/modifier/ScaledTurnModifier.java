@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.modifier;
 
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
@@ -50,8 +50,7 @@ public final class ScaledTurnModifier extends MovementModifier {
     @ScriptProperty
     public float turnRateScale = 1f;
 
-    public ScaledTurnModifier() {
-    }
+    public ScaledTurnModifier() {}
 
     /** Turning at a fraction of its usual rate, for this long. */
     public static ScaledTurnModifier scaled(float scale, float seconds) {

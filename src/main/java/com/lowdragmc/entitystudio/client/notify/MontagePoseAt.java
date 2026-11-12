@@ -56,8 +56,12 @@ public final class MontagePoseAt implements IPoseSource {
      * cursors, which is what makes a sample O(1) rather than a scan from the first key.
      */
     @Nullable
-    public static BoneLocator of(MontageInstance instance, float at, @Nullable Skeleton skeleton,
-                                 @Nullable ESObject rig, MontagePose.Cache cache) {
+    public static BoneLocator of(
+            MontageInstance instance,
+            float at,
+            @Nullable Skeleton skeleton,
+            @Nullable ESObject rig,
+            MontagePose.Cache cache) {
         if (skeleton == null || rig == null || !instance.isValid()) {
             return null;
         }

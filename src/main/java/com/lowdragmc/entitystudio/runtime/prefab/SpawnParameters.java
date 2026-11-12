@@ -21,12 +21,6 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
-import org.joml.Vector4f;
-
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -37,6 +31,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 /**
  * <b>What whatever spawns a prefab may set on it</b> — Unreal's {@code ExposeOnSpawn}, with a prefab as the
@@ -68,8 +67,8 @@ public final class SpawnParameters {
      * @param tips         the keys its pin's tooltip is made of — the field's {@code @Configurable} tips, as its Details
      *                     row's; empty for none
      */
-    public record Parameter(String name, TypeHandle type, @Nullable Object classDefault, String label,
-                            List<String> tips) {
+    public record Parameter(
+            String name, TypeHandle type, @Nullable Object classDefault, String label, List<String> tips) {
 
         /** The pin declaration a node draws — see {@link EventParams}. */
         public EventParams.Param toParam() {
@@ -78,15 +77,13 @@ public final class SpawnParameters {
     }
 
     /** One {@link ExposeOnSpawn} field of a component class. */
-    private record ExposedField(Field field, TypeHandle type, String label, List<String> tips) {
-    }
+    private record ExposedField(Field field, TypeHandle type, String label, List<String> tips) {}
 
     private static final Map<Class<?>, List<ExposedField>> FIELDS = new ConcurrentHashMap<>();
     /** A script asset's spawn variables, by the tag the library handed out — a save hands out a new one. */
     private static final Map<CompoundTag, List<Parameter>> SCRIPT_VARIABLES = new WeakHashMap<>();
 
-    private SpawnParameters() {
-    }
+    private SpawnParameters() {}
 
     /**
      * The class's template: a built-in built anew, else the library's shared copy — which nothing may change.
@@ -112,20 +109,35 @@ public final class SpawnParameters {
         Map<String, Parameter> byName = new LinkedHashMap<>();
         for (ESComponent component : template.components()) {
             if (component instanceof ScriptComponent) {
-                continue;   // after every component, as a Blueprint's variables come after its native class's
+                continue; // after every component, as a Blueprint's variables come after its native class's
             }
             for (ExposedField exposed : fieldsOf(component.getClass())) {
-                add(byName, new Parameter(exposed.field().getName(), exposed.type(),
-                        read(exposed, component), exposed.label(), exposed.tips()), component);
+                add(
+                        byName,
+                        new Parameter(
+                                exposed.field().getName(),
+                                exposed.type(),
+                                read(exposed, component),
+                                exposed.label(),
+                                exposed.tips()),
+                        component);
             }
         }
         for (ESComponent component : template.components()) {
             if (component instanceof ScriptComponent script) {
                 for (Parameter variable : scriptVariables(script, assets)) {
                     Object instanceValue = instanceValue(script, variable);
-                    add(byName, instanceValue == null ? variable
-                            : new Parameter(variable.name(), variable.type(), instanceValue, variable.label(),
-                            variable.tips()), script);
+                    add(
+                            byName,
+                            instanceValue == null
+                                    ? variable
+                                    : new Parameter(
+                                            variable.name(),
+                                            variable.type(),
+                                            instanceValue,
+                                            variable.label(),
+                                            variable.tips()),
+                            script);
                 }
             }
         }
@@ -137,10 +149,14 @@ public final class SpawnParameters {
         if (taken == null) {
             byName.put(parameter.name(), parameter);
         } else if (!taken.type().equals(parameter.type())) {
-            WarnOnce.warn("spawn-parameter-clash:" + from.type() + ":" + parameter.name(),
+            WarnOnce.warn(
+                    "spawn-parameter-clash:" + from.type() + ":" + parameter.name(),
                     "[es] '{}' on a {} is a {}, and another root component of the prefab already exposes '{}' as a {} "
                             + "— one name is one pin, so this one cannot be set on spawn",
-                    parameter.name(), from.type(), parameter.type().getIdentification(), parameter.name(),
+                    parameter.name(),
+                    from.type(),
+                    parameter.type().getIdentification(),
+                    parameter.name(),
                     taken.type().getIdentification());
         }
     }
@@ -171,9 +187,12 @@ public final class SpawnParameters {
                 }
             }
             if (!landed) {
-                WarnOnce.warn("spawn-parameter-unknown:" + spawned.prefabRef() + ":" + value.getKey(),
+                WarnOnce.warn(
+                        "spawn-parameter-unknown:" + spawned.prefabRef() + ":" + value.getKey(),
                         "[es] Spawning {} set '{}', which no component field or exposed script variable on its root "
-                                + "takes (or not as that type) — the value was dropped", spawned.prefabRef(), value.getKey());
+                                + "takes (or not as that type) — the value was dropped",
+                        spawned.prefabRef(),
+                        value.getKey());
             }
         }
     }
@@ -187,7 +206,9 @@ public final class SpawnParameters {
     /** ⚠️ Up through the superclasses, so a field a base class exposes is a pin on every kind of it. */
     private static List<ExposedField> describe(Class<?> type) {
         List<List<ExposedField>> levels = new ArrayList<>();
-        for (Class<?> level = type; level != null && ESComponent.class.isAssignableFrom(level); level = level.getSuperclass()) {
+        for (Class<?> level = type;
+                level != null && ESComponent.class.isAssignableFrom(level);
+                level = level.getSuperclass()) {
             List<ExposedField> own = new ArrayList<>();
             for (Field field : level.getDeclaredFields()) {
                 if (!field.isAnnotationPresent(ExposeOnSpawn.class) || Modifier.isStatic(field.getModifiers())) {
@@ -195,9 +216,12 @@ public final class SpawnParameters {
                 }
                 TypeHandle handle = pinTypeOf(field);
                 if (handle == null) {
-                    WarnOnce.warn("spawn-field-type:" + type.getName() + ":" + field.getName(),
-                            "[es] {}.{} is exposed on spawn but is a {}, which no pin can carry", type.getSimpleName(),
-                            field.getName(), field.getType().getSimpleName());
+                    WarnOnce.warn(
+                            "spawn-field-type:" + type.getName() + ":" + field.getName(),
+                            "[es] {}.{} is exposed on spawn but is a {}, which no pin can carry",
+                            type.getSimpleName(),
+                            field.getName(),
+                            field.getType().getSimpleName());
                     continue;
                 }
                 field.setAccessible(true);
@@ -234,7 +258,7 @@ public final class SpawnParameters {
     private static TypeHandle pinTypeOf(Field field) {
         Class<?> type = field.getType();
         if (isColor(field)) {
-            return TypeHandles.HDR_COLOR;   // a colour pin, whatever the field keeps it as (doc 49)
+            return TypeHandles.HDR_COLOR; // a colour pin, whatever the field keeps it as (doc 49)
         }
         if (type == float.class || type == double.class) {
             return TypeHandles.FLOAT;
@@ -249,7 +273,7 @@ public final class SpawnParameters {
             return TypeHandles.STRING;
         }
         if (type == ProfileName.class) {
-            return CollisionFilterPins.PROFILE;   // a profile by its id, searched — Unreal's FCollisionProfileName pin
+            return CollisionFilterPins.PROFILE; // a profile by its id, searched — Unreal's FCollisionProfileName pin
         }
         if (type == AssetRef.class) {
             ESAssetRef kind = field.getAnnotation(ESAssetRef.class);
@@ -271,8 +295,8 @@ public final class SpawnParameters {
     /** A colour field: an {@code HDRColor}, or an ARGB {@code int} or a {@code Vector4f} marked {@code @ConfigColor}. */
     private static boolean isColor(Field field) {
         Class<?> type = field.getType();
-        return type == HDRColor.class || (type == int.class || type == Vector4f.class)
-                && field.isAnnotationPresent(ConfigColor.class);
+        return type == HDRColor.class
+                || (type == int.class || type == Vector4f.class) && field.isAnnotationPresent(ConfigColor.class);
     }
 
     /** A field's value as its pin holds it — a copy, for anything a pin's default must not share. */
@@ -380,15 +404,20 @@ public final class SpawnParameters {
         EsScriptRunner runner = EsScriptRunner.of(tag);
         List<Parameter> found = new ArrayList<>();
         if (runner != null) {
-            for (VariableDeclarationModelBase declaration : runner.graph().graphModel.getGraphVariableModels()) {
+            for (VariableDeclarationModelBase declaration :
+                    runner.graph().graphModel.getGraphVariableModels()) {
                 if (declaration == null || declaration.getScope() != VariableScope.EXPOSED) {
                     continue;
                 }
                 ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
                 // a reference is to an object of the tree it was saved in, and no pin carries one of those
                 Object value = kind.isReference() ? null : ScriptVariableKinds.declaredDefault(declaration);
-                found.add(new Parameter(declaration.getName(), declaration.getDataTypeHandle(), value,
-                        declaration.getName(), List.of()));
+                found.add(new Parameter(
+                        declaration.getName(),
+                        declaration.getDataTypeHandle(),
+                        value,
+                        declaration.getName(),
+                        List.of()));
             }
         }
         List<Parameter> described = List.copyOf(found);

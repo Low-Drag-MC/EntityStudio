@@ -1,9 +1,5 @@
 package com.lowdragmc.entitystudio.core.warp;
 
-import com.lowdragmc.entitystudio.core.state.ESStateBytes;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -11,6 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /** {@link WarpTarget}: the three offset directions, the cached lateral offset, and the wire. */
 class WarpTargetTest {
@@ -25,7 +25,8 @@ class WarpTargetTest {
         assertFalse(target.isFollowing());
         assertEquals(0f, WarpTarget.at("t", 1f, 2f, 3f).yaw());
         assertThrows(IllegalArgumentException.class, () -> WarpTarget.at("", 0f, 0f, 0f));
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(
+                IllegalArgumentException.class,
                 () -> WarpTarget.following("t", 0, "", true, OffsetDirection.WORLD, new Vector3f(), 0f));
     }
 
@@ -33,8 +34,8 @@ class WarpTargetTest {
     void theForwardOffsetIsInTheTargetsOwnFrame() {
         // the target faces −x (yaw 90); one block forward of it is one block toward −x, and one to
         // its right is toward −z (facing west, the right hand points north)
-        WarpTarget target = WarpTarget.following("t", 7, "", true, OffsetDirection.TARGET_FORWARD,
-                new Vector3f(1f, 0.5f, 1f), 0f);
+        WarpTarget target =
+                WarpTarget.following("t", 7, "", true, OffsetDirection.TARGET_FORWARD, new Vector3f(1f, 0.5f, 1f), 0f);
         WarpTarget resolved = target.resolvedFrom(10f, 0f, 10f, 90f, 0f, 0f, 0f);
         assertEquals(9f, resolved.x(), EPS);
         assertEquals(0.5f, resolved.y(), EPS);
@@ -47,8 +48,8 @@ class WarpTargetTest {
     void theTargetToOwnerOffsetStopsShortOnTheOwnersSide() {
         // the target is at (10, 0, 0) and the body approaches from the origin: "one block forward"
         // is one block toward the body, whichever way the target faces
-        WarpTarget target = WarpTarget.following("t", 7, "", true, OffsetDirection.TARGET_TO_OWNER,
-                new Vector3f(1f, 0f, 0f), 0f);
+        WarpTarget target =
+                WarpTarget.following("t", 7, "", true, OffsetDirection.TARGET_TO_OWNER, new Vector3f(1f, 0f, 0f), 0f);
         WarpTarget resolved = target.resolvedFrom(10f, 0f, 0f, 123f, 0f, 0f, 0f);
         assertEquals(9f, resolved.x(), EPS);
         assertEquals(0f, resolved.z(), EPS);
@@ -63,8 +64,8 @@ class WarpTargetTest {
     void aSideOffsetTowardTheOwnerIsFrozenWhereItWasFirstSeen() {
         // ⚠️ Unreal's CacheOffset: the line from the target to the body swings as the body closes
         // in, and a side offset that swung with it would slide the target around the enemy.
-        WarpTarget target = WarpTarget.following("t", 7, "", true, OffsetDirection.TARGET_TO_OWNER,
-                new Vector3f(1f, 0f, 2f), 0f);
+        WarpTarget target =
+                WarpTarget.following("t", 7, "", true, OffsetDirection.TARGET_TO_OWNER, new Vector3f(1f, 0f, 2f), 0f);
         // body due −z of the target: the target-to-owner line points −z (yaw 180), right is +x
         WarpTarget first = target.resolvedFrom(0f, 0f, 10f, 0f, 0f, 0f, 0f);
         assertEquals(2f, first.x(), EPS, "the side offset went to the body's right of the line");
@@ -78,8 +79,8 @@ class WarpTargetTest {
 
     @Test
     void theWorldOffsetIsPlainAddition() {
-        WarpTarget target = WarpTarget.following("t", 7, "", true, OffsetDirection.WORLD,
-                new Vector3f(1f, 2f, 3f), 30f);
+        WarpTarget target =
+                WarpTarget.following("t", 7, "", true, OffsetDirection.WORLD, new Vector3f(1f, 2f, 3f), 30f);
         WarpTarget resolved = target.resolvedFrom(10f, 10f, 10f, 100f, 0f, 0f, 0f);
         assertEquals(11f, resolved.x(), EPS);
         assertEquals(12f, resolved.y(), EPS);
@@ -106,8 +107,8 @@ class WarpTargetTest {
 
     @Test
     void itRoundTripsThroughTheWireWithItsCache() {
-        WarpTarget target = WarpTarget.following("ledge", 42, "hand.R", true, OffsetDirection.TARGET_TO_OWNER,
-                new Vector3f(1f, 0.5f, 2f), -15f)
+        WarpTarget target = WarpTarget.following(
+                        "ledge", 42, "hand.R", true, OffsetDirection.TARGET_TO_OWNER, new Vector3f(1f, 0.5f, 2f), -15f)
                 .resolvedFrom(0f, 0f, 10f, 0f, 0f, 0f, 0f)
                 .withPaused(true, true);
         ESStateBytes bytes = new ESStateBytes();

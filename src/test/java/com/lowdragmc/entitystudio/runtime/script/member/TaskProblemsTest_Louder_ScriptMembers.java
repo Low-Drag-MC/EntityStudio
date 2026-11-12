@@ -13,9 +13,12 @@ public final class TaskProblemsTest_Louder_ScriptMembers implements ScriptMember
 
     @Override
     public void declare(ScriptMemberSink sink) {
-        sink.delegate("onB", GameplayTagRequirements.class).doc("B.")
+        sink.delegate("onB", GameplayTagRequirements.class)
+                .doc("B.")
                 .binder((self, listener) -> ((TaskProblemsTest.Louder) self).onB.add(listener));
-        sink.function("waitLouder").isStatic().doc("Waits for A or B.")
+        sink.function("waitLouder")
+                .isStatic()
+                .doc("Waits for A or B.")
                 .returns(TaskProblemsTest.Louder.class)
                 .invoker((self, call) -> call.returnValue(new TaskProblemsTest.Louder()));
     }

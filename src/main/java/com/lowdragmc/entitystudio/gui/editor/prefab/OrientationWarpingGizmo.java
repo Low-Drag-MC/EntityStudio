@@ -5,13 +5,12 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.OrientationWarpingNode;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.client.utils.RenderBufferUtils;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>The three directions an Orientation Warp is arguing about</b> — Unreal's own debug draw
@@ -64,14 +63,14 @@ public class OrientationWarpingGizmo implements IComponentGizmo<AnimationBluepri
         for (OrientationWarpingNode node : nodes) {
             var bound = node.bound(instance);
             if (!bound.hasEvaluated()) {
-                continue;   // the node is gated off or its bones are missing: nothing to say
+                continue; // the node is gated off or its bones are missing: nothing to say
             }
             Vector3f at = bound.model().matrix(0).getTranslation(new Vector3f());
             Vector3f axis = axisOf(node);
 
             Vector3f travel = bound.locomotionForward(new Vector3f());
             if (travel.lengthSquared() < 1e-6f) {
-                travel.set(0f, 0f, -1f);   // Manual mode: no measured direction, so the rig's own
+                travel.set(0f, 0f, -1f); // Manual mode: no measured direction, so the rig's own
             }
             arrow(locomotion, at, travel, 0f, axis);
 
@@ -98,8 +97,8 @@ public class OrientationWarpingGizmo implements IComponentGizmo<AnimationBluepri
     }
 
     /** A line out along {@code direction} with a ring at its tip, raised by {@code lift}. */
-    private static void arrow(List<Pair<Vector3f, Vector3f>> into, Vector3f at, Vector3f direction,
-                              float lift, Vector3f axis) {
+    private static void arrow(
+            List<Pair<Vector3f, Vector3f>> into, Vector3f at, Vector3f direction, float lift, Vector3f axis) {
         Vector3f from = new Vector3f(at).fma(lift, axis);
         Vector3f tip = new Vector3f(from).fma(LENGTH, direction);
         into.add(new Pair<>(new Vector3f(from), new Vector3f(tip)));
@@ -114,8 +113,8 @@ public class OrientationWarpingGizmo implements IComponentGizmo<AnimationBluepri
         Vector3f previous = null;
         for (int i = 0; i <= SEGMENTS; i++) {
             double angle = 2 * Math.PI * i / SEGMENTS;
-            Vector3f point = new Vector3f(centre)
-                    .fma((float) Math.cos(angle), u).fma((float) Math.sin(angle), v);
+            Vector3f point =
+                    new Vector3f(centre).fma((float) Math.cos(angle), u).fma((float) Math.sin(angle), v);
             if (previous != null) {
                 into.add(new Pair<>(previous, new Vector3f(point)));
             }

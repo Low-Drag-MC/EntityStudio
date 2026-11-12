@@ -10,7 +10,6 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
 import com.lowdragmc.entitystudio.runtime.ability.GenericReplicatedEvent;
 import com.lowdragmc.entitystudio.runtime.ability.ScopedPredictionWindow;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -54,8 +53,11 @@ public final class WaitCancelTask implements AbilityTask {
             unbind.add(system.addGenericLocalCancelCallback(this::onLocalCancel));
             return;
         }
-        var registration = system.callOrAddReplicatedDelegate(GenericReplicatedEvent.GENERIC_CANCEL,
-                run.spec().handle(), run.activationKey(), this::onCancelCallback);
+        var registration = system.callOrAddReplicatedDelegate(
+                GenericReplicatedEvent.GENERIC_CANCEL,
+                run.spec().handle(),
+                run.activationKey(),
+                this::onCancelCallback);
         if (!registration.calledNow()) {
             unbind.add(registration.remove());
             waitingOnPlayer = true;
@@ -68,12 +70,13 @@ public final class WaitCancelTask implements AbilityTask {
             return;
         }
         done = true;
-        run.system().consumeGenericReplicatedEvent(GenericReplicatedEvent.GENERIC_CANCEL, run.spec().handle(),
-                run.activationKey());
+        run.system()
+                .consumeGenericReplicatedEvent(
+                        GenericReplicatedEvent.GENERIC_CANCEL, run.spec().handle(), run.activationKey());
         if (run.shouldBroadcastTaskDelegates()) {
             onCancel.broadcast(null);
         }
-        run.endTask(this);   // Unreal's EndTask
+        run.endTask(this); // Unreal's EndTask
     }
 
     private void onLocalCancel() {
@@ -81,8 +84,11 @@ public final class WaitCancelTask implements AbilityTask {
         boolean predicting = run.isPredictingClient();
         try (ScopedPredictionWindow ignored = ScopedPredictionWindow.client(system, predicting)) {
             if (predicting) {
-                system.sendServerSetReplicatedEvent(GenericReplicatedEvent.GENERIC_CANCEL, run.spec().handle(),
-                        run.activationKey(), system.scopedPredictionKey());
+                system.sendServerSetReplicatedEvent(
+                        GenericReplicatedEvent.GENERIC_CANCEL,
+                        run.spec().handle(),
+                        run.activationKey(),
+                        system.scopedPredictionKey());
             }
             onCancelCallback();
         }

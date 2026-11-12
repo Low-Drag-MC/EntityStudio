@@ -5,10 +5,9 @@ import com.lowdragmc.entitystudio.client.notify.FxDrive;
 import com.lowdragmc.entitystudio.client.notify.FxPropertyDrive;
 import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
-import net.minecraft.network.chat.Component;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
 
 /**
  * One property animation of one FX notify, as a timeline row (doc 27 §10) — the curves of a

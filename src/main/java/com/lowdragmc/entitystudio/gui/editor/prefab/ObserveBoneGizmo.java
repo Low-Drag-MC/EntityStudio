@@ -7,14 +7,13 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.client.utils.RenderBufferUtils;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>Where the observed bone is</b>: a small axis triad on every bone an Observe Bone node in the
@@ -69,9 +68,21 @@ public class ObserveBoneGizmo implements IComponentGizmo<AnimationBlueprintCompo
             Matrix4f bone = pose.matrix(joint);
             float arm = armLength(skeleton, pose, joint);
             Vector3f origin = bone.transformPosition(new Vector3f());
-            x.add(new Pair<>(origin, bone.transformDirection(new Vector3f(1f, 0f, 0f)).normalize(arm).add(origin)));
-            y.add(new Pair<>(origin, bone.transformDirection(new Vector3f(0f, 1f, 0f)).normalize(arm).add(origin)));
-            z.add(new Pair<>(origin, bone.transformDirection(new Vector3f(0f, 0f, 1f)).normalize(arm).add(origin)));
+            x.add(new Pair<>(
+                    origin,
+                    bone.transformDirection(new Vector3f(1f, 0f, 0f))
+                            .normalize(arm)
+                            .add(origin)));
+            y.add(new Pair<>(
+                    origin,
+                    bone.transformDirection(new Vector3f(0f, 1f, 0f))
+                            .normalize(arm)
+                            .add(origin)));
+            z.add(new Pair<>(
+                    origin,
+                    bone.transformDirection(new Vector3f(0f, 0f, 1f))
+                            .normalize(arm)
+                            .add(origin)));
         }
         if (x.isEmpty()) {
             return;

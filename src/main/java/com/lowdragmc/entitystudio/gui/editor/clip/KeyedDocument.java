@@ -2,13 +2,12 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Keyframes and named curves, for any document that has them</b> — the half of a
@@ -144,11 +143,21 @@ public abstract class KeyedDocument {
             return Math.max(lowestTime(), Math.min(highestTime(), time));
         }
 
-        public Interpolation interp() { return interp; }
-        public int keyCount() { return keys.size(); }
-        public Key key(int index) { return keys.get(index); }
+        public Interpolation interp() {
+            return interp;
+        }
+
+        public int keyCount() {
+            return keys.size();
+        }
+
+        public Key key(int index) {
+            return keys.get(index);
+        }
         /** Live view, ordered by time. Mutate through the document, never directly. */
-        public List<Key> keys() { return keys; }
+        public List<Key> keys() {
+            return keys;
+        }
 
         public int indexOf(Key key) {
             for (int i = 0; i < keys.size(); i++) {
@@ -157,7 +166,9 @@ public abstract class KeyedDocument {
             return -1;
         }
 
-        public float endTime() { return keys.isEmpty() ? 0f : keys.get(keys.size() - 1).time; }
+        public float endTime() {
+            return keys.isEmpty() ? 0f : keys.get(keys.size() - 1).time;
+        }
     }
 
     /**
@@ -194,13 +205,19 @@ public abstract class KeyedDocument {
             this.name = name;
         }
 
-        public String name() { return name; }
+        public String name() {
+            return name;
+        }
 
         @Override
-        public int components() { return 1; }
+        public int components() {
+            return 1;
+        }
 
         @Override
-        public String label() { return name; }
+        public String label() {
+            return name;
+        }
     }
 
     /**
@@ -224,11 +241,21 @@ public abstract class KeyedDocument {
             this.outTangent = outTangent;
         }
 
-        public float time() { return time; }
+        public float time() {
+            return time;
+        }
         /** Live array of {@code components()} floats. Write through {@link KeyedDocument#setKeyValue}. */
-        public float[] value() { return value; }
-        public float[] inTangent() { return inTangent; }
-        public float[] outTangent() { return outTangent; }
+        public float[] value() {
+            return value;
+        }
+
+        public float[] inTangent() {
+            return inTangent;
+        }
+
+        public float[] outTangent() {
+            return outTangent;
+        }
     }
 
     /**
@@ -239,13 +266,14 @@ public abstract class KeyedDocument {
      * are how an undo stack comes to disagree with the document. Photon's curve editor snapshots
      * for the same reason ({@code AnimationTrackEditor.snapshotChannels}).
      */
-    public record KeySnapshot(float time, float[] value, float[] inTangent, float[] outTangent) {
-    }
+    public record KeySnapshot(float time, float[] value, float[] inTangent, float[] outTangent) {}
 
     // ------------------------------------------------------------------ named curves
 
     /** Live view, in the order they are shown and written. */
-    public List<Curve> curves() { return curves; }
+    public List<Curve> curves() {
+        return curves;
+    }
 
     @Nullable
     public Curve curve(String curveName) {
@@ -487,7 +515,7 @@ public abstract class KeyedDocument {
      */
     private static float autoTangent(KeyChannel channel, int index, int component) {
         if (index <= 0 || index >= channel.keys.size() - 1) {
-            return 0f;   // flat ends, so a curve does not shoot off past its first and last key
+            return 0f; // flat ends, so a curve does not shoot off past its first and last key
         }
         Key previous = channel.keys.get(index - 1);
         Key next = channel.keys.get(index + 1);
@@ -517,8 +545,8 @@ public abstract class KeyedDocument {
             return 0f;
         }
         float[][] packed = packKeys(channel, false);
-        return new ClipCurve("c", channel.interp, packed[0],
-                componentValues(packed[1], channel, component)).valueAt(Math.max(0f, time));
+        return new ClipCurve("c", channel.interp, packed[0], componentValues(packed[1], channel, component))
+                .valueAt(Math.max(0f, time));
     }
 
     /** One component of a packed multi-component channel, re-packed as its own 1-component curve. */
@@ -553,8 +581,11 @@ public abstract class KeyedDocument {
     public void restoreKeys(KeyChannel channel, List<KeySnapshot> snapshot) {
         channel.keys.clear();
         for (KeySnapshot key : snapshot) {
-            channel.keys.add(new Key(key.time(), key.value().clone(),
-                    key.inTangent().clone(), key.outTangent().clone()));
+            channel.keys.add(new Key(
+                    key.time(),
+                    key.value().clone(),
+                    key.inTangent().clone(),
+                    key.outTangent().clone()));
         }
         touch();
     }
@@ -606,7 +637,7 @@ public abstract class KeyedDocument {
                 }
             }
         }
-        return new float[][]{times, values};
+        return new float[][] {times, values};
     }
 
     /** The inverse of {@link #packKeys}: an asset's arrays back into editable keys. */

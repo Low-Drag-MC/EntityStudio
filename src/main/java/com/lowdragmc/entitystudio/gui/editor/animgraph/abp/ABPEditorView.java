@@ -1,27 +1,21 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
+import com.google.common.util.concurrent.Runnables;
+import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
 import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
 import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
 import com.lowdragmc.entitystudio.runtime.prefab.VarTypeRows;
-import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode;
-import com.google.common.util.concurrent.Runnables;
-import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
-import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
-import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
@@ -31,17 +25,20 @@ import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import org.appliedenergistics.yoga.YogaEdge;
-import org.jetbrains.annotations.Nullable;
-
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import org.appliedenergistics.yoga.YogaEdge;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The Animation Blueprint editor — Unreal Persona's three panes (design doc 14 §2.3):
@@ -76,10 +73,12 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
      * of whichever graph you just left.
      */
     private final AbpGraphEditorView eventGraphEditor;
+
     private final AnimPreviewPanel preview;
     private final AbpOutlinerPanel outliner;
     /** The rig this blueprint is authored against: its bones and its blend profiles, to name or drag. */
     private final AbpSkeletonPanel skeletonPanel;
+
     private final Inspector inspector = new Inspector();
 
     /** The centre container — each animation layer opens as another tab in here. */
@@ -130,7 +129,8 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
                 .splitStyle(style -> style.percentage(22).minPercentage(10).maxPercentage(60))
                 .splitNew(YogaEdge.LEFT);
         SplittableWindow leftColumn = columns.getFirst().setImmortal(true);
-        var mainArea = columns.getSecond().setImmortal(true)
+        var mainArea = columns.getSecond()
+                .setImmortal(true)
                 .splitStyle(style -> style.percentage(74).minPercentage(30).maxPercentage(95))
                 .splitNew(YogaEdge.LEFT);
         SplittableWindow graphWindow = mainArea.getFirst().setImmortal(true);
@@ -163,8 +163,7 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
         // keeps bubbling — and the editor's own centre window would happily take our pane. Never
         // let one of our panes escape this boundary.
         addEventListener(UIEvents.DRAG_PERFORM, e -> {
-            if (e.dragHandler != null && e.dragHandler.draggingObject instanceof View view
-                    && panes.contains(view)) {
+            if (e.dragHandler != null && e.dragHandler.draggingObject instanceof View view && panes.contains(view)) {
                 e.stopPropagation();
             }
         });
@@ -198,8 +197,10 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
     }
 
     /** Wraps a plain panel as a dockable pane. */
-    private static View pane(String name, com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture icon,
-                             com.lowdragmc.lowdraglib2.gui.ui.UIElement content) {
+    private static View pane(
+            String name,
+            com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture icon,
+            com.lowdragmc.lowdraglib2.gui.ui.UIElement content) {
         View view = new View(name, icon);
         view.addChild(content);
         return view;
@@ -240,12 +241,12 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
             return "";
         }
         for (var model : view.getSelected()) {
-            if (model instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof AnimDynamicsEditorNode chain) {
+            if (model instanceof ICustomNodeModel custom && custom.getNode() instanceof AnimDynamicsEditorNode chain) {
                 return chain.boundBone();
             }
-            if (model instanceof ICustomNodeModel custom && custom.getNode()
-                    instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RigidBodyEditorNode) {
+            if (model instanceof ICustomNodeModel custom
+                    && custom.getNode()
+                            instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RigidBodyEditorNode) {
                 return com.lowdragmc.entitystudio.gui.editor.prefab.RigidBodyGizmo.FOCUS;
             }
         }
@@ -287,7 +288,8 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
 
     private Component tabName() {
         // the asset's name, as every document tab says it — the path's own spelling carried the type suffix
-        String name = assetPath == null ? Component.translatable(VIEW_NAME).getString()
+        String name = assetPath == null
+                ? Component.translatable(VIEW_NAME).getString()
                 : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(assetPath);
         return Component.literal(graphEditor.isDirty() ? name + " *" : name);
     }
@@ -305,14 +307,18 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
             removeSelf();
             return;
         }
-        Dialog.showCancelableCheck("Dialog.notify", "view.save_before_close.info",
-                save -> {
-                    if (save) {
-                        graphEditor.notifySaved();
-                    }
-                    clearGraphEditors();
-                    removeSelf();
-                }, Runnables.doNothing()).show(getModularUI());
+        Dialog.showCancelableCheck(
+                        "Dialog.notify",
+                        "view.save_before_close.info",
+                        save -> {
+                            if (save) {
+                                graphEditor.notifySaved();
+                            }
+                            clearGraphEditors();
+                            removeSelf();
+                        },
+                        Runnables.doNothing())
+                .show(getModularUI());
     }
 
     /**
@@ -449,8 +455,7 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
      * when there are any — the row has to be selectable before it can own anything.
      */
     public void inspectGraph() {
-        inspectDocument(IConfigurable.create(group -> {
-        }));
+        inspectDocument(IConfigurable.create(group -> {}));
     }
 
     public void inspectNothing() {
@@ -498,15 +503,18 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
     public void inspectBasicSettings() {
         inspectDocument(IConfigurable.create(group -> {
             // one subject, one row — see PreviewRows for why it was two
-            group.addConfigurator(PreviewRows.subjectRow("es.preview.subject",
-                    blueprint::previewSubject, blueprint::setPreviewSubject));
-            group.addConfigurator(PreviewRows.skeletonRow("es.abp.target_skeleton",
-                    blueprint::targetSkeleton, blueprint::setTargetSkeleton));
-            SelectorConfigurator<RootMotionMode> mode = new SelectorConfigurator<>("es.abp.root_motion_mode",
+            group.addConfigurator(PreviewRows.subjectRow(
+                    "es.preview.subject", blueprint::previewSubject, blueprint::setPreviewSubject));
+            group.addConfigurator(PreviewRows.skeletonRow(
+                    "es.abp.target_skeleton", blueprint::targetSkeleton, blueprint::setTargetSkeleton));
+            SelectorConfigurator<RootMotionMode> mode = new SelectorConfigurator<>(
+                    "es.abp.root_motion_mode",
                     blueprint::rootMotionMode,
                     blueprint::setRootMotionMode,
-                    RootMotionMode.DEFAULT, false,
-                    List.of(RootMotionMode.values()), RootMotionMode::displayName);
+                    RootMotionMode.DEFAULT,
+                    false,
+                    List.of(RootMotionMode.values()),
+                    RootMotionMode::displayName);
             mode.selector.layout(l -> l.widthPercent(100));
             mode.setTips(Component.translatable("es.abp.root_motion_mode.tip"));
             group.addConfigurator(ConfiguratorLayouts.shrinkLabel(mode));
@@ -532,17 +540,21 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
                 // pin, so it decides what the preview plays, and this is where values are tried out.
                 // The runtime-only kinds (Entity, Level) still get none — nothing here could name one.
                 if (type.isReference()) {
-                    var kind = com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles
-                            .kindOf(variable.getDataTypeHandle());
+                    var kind = com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.kindOf(
+                            variable.getDataTypeHandle());
                     if (kind != null) {
-                        group.addConfigurator(com.lowdragmc.entitystudio.runtime.prefab
-                                .InspectorFields.assetRef(variable.getName(), kind,
-                                        () -> liveReference(variable),
-                                        ref -> setLiveReference(variable, ref)));
+                        group.addConfigurator(com.lowdragmc.entitystudio.runtime.prefab.InspectorFields.assetRef(
+                                variable.getName(),
+                                kind,
+                                () -> liveReference(variable),
+                                ref -> setLiveReference(variable, ref)));
                     }
                     continue;
                 }
-                VarTypeRows.build(group, variable.getName(), type,
+                VarTypeRows.build(
+                        group,
+                        variable.getName(),
+                        type,
                         new VarTypeRows.Access() {
                             @Override
                             public float get(int component) {
@@ -554,7 +566,8 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
                                 setLiveComponent(variable, component, value);
                             }
                         },
-                        EsVariableDefaults.read(variable, type), true);
+                        EsVariableDefaults.read(variable, type),
+                        true);
             }
         }));
     }
@@ -588,8 +601,7 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
     private String liveReference(VariableDeclarationModelBase variable) {
         var driver = preview.driver();
         var instance = driver == null ? null : driver.instance();
-        String declared = com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults
-                .readReference(variable);
+        String declared = com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults.readReference(variable);
         if (instance == null) {
             return declared == null ? "" : declared;
         }
@@ -675,21 +687,24 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
             // The text field commits on EVERY keystroke, so intermediate text is routinely blank
             // or colliding. Reject those in the field's own validator (it just turns red) rather
             // than by rebuilding the inspector — see the TICK note in the constructor.
-            StringConfigurator nameRow = new StringConfigurator("es.abp.variable.name",
+            StringConfigurator nameRow = new StringConfigurator(
+                    "es.abp.variable.name",
                     variable::getName,
                     name -> {
                         if (blueprint.renameVariable(variable, name)) {
                             revalidate();
                         }
                     },
-                    variable.getName(), false);
+                    variable.getName(),
+                    false);
             nameRow.setTextValidator(name -> blueprint.canRename(variable, name));
             group.addConfigurator(nameRow);
             // ⚠️⚠️ A SEARCH box, not a drop-down. The type list is open now — every type the Event
             // Graph carries, which is every type LDLib2 knows plus every asset kind and anything a
             // mod adds — so a menu of it is a scroll through hundreds of entries in no order anybody
             // asked for. Typing three letters is the only interaction that scales with that.
-            group.addConfigurator(new SearchComponentConfigurator<>("es.abp.variable.type",
+            group.addConfigurator(new SearchComponentConfigurator<>(
+                    "es.abp.variable.type",
                     variable::getDataTypeHandle,
                     type -> {
                         if (type == null || type == variable.getDataTypeHandle()) {
@@ -705,25 +720,25 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
                         deferredInspect = variable;
                         revalidate();
                     },
-                    variable.getDataTypeHandle(), false,
+                    variable.getDataTypeHandle(),
+                    false,
                     (word, handler) -> {
                         String search = word.toLowerCase(java.util.Locale.ROOT);
                         // whatever the Event Graph carries — a mod's type is selectable with no
                         // change here, and no registration with the animation system either
-                        for (TypeHandle type
-                                : blueprint.eventGraph().graphModel.getVariableSupportTypes()) {
+                        for (TypeHandle type : blueprint.eventGraph().graphModel.getVariableSupportTypes()) {
                             if (Thread.currentThread().isInterrupted()) {
-                                return;   // the search runs off-thread; cancelled as the query moves
+                                return; // the search runs off-thread; cancelled as the query moves
                             }
-                            if (type.getFriendlyName().toLowerCase(java.util.Locale.ROOT)
+                            if (type.getFriendlyName()
+                                    .toLowerCase(java.util.Locale.ROOT)
                                     .contains(search)) {
                                 handler.accept(type);
                             }
                         }
                     },
                     TypeHandle::getFriendlyName,
-                    UIElementProvider.text(type ->
-                            Component.literal(type == null ? "---" : type.getFriendlyName()))));
+                    UIElementProvider.text(type -> Component.literal(type == null ? "---" : type.getFriendlyName()))));
             // Public/private, in Unreal's sense: EXPOSED is what an AnimationBlueprintComponent may
             // override on the instance, LOCAL is the graph's own business.
             // ⚠️⚠️ Rebuilt afterwards, the same as the type row above. Scope decides whether every
@@ -731,15 +746,18 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
             // it changes another panel — and a setter that only writes the field left that panel
             // showing the old answer until the author clicked something else, which reads as the
             // scope not having taken.
-            group.addConfigurator(new SelectorConfigurator<>("es.abp.variable.scope",
+            group.addConfigurator(new SelectorConfigurator<>(
+                    "es.abp.variable.scope",
                     variable::getScope,
                     scope -> {
                         variable.setScope(scope);
                         deferredInspect = variable;
                         revalidate();
                     },
-                    variable.getScope(), false,
-                    List.of(VariableScope.EXPOSED, VariableScope.LOCAL), EnumAccessor::getEnumDisplayKey));
+                    variable.getScope(),
+                    false,
+                    List.of(VariableScope.EXPOSED, VariableScope.LOCAL),
+                    EnumAccessor::getEnumDisplayKey));
             // ⚠️ Offered whenever the type can actually carry a value across (doc 39 §7).
             //
             // ⚠️⚠️⚠️ <b>Not gated on the scope, and that gate was a real bug.</b> It used to be
@@ -750,22 +768,23 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
             // and it is the one variable that MUST reach the other client. Scope says who may set a
             // variable; replication says who needs to be told. They are different questions.
             if (EsVarTypes.canReplicate(variable.getDataTypeHandle())) {
-                group.addConfigurator(new BooleanConfigurator("es.abp.variable.replicate",
-                        () -> blueprint.isReplicated(variable),
-                        value -> {
-                            blueprint.setReplicated(variable, value);
-                            // same reason as the scope row: the tick is written into the projection
-                            // every component reads, so the panel showing it has to be rebuilt
-                            deferredInspect = variable;
-                            revalidate();
-                        },
-                        false, false)
+                group.addConfigurator(new BooleanConfigurator(
+                                "es.abp.variable.replicate",
+                                () -> blueprint.isReplicated(variable),
+                                value -> {
+                                    blueprint.setReplicated(variable, value);
+                                    // same reason as the scope row: the tick is written into the projection
+                                    // every component reads, so the panel showing it has to be rebuilt
+                                    deferredInspect = variable;
+                                    revalidate();
+                                },
+                                false,
+                                false)
                         .setTips(Component.translatable("es.abp.variable.replicate.tip")));
             }
             variable.buildConfigurator(group);
         }));
     }
-
 
     /**
      * Right pane for an animation layer: its name and its input pose list — together, the
@@ -779,24 +798,28 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
      */
     public void inspectLayer(AbpLayer layer) {
         inspectDocument(IConfigurable.create(group -> {
-            StringConfigurator nameRow = new StringConfigurator("es.abp.layer.name",
+            StringConfigurator nameRow = new StringConfigurator(
+                    "es.abp.layer.name",
                     layer::name,
                     name -> {
                         if (blueprint.renameLayer(layer, name)) {
                             revalidate();
                         }
                     },
-                    layer.name(), false);
+                    layer.name(),
+                    false);
             nameRow.setTextValidator(name -> blueprint.canRenameLayer(layer, name));
             group.addConfigurator(nameRow);
-            StringConfigurator inputsRow = new StringConfigurator("es.abp.layer.inputs",
+            StringConfigurator inputsRow = new StringConfigurator(
+                    "es.abp.layer.inputs",
                     () -> String.join(", ", layer.inputs()),
                     text -> {
                         if (blueprint.setLayerInputs(layer, List.of(text.split(",")))) {
                             revalidate();
                         }
                     },
-                    String.join(", ", layer.inputs()), false);
+                    String.join(", ", layer.inputs()),
+                    false);
             inputsRow.setTips(Component.translatable("es.abp.layer.inputs.tip"));
             group.addConfigurator(inputsRow);
         }));

@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.core.collision;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The wireframe is the shape.</b>
@@ -53,7 +52,8 @@ class ShapeOutlineTest {
             // unordered, so the same edge drawn the other way round is still the same edge
             String a = corner(line, 0);
             String b = corner(line, 1);
-            assertTrue(edges.add(a.compareTo(b) < 0 ? a + "-" + b : b + "-" + a),
+            assertTrue(
+                    edges.add(a.compareTo(b) < 0 ? a + "-" + b : b + "-" + a),
                     "the same edge is drawn twice: " + a + " to " + b);
         }
         assertEquals(8, corners.size(), "every corner of the box is reached");
@@ -91,7 +91,9 @@ class ShapeOutlineTest {
             }
         }
         for (int axis = 0; axis < 3; axis++) {
-            assertEquals(ShapeOutline.SEGMENTS, flatIn[axis],
+            assertEquals(
+                    ShapeOutline.SEGMENTS,
+                    flatIn[axis],
                     "one ring should be flat in axis " + axis + ", got " + flatIn[axis] + " segments");
         }
     }
@@ -120,9 +122,9 @@ class ShapeOutlineTest {
                 lowest = Math.min(lowest, y);
                 // ⚠️ Anywhere on the capsule, not just the rings: this is the test that a point never
                 // leaves the surface, which is what a wrong cap arc does
-                assertTrue(distanceToSurface(line, end, radius, halfHeight) < 1e-3f,
-                        "a point off the capsule's surface: " + line[end * 3] + ", " + y + ", "
-                                + line[end * 3 + 2]);
+                assertTrue(
+                        distanceToSurface(line, end, radius, halfHeight) < 1e-3f,
+                        "a point off the capsule's surface: " + line[end * 3] + ", " + y + ", " + line[end * 3 + 2]);
                 if (Math.abs(y - halfHeight) < EPS) {
                     onTopRing++;
                 } else if (Math.abs(y + halfHeight) < EPS) {
@@ -135,10 +137,10 @@ class ShapeOutlineTest {
         // ⚠️ Counted per end, not together: "at least two rings' worth of points at ±halfHeight" would
         // survive losing one ring entirely, since the other one plus the side lines and the caps' first
         // points make the total up on their own.
-        assertTrue(onTopRing >= ShapeOutline.SEGMENTS,
+        assertTrue(
+                onTopRing >= ShapeOutline.SEGMENTS,
                 "the top ring is drawn at the half height: " + onTopRing + " points");
-        assertTrue(onBottomRing >= ShapeOutline.SEGMENTS,
-                "and the bottom one: " + onBottomRing + " points");
+        assertTrue(onBottomRing >= ShapeOutline.SEGMENTS, "and the bottom one: " + onBottomRing + " points");
     }
 
     /** How far a point is from the capsule's surface — zero on it. */

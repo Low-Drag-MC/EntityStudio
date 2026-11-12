@@ -46,7 +46,10 @@ import net.minecraft.server.level.ServerPlayer;
  * instant and cannot be replayed; a layered move is state, crosses in the correction, and is re-run.
  * That is the case the whole type was built for, and it is the case that goes red without it.
  */
-@LDLRegister(name = "es_mp_knockback", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_knockback",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpKnockbackScenario implements MPScenario {
 
@@ -61,6 +64,7 @@ public class MpKnockbackScenario implements MPScenario {
     private static final String PUSH_SPEED = "es.mp.kb.push_speed";
     /** The driver's own count, kept on its own client: scratch does not cross processes. */
     private static final String CORRECTED_BEFORE = "es.mp.kb.corrected_before";
+
     private static final String BLOW_FROM = "es.mp.kb.blow_from";
     private static final String BLOW_TO = "es.mp.kb.blow_to";
 
@@ -74,19 +78,17 @@ public class MpKnockbackScenario implements MPScenario {
     @Override
     public void define(MPScenarioBuilder s) {
         s.server("author the fixture prefabs on the server", sc -> EsMpFixtures.install());
-        s.allClients("author them on each client too", b -> b
-                .step("write", ctx -> EsMpFixtures.install()));
+        s.allClients("author them on each client too", b -> b.step("write", ctx -> EsMpFixtures.install()));
 
-        s.server("stand the driver facing +Z, the watcher behind",
-                sc -> EsMpStage.stand(sc, 0, -6, 0f));
+        s.server("stand the driver facing +Z, the watcher behind", sc -> EsMpStage.stand(sc, 0, -6, 0f));
         s.serverSettle(20);
 
-        s.server("give the driver a mover",
+        s.server(
+                "give the driver a mover",
                 sc -> EsMpStage.mount(sc, EsMpFixtures.MOUNT, EsMpFixtures.STRAFE_LOCKED, "control"));
         s.serverWaitUntil("the server has one", sc -> EsMpStage.driverMover(sc) != null);
 
-        s.client(EsMpStage.DRIVER, "the driver takes the controls and walks", b -> b
-                .timeoutMs(20_000)
+        s.client(EsMpStage.DRIVER, "the driver takes the controls and walks", b -> b.timeoutMs(20_000)
                 .waitUntil("the mount arrives", ctx -> EsMpClient.ownMover(ctx) != null)
                 .timeoutMs(15_000)
                 .waitUntil("and this copy is the one predicting", ctx -> {
@@ -95,8 +97,10 @@ public class MpKnockbackScenario implements MPScenario {
                 })
                 .settleMs(WALK_MS)
                 .step("hold W", EsMpClient::holdForward)
-                .step("count the corrections so far", ctx -> ctx.put(CORRECTED_BEFORE,
-                        EsMpClient.ownMover(ctx).correctionsApplied())));
+                .step(
+                        "count the corrections so far",
+                        ctx -> ctx.put(
+                                CORRECTED_BEFORE, EsMpClient.ownMover(ctx).correctionsApplied())));
 
         // ⚠️ The hit is dealt on the SERVER and nowhere else. A shove the client also applied locally
         // would pass this scenario without the correction ever having worked — the client would be
@@ -105,8 +109,9 @@ public class MpKnockbackScenario implements MPScenario {
         // ⚠️ Fetched, not put in the scratch map. Scratch is per-process — a value the server
         // `put`s is invisible to every client, so a check reading it would silently compare against
         // its own fallback for ever. Only fetch() crosses.
-        s.fetch(SERVER_Z_BEFORE, "where the server has the driver before the hit", Double.class,
-                sc -> sc.player(EsMpStage.DRIVER).getZ());
+        s.fetch(SERVER_Z_BEFORE, "where the server has the driver before the hit", Double.class, sc -> sc.player(
+                        EsMpStage.DRIVER)
+                .getZ());
 
         s.server("hit the driver, on the server only", sc -> {
             ServerPlayer driver = sc.player(EsMpStage.DRIVER);
@@ -127,19 +132,19 @@ public class MpKnockbackScenario implements MPScenario {
         // when a request from it has arrived (ServerPrediction spends one per move), so the tick
         // after the hit is the tick the shove lands on only if that tick's request was already
         // there. One run in five it was not, and a single look read the walk.
-        s.serverWaitUntil("the shove reached the server's solver: travelling backwards, against "
-                + "the walk it was doing", sc -> {
-            MovementComponent mover = EsMpStage.driverMover(sc);
-            return mover != null && mover.state().velocity.z < -1f;
-        });
+        s.serverWaitUntil(
+                "the shove reached the server's solver: travelling backwards, against " + "the walk it was doing",
+                sc -> {
+                    MovementComponent mover = EsMpStage.driverMover(sc);
+                    return mover != null && mover.state().velocity.z < -1f;
+                });
         s.serverSettle(5);
 
         // ⚠️ Everything comes to rest BEFORE the comparison. The first version of this scenario
         // fetched the server's position six ticks after the hit and then asked a still-walking
         // client to match it — comparing a live number against a stale one, which cannot converge
         // and times out looking exactly like a replication failure.
-        s.client(EsMpStage.DRIVER, "the driver stops pressing", b -> b
-                .step("let go", EsMpClient::release)
+        s.client(EsMpStage.DRIVER, "the driver stops pressing", b -> b.step("let go", EsMpClient::release)
                 .timeoutMs(10_000)
                 .waitUntil("and comes to rest", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
@@ -151,13 +156,17 @@ public class MpKnockbackScenario implements MPScenario {
         });
         s.serverSettle(4);
 
-        s.fetch(SERVER_Z_AFTER, "where the server has the driver once everything is still",
-                Double.class, sc -> sc.player(EsMpStage.DRIVER).getZ());
+        s.fetch(
+                SERVER_Z_AFTER,
+                "where the server has the driver once everything is still",
+                Double.class,
+                sc -> sc.player(EsMpStage.DRIVER).getZ());
 
         s.client(EsMpStage.DRIVER, "the shove reached the predicting client", b -> {
             // The server put the shove on a frame this client had not run and told it which
             // (MovementComponent.scheduleForTheDriver — Unreal's Schedule Layered Move (Authority)); an autonomous
-            // copy refuses the ordinary broadcast, and takes no shove of its own from anything but the world. So if this
+            // copy refuses the ordinary broadcast, and takes no shove of its own from anything but the world. So if
+            // this
             // client is standing where the server says, the schedule put it there — and had the shove been lost, this
             // client would be roughly a knockback's worth of blocks further forward, at rest, for ever.
             b.check("this client is where the server says, at rest", ctx -> {
@@ -175,13 +184,13 @@ public class MpKnockbackScenario implements MPScenario {
             b.check("and the hit sent it backwards through its own walk", ctx -> {
                 double before = ctx.get(SERVER_Z_BEFORE);
                 double after = ctx.get(SERVER_Z_AFTER);
-                ctx.log("hit at " + before + ", came to rest at " + after
-                        + " (walking +Z the whole time)");
+                ctx.log("hit at " + before + ", came to rest at " + after + " (walking +Z the whole time)");
                 return after < before;
             });
 
             // ⭐ Without a correction: on the frame both ends were told, rather than the server's alone and the client
-            // dragged after it. ⚠️ Until doc 54 §9 this was how it arrived, and this client also took the hurt's echo of
+            // dragged after it. ⚠️ Until doc 54 §9 this was how it arrived, and this client also took the hurt's echo
+            // of
             // the server's velocity for a shove of its own.
             b.check("and it got there without being corrected", ctx -> {
                 int before = ctx.get(CORRECTED_BEFORE);
@@ -193,7 +202,8 @@ public class MpKnockbackScenario implements MPScenario {
 
         s.server("and the shove ended rather than lingering", sc -> {
             MovementComponent mover = EsMpStage.driverMover(sc);
-            sc.check("a zero-duration move does not survive its tick",
+            sc.check(
+                    "a zero-duration move does not survive its tick",
                     mover != null && mover.state().layered.isEmpty());
         });
 
@@ -205,28 +215,32 @@ public class MpKnockbackScenario implements MPScenario {
         // could look at it — which reads exactly like "the client never got it".
         s.server("push the driver for five seconds, server side only", sc -> {
             MovementComponent mover = EsMpStage.driverMover(sc);
-            mover.queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered
-                    .LinearVelocityMove.push(new org.joml.Vector3f(0f, 0f, -3f), 5f,
-                            com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode
-                                    .OVERRIDE_VELOCITY));
+            mover.queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove.push(
+                    new org.joml.Vector3f(0f, 0f, -3f),
+                    5f,
+                    com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_VELOCITY));
             sc.check("the push is running on the server", mover.state().layered.size() == 1);
         });
         // sampled while it is still going, so what the client is compared against is a body being
         // pushed rather than one that has finished being pushed
         s.serverSettle(4);
-        s.fetch(PUSH_ACTIVE, "whether the server is still pushing", Integer.class,
-                sc -> EsMpStage.driverMover(sc).state().layered.size());
+        s.fetch(PUSH_ACTIVE, "whether the server is still pushing", Integer.class, sc -> EsMpStage.driverMover(sc)
+                .state()
+                .layered
+                .size());
         // ⚠️ SPEED, not position. Position is the integral of the push, so comparing a fetched
         // sample against a live client reading measures the gap between the two readings — a
         // previous version of this check failed by exactly 3.75 blocks, which is 3 b/s times the
         // 1.25 s the intervening steps took. The velocity a push produces is constant for its
         // duration and so says "the same push is running here" without depending on when you look.
-        s.fetch(PUSH_SPEED, "and how fast that push is moving it", Double.class,
+        s.fetch(
+                PUSH_SPEED,
+                "and how fast that push is moving it",
+                Double.class,
                 sc -> EsMpStage.driverDouble(sc, MovementComponent::horizontalSpeed));
 
         s.client(EsMpStage.DRIVER, "the predicting client is running the same push", b -> {
-            b.check("the server says the push is still going", ctx ->
-                    ctx.<Integer>get(PUSH_ACTIVE) > 0);
+            b.check("the server says the push is still going", ctx -> ctx.<Integer>get(PUSH_ACTIVE) > 0);
 
             // ⚠️ THE assertion of this file. The client is autonomous: it refuses broadcasts and
             // simulates its own ticks, so the only way it can be running a move nobody told it to
@@ -243,8 +257,8 @@ public class MpKnockbackScenario implements MPScenario {
                 MovementComponent mover = EsMpClient.ownMover(ctx);
                 double server = ctx.get(PUSH_SPEED);
                 double here = mover == null ? Double.NaN : mover.horizontalSpeed();
-                ctx.log("push speed: server " + server + ", here " + here
-                        + " (layered=" + (mover == null ? -1 : mover.state().layered.size()) + ")");
+                ctx.log("push speed: server " + server + ", here " + here + " (layered="
+                        + (mover == null ? -1 : mover.state().layered.size()) + ")");
                 return Math.abs(here - server) < 0.5;
             });
         });
@@ -252,18 +266,18 @@ public class MpKnockbackScenario implements MPScenario {
         // And then position, which is only comparable once nothing is moving. Cancelling on the
         // server rather than waiting out the five seconds: what is being checked is that the two
         // ends agree, not how long a push lasts.
-        s.server("stop the push", sc -> EsMpStage.driverMover(sc).cancelLayeredMoves(
-                com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove.TYPE));
+        s.server("stop the push", sc -> EsMpStage.driverMover(sc)
+                .cancelLayeredMoves(com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove.TYPE));
         s.serverWaitUntil("and the server's copy comes to rest", sc -> {
             MovementComponent mover = EsMpStage.driverMover(sc);
             return mover != null && mover.horizontalSpeed() < 0.5f;
         });
         s.serverSettle(6);
-        s.fetch(PUSH_Z, "where the push left it, once everything is still", Double.class,
-                sc -> sc.player(EsMpStage.DRIVER).getZ());
+        s.fetch(PUSH_Z, "where the push left it, once everything is still", Double.class, sc -> sc.player(
+                        EsMpStage.DRIVER)
+                .getZ());
 
-        s.client(EsMpStage.DRIVER, "and the two ends agree about where the push left it", b -> b
-                .timeoutMs(10_000)
+        s.client(EsMpStage.DRIVER, "and the two ends agree about where the push left it", b -> b.timeoutMs(10_000)
                 .waitUntil("this client stops too", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     return mover != null && mover.horizontalSpeed() < 0.5f;
@@ -272,8 +286,7 @@ public class MpKnockbackScenario implements MPScenario {
                     double server = ctx.get(PUSH_Z);
                     var player = ctx.mc().player;
                     double here = player == null ? Double.NaN : player.getZ();
-                    ctx.log("after the push: server " + server + ", here " + here
-                            + ", " + (here - server) + " apart");
+                    ctx.log("after the push: server " + server + ", here " + here + ", " + (here - server) + " apart");
                     return Math.abs(here - server) < 1.0;
                 }));
 
@@ -286,8 +299,13 @@ public class MpKnockbackScenario implements MPScenario {
         // back where the stage stood it, the watcher six blocks behind, so the blow knocks it forward
         s.server("put the driver back in front of the watcher", EsMpStage::resetDriver);
         s.serverSettle(20);
-        s.client(EsMpStage.DRIVER, "count the corrections before the blow", b -> b
-                .step("count", ctx -> ctx.put(CORRECTED_BEFORE, EsMpClient.ownMover(ctx).correctionsApplied())));
+        s.client(
+                EsMpStage.DRIVER,
+                "count the corrections before the blow",
+                b -> b.step(
+                        "count",
+                        ctx -> ctx.put(
+                                CORRECTED_BEFORE, EsMpClient.ownMover(ctx).correctionsApplied())));
         s.server("the watcher, behind, strikes the driver", sc -> {
             sc.put(BLOW_FROM, sc.player(EsMpStage.DRIVER).getZ());
             sc.player(EsMpStage.WATCHER).attack(sc.player(EsMpStage.DRIVER));
@@ -301,9 +319,9 @@ public class MpKnockbackScenario implements MPScenario {
             return mover != null && mover.horizontalSpeed() < 0.5f;
         });
         s.serverSettle(4);
-        s.fetch(BLOW_TO, "where the blow left it", Double.class, sc -> sc.player(EsMpStage.DRIVER).getZ());
-        s.client(EsMpStage.DRIVER, "the blow reached this client too, without a correction", b -> b
-                .timeoutMs(10_000)
+        s.fetch(BLOW_TO, "where the blow left it", Double.class, sc -> sc.player(EsMpStage.DRIVER)
+                .getZ());
+        s.client(EsMpStage.DRIVER, "the blow reached this client too, without a correction", b -> b.timeoutMs(10_000)
                 .waitUntil("at rest where the server says", ctx -> {
                     double server = ctx.get(BLOW_TO);
                     var player = ctx.mc().player;
@@ -318,8 +336,7 @@ public class MpKnockbackScenario implements MPScenario {
                     return now == before;
                 }));
 
-        s.teardownAllClients("give the keyboard back", b -> b
-                .step("release", EsMpClient::release)
+        s.teardownAllClients("give the keyboard back", b -> b.step("release", EsMpClient::release)
                 .step("first person", EsMpClient::firstPerson));
         s.teardownServer("unmount", sc -> {
             EsMpStage.unmount(sc, EsMpFixtures.MOUNT);

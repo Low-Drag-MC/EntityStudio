@@ -55,8 +55,7 @@ public final class BonePose {
 
     private final Vector3f scale = new Vector3f(1f, 1f, 1f);
 
-    public BonePose() {
-    }
+    public BonePose() {}
 
     public BonePose(BonePose other) {
         set(other);
@@ -104,15 +103,15 @@ public final class BonePose {
 
     /** The turn as a quaternion, in the convention the bake composes with. */
     public Quaternionf turn() {
-        return AdditiveBake.eulerToQuaternion(new float[]{rotation.x, rotation.y, rotation.z});
+        return AdditiveBake.eulerToQuaternion(new float[] {rotation.x, rotation.y, rotation.z});
     }
 
     /** {@code {tx,ty,tz}}, {@code {rx,ry,rz}} degrees or {@code {sx,sy,sz}} for one path. */
     public float[] valuesFor(ClipDocument.AdditivePath path) {
         return switch (path) {
-            case TRANSLATION -> new float[]{translation.x, translation.y, translation.z};
-            case ROTATION -> new float[]{rotation.x, rotation.y, rotation.z};
-            case SCALE -> new float[]{scale.x, scale.y, scale.z};
+            case TRANSLATION -> new float[] {translation.x, translation.y, translation.z};
+            case ROTATION -> new float[] {rotation.x, rotation.y, rotation.z};
+            case SCALE -> new float[] {scale.x, scale.y, scale.z};
         };
     }
 

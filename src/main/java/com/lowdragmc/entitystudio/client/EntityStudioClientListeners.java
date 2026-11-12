@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.prefab.WorldUIs;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.CommandSourceStack;
 import net.neoforged.api.distmarker.Dist;
@@ -12,8 +13,6 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
-
-import java.util.List;
 
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.GAME)
 public class EntityStudioClientListeners {
@@ -56,8 +55,8 @@ public class EntityStudioClientListeners {
     @SubscribeEvent
     public static void onFrameRendered(RenderFrameEvent.Post event) {
         var level = net.minecraft.client.Minecraft.getInstance().level;
-        StudioProfiler.onFrame(level == null ? 0
-                : com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.activeCount(level));
+        StudioProfiler.onFrame(
+                level == null ? 0 : com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.activeCount(level));
         FeetLog.onFrame();
     }
 }

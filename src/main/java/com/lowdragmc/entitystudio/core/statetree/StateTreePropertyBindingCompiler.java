@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Turning the editor's bindings into copy batches</b> — Unreal's {@code FStateTreePropertyBindingCompiler}
@@ -47,7 +46,8 @@ public final class StateTreePropertyBindingCompiler {
     }
 
     /** {@link #compileBatch(StateTreeBindableStructDesc, List, boolean, int, int)} with no property functions. */
-    public int compileBatch(StateTreeBindableStructDesc target, List<StateTreeEditorPropertyBinding> all, boolean output) {
+    public int compileBatch(
+            StateTreeBindableStructDesc target, List<StateTreeEditorPropertyBinding> all, boolean output) {
         return compileBatch(target, all, output, -1, -1);
     }
 
@@ -57,12 +57,17 @@ public final class StateTreePropertyBindingCompiler {
      * property functions run before them ({@code -1} for none). The batch's index, {@code -1} when there is nothing to copy,
      * and {@code -2} on an error (logged). {@code output} picks the bindings that are output ones.
      */
-    public int compileBatch(StateTreeBindableStructDesc target, List<StateTreeEditorPropertyBinding> all, boolean output,
-                            int functionsBegin, int functionsEnd) {
+    public int compileBatch(
+            StateTreeBindableStructDesc target,
+            List<StateTreeEditorPropertyBinding> all,
+            boolean output,
+            int functionsBegin,
+            int functionsEnd) {
         List<StateTreePropertyBindings.Copy> copies = new ArrayList<>();
         List<StateTreePropertyAccess.ResolvedPath> targets = new ArrayList<>();
         for (StateTreeEditorPropertyBinding binding : all) {
-            if (binding.output() != output || !target.id().equals(binding.targetPath().structId())) {
+            if (binding.output() != output
+                    || !target.id().equals(binding.targetPath().structId())) {
                 continue;
             }
             StateTreeBindableStructDesc source = sourceById(binding.sourcePath().structId());
@@ -71,14 +76,14 @@ public final class StateTreePropertyBindingCompiler {
                 return -2;
             }
             StringBuilder error = new StringBuilder();
-            StateTreePropertyAccess.ResolvedPath sourcePath = StateTreePropertyAccess.resolve(source.layout(),
-                    binding.sourcePath(), error);
+            StateTreePropertyAccess.ResolvedPath sourcePath =
+                    StateTreePropertyAccess.resolve(source.layout(), binding.sourcePath(), error);
             if (sourcePath == null) {
                 log.error(target.name(), "Resolving path in " + source.name() + ": " + error);
                 return -2;
             }
-            StateTreePropertyAccess.ResolvedPath targetPath = StateTreePropertyAccess.resolve(target.layout(),
-                    binding.targetPath(), error);
+            StateTreePropertyAccess.ResolvedPath targetPath =
+                    StateTreePropertyAccess.resolve(target.layout(), binding.targetPath(), error);
             if (targetPath == null) {
                 log.error(target.name(), "Resolving path in " + target.name() + ": " + error);
                 return -2;
@@ -87,14 +92,18 @@ public final class StateTreePropertyBindingCompiler {
             StateTreePropertyType targetType = targetPath.leafType();
             StateTreePropertyType from = output ? targetType : sourceType;
             StateTreePropertyType to = output ? sourceType : targetType;
-            if (from == null || to == null || (output && sourcePath.isWhole())
+            if (from == null
+                    || to == null
+                    || (output && sourcePath.isWhole())
                     || StateTreePropertyAccess.copyType(from, to) == null) {
-                log.error(target.name(), "Cannot copy properties between " + describe(source, binding.sourcePath())
-                        + " and " + describe(target, binding.targetPath()) + ", properties are incompatible.");
+                log.error(
+                        target.name(),
+                        "Cannot copy properties between " + describe(source, binding.sourcePath()) + " and "
+                                + describe(target, binding.targetPath()) + ", properties are incompatible.");
                 return -2;
             }
-            copies.add(new StateTreePropertyBindings.Copy(source.handle(), addSourceStruct(source), binding.sourcePath(),
-                    binding.targetPath(), output));
+            copies.add(new StateTreePropertyBindings.Copy(
+                    source.handle(), addSourceStruct(source), binding.sourcePath(), binding.targetPath(), output));
             targets.add(targetPath);
         }
         if (copies.isEmpty()) {
@@ -114,8 +123,8 @@ public final class StateTreePropertyBindingCompiler {
      * first (Unreal's lower offset), then the lower index, then the shorter path — so a whole list is copied before an element
      * of it, and an element before a member of it. Stable.
      */
-    private static void sortByTarget(List<StateTreePropertyBindings.Copy> copies,
-                                     List<StateTreePropertyAccess.ResolvedPath> targets) {
+    private static void sortByTarget(
+            List<StateTreePropertyBindings.Copy> copies, List<StateTreePropertyAccess.ResolvedPath> targets) {
         List<Integer> order = new ArrayList<>();
         for (int i = 0; i < copies.size(); i++) {
             order.add(i);
@@ -136,7 +145,8 @@ public final class StateTreePropertyBindingCompiler {
             if (byOrder != 0) {
                 return byOrder;
             }
-            int byIndex = Integer.compare(a.steps().get(i).arrayIndex(), b.steps().get(i).arrayIndex());
+            int byIndex = Integer.compare(
+                    a.steps().get(i).arrayIndex(), b.steps().get(i).arrayIndex());
             if (byIndex != 0) {
                 return byIndex;
             }

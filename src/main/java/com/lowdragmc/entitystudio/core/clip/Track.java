@@ -35,14 +35,37 @@ public final class Track {
         this.values = values.clone();
     }
 
-    public String jointName() { return jointName; }
-    public TrackPath path() { return path; }
-    public Interpolation interp() { return interp; }
-    public int keyCount() { return times.length; }
-    public float startTime() { return times[0]; }
-    public float endTime() { return times[times.length - 1]; }
-    public float[] copyTimes() { return times.clone(); }
-    public float[] copyValues() { return values.clone(); }
+    public String jointName() {
+        return jointName;
+    }
+
+    public TrackPath path() {
+        return path;
+    }
+
+    public Interpolation interp() {
+        return interp;
+    }
+
+    public int keyCount() {
+        return times.length;
+    }
+
+    public float startTime() {
+        return times[0];
+    }
+
+    public float endTime() {
+        return times[times.length - 1];
+    }
+
+    public float[] copyTimes() {
+        return times.clone();
+    }
+
+    public float[] copyValues() {
+        return values.clone();
+    }
 
     /**
      * Samples this track at time {@code t} (already loop-normalized/clamped by the caller)
@@ -76,10 +99,16 @@ public final class Track {
     private static void normalize4(float[] q) {
         float len = (float) Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
         if (len < 1e-8f) {
-            q[0] = 0; q[1] = 0; q[2] = 0; q[3] = 1;
+            q[0] = 0;
+            q[1] = 0;
+            q[2] = 0;
+            q[3] = 1;
         } else {
             float inv = 1f / len;
-            q[0] *= inv; q[1] *= inv; q[2] *= inv; q[3] *= inv;
+            q[0] *= inv;
+            q[1] *= inv;
+            q[2] *= inv;
+            q[3] *= inv;
         }
     }
 }

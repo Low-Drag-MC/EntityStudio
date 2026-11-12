@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.core.warp;
 
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3d;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
 
 /**
  * The switch-off conditions a body has, by the warp target they sit on — Unreal's
@@ -45,8 +44,7 @@ public final class SwitchOffConditions {
     }
 
     /** One condition, the target it sits on, and what the last pass made of it — {@link #judged}. */
-    public record Judged(String target, SwitchOffCondition condition, Verdict verdict) {
-    }
+    public record Judged(String target, SwitchOffCondition condition, Verdict verdict) {}
 
     /** The conditions on one target, and what the last pass that reached them made of each. */
     private static final class Attached {
@@ -128,7 +126,9 @@ public final class SwitchOffConditions {
             Attached attached = entry.getValue();
             boolean current = attached.judgedOn == passes;
             for (int i = 0; i < attached.conditions.size(); i++) {
-                found.add(new Judged(entry.getKey(), attached.conditions.get(i),
+                found.add(new Judged(
+                        entry.getKey(),
+                        attached.conditions.get(i),
                         current ? Verdict.byOrdinal(attached.verdicts[i]) : Verdict.NOT_JUDGED));
             }
         }
@@ -148,8 +148,12 @@ public final class SwitchOffConditions {
      * @param locator answers a condition measured against another entity; {@link EntityLocator#NONE} skips those
      * @param scripts answers {@link ScriptCondition}s; null skips those
      */
-    public void evaluate(WarpTargetSet targets, Vector3d owner, float ownerYaw, EntityLocator locator,
-                         @Nullable ConditionEvaluator scripts) {
+    public void evaluate(
+            WarpTargetSet targets,
+            Vector3d owner,
+            float ownerYaw,
+            EntityLocator locator,
+            @Nullable ConditionEvaluator scripts) {
         passes++;
         if (byTarget.isEmpty() || targets.isEmpty()) {
             return;
@@ -245,18 +249,23 @@ public final class SwitchOffConditions {
     }
 
     @Nullable
-    private static ConditionContext contextFor(SwitchOffCondition condition, WarpTarget target, Vector3d owner,
-                                               float ownerYaw, EntityLocator locator,
-                                               @Nullable ConditionEvaluator scripts, double[] scratch) {
+    private static ConditionContext contextFor(
+            SwitchOffCondition condition,
+            WarpTarget target,
+            Vector3d owner,
+            float ownerYaw,
+            EntityLocator locator,
+            @Nullable ConditionEvaluator scripts,
+            double[] scratch) {
         if (condition.useWarpTargetAsLocation) {
-            return new ConditionContext(owner, ownerYaw, new Vector3d(target.x(), target.y(), target.z()),
-                    target.yaw(), scripts);
+            return new ConditionContext(
+                    owner, ownerYaw, new Vector3d(target.x(), target.y(), target.z()), target.yaw(), scripts);
         }
         if (locator == null || !locator.locate(condition.targetEntityId, "", scratch)) {
             return null;
         }
-        return new ConditionContext(owner, ownerYaw, new Vector3d(scratch[0], scratch[1], scratch[2]),
-                (float) scratch[3], scripts);
+        return new ConditionContext(
+                owner, ownerYaw, new Vector3d(scratch[0], scratch[1], scratch[2]), (float) scratch[3], scripts);
     }
 
     @Override

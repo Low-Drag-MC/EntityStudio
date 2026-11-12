@@ -13,8 +13,6 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -23,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The parameters a {@code Custom Script Event} declares — Unreal's user-defined pins on a
@@ -88,8 +87,7 @@ public final class EventParams {
     /** What a freshly added parameter is called until the author renames it. */
     public static final String NEW_PARAM = "param";
 
-    private EventParams() {
-    }
+    private EventParams() {}
 
     /** The pin of the parameter at {@code index}, on the event's outputs and on a caller's inputs alike. */
     public static String portId(int index) {
@@ -203,7 +201,8 @@ public final class EventParams {
             if (node instanceof ICustomNodeModel custom
                     && custom.getNode() instanceof EsLatentNodes.CustomScriptEventCaller caller
                     && node instanceof NodeModel nodeModel) {
-                List<Param> declared = EsLatentNodes.declaredEvents(caller.scriptRef(), model).get(caller.eventName());
+                List<Param> declared =
+                        EsLatentNodes.declaredEvents(caller.scriptRef(), model).get(caller.eventName());
                 if (declared == null) {
                     continue;
                 }
@@ -231,8 +230,12 @@ public final class EventParams {
      * back on the pins the parameters now occupy. A parameter that is gone takes its wires with
      * it, as in Unreal.
      */
-    public static void redeclare(@Nullable GraphModel model, @Nullable NodeModel event, String eventName,
-                                 List<Param> before, List<Param> after) {
+    public static void redeclare(
+            @Nullable GraphModel model,
+            @Nullable NodeModel event,
+            String eventName,
+            List<Param> before,
+            List<Param> after) {
         redeclare(model, event, callersOf(model, eventName), before, after);
     }
 
@@ -248,8 +251,12 @@ public final class EventParams {
      * of the rpc list for one commit, and no test that built a graph and loaded it could see it:
      * a load defines every node once, from the declaration, so both ends agree.
      */
-    public static void redeclare(@Nullable GraphModel model, @Nullable NodeModel event,
-                                 List<NodeModel> callers, List<Param> before, List<Param> after) {
+    public static void redeclare(
+            @Nullable GraphModel model,
+            @Nullable NodeModel event,
+            List<NodeModel> callers,
+            List<Param> before,
+            List<Param> after) {
         if (event == null) {
             return;
         }
@@ -282,13 +289,13 @@ public final class EventParams {
             inputs.put(caller, captured);
         }
 
-        GraphAuthoring.setOption(event, OPTION, write(after));   // re-defines the event
+        GraphAuthoring.setOption(event, OPTION, write(after)); // re-defines the event
         callers.forEach(NodeModel::defineNode);
 
         for (int i = 0; i < before.size(); i++) {
             int to = moved[i];
             if (to < 0) {
-                continue;   // removed: its wires go with it
+                continue; // removed: its wires go with it
             }
             PortModel output = event.getOutputsById().get(portId(to));
             for (PortModel target : outputs.get(i)) {
@@ -306,8 +313,7 @@ public final class EventParams {
     }
 
     /** What an input pin was holding: the output wired into it, and its embedded constant. */
-    private record Captured(@Nullable PortModel source, @Nullable Object constant) {
-    }
+    private record Captured(@Nullable PortModel source, @Nullable Object constant) {}
 
     /**
      * Where each parameter of {@code before} is in {@code after}, or -1 for gone. Matched by
@@ -405,7 +411,7 @@ public final class EventParams {
         }
         var constant = node.getInputConstantsById().get(port.getUniqueName());
         if (constant != null) {
-            constant.trySetValue(value);   // a parameter retyped under a constant of the old type keeps its default
+            constant.trySetValue(value); // a parameter retyped under a constant of the old type keeps its default
         }
     }
 
@@ -416,10 +422,10 @@ public final class EventParams {
      * reorder — Unreal's Inputs list in the event's Details. Reads the declaration every time and
      * hands every change to {@code commit} whole, which is {@link #redeclare} on the node.
      */
-    public static Configurator rows(Supplier<List<Param>> current, Consumer<List<Param>> commit,
-                                    Supplier<Collection<TypeHandle>> types) {
-        ArrayConfiguratorGroup<Param> group = new ArrayConfiguratorGroup<>("es.node.option.params", false, current,
-                (get, set) -> row(get, set, types), true);
+    public static Configurator rows(
+            Supplier<List<Param>> current, Consumer<List<Param>> commit, Supplier<Collection<TypeHandle>> types) {
+        ArrayConfiguratorGroup<Param> group = new ArrayConfiguratorGroup<>(
+                "es.node.option.params", false, current, (get, set) -> row(get, set, types), true);
         group.setAddDefault(() -> new Param(NEW_PARAM, TypeHandles.FLOAT));
         group.setCanAdd(true);
         group.setCanRemove(true);
@@ -442,14 +448,21 @@ public final class EventParams {
      */
     private static Configurator row(Supplier<Param> get, Consumer<Param> set, Supplier<Collection<TypeHandle>> types) {
         ConfiguratorGroup row = new ConfiguratorGroup(get.get().name(), false);
-        StringConfigurator name = new StringConfigurator("es.node.option.param_name",
-                () -> get.get().name(), value -> {
+        StringConfigurator name = new StringConfigurator(
+                "es.node.option.param_name",
+                () -> get.get().name(),
+                value -> {
                     set.accept(get.get().withName(value));
                     row.setLabel(value);
-                }, "", false);
-        SearchComponentConfigurator<TypeHandle> type = new SearchComponentConfigurator<>("es.node.option.param_type",
-                () -> get.get().type(), picked -> set.accept(get.get().withType(picked)),
-                KGSearchConfigurators.typeHandleSearch(types), false);
+                },
+                "",
+                false);
+        SearchComponentConfigurator<TypeHandle> type = new SearchComponentConfigurator<>(
+                "es.node.option.param_type",
+                () -> get.get().type(),
+                picked -> set.accept(get.get().withType(picked)),
+                KGSearchConfigurators.typeHandleSearch(types),
+                false);
         // repeated once per row, so a test picks a row with query("#es_param_name").nth(i)
         name.textField.setId("es_param_name");
         type.setId("es_param_type");

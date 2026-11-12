@@ -20,16 +20,13 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class ESStateNetwork {
 
-    private ESStateNetwork() {
-    }
+    private ESStateNetwork() {}
 
     @SubscribeEvent
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar("1");
-        registrar.playToClient(ESStatePayload.TYPE, ESStatePayload.STREAM_CODEC,
-                ESStateReceiver::receive);
-        registrar.playToServer(ESStateResyncPayload.TYPE, ESStateResyncPayload.STREAM_CODEC,
-                ESStateNetwork::resync);
+        registrar.playToClient(ESStatePayload.TYPE, ESStatePayload.STREAM_CODEC, ESStateReceiver::receive);
+        registrar.playToServer(ESStateResyncPayload.TYPE, ESStateResyncPayload.STREAM_CODEC, ESStateNetwork::resync);
     }
 
     /**
@@ -41,8 +38,7 @@ public final class ESStateNetwork {
      * the answer to.
      */
     private static void resync(ESStateResyncPayload payload, IPayloadContext context) {
-        if (!(context.player() instanceof ServerPlayer asker)
-                || !(asker.level() instanceof ServerLevel level)) {
+        if (!(context.player() instanceof ServerPlayer asker) || !(asker.level() instanceof ServerLevel level)) {
             return;
         }
         Entity target = level.getEntity(payload.entityId());

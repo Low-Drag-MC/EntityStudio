@@ -1,11 +1,25 @@
 package com.lowdragmc.entitystudio.runtime.prefab.nesting;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -15,21 +29,6 @@ import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Nested prefabs below the editor (doc 42 §3–§5): placing, saving an occurrence as a record, reading it
@@ -196,7 +195,10 @@ class PrefabNestingTest {
     }
 
     private CompoundTag swordRecordIn(ResourceLocation file) {
-        CompoundTag hand = files.get(file).getCompound("root").getList("children", Tag.TAG_COMPOUND).getCompound(0);
+        CompoundTag hand = files.get(file)
+                .getCompound("root")
+                .getList("children", Tag.TAG_COMPOUND)
+                .getCompound(0);
         CompoundTag entry = hand.getList("children", Tag.TAG_COMPOUND).getCompound(0);
         assertTrue(PrefabInstanceRecord.isRecord(entry), "the hand's child is saved as a record");
         return entry;
@@ -215,7 +217,9 @@ class PrefabNestingTest {
 
         assertEquals(PrefabBaker.xor(handle.instance(), swordRoot.uuid()), sword.uuid());
         assertEquals(swordRoot.uuid(), PrefabUtility.correspondingSource(sword));
-        assertEquals(PrefabBaker.xor(handle.instance(), swordBlade.uuid()), sword.findByName("blade").uuid());
+        assertEquals(
+                PrefabBaker.xor(handle.instance(), swordBlade.uuid()),
+                sword.findByName("blade").uuid());
         assertSame(sword, PrefabUtility.outermostInstanceRoot(sword.findByName("blade")));
         assertFalse(PrefabUtility.isPartOfPrefabInstance(knight.findByName("hand")), "the knight's own object");
     }
@@ -229,7 +233,8 @@ class PrefabNestingTest {
         ESObject right = PrefabUtility.instantiatePrefab(knight, SWORD, templates);
 
         assertNotEquals(left.uuid(), right.uuid());
-        assertNotEquals(left.findByName("blade").uuid(), right.findByName("blade").uuid());
+        assertNotEquals(
+                left.findByName("blade").uuid(), right.findByName("blade").uuid());
     }
 
     /** A reference inside the sword names the blade of its own occurrence, not the other one's. */
@@ -249,7 +254,9 @@ class PrefabNestingTest {
         saveKnight();
         ESObject first = open(KNIGHT);
         ESObject second = open(KNIGHT);
-        assertEquals(placedSword(first).findByName("blade").uuid(), placedSword(second).findByName("blade").uuid());
+        assertEquals(
+                placedSword(first).findByName("blade").uuid(),
+                placedSword(second).findByName("blade").uuid());
     }
 
     // ---- saving ----
@@ -263,7 +270,8 @@ class PrefabNestingTest {
         assertNotNull(record);
         assertEquals(SWORD, record.prefab());
         assertTrue(record.isPristine(), "nothing about it differs: " + record.write());
-        assertFalse(files.get(KNIGHT).toString().contains("edge"), "none of the sword's own data is in the knight's file");
+        assertFalse(
+                files.get(KNIGHT).toString().contains("edge"), "none of the sword's own data is in the knight's file");
     }
 
     /** One changed value is one modification, at its own depth — everything else keeps following the sword. */
@@ -299,14 +307,14 @@ class PrefabNestingTest {
         ESObject knight = open(KNIGHT);
         ESObject sword = placedSword(knight);
         ESObject blade = sword.findByName("blade");
-        stats(blade).speed = 9;                                   // a value
-        stats(blade).slots.set(1, "B");                           // one element of a list
-        sword.setName("Excalibur");                               // the root's name
-        sword.transform().localPosition(0.5f, 1f, 0f);            // and its place
-        Marker marker = blade.addComponent(new Marker());         // a component added
+        stats(blade).speed = 9; // a value
+        stats(blade).slots.set(1, "B"); // one element of a list
+        sword.setName("Excalibur"); // the root's name
+        sword.transform().localPosition(0.5f, 1f, 0f); // and its place
+        Marker marker = blade.addComponent(new Marker()); // a component added
         marker.note = "added";
-        blade.addChild(new ESObject("scabbard"));                 // an object added
-        sword.findByName("gem").setParent(null, false);           // an object removed
+        blade.addChild(new ESObject("scabbard")); // an object added
+        sword.findByName("gem").setParent(null, false); // an object removed
         stats(sword).label = "renamed";
         save(KNIGHT, knight);
 
@@ -327,8 +335,10 @@ class PrefabNestingTest {
 
         PrefabInstanceRecord record = PrefabInstanceRecord.read(swordRecordIn(KNIGHT));
         assertEquals(List.of(swordGem.uuid()), record.removedObjects());
-        assertEquals(List.of(new PrefabInstanceRecord.ComponentKey(swordBlade.uuid(),
-                swordBlade.getComponent(Stats.class).id())), record.removedComponents());
+        assertEquals(
+                List.of(new PrefabInstanceRecord.ComponentKey(
+                        swordBlade.uuid(), swordBlade.getComponent(Stats.class).id())),
+                record.removedComponents());
 
         ESObject reread = placedSword(open(KNIGHT));
         assertNull(reread.findByName("gem"));
@@ -351,15 +361,19 @@ class PrefabNestingTest {
         tassel.setSiblingIndex(0);
         ESObject scabbard = new ESObject("scabbard");
         sword.addChild(scabbard);
-        scabbard.setSiblingIndex(2);   // between blade and gem
+        scabbard.setSiblingIndex(2); // between blade and gem
         save(KNIGHT, knight);
 
         ESObject reread = placedSword(open(KNIGHT));
 
-        assertEquals(List.of("tassel", "blade", "scabbard", "gem"),
+        assertEquals(
+                List.of("tassel", "blade", "scabbard", "gem"),
                 reread.childObjects().stream().map(ESObject::name).toList());
-        assertEquals(List.of("before the stats", "stats", "after the stats"), reread.components().stream()
-                .map(c -> c instanceof Marker m ? m.note : "stats").toList());
+        assertEquals(
+                List.of("before the stats", "stats", "after the stats"),
+                reread.components().stream()
+                        .map(c -> c instanceof Marker m ? m.note : "stats")
+                        .toList());
     }
 
     // ---- when the source changes ----
@@ -397,7 +411,7 @@ class PrefabNestingTest {
         swordRoot.addChild(new ESObject("hilt"));
         save(SWORD, swordRoot);
 
-        save(KNIGHT, knight);   // the knight, opened before the sword changed
+        save(KNIGHT, knight); // the knight, opened before the sword changed
 
         assertTrue(PrefabInstanceRecord.read(swordRecordIn(KNIGHT)).isPristine());
         assertNotNull(placedSword(open(KNIGHT)).findByName("hilt"));
@@ -420,9 +434,10 @@ class PrefabNestingTest {
         PrefabInstanceHandle handle = PrefabUtility.instanceOf(placedSword(bladeless));
         assertEquals(1, handle.unusedModified().size(), "not applied, and not forgotten");
         save(KNIGHT, bladeless);
-        assertEquals(1, PrefabInstanceRecord.read(swordRecordIn(KNIGHT)).modified().size(), "and written back");
+        assertEquals(
+                1, PrefabInstanceRecord.read(swordRecordIn(KNIGHT)).modified().size(), "and written back");
 
-        swordRoot.addChild(swordBlade);   // the same object, so the same id
+        swordRoot.addChild(swordBlade); // the same object, so the same id
         save(SWORD, swordRoot);
         assertEquals(9f, stats(placedSword(open(KNIGHT)).findByName("blade")).speed, "applied again");
     }
@@ -451,10 +466,13 @@ class PrefabNestingTest {
     /** A change whose component id is damaged is dropped, not read as a change of the object itself. */
     @Test
     void aDamagedComponentIdIsNotReadAsAnObjectChange() {
-        PrefabInstanceRecord.Modification change = new PrefabInstanceRecord.Modification(UUID.randomUUID(), UUID.randomUUID(),
+        PrefabInstanceRecord.Modification change = new PrefabInstanceRecord.Modification(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
                 NbtPatch.Change.set(List.of("enabled"), net.minecraft.nbt.ByteTag.valueOf(false)));
-        CompoundTag saved = new PrefabInstanceRecord(SWORD, UUID.randomUUID(), List.of(change), List.of(), List.of(),
-                List.of(), List.of()).write();
+        CompoundTag saved = new PrefabInstanceRecord(
+                        SWORD, UUID.randomUUID(), List.of(change), List.of(), List.of(), List.of(), List.of())
+                .write();
         saved.getList("modified", Tag.TAG_COMPOUND).getCompound(0).putString("component", "not an id");
 
         assertTrue(PrefabInstanceRecord.read(saved).modified().isEmpty());
@@ -471,7 +489,8 @@ class PrefabNestingTest {
         stamps.merge(SWORD, 1L, Long::sum);
         ESObject opened = open(KNIGHT);
         assertEquals(opened.uuid(), open(KNIGHT).uuid());
-        assertEquals(placedSword(opened).uuid(), placedSword(open(KNIGHT)).uuid(), "a stand-in has the same id every read");
+        assertEquals(
+                placedSword(opened).uuid(), placedSword(open(KNIGHT)).uuid(), "a stand-in has the same id every read");
 
         files.put(SWORD, sword);
         stamps.merge(SWORD, 1L, Long::sum);
@@ -501,11 +520,12 @@ class PrefabNestingTest {
                 standIns.add(object.name());
             }
         });
-        assertEquals(List.of("Missing Prefab (" + SWORD + ")"), standIns,
-                "read to the end, with the loop cut exactly once");
+        assertEquals(
+                List.of("Missing Prefab (" + SWORD + ")"), standIns, "read to the end, with the loop cut exactly once");
         assertTrue(PrefabUtility.wouldNest(KNIGHT, SWORD, templates), "and it is recognised as a loop");
         save(KNIGHT, knight);
-        assertTrue(PrefabInstanceRecord.read(swordRecordIn(KNIGHT)).isPristine(),
+        assertTrue(
+                PrefabInstanceRecord.read(swordRecordIn(KNIGHT)).isPristine(),
                 "and the knight, which changed nothing, saves nothing about it");
     }
 
@@ -518,10 +538,11 @@ class PrefabNestingTest {
     void aTemplateBuiltInsideALoopIsNotKeptForWhoeverAsksNext() {
         saveKnight();
         CompoundTag file = files.get(SWORD);
-        file.getCompound("root").getList("children", Tag.TAG_COMPOUND)
+        file.getCompound("root")
+                .getList("children", Tag.TAG_COMPOUND)
                 .add(PrefabInstanceRecord.of(KNIGHT, UUID.randomUUID()).write());
         stamps.merge(SWORD, 1L, Long::sum);
-        open(KNIGHT);   // builds the sword, and a knight inside it, on the way
+        open(KNIGHT); // builds the sword, and a knight inside it, on the way
 
         List<String> standIns = new ArrayList<>();
         templates.template(KNIGHT).forEachInSubtree(object -> {
@@ -566,12 +587,26 @@ class PrefabNestingTest {
     void aChangeTheComponentDoesNotTakeIsKeptUnused() {
         saveKnight();
         PrefabInstanceRecord record = PrefabInstanceRecord.read(swordRecordIn(KNIGHT));
-        PrefabInstanceRecord.Modification renamed = new PrefabInstanceRecord.Modification(swordBlade.uuid(),
+        PrefabInstanceRecord.Modification renamed = new PrefabInstanceRecord.Modification(
+                swordBlade.uuid(),
                 swordBlade.getComponent(Stats.class).id(),
                 NbtPatch.Change.set(List.of("oldSpeed"), net.minecraft.nbt.FloatTag.valueOf(9)));
-        CompoundTag hand = files.get(KNIGHT).getCompound("root").getList("children", Tag.TAG_COMPOUND).getCompound(0);
-        hand.getList("children", Tag.TAG_COMPOUND).set(0, new PrefabInstanceRecord(record.prefab(), record.instance(),
-                List.of(renamed), List.of(), List.of(), List.of(), List.of()).write());
+        CompoundTag hand = files.get(KNIGHT)
+                .getCompound("root")
+                .getList("children", Tag.TAG_COMPOUND)
+                .getCompound(0);
+        hand.getList("children", Tag.TAG_COMPOUND)
+                .set(
+                        0,
+                        new PrefabInstanceRecord(
+                                        record.prefab(),
+                                        record.instance(),
+                                        List.of(renamed),
+                                        List.of(),
+                                        List.of(),
+                                        List.of(),
+                                        List.of())
+                                .write());
         stamps.merge(KNIGHT, 1L, Long::sum);
 
         ESObject knight = open(KNIGHT);
@@ -612,7 +647,9 @@ class PrefabNestingTest {
     @Test
     void aPrefabHoldingALoopIsKept() {
         saveKnight();
-        files.get(SWORD).getCompound("root").getList("children", Tag.TAG_COMPOUND)
+        files.get(SWORD)
+                .getCompound("root")
+                .getList("children", Tag.TAG_COMPOUND)
                 .add(PrefabInstanceRecord.of(KNIGHT, UUID.randomUUID()).write());
         stamps.merge(SWORD, 1L, Long::sum);
         ResourceLocation castle = id("castle");
@@ -621,11 +658,14 @@ class PrefabNestingTest {
         files.put(castle, PrefabFile.toTag(castleRoot));
         stamps.merge(castle, 1L, Long::sum);
         CompoundTag castleFile = files.get(castle);
-        castleFile.getCompound("root").getList("children", Tag.TAG_COMPOUND)
+        castleFile
+                .getCompound("root")
+                .getList("children", Tag.TAG_COMPOUND)
                 .add(PrefabInstanceRecord.of(KNIGHT, UUID.randomUUID()).write());
 
         assertSame(templates.template(castle), templates.template(castle));
-        assertNotSame(templates.template(KNIGHT), templates.template(KNIGHT), "a member of the loop is built each time");
+        assertNotSame(
+                templates.template(KNIGHT), templates.template(KNIGHT), "a member of the loop is built each time");
     }
 
     @Test
@@ -671,7 +711,12 @@ class PrefabNestingTest {
 
         stats(ruby).label = "blue";
         save(KNIGHT, opened);
-        assertEquals(gemInSword, PrefabInstanceRecord.read(swordRecordIn(KNIGHT)).modified().getFirst().target());
+        assertEquals(
+                gemInSword,
+                PrefabInstanceRecord.read(swordRecordIn(KNIGHT))
+                        .modified()
+                        .getFirst()
+                        .target());
         assertEquals("blue", stats(open(KNIGHT).findByName("ruby")).label);
     }
 
@@ -689,7 +734,8 @@ class PrefabNestingTest {
 
         PrefabInstanceRecord record = PrefabInstanceRecord.read(swordRecordIn(KNIGHT));
         assertEquals(1, record.addedObjects().size());
-        assertTrue(PrefabInstanceRecord.isRecord(record.addedObjects().getFirst().object()),
+        assertTrue(
+                PrefabInstanceRecord.isRecord(record.addedObjects().getFirst().object()),
                 "saved as a record of its own, inside the sword's");
         ESObject reread = open(KNIGHT).findByName("ruby");
         assertEquals(GEM, reread.prefabLink().instance().prefab());

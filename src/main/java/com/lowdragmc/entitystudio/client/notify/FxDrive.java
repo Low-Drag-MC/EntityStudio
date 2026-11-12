@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.client.notify;
 
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 
 /**
  * <b>One property of one FX object, animated over a notify window</b> (doc 27 §10): the author picks
@@ -83,6 +82,7 @@ public interface FxDrive {
 
     /** What {@link #save} writes to say which kind of drive a tag is. */
     String KIND = "kind";
+
     String COLOR_KIND = "color";
 
     /**
@@ -92,8 +92,7 @@ public interface FxDrive {
      * Everything else — and every headless test — stays on the curve side.
      */
     static FxDrive load(CompoundTag tag) {
-        return COLOR_KIND.equals(tag.getString(KIND))
-                ? FxColorDrive.load(tag) : FxPropertyDrive.load(tag);
+        return COLOR_KIND.equals(tag.getString(KIND)) ? FxColorDrive.load(tag) : FxPropertyDrive.load(tag);
     }
 
     static ListTag saveAll(List<FxDrive> drives) {

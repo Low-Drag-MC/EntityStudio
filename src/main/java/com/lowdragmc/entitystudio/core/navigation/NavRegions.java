@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.concurrent.atomic.AtomicReferenceArray;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A section's regions</b> — the first level of the region graph (doc 50 §4.15, §5.12): its cells grouped by what
@@ -22,8 +21,8 @@ import java.util.concurrent.atomic.AtomicReferenceArray;
 public final class NavRegions {
 
     /** A section with no cells. */
-    static final NavRegions EMPTY = new NavRegions(new char[0], 0, new int[0], new char[0], new int[0],
-            NavRegionLinks.NONE, NavRegionLinks.NONE);
+    static final NavRegions EMPTY = new NavRegions(
+            new char[0], 0, new int[0], new char[0], new int[0], NavRegionLinks.NONE, NavRegionLinks.NONE);
 
     /** The 27 sections round one and itself, by {@code (dx + 1) + 3 (dy + 1) + 9 (dz + 1)}; 13 is itself. */
     public static final int SELF = 13;
@@ -32,16 +31,24 @@ public final class NavRegions {
     private final int count;
     /** Per region: lowest and highest column across and floor, packed ({@link #minX} and on). */
     private final int[] bounds;
+
     private final char[] first;
     /** Per region: the sections round this one its cells can step into or be stepped to from, a bit per direction. */
     private final int[] reach;
+
     private final NavRegionLinks out;
     private final NavRegionLinks in;
     /** The edges to each of the sections round this one, as last worked out; by direction. */
     private final AtomicReferenceArray<NavSideLinks> sides;
 
-    NavRegions(char[] regionOf, int count, int[] bounds, char[] first, int[] reach, NavRegionLinks out,
-               NavRegionLinks in) {
+    NavRegions(
+            char[] regionOf,
+            int count,
+            int[] bounds,
+            char[] first,
+            int[] reach,
+            NavRegionLinks out,
+            NavRegionLinks in) {
         this.regionOf = regionOf;
         this.count = count;
         this.bounds = bounds;
@@ -123,8 +130,11 @@ public final class NavRegions {
         if (count == 0) {
             return;
         }
-        bytes[1] += 48 + NavSection.arrayBytes(regionOf.length, 2) + NavSection.arrayBytes(bounds.length, 4)
-                + NavSection.arrayBytes(first.length, 2) + NavSection.arrayBytes(reach.length, 4);
+        bytes[1] += 48
+                + NavSection.arrayBytes(regionOf.length, 2)
+                + NavSection.arrayBytes(bounds.length, 4)
+                + NavSection.arrayBytes(first.length, 2)
+                + NavSection.arrayBytes(reach.length, 4);
         bytes[2] += out.heapBytes() + in.heapBytes();
         bytes[3] += 16 + NavSection.arrayBytes(27, 4);
         counts[0] += count;

@@ -4,6 +4,9 @@ import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BooleanSupplier;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -14,10 +17,6 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.BooleanSupplier;
 
 /**
  * One live tree, and everything about where it is living — what an entity <b>is</b> one of
@@ -79,6 +78,7 @@ public final class PrefabInstance {
      */
     @Nullable
     private final Level placedLevel;
+
     private Vec3 placedPosition = Vec3.ZERO;
     private final Quaternionf placedRotation = new Quaternionf();
     private final ESAssets assets;
@@ -135,7 +135,8 @@ public final class PrefabInstance {
     private static void demoteClientOnly(ESObject root) {
         root.forEachInSubtree(object -> {
             for (ESComponent component : java.util.List.copyOf(object.components())) {
-                if (component instanceof UnknownComponent || !component.componentType().isClientOnly()) {
+                if (component instanceof UnknownComponent
+                        || !component.componentType().isClientOnly()) {
                     continue;
                 }
                 UnknownComponent standIn = new UnknownComponent(component.type());
@@ -210,10 +211,13 @@ public final class PrefabInstance {
     /** Collects the environment, then either instantiates a prefab or adopts a built tree. */
     public static final class Builder {
         private final ESAssets assets;
+
         @Nullable
         private Entity host;
+
         @Nullable
         private Level placedLevel;
+
         private Vec3 placedPosition = Vec3.ZERO;
         private Quaternionf placedRotation = new Quaternionf();
         private BooleanSupplier playGate = () -> true;
@@ -368,8 +372,7 @@ public final class PrefabInstance {
      * {@code IESEntity.esOrientation}.
      */
     public Vector3f toHostSpace(Vector3f local, Vector3f dest) {
-        return dest.set(local).mul(hostScale())
-                .rotateY((float) Math.toRadians(MODEL_HALF_TURN));
+        return dest.set(local).mul(hostScale()).rotateY((float) Math.toRadians(MODEL_HALF_TURN));
     }
 
     /**
@@ -420,22 +423,20 @@ public final class PrefabInstance {
      *
      * @param originX where the caller is measuring from; hits and positions are relative to it
      */
-    public Matrix4f hostToWorld(Matrix4f dest, float partialTicks,
-                                double originX, double originY, double originZ) {
+    public Matrix4f hostToWorld(Matrix4f dest, float partialTicks, double originX, double originY, double originZ) {
         Entity host = this.host;
         if (host == null) {
             if (placedLevel == null) {
                 return dest.identity();
             }
             // a placed tree is where it was put, turned as it was turned — then the half turn, as a mount
-            dest.translation((float) (placedPosition.x - originX), (float) (placedPosition.y - originY),
-                    (float) (placedPosition.z - originZ));
+            dest.translation((float) (placedPosition.x - originX), (float) (placedPosition.y - originY), (float)
+                    (placedPosition.z - originZ));
             dest.rotate(placedRotation);
             return dest.rotateY((float) Math.toRadians(MODEL_HALF_TURN));
         }
         net.minecraft.world.phys.Vec3 at = host.getPosition(partialTicks);
-        dest.translation((float) (at.x - originX), (float) (at.y - originY),
-                (float) (at.z - originZ));
+        dest.translation((float) (at.x - originX), (float) (at.y - originY), (float) (at.z - originZ));
         dest.rotate(IESEntity.of(host).esOrientation(partialTicks, new Quaternionf()));
         dest.rotateY((float) Math.toRadians(MODEL_HALF_TURN));
         float scale = hostScale();
@@ -640,6 +641,7 @@ public final class PrefabInstance {
      * <p>Rebuilt from {@link ESObject#structureEpoch()}, so nothing has to remember to invalidate them.
      */
     private final ESUpdateList ticking = new ESUpdateList(ESUpdateList.Phase.TICK);
+
     private final ESUpdateList framing = new ESUpdateList(ESUpdateList.Phase.FRAME);
 
     /**
@@ -673,7 +675,7 @@ public final class PrefabInstance {
                     + " and is ticked by its ESEntityRuntime, across every mount at once — "
                     + "ticking it here would run every component of it twice this tick");
         }
-        timers.tick(ESUpdateList.TICK_SECONDS);   // before the components, as Unreal's timer manager is
+        timers.tick(ESUpdateList.TICK_SECONDS); // before the components, as Unreal's timer manager is
         return ensure(ticking).runTick();
     }
 
@@ -694,8 +696,7 @@ public final class PrefabInstance {
     }
 
     /** @param workers see {@link ESUpdateList#runFrame(float, boolean, java.util.List)} */
-    public int updateFrame(float deltaSeconds, boolean ownerSeen,
-                           @Nullable java.util.List<ESComponent> workers) {
+    public int updateFrame(float deltaSeconds, boolean ownerSeen, @Nullable java.util.List<ESComponent> workers) {
         return ensure(framing).runFrame(deltaSeconds, ownerSeen, workers);
     }
 
@@ -766,7 +767,7 @@ public final class PrefabInstance {
         destroyed = true;
         entity = null;
         ticking.clear();
-        timers.clear();   // nothing set on a tree that is going away fires
+        timers.clear(); // nothing set on a tree that is going away fires
         // detach first, which is what delivers onDisable — a component releases while it can still
         // reach what it is holding
         root.attachToTree(null);

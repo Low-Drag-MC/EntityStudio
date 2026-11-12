@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.mixin;
 
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
-import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
@@ -57,12 +56,18 @@ public abstract class LivingEntityMixin {
      * The sound a struck body makes, as loud as its {@link com.lowdragmc.entitystudio.core.ability.VanillaRule#HURT_SOUND}
      * says — Minecraft plays it on each client as the damage event arrives, whatever struck it.
      */
-    @org.spongepowered.asm.mixin.injection.ModifyArg(method = "handleDamageEvent",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;playSound(Lnet/minecraft/sounds/SoundEvent;FF)V"),
+    @org.spongepowered.asm.mixin.injection.ModifyArg(
+            method = "handleDamageEvent",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/entity/LivingEntity;playSound(Lnet/minecraft/sounds/SoundEvent;FF)V"),
             index = 1)
     private float entitystudio$hurtSoundAsTheBodySays(float volume) {
-        return volume * com.lowdragmc.entitystudio.runtime.ability.VanillaDamageBridge.factor((LivingEntity) (Object) this,
-                com.lowdragmc.entitystudio.core.ability.VanillaRule.HURT_SOUND);
+        return volume
+                * com.lowdragmc.entitystudio.runtime.ability.VanillaDamageBridge.factor(
+                        (LivingEntity) (Object) this, com.lowdragmc.entitystudio.core.ability.VanillaRule.HURT_SOUND);
     }
 
     @Inject(method = "travel", at = @At("HEAD"), cancellable = true)
@@ -80,8 +85,9 @@ public abstract class LivingEntityMixin {
      * saw nothing and nothing saw it. Either body turned, both are asked where their eyes are.
      */
     @Inject(method = "hasLineOfSight", at = @At("HEAD"), cancellable = true)
-    private void entitystudio$eyesToEyes(net.minecraft.world.entity.Entity other,
-                                         org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> callback) {
+    private void entitystudio$eyesToEyes(
+            net.minecraft.world.entity.Entity other,
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> callback) {
         LivingEntity self = (LivingEntity) (Object) this;
         if (com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(self).esTurnedUp() == null
                 && com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(other).esTurnedUp() == null) {
@@ -93,10 +99,16 @@ public abstract class LivingEntityMixin {
         }
         Vec3 from = self.getEyePosition();
         Vec3 to = other.getEyePosition();
-        callback.setReturnValue(to.distanceTo(from) <= 128.0 && self.level().clip(
-                new net.minecraft.world.level.ClipContext(from, to, net.minecraft.world.level.ClipContext.Block.COLLIDER,
-                        net.minecraft.world.level.ClipContext.Fluid.NONE, self)).getType()
-                == net.minecraft.world.phys.HitResult.Type.MISS);
+        callback.setReturnValue(to.distanceTo(from) <= 128.0
+                && self.level()
+                                .clip(new net.minecraft.world.level.ClipContext(
+                                        from,
+                                        to,
+                                        net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                                        net.minecraft.world.level.ClipContext.Fluid.NONE,
+                                        self))
+                                .getType()
+                        == net.minecraft.world.phys.HitResult.Type.MISS);
     }
 
     /**
@@ -107,9 +119,11 @@ public abstract class LivingEntityMixin {
      * asks this too, ahead of the allies question ({@code TargetingConditions.test}).
      */
     @Inject(method = "canAttack(Lnet/minecraft/world/entity/LivingEntity;)Z", at = @At("HEAD"), cancellable = true)
-    private void entitystudio$noTeammateToAttack(LivingEntity target,
-                                                 org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> callback) {
-        if (com.lowdragmc.entitystudio.runtime.ai.perception.Teams.friendsByTeam((LivingEntity) (Object) this, target)) {
+    private void entitystudio$noTeammateToAttack(
+            LivingEntity target,
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> callback) {
+        if (com.lowdragmc.entitystudio.runtime.ai.perception.Teams.friendsByTeam(
+                (LivingEntity) (Object) this, target)) {
             callback.setReturnValue(false);
         }
     }

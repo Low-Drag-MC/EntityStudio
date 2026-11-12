@@ -1,17 +1,16 @@
 package com.lowdragmc.entitystudio.runtime.ability.tasks;
 
+import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptDelegate;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
-import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
 import com.lowdragmc.entitystudio.runtime.ability.GenericReplicatedEvent;
 import com.lowdragmc.entitystudio.runtime.ability.ScopedPredictionWindow;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -84,7 +83,8 @@ public final class WaitConfirmCancelTask implements AbilityTask {
 
     /** Unreal's {@code UAbilityTask::CallOrAddReplicatedDelegate}: waiting means waiting on the player. */
     private boolean callOrAdd(GenericReplicatedEvent type, Runnable callback) {
-        var registration = run.system().callOrAddReplicatedDelegate(type, run.spec().handle(), run.activationKey(), callback);
+        var registration =
+                run.system().callOrAddReplicatedDelegate(type, run.spec().handle(), run.activationKey(), callback);
         if (registration.calledNow()) {
             return true;
         }

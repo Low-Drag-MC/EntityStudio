@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -51,10 +50,8 @@ public final class StateTreeLinker {
     }
 
     /** One item of external data a tree needs. */
-    public record ExternalDataDesc(Class<?> type, boolean required) {
-    }
+    public record ExternalDataDesc(Class<?> type, boolean required) {}
 
     /** Unreal's {@code TStateTreeExternalDataHandle}: which item, of which class. */
-    public record Handle<T>(Class<T> type, int index) {
-    }
+    public record Handle<T>(Class<T> type, int index) {}
 }

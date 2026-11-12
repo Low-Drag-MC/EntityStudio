@@ -18,16 +18,13 @@ public sealed interface PhotonFxSource {
      * same identity {@code NotifyRef.sameWindow} uses; {@code label} is what the author sees on the
      * bar and what a script asks for.
      */
-    record Notify(String sourceName, int eventId, int montageInstanceId, String label) implements PhotonFxSource {
-    }
+    record Notify(String sourceName, int eventId, int montageInstanceId, String label) implements PhotonFxSource {}
 
     /** A component's own effect — at most one at a time, and the component is its owner. */
-    record Component(ESComponent component) implements PhotonFxSource {
-    }
+    record Component(ESComponent component) implements PhotonFxSource {}
 
     /** Started by a script, under a name the script chose; empty for an anonymous one. */
-    record Script(String tag) implements PhotonFxSource {
-    }
+    record Script(String tag) implements PhotonFxSource {}
 
     static Notify notify(NotifyContext ctx) {
         return new Notify(ctx.sourceName(), ctx.event().id(), ctx.fire().ref().montageInstanceId(), ctx.name());

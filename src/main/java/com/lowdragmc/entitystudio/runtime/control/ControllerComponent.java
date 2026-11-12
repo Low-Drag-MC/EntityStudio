@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.control;
 
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
-import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
+import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
@@ -277,6 +277,7 @@ public class ControllerComponent extends ESComponent {
 
     /** Unreal's {@code RotationInput} — what this frame's handlers have asked the view to turn by. */
     private float rotationInputYaw;
+
     private float rotationInputPitch;
 
     // ---- the two locks ----
@@ -447,6 +448,7 @@ public class ControllerComponent extends ESComponent {
 
     /** The remote calls the three above send, by the names they are declared under. */
     static final String IGNORE_MOVE = "ignore_move";
+
     static final String IGNORE_LOOK = "ignore_look";
     static final String RESET_IGNORE = "reset_ignore";
 
@@ -454,12 +456,15 @@ public class ControllerComponent extends ESComponent {
     protected void defineRpcs(ESRpcSchema.Builder<ESComponent> builder) {
         super.defineRpcs(builder);
         builder.as(ControllerComponent.class)
-                .client(IGNORE_MOVE, RpcArgs.of(RpcArgTypes.BOOL),
+                .client(
+                        IGNORE_MOVE,
+                        RpcArgs.of(RpcArgTypes.BOOL),
                         (self, args, call) -> self.setIgnoreMoveInput((Boolean) args[0]))
-                .client(IGNORE_LOOK, RpcArgs.of(RpcArgTypes.BOOL),
+                .client(
+                        IGNORE_LOOK,
+                        RpcArgs.of(RpcArgTypes.BOOL),
                         (self, args, call) -> self.setIgnoreLookInput((Boolean) args[0]))
-                .client(RESET_IGNORE, RpcArgs.of(),
-                        (self, args, call) -> self.resetIgnoreInputFlags());
+                .client(RESET_IGNORE, RpcArgs.of(), (self, args, call) -> self.resetIgnoreInputFlags());
     }
 
     /**
@@ -493,8 +498,7 @@ public class ControllerComponent extends ESComponent {
      */
     @Nullable
     public static ControllerComponent of(@Nullable ESObject root) {
-        return root == null ? null
-                : root.getComponentInChildren(ControllerComponent.class, ESComponent::isEnabled);
+        return root == null ? null : root.getComponentInChildren(ControllerComponent.class, ESComponent::isEnabled);
     }
 
     /**

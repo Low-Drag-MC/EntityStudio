@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.JointAngles;
@@ -13,7 +15,7 @@ import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
 import com.lowdragmc.entitystudio.runtime.physics.PreviewPhysicsScene;
-import com.lowdragmc.entitystudio.runtime.prefab.PoseSourcePhysics;
+import java.util.function.Consumer;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -23,10 +25,6 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
-
-import java.util.function.Consumer;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>A pose source's physics as UE's skeletal mesh component's functions have it</b> (doc 56 §20, 5b): the bodies taken
@@ -39,11 +37,11 @@ public final class PoseSourcePhysicsApiGameTest {
 
     private static final String BATCH = "es_pose_physics_api";
 
-    private PoseSourcePhysicsApiGameTest() {
-    }
+    private PoseSourcePhysicsApiGameTest() {}
 
     /** The braid hanging from a head two blocks up; {@code edit} changes its asset before the bodies are made. */
-    private static PoseSourcePhysicsGameTest.Rig braid(PreviewPhysicsScene scene, @Nullable Consumer<PhysicsAsset> edit) {
+    private static PoseSourcePhysicsGameTest.Rig braid(
+            PreviewPhysicsScene scene, @Nullable Consumer<PhysicsAsset> edit) {
         PhysicsTestModels.Model model = PhysicsTestModels.braid();
         PoseSourcePhysicsGameTest.Rig rig = new PoseSourcePhysicsGameTest.Rig(model, 0, 2, 0);
         PhysicsAsset asset = PoseSourcePhysicsGameTest.assetOf(model);
@@ -56,7 +54,8 @@ public final class PoseSourcePhysicsApiGameTest {
     }
 
     /** The braid simulating, its head where the animation has it. */
-    private static PoseSourcePhysicsGameTest.Rig hangingBraid(PreviewPhysicsScene scene, @Nullable Consumer<PhysicsAsset> edit) {
+    private static PoseSourcePhysicsGameTest.Rig hangingBraid(
+            PreviewPhysicsScene scene, @Nullable Consumer<PhysicsAsset> edit) {
         PoseSourcePhysicsGameTest.Rig rig = braid(scene, edit);
         rig.physics.setAllBodiesBelowSimulatePhysics("braid_1", true, true);
         return rig;
@@ -87,7 +86,8 @@ public final class PoseSourcePhysicsApiGameTest {
         int joint = rig.skeleton.indexOf(bone);
         Quaternionf drawn = local(rig, rig.drawn, bone).getNormalizedRotation(new Quaternionf());
         Quaternionf wanted = rig.animation.getRotation(joint, new Quaternionf());
-        return (float) Math.toDegrees(drawn.difference(wanted, new Quaternionf()).angle());
+        return (float)
+                Math.toDegrees(drawn.difference(wanted, new Quaternionf()).angle());
     }
 
     /** How far a bone drawn is from where the animation has it, blocks. */
@@ -119,24 +119,33 @@ public final class PoseSourcePhysicsApiGameTest {
             PoseSourcePhysicsGameTest.run(scene, rig, 0.3f);
             rig.physics.termBodiesBelow("braid_3");
             PhysicsAssetInstance running = rig.physics.instance();
-            for (String bone : new String[]{"braid_3", "braid_4", "braid_5"}) {
+            for (String bone : new String[] {"braid_3", "braid_4", "braid_5"}) {
                 assertTrue(helper, bone + "'s body is gone", !running.isLive(body(rig, bone)));
             }
-            assertTrue(helper, "braid_2's and the head's are not",
+            assertTrue(
+                    helper,
+                    "braid_2's and the head's are not",
                     running.isLive(body(rig, "braid_2")) && running.isLive(body(rig, "head")));
             for (int j = 0; j < running.jointCount(); j++) {
                 String child = running.jointSource(j).childBone;
                 boolean below = child.equals("braid_3") || child.equals("braid_4") || child.equals("braid_5");
-                assertTrue(helper, child + "'s joint " + (below ? "is gone" : "holds"), (running.joint(j) == null) == below);
+                assertTrue(
+                        helper,
+                        child + "'s joint " + (below ? "is gone" : "holds"),
+                        (running.joint(j) == null) == below);
             }
             rig.physics.setPhysicsLinearVelocity(new Vector3f(0, 0, 3), false, "braid_2");
             PoseSourcePhysicsGameTest.run(scene, rig, 0.5f);
             Matrix4f drawn = local(rig, rig.drawn, "braid_4");
             Vector3f at = drawn.getTranslation(new Vector3f());
             Vector3f wanted = rig.animation.getTranslation(rig.skeleton.indexOf("braid_4"), new Vector3f());
-            assertTrue(helper, "braid_4 hangs from braid_3 as the animation has it: " + at + " / " + wanted,
+            assertTrue(
+                    helper,
+                    "braid_4 hangs from braid_3 as the animation has it: " + at + " / " + wanted,
                     at.distance(wanted) < 1e-4 && localTurnOff(rig, "braid_4") < 0.05f);
-            assertTrue(helper, "while braid_2 swings off it: " + localTurnOff(rig, "braid_2") + "°",
+            assertTrue(
+                    helper,
+                    "while braid_2 swings off it: " + localTurnOff(rig, "braid_2") + "°",
                     localTurnOff(rig, "braid_2") > 2);
         }
         helper.succeed();
@@ -153,24 +162,37 @@ public final class PoseSourcePhysicsApiGameTest {
             PoseSourcePhysicsGameTest.Rig rig = hangingBraid(scene, null);
             PoseSourcePhysicsGameTest.run(scene, rig, 0.3f);
             rig.physics.setAllBodiesBelowPhysicsDisabled("braid_4", true, true);
-            assertTrue(helper, "braid_4 and braid_5 are out", rig.physics.isPhysicsDisabled("braid_4")
-                    && rig.physics.isPhysicsDisabled("braid_5") && !rig.physics.isPhysicsDisabled("braid_3"));
+            assertTrue(
+                    helper,
+                    "braid_4 and braid_5 are out",
+                    rig.physics.isPhysicsDisabled("braid_4")
+                            && rig.physics.isPhysicsDisabled("braid_5")
+                            && !rig.physics.isPhysicsDisabled("braid_3"));
             Vector3d held = bodyAt(rig, "braid_4");
             rig.physics.addImpulse(new Vector3f(0, 0, 5), "braid_4", true);
             rig.physics.setPhysicsLinearVelocity(new Vector3f(0, 0, 3), false, "braid_2");
             rig.physics.setPhysicsLinearVelocity(new Vector3f(0, 0, 4), false, "braid_3");
             PoseSourcePhysicsGameTest.run(scene, rig, 0.5f);
-            assertTrue(helper, "braid_4's body held still: " + held + " / " + bodyAt(rig, "braid_4"),
+            assertTrue(
+                    helper,
+                    "braid_4's body held still: " + held + " / " + bodyAt(rig, "braid_4"),
                     bodyAt(rig, "braid_4").distance(held) < 1e-5);
             // UE (PhysAnim.cpp:258-272): its bone where the animation has it in the model, not hanging off braid_3
-            assertTrue(helper, "and is drawn where the animation has it: " + offAnimation(rig, "braid_4"),
+            assertTrue(
+                    helper,
+                    "and is drawn where the animation has it: " + offAnimation(rig, "braid_4"),
                     offAnimation(rig, "braid_4") < 1e-4);
             assertTrue(helper, "while braid_2 swings", localTurnOff(rig, "braid_2") > 2);
-            assertTrue(helper, "and braid_3 with it, away from where the animation has it",
+            assertTrue(
+                    helper,
+                    "and braid_3 with it, away from where the animation has it",
                     offAnimation(rig, "braid_3") > 0.05);
             rig.physics.setAllBodiesBelowPhysicsDisabled("braid_4", false, true);
-            assertTrue(helper, "switched on, braid_4's body is where its bone is drawn: " + bodyAt(rig, "braid_4") + " / "
-                    + rig.boneInWorld("braid_4"), bodyAt(rig, "braid_4").distance(rig.boneInWorld("braid_4")) < 1e-3);
+            assertTrue(
+                    helper,
+                    "switched on, braid_4's body is where its bone is drawn: " + bodyAt(rig, "braid_4") + " / "
+                            + rig.boneInWorld("braid_4"),
+                    bodyAt(rig, "braid_4").distance(rig.boneInWorld("braid_4")) < 1e-3);
         }
         helper.succeed();
     }
@@ -184,14 +206,18 @@ public final class PoseSourcePhysicsApiGameTest {
             rig.physics.setAllBodiesBelowPhysicsBlendWeight("braid_1", 0, false, true);
             rig.physics.accumulateAllBodiesBelowPhysicsBlendWeight("braid_3", 0.4f, false);
             rig.physics.accumulateAllBodiesBelowPhysicsBlendWeight("braid_3", 0.4f, false);
-            assertTrue(helper, "braid_3 and under take 0.8: " + rig.physics.bodyBlendWeight("braid_5"),
+            assertTrue(
+                    helper,
+                    "braid_3 and under take 0.8: " + rig.physics.bodyBlendWeight("braid_5"),
                     Math.abs(rig.physics.bodyBlendWeight("braid_3") - 0.8f) < 1e-5
                             && Math.abs(rig.physics.bodyBlendWeight("braid_5") - 0.8f) < 1e-5);
             assertTrue(helper, "braid_2 none", rig.physics.bodyBlendWeight("braid_2") == 0);
             rig.physics.accumulateAllBodiesBelowPhysicsBlendWeight("braid_3", 0.5f, false);
             assertTrue(helper, "up to all of it", rig.physics.bodyBlendWeight("braid_4") == 1);
             rig.physics.accumulateAllBodiesBelowPhysicsBlendWeight("braid_3", -2, false);
-            assertTrue(helper, "and down with no floor: " + rig.physics.bodyBlendWeight("braid_4"),
+            assertTrue(
+                    helper,
+                    "and down with no floor: " + rig.physics.bodyBlendWeight("braid_4"),
                     rig.physics.bodyBlendWeight("braid_4") == -1);
             assertTrue(helper, "blended by weight", !rig.physics.isPhysicsBlendingEnabled());
             rig.physics.setEnablePhysicsBlending(true);
@@ -220,13 +246,18 @@ public final class PoseSourcePhysicsApiGameTest {
             rig.physics.addAngularImpulseInRadians(impulse, null, false);
             spin = rig.physics.physicsAngularVelocityInRadians(null);
             Vector3f back = rig.physics.scaleByMomentOfInertia(spin, null);
-            assertTrue(helper, "an impulse turns it by the inertia's share: " + spin + ", back " + back,
+            assertTrue(
+                    helper,
+                    "an impulse turns it by the inertia's share: " + spin + ", back " + back,
                     spin.length() > 0 && back.distance(impulse) < 1e-3 * impulse.length() + 1e-6);
             rig.physics.setPhysicsAngularVelocityInRadians(new Vector3f(), false, null);
             rig.physics.addTorqueInRadians(new Vector3f(0, 2, 0), null, true);
             scene.tick();
             spin = rig.physics.physicsAngularVelocityInRadians(null);
-            assertTrue(helper, "a torque of 2 rad/s² for a tick: " + spin.y, Math.abs(spin.y - 2 * PreviewPhysicsScene.TICK) < 0.02);
+            assertTrue(
+                    helper,
+                    "a torque of 2 rad/s² for a tick: " + spin.y,
+                    Math.abs(spin.y - 2 * PreviewPhysicsScene.TICK) < 0.02);
         }
         helper.succeed();
     }
@@ -242,19 +273,26 @@ public final class PoseSourcePhysicsApiGameTest {
             PoseSourcePhysicsGameTest.Rig rig = hangingBraid(scene, null);
             rig.physics.setEnableGravity(false);
             rig.physics.setAllBodiesBelowLinearVelocity("braid_3", new Vector3f(0, 0, 2), true);
-            for (String bone : new String[]{"braid_3", "braid_4", "braid_5"}) {
-                assertTrue(helper, bone + " moves at 2 along z: " + velocity(rig, bone), velocity(rig, bone).distance(0, 0, 2) < 1e-5);
+            for (String bone : new String[] {"braid_3", "braid_4", "braid_5"}) {
+                assertTrue(
+                        helper,
+                        bone + " moves at 2 along z: " + velocity(rig, bone),
+                        velocity(rig, bone).distance(0, 0, 2) < 1e-5);
             }
             assertTrue(helper, "braid_2 does not", velocity(rig, "braid_2").length() < 1e-5);
             rig.physics.setPhysicsAngularVelocityInRadians(new Vector3f(0, 1, 0), false, "braid_5");
             Vector3d point = rig.physics.centerOfMass("braid_5").add(1, 0, 0);
             Vector3f there = rig.physics.physicsLinearVelocityAtPoint(point, "braid_5");
-            assertTrue(helper, "a block out along x it moves at its speed and its turn's: " + there,
+            assertTrue(
+                    helper,
+                    "a block out along x it moves at its speed and its turn's: " + there,
                     there.distance(0, 0, 1) < 1e-4);
             Vector3f before = velocity(rig, "braid_2");
-            rig.physics.addVelocityChangeImpulseAtLocation(new Vector3f(1, 0, 0), rig.physics.centerOfMass("braid_2"),
-                    "braid_2");
-            assertTrue(helper, "a change of speed at its centre is that change",
+            rig.physics.addVelocityChangeImpulseAtLocation(
+                    new Vector3f(1, 0, 0), rig.physics.centerOfMass("braid_2"), "braid_2");
+            assertTrue(
+                    helper,
+                    "a change of speed at its centre is that change",
                     velocity(rig, "braid_2").sub(before).distance(1, 0, 0) < 1e-4);
         }
         helper.succeed();
@@ -277,19 +315,30 @@ public final class PoseSourcePhysicsApiGameTest {
             double tail = rig.physics.centerOfMass("braid_5").distance(origin);
             assertTrue(helper, "the braid's end is past 0.75 of the middle: " + tail, tail > 0.8);
             rig.physics.addRadialImpulse(origin, 0.75f, 4, RadialForceComponent.Falloff.CONSTANT, true);
-            assertTrue(helper, "the head is shoved straight away at 4: " + velocity(rig, "head"),
+            assertTrue(
+                    helper,
+                    "the head is shoved straight away at 4: " + velocity(rig, "head"),
                     velocity(rig, "head").distance(0, 0, -4) < 1e-3);
-            assertTrue(helper, "the braid's end, past the edge, is not", velocity(rig, "braid_5").length() < 1e-5);
+            assertTrue(
+                    helper,
+                    "the braid's end, past the edge, is not",
+                    velocity(rig, "braid_5").length() < 1e-5);
             rig.physics.setAllPhysicsLinearVelocity(new Vector3f(), false);
             rig.physics.addRadialImpulse(origin, 0.75f, 4, RadialForceComponent.Falloff.LINEAR, true);
-            assertTrue(helper, "faded: a third of the way in, a third of it: " + velocity(rig, "head").length(),
+            assertTrue(
+                    helper,
+                    "faded: a third of the way in, a third of it: "
+                            + velocity(rig, "head").length(),
                     Math.abs(velocity(rig, "head").length() - 4 * (0.75 - 0.5) / 0.75) < 1e-3);
             rig.physics.setAllPhysicsLinearVelocity(new Vector3f(), false);
             rig.physics.addRadialImpulse(origin, 10, 3, RadialForceComponent.Falloff.CONSTANT, false);
             float alike = 3 / rig.physics.mass();
-            for (String bone : new String[]{"head", "braid_1", "braid_5"}) {
-                assertTrue(helper, bone + " changes speed by the strength over the whole mass, " + alike + ": "
-                        + velocity(rig, bone).length(), Math.abs(velocity(rig, bone).length() - alike) < 1e-3 * alike);
+            for (String bone : new String[] {"head", "braid_1", "braid_5"}) {
+                assertTrue(
+                        helper,
+                        bone + " changes speed by the strength over the whole mass, " + alike + ": "
+                                + velocity(rig, bone).length(),
+                        Math.abs(velocity(rig, bone).length() - alike) < 1e-3 * alike);
             }
         }
         helper.succeed();
@@ -317,14 +366,25 @@ public final class PoseSourcePhysicsApiGameTest {
             assertTrue(helper, "one woken", rig.physics.isAnyRigidBodyAwake());
             PhysicsAssetInstance running = rig.physics.instance();
             rig.physics.setEnableGravity(false);
-            assertTrue(helper, "gravity off for all", !rig.physics.isGravityEnabled() && !rig.physics.isBodyGravityEnabled("braid_2")
-                    && running.body(body(rig, "braid_2")).gravityScale() == 0);
+            assertTrue(
+                    helper,
+                    "gravity off for all",
+                    !rig.physics.isGravityEnabled()
+                            && !rig.physics.isBodyGravityEnabled("braid_2")
+                            && running.body(body(rig, "braid_2")).gravityScale() == 0);
             rig.physics.setEnableGravityOnAllBodiesBelow(true, "braid_4", true);
-            assertTrue(helper, "on below braid_4, its asset aside", rig.physics.isBodyGravityEnabled("braid_5")
-                    && running.body(body(rig, "braid_5")).gravityScale() > 0 && !rig.physics.isBodyGravityEnabled("braid_3"));
+            assertTrue(
+                    helper,
+                    "on below braid_4, its asset aside",
+                    rig.physics.isBodyGravityEnabled("braid_5")
+                            && running.body(body(rig, "braid_5")).gravityScale() > 0
+                            && !rig.physics.isBodyGravityEnabled("braid_3"));
             rig.physics.setEnableGravity(true);
-            assertTrue(helper, "back on for all but the one its asset keeps off",
-                    running.body(body(rig, "braid_2")).gravityScale() > 0 && running.body(body(rig, "braid_5")).gravityScale() == 0);
+            assertTrue(
+                    helper,
+                    "back on for all but the one its asset keeps off",
+                    running.body(body(rig, "braid_2")).gravityScale() > 0
+                            && running.body(body(rig, "braid_5")).gravityScale() == 0);
         }
         helper.succeed();
     }
@@ -339,26 +399,37 @@ public final class PoseSourcePhysicsApiGameTest {
             float following = rig.physics.boneMass("head", false);
             Vector3d followingCentre = rig.physics.centerOfMass("head");
             rig.physics.setAllBodiesSimulatePhysics(true);
-            assertTrue(helper, "the head weighs the same following and simulating: " + following + " / "
-                    + rig.physics.boneMass("head", false), following > 0
-                    && Math.abs(following - rig.physics.boneMass("head", false)) < 1e-3 * following
-                    && followingCentre.distance(rig.physics.centerOfMass("head")) < 1e-4);
+            assertTrue(
+                    helper,
+                    "the head weighs the same following and simulating: " + following + " / "
+                            + rig.physics.boneMass("head", false),
+                    following > 0
+                            && Math.abs(following - rig.physics.boneMass("head", false)) < 1e-3 * following
+                            && followingCentre.distance(rig.physics.centerOfMass("head")) < 1e-4);
             rig.physics.setEnableGravity(false);
             float made = rig.physics.boneMass("braid_2", false);
             rig.physics.setMassScale("braid_2", 2);
-            assertTrue(helper, "twice the mass: " + made + " → " + rig.physics.boneMass("braid_2", false),
+            assertTrue(
+                    helper,
+                    "twice the mass: " + made + " → " + rig.physics.boneMass("braid_2", false),
                     Math.abs(rig.physics.boneMass("braid_2", false) - 2 * made) < 1e-3 * made
                             && rig.physics.massScale("braid_2") == 2);
-            assertTrue(helper, "and with Scale Mass scaled again, as UE's",
+            assertTrue(
+                    helper,
+                    "and with Scale Mass scaled again, as UE's",
                     Math.abs(rig.physics.boneMass("braid_2", true) - 4 * made) < 1e-3 * made);
             rig.physics.setMassOverrideInKg("braid_2", 5, true);
             assertTrue(helper, "5 kg", Math.abs(rig.physics.boneMass("braid_2", false) - 5) < 1e-4);
             rig.physics.setMassOverrideInKg("braid_2", 5, false);
-            assertTrue(helper, "and back to its shapes' times its scale",
+            assertTrue(
+                    helper,
+                    "and back to its shapes' times its scale",
                     Math.abs(rig.physics.boneMass("braid_2", false) - 2 * made) < 1e-3 * made);
             Vector3d centre = rig.physics.centerOfMass("braid_3");
             rig.physics.setCenterOfMass(new Vector3f(0.1f, 0, 0), "braid_3");
-            assertTrue(helper, "its centre a tenth along x: " + centre + " → " + rig.physics.centerOfMass("braid_3"),
+            assertTrue(
+                    helper,
+                    "its centre a tenth along x: " + centre + " → " + rig.physics.centerOfMass("braid_3"),
                     rig.physics.centerOfMass("braid_3").sub(centre).distance(0.1, 0, 0) < 1e-3);
             Vector3d sum = new Vector3d();
             double mass = 0;
@@ -368,11 +439,16 @@ public final class PoseSourcePhysicsApiGameTest {
                 sum.fma(m, running.body(i).worldCenter(new Vector3d()));
                 mass += m;
             }
-            assertTrue(helper, "it all balances at the mass-weighted centre",
+            assertTrue(
+                    helper,
+                    "it all balances at the mass-weighted centre",
                     rig.physics.skeletalCenterOfMass().distance(sum.div(mass)) < 1e-6);
             rig.physics.setAllUseCcd(true);
             for (int i = 0; i < running.bodyCount(); i++) {
-                assertTrue(helper, running.bodySource(i).bone + " is swept", running.body(i).isBullet());
+                assertTrue(
+                        helper,
+                        running.bodySource(i).bone + " is swept",
+                        running.body(i).isBullet());
             }
         }
         helper.succeed();
@@ -387,11 +463,15 @@ public final class PoseSourcePhysicsApiGameTest {
     public static void motorsHoldTheAnimationsBendAndALockedJointStaysStraight(GameTestHelper helper) {
         try (PreviewPhysicsScene scene = new PreviewPhysicsScene()) {
             // free to turn: the generator's limits would hold the bend short of what the motor asks
-            PoseSourcePhysicsGameTest.Rig rig = hangingBraid(scene, asset -> constraintOf(asset, "braid_2").profile
+            PoseSourcePhysicsGameTest.Rig rig = hangingBraid(scene, asset -> constraintOf(asset, "braid_2")
+                    .profile
                     .angularMotion(JointMotion.FREE, JointMotion.FREE, JointMotion.FREE));
-            // ⚠️ two links, gravity off: a motor's strength is per unit of its own two bodies' inertia (UE's acceleration
-            // mode), so it neither holds the whole braid hanging below it out sideways nor damps the braid swaying as one
-            // about the head — measured, a five-link braid swayed ±6° about the bend at about 1 Hz for as long as it ran
+            // ⚠️ two links, gravity off: a motor's strength is per unit of its own two bodies' inertia (UE's
+            // acceleration
+            // mode), so it neither holds the whole braid hanging below it out sideways nor damps the braid swaying as
+            // one
+            // about the head — measured, a five-link braid swayed ±6° about the bend at about 1 Hz for as long as it
+            // ran
             rig.physics.termBodiesBelow("braid_3");
             rig.physics.setEnableGravity(false);
             // sideways: bent back or forward, the braid's end would come up against the head
@@ -402,8 +482,10 @@ public final class PoseSourcePhysicsApiGameTest {
             assertTrue(helper, "with no motors it stays off the bend: " + limp + "°", limp > 25);
             rig.physics.setUpdateJointsFromAnimation(true);
             rig.physics.setAllMotorsAngularPositionDrive(true, true, false);
-            // ⚠️ and the velocity drive with it, as UE's active ragdolls have it: the position drive alone is an undamped
-            // spring, the damping is the velocity drive's (the braid swung about the bend for as long as it was watched)
+            // ⚠️ and the velocity drive with it, as UE's active ragdolls have it: the position drive alone is an
+            // undamped
+            // spring, the damping is the velocity drive's (the braid swung about the bend for as long as it was
+            // watched)
             rig.physics.setAllMotorsAngularVelocityDrive(true, true, false);
             rig.physics.setAllMotorsAngularDriveParams(new SpringSetting(10, 1), 0, false);
             PoseSourcePhysicsGameTest.run(scene, rig, 2f);
@@ -412,14 +494,23 @@ public final class PoseSourcePhysicsApiGameTest {
             // UE: switched off, the joints keep the last target and the motors as gameplay set them
             rig.physics.setUpdateJointsFromAnimation(false);
             PoseSourcePhysicsGameTest.run(scene, rig, 1f);
-            assertTrue(helper, "no longer aiming, it still holds the bend: " + localTurnOff(rig, "braid_2") + "°",
-                    localTurnOff(rig, "braid_2") < 12 && rig.physics.instance().runningProfile(
-                            rig.physics.instance().jointIndexOf("braid_2")).slerpDrive.velocityDrive);
+            assertTrue(
+                    helper,
+                    "no longer aiming, it still holds the bend: " + localTurnOff(rig, "braid_2") + "°",
+                    localTurnOff(rig, "braid_2") < 12
+                            && rig.physics
+                                    .instance()
+                                    .runningProfile(rig.physics.instance().jointIndexOf("braid_2"))
+                                    .slerpDrive
+                                    .velocityDrive);
             rig.physics.setAngularLimits("braid_2", 0, 0, 0);
             PoseSourcePhysicsGameTest.run(scene, rig, 1f);
             JointAngles angles = new JointAngles();
             assertTrue(helper, "the angles read", rig.physics.currentJointAngles("braid_2", angles));
-            assertTrue(helper, "locked straight: swing " + Math.toDegrees(angles.swing) + "°, twist " + Math.toDegrees(angles.twist),
+            assertTrue(
+                    helper,
+                    "locked straight: swing " + Math.toDegrees(angles.swing) + "°, twist "
+                            + Math.toDegrees(angles.twist),
                     Math.toDegrees(angles.swing) < 5 && Math.abs(Math.toDegrees(angles.twist)) < 5);
         }
         helper.succeed();
@@ -443,11 +534,17 @@ public final class PoseSourcePhysicsApiGameTest {
             assertTrue(helper, "the joint is broken", running.joint(joint) == null);
             assertTrue(helper, "what hangs from it simulates, braid_4 too", rig.physics.isSimulatingPhysics("braid_4"));
             ConstraintProfile below = running.runningProfile(running.jointIndexOf("braid_4"));
-            assertTrue(helper, "its own joint's drives are off", !below.slerpDrive.positionDrive && !below.twistDrive.positionDrive
-                    && !below.swingDrive.positionDrive);
+            assertTrue(
+                    helper,
+                    "its own joint's drives are off",
+                    !below.slerpDrive.positionDrive
+                            && !below.twistDrive.positionDrive
+                            && !below.swingDrive.positionDrive);
             double link = bodyAt(rig, "braid_2").distance(bodyAt(rig, "braid_3"));
             PoseSourcePhysicsGameTest.run(scene, rig, 1f);
-            assertTrue(helper, "and it fell away: " + link + " → " + bodyAt(rig, "braid_2").distance(bodyAt(rig, "braid_3")),
+            assertTrue(
+                    helper,
+                    "and it fell away: " + link + " → " + bodyAt(rig, "braid_2").distance(bodyAt(rig, "braid_3")),
                     bodyAt(rig, "braid_2").distance(bodyAt(rig, "braid_3")) > link + 1);
             assertTrue(helper, "a joint broken on purpose is not told", rig.broken.isEmpty());
         }
@@ -460,7 +557,10 @@ public final class PoseSourcePhysicsApiGameTest {
                 index[0] = asset.constraints.indexOf(weak);
             });
             PoseSourcePhysicsGameTest.run(scene, rig, 0.5f);
-            assertTrue(helper, "the weak joint broke and said so: " + rig.broken, rig.broken.equals(java.util.List.of(index[0] + ":braid_3")));
+            assertTrue(
+                    helper,
+                    "the weak joint broke and said so: " + rig.broken,
+                    rig.broken.equals(java.util.List.of(index[0] + ":braid_3")));
             assertTrue(helper, "its name by its index", "braid_3".equals(rig.physics.findConstraintBoneName(index[0])));
         }
         helper.succeed();
@@ -483,8 +583,11 @@ public final class PoseSourcePhysicsApiGameTest {
             assertTrue(helper, "braid_2 is on it", running.runningProfile(braid2).twistMotion == JointMotion.LOCKED);
             rig.physics.setAllMotorsAngularPositionDrive(true, true, false);
             rig.physics.setConstraintProfile("braid_3", "stiff", false);
-            assertTrue(helper, "braid_3 has none of that name and stays as it runs",
-                    running.runningProfile(braid3).twistMotion == was && running.runningProfile(braid3).slerpDrive.positionDrive);
+            assertTrue(
+                    helper,
+                    "braid_3 has none of that name and stays as it runs",
+                    running.runningProfile(braid3).twistMotion == was
+                            && running.runningProfile(braid3).slerpDrive.positionDrive);
             rig.physics.setConstraintProfile("braid_3", "stiff", true);
             assertTrue(helper, "or goes back to its default", !running.runningProfile(braid3).slerpDrive.positionDrive);
             // ⭐ a profile for all, then a motor: what runs changes, the asset every body is made from does not
@@ -492,8 +595,11 @@ public final class PoseSourcePhysicsApiGameTest {
             rig.physics.setAllMotorsAngularPositionDrive(true, true, false);
             PhysicsConstraint asset2 = constraintOf(rig.physics.physicsAsset(), "braid_2");
             assertTrue(helper, "the motor runs on braid_2", running.runningProfile(braid2).slerpDrive.positionDrive);
-            assertTrue(helper, "the asset's profile is as it was", !asset2.profile.slerpDrive.positionDrive
-                    && asset2.profiles.get("stiff").twistMotion == JointMotion.LOCKED);
+            assertTrue(
+                    helper,
+                    "the asset's profile is as it was",
+                    !asset2.profile.slerpDrive.positionDrive
+                            && asset2.profiles.get("stiff").twistMotion == JointMotion.LOCKED);
         }
         helper.succeed();
     }
@@ -508,18 +614,21 @@ public final class PoseSourcePhysicsApiGameTest {
     public static void aPullBringsAFlungBraidBackAndIsPutOnTheBodiesMadeAgain(GameTestHelper helper) {
         try (PreviewPhysicsScene scene = new PreviewPhysicsScene()) {
             PoseSourcePhysicsGameTest.Rig rig = braid(scene, null);
-            PhysicalAnimationSettings pull = PhysicalAnimationSettings.makePhysicalAnimationSettings(false,
-                    new SpringSetting(1.5f, 1), new SpringSetting(1.5f, 1), 0, 0);
+            PhysicalAnimationSettings pull = PhysicalAnimationSettings.makePhysicalAnimationSettings(
+                    false, new SpringSetting(1.5f, 1), new SpringSetting(1.5f, 1), 0, 0);
             Object owner = new Object(), other = new Object();
             int[] made = {0};
             Runnable pullAgain = () -> {
                 made[0]++;
-                rig.physics.forEachBoneBelow("braid_1", true, bone -> rig.physics.setPhysicalAnimation(owner, bone, pull, 1));
+                rig.physics.forEachBoneBelow(
+                        "braid_1", true, bone -> rig.physics.setPhysicalAnimation(owner, bone, pull, 1));
             };
             rig.physics.registerOnPhysicsCreated(pullAgain);
             rig.physics.setAllBodiesBelowSimulatePhysics("braid_1", true, true);
-            assertTrue(helper, "told the bodies were made, and pulled them", made[0] == 1
-                    && rig.physics.physicalAnimation(owner, "braid_5") != null);
+            assertTrue(
+                    helper,
+                    "told the bodies were made, and pulled them",
+                    made[0] == 1 && rig.physics.physicalAnimation(owner, "braid_5") != null);
             rig.physics.setEnableGravity(false);
             for (int round = 0; round < 2; round++) {
                 PoseSourcePhysicsGameTest.run(scene, rig, 0.3f);
@@ -538,18 +647,23 @@ public final class PoseSourcePhysicsApiGameTest {
                 rig.physics.term();
                 assertTrue(helper, "gone with the bodies", rig.physics.physicalAnimation(owner, "braid_5") == null);
                 rig.physics.setAllBodiesBelowSimulatePhysics("braid_1", true, true);
-                assertTrue(helper, "made again: told, and pulled again", made[0] == round + 2
-                        && rig.physics.physicalAnimation(owner, "braid_5") != null);
+                assertTrue(
+                        helper,
+                        "made again: told, and pulled again",
+                        made[0] == round + 2 && rig.physics.physicalAnimation(owner, "braid_5") != null);
             }
             rig.physics.setPhysicalAnimation(other, "braid_5", pull, 1);
             rig.physics.releasePhysicalAnimation(owner);
-            assertTrue(helper, "one owner let go, the other's pull stays",
+            assertTrue(
+                    helper,
+                    "one owner let go, the other's pull stays",
                     rig.physics.physicalAnimation(owner, "braid_5") == null
                             && rig.physics.physicalAnimation(other, "braid_5") != null);
             rig.physics.unregisterOnPhysicsCreated(pullAgain);
             rig.physics.term();
             rig.physics.setAllBodiesBelowSimulatePhysics("braid_1", true, true);
-            assertTrue(helper, "no longer told", made[0] == 3 && rig.physics.physicalAnimation(owner, "braid_5") == null);
+            assertTrue(
+                    helper, "no longer told", made[0] == 3 && rig.physics.physicalAnimation(owner, "braid_5") == null);
         }
         helper.succeed();
     }

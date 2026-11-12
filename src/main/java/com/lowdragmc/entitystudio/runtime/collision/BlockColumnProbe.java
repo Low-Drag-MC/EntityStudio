@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.collision;
 
 import com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
@@ -12,9 +14,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
-
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Supplier;
 
 /**
  * <b>The ground under a foot, read off the blocks</b> — Foot Placement's {@link GroundProbe} in a
@@ -64,11 +63,13 @@ public final class BlockColumnProbe implements GroundProbe {
 
     /** How high a shape reaches at each of 16×16 spots in its block, {@code -∞} where it has nothing. */
     private static final ConcurrentHashMap<BlockState, float[]> TOPS = new ConcurrentHashMap<>();
+
     private static final float NOTHING = Float.NEGATIVE_INFINITY;
 
     /** The body the probe stands for; null for a prefab put in the level by itself, which only has {@link #feet}. */
     @Nullable
     private final Entity entity;
+
     private final Supplier<Vec3> feet;
     private final Level level;
     private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
@@ -120,10 +121,12 @@ public final class BlockColumnProbe implements GroundProbe {
      * {@link #sweepColumn} with exact coordinates.
      */
     @Override
-    public boolean sweep(Vector3fc start, Vector3fc direction, float length, float radius, Vector3f hitOut, Vector3f normalOut) {
+    public boolean sweep(
+            Vector3fc start, Vector3fc direction, float length, float radius, Vector3f hitOut, Vector3f normalOut) {
         // the column: the probe's span projected onto the vertical
         double endY = start.y() + (double) direction.y() * length;
-        return sweepColumn(start.x(), start.z(), Math.max(start.y(), endY), Math.min(start.y(), endY), radius, hitOut, normalOut);
+        return sweepColumn(
+                start.x(), start.z(), Math.max(start.y(), endY), Math.min(start.y(), endY), radius, hitOut, normalOut);
     }
 
     /**
@@ -131,7 +134,8 @@ public final class BlockColumnProbe implements GroundProbe {
      * {@code (x, z)}, and in one to each side by {@code radius} — the highest of the five wins,
      * which is what a sphere sweep does over a small gap.
      */
-    public boolean sweepColumn(double x, double z, double top, double bottom, float radius, Vector3f hitOut, Vector3f normalOut) {
+    public boolean sweepColumn(
+            double x, double z, double top, double bottom, float radius, Vector3f hitOut, Vector3f normalOut) {
         double best = NOTHING;
         double bestX = x;
         double bestZ = z;
@@ -143,8 +147,7 @@ public final class BlockColumnProbe implements GroundProbe {
                 case 2 -> sx -= radius;
                 case 3 -> sz += radius;
                 case 4 -> sz -= radius;
-                default -> {
-                }
+                default -> {}
             }
             if (sample > 0 && radius <= 0f) {
                 break;

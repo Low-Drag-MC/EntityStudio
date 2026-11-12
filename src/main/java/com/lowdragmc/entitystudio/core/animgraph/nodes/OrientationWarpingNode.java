@@ -62,12 +62,21 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
     private final int clipSlot;
     /** The reference lane the clip comes from when its pin is wired to a variable, or {@code -1}. */
     private final int clipRefIndex;
+
     private final ValuePin clipTime;
 
-    public OrientationWarpingNode(Links links, OrientationWarpingSettings settings, SettingsPins pins,
-                                  ValuePin orientationAngle, ValuePin locomotionAngle,
-                                  VectorPin locomotionDirection, VectorPin manualRootMotionVelocity,
-                                  int clipSlot, int clipRefIndex, ValuePin clipTime, int stateSlot) {
+    public OrientationWarpingNode(
+            Links links,
+            OrientationWarpingSettings settings,
+            SettingsPins pins,
+            ValuePin orientationAngle,
+            ValuePin locomotionAngle,
+            VectorPin locomotionDirection,
+            VectorPin manualRootMotionVelocity,
+            int clipSlot,
+            int clipRefIndex,
+            ValuePin clipTime,
+            int stateSlot) {
         super(links, settings, pins, stateSlot);
         this.settings = settings;
         this.orientationAngle = orientationAngle;
@@ -93,6 +102,7 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
         final BoneReference ikFootRoot = new BoneReference();
         /** The bone the body's share of the turn goes on — {@code 0} when the setting is empty. */
         int rootJoint;
+
         int[] spine = new int[0];
         float[] spineWeight = new float[0];
         int spineCount;
@@ -101,6 +111,7 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
 
         /** The bones turned this frame, in joint order, with the delta each one contributed. */
         Turn[] turns = new Turn[0];
+
         Matrix4f[] turnDelta = new Matrix4f[0];
         int turnCount;
 
@@ -116,6 +127,7 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
         boolean firstUpdate = true;
         /** The wired clip's name as last resolved, and what it resolved to — looked up only when it changes. */
         String drivenRef = "";
+
         Clip drivenClip;
 
         // ---- readouts, for the gizmo and the tests
@@ -227,15 +239,13 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
         // skinned to, so a bone renamed in Blender would leave the node reporting an angle,
         // answering hasEvaluated() and turning something invisible. Every other bone here refuses
         // the node when it cannot be found; this one now does too.
-        s.rootJoint = settings.rootBone.name().isEmpty()
-                ? 0
-                : skeleton.indexOf(settings.rootBone.name());
+        s.rootJoint = settings.rootBone.name().isEmpty() ? 0 : skeleton.indexOf(settings.rootBone.name());
 
         s.spineCount = 0;
         for (String name : spineNames) {
             int joint = skeleton.indexOf(name);
             if (joint < 0) {
-                s.spineCount = 0;   // Unreal refuses the whole node on one missing spine bone
+                s.spineCount = 0; // Unreal refuses the whole node on one missing spine bone
                 break;
             }
             s.spine[s.spineCount++] = joint;
@@ -294,7 +304,9 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
     }
 
     private static boolean isAncestor(Skeleton skeleton, int maybeAncestor, int joint) {
-        for (int at = skeleton.joint(joint).parent(); at >= 0; at = skeleton.joint(at).parent()) {
+        for (int at = skeleton.joint(joint).parent();
+                at >= 0;
+                at = skeleton.joint(at).parent()) {
             if (at == maybeAncestor) {
                 return true;
             }
@@ -353,8 +365,13 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
     }
 
     @Override
-    protected void evaluateSkeletalControl(AnimGraphInstance instance, Skeleton skeleton, Bound s,
-                                           ModelPose model, LocalPose local, BoneTransforms out) {
+    protected void evaluateSkeletalControl(
+            AnimGraphInstance instance,
+            Skeleton skeleton,
+            Bound s,
+            ModelPose model,
+            LocalPose local,
+            BoneTransforms out) {
         OrientationWarpingSettings settings = settings(s);
         float dt = s.deltaSeconds;
         // ⚠️⚠️⚠️ NEGATED, and this is the whole reason the node turns the way a player expects.
@@ -397,8 +414,8 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
             float smoothed = IkMath.interpTo(s.actualAngleRad, targetRad, dt, settings.rotationInterpSpeed);
             // Unreal clamps the STEP as well as the total, which is what keeps a big target change
             // from popping through in one frame
-            s.actualAngleRad = Math.clamp(smoothed,
-                    s.actualAngleRad - maxCorrectionRad, s.actualAngleRad + maxCorrectionRad);
+            s.actualAngleRad =
+                    Math.clamp(smoothed, s.actualAngleRad - maxCorrectionRad, s.actualAngleRad + maxCorrectionRad);
         } else {
             s.actualAngleRad = targetRad;
         }
@@ -474,7 +491,8 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
         if (settings.targetTime <= 0f || (clipSlot < 0 && clipRefIndex < 0)) {
             return target;
         }
-        Clip clip = clipRefIndex >= 0 ? drivenClip(instance, s) : instance.binding().clip(clipSlot);
+        Clip clip =
+                clipRefIndex >= 0 ? drivenClip(instance, s) : instance.binding().clip(clipSlot);
         if (clip == null || clip.rootMotion() == null) {
             return target;
         }
@@ -524,7 +542,7 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
         float rootTurn = signedAngle(s.rootMotionDirection, s.v1, s.axis);
         float maxCompensate = (float) Math.toRadians(settings.maxRootMotionDeltaToCompensateDegrees);
         if (Math.abs(rootTurn) >= maxCompensate) {
-            return target;   // a pop this big is a pivot or a bad blend, not the animation turning
+            return target; // a pop this big is a pivot or a bad blend, not the animation turning
         }
         s.counterCompensateTargetRad += rootTurn;
         float applied = IkMath.interpTo(0f, s.counterCompensateTargetRad, dt, settings.counterCompensateInterpSpeed);
@@ -559,8 +577,7 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
      * transform is its own, with the delta of each turned ancestor applied in joint order. Skipping
      * that would counter-turn the spine against a root that had not moved yet.
      */
-    private void applyTurns(Skeleton skeleton, Bound s, ModelPose model, BoneTransforms out,
-                            float distributed) {
+    private void applyTurns(Skeleton skeleton, Bound s, ModelPose model, BoneTransforms out, float distributed) {
         s.turnCount = 0;
         if (Math.abs(s.actualAngleRad) < SMALL_ANGLE_RAD) {
             return;
@@ -581,7 +598,7 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
         //   IK feet       alpha — a foot follows the BODY turning and ignores the IK chain's extra
         addTarget(s, s.rootJoint, distributed);
         for (int i = 0; i < s.spineCount; i++) {
-            addTarget(s, s.spine[i], Float.NaN);   // filled below: it needs what it inherits first
+            addTarget(s, s.spine[i], Float.NaN); // filled below: it needs what it inherits first
         }
         addTarget(s, s.ikFootRoot.index(), 1f);
         for (int i = 0; i < s.ikFootCount; i++) {
@@ -597,7 +614,7 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
             float inherited = 0f;
             for (int a = i - 1; a >= 0; a--) {
                 if (isAncestor(skeleton, s.turns[a].joint, turn.joint)) {
-                    inherited = s.turns[a].target;   // nearest turned ancestor: its total is the offset
+                    inherited = s.turns[a].target; // nearest turned ancestor: its total is the offset
                     break;
                 }
             }
@@ -615,7 +632,7 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
                 // is what a fixture reaches for, so this is invisible until a rig has three. Unreal's
                 // own mannequin has spine_01..03.
                 if (previousSpine < 0 || !isAncestor(skeleton, previousSpine, turn.joint)) {
-                    cumulative = 0f;        // a second chain under the same root starts its own
+                    cumulative = 0f; // a second chain under the same root starts its own
                     spineBase = inherited;
                 }
                 cumulative = Math.min(1f, cumulative + weightOf(s, turn.joint));
@@ -684,9 +701,9 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
     }
 
     /** {@code translate(pivot) · rotate(axis, angle) · translate(-pivot)}, into {@code dest}. */
-    private static void rotationAbout(Vector3f axis, float angle, Vector3f pivot, Matrix4f dest,
-                                      Matrix4f scratch) {
-        dest.translation(pivot).rotate(angle, axis.x, axis.y, axis.z)
+    private static void rotationAbout(Vector3f axis, float angle, Vector3f pivot, Matrix4f dest, Matrix4f scratch) {
+        dest.translation(pivot)
+                .rotate(angle, axis.x, axis.y, axis.z)
                 .mulAffine(scratch.translation(-pivot.x, -pivot.y, -pivot.z), dest);
     }
 

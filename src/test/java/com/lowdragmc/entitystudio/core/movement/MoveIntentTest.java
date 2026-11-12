@@ -1,19 +1,18 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import com.lowdragmc.entitystudio.core.state.ESStateBytes;
-import com.lowdragmc.entitystudio.core.state.ESStateField;
-import com.lowdragmc.entitystudio.core.state.ESStateSchema;
-import org.joml.Vector3fc;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import java.util.ArrayList;
+import java.util.List;
+import org.joml.Vector3fc;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>A request is a collection of blocks, and the point of that is that somebody else can add one.</b>
@@ -116,7 +115,7 @@ class MoveIntentTest {
     void anAbsentBlockEqualsOneHoldingItsDefaults() {
         MoveIntent absent = new MoveIntent(0);
         MoveIntent present = new MoveIntent(0);
-        present.block(ParryBlock.TYPE);   // allocated, untouched
+        present.block(ParryBlock.TYPE); // allocated, untouched
 
         assertTrue(absent.matches(present));
         assertTrue(present.matches(absent));
@@ -152,7 +151,10 @@ class MoveIntentTest {
         MoveIntent resent = recorded.withSeq(11);
         resent.block(ParryBlock.TYPE).charge = 0.9f;
 
-        assertEquals(0.25f, recorded.peek(ParryBlock.TYPE).charge, 1e-6f,
+        assertEquals(
+                0.25f,
+                recorded.peek(ParryBlock.TYPE).charge,
+                1e-6f,
                 "the recorded request is history and may not be rewritten by a resend");
         assertEquals(10, recorded.seq());
         assertEquals(11, resent.seq());
@@ -168,7 +170,10 @@ class MoveIntentTest {
         hostile.sanitise();
 
         assertEquals(1f, hostile.peek(CharacterIntentBlock.TYPE).forward, 1e-5f);
-        assertEquals(0f, hostile.peek(ParryBlock.TYPE).charge, 0f,
+        assertEquals(
+                0f,
+                hostile.peek(ParryBlock.TYPE).charge,
+                0f,
                 "a block whose sanitise() was never called is a hole the size of that block");
     }
 
@@ -192,9 +197,10 @@ class MoveIntentTest {
         intent.applyTo(target);
 
         assertTrue(MoveFlags.has(target.flags, MoveFlags.SPRINT));
-        assertTrue(MoveFlags.has(target.flags, MoveFlags.PRONE),
-                "the button added last must survive the last step too");
-        assertFalse(MoveFlags.has(target.flags, MoveFlags.LOOK),
+        assertTrue(
+                MoveFlags.has(target.flags, MoveFlags.PRONE), "the button added last must survive the last step too");
+        assertFalse(
+                MoveFlags.has(target.flags, MoveFlags.LOOK),
                 "LOOK is said by setControlRotation, and saying it twice is two sources of truth");
         assertEquals(90f, target.controlYaw, 1e-5f);
         assertNotNull(target.received, "and the blocks have to arrive");
@@ -232,7 +238,7 @@ class MoveIntentTest {
     void aVelocityInputReachesTheMoverZeroIncluded() {
         MoveIntentBuilder builder = new MoveIntentBuilder();
         builder.reset(0f, 0f);
-        builder.move(1f, 0f);                    // a stick push, which the velocity replaces
+        builder.move(1f, 0f); // a stick push, which the velocity replaces
         builder.moveVelocity(2f, 0.5f, -3f);
         RecordingTarget target = new RecordingTarget();
         roundTrip(builder.build(1)).applyTo(target);
@@ -273,12 +279,16 @@ class MoveIntentTest {
         MoveIntentBuilder builder = new MoveIntentBuilder();
         builder.reset(0f, 0f);
         builder.look(0f, 0f);
-        builder.move(1f, 0f);                      // forward along +Z, in world terms, now
-        builder.orientToYaw(0f);                   // and facing +Z
+        builder.move(1f, 0f); // forward along +Z, in world terms, now
+        builder.orientToYaw(0f); // and facing +Z
         builder.relativeToBase(base.kind(), base.key(), base.part(), 30f);
         MoveIntent sent = roundTrip(builder.build(1));
-        assertEquals(base, new BaseRef(CharacterIntentBlock.of(sent).movementBaseKind,
-                CharacterIntentBlock.of(sent).movementBaseKey, CharacterIntentBlock.of(sent).movementBasePart),
+        assertEquals(
+                base,
+                new BaseRef(
+                        CharacterIntentBlock.of(sent).movementBaseKind,
+                        CharacterIntentBlock.of(sent).movementBaseKey,
+                        CharacterIntentBlock.of(sent).movementBasePart),
                 "the whole reference travels");
 
         RecordingTarget same = new RecordingTarget();
@@ -288,7 +298,7 @@ class MoveIntentTest {
         assertEquals(1f, same.pushes.get(0).z(), 1e-5f);
 
         RecordingTarget turned = new RecordingTarget();
-        turned.bases.put(base, 120f);              // the deck turned a quarter
+        turned.bases.put(base, 120f); // the deck turned a quarter
         sent.applyTo(turned);
         // Minecraft's yaw: +Z turned by 90° points along −X — see Orientation
         assertEquals(-1f, turned.pushes.get(0).x(), 1e-5f, "the push turned with the deck");
@@ -307,7 +317,7 @@ class MoveIntentTest {
         builder.reset(0f, 0f);
         builder.look(0f, 0f);
         builder.move(1f, 0f);
-        builder.relativeToBase(0, 99L, BaseRef.NO_PART, 90f);   // now forward, relative to that base, is +X
+        builder.relativeToBase(0, 99L, BaseRef.NO_PART, 90f); // now forward, relative to that base, is +X
         RecordingTarget gone = new RecordingTarget();
         roundTrip(builder.build(1)).applyTo(gone);
         assertEquals(1, gone.pushes.size(), "the push still arrives");

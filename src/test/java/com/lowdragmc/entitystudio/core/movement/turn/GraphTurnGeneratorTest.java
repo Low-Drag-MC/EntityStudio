@@ -1,15 +1,19 @@
 package com.lowdragmc.entitystudio.core.movement.turn;
 
+import static com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram.OP_LOAD_CONST;
+import static com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram.OP_LOAD_CTX;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram;
+import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphAssets;
 import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext;
@@ -17,15 +21,10 @@ import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphResult;
 import com.lowdragmc.entitystudio.core.movement.layered.FinishVelocity;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram.OP_LOAD_CONST;
-import static com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram.OP_LOAD_CTX;
-import static org.junit.jupiter.api.Assertions.*;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The blueprint half of the turn generator feature</b> — that a rule an author drew is asked,
@@ -74,9 +73,19 @@ class GraphTurnGeneratorTest {
     private final Vector3f out = new Vector3f();
 
     private CompiledMoveGraph compile(String ref, ExprProgram generate) {
-        return library.add(new CompiledMoveGraph(ref, generate, null, null, new String[0],
-                new float[0], new float[0], MoveMixMode.OVERRIDE_VELOCITY, 0, 0.5f,
-                new FinishVelocity(), List.of()));
+        return library.add(new CompiledMoveGraph(
+                ref,
+                generate,
+                null,
+                null,
+                new String[0],
+                new float[0],
+                new float[0],
+                MoveMixMode.OVERRIDE_VELOCITY,
+                0,
+                0.5f,
+                new FinishVelocity(),
+                List.of()));
     }
 
     // ⚠️ The destination registers are named, not counted. MoveGraphResult orders them
@@ -87,30 +96,44 @@ class GraphTurnGeneratorTest {
 
     /** Answers a constant heading rate, and nothing else — the smallest rule that is a rule. */
     private CompiledMoveGraph constantTurn() {
-        return compile("es:test/turn", new ExprProgram(new short[]{
-                OP_LOAD_CONST, 0, 0, MoveGraphResult.VELOCITY_X,   // unread by this seam
-                OP_LOAD_CONST, 0, 0, MoveGraphResult.VELOCITY_Y,
-                OP_LOAD_CONST, 0, 0, MoveGraphResult.VELOCITY_Z,
-                OP_LOAD_CONST, 3, 0, MoveGraphResult.ANGULAR_YAW,  // 777 deg/s
-                OP_LOAD_CONST, 0, 0, MoveGraphResult.ANGULAR_PITCH,
-                OP_LOAD_CONST, 0, 0, MoveGraphResult.ANGULAR_ROLL,
-                OP_LOAD_CONST, 1, 0, MoveGraphResult.CONTRIBUTED,
-                OP_LOAD_CONST, 2, 0, MoveGraphResult.MODE,
-        }, CONSTANTS, MoveGraphResult.SIZE, 0, MoveGraphResult.SIZE));
+        return compile(
+                "es:test/turn",
+                new ExprProgram(
+                        new short[] {
+                            OP_LOAD_CONST, 0, 0, MoveGraphResult.VELOCITY_X, // unread by this seam
+                            OP_LOAD_CONST, 0, 0, MoveGraphResult.VELOCITY_Y,
+                            OP_LOAD_CONST, 0, 0, MoveGraphResult.VELOCITY_Z,
+                            OP_LOAD_CONST, 3, 0, MoveGraphResult.ANGULAR_YAW, // 777 deg/s
+                            OP_LOAD_CONST, 0, 0, MoveGraphResult.ANGULAR_PITCH,
+                            OP_LOAD_CONST, 0, 0, MoveGraphResult.ANGULAR_ROLL,
+                            OP_LOAD_CONST, 1, 0, MoveGraphResult.CONTRIBUTED,
+                            OP_LOAD_CONST, 2, 0, MoveGraphResult.MODE,
+                        },
+                        CONSTANTS,
+                        MoveGraphResult.SIZE,
+                        0,
+                        MoveGraphResult.SIZE));
     }
 
     /** Answers the target yaw itself, which only a graph that can READ the target can do. */
     private CompiledMoveGraph echoTheTarget() {
-        return compile("es:test/echo", new ExprProgram(new short[]{
-                OP_LOAD_CONST, 0, 0, MoveGraphResult.VELOCITY_X,
-                OP_LOAD_CONST, 0, 0, MoveGraphResult.VELOCITY_Y,
-                OP_LOAD_CONST, 0, 0, MoveGraphResult.VELOCITY_Z,
-                OP_LOAD_CTX, MoveGraphContext.TARGET_YAW, 0, MoveGraphResult.ANGULAR_YAW,
-                OP_LOAD_CONST, 0, 0, MoveGraphResult.ANGULAR_PITCH,
-                OP_LOAD_CONST, 0, 0, MoveGraphResult.ANGULAR_ROLL,
-                OP_LOAD_CONST, 1, 0, MoveGraphResult.CONTRIBUTED,
-                OP_LOAD_CONST, 2, 0, MoveGraphResult.MODE,
-        }, CONSTANTS, MoveGraphResult.SIZE, 0, MoveGraphResult.SIZE));
+        return compile(
+                "es:test/echo",
+                new ExprProgram(
+                        new short[] {
+                            OP_LOAD_CONST, 0, 0, MoveGraphResult.VELOCITY_X,
+                            OP_LOAD_CONST, 0, 0, MoveGraphResult.VELOCITY_Y,
+                            OP_LOAD_CONST, 0, 0, MoveGraphResult.VELOCITY_Z,
+                            OP_LOAD_CTX, MoveGraphContext.TARGET_YAW, 0, MoveGraphResult.ANGULAR_YAW,
+                            OP_LOAD_CONST, 0, 0, MoveGraphResult.ANGULAR_PITCH,
+                            OP_LOAD_CONST, 0, 0, MoveGraphResult.ANGULAR_ROLL,
+                            OP_LOAD_CONST, 1, 0, MoveGraphResult.CONTRIBUTED,
+                            OP_LOAD_CONST, 2, 0, MoveGraphResult.MODE,
+                        },
+                        CONSTANTS,
+                        MoveGraphResult.SIZE,
+                        0,
+                        MoveGraphResult.SIZE));
     }
 
     private GraphTurnGenerator generatorFor(CompiledMoveGraph graph) {
@@ -160,8 +183,11 @@ class GraphTurnGeneratorTest {
 
         GraphTurnGenerator unset = new GraphTurnGenerator();
         unset.getTurn(90f, 0f, 0f, state, input, new MoveEnv(), settings, DT, proposed, out);
-        assertEquals(0f, unset.getTurn(90f, 0f, 0f, state, input, new MoveEnv(), settings, DT,
-                proposed, out).y, 1e-6f, "and so does one with no graph named at all");
+        assertEquals(
+                0f,
+                unset.getTurn(90f, 0f, 0f, state, input, new MoveEnv(), settings, DT, proposed, out).y,
+                1e-6f,
+                "and so does one with no graph named at all");
     }
 
     /** A walking mode with a slot that can be filled — what an authored mode looks like. */
@@ -188,18 +214,19 @@ class GraphTurnGeneratorTest {
     @Test
     void anAuthoredRuleInAStockModesSlotTurnsTheBody() {
         GraphTurnGenerator generator = generatorFor(constantTurn());
-        ModeTable modes = new ModeTable().put(new TurningWalk(generator))
-                .starting(MovementModes.WALKING);
+        ModeTable modes = new ModeTable().put(new TurningWalk(generator)).starting(MovementModes.WALKING);
 
         state.modeId = MovementModes.WALKING;
         input.intent.set(0f, 0f, 1f);
-        com.lowdragmc.entitystudio.core.movement.Orientation.forward(90f, 0f,
-                input.orientationIntent);
+        com.lowdragmc.entitystudio.core.movement.Orientation.forward(90f, 0f, input.orientationIntent);
 
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         MoveSolver.step(state, input, env, settings, modes, new Nowhere(), scratch);
 
-        assertEquals(777f, scratch.proposed.angularYaw, 1e-3f,
+        assertEquals(
+                777f,
+                scratch.proposed.angularYaw,
+                1e-3f,
                 "the graph's turn reached the proposal through the mode's slot");
     }
 
@@ -221,20 +248,41 @@ class GraphTurnGeneratorTest {
         GraphTurnGenerator generator = generatorFor(constantTurn());
         assertEquals(777f, turn(generator).y, 1e-3f);
 
-        library.replace(compileTurning("es:test/turn", 2));   // the author edits and saves
+        library.replace(compileTurning("es:test/turn", 2)); // the author edits and saves
 
-        assertEquals(CONSTANTS[2], turn(generator).y, 1e-3f,
-                "the edit reached a generator that had already bound once");
+        assertEquals(
+                CONSTANTS[2], turn(generator).y, 1e-3f, "the edit reached a generator that had already bound once");
     }
 
     /** The same shape as {@link #constantTurn()}, with the yaw taken from another constant. */
     private CompiledMoveGraph compileTurning(String ref, int constant) {
-        return new CompiledMoveGraph(ref, new ExprProgram(new short[]{
-                OP_LOAD_CONST, (short) constant, 0, MoveGraphResult.ANGULAR_YAW,
-                OP_LOAD_CONST, 1, 0, MoveGraphResult.CONTRIBUTED,
-        }, CONSTANTS, MoveGraphResult.SIZE, 0, MoveGraphResult.SIZE), null, null, new String[0],
-                new float[0], new float[0], MoveMixMode.OVERRIDE_VELOCITY, 0, 0.5f,
-                new FinishVelocity(), List.of());
+        return new CompiledMoveGraph(
+                ref,
+                new ExprProgram(
+                        new short[] {
+                            OP_LOAD_CONST,
+                            (short) constant,
+                            0,
+                            MoveGraphResult.ANGULAR_YAW,
+                            OP_LOAD_CONST,
+                            1,
+                            0,
+                            MoveGraphResult.CONTRIBUTED,
+                        },
+                        CONSTANTS,
+                        MoveGraphResult.SIZE,
+                        0,
+                        MoveGraphResult.SIZE),
+                null,
+                null,
+                new String[0],
+                new float[0],
+                new float[0],
+                MoveMixMode.OVERRIDE_VELOCITY,
+                0,
+                0.5f,
+                new FinishVelocity(),
+                List.of());
     }
 
     private Vector3f turn(GraphTurnGenerator generator) {

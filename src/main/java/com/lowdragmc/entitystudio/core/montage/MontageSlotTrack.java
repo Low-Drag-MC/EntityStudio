@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio.core.montage;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One slot's row of segments — Unreal's {@code FSlotAnimationTrack} wrapping an {@code FAnimTrack}
@@ -61,5 +60,4 @@ public record MontageSlotTrack(String slot, List<MontageSegment> segments) {
         int index = segmentIndexAt(trackPos);
         return index < 0 ? null : segments.get(index);
     }
-
 }

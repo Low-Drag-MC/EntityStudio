@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.core.animgraph;
 
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
-
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,6 +31,7 @@ public final class CompiledAnimGraph {
      * agree on nothing but the names (design doc 06 §7).
      */
     private final String[] syncGroupNames;
+
     private final ParameterTable params;
     private final String[] clipNames;
     /**
@@ -40,6 +40,7 @@ public final class CompiledAnimGraph {
      * skeleton turns up, and an asset reference until {@code AnimGraphBinding} resolves it.
      */
     private final BlendProfileSlot[] profileSlots;
+
     private final CachedPoseDef[] caches;
     private final int stateSlotCount;
     private final int maxExprRegs;
@@ -62,8 +63,10 @@ public final class CompiledAnimGraph {
      * runs has anything to say: the first copy is often the one that is not running, and its frozen state
      * is the wrong answer. Readers pick the copy that ran this frame.
      */
-    public record DebugInfo(Map<UUID, Integer> slots, Map<UUID, List<AnimNode>> nodes,
-                            Map<UUID, List<com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode>> machines) {
+    public record DebugInfo(
+            Map<UUID, Integer> slots,
+            Map<UUID, List<AnimNode>> nodes,
+            Map<UUID, List<com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode>> machines) {
 
         public static final DebugInfo NONE = new DebugInfo(Map.of(), Map.of(), Map.of());
 
@@ -83,11 +86,18 @@ public final class CompiledAnimGraph {
     /** How clip root motion is treated by every player in this graph (blueprint-level). */
     private final RootMotionMode rootMotionMode;
 
-    public CompiledAnimGraph(Map<String, AnimNode> roots, Map<String, IRLayer> layers, String[] syncGroupNames,
-                             ParameterTable params, String[] clipNames,
-                             BlendProfileSlot[] profileSlots, CachedPoseDef[] caches, int stateSlotCount,
-                             int maxExprRegs,
-                             DebugInfo debug, RootMotionMode rootMotionMode) {
+    public CompiledAnimGraph(
+            Map<String, AnimNode> roots,
+            Map<String, IRLayer> layers,
+            String[] syncGroupNames,
+            ParameterTable params,
+            String[] clipNames,
+            BlendProfileSlot[] profileSlots,
+            CachedPoseDef[] caches,
+            int stateSlotCount,
+            int maxExprRegs,
+            DebugInfo debug,
+            RootMotionMode rootMotionMode) {
         if (!roots.containsKey(MAIN_ROOT)) {
             throw new IllegalArgumentException("compiled graph must contain the '" + MAIN_ROOT + "' root");
         }

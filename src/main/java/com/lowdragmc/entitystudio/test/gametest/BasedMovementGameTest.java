@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
@@ -12,7 +15,6 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import org.joml.Vector3f;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -20,9 +22,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import org.joml.Vector3f;
 
 /**
  * <b>A body standing on something that moves goes with it</b> — Unreal's based movement.
@@ -39,11 +39,11 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class BasedMovementGameTest {
 
-    private BasedMovementGameTest() {
-    }
+    private BasedMovementGameTest() {}
 
     /** How far the platform moves each tick. Big enough to measure, small enough not to leave the rider behind. */
     private static final double STEP = 0.08;
+
     private static final double EPS = 1e-6;
 
     private static Boat platform(GameTestHelper helper, BlockPos at) {
@@ -61,26 +61,30 @@ public final class BasedMovementGameTest {
      * green assertions about nothing; two of them really were green before this check existed.
      */
     private static StudioEntity riderOn(GameTestHelper helper, Boat boat) {
-        StudioEntity rider = helper.spawn(ESEntities.STUDIO_ENTITY.get(),
-                BlockPos.containing(boat.getX(), boat.getY() + 2, boat.getZ()));
+        StudioEntity rider = helper.spawn(
+                ESEntities.STUDIO_ENTITY.get(), BlockPos.containing(boat.getX(), boat.getY() + 2, boat.getZ()));
         MoverPrefabs.give(rider);
         rider.setPos(boat.getX(), boat.getY() + 1.0, boat.getZ());
         for (int i = 0; i < 20; i++) {
             ESGameTestHelpers.tick(rider);
         }
-        EntityStudio.LOGGER.info("[es] boat top {} rider {} mode {}",
-                boat.getBoundingBox().maxY, rider.getY(), rider.movement().state().modeId);
-        assertTrue(helper, "the rider landed on the boat (top " + boat.getBoundingBox().maxY
-                        + ") rather than beside it: it is at " + rider.getY(),
+        EntityStudio.LOGGER.info(
+                "[es] boat top {} rider {} mode {}",
+                boat.getBoundingBox().maxY,
+                rider.getY(),
+                rider.movement().state().modeId);
+        assertTrue(
+                helper,
+                "the rider landed on the boat (top " + boat.getBoundingBox().maxY + ") rather than beside it: it is at "
+                        + rider.getY(),
                 rider.getY() > boat.getBoundingBox().maxY - 0.1);
         return rider;
     }
 
     /** {@link #riderOn}, with the player's own input component on it rather than nothing. */
-    private static StudioEntity steeredRiderOn(GameTestHelper helper, Boat boat,
-                                               boolean baseRelative) {
-        StudioEntity rider = helper.spawn(ESEntities.STUDIO_ENTITY.get(),
-                BlockPos.containing(boat.getX(), boat.getY() + 2, boat.getZ()));
+    private static StudioEntity steeredRiderOn(GameTestHelper helper, Boat boat, boolean baseRelative) {
+        StudioEntity rider = helper.spawn(
+                ESEntities.STUDIO_ENTITY.get(), BlockPos.containing(boat.getX(), boat.getY() + 2, boat.getZ()));
         MoverPrefabs.giveBody(rider, () -> {
             ESObject root = new ESObject("Root");
             root.addComponent(new CharacterMovementComponent());
@@ -93,7 +97,9 @@ public final class BasedMovementGameTest {
         for (int i = 0; i < 20; i++) {
             ESGameTestHelpers.tick(rider);
         }
-        assertTrue(helper, "the rider landed on the boat rather than beside it",
+        assertTrue(
+                helper,
+                "the rider landed on the boat rather than beside it",
                 rider.getY() > boat.getBoundingBox().maxY - 0.1);
         return rider;
     }
@@ -114,25 +120,27 @@ public final class BasedMovementGameTest {
         ESGameTestHelpers.buildFloor(helper);
         Vector3f relative = pushAfterTheDeckTurns(helper, new BlockPos(2, 3, 2), true);
         Vector3f world = pushAfterTheDeckTurns(helper, new BlockPos(6, 3, 2), false);
-        EntityStudio.LOGGER.info("[es] base-relative push went {}, world-space push went {}",
-                relative, world);
-        assertTrue(helper, "relative to the deck, the push turned with it to −X: " + relative,
+        EntityStudio.LOGGER.info("[es] base-relative push went {}, world-space push went {}", relative, world);
+        assertTrue(
+                helper,
+                "relative to the deck, the push turned with it to −X: " + relative,
                 relative.x < -0.5f && Math.abs(relative.z) < 0.3f);
-        assertTrue(helper, "in world space it did not: " + world,
-                world.z > 0.5f && Math.abs(world.x) < 0.3f);
+        assertTrue(helper, "in world space it did not: " + world, world.z > 0.5f && Math.abs(world.x) < 0.3f);
         helper.succeed();
     }
 
     /** The rider's velocity after one "forward" request made at 90° and simulated at 180°. */
-    private static Vector3f pushAfterTheDeckTurns(GameTestHelper helper, BlockPos at,
-                                                  boolean baseRelative) {
+    private static Vector3f pushAfterTheDeckTurns(GameTestHelper helper, BlockPos at, boolean baseRelative) {
         Boat boat = platform(helper, at);
         boat.setYRot(90f);
         StudioEntity rider = steeredRiderOn(helper, boat, baseRelative);
         MovementComponent mover = rider.movement();
         PlayerInputComponent input = ESEntityRuntime.find(rider, PlayerInputComponent.class);
         assertTrue(helper, "the rider has the input component", input != null);
-        assertEq(helper, "and knows what it stands on", (long) boat.getId(),
+        assertEq(
+                helper,
+                "and knows what it stands on",
+                (long) boat.getId(),
                 mover.state().movementBaseKey());
         mover.state().velocity.zero();
 
@@ -142,7 +150,10 @@ public final class BasedMovementGameTest {
         out.reset(mover.yaw(), 0f);
         input.produceInput(0, out);
         MoveIntent request = out.build(0);
-        assertEq(helper, "the request says whether it is relative to the deck", baseRelative,
+        assertEq(
+                helper,
+                "the request says whether it is relative to the deck",
+                baseRelative,
                 CharacterIntentBlock.of(request).usingMovementBase);
 
         // simulated later, after the deck has turned a quarter — without carrying the rider round,
@@ -177,7 +188,9 @@ public final class BasedMovementGameTest {
         EntityStudio.LOGGER.info("[es] platform moved {}, rider moved {}", STEP * ticks, carried);
         // ⚠️ One tick's worth of slack: the first tick on a base carries nothing, because there is
         // no previous position to difference against and inventing one would be a lurch.
-        assertTrue(helper, "the rider was carried " + carried + " of " + (STEP * ticks),
+        assertTrue(
+                helper,
+                "the rider was carried " + carried + " of " + (STEP * ticks),
                 carried > STEP * (ticks - 2) && carried < STEP * (ticks + 1));
         helper.succeed();
     }
@@ -203,8 +216,7 @@ public final class BasedMovementGameTest {
 
         float speed = rider.movement().horizontalSpeed();
         EntityStudio.LOGGER.info("[es] carried rider reports its own speed as {}", speed);
-        assertTrue(helper, "a carried body is not moving under its own power, got " + speed,
-                speed < 0.05f);
+        assertTrue(helper, "a carried body is not moving under its own power, got " + speed, speed < 0.05f);
         helper.succeed();
     }
 
@@ -237,13 +249,14 @@ public final class BasedMovementGameTest {
         ESGameTestHelpers.tick(rider);
 
         float deck = (float) (STEP * 20);
-        EntityStudio.LOGGER.info("[es] jumped off a deck moving {} b/s: velocity {}", deck,
-                mover.state().velocity);
+        EntityStudio.LOGGER.info("[es] jumped off a deck moving {} b/s: velocity {}", deck, mover.state().velocity);
         assertTrue(helper, "it is in the air", !mover.isGrounded());
         // the deck's speed, less a tick of the air's own braking — a body that left with only its
         // own, which was nothing, would have nothing to brake
         float kept = mover.state().velocity.x;
-        assertTrue(helper, "and took the deck's velocity with it: " + kept + " of " + deck,
+        assertTrue(
+                helper,
+                "and took the deck's velocity with it: " + kept + " of " + deck,
                 kept > deck - 0.45f && kept <= deck + 1e-3f);
         helper.succeed();
     }
@@ -268,8 +281,11 @@ public final class BasedMovementGameTest {
         net.minecraft.core.BlockPos floor = helper.absolutePos(new BlockPos(3, 2, 3));
         double toX = floor.getX() + 0.5;
         double toZ = floor.getZ() + 0.5;
-        assertTrue(helper, "queued", mover.queueInstantEffect(
-                com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect.to(toX, floor.getY(), toZ)));
+        assertTrue(
+                helper,
+                "queued",
+                mover.queueInstantEffect(
+                        com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect.to(toX, floor.getY(), toZ)));
         boat.setPos(boat.getX() + STEP, boat.getY(), boat.getZ());
         ESGameTestHelpers.tick(rider);
 
@@ -304,10 +320,9 @@ public final class BasedMovementGameTest {
             ESGameTestHelpers.tick(rider);
         }
 
-        EntityStudio.LOGGER.info("[es] airborne rider drifted {} while the platform moved {}",
-                rider.getX() - x, STEP * 8);
-        assertEq(helper, "a body clear of the platform does not drift with it", x, rider.getX(),
-                1e-4);
+        EntityStudio.LOGGER.info(
+                "[es] airborne rider drifted {} while the platform moved {}", rider.getX() - x, STEP * 8);
+        assertEq(helper, "a body clear of the platform does not drift with it", x, rider.getX(), 1e-4);
         helper.succeed();
     }
 
@@ -352,7 +367,7 @@ public final class BasedMovementGameTest {
         Boat boat = platform(helper, new BlockPos(2, 3, 2));
         StudioEntity rider = riderOn(helper, boat);
         rider.setPos(boat.getX() + 0.5, rider.getY(), boat.getZ());
-        ESGameTestHelpers.tick(rider);   // one tick to take the offset as its place on the boat
+        ESGameTestHelpers.tick(rider); // one tick to take the offset as its place on the boat
 
         for (int i = 0; i < 10; i++) {
             boat.setYRot(boat.getYRot() + 9f);
@@ -361,8 +376,7 @@ public final class BasedMovementGameTest {
 
         double alongX = rider.getX() - boat.getX();
         double alongZ = rider.getZ() - boat.getZ();
-        EntityStudio.LOGGER.info("[es] after a quarter turn the rider sits at ({}, {}) of the boat",
-                alongX, alongZ);
+        EntityStudio.LOGGER.info("[es] after a quarter turn the rider sits at ({}, {}) of the boat", alongX, alongZ);
         assertEq(helper, "swung round to +Z of the boat", 0.5, alongZ, 0.15);
         assertEq(helper, "and off the +X it started on", 0.0, alongX, 0.15);
         helper.succeed();
@@ -417,11 +431,14 @@ public final class BasedMovementGameTest {
             ESGameTestHelpers.tick(rider);
         }
 
-        EntityStudio.LOGGER.info("[es] ignoring base rotation: facing {} -> {}, offset ({}, {})",
-                from, mover.yaw(), rider.getX() - boat.getX(), rider.getZ() - boat.getZ());
+        EntityStudio.LOGGER.info(
+                "[es] ignoring base rotation: facing {} -> {}, offset ({}, {})",
+                from,
+                mover.yaw(),
+                rider.getX() - boat.getX(),
+                rider.getZ() - boat.getZ());
         assertEq(helper, "the facing was left alone", from, mover.yaw(), 1f);
-        assertEq(helper, "and the rider still went round with the deck", 0.5,
-                rider.getZ() - boat.getZ(), 0.15);
+        assertEq(helper, "and the rider still went round with the deck", 0.5, rider.getZ() - boat.getZ(), 0.15);
         helper.succeed();
     }
 
@@ -448,7 +465,10 @@ public final class BasedMovementGameTest {
         MovementComponent mover = rider.movement();
         double heldAt = rider.getZ();
         mover.settings().get(PlanarConstraintSettings.TYPE).constrainToPlane = true;
-        mover.settings().get(PlanarConstraintSettings.TYPE).planeConstraintNormal.set(0f, 0f, 1f);
+        mover.settings()
+                .get(PlanarConstraintSettings.TYPE)
+                .planeConstraintNormal
+                .set(0f, 0f, 1f);
         mover.settings().get(PlanarConstraintSettings.TYPE).planeConstraintOffset = heldAt;
 
         // the platform travels ACROSS the plane, which is the only direction that can expose this
@@ -457,10 +477,9 @@ public final class BasedMovementGameTest {
             ESGameTestHelpers.tick(rider);
         }
 
-        EntityStudio.LOGGER.info("[es] constrained rider held at {} after the boat moved {}",
-                rider.getZ() - heldAt, STEP * 8);
-        assertEq(helper, "held on its plane however far the platform travelled across it",
-                heldAt, rider.getZ(), 0.05);
+        EntityStudio.LOGGER.info(
+                "[es] constrained rider held at {} after the boat moved {}", rider.getZ() - heldAt, STEP * 8);
+        assertEq(helper, "held on its plane however far the platform travelled across it", heldAt, rider.getZ(), 0.05);
         helper.succeed();
     }
 
@@ -479,7 +498,7 @@ public final class BasedMovementGameTest {
             boat.setPos(boat.getX() + STEP, boat.getY(), boat.getZ());
             ESGameTestHelpers.tick(rider);
         }
-        ESGameTestHelpers.tick(rider);     // one tick of the platform standing still
+        ESGameTestHelpers.tick(rider); // one tick of the platform standing still
         double settled = rider.getX();
 
         for (int i = 0; i < 6; i++) {

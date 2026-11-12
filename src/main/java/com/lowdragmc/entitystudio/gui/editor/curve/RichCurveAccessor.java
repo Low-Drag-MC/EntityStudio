@@ -7,11 +7,10 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.AlphaBlendOptionAccess
 import com.lowdragmc.lowdraglib2.configurator.accessors.TypesAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Field;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Makes every {@link RichCurve} field render as the one curve row ({@link CurveFieldConfigurator}, doc 53) — what Unreal
@@ -30,9 +29,16 @@ public class RichCurveAccessor extends TypesAccessor<RichCurve> {
     }
 
     @Override
-    public Configurator create(String name, Supplier<RichCurve> supplier, Consumer<RichCurve> consumer, boolean forceUpdate,
-                               @Nullable Field field, @Nullable Object owner) {
-        if (field != null && owner != null && field.equals(AlphaBlendOptionAccessor.curveUnderOption(owner.getClass()))) {
+    public Configurator create(
+            String name,
+            Supplier<RichCurve> supplier,
+            Consumer<RichCurve> consumer,
+            boolean forceUpdate,
+            @Nullable Field field,
+            @Nullable Object owner) {
+        if (field != null
+                && owner != null
+                && field.equals(AlphaBlendOptionAccessor.curveUnderOption(owner.getClass()))) {
             // drawn under its blend option's Custom (AlphaBlendOptionAccessor), not as a row of its own that, under any
             // other shape, would edit something nothing reads
             var none = new Configurator("");
@@ -40,7 +46,8 @@ public class RichCurveAccessor extends TypesAccessor<RichCurve> {
             return none;
         }
         if (field != null && field.isAnnotationPresent(ReadAsLinearWhenEmpty.class)) {
-            // edited as a copy, so that the Linear shown for an empty curve is not written into it before anybody edits it
+            // edited as a copy, so that the Linear shown for an empty curve is not written into it before anybody edits
+            // it
             HeldCurve held = HeldCurve.ofCopy(supplier, consumer).showEmptyAs(CurvePresets::linear);
             return new CurveFieldConfigurator(name, held::get, held::set);
         }

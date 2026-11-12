@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-
 import java.util.function.Consumer;
 
 /**
@@ -26,8 +25,8 @@ public final class ApplyAdditiveNode extends AnimNode {
     private final ValuePin alpha;
     private final boolean meshSpaceRotation;
 
-    public ApplyAdditiveNode(AnimNode base, AnimNode additive, ValuePin alpha, boolean meshSpaceRotation,
-                             int stateSlot) {
+    public ApplyAdditiveNode(
+            AnimNode base, AnimNode additive, ValuePin alpha, boolean meshSpaceRotation, int stateSlot) {
         super(stateSlot);
         this.base = base;
         this.additive = additive;

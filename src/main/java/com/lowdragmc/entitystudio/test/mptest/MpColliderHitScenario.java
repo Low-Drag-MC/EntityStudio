@@ -11,11 +11,10 @@ import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.Entity;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 
 /**
  * <b>One player hits another's collider, over a real connection.</b>
@@ -44,7 +43,10 @@ import java.util.List;
  *       interact packet surviving a reach check the body's box would have failed.</li>
  * </ol>
  */
-@LDLRegister(name = "es_mp_collider_hit", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_collider_hit",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpColliderHitScenario implements MPScenario {
 
@@ -73,8 +75,7 @@ public class MpColliderHitScenario implements MPScenario {
     @Override
     public void define(MPScenarioBuilder s) {
         s.server("author the fixture prefabs on the server", sc -> EsMpFixtures.install());
-        s.allClients("author them on each client too", b -> b
-                .step("write", ctx -> EsMpFixtures.install()));
+        s.allClients("author them on each client too", b -> b.step("write", ctx -> EsMpFixtures.install()));
 
         s.server("stand them apart", sc -> EsMpStage.stand(sc, 0, -4, 0f));
         s.server("the attacker in creative so it can hover; the victim NOT", sc -> {
@@ -90,29 +91,27 @@ public class MpColliderHitScenario implements MPScenario {
             CollisionChannels.bootstrap();
             EsMpStage.mount(sc, EsMpFixtures.MOUNT, EsMpFixtures.HIGH_COLLIDER, "control");
         });
-        s.serverWaitUntil("the server built it", sc ->
-                colliderOn(sc.player(EsMpStage.DRIVER)) != null);
+        s.serverWaitUntil("the server built it", sc -> colliderOn(sc.player(EsMpStage.DRIVER)) != null);
 
         s.server("and it is in the collision world, that far up", sc -> {
             ColliderComponent collider = colliderOn(sc.player(EsMpStage.DRIVER));
             ServerPlayer victim = sc.player(EsMpStage.DRIVER);
             var at = collider.worldPositionAbsolute();
-            sc.check("collision queries are available at all on this machine",
-                    CollisionWorld.isAvailable());
-            sc.check("the volume is " + UP + " above the victim (" + at + ")",
+            sc.check("collision queries are available at all on this machine", CollisionWorld.isAvailable());
+            sc.check(
+                    "the volume is " + UP + " above the victim (" + at + ")",
                     collider.isInWorld() && at.y > victim.getY() + UP - 1.0);
             // ⚠️ The premise the whole scenario rests on, asserted rather than assumed: from where
             // the attacker will hover, vanilla's own reach to the BODY must fail.
-            sc.check("and the body itself is out of reach from up there",
-                    !victim.position().closerThan(
-                            victim.position().add(ASIDE, UP, 0), 4.0));
+            sc.check(
+                    "and the body itself is out of reach from up there",
+                    !victim.position().closerThan(victim.position().add(ASIDE, UP, 0), 4.0));
         });
 
         s.server("hover the attacker beside the volume", sc -> {
             ServerPlayer attacker = sc.player(EsMpStage.WATCHER);
             ServerPlayer victim = sc.player(EsMpStage.DRIVER);
-            attacker.connection.teleport(victim.getX() + ASIDE, victim.getY() + UP,
-                    victim.getZ(), -90f, 0f);
+            attacker.connection.teleport(victim.getX() + ASIDE, victim.getY() + UP, victim.getZ(), -90f, 0f);
             // ⚠️ Flying, not merely creative. Creative alone still falls, and eight blocks up the
             // attacker would be out of reach of the volume again within the second this scenario
             // spends aiming — which would read as the reach hook failing.
@@ -128,15 +127,18 @@ public class MpColliderHitScenario implements MPScenario {
         s.server("the collider is within the attacker's reach, and the body is not", sc -> {
             ServerPlayer attacker = sc.player(EsMpStage.WATCHER);
             ServerPlayer victim = sc.player(EsMpStage.DRIVER);
-            sc.check("vanilla's own check refuses the body from up here",
+            sc.check(
+                    "vanilla's own check refuses the body from up here",
                     !attacker.canInteractWithEntity(victim.getBoundingBox(), 1.0));
-            sc.check("but a collider of that body is in reach",
-                    com.lowdragmc.entitystudio.runtime.collision.VanillaHits
-                            .anyColliderWithinReach(attacker, victim, 1.0));
+            sc.check(
+                    "but a collider of that body is in reach",
+                    com.lowdragmc.entitystudio.runtime.collision.VanillaHits.anyColliderWithinReach(
+                            attacker, victim, 1.0));
         });
 
-        s.server("note the victim's health before the swing", sc ->
-                healthBefore = sc.player(EsMpStage.DRIVER).getHealth());
+        s.server(
+                "note the victim's health before the swing",
+                sc -> healthBefore = sc.player(EsMpStage.DRIVER).getHealth());
 
         // ---- the client half ----
         //
@@ -144,10 +146,10 @@ public class MpColliderHitScenario implements MPScenario {
         // server scans this class to register it, and a scenario whose bytecode names LocalPlayer
         // cannot be loaded there — the server then runs one scenario fewer, silently, and this half
         // waits at a barrier nobody will ever open. Cost: two runs of the whole MP suite.
-        s.client(EsMpStage.WATCHER, "the attacker aims at the volume and swings", b -> b
-                .timeoutMs(20_000)
-                .waitUntil("the victim is on this client", ctx ->
-                        EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME) != null)
+        s.client(EsMpStage.WATCHER, "the attacker aims at the volume and swings", b -> b.timeoutMs(20_000)
+                .waitUntil(
+                        "the victim is on this client",
+                        ctx -> EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME) != null)
                 .step("look at it", ctx -> {
                     var victim = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
                     EsMpClient.lookAtPoint(ctx, victim.getX(), victim.getY() + UP, victim.getZ());
@@ -158,8 +160,7 @@ public class MpColliderHitScenario implements MPScenario {
                 .check("the crosshair resolves to the victim, through the volume", ctx -> {
                     Entity picked = EsMpClient.crosshairEntity(ctx);
                     ctx.log("crosshair -> " + picked);
-                    return picked != null
-                            && picked == EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
+                    return picked != null && picked == EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
                 })
                 .step("swing", ctx -> ctx.log("swung at " + EsMpClient.attackCrosshairTarget(ctx))));
 
@@ -175,11 +176,11 @@ public class MpColliderHitScenario implements MPScenario {
             // landed. `invulnerableTime` is set by hurt() and by nothing else, so the two together
             // say "hurt, just now, by the attacker" and no amount of healing takes that back.
             var last = victim.getLastDamageSource();
-            sc.check("the victim was hurt just now (invulnerable for " + victim.invulnerableTime
-                            + " more ticks, health " + victim.getHealth() + "/" + healthBefore + ")",
+            sc.check(
+                    "the victim was hurt just now (invulnerable for " + victim.invulnerableTime + " more ticks, health "
+                            + victim.getHealth() + "/" + healthBefore + ")",
                     victim.invulnerableTime > 0);
-            sc.check("and the attacker is who hurt it (" + last + ")",
-                    last != null && last.getEntity() == attacker);
+            sc.check("and the attacker is who hurt it (" + last + ")", last != null && last.getEntity() == attacker);
         });
 
         // ⚠️ Flight is not cleared by a game mode change — `setGameMode` leaves

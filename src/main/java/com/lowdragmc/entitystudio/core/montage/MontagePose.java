@@ -9,14 +9,13 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
-import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
-
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import java.util.HashMap;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * The pose a player's montages make over the bind pose — <b>no graph, no slot node</b>.
@@ -40,8 +39,7 @@ import java.util.Map;
  */
 public final class MontagePose {
 
-    private MontagePose() {
-    }
+    private MontagePose() {}
 
     /**
      * Bindings and cursors per clip, kept by the caller for as long as the skeleton they were bound
@@ -55,9 +53,12 @@ public final class MontagePose {
          * interns curve slots) and nothing but the number is common.
          */
         private static final int MAX_BOUND_CLIPS = 16;
+
         private final Map<Clip, Bound> bound = new HashMap<>();
+
         @Nullable
         private LocalPose scratch;
+
         private final Vector3f travel = new Vector3f();
         /** The per-bone tables the playing montages' blends name — see {@link MontageBoneBlend}. */
         private final MontageBoneBlend.Cache profiles = new MontageBoneBlend.Cache();
@@ -103,8 +104,7 @@ public final class MontagePose {
     }
 
     /** @param additive null unless the clip is additive — then this is how it becomes a delta */
-    private record Bound(ClipBinding binding, SampleCursors cursors, @Nullable AdditiveSampler additive) {
-    }
+    private record Bound(ClipBinding binding, SampleCursors cursors, @Nullable AdditiveSampler additive) {}
 
     /**
      * Lays the player's montages over the bind pose.
@@ -114,8 +114,8 @@ public final class MontagePose {
      *             the pose as well, or a bone would be twice as far from the body as it is drawn
      * @return whether any montage contributed; false leaves {@code out} at the bind pose
      */
-    public static boolean evaluate(MontagePlayer montages, Skeleton skeleton, RootMotionMode mode,
-                                   LocalPose out, Cache cache) {
+    public static boolean evaluate(
+            MontagePlayer montages, Skeleton skeleton, RootMotionMode mode, LocalPose out, Cache cache) {
         // UpdateMontageEvaluationData: with no graph there is nobody else to take the snapshot the
         // eval states are read from
         montages.snapshotForEvaluation();
@@ -150,7 +150,8 @@ public final class MontagePose {
         for (int i = 0; i < montages.evalCount(); i++) {
             MontageEvalState state = montages.evalState(i);
             float w = state.weight() * scale;
-            if (w <= AnimNode.RELEVANCY_EPS || MontageAdditive.kindOfAnyTrack(state).isAdditive()
+            if (w <= AnimNode.RELEVANCY_EPS
+                    || MontageAdditive.kindOfAnyTrack(state).isAdditive()
                     || !samplePose(state, skeleton, mode, sample, cache)) {
                 continue;
             }
@@ -168,14 +169,21 @@ public final class MontagePose {
      * @param perJoint per-joint weights when a blend profile is running, else null for the scalar one
      * @return whether any additive contributed
      */
-    private static boolean accumulateAdditives(MontagePlayer montages, Skeleton skeleton, RootMotionMode mode,
-                                               LocalPose out, LocalPose sample, Cache cache,
-                                               @Nullable MontageBoneBlend.Scratch perJoint, float scale) {
+    private static boolean accumulateAdditives(
+            MontagePlayer montages,
+            Skeleton skeleton,
+            RootMotionMode mode,
+            LocalPose out,
+            LocalPose sample,
+            Cache cache,
+            @Nullable MontageBoneBlend.Scratch perJoint,
+            float scale) {
         boolean any = false;
         for (int i = 0; i < montages.evalCount(); i++) {
             MontageEvalState state = montages.evalState(i);
             AdditiveType kind = MontageAdditive.kindOfAnyTrack(state);
-            if (state.weight() <= AnimNode.RELEVANCY_EPS || !kind.isAdditive()
+            if (state.weight() <= AnimNode.RELEVANCY_EPS
+                    || !kind.isAdditive()
                     || !samplePose(state, skeleton, mode, sample, cache)) {
                 continue;
             }
@@ -183,8 +191,7 @@ public final class MontagePose {
                 out.toMeshRotation(skeleton);
             }
             if (perJoint != null) {
-                MontageBoneBlend.fill(perJoint.weights,
-                        cache.profiles.profile(skeleton, state.blendProfile()), state);
+                MontageBoneBlend.fill(perJoint.weights, cache.profiles.profile(skeleton, state.blendProfile()), state);
                 out.accumulateAdditivePerJoint(sample, perJoint.weights);
             } else {
                 out.accumulateAdditive(sample, state.weight() * scale);
@@ -206,8 +213,8 @@ public final class MontagePose {
      * arm in twice as fast changes where the blade is during the blend, and a server that blended
      * the montage in evenly would judge the hit off a pose the client never drew.
      */
-    private static boolean evaluatePerBone(MontagePlayer montages, Skeleton skeleton, RootMotionMode mode,
-                                           LocalPose out, Cache cache) {
+    private static boolean evaluatePerBone(
+            MontagePlayer montages, Skeleton skeleton, RootMotionMode mode, LocalPose out, Cache cache) {
         int joints = skeleton.jointCount();
         MontageBoneBlend.Scratch bone = cache.perJoint(joints);
         LocalPose sample = cache.scratch(joints);
@@ -241,8 +248,8 @@ public final class MontagePose {
     }
 
     /** One montage's pose at its playhead: every slot track's clip, over the bind pose. */
-    private static boolean samplePose(MontageEvalState state, Skeleton skeleton, RootMotionMode mode,
-                                      LocalPose dest, Cache cache) {
+    private static boolean samplePose(
+            MontageEvalState state, Skeleton skeleton, RootMotionMode mode, LocalPose dest, Cache cache) {
         return sampleAt(state.instance(), state.position(), skeleton, mode, dest, cache);
     }
 
@@ -261,8 +268,8 @@ public final class MontagePose {
      * exists rather than "move the montage, look, move it back" — the second one is indistinguishable
      * from playing for anything watching.
      */
-    public static boolean sampleAt(MontageInstance instance, float at, Skeleton skeleton,
-                                   RootMotionMode mode, LocalPose dest, Cache cache) {
+    public static boolean sampleAt(
+            MontageInstance instance, float at, Skeleton skeleton, RootMotionMode mode, LocalPose dest, Cache cache) {
         skeleton.copyBindPoseTo(dest);
         Montage montage = instance.montage();
         boolean any = false;
@@ -290,13 +297,16 @@ public final class MontagePose {
             // the same rule as the slot node's: travel stays in the pose unless the first track is
             // actually moving the owner with it
             RootMotionTrack motion = clip.rootMotion();
-            boolean taken = slotIndex == 0 && clip.enableRootMotion()
-                    && mode != RootMotionMode.NO_ROOT_MOTION_EXTRACTION;
+            boolean taken =
+                    slotIndex == 0 && clip.enableRootMotion() && mode != RootMotionMode.NO_ROOT_MOTION_EXTRACTION;
             if (motion != null && clip.forceRootLock()) {
                 bound.binding().lockRoot(dest, motion);
             } else if (motion != null && !taken) {
-                RootMotionSupport.applyToPose(bound.binding(), dest,
-                        RootMotionSupport.travelInPose(motion, time, cache.travel), motion.turnAt(time));
+                RootMotionSupport.applyToPose(
+                        bound.binding(),
+                        dest,
+                        RootMotionSupport.travelInPose(motion, time, cache.travel),
+                        motion.turnAt(time));
             }
             any = true;
         }

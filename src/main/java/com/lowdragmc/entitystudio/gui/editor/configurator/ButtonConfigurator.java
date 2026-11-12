@@ -2,9 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.configurator;
 
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
-import net.minecraft.network.chat.Component;
-
 import java.util.function.Consumer;
+import net.minecraft.network.chat.Component;
 
 /**
  * A configurator row that is just an action button.

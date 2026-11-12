@@ -2,13 +2,12 @@ package com.lowdragmc.entitystudio.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import java.util.Stack;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
-
-import java.util.Stack;
 
 /**
  * <b>Every {@code hurt()} leaves the damage container stack as it found it</b> (doc 41 §8.6).
@@ -31,7 +30,8 @@ public abstract class LivingEntityDamageContainerMixin {
     protected Stack<DamageContainer> damageContainers;
 
     @WrapMethod(method = "hurt")
-    private boolean entitystudio$popWhatARefusedHitLeft(DamageSource source, float amount, Operation<Boolean> original) {
+    private boolean entitystudio$popWhatARefusedHitLeft(
+            DamageSource source, float amount, Operation<Boolean> original) {
         int depth = damageContainers.size();
         try {
             return original.call(source, amount);

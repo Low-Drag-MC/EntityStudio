@@ -39,8 +39,10 @@ public final class WaitGameplayEffectRemovedTask implements AbilityTask {
 
     private final AbilityActivation run;
     private final int handle;
+
     @Nullable
     private final Entity body;
+
     @Nullable
     private Subscription bound;
 
@@ -61,7 +63,8 @@ public final class WaitGameplayEffectRemovedTask implements AbilityTask {
      */
     @ScriptCallable
     public static WaitGameplayEffectRemovedTask waitForGameplayEffectRemoved(
-            @ScriptPin(hidden = true) AbilityActivation owningAbility, int handle,
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            int handle,
             @Nullable Entity optionalExternalOwner) {
         return new WaitGameplayEffectRemovedTask(owningAbility, handle, optionalExternalOwner);
     }

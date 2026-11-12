@@ -13,12 +13,11 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A skeleton's bones as a tree</b> — Unreal's Skeleton Tree, and the one implementation of it
@@ -65,10 +64,13 @@ public class SkeletonTreePanel extends UIElement {
 
     @Nullable
     private RowDecorator decorator;
+
     @Nullable
     private Consumer<String> onSelect;
+
     @Nullable
     private Runnable onClear;
+
     @Nullable
     private BoneMenu menu;
     /** True while {@link #clearSelection()} is emptying the tree — see the selection listener. */
@@ -77,6 +79,7 @@ public class SkeletonTreePanel extends UIElement {
     /** The rig the rows were built from, so nothing rebuilds until it changes. */
     @Nullable
     private Skeleton built;
+
     private String queriedBy = "";
     private boolean rowsStale;
     /** True while the rows are being replaced — see the selection listener. */
@@ -117,7 +120,8 @@ public class SkeletonTreePanel extends UIElement {
             if (rebuilding || clearing || onSelect == null) {
                 return;
             }
-            onSelect.accept(selected.stream().findFirst().map(BoneTreeNode::getKey).orElse(null));
+            onSelect.accept(
+                    selected.stream().findFirst().map(BoneTreeNode::getKey).orElse(null));
         });
         tree.addEventListener(UIEvents.MOUSE_DOWN, e -> {
             if (e.button == 1) {
@@ -132,7 +136,9 @@ public class SkeletonTreePanel extends UIElement {
 
         noMatch.setValue(Component.translatable("es.skeleton.search.none"));
         noMatch.textStyle(style -> style.textColor(TEXT_DIM)
-                .textWrap(TextWrap.WRAP).adaptiveWidth(false).adaptiveHeight(true));
+                .textWrap(TextWrap.WRAP)
+                .adaptiveWidth(false)
+                .adaptiveHeight(true));
         noMatch.layout(l -> l.widthPercent(100).paddingHorizontal(2).paddingVertical(1));
         noMatch.setDisplay(false);
         addChild(noMatch);
@@ -234,8 +240,9 @@ public class SkeletonTreePanel extends UIElement {
             return;
         }
         TreeBuilder.Menu items = TreeBuilder.Menu.start();
-        items.leaf(Icons.COPY, "es.skeleton.copy_bone", () ->
-                net.minecraft.client.Minecraft.getInstance().keyboardHandler.setClipboard(bone));
+        items.leaf(Icons.COPY, "es.skeleton.copy_bone", () -> net.minecraft.client.Minecraft.getInstance()
+                .keyboardHandler
+                .setClipboard(bone));
         editor.openMenu(this, x, y, items);
     }
 
@@ -274,8 +281,10 @@ public class SkeletonTreePanel extends UIElement {
      */
     public SkeletonTreePanel clearOnEmptyClickIn(UIElement pane) {
         pane.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-            if (e.button != 0 || tree.getHoveredNode() != null
-                    || isInside(e.target, search) || isInsideScrollbar(e.target)) {
+            if (e.button != 0
+                    || tree.getHoveredNode() != null
+                    || isInside(e.target, search)
+                    || isInsideScrollbar(e.target)) {
                 return;
             }
             clearSelection();

@@ -1,5 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
@@ -19,18 +26,10 @@ import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.entitystudio.testsupport.ExtendedSettings.Grappling;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>Which settings bundles a mover ends up carrying</b> — Unreal's {@code RefreshSharedSettings},
@@ -102,7 +101,9 @@ class SharedSettingsRefreshTest {
 
         @Override
         protected ModeTable buildModes(ModeTable table) {
-            return table.put(new WalkingMode()).put(new FallingMode()).put(new GrapplingMode())
+            return table.put(new WalkingMode())
+                    .put(new FallingMode())
+                    .put(new GrapplingMode())
                     .starting("es:walking");
         }
     }
@@ -119,20 +120,24 @@ class SharedSettingsRefreshTest {
         }
 
         @Override
-        public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 SharedSettings settings, ProposedMove out) {
-        }
+        public void generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {}
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove proposed, MoveExecutor executor,
-                             MoveExecutor.SweepResult scratch) {
-        }
+        public void simulate(
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                ProposedMove proposed,
+                MoveExecutor executor,
+                MoveExecutor.SweepResult scratch) {}
     }
 
     private static long characterBundles(MovementComponent mover) {
         return mover.settings().all().stream()
-                .filter(bundle -> bundle instanceof CharacterMovementSettings).count();
+                .filter(bundle -> bundle instanceof CharacterMovementSettings)
+                .count();
     }
 
     private static CompoundTag settingTags(CompoundTag componentTag) {
@@ -190,10 +195,10 @@ class SharedSettingsRefreshTest {
 
         CompoundTag tag = authored.serialize();
         CompoundTag saved = settingTags(tag).getCompound(CharacterMovementSettings.TYPE.id());
-        assertTrue(saved.contains("grappleRange"),
+        assertTrue(
+                saved.contains("grappleRange"),
                 "the extension's own number is saved beside the base's: " + settingTags(tag));
-        assertFalse(settingTags(tag).contains(Grappling.TYPE.id()),
-                "and not under a key of its own");
+        assertFalse(settingTags(tag).contains(Grappling.TYPE.id()), "and not under a key of its own");
 
         ExtendedByTheBody loaded = new ExtendedByTheBody();
         loaded.deserialize(tag);
@@ -215,7 +220,10 @@ class SharedSettingsRefreshTest {
         extended.deserialize(plain.serialize());
 
         assertEquals(5.5f, extended.settings().characterMovement().maxSpeed, 1e-4f);
-        assertEquals(12f, extended.settings().get(Grappling.TYPE).grappleRange, 1e-4f,
+        assertEquals(
+                12f,
+                extended.settings().get(Grappling.TYPE).grappleRange,
+                1e-4f,
                 "and the number the old prefab never had starts at its default");
     }
 
@@ -236,9 +244,10 @@ class SharedSettingsRefreshTest {
     void aCharacterCarriesEveryBundleItsModesAskedFor() {
         CharacterMovementComponent character = new CharacterMovementComponent();
 
-        List<String> ids = character.settings().all().stream().map(s -> s.type().id()).toList();
-        assertEquals(List.of("es:character_movement", "es:flight", "es:planar_constraint", "es:stance",
-                "es:swimming"), ids);
+        List<String> ids =
+                character.settings().all().stream().map(s -> s.type().id()).toList();
+        assertEquals(
+                List.of("es:character_movement", "es:flight", "es:planar_constraint", "es:stance", "es:swimming"), ids);
     }
 
     /**
@@ -265,7 +274,8 @@ class SharedSettingsRefreshTest {
     void thePlanarConstraintIsTheBodysRatherThanAnyModes() {
         Grounded grounded = new Grounded();
         assertNotNull(grounded.settings().get(PlanarConstraintSettings.TYPE));
-        assertFalse(grounded.settings().get(PlanarConstraintSettings.TYPE).constrainToPlane,
+        assertFalse(
+                grounded.settings().get(PlanarConstraintSettings.TYPE).constrainToPlane,
                 "and it is off until something turns it on");
     }
 
@@ -287,7 +297,8 @@ class SharedSettingsRefreshTest {
 
         grounded.refreshAgain();
 
-        assertNull(grounded.settings().get(SwimmingSettings.TYPE),
+        assertNull(
+                grounded.settings().get(SwimmingSettings.TYPE),
                 "nothing on this mover declares swimming numbers any more");
         assertNotNull(grounded.settings().characterMovement(), "and what is still declared survived");
     }
@@ -298,8 +309,10 @@ class SharedSettingsRefreshTest {
      */
     @Test
     void everyBundleHasADisplayName() {
-        for (MovementSettings bundle : new CharacterMovementComponent().settings().all()) {
-            assertTrue(bundle.displayName() != null && !bundle.displayName().isBlank(),
+        for (MovementSettings bundle :
+                new CharacterMovementComponent().settings().all()) {
+            assertTrue(
+                    bundle.displayName() != null && !bundle.displayName().isBlank(),
                     bundle.type().id() + " has no display name");
         }
     }

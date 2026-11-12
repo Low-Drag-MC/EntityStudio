@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
@@ -31,17 +34,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
 
 /**
  * <b>A combo graph, run</b> (doc 57 §11) — one ability playing a character's moves one after another as presses come in,
@@ -52,8 +51,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
 @GameTestHolder(EntityStudio.MODID)
 public final class ComboGraphGameTest {
 
-    private ComboGraphGameTest() {
-    }
+    private ComboGraphGameTest() {}
 
     private static final String GRAPH = "estest:combo_graph";
     private static final String COOLDOWN = "estest:combo_cooldown";
@@ -69,8 +67,8 @@ public final class ComboGraphGameTest {
     private static final GameplayTag ALLOWED = GameplayTag.of("estest.combo.allowed");
 
     private static Montage montage(String name, float length, NotifyEvent... windows) {
-        return ESGameTestHelpers.montageOf(name, "swing", length, Montage.defaultSections(),
-                ESGameTestHelpers.noBlend(), true, windows);
+        return ESGameTestHelpers.montageOf(
+                name, "swing", length, Montage.defaultSections(), ESGameTestHelpers.noBlend(), true, windows);
     }
 
     /** A combo window named {@code name} over {@code from}…{@code to}. */
@@ -85,7 +83,11 @@ public final class ComboGraphGameTest {
 
     /** A Montage Notify the first light stage casts at 0.3 — what the ability's own code hears. */
     private static final String CAST = "Cast";
-    private static final Montage L1 = montage("combo_l1", 1.0f, window("next", 0.4f, 0.9f),
+
+    private static final Montage L1 = montage(
+            "combo_l1",
+            1.0f,
+            window("next", 0.4f, 0.9f),
             NotifyEvent.instant(2, 0.3f, 2, new com.lowdragmc.entitystudio.runtime.notify.MontageNotify(CAST)),
             cancelPoint(0.6f));
     private static final Montage L2 = montage("combo_l2", 1.0f, window("next", 0.4f, 0.9f), cancelPoint(0.6f));
@@ -94,22 +96,34 @@ public final class ComboGraphGameTest {
     /** No cancel point: a press during it goes on as it ends. */
     private static final Montage LUNGE_M = montage("combo_lunge", 1.0f);
     /** Two cancel points, by name — one montage two moves play, each going on at its own. */
-    private static final Montage TWO_POINTS_M = montage("combo_two_points", 1.0f,
+    private static final Montage TWO_POINTS_M = montage(
+            "combo_two_points",
+            1.0f,
             NotifyEvent.instant(3, 0.3f, 3, ComboCancelPointNotify.named("early")),
             NotifyEvent.instant(4, 0.7f, 3, ComboCancelPointNotify.named("late")));
     /** No cancel point and no blend out at its end: a play of it runs off its end and stays there. */
-    private static final Montage HELD_M = ESGameTestHelpers.montageOf("combo_held", "swing", 1.0f,
-            Montage.defaultSections(), ESGameTestHelpers.noBlend(), false);
+    private static final Montage HELD_M = ESGameTestHelpers.montageOf(
+            "combo_held", "swing", 1.0f, Montage.defaultSections(), ESGameTestHelpers.noBlend(), false);
+
     private static final Montage SKILL_M = montage("combo_skill", 1.0f);
     private static final Montage SKILL_HOT_M = montage("combo_skill_hot", 1.0f);
     private static final Montage LONG_M = montage("combo_long", 3.0f, cancelPoint(2.0f));
     /** The two sides' A and B ({@link #netGraph}): A's cancel point late, B's early. */
     private static final Montage A_M = montage("combo_a", 1.0f, cancelPoint(0.8f));
+
     private static final Montage B_M = montage("combo_b", 1.0f, cancelPoint(0.3f));
     /** A dodge's ability tag, and a swing whose recovery — from its cancel point at 0.6 — lets the dodge cut it. */
     private static final GameplayTag DODGE = GameplayTag.of("estest.combo.dodge");
-    private static final Montage RECOVERING_M = montage("combo_recovering", 1.0f, NotifyEvent.state(1, 0.6f, 0.4f, 0,
-            new com.lowdragmc.entitystudio.runtime.notify.InterruptWindowNotify(List.of(DODGE.name()))),
+
+    private static final Montage RECOVERING_M = montage(
+            "combo_recovering",
+            1.0f,
+            NotifyEvent.state(
+                    1,
+                    0.6f,
+                    0.4f,
+                    0,
+                    new com.lowdragmc.entitystudio.runtime.notify.InterruptWindowNotify(List.of(DODGE.name()))),
             cancelPoint(0.6f));
 
     /**
@@ -118,14 +132,21 @@ public final class ComboGraphGameTest {
      */
     private static ComboGraph graph() {
         ComboGraph graph = new ComboGraph();
-        ComboMove light1 = graph.addMove(new ComboMove().setName("Light1").setMontage("estest:combo_l1")
-                .setMixMode(com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY));
+        ComboMove light1 = graph.addMove(new ComboMove()
+                .setName("Light1")
+                .setMontage("estest:combo_l1")
+                .setMixMode(
+                        com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode
+                                .OVERRIDE_EXCEPT_VERTICAL_VELOCITY));
         ComboMove light2 = graph.addMove(new ComboMove().setName("Light2").setMontage("estest:combo_l2"));
-        ComboMove light3 = graph.addMove(new ComboMove().setName("Light3").setMontage("estest:combo_l3")
-                .setFinisher(true));
+        ComboMove light3 = graph.addMove(
+                new ComboMove().setName("Light3").setMontage("estest:combo_l3").setFinisher(true));
         ComboMove heavy = graph.addMove(new ComboMove().setName("Heavy1").setMontage("estest:combo_heavy"));
-        ComboMove skill = graph.addMove(new ComboMove().setName("Skill").setMontage("estest:combo_skill")
-                .setCooldownEffect(COOLDOWN).setStartEffects(List.of(BUFF))
+        ComboMove skill = graph.addMove(new ComboMove()
+                .setName("Skill")
+                .setMontage("estest:combo_skill")
+                .setCooldownEffect(COOLDOWN)
+                .setStartEffects(List.of(BUFF))
                 .setOwnedTags(GameplayTagContainer.ofNames(List.of(SKILLING.name()))));
         ComboMove skillHot = graph.addMove(new ComboMove().setName("SkillHot").setMontage("estest:combo_skill_hot"));
         // its montage marks no cancel point: a press during it goes on as the montage ends
@@ -134,68 +155,94 @@ public final class ComboGraphGameTest {
         ComboMove held = graph.addMove(new ComboMove().setName("Held").setMontage("estest:combo_held"));
         graph.addLink(new ComboLink(held.id(), light1.id()).setInput(LIGHT));
         // one montage, two moves: each goes on at the cancel point it picks by name
-        ComboMove early = graph.addMove(new ComboMove().setName("Early").setMontage("estest:combo_two_points")
+        ComboMove early = graph.addMove(new ComboMove()
+                .setName("Early")
+                .setMontage("estest:combo_two_points")
                 .setCancelPointName("early"));
-        ComboMove late = graph.addMove(new ComboMove().setName("Late").setMontage("estest:combo_two_points")
+        ComboMove late = graph.addMove(new ComboMove()
+                .setName("Late")
+                .setMontage("estest:combo_two_points")
                 .setCancelPointName("late"));
         graph.addLink(new ComboLink(early.id(), light1.id()).setInput(LIGHT));
         graph.addLink(new ComboLink(late.id(), light1.id()).setInput(LIGHT));
         // a way on only a body holding a tag may take — what the server decides by its own body's tags
-        graph.addLink(new ComboLink(heavy.id(), light3.id()).setInput(LIGHT).setRequirements(new GameplayTagRequirements(
-                GameplayTagContainer.ofNames(List.of(ALLOWED.name())), null, null)));
+        graph.addLink(new ComboLink(heavy.id(), light3.id())
+                .setInput(LIGHT)
+                .setRequirements(new GameplayTagRequirements(
+                        GameplayTagContainer.ofNames(List.of(ALLOWED.name())), null, null)));
         graph.addLink(new ComboLink(null, light1.id()).setInput(LIGHT));
         graph.addLink(new ComboLink(light1.id(), light2.id()).setInput(LIGHT).setWindow("next"));
         graph.addLink(new ComboLink(light2.id(), light3.id()).setInput(LIGHT).setWindow("next"));
         graph.addLink(new ComboLink(null, heavy.id()).setInput(HEAVY));
-        graph.addLink(new ComboLink(null, skillHot.id()).setInput(SKILL).setRequirements(new GameplayTagRequirements(
-                GameplayTagContainer.ofNames(List.of(HOT.name())), null, null)));
+        graph.addLink(new ComboLink(null, skillHot.id())
+                .setInput(SKILL)
+                .setRequirements(
+                        new GameplayTagRequirements(GameplayTagContainer.ofNames(List.of(HOT.name())), null, null)));
         graph.addLink(new ComboLink(null, skill.id()).setInput(SKILL));
         return graph;
     }
 
-    private static final ESAssets LIBRARY = ESGameTestHelpers.withComboGraphs(ESGameTestHelpers.withEffects(
-            ESGameTestHelpers.clipLibrary(ref -> constX("swing", "spine", 1f, 3f, false), ref -> null,
+    private static final ESAssets LIBRARY = ESGameTestHelpers.withComboGraphs(
+            ESGameTestHelpers.withEffects(
+                    ESGameTestHelpers.clipLibrary(
+                            ref -> constX("swing", "spine", 1f, 3f, false), ref -> null, ref -> switch (ref) {
+                                case "estest:combo_l1" -> L1;
+                                case "estest:combo_l2" -> L2;
+                                case "estest:combo_l3" -> L3;
+                                case "estest:combo_heavy" -> HEAVY_M;
+                                case "estest:combo_lunge" -> LUNGE_M;
+                                case "estest:combo_held" -> HELD_M;
+                                case "estest:combo_two_points" -> TWO_POINTS_M;
+                                case "estest:combo_a" -> A_M;
+                                case "estest:combo_b" -> B_M;
+                                case "estest:combo_skill" -> SKILL_M;
+                                case "estest:combo_skill_hot" -> SKILL_HOT_M;
+                                case "estest:combo_long" -> LONG_M;
+                                case "estest:combo_recovering" -> RECOVERING_M;
+                                default -> null;
+                            }),
                     ref -> switch (ref) {
-                        case "estest:combo_l1" -> L1;
-                        case "estest:combo_l2" -> L2;
-                        case "estest:combo_l3" -> L3;
-                        case "estest:combo_heavy" -> HEAVY_M;
-                        case "estest:combo_lunge" -> LUNGE_M;
-                        case "estest:combo_held" -> HELD_M;
-                        case "estest:combo_two_points" -> TWO_POINTS_M;
-                        case "estest:combo_a" -> A_M;
-                        case "estest:combo_b" -> B_M;
-                        case "estest:combo_skill" -> SKILL_M;
-                        case "estest:combo_skill_hot" -> SKILL_HOT_M;
-                        case "estest:combo_long" -> LONG_M;
-                        case "estest:combo_recovering" -> RECOVERING_M;
+                        case COOLDOWN ->
+                            EffectDef.builder(COOLDOWN)
+                                    .lasting(2f)
+                                    .component(new EffectComponents.GrantTagsToTarget(
+                                            GameplayTagContainer.ofNames(List.of(ON_COOLDOWN.name()))))
+                                    .build();
+                        case BUFF ->
+                            EffectDef.builder(BUFF)
+                                    .lasting(5f)
+                                    .component(new EffectComponents.GrantTagsToTarget(
+                                            GameplayTagContainer.ofNames(List.of(BUFFED.name()))))
+                                    .build();
                         default -> null;
                     }),
-            ref -> switch (ref) {
-                case COOLDOWN -> EffectDef.builder(COOLDOWN).lasting(2f).component(
-                        new EffectComponents.GrantTagsToTarget(GameplayTagContainer.ofNames(List.of(ON_COOLDOWN.name()))))
-                        .build();
-                case BUFF -> EffectDef.builder(BUFF).lasting(5f).component(
-                        new EffectComponents.GrantTagsToTarget(GameplayTagContainer.ofNames(List.of(BUFFED.name()))))
-                        .build();
-                default -> null;
-            }), ref -> GRAPH.equals(ref) ? ComboGraphGameTest.GRAPH_ASSET
-            : ComboGraphGameTest.TREE_GRAPH.equals(ref) ? ComboGraphGameTest.TREE_GRAPH_ASSET
-            : ComboGraphGameTest.NET_GRAPH.equals(ref) ? ComboGraphGameTest.NET_GRAPH_ASSET
-            : ComboGraphGameTest.RECOVERY_GRAPH.equals(ref) ? ComboGraphGameTest.RECOVERY_GRAPH_ASSET : null);
+            ref -> GRAPH.equals(ref)
+                    ? ComboGraphGameTest.GRAPH_ASSET
+                    : ComboGraphGameTest.TREE_GRAPH.equals(ref)
+                            ? ComboGraphGameTest.TREE_GRAPH_ASSET
+                            : ComboGraphGameTest.NET_GRAPH.equals(ref)
+                                    ? ComboGraphGameTest.NET_GRAPH_ASSET
+                                    : ComboGraphGameTest.RECOVERY_GRAPH.equals(ref)
+                                            ? ComboGraphGameTest.RECOVERY_GRAPH_ASSET
+                                            : null);
 
     /** What each move of the recovery graph holds through its committed part — to its cancel point. */
     private static final GameplayTag SWINGING = GameplayTag.of("estest.combo.swinging");
     /** Swing → Swing again on a light press, each a swing whose recovery the dodge may cut. */
     private static final String RECOVERY_GRAPH = "estest:combo_graph_recovery";
+
     private static final ComboGraph RECOVERY_GRAPH_ASSET = recoveryGraph();
 
     private static ComboGraph recoveryGraph() {
         ComboGraph graph = new ComboGraph();
         GameplayTagContainer committed = GameplayTagContainer.ofNames(List.of(SWINGING.name()));
-        ComboMove swing = graph.addMove(new ComboMove().setName("Swing").setMontage("estest:combo_recovering")
+        ComboMove swing = graph.addMove(new ComboMove()
+                .setName("Swing")
+                .setMontage("estest:combo_recovering")
                 .setCommittedTags(committed));
-        ComboMove again = graph.addMove(new ComboMove().setName("Again").setMontage("estest:combo_recovering")
+        ComboMove again = graph.addMove(new ComboMove()
+                .setName("Again")
+                .setMontage("estest:combo_recovering")
                 .setCommittedTags(committed));
         graph.addLink(new ComboLink(null, swing.id()).setInput(LIGHT));
         graph.addLink(new ComboLink(swing.id(), again.id()).setInput(LIGHT));
@@ -236,14 +283,18 @@ public final class ComboGraphGameTest {
      */
     private static ComboGraph netGraph() {
         ComboGraph graph = new ComboGraph();
-        ComboMove a = graph.addMove(new ComboMove().setName("A").setMontage("estest:combo_a")
+        ComboMove a = graph.addMove(new ComboMove()
+                .setName("A")
+                .setMontage("estest:combo_a")
                 .setOwnedTags(GameplayTagContainer.ofNames(List.of(IN_A.name()))));
         ComboMove b = graph.addMove(new ComboMove().setName("B").setMontage("estest:combo_b"));
         ComboMove c = graph.addMove(new ComboMove().setName("C").setMontage("estest:combo_l3"));
         ComboMove slow = graph.addMove(new ComboMove().setName("Slow").setMontage("estest:combo_long"));
         graph.addLink(new ComboLink(null, a.id()).setInput(LIGHT));
-        graph.addLink(new ComboLink(a.id(), b.id()).setInput(LIGHT).setRequirements(new GameplayTagRequirements(
-                GameplayTagContainer.ofNames(List.of(ALLOWED.name())), null, null)));
+        graph.addLink(new ComboLink(a.id(), b.id())
+                .setInput(LIGHT)
+                .setRequirements(new GameplayTagRequirements(
+                        GameplayTagContainer.ofNames(List.of(ALLOWED.name())), null, null)));
         graph.addLink(new ComboLink(b.id(), c.id()).setInput(LIGHT));
         graph.addLink(new ComboLink(null, slow.id()).setInput(HEAVY));
         graph.addLink(new ComboLink(slow.id(), b.id()).setInput(LIGHT));
@@ -262,6 +313,7 @@ public final class ComboGraphGameTest {
         final List<String> starting = new ArrayList<>();
         /** "Move:Notify" as a Montage Notify of the move playing fired. */
         final List<String> notified = new ArrayList<>();
+
         @Nullable
         String endsAt;
         /** A move whose play this code locks the turning of as it starts. */
@@ -272,8 +324,7 @@ public final class ComboGraphGameTest {
         String endsStarting;
 
         @Override
-        public void onActivate(AbilityActivation run) {
-        }
+        public void onActivate(AbilityActivation run) {}
 
         @Override
         public void onComboMoveNotify(AbilityActivation run, String move, String notify) {
@@ -312,8 +363,9 @@ public final class ComboGraphGameTest {
     }
 
     private static AbilitySettings settings(String graph) {
-        return new AbilitySettings(GameplayTagContainer.ofNames(List.of(MOVES_TAG)), null, null, null, null, "", "", null,
-                null).withComboGraph(graph);
+        return new AbilitySettings(
+                        GameplayTagContainer.ofNames(List.of(MOVES_TAG)), null, null, null, null, "", "", null, null)
+                .withComboGraph(graph);
     }
 
     private static AbilitySystemComponent bare() {
@@ -375,35 +427,51 @@ public final class ComboGraphGameTest {
 
         advance(system, 0.2f);
         press(system, LIGHT);
-        assertTrue(helper, "⭐ a tap before the window does nothing — no wait, not the first stage again",
+        assertTrue(
+                helper,
+                "⭐ a tap before the window does nothing — no wait, not the first stage again",
                 "Light1".equals(playing(system)) && pending(system, handle).isEmpty());
 
         advance(system, 0.3f);
         press(system, LIGHT);
-        assertTrue(helper, "⭐ inside the window, before the cancel point: it waits for it — " + pending(system, handle),
+        assertTrue(
+                helper,
+                "⭐ inside the window, before the cancel point: it waits for it — " + pending(system, handle),
                 "Light1".equals(playing(system)) && "Light2".equals(pending(system, handle)));
         advance(system, 0.05f);
         assertTrue(helper, "still before the cancel point: still waiting", "Light1".equals(playing(system)));
         advance(system, 0.05f);
         ComboRun combo = combo(system, handle);
-        assertTrue(helper, "⭐ at the cancel point the second stage starts: " + playing(system),
+        assertTrue(
+                helper,
+                "⭐ at the cancel point the second stage starts: " + playing(system),
                 "Light2".equals(playing(system)) && combo != null && combo.position() < 0.06f);
 
         advance(system, 0.65f);
         press(system, LIGHT);
-        assertTrue(helper, "⭐ past the cancel point, inside the window: on at once — " + playing(system),
+        assertTrue(
+                helper,
+                "⭐ past the cancel point, inside the window: on at once — " + playing(system),
                 "Light3".equals(playing(system)));
         press(system, LIGHT);
         press(system, HEAVY);
-        assertTrue(helper, "⭐ the finisher takes no tap, of its string or another",
+        assertTrue(
+                helper,
+                "⭐ the finisher takes no tap, of its string or another",
                 "Light3".equals(playing(system)) && pending(system, handle).isEmpty());
 
         advance(system, 1.3f);
-        assertTrue(helper, "⭐ it played out: the ability ended", playing(system).isEmpty()
-                && (system.activation(handle) == null || !system.activation(handle).isActive()));
-        assertTrue(helper, "⭐ the ability's own code heard each move, from the one before: " + heard.said,
-                heard.said.equals(List.of("+Light1<", "-Light1", "+Light2<Light1", "-Light2", "+Light3<Light2",
-                        "-Light3")));
+        assertTrue(
+                helper,
+                "⭐ it played out: the ability ended",
+                playing(system).isEmpty()
+                        && (system.activation(handle) == null
+                                || !system.activation(handle).isActive()));
+        assertTrue(
+                helper,
+                "⭐ the ability's own code heard each move, from the one before: " + heard.said,
+                heard.said.equals(
+                        List.of("+Light1<", "-Light1", "+Light2<Light1", "-Light2", "+Light3<Light2", "-Light3")));
 
         press(system, HEAVY);
         assertTrue(helper, "and a press starts afresh: " + playing(system), "Heavy1".equals(playing(system)));
@@ -422,14 +490,21 @@ public final class ComboGraphGameTest {
         press(system, LIGHT);
         advance(system, 0.2f);
         press(system, HEAVY);
-        assertTrue(helper, "⭐ the heavy waits for the light's cancel point", "Light1".equals(playing(system))
-                && "Heavy1".equals(pending(system, handle)));
+        assertTrue(
+                helper,
+                "⭐ the heavy waits for the light's cancel point",
+                "Light1".equals(playing(system)) && "Heavy1".equals(pending(system, handle)));
         advance(system, 0.25f);
         press(system, LIGHT);
-        assertTrue(helper, "⭐ the first press wins: the light in the window while the heavy waits does nothing",
+        assertTrue(
+                helper,
+                "⭐ the first press wins: the light in the window while the heavy waits does nothing",
                 "Heavy1".equals(pending(system, handle)));
         advance(system, 0.2f);
-        assertTrue(helper, "⭐ at the cancel point the heavy follows: " + playing(system), "Heavy1".equals(playing(system)));
+        assertTrue(
+                helper,
+                "⭐ at the cancel point the heavy follows: " + playing(system),
+                "Heavy1".equals(playing(system)));
         helper.succeed();
     }
 
@@ -451,8 +526,11 @@ public final class ComboGraphGameTest {
             press(plain, LIGHT);
             advance(plain, 0.95f);
             press(plain, LIGHT);
-            assertTrue(helper, "⭐ by default, after the window closed: nothing — " + plainHeard.said,
-                    plainHeard.said.equals(List.of("+Light1<")) && pending(plain, plainHandle).isEmpty());
+            assertTrue(
+                    helper,
+                    "⭐ by default, after the window closed: nothing — " + plainHeard.said,
+                    plainHeard.said.equals(List.of("+Light1<"))
+                            && pending(plain, plainHandle).isEmpty());
 
             light1.setLatePress(ComboLatePress.ENTRY);
             AbilitySystemComponent entry = bare();
@@ -461,7 +539,9 @@ public final class ComboGraphGameTest {
             press(entry, LIGHT);
             advance(entry, 0.95f);
             press(entry, LIGHT);
-            assertTrue(helper, "⭐ back to the entry: the chain over, at once — " + entryHeard.said,
+            assertTrue(
+                    helper,
+                    "⭐ back to the entry: the chain over, at once — " + entryHeard.said,
                     entryHeard.said.equals(List.of("+Light1<", "-Light1", "+Light1<Light1")));
 
             heavy1.setLatePress(ComboLatePress.SELF);
@@ -471,11 +551,15 @@ public final class ComboGraphGameTest {
             press(self, HEAVY);
             advance(self, 0.2f);
             press(self, HEAVY);
-            assertTrue(helper, "⭐ itself, its own key in the swing: nothing, not queued — " + pending(self, selfHandle),
+            assertTrue(
+                    helper,
+                    "⭐ itself, its own key in the swing: nothing, not queued — " + pending(self, selfHandle),
                     "Heavy1".equals(playing(self)) && pending(self, selfHandle).isEmpty());
             advance(self, 0.4f);
             press(self, HEAVY);
-            assertTrue(helper, "⭐ past its cancel point: over again, at once — " + selfHeard.said,
+            assertTrue(
+                    helper,
+                    "⭐ past its cancel point: over again, at once — " + selfHeard.said,
                     selfHeard.said.equals(List.of("+Heavy1<", "-Heavy1", "+Heavy1<Heavy1")));
         } finally {
             light1.setLatePress(ComboLatePress.NOTHING);
@@ -501,10 +585,14 @@ public final class ComboGraphGameTest {
             advance(link, 0.7f);
             press(link.client, HEAVY);
             int key = lastKeyTold(link);
-            assertTrue(helper, "the client started it over at once: " + keyOf(link.client) + " / " + key,
+            assertTrue(
+                    helper,
+                    "the client started it over at once: " + keyOf(link.client) + " / " + key,
                     "Heavy1".equals(playing(link.client)) && keyOf(link.client) == key);
             advance(link, 0.4f);
-            assertTrue(helper, "⭐ and the server under the same key: " + keyOf(link.server) + ", told " + link.toClient,
+            assertTrue(
+                    helper,
+                    "⭐ and the server under the same key: " + keyOf(link.server) + ", told " + link.toClient,
                     "Heavy1".equals(playing(link.server)) && keyOf(link.server) == key && !refusedAny(link));
         } finally {
             heavy1.setLatePress(ComboLatePress.NOTHING);
@@ -529,15 +617,21 @@ public final class ComboGraphGameTest {
         assertTrue(helper, "⭐ and its cooldown", system.hasTag(ON_COOLDOWN));
 
         advance(system, 1.15f);
-        assertTrue(helper, "it played out: its tag given back, the cooldown still on",
-                playing(system).isEmpty() && !system.hasTag(SKILLING)
-                        && system.hasTag(ON_COOLDOWN));
+        assertTrue(
+                helper,
+                "it played out: its tag given back, the cooldown still on",
+                playing(system).isEmpty() && !system.hasTag(SKILLING) && system.hasTag(ON_COOLDOWN));
         press(system, SKILL);
-        assertTrue(helper, "⭐ on cooldown: the skill press starts nothing", playing(system).isEmpty());
+        assertTrue(
+                helper,
+                "⭐ on cooldown: the skill press starts nothing",
+                playing(system).isEmpty());
 
         system.addLooseTag(HOT);
         press(system, SKILL);
-        assertTrue(helper, "⭐ hot-blooded: the first link is taken — " + playing(system),
+        assertTrue(
+                helper,
+                "⭐ hot-blooded: the first link is taken — " + playing(system),
                 "SkillHot".equals(playing(system)));
         helper.succeed();
     }
@@ -553,22 +647,43 @@ public final class ComboGraphGameTest {
     public static void aDodgeWaitingForTheRecoveryGoesBeforeTheMoveWaitingForTheCancelPoint(GameTestHelper helper) {
         AbilitySystemComponent system = bare();
         Heard heard = new Heard();
-        system.grantAbility(GameplayAbilities.define("estest:combo_recovery", settings(RECOVERY_GRAPH), () -> heard), 1);
-        int dodge = system.grantAbility(GameplayAbilities.define("estest:combo_dodger",
-                new AbilitySettings(GameplayTagContainer.ofNames(List.of(DODGE.name())), null, null, MOVES, null, "", "",
-                        null, null).withBufferSeconds(1f), () -> run -> {
-                }), 1);
+        system.grantAbility(
+                GameplayAbilities.define("estest:combo_recovery", settings(RECOVERY_GRAPH), () -> heard), 1);
+        int dodge = system.grantAbility(
+                GameplayAbilities.define(
+                        "estest:combo_dodger",
+                        new AbilitySettings(
+                                        GameplayTagContainer.ofNames(List.of(DODGE.name())),
+                                        null,
+                                        null,
+                                        MOVES,
+                                        null,
+                                        "",
+                                        "",
+                                        null,
+                                        null)
+                                .withBufferSeconds(1f),
+                        () -> run -> {}),
+                1);
         press(system, LIGHT);
         advance(system, 0.2f);
         press(system, LIGHT);
-        assertTrue(helper, "the next swing waits for the cancel point", pendingAny(system).equals("Again"));
+        assertTrue(
+                helper,
+                "the next swing waits for the cancel point",
+                pendingAny(system).equals("Again"));
         assertTrue(helper, "the dodge pressed in the blow is refused", !system.tryActivateAbility(dodge));
         assertTrue(helper, "and waits for the recovery", system.hasBufferedStart());
         advance(system, 0.5f);
-        assertTrue(helper, "⭐ the dodge went, through the recovery's opening", system.activation(dodge) != null
-                && system.activation(dodge).isActive());
-        assertTrue(helper, "⭐ and took the waiting swing back: it never began — " + heard.said,
-                heard.said.equals(List.of("+Swing<", "-Swing!")) && playing(system).isEmpty());
+        assertTrue(
+                helper,
+                "⭐ the dodge went, through the recovery's opening",
+                system.activation(dodge) != null && system.activation(dodge).isActive());
+        assertTrue(
+                helper,
+                "⭐ and took the waiting swing back: it never began — " + heard.said,
+                heard.said.equals(List.of("+Swing<", "-Swing!"))
+                        && playing(system).isEmpty());
         helper.succeed();
     }
 
@@ -583,21 +698,31 @@ public final class ComboGraphGameTest {
     @PrefixGameTestTemplate(false)
     public static void aMoveHoldsItsCommittedTagsToItsCancelPointAndLetsGoBeforeTheNextGoesOn(GameTestHelper helper) {
         AbilitySystemComponent system = bare();
-        system.grantAbility(GameplayAbilities.define("estest:combo_committed", settings(RECOVERY_GRAPH), Heard::new), 1);
+        system.grantAbility(
+                GameplayAbilities.define("estest:combo_committed", settings(RECOVERY_GRAPH), Heard::new), 1);
         List<String> told = new ArrayList<>();
-        system.addTagListener(SWINGING, com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
+        system.addTagListener(
+                SWINGING,
+                com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
                 (tag, now, was) -> told.add((now > 0 ? "+" : "-") + playing(system)));
         press(system, LIGHT);
         assertTrue(helper, "⭐ held at once, before any update", system.hasTag(SWINGING));
         advance(system, 0.2f);
         press(system, LIGHT);
-        assertTrue(helper, "the next waits for the cancel point", pendingAny(system).equals("Again"));
+        assertTrue(
+                helper,
+                "the next waits for the cancel point",
+                pendingAny(system).equals("Again"));
         advance(system, 0.5f);
         assertTrue(helper, "on to it", "Again".equals(playing(system)));
-        assertTrue(helper, "⭐ let go of while the first still played, held again by the next at once: " + told,
+        assertTrue(
+                helper,
+                "⭐ let go of while the first still played, held again by the next at once: " + told,
                 told.equals(List.of("+Swing", "-Swing", "+Again")));
         advance(system, 0.55f);
-        assertTrue(helper, "⭐ and the next lets go of them at its own cancel point, nothing waiting there",
+        assertTrue(
+                helper,
+                "⭐ and the next lets go of them at its own cancel point, nothing waiting there",
                 !system.hasTag(SWINGING) && "Again".equals(playing(system)));
         helper.succeed();
     }
@@ -633,15 +758,20 @@ public final class ComboGraphGameTest {
 
             AbilitySystemCheats.ignoreCooldowns = false;
             press(system, SKILL);
-            assertTrue(helper, "the cheat off, it cools down", "Skill".equals(playing(system))
-                    && system.hasTag(ON_COOLDOWN));
+            assertTrue(
+                    helper,
+                    "the cheat off, it cools down",
+                    "Skill".equals(playing(system)) && system.hasTag(ON_COOLDOWN));
             advance(system, 1.15f);
             press(system, SKILL);
-            assertTrue(helper, "and is passed over while it does", playing(system).isEmpty());
+            assertTrue(
+                    helper, "and is passed over while it does", playing(system).isEmpty());
 
             AbilitySystemCheats.ignoreCooldowns = true;
             press(system, SKILL);
-            assertTrue(helper, "⭐ the cheat on again: cooling down, and played all the same — " + playing(system),
+            assertTrue(
+                    helper,
+                    "⭐ the cheat on again: cooling down, and played all the same — " + playing(system),
                     "Skill".equals(playing(system)) && system.hasTag(ON_COOLDOWN));
         } finally {
             AbilitySystemCheats.ignoreCooldowns = was;
@@ -659,22 +789,32 @@ public final class ComboGraphGameTest {
         AbilitySystemComponent system = bare();
         Heard heard = new Heard();
         system.grantAbility(moves(heard), 1);
-        assertTrue(helper, "⭐ started at the heavy", system.tryActivateComboAt(MOVES, "Heavy1")
-                && "Heavy1".equals(playing(system)));
+        assertTrue(
+                helper,
+                "⭐ started at the heavy",
+                system.tryActivateComboAt(MOVES, "Heavy1") && "Heavy1".equals(playing(system)));
         advance(system, 0.2f);
-        assertTrue(helper, "⭐ on to the second light at once, the combo going", system.tryActivateComboAt(MOVES, "Light2")
-                && "Light2".equals(playing(system)));
-        assertTrue(helper, "a move it has not got is refused", !system.tryActivateComboAt(MOVES, "Nope")
-                && "Light2".equals(playing(system)));
-        assertTrue(helper, "the ability's code heard it begin at the heavy and go on: " + heard.said,
+        assertTrue(
+                helper,
+                "⭐ on to the second light at once, the combo going",
+                system.tryActivateComboAt(MOVES, "Light2") && "Light2".equals(playing(system)));
+        assertTrue(
+                helper,
+                "a move it has not got is refused",
+                !system.tryActivateComboAt(MOVES, "Nope") && "Light2".equals(playing(system)));
+        assertTrue(
+                helper,
+                "the ability's code heard it begin at the heavy and go on: " + heard.said,
                 heard.said.equals(List.of("+Heavy1<", "-Heavy1", "+Light2<Heavy1")));
 
         AbilitySystemComponent cooling = bare();
         cooling.grantAbility(moves(new Heard()), 1);
         assertTrue(helper, "the skill, once", cooling.tryActivateComboAt(MOVES, "Skill"));
         advance(cooling, 1.15f);
-        assertTrue(helper, "⭐ and not again while it cools down", !cooling.tryActivateComboAt(MOVES, "Skill")
-                && playing(cooling).isEmpty());
+        assertTrue(
+                helper,
+                "⭐ and not again while it cools down",
+                !cooling.tryActivateComboAt(MOVES, "Skill") && playing(cooling).isEmpty());
         helper.succeed();
     }
 
@@ -688,18 +828,31 @@ public final class ComboGraphGameTest {
         AbilitySystemComponent system = bare();
         Heard heard = new Heard();
         system.grantAbility(moves(heard), 1);
-        int dodge = system.grantAbility(GameplayAbilities.define("estest:combo_dodge", new AbilitySettings(
-                GameplayTagContainer.ofNames(List.of("estest.combo.dodge")), null, null,
-                GameplayTagContainer.ofNames(List.of(MOVES_TAG)), null, "", "", null, null), () -> run -> {
-        }), 1);
+        int dodge = system.grantAbility(
+                GameplayAbilities.define(
+                        "estest:combo_dodge",
+                        new AbilitySettings(
+                                GameplayTagContainer.ofNames(List.of("estest.combo.dodge")),
+                                null,
+                                null,
+                                GameplayTagContainer.ofNames(List.of(MOVES_TAG)),
+                                null,
+                                "",
+                                "",
+                                null,
+                                null),
+                        () -> run -> {}),
+                1);
         press(system, SKILL);
         advance(system, 0.2f);
-        assertTrue(helper, "the skill plays, holding its tag", "Skill".equals(playing(system))
-                && system.hasTag(SKILLING));
+        assertTrue(
+                helper, "the skill plays, holding its tag", "Skill".equals(playing(system)) && system.hasTag(SKILLING));
         assertTrue(helper, "the dodge starts", system.tryActivateAbility(dodge));
         assertTrue(helper, "⭐ the combo is over", playing(system).isEmpty());
         assertTrue(helper, "⭐ its move's tag given back", !system.hasTag(SKILLING));
-        assertTrue(helper, "⭐ the ability's code told the move was cut short: " + heard.said,
+        assertTrue(
+                helper,
+                "⭐ the ability's code told the move was cut short: " + heard.said,
                 heard.said.equals(List.of("+Skill<", "-Skill!")));
         advance(system, 0.05f);
         assertTrue(helper, "⭐ its montage stopped", !montagesOf(system).isPlaying(SKILL_M));
@@ -722,10 +875,14 @@ public final class ComboGraphGameTest {
         assertTrue(helper, "a press waits at the cancel point", "Light2".equals(pending(system, handle)));
         system.playMontage(null, "estest:combo_heavy", 1f, "", 0f);
         advance(system, 0.2f);
-        assertTrue(helper, "⭐ the combo is over — the waiting press did not go on: " + playing(system),
+        assertTrue(
+                helper,
+                "⭐ the combo is over — the waiting press did not go on: " + playing(system),
                 playing(system).isEmpty());
         assertTrue(helper, "⭐ what cut it plays on", montagesOf(system).isPlaying(HEAVY_M));
-        assertTrue(helper, "⭐ the move was told it was cut short: " + heard.said,
+        assertTrue(
+                helper,
+                "⭐ the move was told it was cut short: " + heard.said,
                 heard.said.equals(List.of("+Light1<", "-Light1!")));
         helper.succeed();
     }
@@ -746,7 +903,10 @@ public final class ComboGraphGameTest {
         advance(system, 0.7f);
         assertTrue(helper, "still the lunge before its end", "Lunge".equals(playing(system)));
         advance(system, 0.25f);
-        assertTrue(helper, "⭐ the lunge ended and the light went on: " + playing(system), "Light1".equals(playing(system)));
+        assertTrue(
+                helper,
+                "⭐ the lunge ended and the light went on: " + playing(system),
+                "Light1".equals(playing(system)));
         helper.succeed();
     }
 
@@ -769,8 +929,10 @@ public final class ComboGraphGameTest {
         assertTrue(helper, "the late one", late.tryActivateComboAt(MOVES, "Late"));
         advance(late, 0.5f);
         press(late, LIGHT);
-        assertTrue(helper, "⭐ short of its point at 0.7: it waits — " + playing(late) + ", waiting "
-                + pending(late, handle), "Late".equals(playing(late)) && "Light1".equals(pending(late, handle)));
+        assertTrue(
+                helper,
+                "⭐ short of its point at 0.7: it waits — " + playing(late) + ", waiting " + pending(late, handle),
+                "Late".equals(playing(late)) && "Light1".equals(pending(late, handle)));
         advance(late, 0.25f);
         assertTrue(helper, "and goes on there: " + playing(late), "Light1".equals(playing(late)));
         helper.succeed();
@@ -789,11 +951,18 @@ public final class ComboGraphGameTest {
         assertTrue(helper, "the held move", system.tryActivateComboAt(MOVES, "Held"));
         advance(system, 1.3f);
         ComboRun combo = combo(system, handle);
-        assertTrue(helper, "it ran off its end and stays there, still the move: " + playing(system) + " at "
+        assertTrue(
+                helper,
+                "it ran off its end and stays there, still the move: " + playing(system) + " at "
                         + (combo == null ? -1 : combo.position()),
-                "Held".equals(playing(system)) && combo != null && combo.play() != null && !combo.play().isPlaying());
+                "Held".equals(playing(system))
+                        && combo != null
+                        && combo.play() != null
+                        && !combo.play().isPlaying());
         press(system, LIGHT);
-        assertTrue(helper, "⭐ the press goes on at once: " + playing(system) + ", waiting " + pending(system, handle),
+        assertTrue(
+                helper,
+                "⭐ the press goes on at once: " + playing(system) + ", waiting " + pending(system, handle),
                 "Light1".equals(playing(system)) && pending(system, handle).isEmpty());
         helper.succeed();
     }
@@ -806,15 +975,19 @@ public final class ComboGraphGameTest {
     @PrefixGameTestTemplate(false)
     public static void aPressIsTakenOnceUpItsTags(GameTestHelper helper) {
         AbilitySystemComponent system = bare();
-        int handle = system.grantAbility(GameplayAbilities.define("estest:combo_tree", settings(TREE_GRAPH),
-                Heard::new), 1);
+        int handle =
+                system.grantAbility(GameplayAbilities.define("estest:combo_tree", settings(TREE_GRAPH), Heard::new), 1);
         press(system, TAP_LIGHT);
-        assertTrue(helper, "⭐ the tap started the chain, and only that: " + playing(system) + " / "
-                        + pending(system, handle),
+        assertTrue(
+                helper,
+                "⭐ the tap started the chain, and only that: " + playing(system) + " / " + pending(system, handle),
                 "Light1".equals(playing(system)) && pending(system, handle).isEmpty());
         press(system, TAP_LIGHT);
-        assertTrue(helper, "a second tap goes on along the link on the tag above it, at the cancel point: "
-                + pending(system, handle), "Light2".equals(pending(system, handle)));
+        assertTrue(
+                helper,
+                "a second tap goes on along the link on the tag above it, at the cancel point: "
+                        + pending(system, handle),
+                "Light2".equals(pending(system, handle)));
         helper.succeed();
     }
 
@@ -852,19 +1025,35 @@ public final class ComboGraphGameTest {
         int handle = system.grantAbility(moves(heard), 1);
         press(system, LIGHT);
         ComboRun combo = combo(system, handle);
-        assertTrue(helper, "the first move plays with its own mix and turn: "
-                        + (combo == null || combo.play() == null ? null : combo.play().rootMotionMix()),
-                combo != null && combo.play() != null && combo.play().rootMotionMix().equals(new RootMotionMix(
-                        MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, RootMotionTurn.MOVER_SETTING)));
-        assertTrue(helper, "⭐ outside a move starting, the turn is not the code's to set",
+        assertTrue(
+                helper,
+                "the first move plays with its own mix and turn: "
+                        + (combo == null || combo.play() == null
+                                ? null
+                                : combo.play().rootMotionMix()),
+                combo != null
+                        && combo.play() != null
+                        && combo.play()
+                                .rootMotionMix()
+                                .equals(new RootMotionMix(
+                                        MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, RootMotionTurn.MOVER_SETTING)));
+        assertTrue(
+                helper,
+                "⭐ outside a move starting, the turn is not the code's to set",
                 !system.activation(handle).setComboMoveTurn(RootMotionTurn.LOCKED));
         advance(system, 0.7f);
         press(system, LIGHT);
         assertTrue(helper, "on to the second", "Light2".equals(playing(system)));
-        assertTrue(helper, "⭐ its play locked by the code as it started: " + combo.play().rootMotionMix(),
-                combo.play().rootMotionMix().equals(new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.LOCKED)));
-        assertTrue(helper, "⭐ heard starting, each before its montage played, the one before ended by then: "
-                        + heard.starting + " / " + heard.said,
+        assertTrue(
+                helper,
+                "⭐ its play locked by the code as it started: " + combo.play().rootMotionMix(),
+                combo.play()
+                        .rootMotionMix()
+                        .equals(new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.LOCKED)));
+        assertTrue(
+                helper,
+                "⭐ heard starting, each before its montage played, the one before ended by then: " + heard.starting
+                        + " / " + heard.said,
                 heard.starting.equals(List.of("~Light1<", "~Light2<Light1"))
                         && heard.said.equals(List.of("+Light1<", "-Light1", "+Light2<Light1")));
         helper.succeed();
@@ -885,11 +1074,16 @@ public final class ComboGraphGameTest {
         press(system, LIGHT);
         advance(system, 0.7f);
         press(system, LIGHT);
-        assertTrue(helper, "the combo is over: " + heard.said, playing(system).isEmpty()
-                && heard.said.equals(List.of("+Light1<", "-Light1")));
+        assertTrue(
+                helper,
+                "the combo is over: " + heard.said,
+                playing(system).isEmpty() && heard.said.equals(List.of("+Light1<", "-Light1")));
         assertTrue(helper, "and the second never played", !montagesOf(system).isPlaying(L2));
         advance(system, 0.05f);
-        assertTrue(helper, "⭐ the first's montage stopped with it", !montagesOf(system).isPlaying(L1));
+        assertTrue(
+                helper,
+                "⭐ the first's montage stopped with it",
+                !montagesOf(system).isPlaying(L1));
         helper.succeed();
     }
 
@@ -904,7 +1098,9 @@ public final class ComboGraphGameTest {
         animate(system, 0.2f);
         assertTrue(helper, "not before it fires: " + heard.notified, heard.notified.isEmpty());
         animate(system, 0.2f);
-        assertTrue(helper, "⭐ heard as it fired, with the move: " + heard.notified,
+        assertTrue(
+                helper,
+                "⭐ heard as it fired, with the move: " + heard.notified,
                 heard.notified.equals(List.of("Light1:" + CAST)));
         animate(system, 1.0f);
         assertTrue(helper, "and only once: " + heard.notified, heard.notified.size() == 1);
@@ -931,15 +1127,21 @@ public final class ComboGraphGameTest {
         AbilitySystemComponent system = bare();
         system.grantAbility(GameplayAbilities.define("estest:combo_other", settings(TREE_GRAPH), Heard::new), 1);
         system.grantAbility(moves(new Heard()), 1);
-        assertTrue(helper, "⭐ the heavy, from the second combo: " + playing(system),
+        assertTrue(
+                helper,
+                "⭐ the heavy, from the second combo: " + playing(system),
                 system.tryActivateComboAt(MOVES, "Heavy1") && "Heavy1".equals(playing(system)));
         assertTrue(helper, "a move neither has is refused", !system.tryActivateComboAt(MOVES, "Nope"));
         system.cancelAbilities(MOVES, null, null);
         assertTrue(helper, "the combo over", playing(system).isEmpty());
-        assertTrue(helper, "⭐ with no tags, the combo whose graph has it: " + system.getComboMove(null),
+        assertTrue(
+                helper,
+                "⭐ with no tags, the combo whose graph has it: " + system.getComboMove(null),
                 system.tryActivateComboAt(null, "Heavy1") && "Heavy1".equals(system.getComboMove(null)));
-        assertTrue(helper, "and none for a move no graph has", !system.tryActivateComboAt(new GameplayTagContainer(),
-                "Nope"));
+        assertTrue(
+                helper,
+                "and none for a move no graph has",
+                !system.tryActivateComboAt(new GameplayTagContainer(), "Nope"));
         helper.succeed();
     }
 
@@ -1003,7 +1205,8 @@ public final class ComboGraphGameTest {
     }
 
     private static int netCombo(AbilityCopies.Link link) {
-        return link.server.grantAbility(GameplayAbilities.define("estest:combo_net", settings(NET_GRAPH), Heard::new), 1);
+        return link.server.grantAbility(
+                GameplayAbilities.define("estest:combo_net", settings(NET_GRAPH), Heard::new), 1);
     }
 
     private static boolean refusedAny(AbilityCopies.Link link) {
@@ -1025,19 +1228,28 @@ public final class ComboGraphGameTest {
         assertTrue(helper, "the first stage, on the client at once", "Light1".equals(playing(link.client)));
         advance(link, 0.5f);
         int granted = link.server.abilities().getFirst().handle();
-        assertTrue(helper, "and on the server, behind — told " + link.toClient + ", running "
+        assertTrue(
+                helper,
+                "and on the server, behind — told " + link.toClient + ", running "
                         + link.server.activations(granted) + ", why not " + link.server.whyNotActivate(granted)
                         + ", client runs " + link.client.activations(granted),
                 "Light1".equals(playing(link.server)));
         press(link.client, LIGHT);
         int key = lastKeyTold(link);
-        assertTrue(helper, "⭐ the server told of the press at once, under a key of the client's: " + link.toServer,
+        assertTrue(
+                helper,
+                "⭐ the server told of the press at once, under a key of the client's: " + link.toServer,
                 key > 0);
         advance(link, 0.1f);
         assertTrue(helper, "the client's second stage at its cancel point", "Light2".equals(playing(link.client)));
         advance(link, 0.3f);
-        assertTrue(helper, "⭐ and the server's at its own: " + playing(link.server), "Light2".equals(playing(link.server)));
-        assertTrue(helper, "⭐ both filed under the client's key: " + keyOf(link.client) + " / " + keyOf(link.server),
+        assertTrue(
+                helper,
+                "⭐ and the server's at its own: " + playing(link.server),
+                "Light2".equals(playing(link.server)));
+        assertTrue(
+                helper,
+                "⭐ both filed under the client's key: " + keyOf(link.client) + " / " + keyOf(link.server),
                 keyOf(link.client) == key && keyOf(link.server) == key);
         assertTrue(helper, "⭐ acknowledged by the server", link.server.isAcknowledged(key));
         assertTrue(helper, "nobody refused: " + link.toClient, !refusedAny(link));
@@ -1058,16 +1270,27 @@ public final class ComboGraphGameTest {
         link.client.addLooseTag(ALLOWED);
         press(link.client, HEAVY);
         advance(link, 0.6f);
-        assertTrue(helper, "the heavy on both", "Heavy1".equals(playing(link.client))
-                && "Heavy1".equals(playing(link.server)));
+        assertTrue(
+                helper,
+                "the heavy on both",
+                "Heavy1".equals(playing(link.client)) && "Heavy1".equals(playing(link.server)));
         press(link.client, LIGHT);
         int key = lastKeyTold(link);
         assertTrue(helper, "the client went on at once, holding the tag", "Light3".equals(playing(link.client)));
         advance(link, 0.4f);
-        assertTrue(helper, "⭐ the server refused the key: " + link.toClient, link.toClient.contains("combo_rejected " + key));
-        assertTrue(helper, "⭐ the client took its move back — its combo over", !"Light3".equals(playing(link.client))
-                && !montagesOf(link.client).isPlaying(L3));
-        assertTrue(helper, "⭐ and the server never played it", !montagesOf(link.server).isPlaying(L3));
+        assertTrue(
+                helper,
+                "⭐ the server refused the key: " + link.toClient,
+                link.toClient.contains("combo_rejected " + key));
+        assertTrue(
+                helper,
+                "⭐ the client took its move back — its combo over",
+                !"Light3".equals(playing(link.client))
+                        && !montagesOf(link.client).isPlaying(L3));
+        assertTrue(
+                helper,
+                "⭐ and the server never played it",
+                !montagesOf(link.server).isPlaying(L3));
         helper.succeed();
     }
 
@@ -1093,13 +1316,19 @@ public final class ComboGraphGameTest {
         // a tick: the press arrives, the server's play a little way into the move — short of the press and its slack
         advance(link, 0.05f);
         ComboRun server = comboOn(link.server);
-        assertTrue(helper, "⭐ arrived early: held, unanswered — at " + (server == null ? -1 : server.position())
+        assertTrue(
+                helper,
+                "⭐ arrived early: held, unanswered — at " + (server == null ? -1 : server.position())
                         + ", held " + (server == null ? -1 : server.clientPressesHeld()) + ", told " + link.toClient
                         + ", sent " + link.toServer,
-                server != null && server.clientPressesHeld() == 1 && "Light1".equals(playing(link.server))
+                server != null
+                        && server.clientPressesHeld() == 1
+                        && "Light1".equals(playing(link.server))
                         && !refusedAny(link));
         advance(link, 0.5f);
-        assertTrue(helper, "⭐ gone on with as the server got there: " + playing(link.server),
+        assertTrue(
+                helper,
+                "⭐ gone on with as the server got there: " + playing(link.server),
                 "Light2".equals(playing(link.server)) && keyOf(link.server) == key);
         assertTrue(helper, "nobody refused: " + link.toClient, !refusedAny(link));
         helper.succeed();
@@ -1123,13 +1352,21 @@ public final class ComboGraphGameTest {
         press(link.client, LIGHT);
         int key = lastKeyTold(link);
         ComboRun client = comboOn(link.client);
-        assertTrue(helper, "the press waits for the client's cancel point", client != null
-                && client.pendingMove() != null && "Light2".equals(client.pendingMove().name()));
+        assertTrue(
+                helper,
+                "the press waits for the client's cancel point",
+                client != null
+                        && client.pendingMove() != null
+                        && "Light2".equals(client.pendingMove().name()));
         advance(link, 0.25f);
-        assertTrue(helper, "⭐ the client told the server the move began: " + link.toServer,
+        assertTrue(
+                helper,
+                "⭐ the client told the server the move began: " + link.toServer,
                 link.toServer.contains("went_on " + key));
         ComboRun server = comboOn(link.server);
-        assertTrue(helper, "⭐ and the server began it, its own play of the first far short of the cancel point: "
+        assertTrue(
+                helper,
+                "⭐ and the server began it, its own play of the first far short of the cancel point: "
                         + playing(link.server) + " at " + (server == null ? -1 : server.position()),
                 "Light2".equals(playing(link.server)) && keyOf(link.server) == key);
         assertTrue(helper, "nobody refused: " + link.toClient, !refusedAny(link));
@@ -1155,16 +1392,26 @@ public final class ComboGraphGameTest {
         advance(link, 0.4f);
         press(link.client, LIGHT);
         int c = lastKeyTold(link);
-        assertTrue(helper, "the client in C, the refusal of B not back yet: " + playing(link.client),
+        assertTrue(
+                helper,
+                "the client in C, the refusal of B not back yet: " + playing(link.client),
                 "C".equals(playing(link.client)));
         advance(link, 1.0f);
-        assertTrue(helper, "⭐ both refused: " + link.toClient, link.toClient.contains("combo_rejected " + b)
-                && link.toClient.contains("combo_rejected " + c));
-        assertTrue(helper, "⭐ the client's combo over, C's play with it: " + playing(link.client),
-                playing(link.client).isEmpty() && !montagesOf(link.client).isPlaying(B_M)
+        assertTrue(
+                helper,
+                "⭐ both refused: " + link.toClient,
+                link.toClient.contains("combo_rejected " + b) && link.toClient.contains("combo_rejected " + c));
+        assertTrue(
+                helper,
+                "⭐ the client's combo over, C's play with it: " + playing(link.client),
+                playing(link.client).isEmpty()
+                        && !montagesOf(link.client).isPlaying(B_M)
                         && !montagesOf(link.client).isPlaying(L3));
-        assertTrue(helper, "⭐ the server never played B or C", !montagesOf(link.server).isPlaying(B_M)
-                && !montagesOf(link.server).isPlaying(L3));
+        assertTrue(
+                helper,
+                "⭐ the server never played B or C",
+                !montagesOf(link.server).isPlaying(B_M)
+                        && !montagesOf(link.server).isPlaying(L3));
         helper.succeed();
     }
 
@@ -1187,11 +1434,15 @@ public final class ComboGraphGameTest {
         assertTrue(helper, "the press waits", client != null && client.pendingMove() != null);
         advance(link, 0.3f);
         assertTrue(helper, "⭐ refused: " + link.toClient, link.toClient.contains("combo_rejected " + key));
-        assertTrue(helper, "⭐ let go — A plays on, its combo going", client.pendingMove() == null && client.isGoing()
-                && "A".equals(playing(link.client)));
+        assertTrue(
+                helper,
+                "⭐ let go — A plays on, its combo going",
+                client.pendingMove() == null && client.isGoing() && "A".equals(playing(link.client)));
         // to 0.9: past the cancel point (0.8), short of A's end (1.0)
         advance(link, 0.3f);
-        assertTrue(helper, "⭐ and nothing began at the cancel point: " + playing(link.client),
+        assertTrue(
+                helper,
+                "⭐ and nothing began at the cancel point: " + playing(link.client),
                 "A".equals(playing(link.client)) && !montagesOf(link.client).isPlaying(B_M));
         helper.succeed();
     }
@@ -1207,9 +1458,19 @@ public final class ComboGraphGameTest {
     public static void anAbilityStartedAfterAPressFindsTheServerInTheNextMove(GameTestHelper helper) {
         AbilityCopies.Link link = linked(helper, 10);
         netCombo(link);
-        AbilitySettings dodging = new AbilitySettings(GameplayTagContainer.ofNames(List.of("estest.combo.dodge")),
-                new GameplayTagRequirements(GameplayTagContainer.ofNames(List.of()),
-                        GameplayTagContainer.ofNames(List.of(IN_A.name())), null), null, null, null, "", "", null, null);
+        AbilitySettings dodging = new AbilitySettings(
+                GameplayTagContainer.ofNames(List.of("estest.combo.dodge")),
+                new GameplayTagRequirements(
+                        GameplayTagContainer.ofNames(List.of()),
+                        GameplayTagContainer.ofNames(List.of(IN_A.name())),
+                        null),
+                null,
+                null,
+                null,
+                "",
+                "",
+                null,
+                null);
         int dodge = link.server.grantAbility(GameplayAbilities.define("estest:combo_dodge", dodging, Heard::new), 1);
         AbilityCopies.tell(link.server, link.client);
         link.client.addLooseTag(ALLOWED);
@@ -1219,13 +1480,19 @@ public final class ComboGraphGameTest {
         advance(link, 0.85f);
         press(link.client, LIGHT);
         int key = lastKeyTold(link);
-        assertTrue(helper, "the client in B, A's tag given back", "B".equals(playing(link.client))
-                && !link.client.hasTag(IN_A));
+        assertTrue(
+                helper,
+                "the client in B, A's tag given back",
+                "B".equals(playing(link.client)) && !link.client.hasTag(IN_A));
         assertTrue(helper, "the dodge starts on the client", link.client.tryActivateAbility(dodge));
         advance(link, 0.05f);
-        assertTrue(helper, "⭐ the server caught up with the press: " + playing(link.server),
+        assertTrue(
+                helper,
+                "⭐ the server caught up with the press: " + playing(link.server),
                 "B".equals(playing(link.server)) && keyOf(link.server) == key);
-        assertTrue(helper, "⭐ and started the dodge there — not refused by A's tag: " + link.toClient,
+        assertTrue(
+                helper,
+                "⭐ and started the dodge there — not refused by A's tag: " + link.toClient,
                 !link.server.activations(dodge).isEmpty() && !refusedAny(link));
         helper.succeed();
     }
@@ -1253,11 +1520,16 @@ public final class ComboGraphGameTest {
         advance(link, 0.5f);
         assertTrue(helper, "still held at half the patience", server.clientPressesHeld() == 1 && !refusedAny(link));
         advance(link, 0.6f);
-        assertTrue(helper, "⭐ refused once the patience ran out, the server's play still short of the press: "
-                + link.toClient + ", server at " + server.position(), link.toClient.contains("combo_rejected " + key)
-                && server.position() + 0.25f < 2.05f);
+        assertTrue(
+                helper,
+                "⭐ refused once the patience ran out, the server's play still short of the press: " + link.toClient
+                        + ", server at " + server.position(),
+                link.toClient.contains("combo_rejected " + key) && server.position() + 0.25f < 2.05f);
         advance(link, 0.1f);
-        assertTrue(helper, "⭐ the client's combo over: " + playing(link.client), playing(link.client).isEmpty());
+        assertTrue(
+                helper,
+                "⭐ the client's combo over: " + playing(link.client),
+                playing(link.client).isEmpty());
         helper.succeed();
     }
 
@@ -1277,7 +1549,9 @@ public final class ComboGraphGameTest {
         ComboRun server = comboOn(link.server);
         assertTrue(helper, "held", server != null && server.clientPressesHeld() == 1);
         link.server.cancelAbilities(MOVES, null, null);
-        assertTrue(helper, "⭐ refused as the server's combo ended: " + link.toClient,
+        assertTrue(
+                helper,
+                "⭐ refused as the server's combo ended: " + link.toClient,
                 link.toClient.contains("combo_rejected " + key) && !server.isGoing());
         helper.succeed();
     }
@@ -1302,11 +1576,14 @@ public final class ComboGraphGameTest {
         int key = lastKeyTold(link);
         advance(link, 0.1f);
         ComboRun server = comboOn(link.server);
-        assertTrue(helper, "the server's A played out, the press not yet there: " + (server == null ? null
-                        : server.debugString()), server != null && !montagesOf(link.server).isPlaying(A_M)
-                && server.clientPressesHeld() == 0);
+        assertTrue(
+                helper,
+                "the server's A played out, the press not yet there: " + (server == null ? null : server.debugString()),
+                server != null && !montagesOf(link.server).isPlaying(A_M) && server.clientPressesHeld() == 0);
         advance(link, 0.15f);
-        assertTrue(helper, "⭐ gone on with all the same: " + playing(link.server) + ", told " + link.toClient,
+        assertTrue(
+                helper,
+                "⭐ gone on with all the same: " + playing(link.server) + ", told " + link.toClient,
                 "B".equals(playing(link.server)) && keyOf(link.server) == key && !refusedAny(link));
         helper.succeed();
     }
@@ -1330,7 +1607,9 @@ public final class ComboGraphGameTest {
         press(link.client, LIGHT);
         int third = lastKeyTold(link);
         advance(link, 1.0f);
-        assertTrue(helper, "⭐ both in the third stage: " + playing(link.client) + " / " + playing(link.server),
+        assertTrue(
+                helper,
+                "⭐ both in the third stage: " + playing(link.client) + " / " + playing(link.server),
                 "Light3".equals(playing(link.client)) && "Light3".equals(playing(link.server)));
         assertTrue(helper, "⭐ under its key on both", keyOf(link.client) == third && keyOf(link.server) == third);
         assertTrue(helper, "nobody refused: " + link.toClient, !refusedAny(link));
@@ -1343,8 +1622,11 @@ public final class ComboGraphGameTest {
     public static void aPerActorAbilityPlaysItsComboEachTime(GameTestHelper helper) {
         AbilitySystemComponent system = bare();
         Heard heard = new Heard();
-        AbilitySettings perActor = settings(GRAPH).withNet(AbilitySettings.NONE.net()
-                .withInstancingPolicy(com.lowdragmc.entitystudio.core.ability.InstancingPolicy.INSTANCED_PER_ACTOR));
+        AbilitySettings perActor = settings(GRAPH)
+                .withNet(AbilitySettings.NONE
+                        .net()
+                        .withInstancingPolicy(
+                                com.lowdragmc.entitystudio.core.ability.InstancingPolicy.INSTANCED_PER_ACTOR));
         system.grantAbility(GameplayAbilities.define("estest:combo_per_actor", perActor, () -> heard), 1);
         press(system, LIGHT);
         advance(system, 0.7f);
@@ -1353,7 +1635,9 @@ public final class ComboGraphGameTest {
         advance(system, 1.2f);
         assertTrue(helper, "it played out", playing(system).isEmpty());
         press(system, HEAVY);
-        assertTrue(helper, "⭐ and the next combo on the same instance: " + playing(system),
+        assertTrue(
+                helper,
+                "⭐ and the next combo on the same instance: " + playing(system),
                 "Heavy1".equals(playing(system)));
         helper.succeed();
     }

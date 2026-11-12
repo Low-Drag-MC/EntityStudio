@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -10,6 +13,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabInstanceRecord;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -18,15 +26,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-import java.io.File;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.UUID;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * Nested prefabs through the loader's cache over real files and real registered components (doc 42 §4).
  * Each test writes its prefabs under its own namespace and deletes them after.
@@ -34,8 +33,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class PrefabNestingGameTest {
 
-    private PrefabNestingGameTest() {
-    }
+    private PrefabNestingGameTest() {}
 
     private static final String NAMESPACE = "estest_nesting";
 
@@ -88,7 +86,9 @@ public final class PrefabNestingGameTest {
     }
 
     private static String[] materialsOf(ESObject knight) {
-        return knight.findByName("sword").getComponent(MeshRendererComponent.class).materials();
+        return knight.findByName("sword")
+                .getComponent(MeshRendererComponent.class)
+                .materials();
     }
 
     /**
@@ -116,9 +116,15 @@ public final class PrefabNestingGameTest {
             client.forEachInSubtree(object -> clientIds.add(identity(object)));
             assertEq(helper, "every object and component answers to the same id on both sides", serverIds, clientIds);
             assertTrue(helper, "the sword is placed, not merely named", server.findByName("blade") != null);
-            assertTrue(helper, "under an id of this occurrence, not the sword file's own",
-                    !server.findByName("blade").uuid().equals(swordRoot.findByName("blade").uuid()));
-            assertTrue(helper, "and a copy of it is plain — the world knows nothing of where it came from",
+            assertTrue(
+                    helper,
+                    "under an id of this occurrence, not the sword file's own",
+                    !server.findByName("blade")
+                            .uuid()
+                            .equals(swordRoot.findByName("blade").uuid()));
+            assertTrue(
+                    helper,
+                    "and a copy of it is plain — the world knows nothing of where it came from",
                     server.findByName("blade").prefabLink() == null);
         } finally {
             delete(sword, knight);
@@ -149,14 +155,20 @@ public final class PrefabNestingGameTest {
             write(sword, swordRoot);
             PrefabLoader.Cache library = new PrefabLoader.Cache();
             write(knight, knightHolding(sword, library));
-            assertEq(helper, "the knight's sword as saved", List.of("a", "b", "c"),
+            assertEq(
+                    helper,
+                    "the knight's sword as saved",
+                    List.of("a", "b", "c"),
                     Arrays.asList(materialsOf(library.template(knight))));
 
-            swordRoot.getComponent(MeshRendererComponent.class).setMaterials(new String[]{"x", "y", "z"});
+            swordRoot.getComponent(MeshRendererComponent.class).setMaterials(new String[] {"x", "y", "z"});
             write(sword, swordRoot);
             touch(sword, 3);
 
-            assertEq(helper, "the knight's sword after the sword was saved again", List.of("x", "y", "z"),
+            assertEq(
+                    helper,
+                    "the knight's sword after the sword was saved again",
+                    List.of("x", "y", "z"),
                     Arrays.asList(materialsOf(library.template(knight))));
         } finally {
             delete(sword, knight);
@@ -182,26 +194,35 @@ public final class PrefabNestingGameTest {
             write(knight, knightHolding(sword, library));
 
             ESObject opened = PrefabFile.fromTag(new PrefabFile(PrefabLoader.fileFor(knight)).readTag(), library);
-            opened.findByName("sword").getComponent(MeshRendererComponent.class)
-                    .setMaterials(new String[]{"a", "gold", "c"});
+            opened.findByName("sword")
+                    .getComponent(MeshRendererComponent.class)
+                    .setMaterials(new String[] {"a", "gold", "c"});
             write(knight, opened);
             touch(knight, 3);
 
             CompoundTag saved = new PrefabFile(PrefabLoader.fileFor(knight)).readTag();
-            CompoundTag hand = saved.getCompound("root").getList("children", Tag.TAG_COMPOUND).getCompound(0);
+            CompoundTag hand = saved.getCompound("root")
+                    .getList("children", Tag.TAG_COMPOUND)
+                    .getCompound(0);
             PrefabInstanceRecord record = PrefabInstanceRecord.read(
                     hand.getList("children", Tag.TAG_COMPOUND).getCompound(0));
             assertTrue(helper, "the sword is saved as a record", record != null);
-            assertEq(helper, "and the knight's change to it is one change: " + record.write(),
-                    1, record.modified().size());
+            assertEq(
+                    helper,
+                    "and the knight's change to it is one change: " + record.write(),
+                    1,
+                    record.modified().size());
 
             // the SAME sword edited and saved again, as its author would — a new tree would be new
             // ids, and an override of an object the sword no longer has is kept but not applied
-            swordRoot.getComponent(MeshRendererComponent.class).setMaterials(new String[]{"x", "y", "z"});
+            swordRoot.getComponent(MeshRendererComponent.class).setMaterials(new String[] {"x", "y", "z"});
             write(sword, swordRoot);
             touch(sword, 6);
-            assertEq(helper, "the knight's slot stays gold while the others follow the sword",
-                    List.of("x", "gold", "z"), Arrays.asList(materialsOf(library.template(knight))));
+            assertEq(
+                    helper,
+                    "the knight's slot stays gold while the others follow the sword",
+                    List.of("x", "gold", "z"),
+                    Arrays.asList(materialsOf(library.template(knight))));
         } finally {
             delete(sword, knight);
         }
@@ -239,10 +260,16 @@ public final class PrefabNestingGameTest {
             setVariables(swordRoot, "critChance", "range", "speed");
             write(sword, swordRoot);
             touch(sword, 6);
-            assertEq(helper, "the knight keeps its variable and gains the sword's",
-                    java.util.Set.of("damage", "critChance", "range", "speed"), variablesOf(library.template(knight)));
-            assertEq(helper, "the knight that cleared the sword's values still gains a new one",
-                    java.util.Set.of("speed"), variablesOf(library.template(cleared)));
+            assertEq(
+                    helper,
+                    "the knight keeps its variable and gains the sword's",
+                    java.util.Set.of("damage", "critChance", "range", "speed"),
+                    variablesOf(library.template(knight)));
+            assertEq(
+                    helper,
+                    "the knight that cleared the sword's values still gains a new one",
+                    java.util.Set.of("speed"),
+                    variablesOf(library.template(cleared)));
         } finally {
             delete(sword, knight, cleared);
         }
@@ -264,7 +291,8 @@ public final class PrefabNestingGameTest {
     }
 
     private static java.util.Set<String> variablesOf(ESObject root) {
-        return root.findByName("sword").getComponent(com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class)
+        return root.findByName("sword")
+                .getComponent(com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class)
                 .overriddenVariables();
     }
 
@@ -284,13 +312,13 @@ public final class PrefabNestingGameTest {
             ESObject grip = new ESObject("grip");
             swordRoot.addChild(grip);
             SkinnedMeshRendererComponent renderer = swordRoot.addComponent(new SkinnedMeshRendererComponent());
-            renderer.setBones(new ESObject[]{grip});
+            renderer.setBones(new ESObject[] {grip});
             renderer.setRootBoneRef(new com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef(grip));
             write(sword, swordRoot);
 
             PrefabLoader.Cache library = new PrefabLoader.Cache();
             ESObject knightRoot = new ESObject("knight");
-            for (String hand : new String[]{"hand.L", "hand.R"}) {
+            for (String hand : new String[] {"hand.L", "hand.R"}) {
                 ESObject mount = new ESObject(hand);
                 knightRoot.addChild(mount);
                 PrefabUtility.instantiatePrefab(mount, sword, library);
@@ -298,17 +326,26 @@ public final class PrefabNestingGameTest {
             write(knight, knightRoot);
 
             ESObject instance = library.template(knight).copy();
-            for (String hand : new String[]{"hand.L", "hand.R"}) {
+            for (String hand : new String[] {"hand.L", "hand.R"}) {
                 ESObject placed = instance.findByName(hand).childObjects().getFirst();
                 ESObject ownGrip = placed.findByName("grip");
                 SkinnedMeshRendererComponent rig = placed.getComponent(SkinnedMeshRendererComponent.class);
-                assertTrue(helper, "the sword on " + hand + " has its root bone on its own grip",
+                assertTrue(
+                        helper,
+                        "the sword on " + hand + " has its root bone on its own grip",
                         rig.rootBone().resolve(instance) == ownGrip);
-                assertTrue(helper, "and its bones too",
-                        rig.bones()[0].resolve(instance) == ownGrip);
+                assertTrue(helper, "and its bones too", rig.bones()[0].resolve(instance) == ownGrip);
             }
-            UUID left = instance.findByName("hand.L").childObjects().getFirst().findByName("grip").uuid();
-            UUID right = instance.findByName("hand.R").childObjects().getFirst().findByName("grip").uuid();
+            UUID left = instance.findByName("hand.L")
+                    .childObjects()
+                    .getFirst()
+                    .findByName("grip")
+                    .uuid();
+            UUID right = instance.findByName("hand.R")
+                    .childObjects()
+                    .getFirst()
+                    .findByName("grip")
+                    .uuid();
             assertTrue(helper, "two grips, two ids", !left.equals(right));
         } finally {
             delete(sword, knight);

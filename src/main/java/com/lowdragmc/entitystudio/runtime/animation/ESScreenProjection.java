@@ -38,8 +38,7 @@ public final class ESScreenProjection {
      */
     public static final float MIN_DISTANCE_SQUARED = 1e-4f;
 
-    private ESScreenProjection() {
-    }
+    private ESScreenProjection() {}
 
     /**
      * The projection scale of a view, from its projection matrix — Unreal's {@code ScreenMultiple}.
@@ -63,15 +62,13 @@ public final class ESScreenProjection {
      *                       "too small to matter" — the caller has to treat "not measured yet" as its
      *                       own case rather than letting it fall into the slowest tier
      */
-    public static float radiusSquared(double dx, double dy, double dz,
-                                      float sphereRadius, float screenMultiple) {
+    public static float radiusSquared(double dx, double dy, double dz, float sphereRadius, float screenMultiple) {
         if (screenMultiple <= 0f || sphereRadius <= 0f) {
             return 0f;
         }
         double distanceSquared = dx * dx + dy * dy + dz * dz;
         float projected = screenMultiple * sphereRadius;
-        return (float) (projected * (double) projected
-                / Math.max(MIN_DISTANCE_SQUARED, distanceSquared));
+        return (float) (projected * (double) projected / Math.max(MIN_DISTANCE_SQUARED, distanceSquared));
     }
 
     /**

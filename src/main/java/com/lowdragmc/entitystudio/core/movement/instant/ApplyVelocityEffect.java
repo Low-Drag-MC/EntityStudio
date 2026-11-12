@@ -45,8 +45,7 @@ public final class ApplyVelocityEffect extends InstantMoveEffect {
     @ScriptProperty(name = "forceMovementMode", kind = "movement_mode")
     public String forceMode = "";
 
-    public ApplyVelocityEffect() {
-    }
+    public ApplyVelocityEffect() {}
 
     public static ApplyVelocityEffect of(float x, float y, float z) {
         ApplyVelocityEffect effect = new ApplyVelocityEffect();
@@ -75,8 +74,11 @@ public final class ApplyVelocityEffect extends InstantMoveEffect {
         // does not (MovementModeStateMachine.cpp:841), and written blind it froze the body
         boolean known = context == null || context.hasMode(forceMode);
         if (!forceMode.isEmpty() && !known) {
-            WarnOnce.warn(ChangeModeEffect.UNREGISTERED_MODE, "a body was asked into the movement mode '{}', which "
-                    + "it does not have — ignored. Only the first such mode is reported.", forceMode);
+            WarnOnce.warn(
+                    ChangeModeEffect.UNREGISTERED_MODE,
+                    "a body was asked into the movement mode '{}', which "
+                            + "it does not have — ignored. Only the first such mode is reported.",
+                    forceMode);
         }
         if (!forceMode.isEmpty() && known) {
             // ⚠️ Written straight onto the state rather than asked for as a transition: a
@@ -84,7 +86,7 @@ public final class ApplyVelocityEffect extends InstantMoveEffect {
             // standing on the ground this tick — and the impulse would be applied in the mode the
             // rules chose instead of the one the caller named.
             state.modeId = forceMode;
-            state.modeRequested = true;   // see MoveState.modeRequested
+            state.modeRequested = true; // see MoveState.modeRequested
         }
         if (additive) {
             state.velocity.add(velocityToApply);
@@ -112,6 +114,8 @@ public final class ApplyVelocityEffect extends InstantMoveEffect {
 
     @Override
     public InstantMoveEffect copy() {
-        return of(velocityToApply.x, velocityToApply.y, velocityToApply.z).additive(additive).forcing(forceMode);
+        return of(velocityToApply.x, velocityToApply.y, velocityToApply.z)
+                .additive(additive)
+                .forcing(forceMode);
     }
 }

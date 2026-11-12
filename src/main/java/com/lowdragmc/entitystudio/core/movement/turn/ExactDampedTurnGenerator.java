@@ -2,10 +2,10 @@ package com.lowdragmc.entitystudio.core.movement.turn;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.joml.Vector3f;
 
@@ -55,9 +55,17 @@ public class ExactDampedTurnGenerator extends TurnGenerator {
     }
 
     @Override
-    public Vector3f getTurn(float targetYaw, float targetPitch, float targetRoll,
-                            MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                            float dt, ProposedMove proposed, Vector3f out) {
+    public Vector3f getTurn(
+            float targetYaw,
+            float targetPitch,
+            float targetRoll,
+            MoveState state,
+            MoveInput input,
+            MoveEnv env,
+            SharedSettings settings,
+            float dt,
+            ProposedMove proposed,
+            Vector3f out) {
         if (dt <= 0f || halfLifeSeconds <= 1e-5f) {
             return out.zero();
         }

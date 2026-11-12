@@ -25,8 +25,7 @@ public final class NamedNotifyState extends ConfiguredStateNotify<Void> implemen
     @Configurable(name = "es.notify.name", tips = "es.notify.name.tips")
     private String name = "";
 
-    public NamedNotifyState() {
-    }
+    public NamedNotifyState() {}
 
     public NamedNotifyState(String name) {
         this.name = name == null ? "" : name;

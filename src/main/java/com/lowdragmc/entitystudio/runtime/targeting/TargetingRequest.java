@@ -3,12 +3,11 @@ package com.lowdragmc.entitystudio.runtime.targeting;
 import com.lowdragmc.entitystudio.runtime.ability.TargetData;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>One search</b> — what Unreal keeps in its data stores under an {@code FTargetingRequestHandle}
@@ -23,11 +22,14 @@ import java.util.function.Consumer;
 public final class TargetingRequest {
 
     private final int handle;
+
     @Nullable
     private final TargetingPreset preset;
+
     private final TargetingSourceContext context;
     private final List<TargetingResult> results = new ArrayList<>();
     private final List<Entity> ignoredActors = new ArrayList<>(0);
+
     @Nullable
     private final Consumer<TargetingRequest> onComplete;
 
@@ -37,8 +39,11 @@ public final class TargetingRequest {
     boolean requeueOnCompletion;
     boolean removed;
 
-    TargetingRequest(int handle, @Nullable TargetingPreset preset, TargetingSourceContext context,
-                     @Nullable Consumer<TargetingRequest> onComplete) {
+    TargetingRequest(
+            int handle,
+            @Nullable TargetingPreset preset,
+            TargetingSourceContext context,
+            @Nullable Consumer<TargetingRequest> onComplete) {
         this.handle = handle;
         this.preset = preset;
         this.context = context;

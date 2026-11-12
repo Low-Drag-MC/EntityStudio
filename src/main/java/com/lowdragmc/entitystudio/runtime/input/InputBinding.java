@@ -1,20 +1,19 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
-import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.utils.search.IResultHandler;
-import net.minecraft.network.chat.Component;
-
 import java.util.List;
 import java.util.Locale;
-import java.util.function.Function;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
 
 /**
  * One line of an {@link InputContextDef}: this key, feeding this action, shaped like this.
@@ -46,17 +45,22 @@ public record InputBinding(KeySpec key, InputMappingDef mapping) {
         // Which kind of key, carrying that kind's candidates beneath it. Changing "key binding" to
         // "raw key" has to replace the candidate list too: a value left over from the other kind
         // resolves to nothing and reports no error anywhere.
-        row.addConfigurators(new ConfiguratorSelectorConfigurator<>("es.input.key_kind",
+        row.addConfigurators(new ConfiguratorSelectorConfigurator<>(
+                "es.input.key_kind",
                 () -> getter.get().key().kind(),
-                kind -> setter.accept(new InputBinding(firstOf(kind), getter.get().mapping())),
-                KeyKind.VANILLA, true, List.of(KeyKind.values()),
+                kind -> setter.accept(
+                        new InputBinding(firstOf(kind), getter.get().mapping())),
+                KeyKind.VANILLA,
+                true,
+                List.of(KeyKind.values()),
                 kind -> Component.translatable(kind.translationKey()).getString(),
                 (kind, rows) -> rows.addConfigurators(new SearchComponentConfigurator<>(
-                        "es.input.key",
-                        () -> getter.get().key().id(),
-                        id -> setter.accept(new InputBinding(
-                                new KeySpec(kind, id), getter.get().mapping())),
-                        keySearch(kind), true)
+                                "es.input.key",
+                                () -> getter.get().key().id(),
+                                id -> setter.accept(new InputBinding(
+                                        new KeySpec(kind, id), getter.get().mapping())),
+                                keySearch(kind),
+                                true)
                         // ⚠️ The mouse axes are the one choice in this row with a consequence
                         // beyond themselves: binding one takes the camera away from the game, and
                         // an author who does that without also turning it gets a camera that does
@@ -68,7 +72,8 @@ public record InputBinding(KeySpec key, InputMappingDef mapping) {
         // selector filled from a global list of every action id in existence, which is the shape
         // the rest of this refactor exists to remove: a reference to an asset is a reference to an
         // asset, whether it is held by a component, a node option or a row in a list.
-        row.addConfigurators(InspectorFields.assetRef("es.input.action",
+        row.addConfigurators(InspectorFields.assetRef(
+                "es.input.action",
                 ESAssetKinds.INPUT_ACTION,
                 () -> getter.get().actionId(),
                 action -> setter.accept(new InputBinding(getter.get().key(), remap(getter, action)))));

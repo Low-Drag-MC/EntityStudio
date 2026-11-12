@@ -13,13 +13,12 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataFilter;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEffectAppliedToSelfTask;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Waits until an effect is applied to a body</b>, from any script — Unreal's
@@ -42,6 +41,7 @@ public final class AbilityAsyncWaitGameplayEffectApplied extends AbilityAsync {
 
     @Nullable
     private final TargetDataFilter filter;
+
     private final GameplayTagRequirements sourceRequirements;
     private final GameplayTagRequirements targetRequirements;
     private final GameplayTagRequirements assetRequirements;
@@ -51,15 +51,19 @@ public final class AbilityAsyncWaitGameplayEffectApplied extends AbilityAsync {
     private final List<Subscription> bound = new ArrayList<>(2);
     /** The effects being told right now — Unreal's {@code BroadcastingEffectStack} ({@code :74-94}). */
     private final Set<String> telling = new HashSet<>(1);
+
     private boolean answered;
 
-    private AbilityAsyncWaitGameplayEffectApplied(ScriptTaskHost host, @Nullable Entity targetActor,
-                                                  @Nullable TargetDataFilter filter,
-                                                  @Nullable GameplayTagRequirements source,
-                                                  @Nullable GameplayTagRequirements target,
-                                                  @Nullable GameplayTagRequirements asset,
-                                                  @Nullable GameplayTagRequirements granted,
-                                                  boolean triggerOnce, boolean listenForPeriodicEffects) {
+    private AbilityAsyncWaitGameplayEffectApplied(
+            ScriptTaskHost host,
+            @Nullable Entity targetActor,
+            @Nullable TargetDataFilter filter,
+            @Nullable GameplayTagRequirements source,
+            @Nullable GameplayTagRequirements target,
+            @Nullable GameplayTagRequirements asset,
+            @Nullable GameplayTagRequirements granted,
+            boolean triggerOnce,
+            boolean listenForPeriodicEffects) {
         super(host, targetActor);
         this.filter = filter;
         this.sourceRequirements = orNone(source);
@@ -92,12 +96,25 @@ public final class AbilityAsyncWaitGameplayEffectApplied extends AbilityAsync {
      */
     @ScriptCallable(keywords = {"wait gameplay effect applied", "effect applied"})
     public static AbilityAsyncWaitGameplayEffectApplied waitGameplayEffectAppliedToActor(
-            @ScriptPin(hidden = true) ScriptTaskHost host, @ScriptPin(defaultToSelf = true) @Nullable Entity targetActor,
-            @Nullable TargetDataFilter sourceFilter, GameplayTagRequirements sourceTagRequirements,
-            GameplayTagRequirements targetTagRequirements, GameplayTagRequirements assetTagRequirements,
-            GameplayTagRequirements grantedTagRequirements, boolean triggerOnce, boolean listenForPeriodicEffect) {
-        return new AbilityAsyncWaitGameplayEffectApplied(host, targetActor, sourceFilter, sourceTagRequirements,
-                targetTagRequirements, assetTagRequirements, grantedTagRequirements, triggerOnce, listenForPeriodicEffect);
+            @ScriptPin(hidden = true) ScriptTaskHost host,
+            @ScriptPin(defaultToSelf = true) @Nullable Entity targetActor,
+            @Nullable TargetDataFilter sourceFilter,
+            GameplayTagRequirements sourceTagRequirements,
+            GameplayTagRequirements targetTagRequirements,
+            GameplayTagRequirements assetTagRequirements,
+            GameplayTagRequirements grantedTagRequirements,
+            boolean triggerOnce,
+            boolean listenForPeriodicEffect) {
+        return new AbilityAsyncWaitGameplayEffectApplied(
+                host,
+                targetActor,
+                sourceFilter,
+                sourceTagRequirements,
+                targetTagRequirements,
+                assetTagRequirements,
+                grantedTagRequirements,
+                triggerOnce,
+                listenForPeriodicEffect);
     }
 
     @Override
@@ -119,14 +136,18 @@ public final class AbilityAsyncWaitGameplayEffectApplied extends AbilityAsync {
             return;
         }
         EffectSpec spec = applied.spec();
-        if (!sourceRequirements.met(spec.aggregatedSourceTags()) || !targetRequirements.met(spec.capturedTargetTags())
-                || !assetRequirements.met(spec.allAssetTags()) || !grantedRequirements.met(spec.allGrantedTags())) {
+        if (!sourceRequirements.met(spec.aggregatedSourceTags())
+                || !targetRequirements.met(spec.capturedTargetTags())
+                || !assetRequirements.met(spec.allAssetTags())
+                || !grantedRequirements.met(spec.allGrantedTags())) {
             return;
         }
         String id = spec.def().id();
         if (telling.contains(id)) {
-            EntityStudio.LOGGER.error("[es] '{}' was applied again from inside its own Wait Gameplay Effect Applied To "
-                    + "Actor; the inner one is not told, or it would be for ever", id);
+            EntityStudio.LOGGER.error(
+                    "[es] '{}' was applied again from inside its own Wait Gameplay Effect Applied To "
+                            + "Actor; the inner one is not told, or it would be for ever",
+                    id);
             return;
         }
         if (!shouldBroadcastDelegates()) {
@@ -140,8 +161,8 @@ public final class AbilityAsyncWaitGameplayEffectApplied extends AbilityAsync {
         answered = true;
         telling.add(id);
         try {
-            onApplied.broadcast(new WaitGameplayEffectAppliedToSelfTask.Applied(applied.body(), spec,
-                    applied.activeHandle()));
+            onApplied.broadcast(
+                    new WaitGameplayEffectAppliedToSelfTask.Applied(applied.body(), spec, applied.activeHandle()));
         } finally {
             telling.remove(id);
         }

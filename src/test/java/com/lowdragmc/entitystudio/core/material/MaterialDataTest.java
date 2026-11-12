@@ -1,7 +1,5 @@
 package com.lowdragmc.entitystudio.core.material;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -9,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
 
 /** A material is a shader plus what it overrides — and only what it overrides. */
 class MaterialDataTest {
@@ -18,13 +18,13 @@ class MaterialDataTest {
         MaterialData plain = MaterialData.defaultMaterial("plain");
         assertEquals(BuiltinShaders.LIT, plain.shader());
         assertTrue(plain.baseColor().isEmpty());
-        assertArrayEquals(new float[]{1f, 1f, 1f, 1f}, plain.tint(), 0f);
+        assertArrayEquals(new float[] {1f, 1f, 1f, 1f}, plain.tint(), 0f);
         assertFalse(plain.overrides(BuiltinShaders.TINT));
 
         MaterialData tinted = plain.withParam(BuiltinShaders.TINT, MaterialValue.color(1f, 0f, 0f, 1f));
-        assertArrayEquals(new float[]{1f, 0f, 0f, 1f}, tinted.tint(), 0f);
+        assertArrayEquals(new float[] {1f, 0f, 0f, 1f}, tinted.tint(), 0f);
         assertTrue(tinted.overrides(BuiltinShaders.TINT));
-        assertArrayEquals(new float[]{1f, 1f, 1f, 1f}, plain.tint(), 0f, "the original is untouched");
+        assertArrayEquals(new float[] {1f, 1f, 1f, 1f}, plain.tint(), 0f, "the original is untouched");
     }
 
     /** Setting a parameter back to the shader's value removes the override rather than recording agreement. */
@@ -46,20 +46,22 @@ class MaterialDataTest {
         assertEquals(0.5f, material.cutoff(), 0f);
         assertTrue(material.state().isEmpty());
 
-        MaterialData changed = material.withBlend(BlendMode.TRANSLUCENT).withTwoSided(true).withCutoff(0.3f);
+        MaterialData changed =
+                material.withBlend(BlendMode.TRANSLUCENT).withTwoSided(true).withCutoff(0.3f);
         assertEquals(BlendMode.TRANSLUCENT, changed.blend());
         assertTrue(changed.twoSided());
         assertEquals(0.3f, changed.cutoff(), 0f);
 
-        MaterialData agreed = changed.withBlend(BlendMode.CUTOUT).withTwoSided(false).withCutoff(0.5f);
+        MaterialData agreed =
+                changed.withBlend(BlendMode.CUTOUT).withTwoSided(false).withCutoff(0.5f);
         assertTrue(agreed.state().isEmpty(), "back at the shader's values, nothing is overridden");
     }
 
     /** Re-parenting keeps the overrides, as Unreal does: they go inert, and come back with the shader that reads them. */
     @Test
     void switchingShadersKeepsOverridesInert() {
-        MaterialData lit = MaterialData.defaultMaterial("m")
-                .withParam(BuiltinShaders.EMISSION, MaterialValue.texture("glow"));
+        MaterialData lit =
+                MaterialData.defaultMaterial("m").withParam(BuiltinShaders.EMISSION, MaterialValue.texture("glow"));
         MaterialData unlit = lit.withShader(BuiltinShaders.UNLIT_ID);
         assertEquals(BuiltinShaders.UNLIT, unlit.shader());
         assertFalse(unlit.shader().declares(BuiltinShaders.EMISSION));
@@ -94,7 +96,8 @@ class MaterialDataTest {
 
     @Test
     void sameLookIgnoresTheNameAndNothingElse() {
-        MaterialData a = MaterialData.defaultMaterial("a").withParam(BuiltinShaders.TINT, MaterialValue.color(0f, 0f, 1f, 1f));
+        MaterialData a =
+                MaterialData.defaultMaterial("a").withParam(BuiltinShaders.TINT, MaterialValue.color(0f, 0f, 1f, 1f));
         MaterialData b = a.withName("b");
         assertNotEquals(a, b);
         assertTrue(a.sameLook(b));
@@ -105,11 +108,13 @@ class MaterialDataTest {
 
     @Test
     void valuesCompareByContent() {
-        assertEquals(MaterialValue.color(1f, 0.5f, 0f, 1f), MaterialValue.color(new float[]{1f, 0.5f, 0f, 1f}));
+        assertEquals(MaterialValue.color(1f, 0.5f, 0f, 1f), MaterialValue.color(new float[] {1f, 0.5f, 0f, 1f}));
         assertNotEquals(MaterialValue.texture("a"), MaterialValue.texture("b"));
         assertEquals(MaterialValue.texture(""), MaterialValue.texture(TextureBinding.NONE));
-        assertThrows(IllegalArgumentException.class, () -> MaterialValue.numeric(MaterialParamType.VEC3, new float[]{1f}));
-        assertThrows(IllegalArgumentException.class, () -> MaterialValue.numeric(MaterialParamType.TEXTURE, new float[0]));
+        assertThrows(
+                IllegalArgumentException.class, () -> MaterialValue.numeric(MaterialParamType.VEC3, new float[] {1f}));
+        assertThrows(
+                IllegalArgumentException.class, () -> MaterialValue.numeric(MaterialParamType.TEXTURE, new float[0]));
         assertNull(Shaders.byId("nope"));
     }
 }

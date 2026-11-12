@@ -17,11 +17,10 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * <b>A cost and a cooldown, predicted</b> — doc 41 §17.11 G, the gate of C6.2: the GAS example's arcane bolt (J)
@@ -38,12 +37,16 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * <p>⚠️ Seeded: the example is written by {@code es_gas} into a library this run is copied from.
  */
-@LDLRegister(name = "es_mp_gas_predict", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_gas_predict",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpGasPredictScenario implements MPScenario {
 
     /** What {@code es_gas} writes. */
     private static final ResourceLocation PREFAB = PrefabLoader.defaultId(PrefabLoader.nameFrom("GasDemo"));
+
     private static final String MOUNT = "body";
     private static final float START = GasExample.MAX_MANA;
     private static final float SPENT = GasExample.MAX_MANA - GasExample.MANA_PER_CAST;
@@ -82,7 +85,9 @@ public class MpGasPredictScenario implements MPScenario {
         });
         s.serverWaitUntil("the server's copy has the bolt and the mana", sc -> {
             AbilitySystemComponent system = serverSystem(sc);
-            return system != null && arcane(system) != null && system.attributes().has(GasExample.MANA);
+            return system != null
+                    && arcane(system) != null
+                    && system.attributes().has(GasExample.MANA);
         });
         s.server("note how many activations have been asked for", sc -> {
             AbilitySystemComponent system = serverSystem(sc);
@@ -90,20 +95,24 @@ public class MpGasPredictScenario implements MPScenario {
             requestsBefore = system.serverActivationRequests();
         });
 
-        s.client(EsMpStage.WATCHER, "the watcher listens to the driver's tags", b -> b
-                .timeoutMs(25_000)
+        s.client(EsMpStage.WATCHER, "the watcher listens to the driver's tags", b -> b.timeoutMs(25_000)
                 .waitUntil("the driver's body has arrived here", ctx -> driverSeenBy(ctx) != null)
                 .step("listen", ctx -> {
                     AbilitySystemComponent driver = driverSeenBy(ctx);
-                    ctx.check("the watcher is not given the driver's grants", driver.abilities().isEmpty());
-                    driver.addTagListener(GameplayTag.of(GasExample.CHANNELING_TAG), EventType.NEW_OR_REMOVED,
+                    ctx.check(
+                            "the watcher is not given the driver's grants",
+                            driver.abilities().isEmpty());
+                    driver.addTagListener(
+                            GameplayTag.of(GasExample.CHANNELING_TAG),
+                            EventType.NEW_OR_REMOVED,
                             (tag, now, was) -> watcherSawChannelling |= now > 0);
-                    driver.addTagListener(GameplayTag.of(GasExample.ARCANE_COOLDOWN_TAG), EventType.NEW_OR_REMOVED,
+                    driver.addTagListener(
+                            GameplayTag.of(GasExample.ARCANE_COOLDOWN_TAG),
+                            EventType.NEW_OR_REMOVED,
                             (tag, now, was) -> watcherSawCooldown |= now > 0);
                 }));
 
-        s.client(EsMpStage.DRIVER, "the driver casts the bolt", b -> b
-                .timeoutMs(25_000)
+        s.client(EsMpStage.DRIVER, "the driver casts the bolt", b -> b.timeoutMs(25_000)
                 .waitUntil("its own copy has the bolt, and full mana", ctx -> {
                     AbilitySystemComponent own = own(ctx);
                     return own != null && arcane(own) != null && own.attribute(GasExample.MANA) == START;
@@ -131,7 +140,9 @@ public class MpGasPredictScenario implements MPScenario {
                         }
                         lowestHeard = Math.min(lowestHeard, newValue);
                     });
-                    own.addTagListener(GameplayTag.of(GasExample.ARCANE_COOLDOWN_TAG), EventType.NEW_OR_REMOVED,
+                    own.addTagListener(
+                            GameplayTag.of(GasExample.ARCANE_COOLDOWN_TAG),
+                            EventType.NEW_OR_REMOVED,
                             (tag, now, was) -> {
                                 if (now > 0 && coolingTick < 0) {
                                     coolingTick = self.tickCount;
@@ -161,8 +172,10 @@ public class MpGasPredictScenario implements MPScenario {
                     AbilitySystemComponent own = own(ctx);
                     lowestMana = Math.min(lowestMana, own.attribute(GasExample.MANA));
                     ctx.log("lowest mana seen " + lowestMana + " (heard " + lowestHeard + "), now "
-                            + own.attribute(GasExample.MANA) + " (base " + own.attributes().base(GasExample.MANA) + ")");
-                    return lowestMana == SPENT && own.attribute(GasExample.MANA) == SPENT
+                            + own.attribute(GasExample.MANA) + " (base "
+                            + own.attributes().base(GasExample.MANA) + ")");
+                    return lowestMana == SPENT
+                            && own.attribute(GasExample.MANA) == SPENT
                             && own.attributes().base(GasExample.MANA) == SPENT;
                 })
                 .check("and nothing predicted is left: the cooldown is the server's copy", ctx -> {
@@ -171,7 +184,8 @@ public class MpGasPredictScenario implements MPScenario {
                             && own.hasTag(GameplayTag.of(GasExample.ARCANE_COOLDOWN_TAG));
                 })
                 .timeoutMs(10_000)
-                .waitUntil("the bolt has finished, still cooling down", ctx -> !arcane(own(ctx)).isActive())
+                .waitUntil("the bolt has finished, still cooling down", ctx -> !arcane(own(ctx))
+                        .isActive())
                 .step("press J again, while it cools down", ctx -> EsMpClient.hold(ctx, GasExample.ARCANE_KEY))
                 .settleMs(120)
                 .step("let go", EsMpClient::release)
@@ -179,10 +193,12 @@ public class MpGasPredictScenario implements MPScenario {
                 .check("refused right here, for the cooldown, with nothing spent", ctx -> {
                     AbilitySystemComponent own = own(ctx);
                     AbilitySpec spec = arcane(own);
-                    ctx.log("why not: " + own.whyNotActivate(spec.handle()) + ", commits " + COMMITS.get()
-                            + ", mana " + own.attribute(GasExample.MANA));
-                    return "on cooldown".equals(own.whyNotActivate(spec.handle())) && !spec.isActive()
-                            && COMMITS.get() == 1 && own.attribute(GasExample.MANA) == SPENT;
+                    ctx.log("why not: " + own.whyNotActivate(spec.handle()) + ", commits " + COMMITS.get() + ", mana "
+                            + own.attribute(GasExample.MANA));
+                    return "on cooldown".equals(own.whyNotActivate(spec.handle()))
+                            && !spec.isActive()
+                            && COMMITS.get() == 1
+                            && own.attribute(GasExample.MANA) == SPENT;
                 }));
 
         s.serverSettle(20);
@@ -192,11 +208,10 @@ public class MpGasPredictScenario implements MPScenario {
             sc.check("the mana spent once", system.attributes().base(GasExample.MANA) == SPENT);
         });
 
-        s.client(EsMpStage.WATCHER, "the watcher saw the bolt on the driver", b -> b
-                .timeoutMs(10_000)
+        s.client(EsMpStage.WATCHER, "the watcher saw the bolt on the driver", b -> b.timeoutMs(10_000)
                 .waitUntil("its channelling and its cooldown", ctx -> watcherSawChannelling && watcherSawCooldown)
-                .check("and the cooldown is still on", ctx ->
-                        driverSeenBy(ctx).hasTag(GameplayTag.of(GasExample.ARCANE_COOLDOWN_TAG))));
+                .check("and the cooldown is still on", ctx -> driverSeenBy(ctx)
+                        .hasTag(GameplayTag.of(GasExample.ARCANE_COOLDOWN_TAG))));
 
         s.teardownServer("take the demo off", sc -> EsMpStage.unmount(sc, MOUNT));
     }

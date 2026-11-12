@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.client.render;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Which faces a turned body's shadow falls on</b> (doc 43) — vanilla's layers, up the body's up.

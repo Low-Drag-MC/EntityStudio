@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.core.physics;
 
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -18,7 +17,9 @@ public final class CollisionGroup {
     public String name = "";
     /** 0xRRGGBB, for showing the members */
     public int color = 0x5B8DEF;
+
     public final List<String> bones = new ArrayList<>();
+
     @Configurable(name = "es.physics.group_field.self_collide", tips = "es.physics.group_field.self_collide.tips")
     public boolean selfCollide;
 
@@ -37,7 +38,10 @@ public final class CollisionGroup {
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof CollisionGroup g && name.equals(g.name) && color == g.color && bones.equals(g.bones)
+        return o instanceof CollisionGroup g
+                && name.equals(g.name)
+                && color == g.color
+                && bones.equals(g.bones)
                 && selfCollide == g.selfCollide;
     }
 

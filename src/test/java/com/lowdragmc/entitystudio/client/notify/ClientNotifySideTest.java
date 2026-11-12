@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.client.notify;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyEnvironment;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
@@ -9,10 +13,6 @@ import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.core.notify.NotifyRef;
 import com.lowdragmc.entitystudio.core.notify.NotifySource;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The client-only types off the client: an integrated server's dispatcher shares the JVM and the
@@ -29,7 +29,8 @@ class ClientNotifySideTest {
         env.setClientSide(clientSide);
         env.setEditorPreview(preview);
         NotifyRef ref = new NotifyRef(event, "clip", "clip", 1f, event.time(), false, 0);
-        return new NotifyContext(new NotifyFire(ref, NotifyPhase.POINT, 0f, 0f, false, 1), new Object(), null, null, env);
+        return new NotifyContext(
+                new NotifyFire(ref, NotifyPhase.POINT, 0f, 0f, false, 1), new Object(), null, null, env);
     }
 
     @Test
@@ -73,8 +74,9 @@ class ClientNotifySideTest {
         assertEquals(NotifyKind.INSTANT, PlaySoundNotify.TYPE.kind());
         assertEquals(NotifyKind.INSTANT, PlayPhotonFxNotify.TYPE.kind());
         assertEquals(NotifyKind.STATE, TimedPhotonFxNotify.TYPE.kind());
-        for (var type : new com.lowdragmc.entitystudio.core.notify.NotifyType<?>[]{
-                PlaySoundNotify.TYPE, PlayPhotonFxNotify.TYPE, TimedPhotonFxNotify.TYPE}) {
+        for (var type : new com.lowdragmc.entitystudio.core.notify.NotifyType<?>[] {
+            PlaySoundNotify.TYPE, PlayPhotonFxNotify.TYPE, TimedPhotonFxNotify.TYPE
+        }) {
             assertTrue(type.canBePlaced(NotifySource.CLIP), type + " on a clip");
             assertTrue(type.canBePlaced(NotifySource.MONTAGE), type + " on a montage");
         }

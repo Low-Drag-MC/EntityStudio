@@ -48,8 +48,8 @@ public final class RenderBox {
     /** The box {@code (x0, y0, z0)..(x1, y1, z1)} in {@code matrix}'s space, its eight corners taken through it. */
     public void add(Matrix4fc matrix, float x0, float y0, float z0, float x1, float y1, float z1) {
         for (int corner = 0; corner < 8; corner++) {
-            matrix.transformPosition((corner & 1) == 0 ? x0 : x1, (corner & 2) == 0 ? y0 : y1,
-                    (corner & 4) == 0 ? z0 : z1, scratch);
+            matrix.transformPosition(
+                    (corner & 1) == 0 ? x0 : x1, (corner & 2) == 0 ? y0 : y1, (corner & 4) == 0 ? z0 : z1, scratch);
             add(scratch.x, scratch.y, scratch.z);
         }
     }

@@ -7,8 +7,8 @@ import java.util.UUID;
  * messages), layout, where it lives at run time ({@code handle}, which says what kind of source it is) and the id the
  * editor's binding paths name.
  */
-public record StateTreeBindableStructDesc(String name, StateTreePropertyAccess.Layout layout, StateTreeDataHandle handle,
-                                          UUID id) {
+public record StateTreeBindableStructDesc(
+        String name, StateTreePropertyAccess.Layout layout, StateTreeDataHandle handle, UUID id) {
 
     public StateTreeDataHandle.Source source() {
         return handle.source();

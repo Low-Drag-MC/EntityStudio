@@ -10,8 +10,7 @@ import org.jetbrains.annotations.Nullable;
 /** Where a move window's settings go: the mover that drives the body a montage plays on. */
 final class MoveWindowHosts {
 
-    private MoveWindowHosts() {
-    }
+    private MoveWindowHosts() {}
 
     /**
      * The <b>driving</b> mover of the entity {@code host}'s tree hangs on, or null — a preview, which has no entity, or

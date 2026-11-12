@@ -19,11 +19,10 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>An ability steers its montage from the client, and the server follows</b> — doc 33 §35.31 E–F, the wither queen's
@@ -41,7 +40,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *
  * <p>⚠️ Seeded: the prefab is written by {@code es_ares_wither_queen} into a library this run is copied from.
  */
-@LDLRegister(name = "es_mp_ability_montage", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_ability_montage",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpAbilityMontageScenario implements MPScenario {
 
@@ -49,6 +51,7 @@ public class MpAbilityMontageScenario implements MPScenario {
     private static final String MOUNT = "body";
     /** The section the dodge plays with nothing held, the one it is relinked on to, and the one jumped to. */
     private static final String FIRST = "B";
+
     private static final String LINKED = "L";
     private static final String JUMPED = "R";
 
@@ -57,6 +60,7 @@ public class MpAbilityMontageScenario implements MPScenario {
     // ---- the driver's ----
     @Nullable
     private static volatile AbilityActivation dodgeRun;
+
     private static volatile String montage = "";
     // ---- the watcher's ----
     private static volatile boolean watcherSawCurrent;
@@ -91,10 +95,10 @@ public class MpAbilityMontageScenario implements MPScenario {
             });
         });
 
-        s.client(EsMpStage.WATCHER, "the watcher listens to the driver's montages", b -> b
-                .timeoutMs(25_000)
-                .waitUntil("the driver's body has arrived here", ctx -> driverSeenBy(ctx) != null
-                        && blueprintOf(driverSeenBy(ctx)) != null)
+        s.client(EsMpStage.WATCHER, "the watcher listens to the driver's montages", b -> b.timeoutMs(25_000)
+                .waitUntil(
+                        "the driver's body has arrived here",
+                        ctx -> driverSeenBy(ctx) != null && blueprintOf(driverSeenBy(ctx)) != null)
                 .step("listen", ctx -> {
                     watcherSawCurrent = false;
                     AbilitySystemComponent driver = driverSeenBy(ctx);
@@ -109,8 +113,8 @@ public class MpAbilityMontageScenario implements MPScenario {
                 }));
 
         // third person: her controls are third person only
-        s.client(EsMpStage.DRIVER, "the driver dodges, and steers its montage from the ability", b -> b
-                .step("behind the shoulder", EsMpClient::thirdPerson)
+        s.client(EsMpStage.DRIVER, "the driver dodges, and steers its montage from the ability", b -> b.step(
+                        "behind the shoulder", EsMpClient::thirdPerson)
                 .settleMs(400)
                 .timeoutMs(25_000)
                 .waitUntil("its mover is the one predicting", ctx -> EsMpClient.ownMover(ctx) != null)
@@ -134,28 +138,36 @@ public class MpAbilityMontageScenario implements MPScenario {
                 .timeoutMs(10_000)
                 .waitUntil("the dodge runs here, its montage the body's current one", ctx -> {
                     AbilityActivation run = dodgeRun;
-                    return run != null && own(ctx).isAnimatingAbility(run) && !own(ctx).getCurrentMontage().isEmpty();
+                    return run != null
+                            && own(ctx).isAnimatingAbility(run)
+                            && !own(ctx).getCurrentMontage().isEmpty();
                 })
-                .step("⭐ from the ability: back goes on into left — relinked here, and held until the server answers",
+                .step(
+                        "⭐ from the ability: back goes on into left — relinked here, and held until the server answers",
                         ctx -> {
-                    montage = own(ctx).getCurrentMontage();
-                    ctx.log("the dodge plays '" + montage + "', in section '" + own(ctx).getCurrentMontageSectionName()
-                            + "'");
-                    ctx.require("it started back, as nothing was held",
-                            FIRST.equals(own(ctx).getCurrentMontageSectionName()));
-                    dodgeRun.montageSetNextSectionName(FIRST, LINKED);
-                    // ⚠️ asked in the same step: the server's answer can be back within a tick, and no packet is read
-                    // in the middle of a step
-                    MontageInstance played = played(ctx);
-                    ctx.require("relinked here",
-                            played != null && LINKED.equals(own(ctx).currentMontageGetNextSectionName()));
-                    ctx.require("and held", played.isLinkHeld(dodgeSection(FIRST)));
-                })
+                            montage = own(ctx).getCurrentMontage();
+                            ctx.log("the dodge plays '" + montage + "', in section '"
+                                    + own(ctx).getCurrentMontageSectionName() + "'");
+                            ctx.require(
+                                    "it started back, as nothing was held",
+                                    FIRST.equals(own(ctx).getCurrentMontageSectionName()));
+                            dodgeRun.montageSetNextSectionName(FIRST, LINKED);
+                            // ⚠️ asked in the same step: the server's answer can be back within a tick, and no packet
+                            // is read
+                            // in the middle of a step
+                            MontageInstance played = played(ctx);
+                            ctx.require(
+                                    "relinked here",
+                                    played != null && LINKED.equals(own(ctx).currentMontageGetNextSectionName()));
+                            ctx.require("and held", played.isLinkHeld(dodgeSection(FIRST)));
+                        })
                 .timeoutMs(5_000)
-                .waitUntil("⭐ the server answered: let go",
+                .waitUntil(
+                        "⭐ the server answered: let go",
                         ctx -> played(ctx) != null && !played(ctx).isLinkHeld(dodgeSection(FIRST)))
                 .timeoutMs(10_000)
-                // ⚠️ and then 200 ms more, for the server too: its montage advances on its own tick, up to one behind this
+                // ⚠️ and then 200 ms more, for the server too: its montage advances on its own tick, up to one behind
+                // this
                 // one — a jump that reached it still in the first section would take it straight to the third, and the
                 // link would never have been seen to work. Left is over a second long
                 .settleMs(200)
@@ -167,12 +179,12 @@ public class MpAbilityMontageScenario implements MPScenario {
         s.server("⭐ the server's montage went where the client asked: left, then right", sc -> {
             sc.log("the server's sections: " + SERVER_SECTIONS);
             sc.check("left after back — the link nobody made on the server", SERVER_SECTIONS.contains(LINKED));
-            sc.check("then right — the jump nobody made on the server",
+            sc.check(
+                    "then right — the jump nobody made on the server",
                     SERVER_SECTIONS.indexOf(JUMPED) > SERVER_SECTIONS.indexOf(LINKED));
         });
 
-        s.client(EsMpStage.WATCHER, "the watcher was told which montage was current", b -> b
-                .timeoutMs(10_000)
+        s.client(EsMpStage.WATCHER, "the watcher was told which montage was current", b -> b.timeoutMs(10_000)
                 .waitUntil("⭐ the dodge's, with nobody animating it here", ctx -> watcherSawCurrent));
 
         s.teardownClient(EsMpStage.DRIVER, "give the keyboard back", b -> b.step("release", EsMpClient::release));

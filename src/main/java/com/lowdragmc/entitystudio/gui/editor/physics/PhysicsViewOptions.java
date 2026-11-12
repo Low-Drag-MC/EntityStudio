@@ -58,13 +58,13 @@ public final class PhysicsViewOptions {
     private static final String CENTER_OF_MASS = "physics.center_of_mass";
     /** UE keeps a second set of the mesh, body, constraint and centre of mass modes for while it simulates */
     private static final String SIMULATING = ".simulating";
+
     private static final String SYMMETRY = "physics.symmetry";
     private static final String CONTACTS = "physics.simulating.contacts";
     private static final String VELOCITIES = "physics.simulating.velocities";
     private static final String ANIMATION_TARGET = "physics.simulating.animation_target";
 
-    private PhysicsViewOptions() {
-    }
+    private PhysicsViewOptions() {}
 
     public static Bodies bodies() {
         return bodies(false);

@@ -15,10 +15,9 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector2f;
-
-import java.util.List;
 
 /**
  * The pose data-flow graph (ANIMGRAPH, design doc 06) — an Animation Blueprint's Main Anim
@@ -80,7 +79,9 @@ public class AnimGraph extends Graph implements BlueprintOwned {
                 // this every layer tab would repeat every other tab's errors, unattributed.
                 if (message.node() != null && !owns(message.node())) {
                     if (isMain
-                            && message.severity() == com.lowdragmc.entitystudio.core.animgraph.compile.CompileMessage.Severity.ERROR) {
+                            && message.severity()
+                                    == com.lowdragmc.entitystudio.core.animgraph.compile.CompileMessage.Severity
+                                            .ERROR) {
                         elsewhere++;
                     }
                     continue;
@@ -90,7 +91,8 @@ public class AnimGraph extends Graph implements BlueprintOwned {
                 }
                 var context = message.node() == null ? null : graphModel.getModel(message.node());
                 var text = net.minecraft.network.chat.Component.literal(message.text());
-                if (message.severity() == com.lowdragmc.entitystudio.core.animgraph.compile.CompileMessage.Severity.ERROR) {
+                if (message.severity()
+                        == com.lowdragmc.entitystudio.core.animgraph.compile.CompileMessage.Severity.ERROR) {
                     logger.error(text, context);
                 } else {
                     logger.warning(text, context);
@@ -103,8 +105,7 @@ public class AnimGraph extends Graph implements BlueprintOwned {
                 // open. Routing each message to the graph that owns it stops the tabs repeating
                 // each other, but on its own it also means the Main graph looks clean while the
                 // blueprint is broken — so say the count here, and where to look.
-                logger.error(net.minecraft.network.chat.Component.translatable(
-                        "es.abp.errors_in_layers", elsewhere));
+                logger.error(net.minecraft.network.chat.Component.translatable("es.abp.errors_in_layers", elsewhere));
             }
         } catch (Exception e) {
             logger.error(net.minecraft.network.chat.Component.literal("front-end translation failed: " + e));
@@ -116,8 +117,8 @@ public class AnimGraph extends Graph implements BlueprintOwned {
         return owns(graphModel, uid);
     }
 
-    private static boolean owns(com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model,
-                                java.util.UUID uid) {
+    private static boolean owns(
+            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model, java.util.UUID uid) {
         // getModel is per-model, so the dive levels have to be walked explicitly — a state body's
         // node is still "in" the graph the author is looking at
         if (model.getModel(uid) != null) {
@@ -174,8 +175,7 @@ public class AnimGraph extends Graph implements BlueprintOwned {
     @Override
     public List<TypeHandle> getSupportTypes() {
         AnimTypeHandles.init();
-        return List.of(TypeHandles.FLOAT, TypeHandles.INT, TypeHandles.BOOL,
-                AnimTypeHandles.POSE_LOCAL);
+        return List.of(TypeHandles.FLOAT, TypeHandles.INT, TypeHandles.BOOL, AnimTypeHandles.POSE_LOCAL);
     }
 
     /**

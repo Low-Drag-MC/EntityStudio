@@ -2,9 +2,9 @@ package com.lowdragmc.entitystudio.core.movement.layered;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
@@ -57,10 +57,11 @@ public final class JumpImpulseMove extends LayeredMove {
     }
 
     @Override
-    public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                SharedSettings settings, ProposedMove out) {
+    public boolean generateMove(
+            MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
         if (mixMode != MoveMixMode.OVERRIDE_VELOCITY) {
-            WarnOnce.warn("jump-impulse-mix-mode",
+            WarnOnce.warn(
+                    "jump-impulse-mix-mode",
                     "a Jump Impulse layered move was queued as {} and did nothing: it replaces the "
                             + "vertical velocity, so it only means anything as OVERRIDE_VELOCITY",
                     mixMode);

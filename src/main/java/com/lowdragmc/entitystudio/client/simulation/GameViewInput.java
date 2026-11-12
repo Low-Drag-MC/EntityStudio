@@ -7,6 +7,9 @@ import com.lowdragmc.lowdraglib2.editor.keymap.KeyChord;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
 import com.mojang.blaze3d.platform.InputConstants;
+import java.lang.ref.WeakReference;
+import java.util.HashSet;
+import java.util.Set;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
@@ -20,10 +23,6 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
-
-import java.lang.ref.WeakReference;
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * Playing the simulation inside the editor's Game view (doc 63 §11): clicked into, the view hands the mouse and the
@@ -48,22 +47,24 @@ public final class GameViewInput {
     }
 
     private static WeakReference<UIElement> capturedBy = new WeakReference<>(null);
+
     @Nullable
     private static Owner owner;
     /** The play a pause stopped, taken up again when the world goes on at this client's word. */
     private static WeakReference<UIElement> stoppedIn = new WeakReference<>(null);
+
     @Nullable
     private static Owner stoppedFor;
     /** This client asked for Resume: the world going on for anyone else's reason takes nobody's mouse. */
     private static boolean resumeAsked;
+
     private static boolean wasFrozen;
     /** Keys down in the game while captured, to tell a repeat from a press. */
     private static final Set<Integer> HELD = new HashSet<>();
     /** Keys that were a shortcut, until they come up: their repeats and release are no one else's. */
     private static final Set<Integer> SWALLOWED = new HashSet<>();
 
-    private GameViewInput() {
-    }
+    private GameViewInput() {}
 
     public static boolean captured() {
         return capturedBy.get() != null;
@@ -82,7 +83,10 @@ public final class GameViewInput {
         var mouse = (MouseHandlerAccessor) minecraft.mouseHandler;
         mouse.entitystudio$setMouseGrabbed(true);
         mouse.entitystudio$setIgnoreFirstMove(true);
-        InputConstants.grabOrReleaseMouse(window.getWindow(), GLFW.GLFW_CURSOR_DISABLED, window.getScreenWidth() / 2.0,
+        InputConstants.grabOrReleaseMouse(
+                window.getWindow(),
+                GLFW.GLFW_CURSOR_DISABLED,
+                window.getScreenWidth() / 2.0,
                 window.getScreenHeight() / 2.0);
     }
 
@@ -95,7 +99,10 @@ public final class GameViewInput {
         Minecraft minecraft = Minecraft.getInstance();
         var window = minecraft.getWindow();
         ((MouseHandlerAccessor) minecraft.mouseHandler).entitystudio$setMouseGrabbed(false);
-        InputConstants.grabOrReleaseMouse(window.getWindow(), GLFW.GLFW_CURSOR_NORMAL, window.getScreenWidth() / 2.0,
+        InputConstants.grabOrReleaseMouse(
+                window.getWindow(),
+                GLFW.GLFW_CURSOR_NORMAL,
+                window.getScreenWidth() / 2.0,
                 window.getScreenHeight() / 2.0);
         // held keys are the game's no longer: up, or the player walks on by itself
         KeyMapping.releaseAll();
@@ -124,7 +131,11 @@ public final class GameViewInput {
         resumeAsked = false;
         forgetStoppedPlay();
         Minecraft minecraft = Minecraft.getInstance();
-        if (asked && view != null && was != null && was.takesInputBack() && view.getModularUI() != null
+        if (asked
+                && view != null
+                && was != null
+                && was.takesInputBack()
+                && view.getModularUI() != null
                 && view.getModularUI().getScreen() == minecraft.screen) {
             capture(view, was);
         }
@@ -204,8 +215,9 @@ public final class GameViewInput {
             if (spectatorGui.isMenuActive()) {
                 spectatorGui.onMouseScrolled((int) -Math.signum(delta));
             } else {
-                player.getAbilities().setFlyingSpeed(Mth.clamp(player.getAbilities().getFlyingSpeed()
-                        + (float) delta * 0.005f, 0f, 0.2f));
+                player.getAbilities()
+                        .setFlyingSpeed(
+                                Mth.clamp(player.getAbilities().getFlyingSpeed() + (float) delta * 0.005f, 0f, 0.2f));
             }
         } else {
             player.getInventory().swapPaint(delta);
@@ -226,8 +238,11 @@ public final class GameViewInput {
         // a release that went elsewhere: the window was left while the key was down, or no screen was up to hear it
         SWALLOWED.removeIf(key -> !KeyState.isKeyDown(key));
         UIElement view = capturedBy.get();
-        if (view != null && (!minecraft.isWindowActive() || !SimulationState.active() || view.getModularUI() == null
-                || view.getModularUI().getScreen() != minecraft.screen)) {
+        if (view != null
+                && (!minecraft.isWindowActive()
+                        || !SimulationState.active()
+                        || view.getModularUI() == null
+                        || view.getModularUI().getScreen() != minecraft.screen)) {
             release();
         }
         if (!SimulationState.active()) {
@@ -235,7 +250,8 @@ public final class GameViewInput {
             resumeAsked = false;
         }
         // paused by anyone — the key, the button, a breakpoint — or let go; a Frame Skip leaves the world frozen
-        boolean frozen = minecraft.level != null && minecraft.level.tickRateManager().isFrozen();
+        boolean frozen =
+                minecraft.level != null && minecraft.level.tickRateManager().isFrozen();
         if (frozen != wasFrozen) {
             wasFrozen = frozen;
             if (frozen) {

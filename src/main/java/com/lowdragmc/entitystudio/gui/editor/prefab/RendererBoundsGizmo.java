@@ -8,13 +8,12 @@ import com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.client.utils.RenderBufferUtils;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
-
-import java.util.List;
 
 /**
  * A renderer's culling box ({@link RenderBounds#boxOf}) and the spheres its draw distances end at, drawn while its Bounds
@@ -64,20 +63,24 @@ public final class RendererBoundsGizmo implements IComponentGizmo<ESComponent> {
                 return;
             }
             Matrix4f local = new Matrix4f(owner.transform().localToWorld());
-            Vector3f middle = known ? new Vector3f((box.minX() + box.maxX()) / 2, (box.minY() + box.maxY()) / 2,
-                    (box.minZ() + box.maxZ()) / 2) : local.getTranslation(new Vector3f());
-            float radius = known ? new Vector3f(box.maxX() - box.minX(), box.maxY() - box.minY(),
-                    box.maxZ() - box.minZ()).length() / 2 : 0f;
+            Vector3f middle = known
+                    ? new Vector3f(
+                            (box.minX() + box.maxX()) / 2, (box.minY() + box.maxY()) / 2, (box.minZ() + box.maxZ()) / 2)
+                    : local.getTranslation(new Vector3f());
+            float radius = known
+                    ? new Vector3f(box.maxX() - box.minX(), box.maxY() - box.minY(), box.maxZ() - box.minZ()).length()
+                            / 2
+                    : 0f;
             BoundsSettings settings = bounded.boundsSettings();
             float scale = (float) Entity.getViewScale();
             // as BoundsSettings.drawnAt measures: far limit to the ball's nearest point, near limit to its furthest
             if (!settings.neverDistanceCull && settings.maxDrawDistance > 0) {
-                RenderBufferUtils.drawEdges(poseStack, buffer, sphere(middle, settings.maxDrawDistance * scale + radius),
-                        FAR);
+                RenderBufferUtils.drawEdges(
+                        poseStack, buffer, sphere(middle, settings.maxDrawDistance * scale + radius), FAR);
             }
             if (settings.minDrawDistance > 0 && settings.minDrawDistance * scale > radius) {
-                RenderBufferUtils.drawEdges(poseStack, buffer, sphere(middle, settings.minDrawDistance * scale - radius),
-                        NEAR);
+                RenderBufferUtils.drawEdges(
+                        poseStack, buffer, sphere(middle, settings.minDrawDistance * scale - radius), NEAR);
             }
         } finally {
             poseStack.popPose();
@@ -85,10 +88,10 @@ public final class RendererBoundsGizmo implements IComponentGizmo<ESComponent> {
     }
 
     private static List<Pair<Vector3f, Vector3f>> edges(RenderBox box) {
-        Vector3f middle = new Vector3f((box.minX() + box.maxX()) / 2, (box.minY() + box.maxY()) / 2,
-                (box.minZ() + box.maxZ()) / 2);
-        EsShape shape = EsShape.box((box.maxX() - box.minX()) / 2, (box.maxY() - box.minY()) / 2,
-                (box.maxZ() - box.minZ()) / 2);
+        Vector3f middle = new Vector3f(
+                (box.minX() + box.maxX()) / 2, (box.minY() + box.maxY()) / 2, (box.minZ() + box.maxZ()) / 2);
+        EsShape shape = EsShape.box(
+                (box.maxX() - box.minX()) / 2, (box.maxY() - box.minY()) / 2, (box.maxZ() - box.minZ()) / 2);
         return ColliderGizmo.edges(shape, new Quaternionf(), middle);
     }
 

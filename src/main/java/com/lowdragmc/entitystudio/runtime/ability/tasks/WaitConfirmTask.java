@@ -25,8 +25,10 @@ public final class WaitConfirmTask implements AbilityTask {
     public final MulticastDelegate<Void> onConfirm = new MulticastDelegate<>();
 
     private final AbilityActivation run;
+
     @Nullable
     private Runnable unbind;
+
     private boolean done;
 
     private WaitConfirmTask(AbilityActivation run) {
@@ -61,7 +63,7 @@ public final class WaitConfirmTask implements AbilityTask {
             if (run.shouldBroadcastTaskDelegates()) {
                 onConfirm.broadcast(null);
             }
-            run.endTask(this);   // Unreal's EndTask: "Kill us so we don't keep getting broadcast messages"
+            run.endTask(this); // Unreal's EndTask: "Kill us so we don't keep getting broadcast messages"
         }
     }
 

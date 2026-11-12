@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Creative flight is switched on by a request now, not by vanilla's double tap</b> — doc 28 §4.
@@ -46,8 +46,7 @@ class FlightToggleTest {
         Worlds.run(state, new MoveInput(), creative(), Worlds.characterTable(), Worlds.FLOOR, 20);
 
         assertFalse(legs(state).flying, "nothing asked for flight");
-        assertEquals(MovementModes.WALKING, state.modeId,
-                "and the flight rule must not fire on the permission alone");
+        assertEquals(MovementModes.WALKING, state.modeId, "and the flight rule must not fire on the permission alone");
     }
 
     /**
@@ -126,8 +125,7 @@ class FlightToggleTest {
         Worlds.run(state, toggle(), creative(), Worlds.characterTable(), Worlds.NOWHERE, 1);
         assertTrue(legs(state).flying);
 
-        Worlds.run(state, new MoveInput(), new MoveEnv(), Worlds.characterTable(),
-                Worlds.NOWHERE, 1);
+        Worlds.run(state, new MoveInput(), new MoveEnv(), Worlds.characterTable(), Worlds.NOWHERE, 1);
 
         assertEquals(MovementModes.FALLING, state.modeId);
         assertFalse(legs(state).flying, "the decision goes with the permission");
@@ -144,8 +142,13 @@ class FlightToggleTest {
         assertTrue(legs(state).flying);
 
         // the same body, now over a floor: the flying mode's own sweep finds it
-        Worlds.run(state, new MoveInput().set(MoveFlags.DESCEND, true), creative(),
-                Worlds.characterTable(), Worlds.FLOOR, 5);
+        Worlds.run(
+                state,
+                new MoveInput().set(MoveFlags.DESCEND, true),
+                creative(),
+                Worlds.characterTable(),
+                Worlds.FLOOR,
+                5);
 
         assertFalse(legs(state).flying, "on the ground, flight is over");
         assertEquals(MovementModes.WALKING, state.modeId);

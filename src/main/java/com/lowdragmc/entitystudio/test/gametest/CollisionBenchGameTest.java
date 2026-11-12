@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
@@ -7,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import java.util.Locale;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -15,10 +18,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.Locale;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>What the queries cost</b> — reported, never asserted (doc 41 §13.3): a test that fails on a
@@ -36,8 +35,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class CollisionBenchGameTest {
 
-    private CollisionBenchGameTest() {
-    }
+    private CollisionBenchGameTest() {}
 
     private static final int SIDE = 8;
     private static final float SPACING = 0.6f;
@@ -74,7 +72,7 @@ public final class CollisionBenchGameTest {
 
         Level level = pig.level();
         Vec3 middle = pig.position().add(0.0, HEIGHT, 0.0);
-        for (int i = 0; i < QUERIES / 10; i++) {   // warm-up, for the JIT
+        for (int i = 0; i < QUERIES / 10; i++) { // warm-up, for the JIT
             row(level, middle, i, true);
         }
 
@@ -102,7 +100,11 @@ public final class CollisionBenchGameTest {
         int found = 0;
         for (int i = 0; i < QUERIES; i++) {
             found += Collision.overlap(level, SPHERE, Collision.NO_TURN, middle)
-                    .byChannel(CollisionChannels.ATTACK_ID).bodies(false).world(false).multi().size();
+                    .byChannel(CollisionChannels.ATTACK_ID)
+                    .bodies(false)
+                    .world(false)
+                    .multi()
+                    .size();
         }
         double overlap = micros(started, QUERIES);
         long overlapBytes = (allocated() - allocated) / QUERIES;
@@ -114,7 +116,9 @@ public final class CollisionBenchGameTest {
         Vec3 nowhere = middle.add(0.0, 6.0, 0.0);
         for (int i = 0; i < QUERIES; i++) {
             empty += Collision.overlap(level, SPHERE, Collision.NO_TURN, nowhere)
-                    .byChannel(CollisionChannels.ATTACK_ID).multi().size();
+                    .byChannel(CollisionChannels.ATTACK_ID)
+                    .multi()
+                    .size();
         }
         double miss = micros(started, QUERIES);
         long missBytes = (allocated() - allocated) / QUERIES;
@@ -128,16 +132,30 @@ public final class CollisionBenchGameTest {
         double tick = micros(started, TICKS);
         long tickBytes = (allocated() - allocated) / TICKS;
 
-        // ⚠️ where it ran goes in the report: a test's place is anywhere in the world, and a cast millions of blocks out
+        // ⚠️ where it ran goes in the report: a test's place is anywhere in the world, and a cast millions of blocks
+        // out
         // walks the tree with a wider margin (doc 56 §19.9) — 1.4 µs near spawn is 6 µs eight million blocks out
-        EntityStudio.LOGGER.info(String.format(Locale.ROOT,
+        EntityStudio.LOGGER.info(String.format(
+                Locale.ROOT,
                 "[es] collision bench, %d volumes on one body, %.0f blocks out: a ray across a row %.2f us / %d B volumes"
                         + " only (%.1f met), %.2f us / %d B with bodies and blocks (%.1f met); a 1-block sphere %.2f us"
                         + " / %d B (%.1f found); one meeting nothing, bodies and blocks asked, %.2f us / %d B;"
                         + " a tick of the body placing them %.1f us / %d B",
-                SIDE * SIDE, Math.max(Math.abs(middle.x), Math.abs(middle.z)), volumesOnly, volumesOnlyBytes,
-                met / (double) QUERIES, whole, wholeBytes, metAll / (double) QUERIES, overlap, overlapBytes,
-                found / (double) QUERIES, miss, missBytes, tick, tickBytes));
+                SIDE * SIDE,
+                Math.max(Math.abs(middle.x), Math.abs(middle.z)),
+                volumesOnly,
+                volumesOnlyBytes,
+                met / (double) QUERIES,
+                whole,
+                wholeBytes,
+                metAll / (double) QUERIES,
+                overlap,
+                overlapBytes,
+                found / (double) QUERIES,
+                miss,
+                missBytes,
+                tick,
+                tickBytes));
         helper.succeed();
     }
 

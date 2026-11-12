@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.core.physics;
 
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.Set;
 
 /**
  * <b>What the physics asset editor does to a constraint</b> — UE's physics asset editor's constraint commands, on the asset
@@ -51,8 +50,7 @@ public final class ConstraintEdits {
     /** The distance preset's reach, blocks: a short leash */
     public static final float DISTANCE_LIMIT = 0.25f;
 
-    private ConstraintEdits() {
-    }
+    private ConstraintEdits() {}
 
     /**
      * UE's {@code MakeNewConstraint} ({@code PhysicsAssetEditorSharedData.cpp:2900-2930} and {@code InitConstraintSetup}): a
@@ -118,7 +116,8 @@ public final class ConstraintEdits {
         if (child < 0 || parent < 0) {
             return;
         }
-        Matrix4f parentFrame = bind(skeleton, parent).translate(constraint.parentPosition).rotate(constraint.parentRotation);
+        Matrix4f parentFrame =
+                bind(skeleton, parent).translate(constraint.parentPosition).rotate(constraint.parentRotation);
         setChildFrame(constraint, skeleton, child, parentFrame);
     }
 
@@ -133,13 +132,16 @@ public final class ConstraintEdits {
             return;
         }
         Matrix4f parentBind = bind(skeleton, parent);
-        Matrix4f parentFrame = new Matrix4f(parentBind).translate(constraint.parentPosition).rotate(constraint.parentRotation);
-        Matrix4f childFrame = bind(skeleton, child).translate(constraint.childPosition).rotate(constraint.childRotation);
+        Matrix4f parentFrame =
+                new Matrix4f(parentBind).translate(constraint.parentPosition).rotate(constraint.parentRotation);
+        Matrix4f childFrame =
+                bind(skeleton, child).translate(constraint.childPosition).rotate(constraint.childRotation);
         Matrix4f relative = new Matrix4f(parentFrame).invertAffine().mul(childFrame);
         // the new axes as the old frame sees them: x = old y, y = old z, z = old x (UE's CycleMatrixRows)
         Quaternionf cycle = new Quaternionf().setFromNormalized(new Matrix3f(0, 1, 0, 0, 0, 1, 1, 0, 0));
         constraint.parentRotation.mul(cycle).normalize();
-        Matrix4f turned = new Matrix4f(parentBind).translate(constraint.parentPosition).rotate(constraint.parentRotation);
+        Matrix4f turned =
+                new Matrix4f(parentBind).translate(constraint.parentPosition).rotate(constraint.parentRotation);
         setChildFrame(constraint, skeleton, child, turned.mul(relative));
     }
 
@@ -227,9 +229,11 @@ public final class ConstraintEdits {
     /** Which preset the settings are as they stand, UE's {@code IsHinge} and the rest; null for none. */
     @Nullable
     public static Preset presetOf(ConstraintProfile p) {
-        boolean linearLocked = p.linearXMotion == JointMotion.LOCKED && p.linearYMotion == JointMotion.LOCKED
+        boolean linearLocked = p.linearXMotion == JointMotion.LOCKED
+                && p.linearYMotion == JointMotion.LOCKED
                 && p.linearZMotion == JointMotion.LOCKED;
-        int angularFree = (p.swing1Motion != JointMotion.LOCKED ? 1 : 0) + (p.swing2Motion != JointMotion.LOCKED ? 1 : 0)
+        int angularFree = (p.swing1Motion != JointMotion.LOCKED ? 1 : 0)
+                + (p.swing2Motion != JointMotion.LOCKED ? 1 : 0)
                 + (p.twistMotion != JointMotion.LOCKED ? 1 : 0);
         if (linearLocked && angularFree == 0) {
             return Preset.FIXED;
@@ -237,7 +241,9 @@ public final class ConstraintEdits {
         if (linearLocked && angularFree == 1) {
             return Preset.HINGE;
         }
-        if (linearLocked && p.swing1Motion == JointMotion.LIMITED && p.swing2Motion == JointMotion.LIMITED
+        if (linearLocked
+                && p.swing1Motion == JointMotion.LIMITED
+                && p.swing2Motion == JointMotion.LIMITED
                 && p.twistMotion == JointMotion.LIMITED) {
             return Preset.SKELETAL;
         }
@@ -247,8 +253,10 @@ public final class ConstraintEdits {
         if (!linearLocked && angularFree == 0) {
             return Preset.PRISMATIC;
         }
-        if (p.linearXMotion == JointMotion.LIMITED && p.linearYMotion == JointMotion.LIMITED
-                && p.linearZMotion == JointMotion.LIMITED && angularFree == 3) {
+        if (p.linearXMotion == JointMotion.LIMITED
+                && p.linearYMotion == JointMotion.LIMITED
+                && p.linearZMotion == JointMotion.LIMITED
+                && angularFree == 3) {
             return Preset.DISTANCE;
         }
         return null;
@@ -272,7 +280,8 @@ public final class ConstraintEdits {
         if (!constraint.provenance.isGenerated()) {
             return;
         }
-        if (!constraint.childPosition.equals(before.childPosition) || !constraint.childRotation.equals(before.childRotation)
+        if (!constraint.childPosition.equals(before.childPosition)
+                || !constraint.childRotation.equals(before.childRotation)
                 || !constraint.parentPosition.equals(before.parentPosition)
                 || !constraint.parentRotation.equals(before.parentRotation)) {
             constraint.provenance.override(Provenance.FRAMES);
@@ -287,7 +296,8 @@ public final class ConstraintEdits {
             return;
         }
         ConstraintProfile now = constraint.profile;
-        if (now.twistMotion != before.twistMotion || now.lowerTwistLimit != before.lowerTwistLimit
+        if (now.twistMotion != before.twistMotion
+                || now.lowerTwistLimit != before.lowerTwistLimit
                 || now.upperTwistLimit != before.upperTwistLimit) {
             provenance.override(Provenance.TWIST);
         }
@@ -298,9 +308,11 @@ public final class ConstraintEdits {
             provenance.override(Provenance.SWING2);
         }
         // a chain's pull back to the pose; the generator makes no drive
-        if (Provenance.chainId(provenance.source) != null && (now.angularDriveMode != before.angularDriveMode
-                || !now.slerpDrive.equals(before.slerpDrive) || !now.twistDrive.equals(before.twistDrive)
-                || !now.swingDrive.equals(before.swingDrive))) {
+        if (Provenance.chainId(provenance.source) != null
+                && (now.angularDriveMode != before.angularDriveMode
+                        || !now.slerpDrive.equals(before.slerpDrive)
+                        || !now.twistDrive.equals(before.twistDrive)
+                        || !now.swingDrive.equals(before.swingDrive))) {
             provenance.override(Provenance.DRIVE);
         }
     }
@@ -316,8 +328,11 @@ public final class ConstraintEdits {
         if (child < 0 || parent < 0) {
             return new Quaternionf();
         }
-        Quaternionf parentFrame = bind(skeleton, parent).getUnnormalizedRotation(new Quaternionf()).mul(constraint.parentRotation);
-        Quaternionf childFrame = bind(skeleton, child).getUnnormalizedRotation(new Quaternionf()).mul(constraint.childRotation);
+        Quaternionf parentFrame = bind(skeleton, parent)
+                .getUnnormalizedRotation(new Quaternionf())
+                .mul(constraint.parentRotation);
+        Quaternionf childFrame =
+                bind(skeleton, child).getUnnormalizedRotation(new Quaternionf()).mul(constraint.childRotation);
         return parentFrame.invert().mul(childFrame).normalize();
     }
 

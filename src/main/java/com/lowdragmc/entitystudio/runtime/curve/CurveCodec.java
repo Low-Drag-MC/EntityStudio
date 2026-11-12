@@ -13,8 +13,7 @@ public final class CurveCodec {
     /** The file type — what the library's file provider names the file after. */
     public static final String TYPE = "es_curve";
 
-    private CurveCodec() {
-    }
+    private CurveCodec() {}
 
     public static CompoundTag write(@Nullable CurveFloat asset) {
         CompoundTag tag = new CompoundTag();

@@ -1,7 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
-import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
-
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
@@ -9,6 +7,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpResourceProviderContainer;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -58,13 +57,11 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
      * see {@code ExposedVariables}. Absent when a blueprint exposes none, so an asset that offers
      * nothing to override keeps a byte-identical tag.
      */
-    public static final String EXPOSED_TAG =
-            com.lowdragmc.entitystudio.runtime.animation.ExposedVariables.SEGMENT;
+    public static final String EXPOSED_TAG = com.lowdragmc.entitystudio.runtime.animation.ExposedVariables.SEGMENT;
 
     public static final AnimationBlueprintResource INSTANCE = new AnimationBlueprintResource();
 
-    protected AnimationBlueprintResource() {
-    }
+    protected AnimationBlueprintResource() {}
 
     @Override
     public IGuiTexture getIcon() {
@@ -109,8 +106,7 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
         // relationship the ir segment has to the graphs: derived here on every save, never edited,
         // never read back into the document. It is what lets a component offer an override row
         // before anything is running — see ExposedVariables.
-        ListTag exposed = com.lowdragmc.entitystudio.runtime.animation.ExposedVariables
-                .write(blueprint.variables());
+        ListTag exposed = com.lowdragmc.entitystudio.runtime.animation.ExposedVariables.write(blueprint.variables());
         if (!exposed.isEmpty()) {
             root.put(EXPOSED_TAG, exposed);
         }
@@ -118,17 +114,23 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
         // on a Source Model keeps the byte layout it had before a prefab could be the subject
         root.putString(AnimationBlueprint.PREVIEW_SOURCE_TAG, blueprint.previewSource());
         if (blueprint.previewSubject().isPrefab()) {
-            root.putString(AnimationBlueprint.PREVIEW_PREFAB_TAG, blueprint.previewSubject().prefabId());
+            root.putString(
+                    AnimationBlueprint.PREVIEW_PREFAB_TAG,
+                    blueprint.previewSubject().prefabId());
         }
         if (!blueprint.targetSkeleton().isEmpty()) {
             // written only when set, so every blueprint that leaves it blank keeps a byte-identical
             // asset tag — which is what the dirty poll compares
             root.putString(AnimationBlueprint.TARGET_SKELETON_TAG, blueprint.targetSkeleton());
         }
-        root.putString(AnimationBlueprint.ROOT_MOTION_MODE_TAG, blueprint.rootMotionMode().name());
-        root.put(AnimationBlueprint.MAIN_TAG,
+        root.putString(
+                AnimationBlueprint.ROOT_MOTION_MODE_TAG,
+                blueprint.rootMotionMode().name());
+        root.put(
+                AnimationBlueprint.MAIN_TAG,
                 blueprint.mainGraph().graphModel.serializeNBT(Platform.getFrozenRegistry()));
-        root.put(AnimationBlueprint.EVENT_TAG,
+        root.put(
+                AnimationBlueprint.EVENT_TAG,
                 blueprint.eventGraph().graphModel.serializeNBT(Platform.getFrozenRegistry()));
         if (!blueprint.layers().isEmpty()) {
             // written only when there are any, so a blueprint without layers keeps a byte-identical
@@ -207,12 +209,13 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
         // pins against nothing; now that the types are known, let them define themselves properly
         blueprint.refreshVariableTypedNodes();
         String previewPrefab = tag.getString(AnimationBlueprint.PREVIEW_PREFAB_TAG);
-        blueprint.setPreviewSubject(previewPrefab.isEmpty()
-                ? PreviewSubject.source(tag.getString(AnimationBlueprint.PREVIEW_SOURCE_TAG))
-                : PreviewSubject.prefab(previewPrefab));
+        blueprint.setPreviewSubject(
+                previewPrefab.isEmpty()
+                        ? PreviewSubject.source(tag.getString(AnimationBlueprint.PREVIEW_SOURCE_TAG))
+                        : PreviewSubject.prefab(previewPrefab));
         blueprint.setTargetSkeleton(tag.getString(AnimationBlueprint.TARGET_SKELETON_TAG));
-        blueprint.setRootMotionMode(com.lowdragmc.entitystudio.core.animgraph.RootMotionMode
-                .parse(tag.getString(AnimationBlueprint.ROOT_MOTION_MODE_TAG)));
+        blueprint.setRootMotionMode(com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.parse(
+                tag.getString(AnimationBlueprint.ROOT_MOTION_MODE_TAG)));
         return blueprint;
     }
 

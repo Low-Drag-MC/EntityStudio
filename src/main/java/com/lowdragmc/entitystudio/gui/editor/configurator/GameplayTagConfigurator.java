@@ -13,14 +13,13 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.style.StyleOrigin;
 import com.lowdragmc.lowdraglib2.gui.ui.styletemplate.Sprites;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.network.chat.Component;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
 
 /**
  * <b>The tag picker</b> — Unreal's {@code SGameplayTagPicker}: a field that shows the tag, and a click that opens
@@ -34,11 +33,12 @@ public class GameplayTagConfigurator extends ValueConfigurator<String> {
 
     /** What the field's tooltip was last written for, and at which version of the declared tags. */
     private String describedFor;
+
     private int describedAt = -1;
     private final UIElement field;
 
-    public GameplayTagConfigurator(String name, Supplier<String> supplier, Consumer<String> onUpdate,
-                                   boolean forceUpdate) {
+    public GameplayTagConfigurator(
+            String name, Supplier<String> supplier, Consumer<String> onUpdate, boolean forceUpdate) {
         super(name, supplier, onUpdate, "", forceUpdate);
         if (value == null) {
             value = "";
@@ -50,19 +50,21 @@ public class GameplayTagConfigurator extends ValueConfigurator<String> {
         });
         field = new UIElement();
         field.layout(layout -> {
-            layout.setPipelineState(StyleOrigin.DEFAULT);
-            layout.flex(1);
-            layout.height(14);
-            layout.paddingAll(2);
-            layout.setPipelineState(StyleOrigin.INLINE);
-        }).style(style -> {
-            style.setPipelineState(StyleOrigin.DEFAULT);
-            style.backgroundTexture(Sprites.RECT_RD_SOLID);
-            style.setPipelineState(StyleOrigin.IMPORTANT);
-            style.overlayTexture(DynamicTexture.of(() -> field.isSelfOrChildHover()
-                    ? Sprites.RECT_RD_T_SOLID : IGuiTexture.EMPTY));
-            style.setPipelineState(StyleOrigin.INLINE);
-        }).addClass("configurator_preview_bg");
+                    layout.setPipelineState(StyleOrigin.DEFAULT);
+                    layout.flex(1);
+                    layout.height(14);
+                    layout.paddingAll(2);
+                    layout.setPipelineState(StyleOrigin.INLINE);
+                })
+                .style(style -> {
+                    style.setPipelineState(StyleOrigin.DEFAULT);
+                    style.backgroundTexture(Sprites.RECT_RD_SOLID);
+                    style.setPipelineState(StyleOrigin.IMPORTANT);
+                    style.overlayTexture(DynamicTexture.of(
+                            () -> field.isSelfOrChildHover() ? Sprites.RECT_RD_T_SOLID : IGuiTexture.EMPTY));
+                    style.setPipelineState(StyleOrigin.INLINE);
+                })
+                .addClass("configurator_preview_bg");
         Label label = new Label();
         label.bindDataSource(SupplierDataSource.of(() -> {
             String tag = getValue();

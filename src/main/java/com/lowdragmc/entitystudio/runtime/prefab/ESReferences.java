@@ -1,16 +1,15 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
-
-import java.util.LinkedHashSet;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
 
 /**
  * Re-points object references in saved component data, for every component at once (doc 42 §2.6) —
@@ -21,8 +20,7 @@ public final class ESReferences {
 
     private static final int UUID_STRING_LENGTH = 36;
 
-    private ESReferences() {
-    }
+    private ESReferences() {}
 
     /** A copy of {@code data} with every reference to a key of {@code oldToNew} replaced; the input is untouched. */
     public static CompoundTag remap(CompoundTag data, Map<UUID, UUID> oldToNew) {
@@ -33,14 +31,15 @@ public final class ESReferences {
      * As above, also re-pointing {@link ESComponentRef} components: {@code components} maps each object's
      * old id to its components' old → new ids (component ids are only unique per object).
      */
-    public static CompoundTag remap(CompoundTag data, Map<UUID, UUID> oldToNew,
-                                    Map<UUID, Map<UUID, UUID>> components) {
+    public static CompoundTag remap(CompoundTag data, Map<UUID, UUID> oldToNew, Map<UUID, Map<UUID, UUID>> components) {
         return (CompoundTag) remapTag(data, oldToNew, components);
     }
 
     private static Tag remapTag(Tag tag, Map<UUID, UUID> oldToNew, Map<UUID, Map<UUID, UUID>> components) {
-        if (tag instanceof CompoundTag compound && !components.isEmpty()
-                && compound.hasUUID("object") && compound.hasUUID("component")) {
+        if (tag instanceof CompoundTag compound
+                && !components.isEmpty()
+                && compound.hasUUID("object")
+                && compound.hasUUID("component")) {
             // an ESComponentRef: its component answers to the object it names
             UUID object = compound.getUUID("object");
             UUID component = compound.getUUID("component");
@@ -50,11 +49,15 @@ public final class ESReferences {
             out.putUUID("component", newComponent != null ? newComponent : component);
             return out;
         }
-        if (tag instanceof CompoundTag compound && compound.hasUUID("object") && !compound.contains("component")
-                && compound.contains("type", Tag.TAG_STRING) && oldToNew.containsKey(compound.getUUID("object"))) {
+        if (tag instanceof CompoundTag compound
+                && compound.hasUUID("object")
+                && !compound.contains("component")
+                && compound.contains("type", Tag.TAG_STRING)
+                && oldToNew.containsKey(compound.getUUID("object"))) {
             // an old {object, type, index} ESComponentRef derives its component id from the object: convert first
             UUID object = compound.getUUID("object");
-            UUID component = ESComponent.legacyId(object, compound.getString("type"), Math.max(0, compound.getInt("index")));
+            UUID component =
+                    ESComponent.legacyId(object, compound.getString("type"), Math.max(0, compound.getInt("index")));
             UUID newComponent = components.getOrDefault(object, Map.of()).get(component);
             CompoundTag out = new CompoundTag();
             out.putUUID("object", oldToNew.get(object));

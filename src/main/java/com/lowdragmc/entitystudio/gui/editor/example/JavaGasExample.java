@@ -1,5 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
+import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writePrefab;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
@@ -31,25 +38,17 @@ import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector2f;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
-import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writePrefab;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 /**
  * <b>The same gameplay layer, written entirely in Java</b> — doc 33 §25.
@@ -94,11 +93,11 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  */
 public final class JavaGasExample {
 
-    private JavaGasExample() {
-    }
+    private JavaGasExample() {}
 
     /** K: not a key any other example binds, and not one Minecraft uses. */
     public static final String SWING_KEY = "key.keyboard.k";
+
     public static final String RPC_SWING = "JavaSwing";
 
     /** Everything this example registers is named under here, so a reader can grep one prefix. */
@@ -165,42 +164,48 @@ public final class JavaGasExample {
         GameplayTags.define(BURNING_TAG);
 
         // ⭐ A set of the project's own — Unreal cannot do this without a C++ class and a recompile.
-        AttributeSets.define(AttributeSetDef.of(SET,
-                AttributeDef.of(VIGOUR, 10f, 0f, 10f)));
+        AttributeSets.define(AttributeSetDef.of(SET, AttributeDef.of(VIGOUR, 10f, 0f, 10f)));
 
         // ⭐⭐ The formula: attack power against armour, plus a flat bonus while the body is burning.
         // The same shape es_calculation draws, in the language the engine's own four are written in.
         Executions.define(FORMULA, (context, output) -> {
             float power = context.captureSource(AttributeSets.ATTACK_POWER);
             float armour = context.captureTarget(AttributeSets.ARMOR);
-            float bonus = context.targetTags().hasTag(
-                    com.lowdragmc.entitystudio.core.tags.GameplayTag.of(BURNING_TAG)) ? 2f : 0f;
+            float bonus = context.targetTags().hasTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(BURNING_TAG))
+                    ? 2f
+                    : 0f;
             output.add(AttributeSets.DAMAGE, Math.max(0f, power - armour) + bonus);
         });
 
         // ⚠️ A cost is an effect like any other, and this is the reference an ability's settings
         // names. Before GameplayEffects existed, THIS is the line that could not be written.
-        GameplayEffects.define(EffectDef.instant(COST_EFFECT,
-                EffectModifier.of(VIGOUR, ModOp.ADD_BASE, -COST)));
+        GameplayEffects.define(EffectDef.instant(COST_EFFECT, EffectModifier.of(VIGOUR, ModOp.ADD_BASE, -COST)));
 
-        GameplayEffects.define(EffectDef.builder(BURN_EFFECT).lasting(5f)
-                .component(new EffectComponents.GrantTagsToTarget(
-                        GameplayTagContainer.parse(BURNING_TAG)))
+        GameplayEffects.define(EffectDef.builder(BURN_EFFECT)
+                .lasting(5f)
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(BURNING_TAG)))
                 .build());
 
         // ⚠️⚠️ An effect whose execution names a Java formula and whose conditional names a Java
         // effect — three registrations meeting at two references, none of them a file.
         GameplayEffects.define(EffectDef.builder(DAMAGE_EFFECT)
-                .execution(new ExecutionDef(FORMULA, GameplayTagContainer.EMPTY, List.of(),
-                        List.of(ConditionalEffect.of(BURN_EFFECT))))
+                .execution(new ExecutionDef(
+                        FORMULA, GameplayTagContainer.EMPTY, List.of(), List.of(ConditionalEffect.of(BURN_EFFECT))))
                 .build());
 
         // ⚠️ The settings are registered WITH the ability — Unreal's class defaults are set in the
         // C++ constructor, and an ability that needed a companion asset to say what it costs would
         // not really be written in Java.
-        GameplayAbilities.define(ABILITY, AbilitySettings.of(
-                        GameplayTagContainer.parse(SWUNG_TAG),   // what it IS
-                        null, null, null, null, COST_EFFECT, ""),
+        GameplayAbilities.define(
+                ABILITY,
+                AbilitySettings.of(
+                        GameplayTagContainer.parse(SWUNG_TAG), // what it IS
+                        null,
+                        null,
+                        null,
+                        null,
+                        COST_EFFECT,
+                        ""),
                 Swing::new);
     }
 
@@ -212,8 +217,8 @@ public final class JavaGasExample {
     public static ResourceLocation install(String name) {
         register();
 
-        String actionRef = writeAsset(InputActionResource.INSTANCE, name + "Swing",
-                new InputActionDef().valueType(InputValueType.BOOL));
+        String actionRef = writeAsset(
+                InputActionResource.INSTANCE, name + "Swing", new InputActionDef().valueType(InputValueType.BOOL));
         InputContextDef context = new InputContextDef();
         context.bind(new InputBinding(KeySpec.raw(SWING_KEY), new InputMappingDef(actionRef)));
         String contextRef = writeAsset(InputContextResource.INSTANCE, name + "Keys", context);
@@ -222,8 +227,7 @@ public final class JavaGasExample {
         ESObject root = new ESObject(name);
         AbilitySystemComponent system = new AbilitySystemComponent();
         // ⭐ The Java-declared set beside the built-in ones — a body is granted both kinds the same way.
-        system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT,
-                AttributeSets.VANILLA, SET));
+        system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA, SET));
         // ⭐⭐ Granted by REFERENCE, exactly as an authored one would be. Nothing here says "this one
         // is a Java ability"; AbilitySystemComponent asks the registry first and the library second.
         system.setAbilityRefs(List.of(ABILITY));
@@ -266,8 +270,8 @@ public final class JavaGasExample {
         setOption(ask, "name", RPC_SWING);
         wire(model, key, "started", ask, "trigger");
 
-        NodeModel activate = GraphAuthoring.addFunction(model, AbilitySystemComponent.class,
-                "tryActivateAbilityByClass", new Vector2f(340, 320));
+        NodeModel activate = GraphAuthoring.addFunction(
+                model, AbilitySystemComponent.class, "tryActivateAbilityByClass", new Vector2f(340, 320));
         setInputConstant(activate, "abilityToActivate", ABILITY);
         wire(model, entry, "next", activate, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());

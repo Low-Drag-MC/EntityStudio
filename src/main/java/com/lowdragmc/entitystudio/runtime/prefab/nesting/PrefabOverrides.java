@@ -2,9 +2,6 @@ package com.lowdragmc.entitystudio.runtime.prefab.nesting;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -12,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A snapshot of what one occurrence overrides, computed by diffing it against its template (doc 42 §6).
@@ -34,14 +33,21 @@ public final class PrefabOverrides {
             if (handle.isUnused(modification)) {
                 continue;
             }
-            byTarget.computeIfAbsent(modification.target(), key -> new ArrayList<>()).add(modification);
-            if (occurrence != null && NbtPatch.SIZE.equals(modification.change().path().getLast())) {
+            byTarget.computeIfAbsent(modification.target(), key -> new ArrayList<>())
+                    .add(modification);
+            if (occurrence != null
+                    && NbtPatch.SIZE.equals(modification.change().path().getLast())) {
                 ESObject live = occurrence.liveOf(modification.target());
-                ESComponent component = live == null || modification.component() == null ? null
+                ESComponent component = live == null || modification.component() == null
+                        ? null
                         : live.componentById(modification.component());
-                CompoundTag data = live == null ? null : component != null ? component.serialize()
-                        : modification.component() == null ? live.ownProperties() : null;
-                if (data != null && NbtPatch.isListSize(data, modification.change().path())) {
+                CompoundTag data = live == null
+                        ? null
+                        : component != null
+                                ? component.serialize()
+                                : modification.component() == null ? live.ownProperties() : null;
+                if (data != null
+                        && NbtPatch.isListSize(data, modification.change().path())) {
                     listSizes.add(modification);
                 }
             }
@@ -72,9 +78,11 @@ public final class PrefabOverrides {
     public boolean isDefaultOverride(PrefabInstanceRecord.Modification modification) {
         ESObject template = handle.template();
         List<String> path = modification.change().path();
-        return template != null && modification.component() == null
+        return template != null
+                && modification.component() == null
                 && modification.target().equals(template.uuid())
-                && !path.isEmpty() && PrefabUtility.DEFAULT_OVERRIDE_KEYS.contains(path.getFirst());
+                && !path.isEmpty()
+                && PrefabUtility.DEFAULT_OVERRIDE_KEYS.contains(path.getFirst());
     }
 
     public boolean isUnused(PrefabInstanceRecord.Modification modification) {
@@ -90,7 +98,8 @@ public final class PrefabOverrides {
                 }
             }
         }
-        return !removedObjects().isEmpty() || record.removedComponents().stream().anyMatch(key -> !handle.isUnused(key))
+        return !removedObjects().isEmpty()
+                || record.removedComponents().stream().anyMatch(key -> !handle.isUnused(key))
                 || record.addedComponents().stream().anyMatch(added -> !handle.isUnused(added))
                 || record.addedObjects().stream().anyMatch(added -> !handle.isUnused(added));
     }
@@ -145,7 +154,9 @@ public final class PrefabOverrides {
             List<String> at = modification.change().path();
             // a list's size change belongs to the list
             List<String> of = listSizes.contains(modification) ? at.subList(0, at.size() - 1) : at;
-            if (of.size() >= path.size() ? of.subList(0, path.size()).equals(path) : path.subList(0, of.size()).equals(of)) {
+            if (of.size() >= path.size()
+                    ? of.subList(0, path.size()).equals(path)
+                    : path.subList(0, of.size()).equals(of)) {
                 return true;
             }
         }

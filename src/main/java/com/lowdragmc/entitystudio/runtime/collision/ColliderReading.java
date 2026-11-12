@@ -1,21 +1,20 @@
 package com.lowdragmc.entitystudio.runtime.collision;
 
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.number;
+
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.debug.ColliderDebugSnapshot;
 import com.lowdragmc.entitystudio.core.debug.ColliderDebugSnapshot.Other;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReading;
 import com.lowdragmc.entitystudio.runtime.debug.DebugText;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.runtime.debug.DebugText.number;
 
 /**
  * <b>What the server reads off a collider for the debugger</b> — the collecting half of Unreal's
@@ -36,11 +35,10 @@ public final class ColliderReading implements ComponentReading<ColliderComponent
     public static final ColliderReading INSTANCE = new ColliderReading();
 
     /** By entity, then part: the order both sides list a volume's pairs in, so a cap keeps the same ones. */
-    private static final Comparator<Other> ORDER = Comparator.comparingInt(Other::entityId)
-            .thenComparing(Other::part);
+    private static final Comparator<Other> ORDER =
+            Comparator.comparingInt(Other::entityId).thenComparing(Other::part);
 
-    private ColliderReading() {
-    }
+    private ColliderReading() {}
 
     @Override
     public String id() {
@@ -89,10 +87,22 @@ public final class ColliderReading implements ComponentReading<ColliderComponent
         ignored.sort(ORDER);
 
         ColliderComponent.OutOfWorld out = volume.outOfWorld();
-        return new ColliderDebugSnapshot(volume.profile(), volume.objectType(), volume.bone(),
-                shape(volume.placedShape()), volume.switchMode().hasQuery(), volume.leaseCount(), volume.isLeaseOverridden(),
-                out == null ? "" : out.why(), volume.isGeneratingOverlapEvents(), volume.reportsOverlaps(),
-                overlaps.size(), overlaps, ignored.size(), ignored, beganAgo(volume));
+        return new ColliderDebugSnapshot(
+                volume.profile(),
+                volume.objectType(),
+                volume.bone(),
+                shape(volume.placedShape()),
+                volume.switchMode().hasQuery(),
+                volume.leaseCount(),
+                volume.isLeaseOverridden(),
+                out == null ? "" : out.why(),
+                volume.isGeneratingOverlapEvents(),
+                volume.reportsOverlaps(),
+                overlaps.size(),
+                overlaps,
+                ignored.size(),
+                ignored,
+                beganAgo(volume));
     }
 
     /**
@@ -103,10 +113,22 @@ public final class ColliderReading implements ComponentReading<ColliderComponent
      */
     public static ColliderDebugSnapshot brief(ColliderComponent volume) {
         ColliderComponent.OutOfWorld out = volume.outOfWorld();
-        return new ColliderDebugSnapshot(volume.profile(), volume.objectType(), volume.bone(), "",
-                volume.switchMode().hasQuery(), volume.leaseCount(), volume.isLeaseOverridden(), out == null ? "" : out.why(),
-                volume.isGeneratingOverlapEvents(), volume.reportsOverlaps(), volume.openOverlapCount(), List.of(), 0,
-                List.of(), -1);
+        return new ColliderDebugSnapshot(
+                volume.profile(),
+                volume.objectType(),
+                volume.bone(),
+                "",
+                volume.switchMode().hasQuery(),
+                volume.leaseCount(),
+                volume.isLeaseOverridden(),
+                out == null ? "" : out.why(),
+                volume.isGeneratingOverlapEvents(),
+                volume.reportsOverlaps(),
+                volume.openOverlapCount(),
+                List.of(),
+                0,
+                List.of(),
+                -1);
     }
 
     /**
@@ -115,8 +137,9 @@ public final class ColliderReading implements ComponentReading<ColliderComponent
      */
     static String shape(EsShape shape) {
         return switch (shape.kind) {
-            case BOX -> "box, half extents " + number(shape.halfExtents.x) + ", " + number(shape.halfExtents.y)
-                    + ", " + number(shape.halfExtents.z);
+            case BOX ->
+                "box, half extents " + number(shape.halfExtents.x) + ", " + number(shape.halfExtents.y) + ", "
+                        + number(shape.halfExtents.z);
             case SPHERE -> "sphere, radius " + number(shape.radius);
             case CAPSULE -> "capsule, radius " + number(shape.radius) + ", half height " + number(shape.halfHeight);
         };
@@ -134,7 +157,9 @@ public final class ColliderReading implements ComponentReading<ColliderComponent
 
     private static Other other(@Nullable Entity entity, @Nullable ColliderComponent volume) {
         // DebugText.entity: the same text on both sides, so a client's copy and the server's can be set side by side
-        return new Other(entity == null ? -1 : entity.getId(), entity == null ? "" : DebugText.entity(entity),
+        return new Other(
+                entity == null ? -1 : entity.getId(),
+                entity == null ? "" : DebugText.entity(entity),
                 volume == null ? "" : part(volume));
     }
 

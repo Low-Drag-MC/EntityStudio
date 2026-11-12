@@ -1,11 +1,17 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
-import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageAssets;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
@@ -16,24 +22,17 @@ import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import java.util.List;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** {@link MontageRootMotionMove}: a montage's travel as the solver sees it (doc 24 §4.4). */
 class MontageRootMotionMoveTest {
@@ -49,8 +48,10 @@ class MontageRootMotionMoveTest {
 
     /** A 1 s clip whose root travels {@code x} along +x, offered as root motion or not. */
     static Clip lunge(String name, float x, boolean offered) {
-        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, x, 0f, 0f});
+        Track travel =
+                new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                    0f, 0f, 0f, x, 0f, 0f
+                });
         return new Clip(name, 1f, false, new Track[0], Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f))
                 .withRootMotionEnabled(offered);
     }
@@ -63,8 +64,18 @@ class MontageRootMotionMoveTest {
             segments.add(new MontageSegment(clip.name(), cursor, clip.duration()));
             cursor += clip.duration();
         }
-        return new Montage("m", Montage.DEFAULT_GROUP, List.of(new MontageSlotTrack("DefaultSlot", segments)),
-                Montage.defaultSections(), INSTANT, INSTANT, -1f, true, "", 0, Clip.NO_NOTIFIES);
+        return new Montage(
+                "m",
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack("DefaultSlot", segments)),
+                Montage.defaultSections(),
+                INSTANT,
+                INSTANT,
+                -1f,
+                true,
+                "",
+                0,
+                Clip.NO_NOTIFIES);
     }
 
     /**
@@ -72,10 +83,12 @@ class MontageRootMotionMoveTest {
      * long the asset is, which is what {@link MontageRootMotionMove#of} reads it for.
      */
     static Montage lasting(float seconds) {
-        Track still = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, seconds}, new float[]{0f, 0f, 0f, 0f, 0f, 0f});
-        return montage(new Clip("filler", seconds, false, new Track[0], Clip.NO_NOTIFIES,
-                new RootMotionTrack(still, 1f)));
+        Track still =
+                new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, seconds}, new float[] {
+                    0f, 0f, 0f, 0f, 0f, 0f
+                });
+        return montage(
+                new Clip("filler", seconds, false, new Track[0], Clip.NO_NOTIFIES, new RootMotionTrack(still, 1f)));
     }
 
     static MontageAssets library(Montage montage, Clip... clips) {
@@ -120,20 +133,24 @@ class MontageRootMotionMoveTest {
     private MoveMixMode generate(LayeredMoveGroup group, float dt) {
         input.dt = dt;
         out.reset();
-        return group.generate(state, input, env, settings,
-                new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out) ? out.mixMode : null;
+        return group.generate(
+                        state, input, env, settings, new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out)
+                ? out.mixMode
+                : null;
     }
 
     /** A clip that travels and also turns, as the importer lifts a root that turns ({@code GltfImporter.extractHeading}). */
     static Clip turning(String name, float x, float yawRadians) {
-        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, x, 0f, 0f});
+        Track travel =
+                new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                    0f, 0f, 0f, x, 0f, 0f
+                });
         float half = yawRadians * 0.5f;
-        Track spin = new Track("root", TrackPath.ROTATION, Interpolation.LINEAR,
-                new float[]{0f, 1f},
-                new float[]{0f, 0f, 0f, 1f, 0f, (float) Math.sin(half), 0f, (float) Math.cos(half)});
-        return new Clip(name, 1f, false, new Track[0], Clip.NO_NOTIFIES,
-                new RootMotionTrack(travel, spin, 1f)).withRootMotionEnabled(true);
+        Track spin = new Track("root", TrackPath.ROTATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+            0f, 0f, 0f, 1f, 0f, (float) Math.sin(half), 0f, (float) Math.cos(half)
+        });
+        return new Clip(name, 1f, false, new Track[0], Clip.NO_NOTIFIES, new RootMotionTrack(travel, spin, 1f))
+                .withRootMotionEnabled(true);
     }
 
     /**
@@ -161,10 +178,11 @@ class MontageRootMotionMoveTest {
         group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
 
         generate(group, 0.05f);
-        assertTrue(out.hasAngularVelocity,
+        assertTrue(
+                out.hasAngularVelocity,
                 "the montage must claim the turning, or nothing can stop the camera steering it");
-        assertEquals(0f, out.angularYaw, 1e-4f,
-                "and what it claims is no turn at all, because its animation does not turn");
+        assertEquals(
+                0f, out.angularYaw, 1e-4f, "and what it claims is no turn at all, because its animation does not turn");
     }
 
     /** And one that does carry a heading owns it, which is Unreal's behaviour. */
@@ -180,7 +198,8 @@ class MontageRootMotionMoveTest {
         assertTrue(out.hasAngularVelocity, "this one really does turn");
         assertTrue(Math.abs(out.angularYaw) > 1f, "and by a real amount, got " + out.angularYaw);
         // ⚠️ And that the turn is an ANIMATION's. This move is the only thing that says so, and it
-        // is the one thing SharedSettings.characterMovement().allowTurnDuringRootMotion tests for — unmarked, the opt-in
+        // is the one thing SharedSettings.characterMovement().allowTurnDuringRootMotion tests for — unmarked, the
+        // opt-in
         // that lets a player keep steering during an attack would be about a kind of move that
         // never occurs, and would silently do nothing with every assertion above still green.
         assertTrue(out.angularIsRootMotion, "and it came out of a clip");
@@ -203,7 +222,7 @@ class MontageRootMotionMoveTest {
         env.assets = library(asset, lunge);
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
-        state.yaw = 180f;   // facing −z: the model's +x is the world's +x
+        state.yaw = 180f; // facing −z: the model's +x is the world's +x
 
         for (int i = 0; i < 20; i++) {
             generate(group, 0.05f);
@@ -227,8 +246,8 @@ class MontageRootMotionMoveTest {
         Clip walk = lunge("walk", 2f, true);
         float[] travel = new float[4];
 
-        com.lowdragmc.entitystudio.core.montage.MontageRootMotion.accumulate(montage(spin, walk),
-                index -> index == 0 ? spin : walk, 0f, 2f, travel, new Vector3f());
+        com.lowdragmc.entitystudio.core.montage.MontageRootMotion.accumulate(
+                montage(spin, walk), index -> index == 0 ? spin : walk, 0f, 2f, travel, new Vector3f());
 
         // the walk's +x, a quarter turn about +y on: the heading the range started in sees it as −z
         assertEquals(0f, travel[0], EPS);
@@ -239,8 +258,7 @@ class MontageRootMotionMoveTest {
     /** An in-place clip offering root motion owns the velocity and asks for none: the body stands where it is. */
     @Test
     void anInPlaceClipThatOffersRootMotionHoldsTheBodyStill() {
-        Clip stance = new Clip("stance", 1f, false, new Track[0], Clip.NO_NOTIFIES, null)
-                .withRootMotionEnabled(true);
+        Clip stance = new Clip("stance", 1f, false, new Track[0], Clip.NO_NOTIFIES, null).withRootMotionEnabled(true);
         Montage asset = montage(stance);
         env.assets = library(asset, stance);
         LayeredMoveGroup group = new LayeredMoveGroup();
@@ -286,7 +304,7 @@ class MontageRootMotionMoveTest {
         LayeredMoveGroup group = new LayeredMoveGroup();
         // started three quarters of the way through the first segment, at double speed
         group.add(MontageRootMotionMove.of("lib:m", 0.75f, 2f, asset, 1f));
-        state.yaw = 180f;   // facing −z: the model's +x is the world's +x
+        state.yaw = 180f; // facing −z: the model's +x is the world's +x
 
         // 0.75 → 0.85 of the first segment: 0.4 blocks in 0.05 s
         generate(group, 0.05f);
@@ -320,16 +338,25 @@ class MontageRootMotionMoveTest {
     @Test
     void itStopsAtTheEdgeOfTheSectionItWasAnchoredInRatherThanReadingTheNextOne() {
         Clip first = lunge("first", 4f, true);
-        Clip next = lunge("next", -40f, true);   // the one that hops backwards
-        Montage asset = new Montage("m", Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack("DefaultSlot", List.of(
-                        new MontageSegment("first", 0f, 1f),
-                        new MontageSegment("next", 1f, 1f)))),
-                List.of(new com.lowdragmc.entitystudio.core.montage.MontageSection("a", 0f),
+        Clip next = lunge("next", -40f, true); // the one that hops backwards
+        Montage asset = new Montage(
+                "m",
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(
+                        "DefaultSlot",
+                        List.of(new MontageSegment("first", 0f, 1f), new MontageSegment("next", 1f, 1f)))),
+                List.of(
+                        new com.lowdragmc.entitystudio.core.montage.MontageSection("a", 0f),
                         new com.lowdragmc.entitystudio.core.montage.MontageSection("b", 1f)),
-                INSTANT, INSTANT, -1f, true, "", 0, Clip.NO_NOTIFIES);
+                INSTANT,
+                INSTANT,
+                -1f,
+                true,
+                "",
+                0,
+                Clip.NO_NOTIFIES);
         env.assets = library(asset, first, next);
-        state.yaw = 180f;   // facing −z: the model's +x is the world's +x
+        state.yaw = 180f; // facing −z: the model's +x is the world's +x
 
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(MontageRootMotionMove.of("lib:m", 0.9f, 1f, asset, 1f));
@@ -340,7 +367,9 @@ class MontageRootMotionMoveTest {
         generate(group, 0.05f);
         assertEquals(4f * (0.05f / 0.05f), out.velocity.x, EPS, "up to the boundary, all of it");
         // past the boundary: the mesh has parked, so the body does too
-        assertEquals(MoveMixMode.OVERRIDE_ALL, generate(group, 0.05f),
+        assertEquals(
+                MoveMixMode.OVERRIDE_ALL,
+                generate(group, 0.05f),
                 "still overriding — a tick with no move is a tick the keys drive the body");
         assertEquals(0f, out.velocity.x, EPS, "and contributing nothing from the section it is not in");
         generate(group, 0.05f);
@@ -359,7 +388,7 @@ class MontageRootMotionMoveTest {
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, lasting(1f), 1f));
         assertNull(generate(group, 0.05f), "no library: no contribution");
-        env.assets = library(montage(lunge("lunge", 4f, true)));   // the montage, but not its clip
+        env.assets = library(montage(lunge("lunge", 4f, true))); // the montage, but not its clip
         assertNull(generate(group, 0.05f), "a montage whose clips are missing offers no travel");
         assertFalse(group.isEmpty(), "and the move waits rather than ending");
     }
@@ -369,7 +398,11 @@ class MontageRootMotionMoveTest {
         Montage second = lasting(1f);
         assertEquals(1f, MontageRootMotionMove.of("m", 0f, 1f, second, 1f).duration, EPS);
         assertEquals(0.25f, MontageRootMotionMove.of("m", 0.5f, 2f, second, 1f).duration, EPS);
-        assertEquals(0.4f, MontageRootMotionMove.of("m", 0.8f, -2f, second, 1f).duration, EPS, "backwards: down to the start");
+        assertEquals(
+                0.4f,
+                MontageRootMotionMove.of("m", 0.8f, -2f, second, 1f).duration,
+                EPS,
+                "backwards: down to the start");
         assertTrue(MontageRootMotionMove.of("m", 0.5f, 0f, second, 1f).duration < 0f, "parked: until cancelled");
         MontageRootMotionMove fresh = MontageRootMotionMove.of("m", 0f, 1f, second, 1f);
         // Unreal's: the whole velocity, height included — a mode that owns its height gets it back
@@ -386,7 +419,7 @@ class MontageRootMotionMoveTest {
         Clip lunge = lunge("lunge", 4f, true);
         Montage asset = montage(lunge);
         env.assets = library(asset, lunge);
-        state.yaw = 180f;   // facing −z: the model's +x is the world's +x
+        state.yaw = 180f; // facing −z: the model's +x is the world's +x
 
         LayeredMoveGroup full = new LayeredMoveGroup();
         full.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
@@ -422,7 +455,11 @@ class MontageRootMotionMoveTest {
         assertEquals(0.25f, back.startPosition, EPS);
         assertEquals(1.5f, back.playRate, EPS);
         assertEquals(0.75f, back.modelScale, EPS, "the scale too: a proxy rebuilds the move from these bytes alone");
-        assertEquals(0.15f, back.elapsed, EPS, "elapsed too — a move that forgets its progress restarts on every correction");
+        assertEquals(
+                0.15f,
+                back.elapsed,
+                EPS,
+                "elapsed too — a move that forgets its progress restarts on every correction");
         assertEquals((2f - 0.25f) / 1.5f, back.duration, EPS, "and how long it has left, which is what expires it");
         assertEquals(3, back.priority);
         assertSame(MoveMixMode.OVERRIDE_ALL, back.mixMode);
@@ -486,7 +523,7 @@ class MontageRootMotionMoveTest {
         Clip lunge = lunge("lunge", 4f, true);
         Montage asset = montage(lunge);
         env.assets = library(asset, lunge);
-        state.yaw = 180f;   // facing −z: the model's +x is the world's +x
+        state.yaw = 180f; // facing −z: the model's +x is the world's +x
 
         // the server's copy: its montage is still on the mesh all the way through
         MontagePlayer keeps = player(lunge);
@@ -507,9 +544,12 @@ class MontageRootMotionMoveTest {
         drain(loses);
         float client = 0.05f * 4f + travelOver(onClient, 3, 0.05f);
 
-        assertEquals(server, client, 0f,
-                () -> "one tick of this travel is 0.2 of a block and that is the whole bug: "
-                        + server + " against " + client);
+        assertEquals(
+                server,
+                client,
+                0f,
+                () -> "one tick of this travel is 0.2 of a block and that is the whole bug: " + server + " against "
+                        + client);
         assertFalse(onClient.isEmpty(), "and the mesh losing its montage did not end the move");
     }
 
@@ -538,7 +578,7 @@ class MontageRootMotionMoveTest {
 
         LayeredMoveGroup live = new LayeredMoveGroup();
         live.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
-        generate(live, 0.05f);                       // tick N−1, and the snapshot is taken after it
+        generate(live, 0.05f); // tick N−1, and the snapshot is taken after it
         ESStateBytes snapshot = new ESStateBytes(64);
         live.write(snapshot);
 
@@ -548,14 +588,17 @@ class MontageRootMotionMoveTest {
         // what tick N started from.
         montages.stop(0.2f, asset);
         drain(montages);
-        float firstRun = travelOver(live, 3, 0.05f);  // ticks N, N+1, N+2 as they happened
+        float firstRun = travelOver(live, 3, 0.05f); // ticks N, N+1, N+2 as they happened
 
         LayeredMoveGroup replayed = new LayeredMoveGroup();
         replayed.read(ESStateBytes.reading(snapshot.toByteArray()));
         env.resimulating = true;
         float replay = travelOver(replayed, 3, 0.05f);
 
-        assertEquals(firstRun, replay, 0f,
+        assertEquals(
+                firstRun,
+                replay,
+                0f,
                 () -> "the replay must land where the first run did: " + firstRun + " against " + replay);
     }
 
@@ -641,17 +684,15 @@ class MontageRootMotionMoveTest {
         Clip lunge = lunge("lunge", 4f, true);
         Montage asset = montage(lunge);
         env.assets = library(asset, lunge);
-        ModeTable modes = new ModeTable()
-                .put(new WalkingMode())
-                .put(new FallingMode())
-                .starting(MovementModes.WALKING);
+        ModeTable modes =
+                new ModeTable().put(new WalkingMode()).put(new FallingMode()).starting(MovementModes.WALKING);
 
         MoveState carried = new MoveState();
-        carried.modeId = MovementModes.FALLING;    // stepped off the ledge
-        carried.yaw = 180f;                        // facing −z: the model's +x is the world's +x
+        carried.modeId = MovementModes.FALLING; // stepped off the ledge
+        carried.yaw = 180f; // facing −z: the model's +x is the world's +x
         carried.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
 
-        MoveState bare = new MoveState();          // the same body, off the same ledge, no montage
+        MoveState bare = new MoveState(); // the same body, off the same ledge, no montage
         bare.modeId = MovementModes.FALLING;
         bare.yaw = 180f;
 
@@ -664,7 +705,10 @@ class MontageRootMotionMoveTest {
 
         assertEquals(4f, carried.velocity.x, EPS, "the montage owns the horizontal");
         assertEquals(0f, bare.velocity.x, EPS);
-        assertEquals(bare.velocity.y, carried.velocity.y, 0f,
+        assertEquals(
+                bare.velocity.y,
+                carried.velocity.y,
+                0f,
                 "and the mode's gravity came through untouched, to the last bit");
         assertTrue(carried.velocity.y < 0f, "which is a fall and not a zero: " + carried.velocity.y);
     }
@@ -700,14 +744,12 @@ class MontageRootMotionMoveTest {
         MoveSolver.Scratch bareScratch = new MoveSolver.Scratch();
         for (int tick = 0; tick < 4; tick++) {
             MoveSolver.step(carried, facing(90f), env, settings, modes, new OpenAir(), carriedScratch);
-            MoveSolver.step(bare, facing(90f), new MoveEnv(), settings, modes, new OpenAir(),
-                    bareScratch);
+            MoveSolver.step(bare, facing(90f), new MoveEnv(), settings, modes, new OpenAir(), bareScratch);
         }
 
-        assertTrue(Math.abs(bare.yaw) > 10f,
-                "the control must really have turned, or this proves nothing: " + bare.yaw);
-        assertEquals(0f, carried.yaw, EPS,
-                "and the body under the montage must not have moved its facing at all");
+        assertTrue(
+                Math.abs(bare.yaw) > 10f, "the control must really have turned, or this proves nothing: " + bare.yaw);
+        assertEquals(0f, carried.yaw, EPS, "and the body under the montage must not have moved its facing at all");
     }
 
     /**
@@ -743,14 +785,13 @@ class MontageRootMotionMoveTest {
             MoveSolver.step(steered, facing(90f), env, settings, modes, new OpenAir(), scratch);
         }
 
-        assertTrue(Math.abs(steered.yaw) > 10f,
-                "the camera got to steer it, got " + steered.yaw);
-        assertTrue(steered.velocity.length() > 3.5f,
-                "and the montage is still carrying it at the clip's speed, got "
-                        + steered.velocity.length());
-        assertTrue(Math.abs(steered.velocity.x) > 0.5f && Math.abs(steered.velocity.z) > 0.5f,
-                "and that carry followed the new facing rather than the old one, got "
-                        + steered.velocity);
+        assertTrue(Math.abs(steered.yaw) > 10f, "the camera got to steer it, got " + steered.yaw);
+        assertTrue(
+                steered.velocity.length() > 3.5f,
+                "and the montage is still carrying it at the clip's speed, got " + steered.velocity.length());
+        assertTrue(
+                Math.abs(steered.velocity.x) > 0.5f && Math.abs(steered.velocity.z) > 0.5f,
+                "and that carry followed the new facing rather than the old one, got " + steered.velocity);
     }
 
     /**
@@ -769,8 +810,8 @@ class MontageRootMotionMoveTest {
 
         MoveState locked = new MoveState();
         locked.modeId = MovementModes.WALKING;
-        locked.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f,
-                new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.LOCKED)));
+        locked.layered.add(MontageRootMotionMove.of(
+                "lib:m", 0f, 1f, asset, 1f, new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.LOCKED)));
         MoveState steered = new MoveState();
         steered.modeId = MovementModes.WALKING;
         steered.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f, RootMotionMix.DEFAULT));
@@ -798,8 +839,8 @@ class MontageRootMotionMoveTest {
 
         MoveState allowed = new MoveState();
         allowed.modeId = MovementModes.WALKING;
-        allowed.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f,
-                new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.ALLOWED)));
+        allowed.layered.add(MontageRootMotionMove.of(
+                "lib:m", 0f, 1f, asset, 1f, new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.ALLOWED)));
 
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         for (int tick = 0; tick < 4; tick++) {
@@ -817,7 +858,12 @@ class MontageRootMotionMoveTest {
     void aPlaysMixTravelsWithItsMove() {
         Clip lunge = lunge("lunge", 4f, true);
         Montage asset = montage(lunge);
-        MontageRootMotionMove move = MontageRootMotionMove.of("lib:m", 0.25f, 1f, asset, 1f,
+        MontageRootMotionMove move = MontageRootMotionMove.of(
+                "lib:m",
+                0.25f,
+                1f,
+                asset,
+                1f,
                 new RootMotionMix(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, RootMotionTurn.LOCKED));
 
         ESStateBytes out = new ESStateBytes(64);
@@ -841,8 +887,10 @@ class MontageRootMotionMoveTest {
 
     /** A 1 s clip whose root climbs {@code y}, as an import that lifts the height makes it. */
     static Clip leap(String name, float y) {
-        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 0f, y, 0f});
+        Track travel =
+                new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                    0f, 0f, 0f, 0f, y, 0f
+                });
         return new Clip(name, 1f, false, new Track[0], Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f))
                 .withRootMotionEnabled(true);
     }
@@ -865,10 +913,21 @@ class MontageRootMotionMoveTest {
     }
 
     /** A 1 s climb in a montage that blends itself out over a quarter of a second at its end. */
-    private static Montage blendingOutAfter(Clip clip, List<com.lowdragmc.entitystudio.core.montage.MontageSection> sections) {
-        return new Montage("m", Montage.DEFAULT_GROUP, List.of(new MontageSlotTrack("DefaultSlot",
-                List.of(new MontageSegment(clip.name(), 0f, 1f), new MontageSegment(clip.name(), 1f, 1f)))),
-                sections, INSTANT, new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""), -1f, true, "", 0,
+    private static Montage blendingOutAfter(
+            Clip clip, List<com.lowdragmc.entitystudio.core.montage.MontageSection> sections) {
+        return new Montage(
+                "m",
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(
+                        "DefaultSlot",
+                        List.of(new MontageSegment(clip.name(), 0f, 1f), new MontageSegment(clip.name(), 1f, 1f)))),
+                sections,
+                INSTANT,
+                new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""),
+                -1f,
+                true,
+                "",
+                0,
                 Clip.NO_NOTIFIES);
     }
 
@@ -881,9 +940,11 @@ class MontageRootMotionMoveTest {
     @Test
     void theHeightGoesBackAsTheMontageBlendsItselfOutAndNotBefore() {
         Clip leap = leap("leap", 2f);
-        Montage ends = blendingOutAfter(leap, List.of(
-                new com.lowdragmc.entitystudio.core.montage.MontageSection("a", 0f, ""),
-                new com.lowdragmc.entitystudio.core.montage.MontageSection("b", 1f, "")));
+        Montage ends = blendingOutAfter(
+                leap,
+                List.of(
+                        new com.lowdragmc.entitystudio.core.montage.MontageSection("a", 0f, ""),
+                        new com.lowdragmc.entitystudio.core.montage.MontageSection("b", 1f, "")));
         env.assets = library(ends, leap);
         LayeredMoveGroup group = new LayeredMoveGroup();
         MontageRootMotionMove move = MontageRootMotionMove.of("lib:m", 0f, 1f, ends, 1f);
@@ -893,22 +954,28 @@ class MontageRootMotionMoveTest {
             if (tick <= 14) {
                 assertEquals(MoveMixMode.OVERRIDE_ALL, mix, "playing, at tick " + tick);
             } else if (tick >= 16) {
-                assertEquals(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, mix,
+                assertEquals(
+                        MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY,
+                        mix,
                         "inside the last quarter second of a section nothing follows, at tick " + tick);
             }
             if (tick == 5) {
-                move.cutAfter(10f);   // a long fade, so the move outlives the twenty ticks
+                move.cutAfter(10f); // a long fade, so the move outlives the twenty ticks
             }
         }
 
-        Montage continues = blendingOutAfter(leap, List.of(
-                new com.lowdragmc.entitystudio.core.montage.MontageSection("a", 0f, "b"),
-                new com.lowdragmc.entitystudio.core.montage.MontageSection("b", 1f, "")));
+        Montage continues = blendingOutAfter(
+                leap,
+                List.of(
+                        new com.lowdragmc.entitystudio.core.montage.MontageSection("a", 0f, "b"),
+                        new com.lowdragmc.entitystudio.core.montage.MontageSection("b", 1f, "")));
         env.assets = library(continues, leap);
         LayeredMoveGroup linked = new LayeredMoveGroup();
         linked.add(MontageRootMotionMove.of("lib:m", 0f, 1f, continues, 1f));
         for (int tick = 1; tick <= 20; tick++) {
-            assertEquals(MoveMixMode.OVERRIDE_ALL, generate(linked, 0.05f),
+            assertEquals(
+                    MoveMixMode.OVERRIDE_ALL,
+                    generate(linked, 0.05f),
                     "a section linked on does not end the montage, at tick " + tick);
         }
     }
@@ -920,12 +987,19 @@ class MontageRootMotionMoveTest {
     @Test
     void aPlayOfAnotherMixModeHandsTheHeightBackAsItBlendsOutToo() {
         Clip leap = leap("leap", 2f);
-        Montage ends = blendingOutAfter(leap, List.of(
-                new com.lowdragmc.entitystudio.core.montage.MontageSection("a", 0f, ""),
-                new com.lowdragmc.entitystudio.core.montage.MontageSection("b", 1f, "")));
+        Montage ends = blendingOutAfter(
+                leap,
+                List.of(
+                        new com.lowdragmc.entitystudio.core.montage.MontageSection("a", 0f, ""),
+                        new com.lowdragmc.entitystudio.core.montage.MontageSection("b", 1f, "")));
         env.assets = library(ends, leap);
         LayeredMoveGroup group = new LayeredMoveGroup();
-        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, ends, 1f,
+        group.add(MontageRootMotionMove.of(
+                "lib:m",
+                0f,
+                1f,
+                ends,
+                1f,
                 new RootMotionMix(MoveMixMode.ADDITIVE_VELOCITY, RootMotionTurn.MOVER_SETTING)));
         for (int tick = 1; tick <= 20; tick++) {
             MoveMixMode mix = generate(group, 0.05f);
@@ -983,17 +1057,19 @@ class MontageRootMotionMoveTest {
         ModeTable modes = MovementModes.character(new ModeTable());
         MoveState flier = new MoveState();
         flier.modeId = MovementModes.FLYING;
-        flier.modeRequested = true;     // put there by the game, as Queue Next Mode does
+        flier.modeRequested = true; // put there by the game, as Queue Next Mode does
         flier.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
 
         MoveState walker = new MoveState();
         walker.modeId = MovementModes.WALKING;
-        walker.block(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE).land(1f);
+        walker.block(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE)
+                .land(1f);
         walker.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
 
         MoveState control = new MoveState();
         control.modeId = MovementModes.WALKING;
-        control.block(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE).land(1f);
+        control.block(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE)
+                .land(1f);
         control.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
 
         MoveSolver.Scratch a = new MoveSolver.Scratch();
@@ -1014,7 +1090,8 @@ class MontageRootMotionMoveTest {
         assertEquals(MovementModes.FLYING, flier.modeId, "the flier is still flying");
         assertEquals(1f, (float) flier.locationY(), 1e-3f, "and half a second of a 2 b/s climb is a block up");
         assertFalse(walkerLeft, "the walker ended every tick walking, on the floor it started on");
-        assertTrue(walkerFloor.peak > 0.05f,
+        assertTrue(
+                walkerFloor.peak > 0.05f,
                 "having taken the height and been put back, not ignored it: " + walkerFloor.peak);
         assertTrue(controlLeft, "the control, whose floor cannot be looked for, left it");
     }
@@ -1023,8 +1100,7 @@ class MontageRootMotionMoveTest {
     private static MoveInput facing(float yaw) {
         MoveInput input = new MoveInput();
         input.intent.set(0f, 0f, 1f);
-        com.lowdragmc.entitystudio.core.movement.Orientation.forward(yaw, 0f,
-                input.orientationIntent);
+        com.lowdragmc.entitystudio.core.movement.Orientation.forward(yaw, 0f, input.orientationIntent);
         return input;
     }
 }

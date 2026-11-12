@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.ability;
 
+import java.util.Locale;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Locale;
 
 /**
  * Something a body can be granted and then do — Unreal's {@code UGameplayAbility}, as an authored asset.

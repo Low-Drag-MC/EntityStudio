@@ -1,16 +1,5 @@
 package com.lowdragmc.entitystudio.core.animdynamics;
 
-import com.lowdragmc.entitystudio.core.skeleton.BoneName;
-import com.lowdragmc.entitystudio.core.skeleton.Joint;
-import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -18,6 +7,16 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.skeleton.BoneName;
+import com.lowdragmc.entitystudio.core.skeleton.Joint;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.List;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The Anim Dynamics solver, on its own</b>.
@@ -50,6 +49,7 @@ class AnimDynamicsChainTest {
     private final ModelPose pose = new ModelPose(4);
     /** The prototype row: no angular limit at all, and a thin link. */
     private final AnimPhysBodyDefinition body = freeBody();
+
     private final List<AnimPhysBodyDefinition> bodies = List.of(body);
 
     AnimDynamicsChainTest() {
@@ -63,10 +63,7 @@ class AnimDynamicsChainTest {
 
     private static Skeleton buildSkeleton(float bone) {
         Joint[] joints = {
-                new Joint("root", -1),
-                new Joint("tail1", 0),
-                new Joint("tail2", 1),
-                new Joint("tail3", 2),
+            new Joint("root", -1), new Joint("tail1", 0), new Joint("tail2", 1), new Joint("tail3", 2),
         };
         LocalPose bind = new LocalPose(4);
         bind.identity();
@@ -92,19 +89,23 @@ class AnimDynamicsChainTest {
 
     private static AnimPhysBodyDefinition freeBody() {
         AnimPhysBodyDefinition body = new AnimPhysBodyDefinition();
-        body.coneAngle = 180f;   // no angular limit at all
+        body.coneAngle = 180f; // no angular limit at all
         body.sphereCollisionRadius = 0.02f;
         return body;
     }
 
     /** Runs {@code seconds} of simulation at 60 fps under gravity and leaves the result in {@link #pose}. */
-    private void run(AnimDynamicsChain chain, AnimDynamicsSettings settings, float seconds,
-                     AnimDynamicsColliders colliders) {
+    private void run(
+            AnimDynamicsChain chain, AnimDynamicsSettings settings, float seconds, AnimDynamicsColliders colliders) {
         run(chain, settings, seconds, colliders, DOWN);
     }
 
-    private void run(AnimDynamicsChain chain, AnimDynamicsSettings settings, float seconds,
-                     AnimDynamicsColliders colliders, Vector3f gravity) {
+    private void run(
+            AnimDynamicsChain chain,
+            AnimDynamicsSettings settings,
+            float seconds,
+            AnimDynamicsColliders colliders,
+            Vector3f gravity) {
         int frames = Math.round(seconds * 60f);
         for (int i = 0; i < frames; i++) {
             // ⚠️ The animated pose is recomputed each frame, exactly as the real frame does: the
@@ -150,7 +151,7 @@ class AnimDynamicsChainTest {
      */
     @Test
     void aSimulatedChainKeepsItsBoneLengthsAtGarmentScale() {
-        for (float bone : new float[]{0.16f, 0.10f}) {
+        for (float bone : new float[] {0.16f, 0.10f}) {
             Skeleton rig = buildSkeleton(bone);
             LocalPose localPose = new LocalPose(4);
             ModelPose modelPose = new ModelPose(4);
@@ -164,14 +165,18 @@ class AnimDynamicsChainTest {
             assertTrue(chain.build(rig, modelPose, "tail1", "tail3", true, settings, bodies));
             for (int i = 0; i < 180; i++) {
                 modelPose.computeFrom(rig, localPose);
-                chain.step(1f / 60f, modelPose, settings, new Vector3f(0f, -32f, 0f),
-                        NONE, NONE, NONE, null);
+                chain.step(1f / 60f, modelPose, settings, new Vector3f(0f, -32f, 0f), NONE, NONE, NONE, null);
                 chain.writeInto(rig, modelPose, localPose);
             }
             for (int i = 2; i <= 3; i++) {
-                float length = modelPose.matrix(i).getTranslation(new Vector3f())
+                float length = modelPose
+                        .matrix(i)
+                        .getTranslation(new Vector3f())
                         .distance(modelPose.matrix(i - 1).getTranslation(new Vector3f()));
-                assertEquals(bone, length, bone * 0.05f,
+                assertEquals(
+                        bone,
+                        length,
+                        bone * 0.05f,
                         "bone " + i + " of a " + bone + " chain came out " + length + " long");
             }
         }
@@ -224,8 +229,8 @@ class AnimDynamicsChainTest {
         float held = tip(pose).y;
 
         assertTrue(sagged < -0.9f, "without a spring it hangs, at y=" + sagged);
-        assertTrue(held > sagged * 0.5f,
-                "with one it is held near the pose: sagged to " + sagged + ", held at " + held);
+        assertTrue(
+                held > sagged * 0.5f, "with one it is held near the pose: sagged to " + sagged + ", held at " + held);
         assertTrue(Math.abs(held) < 0.35f, "and near the animated height of 0, at y=" + held);
     }
 
@@ -254,8 +259,7 @@ class AnimDynamicsChainTest {
             seen.append(stiffness[i]).append(" -> ").append(sag[i]).append("  ");
         }
         for (int i = 1; i < sag.length; i++) {
-            assertTrue(sag[i] < sag[i - 1] - 0.01f,
-                    "each step up holds the tip higher than the last: " + seen);
+            assertTrue(sag[i] < sag[i - 1] - 0.01f, "each step up holds the tip higher than the last: " + seen);
         }
         // ⚠️ And the range is USEFUL, not merely ordered: off, the tip hangs most of the chain's
         // own length; at the value the fox demo is authored with it is within a tenth of it. A
@@ -291,9 +295,10 @@ class AnimDynamicsChainTest {
         // link it is 30° then 60°, which puts the tip at 45°.
         Vector3f tip = tip(pose);
         float droop = (float) Math.toDegrees(Math.atan2(-tip.y, tip.x));
-        assertTrue(droop < 38f,
-                "the whole chain leans to the cone rather than folding link by link, tip at " + tip
-                        + " = " + droop + " degrees below the pose");
+        assertTrue(
+                droop < 38f,
+                "the whole chain leans to the cone rather than folding link by link, tip at " + tip + " = " + droop
+                        + " degrees below the pose");
         // …and it got there by leaning, not by collapsing: two bones of reach, still reaching
         assertEquals(2f * BONE, tip.length(), 0.05f, "the chain has not shortened, tip at " + tip);
     }
@@ -315,15 +320,15 @@ class AnimDynamicsChainTest {
         // hold the centres up while the joints between them hung below it — a jammed chain, not a
         // resting one. Free, the tip joint hangs at −1.0; on this floor the last link lies along
         // it and the joint above it ends up around −0.82.
-        List<AnimPhysPlanarLimit> floor = List.of(
-                new AnimPhysPlanarLimit("root", 0f, -0.8f, 0f, 0f, 1f, 0f));
+        List<AnimPhysPlanarLimit> floor = List.of(new AnimPhysPlanarLimit("root", 0f, -0.8f, 0f, 0f, 1f, 0f));
         for (int i = 0; i < 120; i++) {
             // ⚠️ against the ANIMATION each frame — the bind pose here — never against the chain's
             // own previous output, exactly as the node hands the source pose in fresh every frame
             skeleton.copyBindPoseTo(local);
             pose.computeFrom(skeleton, local);
-            assertTrue(sim.apply(1f / 60f, skeleton, pose, local, "tail1", "tail3", settings,
-                    bodies, List.of(), floor), "the chain built and stepped");
+            assertTrue(
+                    sim.apply(1f / 60f, skeleton, pose, local, "tail1", "tail3", settings, bodies, List.of(), floor),
+                    "the chain built and stepped");
         }
         // ⚠️ Read off the BODIES, which is what the plane constrains — a joint between two links
         // can sit below a floor the links' centres are resting on. Free, the last body's centre
@@ -335,7 +340,9 @@ class AnimDynamicsChainTest {
         }
         float floorY = -0.8f - body.sphereCollisionRadius;
         assertTrue(lowest > floorY - 0.05f, "no link is below the floor at " + floorY + "; the lowest is at " + lowest);
-        assertTrue(lowest < floorY + 0.1f, "and the chain came down onto it rather than being held up; the lowest is at " + lowest);
+        assertTrue(
+                lowest < floorY + 0.1f,
+                "and the chain came down onto it rather than being held up; the lowest is at " + lowest);
     }
 
     /**
@@ -356,7 +363,10 @@ class AnimDynamicsChainTest {
     void theSettingsMeanTheSameThingOnARigOfAnotherSize() {
         float small = relativeSag(BONE, 1f);
         float large = relativeSag(BONE * 4f, 4f);
-        assertEquals(small, large, 0.02f,
+        assertEquals(
+                small,
+                large,
+                0.02f,
                 "the same settings hang the same fraction of the chain: " + small + " vs " + large);
         // and the fixture is actually doing something — two chains that both hang nothing would pass
         assertTrue(small > 0.02f, "and they do hang, at " + small);
@@ -383,8 +393,16 @@ class AnimDynamicsChainTest {
         Vector3f gravity = new Vector3f(0f, -9.8f * units, 0f);
 
         AnimDynamicsChain chain = new AnimDynamicsChain();
-        assertTrue(chain.build(skeleton, pose, "tail1", "tail3", true, settings,
-                List.of(freeBody().scaled(units))), "the chain builds");
+        assertTrue(
+                chain.build(
+                        skeleton,
+                        pose,
+                        "tail1",
+                        "tail3",
+                        true,
+                        settings,
+                        List.of(freeBody().scaled(units))),
+                "the chain builds");
         for (int i = 0; i < 120; i++) {
             pose.computeFrom(skeleton, local);
             chain.step(1f / 60f, pose, settings, gravity, NONE, NONE, NONE, null);
@@ -407,8 +425,7 @@ class AnimDynamicsChainTest {
         run(chain, settings, 2f, null);
 
         Vector3f root = joint(1);
-        assertTrue(root.length() < 0.05f,
-                "the first bone of the chain is still at its animated place, at " + root);
+        assertTrue(root.length() < 0.05f, "the first bone of the chain is still at its animated place, at " + root);
         // and the links have not stretched: each bone is still its own length apart
         Vector3f a = joint(1);
         Vector3f b = joint(2);
@@ -473,8 +490,8 @@ class AnimDynamicsChainTest {
         Vector3f lateTo = tip(pose);
         float late = lateFrom.distance(lateTo);
 
-        assertTrue(late < early * 0.001f,
-                "the swing has decayed by a thousand times or more: " + early + " -> " + late);
+        assertTrue(
+                late < early * 0.001f, "the swing has decayed by a thousand times or more: " + early + " -> " + late);
         assertTrue(late < 0.0005f, "and is now imperceptible: " + lateFrom + " -> " + lateTo);
         assertEquals(-1.0f, lateTo.y, 0.02f, "hanging straight down, at " + lateTo);
 
@@ -488,8 +505,7 @@ class AnimDynamicsChainTest {
         for (int i = 0; i < chain.bodyCount(); i++) {
             momentum += chain.body(i).linearMomentum.length();
         }
-        System.out.printf("[anim dynamics] settled: moved %.7f in a quarter second, momentum %.7f%n",
-                late, momentum);
+        System.out.printf("[anim dynamics] settled: moved %.7f in a quarter second, momentum %.7f%n", late, momentum);
         assertTrue(momentum < 1.0E-4f, "the bodies carry no momentum left: " + momentum);
     }
 
@@ -518,14 +534,15 @@ class AnimDynamicsChainTest {
 
         for (int i = 0; i < chain.bodyCount(); i++) {
             float distance = chain.body(i).position.distance(centre);
-            assertTrue(distance > radius - 0.02f,
-                    "body " + i + " is outside the sphere: " + distance + " vs " + radius);
+            assertTrue(
+                    distance > radius - 0.02f, "body " + i + " is outside the sphere: " + distance + " vs " + radius);
         }
         // ...and it really was in the way: without the sphere the same chain hangs straight through it
         AnimDynamicsChain unblocked = freshChain(settings);
-        assertTrue(unblocked.body(1).position.distance(centre) < radius,
-                "without the limit the middle link is inside the sphere ("
-                        + unblocked.body(1).position + "), which is what makes this bite");
+        assertTrue(
+                unblocked.body(1).position.distance(centre) < radius,
+                "without the limit the middle link is inside the sphere (" + unblocked.body(1).position
+                        + "), which is what makes this bite");
     }
 
     /** The same chain, run for the same time with nothing in its way. */
@@ -563,7 +580,8 @@ class AnimDynamicsChainTest {
         chain.step(1f / 60f, pose, settings, DOWN, NONE, NONE, NONE, null);
 
         Vector3f rootBone = joint(1);
-        assertTrue(chain.body(0).position.distance(rootBone) < 0.5f,
+        assertTrue(
+                chain.body(0).position.distance(rootBone) < 0.5f,
                 "one frame later the chain is at the new place, not on the way to it");
     }
 
@@ -577,11 +595,11 @@ class AnimDynamicsChainTest {
     @Test
     void aBoneHangingOffTheChainFollowsIt() {
         Joint[] joints = {
-                new Joint("root", -1),
-                new Joint("tail1", 0),
-                new Joint("tail2", 1),
-                new Joint("tail3", 2),
-                new Joint("bell", 3),
+            new Joint("root", -1),
+            new Joint("tail1", 0),
+            new Joint("tail2", 1),
+            new Joint("tail3", 2),
+            new Joint("bell", 3),
         };
         LocalPose bind = new LocalPose(5);
         bind.identity();
@@ -605,8 +623,8 @@ class AnimDynamicsChainTest {
 
         Vector3f tipBone = modelPose.matrix(3).getTranslation(new Vector3f());
         Vector3f bell = modelPose.matrix(4).getTranslation(new Vector3f());
-        assertEquals(0.2f, tipBone.distance(bell), 0.02f,
-                "the bell is still 0.2 from the tip it hangs off, at " + bell);
+        assertEquals(
+                0.2f, tipBone.distance(bell), 0.02f, "the bell is still 0.2 from the tip it hangs off, at " + bell);
         assertTrue(bell.y < -0.5f, "and it came down with the tail rather than staying up, at " + bell);
     }
 
@@ -627,12 +645,12 @@ class AnimDynamicsChainTest {
     @Test
     void startingToTurnThrowsTheChainSideways() {
         AnimDynamicsSettings settings = free();
-        settings.gravityScale = 0f;   // so that the only force in play is the turn
+        settings.gravityScale = 0f; // so that the only force in play is the turn
         AnimDynamicsChain chain = chain(settings);
         Vector3f spin = new Vector3f();
-        Vector3f spinUp = new Vector3f(0f, 12f, 0f);   // radians per second per second, about up
+        Vector3f spinUp = new Vector3f(0f, 12f, 0f); // radians per second per second, about up
 
-        for (int i = 0; i < 15; i++) {   // a quarter of a second of accelerating into the turn
+        for (int i = 0; i < 15; i++) { // a quarter of a second of accelerating into the turn
             spin.fma(1f / 60f, spinUp);
             pose.computeFrom(skeleton, local);
             chain.step(1f / 60f, pose, settings, NONE, NONE, spin, spinUp, null);
@@ -640,8 +658,7 @@ class AnimDynamicsChainTest {
         }
 
         Vector3f tip = tip(pose);
-        assertTrue(Math.abs(tip.z) > 0.15f,
-                "the chain was left behind by the turn, tip at " + tip);
+        assertTrue(Math.abs(tip.z) > 0.15f, "the chain was left behind by the turn, tip at " + tip);
         // ⚠️ It must LAG, not lead, and which way that is takes working out rather than guessing:
         // turning about +Y carries the rig's own +X axis towards -Z, so a chain lying along +X and
         // failing to keep up is left behind at +Z. Asserted because a sign error here would give a
@@ -682,7 +699,8 @@ class AnimDynamicsChainTest {
             assertTrue(chain.body(i).isFinite(), "body " + i + " is still a number");
         }
         Vector3f tip = tip(pose);
-        assertTrue(Float.isFinite(tip.x) && Float.isFinite(tip.y) && Float.isFinite(tip.z),
+        assertTrue(
+                Float.isFinite(tip.x) && Float.isFinite(tip.y) && Float.isFinite(tip.z),
                 "and so is the pose it wrote, " + tip);
     }
 
@@ -691,8 +709,8 @@ class AnimDynamicsChainTest {
     void anUnknownBoneBuildsNoChain() {
         AnimDynamicsChain chain = new AnimDynamicsChain();
         assertFalse(chain.build(skeleton, pose, "nope", "", true, free(), bodies), "no such root");
-        assertFalse(chain.build(skeleton, pose, "tail1", "root", true, free(), bodies),
-                "a tip that is not under the root");
+        assertFalse(
+                chain.build(skeleton, pose, "tail1", "root", true, free(), bodies), "a tip that is not under the root");
         assertFalse(chain.isBuilt());
         // and stepping an unbuilt chain is a no-op rather than a crash
         assertEquals(0, chain.step(1f / 60f, pose, free(), DOWN, NONE, NONE, NONE, null));
@@ -719,10 +737,14 @@ class AnimDynamicsChainTest {
      */
     @Test
     void chainJointsIsTheOneAnswerToWhichBonesTheChainIs() {
-        assertArrayEquals(new int[]{1, 2, 3}, AnimDynamicsChain.chainJoints(skeleton, "tail1", "tail3", true));
-        assertArrayEquals(new int[]{1, 2, 3}, AnimDynamicsChain.chainJoints(skeleton, "tail1", "", true),
+        assertArrayEquals(new int[] {1, 2, 3}, AnimDynamicsChain.chainJoints(skeleton, "tail1", "tail3", true));
+        assertArrayEquals(
+                new int[] {1, 2, 3},
+                AnimDynamicsChain.chainJoints(skeleton, "tail1", "", true),
                 "no chain end: down to the leaf");
-        assertArrayEquals(new int[]{2}, AnimDynamicsChain.chainJoints(skeleton, "tail2", "tail3", false),
+        assertArrayEquals(
+                new int[] {2},
+                AnimDynamicsChain.chainJoints(skeleton, "tail2", "tail3", false),
                 "chain off: the bound bone alone, whatever the chain end says");
         assertNull(AnimDynamicsChain.chainJoints(skeleton, "tail2", "tail1", true), "a chain end above the bound bone");
         assertNull(AnimDynamicsChain.chainJoints(skeleton, "nope", "", true), "no such bound bone");
@@ -801,8 +823,7 @@ class AnimDynamicsChainTest {
         Vector3f tail3 = joint(3);
         assertTrue(tail2.y < -0.3f, "the free first link hangs, its end at " + tail2);
         Vector3f along = new Vector3f(tail3).sub(tail2).normalize();
-        assertTrue(along.x > 0.95f,
-                "and the stiff links below it still run along the animation's +X: " + along);
+        assertTrue(along.x > 0.95f, "and the stiff links below it still run along the animation's +X: " + along);
     }
 
     /**
@@ -844,7 +865,7 @@ class AnimDynamicsChainTest {
         AnimPhysBodyDefinition ranged = freeBody();
         ranged.angularConstraintType = AnimPhysAngularConstraintType.Angular;
         ranged.twistAxis = AnimPhysTwistAxis.AxisX;
-        ranged.angularLimitsMin.set(-180f, -180f, -180f);   // every swing free, so only the twist acts
+        ranged.angularLimitsMin.set(-180f, -180f, -180f); // every swing free, so only the twist acts
         ranged.angularLimitsMax.set(180f, 180f, 180f);
         assertTrue(twistAfterASpinOf60Degrees(ranged) < 5f, "the twist is driven back");
 
@@ -892,7 +913,8 @@ class AnimDynamicsChainTest {
         run(chain(settings, List.of(sliding)), settings, 1f, null);
         Vector3f held = joint(1);
         // gravity against the spring: g / K of sag, about a sixth of a block
-        assertTrue(held.y < -0.02f && held.y > -0.5f,
+        assertTrue(
+                held.y < -0.02f && held.y > -0.5f,
                 "with the spring it hangs a little below its bone and no further, at " + held);
     }
 
@@ -940,14 +962,24 @@ class AnimDynamicsChainTest {
         AnimDynamicsChain chain = chain(free(), List.of(typed));
         AnimPhysBody first = chain.body(0);
         assertEquals(0.2f, first.collisionRadius, 1.0E-6f, "the outer sphere is half the box's longest side");
-        assertEquals(new Vector3f(0f, -0.15f, 0f), first.position, "the body sits at its authored offset from the joint");
+        assertEquals(
+                new Vector3f(0f, -0.15f, 0f), first.position, "the body sits at its authored offset from the joint");
 
         typed.collisionType = AnimPhysCollisionType.InnerSphere;
-        assertEquals(0.05f, chain(free(), List.of(typed)).body(0).collisionRadius, 1.0E-6f, "the inner sphere is half the shortest");
+        assertEquals(
+                0.05f,
+                chain(free(), List.of(typed)).body(0).collisionRadius,
+                1.0E-6f,
+                "the inner sphere is half the shortest");
         typed.collisionType = AnimPhysCollisionType.CoM;
-        assertEquals(0f, chain(free(), List.of(typed)).body(0).collisionRadius, 1.0E-6f, "a centre of mass has no size");
+        assertEquals(
+                0f, chain(free(), List.of(typed)).body(0).collisionRadius, 1.0E-6f, "a centre of mass has no size");
         typed.collisionType = AnimPhysCollisionType.CustomSphere;
-        assertEquals(0.02f, chain(free(), List.of(typed)).body(0).collisionRadius, 1.0E-6f, "a custom sphere is the radius as typed");
+        assertEquals(
+                0.02f,
+                chain(free(), List.of(typed)).body(0).collisionRadius,
+                1.0E-6f,
+                "a custom sphere is the radius as typed");
 
         // and the fitted default: half a bone down its own +X, as thick as the radius
         AnimPhysBody fitted = chain(free()).body(0);
@@ -995,7 +1027,10 @@ class AnimDynamicsChainTest {
         AnimPhysBodyDefinition damaged = AnimPhysBodyDefinition.parse("tail1|x,y,z|0,0,0|Nope|AxisY|abc");
         assertEquals("tail1", damaged.boundBone.name());
         assertEquals(new Vector3f(), damaged.boxExtents, "an unreadable vector stays at its default");
-        assertEquals(AnimPhysAngularConstraintType.Cone, damaged.angularConstraintType, "an unknown type stays at its default");
+        assertEquals(
+                AnimPhysAngularConstraintType.Cone,
+                damaged.angularConstraintType,
+                "an unknown type stays at its default");
         assertEquals(AnimPhysTwistAxis.AxisY, damaged.twistAxis, "while the readable fields around it arrive");
         assertEquals(30f, damaged.coneAngle, 1.0E-6f, "an unreadable number stays at its default");
         // and a row cut short is the defaults from there on
@@ -1022,8 +1057,8 @@ class AnimDynamicsChainTest {
         // version of this passing with the fixed substep deleted entirely. And the second version
         // compared 8 frames of 1/15 against 120 of 1/240, which is 0.533 seconds against 0.5: it
         // "failed" by measuring two different amounts of simulation.
-        Vector3f at240 = tipAfter(settings, 1f / 240f, 120);   // 0.5 s
-        Vector3f at20 = tipAfter(settings, 1f / 20f, 10);      // 0.5 s
+        Vector3f at240 = tipAfter(settings, 1f / 240f, 120); // 0.5 s
+        Vector3f at20 = tipAfter(settings, 1f / 20f, 10); // 0.5 s
 
         assertEquals(at240.x, at20.x, 0.03f, "x agrees: " + at240 + " vs " + at20);
         assertEquals(at240.y, at20.y, 0.03f, "y agrees: " + at240 + " vs " + at20);
@@ -1044,5 +1079,4 @@ class AnimDynamicsChainTest {
         }
         return modelPose.matrix(3).getTranslation(new Vector3f());
     }
-
 }

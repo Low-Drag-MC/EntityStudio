@@ -2,13 +2,12 @@ package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionFallback;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Everything one entity's run of a tree keeps</b> — Unreal's {@code FStateTreeInstanceData} /
@@ -24,6 +23,7 @@ public final class StateTreeInstanceData {
     StateTreeEventQueue eventQueue = new StateTreeEventQueue();
     boolean owningEventQueue = true;
     final List<TransitionRequest> transitionRequests = new ArrayList<>();
+
     @Nullable
     StateTreePropertyBag globalParameters;
     /** Per tree the run has had a frame of — the root's and each linked asset's — per node: Start-to-Stop data. */
@@ -33,15 +33,19 @@ public final class StateTreeInstanceData {
      * frame id and state handle; Enter takes them, and they are dropped after every transition and at the end of Start.
      */
     private final Map<Long, StateTreePropertyBag> temporaryParameters = new HashMap<>();
+
     private int uniqueIdCounter;
     /** The debugger's recording of the run, null while nobody debugs it — kept by Start and Stop, as the id counter is. */
     @Nullable
     StateTreeTrace trace;
 
     /** A transition asked for outside the transition pass — Unreal's {@code FStateTreeTransitionRequest}. */
-    record TransitionRequest(int targetState, TransitionPriority priority, SelectionFallback fallback, int sourceFrameId,
-                             int sourceStateId) {
-    }
+    record TransitionRequest(
+            int targetState,
+            TransitionPriority priority,
+            SelectionFallback fallback,
+            int sourceFrameId,
+            int sourceStateId) {}
 
     public StateTreeExecutionState executionState() {
         return executionState;

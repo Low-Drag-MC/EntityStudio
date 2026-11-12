@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
@@ -9,18 +13,13 @@ import com.lowdragmc.entitystudio.runtime.script.TimerLibrary;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
 
 /**
  * <b>Timers that run a script's event, as a script sets them</b> — {@link TimerLibrary} with {@code Create Event}:
@@ -32,24 +31,28 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameTh
 @GameTestHolder(EntityStudio.MODID)
 public final class TimerLibraryGameTest {
 
-    private TimerLibraryGameTest() {
-    }
+    private TimerLibraryGameTest() {}
 
     /** A {@code Custom Script Event} {@code name} that bumps the fixture once. */
     private static void pulse(ScriptMembersGameTest.Chain chain, String name, float y) {
-        NodeModel event = GraphAuthoring.addNode(chain.model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, y));
+        NodeModel event =
+                GraphAuthoring.addNode(chain.model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, y));
         GraphAuthoring.setOption(event, "name", name);
-        NodeModel bump = GraphAuthoring.addFunction(chain.model, ScriptMembersGameTest.Fixture.class, "bump",
-                new Vector2f(300, y));
+        NodeModel bump = GraphAuthoring.addFunction(
+                chain.model, ScriptMembersGameTest.Fixture.class, "bump", new Vector2f(300, y));
         GraphAuthoring.wire(chain.model, event, "next", bump, "trigger");
     }
 
     /** Set Timer by Event on a Create Event naming {@code event}, next on the chain. */
     private static NodeModel timer(ScriptMembersGameTest.Chain chain, String event, float time, boolean looping) {
-        NodeModel timer = chain.then(GraphAuthoring.addFunction(chain.model, TimerLibrary.class, "setTimerByEvent",
-                chain.next()));
-        GraphAuthoring.wire(chain.model, GraphAuthoring.addCreateEvent(chain.model, event,
-                new Vector2f(chain.x, 250)), "event", timer, "event");
+        NodeModel timer = chain.then(
+                GraphAuthoring.addFunction(chain.model, TimerLibrary.class, "setTimerByEvent", chain.next()));
+        GraphAuthoring.wire(
+                chain.model,
+                GraphAuthoring.addCreateEvent(chain.model, event, new Vector2f(chain.x, 250)),
+                "event",
+                timer,
+                "event");
         GraphAuthoring.setInputConstant(timer, "time", time);
         GraphAuthoring.setInputConstant(timer, "looping", looping);
         return timer;
@@ -77,8 +80,10 @@ public final class TimerLibraryGameTest {
         int before = run.own().calls;
         ticks(run, 20);
         int fired = run.own().calls - before;
-        assertTrue(helper, "one loop, every half second — two or three in a second, not the dozen two loops make: "
-                + fired, fired >= 1 && fired <= 3);
+        assertTrue(
+                helper,
+                "one loop, every half second — two or three in a second, not the dozen two loops make: " + fired,
+                fired >= 1 && fired <= 3);
         helper.succeed();
     }
 
@@ -96,7 +101,7 @@ public final class TimerLibraryGameTest {
         });
         ScriptMembersGameTest.Run run = ScriptMembersGameTest.run(helper, script);
         int before = run.own().calls;
-        ticks(run, 6);   // 0.45 s counted at most: past the tenth, short of the six tenths
+        ticks(run, 6); // 0.45 s counted at most: past the tenth, short of the six tenths
         assertEq(helper, "not after its Time alone", 0, run.own().calls - before);
         ticks(run, 10);
         assertEq(helper, "once Time and the delay are past, and only once", 1, run.own().calls - before);
@@ -109,10 +114,14 @@ public final class TimerLibraryGameTest {
     public static void aNextTickTimerRunsTheEventOnceOnTheNextTick(GameTestHelper helper) {
         CompoundTag script = ScriptMembersGameTest.script(chain -> {
             pulse(chain, "soon", 500);
-            NodeModel timer = chain.then(GraphAuthoring.addFunction(chain.model, TimerLibrary.class,
-                    "setTimerForNextTickByEvent", chain.next()));
-            GraphAuthoring.wire(chain.model, GraphAuthoring.addCreateEvent(chain.model, "soon",
-                    new Vector2f(chain.x, 250)), "event", timer, "event");
+            NodeModel timer = chain.then(GraphAuthoring.addFunction(
+                    chain.model, TimerLibrary.class, "setTimerForNextTickByEvent", chain.next()));
+            GraphAuthoring.wire(
+                    chain.model,
+                    GraphAuthoring.addCreateEvent(chain.model, "soon", new Vector2f(chain.x, 250)),
+                    "event",
+                    timer,
+                    "event");
         });
         ScriptMembersGameTest.Run run = ScriptMembersGameTest.run(helper, script);
         assertEq(helper, "it ran, once", 1, run.own().calls);
@@ -130,24 +139,28 @@ public final class TimerLibraryGameTest {
     public static void aTimerByFunctionNameRunsANamedEventAndRefusesOneWithParameters(GameTestHelper helper) {
         CompoundTag script = ScriptMembersGameTest.script(chain -> {
             pulse(chain, "named", 500);
-            NodeModel withArgs = GraphAuthoring.addNode(chain.model, EsLatentNodes.CustomScriptEvent.class,
-                    new Vector2f(0, 700));
+            NodeModel withArgs =
+                    GraphAuthoring.addNode(chain.model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 700));
             GraphAuthoring.setOption(withArgs, "name", "takesArgs");
-            GraphAuthoring.setOption(withArgs, EventParams.OPTION, EventParams.write(List.of(
-                    new EventParams.Param("damage", TypeHandles.FLOAT))));
-            NodeModel byName = chain.then(GraphAuthoring.addFunction(chain.model, TimerLibrary.class,
-                    "setTimerByFunctionName", chain.next()));
+            GraphAuthoring.setOption(
+                    withArgs,
+                    EventParams.OPTION,
+                    EventParams.write(List.of(new EventParams.Param("damage", TypeHandles.FLOAT))));
+            NodeModel byName = chain.then(GraphAuthoring.addFunction(
+                    chain.model, TimerLibrary.class, "setTimerByFunctionName", chain.next()));
             GraphAuthoring.setInputConstant(byName, "functionName", "named");
             GraphAuthoring.setInputConstant(byName, "time", 0.1f);
             chain.keep("named", byName, MemberNodes.RESULT);
-            NodeModel refused = chain.then(GraphAuthoring.addFunction(chain.model, TimerLibrary.class,
-                    "setTimerByFunctionName", chain.next()));
+            NodeModel refused = chain.then(GraphAuthoring.addFunction(
+                    chain.model, TimerLibrary.class, "setTimerByFunctionName", chain.next()));
             GraphAuthoring.setInputConstant(refused, "functionName", "takesArgs");
             GraphAuthoring.setInputConstant(refused, "time", 0.1f);
             chain.keep("refused", refused, MemberNodes.RESULT);
         });
         ScriptMembersGameTest.Run run = ScriptMembersGameTest.run(helper, script);
-        assertTrue(helper, "the named event's timer was set: " + run.read("named"),
+        assertTrue(
+                helper,
+                "the named event's timer was set: " + run.read("named"),
                 run.read("named") instanceof ESTimers.Handle handle && handle.isSet());
         assertEq(helper, "the one with parameters was refused", ESTimers.Handle.NONE, run.read("refused"));
         ticks(run, 4);

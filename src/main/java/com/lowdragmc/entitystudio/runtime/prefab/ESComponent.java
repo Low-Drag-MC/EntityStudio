@@ -2,18 +2,16 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
-import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.core.state.ESStateShadow;
 import com.lowdragmc.entitystudio.core.util.Destroyable;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.syncdata.IPersistedSerializable;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A component attached to an {@link ESObject} — the Unity Component analog and the framework's
@@ -93,8 +91,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     private static boolean overrides(Class<?> type, String name, Class<?>... params) {
         for (Class<?> c = type; c != null && c != ESComponent.class; c = c.getSuperclass()) {
             for (var method : c.getDeclaredMethods()) {
-                if (method.getName().equals(name)
-                        && java.util.Arrays.equals(method.getParameterTypes(), params)) {
+                if (method.getName().equals(name) && java.util.Arrays.equals(method.getParameterTypes(), params)) {
                     return true;
                 }
             }
@@ -114,7 +111,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * envelope beside {@link #type()}, not in {@link #serialize()}.
      */
     @Nullable
-    private UUID id;   // minted on first use: copies and loads assign one, so most never need a random one
+    private UUID id; // minted on first use: copies and loads assign one, so most never need a random one
 
     /**
      * <b>Whether this component runs</b> — Unity's {@code Behaviour.enabled}, Unreal's
@@ -205,8 +202,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * {@code {object, type, index}} {@link ESComponentRef}s convert with.
      */
     public static UUID legacyId(UUID object, String type, int indexOfType) {
-        return UUID.nameUUIDFromBytes((object + "|" + type + "|" + indexOfType)
-                .getBytes(StandardCharsets.UTF_8));
+        return UUID.nameUUIDFromBytes((object + "|" + type + "|" + indexOfType).getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -396,11 +392,9 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * half a document and no library, and the failure is silent — it resolves nothing and carries on.
      * Use {@link #onLoaded()} for anything that needs the tree.
      */
-    public void onAttach() {
-    }
+    public void onAttach() {}
 
-    public void onDetach() {
-    }
+    public void onDetach() {}
 
     /**
      * <b>The tree is whole, owned, and about to run</b> — Unity's {@code Awake}, Unreal's
@@ -415,8 +409,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * {@code Awake}, this arrives on the first activation and never fires for something that is
      * never switched on.
      */
-    public void onLoaded() {
-    }
+    public void onLoaded() {}
 
     /**
      * <b>This component has started running.</b> Its flag, its object's, and every ancestor's are on,
@@ -425,8 +418,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * <p>Fires on every activation, not just the first — including one caused entirely by an
      * ancestor, which the component itself has no way to notice.
      */
-    public void onEnable() {
-    }
+    public void onEnable() {}
 
     /**
      * <b>The tree has been put into play</b> — Unreal's {@code BeginPlay}, delivered by
@@ -436,8 +428,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * Unreal does. ⚠️ A tree mounted on an entity does not go through it: its scripts begin on their first
      * tick, after the entity's runtime has numbered its remote calls — see {@code ScriptComponent}.
      */
-    public void onBeginPlay() {
-    }
+    public void onBeginPlay() {}
 
     /**
      * <b>This component has stopped running</b> — switched off, its object or an ancestor switched
@@ -451,8 +442,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * the component can no longer reach what it needs to release — before {@link #onDetach()},
      * before {@link #onDestroy()}, before the owner is cleared.
      */
-    public void onDisable() {
-    }
+    public void onDisable() {}
 
     /**
      * <b>This component is finished with.</b> The last call it ever gets.
@@ -476,8 +466,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * there</b> — that is the call that is promised it can still reach the tree. This is for what only
      * makes sense once: closing a handle, dropping a cache keyed on this instance.
      */
-    public void onDestroy() {
-    }
+    public void onDestroy() {}
 
     /**
      * Multiplies every <b>distance this component authored</b> by {@code factor} — an offset, a
@@ -488,8 +477,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * statement about a <i>file</i>, not about a component. A component with no distances on it —
      * most of them — needs no override.
      */
-    public void scaleAuthoredOffsets(float factor) {
-    }
+    public void scaleAuthoredOffsets(float factor) {}
 
     /** Set by {@link #destroy()}; see there for why once really has to mean once. */
     private boolean destroyed;
@@ -562,8 +550,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      *                     {@code MovementComponent} steps a fixed 1/20 because a solver that is
      *                     replayed during client prediction has to take the same step every time.
      */
-    public void updateTick(float deltaSeconds) {
-    }
+    public void updateTick(float deltaSeconds) {}
 
     /**
      * Advances by the <b>display's</b> clock. <b>Only a client calls this</b>, once per rendered frame.
@@ -586,8 +573,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      *                     stalled frame. Computed once per frame by the driver, not per component —
      *                     see {@code ESFrameDriver}.
      */
-    public void updateFrame(float deltaSeconds) {
-    }
+    public void updateFrame(float deltaSeconds) {}
 
     /**
      * A number that changes whenever the <b>set of Details rows</b> this component would build has
@@ -627,8 +613,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      *       why the two are separate calls rather than a flag.</li>
      * </ul>
      */
-    public void evaluateFrame() {
-    }
+    public void evaluateFrame() {}
 
     /**
      * The end of this component's frame, <b>back on the render thread, after every worker half has
@@ -652,8 +637,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      *
      * @param deltaSeconds the frame's delta, as {@link #updateFrame} was given it
      */
-    public void afterFrame(float deltaSeconds) {
-    }
+    public void afterFrame(float deltaSeconds) {}
 
     /**
      * Whether this component's class takes part in the simulation tick — see {@link #OVERRIDDEN_HOOKS}.
@@ -858,8 +842,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * which exists for exactly this. The mover's blackboards are not a watcher's business: by the
      * time this is called the mover has cleared the one and wound the other back.
      */
-    public void onSimulationRollback() {
-    }
+    public void onSimulationRollback() {}
 
     // ---- authored data (the asset) ----
 
@@ -938,11 +921,10 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * <p>Call {@code super} first, and declare per class, not per instance: the index of a call is
      * its position here and both ends must agree on it. Calling one is {@link #rpc}.
      */
-    protected void defineRpcs(com.lowdragmc.entitystudio.core.rpc.ESRpcSchema.Builder<ESComponent> builder) {
-    }
+    protected void defineRpcs(com.lowdragmc.entitystudio.core.rpc.ESRpcSchema.Builder<ESComponent> builder) {}
 
-    private static final java.util.Map<Class<?>, com.lowdragmc.entitystudio.core.rpc.ESRpcSchema<ESComponent>> RPC_SCHEMAS =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<Class<?>, com.lowdragmc.entitystudio.core.rpc.ESRpcSchema<ESComponent>>
+            RPC_SCHEMAS = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
      * The calls this component declares — built once per class from {@link #defineRpcs}. A
@@ -975,8 +957,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
         return com.lowdragmc.entitystudio.runtime.rpc.ESRpc.call(this, name, args);
     }
 
-    protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
-    }
+    protected void defineState(ESStateSchema.Builder<ESComponent> builder) {}
 
     /**
      * Last chance to settle a declared value before anything reads it.
@@ -990,8 +971,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * whatever it settles is what gets compared as well as what gets sent. Keep it cheap and
      * idempotent; it is not a tick.
      */
-    protected void beforeStateWrite() {
-    }
+    protected void beforeStateWrite() {}
 
     /** Public so the wire layer can call it — see {@link #beforeStateWrite}. */
     public final void settleState() {
@@ -1032,8 +1012,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * the timeline gets there, and so does a blueprint's montages, so a body's swing and its travel
      * are drawn at the same moment. {@code ProxyTimeline.NONE} when the message came with no frame.
      */
-    protected void onStateReceived(long frame) {
-    }
+    protected void onStateReceived(long frame) {}
 
     /** Public so the wire layer can call it — see {@link #onStateReceived}. */
     public final void stateReceived(long frame) {
@@ -1060,11 +1039,9 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
 
     private boolean wantsFullState;
 
-    private record CachedSchema(int generation, ESStateSchema<ESComponent> schema) {
-    }
+    private record CachedSchema(int generation, ESStateSchema<ESComponent> schema) {}
 
-    private static final java.util.Map<Class<?>, CachedSchema> SCHEMAS =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<Class<?>, CachedSchema> SCHEMAS = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
      * What this class replicates — built once per class from {@link #defineState}.
@@ -1156,11 +1133,15 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
         stateDirty = false;
     }
 
-    private boolean stateDirty = true;   // fresh components have never been sent
+    private boolean stateDirty = true; // fresh components have never been sent
+
     @Nullable
     private ESStateShadow stateShadow;
+
     private int shadowGeneration = -1;
+
     @Nullable
     private ESStateSchema<ESComponent> schema;
+
     private int schemaGeneration = -1;
 }

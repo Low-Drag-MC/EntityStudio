@@ -35,6 +35,7 @@ public final class PhysicsBody {
     private static final float TICK = 1f / 20f;
 
     private final Body body;
+
     @Nullable
     private final Level level;
 
@@ -63,7 +64,9 @@ public final class PhysicsBody {
         if (physics == null) {
             return null;
         }
-        Body found = level.isClientSide() ? physics.sync().replica(networkId) : physics.sync().serverBody(networkId);
+        Body found = level.isClientSide()
+                ? physics.sync().replica(networkId)
+                : physics.sync().serverBody(networkId);
         return found == null ? null : of(found, level);
     }
 
@@ -110,7 +113,8 @@ public final class PhysicsBody {
     }
 
     /** Where its centre of mass is, in the level — Unreal's {@code GetCenterOfMass}. */
-    // ⚠️ a place in the level is in doubles everywhere a script is handed one: a float is a block apart at eight million
+    // ⚠️ a place in the level is in doubles everywhere a script is handed one: a float is a block apart at eight
+    // million
     @ScriptCallable(pure = true)
     public Vector3d getCenterOfMass() {
         return body.isValid() ? body.worldCenter(new Vector3d()) : new Vector3d();
@@ -304,7 +308,9 @@ public final class PhysicsBody {
      * moves at all — Unreal's {@code IsRigidBody}: a kinematic body may be given a velocity, a static one may not.
      */
     private boolean acts() {
-        return body.isValid() && (level == null || !level.isClientSide()) && !SyncedBodies.isReplica(body)
+        return body.isValid()
+                && (level == null || !level.isClientSide())
+                && !SyncedBodies.isReplica(body)
                 && body.type() != BodyType.STATIC;
     }
 

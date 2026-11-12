@@ -7,13 +7,12 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
+import java.util.ArrayList;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionfc;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Models built in code for the physics asset tests (doc 56 §17.8, 2a): a block humanoid the way Blockbench exports one —
@@ -31,8 +30,7 @@ public final class PhysicsTestModels {
         }
     }
 
-    private PhysicsTestModels() {
-    }
+    private PhysicsTestModels() {}
 
     /** Steve's proportions: torso, head, arms hanging at the sides, legs, all under a bare root. */
     public static Model blockHumanoid() {
@@ -115,8 +113,12 @@ public final class PhysicsTestModels {
         return rebuilt(plain, null, 1, bone, scale);
     }
 
-    private static Model rebuilt(Model plain, @Nullable Quaternionfc armatureTurn, float armatureScale,
-                                 @Nullable String scaledBone, float boneScale) {
+    private static Model rebuilt(
+            Model plain,
+            @Nullable Quaternionfc armatureTurn,
+            float armatureScale,
+            @Nullable String scaledBone,
+            float boneScale) {
         Skeleton source = plain.skeleton();
         int offset = armatureTurn != null ? 1 : 0;
         int n = source.jointCount() + offset;
@@ -136,7 +138,8 @@ public final class PhysicsTestModels {
             int at = j + offset;
             int newParent = parent >= 0 ? parent + offset : offset - 1;
             joints[at] = new Joint(source.joint(j).name(), newParent);
-            Vector3f pivot = source.bindComponentTransform(j, new Matrix4f(), scratch).getTranslation(new Vector3f());
+            Vector3f pivot =
+                    source.bindComponentTransform(j, new Matrix4f(), scratch).getTranslation(new Vector3f());
             Matrix4f parentWorld = newParent < 0 ? new Matrix4f() : world[newParent];
             Vector3f local = parentWorld.invertAffine(new Matrix4f()).transformPosition(pivot, new Vector3f());
             float k = source.joint(j).name().equals(scaledBone) ? boneScale : 1;
@@ -170,7 +173,7 @@ public final class PhysicsTestModels {
 
         int joint(String name, int parent, float x, float y, float z) {
             joints.add(new Joint(name, parent));
-            pivots.add(new float[]{x * PX, y * PX, z * PX});
+            pivots.add(new float[] {x * PX, y * PX, z * PX});
             return joints.size() - 1;
         }
 
@@ -233,9 +236,16 @@ public final class PhysicsTestModels {
                 skin[4 * i] = (byte) owners.getInt(i);
                 weights[4 * i] = 1;
             }
-            SubMesh sub = new SubMesh(0, positions.toFloatArray(), normals.toFloatArray(), new float[2 * vertices], null, skin,
-                    weights, indices.toIntArray());
-            return new Model(skeleton, new Mesh(name, names, inverseBinds, new SubMesh[]{sub}));
+            SubMesh sub = new SubMesh(
+                    0,
+                    positions.toFloatArray(),
+                    normals.toFloatArray(),
+                    new float[2 * vertices],
+                    null,
+                    skin,
+                    weights,
+                    indices.toIntArray());
+            return new Model(skeleton, new Mesh(name, names, inverseBinds, new SubMesh[] {sub}));
         }
     }
 }

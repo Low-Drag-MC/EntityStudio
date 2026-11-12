@@ -1,7 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.curve;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.DecimalFormat;
@@ -9,6 +7,7 @@ import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Where the curve asset editor's grid lines go, and what snapping lands on</b> — Unreal's curve editor grid: the time lines
@@ -20,20 +19,18 @@ public final class CurveEditorGrid {
 
     /** Unreal's {@code ComputeGridSpacing} arguments in {@code ConstructXGridLines}. */
     static final float MIN_TICK_PX = 30.0f;
+
     static final float DESIRED_MAJOR_TICK_PX = 120.0f;
     /** Unreal's minor divisions of the automatic value grid. */
     static final int MINOR_DIVISIONS = 4;
 
-    private CurveEditorGrid() {
-    }
+    private CurveEditorGrid() {}
 
     /** One grid's lines in values: the major ones (each with its label, or null) and the minor ones. */
-    public record Lines(List<Double> major, List<String> labels, List<Double> minor) {
-    }
+    public record Lines(List<Double> major, List<String> labels, List<Double> minor) {}
 
     /** {@code ComputeGridSpacing}'s answer: the major interval in seconds and the minor divisions of it. */
-    record Spacing(double majorInterval, int minorDivisions) {
-    }
+    record Spacing(double majorInterval, int minorDivisions) {}
 
     /**
      * Unreal's {@code FFrameRate::ComputeGridSpacing}: a major interval near {@code desiredMajorTickPx} — whole seconds,
@@ -53,15 +50,16 @@ public final class CurveEditorGrid {
         int minorDivisions;
         if (timeExponent >= timeDisplayThresholdExponent) {
             // hours, minutes or seconds
-            final float timeOrder = (float) Math.pow(60.f, (float) Math.floor(logX(60.f, desiredMajorTickPx / pixelsPerSecond)));
+            final float timeOrder =
+                    (float) Math.pow(60.f, (float) Math.floor(logX(60.f, desiredMajorTickPx / pixelsPerSecond)));
             final int[] desirableBases = {1, 2, 5, 10, 30, 60};
             final float scaleFloat = (float) Math.ceil(desiredMajorTickPx / pixelsPerSecond / timeOrder);
             final int scale = (int) scaleFloat;
             final int baseIndex = Math.min(lowerBound(desirableBases, scale), desirableBases.length - 1);
             final int base = desirableBases[baseIndex];
             // C's powf(1, anything) is 1; Java's pow(1, NaN) is not
-            final float majorIntervalSecondsFloat = base == 1 ? 1.0f
-                    : Math.round((float) Math.pow(base, (float) Math.ceil(logX(base, scaleFloat))));
+            final float majorIntervalSecondsFloat =
+                    base == 1 ? 1.0f : Math.round((float) Math.pow(base, (float) Math.ceil(logX(base, scaleFloat))));
             final int majorIntervalSeconds = (int) majorIntervalSecondsFloat;
             majorInterval = timeOrder * (double) majorIntervalSecondsFloat;
             minorDivisions = 0;
@@ -110,7 +108,8 @@ public final class CurveEditorGrid {
             }
         } else {
             // milliseconds and less
-            final float timeOrder = (float) Math.pow(10.f, (float) Math.floor(logX(10.f, desiredMajorTickPx / pixelsPerSecond)));
+            final float timeOrder =
+                    (float) Math.pow(10.f, (float) Math.floor(logX(10.f, desiredMajorTickPx / pixelsPerSecond)));
             final float scale = (float) Math.ceil(desiredMajorTickPx / pixelsPerSecond / timeOrder);
             final float roundToBase = 5.f;
             majorInterval = timeOrder * Math.pow(roundToBase, Math.ceil(logX(roundToBase, scale)));
@@ -179,8 +178,8 @@ public final class CurveEditorGrid {
      * Unreal's {@code ConstructFixedYGridLines} ({@code CurveEditorHelpers.cpp:127-166}): a line every {@code minorStep}, every
      * fourth major; a major line labelled only where the labels have room ({@code fontHeight} + 3 pixels apart).
      */
-    public static Lines fixedValueLines(double outputMin, double outputMax, double pixelsPerOutput, double minorStep,
-                                        float fontHeight) {
+    public static Lines fixedValueLines(
+            double outputMin, double outputMax, double pixelsPerOutput, double minorStep, float fontHeight) {
         List<Double> major = new ArrayList<>();
         List<String> labels = new ArrayList<>();
         List<Double> minor = new ArrayList<>();

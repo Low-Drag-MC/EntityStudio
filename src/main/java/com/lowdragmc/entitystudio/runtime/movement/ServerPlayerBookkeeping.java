@@ -38,8 +38,7 @@ import net.minecraft.world.phys.Vec3;
  */
 final class ServerPlayerBookkeeping {
 
-    private ServerPlayerBookkeeping() {
-    }
+    private ServerPlayerBookkeeping() {}
 
     /**
      * @param wasX where the player was before this tick's movement — the delta these calls want

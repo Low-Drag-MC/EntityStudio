@@ -23,6 +23,10 @@ import com.lowdragmc.entitystudio.runtime.navigation.NavPointLink;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -36,11 +40,6 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.function.Consumer;
-
 /**
  * <b>Navigation links in a level</b> (doc 60 §3.2): a {@code nav_link}'s simple link walked down a ledge too high to drop
  * from; its smart link taking a body through a wall — the body standing, its path following doing nothing, until the
@@ -52,8 +51,7 @@ public final class NavLinkGameTest {
 
     private static final String BATCH = "navigation_links";
 
-    private NavLinkGameTest() {
-    }
+    private NavLinkGameTest() {}
 
     private static void fill(GameTestHelper helper, int x0, int y0, int z0, int x1, int y1, int z1) {
         for (int x = x0; x <= x1; x++) {
@@ -86,7 +84,8 @@ public final class NavLinkGameTest {
     }
 
     /** A body at {@code x, y, z} whose root object has the nav link {@code made} sets up — the live copy back. */
-    private static NavLinkComponent linkAt(GameTestHelper helper, int x, int y, int z, Consumer<NavLinkComponent> made) {
+    private static NavLinkComponent linkAt(
+            GameTestHelper helper, int x, int y, int z, Consumer<NavLinkComponent> made) {
         StudioEntity marker = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(x, y, z));
         MoverPrefabs.giveBody(marker, () -> {
             ESObject root = new ESObject("Link");
@@ -107,8 +106,9 @@ public final class NavLinkGameTest {
         Vec3 origin = link.hostEntity().position();
         Matrix4f toLevel = link.owner().levelMatrix(new Matrix4f(), 1f, origin.x, origin.y, origin.z);
         Vec3 world = at(helper, x, y, z);
-        return toLevel.invert(new Matrix4f()).transformPosition(new Vector3f((float) (world.x - origin.x),
-                (float) (world.y - origin.y), (float) (world.z - origin.z)));
+        return toLevel.invert(new Matrix4f())
+                .transformPosition(new Vector3f(
+                        (float) (world.x - origin.x), (float) (world.y - origin.y), (float) (world.z - origin.z)));
     }
 
     private static String describe(@Nullable NavPath path) {
@@ -117,8 +117,9 @@ public final class NavLinkGameTest {
         }
         StringBuilder s = new StringBuilder();
         for (int i = 0; i < path.size(); i++) {
-            s.append(i == 0 ? "" : " → ").append(NavPath.kindName(path.kind(i))).append(String.format(Locale.ROOT,
-                    " (%.1f, %.1f, %.1f)", path.x(i), path.y(i), path.z(i)));
+            s.append(i == 0 ? "" : " → ")
+                    .append(NavPath.kindName(path.kind(i)))
+                    .append(String.format(Locale.ROOT, " (%.1f, %.1f, %.1f)", path.x(i), path.y(i), path.z(i)));
         }
         return s.toString();
     }
@@ -129,7 +130,9 @@ public final class NavLinkGameTest {
             made.pointLinks().clear();
             made.setSmartLinkIsRelevant(true);
         });
-        link.setLinkData(relative(helper, link, 13.5, 2, 16.5), relative(helper, link, 17.5, 2, 16.5),
+        link.setLinkData(
+                relative(helper, link, 13.5, 2, 16.5),
+                relative(helper, link, 17.5, 2, 16.5),
                 NavLink.Direction.BOTH_WAYS);
         return link;
     }
@@ -140,6 +143,7 @@ public final class NavLinkGameTest {
         final AIControllerComponent ai;
         final PathFollowingComponent following;
         final List<PathFollowingResult> results = new ArrayList<>();
+
         @Nullable
         NavPath firstPath;
 
@@ -179,8 +183,7 @@ public final class NavLinkGameTest {
         fill(helper, 2, 1, 2, 29, 1, 29);
         fill(helper, 2, 2, 2, 13, 6, 29);
         NavigationSystem system = built(helper, 580);
-        NavLinkComponent link = linkAt(helper, 13, 7, 16, made -> {
-        });
+        NavLinkComponent link = linkAt(helper, 13, 7, 16, made -> {});
         NavPointLink down = link.pointLinks().getFirst();
         down.left.set(relative(helper, link, 13.5, 7, 16.5));
         down.right.set(relative(helper, link, 16.5, 2, 16.5));
@@ -190,18 +193,29 @@ public final class NavLinkGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> walker.ready(helper, system))
                 .thenExecute(() -> {
-                    NavPathfinder.Result found = system.findPathSync(NavPathQuery.of(NavAgent.HUMANOID,
-                            walker.body.getX(), walker.body.getY(), walker.body.getZ(), goal.x, goal.y, goal.z));
-                    helper.assertTrue(found.status() == NavPathfinder.Status.SUCCESS
-                            && found.path().count(NavPath.LINK) == 1, "down by the link: " + describe(found.path()));
+                    NavPathfinder.Result found = system.findPathSync(NavPathQuery.of(
+                            NavAgent.HUMANOID,
+                            walker.body.getX(),
+                            walker.body.getY(),
+                            walker.body.getZ(),
+                            goal.x,
+                            goal.y,
+                            goal.z));
+                    helper.assertTrue(
+                            found.status() == NavPathfinder.Status.SUCCESS
+                                    && found.path().count(NavPath.LINK) == 1,
+                            "down by the link: " + describe(found.path()));
                     walker.ai.moveToLocation(goal);
                 })
-                .thenWaitUntil(() -> helper.assertFalse(walker.results.isEmpty(), "on its way at "
-                        + walker.body.position() + ", path " + describe(walker.following.path())))
+                .thenWaitUntil(() -> helper.assertFalse(
+                        walker.results.isEmpty(),
+                        "on its way at " + walker.body.position() + ", path " + describe(walker.following.path())))
                 .thenExecute(() -> {
-                    helper.assertTrue(walker.results.getFirst().isSuccess(), "ended " + walker.results.getFirst()
-                            + " at " + walker.body.position());
-                    helper.assertTrue(walker.firstPath != null && walker.firstPath.count(NavPath.LINK) == 1,
+                    helper.assertTrue(
+                            walker.results.getFirst().isSuccess(),
+                            "ended " + walker.results.getFirst() + " at " + walker.body.position());
+                    helper.assertTrue(
+                            walker.firstPath != null && walker.firstPath.count(NavPath.LINK) == 1,
                             "its path across the link: " + describe(walker.firstPath));
                 })
                 .thenSucceed();
@@ -236,7 +250,8 @@ public final class NavLinkGameTest {
             if (since[0] < 20) {
                 helper.assertTrue(link.hasMovingAgents(), "the link has the body");
                 helper.assertTrue(walker.following.currentCustomLink() == link, "its path following knows it");
-                helper.assertTrue(Math.abs(walker.body.getX() - stoodAt[0]) < 0.3,
+                helper.assertTrue(
+                        Math.abs(walker.body.getX() - stoodAt[0]) < 0.3,
                         "it stands while the link has it: " + walker.body.position());
             } else if (since[0] == 20) {
                 Vector3f to = reached.getFirst().destination();
@@ -248,16 +263,20 @@ public final class NavLinkGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> walker.ready(helper, system))
                 .thenExecute(() -> walker.ai.moveToLocation(goal))
-                .thenWaitUntil(() -> helper.assertFalse(walker.results.isEmpty(), "on its way at "
-                        + walker.body.position() + ", path " + describe(walker.following.path())))
+                .thenWaitUntil(() -> helper.assertFalse(
+                        walker.results.isEmpty(),
+                        "on its way at " + walker.body.position() + ", path " + describe(walker.following.path())))
                 .thenExecute(() -> {
-                    helper.assertTrue(walker.results.getFirst().isSuccess(), "ended " + walker.results.getFirst()
-                            + " at " + walker.body.position());
-                    helper.assertTrue(reached.size() == 1 && reached.getFirst().agent() == walker.body,
+                    helper.assertTrue(
+                            walker.results.getFirst().isSuccess(),
+                            "ended " + walker.results.getFirst() + " at " + walker.body.position());
+                    helper.assertTrue(
+                            reached.size() == 1 && reached.getFirst().agent() == walker.body,
                             "told once, of the body: " + reached);
                     Vec3 end = at(helper, 17.5, 2, 16.5);
                     Vector3f to = reached.getFirst().destination();
-                    helper.assertTrue(Math.abs(to.x - end.x) < 0.6 && Math.abs(to.z - end.z) < 0.6,
+                    helper.assertTrue(
+                            Math.abs(to.x - end.x) < 0.6 && Math.abs(to.z - end.z) < 0.6,
                             "bound for the far end: " + to);
                     helper.assertTrue(since[0] >= 20, "and it had the body a second");
                 })
@@ -278,22 +297,24 @@ public final class NavLinkGameTest {
         Vec3 east = at(helper, 25.5, 2, 16.5);
         NavPathQuery across = NavPathQuery.of(NavAgent.HUMANOID, west.x, west.y, west.z, east.x, east.y, east.z);
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(system.isSettled()
-                        && system.findPathSync(across).status() == NavPathfinder.Status.SUCCESS, "through the link"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        system.isSettled() && system.findPathSync(across).status() == NavPathfinder.Status.SUCCESS,
+                        "through the link"))
                 .thenExecute(() -> {
                     helper.assertTrue(link.isSmartLinkEnabled(), "on to begin with");
                     link.setSmartLinkEnabled(false);
                     helper.assertFalse(link.isSmartLinkEnabled(), "off now");
                 })
-                .thenWaitUntil(() -> helper.assertTrue(system.isSettled()
-                                && system.findPathSync(across).status() == NavPathfinder.Status.PARTIAL,
+                .thenWaitUntil(() -> helper.assertTrue(
+                        system.isSettled() && system.findPathSync(across).status() == NavPathfinder.Status.PARTIAL,
                         "switched off: no way through"))
                 .thenExecute(() -> link.setSmartLinkEnabled(true))
-                .thenWaitUntil(() -> helper.assertTrue(system.isSettled()
-                        && system.findPathSync(across).status() == NavPathfinder.Status.SUCCESS, "on again"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        system.isSettled() && system.findPathSync(across).status() == NavPathfinder.Status.SUCCESS,
+                        "on again"))
                 .thenExecute(() -> link.hostEntity().discard())
-                .thenWaitUntil(() -> helper.assertTrue(system.isSettled()
-                                && system.findPathSync(across).status() == NavPathfinder.Status.PARTIAL,
+                .thenWaitUntil(() -> helper.assertTrue(
+                        system.isSettled() && system.findPathSync(across).status() == NavPathfinder.Status.PARTIAL,
                         "gone with its body"))
                 .thenSucceed();
     }
@@ -314,10 +335,19 @@ public final class NavLinkGameTest {
             }
 
             @Override
-            public void links(ServerLevel level, BlockPos pos, net.minecraft.world.level.block.state.BlockState state,
-                              Consumer<NavLink> out) {
-                out.accept(NavLink.between(pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 0.5, pos.getX() + 4.5,
-                        pos.getY() + 1, pos.getZ() + 0.5).build());
+            public void links(
+                    ServerLevel level,
+                    BlockPos pos,
+                    net.minecraft.world.level.block.state.BlockState state,
+                    Consumer<NavLink> out) {
+                out.accept(NavLink.between(
+                                pos.getX() + 0.5,
+                                pos.getY() + 1,
+                                pos.getZ() + 0.5,
+                                pos.getX() + 4.5,
+                                pos.getY() + 1,
+                                pos.getZ() + 0.5)
+                        .build());
             }
         });
         walled(helper);
@@ -327,18 +357,22 @@ public final class NavLinkGameTest {
         NavPathQuery across = NavPathQuery.of(NavAgent.HUMANOID, west.x, west.y, west.z, east.x, east.y, east.z);
         BlockPos stone = new BlockPos(13, 1, 16);
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(system.isSettled()
-                        && system.findPathSync(across).status() == NavPathfinder.Status.PARTIAL, "no way yet"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        system.isSettled() && system.findPathSync(across).status() == NavPathfinder.Status.PARTIAL,
+                        "no way yet"))
                 .thenExecute(() -> helper.setBlock(stone, Blocks.LODESTONE))
                 .thenWaitUntil(() -> {
                     NavPathfinder.Result found = system.findPathSync(across);
-                    helper.assertTrue(system.isSettled() && found.status() == NavPathfinder.Status.SUCCESS
-                            && found.path().count(NavPath.LINK) == 1, "through the lodestone's link: "
-                            + describe(found.path()));
+                    helper.assertTrue(
+                            system.isSettled()
+                                    && found.status() == NavPathfinder.Status.SUCCESS
+                                    && found.path().count(NavPath.LINK) == 1,
+                            "through the lodestone's link: " + describe(found.path()));
                 })
                 .thenExecute(() -> helper.setBlock(stone, Blocks.STONE))
-                .thenWaitUntil(() -> helper.assertTrue(system.isSettled()
-                        && system.findPathSync(across).status() == NavPathfinder.Status.PARTIAL, "gone with it"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        system.isSettled() && system.findPathSync(across).status() == NavPathfinder.Status.PARTIAL,
+                        "gone with it"))
                 .thenSucceed();
     }
 
@@ -361,11 +395,16 @@ public final class NavLinkGameTest {
         CompoundTag saved = link.serialize();
         NavLinkComponent loaded = new NavLinkComponent();
         loaded.deserialize(saved);
-        helper.assertTrue(loaded.pointLinks().size() == 2, "both simple links: " + loaded.pointLinks().size());
+        helper.assertTrue(
+                loaded.pointLinks().size() == 2,
+                "both simple links: " + loaded.pointLinks().size());
         NavPointLink back = loaded.pointLinks().getFirst();
-        helper.assertTrue(back.right.equals(new Vector3f(4f, -2f, 1f)) && back.direction
-                        == NavLink.Direction.RIGHT_TO_LEFT && NavAreas.JUMP.id().equals(back.areaClass.id())
-                        && back.maxFallDownLength == 3f, "the first's fields");
+        helper.assertTrue(
+                back.right.equals(new Vector3f(4f, -2f, 1f))
+                        && back.direction == NavLink.Direction.RIGHT_TO_LEFT
+                        && NavAreas.JUMP.id().equals(back.areaClass.id())
+                        && back.maxFallDownLength == 3f,
+                "the first's fields");
         helper.assertTrue("second".equals(loaded.pointLinks().get(1).description), "the second's");
         helper.assertFalse(loaded.isSmartLinkEnabled(), "the smart link off");
         helper.succeed();

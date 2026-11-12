@@ -1,11 +1,5 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps.NameRefusal;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.UUID;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -13,6 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps.NameRefusal;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The editor's parameter edits</b> ({@link StateTreeEditorOps}, the parameters section, and {@link StateTreePropertyBag}) —
@@ -38,7 +37,8 @@ class StateTreeParameterOpsTest {
         assertEquals(List.of("NewProperty", "NewProperty_1", "NewProperty_2"), names(bag));
         assertEquals(StateTreePropertyType.of(boolean.class), bag.typeOf("NewProperty"));
         assertEquals(false, bag.get("NewProperty"));
-        assertNotEquals(bag.entry("NewProperty").id(), bag.entry("NewProperty_1").id(), "each its own id");
+        assertNotEquals(
+                bag.entry("NewProperty").id(), bag.entry("NewProperty_1").id(), "each its own id");
     }
 
     @Test
@@ -55,7 +55,8 @@ class StateTreeParameterOpsTest {
         for (int i = 1; i <= 98; i++) {
             bag.add("NewProperty_" + i, int.class);
         }
-        assertNull(StateTreeEditorOps.addParameter(bag), "_99 is never tried: Unreal stops when its number reaches 100");
+        assertNull(
+                StateTreeEditorOps.addParameter(bag), "_99 is never tried: Unreal stops when its number reaches 100");
         assertEquals(99, bag.size());
         bag.remove("NewProperty_98");
         assertEquals("NewProperty_98", StateTreeEditorOps.addParameter(bag));
@@ -65,7 +66,9 @@ class StateTreeParameterOpsTest {
 
     @Test
     void aNameIsRefusedEmptyWithInvalidCharactersOrTakenCaseNotMinded() {
-        StateTreePropertyBag bag = new StateTreePropertyBag().add("Speed", float.class).add("Other", int.class)
+        StateTreePropertyBag bag = new StateTreePropertyBag()
+                .add("Speed", float.class)
+                .add("Other", int.class)
                 .add("my_value", int.class);
         assertEquals(NameRefusal.EMPTY, StateTreeEditorOps.checkParameterName(bag, "Speed", ""));
         for (String bad : List.of("a.b", "a/b", "it's", "a:b", "x(1)", "a=b", "100%", "tab\there")) {
@@ -73,7 +76,9 @@ class StateTreeParameterOpsTest {
         }
         assertEquals(NameRefusal.NOT_UNIQUE, StateTreeEditorOps.checkParameterName(bag, "Speed", "Other"));
         assertEquals(NameRefusal.NOT_UNIQUE, StateTreeEditorOps.checkParameterName(bag, "Speed", "other"));
-        assertEquals(NameRefusal.NOT_UNIQUE, StateTreeEditorOps.checkParameterName(bag, "Speed", "my value"),
+        assertEquals(
+                NameRefusal.NOT_UNIQUE,
+                StateTreeEditorOps.checkParameterName(bag, "Speed", "my value"),
                 "checked as it will be named: my_value");
         assertNull(StateTreeEditorOps.checkParameterName(bag, "Speed", "Speed"), "its own name");
         assertNull(StateTreeEditorOps.checkParameterName(bag, "Speed", "SPEED"));
@@ -106,11 +111,16 @@ class StateTreeParameterOpsTest {
         UUID node = UUID.randomUUID();
         UUID id = data.rootParameters.entry("Speed").id();
         // as validation leaves a path: its first step knows its parameter's id
-        data.bindings.add(new StateTreeEditorPropertyBinding(new PropertyBindingPath(data.rootParametersId,
-                List.of(new PropertyBindingPath.Segment("Speed", -1).withNameAndId("Speed", id))),
-                PropertyBindingPath.parse(node, "value"), false));
-        assertTrue(StateTreeEditorOps.renameParameter(data, data.rootParametersId, data.rootParameters, "Speed", "Pace"));
-        PropertyBindingPath.Segment head = data.bindings.getFirst().sourcePath().segments().getFirst();
+        data.bindings.add(new StateTreeEditorPropertyBinding(
+                new PropertyBindingPath(
+                        data.rootParametersId,
+                        List.of(new PropertyBindingPath.Segment("Speed", -1).withNameAndId("Speed", id))),
+                PropertyBindingPath.parse(node, "value"),
+                false));
+        assertTrue(
+                StateTreeEditorOps.renameParameter(data, data.rootParametersId, data.rootParameters, "Speed", "Pace"));
+        PropertyBindingPath.Segment head =
+                data.bindings.getFirst().sourcePath().segments().getFirst();
         assertEquals("Pace", head.name());
         assertEquals(id, head.id(), "its id kept");
     }
@@ -131,10 +141,13 @@ class StateTreeParameterOpsTest {
         data.rootParameters.set("Speed", 4.5f);
         UUID id = data.rootParameters.entry("Speed").id();
 
-        assertTrue(StateTreeEditorOps.renameParameter(data, data.rootParametersId, data.rootParameters, "Speed", "Top Speed"));
+        assertTrue(StateTreeEditorOps.renameParameter(
+                data, data.rootParametersId, data.rootParameters, "Speed", "Top Speed"));
         assertEquals(List.of("Top_Speed", "Other"), names(data.rootParameters));
-        assertEquals("Other", data.bindings.get(4).sourcePath().toString(), "the same bag's other parameter is left alone");
-        assertEquals("Other.Speed", data.bindings.get(5).sourcePath().toString(), "and a member that shares the old name");
+        assertEquals(
+                "Other", data.bindings.get(4).sourcePath().toString(), "the same bag's other parameter is left alone");
+        assertEquals(
+                "Other.Speed", data.bindings.get(5).sourcePath().toString(), "and a member that shares the old name");
         assertEquals(id, data.rootParameters.entry("Top_Speed").id(), "its id stays");
         assertEquals(4.5f, data.rootParameters.get("Top_Speed"), "its value too");
         assertEquals("Top_Speed", data.bindings.get(0).sourcePath().toString(), "a binding from it follows it");
@@ -157,7 +170,8 @@ class StateTreeParameterOpsTest {
         assertFalse(StateTreeEditorOps.renameParameter(data, a.parametersId, a.parameters, "Target", "speed"));
         assertFalse(StateTreeEditorOps.renameParameter(data, a.parametersId, a.parameters, "Target", ""));
         assertFalse(StateTreeEditorOps.renameParameter(data, a.parametersId, a.parameters, "Target", "a.b"));
-        assertFalse(StateTreeEditorOps.renameParameter(data, a.parametersId, a.parameters, "Target", "TARGET"),
+        assertFalse(
+                StateTreeEditorOps.renameParameter(data, a.parametersId, a.parameters, "Target", "TARGET"),
                 "a change of case alone: the same name, as Unreal's");
         assertFalse(StateTreeEditorOps.renameParameter(data, a.parametersId, a.parameters, "Gone", "Here"));
         assertEquals(List.of("Target", "Speed"), names(a.parameters));
@@ -199,7 +213,10 @@ class StateTreeParameterOpsTest {
 
     @Test
     void aNewTypeKeepsTheIdAndThePlace() {
-        StateTreePropertyBag bag = new StateTreePropertyBag().add("A", int.class).add("B", int.class).add("C", int.class);
+        StateTreePropertyBag bag = new StateTreePropertyBag()
+                .add("A", int.class)
+                .add("B", int.class)
+                .add("C", int.class);
         UUID id = bag.entry("B").id();
         assertTrue(StateTreeEditorOps.retypeParameter(bag, "B", StateTreePropertyType.of(float.class)));
         assertEquals(List.of("A", "B", "C"), names(bag));
@@ -211,7 +228,10 @@ class StateTreeParameterOpsTest {
 
     @Test
     void aPropertyMovesAPlaceAtATimeWithinTheBag() {
-        StateTreePropertyBag bag = new StateTreePropertyBag().add("A", int.class).add("B", int.class).add("C", int.class);
+        StateTreePropertyBag bag = new StateTreePropertyBag()
+                .add("A", int.class)
+                .add("B", int.class)
+                .add("C", int.class);
         assertTrue(bag.move("C", -1));
         assertEquals(List.of("A", "C", "B"), names(bag));
         assertTrue(bag.move("A", 1));
@@ -315,8 +335,11 @@ class StateTreeParameterOpsTest {
         StateTreeEditorOps.setParametersPropertyOverridden(data, linked, idOf(data, "P"), false);
         assertTrue(linked.parameterOverrides.isEmpty());
         assertEquals(10, linked.parameters.get("P"), "the subtree's again");
-        assertEquals(List.of(PropertyBindingPath.parse(linked.parametersId, "Q")),
-                data.bindings.stream().map(StateTreeEditorPropertyBinding::targetPath).toList(),
+        assertEquals(
+                List.of(PropertyBindingPath.parse(linked.parametersId, "Q")),
+                data.bindings.stream()
+                        .map(StateTreeEditorPropertyBinding::targetPath)
+                        .toList(),
                 "the binding into P went, the one into Q stayed");
     }
 
@@ -480,12 +503,16 @@ class StateTreeParameterOpsTest {
         assertEquals(10, linked.parameters.get("P"));
         assertTrue(linked.parameterOverrides.contains(idOf(data, "P")), "reset, still set here — as Unreal's");
 
-        subtreeParameters(data).add("L", StateTreePropertyType.listOf(Integer.class)).set("L", List.of(1, 2));
+        subtreeParameters(data)
+                .add("L", StateTreePropertyType.listOf(Integer.class))
+                .set("L", List.of(1, 2));
         StateTreeEditorValidation.validate(data);
         StateTreeEditorOps.setParametersPropertyOverridden(data, linked, idOf(data, "L"), true);
         linked.parameters.set("L", new java.util.ArrayList<>(List.of(5, 2)));
         PropertyBindingPath element = PropertyBindingPath.parse(linked.parametersId, "L[0]");
-        assertEquals(StateTreePropertyAccess.MISSING, StateTreeEditorBindings.defaultAt(data, element),
+        assertEquals(
+                StateTreePropertyAccess.MISSING,
+                StateTreeEditorBindings.defaultAt(data, element),
                 "an element: none of its own");
         assertFalse(StateTreeEditorBindings.resetToDefault(data, element));
         assertTrue(StateTreeEditorBindings.resetToDefault(data, PropertyBindingPath.parse(linked.parametersId, "L")));
@@ -493,7 +520,9 @@ class StateTreeParameterOpsTest {
 
         StateTreeEditorState root = data.subTrees.getFirst();
         root.parameters.add("Own", int.class).set("Own", 8);
-        assertEquals(0, StateTreeEditorBindings.defaultAt(data, PropertyBindingPath.parse(root.parametersId, "Own")),
+        assertEquals(
+                0,
+                StateTreeEditorBindings.defaultAt(data, PropertyBindingPath.parse(root.parametersId, "Own")),
                 "a state's own parameter: its type's");
     }
 
@@ -509,8 +538,8 @@ class StateTreeParameterOpsTest {
         StateTreeEditorState state = data.addSubTree("Root").addChildState("Linked");
         state.type = StateTreeTypes.StateType.LINKED_ASSET;
         state.parameters.add("P", int.class);
-        StateTreeEditorNode<StateTreeTestFixtures.CondPrintValue> condition = state.addEnterCondition(
-                new StateTreeTestFixtures.CondPrintValue("Condition"));
+        StateTreeEditorNode<StateTreeTestFixtures.CondPrintValue> condition =
+                state.addEnterCondition(new StateTreeTestFixtures.CondPrintValue("Condition"));
         assertFalse(StateTreeEditorStructs.linkedAssetOverrideDisabled(data, state), "no tag, no binding");
 
         data.addPropertyBinding(data.rootParametersId, "Source", state.parametersId, "P");
@@ -524,14 +553,16 @@ class StateTreeParameterOpsTest {
         assertTrue(StateTreeEditorStructs.linkedAssetOverrideDisabled(data, state), "bound from, into its condition");
 
         state.type = StateTreeTypes.StateType.LINKED;
-        assertFalse(StateTreeEditorStructs.linkedAssetOverrideDisabled(data, state), "a Linked state has none to turn off");
+        assertFalse(
+                StateTreeEditorStructs.linkedAssetOverrideDisabled(data, state), "a Linked state has none to turn off");
 
         state.type = StateTreeTypes.StateType.LINKED_ASSET;
         data.bindings.clear();
-        StateTreeEditorNode<StateTreeTestFixtures.PrintValue> childTask = state.addChildState("Child")
-                .addTask(new StateTreeTestFixtures.PrintValue("ChildTask"));
+        StateTreeEditorNode<StateTreeTestFixtures.PrintValue> childTask =
+                state.addChildState("Child").addTask(new StateTreeTestFixtures.PrintValue("ChildTask"));
         data.addPropertyBinding(state.parametersId, "P", childTask.id, "value");
-        assertFalse(StateTreeEditorStructs.linkedAssetOverrideDisabled(data, state),
+        assertFalse(
+                StateTreeEditorStructs.linkedAssetOverrideDisabled(data, state),
                 "a binding into a state below it is not one of its own (StateTreeEditorData.cpp:1613-1637)");
     }
 
@@ -552,7 +583,8 @@ class StateTreeParameterOpsTest {
         StateTreeEditorState state = data.addSubTree("Root").addChildState("Linked");
         StateTreeEditorOps.setType(data, state, StateTreeTypes.StateType.LINKED_ASSET);
         StateTreeEditorOps.setLinkedStateAsset(data, state, "asset");
-        StateTreeEditorOps.setParametersPropertyOverridden(data, state, asset.rootParameters.entry("P").id(), true);
+        StateTreeEditorOps.setParametersPropertyOverridden(
+                data, state, asset.rootParameters.entry("P").id(), true);
         state.parameters.set("P", 7);
         assets.remove("asset");
         StateTreeEditorValidation.validate(data);
@@ -648,13 +680,14 @@ class StateTreeParameterOpsTest {
         StateTreeEditorState state = data.addSubTree("Root").addChildState("Linked");
         StateTreeEditorOps.setType(data, state, StateTreeTypes.StateType.LINKED_ASSET);
         StateTreeEditorOps.setLinkedStateAsset(data, state, "asset");
-        StateTreeEditorOps.setParametersPropertyOverridden(data, state, asset.rootParameters.entry("P").id(), true);
+        StateTreeEditorOps.setParametersPropertyOverridden(
+                data, state, asset.rootParameters.entry("P").id(), true);
         StateTreeEditorOps.setType(data, state, StateTreeTypes.StateType.STATE);
         assertEquals(0, state.parameters.size(), "the asset's parameters gone with it");
         assertTrue(state.parameterOverrides.isEmpty());
 
-        for (StateTreeTypes.StateType linkedType : List.of(StateTreeTypes.StateType.LINKED,
-                StateTreeTypes.StateType.LINKED_ASSET)) {
+        for (StateTreeTypes.StateType linkedType :
+                List.of(StateTreeTypes.StateType.LINKED, StateTreeTypes.StateType.LINKED_ASSET)) {
             state.parameters.add("Own", int.class);
             StateTreeEditorOps.setType(data, state, linkedType);
             assertEquals(0, state.parameters.size(), linkedType + " with nothing to link: none");
@@ -678,7 +711,9 @@ class StateTreeParameterOpsTest {
     void aNewColourIsAGreyWithoutANameAndItsOwnId() {
         StateTreeEditorData data = new StateTreeEditorData();
         StateTreeEditorColor added = StateTreeEditorOps.addColor(data);
-        assertEquals(List.of(StateTreeEditorColor.DEFAULT_ID, added.id), data.colors.stream().map(c -> c.id).toList());
+        assertEquals(
+                List.of(StateTreeEditorColor.DEFAULT_ID, added.id),
+                data.colors.stream().map(c -> c.id).toList());
         assertEquals("", added.name);
         assertEquals(0xAAAAAA, added.rgb, "Unreal's FLinearColor(0.4, 0.4, 0.4) as sRGB");
         assertNotEquals(added.id, StateTreeEditorOps.addColor(data).id);

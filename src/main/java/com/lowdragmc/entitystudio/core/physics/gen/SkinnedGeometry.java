@@ -6,13 +6,12 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 /**
  * A skinned model's vertices and triangles in the bind pose, by bone — what a bone's shapes are fitted to (UE's
@@ -31,10 +30,12 @@ final class SkinnedGeometry {
     final float[] positions;
     /** Four skeleton joints a vertex, -1 for none */
     final int[] joints;
+
     final float[] weights;
     final int[] triangles;
     /** Per vertex, the connected piece it is in: triangles and coincident positions, within one mesh */
     final int[] pieceOf;
+
     final int pieceCount;
 
     SkinnedGeometry(Skeleton skeleton, List<Mesh> meshes) {
@@ -77,12 +78,13 @@ final class SkinnedGeometry {
                     triangles.add(base + index);
                 }
             }
-            meshRanges.add(new int[]{first, positions.size() / 3});
+            meshRanges.add(new int[] {first, positions.size() / 3});
         }
         Matrix4f bind = new Matrix4f(), scratch = new Matrix4f();
         for (int j = 0; j < jointCount; j++) {
             if (boneFromModel[j] == null) {
-                boneFromModel[j] = skeleton.bindComponentTransform(j, bind, scratch).invertAffine(new Matrix4f());
+                boneFromModel[j] =
+                        skeleton.bindComponentTransform(j, bind, scratch).invertAffine(new Matrix4f());
             }
         }
         this.positions = positions.toFloatArray();
@@ -99,13 +101,15 @@ final class SkinnedGeometry {
             union(parent, this.triangles[t], this.triangles[t + 1]);
             union(parent, this.triangles[t], this.triangles[t + 2]);
         }
-        // a cuboid's faces have their own vertices (their own normals and UVs): its corners are one by position — the same
+        // a cuboid's faces have their own vertices (their own normals and UVs): its corners are one by position — the
+        // same
         // bone's only, or a limb flush against the torso would become one piece with it
         for (int[] range : meshRanges) {
             Long2IntOpenHashMap at = new Long2IntOpenHashMap();
             at.defaultReturnValue(-1);
             for (int i = range[0]; i < range[1]; i++) {
-                long key = key(this.positions[3 * i], this.positions[3 * i + 1], this.positions[3 * i + 2]) * 31 + dominant(i);
+                long key = key(this.positions[3 * i], this.positions[3 * i + 1], this.positions[3 * i + 2]) * 31
+                        + dominant(i);
                 int other = at.putIfAbsent(key, i);
                 if (other >= 0) {
                     union(parent, other, i);
@@ -127,7 +131,9 @@ final class SkinnedGeometry {
     }
 
     private static long key(float x, float y, float z) {
-        long qx = Math.round(x / WELD) & 0x1FFFFF, qy = Math.round(y / WELD) & 0x1FFFFF, qz = Math.round(z / WELD) & 0x1FFFFF;
+        long qx = Math.round(x / WELD) & 0x1FFFFF,
+                qy = Math.round(y / WELD) & 0x1FFFFF,
+                qz = Math.round(z / WELD) & 0x1FFFFF;
         return qx << 42 | qy << 21 | qz;
     }
 
@@ -201,8 +207,8 @@ final class SkinnedGeometry {
 
     /** A vertex in a joint's space. */
     Vector3f inBone(int vertex, int joint, Vector3f dest) {
-        return boneFromModel[joint].transformPosition(positions[3 * vertex], positions[3 * vertex + 1], positions[3 * vertex + 2],
-                dest);
+        return boneFromModel[joint].transformPosition(
+                positions[3 * vertex], positions[3 * vertex + 1], positions[3 * vertex + 2], dest);
     }
 
     /**
@@ -339,7 +345,10 @@ final class SkinnedGeometry {
                     int joint = joints[4 * vertex + c];
                     if (joint >= 0) {
                         total[joint] += weights[4 * vertex + c];
-                        if (total[joint] > 0 && (best < 0 || total[joint] > total[best] || total[joint] == total[best] && joint < best)) {
+                        if (total[joint] > 0
+                                && (best < 0
+                                        || total[joint] > total[best]
+                                        || total[joint] == total[best] && joint < best)) {
                             best = joint;
                         }
                     }

@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The server's half of client prediction, for one mover.</b>
@@ -133,8 +132,15 @@ public final class ServerPrediction {
      * claiming it is ours. The modifiers ({@link MoveBatch#modifiersOf}) are Mover's own
      * {@code ShouldReconcile}: which rules the body was running under.
      */
-    public record Claim(double x, double y, double z, float yaw, String mode, float track, int modifiers,
-                        MoveBatch.BaseClaim base) {
+    public record Claim(
+            double x,
+            double y,
+            double z,
+            float yaw,
+            String mode,
+            float track,
+            int modifiers,
+            MoveBatch.BaseClaim base) {
 
         /**
          * How far, squared, the server's body is from where the client says it is: <b>on the base both are measured
@@ -144,8 +150,11 @@ public final class ServerPrediction {
         public double distanceSquared(MovementComponent mover, Entity entity) {
             double dx, dy, dz;
             var state = mover.state();
-            if (!base.isNone() && state.hasMovementBase() && state.movementBaseKind() == base.kind()
-                    && state.movementBaseKey() == base.key() && state.movementBasePart() == base.part()) {
+            if (!base.isNone()
+                    && state.hasMovementBase()
+                    && state.movementBaseKind() == base.kind()
+                    && state.movementBaseKey() == base.key()
+                    && state.movementBasePart() == base.part()) {
                 dx = state.relativeX() - base.x();
                 dy = state.relativeY() - base.y();
                 dz = state.relativeZ() - base.z();
@@ -167,6 +176,7 @@ public final class ServerPrediction {
      * threw; the server simply never corrected anybody.
      */
     private boolean everCorrected;
+
     private int lastCorrectionSeq;
 
     /** Ticks since the last request. Reset by {@link #receive}, counted by {@link #tick}. */
@@ -202,7 +212,8 @@ public final class ServerPrediction {
                 newest = Math.max(newest, move.seq());
                 newestHeard = Math.max(newestHeard, move.seq());
                 if (move.seq() <= lastAppliedSeq || pending.containsKey(move.seq())) {
-                    // already simulated, or already waiting: one of the redundant copies. ⚠️ The one waiting is kept, not
+                    // already simulated, or already waiting: one of the redundant copies. ⚠️ The one waiting is kept,
+                    // not
                     // replaced — what a dropped frame asked once may have been handed on to it (tickPhysics)
                     continue;
                 }
@@ -220,9 +231,17 @@ public final class ServerPrediction {
             // the claim belongs to the newest move in the message, because that is the one the
             // client had applied when it measured itself
             if (newest > Integer.MIN_VALUE) {
-                claims.put(newest, new Claim(batch.clientX(), batch.clientY(), batch.clientZ(),
-                        batch.clientYaw(), batch.clientMode(), batch.clientTrack(),
-                        batch.clientModifiers(), batch.clientBase()));
+                claims.put(
+                        newest,
+                        new Claim(
+                                batch.clientX(),
+                                batch.clientY(),
+                                batch.clientZ(),
+                                batch.clientYaw(),
+                                batch.clientMode(),
+                                batch.clientTrack(),
+                                batch.clientModifiers(),
+                                batch.clientBase()));
                 while (claims.size() > MAX_CLAIMS) {
                     claims.pollFirstEntry();
                 }
@@ -280,6 +299,7 @@ public final class ServerPrediction {
      * numbers mean something only within one.
      */
     private int session;
+
     private boolean inSession;
 
     /**
@@ -330,14 +350,15 @@ public final class ServerPrediction {
         if (renumber) {
             mover.startNumberingByRequests();
         }
-        // ⚠️ quiet AND nothing left to run: moves received are run first, as Unreal's buffer is spent before it starves —
+        // ⚠️ quiet AND nothing left to run: moves received are run first, as Unreal's buffer is spent before it starves
+        // —
         // with Unreal's thirty-two waiting, a driver gone quiet would otherwise leave most of them never run
         if (++quiet > SILENCE_TICKS && backlog() == 0) {
             if (!stopped) {
                 stopped = true;
                 mover.state().stop();
                 mover.consumeInput();
-                credit = 0;   // these ticks are being spent below, not banked
+                credit = 0; // these ticks are being spent below, not banked
                 synchronized (this) {
                     // a physics character's fault, after: the body stopped, not the last request again
                     lastRun = null;
@@ -408,6 +429,7 @@ public final class ServerPrediction {
     private boolean fault = true;
     /** The game time a request of the client's last ran at, and its number: the frame a tick ran, to the bodies' sync. */
     private long ranAt = Long.MIN_VALUE;
+
     private int ranFrame = NONE_HEARD;
 
     /**
@@ -464,7 +486,7 @@ public final class ServerPrediction {
             }
         }
         if (move == null) {
-            return;   // nothing heard of this stream yet: nothing to run again
+            return; // nothing heard of this stream yet: nothing to run again
         }
         if (real) {
             MoveDebug.drained(List.of(move));
@@ -522,7 +544,7 @@ public final class ServerPrediction {
             // the position until they have already moved it wrongly — or ever, for a modifier that
             // only slows a turn — so the client would predict a body the server is not running.
             boolean agrees = claim.distanceSquared(mover, entity)
-                    <= MoveCorrection.POSITION_TOLERANCE * MoveCorrection.POSITION_TOLERANCE
+                            <= MoveCorrection.POSITION_TOLERANCE * MoveCorrection.POSITION_TOLERANCE
                     && claim.mode().equals(mover.state().modeId)
                     && claim.modifiers() == MoveBatch.modifiersOf(mover.state());
             if (agrees) {

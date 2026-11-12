@@ -64,8 +64,7 @@ public final class EsMpFixtures {
     /** The mount id the scenarios attach under. */
     public static final String MOUNT = "control";
 
-    private EsMpFixtures() {
-    }
+    private EsMpFixtures() {}
 
     /**
      * Writes every fixture prefab into <b>this</b> process's library, replacing what is there.
@@ -119,10 +118,12 @@ public final class EsMpFixtures {
     public static final ResourceLocation WATCHER = PrefabLoader.defaultId("mp_watcher");
 
     private static void writeWatcher() {
-        java.io.File file = new java.io.File(com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
-                "ldlib2/resources/global/MpWatcherScript" + com.lowdragmc.entitystudio.runtime.script.ScriptFile.EXTENSION);
-        if (!com.lowdragmc.entitystudio.runtime.script.ScriptFile.write(file,
-                com.lowdragmc.entitystudio.gui.editor.example.PerceptionExample.script())) {
+        java.io.File file = new java.io.File(
+                com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
+                "ldlib2/resources/global/MpWatcherScript"
+                        + com.lowdragmc.entitystudio.runtime.script.ScriptFile.EXTENSION);
+        if (!com.lowdragmc.entitystudio.runtime.script.ScriptFile.write(
+                file, com.lowdragmc.entitystudio.gui.editor.example.PerceptionExample.script())) {
             throw new IllegalStateException("could not write the watcher's script into " + file);
         }
         String ref = com.lowdragmc.entitystudio.runtime.script.ScriptFile.refFor(file);
@@ -130,10 +131,11 @@ public final class EsMpFixtures {
             throw new IllegalStateException(file + " is not under the assets directory");
         }
         String treeType = com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec.TYPE;
-        java.io.File treeFile = new java.io.File(com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
+        java.io.File treeFile = new java.io.File(
+                com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
                 "ldlib2/resources/global/MpWatcherTree." + treeType + ".nbt");
-        if (!com.lowdragmc.entitystudio.runtime.asset.AssetFile.write(treeFile, treeType,
-                com.lowdragmc.entitystudio.gui.editor.example.PerceptionExample.tree())) {
+        if (!com.lowdragmc.entitystudio.runtime.asset.AssetFile.write(
+                treeFile, treeType, com.lowdragmc.entitystudio.gui.editor.example.PerceptionExample.tree())) {
             throw new IllegalStateException("could not write the watcher's state tree into " + treeFile);
         }
         String treeRef = com.lowdragmc.entitystudio.runtime.asset.AssetFile.refFor(treeFile);
@@ -166,8 +168,10 @@ public final class EsMpFixtures {
 
     /** The follower's script, at the same path on every side, as {@link #roleScriptFile} is. */
     private static java.io.File navFollowerScriptFile() {
-        return new java.io.File(com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
-                "ldlib2/resources/global/MpNavFollowerScript" + com.lowdragmc.entitystudio.runtime.script.ScriptFile.EXTENSION);
+        return new java.io.File(
+                com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
+                "ldlib2/resources/global/MpNavFollowerScript"
+                        + com.lowdragmc.entitystudio.runtime.script.ScriptFile.EXTENSION);
     }
 
     private static void writeNavFollower() {
@@ -202,27 +206,33 @@ public final class EsMpFixtures {
     private static net.minecraft.nbt.CompoundTag navFollowerScript() {
         var graph = new com.lowdragmc.entitystudio.runtime.script.EsScriptGraph();
         var model = graph.graphModel;
-        var follow = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+        var follow = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(
+                model,
                 com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
                 new org.joml.Vector2f(0, 0));
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(follow, "name", "follow");
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(follow,
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(
+                follow,
                 com.lowdragmc.entitystudio.runtime.script.EventParams.OPTION,
-                com.lowdragmc.entitystudio.runtime.script.EventParams.write(java.util.List.of(
-                        new com.lowdragmc.entitystudio.runtime.script.EventParams.Param("leader",
+                com.lowdragmc.entitystudio.runtime.script.EventParams.write(
+                        java.util.List.of(new com.lowdragmc.entitystudio.runtime.script.EventParams.Param(
+                                "leader",
                                 com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers.fromType(
                                         net.minecraft.world.entity.Entity.class)))));
-        var move = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(model,
-                com.lowdragmc.entitystudio.runtime.ai.AIMoveToTask.class, "aiMoveTo", new org.joml.Vector2f(300, 0));
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, follow,
-                com.lowdragmc.entitystudio.runtime.script.EventParams.portId(0), move, "targetActor");
+        var move = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.ai.AIMoveToTask.class,
+                "aiMoveTo",
+                new org.joml.Vector2f(300, 0));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(
+                model, follow, com.lowdragmc.entitystudio.runtime.script.EventParams.portId(0), move, "targetActor");
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, follow, "next", move, "trigger");
         var then = setVar(model, "then", literal(model, "then", 500, 150), "out", 700, 0);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, move, "next", then, "trigger");
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, move, "onSuccess",
-                setVar(model, "success", move, "movementResult", 700, 200), "trigger");
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, move, "onFail",
-                setVar(model, "fail", move, "movementResult", 700, 400), "trigger");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(
+                model, move, "onSuccess", setVar(model, "success", move, "movementResult", 700, 200), "trigger");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(
+                model, move, "onFail", setVar(model, "fail", move, "movementResult", 700, 400), "trigger");
         return model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
     }
 
@@ -257,8 +267,10 @@ public final class EsMpFixtures {
     public static final ResourceLocation SUGGEST_FLIGHT = PrefabLoader.defaultId("mp_suggest_flight");
 
     private static void writeSuggestFlight() {
-        java.io.File file = new java.io.File(com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
-                "ldlib2/resources/global/MpSuggestFlightInput" + com.lowdragmc.entitystudio.runtime.script.ScriptFile.EXTENSION);
+        java.io.File file = new java.io.File(
+                com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
+                "ldlib2/resources/global/MpSuggestFlightInput"
+                        + com.lowdragmc.entitystudio.runtime.script.ScriptFile.EXTENSION);
         if (!com.lowdragmc.entitystudio.runtime.script.ScriptFile.write(file, suggestFlightScript())) {
             throw new IllegalStateException("could not write the suggesting script into " + file);
         }
@@ -269,8 +281,7 @@ public final class EsMpFixtures {
         ESObject root = new ESObject("SuggestFlight");
         root.addComponent(new CharacterMovementComponent());
         root.addComponent(new PlayerInputComponent());
-        root.addComponent(
-                new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
         var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
         script.setScriptRef(ref);
         root.addComponent(script);
@@ -286,15 +297,21 @@ public final class EsMpFixtures {
     private static net.minecraft.nbt.CompoundTag suggestFlightScript() {
         var graph = new com.lowdragmc.entitystudio.runtime.script.EsScriptGraph();
         var model = graph.graphModel;
-        var jump = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.input.EsInputNodes.InputActionEvent.class, new org.joml.Vector2f(0, 0));
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(jump,
+        var jump = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(
+                model,
+                com.lowdragmc.entitystudio.runtime.input.EsInputNodes.InputActionEvent.class,
+                new org.joml.Vector2f(0, 0));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(
+                jump,
                 com.lowdragmc.entitystudio.runtime.input.EsInputNodes.ACTION_OPTION,
                 com.lowdragmc.entitystudio.runtime.input.BuiltinInputs.JUMP);
-        var set = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addMovementInput(model,
-                new org.joml.Vector2f(320, 0), com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.JUMP,
+        var set = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addMovementInput(
+                model,
+                new org.joml.Vector2f(320, 0),
+                com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.JUMP,
                 com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.SUGGESTED_MOVEMENT_MODE);
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(set,
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(
+                set,
                 com.lowdragmc.entitystudio.runtime.input.EsInputNodes.SetMovementInput.pinId(
                         com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.SUGGESTED_MOVEMENT_MODE),
                 com.lowdragmc.entitystudio.core.movement.MovementModes.FLYING);
@@ -317,6 +334,7 @@ public final class EsMpFixtures {
      */
     public static final java.util.UUID NESTED_PART_ROOT =
             java.util.UUID.fromString("5e1f0a2b-1c3d-4e5f-8a9b-0c1d2e3f4a5b");
+
     public static final java.util.UUID NESTED_INSTANCE =
             java.util.UUID.fromString("9a8b7c6d-5e4f-4a3b-9c2d-1e0f2a3b4c5d");
 
@@ -398,6 +416,7 @@ public final class EsMpFixtures {
      * a client that had been told nothing at all.
      */
     public static final String UNREACHABLE_SECTION = "C";
+
     private static final String GLOBAL = "ldlib2/resources/global/";
 
     private static java.io.File asset(String name) {
@@ -413,14 +432,19 @@ public final class EsMpFixtures {
 
     /** A clip whose root travels {@link #LUNGE_DISTANCE} blocks along +x, offered as root motion. */
     private static com.lowdragmc.entitystudio.core.clip.Clip lungeClip() {
-        var travel = new com.lowdragmc.entitystudio.core.clip.Track("root",
+        var travel = new com.lowdragmc.entitystudio.core.clip.Track(
+                "root",
                 com.lowdragmc.entitystudio.core.clip.TrackPath.TRANSLATION,
                 com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                new float[]{0f, ATTACK_SECONDS}, new float[]{0f, 0f, 0f, LUNGE_DISTANCE, 0f, 0f});
-        return new com.lowdragmc.entitystudio.core.clip.Clip("MpLunge", ATTACK_SECONDS, false,
-                new com.lowdragmc.entitystudio.core.clip.Track[0],
-                com.lowdragmc.entitystudio.core.clip.Clip.NO_NOTIFIES,
-                new com.lowdragmc.entitystudio.core.clip.RootMotionTrack(travel, 1f))
+                new float[] {0f, ATTACK_SECONDS},
+                new float[] {0f, 0f, 0f, LUNGE_DISTANCE, 0f, 0f});
+        return new com.lowdragmc.entitystudio.core.clip.Clip(
+                        "MpLunge",
+                        ATTACK_SECONDS,
+                        false,
+                        new com.lowdragmc.entitystudio.core.clip.Track[0],
+                        com.lowdragmc.entitystudio.core.clip.Clip.NO_NOTIFIES,
+                        new com.lowdragmc.entitystudio.core.clip.RootMotionTrack(travel, 1f))
                 .withRootMotionEnabled(true);
     }
 
@@ -456,24 +480,28 @@ public final class EsMpFixtures {
      * script hears it a meaningful thing to do.
      */
     private static com.lowdragmc.entitystudio.core.montage.Montage attackMontage(String clipRef) {
-        var window = com.lowdragmc.entitystudio.core.notify.NotifyEvent.state(1, 0.6f, 0.6f, 0,
-                new com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow("DamageWindow"));
-        return new com.lowdragmc.entitystudio.core.montage.Montage("MpAttack",
+        var window = com.lowdragmc.entitystudio.core.notify.NotifyEvent.state(
+                1, 0.6f, 0.6f, 0, new com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow("DamageWindow"));
+        return new com.lowdragmc.entitystudio.core.montage.Montage(
+                "MpAttack",
                 com.lowdragmc.entitystudio.core.montage.Montage.DEFAULT_GROUP,
                 java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSlotTrack(
                         com.lowdragmc.entitystudio.core.montage.MontageSlotTrack.DEFAULT_SLOT,
                         java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSegment(
                                 clipRef, 0f, ATTACK_SECONDS)))),
-                java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSection("A", 0f, "B"),
+                java.util.List.of(
+                        new com.lowdragmc.entitystudio.core.montage.MontageSection("A", 0f, "B"),
                         new com.lowdragmc.entitystudio.core.montage.MontageSection("B", SECTION_B_AT),
-                        new com.lowdragmc.entitystudio.core.montage.MontageSection(
-                                UNREACHABLE_SECTION, SECTION_C_AT)),
-                new com.lowdragmc.entitystudio.core.montage.MontageBlend(0f,
-                        com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.LINEAR, ""),
-                new com.lowdragmc.entitystudio.core.montage.MontageBlend(0.25f,
-                        com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0,
-                new com.lowdragmc.entitystudio.core.notify.NotifyEvent[]{window});
+                        new com.lowdragmc.entitystudio.core.montage.MontageSection(UNREACHABLE_SECTION, SECTION_C_AT)),
+                new com.lowdragmc.entitystudio.core.montage.MontageBlend(
+                        0f, com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.LINEAR, ""),
+                new com.lowdragmc.entitystudio.core.montage.MontageBlend(
+                        0.25f, com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.LINEAR, ""),
+                -1f,
+                true,
+                "",
+                0,
+                new com.lowdragmc.entitystudio.core.notify.NotifyEvent[] {window});
     }
 
     /**
@@ -484,13 +512,15 @@ public final class EsMpFixtures {
      */
     private static void writeScriptMontage() {
         java.io.File clipFile = asset("MpLunge.es_animation.nbt");
-        if (!com.lowdragmc.entitystudio.runtime.asset.AssetFile.write(clipFile, "es_animation",
-                com.lowdragmc.entitystudio.runtime.asset.ClipCodec.write(lungeClip()))) {
+        if (!com.lowdragmc.entitystudio.runtime.asset.AssetFile.write(
+                clipFile, "es_animation", com.lowdragmc.entitystudio.runtime.asset.ClipCodec.write(lungeClip()))) {
             throw new IllegalStateException("could not write the lunge clip into " + clipFile);
         }
         String clipRef = com.lowdragmc.entitystudio.runtime.asset.AssetFile.refFor(clipFile);
         java.io.File montageFile = asset(ATTACK_FILE);
-        if (!com.lowdragmc.entitystudio.runtime.asset.AssetFile.write(montageFile, "es_montage",
+        if (!com.lowdragmc.entitystudio.runtime.asset.AssetFile.write(
+                montageFile,
+                "es_montage",
                 com.lowdragmc.entitystudio.runtime.asset.MontageCodec.write(attackMontage(clipRef)))) {
             throw new IllegalStateException("could not write the attack montage into " + montageFile);
         }
@@ -503,8 +533,7 @@ public final class EsMpFixtures {
         ESObject root = new ESObject("ScriptMontage");
         root.addComponent(new CharacterMovementComponent());
         root.addComponent(new PlayerInputComponent());
-        root.addComponent(
-                new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
         // ⚠️ No blueprint and no skeleton. What plays here is the montage player alone, which is
         // exactly what the server has — and enough for a client to carry the body and hear the
         // events. Adding a graph would need a .glb, which is the distribution problem this class
@@ -543,39 +572,51 @@ public final class EsMpFixtures {
     private static net.minecraft.nbt.CompoundTag montageScript(String montageRef) {
         var graph = new com.lowdragmc.entitystudio.runtime.script.EsScriptGraph();
         var model = graph.graphModel;
-        var begin = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.BeginPlay.class, new org.joml.Vector2f(0, 0));
-        var owned = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(model,
-                com.lowdragmc.entitystudio.runtime.script.ScriptContext.class, "isLocallyControlled",
+        var begin = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(
+                model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.BeginPlay.class,
+                new org.joml.Vector2f(0, 0));
+        var owned = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.script.ScriptContext.class,
+                "isLocallyControlled",
                 new org.joml.Vector2f(0, 120));
-        var branch = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new org.joml.Vector2f(200, 0));
+        var branch = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(
+                model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new org.joml.Vector2f(200, 0));
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, begin, "next", branch, "in");
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, owned,
-                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, branch, "cond");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(
+                model, owned, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, branch, "cond");
 
         var play = com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.playMontage(model, 400, 0);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(play, "montageToPlay", montageRef);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, branch, "trueExec", play, "trigger");
         // ⚠️ The entry first: a call node's argument pins are the entry's declaration, mirrored, so
         // one built after its caller would leave it with nothing to wire.
-        var attack = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.ServerRpc.class, new org.joml.Vector2f(0, 400));
+        var attack = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(
+                model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.ServerRpc.class,
+                new org.joml.Vector2f(0, 400));
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(attack, "name", "attack");
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(attack,
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(
+                attack,
                 com.lowdragmc.entitystudio.runtime.script.EventParams.OPTION,
-                com.lowdragmc.entitystudio.runtime.script.EventParams.write(java.util.List.of(
-                        new com.lowdragmc.entitystudio.runtime.script.EventParams.Param("key",
-                                com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.INT))));
+                com.lowdragmc.entitystudio.runtime.script.EventParams.write(
+                        java.util.List.of(new com.lowdragmc.entitystudio.runtime.script.EventParams.Param(
+                                "key", com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.INT))));
         String keyPin = com.lowdragmc.entitystudio.runtime.script.EventParams.portId(0);
 
-        var call = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.CallServerRpc.class, new org.joml.Vector2f(800, 0));
+        var call = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(
+                model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.CallServerRpc.class,
+                new org.joml.Vector2f(800, 0));
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(call, "name", "attack");
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, play, "next", call, "trigger");
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model,
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(
+                model,
                 com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.played(model, play, "key"),
-                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.VALUE, call, keyPin);
+                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.VALUE,
+                call,
+                keyPin);
         var setSent = setVar(model, "sent", call, "sent", 1000, 0);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, call, "next", setSent, "trigger");
 
@@ -583,34 +624,49 @@ public final class EsMpFixtures {
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(serve, "montageToPlay", montageRef);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, attack, "next", serve, "trigger");
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, attack, keyPin, serve, "predictionKey");
-        var setServed = setVar(model, "served",
+        var setServed = setVar(
+                model,
+                "served",
                 com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.played(model, serve, "instanceId"),
-                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.VALUE, 700, 400);
+                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.VALUE,
+                700,
+                400);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, serve, "next", setServed, "trigger");
 
-        var started = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(model,
-                com.lowdragmc.entitystudio.runtime.animation.MontageEvents.STARTED, new org.joml.Vector2f(0, 700));
+        var started = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(
+                model,
+                com.lowdragmc.entitystudio.runtime.animation.MontageEvents.STARTED,
+                new org.joml.Vector2f(0, 700));
         var setStarted = setVar(model, "started", started, "montage", 300, 700);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, started, "next", setStarted, "trigger");
-        var window = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(model,
-                com.lowdragmc.entitystudio.runtime.animation.MontageEvents.NOTIFY_BEGIN, new org.joml.Vector2f(0, 850));
+        var window = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(
+                model,
+                com.lowdragmc.entitystudio.runtime.animation.MontageEvents.NOTIFY_BEGIN,
+                new org.joml.Vector2f(0, 850));
         var setWindow = setVar(model, "window", window, "name", 300, 850);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, window, "next", setWindow, "trigger");
         // …and count them, so "it opened" and "it opened four times" are different answers
         var windows = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
-                model.createVariable("windows", float.class, 0f,
+                model.createVariable(
+                        "windows",
+                        float.class,
+                        0f,
                         com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
         var readWindows = model.createVariableNode(windows, new org.joml.Vector2f(300, 950), null, null);
-        var addWindow = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode.class, new org.joml.Vector2f(500, 950));
-        model.createWire(com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.port(addWindow,
-                com.lowdragmc.kilagraph.graph.core.PortIds.in(1), true), readWindows.getOutputPort());
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(addWindow,
-                com.lowdragmc.kilagraph.graph.core.PortIds.in(2), 1f);
+        var addWindow = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(
+                model, com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode.class, new org.joml.Vector2f(500, 950));
+        model.createWire(
+                com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.port(
+                        addWindow, com.lowdragmc.kilagraph.graph.core.PortIds.in(1), true),
+                readWindows.getOutputPort());
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(
+                addWindow, com.lowdragmc.kilagraph.graph.core.PortIds.in(2), 1f);
         var setWindows = setVar(model, "windows", addWindow, "out", 700, 850);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setWindow, "next", setWindows, "trigger");
-        var ended = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(model,
-                com.lowdragmc.entitystudio.runtime.animation.MontageEvents.ENDED, new org.joml.Vector2f(0, 1000));
+        var ended = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(
+                model,
+                com.lowdragmc.entitystudio.runtime.animation.MontageEvents.ENDED,
+                new org.joml.Vector2f(0, 1000));
         var yes = literal(model, "yes", 200, 1100);
         var setEnded = setVar(model, "ended", yes, "out", 400, 1000);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, ended, "next", setEnded, "trigger");
@@ -621,7 +677,8 @@ public final class EsMpFixtures {
     public static final ResourceLocation SCRIPT_RPC = PrefabLoader.defaultId("mp_script_rpc");
 
     private static java.io.File rpcScriptFile() {
-        return new java.io.File(com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
+        return new java.io.File(
+                com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
                 "ldlib2/resources/global/MpRpcScript" + com.lowdragmc.entitystudio.runtime.script.ScriptFile.EXTENSION);
     }
 
@@ -637,8 +694,7 @@ public final class EsMpFixtures {
         ESObject root = new ESObject("ScriptRpc");
         root.addComponent(new CharacterMovementComponent());
         root.addComponent(new PlayerInputComponent());
-        root.addComponent(
-                new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
         var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
         script.setScriptRef(ref);
         root.addComponent(script);
@@ -656,42 +712,59 @@ public final class EsMpFixtures {
     private static net.minecraft.nbt.CompoundTag rpcScript() {
         var graph = new com.lowdragmc.entitystudio.runtime.script.EsScriptGraph();
         var model = graph.graphModel;
-        var begin = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.BeginPlay.class, new org.joml.Vector2f(0, 0));
-        var sw = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.SwitchHasAuthority.class, new org.joml.Vector2f(200, 0));
+        var begin = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(
+                model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.BeginPlay.class,
+                new org.joml.Vector2f(0, 0));
+        var sw = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(
+                model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.SwitchHasAuthority.class,
+                new org.joml.Vector2f(200, 0));
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, begin, "next", sw, "trigger");
-        var call = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.CallServerRpc.class, new org.joml.Vector2f(400, 60));
+        var call = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(
+                model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.CallServerRpc.class,
+                new org.joml.Vector2f(400, 60));
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(call, "name", "hello");
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, sw, "remote", call, "trigger");
         var setSent = setVar(model, "sent", call, "sent", 600, 60);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, call, "next", setSent, "trigger");
 
-        var hello = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.ServerRpc.class, new org.joml.Vector2f(0, 300));
+        var hello = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(
+                model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.ServerRpc.class,
+                new org.joml.Vector2f(0, 300));
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(hello, "name", "hello");
         var hits = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
-                model.createVariable("hits", float.class, 0f,
+                model.createVariable(
+                        "hits",
+                        float.class,
+                        0f,
                         com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
         var readHits = model.createVariableNode(hits, new org.joml.Vector2f(0, 450), null, null);
-        var add = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode.class, new org.joml.Vector2f(200, 450));
-        model.createWire(com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.port(add,
-                com.lowdragmc.kilagraph.graph.core.PortIds.in(1), true), readHits.getOutputPort());
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(add,
-                com.lowdragmc.kilagraph.graph.core.PortIds.in(2), 1f);
+        var add = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(
+                model, com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode.class, new org.joml.Vector2f(200, 450));
+        model.createWire(
+                com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.port(
+                        add, com.lowdragmc.kilagraph.graph.core.PortIds.in(1), true),
+                readHits.getOutputPort());
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(
+                add, com.lowdragmc.kilagraph.graph.core.PortIds.in(2), 1f);
         var setHits = setVar(model, "hits", add, "out", 300, 300);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, hello, "next", setHits, "trigger");
         var setFrom = setVar(model, "from", hello, "sender", 500, 300);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setHits, "next", setFrom, "trigger");
-        var shout = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.CallMulticastRpc.class, new org.joml.Vector2f(700, 300));
+        var shout = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(
+                model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.CallMulticastRpc.class,
+                new org.joml.Vector2f(700, 300));
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(shout, "name", "shout");
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setFrom, "next", shout, "trigger");
 
-        var shoutEntry = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.MulticastRpc.class, new org.joml.Vector2f(0, 700));
+        var shoutEntry = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(
+                model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.MulticastRpc.class,
+                new org.joml.Vector2f(0, 700));
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(shoutEntry, "name", "shout");
         var yes = literal(model, "yes", 200, 800);
         var setShouted = setVar(model, "shouted", yes, "out", 400, 700);
@@ -703,8 +776,10 @@ public final class EsMpFixtures {
     public static final ResourceLocation TAGS = PrefabLoader.defaultId("mp_tags");
 
     private static java.io.File tagsScriptFile() {
-        return new java.io.File(com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
-                "ldlib2/resources/global/MpTagsScript" + com.lowdragmc.entitystudio.runtime.script.ScriptFile.EXTENSION);
+        return new java.io.File(
+                com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
+                "ldlib2/resources/global/MpTagsScript"
+                        + com.lowdragmc.entitystudio.runtime.script.ScriptFile.EXTENSION);
     }
 
     private static void writeTags() {
@@ -737,8 +812,8 @@ public final class EsMpFixtures {
     private static net.minecraft.nbt.CompoundTag tagsScript() {
         var graph = new com.lowdragmc.entitystudio.runtime.script.EsScriptGraph();
         var model = graph.graphModel;
-        var tick = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.Tick.class, new org.joml.Vector2f(0, 0));
+        var tick = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(
+                model, com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.Tick.class, new org.joml.Vector2f(0, 0));
         String result = com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT;
         var dead = tagFunction(model, "hasMatchingGameplayTag", "tagToCheck", "state.dead", 200);
         var setDead = setVar(model, "dead", dead, result, 300, 0);
@@ -748,12 +823,15 @@ public final class EsMpFixtures {
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setDead, "next", setPhase, "trigger");
         var stateCount = tagFunction(model, "getGameplayTagCount", "gameplayTag", "state", 600);
         var setStateCount = setVar(model, "stateCount", stateCount, result, 700, 0);
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setPhase, "next", setStateCount, "trigger");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(
+                model, setPhase, "next", setStateCount, "trigger");
         var phaseCount = tagFunction(model, "getGameplayTagCount", "gameplayTag", "boss.phase2", 800);
         var setPhaseCount = setVar(model, "phaseCount", phaseCount, result, 900, 0);
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setStateCount, "next", setPhaseCount, "trigger");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(
+                model, setStateCount, "next", setPhaseCount, "trigger");
 
-        var changed = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(model,
+        var changed = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(
+                model,
                 com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.ON_TAG_CHANGED,
                 new org.joml.Vector2f(0, 400));
         var setLast = setVar(model, "last", changed, "tag", 300, 400);
@@ -765,10 +843,15 @@ public final class EsMpFixtures {
 
     /** One of the ability system's tag questions about this body, its one tag pin set. */
     private static com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel tagFunction(
-            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model, String function,
-            String pin, String tag, float x) {
-        var node = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(model,
-                com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class, function,
+            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model,
+            String function,
+            String pin,
+            String tag,
+            float x) {
+        var node = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class,
+                function,
                 new org.joml.Vector2f(x, 150));
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(node, pin, tag);
         return node;
@@ -784,8 +867,10 @@ public final class EsMpFixtures {
      * {@code ScriptFile} on the dedicated server.
      */
     private static java.io.File roleScriptFile() {
-        return new java.io.File(com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
-                "ldlib2/resources/global/MpRoleScript" + com.lowdragmc.entitystudio.runtime.script.ScriptFile.EXTENSION);
+        return new java.io.File(
+                com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
+                "ldlib2/resources/global/MpRoleScript"
+                        + com.lowdragmc.entitystudio.runtime.script.ScriptFile.EXTENSION);
     }
 
     private static void writeScriptRole() {
@@ -800,8 +885,7 @@ public final class EsMpFixtures {
         ESObject root = new ESObject("ScriptRole");
         root.addComponent(new CharacterMovementComponent());
         root.addComponent(new PlayerInputComponent());
-        root.addComponent(
-                new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
         var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
         script.setScriptRef(ref);
         root.addComponent(script);
@@ -819,22 +903,28 @@ public final class EsMpFixtures {
     private static net.minecraft.nbt.CompoundTag roleScript() {
         var graph = new com.lowdragmc.entitystudio.runtime.script.EsScriptGraph();
         var model = graph.graphModel;
-        var tick = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.Tick.class, new org.joml.Vector2f(0, 0));
-        var role = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(model,
-                com.lowdragmc.entitystudio.runtime.script.ScriptContext.class, "getNetRole",
+        var tick = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(
+                model, com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.Tick.class, new org.joml.Vector2f(0, 0));
+        var role = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.script.ScriptContext.class,
+                "getNetRole",
                 new org.joml.Vector2f(200, 150));
-        var setRole = setVar(model, "role", role, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT,
-                200, 0);
+        var setRole = setVar(
+                model, "role", role, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, 200, 0);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, tick, "next", setRole, "trigger");
-        var local = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(model,
-                com.lowdragmc.entitystudio.runtime.script.ScriptContext.class, "isLocallyControlled",
+        var local = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.script.ScriptContext.class,
+                "isLocallyControlled",
                 new org.joml.Vector2f(400, 150));
-        var setLocal = setVar(model, "local", local, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT,
-                400, 0);
+        var setLocal = setVar(
+                model, "local", local, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, 400, 0);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setRole, "next", setLocal, "trigger");
-        var sw = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.SwitchHasAuthority.class, new org.joml.Vector2f(600, 0));
+        var sw = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(
+                model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.SwitchHasAuthority.class,
+                new org.joml.Vector2f(600, 0));
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setLocal, "next", sw, "trigger");
         var authority = literal(model, "authority", 800, -80);
         var remote = literal(model, "remote", 800, 80);
@@ -847,10 +937,14 @@ public final class EsMpFixtures {
 
     /** {@code var = from.port}. */
     private static com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel setVar(
-            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model, String var,
-            com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel from, String port, float x, float y) {
-        var set = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode.class, new org.joml.Vector2f(x, y));
+            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model,
+            String var,
+            com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel from,
+            String port,
+            float x,
+            float y) {
+        var set = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(
+                model, com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode.class, new org.joml.Vector2f(x, y));
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(set, "varName", var);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, from, port, set, "value");
         return set;
@@ -858,9 +952,12 @@ public final class EsMpFixtures {
 
     /** A string constant: Trim with a constant input, which hands it back unchanged. */
     private static com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel literal(
-            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model, String value, float x, float y) {
-        var node = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.kilagraph.blueprint.nodes.string.TrimNode.class, new org.joml.Vector2f(x, y));
+            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model,
+            String value,
+            float x,
+            float y) {
+        var node = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(
+                model, com.lowdragmc.kilagraph.blueprint.nodes.string.TrimNode.class, new org.joml.Vector2f(x, y));
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(node, "in", value);
         return node;
     }
@@ -883,7 +980,8 @@ public final class EsMpFixtures {
         blade.transform().localPosition().set(0f, 2.8f, 0f);
         var collider = com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.withProfile(
                 com.lowdragmc.entitystudio.core.collision.CollisionProfiles.ATTACK_VOLUME,
-                com.lowdragmc.entitystudio.core.collision.EsShape.sphere(0.9f), true);
+                com.lowdragmc.entitystudio.core.collision.EsShape.sphere(0.9f),
+                true);
         collider.setCollisionEnabled(true);
         blade.addComponent(collider);
         root.addChild(blade);
@@ -950,16 +1048,17 @@ public final class EsMpFixtures {
         ESObject root = new ESObject("PlayerControl");
         CharacterMovementComponent mover = new CharacterMovementComponent();
         mover.setMaximumInAirJumps(airJumps);
-        mover.setRigidBodies(physicsBackend ? com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.PHYSICS
-                : com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.WALLS);
+        mover.setRigidBodies(
+                physicsBackend
+                        ? com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.PHYSICS
+                        : com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.WALLS);
         root.addComponent(mover);
 
         var input = clientInputAssets();
         PlayerInputComponent playerInput = new PlayerInputComponent();
         playerInput.setOrientRotationToMovement(orientToMovement);
         root.addComponent(playerInput);
-        root.addComponent(
-                new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
         var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
         if (input != null) {
             script.setScriptRef(input.scriptRef());
@@ -974,11 +1073,14 @@ public final class EsMpFixtures {
         }
         root.addComponent(controls);
         if (!PrefabLoader.write(id, root)) {
-            throw new IllegalStateException("could not write the fixture prefab " + id
-                    + " into " + PrefabLoader.fileFor(id));
+            throw new IllegalStateException(
+                    "could not write the fixture prefab " + id + " into " + PrefabLoader.fileFor(id));
         }
-        EntityStudio.LOGGER.info("[mptest] wrote {} (facing {}) to {}", id,
-                orientToMovement ? "the travel" : "the camera", PrefabLoader.fileFor(id));
+        EntityStudio.LOGGER.info(
+                "[mptest] wrote {} (facing {}) to {}",
+                id,
+                orientToMovement ? "the travel" : "the camera",
+                PrefabLoader.fileFor(id));
     }
 
     /**
@@ -988,8 +1090,7 @@ public final class EsMpFixtures {
      * asset library and this class is loaded by the dedicated server.
      */
     @org.jetbrains.annotations.Nullable
-    private static com.lowdragmc.entitystudio.gui.editor.example.InputExample.Built
-            clientInputAssets() {
+    private static com.lowdragmc.entitystudio.gui.editor.example.InputExample.Built clientInputAssets() {
         if (!net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
             return null;
         }

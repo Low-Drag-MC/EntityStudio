@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
@@ -31,6 +33,7 @@ import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -41,10 +44,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>The effect components that act on the body</b> (doc 33 §26) — Grant Abilities, Block Ability Tags, Apply
@@ -80,8 +79,7 @@ public class EffectComponentsGameTest {
         AttributeSets.define(AttributeSetDef.of(MARK_SET, AttributeDef.atLeast(MARKS, 0f, 0f)));
     }
 
-    private EffectComponentsGameTest() {
-    }
+    private EffectComponentsGameTest() {}
 
     // ---- what the tests are given ----
 
@@ -119,8 +117,8 @@ public class EffectComponentsGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel cure = addFunction(model, AbilitySystemComponent.class, "removeActiveEffectsMatchingQuery",
-                new Vector2f(200, 0));
+        NodeModel cure = addFunction(
+                model, AbilitySystemComponent.class, "removeActiveEffectsMatchingQuery", new Vector2f(200, 0));
         setInputConstant(cure, "query", "any(" + POISON.name() + ")");
         wire(model, activate, "next", cure, "trigger");
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(400, 0));
@@ -133,18 +131,40 @@ public class EffectComponentsGameTest {
 
     private static AbilityDef ability(String ref) {
         return switch (ref) {
-            case CURE -> AbilityDef.of(CURE, cures(), AbilitySettings.NONE
-                    .withTriggers(List.of(com.lowdragmc.entitystudio.core.ability.AbilityTrigger.onTagAdded(
-                            POISONED.name())))
-                    .withNet(AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_ONLY)));
-            case SWING -> AbilityDef.of(SWING, oneShot(), AbilitySettings.of(GameplayTagContainer.of(SWING_TAG),
-                    null, null, null, null, "", ""));
+            case CURE ->
+                AbilityDef.of(
+                        CURE,
+                        cures(),
+                        AbilitySettings.NONE
+                                .withTriggers(List.of(com.lowdragmc.entitystudio.core.ability.AbilityTrigger.onTagAdded(
+                                        POISONED.name())))
+                                .withNet(AbilityNetSettings.DEFAULT.withExecutionPolicy(
+                                        NetExecutionPolicy.SERVER_ONLY)));
+            case SWING ->
+                AbilityDef.of(
+                        SWING,
+                        oneShot(),
+                        AbilitySettings.of(GameplayTagContainer.of(SWING_TAG), null, null, null, null, "", ""));
             case CAST -> AbilityDef.of(CAST, waits());
-            case LOCAL -> AbilityDef.of(LOCAL, oneShot(), AbilitySettings.NONE.withNet(
-                    AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.LOCAL_ONLY)));
-            case GUARDED -> AbilityDef.of(GUARDED, oneShot(), AbilitySettings.of(GameplayTagContainer.EMPTY,
-                    new GameplayTagRequirements(GameplayTagContainer.of(STUNNED), GameplayTagContainer.EMPTY, null),
-                    null, null, null, "", ""));
+            case LOCAL ->
+                AbilityDef.of(
+                        LOCAL,
+                        oneShot(),
+                        AbilitySettings.NONE.withNet(
+                                AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.LOCAL_ONLY)));
+            case GUARDED ->
+                AbilityDef.of(
+                        GUARDED,
+                        oneShot(),
+                        AbilitySettings.of(
+                                GameplayTagContainer.EMPTY,
+                                new GameplayTagRequirements(
+                                        GameplayTagContainer.of(STUNNED), GameplayTagContainer.EMPTY, null),
+                                null,
+                                null,
+                                null,
+                                "",
+                                ""));
             default -> null;
         };
     }
@@ -160,7 +180,9 @@ public class EffectComponentsGameTest {
 
         /** How many grants of {@code ref} the body has. */
         long grants(String ref) {
-            return system.abilities().stream().filter(spec -> spec.def().id().equals(AbilityDef.idOf(ref))).count();
+            return system.abilities().stream()
+                    .filter(spec -> spec.def().id().equals(AbilityDef.idOf(ref)))
+                    .count();
         }
 
         AbilitySpec grant(String ref) {
@@ -171,8 +193,9 @@ public class EffectComponentsGameTest {
     private static Fixture fixture(GameTestHelper helper) {
         buildFloor(helper);
         var pig = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
-        var assets = withAbilities(withEffects(clipLibrary(ref -> null, ref -> null),
-                EffectComponentsGameTest::effect), EffectComponentsGameTest::ability);
+        var assets = withAbilities(
+                withEffects(clipLibrary(ref -> null, ref -> null), EffectComponentsGameTest::effect),
+                EffectComponentsGameTest::ability);
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets, root -> {
             AbilitySystemComponent system = new AbilitySystemComponent();
             system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, MARK_SET));
@@ -190,9 +213,10 @@ public class EffectComponentsGameTest {
     }
 
     private static EffectDef granting(String id, RemovalPolicy policy, String ability, float level) {
-        return EffectDef.builder(id).lasting(30f)
-                .component(new GrantAbilities(List.of(new AbilityGrant(ability, EffectMagnitude.constant(level), -1,
-                        policy))))
+        return EffectDef.builder(id)
+                .lasting(30f)
+                .component(new GrantAbilities(
+                        List.of(new AbilityGrant(ability, EffectMagnitude.constant(level), -1, policy))))
                 .build();
     }
 
@@ -208,28 +232,39 @@ public class EffectComponentsGameTest {
     public static void anEffectsAbilitiesGoAsEachGrantsPolicySays(GameTestHelper helper) {
         Fixture f = fixture(helper);
 
-        int cancelled = f.system.applyEffect(EffectSpec.of(granting("estest:grant_cancel",
-                RemovalPolicy.CANCEL_ABILITY_IMMEDIATELY, SWING, 3f)), 0);
+        int cancelled = f.system.applyEffect(
+                EffectSpec.of(granting("estest:grant_cancel", RemovalPolicy.CANCEL_ABILITY_IMMEDIATELY, SWING, 3f)), 0);
         assertEq(helper, "the effect granted the swing", 1L, f.grants(SWING));
         assertEq(helper, "at the level its grant works out", 3, f.grant(SWING).level());
-        assertEq(helper, "and says it was the one that did", cancelled, f.grant(SWING).gameplayEffectHandle());
-        assertTrue(helper, "which runs", f.system.tryActivateAbility(f.grant(SWING).handle()));
+        assertEq(
+                helper,
+                "and says it was the one that did",
+                cancelled,
+                f.grant(SWING).gameplayEffectHandle());
+        assertTrue(
+                helper, "which runs", f.system.tryActivateAbility(f.grant(SWING).handle()));
         assertEq(helper, "and ran", 1f, f.runs(), EPS);
         f.system.removeEffect(cancelled);
         assertEq(helper, "gone with the effect: Cancel Ability Immediately", 0L, f.grants(SWING));
 
-        int kept = f.system.applyEffect(EffectSpec.of(granting("estest:grant_keep", RemovalPolicy.DO_NOTHING,
-                SWING, 1f)), 0);
+        int kept = f.system.applyEffect(
+                EffectSpec.of(granting("estest:grant_keep", RemovalPolicy.DO_NOTHING, SWING, 1f)), 0);
         f.system.removeEffect(kept);
         assertEq(helper, "left behind: Do Nothing", 1L, f.grants(SWING));
         f.system.clearAbility(f.grant(SWING).handle());
 
-        int later = f.system.applyEffect(EffectSpec.of(granting("estest:grant_later", RemovalPolicy.REMOVE_ABILITY_ON_END,
-                CAST, 1f)), 0);
-        assertTrue(helper, "the cast starts", f.system.tryActivateAbility(f.grant(CAST).handle()));
+        int later = f.system.applyEffect(
+                EffectSpec.of(granting("estest:grant_later", RemovalPolicy.REMOVE_ABILITY_ON_END, CAST, 1f)), 0);
+        assertTrue(
+                helper,
+                "the cast starts",
+                f.system.tryActivateAbility(f.grant(CAST).handle()));
         f.system.removeEffect(later);
         assertEq(helper, "Remove Ability On End leaves a running cast its grant", 1L, f.grants(CAST));
-        assertTrue(helper, "and it is not started again meanwhile", !f.system.tryActivateAbility(f.grant(CAST).handle()));
+        assertTrue(
+                helper,
+                "and it is not started again meanwhile",
+                !f.system.tryActivateAbility(f.grant(CAST).handle()));
         ticks(f, 14);
         assertEq(helper, "it finished its run", 2f, f.runs(), EPS);
         assertEq(helper, "and the grant went with the end", 0L, f.grants(CAST));
@@ -250,9 +285,13 @@ public class EffectComponentsGameTest {
     @PrefixGameTestTemplate(false)
     public static void aGrantedCureTakesAPoisonOffAsItLands(GameTestHelper helper) {
         Fixture f = fixture(helper);
-        EffectDef ward = EffectDef.builder("estest:grant_ward").lasting(30f)
-                .component(new GrantAbilities(List.of(AbilityGrant.of(CURE)))).build();
-        EffectDef poison = EffectDef.builder("estest:grant_poison").lasting(5f).every(1f, true)
+        EffectDef ward = EffectDef.builder("estest:grant_ward")
+                .lasting(30f)
+                .component(new GrantAbilities(List.of(AbilityGrant.of(CURE))))
+                .build();
+        EffectDef poison = EffectDef.builder("estest:grant_poison")
+                .lasting(5f)
+                .every(1f, true)
                 .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
                 .component(new EffectComponents.AssetTags(GameplayTagContainer.of(POISON)))
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(POISONED, SICK)))
@@ -284,12 +323,17 @@ public class EffectComponentsGameTest {
     public static void aDormantEffectsGrantsGoAndWakingGrantsOnce(GameTestHelper helper) {
         Fixture f = fixture(helper);
         // ⚠️ reads the totem without minding it, so the totem landing asks it again and the answer stays the same
-        EffectDef suspended = EffectDef.builder("estest:grant_suspended").lasting(30f)
-                .component(new EffectComponents.TargetTagRequirements(null,
-                        new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.of(STUNNED),
+        EffectDef suspended = EffectDef.builder("estest:grant_suspended")
+                .lasting(30f)
+                .component(new EffectComponents.TargetTagRequirements(
+                        null,
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.of(STUNNED),
                                 GameplayTagQuery.parse("anyOf(any(" + TOTEM.name() + "), none(" + TOTEM.name() + "))")),
                         null))
-                .component(new GrantAbilities(List.of(AbilityGrant.of(SWING)))).build();
+                .component(new GrantAbilities(List.of(AbilityGrant.of(SWING))))
+                .build();
 
         f.system.addLooseTag(STUNNED);
         f.system.applyEffect(EffectSpec.of(suspended), 0);
@@ -302,7 +346,7 @@ public class EffectComponentsGameTest {
         assertEq(helper, "going dormant takes it back, as its policy says", 0L, f.grants(SWING));
         f.system.removeLooseTag(STUNNED);
         ticks(f, 1);
-        f.system.addLooseTag(TOTEM);   // a tag it reads: a second pass over the same awake effect
+        f.system.addLooseTag(TOTEM); // a tag it reads: a second pass over the same awake effect
         ticks(f, 1);
         assertTrue(helper, "still awake", !f.system.active().getFirst().isInhibited());
         assertEq(helper, "and waking again grants it once, not twice", 1L, f.grants(SWING));
@@ -317,11 +361,15 @@ public class EffectComponentsGameTest {
     public static void anEffectBlocksTheAbilitiesItNamesWhileItIsAwake(GameTestHelper helper) {
         Fixture f = fixture(helper);
         int swing = f.system.grantAbility(ability(SWING), 1);
-        EffectDef silence = EffectDef.builder("estest:silence").lasting(30f)
-                .component(new EffectComponents.TargetTagRequirements(null,
-                        new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.of(STUNNED),
-                                GameplayTagQuery.EMPTY), null))
-                .component(new EffectComponents.BlockAbilityTags(GameplayTagContainer.of(SWING_TAG))).build();
+        EffectDef silence = EffectDef.builder("estest:silence")
+                .lasting(30f)
+                .component(new EffectComponents.TargetTagRequirements(
+                        null,
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY, GameplayTagContainer.of(STUNNED), GameplayTagQuery.EMPTY),
+                        null))
+                .component(new EffectComponents.BlockAbilityTags(GameplayTagContainer.of(SWING_TAG)))
+                .build();
 
         int handle = f.system.applyEffect(EffectSpec.of(silence), 0);
         assertEq(helper, "the swing is refused, and says why", "blocked by an effect", f.system.whyNotActivate(swing));
@@ -352,20 +400,29 @@ public class EffectComponentsGameTest {
     public static void aTagRequirementIsAnsweredAsItsTagsMoveAndAnnounced(GameTestHelper helper) {
         Fixture f = fixture(helper);
         int listening = f.system.tagListenerCount();
-        EffectDef ward = EffectDef.builder("estest:tag_ward").lasting(30f)
-                .component(new EffectComponents.TargetTagRequirements(null,
-                        new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.of(STUNNED),
-                                GameplayTagQuery.EMPTY), GameplayTagQuery.parse("any(" + CURED.name() + ")")))
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 4f)).build();
+        EffectDef ward = EffectDef.builder("estest:tag_ward")
+                .lasting(30f)
+                .component(new EffectComponents.TargetTagRequirements(
+                        null,
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY, GameplayTagContainer.of(STUNNED), GameplayTagQuery.EMPTY),
+                        GameplayTagQuery.parse("any(" + CURED.name() + ")")))
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 4f))
+                .build();
         f.system.applyEffect(EffectSpec.of(ward), 0);
         assertTrue(helper, "it listens to what it reads", f.system.tagListenerCount() > listening);
 
         f.system.clearStateDirty();
         f.system.addLooseTag(TOTEM);
-        assertTrue(helper, "a tag it does not read marks nothing — or what follows could not tell",
+        assertTrue(
+                helper,
+                "a tag it does not read marks nothing — or what follows could not tell",
                 !f.system.isStateDirty());
         f.system.addLooseTag(STUNNED);
-        assertTrue(helper, "⭐ stunned: asleep there and then", f.system.active().getFirst().isInhibited());
+        assertTrue(
+                helper,
+                "⭐ stunned: asleep there and then",
+                f.system.active().getFirst().isInhibited());
         assertTrue(helper, "⭐ and the body marked for its clients", f.system.isStateDirty());
 
         f.system.clearStateDirty();
@@ -400,10 +457,16 @@ public class EffectComponentsGameTest {
         assertEq(helper, "it finished", 2f, f.runs(), EPS);
         assertEq(helper, "and went", 0L, f.grants(CAST));
 
-        assertEq(helper, "one that cannot start now is not left granted", 0,
+        assertEq(
+                helper,
+                "one that cannot start now is not left granted",
+                0,
                 f.system.giveAbilityAndActivateOnce(GUARDED, 1, -1));
         assertEq(helper, "not even for a moment", 0L, f.grants(GUARDED));
-        assertEq(helper, "one only a player's client runs is refused", 0,
+        assertEq(
+                helper,
+                "one only a player's client runs is refused",
+                0,
                 f.system.giveAbilityAndActivateOnce(LOCAL, 1, -1));
         assertEq(helper, "and not granted", 0L, f.grants(LOCAL));
         helper.succeed();
@@ -437,9 +500,11 @@ public class EffectComponentsGameTest {
     @PrefixGameTestTemplate(false)
     public static void aVanillaEffectLastsAsLongAsItsGameplayEffect(GameTestHelper helper) {
         Fixture f = fixture(helper);
-        EffectDef slow = EffectDef.builder("estest:vanilla_slow").lasting(3f)
+        EffectDef slow = EffectDef.builder("estest:vanilla_slow")
+                .lasting(3f)
                 .stacking(com.lowdragmc.entitystudio.core.effects.Stacking.Type.AGGREGATE_BY_TARGET, 1)
-                .component(new EffectComponents.ApplyVanillaMobEffect("minecraft:slowness", 1)).build();
+                .component(new EffectComponents.ApplyVanillaMobEffect("minecraft:slowness", 1))
+                .build();
 
         int handle = f.system.applyEffect(EffectSpec.of(slow), 0);
         MobEffectInstance held = f.pig.getEffect(MobEffects.MOVEMENT_SLOWDOWN);
@@ -447,29 +512,41 @@ public class EffectComponentsGameTest {
         assertTrue(helper, "for as long as the effect has left", Math.abs(held.getDuration() - 60) <= 1);
 
         ticks(f, 20);
-        f.system.applyEffect(EffectSpec.of(slow), 0);   // a second application refreshes the clock
+        f.system.applyEffect(EffectSpec.of(slow), 0); // a second application refreshes the clock
         held = f.pig.getEffect(MobEffects.MOVEMENT_SLOWDOWN);
-        assertTrue(helper, "refreshed with it: " + (held == null ? "none" : held.getDuration()),
+        assertTrue(
+                helper,
+                "refreshed with it: " + (held == null ? "none" : held.getDuration()),
                 held != null && Math.abs(held.getDuration() - 60) <= 1);
 
         f.system.removeEffect(handle);
         assertTrue(helper, "and taken back with it", !f.pig.hasEffect(MobEffects.MOVEMENT_SLOWDOWN));
 
-        EffectDef forever = EffectDef.builder("estest:vanilla_forever").infinite()
-                .component(new EffectComponents.ApplyVanillaMobEffect("minecraft:slowness", 0)).build();
+        EffectDef forever = EffectDef.builder("estest:vanilla_forever")
+                .infinite()
+                .component(new EffectComponents.ApplyVanillaMobEffect("minecraft:slowness", 0))
+                .build();
         int endless = f.system.applyEffect(EffectSpec.of(forever), 0);
-        assertTrue(helper, "one that never runs out gives one that never does",
+        assertTrue(
+                helper,
+                "one that never runs out gives one that never does",
                 f.pig.getEffect(MobEffects.MOVEMENT_SLOWDOWN).isInfiniteDuration());
-        f.pig.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 200, 3));   // a stronger potion drunk
+        f.pig.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 200, 3)); // a stronger potion drunk
         f.system.removeEffect(endless);
-        assertTrue(helper, "a potion of another level is left alone",
+        assertTrue(
+                helper,
+                "a potion of another level is left alone",
                 f.pig.hasEffect(MobEffects.MOVEMENT_SLOWDOWN)
                         && f.pig.getEffect(MobEffects.MOVEMENT_SLOWDOWN).getAmplifier() == 3);
 
         f.pig.setHealth(10f);
-        f.system.applyEffect(EffectSpec.of(EffectDef.builder("estest:vanilla_heal")
-                .component(new EffectComponents.ApplyVanillaMobEffect("minecraft:instant_health", 0)).build()), 0);
-        assertTrue(helper, "an instant effect gives an instantaneous one: " + f.pig.getHealth(), f.pig.getHealth() > 10f);
+        f.system.applyEffect(
+                EffectSpec.of(EffectDef.builder("estest:vanilla_heal")
+                        .component(new EffectComponents.ApplyVanillaMobEffect("minecraft:instant_health", 0))
+                        .build()),
+                0);
+        assertTrue(
+                helper, "an instant effect gives an instantaneous one: " + f.pig.getHealth(), f.pig.getHealth() > 10f);
         helper.succeed();
     }
 
@@ -479,22 +556,26 @@ public class EffectComponentsGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anEffectsUIDataIsWhatItSays(GameTestHelper helper) {
-        EffectDef shown = EffectDef.builder("estest:shown").lasting(5f)
+        EffectDef shown = EffectDef.builder("estest:shown")
+                .lasting(5f)
                 .component(new EffectComponents.UIData("effect.shown", "effect.shown.desc", "minecraft:textures/x.png"))
                 .build();
         buildFloor(helper);
         var pig = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
-        var assets = withEffects(clipLibrary(ref -> null, ref -> null),
-                ref -> "estest:shown".equals(ref) ? shown : null);
-        var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets,
-                root -> root.addComponent(new AbilitySystemComponent()));
+        var assets =
+                withEffects(clipLibrary(ref -> null, ref -> null), ref -> "estest:shown".equals(ref) ? shown : null);
+        var component = giveBlueprintUnresolved(
+                pig, montageSlotBlueprint("idle"), assets, root -> root.addComponent(new AbilitySystemComponent()));
         AbilitySystemComponent system = component.owner().getComponent(AbilitySystemComponent.class);
 
         EffectComponents.UIData data = system.getGameplayEffectUIData("estest:shown");
         assertEq(helper, "its name", "effect.shown", data.nameKey());
         assertEq(helper, "its description", "effect.shown.desc", data.descriptionKey());
         assertEq(helper, "its icon", "minecraft:textures/x.png", data.icon());
-        assertEq(helper, "and nothing for an effect that is not there", EffectComponents.UIData.NONE,
+        assertEq(
+                helper,
+                "and nothing for an effect that is not there",
+                EffectComponents.UIData.NONE,
                 system.getGameplayEffectUIData("estest:not_there"));
         helper.succeed();
     }
@@ -510,24 +591,37 @@ public class EffectComponentsGameTest {
     @PrefixGameTestTemplate(false)
     public static void aSpecCarriesItsOwnTagsLengthAndStacks(GameTestHelper helper) {
         Fixture f = fixture(helper);
-        EffectDef buff = EffectDef.builder("estest:spec_buff").lasting(30f)
+        EffectDef buff = EffectDef.builder("estest:spec_buff")
+                .lasting(30f)
                 .stacking(com.lowdragmc.entitystudio.core.effects.Stacking.Type.AGGREGATE_BY_TARGET, 4)
-                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(STUNNED))).build();
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(STUNNED)))
+                .build();
         EffectSpec spec = EffectSpec.of(buff);
         AbilitySystemLibrary.addGrantedTag(spec, TOTEM);
         AbilitySystemLibrary.addAssetTags(spec, GameplayTagContainer.of(HEAVY));
         AbilitySystemLibrary.setDuration(spec, 1f);
         AbilitySystemLibrary.setStackCountToMax(spec);
 
-        assertTrue(helper, "its granted tags are the effect's and its own",
+        assertTrue(
+                helper,
+                "its granted tags are the effect's and its own",
                 AbilitySystemLibrary.getGrantedTags(spec).hasTag(STUNNED)
                         && AbilitySystemLibrary.getGrantedTags(spec).hasTag(TOTEM));
-        assertTrue(helper, "its asset tags carry what it was told", AbilitySystemLibrary.getAssetTags(spec).hasTag(HEAVY));
+        assertTrue(
+                helper,
+                "its asset tags carry what it was told",
+                AbilitySystemLibrary.getAssetTags(spec).hasTag(HEAVY));
         int handle = f.system.applyEffect(spec, 0);
         assertTrue(helper, "on the body it grants its own tag", f.system.hasTag(TOTEM));
-        assertEq(helper, "at the most stacks it allows", 4, f.system.effects().byHandle(handle).stacks());
+        assertEq(
+                helper,
+                "at the most stacks it allows",
+                4,
+                f.system.effects().byHandle(handle).stacks());
         ticks(f, 25);
-        assertTrue(helper, "and it lasted as long as it was told, not as long as the asset says",
+        assertTrue(
+                helper,
+                "and it lasted as long as it was told, not as long as the asset says",
                 f.system.effects().byHandle(handle) == null && !f.system.hasTag(TOTEM));
         helper.succeed();
     }

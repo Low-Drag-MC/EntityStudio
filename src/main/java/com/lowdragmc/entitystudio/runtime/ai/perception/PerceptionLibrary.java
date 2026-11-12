@@ -35,8 +35,7 @@ import org.joml.Vector3fc;
 @ScriptClass(category = "es_ai/es_perception")
 public final class PerceptionLibrary {
 
-    private PerceptionLibrary() {
-    }
+    private PerceptionLibrary() {}
 
     /**
      * <b>Makes a noise</b> — Unreal's {@code ReportNoiseEvent}: heard by every listener with hearing whose range times
@@ -49,25 +48,36 @@ public final class PerceptionLibrary {
      * @param maxRange      no farther than this times the loudness, blocks; 0 for no limit but the listener's own
      * @param tag           what kind of noise, for whoever hears it to tell apart
      */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"noise", "sound", "hear", "make noise"})
-    public static void reportNoiseEvent(ScriptContext run, Vector3fc noiseLocation,
-                                        @ScriptPin(defaultValue = "1") float loudness, @Nullable Entity instigator,
-                                        float maxRange, String tag) {
+    @ScriptCallable(
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"noise", "sound", "hear", "make noise"})
+    public static void reportNoiseEvent(
+            ScriptContext run,
+            Vector3fc noiseLocation,
+            @ScriptPin(defaultValue = "1") float loudness,
+            @Nullable Entity instigator,
+            float maxRange,
+            String tag) {
         if (instigator == null || !(run.level() instanceof ServerLevel server)) {
             return;
         }
-        reportNoiseEvent(server, new Vec3(noiseLocation.x(), noiseLocation.y(), noiseLocation.z()), loudness,
-                instigator, maxRange, tag);
+        reportNoiseEvent(
+                server,
+                new Vec3(noiseLocation.x(), noiseLocation.y(), noiseLocation.z()),
+                loudness,
+                instigator,
+                maxRange,
+                tag);
     }
 
     /** The same from Java. */
-    public static void reportNoiseEvent(ServerLevel level, Vec3 location, float loudness, Entity instigator,
-                                        float maxRange, @Nullable String tag) {
+    public static void reportNoiseEvent(
+            ServerLevel level, Vec3 location, float loudness, Entity instigator, float maxRange, @Nullable String tag) {
         PerceptionSystem system = PerceptionSystem.existing(level);
         HearingSense hearing = system == null ? null : system.existingSense(HearingSense.ID, HearingSense.class);
         if (hearing != null) {
-            hearing.registerEvent(new NoiseEvent(location, loudness, instigator, maxRange, tag == null ? "" : tag,
-                    false));
+            hearing.registerEvent(
+                    new NoiseEvent(location, loudness, instigator, maxRange, tag == null ? "" : tag, false));
         }
     }
 
@@ -83,17 +93,26 @@ public final class PerceptionLibrary {
      * @param maxRange        no farther than this times the loudness, blocks; 0 for no limit but the listener's own
      * @param tag             what kind of noise, for whoever hears it to tell apart
      */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"noise", "sound", "hear"})
-    public static void makeNoise(Entity noiseMaker, @ScriptPin(defaultValue = "1") float loudness,
-                                 @Nullable Entity noiseInstigator, Vector3fc noiseLocation, float maxRange,
-                                 String tag) {
+    @ScriptCallable(
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"noise", "sound", "hear"})
+    public static void makeNoise(
+            Entity noiseMaker,
+            @ScriptPin(defaultValue = "1") float loudness,
+            @Nullable Entity noiseInstigator,
+            Vector3fc noiseLocation,
+            float maxRange,
+            String tag) {
         if (noiseMaker == null || !(noiseMaker.level() instanceof ServerLevel server)) {
             return;
         }
-        Entity instigator = noiseInstigator != null ? noiseInstigator
-                : noiseMaker instanceof Projectile projectile && projectile.getOwner() != null ? projectile.getOwner()
-                : noiseMaker;
-        Vec3 at = noiseLocation.lengthSquared() == 0f ? noiseMaker.position()
+        Entity instigator = noiseInstigator != null
+                ? noiseInstigator
+                : noiseMaker instanceof Projectile projectile && projectile.getOwner() != null
+                        ? projectile.getOwner()
+                        : noiseMaker;
+        Vec3 at = noiseLocation.lengthSquared() == 0f
+                ? noiseMaker.position()
                 : new Vec3(noiseLocation.x(), noiseLocation.y(), noiseLocation.z());
         reportNoiseEvent(server, at, loudness, instigator, maxRange, tag);
     }
@@ -110,15 +129,29 @@ public final class PerceptionLibrary {
      * @param hitLocation   where it landed; the zero vector for none
      * @param tag           what kind of hurt, for whoever feels it to tell apart
      */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"damage", "hurt", "hit"})
-    public static void reportDamageEvent(ScriptContext run, Entity damagedActor, @Nullable Entity instigator,
-                                         float damageAmount, Vector3fc eventLocation, Vector3fc hitLocation,
-                                         String tag) {
+    @ScriptCallable(
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"damage", "hurt", "hit"})
+    public static void reportDamageEvent(
+            ScriptContext run,
+            Entity damagedActor,
+            @Nullable Entity instigator,
+            float damageAmount,
+            Vector3fc eventLocation,
+            Vector3fc hitLocation,
+            String tag) {
         if (damagedActor == null || instigator == null || !(run.level() instanceof ServerLevel server)) {
             return;
         }
-        reportDamageEvent(server, new DamageEvent(damagedActor, instigator, damageAmount, placeOrNull(eventLocation),
-                placeOrNull(hitLocation), tag == null ? "" : tag));
+        reportDamageEvent(
+                server,
+                new DamageEvent(
+                        damagedActor,
+                        instigator,
+                        damageAmount,
+                        placeOrNull(eventLocation),
+                        placeOrNull(hitLocation),
+                        tag == null ? "" : tag));
     }
 
     /** The same from Java. */
@@ -138,14 +171,16 @@ public final class PerceptionLibrary {
      * @param otherActor    who touched it — what that perception perceives
      * @param location      where
      */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"touch", "bump", "contact"})
-    public static void reportTouchEvent(ScriptContext run, Entity touchReceiver, @Nullable Entity otherActor,
-                                        Vector3fc location) {
+    @ScriptCallable(
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"touch", "bump", "contact"})
+    public static void reportTouchEvent(
+            ScriptContext run, Entity touchReceiver, @Nullable Entity otherActor, Vector3fc location) {
         if (touchReceiver == null || otherActor == null || !(run.level() instanceof ServerLevel server)) {
             return;
         }
-        reportTouchEvent(server, new TouchEvent(touchReceiver, otherActor,
-                new Vec3(location.x(), location.y(), location.z())));
+        reportTouchEvent(
+                server, new TouchEvent(touchReceiver, otherActor, new Vec3(location.x(), location.y(), location.z())));
     }
 
     /** The same from Java. */
@@ -169,16 +204,29 @@ public final class PerceptionLibrary {
      * @param informationAge    how old the news is, seconds
      * @param strength          the stimulus's strength
      */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"team", "alert", "call", "shout", "ally"})
-    public static void reportTeamEvent(ScriptContext run, Entity broadcaster, @Nullable Entity enemy,
-                                       Vector3fc lastKnownLocation, @ScriptPin(defaultValue = "20") float eventRange,
-                                       float informationAge, @ScriptPin(defaultValue = "1") float strength) {
+    @ScriptCallable(
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"team", "alert", "call", "shout", "ally"})
+    public static void reportTeamEvent(
+            ScriptContext run,
+            Entity broadcaster,
+            @Nullable Entity enemy,
+            Vector3fc lastKnownLocation,
+            @ScriptPin(defaultValue = "20") float eventRange,
+            float informationAge,
+            @ScriptPin(defaultValue = "1") float strength) {
         if (broadcaster == null || enemy == null || !(run.level() instanceof ServerLevel server)) {
             return;
         }
-        reportTeamEvent(server, TeamStimulusEvent.of(broadcaster, enemy,
-                new Vec3(lastKnownLocation.x(), lastKnownLocation.y(), lastKnownLocation.z()), eventRange,
-                informationAge, strength));
+        reportTeamEvent(
+                server,
+                TeamStimulusEvent.of(
+                        broadcaster,
+                        enemy,
+                        new Vec3(lastKnownLocation.x(), lastKnownLocation.y(), lastKnownLocation.z()),
+                        eventRange,
+                        informationAge,
+                        strength));
     }
 
     /** The same from Java. */
@@ -199,9 +247,14 @@ public final class PerceptionLibrary {
      * @param predictedActor the body foreseen
      * @param predictionTime how far ahead, seconds
      */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"predict", "foresee", "lead", "intercept"})
-    public static void requestPawnPredictionEvent(ScriptContext run, Entity requestor, @Nullable Entity predictedActor,
-                                                  @ScriptPin(defaultValue = "1") float predictionTime) {
+    @ScriptCallable(
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"predict", "foresee", "lead", "intercept"})
+    public static void requestPawnPredictionEvent(
+            ScriptContext run,
+            Entity requestor,
+            @Nullable Entity predictedActor,
+            @ScriptPin(defaultValue = "1") float predictionTime) {
         if (requestor == null || predictedActor == null || !(run.level() instanceof ServerLevel server)) {
             return;
         }
@@ -211,8 +264,8 @@ public final class PerceptionLibrary {
     /** The same from Java — Unreal's pawn and controller requests both, the controller being on the body here. */
     public static void requestPawnPredictionEvent(ServerLevel level, PredictionEvent event) {
         PerceptionSystem system = PerceptionSystem.existing(level);
-        PredictionSense prediction = system == null ? null
-                : system.existingSense(PredictionSense.ID, PredictionSense.class);
+        PredictionSense prediction =
+                system == null ? null : system.existingSense(PredictionSense.ID, PredictionSense.class);
         if (prediction != null) {
             prediction.registerEvent(event);
         }
@@ -230,16 +283,29 @@ public final class PerceptionLibrary {
      * @param strength    how strongly
      * @param tag         what kind, for the sense to tell apart
      */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"report", "perception", "event", "sense"})
-    public static void reportPerceptionEvent(ScriptContext run, @ScriptPin(kind = "ai_sense") String sense,
-                                             @Nullable Entity instigator, @Nullable Entity targetActor,
-                                             Vector3fc location, @ScriptPin(defaultValue = "1") float strength,
-                                             String tag) {
+    @ScriptCallable(
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"report", "perception", "event", "sense"})
+    public static void reportPerceptionEvent(
+            ScriptContext run,
+            @ScriptPin(kind = "ai_sense") String sense,
+            @Nullable Entity instigator,
+            @Nullable Entity targetActor,
+            Vector3fc location,
+            @ScriptPin(defaultValue = "1") float strength,
+            String tag) {
         if (sense == null || sense.isBlank() || !(run.level() instanceof ServerLevel server)) {
             return;
         }
-        reportPerceptionEvent(server, new SenseEvent(sense, instigator, targetActor,
-                new Vec3(location.x(), location.y(), location.z()), strength, tag));
+        reportPerceptionEvent(
+                server,
+                new SenseEvent(
+                        sense,
+                        instigator,
+                        targetActor,
+                        new Vec3(location.x(), location.y(), location.z()),
+                        strength,
+                        tag));
     }
 
     /** The same from Java. */
@@ -257,11 +323,14 @@ public final class PerceptionLibrary {
      * @param sense       the sense it is to be perceived by
      * @param targetActor the body
      */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"stimuli", "source", "register"})
-    public static boolean registerPerceptionStimuliSource(ScriptContext run,
-                                                          @ScriptPin(kind = "ai_sense") String sense,
-                                                          @Nullable Entity targetActor) {
-        if (targetActor == null || sense == null || !AISenses.contains(sense)
+    @ScriptCallable(
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"stimuli", "source", "register"})
+    public static boolean registerPerceptionStimuliSource(
+            ScriptContext run, @ScriptPin(kind = "ai_sense") String sense, @Nullable Entity targetActor) {
+        if (targetActor == null
+                || sense == null
+                || !AISenses.contains(sense)
                 || !(run.level() instanceof ServerLevel server)) {
             return false;
         }

@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.core.collision;
 
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The channel registry's arithmetic</b> — the half of the collision layer that is pure Java.
@@ -43,17 +42,16 @@ class CollisionChannelsTest {
         long zed = CollisionChannels.register("estest:zzz_late");
         long alpha = CollisionChannels.register("estest:aaa_early");
 
-        assertTrue(alpha < zed,
-                "the alphabetically earlier id must hold the lower bit, but aaa=" + alpha
-                        + " and zzz=" + zed);
+        assertTrue(
+                alpha < zed,
+                "the alphabetically earlier id must hold the lower bit, but aaa=" + alpha + " and zzz=" + zed);
         assertEquals(1, Long.bitCount(alpha), "each channel owns exactly one bit");
         assertEquals(1, Long.bitCount(zed), "each channel owns exactly one bit");
 
         List<String> ids = CollisionChannels.ids();
         assertEquals(ids.stream().sorted().toList(), ids, "ids() is the sorted order");
         for (int i = 0; i < ids.size(); i++) {
-            assertEquals(1L << i, CollisionChannels.bit(ids.get(i)),
-                    "bit " + i + " belongs to " + ids.get(i));
+            assertEquals(1L << i, CollisionChannels.bit(ids.get(i)), "bit " + i + " belongs to " + ids.get(i));
         }
     }
 
@@ -72,8 +70,8 @@ class CollisionChannelsTest {
 
         CollisionChannels.register("estest:renumber_a_first");
 
-        assertNotEquals(before, CollisionChannels.bit(later),
-                "inserting an id that sorts earlier must push this one up a bit");
+        assertNotEquals(
+                before, CollisionChannels.bit(later), "inserting an id that sorts earlier must push this one up a bit");
         assertTrue(CollisionChannels.bit(later) > before, "and up, not down");
     }
 
@@ -106,9 +104,14 @@ class CollisionChannelsTest {
     @Test
     void bootstrapClaimsTheShippedSeven() {
         CollisionChannels.bootstrap();
-        List<String> shipped = List.of(CollisionChannels.WORLD_ID, CollisionChannels.BODY_ID,
-                CollisionChannels.HURT_ID, CollisionChannels.ATTACK_ID, CollisionChannels.TRIGGER_ID,
-                CollisionChannels.VISIBILITY_ID, CollisionChannels.VANILLA_AIM_ID);
+        List<String> shipped = List.of(
+                CollisionChannels.WORLD_ID,
+                CollisionChannels.BODY_ID,
+                CollisionChannels.HURT_ID,
+                CollisionChannels.ATTACK_ID,
+                CollisionChannels.TRIGGER_ID,
+                CollisionChannels.VISIBILITY_ID,
+                CollisionChannels.VANILLA_AIM_ID);
 
         long combined = 0L;
         for (String id : shipped) {
@@ -141,12 +144,15 @@ class CollisionChannelsTest {
         assertEquals(CollisionChannels.Kind.TRACE, CollisionChannels.kind(CollisionChannels.VANILLA_AIM_ID));
         assertEquals(CollisionChannels.Kind.TRACE, CollisionChannels.kind(CollisionChannels.VISIBILITY_ID));
         assertTrue(CollisionChannels.ids(CollisionChannels.Kind.OBJECT).contains(CollisionChannels.WORLD_ID));
-        assertFalse(CollisionChannels.ids(CollisionChannels.Kind.OBJECT).contains(CollisionChannels.VANILLA_AIM_ID),
+        assertFalse(
+                CollisionChannels.ids(CollisionChannels.Kind.OBJECT).contains(CollisionChannels.VANILLA_AIM_ID),
                 "a trace channel is never offered as a volume's type");
 
         CollisionChannels.register("estest:kind_first", CollisionChannels.Kind.TRACE, ChannelResponse.BLOCK);
         CollisionChannels.register("estest:kind_first", CollisionChannels.Kind.OBJECT, ChannelResponse.IGNORE);
-        assertEquals(CollisionChannels.Kind.TRACE, CollisionChannels.kind("estest:kind_first"),
+        assertEquals(
+                CollisionChannels.Kind.TRACE,
+                CollisionChannels.kind("estest:kind_first"),
                 "a second registration of the same id changes nothing");
         assertEquals(ChannelResponse.BLOCK, CollisionChannels.defaultResponse("estest:kind_first"));
     }
@@ -158,11 +164,13 @@ class CollisionChannelsTest {
     @Test
     void theOldVanillaNameIsRedirected() {
         CollisionChannels.bootstrap();
-        assertEquals(CollisionChannels.VANILLA_AIM_ID,
-                CollisionChannels.canonical(CollisionChannels.LEGACY_VANILLA_HIT_ID));
-        assertEquals(CollisionChannels.bit(CollisionChannels.VANILLA_AIM_ID),
+        assertEquals(
+                CollisionChannels.VANILLA_AIM_ID, CollisionChannels.canonical(CollisionChannels.LEGACY_VANILLA_HIT_ID));
+        assertEquals(
+                CollisionChannels.bit(CollisionChannels.VANILLA_AIM_ID),
                 CollisionChannels.bit(CollisionChannels.LEGACY_VANILLA_HIT_ID));
-        assertFalse(CollisionChannels.ids().contains(CollisionChannels.LEGACY_VANILLA_HIT_ID),
+        assertFalse(
+                CollisionChannels.ids().contains(CollisionChannels.LEGACY_VANILLA_HIT_ID),
                 "a redirect claims no bit of its own");
     }
 

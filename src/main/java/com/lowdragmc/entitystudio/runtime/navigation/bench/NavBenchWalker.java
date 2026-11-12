@@ -29,22 +29,25 @@ import org.jetbrains.annotations.Nullable;
 public final class NavBenchWalker {
 
     /** What the walker's prefab is named by — the only reference its source answers. */
-    public static final ResourceLocation PREFAB = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID,
-            "nav_bench_walker");
+    public static final ResourceLocation PREFAB =
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "nav_bench_walker");
     /** The one that flies: its mover starts in flight, its nav mover finds its ways through the air (doc 59). */
-    public static final ResourceLocation FLYER = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID,
-            "nav_bench_flyer");
+    public static final ResourceLocation FLYER =
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "nav_bench_flyer");
     /** What a bench body is tagged with, so one left behind by a bench that stopped half way can be found. */
     public static final String TAG = "es_nav_bench";
+
     private static final String MOUNT = "body";
 
-    private NavBenchWalker() {
-    }
+    private NavBenchWalker() {}
 
     /** From common setup, both sides. */
     public static void register() {
-        ESAssets.registerSource(AssetSource.of(ESAssetKinds.PREFAB,
-                ref -> PREFAB.toString().equals(ref) ? build(false) : FLYER.toString().equals(ref) ? build(true) : null));
+        ESAssets.registerSource(AssetSource.of(
+                ESAssetKinds.PREFAB,
+                ref -> PREFAB.toString().equals(ref)
+                        ? build(false)
+                        : FLYER.toString().equals(ref) ? build(true) : null));
     }
 
     private static ESObject build(boolean flies) {

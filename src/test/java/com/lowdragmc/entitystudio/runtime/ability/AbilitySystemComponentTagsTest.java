@@ -1,5 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
@@ -10,18 +17,10 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTags;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateWire;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * The ability system component's tag layer: two containers, one answer; the replicated layer's
@@ -104,10 +103,11 @@ class AbilitySystemComponentTagsTest {
         AbilitySystemComponent system = standalone();
         system.addLooseTag(ARMED);
         system.addReplicatedTag(PHASE2);
-        assertTrue(system.matches(GameplayTagQuery.parse("allOf(any(state.armed), any(boss.phase2), none(state.stunned))")));
+        assertTrue(system.matches(
+                GameplayTagQuery.parse("allOf(any(state.armed), any(boss.phase2), none(state.stunned))")));
         assertFalse(system.matches(GameplayTagQuery.EMPTY));
-        GameplayTagRequirements gate = new GameplayTagRequirements(
-                GameplayTagContainer.of(ARMED), GameplayTagContainer.of(STUNNED), null);
+        GameplayTagRequirements gate =
+                new GameplayTagRequirements(GameplayTagContainer.of(ARMED), GameplayTagContainer.of(STUNNED), null);
         assertTrue(system.meets(gate));
         assertTrue(system.meets(new GameplayTagRequirements()));
         system.addLooseTag(STUNNED);
@@ -119,17 +119,15 @@ class AbilitySystemComponentTagsTest {
         AbilitySystemComponent system = standalone();
         List<String> any = new ArrayList<>();
         List<String> crossings = new ArrayList<>();
-        system.addTagListener(STUNNED, EventType.ANY_COUNT_CHANGE,
-                (tag, now, was) -> any.add(was + "->" + now));
-        system.addTagListener(STUNNED, EventType.NEW_OR_REMOVED,
-                (tag, now, was) -> crossings.add(was + "->" + now));
-        system.addLooseTag(STUNNED);          // 0 -> 1: local
-        system.addReplicatedTag(STUNNED);     // 1 -> 2: the other layer, combined not crossing
-        system.removeLooseTag(STUNNED);       // 2 -> 1: still held by the server's copy
-        system.removeReplicatedTag(STUNNED);  // 1 -> 0
+        system.addTagListener(STUNNED, EventType.ANY_COUNT_CHANGE, (tag, now, was) -> any.add(was + "->" + now));
+        system.addTagListener(STUNNED, EventType.NEW_OR_REMOVED, (tag, now, was) -> crossings.add(was + "->" + now));
+        system.addLooseTag(STUNNED); // 0 -> 1: local
+        system.addReplicatedTag(STUNNED); // 1 -> 2: the other layer, combined not crossing
+        system.removeLooseTag(STUNNED); // 2 -> 1: still held by the server's copy
+        system.removeReplicatedTag(STUNNED); // 1 -> 0
         assertEquals(List.of("0->1", "1->2", "2->1", "1->0"), any);
-        assertEquals(List.of("0->1", "1->0"), crossings,
-                "a layer letting go while the other still holds is not a removal");
+        assertEquals(
+                List.of("0->1", "1->0"), crossings, "a layer letting go while the other still holds is not a removal");
     }
 
     @Test
@@ -137,14 +135,14 @@ class AbilitySystemComponentTagsTest {
         AbilitySystemComponent system = standalone();
         List<String> parent = new ArrayList<>();
         List<String> everything = new ArrayList<>();
-        system.addTagListener(STATE, EventType.ANY_COUNT_CHANGE,
-                (tag, now, was) -> parent.add(tag.name() + "=" + now));
-        var generic = system.addTagListener(EventType.NEW_OR_REMOVED,
-                (tag, now, was) -> everything.add(tag.name()));
+        system.addTagListener(STATE, EventType.ANY_COUNT_CHANGE, (tag, now, was) -> parent.add(tag.name() + "=" + now));
+        var generic = system.addTagListener(EventType.NEW_OR_REMOVED, (tag, now, was) -> everything.add(tag.name()));
         system.addLooseTag(STUNNED);
         system.addReplicatedTag(ARMED);
         assertEquals(List.of("state=1", "state=2"), parent);
-        assertEquals(List.of("state.stunned", "state", "state.armed"), everything,
+        assertEquals(
+                List.of("state.stunned", "state", "state.armed"),
+                everything,
                 "state's own crossing was 0->1 on the first add only");
         system.removeTagListener(generic);
         system.removeTagListener(null);
@@ -156,8 +154,8 @@ class AbilitySystemComponentTagsTest {
     void aRemovedListenerIsGone() {
         AbilitySystemComponent system = standalone();
         List<Integer> heard = new ArrayList<>();
-        var registration = system.addTagListener(STUNNED, EventType.ANY_COUNT_CHANGE,
-                (tag, now, was) -> heard.add(now));
+        var registration =
+                system.addTagListener(STUNNED, EventType.ANY_COUNT_CHANGE, (tag, now, was) -> heard.add(now));
         system.removeTagListener(registration);
         system.addLooseTag(STUNNED);
         assertTrue(heard.isEmpty());
@@ -178,7 +176,7 @@ class AbilitySystemComponentTagsTest {
         server.addLooseTag(ARMED);
 
         AbilitySystemComponent client = standalone();
-        client.addLooseTag(ARMED);   // its own window, open
+        client.addLooseTag(ARMED); // its own window, open
         List<String> heard = new ArrayList<>();
         client.addTagListener(EventType.ANY_COUNT_CHANGE, (tag, now, was) -> heard.add(tag.name() + "=" + now));
 

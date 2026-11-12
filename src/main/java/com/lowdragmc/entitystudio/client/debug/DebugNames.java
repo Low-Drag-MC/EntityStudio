@@ -7,17 +7,16 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
-import net.minecraft.client.resources.language.I18n;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.WeakHashMap;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What the debugger calls things</b> — a body by its prefab or its name, a component by its type's name,
@@ -29,8 +28,7 @@ public final class DebugNames {
     /** Between the steps of a path. */
     public static final String STEP = " › ";
 
-    private DebugNames() {
-    }
+    private DebugNames() {}
 
     /**
      * A body: one the studio spawned by the prefab it <i>is</i>, named as the editor names that prefab — the

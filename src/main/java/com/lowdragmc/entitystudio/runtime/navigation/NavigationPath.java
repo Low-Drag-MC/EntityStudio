@@ -17,15 +17,14 @@ import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
 
 /**
  * <b>A path a script holds</b> — Unreal's {@code UNavigationPath} (doc 50 §5.11): what Find Path to Location / to Actor
@@ -76,16 +75,17 @@ import java.util.Locale;
 public final class NavigationPath implements ESTarget {
 
     /** What a change of a path hands over — Unreal's {@code FOnNavigationPathUpdated}. */
-    public record PathUpdate(NavigationPath affectedPath, NavPathEvent pathEvent) {
-    }
+    public record PathUpdate(NavigationPath affectedPath, NavPathEvent pathEvent) {}
 
     /**
      * <b>The path changed</b> — Unreal's {@code PathUpdatedNotifier} ({@code NavigationPath.h:25-26}). A path a script
      * holds is no object of a tree: Bind Event it to the path.
      */
-    public static final ESEvent<NavigationPath, PathUpdate> ON_PATH_UPDATED = ESEvent
-            .builder("entitystudio:navigation_path/path_updated", "es.event.navigation_path.path_updated",
-                    NavigationPath.class, PathUpdate.class)
+    public static final ESEvent<NavigationPath, PathUpdate> ON_PATH_UPDATED = ESEvent.builder(
+                    "entitystudio:navigation_path/path_updated",
+                    "es.event.navigation_path.path_updated",
+                    NavigationPath.class,
+                    PathUpdate.class)
             .docs("es.event.navigation_path.path_updated")
             .category("es.event.category.navigation")
             .providedBy("es.event.provider.navigation_path")
@@ -100,35 +100,47 @@ public final class NavigationPath implements ESTarget {
     public static final int WHITE = 0xFFFFFFFF;
 
     private final transient MulticastDelegate<PathUpdate> updated = new MulticastDelegate<>();
+
     @Nullable
     private final NavigationSystem system;
+
     @Nullable
     private final NavAgent agent;
+
     @Nullable
     private final NavQueryFilter filter;
+
     @Nullable
     private final Vec3 start;
+
     @Nullable
     private final Vec3 end;
+
     @Nullable
     private final Entity goalActor;
+
     private final double tether;
     /** Unreal's source actor: found again from where it stands then, rather than from {@link #start}. */
     @Nullable
     private final Entity startActor;
+
     @Nullable
     private NavPath path;
+
     private boolean upToDate = true;
     private boolean recalculate = true;
     private NavigationOptionFlag recalculateFlag = NavigationOptionFlag.DEFAULT;
     private boolean drawDebug;
     private int debugColor = WHITE;
+
     @Nullable
     private Vec3 goalWhenFound;
+
     private long queryId = NavigationSystem.INVALID_QUERY;
     /** Get Current Path's: the path following whose move's path this is, and the move — until the move ends. */
     @Nullable
     private PathFollowingComponent following;
+
     private long move = PathFollower.INVALID_REQUEST;
     /**
      * Told it is out of date and to be found again, and not yet told it was — Unreal's {@code bWaitingForRepath}
@@ -150,9 +162,16 @@ public final class NavigationPath implements ESTarget {
         }
     };
 
-    private NavigationPath(@Nullable NavigationSystem system, @Nullable NavAgent agent, @Nullable NavQueryFilter filter,
-                           @Nullable Vec3 start, @Nullable Vec3 end, @Nullable Entity goalActor, double tether,
-                           @Nullable Entity startActor, @Nullable NavPath path) {
+    private NavigationPath(
+            @Nullable NavigationSystem system,
+            @Nullable NavAgent agent,
+            @Nullable NavQueryFilter filter,
+            @Nullable Vec3 start,
+            @Nullable Vec3 end,
+            @Nullable Entity goalActor,
+            double tether,
+            @Nullable Entity startActor,
+            @Nullable NavPath path) {
         this.system = system;
         this.agent = agent;
         this.filter = filter;
@@ -170,12 +189,18 @@ public final class NavigationPath implements ESTarget {
      * again once it has gone more than {@code tether} blocks — and looked after by {@code system} from then on. Not
      * valid, rather than null, when there is no way.
      */
-    public static NavigationPath find(NavigationSystem system, NavAgent agent, NavQueryFilter filter, Vec3 start,
-                                      @Nullable Vec3 end, @Nullable Entity goalActor, double tether) {
+    public static NavigationPath find(
+            NavigationSystem system,
+            NavAgent agent,
+            NavQueryFilter filter,
+            Vec3 start,
+            @Nullable Vec3 end,
+            @Nullable Entity goalActor,
+            double tether) {
         Vec3 goal = goalActor == null ? end : goalActor.position();
         NavPathfinder.Result found = system.findPathSync(query(agent, filter, start, goal));
-        NavigationPath made = new NavigationPath(system, agent, filter, start, end, goalActor, tether, null,
-                found.path());
+        NavigationPath made =
+                new NavigationPath(system, agent, filter, start, end, goalActor, tether, null, found.path());
         system.observe(made);
         return made;
     }
@@ -186,7 +211,8 @@ public final class NavigationPath implements ESTarget {
      */
     @Nullable
     public static NavigationPath following(PathFollowingComponent following, NavigationSystem system) {
-        NavPath now = following.status() == PathFollowingStatus.IDLE || !following.isFollowingOwnPath() ? null
+        NavPath now = following.status() == PathFollowingStatus.IDLE || !following.isFollowingOwnPath()
+                ? null
                 : following.path();
         MoveRequest request = following.currentRequest();
         Entity body = following.hostEntity();
@@ -194,8 +220,15 @@ public final class NavigationPath implements ESTarget {
             return null;
         }
         Entity goalBody = request.goalActor();
-        NavigationPath shared = new NavigationPath(system, following.agent(), following.filter(), body.position(),
-                goalBody == null ? request.goalLocation() : null, goalBody, PathFollowingComponent.GOAL_TETHER, body,
+        NavigationPath shared = new NavigationPath(
+                system,
+                following.agent(),
+                following.filter(),
+                body.position(),
+                goalBody == null ? request.goalLocation() : null,
+                goalBody,
+                PathFollowingComponent.GOAL_TETHER,
+                body,
                 now);
         shared.upToDate = system.isUpToDate(now);
         shared.recalculate = following.recalculatesOnInvalidation();
@@ -278,8 +311,9 @@ public final class NavigationPath implements ESTarget {
         if (nextPathPointIndex < 0 || nextPathPointIndex >= at.size()) {
             return 0.0;
         }
-        double length = Math.sqrt(sq(at.x(nextPathPointIndex) - position.x()) + sq(at.y(nextPathPointIndex)
-                - position.y()) + sq(at.z(nextPathPointIndex) - position.z()));
+        double length = Math.sqrt(sq(at.x(nextPathPointIndex) - position.x())
+                + sq(at.y(nextPathPointIndex) - position.y())
+                + sq(at.z(nextPathPointIndex) - position.z()));
         for (int i = nextPathPointIndex + 1; i < at.size(); i++) {
             length += Math.sqrt(sq(at.x(i) - at.x(i - 1)) + sq(at.y(i) - at.y(i - 1)) + sq(at.z(i) - at.z(i - 1)));
         }
@@ -301,7 +335,11 @@ public final class NavigationPath implements ESTarget {
         if (path == null) {
             return "Invalid path";
         }
-        return String.format(Locale.ROOT, "Path: points %d%s%s", path.size(), path.isPartial() ? ", partial" : "",
+        return String.format(
+                Locale.ROOT,
+                "Path: points %d%s%s",
+                path.size(),
+                path.isPartial() ? ", partial" : "",
                 upToDate ? "" : ", OUT OF DATE!");
     }
 
@@ -315,8 +353,8 @@ public final class NavigationPath implements ESTarget {
      * @param pathColor           its colour
      */
     @ScriptCallable
-    public void enableDebugDrawing(boolean shouldDrawDebugData,
-                                   @ScriptPin(kind = "color", defaultValue = "0xFFFFFFFF") int pathColor) {
+    public void enableDebugDrawing(
+            boolean shouldDrawDebugData, @ScriptPin(kind = "color", defaultValue = "0xFFFFFFFF") int pathColor) {
         this.drawDebug = shouldDrawDebugData;
         this.debugColor = pathColor;
     }
@@ -437,8 +475,13 @@ public final class NavigationPath implements ESTarget {
             return;
         }
         for (int i = 1; i < at.size(); i++) {
-            DebugDraw.line(system.level(), new Vec3(at.x(i - 1), at.y(i - 1) + 0.05, at.z(i - 1)),
-                    new Vec3(at.x(i), at.y(i) + 0.05, at.z(i)), debugColor, false, 0f);
+            DebugDraw.line(
+                    system.level(),
+                    new Vec3(at.x(i - 1), at.y(i - 1) + 0.05, at.z(i - 1)),
+                    new Vec3(at.x(i), at.y(i) + 0.05, at.z(i)),
+                    debugColor,
+                    false,
+                    0f);
         }
     }
 
@@ -450,7 +493,9 @@ public final class NavigationPath implements ESTarget {
         if (system == null || following != null || queryId != NavigationSystem.INVALID_QUERY) {
             return;
         }
-        if (goalActor != null && !goalActor.isRemoved() && goalWhenFound != null
+        if (goalActor != null
+                && !goalActor.isRemoved()
+                && goalWhenFound != null
                 && goalActor.position().distanceToSqr(goalWhenFound) > tether * tether) {
             findAgain(NavPathEvent.UPDATED_DUE_TO_GOAL_MOVED);
             return;
@@ -466,8 +511,8 @@ public final class NavigationPath implements ESTarget {
 
     private void findAgain(NavPathEvent onFound) {
         Vec3 from = startActor != null && !startActor.isRemoved() ? startActor.position() : start;
-        Vec3 goal = goalActor != null && !goalActor.isRemoved() ? goalActor.position() : end != null ? end
-                : goalWhenFound;
+        Vec3 goal =
+                goalActor != null && !goalActor.isRemoved() ? goalActor.position() : end != null ? end : goalWhenFound;
         if (system == null || agent == null || filter == null || from == null || goal == null) {
             return;
         }

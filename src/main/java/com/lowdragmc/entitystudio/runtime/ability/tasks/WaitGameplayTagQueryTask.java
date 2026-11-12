@@ -12,13 +12,12 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
-import net.minecraft.util.StringRepresentable;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import net.minecraft.util.StringRepresentable;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Waits until a body's tags match a query — or stop matching</b> — Unreal's {@code UAbilityTask_WaitGameplayTagQuery}
@@ -66,16 +65,21 @@ public final class WaitGameplayTagQueryTask implements AbilityTask {
 
     private final AbilityActivation run;
     private final GameplayTagQuery tagQuery;
+
     @Nullable
     private final AbilitySystemComponent watched;
+
     private final TriggerCondition condition;
     private final boolean onlyTriggerOnce;
     private final List<AbilitySystemComponent.TagRegistration> registrations = new ArrayList<>(1);
     private boolean queryState;
 
-    private WaitGameplayTagQueryTask(AbilityActivation run, @Nullable GameplayTagQuery tagQuery,
-                                     @Nullable Entity external, @Nullable TriggerCondition condition,
-                                     boolean onlyTriggerOnce) {
+    private WaitGameplayTagQueryTask(
+            AbilityActivation run,
+            @Nullable GameplayTagQuery tagQuery,
+            @Nullable Entity external,
+            @Nullable TriggerCondition condition,
+            boolean onlyTriggerOnce) {
         this.run = run;
         this.tagQuery = tagQuery == null ? GameplayTagQuery.EMPTY : tagQuery;
         this.watched = external != null ? AbilitySystems.of(external) : run.system();
@@ -95,11 +99,13 @@ public final class WaitGameplayTagQueryTask implements AbilityTask {
      */
     @ScriptCallable
     public static WaitGameplayTagQueryTask waitGameplayTagQuery(
-            @ScriptPin(hidden = true) AbilityActivation owningAbility, GameplayTagQuery tagQuery,
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            GameplayTagQuery tagQuery,
             @Nullable Entity inOptionalExternalTarget,
-            @ScriptPin(defaultValue = "when_true") TriggerCondition triggerCondition, boolean onlyTriggerOnce) {
-        return new WaitGameplayTagQueryTask(owningAbility, tagQuery, inOptionalExternalTarget, triggerCondition,
-                onlyTriggerOnce);
+            @ScriptPin(defaultValue = "when_true") TriggerCondition triggerCondition,
+            boolean onlyTriggerOnce) {
+        return new WaitGameplayTagQueryTask(
+                owningAbility, tagQuery, inOptionalExternalTarget, triggerCondition, onlyTriggerOnce);
     }
 
     @Override
@@ -111,9 +117,10 @@ public final class WaitGameplayTagQueryTask implements AbilityTask {
         queryState = condition != TriggerCondition.WHEN_TRUE;
         for (GameplayTag tag : new LinkedHashSet<>(tagQuery.tags())) {
             // Unreal's list, new or removed (:27): what decides where this is told among the tag's other waits
-            registrations.add(watched.addTagListener(tag, EventType.NEW_OR_REMOVED,
-                    (changed, newCount, oldCount) -> evaluate()));
-            // ⚠️ and the changes of count that cross no zero, which only an exact term can answer to: a count takes in the
+            registrations.add(
+                    watched.addTagListener(tag, EventType.NEW_OR_REMOVED, (changed, newCount, oldCount) -> evaluate()));
+            // ⚠️ and the changes of count that cross no zero, which only an exact term can answer to: a count takes in
+            // the
             // tag's children, so "exactly a" can come or go while a's count stays above zero (a.b held all along)
             registrations.add(watched.addTagListener(tag, EventType.ANY_COUNT_CHANGE, (changed, newCount, oldCount) -> {
                 if ((newCount > 0) == (oldCount > 0)) {

@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.movement.base;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.Level;
-
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.Map;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 
 /**
  * <b>Where each entity something stands on was at the end of a level's last two ticks</b> — what its speed is measured

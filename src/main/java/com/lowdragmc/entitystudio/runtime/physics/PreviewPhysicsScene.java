@@ -9,10 +9,9 @@ import com.lowdragmc.minebox3d.physics.Geometry;
 import com.lowdragmc.minebox3d.physics.PhysicsWorld;
 import com.lowdragmc.minebox3d.physics.ShapeDef;
 import com.lowdragmc.minebox3d.physics.WorldDef;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A physics scene of its own</b> — the editor preview's, as UE's preview scene has its own physics scene: a private
@@ -26,6 +25,7 @@ public final class PreviewPhysicsScene implements PhysicsScene, AutoCloseable {
     public static final float TICK = 1 / 20f;
     /** MineBox3D's {@code LevelPhysics.Settings} defaults */
     public static final int STEPS_PER_TICK = 3;
+
     public static final int SUB_STEPS = 4;
     /** A frame that stalled runs this much at most, not a burst of ticks to catch up */
     public static final float MAX_CATCH_UP = 0.25f;
@@ -34,8 +34,10 @@ public final class PreviewPhysicsScene implements PhysicsScene, AutoCloseable {
 
     private final PhysicsWorld world;
     private final List<Participant> participants = new ArrayList<>();
+
     @Nullable
     private Body floor;
+
     private float accumulated;
 
     public PreviewPhysicsScene() {
@@ -62,8 +64,13 @@ public final class PreviewPhysicsScene implements PhysicsScene, AutoCloseable {
             floor = null;
         }
         if (on) {
-            floor = world.createBody(new BodyDef().type(BodyType.STATIC).position(0, height - 0.5, 0).name("floor"));
-            floor.createShape(new ShapeDef().filter(CollisionCategories.TERRAIN, ~0L, 0), Geometry.Box.of(FLOOR_HALF, 0.5f, FLOOR_HALF));
+            floor = world.createBody(new BodyDef()
+                    .type(BodyType.STATIC)
+                    .position(0, height - 0.5, 0)
+                    .name("floor"));
+            floor.createShape(
+                    new ShapeDef().filter(CollisionCategories.TERRAIN, ~0L, 0),
+                    Geometry.Box.of(FLOOR_HALF, 0.5f, FLOOR_HALF));
         }
     }
 

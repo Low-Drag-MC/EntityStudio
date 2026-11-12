@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-import org.joml.Vector3f;
-
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 /**
  * <b>One thing a request can say, as an author sees it</b> — a {@code UPROPERTY} on one of Unreal's
@@ -85,8 +84,7 @@ public final class MoveInputField {
      * @param defaultValue what the pin holds unwired, of {@code type}'s {@link ValueType#javaType()} — for a button,
      *                     {@code true}, because reaching the node at all means the event fired
      */
-    public record Pin(String id, ValueType type, Object defaultValue) {
-    }
+    public record Pin(String id, ValueType type, Object defaultValue) {}
 
     /** Writes the values into a request being gathered, with the field's own combination rule. */
     @FunctionalInterface
@@ -116,12 +114,22 @@ public final class MoveInputField {
     private final Merge merge;
     private final Writer writer;
     private final Reader reader;
+
     @Nullable
     private final Clearer clearer;
+
     private final boolean waitsForRelease;
 
-    MoveInputField(MoveIntentBlockType<?> block, String id, int index, List<Pin> pins, Merge merge,
-                   Writer writer, Reader reader, @Nullable Clearer clearer, boolean waitsForRelease) {
+    MoveInputField(
+            MoveIntentBlockType<?> block,
+            String id,
+            int index,
+            List<Pin> pins,
+            Merge merge,
+            Writer writer,
+            Reader reader,
+            @Nullable Clearer clearer,
+            boolean waitsForRelease) {
         this.block = block;
         this.id = id;
         this.index = index;
@@ -282,15 +290,18 @@ public final class MoveInputField {
      * A held button — or'd within a frame, kept by any frame of a tick that pressed it. Unreal's
      * {@code bIsDashJustPressed |= From.bIsDashJustPressed}.
      */
-    public static <T extends MoveIntentBlock> MoveInputField button(MoveIntentBlockType<T> type, String id,
-                                                                   Predicate<T> get, BiConsumer<T, Boolean> set) {
-        return type.declare(id, Merge.BUTTON, List.of(new Pin(id, ValueType.BOOL, true)),
+    public static <T extends MoveIntentBlock> MoveInputField button(
+            MoveIntentBlockType<T> type, String id, Predicate<T> get, BiConsumer<T, Boolean> set) {
+        return type.declare(
+                id,
+                Merge.BUTTON,
+                List.of(new Pin(id, ValueType.BOOL, true)),
                 (out, values) -> {
                     if (Boolean.TRUE.equals(values[0])) {
                         set.accept(out.block(type), true);
                     }
                 },
-                block -> new Object[]{get.test(type.cast(block))},
+                block -> new Object[] {get.test(type.cast(block))},
                 block -> set.accept(type.cast(block), false));
     }
 
@@ -298,12 +309,19 @@ public final class MoveInputField {
      * A value the last write decides — a level: a point to aim at, a mode to be in. A lock puts it back to
      * {@code defaultValue}.
      */
-    public static <T extends MoveIntentBlock, V> MoveInputField value(MoveIntentBlockType<T> type, String id,
-                                                                     ValueType valueType, V defaultValue,
-                                                                     Function<T, V> get, BiConsumer<T, V> set) {
-        return type.declare(id, Merge.SET, List.of(new Pin(id, valueType, defaultValue)),
+    public static <T extends MoveIntentBlock, V> MoveInputField value(
+            MoveIntentBlockType<T> type,
+            String id,
+            ValueType valueType,
+            V defaultValue,
+            Function<T, V> get,
+            BiConsumer<T, V> set) {
+        return type.declare(
+                id,
+                Merge.SET,
+                List.of(new Pin(id, valueType, defaultValue)),
                 (out, values) -> set.accept(out.block(type), cast(values[0])),
-                block -> new Object[]{get.apply(type.cast(block))},
+                block -> new Object[] {get.apply(type.cast(block))},
                 block -> set.accept(type.cast(block), cast(coerce(new Pin(id, valueType, defaultValue), null, false))));
     }
 

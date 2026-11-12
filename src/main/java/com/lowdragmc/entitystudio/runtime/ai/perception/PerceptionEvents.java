@@ -36,8 +36,7 @@ import net.neoforged.neoforge.event.tick.LevelTickEvent;
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class PerceptionEvents {
 
-    private PerceptionEvents() {
-    }
+    private PerceptionEvents() {}
 
     @SubscribeEvent
     public static void onLevelTick(LevelTickEvent.Post event) {
@@ -93,7 +92,9 @@ public final class PerceptionEvents {
         }
         Entity source = event.getCause();
         Holder<GameEvent> kind = event.getVanillaEvent();
-        if (source == null || !kind.is(GameEventTags.VIBRATIONS) || source.isSpectator()
+        if (source == null
+                || !kind.is(GameEventTags.VIBRATIONS)
+                || source.isSpectator()
                 || source.isSteppingCarefully() && kind.is(GameEventTags.IGNORE_VIBRATIONS_SNEAKING)
                 || source.dampensVibrations()) {
             return;
@@ -103,8 +104,8 @@ public final class PerceptionEvents {
             return;
         }
         String tag = kind.unwrapKey().map(key -> key.location().toString()).orElse("");
-        hearing.registerEvent(new NoiseEvent(event.getEventPosition(), 1f, source, kind.value().notificationRadius(),
-                tag, true));
+        hearing.registerEvent(new NoiseEvent(
+                event.getEventPosition(), 1f, source, kind.value().notificationRadius(), tag, true));
     }
 
     /**
@@ -116,7 +117,8 @@ public final class PerceptionEvents {
     @SubscribeEvent
     public static void onDamaged(LivingDamageEvent.Post event) {
         LivingEntity victim = event.getEntity();
-        if (!(victim.level() instanceof ServerLevel level) || !ESServerConfig.perceptionReportsDamage()
+        if (!(victim.level() instanceof ServerLevel level)
+                || !ESServerConfig.perceptionReportsDamage()
                 || event.getNewDamage() == 0f) {
             return;
         }

@@ -74,24 +74,26 @@ public enum AlphaBlendOption {
      */
     public float apply(float alpha) {
         float a = alpha;
-        float result = switch (this) {
-            case LINEAR -> a;
-            case SINUSOIDAL -> (float) ((Math.sin(a * Math.PI - Math.PI / 2) + 1) / 2);
-            // CubicInterp(P0=0, T0=0, P1=1, T1=0, a) collapses to the (-2a³ + 3a²) term
-            case CUBIC -> 3f * a * a - 2f * a * a * a;
-            case HERMITE_CUBIC -> a < 0f ? 0f : a >= 1f ? 1f : a * a * (3f - 2f * a);
-            case QUADRATIC_IN_OUT -> easeInOut(a, 2f);
-            case CUBIC_IN_OUT -> easeInOut(a, 3f);
-            case QUARTIC_IN_OUT -> easeInOut(a, 4f);
-            case QUINTIC_IN_OUT -> easeInOut(a, 5f);
-            case CIRCULAR_IN -> circularIn(a);
-            case CIRCULAR_OUT -> circularOut(a);
-            case CIRCULAR_IN_OUT -> a < 0.5f ? circularIn(a * 2f) * 0.5f : circularOut(a * 2f - 1f) * 0.5f + 0.5f;
-            case EXP_IN -> expIn(a);
-            case EXP_OUT -> expOut(a);
-            case EXP_IN_OUT -> a < 0.5f ? expIn(a * 2f) * 0.5f : expOut(a * 2f - 1f) * 0.5f + 0.5f;
-            case CUSTOM -> a;
-        };
+        float result =
+                switch (this) {
+                    case LINEAR -> a;
+                    case SINUSOIDAL -> (float) ((Math.sin(a * Math.PI - Math.PI / 2) + 1) / 2);
+                    // CubicInterp(P0=0, T0=0, P1=1, T1=0, a) collapses to the (-2a³ + 3a²) term
+                    case CUBIC -> 3f * a * a - 2f * a * a * a;
+                    case HERMITE_CUBIC -> a < 0f ? 0f : a >= 1f ? 1f : a * a * (3f - 2f * a);
+                    case QUADRATIC_IN_OUT -> easeInOut(a, 2f);
+                    case CUBIC_IN_OUT -> easeInOut(a, 3f);
+                    case QUARTIC_IN_OUT -> easeInOut(a, 4f);
+                    case QUINTIC_IN_OUT -> easeInOut(a, 5f);
+                    case CIRCULAR_IN -> circularIn(a);
+                    case CIRCULAR_OUT -> circularOut(a);
+                    case CIRCULAR_IN_OUT ->
+                        a < 0.5f ? circularIn(a * 2f) * 0.5f : circularOut(a * 2f - 1f) * 0.5f + 0.5f;
+                    case EXP_IN -> expIn(a);
+                    case EXP_OUT -> expOut(a);
+                    case EXP_IN_OUT -> a < 0.5f ? expIn(a * 2f) * 0.5f : expOut(a * 2f - 1f) * 0.5f + 0.5f;
+                    case CUSTOM -> a;
+                };
         return clamp01(result);
     }
 

@@ -26,12 +26,14 @@ public abstract sealed class AbilityAsyncWaitGameplayTag extends AbilityAsync
 
     private final GameplayTag tag;
     private final boolean onlyTriggerOnce;
+
     @Nullable
     private AbilitySystemComponent.TagRegistration registration;
+
     private boolean answered;
 
-    AbilityAsyncWaitGameplayTag(ScriptTaskHost host, @Nullable Entity targetActor, @Nullable GameplayTag tag,
-                                boolean onlyTriggerOnce) {
+    AbilityAsyncWaitGameplayTag(
+            ScriptTaskHost host, @Nullable Entity targetActor, @Nullable GameplayTag tag, boolean onlyTriggerOnce) {
         super(host, targetActor);
         this.tag = tag == null ? GameplayTag.NONE : tag;
         this.onlyTriggerOnce = onlyTriggerOnce;
@@ -48,8 +50,11 @@ public abstract sealed class AbilityAsyncWaitGameplayTag extends AbilityAsync
         AbilitySystemComponent system = getAbilitySystemComponent();
         if (system == null) {
             // Unreal logs a warning here (:29-33)
-            WarnOnce.warn("ability-async-tag-no-system", "[es] {} was given a body with no ability system, so it ends at "
-                    + "once having waited for nothing", getClass().getSimpleName());
+            WarnOnce.warn(
+                    "ability-async-tag-no-system",
+                    "[es] {} was given a body with no ability system, so it ends at "
+                            + "once having waited for nothing",
+                    getClass().getSimpleName());
             endAction();
             return;
         }

@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
@@ -11,6 +13,8 @@ import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene;
+import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -19,11 +23,6 @@ import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.List;
-import java.util.function.Consumer;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>A collider with physics on</b> (doc 56 §21.7 #3–#4): with no rigid body over it, a solid that follows its object —
@@ -38,8 +37,7 @@ public final class SolidColliderGameTest {
     /** The table top over a pig's feet */
     private static final float TOP = 1.2f;
 
-    private SolidColliderGameTest() {
-    }
+    private SolidColliderGameTest() {}
 
     /** A pig carrying a table top, 2.4 across, its collision as {@code setup} says. */
     private static ColliderComponent table(GameTestHelper helper, int x, Consumer<ColliderComponent> setup) {
@@ -93,8 +91,10 @@ public final class SolidColliderGameTest {
         helper.onEachTick(() -> rigs.forEach(PoseSourcePhysicsGameTest.Rig::evaluate));
         double top = helper.absoluteVec(new Vec3(0, FLOOR + TOP + 0.1, 0)).y;
         helper.runAfterDelay(2, () -> {
-            assertTrue(helper, "the Physics Actor's table is solid, the others are not: " + solid.hasSolid() + " "
-                    + overlapping.hasSolid() + " " + queryOnly.hasSolid(),
+            assertTrue(
+                    helper,
+                    "the Physics Actor's table is solid, the others are not: " + solid.hasSolid() + " "
+                            + overlapping.hasSolid() + " " + queryOnly.hasSolid(),
                     solid.hasSolid() && overlapping.hasSolid() && !queryOnly.hasSolid());
             rigs.forEach(rig -> rig.physics.setSimulatePhysics(true));
         });
@@ -103,9 +103,13 @@ public final class SolidColliderGameTest {
                 double heldAt = held.boneInWorld("body").y;
                 double throughAt = through.boneInWorld("body").y;
                 double alsoAt = alsoThrough.boneInWorld("body").y;
-                assertTrue(helper, "held up on the table top at " + top + ": " + heldAt,
+                assertTrue(
+                        helper,
+                        "held up on the table top at " + top + ": " + heldAt,
                         heldAt > top - 0.05 && heldAt < top + 0.6);
-                assertTrue(helper, "both sides must block: through the one that overlaps physics bodies: " + throughAt,
+                assertTrue(
+                        helper,
+                        "both sides must block: through the one that overlaps physics bodies: " + throughAt,
                         throughAt < top - 0.5);
                 assertTrue(helper, "and through the query-only one: " + alsoAt, alsoAt < top - 0.5);
             } finally {
@@ -180,18 +184,24 @@ public final class SolidColliderGameTest {
 
         collider.setCollisionEnabled(CollisionEnabled.PHYSICS_ONLY);
         CollisionLease lease = collider.lease();
-        assertTrue(helper, "a lease adds queries: " + collider.collisionMode(),
+        assertTrue(
+                helper,
+                "a lease adds queries: " + collider.collisionMode(),
                 collider.collisionMode() == CollisionEnabled.QUERY_AND_PHYSICS);
         ESGameTestHelpers.tick(pig);
         assertTrue(helper, "found while leased, and still solid", rayAt(pig) == collider && collider.hasSolid());
         lease.close();
-        assertTrue(helper, "and its return takes them away: " + collider.collisionMode(),
+        assertTrue(
+                helper,
+                "and its return takes them away: " + collider.collisionMode(),
                 collider.collisionMode() == CollisionEnabled.PHYSICS_ONLY);
 
         collider.setProfile(CollisionProfiles.HURT_BOX);
         collider.setCollisionEnabled(CollisionEnabled.PHYSICS_ONLY);
         ESGameTestHelpers.tick(pig);
-        assertTrue(helper, "a hurt box blocks nothing: solid, it would bump into nothing, so it is none",
+        assertTrue(
+                helper,
+                "a hurt box blocks nothing: solid, it would bump into nothing, so it is none",
                 !collider.hasSolid());
         helper.succeed();
     }
@@ -209,7 +219,8 @@ public final class SolidColliderGameTest {
         }
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(2, 2, 3));
-        ColliderComponent collider = ColliderGameTest.mounted(helper, pig, c -> c.setProfile(CollisionProfiles.PHYSICS_ACTOR));
+        ColliderComponent collider =
+                ColliderGameTest.mounted(helper, pig, c -> c.setProfile(CollisionProfiles.PHYSICS_ACTOR));
         Vec3 start = pig.position();
         // carried along at 6 blocks a second
         for (int t = 1; t <= 6; t++) {
@@ -218,14 +229,18 @@ public final class SolidColliderGameTest {
         }
         org.joml.Vector3d[] stoppedAt = new org.joml.Vector3d[1];
         helper.runAfterDelay(7, () -> {
-            assertTrue(helper, "it was carried along", collider.hasSolid()
-                    && collider.solidPosition(new org.joml.Vector3d()).x > start.x + 1);
+            assertTrue(
+                    helper,
+                    "it was carried along",
+                    collider.hasSolid() && collider.solidPosition(new org.joml.Vector3d()).x > start.x + 1);
             collider.setTickEnabled(false);
         });
         helper.runAfterDelay(9, () -> stoppedAt[0] = collider.solidPosition(new org.joml.Vector3d()));
         helper.runAfterDelay(19, () -> {
             org.joml.Vector3d now = collider.solidPosition(new org.joml.Vector3d());
-            assertTrue(helper, "ten ticks undriven, it has not moved: " + stoppedAt[0] + " → " + now,
+            assertTrue(
+                    helper,
+                    "ten ticks undriven, it has not moved: " + stoppedAt[0] + " → " + now,
                     now.distance(stoppedAt[0]) < 1e-3);
             collider.setTickEnabled(true);
             helper.succeed();
@@ -239,8 +254,13 @@ public final class SolidColliderGameTest {
             return null;
         }
         Object[] met = {null};
-        world.castAll(null, new Vec3(pig.getX() - 1.2, pig.getY() + 1, pig.getZ()),
-                Collision.NO_TURN, new Vec3(pig.getX() + 1.2, pig.getY() + 1, pig.getZ()), ~0L, ~0L,
+        world.castAll(
+                null,
+                new Vec3(pig.getX() - 1.2, pig.getY() + 1, pig.getZ()),
+                Collision.NO_TURN,
+                new Vec3(pig.getX() + 1.2, pig.getY() + 1, pig.getZ()),
+                ~0L,
+                ~0L,
                 (owner, point, normal, fraction) -> {
                     met[0] = owner;
                     return true;

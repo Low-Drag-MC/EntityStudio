@@ -1,10 +1,5 @@
 package com.lowdragmc.entitystudio.core.tags;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -12,6 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /** {@link GameplayTags}: declaring, redirects, and the network table. */
 class GameplayTagsRegistryTest {
@@ -31,8 +30,10 @@ class GameplayTagsRegistryTest {
         assertEquals("", heavy.parent().comment(), "a parent gets no comment it was not given");
         assertEquals("test", heavy.source());
         assertEquals("test", heavy.parent().source(), "the parent is attributed to whoever implied it");
-        assertEquals(List.of(GameplayTag.of("ability"), GameplayTag.of("ability.attack"), heavy),
-                GameplayTags.registered(), "sorted by name");
+        assertEquals(
+                List.of(GameplayTag.of("ability"), GameplayTag.of("ability.attack"), heavy),
+                GameplayTags.registered(),
+                "sorted by name");
     }
 
     @Test
@@ -57,12 +58,19 @@ class GameplayTagsRegistryTest {
         GameplayTags.define("ability.dodge");
         GameplayTags.define("state.dead");
         GameplayTag ability = GameplayTag.of("ability");
-        assertEquals(List.of(GameplayTag.of("ability.attack"), GameplayTag.of("ability.dodge")),
+        assertEquals(
+                List.of(GameplayTag.of("ability.attack"), GameplayTag.of("ability.dodge")),
                 GameplayTags.children(ability));
-        assertEquals(List.of(ability, GameplayTag.of("state")), GameplayTags.children(GameplayTag.NONE),
+        assertEquals(
+                List.of(ability, GameplayTag.of("state")),
+                GameplayTags.children(GameplayTag.NONE),
                 "NONE's children are the roots");
-        assertEquals(List.of(GameplayTag.of("ability.attack"), GameplayTag.of("ability.attack.heavy"),
-                GameplayTag.of("ability.attack.light"), GameplayTag.of("ability.dodge")),
+        assertEquals(
+                List.of(
+                        GameplayTag.of("ability.attack"),
+                        GameplayTag.of("ability.attack.heavy"),
+                        GameplayTag.of("ability.attack.light"),
+                        GameplayTag.of("ability.dodge")),
                 GameplayTags.descendants(ability));
         assertTrue(GameplayTags.descendants(GameplayTag.of("state.dead")).isEmpty());
     }
@@ -105,8 +113,13 @@ class GameplayTagsRegistryTest {
         GameplayTag named = GameplayTag.of("only.named");
         int digest = GameplayTags.buildNetTable();
         List<GameplayTag> table = GameplayTags.netTable();
-        assertEquals(List.of(GameplayTag.of("ability"), GameplayTag.of("ability.attack"),
-                GameplayTag.of("state"), GameplayTag.of("state.dead")), table);
+        assertEquals(
+                List.of(
+                        GameplayTag.of("ability"),
+                        GameplayTag.of("ability.attack"),
+                        GameplayTag.of("state"),
+                        GameplayTag.of("state.dead")),
+                table);
         for (int i = 0; i < table.size(); i++) {
             assertEquals(i, table.get(i).netIndex());
             assertSame(table.get(i), GameplayTags.byNetIndex(i));
@@ -147,7 +160,8 @@ class GameplayTagsRegistryTest {
         GameplayTags.define("state.dead");
         GameplayTags.define("ability.attack.heavy");
         int server = GameplayTags.buildNetTable();
-        List<String> names = GameplayTags.netTable().stream().map(GameplayTag::name).toList();
+        List<String> names =
+                GameplayTags.netTable().stream().map(GameplayTag::name).toList();
         GameplayTags.resetForTests();
         GameplayTags.applyNetTable(names);
         assertEquals(server, GameplayTags.netDigest());

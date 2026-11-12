@@ -1,22 +1,5 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
-import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
-import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
-import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
-import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunction;
-import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunctions;
-import com.lowdragmc.entitystudio.core.animgraph.expr.NativeMath;
-import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
-import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import org.jetbrains.annotations.Nullable;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
-import java.util.Arrays;
-import java.util.function.BiConsumer;
-
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.GB;
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.compileOk;
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.constX;
@@ -26,6 +9,22 @@ import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.skeleton3;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
+import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
+import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
+import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunction;
+import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunctions;
+import com.lowdragmc.entitystudio.core.animgraph.expr.NativeMath;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import java.util.Arrays;
+import java.util.function.BiConsumer;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Vector maths, end to end through the compiler.
@@ -108,7 +107,7 @@ class VectorExpressionTest {
 
         @Override
         public int[] argWidths() {
-            return new int[]{width};
+            return new int[] {width};
         }
 
         @Override
@@ -168,9 +167,13 @@ class VectorExpressionTest {
     @Test
     void makeVectorWritesThreeIndependentComponents() {
         Probe probe = probe(3);
-        IRGraph ir = probeHost(new GB(IRGraph.ANIMGRAPH), (g, call) ->
-                g.wire(g.add(NodeTypeIds.EXPR_MAKE_VECTOR, opts("pin.x", 1f, "pin.y", 2f, "pin.z", 3f)),
-                        "out", call, "arg0"));
+        IRGraph ir = probeHost(
+                new GB(IRGraph.ANIMGRAPH),
+                (g, call) -> g.wire(
+                        g.add(NodeTypeIds.EXPR_MAKE_VECTOR, opts("pin.x", 1f, "pin.y", 2f, "pin.z", 3f)),
+                        "out",
+                        call,
+                        "arg0"));
 
         instance(ir).update(0.05f);
 
@@ -183,12 +186,12 @@ class VectorExpressionTest {
     void breakVectorTakesTheComponentTheWireLeavesFrom() {
         GB g = new GB(IRGraph.ANIMGRAPH);
         g.var("v", VarType.VECTOR, 0f);
-        Probe probe = probe(1);   // a width-3 value reaching this argument would not compile
+        Probe probe = probe(1); // a width-3 value reaching this argument would not compile
         IRGraph ir = probeHost(g, (gb, call) -> {
             IRNode get = gb.add(NodeTypeIds.VAR_GET, opts("var", "v"));
             IRNode split = gb.add(NodeTypeIds.EXPR_BREAK_VECTOR);
             gb.wire(get, "out", split, "in");
-            gb.wire(split, "y", call, "arg0");    // the middle component, by port name
+            gb.wire(split, "y", call, "arg0"); // the middle component, by port name
         });
 
         AnimGraphInstance inst = instance(ir);
@@ -218,9 +221,9 @@ class VectorExpressionTest {
         setVector(inst, "a", 1f, 2f, 3f);
         inst.update(0.05f);
 
-        assertEquals(4f, probe.captured[0], EPS);   // (1+1)*2
-        assertEquals(6f, probe.captured[1], EPS);   // (2+1)*2
-        assertEquals(8f, probe.captured[2], EPS);   // (3+1)*2
+        assertEquals(4f, probe.captured[0], EPS); // (1+1)*2
+        assertEquals(6f, probe.captured[1], EPS); // (2+1)*2
+        assertEquals(8f, probe.captured[2], EPS); // (3+1)*2
     }
 
     @Test
@@ -242,7 +245,7 @@ class VectorExpressionTest {
 
         setVector(inst, "v", 0f, 0f, 0f);
         inst.update(0.05f);
-        assertEquals(0f, probe.captured[0], EPS);   // and no NaN
+        assertEquals(0f, probe.captured[0], EPS); // and no NaN
     }
 
     /**
@@ -312,13 +315,14 @@ class VectorExpressionTest {
         g.var("v", VarType.VECTOR, 0f);
         IRGraph ir = pinHost(g, (gb, blend) -> {
             IRNode add = gb.add(NodeTypeIds.EXPR_ADD);
-            gb.wire(gb.add(NodeTypeIds.VAR_GET, opts("var", "v")), "out", add, "a");   // vector into a number pin
+            gb.wire(gb.add(NodeTypeIds.VAR_GET, opts("var", "v")), "out", add, "a"); // vector into a number pin
             gb.wire(add, "out", blend, "alpha");
         });
 
         CompileResult result = AnimGraphCompiler.compile(ir);
         assertFalse(result.success());
-        assertTrue(result.report().messages().toString().contains("takes a number"),
+        assertTrue(
+                result.report().messages().toString().contains("takes a number"),
                 result.report().messages().toString());
     }
 
@@ -328,13 +332,14 @@ class VectorExpressionTest {
         g.var("s", VarType.FLOAT, 0f);
         IRGraph ir = pinHost(g, (gb, blend) -> {
             IRNode length = gb.add(NodeTypeIds.EXPR_LENGTH);
-            gb.wire(gb.add(NodeTypeIds.VAR_GET, opts("var", "s")), "out", length, "in");  // number into a vector pin
+            gb.wire(gb.add(NodeTypeIds.VAR_GET, opts("var", "s")), "out", length, "in"); // number into a vector pin
             gb.wire(length, "out", blend, "alpha");
         });
 
         CompileResult result = AnimGraphCompiler.compile(ir);
         assertFalse(result.success());
-        assertTrue(result.report().messages().toString().contains("takes a vector"),
+        assertTrue(
+                result.report().messages().toString().contains("takes a vector"),
                 result.report().messages().toString());
     }
 
@@ -418,13 +423,15 @@ class VectorExpressionTest {
         g.wire(high, "pose", blend, "b");
         g.wire(blend, "pose", out, "result");
         g.wire(get, "out", split, "in");
-        g.wire(split, "z", blend, "alpha");     // Z, deliberately not X
+        g.wire(split, "z", blend, "alpha"); // Z, deliberately not X
 
-        AnimGraphInstance inst = AnimGraphBinding.bind(compileOk(g.build()), skeleton3(),
-                resolver(constX("low", "spine", 0f, 1f, true),
-                        constX("high", "spine", 10f, 1f, true))).newInstance();
+        AnimGraphInstance inst = AnimGraphBinding.bind(
+                        compileOk(g.build()),
+                        skeleton3(),
+                        resolver(constX("low", "spine", 0f, 1f, true), constX("high", "spine", 10f, 1f, true)))
+                .newInstance();
         int slot = inst.paramIndex("v");
-        inst.setFloat(slot, 1f);        // X — what a dropped port would read
+        inst.setFloat(slot, 1f); // X — what a dropped port would read
         inst.setFloat(slot + 1, 0f);
         inst.setFloat(slot + 2, 0.25f); // Z — what the wire actually asks for
         inst.update(0.05f);

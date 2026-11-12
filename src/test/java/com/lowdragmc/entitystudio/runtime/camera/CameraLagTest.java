@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.camera;
 
-import org.joml.Vector3d;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.joml.Vector3d;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The camera layer's clocks and limits, tested without a window</b>: how far an arm moves toward
@@ -57,8 +57,7 @@ class CameraLagTest {
         assertEquals(90f, arm.yaw(), 1e-4f, "the first frame has no previous angle to ease from");
 
         arm.followTowards(180f, 0f, 1f / 60f);
-        assertTrue(arm.yaw() < 100f,
-                "and every frame after it eases, got " + arm.yaw());
+        assertTrue(arm.yaw() < 100f, "and every frame after it eases, got " + arm.yaw());
     }
 
     /**
@@ -78,15 +77,15 @@ class CameraLagTest {
 
         assertEquals(63.2f, travelled60, 1.5f, "60 fps should cover 1 - e^-1 of the gap");
         assertEquals(63.2f, travelled240, 1.5f, "and 240 fps the same");
-        assertTrue(Math.abs(travelled60 - travelled240) < 1f,
-                "the two frame rates disagree by " + Math.abs(travelled60 - travelled240)
-                        + " degrees over one second");
+        assertTrue(
+                Math.abs(travelled60 - travelled240) < 1f,
+                "the two frame rates disagree by " + Math.abs(travelled60 - travelled240) + " degrees over one second");
     }
 
     /** One second of chasing a target 100° away, at {@code fps} frames per second. */
     private static float travelAfterOneSecond(int fps) {
         SpringArmComponent arm = lagging(1f);
-        arm.followTowards(0f, 0f, 1f / fps);   // place it
+        arm.followTowards(0f, 0f, 1f / fps); // place it
         for (int i = 0; i < fps; i++) {
             arm.followTowards(100f, 0f, 1f / fps);
         }
@@ -103,12 +102,11 @@ class CameraLagTest {
     @Test
     void theYawTakesTheShortWayRound() {
         SpringArmComponent arm = lagging(1f);
-        arm.followTowards(179f, 0f, 1f / 60f);   // place it
+        arm.followTowards(179f, 0f, 1f / 60f); // place it
 
-        arm.followTowards(-179f, 0f, 0.5f);      // alpha = 0.5, so halfway
+        arm.followTowards(-179f, 0f, 0.5f); // alpha = 0.5, so halfway
         float yaw = arm.yaw();
-        assertTrue(Math.abs(Math.abs(yaw) - 180f) < 1f,
-                "halfway from 179 to -179 is +-180, not 0 — got " + yaw);
+        assertTrue(Math.abs(Math.abs(yaw) - 180f) < 1f, "halfway from 179 to -179 is +-180, not 0 — got " + yaw);
     }
 
     /**
@@ -149,7 +147,10 @@ class CameraLagTest {
     @Test
     void theDefaultLimitsChangeNothing() {
         CameraComponent camera = new CameraComponent();
-        assertEquals(1234f, camera.allowedPitchDelta(80f, 1234f), 1e-3f,
+        assertEquals(
+                1234f,
+                camera.allowedPitchDelta(80f, 1234f),
+                1e-3f,
                 "a component nobody configured must hand the ask straight through, however absurd");
     }
 
@@ -157,7 +158,7 @@ class CameraLagTest {
     @Test
     void thePitchIsAPlainInterpolation() {
         SpringArmComponent arm = lagging(1f);
-        arm.followTowards(0f, -80f, 1f / 60f);   // place it
+        arm.followTowards(0f, -80f, 1f / 60f); // place it
         arm.followTowards(0f, 80f, 0.5f);
         assertEquals(0f, arm.pitch(), 1e-3f, "halfway from -80 to 80 is 0");
     }
@@ -200,14 +201,15 @@ class CameraLagTest {
 
         assertEquals(6.32, trailed60, 0.15, "60 fps should cover 1 - e^-1 of a ten block gap");
         assertEquals(6.32, trailed240, 0.15, "and 240 fps the same");
-        assertTrue(Math.abs(trailed60 - trailed240) < 0.1,
+        assertTrue(
+                Math.abs(trailed60 - trailed240) < 0.1,
                 "the two frame rates disagree by " + Math.abs(trailed60 - trailed240) + " blocks");
     }
 
     /** One second of chasing a body ten blocks away, at {@code fps} frames per second. */
     private static double pivotAfterOneSecond(int fps) {
         SpringArmComponent arm = trailing(1f);
-        follow(arm, 0, 64, 0, 1f / fps);   // place it
+        follow(arm, 0, 64, 0, 1f / fps); // place it
         Vector3d at = null;
         for (int i = 0; i < fps; i++) {
             at = follow(arm, 10, 64, 0, 1f / fps);
@@ -226,7 +228,7 @@ class CameraLagTest {
     void theLagIsCappedWhenAMaximumIsSet() {
         SpringArmComponent arm = trailing(1f);
         arm.lagMaxDistance = 2f;
-        follow(arm, 0, 64, 0, 1f / 60f);   // place it
+        follow(arm, 0, 64, 0, 1f / 60f); // place it
 
         // one frame at 60fps covers 1/60th of the gap, so an unclamped pivot would sit 9.83 back
         Vector3d at = follow(arm, 10, 64, 0, 1f / 60f);
@@ -238,7 +240,7 @@ class CameraLagTest {
     @Test
     void noMaximumMeansNoClamp() {
         SpringArmComponent arm = trailing(1f);
-        follow(arm, 0, 64, 0, 1f / 60f);   // place it
+        follow(arm, 0, 64, 0, 1f / 60f); // place it
 
         Vector3d at = follow(arm, 10, 64, 0, 1f / 60f);
 
@@ -255,7 +257,7 @@ class CameraLagTest {
     @Test
     void aTeleportIsNotEasedTowards() {
         SpringArmComponent arm = trailing(1f);
-        follow(arm, 0, 64, 0, 1f / 60f);   // place it
+        follow(arm, 0, 64, 0, 1f / 60f); // place it
 
         Vector3d at = follow(arm, 4000, 64, -2000, 1f / 60f);
 
@@ -274,7 +276,7 @@ class CameraLagTest {
     @Test
     void beingFarBehindIsNotATeleport() {
         SpringArmComponent arm = trailing(0.5f);
-        follow(arm, 0, 64, 0, 1f / 20f);   // place it
+        follow(arm, 0, 64, 0, 1f / 20f); // place it
 
         // a body crossing 20 blocks a second, in one-block steps, for a second and a half
         Vector3d at = null;
@@ -283,8 +285,7 @@ class CameraLagTest {
         }
 
         double behind = 30 - at.x;
-        assertTrue(behind > 16.0,
-                "this body has outrun the snap distance, which is the point: behind by " + behind);
+        assertTrue(behind > 16.0, "this body has outrun the snap distance, which is the point: behind by " + behind);
         assertTrue(at.x > 0.5, "and the pivot has been moving the whole time, at " + at.x);
     }
 }

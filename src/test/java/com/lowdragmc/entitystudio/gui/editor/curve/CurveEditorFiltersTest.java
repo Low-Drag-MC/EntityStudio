@@ -1,18 +1,17 @@
 package com.lowdragmc.entitystudio.gui.editor.curve;
 
-import com.lowdragmc.entitystudio.core.curve.RichCurve;
-import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
-import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
-import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
+import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
+import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unreal's filters as the curve asset editor runs them ({@link CurveEditorFilters}, doc 52 research
@@ -57,7 +56,8 @@ class CurveEditorFiltersTest {
         RichCurveKey first = curve.addKey(0.1f, 1);
         RichCurveKey last = curve.addKey(0.6f, 2);
         List<RichCurveKey> out = CurveEditorFilters.bake(model(curve), List.of(first, last), bakeEvery(0.25f));
-        // 0.1f and 0.6f are not whole frames at 60000/s: both deleted, the samples from 0.1 and 0.6 exactly, 2 intervals
+        // 0.1f and 0.6f are not whole frames at 60000/s: both deleted, the samples from 0.1 and 0.6 exactly, 2
+        // intervals
         assertEquals(3, curve.numKeys());
         assertFalse(curve.contains(first));
         assertFalse(curve.contains(last));
@@ -98,9 +98,10 @@ class CurveEditorFiltersTest {
         RichCurveKey onTheLine = curve.addKey(1, 1);
         RichCurveKey c = curve.addKey(2, 2);
         RichCurveKey turn = curve.addKey(3, 0);
-        List<RichCurveKey> left = CurveEditorFilters.simplify(model(curve), List.of(a, onTheLine, c, turn),
-                new CurveEditorFilters.SimplifySettings());
-        assertEquals(List.of(a, c, turn), curve.keys(), "the line 0 → 2 reads 1 at 1; the line 0 → 0 reads 0 at 2, not 2");
+        List<RichCurveKey> left = CurveEditorFilters.simplify(
+                model(curve), List.of(a, onTheLine, c, turn), new CurveEditorFilters.SimplifySettings());
+        assertEquals(
+                List.of(a, c, turn), curve.keys(), "the line 0 → 2 reads 1 at 1; the line 0 → 0 reads 0 at 2, not 2");
         assertEquals(List.of(a, c, turn), left, "what is selected afterwards: what is left of the keys given");
     }
 
@@ -182,12 +183,13 @@ class CurveEditorFiltersTest {
     /** Samples counted, not summed, and the last on the last key: the range keeps its end where the steps fall short. */
     @Test
     void smartReduceKeepsTheEndOffTheSampleSteps() {
-        for (float end : new float[]{0.95f, 1f}) {
+        for (float end : new float[] {0.95f, 1f}) {
             RichCurve curve = new RichCurve();
             curve.addKey(0, 0);
             curve.addKey(end * 0.5f, 1);
             curve.addKey(end, 0);
-            CurveEditorFilters.smartReduce(model(curve), List.copyOf(curve.keys()), new CurveEditorFilters.SmartReduceSettings());
+            CurveEditorFilters.smartReduce(
+                    model(curve), List.copyOf(curve.keys()), new CurveEditorFilters.SmartReduceSettings());
             assertEquals(0f, curve.firstKey().time, 1e-6f);
             assertEquals(end, curve.lastKey().time, 1e-6f, "at 30 a second the steps stop at 0.9333 before 0.95");
         }
@@ -201,7 +203,8 @@ class CurveEditorFiltersTest {
         }
         CurveEditorFilters.SmartReduceSettings onlyStatic = new CurveEditorFilters.SmartReduceSettings();
         onlyStatic.onlyReduceStaticChannels = true;
-        assertEquals(List.of(), CurveEditorFilters.smartReduce(model(changing), List.copyOf(changing.keys()), onlyStatic));
+        assertEquals(
+                List.of(), CurveEditorFilters.smartReduce(model(changing), List.copyOf(changing.keys()), onlyStatic));
         assertEquals(5, changing.numKeys(), "a curve whose value changes is left alone");
 
         RichCurve flat = new RichCurve();
@@ -222,16 +225,20 @@ class CurveEditorFiltersTest {
         for (int i = 0; i < 3; i++) {
             stacked.addKey(1, i);
         }
-        assertEquals(List.of(), CurveEditorFilters.smartReduce(model(stacked), List.copyOf(stacked.keys()),
-                new CurveEditorFilters.SmartReduceSettings()));
+        assertEquals(
+                List.of(),
+                CurveEditorFilters.smartReduce(
+                        model(stacked), List.copyOf(stacked.keys()), new CurveEditorFilters.SmartReduceSettings()));
         assertEquals(3, stacked.numKeys());
 
         RichCurve huge = new RichCurve();
         huge.addKey(0, 0);
         huge.addKey(1, 1);
         huge.addKey(1e6f, 0);
-        assertEquals(List.of(), CurveEditorFilters.smartReduce(model(huge), List.copyOf(huge.keys()),
-                new CurveEditorFilters.SmartReduceSettings()));
+        assertEquals(
+                List.of(),
+                CurveEditorFilters.smartReduce(
+                        model(huge), List.copyOf(huge.keys()), new CurveEditorFilters.SmartReduceSettings()));
         assertEquals(3, huge.numKeys(), "30 million samples");
     }
 

@@ -13,8 +13,7 @@ import org.joml.Vector2f;
  */
 final class MoveGraphs {
 
-    private MoveGraphs() {
-    }
+    private MoveGraphs() {}
 
     /** A node of the editor node class {@code type}, at {@code (x, y)}. */
     static NodeModel node(CustomGraphModelImpl model, Class<?> type, float x, float y) {

@@ -8,7 +8,8 @@ package com.lowdragmc.entitystudio.core.warp;
 public final class CompositeCondition extends SwitchOffCondition {
 
     public enum LogicOp {
-        OR, AND;
+        OR,
+        AND;
 
         private static final LogicOp[] VALUES = values();
 
@@ -25,8 +26,13 @@ public final class CompositeCondition extends SwitchOffCondition {
         this(effect, a, logic, b, true, 0);
     }
 
-    public CompositeCondition(SwitchOffEffect effect, SwitchOffCondition a, LogicOp logic, SwitchOffCondition b,
-                              boolean useWarpTargetAsLocation, int targetEntityId) {
+    public CompositeCondition(
+            SwitchOffEffect effect,
+            SwitchOffCondition a,
+            LogicOp logic,
+            SwitchOffCondition b,
+            boolean useWarpTargetAsLocation,
+            int targetEntityId) {
         super(effect, useWarpTargetAsLocation, targetEntityId);
         if (a == null || b == null) {
             throw new IllegalArgumentException("a composite condition needs both sides");

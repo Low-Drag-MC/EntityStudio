@@ -48,7 +48,10 @@ public final class SkeletonWarpPoints implements WarpPointResolver {
         this.montage = montage;
         this.clips = clips;
         this.skeleton = skeleton;
-        this.segments = new Segment[montage.slotTrackCount() == 0 ? 0 : montage.slotTrack(0).segments().size()];
+        this.segments = new Segment
+                [montage.slotTrackCount() == 0
+                        ? 0
+                        : montage.slotTrack(0).segments().size()];
     }
 
     @Override

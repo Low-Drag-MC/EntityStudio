@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.navigation;
 
 import com.lowdragmc.entitystudio.core.navigation.NavLink;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
-
-import java.util.function.Consumer;
 
 /**
  * <b>The links a kind of block makes</b> (doc 60 §3.2, §6 ③) — a mod's lift, teleporter or launch pad: put down, it has

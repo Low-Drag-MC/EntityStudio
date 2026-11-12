@@ -19,11 +19,9 @@ import net.minecraft.world.phys.Vec3;
 public final class PlayerViewPoints {
 
     /** A view point: where from, and the unit direction. */
-    public record ViewPoint(Vec3 origin, Vec3 direction) {
-    }
+    public record ViewPoint(Vec3 origin, Vec3 direction) {}
 
-    private PlayerViewPoints() {
-    }
+    private PlayerViewPoints() {}
 
     /** The player's view point: at the frame being drawn for this client's own player, at the tick otherwise. */
     public static ViewPoint of(Player player) {

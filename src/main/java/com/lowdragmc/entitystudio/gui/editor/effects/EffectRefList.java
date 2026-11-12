@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.gui.editor.effects;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
-
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -15,19 +14,22 @@ import java.util.function.Supplier;
  */
 final class EffectRefList {
 
-    private EffectRefList() {
-    }
+    private EffectRefList() {}
 
     /**
      * @param refs    the list being edited — read each time, as an array row hands over the live owner
      * @param changed told after every edit, so the owner writes itself back
      * @param addId   what the + button is called, for whoever has to find it
      */
-    static ArrayConfiguratorGroup<String> of(String nameKey, String tipKey, Supplier<List<String>> refs,
-                                             Runnable changed, String addId) {
+    static ArrayConfiguratorGroup<String> of(
+            String nameKey, String tipKey, Supplier<List<String>> refs, Runnable changed, String addId) {
         // open, as the ability's additional costs are: it is drawn only where it means something already
-        ArrayConfiguratorGroup<String> list = new ArrayConfiguratorGroup<>(nameKey, false, refs,
-                (getter, setter) -> AssetPickers.row("", ESAssetKinds.EFFECT, getter, setter), true);
+        ArrayConfiguratorGroup<String> list = new ArrayConfiguratorGroup<>(
+                nameKey,
+                false,
+                refs,
+                (getter, setter) -> AssetPickers.row("", ESAssetKinds.EFFECT, getter, setter),
+                true);
         list.setTips(tipKey);
         list.setAddDefault(() -> "");
         list.setCanAdd(true);

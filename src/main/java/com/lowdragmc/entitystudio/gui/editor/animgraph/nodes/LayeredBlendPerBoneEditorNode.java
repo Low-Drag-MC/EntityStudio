@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
@@ -13,13 +13,12 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Per-bone layered blend (Unreal's Layered Blend Per Bone). A base pose with <b>layers</b> stacked
@@ -120,24 +119,26 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
                 // only way to write a filter. With a bone field on every row it had nothing left to
                 // offer, and it lied: it was built once and never re-read the option, so every
                 // edit made through the rows left it showing something that was no longer true.
-                .withConfigurable((value, type) -> IConfigurable.create(group ->
-                        group.addConfigurator(new LayerListConfigurator(this))))
+                .withConfigurable((value, type) ->
+                        IConfigurable.create(group -> group.addConfigurator(new LayerListConfigurator(this))))
                 .showInInspectorOnly()
                 .build();
         context.addOption("blendMode", TypeHandles.STRING)
                 .withDisplayName(Component.empty())
                 .withDefaultValue(MODE_BRANCH_FILTER)
-                .withConfigurable((value, type) -> IConfigurable.create(group ->
-                        group.addConfigurator(new SelectorConfigurator<>(
+                .withConfigurable(
+                        (value, type) -> IConfigurable.create(group -> group.addConfigurator(new SelectorConfigurator<>(
                                 "es.node.option.blend_mode",
-                                () -> value.getValue() instanceof String s && !s.isEmpty()
-                                        ? s : MODE_BRANCH_FILTER,
+                                () -> value.getValue() instanceof String s && !s.isEmpty() ? s : MODE_BRANCH_FILTER,
                                 value::setValue,
-                                MODE_BRANCH_FILTER, false,
+                                MODE_BRANCH_FILTER,
+                                false,
                                 List.of(MODE_BRANCH_FILTER, MODE_BLEND_MASK),
-                                mode -> Component.translatable(MODE_BLEND_MASK.equals(mode)
-                                        ? "es.node.option.blend_mode.mask"
-                                        : "es.node.option.blend_mode.branch_filter").getString()))))
+                                mode -> Component.translatable(
+                                                MODE_BLEND_MASK.equals(mode)
+                                                        ? "es.node.option.blend_mode.mask"
+                                                        : "es.node.option.blend_mode.branch_filter")
+                                        .getString()))))
                 .showInInspectorOnly()
                 .build();
         // Storage only: a layer's mask is edited on that layer's row, beside its bones, because
@@ -301,15 +302,13 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
     // ---------------------------------------------------------------- moving the wires
 
     /** What a layer's two pins were holding before the list changed shape. */
-    private record PinState(@Nullable PortModel pose, @Nullable PortModel weight,
-                            @Nullable Object weightValue) {
-    }
+    private record PinState(@Nullable PortModel pose, @Nullable PortModel weight, @Nullable Object weightValue) {}
 
     private PinState[] capturePins(NodeModel model, int count) {
         PinState[] out = new PinState[count];
         for (int i = 0; i < count; i++) {
-            out[i] = new PinState(sourceOf(model, "blend" + i), sourceOf(model, "weight" + i),
-                    constantOf(model, "weight" + i));
+            out[i] = new PinState(
+                    sourceOf(model, "blend" + i), sourceOf(model, "weight" + i), constantOf(model, "weight" + i));
         }
         return out;
     }
@@ -342,7 +341,7 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
             int from = wanted.get(i).origin();
             PinState state = from >= 0 && from < was.length ? was[from] : null;
             if (state == null) {
-                continue;   // a layer the author has just added: nothing was ever on it
+                continue; // a layer the author has just added: nothing was ever on it
             }
             connect(model, "blend" + i, state.pose());
             connect(model, "weight" + i, state.weight());
@@ -424,8 +423,7 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
      * one-element list and land on the first.
      */
     public static String withMaskAt(String packed, int layer, String ref, int layers) {
-        List<String> parts = new ArrayList<>(List.of(packed.isEmpty()
-                ? new String[0] : packed.split("\n", -1)));
+        List<String> parts = new ArrayList<>(List.of(packed.isEmpty() ? new String[0] : packed.split("\n", -1)));
         while (parts.size() < Math.max(layers, layer + 1)) {
             parts.add("");
         }

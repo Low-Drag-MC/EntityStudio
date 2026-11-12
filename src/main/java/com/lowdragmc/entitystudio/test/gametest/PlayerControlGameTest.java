@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
@@ -8,6 +11,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
@@ -16,6 +20,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MoveCorrection;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.ServerPrediction;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -24,12 +29,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 
 /**
  * <b>The server simulating a body from what a client asked for, and vanilla staying out of it.</b>
@@ -43,8 +42,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 @GameTestHolder(EntityStudio.MODID)
 public final class PlayerControlGameTest {
 
-    private PlayerControlGameTest() {
-    }
+    private PlayerControlGameTest() {}
 
     /**
      * <b>Players' velocity is broadcast now.</b> Vanilla withholds it, and a mover watching one
@@ -63,10 +61,8 @@ public final class PlayerControlGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aPlayersVelocityIsBroadcast(GameTestHelper helper) {
-        assertTrue(helper, "EntityType.PLAYER.trackDeltas() must be on",
-                EntityType.PLAYER.trackDeltas());
-        assertTrue(helper, "and nothing else was turned on by accident",
-                !EntityType.PAINTING.trackDeltas());
+        assertTrue(helper, "EntityType.PLAYER.trackDeltas() must be on", EntityType.PLAYER.trackDeltas());
+        assertTrue(helper, "and nothing else was turned on by accident", !EntityType.PAINTING.trackDeltas());
         helper.succeed();
     }
 
@@ -89,7 +85,9 @@ public final class PlayerControlGameTest {
         undriven.setNoGravity(false);
         assertTrue(helper, "a pig nobody drives is not driven", !DrivenEntities.isDriven(undriven));
         undriven.travel(Vec3.ZERO);
-        assertTrue(helper, "and vanilla pulls it down, got " + undriven.getDeltaMovement().y,
+        assertTrue(
+                helper,
+                "and vanilla pulls it down, got " + undriven.getDeltaMovement().y,
                 undriven.getDeltaMovement().y < -1e-4);
 
         LivingEntity driven = ESGameTestHelpers.pig(helper, new BlockPos(3, 4, 1));
@@ -97,8 +95,7 @@ public final class PlayerControlGameTest {
         driven.setDeltaMovement(Vec3.ZERO);
         assertTrue(helper, "the second pig is driven", DrivenEntities.isDriven(driven));
         driven.travel(Vec3.ZERO);
-        assertEq(helper, "and vanilla left its velocity alone",
-                0f, (float) driven.getDeltaMovement().y, 1e-6f);
+        assertEq(helper, "and vanilla left its velocity alone", 0f, (float) driven.getDeltaMovement().y, 1e-6f);
         helper.succeed();
     }
 
@@ -123,8 +120,8 @@ public final class PlayerControlGameTest {
 
         pig.setDeltaMovement(Vec3.ZERO);
         pig.travel(Vec3.ZERO);
-        assertTrue(helper, "so vanilla still moves it, got " + pig.getDeltaMovement().y,
-                pig.getDeltaMovement().y < -1e-4);
+        assertTrue(
+                helper, "so vanilla still moves it, got " + pig.getDeltaMovement().y, pig.getDeltaMovement().y < -1e-4);
         helper.succeed();
     }
 
@@ -167,10 +164,8 @@ public final class PlayerControlGameTest {
             ESGameTestHelpers.tick(entity);
         }
 
-        assertTrue(helper, "it walked, from " + startZ + " to " + entity.getZ(),
-                entity.getZ() - startZ > 1.0);
-        assertTrue(helper, "and reports a real speed, got " + mover.horizontalSpeed(),
-                mover.horizontalSpeed() > 1f);
+        assertTrue(helper, "it walked, from " + startZ + " to " + entity.getZ(), entity.getZ() - startZ > 1.0);
+        assertTrue(helper, "and reports a real speed, got " + mover.horizontalSpeed(), mover.horizontalSpeed() > 1f);
         assertEq(helper, "with nothing left waiting", 0, mover.prediction().backlog());
         helper.succeed();
     }
@@ -207,11 +202,12 @@ public final class PlayerControlGameTest {
         for (int seq = 40; seq < 80; seq++) {
             prediction.receive(batch(entity, forward(seq)));
         }
-        assertEq(helper, "and twice as much arriving does not make it any deeper",
-                queued, prediction.backlog());
+        assertEq(helper, "and twice as much arriving does not make it any deeper", queued, prediction.backlog());
 
         ESGameTestHelpers.tick(entity);
-        assertTrue(helper, "one tick does not spend it all in one go, left " + prediction.backlog(),
+        assertTrue(
+                helper,
+                "one tick does not spend it all in one go, left " + prediction.backlog(),
                 prediction.backlog() > 0 && prediction.backlog() < queued);
 
         // generously more than the depth, because draining is the property and how long it takes is
@@ -250,9 +246,15 @@ public final class PlayerControlGameTest {
         assertTrue(helper, "nothing to correct", prediction.correctionFor(mover, entity) == null);
 
         // and now a claim that is plainly wrong
-        prediction.receive(new MoveBatch(1, List.of(MoveIntent.NONE.withSeq(1)),
-                entity.getX() + 5, entity.getY(), entity.getZ(),
-                mover.state().yaw, mover.state().modeId, MoveBatch.trackOf(mover.state()),
+        prediction.receive(new MoveBatch(
+                1,
+                List.of(MoveIntent.NONE.withSeq(1)),
+                entity.getX() + 5,
+                entity.getY(),
+                entity.getZ(),
+                mover.state().yaw,
+                mover.state().modeId,
+                MoveBatch.trackOf(mover.state()),
                 MoveBatch.modifiersOf(mover.state())));
         ESGameTestHelpers.tick(entity);
         MoveCorrection correction = prediction.correctionFor(mover, entity);
@@ -267,8 +269,7 @@ public final class PlayerControlGameTest {
         double serverX = entity.getX();
         var restored = new com.lowdragmc.entitystudio.runtime.movement.MoveSnapshot();
         assertTrue(helper, "and decodes", correction.into(restored, mover, entity));
-        assertEq(helper, "and carries where the server really was",
-                (float) serverX, (float) restored.x(), 1e-4f);
+        assertEq(helper, "and carries where the server really was", (float) serverX, (float) restored.x(), 1e-4f);
         helper.succeed();
     }
 
@@ -296,18 +297,31 @@ public final class PlayerControlGameTest {
             slowedMover.prediction().receive(batch(slowed, MoveIntent.NONE.withSeq(seq)));
             ESGameTestHelpers.tick(moded);
             ESGameTestHelpers.tick(slowed);
-            assertTrue(helper, "nothing to correct on " + seq,
+            assertTrue(
+                    helper,
+                    "nothing to correct on " + seq,
                     modedMover.prediction().correctionFor(modedMover, moded) == null
                             && slowedMover.prediction().correctionFor(slowedMover, slowed) == null);
         }
 
         // the right place, in a mode the server is not running
         var state = modedMover.state();
-        modedMover.prediction().receive(new MoveBatch(1, List.of(MoveIntent.NONE.withSeq(4)),
-                moded.getX(), moded.getY(), moded.getZ(), state.yaw, "es:falling",
-                MoveBatch.trackOf(state), MoveBatch.modifiersOf(state)));
+        modedMover
+                .prediction()
+                .receive(new MoveBatch(
+                        1,
+                        List.of(MoveIntent.NONE.withSeq(4)),
+                        moded.getX(),
+                        moded.getY(),
+                        moded.getZ(),
+                        state.yaw,
+                        "es:falling",
+                        MoveBatch.trackOf(state),
+                        MoveBatch.modifiersOf(state)));
         ESGameTestHelpers.tick(moded);
-        assertTrue(helper, "a mode the server is not in is corrected",
+        assertTrue(
+                helper,
+                "a mode the server is not in is corrected",
                 modedMover.prediction().correctionFor(modedMover, moded) != null);
 
         // the right place and mode, without the slow the server put on the body after the move.
@@ -315,9 +329,10 @@ public final class PlayerControlGameTest {
         // (MovementModifier.cpp:557-578)
         slowedMover.prediction().receive(batch(slowed, MoveIntent.NONE.withSeq(4)));
         ESGameTestHelpers.tick(slowed);
-        slowedMover.queueModifier(com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier
-                .of(0.5f, -1f));
-        assertTrue(helper, "a modifier the client does not have is corrected",
+        slowedMover.queueModifier(com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier.of(0.5f, -1f));
+        assertTrue(
+                helper,
+                "a modifier the client does not have is corrected",
                 slowedMover.prediction().correctionFor(slowedMover, slowed) != null);
         helper.succeed();
     }
@@ -354,8 +369,16 @@ public final class PlayerControlGameTest {
         // a rejected read has no moves and starts no session: a repeat of the new session's own
         // move after it is still one already run
         var state = mover.state();
-        prediction.receive(new MoveBatch(0, List.of(), entity.getX(), entity.getY(), entity.getZ(),
-                state.yaw, state.modeId, MoveBatch.NO_TRACK, MoveBatch.modifiersOf(state)));
+        prediction.receive(new MoveBatch(
+                0,
+                List.of(),
+                entity.getX(),
+                entity.getY(),
+                entity.getZ(),
+                state.yaw,
+                state.modeId,
+                MoveBatch.NO_TRACK,
+                MoveBatch.modifiersOf(state)));
         prediction.receive(batch(8, entity, forward(3)));
         ESGameTestHelpers.tick(entity);
         assertEq(helper, "a repeat of an old move is still dropped", 5, prediction.lastAppliedSeq());
@@ -382,8 +405,7 @@ public final class PlayerControlGameTest {
         for (int i = 0; i < 15; i++) {
             ESGameTestHelpers.tick(entity);
         }
-        assertEq(helper, "silence stops it rather than leaving it running",
-                0f, mover.horizontalSpeed(), 1e-3f);
+        assertEq(helper, "silence stops it rather than leaving it running", 0f, mover.horizontalSpeed(), 1e-3f);
         helper.succeed();
     }
 
@@ -405,8 +427,16 @@ public final class PlayerControlGameTest {
         character.yaw = 137.5f;
         character.flags = MoveFlags.LOOK | MoveFlags.SPRINT | MoveFlags.PRONE | MoveFlags.TOGGLE_FLY;
 
-        MoveBatch sent = new MoveBatch(-123456789, List.of(first, forward(8), forward(9)), 1.5, 2.5, -3.5,
-                -42.25f, "es:falling", 0.375f, -1234567);
+        MoveBatch sent = new MoveBatch(
+                -123456789,
+                List.of(first, forward(8), forward(9)),
+                1.5,
+                2.5,
+                -3.5,
+                -42.25f,
+                "es:falling",
+                0.375f,
+                -1234567);
         ESStateBytes out = new ESStateBytes(64);
         sent.write(out);
         MoveBatch back = MoveBatch.read(ESStateBytes.reading(out.toByteArray()));
@@ -414,12 +444,16 @@ public final class PlayerControlGameTest {
         assertEq(helper, "the prediction it belongs to", -123456789, back.session());
         assertEq(helper, "every move arrives", 3, back.moves().size());
         assertEq(helper, "and keeps its number", 7, back.moves().get(0).seq());
-        assertEq(helper, "and the last one keeps its own", 9, back.moves().get(2).seq());
+        assertEq(
+                helper, "and the last one keeps its own", 9, back.moves().get(2).seq());
         CharacterIntentBlock arrived = CharacterIntentBlock.of(back.moves().get(0));
         assertEq(helper, "the push survives", 1f, arrived.forward, 1e-5f);
         assertEq(helper, "and the frame it was measured in", 137.5f, arrived.yaw, 1e-3f);
-        assertTrue(helper, "and every button, the highest bit too",
-                MoveFlags.has(arrived.flags, MoveFlags.PRONE) && MoveFlags.has(arrived.flags, MoveFlags.SPRINT)
+        assertTrue(
+                helper,
+                "and every button, the highest bit too",
+                MoveFlags.has(arrived.flags, MoveFlags.PRONE)
+                        && MoveFlags.has(arrived.flags, MoveFlags.SPRINT)
                         && MoveFlags.has(arrived.flags, MoveFlags.TOGGLE_FLY));
         assertEq(helper, "and the position claim", 1.5f, (float) back.clientX(), 1e-6f);
         assertEq(helper, "and its Z", -3.5f, (float) back.clientZ(), 1e-6f);
@@ -494,8 +528,7 @@ public final class PlayerControlGameTest {
         assertTrue(helper, "the crawler moved at all, got " + crawled, crawled > 0.0);
         // authored at 0.15 of the walk speed; half is a wide margin that still cannot be reached by
         // a body the flag never slowed down
-        assertTrue(helper, "and crawled rather than walked: " + crawled + " against " + walked,
-                crawled < walked * 0.5);
+        assertTrue(helper, "and crawled rather than walked: " + crawled + " against " + walked, crawled < walked * 0.5);
         helper.succeed();
     }
 
@@ -516,8 +549,8 @@ public final class PlayerControlGameTest {
     @PrefixGameTestTemplate(false)
     public static void aMessageOfAnotherShapeIsDroppedRatherThanDecoded(GameTestHelper helper) {
         ESStateBytes out = new ESStateBytes(64);
-        out.varInt(1);          // one move
-        out.varInt(MoveIntent.schema().size() + 1);   // …described by a schema one field wider
+        out.varInt(1); // one move
+        out.varInt(MoveIntent.schema().size() + 1); // …described by a schema one field wider
         out.i16(0x1234);
         out.i32(3);
         out.f32(1f);
@@ -526,7 +559,10 @@ public final class PlayerControlGameTest {
         out.f64(0);
 
         MoveBatch back = MoveBatch.read(ESStateBytes.reading(out.toByteArray()));
-        assertTrue(helper, "a shape we do not share must yield no moves", back.moves().isEmpty());
+        assertTrue(
+                helper,
+                "a shape we do not share must yield no moves",
+                back.moves().isEmpty());
         assertEq(helper, "and no position claim either", 0f, (float) back.clientX(), 0f);
         helper.succeed();
     }
@@ -587,7 +623,15 @@ public final class PlayerControlGameTest {
     /** {@link #batch(StudioEntity, MoveIntent)}, numbered in the client's prediction {@code session}. */
     private static MoveBatch batch(int session, StudioEntity entity, MoveIntent move) {
         var state = entity.movement().state();
-        return new MoveBatch(session, List.of(move), entity.getX(), entity.getY(), entity.getZ(),
-                state.yaw, state.modeId, MoveBatch.trackOf(state), MoveBatch.modifiersOf(state));
+        return new MoveBatch(
+                session,
+                List.of(move),
+                entity.getX(),
+                entity.getY(),
+                entity.getZ(),
+                state.yaw,
+                state.modeId,
+                MoveBatch.trackOf(state),
+                MoveBatch.modifiersOf(state));
     }
 }

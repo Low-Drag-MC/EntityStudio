@@ -29,8 +29,7 @@ public final class MoveToDynamicMove extends MoveToMove {
     /** The entity to move to — Unreal's {@code LocationActor}. {@link EntityLocator#NONE} to move {@link #target} by hand. */
     public int locationEntity = EntityLocator.NONE;
 
-    public MoveToDynamicMove() {
-    }
+    public MoveToDynamicMove() {}
 
     @Override
     public LayeredMoveType<?> type() {
@@ -38,8 +37,8 @@ public final class MoveToDynamicMove extends MoveToMove {
     }
 
     @Override
-    public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                SharedSettings settings, ProposedMove out) {
+    public boolean generateMove(
+            MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
         if (locationEntity != EntityLocator.NONE && env.entities != null) {
             env.entities.locate(locationEntity, target);
         }

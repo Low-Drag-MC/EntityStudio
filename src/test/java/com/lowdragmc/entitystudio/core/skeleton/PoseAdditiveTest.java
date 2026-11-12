@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.core.skeleton;
 
-import org.joml.Quaternionf;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.joml.Quaternionf;
+import org.junit.jupiter.api.Test;
 
 /**
  * Golden-data tests for the additive operators on {@link LocalPose} — design doc 30 §3.1.
@@ -117,8 +116,11 @@ public class PoseAdditiveTest {
         assertRotation(expected, accumulated, 0);
 
         Quaternionf wrongWay = new Quaternionf(b).mul(d);
-        assertTrue(Math.abs(composed.x - wrongWay.x) + Math.abs(composed.y - wrongWay.y)
-                        + Math.abs(composed.z - wrongWay.z) > 1e-3f,
+        assertTrue(
+                Math.abs(composed.x - wrongWay.x)
+                                + Math.abs(composed.y - wrongWay.y)
+                                + Math.abs(composed.z - wrongWay.z)
+                        > 1e-3f,
                 "the fixture must be able to tell the two orders apart, or it proves nothing");
     }
 
@@ -190,7 +192,7 @@ public class PoseAdditiveTest {
         delta.setTranslation(1, 10, 0, 0);
         delta.setTranslation(2, 10, 0, 0);
 
-        pose.accumulateAdditivePerJoint(delta, new float[]{0f, 0.25f, 1f});
+        pose.accumulateAdditivePerJoint(delta, new float[] {0f, 0.25f, 1f});
 
         assertEquals(0f, pose.tx(0), EPS, "weight 0 leaves the joint alone");
         assertEquals(2.5f, pose.tx(1), EPS);
@@ -334,7 +336,10 @@ public class PoseAdditiveTest {
         base.accumulateAdditive(delta, 1f);
         base.meshRotationToLocal(rig);
 
-        assertEquals(30f, angleDeg(base, 2) + 0f, 1e-2f,
+        assertEquals(
+                30f,
+                angleDeg(base, 2) + 0f,
+                1e-2f,
                 "the arm's LOCAL rotation is now -60 + 90 = 30 off its parent, i.e. 30 in mesh space");
         assertEquals(60f, angleDeg(base, 1), 1e-2f, "the spine did not move");
     }

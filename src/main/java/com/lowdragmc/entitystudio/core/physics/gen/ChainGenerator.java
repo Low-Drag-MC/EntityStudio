@@ -17,9 +17,6 @@ import com.lowdragmc.entitystudio.core.physics.Provenance;
 import com.lowdragmc.entitystudio.core.physics.ShapeOverlap;
 import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
-
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.HashMap;
@@ -28,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 
 /**
  * Makes a {@link PhysicsChain}'s bodies and joints (doc 56 §17.14): a body on every bone of it, fitted as generating fits one
@@ -38,8 +37,7 @@ import java.util.Set;
  */
 public final class ChainGenerator {
 
-    private ChainGenerator() {
-    }
+    private ChainGenerator() {}
 
     /**
      * What fitting found, kept for one model between makes: a chain made again for a new angle fits nothing again. By shape
@@ -48,8 +46,10 @@ public final class ChainGenerator {
     public static final class Fits {
         final Skeleton skeleton;
         private final List<Mesh> meshes;
+
         @Nullable
         private SkinnedGeometry geometry;
+
         private final Map<String, Optional<List<PhysicsShape>>> shapes = new HashMap<>();
 
         public Fits(Skeleton skeleton, List<Mesh> meshes) {
@@ -92,8 +92,11 @@ public final class ChainGenerator {
                 }
             }
             String key = settings.shapeType + "|" + around;
-            return shapes.computeIfAbsent(key, k -> Optional.ofNullable(PhysicsAssetGenerator.fitBone(geometry(), settings,
-                    joint, bodies))).orElse(null);
+            return shapes.computeIfAbsent(
+                            key,
+                            k -> Optional.ofNullable(
+                                    PhysicsAssetGenerator.fitBone(geometry(), settings, joint, bodies)))
+                    .orElse(null);
         }
     }
 
@@ -293,8 +296,8 @@ public final class ChainGenerator {
             if (above == null) {
                 continue;
             }
-            PhysicsConstraint made = PhysicsAssetGenerator.chainJoint(fits.geometry(), joint, skeleton.indexOf(above),
-                    body.shapes, settings);
+            PhysicsConstraint made = PhysicsAssetGenerator.chainJoint(
+                    fits.geometry(), joint, skeleton.indexOf(above), body.shapes, settings);
             PhysicsConstraint constraint = jointOf(asset, bone, source);
             if (constraint == null) {
                 constraint = made;
@@ -336,7 +339,9 @@ public final class ChainGenerator {
         for (String bone : anchors) {
             PhysicsBody body = asset.body(bone);
             String source = body == null ? null : body.provenance.source;
-            if (body == null || body.shapes.size() != 1 || body.provenance.isOverridden(Provenance.SHAPES)
+            if (body == null
+                    || body.shapes.size() != 1
+                    || body.provenance.isOverridden(Provenance.SHAPES)
                     || !(Provenance.ASSET.equals(source) || Provenance.BONE.equals(source))) {
                 continue;
             }
@@ -348,8 +353,8 @@ public final class ChainGenerator {
                 case BOX -> GeneratorSettings.ShapeType.BOX;
                 default -> null;
             };
-            List<PhysicsShape> fitted = settings.shapeType == null ? null
-                    : fits.shapes(skeleton.indexOf(bone), settings, bodies);
+            List<PhysicsShape> fitted =
+                    settings.shapeType == null ? null : fits.shapes(skeleton.indexOf(bone), settings, bodies);
             if (fitted != null) {
                 body.shapes.clear();
                 fitted.forEach(shape -> body.shapes.add(shape.copy()));
@@ -383,7 +388,8 @@ public final class ChainGenerator {
         while (!left.isEmpty()) {
             PhysicsChain next = left.getFirst();
             for (PhysicsChain chain : left) {
-                if (left.stream().noneMatch(other -> other != chain && hangsInside(chain, covers.get(other), skeleton))) {
+                if (left.stream()
+                        .noneMatch(other -> other != chain && hangsInside(chain, covers.get(other), skeleton))) {
                     next = chain;
                     break;
                 }
@@ -398,7 +404,9 @@ public final class ChainGenerator {
     private static boolean hangsInside(PhysicsChain chain, BitSet bones, Skeleton skeleton) {
         for (String root : chain.roots) {
             int joint = skeleton.indexOf(root);
-            for (int k = joint < 0 ? -1 : skeleton.joint(joint).parent(); k >= 0; k = skeleton.joint(k).parent()) {
+            for (int k = joint < 0 ? -1 : skeleton.joint(joint).parent();
+                    k >= 0;
+                    k = skeleton.joint(k).parent()) {
                 if (bones.get(k)) {
                     return true;
                 }
@@ -478,11 +486,12 @@ public final class ChainGenerator {
             profile.swing1Limit = swing;
         }
         if (!provenance.isOverridden(Provenance.SWING2)) {
-            float second = switch (chain.limitShape) {
-                case CONE -> swing;
-                case HINGE -> 0;
-                case ELLIPSE -> angle(PhysicsChain.at(chain.swing2, chain.swingAlong, t));
-            };
+            float second =
+                    switch (chain.limitShape) {
+                        case CONE -> swing;
+                        case HINGE -> 0;
+                        case ELLIPSE -> angle(PhysicsChain.at(chain.swing2, chain.swingAlong, t));
+                    };
             profile.swing2Motion = motion(second);
             profile.swing2Limit = second;
         }
@@ -496,8 +505,10 @@ public final class ChainGenerator {
             profile.slerpDrive.spring.dampingRatio = chain.stiffnessDamping;
         }
         profile.disableCollision = true;
-        // ⚠️ Box3D's joints are soft: a head yanked down on landing or up on getting up stretched a braid's limits by 50°
-        // and more (Box3D's own spherical joint just the same), and it flipped over the head. What is past a limit is put
+        // ⚠️ Box3D's joints are soft: a head yanked down on landing or up on getting up stretched a braid's limits by
+        // 50°
+        // and more (Box3D's own spherical joint just the same), and it flipped over the head. What is past a limit is
+        // put
         // back each tick (UE's ProjectionAngularAlpha, 0 by default there) — doc 56 §23
         profile.projectionAngularAlpha = 1;
     }
@@ -520,13 +531,12 @@ public final class ChainGenerator {
                 int longest = shape.halfExtents.maxComponent();
                 for (int axis = 0; axis < 3; axis++) {
                     if (axis != longest) {
-                        shape.halfExtents.setComponent(axis,
-                                Math.max((float) PhysicsShape.MIN_SIZE, shape.halfExtents.get(axis) * scale));
+                        shape.halfExtents.setComponent(
+                                axis, Math.max((float) PhysicsShape.MIN_SIZE, shape.halfExtents.get(axis) * scale));
                     }
                 }
             }
-            default -> {
-            }
+            default -> {}
         }
         return shape;
     }
@@ -630,7 +640,8 @@ public final class ChainGenerator {
         }
     }
 
-    private static boolean touching(PhysicsBody a, PhysicsBody b, Skeleton skeleton, SkinnedGeometry g, Matrix4f[] cache) {
+    private static boolean touching(
+            PhysicsBody a, PhysicsBody b, Skeleton skeleton, SkinnedGeometry g, Matrix4f[] cache) {
         Matrix4f aToModel = modelFromBone(skeleton.indexOf(a.bone), g, cache);
         Matrix4f bToModel = modelFromBone(skeleton.indexOf(b.bone), g, cache);
         if (aToModel == null || bToModel == null) {

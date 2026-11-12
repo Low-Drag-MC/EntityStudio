@@ -38,8 +38,7 @@ public final class SyntheticMouse {
      */
     public static final double NUDGE = 100.0;
 
-    private SyntheticMouse() {
-    }
+    private SyntheticMouse() {}
 
     /**
      * Moves the mouse by one frame's worth.

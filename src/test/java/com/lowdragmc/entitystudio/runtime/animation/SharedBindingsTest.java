@@ -1,12 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /** The crowd-safe half of the shared cache (design doc 16 §3.1). */
 class SharedBindingsTest {
@@ -48,7 +48,7 @@ class SharedBindingsTest {
         SharedBindings.invalidateIfChanged("abp", "fox", saved);
         SharedBindings.get("abp", "fox", () -> {
             builds[0]++;
-            return null;   // the builder result does not matter; the call count does
+            return null; // the builder result does not matter; the call count does
         });
         SharedBindings.invalidateIfChanged("abp", "fox", saved);
         SharedBindings.get("abp", "fox", () -> {

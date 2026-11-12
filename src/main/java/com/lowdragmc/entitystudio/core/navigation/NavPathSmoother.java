@@ -6,7 +6,6 @@ import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
-
 import java.util.Arrays;
 
 /**
@@ -42,6 +41,7 @@ public final class NavPathSmoother {
 
     /** How far apart the straight line is checked, in blocks. */
     private static final double SAMPLE = 0.25;
+
     private static final int NONE = Integer.MIN_VALUE;
     /** A section asked for and not known. */
     private static final NavSection UNKNOWN = NavSection.empty(0, 0, 0, -1, -1);
@@ -62,6 +62,7 @@ public final class NavPathSmoother {
     private float lineCost;
     /** The lowest and highest floors the last line stood on, in sixteenths. */
     private int lowestFloor;
+
     private int highestFloor;
 
     // the cells under one swept box: their floors and headroom, row by row from its first column
@@ -78,6 +79,7 @@ public final class NavPathSmoother {
     private int lastHazard;
     /** Per area number, this straightening: its cost, negative where this agent never goes. */
     private final float[] areaCost = new float[NavAreas.MAX];
+
     private final float[] areaEntering = new float[NavAreas.MAX];
     private static final int SWIM_AREA = NavAreas.SWIM.index();
     private static final int UNDERWATER_AREA = NavAreas.UNDERWATER.index();
@@ -162,8 +164,15 @@ public final class NavPathSmoother {
                 return path;
             }
             long[] keys = dependencies(path);
-            return new NavPath(points.toDoubleArray(), kinds.toByteArray(), costs.toFloatArray(), path.isPartial(),
-                    path.isFrontier(), path.explored(), keys, versions(path, keys),
+            return new NavPath(
+                    points.toDoubleArray(),
+                    kinds.toByteArray(),
+                    costs.toFloatArray(),
+                    path.isPartial(),
+                    path.isFrontier(),
+                    path.explored(),
+                    keys,
+                    versions(path, keys),
                     path.count(NavPath.LINK) > 0 ? links.toIntArray() : null);
         } finally {
             finish();
@@ -198,8 +207,8 @@ public final class NavPathSmoother {
         return lineCost <= path.costAt(to) - path.costAt(from) + 1.0E-3f;
     }
 
-    private void add(DoubleArrayList points, ByteArrayList kinds, FloatArrayList costs, NavPath path, int i,
-                     float cost) {
+    private void add(
+            DoubleArrayList points, ByteArrayList kinds, FloatArrayList costs, NavPath path, int i, float cost) {
         points.add(path.x(i));
         points.add(path.y(i));
         points.add(path.z(i));
@@ -233,8 +242,7 @@ public final class NavPathSmoother {
     // ---- the straight walk ----
 
     /** What a raycast found: whether something stopped the walk, and where the body got to. */
-    public record Raycast(boolean hit, double x, double y, double z) {
-    }
+    public record Raycast(boolean hit, double x, double y, double z) {}
 
     /**
      * <b>Walks the body straight from where it stands towards ({@code bx}, {@code bz})</b> — Unreal's
@@ -244,8 +252,15 @@ public final class NavPathSmoother {
      * anything the straight walk does not cross: a ladder, deep water, a doorway, a stair's rise (more than a
      * step) — Unreal's ray crosses doorways and stairs, which its navmesh smooths into slopes; ours stops.
      */
-    public Raycast raycast(NavSectionSource source, NavAgent agent, NavQueryFilter filter, double ax, double ay,
-                           double az, double bx, double bz) {
+    public Raycast raycast(
+            NavSectionSource source,
+            NavAgent agent,
+            NavQueryFilter filter,
+            double ax,
+            double ay,
+            double az,
+            double bx,
+            double bz) {
         try {
             begin(source, agent, filter);
             int floor = (int) Math.round(ay * 16);
@@ -289,8 +304,14 @@ public final class NavPathSmoother {
             double x = ax + dx * t;
             double z = az + dz * t;
             // the box swept from the last sample to this one
-            if (stand(Math.min(px, x) - half, Math.max(px, x) + half, Math.min(pz, z) - half,
-                    Math.max(pz, z) + half, floor, swim) == NONE) {
+            if (stand(
+                            Math.min(px, x) - half,
+                            Math.max(px, x) + half,
+                            Math.min(pz, z) - half,
+                            Math.max(pz, z) + half,
+                            floor,
+                            swim)
+                    == NONE) {
                 return false;
             }
             lineCost += (float) (stepLength * perBlock) * lastFactor;
@@ -412,7 +433,8 @@ public final class NavPathSmoother {
     private boolean crossable(long cell, boolean swim) {
         if (swim) {
             return NavPathfinder.waterState(cell, agent) == NavPathfinder.SURFACE
-                    && agent.can(NavCapabilities.SWIM) && areaCost[SWIM_AREA] >= 0f;
+                    && agent.can(NavCapabilities.SWIM)
+                    && areaCost[SWIM_AREA] >= 0f;
         }
         if (NavCell.has(cell, NavCell.NO_FLOOR | NavCell.CLIMB | NavCell.SCAFFOLD | NavCell.DOOR)
                 || NavCell.has(cell, NavCell.GATE) && !NavCell.has(cell, NavCell.OPEN)) {
@@ -420,8 +442,8 @@ public final class NavPathSmoother {
         }
         // walked, not swum, as the search has it (what the body does is its own; whether it may, the bottom's cost)
         return switch (NavPathfinder.waterState(cell, agent)) {
-            case NavPathfinder.SURFACE -> !agent.can(NavCapabilities.SWIM)
-                    && agent.can(NavCapabilities.WALK_UNDERWATER);
+            case NavPathfinder.SURFACE ->
+                !agent.can(NavCapabilities.SWIM) && agent.can(NavCapabilities.WALK_UNDERWATER);
             case NavPathfinder.SUBMERGED -> agent.can(NavCapabilities.WALK_UNDERWATER);
             default -> true;
         };

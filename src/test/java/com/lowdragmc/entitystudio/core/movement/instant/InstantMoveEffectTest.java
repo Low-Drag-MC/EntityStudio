@@ -1,15 +1,15 @@
 package com.lowdragmc.entitystudio.core.movement.instant;
 
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.state.ESStateBytes;
-import com.lowdragmc.entitystudio.core.util.WarnOnce;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>What each instant effect does to a body</b>, and that it survives the wire.
@@ -116,7 +116,8 @@ class InstantMoveEffectTest {
         Recording blocked = new Recording();
         blocked.allowTeleport = false;
 
-        assertFalse(roundTrip(TeleportEffect.to(1.5, 64, -3.25).facing(90f)).apply(state, blocked),
+        assertFalse(
+                roundTrip(TeleportEffect.to(1.5, 64, -3.25).facing(90f)).apply(state, blocked),
                 "it says it did not happen");
         assertFalse(blocked.teleported);
         assertEquals(10f, state.yaw, 1e-4f, "and the facing is untouched — no half-applied effect");
@@ -242,10 +243,11 @@ class InstantMoveEffectTest {
 
         // ⚠️ Answering false for a no-op is the contract: the caller uses it to decide whether the
         // mode has to be re-read, and saying "changed" when nothing did costs that every tick.
-        assertFalse(roundTrip(ChangeModeEffect.to("es:falling")).apply(state, new Recording()),
+        assertFalse(
+                roundTrip(ChangeModeEffect.to("es:falling")).apply(state, new Recording()),
                 "already there, and not asked to re-enter");
-        assertFalse(roundTrip(ChangeModeEffect.to("")).apply(state, new Recording()),
-                "and a blank id does nothing at all");
+        assertFalse(
+                roundTrip(ChangeModeEffect.to("")).apply(state, new Recording()), "and a blank id does nothing at all");
     }
 
     /**
@@ -274,8 +276,7 @@ class InstantMoveEffectTest {
         // rule let it into is flight the game now means it to keep
         MoveState already = new MoveState();
         already.modeId = "es:flying";
-        assertFalse(roundTrip(ChangeModeEffect.to("es:flying")).apply(already, new Recording()),
-                "nothing changed");
+        assertFalse(roundTrip(ChangeModeEffect.to("es:flying")).apply(already, new Recording()), "nothing changed");
         assertTrue(already.modeRequested, "but it is there by request now");
 
         MoveState forcedAgain = new MoveState();
@@ -306,7 +307,8 @@ class InstantMoveEffectTest {
         WarnOnce.forget();
         MoveState pushed = new MoveState();
         pushed.modeId = "es:walking";
-        roundTrip(ApplyVelocityEffect.of(0f, 9f, 0f).forcing("mymod:no_such_mode")).apply(pushed, new Recording());
+        roundTrip(ApplyVelocityEffect.of(0f, 9f, 0f).forcing("mymod:no_such_mode"))
+                .apply(pushed, new Recording());
         assertEquals("es:walking", pushed.modeId, "nor by a velocity that forces it");
         assertFalse(pushed.modeRequested);
         assertEquals(9f, pushed.velocity.y, 1e-4f, "which still pushes");

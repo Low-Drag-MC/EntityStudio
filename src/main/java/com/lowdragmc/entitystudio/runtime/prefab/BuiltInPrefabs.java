@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Prefabs the mod itself builds, addressed like any other</b> — a {@code ResourceLocation} that
@@ -37,8 +36,7 @@ public final class BuiltInPrefabs {
 
     private static final Map<ResourceLocation, Supplier<ESObject>> BY_ID = new LinkedHashMap<>();
 
-    private BuiltInPrefabs() {
-    }
+    private BuiltInPrefabs() {}
 
     /**
      * <b>Every built-in, so that both ends of a connection have the same set.</b> Idempotent.

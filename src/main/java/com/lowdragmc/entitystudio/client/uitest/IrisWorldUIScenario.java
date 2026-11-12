@@ -30,7 +30,10 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
  *   ./gradlew runClientIris -PesIris -PldTest=es_iris_world_ui verifyUiTest
  * </pre>
  */
-@LDLRegisterClient(name = "es_iris_world_ui", group = "entitystudio_iris", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_iris_world_ui",
+        group = "entitystudio_iris",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class IrisWorldUIScenario implements UIScenario {
 
@@ -49,18 +52,22 @@ public class IrisWorldUIScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "render", "iris", "ui").guiScale(2).scenarioTimeoutMs(180_000)
+        options.tags("entitystudio", "render", "iris", "ui")
+                .guiScale(2)
+                .scenarioTimeoutMs(180_000)
                 .settleAfterAssertions(false);
     }
 
     @Override
     public void define(ScenarioBuilder s) {
         s.step("ask what this client is running", ctx -> {
-            ctx.log("Iris installed = " + IrisCompat.isModInstalled()
-                    + ", pack = '" + IrisCompat.packName() + "', in use = " + IrisCompat.isUsingShaderPack());
+            ctx.log("Iris installed = " + IrisCompat.isModInstalled() + ", pack = '" + IrisCompat.packName()
+                    + "', in use = " + IrisCompat.isUsingShaderPack());
             ctx.require("Iris is installed — run this with runClientIris -PesIris", IrisCompat.isModInstalled());
-            ctx.require("a shader pack is in use — put one in runs/clientIris/shaderpacks and "
-                    + "enable it in runs/clientIris/config/iris.properties", IrisCompat.isUsingShaderPack());
+            ctx.require(
+                    "a shader pack is in use — put one in runs/clientIris/shaderpacks and "
+                            + "enable it in runs/clientIris/config/iris.properties",
+                    IrisCompat.isUsingShaderPack());
         });
         WorldUIFixture.spawnSubject(s);
         // Both depth settings, because they are two different draws to a pack: through walls, the
@@ -88,8 +95,8 @@ public class IrisWorldUIScenario implements UIScenario {
                 .step("and the frame without it", ctx -> ctx.put(WITHOUT_UI, EsUiTest.screenSnapshot()))
                 .check("the bar drawn " + label + " accounted for a region of the frame", ctx -> {
                     int changed = EsUiTest.pixelsDiffering(ctx.get(WITH_UI), ctx.get(WITHOUT_UI), PIXEL_TOLERANCE);
-                    ctx.log("pixels that changed when the World UI drawn " + label + " was switched off: "
-                            + changed + " (pack '" + IrisCompat.packName() + "')");
+                    ctx.log("pixels that changed when the World UI drawn " + label + " was switched off: " + changed
+                            + " (pack '" + IrisCompat.packName() + "')");
                     return changed > VISIBLE_PIXELS;
                 })
                 .step("switch it back on", ctx -> component(ctx).setEnabled(true));

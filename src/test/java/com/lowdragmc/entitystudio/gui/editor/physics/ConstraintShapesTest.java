@@ -1,16 +1,15 @@
 package com.lowdragmc.entitystudio.gui.editor.physics;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.JointAngles;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.SwingShape;
+import java.util.List;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * <b>What the viewport draws of a joint's limits is what the joint holds</b> (doc 56 §17.12): every point on the drawn cone
@@ -47,7 +46,9 @@ class ConstraintShapesTest {
             assertEquals(0, angles.twist, 1e-4f);
         }
         // at the start it is swing 1 alone, toward +y
-        assertTrue(rim.getFirst().y > 0.6f && Math.abs(rim.getFirst().z) < 1e-5f, "swing 1 turns x toward y: " + rim.getFirst());
+        assertTrue(
+                rim.getFirst().y > 0.6f && Math.abs(rim.getFirst().z) < 1e-5f,
+                "swing 1 turns x toward y: " + rim.getFirst());
     }
 
     @Test
@@ -57,10 +58,16 @@ class ConstraintShapesTest {
         float widest = 0;
         for (Vector3f point : ConstraintShapes.swingRim(p, 64)) {
             JointAngles angles = measured(point);
-            assertEquals(1, Math.max(Math.abs(angles.swing1) / a1, Math.abs(angles.swing2) / a2), 1e-3f, "on an edge: " + point);
+            assertEquals(
+                    1,
+                    Math.max(Math.abs(angles.swing1) / a1, Math.abs(angles.swing2) / a2),
+                    1e-3f,
+                    "on an edge: " + point);
             widest = Math.max(widest, angles.swing);
         }
-        assertTrue(widest > Math.toRadians(45) + 0.1f, "its corners are past either limit alone: " + Math.toDegrees(widest));
+        assertTrue(
+                widest > Math.toRadians(45) + 0.1f,
+                "its corners are past either limit alone: " + Math.toDegrees(widest));
     }
 
     @Test
@@ -70,15 +77,19 @@ class ConstraintShapesTest {
             assertEquals(0, point.z, 1e-5f, "swing 2 locked: it stays in the xy plane");
             assertTrue(Math.abs(measured(point).swing1) <= Math.toRadians(60) + 1e-3f);
         }
-        assertTrue(ConstraintShapes.swingRim(swings(JointMotion.FREE, 0, JointMotion.FREE, 0, SwingShape.ELLIPSE), 8).isEmpty(),
+        assertTrue(
+                ConstraintShapes.swingRim(swings(JointMotion.FREE, 0, JointMotion.FREE, 0, SwingShape.ELLIPSE), 8)
+                        .isEmpty(),
                 "a sphere instead");
-        assertTrue(ConstraintShapes.swingRim(swings(JointMotion.LOCKED, 0, JointMotion.LOCKED, 0, SwingShape.ELLIPSE), 8)
-                .isEmpty());
+        assertTrue(
+                ConstraintShapes.swingRim(swings(JointMotion.LOCKED, 0, JointMotion.LOCKED, 0, SwingShape.ELLIPSE), 8)
+                        .isEmpty());
     }
 
     @Test
     void oneSwingLimitedAndTheOtherFreeIsABandAsMineBox3dsDualConeHoldsIt() {
-        // MineBox3D's b3GetDualConeAngle: swing 1 limited with swing 2 free holds asin(x · y) — x's lean toward y — whatever
+        // MineBox3D's b3GetDualConeAngle: swing 1 limited with swing 2 free holds asin(x · y) — x's lean toward y —
+        // whatever
         // way swing 2 has turned it; measured here off the direction itself, not through the swing-twist reading
         ConstraintProfile p = swings(JointMotion.LIMITED, 30, JointMotion.FREE, 0, SwingShape.ELLIPSE);
         assertEquals(1, ConstraintShapes.band(p));
@@ -100,7 +111,9 @@ class ConstraintShapesTest {
         for (Vector3f point : ConstraintShapes.swingRims(two, 16).getFirst()) {
             assertEquals(20, Math.toDegrees(Math.abs(Math.asin(point.z))), 1e-3, "swing 2's band leans toward z");
         }
-        assertEquals(0, ConstraintShapes.band(swings(JointMotion.LIMITED, 30, JointMotion.LOCKED, 0, SwingShape.ELLIPSE)),
+        assertEquals(
+                0,
+                ConstraintShapes.band(swings(JointMotion.LIMITED, 30, JointMotion.LOCKED, 0, SwingShape.ELLIPSE)),
                 "the other locked: a fan, not a band");
     }
 
@@ -112,7 +125,7 @@ class ConstraintShapesTest {
         p.upperTwistLimit = 120;
         List<Vector3f> arc = ConstraintShapes.twistArc(p, 28);
         assertEquals(29, arc.size());
-        for (int i : new int[]{0, 28}) {
+        for (int i : new int[] {0, 28}) {
             float degrees = i == 0 ? -20 : 120;
             Vector3f y = arc.get(i);
             // the child turned by this much about x carries its y here, and the joint reads the same twist back
@@ -132,11 +145,13 @@ class ConstraintShapesTest {
         // 40° on both swings: inside the 45° pyramid, outside the 45° ellipse
         Vector3f diagonal = ConstraintShapes.direction((float) Math.toRadians(40), (float) Math.toRadians(40));
         JointAngles angles = measured(diagonal);
-        assertTrue(ConstraintShapes.swingPast(swings(JointMotion.LIMITED, 45, JointMotion.LIMITED, 45, SwingShape.ELLIPSE),
-                angles));
-        assertFalse(ConstraintShapes.swingPast(swings(JointMotion.LIMITED, 45, JointMotion.LIMITED, 45, SwingShape.PYRAMID),
-                angles));
-        assertFalse(ConstraintShapes.swingPast(swings(JointMotion.FREE, 0, JointMotion.FREE, 0, SwingShape.ELLIPSE), angles),
+        assertTrue(ConstraintShapes.swingPast(
+                swings(JointMotion.LIMITED, 45, JointMotion.LIMITED, 45, SwingShape.ELLIPSE), angles));
+        assertFalse(ConstraintShapes.swingPast(
+                swings(JointMotion.LIMITED, 45, JointMotion.LIMITED, 45, SwingShape.PYRAMID), angles));
+        assertFalse(
+                ConstraintShapes.swingPast(
+                        swings(JointMotion.FREE, 0, JointMotion.FREE, 0, SwingShape.ELLIPSE), angles),
                 "nothing limited, nothing to pass");
 
         ConstraintProfile knee = new ConstraintProfile();

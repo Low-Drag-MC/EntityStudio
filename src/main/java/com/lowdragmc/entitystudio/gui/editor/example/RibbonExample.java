@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.require;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysAngularConstraintType;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysTwistAxis;
@@ -21,23 +26,17 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.require;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 /**
  * <b>A six-segment ribbon that is moved by nothing but the body carrying it.</b>
@@ -147,8 +146,7 @@ public final class RibbonExample {
      */
     public static final float SWING_ANGLE = 40f;
 
-    private RibbonExample() {
-    }
+    private RibbonExample() {}
 
     /** {@code Ribbon_1} … {@code Ribbon_6}, one-based because the anchor is not one of them. */
     public static String segment(int index) {
@@ -168,11 +166,15 @@ public final class RibbonExample {
     public static ResourceLocation install(String name) {
         String skeletonRef = CharacterExample.writeAsset(SkeletonResource.INSTANCE, name, skeleton());
         String meshRef = CharacterExample.writeAsset(MeshResource.INSTANCE, name, mesh(name));
-        String materialRef = CharacterExample.writeAsset(MaterialResource.INSTANCE, name,
+        String materialRef = CharacterExample.writeAsset(
+                MaterialResource.INSTANCE,
+                name,
                 MaterialData.defaultMaterial(name).withTwoSided(true));
 
-        String blueprintRef = CharacterExample.writeAsset(AnimationBlueprintResource.INSTANCE,
-                name + "Ribbon", AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint()));
+        String blueprintRef = CharacterExample.writeAsset(
+                AnimationBlueprintResource.INSTANCE,
+                name + "Ribbon",
+                AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint()));
 
         // ⚠️ The overload that takes a mesh and a skeleton rather than an imported source: it builds the
         // same tree an import would — one object per joint holding the bind pose, a renderer bound to
@@ -190,7 +192,7 @@ public final class RibbonExample {
         List<SkinnedMeshRendererComponent> renderers = new ArrayList<>();
         root.getComponentsInChildren(SkinnedMeshRendererComponent.class, renderers);
         for (SkinnedMeshRendererComponent renderer : renderers) {
-            renderer.setMaterials(new String[]{materialRef});
+            renderer.setMaterials(new String[] {materialRef});
         }
 
         // the builder leaves an AnimationComponent behind, ready to play a clip it does not have; the
@@ -310,11 +312,11 @@ public final class RibbonExample {
         Matrix4f[] inverseBind = new Matrix4f[SEGMENTS];
         for (int i = 0; i < SEGMENTS; i++) {
             skinJoints[i] = segment(i + 1);
-            inverseBind[i] = new Matrix4f().translation(0f, -(ANCHOR_HEIGHT - i * SEGMENT_LENGTH),
-                    -ANCHOR_BACK);
+            inverseBind[i] = new Matrix4f().translation(0f, -(ANCHOR_HEIGHT - i * SEGMENT_LENGTH), -ANCHOR_BACK);
         }
-        return new Mesh(name, skinJoints, inverseBind,
-                new SubMesh[]{new SubMesh(0, positions, normals, uv0, null, joints, weights, indices)});
+        return new Mesh(name, skinJoints, inverseBind, new SubMesh[] {
+            new SubMesh(0, positions, normals, uv0, null, joints, weights, indices)
+        });
     }
 
     /**

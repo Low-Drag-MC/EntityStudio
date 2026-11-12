@@ -58,6 +58,7 @@ public final class ActiveEffect {
     private int replicatedStacks;
     /** And the clock it last sent — what a prediction that restarted the copy's clock goes back to. */
     private float replicatedDurationSeconds;
+
     private long replicatedStartTick;
     /** Whether a client made this in a prediction, and takes it back when the key resolves. */
     private boolean predicted;
@@ -67,6 +68,7 @@ public final class ActiveEffect {
     private boolean goingOn;
     /** Whether something asked for it to come off while it was going on, and how. */
     private boolean removalAsked;
+
     private boolean removalPremature;
     private boolean removalRejected;
     /** A predicted instant effect held until its key resolves: it played its execution and plays nothing else. */
@@ -75,6 +77,7 @@ public final class ActiveEffect {
     private boolean cuesHandedOver;
     /** A copy's cues, waiting for the rest of the list it came in — Unreal's {@code bPendingRep…GC}. */
     private boolean pendingOnActiveCue;
+
     private boolean pendingWhileActiveCue;
     /**
      * The tags its application grants on top of its effect's ({@link EffectSpec#dynamicGrantedTags}) that this effect
@@ -113,7 +116,8 @@ public final class ActiveEffect {
      */
     void adoptSpec(EffectSpec latest) {
         if (latest.def() != spec.def() && !latest.def().equals(spec.def())) {
-            throw new IllegalArgumentException("a stack of " + latest.def().id() + " cannot land on another definition");
+            throw new IllegalArgumentException(
+                    "a stack of " + latest.def().id() + " cannot land on another definition");
         }
         latest.withStacks(stacks);
         this.spec = latest;

@@ -81,8 +81,12 @@ public class InventoryRendererComponent extends ItemRendererBase {
         if (slot != EntityItemSlot.CONTAINER) {
             return;
         }
-        NumberConfigurator row = new NumberConfigurator("entitystudio.renderer.container_slot",
-                () -> containerSlot, value -> setContainerSlot(value.intValue()), 0, false);
+        NumberConfigurator row = new NumberConfigurator(
+                "entitystudio.renderer.container_slot",
+                () -> containerSlot,
+                value -> setContainerSlot(value.intValue()),
+                0,
+                false);
         row.setType(ConfigNumber.Type.INTEGER);
         row.setRange(0, Integer.MAX_VALUE);
         row.setWheel(1);

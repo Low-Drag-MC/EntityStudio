@@ -52,8 +52,7 @@ public interface PlaysPhotonFx extends PlacedNotify {
      * playhead sits instead. Without it a scrubbed preview shows the FX at its authored value while
      * the same frame in a world shows it driven.
      */
-    default void pushDrives(FxHandle fx, float progress) {
-    }
+    default void pushDrives(FxHandle fx, float progress) {}
 
     /**
      * Whether this notify animates any of the FX's properties. False for one that does not, which is

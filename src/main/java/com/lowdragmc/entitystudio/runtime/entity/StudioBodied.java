@@ -3,10 +3,9 @@ package com.lowdragmc.entitystudio.runtime.entity;
 import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import java.util.function.Consumer;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.function.Consumer;
 
 /**
  * <b>An entity that <i>is</i> a studio prefab</b> — the public face of {@link StudioBody}, so that a

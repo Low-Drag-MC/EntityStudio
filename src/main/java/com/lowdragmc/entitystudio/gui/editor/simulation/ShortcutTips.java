@@ -10,8 +10,7 @@ import net.minecraft.resources.ResourceLocation;
 /** A tooltip ending in the key its action is bound to now, as a menu entry's does: the keymap can be changed. */
 final class ShortcutTips {
 
-    private ShortcutTips() {
-    }
+    private ShortcutTips() {}
 
     static void keep(UIElement element, Editor editor, String tips, ResourceLocation action) {
         KeyChord[] shown = {null};

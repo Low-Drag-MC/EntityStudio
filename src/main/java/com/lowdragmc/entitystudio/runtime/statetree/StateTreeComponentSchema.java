@@ -2,10 +2,9 @@ package com.lowdragmc.entitystudio.runtime.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchema;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 /**
  * <b>The tree a {@code state_tree} component runs</b> — Unreal's {@code UStateTreeComponentSchema}
@@ -34,14 +33,17 @@ public class StateTreeComponentSchema extends StateTreeSchema {
     @Configurable(name = "es.state_tree.schema.owner_class", tips = "es.state_tree.schema.owner_class.tips")
     public String ownerClass = Entity.class.getName();
 
-    @Configurable(name = "es.state_tree.schema.scheduled_tick_policy",
+    @Configurable(
+            name = "es.state_tree.schema.scheduled_tick_policy",
             tips = "es.state_tree.schema.scheduled_tick_policy.tips")
     public ScheduledTickPolicy scheduledTickPolicy = ScheduledTickPolicy.DEFAULT;
 
     @Nullable
     private transient Class<? extends Entity> resolvedOwnerClass;
+
     @Nullable
     private transient String resolvedFrom;
+
     @Nullable
     private transient List<ContextDataDesc> context;
 

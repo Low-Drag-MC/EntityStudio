@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-
 import java.util.function.Consumer;
 
 /**
@@ -17,8 +16,8 @@ public final class LayeredBlendPerBoneNode extends AnimNode {
     private final ValuePin[] weights;
     private final int[] maskIndices;
 
-    public LayeredBlendPerBoneNode(AnimNode base, AnimNode[] layers, ValuePin[] weights, int[] maskIndices,
-                                   int stateSlot) {
+    public LayeredBlendPerBoneNode(
+            AnimNode base, AnimNode[] layers, ValuePin[] weights, int[] maskIndices, int stateSlot) {
         super(stateSlot);
         if (layers.length != weights.length || layers.length != maskIndices.length) {
             throw new IllegalArgumentException("layers/weights/maskIndices must have equal length");

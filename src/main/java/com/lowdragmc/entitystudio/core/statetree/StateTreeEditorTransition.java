@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ReactivateRule;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -20,6 +19,7 @@ public final class StateTreeEditorTransition {
     public final StateTreeEditorEventDesc requiredEvent = new StateTreeEditorEventDesc();
     /** Where it goes. */
     public StateTreeStateLink state = new StateTreeStateLink();
+
     public UUID id = UUID.randomUUID();
     public TransitionPriority priority = TransitionPriority.NORMAL;
     public boolean delayTransition;
@@ -27,12 +27,12 @@ public final class StateTreeEditorTransition {
     public float delayDuration;
     /** Seconds, 0–25. */
     public float delayRandomVariance;
+
     public final List<StateTreeEditorNode<?>> conditions = new ArrayList<>();
     public ReactivateRule reactivateTargetState = ReactivateRule.DEFAULT;
     public boolean transitionEnabled = true;
 
-    public StateTreeEditorTransition() {
-    }
+    public StateTreeEditorTransition() {}
 
     /** Unreal's constructor: a state given wins over the kind ({@code StateTreeState.cpp:52-56}). */
     public StateTreeEditorTransition(int trigger, TransitionType type, StateTreeEditorState target) {

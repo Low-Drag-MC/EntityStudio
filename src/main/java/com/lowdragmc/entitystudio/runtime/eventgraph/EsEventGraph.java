@@ -26,15 +26,14 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModel;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
 /**
  * The blueprint's <b>Event Graph</b> — Unreal's Animation Blueprint event graph: {@code Blueprint Update
@@ -63,7 +62,6 @@ public class EsEventGraph extends EsScriptGraph {
 
     public static final GraphNodeRegistry NODE_REGISTRY = GraphNodeRegistry.create(
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "event_graph"), EsEventGraph.class);
-
 
     /** Only ever asked for its type list; building one costs a bare graph model and nothing else. */
     private static final BlueprintGraph BLUEPRINT_TYPES = new BlueprintGraph();
@@ -162,9 +160,7 @@ public class EsEventGraph extends EsScriptGraph {
      * One notify entry — {@code On Anim Notify}, or a state's begin / tick / end: where to start, and
      * which phase and which name it listens for.
      */
-    record NotifyHandler(NodeModel node, String filter,
-                         com.lowdragmc.entitystudio.core.notify.NotifyPhase phase) {
-    }
+    record NotifyHandler(NodeModel node, String filter, com.lowdragmc.entitystudio.core.notify.NotifyPhase phase) {}
 
     /**
      * The graph's notify handlers, indexed once: this is a property of the graph, the graph is shared
@@ -252,7 +248,7 @@ public class EsEventGraph extends EsScriptGraph {
             for (var model : graphModel.getNodeModels()) {
                 if (model instanceof ICustomNodeModel custom
                         && (custom.getNode() instanceof EsEventNodes.InterpTo
-                            || custom.getNode() instanceof EsEventNodes.PreviousValue)
+                                || custom.getNode() instanceof EsEventNodes.PreviousValue)
                         && model instanceof NodeModel nodeModel) {
                     var port = nodeModel.getOutputsById().get("out");
                     if (port != null) {
@@ -275,8 +271,8 @@ public class EsEventGraph extends EsScriptGraph {
 
     private void ensureFixedEntry() {
         boolean present = graphModel.getNodeModels().stream()
-                .anyMatch(model -> model instanceof ICustomNodeModel custom
-                        && custom.getNode() instanceof EsEventNodes.Entry);
+                .anyMatch(model ->
+                        model instanceof ICustomNodeModel custom && custom.getNode() instanceof EsEventNodes.Entry);
         if (!present) {
             var data = new GraphNodeCreationData(graphModel, new Vector2f(-260, 0), SpawnFlags.DEFAULT, null);
             CustomGraphModelImpl.createNodeFromData(data, EsEventNodes.Entry.class);
@@ -284,15 +280,15 @@ public class EsEventGraph extends EsScriptGraph {
     }
 
     public static boolean isFixedNode(GraphElementModel model) {
-        return model instanceof ICustomNodeModel custom
-                && custom.getNode() instanceof EsEventNodes.Entry;
+        return model instanceof ICustomNodeModel custom && custom.getNode() instanceof EsEventNodes.Entry;
     }
 
     /** The entry node to hand {@code GraphExecutor.executeFrom}, or null in a graph without one. */
     @Nullable
     public NodeModel entryNode() {
         for (var model : graphModel.getNodeModels()) {
-            if (model instanceof ICustomNodeModel custom && custom.getNode() instanceof EsEventNodes.Entry
+            if (model instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof EsEventNodes.Entry
                     && model instanceof NodeModel nodeModel) {
                 return nodeModel;
             }
@@ -338,7 +334,8 @@ public class EsEventGraph extends EsScriptGraph {
         if (ScriptHostedEntry.class.isAssignableFrom(node) || EsScriptNodes.RpcCaller.class.isAssignableFrom(node)) {
             return false;
         }
-        return !EsEventNodes.NotifyEntry.class.isAssignableFrom(node) || NODE_REGISTRY.getNodeClasses().contains(node);
+        return !EsEventNodes.NotifyEntry.class.isAssignableFrom(node)
+                || NODE_REGISTRY.getNodeClasses().contains(node);
     }
 
     /**
@@ -374,8 +371,10 @@ public class EsEventGraph extends EsScriptGraph {
                 // ⚠️ Logged HERE, not where the runner refuses. A crowd shares one graph but has a
                 // runner each, so warning at the refusal would be a thousand identical lines for
                 // one fact about one blueprint.
-                EntityStudio.LOGGER.warn("Event Graph stays on the render thread: it contains '{}',"
-                        + " which declares that it may not leave the game thread", found);
+                EntityStudio.LOGGER.warn(
+                        "Event Graph stays on the render thread: it contains '{}',"
+                                + " which declares that it may not leave the game thread",
+                        found);
             }
             unsafeNode = found;
             unsafeScanned = true;
@@ -384,6 +383,7 @@ public class EsEventGraph extends EsScriptGraph {
     }
 
     private volatile boolean unsafeScanned;
+
     @Nullable
     private volatile String unsafeNode;
 
@@ -453,8 +453,9 @@ public class EsEventGraph extends EsScriptGraph {
 
     @Override
     public boolean canExecuteCommand(com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.IGraphCommand command) {
-        if (command instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.GraphCommands
-                .DeleteElementsCommand delete) {
+        if (command
+                instanceof
+                com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.GraphCommands.DeleteElementsCommand delete) {
             return delete.elementsToDelete.stream().noneMatch(EsEventGraph::isFixedNode);
         }
         return super.canExecuteCommand(command);
@@ -486,8 +487,7 @@ public class EsEventGraph extends EsScriptGraph {
         // Whatever EntityStudio and its add-ons put in the palette — a mover, and whatever a mod
         // offers. Listed rather than hard-coded because a mod's own type has to appear here for its
         // own nodes to be wirable, and it cannot edit this method.
-        for (TypeHandle handle
-                : com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.offered()) {
+        for (TypeHandle handle : com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.offered()) {
             if (!types.contains(handle)) {
                 types.add(handle);
             }

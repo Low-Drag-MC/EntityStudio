@@ -65,8 +65,7 @@ public record MoveCorrection(int seq, byte[] state) {
      * @return false when the state could not be decoded — see {@link MoveStateCodec#read}. The
      *         caller must not roll back to a snapshot that was never filled in
      */
-    public boolean into(MoveSnapshot snapshot, MovementComponent mover,
-                        net.minecraft.world.entity.Entity entity) {
+    public boolean into(MoveSnapshot snapshot, MovementComponent mover, net.minecraft.world.entity.Entity entity) {
         return snapshot.captureEncoded(state, mover, entity);
     }
 }

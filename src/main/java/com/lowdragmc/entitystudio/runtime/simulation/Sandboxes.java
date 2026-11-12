@@ -5,6 +5,11 @@ import com.lowdragmc.entitystudio.mixin.ChunkMapAccessor;
 import com.lowdragmc.entitystudio.mixin.MinecraftServerAccessor;
 import com.lowdragmc.entitystudio.mixin.ServerLevelEntitiesAccessor;
 import com.mojang.logging.LogUtils;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.Util;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -22,12 +27,6 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import org.apache.commons.io.FileUtils;
 import org.slf4j.Logger;
-
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Sandbox dimensions made and unmade at runtime (doc 63 §5.1), through NeoForge's {@code forgeGetWorldMap} /
@@ -47,8 +46,7 @@ public final class Sandboxes {
      */
     private static final long CLOSE_TIMEOUT_MS = 10_000;
 
-    private Sandboxes() {
-    }
+    private Sandboxes() {}
 
     public static SandboxLevel create(MinecraftServer server, SimulationStage stage, ServerPlayer owner) {
         var accessor = (MinecraftServerAccessor) server;
@@ -57,9 +55,15 @@ public final class Sandboxes {
         if (source != null) {
             saveForCopy(source);
         }
-        var data = new SandboxLevelData(server.getWorldData(), server.getWorldData().overworldData(), setup);
-        var level = new SandboxLevel(server, accessor.entitystudio$executor(), accessor.entitystudio$storageSource(),
-                data, freeKey(server, owner), owner.getUUID());
+        var data = new SandboxLevelData(
+                server.getWorldData(), server.getWorldData().overworldData(), setup);
+        var level = new SandboxLevel(
+                server,
+                accessor.entitystudio$executor(),
+                accessor.entitystudio$storageSource(),
+                data,
+                freeKey(server, owner),
+                owner.getUUID());
         if (source != null) {
             level.getWorldBorder().applySettings(source.getWorldBorder().createSettings());
         }
@@ -78,7 +82,8 @@ public final class Sandboxes {
      */
     private static void saveForCopy(ServerLevel source) {
         if (source.noSave) {
-            LOGGER.warn("Saving is off for {}: its simulation copy shows it as it was last saved",
+            LOGGER.warn(
+                    "Saving is off for {}: its simulation copy shows it as it was last saved",
                     source.dimension().location());
             return;
         }
@@ -87,7 +92,8 @@ public final class Sandboxes {
             saveForCopy(chunks, holder);
         }
         // out of the map, waiting to be unloaded — and saved only then, which a busy server puts off
-        for (ChunkHolder holder : List.copyOf(chunks.entitystudio$pendingUnloads().values())) {
+        for (ChunkHolder holder :
+                List.copyOf(chunks.entitystudio$pendingUnloads().values())) {
             saveForCopy(chunks, holder);
         }
         ((ServerLevelEntitiesAccessor) source).entitystudio$entityManager().autoSave();
@@ -117,7 +123,8 @@ public final class Sandboxes {
     private static ResourceKey<Level> freeKey(MinecraftServer server, ServerPlayer owner) {
         String who = owner.getStringUUID().substring(0, 8);
         for (int n = 0; ; n++) {
-            var key = ResourceKey.create(Registries.DIMENSION,
+            var key = ResourceKey.create(
+                    Registries.DIMENSION,
                     ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, FOLDER + "/" + who + "_" + n));
             if (server.getLevel(key) == null && !Files.exists(folder(server, key))) {
                 return key;
@@ -180,14 +187,17 @@ public final class Sandboxes {
         try {
             sandbox.close();
         } catch (IOException e) {
-            LOGGER.error("Closing simulation sandbox {} failed", sandbox.dimension().location(), e);
+            LOGGER.error(
+                    "Closing simulation sandbox {} failed", sandbox.dimension().location(), e);
         }
         delete(folder(server, sandbox.dimension()));
     }
 
     static void deleteFolders(MinecraftServer server) {
-        delete(folder(server, ResourceKey.create(Registries.DIMENSION,
-                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, FOLDER))));
+        delete(folder(
+                server,
+                ResourceKey.create(
+                        Registries.DIMENSION, ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, FOLDER))));
     }
 
     static Path folder(MinecraftServer server, ResourceKey<Level> key) {

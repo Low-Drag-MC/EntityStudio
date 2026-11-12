@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
@@ -15,9 +18,6 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.*;
-
 /**
  * Root motion semantics (design doc 05 §4): the delta math across loop wraps, the weighted blend
  * across a graph, and what each {@link RootMotionMode} does to the pose and to the owner.
@@ -32,18 +32,20 @@ public class RootMotionTest {
      * produces: the pose track is pinned in place, the travel lives in the root motion track.
      */
     private static Clip walker(String name, float distance, boolean loop) {
-        Track inPlace = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0, 1}, new float[]{0, 0, 0, 0, 0, 0});
-        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0, 1}, new float[]{0, 0, 0, 0, 0, distance});
-        return new Clip(name, 1f, loop, new Track[]{inPlace}, Clip.NO_NOTIFIES,
-                new RootMotionTrack(travel, 1f));
+        Track inPlace = new Track(
+                "root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0, 1}, new float[] {0, 0, 0, 0, 0, 0
+                });
+        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0, 1}, new float[] {
+            0, 0, 0, 0, 0, distance
+        });
+        return new Clip(name, 1f, loop, new Track[] {inPlace}, Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f));
     }
 
     private static AnimGraphInstance instance(IRGraph ir, RootMotionMode mode, Clip... clips) {
         CompileResult result = AnimGraphCompiler.compile(ir.withRootMotionMode(mode));
         assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
-        return AnimGraphBinding.bind(result.graph(), skeleton3(), resolver(clips)).newInstance();
+        return AnimGraphBinding.bind(result.graph(), skeleton3(), resolver(clips))
+                .newInstance();
     }
 
     /** One player driving Output Pose. */
@@ -67,16 +69,15 @@ public class RootMotionTest {
     /** A frame that crosses the loop seam must report one lap's worth of travel, not a jump back. */
     @Test
     void loopWrapProducesNoSpike() {
-        AnimGraphInstance instance = instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
-                walker("walk", 2f, true));
+        AnimGraphInstance instance =
+                instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, walker("walk", 2f, true));
         instance.update(0f);
         instance.consumeRootMotion(new float[4]);
 
         float travelled = 0f;
-        for (int i = 0; i < 30; i++) {          // 3 laps at 0.1s a frame
+        for (int i = 0; i < 30; i++) { // 3 laps at 0.1s a frame
             float[] delta = step(instance, 0.1f);
-            assertTrue(delta[2] >= 0f && delta[2] < 0.5f,
-                    "frame " + i + " reported a spike: " + delta[2]);
+            assertTrue(delta[2] >= 0f && delta[2] < 0.5f, "frame " + i + " reported a spike: " + delta[2]);
             travelled += delta[2];
         }
         assertEquals(6f, travelled, EPS, "three laps of a 2-unit cycle");
@@ -86,11 +87,12 @@ public class RootMotionTest {
     @Test
     void yawDeltaTakesTheShortestArc() {
         // rotates through 180°+ so the sampled yaw crosses the atan2 seam
-        Track yaw = new Track("root", TrackPath.ROTATION, Interpolation.LINEAR,
-                new float[]{0, 1},
-                new float[]{0, 0, 0, 1, 0, (float) Math.sin(Math.PI * 0.45), 0, (float) Math.cos(Math.PI * 0.45)});
-        Track position = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0, 1}, new float[]{0, 0, 0, 0, 0, 0});
+        Track yaw = new Track("root", TrackPath.ROTATION, Interpolation.LINEAR, new float[] {0, 1}, new float[] {
+            0, 0, 0, 1, 0, (float) Math.sin(Math.PI * 0.45), 0, (float) Math.cos(Math.PI * 0.45)
+        });
+        Track position = new Track(
+                "root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0, 1}, new float[] {0, 0, 0, 0, 0, 0
+                });
         RootMotionTrack motion = new RootMotionTrack(position, yaw, 1f);
 
         float total = 0f;
@@ -110,17 +112,19 @@ public class RootMotionTest {
     @Test
     void aTurningLoopIsRetracedInItsOwnHeadingAcrossTheSeam() {
         // walks 2 along +Z while turning a quarter circle, every lap
-        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0, 1}, new float[]{0, 0, 0, 0, 0, 2});
+        Track travel = new Track(
+                "root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0, 1}, new float[] {0, 0, 0, 0, 0, 2
+                });
         float half = (float) Math.PI * 0.25f;
-        Track turn = new Track("root", TrackPath.ROTATION, Interpolation.LINEAR, new float[]{0, 1},
-                new float[]{0, 0, 0, 1, 0, (float) Math.sin(half), 0, (float) Math.cos(half)});
+        Track turn = new Track("root", TrackPath.ROTATION, Interpolation.LINEAR, new float[] {0, 1}, new float[] {
+            0, 0, 0, 1, 0, (float) Math.sin(half), 0, (float) Math.cos(half)
+        });
         RootMotionTrack motion = new RootMotionTrack(travel, turn, 1f);
 
         Vector3f body = new Vector3f();
         Vector3f arc = new Vector3f();
         float facing = 0f;
-        for (int i = 0; i < 14; i++) {          // 2.1 laps, in steps that straddle both seams
+        for (int i = 0; i < 14; i++) { // 2.1 laps, in steps that straddle both seams
             float from = i * 0.15f;
             float to = from + 0.15f;
             body.add(motion.localDeltaBetween(from, to, true, new Vector3f()).rotateY(facing));
@@ -153,8 +157,11 @@ public class RootMotionTest {
         g.wire(alpha, "out", blend, "alpha");
         g.wire(blend, "pose", out, "result");
 
-        AnimGraphInstance instance = instance(g.build(), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
-                walker("slow", 1f, true), walker("fast", 5f, true));
+        AnimGraphInstance instance = instance(
+                g.build(),
+                RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
+                walker("slow", 1f, true),
+                walker("fast", 5f, true));
         instance.update(0f);
         instance.consumeRootMotion(new float[4]);
 
@@ -178,8 +185,11 @@ public class RootMotionTest {
         g.wire(alpha, "out", blend, "alpha");
         g.wire(blend, "pose", out, "result");
 
-        AnimGraphInstance instance = instance(g.build(), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
-                walker("still", 100f, true), walker("moving", 1f, true));
+        AnimGraphInstance instance = instance(
+                g.build(),
+                RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
+                walker("still", 100f, true),
+                walker("moving", 1f, true));
         instance.update(0f);
         instance.consumeRootMotion(new float[4]);
 
@@ -190,8 +200,8 @@ public class RootMotionTest {
     /** Draining is destructive: a host that updates twice before applying must not double-move. */
     @Test
     void consumingClearsTheAccumulator() {
-        AnimGraphInstance instance = instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
-                walker("walk", 2f, true));
+        AnimGraphInstance instance =
+                instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, walker("walk", 2f, true));
         instance.update(0.1f);
         float[] first = new float[4];
         assertTrue(instance.consumeRootMotion(first));
@@ -204,8 +214,8 @@ public class RootMotionTest {
 
     @Test
     void everythingDrivesTheOwnerAndPlaysInPlace() {
-        AnimGraphInstance instance = instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
-                walker("walk", 2f, true));
+        AnimGraphInstance instance =
+                instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, walker("walk", 2f, true));
         instance.update(0f);
         instance.consumeRootMotion(new float[4]);
 
@@ -216,8 +226,8 @@ public class RootMotionTest {
 
     @Test
     void ignoreMovesNothingAtAll() {
-        AnimGraphInstance instance = instance(singlePlayer("walk"), RootMotionMode.IGNORE_ROOT_MOTION,
-                walker("walk", 2f, true));
+        AnimGraphInstance instance =
+                instance(singlePlayer("walk"), RootMotionMode.IGNORE_ROOT_MOTION, walker("walk", 2f, true));
         float[] delta = step(instance, 0.5f);
         assertEquals(0f, delta[2], EPS, "owner untouched");
         assertEquals(0f, poseZ(instance), EPS, "pose on the spot");
@@ -225,8 +235,8 @@ public class RootMotionTest {
 
     @Test
     void noExtractionPutsTheTravelBackInThePose() {
-        AnimGraphInstance instance = instance(singlePlayer("walk"), RootMotionMode.NO_ROOT_MOTION_EXTRACTION,
-                walker("walk", 2f, true));
+        AnimGraphInstance instance =
+                instance(singlePlayer("walk"), RootMotionMode.NO_ROOT_MOTION_EXTRACTION, walker("walk", 2f, true));
         float[] delta = step(instance, 0.5f);
         assertEquals(0f, delta[2], EPS, "owner untouched");
         assertEquals(1f, poseZ(instance), EPS, "the root bone animates as authored");
@@ -235,8 +245,8 @@ public class RootMotionTest {
     /** The default: no montages exist, so nothing qualifies as a source and the pose keeps the travel. */
     @Test
     void montagesOnlyBehavesLikeNoExtractionForGraphAnimations() {
-        AnimGraphInstance instance = instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
-                walker("walk", 2f, true));
+        AnimGraphInstance instance =
+                instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY, walker("walk", 2f, true));
         float[] delta = step(instance, 0.5f);
         assertEquals(0f, delta[2], EPS);
         assertEquals(1f, poseZ(instance), EPS);
@@ -250,7 +260,9 @@ public class RootMotionTest {
      */
     @Test
     void montagesOnlyStillHandsTheTravelToTheGraph() {
-        AnimGraphInstance instance = instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+        AnimGraphInstance instance = instance(
+                singlePlayer("walk"),
+                RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
                 walker("walk", 2f, true).withRootMotionEnabled(true));
         instance.update(0f);
         instance.update(0.5f);
@@ -261,8 +273,8 @@ public class RootMotionTest {
         assertFalse(instance.consumeRootMotion(taken), "and none of it for the owner");
         assertEquals(0f, taken[2], EPS);
 
-        AnimGraphInstance off = instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
-                walker("walk", 2f, true));
+        AnimGraphInstance off =
+                instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY, walker("walk", 2f, true));
         off.update(0f);
         off.update(0.5f);
         off.peekRootMotion(seen);
@@ -281,9 +293,9 @@ public class RootMotionTest {
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
         IRNode player = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "walk", "loop", "Once"));
         g.wire(player, "pose", out, "result");
-        AnimGraphInstance instance = instance(g.build(), RootMotionMode.NO_ROOT_MOTION_EXTRACTION,
-                walker("walk", 2f, true));
-        step(instance, 1.5f);   // past the end: a Once player holds there
+        AnimGraphInstance instance =
+                instance(g.build(), RootMotionMode.NO_ROOT_MOTION_EXTRACTION, walker("walk", 2f, true));
+        step(instance, 1.5f); // past the end: a Once player holds there
         assertEquals(2f, poseZ(instance), 2e-3f, "the root stays where the clip ended");
     }
 
@@ -296,7 +308,9 @@ public class RootMotionTest {
      */
     @Test
     void aForceLockedClipPlaysOnTheSpotUnderMontagesOnly() {
-        AnimGraphInstance instance = instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+        AnimGraphInstance instance = instance(
+                singlePlayer("walk"),
+                RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
                 walker("walk", 2f, true).withForceRootLock(true));
         float[] delta = step(instance, 0.5f);
         assertEquals(0f, delta[2], EPS, "owner untouched");
@@ -309,12 +323,14 @@ public class RootMotionTest {
      */
     @Test
     void aForceLockedClipStillDrivesTheOwnerWhenItsTravelIsTaken() {
-        AnimGraphInstance free = instance(singlePlayer("jump"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
-                jumper("jump"));
+        AnimGraphInstance free =
+                instance(singlePlayer("jump"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, jumper("jump"));
         step(free, 0.5f);
         assertEquals(1f, poseY(free), EPS, "the control: taken but unlocked, the pose still climbs");
 
-        AnimGraphInstance instance = instance(singlePlayer("jump"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
+        AnimGraphInstance instance = instance(
+                singlePlayer("jump"),
+                RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
                 jumper("jump").withForceRootLock(true));
         instance.update(0f);
         instance.consumeRootMotion(new float[4]);
@@ -336,15 +352,20 @@ public class RootMotionTest {
         bind.setRotation(0, (float) Math.sin(half), 0f, 0f, (float) Math.cos(half));
         bind.setScale(0, 0.01f, 0.01f, 0.01f);
         com.lowdragmc.entitystudio.core.skeleton.Skeleton rig = new com.lowdragmc.entitystudio.core.skeleton.Skeleton(
-                new com.lowdragmc.entitystudio.core.skeleton.Joint[]{
-                        new com.lowdragmc.entitystudio.core.skeleton.Joint("armature", -1),
-                        new com.lowdragmc.entitystudio.core.skeleton.Joint("hips", 0)}, bind);
+                new com.lowdragmc.entitystudio.core.skeleton.Joint[] {
+                    new com.lowdragmc.entitystudio.core.skeleton.Joint("armature", -1),
+                    new com.lowdragmc.entitystudio.core.skeleton.Joint("hips", 0)
+                },
+                bind);
         // the climb left in the pose — 200 along the hips' Z, two up in the model — and the travel lifted, flat
-        Track inPose = new Track("hips", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0, 1}, new float[]{0, 0, 0, 0, 0, 200});
-        Track travel = new Track("hips", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0, 1}, new float[]{0, 0, 0, 0, 0, 0});
-        Clip climb = new Clip("climb", 1f, false, new Track[]{inPose}, Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f));
+        Track inPose = new Track(
+                "hips", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0, 1}, new float[] {0, 0, 0, 0, 0, 200
+                });
+        Track travel = new Track(
+                "hips", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0, 1}, new float[] {0, 0, 0, 0, 0, 0
+                });
+        Clip climb =
+                new Clip("climb", 1f, false, new Track[] {inPose}, Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f));
 
         assertEquals(1f, hipsHeight(rig, climb), EPS, "the control: unlocked, half way up");
         assertEquals(0f, hipsHeight(rig, climb.withForceRootLock(true)), EPS, "locked, where the first frame has it");
@@ -352,14 +373,16 @@ public class RootMotionTest {
 
     /** The hips' model-space height half way through {@code clip}, played under the default mode on {@code rig}. */
     private static float hipsHeight(com.lowdragmc.entitystudio.core.skeleton.Skeleton rig, Clip clip) {
-        CompileResult result = AnimGraphCompiler.compile(singlePlayer(clip.name())
-                .withRootMotionMode(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY));
+        CompileResult result = AnimGraphCompiler.compile(
+                singlePlayer(clip.name()).withRootMotionMode(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY));
         assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
-        AnimGraphInstance instance = AnimGraphBinding.bind(result.graph(), rig, resolver(clip)).newInstance();
+        AnimGraphInstance instance =
+                AnimGraphBinding.bind(result.graph(), rig, resolver(clip)).newInstance();
         instance.update(0.5f);
         LocalPose pose = new LocalPose(2);
         instance.evaluate(pose);
-        com.lowdragmc.entitystudio.core.skeleton.ModelPose model = new com.lowdragmc.entitystudio.core.skeleton.ModelPose(2);
+        com.lowdragmc.entitystudio.core.skeleton.ModelPose model =
+                new com.lowdragmc.entitystudio.core.skeleton.ModelPose(2);
         model.computeFrom(rig, pose);
         return model.matrix(1).getTranslation(new Vector3f()).y;
     }
@@ -371,12 +394,14 @@ public class RootMotionTest {
      */
     @Test
     void aForceLockedClipHoldsTheHeightItsPoseKept() {
-        AnimGraphInstance free = instance(singlePlayer("jump"), RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
-                jumper("jump"));
+        AnimGraphInstance free =
+                instance(singlePlayer("jump"), RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY, jumper("jump"));
         step(free, 0.5f);
         assertEquals(1f, poseY(free), EPS, "the control: unlocked, the hips are half way up");
 
-        AnimGraphInstance locked = instance(singlePlayer("jump"), RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+        AnimGraphInstance locked = instance(
+                singlePlayer("jump"),
+                RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
                 jumper("jump").withForceRootLock(true));
         step(locked, 0.5f);
         assertEquals(0f, poseY(locked), EPS, "locked, they stay where the first frame has them");
@@ -388,11 +413,13 @@ public class RootMotionTest {
      * the height produces: the travel lifted (at a constant height), the climb left in the pose.
      */
     private static Clip jumper(String name) {
-        Track inPose = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0, 1}, new float[]{0, 0, 0, 0, 2, 0});
-        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0, 1}, new float[]{0, 0, 0, 0, 0, 2});
-        return new Clip(name, 1f, false, new Track[]{inPose}, Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f));
+        Track inPose = new Track(
+                "root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0, 1}, new float[] {0, 0, 0, 0, 2, 0
+                });
+        Track travel = new Track(
+                "root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0, 1}, new float[] {0, 0, 0, 0, 0, 2
+                });
+        return new Clip(name, 1f, false, new Track[] {inPose}, Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f));
     }
 
     private static float poseZ(AnimGraphInstance instance) {

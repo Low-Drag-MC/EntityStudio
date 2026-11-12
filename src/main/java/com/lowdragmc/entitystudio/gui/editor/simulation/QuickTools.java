@@ -10,18 +10,17 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.level.GameType;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.GameType;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The most used of the runtime settings, on the Game view's bar while simulating (doc 63 §11.20): the game mode,
@@ -35,8 +34,10 @@ final class QuickTools extends UIElement {
     private final Selector<GameType> gameMode;
     private final Selector<SimulationTweaks.TimeOfDay> time;
     private final Selector<SimulationTweaks.Weather> weather;
+
     @Nullable
     private SimulationSettings.Context context;
+
     private int check;
     /** This client's player when last looked, weakly: a respawn is a new one, of the same id. */
     private WeakReference<LocalPlayer> lookedAs = new WeakReference<>(null);
@@ -49,31 +50,50 @@ final class QuickTools extends UIElement {
             l.flexShrink(1);
             l.minWidth(0);
         });
-        gameMode = selector("game_mode", List.of(GameType.values()), mode -> Component.translatable(
-                SimulationSettings.gameModeKey(mode)), 70, (context, mode) ->
-                SimulationTweaks.setGameMode(context.player(), mode));
+        gameMode = selector(
+                "game_mode",
+                List.of(GameType.values()),
+                mode -> Component.translatable(SimulationSettings.gameModeKey(mode)),
+                70,
+                (context, mode) -> SimulationTweaks.setGameMode(context.player(), mode));
         Button heal = new Button();
-        heal.noText().addPreIcon(SpriteTexture.of("minecraft:textures/gui/sprites/hud/heart/full.png")).layout(l -> {
-            l.width(PlayButton.SIZE);
-            l.height(PlayButton.SIZE);
-            l.paddingAll(2);
-        });
+        heal.noText()
+                .addPreIcon(SpriteTexture.of("minecraft:textures/gui/sprites/hud/heart/full.png"))
+                .layout(l -> {
+                    l.width(PlayButton.SIZE);
+                    l.height(PlayButton.SIZE);
+                    l.paddingAll(2);
+                });
         heal.setId("es_quick_heal");
-        heal.style(style -> style.tooltips(Component.translatable(KEY + "heal.tips"))).moveInlineAsDefault();
+        heal.style(style -> style.tooltips(Component.translatable(KEY + "heal.tips")))
+                .moveInlineAsDefault();
         heal.setOnClick(e -> write(context -> SimulationTweaks.heal(context.player())));
-        time = selector("time", List.of(SimulationTweaks.TimeOfDay.values()), each -> Component.translatable(
-                each.translationKey()), 50, (context, each) -> SimulationTweaks.setTimeOfDay(context.sandbox(), each.time));
-        weather = selector("weather", List.of(SimulationTweaks.Weather.values()), each -> Component.translatable(
-                each.translationKey()), 50, (context, each) -> SimulationTweaks.setWeather(context.sandbox(), each));
+        time = selector(
+                "time",
+                List.of(SimulationTweaks.TimeOfDay.values()),
+                each -> Component.translatable(each.translationKey()),
+                50,
+                (context, each) -> SimulationTweaks.setTimeOfDay(context.sandbox(), each.time));
+        weather = selector(
+                "weather",
+                List.of(SimulationTweaks.Weather.values()),
+                each -> Component.translatable(each.translationKey()),
+                50,
+                (context, each) -> SimulationTweaks.setWeather(context.sandbox(), each));
         addChildren(gameMode, heal, time, weather);
     }
 
-    private <T> Selector<T> selector(String name, List<T> candidates, Function<T, Component> label, int width,
-                                     BiConsumer<SimulationSettings.Context, T> change) {
+    private <T> Selector<T> selector(
+            String name,
+            List<T> candidates,
+            Function<T, Component> label,
+            int width,
+            BiConsumer<SimulationSettings.Context, T> change) {
         Selector<T> selector = new Selector<T>()
                 .setCandidates(candidates)
                 .setCandidateUIProvider(candidate -> new Label()
-                        .textStyle(style -> style.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER))
+                        .textStyle(style ->
+                                style.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER))
                         .setText(candidate == null ? Component.literal("---") : label.apply(candidate)));
         selector.setOnValueChanged(picked -> {
             if (picked != null) {
@@ -87,7 +107,8 @@ final class QuickTools extends UIElement {
             l.flexShrink(1);
             l.height(PlayButton.SIZE);
         });
-        selector.style(style -> style.tooltips(Component.translatable(KEY + name + ".tips"))).moveInlineAsDefault();
+        selector.style(style -> style.tooltips(Component.translatable(KEY + name + ".tips")))
+                .moveInlineAsDefault();
         return selector;
     }
 

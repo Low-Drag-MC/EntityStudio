@@ -36,8 +36,7 @@ public final class ClientMouse {
     private static float x;
     private static float y;
 
-    private ClientMouse() {
-    }
+    private ClientMouse() {}
 
     /**
      * Called by {@code MouseHandlerMixin}, with the numbers vanilla was about to turn by.

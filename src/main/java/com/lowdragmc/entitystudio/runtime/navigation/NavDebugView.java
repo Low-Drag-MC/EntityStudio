@@ -3,11 +3,10 @@ package com.lowdragmc.entitystudio.runtime.navigation;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The client's copy of what the navigation debug view was sent</b> — the cells {@code /es nav show} and F3+R
@@ -24,11 +23,14 @@ public final class NavDebugView {
     private static final Long2ObjectOpenHashMap<long[]> SECTIONS = new Long2ObjectOpenHashMap<>();
     /** Each section's cells' regions, by the cell's index, while the regions are shown; none otherwise. */
     private static final Long2ObjectOpenHashMap<char[]> REGIONS = new Long2ObjectOpenHashMap<>();
+
     private static List<Body> bodies = List.of();
+
     @Nullable
     private static NavDebugPayloads.Trace trace;
     /** What the trace's dearest node cost, for its colour scale, and its line — worked out once, not every frame. */
     private static float traceMaxCost;
+
     private static String traceSummary = "";
     private static boolean showingPaths;
     private static int showingCells;
@@ -71,8 +73,7 @@ public final class NavDebugView {
         }
     }
 
-    private NavDebugView() {
-    }
+    private NavDebugView() {}
 
     static void receive(NavDebugPayloads.Sections payload, IPayloadContext context) {
         context.enqueueWork(() -> {

@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
@@ -19,10 +22,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
 
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * <b>Somebody else's mover, seen from here.</b>
  *
@@ -39,8 +38,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class MovementProxyGameTest {
 
-    private MovementProxyGameTest() {
-    }
+    private MovementProxyGameTest() {}
 
     private static StudioEntity spawnMover(GameTestHelper helper, BlockPos at) {
         ESGameTestHelpers.buildFloor(helper);
@@ -55,7 +53,9 @@ public final class MovementProxyGameTest {
         mover.setRole(MovementRole.SIMULATED);
         mover.setBackend(SimulatedBackend.INSTANCE);
         mover.tickMovement();
-        assertTrue(helper, "a proxy of a body its mover drives is drawn from the server's frames",
+        assertTrue(
+                helper,
+                "a proxy of a body its mover drives is drawn from the server's frames",
                 mover.isInterpolating());
         return mover;
     }
@@ -84,24 +84,38 @@ public final class MovementProxyGameTest {
             });
         }
         timeline.advance();
-        assertTrue(helper, "the timeline runs two frames behind the newest it heard, at " + (timeline.frame() - base),
+        assertTrue(
+                helper,
+                "the timeline runs two frames behind the newest it heard, at " + (timeline.frame() - base),
                 timeline.frame() == base + 5 - ProxyTimeline.DESIRED_FRAMES);
 
-        mover.addInputVector(1f, 0f, 0f);   // a proxy is not steered from here; this must be dropped
+        mover.addInputVector(1f, 0f, 0f); // a proxy is not steered from here; this must be dropped
         mover.tickMovement();
         long frame = timeline.frame();
-        assertEq(helper, "drawn where the server had it at that frame", (float) (start.z + 0.2 * (frame - base)),
-                (float) entity.getZ(), 1e-6f);
-        assertEq(helper, "and nothing sideways, which is where the local intent pointed",
-                (float) start.x, (float) entity.getX(), 1e-9f);
+        assertEq(
+                helper,
+                "drawn where the server had it at that frame",
+                (float) (start.z + 0.2 * (frame - base)),
+                (float) entity.getZ(),
+                1e-6f);
+        assertEq(
+                helper,
+                "and nothing sideways, which is where the local intent pointed",
+                (float) start.x,
+                (float) entity.getX(),
+                1e-9f);
         assertEq(helper, "with that frame's velocity, per second", 4f, mover.state().velocity.z, 1e-6f);
         assertEq(helper, "and the entity's motion, per tick", 0.2f, (float) entity.getDeltaMovement().z, 1e-6f);
         assertEq(helper, "and that frame's facing", 30f, mover.yaw(), 1e-6f);
 
         timeline.advance();
         mover.tickMovement();
-        assertEq(helper, "the next tick, the next frame", (float) (start.z + 0.2 * (frame + 1 - base)),
-                (float) entity.getZ(), 1e-6f);
+        assertEq(
+                helper,
+                "the next tick, the next frame",
+                (float) (start.z + 0.2 * (frame + 1 - base)),
+                (float) entity.getZ(),
+                1e-6f);
         helper.succeed();
     }
 
@@ -131,10 +145,16 @@ public final class MovementProxyGameTest {
             timeline.advance();
             mover.tickMovement();
         }
-        assertTrue(helper, "the timeline waits at the newest frame, at " + (timeline.frame() - base),
+        assertTrue(
+                helper,
+                "the timeline waits at the newest frame, at " + (timeline.frame() - base),
                 timeline.frame() == base + 2);
-        assertEq(helper, "and the body with it, where the server last had it", (float) (start.z + 0.4),
-                (float) entity.getZ(), 1e-6f);
+        assertEq(
+                helper,
+                "and the body with it, where the server last had it",
+                (float) (start.z + 0.4),
+                (float) entity.getZ(),
+                1e-6f);
 
         // and the next frame heard carries it on from there
         timeline = ESGameTestHelpers.tellProxy(mover, entity.level(), base + 3, said -> {
@@ -163,13 +183,13 @@ public final class MovementProxyGameTest {
         double[] at = {0.0, 0.0, 0.0, 0.3, 12.3};
         for (int n = 0; n < at.length; n++) {
             double z = start.z + at[n];
-            timeline = ESGameTestHelpers.tellProxy(mover, entity.level(), base + n, said ->
-                    said.setLocationWorld(start.x, start.y, z));
+            timeline = ESGameTestHelpers.tellProxy(
+                    mover, entity.level(), base + n, said -> said.setLocationWorld(start.x, start.y, z));
         }
-        timeline.advance();   // at base + 2
+        timeline.advance(); // at base + 2
         mover.tickMovement();
 
-        entity.setOldPosAndRot();   // what vanilla does at the start of every entity tick
+        entity.setOldPosAndRot(); // what vanilla does at the start of every entity tick
         timeline.advance();
         mover.tickMovement();
         assertEq(helper, "an ordinary step is drawn from where it was", (float) start.z, (float) entity.zo, 1e-6f);
@@ -179,7 +199,8 @@ public final class MovementProxyGameTest {
         timeline.advance();
         mover.tickMovement();
         assertEq(helper, "a teleport is where it went", (float) (start.z + 12.3), (float) entity.getZ(), 1e-6f);
-        assertEq(helper, "and drawn there, with nothing to slide from", (float) entity.getZ(), (float) entity.zo, 1e-6f);
+        assertEq(
+                helper, "and drawn there, with nothing to slide from", (float) entity.getZ(), (float) entity.zo, 1e-6f);
         helper.succeed();
     }
 
@@ -209,10 +230,13 @@ public final class MovementProxyGameTest {
         // which is the only signal the prefab pump can give it.
         var template = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("wings");
         template.addComponent(new CharacterMovementComponent());
-        var instance = com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance
-                .in(com.lowdragmc.entitystudio.runtime.prefab.ESAssets.builder()
-                        .put(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.PREFAB, "estest:wings", template)
-                        .build())
+        var instance = com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.in(
+                        com.lowdragmc.entitystudio.runtime.prefab.ESAssets.builder()
+                                .put(
+                                        com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.PREFAB,
+                                        "estest:wings",
+                                        template)
+                                .build())
                 .host(pig)
                 .instantiate(ResourceLocation.parse("estest:wings"));
         assertTrue(helper, "the mounted tree was built", instance != null);
@@ -220,22 +244,28 @@ public final class MovementProxyGameTest {
         double startZ = pig.getZ();
         double startY = pig.getY();
         for (int i = 0; i < 5; i++) {
-            pig.setDeltaMovement(new Vec3(0.0, 0.0, 0.2));   // as the server's own tracker would
+            pig.setDeltaMovement(new Vec3(0.0, 0.0, 0.2)); // as the server's own tracker would
             instance.updateTick();
         }
 
-        assertEq(helper, "it must not have pushed the pig along", 0f,
-                (float) (pig.getZ() - startZ), 1e-9f);
-        assertEq(helper, "nor dropped it — a solver with no intent still applies gravity", 0f,
-                (float) (pig.getY() - startY), 1e-9f);
+        assertEq(helper, "it must not have pushed the pig along", 0f, (float) (pig.getZ() - startZ), 1e-9f);
+        assertEq(
+                helper,
+                "nor dropped it — a solver with no intent still applies gravity",
+                0f,
+                (float) (pig.getY() - startY),
+                1e-9f);
 
         MovementComponent mounted = instance.root().getComponent(MovementComponent.class);
         assertTrue(helper, "the tree really does carry one", mounted != null);
-        assertEq(helper, "and it is a proxy, because the body is not its to move",
-                MovementRole.SIMULATED, mounted.role());
+        assertEq(
+                helper,
+                "and it is a proxy, because the body is not its to move",
+                MovementRole.SIMULATED,
+                mounted.role());
         assertTrue(helper, "one that watches its host rather than drawing frames", !mounted.isInterpolating());
-        assertEq(helper, "which still reads what the host is doing, per second", 4.0f,
-                mounted.horizontalSpeed(), 1e-4f);
+        assertEq(
+                helper, "which still reads what the host is doing, per second", 4.0f, mounted.horizontalSpeed(), 1e-4f);
         helper.succeed();
     }
 
@@ -264,8 +294,12 @@ public final class MovementProxyGameTest {
         // way the floor state can be anything but empty is that it arrived. Without this the test
         // passes on whatever the entity simulated for itself before it became a proxy
         mover.state().block(CharacterMoveBlock.TYPE).reset();
-        assertEq(helper, "a proxy that has been told nothing has no floor under it", 0f,
-                mover.groundNormal(new Vector3f()).y(), 1e-6f);
+        assertEq(
+                helper,
+                "a proxy that has been told nothing has no floor under it",
+                0f,
+                mover.groundNormal(new Vector3f()).y(),
+                1e-6f);
 
         // what the authority's tick produced when it landed: three facts, one frame — while vanilla
         // still says airborne, because its packet was assembled a tick earlier
@@ -279,13 +313,10 @@ public final class MovementProxyGameTest {
         timeline.advance();
         mover.tickMovement();
 
-        assertTrue(helper, "grounded because it was told, not because vanilla had caught up yet",
-                mover.isGrounded());
-        assertEq(helper, "in the mode that came from the same frame", MovementModes.WALKING,
-                mover.modeId());
+        assertTrue(helper, "grounded because it was told, not because vanilla had caught up yet", mover.isGrounded());
+        assertEq(helper, "in the mode that came from the same frame", MovementModes.WALKING, mover.modeId());
         Vector3f normal = mover.groundNormal(new Vector3f());
-        assertEq(helper, "standing on a real direction rather than a zero vector", 1f, normal.y(),
-                0.02f);
+        assertEq(helper, "standing on a real direction rather than a zero vector", 1f, normal.y(), 0.02f);
 
         // and it stays told: a later tick must not quietly overwrite it from the older source
         timeline.advance();
@@ -317,19 +348,26 @@ public final class MovementProxyGameTest {
         for (int i = 0; i < 5; i++) {
             entity.movement().clientLerpStep(entity);
         }
-        assertEq(helper, "a stale position must not drag an autonomous body",
-                0f, (float) (entity.getZ() - startZ), 1e-9f);
+        assertEq(
+                helper,
+                "a stale position must not drag an autonomous body",
+                0f,
+                (float) (entity.getZ() - startZ),
+                1e-9f);
         assertEq(helper, "nor turn the look it is steering", 0f, entity.getYRot(), 1e-6f);
 
         entity.movement().assumeRole(MovementRole.SIMULATED);
         entity.lerpTo(entity.getX(), entity.getY(), startZ + 1.0, 90f, 30f, 3);
-        assertEq(helper, "a watching copy does not take it either",
-                0f, (float) (entity.getZ() - startZ), 1e-9f);
+        assertEq(helper, "a watching copy does not take it either", 0f, (float) (entity.getZ() - startZ), 1e-9f);
         for (int i = 0; i < 3; i++) {
             entity.movement().clientLerpStep(entity);
         }
-        assertEq(helper, "but it does look where the packet says, in the steps it asked for", 90f,
-                entity.getYRot(), 1e-4f);
+        assertEq(
+                helper,
+                "but it does look where the packet says, in the steps it asked for",
+                90f,
+                entity.getYRot(),
+                1e-4f);
         assertEq(helper, "pitch included", 30f, entity.getXRot(), 1e-4f);
         helper.succeed();
     }
@@ -346,20 +384,32 @@ public final class MovementProxyGameTest {
     public static void theVisualOffsetAbsorbsACorrectionAndRefusesATeleport(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
 
-        assertEq(helper, "nothing to catch up with yet", 0f,
-                (float) entity.movement().visualOffset(1f).lengthSqr(), 1e-9f);
+        assertEq(
+                helper,
+                "nothing to catch up with yet",
+                0f,
+                (float) entity.movement().visualOffset(1f).lengthSqr(),
+                1e-9f);
 
         double wasZ = entity.getZ();
         entity.setPos(entity.getX(), entity.getY(), wasZ + 0.5);
         entity.movement().noteVisualDisplacement(entity, entity.getX(), entity.getY(), wasZ);
-        assertEq(helper, "the drawn body stays where it was", -0.5f,
-                (float) entity.movement().visualOffset(1f).z, 1e-6f);
+        assertEq(
+                helper,
+                "the drawn body stays where it was",
+                -0.5f,
+                (float) entity.movement().visualOffset(1f).z,
+                1e-6f);
 
         double faraway = entity.getZ();
         entity.setPos(entity.getX(), entity.getY(), faraway + 50.0);
         entity.movement().noteVisualDisplacement(entity, entity.getX(), entity.getY(), faraway);
-        assertEq(helper, "a teleport is not smoothed, it is just where you now are", 0f,
-                (float) entity.movement().visualOffset(1f).lengthSqr(), 1e-9f);
+        assertEq(
+                helper,
+                "a teleport is not smoothed, it is just where you now are",
+                0f,
+                (float) entity.movement().visualOffset(1f).lengthSqr(),
+                1e-9f);
         helper.succeed();
     }
 
@@ -377,13 +427,16 @@ public final class MovementProxyGameTest {
     public static void aProfileGivesTheEntityAMoverWhicheverSideItIsOn(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
         assertTrue(helper, "the mover is there", entity.esMovement() != null);
-        assertEq(helper, "and it is the authority on a server", MovementRole.AUTHORITY,
-                entity.movementRole());
+        assertEq(helper, "and it is the authority on a server", MovementRole.AUTHORITY, entity.movementRole());
 
         ESGameTestHelpers.tick(entity);
-        assertTrue(helper, "and it settled on a real mode, which is what gets replicated",
+        assertTrue(
+                helper,
+                "and it settled on a real mode, which is what gets replicated",
                 !entity.movement().modeId().isEmpty());
-        assertTrue(helper, "a mover with legs starts by finding the floor",
+        assertTrue(
+                helper,
+                "a mover with legs starts by finding the floor",
                 MovementModes.FALLING.equals(entity.movement().modeId())
                         || MovementModes.WALKING.equals(entity.movement().modeId()));
         helper.succeed();

@@ -9,21 +9,15 @@ import com.lowdragmc.entitystudio.core.script.ScriptSide;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -35,6 +29,11 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * <b>What a body perceives</b> (doc 50 §6) — Unreal's {@code UAIPerceptionComponent}: a list of senses, each with its
@@ -67,32 +66,33 @@ public class AIPerceptionComponent extends ESComponent {
     public static final String TYPE = "ai_perception";
 
     /** A pass's perceived bodies — Unreal's {@code FPerceptionUpdatedDelegate}. */
-    public record PerceptionUpdated(List<Entity> updatedActors) {
-    }
+    public record PerceptionUpdated(List<Entity> updatedActors) {}
 
     /** One body's perception changed — Unreal's {@code FActorPerceptionUpdatedDelegate}. */
-    public record TargetPerceptionUpdated(Entity actor, AIStimulus stimulus) {
-    }
+    public record TargetPerceptionUpdated(Entity actor, AIStimulus stimulus) {}
 
     /** The same, numbered — Unreal's {@code FActorPerceptionInfoUpdatedDelegate}; the body may be gone. */
-    public record TargetPerceptionInfoUpdated(int targetId, @Nullable Entity target, AIStimulus stimulus) {
-    }
+    public record TargetPerceptionInfoUpdated(int targetId, @Nullable Entity target, AIStimulus stimulus) {}
 
     /** A body forgotten — Unreal's {@code FActorPerceptionForgetUpdatedDelegate}. */
-    public record TargetPerceptionForgotten(Entity actor) {
-    }
+    public record TargetPerceptionForgotten(Entity actor) {}
 
     /** <b>Perception Updated</b> — Unreal's {@code OnPerceptionUpdated}: the bodies one pass of stimuli changed. */
-    public static final ESEvent<AIPerceptionComponent, PerceptionUpdated> ON_PERCEPTION_UPDATED = ESEvent
-            .builder("entitystudio:ai_perception/perception_updated", "es.event.ai_perception.perception_updated",
-                    AIPerceptionComponent.class, PerceptionUpdated.class)
+    public static final ESEvent<AIPerceptionComponent, PerceptionUpdated> ON_PERCEPTION_UPDATED = ESEvent.builder(
+                    "entitystudio:ai_perception/perception_updated",
+                    "es.event.ai_perception.perception_updated",
+                    AIPerceptionComponent.class,
+                    PerceptionUpdated.class)
             .docs("es.event.ai_perception.perception_updated")
             .category("es.event.category.ai")
             .providedBy("es.event.provider.ai_perception")
             .side(ESEvent.Side.SERVER)
             .delegate(perception -> perception.perceptionUpdated)
             .locator(ESEventLocators.inTree(AIPerceptionComponent.class))
-            .param("updatedActors", KGTypeHandles.LIST, "es.event.param.updated_actors",
+            .param(
+                    "updatedActors",
+                    KGTypeHandles.LIST,
+                    "es.event.param.updated_actors",
                     PerceptionUpdated::updatedActors)
             .build();
 
@@ -100,24 +100,28 @@ public class AIPerceptionComponent extends ESComponent {
      * <b>Target Perception Updated</b> — Unreal's {@code OnTargetPerceptionUpdated}: a body, and the stimulus its sense
      * keeps of it now. Successfully Sensed says whether it is perceived or lost.
      */
-    public static final ESEvent<AIPerceptionComponent, TargetPerceptionUpdated> ON_TARGET_PERCEPTION_UPDATED = ESEvent
-            .builder("entitystudio:ai_perception/target_perception_updated",
-                    "es.event.ai_perception.target_perception_updated", AIPerceptionComponent.class,
-                    TargetPerceptionUpdated.class)
-            .docs("es.event.ai_perception.target_perception_updated")
-            .category("es.event.category.ai")
-            .providedBy("es.event.provider.ai_perception")
-            .side(ESEvent.Side.SERVER)
-            .delegate(perception -> perception.targetPerceptionUpdated)
-            .locator(ESEventLocators.inTree(AIPerceptionComponent.class))
-            .param("actor", Entity.class, "es.event.param.actor", TargetPerceptionUpdated::actor)
-            .param("stimulus", AIStimulus.class, "es.event.param.stimulus", TargetPerceptionUpdated::stimulus)
-            .build();
+    public static final ESEvent<AIPerceptionComponent, TargetPerceptionUpdated> ON_TARGET_PERCEPTION_UPDATED =
+            ESEvent.builder(
+                            "entitystudio:ai_perception/target_perception_updated",
+                            "es.event.ai_perception.target_perception_updated",
+                            AIPerceptionComponent.class,
+                            TargetPerceptionUpdated.class)
+                    .docs("es.event.ai_perception.target_perception_updated")
+                    .category("es.event.category.ai")
+                    .providedBy("es.event.provider.ai_perception")
+                    .side(ESEvent.Side.SERVER)
+                    .delegate(perception -> perception.targetPerceptionUpdated)
+                    .locator(ESEventLocators.inTree(AIPerceptionComponent.class))
+                    .param("actor", Entity.class, "es.event.param.actor", TargetPerceptionUpdated::actor)
+                    .param("stimulus", AIStimulus.class, "es.event.param.stimulus", TargetPerceptionUpdated::stimulus)
+                    .build();
 
     /** <b>Target Perception Info Updated</b> — Unreal's {@code OnTargetPerceptionInfoUpdated}: told for a gone body too. */
     public static final ESEvent<AIPerceptionComponent, TargetPerceptionInfoUpdated> ON_TARGET_PERCEPTION_INFO_UPDATED =
-            ESEvent.builder("entitystudio:ai_perception/target_perception_info_updated",
-                            "es.event.ai_perception.target_perception_info_updated", AIPerceptionComponent.class,
+            ESEvent.builder(
+                            "entitystudio:ai_perception/target_perception_info_updated",
+                            "es.event.ai_perception.target_perception_info_updated",
+                            AIPerceptionComponent.class,
                             TargetPerceptionInfoUpdated.class)
                     .docs("es.event.ai_perception.target_perception_info_updated")
                     .category("es.event.category.ai")
@@ -125,17 +129,21 @@ public class AIPerceptionComponent extends ESComponent {
                     .side(ESEvent.Side.SERVER)
                     .delegate(perception -> perception.targetPerceptionInfoUpdated)
                     .locator(ESEventLocators.inTree(AIPerceptionComponent.class))
-                    .param("targetId", Integer.class, "es.event.param.target_id",
-                            TargetPerceptionInfoUpdated::targetId)
+                    .param("targetId", Integer.class, "es.event.param.target_id", TargetPerceptionInfoUpdated::targetId)
                     .param("target", Entity.class, "es.event.param.target", TargetPerceptionInfoUpdated::target)
-                    .param("stimulus", AIStimulus.class, "es.event.param.stimulus",
+                    .param(
+                            "stimulus",
+                            AIStimulus.class,
+                            "es.event.param.stimulus",
                             TargetPerceptionInfoUpdated::stimulus)
                     .build();
 
     /** <b>Target Perception Forgotten</b> — Unreal's {@code OnTargetPerceptionForgotten}. */
     public static final ESEvent<AIPerceptionComponent, TargetPerceptionForgotten> ON_TARGET_PERCEPTION_FORGOTTEN =
-            ESEvent.builder("entitystudio:ai_perception/target_perception_forgotten",
-                            "es.event.ai_perception.target_perception_forgotten", AIPerceptionComponent.class,
+            ESEvent.builder(
+                            "entitystudio:ai_perception/target_perception_forgotten",
+                            "es.event.ai_perception.target_perception_forgotten",
+                            AIPerceptionComponent.class,
                             TargetPerceptionForgotten.class)
                     .docs("es.event.ai_perception.target_perception_forgotten")
                     .category("es.event.category.ai")
@@ -168,14 +176,15 @@ public class AIPerceptionComponent extends ESComponent {
 
     /** By body — Unreal's {@code PerceptualData}. Identity: a body is itself. */
     private final transient Map<Entity, ActorPerceptionInfo> perceptualData = new IdentityHashMap<>();
+
     private final transient List<Sourced> stimuliToProcess = new ArrayList<>();
     /** The senses it has on — Unreal's {@code PerceptionFilter}. */
     private final transient Set<String> enabled = new HashSet<>();
+
     @Nullable
     private transient PerceptionSystem system;
 
-    private record Sourced(Entity source, AIStimulus stimulus) {
-    }
+    private record Sourced(Entity source, AIStimulus stimulus) {}
 
     @Override
     public String type() {
@@ -264,14 +273,18 @@ public class AIPerceptionComponent extends ESComponent {
      */
     private void startListening(boolean anyway) {
         Entity body = hostEntity();
-        if (system != null || body == null || !(body.level() instanceof ServerLevel server)
+        if (system != null
+                || body == null
+                || !(body.level() instanceof ServerLevel server)
                 || senses.isEmpty() && !anyway) {
             return;
         }
         enabled.clear();
         for (AISenseConfig config : senses) {
             // a declared sense, or a sense asset named — not a config of a sense nothing declares any more
-            if (config.startsEnabled && !(config instanceof AISenseConfigs.Unknown) && !config.senseId().isBlank()) {
+            if (config.startsEnabled
+                    && !(config instanceof AISenseConfigs.Unknown)
+                    && !config.senseId().isBlank()) {
                 enabled.add(config.senseId());
             }
         }
@@ -341,7 +354,8 @@ public class AIPerceptionComponent extends ESComponent {
             boolean storeSensed = store != null && store.successfullySensed();
             boolean changed = !incoming.onlyOnChange() || incoming.successfullySensed() != storeSensed;
             if (incoming.successfullySensed()) {
-                if (store == null || incoming.effectiveAge() <= store.effectiveAge()
+                if (store == null
+                        || incoming.effectiveAge() <= store.effectiveAge()
                         || store.strength() < incoming.strength()) {
                     store = incoming;
                 }
@@ -366,13 +380,13 @@ public class AIPerceptionComponent extends ESComponent {
                     }
                     targetPerceptionUpdated.broadcast(new TargetPerceptionUpdated(source, store));
                 }
-                targetPerceptionInfoUpdated.broadcast(new TargetPerceptionInfoUpdated(source.getId(), info.target(),
-                        store));
+                targetPerceptionInfoUpdated.broadcast(
+                        new TargetPerceptionInfoUpdated(source.getId(), info.target(), store));
             }
         }
         if (!updated.isEmpty()) {
-            AIControllerComponent controller = owner() == null ? null
-                    : owner().getComponentInParent(AIControllerComponent.class);
+            AIControllerComponent controller =
+                    owner() == null ? null : owner().getComponentInParent(AIControllerComponent.class);
             if (controller != null) {
                 controller.actorsPerceptionUpdated(List.copyOf(updated));
             }
@@ -556,8 +570,7 @@ public class AIPerceptionComponent extends ESComponent {
      * @param known    whether it was
      */
     @ScriptStruct
-    public record PerceivedLocation(@ScriptProperty Vector3f location, @ScriptProperty boolean known) {
-    }
+    public record PerceivedLocation(@ScriptProperty Vector3f location, @ScriptProperty boolean known) {}
 
     /**
      * <b>Where {@code actor} was last perceived</b> — Unreal's {@code GetActorLocation} of its perception, C++ only there:
@@ -566,12 +579,16 @@ public class AIPerceptionComponent extends ESComponent {
      *
      * @param actor the body asked about
      */
-    @ScriptCallable(name = "getPerceivedActorLocation", pure = true, keywords = {"last known", "where", "dominant"})
+    @ScriptCallable(
+            name = "getPerceivedActorLocation",
+            pure = true,
+            keywords = {"last known", "where", "dominant"})
     @ScriptPin(split = true)
     public PerceivedLocation getPerceivedActorLocation(@Nullable Entity actor) {
         ActorPerceptionInfo info = actor == null || actor.isRemoved() ? null : perceptualData.get(actor);
         Vec3 at = info == null ? null : info.lastStimulusLocation();
-        return at == null ? new PerceivedLocation(new Vector3f(), false)
+        return at == null
+                ? new PerceivedLocation(new Vector3f(), false)
                 : new PerceivedLocation(new Vector3f((float) at.x, (float) at.y, (float) at.z), true);
     }
 
@@ -656,7 +673,6 @@ public class AIPerceptionComponent extends ESComponent {
     /** A body's perception, or null — the first running {@code ai_perception} in its trees. */
     @Nullable
     public static AIPerceptionComponent of(@Nullable Entity body) {
-        return body == null ? null
-                : ESEntityRuntime.find(body, AIPerceptionComponent.class);
+        return body == null ? null : ESEntityRuntime.find(body, AIPerceptionComponent.class);
     }
 }

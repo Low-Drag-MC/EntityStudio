@@ -1,24 +1,24 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
+import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Unreal's {@code FLayeredMove_MultiJump}, through the solver: the jump from the ground and nothing
@@ -53,6 +53,7 @@ class MultiJumpMoveTest {
     private final MoveSolver.Scratch scratch = new MoveSolver.Scratch();
     /** One environment for the whole run: the floor the last tick found is on its blackboard. */
     private final MoveEnv env = new MoveEnv();
+
     private final Ground world = new Ground();
     private final MoveState state = new MoveState();
     private int frame;
@@ -100,8 +101,7 @@ class MultiJumpMoveTest {
     @Test
     void aForgottenFloorIsTheLegsToAnswerFor() {
         standing();
-        env.blackboard.invalidate(com.lowdragmc.entitystudio.core.movement.MoverBlackboard
-                .InvalidationReason.ROLLBACK);
+        env.blackboard.invalidate(com.lowdragmc.entitystudio.core.movement.MoverBlackboard.InvalidationReason.ROLLBACK);
         state.layered.add(MultiJumpMove.of(2, 8.4f));
 
         tick(true);
@@ -128,8 +128,7 @@ class MultiJumpMoveTest {
         tick(false);
         assertNull(running(), "out of jumps: done");
         tick(true);
-        assertEquals(8.4f - 2 * GRAVITY_A_TICK, state.velocity.y, 1e-4f,
-                "and a third press buys nothing");
+        assertEquals(8.4f - 2 * GRAVITY_A_TICK, state.velocity.y, 1e-4f, "and a third press buys nothing");
     }
 
     @Test
@@ -169,13 +168,14 @@ class MultiJumpMoveTest {
     void notTwiceInOneFrame() {
         MultiJumpMove move = MultiJumpMove.of(3, 8.4f);
         move.jumpsInAirRemaining = 3;
-        move.elapsed = 1f;   // past its first slice, in the air
+        move.elapsed = 1f; // past its first slice, in the air
         MoveInput input = new MoveInput();
         input.tick = 12;
         input.jumpJustPressed = true;
 
         assertTrue(move.generateMove(state, input, env, settings, new ProposedMove()));
-        assertFalse(move.generateMove(state, input, env, settings, new ProposedMove()),
+        assertFalse(
+                move.generateMove(state, input, env, settings, new ProposedMove()),
                 "the second half of the same frame");
         assertEquals(2, move.jumpsInAirRemaining);
     }
@@ -255,7 +255,7 @@ class MultiJumpMoveTest {
         read.read(ESStateBytes.reading(out.toByteArray()));
         MultiJumpMove copy = (MultiJumpMove) move.copy();
 
-        for (MultiJumpMove other : new MultiJumpMove[]{read, copy}) {
+        for (MultiJumpMove other : new MultiJumpMove[] {read, copy}) {
             assertEquals(3, other.maximumInAirJumps);
             assertEquals(9.5f, other.upwardsSpeed, 0f);
             assertEquals(2, other.jumpsInAirRemaining);

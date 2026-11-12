@@ -35,8 +35,7 @@ public final class WaitMovementModeChangeTask implements AbilityTask {
      */
     @ScriptStruct
     @ScriptClass(category = "es_ability_task")
-    public record ModeChange(@ScriptProperty String newMovementMode) {
-    }
+    public record ModeChange(@ScriptProperty String newMovementMode) {}
 
     /** The movement mode changed — to the one asked for, or to any when none was. */
     @ScriptDelegate
@@ -44,8 +43,10 @@ public final class WaitMovementModeChangeTask implements AbilityTask {
 
     private final AbilityActivation run;
     private final String requiredMode;
+
     @Nullable
     private MovementComponent mover;
+
     @Nullable
     private MovementComponent.MovementModeChangedListener listener;
 

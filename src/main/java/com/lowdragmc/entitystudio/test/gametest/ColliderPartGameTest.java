@@ -1,10 +1,14 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderPartEntity;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -13,11 +17,6 @@ import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>{@code exposePartEntity}</b> — the escape hatch, and the edges around it.
@@ -34,16 +33,14 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class ColliderPartGameTest {
 
-    private ColliderPartGameTest() {
-    }
+    private ColliderPartGameTest() {}
 
     private static final String BATCH = "collider";
 
     /** A body with one volume a block above its feet; {@code expose} says whether it gets a part. */
     private static ColliderComponent subject(GameTestHelper helper, Pig pig, boolean expose) {
         CollisionChannels.bootstrap();
-        ColliderComponent collider = ColliderGameTest.mounted(helper, pig,
-                c -> c.setExposePartEntity(expose));
+        ColliderComponent collider = ColliderGameTest.mounted(helper, pig, c -> c.setExposePartEntity(expose));
         ESGameTestHelpers.tick(pig);
         ESGameTestHelpers.tick(pig);
         return collider;
@@ -51,8 +48,8 @@ public final class ColliderPartGameTest {
 
     /** Everything an area effect would find in a box around the volume. */
     private static List<Entity> scan(GameTestHelper helper, Pig pig) {
-        AABB around = new AABB(pig.getX() - 1, pig.getY() + 0.5, pig.getZ() - 1,
-                pig.getX() + 1, pig.getY() + 1.5, pig.getZ() + 1);
+        AABB around = new AABB(
+                pig.getX() - 1, pig.getY() + 0.5, pig.getZ() - 1, pig.getX() + 1, pig.getY() + 1.5, pig.getZ() + 1);
         return helper.getLevel().getEntities((Entity) null, around, e -> e instanceof ColliderPartEntity);
     }
 
@@ -72,15 +69,17 @@ public final class ColliderPartGameTest {
         ESGameTestHelpers.buildFloor(helper);
         Pig plain = ESGameTestHelpers.pig(helper, new BlockPos(2, 2, 2));
         subject(helper, plain, false);
-        assertTrue(helper, "an ordinary collider adds nothing to the scan", scan(helper, plain).isEmpty());
+        assertTrue(
+                helper,
+                "an ordinary collider adds nothing to the scan",
+                scan(helper, plain).isEmpty());
 
         Pig exposed = ESGameTestHelpers.pig(helper, new BlockPos(6, 2, 6));
         ColliderComponent collider = subject(helper, exposed, true);
         List<Entity> found = scan(helper, exposed);
 
         assertEq(helper, "the exposed one puts exactly one part there", 1, found.size());
-        assertEq(helper, "and it stands for that collider", collider,
-                ((ColliderPartEntity) found.get(0)).collider());
+        assertEq(helper, "and it stands for that collider", collider, ((ColliderPartEntity) found.get(0)).collider());
         helper.succeed();
     }
 
@@ -103,8 +102,7 @@ public final class ColliderPartGameTest {
         float before = pig.getHealth();
         found.get(0).hurt(helper.getLevel().damageSources().generic(), 3f);
 
-        assertTrue(helper, "the body took it (" + before + " -> " + pig.getHealth() + ")",
-                pig.getHealth() < before);
+        assertTrue(helper, "the body took it (" + before + " -> " + pig.getHealth() + ")", pig.getHealth() < before);
         helper.succeed();
     }
 
@@ -125,7 +123,9 @@ public final class ColliderPartGameTest {
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         ColliderComponent collider = subject(helper, pig, true);
-        float asPlaced = 2f * collider.worldShape(new com.lowdragmc.entitystudio.core.collision.EsShape()).boundingRadius();
+        float asPlaced = 2f
+                * collider.worldShape(new com.lowdragmc.entitystudio.core.collision.EsShape())
+                        .boundingRadius();
         float plain = (float) scan(helper, pig).get(0).getBoundingBox().getXsize();
 
         collider.owner().transform().localScale(2f, 2f, 2f);
@@ -194,7 +194,9 @@ public final class ColliderPartGameTest {
         // the volume leaves the world: a joint of a rig nothing is posing
         collider.owner().transform().bindToJoint(new EmptyPoseSource(), 0);
         ESGameTestHelpers.tick(pig);
-        assertTrue(helper, "a volume out of the world leaves no part behind",
+        assertTrue(
+                helper,
+                "a volume out of the world leaves no part behind",
                 scan(helper, pig).isEmpty());
         helper.succeed();
     }
@@ -217,14 +219,24 @@ public final class ColliderPartGameTest {
         Entity part = scan(helper, pig).get(0);
         com.lowdragmc.entitystudio.runtime.collision.Body.of(part)
                 .setProfile(com.lowdragmc.entitystudio.core.collision.CollisionProfiles.BODY);
-        assertEq(helper, "whatever it is told, it answers nothing",
+        assertEq(
+                helper,
+                "whatever it is told, it answers nothing",
                 com.lowdragmc.entitystudio.core.collision.CollisionProfiles.NO_COLLISION,
-                com.lowdragmc.entitystudio.runtime.collision.Body.profileOf(part).id());
-        assertTrue(helper, "and a query around it never meets it",
-                com.lowdragmc.entitystudio.runtime.collision.Collision.overlap(pig.level(),
-                                com.lowdragmc.entitystudio.core.collision.EsShape.sphere(1.5f), new org.joml.Quaternionf(),
+                com.lowdragmc.entitystudio.runtime.collision.Body.profileOf(part)
+                        .id());
+        assertTrue(
+                helper,
+                "and a query around it never meets it",
+                com.lowdragmc.entitystudio.runtime.collision.Collision.overlap(
+                                pig.level(),
+                                com.lowdragmc.entitystudio.core.collision.EsShape.sphere(1.5f),
+                                new org.joml.Quaternionf(),
                                 part.getBoundingBox().getCenter())
-                        .byChannel(CollisionChannels.ATTACK_ID).world(false).multi().stream()
+                        .byChannel(CollisionChannels.ATTACK_ID)
+                        .world(false)
+                        .multi()
+                        .stream()
                         .noneMatch(found -> found.entity() == part));
         helper.succeed();
     }
@@ -243,14 +255,18 @@ public final class ColliderPartGameTest {
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         subject(helper, pig, true);
-        AABB where = new AABB(pig.getX() - 1, pig.getY() + 0.5, pig.getZ() - 1,
-                pig.getX() + 1, pig.getY() + 1.5, pig.getZ() + 1);
+        AABB where = new AABB(
+                pig.getX() - 1, pig.getY() + 0.5, pig.getZ() - 1, pig.getX() + 1, pig.getY() + 1.5, pig.getZ() + 1);
         assertEq(helper, "it starts there", 1, scan(helper, pig).size());
         try {
             pig.setPos(pig.getX(), pig.getY(), pig.getZ() + 4096.0);
             assertTrue(helper, "alive, only untracked", !pig.isRemoved());
-            assertTrue(helper, "and nothing stands where it was",
-                    helper.getLevel().getEntities((Entity) null, where, e -> e instanceof ColliderPartEntity).isEmpty());
+            assertTrue(
+                    helper,
+                    "and nothing stands where it was",
+                    helper.getLevel()
+                            .getEntities((Entity) null, where, e -> e instanceof ColliderPartEntity)
+                            .isEmpty());
         } finally {
             pig.discard();
         }
@@ -258,8 +274,7 @@ public final class ColliderPartGameTest {
     }
 
     /** A rig that never poses anything — a server with {@code ServerPoseEvaluation.NEVER}. */
-    private static final class EmptyPoseSource
-            implements com.lowdragmc.entitystudio.runtime.prefab.IPoseSource {
+    private static final class EmptyPoseSource implements com.lowdragmc.entitystudio.runtime.prefab.IPoseSource {
 
         @Override
         public com.lowdragmc.entitystudio.core.skeleton.Skeleton poseSkeleton() {

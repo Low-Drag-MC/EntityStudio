@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * <b>Folding the layers' combined answer into the mode's</b> — {@code MovementMixer.mixProposedMoves},
@@ -22,8 +22,8 @@ class MergeRulesTest {
     private static final Vector3f UP = new Vector3f(0f, 1f, 0f);
 
     /** The layers' combination, mixed by {@code mode}, into the mode's proposal. */
-    private static void mix(ProposedMove proposed, ProposedMove layers, MoveMixMode mode,
-                            boolean allowTurnDuringRootMotion) {
+    private static void mix(
+            ProposedMove proposed, ProposedMove layers, MoveMixMode mode, boolean allowTurnDuringRootMotion) {
         layers.mixMode = mode;
         SharedSettings settings = SharedSettings.defaults();
         settings.characterMovement().allowTurnDuringRootMotion = allowTurnDuringRootMotion;
@@ -46,10 +46,9 @@ class MergeRulesTest {
      */
     @Test
     void anOverrideWithNoTurnOfItsOwnLeavesTheModesTurnAlone() {
-        for (MoveMixMode override : new MoveMixMode[]{
-                MoveMixMode.OVERRIDE_VELOCITY,
-                MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY,
-                MoveMixMode.OVERRIDE_ALL}) {
+        for (MoveMixMode override : new MoveMixMode[] {
+            MoveMixMode.OVERRIDE_VELOCITY, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, MoveMixMode.OVERRIDE_ALL
+        }) {
             // the mode's proposal: turning the body toward where the stick points
             ProposedMove proposed = new ProposedMove();
             proposed.angularYaw = 240f;
@@ -59,7 +58,10 @@ class MergeRulesTest {
             layers.velocity.set(0f, 0f, 5f);
 
             mix(proposed, layers, override, false);
-            assertEquals(240f, proposed.angularYaw, 1e-4f,
+            assertEquals(
+                    240f,
+                    proposed.angularYaw,
+                    1e-4f,
                     override + " must not erase a turn it never had an opinion about");
         }
     }
@@ -105,10 +107,10 @@ class MergeRulesTest {
     @Test
     void allowingATurnDuringRootMotionComposesTheClipsTurnWithTheModes() {
         ProposedMove proposed = new ProposedMove();
-        proposed.angularYaw = 240f;                      // the mode turning toward the stick
+        proposed.angularYaw = 240f; // the mode turning toward the stick
 
         ProposedMove layers = new ProposedMove();
-        layers.angularYaw = -90f;                        // the clip's own turn
+        layers.angularYaw = -90f; // the clip's own turn
         layers.hasAngularVelocity = true;
         layers.angularIsRootMotion = true;
 
@@ -129,7 +131,8 @@ class MergeRulesTest {
 
         mix(proposed, layers, MoveMixMode.OVERRIDE_ALL, false);
         assertEquals(-90f, proposed.angularYaw, 1e-4f);
-        assertFalse(SharedSettings.defaults().characterMovement().allowTurnDuringRootMotion,
+        assertFalse(
+                SharedSettings.defaults().characterMovement().allowTurnDuringRootMotion,
                 "and that default is Unreal's: \"Old default behavior\"");
     }
 
@@ -178,7 +181,7 @@ class MergeRulesTest {
     @Test
     void exceptVerticalKeepsTheModesVerticalVelocity() {
         ProposedMove proposed = new ProposedMove();
-        proposed.velocity.set(1f, -9.37f, 1f);    // the mode is falling
+        proposed.velocity.set(1f, -9.37f, 1f); // the mode is falling
 
         // root motion, which knows nothing about gravity — with a vertical far from the mode's,
         // where taking one away and adding the other round differently from keeping it (1000.1

@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.collision;
 
-import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorAccessors;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.accessors.IConfiguratorAccessor;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
@@ -9,11 +9,9 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
-
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Field;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The geometry of one collider, in blocks, in its own local space.
@@ -61,17 +59,23 @@ public final class EsShape implements IConfigurable {
 
     /** Half-extents for {@link Kind#BOX}, in blocks. Ignored by the other two. */
     @Configurable(name = "es.collider.half_extents", tips = "es.collider.half_extents.tips")
-    @ConfigNumber(range = {MIN_RADIUS, MAX_SIZE}, wheel = 0.05)
+    @ConfigNumber(
+            range = {MIN_RADIUS, MAX_SIZE},
+            wheel = 0.05)
     public org.joml.Vector3f halfExtents = new org.joml.Vector3f(0.25f, 0.25f, 0.25f);
 
     /** Radius for {@link Kind#SPHERE} and {@link Kind#CAPSULE}, in blocks. */
     @Configurable(name = "es.collider.radius", tips = "es.collider.radius.tips")
-    @ConfigNumber(range = {MIN_RADIUS, MAX_SIZE}, wheel = 0.05)
+    @ConfigNumber(
+            range = {MIN_RADIUS, MAX_SIZE},
+            wheel = 0.05)
     public float radius = 0.25f;
 
     /** Half the straight section of a {@link Kind#CAPSULE}, in blocks. The caps are on top of it. */
     @Configurable(name = "es.collider.half_height", tips = "es.collider.half_height.tips")
-    @ConfigNumber(range = {0, MAX_SIZE}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, MAX_SIZE},
+            wheel = 0.05)
     public float halfHeight = 0.5f;
 
     /**
@@ -91,8 +95,7 @@ public final class EsShape implements IConfigurable {
         return (float) Math.min(MAX_SIZE, Math.max(0, value));
     }
 
-    public EsShape() {
-    }
+    public EsShape() {}
 
     // ---- the inspector ----
 
@@ -120,9 +123,15 @@ public final class EsShape implements IConfigurable {
         // ⚠️ The label mapping is LDLib2's own (EnumAccessor.getEnumName), which is what every other
         // enum row in this project reads as. A private prettifier here would make this one dropdown
         // look unlike the rest of the Inspector.
-        Configurator kinds = new ConfiguratorSelectorConfigurator<>("es.collider.kind",
-                () -> kind, chosen -> kind = chosen == null ? Kind.BOX : chosen, Kind.BOX, true,
-                List.of(Kind.values()), EnumAccessor::getEnumDisplayKey, this::kindRows);
+        Configurator kinds = new ConfiguratorSelectorConfigurator<>(
+                "es.collider.kind",
+                () -> kind,
+                chosen -> kind = chosen == null ? Kind.BOX : chosen,
+                Kind.BOX,
+                true,
+                List.of(Kind.values()),
+                EnumAccessor::getEnumDisplayKey,
+                this::kindRows);
         kinds.setTips("es.collider.kind.tips");
         father.addConfigurator(kinds);
     }
@@ -155,8 +164,13 @@ public final class EsShape implements IConfigurable {
         field.setAccessible(true);
         Configurable configurable = field.getAnnotation(Configurable.class);
         IConfiguratorAccessor accessor = ConfiguratorAccessors.findByType(field.getGenericType());
-        Configurator row = accessor.create(configurable.name(), () -> read(field), value -> write(field, value),
-                configurable.forceUpdate(), field, this);
+        Configurator row = accessor.create(
+                configurable.name(),
+                () -> read(field),
+                value -> write(field, value),
+                configurable.forceUpdate(),
+                field,
+                this);
         row.setTips(configurable.tips());
         rows.addConfigurator(row);
     }
@@ -279,7 +293,10 @@ public final class EsShape implements IConfigurable {
 
     /** Whether every number of this shape is a size: finite and not negative — what {@link #scaled} makes of it. */
     public boolean isSized() {
-        return sized(radius) && sized(halfHeight) && sized(halfExtents.x) && sized(halfExtents.y)
+        return sized(radius)
+                && sized(halfHeight)
+                && sized(halfExtents.x)
+                && sized(halfExtents.y)
                 && sized(halfExtents.z);
     }
 

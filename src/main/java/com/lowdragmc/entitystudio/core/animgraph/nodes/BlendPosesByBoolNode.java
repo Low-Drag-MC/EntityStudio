@@ -22,11 +22,22 @@ public final class BlendPosesByBoolNode extends BlendListNode {
      * @param falseProfileIndex   the one the fade into false uses: {@code profileIndex} again unless the node asks for
      *                            a separate profile for false
      */
-    public BlendPosesByBoolNode(AnimNode truePose, AnimNode falsePose, ValuePin active, ValuePin trueBlendTime,
-                                ValuePin falseBlendTime, BlendListSettings settings, int profileIndex,
-                                int falseProfileIndex, int stateSlot) {
-        super(new AnimNode[]{truePose, falsePose}, new ValuePin[]{trueBlendTime, falseBlendTime}, settings,
-                new int[]{profileIndex, falseProfileIndex}, stateSlot);
+    public BlendPosesByBoolNode(
+            AnimNode truePose,
+            AnimNode falsePose,
+            ValuePin active,
+            ValuePin trueBlendTime,
+            ValuePin falseBlendTime,
+            BlendListSettings settings,
+            int profileIndex,
+            int falseProfileIndex,
+            int stateSlot) {
+        super(
+                new AnimNode[] {truePose, falsePose},
+                new ValuePin[] {trueBlendTime, falseBlendTime},
+                settings,
+                new int[] {profileIndex, falseProfileIndex},
+                stateSlot);
         this.active = active;
     }
 

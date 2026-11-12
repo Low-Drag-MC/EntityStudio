@@ -1,8 +1,6 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
 import com.mojang.serialization.Codec;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -10,6 +8,7 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What a body can do</b>, as a field holds it — a set of {@link NavCapability} ids (doc 50 §5.10), drawn as a
@@ -23,13 +22,12 @@ import java.util.Set;
  */
 public final class NavCapabilitySet {
 
-    public static final Codec<NavCapabilitySet> CODEC = Codec.STRING.listOf().xmap(NavCapabilitySet::ofIds,
-            NavCapabilitySet::ids);
+    public static final Codec<NavCapabilitySet> CODEC =
+            Codec.STRING.listOf().xmap(NavCapabilitySet::ofIds, NavCapabilitySet::ids);
 
     private final Set<String> ids = new LinkedHashSet<>();
 
-    public NavCapabilitySet() {
-    }
+    public NavCapabilitySet() {}
 
     public static NavCapabilitySet of(NavCapability... capabilities) {
         NavCapabilitySet set = new NavCapabilitySet();

@@ -1,16 +1,16 @@
 package com.lowdragmc.entitystudio.core.attributes;
 
-import com.lowdragmc.entitystudio.core.clip.ClipCurve;
-import com.lowdragmc.entitystudio.core.clip.Interpolation;
-import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
-import com.lowdragmc.entitystudio.runtime.asset.AttributeSetCodec;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
+import com.lowdragmc.entitystudio.runtime.asset.AttributeSetCodec;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>A ceiling that is another attribute, and a base by level</b> (doc 33 §38c) — what an Unreal project hand-writes in
@@ -25,7 +25,7 @@ class AttributeCeilingTest {
 
     /** One at level 1, three at level 3, linear between. */
     private static ClipCurve byLevel() {
-        return new ClipCurve("level", Interpolation.LINEAR, new float[]{1f, 3f}, new float[]{1f, 3f});
+        return new ClipCurve("level", Interpolation.LINEAR, new float[] {1f, 3f}, new float[] {1f, 3f});
     }
 
     private static AttributeContainer arcana(float mana, float maxMana) {
@@ -35,7 +35,8 @@ class AttributeCeilingTest {
     /** @param authority whether the bases are its own, or a client's copy's that it is sent */
     private static AttributeContainer arcana(float mana, float maxMana, boolean authority) {
         AttributeContainer container = new AttributeContainer();
-        container.grant(AttributeSetDef.of("estest:ceiling_arcana",
+        container.grant(AttributeSetDef.of(
+                "estest:ceiling_arcana",
                 AttributeDef.atLeast(MANA, mana, 0f).withMaxAttribute(MAX_MANA),
                 AttributeDef.atLeast(MAX_MANA, maxMana, 0f)));
         AttributeSets.installCeilings(container, authority);
@@ -113,15 +114,19 @@ class AttributeCeilingTest {
     @Test
     void aMissingCeilingOrItselfBoundsNothing() {
         AttributeContainer container = new AttributeContainer();
-        container.grant(AttributeSetDef.of("estest:ceiling_lonely",
-                AttributeDef.of(MANA, 100f, 0f, 120f).withMaxAttribute(MAX_MANA)));
+        container.grant(AttributeSetDef.of(
+                "estest:ceiling_lonely", AttributeDef.of(MANA, 100f, 0f, 120f).withMaxAttribute(MAX_MANA)));
         AttributeSets.installCeilings(container, true);
         container.setBase(MANA, 200f);
         assertEquals(120f, container.current(MANA), EPS, "only its own constant ceiling");
-        assertFalse(AttributeDef.atLeast(MANA, 1f, 0f).withMaxAttribute(MANA).hasMaxAttribute(),
-                "its own ceiling is none");
-        assertEquals(MAX_MANA, AttributeDef.atLeast(MANA, 1f, 0f).withMaxAttribute("ESTEST:Ceiling_Max_Mana")
-                .maxAttribute(), "folded to lower case, as every attribute id is");
+        assertFalse(
+                AttributeDef.atLeast(MANA, 1f, 0f).withMaxAttribute(MANA).hasMaxAttribute(), "its own ceiling is none");
+        assertEquals(
+                MAX_MANA,
+                AttributeDef.atLeast(MANA, 1f, 0f)
+                        .withMaxAttribute("ESTEST:Ceiling_Max_Mana")
+                        .maxAttribute(),
+                "folded to lower case, as every attribute id is");
     }
 
     /** The vitals still say theirs: health under max health, stamina under max stamina. */
@@ -153,7 +158,8 @@ class AttributeCeilingTest {
      */
     @Test
     void theAssetKeepsTheCeilingTheCurveAndInitialOnly() {
-        AttributeSetDef written = AttributeSetDef.of("estest:ceiling_saved",
+        AttributeSetDef written = AttributeSetDef.of(
+                "estest:ceiling_saved",
                 AttributeDef.atLeast(MANA, 20f, 0f).withMaxAttribute(MAX_MANA).withBaseCurve(byLevel(), true),
                 AttributeDef.atLeast(MAX_MANA, 50f, 0f));
 
@@ -170,14 +176,16 @@ class AttributeCeilingTest {
         assertNotNull(maxMana);
         assertTrue(!maxMana.hasMaxAttribute() && maxMana.baseCurve() == null && !maxMana.initialOnly());
         var plain = tag.getList("attributes", 10).getCompound(1);
-        assertFalse(plain.contains("maxAttribute") || plain.contains("baseCurve") || plain.contains("initialOnly"),
+        assertFalse(
+                plain.contains("maxAttribute") || plain.contains("baseCurve") || plain.contains("initialOnly"),
                 "an attribute with none of them writes none");
     }
 
     /** ⭐ <b>The editor's row keeps all of it</b>, its curve as the effect editor's scalable float keeps one. */
     @Test
     void theEditorsRowKeepsAllOfIt() {
-        AttributeDef mana = AttributeDef.atLeast(MANA, 20f, 0f).withMaxAttribute(MAX_MANA).withBaseCurve(byLevel(), true);
+        AttributeDef mana =
+                AttributeDef.atLeast(MANA, 20f, 0f).withMaxAttribute(MAX_MANA).withBaseCurve(byLevel(), true);
         AttributeDef back = new AttributeSetDocument.Row(mana).toDef();
         assertEquals(MAX_MANA, back.maxAttribute());
         assertTrue(back.initialOnly());

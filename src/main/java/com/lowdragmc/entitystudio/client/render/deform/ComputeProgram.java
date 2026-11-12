@@ -5,13 +5,12 @@ import com.lowdragmc.entitystudio.client.render.GlCaps;
 import com.lowdragmc.lowdraglib2.client.shader.management.Shader;
 import com.lowdragmc.lowdraglib2.client.shader.management.ShaderProgram;
 import com.mojang.blaze3d.systems.RenderSystem;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL43;
-
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * One compute program, and the two calls nobody else has.
@@ -70,7 +69,9 @@ public final class ComputeProgram implements AutoCloseable {
             // pose, not an error. This project has already been caught by exactly this once, with
             // ShaderInstance.
             if (GL20.glGetProgrami(program.programId, GL20.GL_LINK_STATUS) != GL20.GL_TRUE) {
-                EntityStudio.LOGGER.warn("[studio] compute shader '{}' did not link: {}", source,
+                EntityStudio.LOGGER.warn(
+                        "[studio] compute shader '{}' did not link: {}",
+                        source,
                         GL20.glGetProgramInfoLog(program.programId));
                 program.delete();
                 return null;
@@ -101,8 +102,7 @@ public final class ComputeProgram implements AutoCloseable {
 
     /** Sets an int uniform, caching its location — a dispatch sets four of these. */
     public void setInt(String name, int value) {
-        int location = uniforms.computeIfAbsent(name,
-                key -> GL20.glGetUniformLocation(program.programId, key));
+        int location = uniforms.computeIfAbsent(name, key -> GL20.glGetUniformLocation(program.programId, key));
         if (location >= 0) {
             GL20.glUniform1i(location, value);
         }

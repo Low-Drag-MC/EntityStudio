@@ -1,19 +1,18 @@
 package com.lowdragmc.entitystudio.core.animdynamics;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.lang.management.ManagementFactory;
+import java.util.List;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
-
-import java.lang.management.ManagementFactory;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>What a simulated chain costs per frame</b>.
@@ -43,7 +42,8 @@ class AnimDynamicsCostTest {
     @Test
     void steppingAChainAllocatesNothing() {
         com.sun.management.ThreadMXBean threads = threadBean();
-        Assumptions.assumeTrue(threads != null && threads.isThreadAllocatedMemoryEnabled(),
+        Assumptions.assumeTrue(
+                threads != null && threads.isThreadAllocatedMemoryEnabled(),
                 "this JVM cannot measure per-thread allocation");
 
         Rig rig = new Rig();
@@ -71,13 +71,15 @@ class AnimDynamicsCostTest {
             step(rig, chain, settings, colliders, gravity, spin);
         }
         long each = (System.nanoTime() - start) / 1000;
-        System.out.printf("[anim dynamics] %d bones, 3 sphere limits: %d ns/frame, %d bytes/1000 frames%n",
+        System.out.printf(
+                "[anim dynamics] %d bones, 3 sphere limits: %d ns/frame, %d bytes/1000 frames%n",
                 BONES, each, allocated);
 
         // ⚠️ Not zero: the pose rebuild in `step` below is the harness's, not the chain's, and
         // ModelPose.computeFrom is outside what this measures. A few hundred bytes over a thousand
         // frames is measurement noise; a few hundred thousand is a vector in the substep loop.
-        assertTrue(allocated < 64_000,
+        assertTrue(
+                allocated < 64_000,
                 "a thousand frames allocated " + allocated + " bytes, which is a vector in the loop");
     }
 
@@ -114,7 +116,8 @@ class AnimDynamicsCostTest {
 
     private void wholeFrame(AnimDynamicsSettings settings, String where) {
         com.sun.management.ThreadMXBean threads = threadBean();
-        Assumptions.assumeTrue(threads != null && threads.isThreadAllocatedMemoryEnabled(),
+        Assumptions.assumeTrue(
+                threads != null && threads.isThreadAllocatedMemoryEnabled(),
                 "this JVM cannot measure per-thread allocation");
 
         Rig rig = new Rig();
@@ -124,8 +127,7 @@ class AnimDynamicsCostTest {
                 new AnimPhysSphericalLimit("root", 0.1f, -0.2f, 0f, 0.3f, false),
                 new AnimPhysSphericalLimit("root", 0.3f, -0.4f, 0.05f, 0.2f, false),
                 new AnimPhysSphericalLimit("root", -0.1f, -0.6f, 0f, 0.25f, false));
-        List<AnimPhysPlanarLimit> planes = List.of(
-                new AnimPhysPlanarLimit("root", 0f, -0.8f, 0f, 0f, 1f, 0f));
+        List<AnimPhysPlanarLimit> planes = List.of(new AnimPhysPlanarLimit("root", 0f, -0.8f, 0f, 0f, 1f, 0f));
         Matrix4f rigToWorld = new Matrix4f();
         Matrix4f modelToActor = new Matrix4f();
 
@@ -143,25 +145,38 @@ class AnimDynamicsCostTest {
             frame(rig, sim, settings, bodies, spheres, planes, rigToWorld, modelToActor);
         }
         long each = (System.nanoTime() - start) / 1000;
-        System.out.printf("[anim dynamics] whole node frame %s, %d bones, 3 spheres, 1 plane: %d ns/frame, %d bytes/1000 frames%n",
+        System.out.printf(
+                "[anim dynamics] whole node frame %s, %d bones, 3 spheres, 1 plane: %d ns/frame, %d bytes/1000 frames%n",
                 where, BONES, each, allocated);
-        assertTrue(allocated < 64_000,
+        assertTrue(
+                allocated < 64_000,
                 "a thousand frames allocated " + allocated + " bytes, which is a vector in the loop");
     }
 
-    private void frame(Rig rig, AnimDynamicsSim sim, AnimDynamicsSettings settings,
-                       List<AnimPhysBodyDefinition> bodies, List<AnimPhysSphericalLimit> spheres,
-                       List<AnimPhysPlanarLimit> planes, Matrix4f rigToWorld, Matrix4f modelToActor) {
+    private void frame(
+            Rig rig,
+            AnimDynamicsSim sim,
+            AnimDynamicsSettings settings,
+            List<AnimPhysBodyDefinition> bodies,
+            List<AnimPhysSphericalLimit> spheres,
+            List<AnimPhysPlanarLimit> planes,
+            Matrix4f rigToWorld,
+            Matrix4f modelToActor) {
         // the animation, composed fresh every frame exactly as the node receives it
         rig.skeleton.copyBindPoseTo(rig.local);
         rig.pose.computeFrom(rig.skeleton, rig.local);
         sim.measure(rigToWorld, modelToActor, 9.8f, settings);
-        sim.sampleMotion(rigToWorld, modelToActor, 1f / 20f, settings);   // every frame here, which is the worst case
+        sim.sampleMotion(rigToWorld, modelToActor, 1f / 20f, settings); // every frame here, which is the worst case
         sim.apply(1f / 60f, rig.skeleton, rig.pose, rig.local, "b0", "", settings, bodies, spheres, planes);
     }
 
-    private void step(Rig rig, AnimDynamicsChain chain, AnimDynamicsSettings settings,
-                      AnimDynamicsColliders colliders, Vector3f gravity, Vector3f spin) {
+    private void step(
+            Rig rig,
+            AnimDynamicsChain chain,
+            AnimDynamicsSettings settings,
+            AnimDynamicsColliders colliders,
+            Vector3f gravity,
+            Vector3f spin) {
         colliders.clear();
         colliders.addSphere(rig.sphereA, 0.3f, false);
         colliders.addSphere(rig.sphereB, 0.2f, false);

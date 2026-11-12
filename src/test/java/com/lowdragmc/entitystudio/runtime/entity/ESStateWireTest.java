@@ -1,19 +1,18 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
-import com.lowdragmc.entitystudio.core.state.ESStateBytes;
-import com.lowdragmc.entitystudio.core.state.ESStateField;
-import com.lowdragmc.entitystudio.core.state.ESStateSchema;
-import com.lowdragmc.entitystudio.core.state.ESStateShadow;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.core.state.ESStateShadow;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /**
  * The wire and disk form of component state.
@@ -43,11 +42,13 @@ class ESStateWireTest {
         @Override
         protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
             builder.as(Probe.class)
-                    .utf("value", ESStateField.NET | ESStateField.SAVE,
-                            probe -> probe.value, (probe, next) -> probe.value = next)
+                    .utf(
+                            "value",
+                            ESStateField.NET | ESStateField.SAVE,
+                            probe -> probe.value,
+                            (probe, next) -> probe.value = next)
                     // replicated but not saved, so the two masks are genuinely different
-                    .varInt("count", ESStateField.NET,
-                            probe -> probe.count, (probe, next) -> probe.count = next);
+                    .varInt("count", ESStateField.NET, probe -> probe.count, (probe, next) -> probe.count = next);
         }
     }
 
@@ -66,8 +67,7 @@ class ESStateWireTest {
 
         Probe a = new Probe("", 0);
         Probe b = new Probe("", 0);
-        assertTrue(ESStateWire.apply(List.of(a, b), ESStateBytes.reading(message)),
-                "every slot found a home");
+        assertTrue(ESStateWire.apply(List.of(a, b), ESStateBytes.reading(message)), "every slot found a home");
         assertEquals("x", a.value);
         assertEquals(1, a.count);
         assertEquals("y", b.value);
@@ -98,23 +98,21 @@ class ESStateWireTest {
         long first = schema.capture(probe, schema.netMask(), shadow, scratch);
         assertEquals(schema.netMask(), first, "nothing has been published, so everything is new");
 
-        assertEquals(0L, schema.capture(probe, schema.netMask(), shadow, scratch),
-                "and publishing it again says nothing");
+        assertEquals(
+                0L, schema.capture(probe, schema.netMask(), shadow, scratch), "and publishing it again says nothing");
 
         probe.count = 8;
         long changed = schema.capture(probe, schema.netMask(), shadow, scratch);
         assertEquals(1, Long.bitCount(changed), "one field moved");
         assertEquals("count", schema.field(Long.numberOfTrailingZeros(changed)).name());
 
-        byte[] delta = message(List.of(probe), new long[]{changed}, false);
+        byte[] delta = message(List.of(probe), new long[] {changed}, false);
         Probe receiver = new Probe("untouched", 0);
         assertTrue(ESStateWire.apply(List.of(receiver), ESStateBytes.reading(delta)));
         assertEquals(8, receiver.count, "the field that moved arrived");
-        assertEquals("untouched", receiver.value,
-                "and the one that did not was not in the message at all");
+        assertEquals("untouched", receiver.value, "and the one that did not was not in the message at all");
 
-        assertTrue(delta.length < full(List.of(probe)).length,
-                "a one-field delta is smaller than the whole component");
+        assertTrue(delta.length < full(List.of(probe)).length, "a one-field delta is smaller than the whole component");
     }
 
     /**
@@ -133,10 +131,11 @@ class ESStateWireTest {
     void aPredictingComponentRefusesTheBroadcastWithoutBlockingTheSlotAfterIt() {
         var authority = new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent();
         authority.settleState();
-        authority.state().modeId =
-                com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING;
-        authority.state().block(
-                com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE).land(1f);
+        authority.state().modeId = com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING;
+        authority
+                .state()
+                .block(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE)
+                .land(1f);
         byte[] message = full(List.of(authority, new Probe("told", 1)));
 
         var mover = new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent();
@@ -153,13 +152,16 @@ class ESStateWireTest {
 
         // and when it stops predicting it knows it missed things, then takes them
         mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.SIMULATED);
-        assertTrue(mover.takeFullStateRequest(),
+        assertTrue(
+                mover.takeFullStateRequest(),
                 "everything decided while it refused was skipped, and a delta will not repeat it");
         assertFalse(mover.takeFullStateRequest(), "asked once");
         assertTrue(mover.acceptsState());
         ESStateWire.apply(List.of(mover, alongside), ESStateBytes.reading(message));
-        assertEquals(com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING,
-                mover.modeId(), "and now it takes what it is told");
+        assertEquals(
+                com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING,
+                mover.modeId(),
+                "and now it takes what it is told");
         assertTrue(mover.isGrounded());
     }
 
@@ -172,13 +174,15 @@ class ESStateWireTest {
      */
     @Test
     void theSameStateWritesTheSameBytes() {
-        assertArrayEquals(full(List.of(new Probe("x", 1), new Probe("y", 2))),
+        assertArrayEquals(
+                full(List.of(new Probe("x", 1), new Probe("y", 2))),
                 full(List.of(new Probe("x", 1), new Probe("y", 2))));
     }
 
     @Test
     void aChangedValueChangesTheBytes() {
-        assertNotEquals(java.util.Arrays.toString(full(List.of(new Probe("x", 1)))),
+        assertNotEquals(
+                java.util.Arrays.toString(full(List.of(new Probe("x", 1)))),
                 java.util.Arrays.toString(full(List.of(new Probe("z", 1)))));
     }
 
@@ -195,7 +199,8 @@ class ESStateWireTest {
         byte[] message = full(List.of(new Probe("x", 1), new Probe("y", 2)));
 
         Probe only = new Probe("", 0);
-        assertFalse(ESStateWire.apply(List.of(only), ESStateBytes.reading(message)),
+        assertFalse(
+                ESStateWire.apply(List.of(only), ESStateBytes.reading(message)),
                 "one slot short, so this copy should ask for the whole thing again");
         assertEquals("x", only.value, "and the slot that was there still got its value");
     }
@@ -225,9 +230,8 @@ class ESStateWireTest {
 
         @Override
         protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
-            builder.as(Greedy.class).bool("ignored", ESStateField.NET | ESStateField.SAVE,
-                    greedy -> false, (greedy, value) -> {
-                    });
+            builder.as(Greedy.class)
+                    .bool("ignored", ESStateField.NET | ESStateField.SAVE, greedy -> false, (greedy, value) -> {});
         }
     }
 

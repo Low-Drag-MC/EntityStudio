@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.function.Consumer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.function.Consumer;
 
 /**
  * <b>Putting a prefab into the level, on a body of its own</b> — Unreal's {@code SpawnActor} with its deferred
@@ -25,8 +24,7 @@ import java.util.function.Consumer;
  */
 public final class StudioEntities {
 
-    private StudioEntities() {
-    }
+    private StudioEntities() {}
 
     /**
      * How it is spawned.
@@ -57,8 +55,13 @@ public final class StudioEntities {
      * @return the body, or null for a prefab this server has not got — nothing is left standing then
      */
     @Nullable
-    public static StudioEntity spawn(ServerLevel level, ResourceLocation prefab, Vec3 position, Quaternionf rotation,
-                                     Options options, @Nullable Consumer<PrefabInstance> beforeBeginPlay) {
+    public static StudioEntity spawn(
+            ServerLevel level,
+            ResourceLocation prefab,
+            Vec3 position,
+            Quaternionf rotation,
+            Options options,
+            @Nullable Consumer<PrefabInstance> beforeBeginPlay) {
         StudioEntity body = ESEntities.STUDIO_ENTITY.get().create(level);
         if (body == null) {
             return null;

@@ -9,6 +9,7 @@ import org.jetbrains.annotations.Nullable;
 public final class StateTreeUnknownSchema extends StateTreeSchema {
 
     private final String typeId;
+
     @Nullable
     private final Object saved;
 

@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client.debug;
 
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -52,8 +51,7 @@ public final class DebugOverlayLayout {
     /** The narrowest a line is wrapped to however little room there is. */
     public static final int MIN_WRAP = 90;
 
-    private DebugOverlayLayout() {
-    }
+    private DebugOverlayLayout() {}
 
     /**
      * One card where it will be drawn.
@@ -83,17 +81,19 @@ public final class DebugOverlayLayout {
 
         /** Whether two cards' backgrounds share a pixel. */
         public boolean overlaps(Placed other) {
-            return boxLeft() < other.boxRight() && other.boxLeft() < boxRight()
-                    && boxTop() < other.boxBottom() && other.boxTop() < boxBottom();
+            return boxLeft() < other.boxRight()
+                    && other.boxLeft() < boxRight()
+                    && boxTop() < other.boxBottom()
+                    && other.boxTop() < boxBottom();
         }
     }
 
     private enum Stack {
-        COLUMNS, STACKED
+        COLUMNS,
+        STACKED
     }
 
-    private record Arrangement(Stack left, Stack right) {
-    }
+    private record Arrangement(Stack left, Stack right) {}
 
     private static final List<Arrangement> PREFERRED = List.of(
             new Arrangement(Stack.COLUMNS, Stack.COLUMNS),
@@ -108,8 +108,12 @@ public final class DebugOverlayLayout {
      * @param right the right side's, in the same order; the first goes against the right edge
      * @param width how wide a string is drawn, in the same units as the screen
      */
-    public static List<Placed> layout(List<List<DebugLine>> left, List<List<DebugLine>> right,
-                                      int screenWidth, int screenHeight, ToIntFunction<String> width) {
+    public static List<Placed> layout(
+            List<List<DebugLine>> left,
+            List<List<DebugLine>> right,
+            int screenWidth,
+            int screenHeight,
+            ToIntFunction<String> width) {
         int usable = Math.max(1, screenWidth - 2 * MARGIN);
         int wrap = Math.max(1, Math.min(WRAP, usable));
         List<List<DebugLine>> leftCards = wrapAll(left, wrap, width);
@@ -117,8 +121,10 @@ public final class DebugOverlayLayout {
 
         Arrangement chosen = null;
         for (Arrangement candidate : PREFERRED) {
-            if (span(leftCards, candidate.left(), width) + between(leftCards, rightCards)
-                    + span(rightCards, candidate.right(), width) <= usable) {
+            if (span(leftCards, candidate.left(), width)
+                            + between(leftCards, rightCards)
+                            + span(rightCards, candidate.right(), width)
+                    <= usable) {
                 chosen = candidate;
                 break;
             }
@@ -127,7 +133,8 @@ public final class DebugOverlayLayout {
             // no room for both at their own width: half the screen each, and the lines wrap to it
             chosen = new Arrangement(Stack.STACKED, Stack.STACKED);
             int share = leftCards.isEmpty() || rightCards.isEmpty()
-                    ? usable : (usable - between(leftCards, rightCards)) / 2;
+                    ? usable
+                    : (usable - between(leftCards, rightCards)) / 2;
             int squeezed = Math.max(MIN_WRAP, share);
             leftCards = wrapAll(left, squeezed, width);
             rightCards = wrapAll(right, squeezed, width);
@@ -135,10 +142,24 @@ public final class DebugOverlayLayout {
 
         int maxLines = Math.max(1, (screenHeight - 2 * MARGIN) / LINE);
         List<Placed> placed = new ArrayList<>();
-        place(leftCards, chosen.left(), ComponentDebugger.Side.LEFT, screenWidth, screenHeight, maxLines,
-                width, placed);
-        place(rightCards, chosen.right(), ComponentDebugger.Side.RIGHT, screenWidth, screenHeight, maxLines,
-                width, placed);
+        place(
+                leftCards,
+                chosen.left(),
+                ComponentDebugger.Side.LEFT,
+                screenWidth,
+                screenHeight,
+                maxLines,
+                width,
+                placed);
+        place(
+                rightCards,
+                chosen.right(),
+                ComponentDebugger.Side.RIGHT,
+                screenWidth,
+                screenHeight,
+                maxLines,
+                width,
+                placed);
         return placed;
     }
 
@@ -147,8 +168,7 @@ public final class DebugOverlayLayout {
         int span = 0;
         for (int i = 0; i < cards.size(); i++) {
             int cardWidth = widthOf(cards.get(i), width);
-            span = stack == Stack.STACKED ? Math.max(span, cardWidth)
-                    : span + cardWidth + (i == 0 ? 0 : 2 * PAD + GAP);
+            span = stack == Stack.STACKED ? Math.max(span, cardWidth) : span + cardWidth + (i == 0 ? 0 : 2 * PAD + GAP);
         }
         return span;
     }
@@ -158,9 +178,15 @@ public final class DebugOverlayLayout {
         return left.isEmpty() || right.isEmpty() ? 0 : 2 * PAD + GAP;
     }
 
-    private static void place(List<List<DebugLine>> cards, Stack stack, ComponentDebugger.Side side,
-                              int screenWidth, int screenHeight, int maxLines,
-                              ToIntFunction<String> width, List<Placed> into) {
+    private static void place(
+            List<List<DebugLine>> cards,
+            Stack stack,
+            ComponentDebugger.Side side,
+            int screenWidth,
+            int screenHeight,
+            int maxLines,
+            ToIntFunction<String> width,
+            List<Placed> into) {
         if (cards.isEmpty()) {
             return;
         }
@@ -242,8 +268,7 @@ public final class DebugOverlayLayout {
         return widest;
     }
 
-    private static List<List<DebugLine>> wrapAll(List<List<DebugLine>> cards, int max,
-                                                 ToIntFunction<String> width) {
+    private static List<List<DebugLine>> wrapAll(List<List<DebugLine>> cards, int max, ToIntFunction<String> width) {
         List<List<DebugLine>> wrapped = new ArrayList<>(cards.size());
         for (List<DebugLine> card : cards) {
             List<DebugLine> lines = new ArrayList<>(card.size());

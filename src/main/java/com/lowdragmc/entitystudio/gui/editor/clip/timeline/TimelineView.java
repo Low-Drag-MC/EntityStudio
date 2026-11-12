@@ -1,8 +1,11 @@
 package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
+import static com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext.safeKey;
+
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
-import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.entitystudio.gui.editor.view.TransportBar;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
@@ -10,9 +13,8 @@ import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollDisplay;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollerMode;
-import com.lowdragmc.entitystudio.gui.editor.view.TransportBar;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Scroller;
@@ -26,21 +28,18 @@ import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
-
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
-
-import static com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext.safeKey;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * A timeline — transport bar over a header column and a lane column — for any document with a
@@ -74,6 +73,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
 
     /** Tall enough for a {@code Button}, which is 14 by default and no longer overridden. */
     private static final float TRANSPORT_HEIGHT = 18f;
+
     private static final float RULER_HEIGHT = 14f;
     private static final float HSCROLL_HEIGHT = 8f;
     private static final float ROW_GAP = 1f;
@@ -82,6 +82,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     private static final float DEFAULT_SCALE = 120f;
     /** Extra time past the content so the last item is not flush against the right edge. */
     private static final float CONTENT_PAD = 0.25f;
+
     private static final float TEXT_SCALE = 0.6f;
 
     private static final int RULER_BG = 0xFF303030;
@@ -89,6 +90,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     private static final int RULER_MAJOR = 0xFF8A8A8A;
     /** How near, in pixels, a key has to be to a feature to snap onto it. */
     private static final float SNAP_PX = 6f;
+
     private static final int RULER_TEXT = 0xFF9A9A9A;
     private static final int PLAYHEAD = 0xFFFF4444;
     private static final int MARQUEE_FILL = 0x33FFFFFF;
@@ -109,6 +111,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
 
     /** Per-row UI state, keyed by {@link ClipTrack#key()} so it survives a rebuild. */
     private final Map<String, ClipTrackUIState> states = new LinkedHashMap<>();
+
     private final List<LaneItem> laneItems = new ArrayList<>();
     private final Map<ClipTrack, UIElement> laneViews = new LinkedHashMap<>();
     private List<ClipTrack> rows = List.of();
@@ -126,6 +129,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
 
     /** The selection rectangle a row asked for, in screen coordinates. See {@link #setMarquee}. */
     private boolean marquee;
+
     private float marqueeX0;
     private float marqueeY0;
     private float marqueeX1;
@@ -133,6 +137,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
 
     @Nullable
     private ClipTrack selectedTrack;
+
     @Nullable
     private ClipTrack activeTrack;
     /** Whether playback was running when the current drag began — see {@link #beginScrub}. */
@@ -144,7 +149,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         this.idPrefix = idPrefix;
         setId(idPrefix + "_timeline");
         addClass("es-clip-timeline");
-        setFocusable(true);   // without this ModularUI never sends KEY_DOWN here; see onKeyDown
+        setFocusable(true); // without this ModularUI never sends KEY_DOWN here; see onKeyDown
         layout(l -> {
             l.widthPercent(100);
             l.heightPercent(100);
@@ -176,88 +181,95 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
 
         // Persona's transport, icons not words: to front, step, play / pause, step, to end, speed.
         // Stop is gone with it — Unreal has none either; To Front while paused is what it was.
-        TransportBar transport = new TransportBar(new TransportBar.Target() {
-            @Override
-            public boolean isPlaying() {
-                return state.isPlaying();
-            }
+        TransportBar transport = new TransportBar(
+                new TransportBar.Target() {
+                    @Override
+                    public boolean isPlaying() {
+                        return state.isPlaying();
+                    }
 
-            @Override
-            public void play() {
-                host.preview().play();
-            }
+                    @Override
+                    public void play() {
+                        host.preview().play();
+                    }
 
-            @Override
-            public void pause() {
-                host.preview().pause();
-            }
+                    @Override
+                    public void pause() {
+                        host.preview().pause();
+                    }
 
-            @Override
-            public void toStart() {
-                setPlayhead(0f);
-                host.preview().refresh();
-            }
+                    @Override
+                    public void toStart() {
+                        setPlayhead(0f);
+                        host.preview().refresh();
+                    }
 
-            @Override
-            public boolean canScrub() {
-                return true;
-            }
+                    @Override
+                    public boolean canScrub() {
+                        return true;
+                    }
 
-            @Override
-            public void toEnd() {
-                setPlayhead(state.timelineDocument().duration());
-                host.preview().refresh();
-            }
+                    @Override
+                    public void toEnd() {
+                        setPlayhead(state.timelineDocument().duration());
+                        host.preview().refresh();
+                    }
 
-            @Override
-            public void stepBackward() {
-                setPlayhead(state.playhead() - 1f / state.frameRate());
-                host.preview().refresh();
-            }
+                    @Override
+                    public void stepBackward() {
+                        setPlayhead(state.playhead() - 1f / state.frameRate());
+                        host.preview().refresh();
+                    }
 
-            @Override
-            public void stepForward() {
-                setPlayhead(state.playhead() + 1f / state.frameRate());
-                host.preview().refresh();
-            }
+                    @Override
+                    public void stepForward() {
+                        setPlayhead(state.playhead() + 1f / state.frameRate());
+                        host.preview().refresh();
+                    }
 
-            @Override
-            public float playRate() {
-                return host.preview().playRate();
-            }
+                    @Override
+                    public float playRate() {
+                        return host.preview().playRate();
+                    }
 
-            @Override
-            public void setPlayRate(float rate) {
-                host.preview().setPlayRate(rate);
-            }
+                    @Override
+                    public void setPlayRate(float rate) {
+                        host.preview().setPlayRate(rate);
+                    }
 
-            @Override
-            public boolean canLoop() {
-                return host.preview().canLoop();
-            }
+                    @Override
+                    public boolean canLoop() {
+                        return host.preview().canLoop();
+                    }
 
-            @Override
-            public boolean isLooping() {
-                return host.preview().isLooping();
-            }
+                    @Override
+                    public boolean isLooping() {
+                        return host.preview().isLooping();
+                    }
 
-            @Override
-            public void setLooping(boolean looping) {
-                host.preview().setLooping(looping);
-            }
-        }, idPrefix);
+                    @Override
+                    public void setLooping(boolean looping) {
+                        host.preview().setLooping(looping);
+                    }
+                },
+                idPrefix);
 
         Label readout = new Label();
         readout.setId(idPrefix + "_time");
-        readout.bindDataSource(SupplierDataSource.of(() -> Component.literal(
-                String.format(Locale.ROOT, "%.3f / %.3fs  f%d",
-                        state.playhead(), state.timelineDocument().duration(), state.frameOf(state.playhead())))));
-        readout.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color)
-                .textAlignVertical(Vertical.CENTER));
+        readout.bindDataSource(SupplierDataSource.of(() -> Component.literal(String.format(
+                Locale.ROOT,
+                "%.3f / %.3fs  f%d",
+                state.playhead(),
+                state.timelineDocument().duration(),
+                state.frameOf(state.playhead())))));
+        readout.textStyle(
+                style -> style.textColor(ColorPattern.LIGHT_GRAY.color).textAlignVertical(Vertical.CENTER));
         readout.layout(l -> l.width(104).heightPercent(100));
 
         Toggle snap = new Toggle();
-        snap.noText().setOn(state.snapToFrames(), false).setOnToggleChanged(state::setSnapToFrames)
+        snap.noText()
+                .setOn(state.snapToFrames(), false)
+                .setOnToggleChanged(state::setSnapToFrames)
                 .setId(idPrefix + "_snap")
                 .layout(l -> {
                     l.width(11);
@@ -276,10 +288,12 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         fit.setText("es.clip.transport.fit").setOnClick(e -> fitToClip()).setId(idPrefix + "_fit");
         Button zoomOut = new Button();
         zoomOut.setText("es.clip.transport.zoom_out")
-                .setOnClick(e -> zoomBy(1f / 1.4f)).setId(idPrefix + "_zoom_out");
+                .setOnClick(e -> zoomBy(1f / 1.4f))
+                .setId(idPrefix + "_zoom_out");
         Button zoomIn = new Button();
         zoomIn.setText("es.clip.transport.zoom_in")
-                .setOnClick(e -> zoomBy(1.4f)).setId(idPrefix + "_zoom_in");
+                .setOnClick(e -> zoomBy(1.4f))
+                .setId(idPrefix + "_zoom_in");
 
         bar.addChildren(transport, readout, snap, spacer, fit, zoomOut, zoomIn);
         return bar;
@@ -317,7 +331,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         rulerSpacer.style(style -> style.backgroundTexture(new ColorRectTexture(RULER_BG)));
 
         headerScroller.scrollerStyle(style -> style.mode(ScrollerMode.VERTICAL)
-                .verticalScrollDisplay(ScrollDisplay.NEVER)      // only the lane column shows a bar
+                .verticalScrollDisplay(ScrollDisplay.NEVER) // only the lane column shows a bar
                 .horizontalScrollDisplay(ScrollDisplay.NEVER));
         headerScroller.layout(l -> {
             l.widthPercent(100);
@@ -395,7 +409,8 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         hScroll.setId(idPrefix + "_hscroll");
         hScroll.headButton.setDisplay(false);
         hScroll.tailButton.setDisplay(false);
-        hScroll.setRange(0, 0.0001f).setValue(0f, false)
+        hScroll.setRange(0, 0.0001f)
+                .setValue(0f, false)
                 .setOnValueChanged(v -> {
                     viewStart = Float.isFinite(v) ? Math.max(0, v) : 0;
                     refreshLaneLayout();
@@ -516,7 +531,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         // one's state, including a selection pointing at a segment that is no longer anywhere.
         // Everything in the tree counts as live, not just what is visible: a row inside a collapsed
         // parent still exists and must keep what the author set on it.
-        List<ClipTrack> roots = buildRoots();   // once: the live set, the rows and the signature all read it
+        List<ClipTrack> roots = buildRoots(); // once: the live set, the rows and the signature all read it
         Set<String> live = new HashSet<>();
         for (ClipTrack track : ClipTrack.flatten(roots, track -> true)) {
             live.add(track.key());
@@ -625,8 +640,8 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
 
     // ⚠️ The pair is built together in `addRow`, so `expandedRight` is non-null exactly when
     // `expandedLeft` is — `expandedLeft != null` is the one test, here and there.
-    private UIElement buildHeaderRow(ClipTrack track, ClipTrackUIState rowState,
-                                     @Nullable UIElement expandedLeft, UIElement expandedRight) {
+    private UIElement buildHeaderRow(
+            ClipTrack track, ClipTrackUIState rowState, @Nullable UIElement expandedLeft, UIElement expandedRight) {
         UIElement row = new UIElement();
         row.setId(idPrefix + "_header_" + safeKey(track));
         row.addClass("es-clip-track-header");
@@ -674,11 +689,10 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
                     .hoverTexture(IGuiTexture.EMPTY)
                     .markTexture(Icons.DOWN_ARROW_NO_BAR_S_LIGHT)
                     .unmarkTexture(Icons.RIGHT_ARROW_NO_BAR_S_LIGHT);
-            expand.setId(idPrefix + "_expand_" + safeKey(track))
-                    .layout(l -> {
-                        l.width(9);
-                        l.height(9);
-                    });
+            expand.setId(idPrefix + "_expand_" + safeKey(track)).layout(l -> {
+                l.width(9);
+                l.height(9);
+            });
             row.addChild(expand);
         } else {
             UIElement pad = new UIElement();
@@ -729,7 +743,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     @Override
     public float originX() {
         float x = laneScroller.viewPort.getContentX();
-        return x != 0 ? x : ruler.getContentX();   // before the first layout pass
+        return x != 0 ? x : ruler.getContentX(); // before the first layout pass
     }
 
     @Override
@@ -809,7 +823,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         float maxScroll = Math.max(0f, total - visible);
         viewStart = Math.max(0f, Math.min(viewStart, maxScroll));
         hScroll.setRange(0, maxScroll > 0 ? maxScroll : 0.0001f);
-        hScroll.setValue(viewStart, false);   // false: do not fire our own handler back at us
+        hScroll.setValue(viewStart, false); // false: do not fire our own handler back at us
         hScroll.setScrollBarSize(Math.max(5f, Math.min(99f, visible / total * 100f)));
     }
 
@@ -925,7 +939,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
                 if (exclude == null || !exclude.contains(notify)) {
                     consider(best, raw, tolerance, notify.time());
                     if (notify.isState()) {
-                        consider(best, raw, tolerance, notify.endTime());   // a window's close is a landmark too
+                        consider(best, raw, tolerance, notify.endTime()); // a window's close is a landmark too
                     }
                 }
             }
@@ -938,8 +952,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
      * A subclass's own snap candidates — the clip timeline's keyframes. {@code best} is
      * {@code {time, distance}}; offer each candidate through {@link #consider}.
      */
-    protected void considerMoreSnaps(float[] best, float raw, float tolerance, @Nullable Set<?> exclude) {
-    }
+    protected void considerMoreSnaps(float[] best, float raw, float tolerance, @Nullable Set<?> exclude) {}
 
     /** Takes {@code candidate} if it is inside the tolerance and nearer than {@code best}. */
     protected static void consider(float[] best, float raw, float tolerance, float candidate) {
@@ -951,9 +964,12 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     }
 
     /** Every key of a channel as a snap candidate — a clip's curves and corrections, a montage's curves. */
-    protected static void considerKeys(float[] best, float raw, float tolerance,
-                                       com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument.KeyChannel channel,
-                                       @Nullable Set<?> exclude) {
+    protected static void considerKeys(
+            float[] best,
+            float raw,
+            float tolerance,
+            com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument.KeyChannel channel,
+            @Nullable Set<?> exclude) {
         for (var key : channel.keys()) {
             if (exclude == null || !exclude.contains(key)) {
                 consider(best, raw, tolerance, key.time());
@@ -967,8 +983,8 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
 
     // ------------------------------------------------------------------ ruler
 
-    private void drawRuler(GuiGraphics graphics, float mouseX, float mouseY,
-                           float x, float y, float w, float h, float partialTick) {
+    private void drawRuler(
+            GuiGraphics graphics, float mouseX, float mouseY, float x, float y, float w, float h, float partialTick) {
         DrawerHelper.drawSolidRect(graphics, x, y, w, h, RULER_BG);
         float major = majorInterval();
         float minor = major / 5f;
@@ -987,8 +1003,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
                 continue;
             }
             DrawerHelper.drawSolidRect(graphics, sx, y, 1, h, RULER_MAJOR);
-            DrawerHelper.drawText(graphics, "f" + state.frameOf(t), sx + 2f, y + 2f,
-                    TEXT_SCALE, RULER_TEXT, false);
+            DrawerHelper.drawText(graphics, "f" + state.frameOf(t), sx + 2f, y + 2f, TEXT_SCALE, RULER_TEXT, false);
         }
         // the document's own end, which is rarely where a label falls
         float endX = timeToScreenX(state.timelineDocument().duration());
@@ -1073,7 +1088,8 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
      */
     public void deleteSelection() {
         ClipTrack active = activeTrack;
-        if (active != null && rows.contains(active)
+        if (active != null
+                && rows.contains(active)
                 && active.editor().deleteSelection(this, active, stateFor(active))) {
             // a selection that spans rows of one kind went with the active row (PointLaneEditor
             // gathers its siblings'); rows of other kinds that still hold something go too
@@ -1109,8 +1125,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
             doFn.run();
             return;
         }
-        editor.historyView.pushHistory(Component.translatable(nameKey),
-                EditAction.of(doFn, undoFn));
+        editor.historyView.pushHistory(Component.translatable(nameKey), EditAction.of(doFn, undoFn));
     }
 
     @Override
@@ -1119,8 +1134,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         if (editor == null) {
             return;
         }
-        editor.historyView.pushHistory(Component.translatable(nameKey),
-                EditAction.of(redo, undo), null, false);
+        editor.historyView.pushHistory(Component.translatable(nameKey), EditAction.of(redo, undo), null, false);
     }
 
     @Override
@@ -1163,7 +1177,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     @Override
     public void setActiveTrack(@Nullable ClipTrack track) {
         activeTrack = track;
-        selectedTrack = null;   // what is selected is an item inside it, not the row
+        selectedTrack = null; // what is selected is an item inside it, not the row
     }
 
     @Override
@@ -1189,8 +1203,10 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         boolean rebuild = false;
         for (ClipTrack track : rows) {
             UIElement lane = laneViews.get(track);
-            boolean crossed = lane != null && lane.isDisplayed()
-                    && lane.getPositionY() + lane.getSizeHeight() >= top && lane.getPositionY() <= bottom;
+            boolean crossed = lane != null
+                    && lane.isDisplayed()
+                    && lane.getPositionY() + lane.getSizeHeight() >= top
+                    && lane.getPositionY() <= bottom;
             if (crossed) {
                 rebuild |= track.editor().selectInRange(this, track, stateFor(track), left, right, additive);
             } else if (!additive) {
@@ -1316,8 +1332,8 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     }
 
     @Override
-    public void focusTransform(@Nullable com.lowdragmc.lowdraglib2.math.ITransform target,
-                               @Nullable TimelineHost.GizmoDrag drag) {
+    public void focusTransform(
+            @Nullable com.lowdragmc.lowdraglib2.math.ITransform target, @Nullable TimelineHost.GizmoDrag drag) {
         host.preview().focusTransform(target, drag);
     }
 

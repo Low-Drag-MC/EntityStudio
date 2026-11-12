@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
@@ -12,10 +16,6 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 /**
  * {@link PoseBoneLocator} off a tree with no entity — an editor preview — where tree space is the
  * world: a bone is where the evaluated pose puts it, composed under the rig's own transform.
@@ -23,17 +23,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PoseBoneLocatorTest {
 
     private static Skeleton twoJoints() {
-        return new Skeleton(new Joint[]{new Joint("Root", -1), new Joint("Hand", 0)}, new LocalPose(2));
+        return new Skeleton(new Joint[] {new Joint("Root", -1), new Joint("Hand", 0)}, new LocalPose(2));
     }
 
     /** Root slides one block along +x over a second; Hand sits one block above whatever Root does. */
     private static Clip sliding() {
-        return new Clip("c", 1f, false, new Track[]{
-                new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                        new float[]{0f, 1f}, new float[]{0, 0, 0, 1, 0, 0}),
-                new Track("Hand", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                        new float[]{0f, 1f}, new float[]{0, 1, 0, 0, 1, 0})},
-                Clip.NO_NOTIFIES, null);
+        return new Clip(
+                "c",
+                1f,
+                false,
+                new Track[] {
+                    new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                        0, 0, 0, 1, 0, 0
+                    }),
+                    new Track("Hand", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                        0, 1, 0, 0, 1, 0
+                    })
+                },
+                Clip.NO_NOTIFIES,
+                null);
     }
 
     private static ESAssets library(Skeleton skeleton) {
@@ -44,7 +52,7 @@ class PoseBoneLocatorTest {
     void aBoneIsWhereThePosePutItUnderTheRigsTransform() {
         ESObject root = new ESObject("Root");
         PrefabInstance.in(library(twoJoints())).editor(true).adopt(root);
-        root.transform().localPosition().set(10f, 0f, 0f);   // the rig stands somewhere
+        root.transform().localPosition().set(10f, 0f, 0f); // the rig stands somewhere
         AnimationComponent component = new AnimationComponent();
         root.addComponent(component);
         component.setSkeletonRef("sk");

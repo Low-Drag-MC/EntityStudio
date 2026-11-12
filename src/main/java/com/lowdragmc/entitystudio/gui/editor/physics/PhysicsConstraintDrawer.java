@@ -10,18 +10,17 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.physics.SwingShape;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
-
 import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import net.minecraft.client.renderer.MultiBufferSource;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * <b>A physics asset's constraints in the editor viewport</b> — UE's {@code FConstraintInstance::DrawConstraintImp}
@@ -40,10 +39,12 @@ final class PhysicsConstraintDrawer {
 
     /** UE's {@code UnselectedJointRenderSize} and {@code SelectedJointRenderSize}, 4 cm and 10 cm, in blocks */
     static final float UNSELECTED_SIZE = 0.04f;
+
     static final float SELECTED_SIZE = 0.10f;
 
     /** UE's swing limit material is red and its twist one green */
     static final int SWING = 0xFF6A3D;
+
     static final int TWIST = 0x52D273;
     static final int VIOLATED = 0xFF2B2B;
     private static final int POINT = 0xDADADA;
@@ -52,6 +53,7 @@ final class PhysicsConstraintDrawer {
     private static final int SMALL_SEGMENTS = SEGMENTS / 2;
     /** A joint's parts as shares of its size */
     private static final float LIMIT_RADIUS = 0.9f, AXIS_LENGTH = 0.25f, MARKER = 0.12f, HOT_MARKER = 0.18f;
+
     private static final float FILL_ALPHA = 0.18f;
     private static final int[] AXIS_COLORS = {0xFF4040, 0x40FF40, 0x4070FF};
     private static final int[] LINEAR_COLORS = {0xFF5050, 0x50FF50, 0x5080FF};
@@ -63,21 +65,29 @@ final class PhysicsConstraintDrawer {
     private final Pen frame = new Pen(), baking = new Pen();
     /** Where the geometry functions write: this frame's, or a shape being kept on the GPU */
     private Pen pen = frame;
+
     private final Map<ConstraintProfile, Shape> shapes = new IdentityHashMap<>();
+
     @Nullable
     private PhysicsAsset shapesOf;
     /** A joint's frame axes and marker without limits, kept on the GPU */
     @Nullable
     private VertexBuffer marker;
+
     private boolean markerBaked;
     /** This frame's joints drawn from the GPU: each one's matrix, and its limits or null for the marker alone */
     private Matrix4f[] keptAt = new Matrix4f[0];
+
     private Shape[] keptShapes = new Shape[0];
     private int kept;
     private final Matrix4f parentFrame = new Matrix4f(), childFrame = new Matrix4f();
     private final Quaternionf parentTurn = new Quaternionf(), childTurn = new Quaternionf();
-    private final Vector3f joint = new Vector3f(), childAt = new Vector3f(), along = new Vector3f(), side = new Vector3f(),
-            tmp = new Vector3f(), tmp2 = new Vector3f();
+    private final Vector3f joint = new Vector3f(),
+            childAt = new Vector3f(),
+            along = new Vector3f(),
+            side = new Vector3f(),
+            tmp = new Vector3f(),
+            tmp2 = new Vector3f();
     /** One rim's points in the scene, reused */
     private float[] rimPoints = new float[3 * (SEGMENTS + 1)];
 
@@ -100,8 +110,8 @@ final class PhysicsConstraintDrawer {
     }
 
     /** {@link #frames} into {@code parent} and {@code child}; false when either bone is missing. */
-    static boolean frames(PhysicsConstraint constraint, Function<String, Matrix4f> boneWorld, Matrix4f parent,
-                          Matrix4f child) {
+    static boolean frames(
+            PhysicsConstraint constraint, Function<String, Matrix4f> boneWorld, Matrix4f parent, Matrix4f child) {
         Matrix4f parentBone = boneWorld.apply(constraint.parentBone), childBone = boneWorld.apply(constraint.childBone);
         if (parentBone == null || childBone == null) {
             return false;
@@ -129,24 +139,34 @@ final class PhysicsConstraintDrawer {
      * Whether a joint is drawn and taken by a click: as the view options say (a selected one always), not when both its bodies
      * are hidden, and with both on the selection's {@code path} while the viewport shows only that.
      */
-    private boolean drawn(PhysicsConstraint constraint, boolean selected, Set<String> hidden, @Nullable Set<String> path) {
+    private boolean drawn(
+            PhysicsConstraint constraint, boolean selected, Set<String> hidden, @Nullable Set<String> path) {
         return shown(selected, state.isSimulating())
                 && !(hidden.contains(constraint.childBone) && hidden.contains(constraint.parentBone))
-                && (selected || path == null || path.contains(constraint.childBone) && path.contains(constraint.parentBone));
+                && (selected
+                        || path == null
+                        || path.contains(constraint.childBone) && path.contains(constraint.parentBone));
     }
 
-    void draw(MultiBufferSource buffers, Function<String, Matrix4f> boneWorld, Set<String> hidden, @Nullable Set<String> path) {
+    void draw(
+            MultiBufferSource buffers,
+            Function<String, Matrix4f> boneWorld,
+            Set<String> hidden,
+            @Nullable Set<String> path) {
         List<String> selectedNames = state.selectedConstraints();
         String hovered = state.hoveredConstraint();
         boolean asPoints = PhysicsViewOptions.constraintsAsPoints();
-        boolean allLimits = PhysicsViewOptions.constraints(state.isSimulating()) == PhysicsViewOptions.Constraints.LIMITS;
+        boolean allLimits =
+                PhysicsViewOptions.constraints(state.isSimulating()) == PhysicsViewOptions.Constraints.LIMITS;
         // undo puts new profiles in: drop the shapes of ones gone before they pile up
-        if (shapesOf != state.asset() || shapes.size() > 2 * state.asset().constraints.size() + 16) {
+        if (shapesOf != state.asset()
+                || shapes.size() > 2 * state.asset().constraints.size() + 16) {
             releaseShapes();
             shapesOf = state.asset();
         }
         // kept meshes are drawn now, so the buffers must be ones that can be drawn around
-        MultiBufferSource.BufferSource batched = buffers instanceof MultiBufferSource.BufferSource source ? source : null;
+        MultiBufferSource.BufferSource batched =
+                buffers instanceof MultiBufferSource.BufferSource source ? source : null;
         pen = frame;
         pen.reset();
         kept = 0;
@@ -271,9 +291,10 @@ final class PhysicsConstraintDrawer {
         axes(parentFrame, AXIS_LENGTH);
         pen.point(joint, MARKER, POINT);
         VertexBuffer fill = ModelPass.upload(ESRenderTypes.overlayFill(), baking::writeFill);
-        VertexBuffer lines = ModelPass.upload(ESRenderTypes.thinLines(false), out -> baking.writeLines(out, baking.thin));
+        VertexBuffer lines =
+                ModelPass.upload(ESRenderTypes.thinLines(false), out -> baking.writeLines(out, baking.thin));
         pen = frame;
-        return new VertexBuffer[]{fill, lines};
+        return new VertexBuffer[] {fill, lines};
     }
 
     /** The meshes kept on the GPU, given back: the editor is closing. */
@@ -362,8 +383,11 @@ final class PhysicsConstraintDrawer {
             rimPoints = new float[count * 3];
         }
         for (int i = 0; i < count; i++) {
-            parentFrame.transformDirection(tmp.set(directions[i * 3], directions[i * 3 + 1], directions[i * 3 + 2]))
-                    .normalize().mul(radius).add(joint);
+            parentFrame
+                    .transformDirection(tmp.set(directions[i * 3], directions[i * 3 + 1], directions[i * 3 + 2]))
+                    .normalize()
+                    .mul(radius)
+                    .add(joint);
             rimPoints[i * 3] = tmp.x;
             rimPoints[i * 3 + 1] = tmp.y;
             rimPoints[i * 3 + 2] = tmp.z;
@@ -412,10 +436,12 @@ final class PhysicsConstraintDrawer {
             if (motions[axis] == JointMotion.LOCKED) {
                 continue;
             }
-            Vector3f d = parentFrame.transformDirection(along.set(axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0))
+            Vector3f d = parentFrame
+                    .transformDirection(along.set(axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0))
                     .normalize();
             float reach = motions[axis] == JointMotion.LIMITED ? profile.linearLimit : length * 3;
-            Vector3f a = tmp.set(d).mul(-reach).add(joint), b = tmp2.set(d).mul(reach).add(joint);
+            Vector3f a = tmp.set(d).mul(-reach).add(joint),
+                    b = tmp2.set(d).mul(reach).add(joint);
             int color = Pen.argb(LINEAR_COLORS[axis], 0.9f);
             pen.line(a.x, a.y, a.z, b.x, b.y, b.z, color);
             if (motions[axis] == JointMotion.LIMITED) {
@@ -427,11 +453,18 @@ final class PhysicsConstraintDrawer {
 
     private void arrow(Vector3f direction, float length, int rgb) {
         int color = Pen.argb(rgb, 1);
-        float tx = joint.x + direction.x * length, ty = joint.y + direction.y * length, tz = joint.z + direction.z * length;
+        float tx = joint.x + direction.x * length,
+                ty = joint.y + direction.y * length,
+                tz = joint.z + direction.z * length;
         pen.line(joint.x, joint.y, joint.z, tx, ty, tz, color);
         boolean upright = Math.abs(direction.y) >= 0.9f;
-        side.set(direction).cross(upright ? 1 : 0, upright ? 0 : 1, 0).normalize().mul(length * 0.12f);
-        float bx = tx - direction.x * length * 0.2f, by = ty - direction.y * length * 0.2f, bz = tz - direction.z * length * 0.2f;
+        side.set(direction)
+                .cross(upright ? 1 : 0, upright ? 0 : 1, 0)
+                .normalize()
+                .mul(length * 0.12f);
+        float bx = tx - direction.x * length * 0.2f,
+                by = ty - direction.y * length * 0.2f,
+                bz = tz - direction.z * length * 0.2f;
         pen.line(tx, ty, tz, bx + side.x, by + side.y, bz + side.z, color);
         pen.line(tx, ty, tz, bx - side.x, by - side.y, bz - side.z, color);
     }
@@ -440,7 +473,9 @@ final class PhysicsConstraintDrawer {
         frame.getTranslation(childAt);
         for (int axis = 0; axis < 3; axis++) {
             Vector3f d = frame.transformDirection(tmp2.set(axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0))
-                    .normalize().mul(length).add(childAt);
+                    .normalize()
+                    .mul(length)
+                    .add(childAt);
             pen.line(childAt.x, childAt.y, childAt.z, d.x, d.y, d.z, Pen.argb(AXIS_COLORS[axis], 1));
         }
     }
@@ -496,9 +531,14 @@ final class PhysicsConstraintDrawer {
         }
 
         boolean matches(ConstraintProfile p) {
-            return swing1 == p.swing1Motion && swing2 == p.swing2Motion && twist == p.twistMotion
-                    && swing1Limit == p.swing1Limit && swing2Limit == p.swing2Limit && lowerTwist == p.lowerTwistLimit
-                    && upperTwist == p.upperTwistLimit && swingShape == p.swingShape;
+            return swing1 == p.swing1Motion
+                    && swing2 == p.swing2Motion
+                    && twist == p.twistMotion
+                    && swing1Limit == p.swing1Limit
+                    && swing2Limit == p.swing2Limit
+                    && lowerTwist == p.lowerTwistLimit
+                    && upperTwist == p.upperTwistLimit
+                    && swingShape == p.swingShape;
         }
 
         void release() {
@@ -542,8 +582,10 @@ final class PhysicsConstraintDrawer {
 
         /** The diamond's six tips and twelve edges */
         private static final float[][] TIPS = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
-        private static final int[][] EDGES = {{0, 2}, {0, 3}, {0, 4}, {0, 5}, {1, 2}, {1, 3}, {1, 4}, {1, 5}, {2, 4}, {4, 3},
-                {3, 5}, {5, 2}};
+
+        private static final int[][] EDGES = {
+            {0, 2}, {0, 3}, {0, 4}, {0, 5}, {1, 2}, {1, 3}, {1, 4}, {1, 5}, {2, 4}, {4, 3}, {3, 5}, {5, 2}
+        };
 
         private final Batch fill = new Batch(9), thin = new Batch(6), thick = new Batch(6);
         /** The joint being drawn is selected or under the cursor: its lines go heavier */
@@ -563,7 +605,14 @@ final class PhysicsConstraintDrawer {
         }
 
         void line(float[] points, int a, int b, int argb) {
-            line(points[a * 3], points[a * 3 + 1], points[a * 3 + 2], points[b * 3], points[b * 3 + 1], points[b * 3 + 2], argb);
+            line(
+                    points[a * 3],
+                    points[a * 3 + 1],
+                    points[a * 3 + 2],
+                    points[b * 3],
+                    points[b * 3 + 1],
+                    points[b * 3 + 2],
+                    argb);
         }
 
         void line(float ax, float ay, float az, float[] points, int b, int argb) {
@@ -571,7 +620,16 @@ final class PhysicsConstraintDrawer {
         }
 
         void triangle(float ax, float ay, float az, float[] points, int b, int c, int argb) {
-            fill.add(argb, ax, ay, az, points[b * 3], points[b * 3 + 1], points[b * 3 + 2], points[c * 3], points[c * 3 + 1],
+            fill.add(
+                    argb,
+                    ax,
+                    ay,
+                    az,
+                    points[b * 3],
+                    points[b * 3 + 1],
+                    points[b * 3 + 2],
+                    points[c * 3],
+                    points[c * 3 + 1],
                     points[c * 3 + 2]);
         }
 
@@ -580,7 +638,14 @@ final class PhysicsConstraintDrawer {
             int argb = argb(rgb, 1);
             for (int[] edge : EDGES) {
                 float[] a = TIPS[edge[0]], b = TIPS[edge[1]];
-                line(c.x + a[0] * r, c.y + a[1] * r, c.z + a[2] * r, c.x + b[0] * r, c.y + b[1] * r, c.z + b[2] * r, argb);
+                line(
+                        c.x + a[0] * r,
+                        c.y + a[1] * r,
+                        c.z + a[2] * r,
+                        c.x + b[0] * r,
+                        c.y + b[1] * r,
+                        c.z + b[2] * r,
+                        argb);
             }
         }
 
@@ -608,7 +673,8 @@ final class PhysicsConstraintDrawer {
             for (int i = 0; i < fill.count; i++) {
                 int at = i * 9, argb = fill.colors[i];
                 for (int v = 0; v < 3; v++) {
-                    out.addVertex(fill.data[at + v * 3], fill.data[at + v * 3 + 1], fill.data[at + v * 3 + 2]).setColor(argb);
+                    out.addVertex(fill.data[at + v * 3], fill.data[at + v * 3 + 1], fill.data[at + v * 3 + 2])
+                            .setColor(argb);
                 }
             }
         }
@@ -663,8 +729,13 @@ final class PhysicsConstraintDrawer {
      * @param reach how near counts, in blocks, at a point: the marker's size on screen
      */
     @Nullable
-    String pick(Function<String, Matrix4f> boneWorld, Vector3f origin, Vector3f direction, Set<String> hidden,
-                @Nullable Set<String> path, Function<Vector3f, Float> reach) {
+    String pick(
+            Function<String, Matrix4f> boneWorld,
+            Vector3f origin,
+            Vector3f direction,
+            Set<String> hidden,
+            @Nullable Set<String> path,
+            Function<Vector3f, Float> reach) {
         List<String> selectedNames = state.selectedConstraints();
         Vector3f dir = new Vector3f(direction).normalize();
         Matrix4f parent = new Matrix4f(), child = new Matrix4f();

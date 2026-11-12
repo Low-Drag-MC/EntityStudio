@@ -1,9 +1,16 @@
 package com.lowdragmc.entitystudio.core.movement.turn;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
+import com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
@@ -14,7 +21,6 @@ import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
-import com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveType;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoves;
@@ -23,12 +29,6 @@ import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>A turn override: where it says to face, and how the simulation turns the body toward it</b> (doc 57 §4.1) — both
@@ -54,7 +54,7 @@ class TurnOverrideTest {
     @Test
     void controlRotationFacesWhereTheControllerLooksWithNoKeyHeld() {
         MoveIntentBuilder out = steered(70f);
-        out.orientToNothing();   // what a "turn only while moving" producer asks of a body standing still
+        out.orientToNothing(); // what a "turn only while moving" producer asks of a body standing still
         TurnOverride.of(TurnMode.CONTROL_ROTATION, 45f).applyTo(out, null, 0f, new Vector3f());
 
         assertEquals(70f, facingYaw(out), 1e-3f, "the camera's heading, whatever the producer said");
@@ -68,27 +68,34 @@ class TurnOverrideTest {
     void controlRotationWithNobodyLookingHoldsTheFacing() {
         MoveIntentBuilder out = new MoveIntentBuilder();
         out.reset(30f, 0f);
-        out.move(1f, 0f);   // steered, but nobody looks
+        out.move(1f, 0f); // steered, but nobody looks
         TurnOverride.of(TurnMode.CONTROL_ROTATION, 45f).applyTo(out, null, 0f, new Vector3f());
-        assertEquals(0f, CharacterIntentBlock.of(out.build(0)).orientationIntent.length(), 1e-6f,
+        assertEquals(
+                0f,
+                CharacterIntentBlock.of(out.build(0)).orientationIntent.length(),
+                1e-6f,
                 "zero: no turn, rather than toward a look that is only the body's own facing");
     }
 
     @Test
     void movementFacesThePushOrTheVelocity() {
         MoveIntentBuilder keys = steered(90f);
-        keys.move(1f, 0f);   // forward, in the frame the look defines
+        keys.move(1f, 0f); // forward, in the frame the look defines
         TurnOverride.of(TurnMode.MOVEMENT, -1f).applyTo(keys, null, 0f, new Vector3f());
         assertEquals(90f, facingYaw(keys), 1e-3f);
 
         MoveIntentBuilder path = steered(0f);
         path.moveVelocity(-3f, 0f, 0f);
         TurnOverride.of(TurnMode.MOVEMENT, -1f).applyTo(path, null, 0f, new Vector3f());
-        assertEquals(Orientation.yawOf(-3f, 0f), facingYaw(path), 1e-3f, "a path follower's velocity is a direction too");
+        assertEquals(
+                Orientation.yawOf(-3f, 0f), facingYaw(path), 1e-3f, "a path follower's velocity is a direction too");
 
         MoveIntentBuilder idle = steered(0f);
         TurnOverride.of(TurnMode.MOVEMENT, -1f).applyTo(idle, null, 0f, new Vector3f());
-        assertEquals(0f, CharacterIntentBlock.of(idle.build(0)).orientationIntent.length(), 1e-6f,
+        assertEquals(
+                0f,
+                CharacterIntentBlock.of(idle.build(0)).orientationIntent.length(),
+                1e-6f,
                 "asked to go nowhere: held");
     }
 
@@ -102,7 +109,8 @@ class TurnOverrideTest {
 
         MoveIntentBuilder none = steered(0f);
         override.applyTo(none, null, 0f, new Vector3f());
-        assertEquals(0f, CharacterIntentBlock.of(none.build(0)).orientationIntent.length(), 1e-6f);
+        assertEquals(
+                0f, CharacterIntentBlock.of(none.build(0)).orientationIntent.length(), 1e-6f);
     }
 
     @Test
@@ -124,8 +132,12 @@ class TurnOverrideTest {
         out.orientToYaw(10f);
         TurnOverride.of(TurnMode.DEFAULT, 45f).applyTo(out, null, 0f, new Vector3f());
         MoveIntent built = out.build(0);
-        assertEquals(10f, Orientation.yawOf(CharacterIntentBlock.of(built).orientationIntent.x,
-                CharacterIntentBlock.of(built).orientationIntent.z), 1e-3f);
+        assertEquals(
+                10f,
+                Orientation.yawOf(
+                        CharacterIntentBlock.of(built).orientationIntent.x,
+                        CharacterIntentBlock.of(built).orientationIntent.z),
+                1e-3f);
         assertNull(built.peek(TurnOverrideIntentBlock.TYPE), "and says nothing about how");
     }
 
@@ -135,7 +147,8 @@ class TurnOverrideTest {
         MoveIntentBuilder out = steered(90f);
         out.relativeToBase(0, 7L, -1, 30f);
         TurnOverride.of(TurnMode.CONTROL_ROTATION, 45f).applyTo(out, null, 30f, new Vector3f());
-        assertEquals(60f, MovementUtils.wrapDegrees(facingYaw(out)), 1e-3f, "90 in the world is 60 on a deck facing 30");
+        assertEquals(
+                60f, MovementUtils.wrapDegrees(facingYaw(out)), 1e-3f, "90 in the world is 60 on a deck facing 30");
     }
 
     @Test
@@ -196,10 +209,19 @@ class TurnOverrideTest {
         settings.characterMovement().turningRate = 720f;
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
 
-        MoveSolver.step(standing(), facingWithOverride(90f, 45f, RootMotionTurn.ALLOWED), new MoveEnv(), settings,
-                modes, new Nowhere(), scratch);
+        MoveSolver.step(
+                standing(),
+                facingWithOverride(90f, 45f, RootMotionTurn.ALLOWED),
+                new MoveEnv(),
+                settings,
+                modes,
+                new Nowhere(),
+                scratch);
 
-        assertEquals(45f, scratch.proposed.angularYaw, 1e-3f,
+        assertEquals(
+                45f,
+                scratch.proposed.angularYaw,
+                1e-3f,
                 "the window's 45°/s — not the generator's 1, not the settings' 720");
     }
 
@@ -209,15 +231,21 @@ class TurnOverrideTest {
         SharedSettings settings = SharedSettings.defaults();
         settings.characterMovement().turningRate = 30f;
         MoveState state = standing();
-        MoveSolver.step(state, facingWithOverride(90f, TurnOverride.INSTANT, RootMotionTurn.ALLOWED), new MoveEnv(),
-                settings, modes, new Nowhere(), new MoveSolver.Scratch());
+        MoveSolver.step(
+                state,
+                facingWithOverride(90f, TurnOverride.INSTANT, RootMotionTurn.ALLOWED),
+                new MoveEnv(),
+                settings,
+                modes,
+                new Nowhere(),
+                new MoveSolver.Scratch());
         assertEquals(90f, state.yaw, 0.5f);
     }
 
     /** A montage's root motion carrying the body, proposing the clip's own turn as an override — as a montage does. */
     private static final class ClipTurn extends LayeredMove {
-        static final LayeredMoveType<ClipTurn> TYPE = LayeredMoves.register("es:test/turn_override_clip",
-                () -> new ClipTurn(0f));
+        static final LayeredMoveType<ClipTurn> TYPE =
+                LayeredMoves.register("es:test/turn_override_clip", () -> new ClipTurn(0f));
         private final float clipYaw;
 
         ClipTurn(float clipYaw) {
@@ -232,8 +260,8 @@ class TurnOverrideTest {
         }
 
         @Override
-        public boolean generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                                    ProposedMove out) {
+        public boolean generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
             out.angularYaw = clipYaw;
             out.hasAngularVelocity = true;
             out.angularIsRootMotion = true;
@@ -242,12 +270,10 @@ class TurnOverrideTest {
         }
 
         @Override
-        public void write(com.lowdragmc.entitystudio.core.state.ESStateOut out) {
-        }
+        public void write(com.lowdragmc.entitystudio.core.state.ESStateOut out) {}
 
         @Override
-        public void read(com.lowdragmc.entitystudio.core.state.ESStateIn in) {
-        }
+        public void read(com.lowdragmc.entitystudio.core.state.ESStateIn in) {}
 
         @Override
         public LayeredMove copy() {
@@ -260,12 +286,12 @@ class TurnOverrideTest {
     private static float turnUnderClip(RootMotionTurn underClip) {
         ModeTable modes = new ModeTable().put(new WalkingMode()).starting(MovementModes.WALKING);
         SharedSettings settings = SharedSettings.defaults();
-        settings.characterMovement().allowTurnDuringRootMotion = false;   // the character's own: the clip owns it
+        settings.characterMovement().allowTurnDuringRootMotion = false; // the character's own: the clip owns it
         MoveState state = standing();
         state.layered.add(new ClipTurn(10f));
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
-        MoveSolver.step(state, facingWithOverride(90f, 60f, underClip), new MoveEnv(), settings, modes,
-                new Nowhere(), scratch);
+        MoveSolver.step(
+                state, facingWithOverride(90f, 60f, underClip), new MoveEnv(), settings, modes, new Nowhere(), scratch);
         return scratch.proposed.angularYaw;
     }
 

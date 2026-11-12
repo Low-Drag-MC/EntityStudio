@@ -20,14 +20,14 @@ public final class PerceptionPins {
     static {
         TypeHandleHelpers.setCustomColor(SENSE, 0xFFB88A5F);
         TypeHandleHelpers.setCustomDefaultValue(SENSE, () -> "");
-        TypeHandleHelpers.setCustomConfigurable(SENSE, (value, type) -> IConfigurable.create(group ->
-                group.addConfigurator(CollisionFilterPins.search(value, AISenses::senseIds, "es.ai_sense.none"))));
+        TypeHandleHelpers.setCustomConfigurable(
+                SENSE,
+                (value, type) -> IConfigurable.create(group -> group.addConfigurator(
+                        CollisionFilterPins.search(value, AISenses::senseIds, "es.ai_sense.none"))));
     }
 
-    private PerceptionPins() {
-    }
+    private PerceptionPins() {}
 
     /** Forces the class to load, so the editor is registered before the first graph is drawn. */
-    public static void init() {
-    }
+    public static void init() {}
 }

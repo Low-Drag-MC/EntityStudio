@@ -4,15 +4,14 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>A body's death, told to what is on it</b> (doc 52 §4.18.7): each {@link BodyDeath} on the dying body hears it — those
@@ -32,8 +31,7 @@ public final class BodyDeaths {
     /** Minecraft's: a dead body is taken away on the tick its {@code deathTime} reaches this. */
     private static final int VANILLA_DEATH_TICKS = 20;
 
-    private BodyDeaths() {
-    }
+    private BodyDeaths() {}
 
     /**
      * The last to hear of the death, so that a death another mod refuses — a revive, a second life — is no death here: a
@@ -45,7 +43,8 @@ public final class BodyDeaths {
         if (body.level().isClientSide()) {
             return;
         }
-        // gathered first, as what one part does on hearing it may change the trees; one switched off or gone by the time
+        // gathered first, as what one part does on hearing it may change the trees; one switched off or gone by the
+        // time
         // its turn comes is not told
         List<BodyDeath> parts = ESEntityRuntime.findAll(body, BodyDeath.class, new ArrayList<>());
         for (BodyDeath.Phase phase : BodyDeath.Phase.values()) {
@@ -61,8 +60,12 @@ public final class BodyDeaths {
         try {
             part.onBodyDied(source);
         } catch (RuntimeException e) {
-            WarnOnce.warn("body-death-" + part.getClass().getName() + "-" + e.getClass().getName(), e,
-                    "[es] {} threw on hearing its body die; the rest were told all the same", part.getClass().getName());
+            WarnOnce.warn(
+                    "body-death-" + part.getClass().getName() + "-"
+                            + e.getClass().getName(),
+                    e,
+                    "[es] {} threw on hearing its body die; the rest were told all the same",
+                    part.getClass().getName());
         }
     }
 
@@ -71,7 +74,8 @@ public final class BodyDeaths {
      * would take it, while anything on it holds it and for no longer than {@link #MAX_HOLD_TICKS}.
      */
     public static boolean holds(LivingEntity body) {
-        if (body.level().isClientSide() || body.deathTime < VANILLA_DEATH_TICKS - 1
+        if (body.level().isClientSide()
+                || body.deathTime < VANILLA_DEATH_TICKS - 1
                 || body.deathTime >= VANILLA_DEATH_TICKS - 1 + MAX_HOLD_TICKS) {
             return false;
         }
@@ -81,8 +85,12 @@ public final class BodyDeaths {
                     return true;
                 }
             } catch (RuntimeException e) {
-                WarnOnce.warn("body-hold-" + part.getClass().getName() + "-" + e.getClass().getName(), e,
-                        "[es] {} threw on being asked whether it holds its dead body; taken as no", part.getClass().getName());
+                WarnOnce.warn(
+                        "body-hold-" + part.getClass().getName() + "-"
+                                + e.getClass().getName(),
+                        e,
+                        "[es] {} threw on being asked whether it holds its dead body; taken as no",
+                        part.getClass().getName());
             }
         }
         return false;

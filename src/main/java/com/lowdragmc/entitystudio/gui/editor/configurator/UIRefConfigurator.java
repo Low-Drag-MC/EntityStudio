@@ -5,12 +5,11 @@ import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UITemplate;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
-
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * The UI row: LDLib2's UI library <b>plus</b> the interfaces registered in Java.
@@ -34,7 +33,10 @@ public class UIRefConfigurator extends AssetRefConfigurator<UITemplate> {
 
     @Override
     protected void showSelectorDialog(UIEvent event) {
-        showLibraryOrBuiltIns(event, builtIns(), Icons.WIDGET_BASIC,
+        showLibraryOrBuiltIns(
+                event,
+                builtIns(),
+                Icons.WIDGET_BASIC,
                 Component.translatable("es.ui.template.browse"),
                 Component.translatable("es.ui.template.built_in"));
     }

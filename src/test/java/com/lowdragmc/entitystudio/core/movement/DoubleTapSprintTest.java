@@ -1,9 +1,9 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Vanilla's double tap to sprint is a person's, not a path follower's</b> (doc 50 §4.10 ⑤,

@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -22,8 +21,7 @@ import java.util.function.Consumer;
  */
 public final class StateTreeEditorValidation {
 
-    private StateTreeEditorValidation() {
-    }
+    private StateTreeEditorValidation() {}
 
     /**
      * Runs every step in Unreal's order but for three: bag nodes are made their layout first (Unreal does it at load,
@@ -94,8 +92,8 @@ public final class StateTreeEditorValidation {
         }
     }
 
-    private static PropertyBindingPath refreshed(StateTreeEditorData data, Map<UUID, StateTreeEditorStructs.Struct> structs,
-                                                 PropertyBindingPath path) {
+    private static PropertyBindingPath refreshed(
+            StateTreeEditorData data, Map<UUID, StateTreeEditorStructs.Struct> structs, PropertyBindingPath path) {
         StateTreeEditorStructs.Struct struct = path.structId() == null ? null : structs.get(path.structId());
         StateTreePropertyAccess.Layout layout = struct == null ? null : StateTreeEditorStructs.layoutOf(data, struct);
         PropertyBindingPath refreshed = layout == null ? null : StateTreePropertyAccess.refresh(layout, path);
@@ -190,10 +188,12 @@ public final class StateTreeEditorValidation {
         if (copies.isEmpty()) {
             return;
         }
-        // Unreal's CopyBindingsInternal (StateTreeEditorPropertyBindings.cpp:123-157): a function binding is made again with a
-        // new function of the same type, as its defaults, and what was bound into the old function copied onto the new one
+        // Unreal's CopyBindingsInternal (StateTreeEditorPropertyBindings.cpp:123-157): a function binding is made again
+        // with a
+        // new function of the same type, as its defaults, and what was bound into the old function copied onto the new
+        // one
         List<UUID[]> pending = new ArrayList<>();
-        copies.forEach((from, tos) -> tos.forEach(to -> pending.add(new UUID[]{from, to})));
+        copies.forEach((from, tos) -> tos.forEach(to -> pending.add(new UUID[] {from, to})));
         List<StateTreeEditorPropertyBinding> existing = List.copyOf(data.bindings);
         List<StateTreeEditorPropertyBinding> added = new ArrayList<>();
         for (int i = 0; i < pending.size(); i++) {
@@ -210,9 +210,9 @@ public final class StateTreeEditorValidation {
                     continue;
                 }
                 StateTreeEditorNode<?> fresh = freshFunction(function);
-                added.add(new StateTreeEditorPropertyBinding(binding.sourcePath().withStructId(fresh.id), target, false,
-                        fresh));
-                pending.add(new UUID[]{function.id, fresh.id});
+                added.add(new StateTreeEditorPropertyBinding(
+                        binding.sourcePath().withStructId(fresh.id), target, false, fresh));
+                pending.add(new UUID[] {function.id, fresh.id});
             }
         }
         data.bindings.addAll(added);
@@ -221,7 +221,8 @@ public final class StateTreeEditorValidation {
     /** A new function of {@code function}'s type, as its defaults — one of a type this build does not have, a copy. */
     private static StateTreeEditorNode<?> freshFunction(StateTreeEditorNode<?> function) {
         StateTreeNodeBase node = function.getNode();
-        StateTreeNodeTypes.Type type = node == null || node instanceof StateTreeUnknownNode ? null
+        StateTreeNodeTypes.Type type = node == null || node instanceof StateTreeUnknownNode
+                ? null
                 : StateTreeNodeTypes.byClass(node.getClass());
         if (type != null) {
             return new StateTreeEditorNode<>(type.create());
@@ -261,7 +262,8 @@ public final class StateTreeEditorValidation {
             if (owner instanceof StateTreeUnknownNode) {
                 unknown.add(node.id);
                 unknown.add(node.nodeId());
-            } else if (owner != null && owner.getInstanceDataType() == StateTreePropertyBag.class
+            } else if (owner != null
+                    && owner.getInstanceDataType() == StateTreePropertyBag.class
                     && owner.getInstanceDataBag() == null) {
                 unknown.add(node.id);
             }
@@ -283,8 +285,10 @@ public final class StateTreeEditorValidation {
             if (value == null) {
                 return StateTreePropertyAccess.resolve(layout, binding.targetPath(), new StringBuilder()) == null;
             }
-            return binding.targetPath().isEmpty() || StateTreePropertyAccess.resolveWithValue(layout, value,
-                    binding.targetPath(), new StringBuilder()) == null;
+            return binding.targetPath().isEmpty()
+                    || StateTreePropertyAccess.resolveWithValue(
+                                    layout, value, binding.targetPath(), new StringBuilder())
+                            == null;
         });
     }
 

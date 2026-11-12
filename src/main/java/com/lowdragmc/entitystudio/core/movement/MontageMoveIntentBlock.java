@@ -73,19 +73,24 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
      * <b>All of it travels</b>, for the reason {@link CharacterIntentBlock#SCHEMA} gives: a request
      * has one channel and the server has to reproduce a simulation the client already ran.
      */
-    public static final ESStateSchema<MontageMoveIntentBlock> SCHEMA =
-            ESStateSchema.<MontageMoveIntentBlock>builder()
-                    .varInt("op", ESStateField.NET, b -> b.op, (b, v) -> b.op = v)
-                    .utf("montageRef", ESStateField.NET, b -> b.montageRef, (b, v) -> b.montageRef = v)
-                    .f32("startPosition", ESStateField.NET, b -> b.startPosition, (b, v) -> b.startPosition = v)
-                    .f32("playRate", ESStateField.NET, b -> b.playRate, (b, v) -> b.playRate = v)
-                    .f32("fadeOut", ESStateField.NET, b -> b.fadeOut, (b, v) -> b.fadeOut = v)
-                    .varInt("predictionKey", ESStateField.NET, b -> b.predictionKey, (b, v) -> b.predictionKey = v)
-                    .varInt("mixMode", ESStateField.NET, b -> b.mixMode.ordinal(),
-                            (b, v) -> b.mixMode = ordinal(MoveMixMode.values(), v, MoveMixMode.OVERRIDE_ALL))
-                    .varInt("turn", ESStateField.NET, b -> b.turn.ordinal(),
-                            (b, v) -> b.turn = ordinal(RootMotionTurn.values(), v, RootMotionTurn.MOVER_SETTING))
-                    .build();
+    public static final ESStateSchema<MontageMoveIntentBlock> SCHEMA = ESStateSchema.<MontageMoveIntentBlock>builder()
+            .varInt("op", ESStateField.NET, b -> b.op, (b, v) -> b.op = v)
+            .utf("montageRef", ESStateField.NET, b -> b.montageRef, (b, v) -> b.montageRef = v)
+            .f32("startPosition", ESStateField.NET, b -> b.startPosition, (b, v) -> b.startPosition = v)
+            .f32("playRate", ESStateField.NET, b -> b.playRate, (b, v) -> b.playRate = v)
+            .f32("fadeOut", ESStateField.NET, b -> b.fadeOut, (b, v) -> b.fadeOut = v)
+            .varInt("predictionKey", ESStateField.NET, b -> b.predictionKey, (b, v) -> b.predictionKey = v)
+            .varInt(
+                    "mixMode",
+                    ESStateField.NET,
+                    b -> b.mixMode.ordinal(),
+                    (b, v) -> b.mixMode = ordinal(MoveMixMode.values(), v, MoveMixMode.OVERRIDE_ALL))
+            .varInt(
+                    "turn",
+                    ESStateField.NET,
+                    b -> b.turn.ordinal(),
+                    (b, v) -> b.turn = ordinal(RootMotionTurn.values(), v, RootMotionTurn.MOVER_SETTING))
+            .build();
 
     private static <E extends Enum<E>> E ordinal(E[] values, int ordinal, E otherwise) {
         return ordinal >= 0 && ordinal < values.length ? values[ordinal] : otherwise;
@@ -152,6 +157,7 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
      * holds it to its own play, as it does the rate.
      */
     public MoveMixMode mixMode = MoveMixMode.OVERRIDE_ALL;
+
     public RootMotionTurn turn = RootMotionTurn.MOVER_SETTING;
 
     /** {@link #mixMode} and {@link #turn} together. */
@@ -286,18 +292,17 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
         if (op == START && montageRef.isEmpty()) {
             op = NONE;
         }
-        startPosition = Float.isFinite(startPosition)
-                ? Math.max(0f, Math.min(MAX_POSITION, startPosition)) : 0f;
-        playRate = Float.isFinite(playRate)
-                ? Math.max(-MAX_RATE, Math.min(MAX_RATE, playRate)) : 1f;
+        startPosition = Float.isFinite(startPosition) ? Math.max(0f, Math.min(MAX_POSITION, startPosition)) : 0f;
+        playRate = Float.isFinite(playRate) ? Math.max(-MAX_RATE, Math.min(MAX_RATE, playRate)) : 1f;
     }
 
     @Override
     public String toString() {
         return switch (op) {
-            case START -> "MontageMove[start " + montageRef + " @" + startPosition + " x" + playRate
-                    + (mixMode == MoveMixMode.OVERRIDE_ALL ? "" : " " + mixMode)
-                    + (turn == RootMotionTurn.MOVER_SETTING ? "" : " turning " + turn) + "]";
+            case START ->
+                "MontageMove[start " + montageRef + " @" + startPosition + " x" + playRate
+                        + (mixMode == MoveMixMode.OVERRIDE_ALL ? "" : " " + mixMode)
+                        + (turn == RootMotionTurn.MOVER_SETTING ? "" : " turning " + turn) + "]";
             case CANCEL -> "MontageMove[cancel]";
             default -> "MontageMove[]";
         };

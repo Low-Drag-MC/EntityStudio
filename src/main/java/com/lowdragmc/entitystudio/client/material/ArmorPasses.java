@@ -1,15 +1,19 @@
 package com.lowdragmc.entitystudio.client.material;
 
-import com.lowdragmc.entitystudio.core.util.Colors;
 import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.core.material.TextureBinding;
+import com.lowdragmc.entitystudio.core.util.Colors;
 import com.lowdragmc.entitystudio.runtime.material.AtlasSpriteSource;
 import com.lowdragmc.entitystudio.runtime.material.EquippedArmorMaterial;
 import com.lowdragmc.entitystudio.runtime.material.GameTextureSource;
 import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.core.Holder;
@@ -24,11 +28,6 @@ import net.minecraft.world.item.armortrim.ArmorTrim;
 import net.neoforged.neoforge.client.ClientHooks;
 import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Consumer;
 
 /**
  * What an {@link EquippedArmorMaterial} draws: <b>vanilla's {@code HumanoidArmorLayer.renderArmorPiece},
@@ -59,21 +58,23 @@ public final class ArmorPasses implements MaterialPassProviders.Provider<Equippe
      * every colour it ever saw.
      */
     private final Map<PassKey, MaterialPass> layers = new ConcurrentHashMap<>();
+
     private final Map<PassKey, MaterialPass> trims = new ConcurrentHashMap<>();
     private final Map<ResourceLocation, MaterialPass> glints = new ConcurrentHashMap<>();
     /** The item a pack is told a trim is, by the trim material's asset name. */
     private final Map<String, ResourceLocation> trimItems = new ConcurrentHashMap<>();
+
     private static final int CACHE_LIMIT = 512;
     private static final ThreadLocal<PassKey> LOOKUP = ThreadLocal.withInitial(PassKey::new);
     private final MaterialData glint = RuntimeMaterials.enchantGlint();
 
-    private ArmorPasses() {
-    }
+    private ArmorPasses() {}
 
     @Override
     public void passes(EquippedArmorMaterial material, MaterialDrawContext context, Consumer<MaterialPass> out) {
         ItemStack stack = stackFor(material, context);
-        if (!(stack.getItem() instanceof ArmorItem armor) || armor.getEquipmentSlot() != material.slot().equipment()) {
+        if (!(stack.getItem() instanceof ArmorItem armor)
+                || armor.getEquipmentSlot() != material.slot().equipment()) {
             return;
         }
         LivingEntity wearer = wearer(context);
@@ -86,20 +87,22 @@ public final class ArmorPasses implements MaterialPassProviders.Provider<Equippe
         for (int i = 0; i < materialLayers.size(); i++) {
             ArmorMaterial.Layer layer = materialLayers.get(i);
             // vanilla always has a wearer here; a preview with nobody to stand in gets vanilla's own answer
-            int tint = wearer != null ? extensions.getArmorLayerTintColor(stack, wearer, layer, i, fallbackColor)
+            int tint = wearer != null
+                    ? extensions.getArmorLayerTintColor(stack, wearer, layer, i, fallbackColor)
                     : layer.dyeable() ? fallbackColor : 0xFFFFFFFF;
             if (tint == 0) {
                 continue;
             }
-            ResourceLocation texture = ClientHooks.getArmorTexture(wearer, stack, layer, inner, material.slot().equipment());
+            ResourceLocation texture = ClientHooks.getArmorTexture(
+                    wearer, stack, layer, inner, material.slot().equipment());
             out.accept(layerPass(texture, tint, item));
         }
         ArmorTrim trim = material.showTrim() ? stack.get(DataComponents.TRIM) : null;
         if (trim != null) {
             ResourceLocation sprite = inner ? trim.innerTexture(armorMaterial) : trim.outerTexture(armorMaterial);
             // Iris's MixinHumanoidArmorLayer#changeTrimTemp names a trim this way for the pack
-            ResourceLocation trimItem = trimItems.computeIfAbsent(trim.material().value().assetName(),
-                    name -> ResourceLocation.withDefaultNamespace("trim_" + name));
+            ResourceLocation trimItem = trimItems.computeIfAbsent(
+                    trim.material().value().assetName(), name -> ResourceLocation.withDefaultNamespace("trim_" + name));
             out.accept(trimPass(sprite, trim.pattern().value().decal(), trimItem));
         }
         if (material.showGlint() && stack.hasFoil()) {
@@ -116,7 +119,9 @@ public final class ArmorPasses implements MaterialPassProviders.Provider<Equippe
     /** The wearer's stack in the slot — in a preview with nothing there, the material's preview item. */
     private static ItemStack stackFor(EquippedArmorMaterial material, MaterialDrawContext context) {
         LivingEntity wearer = wearer(context);
-        ItemStack worn = wearer == null ? ItemStack.EMPTY : wearer.getItemBySlot(material.slot().equipment());
+        ItemStack worn = wearer == null
+                ? ItemStack.EMPTY
+                : wearer.getItemBySlot(material.slot().equipment());
         if (worn.isEmpty() && context.preview()) {
             return material.previewItem();
         }
@@ -139,10 +144,17 @@ public final class ArmorPasses implements MaterialPassProviders.Provider<Equippe
             if (layers.size() >= CACHE_LIMIT) {
                 layers.clear();
             }
-            pass = new MaterialPass(MaterialData.defaultMaterial("armor_layer")
-                    .withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.of(new GameTextureSource(texture))))
-                    .withParam(BuiltinShaders.TINT, MaterialValue.color(Colors.rgbaArray(argb)))
-                    .withBlend(BlendMode.CUTOUT).withCutoff(0.1f).withTwoSided(true), false, item);
+            pass = new MaterialPass(
+                    MaterialData.defaultMaterial("armor_layer")
+                            .withParam(
+                                    BuiltinShaders.BASE_COLOR,
+                                    MaterialValue.texture(TextureBinding.of(new GameTextureSource(texture))))
+                            .withParam(BuiltinShaders.TINT, MaterialValue.color(Colors.rgbaArray(argb)))
+                            .withBlend(BlendMode.CUTOUT)
+                            .withCutoff(0.1f)
+                            .withTwoSided(true),
+                    false,
+                    item);
             layers.put(lookup.copy(), pass);
         }
         return pass;
@@ -155,11 +167,18 @@ public final class ArmorPasses implements MaterialPassProviders.Provider<Equippe
             if (trims.size() >= CACHE_LIMIT) {
                 trims.clear();
             }
-            pass = new MaterialPass(MaterialData.defaultMaterial("armor_trim")
-                    .withShader(decal ? BuiltinShaders.LIT_DECAL_ID : BuiltinShaders.LIT_ID)
-                    .withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.of(
-                            new AtlasSpriteSource(Sheets.ARMOR_TRIMS_SHEET, sprite))))
-                    .withBlend(BlendMode.CUTOUT).withCutoff(0.1f).withTwoSided(true), false, item);
+            pass = new MaterialPass(
+                    MaterialData.defaultMaterial("armor_trim")
+                            .withShader(decal ? BuiltinShaders.LIT_DECAL_ID : BuiltinShaders.LIT_ID)
+                            .withParam(
+                                    BuiltinShaders.BASE_COLOR,
+                                    MaterialValue.texture(
+                                            TextureBinding.of(new AtlasSpriteSource(Sheets.ARMOR_TRIMS_SHEET, sprite))))
+                            .withBlend(BlendMode.CUTOUT)
+                            .withCutoff(0.1f)
+                            .withTwoSided(true),
+                    false,
+                    item);
             trims.put(lookup.copy(), pass);
         }
         return pass;
@@ -187,7 +206,9 @@ public final class ArmorPasses implements MaterialPassProviders.Provider<Equippe
 
         @Override
         public boolean equals(Object o) {
-            return o instanceof PassKey other && value == other.value && texture.equals(other.texture)
+            return o instanceof PassKey other
+                    && value == other.value
+                    && texture.equals(other.texture)
                     && item.equals(other.item);
         }
 

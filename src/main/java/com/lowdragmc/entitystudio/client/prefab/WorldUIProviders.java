@@ -2,14 +2,13 @@ package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 
 /**
  * <b>Interfaces built in code</b>, addressed by the same reference a library asset uses.
@@ -55,8 +54,7 @@ public final class WorldUIProviders {
 
     private static final Map<ResourceLocation, Factory> BY_ID = new LinkedHashMap<>();
 
-    private WorldUIProviders() {
-    }
+    private WorldUIProviders() {}
 
     /**
      * Declares an interface built in code.

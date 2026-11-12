@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.core.util;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import java.util.Arrays;
 import java.util.function.Consumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * <b>One event, and everybody who asked to hear it</b> — Unreal's multicast delegate, which is what
@@ -28,8 +27,7 @@ public final class MulticastDelegate<T> {
     private static final Slot[] NONE = new Slot[0];
 
     /** One {@link #add}: what the subscription takes out, by identity. */
-    private record Slot(Consumer<?> listener) {
-    }
+    private record Slot(Consumer<?> listener) {}
 
     private volatile Slot[] slots = NONE;
 

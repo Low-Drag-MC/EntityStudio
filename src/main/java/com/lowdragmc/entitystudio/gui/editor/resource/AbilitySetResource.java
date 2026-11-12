@@ -22,8 +22,7 @@ public class AbilitySetResource extends Resource<AbilitySetDocument> {
 
     public static final AbilitySetResource INSTANCE = new AbilitySetResource();
 
-    protected AbilitySetResource() {
-    }
+    protected AbilitySetResource() {}
 
     @Override
     public IGuiTexture getIcon() {
@@ -38,8 +37,8 @@ public class AbilitySetResource extends Resource<AbilitySetDocument> {
     @Override
     public ResourceProviderContainer<AbilitySetDocument> createResourceProviderContainer(
             IResourceProvider<AbilitySetDocument> provider) {
-        return new InputAssetContainer<>(provider, getIcon(), ESIcons.ABILITY_SET_BG,
-                AbilitySetDocument::new, AbilitySetDocument::copy);
+        return new InputAssetContainer<>(
+                provider, getIcon(), ESIcons.ABILITY_SET_BG, AbilitySetDocument::new, AbilitySetDocument::copy);
     }
 
     @Override

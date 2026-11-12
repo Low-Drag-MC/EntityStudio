@@ -1,13 +1,13 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>Crouching and sprinting are state, not keys.</b>
@@ -42,10 +42,7 @@ class StanceTest {
     }
 
     private static ModeTable humanoid() {
-        return new ModeTable()
-                .put(new WalkingMode())
-                .put(new FallingMode())
-                .starting(MovementModes.WALKING);
+        return new ModeTable().put(new WalkingMode()).put(new FallingMode()).starting(MovementModes.WALKING);
     }
 
     private static MoveState grounded() {
@@ -95,8 +92,8 @@ class StanceTest {
     @Test
     void sprintingNeedsSomethingToSprintWith() {
         assertTrue(legs(run(input(1f, MoveFlags.SPRINT), 1)).sprinting);
-        assertFalse(legs(run(input(0f, MoveFlags.SPRINT), 1)).sprinting,
-                "a key held while standing still is not a sprint");
+        assertFalse(
+                legs(run(input(0f, MoveFlags.SPRINT), 1)).sprinting, "a key held while standing still is not a sprint");
     }
 
     /** Sneak beats sprint, once, rather than in each mode's own speed arithmetic. */
@@ -127,8 +124,7 @@ class StanceTest {
      */
     @Test
     void proneBeatsEverythingElse() {
-        CharacterMoveBlock stance =
-                legs(run(input(1f, MoveFlags.SPRINT | MoveFlags.SNEAK | MoveFlags.PRONE), 1));
+        CharacterMoveBlock stance = legs(run(input(1f, MoveFlags.SPRINT | MoveFlags.SNEAK | MoveFlags.PRONE), 1));
         assertTrue(stance.prone);
         assertFalse(stance.crouching, "a body lying down is not also crouching");
         assertFalse(stance.sprinting);
@@ -149,8 +145,7 @@ class StanceTest {
         float crawling = run(input(1f, MoveFlags.PRONE), 40).horizontalSpeed();
 
         assertTrue(crawling > 0f, "a crawl is still movement");
-        assertTrue(crawling < crouched, "crawling is slower than crouching: "
-                + crawling + " vs " + crouched);
+        assertTrue(crawling < crouched, "crawling is slower than crouching: " + crawling + " vs " + crouched);
         assertEquals(0.15f, crawling / walk, 0.02f, "WalkingMode's authored prone multiplier");
     }
 

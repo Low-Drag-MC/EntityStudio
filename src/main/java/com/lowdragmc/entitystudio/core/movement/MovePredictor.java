@@ -42,8 +42,7 @@ import org.joml.Vector3f;
  */
 public final class MovePredictor {
 
-    private MovePredictor() {
-    }
+    private MovePredictor() {}
 
     /**
      * Fills {@code out} with where {@code state} is heading.
@@ -60,9 +59,16 @@ public final class MovePredictor {
      * @param samples how many steps to ask for; {@code out} stops taking them when it is full, and
      *                what it keeps is the first ones
      */
-    public static void predict(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                               ModeTable modes, float dt, int samples, Scratch scratch,
-                               MoveTrajectory out) {
+    public static void predict(
+            MoveState state,
+            MoveInput input,
+            MoveEnv env,
+            SharedSettings settings,
+            ModeTable modes,
+            float dt,
+            int samples,
+            Scratch scratch,
+            MoveTrajectory out) {
         out.reset();
         if (dt <= 1e-6f || samples <= 0 || modes == null) {
             return;
@@ -104,17 +110,23 @@ public final class MovePredictor {
             // which is the only place that knows.
             for (int i = 0; i < samples; i++) {
                 board.beginPredictionFrame();
-                MoveSolver.step(scratch.state, scratch.input, scratch.env, scratch.derived, modes,
-                        scratch.executor, scratch.solver);
+                MoveSolver.step(
+                        scratch.state,
+                        scratch.input,
+                        scratch.env,
+                        scratch.derived,
+                        modes,
+                        scratch.executor,
+                        scratch.solver);
                 scratch.taken.add(scratch.executor.moved);
                 scratch.executor.moved.zero();
-                if (!out.add(dt * (i + 1), scratch.taken, scratch.state.velocity, scratch.state.yaw,
-                        scratch.state.modeId)) {
+                if (!out.add(
+                        dt * (i + 1), scratch.taken, scratch.state.velocity, scratch.state.yaw, scratch.state.modeId)) {
                     return;
                 }
             }
         } finally {
-            board.endPrediction();   // samples > 0 here, so the loop began one
+            board.endPrediction(); // samples > 0 here, so the loop began one
         }
     }
 
@@ -157,8 +169,8 @@ public final class MovePredictor {
         /** The caller's environment, copied — with a blackboard of its own. */
         final MoveEnv env = new MoveEnv();
         /** Mixes and processes the prediction as the mover's own ticks are. */
-        public void simulateWith(MovementMixer mixer,
-                                 @org.jetbrains.annotations.Nullable ProcessGeneratedMovement process) {
+        public void simulateWith(
+                MovementMixer mixer, @org.jetbrains.annotations.Nullable ProcessGeneratedMovement process) {
             solver.mixer = mixer;
             solver.processGeneratedMovement = process;
         }

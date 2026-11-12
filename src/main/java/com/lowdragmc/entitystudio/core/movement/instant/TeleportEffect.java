@@ -35,8 +35,7 @@ public final class TeleportEffect extends InstantMoveEffect {
     @ScriptProperty
     public float targetYaw;
 
-    public TeleportEffect() {
-    }
+    public TeleportEffect() {}
 
     public static TeleportEffect to(double x, double y, double z) {
         TeleportEffect effect = new TeleportEffect();

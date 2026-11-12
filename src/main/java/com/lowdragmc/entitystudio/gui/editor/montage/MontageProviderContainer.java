@@ -17,12 +17,11 @@ import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.util.Tuple;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.util.Tuple;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The library panel's behaviour for montages: "new" makes an empty one, double-click opens it in
@@ -40,10 +39,12 @@ public class MontageProviderContainer extends ResourceProviderContainer<Montage>
         setAddDefault(() -> MontageResource.empty("Montage"));
         setCanEdit(path -> true);
         setOnEdit((container, path) -> openForEdit(path));
-        setUiSupplier(path -> new UIElement().layout(layout -> {
-            layout.widthPercent(100);
-            layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(ESIcons.MONTAGE_BG)));
+        setUiSupplier(path -> new UIElement()
+                .layout(layout -> {
+                    layout.widthPercent(100);
+                    layout.heightPercent(100);
+                })
+                .style(style -> style.backgroundTexture(ESIcons.MONTAGE_BG)));
     }
 
     public static boolean isWritable(@Nullable IResourcePath path) {

@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.sendEvent;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
@@ -27,16 +32,10 @@ import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import net.minecraft.nbt.CompoundTag;
-import org.joml.Vector2f;
-
 import java.util.LinkedHashMap;
 import java.util.Map;
-
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.sendEvent;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+import net.minecraft.nbt.CompoundTag;
+import org.joml.Vector2f;
 
 /**
  * <b>The snow-parting blade's keys</b>: which press is which row of the combo table, and the script that tells
@@ -64,8 +63,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  */
 public final class SnowSwordInput {
 
-    private SnowSwordInput() {
-    }
+    private SnowSwordInput() {}
 
     public static final String LIGHT_KEY = "key.mouse.left";
     public static final String HEAVY_KEY = "key.keyboard.r";
@@ -76,8 +74,7 @@ public final class SnowSwordInput {
     public static final float HOLD_SECONDS = AresWitherQueenInput.HOLD_SECONDS;
 
     /** What {@link #build} wrote: the context, the script, and an action per event — and the block's. */
-    public record Built(String contextRef, String scriptRef, Map<String, String> actions, String blockAction) {
-    }
+    public record Built(String contextRef, String scriptRef, Map<String, String> actions, String blockAction) {}
 
     /** Writes the actions, the context and the script into {@code folder}. */
     public static Built build(String prefix, String folder) {
@@ -88,15 +85,15 @@ public final class SnowSwordInput {
         actions.put(SnowSwordMoves.SKILL, action(folder, prefix + "Skill"));
         actions.put(SnowSwordMoves.SPECIAL, action(folder, prefix + "Special"));
         String block = action(folder, prefix + "Block");
-        String contextRef = ComboGraphs.write(InputContextResource.INSTANCE, folder, prefix + "Controls",
-                controls(actions, block));
+        String contextRef =
+                ComboGraphs.write(InputContextResource.INSTANCE, folder, prefix + "Controls", controls(actions, block));
         String scriptRef = ComboGraphs.write(ScriptResource.INSTANCE, folder, prefix + "Input", script(actions, block));
         return new Built(contextRef, scriptRef, actions, block);
     }
 
     private static String action(String folder, String name) {
-        return ComboGraphs.write(InputActionResource.INSTANCE, folder, name,
-                new InputActionDef().valueType(InputValueType.BOOL));
+        return ComboGraphs.write(
+                InputActionResource.INSTANCE, folder, name, new InputActionDef().valueType(InputValueType.BOOL));
     }
 
     // ---- the context ----
@@ -104,29 +101,31 @@ public final class SnowSwordInput {
     private static InputContextDef controls(Map<String, String> actions, String block) {
         // a copy of the built-in controls, keeping the walk, the jump, the sprint, creative flight's double tap and
         // the sneak — the sneak only to sink while flying, as the queen's
-        InputContextDef context = InputCodecs.readContext(InputCodecs.writeContext(
-                BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS)));
-        context.bindings().removeIf(binding -> !BuiltinInputs.MOVE.equals(binding.actionId())
-                && !BuiltinInputs.JUMP.equals(binding.actionId())
-                && !BuiltinInputs.SPRINT.equals(binding.actionId())
-                && !BuiltinInputs.TOGGLE_FLY.equals(binding.actionId())
-                && !BuiltinInputs.SNEAK.equals(binding.actionId()));
+        InputContextDef context = InputCodecs.readContext(
+                InputCodecs.writeContext(BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS)));
+        context.bindings()
+                .removeIf(binding -> !BuiltinInputs.MOVE.equals(binding.actionId())
+                        && !BuiltinInputs.JUMP.equals(binding.actionId())
+                        && !BuiltinInputs.SPRINT.equals(binding.actionId())
+                        && !BuiltinInputs.TOGGLE_FLY.equals(binding.actionId())
+                        && !BuiltinInputs.SNEAK.equals(binding.actionId()));
         context.perspective(PerspectiveFilter.THIRD_PERSON);
-        context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_X),
-                new InputMappingDef(BuiltinInputs.LOOK)));
-        context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_Y),
+        context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_X), new InputMappingDef(BuiltinInputs.LOOK)));
+        context.bind(new InputBinding(
+                KeySpec.axis(KeyCatalogue.MOUSE_Y),
                 new InputMappingDef(BuiltinInputs.LOOK).modifier(InputExample.swizzleForLook())));
 
-        context.bind(new InputBinding(KeySpec.raw(LIGHT_KEY),
-                new InputMappingDef(actions.get(SnowSwordMoves.LIGHT)).trigger(tap())));
-        context.bind(new InputBinding(KeySpec.raw(LIGHT_KEY),
-                new InputMappingDef(actions.get(SnowSwordMoves.CHARGE)).trigger(hold())));
-        context.bind(new InputBinding(KeySpec.raw(HEAVY_KEY),
+        context.bind(new InputBinding(
+                KeySpec.raw(LIGHT_KEY), new InputMappingDef(actions.get(SnowSwordMoves.LIGHT)).trigger(tap())));
+        context.bind(new InputBinding(
+                KeySpec.raw(LIGHT_KEY), new InputMappingDef(actions.get(SnowSwordMoves.CHARGE)).trigger(hold())));
+        context.bind(new InputBinding(
+                KeySpec.raw(HEAVY_KEY),
                 new InputMappingDef(actions.get(SnowSwordMoves.HEAVY)).trigger(new PressedTrigger())));
-        context.bind(new InputBinding(KeySpec.raw(SKILL_KEY),
-                new InputMappingDef(actions.get(SnowSwordMoves.SKILL)).trigger(tap())));
-        context.bind(new InputBinding(KeySpec.raw(SKILL_KEY),
-                new InputMappingDef(actions.get(SnowSwordMoves.SPECIAL)).trigger(hold())));
+        context.bind(new InputBinding(
+                KeySpec.raw(SKILL_KEY), new InputMappingDef(actions.get(SnowSwordMoves.SKILL)).trigger(tap())));
+        context.bind(new InputBinding(
+                KeySpec.raw(SKILL_KEY), new InputMappingDef(actions.get(SnowSwordMoves.SPECIAL)).trigger(hold())));
         // no trigger: down is triggered, up is completed — the block's whole life
         context.bind(new InputBinding(KeySpec.raw(BLOCK_KEY), new InputMappingDef(block)));
 
@@ -203,15 +202,16 @@ public final class SnowSwordInput {
         NodeModel raise = addFunction(model, AbilitySystemComponent.class, "pressInputID", new Vector2f(320, y));
         setInputConstant(raise, "inputID", SnowSwordMoves.BLOCK_INPUT);
         wire(model, held, "started", raise, "trigger");
-        NodeModel lower = addFunction(model, AbilitySystemComponent.class, "releaseInputID", new Vector2f(320, y + 140));
+        NodeModel lower =
+                addFunction(model, AbilitySystemComponent.class, "releaseInputID", new Vector2f(320, y + 140));
         setInputConstant(lower, "inputID", SnowSwordMoves.BLOCK_INPUT);
         wire(model, held, "completed", lower, "trigger");
-        NodeModel lowerHeld = addFunction(model, AbilitySystemComponent.class, "releaseInputID",
-                new Vector2f(560, y + 140));
+        NodeModel lowerHeld =
+                addFunction(model, AbilitySystemComponent.class, "releaseInputID", new Vector2f(560, y + 140));
         setInputConstant(lowerHeld, "inputID", SnowSwordMoves.BLOCK_HELD_INPUT);
         wire(model, lower, "next", lowerHeld, "trigger");
-        NodeModel busy = addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag",
-                new Vector2f(320, y + 420));
+        NodeModel busy =
+                addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag", new Vector2f(320, y + 420));
         setInputConstant(busy, "tagToCheck", SnowSwordMoves.ACTING);
         NodeModel free = GraphAuthoring.addNode(model, BranchNode.class, new Vector2f(560, y + 280));
         wire(model, held, "triggered", free, "in");

@@ -22,8 +22,16 @@ import java.util.BitSet;
  * @param reached   how many the search reached in all, kept or not
  * @param expanded  how many of those it expanded
  */
-public record NavSearchTrace(int[] x, int[] z, int[] stand16, float[] cost, BitSet closed, int count, int footprint,
-                             int reached, int expanded) {
+public record NavSearchTrace(
+        int[] x,
+        int[] z,
+        int[] stand16,
+        float[] cost,
+        BitSet closed,
+        int count,
+        int footprint,
+        int reached,
+        int expanded) {
 
     /** The most nodes kept: a debug view's worth, a few hundred kilobytes on the wire at the very most. */
     public static final int MAX_NODES = 16384;

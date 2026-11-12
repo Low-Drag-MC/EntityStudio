@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerLevel;
@@ -11,9 +13,6 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-
-import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
 
 /**
  * A copy of the world reads a chunk it has none of its own of from the world's save (doc 63 §6) — through the world's
@@ -27,8 +26,13 @@ public abstract class ChunkMapSandboxMixin {
     @Final
     ServerLevel level;
 
-    @WrapOperation(method = "readChunk", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/server/level/ChunkMap;read(Lnet/minecraft/world/level/ChunkPos;)Ljava/util/concurrent/CompletableFuture;"))
+    @WrapOperation(
+            method = "readChunk",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/server/level/ChunkMap;read(Lnet/minecraft/world/level/ChunkPos;)Ljava/util/concurrent/CompletableFuture;"))
     private CompletableFuture<Optional<CompoundTag>> entitystudio$orTheWorlds(
             ChunkMap self, ChunkPos pos, Operation<CompletableFuture<Optional<CompoundTag>>> original) {
         CompletableFuture<Optional<CompoundTag>> own = original.call(self, pos);
@@ -36,7 +40,8 @@ public abstract class ChunkMapSandboxMixin {
             return own;
         }
         ChunkMap world = sandbox.source().getChunkSource().chunkMap;
-        return own.thenCompose(tag -> tag.isPresent() ? CompletableFuture.completedFuture(tag)
+        return own.thenCompose(tag -> tag.isPresent()
+                ? CompletableFuture.completedFuture(tag)
                 : ((ChunkMapAccessor) world).entitystudio$readChunk(pos));
     }
 }

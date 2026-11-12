@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.util.Map;
+import java.util.UUID;
 import net.minecraft.nbt.ByteArrayTag;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntArrayTag;
@@ -8,12 +13,6 @@ import net.minecraft.nbt.LongArrayTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import org.junit.jupiter.api.Test;
-
-import java.util.Map;
-import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * <b>Re-pointing references on saved data</b> — the one mechanism that replaced every component's
@@ -66,10 +65,18 @@ class ESReferencesTest {
 
         CompoundTag out = ESReferences.remap(data, remap);
 
-        assertEquals(itsCopy.toString(),
-                out.getCompound("_additional").getCompound("variables").getCompound("weapon").getString("value"));
-        assertEquals("object",
-                out.getCompound("_additional").getCompound("variables").getCompound("weapon").getString("kind"));
+        assertEquals(
+                itsCopy.toString(),
+                out.getCompound("_additional")
+                        .getCompound("variables")
+                        .getCompound("weapon")
+                        .getString("value"));
+        assertEquals(
+                "object",
+                out.getCompound("_additional")
+                        .getCompound("variables")
+                        .getCompound("weapon")
+                        .getString("kind"));
         ListTag outBones = out.getList("bones", Tag.TAG_STRING);
         assertEquals(unrelated.toString(), outBones.getString(0), "an object outside the copy stays named");
         assertEquals(itsCopy.toString(), outBones.getString(1));
@@ -94,10 +101,10 @@ class ESReferencesTest {
         data.putString("name", "Hips");
         data.putString("empty", "");
         data.putString("sameLength", "this-is-not-a-uuid-but-36-chars-long");
-        data.putIntArray("r", new int[]{1, 2, 3, 4});
+        data.putIntArray("r", new int[] {1, 2, 3, 4});
         data.putFloat("radius", 0.3f);
-        data.put("bytes", new ByteArrayTag(new byte[]{1, 2}));
-        data.put("longs", new LongArrayTag(new long[]{5L, 6L}));
+        data.put("bytes", new ByteArrayTag(new byte[] {1, 2}));
+        data.put("longs", new LongArrayTag(new long[] {5L, 6L}));
 
         CompoundTag out = ESReferences.remap(data, remap);
 
@@ -128,15 +135,15 @@ class ESReferencesTest {
     @Test
     void theResultIsNotSharedWithTheInput() {
         CompoundTag data = new CompoundTag();
-        data.putIntArray("packed", new int[]{7, 8, 9});
-        data.putIntArray("quaternion", new int[]{1, 2, 3, 4});
+        data.putIntArray("packed", new int[] {7, 8, 9});
+        data.putIntArray("quaternion", new int[] {1, 2, 3, 4});
 
         CompoundTag out = ESReferences.remap(data, remap);
         ((IntArrayTag) out.get("packed")).set(0, net.minecraft.nbt.IntTag.valueOf(0));
         ((IntArrayTag) out.get("quaternion")).set(0, net.minecraft.nbt.IntTag.valueOf(0));
 
-        assertArrayEquals(new int[]{7, 8, 9}, data.getIntArray("packed"));
-        assertArrayEquals(new int[]{1, 2, 3, 4}, data.getIntArray("quaternion"));
+        assertArrayEquals(new int[] {7, 8, 9}, data.getIntArray("packed"));
+        assertArrayEquals(new int[] {1, 2, 3, 4}, data.getIntArray("quaternion"));
     }
 
     // ---- components given new ids too: what turning a plain tree into a prefab's occurrence does ----
@@ -163,8 +170,8 @@ class ESReferencesTest {
         data.put("a", componentRef(left, shared));
         data.put("b", componentRef(right, shared));
 
-        CompoundTag out = ESReferences.remap(data, Map.of(left, itsCopy),
-                Map.of(left, Map.of(shared, leftNew), right, Map.of(shared, rightNew)));
+        CompoundTag out = ESReferences.remap(
+                data, Map.of(left, itsCopy), Map.of(left, Map.of(shared, leftNew), right, Map.of(shared, rightNew)));
 
         assertEquals(itsCopy, out.getCompound("a").getUUID("object"), "the object half as any reference");
         assertEquals(leftNew, out.getCompound("a").getUUID("component"));
@@ -197,10 +204,13 @@ class ESReferencesTest {
         CompoundTag data = new CompoundTag();
         data.put("ref", old);
 
-        ESComponentRef ref = ESComponentRef.deserialize(ESReferences.remap(data, remap).getCompound("ref"));
+        ESComponentRef ref =
+                ESComponentRef.deserialize(ESReferences.remap(data, remap).getCompound("ref"));
 
         assertEquals(itsCopy, ref.object());
-        assertEquals(ESComponent.legacyId(copied, "script", 1), ref.component(),
+        assertEquals(
+                ESComponent.legacyId(copied, "script", 1),
+                ref.component(),
                 "the id the component was given when its own file was read");
     }
 }

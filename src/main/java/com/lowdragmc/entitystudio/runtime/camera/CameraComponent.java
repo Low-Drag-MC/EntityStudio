@@ -10,6 +10,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -18,9 +20,6 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>"While you are looking through this prefab, you look through this."</b> Unreal's
@@ -70,8 +69,12 @@ public class CameraComponent extends ESComponent {
      * because it replaces the number those produced.
      */
     @Configurable(name = "es.camera.fov", tips = "es.camera.fov.tip")
-    @ConfigNumber(range = {0f, 170f}, wheel = 5f)
-    @ScriptProperty(name = "fieldOfView", keywords = {"fov", "zoom"})
+    @ConfigNumber(
+            range = {0f, 170f},
+            wheel = 5f)
+    @ScriptProperty(
+            name = "fieldOfView",
+            keywords = {"fov", "zoom"})
     public float fov = 0f;
 
     /**
@@ -80,7 +83,9 @@ public class CameraComponent extends ESComponent {
      * it is aimed, and Minecraft never rolls its own camera, so it shows at once.
      */
     @Configurable(name = "es.camera.roll", tips = "es.camera.roll.tip")
-    @ConfigNumber(range = {-180f, 180f}, wheel = 5f)
+    @ConfigNumber(
+            range = {-180f, 180f},
+            wheel = 5f)
     @ScriptProperty(keywords = {"tilt", "bank"})
     public float roll = 0f;
 
@@ -94,7 +99,9 @@ public class CameraComponent extends ESComponent {
      * increment ({@link #allowedPitchDelta}).
      */
     @Configurable(name = "es.camera.pitch_min", tips = "es.camera.pitch_limit.tip")
-    @ConfigNumber(range = {-90f, 90f}, wheel = 5f)
+    @ConfigNumber(
+            range = {-90f, 90f},
+            wheel = 5f)
     @ScriptProperty(keywords = "view pitch min")
     public float pitchMin = -90f;
 
@@ -103,7 +110,9 @@ public class CameraComponent extends ESComponent {
      * other half of {@link #pitchMin}. Minecraft's own is 90, and wider does not work.
      */
     @Configurable(name = "es.camera.pitch_max", tips = "es.camera.pitch_limit.tip")
-    @ConfigNumber(range = {-90f, 90f}, wheel = 5f)
+    @ConfigNumber(
+            range = {-90f, 90f},
+            wheel = 5f)
     @ScriptProperty(keywords = "view pitch max")
     public float pitchMax = 90f;
 
@@ -128,7 +137,9 @@ public class CameraComponent extends ESComponent {
      * harder.
      */
     @Configurable(name = "es.camera.hurt_tilt", tips = "es.camera.hurt_tilt.tip")
-    @ConfigNumber(range = {0f, 4f}, wheel = 0.1f)
+    @ConfigNumber(
+            range = {0f, 4f},
+            wheel = 0.1f)
     @ScriptProperty(keywords = {"hurt shake", "damage tilt", "camera shake"})
     public float hurtTilt = 1f;
 
@@ -176,7 +187,9 @@ public class CameraComponent extends ESComponent {
             }
             if (viewer.detached) {
                 // hung off the end: the end's frame, at the arm's scale, then this object relative to it
-                Matrix4f lens = new Matrix4f().rotation(dest.rotation).scale(arm.endScale())
+                Matrix4f lens = new Matrix4f()
+                        .rotation(dest.rotation)
+                        .scale(arm.endScale())
                         .mul(chainBelow(arm.owner()));
                 Vector3f offset = lens.getTranslation(new Vector3f());
                 dest.position.add(offset.x, offset.y, offset.z);
@@ -186,8 +199,7 @@ public class CameraComponent extends ESComponent {
             Vector3f offset = offsetFromEyes(owner(), tree(), viewer.partialTicks, new Vector3f());
             dest.pivot.set(viewer.eyeX + offset.x, viewer.eyeY + offset.y, viewer.eyeZ + offset.z);
             dest.position.set(dest.pivot);
-            Quaternionf own = followViewRotation ? null
-                    : ownLens(owner(), tree(), viewer.partialTicks, dest.rotation);
+            Quaternionf own = followViewRotation ? null : ownLens(owner(), tree(), viewer.partialTicks, dest.rotation);
             if (own == null) {
                 CameraView.lensRotation(viewer.viewYaw, viewer.viewPitch, 0f, dest.rotation);
             }
@@ -227,8 +239,7 @@ public class CameraComponent extends ESComponent {
             Vector3f angles = CameraView.lensAngles(dest.rotation, viewer.frame, new Vector3f());
             viewer.inFrame(CameraView.lensRotation(angles.x + 180f, -angles.y, -angles.z, dest.rotation));
         }
-        SpringArmComponent.reachBack(dest, new Vector3f(0f, 0f, VANILLA_ARM_LENGTH * viewer.armScale),
-                viewer.sweep);
+        SpringArmComponent.reachBack(dest, new Vector3f(0f, 0f, VANILLA_ARM_LENGTH * viewer.armScale), viewer.sweep);
     }
 
     /**
@@ -275,8 +286,8 @@ public class CameraComponent extends ESComponent {
      * @param lookingThrough the camera whose pitch limits the view rests within — the one being
      *                       drawn, or the one an arm carries — or null for level
      */
-    static CameraViewer restViewer(@Nullable PrefabInstance tree, boolean detached,
-                                   @Nullable CameraComponent lookingThrough) {
+    static CameraViewer restViewer(
+            @Nullable PrefabInstance tree, boolean detached, @Nullable CameraComponent lookingThrough) {
         CameraViewer viewer = new CameraViewer();
         viewer.eyes(0.0, restEyeHeight(tree), 0.0).view(0f, restPitch(lookingThrough));
         viewer.detached = detached;
@@ -295,8 +306,7 @@ public class CameraComponent extends ESComponent {
     static CameraViewer bodyViewer(Entity host, float partialTicks) {
         Vec3 eyes = host.getEyePosition(partialTicks);
         CameraViewer viewer = new CameraViewer();
-        viewer.eyes(eyes.x, eyes.y, eyes.z)
-                .view(host.getViewYRot(partialTicks), host.getViewXRot(partialTicks));
+        viewer.eyes(eyes.x, eyes.y, eyes.z).view(host.getViewYRot(partialTicks), host.getViewXRot(partialTicks));
         viewer.partialTicks = partialTicks;
         viewer.armScale = host instanceof LivingEntity living ? living.getScale() : 1f;
         IESEntity body = IESEntity.of(host);
@@ -312,10 +322,8 @@ public class CameraComponent extends ESComponent {
      * player's ({@code Player.DEFAULT_EYE_HEIGHT}) when the prefab leaves the body its own.
      */
     private static float restEyeHeight(@Nullable PrefabInstance tree) {
-        BodyShapeComponent shape = tree == null ? null
-                : tree.root().getComponentInChildren(BodyShapeComponent.class);
-        return shape != null && shape.isActive() ? shape.standing().eyeHeight
-                : Player.DEFAULT_EYE_HEIGHT;
+        BodyShapeComponent shape = tree == null ? null : tree.root().getComponentInChildren(BodyShapeComponent.class);
+        return shape != null && shape.isActive() ? shape.standing().eyeHeight : Player.DEFAULT_EYE_HEIGHT;
     }
 
     /** Level, or as near it as the camera's own limits let the view be aimed. */
@@ -330,8 +338,13 @@ public class CameraComponent extends ESComponent {
      * numbers stay small: the body in the level ({@link PrefabInstance#hostToWorld}), or — with no
      * body — the editor's, which faces the way a body does, half a turn from the prefab.
      */
-    static Matrix4f rigFromTree(@Nullable PrefabInstance tree, float partialTicks,
-                                double originX, double originY, double originZ, Matrix4f dest) {
+    static Matrix4f rigFromTree(
+            @Nullable PrefabInstance tree,
+            float partialTicks,
+            double originX,
+            double originY,
+            double originZ,
+            Matrix4f dest) {
         if (tree != null && tree.host() != null) {
             return tree.hostToWorld(dest, partialTicks, originX, originY, originZ);
         }
@@ -346,8 +359,8 @@ public class CameraComponent extends ESComponent {
      * the lens's look, the way the rig faces. Null when the object is in no tree.
      */
     @Nullable
-    static Quaternionf ownLens(@Nullable ESObject object, @Nullable PrefabInstance tree, float partialTicks,
-                               Quaternionf dest) {
+    static Quaternionf ownLens(
+            @Nullable ESObject object, @Nullable PrefabInstance tree, float partialTicks, Quaternionf dest) {
         if (object == null || tree == null) {
             return null;
         }
@@ -358,7 +371,8 @@ public class CameraComponent extends ESComponent {
         } else {
             IESEntity.of(host).esLocalOrientation(partialTicks, dest);
         }
-        return dest.rotateY((float) Math.toRadians(PrefabInstance.MODEL_HALF_TURN)).mul(rotation);
+        return dest.rotateY((float) Math.toRadians(PrefabInstance.MODEL_HALF_TURN))
+                .mul(rotation);
     }
 
     /**
@@ -369,8 +383,8 @@ public class CameraComponent extends ESComponent {
      * <p>⚠️ An offset from vanilla's eyes rather than from the body's feet: an object where it was made
      * is vanilla's camera, so there is no switch to decide whether the transform counts.
      */
-    static Vector3f offsetFromEyes(@Nullable ESObject object, @Nullable PrefabInstance tree,
-                                   float partialTicks, Vector3f dest) {
+    static Vector3f offsetFromEyes(
+            @Nullable ESObject object, @Nullable PrefabInstance tree, float partialTicks, Vector3f dest) {
         dest.set(0f, 0f, 0f);
         if (object == null || tree == null) {
             return dest;
@@ -404,7 +418,7 @@ public class CameraComponent extends ESComponent {
      */
     public float allowedPitchDelta(float currentPitch, float asked) {
         if (pitchMin <= -90f && pitchMax >= 90f) {
-            return asked;   // vanilla's own limits; nothing to add
+            return asked; // vanilla's own limits; nothing to add
         }
         float wanted = currentPitch + asked * TURN_SCALE;
         float clamped = Math.max(pitchMin, Math.min(pitchMax, wanted));

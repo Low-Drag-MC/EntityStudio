@@ -23,16 +23,15 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
-import net.minecraft.world.level.GameType;
-import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
-
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 
 /**
  * <b>Does the compute shader skin correctly?</b> — asked of the numbers, not of a picture.
@@ -55,7 +54,10 @@ import java.util.List;
  * client whose early window was disabled both give, and the run should say so rather than look the
  * same as a pass.
  */
-@LDLRegisterClient(name = "es_deform_verify", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_deform_verify",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class DeformVerifyScenario implements UIScenario {
 
@@ -88,7 +90,9 @@ public class DeformVerifyScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "render", "deform").guiScale(2).scenarioTimeoutMs(300_000)
+        options.tags("entitystudio", "render", "deform")
+                .guiScale(2)
+                .scenarioTimeoutMs(300_000)
                 .settleAfterAssertions(false);
     }
 
@@ -111,11 +115,13 @@ public class DeformVerifyScenario implements UIScenario {
             // survive a wrong normal transform, and a uniform scale would survive a missing
             // renormalisation. This one rotates, translates and scales non-uniformly.
             SkinPalette palette = new SkinPalette(mesh);
-            palette.update(new Matrix4f[]{
-                    new Matrix4f().translate(1f, 0f, 0f),
-                    new Matrix4f().translate(0f, 2f, -0.5f)
-                            .rotateY((float) Math.toRadians(90))
-                            .scale(2f, 0.5f, 1f)});
+            palette.update(new Matrix4f[] {
+                new Matrix4f().translate(1f, 0f, 0f),
+                new Matrix4f()
+                        .translate(0f, 2f, -0.5f)
+                        .rotateY((float) Math.toRadians(90))
+                        .scale(2f, 0.5f, 1f)
+            });
 
             SkinDeform skinning = new SkinDeform();
             ctx.require("the compute shader compiled", skinning.isAvailable());
@@ -133,8 +139,7 @@ public class DeformVerifyScenario implements UIScenario {
             int vertices = streams.vertexCount();
             DeformPool.Slot junkSlot = pool.acquire(new Object(), vertices);
             DeformPool.Slot decoySlot = pool.acquire(new Object(), vertices);
-            ctx.require("the decoys took the front of the pool",
-                    junkSlot != null && decoySlot != null);
+            ctx.require("the decoys took the front of the pool", junkSlot != null && decoySlot != null);
             DeformPool.Slot slot = pool.acquire(mesh, vertices);
             ctx.require("the pool had room", slot != null);
             ctx.require("and the subject is not at the front of it", slot.offset() > 0);
@@ -145,9 +150,9 @@ public class DeformVerifyScenario implements UIScenario {
             // would skin correctly — every subject with the first one's bones, which is right when
             // there is only one. A mutation doing exactly that survived the first sweep.
             SkinPalette decoy = new SkinPalette(mesh);
-            decoy.update(new Matrix4f[]{
-                    new Matrix4f().translate(-100f, -100f, -100f),
-                    new Matrix4f().translate(-100f, -100f, -100f)});
+            decoy.update(new Matrix4f[] {
+                new Matrix4f().translate(-100f, -100f, -100f), new Matrix4f().translate(-100f, -100f, -100f)
+            });
             int decoyPaletteBase = skinning.addPalette(decoy);
             int paletteBase = skinning.addPalette(palette);
             ctx.require("and its palette is not at the front of the buffer either", paletteBase > 0);
@@ -170,44 +175,40 @@ public class DeformVerifyScenario implements UIScenario {
             ctx.require("the run does not start at the front of the subject table", subjectBase > 0);
             skinning.addSubject(slot.offset(), paletteBase);
             skinning.uploadPalettes();
-            ctx.require("the dispatch was issued",
-                    skinning.dispatchGroup(data, pool, subjectBase, 2));
+            ctx.require("the dispatch was issued", skinning.dispatchGroup(data, pool, subjectBase, 2));
 
             ctx.put(RESULT, pool.readBack(slot));
 
             // the oracle, from the SAME bytes the GPU read — written here rather than from the
             // mesh's float arrays, because the kernel sees quantised weights and a packed normal
             // and an oracle that did not would agree with several wrong kernels
-            ByteBuffer geometry = ByteBuffer.allocate(streams.geometryBytes())
-                    .order(ByteOrder.nativeOrder());
+            ByteBuffer geometry = ByteBuffer.allocate(streams.geometryBytes()).order(ByteOrder.nativeOrder());
             ByteBuffer skin = ByteBuffer.allocate(streams.skinBytes()).order(ByteOrder.nativeOrder());
             streams.writeGeometry(geometry, null);
             streams.writeSkin(skin);
             // the subject's own rows, not the whole frame's: the reference indexes a palette from
             // its start, which is what the kernel does too once PaletteBase has been added
             float[] frameRows = skinning.paletteRowsForFrame();
-            float[] subjectRows = Arrays.copyOfRange(frameRows, paletteBase * 4,
-                    frameRows.length);
-            ctx.put(EXPECTED, DeformReference.skin(geometry, skin, subjectRows,
-                    streams.vertexCount()));
+            float[] subjectRows = Arrays.copyOfRange(frameRows, paletteBase * 4, frameRows.length);
+            ctx.put(EXPECTED, DeformReference.skin(geometry, skin, subjectRows, streams.vertexCount()));
 
             pool.close();
             skinning.close();
             data.close();
         });
 
-        s.group("the GPU skinned exactly what a second implementation says it should", g -> g
-                .check("something came back", ctx -> {
-                    if (!(Boolean) ctx.get(AVAILABLE)) {
-                        ctx.log("no compute stage on this context — nothing to verify, and that is "
-                                + "a real answer: macOS is capped at GL 4.1 and cannot ever have one");
-                        return true;
-                    }
-                    float[] result = (float[]) ctx.get(RESULT);
-                    float[] expected = (float[]) ctx.get(EXPECTED);
-                    ctx.log("read back " + (result.length / 4) + " vertices");
-                    return result.length > 0 && result.length == expected.length;
-                })
+        s.group("the GPU skinned exactly what a second implementation says it should", g -> g.check(
+                        "something came back", ctx -> {
+                            if (!(Boolean) ctx.get(AVAILABLE)) {
+                                ctx.log("no compute stage on this context — nothing to verify, and that is "
+                                        + "a real answer: macOS is capped at GL 4.1 and cannot ever have one");
+                                return true;
+                            }
+                            float[] result = (float[]) ctx.get(RESULT);
+                            float[] expected = (float[]) ctx.get(EXPECTED);
+                            ctx.log("read back " + (result.length / 4) + " vertices");
+                            return result.length > 0 && result.length == expected.length;
+                        })
                 .check("every position agrees", ctx -> {
                     if (!(Boolean) ctx.get(AVAILABLE)) {
                         return true;
@@ -225,10 +226,10 @@ public class DeformVerifyScenario implements UIScenario {
                     }
                     ctx.log("worst disagreement " + worst + " blocks at vertex " + worstAt);
                     if (worst > TOLERANCE && worstAt >= 0) {
-                        ctx.log("  expected (" + expected[worstAt * 4] + ", "
-                                + expected[worstAt * 4 + 1] + ", " + expected[worstAt * 4 + 2] + ")");
-                        ctx.log("  got      (" + result[worstAt * 4] + ", "
-                                + result[worstAt * 4 + 1] + ", " + result[worstAt * 4 + 2] + ")");
+                        ctx.log("  expected (" + expected[worstAt * 4] + ", " + expected[worstAt * 4 + 1] + ", "
+                                + expected[worstAt * 4 + 2] + ")");
+                        ctx.log("  got      (" + result[worstAt * 4] + ", " + result[worstAt * 4 + 1] + ", "
+                                + result[worstAt * 4 + 2] + ")");
                     }
                     return worst <= TOLERANCE;
                 })
@@ -243,8 +244,7 @@ public class DeformVerifyScenario implements UIScenario {
                         int a = Float.floatToRawIntBits(expected[v * 4 + 3]);
                         int b = Float.floatToRawIntBits(result[v * 4 + 3]);
                         for (int c = 0; c < 3; c++) {
-                            worst = Math.max(worst, Math.abs(
-                                    (byte) (a >> (c * 8)) - (byte) (b >> (c * 8))));
+                            worst = Math.max(worst, Math.abs((byte) (a >> (c * 8)) - (byte) (b >> (c * 8))));
                         }
                     }
                     ctx.log("worst normal component difference: " + worst + "/127");
@@ -262,10 +262,12 @@ public class DeformVerifyScenario implements UIScenario {
 
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
-        s.settleMs(1200).step("author the locomotion blueprint", ctx ->
-                        ctx.put(EsFixtures.LOCOMOTION_ABP, EsFixtures.createWalkRunBlueprint()))
-                .settleMs(1200).step("author a subject", ctx ->
-                        ctx.put(EsFixtures.SUBJECT_PREFAB, EsFixtures.createSubjectPrefab()));
+        s.settleMs(1200)
+                .step(
+                        "author the locomotion blueprint",
+                        ctx -> ctx.put(EsFixtures.LOCOMOTION_ABP, EsFixtures.createWalkRunBlueprint()))
+                .settleMs(1200)
+                .step("author a subject", ctx -> ctx.put(EsFixtures.SUBJECT_PREFAB, EsFixtures.createSubjectPrefab()));
 
         // ------------------------------------------------ the EDITOR preview, which is its own host
         //
@@ -278,96 +280,103 @@ public class DeformVerifyScenario implements UIScenario {
         // shape this renderer keeps producing: a path that still compiles, still draws the right
         // picture, and is never run.
 
-        s.settleMs(600).step("put a skinned character in the preview, standing still", ctx -> {
-            var editor = EsUiTest.editor(ctx);
-            ESObject root = editor.prefabRoot();
-            ctx.require("the project has a root", root != null);
-            ESObject model = EsFixtures.importFoxInto(root);
-            ctx.put(PREVIEW_MODEL, model);
+        s.settleMs(600)
+                .step("put a skinned character in the preview, standing still", ctx -> {
+                    var editor = EsUiTest.editor(ctx);
+                    ESObject root = editor.prefabRoot();
+                    ctx.require("the project has a root", root != null);
+                    ESObject model = EsFixtures.importFoxInto(root);
+                    ctx.put(PREVIEW_MODEL, model);
 
-            // ⚠️ The clip comes off. The two photographs below have to be of the SAME POSE, and a
-            // playing animation would make them differ for a reason that has nothing to do with
-            // which path drew them. Bind pose still skins — the palette is the bind matrices and the
-            // kernel runs over every vertex — it just holds still while being photographed.
-            AnimationComponent clip = model.getComponent(AnimationComponent.class);
-            if (clip != null) {
-                model.removeComponent(clip);
-            }
+                    // ⚠️ The clip comes off. The two photographs below have to be of the SAME POSE, and a
+                    // playing animation would make them differ for a reason that has nothing to do with
+                    // which path drew them. Bind pose still skins — the palette is the bind matrices and the
+                    // kernel runs over every vertex — it just holds still while being photographed.
+                    AnimationComponent clip = model.getComponent(AnimationComponent.class);
+                    if (clip != null) {
+                        model.removeComponent(clip);
+                    }
 
-            List<SkinnedMeshRendererComponent> found = new ArrayList<>();
-            model.getComponentsInChildren(SkinnedMeshRendererComponent.class, found);
-            ctx.require("the imported character has a skinned renderer", !found.isEmpty());
-            found.getFirst().setDeformCacheUsage(DeformCacheUsage.DISABLED);
+                    List<SkinnedMeshRendererComponent> found = new ArrayList<>();
+                    model.getComponentsInChildren(SkinnedMeshRendererComponent.class, found);
+                    ctx.require("the imported character has a skinned renderer", !found.isEmpty());
+                    found.getFirst().setDeformCacheUsage(DeformCacheUsage.DISABLED);
 
-            editor.onObjectSelected(model);
-        }).settleMs(900);
+                    editor.onObjectSelected(model);
+                })
+                .settleMs(900);
 
         s.step("photograph it on the vertex-shader path", ctx -> {
-            ctx.put(EDITOR_BEFORE, EsUiTest.pixelSnapshot(EsUiTest.editor(ctx).sceneView));
-            SkinnedMeshRendererComponent renderer = previewRenderer(ctx);
-            if (renderer != null) {
-                renderer.setDeformCacheUsage(DeformCacheUsage.ENABLED);
-            }
-            RenderPaths.resetTotals();
-        }).settleMs(900);
+                    ctx.put(EDITOR_BEFORE, EsUiTest.pixelSnapshot(EsUiTest.editor(ctx).sceneView));
+                    SkinnedMeshRendererComponent renderer = previewRenderer(ctx);
+                    if (renderer != null) {
+                        renderer.setDeformCacheUsage(DeformCacheUsage.ENABLED);
+                    }
+                    RenderPaths.resetTotals();
+                })
+                .settleMs(900);
 
-        s.group("the editor preview deforms in compute, and draws the same picture", g -> g
-                .check("the viewport drew from the pool", ctx -> {
-                    if (!(Boolean) ctx.get(AVAILABLE)) {
-                        return true;
-                    }
-                    ctx.log("paths: " + RenderPaths.summary());
-                    ctx.log("pool: " + DeformScheduler.pool().used() + " of "
-                            + DeformScheduler.pool().capacity() + " vertices, "
-                            + DeformScheduler.pool().slotCount() + " slot(s)");
-                    // ⚠️ The ceiling itself is not reachable from here — it takes thousands of
-                    // subjects — so the number is logged rather than asserted. What that catches is
-                    // the setting being wired to nothing, which would read as the wrong figure.
-                    ctx.log("pool budget: " + (DeformPool.budgetBytes() >> 20) + " MiB ("
-                            + DeformPool.budgetBytes() / 16 + " vertices)");
-                    return RenderPaths.total(RenderPath.COMPUTE_DEFORMED) > 0;
-                })
-                // ⚠️⚠️⚠️ THE CLAIM THIS WHOLE DESIGN RESTS ON, and until now it was only ever
-                // asserted in prose: the two paths draw the SAME PICTURE. Everything else here
-                // counts — which path was taken, how many dispatches, how much pool — and a counter
-                // cannot see a mesh collapsed into a dot. A mutation that dropped the editor's
-                // inline dispatch, leaving it drawing from a stretch of pool nobody had written,
-                // SURVIVED every other check in this file.
-                //
-                // Not pixel-exact: the compute path re-quantises the skinned normal to eight bits
-                // per component and the vertex shader does not, so shading can land a level or two
-                // apart over the lit surface. That is a rounding difference, and a whole character
-                // in the wrong place is not.
-                .check("and it is the same picture the vertex shader drew", ctx -> {
-                    if (!(Boolean) ctx.get(AVAILABLE)) {
-                        return true;
-                    }
-                    int[] before = ctx.get(EDITOR_BEFORE);
-                    int[] after = EsUiTest.pixelSnapshot(EsUiTest.editor(ctx).sceneView);
-                    if (before == null || after == null || before.length != after.length
-                            || before.length == 0) {
-                        ctx.log("could not photograph the viewport twice at the same size");
-                        return false;
-                    }
-                    int differing = EsUiTest.pixelsDiffering(before, after, 16);
-                    double share = differing * 100.0 / before.length;
-                    ctx.log(String.format("%d of %d viewport pixels differ (%.2f%%)",
-                            differing, before.length, share));
-                    return share < EDITOR_PIXEL_TOLERANCE;
-                })
-                .check("and nothing in the editor fell back to the CPU", ctx ->
-                        RenderPaths.total(RenderPath.CPU) == 0))
+        s.group("the editor preview deforms in compute, and draws the same picture", g -> g.check(
+                                "the viewport drew from the pool", ctx -> {
+                                    if (!(Boolean) ctx.get(AVAILABLE)) {
+                                        return true;
+                                    }
+                                    ctx.log("paths: " + RenderPaths.summary());
+                                    ctx.log("pool: " + DeformScheduler.pool().used() + " of "
+                                            + DeformScheduler.pool().capacity() + " vertices, "
+                                            + DeformScheduler.pool().slotCount() + " slot(s)");
+                                    // ⚠️ The ceiling itself is not reachable from here — it takes thousands of
+                                    // subjects — so the number is logged rather than asserted. What that catches is
+                                    // the setting being wired to nothing, which would read as the wrong figure.
+                                    ctx.log("pool budget: " + (DeformPool.budgetBytes() >> 20) + " MiB ("
+                                            + DeformPool.budgetBytes() / 16 + " vertices)");
+                                    return RenderPaths.total(RenderPath.COMPUTE_DEFORMED) > 0;
+                                })
+                        // ⚠️⚠️⚠️ THE CLAIM THIS WHOLE DESIGN RESTS ON, and until now it was only ever
+                        // asserted in prose: the two paths draw the SAME PICTURE. Everything else here
+                        // counts — which path was taken, how many dispatches, how much pool — and a counter
+                        // cannot see a mesh collapsed into a dot. A mutation that dropped the editor's
+                        // inline dispatch, leaving it drawing from a stretch of pool nobody had written,
+                        // SURVIVED every other check in this file.
+                        //
+                        // Not pixel-exact: the compute path re-quantises the skinned normal to eight bits
+                        // per component and the vertex shader does not, so shading can land a level or two
+                        // apart over the lit surface. That is a rounding difference, and a whole character
+                        // in the wrong place is not.
+                        .check("and it is the same picture the vertex shader drew", ctx -> {
+                            if (!(Boolean) ctx.get(AVAILABLE)) {
+                                return true;
+                            }
+                            int[] before = ctx.get(EDITOR_BEFORE);
+                            int[] after = EsUiTest.pixelSnapshot(EsUiTest.editor(ctx).sceneView);
+                            if (before == null
+                                    || after == null
+                                    || before.length != after.length
+                                    || before.length == 0) {
+                                ctx.log("could not photograph the viewport twice at the same size");
+                                return false;
+                            }
+                            int differing = EsUiTest.pixelsDiffering(before, after, 16);
+                            double share = differing * 100.0 / before.length;
+                            ctx.log(String.format(
+                                    "%d of %d viewport pixels differ (%.2f%%)", differing, before.length, share));
+                            return share < EDITOR_PIXEL_TOLERANCE;
+                        })
+                        .check(
+                                "and nothing in the editor fell back to the CPU",
+                                ctx -> RenderPaths.total(RenderPath.CPU) == 0))
                 .screenshot("80_deformed_in_editor");
 
         // ⚠️ And take it out again. The open project is shared with every scenario after this one in
         // the same client, and a fox nobody put there is the kind of leftover that makes somebody
         // else's hierarchy assertion fail on a Tuesday.
         s.step("take it back out of the project", ctx -> {
-            ESObject model = ctx.get(PREVIEW_MODEL);
-            if (model != null) {
-                model.setParent(null, false);
-            }
-        }).step("close the editor", ctx -> ctx.mc().setScreen(null));
+                    ESObject model = ctx.get(PREVIEW_MODEL);
+                    if (model != null) {
+                        model.setParent(null, false);
+                    }
+                })
+                .step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         EsUiTest.clearSubjects(s);
         s.setGameMode(GameType.SPECTATOR)
@@ -377,10 +386,16 @@ public class DeformVerifyScenario implements UIScenario {
                     player.connection.teleport(player.getX(), player.getY() + 6, player.getZ(), 0f, 0f);
                 })
                 .server("spawn it and hold it up", sc -> {
-                    var source = sc.player().createCommandSourceStack()
-                            .withPermission(4).withSuppressedOutput();
-                    sc.server().getCommands().performPrefixedCommand(source, "es spawn "
-                            + sc.get(EsFixtures.SUBJECT_PREFAB) + " \"" + sc.get(EsFixtures.LOCOMOTION_ABP) + "\"");
+                    var source = sc.player()
+                            .createCommandSourceStack()
+                            .withPermission(4)
+                            .withSuppressedOutput();
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(
+                                    source,
+                                    "es spawn " + sc.get(EsFixtures.SUBJECT_PREFAB) + " \""
+                                            + sc.get(EsFixtures.LOCOMOTION_ABP) + "\"");
                     sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
                 })
                 .timeoutMs(20_000)
@@ -392,36 +407,36 @@ public class DeformVerifyScenario implements UIScenario {
         // is now reached exactly the way a real author reaches it — by asking for it on the prefab —
         // and this scenario is the end-to-end proof that asking works.
         s.step("turn the deformation cache on for this character", ctx -> {
-            SkinnedMeshRendererComponent renderer = renderer(ctx);
-            ctx.require("found the character's renderer", renderer != null);
-            renderer.setDeformCacheUsage(DeformCacheUsage.ENABLED);
-            RenderPaths.resetTotals();
-        }).settleMs(600);
+                    SkinnedMeshRendererComponent renderer = renderer(ctx);
+                    ctx.require("found the character's renderer", renderer != null);
+                    renderer.setDeformCacheUsage(DeformCacheUsage.ENABLED);
+                    RenderPaths.resetTotals();
+                })
+                .settleMs(600);
 
-        s.group("a character in the world deforms in compute and draws from the pool", g -> g
-                .check("the deformed path was taken", ctx -> {
-                    if (!(Boolean) ctx.get(AVAILABLE)) {
-                        return true;
-                    }
-                    int deformed = RenderPaths.lastFrame(RenderPath.COMPUTE_DEFORMED);
-                    ctx.log("last frame: " + deformed + " section(s) drawn from the pool, "
-                            + DeformScheduler.dispatchedLastFrame() + " subject(s) in "
-                            + DeformScheduler.dispatchCallsLastFrame() + " dispatch(es), "
-                            + DeformScheduler.skippedLastFrame() + " skipped as unmoved");
-                    ctx.log("pool: " + DeformScheduler.pool().used() + " of "
-                            + DeformScheduler.pool().capacity() + " vertices, "
-                            + DeformScheduler.pool().slotCount() + " slot(s)");
-                    return deformed > 0;
-                })
-                .check("and it holds a slot in the pool", ctx -> {
-                    if (!(Boolean) ctx.get(AVAILABLE)) {
-                        return true;
-                    }
-                    return DeformScheduler.pool().slotCount() > 0
-                            && DeformScheduler.pool().used() > 0;
-                })
-                .check("nothing fell back to the CPU", ctx ->
-                        RenderPaths.total(RenderPath.CPU) == 0))
+        s.group("a character in the world deforms in compute and draws from the pool", g -> g.check(
+                                "the deformed path was taken", ctx -> {
+                                    if (!(Boolean) ctx.get(AVAILABLE)) {
+                                        return true;
+                                    }
+                                    int deformed = RenderPaths.lastFrame(RenderPath.COMPUTE_DEFORMED);
+                                    ctx.log("last frame: " + deformed + " section(s) drawn from the pool, "
+                                            + DeformScheduler.dispatchedLastFrame() + " subject(s) in "
+                                            + DeformScheduler.dispatchCallsLastFrame() + " dispatch(es), "
+                                            + DeformScheduler.skippedLastFrame() + " skipped as unmoved");
+                                    ctx.log("pool: " + DeformScheduler.pool().used() + " of "
+                                            + DeformScheduler.pool().capacity() + " vertices, "
+                                            + DeformScheduler.pool().slotCount() + " slot(s)");
+                                    return deformed > 0;
+                                })
+                        .check("and it holds a slot in the pool", ctx -> {
+                            if (!(Boolean) ctx.get(AVAILABLE)) {
+                                return true;
+                            }
+                            return DeformScheduler.pool().slotCount() > 0
+                                    && DeformScheduler.pool().used() > 0;
+                        })
+                        .check("nothing fell back to the CPU", ctx -> RenderPaths.total(RenderPath.CPU) == 0))
                 .screenshot("90_deformed_in_world");
 
         // ------------------------------------------------ and what the AUTHOR asked for, per prefab
@@ -432,20 +447,21 @@ public class DeformVerifyScenario implements UIScenario {
         // a row in the inspector and is read by nobody looks exactly like a working one.
 
         s.step("turn the deformation cache off again", ctx -> {
-            SkinnedMeshRendererComponent renderer = renderer(ctx);
-            ctx.require("found the character's renderer", renderer != null);
-            renderer.setDeformCacheUsage(DeformCacheUsage.DISABLED);
-            RenderPaths.resetTotals();
-        }).settleMs(600);
-
-        s.group("'disabled' takes the vertex-shader path even though the pool has room", g -> g
-                .check("it stopped drawing from the pool", ctx -> {
-                    if (!(Boolean) ctx.get(AVAILABLE)) {
-                        return true;
-                    }
-                    ctx.log("paths: " + RenderPaths.summary());
-                    return RenderPaths.total(RenderPath.COMPUTE_DEFORMED) == 0;
+                    SkinnedMeshRendererComponent renderer = renderer(ctx);
+                    ctx.require("found the character's renderer", renderer != null);
+                    renderer.setDeformCacheUsage(DeformCacheUsage.DISABLED);
+                    RenderPaths.resetTotals();
                 })
+                .settleMs(600);
+
+        s.group("'disabled' takes the vertex-shader path even though the pool has room", g -> g.check(
+                        "it stopped drawing from the pool", ctx -> {
+                            if (!(Boolean) ctx.get(AVAILABLE)) {
+                                return true;
+                            }
+                            ctx.log("paths: " + RenderPaths.summary());
+                            return RenderPaths.total(RenderPath.COMPUTE_DEFORMED) == 0;
+                        })
                 .check("and draws on the other path instead", ctx -> {
                     if (!(Boolean) ctx.get(AVAILABLE)) {
                         return true;
@@ -464,12 +480,13 @@ public class DeformVerifyScenario implements UIScenario {
                 }));
 
         s.step("and back to automatic", ctx -> {
-            SkinnedMeshRendererComponent renderer = renderer(ctx);
-            if (renderer != null) {
-                renderer.setDeformCacheUsage(DeformCacheUsage.AUTO);
-            }
-            RenderPaths.resetTotals();
-        }).settleMs(600);
+                    SkinnedMeshRendererComponent renderer = renderer(ctx);
+                    if (renderer != null) {
+                        renderer.setDeformCacheUsage(DeformCacheUsage.AUTO);
+                    }
+                    RenderPaths.resetTotals();
+                })
+                .settleMs(600);
 
         // ⚠️⚠️ AUTOMATIC MEANS THE VERTEX SHADER, and that is the assertion — the default this
         // renderer ships with, pinned end to end. It was the other way round for a day, on the
@@ -477,14 +494,14 @@ public class DeformVerifyScenario implements UIScenario {
         // it does not, because in a single-pass frame the vertex shader still runs for every vertex
         // and the dispatch is simply added to it. If somebody flips the default back, this is where
         // they find out that it is a decision with a benchmark behind it.
-        s.group("automatic leaves it on the vertex shader — the measured default", g -> g
-                .check("nothing is drawn from the pool", ctx -> {
-                    if (!(Boolean) ctx.get(AVAILABLE)) {
-                        return true;
-                    }
-                    ctx.log("paths: " + RenderPaths.summary());
-                    return RenderPaths.total(RenderPath.COMPUTE_DEFORMED) == 0;
-                })
+        s.group("automatic leaves it on the vertex shader — the measured default", g -> g.check(
+                        "nothing is drawn from the pool", ctx -> {
+                            if (!(Boolean) ctx.get(AVAILABLE)) {
+                                return true;
+                            }
+                            ctx.log("paths: " + RenderPaths.summary());
+                            return RenderPaths.total(RenderPath.COMPUTE_DEFORMED) == 0;
+                        })
                 .check("and it still draws", ctx -> {
                     if (!(Boolean) ctx.get(AVAILABLE)) {
                         return true;
@@ -499,15 +516,17 @@ public class DeformVerifyScenario implements UIScenario {
         // the same answer as no switch at all, and a mutation deleting it survived exactly that way.
 
         s.step("force the cache ON over a character that asked for it OFF", ctx -> {
-            SkinnedMeshRendererComponent renderer = renderer(ctx);
-            ctx.require("found the character's renderer", renderer != null);
-            renderer.setDeformCacheUsage(DeformCacheUsage.DISABLED);
-            DeformPolicy.forceDeform(true);
-            RenderPaths.resetTotals();
-        }).settleMs(600);
+                    SkinnedMeshRendererComponent renderer = renderer(ctx);
+                    ctx.require("found the character's renderer", renderer != null);
+                    renderer.setDeformCacheUsage(DeformCacheUsage.DISABLED);
+                    DeformPolicy.forceDeform(true);
+                    RenderPaths.resetTotals();
+                })
+                .settleMs(600);
 
-        s.group("forced on, the switch outranks the prefab", g -> g
-                .check("it deforms in compute even though the prefab said not to", ctx -> {
+        s.group(
+                "forced on, the switch outranks the prefab",
+                g -> g.check("it deforms in compute even though the prefab said not to", ctx -> {
                     if (!(Boolean) ctx.get(AVAILABLE)) {
                         return true;
                     }
@@ -519,23 +538,24 @@ public class DeformVerifyScenario implements UIScenario {
         // asked for the cache — otherwise it is exercised only on machines this one is not, which is
         // how a fallback rots while still compiling.
         s.step("force the cache OFF over a character that asked for it ON", ctx -> {
-            SkinnedMeshRendererComponent renderer = renderer(ctx);
-            if (renderer != null) {
-                renderer.setDeformCacheUsage(DeformCacheUsage.ENABLED);
-            }
-            DeformPolicy.forceDeform(false);
-            RenderPaths.resetTotals();
-        }).settleMs(600);
-
-        s.group("forced off, the same character deforms in the vertex shader instead", g -> g
-                .check("it still draws, on the other path", ctx -> {
-                    ctx.log("paths: " + RenderPaths.summary());
-                    return RenderPaths.total(RenderPath.VERTEX_SKINNED) > 0;
+                    SkinnedMeshRendererComponent renderer = renderer(ctx);
+                    if (renderer != null) {
+                        renderer.setDeformCacheUsage(DeformCacheUsage.ENABLED);
+                    }
+                    DeformPolicy.forceDeform(false);
+                    RenderPaths.resetTotals();
                 })
-                .check("and nothing came from the pool", ctx ->
-                        RenderPaths.total(RenderPath.COMPUTE_DEFORMED) == 0)
-                .check("and still nothing on the CPU", ctx ->
-                        RenderPaths.total(RenderPath.CPU) == 0))
+                .settleMs(600);
+
+        s.group("forced off, the same character deforms in the vertex shader instead", g -> g.check(
+                                "it still draws, on the other path", ctx -> {
+                                    ctx.log("paths: " + RenderPaths.summary());
+                                    return RenderPaths.total(RenderPath.VERTEX_SKINNED) > 0;
+                                })
+                        .check(
+                                "and nothing came from the pool",
+                                ctx -> RenderPaths.total(RenderPath.COMPUTE_DEFORMED) == 0)
+                        .check("and still nothing on the CPU", ctx -> RenderPaths.total(RenderPath.CPU) == 0))
                 .screenshot("91_vertex_skinned_in_world");
 
         // ⚠️ Both back: the switch is global and the setting lives on a prefab the library keeps,
@@ -551,14 +571,24 @@ public class DeformVerifyScenario implements UIScenario {
         // ⚠️⚠️ And the world back. Without these it leaves a character in the air with gravity off,
         // the player in spectator and the camera six blocks up, for whoever the shard balancer puts
         // behind it. Nothing has been seen failing because of it — "no victim yet" is not a reason.
-        s.teardownServer("take the subject back out of the world", sc -> sc.server().getCommands()
-                        .performPrefixedCommand(sc.player().createCommandSourceStack()
-                                .withPermission(4).withSuppressedOutput(), "es clear"))
-                .teardownServer("give the world its gravity back", sc -> sc.server().getCommands()
-                        .performPrefixedCommand(sc.player().createCommandSourceStack()
-                                .withPermission(4).withSuppressedOutput(), "es gravity true"))
-                .teardownServer("put the player back in creative",
-                        sc -> sc.player().setGameMode(GameType.CREATIVE))
+        s.teardownServer("take the subject back out of the world", sc -> sc.server()
+                        .getCommands()
+                        .performPrefixedCommand(
+                                sc.player()
+                                        .createCommandSourceStack()
+                                        .withPermission(4)
+                                        .withSuppressedOutput(),
+                                "es clear"))
+                .teardownServer("give the world its gravity back", sc -> sc.server()
+                        .getCommands()
+                        .performPrefixedCommand(
+                                sc.player()
+                                        .createCommandSourceStack()
+                                        .withPermission(4)
+                                        .withSuppressedOutput(),
+                                "es gravity true"))
+                .teardownServer(
+                        "put the player back in creative", sc -> sc.player().setGameMode(GameType.CREATIVE))
                 .teardownServer("and back on the ground", sc -> {
                     Vec3 home = sc.get(CAMERA_HOME);
                     if (home != null) {

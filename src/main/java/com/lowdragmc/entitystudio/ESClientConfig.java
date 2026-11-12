@@ -22,8 +22,8 @@ public final class ESClientConfig {
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
         builder.comment("Rendering").push("rendering");
-        DEFORM_POOL_BUDGET_MIB = builder
-                .comment("Video memory, in MiB, for cached deformed vertices.",
+        DEFORM_POOL_BUDGET_MIB = builder.comment(
+                        "Video memory, in MiB, for cached deformed vertices.",
                         "",
                         "A skinned character whose vertices are cached costs 16 bytes per vertex"
                                 + " here — about 2400 small mobs or 200 detailed characters at 64.",
@@ -37,14 +37,13 @@ public final class ESClientConfig {
                 .defineInRange("deformPoolBudgetMiB", DEFAULT_BUDGET_MIB, 16, 4096);
         builder.pop();
         builder.comment("Physics").push("physics");
-        RIGID_BODY_NODES = builder
-                .comment("Whether animation blueprints' Rigid Body nodes simulate: hair, clothes and charms swinging.",
+        RIGID_BODY_NODES = builder.comment(
+                        "Whether animation blueprints' Rigid Body nodes simulate: hair, clothes and charms swinging.",
                         "",
                         "Off, every one passes its animation through and holds no physics — what a slow machine",
                         "or a crowded scene may want. Unreal's p.RigidBodyNode. Takes effect at once.")
                 .define("rigidBodyNodes", true);
-        MAX_MOVING_RAGDOLLS = builder
-                .comment(ESServerConfig.MAX_MOVING_RAGDOLLS_COMMENT)
+        MAX_MOVING_RAGDOLLS = builder.comment(ESServerConfig.MAX_MOVING_RAGDOLLS_COMMENT)
                 .defineInRange("maxMovingRagdolls", ESServerConfig.DEFAULT_MOVING_RAGDOLLS, 0, 1024);
         builder.pop();
         SPEC = builder.build();
@@ -55,7 +54,7 @@ public final class ESClientConfig {
         try {
             return MAX_MOVING_RAGDOLLS.get();
         } catch (IllegalStateException | NullPointerException ignored) {
-            return ESServerConfig.DEFAULT_MOVING_RAGDOLLS;   // not loaded yet
+            return ESServerConfig.DEFAULT_MOVING_RAGDOLLS; // not loaded yet
         }
     }
 
@@ -64,12 +63,11 @@ public final class ESClientConfig {
         try {
             return RIGID_BODY_NODES.get();
         } catch (IllegalStateException | NullPointerException ignored) {
-            return true;   // not loaded yet
+            return true; // not loaded yet
         }
     }
 
-    private ESClientConfig() {
-    }
+    private ESClientConfig() {}
 
     /**
      * The deformation pool's ceiling in bytes.

@@ -38,8 +38,7 @@ public final class AnimPhysPlanarLimit {
     @Configurable(name = "es.anim_dynamics.plane_normal", tips = "es.anim_dynamics.plane_normal.tips")
     public Vector3f normal = new Vector3f(0f, 1f, 0f);
 
-    public AnimPhysPlanarLimit() {
-    }
+    public AnimPhysPlanarLimit() {}
 
     public AnimPhysPlanarLimit(String boneName, float x, float y, float z, float nx, float ny, float nz) {
         this.bone = BoneName.of(boneName);
@@ -63,8 +62,8 @@ public final class AnimPhysPlanarLimit {
     }
 
     public static String write(AnimPhysPlanarLimit limit) {
-        return limit.bone.name() + "|" + limit.offset.x + "," + limit.offset.y + "," + limit.offset.z
-                + "|" + limit.normal.x + "," + limit.normal.y + "," + limit.normal.z;
+        return limit.bone.name() + "|" + limit.offset.x + "," + limit.offset.y + "," + limit.offset.z + "|"
+                + limit.normal.x + "," + limit.normal.y + "," + limit.normal.z;
     }
 
     /** ⚠️ A malformed number leaves the vector alone rather than throwing — see the spherical limit. */

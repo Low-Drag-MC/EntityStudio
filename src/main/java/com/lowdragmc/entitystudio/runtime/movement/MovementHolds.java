@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
-import net.minecraft.world.entity.Entity;
-
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
+import net.minecraft.world.entity.Entity;
 
 /**
  * <b>Whether the world around a body this client predicts has yet to arrive</b> — what holds it still, as Minecraft
@@ -16,8 +15,7 @@ public final class MovementHolds {
 
     private static final List<Predicate<Entity>> HOLDS = new CopyOnWriteArrayList<>();
 
-    private MovementHolds() {
-    }
+    private MovementHolds() {}
 
     /** From common setup: {@code hold} answers for a body this client predicts — its player, what it steers. */
     public static void register(Predicate<Entity> hold) {

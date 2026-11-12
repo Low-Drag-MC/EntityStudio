@@ -12,11 +12,10 @@ import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceImportContext;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import java.io.File;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-
-import java.io.File;
 
 /**
  * <b>Physics assets</b> (doc 56 §17.2) — rigid bodies on a skeleton's bones and the joints between them, as a library
@@ -26,8 +25,7 @@ public class PhysicsAssetResource extends Resource<PhysicsAsset> {
 
     public static final PhysicsAssetResource INSTANCE = new PhysicsAssetResource();
 
-    protected PhysicsAssetResource() {
-    }
+    protected PhysicsAssetResource() {}
 
     @Override
     public IGuiTexture getIcon() {
@@ -40,7 +38,8 @@ public class PhysicsAssetResource extends Resource<PhysicsAsset> {
     }
 
     @Override
-    public ResourceProviderContainer<PhysicsAsset> createResourceProviderContainer(IResourceProvider<PhysicsAsset> provider) {
+    public ResourceProviderContainer<PhysicsAsset> createResourceProviderContainer(
+            IResourceProvider<PhysicsAsset> provider) {
         return new PhysicsAssetContainer(provider);
     }
 

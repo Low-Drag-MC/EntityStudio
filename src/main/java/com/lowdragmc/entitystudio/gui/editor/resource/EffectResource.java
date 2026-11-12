@@ -7,16 +7,15 @@ import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
 import com.lowdragmc.entitystudio.runtime.asset.EffectCodec;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
-import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
  * The gameplay effect asset — {@code .es_effect.nbt} files.
@@ -34,8 +33,7 @@ public class EffectResource extends Resource<EffectDocument> {
 
     public static final EffectResource INSTANCE = new EffectResource();
 
-    protected EffectResource() {
-    }
+    protected EffectResource() {}
 
     @Override
     public IGuiTexture getIcon() {
@@ -78,7 +76,8 @@ public class EffectResource extends Resource<EffectDocument> {
     @Override
     public ResourceProviderContainer<EffectDocument> createResourceProviderContainer(
             IResourceProvider<EffectDocument> provider) {
-        return new InputAssetContainer<>(provider, getIcon(), ESIcons.GAMEPLAY_EFFECT_BG, EffectDocument::new, EffectDocument::copy);
+        return new InputAssetContainer<>(
+                provider, getIcon(), ESIcons.GAMEPLAY_EFFECT_BG, EffectDocument::new, EffectDocument::copy);
     }
 
     @Override

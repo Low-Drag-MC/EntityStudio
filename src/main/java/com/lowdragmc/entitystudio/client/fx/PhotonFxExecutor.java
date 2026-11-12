@@ -48,6 +48,7 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
     private float follow;
     /** Where the effect was the last frame it was fully attached — what a partial follow blends from. */
     private final Vector3f released = new Vector3f();
+
     private final Quaternionf releasedOrientation = new Quaternionf();
     private boolean holding;
     private final Matrix4f anchorMatrix = new Matrix4f();
@@ -56,10 +57,12 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
     /** Set by {@link #setRandomSeed}; null means the level's own random, which is what a world uses. */
     @Nullable
     private RandomSource random;
+
     @Nullable
     private com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings drawDistances;
     /** Only a root these distances hid is ours to show again; anyone else's visibility is left alone. */
     private boolean hiddenByDistance;
+
     private final Vector3f boundsCenter = new Vector3f();
 
     /**
@@ -194,10 +197,11 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
         } else {
             boundsCenter.set(root.transform().position());
         }
-        net.minecraft.world.phys.Vec3 eye = minecraft.gameRenderer.getMainCamera().getPosition();
+        net.minecraft.world.phys.Vec3 eye =
+                minecraft.gameRenderer.getMainCamera().getPosition();
         double distance = Math.sqrt(eye.distanceToSqr(boundsCenter.x, boundsCenter.y, boundsCenter.z));
-        return settings.drawnAt(Math.max(0, distance - radius), distance + radius,
-                net.minecraft.world.entity.Entity.getViewScale());
+        return settings.drawnAt(
+                Math.max(0, distance - radius), distance + radius, net.minecraft.world.entity.Entity.getViewScale());
     }
 
     /**

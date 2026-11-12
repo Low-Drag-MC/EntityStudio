@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.physics.gen.GeneratorSettings;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -26,6 +25,7 @@ public final class PhysicsChain {
 
     /** What its bodies' and joints' provenance names: kept when it is renamed */
     public String id = "";
+
     @Configurable(name = "es.physics.chain.name", tips = "es.physics.chain.name.tips")
     public String name = "Chain";
     /** Where it starts, each with every bone below it */
@@ -50,8 +50,11 @@ public final class PhysicsChain {
     public GeneratorSettings.ShapeType shapeType = GeneratorSettings.ShapeType.CAPSULE;
     /** Times the fitted shape's width: a capsule's or sphere's radius, a box's two shorter sides */
     @Configurable(name = "es.physics.chain.thickness", tips = "es.physics.chain.thickness.tips")
-    @ConfigNumber(range = {0.05, 4}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0.05, 4},
+            wheel = 0.05)
     public float thickness = 1;
+
     @Configurable(name = "es.physics.chain.thickness_along", tips = "es.physics.chain.along.tips")
     public RichCurve thicknessAlong = flat();
     /**
@@ -59,8 +62,11 @@ public final class PhysicsChain {
      * chain hung a 383 g bead off a 26 g link — its joint stretched by centimetres and the link spun (§17.13.5)
      */
     @Configurable(name = "es.physics.chain.mass", tips = "es.physics.chain.mass.tips")
-    @ConfigNumber(range = {0.001, 1000}, wheel = 0.01)
+    @ConfigNumber(
+            range = {0.001, 1000},
+            wheel = 0.01)
     public float mass = 0.05f;
+
     @Configurable(name = "es.physics.chain.mass_along", tips = "es.physics.chain.along.tips")
     public RichCurve massAlong = flat();
 
@@ -68,39 +74,60 @@ public final class PhysicsChain {
     public LimitShape limitShape = LimitShape.CONE;
     /** Degrees each joint bends from its modelled pose: 0 locks, 180 frees */
     @Configurable(name = "es.physics.chain.swing", tips = "es.physics.chain.swing.tips")
-    @ConfigNumber(range = {0, 180}, wheel = 1)
+    @ConfigNumber(
+            range = {0, 180},
+            wheel = 1)
     public float swing = 30;
     /** The second swing angle, for {@link LimitShape#ELLIPSE} */
     @Configurable(name = "es.physics.chain.swing2", tips = "es.physics.chain.swing2.tips")
-    @ConfigNumber(range = {0, 180}, wheel = 1)
+    @ConfigNumber(
+            range = {0, 180},
+            wheel = 1)
     public float swing2 = 30;
+
     @Configurable(name = "es.physics.chain.swing_along", tips = "es.physics.chain.along.tips")
     public RichCurve swingAlong = flat();
     /** Degrees each joint twists about its bone either way: 0 locks */
     @Configurable(name = "es.physics.chain.twist", tips = "es.physics.chain.twist.tips")
-    @ConfigNumber(range = {0, 180}, wheel = 1)
+    @ConfigNumber(
+            range = {0, 180},
+            wheel = 1)
     public float twist = 10;
+
     @Configurable(name = "es.physics.chain.twist_along", tips = "es.physics.chain.along.tips")
     public RichCurve twistAlong = flat();
     /** Hz of each joint's pull back to its modelled pose (a slerp drive): 0 lets it hang */
     @Configurable(name = "es.physics.chain.stiffness", tips = "es.physics.chain.stiffness.tips")
-    @ConfigNumber(range = {0, 100}, wheel = 0.5)
+    @ConfigNumber(
+            range = {0, 100},
+            wheel = 0.5)
     public float stiffness = 4;
+
     @Configurable(name = "es.physics.chain.stiffness_along", tips = "es.physics.chain.along.tips")
     public RichCurve stiffnessAlong = flat();
     /** The pull's damping ratio: 1 settles without overshoot, less sways */
     @Configurable(name = "es.physics.chain.stiffness_damping", tips = "es.physics.chain.stiffness_damping.tips")
-    @ConfigNumber(range = {0, 10}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 10},
+            wheel = 0.05)
     public float stiffnessDamping = 0.6f;
     /** Each body's Gravity Scale */
     @Configurable(name = "es.physics.chain.gravity_scale", tips = "es.physics.chain.gravity_scale.tips")
-    @ConfigNumber(range = {-10, 10}, wheel = 0.05)
+    @ConfigNumber(
+            range = {-10, 10},
+            wheel = 0.05)
     public float gravityScale = 1;
+
     @Configurable(name = "es.physics.chain.linear_damping", tips = "es.physics.chain.linear_damping.tips")
-    @ConfigNumber(range = {0, 100}, wheel = 0.01)
+    @ConfigNumber(
+            range = {0, 100},
+            wheel = 0.01)
     public float linearDamping = 0.2f;
+
     @Configurable(name = "es.physics.chain.angular_damping", tips = "es.physics.chain.angular_damping.tips")
-    @ConfigNumber(range = {0, 100}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 100},
+            wheel = 0.05)
     public float angularDamping = 1;
 
     /**
@@ -167,18 +194,36 @@ public final class PhysicsChain {
 
     /** The same settings, whichever chain they are. */
     public boolean settingsEqual(PhysicsChain o) {
-        return shapeType == o.shapeType && thickness == o.thickness && thicknessAlong.equals(o.thicknessAlong)
-                && mass == o.mass && massAlong.equals(o.massAlong) && limitShape == o.limitShape && swing == o.swing
-                && swing2 == o.swing2 && swingAlong.equals(o.swingAlong) && twist == o.twist && twistAlong.equals(o.twistAlong)
-                && stiffness == o.stiffness && stiffnessAlong.equals(o.stiffnessAlong) && stiffnessDamping == o.stiffnessDamping
-                && gravityScale == o.gravityScale && linearDamping == o.linearDamping && angularDamping == o.angularDamping
+        return shapeType == o.shapeType
+                && thickness == o.thickness
+                && thicknessAlong.equals(o.thicknessAlong)
+                && mass == o.mass
+                && massAlong.equals(o.massAlong)
+                && limitShape == o.limitShape
+                && swing == o.swing
+                && swing2 == o.swing2
+                && swingAlong.equals(o.swingAlong)
+                && twist == o.twist
+                && twistAlong.equals(o.twistAlong)
+                && stiffness == o.stiffness
+                && stiffnessAlong.equals(o.stiffnessAlong)
+                && stiffnessDamping == o.stiffnessDamping
+                && gravityScale == o.gravityScale
+                && linearDamping == o.linearDamping
+                && angularDamping == o.angularDamping
                 && collidesWithOthers == o.collidesWithOthers;
     }
 
     @Override
     public boolean equals(Object x) {
-        return x instanceof PhysicsChain o && id.equals(o.id) && name.equals(o.name) && roots.equals(o.roots)
-                && excluded.equals(o.excluded) && preset.equals(o.preset) && group.equals(o.group) && rules.equals(o.rules)
+        return x instanceof PhysicsChain o
+                && id.equals(o.id)
+                && name.equals(o.name)
+                && roots.equals(o.roots)
+                && excluded.equals(o.excluded)
+                && preset.equals(o.preset)
+                && group.equals(o.group)
+                && rules.equals(o.rules)
                 && settingsEqual(o);
     }
 

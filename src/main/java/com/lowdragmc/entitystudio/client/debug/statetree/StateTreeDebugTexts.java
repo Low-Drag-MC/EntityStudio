@@ -13,13 +13,12 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavio
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.UpdatePhase;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeTexts;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Function;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>How the debugger says an event</b> — Unreal's trace types' {@code GetValueString} (a row) and {@code ToFullString} (its
@@ -28,22 +27,24 @@ import java.util.function.Function;
  */
 public final class StateTreeDebugTexts {
 
-    private StateTreeDebugTexts() {
-    }
+    private StateTreeDebugTexts() {}
 
     /** A phase's name — Unreal's display name, translated. */
     public static Component phase(UpdatePhase phase) {
-        return Component.translatable("es.state_tree.debugger.phase." + phase.name().toLowerCase(Locale.ROOT));
+        return Component.translatable(
+                "es.state_tree.debugger.phase." + phase.name().toLowerCase(Locale.ROOT));
     }
 
     /** An event type's name — Unreal's display name, translated. */
     public static Component type(StateTreeTraceEventType type) {
-        return Component.translatable("es.state_tree.debugger.event." + type.name().toLowerCase(Locale.ROOT));
+        return Component.translatable(
+                "es.state_tree.debugger.event." + type.name().toLowerCase(Locale.ROOT));
     }
 
     /** A run status's name — Running, Stopped, Succeeded, Failed, Unset. */
     public static Component status(StateTreeRunStatus status) {
-        return Component.translatable("es.state_tree.debugger.status." + status.name().toLowerCase(Locale.ROOT));
+        return Component.translatable(
+                "es.state_tree.debugger.status." + status.name().toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -56,7 +57,10 @@ public final class StateTreeDebugTexts {
     public static Component row(Event event, Function<UUID, @Nullable Component> description) {
         return switch (event.kind()) {
             case PHASE -> phaseValue(event);
-            case STATE -> event.element() == null ? Component.literal("?") : Component.literal(event.element().detail());
+            case STATE ->
+                event.element() == null
+                        ? Component.literal("?")
+                        : Component.literal(event.element().detail());
             case TASK, EVALUATOR, CONDITION -> nodeValue(event, description);
             case LOG -> Component.literal(event.text() == null ? "" : event.text());
             default -> full(event);
@@ -77,7 +81,8 @@ public final class StateTreeDebugTexts {
             case LOG -> Component.translatable("es.state_tree.debugger.log", event.text() == null ? "" : event.text());
             case ACTIVE_STATES -> {
                 String path = StateTreeDebugHistory.path(event.frames());
-                yield path.isEmpty() ? Component.translatable("es.state_tree.debugger.no_active_states")
+                yield path.isEmpty()
+                        ? Component.translatable("es.state_tree.debugger.no_active_states")
                         : Component.translatable("es.state_tree.debugger.active_states", path);
             }
             case INSTANCE -> type(event.type());
@@ -109,7 +114,10 @@ public final class StateTreeDebugTexts {
         if (behavior == SelectionBehavior.NONE) {
             return Component.translatable("es.state_tree.debugger.quoted", type(event.type()), state.detail());
         }
-        return Component.translatable("es.state_tree.debugger.state_full", type(event.type()), state.detail(),
+        return Component.translatable(
+                "es.state_tree.debugger.state_full",
+                type(event.type()),
+                state.detail(),
                 Component.translatable(StateTreeTexts.enumKey(behavior)));
     }
 
@@ -138,13 +146,15 @@ public final class StateTreeDebugTexts {
         Element transition = event.element();
         Component trigger = event.source() == SourceType.ASSET && transition != null
                 ? Component.translatable(StateTreeTexts.triggerKey(transition.number()))
-                : Component.translatable("es.state_tree.debugger.source." + event.source().name().toLowerCase(Locale.ROOT));
+                : Component.translatable(
+                        "es.state_tree.debugger.source." + event.source().name().toLowerCase(Locale.ROOT));
         String requiredEvent = event.source() == SourceType.ASSET && transition != null ? transition.name() : "";
         Component target = target(event);
-        MutableComponent sentence = Component.translatable("es.state_tree.debugger.transition", type(event.type()), trigger,
-                requiredEvent, target);
+        MutableComponent sentence = Component.translatable(
+                "es.state_tree.debugger.transition", type(event.type()), trigger, requiredEvent, target);
         if (event.priority() != TransitionPriority.NONE) {
-            sentence.append(Component.translatable("es.state_tree.debugger.priority",
+            sentence.append(Component.translatable(
+                    "es.state_tree.debugger.priority",
                     Component.translatable(StateTreeTexts.enumKey(event.priority()))));
         }
         return sentence;
@@ -186,20 +196,26 @@ public final class StateTreeDebugTexts {
         if (!snapshot.running()) {
             return Component.translatable("es.state_tree.debugger.not_running");
         }
-        return snapshot.paused() ? Component.translatable("es.state_tree.debugger.paused") : status(snapshot.runStatus());
+        return snapshot.paused()
+                ? Component.translatable("es.state_tree.debugger.paused")
+                : status(snapshot.runStatus());
     }
 
     /** Whether an event closes a scope — no row of its own (Unreal's {@code SStateTreeFrameEventsView.cpp:392-407}). */
     static boolean closes(Event event) {
-        return (event.kind() == Kind.STATE && (event.type() == StateTreeTraceEventType.ON_ENTERED
-                || event.type() == StateTreeTraceEventType.ON_EXITED || event.type() == StateTreeTraceEventType.POP))
+        return (event.kind() == Kind.STATE
+                        && (event.type() == StateTreeTraceEventType.ON_ENTERED
+                                || event.type() == StateTreeTraceEventType.ON_EXITED
+                                || event.type() == StateTreeTraceEventType.POP))
                 || (event.kind() == Kind.PHASE && event.type() == StateTreeTraceEventType.POP);
     }
 
     /** Whether an event opens a scope its following events nest in. */
     static boolean opens(Event event) {
-        return (event.kind() == Kind.STATE && (event.type() == StateTreeTraceEventType.ON_ENTERING
-                || event.type() == StateTreeTraceEventType.ON_EXITING || event.type() == StateTreeTraceEventType.PUSH))
+        return (event.kind() == Kind.STATE
+                        && (event.type() == StateTreeTraceEventType.ON_ENTERING
+                                || event.type() == StateTreeTraceEventType.ON_EXITING
+                                || event.type() == StateTreeTraceEventType.PUSH))
                 || (event.kind() == Kind.PHASE && event.type() == StateTreeTraceEventType.PUSH);
     }
 }

@@ -251,7 +251,7 @@ public final class ESStateBytes implements ESStateOut, ESStateIn {
     @Override
     public int i8() {
         if (reader >= end()) {
-            return 0;   // ran out inside a frame; see the class note on bounded reads
+            return 0; // ran out inside a frame; see the class note on bounded reads
         }
         return data[reader++];
     }

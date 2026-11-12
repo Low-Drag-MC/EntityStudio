@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.tick;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
@@ -18,30 +24,22 @@ import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.combat.AttackWindow;
 import com.lowdragmc.entitystudio.runtime.combat.Attacks;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
-import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
 import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
-import org.jetbrains.annotations.Nullable;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Consumer;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.tick;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A swing that hits</b> — {@code AttackNotify} on a server, against real bodies in a real level
@@ -80,8 +78,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.tick;
 @GameTestHolder(EntityStudio.MODID)
 public final class AttackWindowGameTest {
 
-    private AttackWindowGameTest() {
-    }
+    private AttackWindowGameTest() {}
 
     private static final String BATCH = "collider";
     private static final String MONTAGE_REF = "slash_m";
@@ -91,12 +88,12 @@ public final class AttackWindowGameTest {
     private static final float CHEST_HEIGHT = 2.06f;
     /** A number and a tag an author puts in a window's actions, to be found on its hits. */
     private static final GameplayTag CARRIED = GameplayTag.of("estest.carried");
+
     private static final GameplayTag HEAVY = GameplayTag.of("attack.heavy");
 
     /** The attacker: its pig, its animation component and the collider on its hand. */
-    private record Attacker(Pig pig, AnimationBlueprintComponent animation, ColliderComponent hand,
-                           ESObject handObject) {
-    }
+    private record Attacker(
+            Pig pig, AnimationBlueprintComponent animation, ColliderComponent hand, ESObject handObject) {}
 
     /** The whole scene; {@code left} is null in the scenes that do not need a third pig. */
     private record Scene(Attacker attacker, Pig right, Pig left, Montage montage) {
@@ -109,9 +106,10 @@ public final class AttackWindowGameTest {
 
     /** The spine rises from 0.3 to 4.3 blocks over one second — 0.2 of a block a tick. */
     private static Clip swing() {
-        Track rise = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0f, 0.3f, 0f, 0f, 4.3f, 0f});
-        return new Clip("slash", 1f, false, new Track[]{rise}, Clip.NO_NOTIFIES, null);
+        Track rise = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+            0f, 0.3f, 0f, 0f, 4.3f, 0f
+        });
+        return new Clip("slash", 1f, false, new Track[] {rise}, Clip.NO_NOTIFIES, null);
     }
 
     /**
@@ -120,16 +118,16 @@ public final class AttackWindowGameTest {
      * Two blocks a tick is what a sweep is for — see {@link #aFastBladeTunnelsPastTheBodyUnlessItIsSwept}.
      */
     private static Clip jump() {
-        Track rise = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 0.2f, 0.25f, 1f},
-                new float[]{0f, 0.9f, 0f, 0f, 0.9f, 0f, 0f, 2.9f, 0f, 0f, 2.9f, 0f});
-        return new Clip("jump", 1f, false, new Track[]{rise}, Clip.NO_NOTIFIES, null);
+        Track rise = new Track(
+                "spine", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 0.2f, 0.25f, 1f}, new float[] {
+                    0f, 0.9f, 0f, 0f, 0.9f, 0f, 0f, 2.9f, 0f, 0f, 2.9f, 0f
+                });
+        return new Clip("jump", 1f, false, new Track[] {rise}, Clip.NO_NOTIFIES, null);
     }
 
     /** {@code clip} as a montage with {@code notify} open over {@code [at, at + length]}. */
     private static Montage montage(Clip clip, AttackNotify notify, float at, float length) {
-        return ESGameTestHelpers.montageOf("slash_montage", clip,
-                NotifyEvent.state(1, at, length, 0, notify));
+        return ESGameTestHelpers.montageOf("slash_montage", clip, NotifyEvent.state(1, at, length, 0, notify));
     }
 
     /** A hurt sphere named {@code name}, {@code height} blocks up its body. */
@@ -161,14 +159,15 @@ public final class AttackWindowGameTest {
 
     /** One of a body's volumes, by the name of the object it is on. */
     private static ColliderComponent part(Pig pig, String name) {
-        return part(com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
-                .instance(pig, MoverPrefabs.MOUNT).root(), name);
+        return part(
+                com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT)
+                        .root(),
+                name);
     }
 
     /** The same, on a tree the caller already has. */
     private static ColliderComponent part(ESObject root, String name) {
-        for (ColliderComponent collider : root
-                .getComponentsInChildren(ColliderComponent.class, new ArrayList<>())) {
+        for (ColliderComponent collider : root.getComponentsInChildren(ColliderComponent.class, new ArrayList<>())) {
             if (collider.owner() != null && name.equals(collider.owner().name())) {
                 return collider;
             }
@@ -185,8 +184,8 @@ public final class AttackWindowGameTest {
     }
 
     /** The same, its hand bound to joint {@code handJoint} of the rig and its attack sphere {@code handRadius}. */
-    private static Attacker attacker(GameTestHelper helper, BlockPos at, Clip clip, Montage montage, int handJoint,
-                                     float handRadius) {
+    private static Attacker attacker(
+            GameTestHelper helper, BlockPos at, Clip clip, Montage montage, int handJoint, float handRadius) {
         Pig pig = pig(helper, at);
         // ⚠️ The rig is wired HERE, in the template, and not on the live tree afterwards — because
         // that is the path a real prefab takes. A prefab is instantiated by copying its template:
@@ -203,9 +202,9 @@ public final class AttackWindowGameTest {
             hand.addComponent(ColliderComponent.attackVolume(EsShape.sphere(handRadius)));
             root.addChild(hand);
             root.addChild(hurt("Belly", 1f));
-            abp.setSkeletonRef("rig");   // the test library answers every skeleton reference
+            abp.setSkeletonRef("rig"); // the test library answers every skeleton reference
             ESObject[] bones = new ESObject[3];
-            bones[handJoint] = hand;   // joint 1 is the spine, 2 the arm on it
+            bones[handJoint] = hand; // joint 1 is the spine, 2 the arm on it
             abp.setBones(bones);
             return root;
         });
@@ -216,9 +215,13 @@ public final class AttackWindowGameTest {
         // the body next to it swings perfectly well — which cost this file an afternoon.
         ColliderComponent blade = part(instance.root(), "Hand");
         var animation = instance.root().getComponent(AnimationBlueprintComponent.class);
-        PrefabInstance.in(clipLibrary(ref -> clip.name().equals(ref) ? clip : null, ref -> null,
+        PrefabInstance.in(clipLibrary(
+                        ref -> clip.name().equals(ref) ? clip : null,
+                        ref -> null,
                         ref -> MONTAGE_REF.equals(ref) ? montage : null))
-                .host(pig).controlledBy(() -> true).adopt(instance.root());
+                .host(pig)
+                .controlledBy(() -> true)
+                .adopt(instance.root());
         animation.setServerPoseEvaluation(ServerPoseEvaluation.WHILE_MONTAGE_PLAYING);
         return new Attacker(pig, animation, blade, blade.owner());
     }
@@ -272,12 +275,13 @@ public final class AttackWindowGameTest {
         Attacker attacker = scene.attacker();
         Montage montage = scene.montage();
         Swing swing = new Swing();
-        var listener = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker.pig()).onHit(hit -> {
-            if (scene.owns(hit.target())) {
-                swing.hits.add(hit);
-                swing.onTick.add(swing.ticks);
-            }
-        });
+        var listener = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker.pig())
+                .onHit(hit -> {
+                    if (scene.owns(hit.target())) {
+                        swing.hits.add(hit);
+                        swing.onTick.add(swing.ticks);
+                    }
+                });
         try {
             int id = attacker.animation().montages().play(montage, MONTAGE_REF, 1f, 0f, true);
             assertTrue(helper, "the montage started", id > 0);
@@ -288,8 +292,11 @@ public final class AttackWindowGameTest {
                 // says nothing about whether the pose ran, whether the joint is bound, or where the
                 // blade actually was. tick:joints:handY, and a ! for a blade out of the world.
                 var transform = attacker.handObject().transform();
-                swing.trace.append(swing.ticks).append(':')
-                        .append(attacker.animation().serverPoseJointCount()).append(':')
+                swing.trace
+                        .append(swing.ticks)
+                        .append(':')
+                        .append(attacker.animation().serverPoseJointCount())
+                        .append(':')
                         .append(String.format("%.2f", transform.worldPosition().y))
                         .append(attacker.hand().isInWorld() ? " " : "! ");
             }
@@ -303,11 +310,12 @@ public final class AttackWindowGameTest {
     private static String parts(Swing swing) {
         StringBuilder names = new StringBuilder();
         for (int i = 0; i < swing.hits.size(); i++) {
-            names.append(i == 0 ? "" : ", ").append(swing.hits.get(i).targetPartName())
-                    .append('@').append(swing.onTick.get(i));
+            names.append(i == 0 ? "" : ", ")
+                    .append(swing.hits.get(i).targetPartName())
+                    .append('@')
+                    .append(swing.onTick.get(i));
         }
-        return (names.isEmpty() ? "nothing" : names.toString())
-                + "  [tick:joints:handY " + swing.trace + "]";
+        return (names.isEmpty() ? "nothing" : names.toString()) + "  [tick:joints:handY " + swing.trace + "]";
     }
 
     /**
@@ -336,10 +344,11 @@ public final class AttackWindowGameTest {
         // ⚠️ What the author put in the window's actions, so that the one link between "typed in the
         // Details pane" and "the hit carries it" is asserted on a real swing — a window that dropped
         // it would land hits that did nothing, and nothing else here would notice
-        Scene scene = scene(helper, notify -> notify.actions()
-                .setByCaller(CARRIED, 3f)
-                .attackTag(HEAVY));
-        assertTrue(helper, "before the swing the blade's joint has no pose, so it is out of the world",
+        Scene scene = scene(
+                helper, notify -> notify.actions().setByCaller(CARRIED, 3f).attackTag(HEAVY));
+        assertTrue(
+                helper,
+                "before the swing the blade's joint has no pose, so it is out of the world",
                 !scene.attacker().hand().isInWorld());
 
         Swing swing = swing(helper, scene, 20);
@@ -352,27 +361,53 @@ public final class AttackWindowGameTest {
         assertEq(helper, "swung by the collider on the hand", scene.attacker().hand(), hit.source());
         assertEq(helper, "not by a shape on a bone", "", hit.sourceBone());
         // Unreal's BoneName, both ways: the hand's object is bound to a joint, the chest's is not
-        assertEq(helper, "the hand rides the joint its object is bound to", "Hand", hit.source().bone());
+        assertEq(
+                helper,
+                "the hand rides the joint its object is bound to",
+                "Hand",
+                hit.source().bone());
         assertEq(helper, "the chest rides none", "", hit.result().bone());
-        assertEq(helper, "and a hit on the hand would say so", "Hand", Hit.on(scene.attacker().pig(),
-                scene.attacker().hand(), hit.point(), hit.normal(), false, hit.attack()).result().bone());
+        assertEq(
+                helper,
+                "and a hit on the hand would say so",
+                "Hand",
+                Hit.on(scene.attacker().pig(), scene.attacker().hand(), hit.point(), hit.normal(), false, hit.attack())
+                        .result()
+                        .bone());
         assertEq(helper, "named after the window", "Slash", hit.window());
-        assertEq(helper, "carrying the window's Set By Caller", 3f, hit.actions().setByCallerMagnitude(CARRIED, -1f), 1e-6f);
+        assertEq(
+                helper,
+                "carrying the window's Set By Caller",
+                3f,
+                hit.actions().setByCallerMagnitude(CARRIED, -1f),
+                1e-6f);
         assertTrue(helper, "and its attack tags", hit.actions().attackTags.hasTag(HEAVY));
         assertTrue(helper, "decided on the server, so damage may be dealt from it", hit.authority());
         assertTrue(helper, "the first hit on that body", hit.firstHitOnTarget());
         assertTrue(helper, "and nothing blocked it", !hit.blocked());
-        assertTrue(helper, "somewhere along the tick's sweep: " + hit.fraction(),
+        assertTrue(
+                helper,
+                "somewhere along the tick's sweep: " + hit.fraction(),
                 hit.fraction() >= 0f && hit.fraction() <= 1f);
         var chest = part(scene.right(), "Chest").worldPositionAbsolute();
-        assertTrue(helper, "the point is on the chest, not on the attacker: " + hit.point() + " vs " + chest,
+        assertTrue(
+                helper,
+                "the point is on the chest, not on the attacker: " + hit.point() + " vs " + chest,
                 hit.point().distanceTo(chest) < HURT_RADIUS + 0.05);
-        assertEq(helper, "on tick six — the tick whose own pose brought the blade into reach: " + parts(swing),
-                6, swing.onTick.get(0));
-        assertTrue(helper, "the attacker's tree came with it", hit.attackerTree() != null
-                && hit.attackerTree().host() == scene.attacker().pig());
-        assertTrue(helper, "and the target's", hit.targetTree() != null
-                && hit.targetTree().host() == scene.right());
+        assertEq(
+                helper,
+                "on tick six — the tick whose own pose brought the blade into reach: " + parts(swing),
+                6,
+                swing.onTick.get(0));
+        assertTrue(
+                helper,
+                "the attacker's tree came with it",
+                hit.attackerTree() != null
+                        && hit.attackerTree().host() == scene.attacker().pig());
+        assertTrue(
+                helper,
+                "and the target's",
+                hit.targetTree() != null && hit.targetTree().host() == scene.right());
         helper.succeed();
     }
 
@@ -395,8 +430,7 @@ public final class AttackWindowGameTest {
             helper.succeed();
             return;
         }
-        Scene scene = jumpScene(helper, notify -> {
-        });
+        Scene scene = jumpScene(helper, notify -> {});
 
         Swing swing = swing(helper, scene, 10);
 
@@ -418,8 +452,11 @@ public final class AttackWindowGameTest {
 
         Swing swing = swing(helper, scene, 10);
 
-        assertTrue(helper, "the blade was never at a height that reaches it, and an overlap only "
-                + "ever asks where it stands: " + parts(swing), swing.hits.isEmpty());
+        assertTrue(
+                helper,
+                "the blade was never at a height that reaches it, and an overlap only " + "ever asks where it stands: "
+                        + parts(swing),
+                swing.hits.isEmpty());
         helper.succeed();
     }
 
@@ -443,21 +480,29 @@ public final class AttackWindowGameTest {
 
         Swing swing = swing(helper, scene, 20);
 
-        assertTrue(helper, "more than the one hit a window gives by default: " + parts(swing),
-                swing.hits.size() >= 2);
+        assertTrue(helper, "more than the one hit a window gives by default: " + parts(swing), swing.hits.size() >= 2);
         for (Hit hit : swing.hits) {
             assertEq(helper, "all on the right pig: " + parts(swing), scene.right(), hit.target());
         }
-        assertEq(helper, "the chest first, which is where the blade entered", "Chest",
+        assertEq(
+                helper,
+                "the chest first, which is where the blade entered",
+                "Chest",
                 swing.hits.get(0).targetPartName());
-        assertTrue(helper, "only the first says it is the first: " + parts(swing),
+        assertTrue(
+                helper,
+                "only the first says it is the first: " + parts(swing),
                 swing.hits.get(0).firstHitOnTarget() && !swing.hits.get(1).firstHitOnTarget());
         for (int i = 1; i < swing.onTick.size(); i++) {
-            assertTrue(helper, "a tick or more apart, never twice in one: " + parts(swing),
+            assertTrue(
+                    helper,
+                    "a tick or more apart, never twice in one: " + parts(swing),
                     swing.onTick.get(i) > swing.onTick.get(i - 1));
         }
         assertEq(helper, "the first is still tick six: " + parts(swing), 6, swing.onTick.getFirst());
-        assertTrue(helper, "and nothing after the window closed on tick twelve: " + parts(swing),
+        assertTrue(
+                helper,
+                "and nothing after the window closed on tick twelve: " + parts(swing),
                 swing.onTick.getLast() <= 12);
         helper.succeed();
     }
@@ -483,8 +528,11 @@ public final class AttackWindowGameTest {
         Hit self = swing.hits.getFirst();
         assertEq(helper, "the belly first", "Belly", self.targetPartName());
         assertEq(helper, "on the attacker itself", scene.attacker().pig(), self.target());
-        assertEq(helper, "on tick four, the tick the window opened — already inside, nowhere to travel",
-                4, swing.onTick.getFirst());
+        assertEq(
+                helper,
+                "on tick four, the tick the window opened — already inside, nowhere to travel",
+                4,
+                swing.onTick.getFirst());
         assertEq(helper, "at fraction zero", 0f, self.fraction(), 1e-6f);
         assertEq(helper, "then the chest", "Chest", swing.hits.get(1).targetPartName());
         assertEq(helper, "on tick six", 6, swing.onTick.get(1));
@@ -505,7 +553,9 @@ public final class AttackWindowGameTest {
 
         assertTrue(helper, "something was hit, so this is not vacuous", !swing.hits.isEmpty());
         for (Hit hit : swing.hits) {
-            assertTrue(helper, "and never the attacker: " + parts(swing),
+            assertTrue(
+                    helper,
+                    "and never the attacker: " + parts(swing),
                     hit.target() != scene.attacker().pig());
         }
         helper.succeed();
@@ -527,7 +577,11 @@ public final class AttackWindowGameTest {
         Swing swing = swing(helper, scene, 20);
 
         assertEq(helper, "one hit and no more: " + parts(swing), 1, swing.hits.size());
-        assertEq(helper, "the belly, which came first", "Belly", swing.hits.getFirst().targetPartName());
+        assertEq(
+                helper,
+                "the belly, which came first",
+                "Belly",
+                swing.hits.getFirst().targetPartName());
         helper.succeed();
     }
 
@@ -539,8 +593,7 @@ public final class AttackWindowGameTest {
             helper.succeed();
             return;
         }
-        Scene scene = scene(helper, notify -> {
-        });
+        Scene scene = scene(helper, notify -> {});
         part(scene.right(), "Chest").setResponse(CollisionChannels.ATTACK_ID, ChannelResponse.BLOCK);
         tick(scene.right());
 
@@ -548,7 +601,9 @@ public final class AttackWindowGameTest {
 
         assertEq(helper, "one hit: " + parts(swing), 1, swing.hits.size());
         assertEq(helper, "the chest", "Chest", swing.hits.getFirst().targetPartName());
-        assertTrue(helper, "which blocked — the shield a script answers with a parry",
+        assertTrue(
+                helper,
+                "which blocked — the shield a script answers with a parry",
                 swing.hits.getFirst().blocked());
         helper.succeed();
     }
@@ -573,8 +628,11 @@ public final class AttackWindowGameTest {
 
         Swing hit = swing(helper, scoped, 20);
 
-        assertEq(helper, "the blade is under the hand, so the swing lands as it always did: "
-                + parts(hit), 1, hit.hits.size());
+        assertEq(
+                helper,
+                "the blade is under the hand, so the swing lands as it always did: " + parts(hit),
+                1,
+                hit.hits.size());
         assertEq(helper, "on the chest", "Chest", hit.hits.getFirst().targetPartName());
         assertEq(helper, "on tick six", 6, hit.onTick.getFirst());
 
@@ -587,8 +645,8 @@ public final class AttackWindowGameTest {
 
         Swing nothing = swing(helper, elsewhere, 20);
 
-        assertTrue(helper, "nothing under the belly swings, so nothing is hit: " + parts(nothing),
-                nothing.hits.isEmpty());
+        assertTrue(
+                helper, "nothing under the belly swings, so nothing is hit: " + parts(nothing), nothing.hits.isEmpty());
         helper.succeed();
     }
 
@@ -613,8 +671,7 @@ public final class AttackWindowGameTest {
             helper.succeed();
             return;
         }
-        Scene scene = scene(helper, notify -> {
-        });
+        Scene scene = scene(helper, notify -> {});
         Attacker attacker = scene.attacker();
         int id = attacker.animation().montages().play(scene.montage(), MONTAGE_REF, 1f, 0f, true);
         assertTrue(helper, "the montage started", id > 0);
@@ -628,15 +685,19 @@ public final class AttackWindowGameTest {
         assertTrue(helper, "an open window is listed while the notify is inside it", open != null);
 
         List<float[]> volumes = new ArrayList<>();
-        open.eachVolume((shape, x, y, z, rotation) ->
-                volumes.add(new float[]{(float) x, (float) y, (float) z, shape.radius}));
+        open.eachVolume(
+                (shape, x, y, z, rotation) -> volumes.add(new float[] {(float) x, (float) y, (float) z, shape.radius}));
         assertEq(helper, "one volume: the blade", 1, volumes.size());
         // ⚠️ The collider's ABSOLUTE position, not the hand object's transform: a sample is in level
         // space, because that is the space a drawing subtracts the camera from. Comparing against the
         // object's own (model-space, ~1.1) passed the whole floor's worth of Y as an error.
         net.minecraft.world.phys.Vec3 blade = attacker.hand().worldPositionAbsolute();
-        assertEq(helper, "reported where the blade is, not at the body's origin",
-                (float) blade.y, volumes.getFirst()[1], 0.2f);
+        assertEq(
+                helper,
+                "reported where the blade is, not at the body's origin",
+                (float) blade.y,
+                volumes.getFirst()[1],
+                0.2f);
         assertEq(helper, "and there horizontally too", (float) blade.x, volumes.getFirst()[0], 0.2f);
         assertEq(helper, "and at the size it is swept at", HAND_RADIUS, volumes.getFirst()[3], 1e-3f);
 
@@ -690,17 +751,29 @@ public final class AttackWindowGameTest {
         // ⚠️⚠️ Counted, not asked of the volume: returning the window's borrow already switches it off
         // and out of isInWorld(), so a window that never discarded it would pass every other reading
         // here — while the level kept one more dead volume for every swing ever made
-        assertEq(helper, "the window's own volume went with it: nothing was left in the collision world",
-                volumesBefore, world == null ? -1 : world.volumeCount());
+        assertEq(
+                helper,
+                "the window's own volume went with it: nothing was left in the collision world",
+                volumesBefore,
+                world == null ? -1 : world.volumeCount());
         assertEq(helper, "one hit: " + parts(swing), 1, swing.hits.size());
         Hit hit = swing.hits.getFirst();
         assertEq(helper, "the chest", "Chest", hit.targetPartName());
         assertEq(helper, "on tick six, exactly as the collider did: " + parts(swing), 6, swing.onTick.getFirst());
-        assertTrue(helper, "from a volume of the window's own, not the hand's",
+        assertTrue(
+                helper,
+                "from a volume of the window's own, not the hand's",
                 hit.source() != null && hit.source() != scene.attacker().hand());
-        assertEq(helper, "on the attack volume preset", CollisionProfiles.ATTACK_VOLUME, hit.source().profile());
+        assertEq(
+                helper,
+                "on the attack volume preset",
+                CollisionProfiles.ATTACK_VOLUME,
+                hit.source().profile());
         assertEq(helper, "from the shape on the spine", "spine", hit.sourceBone());
-        assertTrue(helper, "and that volume left the world when the window closed", !hit.source().isInWorld());
+        assertTrue(
+                helper,
+                "and that volume left the world when the window closed",
+                !hit.source().isInWorld());
         helper.succeed();
     }
 
@@ -743,12 +816,18 @@ public final class AttackWindowGameTest {
         List<String> heard = new ArrayList<>();
         var began = ward.onBeginOverlap(overlap -> {
             if (overlap.other() == scene.attacker().pig()) {
-                heard.add("begin " + (overlap.otherVolume() == null ? "body" : overlap.otherVolume().profile()));
+                heard.add("begin "
+                        + (overlap.otherVolume() == null
+                                ? "body"
+                                : overlap.otherVolume().profile()));
             }
         });
         var ended = ward.onEndOverlap(overlap -> {
             if (overlap.other() == scene.attacker().pig()) {
-                heard.add("end " + (overlap.otherVolume() == null ? "body" : overlap.otherVolume().profile()));
+                heard.add("end "
+                        + (overlap.otherVolume() == null
+                                ? "body"
+                                : overlap.otherVolume().profile()));
             }
         });
         try {
@@ -758,7 +837,9 @@ public final class AttackWindowGameTest {
             ended.close();
         }
 
-        assertEq(helper, "the window's shape arrived, lit, and left with the window: " + heard,
+        assertEq(
+                helper,
+                "the window's shape arrived, lit, and left with the window: " + heard,
                 List.of("begin " + CollisionProfiles.ATTACK_VOLUME, "end " + CollisionProfiles.ATTACK_VOLUME),
                 heard);
         helper.succeed();
@@ -810,8 +891,7 @@ public final class AttackWindowGameTest {
             helper.succeed();
             return;
         }
-        Scene scene = throughAWall(helper, true, notify -> {
-        });
+        Scene scene = throughAWall(helper, true, notify -> {});
 
         Swing swing = swing(helper, scene, 20);
 
@@ -830,8 +910,7 @@ public final class AttackWindowGameTest {
             helper.succeed();
             return;
         }
-        Scene scene = throughAWall(helper, false, notify -> {
-        });
+        Scene scene = throughAWall(helper, false, notify -> {});
 
         Swing swing = swing(helper, scene, 20);
 
@@ -870,7 +949,7 @@ public final class AttackWindowGameTest {
         Scene scene = scene(helper, notify -> {
             notify.setSourceMode(AttackNotify.SourceMode.SHAPE);
             notify.shape().shape.kind = EsShape.Kind.SPHERE;
-            notify.shape().shape.radius = 3f;   // from the body, this would reach everything there is
+            notify.shape().shape.radius = 3f; // from the body, this would reach everything there is
             notify.shape().bone = BoneName.of("tail");
             notify.rules().hitSelf = true;
         });
@@ -900,7 +979,10 @@ public final class AttackWindowGameTest {
         Swing swing = swing(helper, scene, 20);
 
         assertTrue(helper, "no pose, no place, no hits: " + parts(swing), swing.hits.isEmpty());
-        assertTrue(helper, "the blade never entered the world", !scene.attacker().hand().isInWorld());
+        assertTrue(
+                helper,
+                "the blade never entered the world",
+                !scene.attacker().hand().isInWorld());
         helper.succeed();
     }
 
@@ -943,7 +1025,8 @@ public final class AttackWindowGameTest {
         };
         List<Hit> hits = new ArrayList<>();
 
-        AttackWindow window = Attacks.by(shooter).named("Bolt").source(bolt).sink(hits::add).open();
+        AttackWindow window =
+                Attacks.by(shooter).named("Bolt").source(bolt).sink(hits::add).open();
         assertTrue(helper, "a window opened on it", window != null);
         try {
             assertTrue(helper, "four blocks up it touches nothing: " + hits, hits.isEmpty());
@@ -955,7 +1038,10 @@ public final class AttackWindowGameTest {
 
         assertEq(helper, "one hit for the one pass: " + hits, 1, hits.size());
         assertEq(helper, "on the pig", target, hits.getFirst().target());
-        assertTrue(helper, "with no volume of a prefab's as its source", hits.getFirst().source() == null);
+        assertTrue(
+                helper,
+                "with no volume of a prefab's as its source",
+                hits.getFirst().source() == null);
         assertEq(helper, "named as the attack was", "Bolt", hits.getFirst().window());
         helper.succeed();
     }
@@ -972,14 +1058,18 @@ public final class AttackWindowGameTest {
      */
     private static Clip roundTheShoulder() {
         org.joml.Quaternionf turned = new org.joml.Quaternionf().rotationY((float) Math.toRadians(SWING_DEGREES));
-        Track turn = new Track("spine", TrackPath.ROTATION, Interpolation.LINEAR, new float[]{0f, 0.2f, 0.25f, 1f},
-                new float[]{0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, turned.x, turned.y, turned.z, turned.w,
-                        turned.x, turned.y, turned.z, turned.w});
-        Track up = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[]{0f, 1f},
-                new float[]{0f, SHOULDER_HEIGHT, 0f, 0f, SHOULDER_HEIGHT, 0f});
-        Track out = new Track("arm", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[]{0f, 1f},
-                new float[]{0f, 0f, ARM_LENGTH, 0f, 0f, ARM_LENGTH});
-        return new Clip("round", 1f, false, new Track[]{turn, up, out}, Clip.NO_NOTIFIES, null);
+        Track turn = new Track(
+                "spine", TrackPath.ROTATION, Interpolation.LINEAR, new float[] {0f, 0.2f, 0.25f, 1f}, new float[] {
+                    0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, turned.x, turned.y, turned.z, turned.w, turned.x, turned.y,
+                    turned.z, turned.w
+                });
+        Track up = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+            0f, SHOULDER_HEIGHT, 0f, 0f, SHOULDER_HEIGHT, 0f
+        });
+        Track out = new Track("arm", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+            0f, 0f, ARM_LENGTH, 0f, 0f, ARM_LENGTH
+        });
+        return new Clip("round", 1f, false, new Track[] {turn, up, out}, Clip.NO_NOTIFIES, null);
     }
 
     /**
@@ -1017,20 +1107,26 @@ public final class AttackWindowGameTest {
         }
         List<Hit> hits = new ArrayList<>();
         Pig[] target = new Pig[1];
-        var listener = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker.pig()).onHit(hit -> {
-            if (target[0] != null && hit.target() == target[0]) {
-                hits.add(hit);
-            }
-        });
+        var listener = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker.pig())
+                .onHit(hit -> {
+                    if (target[0] != null && hit.target() == target[0]) {
+                        hits.add(hit);
+                    }
+                });
         try {
-            assertTrue(helper, "the montage started",
+            assertTrue(
+                    helper,
+                    "the montage started",
                     attacker.animation().montages().play(montage, MONTAGE_REF, 1f, 0f, true) > 0);
             for (int i = 0; i < 3; i++) {
                 tick(attacker.pig());
             }
             // the window is open and the blade where the swing starts — the arm's bone, which the hand is — and the
             // body goes half way round from there
-            assertTrue(helper, "the arm is posed before the swing", attacker.handObject().transform().isDrivenByPose());
+            assertTrue(
+                    helper,
+                    "the arm is posed before the swing",
+                    attacker.handObject().transform().isDrivenByPose());
             net.minecraft.world.phys.Vec3 arm = attacker.handObject().levelPosition();
             org.joml.Vector3d start = new org.joml.Vector3d(arm.x, arm.y, arm.z);
             double cx = attacker.pig().getX();
@@ -1038,7 +1134,8 @@ public final class AttackWindowGameTest {
             org.joml.Vector3f radius = new org.joml.Vector3f((float) (start.x - cx), 0f, (float) (start.z - cz));
             assertEq(helper, "the blade an arm's length from the shoulder", ARM_LENGTH, radius.length(), 1e-3f);
             org.joml.Vector3f half = new org.joml.Quaternionf()
-                    .rotationY((float) Math.toRadians(SWING_DEGREES / 2)).transform(new org.joml.Vector3f(radius));
+                    .rotationY((float) Math.toRadians(SWING_DEGREES / 2))
+                    .transform(new org.joml.Vector3f(radius));
             Pig body = pig(helper, new BlockPos(1, 2, 1));
             body.moveTo(cx + half.x, attacker.pig().getY(), cz + half.z, 0f, 0f);
             var tree = MoverPrefabs.giveBody(body, () -> {
@@ -1063,7 +1160,8 @@ public final class AttackWindowGameTest {
             net.minecraft.world.phys.Vec3 armAfter = attacker.handObject().levelPosition();
             org.joml.Vector3d end = new org.joml.Vector3d(armAfter.x, armAfter.y, armAfter.z);
             org.joml.Vector3f full = new org.joml.Quaternionf()
-                    .rotationY((float) Math.toRadians(SWING_DEGREES)).transform(new org.joml.Vector3f(radius));
+                    .rotationY((float) Math.toRadians(SWING_DEGREES))
+                    .transform(new org.joml.Vector3f(radius));
             assertEq(helper, "the blade ended the swing where 150° round puts it (x)", cx + full.x, end.x, 0.01);
             assertEq(helper, "and (z)", cz + full.z, end.z, 0.01);
         } finally {

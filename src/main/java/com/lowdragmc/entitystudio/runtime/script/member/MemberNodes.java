@@ -3,13 +3,13 @@ package com.lowdragmc.entitystudio.runtime.script.member;
 import com.lowdragmc.entitystudio.core.util.Colors;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
-import com.lowdragmc.entitystudio.runtime.script.NodeResume;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptEnv;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.LatentHost;
 import com.lowdragmc.entitystudio.runtime.script.LatentInfo;
+import com.lowdragmc.entitystudio.runtime.script.NodeResume;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
@@ -38,15 +38,14 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import com.lowdragmc.lowdraglib2.syncdata.AccessorRegistries;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector4f;
-
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector4f;
 
 /**
  * <b>The nodes every script member is placed as</b> — Unreal's {@code UK2Node_CallFunction},
@@ -72,10 +71,12 @@ public final class MemberNodes {
     public static final String MEMBER_OPTION = "member";
     /** Hidden: the pins the node was last drawn with. */
     public static final String MIRROR_OPTION = "mirror";
+
     public static final String TRIGGER = "trigger";
     public static final String NEXT = "next";
     /** A latent call's one way on, in place of {@link #NEXT} — taken when what it started finishes. */
     public static final String COMPLETED = "completed";
+
     public static final String RESULT = "returnValue";
     /** A property's value — the Get node's output, and the Set node's input. */
     public static final String VALUE = "value";
@@ -88,16 +89,19 @@ public final class MemberNodes {
     /** A Break node's input: the value it takes apart. */
     public static final String STRUCT = "struct";
 
-    private MemberNodes() {
-    }
+    private MemberNodes() {}
 
     /** Class-load trigger; the registry scan finds the nested classes by annotation. */
-    public static void init() {
-    }
+    public static void init() {}
 
     /** The six classes — which a graph keeps out of its menu, since its members are there instead. */
-    public static final List<Class<?>> CLASSES = List.of(CallFunction.class, GetProperty.class, SetProperty.class,
-            BreakStruct.class, CallTask.class, CallLatent.class);
+    public static final List<Class<?>> CLASSES = List.of(
+            CallFunction.class,
+            GetProperty.class,
+            SetProperty.class,
+            BreakStruct.class,
+            CallTask.class,
+            CallLatent.class);
 
     // ---- placing one ----
 
@@ -111,11 +115,12 @@ public final class MemberNodes {
 
     /** A node for {@code member}, the way the menu places one: the node, then its member, which gives it its pins. */
     public static GraphElementModel create(GraphNodeCreationData data, Member member, boolean set) {
-        Class<? extends MemberNode<?>> type = switch (member) {
-            case MemberFunction function -> nodeFor(function);
-            case MemberProperty property -> set ? SetProperty.class : GetProperty.class;
-            case MemberStruct struct -> BreakStruct.class;
-        };
+        Class<? extends MemberNode<?>> type =
+                switch (member) {
+                    case MemberFunction function -> nodeFor(function);
+                    case MemberProperty property -> set ? SetProperty.class : GetProperty.class;
+                    case MemberStruct struct -> BreakStruct.class;
+                };
         GraphElementModel created = CustomGraphModelImpl.createNodeFromData(data, type);
         if (created instanceof NodeModel node) {
             GraphAuthoring.setOption(node, MEMBER_OPTION, member.ref());
@@ -134,7 +139,8 @@ public final class MemberNodes {
         }
         // a plain copy: the node list keeps a null hole where a deleted node was
         for (var node : new ArrayList<>(model.getNodeModels())) {
-            if (node instanceof ICustomNodeModel custom && custom.getNode() instanceof MemberNode<?> memberNode
+            if (node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof MemberNode<?> memberNode
                     && node instanceof NodeModel nodeModel) {
                 Shape live = memberNode.liveShape();
                 if (live != null) {
@@ -157,11 +163,16 @@ public final class MemberNodes {
      * @param exec   {@code Trigger} in, {@code Then} out
      * @param latent {@code Trigger} in, {@code Completed} out — a latent call's ({@link CallLatent})
      */
-    record Shape(boolean exec, boolean latent, @Nullable TypeHandle target, List<Pin> options, List<Pin> inputs,
-                 List<Pin> outputs, List<String> flows) {
+    record Shape(
+            boolean exec,
+            boolean latent,
+            @Nullable TypeHandle target,
+            List<Pin> options,
+            List<Pin> inputs,
+            List<Pin> outputs,
+            List<String> flows) {
 
-        record Pin(String id, TypeHandle type) {
-        }
+        record Pin(String id, TypeHandle type) {}
 
         Shape(boolean exec, @Nullable TypeHandle target, List<Pin> inputs, List<Pin> outputs) {
             this(exec, false, target, List.of(), inputs, outputs, List.of());
@@ -189,7 +200,11 @@ public final class MemberNodes {
 
         private static void write(StringBuilder out, String kind, List<Pin> pins) {
             for (Pin pin : pins) {
-                out.append(kind).append('\t').append(pin.id()).append('\t').append(pin.type().getIdentification())
+                out.append(kind)
+                        .append('\t')
+                        .append(pin.id())
+                        .append('\t')
+                        .append(pin.type().getIdentification())
                         .append('\n');
             }
         }
@@ -204,12 +219,13 @@ public final class MemberNodes {
             List<String> flows = new ArrayList<>();
             for (String line : text.split("\n")) {
                 String[] fields = line.split("\t");
-                List<Pin> pins = switch (fields[0]) {
-                    case "option" -> options;
-                    case "in" -> inputs;
-                    case "out" -> outputs;
-                    default -> null;
-                };
+                List<Pin> pins =
+                        switch (fields[0]) {
+                            case "option" -> options;
+                            case "in" -> inputs;
+                            case "out" -> outputs;
+                            default -> null;
+                        };
                 if (pins != null) {
                     if (fields.length > 2) {
                         pins.add(new Pin(fields[1], TypeHandle.create(fields[2])));
@@ -225,8 +241,7 @@ public final class MemberNodes {
                         }
                     }
                     case "target" -> target = fields.length > 1 ? TypeHandle.create(fields[1]) : null;
-                    default -> {
-                    }
+                    default -> {}
                 }
             }
             return new Shape(exec, latent, target, options, inputs, outputs, flows);
@@ -284,7 +299,8 @@ public final class MemberNodes {
                 }
                 List<String> flows = new ArrayList<>();
                 if (ScriptMembers.isTask(function)) {
-                    for (MemberDelegate delegate : ScriptMembers.delegatesOf(function.result().type())) {
+                    for (MemberDelegate delegate :
+                            ScriptMembers.delegatesOf(function.result().type())) {
                         flows.add(delegate.name());
                     }
                     MemberStruct payload = CallTask.payloadOf(function);
@@ -294,13 +310,23 @@ public final class MemberNodes {
                         }
                     }
                 }
-                yield new Shape(!function.pure() && !function.latent(), function.latent(),
-                        targetPin(function.owner(), function.isStatic(), graphType), options, inputs, outputs, flows);
+                yield new Shape(
+                        !function.pure() && !function.latent(),
+                        function.latent(),
+                        targetPin(function.owner(), function.isStatic(), graphType),
+                        options,
+                        inputs,
+                        outputs,
+                        flows);
             }
             case MemberProperty property -> {
                 Shape.Pin value = new Shape.Pin(VALUE, property.pin().handle());
-                yield set ? new Shape(true, targetPin(property.owner(), false, graphType), List.of(value),
-                        List.of(new Shape.Pin(OUTPUT, property.pin().handle())))
+                yield set
+                        ? new Shape(
+                                true,
+                                targetPin(property.owner(), false, graphType),
+                                List.of(value),
+                                List.of(new Shape.Pin(OUTPUT, property.pin().handle())))
                         : new Shape(false, targetPin(property.owner(), false, graphType), List.of(), List.of(value));
             }
             case MemberStruct struct -> {
@@ -308,7 +334,8 @@ public final class MemberNodes {
                 for (MemberProperty field : struct.fields()) {
                     outputs.add(new Shape.Pin(field.name(), field.pin().handle()));
                 }
-                yield new Shape(false, null, List.of(new Shape.Pin(STRUCT, struct.pin().handle())), outputs);
+                yield new Shape(
+                        false, null, List.of(new Shape.Pin(STRUCT, struct.pin().handle())), outputs);
             }
         };
     }
@@ -319,8 +346,7 @@ public final class MemberNodes {
     public abstract static class MemberNode<M extends Member> extends AnnotatedNode {
 
         /** The member the node was last defined with. */
-        private record Resolved<M>(@Nullable M member) {
-        }
+        private record Resolved<M>(@Nullable M member) {}
 
         @Nullable
         private volatile Resolved<M> resolved;
@@ -337,7 +363,8 @@ public final class MemberNodes {
          */
         final MemberCall callFor(com.lowdragmc.kilagraph.graph.exec.GraphExecutor executor) {
             return executor.getEnvironment() instanceof MemberCallScope.Holder holder
-                    ? holder.memberCalls().of(this) : call;
+                    ? holder.memberCalls().of(this)
+                    : call;
         }
 
         /** The kind of graph this node sits in — what its target is aimed by ({@link MemberGraphModel}). */
@@ -387,8 +414,8 @@ public final class MemberNodes {
 
         /** The title for a member that is gone. */
         protected Component missingTitle(String ref) {
-            return Component.translatableWithFallback("es.node.member.missing", "Missing: %s",
-                    ref.substring(ref.indexOf('#') + 1));
+            return Component.translatableWithFallback(
+                    "es.node.member.missing", "Missing: %s", ref.substring(ref.indexOf('#') + 1));
         }
 
         /**
@@ -398,8 +425,14 @@ public final class MemberNodes {
          */
         @Override
         protected final void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            ctx.addOption(MEMBER_OPTION, TypeHandles.STRING).withDefaultValue("").withoutConfigurator().build();
-            ctx.addOption(MIRROR_OPTION, TypeHandles.STRING).withDefaultValue("").withoutConfigurator().build();
+            ctx.addOption(MEMBER_OPTION, TypeHandles.STRING)
+                    .withDefaultValue("")
+                    .withoutConfigurator()
+                    .build();
+            ctx.addOption(MIRROR_OPTION, TypeHandles.STRING)
+                    .withDefaultValue("")
+                    .withoutConfigurator()
+                    .build();
             M member = resolve().member();
             if (member instanceof MemberFunction function) {
                 for (MemberParam param : function.params()) {
@@ -414,7 +447,9 @@ public final class MemberNodes {
                 }
             } else if (member == null) {
                 for (Shape.Pin option : Shape.parse(mirror()).options()) {
-                    ctx.addOption(option.id(), option.type()).withoutConfigurator().build();
+                    ctx.addOption(option.id(), option.type())
+                            .withoutConfigurator()
+                            .build();
                 }
             }
         }
@@ -445,7 +480,9 @@ public final class MemberNodes {
                 latentPins(ctx);
             }
             for (String flow : shape.flows()) {
-                ctx.addOutputPort(flow, TypeHandles.EXECUTION_FLOW).withConnectorUI(PortConnectorUI.FLOW).build();
+                ctx.addOutputPort(flow, TypeHandles.EXECUTION_FLOW)
+                        .withConnectorUI(PortConnectorUI.FLOW)
+                        .build();
             }
             if (shape.target() != null) {
                 ctx.addInputPort(ScriptTargets.PORT, shape.target())
@@ -500,11 +537,16 @@ public final class MemberNodes {
                         continue;
                     }
                     if (pin.name().indexOf('.') >= 0) {
-                        WarnOnce.warn("expanded-pin-name:" + pin.name(), "[es] {} would expand into a pin named '{}', "
-                                + "and a pin's name cannot hold a '.' — it is left off the node", param.name(), pin.name());
+                        WarnOnce.warn(
+                                "expanded-pin-name:" + pin.name(),
+                                "[es] {} would expand into a pin named '{}', "
+                                        + "and a pin's name cannot hold a '.' — it is left off the node",
+                                param.name(),
+                                pin.name());
                         continue;
                     }
-                    IInputPortBuilder<?> port = ctx.addInputPort(PinExpansions.pinId(param.name(), pin.name()), pin.type())
+                    IInputPortBuilder<?> port = ctx.addInputPort(
+                                    PinExpansions.pinId(param.name(), pin.name()), pin.type())
                             .withDisplayName(pin.label());
                     if (pin.tooltip() != null) {
                         port.withTooltips(Tooltips.of(pin.tooltip()));
@@ -550,8 +592,12 @@ public final class MemberNodes {
             if (member == null) {
                 return super.createDescriptionUI();
             }
-            return MemberDocs.describe(this, member.category(), member,
-                    targetPin(member.owner(), isStatic(member), graphType()), graphType());
+            return MemberDocs.describe(
+                    this,
+                    member.category(),
+                    member,
+                    targetPin(member.owner(), isStatic(member), graphType()),
+                    graphType());
         }
 
         protected boolean isStatic(M member) {
@@ -570,8 +616,11 @@ public final class MemberNodes {
         /** Says once that a node names a member this build does not have. */
         protected void warnMissing() {
             String ref = memberRef();
-            WarnOnce.warn("member-missing:" + ref, "a script names {}, which this build does not have — the node "
-                    + "does nothing; re-point it or remove it", ref);
+            WarnOnce.warn(
+                    "member-missing:" + ref,
+                    "a script names {}, which this build does not have — the node "
+                            + "does nothing; re-point it or remove it",
+                    ref);
         }
     }
 
@@ -596,8 +645,8 @@ public final class MemberNodes {
         numberShared(model, new int[1]);
     }
 
-    private static void numberShared(com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model,
-                                     int[] next) {
+    private static void numberShared(
+            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model, int[] next) {
         for (var node : model.getNodeModels()) {
             if (node instanceof ICustomNodeModel custom && custom.getNode() instanceof MemberNode<?> member) {
                 member.slot = next[0]++;
@@ -612,22 +661,27 @@ public final class MemberNodes {
     }
 
     private static void execPins(IPortDefinitionContext ctx) {
-        ctx.addInputPort(TRIGGER, TypeHandles.EXECUTION_FLOW).withConnectorUI(PortConnectorUI.FLOW).build();
-        ctx.addOutputPort(NEXT, TypeHandles.EXECUTION_FLOW).withConnectorUI(PortConnectorUI.FLOW).build();
+        ctx.addInputPort(TRIGGER, TypeHandles.EXECUTION_FLOW)
+                .withConnectorUI(PortConnectorUI.FLOW)
+                .build();
+        ctx.addOutputPort(NEXT, TypeHandles.EXECUTION_FLOW)
+                .withConnectorUI(PortConnectorUI.FLOW)
+                .build();
     }
 
     /** The struct a function's result is split into ({@code ScriptPin.split}), or null when it is handed over whole. */
     @Nullable
     static MemberStruct splitOf(MemberFunction function) {
         MemberFunction.MemberResult result = function.result();
-        return result == null || !result.split() ? null : ScriptMembers.of(result.type()).struct();
+        return result == null || !result.split()
+                ? null
+                : ScriptMembers.of(result.type()).struct();
     }
 
     /** One output per property of {@code struct}, named and described as the property is. */
     private static void fieldOutputs(IPortDefinitionContext ctx, MemberStruct struct) {
         for (MemberProperty field : struct.fields()) {
-            var port = ctx.addOutputPort(field.name(), field.pin().handle())
-                    .withDisplayName(MemberDocs.name(field));
+            var port = ctx.addOutputPort(field.name(), field.pin().handle()).withDisplayName(MemberDocs.name(field));
             Component tooltip = MemberDocs.tooltip(field);
             if (tooltip != null) {
                 port.withTooltips(Tooltips.of(tooltip));
@@ -637,8 +691,12 @@ public final class MemberNodes {
     }
 
     private static void latentPins(IPortDefinitionContext ctx) {
-        ctx.addInputPort(TRIGGER, TypeHandles.EXECUTION_FLOW).withConnectorUI(PortConnectorUI.FLOW).build();
-        ctx.addOutputPort(COMPLETED, TypeHandles.EXECUTION_FLOW).withConnectorUI(PortConnectorUI.FLOW).build();
+        ctx.addInputPort(TRIGGER, TypeHandles.EXECUTION_FLOW)
+                .withConnectorUI(PortConnectorUI.FLOW)
+                .build();
+        ctx.addOutputPort(COMPLETED, TypeHandles.EXECUTION_FLOW)
+                .withConnectorUI(PortConnectorUI.FLOW)
+                .build();
     }
 
     /**
@@ -671,7 +729,8 @@ public final class MemberNodes {
     }
 
     /** An argument's pin: its label and doc, and the value it starts with when it has an editor. */
-    private static void inputPin(IPortDefinitionContext ctx, MemberParam param, Component label, @Nullable Component doc) {
+    private static void inputPin(
+            IPortDefinitionContext ctx, MemberParam param, Component label, @Nullable Component doc) {
         PinType pin = param.pin();
         IInputPortBuilder<?> port = ctx.addInputPort(param.name(), pin.handle()).withDisplayName(label);
         if (doc != null) {
@@ -730,15 +789,19 @@ public final class MemberNodes {
             // ⚠️ an enum pin with no default shows its first choice and hands over null (KilaGraph's note on
             // DIRECTION), so it is given that choice — here, on this pin, not on the type every node shares
             return param.type().isEnum() && param.pin().handle().getDefaultValue() == null
-                    ? PinTypes.zero(param.type()) : null;
+                    ? PinTypes.zero(param.type())
+                    : null;
         }
         Class<?> type = PinTypes.box(param.type());
         if (TypeHandles.HDR_COLOR.equals(param.pin().handle())) {
             // a colour is written one way whatever the Java side keeps it as: 0xAARRGGBB, or r, g, b[, a]
             Vector4f rgba = Colors.parse(text);
             if (rgba == null) {
-                WarnOnce.warn("member-default:" + param.name() + ":" + text,
-                        "'{}' is not a colour (0xAARRGGBB, or r, g, b, a) — {}'s pin starts empty", text, param.name());
+                WarnOnce.warn(
+                        "member-default:" + param.name() + ":" + text,
+                        "'{}' is not a colour (0xAARRGGBB, or r, g, b, a) — {}'s pin starts empty",
+                        text,
+                        param.name());
                 return null;
             }
             return HDRColor.fromPremultiplied(rgba);
@@ -768,8 +831,12 @@ public final class MemberNodes {
             value = null;
         }
         if (value == null) {
-            WarnOnce.warn("member-default:" + param.name() + ":" + text, "'{}' is not a {} — {}'s pin starts empty",
-                    text, type.getSimpleName(), param.name());
+            WarnOnce.warn(
+                    "member-default:" + param.name() + ":" + text,
+                    "'{}' is not a {} — {}'s pin starts empty",
+                    text,
+                    type.getSimpleName(),
+                    param.name());
             return null;
         }
         return param.pin().pin(value);
@@ -782,7 +849,10 @@ public final class MemberNodes {
      * {@code Return Value}, and a {@code Target} for what it is called on unless it is static. A pure one has
      * no execution pins and is called when its result is read.
      */
-    @NodeAttribute(name = "es_call_function", group = GROUP, graphTypes = {EsScriptGraph.class, EsEventGraph.class})
+    @NodeAttribute(
+            name = "es_call_function",
+            group = GROUP,
+            graphTypes = {EsScriptGraph.class, EsEventGraph.class})
     public static class CallFunction extends MemberNode<MemberFunction> {
 
         @Override
@@ -790,10 +860,15 @@ public final class MemberNodes {
         protected MemberFunction lookUp(String ref) {
             MemberFunction function = ScriptMembers.function(ref);
             // ⚠️ Not one that hands back a task: called as a plain function it would start the task and drop it, with
-            // nothing waiting and nothing said — a node saved before the function's class had delegates is a missing one.
+            // nothing waiting and nothing said — a node saved before the function's class had delegates is a missing
+            // one.
             // Nor a latent one, which would start its wait and go on at once, then again when the wait was over
-            return function == null || ScriptMembers.returnsTask(function) || function.latent()
-                    || ScriptMembers.problemOf(function) != null ? null : function;
+            return function == null
+                            || ScriptMembers.returnsTask(function)
+                            || function.latent()
+                            || ScriptMembers.problemOf(function) != null
+                    ? null
+                    : function;
         }
 
         @Override
@@ -888,7 +963,10 @@ public final class MemberNodes {
      * <p>Reached again while its task still waits, the node starts another beside it, as Unreal's calls its factory on
      * every execution; both come back through this node.
      */
-    @NodeAttribute(name = "es_call_task", group = GROUP, graphTypes = {EsScriptGraph.class})
+    @NodeAttribute(
+            name = "es_call_task",
+            group = GROUP,
+            graphTypes = {EsScriptGraph.class})
     public static class CallTask extends MemberNode<MemberFunction> {
 
         /**
@@ -897,6 +975,7 @@ public final class MemberNodes {
          */
         private static final class TaskResume extends NodeResume {
             private final String pin;
+
             @Nullable
             private final Object value;
 
@@ -913,7 +992,8 @@ public final class MemberNodes {
             if (function.result() == null) {
                 return null;
             }
-            for (MemberDelegate delegate : ScriptMembers.delegatesOf(function.result().type())) {
+            for (MemberDelegate delegate :
+                    ScriptMembers.delegatesOf(function.result().type())) {
                 if (delegate.handsOver()) {
                     return ScriptMembers.of(delegate.payload()).struct();
                 }
@@ -926,7 +1006,8 @@ public final class MemberNodes {
         protected MemberFunction lookUp(String ref) {
             MemberFunction function = ScriptMembers.function(ref);
             return function != null && ScriptMembers.isTask(function) && ScriptMembers.problemOf(function) == null
-                    ? function : null;
+                    ? function
+                    : null;
         }
 
         @Override
@@ -947,7 +1028,8 @@ public final class MemberNodes {
             ctx.addOutputPort(RESULT, function.result().pin().handle())
                     .withDisplayName(Component.translatableWithFallback("es.node.member.async_task", "Async Task"))
                     .build();
-            for (MemberDelegate delegate : ScriptMembers.delegatesOf(function.result().type())) {
+            for (MemberDelegate delegate :
+                    ScriptMembers.delegatesOf(function.result().type())) {
                 var port = ctx.addOutputPort(delegate.name(), TypeHandles.EXECUTION_FLOW)
                         .withConnectorUI(PortConnectorUI.FLOW)
                         .withDisplayName(MemberDocs.delegateLabel(delegate));
@@ -1004,8 +1086,11 @@ public final class MemberNodes {
             LatentHost host = run == null ? null : run.latent();
             if (!(host instanceof ScriptTaskHost tasks)) {
                 // Unreal refuses a latent node outside the graphs that can hold one; one reached here waits on nothing
-                WarnOnce.warn("member-task-no-host:" + memberRef(), "{} starts a task, which only a run that can hold "
-                        + "one — an ability's, a character script's — can; it does nothing here", function.displayName());
+                WarnOnce.warn(
+                        "member-task-no-host:" + memberRef(),
+                        "{} starts a task, which only a run that can hold "
+                                + "one — an ability's, a character script's — can; it does nothing here",
+                        function.displayName());
                 ctx.flow(NEXT);
                 return;
             }
@@ -1019,7 +1104,8 @@ public final class MemberNodes {
                 // its chain would run in whatever the host runs next — a Per Actor ability's next run. Unreal's ended
                 // task is garbage, and nothing reaches it any more. What it says as it is let go of is still heard, as
                 // Unreal's OnDestroy broadcasts are (Start Ability State's)
-                for (MemberDelegate delegate : ScriptMembers.delegatesOf(function.result().type())) {
+                for (MemberDelegate delegate :
+                        ScriptMembers.delegatesOf(function.result().type())) {
                     String pin = delegate.name();
                     delegate.binder().bind(task, handed -> {
                         if (tasks.hasTask(task) || tasks.isLettingGo(task)) {
@@ -1028,8 +1114,10 @@ public final class MemberNodes {
                     });
                 }
                 if (!tasks.beginTask(task)) {
-                    WarnOnce.warn("member-task-after-end:" + memberRef(), "{} was reached after its run ended — the "
-                            + "task was not started", function.displayName());
+                    WarnOnce.warn(
+                            "member-task-after-end:" + memberRef(),
+                            "{} was reached after its run ended — the " + "task was not started",
+                            function.displayName());
                 }
             }
             ctx.flow(NEXT);
@@ -1037,6 +1125,7 @@ public final class MemberNodes {
 
         /** How deep delegate chains run inside one another — Unreal's {@code GScriptRecurseLimit} ({@code ScriptCore.cpp:79}). */
         public static final int RECURSE_LIMIT = 120;
+
         private static final ThreadLocal<int[]> DEPTH = ThreadLocal.withInitial(() -> new int[1]);
 
         /**
@@ -1048,8 +1137,12 @@ public final class MemberNodes {
         private static void fire(ScriptTaskHost tasks, NodeModel node, String pin, @Nullable Object handed) {
             int[] depth = DEPTH.get();
             if (depth[0] >= RECURSE_LIMIT) {
-                WarnOnce.warn("member-task-recursion:" + node.getUid(), "a task's '{}' ran its chain inside itself {} "
-                        + "deep — its wait is set off by what the chain does; stopped there", pin, RECURSE_LIMIT);
+                WarnOnce.warn(
+                        "member-task-recursion:" + node.getUid(),
+                        "a task's '{}' ran its chain inside itself {} "
+                                + "deep — its wait is set off by what the chain does; stopped there",
+                        pin,
+                        RECURSE_LIMIT);
                 return;
             }
             depth[0]++;
@@ -1073,7 +1166,10 @@ public final class MemberNodes {
      * {@code Retriggerable Delay} starts it over. A run with no host to wait under — a notify script — says so once
      * and stops, as Unreal refuses a latent node in a function graph.
      */
-    @NodeAttribute(name = "es_call_latent", group = GROUP, graphTypes = {EsScriptGraph.class})
+    @NodeAttribute(
+            name = "es_call_latent",
+            group = GROUP,
+            graphTypes = {EsScriptGraph.class})
     public static class CallLatent extends MemberNode<MemberFunction> {
 
         @Override
@@ -1126,8 +1222,10 @@ public final class MemberNodes {
             }
             if (run == null || run.latent() == null) {
                 // nothing here would ever run the node again — said once rather than left as a pin that never fires
-                WarnOnce.warn("member-latent-no-host:" + memberRef(), "{} waits, which only a run that can hold a "
-                        + "wait — an ability's, a character script's — can; it does nothing here",
+                WarnOnce.warn(
+                        "member-latent-no-host:" + memberRef(),
+                        "{} waits, which only a run that can hold a "
+                                + "wait — an ability's, a character script's — can; it does nothing here",
                         function.displayName());
                 return;
             }
@@ -1136,7 +1234,10 @@ public final class MemberNodes {
     }
 
     /** <b>Get</b> — one {@code @ScriptProperty}'s value, read when the pin is. */
-    @NodeAttribute(name = "es_get_property", group = GROUP, graphTypes = {EsScriptGraph.class, EsEventGraph.class})
+    @NodeAttribute(
+            name = "es_get_property",
+            group = GROUP,
+            graphTypes = {EsScriptGraph.class, EsEventGraph.class})
     public static class GetProperty extends MemberNode<MemberProperty> {
 
         @Override
@@ -1187,7 +1288,10 @@ public final class MemberNodes {
      * <b>Set</b> — one writable {@code @ScriptProperty}, through its setter when it has one; hands back the
      * value it holds afterwards, which is what Unreal's Set node does, and which shows a setter's clamp.
      */
-    @NodeAttribute(name = "es_set_property", group = GROUP, graphTypes = {EsScriptGraph.class, EsEventGraph.class})
+    @NodeAttribute(
+            name = "es_set_property",
+            group = GROUP,
+            graphTypes = {EsScriptGraph.class, EsEventGraph.class})
     public static class SetProperty extends MemberNode<MemberProperty> {
 
         @Override
@@ -1207,7 +1311,9 @@ public final class MemberNodes {
             targetPin(ctx, property.owner(), false, graphType());
             Component label = MemberDocs.name(property);
             inputPin(ctx, property.argument().getFirst(), label, MemberDocs.tooltip(property));
-            ctx.addOutputPort(OUTPUT, property.pin().handle()).withDisplayName(label).build();
+            ctx.addOutputPort(OUTPUT, property.pin().handle())
+                    .withDisplayName(label)
+                    .build();
         }
 
         @Override
@@ -1243,7 +1349,10 @@ public final class MemberNodes {
      * <b>Break</b> — one {@code @ScriptStruct} taken apart: the value in, each of its properties out. Unreal's
      * {@code K2Node_BreakStruct}; the struct's Make, where it has one, is a function of its own.
      */
-    @NodeAttribute(name = "es_break_struct", group = GROUP, graphTypes = {EsScriptGraph.class, EsEventGraph.class})
+    @NodeAttribute(
+            name = "es_break_struct",
+            group = GROUP,
+            graphTypes = {EsScriptGraph.class, EsEventGraph.class})
     public static class BreakStruct extends MemberNode<MemberStruct> {
 
         @Override
@@ -1270,8 +1379,8 @@ public final class MemberNodes {
                     .withoutConfigurator()
                     .build();
             for (MemberProperty field : struct.fields()) {
-                var port = ctx.addOutputPort(field.name(), field.pin().handle())
-                        .withDisplayName(MemberDocs.name(field));
+                var port =
+                        ctx.addOutputPort(field.name(), field.pin().handle()).withDisplayName(MemberDocs.name(field));
                 Component tooltip = MemberDocs.tooltip(field);
                 if (tooltip != null) {
                     port.withTooltips(Tooltips.of(tooltip));

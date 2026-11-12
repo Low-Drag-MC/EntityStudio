@@ -16,8 +16,7 @@ import java.util.List;
 public final class BlendSpace {
 
     /** One clip pinned at a point in the space. {@code y} is ignored on a 1D blend space. */
-    public record Sample(String clipName, float x, float y) {
-    }
+    public record Sample(String clipName, float x, float y) {}
 
     /**
      * How an axis's input is eased toward where it is asked to be — Unreal's
@@ -139,8 +138,14 @@ public final class BlendSpace {
      *                      {@code bWrapInput}.
      * @param smoothing     how the input is eased before it is used — see {@link Smoothing}.
      */
-    public record Axis(String name, float min, float max, int gridDivisions, boolean snapToGrid,
-                       boolean wrapInput, Smoothing smoothing) {
+    public record Axis(
+            String name,
+            float min,
+            float max,
+            int gridDivisions,
+            boolean snapToGrid,
+            boolean wrapInput,
+            Smoothing smoothing) {
         public Axis {
             if (max <= min) {
                 throw new IllegalArgumentException("axis '" + name + "' has empty range: " + min + ".." + max);
@@ -230,7 +235,7 @@ public final class BlendSpace {
     private final String name;
     private final boolean twoDimensional;
     private final Axis axisX;
-    private final Axis axisY;      // null on a 1D space
+    private final Axis axisY; // null on a 1D space
     private final Sample[] samples;
 
     // What the editor previews this space on is NOT here. It used to be — a Source Model reference

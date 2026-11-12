@@ -2,8 +2,6 @@ package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTraceEvent.Property;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -13,6 +11,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A node's data written out for the trace</b> — Unreal's {@code SerializeDebugDataToArchive} ({@code StateTreeTrace.cpp
@@ -32,8 +31,7 @@ public final class StateTreeTraceText {
     /** How values of a class this core does not know are written — an entity by its name, say ({@link #registerFormatter}). */
     private static final List<Map.Entry<Class<?>, Function<Object, String>>> FORMATTERS = new CopyOnWriteArrayList<>();
 
-    private StateTreeTraceText() {
-    }
+    private StateTreeTraceText() {}
 
     /** Writes values of {@code type} — and its subtypes — as {@code formatter} says, instead of their {@code toString}. */
     @SuppressWarnings("unchecked")
@@ -104,7 +102,9 @@ public final class StateTreeTraceText {
         if (StateTreeStructs.isJoml(type)) {
             return false;
         }
-        return value instanceof StateTreePropertyBag || value instanceof Collection<?> || type.isArray()
+        return value instanceof StateTreePropertyBag
+                || value instanceof Collection<?>
+                || type.isArray()
                 || type.isAnnotationPresent(StateTreeStruct.class);
     }
 
@@ -124,18 +124,19 @@ public final class StateTreeTraceText {
         if (value == null) {
             return "None";
         }
-        String text = switch (value) {
-            case Boolean b -> b ? "True" : "False";
-            case Float f -> number(f);
-            case Double d -> number(d);
-            case Number n -> n.toString();
-            case Enum<?> e -> e.name();
-            case GameplayTag tag -> tag.isValid() ? tag.name() : "None";
-            case Map<?, ?> map -> "{" + map.size() + "}";
-            case Collection<?> collection -> "[" + collection.size() + "]";
-            case Class<?> type -> type.getSimpleName();
-            default -> formatted(value);
-        };
+        String text =
+                switch (value) {
+                    case Boolean b -> b ? "True" : "False";
+                    case Float f -> number(f);
+                    case Double d -> number(d);
+                    case Number n -> n.toString();
+                    case Enum<?> e -> e.name();
+                    case GameplayTag tag -> tag.isValid() ? tag.name() : "None";
+                    case Map<?, ?> map -> "{" + map.size() + "}";
+                    case Collection<?> collection -> "[" + collection.size() + "]";
+                    case Class<?> type -> type.getSimpleName();
+                    default -> formatted(value);
+                };
         return text.length() > MAX_VALUE ? text.substring(0, MAX_VALUE - 1) + "…" : text;
     }
 

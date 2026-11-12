@@ -49,7 +49,8 @@ public abstract class MoveTransition {
      * 464} into {@code QueueNextMode}'s default), so there the rule fires and the mode is <i>not</i>
      * re-entered — the name and the behaviour disagree, and this follows the name.
      */
-    @Configurable(name = "es.movement.transition.allow_mode_reentry",
+    @Configurable(
+            name = "es.movement.transition.allow_mode_reentry",
             tips = "es.movement.transition.allow_mode_reentry.tips")
     public boolean allowModeReentry = false;
 
@@ -67,7 +68,8 @@ public abstract class MoveTransition {
      * whatever the flag says. The flag's description draws no such line, so this follows the
      * description.
      */
-    @Configurable(name = "es.movement.transition.first_substep_only",
+    @Configurable(
+            name = "es.movement.transition.first_substep_only",
             tips = "es.movement.transition.first_substep_only.tips")
     public boolean firstSubStepOnly = false;
 
@@ -93,21 +95,17 @@ public abstract class MoveTransition {
      *         when {@link #allowModeReentry}.
      */
     @Nullable
-    public abstract String evaluate(MoveState state, MoveInput input, MoveEnv env,
-                                    SharedSettings settings);
+    public abstract String evaluate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings);
 
     /** Called immediately before the switch this rule caused — Unreal's {@code Trigger}. */
-    public void onTrigger(MoveState state, String from, String to) {
-    }
+    public void onTrigger(MoveState state, String from, String to) {}
 
     /**
      * This rule was added to a mover — Unreal's {@code OnRegistered}. Called once per mover it is
      * put on, when the mover's table is built or the rule is added to a running one.
      */
-    public void onRegistered() {
-    }
+    public void onRegistered() {}
 
     /** This rule was taken off a mover — Unreal's {@code OnUnregistered}. */
-    public void onUnregistered() {
-    }
+    public void onUnregistered() {}
 }

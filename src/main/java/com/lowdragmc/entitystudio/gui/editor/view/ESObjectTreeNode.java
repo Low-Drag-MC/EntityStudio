@@ -2,12 +2,11 @@ package com.lowdragmc.entitystudio.gui.editor.view;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
+import java.util.List;
+import javax.annotation.Nonnull;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import org.jetbrains.annotations.Nullable;
-
-import javax.annotation.Nonnull;
-import java.util.List;
 
 /**
  * A lightweight, value-equal view of an {@link ESObject} for the Hierarchy {@link
@@ -21,8 +20,10 @@ public class ESObjectTreeNode implements ITreeNode<ESObject, Void> {
     @Nullable
     @Getter
     public final ESObjectTreeNode parent;
+
     @Getter
     public final int dimension;
+
     @Getter
     public final ESObject key;
 
@@ -44,6 +45,8 @@ public class ESObjectTreeNode implements ITreeNode<ESObject, Void> {
     @Override
     @Nonnull
     public List<ESObjectTreeNode> getChildren() {
-        return key.childObjects().stream().map(child -> new ESObjectTreeNode(this, child)).toList();
+        return key.childObjects().stream()
+                .map(child -> new ESObjectTreeNode(this, child))
+                .toList();
     }
 }

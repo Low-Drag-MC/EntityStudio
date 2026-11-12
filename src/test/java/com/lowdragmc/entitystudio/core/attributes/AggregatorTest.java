@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.core.attributes;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * {@link Aggregator}: the one formula every buff, debuff, cost and armour value in the game is
@@ -40,8 +40,8 @@ class AggregatorTest {
         Aggregator additive = new Aggregator();
         additive.add(1, ModOp.MULTIPLY_ADDITIVE, 1.5f);
         additive.add(2, ModOp.MULTIPLY_ADDITIVE, 1.5f);
-        assertEquals(200f, additive.evaluate(100f), EPS,
-                "the additive multiply adds the fractions first: 1 + 0.5 + 0.5");
+        assertEquals(
+                200f, additive.evaluate(100f), EPS, "the additive multiply adds the fractions first: 1 + 0.5 + 0.5");
 
         // …and the op that exists precisely so an author can ask for the other answer
         Aggregator compound = new Aggregator();
@@ -92,7 +92,10 @@ class AggregatorTest {
         a.add(2, ModOp.OVERRIDE, 7f);
         a.add(3, ModOp.OVERRIDE, 9f);
         a.add(4, ModOp.MULTIPLY_COMPOUND, 100f);
-        assertEquals(7f, a.evaluate(100f), EPS,
+        assertEquals(
+                7f,
+                a.evaluate(100f),
+                EPS,
                 "the first qualifying override short-circuits, so the order they were added in is part of the answer");
     }
 
@@ -112,11 +115,11 @@ class AggregatorTest {
     @Test
     void theWholeFormulaInOnePile() {
         Aggregator a = new Aggregator();
-        a.add(1, ModOp.ADD_BASE, 10f);          // 100 + 10          = 110
-        a.add(2, ModOp.MULTIPLY_ADDITIVE, 2f);  // × (1 + 1)         = 220
-        a.add(3, ModOp.DIVIDE_ADDITIVE, 3f);    // ÷ (1 + 2)         = 73.3333
-        a.add(4, ModOp.MULTIPLY_COMPOUND, 1.5f);// × 1.5             = 110
-        a.add(5, ModOp.ADD_FINAL, 5f);          // + 5               = 115
+        a.add(1, ModOp.ADD_BASE, 10f); // 100 + 10          = 110
+        a.add(2, ModOp.MULTIPLY_ADDITIVE, 2f); // × (1 + 1)         = 220
+        a.add(3, ModOp.DIVIDE_ADDITIVE, 3f); // ÷ (1 + 2)         = 73.3333
+        a.add(4, ModOp.MULTIPLY_COMPOUND, 1.5f); // × 1.5             = 110
+        a.add(5, ModOp.ADD_FINAL, 5f); // + 5               = 115
         assertEquals(115f, a.evaluate(100f), 1e-3f);
     }
 

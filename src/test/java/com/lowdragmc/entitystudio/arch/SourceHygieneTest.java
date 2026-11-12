@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.arch;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -8,8 +8,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
-
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>No source file may contain a raw NUL byte.</b>
@@ -53,13 +52,20 @@ class SourceHygieneTest {
                         });
             }
         }
-        assertTrue(offenders.isEmpty(), "raw NUL bytes make git treat a source file as binary — write \"\\0\" as "
-                + "an escape, not as the character:\n  " + String.join("\n  ", offenders));
+        assertTrue(
+                offenders.isEmpty(),
+                "raw NUL bytes make git treat a source file as binary — write \"\\0\" as "
+                        + "an escape, not as the character:\n  " + String.join("\n  ", offenders));
     }
 
     private static boolean isText(Path file) {
         String name = file.getFileName().toString();
-        return name.endsWith(".java") || name.endsWith(".json") || name.endsWith(".py") || name.endsWith(".md")
-                || name.endsWith(".lss") || name.endsWith(".toml") || name.endsWith(".mcmeta");
+        return name.endsWith(".java")
+                || name.endsWith(".json")
+                || name.endsWith(".py")
+                || name.endsWith(".md")
+                || name.endsWith(".lss")
+                || name.endsWith(".toml")
+                || name.endsWith(".mcmeta");
     }
 }

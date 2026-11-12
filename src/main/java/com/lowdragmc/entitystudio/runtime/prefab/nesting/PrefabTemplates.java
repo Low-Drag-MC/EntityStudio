@@ -3,16 +3,15 @@ package com.lowdragmc.entitystudio.runtime.prefab.nesting;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One side's baked templates (doc 42 §4.2). Each entry records the stamp of every file its bake read,
@@ -33,8 +32,7 @@ public final class PrefabTemplates implements PrefabBaker.Templates {
         long stamp(ResourceLocation id);
     }
 
-    private record Entry(@Nullable ESObject template, Map<ResourceLocation, Long> stamps) {
-    }
+    private record Entry(@Nullable ESObject template, Map<ResourceLocation, Long> stamps) {}
 
     private final Source source;
     private final Map<ResourceLocation, Entry> baked = new HashMap<>();
@@ -42,6 +40,7 @@ public final class PrefabTemplates implements PrefabBaker.Templates {
     private final Deque<ResourceLocation> building = new ArrayDeque<>();
     /** Per template being built, the stamps its bake has read so far. */
     private final Deque<Map<ResourceLocation, Long>> reading = new ArrayDeque<>();
+
     private final Set<ResourceLocation> saidCycle = new HashSet<>();
     /** Builds that hit a cycle; not cached, since where the loop is cut depends on request order. */
     private final Set<ResourceLocation> cutByALoop = new HashSet<>();
@@ -56,8 +55,11 @@ public final class PrefabTemplates implements PrefabBaker.Templates {
     public synchronized ESObject template(ResourceLocation id) {
         if (building.contains(id)) {
             if (saidCycle.add(id)) {
-                EntityStudio.LOGGER.error("[es] prefab {} contains itself (through {}); the occurrence "
-                        + "that closes the loop is kept as saved and not placed", id, building);
+                EntityStudio.LOGGER.error(
+                        "[es] prefab {} contains itself (through {}); the occurrence "
+                                + "that closes the loop is kept as saved and not placed",
+                        id,
+                        building);
             }
             // the asker depends on this file too, so it rebuilds once the cycle is fixed
             dependOn(Map.of(id, source.stamp(id)));
@@ -124,6 +126,8 @@ public final class PrefabTemplates implements PrefabBaker.Templates {
      * modification times can be second-granular, so the stamp may not have moved yet.
      */
     public synchronized void invalidate(ResourceLocation id) {
-        baked.entrySet().removeIf(entry -> entry.getKey().equals(id) || entry.getValue().stamps().containsKey(id));
+        baked.entrySet()
+                .removeIf(entry ->
+                        entry.getKey().equals(id) || entry.getValue().stamps().containsKey(id));
     }
 }

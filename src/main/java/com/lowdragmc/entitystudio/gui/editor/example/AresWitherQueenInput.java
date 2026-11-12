@@ -1,9 +1,16 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
@@ -23,33 +30,25 @@ import com.lowdragmc.entitystudio.runtime.input.triggers.ChordTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AbsNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
 /**
  * <b>The Wither Queen's keys</b>: which press is which row of the combo table, and the script that
@@ -97,8 +96,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  */
 public final class AresWitherQueenInput {
 
-    private AresWitherQueenInput() {
-    }
+    private AresWitherQueenInput() {}
 
     public static final String ATTACK_KEY = "key.mouse.left";
     public static final String SKILL_KEY = "key.keyboard.g";
@@ -117,15 +115,20 @@ public final class AresWitherQueenInput {
      *
      * @param targetingRef the context an aimed move adds while it aims — the two mouse buttons confirm and cancel
      */
-    public record Built(String contextRef, String scriptRef, Map<String, String> actions,
-                        String sprintModifier, String crouchModifier,
-                        String dodgeAction, String blockAction,
-                        String targetingRef, String confirmAction, String cancelAction) {
-    }
+    public record Built(
+            String contextRef,
+            String scriptRef,
+            Map<String, String> actions,
+            String sprintModifier,
+            String crouchModifier,
+            String dodgeAction,
+            String blockAction,
+            String targetingRef,
+            String confirmAction,
+            String cancelAction) {}
 
     /** One mapping on a key: an action, its trigger, and the modifier it is chorded on, if any. */
-    private record Mapping(String action, InputTrigger trigger, @Nullable String chord) {
-    }
+    private record Mapping(String action, InputTrigger trigger, @Nullable String chord) {}
 
     /** Writes her actions, context and script into {@code folder} — see {@code AresWitherQueenExample.install}. */
     public static Built build(String prefix, String folder) {
@@ -143,16 +146,18 @@ public final class AresWitherQueenInput {
         // the keys that mean confirm and cancel while an aimed move aims — the move adds them and takes them away
         String confirm = action(folder, prefix + "ConfirmTarget");
         String cancel = action(folder, prefix + "CancelTarget");
-        String targetingRef = ComboGraphs.write(InputContextResource.INSTANCE, folder, prefix + "Targeting",
+        String targetingRef = ComboGraphs.write(
+                InputContextResource.INSTANCE,
+                folder,
+                prefix + "Targeting",
                 GroundReticle.targetingContext(confirm, cancel));
 
         InputContextDef context = controls(actions, sprinting, crouching, dodge, block);
-        String contextRef = ComboGraphs.write(InputContextResource.INSTANCE, folder, prefix + "Controls",
-                context);
-        String scriptRef = ComboGraphs.write(ScriptResource.INSTANCE, folder, prefix + "Input",
-                script(actions, dodge, block, confirm, cancel));
-        return new Built(contextRef, scriptRef, actions, sprinting, crouching, dodge, block, targetingRef, confirm,
-                cancel);
+        String contextRef = ComboGraphs.write(InputContextResource.INSTANCE, folder, prefix + "Controls", context);
+        String scriptRef = ComboGraphs.write(
+                ScriptResource.INSTANCE, folder, prefix + "Input", script(actions, dodge, block, confirm, cancel));
+        return new Built(
+                contextRef, scriptRef, actions, sprinting, crouching, dodge, block, targetingRef, confirm, cancel);
     }
 
     /** {@code event.ares.attack.sprint_tap} → {@code AttackSprintTap}. */
@@ -166,45 +171,53 @@ public final class AresWitherQueenInput {
     }
 
     private static String action(String folder, String name) {
-        return ComboGraphs.write(InputActionResource.INSTANCE, folder, name,
-                new InputActionDef().valueType(InputValueType.BOOL));
+        return ComboGraphs.write(
+                InputActionResource.INSTANCE, folder, name, new InputActionDef().valueType(InputValueType.BOOL));
     }
 
     // ---- the context ----
 
-    private static InputContextDef controls(Map<String, String> actions, String sprinting, String crouching,
-                                            String dodge, String block) {
+    private static InputContextDef controls(
+            Map<String, String> actions, String sprinting, String crouching, String dodge, String block) {
         // a copy of the built-in controls, keeping the walk, the jump, the sprint, creative flight's
         // double tap and the sneak — the sneak only to sink while she flies: she has no crouch to play,
         // and the crouch row's modifier is its own action on the key itself (see the class javadoc)
-        InputContextDef context = InputCodecs.readContext(InputCodecs.writeContext(
-                BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS)));
-        context.bindings().removeIf(binding -> !BuiltinInputs.MOVE.equals(binding.actionId())
-                && !BuiltinInputs.JUMP.equals(binding.actionId())
-                && !BuiltinInputs.SPRINT.equals(binding.actionId())
-                && !BuiltinInputs.TOGGLE_FLY.equals(binding.actionId())
-                && !BuiltinInputs.SNEAK.equals(binding.actionId()));
+        InputContextDef context = InputCodecs.readContext(
+                InputCodecs.writeContext(BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS)));
+        context.bindings()
+                .removeIf(binding -> !BuiltinInputs.MOVE.equals(binding.actionId())
+                        && !BuiltinInputs.JUMP.equals(binding.actionId())
+                        && !BuiltinInputs.SPRINT.equals(binding.actionId())
+                        && !BuiltinInputs.TOGGLE_FLY.equals(binding.actionId())
+                        && !BuiltinInputs.SNEAK.equals(binding.actionId()));
         context.perspective(PerspectiveFilter.THIRD_PERSON);
-        context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_X),
-                new InputMappingDef(BuiltinInputs.LOOK)));
-        context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_Y),
+        context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_X), new InputMappingDef(BuiltinInputs.LOOK)));
+        context.bind(new InputBinding(
+                KeySpec.axis(KeyCatalogue.MOUSE_Y),
                 new InputMappingDef(BuiltinInputs.LOOK).modifier(InputExample.swizzleForLook())));
         context.bind(new InputBinding(KeySpec.raw(SPRINT_MODIFIER_KEY), new InputMappingDef(sprinting)));
         context.bind(new InputBinding(KeySpec.raw(CROUCH_MODIFIER_KEY), new InputMappingDef(crouching)));
 
-        bindKey(context, ATTACK_KEY, List.of(
-                new Mapping(actions.get(AresMoves.SPRINT_ATTACK_TAP), tap(), sprinting),
-                new Mapping(actions.get(AresMoves.SPRINT_ATTACK_HOLD), hold(), sprinting),
-                new Mapping(actions.get(AresMoves.CROUCH_ATTACK_TAP), tap(), crouching),
-                new Mapping(actions.get(AresMoves.CROUCH_ATTACK_HOLD), hold(), crouching),
-                new Mapping(actions.get(AresMoves.ATTACK_TAP), tap(), null),
-                new Mapping(actions.get(AresMoves.ATTACK_HOLD), hold(), null)));
-        bindKey(context, SKILL_KEY, List.of(
-                new Mapping(actions.get(AresMoves.SPRINT_SKILL_TAP), tap(), sprinting),
-                new Mapping(actions.get(AresMoves.CROUCH_SKILL_TAP), tap(), crouching),
-                new Mapping(actions.get(AresMoves.SKILL_TAP), tap(), null),
-                new Mapping(actions.get(AresMoves.SKILL_HOLD), hold(), null)));
-        context.bind(new InputBinding(KeySpec.raw(DODGE_KEY), new InputMappingDef(dodge).trigger(new PressedTrigger())));
+        bindKey(
+                context,
+                ATTACK_KEY,
+                List.of(
+                        new Mapping(actions.get(AresMoves.SPRINT_ATTACK_TAP), tap(), sprinting),
+                        new Mapping(actions.get(AresMoves.SPRINT_ATTACK_HOLD), hold(), sprinting),
+                        new Mapping(actions.get(AresMoves.CROUCH_ATTACK_TAP), tap(), crouching),
+                        new Mapping(actions.get(AresMoves.CROUCH_ATTACK_HOLD), hold(), crouching),
+                        new Mapping(actions.get(AresMoves.ATTACK_TAP), tap(), null),
+                        new Mapping(actions.get(AresMoves.ATTACK_HOLD), hold(), null)));
+        bindKey(
+                context,
+                SKILL_KEY,
+                List.of(
+                        new Mapping(actions.get(AresMoves.SPRINT_SKILL_TAP), tap(), sprinting),
+                        new Mapping(actions.get(AresMoves.CROUCH_SKILL_TAP), tap(), crouching),
+                        new Mapping(actions.get(AresMoves.SKILL_TAP), tap(), null),
+                        new Mapping(actions.get(AresMoves.SKILL_HOLD), hold(), null)));
+        context.bind(
+                new InputBinding(KeySpec.raw(DODGE_KEY), new InputMappingDef(dodge).trigger(new PressedTrigger())));
         // no trigger: down is triggered, up is completed — the block's whole life
         context.bind(new InputBinding(KeySpec.raw(BLOCK_KEY), new InputMappingDef(block)));
 
@@ -279,8 +292,8 @@ public final class AresWitherQueenInput {
      * new block — the key's every frame while held, gated on {@link AresMoves#ACTING} so it presses at
      * most once per gap.
      */
-    private static CompoundTag script(Map<String, String> actions, String dodge, String block, String confirm,
-                                      String cancel) {
+    private static CompoundTag script(
+            Map<String, String> actions, String dodge, String block, String confirm, String cancel) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
@@ -310,7 +323,8 @@ public final class AresWitherQueenInput {
         }
 
         NodeModel dodged = InputExample.event(model, dodge, y);
-        NodeModel toss = ComboGraphs.sendEvent(model, AresMoves.DODGE, dodgeDirection(model, 320, y + 60), "out", 1100, y);
+        NodeModel toss =
+                ComboGraphs.sendEvent(model, AresMoves.DODGE, dodgeDirection(model, 320, y + 60), "out", 1100, y);
         wire(model, dodged, "triggered", toss, "trigger");
         y += 600;
 
@@ -328,11 +342,12 @@ public final class AresWitherQueenInput {
         NodeModel raise = addFunction(model, AbilitySystemComponent.class, "pressInputID", new Vector2f(320, y));
         setInputConstant(raise, "inputID", AresMoves.BLOCK_INPUT);
         wire(model, which, "falseExec", raise, "trigger");
-        NodeModel lower = addFunction(model, AbilitySystemComponent.class, "releaseInputID", new Vector2f(320, y + 140));
+        NodeModel lower =
+                addFunction(model, AbilitySystemComponent.class, "releaseInputID", new Vector2f(320, y + 140));
         setInputConstant(lower, "inputID", AresMoves.BLOCK_INPUT);
         wire(model, held, "completed", lower, "trigger");
-        NodeModel busy = addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag",
-                new Vector2f(320, y + 420));
+        NodeModel busy =
+                addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag", new Vector2f(320, y + 420));
         setInputConstant(busy, "tagToCheck", AresMoves.ACTING);
         NodeModel free = addNode(model, BranchNode.class, new Vector2f(560, y + 280));
         wire(model, held, "triggered", free, "in");
@@ -344,11 +359,19 @@ public final class AresWitherQueenInput {
 
         // an aimed move's circle: put down, taken away — whatever waits on the player's confirm hears it
         NodeModel confirmed = InputExample.event(model, confirm, y);
-        wire(model, confirmed, "started",
-                addFunction(model, AbilitySystemComponent.class, "inputConfirm", new Vector2f(320, y)), "trigger");
+        wire(
+                model,
+                confirmed,
+                "started",
+                addFunction(model, AbilitySystemComponent.class, "inputConfirm", new Vector2f(320, y)),
+                "trigger");
         NodeModel cancelled = InputExample.event(model, cancel, y + 200);
-        wire(model, cancelled, "started",
-                addFunction(model, AbilitySystemComponent.class, "inputCancel", new Vector2f(320, y + 200)), "trigger");
+        wire(
+                model,
+                cancelled,
+                "started",
+                addFunction(model, AbilitySystemComponent.class, "inputCancel", new Vector2f(320, y + 200)),
+                "trigger");
 
         // her walk is four-way and her run forward only: running, she faces where she goes
         InputExample.faceTravelWhileSprinting(model, y + 400);
@@ -417,8 +440,13 @@ public final class AresWitherQueenInput {
     }
 
     /** {@link ComboGraphs#numberSelect} on a comparison's answer. */
-    private static NodeModel numberSelect(CustomGraphModelImpl model, NodeModel cond,
-                                          @Nullable Float ifTrue, @Nullable Float ifFalse, float x, float y) {
+    private static NodeModel numberSelect(
+            CustomGraphModelImpl model,
+            NodeModel cond,
+            @Nullable Float ifTrue,
+            @Nullable Float ifFalse,
+            float x,
+            float y) {
         return ComboGraphs.numberSelect(model, cond, "out", ifTrue, ifFalse, x, y);
     }
 }

@@ -81,10 +81,10 @@ public final class ClipRecorder {
         // bone between the two becomes ONE history step — see dragEnded.
         SceneEditor sceneEditor = preview.sceneEditor();
         if (sceneEditor != null) {
-            sceneEditor.addEventListener(com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents.MOUSE_DOWN,
-                    e -> recorder.dragBegan(), true);
-            sceneEditor.addEventListener(com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents.MOUSE_UP,
-                    e -> recorder.dragEnded(), true);
+            sceneEditor.addEventListener(
+                    com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents.MOUSE_DOWN, e -> recorder.dragBegan(), true);
+            sceneEditor.addEventListener(
+                    com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents.MOUSE_UP, e -> recorder.dragEnded(), true);
         }
         return recorder;
     }
@@ -92,11 +92,12 @@ public final class ClipRecorder {
     /** The bone the mouse went down on and how it stood — the "before" of a gizmo drag. */
     @Nullable
     private String dragJoint;
+
     @Nullable
     private BonePose dragBefore;
 
     private void dragBegan() {
-        dragEnded();   // a release the viewport never saw (the cursor left it) still closes its drag
+        dragEnded(); // a release the viewport never saw (the cursor left it) still closes its drag
         dragJoint = targetedJoint;
         dragBefore = dragJoint == null ? null : new BonePose(state.document.posedBone(dragJoint));
     }
@@ -115,7 +116,8 @@ public final class ClipRecorder {
             return;
         }
         BonePose after = new BonePose(state.document.posedBone(joint));
-        if (before.translation().equals(after.translation()) && before.rotation().equals(after.rotation())
+        if (before.translation().equals(after.translation())
+                && before.rotation().equals(after.rotation())
                 && before.scale().equals(after.scale())) {
             return;
         }
@@ -185,8 +187,12 @@ public final class ClipRecorder {
      *
      * @param only the only axis set this write may change, or null for all three
      */
-    public void pose(String jointName, Vector3f translation, Quaternionf rotation, Vector3f scale,
-                     @Nullable ClipDocument.AdditivePath only) {
+    public void pose(
+            String jointName,
+            Vector3f translation,
+            Quaternionf rotation,
+            Vector3f scale,
+            @Nullable ClipDocument.AdditivePath only) {
         ClipDocument document = state.document;
         float time = state.snap(state.playhead());
 
@@ -199,15 +205,13 @@ public final class ClipRecorder {
         Vector3f baseT = new Vector3f();
         Quaternionf baseR = new Quaternionf();
         Vector3f baseS = new Vector3f(1f, 1f, 1f);
-        AdditiveBake.baseTransform(document.sourceAsset(), preview.skeleton(), jointName, time,
-                baseT, baseR, baseS);
+        AdditiveBake.baseTransform(document.sourceAsset(), preview.skeleton(), jointName, time, baseT, baseR, baseS);
 
         // the whole correction the target implies, then the part of it the keys do not already say
         Vector3f totalT = new Vector3f();
         Quaternionf totalR = new Quaternionf();
         Vector3f totalS = new Vector3f(1f, 1f, 1f);
-        AdditiveBake.inverseCompose(baseT, baseR, baseS, translation, rotation, scale,
-                totalT, totalR, totalS);
+        AdditiveBake.inverseCompose(baseT, baseR, baseS, translation, rotation, scale, totalT, totalR, totalS);
 
         float[] keyedT = new float[3];
         float[] keyedR = new float[3];
@@ -223,7 +227,12 @@ public final class ClipRecorder {
                 new Vector3f(keyedT[0], keyedT[1], keyedT[2]),
                 AdditiveBake.eulerToQuaternion(keyedR),
                 new Vector3f(keyedS[0], keyedS[1], keyedS[2]),
-                totalT, totalR, totalS, offset, turn, resize);
+                totalT,
+                totalR,
+                totalS,
+                offset,
+                turn,
+                resize);
 
         BonePose posed = document.posedBone(jointName);
         if (only == null || only == ClipDocument.AdditivePath.TRANSLATION) {
@@ -253,8 +262,7 @@ public final class ClipRecorder {
         void record(String nameKey, String joint, BonePose before, BonePose after);
     }
 
-    private PoseHistory poseHistory = (nameKey, joint, before, after) -> {
-    };
+    private PoseHistory poseHistory = (nameKey, joint, before, after) -> {};
 
     public void setPoseHistory(PoseHistory history) {
         this.poseHistory = history;
@@ -272,8 +280,7 @@ public final class ClipRecorder {
     public void poseUndoable(String nameKey, String jointName, Runnable apply) {
         BonePose before = new BonePose(state.document.posedBone(jointName));
         apply.run();
-        poseHistory.record(nameKey, jointName, before,
-                new BonePose(state.document.posedBone(jointName)));
+        poseHistory.record(nameKey, jointName, before, new BonePose(state.document.posedBone(jointName)));
     }
 
     /** Drops every un-keyed pose — Unreal's Reset. */
@@ -315,8 +322,7 @@ public final class ClipRecorder {
         // ⚠️ No history entry is pushed here. The caller wraps this in ClipEditorView.edit, which
         // snapshots the whole document — one entry for one press of Key, however many bones it took.
         for (String joint : joints) {
-            foldPoseIntoKeys(document, joint,
-                    document.posedBones().getOrDefault(joint, BonePose.IDENTITY), time);
+            foldPoseIntoKeys(document, joint, document.posedBones().getOrDefault(joint, BonePose.IDENTITY), time);
         }
         document.clearPosed();
         state.notifyChanged();
@@ -352,8 +358,7 @@ public final class ClipRecorder {
             folded[path.ordinal()] = keyed;
         }
         for (ClipDocument.AdditivePath path : ClipDocument.AdditivePath.values()) {
-            document.insertKey(document.ensureAdditiveChannel(joint, path), time,
-                    folded[path.ordinal()]);
+            document.insertKey(document.ensureAdditiveChannel(joint, path), time, folded[path.ordinal()]);
         }
     }
 
@@ -430,18 +435,18 @@ public final class ClipRecorder {
         Vector3f baseT = new Vector3f();
         Quaternionf baseR = new Quaternionf();
         Vector3f baseS = new Vector3f(1f, 1f, 1f);
-        AdditiveBake.baseTransform(state.document.sourceAsset(), preview.skeleton(), jointName, time,
-                baseT, baseR, baseS);
+        AdditiveBake.baseTransform(
+                state.document.sourceAsset(), preview.skeleton(), jointName, time, baseT, baseR, baseS);
 
         Vector3f offset = new Vector3f();
         Quaternionf turn = new Quaternionf();
         Vector3f resize = new Vector3f();
-        AdditiveBake.inverseCompose(baseT, baseR, baseS, posedTranslation, posedRotation, posedScale,
-                offset, turn, resize);
+        AdditiveBake.inverseCompose(
+                baseT, baseR, baseS, posedTranslation, posedRotation, posedScale, offset, turn, resize);
         return switch (path) {
-            case TRANSLATION -> new float[]{offset.x, offset.y, offset.z};
+            case TRANSLATION -> new float[] {offset.x, offset.y, offset.z};
             case ROTATION -> AdditiveBake.quaternionToEuler(turn);
-            case SCALE -> new float[]{resize.x, resize.y, resize.z};
+            case SCALE -> new float[] {resize.x, resize.y, resize.z};
         };
     }
 }

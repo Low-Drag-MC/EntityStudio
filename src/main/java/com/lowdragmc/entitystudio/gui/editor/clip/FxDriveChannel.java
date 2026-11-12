@@ -51,11 +51,11 @@ public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
     /** The curve object these keys were last read from, or last written as. See the class note. */
     @Nullable
     private ClipCurve pulled;
+
     private float builtStart;
     private float builtLength = 1f;
 
-    public FxDriveChannel(NotifyDocument document, int notifyId, int driveIndex, int channelIndex,
-                          String label) {
+    public FxDriveChannel(NotifyDocument document, int notifyId, int driveIndex, int channelIndex, String label) {
         super(Interpolation.LINEAR);
         this.document = document;
         this.notifyId = notifyId;
@@ -130,9 +130,11 @@ public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
     protected void push() {
         ClipDocument.NotifyItem item = item();
         FxPropertyDrive drive = driveOf(item);
-        if (drive == null || channelIndex >= drive.channelCount() || keys.isEmpty()
+        if (drive == null
+                || channelIndex >= drive.channelCount()
+                || keys.isEmpty()
                 || drive.channel(channelIndex) != pulled) {
-            return;   // the notify was deleted, the drive re-bound, or this is not our curve
+            return; // the notify was deleted, the drive re-bound, or this is not our curve
         }
         ClipCurve built = write(builtStart, builtLength);
         pulled = built;
@@ -151,8 +153,8 @@ public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
             // value per progress becomes value per second
             float in = cubic ? values[k * 3] / length : 0f;
             float out = cubic ? values[k * 3 + 2] / length : 0f;
-            keys.add(new KeyedDocument.Key(start + times[k] * length, new float[]{value},
-                    new float[]{in}, new float[]{out}));
+            keys.add(new KeyedDocument.Key(
+                    start + times[k] * length, new float[] {value}, new float[] {in}, new float[] {out}));
         }
     }
 
@@ -213,7 +215,6 @@ public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
             return null;
         }
         var drives = ((TimedPhotonFxNotify) item.instance()).drives();
-        return driveIndex < drives.size() && drives.get(driveIndex) instanceof FxPropertyDrive drive
-                ? drive : null;
+        return driveIndex < drives.size() && drives.get(driveIndex) instanceof FxPropertyDrive drive ? drive : null;
     }
 }

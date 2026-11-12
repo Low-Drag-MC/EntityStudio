@@ -80,13 +80,12 @@ public record NotifyEvent(
             throw new IllegalArgumentException("notify " + instance + " on a negative track: " + track);
         }
         if (!(triggerChance >= 0f && triggerChance <= 1f)) {
-            throw new IllegalArgumentException("notify " + instance + " trigger chance outside [0, 1]: "
-                    + triggerChance);
+            throw new IllegalArgumentException(
+                    "notify " + instance + " trigger chance outside [0, 1]: " + triggerChance);
         }
         if (!instance.type().isUnknown()) {
             // the type's word, not the author's number — see the class note
-            duration = instance.kind() == NotifyKind.STATE
-                    ? Math.max(duration, MIN_STATE_DURATION) : 0f;
+            duration = instance.kind() == NotifyKind.STATE ? Math.max(duration, MIN_STATE_DURATION) : 0f;
         } else if (!(duration >= 0f)) {
             duration = 0f;
         }
@@ -95,8 +94,19 @@ public record NotifyEvent(
 
     /** An event of {@code notify}'s kind at its trigger defaults; the duration is used for a state and ignored for an instant. */
     public static NotifyEvent of(int id, float time, float duration, int track, Notify notify) {
-        return new NotifyEvent(id, time, duration, track, notify, DEFAULT_WEIGHT_THRESHOLD, 1f, true, false,
-                NotifyTickType.QUEUED, true, 0);
+        return new NotifyEvent(
+                id,
+                time,
+                duration,
+                track,
+                notify,
+                DEFAULT_WEIGHT_THRESHOLD,
+                1f,
+                true,
+                false,
+                NotifyTickType.QUEUED,
+                true,
+                0);
     }
 
     /** The colour the bar is drawn in: the author's, else the type's — {@code UAnimNotify::GetEditorColor}. */
@@ -145,64 +155,196 @@ public record NotifyEvent(
     // ---- withers: a record is immutable, and the editor and the tests change one thing at a time
 
     public NotifyEvent withId(int id) {
-        return new NotifyEvent(id, time, duration, track, instance, triggerWeightThreshold, triggerChance,
-                triggerOnDedicatedServer, triggerOnFollower, tickType, fireInEditor, color);
+        return new NotifyEvent(
+                id,
+                time,
+                duration,
+                track,
+                instance,
+                triggerWeightThreshold,
+                triggerChance,
+                triggerOnDedicatedServer,
+                triggerOnFollower,
+                tickType,
+                fireInEditor,
+                color);
     }
 
     public NotifyEvent withTime(float time) {
-        return new NotifyEvent(id, time, duration, track, instance, triggerWeightThreshold, triggerChance,
-                triggerOnDedicatedServer, triggerOnFollower, tickType, fireInEditor, color);
+        return new NotifyEvent(
+                id,
+                time,
+                duration,
+                track,
+                instance,
+                triggerWeightThreshold,
+                triggerChance,
+                triggerOnDedicatedServer,
+                triggerOnFollower,
+                tickType,
+                fireInEditor,
+                color);
     }
 
     public NotifyEvent withDuration(float duration) {
-        return new NotifyEvent(id, time, duration, track, instance, triggerWeightThreshold, triggerChance,
-                triggerOnDedicatedServer, triggerOnFollower, tickType, fireInEditor, color);
+        return new NotifyEvent(
+                id,
+                time,
+                duration,
+                track,
+                instance,
+                triggerWeightThreshold,
+                triggerChance,
+                triggerOnDedicatedServer,
+                triggerOnFollower,
+                tickType,
+                fireInEditor,
+                color);
     }
 
     public NotifyEvent withTrack(int track) {
-        return new NotifyEvent(id, time, duration, track, instance, triggerWeightThreshold, triggerChance,
-                triggerOnDedicatedServer, triggerOnFollower, tickType, fireInEditor, color);
+        return new NotifyEvent(
+                id,
+                time,
+                duration,
+                track,
+                instance,
+                triggerWeightThreshold,
+                triggerChance,
+                triggerOnDedicatedServer,
+                triggerOnFollower,
+                tickType,
+                fireInEditor,
+                color);
     }
 
     /** Another notify — normally of the same kind; the duration is re-normalised either way. */
     public NotifyEvent withInstance(Notify instance) {
-        return new NotifyEvent(id, time, duration, track, instance, triggerWeightThreshold, triggerChance,
-                triggerOnDedicatedServer, triggerOnFollower, tickType, fireInEditor, color);
+        return new NotifyEvent(
+                id,
+                time,
+                duration,
+                track,
+                instance,
+                triggerWeightThreshold,
+                triggerChance,
+                triggerOnDedicatedServer,
+                triggerOnFollower,
+                tickType,
+                fireInEditor,
+                color);
     }
 
     public NotifyEvent withTriggerWeightThreshold(float threshold) {
-        return new NotifyEvent(id, time, duration, track, instance, threshold, triggerChance,
-                triggerOnDedicatedServer, triggerOnFollower, tickType, fireInEditor, color);
+        return new NotifyEvent(
+                id,
+                time,
+                duration,
+                track,
+                instance,
+                threshold,
+                triggerChance,
+                triggerOnDedicatedServer,
+                triggerOnFollower,
+                tickType,
+                fireInEditor,
+                color);
     }
 
     public NotifyEvent withTriggerChance(float chance) {
-        return new NotifyEvent(id, time, duration, track, instance, triggerWeightThreshold, chance,
-                triggerOnDedicatedServer, triggerOnFollower, tickType, fireInEditor, color);
+        return new NotifyEvent(
+                id,
+                time,
+                duration,
+                track,
+                instance,
+                triggerWeightThreshold,
+                chance,
+                triggerOnDedicatedServer,
+                triggerOnFollower,
+                tickType,
+                fireInEditor,
+                color);
     }
 
     public NotifyEvent withTriggerOnDedicatedServer(boolean on) {
-        return new NotifyEvent(id, time, duration, track, instance, triggerWeightThreshold, triggerChance,
-                on, triggerOnFollower, tickType, fireInEditor, color);
+        return new NotifyEvent(
+                id,
+                time,
+                duration,
+                track,
+                instance,
+                triggerWeightThreshold,
+                triggerChance,
+                on,
+                triggerOnFollower,
+                tickType,
+                fireInEditor,
+                color);
     }
 
     public NotifyEvent withTriggerOnFollower(boolean on) {
-        return new NotifyEvent(id, time, duration, track, instance, triggerWeightThreshold, triggerChance,
-                triggerOnDedicatedServer, on, tickType, fireInEditor, color);
+        return new NotifyEvent(
+                id,
+                time,
+                duration,
+                track,
+                instance,
+                triggerWeightThreshold,
+                triggerChance,
+                triggerOnDedicatedServer,
+                on,
+                tickType,
+                fireInEditor,
+                color);
     }
 
     public NotifyEvent withTickType(NotifyTickType tickType) {
-        return new NotifyEvent(id, time, duration, track, instance, triggerWeightThreshold, triggerChance,
-                triggerOnDedicatedServer, triggerOnFollower, tickType, fireInEditor, color);
+        return new NotifyEvent(
+                id,
+                time,
+                duration,
+                track,
+                instance,
+                triggerWeightThreshold,
+                triggerChance,
+                triggerOnDedicatedServer,
+                triggerOnFollower,
+                tickType,
+                fireInEditor,
+                color);
     }
 
     public NotifyEvent withFireInEditor(boolean on) {
-        return new NotifyEvent(id, time, duration, track, instance, triggerWeightThreshold, triggerChance,
-                triggerOnDedicatedServer, triggerOnFollower, tickType, on, color);
+        return new NotifyEvent(
+                id,
+                time,
+                duration,
+                track,
+                instance,
+                triggerWeightThreshold,
+                triggerChance,
+                triggerOnDedicatedServer,
+                triggerOnFollower,
+                tickType,
+                on,
+                color);
     }
 
     /** {@code 0} hands the colour back to the type. */
     public NotifyEvent withColor(int argb) {
-        return new NotifyEvent(id, time, duration, track, instance, triggerWeightThreshold, triggerChance,
-                triggerOnDedicatedServer, triggerOnFollower, tickType, fireInEditor, argb);
+        return new NotifyEvent(
+                id,
+                time,
+                duration,
+                track,
+                instance,
+                triggerWeightThreshold,
+                triggerChance,
+                triggerOnDedicatedServer,
+                triggerOnFollower,
+                tickType,
+                fireInEditor,
+                argb);
     }
 }

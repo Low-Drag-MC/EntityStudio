@@ -16,8 +16,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
  */
 public final class DocumentFocus {
 
-    private DocumentFocus() {
-    }
+    private DocumentFocus() {}
 
     /** Makes {@code root} — a document editor's own element — able to hold the focus. */
     public static void claimFor(UIElement root) {

@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.core.montage;
 
-import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import org.junit.jupiter.api.Test;
 
 /** {@link AlphaBlend} against the numbers {@code FAlphaBlend} produces (doc 24 §4.9.2). */
 class AlphaBlendTest {
@@ -29,9 +29,9 @@ class AlphaBlendTest {
     void theDefaultCurveIsHermiteCubic() {
         AlphaBlend blend = new AlphaBlend(0.2f);
         assertEquals(AlphaBlendOption.HERMITE_CUBIC, blend.option());
-        blend.update(0.05f);   // alpha 0.25 -> smoothstep = 0.25² · (3 − 0.5)
+        blend.update(0.05f); // alpha 0.25 -> smoothstep = 0.25² · (3 − 0.5)
         assertEquals(0.15625f, blend.blendedValue(), EPS);
-        blend.update(0.05f);   // alpha 0.5 -> 0.5
+        blend.update(0.05f); // alpha 0.5 -> 0.5
         assertEquals(0.5f, blend.blendedValue(), EPS);
     }
 
@@ -61,9 +61,9 @@ class AlphaBlendTest {
         blend.initializeBlend(new MontageBlend(1f, AlphaBlendOption.LINEAR, ""));
         blend.setDesiredValue(0f);
         assertEquals(0f, blend.update(0f), 0f);
-        assertEquals(0.5f, blend.blendedValue(), EPS);       // nothing moved yet
-        assertEquals(0f, blend.alpha(), EPS);                 // but the alpha restarted
-        assertEquals(1f, blend.blendTimeRemaining(), EPS);    // over the whole blend-out time
+        assertEquals(0.5f, blend.blendedValue(), EPS); // nothing moved yet
+        assertEquals(0f, blend.alpha(), EPS); // but the alpha restarted
+        assertEquals(1f, blend.blendTimeRemaining(), EPS); // over the whole blend-out time
         blend.update(0.5f);
         assertEquals(0.25f, blend.blendedValue(), EPS);
         blend.update(0.5f);
@@ -77,7 +77,7 @@ class AlphaBlendTest {
         blend.update(0.5f);
         blend.setDesiredValue(0f);
         blend.update(0f);
-        assertEquals(0.5f, blend.blendTimeRemaining(), EPS);   // SetValueRange raises only the alpha flag
+        assertEquals(0.5f, blend.blendTimeRemaining(), EPS); // SetValueRange raises only the alpha flag
         blend.update(0.25f);
         assertEquals(0.25f, blend.blendedValue(), EPS);
     }
@@ -88,7 +88,7 @@ class AlphaBlendTest {
         blend.update(0.5f);
         blend.setBlendTime(0.25f);
         blend.update(0f);
-        assertEquals(0.125f, blend.blendTimeRemaining(), EPS);   // 0.25 · (1 − 0.5)
+        assertEquals(0.125f, blend.blendTimeRemaining(), EPS); // 0.25 · (1 − 0.5)
         blend.update(0.125f);
         assertTrue(blend.isComplete());
     }

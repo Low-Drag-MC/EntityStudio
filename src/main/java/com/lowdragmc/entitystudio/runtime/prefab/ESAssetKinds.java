@@ -31,16 +31,15 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptFile;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPresetCodec;
 import com.lowdragmc.lowdraglib2.gui.ui.UITemplate;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The kinds of asset a reference can name — an open set.</b> A registered kind gets everything
@@ -93,36 +92,47 @@ public final class ESAssetKinds {
 
     /** The segments of a blueprint asset the runtime reads, besides {@link ExposedVariables#SEGMENT}. */
     public static final String BLUEPRINT_IR_SEGMENT = "ir";
+
     public static final String BLUEPRINT_EVENT_SEGMENT = "event";
 
     public static final ESAssetKind<Mesh> MESH =
             register(ESAssetKind.builder(MESH_ID, Mesh.class).clientOnly().build());
     /** Any kind of material — a shader material, or a registered kind such as {@code es:equipped_armor} (doc 48 §5.2). */
-    public static final ESAssetKind<Material> MATERIAL =
-            register(ESAssetKind.builder(MATERIAL_ID, Material.class).clientOnly().build());
+    public static final ESAssetKind<Material> MATERIAL = register(
+            ESAssetKind.builder(MATERIAL_ID, Material.class).clientOnly().build());
     /** Read by a server for a montage's root motion and notifies (doc 24 §4.6). */
-    public static final ESAssetKind<Clip> CLIP =
-            register(ESAssetKind.builder(CLIP_ID, Clip.class).file("es_animation", ClipCodec::read).build());
+    public static final ESAssetKind<Clip> CLIP = register(ESAssetKind.builder(CLIP_ID, Clip.class)
+            .file("es_animation", ClipCodec::read)
+            .build());
     /** Read by a server to pose a montage over the bind pose ({@link ServerPoseEvaluation}). */
     public static final ESAssetKind<Skeleton> SKELETON = register(ESAssetKind.builder(SKELETON_ID, Skeleton.class)
-            .file("es_skeleton", SkeletonCodec::read).build());
+            .file("es_skeleton", SkeletonCodec::read)
+            .build());
     /**
      * The asset tag; what the runtime reads is one of the segments below. Read from a file, only
      * those segments are kept — the editor's node models are most of the file and nothing reads them.
      */
-    public static final ESAssetKind<CompoundTag> BLUEPRINT = register(ESAssetKind
-            .builder(BLUEPRINT_ID, CompoundTag.class)
-            .file(ExposedVariables.ASSET_TYPE, ESAssetKinds::runtimeSegments).build());
-    public static final ESAssetKind<BlendSpace> BLEND_SPACE =
-            register(ESAssetKind.builder(BLEND_SPACE_ID, BlendSpace.class).clientOnly().build());
+    public static final ESAssetKind<CompoundTag> BLUEPRINT =
+            register(ESAssetKind.builder(BLUEPRINT_ID, CompoundTag.class)
+                    .file(ExposedVariables.ASSET_TYPE, ESAssetKinds::runtimeSegments)
+                    .build());
+
+    public static final ESAssetKind<BlendSpace> BLEND_SPACE = register(
+            ESAssetKind.builder(BLEND_SPACE_ID, BlendSpace.class).clientOnly().build());
     /** Evaluated only where the keyboard is. */
     public static final ESAssetKind<InputActionDef> INPUT_ACTION =
-            register(ESAssetKind.builder(INPUT_ACTION_ID, InputActionDef.class).clientOnly().build());
+            register(ESAssetKind.builder(INPUT_ACTION_ID, InputActionDef.class)
+                    .clientOnly()
+                    .build());
+
     public static final ESAssetKind<InputContextDef> INPUT_CONTEXT =
-            register(ESAssetKind.builder(INPUT_CONTEXT_ID, InputContextDef.class).clientOnly().build());
+            register(ESAssetKind.builder(INPUT_CONTEXT_ID, InputContextDef.class)
+                    .clientOnly()
+                    .build());
     /** A script's graph model — the asset is the graph. */
-    public static final ESAssetKind<CompoundTag> SCRIPT =
-            register(ESAssetKind.builder(SCRIPT_ID, CompoundTag.class).file(ScriptFile.TYPE, data -> data).build());
+    public static final ESAssetKind<CompoundTag> SCRIPT = register(ESAssetKind.builder(SCRIPT_ID, CompoundTag.class)
+            .file(ScriptFile.TYPE, data -> data)
+            .build());
     /**
      * Advanced by a server itself: its notify windows are where gameplay is decided (doc 24 §4.5). A clip played as a
      * montage ({@link DynamicMontage}) is one too, composed from the clip by whichever side is asked for it.
@@ -132,10 +142,13 @@ public final class ESAssetKinds {
             .composedOf(CLIP, DynamicMontage::clipOf, (ref, clip) -> {
                 DynamicMontage recipe = DynamicMontage.parse(ref);
                 return recipe == null ? null : recipe.build(clip.duration());
-            }).build());
+            })
+            .build());
     /** The asset tag; what runs is {@link #COMPILED_MOVE_GRAPH}. */
     public static final ESAssetKind<CompoundTag> MOVE_GRAPH =
-            register(ESAssetKind.builder(MOVE_GRAPH_ID, CompoundTag.class).file("move_graph", data -> data).build());
+            register(ESAssetKind.builder(MOVE_GRAPH_ID, CompoundTag.class)
+                    .file("move_graph", data -> data)
+                    .build());
     /**
      * A user interface — <b>LDLib2's own {@code UIResource}, not one of ours</b>: a {@code UITemplate}
      * already is a browsable, serialisable description of an element tree with its stylesheets, and
@@ -148,78 +161,95 @@ public final class ESAssetKinds {
      * The server's before anyone's: every attribute it moves is the authority's number.
      */
     public static final ESAssetKind<EffectDef> EFFECT = register(ESAssetKind.builder(EFFECT_ID, EffectDef.class)
-            .file(EffectCodec.TYPE, EffectCodec::read).build());
+            .file(EffectCodec.TYPE, EffectCodec::read)
+            .build());
     /** A gameplay ability (doc 33 §4.4): the server decides whether one may run. */
     public static final ESAssetKind<AbilityDef> ABILITY = register(ESAssetKind.builder(ABILITY_ID, AbilityDef.class)
-            .file(AbilityCodec.TYPE, AbilityCodec::read).build());
+            .file(AbilityCodec.TYPE, AbilityCodec::read)
+            .build());
     /** Abilities granted together, each with the input it is bound to — Unreal's {@code UGameplayAbilitySet}. */
-    public static final ESAssetKind<AbilitySetDef> ABILITY_SET = register(ESAssetKind
-            .builder(ABILITY_SET_ID, AbilitySetDef.class)
-            .file(AbilitySetCodec.TYPE, AbilitySetCodec::read).build());
+    public static final ESAssetKind<AbilitySetDef> ABILITY_SET =
+            register(ESAssetKind.builder(ABILITY_SET_ID, AbilitySetDef.class)
+                    .file(AbilitySetCodec.TYPE, AbilitySetCodec::read)
+                    .build());
     /** A group of attributes (doc 33 §4.2) — the authored route; the other is {@code AttributeSets.define}. */
-    public static final ESAssetKind<AttributeSetDef> ATTRIBUTE_SET = register(ESAssetKind
-            .builder(ATTRIBUTE_SET_ID, AttributeSetDef.class)
-            .file(AttributeSetCodec.TYPE, AttributeSetCodec::read).build());
+    public static final ESAssetKind<AttributeSetDef> ATTRIBUTE_SET =
+            register(ESAssetKind.builder(ATTRIBUTE_SET_ID, AttributeSetDef.class)
+                    .file(AttributeSetCodec.TYPE, AttributeSetCodec::read)
+                    .build());
     /**
      * A damage formula's graph (doc 33 §4.3) — the asset is the graph, as a script's is, and whoever
      * runs it builds its runner from this tag. Decided by the server and sent, never worked out twice.
      */
-    public static final ESAssetKind<CompoundTag> CALCULATION = register(ESAssetKind
-            .builder(CALCULATION_ID, CompoundTag.class)
-            .file(CalculationCodec.TYPE, data -> data).build());
+    public static final ESAssetKind<CompoundTag> CALCULATION =
+            register(ESAssetKind.builder(CALCULATION_ID, CompoundTag.class)
+                    .file(CalculationCodec.TYPE, data -> data)
+                    .build());
     /**
      * A sense written as a graph (doc 50 §6) — Unreal's {@code UAISense_Blueprint}: the server's, as perception is; a
      * level makes one of it the first time a listener's config names it.
      */
-    public static final ESAssetKind<CompoundTag> SENSE = register(ESAssetKind
-            .builder(SENSE_ID, CompoundTag.class)
-            .file(com.lowdragmc.entitystudio.runtime.asset.SenseCodec.TYPE, data -> data).build());
+    public static final ESAssetKind<CompoundTag> SENSE = register(ESAssetKind.builder(SENSE_ID, CompoundTag.class)
+            .file(com.lowdragmc.entitystudio.runtime.asset.SenseCodec.TYPE, data -> data)
+            .build());
     /**
      * A state tree as edited (doc 52) — Unreal's {@code UStateTree}'s editor data. The server's, as Unreal's component runs
      * there; what runs is {@link #COMPILED_STATE_TREE}.
      */
-    public static final ESAssetKind<CompoundTag> STATE_TREE = register(ESAssetKind
-            .builder(STATE_TREE_ID, CompoundTag.class)
-            .file(com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec.TYPE, data -> data).build());
+    public static final ESAssetKind<CompoundTag> STATE_TREE =
+            register(ESAssetKind.builder(STATE_TREE_ID, CompoundTag.class)
+                    .file(com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec.TYPE, data -> data)
+                    .build());
     /**
      * A state tree task, condition, evaluator or consideration written as a graph (doc 52 §4.1) — Unreal's Blueprint
      * StateTree nodes: wherever a tree runs, so on both sides; a compiled tree keeps the payload it was compiled with.
      */
-    public static final ESAssetKind<CompoundTag> STATE_TREE_NODE = register(ESAssetKind
-            .builder(STATE_TREE_NODE_ID, CompoundTag.class)
-            .file(com.lowdragmc.entitystudio.runtime.asset.StateTreeNodeGraphCodec.TYPE, data -> data).build());
+    public static final ESAssetKind<CompoundTag> STATE_TREE_NODE =
+            register(ESAssetKind.builder(STATE_TREE_NODE_ID, CompoundTag.class)
+                    .file(com.lowdragmc.entitystudio.runtime.asset.StateTreeNodeGraphCodec.TYPE, data -> data)
+                    .build());
     /**
      * A targeting preset — Unreal's {@code UTargetingPreset}. ⚠️ One object is shared by every search
      * made with it, so nothing may change what it answers.
      */
-    public static final ESAssetKind<TargetingPreset> TARGETING_PRESET = register(ESAssetKind
-            .builder(TARGETING_PRESET_ID, TargetingPreset.class)
-            .file(TargetingPresetCodec.TYPE, TargetingPresetCodec::read).build());
+    public static final ESAssetKind<TargetingPreset> TARGETING_PRESET =
+            register(ESAssetKind.builder(TARGETING_PRESET_ID, TargetingPreset.class)
+                    .file(TargetingPresetCodec.TYPE, TargetingPresetCodec::read)
+                    .build());
     /**
      * A cue notify — what a cue tag looks like (Unreal's data-only GameplayCue notifies). Found by its tag, not by a
      * reference ({@code GameplayCueManager}). Only played where something is drawn, so a server never loads one.
      */
-    public static final ESAssetKind<GameplayCueNotifyDef> GAMEPLAY_CUE = register(ESAssetKind
-            .builder(GAMEPLAY_CUE_ID, GameplayCueNotifyDef.class).clientOnly()
-            .file(GameplayCueNotifyCodec.TYPE, GameplayCueNotifyCodec::read).build());
+    public static final ESAssetKind<GameplayCueNotifyDef> GAMEPLAY_CUE =
+            register(ESAssetKind.builder(GAMEPLAY_CUE_ID, GameplayCueNotifyDef.class)
+                    .clientOnly()
+                    .file(GameplayCueNotifyCodec.TYPE, GameplayCueNotifyCodec::read)
+                    .build());
     /**
      * A combo graph (doc 57 §11) — a character's moves and the ways from one to the next, run by the ability that names it.
      * Wherever its ability runs, so on both sides: a player's client predicts the next move, the server decides it.
      */
-    public static final ESAssetKind<com.lowdragmc.entitystudio.core.combo.ComboGraph> COMBO_GRAPH = register(ESAssetKind
-            .builder(COMBO_GRAPH_ID, com.lowdragmc.entitystudio.core.combo.ComboGraph.class)
-            .file(com.lowdragmc.entitystudio.runtime.asset.ComboGraphCodec.TYPE,
-                    com.lowdragmc.entitystudio.runtime.asset.ComboGraphCodec::read).build());
+    public static final ESAssetKind<com.lowdragmc.entitystudio.core.combo.ComboGraph> COMBO_GRAPH =
+            register(ESAssetKind.builder(COMBO_GRAPH_ID, com.lowdragmc.entitystudio.core.combo.ComboGraph.class)
+                    .file(
+                            com.lowdragmc.entitystudio.runtime.asset.ComboGraphCodec.TYPE,
+                            com.lowdragmc.entitystudio.runtime.asset.ComboGraphCodec::read)
+                    .build());
     /** Rigid bodies and constraints on a skeleton's bones (doc 56 §17.2) — both sides: a server may simulate a knockdown. */
-    public static final ESAssetKind<com.lowdragmc.entitystudio.core.physics.PhysicsAsset> PHYSICS_ASSET = register(ESAssetKind
-            .builder(PHYSICS_ASSET_ID, com.lowdragmc.entitystudio.core.physics.PhysicsAsset.class)
-            .file(com.lowdragmc.entitystudio.runtime.asset.PhysicsAssetCodec.TYPE,
-                    com.lowdragmc.entitystudio.runtime.asset.PhysicsAssetCodec::read).build());
+    public static final ESAssetKind<com.lowdragmc.entitystudio.core.physics.PhysicsAsset> PHYSICS_ASSET =
+            register(ESAssetKind.builder(PHYSICS_ASSET_ID, com.lowdragmc.entitystudio.core.physics.PhysicsAsset.class)
+                    .file(
+                            com.lowdragmc.entitystudio.runtime.asset.PhysicsAssetCodec.TYPE,
+                            com.lowdragmc.entitystudio.runtime.asset.PhysicsAssetCodec::read)
+                    .build());
     /** A body's surface and density — wherever its physics asset is. */
     public static final ESAssetKind<com.lowdragmc.entitystudio.core.physics.PhysicalMaterial> PHYSICAL_MATERIAL =
-            register(ESAssetKind.builder(PHYSICAL_MATERIAL_ID, com.lowdragmc.entitystudio.core.physics.PhysicalMaterial.class)
-                    .file(com.lowdragmc.entitystudio.runtime.asset.PhysicalMaterialCodec.TYPE,
-                            com.lowdragmc.entitystudio.runtime.asset.PhysicalMaterialCodec::read).build());
+            register(ESAssetKind.builder(
+                            PHYSICAL_MATERIAL_ID, com.lowdragmc.entitystudio.core.physics.PhysicalMaterial.class)
+                    .file(
+                            com.lowdragmc.entitystudio.runtime.asset.PhysicalMaterialCodec.TYPE,
+                            com.lowdragmc.entitystudio.runtime.asset.PhysicalMaterialCodec::read)
+                    .build());
 
     // ---- loadable, but named by nothing an author picks ----
 
@@ -227,36 +257,41 @@ public final class ESAssetKinds {
      * A prefab's shared template, by its id's full string ({@code ns:path}). Callers copy it; they
      * never mutate it.
      */
-    public static final ESAssetKind<ESObject> PREFAB = ESAssetKind.builder(PREFAB_ID, ESObject.class).build();
+    public static final ESAssetKind<ESObject> PREFAB =
+            ESAssetKind.builder(PREFAB_ID, ESObject.class).build();
 
     /** A blueprint's compiled pose graph. A server does not run one (doc 16 §4.1). */
     public static final ESAssetKind<CompoundTag> BLUEPRINT_IR = ESAssetKind.builder("blueprint_ir", CompoundTag.class)
-            .derivedFrom(BLUEPRINT, (ref, asset) ->
-                    asset.get(BLUEPRINT_IR_SEGMENT) instanceof CompoundTag ir ? ir : null)
-            .clientOnly().build();
+            .derivedFrom(
+                    BLUEPRINT, (ref, asset) -> asset.get(BLUEPRINT_IR_SEGMENT) instanceof CompoundTag ir ? ir : null)
+            .clientOnly()
+            .build();
     /** A blueprint's Event Graph, the KilaGraph model its interpreter walks. Client-only like the pose graph. */
-    public static final ESAssetKind<CompoundTag> BLUEPRINT_EVENT_GRAPH =
-            ESAssetKind.builder("blueprint_event_graph", CompoundTag.class)
-                    .derivedFrom(BLUEPRINT, (ref, asset) ->
-                            asset.get(BLUEPRINT_EVENT_SEGMENT) instanceof CompoundTag event ? event : null)
-                    .clientOnly().build();
+    public static final ESAssetKind<CompoundTag> BLUEPRINT_EVENT_GRAPH = ESAssetKind.builder(
+                    "blueprint_event_graph", CompoundTag.class)
+            .derivedFrom(
+                    BLUEPRINT,
+                    (ref, asset) -> asset.get(BLUEPRINT_EVENT_SEGMENT) instanceof CompoundTag event ? event : null)
+            .clientOnly()
+            .build();
     /**
      * What a component may override on a blueprint ({@link ExposedVariables}). A server reads it:
      * which variables replicate is decided there.
      */
-    public static final ESAssetKind<ListTag> BLUEPRINT_EXPOSED =
-            ESAssetKind.builder("blueprint_exposed", ListTag.class)
-                    .derivedFrom(BLUEPRINT, (ref, asset) ->
-                            asset.get(ExposedVariables.SEGMENT) instanceof ListTag list ? list : null)
-                    .build();
+    public static final ESAssetKind<ListTag> BLUEPRINT_EXPOSED = ESAssetKind.builder("blueprint_exposed", ListTag.class)
+            .derivedFrom(
+                    BLUEPRINT,
+                    (ref, asset) -> asset.get(ExposedVariables.SEGMENT) instanceof ListTag list ? list : null)
+            .build();
     /**
      * A movement graph compiled to programs, one per side shared by every body running it. A server
      * runs it: an authored layered move moves the body, and movement is the server's.
      */
-    public static final ESAssetKind<CompiledMoveGraph> COMPILED_MOVE_GRAPH =
-            ESAssetKind.builder("compiled_move_graph", CompiledMoveGraph.class)
-                    .derivedFrom(MOVE_GRAPH, MoveGraphAssetCompiler::compile)
-                    .invalidatedBy(MoveGraphContext::generation).build();
+    public static final ESAssetKind<CompiledMoveGraph> COMPILED_MOVE_GRAPH = ESAssetKind.builder(
+                    "compiled_move_graph", CompiledMoveGraph.class)
+            .derivedFrom(MOVE_GRAPH, MoveGraphAssetCompiler::compile)
+            .invalidatedBy(MoveGraphContext::generation)
+            .build();
     /**
      * A state tree compiled — Unreal's {@code UStateTree}'s runtime arrays: one per asset instance and side, shared by every
      * body running it ({@code StateTreeAssetCompiler}). It keeps the node graphs it was compiled with until
@@ -264,11 +299,12 @@ public final class ESAssetKinds {
      */
     public static final ESAssetKind<com.lowdragmc.entitystudio.core.statetree.StateTree> COMPILED_STATE_TREE =
             ESAssetKind.builder("compiled_state_tree", com.lowdragmc.entitystudio.core.statetree.StateTree.class)
-                    .derivedFrom(STATE_TREE, com.lowdragmc.entitystudio.runtime.statetree.StateTreeAssetCompiler::compile)
-                    .invalidatedBy(ESAssets::reloadGeneration).build();
+                    .derivedFrom(
+                            STATE_TREE, com.lowdragmc.entitystudio.runtime.statetree.StateTreeAssetCompiler::compile)
+                    .invalidatedBy(ESAssets::reloadGeneration)
+                    .build();
 
-    private ESAssetKinds() {
-    }
+    private ESAssetKinds() {}
 
     /**
      * Makes a kind nameable by its id. Registering the same kind again is harmless.
@@ -302,7 +338,7 @@ public final class ESAssetKinds {
 
     private static CompoundTag runtimeSegments(CompoundTag data) {
         CompoundTag kept = new CompoundTag();
-        for (String segment : new String[]{BLUEPRINT_IR_SEGMENT, BLUEPRINT_EVENT_SEGMENT, ExposedVariables.SEGMENT}) {
+        for (String segment : new String[] {BLUEPRINT_IR_SEGMENT, BLUEPRINT_EVENT_SEGMENT, ExposedVariables.SEGMENT}) {
             Tag value = data.get(segment);
             if (value != null) {
                 kept.put(segment, value);

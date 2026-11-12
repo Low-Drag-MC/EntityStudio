@@ -25,8 +25,7 @@ public final class SkinnedMeshDrawer implements IComponentDrawer<SkinnedMeshRend
 
     private static final Matrix4f AT_ROOT = new Matrix4f();
 
-    private SkinnedMeshDrawer() {
-    }
+    private SkinnedMeshDrawer() {}
 
     @Override
     public void draw(SkinnedMeshRendererComponent component, PrefabRenderContext context) {
@@ -71,7 +70,8 @@ public final class SkinnedMeshDrawer implements IComponentDrawer<SkinnedMeshRend
         if (!component.useFixedSkelBounds()) {
             PoseSourceComponent source = owner.root().getComponentInChildren(PoseSourceComponent.class);
             PhysicsAsset asset = source == null ? null : source.physics().physicsAsset();
-            if (asset != null && SkinBounds.addBodies(mesh, asset, bones, component.considerAllBodiesForBounds(), out)) {
+            if (asset != null
+                    && SkinBounds.addBodies(mesh, asset, bones, component.considerAllBodiesForBounds(), out)) {
                 return true;
             }
         }

@@ -1,7 +1,5 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -9,18 +7,23 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.junit.jupiter.api.Test;
+
 /** Ways through the air for a body that flies (doc 59 §5): what the volume holds, and what the search makes of it. */
 class NavVolumeSearchTest {
 
     private static final long STONE = NavTestWorld.STONE;
     private static final long WATER = NavTestWorld.WATER;
     private static final int FLIES = NavCapabilities.bits(NavCapabilities.FLY);
-    private static final NavAgent FLYER = NavAgent.of(0.6f, 0.6f, 0.5f, 0f, 3f, 4f, 2f, 2f, 2f, FLIES).withFlySpeed(6f);
-    private static final NavAgent TWO = NavAgent.of(1.9f, 1.9f, 0.5f, 0f, 3f, 4f, 2f, 2f, 2f, FLIES).withFlySpeed(6f);
-    private static final NavAgent THREE = NavAgent.of(2.9f, 2.9f, 0.5f, 0f, 3f, 4f, 2f, 2f, 2f, FLIES).withFlySpeed(6f);
+    private static final NavAgent FLYER =
+            NavAgent.of(0.6f, 0.6f, 0.5f, 0f, 3f, 4f, 2f, 2f, 2f, FLIES).withFlySpeed(6f);
+    private static final NavAgent TWO =
+            NavAgent.of(1.9f, 1.9f, 0.5f, 0f, 3f, 4f, 2f, 2f, 2f, FLIES).withFlySpeed(6f);
+    private static final NavAgent THREE =
+            NavAgent.of(2.9f, 2.9f, 0.5f, 0f, 3f, 4f, 2f, 2f, 2f, FLIES).withFlySpeed(6f);
 
-    private static NavPathfinder.Result find(NavTestWorld world, NavAgent agent, double sx, double sy, double sz,
-                                             double gx, double gy, double gz) {
+    private static NavPathfinder.Result find(
+            NavTestWorld world, NavAgent agent, double sx, double sy, double sz, double gx, double gy, double gz) {
         return new NavVolumeSearch().find(world, NavPathQuery.of(agent, sx, sy, sz, gx, gy, gz));
     }
 
@@ -41,7 +44,8 @@ class NavVolumeSearchTest {
         double half = agent.width16() / 32.0;
         double height = agent.height16() / 16.0;
         for (int i = 1; i < path.size(); i++) {
-            double length = Math.sqrt(Math.pow(path.x(i) - path.x(i - 1), 2) + Math.pow(path.y(i) - path.y(i - 1), 2)
+            double length = Math.sqrt(Math.pow(path.x(i) - path.x(i - 1), 2)
+                    + Math.pow(path.y(i) - path.y(i - 1), 2)
                     + Math.pow(path.z(i) - path.z(i - 1), 2));
             int steps = Math.max(1, (int) Math.ceil(length / 0.1));
             for (int s = 0; s <= steps; s++) {
@@ -52,10 +56,11 @@ class NavVolumeSearchTest {
                 for (int bx = (int) Math.floor(x - half); bx <= (int) Math.floor(x + half - 1.0E-6); bx++) {
                     for (int by = (int) Math.floor(y); by <= (int) Math.floor(y + height - 1.0E-6); by++) {
                         for (int bz = (int) Math.floor(z - half); bz <= (int) Math.floor(z + half - 1.0E-6); bz++) {
-                            assertFalse(NavVolume.blocks(world.info(bx, by, bz))
+                            assertFalse(
+                                    NavVolume.blocks(world.info(bx, by, bz))
                                             || NavBlockInfo.fluid(world.info(bx, by, bz)) == NavBlockInfo.FLUID_WATER,
-                                    "segment " + i + " at " + x + " " + y + " " + z + " runs into " + bx + " " + by + " "
-                                            + bz);
+                                    "segment " + i + " at " + x + " " + y + " " + z + " runs into " + bx + " " + by
+                                            + " " + bz);
                         }
                     }
                 }
@@ -131,16 +136,19 @@ class NavVolumeSearchTest {
         assertEquals(NavPathfinder.Status.SUCCESS, result.status(), "through the hole, not the water");
         assertFlown(world, FLYER, result.path());
         world.fill(10, 12, 4, 10, 13, 5, WATER);
-        assertFalse(new NavVolumeSearch().test(world, NavPathQuery.of(FLYER, 2.5, 5, 2.5, 20.5, 5, 2.5)),
+        assertFalse(
+                new NavVolumeSearch().test(world, NavPathQuery.of(FLYER, 2.5, 5, 2.5, 20.5, 5, 2.5)),
                 "a wall of water all the way: no way");
     }
 
     @Test
     void aGoalInsideStoneIsNoEnd() {
         NavTestWorld world = new NavTestWorld().ground().fill(20, 1, -8, 30, 20, 10, STONE);
-        assertEquals(NavPathfinder.Status.NO_END, find(world, FLYER, 2.5, 5, 2.5, 25.5, 10, 0.5).status());
-        NavPathfinder.Result nearest = new NavVolumeSearch().find(world, NavPathQuery.of(FLYER, 2.5, 5, 2.5, 25.5,
-                10, 0.5).withRequireNavigableEndLocation(false));
+        assertEquals(
+                NavPathfinder.Status.NO_END,
+                find(world, FLYER, 2.5, 5, 2.5, 25.5, 10, 0.5).status());
+        NavPathfinder.Result nearest = new NavVolumeSearch()
+                .find(world, NavPathQuery.of(FLYER, 2.5, 5, 2.5, 25.5, 10, 0.5).withRequireNavigableEndLocation(false));
         assertEquals(NavPathfinder.Status.PARTIAL, nearest.status(), "or as near as it gets");
         assertFlown(world, FLYER, nearest.path());
     }
@@ -168,11 +176,13 @@ class NavVolumeSearchTest {
         long hole = NavSection.key(0, 0, 0);
         boolean knows = false;
         for (int i = 0; i < path.sectionCount(); i++) {
-            knows |= path.sectionKey(i) == hole && path.sectionVersion(i) == world.section(0, 0, 0).version();
+            knows |= path.sectionKey(i) == hole
+                    && path.sectionVersion(i) == world.section(0, 0, 0).version();
         }
         assertTrue(knows, "the hole's section, at the version read");
         world.change(10, 12, 4, STONE);
-        assertTrue(world.section(0, 0, 0).version() != path.sectionVersion(indexOf(path, hole)),
+        assertTrue(
+                world.section(0, 0, 0).version() != path.sectionVersion(indexOf(path, hole)),
                 "a change there is a version the path did not read");
     }
 
@@ -193,7 +203,9 @@ class NavVolumeSearchTest {
     @Test
     void theSkyIsFlownWithoutBeingBuilt() {
         NavTestWorld world = new NavTestWorld().ground();
-        assertEquals(NavPathfinder.Status.START_UNKNOWN, find(world, FLYER, 8.5, 70, 8.5, 200.5, 70, 8.5).status(),
+        assertEquals(
+                NavPathfinder.Status.START_UNKNOWN,
+                find(world, FLYER, 8.5, 70, 8.5, 200.5, 70, 8.5).status(),
                 "no sky known: the start is in nobody's air");
 
         world.skyFromSy = 4;
@@ -239,10 +251,10 @@ class NavVolumeSearchTest {
      */
     @Test
     void aGoalShutInIsNoWayAndTheNearestIsItsOutside() {
-        NavTestWorld world = new NavTestWorld().ground()
-                .fill(40, 20, 40, 46, 26, 46, STONE).fill(41, 21, 41, 45, 25, 45, 0L);
-        NavPathfinder.Result none = new NavVolumeSearch().find(world,
-                NavPathQuery.of(FLYER, 2.5, 5, 2.5, 43.5, 22, 43.5).withAllowPartialPaths(false));
+        NavTestWorld world =
+                new NavTestWorld().ground().fill(40, 20, 40, 46, 26, 46, STONE).fill(41, 21, 41, 45, 25, 45, 0L);
+        NavPathfinder.Result none = new NavVolumeSearch()
+                .find(world, NavPathQuery.of(FLYER, 2.5, 5, 2.5, 43.5, 22, 43.5).withAllowPartialPaths(false));
         assertEquals(NavPathfinder.Status.FAIL, none.status());
         assertFalse(none.metUnknown(), "nothing unknown about it");
 
@@ -252,8 +264,8 @@ class NavVolumeSearchTest {
         assertNotNull(path);
         assertFlown(world, FLYER, path);
         int end = path.size() - 1;
-        double off = Math.max(Math.abs(path.x(end) - 43.5), Math.max(Math.abs(path.y(end) - 22.5),
-                Math.abs(path.z(end) - 43.5)));
+        double off = Math.max(
+                Math.abs(path.x(end) - 43.5), Math.max(Math.abs(path.y(end) - 22.5), Math.abs(path.z(end) - 43.5)));
         assertTrue(off < 4.5, "against the box: " + path.x(end) + " " + path.y(end) + " " + path.z(end));
         assertTrue(path.explored() < 1000, "found by the pieces: " + path.explored() + " anchors opened");
         assertFalse(path.isFrontier(), "nothing to wait for at its end: the box is known to be shut");
@@ -266,7 +278,9 @@ class NavVolumeSearchTest {
      */
     @Test
     void aBodyThatDoesNotFitTheShortWayIsSentRound() {
-        NavTestWorld world = new NavTestWorld().ground().fill(31, -32, -32, 31, 63, 15, STONE)
+        NavTestWorld world = new NavTestWorld()
+                .ground()
+                .fill(31, -32, -32, 31, 63, 15, STONE)
                 .fill(31, 20, 0, 31, 20, 15, 0L);
         NavPathfinder.Result small = find(world, FLYER, 8.5, 20, 8.5, 60.5, 20, 8.5);
         assertEquals(NavPathfinder.Status.SUCCESS, small.status());
@@ -291,7 +305,9 @@ class NavVolumeSearchTest {
      */
     @Test
     void aFarWayGoesByThePiecesThroughTheOneHole() {
-        NavTestWorld world = new NavTestWorld().ground().fill(24, -32, -32, 24, 63, 63, STONE)
+        NavTestWorld world = new NavTestWorld()
+                .ground()
+                .fill(24, -32, -32, 24, 63, 63, STONE)
                 .fill(24, 50, 56, 24, 51, 57, 0L);
         NavPathfinder.Result result = find(world, FLYER, 2.5, 5, 2.5, 50.5, 5, 2.5);
         assertEquals(NavPathfinder.Status.SUCCESS, result.status());
@@ -329,8 +345,8 @@ class NavVolumeSearchTest {
         assertTrue(path.explored() < 1000, "by the pieces, toward the goal's section: " + path.explored());
     }
 
-    private static final NavAgent DIVER = NavAgent.of(0.6f, 0.6f, 0.5f, 0f, 3f, 4f, 2f, 2f, 2f,
-            NavCapabilities.bits(NavCapabilities.DIVE));
+    private static final NavAgent DIVER =
+            NavAgent.of(0.6f, 0.6f, 0.5f, 0f, 3f, 4f, 2f, 2f, 2f, NavCapabilities.bits(NavCapabilities.DIVE));
 
     /**
      * A body that dives (doc 59 §11): through water only — a wall across a long pool, its one hole under the water,
@@ -338,8 +354,11 @@ class NavVolumeSearchTest {
      */
     @Test
     void aBodyThatDivesGoesThroughWaterAndNothingElse() {
-        NavTestWorld world = new NavTestWorld().ground().fill(0, 1, 0, 40, 20, 15, WATER)
-                .fill(20, -32, -32, 20, 63, 63, STONE).fill(20, 3, 10, 20, 4, 11, WATER);
+        NavTestWorld world = new NavTestWorld()
+                .ground()
+                .fill(0, 1, 0, 40, 20, 15, WATER)
+                .fill(20, -32, -32, 20, 63, 63, STONE)
+                .fill(20, 3, 10, 20, 4, 11, WATER);
         NavPathfinder.Result result = find(world, DIVER, 5.5, 10, 5.5, 35.5, 10, 5.5);
         assertEquals(NavPathfinder.Status.SUCCESS, result.status());
         NavPath path = result.path();
@@ -351,15 +370,17 @@ class NavVolumeSearchTest {
                 int x = (int) Math.floor(path.x(i - 1) + (path.x(i) - path.x(i - 1)) * t);
                 int y = (int) Math.floor(path.y(i - 1) + (path.y(i) - path.y(i - 1)) * t);
                 int z = (int) Math.floor(path.z(i - 1) + (path.z(i) - path.z(i - 1)) * t);
-                assertEquals(NavBlockInfo.FLUID_WATER, NavBlockInfo.fluid(world.info(x, y, z)),
+                assertEquals(
+                        NavBlockInfo.FLUID_WATER,
+                        NavBlockInfo.fluid(world.info(x, y, z)),
                         "segment " + i + " out of the water at " + x + " " + y + " " + z);
             }
         }
 
-        NavTestWorld pools = new NavTestWorld().ground().fill(0, 1, 0, 15, 10, 15, WATER)
-                .fill(32, 1, 0, 47, 10, 15, WATER);
-        NavPathfinder.Result apart = new NavVolumeSearch().find(pools,
-                NavPathQuery.of(DIVER, 5.5, 5, 5.5, 40.5, 5, 5.5).withAllowPartialPaths(false));
+        NavTestWorld pools =
+                new NavTestWorld().ground().fill(0, 1, 0, 15, 10, 15, WATER).fill(32, 1, 0, 47, 10, 15, WATER);
+        NavPathfinder.Result apart = new NavVolumeSearch()
+                .find(pools, NavPathQuery.of(DIVER, 5.5, 5, 5.5, 40.5, 5, 5.5).withAllowPartialPaths(false));
         assertEquals(NavPathfinder.Status.FAIL, apart.status(), "no water between them: no way");
     }
 

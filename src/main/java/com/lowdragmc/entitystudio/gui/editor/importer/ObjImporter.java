@@ -1,15 +1,13 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
 import com.lowdragmc.entitystudio.core.material.BlendMode;
+import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
-import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.mesh.obj.ObjMesh;
 import com.lowdragmc.entitystudio.core.mesh.obj.ObjParser;
-import org.joml.Matrix4f;
-
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -19,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.joml.Matrix4f;
 
 /**
  * Wavefront OBJ, imported as a <b>static</b> model: geometry, materials, textures, and no rig.
@@ -64,8 +63,8 @@ public final class ObjImporter implements ModelImporter {
         try {
             text = Files.readString(source.toPath(), StandardCharsets.UTF_8);
         } catch (IOException e) {
-            return ImportResult.failure(List.of(
-                    ImportIssue.error("obj_read", "Cannot read " + source.getName() + ": " + e.getMessage())));
+            return ImportResult.failure(
+                    List.of(ImportIssue.error("obj_read", "Cannot read " + source.getName() + ": " + e.getMessage())));
         }
 
         // ⚠️ V is flipped. OBJ's texture origin is bottom-left and every renderer this project
@@ -74,8 +73,7 @@ public final class ObjImporter implements ModelImporter {
         // texture shared between an obj and a glb lands the same way up in both.
         ObjMesh parsed = ObjParser.parse(text, true);
         if (parsed.groups().isEmpty()) {
-            return ImportResult.failure(List.of(
-                    ImportIssue.error("obj_empty", source.getName() + " has no faces.")));
+            return ImportResult.failure(List.of(ImportIssue.error("obj_empty", source.getName() + " has no faces.")));
         }
 
         Map<String, ObjParser.ObjMaterial> mtl = readMtl(source, parsed, issues);
@@ -89,8 +87,14 @@ public final class ObjImporter implements ModelImporter {
 
         for (int slot = 0; slot < parsed.groups().size(); slot++) {
             ObjMesh.ObjGroup group = parsed.groups().get(slot);
-            submeshes.add(new SubMesh(slot, transformPositions(group.positions(), bake),
-                    transformNormals(group.normals(), bake), group.uv0(), null, null, null,
+            submeshes.add(new SubMesh(
+                    slot,
+                    transformPositions(group.positions(), bake),
+                    transformNormals(group.normals(), bake),
+                    group.uv0(),
+                    null,
+                    null,
+                    null,
                     group.indices()));
             String name = group.material().isEmpty() ? "" : group.material();
             slotMaterials.add(name);
@@ -100,22 +104,22 @@ public final class ObjImporter implements ModelImporter {
         }
 
         String meshName = source.getName().replaceAll("(?i)\\.obj$", "");
-        Mesh mesh = new Mesh(meshName, new String[0], new Matrix4f[0],
-                submeshes.toArray(new SubMesh[0]));
-        return new ImportResult(null, List.of(mesh), materials, textures, List.of(),
-                Map.of(meshName, slotMaterials), issues);
+        Mesh mesh = new Mesh(meshName, new String[0], new Matrix4f[0], submeshes.toArray(new SubMesh[0]));
+        return new ImportResult(
+                null, List.of(mesh), materials, textures, List.of(), Map.of(meshName, slotMaterials), issues);
     }
 
     /** The mtl beside the obj, or nothing — a file that names one we cannot find is worth saying. */
-    private static Map<String, ObjParser.ObjMaterial> readMtl(File source, ObjMesh parsed,
-                                                              List<ImportIssue> issues) {
+    private static Map<String, ObjParser.ObjMaterial> readMtl(File source, ObjMesh parsed, List<ImportIssue> issues) {
         if (parsed.mtlLib() == null || parsed.mtlLib().isBlank()) {
             return Map.of();
         }
         File file = new File(source.getParentFile(), parsed.mtlLib());
         if (!file.isFile()) {
-            issues.add(ImportIssue.warning("mtl_missing", "The material library '" + parsed.mtlLib()
-                    + "' named by " + source.getName() + " is not beside it; materials will be white."));
+            issues.add(ImportIssue.warning(
+                    "mtl_missing",
+                    "The material library '" + parsed.mtlLib() + "' named by " + source.getName()
+                            + " is not beside it; materials will be white."));
             return Map.of();
         }
         try {
@@ -126,13 +130,17 @@ public final class ObjImporter implements ModelImporter {
         }
     }
 
-    private static MaterialData materialFor(String name, ObjParser.ObjMaterial source, File obj,
-                                            Map<String, String> textureNames,
-                                            List<ImportedTexture> textures, List<ImportIssue> issues) {
+    private static MaterialData materialFor(
+            String name,
+            ObjParser.ObjMaterial source,
+            File obj,
+            Map<String, String> textureNames,
+            List<ImportedTexture> textures,
+            List<ImportIssue> issues) {
         MaterialData material = MaterialData.defaultMaterial(name);
         if (source == null) {
-            issues.add(ImportIssue.warning("mtl_material_missing",
-                    "'" + name + "' is used by a face but declared in no material library."));
+            issues.add(ImportIssue.warning(
+                    "mtl_material_missing", "'" + name + "' is used by a face but declared in no material library."));
             return material;
         }
         if (source.texture() != null) {
@@ -145,8 +153,7 @@ public final class ObjImporter implements ModelImporter {
             }
         }
         float[] kd = source.diffuse();
-        material = material.withParam(BuiltinShaders.TINT,
-                MaterialValue.color(kd[0], kd[1], kd[2], source.alpha()));
+        material = material.withParam(BuiltinShaders.TINT, MaterialValue.color(kd[0], kd[1], kd[2], source.alpha()));
         // ⚠️ OBJ has no alpha mode. What it has is a transparency value, so anything short of opaque
         // is a blend — a cutout would need a threshold the format cannot express, and guessing one
         // turns a soft edge into a jagged one with no way for the author to see why.
@@ -154,12 +161,11 @@ public final class ObjImporter implements ModelImporter {
     }
 
     /** Reads a texture named by an mtl, relative to the obj. Null when it is not there. */
-    private static String readTexture(File obj, String file, List<ImportedTexture> textures,
-                                      List<ImportIssue> issues) {
+    private static String readTexture(File obj, String file, List<ImportedTexture> textures, List<ImportIssue> issues) {
         File path = new File(obj.getParentFile(), file);
         if (!path.isFile()) {
-            issues.add(ImportIssue.warning("texture_missing",
-                    "The texture '" + file + "' is not beside " + obj.getName() + "."));
+            issues.add(ImportIssue.warning(
+                    "texture_missing", "The texture '" + file + "' is not beside " + obj.getName() + "."));
             return null;
         }
         try {
@@ -167,8 +173,7 @@ public final class ObjImporter implements ModelImporter {
             textures.add(new ImportedTexture(name, "image/png", Files.readAllBytes(path.toPath())));
             return name;
         } catch (IOException e) {
-            issues.add(ImportIssue.warning("texture_read",
-                    "Cannot read '" + file + "': " + e.getMessage()));
+            issues.add(ImportIssue.warning("texture_read", "Cannot read '" + file + "': " + e.getMessage()));
             return null;
         }
     }

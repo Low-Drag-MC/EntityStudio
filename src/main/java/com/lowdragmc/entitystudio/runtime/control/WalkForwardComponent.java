@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.runtime.control;
 
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 

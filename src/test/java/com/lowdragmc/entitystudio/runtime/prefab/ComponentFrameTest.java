@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The frame pass</b> — the second of the two clocks, and the half that had never been built.
@@ -100,7 +99,9 @@ class ComponentFrameTest {
 
         adopt(root).updateFrame(0.1f, true);
 
-        assertEquals(List.of("es_test_frame_early", "es_test_frame_late"), order,
+        assertEquals(
+                List.of("es_test_frame_early", "es_test_frame_late"),
+                order,
                 "the frame order decides, and it is the reverse of the tick order here on purpose");
     }
 

@@ -2,13 +2,12 @@ package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.mojang.serialization.Codec;
 import io.netty.buffer.ByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The set of prefabs one entity carries — the value stored in its data attachment.
@@ -22,8 +21,7 @@ public record ESMounts(List<ESMount> mounts) {
 
     public static final ESMounts EMPTY = new ESMounts(List.of());
 
-    public static final Codec<ESMounts> CODEC =
-            ESMount.CODEC.listOf().xmap(ESMounts::new, ESMounts::mounts);
+    public static final Codec<ESMounts> CODEC = ESMount.CODEC.listOf().xmap(ESMounts::new, ESMounts::mounts);
 
     public static final StreamCodec<ByteBuf, ESMounts> STREAM_CODEC =
             ESMount.STREAM_CODEC.apply(ByteBufCodecs.list()).map(ESMounts::new, ESMounts::mounts);

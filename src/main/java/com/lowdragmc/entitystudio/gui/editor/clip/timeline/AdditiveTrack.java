@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The Additive Layer Tracks rows — one per corrected joint, opening into its translation, rotation
@@ -18,8 +17,7 @@ import java.util.List;
  */
 public final class AdditiveTrack {
 
-    private AdditiveTrack() {
-    }
+    private AdditiveTrack() {}
 
     /** A corrected joint. Its children are whichever of T/R/S actually carry a correction. */
     public record Joint(String jointName, List<ClipTrack> children) implements ClipTrack {
@@ -72,8 +70,8 @@ public final class AdditiveTrack {
 
         @Override
         public Component displayName() {
-            return Component.translatable("es.clip.additive."
-                    + channel.path().name().toLowerCase(java.util.Locale.ROOT));
+            return Component.translatable(
+                    "es.clip.additive." + channel.path().name().toLowerCase(java.util.Locale.ROOT));
         }
 
         @Override

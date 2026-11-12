@@ -1,9 +1,9 @@
 package com.lowdragmc.entitystudio.core.notify;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
 
 /** {@link NotifyQueue}'s four gates and its once-per-update rule for windows. */
 class NotifyQueueTest {
@@ -96,7 +96,7 @@ class NotifyQueueTest {
         add(queue, window, 1f, true, 7);
         add(queue, window, 1f, true, 8);
         assertEquals(2, queue.size(), "two plays of one montage are two windows");
-        add(queue, window.withTime(0.5f), 1f, true, 7);   // a rebuilt event with the same id
+        add(queue, window.withTime(0.5f), 1f, true, 7); // a rebuilt event with the same id
         assertEquals(2, queue.size(), "a rebuilt clip's event is the same window");
         queue.reset();
         add(queue, window, 1f, true, 0);

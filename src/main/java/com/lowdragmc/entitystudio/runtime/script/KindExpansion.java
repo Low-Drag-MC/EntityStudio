@@ -14,17 +14,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.IOptionBuilder;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-import org.joml.Vector2fc;
-import org.joml.Vector3d;
-import org.joml.Vector3f;
-import org.joml.Vector3fc;
-import org.joml.Vector4f;
-import org.joml.Vector4fc;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -36,6 +25,16 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
+import org.joml.Vector2fc;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
+import org.joml.Vector4f;
+import org.joml.Vector4fc;
 
 /**
  * <b>A parameter whose type is a registry of kinds</b> — a movement modifier, an instant movement effect: Unreal's
@@ -73,22 +72,25 @@ public final class KindExpansion<T> implements PinExpansion<T> {
      * @param ids       every registered kind's id; asked off the render thread by the search, so it must be safe there
      * @param factories how to make a fresh one of a kind, or null for an id nothing registered
      */
-    public KindExpansion(Class<T> base, Supplier<? extends Collection<String>> ids,
-                         Function<String, ? extends Supplier<? extends T>> factories) {
+    public KindExpansion(
+            Class<T> base,
+            Supplier<? extends Collection<String>> ids,
+            Function<String, ? extends Supplier<? extends T>> factories) {
         this.base = base;
         this.ids = ids;
         this.factories = factories;
     }
 
     /** Draws every parameter of {@code base}'s type as a kind of it — from common setup, both sides. */
-    public static <T> void register(Class<T> base, Supplier<? extends Collection<String>> ids,
-                                    Function<String, ? extends Supplier<? extends T>> factories) {
+    public static <T> void register(
+            Class<T> base,
+            Supplier<? extends Collection<String>> ids,
+            Function<String, ? extends Supplier<? extends T>> factories) {
         PinExpansions.register(base, new KindExpansion<>(base, ids, factories));
     }
 
     /** One kind: its class, how to make one, its pins, and how each is written. */
-    private record Kind<T>(Class<?> type, Supplier<? extends T> factory, List<Pin> pins, Write[] writes) {
-    }
+    private record Kind<T>(Class<?> type, Supplier<? extends T> factory, List<Pin> pins, Write[] writes) {}
 
     /**
      * The kind by id, described once — or null for one nothing has registered yet, which is not remembered: a mod's
@@ -118,16 +120,22 @@ public final class KindExpansion<T> implements PinExpansion<T> {
         List<Write> writes = new ArrayList<>();
         Set<String> names = new HashSet<>();
         Value read = new Value();
-        for (Class<?> level = fresh.getClass(); level != null && base.isAssignableFrom(level);
-             level = level.getSuperclass()) {
+        for (Class<?> level = fresh.getClass();
+                level != null && base.isAssignableFrom(level);
+                level = level.getSuperclass()) {
             for (MemberProperty property : ScriptMembers.of(level).properties()) {
                 // a property shadowed by a nearer one of its name is the nearer one's
                 if (property.readOnly() || !names.add(property.name())) {
                     continue;
                 }
                 Object held = readOff(property, fresh, read);
-                pins.add(new Pin(property.name(), property.pin().handle(), MemberDocs.name(property),
-                        tooltipOf(property), property.pin().pin(held), property.pin().editor()));
+                pins.add(new Pin(
+                        property.name(),
+                        property.pin().handle(),
+                        MemberDocs.name(property),
+                        tooltipOf(property),
+                        property.pin().pin(held),
+                        property.pin().editor()));
                 writes.add(new Write(property, Write.how(property, held)));
             }
         }
@@ -137,7 +145,8 @@ public final class KindExpansion<T> implements PinExpansion<T> {
     /** The property's whole description — what an author sees on the pin is all the field's javadoc says. */
     @Nullable
     private static Component tooltipOf(MemberProperty property) {
-        return property.doc().isEmpty() ? null
+        return property.doc().isEmpty()
+                ? null
                 : Component.translatableWithFallback(MemberDocs.key(property) + ".desc", property.doc());
     }
 
@@ -151,9 +160,12 @@ public final class KindExpansion<T> implements PinExpansion<T> {
         try {
             property.getter().get(fresh, read);
         } catch (RuntimeException e) {
-            WarnOnce.warn("kind-default:" + property.owner().getName() + "#" + property.name(),
-                    "[es] could not read {}'s {} for its pin's default: {}", property.owner().getSimpleName(),
-                    property.name(), e.toString());
+            WarnOnce.warn(
+                    "kind-default:" + property.owner().getName() + "#" + property.name(),
+                    "[es] could not read {}'s {} for its pin's default: {}",
+                    property.owner().getSimpleName(),
+                    property.name(),
+                    e.toString());
             return null;
         }
         return read.boxed(property.type());
@@ -192,8 +204,10 @@ public final class KindExpansion<T> implements PinExpansion<T> {
      */
     private static final class NodeMemo<T> {
         final String id;
+
         @Nullable
         final Kind<T> kind;
+
         final Value argument = new Value();
         /** Which of the kind's pins the node has — all of them, but for one a function's own parameter shadows. */
         final boolean[] present;
@@ -263,12 +277,22 @@ public final class KindExpansion<T> implements PinExpansion<T> {
             Class<?> type = property.type();
             // a char is a number to no lane, and a kinded primitive (a colour's int) has a conversion to go through
             if (property.pin().unboxed() && type != char.class) {
-                return type == float.class ? FLOAT : type == double.class ? DOUBLE : type == long.class ? LONG
-                        : type == boolean.class ? BOOLEAN : INT;   // int, and byte and short read as it
+                return type == float.class
+                        ? FLOAT
+                        : type == double.class
+                                ? DOUBLE
+                                : type == long.class
+                                        ? LONG
+                                        : type == boolean.class ? BOOLEAN : INT; // int, and byte and short read as it
             }
             // only into a field's own vector: a setter may check or turn what it is given, and a getter may hand a copy
-            return property.directWrite() && (held instanceof Vector3f || held instanceof Vector3d
-                    || held instanceof Vector2f || held instanceof Vector4f) ? INTO_VECTOR : OBJECT;
+            return property.directWrite()
+                            && (held instanceof Vector3f
+                                    || held instanceof Vector3d
+                                    || held instanceof Vector2f
+                                    || held instanceof Vector4f)
+                    ? INTO_VECTOR
+                    : OBJECT;
         }
 
         void apply(Object made, Values values, Value argument) {
@@ -339,8 +363,8 @@ public final class KindExpansion<T> implements PinExpansion<T> {
         for (String id : ids.get()) {
             kindOf(id);
         }
-        return new SearchComponentConfigurator<>(label, current, set, NONE, true, this::search, this::text,
-                this::candidate);
+        return new SearchComponentConfigurator<>(
+                label, current, set, NONE, true, this::search, this::text, this::candidate);
     }
 
     private void search(String word, Consumer<String> results) {
@@ -350,9 +374,10 @@ public final class KindExpansion<T> implements PinExpansion<T> {
         }
         for (String id : ids.get()) {
             if (Thread.currentThread().isInterrupted()) {
-                return;   // the search runs off-thread and is cancelled when the query moves on
+                return; // the search runs off-thread and is cancelled when the query moves on
             }
-            if (needle.isEmpty() || id.toLowerCase(Locale.ROOT).contains(needle)
+            if (needle.isEmpty()
+                    || id.toLowerCase(Locale.ROOT).contains(needle)
                     || text(id).toLowerCase(Locale.ROOT).contains(needle)) {
                 results.accept(id);
             }
@@ -369,8 +394,8 @@ public final class KindExpansion<T> implements PinExpansion<T> {
     }
 
     private UIElement candidate(String id) {
-        List<Component> tooltip = id.isEmpty() ? List.of()
-                : List.of(Component.literal(id).withStyle(ChatFormatting.GRAY));
+        List<Component> tooltip =
+                id.isEmpty() ? List.of() : List.of(Component.literal(id).withStyle(ChatFormatting.GRAY));
         return DeclarationDocs.row(Component.literal(text(id)), tooltip);
     }
 
@@ -382,6 +407,7 @@ public final class KindExpansion<T> implements PinExpansion<T> {
     private static final class Value implements ScriptCall {
         @Nullable
         Object object;
+
         double number;
         long bits;
         boolean flag;

@@ -24,7 +24,9 @@ public interface MovementBase {
     int part();
 
     /** Whether the base is still there: false once the entity has died or the rigid body has been destroyed. */
-    @ScriptCallable(pure = true, keywords = {"is valid", "exists"})
+    @ScriptCallable(
+            pure = true,
+            keywords = {"is valid", "exists"})
     boolean isValidBase();
 
     /** Where it is and how it is turned, now, in the world. */

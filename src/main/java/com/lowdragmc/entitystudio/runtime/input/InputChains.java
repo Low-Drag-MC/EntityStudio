@@ -3,13 +3,12 @@ package com.lowdragmc.entitystudio.runtime.input;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>One row of a trigger or modifier list: which kind it is, and that kind's own fields.</b>
@@ -30,8 +29,7 @@ import java.util.function.Supplier;
  */
 final class InputChains {
 
-    private InputChains() {
-    }
+    private InputChains() {}
 
     /**
      * The row.
@@ -40,11 +38,16 @@ final class InputChains {
      * @param factory    turns a chosen id into a fresh instance
      * @param idOf       an instance's registry id, so the menu can show which one this is
      */
-    static <T> Configurator row(Supplier<T> getter, Consumer<T> setter, Set<String> registered,
-                                Function<String, T> factory, Function<T, String> idOf) {
+    static <T> Configurator row(
+            Supplier<T> getter,
+            Consumer<T> setter,
+            Set<String> registered,
+            Function<String, T> factory,
+            Function<T, String> idOf) {
         List<String> ids = sorted(registered);
         String fallback = ids.isEmpty() ? "" : ids.get(0);
-        return new ConfiguratorSelectorConfigurator<>("es.input.kind",
+        return new ConfiguratorSelectorConfigurator<>(
+                "es.input.kind",
                 () -> {
                     T current = getter.get();
                     return current == null ? fallback : idOf.apply(current);
@@ -57,7 +60,10 @@ final class InputChains {
                         setter.accept(made);
                     }
                 },
-                fallback, true, ids, id -> id,
+                fallback,
+                true,
+                ids,
+                id -> id,
                 (chosen, rows) -> {
                     T current = getter.get();
                     if (current != null) {

@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.physics.gen;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.physics.CollisionGroup;
 import com.lowdragmc.entitystudio.core.physics.ConstraintEdits;
@@ -13,11 +15,8 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.physics.PhysicsType;
 import com.lowdragmc.entitystudio.core.physics.Provenance;
 import com.lowdragmc.entitystudio.test.gametest.PhysicsTestModels;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Chains</b> (doc 56 §17.14): a body a bone below the root, each joined to the one above; the settings shaped along it;
@@ -42,8 +41,8 @@ class ChainGeneratorTest {
     private PhysicsAsset head() {
         GeneratorSettings headOnly = new GeneratorSettings();
         headOnly.includeChildBones = false;
-        PhysicsAsset asset = PhysicsAssetGenerator.generateBones(new PhysicsAsset(), model.skeleton(), model.meshes(),
-                headOnly, List.of("head"));
+        PhysicsAsset asset = PhysicsAssetGenerator.generateBones(
+                new PhysicsAsset(), model.skeleton(), model.meshes(), headOnly, List.of("head"));
         assertNotNull(asset.body("head"));
         return asset;
     }
@@ -240,8 +239,8 @@ class ChainGeneratorTest {
         PhysicsChain chain = new PhysicsChain();
         chain.thickness = 2;
         PhysicsAsset asset = headAndChain(chain);
-        PhysicsAsset regenerated = PhysicsAssetGenerator.generateBones(asset, model.skeleton(), model.meshes(),
-                new GeneratorSettings(), List.of("braid_3"));
+        PhysicsAsset regenerated = PhysicsAssetGenerator.generateBones(
+                asset, model.skeleton(), model.meshes(), new GeneratorSettings(), List.of("braid_3"));
         PhysicsBody third = regenerated.body("braid_3");
         assertEquals(Provenance.chain(chain.id), third.provenance.source);
         assertTrue(third.provenance.isOverridden(Provenance.SHAPES), "the refit is the author's: the chain leaves it");
@@ -261,7 +260,9 @@ class ChainGeneratorTest {
         assertFalse(asset.collides("braid_2", "braid_4", null), "its own bodies pass through each other");
         assertFalse(asset.collides("braid_1", "head", null), "joined");
         // the braid's top touches the back of the head as modelled; the lower links hang clear of it
-        assertTrue(asset.collides("braid_5", "head", null), "the tip and the head: " + asset.pairRules + " " + chain.rules);
+        assertTrue(
+                asset.collides("braid_5", "head", null),
+                "the tip and the head: " + asset.pairRules + " " + chain.rules);
 
         chain.collidesWithOthers = false;
         ChainGenerator.make(asset, chain, fits);
@@ -289,14 +290,15 @@ class ChainGeneratorTest {
         ChainGenerator.make(asset, lower, fits);
         assertTrue(asset.collides("braid_2", "braid_5", null), "a group of its own: it meets the other chain");
         assertEquals(List.of("braid_4", "braid_5"), PhysicsAssetEdits.group(asset, "Tips").bones);
-        assertFalse(PhysicsAssetEdits.group(asset, PhysicsChain.DEFAULT_GROUP).bones.contains("braid_5"));
+        assertFalse(
+                PhysicsAssetEdits.group(asset, PhysicsChain.DEFAULT_GROUP).bones.contains("braid_5"));
     }
 
     @Test
     void theBodyItHangsOffIsFittedAgainWithoutIt() {
         // the head fitted around the braid too, as generating with child bones does before the braid has bodies
-        PhysicsAsset asset = PhysicsAssetGenerator.generateBones(new PhysicsAsset(), model.skeleton(), model.meshes(),
-                new GeneratorSettings(), List.of("head"));
+        PhysicsAsset asset = PhysicsAssetGenerator.generateBones(
+                new PhysicsAsset(), model.skeleton(), model.meshes(), new GeneratorSettings(), List.of("head"));
         float swallowing = asset.body("head").shapes.getFirst().volume();
         listed(asset, new PhysicsChain(), "braid_1");
         ChainGenerator.makeAll(asset, fits);
@@ -309,16 +311,20 @@ class ChainGeneratorTest {
         PhysicsTestModels.Model model = PhysicsTestModels.braidAndCape();
         ChainGenerator.Fits fits = new ChainGenerator.Fits(model.skeleton(), model.meshes());
         // generated before any chain: the torso fitted around the cape too
-        PhysicsAsset asset = PhysicsAssetGenerator.generateBones(new PhysicsAsset(), model.skeleton(), model.meshes(),
-                new GeneratorSettings(), List.of("body", "head"));
+        PhysicsAsset asset = PhysicsAssetGenerator.generateBones(
+                new PhysicsAsset(), model.skeleton(), model.meshes(), new GeneratorSettings(), List.of("body", "head"));
         PhysicsChain braid = listed(asset, new PhysicsChain(), "braid_1");
         ChainGenerator.makeAll(asset, fits);
-        assertFalse(asset.collides("braid_3", "body", null), "the torso around the cape reaches back to the braid: " + braid.rules);
+        assertFalse(
+                asset.collides("braid_3", "body", null),
+                "the torso around the cape reaches back to the braid: " + braid.rules);
 
         // made first, the braid would write its rules before the cape's chain fits the torso again
         listed(asset, new PhysicsChain(), "cape_1");
         ChainGenerator.makeAll(asset, fits);
-        assertTrue(asset.collides("braid_3", "body", null), "the torso around itself alone is clear of the braid: " + braid.rules);
+        assertTrue(
+                asset.collides("braid_3", "body", null),
+                "the torso around itself alone is clear of the braid: " + braid.rules);
     }
 
     @Test
@@ -342,7 +348,8 @@ class ChainGeneratorTest {
         assertEquals(List.of(upper, tip), ChainGenerator.hangingOrder(asset, model.skeleton()));
 
         ChainGenerator.makeAll(asset, fits);
-        assertEquals("braid_3", asset.constraint("braid_4").parentBone, "the tip hangs off the upper chain's last link");
+        assertEquals(
+                "braid_3", asset.constraint("braid_4").parentBone, "the tip hangs off the upper chain's last link");
         assertEquals(Provenance.chain(tip.id), asset.body("braid_5").provenance.source);
         assertEquals(Provenance.chain(upper.id), asset.body("braid_3").provenance.source);
     }

@@ -15,7 +15,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.ui.event.CommandEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -23,12 +22,6 @@ import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
-import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -37,6 +30,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * <b>The Outliner tab</b> — Unreal's {@code SStateTreeOutliner} over {@code SCompactTreeView} ({@code ue-editor-tabs.md} §2):
@@ -53,6 +51,7 @@ final class StateTreeOutlinerPanel extends UIElement {
     private static final long SEARCH_DELAY_MS = 250;
     /** Unreal's {@code Colors.StateLinkingIn} (yellow) and {@code Colors.StateLinkedOut} (green). */
     private static final IGuiTexture LINKING_IN = new ColorBorderTexture(1, 0xFFFFFF00);
+
     private static final IGuiTexture LINKED_OUT = new ColorBorderTexture(1, 0xFF00FF00);
     /**
      * A state active in the run the debugger shows: Unreal's yellow ring, and lit within — a pixel, a pixel in from the row's
@@ -65,6 +64,7 @@ final class StateTreeOutlinerPanel extends UIElement {
     };
     /** A row's height; while a run is shown, two more — room for its ring's gap above and below the name. */
     private static final int ROW_HEIGHT = 11;
+
     private static final int DEBUG_ROW_HEIGHT = 13;
     /**
      * The folded states, per asset path, for as long as the game runs — Unreal's static collapsed ids per asset
@@ -78,9 +78,11 @@ final class StateTreeOutlinerPanel extends UIElement {
     private final ScrollerView scroller = new ScrollerView();
     /** Takes the States view's rows dragged onto it too. */
     private final StateTreeStatesTree tree;
+
     private final StateTreeStateNode root;
     /** The folded states in use: the asset path's, once the path is known (it is given after the panel is made). */
     private Set<UUID> folded = new HashSet<>();
+
     @Nullable
     private String foldedFor;
     /** The rows shown last tick: one shown since — its parent just opened — opens as remembered (LDLib2's tree forgets). */
@@ -88,17 +90,21 @@ final class StateTreeOutlinerPanel extends UIElement {
     /** The states the search keeps, null while it keeps all. */
     @Nullable
     private Set<UUID> shown;
+
     private String applied = "";
     private long searchAt = -1;
     private List<UUID> builtShape = List.of();
     private boolean syncingSelection;
     private StateTreeEditorOutline.Links links = new StateTreeEditorOutline.Links(Set.of(), Set.of());
+
     @Nullable
     private UUID pendingScroll;
+
     private int scrollTries;
     /** A row Shift+clicked on its arrow: its subtree to fold or open with it, once it has turned. */
     @Nullable
     private StateTreeStateNode subtreeFold;
+
     private boolean subtreeOpening;
 
     StateTreeOutlinerPanel(StateTreeEditorView host, StateTreeStatesPanel states) {
@@ -140,8 +146,7 @@ final class StateTreeOutlinerPanel extends UIElement {
             l.flex(1);
         });
         addChild(scroller);
-        scroller.addScrollViewChild(tree
-                .setFlattenRoot(true)
+        scroller.addScrollViewChild(tree.setFlattenRoot(true)
                 .setStaticTree(true)
                 .setSupportMultipleSelection(true)
                 .setDoubleClickToExpand(true)
@@ -187,7 +192,8 @@ final class StateTreeOutlinerPanel extends UIElement {
         // (SStateTreeOutliner.cpp:185-243, SCompactTreeView.cpp:66-79)
         host.document().onChanged(() -> {
             if (!shape().equals(builtShape)
-                    || !Objects.equals(StateTreeEditorOutline.search(host.document().data(), applied), shown)) {
+                    || !Objects.equals(
+                            StateTreeEditorOutline.search(host.document().data(), applied), shown)) {
                 rebuild();
             } else {
                 refreshLinks();
@@ -207,8 +213,11 @@ final class StateTreeOutlinerPanel extends UIElement {
         syncingSelection = true;
         try {
             tree.reloadList();
-            tree.expandAllNodesIf(root, node -> node.getKey().equals(StateTreeStateNode.ROOT) || shown != null
-                    || !folded.contains(node.getKey()));
+            tree.expandAllNodesIf(
+                    root,
+                    node -> node.getKey().equals(StateTreeStateNode.ROOT)
+                            || shown != null
+                            || !folded.contains(node.getKey()));
         } finally {
             syncingSelection = false;
         }
@@ -301,14 +310,18 @@ final class StateTreeOutlinerPanel extends UIElement {
             return;
         }
         UIElement arrow = container.getChildren().getFirst();
-        // the arrow's own press then turns the row itself (a target's bubble listeners run whatever its capture ones do);
+        // the arrow's own press then turns the row itself (a target's bubble listeners run whatever its capture ones
+        // do);
         // everything under it follows on the next tick — a row opens only under a row that is shown
-        arrow.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-            if (e.button == 0 && e.isShiftDown() && node.isBranch()) {
-                subtreeFold = node;
-                subtreeOpening = !tree.isNodeExpanded(node);
-            }
-        }, true);
+        arrow.addEventListener(
+                UIEvents.MOUSE_DOWN,
+                e -> {
+                    if (e.button == 0 && e.isShiftDown() && node.isBranch()) {
+                        subtreeFold = node;
+                        subtreeOpening = !tree.isNodeExpanded(node);
+                    }
+                },
+                true);
     }
 
     /** A subtree turned whole — every row in it remembered so, shown or not (Unreal's recursive expansion reports each). */
@@ -369,7 +382,8 @@ final class StateTreeOutlinerPanel extends UIElement {
     }
 
     private void refreshLinks() {
-        links = StateTreeEditorOutline.links(host.document().data(),
+        links = StateTreeEditorOutline.links(
+                host.document().data(),
                 host.document().selectedStates().stream().map(state -> state.id).toList());
     }
 
@@ -408,7 +422,10 @@ final class StateTreeOutlinerPanel extends UIElement {
                     }
                 }));
                 if (any) {
-                    sub.leaf(Icons.ADD, "es.state_tree.editor.menu.add_child_state", keepKeys(() -> states.addChild(first)));
+                    sub.leaf(
+                            Icons.ADD,
+                            "es.state_tree.editor.menu.add_child_state",
+                            keepKeys(() -> states.addChild(first)));
                 } else {
                     sub.disabledLeaf(Icons.ADD, Component.translatable("es.state_tree.editor.menu.add_child_state"));
                 }
@@ -429,7 +446,9 @@ final class StateTreeOutlinerPanel extends UIElement {
             // Unreal's tri-state check: a mixed selection is enabled by it
             boolean allEnabled = host.document().selectedStates().stream().allMatch(s -> s.enabled);
             menu.crossLine();
-            menu.leaf(allEnabled ? Icons.CHECKBOX_MARKED : Icons.CHECKBOX_BLANK, "es.state_tree.editor.menu.state_enabled",
+            menu.leaf(
+                    allEnabled ? Icons.CHECKBOX_MARKED : Icons.CHECKBOX_BLANK,
+                    "es.state_tree.editor.menu.state_enabled",
                     keepKeys(() -> states.setEnabled(!allEnabled)));
         }
         editor.openMenu(event.x, event.y, menu);
@@ -458,7 +477,10 @@ final class StateTreeOutlinerPanel extends UIElement {
     @Nullable
     private Runnable commandFor(UIEvent event) {
         if (CommandEvents.SELECT_ALL.equals(event.command)) {
-            return () -> host.document().select(tree.shownRows().stream().map(StateTreeStateNode::getKey).toList());
+            return () -> host.document()
+                    .select(tree.shownRows().stream()
+                            .map(StateTreeStateNode::getKey)
+                            .toList());
         }
         if (host.document().firstSelected() == null) {
             return null;
@@ -487,7 +509,10 @@ final class StateTreeOutlinerPanel extends UIElement {
         if (event.keyCode == GLFW.GLFW_KEY_DELETE) {
             states.delete();
             event.stopPropagation();
-        } else if (event.keyCode == GLFW.GLFW_KEY_V && event.isCtrlDown() && event.isShiftDown() && !event.isAltDown()) {
+        } else if (event.keyCode == GLFW.GLFW_KEY_V
+                && event.isCtrlDown()
+                && event.isShiftDown()
+                && !event.isAltDown()) {
             states.paste(true);
             event.stopPropagation();
         }
@@ -504,7 +529,8 @@ final class StateTreeOutlinerPanel extends UIElement {
         Row(UUID id) {
             this.id = id;
             setId("es_st_outliner_row_" + id);
-            // the selection's links: yellow into it, green out of it — into wins; while a run is shown, its active states
+            // the selection's links: yellow into it, green out of it — into wins; while a run is shown, its active
+            // states
             // over both, as Unreal's compact debugger tree rings them (SCompactTreeView.cpp:141-182)
             StateTreeDebugSource debug = host.debugSource();
             layout(l -> {
@@ -515,8 +541,11 @@ final class StateTreeOutlinerPanel extends UIElement {
                 l.paddingHorizontal(1);
                 l.gapAll(3);
             });
-            style(style -> style.overlayTexture(DynamicTexture.of(() -> debug != null && debug.isStateActive(id) ? ACTIVE
-                    : links.in().contains(id) ? LINKING_IN : links.out().contains(id) ? LINKED_OUT : IGuiTexture.EMPTY)));
+            style(style -> style.overlayTexture(DynamicTexture.of(() -> debug != null && debug.isStateActive(id)
+                    ? ACTIVE
+                    : links.in().contains(id)
+                            ? LINKING_IN
+                            : links.out().contains(id) ? LINKED_OUT : IGuiTexture.EMPTY)));
             addEventListener(UIEvents.TICK, e -> {
                 if (builtVersion != host.document().version() || !builtSearch.equals(applied)) {
                     build();
@@ -554,7 +583,8 @@ final class StateTreeOutlinerPanel extends UIElement {
             int colour = 0xFF000000 | data.colorOf(state);
             Label icon = new Label();
             icon.setText(Component.literal(StateTreeStateRow.selectionGlyphText(state)));
-            icon.textStyle(style -> style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER)
+            icon.textStyle(style -> style.adaptiveWidth(true)
+                    .textAlignVertical(Vertical.CENTER)
                     .textColor(state.enabled ? colour : 0xFF707070));
             icon.layout(l -> {
                 l.heightPercent(100);
@@ -564,15 +594,16 @@ final class StateTreeOutlinerPanel extends UIElement {
             Label name = StateTreeWidgets.fit(new Label());
             name.setId("es_st_outliner_name_" + id);
             name.setText(lit(StateTreeTexts.stateName(state).getString(), applied));
-            name.textStyle(style -> style.textAlignVertical(Vertical.CENTER)
-                    .textColor(state.enabled ? 0xFFFFFFFF : 0xFF808080));
+            name.textStyle(style ->
+                    style.textAlignVertical(Vertical.CENTER).textColor(state.enabled ? 0xFFFFFFFF : 0xFF808080));
             name.layout(l -> l.heightPercent(100));
             addChildren(icon, name);
             if (state.type == StateType.LINKED || state.type == StateType.LINKED_ASSET) {
                 Label linked = StateTreeWidgets.fit(new Label());
                 linked.setId("es_st_outliner_linked_" + id);
                 linked.setText(Component.literal("↪ " + StateTreeTexts.linkedName(state)));
-                linked.textStyle(style -> style.textAlignVertical(Vertical.CENTER).textColor(0xFF9A9A9A));
+                linked.textStyle(
+                        style -> style.textAlignVertical(Vertical.CENTER).textColor(0xFF9A9A9A));
                 linked.layout(l -> l.heightPercent(100));
                 addChild(linked);
             }

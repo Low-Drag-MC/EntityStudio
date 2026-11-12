@@ -9,11 +9,10 @@ import com.lowdragmc.entitystudio.core.ik.AngularLimit;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.List;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.List;
 
 /**
  * <b>Apply Limits</b> — Unreal's {@code FAnimNode_ApplyLimits} ({@code AnimNode_ApplyLimits.cpp}):
@@ -101,8 +100,10 @@ public final class ApplyLimitsNode extends SkeletalControlNode<ApplyLimitsNode.B
         for (int i = 0; i < byJoint.length; i++) {
             byJoint[i] = i;
         }
-        java.util.Arrays.sort(byJoint, java.util.Comparator.comparingInt(
-                i -> state.bones[i].isValid() ? state.bones[i].index() : Integer.MAX_VALUE));
+        java.util.Arrays.sort(
+                byJoint,
+                java.util.Comparator.comparingInt(
+                        i -> state.bones[i].isValid() ? state.bones[i].index() : Integer.MAX_VALUE));
         for (int i = 0; i < byJoint.length; i++) {
             state.order[i] = byJoint[i];
         }
@@ -119,8 +120,13 @@ public final class ApplyLimitsNode extends SkeletalControlNode<ApplyLimitsNode.B
     }
 
     @Override
-    protected void evaluateSkeletalControl(AnimGraphInstance instance, Skeleton skeleton, Bound s,
-                                           ModelPose model, LocalPose local, BoneTransforms out) {
+    protected void evaluateSkeletalControl(
+            AnimGraphInstance instance,
+            Skeleton skeleton,
+            Bound s,
+            ModelPose model,
+            LocalPose local,
+            BoneTransforms out) {
         s.clampedCount = 0;
         for (int row = 0; row < limits.size(); row++) {
             int i = s.order[row];

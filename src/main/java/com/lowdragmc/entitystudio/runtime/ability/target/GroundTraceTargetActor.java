@@ -36,6 +36,7 @@ public class GroundTraceTargetActor extends TraceTargetActor {
     private static final double DOWN = 999.99;
     /** Unreal's one-centimetre pull back off a wall, in blocks. */
     private static final double PULL_BACK = 0.01;
+
     private static final int DEBUG_BLACK = 0xFF000000;
     private static final int DEBUG_YELLOW = 0xFFFFFF00;
 
@@ -50,6 +51,7 @@ public class GroundTraceTargetActor extends TraceTargetActor {
 
     @Nullable
     private EsShape collisionShape;
+
     private float collisionHeightOffset;
     private boolean lastTraceWasGood;
     private boolean traced;
@@ -106,7 +108,7 @@ public class GroundTraceTargetActor extends TraceTargetActor {
         // first where the player is pointing
         HitResult hit = lineTraceWithFilter(level, traceStart, traceEnd, source);
         if (!hit.blocking()) {
-            hit = at(hit, traceEnd);   // "default to end of trace line if we don't hit anything"
+            hit = at(hit, traceEnd); // "default to end of trace line if we don't hit anything"
         }
         // then straight down from just short of it, so a wall is not scraped on the way
         Vec3 aim = traceEnd.subtract(traceStart);
@@ -128,7 +130,8 @@ public class GroundTraceTargetActor extends TraceTargetActor {
             lastTraceWasGood = adjusted != null;
             // Down again whichever way it went — Unreal lowers it only when a spot was found, leaving a
             // refused spot's reticle in the air by the shape's height (§17.10.4 #2)
-            hit = lastTraceWasGood ? at(adjusted, adjusted.location().subtract(0, collisionHeightOffset, 0))
+            hit = lastTraceWasGood
+                    ? at(adjusted, adjusted.location().subtract(0, collisionHeightOffset, 0))
                     : at(hit, lifted.subtract(0, collisionHeightOffset, 0));
         }
         if (reticleActor != null) {
@@ -148,13 +151,13 @@ public class GroundTraceTargetActor extends TraceTargetActor {
      * @return the spot, or null when there is none (or the aim is closer than the shape is wide)
      */
     @Nullable
-    protected HitResult adjustCollisionResultForShape(Level level, Vec3 originalStart, Vec3 originalEnd,
-                                                      Entity source) {
+    protected HitResult adjustCollisionResultForShape(
+            Level level, Vec3 originalStart, Vec3 originalEnd, Entity source) {
         Vec3 movement = originalEnd.subtract(originalStart);
         double movement2D = Math.sqrt(movement.x * movement.x + movement.z * movement.z);
         drawShape(level, originalEnd, DEBUG_BLACK);
         if (movement2D <= collisionRadius * 2.0) {
-            return null;   // "Bad case!"
+            return null; // "Bad case!"
         }
         double increment = Mth.clamp(collisionRadius * 0.5, 0.2, 0.5);
         double lerpIncrement = increment / movement2D;
@@ -168,7 +171,7 @@ public class GroundTraceTargetActor extends TraceTargetActor {
             }
             if (!local.blocking() || local.entity() instanceof LivingEntity) {
                 drawShape(level, local.location(), DEBUG_YELLOW);
-                continue;   // "Off the map, or hit an actor"
+                continue; // "Off the map, or hit an actor"
             }
             drawShape(level, local.location(), DebugDraw.GREEN);
             return local;

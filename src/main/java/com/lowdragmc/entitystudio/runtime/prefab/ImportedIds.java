@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import net.minecraft.nbt.CompoundTag;
-
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
 
 /**
  * Deterministic ids for a tree built in code (doc 42 §2.4; the built-in prefabs, which both sides build on
@@ -17,8 +16,7 @@ import java.util.UUID;
  */
 public final class ImportedIds {
 
-    private ImportedIds() {
-    }
+    private ImportedIds() {}
 
     /** A copy of {@code tree} with import ids for {@code source}; inner references follow. */
     public static ESObject assign(ESObject tree, String source) {

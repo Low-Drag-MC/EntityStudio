@@ -24,7 +24,10 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
  * checks beyond "it arrived" is the other half of that bargain — that once it has, the two ends
  * agree about it, rather than correcting each other for ever over a number they compute differently.
  */
-@LDLRegister(name = "es_mp_modifier", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_modifier",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpModifierScenario implements MPScenario {
 
@@ -43,19 +46,17 @@ public class MpModifierScenario implements MPScenario {
     @Override
     public void define(MPScenarioBuilder s) {
         s.server("author the fixture prefabs on the server", sc -> EsMpFixtures.install());
-        s.allClients("author them on each client too", b -> b
-                .step("write", ctx -> EsMpFixtures.install()));
+        s.allClients("author them on each client too", b -> b.step("write", ctx -> EsMpFixtures.install()));
 
-        s.server("stand the driver facing +Z, the watcher behind",
-                sc -> EsMpStage.stand(sc, 0, -6, 0f));
+        s.server("stand the driver facing +Z, the watcher behind", sc -> EsMpStage.stand(sc, 0, -6, 0f));
         s.serverSettle(20);
 
-        s.server("give the driver a mover",
+        s.server(
+                "give the driver a mover",
                 sc -> EsMpStage.mount(sc, EsMpFixtures.MOUNT, EsMpFixtures.STRAFE_LOCKED, "control"));
         s.serverWaitUntil("the server has one", sc -> EsMpStage.driverMover(sc) != null);
 
-        s.client(EsMpStage.DRIVER, "the driver takes the controls and stands still", b -> b
-                .timeoutMs(20_000)
+        s.client(EsMpStage.DRIVER, "the driver takes the controls and stands still", b -> b.timeoutMs(20_000)
                 .waitUntil("the mount arrives", ctx -> EsMpClient.ownMover(ctx) != null)
                 .timeoutMs(15_000)
                 .waitUntil("and this copy is the one predicting", ctx -> {
@@ -72,8 +73,7 @@ public class MpModifierScenario implements MPScenario {
             sc.check("the server queued it", mover.state().modifiers.queuedCount() == 1);
         });
 
-        s.client(EsMpStage.DRIVER, "the predicting client is told", b -> b
-                .timeoutMs(5_000)
+        s.client(EsMpStage.DRIVER, "the predicting client is told", b -> b.timeoutMs(5_000)
                 .waitUntil("its own copy is running the slow", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     return mover != null && mover.state().modifiers.activeCount() == 1;
@@ -89,20 +89,26 @@ public class MpModifierScenario implements MPScenario {
         // ⭐ R10: a watcher's copy of the driver holds the slow's tag. Nothing sends tags — they are
         // worked out on each copy from the state that travels, so this is the modifier's tags
         // crossing the wire inside it, and the mode's arriving as the mode
-        s.client(EsMpStage.WATCHER, "the watcher's copy of the driver holds the slow's tag", b -> b
-                .timeoutMs(5_000)
+        s.client(EsMpStage.WATCHER, "the watcher's copy of the driver holds the slow's tag", b -> b.timeoutMs(5_000)
                 .waitUntil("under the slow, so holding its tag", ctx -> {
                     MovementComponent mover = EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME);
                     return mover != null && mover.hasGameplayTag(TAG, true);
                 })
                 .check("and standing, as its mode says", ctx -> {
                     MovementComponent mover = EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME);
-                    ctx.log("the watcher's copy holds " + (mover == null ? "<none>" : mover.getGameplayTags().write()));
-                    return mover != null && mover.hasGameplayTag(
-                            com.lowdragmc.entitystudio.core.movement.MoverTags.IS_ON_GROUND, true);
+                    ctx.log("the watcher's copy holds "
+                            + (mover == null
+                                    ? "<none>"
+                                    : mover.getGameplayTags().write()));
+                    return mover != null
+                            && mover.hasGameplayTag(
+                                    com.lowdragmc.entitystudio.core.movement.MoverTags.IS_ON_GROUND, true);
                 }));
 
-        s.fetch(SERVER_SPEED, "how fast the server has the slowed driver walking", Double.class,
+        s.fetch(
+                SERVER_SPEED,
+                "how fast the server has the slowed driver walking",
+                Double.class,
                 sc -> EsMpStage.driverDouble(sc, MovementComponent::horizontalSpeed));
 
         s.client(EsMpStage.DRIVER, "and walks as slowly as the server has it walking", b -> {
@@ -126,26 +132,23 @@ public class MpModifierScenario implements MPScenario {
             b.step("let go", EsMpClient::release);
         });
 
-        s.server("lift the slow, on the server only",
-                sc -> sc.check("it was there to lift",
-                        EsMpStage.driverMover(sc).cancelFeaturesWithTag(TAG, true)));
+        s.server(
+                "lift the slow, on the server only",
+                sc -> sc.check("it was there to lift", EsMpStage.driverMover(sc).cancelFeaturesWithTag(TAG, true)));
 
-        s.client(EsMpStage.DRIVER, "and the client is told that too", b -> b
-                .timeoutMs(5_000)
+        s.client(EsMpStage.DRIVER, "and the client is told that too", b -> b.timeoutMs(5_000)
                 .waitUntil("its own copy has stopped running it", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     return mover != null && mover.state().modifiers.isEmpty();
                 }));
 
-        s.client(EsMpStage.WATCHER, "and the watcher's copy lets go of the tag", b -> b
-                .timeoutMs(5_000)
+        s.client(EsMpStage.WATCHER, "and the watcher's copy lets go of the tag", b -> b.timeoutMs(5_000)
                 .waitUntil("no longer holding it", ctx -> {
                     MovementComponent mover = EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME);
                     return mover != null && !mover.hasGameplayTag(TAG, true);
                 }));
 
-        s.teardownAllClients("give the keyboard back", b -> b
-                .step("release", EsMpClient::release)
+        s.teardownAllClients("give the keyboard back", b -> b.step("release", EsMpClient::release)
                 .step("first person", EsMpClient::firstPerson));
         s.teardownServer("unmount", sc -> {
             EsMpStage.unmount(sc, EsMpFixtures.MOUNT);

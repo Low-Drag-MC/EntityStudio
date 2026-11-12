@@ -30,21 +30,28 @@ public final class PhysicsHandle implements PhysicsScene.Participant {
     public float angularDamping = 500;
     /** How fast the held point catches up with the target, per second; UE's 50 is all of the way in a frame or two */
     public float interpolationSpeed = 50;
+
     public boolean interpolateTarget = true;
     /** Springs toward the point; off, the body is tied to it rigidly */
     public boolean softLinearConstraint = true;
+
     public boolean softAngularConstraint = true;
 
     private final PhysicsScene scene;
+
     @Nullable
     private Body grabbed;
+
     @Nullable
     private Body kinematic;
+
     @Nullable
     private ConstraintJoint joint;
+
     private boolean rotationConstrained;
     /** The point held, on the body */
     private final Vector3f heldLocal = new Vector3f();
+
     private final Vector3d targetAt = new Vector3d();
     private final Quaternionf targetTurn = new Quaternionf();
     private final Vector3d currentAt = new Vector3d();
@@ -67,12 +74,18 @@ public final class PhysicsHandle implements PhysicsScene.Participant {
         currentAt.set(location);
         targetTurn.set(rotation);
         currentTurn.set(rotation);
-        kinematic = body.world().createBody(new BodyDef().type(BodyType.KINEMATIC).position(location.x(), location.y(),
-                location.z()).rotation(rotation).name("physics handle"));
+        kinematic = body.world()
+                .createBody(new BodyDef()
+                        .type(BodyType.KINEMATIC)
+                        .position(location.x(), location.y(), location.z())
+                        .rotation(rotation)
+                        .name("physics handle"));
         body.toLocal(location.x(), location.y(), location.z(), heldLocal);
         Quaternionf localTurn = body.rotation(new Quaternionf()).conjugate().mul(rotation);
-        ConstraintJointDef def = new ConstraintJointDef().bodies(kinematic, body)
-                .localFrameB(heldLocal.x, heldLocal.y, heldLocal.z, localTurn).collideConnected(false);
+        ConstraintJointDef def = new ConstraintJointDef()
+                .bodies(kinematic, body)
+                .localFrameB(heldLocal.x, heldLocal.y, heldLocal.z, localTurn)
+                .collideConnected(false);
         settings(def.settings);
         joint = body.world().createJoint(def);
         body.setAwake(true);
@@ -142,10 +155,14 @@ public final class PhysicsHandle implements PhysicsScene.Participant {
 
     private void settings(ConstraintJointSettings s) {
         ConstraintMotion linear = softLinearConstraint ? ConstraintMotion.FREE : ConstraintMotion.LOCKED;
-        ConstraintMotion angular = softAngularConstraint || !rotationConstrained ? ConstraintMotion.FREE : ConstraintMotion.LOCKED;
+        ConstraintMotion angular =
+                softAngularConstraint || !rotationConstrained ? ConstraintMotion.FREE : ConstraintMotion.LOCKED;
         s.linearMotion(linear).angularMotion(angular);
-        for (ConstraintDrive drive : new ConstraintDrive[]{s.linearDriveX, s.linearDriveY, s.linearDriveZ}) {
-            drive.drive(linear == ConstraintMotion.FREE ? linearStiffness : 0, linear == ConstraintMotion.FREE ? linearDamping : 0, 0);
+        for (ConstraintDrive drive : new ConstraintDrive[] {s.linearDriveX, s.linearDriveY, s.linearDriveZ}) {
+            drive.drive(
+                    linear == ConstraintMotion.FREE ? linearStiffness : 0,
+                    linear == ConstraintMotion.FREE ? linearDamping : 0,
+                    0);
             drive.accelerationMode = true;
         }
         boolean turned = rotationConstrained && angular == ConstraintMotion.FREE;
@@ -179,6 +196,5 @@ public final class PhysicsHandle implements PhysicsScene.Participant {
     }
 
     @Override
-    public void afterTick() {
-    }
+    public void afterTick() {}
 }

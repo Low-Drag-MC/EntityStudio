@@ -28,6 +28,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
      * over floats, so a clip cannot travel through a pin expression at all.
      */
     private final int clipRefIndex;
+
     private final ValuePin playRate;
     private final LoopMode loopMode;
     /**
@@ -43,6 +44,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
      * reset, the only moment it means anything.
      */
     private final ValuePin startPosition;
+
     private final int syncGroup;
     private final SyncRole syncRole;
 
@@ -50,21 +52,39 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         this(clipSlot, playRate, loopMode, startPosition, -1, SyncRole.DEFAULT, stateSlot);
     }
 
-    public SequencePlayerNode(int clipSlot, ValuePin playRate, LoopMode loopMode, float startPosition,
-                              int syncGroup, SyncRole syncRole, int stateSlot) {
-        this(clipSlot, -1, playRate, loopMode, ValuePin.constant(startPosition), syncGroup, syncRole,
-                stateSlot);
+    public SequencePlayerNode(
+            int clipSlot,
+            ValuePin playRate,
+            LoopMode loopMode,
+            float startPosition,
+            int syncGroup,
+            SyncRole syncRole,
+            int stateSlot) {
+        this(clipSlot, -1, playRate, loopMode, ValuePin.constant(startPosition), syncGroup, syncRole, stateSlot);
     }
 
-    public SequencePlayerNode(int clipSlot, int clipRefIndex, ValuePin playRate, LoopMode loopMode,
-                              ValuePin startPosition, int syncGroup, SyncRole syncRole, int stateSlot) {
-        this(clipSlot, clipRefIndex, playRate, loopMode, null, startPosition, syncGroup, syncRole,
-                stateSlot);
+    public SequencePlayerNode(
+            int clipSlot,
+            int clipRefIndex,
+            ValuePin playRate,
+            LoopMode loopMode,
+            ValuePin startPosition,
+            int syncGroup,
+            SyncRole syncRole,
+            int stateSlot) {
+        this(clipSlot, clipRefIndex, playRate, loopMode, null, startPosition, syncGroup, syncRole, stateSlot);
     }
 
-    public SequencePlayerNode(int clipSlot, int clipRefIndex, ValuePin playRate, LoopMode loopMode,
-                              @org.jetbrains.annotations.Nullable ValuePin loopPin,
-                              ValuePin startPosition, int syncGroup, SyncRole syncRole, int stateSlot) {
+    public SequencePlayerNode(
+            int clipSlot,
+            int clipRefIndex,
+            ValuePin playRate,
+            LoopMode loopMode,
+            @org.jetbrains.annotations.Nullable ValuePin loopPin,
+            ValuePin startPosition,
+            int syncGroup,
+            SyncRole syncRole,
+            int stateSlot) {
         super(stateSlot);
         this.loopPin = loopPin;
         this.clipSlot = clipSlot;
@@ -111,7 +131,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         float raw;
         float lastWeight;
         boolean justReset;
-        Clip clip;             // null when the clip is unresolved
+        Clip clip; // null when the clip is unresolved
         ClipBinding clipBinding;
         AdditiveSampler additive;
         SampleCursors cursors; // null when the clip is unresolved
@@ -133,15 +153,19 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         State s = new State();
         // a driven player has nothing to resolve yet: the first update binds it
         if (clipRefIndex < 0) {
-            bindTo(s, binding.clip(clipSlot), binding.clipBinding(clipSlot),
-                    binding.additiveSampler(clipSlot), binding.curveSlotsFor(binding.clip(clipSlot)));
+            bindTo(
+                    s,
+                    binding.clip(clipSlot),
+                    binding.clipBinding(clipSlot),
+                    binding.additiveSampler(clipSlot),
+                    binding.curveSlotsFor(binding.clip(clipSlot)));
         }
-        resetState(null, s);   // no instance to evaluate the start position against yet
+        resetState(null, s); // no instance to evaluate the start position against yet
         return s;
     }
 
-    private static void bindTo(State s, Clip clip, ClipBinding clipBinding, AdditiveSampler additive,
-                               int[] curveSlots) {
+    private static void bindTo(
+            State s, Clip clip, ClipBinding clipBinding, AdditiveSampler additive, int[] curveSlots) {
         s.clip = clip;
         s.clipBinding = clipBinding;
         s.additive = additive;
@@ -262,9 +286,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
             }
             // an additive clip's curves are deltas too — Unreal subtracts them alongside the pose
             // (AnimSequence.cpp:1922), or a curve on an additive clip would carry its base's value
-            float value = additive != null
-                    ? additive.curveDelta(i, t, s.cursors)
-                    : s.cursors.sampleCurve(clip, i, t);
+            float value = additive != null ? additive.curveDelta(i, t, s.cursors) : s.cursors.sampleCurve(clip, i, t);
             instance.accumulateCurve(s.curveSlots[i], value * weight);
         }
     }
@@ -278,8 +300,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     private float advance(AnimGraphInstance instance, Clip clip, float dt) {
         if (syncGroup >= 0) {
             if (syncRole == SyncRole.CAN_BE_LEADER) {
-                instance.reportSyncCandidate(syncGroup, state(instance).lastWeight,
-                        naturalDuration(instance), clip);
+                instance.reportSyncCandidate(syncGroup, state(instance).lastWeight, naturalDuration(instance), clip);
             }
             float marker = markerDelta(instance, clip);
             if (!Float.isNaN(marker)) {
@@ -353,17 +374,17 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
      * weight is the one this node was updated with, which is exactly its share of the final pose (see
      * {@code AnimGraphInstance.accumulateRootMotion}).
      */
-    private void contributeRootMotion(AnimGraphInstance instance, Clip clip, boolean loop,
-                                      float prev, float raw, float weight) {
+    private void contributeRootMotion(
+            AnimGraphInstance instance, Clip clip, boolean loop, float prev, float raw, float weight) {
         RootMotionTrack motion = clip.rootMotion();
-        if (motion == null || !(clip.enableRootMotion() || instance.rootMotionMode().drivesOwner())) {
+        if (motion == null
+                || !(clip.enableRootMotion() || instance.rootMotionMode().drivesOwner())) {
             return;
         }
         // in the root's heading, as Unreal extracts it: the owner turns by the yaw too, and a
         // displacement in the clip's space would be turned twice (RootMotionTrack.localDeltaBetween)
         Vector3f delta = motion.localDeltaBetween(prev, raw, loop, new Vector3f());
-        instance.accumulateRootMotion(weight, delta.x, delta.y, delta.z,
-                motion.deltaYawBetween(prev, raw, loop));
+        instance.accumulateRootMotion(weight, delta.x, delta.y, delta.z, motion.deltaYawBetween(prev, raw, loop));
     }
 
     @Override
@@ -402,8 +423,8 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
      * <p>Not for a {@link Clip#forceRootLock() locked} clip, whatever the mode: its root is held at the
      * first frame instead, as Unreal's {@code bForceRootLock} holds it.
      */
-    private void restoreRootMotionToPose(AnimGraphInstance instance, Clip clip, ClipBinding binding,
-                                         LocalPose out, float time) {
+    private void restoreRootMotionToPose(
+            AnimGraphInstance instance, Clip clip, ClipBinding binding, LocalPose out, float time) {
         RootMotionTrack motion = clip.rootMotion();
         if (motion == null) {
             return;
@@ -415,8 +436,8 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         if (!instance.rootMotionMode().keepsInPose()) {
             return;
         }
-        RootMotionSupport.applyToPose(binding, out,
-                RootMotionSupport.travelInPose(motion, time, new Vector3f()), motion.turnAt(time));
+        RootMotionSupport.applyToPose(
+                binding, out, RootMotionSupport.travelInPose(motion, time, new Vector3f()), motion.turnAt(time));
     }
 
     boolean effectiveLoop(@org.jetbrains.annotations.Nullable AnimGraphInstance instance, Clip clip) {
@@ -439,8 +460,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
      * overrides a looping clip to one-shot, the end time is nudged below the duration so the
      * clip's own wrap ({@code Clip.normalizeTime}) cannot fold it back to the start.
      */
-    private float sampleTime(@org.jetbrains.annotations.Nullable AnimGraphInstance instance,
-                             Clip clip, float raw) {
+    private float sampleTime(@org.jetbrains.annotations.Nullable AnimGraphInstance instance, Clip clip, float raw) {
         float d = clip.duration();
         if (effectiveLoop(instance, clip)) {
             float t = raw % d;
@@ -466,8 +486,8 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
      * <p>Whether this player leads its sync group is what decides if its notifies fire at all by
      * default — a follower's do not, unless the notify says otherwise.
      */
-    private void collectNotifies(AnimGraphInstance instance, Clip clip, boolean loop, float prev,
-                                 float cur, float weight, boolean placed) {
+    private void collectNotifies(
+            AnimGraphInstance instance, Clip clip, boolean loop, float prev, float cur, float weight, boolean placed) {
         if (clip.notifyCount() == 0) {
             return;
         }

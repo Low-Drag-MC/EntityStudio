@@ -19,13 +19,16 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexSorting;
+import java.util.ArrayDeque;
+import java.util.IdentityHashMap;
+import java.util.Iterator;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.client.ClientHooks;
@@ -34,11 +37,6 @@ import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL30C;
-
-import java.util.ArrayDeque;
-import java.util.IdentityHashMap;
-import java.util.Iterator;
-import java.util.Map;
 
 /**
  * The live half of {@link WorldUIComponent}: one {@link ModularUI} and one off-screen target per
@@ -183,7 +181,7 @@ public final class WorldUIs {
         @Override
         public int @Nullable [] currentDrawSize(WorldUIComponent component) {
             Live live = drawsHere(component) ? LIVE.get(component) : null;
-            return live == null || live.modularUI == null ? null : new int[]{live.canvasWidth, live.canvasHeight};
+            return live == null || live.modularUI == null ? null : new int[] {live.canvasWidth, live.canvasHeight};
         }
 
         @Override
@@ -206,8 +204,7 @@ public final class WorldUIs {
         }
     };
 
-    private WorldUIs() {
-    }
+    private WorldUIs() {}
 
     /**
      * Whether this component's interface is this side's to build: a tree on a client entity, or an
@@ -257,7 +254,8 @@ public final class WorldUIs {
     /** A texture name for a new picture — a free one if there is one. See {@link #FREE_TEXTURE_NAMES}. */
     private static ResourceLocation takeTextureName() {
         ResourceLocation name = FREE_TEXTURE_NAMES.poll();
-        return name != null ? name
+        return name != null
+                ? name
                 : ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "world_ui/" + (nextTextureId++));
     }
 
@@ -379,8 +377,10 @@ public final class WorldUIs {
         /** The reference last looked up, and what it resolved to — see {@link #SOURCE_CHECK_FRAMES}. */
         @Nullable
         private String resolvedRef;
+
         @Nullable
         private Object resolvedSource;
+
         private int sourceCheckCountdown;
         /** A source that failed {@link #FAILURE_LIMIT} times; not tried again until it is replaced. */
         @Nullable
@@ -392,6 +392,7 @@ public final class WorldUIs {
          * an error twenty times a second, for ever.
          */
         private int drawFailures;
+
         private int tickFailures;
 
         // ---- the interface
@@ -399,6 +400,7 @@ public final class WorldUIs {
         private ModularUI modularUI;
         /** The draw size and the desired-size switch the interface was laid out for — a re-layout when either moves. */
         private int laidOutWidth;
+
         private int laidOutHeight;
         private boolean laidOutAtDesiredSize;
         /**
@@ -408,15 +410,19 @@ public final class WorldUIs {
          * <b>this</b> — see {@link #canvasWidth()}.
          */
         private int canvasWidth;
+
         private int canvasHeight;
 
         // ---- the picture
         @Nullable
         private OffscreenSurface surface;
+
         @Nullable
         private ResourceLocation textureName;
+
         @Nullable
         private BorrowedTexture texture;
+
         private double builtAtGuiScale = -1;
         /** Whether the target holds a picture of the interface — what the quad needs before it is drawn. */
         private boolean ready;
@@ -424,10 +430,13 @@ public final class WorldUIs {
         // ---- the picture the right way up, for whatever else draws it — see keepUpright()
         @Nullable
         private TextureTarget upright;
+
         @Nullable
         private ResourceLocation uprightName;
+
         @Nullable
         private BorrowedTexture uprightTexture;
+
         private boolean uprightCurrent;
         private int uprightAskedFrame = Integer.MIN_VALUE / 2;
         private long uprightAskedNanos;
@@ -439,6 +448,7 @@ public final class WorldUIs {
          * The time starts at creation, so an editor's never-drawn one is let go of on the same timer.
          */
         private int lastSeenFrame = Integer.MIN_VALUE / 2;
+
         private long lastSeenNanos = System.nanoTime();
         /** The value of {@code component.redrawRequests()} at the last draw — see {@link #shouldRedraw}. */
         private int drawnRequests;
@@ -448,6 +458,7 @@ public final class WorldUIs {
          */
         @Nullable
         private HDRColor drawnBackground;
+
         @Nullable
         private WorldUIBlendMode drawnBlendMode;
 
@@ -489,7 +500,8 @@ public final class WorldUIs {
          * whole document alive for the rest of the session.
          */
         private boolean isEditorTree() {
-            PrefabInstance tree = component.owner() == null ? null : component.owner().tree();
+            PrefabInstance tree =
+                    component.owner() == null ? null : component.owner().tree();
             return tree != null && tree.isEditor();
         }
 
@@ -569,12 +581,18 @@ public final class WorldUIs {
          */
         private int fail(String what, int soFar, Throwable throwable) {
             int failures = soFar + 1;
-            EntityStudio.LOGGER.error("[world-ui] '{}' failed to {} ({}/{})",
-                    component.template().ref(), what, failures, FAILURE_LIMIT, throwable);
+            EntityStudio.LOGGER.error(
+                    "[world-ui] '{}' failed to {} ({}/{})",
+                    component.template().ref(),
+                    what,
+                    failures,
+                    FAILURE_LIMIT,
+                    throwable);
             if (failures < FAILURE_LIMIT) {
                 return failures;
             }
-            EntityStudio.LOGGER.error("[world-ui] putting '{}' aside until it changes",
+            EntityStudio.LOGGER.error(
+                    "[world-ui] putting '{}' aside until it changes",
                     component.template().ref());
             // what actually failed: a handed-in interface, when there is one — put aside the
             // reference's instead and the handed-in one would be rebuilt, and fail, every frame
@@ -628,7 +646,8 @@ public final class WorldUIs {
             // of state an element holds.
             if (modularUI == null || builtFrom != source) {
                 build(source);
-            } else if (laidOutWidth != component.drawWidth() || laidOutHeight != component.drawHeight()
+            } else if (laidOutWidth != component.drawWidth()
+                    || laidOutHeight != component.drawHeight()
                     || laidOutAtDesiredSize != component.drawAtDesiredSize()) {
                 layOut(modularUI);
             }
@@ -639,9 +658,11 @@ public final class WorldUIs {
             release();
             // Where the tree comes from is the one thing that differs between a library asset, an
             // interface built in code and one handed in; everything after this line is identical.
-            UI ui = source instanceof UI given ? given
-                    : source instanceof WorldUIProviders.Factory factory ? factory.create(component)
-                    : ((UITemplate) source).createUI();
+            UI ui = source instanceof UI given
+                    ? given
+                    : source instanceof WorldUIProviders.Factory factory
+                            ? factory.create(component)
+                            : ((UITemplate) source).createUI();
             if (ui == null) {
                 return;
             }
@@ -715,8 +736,12 @@ public final class WorldUIs {
                 // ⚠️ The window handle and screen size are the game's own: they are what LDLib2 uses
                 // to answer cursor and key queries, and a world UI takes no input, so lying about them
                 // would only make a future interaction pass wrong in a hard-to-see way.
-                surface = new OffscreenSurface(minecraft.getWindow().getWindow(), width, height,
-                        minecraft.getWindow().getScreenWidth(), minecraft.getWindow().getScreenHeight());
+                surface = new OffscreenSurface(
+                        minecraft.getWindow().getWindow(),
+                        width,
+                        height,
+                        minecraft.getWindow().getScreenWidth(),
+                        minecraft.getWindow().getScreenHeight());
                 textureName = takeTextureName();
                 texture = new BorrowedTexture();
                 minecraft.getTextureManager().register(textureName, texture);
@@ -726,8 +751,11 @@ public final class WorldUIs {
             }
             var target = surface.target();
             if (builtAtGuiScale != guiScale || target.width != width || target.height != height) {
-                surface.resize(width, height,
-                        minecraft.getWindow().getScreenWidth(), minecraft.getWindow().getScreenHeight());
+                surface.resize(
+                        width,
+                        height,
+                        minecraft.getWindow().getScreenWidth(),
+                        minecraft.getWindow().getScreenHeight());
                 builtAtGuiScale = guiScale;
                 ready = false;
             }
@@ -774,8 +802,11 @@ public final class WorldUIs {
                 return false;
             }
             Minecraft minecraft = Minecraft.getInstance();
-            currentSurface.resize(texelWidth, texelHeight,
-                    minecraft.getWindow().getScreenWidth(), minecraft.getWindow().getScreenHeight());
+            currentSurface.resize(
+                    texelWidth,
+                    texelHeight,
+                    minecraft.getWindow().getScreenWidth(),
+                    minecraft.getWindow().getScreenHeight());
             ui.init(currentSurface.guiScaledWidth(), currentSurface.guiScaledHeight());
             this.canvasWidth = currentSurface.guiScaledWidth();
             this.canvasHeight = currentSurface.guiScaledHeight();
@@ -802,7 +833,7 @@ public final class WorldUIs {
             // javadoc: those are only the same thing while the game window is the only place a
             // frame can land, and an editor in its own OS window already breaks that.
             try (var ignoredTarget = RenderTargetScope.capture();
-                 var ignoredActive = ModularUI.scopedActive(ui)) {
+                    var ignoredActive = ModularUI.scopedActive(ui)) {
                 target.bindWrite(true);
                 WorldUIBlendMode blendMode = component.blendMode();
                 HDRColor background = new HDRColor(component.backgroundColor());
@@ -815,10 +846,14 @@ public final class WorldUIs {
                 RenderSystem.disableBlend();
 
                 float farPlane = ClientHooks.getGuiFarPlane();
-                Matrix4f projection = new Matrix4f().setOrtho(0f,
-                        (float) (target.width / guiScale),
-                        (float) (target.height / guiScale),
-                        0f, 1000f, farPlane);
+                Matrix4f projection = new Matrix4f()
+                        .setOrtho(
+                                0f,
+                                (float) (target.width / guiScale),
+                                (float) (target.height / guiScale),
+                                0f,
+                                1000f,
+                                farPlane);
                 RenderSystem.setProjectionMatrix(projection, VertexSorting.ORTHOGRAPHIC_Z);
                 modelView.pushMatrix();
                 try {
@@ -826,11 +861,11 @@ public final class WorldUIs {
                     RenderSystem.applyModelViewMatrix();
                     Lighting.setupFor3DItems();
 
-                    GuiGraphics graphics = new GuiGraphics(minecraft, minecraft.renderBuffers().bufferSource());
+                    GuiGraphics graphics =
+                            new GuiGraphics(minecraft, minecraft.renderBuffers().bufferSource());
                     // No mouse: a world UI is not hit-tested yet, and Integer.MAX_VALUE is how
                     // ModularHudLayer says "the pointer is nowhere near this".
-                    ui.getWidget().render(graphics, Integer.MAX_VALUE, Integer.MAX_VALUE, partialTick,
-                            currentSurface);
+                    ui.getWidget().render(graphics, Integer.MAX_VALUE, Integer.MAX_VALUE, partialTick, currentSurface);
                     graphics.flush();
                 } finally {
                     modelView.popMatrix();
@@ -911,8 +946,17 @@ public final class WorldUIs {
                 }
                 GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, source.frameBufferId);
                 GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, upright.frameBufferId);
-                GlStateManager._glBlitFrameBuffer(0, 0, source.width, source.height,
-                        0, source.height, source.width, 0, GL11C.GL_COLOR_BUFFER_BIT, GL11C.GL_NEAREST);
+                GlStateManager._glBlitFrameBuffer(
+                        0,
+                        0,
+                        source.width,
+                        source.height,
+                        0,
+                        source.height,
+                        source.width,
+                        0,
+                        GL11C.GL_COLOR_BUFFER_BIT,
+                        GL11C.GL_NEAREST);
             }
             if (uprightTexture != null) {
                 uprightTexture.point(upright.getColorTextureId());
@@ -985,8 +1029,7 @@ public final class WorldUIs {
                 return false;
             }
             float interval = component.redrawInterval();
-            return interval <= 0f
-                    || System.nanoTime() - lastRedrawNanos >= (long) (interval * 1_000_000_000L);
+            return interval <= 0f || System.nanoTime() - lastRedrawNanos >= (long) (interval * 1_000_000_000L);
         }
 
         /**
@@ -1055,8 +1098,7 @@ public final class WorldUIs {
         }
 
         @Override
-        public void load(ResourceManager resourceManager) {
-        }
+        public void load(ResourceManager resourceManager) {}
 
         @Override
         public void releaseId() {
@@ -1064,7 +1106,6 @@ public final class WorldUIs {
         }
 
         @Override
-        public void close() {
-        }
+        public void close() {}
     }
 }

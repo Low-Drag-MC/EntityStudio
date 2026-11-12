@@ -19,7 +19,10 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
  * had already run drops the whole new session until the new numbering catches up with the old: the
  * driver walks on its own screen and is pulled back, for as long as it had been walking before.
  */
-@LDLRegister(name = "es_mp_mover_toggle", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_mover_toggle",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpMoverToggleScenario implements MPScenario {
 
@@ -37,25 +40,25 @@ public class MpMoverToggleScenario implements MPScenario {
     @Override
     public void define(MPScenarioBuilder s) {
         s.server("author the fixture prefabs on the server", sc -> EsMpFixtures.install());
-        s.allClients("author them on each client too", b -> b
-                .step("write", ctx -> EsMpFixtures.install()));
+        s.allClients("author them on each client too", b -> b.step("write", ctx -> EsMpFixtures.install()));
 
         s.server("stand the driver, the watcher to the south", sc -> EsMpStage.stand(sc, 0, -6, 0f));
         s.serverSettle(20);
-        s.server("give the driver a mover",
+        s.server(
+                "give the driver a mover",
                 sc -> EsMpStage.mount(sc, EsMpFixtures.MOUNT, EsMpFixtures.STRAFE_LOCKED, "control"));
         s.serverWaitUntil("the server has one", sc -> EsMpStage.driverMover(sc) != null);
 
-        s.client(EsMpStage.DRIVER, "the driver predicts, and walks its requests well past zero", b -> b
-                .timeoutMs(20_000)
-                .waitUntil("and this copy is the one predicting", ctx -> {
-                    MovementComponent mover = EsMpClient.ownMover(ctx);
-                    return mover != null && mover.role() == MovementRole.AUTONOMOUS;
-                })
-                .step("hold W", EsMpClient::holdForward)
-                .settleMs(5000)
-                .step("let go", EsMpClient::release)
-                .settleMs(500));
+        s.client(
+                EsMpStage.DRIVER, "the driver predicts, and walks its requests well past zero", b -> b.timeoutMs(20_000)
+                        .waitUntil("and this copy is the one predicting", ctx -> {
+                            MovementComponent mover = EsMpClient.ownMover(ctx);
+                            return mover != null && mover.role() == MovementRole.AUTONOMOUS;
+                        })
+                        .step("hold W", EsMpClient::holdForward)
+                        .settleMs(5000)
+                        .step("let go", EsMpClient::release)
+                        .settleMs(500));
 
         s.server("switch the mover off, and remember how far the requests had got", sc -> {
             ServerPrediction prediction = EsMpStage.driverMover(sc).peekPrediction();
@@ -69,23 +72,24 @@ public class MpMoverToggleScenario implements MPScenario {
         });
         // ⚠️ Held on to: switched off, it is no longer the mover driving the player, and asking the
         // player for its driving mover answers null until it is switched on again
-        s.client(EsMpStage.DRIVER, "and the driver's own copy", b -> b
-                .step("off", ctx -> {
+        s.client(EsMpStage.DRIVER, "and the driver's own copy", b -> b.step("off", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     ctx.put(CLIENT_MOVER, mover);
                     mover.setEnabled(false);
                 })
                 .timeoutMs(5_000)
-                .waitUntil("it no longer predicts",
+                .waitUntil(
+                        "it no longer predicts",
                         ctx -> ctx.<MovementComponent>get(CLIENT_MOVER).role() != MovementRole.AUTONOMOUS));
         s.server("back on", sc -> {
             EsMpStage.resetDriver(sc);
             sc.<MovementComponent>get(SERVER_MOVER).setEnabled(true);
         });
-        s.client(EsMpStage.DRIVER, "back on, the driver predicts again and walks", b -> b
-                .step("on", ctx -> ctx.<MovementComponent>get(CLIENT_MOVER).setEnabled(true))
+        s.client(EsMpStage.DRIVER, "back on, the driver predicts again and walks", b -> b.step(
+                        "on", ctx -> ctx.<MovementComponent>get(CLIENT_MOVER).setEnabled(true))
                 .timeoutMs(5_000)
-                .waitUntil("predicting again",
+                .waitUntil(
+                        "predicting again",
                         ctx -> ctx.<MovementComponent>get(CLIENT_MOVER).role() == MovementRole.AUTONOMOUS)
                 .settleMs(1000)
                 .step("hold W", EsMpClient::holdForward)
@@ -93,18 +97,16 @@ public class MpMoverToggleScenario implements MPScenario {
                 .step("let go", EsMpClient::release)
                 .settleMs(1000));
 
-        s.server("the server walked it: its requests were run, not taken for ones it had already run",
-                sc -> {
-                    double went = sc.player(EsMpStage.DRIVER).getZ() - EsMpStage.Z;
-                    ServerPrediction prediction = EsMpStage.driverMover(sc).peekPrediction();
-                    sc.log("walked " + went + " on the server; requests run up to "
-                            + (prediction == null ? "none" : prediction.lastAppliedSeq()) + ", "
-                            + sc.get(SEQ_BEFORE) + " before");
-                    sc.check("walked on the server", went > 2.0);
-                });
+        s.server("the server walked it: its requests were run, not taken for ones it had already run", sc -> {
+            double went = sc.player(EsMpStage.DRIVER).getZ() - EsMpStage.Z;
+            ServerPrediction prediction = EsMpStage.driverMover(sc).peekPrediction();
+            sc.log("walked " + went + " on the server; requests run up to "
+                    + (prediction == null ? "none" : prediction.lastAppliedSeq()) + ", "
+                    + sc.get(SEQ_BEFORE) + " before");
+            sc.check("walked on the server", went > 2.0);
+        });
 
-        s.teardownAllClients("give the keyboard back", b -> b
-                .step("release", EsMpClient::release));
+        s.teardownAllClients("give the keyboard back", b -> b.step("release", EsMpClient::release));
         s.teardownServer("unmount", sc -> {
             EsMpStage.unmount(sc, EsMpFixtures.MOUNT);
             EsMpStage.resetDriver(sc);

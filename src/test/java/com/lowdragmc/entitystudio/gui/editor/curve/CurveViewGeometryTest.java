@@ -1,21 +1,20 @@
 package com.lowdragmc.entitystudio.gui.editor.curve;
 
-import com.lowdragmc.entitystudio.core.curve.RichCurve;
-import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
-import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
-import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
-import com.lowdragmc.entitystudio.core.curve.RichCurveTangentWeightMode;
-import net.minecraft.network.chat.Component;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
+import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
+import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
+import com.lowdragmc.entitystudio.core.curve.RichCurveTangentWeightMode;
+import java.util.List;
+import net.minecraft.network.chat.Component;
+import org.junit.jupiter.api.Test;
 
 /**
  * The curve asset editor's plot without its widget ({@link CurveViewGeometry}, doc 52 research {@code ue-curve-editor.md} §1.2,
@@ -44,16 +43,15 @@ class CurveViewGeometryTest {
             }
 
             @Override
-            public void beginChange() {
-            }
+            public void beginChange() {}
 
             @Override
-            public void endChange(Component name) {
-            }
+            public void endChange(Component name) {}
         });
     }
 
-    // ------------------------------------------------------------------------------------------------------ screen space
+    // ------------------------------------------------------------------------------------------------------ screen
+    // space
 
     @Test
     void screenSpaceMapsTimeRightAndValueUpAndRepairsAnEmptyRange() {
@@ -120,12 +118,12 @@ class CurveViewGeometryTest {
         weighted.arriveTangentWeight = 0.5f;
         CurveEditor editor = editor(curve);
         CurveViewGeometry.Space space = new CurveViewGeometry.Space(0, 4, 0, 4, 400, 400);
-        CurveViewGeometry.DrawParams none = CurveViewGeometry.drawParams(editor, space,
-                CurveEditorSettings.TangentVisibility.SELECTED_KEYS);
+        CurveViewGeometry.DrawParams none =
+                CurveViewGeometry.drawParams(editor, space, CurveEditorSettings.TangentVisibility.SELECTED_KEYS);
         assertEquals(4, none.points().size(), "nothing selected: keys only");
 
-        CurveViewGeometry.DrawParams all = CurveViewGeometry.drawParams(editor, space,
-                CurveEditorSettings.TangentVisibility.ALL_TANGENTS);
+        CurveViewGeometry.DrawParams all =
+                CurveViewGeometry.drawParams(editor, space, CurveEditorSettings.TangentVisibility.ALL_TANGENTS);
         assertEquals(1, count(all, linear), "a Linear key after nothing cubic: no handle");
         assertEquals(3, count(all, cubic), "a cubic key: both handles");
         assertEquals(2, count(all, after), "the key after a cubic one: an arriving handle");
@@ -140,10 +138,18 @@ class CurveViewGeometryTest {
         assertEquals(300 + 60, plainLeave.x(), 1e-3, "the leaving side is not weighted: 60 px");
 
         editor.selectAdd(after, CurveEditorSelection.KEY);
-        assertEquals(5, CurveViewGeometry.drawParams(editor, space, CurveEditorSettings.TangentVisibility.SELECTED_KEYS)
-                .points().size(), "a selected key's handles shown");
-        assertEquals(8, CurveViewGeometry.drawParams(editor, space, CurveEditorSettings.TangentVisibility.USER_TANGENTS)
-                .points().size(), "the two User keys' handles shown, not the selected Linear one's");
+        assertEquals(
+                5,
+                CurveViewGeometry.drawParams(editor, space, CurveEditorSettings.TangentVisibility.SELECTED_KEYS)
+                        .points()
+                        .size(),
+                "a selected key's handles shown");
+        assertEquals(
+                8,
+                CurveViewGeometry.drawParams(editor, space, CurveEditorSettings.TangentVisibility.USER_TANGENTS)
+                        .points()
+                        .size(),
+                "the two User keys' handles shown, not the selected Linear one's");
     }
 
     private static long count(CurveViewGeometry.DrawParams params, RichCurveKey key) {
@@ -151,25 +157,31 @@ class CurveViewGeometryTest {
     }
 
     private static CurveViewGeometry.Point point(CurveViewGeometry.DrawParams params, RichCurveKey key, int type) {
-        return params.points().stream().filter(point -> point.key() == key && point.type() == type).findFirst()
+        return params.points().stream()
+                .filter(point -> point.key() == key && point.type() == type)
+                .findFirst()
                 .orElseThrow();
     }
 
-    // ------------------------------------------------------------------------------------------------------ tangent drags
+    // ------------------------------------------------------------------------------------------------------ tangent
+    // drags
 
     @Test
     void draggingAPlainHandleTurnsItAndNeverPastTheKey() {
         RichCurveKey key = new RichCurveKey(1, 1);
-        CurveEditorModel.KeyAttributes initial = new CurveEditorModel.KeyAttributes().arrive(0).leave(0);
+        CurveEditorModel.KeyAttributes initial =
+                new CurveEditorModel.KeyAttributes().arrive(0).leave(0);
         CurveViewGeometry.Space space = square();
-        CurveViewGeometry.TangentSolver leave = new CurveViewGeometry.TangentSolver(key, CurveEditorSelection.LEAVE, initial);
+        CurveViewGeometry.TangentSolver leave =
+                new CurveViewGeometry.TangentSolver(key, CurveEditorSelection.LEAVE, initial);
         leave.process(space, 0, -60, false, false);
         assertEquals(1f, leave.result.leaveTangent, 1e-6f, "(60, 0) dragged 60 up: 45°");
         assertNull(leave.result.arriveTangent, "only the selected side");
         leave.process(space, -100, -60, false, false);
         assertEquals(60f, leave.result.leaveTangent, 1e-4f, "dragged past the key: held a pixel this side, 60 up");
 
-        CurveViewGeometry.TangentSolver arrive = new CurveViewGeometry.TangentSolver(key, CurveEditorSelection.ARRIVE, initial);
+        CurveViewGeometry.TangentSolver arrive =
+                new CurveViewGeometry.TangentSolver(key, CurveEditorSelection.ARRIVE, initial);
         arrive.process(space, 0, 60, false, false);
         assertEquals(1f, arrive.result.arriveTangent, 1e-6f, "(-60, 0) dragged 60 down: climbing into the key");
     }
@@ -177,21 +189,26 @@ class CurveViewGeometryTest {
     @Test
     void draggingAWeightedHandleMovesItsControlPointShiftOnlyItsLengthCtrlShiftOnlyItsAngle() {
         RichCurveKey key = new RichCurveKey(1, 1);
-        CurveEditorModel.KeyAttributes initial = new CurveEditorModel.KeyAttributes().leave(0).leaveWeight(0.5f)
+        CurveEditorModel.KeyAttributes initial = new CurveEditorModel.KeyAttributes()
+                .leave(0)
+                .leaveWeight(0.5f)
                 .weightMode(RichCurveTangentWeightMode.WEIGHTED_BOTH);
         CurveViewGeometry.Space space = square();
-        CurveViewGeometry.TangentSolver free = new CurveViewGeometry.TangentSolver(key, CurveEditorSelection.LEAVE, initial);
+        CurveViewGeometry.TangentSolver free =
+                new CurveViewGeometry.TangentSolver(key, CurveEditorSelection.LEAVE, initial);
         free.process(space, 0, -50, false, false);
         // (50, 0) moved 50 up: (50, -50) px = (0.5, 0.5) units
         assertEquals(1f, free.result.leaveTangent, 1e-5f);
         assertEquals((float) Math.sqrt(0.5), free.result.leaveTangentWeight, 1e-5f);
 
-        CurveViewGeometry.TangentSolver length = new CurveViewGeometry.TangentSolver(key, CurveEditorSelection.LEAVE, initial);
+        CurveViewGeometry.TangentSolver length =
+                new CurveViewGeometry.TangentSolver(key, CurveEditorSelection.LEAVE, initial);
         length.process(space, 30, -40, true, false);
         assertEquals(0f, length.result.leaveTangent, 1e-6f, "Shift: the direction kept");
         assertEquals(0.8f, length.result.leaveTangentWeight, 1e-5f, "projected: 50 + 30 px");
 
-        CurveViewGeometry.TangentSolver angle = new CurveViewGeometry.TangentSolver(key, CurveEditorSelection.LEAVE, initial);
+        CurveViewGeometry.TangentSolver angle =
+                new CurveViewGeometry.TangentSolver(key, CurveEditorSelection.LEAVE, initial);
         angle.process(space, 0, -50, true, true);
         assertEquals(1f, angle.result.leaveTangent, 1e-5f, "Ctrl+Shift: turned to 45°");
         assertEquals(0.5f, angle.result.leaveTangentWeight, 1e-5f, "its length kept");
@@ -221,9 +238,11 @@ class CurveViewGeometryTest {
     void aPointIsHitWithinItsSizeAndFourPixelsTheNearestWinning() {
         RichCurveKey a = new RichCurveKey(0, 0);
         RichCurveKey b = new RichCurveKey(1, 0);
-        CurveViewGeometry.DrawParams params = new CurveViewGeometry.DrawParams(List.of(), List.of(
-                new CurveViewGeometry.Point(a, CurveEditorSelection.KEY, 100, 100, 11, 0, 0),
-                new CurveViewGeometry.Point(b, CurveEditorSelection.KEY, 110, 100, 11, 0, 0)));
+        CurveViewGeometry.DrawParams params = new CurveViewGeometry.DrawParams(
+                List.of(),
+                List.of(
+                        new CurveViewGeometry.Point(a, CurveEditorSelection.KEY, 100, 100, 11, 0, 0),
+                        new CurveViewGeometry.Point(b, CurveEditorSelection.KEY, 110, 100, 11, 0, 0)));
         assertSame(a, CurveViewGeometry.hitPoint(params, 103, 100).key());
         assertSame(b, CurveViewGeometry.hitPoint(params, 106, 100).key());
         assertSame(b, CurveViewGeometry.hitPoint(params, 105, 100).key(), "as near both: the later");
@@ -249,20 +268,31 @@ class CurveViewGeometryTest {
         RichCurveKey a = curve.addKey(0, 0);
         RichCurveKey b = curve.addKey(2, 2);
         CurveViewGeometry.DrawParams params = new CurveViewGeometry.DrawParams(
-                List.of(new double[]{0, 200}, new double[]{200, 0}),
-                List.of(new CurveViewGeometry.Point(a, CurveEditorSelection.KEY, 0, 200, 11, 0, 0),
+                List.of(new double[] {0, 200}, new double[] {200, 0}),
+                List.of(
+                        new CurveViewGeometry.Point(a, CurveEditorSelection.KEY, 0, 200, 11, 0, 0),
                         new CurveViewGeometry.Point(b, CurveEditorSelection.KEY, 200, 0, 11, 0, 0),
                         new CurveViewGeometry.Point(b, CurveEditorSelection.ARRIVE, 160, 0, 9, 40, 0)));
-        List<CurveEditorSelection.Handle> points = CurveViewGeometry.pointsThenCurveWithin(curve, params, 195, -5, 205, 5);
-        assertEquals(List.of(new CurveEditorSelection.Handle(b, CurveEditorSelection.KEY),
-                        new CurveEditorSelection.Handle(b, CurveEditorSelection.ARRIVE)), points,
+        List<CurveEditorSelection.Handle> points =
+                CurveViewGeometry.pointsThenCurveWithin(curve, params, 195, -5, 205, 5);
+        assertEquals(
+                List.of(
+                        new CurveEditorSelection.Handle(b, CurveEditorSelection.KEY),
+                        new CurveEditorSelection.Handle(b, CurveEditorSelection.ARRIVE)),
+                points,
                 "the key, and its handle whose line ends in it");
-        assertEquals(List.of(new CurveEditorSelection.Handle(b, CurveEditorSelection.ARRIVE)),
-                CurveViewGeometry.pointsThenCurveWithin(curve, params, 175, -3, 185, 3), "a handle's line counts");
-        assertEquals(List.of(new CurveEditorSelection.Handle(a, CurveEditorSelection.KEY),
+        assertEquals(
+                List.of(new CurveEditorSelection.Handle(b, CurveEditorSelection.ARRIVE)),
+                CurveViewGeometry.pointsThenCurveWithin(curve, params, 175, -3, 185, 3),
+                "a handle's line counts");
+        assertEquals(
+                List.of(
+                        new CurveEditorSelection.Handle(a, CurveEditorSelection.KEY),
                         new CurveEditorSelection.Handle(b, CurveEditorSelection.KEY)),
-                CurveViewGeometry.pointsThenCurveWithin(curve, params, 90, 90, 110, 110), "only the line: all its keys");
-        assertTrue(CurveViewGeometry.pointsThenCurveWithin(curve, params, 10, 10, 20, 20).isEmpty());
+                CurveViewGeometry.pointsThenCurveWithin(curve, params, 90, 90, 110, 110),
+                "only the line: all its keys");
+        assertTrue(CurveViewGeometry.pointsThenCurveWithin(curve, params, 10, 10, 20, 20)
+                .isEmpty());
     }
 
     @Test
@@ -281,10 +311,14 @@ class CurveViewGeometryTest {
         float[] grey = CurveViewGeometry.curveColor("My Curve", true);
         assertEquals(0xFF7C7C7C, CurveViewGeometry.toSrgb(grey), "(0.2, 0.2, 0.2) linear");
         assertEquals(0xFFAAAAAA, CurveViewGeometry.pointColor(grey), "(0.4, 0.4, 0.4) linear");
-        assertEquals(0x667C7C7C, CurveViewGeometry.toSrgb(CurveViewGeometry.curveColor("My Curve", false)),
+        assertEquals(
+                0x667C7C7C,
+                CurveViewGeometry.toSrgb(CurveViewGeometry.curveColor("My Curve", false)),
                 "desaturated 0.6: the grey stays, alpha 0.4");
         assertEquals(0xFFFF3F3F, CurveViewGeometry.toSrgb(CurveViewGeometry.curveColor("X", true)), "(1, 0.05, 0.05)");
-        assertEquals(0xFFFF0000, CurveViewGeometry.pointColor(CurveViewGeometry.curveColor("R", true)),
+        assertEquals(
+                0xFFFF0000,
+                CurveViewGeometry.pointColor(CurveViewGeometry.curveColor("R", true)),
                 "saturated past 1 and twice as bright: clamped red");
     }
 }

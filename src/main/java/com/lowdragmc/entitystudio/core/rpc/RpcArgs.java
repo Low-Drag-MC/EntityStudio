@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.core.rpc;
 
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
-
 import java.util.List;
 
 /**

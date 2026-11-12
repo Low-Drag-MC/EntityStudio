@@ -5,11 +5,10 @@ import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.HashMap;
 import java.util.Map;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One deserialised Event Graph per blueprint, shared by every entity playing it.
@@ -25,13 +24,11 @@ import java.util.Map;
  */
 public final class SharedEventGraphs {
 
-    private record Entry(CompoundTag tag, EsEventGraph graph) {
-    }
+    private record Entry(CompoundTag tag, EsEventGraph graph) {}
 
     private static final Map<String, Entry> CACHE = new HashMap<>();
 
-    private SharedEventGraphs() {
-    }
+    private SharedEventGraphs() {}
 
     /**
      * The graph for a blueprint reference, deserialised once.
@@ -104,8 +101,10 @@ public final class SharedEventGraphs {
             }
         }
         if (missing > 0) {
-            EntityStudio.LOGGER.warn("Event Graph has {} node(s) whose class is no longer registered; "
-                    + "execution stops at the first of them. Open the blueprint and replace them.", missing);
+            EntityStudio.LOGGER.warn(
+                    "Event Graph has {} node(s) whose class is no longer registered; "
+                            + "execution stops at the first of them. Open the blueprint and replace them.",
+                    missing);
         }
     }
 

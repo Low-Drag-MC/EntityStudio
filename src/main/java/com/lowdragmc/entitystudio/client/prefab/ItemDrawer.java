@@ -14,8 +14,7 @@ public final class ItemDrawer implements IComponentDrawer<ItemRendererBase> {
 
     public static final ItemDrawer INSTANCE = new ItemDrawer();
 
-    private ItemDrawer() {
-    }
+    private ItemDrawer() {}
 
     @Override
     public void draw(ItemRendererBase component, PrefabRenderContext context) {
@@ -28,8 +27,8 @@ public final class ItemDrawer implements IComponentDrawer<ItemRendererBase> {
         if (stack.isEmpty()) {
             return;
         }
-        VanillaDrawing.drawItem(context, stack, component.displayContext(),
-                owner.transform().localToWorld(), host);
+        VanillaDrawing.drawItem(
+                context, stack, component.displayContext(), owner.transform().localToWorld(), host);
     }
 
     /**

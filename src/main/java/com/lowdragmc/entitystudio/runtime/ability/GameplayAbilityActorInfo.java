@@ -30,11 +30,11 @@ import org.jetbrains.annotations.Nullable;
  */
 @ScriptStruct
 @ScriptClass(category = "es_ability_graph")
-public record GameplayAbilityActorInfo(@ScriptProperty @Nullable Entity ownerActor,
-                                       @ScriptProperty @Nullable Entity avatarActor,
-                                       @ScriptProperty @Nullable ControllerComponent playerController,
-                                       @ScriptProperty @Nullable AbilitySystemComponent abilitySystemComponent,
-                                       @ScriptProperty @Nullable SkinnedMeshRendererComponent skeletalMeshComponent,
-                                       @ScriptProperty @Nullable AnimationBlueprintComponent animInstance,
-                                       @ScriptProperty @Nullable MovementComponent movementComponent) {
-}
+public record GameplayAbilityActorInfo(
+        @ScriptProperty @Nullable Entity ownerActor,
+        @ScriptProperty @Nullable Entity avatarActor,
+        @ScriptProperty @Nullable ControllerComponent playerController,
+        @ScriptProperty @Nullable AbilitySystemComponent abilitySystemComponent,
+        @ScriptProperty @Nullable SkinnedMeshRendererComponent skeletalMeshComponent,
+        @ScriptProperty @Nullable AnimationBlueprintComponent animInstance,
+        @ScriptProperty @Nullable MovementComponent movementComponent) {}

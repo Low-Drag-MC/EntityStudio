@@ -19,8 +19,12 @@ import org.jetbrains.annotations.Nullable;
  *                    "this armour only helps against fire" stays a property of the armour
  * @param targetTags  the same, of whoever has the effect — Unreal's {@code TargetTags}
  */
-public record EffectModifier(AttributeRef attribute, ModOp op, EffectMagnitude magnitude,
-                             GameplayTagContainer sourceTags, GameplayTagContainer targetTags) {
+public record EffectModifier(
+        AttributeRef attribute,
+        ModOp op,
+        EffectMagnitude magnitude,
+        GameplayTagContainer sourceTags,
+        GameplayTagContainer targetTags) {
 
     public EffectModifier {
         attribute = attribute == null ? AttributeRef.EMPTY : attribute;
@@ -32,13 +36,17 @@ public record EffectModifier(AttributeRef attribute, ModOp op, EffectMagnitude m
 
     /** The commonest line: a constant, no filters. */
     public static EffectModifier of(String attributeId, ModOp op, float magnitude) {
-        return new EffectModifier(AttributeRef.of(attributeId), op, EffectMagnitude.constant(magnitude),
-                GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY);
+        return new EffectModifier(
+                AttributeRef.of(attributeId),
+                op,
+                EffectMagnitude.constant(magnitude),
+                GameplayTagContainer.EMPTY,
+                GameplayTagContainer.EMPTY);
     }
 
     public static EffectModifier of(String attributeId, ModOp op, EffectMagnitude magnitude) {
-        return new EffectModifier(AttributeRef.of(attributeId), op, magnitude,
-                GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY);
+        return new EffectModifier(
+                AttributeRef.of(attributeId), op, magnitude, GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY);
     }
 
     /** A half-filled row in an editor — skipped rather than treated as an error. */

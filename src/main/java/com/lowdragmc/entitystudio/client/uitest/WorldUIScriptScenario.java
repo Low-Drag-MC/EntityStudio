@@ -56,7 +56,10 @@ import org.joml.Vector2f;
  * text is set once, the camera turns away past the timeout and back, and the assertion is that the
  * interface is <b>the same object</b> and still says what the script told it.
  */
-@LDLRegisterClient(name = "es_world_ui_script", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_world_ui_script",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class WorldUIScriptScenario implements UIScenario {
 
@@ -73,7 +76,9 @@ public class WorldUIScriptScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "world", "ui", "script").guiScale(2).scenarioTimeoutMs(180_000)
+        options.tags("entitystudio", "world", "ui", "script")
+                .guiScale(2)
+                .scenarioTimeoutMs(180_000)
                 .settleAfterAssertions(false);
     }
 
@@ -114,7 +119,8 @@ public class WorldUIScriptScenario implements UIScenario {
                     ctx.log("panel pixels: " + red + ", label '" + labelText(ctx) + "'");
                     return red > 200;
                 })
-                .check("the component says it was seen", ctx -> WorldUIFixture.component(ctx).isWidgetVisible());
+                .check("the component says it was seen", ctx -> WorldUIFixture.component(ctx)
+                        .isWidgetVisible());
 
         // ---- nobody looks at it for longer than the unseen timeout
         // ⚠️ Each wait hangs off an empty step of its own. settleMs binds to the NEXT step and waits
@@ -127,7 +133,8 @@ public class WorldUIScriptScenario implements UIScenario {
                 })
                 .settleMs(4000)
                 .step("let more than the unseen timeout pass with nobody looking", ctx -> {})
-                .check("unseen, it says so", ctx -> !WorldUIFixture.component(ctx).isWidgetVisible())
+                .check("unseen, it says so", ctx -> !WorldUIFixture.component(ctx)
+                        .isWidgetVisible())
                 .check("and its interface is still alive", ctx -> WorldUIs.liveCount() == 1)
                 .check("while its picture was given back", ctx -> WorldUIs.pictureCount() == 0)
                 .server("look back at it", sc -> {
@@ -153,8 +160,8 @@ public class WorldUIScriptScenario implements UIScenario {
         // ⚠️ It used to redraw its picture every frame out of sight, and keep it for good — a render
         // into a texture per mob per frame, for nobody. Unreal's default (TickWhenOffscreen false)
         // does not draw an unseen widget either.
-        s.step("keep it running while nobody looks", ctx ->
-                        WorldUIFixture.component(ctx).setTickMode(WorldUITickMode.ENABLED))
+        s.step("keep it running while nobody looks", ctx -> WorldUIFixture.component(ctx)
+                        .setTickMode(WorldUITickMode.ENABLED))
                 .server("turn the camera away again", sc -> {
                     var player = sc.player();
                     player.connection.teleport(player.getX(), player.getY(), player.getZ(), 180f, 0f);
@@ -172,12 +179,15 @@ public class WorldUIScriptScenario implements UIScenario {
                 .settleMs(1000)
                 .step("give the picture a moment to come back", ctx -> {})
                 .check("and it is drawn again on sight", ctx -> WorldUIPixels.countBarRed(ctx) > 200)
-                .step("back to the default", ctx ->
-                        WorldUIFixture.component(ctx).setTickMode(WorldUITickMode.AUTOMATIC));
+                .step("back to the default", ctx -> WorldUIFixture.component(ctx)
+                        .setTickMode(WorldUITickMode.AUTOMATIC));
 
         // ---- Unreal's SetWidget: an interface built elsewhere, then the component's own again
-        s.step("hand the World UI an interface built in code", ctx ->
-                        ctx.check("the client took it", WorldUIFixture.component(ctx).setWidget(UI.of(magentaPanel()))))
+        s.step(
+                        "hand the World UI an interface built in code",
+                        ctx -> ctx.check(
+                                "the client took it",
+                                WorldUIFixture.component(ctx).setWidget(UI.of(magentaPanel()))))
                 .settleMs(800)
                 .step("let it draw", ctx -> {})
                 .screenshot("world_ui_script_set_widget")
@@ -233,8 +243,8 @@ public class WorldUIScriptScenario implements UIScenario {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel widget = GraphAuthoring.addFunction(model, WorldUIComponent.class, "getUserWidgetObject",
-                new Vector2f(-300, 200));
+        NodeModel widget = GraphAuthoring.addFunction(
+                model, WorldUIComponent.class, "getUserWidgetObject", new Vector2f(-300, 200));
         NodeModel info = GraphAuthoring.addNode(model, UIContextNodes.MuiInfo.class, new Vector2f(0, 200));
         GraphAuthoring.wire(model, widget, MemberNodes.RESULT, info, "mui");
         NodeModel select = GraphAuthoring.addNode(model, UIQueryNodes.SelectId.class, new Vector2f(300, 200));
@@ -244,8 +254,8 @@ public class WorldUIScriptScenario implements UIScenario {
         GraphAuthoring.wire(model, begin, "next", setText, "trigger");
         GraphAuthoring.wire(model, select, "first", setText, "element");
         GraphAuthoring.setInputConstant(setText, "text", Component.literal(SCRIPTED));
-        NodeModel redraw = GraphAuthoring.addFunction(model, WorldUIComponent.class, "requestRenderUpdate",
-                new Vector2f(900, 0));
+        NodeModel redraw =
+                GraphAuthoring.addFunction(model, WorldUIComponent.class, "requestRenderUpdate", new Vector2f(900, 0));
         GraphAuthoring.wire(model, setText, "next", redraw, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -279,9 +289,8 @@ public class WorldUIScriptScenario implements UIScenario {
         return root;
     }
 
-    private static <T> IResourcePath addToLibrary(TestContext ctx,
-                                                  com.lowdragmc.lowdraglib2.editor.resource.Resource<T> resource,
-                                                  String name, T value) {
+    private static <T> IResourcePath addToLibrary(
+            TestContext ctx, com.lowdragmc.lowdraglib2.editor.resource.Resource<T> resource, String name, T value) {
         var provider = EsUiTest.fileProvider(resource);
         ctx.require("the library can take a " + resource.getName(), provider != null);
         IResourcePath path = provider.createSubPath(name);
@@ -289,9 +298,8 @@ public class WorldUIScriptScenario implements UIScenario {
         return path;
     }
 
-    private static void removeFromLibrary(TestContext ctx,
-                                          com.lowdragmc.lowdraglib2.editor.resource.Resource<?> resource,
-                                          String key) {
+    private static void removeFromLibrary(
+            TestContext ctx, com.lowdragmc.lowdraglib2.editor.resource.Resource<?> resource, String key) {
         IResourcePath path = ctx.get(key);
         var provider = EsUiTest.fileProvider(resource);
         if (path != null && provider != null) {
@@ -310,7 +318,9 @@ public class WorldUIScriptScenario implements UIScenario {
     private static String labelText(TestContext ctx) {
         ModularUI ui = widget(ctx);
         UIElement found = ui == null ? null : byId(ui.ui.rootElement, LABEL_ID);
-        return found instanceof Label label && label.getValue() != null ? label.getValue().getString() : null;
+        return found instanceof Label label && label.getValue() != null
+                ? label.getValue().getString()
+                : null;
     }
 
     @Nullable

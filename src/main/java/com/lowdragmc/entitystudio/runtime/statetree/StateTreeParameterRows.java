@@ -15,15 +15,14 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A parameter's value as a Details row</b> — the editor LDLib2 has for its type, told the type (an enum's choices come from
@@ -33,41 +32,47 @@ import java.util.function.Supplier;
  */
 public final class StateTreeParameterRows {
 
-    private StateTreeParameterRows() {
-    }
+    private StateTreeParameterRows() {}
 
     /**
      * The row for a value of {@code type}: {@code get} reads it, {@code set} is handed each change — a copy, in the parameter's
      * own classes.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    public static Configurator valueRow(String name, StateTreePropertyType type, Supplier<Object> get, Consumer<Object> set) {
+    public static Configurator valueRow(
+            String name, StateTreePropertyType type, Supplier<Object> get, Consumer<Object> set) {
         IConfiguratorAccessor<?> accessor = ConfiguratorAccessors.findByType(javaType(type));
         if (accessor == IConfiguratorAccessor.DEFAULT) {
             Configurator row = new Configurator(name);
             Label typeName = new Label();
             Class<?> value = type.isContainer() && type.elementType() != null ? type.elementType() : type.type();
             typeName.setText(Component.literal(value.getSimpleName()));
-            typeName.textStyle(style -> style.adaptiveWidth(true).textColor(ColorPattern.LIGHT_GRAY.color)
+            typeName.textStyle(style -> style.adaptiveWidth(true)
+                    .textColor(ColorPattern.LIGHT_GRAY.color)
                     .textAlignVertical(Vertical.CENTER));
             row.addInlineChild(typeName);
             return row;
         }
         Object fallback = type.defaultValue();
-        // ⚠️ an unset value is shown as the editor's own default, never handed to it: LDLib2's editors read their value as
-        // they are built (a position's x, a stack's item) and a parameter can be unset — a type with no "none" of its own,
+        // ⚠️ an unset value is shown as the editor's own default, never handed to it: LDLib2's editors read their value
+        // as
+        // they are built (a position's x, a stack's item) and a parameter can be unset — a type with no "none" of its
+        // own,
         // a value saved before its type had a default, a mod's type — which crashed the game as the row was made
-        Object unset = fallback != null ? fallback
+        Object unset = fallback != null
+                ? fallback
                 : ((IConfiguratorAccessor<Object>) accessor).defaultValue(null, rawClass(type));
         Supplier<Object> copy = () -> {
             Object read = get.get();
             Object value = read != null ? read : unset;
-            // a row that edits its value in place (a list, a vector) edits a copy: what is held changes when it is handed back
+            // a row that edits its value in place (a list, a vector) edits a copy: what is held changes when it is
+            // handed back
             return value instanceof List<?> || value != null && StateTreeStructs.isStruct(value.getClass())
-                    ? StateTreeStructs.copyValue(value) : value;
+                    ? StateTreeStructs.copyValue(value)
+                    : value;
         };
-        Configurator row = ((IConfiguratorAccessor<Object>) accessor).create(name, rawClass(type), copy,
-                value -> set.accept(coerce(type, value)), true, null, null);
+        Configurator row = ((IConfiguratorAccessor<Object>) accessor)
+                .create(name, rawClass(type), copy, value -> set.accept(coerce(type, value)), true, null, null);
         if (row instanceof ArrayConfiguratorGroup array && type.elementType() != null) {
             // what "+" adds: the element type's own default — LDLib2's would be an int 0 for any number
             Class<?> element = StateTreeStructs.box(type.elementType());
@@ -83,8 +88,8 @@ public final class StateTreeParameterRows {
      * first on {@code row}'s line: {@code overridden} reads it, {@code change} is handed each flip, {@code tooltip} says
      * what it overrides. Its click is its own — on a list's header it must not also fold the list.
      */
-    public static BooleanConfigurator addOverrideSwitch(Configurator row, String id, Component tooltip,
-                                                        Supplier<Boolean> overridden, Consumer<Boolean> change) {
+    public static BooleanConfigurator addOverrideSwitch(
+            Configurator row, String id, Component tooltip, Supplier<Boolean> overridden, Consumer<Boolean> change) {
         BooleanConfigurator overrideSwitch = new BooleanConfigurator("", overridden, change, false, true);
         overrideSwitch.setId(id);
         overrideSwitch.toggle.style(style -> style.tooltips(tooltip));
@@ -102,8 +107,8 @@ public final class StateTreeParameterRows {
      * its own, as the switch is, so the editor takes it as a step of its own rather than merging it into the row's edits
      * (Unreal's "Reset {0} to default value" transaction).
      */
-    public static Configurator addResetArrow(Configurator row, String id, Component tooltip, Supplier<Boolean> differs,
-                                             Runnable reset) {
+    public static Configurator addResetArrow(
+            Configurator row, String id, Component tooltip, Supplier<Boolean> differs, Runnable reset) {
         Configurator holder = new Configurator();
         holder.setId(id);
         holder.layout(l -> l.width(12));
@@ -126,7 +131,8 @@ public final class StateTreeParameterRows {
         row.addEventListener(UIEvents.TICK, e -> holder.setDisplay(Boolean.TRUE.equals(differs.get())));
         holder.setDisplay(Boolean.TRUE.equals(differs.get()));
         int at = row.lineContainer.getChildren().indexOf(row.tip);
-        row.lineContainer.addChildAt(holder, at < 0 ? row.lineContainer.getChildren().size() : at);
+        row.lineContainer.addChildAt(
+                holder, at < 0 ? row.lineContainer.getChildren().size() : at);
         return holder;
     }
 
@@ -138,7 +144,8 @@ public final class StateTreeParameterRows {
     /** The Java type of a property, its list's element named (LDLib2 finds a list's editor by its element type). */
     private static Type javaType(StateTreePropertyType type) {
         if ((type.container() == StateTreePropertyType.Container.LIST
-                || type.container() == StateTreePropertyType.Container.FIXED_LIST) && type.elementType() != null) {
+                        || type.container() == StateTreePropertyType.Container.FIXED_LIST)
+                && type.elementType() != null) {
             return new ListOf(StateTreeStructs.box(type.elementType()));
         }
         return type.type();
@@ -146,14 +153,16 @@ public final class StateTreeParameterRows {
 
     private static Class<?> rawClass(StateTreePropertyType type) {
         return type.container() == StateTreePropertyType.Container.LIST
-                || type.container() == StateTreePropertyType.Container.FIXED_LIST ? List.class : type.type();
+                        || type.container() == StateTreePropertyType.Container.FIXED_LIST
+                ? List.class
+                : type.type();
     }
 
     /** {@code List<element>}: what a list property is to LDLib2. */
     private record ListOf(Type element) implements ParameterizedType {
         @Override
         public Type[] getActualTypeArguments() {
-            return new Type[]{element};
+            return new Type[] {element};
         }
 
         @Override
@@ -177,8 +186,11 @@ public final class StateTreeParameterRows {
             StateTreePropertyType element = StateTreePropertyType.of(type.elementType());
             List<Object> out = new ArrayList<>(list.size());
             for (Object item : list) {
-                out.add(item instanceof Number ? StateTreeEditorOps.migrateValue(item,
-                        StateTreePropertyType.of(item.getClass()), element) : item);
+                out.add(
+                        item instanceof Number
+                                ? StateTreeEditorOps.migrateValue(
+                                        item, StateTreePropertyType.of(item.getClass()), element)
+                                : item);
             }
             return out;
         }

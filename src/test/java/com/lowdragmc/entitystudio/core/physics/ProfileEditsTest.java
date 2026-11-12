@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.core.physics;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.physics.gen.GeneratorSettings;
 import com.lowdragmc.entitystudio.core.physics.gen.PhysicsAssetGenerator;
 import com.lowdragmc.entitystudio.test.gametest.PhysicsTestModels;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 /** <b>The Profiles tab's edits</b> (doc 56 §17.12, 2c-3): UE's New, Duplicate, Rename, Delete, Assign and Unassign. */
 class ProfileEditsTest {
@@ -82,12 +81,13 @@ class ProfileEditsTest {
         assertTrue(ProfileEdits.renameConstraintProfile(asset, "Loose", "Floppy"));
         assertEquals(List.of("Floppy", "Loose_1", "Stiff"), asset.constraintProfiles, "renamed in its place");
         assertEquals(70, a.profiles.get("Floppy").swing1Limit);
-        assertEquals(List.of("Floppy", "Stiff", "Loose_1"), List.copyOf(b.profiles.keySet()),
-                "each joint's own order kept");
+        assertEquals(
+                List.of("Floppy", "Stiff", "Loose_1"), List.copyOf(b.profiles.keySet()), "each joint's own order kept");
 
         ProfileEdits.deleteConstraintProfile(asset, "Floppy");
         assertEquals(List.of("Loose_1", "Stiff"), asset.constraintProfiles);
-        assertTrue(asset.constraints.stream().noneMatch(j -> j.profiles.containsKey("Floppy")), "gone from every joint");
+        assertTrue(
+                asset.constraints.stream().noneMatch(j -> j.profiles.containsKey("Floppy")), "gone from every joint");
     }
 
     @Test

@@ -1,5 +1,17 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprint;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.montageOf;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.montageSlotBlueprint;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.rootMotionClip;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.debug.MotionWarpingDebugSnapshot;
@@ -22,6 +34,9 @@ import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingReading;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
 import io.netty.buffer.Unpooled;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -31,22 +46,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Consumer;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprint;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.montageOf;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.montageSlotBlueprint;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.rootMotionClip;
 
 /**
  * <b>The debugger's motion warping reading</b> — {@link MotionWarpingReading}: the server's targets, what its
@@ -63,11 +62,9 @@ public final class MotionWarpingDebugGameTest {
     private static final String MONTAGE_REF = "warp_debug_m";
     private static final String TARGET = "target";
 
-    private MotionWarpingDebugGameTest() {
-    }
+    private MotionWarpingDebugGameTest() {}
 
-    private record Rig(Entity body, AnimationBlueprintComponent blueprint, MotionWarpingComponent warping) {
-    }
+    private record Rig(Entity body, AnimationBlueprintComponent blueprint, MotionWarpingComponent warping) {}
 
     /** A pig facing +z with a mover, the slot blueprint and a motion warping component on its root. */
     private static Rig onAWarpingPig(GameTestHelper helper, Montage montage, Clip lunge, Consumer<ESObject> more) {
@@ -76,8 +73,12 @@ public final class MotionWarpingDebugGameTest {
         pig.setYRot(0f);
         pig.yBodyRot = 0f;
         pig.yBodyRotO = 0f;
-        AnimationBlueprintComponent blueprint = giveBlueprint(pig, montageSlotBlueprint("idle"),
-                clipLibrary(ref -> "idle".equals(ref) ? constX("idle", "spine", 1f, 1f, true)
+        AnimationBlueprintComponent blueprint = giveBlueprint(
+                pig,
+                montageSlotBlueprint("idle"),
+                clipLibrary(
+                        ref -> "idle".equals(ref)
+                                ? constX("idle", "spine", 1f, 1f, true)
                                 : lunge.name().equals(ref) ? lunge : null,
                         ref -> null,
                         ref -> MONTAGE_REF.equals(ref) ? montage : null),
@@ -97,7 +98,9 @@ public final class MotionWarpingDebugGameTest {
 
     /** A one-second lunge with a warp window over the whole of it, aimed at {@link #TARGET}. */
     private static Montage lungeMontage(Clip lunge) {
-        return montageOf("warp_debug_lunge", lunge,
+        return montageOf(
+                "warp_debug_lunge",
+                lunge,
                 NotifyEvent.state(1, 0f, 1f, 0, new MotionWarpNotify(TARGET).setWarpRotation(false)));
     }
 
@@ -110,17 +113,34 @@ public final class MotionWarpingDebugGameTest {
     @PrefixGameTestTemplate(false)
     public static void aReadingNamesTheServersTargetsAndWhatEachConditionSaid(GameTestHelper helper) {
         Clip lunge = rootMotionClip("lunge", 4f);
-        Rig rig = onAWarpingPig(helper, lungeMontage(lunge), lunge, root -> { });
+        Rig rig = onAWarpingPig(helper, lungeMontage(lunge), lunge, root -> {});
         Entity body = rig.body();
         MotionWarpingComponent warping = rig.warping();
-        assertTrue(helper, "the target was set", warping.addOrUpdateWarpTargetFromLocation(TARGET,
-                body.getX() - 8, body.getY(), body.getZ() + 2));
-        warping.addSwitchOffCondition(TARGET, new DistanceCondition(SwitchOffEffect.PAUSE_ROOT_MOTION,
-                DistanceCondition.Op.LESS_THAN, DistanceCondition.Axes.IGNORE_VERTICAL, 1.5f));
-        warping.addSwitchOffCondition(TARGET, new DistanceCondition(SwitchOffEffect.PAUSE_WARPING,
-                DistanceCondition.Op.GREATER_THAN, DistanceCondition.Axes.IGNORE_VERTICAL, 4f));
-        warping.addSwitchOffCondition("later", new DistanceCondition(SwitchOffEffect.CANCEL_WARPING,
-                DistanceCondition.Op.LESS_THAN, DistanceCondition.Axes.ALL, 1f));
+        assertTrue(
+                helper,
+                "the target was set",
+                warping.addOrUpdateWarpTargetFromLocation(TARGET, body.getX() - 8, body.getY(), body.getZ() + 2));
+        warping.addSwitchOffCondition(
+                TARGET,
+                new DistanceCondition(
+                        SwitchOffEffect.PAUSE_ROOT_MOTION,
+                        DistanceCondition.Op.LESS_THAN,
+                        DistanceCondition.Axes.IGNORE_VERTICAL,
+                        1.5f));
+        warping.addSwitchOffCondition(
+                TARGET,
+                new DistanceCondition(
+                        SwitchOffEffect.PAUSE_WARPING,
+                        DistanceCondition.Op.GREATER_THAN,
+                        DistanceCondition.Axes.IGNORE_VERTICAL,
+                        4f));
+        warping.addSwitchOffCondition(
+                "later",
+                new DistanceCondition(
+                        SwitchOffEffect.CANCEL_WARPING,
+                        DistanceCondition.Op.LESS_THAN,
+                        DistanceCondition.Axes.ALL,
+                        1f));
         frameThenTick(body);
 
         MotionWarpingDebugSnapshot reading = MotionWarpingReading.INSTANCE.read(warping);
@@ -128,19 +148,37 @@ public final class MotionWarpingDebugGameTest {
         assertEq(helper, "one target", 1, reading.targets().size());
         MotionWarpingDebugSnapshot.Target target = reading.targets().getFirst();
         assertEq(helper, "by its name", TARGET, target.name());
-        assertEq(helper, "written as /es warp writes it", WarpListing.target(warping.findWarpTarget(TARGET)),
+        assertEq(
+                helper,
+                "written as /es warp writes it",
+                WarpListing.target(warping.findWarpTarget(TARGET)),
                 target.text());
-        assertTrue(helper, "paused by the condition that holds: " + target.text(),
+        assertTrue(
+                helper,
+                "paused by the condition that holds: " + target.text(),
                 target.text().contains("[warping paused]"));
 
         List<SwitchOffConditions.Verdict> verdicts = reading.conditions().stream()
-                .map(MotionWarpingDebugSnapshot.Condition::verdict).toList();
-        assertEq(helper, "eight blocks away is not within 1.5, is beyond 4, and 'later' has no target to judge",
-                List.of(SwitchOffConditions.Verdict.FALSE, SwitchOffConditions.Verdict.TRUE,
-                        SwitchOffConditions.Verdict.NOT_JUDGED), verdicts);
-        assertEq(helper, "each on the target it sits on", List.of(TARGET, TARGET, "later"),
-                reading.conditions().stream().map(MotionWarpingDebugSnapshot.Condition::target).toList());
-        assertTrue(helper, "and says what it measures: " + reading.conditions().getFirst().text(),
+                .map(MotionWarpingDebugSnapshot.Condition::verdict)
+                .toList();
+        assertEq(
+                helper,
+                "eight blocks away is not within 1.5, is beyond 4, and 'later' has no target to judge",
+                List.of(
+                        SwitchOffConditions.Verdict.FALSE,
+                        SwitchOffConditions.Verdict.TRUE,
+                        SwitchOffConditions.Verdict.NOT_JUDGED),
+                verdicts);
+        assertEq(
+                helper,
+                "each on the target it sits on",
+                List.of(TARGET, TARGET, "later"),
+                reading.conditions().stream()
+                        .map(MotionWarpingDebugSnapshot.Condition::target)
+                        .toList());
+        assertTrue(
+                helper,
+                "and says what it measures: " + reading.conditions().getFirst().text(),
                 reading.conditions().getFirst().text().startsWith("distance < 1.5"));
         assertEq(helper, "no montage, no windows", 0, reading.plays().size());
         helper.succeed();
@@ -155,12 +193,12 @@ public final class MotionWarpingDebugGameTest {
     public static void aReadingFollowsTheWindowsAndTheCommandStillSaysTheSame(GameTestHelper helper) {
         Clip lunge = rootMotionClip("lunge", 4f);
         Montage montage = lungeMontage(lunge);
-        Rig rig = onAWarpingPig(helper, montage, lunge, root -> { });
+        Rig rig = onAWarpingPig(helper, montage, lunge, root -> {});
         Entity body = rig.body();
         MotionWarpingComponent warping = rig.warping();
         warping.addOrUpdateWarpTargetFromLocation(TARGET, body.getX() - 8, body.getY(), body.getZ() + 2);
-        assertTrue(helper, "the montage started",
-                rig.blueprint().montages().play(montage, MONTAGE_REF, 1f, 0f, true) > 0);
+        assertTrue(
+                helper, "the montage started", rig.blueprint().montages().play(montage, MONTAGE_REF, 1f, 0f, true) > 0);
         for (int i = 0; i < 5; i++) {
             frameThenTick(body);
         }
@@ -169,7 +207,9 @@ public final class MotionWarpingDebugGameTest {
         assertEq(helper, "one montage move", 1, reading.plays().size());
         MotionWarpingDebugSnapshot.Play play = reading.plays().getFirst();
         assertEq(helper, "by the reference it was played under", MONTAGE_REF, play.montage());
-        assertTrue(helper, "its playhead is inside the lunge: " + play.position(),
+        assertTrue(
+                helper,
+                "its playhead is inside the lunge: " + play.position(),
                 play.position() > 0f && play.position() < 1f);
         assertEq(helper, "one window", 1, play.windows().size());
         MotionWarpingDebugSnapshot.Window window = play.windows().getFirst();
@@ -179,18 +219,26 @@ public final class MotionWarpingDebugGameTest {
         assertTrue(helper, "with its state: " + window.state(), window.state().startsWith("ACTIVE"));
 
         // the wire: what the client gets is what was read, and the reading is one the server takes
-        RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),
-                helper.getLevel().registryAccess());
+        RegistryFriendlyByteBuf buffer =
+                new RegistryFriendlyByteBuf(Unpooled.buffer(), helper.getLevel().registryAccess());
         MotionWarpingReading.INSTANCE.codec().encode(buffer, reading);
-        assertEq(helper, "the whole reading came back", reading, MotionWarpingReading.INSTANCE.codec().decode(buffer));
+        assertEq(
+                helper,
+                "the whole reading came back",
+                reading,
+                MotionWarpingReading.INSTANCE.codec().decode(buffer));
         assertEq(helper, "and nothing was left in the buffer", 0, buffer.readableBytes());
-        assertTrue(helper, "registered for every motion warping component",
+        assertTrue(
+                helper,
+                "registered for every motion warping component",
                 ComponentReadings.forClass(MotionWarpingComponent.class).contains(MotionWarpingReading.INSTANCE));
 
         // /es warp, assembled the way it was before the listing moved to WarpListing
         MovementComponent mover = ESEntityRuntime.drivingMover(body);
-        StringBuilder before = new StringBuilder("#" + body.getId() + " " + body.getName().getString())
-                .append(" targets ").append(warping.warpTargets());
+        StringBuilder before = new StringBuilder(
+                        "#" + body.getId() + " " + body.getName().getString())
+                .append(" targets ")
+                .append(warping.warpTargets());
         if (!warping.switchOffConditions().isEmpty()) {
             before.append(" conditions ").append(warping.switchOffConditions());
         }
@@ -201,7 +249,9 @@ public final class MotionWarpingDebugGameTest {
         }
         List<String> said = warpCommand(helper, body);
         assertEq(helper, "/es warp still prints what it printed", List.of(before.toString()), said);
-        assertTrue(helper, "and names the window open on it: " + said,
+        assertTrue(
+                helper,
+                "and names the window open on it: " + said,
                 said.getFirst().contains("#0 skew warp [0.00, 1.00) ACTIVE"));
         helper.succeed();
     }
@@ -224,13 +274,22 @@ public final class MotionWarpingDebugGameTest {
         rig.blueprint().owner().getComponentsInChildren(MotionWarpingComponent.class, all);
         assertEq(helper, "the body wears two", 2, all.size());
         MotionWarpingComponent second = all.get(0) == rig.warping() ? all.get(1) : all.get(0);
-        assertTrue(helper, "the root's is the one the body's movement reads",
+        assertTrue(
+                helper,
+                "the root's is the one the body's movement reads",
                 MotionWarpings.of(rig.body()) == rig.warping());
-        assertEq(helper, "which says it is read", MotionWarpingDebugSnapshot.Use.READ,
+        assertEq(
+                helper,
+                "which says it is read",
+                MotionWarpingDebugSnapshot.Use.READ,
                 MotionWarpingReading.INSTANCE.read(rig.warping()).use());
         MotionWarpingDebugSnapshot other = MotionWarpingReading.INSTANCE.read(second);
         assertEq(helper, "the weapon's is not", MotionWarpingDebugSnapshot.Use.ANOTHER_WINS, other.use());
-        assertEq(helper, "and names where the one that is sits", rig.warping().owner().name(), other.other());
+        assertEq(
+                helper,
+                "and names where the one that is sits",
+                rig.warping().owner().name(),
+                other.other());
         helper.succeed();
     }
 
@@ -260,9 +319,15 @@ public final class MotionWarpingDebugGameTest {
         frameThenTick(rig.body());
         MovementComponent mover = ESEntityRuntime.drivingMover(rig.body());
         assertTrue(helper, "the mover went on to the weapon's and stayed", mover.warpSource() == weapons);
-        assertEq(helper, "⭐ so the weapon's is the one read", MotionWarpingDebugSnapshot.Use.READ,
+        assertEq(
+                helper,
+                "⭐ so the weapon's is the one read",
+                MotionWarpingDebugSnapshot.Use.READ,
                 MotionWarpingReading.INSTANCE.read(weapons).use());
-        assertEq(helper, "and the root's, switched back on, is not", MotionWarpingDebugSnapshot.Use.ANOTHER_WINS,
+        assertEq(
+                helper,
+                "and the root's, switched back on, is not",
+                MotionWarpingDebugSnapshot.Use.ANOTHER_WINS,
                 MotionWarpingReading.INSTANCE.read(rig.warping()).use());
         helper.succeed();
     }

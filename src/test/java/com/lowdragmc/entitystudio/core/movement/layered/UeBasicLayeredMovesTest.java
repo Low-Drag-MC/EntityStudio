@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
@@ -16,12 +22,6 @@ import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Unreal's four remaining shipped layered moves, with no world — {@link MoveToMove},
@@ -117,7 +117,7 @@ class UeBasicLayeredMovesTest {
         for (int tick = 0; tick < 5; tick++) {
             step(group);
         }
-        state.setLocationWorld(state.locationX(), 64, 1.5);   // shoved sideways
+        state.setLocationWorld(state.locationX(), 64, 1.5); // shoved sideways
         step(group);
         assertEquals(0.0, state.locationZ(), 1e-5, "back on the line in one tick");
         assertEquals(0.6, state.locationX(), 1e-5, "and where the line has got to");
@@ -129,14 +129,14 @@ class UeBasicLayeredMovesTest {
      */
     @Test
     void aRestrictedMoveToDoesNotRushToCatchUp() {
-        float pace = 2f;   // two blocks over a second
-        for (boolean restricted : new boolean[]{false, true}) {
+        float pace = 2f; // two blocks over a second
+        for (boolean restricted : new boolean[] {false, true}) {
             state.setLocationWorld(0, 64, 0);
             MoveToMove move = MoveToMove.between(new Vector3d(0, 64, 0), new Vector3d(2, 64, 0), 1f);
             move.restrictSpeedToExpected = restricted;
             LayeredMoveGroup group = groupOf(move);
             for (int tick = 0; tick < 10; tick++) {
-                generate(group);   // held in place: proposes, never moves
+                generate(group); // held in place: proposes, never moves
             }
             generate(group);
             float speed = out.velocity.length();
@@ -153,7 +153,7 @@ class UeBasicLayeredMovesTest {
     void aTimeMappingCurveSetsThePace() {
         state.setLocationWorld(0, 64, 0);
         MoveToMove move = MoveToMove.between(new Vector3d(0, 64, 0), new Vector3d(2, 64, 0), 1f);
-        move.timeMapping = JumpMovesTest.linear(new float[]{0f, 0.5f, 1f}, new float[]{0f, 0f, 1f});
+        move.timeMapping = JumpMovesTest.linear(new float[] {0f, 0.5f, 1f}, new float[] {0f, 0f, 1f});
         LayeredMoveGroup group = groupOf(move);
         for (int tick = 0; tick < 10; tick++) {
             step(group);
@@ -174,8 +174,9 @@ class UeBasicLayeredMovesTest {
         state.setLocationWorld(0, 64, 0);
         MoveToMove move = MoveToMove.between(new Vector3d(0, 64, 0), new Vector3d(-4, 64, 0), 1f);
         // a bump to the left and up, most at the middle, none at the ends
-        move.pathOffset = vector(new float[]{0f, 0.5f, 1f}, new float[]{0f, 1f, 0f}, new float[]{0f, 2f, 0f},
-                new float[]{0f, 0f, 0f});
+        move.pathOffset = vector(
+                new float[] {0f, 0.5f, 1f}, new float[] {0f, 1f, 0f}, new float[] {0f, 2f, 0f}, new float[] {0f, 0f, 0f
+                });
         LayeredMoveGroup group = groupOf(move);
         for (int tick = 0; tick < 10; tick++) {
             step(group);
@@ -195,8 +196,8 @@ class UeBasicLayeredMovesTest {
     void aMoveToIsProposedInTheBodysFrame() {
         env.up.set(1f, 0f, 0f);
         state.setLocationWorld(0, 64, 0);
-        groupOf(MoveToMove.between(new Vector3d(0, 64, 0), new Vector3d(1, 64, 0), 1f)).generate(
-                state, withDt(), env, settings, new MovementMixer(), out);
+        groupOf(MoveToMove.between(new Vector3d(0, 64, 0), new Vector3d(1, 64, 0), 1f))
+                .generate(state, withDt(), env, settings, new MovementMixer(), out);
         assertEquals(1f, out.velocity.y, 1e-5f, "along its up");
         assertEquals(0f, out.velocity.x, 1e-5f);
     }
@@ -213,9 +214,10 @@ class UeBasicLayeredMovesTest {
         MoveToMove move = MoveToMove.between(new Vector3d(1.25, 64, -3), new Vector3d(9, 70.5, 2), 1.5f);
         move.restrictSpeedToExpected = true;
         move.elapsed = 0.35f;
-        move.timeMapping = JumpMovesTest.linear(new float[]{0f, 1f}, new float[]{0f, 1f});
-        move.pathOffset = vector(new float[]{0f, 1f}, new float[]{1f, 4f}, new float[]{2f, 5f}, new float[]{3f, 6f});
-        for (RichCurve component : new RichCurve[]{move.pathOffset.x, move.pathOffset.y, move.pathOffset.z}) {
+        move.timeMapping = JumpMovesTest.linear(new float[] {0f, 1f}, new float[] {0f, 1f});
+        move.pathOffset =
+                vector(new float[] {0f, 1f}, new float[] {1f, 4f}, new float[] {2f, 5f}, new float[] {3f, 6f});
+        for (RichCurve component : new RichCurve[] {move.pathOffset.x, move.pathOffset.y, move.pathOffset.z}) {
             component.setKeyInterpMode(component.key(0), RichCurveInterpMode.CONSTANT);
         }
 
@@ -227,7 +229,9 @@ class UeBasicLayeredMovesTest {
         assertEquals(1.5f, back.duration, 1e-6f);
         assertEquals(move.timeMapping, back.timeMapping);
         assertEquals(move.pathOffset, back.pathOffset, "constant keys and all");
-        assertEquals(new Vector3f(1f, 2f, 3f), MoveCurves.across(back.pathOffset, 0.9f, new Vector3f()),
+        assertEquals(
+                new Vector3f(1f, 2f, 3f),
+                MoveCurves.across(back.pathOffset, 0.9f, new Vector3f()),
                 "held until the last key");
     }
 
@@ -266,7 +270,7 @@ class UeBasicLayeredMovesTest {
         for (int tick = 0; tick < 10; tick++) {
             step(group);
         }
-        where.set(4, 64, 4);   // it moved
+        where.set(4, 64, 4); // it moved
         for (int tick = 10; tick < 20; tick++) {
             step(group);
         }
@@ -335,8 +339,8 @@ class UeBasicLayeredMovesTest {
     @Test
     void aRadialImpulseFallsOffWithDistance() {
         state.setLocationWorld(10, 64, 10);
-        RadialImpulseMove move = RadialImpulseMove.pushFrom(9, 64, 10, 4f, 8f);   // a quarter of the way out
-        move.distanceFalloff = JumpMovesTest.linear(new float[]{0f, 1f}, new float[]{1f, 0f});
+        RadialImpulseMove move = RadialImpulseMove.pushFrom(9, 64, 10, 4f, 8f); // a quarter of the way out
+        move.distanceFalloff = JumpMovesTest.linear(new float[] {0f, 1f}, new float[] {1f, 0f});
         generate(groupOf(move));
         assertEquals(6f, out.velocity.x, 1e-4f, "three quarters of the strength a quarter of the way out");
     }
@@ -362,7 +366,7 @@ class UeBasicLayeredMovesTest {
         state.setLocationWorld(10, 64, 10);
         RadialImpulseMove move = RadialImpulseMove.pushFrom(9, 64, 10, 4f, 8f);
         move.duration = 1f;
-        move.magnitudeOverTime = JumpMovesTest.linear(new float[]{0f, 1f}, new float[]{1f, 0f});
+        move.magnitudeOverTime = JumpMovesTest.linear(new float[] {0f, 1f}, new float[] {1f, 0f});
         LayeredMoveGroup group = groupOf(move);
         for (int tick = 0; tick < 10; tick++) {
             generate(group);
@@ -380,7 +384,7 @@ class UeBasicLayeredMovesTest {
         state.setLocationWorld(10, 64, 10);
         RadialImpulseMove move = RadialImpulseMove.pushFrom(9, 64, 10, 4f, 8f);
         move.duration = 1f;
-        RichCurve weak = JumpMovesTest.linear(new float[]{0f, 1f}, new float[]{0.25f, 0.25f});
+        RichCurve weak = JumpMovesTest.linear(new float[] {0f, 1f}, new float[] {0.25f, 0.25f});
         move.distanceFalloff = weak;
         move.magnitudeOverTime = weak;
         generate(groupOf(move));
@@ -415,7 +419,7 @@ class UeBasicLayeredMovesTest {
         state.setLocationWorld(10, 64, 10);
         RadialImpulseMove move = RadialImpulseMove.pushFrom(9, 64, 10, 4f, 5f);
         move.useFixedWorldDirection = true;
-        move.fixedWorldYaw = 90f;   // west
+        move.fixedWorldYaw = 90f; // west
         generate(groupOf(move));
         assertEquals(-5f, out.velocity.x, 1e-5f);
         assertEquals(0f, out.velocity.z, 1e-5f);
@@ -444,7 +448,7 @@ class UeBasicLayeredMovesTest {
         move.useFixedWorldDirection = true;
         move.fixedWorldYaw = 33f;
         move.fixedWorldPitch = -12f;
-        move.distanceFalloff = JumpMovesTest.linear(new float[]{0f, 1f}, new float[]{1f, 0f});
+        move.distanceFalloff = JumpMovesTest.linear(new float[] {0f, 1f}, new float[] {1f, 0f});
         RadialImpulseMove back = roundTrip(move);
         assertEquals(new Vector3d(1.5, 2, -3), back.location);
         assertEquals(42, back.locationEntity);
@@ -494,7 +498,8 @@ class UeBasicLayeredMovesTest {
     /** A vector curve is read across its own keys, and holds its ends beyond them. */
     @Test
     void aVectorCurveIsReadAcrossItsKeys() {
-        VectorCurve curve = vector(new float[]{2f, 4f}, new float[]{0f, 2f}, new float[]{0f, 4f}, new float[]{0f, 6f});
+        VectorCurve curve =
+                vector(new float[] {2f, 4f}, new float[] {0f, 2f}, new float[] {0f, 4f}, new float[] {0f, 6f});
         assertEquals(new Vector3f(1f, 2f, 3f), MoveCurves.across(curve, 0.5f, new Vector3f()));
         assertEquals(new Vector3f(2f, 4f, 6f), MoveCurves.across(curve, 3f, new Vector3f()));
         assertEquals(new Vector3f(0f, 0f, 0f), MoveCurves.across(curve, -1f, new Vector3f()));
@@ -542,7 +547,7 @@ class UeBasicLayeredMovesTest {
         MoveToMove move = MoveToMove.between(new Vector3d(0, 64, 0), new Vector3d(2, 64, 0), 1f);
         move.pathOffset = new VectorCurve();
         move.pathOffset.x.addKey(0f, Float.NaN);
-        move.timeMapping = JumpMovesTest.linear(new float[]{0f, 1f}, new float[]{0f, 1f});
+        move.timeMapping = JumpMovesTest.linear(new float[] {0f, 1f}, new float[] {0f, 1f});
         MoveToMove back = roundTrip(move);
         assertNull(back.pathOffset);
         assertEquals(move.timeMapping, back.timeMapping);
@@ -551,7 +556,7 @@ class UeBasicLayeredMovesTest {
     /** ⚠️ A move reads a curve as drawn — past one and below zero. */
     @Test
     void aMoveReadsACurveUnclamped() {
-        RichCurve curve = JumpMovesTest.linear(new float[]{0f, 1f, 2f}, new float[]{0f, 3f, -1f});
+        RichCurve curve = JumpMovesTest.linear(new float[] {0f, 1f, 2f}, new float[] {0f, 3f, -1f});
         assertEquals(3f, MoveCurves.across(curve, 0.5f), 1e-6f);
         assertEquals(-1f, curve.eval(2f), 1e-6f);
     }

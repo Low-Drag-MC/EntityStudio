@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
@@ -8,16 +12,11 @@ import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
-import org.joml.Matrix4f;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.joml.Matrix4f;
+import org.junit.jupiter.api.Test;
 
 /**
  * What an import writes: a switch per kind, and single assets left out by name.
@@ -39,7 +38,8 @@ class ImportSelectionTest {
         ImportSelection selection = ImportSelection.ALL.withItem(ImportedKind.ANIMATION, "Walk", false, CLIPS);
         assertFalse(selection.includes(ImportedKind.ANIMATION, "Walk"));
         assertTrue(selection.includes(ImportedKind.ANIMATION, "Run"));
-        assertTrue(selection.includes(ImportedKind.ANIMATION, "Swim"),
+        assertTrue(
+                selection.includes(ImportedKind.ANIMATION, "Swim"),
                 "a clip the file gains later comes in the way its siblings did");
     }
 
@@ -57,7 +57,8 @@ class ImportSelectionTest {
 
     @Test
     void tickingOneInAKindThatIsOffTakesOnlyThatOne() {
-        ImportSelection selection = ImportSelection.ALL.withKind(ImportedKind.ANIMATION, false)
+        ImportSelection selection = ImportSelection.ALL
+                .withKind(ImportedKind.ANIMATION, false)
                 .withItem(ImportedKind.ANIMATION, "Run", true, CLIPS);
         assertTrue(selection.includesKind(ImportedKind.ANIMATION));
         assertTrue(selection.includes(ImportedKind.ANIMATION, "Run"));
@@ -81,11 +82,16 @@ class ImportSelectionTest {
                 .withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture("paint"));
         MaterialData glass = MaterialData.defaultMaterial("Glass")
                 .withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture("glass"));
-        ImportResult result = new ImportResult(null, List.of(mesh("Body"), mesh("Sword")), List.of(painted, glass),
-                List.of(new ImportedTexture("paint", "image/png", new byte[]{1}),
-                        new ImportedTexture("glass", "image/png", new byte[]{2})),
+        ImportResult result = new ImportResult(
+                null,
+                List.of(mesh("Body"), mesh("Sword")),
+                List.of(painted, glass),
+                List.of(
+                        new ImportedTexture("paint", "image/png", new byte[] {1}),
+                        new ImportedTexture("glass", "image/png", new byte[] {2})),
                 List.of(clip("Walk"), clip("Run")),
-                Map.of("Body", List.of("Painted"), "Sword", List.of("Glass")), List.of());
+                Map.of("Body", List.of("Painted"), "Sword", List.of("Glass")),
+                List.of());
 
         ImportSelection selection = ImportSelection.ALL
                 .withItem(ImportedKind.MATERIAL, "Glass", false, List.of("Painted", "Glass"))
@@ -94,8 +100,12 @@ class ImportSelectionTest {
         ImportResult written = selection.apply(result, "model");
 
         assertEquals(List.of("Body"), written.meshes().stream().map(Mesh::name).toList());
-        assertEquals(List.of("Painted"), written.materials().stream().map(MaterialData::name).toList());
-        assertEquals(List.of("paint"), written.textures().stream().map(ImportedTexture::name).toList(),
+        assertEquals(
+                List.of("Painted"),
+                written.materials().stream().map(MaterialData::name).toList());
+        assertEquals(
+                List.of("paint"),
+                written.textures().stream().map(ImportedTexture::name).toList(),
                 "the glass texture belongs to a material that is not written");
         assertTrue(written.clips().isEmpty());
         assertEquals(Map.of("Body", List.of("Painted")), written.meshMaterials());
@@ -103,11 +113,14 @@ class ImportSelectionTest {
 
     @Test
     void itReadsBackWhatItWrote() {
-        ImportSelection selection = ImportSelection.ALL.withKind(ImportedKind.SKELETON, false)
+        ImportSelection selection = ImportSelection.ALL
+                .withKind(ImportedKind.SKELETON, false)
                 .withItem(ImportedKind.ANIMATION, "Walk", false, CLIPS)
                 .withItem(ImportedKind.ANIMATION, "走路", false, List.of("Walk", "走路", "Run"));
         assertEquals(selection, ImportSelection.fromTag(selection.toTag()));
-        assertEquals(ImportSelection.ALL, ImportSelection.fromTag(new net.minecraft.nbt.CompoundTag()),
+        assertEquals(
+                ImportSelection.ALL,
+                ImportSelection.fromTag(new net.minecraft.nbt.CompoundTag()),
                 "nothing written reads as everything");
     }
 
@@ -118,8 +131,8 @@ class ImportSelectionTest {
      */
     @Test
     void theHashIsTheSameInEveryGame() {
-        ImportSelection selection = new ImportSelection(Set.of(ImportedKind.ANIMATION),
-                Map.of(ImportedKind.MESH, Set.of("Sword")));
+        ImportSelection selection =
+                new ImportSelection(Set.of(ImportedKind.ANIMATION), Map.of(ImportedKind.MESH, Set.of("Sword")));
         assertEquals(-587288236, selection.hashCode());
     }
 
@@ -134,8 +147,9 @@ class ImportSelectionTest {
     }
 
     private static Mesh mesh(String name) {
-        return new Mesh(name, new String[0], new Matrix4f[0], new SubMesh[]{
-                new SubMesh(0, new float[9], new float[9], new float[6], null, null, null, new int[]{0, 1, 2})});
+        return new Mesh(name, new String[0], new Matrix4f[0], new SubMesh[] {
+            new SubMesh(0, new float[9], new float[9], new float[6], null, null, null, new int[] {0, 1, 2})
+        });
     }
 
     private static Clip clip(String name) {

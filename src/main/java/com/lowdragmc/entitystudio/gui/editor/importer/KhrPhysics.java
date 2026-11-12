@@ -18,16 +18,15 @@ import de.javagl.jgltf.model.MeshModel;
 import de.javagl.jgltf.model.MeshPrimitiveModel;
 import de.javagl.jgltf.model.NodeModel;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
 
 /**
  * <b>The physics a glTF file carries</b> (doc 56 §29): {@code KHR_physics_rigid_bodies} with {@code KHR_implicit_shapes}, read
@@ -44,6 +43,7 @@ final class KhrPhysics {
     static final String IMPLICIT_SHAPES = "KHR_implicit_shapes";
     /** Corners of a hull made for a cylinder, a tapered capsule or a mesh */
     private static final int HULL_VERTICES = 32;
+
     private static final int ROUND = 16;
     private static final float EPSILON = 1e-5f;
 
@@ -77,8 +77,10 @@ final class KhrPhysics {
             return null;
         }
         if (c.skeleton == null) {
-            c.issues.add(ImportIssue.warning("physics_no_skeleton", "The file's physics (" + RIGID_BODIES
-                    + ") hangs its bodies on a skeleton, and this model has none; it was left out."));
+            c.issues.add(ImportIssue.warning(
+                    "physics_no_skeleton",
+                    "The file's physics (" + RIGID_BODIES
+                            + ") hangs its bodies on a skeleton, and this model has none; it was left out."));
             return null;
         }
         return new KhrPhysics(c).build(carrying);
@@ -118,8 +120,10 @@ final class KhrPhysics {
             warn("physics_none_on_skeleton", "None of the file's physics has a body with a collider on the skeleton.");
             return null;
         }
-        info("physics_from_file", "The physics asset is the file's own: " + asset.bodies.size() + " bodies, "
-                + asset.constraints.size() + " constraints.");
+        info(
+                "physics_from_file",
+                "The physics asset is the file's own: " + asset.bodies.size() + " bodies, " + asset.constraints.size()
+                        + " constraints.");
         return asset;
     }
 
@@ -128,8 +132,9 @@ final class KhrPhysics {
     private void addMotion(NodeModel node, Map<?, ?> motion) {
         NodeModel joint = c.jointAtOrAbove(node);
         if (joint == null) {
-            warn("physics_body_off_skeleton", "Body " + name(node) + " is not on or under a joint of the skeleton; "
-                    + "it was left out.");
+            warn(
+                    "physics_body_off_skeleton",
+                    "Body " + name(node) + " is not on or under a joint of the skeleton; " + "it was left out.");
             motions.put(node, null);
             return;
         }
@@ -158,9 +163,12 @@ final class KhrPhysics {
         if (gravity != null) {
             body.gravityScale = gravity;
         }
-        if (motion.containsKey("centerOfMass") || motion.containsKey("inertiaDiagonal")
+        if (motion.containsKey("centerOfMass")
+                || motion.containsKey("inertiaDiagonal")
                 || motion.containsKey("inertiaOrientation")) {
-            info("physics_inertia", "A body's centre of mass and inertia come from its shapes; the file's were left out.");
+            info(
+                    "physics_inertia",
+                    "A body's centre of mass and inertia come from its shapes; the file's were left out.");
         }
         if (nonZero(motion.get("linearVelocity")) || nonZero(motion.get("angularVelocity"))) {
             info("physics_velocity", "A body starts at rest; the file's starting velocities were left out.");
@@ -180,8 +188,10 @@ final class KhrPhysics {
         } else {
             NodeModel joint = c.jointAtOrAbove(node);
             if (joint == null) {
-                warn("physics_collider_off_skeleton", "Collider " + name(node)
-                        + " has no body and is not under a joint of the skeleton; it was left out.");
+                warn(
+                        "physics_collider_off_skeleton",
+                        "Collider " + name(node)
+                                + " has no body and is not under a joint of the skeleton; it was left out.");
                 return;
             }
             String bone = c.nodeNames.get(joint);
@@ -191,18 +201,24 @@ final class KhrPhysics {
                 body.physicsType = PhysicsType.KINEMATIC;
                 asset.bodies.add(body);
             } else if (body.physicsType != PhysicsType.KINEMATIC) {
-                warn("physics_static_merged", "Collider " + name(node) + " has no body; it joined the body on bone "
-                        + bone + ", which moves.");
+                warn(
+                        "physics_static_merged",
+                        "Collider " + name(node) + " has no body; it joined the body on bone " + bone
+                                + ", which moves.");
             }
         }
         body.shapes.addAll(shapesOf(node, collider, body.bone));
         if (collider.containsKey("physicsMaterial")) {
-            info("physics_material", "Friction and bounce come from a body's physical material; the file's physics "
-                    + "materials were left out.");
+            info(
+                    "physics_material",
+                    "Friction and bounce come from a body's physical material; the file's physics "
+                            + "materials were left out.");
         }
         if (collider.containsKey("collisionFilter")) {
-            info("physics_filter", "Which bodies collide is set in the physics asset; the file's collision filters were "
-                    + "left out.");
+            info(
+                    "physics_filter",
+                    "Which bodies collide is set in the physics asset; the file's collision filters were "
+                            + "left out.");
         }
     }
 
@@ -241,8 +257,12 @@ final class KhrPhysics {
             if (!bool(geometry.get("convexHull"))) {
                 info("physics_mesh_hull", "A physics asset's shapes are convex; mesh colliders were made their hulls.");
             }
-            PhysicsShape made = byNode ? meshHull(nodes.get(meshNode), inBone, node)
-                    : hullOf(points(List.of(meshes.get(mesh)), inBone, new FloatArrayList()).toFloatArray(), node);
+            PhysicsShape made = byNode
+                    ? meshHull(nodes.get(meshNode), inBone, node)
+                    : hullOf(
+                            points(List.of(meshes.get(mesh)), inBone, new FloatArrayList())
+                                    .toFloatArray(),
+                            node);
             return made == null ? List.of() : List.of(made);
         }
         warn("physics_collider_empty", "Collider " + name(node) + " names no shape; it was left out.");
@@ -254,8 +274,10 @@ final class KhrPhysics {
         Map<?, ?> shape = index >= 0 && index < shapes.size() ? map(shapes.get(index)) : null;
         String type = shape == null ? null : string(shape.get("type"));
         if (type == null) {
-            warn("physics_shape_missing", "Collider " + name(node) + " names shape " + index + ", which the file's "
-                    + IMPLICIT_SHAPES + " does not have; it was left out.");
+            warn(
+                    "physics_shape_missing",
+                    "Collider " + name(node) + " names shape " + index + ", which the file's " + IMPLICIT_SHAPES
+                            + " does not have; it was left out.");
             return null;
         }
         Map<?, ?> p = map(shape.get(type));
@@ -266,14 +288,18 @@ final class KhrPhysics {
         Quaternionf r = turnOf(inBone);
         Vector3f s = inBone.getScale(new Vector3f());
         if (r == null) {
-            warn("physics_shape_flat", "Collider " + name(node) + " is scaled to nothing along an axis; it was left out.");
+            warn(
+                    "physics_shape_flat",
+                    "Collider " + name(node) + " is scaled to nothing along an axis; it was left out.");
             return null;
         }
         switch (type) {
             case "sphere" -> {
                 if (Math.abs(s.x - s.y) > EPSILON * 10 || Math.abs(s.y - s.z) > EPSILON * 10) {
-                    warn("physics_sphere_scaled", "A sphere scaled unevenly is an ellipsoid; it was made a sphere as wide "
-                            + "as its widest.");
+                    warn(
+                            "physics_sphere_scaled",
+                            "A sphere scaled unevenly is an ellipsoid; it was made a sphere as wide "
+                                    + "as its widest.");
                 }
                 return PhysicsShape.sphere(size(numberOr(p.get("radius"), 0.5f) * Math.max(s.x, Math.max(s.y, s.z))))
                         .at(t.x, t.y, t.z);
@@ -283,30 +309,40 @@ final class KhrPhysics {
                 float x = size.size() == 3 ? numberOr(size.get(0), 1) : 1;
                 float y = size.size() == 3 ? numberOr(size.get(1), 1) : 1;
                 float z = size.size() == 3 ? numberOr(size.get(2), 1) : 1;
-                return PhysicsShape.box(size(x / 2 * s.x), size(y / 2 * s.y), size(z / 2 * s.z)).at(t.x, t.y, t.z).turned(r);
+                return PhysicsShape.box(size(x / 2 * s.x), size(y / 2 * s.y), size(z / 2 * s.z))
+                        .at(t.x, t.y, t.z)
+                        .turned(r);
             }
             case "capsule" -> {
                 float height = numberOr(p.get("height"), 0.5f);
                 float top = numberOr(p.get("radiusTop"), 0.25f), bottom = numberOr(p.get("radiusBottom"), 0.25f);
                 boolean round = Math.abs(s.x - s.z) <= EPSILON * 10;
                 if (Math.abs(top - bottom) <= EPSILON && round) {
-                    return PhysicsShape.capsule(size(top * s.x), height / 2 * s.y).at(t.x, t.y, t.z).turned(r);
+                    return PhysicsShape.capsule(size(top * s.x), height / 2 * s.y)
+                            .at(t.x, t.y, t.z)
+                            .turned(r);
                 }
                 info("physics_shape_hull", "Tapered capsules and cylinders were made hulls.");
                 return hull(capsulePoints(height, top, bottom), inBone, node);
             }
             case "cylinder" -> {
                 info("physics_shape_hull", "Tapered capsules and cylinders were made hulls.");
-                return hull(cylinderPoints(numberOr(p.get("height"), 0.5f), numberOr(p.get("radiusTop"), 0.25f),
-                        numberOr(p.get("radiusBottom"), 0.25f)), inBone, node);
+                return hull(
+                        cylinderPoints(
+                                numberOr(p.get("height"), 0.5f),
+                                numberOr(p.get("radiusTop"), 0.25f),
+                                numberOr(p.get("radiusBottom"), 0.25f)),
+                        inBone,
+                        node);
             }
             case "plane" -> {
                 warn("physics_plane", "A plane is not a body's shape; " + name(node) + "'s was left out.");
                 return null;
             }
             default -> {
-                warn("physics_shape_unknown", "Shape type " + type + " is not one this import knows; " + name(node)
-                        + "'s was left out.");
+                warn(
+                        "physics_shape_unknown",
+                        "Shape type " + type + " is not one this import knows; " + name(node) + "'s was left out.");
                 return null;
             }
         }
@@ -354,7 +390,9 @@ final class KhrPhysics {
     private PhysicsShape meshHull(NodeModel geometry, Matrix4f inBone, NodeModel node) {
         FloatArrayList points = new FloatArrayList();
         if (Math.abs(c.globalOf(geometry).determinant3x3()) < EPSILON * EPSILON * EPSILON) {
-            warn("physics_shape_flat", "Collider " + name(node) + " is scaled to nothing along an axis; it was left out.");
+            warn(
+                    "physics_shape_flat",
+                    "Collider " + name(node) + " is scaled to nothing along an axis; it was left out.");
             return null;
         }
         Matrix4f fromGeometry = c.globalOf(geometry).invertAffine(new Matrix4f());
@@ -427,18 +465,23 @@ final class KhrPhysics {
         Integer connectedIndex = integer(joint.get("connectedNode"));
         Integer description = integer(joint.get("joint"));
         NodeModel connected = connectedIndex != null && connectedIndex >= 0 && connectedIndex < nodes.size()
-                ? nodes.get(connectedIndex) : null;
+                ? nodes.get(connectedIndex)
+                : null;
         Map<?, ?> limitsAndDrives = description != null && description >= 0 && description < jointDescriptions.size()
-                ? map(jointDescriptions.get(description)) : null;
+                ? map(jointDescriptions.get(description))
+                : null;
         if (connected == null || limitsAndDrives == null) {
-            warn("physics_joint_broken", "Joint " + name(node) + " names no connected node or no joint description; "
-                    + "it was left out.");
+            warn(
+                    "physics_joint_broken",
+                    "Joint " + name(node) + " names no connected node or no joint description; " + "it was left out.");
             return;
         }
         PhysicsBody a = holder(node), b = holder(connected);
         if (a == null || b == null) {
-            warn("physics_joint_to_world", "Joint " + name(node) + " does not join two bodies of the physics asset (an "
-                    + "end held by the world, or by a body left out); it was left out.");
+            warn(
+                    "physics_joint_to_world",
+                    "Joint " + name(node) + " does not join two bodies of the physics asset (an "
+                            + "end held by the world, or by a body left out); it was left out.");
             return;
         }
         if (a == b) {
@@ -450,16 +493,19 @@ final class KhrPhysics {
         boolean swapped = descends(indexA, indexB);
         PhysicsBody parent = swapped ? b : a, child = swapped ? a : b;
         if (asset.constraintBetween(child.bone, parent.bone) != null) {
-            warn("physics_joint_twice", "Bones " + parent.bone + " and " + child.bone + " are joined twice; the second "
-                    + "joint, " + name(node) + ", was left out.");
+            warn(
+                    "physics_joint_twice",
+                    "Bones " + parent.bone + " and " + child.bone + " are joined twice; the second " + "joint, "
+                            + name(node) + ", was left out.");
             return;
         }
         Matrix4f parentFrame = c.staticBakeMatrix(swapped ? connected : node);
         Matrix4f childFrame = c.staticBakeMatrix(swapped ? node : connected);
         Quaternionf parentNodeTurn = turnOf(parentFrame), childNodeTurn = turnOf(childFrame);
         if (parentNodeTurn == null || childNodeTurn == null) {
-            warn("physics_joint_flat", "Joint " + name(node) + " has an end scaled to nothing along an axis; it was "
-                    + "left out.");
+            warn(
+                    "physics_joint_flat",
+                    "Joint " + name(node) + " has an end scaled to nothing along an axis; it was " + "left out.");
             return;
         }
         List<?> limits = list(limitsAndDrives.get("limits"));
@@ -480,8 +526,10 @@ final class KhrPhysics {
         approximated |= parentFrame.determinant3x3() < 0 || childFrame.determinant3x3() < 0;
         profile.disableCollision = !bool(joint.get("enableCollision"));
         if (approximated) {
-            warn("physics_joint_approximated", "Joint " + name(node) + " limits or drives its bodies in a way a "
-                    + "constraint holds only approximately.");
+            warn(
+                    "physics_joint_approximated",
+                    "Joint " + name(node) + " limits or drives its bodies in a way a "
+                            + "constraint holds only approximately.");
         }
 
         Quaternionf parentTurn = parentNodeTurn.mul(axes).normalize();
@@ -506,7 +554,9 @@ final class KhrPhysics {
     }
 
     private boolean descends(int joint, int ancestor) {
-        for (int walk = c.skeleton.joint(joint).parent(); walk >= 0; walk = c.skeleton.joint(walk).parent()) {
+        for (int walk = c.skeleton.joint(joint).parent();
+                walk >= 0;
+                walk = c.skeleton.joint(walk).parent()) {
             if (walk == ancestor) {
                 return true;
             }
@@ -535,8 +585,12 @@ final class KhrPhysics {
                 }
             }
         }
-        int driven = single(drives.stream().filter(drive -> map(drive) != null
-                && "angular".equals(string(map(drive).get("type")))).toList(), "axis");
+        int driven = single(
+                drives.stream()
+                        .filter(drive -> map(drive) != null
+                                && "angular".equals(string(map(drive).get("type"))))
+                        .toList(),
+                "axis");
         return uneven >= 0 ? uneven : driven >= 0 ? driven : Math.max(limited, 0);
     }
 
@@ -546,8 +600,9 @@ final class KhrPhysics {
         for (Object entry : entries) {
             Map<?, ?> map = map(entry);
             Object value = map == null ? null : map.get(key);
-            List<Integer> axes = value instanceof List<?> ? integers(value) : integer(value) == null ? List.of()
-                    : integers(List.of(value));
+            List<Integer> axes = value instanceof List<?>
+                    ? integers(value)
+                    : integer(value) == null ? List.of() : integers(List.of(value));
             if (axes.size() != 1) {
                 continue;
             }
@@ -580,8 +635,8 @@ final class KhrPhysics {
      * frame A's anchor, moved by {@code shift}; distances and angles the extension measures from b to a are turned around when
      * the joint's node is the child ({@code sign} -1). Returns whether it holds them only approximately.
      */
-    private boolean limits(List<?> limits, ConstraintProfile profile, int twistAxis, float sign, Vector3f shift,
-                           float parentScale) {
+    private boolean limits(
+            List<?> limits, ConstraintProfile profile, int twistAxis, float sign, Vector3f shift, float parentScale) {
         profile.linearMotion(JointMotion.FREE).angularMotion(JointMotion.FREE, JointMotion.FREE, JointMotion.FREE);
         boolean approximated = false, cone = false, pyramid = false;
         float linear = -1;
@@ -618,7 +673,8 @@ final class KhrPhysics {
                     }
                 }
                 if (half > EPSILON) {
-                    // ⚠️ one distance for all the ranged axes together: two ranges side by side are a box or a cylinder,
+                    // ⚠️ one distance for all the ranged axes together: two ranges side by side are a box or a
+                    // cylinder,
                     // which this makes a circle or a sphere
                     approximated |= linear >= 0;
                     linear = Math.max(linear, half);
@@ -650,8 +706,10 @@ final class KhrPhysics {
                         pyramid = true;
                     }
                     if (stiffness != null) {
-                        soften(axis == 0 ? profile.twistLimitSettings : profile.swingLimitSettings,
-                                stiffness * c.bakeScale, damping * c.bakeScale);
+                        soften(
+                                axis == 0 ? profile.twistLimitSettings : profile.swingLimitSettings,
+                                stiffness * c.bakeScale,
+                                damping * c.bakeScale);
                     }
                 } else if (angularAxes.size() == 2) {
                     if (3 - angularAxes.get(0) - angularAxes.get(1) != twistAxis || max == null) {

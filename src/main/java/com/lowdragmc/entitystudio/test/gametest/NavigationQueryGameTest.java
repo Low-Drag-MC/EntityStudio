@@ -12,6 +12,8 @@ import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
 import com.lowdragmc.entitystudio.core.navigation.NavQueryFilter;
 import com.lowdragmc.entitystudio.runtime.navigation.NavInvoker;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
+import java.util.SplittableRandom;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.AfterBatch;
@@ -30,9 +32,6 @@ import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-import java.util.SplittableRandom;
-import java.util.function.Consumer;
-
 /**
  * <b>The questions navigation answers, in a real level</b> (doc 50 G2) — Unreal's {@code FindPathSync},
  * {@code FindPathAsync} and its abort, {@code TestPathSync}, {@code GetPathLength}, {@code ProjectPointToNavigation},
@@ -45,10 +44,10 @@ public final class NavigationQueryGameTest {
 
     /** A body that cannot jump: up a block only by a stair's front. */
     private static final NavAgent PLAIN = NavAgent.HUMANOID.withReach(9, 0, 48);
+
     private static final String TICKS_BATCH = "navigation_query_ticks";
 
-    private NavigationQueryGameTest() {
-    }
+    private NavigationQueryGameTest() {}
 
     private static Vec3 at(GameTestHelper helper, double x, double y, double z) {
         BlockPos origin = helper.absolutePos(BlockPos.ZERO);
@@ -60,10 +59,16 @@ public final class NavigationQueryGameTest {
     }
 
     private static void door(GameTestHelper helper, Block door, BlockPos lower) {
-        helper.setBlock(lower, door.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST)
-                .setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER));
-        helper.setBlock(lower.above(), door.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST)
-                .setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
+        helper.setBlock(
+                lower,
+                door.defaultBlockState()
+                        .setValue(DoorBlock.FACING, Direction.EAST)
+                        .setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER));
+        helper.setBlock(
+                lower.above(),
+                door.defaultBlockState()
+                        .setValue(DoorBlock.FACING, Direction.EAST)
+                        .setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
     }
 
     private static void floor(GameTestHelper helper) {
@@ -110,8 +115,9 @@ public final class NavigationQueryGameTest {
                 helper.setBlock(new BlockPos(x, 2, z), Blocks.STONE);
             }
         }
-        helper.setBlock(new BlockPos(7, 2, 9), Blocks.OAK_STAIRS.defaultBlockState()
-                .setValue(StairBlock.FACING, Direction.NORTH));
+        helper.setBlock(
+                new BlockPos(7, 2, 9),
+                Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.NORTH));
 
         NavigationSystem system = NavigationSystem.of(level);
         NavInvoker invoker = invoke(helper, system, 580);
@@ -125,43 +131,65 @@ public final class NavigationQueryGameTest {
                 .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "still building"))
                 .thenExecute(() -> {
                     NavPathfinder.Result through = system.findPathSync(query(NavAgent.HUMANOID, outside, inside));
-                    helper.assertTrue(through.status() == NavPathfinder.Status.SUCCESS, "into the room: " + through.status());
+                    helper.assertTrue(
+                            through.status() == NavPathfinder.Status.SUCCESS, "into the room: " + through.status());
                     helper.assertTrue(through.path().count(NavPath.DOOR) == 1, "through its door, opened");
                     NavPath path = through.path();
-                    helper.assertTrue(Math.abs(path.x(path.size() - 1) - inside.x) < 1.0E-6
-                            && Math.abs(path.y(path.size() - 1) - inside.y) < 1.0E-6, "to the goal, on its floor");
+                    helper.assertTrue(
+                            Math.abs(path.x(path.size() - 1) - inside.x) < 1.0E-6
+                                    && Math.abs(path.y(path.size() - 1) - inside.y) < 1.0E-6,
+                            "to the goal, on its floor");
                     helper.assertTrue(system.testPathSync(query(NavAgent.HUMANOID, outside, inside)), "a path exists");
-                    double length = system.pathLength(query(NavAgent.HUMANOID, outside, inside)).orElse(-1);
+                    double length = system.pathLength(query(NavAgent.HUMANOID, outside, inside))
+                            .orElse(-1);
                     helper.assertTrue(length >= 9.0 && length < 12.0, "about nine blocks long: " + length);
 
-                    NavPathfinder.Result up = system.findPathSync(query(PLAIN, at(helper, 7.5, 2, 14.5),
-                            at(helper, 7.5, 3, 5.5)));
-                    helper.assertTrue(up.status() == NavPathfinder.Status.SUCCESS && up.path().count(NavPath.JUMP) == 0,
+                    NavPathfinder.Result up =
+                            system.findPathSync(query(PLAIN, at(helper, 7.5, 2, 14.5), at(helper, 7.5, 3, 5.5)));
+                    helper.assertTrue(
+                            up.status() == NavPathfinder.Status.SUCCESS
+                                    && up.path().count(NavPath.JUMP) == 0,
                             "a body that cannot jump walks up the stair's front: " + up.status());
-                    NavPathfinder.Result down = system.findPathSync(query(PLAIN, at(helper, 7.5, 3, 5.5),
-                            at(helper, 7.5, 2, 14.5)).withFilter(filter.toBuilder().exclude(NavAreas.DROP).build()));
-                    helper.assertTrue(down.status() == NavPathfinder.Status.SUCCESS,
+                    NavPathfinder.Result down = system.findPathSync(query(
+                                    PLAIN, at(helper, 7.5, 3, 5.5), at(helper, 7.5, 2, 14.5))
+                            .withFilter(
+                                    filter.toBuilder().exclude(NavAreas.DROP).build()));
+                    helper.assertTrue(
+                            down.status() == NavPathfinder.Status.SUCCESS,
                             "and back down it, walked, with drops excluded: " + down.status());
 
-                    NavLocation projected = system.projectPoint(NavAgent.HUMANOID, filter, at(helper, 5.3, 2.4, 14.8), 1, 1);
+                    NavLocation projected =
+                            system.projectPoint(NavAgent.HUMANOID, filter, at(helper, 5.3, 2.4, 14.8), 1, 1);
                     Vec3 floorBelow = at(helper, 5.5, 2, 14.5);
-                    helper.assertTrue(projected != null && Math.abs(projected.y() - floorBelow.y) < 1.0E-6
+                    helper.assertTrue(
+                            projected != null
+                                    && Math.abs(projected.y() - floorBelow.y) < 1.0E-6
                                     && Math.abs(projected.x() - floorBelow.x) < 1.0E-6
                                     && Math.abs(projected.z() - floorBelow.z) < 1.0E-6,
                             "a point just above the floor is put on it, at its column's centre: " + projected);
 
-                    NavLocation wander = system.randomReachablePoint(NavAgent.HUMANOID, filter,
-                            at(helper, 10.5, 2, 14.5), 5, new SplittableRandom(level.getRandom().nextLong()));
+                    NavLocation wander = system.randomReachablePoint(
+                            NavAgent.HUMANOID,
+                            filter,
+                            at(helper, 10.5, 2, 14.5),
+                            5,
+                            new SplittableRandom(level.getRandom().nextLong()));
                     helper.assertTrue(wander != null, "somewhere to wander to");
                     Vec3 there = new Vec3(wander.x(), wander.y(), wander.z());
-                    helper.assertTrue(Math.hypot(there.x - (at(helper, 10.5, 2, 14.5).x), there.z - at(helper, 10.5, 2, 14.5).z)
-                            <= 5.0 + 1.0E-6, "within five blocks across");
-                    helper.assertTrue(system.findPathSync(query(NavAgent.HUMANOID, at(helper, 10.5, 2, 14.5), there))
-                            .status() == NavPathfinder.Status.SUCCESS, "and reachable");
+                    helper.assertTrue(
+                            Math.hypot(there.x - (at(helper, 10.5, 2, 14.5).x), there.z - at(helper, 10.5, 2, 14.5).z)
+                                    <= 5.0 + 1.0E-6,
+                            "within five blocks across");
+                    helper.assertTrue(
+                            system.findPathSync(query(NavAgent.HUMANOID, at(helper, 10.5, 2, 14.5), there))
+                                            .status()
+                                    == NavPathfinder.Status.SUCCESS,
+                            "and reachable");
 
-                    NavPathSmoother.Raycast ray = system.raycast(NavAgent.HUMANOID, filter, at(helper, 15.5, 2, 18.5),
-                            at(helper, 25.5, 2, 18.5));
-                    helper.assertTrue(ray.hit() && Math.abs(ray.x() - at(helper, 19.5, 0, 0).x) < 1.0E-6,
+                    NavPathSmoother.Raycast ray = system.raycast(
+                            NavAgent.HUMANOID, filter, at(helper, 15.5, 2, 18.5), at(helper, 25.5, 2, 18.5));
+                    helper.assertTrue(
+                            ray.hit() && Math.abs(ray.x() - at(helper, 19.5, 0, 0).x) < 1.0E-6,
                             "a straight walk at the room's wall stops before it: " + ray);
 
                     // the listener only notes what it got: an assertion thrown in it would be caught and logged by
@@ -170,17 +198,19 @@ public final class NavigationQueryGameTest {
                         answeredId[0] = id;
                         async[0] = result;
                     });
-                    asyncId[1] = system.findPathAsync(query(NavAgent.HUMANOID, outside, inside), (id, result) -> {
-                    });
-                    helper.assertTrue(asyncId[0] != NavigationSystem.INVALID_QUERY && asyncId[1] != asyncId[0],
+                    asyncId[1] = system.findPathAsync(query(NavAgent.HUMANOID, outside, inside), (id, result) -> {});
+                    helper.assertTrue(
+                            asyncId[0] != NavigationSystem.INVALID_QUERY && asyncId[1] != asyncId[0],
                             "each question has its own id");
                     system.abortAsyncFindPath(asyncId[1]);
                 })
                 .thenWaitUntil(() -> helper.assertTrue(async[0] != null, "waiting for the asynchronous answer"))
                 .thenExecute(() -> {
                     helper.assertTrue(answeredId[0] == asyncId[0], "the answer says which question it answers");
-                    helper.assertTrue(async[0].status() == NavPathfinder.Status.SUCCESS
-                            && async[0].path().count(NavPath.DOOR) == 1, "the same answer, from a worker");
+                    helper.assertTrue(
+                            async[0].status() == NavPathfinder.Status.SUCCESS
+                                    && async[0].path().count(NavPath.DOOR) == 1,
+                            "the same answer, from a worker");
                 })
                 // its own step: a failed assertion above leaves the rest of its step undone, and the sequence goes on
                 .thenExecute(() -> door(helper, Blocks.IRON_DOOR, doorway))
@@ -190,11 +220,13 @@ public final class NavigationQueryGameTest {
                     // rule) — either way nothing of it is left waiting. Never-answered is the inline round's to show.
                     helper.assertTrue(system.pendingQueries() == 0, "nothing left waiting, aborted or answered");
                     NavPathfinder.Result shut = system.findPathSync(query(NavAgent.HUMANOID, outside, inside));
-                    helper.assertTrue(shut.status() == NavPathfinder.Status.PARTIAL,
+                    helper.assertTrue(
+                            shut.status() == NavPathfinder.Status.PARTIAL,
                             "an iron door opens for nobody's hand: " + shut.status());
-                    NavPathfinder.Result none = system.findPathSync(query(NavAgent.HUMANOID, outside, inside)
-                            .withAllowPartialPaths(false));
-                    helper.assertTrue(none.status() == NavPathfinder.Status.FAIL && none.path() == null,
+                    NavPathfinder.Result none = system.findPathSync(
+                            query(NavAgent.HUMANOID, outside, inside).withAllowPartialPaths(false));
+                    helper.assertTrue(
+                            none.status() == NavPathfinder.Status.FAIL && none.path() == null,
                             "with partial paths not allowed, no path at all: " + none.status());
                     system.removeInvoker(invoker);
                 })
@@ -230,7 +262,8 @@ public final class NavigationQueryGameTest {
                 .thenWaitUntil(() -> helper.assertTrue(inline.done(), "waiting for both answers, inline"))
                 .thenExecute(() -> {
                     inline.check(helper, "inline");
-                    helper.assertTrue(!inline.abortedAnswered, "inline: a query withdrawn before it started is never answered");
+                    helper.assertTrue(
+                            !inline.abortedAnswered, "inline: a query withdrawn before it started is never answered");
                     workerThreads().set(-1);
                     system.removeInvoker(invoker);
                 })
@@ -287,12 +320,16 @@ public final class NavigationQueryGameTest {
         }
 
         void check(GameTestHelper helper, String how) {
-            helper.assertTrue(first.status() == NavPathfinder.Status.SUCCESS && second.status() == NavPathfinder.Status.SUCCESS,
+            helper.assertTrue(
+                    first.status() == NavPathfinder.Status.SUCCESS && second.status() == NavPathfinder.Status.SUCCESS,
                     how + ": both found the way: " + first.status() + ", " + second.status());
-            helper.assertTrue(answeredTick > askedTick, how + ": asked in tick " + askedTick + ", answered in "
-                    + answeredTick + " — never the same");
-            helper.assertTrue(answeredAgainTick > askedAgainTick, how + ": asked again from the answer in tick "
-                    + askedAgainTick + ", answered in " + answeredAgainTick + " — never the same");
+            helper.assertTrue(
+                    answeredTick > askedTick,
+                    how + ": asked in tick " + askedTick + ", answered in " + answeredTick + " — never the same");
+            helper.assertTrue(
+                    answeredAgainTick > askedAgainTick,
+                    how + ": asked again from the answer in tick " + askedAgainTick + ", answered in "
+                            + answeredAgainTick + " — never the same");
         }
     }
 

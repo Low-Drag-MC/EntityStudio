@@ -1,5 +1,13 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertLog;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertNoLog;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.linkAsset;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareInt;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionContext.StartParameters;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.BoolCond;
@@ -13,17 +21,8 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import org.junit.jupiter.api.Test;
-
 import java.util.UUID;
-
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertLog;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertNoLog;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.linkAsset;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Unreal's {@code StateTreeLinkedStateTest.cpp}, ported</b> ({@code 52-research/ue-linked-states.md} §10): Linked Asset
@@ -103,7 +102,9 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         TestContext exec = new TestContext(tree, new StateTreeInstanceData());
         assertEquals(RUNNING, exec.start());
         assertActive(exec, "Root1", "A1", "Root2");
-        assertLog(exec, exec.expect("GlobalTask2", "EnterState").then("Task2", "EnterState"),
+        assertLog(
+                exec,
+                exec.expect("GlobalTask2", "EnterState").then("Task2", "EnterState"),
                 "the global task started for the selection, then the root it let in");
         assertNoLog(exec, exec.expect("GlobalTask2", "ExitState"), "the global task kept");
         assertNoLog(exec, exec.expect("Task1", "EnterState"), "B1 not entered");
@@ -116,7 +117,8 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
      */
     @Test
     void aLinkedAssetWhoseGlobalTaskDoesNotStartIsNotEntered() {
-        for (StateTreeRunStatus status : new StateTreeRunStatus[]{StateTreeRunStatus.FAILED, StateTreeRunStatus.SUCCEEDED}) {
+        for (StateTreeRunStatus status :
+                new StateTreeRunStatus[] {StateTreeRunStatus.FAILED, StateTreeRunStatus.SUCCEEDED}) {
             TestAssets assets = new TestAssets();
             StateTreeEditorData data2 = newEditorData();
             data2.addSubTree("Root2").addTask(new Stand("Task2"));
@@ -135,7 +137,9 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
             TestContext exec = new TestContext(tree, instanceData);
             assertEquals(RUNNING, exec.start());
             String exit = status == StateTreeRunStatus.FAILED ? "ExitFailed" : "ExitSucceeded";
-            assertLog(exec, exec.expect("GlobalTask2", "EnterState").then("GlobalTask2", exit),
+            assertLog(
+                    exec,
+                    exec.expect("GlobalTask2", "EnterState").then("GlobalTask2", exit),
                     "the global task stopped with what it started with: " + exit);
             assertNoLog(exec, exec.expect("Task2", "EnterState"), "the asset's root not entered (" + status + ")");
             assertActive(exec, "Root1", "B1");
@@ -186,8 +190,13 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
 
         // Task2 completes
         assertEquals(RUNNING, exec.tick(0.1f));
-        assertLog(exec, exec.expect("GlobalTask2", "Tick").then("Task2", "Tick").then("Task2", "StateCompleted")
-                        .then("Task2", "ExitState=Changed").then("GlobalTask2", "ExitState=Changed")
+        assertLog(
+                exec,
+                exec.expect("GlobalTask2", "Tick")
+                        .then("Task2", "Tick")
+                        .then("Task2", "StateCompleted")
+                        .then("Task2", "ExitState=Changed")
+                        .then("GlobalTask2", "ExitState=Changed")
                         .then("Task1", "EnterState=Changed"),
                 "StateTree should exit the root state but not the global");
         assertNoLog(exec, exec.expect("Task1", "Tick"), "StateTree should not tick Tasks1");
@@ -203,8 +212,12 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         exec.logClear();
         // GlobalTask2 completes: Task2 neither ticks nor completes
         assertEquals(RUNNING, exec.tick(0.1f));
-        assertLog(exec, exec.expect("GlobalTask2", "Tick").then("Task2", "ExitState=Changed")
-                        .then("GlobalTask2", "ExitState=Changed").then("Task1", "EnterState"),
+        assertLog(
+                exec,
+                exec.expect("GlobalTask2", "Tick")
+                        .then("Task2", "ExitState=Changed")
+                        .then("GlobalTask2", "ExitState=Changed")
+                        .then("Task1", "EnterState"),
                 "StateTree should exit the root state and the global");
         assertNoLog(exec, exec.expect("Task2", "Tick"), "StateTree should not tick Tasks2");
         assertNoLog(exec, exec.expect("Task1", "Tick"), "StateTree should not tick Tasks1");
@@ -256,11 +269,19 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
 
         // Task2 completes; the linked state does not; the global is sustained
         assertEquals(RUNNING, exec.tick(0.1f));
-        assertLog(exec, exec.expect("Task0", "Tick").then("GlobalTask2", "Tick").then("Task2", "Tick")
-                        .then("Task2", "StateCompleted").then("Task0", "StateCompleted")
-                        .then("Task2", "ExitState=Changed").then("GlobalTask2", "ExitState=Sustained")
-                        .then("Task0", "ExitState=Sustained").then("Task0", "EnterState=Sustained")
-                        .then("GlobalTask2", "EnterState=Sustained").then("Task2", "EnterState=Changed"),
+        assertLog(
+                exec,
+                exec.expect("Task0", "Tick")
+                        .then("GlobalTask2", "Tick")
+                        .then("Task2", "Tick")
+                        .then("Task2", "StateCompleted")
+                        .then("Task0", "StateCompleted")
+                        .then("Task2", "ExitState=Changed")
+                        .then("GlobalTask2", "ExitState=Sustained")
+                        .then("Task0", "ExitState=Sustained")
+                        .then("Task0", "EnterState=Sustained")
+                        .then("GlobalTask2", "EnterState=Sustained")
+                        .then("Task2", "EnterState=Changed"),
                 "StateTree should exit the root state but not the global");
         assertNoLog(exec, exec.expect("Task1", "Tick"), "StateTree should not tick Task1");
         assertNoLog(exec, exec.expect("Task1", "ExitState"), "StateTree should not exit Task1");
@@ -275,9 +296,14 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         exec.logClear();
         // GlobalTask2 completes; Task2 neither ticks nor completes
         assertEquals(RUNNING, exec.tick(0.1f));
-        assertLog(exec, exec.expect("GlobalTask2", "Tick").then("Task2", "ExitState=Changed")
-                        .then("GlobalTask2", "ExitState=Changed").then("Task0", "ExitState=Sustained")
-                        .then("Task0", "EnterState=Sustained").then("Task2", "EnterState"),
+        assertLog(
+                exec,
+                exec.expect("GlobalTask2", "Tick")
+                        .then("Task2", "ExitState=Changed")
+                        .then("GlobalTask2", "ExitState=Changed")
+                        .then("Task0", "ExitState=Sustained")
+                        .then("Task0", "EnterState=Sustained")
+                        .then("Task2", "EnterState"),
                 "StateTree should exit the root state and the global");
         assertLog(exec, exec.expect("GlobalTask2", "EnterState=Changed"), "StateTree should enter a new global task2");
         assertNoLog(exec, exec.expect("Task2", "Tick"), "StateTree should not tick Tasks2");
@@ -341,51 +367,87 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         assertTrue(exec.isValid());
         assertEquals(RUNNING, exec.start());
         assertActive(exec, "Tree1StateRoot", "Tree1StateA");
-        assertLog(exec, exec.expect("Tree1GlobalTaskA", "EnterState99").then("Tree1StateRootTaskA", "EnterState88")
-                .then("Tree1StateATaskA", "EnterState1"), "Start should enter in order");
+        assertLog(
+                exec,
+                exec.expect("Tree1GlobalTaskA", "EnterState99")
+                        .then("Tree1StateRootTaskA", "EnterState88")
+                        .then("Tree1StateATaskA", "EnterState1"),
+                "Start should enter in order");
         exec.logClear();
 
         assertEquals(RUNNING, exec.tick(1.5f)); // over tick, should trigger
         assertActive(exec, "Tree1StateRoot", "Tree1StateA");
-        assertLog(exec, exec.expect("Tree1GlobalTaskA", "Tick99").then("Tree1StateRootTaskA", "Tick88")
-                .then("Tree1StateATaskA", "Tick1"), "1st Tick should tick the tasks");
+        assertLog(
+                exec,
+                exec.expect("Tree1GlobalTaskA", "Tick99")
+                        .then("Tree1StateRootTaskA", "Tick88")
+                        .then("Tree1StateATaskA", "Tick1"),
+                "1st Tick should tick the tasks");
         exec.logClear();
 
         assertEquals(RUNNING, exec.tick(1.0f));
         assertActive(exec, "Tree1StateRoot", "Tree1StateB");
-        assertLog(exec, exec.expect("Tree1GlobalTaskA", "Tick99").then("Tree1StateRootTaskA", "Tick88")
-                .then("Tree1StateATaskA", "Tick1").then("Tree1StateATaskA", "ExitState1")
-                .then("Tree1StateBTaskA", "EnterState2"), "2nd Tick");
+        assertLog(
+                exec,
+                exec.expect("Tree1GlobalTaskA", "Tick99")
+                        .then("Tree1StateRootTaskA", "Tick88")
+                        .then("Tree1StateATaskA", "Tick1")
+                        .then("Tree1StateATaskA", "ExitState1")
+                        .then("Tree1StateBTaskA", "EnterState2"),
+                "2nd Tick");
         exec.logClear();
 
         assertEquals(RUNNING, exec.tick(1.0f));
         assertActive(exec, "Tree1StateRoot", "Tree1StateB");
-        assertLog(exec, exec.expect("Tree1GlobalTaskA", "Tick99").then("Tree1StateRootTaskA", "Tick88")
-                .then("Tree1StateBTaskA", "Tick2"), "3rd Tick");
+        assertLog(
+                exec,
+                exec.expect("Tree1GlobalTaskA", "Tick99")
+                        .then("Tree1StateRootTaskA", "Tick88")
+                        .then("Tree1StateBTaskA", "Tick2"),
+                "3rd Tick");
         exec.logClear();
 
         assertEquals(RUNNING, exec.tick(1.0f));
         assertActive(exec, "Tree1StateRoot", "Tree1StateLinkedTreeA", "Tree2StateRoot", "Tree2StateA");
-        assertLog(exec, exec.expect("Tree1GlobalTaskA", "Tick99").then("Tree1StateRootTaskA", "Tick88")
-                .then("Tree1StateBTaskA", "Tick2").then("Tree1StateBTaskA", "ExitState2")
-                .then("Tree2StateRootTaskA", "EnterState111").then("Tree2StateATaskA", "EnterState111"), "4th Tick");
+        assertLog(
+                exec,
+                exec.expect("Tree1GlobalTaskA", "Tick99")
+                        .then("Tree1StateRootTaskA", "Tick88")
+                        .then("Tree1StateBTaskA", "Tick2")
+                        .then("Tree1StateBTaskA", "ExitState2")
+                        .then("Tree2StateRootTaskA", "EnterState111")
+                        .then("Tree2StateATaskA", "EnterState111"),
+                "4th Tick");
         assertLog(exec, exec.expect("Tree2GlobalTaskA", "EnterState111"), "4th Tick should enter Tree2GlobalTaskA");
         exec.logClear();
 
         assertEquals(RUNNING, exec.tick(0.001f));
         assertActive(exec, "Tree1StateRoot", "Tree1StateLinkedTreeA", "Tree2StateRoot", "Tree2StateA");
-        assertLog(exec, exec.expect("Tree1GlobalTaskA", "Tick99").then("Tree1StateRootTaskA", "Tick88")
-                .then("Tree2GlobalTaskA", "Tick111").then("Tree2StateRootTaskA", "Tick111")
-                .then("Tree2StateATaskA", "Tick111"), "5th Tick");
+        assertLog(
+                exec,
+                exec.expect("Tree1GlobalTaskA", "Tick99")
+                        .then("Tree1StateRootTaskA", "Tick88")
+                        .then("Tree2GlobalTaskA", "Tick111")
+                        .then("Tree2StateRootTaskA", "Tick111")
+                        .then("Tree2StateATaskA", "Tick111"),
+                "5th Tick");
         exec.logClear();
 
         assertEquals(RUNNING, exec.tick(1.0f));
         assertActive(exec, "Tree1StateRoot", "Tree1StateLinkedTreeB", "Tree2StateRoot", "Tree2StateA");
-        assertLog(exec, exec.expect("Tree1GlobalTaskA", "Tick99").then("Tree1StateRootTaskA", "Tick88")
-                .then("Tree2GlobalTaskA", "Tick111").then("Tree2StateRootTaskA", "Tick111")
-                .then("Tree2StateATaskA", "Tick111").then("Tree2StateATaskA", "ExitState111")
-                .then("Tree2StateRootTaskA", "ExitState111").then("Tree2GlobalTaskA", "ExitState111")
-                .then("Tree2StateRootTaskA", "EnterState222").then("Tree2StateATaskA", "EnterState222"), "6th Tick");
+        assertLog(
+                exec,
+                exec.expect("Tree1GlobalTaskA", "Tick99")
+                        .then("Tree1StateRootTaskA", "Tick88")
+                        .then("Tree2GlobalTaskA", "Tick111")
+                        .then("Tree2StateRootTaskA", "Tick111")
+                        .then("Tree2StateATaskA", "Tick111")
+                        .then("Tree2StateATaskA", "ExitState111")
+                        .then("Tree2StateRootTaskA", "ExitState111")
+                        .then("Tree2GlobalTaskA", "ExitState111")
+                        .then("Tree2StateRootTaskA", "EnterState222")
+                        .then("Tree2StateATaskA", "EnterState222"),
+                "6th Tick");
         assertLog(exec, exec.expect("Tree2GlobalTaskA", "EnterState222"), "6th Tick should enter Tree2GlobalTaskA");
         exec.logClear();
         exec.stop();
@@ -429,43 +491,73 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         TestContext exec = new TestContext(tree, new StateTreeInstanceData());
         assertTrue(exec.isValid());
         assertEquals(RUNNING, exec.start());
-        assertLog(exec, exec.expect("Tree1GlobalTaskA", "EnterState11").then("Tree1StateRootTaskA", "EnterState12")
-                .then("Tree1StateATaskA", "EnterState13"), "Start enters in the correct order");
+        assertLog(
+                exec,
+                exec.expect("Tree1GlobalTaskA", "EnterState11")
+                        .then("Tree1StateRootTaskA", "EnterState12")
+                        .then("Tree1StateATaskA", "EnterState13"),
+                "Start enters in the correct order");
         assertActive(exec, "Tree1StateRoot", "Tree1StateA");
         exec.logClear();
 
         assertEquals(RUNNING, exec.tick(1.5f)); // over tick, should trigger
-        assertLog(exec, exec.expect("Tree1GlobalTaskA", "Tick11").then("Tree1StateRootTaskA", "Tick12")
-                .then("Tree1StateATaskA", "Tick13"), "1st Tick");
+        assertLog(
+                exec,
+                exec.expect("Tree1GlobalTaskA", "Tick11")
+                        .then("Tree1StateRootTaskA", "Tick12")
+                        .then("Tree1StateATaskA", "Tick13"),
+                "1st Tick");
         assertActive(exec, "Tree1StateRoot", "Tree1StateA");
         exec.logClear();
 
         assertEquals(RUNNING, exec.tick(1.0f));
-        assertLog(exec, exec.expect("Tree1GlobalTaskA", "Tick11").then("Tree1StateRootTaskA", "Tick12")
-                .then("Tree1StateATaskA", "Tick13").then("Tree2GlobalTaskA", "EnterState21")
-                .then("Bool", "TestCondition=0").then("Bool", "TestCondition=1")
-                .then("Tree1StateATaskA", "ExitState13").then("Tree2StateRootTaskA", "EnterState22"), "2nd Tick");
+        assertLog(
+                exec,
+                exec.expect("Tree1GlobalTaskA", "Tick11")
+                        .then("Tree1StateRootTaskA", "Tick12")
+                        .then("Tree1StateATaskA", "Tick13")
+                        .then("Tree2GlobalTaskA", "EnterState21")
+                        .then("Bool", "TestCondition=0")
+                        .then("Bool", "TestCondition=1")
+                        .then("Tree1StateATaskA", "ExitState13")
+                        .then("Tree2StateRootTaskA", "EnterState22"),
+                "2nd Tick");
         assertNoLog(exec, exec.expect("Tree2StateFailTaskA"), "2nd Tick should not enter the fail state.");
         assertActive(exec, "Tree1StateRoot", "Tree1StateLinkedTree", "Tree2StateRoot", "Tree2StateB");
         exec.logClear();
 
         assertEquals(RUNNING, exec.tick(1.0f));
         assertActive(exec, "Tree1StateRoot", "Tree1StateLinkedTree", "Tree2StateRoot", "Tree2StateB");
-        assertLog(exec, exec.expect("Tree1GlobalTaskA", "Tick11").then("Tree1StateRootTaskA", "Tick12")
-                .then("Tree2GlobalTaskA", "Tick21").then("Tree2StateRootTaskA", "Tick22"), "3rd Tick");
+        assertLog(
+                exec,
+                exec.expect("Tree1GlobalTaskA", "Tick11")
+                        .then("Tree1StateRootTaskA", "Tick12")
+                        .then("Tree2GlobalTaskA", "Tick21")
+                        .then("Tree2StateRootTaskA", "Tick22"),
+                "3rd Tick");
         exec.logClear();
 
         assertEquals(RUNNING, exec.tick(1.0f));
-        assertLog(exec, exec.expect("Tree1GlobalTaskA", "Tick11").then("Tree1StateRootTaskA", "Tick12")
-                .then("Tree2GlobalTaskA", "Tick21").then("Tree2StateRootTaskA", "Tick22")
-                .then("Tree2StateRootTaskA", "ExitState22").then("Tree2GlobalTaskA", "ExitState21")
-                .then("Tree1StateBTaskA", "EnterState14"), "4th Tick");
+        assertLog(
+                exec,
+                exec.expect("Tree1GlobalTaskA", "Tick11")
+                        .then("Tree1StateRootTaskA", "Tick12")
+                        .then("Tree2GlobalTaskA", "Tick21")
+                        .then("Tree2StateRootTaskA", "Tick22")
+                        .then("Tree2StateRootTaskA", "ExitState22")
+                        .then("Tree2GlobalTaskA", "ExitState21")
+                        .then("Tree1StateBTaskA", "EnterState14"),
+                "4th Tick");
         assertActive(exec, "Tree1StateRoot", "Tree1StateB");
         exec.logClear();
 
         assertEquals(RUNNING, exec.tick(0.001f));
-        assertLog(exec, exec.expect("Tree1GlobalTaskA", "Tick11").then("Tree1StateRootTaskA", "Tick12")
-                .then("Tree1StateBTaskA", "Tick14"), "5th Tick");
+        assertLog(
+                exec,
+                exec.expect("Tree1GlobalTaskA", "Tick11")
+                        .then("Tree1StateRootTaskA", "Tick12")
+                        .then("Tree1StateBTaskA", "Tick14"),
+                "5th Tick");
         assertActive(exec, "Tree1StateRoot", "Tree1StateB");
         exec.logClear();
         exec.stop();
@@ -506,9 +598,13 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         delayed(stateA2.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, root2));
         // linking itself
         StateTreeCompilerLog log = new StateTreeCompilerLog();
-        assertEquals(null, StateTreeTestSupport.tryCompile(assets.adopt("tree2", data2), log),
+        assertEquals(
+                null,
+                StateTreeTestSupport.tryCompile(assets.adopt("tree2", data2), log),
                 "StateTree should not compiled");
-        assertTrue(log.toString().contains("It is not allowed to link to the same tree, as it might create infinite loop."),
+        assertTrue(
+                log.toString()
+                        .contains("It is not allowed to link to the same tree, as it might create infinite loop."),
                 log::toString);
         // the loop through the other asset
         StateTreeEditorOps.setLinkedStateAsset(data2, c2, "tree1");
@@ -518,8 +614,12 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         assertTrue(exec.isValid());
         expectError("Trying to recursively enter subtree", 1);
         assertEquals(RUNNING, exec.start());
-        assertLog(exec, exec.expect("Tree1StateRootTaskA", "EnterState101").then("Tree2StateRootTaskA", "EnterState201")
-                .then("Tree2StateA", "EnterState202"), "Start should enter, the loop refused");
+        assertLog(
+                exec,
+                exec.expect("Tree1StateRootTaskA", "EnterState101")
+                        .then("Tree2StateRootTaskA", "EnterState201")
+                        .then("Tree2StateA", "EnterState202"),
+                "Start should enter, the loop refused");
         exec.logClear();
         exec.stop();
     }
@@ -557,20 +657,28 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         assertTrue(exec.isValid());
         assertEquals(RUNNING, exec.start());
         assertActive(exec, "Tree1StateRoot", "Tree1State1");
-        assertLog(exec, exec.expect("Tree1StateRootTask1", "EnterState100").then("Tree1State1Task1", "EnterState101"),
+        assertLog(
+                exec,
+                exec.expect("Tree1StateRootTask1", "EnterState100").then("Tree1State1Task1", "EnterState101"),
                 "Start should enter Tree1State1");
         exec.logClear();
 
         assertEquals(RUNNING, exec.tick(1.01f));
         assertActive(exec, "Tree1StateRoot", "Tree1State2LinkedTree2", "Tree2StateRoot", "Tree2State1");
-        assertLog(exec, exec.expect("Tree1StateRootTask1", "Tick100").then("Tree1State1Task1", "Tick101")
-                .then("Tree1State1Task1", "ExitState101"), "Tree1State1 left");
+        assertLog(
+                exec,
+                exec.expect("Tree1StateRootTask1", "Tick100")
+                        .then("Tree1State1Task1", "Tick101")
+                        .then("Tree1State1Task1", "ExitState101"),
+                "Tree1State1 left");
         exec.logClear();
 
         // Tree2State1 → Succeeded goes on to Tree1State3
         assertEquals(RUNNING, exec.tick(1.01f));
         assertActive(exec, "Tree1StateRoot", "Tree1State3");
-        assertLog(exec, exec.expect("Tree1StateRootTask1", "Tick100").then("Tree1State3Task1", "EnterState103"),
+        assertLog(
+                exec,
+                exec.expect("Tree1StateRootTask1", "Tick100").then("Tree1State3Task1", "EnterState103"),
                 "Start should enter Tree1State3");
         exec.logClear();
 
@@ -580,8 +688,12 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
 
         assertEquals(RUNNING, exec.tick(1.01f));
         assertActive(exec, "Tree1StateRoot", "Tree1State1");
-        assertLog(exec, exec.expect("Tree1StateRootTask1", "Tick100").then("Tree1State3Task1", "ExitState103")
-                .then("Tree1State1Task1", "EnterState101"), "back to Tree1State1");
+        assertLog(
+                exec,
+                exec.expect("Tree1StateRootTask1", "Tick100")
+                        .then("Tree1State3Task1", "ExitState103")
+                        .then("Tree1State1Task1", "EnterState101"),
+                "back to Tree1State1");
         exec.logClear();
         exec.stop();
     }
@@ -608,10 +720,12 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         data2.addPropertyBinding(tree2Global1.id, "value", tree2Global2.id, "value");
         StateTreeEditorState root2 = data2.addSubTree("Tree2StateRoot");
         root2.parameters.add("Tree2StateRootParametersInt", int.class).set("Tree2StateRootParametersInt", -99);
-        root2.parameters.add("Tree2StateRootParametersDouble", double.class).set("Tree2StateRootParametersDouble", -99.0);
+        root2.parameters
+                .add("Tree2StateRootParametersDouble", double.class)
+                .set("Tree2StateRootParametersDouble", -99.0);
         root2.copyParameterBindingsOnTick = true;
-        data2.addPropertyBinding(data2.rootParametersId, "Tree2GlobalInt", root2.parametersId,
-                "Tree2StateRootParametersInt");
+        data2.addPropertyBinding(
+                data2.rootParametersId, "Tree2GlobalInt", root2.parametersId, "Tree2StateRootParametersInt");
         printValue(root2, "Tree2StateRootTask1", -1, data2, data2.rootParametersId, "Tree2GlobalInt");
         printValue(root2, "Tree2StateRootTask2", -2, data2, root2.parametersId, "Tree2StateRootParametersInt");
         printValue(root2, "Tree2StateRootTask3", -3, data2, tree2Global1.id, "value");
@@ -619,8 +733,8 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         state21.parameters.add("Tree2State1ParametersDouble", double.class).set("Tree2State1ParametersDouble", -99.0);
         state21.parameters.add("Tree2State1ParametersInt", int.class).set("Tree2State1ParametersInt", -99);
         state21.copyParameterBindingsOnTick = true;
-        data2.addPropertyBinding(root2.parametersId, "Tree2StateRootParametersInt", state21.parametersId,
-                "Tree2State1ParametersInt");
+        data2.addPropertyBinding(
+                root2.parametersId, "Tree2StateRootParametersInt", state21.parametersId, "Tree2State1ParametersInt");
         printValue(state21, "Tree2State1Task1", -1, data2, data2.rootParametersId, "Tree2GlobalInt");
         printValue(state21, "Tree2State1Task2", -2, data2, root2.parametersId, "Tree2StateRootParametersInt");
         printValue(state21, "Tree2State1Task3", -3, data2, tree2Global1.id, "value");
@@ -639,11 +753,13 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         tree1Global2.<PrintValueData>getInstanceData().value = -2;
         data1.addPropertyBinding(tree1Global1.id, "value", tree1Global2.id, "value");
         StateTreeEditorState root1 = data1.addSubTree("Tree1StateRoot");
-        root1.parameters.add("Tree1StateRootParametersDouble", double.class).set("Tree1StateRootParametersDouble", -99.0);
+        root1.parameters
+                .add("Tree1StateRootParametersDouble", double.class)
+                .set("Tree1StateRootParametersDouble", -99.0);
         root1.parameters.add("Tree1StateRootParametersInt", int.class).set("Tree1StateRootParametersInt", -99);
         root1.copyParameterBindingsOnTick = true;
-        data1.addPropertyBinding(data1.rootParametersId, "Tree1GlobalInt", root1.parametersId,
-                "Tree1StateRootParametersInt");
+        data1.addPropertyBinding(
+                data1.rootParametersId, "Tree1GlobalInt", root1.parametersId, "Tree1StateRootParametersInt");
         printValue(root1, "Tree1StateRootTask1", -1, data1, data1.rootParametersId, "Tree1GlobalInt");
         printValue(root1, "Tree1StateRootTask2", -2, data1, root1.parametersId, "Tree1StateRootParametersInt");
         printValue(root1, "Tree1StateRootTask3", -3, data1, tree1Global1.id, "value");
@@ -657,7 +773,9 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
 
         StateTreeEditorState sub1 = data1.addSubTree("Tree1StateSub1", StateType.SUBTREE);
         sub1.addTransition(TransitionTrigger.ON_STATE_SUCCEEDED, TransitionType.SUCCEEDED);
-        sub1.parameters.add("Tree1StateSub1ParametersDouble", double.class).set("Tree1StateSub1ParametersDouble", -99.0);
+        sub1.parameters
+                .add("Tree1StateSub1ParametersDouble", double.class)
+                .set("Tree1StateSub1ParametersDouble", -99.0);
         sub1.parameters.add("Tree1StateSub1ParametersInt", int.class).set("Tree1StateSub1ParametersInt", -99);
         UUID sub1Int = sub1.parameters.entry("Tree1StateSub1ParametersInt").id();
         printValue(sub1, "Tree1StateSub1Task1", -1, data1, sub1.parametersId, "Tree1StateSub1ParametersInt");
@@ -666,10 +784,10 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         state13.parameters.add("Tree1State3ParametersDouble2", double.class).set("Tree1State3ParametersDouble2", -99.0);
         state13.parameters.add("Tree1State3ParametersInt", int.class).set("Tree1State3ParametersInt", -99);
         state13.copyParameterBindingsOnTick = true;
-        data1.addPropertyBinding(sub1.parametersId, "Tree1StateSub1ParametersInt", state13.parametersId,
-                "Tree1State3ParametersInt");
-        StateTreeEditorNode<PrintValue> state13Task1 = printValue(state13, "Tree1State3Task1", -1, data1,
-                data1.rootParametersId, "Tree1GlobalInt");
+        data1.addPropertyBinding(
+                sub1.parametersId, "Tree1StateSub1ParametersInt", state13.parametersId, "Tree1State3ParametersInt");
+        StateTreeEditorNode<PrintValue> state13Task1 =
+                printValue(state13, "Tree1State3Task1", -1, data1, data1.rootParametersId, "Tree1GlobalInt");
         printValue(state13, "Tree1State3Task2", -2, data1, sub1.parametersId, "Tree1StateSub1ParametersInt");
         printValue(state13, "Tree1State3Task3", -3, data1, tree1Global1.id, "value");
         printValue(state13, "Tree1State3Task4", -4, data1, state13Task1.id, "value");
@@ -691,9 +809,22 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         five.set("Tree1GlobalInt", 5);
         assertEquals(RUNNING, exec.start(StateTreeExecutionContext.StartParameters.DEFAULT.withGlobalParameters(five)));
         assertActive(exec, "Tree1StateRoot", "Tree1State1", "Tree2StateRoot", "Tree2State1");
-        for (String task : new String[]{"Tree1GlobalTask1", "Tree1GlobalTask2", "Tree1StateRootTask1", "Tree1StateRootTask2",
-                "Tree1StateRootTask3", "Tree2GlobalTask1", "Tree2GlobalTask2", "Tree2StateRootTask1", "Tree2StateRootTask2",
-                "Tree2StateRootTask3", "Tree2State1Task1", "Tree2State1Task2", "Tree2State1Task3", "Tree2State1Task4"}) {
+        for (String task : new String[] {
+            "Tree1GlobalTask1",
+            "Tree1GlobalTask2",
+            "Tree1StateRootTask1",
+            "Tree1StateRootTask2",
+            "Tree1StateRootTask3",
+            "Tree2GlobalTask1",
+            "Tree2GlobalTask2",
+            "Tree2StateRootTask1",
+            "Tree2StateRootTask2",
+            "Tree2StateRootTask3",
+            "Tree2State1Task1",
+            "Tree2State1Task2",
+            "Tree2State1Task3",
+            "Tree2State1Task4"
+        }) {
             assertLog(exec, exec.expect(task, "EnterState5"), "Start should enter " + task);
         }
         exec.logClear();
@@ -704,21 +835,40 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         instanceData.setGlobalParameters(six);
         assertEquals(RUNNING, exec.tick(1.0f));
         assertActive(exec, "Tree1StateRoot", "Tree1State2", "Tree1StateSub1", "Tree1State3");
-        for (String task : new String[]{"Tree1GlobalTask1", "Tree1GlobalTask2", "Tree1StateRootTask1", "Tree1StateRootTask2",
-                "Tree1StateRootTask3", "Tree2GlobalTask1", "Tree2GlobalTask2", "Tree2StateRootTask1", "Tree2StateRootTask2",
-                "Tree2StateRootTask3", "Tree2State1Task1", "Tree2State1Task2", "Tree2State1Task3", "Tree2State1Task4"}) {
+        for (String task : new String[] {
+            "Tree1GlobalTask1",
+            "Tree1GlobalTask2",
+            "Tree1StateRootTask1",
+            "Tree1StateRootTask2",
+            "Tree1StateRootTask3",
+            "Tree2GlobalTask1",
+            "Tree2GlobalTask2",
+            "Tree2StateRootTask1",
+            "Tree2StateRootTask2",
+            "Tree2StateRootTask3",
+            "Tree2State1Task1",
+            "Tree2State1Task2",
+            "Tree2State1Task3",
+            "Tree2State1Task4"
+        }) {
             assertLog(exec, exec.expect(task, "Tick6"), "Tick should tick " + task);
         }
-        for (String task : new String[]{"Tree1StateSub1Task1", "Tree1State3Task1", "Tree1State3Task2", "Tree1State3Task3",
-                "Tree1State3Task4"}) {
+        for (String task : new String[] {
+            "Tree1StateSub1Task1", "Tree1State3Task1", "Tree1State3Task2", "Tree1State3Task3", "Tree1State3Task4"
+        }) {
             assertLog(exec, exec.expect(task, "EnterState6"), "Tick should enter " + task);
         }
         new TestContext(tree1, instanceData).stop();
     }
 
     /** A Print Value task on {@code state} named {@code name}, its value {@code value} unless bound from the source given. */
-    private static StateTreeEditorNode<PrintValue> printValue(StateTreeEditorState state, String name, int value,
-                                                             StateTreeEditorData data, UUID sourceId, String sourcePath) {
+    private static StateTreeEditorNode<PrintValue> printValue(
+            StateTreeEditorState state,
+            String name,
+            int value,
+            StateTreeEditorData data,
+            UUID sourceId,
+            String sourcePath) {
         StateTreeEditorNode<PrintValue> task = state.addTask(new PrintValue(name));
         task.<PrintValueData>getInstanceData().value = value;
         data.addPropertyBinding(sourceId, sourcePath, task.id, "value");
@@ -740,7 +890,9 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         StateTreeEditorNode<PrintValue> global2 = data2.addGlobalTask(new PrintValue("Tree2GlobalTask2"));
         global2.<PrintValueData>getInstanceData().value = 88;
         global2.getNode().customEnterStateFunc = (context, node) -> {
-            assertEquals(88, context.getInstanceData(node, PrintValueData.class).value,
+            assertEquals(
+                    88,
+                    context.getInstanceData(node, PrintValueData.class).value,
                     "Tree2GlobalTask2 instance data is not 88");
             StateTreeWeakExecutionContext weak = context.makeWeakExecutionContext();
             state1OnEnter[0] = () -> {
@@ -751,8 +903,10 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
                 delegateCalled[0] = true;
             };
         };
-        data2.addSubTree("Tree2StateRoot").addTask(new PrintValue("Tree2StateRootTask1"))
-                .<PrintValueData>getInstanceData().value = 99;
+        data2.addSubTree("Tree2StateRoot")
+                .addTask(new PrintValue("Tree2StateRootTask1"))
+                .<PrintValueData>getInstanceData()
+                .value = 99;
         assets.compile("tree2", data2);
 
         StateTreeEditorData data1 = assets.adopt("tree1", newEditorData());
@@ -763,7 +917,9 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         StateTreeEditorNode<PrintValue> state1Task = state1.addTask(new PrintValue("Tree1State1Task1"));
         state1Task.<PrintValueData>getInstanceData().value = 33;
         state1Task.getNode().customEnterStateFunc = (context, node) -> {
-            assertEquals(33, context.getInstanceData(node, PrintValueData.class).value,
+            assertEquals(
+                    33,
+                    context.getInstanceData(node, PrintValueData.class).value,
                     "Tree1State1Task1 instance data is not 33");
             if (state1OnEnter[0] != null) {
                 state1OnEnter[0].run();
@@ -808,8 +964,10 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         global7.ticksToCompletion = 2;
         global7.tickCompletionResult = StateTreeRunStatus.SUCCEEDED;
         data2.addGlobalTask(global7);
-        data2.addSubTree("Tree2StateRoot").addTask(new PrintValue("Tree2StateRootTask1"))
-                .<PrintValueData>getInstanceData().value = 1;
+        data2.addSubTree("Tree2StateRoot")
+                .addTask(new PrintValue("Tree2StateRootTask1"))
+                .<PrintValueData>getInstanceData()
+                .value = 1;
         assets.compile("tree2", data2);
 
         StateTreeEditorData data1 = assets.adopt("tree1", newEditorData());
@@ -868,7 +1026,9 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         assertLog(exec, exec.expect("Tree1State2Task1", "EnterState"), "Start should enter Tree2State2Task1");
 
         assertEquals(RUNNING, new TestContext(tree1, instanceData).tick(1.0f));
-        assertEquals(StateTreeRunStatus.SUCCEEDED, new TestContext(tree1, instanceData).tick(1.0f),
+        assertEquals(
+                StateTreeRunStatus.SUCCEEDED,
+                new TestContext(tree1, instanceData).tick(1.0f),
                 "the tree's own global tasks completed");
         new TestContext(tree1, instanceData).stop();
     }
@@ -1005,7 +1165,8 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
                 linkAsset(laData, laRoot, next);
             }
             boolean onTick = i % 2 == 0;
-            laRoot.addTransition(onTick ? TransitionTrigger.ON_TICK : TransitionTrigger.ON_STATE_COMPLETED,
+            laRoot.addTransition(
+                    onTick ? TransitionTrigger.ON_TICK : TransitionTrigger.ON_STATE_COMPLETED,
                     TransitionType.SUCCEEDED);
             assets.compile("la" + i, laData);
             next = "la" + i;
@@ -1021,8 +1182,20 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         TestContext exec = new TestContext(tree, new StateTreeInstanceData());
         assertTrue(exec.isValid());
         assertEquals(RUNNING, exec.start());
-        assertActive(exec, "Root", "State1", "LA1Root", "LA2Root", "LA3Root", "LA4Root", "LA5Root", "LA6Root", "LA7Root",
-                "LA8Root", "LA9Root", "LA10Root");
+        assertActive(
+                exec,
+                "Root",
+                "State1",
+                "LA1Root",
+                "LA2Root",
+                "LA3Root",
+                "LA4Root",
+                "LA5Root",
+                "LA6Root",
+                "LA7Root",
+                "LA8Root",
+                "LA9Root",
+                "LA10Root");
         exec.logClear();
         assertEquals(RUNNING, exec.tick(0.1f));
         assertActive(exec, "Root", "State2");
@@ -1113,13 +1286,18 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         linkAsset(data1, linked, "tree2");
         StateTreeCompilerLog log = new StateTreeCompilerLog();
         assertEquals(null, StateTreeTestSupport.tryCompile(data1, log));
-        assertTrue(log.toString().contains("Linked State Tree asset 'tree2' must have same schema class as this asset. "
-                + "Linked asset has 'TestSchema2', expected 'TestSchema'."), log::toString);
+        assertTrue(
+                log.toString()
+                        .contains("Linked State Tree asset 'tree2' must have same schema class as this asset. "
+                                + "Linked asset has 'TestSchema2', expected 'TestSchema'."),
+                log::toString);
 
         StateTreeEditorOps.setLinkedStateAsset(data1, linked, "tree1");
         log = new StateTreeCompilerLog();
         assertEquals(null, StateTreeTestSupport.tryCompile(data1, log));
-        assertTrue(log.toString().contains("It is not allowed to link to the same tree, as it might create infinite loop."),
+        assertTrue(
+                log.toString()
+                        .contains("It is not allowed to link to the same tree, as it might create infinite loop."),
                 log::toString);
     }
 
@@ -1128,8 +1306,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         StateTreeLinker.Handle<StringBuilder> textHandle;
         StateTreeLinker.Handle<StateTreeTestFixtures.TestLog> logHandle;
 
-        ReadsExternalText() {
-        }
+        ReadsExternalText() {}
 
         ReadsExternalText(String name) {
             this.name = name;
@@ -1160,7 +1337,8 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         TestContext exec = new TestContext(tree, instanceData);
         exec.setExternalDataCollector((context, stateTree, descs, out) -> {
             for (int i = 0; i < descs.size(); i++) {
-                out[i] = descs.get(i).type() == StateTreeTestFixtures.TestLog.class ? exec.testLog
+                out[i] = descs.get(i).type() == StateTreeTestFixtures.TestLog.class
+                        ? exec.testLog
                         : new StringBuilder(stateTree.name());
             }
             return true;
@@ -1266,7 +1444,8 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
                 }
             }
             for (int i = 0; i < descs.size(); i++) {
-                out[i] = descs.get(i).type() == StateTreeTestFixtures.TestLog.class ? exec.testLog
+                out[i] = descs.get(i).type() == StateTreeTestFixtures.TestLog.class
+                        ? exec.testLog
                         : new StringBuilder(tree.name());
             }
             return true;
@@ -1303,7 +1482,8 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         // compiled with Unreal's warning ("Linked State cannot have child states…"), and a transition target
         StateTreeEditorState under = linked.addChildState("Under");
         root.addTransition(TransitionTrigger.ON_EVENT, StateTreeTestSupport.TAG1, TransitionType.GOTO_STATE, under)
-                .reactivateTargetState = StateTreeTypes.ReactivateRule.FORCE_CHANGED;
+                        .reactivateTargetState =
+                StateTreeTypes.ReactivateRule.FORCE_CHANGED;
         StateTree tree1 = assets.compile("tree1", data1);
 
         TestContext exec = new TestContext(tree1, new StateTreeInstanceData());
@@ -1313,7 +1493,9 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         exec.sendEvent(StateTreeTestSupport.TAG1);
         assertEquals(RUNNING, exec.tick(0.1f));
         assertActive(exec, "Root", "Linked", "Tree2Root");
-        assertLog(exec, exec.expect("Tree2Task", "ExitState=Sustained").then("Tree2Task", "EnterState=Sustained"),
+        assertLog(
+                exec,
+                exec.expect("Tree2Task", "ExitState=Sustained").then("Tree2Task", "EnterState=Sustained"),
                 "the asset's root kept, by the asset's rules");
         assertNoLog(exec, exec.expect("Tree2Task", "EnterState=Changed"), "the transition's Force Changed stops at it");
         exec.stop();
@@ -1353,7 +1535,9 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         exec.logClear();
         assertEquals(RUNNING, exec.tick(0.1f));
         assertActive(exec, "Root", "Linked", "Tree2Root");
-        assertLog(exec, exec.expect("Tree2Task", "ExitState30").then("Tree2Task", "EnterState10"),
+        assertLog(
+                exec,
+                exec.expect("Tree2Task", "ExitState30").then("Tree2Task", "EnterState10"),
                 "made again while it ran: the asset's defaults");
         exec.stop();
     }
@@ -1373,7 +1557,8 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         assets.compile("tree2", data2);
 
         StateTreeEditorData data1 = assets.adopt("tree1", newEditorData());
-        ((StateTreeTestSupport.TestSchema) data1.schema).rules = StateTreeTypes.SelectionRules.RESELECTED_STATE_CREATES_NEW_STATES;
+        ((StateTreeTestSupport.TestSchema) data1.schema).rules =
+                StateTreeTypes.SelectionRules.RESELECTED_STATE_CREATES_NEW_STATES;
         data1.rootParameters.add("Seven", int.class).set("Seven", 7);
         StateTreeEditorState linked = data1.addSubTree("Root").addChildState("Linked");
         linkAsset(data1, linked, "tree2");
@@ -1387,7 +1572,9 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         exec.logClear();
         assertEquals(RUNNING, exec.tick(0.1f));
         assertActive(exec, "Root", "Linked", "Tree2Root");
-        assertLog(exec, exec.expect("Tree2Task", "ExitState7").then("Tree2Task", "EnterState7"),
+        assertLog(
+                exec,
+                exec.expect("Tree2Task", "ExitState7").then("Tree2Task", "EnterState7"),
                 "made again: entering copied the bindings again, over the asset's 10");
         exec.stop();
     }
@@ -1465,7 +1652,8 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         exec.stop();
     }
 
-    // ---- what a linked asset's frame holds is let go (doc 52 §4.6, §4.19.2 — ⚠️ not Unreal's, whose objects are collected)
+    // ---- what a linked asset's frame holds is let go (doc 52 §4.6, §4.19.2 — ⚠️ not Unreal's, whose objects are
+    // collected)
 
     /**
      * Tree2: a global task keeping a mark with its data, and one that says when it exits; its root, a task standing — the
@@ -1510,9 +1698,12 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         exec.sendEvent(StateTreeTestSupport.TAG1);
         assertEquals(RUNNING, exec.tick(0.1f));
         assertActive(exec, "Root", "Pick", "Other");
-        assertLog(exec, exec.expect("Tree2Stand", "EnterState=Changed").then("Tree2Stand", "ExitStopped"),
+        assertLog(
+                exec,
+                exec.expect("Tree2Stand", "EnterState=Changed").then("Tree2Stand", "ExitStopped"),
                 "started for the selection, stopped as its root could not be entered");
-        assertEquals(java.util.List.of("1"), StateTreeOtherRootTest.Marked.DROPPED, "their data let go with the selection");
+        assertEquals(
+                java.util.List.of("1"), StateTreeOtherRootTest.Marked.DROPPED, "their data let go with the selection");
         exec.stop();
     }
 
@@ -1524,9 +1715,12 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         exec.sendEvent(StateTreeTestSupport.TAG1);
         assertEquals(RUNNING, exec.tick(0.1f));
         assertActive(exec, "Root", "Idle");
-        assertLog(exec, exec.expect("Tree2Stand", "EnterState=Changed").then("Tree2Stand", "ExitStopped"),
+        assertLog(
+                exec,
+                exec.expect("Tree2Stand", "EnterState=Changed").then("Tree2Stand", "ExitStopped"),
                 "started for the selection, stopped as its root could not be entered");
-        assertEquals(java.util.List.of("1"), StateTreeOtherRootTest.Marked.DROPPED, "their data let go with the selection");
+        assertEquals(
+                java.util.List.of("1"), StateTreeOtherRootTest.Marked.DROPPED, "their data let go with the selection");
         exec.stop();
     }
 
@@ -1574,7 +1768,9 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         assertEquals(RUNNING, exec.start());
         assertEquals(RUNNING, exec.tick(0.1f));
         assertActive(exec, "Root", "State3");
-        assertLog(exec, exec.expect("Tree2Stand", "EnterState=Changed").then("Tree2Stand", "ExitStopped"),
+        assertLog(
+                exec,
+                exec.expect("Tree2Stand", "EnterState=Changed").then("Tree2Stand", "ExitStopped"),
                 "started for the selection, stopped as another took its place");
         assertEquals(java.util.List.of("1"), StateTreeOtherRootTest.Marked.DROPPED, "their data let go");
         exec.stop();
@@ -1592,7 +1788,8 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         state1.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, linked).priority =
                 StateTreeTypes.TransitionPriority.LOW;
         // a transition to no state only blocks — and takes the place of the lower one (EC:5525-5529, L.9)
-        root.addTransition(TransitionTrigger.ON_TICK, TransitionType.NONE).priority = StateTreeTypes.TransitionPriority.HIGH;
+        root.addTransition(TransitionTrigger.ON_TICK, TransitionType.NONE).priority =
+                StateTreeTypes.TransitionPriority.HIGH;
         StateTree tree1 = assets.compile("tree1", data1);
 
         TestContext exec = new TestContext(tree1, new StateTreeInstanceData());
@@ -1675,8 +1872,8 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         StateTreeEditorState state1 = data1.addSubTree("Tree1Root1").addChildState("Tree1State1");
         state1.tag = StateTreeTestSupport.TAG1;
         linkAsset(data1, state1, "tree2");
-        StateTreeEditorNode<CondPrintValue> condition1 = state1.addEnterCondition(
-                new CondPrintValue("Tree1State2Condition1"));
+        StateTreeEditorNode<CondPrintValue> condition1 =
+                state1.addEnterCondition(new CondPrintValue("Tree1State2Condition1"));
         PropertyBindingPath condition1Path = PropertyBindingPath.parse(condition1.id, "value");
         // Unreal's has property references, which a binding into (its last step) comes with
         state1.addEnterCondition(new BoolCond("Tree1State2Condition2"));
@@ -1716,8 +1913,8 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /** LK-11's {@code RecompileAndStartTree}: Tree1 compiled again and started with the override — in Tree3, or still Tree2. */
-    private static void recompileAndStartTree(TestAssets assets, StateTreeEditorData data1, StateTree tree3,
-                                              boolean overridden) {
+    private static void recompileAndStartTree(
+            TestAssets assets, StateTreeEditorData data1, StateTree tree3, boolean overridden) {
         StateTree tree1 = assets.compile("tree1", data1);
         TestContext exec = new TestContext(tree1, new StateTreeInstanceData());
         assertTrue(exec.isValid(), "StateTree should init");
@@ -1780,9 +1977,11 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
             exec.setLinkedStateTreeOverrides(overrides(StateTreeTestSupport.TAG1, treeB));
             exec.tick(0.1f);
             if ((rules & StateTreeTypes.SelectionRules.RESELECTED_STATE_CREATES_NEW_STATES) != 0) {
-                assertLog(exec, exec.expect("TaskB", "EnterState"), "StateTree should enter TaskB (rules " + rules + ")");
+                assertLog(
+                        exec, exec.expect("TaskB", "EnterState"), "StateTree should enter TaskB (rules " + rules + ")");
             } else {
-                assertLog(exec, exec.expect("TaskA", "EnterState"), "StateTree should enter TaskA (rules " + rules + ")");
+                assertLog(
+                        exec, exec.expect("TaskA", "EnterState"), "StateTree should enter TaskA (rules " + rules + ")");
             }
             exec.stop();
         }
@@ -1838,7 +2037,10 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         exec.logClear();
         assertEquals(RUNNING, exec.tick(0.1f));
         assertActive(exec, "Root", "StateMain", "RootB");
-        assertLog(exec, exec.expect("TaskB", "EnterState5"), "the instance it replaced had no parameters: the override's");
+        assertLog(
+                exec,
+                exec.expect("TaskB", "EnterState5"),
+                "the instance it replaced had no parameters: the override's");
         exec.stop();
 
         exec = new TestContext(tree, new StateTreeInstanceData());
@@ -1848,7 +2050,10 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         exec.logClear();
         assertEquals(RUNNING, exec.tick(0.1f));
         assertActive(exec, "Root", "StateMain", "RootB");
-        assertLog(exec, exec.expect("TaskB", "EnterState0"), "the instance it replaced had parameters: the tree's defaults");
+        assertLog(
+                exec,
+                exec.expect("TaskB", "EnterState0"),
+                "the instance it replaced had parameters: the tree's defaults");
         assertNoLog(exec, exec.expect("TaskB", "EnterState5"), "the override's values lost");
         exec.stop();
         exec.logClear();
@@ -1877,7 +2082,8 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         StateTreeEditorData dataB = ruledData(rules, "RootB");
         dataB.rootParameters.add("P", int.class).set("P", 3);
         dataB.rootParameters.add("Q", int.class).set("Q", 4);
-        StateTreeEditorNode<StateTreeTestFixtures.EvalA> evalB = dataB.addEvaluator(new StateTreeTestFixtures.EvalA("EvalB"));
+        StateTreeEditorNode<StateTreeTestFixtures.EvalA> evalB =
+                dataB.addEvaluator(new StateTreeTestFixtures.EvalA("EvalB"));
         dataB.addPropertyBinding(dataB.rootParametersId, "Q", evalB.id, "floatA");
         StateTreeEditorNode<PrintValue> globalB = dataB.addGlobalTask(new PrintValue("GlobalB"));
         globalB.<PrintValueData>getInstanceData().value = -1;
@@ -2025,8 +2231,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         java.util.List<StateTreeReferenceOverrides> told = new java.util.ArrayList<>();
         StateTreeExecutionExtension extension = new StateTreeExecutionExtension() {
             @Override
-            public void scheduleNextTick(StateTreeScheduledTick.Reason reason) {
-            }
+            public void scheduleNextTick(StateTreeScheduledTick.Reason reason) {}
 
             @Override
             public void onLinkedStateTreeOverridesSet(StateTreeReferenceOverrides overrides) {
@@ -2062,8 +2267,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         int[] told = {0};
         StateTreeExecutionExtension extension = new StateTreeExecutionExtension() {
             @Override
-            public void scheduleNextTick(StateTreeScheduledTick.Reason reason) {
-            }
+            public void scheduleNextTick(StateTreeScheduledTick.Reason reason) {}
 
             @Override
             public void onLinkedStateTreeOverridesSet(StateTreeReferenceOverrides overrides) {
@@ -2117,10 +2321,13 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         TestContext exec = new TestContext(handsString, new StateTreeInstanceData());
         expectError("trying to set override 'hands_object' but the tree context data is not compatible.", 1);
         exec.setLinkedStateTreeOverrides(overrides(StateTreeTestSupport.TAG1, handsObject));
-        assertTrue(exec.getLinkedStateTreeOverrideForTag(StateTreeTestSupport.TAG1) == null, "an Object is not a String");
+        assertTrue(
+                exec.getLinkedStateTreeOverrideForTag(StateTreeTestSupport.TAG1) == null, "an Object is not a String");
 
         exec = new TestContext(handsObject, new StateTreeInstanceData());
         exec.setLinkedStateTreeOverrides(overrides(StateTreeTestSupport.TAG1, handsString));
-        assertTrue(exec.getLinkedStateTreeOverrideForTag(StateTreeTestSupport.TAG1) != null, "a String is an Object: taken");
+        assertTrue(
+                exec.getLinkedStateTreeOverrideForTag(StateTreeTestSupport.TAG1) != null,
+                "a String is an Object: taken");
     }
 }

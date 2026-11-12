@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.runtime.entity;
 import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.movement.*;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -41,7 +40,6 @@ import org.joml.Quaternionf;
 // without the compiler needing to know about the mixin
 public class StudioEntity extends Entity implements StudioBodied {
 
-
     /** Component type whose replicated state carries the blueprint an entity plays. */
     public static final String ANIMATION_BLUEPRINT = "animation_blueprint";
 
@@ -67,7 +65,7 @@ public class StudioEntity extends Entity implements StudioBodied {
     public StudioEntity(EntityType<? extends StudioEntity> type, Level level) {
         super(type, level);
         this.noPhysics = false;
-        this.noCulling = true;   // no box until something moves it — see refreshDimensions
+        this.noCulling = true; // no box until something moves it — see refreshDimensions
     }
 
     // ---- its box: a character's, or none
@@ -255,20 +253,12 @@ public class StudioEntity extends Entity implements StudioBodied {
         body.applyPendingToTree();
     }
 
-
-
-
     // ---- role and correction ----
 
     /** Whose copy this is, as the mover sees it. */
     public MovementRole movementRole() {
         return body.movementRole();
     }
-
-
-
-
-
 
     /**
      * The body's own step when its shape says one ({@code BodyShapeComponent.overridesStepHeight}), otherwise half a

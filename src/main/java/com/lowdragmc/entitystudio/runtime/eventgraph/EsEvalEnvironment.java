@@ -6,9 +6,8 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.kilagraph.graph.exec.EvaluationEnvironment;
 import com.lowdragmc.kilagraph.graph.exec.GraphExecutor;
 import com.lowdragmc.kilagraph.graph.exec.VariableStore;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.OptionalLong;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * What one entity's Event Graph run can see: the animation instance it derives values for, and the
@@ -32,11 +31,11 @@ import java.util.OptionalLong;
  * one starts from nothing on every call. One that has to remember goes in the graph itself.
  */
 public final class EsEvalEnvironment extends EvaluationEnvironment
-        implements BindableRunEnvironment,
-        com.lowdragmc.entitystudio.runtime.script.member.MemberCallScope.Holder {
+        implements BindableRunEnvironment, com.lowdragmc.entitystudio.runtime.script.member.MemberCallScope.Holder {
 
     @Nullable
     private AnimGraphInstance instance;
+
     private float deltaSeconds;
     /**
      * The delivery currently being handled, while an {@code On Anim Notify} (or a state begin /
@@ -166,10 +165,13 @@ public final class EsEvalEnvironment extends EvaluationEnvironment
      */
     @Nullable
     private AnimationBlueprintRun blueprintRun;
+
     @Nullable
     private ScriptContext context;
+
     @Nullable
     private Object contextHost;
+
     @Nullable
     private Object contextBlueprint;
     /** The context a runner bound for the run under way — a wait come back, an event — or null for the update's own */
@@ -228,8 +230,11 @@ public final class EsEvalEnvironment extends EvaluationEnvironment
             context = ScriptContext.clocked(
                     host instanceof com.lowdragmc.entitystudio.runtime.prefab.ESObject object ? object : null,
                     blueprint instanceof com.lowdragmc.entitystudio.runtime.prefab.ESComponent component
-                            ? component : null,
-                    this::deltaSeconds, null, blueprintRun);
+                            ? component
+                            : null,
+                    this::deltaSeconds,
+                    null,
+                    blueprintRun);
         }
         return context;
     }

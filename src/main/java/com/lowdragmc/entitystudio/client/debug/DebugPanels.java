@@ -18,11 +18,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
-import net.minecraft.client.Minecraft;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -31,6 +26,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The debugger itself</b> — the Hierarchy of what can be debugged, and a tab per component opened from it —
@@ -62,8 +61,7 @@ public final class DebugPanels {
         ViewContainer containerForFirstTab();
 
         /** A tab has just been docked. */
-        default void docked(View tab) {
-        }
+        default void docked(View tab) {}
 
         /** Whether it is drawn at all: the tabs of one that is not are told they are out of sight. */
         boolean onScreen();
@@ -73,8 +71,7 @@ public final class DebugPanels {
         }
 
         /** By a click or by {@link #select}, not by {@link #reselect}; null for none. */
-        default void selected(@Nullable DebugHierarchyNode row) {
-        }
+        default void selected(@Nullable DebugHierarchyNode row) {}
     }
 
     /**
@@ -83,6 +80,7 @@ public final class DebugPanels {
      * editor is finished with its own, and held here it would hold the editor for good.
      */
     private static final Set<DebugPanels> LIVE = Collections.newSetFromMap(new WeakHashMap<>());
+
     private static final long RELABEL_NANOS = 250_000_000L;
     /** Whether any updated since the last client tick — see {@link #quietTheUnseen}. */
     private static boolean anyUpdated;
@@ -101,6 +99,7 @@ public final class DebugPanels {
     /** A body's row being unfolded down to its components, until it is — see {@link #keepRevealing}. */
     @Nullable
     private DebugHierarchyNode revealing;
+
     private boolean revealNotifies = true;
 
     public DebugPanels(Host host) {
@@ -119,7 +118,8 @@ public final class DebugPanels {
                 open(node);
             }
         });
-        hierarchy.setOnSelectedChanged(rows -> host.selected(rows.isEmpty() ? null : rows.iterator().next()));
+        hierarchy.setOnSelectedChanged(
+                rows -> host.selected(rows.isEmpty() ? null : rows.iterator().next()));
         // and expanded by keepWorldOpen, on the first update that finds anything in it
         hierarchy.reloadList();
         hierarchyContent.layout(l -> l.widthPercent(100).heightPercent(100));
@@ -201,7 +201,8 @@ public final class DebugPanels {
             above.addFirst(at);
         }
         for (DebugHierarchyNode at : above) {
-            if (at.kind() != DebugHierarchyNode.Kind.ROOT && !hierarchy.getNodeUIs().containsKey(at)) {
+            if (at.kind() != DebugHierarchyNode.Kind.ROOT
+                    && !hierarchy.getNodeUIs().containsKey(at)) {
                 return;
             }
             hierarchy.expandNode(at);
@@ -274,25 +275,26 @@ public final class DebugPanels {
         if (node.kind() == DebugHierarchyNode.Kind.ROOT) {
             return Component.translatable("es.debugger.world");
         }
-        String text = switch (node.kind()) {
-            case ENTITY -> {
-                Entity entity = node.resolveEntity();
-                yield entity == null ? null : DebugNames.entity(entity) + "  #" + node.entityId();
-            }
-            case MOUNT -> {
-                PrefabInstance tree = node.resolveMount();
-                yield tree == null ? null : DebugNames.mount(node.mountId(), tree);
-            }
-            case OBJECT -> {
-                ESObject object = node.resolveObject();
-                yield object == null ? null : DebugNames.object(object);
-            }
-            case COMPONENT -> {
-                ESComponent component = node.resolveComponent();
-                yield component == null ? null : DebugNames.component(component);
-            }
-            case ROOT -> "";
-        };
+        String text =
+                switch (node.kind()) {
+                    case ENTITY -> {
+                        Entity entity = node.resolveEntity();
+                        yield entity == null ? null : DebugNames.entity(entity) + "  #" + node.entityId();
+                    }
+                    case MOUNT -> {
+                        PrefabInstance tree = node.resolveMount();
+                        yield tree == null ? null : DebugNames.mount(node.mountId(), tree);
+                    }
+                    case OBJECT -> {
+                        ESObject object = node.resolveObject();
+                        yield object == null ? null : DebugNames.object(object);
+                    }
+                    case COMPONENT -> {
+                        ESComponent component = node.resolveComponent();
+                        yield component == null ? null : DebugNames.component(component);
+                    }
+                    case ROOT -> "";
+                };
         return text == null ? null : Component.literal(text);
     }
 
@@ -431,14 +433,18 @@ public final class DebugPanels {
                 count.merge(mountKey(tab), 1, Integer::sum);
                 count.merge(objectKey(tab), 1, Integer::sum);
             }
-            boolean bodiesDiffer = same.stream().map(DebugPanels::bodyKey).distinct().count() > 1;
+            boolean bodiesDiffer =
+                    same.stream().map(DebugPanels::bodyKey).distinct().count() > 1;
             List<String> titles = new ArrayList<>(same.size());
             Map<String, Integer> clashes = new HashMap<>();
             for (ComponentTab tab : same) {
                 StringBuilder title = new StringBuilder(group.getKey());
                 if (bodiesDiffer) {
                     Entity body = tab.entity();
-                    title.append(" · ").append(DebugNames.entity(body)).append(" #").append(body.getId());
+                    title.append(" · ")
+                            .append(DebugNames.entity(body))
+                            .append(" #")
+                            .append(body.getId());
                 }
                 if (count.get(bodyKey(tab)) > 1 && count.get(mountKey(tab)) < count.get(bodyKey(tab))) {
                     title.append(" · ").append(tab.address().mountId());
@@ -454,8 +460,9 @@ public final class DebugPanels {
             Map<String, Integer> numbered = new HashMap<>();
             for (int i = 0; i < same.size(); i++) {
                 String title = titles.get(i);
-                same.get(i).setTitle(clashes.get(title) > 1
-                        ? title + " #" + numbered.merge(title, 1, Integer::sum) : title);
+                same.get(i)
+                        .setTitle(
+                                clashes.get(title) > 1 ? title + " #" + numbered.merge(title, 1, Integer::sum) : title);
             }
         }
     }
@@ -610,7 +617,8 @@ public final class DebugPanels {
             return;
         }
         for (DebugHierarchyNode child : row.getChildren()) {
-            if (Boolean.FALSE.equals(unfolded.get(child)) && hierarchy.getNodeUIs().containsKey(child)) {
+            if (Boolean.FALSE.equals(unfolded.get(child))
+                    && hierarchy.getNodeUIs().containsKey(child)) {
                 unfoldAgain(child);
             }
         }
@@ -705,7 +713,8 @@ public final class DebugPanels {
      * click — for a scenario that opens every component a body has, after one opened by a real double-click.
      */
     public void openForTests(ESComponent component) {
-        DebugHierarchyNode row = DebugHierarchyNode.of(component, hierarchy.getRoot().listing());
+        DebugHierarchyNode row =
+                DebugHierarchyNode.of(component, hierarchy.getRoot().listing());
         if (row != null) {
             open(row);
         }

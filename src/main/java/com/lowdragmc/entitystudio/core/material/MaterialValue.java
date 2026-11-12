@@ -27,24 +27,24 @@ public final class MaterialValue {
     }
 
     public static MaterialValue scalar(float value) {
-        return new MaterialValue(MaterialParamType.FLOAT, new float[]{value}, 0, false, TextureBinding.NONE);
+        return new MaterialValue(MaterialParamType.FLOAT, new float[] {value}, 0, false, TextureBinding.NONE);
     }
 
     public static MaterialValue vec2(float x, float y) {
-        return new MaterialValue(MaterialParamType.VEC2, new float[]{x, y}, 0, false, TextureBinding.NONE);
+        return new MaterialValue(MaterialParamType.VEC2, new float[] {x, y}, 0, false, TextureBinding.NONE);
     }
 
     public static MaterialValue vec3(float x, float y, float z) {
-        return new MaterialValue(MaterialParamType.VEC3, new float[]{x, y, z}, 0, false, TextureBinding.NONE);
+        return new MaterialValue(MaterialParamType.VEC3, new float[] {x, y, z}, 0, false, TextureBinding.NONE);
     }
 
     public static MaterialValue vec4(float x, float y, float z, float w) {
-        return new MaterialValue(MaterialParamType.VEC4, new float[]{x, y, z, w}, 0, false, TextureBinding.NONE);
+        return new MaterialValue(MaterialParamType.VEC4, new float[] {x, y, z, w}, 0, false, TextureBinding.NONE);
     }
 
     /** RGBA, each 0..1. */
     public static MaterialValue color(float r, float g, float b, float a) {
-        return new MaterialValue(MaterialParamType.COLOR, new float[]{r, g, b, a}, 0, false, TextureBinding.NONE);
+        return new MaterialValue(MaterialParamType.COLOR, new float[] {r, g, b, a}, 0, false, TextureBinding.NONE);
     }
 
     /** RGBA from four floats, copied. */
@@ -64,8 +64,8 @@ public final class MaterialValue {
     }
 
     public static MaterialValue texture(TextureBinding binding) {
-        return new MaterialValue(MaterialParamType.TEXTURE, new float[0], 0, false,
-                binding == null ? TextureBinding.NONE : binding);
+        return new MaterialValue(
+                MaterialParamType.TEXTURE, new float[0], 0, false, binding == null ? TextureBinding.NONE : binding);
     }
 
     public static MaterialValue texture(String ref) {

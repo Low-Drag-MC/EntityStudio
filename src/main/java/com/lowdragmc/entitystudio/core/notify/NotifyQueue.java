@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.core.notify;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
@@ -85,8 +84,14 @@ public final class NotifyQueue implements NotifyCollector {
      * @param sourceIsLeader    whether the source leads its sync group (or is in none)
      * @param montageInstanceId which montage play this is for, or {@code 0}
      */
-    public void collectFrom(Clip clip, float prev, float cur, boolean loop, float weight,
-                            boolean sourceIsLeader, int montageInstanceId) {
+    public void collectFrom(
+            Clip clip,
+            float prev,
+            float cur,
+            boolean loop,
+            float weight,
+            boolean sourceIsLeader,
+            int montageInstanceId) {
         collectFrom(clip, prev, cur, loop, weight, sourceIsLeader, montageInstanceId, false);
     }
 
@@ -94,8 +99,15 @@ public final class NotifyQueue implements NotifyCollector {
      * The same for the first update after the playhead was <b>placed</b> at {@code prev} — a play, a
      * scrub, a jump — which also takes the points sitting exactly there ({@code Clip.collectNotifies}).
      */
-    public void collectFrom(Clip clip, float prev, float cur, boolean loop, float weight,
-                            boolean sourceIsLeader, int montageInstanceId, boolean placed) {
+    public void collectFrom(
+            Clip clip,
+            float prev,
+            float cur,
+            boolean loop,
+            float weight,
+            boolean sourceIsLeader,
+            int montageInstanceId,
+            boolean placed) {
         if (clip.notifyCount() == 0) {
             return;
         }
@@ -116,8 +128,15 @@ public final class NotifyQueue implements NotifyCollector {
     /**
      * One crossing with everything stated. The filters live here; {@link #accept} is a thin call.
      */
-    public void add(NotifyEvent event, Object source, String sourceName, float weight, float atTime,
-                    boolean reachedEnd, boolean sourceIsLeader, int montageInstanceId) {
+    public void add(
+            NotifyEvent event,
+            Object source,
+            String sourceName,
+            float weight,
+            float atTime,
+            boolean reachedEnd,
+            boolean sourceIsLeader,
+            int montageInstanceId) {
         if (!sourceIsLeader && !event.triggerOnFollower()) {
             return;
         }
@@ -134,14 +153,12 @@ public final class NotifyQueue implements NotifyCollector {
                 if (existing.sameWindow(montageInstanceId, sourceName, event)) {
                     if (reachedEnd && !existing.reachedEnd()) {
                         // the later crossing knows more: it saw the window close
-                        refs.set(i, new NotifyRef(event, source, sourceName, weight, atTime, true,
-                                montageInstanceId));
+                        refs.set(i, new NotifyRef(event, source, sourceName, weight, atTime, true, montageInstanceId));
                     }
                     return;
                 }
             }
-        } else if (event.triggerChance() < 1f
-                && ThreadLocalRandom.current().nextFloat() >= event.triggerChance()) {
+        } else if (event.triggerChance() < 1f && ThreadLocalRandom.current().nextFloat() >= event.triggerChance()) {
             return;
         }
         refs.add(new NotifyRef(event, source, sourceName, weight, atTime, reachedEnd, montageInstanceId));

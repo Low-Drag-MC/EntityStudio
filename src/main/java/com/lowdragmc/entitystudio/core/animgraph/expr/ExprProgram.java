@@ -16,6 +16,7 @@ public final class ExprProgram {
     public static final int OP_LOAD_CONST = 1;
     /** ctx[0] = state time (seconds), ctx[1] = most-relevant player playback ratio — rule graphs only. */
     public static final int OP_LOAD_CTX = 2;
+
     public static final int OP_ADD = 3;
     public static final int OP_SUB = 4;
     public static final int OP_MUL = 5;
@@ -42,6 +43,7 @@ public final class ExprProgram {
     public static final int OP_COS = 23;
     /** {@code atan2(regs[a], regs[b])} in DEGREES — every angle the animation side deals in is. */
     public static final int OP_ATAN2 = 24;
+
     public static final int OP_ABS = 25;
     /** Degrees, wrapped to (-180, 180] — the difference between two headings. */
     public static final int OP_WRAP_DEGREES = 26;
@@ -95,9 +97,10 @@ public final class ExprProgram {
         this(ops, constants, regCount, resultReg, resultWidth, EMPTY_FUNCTIONS);
     }
 
-    public ExprProgram(short[] ops, float[] constants, int regCount, int resultReg, int resultWidth,
-                       NativeFunction[] functions) {
-        if (ops.length % 4 != 0) throw new IllegalArgumentException("ops length must be a multiple of 4: " + ops.length);
+    public ExprProgram(
+            short[] ops, float[] constants, int regCount, int resultReg, int resultWidth, NativeFunction[] functions) {
+        if (ops.length % 4 != 0)
+            throw new IllegalArgumentException("ops length must be a multiple of 4: " + ops.length);
         if (resultReg < 0 || resultReg >= regCount) {
             throw new IllegalArgumentException("result register " + resultReg + " outside reg count " + regCount);
         }
@@ -157,8 +160,7 @@ public final class ExprProgram {
      * its prior content is irrelevant. {@code host} is handed to any {@link NativeFunction} the
      * program calls.
      */
-    public float run(float[] params, float[] ctx, float[] regs,
-                     @org.jetbrains.annotations.Nullable Object host) {
+    public float run(float[] params, float[] ctx, float[] regs, @org.jetbrains.annotations.Nullable Object host) {
         for (int i = 0; i < ops.length; i += 4) {
             int op = ops[i];
             int a = ops[i + 1];
@@ -244,9 +246,13 @@ public final class ExprProgram {
      *
      * @param out where to copy {@link #resultWidth} floats; must have room from {@code outOffset}
      */
-    public void runInto(float[] params, float[] ctx, float[] regs,
-                        @org.jetbrains.annotations.Nullable Object host,
-                        float[] out, int outOffset) {
+    public void runInto(
+            float[] params,
+            float[] ctx,
+            float[] regs,
+            @org.jetbrains.annotations.Nullable Object host,
+            float[] out,
+            int outOffset) {
         run(params, ctx, regs, host);
         System.arraycopy(regs, resultReg, out, outOffset, resultWidth);
     }

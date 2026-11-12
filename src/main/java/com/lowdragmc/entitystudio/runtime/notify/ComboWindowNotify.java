@@ -21,15 +21,16 @@ import org.jetbrains.annotations.Nullable;
 public final class ComboWindowNotify extends LooseTagWindowNotify implements ComboWindowSource {
 
     public static final String ID = "es:combo_window";
-    public static final NotifyType<ComboWindowNotify> TYPE = NotifyTypes.register(
-            NotifyType.builder(ID, NotifyKind.STATE, ComboWindowNotify::new).color(0xFFB07FE0).build());
+    public static final NotifyType<ComboWindowNotify> TYPE =
+            NotifyTypes.register(NotifyType.builder(ID, NotifyKind.STATE, ComboWindowNotify::new)
+                    .color(0xFFB07FE0)
+                    .build());
 
     /** What the links that need a press in it name it by. */
     @Configurable(name = "es.notify.combo_window.name", tips = "es.notify.combo_window.name.tips")
     private String windowName = "";
 
-    public ComboWindowNotify() {
-    }
+    public ComboWindowNotify() {}
 
     public ComboWindowNotify(GameplayTag opens) {
         super(opens);

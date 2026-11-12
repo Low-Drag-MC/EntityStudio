@@ -29,11 +29,15 @@ public final class DeadZoneModifier extends InputModifier {
     }
 
     @Configurable(name = "es.input.dead_zone_lower", tips = "es.input.dead_zone_lower.tip")
-    @ConfigNumber(range = {0, 1}, wheel = 0.01)
+    @ConfigNumber(
+            range = {0, 1},
+            wheel = 0.01)
     public float lower = 0.2f;
 
     @Configurable(name = "es.input.dead_zone_upper", tips = "es.input.dead_zone_upper.tip")
-    @ConfigNumber(range = {0, 1}, wheel = 0.01)
+    @ConfigNumber(
+            range = {0, 1},
+            wheel = 0.01)
     public float upper = 1f;
 
     @Configurable(name = "es.input.dead_zone_shape", tips = "es.input.dead_zone_shape.tip")
@@ -63,8 +67,7 @@ public final class DeadZoneModifier extends InputModifier {
                 }
                 if (magnitude > upper && magnitude > 0f) {
                     float scale = upper / magnitude;
-                    yield value.withComponents(value.x() * scale, value.y() * scale,
-                            value.z() * scale);
+                    yield value.withComponents(value.x() * scale, value.y() * scale, value.z() * scale);
                 }
                 yield value;
             }

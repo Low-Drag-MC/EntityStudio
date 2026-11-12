@@ -4,10 +4,6 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESReferences;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -18,6 +14,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Reads a saved tree, placing each nested record (doc 42 §4): a copy of the baked template with ids
@@ -66,8 +65,10 @@ public final class PrefabBaker {
         }
         ESObject template = templates.template(record.prefab());
         if (template == null) {
-            return standIn(entry, record, "names " + record.prefab()
-                    + ", which is not installed here or contains the prefab it is in");
+            return standIn(
+                    entry,
+                    record,
+                    "names " + record.prefab() + ", which is not installed here or contains the prefab it is in");
         }
         return new Placement(record, template).place();
     }
@@ -81,12 +82,16 @@ public final class PrefabBaker {
     private static ESObject standIn(CompoundTag entry, @Nullable PrefabInstanceRecord record, String why) {
         String named = record == null ? "?" : record.prefab().toString();
         if (SAID.add(why)) {
-            EntityStudio.LOGGER.error("[es] a nested prefab {} — it is kept as it was saved, and nothing is placed", why);
+            EntityStudio.LOGGER.error(
+                    "[es] a nested prefab {} — it is kept as it was saved, and nothing is placed", why);
         }
         PrefabInstanceHandle handle = new PrefabInstanceHandle(
                 record == null ? ResourceLocation.withDefaultNamespace("missing") : record.prefab(),
-                record == null ? UUID.randomUUID() : record.instance(), record, entry.copy());
-        UUID id = record == null ? UUID.randomUUID()
+                record == null ? UUID.randomUUID() : record.instance(),
+                record,
+                entry.copy());
+        UUID id = record == null
+                ? UUID.randomUUID()
                 : UUID.nameUUIDFromBytes(("stand-in|" + record.instance()).getBytes(StandardCharsets.UTF_8));
         ESObject stand = new ESObject("Missing Prefab (" + named + ")").copy(new ESObject.CopyPlan() {
             @Override
@@ -101,7 +106,8 @@ public final class PrefabBaker {
 
     /** 128-bit XOR: an occurrence's id for each object it places (doc 42 §2.3). */
     public static UUID xor(UUID a, UUID b) {
-        return new UUID(a.getMostSignificantBits() ^ b.getMostSignificantBits(),
+        return new UUID(
+                a.getMostSignificantBits() ^ b.getMostSignificantBits(),
                 a.getLeastSignificantBits() ^ b.getLeastSignificantBits());
     }
 
@@ -120,6 +126,7 @@ public final class PrefabBaker {
                 new LinkedHashMap<>();
         /** what remains at the end did not apply */
         private final Set<PrefabInstanceRecord.Modification> pending = new HashSet<>();
+
         private final Set<UUID> removedObjects;
         private final Set<PrefabInstanceRecord.ComponentKey> removedComponents;
         private final Set<UUID> removedObjectsSeen = new HashSet<>();
@@ -132,11 +139,15 @@ public final class PrefabBaker {
             for (PrefabInstanceRecord.Modification modification : record.modified()) {
                 pending.add(modification);
                 if (modification.component() == null) {
-                    ofObject.computeIfAbsent(modification.target(), key -> new ArrayList<>()).add(modification);
+                    ofObject.computeIfAbsent(modification.target(), key -> new ArrayList<>())
+                            .add(modification);
                 } else {
-                    ofComponent.computeIfAbsent(
-                            new PrefabInstanceRecord.ComponentKey(modification.target(), modification.component()),
-                            key -> new ArrayList<>()).add(modification);
+                    ofComponent
+                            .computeIfAbsent(
+                                    new PrefabInstanceRecord.ComponentKey(
+                                            modification.target(), modification.component()),
+                                    key -> new ArrayList<>())
+                            .add(modification);
                 }
             }
             this.removedObjects = new HashSet<>(record.removedObjects());
@@ -192,8 +203,8 @@ public final class PrefabBaker {
         public CompoundTag componentData(ESObject original, ESComponent component, CompoundTag data) {
             // re-point first: the changes are already in this occurrence's ids
             CompoundTag here = ESReferences.remap(data, ids);
-            return patched(here, ofComponent.get(
-                    new PrefabInstanceRecord.ComponentKey(original.uuid(), component.id())));
+            return patched(
+                    here, ofComponent.get(new PrefabInstanceRecord.ComponentKey(original.uuid(), component.id())));
         }
 
         @Override
@@ -207,14 +218,15 @@ public final class PrefabBaker {
                         ofComponent.get(new PrefabInstanceRecord.ComponentKey(original.uuid(), component.id()));
                 ESComponent placedComponent = copy.componentById(component.id());
                 if (modifications != null && placedComponent == null) {
-                    pending.addAll(modifications);   // left out, or refused by the object
+                    pending.addAll(modifications); // left out, or refused by the object
                 } else if (modifications != null) {
                     keepWhatDidNotHold(placedComponent.serialize(), modifications);
                 }
             }
         }
 
-        private void keepWhatDidNotHold(CompoundTag data, @Nullable List<PrefabInstanceRecord.Modification> modifications) {
+        private void keepWhatDidNotHold(
+                CompoundTag data, @Nullable List<PrefabInstanceRecord.Modification> modifications) {
             if (modifications == null) {
                 return;
             }
@@ -256,12 +268,13 @@ public final class PrefabBaker {
                 ESComponent component = ESObject.readComponent(added.component(), target.uuid(), 0);
                 target.addComponent(component);
                 if (component.owner() != target) {
-                    handle.addUnused(added);   // refused: the object already has one of that kind
+                    handle.addUnused(added); // refused: the object already has one of that kind
                     continue;
                 }
                 Object anchorKey = List.of(target.uuid(), String.valueOf(added.after()));
                 ESComponent previous = lastAfter.get(anchorKey);
-                int index = previous != null ? target.components().indexOf(previous) + 1
+                int index = previous != null
+                        ? target.components().indexOf(previous) + 1
                         : added.after() == null ? 0 : indexAfter(target, added.after());
                 target.setComponentIndex(component, index);
                 lastAfter.put(anchorKey, component);
@@ -287,7 +300,8 @@ public final class PrefabBaker {
                     handle.addUnused(added);
                     continue;
                 }
-                ESObject child = readEntry(added.object(), parent.uuid(), parent.childObjects().size());
+                ESObject child = readEntry(
+                        added.object(), parent.uuid(), parent.childObjects().size());
                 parent.addChild(child);
                 Object anchorKey = List.of(parent.uuid(), String.valueOf(added.after()));
                 ESObject previous = lastAfter.get(anchorKey);
@@ -299,7 +313,8 @@ public final class PrefabBaker {
                 } else {
                     ESObject anchor = placed.get(added.after());
                     index = anchor != null && anchor.parent() == parent
-                            ? anchor.siblingIndex() + 1 : parent.childObjects().size() - 1;
+                            ? anchor.siblingIndex() + 1
+                            : parent.childObjects().size() - 1;
                 }
                 child.setSiblingIndex(index);
                 lastAfter.put(anchorKey, child);

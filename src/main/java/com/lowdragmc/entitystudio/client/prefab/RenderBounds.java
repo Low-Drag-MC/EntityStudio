@@ -10,6 +10,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.world.entity.Entity;
@@ -17,10 +20,6 @@ import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
-
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
 
 /**
  * Culling for entities carrying prefabs, as Unreal culls by primitive bounds (doc 62): the entity by its own box grown by
@@ -48,11 +47,11 @@ public final class RenderBounds {
     /** The entity last culled here and its frustum: what its renderers are culled against while it is drawn. */
     @Nullable
     private static Entity culled;
+
     @Nullable
     private static Frustum culledBy;
 
-    private RenderBounds() {
-    }
+    private RenderBounds() {}
 
     /** Drops every entity and component held: leaving the world must not keep the last frame's alive. */
     public static void clear() {
@@ -117,8 +116,13 @@ public final class RenderBounds {
         }
         AABB seen = box.inflate(0.5);
         if (seen.hasNaN() || seen.getSize() == 0.0) {
-            seen = new AABB(entity.getX() - 2.0, entity.getY() - 2.0, entity.getZ() - 2.0, entity.getX() + 2.0,
-                    entity.getY() + 2.0, entity.getZ() + 2.0);
+            seen = new AABB(
+                    entity.getX() - 2.0,
+                    entity.getY() - 2.0,
+                    entity.getZ() - 2.0,
+                    entity.getX() + 2.0,
+                    entity.getY() + 2.0,
+                    entity.getZ() + 2.0);
         }
         if (frustum.isVisible(seen)) {
             return true;
@@ -135,8 +139,7 @@ public final class RenderBounds {
      * How an entity's renderers are culled as it is drawn: the frustum it was culled by (none in a shadow pass or for an
      * entity vanilla never culls), and whether it is drawn past its distance, for its never-distance-culled renderers only.
      */
-    public record Cull(@Nullable Frustum frustum, boolean beyondReach) {
-    }
+    public record Cull(@Nullable Frustum frustum, boolean beyondReach) {}
 
     /** In the world as just culled; in a shadow pass by draw distances only; null elsewhere (an inventory doll). */
     @Nullable
@@ -172,12 +175,13 @@ public final class RenderBounds {
         }
         Seen seen = COMPONENTS.get(component);
         if (settings != null && settings.cullsByDistance()) {
-            net.minecraft.world.phys.Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+            net.minecraft.world.phys.Vec3 eye =
+                    Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
             double distance = -1, radius = 0;
             if (seen != null) {
                 AABB box = seen.box();
-                distance = Math.sqrt(eye.distanceToSqr((box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2,
-                        (box.minZ + box.maxZ) / 2));
+                distance = Math.sqrt(eye.distanceToSqr(
+                        (box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2, (box.minZ + box.maxZ) / 2));
                 radius = seen.radius();
             } else {
                 net.minecraft.world.phys.Vec3 at = PLACES.get(component);
@@ -185,30 +189,35 @@ public final class RenderBounds {
                     distance = eye.distanceTo(at);
                 }
             }
-            if (distance >= 0 && !settings.drawnAt(Math.max(0, distance - radius), distance + radius,
-                    Entity.getViewScale())) {
+            if (distance >= 0
+                    && !settings.drawnAt(Math.max(0, distance - radius), distance + radius, Entity.getViewScale())) {
                 return false;
             }
         }
         Frustum frustum = cull.frustum();
-        return frustum == null || seen == null || settings != null && settings.neverCulled
+        return frustum == null
+                || seen == null
+                || settings != null && settings.neverCulled
                 || frustum.isVisible(seen.box());
     }
 
     /** A renderer's box this frame, grown a little for the frustum, and the radius of the ball round the ungrown box. */
-    private record Seen(AABB box, double radius) {
-    }
+    private record Seen(AABB box, double radius) {}
 
     /** {@link #drawn}'s draw distances in an editor view, measured from the view's own eye (its model-view). */
     public static boolean drawnInEditor(ESComponent component, com.mojang.blaze3d.vertex.PoseStack poseStack) {
-        if (!(component instanceof BoundedRenderer bounded) || !bounded.boundsSettings().cullsByDistance()) {
+        if (!(component instanceof BoundedRenderer bounded)
+                || !bounded.boundsSettings().cullsByDistance()) {
             return true;
         }
         Matrix4f pose = poseStack.last().pose();
         double radius = 0;
         if (boxOf(component, VIEWED) && !VIEWED.isEmpty()) {
-            pose.transformPosition((VIEWED.minX + VIEWED.maxX) / 2, (VIEWED.minY + VIEWED.maxY) / 2,
-                    (VIEWED.minZ + VIEWED.maxZ) / 2, VIEWED_AT);
+            pose.transformPosition(
+                    (VIEWED.minX + VIEWED.maxX) / 2,
+                    (VIEWED.minY + VIEWED.maxY) / 2,
+                    (VIEWED.minZ + VIEWED.maxZ) / 2,
+                    VIEWED_AT);
             float sx = VIEWED.maxX - VIEWED.minX, sy = VIEWED.maxY - VIEWED.minY, sz = VIEWED.maxZ - VIEWED.minZ;
             Vector3f scale = pose.getScale(CORNER);
             radius = Math.sqrt(sx * sx + sy * sy + sz * sz) / 2 * Math.max(scale.x, Math.max(scale.y, scale.z));
@@ -218,10 +227,12 @@ public final class RenderBounds {
         } else {
             return true;
         }
-        com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix().invert(EYE_FROM).getTranslation(CORNER);
+        com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix()
+                .invert(EYE_FROM)
+                .getTranslation(CORNER);
         double distance = VIEWED_AT.distance(CORNER);
-        return bounded.boundsSettings().drawnAt(Math.max(0, distance - radius), distance + radius,
-                Entity.getViewScale());
+        return bounded.boundsSettings()
+                .drawnAt(Math.max(0, distance - radius), distance + radius, Entity.getViewScale());
     }
 
     private static final RenderBox VIEWED = new RenderBox();
@@ -256,8 +267,7 @@ public final class RenderBounds {
         return box;
     }
 
-    private record Flags(boolean neverCulled, boolean neverDistanceCull) {
-    }
+    private record Flags(boolean neverCulled, boolean neverDistanceCull) {}
 
     private static final Map<Entity, Flags> FLAGS = new IdentityHashMap<>();
     private static boolean neverCulled, neverDistanceCull;
@@ -271,8 +281,9 @@ public final class RenderBounds {
      * draw its whole vanilla model and none of ours.
      */
     private static boolean drawsPrefabs(Entity entity) {
-        return entity instanceof StudioEntity || Minecraft.getInstance().getEntityRenderDispatcher()
-                .getRenderer(entity) instanceof net.minecraft.client.renderer.entity.LivingEntityRenderer<?, ?>;
+        return entity instanceof StudioEntity
+                || Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity)
+                        instanceof net.minecraft.client.renderer.entity.LivingEntityRenderer<?, ?>;
     }
 
     private static boolean anyNeverDistanceCulled(Entity entity) {
@@ -294,7 +305,8 @@ public final class RenderBounds {
             return false;
         }
         for (ESComponent component : object.components()) {
-            if (component.isEnabled() && component instanceof BoundedRenderer bounded
+            if (component.isEnabled()
+                    && component instanceof BoundedRenderer bounded
                     && bounded.boundsSettings().neverDistanceCull) {
                 return true;
             }
@@ -326,9 +338,10 @@ public final class RenderBounds {
         com.lowdragmc.entitystudio.client.runtime.ESAnimParallel.await();
         float partialTicks = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
         double ox = entity.getX(), oy = entity.getY(), oz = entity.getZ();
-        // where it is drawn: the mover's smoothing of a correction moves it off where it is (EntityRenderDispatcherMixin)
-        net.minecraft.world.phys.Vec3 drawn = com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset.of(entity,
-                partialTicks);
+        // where it is drawn: the mover's smoothing of a correction moves it off where it is
+        // (EntityRenderDispatcherMixin)
+        net.minecraft.world.phys.Vec3 drawn =
+                com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset.of(entity, partialTicks);
         List<ESMount> mounts = IESEntity.of(entity).esMounts();
         for (ESMount mount : mounts) {
             PrefabInstance instance = handle.instance(mount.id());
@@ -415,8 +428,14 @@ public final class RenderBounds {
             ESObject owner = component.owner();
             if (owner != null) {
                 Vector3f c = settings.customCenter, s = settings.customSize;
-                out.add(customSpace(component, owner), c.x - s.x / 2, c.y - s.y / 2, c.z - s.z / 2,
-                        c.x + s.x / 2, c.y + s.y / 2, c.z + s.z / 2);
+                out.add(
+                        customSpace(component, owner),
+                        c.x - s.x / 2,
+                        c.y - s.y / 2,
+                        c.z - s.z / 2,
+                        c.x + s.x / 2,
+                        c.y + s.y / 2,
+                        c.z + s.z / 2);
             }
         } else if (!ComponentDrawers.bounds(component, out)) {
             return false;
@@ -452,8 +471,11 @@ public final class RenderBounds {
         double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE, minZ = Double.MAX_VALUE;
         double maxX = -Double.MAX_VALUE, maxY = -Double.MAX_VALUE, maxZ = -Double.MAX_VALUE;
         for (int corner = 0; corner < 8; corner++) {
-            TO_WORLD.transformPosition((corner & 1) == 0 ? BOX.minX : BOX.maxX, (corner & 2) == 0 ? BOX.minY : BOX.maxY,
-                    (corner & 4) == 0 ? BOX.minZ : BOX.maxZ, CORNER);
+            TO_WORLD.transformPosition(
+                    (corner & 1) == 0 ? BOX.minX : BOX.maxX,
+                    (corner & 2) == 0 ? BOX.minY : BOX.maxY,
+                    (corner & 4) == 0 ? BOX.minZ : BOX.maxZ,
+                    CORNER);
             minX = Math.min(minX, CORNER.x);
             minY = Math.min(minY, CORNER.y);
             minZ = Math.min(minZ, CORNER.z);

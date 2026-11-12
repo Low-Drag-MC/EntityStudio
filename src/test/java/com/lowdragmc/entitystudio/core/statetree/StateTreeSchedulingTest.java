@@ -1,5 +1,13 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG1;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertLog;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertNoLog;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.statetree.StateTreeScheduledTick.Reason;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.PrintValue;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.Stand;
@@ -8,18 +16,9 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContex
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.FinishTaskType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG1;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertLog;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertNoLog;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>When a tree asks to be ticked</b> — ours, written against Unreal's {@code GetNextScheduledTick} (EC:409-570),
@@ -88,7 +87,9 @@ class StateTreeSchedulingTest extends StateTreeTestBase {
         exec.start();
         assertEquals(StateTreeScheduledTick.sleep(), exec.getNextScheduledTick());
         exec.sendEvent(TAG1);
-        assertEquals(every(Reason.TRANSITION_TICKING), exec.getNextScheduledTick(),
+        assertEquals(
+                every(Reason.TRANSITION_TICKING),
+                exec.getNextScheduledTick(),
                 "any event makes an event transition tick — Unreal does not look at the tag here");
     }
 
@@ -141,13 +142,15 @@ class StateTreeSchedulingTest extends StateTreeTestBase {
         a.customTickRate = 0.5f;
         TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
         exec.start();
-        assertEquals(rate(0.5f, Reason.STATE_CUSTOM_TICK_RATE), exec.getNextScheduledTick(),
+        assertEquals(
+                rate(0.5f, Reason.STATE_CUSTOM_TICK_RATE),
+                exec.getNextScheduledTick(),
                 "one custom rate on the path decides, though both states have ticking tasks");
     }
 
     @Test
     void theFastestCustomTickRateOnThePathWins() {
-        for (float[] rates : new float[][]{{0.5f, 0.25f}, {0.25f, 0.5f}}) {
+        for (float[] rates : new float[][] {{0.5f, 0.25f}, {0.25f, 0.5f}}) {
             StateTreeEditorData data = newEditorData();
             StateTreeEditorState root = data.addSubTree("Root");
             root.hasCustomTickRate = true;
@@ -158,7 +161,9 @@ class StateTreeSchedulingTest extends StateTreeTestBase {
             a.addTask(new StandNoTick("TaskA"));
             TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
             exec.start();
-            assertEquals(rate(0.25f, Reason.STATE_CUSTOM_TICK_RATE), exec.getNextScheduledTick(),
+            assertEquals(
+                    rate(0.25f, Reason.STATE_CUSTOM_TICK_RATE),
+                    exec.getNextScheduledTick(),
                     "the faster, whether above or below");
         }
     }
@@ -188,7 +193,8 @@ class StateTreeSchedulingTest extends StateTreeTestBase {
         StateTreeCompilerLog log = new StateTreeCompilerLog();
         StateTree tree = StateTreeTestSupport.tryCompile(data, log);
         assertTrue(tree != null, "a warning, not an error");
-        assertTrue(log.toString().contains("The custom tick rate has to be greater than or equal to 0."), log.toString());
+        assertTrue(
+                log.toString().contains("The custom tick rate has to be greater than or equal to 0."), log.toString());
         assertEquals(0.0f, tree.state(tree.stateHandleOf(a.id)).customTickRate);
     }
 
@@ -235,7 +241,9 @@ class StateTreeSchedulingTest extends StateTreeTestBase {
         TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
         exec.start();
         exec.addScheduledTickRequest(rate(0.5f, Reason.SCHEDULED_TICK_REQUEST));
-        assertEquals(rate(0.5f, Reason.SCHEDULED_TICK_REQUEST), exec.getNextScheduledTick(),
+        assertEquals(
+                rate(0.5f, Reason.SCHEDULED_TICK_REQUEST),
+                exec.getNextScheduledTick(),
                 "FMath::Min of equal rates keeps the second");
         exec.addScheduledTickRequest(rate(0.75f, Reason.NONE));
         assertEquals(rate(0.5f, Reason.SCHEDULED_TICK_REQUEST), exec.getNextScheduledTick());
@@ -292,7 +300,10 @@ class StateTreeSchedulingTest extends StateTreeTestBase {
     void theExtensionIsToldOnlyOutsideTheTreesOwnCalls() {
         List<Reason> told = new ArrayList<>();
         StateTreeEditorData data = newEditorData();
-        PrintValue task = data.addSubTree("Root").addChildState("A").addTask(new PrintValue("Task")).getNode();
+        PrintValue task = data.addSubTree("Root")
+                .addChildState("A")
+                .addTask(new PrintValue("Task"))
+                .getNode();
         task.customEnterStateFunc = (context, node) -> context.sendEvent(TAG1);
         task.customTickFunc = (context, node) -> context.sendEvent(TAG1);
         TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());

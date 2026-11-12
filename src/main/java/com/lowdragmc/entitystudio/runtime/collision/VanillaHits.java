@@ -4,12 +4,15 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
-import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.combat.AttackInfo;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
+import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Predicate;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -25,10 +28,6 @@ import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Predicate;
 
 /**
  * <b>Minecraft's own aiming, against our volumes</b> — the crosshair, an arrow, a snowball (doc 41 §9).
@@ -56,8 +55,7 @@ import java.util.function.Predicate;
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class VanillaHits {
 
-    private VanillaHits() {
-    }
+    private VanillaHits() {}
 
     /**
      * Where an entity's own aiming last met something: a projectile's flight, a player's swing.
@@ -80,10 +78,14 @@ public final class VanillaHits {
     public static HitResult nearest(Entity shooter, Vec3 from, Vec3 to, Predicate<Entity> filter, boolean thrown) {
         Level level = shooter.level();
         if (CollisionWorld.existing(level) == null) {
-            return null;   // nothing has ever placed a volume here
+            return null; // nothing has ever placed a volume here
         }
-        TraceQuery query = Collision.trace(level, from, to).byChannel(CollisionChannels.VANILLA_AIM_ID)
-                .ignore(shooter).bodies(false).world(false).filter(filter);
+        TraceQuery query = Collision.trace(level, from, to)
+                .byChannel(CollisionChannels.VANILLA_AIM_ID)
+                .ignore(shooter)
+                .bodies(false)
+                .world(false)
+                .filter(filter);
         if (thrown) {
             // ⚠️ a thrown thing never meets what it starts inside — vanilla's thrown test only clips
             // (ProjectileUtil.java:111–125): a mob firing from a socket inside its own hurt box shot itself,
@@ -111,14 +113,31 @@ public final class VanillaHits {
     public static HitResult bodyHit(Entity entity, Vec3 from, Vec3 to, double inflation) {
         AABB box = entity.getBoundingBox().inflate(inflation);
         // a segment that misses the box (a look the server has a tick behind) meets it nearest the start
-        Vec3 at = box.contains(from) ? from : box.clip(from, to).orElseGet(() -> new Vec3(
-                Math.max(box.minX, Math.min(box.maxX, from.x)), Math.max(box.minY, Math.min(box.maxY, from.y)),
-                Math.max(box.minZ, Math.min(box.maxZ, from.z))));
+        Vec3 at = box.contains(from)
+                ? from
+                : box.clip(from, to)
+                        .orElseGet(() -> new Vec3(
+                                Math.max(box.minX, Math.min(box.maxX, from.x)),
+                                Math.max(box.minY, Math.min(box.maxY, from.y)),
+                                Math.max(box.minZ, Math.min(box.maxZ, from.z))));
         double length = from.distanceTo(to);
         Vector3f normal = faceOf(box, at, from, to);
-        return new HitResult(entity, null, null, null, CollisionChannels.BODY_ID, at, at, normal,
-                length < 1.0E-9 ? 0f : (float) Math.min(1.0, from.distanceTo(at) / length), from.distanceTo(at),
-                from, to, true, box.contains(from), null);
+        return new HitResult(
+                entity,
+                null,
+                null,
+                null,
+                CollisionChannels.BODY_ID,
+                at,
+                at,
+                normal,
+                length < 1.0E-9 ? 0f : (float) Math.min(1.0, from.distanceTo(at) / length),
+                from.distanceTo(at),
+                from,
+                to,
+                true,
+                box.contains(from),
+                null);
     }
 
     /**
@@ -126,8 +145,8 @@ public final class VanillaHits {
      * hardest ({@link Narrowphase#opposingFace}); back towards {@code from} when on none.
      */
     private static Vector3f faceOf(AABB box, Vec3 at, Vec3 from, Vec3 to) {
-        Vector3f face = Narrowphase.opposingFace(Narrowphase.facesAt(box, at.x, at.y, at.z),
-                to.x - from.x, to.y - from.y, to.z - from.z);
+        Vector3f face = Narrowphase.opposingFace(
+                Narrowphase.facesAt(box, at.x, at.y, at.z), to.x - from.x, to.y - from.y, to.z - from.z);
         if (face.lengthSquared() > 1.0E-12f) {
             return face;
         }
@@ -189,8 +208,12 @@ public final class VanillaHits {
         Vec3 eye = player.getEyePosition();
         Vec3 reach = eye.add(player.getViewVector(1f).scale(player.entityInteractionRange() + 1.0));
         HitResult met = null;
-        for (HitResult hit : Collision.trace(player.level(), eye, reach).byChannel(CollisionChannels.VANILLA_AIM_ID)
-                .ignore(player).world(false).filter(e -> e == target).multi()) {
+        for (HitResult hit : Collision.trace(player.level(), eye, reach)
+                .byChannel(CollisionChannels.VANILLA_AIM_ID)
+                .ignore(player)
+                .world(false)
+                .filter(e -> e == target)
+                .multi()) {
             if (hit.entity() == target) {
                 met = hit;
                 break;
@@ -263,13 +286,15 @@ public final class VanillaHits {
         double reach = player.entityInteractionRange() + padding;
         EsShape shape = new EsShape();
         for (ColliderComponent collider : colliders) {
-            if (!collider.isActive() || !collider.isInWorld()
+            if (!collider.isActive()
+                    || !collider.isInWorld()
                     || collider.responseTo(CollisionChannels.VANILLA_AIM_ID) == ChannelResponse.IGNORE) {
                 continue;
             }
             Vec3 at = collider.worldPositionAbsolute();
-            if (Narrowphase.pointDistanceSqr(collider.worldShape(shape), collider.worldRotation(), at.x, at.y, at.z,
-                    eye.x, eye.y, eye.z) < reach * reach) {
+            if (Narrowphase.pointDistanceSqr(
+                            collider.worldShape(shape), collider.worldRotation(), at.x, at.y, at.z, eye.x, eye.y, eye.z)
+                    < reach * reach) {
                 return true;
             }
         }

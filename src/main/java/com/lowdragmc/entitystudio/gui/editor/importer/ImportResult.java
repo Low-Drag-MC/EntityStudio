@@ -5,10 +5,9 @@ import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The decoupled asset group produced by one import (design doc 02 §3). The editor commits
@@ -30,12 +29,16 @@ public record ImportResult(
         List<Clip> clips,
         Map<String, List<String>> meshMaterials,
         List<ImportIssue> issues,
-        @Nullable PhysicsAsset physics
-) {
+        @Nullable PhysicsAsset physics) {
     /** What a file holds, before a physics asset is made for it. */
-    public ImportResult(@Nullable Skeleton skeleton, List<Mesh> meshes, List<MaterialData> materials,
-                        List<ImportedTexture> textures, List<Clip> clips, Map<String, List<String>> meshMaterials,
-                        List<ImportIssue> issues) {
+    public ImportResult(
+            @Nullable Skeleton skeleton,
+            List<Mesh> meshes,
+            List<MaterialData> materials,
+            List<ImportedTexture> textures,
+            List<Clip> clips,
+            Map<String, List<String>> meshMaterials,
+            List<ImportIssue> issues) {
         this(skeleton, meshes, materials, textures, clips, meshMaterials, issues, null);
     }
 

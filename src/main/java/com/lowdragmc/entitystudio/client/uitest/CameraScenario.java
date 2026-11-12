@@ -39,7 +39,10 @@ import org.joml.Vector3f;
  * shortens it against geometry and the absolute number is a property of wherever the player happens
  * to be standing.
  */
-@LDLRegisterClient(name = "es_camera", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_camera",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class CameraScenario implements UIScenario {
 
@@ -81,6 +84,7 @@ public class CameraScenario implements UIScenario {
      * confused with anything, and both well inside the range the projection stays sane in.
      */
     private static final float NARROW_FOV = 30f;
+
     private static final float WIDE_FOV = 90f;
 
     /** How far sideways the camera's own object is pushed, in blocks. */
@@ -99,6 +103,7 @@ public class CameraScenario implements UIScenario {
 
     /** Where the player looks while the editor's picture is compared with the game's: off every axis. */
     private static final float EDITOR_YAW = 30f;
+
     private static final float EDITOR_PITCH = -12f;
 
     /**
@@ -106,82 +111,95 @@ public class CameraScenario implements UIScenario {
      * to one side — the over-the-shoulder shot that looks down at the body, which a lens that could
      * only follow the arm had no way to take.
      */
-    private static final Quaternionfc LENS_TURN = new Quaternionf()
-            .rotationYXZ((float) Math.toRadians(7f), (float) Math.toRadians(-10f), 0f);
+    private static final Quaternionfc LENS_TURN =
+            new Quaternionf().rotationYXZ((float) Math.toRadians(7f), (float) Math.toRadians(-10f), 0f);
 
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "camera")
-                .guiScale(2).scenarioTimeoutMs(180_000).settleAfterAssertions(false);
+                .guiScale(2)
+                .scenarioTimeoutMs(180_000)
+                .settleAfterAssertions(false);
     }
 
     @Override
     public void define(ScenarioBuilder s) {
         EsUiTest.restoreCameraOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
-        s.settleMs(600).step("author two camera prefabs, near and far", ctx -> {
-            ctx.put(NEAR_PREFAB, EsFixtures.createCameraPrefab("CamNear", r -> {
-                r.arm().targetArmLength = 2f;
-                r.camera().roll = ROLL;
-            }));
-            ctx.put(FAR_PREFAB, EsFixtures.createCameraPrefab("CamFar", r -> r.arm().targetArmLength = 8f));
-            // speed 1: covers 1 - e^-t of the gap in t seconds, so ~26% in 300 ms and ~95% in 3 s
-            ctx.put(LAG_PREFAB, EsFixtures.createCameraPrefab("CamLag", r -> {
-                r.arm().targetArmLength = 4f;
-                r.arm().rotationLagSpeed = 1f;
-            }));
-            ctx.put(SHOULDER_PREFAB, EsFixtures.createCameraPrefab("CamShoulder", r -> {
-                r.arm().targetArmLength = 4f;
-                r.arm().socketOffset.set(SHOULDER, 0f, 0f);
-            }));
-            // ⚠️ identical to SHOULDER_PREFAB except for the offset — a control group
-            // that also changed the arm length would leave the measurement below with
-            // two variables in it, and its front-to-back half would mean nothing.
-            ctx.put(CENTRED_PREFAB, EsFixtures.createCameraPrefab("CamCentred", r -> r.arm().targetArmLength = 4f));
-            ctx.put(NARROW_PREFAB, EsFixtures.createCameraPrefab("CamNarrow", r -> {
-                r.arm().targetArmLength = 4f;
-                r.camera().fov = NARROW_FOV;
-            }));
-            ctx.put(WIDE_PREFAB, EsFixtures.createCameraPrefab("CamWide", r -> {
-                r.arm().targetArmLength = 4f;
-                r.camera().fov = WIDE_FOV;
-            }));
-            // ⚠️ A zero arm, so the camera lands exactly on its pivot and the pair below measures
-            // the transform and nothing else. Its twin pushes the arm's object sideways —
-            // sideways rather than up because a vertical offset survives any rotation mistake, and
-            // the point of that pair is that the offset turns with the body.
-            ctx.put(ZERO_PREFAB, EsFixtures.createCameraPrefab("CamZero", r -> r.arm().targetArmLength = 0f));
-            ctx.put(PIVOT_PREFAB, EsFixtures.createCameraPrefab("CamPivot",
-                    new Vector3f(PIVOT, 0f, 0f), r -> r.arm().targetArmLength = 0f));
-            ctx.put(TRAIL_PREFAB, EsFixtures.createCameraPrefab("CamTrail", r -> {
-                r.arm().targetArmLength = 0f;
-                r.arm().positionLagSpeed = 1f;
-            }));
-            // ⚠️ Everything the editor's picture is made of, all at once and none of it zero: the
-            // arm's object off on all three axes, an arm, a socket offset on both axes, the lens's
-            // own object moved AND turned relative to the end of the arm, and a roll. A check that
-            // left any of them at its default would pass for a picture that ignored it.
-            ctx.put(EDITOR_PREFAB, EsFixtures.createCameraPrefab("CamEditor",
-                    new Vector3f(0.6f, 0.4f, -0.3f), r -> {
-                        r.arm().targetArmLength = 3f;
-                        r.arm().socketOffset.set(0.7f, 0.35f, 0f);
-                        r.lens().transform().localPosition(0.15f, 0.2f, -0.25f);
-                        r.lens().transform().localRotation(new Quaternionf(LENS_TURN));
-                        r.camera().roll = 8f;
+        s.settleMs(600)
+                .step("author two camera prefabs, near and far", ctx -> {
+                    ctx.put(NEAR_PREFAB, EsFixtures.createCameraPrefab("CamNear", r -> {
+                        r.arm().targetArmLength = 2f;
+                        r.camera().roll = ROLL;
                     }));
-            // ⚠️ No arm at all, and nothing else authored: third person must be vanilla's own, to the
-            // hundredth of a block — a camera added for its FOV must not take the player's F5 away
-            ctx.put(BARE_PREFAB, EsFixtures.createBareCameraPrefab("CamBare", null, c -> { }));
-            // …and one that is moved and rolled, for the editor's copy of vanilla's arm to be held to
-            // the game's own, which is vanilla's code rather than ours
-            ctx.put(BARE_EDITOR_PREFAB, EsFixtures.createBareCameraPrefab("CamBareEditor",
-                    new Vector3f(0.3f, 0.25f, -0.2f), c -> c.roll = 6f));
-        }).step("close the editor", ctx -> ctx.mc().setScreen(null));
+                    ctx.put(FAR_PREFAB, EsFixtures.createCameraPrefab("CamFar", r -> r.arm().targetArmLength = 8f));
+                    // speed 1: covers 1 - e^-t of the gap in t seconds, so ~26% in 300 ms and ~95% in 3 s
+                    ctx.put(LAG_PREFAB, EsFixtures.createCameraPrefab("CamLag", r -> {
+                        r.arm().targetArmLength = 4f;
+                        r.arm().rotationLagSpeed = 1f;
+                    }));
+                    ctx.put(SHOULDER_PREFAB, EsFixtures.createCameraPrefab("CamShoulder", r -> {
+                        r.arm().targetArmLength = 4f;
+                        r.arm().socketOffset.set(SHOULDER, 0f, 0f);
+                    }));
+                    // ⚠️ identical to SHOULDER_PREFAB except for the offset — a control group
+                    // that also changed the arm length would leave the measurement below with
+                    // two variables in it, and its front-to-back half would mean nothing.
+                    ctx.put(
+                            CENTRED_PREFAB,
+                            EsFixtures.createCameraPrefab("CamCentred", r -> r.arm().targetArmLength = 4f));
+                    ctx.put(NARROW_PREFAB, EsFixtures.createCameraPrefab("CamNarrow", r -> {
+                        r.arm().targetArmLength = 4f;
+                        r.camera().fov = NARROW_FOV;
+                    }));
+                    ctx.put(WIDE_PREFAB, EsFixtures.createCameraPrefab("CamWide", r -> {
+                        r.arm().targetArmLength = 4f;
+                        r.camera().fov = WIDE_FOV;
+                    }));
+                    // ⚠️ A zero arm, so the camera lands exactly on its pivot and the pair below measures
+                    // the transform and nothing else. Its twin pushes the arm's object sideways —
+                    // sideways rather than up because a vertical offset survives any rotation mistake, and
+                    // the point of that pair is that the offset turns with the body.
+                    ctx.put(ZERO_PREFAB, EsFixtures.createCameraPrefab("CamZero", r -> r.arm().targetArmLength = 0f));
+                    ctx.put(
+                            PIVOT_PREFAB,
+                            EsFixtures.createCameraPrefab(
+                                    "CamPivot", new Vector3f(PIVOT, 0f, 0f), r -> r.arm().targetArmLength = 0f));
+                    ctx.put(TRAIL_PREFAB, EsFixtures.createCameraPrefab("CamTrail", r -> {
+                        r.arm().targetArmLength = 0f;
+                        r.arm().positionLagSpeed = 1f;
+                    }));
+                    // ⚠️ Everything the editor's picture is made of, all at once and none of it zero: the
+                    // arm's object off on all three axes, an arm, a socket offset on both axes, the lens's
+                    // own object moved AND turned relative to the end of the arm, and a roll. A check that
+                    // left any of them at its default would pass for a picture that ignored it.
+                    ctx.put(
+                            EDITOR_PREFAB,
+                            EsFixtures.createCameraPrefab("CamEditor", new Vector3f(0.6f, 0.4f, -0.3f), r -> {
+                                r.arm().targetArmLength = 3f;
+                                r.arm().socketOffset.set(0.7f, 0.35f, 0f);
+                                r.lens().transform().localPosition(0.15f, 0.2f, -0.25f);
+                                r.lens().transform().localRotation(new Quaternionf(LENS_TURN));
+                                r.camera().roll = 8f;
+                            }));
+                    // ⚠️ No arm at all, and nothing else authored: third person must be vanilla's own, to the
+                    // hundredth of a block — a camera added for its FOV must not take the player's F5 away
+                    ctx.put(BARE_PREFAB, EsFixtures.createBareCameraPrefab("CamBare", null, c -> {}));
+                    // …and one that is moved and rolled, for the editor's copy of vanilla's arm to be held to
+                    // the game's own, which is vanilla's code rather than ours
+                    ctx.put(
+                            BARE_EDITOR_PREFAB,
+                            EsFixtures.createBareCameraPrefab(
+                                    "CamBareEditor", new Vector3f(0.3f, 0.25f, -0.2f), c -> c.roll = 6f));
+                })
+                .step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         // Third person, or the arm length has nothing to act on: an arm folds onto its pivot in first
         // person, as Camera.setup only pulls back when it is detached.
-        s.step("stand back so the camera is detached", ctx ->
-                ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK)).settleMs(600);
+        s.step(
+                        "stand back so the camera is detached",
+                        ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK))
+                .settleMs(600);
 
         s.group("vanilla draws its own camera until a prefab says otherwise", g -> {
             g.check("nothing is rolled", ctx -> Math.abs(roll(ctx)) < 1e-4f);
@@ -193,7 +211,9 @@ public class CameraScenario implements UIScenario {
             });
             g.step("remember where vanilla puts its third-person camera", ctx -> {
                 ctx.put(VANILLA_OFFSET, offsetFromEyes(ctx));
-                ctx.put(VANILLA_LOOK, new Vector3f(ctx.mc().gameRenderer.getMainCamera().getLookVector()));
+                ctx.put(
+                        VANILLA_LOOK,
+                        new Vector3f(ctx.mc().gameRenderer.getMainCamera().getLookVector()));
             });
         });
 
@@ -202,14 +222,15 @@ public class CameraScenario implements UIScenario {
         // code, run by Camera.setup, so the two are the same camera or something is in the way of it.
         s.group("a camera with no arm leaves third person to vanilla", g -> {
             mount(g, BARE_PREFAB);
-            g.settleMs(600).step("let it take the camera", ctx -> { });
+            g.settleMs(600).step("let it take the camera", ctx -> {});
             g.check("the camera is where vanilla's own was, looking the same way", ctx -> {
                 Vec3 vanilla = ctx.get(VANILLA_OFFSET);
                 Vec3 now = offsetFromEyes(ctx);
-                Vector3f look = new Vector3f(ctx.mc().gameRenderer.getMainCamera().getLookVector());
+                Vector3f look =
+                        new Vector3f(ctx.mc().gameRenderer.getMainCamera().getLookVector());
                 float lookOff = (float) Math.toDegrees(look.angle(ctx.<Vector3f>get(VANILLA_LOOK)));
-                ctx.log("vanilla " + vanilla + " (" + vanilla.length() + " back), now " + now + " ("
-                        + now.length() + " back), look " + lookOff + " deg off");
+                ctx.log("vanilla " + vanilla + " (" + vanilla.length() + " back), now " + now + " (" + now.length()
+                        + " back), look " + lookOff + " deg off");
                 return now.distanceTo(vanilla) < 0.01 && lookOff < 0.5f && vanilla.length() > 1.0;
             });
             unmount(g);
@@ -217,8 +238,7 @@ public class CameraScenario implements UIScenario {
 
         s.group("a prefab can roll the view", g -> {
             mount(g, NEAR_PREFAB);
-            g.settleMs(600).step("record how far back it sits", ctx ->
-                    ctx.put(NEAR_DISTANCE, cameraDistance(ctx)));
+            g.settleMs(600).step("record how far back it sits", ctx -> ctx.put(NEAR_DISTANCE, cameraDistance(ctx)));
             // ⚠️ THE assertion. Vanilla passes 0 for roll into the event it then applies, so this
             // number cannot be non-zero unless ESCameraDriver wrote it — no other code in the game
             // rolls a camera.
@@ -237,15 +257,13 @@ public class CameraScenario implements UIScenario {
             // player, so the number depends on where they are standing. What cannot depend on that
             // is which of the two is bigger.
             g.check("8 blocks sits further back than 2", ctx -> {
-                ctx.log("near " + ctx.<Double>get(NEAR_DISTANCE)
-                        + " against far " + ctx.<Double>get(FAR_DISTANCE));
+                ctx.log("near " + ctx.<Double>get(NEAR_DISTANCE) + " against far " + ctx.<Double>get(FAR_DISTANCE));
                 return ctx.<Double>get(FAR_DISTANCE) > ctx.<Double>get(NEAR_DISTANCE) + 0.5;
             });
             // ⚠️ …and this prefab authored no roll, so the previous group's tilt must be gone.
             // Without it, "the roll came from us" would also pass for a driver that set it once and
             // never let go.
-            g.check("and this one authored no roll, so the tilt is gone",
-                    ctx -> Math.abs(roll(ctx)) < 1e-4f);
+            g.check("and this one authored no roll, so the tilt is gone", ctx -> Math.abs(roll(ctx)) < 1e-4f);
             g.screenshot("96_camera_far");
         });
 
@@ -290,7 +308,7 @@ public class CameraScenario implements UIScenario {
                 ctx.log("body " + bodyYaw(ctx) + ", camera " + cameraYaw(ctx));
                 return cameraYaw(ctx) > 2f && cameraYaw(ctx) < 60f;
             });
-            g.settleMs(3000).step("give it a few seconds", ctx -> { });
+            g.settleMs(3000).step("give it a few seconds", ctx -> {});
             g.check("and it has arrived", ctx -> {
                 ctx.log("body " + bodyYaw(ctx) + ", camera caught up to " + cameraYaw(ctx));
                 return Math.abs(cameraYaw(ctx) - 90f) < 5f;
@@ -305,11 +323,15 @@ public class CameraScenario implements UIScenario {
         s.group("the camera can sit over a shoulder", g -> {
             unmount(g);
             mount(g, CENTRED_PREFAB);
-            g.settleMs(600).step("record the centred camera", ctx ->
-                    ctx.put(CENTRED_POS, ctx.mc().gameRenderer.getMainCamera().getPosition()));
+            g.settleMs(600)
+                    .step(
+                            "record the centred camera",
+                            ctx -> ctx.put(
+                                    CENTRED_POS,
+                                    ctx.mc().gameRenderer.getMainCamera().getPosition()));
             unmount(g);
             mount(g, SHOULDER_PREFAB);
-            g.settleMs(600).step("let it take the camera", ctx -> { });
+            g.settleMs(600).step("let it take the camera", ctx -> {});
             g.check("it moved sideways by what the prefab authored", ctx -> {
                 var centred = ctx.<Vec3>get(CENTRED_POS);
                 var now = ctx.mc().gameRenderer.getMainCamera().getPosition();
@@ -335,23 +357,21 @@ public class CameraScenario implements UIScenario {
         // first-person view around. In first person the arm folds onto its pivot.
         s.group("the third-person settings do nothing in first person", g -> {
             unmount(g);
-            mount(g, SHOULDER_PREFAB);   // arm 4, shoulder 2
-            g.settleMs(600).step("go back inside the head", ctx ->
-                    ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
-            g.check("the camera is at the eyes, not pulled back or slid sideways",
-                    ctx -> {
-                        var camera = ctx.mc().gameRenderer.getMainCamera().getPosition();
-                        var eyes = ctx.mc().player.getEyePosition(1f);
-                        double apart = camera.distanceTo(eyes);
-                        ctx.log("camera is " + apart + " from the eyes");
-                        return apart < 0.05;
-                    });
+            mount(g, SHOULDER_PREFAB); // arm 4, shoulder 2
+            g.settleMs(600)
+                    .step("go back inside the head", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
+            g.check("the camera is at the eyes, not pulled back or slid sideways", ctx -> {
+                var camera = ctx.mc().gameRenderer.getMainCamera().getPosition();
+                var eyes = ctx.mc().player.getEyePosition(1f);
+                double apart = camera.distanceTo(eyes);
+                ctx.log("camera is " + apart + " from the eyes");
+                return apart < 0.05;
+            });
             // ⚠️ …but roll is NOT third-person only, and must still work here. Without this the
             // check above would also pass for a driver that switched itself off in first person.
             g.settleMs(300).step("roll the camera", ctx -> {
                 LocalPlayer player = ctx.mc().player;
-                var camera = player == null ? null
-                        : ESEntityRuntime.find(player, CameraComponent.class);
+                var camera = player == null ? null : ESEntityRuntime.find(player, CameraComponent.class);
                 ctx.require("the prefab's camera is on the player", camera != null);
                 camera.roll = ROLL;
             });
@@ -359,32 +379,30 @@ public class CameraScenario implements UIScenario {
                 ctx.log("first-person roll " + roll(ctx));
                 return Math.abs(roll(ctx) - ROLL) < 0.5f;
             });
-            g.step("third person again", ctx ->
-                    ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
+            g.step("third person again", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
         });
 
         // ⚠️ The one seam that fires OUTSIDE Camera.setup — GameRenderer.getFov, just after it — so
         // it is also the one that proves the view point survives the setup it was computed in.
         s.group("a prefab can set the field of view", g -> {
             unmount(g);
-            mount(g, CENTRED_PREFAB);   // authors no FOV
+            mount(g, CENTRED_PREFAB); // authors no FOV
             // ⚠️ The half that says "zero means say nothing". Without it, a driver that always
             // overrode the FOV with something plausible would pass the narrowing check below and
             // would have quietly taken the player's own slider away.
-            g.settleMs(600).step("let it take the camera", ctx -> { });
-            g.check("a camera with no opinion leaves the player's own FOV alone",
-                    ctx -> {
-                        float now = ESViewMetrics.screenMultiple();
-                        ctx.log("multiple " + ctx.<Float>get(BASE_MULTIPLE) + " -> " + now);
-                        return Math.abs(now - ctx.<Float>get(BASE_MULTIPLE)) < 1e-3f;
-                    });
+            g.settleMs(600).step("let it take the camera", ctx -> {});
+            g.check("a camera with no opinion leaves the player's own FOV alone", ctx -> {
+                float now = ESViewMetrics.screenMultiple();
+                ctx.log("multiple " + ctx.<Float>get(BASE_MULTIPLE) + " -> " + now);
+                return Math.abs(now - ctx.<Float>get(BASE_MULTIPLE)) < 1e-3f;
+            });
             unmount(g);
             mount(g, WIDE_PREFAB);
-            g.settleMs(600).step("record a wide authored shot", ctx ->
-                    ctx.put(WIDE_MULTIPLE, ESViewMetrics.screenMultiple()));
+            g.settleMs(600)
+                    .step("record a wide authored shot", ctx -> ctx.put(WIDE_MULTIPLE, ESViewMetrics.screenMultiple()));
             unmount(g);
             mount(g, NARROW_PREFAB);
-            g.settleMs(600).step("let it take the camera", ctx -> { });
+            g.settleMs(600).step("let it take the camera", ctx -> {});
             g.check("and one that names a FOV renders at exactly that angle", ctx -> {
                 float wide = ctx.get(WIDE_MULTIPLE);
                 float narrow = ESViewMetrics.screenMultiple();
@@ -399,11 +417,10 @@ public class CameraScenario implements UIScenario {
                 // and assuming that factor is 1 passed on its own and failed in a full sweep, where
                 // some earlier scenario had left the player in a state that moved it — the check was
                 // measuring the player's condition as much as the camera.
-                double expected = Math.tan(Math.toRadians(WIDE_FOV) / 2)
-                        / Math.tan(Math.toRadians(NARROW_FOV) / 2);
+                double expected = Math.tan(Math.toRadians(WIDE_FOV) / 2) / Math.tan(Math.toRadians(NARROW_FOV) / 2);
                 double got = narrow / wide;
-                ctx.log("multiple " + wide + " at " + WIDE_FOV + " degrees -> " + narrow
-                        + " at " + NARROW_FOV + ", ratio " + got + " against " + expected);
+                ctx.log("multiple " + wide + " at " + WIDE_FOV + " degrees -> " + narrow + " at " + NARROW_FOV
+                        + ", ratio " + got + " against " + expected);
                 return Math.abs(got - expected) < 0.02 * expected;
             });
             g.screenshot("99a_camera_fov");
@@ -429,7 +446,7 @@ public class CameraScenario implements UIScenario {
                 player.yBodyRotO = 0f;
             });
             mount(g, ZERO_PREFAB);
-            g.settleMs(600).step("let it take the camera", ctx -> { });
+            g.settleMs(600).step("let it take the camera", ctx -> {});
             g.check("with the arm's object where it was made it sits exactly at the eyes", ctx -> {
                 double apart = cameraDistance(ctx);
                 ctx.log("camera on an unmoved arm is " + apart + " from the eyes");
@@ -438,7 +455,7 @@ public class CameraScenario implements UIScenario {
 
             unmount(g);
             mount(g, PIVOT_PREFAB);
-            g.settleMs(600).step("let it take the camera", ctx -> { });
+            g.settleMs(600).step("let it take the camera", ctx -> {});
             g.check("moving that object moves the camera with it", ctx -> {
                 var offset = offsetFromEyes(ctx);
                 ctx.log("offset " + offset + ", horizontal " + horizontalLength(offset));
@@ -463,8 +480,7 @@ public class CameraScenario implements UIScenario {
                 var before = ctx.<Measurement>get(PIVOT_NORTH);
                 var now = measurement(ctx);
                 double moved = now.offset.subtract(before.offset).length();
-                double bodyTurned = Math.abs(
-                        Mth.wrapDegrees(now.bodyYaw - before.bodyYaw));
+                double bodyTurned = Math.abs(Mth.wrapDegrees(now.bodyYaw - before.bodyYaw));
                 // ⚠️ Compared against the implementation being ruled out rather than against a
                 // number picked to fit: a pivot that read the LOOK angle would have swung the whole
                 // head turn, and this is the chord that would have left.
@@ -519,8 +535,8 @@ public class CameraScenario implements UIScenario {
                 var after = ctx.<Measurement>get(PIVOT_EAST);
                 double sideBefore = sideOfBody(before.bodyYaw, before.offset);
                 double sideAfter = sideOfBody(after.bodyYaw, after.offset);
-                ctx.log("lateral component " + sideBefore + " at body " + before.bodyYaw
-                        + ", " + sideAfter + " at body " + after.bodyYaw);
+                ctx.log("lateral component " + sideBefore + " at body " + before.bodyYaw + ", " + sideAfter
+                        + " at body " + after.bodyYaw);
                 return Math.signum(sideBefore) == Math.signum(sideAfter)
                         && Math.abs(Math.abs(sideAfter) - PIVOT) < 0.15;
             });
@@ -557,13 +573,15 @@ public class CameraScenario implements UIScenario {
                 CameraView want = camera.view(viewerAtTheEyes(player), new CameraView());
                 // ⚠️ The premise, asserted: vanilla shortens the arm against whatever is behind the
                 // player, and a shortened arm is the game being right, not the picture being wrong
-                var blocked = ctx.mc().level.clip(new net.minecraft.world.level.ClipContext(
-                        eyes.add(want.pivot.x, want.pivot.y, want.pivot.z),
-                        eyes.add(want.position.x, want.position.y, want.position.z),
-                        net.minecraft.world.level.ClipContext.Block.VISUAL,
-                        net.minecraft.world.level.ClipContext.Fluid.NONE, player));
-                ctx.require("nothing stands between the pivot and the lens",
-                        blocked.getType() == HitResult.Type.MISS);
+                var blocked = ctx.mc()
+                        .level
+                        .clip(new net.minecraft.world.level.ClipContext(
+                                eyes.add(want.pivot.x, want.pivot.y, want.pivot.z),
+                                eyes.add(want.position.x, want.position.y, want.position.z),
+                                net.minecraft.world.level.ClipContext.Block.VISUAL,
+                                net.minecraft.world.level.ClipContext.Fluid.NONE,
+                                player));
+                ctx.require("nothing stands between the pivot and the lens", blocked.getType() == HitResult.Type.MISS);
                 var drawn = ctx.mc().gameRenderer.getMainCamera();
                 Vector3f at = drawn.getPosition().subtract(eyes).toVector3f();
                 float apart = (float) want.position.distance(at.x, at.y, at.z);
@@ -584,10 +602,9 @@ public class CameraScenario implements UIScenario {
                 Vector3f aim = Vec3.directionFromRotation(player.getViewXRot(1f), player.getViewYRot(1f))
                         .toVector3f();
                 float turned = (float) Math.toDegrees(drawn.getLookVector().angle(aim));
-                float authored = (float) Math.toDegrees(LENS_TURN.transform(new Vector3f(0f, 0f, -1f))
-                        .angle(new Vector3f(0f, 0f, -1f)));
-                ctx.log("the drawn look is " + turned + " deg off the arm's aim; the lens was turned "
-                        + authored);
+                float authored = (float) Math.toDegrees(
+                        LENS_TURN.transform(new Vector3f(0f, 0f, -1f)).angle(new Vector3f(0f, 0f, -1f)));
+                ctx.log("the drawn look is " + turned + " deg off the arm's aim; the lens was turned " + authored);
                 return authored > 5f && Math.abs(turned - authored) < 0.5f;
             });
             g.screenshot("99d_camera_as_the_editor_draws_it");
@@ -595,20 +612,22 @@ public class CameraScenario implements UIScenario {
             // out itself — two codes for one camera, so they are held together here, moved and rolled
             unmount(g);
             mount(g, BARE_EDITOR_PREFAB);
-            g.settleMs(600).step("let it take the camera", ctx -> { });
+            g.settleMs(600).step("let it take the camera", ctx -> {});
             g.check("with no arm, the editor's copy of vanilla's arm is vanilla's", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 CameraComponent camera = ESEntityRuntime.find(player, CameraComponent.class);
                 ctx.require("the prefab's camera is on the player", camera != null && camera.arm() == null);
                 Vec3 eyes = player.getEyePosition(1f);
                 CameraView want = camera.view(viewerAtTheEyes(player), new CameraView());
-                var blocked = ctx.mc().level.clip(new net.minecraft.world.level.ClipContext(
-                        eyes.add(want.pivot.x, want.pivot.y, want.pivot.z),
-                        eyes.add(want.position.x, want.position.y, want.position.z),
-                        net.minecraft.world.level.ClipContext.Block.VISUAL,
-                        net.minecraft.world.level.ClipContext.Fluid.NONE, player));
-                ctx.require("nothing stands between the eyes and the lens",
-                        blocked.getType() == HitResult.Type.MISS);
+                var blocked = ctx.mc()
+                        .level
+                        .clip(new net.minecraft.world.level.ClipContext(
+                                eyes.add(want.pivot.x, want.pivot.y, want.pivot.z),
+                                eyes.add(want.position.x, want.position.y, want.position.z),
+                                net.minecraft.world.level.ClipContext.Block.VISUAL,
+                                net.minecraft.world.level.ClipContext.Fluid.NONE,
+                                player));
+                ctx.require("nothing stands between the eyes and the lens", blocked.getType() == HitResult.Type.MISS);
                 var drawn = ctx.mc().gameRenderer.getMainCamera();
                 Vector3f at = drawn.getPosition().subtract(eyes).toVector3f();
                 float apart = (float) want.position.distance(at.x, at.y, at.z);
@@ -637,7 +656,7 @@ public class CameraScenario implements UIScenario {
         s.group("a lagging camera trails its pivot and then catches up", g -> {
             unmount(g);
             mount(g, TRAIL_PREFAB);
-            g.settleMs(600).step("let it take the camera", ctx -> { });
+            g.settleMs(600).step("let it take the camera", ctx -> {});
             g.check("it starts where the body is", ctx -> {
                 ctx.log("camera is " + cameraDistance(ctx) + " from the eyes");
                 return cameraDistance(ctx) < 0.05;
@@ -652,7 +671,7 @@ public class CameraScenario implements UIScenario {
                 ctx.log("moved " + moved + " of " + TRAIL);
                 return moved > 0.3 && moved < 0.6 * TRAIL;
             });
-            g.settleMs(3000).step("give it a few seconds", ctx -> { });
+            g.settleMs(3000).step("give it a few seconds", ctx -> {});
             g.check("and then it has arrived", ctx -> {
                 double moved = cameraDistance(ctx);
                 ctx.log("caught up to " + moved + " of " + TRAIL);
@@ -671,8 +690,7 @@ public class CameraScenario implements UIScenario {
             unmount(g);
             g.server("put a camera entity 10 blocks away, looking down", sc -> {
                 var player = sc.player();
-                var entity = ESEntities.STUDIO_ENTITY.get()
-                        .create(sc.player().level());
+                var entity = ESEntities.STUDIO_ENTITY.get().create(sc.player().level());
                 if (entity == null) {
                     return;
                 }
@@ -686,24 +704,20 @@ public class CameraScenario implements UIScenario {
                 sc.player().level().addFreshEntity(entity);
                 sc.put(CUTSCENE_ENTITY, entity.getId());
             });
-            g.timeoutMs(10_000).waitUntil("it reaches the client", ctx ->
-                    cutsceneEntity(ctx) != null);
+            g.timeoutMs(10_000).waitUntil("it reaches the client", ctx -> cutsceneEntity(ctx) != null);
 
             g.step("record where the player's own view picks", ctx -> {
                 ctx.put(CENTRED_POS, ctx.mc().gameRenderer.getMainCamera().getPosition());
             });
 
-            g.settleMs(600).step("look through it", ctx ->
-                    ESCameraDriver
-                            .viewThrough(cutsceneEntity(ctx)));
+            g.settleMs(600).step("look through it", ctx -> ESCameraDriver.viewThrough(cutsceneEntity(ctx)));
 
             g.check("the view moved to it", ctx -> {
                 var entity = cutsceneEntity(ctx);
                 var camera = ctx.mc().gameRenderer.getMainCamera().getPosition();
                 double toEntity = camera.distanceTo(entity.position());
                 double toPlayer = camera.distanceTo(ctx.mc().player.position());
-                ctx.log("camera is " + toEntity + " from the cutscene entity, "
-                        + toPlayer + " from the player");
+                ctx.log("camera is " + toEntity + " from the cutscene entity, " + toPlayer + " from the player");
                 return toEntity < toPlayer;
             });
 
@@ -724,14 +738,13 @@ public class CameraScenario implements UIScenario {
                 var entity = cutsceneEntity(ctx);
                 double toEntity = hit.getLocation().distanceTo(entity.position());
                 double toPlayer = hit.getLocation().distanceTo(ctx.mc().player.position());
-                ctx.log("hit " + hit.getLocation() + " — " + toEntity + " from the camera entity, "
-                        + toPlayer + " from the player");
+                ctx.log("hit " + hit.getLocation() + " — " + toEntity + " from the camera entity, " + toPlayer
+                        + " from the player");
                 return toEntity < toPlayer;
             });
             g.screenshot("99_camera_cutscene");
 
-            g.settleMs(600).step("cut back to the player", ctx ->
-                    ESCameraDriver.restoreView());
+            g.settleMs(600).step("cut back to the player", ctx -> ESCameraDriver.restoreView());
             g.check("the view is the player's again", ctx -> {
                 var camera = ctx.mc().gameRenderer.getMainCamera().getPosition();
                 return camera.distanceTo(ctx.mc().player.position())
@@ -741,7 +754,7 @@ public class CameraScenario implements UIScenario {
 
         s.group("taking the prefab off gives the camera back", g -> {
             unmount(g);
-            g.settleMs(600).step("let vanilla have the camera", ctx -> { });
+            g.settleMs(600).step("let vanilla have the camera", ctx -> {});
             g.check("no roll", ctx -> Math.abs(roll(ctx)) < 1e-4f);
             g.check("and vanilla's own arm length", ctx -> {
                 ctx.log("back to " + cameraDistance(ctx));
@@ -767,8 +780,8 @@ public class CameraScenario implements UIScenario {
         // runs next a player pointing somewhere it did not choose, and the failure surfaces there
         // with this file's name nowhere in it.
         s.teardownServer("take the mount off and put the player back", sc -> {
-            var source = sc.player().createCommandSourceStack()
-                    .withPermission(4).withSuppressedOutput();
+            var source =
+                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
             sc.server().getCommands().performPrefixedCommand(source, "es unmount @s " + MOUNT);
             var player = sc.player();
             player.connection.teleport(player.getX(), player.getY(), player.getZ(), 0f, 0f);
@@ -779,9 +792,14 @@ public class CameraScenario implements UIScenario {
     private static void mount(ScenarioBuilder g, String prefabKey) {
         g.server("mount " + prefabKey, sc -> {
             ResourceLocation prefab = sc.get(prefabKey);
-            sc.server().getCommands().performPrefixedCommand(
-                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                    "es mount @s " + MOUNT + " " + prefab);
+            sc.server()
+                    .getCommands()
+                    .performPrefixedCommand(
+                            sc.player()
+                                    .createCommandSourceStack()
+                                    .withPermission(4)
+                                    .withSuppressedOutput(),
+                            "es mount @s " + MOUNT + " " + prefab);
         });
         g.timeoutMs(15_000).waitUntil("the mount reaches the client", ctx -> {
             LocalPlayer player = ctx.mc().player;
@@ -794,16 +812,18 @@ public class CameraScenario implements UIScenario {
      * nothing swept, nothing eased: what the editor asks of a camera, asked of a real one.
      */
     private static CameraViewer viewerAtTheEyes(LocalPlayer player) {
-        CameraViewer viewer = new CameraViewer().eyes(0.0, 0.0, 0.0)
-                .view(player.getViewYRot(1f), player.getViewXRot(1f));
+        CameraViewer viewer =
+                new CameraViewer().eyes(0.0, 0.0, 0.0).view(player.getViewYRot(1f), player.getViewXRot(1f));
         viewer.armScale = player.getScale();
         return viewer;
     }
 
     private static void unmount(ScenarioBuilder g) {
-        g.server("unmount", sc -> sc.server().getCommands().performPrefixedCommand(
-                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                "es unmount @s " + MOUNT));
+        g.server("unmount", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es unmount @s " + MOUNT));
         g.timeoutMs(15_000).waitUntil("the client drops it", ctx -> {
             LocalPlayer player = ctx.mc().player;
             return player != null && ESEntityRuntime.find(player, CameraComponent.class) == null;
@@ -812,8 +832,7 @@ public class CameraScenario implements UIScenario {
 
     /** Where the drawn camera is pointing, wrapped so 350 reads as -10. */
     private static float cameraYaw(TestContext ctx) {
-        return Mth.wrapDegrees(
-                ctx.mc().gameRenderer.getMainCamera().getYRot());
+        return Mth.wrapDegrees(ctx.mc().gameRenderer.getMainCamera().getYRot());
     }
 
     /** Where the body is actually looking — the target the camera is chasing. */
@@ -836,8 +855,7 @@ public class CameraScenario implements UIScenario {
     /** Where the camera sits relative to the player's eyes, which is vanilla's own anchor. */
     private static Vec3 offsetFromEyes(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
-        return ctx.mc().gameRenderer.getMainCamera().getPosition()
-                .subtract(player.getEyePosition(1f));
+        return ctx.mc().gameRenderer.getMainCamera().getPosition().subtract(player.getEyePosition(1f));
     }
 
     /**
@@ -847,12 +865,10 @@ public class CameraScenario implements UIScenario {
      * something the scenario gets to assume: scenarios share one world, so the player arrives facing
      * wherever the last one left them.
      */
-    private record Measurement(Vec3 offset, float bodyYaw) {
-    }
+    private record Measurement(Vec3 offset, float bodyYaw) {}
 
     private static Measurement measurement(TestContext ctx) {
-        return new Measurement(offsetFromEyes(ctx),
-                Mth.wrapDegrees(ctx.mc().player.yBodyRot));
+        return new Measurement(offsetFromEyes(ctx), Mth.wrapDegrees(ctx.mc().player.yBodyRot));
     }
 
     private static double horizontalLength(Vec3 v) {
@@ -877,7 +893,6 @@ public class CameraScenario implements UIScenario {
         if (player == null) {
             return 0;
         }
-        return ctx.mc().gameRenderer.getMainCamera().getPosition()
-                .distanceTo(player.getEyePosition(1f));
+        return ctx.mc().gameRenderer.getMainCamera().getPosition().distanceTo(player.getEyePosition(1f));
     }
 }

@@ -3,14 +3,13 @@ package com.lowdragmc.entitystudio.gui.editor.importer;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.MorphTarget;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
-import org.joml.Matrix4f;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import org.joml.Matrix4f;
 
 /**
  * <b>A skinned mesh weighting more joints than one draw can carry, split into pieces that each can</b> — UE's bone
@@ -24,15 +23,19 @@ final class BoneChunks {
 
     static final int MAX = 256;
 
-    private BoneChunks() {
-    }
+    private BoneChunks() {}
 
     /**
      * @param rawJoints each submesh's joints as the file numbers them (four a vertex, indices into {@code table}) — the
      *                  submesh's own bytes cannot hold them
      */
-    static List<Mesh> split(String name, String[] table, Matrix4f[] inverseBind, List<SubMesh> submeshes,
-                            Function<SubMesh, int[]> rawJoints, int max) {
+    static List<Mesh> split(
+            String name,
+            String[] table,
+            Matrix4f[] inverseBind,
+            List<SubMesh> submeshes,
+            Function<SubMesh, int[]> rawJoints,
+            int max) {
         List<Chunk> chunks = new ArrayList<>();
         Chunk current = new Chunk(submeshes.size());
         int[] triangleJoints = new int[12];
@@ -75,7 +78,10 @@ final class BoneChunks {
                     pieces.add(piece(submeshes.get(s), rawJoints.apply(submeshes.get(s)), chunk, chunk.triangles[s]));
                 }
             }
-            meshes.add(new Mesh(chunks.size() == 1 ? name : name + "_" + (k + 1), localTable, localInverse,
+            meshes.add(new Mesh(
+                    chunks.size() == 1 ? name : name + "_" + (k + 1),
+                    localTable,
+                    localInverse,
                     pieces.toArray(SubMesh[]::new)));
         }
         return meshes;
@@ -93,7 +99,10 @@ final class BoneChunks {
             }
         }
         int n = vertexOf.size();
-        float[] positions = new float[n * 3], normals = new float[n * 3], uv0 = new float[n * 2], weights = new float[n * 4];
+        float[] positions = new float[n * 3],
+                normals = new float[n * 3],
+                uv0 = new float[n * 2],
+                weights = new float[n * 4];
         byte[] colors = from.colors() == null ? null : new byte[n * 4];
         byte[] joints = new byte[n * 4];
         for (var entry : vertexOf.entrySet()) {
@@ -119,7 +128,15 @@ final class BoneChunks {
                 kept.add(sliced);
             }
         }
-        return new SubMesh(from.materialSlot(), positions, normals, uv0, colors, joints, weights, indices,
+        return new SubMesh(
+                from.materialSlot(),
+                positions,
+                normals,
+                uv0,
+                colors,
+                joints,
+                weights,
+                indices,
                 kept.toArray(MorphTarget[]::new));
     }
 

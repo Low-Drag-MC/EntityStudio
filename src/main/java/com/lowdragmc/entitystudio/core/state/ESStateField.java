@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.state;
 
-import org.joml.Vector3f;
-
 import java.util.Objects;
 import java.util.function.Function;
+import org.joml.Vector3f;
 
 /**
  * One replicated value: how to write it, how to read it back, and how to tell whether it changed.
@@ -98,8 +97,8 @@ public abstract class ESStateField<T> {
      *
      * @param scratch reused encoding space for kinds that can only be compared by encoding
      */
-    abstract boolean captureIfChanged(T target, ESStateShadow shadow, int index, int primBase,
-                                      int refBase, ESStateBytes scratch);
+    abstract boolean captureIfChanged(
+            T target, ESStateShadow shadow, int index, int primBase, int refBase, ESStateBytes scratch);
 
     int primSlots() {
         return 1;
@@ -121,8 +120,7 @@ public abstract class ESStateField<T> {
      * on the publish path, which runs for every changed component of every changed entity every
      * tick.
      */
-    <P> ESStateField<P> projectedFrom(String name, int flags, Function<P, T> live,
-                                      Function<P, T> peek) {
+    <P> ESStateField<P> projectedFrom(String name, int flags, Function<P, T> live, Function<P, T> peek) {
         return new Projected<>(name, this, flags, live, peek);
     }
 
@@ -152,8 +150,7 @@ public abstract class ESStateField<T> {
         private final ESStateSchema.BoolGetter<T> getter;
         private final ESStateSchema.BoolSetter<T> setter;
 
-        BoolField(String name, int flags, ESStateSchema.BoolGetter<T> getter,
-                  ESStateSchema.BoolSetter<T> setter) {
+        BoolField(String name, int flags, ESStateSchema.BoolGetter<T> getter, ESStateSchema.BoolSetter<T> setter) {
             super(name, flags);
             this.getter = getter;
             this.setter = setter;
@@ -180,8 +177,8 @@ public abstract class ESStateField<T> {
         }
 
         @Override
-        boolean captureIfChanged(T target, ESStateShadow shadow, int index, int primBase,
-                                 int refBase, ESStateBytes scratch) {
+        boolean captureIfChanged(
+                T target, ESStateShadow shadow, int index, int primBase, int refBase, ESStateBytes scratch) {
             return capturePrim(shadow, index, primBase, getter.get(target) ? 1L : 0L);
         }
 
@@ -205,8 +202,7 @@ public abstract class ESStateField<T> {
         private final ESStateSchema.IntGetter<T> getter;
         private final ESStateSchema.IntSetter<T> setter;
 
-        VarIntField(String name, int flags, ESStateSchema.IntGetter<T> getter,
-                    ESStateSchema.IntSetter<T> setter) {
+        VarIntField(String name, int flags, ESStateSchema.IntGetter<T> getter, ESStateSchema.IntSetter<T> setter) {
             super(name, flags);
             this.getter = getter;
             this.setter = setter;
@@ -233,8 +229,8 @@ public abstract class ESStateField<T> {
         }
 
         @Override
-        boolean captureIfChanged(T target, ESStateShadow shadow, int index, int primBase,
-                                 int refBase, ESStateBytes scratch) {
+        boolean captureIfChanged(
+                T target, ESStateShadow shadow, int index, int primBase, int refBase, ESStateBytes scratch) {
             return capturePrim(shadow, index, primBase, getter.get(target));
         }
 
@@ -258,8 +254,7 @@ public abstract class ESStateField<T> {
         private final ESStateSchema.FloatGetter<T> getter;
         private final ESStateSchema.FloatSetter<T> setter;
 
-        F32Field(String name, int flags, ESStateSchema.FloatGetter<T> getter,
-                 ESStateSchema.FloatSetter<T> setter) {
+        F32Field(String name, int flags, ESStateSchema.FloatGetter<T> getter, ESStateSchema.FloatSetter<T> setter) {
             super(name, flags);
             this.getter = getter;
             this.setter = setter;
@@ -286,12 +281,11 @@ public abstract class ESStateField<T> {
         }
 
         @Override
-        boolean captureIfChanged(T target, ESStateShadow shadow, int index, int primBase,
-                                 int refBase, ESStateBytes scratch) {
+        boolean captureIfChanged(
+                T target, ESStateShadow shadow, int index, int primBase, int refBase, ESStateBytes scratch) {
             // raw bits, so two NaNs of the same shape compare equal and -0.0 is not 0.0 — the wire
             // carries the bits, and the comparison has to mean what the wire means
-            return capturePrim(shadow, index, primBase,
-                    Float.floatToRawIntBits(getter.get(target)) & 0xFFFFFFFFL);
+            return capturePrim(shadow, index, primBase, Float.floatToRawIntBits(getter.get(target)) & 0xFFFFFFFFL);
         }
 
         @Override
@@ -321,8 +315,12 @@ public abstract class ESStateField<T> {
         private final ESStateSchema.FloatSetter<T> setter;
         private final float scale;
 
-        F32QField(String name, int flags, float scale, ESStateSchema.FloatGetter<T> getter,
-                  ESStateSchema.FloatSetter<T> setter) {
+        F32QField(
+                String name,
+                int flags,
+                float scale,
+                ESStateSchema.FloatGetter<T> getter,
+                ESStateSchema.FloatSetter<T> setter) {
             super(name, flags);
             this.getter = getter;
             this.setter = setter;
@@ -351,8 +349,8 @@ public abstract class ESStateField<T> {
         }
 
         @Override
-        boolean captureIfChanged(T target, ESStateShadow shadow, int index, int primBase,
-                                 int refBase, ESStateBytes scratch) {
+        boolean captureIfChanged(
+                T target, ESStateShadow shadow, int index, int primBase, int refBase, ESStateBytes scratch) {
             return capturePrim(shadow, index, primBase, Math.round(getter.get(target) * scale));
         }
 
@@ -378,8 +376,7 @@ public abstract class ESStateField<T> {
         private final Function<T, String> getter;
         private final ESStateSchema.RefSetter<T, String> setter;
 
-        UtfField(String name, int flags, Function<T, String> getter,
-                 ESStateSchema.RefSetter<T, String> setter) {
+        UtfField(String name, int flags, Function<T, String> getter, ESStateSchema.RefSetter<T, String> setter) {
             super(name, flags);
             this.getter = getter;
             this.setter = setter;
@@ -406,8 +403,8 @@ public abstract class ESStateField<T> {
         }
 
         @Override
-        boolean captureIfChanged(T target, ESStateShadow shadow, int index, int primBase,
-                                 int refBase, ESStateBytes scratch) {
+        boolean captureIfChanged(
+                T target, ESStateShadow shadow, int index, int primBase, int refBase, ESStateBytes scratch) {
             String value = getter.apply(target);
             if (shadow.isKnown(index) && Objects.equals(shadow.ref(refBase), value)) {
                 return false;
@@ -450,9 +447,7 @@ public abstract class ESStateField<T> {
         }
 
         private static int pack(Vector3f value) {
-            return ((quantise(value.x) & 0xFF) << 16)
-                    | ((quantise(value.y) & 0xFF) << 8)
-                    | (quantise(value.z) & 0xFF);
+            return ((quantise(value.x) & 0xFF) << 16) | ((quantise(value.y) & 0xFF) << 8) | (quantise(value.z) & 0xFF);
         }
 
         private static int quantise(float component) {
@@ -488,8 +483,8 @@ public abstract class ESStateField<T> {
         }
 
         @Override
-        boolean captureIfChanged(T target, ESStateShadow shadow, int index, int primBase,
-                                 int refBase, ESStateBytes scratch) {
+        boolean captureIfChanged(
+                T target, ESStateShadow shadow, int index, int primBase, int refBase, ESStateBytes scratch) {
             return capturePrim(shadow, index, primBase, pack(getter.apply(target)));
         }
 
@@ -546,8 +541,8 @@ public abstract class ESStateField<T> {
         }
 
         @Override
-        boolean captureIfChanged(T target, ESStateShadow shadow, int index, int primBase,
-                                 int refBase, ESStateBytes scratch) {
+        boolean captureIfChanged(
+                T target, ESStateShadow shadow, int index, int primBase, int refBase, ESStateBytes scratch) {
             Vector3f value = getter.apply(target);
             boolean changed = !shadow.isKnown(index)
                     || shadow.prim(primBase) != Float.floatToRawIntBits(value.x)
@@ -603,8 +598,8 @@ public abstract class ESStateField<T> {
         private final ESStateSchema.CustomWriter<T> writer;
         private final ESStateSchema.CustomReader<T> reader;
 
-        CustomField(String name, int flags, ESStateSchema.CustomWriter<T> writer,
-                    ESStateSchema.CustomReader<T> reader) {
+        CustomField(
+                String name, int flags, ESStateSchema.CustomWriter<T> writer, ESStateSchema.CustomReader<T> reader) {
             super(name, flags);
             this.writer = writer;
             this.reader = reader;
@@ -640,8 +635,8 @@ public abstract class ESStateField<T> {
         }
 
         @Override
-        boolean captureIfChanged(T target, ESStateShadow shadow, int index, int primBase,
-                                 int refBase, ESStateBytes scratch) {
+        boolean captureIfChanged(
+                T target, ESStateShadow shadow, int index, int primBase, int refBase, ESStateBytes scratch) {
             scratch.clear();
             writer.write(target, scratch);
             if (shadow.isKnown(index) && scratch.contentEquals((byte[]) shadow.ref(refBase))) {
@@ -680,8 +675,7 @@ public abstract class ESStateField<T> {
         private final Function<P, T> live;
         private final Function<P, T> peek;
 
-        Projected(String name, ESStateField<T> inner, int flags, Function<P, T> live,
-                  Function<P, T> peek) {
+        Projected(String name, ESStateField<T> inner, int flags, Function<P, T> live, Function<P, T> peek) {
             super(name, flags);
             this.inner = inner;
             this.live = live;
@@ -709,10 +703,9 @@ public abstract class ESStateField<T> {
         }
 
         @Override
-        boolean captureIfChanged(P target, ESStateShadow shadow, int index, int primBase,
-                                 int refBase, ESStateBytes scratch) {
-            return inner.captureIfChanged(peek.apply(target), shadow, index, primBase, refBase,
-                    scratch);
+        boolean captureIfChanged(
+                P target, ESStateShadow shadow, int index, int primBase, int refBase, ESStateBytes scratch) {
+            return inner.captureIfChanged(peek.apply(target), shadow, index, primBase, refBase, scratch);
         }
 
         @Override
@@ -745,9 +738,11 @@ public abstract class ESStateField<T> {
 
         /** Composes instead of stacking — see {@link ESStateField#projectedFrom}. */
         @Override
-        <Q> ESStateField<Q> projectedFrom(String name, int flags, Function<Q, P> outerLive,
-                                          Function<Q, P> outerPeek) {
-            return new Projected<>(name, inner, flags,
+        <Q> ESStateField<Q> projectedFrom(String name, int flags, Function<Q, P> outerLive, Function<Q, P> outerPeek) {
+            return new Projected<>(
+                    name,
+                    inner,
+                    flags,
                     target -> live.apply(outerLive.apply(target)),
                     target -> peek.apply(outerPeek.apply(target)));
         }

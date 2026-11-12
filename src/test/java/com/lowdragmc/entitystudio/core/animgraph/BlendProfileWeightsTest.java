@@ -1,12 +1,12 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link BlendProfileWeights} against Unreal's own wording for the two transition modes
@@ -22,13 +22,13 @@ class BlendProfileWeightsTest {
      * example gives. Which alpha each mode eases is asserted separately, below.
      */
     private static float time(float factor, float alpha) {
-        return BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, factor, alpha,
-                AlphaBlendOption.LINEAR, null);
+        return BlendProfileWeights.boneAlpha(
+                BlendProfileMode.TIME_FACTOR, factor, alpha, AlphaBlendOption.LINEAR, null);
     }
 
     private static float weight(float factor, float alpha) {
-        return BlendProfileWeights.boneAlpha(BlendProfileMode.WEIGHT_FACTOR, factor, alpha,
-                AlphaBlendOption.LINEAR, null);
+        return BlendProfileWeights.boneAlpha(
+                BlendProfileMode.WEIGHT_FACTOR, factor, alpha, AlphaBlendOption.LINEAR, null);
     }
 
     // ------------------------------------------------------------------ time factor
@@ -36,7 +36,7 @@ class BlendProfileWeightsTest {
     @Test
     void aFactorOfOneIsTheTransitionItself() {
         // "Most bones will have a bone factor of 1 [...] it will just follow the main weight."
-        for (float alpha : new float[]{0f, 0.25f, 0.5f, 0.75f, 1f}) {
+        for (float alpha : new float[] {0f, 0.25f, 0.5f, 0.75f, 1f}) {
             assertEquals(alpha, time(1f, alpha), EPS);
         }
     }
@@ -75,15 +75,15 @@ class BlendProfileWeightsTest {
 
     @Test
     void everyTimeFactorIsMonotonicAndBounded() {
-        for (float factor : new float[]{0f, 0.1f, 0.33f, 0.5f, 0.9f, 1f}) {
+        for (float factor : new float[] {0f, 0.1f, 0.33f, 0.5f, 0.9f, 1f}) {
             float previous = -1f;
             for (int step = 0; step <= 20; step++) {
                 float alpha = step / 20f;
                 float value = time(factor, alpha);
-                assertTrue(value >= 0f && value <= 1f,
+                assertTrue(
+                        value >= 0f && value <= 1f,
                         "factor " + factor + " left [0,1] at alpha " + alpha + ": " + value);
-                assertTrue(value >= previous - EPS,
-                        "factor " + factor + " went backwards at alpha " + alpha);
+                assertTrue(value >= previous - EPS, "factor " + factor + " went backwards at alpha " + alpha);
                 previous = value;
             }
         }
@@ -122,9 +122,12 @@ class BlendProfileWeightsTest {
     void aMaskHasNoOpinionAboutATransitionsTiming() {
         // A mask's number is an alpha, not a timing — asked as a transition modifier it answers with
         // the transition's own alpha, which is "no profile" rather than a reinterpretation.
-        for (float factor : new float[]{0f, 0.5f, 1f}) {
-            assertEquals(0.37f, BlendProfileWeights.boneAlpha(BlendProfileMode.BLEND_MASK, factor, 0.37f,
-                    AlphaBlendOption.LINEAR, null), EPS);
+        for (float factor : new float[] {0f, 0.5f, 1f}) {
+            assertEquals(
+                    0.37f,
+                    BlendProfileWeights.boneAlpha(
+                            BlendProfileMode.BLEND_MASK, factor, 0.37f, AlphaBlendOption.LINEAR, null),
+                    EPS);
         }
     }
 
@@ -145,16 +148,20 @@ class BlendProfileWeightsTest {
         // from "does not ease at all". 0.15 / 0.5 = 0.3, and ease(0.3) = 0.216.
         float linear = 0.15f;
 
-        assertEquals(cubic.apply(0.3f),
+        assertEquals(
+                cubic.apply(0.3f),
                 BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, 0.5f, linear, cubic, null),
                 EPS);
-        assertTrue(Math.abs(cubic.apply(0.3f) - 0.3f) > 1e-2f,
+        assertTrue(
+                Math.abs(cubic.apply(0.3f) - 0.3f) > 1e-2f,
                 "the sample must not sit on the easing's fixed point, or this proves nothing");
         // weight: ease(0.15) * 2, which is NOT ease(0.15 * 2)
-        assertEquals(cubic.apply(linear) * 2f,
+        assertEquals(
+                cubic.apply(linear) * 2f,
                 BlendProfileWeights.boneAlpha(BlendProfileMode.WEIGHT_FACTOR, 2f, linear, cubic, null),
                 EPS);
-        assertTrue(Math.abs(cubic.apply(linear) * 2f - cubic.apply(linear * 2f)) > 1e-3f,
+        assertTrue(
+                Math.abs(cubic.apply(linear) * 2f - cubic.apply(linear * 2f)) > 1e-3f,
                 "the fixture must be able to tell the two orders apart, or it proves nothing");
     }
 
@@ -163,17 +170,19 @@ class BlendProfileWeightsTest {
         AlphaBlendOption cubic = AlphaBlendOption.HERMITE_CUBIC;
         // factor 1 is "this bone is not in the table", and then both modes collapse to the
         // transition's own eased alpha — the same number every bone of a plain crossfade gets
-        assertEquals(cubic.apply(0.3f),
-                BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, 1f, 0.3f, cubic, null), EPS);
-        assertEquals(cubic.apply(0.3f),
+        assertEquals(
+                cubic.apply(0.3f),
+                BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, 1f, 0.3f, cubic, null),
+                EPS);
+        assertEquals(
+                cubic.apply(0.3f),
                 BlendProfileWeights.boneAlpha(BlendProfileMode.WEIGHT_FACTOR, 1f, 0.3f, cubic, null),
                 EPS);
     }
 
     @Test
     void aNullEasingIsTakenAsLinearRatherThanThrowing() {
-        assertEquals(0.4f,
-                BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, 1f, 0.4f, null, null), EPS);
+        assertEquals(0.4f, BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, 1f, 0.4f, null, null), EPS);
     }
 
     /**
@@ -190,16 +199,21 @@ class BlendProfileWeightsTest {
         float begin = custom.apply(0f, fromAThird);
         assertEquals(0.3f, begin, EPS, "the fixture's curve has to start above the floor");
 
-        float boneAlpha = custom.apply(0.5f, fromAThird);      // factor 0.5 halves the time: 0.25 -> 0.5
-        assertEquals(begin + boneAlpha * (1f - begin), BlendProfileWeights.boneAlpha(
-                BlendProfileMode.TIME_FACTOR, 0.5f, 0.25f, custom, fromAThird), EPS);
-        assertTrue(Math.abs(begin + boneAlpha * (1f - begin) - boneAlpha) > 1e-2f,
+        float boneAlpha = custom.apply(0.5f, fromAThird); // factor 0.5 halves the time: 0.25 -> 0.5
+        assertEquals(
+                begin + boneAlpha * (1f - begin),
+                BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, 0.5f, 0.25f, custom, fromAThird),
+                EPS);
+        assertTrue(
+                Math.abs(begin + boneAlpha * (1f - begin) - boneAlpha) > 1e-2f,
                 "and the term has to be worth something at this sample, or this proves nothing");
 
         // ⚠️ the factor >= 1 fast path is Unreal's own and has NO begin term: it returns the
         // transition's eased alpha unchanged ("it will just follow the main weight")
-        assertEquals(custom.apply(0.25f, fromAThird), BlendProfileWeights.boneAlpha(
-                BlendProfileMode.TIME_FACTOR, 1f, 0.25f, custom, fromAThird), EPS);
+        assertEquals(
+                custom.apply(0.25f, fromAThird),
+                BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, 1f, 0.25f, custom, fromAThird),
+                EPS);
     }
 
     /** A drawn curve eases each mode in the same place a built-in option does. */
@@ -209,12 +223,18 @@ class BlendProfileWeightsTest {
         AlphaBlendOption custom = AlphaBlendOption.CUSTOM;
         float linear = 0.25f;
 
-        assertEquals(custom.apply(0.5f, drawn), BlendProfileWeights.boneAlpha(
-                BlendProfileMode.TIME_FACTOR, 0.5f, linear, custom, drawn), EPS);
-        assertEquals(custom.apply(linear, drawn) * 2f, BlendProfileWeights.boneAlpha(
-                BlendProfileMode.WEIGHT_FACTOR, 2f, linear, custom, drawn), EPS);
-        assertEquals(custom.apply(linear, drawn), BlendProfileWeights.boneAlpha(
-                BlendProfileMode.BLEND_MASK, 1f, linear, custom, drawn), EPS);
+        assertEquals(
+                custom.apply(0.5f, drawn),
+                BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, 0.5f, linear, custom, drawn),
+                EPS);
+        assertEquals(
+                custom.apply(linear, drawn) * 2f,
+                BlendProfileWeights.boneAlpha(BlendProfileMode.WEIGHT_FACTOR, 2f, linear, custom, drawn),
+                EPS);
+        assertEquals(
+                custom.apply(linear, drawn),
+                BlendProfileWeights.boneAlpha(BlendProfileMode.BLEND_MASK, 1f, linear, custom, drawn),
+                EPS);
     }
 
     /** Linear keys at (time, value) pairs. */
@@ -229,7 +249,9 @@ class BlendProfileWeightsTest {
     /** Custom without a curve is linear, so an unprofiled bone reads the alpha unchanged. */
     @Test
     void aCustomEasingWithNoCurveIsLinear() {
-        assertEquals(0.3f, BlendProfileWeights.boneAlpha(
-                BlendProfileMode.TIME_FACTOR, 1f, 0.3f, AlphaBlendOption.CUSTOM, null), EPS);
+        assertEquals(
+                0.3f,
+                BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, 1f, 0.3f, AlphaBlendOption.CUSTOM, null),
+                EPS);
     }
 }

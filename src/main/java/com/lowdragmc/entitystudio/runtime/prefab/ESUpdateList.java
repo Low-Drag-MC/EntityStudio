@@ -255,8 +255,10 @@ public final class ESUpdateList {
      *                on several threads. <b>Null runs each one inline, immediately</b> — which is the
      *                serial path, and is what the renderer's catch-up and every test take
      */
-    public int runFrame(float deltaSeconds, boolean ownerSeen,
-                        @org.jetbrains.annotations.Nullable java.util.List<ESComponent> workers) {
+    public int runFrame(
+            float deltaSeconds,
+            boolean ownerSeen,
+            @org.jetbrains.annotations.Nullable java.util.List<ESComponent> workers) {
         require(Phase.FRAME);
         ESComponent[] components = list;
         int ran = 0;
@@ -307,5 +309,4 @@ public final class ESUpdateList {
                     + "and was asked to run the " + expected + " pass over them");
         }
     }
-
 }

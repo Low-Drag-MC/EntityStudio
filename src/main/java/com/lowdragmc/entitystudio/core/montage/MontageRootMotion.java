@@ -2,10 +2,9 @@ package com.lowdragmc.entitystudio.core.montage;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.List;
 
 /**
  * {@code UAnimMontage::ExtractRootMotionFromTrackRange} ({@code AnimMontage.cpp:953-965}): the
@@ -38,8 +37,7 @@ public final class MontageRootMotion {
         Clip clip(int segmentIndex);
     }
 
-    private MontageRootMotion() {
-    }
+    private MontageRootMotion() {}
 
     /**
      * Adds the travel between {@code previousTrackPos} and {@code currentTrackPos} into
@@ -53,8 +51,13 @@ public final class MontageRootMotion {
      * @return whether the first slot track has any segment that offers root motion at all — not
      *         whether this particular step crossed one
      */
-    public static boolean accumulate(Montage montage, SegmentClips clips, float previousTrackPos,
-                                     float currentTrackPos, float[] out, Vector3f scratch) {
+    public static boolean accumulate(
+            Montage montage,
+            SegmentClips clips,
+            float previousTrackPos,
+            float currentTrackPos,
+            float[] out,
+            Vector3f scratch) {
         return accumulate(montage, clips, previousTrackPos, currentTrackPos, out, scratch, false);
     }
 
@@ -66,9 +69,14 @@ public final class MontageRootMotion {
      * <p>A range that runs backwards visits the segments last to first, as Unreal's
      * ({@code AnimCompositeBase.cpp:293-311}: "must extract root motion in right order sequentially").
      */
-    public static boolean accumulate(Montage montage, SegmentClips clips, float previousTrackPos,
-                                     float currentTrackPos, float[] out, Vector3f scratch,
-                                     boolean ignoreEnableRootMotion) {
+    public static boolean accumulate(
+            Montage montage,
+            SegmentClips clips,
+            float previousTrackPos,
+            float currentTrackPos,
+            float[] out,
+            Vector3f scratch,
+            boolean ignoreEnableRootMotion) {
         if (montage.slotTrackCount() == 0) {
             return false;
         }

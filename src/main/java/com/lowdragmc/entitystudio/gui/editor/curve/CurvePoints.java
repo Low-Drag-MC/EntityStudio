@@ -5,13 +5,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.TaffyPosition;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The keys and tangent handles of a curve plot, as elements of their own</b> — as Photon's curve graph has them — so that the
@@ -35,6 +34,7 @@ final class CurvePoints {
 
         @Nullable
         private RichCurveKey key;
+
         private int type;
         private float centerX;
         private float centerY;

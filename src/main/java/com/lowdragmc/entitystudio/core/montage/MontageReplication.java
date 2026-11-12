@@ -2,8 +2,6 @@ package com.lowdragmc.entitystudio.core.montage;
 
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -12,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * What the authority says about its montages, and what a copy does with it (doc 24 §4.5) — GAS's
@@ -45,12 +44,18 @@ public final class MontageReplication {
     private static final float POSITION_UNIT = 1000f;
 
     /** One instance as the authority describes it. {@code next[i]} is section i's link, or -1. */
-    public record Record(String ref, int instanceId, int predictionKey, float position, float playRate,
-                         boolean stopped, float blendTime, int section, int[] next) {
-    }
+    public record Record(
+            String ref,
+            int instanceId,
+            int predictionKey,
+            float position,
+            float playRate,
+            boolean stopped,
+            float blendTime,
+            int section,
+            int[] next) {}
 
-    private MontageReplication() {
-    }
+    private MontageReplication() {}
 
     /** Every valid instance the player can name, in play order. */
     public static void write(MontagePlayer player, ESStateOut out) {
@@ -124,16 +129,20 @@ public final class MontageReplication {
      *                      minted the key it is old news, and on any other copy it is a montage
      *                      that must be played. See the branch that reads it.
      */
-    public static void apply(List<Record> records, MontagePlayer player, Function<String, Montage> montages,
-                             Map<Integer, Integer> mapping, Consumer<String> missing,
-                             boolean predictedHere) {
+    public static void apply(
+            List<Record> records,
+            MontagePlayer player,
+            Function<String, Montage> montages,
+            Map<Integer, Integer> mapping,
+            Consumer<String> missing,
+            boolean predictedHere) {
         Set<Integer> listed = new HashSet<>();
         for (Record record : records) {
             listed.add(record.instanceId());
             MontageInstance local = localFor(record, player, mapping);
             if (local == null) {
                 if (record.stopped()) {
-                    continue;   // over before it was ever heard of here
+                    continue; // over before it was ever heard of here
                 }
                 /*
                  * ⭐⭐⭐ <b>Stale news about a play this copy already made and finished.</b>
@@ -170,7 +179,8 @@ public final class MontageReplication {
                 continue;
             }
             int id = local.instanceId();
-            // ⚠️ Not a rate this copy set ahead of the authority it asked, until the authority is heard to have answered:
+            // ⚠️ Not a rate this copy set ahead of the authority it asked, until the authority is heard to have
+            // answered:
             // a record written before the request was served would undo it (MontageInstance.isRateHeld)
             if (record.playRate() != local.playRate() && !local.isRateHeld()) {
                 player.setPlayRateOf(id, record.playRate());
@@ -210,13 +220,17 @@ public final class MontageReplication {
                 boolean movedOnAsTheRecordExpects = record.section() >= 0
                         && record.section() < record.next().length
                         && record.next()[record.section()] == here;
-                // ⚠️ …or as this copy's own link says, one it set ahead of the authority and still holds: it followed that
+                // ⚠️ …or as this copy's own link says, one it set ahead of the authority and still holds: it followed
+                // that
                 // link out of the record's section, and the record — written before the request was served — names the
                 // link it replaced (MontageInstance.isLinkHeld)
-                boolean movedOnAsItsOwnLinkSays = local.isLinkHeld(record.section())
-                        && local.nextSectionIndex(record.section()) == here;
-                if (!movedOnAsTheRecordExpects && !movedOnAsItsOwnLinkSays && !wentOnByAReplacedLink(record, local, here)
-                        && record.section() >= 0 && record.section() < local.montage().sectionCount()) {
+                boolean movedOnAsItsOwnLinkSays =
+                        local.isLinkHeld(record.section()) && local.nextSectionIndex(record.section()) == here;
+                if (!movedOnAsTheRecordExpects
+                        && !movedOnAsItsOwnLinkSays
+                        && !wentOnByAReplacedLink(record, local, here)
+                        && record.section() >= 0
+                        && record.section() < local.montage().sectionCount()) {
                     player.setPositionOf(id, local.montage().sectionStart(record.section()), false);
                 }
             } else if (!predictedHere(record, local)
@@ -240,7 +254,8 @@ public final class MontageReplication {
             // a play this copy predicted (only its own plays carry a key here) ends on its own — see
             // predictedHere
             if (local != null && local.isActive() && local.predictionKey() == 0) {
-                player.stopInstance(local.instanceId(), local.montage().blendOut().time());
+                player.stopInstance(
+                        local.instanceId(), local.montage().blendOut().time());
             }
             known.remove();
         }
@@ -304,7 +319,8 @@ public final class MontageReplication {
     private static boolean wentOnByAReplacedLink(Record record, MontageInstance local, int here) {
         int sections = Math.min(record.next().length, local.montage().sectionCount());
         for (int held = 0; held < sections; held++) {
-            if (local.isLinkHeld(held) && record.next()[held] == record.section()
+            if (local.isLinkHeld(held)
+                    && record.next()[held] == record.section()
                     && (here == held || here == local.nextSectionIndex(held))) {
                 return true;
             }

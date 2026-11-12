@@ -47,8 +47,8 @@ public abstract class KeyboardHandlerMixin {
     private int entitystudio$keyAction = GLFW.GLFW_PRESS;
 
     @Inject(method = "keyPress", at = @At("HEAD"))
-    private void entitystudio$keyActionStarts(long window, int key, int scanCode, int action, int modifiers,
-                                              CallbackInfo ci) {
+    private void entitystudio$keyActionStarts(
+            long window, int key, int scanCode, int action, int modifiers, CallbackInfo ci) {
         entitystudio$keyAction = action;
         ClientKeyEdges.debugComboHandled(GLFW.GLFW_KEY_UNKNOWN);
     }
@@ -62,8 +62,8 @@ public abstract class KeyboardHandlerMixin {
     }
 
     @Inject(method = "keyPress", at = @At("RETURN"))
-    private void entitystudio$keyActionEnds(long window, int key, int scanCode, int action, int modifiers,
-                                            CallbackInfo ci) {
+    private void entitystudio$keyActionEnds(
+            long window, int key, int scanCode, int action, int modifiers, CallbackInfo ci) {
         entitystudio$keyAction = GLFW.GLFW_PRESS;
     }
 

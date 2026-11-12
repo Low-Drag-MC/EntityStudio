@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * How several things asking for movement at once add up to one request.
@@ -45,9 +45,14 @@ class MoveIntentBuilderTest {
         out.move(0f, 1f);
 
         MoveIntent intent = out.build(0);
-        float length = (float) Math.hypot(CharacterIntentBlock.of(intent).forward, CharacterIntentBlock.of(intent).strafe);
+        float length =
+                (float) Math.hypot(CharacterIntentBlock.of(intent).forward, CharacterIntentBlock.of(intent).strafe);
         assertEquals(1f, length, 1e-5f, "clamped to the unit disc");
-        assertEquals(CharacterIntentBlock.of(intent).forward, CharacterIntentBlock.of(intent).strafe, 1e-5f, "and still on the diagonal");
+        assertEquals(
+                CharacterIntentBlock.of(intent).forward,
+                CharacterIntentBlock.of(intent).strafe,
+                1e-5f,
+                "and still on the diagonal");
     }
 
     /**
@@ -69,8 +74,12 @@ class MoveIntentBuilderTest {
         second.move(0.8f, 0.9f);
         second.move(0.8f, 0.1f);
 
-        assertEquals(CharacterIntentBlock.of(first.build(0)).forward, CharacterIntentBlock.of(second.build(0)).forward, 1e-6f);
-        assertEquals(CharacterIntentBlock.of(first.build(0)).strafe, CharacterIntentBlock.of(second.build(0)).strafe, 1e-6f);
+        assertEquals(
+                CharacterIntentBlock.of(first.build(0)).forward,
+                CharacterIntentBlock.of(second.build(0)).forward,
+                1e-6f);
+        assertEquals(
+                CharacterIntentBlock.of(first.build(0)).strafe, CharacterIntentBlock.of(second.build(0)).strafe, 1e-6f);
     }
 
     /** Bits are or-ed: one producer wanting to jump is enough, and none of them can veto. */
@@ -79,7 +88,7 @@ class MoveIntentBuilderTest {
         MoveIntentBuilder out = new MoveIntentBuilder();
         out.reset(0f, 0f);
         out.flag(MoveFlags.JUMP, true);
-        out.flag(MoveFlags.JUMP, false);   // "I do not want to jump" is not a veto
+        out.flag(MoveFlags.JUMP, false); // "I do not want to jump" is not a veto
         out.flag(MoveFlags.SPRINT, true);
 
         MoveIntent intent = out.build(0);

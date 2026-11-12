@@ -20,8 +20,7 @@ public class TargetingPresetResource extends Resource<TargetingPreset> {
 
     public static final TargetingPresetResource INSTANCE = new TargetingPresetResource();
 
-    protected TargetingPresetResource() {
-    }
+    protected TargetingPresetResource() {}
 
     @Override
     public IGuiTexture getIcon() {
@@ -37,7 +36,11 @@ public class TargetingPresetResource extends Resource<TargetingPreset> {
     @Override
     public ResourceProviderContainer<TargetingPreset> createResourceProviderContainer(
             IResourceProvider<TargetingPreset> provider) {
-        return new InputAssetContainer<>(provider, getIcon(), ESIcons.TARGETING_PRESET_BG, TargetingPreset::new,
+        return new InputAssetContainer<>(
+                provider,
+                getIcon(),
+                ESIcons.TARGETING_PRESET_BG,
+                TargetingPreset::new,
                 preset -> TargetingPresetCodec.read(TargetingPresetCodec.write(preset)));
     }
 

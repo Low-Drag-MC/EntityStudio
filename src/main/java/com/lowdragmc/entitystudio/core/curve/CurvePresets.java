@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.core.curve;
 
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -18,43 +17,60 @@ import java.util.function.Supplier;
 public final class CurvePresets {
 
     /** A built-in shape: its name in the library, and a new curve of it. */
-    public record Preset(String name, Supplier<RichCurve> curve) {
-    }
+    public record Preset(String name, Supplier<RichCurve> curve) {}
 
     /** The slope at an end key past which the key takes the slope to its neighbour instead: a circle's end is upright. */
     private static final float STEEPEST_END = 8.0f;
+
     private static final float SLOPE_STEP = 1e-4f;
 
     public static final List<Preset> ALL = List.of(
             new Preset("Linear", () -> line(0, 1)),
             new Preset("Linear Down", () -> line(1, 0)),
-            new Preset("Smooth", () -> cubic(new float[]{0, 1}, new float[]{0, 1}, new float[]{0, 0})),
-            new Preset("Smooth Down", () -> cubic(new float[]{0, 1}, new float[]{1, 0}, new float[]{0, 0})),
-            new Preset("Ease In", () -> cubic(new float[]{0, 1}, new float[]{0, 1}, new float[]{0, 2})),
-            new Preset("Ease Out", () -> cubic(new float[]{0, 1}, new float[]{0, 1}, new float[]{2, 0})),
+            new Preset("Smooth", () -> cubic(new float[] {0, 1}, new float[] {0, 1}, new float[] {0, 0})),
+            new Preset("Smooth Down", () -> cubic(new float[] {0, 1}, new float[] {1, 0}, new float[] {0, 0})),
+            new Preset("Ease In", () -> cubic(new float[] {0, 1}, new float[] {0, 1}, new float[] {0, 2})),
+            new Preset("Ease Out", () -> cubic(new float[] {0, 1}, new float[] {0, 1}, new float[] {2, 0})),
             new Preset("Sinusoidal", () -> sampled(AlphaBlendOption.SINUSOIDAL, 0, 0.25f, 0.5f, 0.75f, 1)),
-            new Preset("Quadratic In Out",
-                    () -> cubic(new float[]{0, 0.5f, 1}, new float[]{0, 0.5f, 1}, new float[]{0, 2, 0})),
-            new Preset("Cubic In Out",
-                    () -> cubic(new float[]{0, 0.5f, 1}, new float[]{0, 0.5f, 1}, new float[]{0, 3, 0})),
+            new Preset(
+                    "Quadratic In Out",
+                    () -> cubic(new float[] {0, 0.5f, 1}, new float[] {0, 0.5f, 1}, new float[] {0, 2, 0})),
+            new Preset(
+                    "Cubic In Out",
+                    () -> cubic(new float[] {0, 0.5f, 1}, new float[] {0, 0.5f, 1}, new float[] {0, 3, 0})),
             new Preset("Quartic In Out", () -> sampled(AlphaBlendOption.QUARTIC_IN_OUT, 0, 0.25f, 0.5f, 0.75f, 1)),
             new Preset("Quintic In Out", () -> sampled(AlphaBlendOption.QUINTIC_IN_OUT, 0, 0.25f, 0.5f, 0.75f, 1)),
             // a circle's end is upright: keys closer and closer to it
-            new Preset("Circular In",
-                    () -> sampled(AlphaBlendOption.CIRCULAR_IN, 0, 0.5f, 0.8f, 0.95f, 0.99f, 0.998f, 1)),
-            new Preset("Circular Out",
+            new Preset(
+                    "Circular In", () -> sampled(AlphaBlendOption.CIRCULAR_IN, 0, 0.5f, 0.8f, 0.95f, 0.99f, 0.998f, 1)),
+            new Preset(
+                    "Circular Out",
                     () -> sampled(AlphaBlendOption.CIRCULAR_OUT, 0, 0.002f, 0.01f, 0.05f, 0.2f, 0.5f, 1)),
-            new Preset("Circular In Out", () -> sampled(AlphaBlendOption.CIRCULAR_IN_OUT,
-                    0, 0.25f, 0.4f, 0.475f, 0.495f, 0.499f, 0.501f, 0.505f, 0.525f, 0.6f, 0.75f, 1)),
+            new Preset(
+                    "Circular In Out",
+                    () -> sampled(
+                            AlphaBlendOption.CIRCULAR_IN_OUT,
+                            0,
+                            0.25f,
+                            0.4f,
+                            0.475f,
+                            0.495f,
+                            0.499f,
+                            0.501f,
+                            0.505f,
+                            0.525f,
+                            0.6f,
+                            0.75f,
+                            1)),
             new Preset("Exp In", () -> sampled(AlphaBlendOption.EXP_IN, 0, 0.5f, 0.75f, 0.9f, 1)),
             new Preset("Exp Out", () -> sampled(AlphaBlendOption.EXP_OUT, 0, 0.1f, 0.25f, 0.5f, 1)),
-            new Preset("Exp In Out",
+            new Preset(
+                    "Exp In Out",
                     () -> sampled(AlphaBlendOption.EXP_IN_OUT, 0, 0.25f, 0.375f, 0.45f, 0.5f, 0.55f, 0.625f, 0.75f, 1)),
-            new Preset("Bump", () -> cubic(new float[]{0, 0.5f, 1}, new float[]{0, 1, 0}, new float[]{0, 0, 0})),
-            new Preset("Dip", () -> cubic(new float[]{0, 0.5f, 1}, new float[]{1, 0, 1}, new float[]{0, 0, 0})));
+            new Preset("Bump", () -> cubic(new float[] {0, 0.5f, 1}, new float[] {0, 1, 0}, new float[] {0, 0, 0})),
+            new Preset("Dip", () -> cubic(new float[] {0, 0.5f, 1}, new float[] {1, 0, 1}, new float[] {0, 0, 0})));
 
-    private CurvePresets() {
-    }
+    private CurvePresets() {}
 
     /** A new Linear: (0, 0) to (1, 1) — what a blend's curve of no keys is shown as, the line it plays. */
     public static RichCurve linear() {

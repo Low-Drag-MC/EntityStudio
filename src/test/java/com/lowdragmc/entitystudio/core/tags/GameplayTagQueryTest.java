@@ -1,12 +1,5 @@
 package com.lowdragmc.entitystudio.core.tags;
 
-import com.google.gson.JsonPrimitive;
-import com.mojang.serialization.JsonOps;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static com.lowdragmc.entitystudio.core.tags.GameplayTagQuery.Expr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -15,6 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.google.gson.JsonPrimitive;
+import com.mojang.serialization.JsonOps;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /** {@link GameplayTagQuery}: the nine kinds, the text form, and the empty query. */
 class GameplayTagQueryTest {
@@ -55,8 +54,10 @@ class GameplayTagQueryTest {
         Expr incapacitated = Expr.anyTags(STUNNED, DEAD);
         assertTrue(GameplayTagQuery.of(Expr.anyOf(armed, incapacitated)).matches(held(DEAD)));
         assertFalse(GameplayTagQuery.of(Expr.anyOf(armed, incapacitated)).matches(held(HEAVY)));
-        assertTrue(GameplayTagQuery.of(Expr.allOf(armed, Expr.noneOf(incapacitated))).matches(held(ARMED)));
-        assertFalse(GameplayTagQuery.of(Expr.allOf(armed, Expr.noneOf(incapacitated))).matches(held(ARMED, STUNNED)));
+        assertTrue(GameplayTagQuery.of(Expr.allOf(armed, Expr.noneOf(incapacitated)))
+                .matches(held(ARMED)));
+        assertFalse(GameplayTagQuery.of(Expr.allOf(armed, Expr.noneOf(incapacitated)))
+                .matches(held(ARMED, STUNNED)));
         assertTrue(GameplayTagQuery.of(Expr.noneOf(armed, incapacitated)).matches(held(HEAVY)));
     }
 
@@ -101,7 +102,8 @@ class GameplayTagQueryTest {
 
     @Test
     void whitespaceAndCaseAreFree() {
-        GameplayTagQuery loose = GameplayTagQuery.parse("  allOf ( any( State.Armed ) ,none(state.stunned ,state.dead) ) ");
+        GameplayTagQuery loose =
+                GameplayTagQuery.parse("  allOf ( any( State.Armed ) ,none(state.stunned ,state.dead) ) ");
         assertEquals("allOf(any(state.armed), none(state.stunned, state.dead))", loose.write());
     }
 
@@ -149,14 +151,17 @@ class GameplayTagQueryTest {
 
     @Test
     void theShortcuts() {
-        assertEquals(GameplayTagQuery.parse("any(state.stunned, state.dead)"),
+        assertEquals(
+                GameplayTagQuery.parse("any(state.stunned, state.dead)"),
                 GameplayTagQuery.matchingAny(held(STUNNED, DEAD)));
-        assertEquals(GameplayTagQuery.parse("all(state.stunned, state.dead)"),
+        assertEquals(
+                GameplayTagQuery.parse("all(state.stunned, state.dead)"),
                 GameplayTagQuery.matchingAll(held(STUNNED, DEAD)));
         assertEquals(GameplayTagQuery.parse("none(state.stunned)"), GameplayTagQuery.matchingNone(held(STUNNED)));
-        assertEquals(GameplayTagQuery.parse("anyExact(state.stunned)"),
-                GameplayTagQuery.matchingAnyExact(held(STUNNED)));
-        assertEquals(GameplayTagQuery.parse("allExact(state.stunned, state.dead)"),
+        assertEquals(
+                GameplayTagQuery.parse("anyExact(state.stunned)"), GameplayTagQuery.matchingAnyExact(held(STUNNED)));
+        assertEquals(
+                GameplayTagQuery.parse("allExact(state.stunned, state.dead)"),
                 GameplayTagQuery.matchingAllExact(held(STUNNED, DEAD)));
         assertEquals(GameplayTagQuery.parse("all(state.stunned)"), GameplayTagQuery.matchingTag(STUNNED));
     }
@@ -168,31 +173,45 @@ class GameplayTagQueryTest {
     @Test
     void aShortcutOverNoTagsIsStillAQuery() {
         GameplayTagContainer anything = held(STUNNED);
-        assertTrue(!GameplayTagQuery.matchingAll(held()).isEmpty() && GameplayTagQuery.matchingAll(held()).matches(anything));
+        assertTrue(!GameplayTagQuery.matchingAll(held()).isEmpty()
+                && GameplayTagQuery.matchingAll(held()).matches(anything));
         assertTrue(GameplayTagQuery.matchingNone(held()).matches(anything));
         assertTrue(!GameplayTagQuery.matchingAny(held()).isEmpty());
         assertFalse(GameplayTagQuery.matchingAny(held()).matches(anything));
         assertFalse(GameplayTagQuery.matchingTag(GameplayTag.NONE).isEmpty());
         assertFalse(GameplayTagQuery.matchingTag(GameplayTag.NONE).matches(anything));
-        assertEquals(GameplayTagQuery.matchingAll(held()),
-                GameplayTagQuery.parse(GameplayTagQuery.matchingAll(held()).write()), "and it survives its text");
+        assertEquals(
+                GameplayTagQuery.matchingAll(held()),
+                GameplayTagQuery.parse(GameplayTagQuery.matchingAll(held()).write()),
+                "and it survives its text");
     }
 
     @Test
     void codecIsTheText() {
         GameplayTagQuery query = GameplayTagQuery.parse("none(state.dead)");
-        var encoded = GameplayTagQuery.CODEC.encodeStart(JsonOps.INSTANCE, query).getOrThrow();
+        var encoded =
+                GameplayTagQuery.CODEC.encodeStart(JsonOps.INSTANCE, query).getOrThrow();
         assertEquals(new JsonPrimitive("none(state.dead)"), encoded);
-        assertEquals(query, GameplayTagQuery.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow());
-        assertTrue(GameplayTagQuery.CODEC.parse(JsonOps.INSTANCE, new JsonPrimitive("none(")).isError());
-        assertSame(GameplayTagQuery.EMPTY, GameplayTagQuery.CODEC.parse(JsonOps.INSTANCE, new JsonPrimitive("")).getOrThrow());
+        assertEquals(
+                query, GameplayTagQuery.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow());
+        assertTrue(GameplayTagQuery.CODEC
+                .parse(JsonOps.INSTANCE, new JsonPrimitive("none("))
+                .isError());
+        assertSame(
+                GameplayTagQuery.EMPTY,
+                GameplayTagQuery.CODEC
+                        .parse(JsonOps.INSTANCE, new JsonPrimitive(""))
+                        .getOrThrow());
     }
 
     @Test
     void equalityIsStructural() {
         assertEquals(GameplayTagQuery.parse("any(a, b)"), GameplayTagQuery.parse("any(a, b)"));
-        assertEquals(GameplayTagQuery.parse("any(a, b)").hashCode(), GameplayTagQuery.parse("any(a, b)").hashCode());
-        assertFalse(GameplayTagQuery.parse("any(a, b)").equals(GameplayTagQuery.parse("any(b, a)")),
+        assertEquals(
+                GameplayTagQuery.parse("any(a, b)").hashCode(),
+                GameplayTagQuery.parse("any(a, b)").hashCode());
+        assertFalse(
+                GameplayTagQuery.parse("any(a, b)").equals(GameplayTagQuery.parse("any(b, a)")),
                 "operand order is part of the expression");
         assertFalse(GameplayTagQuery.parse("any(a)").equals(GameplayTagQuery.parse("all(a)")));
     }

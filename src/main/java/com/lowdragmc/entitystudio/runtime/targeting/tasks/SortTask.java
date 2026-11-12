@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.runtime.targeting.TargetingRequest;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingResult;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingTask;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-
 import java.util.Comparator;
 import java.util.List;
 

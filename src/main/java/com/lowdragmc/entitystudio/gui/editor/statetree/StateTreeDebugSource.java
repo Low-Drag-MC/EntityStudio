@@ -2,10 +2,9 @@ package com.lowdragmc.entitystudio.gui.editor.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTrace;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Locale;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A running tree the editor's views show</b> (doc 55) — Unreal's {@code FStateTreeDebugger} as its States view reads it: the
@@ -21,6 +20,7 @@ public interface StateTreeDebugSource {
     int ACTIVE = 0xFFFFFF00;
     /** Unreal's debugger accents ({@code StateTreeStyle.cpp:84-104}): green for a success, red for a failure and a breakpoint. */
     int GREEN = 0xFF8BC24A;
+
     int RED = 0xFFFF4040;
     /** …and yellow for a warning, a selected state, a task still running. */
     int YELLOW = 0xFFFFDC1A;

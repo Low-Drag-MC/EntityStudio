@@ -6,7 +6,6 @@ import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceContainer;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.editor.ui.view.ResourceView;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -17,19 +16,19 @@ import java.util.List;
  */
 public final class ResourcePages {
 
-    private ResourcePages() {
-    }
+    private ResourcePages() {}
 
     /** Each open page of {@code resource} listing {@code provider}. */
-    public static List<ResourceProviderContainer<?>> showing(Editor editor, Resource<?> resource,
-                                                            IResourceProvider<?> provider) {
+    public static List<ResourceProviderContainer<?>> showing(
+            Editor editor, Resource<?> resource, IResourceProvider<?> provider) {
         List<ResourceProviderContainer<?>> pages = new ArrayList<>();
         for (var view : editor.rootWindow.getAllViews()) {
             if (!(view instanceof ResourceView resources)) {
                 continue;
             }
             for (var content : resources.tabView.getTabContents().values()) {
-                if (content instanceof ResourceContainer<?> container && container.resourceInstance.resource == resource) {
+                if (content instanceof ResourceContainer<?> container
+                        && container.resourceInstance.resource == resource) {
                     for (var child : container.providerContainer.getChildren()) {
                         if (child instanceof ResourceProviderContainer<?> page && page.resourceProvider == provider) {
                             pages.add(page);

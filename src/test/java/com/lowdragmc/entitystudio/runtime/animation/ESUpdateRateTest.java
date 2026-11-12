@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * Update Rate Optimization: which frames an entity's animation is recomputed on, and what the ones
@@ -70,7 +70,7 @@ class ESUpdateRateTest {
     @Test
     void whatNothingIsDrawingRunsAtAQuarterRate() {
         ESUpdateRate rate = new ESUpdateRate(0);
-        rate.advance(0, 1f / 60f, false, 0f);   // forced: nothing had been drawn before it either
+        rate.advance(0, 1f / 60f, false, 0f); // forced: nothing had been drawn before it either
         int evaluated = 0;
         for (int id = 1; id <= 12; id++) {
             rate.advance(id, 1f / 60f, false, 0f);
@@ -113,13 +113,13 @@ class ESUpdateRateTest {
         ESUpdateRate a = new ESUpdateRate(0);
         ESUpdateRate b = new ESUpdateRate(1);
         ESUpdateRate c = new ESUpdateRate(2);
-        for (ESUpdateRate rate : new ESUpdateRate[]{a, b, c}) {
+        for (ESUpdateRate rate : new ESUpdateRate[] {a, b, c}) {
             settle(rate, FAR);
         }
 
         int[] perFrame = new int[9];
         for (int id = 1; id <= 8; id++) {
-            for (ESUpdateRate rate : new ESUpdateRate[]{a, b, c}) {
+            for (ESUpdateRate rate : new ESUpdateRate[] {a, b, c}) {
                 if (frame(rate, id, FAR)) {
                     perFrame[id]++;
                 }
@@ -197,7 +197,7 @@ class ESUpdateRateTest {
             }
         }
         assertTrue(first > 0f, "the skipped frames owed something");
-        rate.advance(4, 0.1f, true, NEAR);   // now at full rate, nothing outstanding
+        rate.advance(4, 0.1f, true, NEAR); // now at full rate, nothing outstanding
         assertEquals(0f, rate.additionalTime(), EPS);
     }
 
@@ -229,7 +229,7 @@ class ESUpdateRateTest {
     @Test
     void interpolationIsOffBeyondItsRateCap() {
         ESUpdateRate rate = new ESUpdateRate(0);
-        rate.setThresholds(0.24f, 0.12f, 0.06f, 0.03f);   // five tiers, so the last is rate 5
+        rate.setThresholds(0.24f, 0.12f, 0.06f, 0.03f); // five tiers, so the last is rate 5
         settle(rate, NEAR);
         frame(rate, 1, 0.01f);
         assertEquals(5, rate.evaluationRate());

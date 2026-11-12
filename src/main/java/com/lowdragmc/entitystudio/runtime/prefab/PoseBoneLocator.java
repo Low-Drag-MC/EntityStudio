@@ -49,8 +49,8 @@ public final class PoseBoneLocator implements BoneLocator {
      * double position is narrowed, which is the only place the precision can be kept.
      */
     @Override
-    public boolean boneWorld(String bone, Matrix4f dest, float partialTicks,
-                             double originX, double originY, double originZ) {
+    public boolean boneWorld(
+            String bone, Matrix4f dest, float partialTicks, double originX, double originY, double originZ) {
         Skeleton skeleton = source.poseSkeleton();
         ModelPose pose = source.modelPose();
         ESObject rig = source.poseRoot();

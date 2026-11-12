@@ -1,14 +1,19 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.SlotNodeTest.attach;
+import static com.lowdragmc.entitystudio.core.animgraph.SlotNodeTest.frame;
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.AdditiveSettings;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
-import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
@@ -20,15 +25,8 @@ import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
-import java.util.Map;
-
-import static com.lowdragmc.entitystudio.core.animgraph.SlotNodeTest.attach;
-import static com.lowdragmc.entitystudio.core.animgraph.SlotNodeTest.frame;
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Additive montages on a slot</b> — design doc 30 §3.4, Unreal's two passes
@@ -47,17 +45,21 @@ class AdditiveSlotTest {
         LocalPose bind = new LocalPose(3);
         bind.setTranslation(1, 0.5f, 0f, 0f);
         Joint[] joints = {new Joint("root", -1), new Joint("spine", 0), new Joint("arm", 1)};
-        return new Skeleton(joints, bind, java.util.Arrays.stream(profiles)
-                .collect(java.util.stream.Collectors.toMap(BlendProfile::name, p -> p)));
+        return new Skeleton(
+                joints,
+                bind,
+                java.util.Arrays.stream(profiles)
+                        .collect(java.util.stream.Collectors.toMap(BlendProfile::name, p -> p)));
     }
 
     private static Track held(String joint, float x) {
-        return new Track(joint, TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{x, 0f, 0f, x, 0f, 0f});
+        return new Track(joint, TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+            x, 0f, 0f, x, 0f, 0f
+        });
     }
 
     private static Clip spineAt(String name, float x) {
-        return new Clip(name, 1f, false, new Track[]{held("spine", x)}, Clip.NO_NOTIFIES, null);
+        return new Clip(name, 1f, false, new Track[] {held("spine", x)}, Clip.NO_NOTIFIES, null);
     }
 
     private static Clip additiveSpine(String name, float x) {
@@ -66,17 +68,33 @@ class AdditiveSlotTest {
 
     /** One montage, one clip on the default slot, instant blend in. */
     private static Montage montage(Clip clip) {
-        return new Montage(clip.name() + "_m", Montage.DEFAULT_GROUP,
+        return new Montage(
+                clip.name() + "_m",
+                Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
-                Montage.defaultSections(), new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
-                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), -1f, false, "", 0, Clip.NO_NOTIFIES);
+                Montage.defaultSections(),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                -1f,
+                false,
+                "",
+                0,
+                Clip.NO_NOTIFIES);
     }
 
     private static Montage profiled(Clip clip, float blendIn, String profile) {
-        return new Montage(clip.name() + "_m", Montage.DEFAULT_GROUP,
+        return new Montage(
+                clip.name() + "_m",
+                Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
-                Montage.defaultSections(), new MontageBlend(blendIn, AlphaBlendOption.LINEAR, profile),
-                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), -1f, false, "", 0, Clip.NO_NOTIFIES);
+                Montage.defaultSections(),
+                new MontageBlend(blendIn, AlphaBlendOption.LINEAR, profile),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                -1f,
+                false,
+                "",
+                0,
+                Clip.NO_NOTIFIES);
     }
 
     private static AnimGraphInstance instance(Skeleton rig, Clip idle) {
@@ -142,10 +160,18 @@ class AdditiveSlotTest {
         Clip punch = additiveSpine("punch", 2.5f);
         MontagePlayer player = attach(instance, punch);
 
-        player.play(new Montage("punch_m", Montage.DEFAULT_GROUP,
+        player.play(new Montage(
+                "punch_m",
+                Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment("punch", 0f, 1f)))),
-                Montage.defaultSections(), new MontageBlend(1f, AlphaBlendOption.LINEAR, ""),
-                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), -1f, false, "", 0, Clip.NO_NOTIFIES));
+                Montage.defaultSections(),
+                new MontageBlend(1f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                -1f,
+                false,
+                "",
+                0,
+                Clip.NO_NOTIFIES));
         frame(player, instance, 0.5f);
 
         assertEquals(4f, spineX(instance), EPS, "3 + (2.5 - 0.5) * 0.5 — the graph is not faded at all");
@@ -165,17 +191,36 @@ class AdditiveSlotTest {
         Clip b = additiveSpine("b", 2.5f);
         MontagePlayer player = attach(instance, a, b);
 
-        player.play(new Montage("a_m", "groupA",
+        player.play(new Montage(
+                "a_m",
+                "groupA",
                 List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment("a", 0f, 1f)))),
-                Montage.defaultSections(), new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
-                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), -1f, false, "", 0, Clip.NO_NOTIFIES));
-        player.play(new Montage("b_m", "groupB",
+                Montage.defaultSections(),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                -1f,
+                false,
+                "",
+                0,
+                Clip.NO_NOTIFIES));
+        player.play(new Montage(
+                "b_m",
+                "groupB",
                 List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment("b", 0f, 1f)))),
-                Montage.defaultSections(), new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
-                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), -1f, false, "", 0, Clip.NO_NOTIFIES));
+                Montage.defaultSections(),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                -1f,
+                false,
+                "",
+                0,
+                Clip.NO_NOTIFIES));
         frame(player, instance, 0.1f);
 
-        assertEquals(1.5f, spineX(instance), EPS,
+        assertEquals(
+                1.5f,
+                spineX(instance),
+                EPS,
                 "deltas 1 and 2 on top of the graph's 0, each at half because the slot's total is 2");
     }
 
@@ -196,17 +241,36 @@ class AdditiveSlotTest {
         Clip punch = additiveSpine("punch", 1.5f);
         MontagePlayer player = attach(instance, swing, punch);
 
-        player.play(new Montage("swing_m", "groupA",
+        player.play(new Montage(
+                "swing_m",
+                "groupA",
                 List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment("swing", 0f, 1f)))),
-                Montage.defaultSections(), new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
-                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), -1f, false, "", 0, Clip.NO_NOTIFIES));
-        player.play(new Montage("punch_m", "groupB",
+                Montage.defaultSections(),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                -1f,
+                false,
+                "",
+                0,
+                Clip.NO_NOTIFIES));
+        player.play(new Montage(
+                "punch_m",
+                "groupB",
                 List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment("punch", 0f, 1f)))),
-                Montage.defaultSections(), new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
-                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), -1f, false, "", 0, Clip.NO_NOTIFIES));
+                Montage.defaultSections(),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                -1f,
+                false,
+                "",
+                0,
+                Clip.NO_NOTIFIES));
         frame(player, instance, 0.1f);
 
-        assertEquals(2.5f, spineX(instance), EPS,
+        assertEquals(
+                2.5f,
+                spineX(instance),
+                EPS,
                 "total 2 halves everything: source 0.5 and swing 0.5 blend to 2, plus the delta of 1 at 0.5");
     }
 
@@ -218,13 +282,14 @@ class AdditiveSlotTest {
      */
     @Test
     void anAdditiveUnderAPerBoneTableLandsBoneByBone() {
-        Skeleton rig = rig(new BlendProfile("UpperBody", BlendProfileMode.TIME_FACTOR,
-                List.of(new BlendProfile.Entry("spine", 0.5f, false))));
-        Clip idle = new Clip("idle", 1f, false, new Track[]{held("spine", 0f), held("arm", 0f)},
-                Clip.NO_NOTIFIES, null);
+        Skeleton rig = rig(new BlendProfile(
+                "UpperBody", BlendProfileMode.TIME_FACTOR, List.of(new BlendProfile.Entry("spine", 0.5f, false))));
+        Clip idle =
+                new Clip("idle", 1f, false, new Track[] {held("spine", 0f), held("arm", 0f)}, Clip.NO_NOTIFIES, null);
         AnimGraphInstance instance = instance(rig, idle);
-        Clip punch = new Clip("punch", 1f, false, new Track[]{held("spine", 4.5f), held("arm", 4f)},
-                Clip.NO_NOTIFIES, null).withAdditive(AdditiveSettings.againstRefPose());
+        Clip punch = new Clip(
+                        "punch", 1f, false, new Track[] {held("spine", 4.5f), held("arm", 4f)}, Clip.NO_NOTIFIES, null)
+                .withAdditive(AdditiveSettings.againstRefPose());
         MontagePlayer player = attach(instance, punch);
 
         player.play(profiled(punch, 1f, "UpperBody"));
@@ -251,14 +316,26 @@ class AdditiveSlotTest {
         AnimGraphInstance instance = instance(rig, spineAt("idle", 3f), "Upper");
         MontagePlayer player = attach(instance, ordinary, additive);
 
-        player.play(new Montage("two_track", Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment("swing", 0f, 1f))),
+        player.play(new Montage(
+                "two_track",
+                Montage.DEFAULT_GROUP,
+                List.of(
+                        new MontageSlotTrack(SLOT, List.of(new MontageSegment("swing", 0f, 1f))),
                         new MontageSlotTrack("Upper", List.of(new MontageSegment("punch", 0f, 1f)))),
-                Montage.defaultSections(), new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
-                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), -1f, false, "", 0, Clip.NO_NOTIFIES));
+                Montage.defaultSections(),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                -1f,
+                false,
+                "",
+                0,
+                Clip.NO_NOTIFIES));
         frame(player, instance, 0.1f);
 
-        assertEquals(4.5f, spineX(instance), EPS,
+        assertEquals(
+                4.5f,
+                spineX(instance),
+                EPS,
                 "the Upper slot's own track is additive: the graph's 3 plus a delta of 2 - 0.5");
     }
 
@@ -275,8 +352,8 @@ class AdditiveSlotTest {
 
         LocalPose out = new LocalPose(3);
         MontagePose.Cache cache = new MontagePose.Cache();
-        boolean any = MontagePose.evaluate(player, rig,
-                com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.IGNORE_ROOT_MOTION, out, cache);
+        boolean any = MontagePose.evaluate(
+                player, rig, com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.IGNORE_ROOT_MOTION, out, cache);
 
         assertTrue(any, "an additive montage is still a contribution");
         assertEquals(2f, out.tx(1), EPS, "the bind pose's 0.5 plus the delta of 2 - 0.5");
@@ -291,8 +368,11 @@ class AdditiveSlotTest {
         player.advance(0.1f);
 
         LocalPose out = new LocalPose(3);
-        MontagePose.evaluate(player, rig,
-                com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.IGNORE_ROOT_MOTION, out,
+        MontagePose.evaluate(
+                player,
+                rig,
+                com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.IGNORE_ROOT_MOTION,
+                out,
                 new MontagePose.Cache());
 
         assertEquals(0f, out.tx(0), EPS, "the root is not in the clip and not in the bind pose either");

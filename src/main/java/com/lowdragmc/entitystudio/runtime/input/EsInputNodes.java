@@ -1,22 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
-import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
-import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
-import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
-import org.joml.Vector2f;
-import org.joml.Vector3f;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.function.BiConsumer;
 import com.lowdragmc.entitystudio.core.movement.MoveInputField;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks;
@@ -24,17 +7,17 @@ import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
+import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.script.BoundEventEntry;
-import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptEnv;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.MoveInputDocs;
 import com.lowdragmc.entitystudio.runtime.script.ScriptHostedEntry;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
-import com.lowdragmc.kilagraph.graph.util.NodeDescriptionUI;
-import net.minecraft.network.chat.Component;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
@@ -42,9 +25,25 @@ import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
+import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
+import com.lowdragmc.kilagraph.graph.util.NodeDescriptionUI;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.BiConsumer;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 /**
  * <b>The nodes that turn input into a movement request.</b>
@@ -88,8 +87,7 @@ public final class EsInputNodes {
     public static final TypeHandle VIEW_PERSPECTIVE;
 
     static {
-        VIEW_PERSPECTIVE = TypeHandleHelpers.customType(ViewPerspective.class, "ES_VIEW_PERSPECTIVE",
-                "Perspective");
+        VIEW_PERSPECTIVE = TypeHandleHelpers.customType(ViewPerspective.class, "ES_VIEW_PERSPECTIVE", "Perspective");
         // ⚠️ Everything about a handle has to be registered in the same breath as minting it: LDLib2
         // caches colour and default per handle instance, lazily, so a property attached after
         // something has already asked is silently dropped (EsTypeHandles carries the same warning).
@@ -97,12 +95,10 @@ public final class EsInputNodes {
         TypeHandleHelpers.setCustomDefaultValue(VIEW_PERSPECTIVE, () -> ViewPerspective.NONE);
     }
 
-    private EsInputNodes() {
-    }
+    private EsInputNodes() {}
 
     /** Class-load trigger; the registry scan finds the nested classes by annotation. */
-    public static void init() {
-    }
+    public static void init() {}
 
     @Nullable
     private static ScriptInputHost hostOf(EvalContext ctx) {
@@ -207,8 +203,7 @@ public final class EsInputNodes {
      * Without it, a plain button bound to {@code Started} would never fire at all.
      */
     @NodeAttribute(name = "es_input_action", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class InputActionEvent extends AnnotatedNode
-            implements ScriptHostedEntry, BoundEventEntry {
+    public static class InputActionEvent extends AnnotatedNode implements ScriptHostedEntry, BoundEventEntry {
 
         @Override
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
@@ -239,12 +234,16 @@ public final class EsInputNodes {
 
         @ExecOutputPort
         public ExecutionFlow started;
+
         @ExecOutputPort
         public ExecutionFlow triggered;
+
         @ExecOutputPort
         public ExecutionFlow ongoing;
+
         @ExecOutputPort
         public ExecutionFlow canceled;
+
         @ExecOutputPort
         public ExecutionFlow completed;
 
@@ -293,14 +292,15 @@ public final class EsInputNodes {
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
             ctx.addOutputPort("value", valuePinFor(actionId()))
-                    .withDisplayName(Component.translatable("kg.pin.value")).build();
+                    .withDisplayName(Component.translatable("kg.pin.value"))
+                    .build();
         }
 
         @Override
         public void execute(ExecContext ctx) {
             ScriptInputHost host = hostOf(ctx);
-            ActionInstance instance = host == null ? ActionSource.SILENT
-                    : host.action(ctx.getOption(ACTION_OPTION, String.class, ""));
+            ActionInstance instance =
+                    host == null ? ActionSource.SILENT : host.action(ctx.getOption(ACTION_OPTION, String.class, ""));
             publishValue(ctx::setOutput, instance);
             ctx.setOutput("elapsedSeconds", instance.elapsedSeconds());
             ctx.setOutput("triggeredSeconds", instance.triggeredSeconds());
@@ -326,12 +326,14 @@ public final class EsInputNodes {
                 ctx.pushSequence(fired);
             }
         }
-
     }
 
     /** The exec pins, in the order a tick that saw several transitions should run them. */
-    private static final List<TriggerEvent> PIN_ORDER = List.of(TriggerEvent.STARTED,
-            TriggerEvent.TRIGGERED, TriggerEvent.ONGOING, TriggerEvent.CANCELED,
+    private static final List<TriggerEvent> PIN_ORDER = List.of(
+            TriggerEvent.STARTED,
+            TriggerEvent.TRIGGERED,
+            TriggerEvent.ONGOING,
+            TriggerEvent.CANCELED,
             TriggerEvent.COMPLETED);
 
     private static final Map<TriggerEvent, String> PIN_NAMES = Map.of(
@@ -398,8 +400,9 @@ public final class EsInputNodes {
         ctx.addOption(ACTION_OPTION, TypeHandles.STRING)
                 .withDisplayName(net.minecraft.network.chat.Component.empty())
                 .withDefaultValue("")
-                .withConfigurable((value, type) -> IConfigurable.create(group ->
-                        group.addConfigurator(InspectorFields.assetRef("es.node.option.action",
+                .withConfigurable(
+                        (value, type) -> IConfigurable.create(group -> group.addConfigurator(InspectorFields.assetRef(
+                                "es.node.option.action",
                                 ESAssetKinds.INPUT_ACTION,
                                 () -> value.getValue() instanceof String ref ? ref : "",
                                 value::setValue))))
@@ -451,6 +454,7 @@ public final class EsInputNodes {
         /** Whose input: an object with an input component under it; unwired, the script's owner. */
         @InputPort
         public ESTarget target;
+
         @OutputPort
         public float magnitude;
 
@@ -461,16 +465,17 @@ public final class EsInputNodes {
 
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            ctx.addOutputPort("value",
-                    valuePinFor(optionValue(ACTION_OPTION, String.class, "")))
-                    .withDisplayName(Component.translatable("kg.pin.value")).build();
+            ctx.addOutputPort("value", valuePinFor(optionValue(ACTION_OPTION, String.class, "")))
+                    .withDisplayName(Component.translatable("kg.pin.value"))
+                    .build();
         }
 
         @Override
         public void evaluate(EvalContext ctx) {
             Aim aim = aimOf(ctx, "Get Action Value");
             String id = ctx.getOption(ACTION_OPTION, String.class, "");
-            ActionInstance instance = aim == null ? ActionSource.SILENT : aim.host().action(id);
+            ActionInstance instance =
+                    aim == null ? ActionSource.SILENT : aim.host().action(id);
             publishValue(ctx::setOutput, instance);
             ctx.setOutput("magnitude", instance.value().magnitude());
         }
@@ -515,8 +520,10 @@ public final class EsInputNodes {
 
         @ExecOutputPort
         public ExecutionFlow firstPerson;
+
         @ExecOutputPort
         public ExecutionFlow thirdPersonBack;
+
         @ExecOutputPort
         public ExecutionFlow thirdPersonFront;
         /** No camera on this side — see the class note. */
@@ -529,12 +536,13 @@ public final class EsInputNodes {
             if (value == null) {
                 value = ActionSource.Holder.get().perspective();
             }
-            ctx.flow(switch (value) {
-                case FIRST_PERSON -> "firstPerson";
-                case THIRD_PERSON_BACK -> "thirdPersonBack";
-                case THIRD_PERSON_FRONT -> "thirdPersonFront";
-                case NONE -> "none";
-            });
+            ctx.flow(
+                    switch (value) {
+                        case FIRST_PERSON -> "firstPerson";
+                        case THIRD_PERSON_BACK -> "thirdPersonBack";
+                        case THIRD_PERSON_FRONT -> "thirdPersonFront";
+                        case NONE -> "none";
+                    });
         }
     }
 
@@ -579,6 +587,7 @@ public final class EsInputNodes {
 
         @ExecInputPort
         public ExecutionFlow trigger;
+
         @ExecOutputPort
         public ExecutionFlow next;
 
@@ -611,9 +620,9 @@ public final class EsInputNodes {
             ctx.addOption(INPUT_OPTION, TypeHandles.STRING)
                     .withDisplayName(Component.empty())
                     .withDefaultValue(DEFAULT_INPUT)
-                    .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(
-                            MoveInputDocs.blockPicker(() -> value.getValue() instanceof String id ? id : "",
-                                    value::setValue))))
+                    .withConfigurable((value, type) ->
+                            IConfigurable.create(group -> group.addConfigurator(MoveInputDocs.blockPicker(
+                                    () -> value.getValue() instanceof String id ? id : "", value::setValue))))
                     .build();
             // the checklist reads the block live and rebuilds itself when it changes: picking another block
             // changes a value, not the set of options, so the Inspector would keep the old rows. ⚠️ Named: the
@@ -621,9 +630,11 @@ public final class EsInputNodes {
             ctx.addOption(FIELDS_OPTION, TypeHandles.STRING)
                     .withDisplayName(Component.translatable("es.move_input.picker.fields"))
                     .withDefaultValue("")
-                    .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(
-                            MoveInputDocs.fieldChecklist(() -> optionValue(INPUT_OPTION, String.class, DEFAULT_INPUT),
-                                    () -> value.getValue() instanceof String ids ? ids : "", value::setValue))))
+                    .withConfigurable((value, type) ->
+                            IConfigurable.create(group -> group.addConfigurator(MoveInputDocs.fieldChecklist(
+                                    () -> optionValue(INPUT_OPTION, String.class, DEFAULT_INPUT),
+                                    () -> value.getValue() instanceof String ids ? ids : "",
+                                    value::setValue))))
                     .showInInspectorOnly()
                     .build();
         }
@@ -637,8 +648,10 @@ public final class EsInputNodes {
                             .withDisplayName(Component.translatable(field.pinLabelKey(pin)));
                     Object declared = pin.defaultValue();
                     if (declared != null) {
-                        port.withDefaultValue(declared instanceof Vector2f vector ? new Vector2f(vector)
-                                : declared instanceof Vector3f vector ? new Vector3f(vector) : declared);
+                        port.withDefaultValue(
+                                declared instanceof Vector2f vector
+                                        ? new Vector2f(vector)
+                                        : declared instanceof Vector3f vector ? new Vector3f(vector) : declared);
                     }
                     port.build();
                 }
@@ -668,8 +681,7 @@ public final class EsInputNodes {
                 }
                 names.append(Component.translatable(picked.get(i).labelKey()));
             }
-            return Component.translatable("es.move_input.title.fields", Component.translatable(type.labelKey()),
-                    names);
+            return Component.translatable("es.move_input.title.fields", Component.translatable(type.labelKey()), names);
         }
 
         /** After the node's own documentation, the block's: what it is for, who reads it, what each field means. */
@@ -715,7 +727,8 @@ public final class EsInputNodes {
         /** The pin of a field that has one — what a value is wired into. */
         public static String pinId(MoveInputField field) {
             if (field.pins().size() != 1) {
-                throw new IllegalArgumentException(field + " has " + field.pins().size() + " pins — name the one");
+                throw new IllegalArgumentException(
+                        field + " has " + field.pins().size() + " pins — name the one");
             }
             return pinId(field, field.pins().get(0));
         }
@@ -725,10 +738,11 @@ public final class EsInputNodes {
          * longer declares — a graph saved against a mod or a version this is not. Either writes nothing, and silence
          * would make it look like the input was read and ignored.
          */
-        private static void warnIfUnknown(String input, @Nullable MoveIntentBlockType<?> type, String ticked,
-                                          List<MoveInputField> picked) {
+        private static void warnIfUnknown(
+                String input, @Nullable MoveIntentBlockType<?> type, String ticked, List<MoveInputField> picked) {
             if (type == null) {
-                WarnOnce.warn("move-input-block:" + input,
+                WarnOnce.warn(
+                        "move-input-block:" + input,
                         "Set Movement Input writes the input '{}', which nothing here registers — it writes nothing.",
                         input);
                 return;
@@ -745,8 +759,12 @@ public final class EsInputNodes {
             }
             for (String id : ticked.split(",")) {
                 if (id.startsWith(prefix) && MoveIntentBlocks.field(id) == null) {
-                    WarnOnce.warn("move-input-field:" + id, "Set Movement Input writes '{}', which {} no longer "
-                            + "declares — that field writes nothing.", id, type.id());
+                    WarnOnce.warn(
+                            "move-input-field:" + id,
+                            "Set Movement Input writes '{}', which {} no longer "
+                                    + "declares — that field writes nothing.",
+                            id,
+                            type.id());
                 }
             }
         }
@@ -773,9 +791,12 @@ public final class EsInputNodes {
             }
             Set<MoveIntentBlockType<?>> reads = host.inputBlocksRead();
             if (reads != null && !reads.contains(type)) {
-                WarnOnce.warn(key, "Set Movement Input wrote '{}', and the mover it steers reads nothing from it "
+                WarnOnce.warn(
+                        key,
+                        "Set Movement Input wrote '{}', and the mover it steers reads nothing from it "
                                 + "(it reads {}) — the request carries it and nothing acts on it.",
-                        type.id(), reads.stream().map(MoveIntentBlockType::id).toList());
+                        type.id(),
+                        reads.stream().map(MoveIntentBlockType::id).toList());
             }
         }
 

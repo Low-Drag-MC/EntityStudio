@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
@@ -18,6 +22,8 @@ import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitNetSyncTask;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.test.gametest.AbilityCopies.Copy;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -26,13 +32,6 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>The input a grant answers to</b> — Unreal's {@code InputID}: a press starts what is not running and tells what
@@ -47,8 +46,7 @@ public class AbilityInputGameTest {
     private static final AtomicInteger PRESSES = new AtomicInteger();
     private static final AtomicInteger RELEASES = new AtomicInteger();
 
-    private AbilityInputGameTest() {
-    }
+    private AbilityInputGameTest() {}
 
     /** An ability that runs until ended and counts what its input hooks hear. */
     private static AbilityDef charge() {
@@ -56,8 +54,7 @@ public class AbilityInputGameTest {
         RELEASES.set(0);
         return GameplayAbilities.define(CHARGE, AbilitySettings.NONE, () -> new GameplayAbility() {
             @Override
-            public void onActivate(AbilityActivation run) {
-            }
+            public void onActivate(AbilityActivation run) {}
 
             @Override
             public void onInputPressed(AbilityActivation run) {
@@ -85,9 +82,12 @@ public class AbilityInputGameTest {
         int other = body.grantAbility(def, 1, 4);
 
         body.abilityLocalInputPressed(3);
-        assertTrue(helper, "both grants on the input started", body.ability(first).isActive()
-                && body.ability(second).isActive());
-        assertTrue(helper, "the one on another input did not", !body.ability(other).isActive());
+        assertTrue(
+                helper,
+                "both grants on the input started",
+                body.ability(first).isActive() && body.ability(second).isActive());
+        assertTrue(
+                helper, "the one on another input did not", !body.ability(other).isActive());
         assertTrue(helper, "and the input is held", body.ability(first).isInputPressed());
         assertEq(helper, "starting is not a press they hear", 0, PRESSES.get());
 
@@ -104,8 +104,15 @@ public class AbilityInputGameTest {
         assertEq(helper, "and tells nothing that is not running", 2, RELEASES.get());
 
         body.grantAbility(def, 1);
-        assertEq(helper, "the grants on an input are found by it", 2, body.findAllAbilitySpecsFromInputID(3).size());
-        assertTrue(helper, "and no input is no input: -1 finds nothing", body.findAllAbilitySpecsFromInputID(-1).isEmpty());
+        assertEq(
+                helper,
+                "the grants on an input are found by it",
+                2,
+                body.findAllAbilitySpecsFromInputID(3).size());
+        assertTrue(
+                helper,
+                "and no input is no input: -1 finds nothing",
+                body.findAllAbilitySpecsFromInputID(-1).isEmpty());
         helper.succeed();
     }
 
@@ -118,7 +125,8 @@ public class AbilityInputGameTest {
     @PrefixGameTestTemplate(false)
     public static void anAbilitySetGrantsEachRowOnItsInput(GameTestHelper helper) {
         AbilityDef def = charge();
-        AbilitySetDef set = AbilitySetDef.of("estest:input_set",
+        AbilitySetDef set = AbilitySetDef.of(
+                "estest:input_set",
                 new AbilitySetDef.Entry(CHARGE, 3),
                 new AbilitySetDef.Entry("estest:no_such_ability", 3),
                 new AbilitySetDef.Entry(CHARGE, AbilitySpec.NO_INPUT),
@@ -128,25 +136,49 @@ public class AbilityInputGameTest {
         AbilitySystemComponent body = new AbilitySystemComponent();
         body.setAbilitySetRefs(List.of(set.id()));
         adopt(library, body);
-        assertEq(helper, "every row the library has was granted, and only those", 3, body.abilities().size());
-        assertEq(helper, "the two on input 3 are found by it", 2, body.findAllAbilitySpecsFromInputID(3).size());
-        assertEq(helper, "the row with no input is on none", AbilitySpec.NO_INPUT, body.abilities().get(1).inputId());
-        assertTrue(helper, "each at level 1, as Unreal's set gives them", body.abilities().stream()
-                .allMatch(spec -> spec.level() == 1 && spec.def().id().equals(def.id())));
+        assertEq(
+                helper,
+                "every row the library has was granted, and only those",
+                3,
+                body.abilities().size());
+        assertEq(
+                helper,
+                "the two on input 3 are found by it",
+                2,
+                body.findAllAbilitySpecsFromInputID(3).size());
+        assertEq(
+                helper,
+                "the row with no input is on none",
+                AbilitySpec.NO_INPUT,
+                body.abilities().get(1).inputId());
+        assertTrue(
+                helper,
+                "each at level 1, as Unreal's set gives them",
+                body.abilities().stream()
+                        .allMatch(spec -> spec.level() == 1 && spec.def().id().equals(def.id())));
 
         body.abilityLocalInputPressed(3);
-        assertEq(helper, "and the input starts what the set bound to it", 2,
-                (int) body.findAllAbilitySpecsFromInputID(3).stream().filter(AbilitySpec::isActive).count());
-        assertTrue(helper, "and not the grant on no input", !body.abilities().get(1).isActive());
+        assertEq(helper, "and the input starts what the set bound to it", 2, (int)
+                body.findAllAbilitySpecsFromInputID(3).stream()
+                        .filter(AbilitySpec::isActive)
+                        .count());
+        assertTrue(
+                helper,
+                "and not the grant on no input",
+                !body.abilities().get(1).isActive());
 
         Copy client = new Copy(true);
         client.setAbilitySetRefs(List.of(set.id()));
         adopt(library, client);
-        assertTrue(helper, "a client's copy grants nothing — the server's grants reach it", client.abilities().isEmpty());
+        assertTrue(
+                helper,
+                "a client's copy grants nothing — the server's grants reach it",
+                client.abilities().isEmpty());
         helper.succeed();
     }
 
-    private static void adopt(com.lowdragmc.entitystudio.runtime.prefab.ESAssets library, AbilitySystemComponent system) {
+    private static void adopt(
+            com.lowdragmc.entitystudio.runtime.prefab.ESAssets library, AbilitySystemComponent system) {
         ESObject root = new ESObject();
         root.addComponent(system);
         PrefabInstance.in(library).editor(true).adopt(root);
@@ -168,7 +200,9 @@ public class AbilityInputGameTest {
         var kept = owner.replicatedEvent(GenericReplicatedEvent.GENERIC_SIGNAL_FROM_SERVER, 4242, key);
         assertTrue(helper, "its signal is kept for it", kept != null && kept.triggered());
         owner.clientSetReplicatedEvent(GenericReplicatedEvent.GENERIC_SIGNAL_FROM_SERVER, 4343, key);
-        assertTrue(helper, "one for no run at all is not",
+        assertTrue(
+                helper,
+                "one for no run at all is not",
                 owner.replicatedEvent(GenericReplicatedEvent.GENERIC_SIGNAL_FROM_SERVER, 4343, key) == null);
         helper.succeed();
     }
@@ -189,9 +223,15 @@ public class AbilityInputGameTest {
 
         body.abilityLocalInputPressed(7);
         assertEq(helper, "the waiting confirm heard it", 1, confirmed.get());
-        assertTrue(helper, "and the grant on that input did not start", !body.ability(handle).isActive());
+        assertTrue(
+                helper,
+                "and the grant on that input did not start",
+                !body.ability(handle).isActive());
         body.abilityLocalInputPressed(7);
-        assertTrue(helper, "with nothing waiting it is an ordinary input", body.ability(handle).isActive());
+        assertTrue(
+                helper,
+                "with nothing waiting it is an ordinary input",
+                body.ability(handle).isActive());
         helper.succeed();
     }
 
@@ -213,13 +253,20 @@ public class AbilityInputGameTest {
         server.blockAbilityByInputId(3);
         server.blockAbilityByInputId(3);
         server.abilityLocalInputPressed(3);
-        assertTrue(helper, "the blocked input starts nothing", !server.ability(idle).isActive());
+        assertTrue(
+                helper,
+                "the blocked input starts nothing",
+                !server.ability(idle).isActive());
         assertEq(helper, "and says why", "its input is blocked", server.whyNotActivate(idle));
         assertEq(helper, "but the running one still heard the press", 1, PRESSES.get());
 
         tell(server, owner);
         assertTrue(helper, "the owner is told the block", owner.isAbilityInputBlocked(3));
-        assertEq(helper, "and each grant's input", 2, owner.findAllAbilitySpecsFromInputID(3).size());
+        assertEq(
+                helper,
+                "and each grant's input",
+                2,
+                owner.findAllAbilitySpecsFromInputID(3).size());
 
         server.unblockAbilityByInputId(3);
         assertTrue(helper, "one block of two taken off still blocks", server.isAbilityInputBlocked(3));
@@ -287,7 +334,10 @@ public class AbilityInputGameTest {
             system.serverTryActivateAbility(handle, false, key, null);
             AbilityActivation run = system.activation(handle);
             assertTrue(helper, "the client's activation runs here", run != null && run.isForRemoteClient());
-            assertTrue(helper, "and its input counts as held", system.ability(handle).isInputPressed());
+            assertTrue(
+                    helper,
+                    "and its input counts as held",
+                    system.ability(handle).isInputPressed());
 
             AtomicInteger heard = new AtomicInteger();
             system.serverSetReplicatedEvent(GenericReplicatedEvent.INPUT_RELEASED, handle, key, PredictionKey.NONE);
@@ -303,13 +353,13 @@ public class AbilityInputGameTest {
             // ---- Wait Net Sync, on the same run: the server waits for the client's signal ----
             WaitNetSyncTask both = syncWait(run, WaitNetSyncTask.SyncType.BOTH_WAIT, heard, 100);
             assertTrue(helper, "both waiting, the server waits on the player", both.isWaitingOnRemotePlayerData());
-            system.serverSetReplicatedEvent(GenericReplicatedEvent.GENERIC_SIGNAL_FROM_CLIENT, handle, key,
-                    PredictionKey.NONE);
+            system.serverSetReplicatedEvent(
+                    GenericReplicatedEvent.GENERIC_SIGNAL_FROM_CLIENT, handle, key, PredictionKey.NONE);
             assertEq(helper, "and goes on at the client's signal", 111, heard.get());
             syncWait(run, WaitNetSyncTask.SyncType.ONLY_CLIENT_WAIT, heard, 1000);
             assertEq(helper, "when only the client waits, the server goes on at once", 1111, heard.get());
-            system.serverSetReplicatedEvent(GenericReplicatedEvent.GENERIC_SIGNAL_FROM_CLIENT, handle, key,
-                    PredictionKey.NONE);
+            system.serverSetReplicatedEvent(
+                    GenericReplicatedEvent.GENERIC_SIGNAL_FROM_CLIENT, handle, key, PredictionKey.NONE);
             syncWait(run, WaitNetSyncTask.SyncType.ONLY_SERVER_WAIT, heard, 10000);
             assertEq(helper, "a signal that came first is waiting for the wait", 11111, heard.get());
         } finally {
@@ -339,8 +389,8 @@ public class AbilityInputGameTest {
 
     // ---- the tasks as Java starts them: the factory, a listener on the delegate, the run ----
 
-    private static WaitInputReleaseTask releaseWait(AbilityActivation run, boolean test, AtomicInteger heard,
-                                                    int amount) {
+    private static WaitInputReleaseTask releaseWait(
+            AbilityActivation run, boolean test, AtomicInteger heard, int amount) {
         WaitInputReleaseTask task = WaitInputReleaseTask.waitInputRelease(run, test);
         task.onRelease.add(released -> heard.addAndGet(amount));
         run.beginTask(task);
@@ -354,8 +404,8 @@ public class AbilityInputGameTest {
         return task;
     }
 
-    private static WaitNetSyncTask syncWait(AbilityActivation run, WaitNetSyncTask.SyncType type, AtomicInteger heard,
-                                            int amount) {
+    private static WaitNetSyncTask syncWait(
+            AbilityActivation run, WaitNetSyncTask.SyncType type, AtomicInteger heard, int amount) {
         WaitNetSyncTask task = WaitNetSyncTask.waitNetSync(run, type);
         task.onSync.add(synced -> heard.addAndGet(amount));
         run.beginTask(task);

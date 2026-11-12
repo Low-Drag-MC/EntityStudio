@@ -6,7 +6,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -38,10 +37,14 @@ import java.util.function.Supplier;
  */
 public class BranchFilterConfigurator extends ArrayConfiguratorGroup<BranchFilters.Entry> {
 
-    public BranchFilterConfigurator(LayeredBlendPerBoneEditorNode node,
-                                    Supplier<List<BranchFilters.Entry>> get,
-                                    Consumer<List<BranchFilters.Entry>> set) {
-        super("es.node.option.branch_filter", false, get,
+    public BranchFilterConfigurator(
+            LayeredBlendPerBoneEditorNode node,
+            Supplier<List<BranchFilters.Entry>> get,
+            Consumer<List<BranchFilters.Entry>> set) {
+        super(
+                "es.node.option.branch_filter",
+                false,
+                get,
                 (getter, setter) -> new BranchFilterEntryConfigurator(node, getter, setter),
                 true);
         setAddDefault(() -> new BranchFilters.Entry("", BranchFilters.INCLUDE));
@@ -64,8 +67,7 @@ public class BranchFilterConfigurator extends ArrayConfiguratorGroup<BranchFilte
         // — a drag cancelled mid-flight, a synthetic event from the test harness — would otherwise
         // throw out of the UI event loop instead of being ignored.
         lineContainer.addEventListener(UIEvents.DRAG_PERFORM, event -> {
-            String dropped = event.dragHandler == null ? null
-                    : RigDrop.boneOf(event.dragHandler.getDraggingObject());
+            String dropped = event.dragHandler == null ? null : RigDrop.boneOf(event.dragHandler.getDraggingObject());
             // not into a read-only graph's Details, which are inactive — as LDLib2's own drop targets refuse
             if (dropped != null && isActiveInHierarchy()) {
                 var entries = new java.util.ArrayList<>(get.get());
@@ -74,13 +76,17 @@ public class BranchFilterConfigurator extends ArrayConfiguratorGroup<BranchFilte
             }
             lineContainer.style(style -> style.overlayTexture(IGuiTexture.EMPTY));
         });
-        lineContainer.addEventListener(UIEvents.DRAG_ENTER, event -> {
-            if (event.dragHandler != null
-                    && RigDrop.boneOf(event.dragHandler.getDraggingObject()) != null) {
-                lineContainer.style(style -> style.overlayTexture(ColorPattern.T_BLUE.rectTexture()));
-            }
-        }, true);
-        lineContainer.addEventListener(UIEvents.DRAG_LEAVE,
-                event -> lineContainer.style(style -> style.overlayTexture(IGuiTexture.EMPTY)), true);
+        lineContainer.addEventListener(
+                UIEvents.DRAG_ENTER,
+                event -> {
+                    if (event.dragHandler != null && RigDrop.boneOf(event.dragHandler.getDraggingObject()) != null) {
+                        lineContainer.style(style -> style.overlayTexture(ColorPattern.T_BLUE.rectTexture()));
+                    }
+                },
+                true);
+        lineContainer.addEventListener(
+                UIEvents.DRAG_LEAVE,
+                event -> lineContainer.style(style -> style.overlayTexture(IGuiTexture.EMPTY)),
+                true);
     }
 }

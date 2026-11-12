@@ -1,13 +1,15 @@
 package com.lowdragmc.entitystudio.client;
 
+import static com.lowdragmc.lowdraglib2.client.ClientCommands.createLiteral;
+
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
+import com.lowdragmc.entitystudio.gui.editor.example.GasExample;
 import com.lowdragmc.entitystudio.gui.editor.example.JavaGasExample;
 import com.lowdragmc.entitystudio.gui.editor.example.KnockUpExample;
-import com.lowdragmc.entitystudio.gui.editor.example.GasExample;
 import com.lowdragmc.entitystudio.gui.editor.example.LeashTurnExample;
 import com.lowdragmc.entitystudio.gui.editor.example.PerceptionExample;
 import com.lowdragmc.entitystudio.gui.editor.example.PhysicsAssetExample;
@@ -23,16 +25,13 @@ import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
-
-import java.util.List;
-
-import static com.lowdragmc.lowdraglib2.client.ClientCommands.createLiteral;
 
 @OnlyIn(Dist.CLIENT)
 public class ClientCommands {
@@ -45,8 +44,10 @@ public class ClientCommands {
                 (LiteralArgumentBuilder<S>) feetLogCommand(),
                 (LiteralArgumentBuilder<S>) debuggerCommand(),
                 (LiteralArgumentBuilder<S>) createLiteral("entitystudio_editor").executes(context -> {
-                    if (Platform.getMinecraftServer() != null && !Platform.getMinecraftServer().isSingleplayer()) {
-                        context.getSource().sendFailure(Component.literal("This command can only be used in singleplayer"));
+                    if (Platform.getMinecraftServer() != null
+                            && !Platform.getMinecraftServer().isSingleplayer()) {
+                        context.getSource()
+                                .sendFailure(Component.literal("This command can only be used in singleplayer"));
                         return 0;
                     }
                     var minecraft = Minecraft.getInstance();
@@ -65,8 +66,7 @@ public class ClientCommands {
                     // A window of its own where one can be opened, a game-window screen otherwise.
                     editorWindow.show();
                     return 1;
-                })
-        );
+                }));
     }
 
     /**
@@ -82,8 +82,9 @@ public class ClientCommands {
             if (com.lowdragmc.entitystudio.client.debug.DebuggerWindow.open()) {
                 return 1;
             }
-            context.getSource().sendFailure(Component.literal(
-                    "[es] no second window is available here — press F3+E for the overlay instead"));
+            context.getSource()
+                    .sendFailure(Component.literal(
+                            "[es] no second window is available here — press F3+E for the overlay instead"));
             return 0;
         });
     }
@@ -96,10 +97,11 @@ public class ClientCommands {
                     return 1;
                 })
                 .then(com.mojang.brigadier.builder.RequiredArgumentBuilder
-                        .<net.minecraft.commands.CommandSourceStack, Integer>argument("seconds",
-                                com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 120))
+                        .<net.minecraft.commands.CommandSourceStack, Integer>argument(
+                                "seconds", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 120))
                         .executes(context -> {
-                            FeetLog.armFor(com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context, "seconds"));
+                            FeetLog.armFor(
+                                    com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context, "seconds"));
                             return 1;
                         }));
     }
@@ -125,25 +127,22 @@ public class ClientCommands {
     private static LiteralArgumentBuilder<CommandSourceStack> spikesCommand() {
         return ((LiteralArgumentBuilder<CommandSourceStack>) createLiteral("entitystudio_spikes"))
                 .executes(context -> report(context.getSource()))
-                .then(com.mojang.brigadier.builder.LiteralArgumentBuilder
-                        .<CommandSourceStack>literal("off")
+                .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.<CommandSourceStack>literal("off")
                         .executes(context -> {
                             StudioProfiler.watchSpikes(0);
-                            context.getSource().sendSystemMessage(
-                                    Component.literal("[es] frame spikes: off"));
+                            context.getSource().sendSystemMessage(Component.literal("[es] frame spikes: off"));
                             return 1;
                         }))
-                .then(com.mojang.brigadier.builder.RequiredArgumentBuilder
-                        .<CommandSourceStack, Double>argument("ms",
-                                com.mojang.brigadier.arguments.DoubleArgumentType.doubleArg(1))
+                .then(com.mojang.brigadier.builder.RequiredArgumentBuilder.<CommandSourceStack, Double>argument(
+                                "ms", com.mojang.brigadier.arguments.DoubleArgumentType.doubleArg(1))
                         .executes(context -> {
-                            double ms = com.mojang.brigadier.arguments.DoubleArgumentType
-                                    .getDouble(context, "ms");
+                            double ms = com.mojang.brigadier.arguments.DoubleArgumentType.getDouble(context, "ms");
                             StudioProfiler.watchSpikes(ms);
-                            context.getSource().sendSystemMessage(Component.literal(
-                                    "[es] frame spikes: watching for frames over " + ms
-                                            + " ms. Play until it stutters, then run "
-                                            + "/entitystudio_spikes to read them back."));
+                            context.getSource()
+                                    .sendSystemMessage(
+                                            Component.literal("[es] frame spikes: watching for frames over " + ms
+                                                    + " ms. Play until it stutters, then run "
+                                                    + "/entitystudio_spikes to read them back."));
                             return 1;
                         }));
     }
@@ -151,18 +150,16 @@ public class ClientCommands {
     private static int report(CommandSourceStack source) {
         var spikes = StudioProfiler.spikes();
         if (!StudioProfiler.watchingSpikes() && spikes.isEmpty()) {
-            source.sendSystemMessage(Component.literal(
-                    "[es] frame spikes: off. /entitystudio_spikes <ms> to start — 50 is a good "
+            source.sendSystemMessage(
+                    Component.literal("[es] frame spikes: off. /entitystudio_spikes <ms> to start — 50 is a good "
                             + "first threshold on a 60 fps target."));
             return 0;
         }
         if (spikes.isEmpty()) {
-            source.sendSystemMessage(Component.literal(
-                    "[es] frame spikes: watching, nothing over the threshold yet."));
+            source.sendSystemMessage(Component.literal("[es] frame spikes: watching, nothing over the threshold yet."));
             return 1;
         }
-        source.sendSystemMessage(Component.literal(
-                "[es] " + spikes.size() + " slow frame(s), worst first:"));
+        source.sendSystemMessage(Component.literal("[es] " + spikes.size() + " slow frame(s), worst first:"));
         for (var spike : spikes) {
             source.sendSystemMessage(Component.literal("  " + spike));
         }
@@ -192,14 +189,14 @@ public class ClientCommands {
                         .executes(context -> install(context.getSource(), Which.ARES_WITHER_QUEEN)))
                 .then(createLiteral("ares_wither_queen_boss")
                         .executes(context -> install(context.getSource(), Which.ARES_WITHER_QUEEN_BOSS)))
-                .then(createLiteral("snow_sword")
-                        .executes(context -> install(context.getSource(), Which.SNOW_SWORD)))
+                .then(createLiteral("snow_sword").executes(context -> install(context.getSource(), Which.SNOW_SWORD)))
                 .then(createLiteral("ribbon").executes(context -> install(context.getSource(), Which.RIBBON)))
                 .then(createLiteral("skirt").executes(context -> install(context.getSource(), Which.SKIRT)))
                 .then(createLiteral("knockup").executes(context -> install(context.getSource(), Which.KNOCK_UP)))
                 .then(createLiteral("leash").executes(context -> install(context.getSource(), Which.LEASH_TURN)))
                 .then(createLiteral("spider").executes(context -> install(context.getSource(), Which.SPIDER)))
-                .then(createLiteral("sword_strafe").executes(context -> install(context.getSource(), Which.SWORD_STRAFE)))
+                .then(createLiteral("sword_strafe")
+                        .executes(context -> install(context.getSource(), Which.SWORD_STRAFE)))
                 .then(createLiteral("gas").executes(context -> install(context.getSource(), Which.GAS)))
                 .then(createLiteral("java_gas").executes(context -> install(context.getSource(), Which.JAVA_GAS)))
                 .then(createLiteral("watcher").executes(context -> install(context.getSource(), Which.WATCHER)))
@@ -211,7 +208,8 @@ public class ClientCommands {
      * them — the third one is what makes "the other one" stop meaning anything.
      */
     private enum Which {
-        CHARACTER, SWORD,
+        CHARACTER,
+        SWORD,
         /**
          * The Wither Queen as a player transformation: every move an ability, the combo table their
          * tags — see {@code AresWitherQueenExample}.
@@ -304,21 +302,31 @@ public class ClientCommands {
             // with a graph is open it.
             if (which == Which.KNOCK_UP) {
                 say(source, "built {n:" + KnockUpExample.install("KnockUp") + "}");
-                point(source, "open it from the {n:Resources} panel, under {n:move_graph}: a worked movement graph — "
-                        + "fifteen nodes that knock a body up 2.5 blocks and hang it at the top");
-                point(source, "the {n:Proposed Move} node on the right carries the move's settings; everything left "
-                        + "of it is the arc");
-                point(source, "it runs when a script queues it: a {n:Queue Layered Move} node with this graph picked — "
-                        + "the sword's throw-up ({c:/entitystudio_example sword}) does exactly that");
+                point(
+                        source,
+                        "open it from the {n:Resources} panel, under {n:move_graph}: a worked movement graph — "
+                                + "fifteen nodes that knock a body up 2.5 blocks and hang it at the top");
+                point(
+                        source,
+                        "the {n:Proposed Move} node on the right carries the move's settings; everything left "
+                                + "of it is the arc");
+                point(
+                        source,
+                        "it runs when a script queues it: a {n:Queue Layered Move} node with this graph picked — "
+                                + "the sword's throw-up ({c:/entitystudio_example sword}) does exactly that");
                 return 1;
             }
             if (which == Which.LEASH_TURN) {
                 say(source, "built {n:" + LeashTurnExample.install("LeashTurn") + "}");
-                point(source, "it is vanilla's turning, drawn: the body follows what it is asked to face at "
-                        + "{n:Heading Rate}, and is dragged along whenever the camera gets more than {n:Leash} degrees "
-                        + "ahead of it. Both are exposed variables");
-                point(source, "to use it: {n:Inspector → Character Movement → es:walking → Turn Generator → Graph}, "
-                        + "pick this asset, and its two variables appear as rows under it");
+                point(
+                        source,
+                        "it is vanilla's turning, drawn: the body follows what it is asked to face at "
+                                + "{n:Heading Rate}, and is dragged along whenever the camera gets more than {n:Leash} degrees "
+                                + "ahead of it. Both are exposed variables");
+                point(
+                        source,
+                        "to use it: {n:Inspector → Character Movement → es:walking → Turn Generator → Graph}, "
+                                + "pick this asset, and its two variables appear as rows under it");
                 point(source, "{n:Leashed To Look} is the same rule written in Java, for comparison");
                 return 1;
             }
@@ -337,7 +345,8 @@ public class ClientCommands {
             // controls, and wrong for one that does not: the ribbon would stand still for ever while
             // W is held, because nothing on it is listening. None for an NPC, which is not to be worn.
             String mount = "replace";
-            // ⚠️ How it is meant to be spawned: a plain studio_entity, or `alive` — a living body, which a hit hurts and
+            // ⚠️ How it is meant to be spawned: a plain studio_entity, or `alive` — a living body, which a hit hurts
+            // and
             // perception takes for a pawn. An NPC that is to feel a hit has to be the second
             String spawn = "/es spawn ";
             if (which == Which.RIBBON) {
@@ -556,51 +565,80 @@ public class ClientCommands {
     private static void physics(CommandSourceStack source) {
         SourceCache.checkAll();
         var built = PhysicsAssetExample.install("Example");
-        say(source, built.ragdoll().isEmpty() ? "built {n:" + built.yunling() + "}"
-                : "built {n:" + built.yunling() + "} and {n:" + built.ragdoll() + "}");
+        say(
+                source,
+                built.ragdoll().isEmpty()
+                        ? "built {n:" + built.yunling() + "}"
+                        : "built {n:" + built.yunling() + "} and {n:" + built.ragdoll() + "}");
         if (!built.ragdollSkipped().isEmpty()) {
             say(source, "⚠ no ragdoll: " + built.ragdollSkipped());
         }
         say(source, "in the editor:");
-        point(source, "open one from the {n:Resources} panel, under {n:Physics Assets}, and press {n:Simulate} "
-                + "({k:Alt+I})");
-        point(source, "{n:ExampleYunling}: her body walks and her skirt, sleeves, hair, ribbons and charms simulate — "
-                + "try {n:Simulation → Test Motion} → {n:Walk in a Circle}, {n:Run Back and Forth} or {n:Jump}");
-        point(source, "set {n:Solver Type} to {n:World} in the {n:Physics Asset} tab and Simulate again for her as a "
-                + "ragdoll");
-        point(source, "{n:ExampleRagdoll}: mc_man falls; {k:Ctrl+left click} pokes, {k:Ctrl+right click} drags, the "
-                + "bar under the viewport pauses and looks back");
-        point(source, built.walk().isEmpty()
-                ? "⚠ yunling has no clips of her own and {n:snow_sword.glb} is not in the library to lend her its "
-                        + "walk: she stands still — the test motions still move her"
-                : "her preview plays the snow sword's walk; any of its clips fits her (attacks, run, jump…): pick one "
-                        + "in her {n:Details → Preview Animation}");
-        say(source, "props, each spawned three blocks ahead of you — {k:F3+B} shows their bodies and joints, the "
-                + "debugger ({k:F3+E}) each one's numbers:");
+        point(
+                source,
+                "open one from the {n:Resources} panel, under {n:Physics Assets}, and press {n:Simulate} "
+                        + "({k:Alt+I})");
+        point(
+                source,
+                "{n:ExampleYunling}: her body walks and her skirt, sleeves, hair, ribbons and charms simulate — "
+                        + "try {n:Simulation → Test Motion} → {n:Walk in a Circle}, {n:Run Back and Forth} or {n:Jump}");
+        point(
+                source,
+                "set {n:Solver Type} to {n:World} in the {n:Physics Asset} tab and Simulate again for her as a "
+                        + "ragdoll");
+        point(
+                source,
+                "{n:ExampleRagdoll}: mc_man falls; {k:Ctrl+left click} pokes, {k:Ctrl+right click} drags, the "
+                        + "bar under the viewport pauses and looks back");
+        point(
+                source,
+                built.walk().isEmpty()
+                        ? "⚠ yunling has no clips of her own and {n:snow_sword.glb} is not in the library to lend her its "
+                                + "walk: she stands still — the test motions still move her"
+                        : "her preview plays the snow sword's walk; any of its clips fits her (attacks, run, jump…): pick one "
+                                + "in her {n:Details → Preview Animation}");
+        say(
+                source,
+                "props, each spawned three blocks ahead of you — {k:F3+B} shows their bodies and joints, the "
+                        + "debugger ({k:F3+E}) each one's numbers:");
         for (var prop : built.props()) {
             say(source, prop.what() + ": {c:/es spawn " + prop.ref() + "}");
             prop.tryIt().forEach(line -> point(source, line));
         }
         if (!built.character().isEmpty()) {
-            say(source, "walk about as her: {c:/es mount @s body " + built.character() + " replace}, then {k:F5} — "
-                    + "the snow sword's keys and moves");
+            say(
+                    source,
+                    "walk about as her: {c:/es mount @s body " + built.character() + " replace}, then {k:F5} — "
+                            + "the snow sword's keys and moves");
             point(source, "or spawn one to look at: {c:/es spawn " + built.character() + "}");
-            point(source, "her blueprint's {n:Rigid Body} node simulates her asset in World Space: her skirt, sleeves, "
-                    + "hair and charms trail as she goes and are pushed by blocks, other creatures and rigid bodies");
-            point(source, "worn, in third person: {k:G} falls down as a ragdoll and gets up again, {k:V} shoves her, "
-                    + "{k:H} strikes her left arm — flung, pulled back by a Physical Animation, the animation's again "
-                    + "after 3 s");
-            point(source, "⚠ seen on your own client only: down, mobs push her about but go through her, as the "
-                    + "server moving them has no ragdoll of her");
+            point(
+                    source,
+                    "her blueprint's {n:Rigid Body} node simulates her asset in World Space: her skirt, sleeves, "
+                            + "hair and charms trail as she goes and are pushed by blocks, other creatures and rigid bodies");
+            point(
+                    source,
+                    "worn, in third person: {k:G} falls down as a ragdoll and gets up again, {k:V} shoves her, "
+                            + "{k:H} strikes her left arm — flung, pulled back by a Physical Animation, the animation's again "
+                            + "after 3 s");
+            point(
+                    source,
+                    "⚠ seen on your own client only: down, mobs push her about but go through her, as the "
+                            + "server moving them has no ragdoll of her");
         }
         if (!built.physicsCharacter().isEmpty()) {
-            say(source, "her with the physics backend — a rigid body the physics moves, Unreal's ChaosMover: "
-                    + "{c:/es mount @s body " + built.physicsCharacter() + " replace}");
-            point(source, "walk into a barrel and she pushes it; into the lamp post and it leans; over the seesaw and "
-                    + "it tips — each with the force her drive has, as Unreal's ChaosMover character");
+            say(
+                    source,
+                    "her with the physics backend — a rigid body the physics moves, Unreal's ChaosMover: "
+                            + "{c:/es mount @s body " + built.physicsCharacter() + " replace}");
+            point(
+                    source,
+                    "walk into a barrel and she pushes it; into the lamp post and it leans; over the seesaw and "
+                            + "it tips — each with the force her drive has, as Unreal's ChaosMover character");
             point(source, "stand on a barrel and walk: her steps push it back under her");
-            point(source, "swim to a bank and she climbs out, up a ladder, into flight — her modes as with the default "
-                    + "backend; ⚠ up a ladder she goes about two thirds faster for now");
+            point(
+                    source,
+                    "swim to a bank and she climbs out, up a ladder, into flight — her modes as with the default "
+                            + "backend; ⚠ up a ladder she goes about two thirds faster for now");
         }
     }
 }

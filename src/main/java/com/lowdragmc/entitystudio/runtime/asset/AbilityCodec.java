@@ -24,10 +24,10 @@ public final class AbilityCodec {
     public static final String TYPE = "es_ability";
     /** Where the graph model lives inside the payload — read by the resource and the runtime alike. */
     public static final String GRAPH = "graph";
+
     public static final String SETTINGS = "settings";
 
-    private AbilityCodec() {
-    }
+    private AbilityCodec() {}
 
     public static CompoundTag write(AbilityDef ability) {
         CompoundTag tag = new CompoundTag();
@@ -126,13 +126,20 @@ public final class AbilityCodec {
         }
         CompoundTag net = tag.getCompound("net");
         return new com.lowdragmc.entitystudio.core.ability.AbilityNetSettings(
-                named(com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.values(), net.getString("execution"),
+                named(
+                        com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.values(),
+                        net.getString("execution"),
                         com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.LOCAL_PREDICTED),
-                named(com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy.values(), net.getString("security"),
+                named(
+                        com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy.values(),
+                        net.getString("security"),
                         com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy.CLIENT_OR_SERVER),
-                net.getBoolean("respectsRemoteCancellation"), net.getBoolean("retrigger"),
+                net.getBoolean("respectsRemoteCancellation"),
+                net.getBoolean("retrigger"),
                 net.getBoolean("replicateInputDirectly"),
-                named(com.lowdragmc.entitystudio.core.ability.InstancingPolicy.values(), net.getString("instancing"),
+                named(
+                        com.lowdragmc.entitystudio.core.ability.InstancingPolicy.values(),
+                        net.getString("instancing"),
                         com.lowdragmc.entitystudio.core.ability.InstancingPolicy.INSTANCED_PER_EXECUTION));
     }
 

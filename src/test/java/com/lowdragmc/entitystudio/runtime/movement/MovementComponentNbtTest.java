@@ -1,31 +1,31 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
-import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
-import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
-import com.lowdragmc.entitystudio.core.movement.turn.LinearTurnGenerator;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.MoveTransition;
-import com.lowdragmc.entitystudio.core.movement.MoverTags;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition;
-import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
-import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
-import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
-import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
-import net.minecraft.nbt.CompoundTag;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
+import com.lowdragmc.entitystudio.core.movement.MoveInput;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MoveTransition;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
+import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
+import com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition;
+import com.lowdragmc.entitystudio.core.movement.turn.LinearTurnGenerator;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 /**
  * A mover's authored numbers live in three places now, and all of them are new.
@@ -70,7 +70,9 @@ class MovementComponentNbtTest {
         loaded.deserialize(authored.serialize());
 
         WalkingMode reloaded = (WalkingMode) loaded.modes().get(MovementModes.WALKING);
-        assertInstanceOf(LinearTurnGenerator.class, reloaded.turnGenerator(),
+        assertInstanceOf(
+                LinearTurnGenerator.class,
+                reloaded.turnGenerator(),
                 "the KIND has to come back, or a damped turn silently becomes a linear one");
         LinearTurnGenerator back = (LinearTurnGenerator) reloaded.turnGenerator();
         assertEquals(42f, back.headingRate, 1e-4f);
@@ -98,8 +100,8 @@ class MovementComponentNbtTest {
         CharacterMovementComponent authored = new CharacterMovementComponent();
         CompoundTag tag = authored.serialize();
         CompoundTag falling = modeTags(tag).getCompound(MovementModes.FALLING);
-        assertTrue(falling.contains("airControl"),
-                "a mode's numbers must be written under its id, got " + modeTags(tag));
+        assertTrue(
+                falling.contains("airControl"), "a mode's numbers must be written under its id, got " + modeTags(tag));
         falling.putFloat("airControl", 0.75f);
 
         CharacterMovementComponent loaded = new CharacterMovementComponent();
@@ -107,8 +109,10 @@ class MovementComponentNbtTest {
 
         // ⚠️ Read back by serialising the LOADED mover, not by trusting the tag we edited: that is
         // the difference between "the bytes said 0.75" and "the mode is holding 0.75".
-        assertEquals(0.75f, modeTags(loaded.serialize())
-                .getCompound(MovementModes.FALLING).getFloat("airControl"), 1e-4f);
+        assertEquals(
+                0.75f,
+                modeTags(loaded.serialize()).getCompound(MovementModes.FALLING).getFloat("airControl"),
+                1e-4f);
     }
 
     /**
@@ -126,13 +130,15 @@ class MovementComponentNbtTest {
         CharacterMovementComponent authored = new CharacterMovementComponent();
         authored.state().modeId = MovementModes.WALKING;
         authored.state().block(CharacterMoveBlock.TYPE).sprinting = true;
-        float before = authored.maxSpeed();   // maxSpeed * sprintMultiplier
+        float before = authored.maxSpeed(); // maxSpeed * sprintMultiplier
 
         CompoundTag tag = authored.serialize();
         CompoundTag stance = settingTags(tag).getCompound(StanceSettings.TYPE.id());
-        assertTrue(stance.contains("sprintMultiplier"),
+        assertTrue(
+                stance.contains("sprintMultiplier"),
                 "a bundle's numbers must be written under its type id, got " + settingTags(tag));
-        assertNull(modeTags(tag).get(StanceSettings.TYPE.id()),
+        assertNull(
+                modeTags(tag).get(StanceSettings.TYPE.id()),
                 "a bundle must not land in the modes map — the ids share no namespace");
         stance.putFloat("sprintMultiplier", 4f);
 
@@ -159,7 +165,8 @@ class MovementComponentNbtTest {
         CompoundTag tag = authored.serialize();
 
         CompoundTag water = settingTags(tag).getCompound(SwimmingSettings.TYPE.id());
-        assertTrue(water.contains("startImmersionDepth"),
+        assertTrue(
+                water.contains("startImmersionDepth"),
                 "the swim depth must travel, got " + tag.getCompound("_additional"));
         water.putFloat("startImmersionDepth", 0.05f);
 
@@ -167,10 +174,14 @@ class MovementComponentNbtTest {
         loaded.deserialize(tag);
 
         MoveEnv puddle = new MoveEnv();
-        puddle.fluidHeight = 0.1f;   // under the default 0.6, over the authored 0.05
-        assertEquals(MovementModes.WALKING, modeAfterATick(authored, puddle),
+        puddle.fluidHeight = 0.1f; // under the default 0.6, over the authored 0.05
+        assertEquals(
+                MovementModes.WALKING,
+                modeAfterATick(authored, puddle),
                 "the default threshold should have walked through it");
-        assertEquals(MovementModes.SWIMMING, modeAfterATick(loaded, puddle),
+        assertEquals(
+                MovementModes.SWIMMING,
+                modeAfterATick(loaded, puddle),
                 "the authored threshold should have swum in it");
     }
 
@@ -188,8 +199,10 @@ class MovementComponentNbtTest {
         CharacterMovementComponent loaded = new CharacterMovementComponent();
         loaded.deserialize(tag);
 
-        assertEquals(new CharacterMovementComponent().settings().characterMovement().maxSpeed,
-                loaded.settings().characterMovement().maxSpeed, 1e-4f);
+        assertEquals(
+                new CharacterMovementComponent().settings().characterMovement().maxSpeed,
+                loaded.settings().characterMovement().maxSpeed,
+                1e-4f);
     }
 
     /**
@@ -209,7 +222,8 @@ class MovementComponentNbtTest {
         loaded.deserialize(authored.serialize());
 
         assertEquals(9.5f, loaded.settings().characterMovement().maxSpeed, 1e-4f);
-        assertFalse(loaded.settings().characterMovement().shouldRemainVertical,
+        assertFalse(
+                loaded.settings().characterMovement().shouldRemainVertical,
                 "a flier that pitches must still after a round trip — the default is the other "
                         + "way, so a dropped field is a body that silently stays level");
     }
@@ -252,13 +266,15 @@ class MovementComponentNbtTest {
         CompoundTag walkingRules = tag.getCompound("_additional")
                 .getCompound(MovementComponent.MODE_TRANSITIONS_KEY)
                 .getCompound(MovementModes.WALKING);
-        assertTrue(walkingRules.contains(EnterFluidTransition.ID),
+        assertTrue(
+                walkingRules.contains(EnterFluidTransition.ID),
                 "a mode's rules must be written under the mode, got " + walkingRules);
 
         CharacterMovementComponent loaded = new CharacterMovementComponent();
         loaded.deserialize(tag);
         assertTrue(fluidRuleOn(loaded, MovementModes.WALKING).firstSubStepOnly);
-        assertFalse(fluidRuleOn(loaded, MovementModes.FALLING).firstSubStepOnly,
+        assertFalse(
+                fluidRuleOn(loaded, MovementModes.FALLING).firstSubStepOnly,
                 "the same rule on another mode is another placement, with numbers of its own");
     }
 
@@ -279,15 +295,18 @@ class MovementComponentNbtTest {
 
         assertTrue(loaded.hasGameplayTag(strolling, true), "the author's own came back");
         assertTrue(loaded.hasGameplayTag(MoverTags.IS_ON_GROUND, true), "beside Unreal's");
-        assertEquals(GameplayTagContainer.of(MoverTags.IS_IN_AIR, MoverTags.IS_FALLING,
-                        MoverTags.SKIP_VERTICAL_ANIM_ROOT_MOTION),
-                loaded.modes().get(MovementModes.FALLING).gameplayTags(), "and falling's are its own");
+        assertEquals(
+                GameplayTagContainer.of(
+                        MoverTags.IS_IN_AIR, MoverTags.IS_FALLING, MoverTags.SKIP_VERTICAL_ANIM_ROOT_MOTION),
+                loaded.modes().get(MovementModes.FALLING).gameplayTags(),
+                "and falling's are its own");
     }
 
     private static MoveTransition fluidRuleOn(CharacterMovementComponent mover, String modeId) {
         return mover.modes().transitionsOf(modeId).stream()
                 .filter(rule -> rule.id().equals(EnterFluidTransition.ID))
-                .findFirst().orElseThrow();
+                .findFirst()
+                .orElseThrow();
     }
 
     private static CompoundTag modeTags(CompoundTag componentTag) {
@@ -308,8 +327,12 @@ class MovementComponentNbtTest {
     private static String modeAfterATick(CharacterMovementComponent mover, MoveEnv env) {
         MoveState state = mover.state();
         state.modeId = MovementModes.WALKING;
-        com.lowdragmc.entitystudio.core.movement.MoveSolver.step(state, new MoveInput(), env,
-                mover.settings(), mover.modes(),
+        com.lowdragmc.entitystudio.core.movement.MoveSolver.step(
+                state,
+                new MoveInput(),
+                env,
+                mover.settings(),
+                mover.modes(),
                 // floor everywhere: walking asks for falling the moment a sweep finds no ground, and
                 // this test is about the fluid rule, not about standing on something
                 (delta, out) -> {

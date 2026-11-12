@@ -5,6 +5,10 @@ import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.core.state.ESStateShadow;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -13,12 +17,6 @@ import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
-
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 
 /**
  * Gets each entity's component state to the clients watching it — <b>only what moved, and in one
@@ -74,11 +72,9 @@ public final class ESStateSync {
      * and its client in one process — and a scratch buffer shared between them is the kind of fault
      * that only ever appears there.
      */
-    private static final ThreadLocal<ESStateBytes> SCRATCH =
-            ThreadLocal.withInitial(() -> new ESStateBytes(64));
+    private static final ThreadLocal<ESStateBytes> SCRATCH = ThreadLocal.withInitial(() -> new ESStateBytes(64));
 
-    private ESStateSync() {
-    }
+    private ESStateSync() {}
 
     /**
      * This tick's messages for one level, back to back in one buffer.
@@ -93,12 +89,11 @@ public final class ESStateSync {
     static final class Pending {
         private final ESStateBytes buffer = new ESStateBytes(256);
         private final List<Entity> entities = new ArrayList<>();
-        private final it.unimi.dsi.fastutil.ints.IntArrayList offsets =
-                new it.unimi.dsi.fastutil.ints.IntArrayList();
-        private final it.unimi.dsi.fastutil.ints.IntArrayList lengths =
-                new it.unimi.dsi.fastutil.ints.IntArrayList();
+        private final it.unimi.dsi.fastutil.ints.IntArrayList offsets = new it.unimi.dsi.fastutil.ints.IntArrayList();
+        private final it.unimi.dsi.fastutil.ints.IntArrayList lengths = new it.unimi.dsi.fastutil.ints.IntArrayList();
         /** The owner-only messages — in the same buffer, each for one player. */
         private final List<Entity> ownedEntities = new ArrayList<>();
+
         private final List<ServerPlayer> owners = new ArrayList<>();
         private final it.unimi.dsi.fastutil.ints.IntArrayList ownedOffsets =
                 new it.unimi.dsi.fastutil.ints.IntArrayList();
@@ -203,8 +198,7 @@ public final class ESStateSync {
             long changed = schema.capture(component, schema.netMask(), shadow, scratch);
             // only while somebody owns it: an unowned change stays unsent, and whoever comes to own
             // it is told everything anyway (stateOwner)
-            long ownedChanged = owner == null ? 0L
-                    : schema.capture(component, schema.ownerMask(), shadow, scratch);
+            long ownedChanged = owner == null ? 0L : schema.capture(component, schema.ownerMask(), shadow, scratch);
             masks[i] = changed;
             ownerMasks[i] = ownedChanged;
             component.clearStateDirty();
@@ -217,9 +211,12 @@ public final class ESStateSync {
                 // nobody said anything changed and something did: a missing markStateDirty.
                 // Reported rather than merely fixed, because the same omission means every other
                 // change to that component is late by however long the audit takes to come round
-                EntityStudio.LOGGER.error("[es] {} on entity {} changed {} without declaring it — "
-                                + "something is missing a markStateDirty()", component.type(),
-                        entity.getId(), names(schema, changed | ownedChanged));
+                EntityStudio.LOGGER.error(
+                        "[es] {} on entity {} changed {} without declaring it — "
+                                + "something is missing a markStateDirty()",
+                        component.type(),
+                        entity.getId(),
+                        names(schema, changed | ownedChanged));
             }
         }
         if (!any && !anyOwned) {
@@ -312,8 +309,12 @@ public final class ESStateSync {
         }
     }
 
-    private static void send(ServerPlayer player, long frame, int count,
-                             @org.jetbrains.annotations.Nullable ESStateBytes bodies, ESStateBytes message) {
+    private static void send(
+            ServerPlayer player,
+            long frame,
+            int count,
+            @org.jetbrains.annotations.Nullable ESStateBytes bodies,
+            ESStateBytes message) {
         message.clear();
         message.varLong(frame);
         message.varInt(count);
@@ -329,8 +330,7 @@ public final class ESStateSync {
             Entity entity = pending.entities.get(i);
             for (ServerPlayer watcher : recipients(serverLevel, entity)) {
                 Outbox outbox = outboxes.computeIfAbsent(watcher, key -> new Outbox());
-                outbox.bodies.writeSlice(pending.buffer, pending.offsets.getInt(i),
-                        pending.lengths.getInt(i));
+                outbox.bodies.writeSlice(pending.buffer, pending.offsets.getInt(i), pending.lengths.getInt(i));
                 outbox.count++;
             }
         }
@@ -345,8 +345,7 @@ public final class ESStateSync {
                 continue;
             }
             Outbox outbox = outboxes.computeIfAbsent(owner, key -> new Outbox());
-            outbox.bodies.writeSlice(pending.buffer, pending.ownedOffsets.getInt(i),
-                    pending.ownedLengths.getInt(i));
+            outbox.bodies.writeSlice(pending.buffer, pending.ownedOffsets.getInt(i), pending.ownedLengths.getInt(i));
             outbox.count++;
         }
         pending.clear();
@@ -368,8 +367,7 @@ public final class ESStateSync {
         for (int i = pending.entities.size() - 1; i >= 0; i--) {
             if (pending.entities.get(i) == entity) {
                 ESStateBytes copy = new ESStateBytes(pending.lengths.getInt(i));
-                copy.writeSlice(pending.buffer, pending.offsets.getInt(i),
-                        pending.lengths.getInt(i));
+                copy.writeSlice(pending.buffer, pending.offsets.getInt(i), pending.lengths.getInt(i));
                 return copy.toByteArray();
             }
         }
@@ -386,8 +384,7 @@ public final class ESStateSync {
         for (int i = pending.ownedEntities.size() - 1; i >= 0; i--) {
             if (pending.ownedEntities.get(i) == entity) {
                 ESStateBytes copy = new ESStateBytes(pending.ownedLengths.getInt(i));
-                copy.writeSlice(pending.buffer, pending.ownedOffsets.getInt(i),
-                        pending.ownedLengths.getInt(i));
+                copy.writeSlice(pending.buffer, pending.ownedOffsets.getInt(i), pending.ownedLengths.getInt(i));
                 return copy.toByteArray();
             }
         }
@@ -453,8 +450,7 @@ public final class ESStateSync {
         }
         long[] masks = new long[slots.size()];
         long[] ownerMasks = new long[slots.size()];
-        boolean owner = watcher != null && handle.hasOwnerFields()
-                && ESEntityRuntime.owningPlayer(target) == watcher;
+        boolean owner = watcher != null && handle.hasOwnerFields() && ESEntityRuntime.owningPlayer(target) == watcher;
         boolean any = false;
         boolean anyOwned = false;
         for (int i = 0; i < slots.size(); i++) {
@@ -557,8 +553,10 @@ public final class ESStateSync {
                 // Written by a build whose format this one does not read — state formats are not
                 // kept compatible (R10 appended tags to every layered move and modifier). Dropped,
                 // not retried: the next tick would read the same bytes, and this runs from the tick.
-                EntityStudio.LOGGER.warn("[es] the saved state of '{}' could not be read and was dropped: {}",
-                        component.type(), unreadable.toString());
+                EntityStudio.LOGGER.warn(
+                        "[es] the saved state of '{}' could not be read and was dropped: {}",
+                        component.type(),
+                        unreadable.toString());
             }
         }
         for (int i = 0; i < slots.size(); i++) {

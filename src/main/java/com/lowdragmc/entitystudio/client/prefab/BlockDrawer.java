@@ -9,15 +9,14 @@ public final class BlockDrawer implements IComponentDrawer<BlockRendererComponen
 
     public static final BlockDrawer INSTANCE = new BlockDrawer();
 
-    private BlockDrawer() {
-    }
+    private BlockDrawer() {}
 
     @Override
     public void draw(BlockRendererComponent component, PrefabRenderContext context) {
         var owner = component.owner();
         if (owner != null) {
-            VanillaDrawing.drawBlock(context, component.blockState(),
-                    owner.transform().localToWorld());
+            VanillaDrawing.drawBlock(
+                    context, component.blockState(), owner.transform().localToWorld());
         }
     }
 

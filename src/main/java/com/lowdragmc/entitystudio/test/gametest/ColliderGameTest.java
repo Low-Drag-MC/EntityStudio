@@ -1,18 +1,22 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
-import com.lowdragmc.entitystudio.runtime.collision.CollisionBackend;
-import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.collision.VanillaHits;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
+import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -22,13 +26,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
-
-import java.util.List;
-import java.util.function.Consumer;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>A collider on a real body, in a real level</b> — doc 28 §2 layer two, end to end.
@@ -46,8 +43,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class ColliderGameTest {
 
-    private ColliderGameTest() {
-    }
+    private ColliderGameTest() {}
 
     private static final String BATCH = "collider";
 
@@ -64,8 +60,7 @@ public final class ColliderGameTest {
      * of a component that follows its object every tick would then be testing an object that never
      * moves — the twentieth entry in this project's list of ways to be green without testing.
      */
-    static ColliderComponent mounted(GameTestHelper helper, Pig pig,
-                                     Consumer<ColliderComponent> setup) {
+    static ColliderComponent mounted(GameTestHelper helper, Pig pig, Consumer<ColliderComponent> setup) {
         return mounted(helper, pig, setup, false);
     }
 
@@ -74,13 +69,12 @@ public final class ColliderGameTest {
      * prefab — placed the way reading a prefab places one (doc 42 §4), so anything that gathers the
      * body's colliders by walking its tree has to go into the nested one to find it.
      */
-    static ColliderComponent mountedInANestedPrefab(GameTestHelper helper, Pig pig,
-                                                    Consumer<ColliderComponent> setup) {
+    static ColliderComponent mountedInANestedPrefab(GameTestHelper helper, Pig pig, Consumer<ColliderComponent> setup) {
         return mounted(helper, pig, setup, true);
     }
 
-    private static ColliderComponent mounted(GameTestHelper helper, Pig pig,
-                                             Consumer<ColliderComponent> setup, boolean nested) {
+    private static ColliderComponent mounted(
+            GameTestHelper helper, Pig pig, Consumer<ColliderComponent> setup, boolean nested) {
         var tree = MoverPrefabs.giveBody(pig, () -> {
             ESObject root = new ESObject("body");
             ESObject carrier = new ESObject("HurtBox");
@@ -93,8 +87,8 @@ public final class ColliderGameTest {
             if (nested) {
                 ESObject part = new ESObject("part");
                 part.addChild(carrier);
-                PrefabUtility.instantiatePrefab(root,
-                        ResourceLocation.fromNamespaceAndPath("estest", "collider_part"), ref -> part);
+                PrefabUtility.instantiatePrefab(
+                        root, ResourceLocation.fromNamespaceAndPath("estest", "collider_part"), ref -> part);
             } else {
                 root.addChild(carrier);
             }
@@ -130,10 +124,12 @@ public final class ColliderGameTest {
         // a game test's structures sit eleven million blocks out, where a float cannot express half
         // a block and the ray and the volume it is aimed at round apart by more than the volume's
         // own radius.
-        return nearest(world,
+        return nearest(
+                world,
                 new Vec3(pig.getX() - 1.2, pig.getY() + height, pig.getZ()),
                 new Vec3(pig.getX() + 1.2, pig.getY() + height, pig.getZ()),
-                queryChannel, target);
+                queryChannel,
+                target);
     }
 
     /** Whose volume a ray meets first in {@code world}, or null — the world itself, below the query layer. */
@@ -161,8 +157,7 @@ public final class ColliderGameTest {
         }
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
-        ColliderComponent collider = mounted(helper, pig, c -> {
-        });
+        ColliderComponent collider = mounted(helper, pig, c -> {});
         // twice: the first settles the pig onto the floor, the second writes the volume where it
         // ended up. Asserting after one leaves the answer depending on a fall of one tick.
         ESGameTestHelpers.tick(pig);
@@ -200,8 +195,7 @@ public final class ColliderGameTest {
         }
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
-        ColliderComponent collider = mounted(helper, pig, c -> {
-        });
+        ColliderComponent collider = mounted(helper, pig, c -> {});
         ESGameTestHelpers.tick(pig);
         ESGameTestHelpers.tick(pig);
         assertTrue(helper, "it is found to begin with", rayAt(pig, 1.0, ANY, hurt()) != null);
@@ -210,13 +204,11 @@ public final class ColliderGameTest {
         // ⚠️ No tick between the call and the reading, on purpose: turning one off has to be
         // immediate or an attack already sweeping this tick still finds a volume the graph just
         // took away. Turning it ON is the other way round — it needs a transform, so it waits.
-        assertTrue(helper, "off at once, without waiting for a tick",
-                rayAt(pig, 1.0, ANY, hurt()) == null);
+        assertTrue(helper, "off at once, without waiting for a tick", rayAt(pig, 1.0, ANY, hurt()) == null);
 
         collider.setCollisionEnabled(true);
         ESGameTestHelpers.tick(pig);
-        assertTrue(helper, "and on again after the tick that places it",
-                rayAt(pig, 1.0, ANY, hurt()) != null);
+        assertTrue(helper, "and on again after the tick that places it", rayAt(pig, 1.0, ANY, hurt()) != null);
         helper.succeed();
     }
 
@@ -234,8 +226,7 @@ public final class ColliderGameTest {
         }
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
-        ColliderComponent collider = mounted(helper, pig, c -> {
-        });
+        ColliderComponent collider = mounted(helper, pig, c -> {});
         ESGameTestHelpers.tick(pig);
         collider.setCollisionEnabled(false);
 
@@ -244,8 +235,7 @@ public final class ColliderGameTest {
             collider.syncNow();
         }
 
-        assertTrue(helper, "still nothing there five ticks later",
-                rayAt(pig, 1.0, ANY, hurt()) == null);
+        assertTrue(helper, "still nothing there five ticks later", rayAt(pig, 1.0, ANY, hurt()) == null);
         assertTrue(helper, "and it says so", !collider.isCollisionEnabled());
         assertTrue(helper, "and it knows it is out of the world", !collider.isInWorld());
         helper.succeed();
@@ -276,8 +266,7 @@ public final class ColliderGameTest {
         }
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
-        ColliderComponent collider = mounted(helper, pig, c -> {
-        });
+        ColliderComponent collider = mounted(helper, pig, c -> {});
         ESGameTestHelpers.tick(pig);
         ESGameTestHelpers.tick(pig);
 
@@ -292,8 +281,10 @@ public final class ColliderGameTest {
         // millimetre, so the test was as meaningful as ever.
         double ulpX = Math.ulp((float) pig.getX());
         double ulpZ = Math.ulp((float) pig.getZ());
-        assertTrue(helper, "a float cannot hold this position to the tolerance, which is the premise"
-                        + " (x=" + pig.getX() + " ulp=" + ulpX + ", z=" + pig.getZ() + " ulp=" + ulpZ + ")",
+        assertTrue(
+                helper,
+                "a float cannot hold this position to the tolerance, which is the premise" + " (x=" + pig.getX()
+                        + " ulp=" + ulpX + ", z=" + pig.getZ() + " ulp=" + ulpZ + ")",
                 Math.max(ulpX, ulpZ) > 0.001);
 
         // ⚠️ Nudged onto a coordinate a float cannot hold out here, and that is the difference
@@ -329,8 +320,7 @@ public final class ColliderGameTest {
         }
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
-        mounted(helper, pig, c -> {
-        });
+        mounted(helper, pig, c -> {});
         ESGameTestHelpers.tick(pig);
         ESGameTestHelpers.tick(pig);
         assertTrue(helper, "found where it started", rayAt(pig, 1.0, ANY, hurt()) != null);
@@ -346,8 +336,7 @@ public final class ColliderGameTest {
         ESGameTestHelpers.tick(pig);
 
         assertTrue(helper, "the volume went with the body", rayAt(pig, 1.0, ANY, hurt()) != null);
-        assertTrue(helper, "and is no longer where it was",
-                nearest(world, from, to, ANY, hurt()) == null);
+        assertTrue(helper, "and is no longer where it was", nearest(world, from, to, ANY, hurt()) == null);
         helper.succeed();
     }
 
@@ -370,8 +359,7 @@ public final class ColliderGameTest {
 
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
-        ColliderComponent collider = mounted(helper, pig, c -> {
-        });
+        ColliderComponent collider = mounted(helper, pig, c -> {});
         ESGameTestHelpers.tick(pig);
         ESGameTestHelpers.tick(pig);
 
@@ -379,15 +367,18 @@ public final class ColliderGameTest {
         // What differs is what is DOING the asking — which is the half of the filter the response
         // table writes, and the half that was missing until this assertion asked for it.
         long hurt = hurt();
-        assertTrue(helper, "an attack-flavoured query finds it",
-                rayAt(pig, 1.0, attack, hurt) != null);
-        assertTrue(helper, "a trigger-flavoured one does not, because a hurt box ignores triggers",
+        assertTrue(helper, "an attack-flavoured query finds it", rayAt(pig, 1.0, attack, hurt) != null);
+        assertTrue(
+                helper,
+                "a trigger-flavoured one does not, because a hurt box ignores triggers",
                 rayAt(pig, 1.0, trigger, hurt) == null);
 
         // and the other way round: the table is what decides, so changing it changes the answer
         collider.setResponse(CollisionChannels.TRIGGER_ID, ChannelResponse.OVERLAP);
         ESGameTestHelpers.tick(pig);
-        assertTrue(helper, "a trigger finds it once the table stops ignoring triggers",
+        assertTrue(
+                helper,
+                "a trigger finds it once the table stops ignoring triggers",
                 rayAt(pig, 1.0, trigger, hurt) != null);
         helper.succeed();
     }
@@ -409,8 +400,7 @@ public final class ColliderGameTest {
         }
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
-        ColliderComponent collider = mounted(helper, pig, c -> {
-        });
+        ColliderComponent collider = mounted(helper, pig, c -> {});
         ESGameTestHelpers.tick(pig);
         ESGameTestHelpers.tick(pig);
         assertTrue(helper, "an object-mounted collider is in the world", rayAt(pig, 1.0, ANY, hurt()) != null);
@@ -420,8 +410,7 @@ public final class ColliderGameTest {
         collider.owner().transform().bindToJoint(new EmptyPoseSource(), 0);
         ESGameTestHelpers.tick(pig);
 
-        assertTrue(helper, "bound to an unposed joint, it is out of the world",
-                rayAt(pig, 1.0, ANY, hurt()) == null);
+        assertTrue(helper, "bound to an unposed joint, it is out of the world", rayAt(pig, 1.0, ANY, hurt()) == null);
 
         collider.owner().transform().bindToJoint(null, -1);
         ESGameTestHelpers.tick(pig);
@@ -430,8 +419,7 @@ public final class ColliderGameTest {
     }
 
     /** A rig that never poses anything — a server with {@code ServerPoseEvaluation.NEVER}. */
-    private static final class EmptyPoseSource
-            implements com.lowdragmc.entitystudio.runtime.prefab.IPoseSource {
+    private static final class EmptyPoseSource implements com.lowdragmc.entitystudio.runtime.prefab.IPoseSource {
 
         @Override
         public com.lowdragmc.entitystudio.core.skeleton.Skeleton poseSkeleton() {
@@ -475,8 +463,7 @@ public final class ColliderGameTest {
         }
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 1));
-        ColliderComponent collider = mounted(helper, pig, c -> {
-        });
+        ColliderComponent collider = mounted(helper, pig, c -> {});
         ESGameTestHelpers.tick(pig);
         ESGameTestHelpers.tick(pig);
         assertTrue(helper, "placed where it started", rayAt(pig, 1.0, ANY, hurt()) != null);
@@ -484,13 +471,14 @@ public final class ColliderGameTest {
         // the body has moved this tick; the collider's own tick has not run yet
         pig.setPos(pig.getX(), pig.getY(), pig.getZ() + 3);
 
-        assertTrue(helper, "and until something asks, the volume is still where it was",
+        assertTrue(
+                helper,
+                "and until something asks, the volume is still where it was",
                 rayAt(pig, 1.0, ANY, hurt()) == null);
 
-        collider.syncNow();   // what a script node does before querying
+        collider.syncNow(); // what a script node does before querying
 
-        assertTrue(helper, "the pull brings it to where the body is now",
-                rayAt(pig, 1.0, ANY, hurt()) != null);
+        assertTrue(helper, "the pull brings it to where the body is now", rayAt(pig, 1.0, ANY, hurt()) != null);
         helper.succeed();
     }
 
@@ -510,8 +498,7 @@ public final class ColliderGameTest {
         }
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
-        mounted(helper, pig, c -> {
-        });
+        mounted(helper, pig, c -> {});
         ESGameTestHelpers.tick(pig);
         ESGameTestHelpers.tick(pig);
         CollisionWorld world = CollisionWorld.existing(pig.level());
@@ -551,21 +538,36 @@ public final class ColliderGameTest {
         assertEq(helper, "the answer it already gives changes nothing", CollisionProfiles.HURT_BOX, collider.profile());
 
         collider.setResponse(CollisionChannels.ATTACK_ID, ChannelResponse.BLOCK);
-        assertEq(helper, "a blocking channel is in the block mask", attack, collider.responses().blockMask() & attack);
-        assertTrue(helper, "and in the any-mask, which is what the broad phase filters on",
+        assertEq(
+                helper,
+                "a blocking channel is in the block mask",
+                attack,
+                collider.responses().blockMask() & attack);
+        assertTrue(
+                helper,
+                "and in the any-mask, which is what the broad phase filters on",
                 (collider.responses().anyMask() & attack) != 0);
-        assertEq(helper, "an edit makes it Custom — though these are exactly the shield's values",
-                CollisionProfiles.CUSTOM, collider.profile());
+        assertEq(
+                helper,
+                "an edit makes it Custom — though these are exactly the shield's values",
+                CollisionProfiles.CUSTOM,
+                collider.profile());
 
         collider.setProfile(CollisionProfiles.TRIGGER);
         assertEq(helper, "picking a profile takes it", CollisionProfiles.TRIGGER, collider.profile());
         assertEq(helper, "and its type", CollisionChannels.TRIGGER_ID, collider.objectType());
-        assertEq(helper, "and its whole table", CollisionProfiles.get(CollisionProfiles.TRIGGER).responses(),
+        assertEq(
+                helper,
+                "and its whole table",
+                CollisionProfiles.get(CollisionProfiles.TRIGGER).responses(),
                 collider.responses());
 
         collider.setObjectType(CollisionChannels.TRIGGER_ID);
-        assertEq(helper, "naming the type is an edit even when it is the same one, as in Unreal",
-                CollisionProfiles.CUSTOM, collider.profile());
+        assertEq(
+                helper,
+                "naming the type is an edit even when it is the same one, as in Unreal",
+                CollisionProfiles.CUSTOM,
+                collider.profile());
 
         collider.setProfile(CollisionProfiles.ATTACK_VOLUME);
         assertTrue(helper, "a blade's profile starts it off", !collider.isCollisionEnabled());
@@ -607,8 +609,11 @@ public final class ColliderGameTest {
         assertTrue(helper, "nor does closing them", !blade.isCollisionEnabled());
 
         CollisionLease fresh = blade.lease();
-        assertTrue(helper, "a borrow starting from none lights it again — the write lasted as long as the "
-                + "borrows it was made under", blade.isCollisionEnabled());
+        assertTrue(
+                helper,
+                "a borrow starting from none lights it again — the write lasted as long as the "
+                        + "borrows it was made under",
+                blade.isCollisionEnabled());
         fresh.close();
 
         blade.setCollisionEnabled(true);
@@ -638,12 +643,21 @@ public final class ColliderGameTest {
         for (int i = 0; i < 3; i++) {
             ESGameTestHelpers.tick(body);
         }
-        assertTrue(helper, "on, it finds the body standing in it", Collision.overlapVolume(volume).ignore(body)
-                .world(false).multi().stream().anyMatch(found -> found.entity() == walker));
+        assertTrue(
+                helper,
+                "on, it finds the body standing in it",
+                Collision.overlapVolume(volume).ignore(body).world(false).multi().stream()
+                        .anyMatch(found -> found.entity() == walker));
 
         volume.setCollisionEnabled(false);
-        assertTrue(helper, "off, it finds nothing", Collision.overlapVolume(volume).ignore(body).world(false)
-                .multi().isEmpty());
+        assertTrue(
+                helper,
+                "off, it finds nothing",
+                Collision.overlapVolume(volume)
+                        .ignore(body)
+                        .world(false)
+                        .multi()
+                        .isEmpty());
         helper.succeed();
     }
 
@@ -671,13 +685,15 @@ public final class ColliderGameTest {
         CollisionWorld world = CollisionWorld.existing(pig.level());
         Vec3 sideFrom = new Vec3(pig.getX() + 0.8, pig.getY() + 1.0, pig.getZ() - 1.5);
         Vec3 sideTo = new Vec3(pig.getX() + 0.8, pig.getY() + 1.0, pig.getZ() + 1.5);
-        assertTrue(helper, "upright, a ray 0.8 to the side misses",
-                nearest(world, sideFrom, sideTo, ANY, hurt()) == null);
+        assertTrue(
+                helper, "upright, a ray 0.8 to the side misses", nearest(world, sideFrom, sideTo, ANY, hurt()) == null);
 
         collider.rotationDegrees().set(0f, 0f, 90f);
         ESGameTestHelpers.tick(pig);
 
-        assertTrue(helper, "laid on its side, the ray to the side now hits",
+        assertTrue(
+                helper,
+                "laid on its side, the ray to the side now hits",
                 nearest(world, sideFrom, sideTo, ANY, hurt()) != null);
         assertTrue(helper, "and the one above no longer does", rayAt(pig, 1.8, ANY, hurt()) == null);
         helper.succeed();
@@ -702,8 +718,7 @@ public final class ColliderGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aColliderTakesNoReplicationSlot(GameTestHelper helper) {
-        assertTrue(helper, "a collider replicates nothing — see the note",
-                !new ColliderComponent().replicatesState());
+        assertTrue(helper, "a collider replicates nothing — see the note", !new ColliderComponent().replicatesState());
         helper.succeed();
     }
 
@@ -715,11 +730,14 @@ public final class ColliderGameTest {
      */
     private static final class OverlapLog implements AutoCloseable {
         final List<String> events = new java.util.ArrayList<>();
-        private final List<com.lowdragmc.entitystudio.core.util.Subscription> subscriptions = new java.util.ArrayList<>();
+        private final List<com.lowdragmc.entitystudio.core.util.Subscription> subscriptions =
+                new java.util.ArrayList<>();
 
         OverlapLog(ColliderComponent volume) {
-            subscriptions.add(volume.onBeginOverlap(overlap -> events.add("+" + overlap.other().getId())));
-            subscriptions.add(volume.onEndOverlap(overlap -> events.add("-" + overlap.other().getId())));
+            subscriptions.add(volume.onBeginOverlap(
+                    overlap -> events.add("+" + overlap.other().getId())));
+            subscriptions.add(volume.onEndOverlap(
+                    overlap -> events.add("-" + overlap.other().getId())));
         }
 
         @Override
@@ -788,8 +806,7 @@ public final class ColliderGameTest {
             for (int i = 0; i < 3; i++) {
                 ESGameTestHelpers.tick(body);
             }
-            assertEq(helper, "and out again, once",
-                    List.of("+" + walker.getId(), "-" + walker.getId()), log.events);
+            assertEq(helper, "and out again, once", List.of("+" + walker.getId(), "-" + walker.getId()), log.events);
         }
         helper.succeed();
     }
@@ -826,8 +843,11 @@ public final class ColliderGameTest {
             volume.setCollisionEnabled(false);
             // ⚠️ No tick in between: the end is sent by the switch itself, as Unreal's is, not by the
             // next update — by which time whatever it was meant to undo has run a tick longer
-            assertEq(helper, "switching the volume off ended the overlap on the spot",
-                    List.of("+" + walker.getId(), "-" + walker.getId()), log.events);
+            assertEq(
+                    helper,
+                    "switching the volume off ended the overlap on the spot",
+                    List.of("+" + walker.getId(), "-" + walker.getId()),
+                    log.events);
         }
         helper.succeed();
     }
@@ -863,8 +883,8 @@ public final class ColliderGameTest {
             ESGameTestHelpers.tick(body);
         }
         assertEq(helper, "one inside", 1, volume.overlapping().size());
-        assertTrue(helper, "and it is the one that walked in",
-                volume.overlapping().contains(walker));
+        assertTrue(
+                helper, "and it is the one that walked in", volume.overlapping().contains(walker));
 
         walker.moveTo(body.getX() + 7, body.getY(), body.getZ() + 7);
         for (int i = 0; i < 3; i++) {
@@ -952,8 +972,11 @@ public final class ColliderGameTest {
             volume.owner().transform().bindToJoint(new EmptyPoseSource(), 0);
             ESGameTestHelpers.tick(body);
             assertTrue(helper, "bound to an unposed joint, the volume is out of the world", !volume.isInWorld());
-            assertEq(helper, "and ended what it was holding",
-                    List.of("+" + walker.getId(), "-" + walker.getId()), log.events);
+            assertEq(
+                    helper,
+                    "and ended what it was holding",
+                    List.of("+" + walker.getId(), "-" + walker.getId()),
+                    log.events);
         } finally {
             volume.owner().transform().bindToJoint(null, -1);
         }
@@ -996,9 +1019,11 @@ public final class ColliderGameTest {
             ColliderComponent volume = tree.root().getComponentInChildren(ColliderComponent.class);
             assertTrue(helper, "the volume is out of the world, there being none to be in", !volume.isInWorld());
             // the one rule every query and vanilla's aim ask before stepping a body aside
-            assertTrue(helper, "so an attack of ours meets the box",
-                    !com.lowdragmc.entitystudio.runtime.collision.Body.answersByVolumes(pig,
-                            CollisionChannels.ATTACK_ID, ~0L));
+            assertTrue(
+                    helper,
+                    "so an attack of ours meets the box",
+                    !com.lowdragmc.entitystudio.runtime.collision.Body.answersByVolumes(
+                            pig, CollisionChannels.ATTACK_ID, ~0L));
             assertTrue(helper, "and so does vanilla's aim", !VanillaHits.aimsAtVolumes(pig));
         } finally {
             if (pig != null) {
@@ -1053,8 +1078,10 @@ public final class ColliderGameTest {
 
             CollisionWorld.unload(nether);
             ESGameTestHelpers.tick(pig);
-            assertTrue(helper, "a new world was made", CollisionWorld.existing(nether) != null
-                    && CollisionWorld.existing(nether) != first);
+            assertTrue(
+                    helper,
+                    "a new world was made",
+                    CollisionWorld.existing(nether) != null && CollisionWorld.existing(nether) != first);
             assertEq(helper, "and the volume is in it, to be found", volume, rayAt(pig, 1.0, ANY, hurt()));
         } finally {
             if (pig != null) {
@@ -1080,8 +1107,7 @@ public final class ColliderGameTest {
         }
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
-        ColliderComponent collider = mounted(helper, pig, c -> {
-        });
+        ColliderComponent collider = mounted(helper, pig, c -> {});
         ESGameTestHelpers.tick(pig);
         ESGameTestHelpers.tick(pig);
         assertEq(helper, "it is found to begin with", collider, rayAt(pig, 1.0, ANY, hurt()));
@@ -1089,10 +1115,16 @@ public final class ColliderGameTest {
 
         collider.setEnabled(false);
         Collision.overlapVolume(collider).multi();
-        Collision.sweepVolume(collider, pig.position(), pig.position().add(0.0, 1.0, 0.0)).multi();
-        assertTrue(helper, "asked two questions, it did not come back", !collider.isInWorld()
-                && rayAt(pig, 1.0, ANY, hurt()) == null);
-        assertEq(helper, "and the world holds one volume fewer", volumes - 1,
+        Collision.sweepVolume(collider, pig.position(), pig.position().add(0.0, 1.0, 0.0))
+                .multi();
+        assertTrue(
+                helper,
+                "asked two questions, it did not come back",
+                !collider.isInWorld() && rayAt(pig, 1.0, ANY, hurt()) == null);
+        assertEq(
+                helper,
+                "and the world holds one volume fewer",
+                volumes - 1,
                 CollisionWorld.existing(pig.level()).census().volumes());
 
         collider.setEnabled(true);
@@ -1121,7 +1153,9 @@ public final class ColliderGameTest {
             ESGameTestHelpers.tick(pig);
             assertTrue(helper, "borrowed, it is on", blade.isCollisionEnabled() && blade.isInWorld());
             blade.setProfile(CollisionProfiles.NO_COLLISION);
-            assertTrue(helper, "on NoCollision it is off at once, the borrow notwithstanding",
+            assertTrue(
+                    helper,
+                    "on NoCollision it is off at once, the borrow notwithstanding",
                     !blade.isCollisionEnabled() && !blade.isInWorld());
         } finally {
             lease.close();
@@ -1164,19 +1198,25 @@ public final class ColliderGameTest {
         }
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
-        ColliderComponent collider = mounted(helper, pig, c -> {
-        });
+        ColliderComponent collider = mounted(helper, pig, c -> {});
         ESGameTestHelpers.tick(pig);
         ESGameTestHelpers.tick(pig);
         Vec3 placed = collider.worldPositionAbsolute();
         pig.setPos(pig.getX() + 0.5, pig.getY(), pig.getZ());
         collider.updateFrame(0.05f);
-        assertTrue(helper, "the world's copy stayed where the tick put it: " + collider.worldPositionAbsolute(),
+        assertTrue(
+                helper,
+                "the world's copy stayed where the tick put it: " + collider.worldPositionAbsolute(),
                 collider.worldPositionAbsolute().distanceTo(placed) < 1.0E-6);
-        assertTrue(helper, "and the drawing moved with the body: " + collider.drawnPositionAbsolute(),
+        assertTrue(
+                helper,
+                "and the drawing moved with the body: " + collider.drawnPositionAbsolute(),
                 Math.abs(collider.drawnPositionAbsolute().x - (placed.x + 0.5)) < 1.0E-3);
         ESGameTestHelpers.tick(pig);
-        assertTrue(helper, "the next tick places it", Math.abs(collider.worldPositionAbsolute().x - (placed.x + 0.5)) < 1.0E-3);
+        assertTrue(
+                helper,
+                "the next tick places it",
+                Math.abs(collider.worldPositionAbsolute().x - (placed.x + 0.5)) < 1.0E-3);
         helper.succeed();
     }
 }

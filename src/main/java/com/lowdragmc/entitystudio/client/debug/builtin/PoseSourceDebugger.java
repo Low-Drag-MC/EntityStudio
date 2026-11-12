@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.client.debug.builtin;
 
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.BAD;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
+
 import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
 import com.lowdragmc.entitystudio.client.debug.DebugContext;
 import com.lowdragmc.entitystudio.client.debug.DebugLine;
@@ -10,17 +16,10 @@ import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourcePhysics;
-
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.BAD;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
 
 /**
  * <b>Every pose source's section</b> — an animation component, an animation blueprint: whether it is
@@ -34,8 +33,7 @@ public final class PoseSourceDebugger implements ComponentDebugger<PoseSourceCom
 
     public static final PoseSourceDebugger INSTANCE = new PoseSourceDebugger();
 
-    private PoseSourceDebugger() {
-    }
+    private PoseSourceDebugger() {}
 
     @Override
     public String titleKey() {
@@ -58,8 +56,8 @@ public final class PoseSourceDebugger implements ComponentDebugger<PoseSourceCom
         int bound = source.boundBoneCount();
         // ⚠️ fewer bound than the skeleton has is a joint with no object to move — often deliberate (a
         // helper joint nothing hangs off), sometimes a rename that broke the binding; worth the colour
-        into.add(new DebugLine("  " + joints + " joints, " + bound + " bound to objects",
-                bound < joints ? MODIFIED : WHITE));
+        into.add(new DebugLine(
+                "  " + joints + " joints, " + bound + " bound to objects", bound < joints ? MODIFIED : WHITE));
         into.add(new DebugLine("  pose #" + source.poseVersion(), DIM));
         physics(source.physics(), into);
     }
@@ -98,20 +96,24 @@ public final class PoseSourceDebugger implements ComponentDebugger<PoseSourceCom
                 }
             }
         }
-        into.add(new DebugLine("  " + simulating + " simulating" + (asleep > 0 ? " (" + asleep + " asleep)" : "") + ", "
-                + following + " following the animation" + (off > 0 ? ", " + off + " off" : ""),
+        into.add(new DebugLine(
+                "  " + simulating + " simulating" + (asleep > 0 ? " (" + asleep + " asleep)" : "") + ", " + following
+                        + " following the animation" + (off > 0 ? ", " + off + " off" : ""),
                 simulating > 0 ? MODIFIED : WHITE));
-        String ragdoll = switch (physics.ragdoll()) {
-            case MOVING -> "a ragdoll, moving";
-            case RESTING -> held ? "a ragdoll, held" : "a ragdoll, at rest";
-            case NONE -> null;
-        };
+        String ragdoll =
+                switch (physics.ragdoll()) {
+                    case MOVING -> "a ragdoll, moving";
+                    case RESTING -> held ? "a ragdoll, held" : "a ragdoll, at rest";
+                    case NONE -> null;
+                };
         if (ragdoll != null) {
             into.add(new DebugLine("  " + ragdoll, held ? BAD : WHITE));
         }
         if (held && physics.scene() instanceof LevelPhysicsScene level) {
-            into.add(new DebugLine("  held where it lies: this level moves " + level.movingRagdollLimit()
-                    + " ragdolls at most, and it fell first — a push, a wake or standing up lets it go", DIM));
+            into.add(new DebugLine(
+                    "  held where it lies: this level moves " + level.movingRagdollLimit()
+                            + " ragdolls at most, and it fell first — a push, a wake or standing up lets it go",
+                    DIM));
         }
         int listed = 0, unlisted = 0;
         for (int i = 0; i < bodies.bodyCount(); i++) {
@@ -124,8 +126,9 @@ public final class PoseSourceDebugger implements ComponentDebugger<PoseSourceCom
             }
             listed++;
             String bone = bodies.bodySource(i).bone;
-            String state = bodies.isDisabled(i) ? "off" : held ? "held"
-                    : bodies.body(i).isAwake() ? "awake" : "asleep";
+            String state = bodies.isDisabled(i)
+                    ? "off"
+                    : held ? "held" : bodies.body(i).isAwake() ? "awake" : "asleep";
             into.add(new DebugLine("    " + bone + "  w " + fixed(physics.bodyBlendWeight(bone)) + "  " + state, DIM));
         }
         if (unlisted > 0) {
@@ -139,14 +142,20 @@ public final class PoseSourceDebugger implements ComponentDebugger<PoseSourceCom
         });
         for (Map.Entry<Object, int[]> pull : pulled.entrySet()) {
             Object owner = pull.getKey();
-            String who = owner instanceof ESComponent component ? DebugNames.componentWithPath(component)
+            String who = owner instanceof ESComponent component
+                    ? DebugNames.componentWithPath(component)
                     : owner.getClass().getSimpleName();
-            into.add(new DebugLine("  pulled to the animation by " + who + ": " + pull.getValue()[0] + " bodies, strength ×"
-                    + fixed(strengths.get(owner)), WHITE));
+            into.add(new DebugLine(
+                    "  pulled to the animation by " + who + ": " + pull.getValue()[0] + " bodies, strength ×"
+                            + fixed(strengths.get(owner)),
+                    WHITE));
         }
-        into.add(new DebugLine("  " + (physics.meetsEntities() ? "meets entities" : "entities pass through")
-                + " · gravity " + (physics.isGravityEnabled() ? "on" : "off")
-                + " · kinematic bones " + physics.kinematicBonesUpdate().name().toLowerCase(Locale.ROOT), DIM));
+        into.add(new DebugLine(
+                "  " + (physics.meetsEntities() ? "meets entities" : "entities pass through")
+                        + " · gravity " + (physics.isGravityEnabled() ? "on" : "off")
+                        + " · kinematic bones "
+                        + physics.kinematicBonesUpdate().name().toLowerCase(Locale.ROOT),
+                DIM));
     }
 
     private static String fixed(float value) {

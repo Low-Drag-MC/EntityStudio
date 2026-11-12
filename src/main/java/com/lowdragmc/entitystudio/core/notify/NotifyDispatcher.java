@@ -2,16 +2,15 @@ package com.lowdragmc.entitystudio.core.notify;
 
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
-import org.jetbrains.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Turns crossings into calls on the notifies, and keeps the one table of open windows.
@@ -59,6 +58,7 @@ public final class NotifyDispatcher implements BranchingPointSink {
         final int instanceId;
         /** Opened by a branching point: closed by the montage, never by a queue that omits it. */
         final boolean branching;
+
         boolean touched;
         /** What {@link StateNotify#begin} returned. */
         @Nullable
@@ -73,16 +73,20 @@ public final class NotifyDispatcher implements BranchingPointSink {
 
     private final NotifyEnvironment env;
     private Object host = NO_HOST;
+
     @Nullable
     private NamedNotifyTarget namedTarget;
+
     @Nullable
     private MontagePlayer montages;
+
     private final List<Consumer<NotifyFire>> listeners = new ArrayList<>();
     private final Set<NotifyType<?>> warned = new HashSet<>();
 
     private final List<Active> active = new ArrayList<>();
     /** Fresh per window and per instant crossing, never reused — Unreal's {@code NotifyInstanceID}. */
     private int nextInstanceId = 1;
+
     private final List<Active> begun = new ArrayList<>();
     /**
      * Scratch for the windows a dispatch ends and ticks. ⚠️ A notify runs author code, and that
@@ -153,7 +157,7 @@ public final class NotifyDispatcher implements BranchingPointSink {
             }
             Active found = find(ref);
             if (found != null) {
-                found.ref = ref;   // the newer reference: where the playhead is now, and whether it reached the end
+                found.ref = ref; // the newer reference: where the playhead is now, and whether it reached the end
                 found.touched = true;
             } else {
                 Active made = new Active(ref, nextInstanceId++, false);
@@ -173,14 +177,17 @@ public final class NotifyDispatcher implements BranchingPointSink {
         }
         for (int i = scratch.size() - 1; i >= 0; i--) {
             Active window = scratch.get(i);
-            deliver(new NotifyFire(window.ref, NotifyPhase.END, 0f, 0f, window.ref.reachedEnd(),
-                    window.instanceId), window);
+            deliver(
+                    new NotifyFire(window.ref, NotifyPhase.END, 0f, 0f, window.ref.reachedEnd(), window.instanceId),
+                    window);
         }
         // 3. begin what is new
         for (int i = 0; i < begun.size(); i++) {
             Active window = begun.get(i);
-            deliver(new NotifyFire(window.ref, NotifyPhase.BEGIN, window.ref.event().duration(), 0f,
-                    false, window.instanceId), window);
+            deliver(
+                    new NotifyFire(
+                            window.ref, NotifyPhase.BEGIN, window.ref.event().duration(), 0f, false, window.instanceId),
+                    window);
         }
         begun.clear();
         // 4. tick everything open — as of now: a notify above may have ended some of it. Branching
@@ -190,8 +197,9 @@ public final class NotifyDispatcher implements BranchingPointSink {
         for (int i = 0; i < scratch.size(); i++) {
             Active window = scratch.get(i);
             if (!window.branching && active.contains(window)) {
-                deliver(new NotifyFire(window.ref, NotifyPhase.TICK, 0f, deltaSeconds, false,
-                        window.instanceId), window);
+                deliver(
+                        new NotifyFire(window.ref, NotifyPhase.TICK, 0f, deltaSeconds, false, window.instanceId),
+                        window);
             }
         }
         scratch.clear();
@@ -200,14 +208,21 @@ public final class NotifyDispatcher implements BranchingPointSink {
     // ---- the synchronous path: BranchingPointSink ----------------------------------------------
 
     private static NotifyRef refOf(MontageInstance instance, NotifyEvent event, boolean reachedEnd) {
-        return new NotifyRef(event, instance.montage(), instance.montage().name(), instance.notifyWeight(),
-                instance.position(), reachedEnd, instance.instanceId());
+        return new NotifyRef(
+                event,
+                instance.montage(),
+                instance.montage().name(),
+                instance.notifyWeight(),
+                instance.position(),
+                reachedEnd,
+                instance.instanceId());
     }
 
     @Override
     public void point(MontageInstance instance, NotifyEvent event) {
-        deliver(new NotifyFire(refOf(instance, event, false), NotifyPhase.POINT, 0f, 0f, false,
-                nextInstanceId++), null);
+        deliver(
+                new NotifyFire(refOf(instance, event, false), NotifyPhase.POINT, 0f, 0f, false, nextInstanceId++),
+                null);
     }
 
     @Override
@@ -253,7 +268,8 @@ public final class NotifyDispatcher implements BranchingPointSink {
         }
         for (Active window : ticking) {
             if (active.contains(window)) {
-                deliver(new NotifyFire(window.ref, NotifyPhase.TICK, 0f, deltaSeconds, false, window.instanceId),
+                deliver(
+                        new NotifyFire(window.ref, NotifyPhase.TICK, 0f, deltaSeconds, false, window.instanceId),
                         window);
             }
         }
@@ -380,8 +396,12 @@ public final class NotifyDispatcher implements BranchingPointSink {
                 call(notify, fire.phase(), ctx, open);
             } catch (RuntimeException e) {
                 if (warned.add(notify.type())) {
-                    LOGGER.warn("Notify {} threw on '{}' ({}); further failures of this type are not logged",
-                            notify.type(), fire.name(), fire.phase(), e);
+                    LOGGER.warn(
+                            "Notify {} threw on '{}' ({}); further failures of this type are not logged",
+                            notify.type(),
+                            fire.name(),
+                            fire.phase(),
+                            e);
                 }
             }
         }
@@ -414,8 +434,7 @@ public final class NotifyDispatcher implements BranchingPointSink {
                     }
                     state.end(ctx, held);
                 }
-                default -> {
-                }
+                default -> {}
             }
         }
     }

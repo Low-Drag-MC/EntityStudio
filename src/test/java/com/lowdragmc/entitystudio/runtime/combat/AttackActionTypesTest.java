@@ -1,14 +1,14 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import org.jetbrains.annotations.Nullable;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.Test;
 
 /** <b>Kinds of More Actions, by id</b> — what a file can say about them, and what registering can. */
 class AttackActionTypesTest {
@@ -21,8 +21,7 @@ class AttackActionTypesTest {
         }
 
         @Override
-        public void run(Hit hit) {
-        }
+        public void run(Hit hit) {}
 
         @Override
         public CompoundTag save() {
@@ -30,8 +29,7 @@ class AttackActionTypesTest {
         }
 
         @Override
-        public void load(@Nullable CompoundTag tag) {
-        }
+        public void load(@Nullable CompoundTag tag) {}
     }
 
     static final class Second extends AttackAction {
@@ -41,8 +39,7 @@ class AttackActionTypesTest {
         }
 
         @Override
-        public void run(Hit hit) {
-        }
+        public void run(Hit hit) {}
 
         @Override
         public CompoundTag save() {
@@ -50,8 +47,7 @@ class AttackActionTypesTest {
         }
 
         @Override
-        public void load(@Nullable CompoundTag tag) {
-        }
+        public void load(@Nullable CompoundTag tag) {}
     }
 
     /**
@@ -65,7 +61,7 @@ class AttackActionTypesTest {
     void aMalformedIdLoadsAsAnUnknownAction() {
         CompoundTag file = new CompoundTag();
         ListTag more = new ListTag();
-        for (String id : new String[]{"", "grab"}) {
+        for (String id : new String[] {"", "grab"}) {
             CompoundTag row = new CompoundTag();
             row.putString("type", id);
             CompoundTag data = new CompoundTag();
@@ -94,7 +90,9 @@ class AttackActionTypesTest {
         var first = AttackActionTypes.register("estest:clash", First::new);
         assertSame(first, AttackActionTypes.register("estest:clash", First::new), "the same class, the same kind");
         assertThrows(IllegalStateException.class, () -> AttackActionTypes.register("estest:clash", Second::new));
-        assertThrows(IllegalArgumentException.class, () -> AttackActionTypes.register("no_namespace", First::new),
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> AttackActionTypes.register("no_namespace", First::new),
                 "and a registered id is still namespace:path");
     }
 }

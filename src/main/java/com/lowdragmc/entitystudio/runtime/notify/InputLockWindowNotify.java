@@ -18,10 +18,9 @@ import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Input Lock Window</b> — a span of a montage in which the body may not walk, jump or crouch (each ticked
@@ -49,12 +48,17 @@ import java.util.List;
 public final class InputLockWindowNotify extends ConfiguredStateNotify<InputLockWindowNotify.Open> {
 
     public static final String ID = "es:input_lock_window";
-    public static final NotifyType<InputLockWindowNotify> TYPE = NotifyTypes.register(
-            NotifyType.builder(ID, NotifyKind.STATE, InputLockWindowNotify::new).color(0xFFE0A050).build());
+    public static final NotifyType<InputLockWindowNotify> TYPE =
+            NotifyTypes.register(NotifyType.builder(ID, NotifyKind.STATE, InputLockWindowNotify::new)
+                    .color(0xFFE0A050)
+                    .build());
 
     /** What a fresh window locks: walking — the push and a path follower's velocity — jumping and crouching. */
-    public static final String DEFAULT_FIELDS = MoveInputField.qualifiedIds(List.of(CharacterIntentBlock.MOVE,
-            CharacterIntentBlock.VELOCITY, CharacterIntentBlock.JUMP, CharacterIntentBlock.CROUCH));
+    public static final String DEFAULT_FIELDS = MoveInputField.qualifiedIds(List.of(
+            CharacterIntentBlock.MOVE,
+            CharacterIntentBlock.VELOCITY,
+            CharacterIntentBlock.JUMP,
+            CharacterIntentBlock.CROUCH));
 
     /** The locked fields as {@link MoveInputField#qualifiedIds} writes them — drawn as a checklist, not as text. */
     @Persisted
@@ -73,15 +77,12 @@ public final class InputLockWindowNotify extends ConfiguredStateNotify<InputLock
     @Nullable
     private volatile Resolved resolved;
 
-    private record Resolved(String from, int generation, List<MoveInputField> fields) {
-    }
+    private record Resolved(String from, int generation, List<MoveInputField> fields) {}
 
     /** What one open window took, on what — so its end gives back exactly that. */
-    public record Open(MovementComponent mover, List<MoveInputField> locked) {
-    }
+    public record Open(MovementComponent mover, List<MoveInputField> locked) {}
 
-    public InputLockWindowNotify() {
-    }
+    public InputLockWindowNotify() {}
 
     public InputLockWindowNotify(List<MoveInputField> fields, boolean endsOnMove) {
         setFields(fields);
@@ -110,7 +111,8 @@ public final class InputLockWindowNotify extends ConfiguredStateNotify<InputLock
     }
 
     public InputLockWindowNotify setFields(List<MoveInputField> fields) {
-        this.fields = MoveInputField.qualifiedIds(fields.stream().filter(MoveInputField::lockable).toList());
+        this.fields = MoveInputField.qualifiedIds(
+                fields.stream().filter(MoveInputField::lockable).toList());
         return this;
     }
 
@@ -165,7 +167,7 @@ public final class InputLockWindowNotify extends ConfiguredStateNotify<InputLock
         MovementComponent mover = MoveWindowHosts.moverOf(ctx.host());
         List<MoveInputField> locking = fields();
         if (mover == null || !steeredBy.holds(MoveWindowHosts.entityOf(ctx.host()))) {
-            return null;   // a preview, a body nothing moves, or one the window is not for: nothing to hold back
+            return null; // a preview, a body nothing moves, or one the window is not for: nothing to hold back
         }
         for (MoveInputField field : locking) {
             mover.inputLocks().lock(field, true);

@@ -6,11 +6,10 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop;
 import com.lowdragmc.lowdraglib2.configurator.ui.ValueConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>One bone of one layer's branch filter</b>: a name and Unreal's {@code BlendDepth}, both typed.
@@ -35,22 +34,24 @@ public class BranchFilterEntryConfigurator extends ValueConfigurator<BranchFilte
     private final TextField bone = new TextField();
     private final TextField depth = new TextField();
 
-    public BranchFilterEntryConfigurator(LayeredBlendPerBoneEditorNode node,
-                                         Supplier<BranchFilters.Entry> get,
-                                         Consumer<BranchFilters.Entry> set) {
-        super("es.node.option.branch_filter.entry", get, set,
-                new BranchFilters.Entry("", BranchFilters.INCLUDE), false);
+    public BranchFilterEntryConfigurator(
+            LayeredBlendPerBoneEditorNode node, Supplier<BranchFilters.Entry> get, Consumer<BranchFilters.Entry> set) {
+        super(
+                "es.node.option.branch_filter.entry",
+                get,
+                set,
+                new BranchFilters.Entry("", BranchFilters.INCLUDE),
+                false);
         this.node = node;
-        label.setDisplay(false);   // the array group already numbers and grips the row
+        label.setDisplay(false); // the array group already numbers and grips the row
 
         // Repeated once per row, so a test picks a row with query("#es_branch_bone").nth(i).
         bone.setId("es_branch_bone");
         depth.setId("es_branch_depth");
         bone.setValue(current().bone());
-        bone.style(style -> style.tooltips(
-                Component.translatable("es.node.option.branch_filter.bone")));
-        bone.setTextResponder(value ->
-                updateValueActively(new BranchFilters.Entry(value.trim(), current().depth())));
+        bone.style(style -> style.tooltips(Component.translatable("es.node.option.branch_filter.bone")));
+        bone.setTextResponder(value -> updateValueActively(
+                new BranchFilters.Entry(value.trim(), current().depth())));
         bone.layout(l -> l.flex(1).minWidth(0));
         addInlineChild(bone);
 
@@ -59,12 +60,10 @@ public class BranchFilterEntryConfigurator extends ValueConfigurator<BranchFilte
         // say the third, which is the one the falloff exists for.
         depth.setValue(String.valueOf(current().depth()));
         depth.setNumbersOnlyInt(-1, 64);
-        depth.style(style -> style.tooltips(
-                Component.translatable("es.node.option.branch_filter.depth.tip")));
+        depth.style(style -> style.tooltips(Component.translatable("es.node.option.branch_filter.depth.tip")));
         depth.setTextResponder(value -> {
             try {
-                updateValueActively(new BranchFilters.Entry(
-                        current().bone(), Integer.parseInt(value.trim())));
+                updateValueActively(new BranchFilters.Entry(current().bone(), Integer.parseInt(value.trim())));
             } catch (NumberFormatException ignored) {
                 // mid-typing: "-" on its own is not a number yet, and replacing the value with 0
                 // here would fight the author for the keyboard
@@ -78,8 +77,7 @@ public class BranchFilterEntryConfigurator extends ValueConfigurator<BranchFilte
         depthLabel.setText(Component.translatable("es.node.option.branch_filter.depth"));
         depthLabel.textStyle(style -> style.textColor(TEXT_DIM).textShadow(false));
         depthLabel.layout(l -> l.flexShrink(0).marginLeft(3f).marginRight(2f));
-        depthLabel.style(style -> style.tooltips(
-                Component.translatable("es.node.option.branch_filter.depth.tip")));
+        depthLabel.style(style -> style.tooltips(Component.translatable("es.node.option.branch_filter.depth.tip")));
         addInlineChild(depthLabel);
         addInlineChild(depth);
         paint();
@@ -93,11 +91,12 @@ public class BranchFilterEntryConfigurator extends ValueConfigurator<BranchFilte
     /** Red when this rig has no such bone; plain when it does or when no rig is known. */
     private void paint() {
         Skeleton rig = AbpRig.of(node.blueprint());
-        boolean onRig = rig == null || current().bone().isEmpty()
+        boolean onRig = rig == null
+                || current().bone().isEmpty()
                 || rig.indexOf(current().bone()) >= 0;
         bone.textFieldStyle(style -> style.textColor(onRig ? TEXT : TEXT_BAD));
-        bone.style(style -> style.tooltips(Component.translatable(onRig
-                ? "es.node.option.branch_filter.bone" : "es.rig.check.bone_not_on_rig")));
+        bone.style(style -> style.tooltips(
+                Component.translatable(onRig ? "es.node.option.branch_filter.bone" : "es.rig.check.bone_not_on_rig")));
     }
 
     /**
@@ -112,7 +111,8 @@ public class BranchFilterEntryConfigurator extends ValueConfigurator<BranchFilte
         if (value != null && !bone.isFocused() && !value.bone().equals(bone.getValue())) {
             bone.setValue(value.bone());
         }
-        if (value != null && !depth.isFocused()
+        if (value != null
+                && !depth.isFocused()
                 && !String.valueOf(value.depth()).equals(depth.getValue())) {
             depth.setValue(String.valueOf(value.depth()));
         }

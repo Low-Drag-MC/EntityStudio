@@ -6,12 +6,11 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Does the rig this blueprint is authored against actually have the bones the nodes name?</b>
@@ -36,12 +35,10 @@ import java.util.UUID;
  */
 public final class RigValidation {
 
-    private RigValidation() {
-    }
+    private RigValidation() {}
 
     /** One thing that will not resolve, and the node it was written on. */
-    public record Problem(@Nullable UUID node, Component message) {
-    }
+    public record Problem(@Nullable UUID node, Component message) {}
 
     /**
      * Runs the check over one graph's <b>own</b> nodes and writes the warnings to its diagnostics bar.
@@ -85,8 +82,11 @@ public final class RigValidation {
      *            problem and produces nothing — see the class comment
      */
     public static List<Problem> check(@Nullable Skeleton rig, Iterable<AnimEditorNode> nodes) {
-        return check(rig, nodes, ref -> com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup
-                .findByRef(com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE, ref));
+        return check(
+                rig,
+                nodes,
+                ref -> com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.findByRef(
+                        com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE, ref));
     }
 
     /**
@@ -97,9 +97,10 @@ public final class RigValidation {
      * that line is not covered here, nor by any other automated test: a resolver pointed at the wrong
      * resource type would leave every test in this file green.
      */
-    public static List<Problem> check(@Nullable Skeleton rig, Iterable<AnimEditorNode> nodes,
-                                      java.util.function.Function<String,
-                                              com.lowdragmc.entitystudio.core.clip.Clip> clips) {
+    public static List<Problem> check(
+            @Nullable Skeleton rig,
+            Iterable<AnimEditorNode> nodes,
+            java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips) {
         List<Problem> problems = new ArrayList<>();
         if (rig == null) {
             return problems;
@@ -110,8 +111,8 @@ public final class RigValidation {
                 checkLayeredBlend(rig, layered, problems);
             } else if (node instanceof RuleResultEditorNode result) {
                 checkTransition(rig, result, problems);
-            } else if (node instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
-                    .SequencePlayerEditorNode player) {
+            } else if (node
+                    instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode player) {
                 checkClip(rig, player, clips, problems);
             }
         }
@@ -137,8 +138,10 @@ public final class RigValidation {
     private static void checkBoneReferences(Skeleton rig, AnimEditorNode node, List<Problem> problems) {
         for (AnimEditorNode.BoneRef ref : node.boneReferences()) {
             if (!ref.bone().isEmpty() && rig.indexOf(ref.bone()) < 0) {
-                problems.add(new Problem(uidOf(node), Component.translatable("es.rig.check.bone_missing",
-                        Component.translatable(ref.label()), ref.bone())));
+                problems.add(new Problem(
+                        uidOf(node),
+                        Component.translatable(
+                                "es.rig.check.bone_missing", Component.translatable(ref.label()), ref.bone())));
             }
         }
     }
@@ -163,19 +166,18 @@ public final class RigValidation {
      * there are. One per joint would be two hundred lines for the case this exists to catch, which
      * is the case where <i>every</i> joint is missing.
      */
-    private static void checkClip(Skeleton rig,
-                                  com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
-                                          .SequencePlayerEditorNode node,
-                                  java.util.function.Function<String,
-                                          com.lowdragmc.entitystudio.core.clip.Clip> clips,
-                                  List<Problem> problems) {
+    private static void checkClip(
+            Skeleton rig,
+            com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode node,
+            java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips,
+            List<Problem> problems) {
         String ref = node.readStringOption("clip", "");
         if (ref.isEmpty()) {
-            return;   // an empty player is already a compile warning
+            return; // an empty player is already a compile warning
         }
         var clip = clips.apply(ref);
         if (clip == null) {
-            return;   // "clip not found" is the compiler's message, not this one's
+            return; // "clip not found" is the compiler's message, not this one's
         }
         List<String> missing = new ArrayList<>();
         int resolved = 0;
@@ -191,22 +193,25 @@ public final class RigValidation {
             return;
         }
         String shown = String.join(", ", missing.size() > 3 ? missing.subList(0, 3) : missing);
-        problems.add(new Problem(uidOf(node), Component.translatable(
-                resolved == 0 ? "es.rig.check.clip_no_bones" : "es.rig.check.clip_bones_missing",
-                clip.name(), missing.size(), missing.size() > 3 ? shown + ", …" : shown)));
+        problems.add(new Problem(
+                uidOf(node),
+                Component.translatable(
+                        resolved == 0 ? "es.rig.check.clip_no_bones" : "es.rig.check.clip_bones_missing",
+                        clip.name(),
+                        missing.size(),
+                        missing.size() > 3 ? shown + ", …" : shown)));
     }
 
     // ------------------------------------------------------------------ layered blend per bone
 
-    private static void checkLayeredBlend(Skeleton rig, LayeredBlendPerBoneEditorNode node,
-                                          List<Problem> problems) {
+    private static void checkLayeredBlend(Skeleton rig, LayeredBlendPerBoneEditorNode node, List<Problem> problems) {
         UUID uid = uidOf(node);
         int layers = node.layerCount();
         if (node.usesBlendMasks()) {
             for (int layer = 0; layer < layers; layer++) {
                 String name = node.maskRef(layer);
                 if (name.isEmpty()) {
-                    continue;   // already a compile warning; saying it twice helps nobody
+                    continue; // already a compile warning; saying it twice helps nobody
                 }
                 checkProfile(rig, name, BlendProfileMode.BLEND_MASK, uid, layer, problems);
             }
@@ -215,11 +220,10 @@ public final class RigValidation {
         // branch filter mode: the bones are written on this node itself
         for (int layer = 0; layer < layers; layer++) {
             // named(): an unfilled row is not a bone the rig is missing, it is a row
-            for (BranchFilters.Entry entry
-                    : BranchFilters.named(BranchFilters.parse(node.filterRef(layer)))) {
+            for (BranchFilters.Entry entry : BranchFilters.named(BranchFilters.parse(node.filterRef(layer)))) {
                 if (rig.indexOf(entry.bone()) < 0) {
-                    problems.add(new Problem(uid, Component.translatable(
-                            "es.rig.check.filter_bone_missing", layer, entry.bone())));
+                    problems.add(new Problem(
+                            uid, Component.translatable("es.rig.check.filter_bone_missing", layer, entry.bone())));
                 }
             }
         }
@@ -227,8 +231,7 @@ public final class RigValidation {
 
     // ------------------------------------------------------------------ transitions
 
-    private static void checkTransition(Skeleton rig, RuleResultEditorNode node,
-                                        List<Problem> problems) {
+    private static void checkTransition(Skeleton rig, RuleResultEditorNode node, List<Problem> problems) {
         String name = node.readStringOption("blendProfile", "");
         if (name.isEmpty()) {
             return;
@@ -238,30 +241,29 @@ public final class RigValidation {
         // all" and snap, which looks like a broken transition rather than like the wrong table.
         BlendProfile profile = rig.profile(name);
         if (profile == null) {
-            problems.add(new Problem(uidOf(node), Component.translatable(
-                    "es.rig.check.transition_profile_missing", name)));
+            problems.add(
+                    new Problem(uidOf(node), Component.translatable("es.rig.check.transition_profile_missing", name)));
             return;
         }
         if (profile.mode().isMask()) {
-            problems.add(new Problem(uidOf(node), Component.translatable(
-                    "es.rig.check.transition_profile_is_a_mask", name)));
+            problems.add(new Problem(
+                    uidOf(node), Component.translatable("es.rig.check.transition_profile_is_a_mask", name)));
         }
         reportMissingBones(rig, profile, uidOf(node), problems);
     }
 
     // ------------------------------------------------------------------ shared
 
-    private static void checkProfile(Skeleton rig, String name, BlendProfileMode wanted,
-                                     UUID uid, int layer, List<Problem> problems) {
+    private static void checkProfile(
+            Skeleton rig, String name, BlendProfileMode wanted, UUID uid, int layer, List<Problem> problems) {
         BlendProfile profile = rig.profile(name);
         if (profile == null) {
-            problems.add(new Problem(uid, Component.translatable(
-                    "es.rig.check.mask_missing", layer, name)));
+            problems.add(new Problem(uid, Component.translatable("es.rig.check.mask_missing", layer, name)));
             return;
         }
         if (profile.mode().isMask() != wanted.isMask()) {
-            problems.add(new Problem(uid, Component.translatable(
-                    "es.rig.check.mask_is_a_transition_profile", layer, name)));
+            problems.add(
+                    new Problem(uid, Component.translatable("es.rig.check.mask_is_a_transition_profile", layer, name)));
         }
         reportMissingBones(rig, profile, uid, problems);
     }
@@ -281,8 +283,8 @@ public final class RigValidation {
      * Listed rather than counted, and capped, because the name is the only thing that lets them fix
      * it and a table pasted from a different humanoid can name dozens.
      */
-    private static void reportMissingBones(Skeleton rig, BlendProfile profile, @Nullable UUID uid,
-                                           List<Problem> problems) {
+    private static void reportMissingBones(
+            Skeleton rig, BlendProfile profile, @Nullable UUID uid, List<Problem> problems) {
         List<String> missing = new ArrayList<>();
         for (BlendProfile.Entry entry : profile.entries()) {
             if (rig.indexOf(entry.bone()) < 0 && !missing.contains(entry.bone())) {
@@ -293,7 +295,12 @@ public final class RigValidation {
             return;
         }
         String shown = String.join(", ", missing.size() > 4 ? missing.subList(0, 4) : missing);
-        problems.add(new Problem(uid, Component.translatable("es.rig.check.profile_bones_missing",
-                profile.name(), missing.size(), missing.size() > 4 ? shown + ", …" : shown)));
+        problems.add(new Problem(
+                uid,
+                Component.translatable(
+                        "es.rig.check.profile_bones_missing",
+                        profile.name(),
+                        missing.size(),
+                        missing.size() > 4 ? shown + ", …" : shown)));
     }
 }

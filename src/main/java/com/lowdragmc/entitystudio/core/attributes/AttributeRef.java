@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.core.attributes;
 
-
 /**
  * Which attribute a field means — Unreal's {@code FGameplayAttribute}, as a field type so it is drawn as an attribute
  * picker (LDLib2 chooses inspector widgets by field type, as with

@@ -43,6 +43,14 @@ import com.lowdragmc.minebox3d.physics.ShapeDef;
 import com.lowdragmc.minebox3d.physics.SurfaceMaterial;
 import com.lowdragmc.minebox3d.physics.SwingLimitShape;
 import com.lowdragmc.minebox3d.physics.WorldEvents;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.BiPredicate;
+import java.util.function.Function;
+import java.util.function.IntConsumer;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
@@ -52,15 +60,6 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.function.BiPredicate;
-import java.util.function.Function;
-import java.util.function.IntConsumer;
 
 /**
  * <b>A physics asset made real in a MineBox3D world</b> (doc 56 §17.4): a rigid body per asset body at its bone, a
@@ -139,14 +138,17 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     /** UE's {@code SetPhysMaterialOverride}: every body's material; null for each one's own */
     @Nullable
     private PhysicalMaterial materialOverride;
+
     private final int[] jointOf;
     private final float[] scaleOf;
     private final List<ConstraintJoint> joints = new ArrayList<>();
     /** By joint, its parent body and its child body */
     private final it.unimi.dsi.fastutil.ints.IntArrayList jointBodies = new it.unimi.dsi.fastutil.ints.IntArrayList();
+
     private final List<PhysicsConstraint> jointSources = new ArrayList<>();
     /** What each body and joint was made or last brought up to date from — what {@link #refresh} tells an edit by */
     private final List<PhysicsBody> builtBodies = new ArrayList<>();
+
     private final List<PhysicsConstraint> builtJoints = new ArrayList<>();
     /**
      * By joint, the settings it runs on now — UE's {@code ProfileInstance}, a copy of the profile applied that gameplay
@@ -155,8 +157,10 @@ public final class PhysicsAssetInstance implements AutoCloseable {
      * joint is looked up by its source here, not asked of the asset again.
      */
     private final Map<PhysicsConstraint, ConstraintProfile> applied = new IdentityHashMap<>();
+
     @Nullable
     private final BodyPairTable pairs;
+
     private PairState pairsBuiltFrom;
     /** By body: whether it simulates now, or follows its bone (UE's per-body {@code bSimulatePhysics}) */
     private final boolean[] simulating;
@@ -165,19 +169,28 @@ public final class PhysicsAssetInstance implements AutoCloseable {
      * as far as the pose and the API are concerned
      */
     private final boolean[] held;
+
     private boolean anyHeld;
     /** The bodies that follow their bones and where to, made again when one changes over */
     @Nullable
     private BodyBatch kinematic;
+
     private int[] kinematicBodies = new int[0];
     private double[] kinematicTargets = new double[0];
     private boolean kinematicChanged = true;
+
     @Nullable
     private String profile;
+
     private boolean closed;
 
-    private PhysicsAssetInstance(PhysicsWorld world, PhysicsAsset asset, Skeleton skeleton, ModelPose pose, Matrix4dc modelToWorld,
-                                 Settings settings) {
+    private PhysicsAssetInstance(
+            PhysicsWorld world,
+            PhysicsAsset asset,
+            Skeleton skeleton,
+            ModelPose pose,
+            Matrix4dc modelToWorld,
+            Settings settings) {
         this.world = world;
         this.asset = asset;
         this.skeleton = skeleton;
@@ -219,11 +232,18 @@ public final class PhysicsAssetInstance implements AutoCloseable {
                 continue;
             }
             ConstraintProfile chosen = source.profile(profile);
-            ConstraintJointDef def = new ConstraintJointDef().bodies(bodies.get(parent), bodies.get(child))
-                    .localFrameA(source.parentPosition.x * scaleOf[parent], source.parentPosition.y * scaleOf[parent],
-                            source.parentPosition.z * scaleOf[parent], source.parentRotation)
-                    .localFrameB(source.childPosition.x * scaleOf[child], source.childPosition.y * scaleOf[child],
-                            source.childPosition.z * scaleOf[child], source.childRotation)
+            ConstraintJointDef def = new ConstraintJointDef()
+                    .bodies(bodies.get(parent), bodies.get(child))
+                    .localFrameA(
+                            source.parentPosition.x * scaleOf[parent],
+                            source.parentPosition.y * scaleOf[parent],
+                            source.parentPosition.z * scaleOf[parent],
+                            source.parentRotation)
+                    .localFrameB(
+                            source.childPosition.x * scaleOf[child],
+                            source.childPosition.y * scaleOf[child],
+                            source.childPosition.z * scaleOf[child],
+                            source.childRotation)
                     .collideConnected(!chosen.disableCollision);
             breakThresholds(chosen, def);
             toJoint(chosen, def.settings, source.scaleLinearLimits ? scaleOf[parent] : 1);
@@ -253,8 +273,13 @@ public final class PhysicsAssetInstance implements AutoCloseable {
      * The asset's bodies at the bones of {@code pose} (model space) placed by {@code modelToWorld}, at rest. On the world's
      * thread.
      */
-    public static PhysicsAssetInstance create(PhysicsWorld world, PhysicsAsset asset, Skeleton skeleton, ModelPose pose,
-                                              Matrix4dc modelToWorld, Settings settings) {
+    public static PhysicsAssetInstance create(
+            PhysicsWorld world,
+            PhysicsAsset asset,
+            Skeleton skeleton,
+            ModelPose pose,
+            Matrix4dc modelToWorld,
+            Settings settings) {
         return new PhysicsAssetInstance(world, asset, skeleton, pose, modelToWorld, settings);
     }
 
@@ -269,11 +294,15 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         new Matrix4f(boneToWorld).getUnnormalizedRotation(rotation);
         // made moving whatever it will be: Box3D weighs only a moving body's shapes, and what a following one weighs is
         // read off it too (UE's kinematic bodies keep their mass)
-        BodyDef def = new BodyDef().type(BodyType.DYNAMIC)
-                .position(position.x, position.y, position.z).rotation(rotation)
+        BodyDef def = new BodyDef()
+                .type(BodyType.DYNAMIC)
+                .position(position.x, position.y, position.z)
+                .rotation(rotation)
                 .damping(source.linearDamping, source.angularDamping)
                 .gravityScale(source.enableGravity ? source.gravityScale : 0)
-                .bullet(source.useCcd && settings.allowCcd).name(source.bone).userData(bodies.size());
+                .bullet(source.useCcd && settings.allowCcd)
+                .name(source.bone)
+                .userData(bodies.size());
         def.sleepThreshold = sleep(source, material);
         Body body = world.createBody(def);
         createShapes(body, source, surface(source), scale);
@@ -317,11 +346,12 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     }
 
     private static float sleep(PhysicsBody source, PhysicalMaterial material) {
-        return material.sleepLinearVelocity * switch (source.sleepFamily) {
-            case NORMAL -> 1;
-            case SENSITIVE -> SENSITIVE_SLEEP;
-            case CUSTOM -> source.sleepThresholdMultiplier;
-        };
+        return material.sleepLinearVelocity
+                * switch (source.sleepFamily) {
+                    case NORMAL -> 1;
+                    case SENSITIVE -> SENSITIVE_SLEEP;
+                    case CUSTOM -> source.sleepThresholdMultiplier;
+                };
     }
 
     private void createShapes(Body body, PhysicsBody source, PhysicalMaterial material, float scale) {
@@ -330,8 +360,10 @@ public final class PhysicsAssetInstance implements AutoCloseable {
             ShapeDef shapeDef = new ShapeDef().density(shape.contributeToMass ? 1 : 0);
             shapeDef.baseMaterial.friction = material.friction;
             shapeDef.baseMaterial.restitution = material.restitution;
-            shapeDef.baseMaterial.frictionCombine = SurfaceMaterial.Combine.values()[material.frictionCombine.ordinal()];
-            shapeDef.baseMaterial.restitutionCombine = SurfaceMaterial.Combine.values()[material.restitutionCombine.ordinal()];
+            shapeDef.baseMaterial.frictionCombine =
+                    SurfaceMaterial.Combine.values()[material.frictionCombine.ordinal()];
+            shapeDef.baseMaterial.restitutionCombine =
+                    SurfaceMaterial.Combine.values()[material.restitutionCombine.ordinal()];
             boolean collides = source.collisionEnabled && shape.collisionEnabled;
             shapeDef.filter(settings.category, collides ? mask(source) : 0, 0);
             shapeDef.enableCustomFiltering = true;
@@ -346,7 +378,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
 
     /** The body's own material — what it weighs and sleeps by, whatever touches with an override (UE's per-bone bodies). */
     private PhysicalMaterial material(PhysicsBody source) {
-        PhysicalMaterial material = source.physicalMaterial == null ? null : settings.materials.apply(source.physicalMaterial);
+        PhysicalMaterial material =
+                source.physicalMaterial == null ? null : settings.materials.apply(source.physicalMaterial);
         return material == null ? new PhysicalMaterial() : material;
     }
 
@@ -426,11 +459,27 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         Quaternionf q = shape.rotation;
         return switch (shape.kind) {
             case SPHERE -> new Geometry.Sphere(c.x, c.y, c.z, shape.radius * scale);
-            case BOX -> new Geometry.Box(shape.halfExtents.x * scale, shape.halfExtents.y * scale, shape.halfExtents.z * scale,
-                    c.x, c.y, c.z, q.x, q.y, q.z, q.w);
+            case BOX ->
+                new Geometry.Box(
+                        shape.halfExtents.x * scale,
+                        shape.halfExtents.y * scale,
+                        shape.halfExtents.z * scale,
+                        c.x,
+                        c.y,
+                        c.z,
+                        q.x,
+                        q.y,
+                        q.z,
+                        q.w);
             case CAPSULE -> {
                 Vector3f half = q.transform(new Vector3f(0, shape.halfHeight * scale, 0));
-                yield new Geometry.Capsule(c.x - half.x, c.y - half.y, c.z - half.z, c.x + half.x, c.y + half.y, c.z + half.z,
+                yield new Geometry.Capsule(
+                        c.x - half.x,
+                        c.y - half.y,
+                        c.z - half.z,
+                        c.x + half.x,
+                        c.y + half.y,
+                        c.z + half.z,
                         shape.radius * scale);
             }
             case CONVEX -> {
@@ -438,7 +487,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
                 float[] points = new float[local.length];
                 Vector3f p = new Vector3f();
                 for (int i = 0; i + 2 < local.length; i += 3) {
-                    q.transform(local[i] * scale, local[i + 1] * scale, local[i + 2] * scale, p).add(c);
+                    q.transform(local[i] * scale, local[i + 1] * scale, local[i + 2] * scale, p)
+                            .add(c);
                     points[i] = p.x;
                     points[i + 1] = p.y;
                     points[i + 2] = p.z;
@@ -482,7 +532,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         s.linearVelocityTargetY = p.linearVelocityTarget.y;
         s.linearVelocityTargetZ = p.linearVelocityTarget.z;
         s.angularDriveMode = p.angularDriveMode == com.lowdragmc.entitystudio.core.physics.AngularDriveMode.SLERP
-                ? AngularDriveMode.SLERP : AngularDriveMode.TWIST_SWING;
+                ? AngularDriveMode.SLERP
+                : AngularDriveMode.TWIST_SWING;
         drive(p.slerpDrive, s.slerpDrive);
         drive(p.twistDrive, s.twistDrive);
         drive(p.swingDrive, s.swingDrive);
@@ -537,7 +588,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
 
     /** UE's thresholds are a breaking force and torque; Box3D's report them, and {@link #afterStep} breaks the joint. */
     private static void breakThresholds(ConstraintProfile p, ConstraintJointDef def) {
-        def.thresholds(p.linearBreakable ? p.linearBreakThreshold : Float.MAX_VALUE,
+        def.thresholds(
+                p.linearBreakable ? p.linearBreakThreshold : Float.MAX_VALUE,
                 p.angularBreakable ? p.angularBreakThreshold : Float.MAX_VALUE);
     }
 
@@ -581,7 +633,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         return jointSources.get(index).scaleLinearLimits ? scaleOf[jointParent(index)] : 1;
     }
 
-    // ---- the asset edited while it runs --------------------------------------------------------------------------------
+    // ---- the asset edited while it runs
+    // --------------------------------------------------------------------------------
 
     /**
      * The asset was edited while this runs (doc 56 §17.13, editing while simulating): what changed is changed where the
@@ -630,7 +683,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         for (int i = 0; i < nowBodies.size(); i++) {
             refreshBody(i, nowBodies.get(i));
         }
-        // ⚠️ refreshed every frame a drag lasts: the pair table is all pairs of bodies, filled again only when what it says
+        // ⚠️ refreshed every frame a drag lasts: the pair table is all pairs of bodies, filled again only when what it
+        // says
         // can have changed
         boolean pairsChanged = !pairsBuiltFrom.matches(asset);
         for (int i = 0; i < nowJoints.size(); i++) {
@@ -652,9 +706,12 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         bodyInstances.set(index, now.copy());
         Body body = bodies.get(index);
         PhysicalMaterial material = material(now);
-        if (!now.shapes.equals(was.shapes) || !Objects.equals(now.physicalMaterial, was.physicalMaterial)
-                || now.collisionEnabled != was.collisionEnabled || now.collideBlocks != was.collideBlocks
-                || now.collideEntities != was.collideEntities || now.collideRigidBodies != was.collideRigidBodies) {
+        if (!now.shapes.equals(was.shapes)
+                || !Objects.equals(now.physicalMaterial, was.physicalMaterial)
+                || now.collisionEnabled != was.collisionEnabled
+                || now.collideBlocks != was.collideBlocks
+                || now.collideEntities != was.collideEntities
+                || now.collideRigidBodies != was.collideRigidBodies) {
             for (Shape shape : List.copyOf(body.shapes())) {
                 shape.destroy(false);
             }
@@ -704,12 +761,18 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         if (joint != null && joint.isValid()) {
             int child = indexOf(now.childBone), parent = indexOf(now.parentBone);
             if (!now.parentPosition.equals(was.parentPosition) || !now.parentRotation.equals(was.parentRotation)) {
-                joint.setLocalFrameA(now.parentPosition.x * scaleOf[parent], now.parentPosition.y * scaleOf[parent],
-                        now.parentPosition.z * scaleOf[parent], now.parentRotation);
+                joint.setLocalFrameA(
+                        now.parentPosition.x * scaleOf[parent],
+                        now.parentPosition.y * scaleOf[parent],
+                        now.parentPosition.z * scaleOf[parent],
+                        now.parentRotation);
             }
             if (!now.childPosition.equals(was.childPosition) || !now.childRotation.equals(was.childRotation)) {
-                joint.setLocalFrameB(now.childPosition.x * scaleOf[child], now.childPosition.y * scaleOf[child],
-                        now.childPosition.z * scaleOf[child], now.childRotation);
+                joint.setLocalFrameB(
+                        now.childPosition.x * scaleOf[child],
+                        now.childPosition.y * scaleOf[child],
+                        now.childPosition.z * scaleOf[child],
+                        now.childRotation);
             }
             if (!chosen.equals(before) || now.scaleLinearLimits != was.scaleLinearLimits) {
                 ConstraintJointSettings settings = new ConstraintJointSettings();
@@ -720,7 +783,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
                 joint.setTorqueThreshold(chosen.angularBreakable ? chosen.angularBreakThreshold : Float.MAX_VALUE);
             }
             // where it holds them, or whether it holds them in place at all, is part of how hard they turn
-            if (!now.parentPosition.equals(was.parentPosition) || !now.childPosition.equals(was.childPosition)
+            if (!now.parentPosition.equals(was.parentPosition)
+                    || !now.childPosition.equals(was.childPosition)
                     || linearlyFree(chosen) != linearlyFree(before)) {
                 reweigh(parent);
                 reweigh(child);
@@ -732,7 +796,9 @@ public final class PhysicsAssetInstance implements AutoCloseable {
 
     /** UE's {@code GetLinearIsFree}: its anchor held nowhere — a joint like that does not count toward inertia conditioning. */
     private static boolean linearlyFree(ConstraintProfile p) {
-        return p.linearXMotion == JointMotion.FREE && p.linearYMotion == JointMotion.FREE && p.linearZMotion == JointMotion.FREE;
+        return p.linearXMotion == JointMotion.FREE
+                && p.linearYMotion == JointMotion.FREE
+                && p.linearZMotion == JointMotion.FREE;
     }
 
     /** Body {@code index}'s mass worked out again from its shapes, if it simulates, and its inertia conditioned. */
@@ -794,7 +860,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
             }
             case BOX -> {
                 for (int corner = 0; corner < 8; corner++) {
-                    p.set((corner & 1) == 0 ? -shape.halfExtents.x : shape.halfExtents.x,
+                    p.set(
+                            (corner & 1) == 0 ? -shape.halfExtents.x : shape.halfExtents.x,
                             (corner & 2) == 0 ? -shape.halfExtents.y : shape.halfExtents.y,
                             (corner & 4) == 0 ? -shape.halfExtents.z : shape.halfExtents.z);
                     grow(q.transform(p.mul(scale)).add(c), 0, min, max);
@@ -803,7 +870,13 @@ public final class PhysicsAssetInstance implements AutoCloseable {
             case CONVEX -> {
                 float[] points = shape.convexPoints;
                 for (int i = 0; i + 2 < points.length; i += 3) {
-                    grow(q.transform(p.set(points[i], points[i + 1], points[i + 2]).mul(scale)).add(c), 0, min, max);
+                    grow(
+                            q.transform(p.set(points[i], points[i + 1], points[i + 2])
+                                            .mul(scale))
+                                    .add(c),
+                            0,
+                            min,
+                            max);
                 }
             }
         }
@@ -816,7 +889,9 @@ public final class PhysicsAssetInstance implements AutoCloseable {
 
     /** Hands the asset's collision rules under the current profile to the pair table. */
     public void applyPairs() {
-        pairsBuiltFrom = new PairState(List.copyOf(asset.pairRules), asset.collisionGroups.stream().map(CollisionGroup::copy).toList());
+        pairsBuiltFrom = new PairState(
+                List.copyOf(asset.pairRules),
+                asset.collisionGroups.stream().map(CollisionGroup::copy).toList());
         if (pairs == null) {
             return;
         }
@@ -860,7 +935,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         if (simulating[index] == simulate || terminated[index]) {
             return;
         }
-        // a change: the ragdoll moves again, the whole of it. ⚠️ Not on a call that changes nothing — a script that says
+        // a change: the ragdoll moves again, the whole of it. ⚠️ Not on a call that changes nothing — a script that
+        // says
         // "simulate" every tick would keep a ragdoll the limit holds moving for ever
         release();
         simulating[index] = simulate;
@@ -895,7 +971,9 @@ public final class PhysicsAssetInstance implements AutoCloseable {
             }
             kinematicBodies = following.stream().mapToInt(Integer::intValue).toArray();
             kinematicTargets = new double[BodyBatch.TRANSFORM * kinematicBodies.length];
-            kinematic = kinematicBodies.length == 0 ? null : new BodyBatch(following.stream().map(bodies::get).toArray(Body[]::new));
+            kinematic = kinematicBodies.length == 0
+                    ? null
+                    : new BodyBatch(following.stream().map(bodies::get).toArray(Body[]::new));
         }
         if (kinematic == null) {
             return;
@@ -1031,7 +1109,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         kinematicChanged = true;
     }
 
-    // ---- held by a level's limit on moving ragdolls (doc 56 §20.13) --------------------------------------------------
+    // ---- held by a level's limit on moving ragdolls (doc 56 §20.13)
+    // --------------------------------------------------
 
     /**
      * Every simulating body held where it lies, until {@link #release}: static — nothing moves it, a step pays nothing for
@@ -1191,7 +1270,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
      * and limit functions change; {@link #applyJoint} hands a change over. Another profile applied replaces it.
      */
     public ConstraintProfile runningProfile(int index) {
-        return applied.computeIfAbsent(jointSources.get(index), source -> source.profile(profile).copy());
+        return applied.computeIfAbsent(
+                jointSources.get(index), source -> source.profile(profile).copy());
     }
 
     /** Joint {@code index} runs on its {@link #runningProfile} now, its bodies woken; nothing for a broken one. */
@@ -1318,7 +1398,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
 
     /** The joints still whole, for reading them all at once (their angles, how far off). */
     public ConstraintJointBatch jointBatch() {
-        return new ConstraintJointBatch(joints.stream().filter(j -> j != null && j.isValid()).toArray(ConstraintJoint[]::new));
+        return new ConstraintJointBatch(
+                joints.stream().filter(j -> j != null && j.isValid()).toArray(ConstraintJoint[]::new));
     }
 
     public PhysicsWorld world() {
@@ -1329,7 +1410,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         return skeleton;
     }
 
-    // ---- helpers -----------------------------------------------------------------------------------------------------
+    // ---- helpers
+    // -----------------------------------------------------------------------------------------------------
 
     private static void boneToWorld(ModelPose pose, int joint, Matrix4dc modelToWorld, Matrix4d dest) {
         modelToWorld.mul(new Matrix4d(pose.matrix(joint)), dest);

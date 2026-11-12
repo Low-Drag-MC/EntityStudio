@@ -39,17 +39,18 @@ public class SingleLineTraceTargetActor extends TraceTargetActor {
         Vec3 traceEnd = aimWithPlayerController(source, traceStart);
         HitResult hit = lineTraceWithFilter(level, traceStart, traceEnd, source);
         if (!hit.blocking()) {
-            hit = at(hit, traceEnd);   // "default to end of trace line if we don't hit anything"
+            hit = at(hit, traceEnd); // "default to end of trace line if we don't hit anything"
         }
         if (reticleActor != null) {
             Entity body = hit.blocking() ? hit.entity() : null;
-            reticleActor.setLocation(body != null && reticleActor.snapToTargetedActor() ? body.position() : hit.location());
+            reticleActor.setLocation(
+                    body != null && reticleActor.snapToTargetedActor() ? body.position() : hit.location());
             reticleActor.setIsTargetAnActor(body != null);
         }
         if (debug) {
             DebugDraw.line(level, traceStart, traceEnd, DebugDraw.GREEN, false, 0f);
-            DebugDraw.shape(level, EsShape.sphere(DEBUG_END_RADIUS), Collision.NO_TURN, traceEnd, DebugDraw.GREEN,
-                    false, 0f);
+            DebugDraw.shape(
+                    level, EsShape.sphere(DEBUG_END_RADIUS), Collision.NO_TURN, traceEnd, DebugDraw.GREEN, false, 0f);
         }
         return hit;
     }

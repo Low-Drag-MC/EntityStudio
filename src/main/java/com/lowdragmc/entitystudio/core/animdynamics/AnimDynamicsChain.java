@@ -3,11 +3,10 @@ package com.lowdragmc.entitystudio.core.animdynamics;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.List;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.List;
 
 /**
  * <b>One simulated bone chain</b> — a braid, a tail, a strand of a cape — or one body on one bone.
@@ -65,6 +64,7 @@ public final class AnimDynamicsChain {
      * keeps a chain following a walk cycle instead of wandering away from it; see {@code buildLimits}.
      */
     private Quaternionf[] animatedRotations = new Quaternionf[0];
+
     private Vector3f[] animatedForwards = new Vector3f[0];
     private Vector3f[] animatedCentres = new Vector3f[0];
     /** The bone's origin in the <b>previous</b> body's axes, so the chain link has both ends. */
@@ -73,6 +73,7 @@ public final class AnimDynamicsChain {
     private float[] jointScales = new float[0];
     /** How long each bone is, in model units — the box is fitted to it and a tip inherits it. */
     private float[] lengths = new float[0];
+
     private int bodyCount;
 
     private final AnimPhysLimits limits = new AnimPhysLimits();
@@ -138,9 +139,14 @@ public final class AnimDynamicsChain {
      *                    falls back to the first row, then to the defaults
      * @return whether a chain of at least one bone was found
      */
-    public boolean build(Skeleton skeleton, ModelPose animated, String rootBone, String tipBone,
-                         boolean chain, AnimDynamicsSettings settings,
-                         List<AnimPhysBodyDefinition> definitions) {
+    public boolean build(
+            Skeleton skeleton,
+            ModelPose animated,
+            String rootBone,
+            String tipBone,
+            boolean chain,
+            AnimDynamicsSettings settings,
+            List<AnimPhysBodyDefinition> definitions) {
         built = false;
         bodyCount = 0;
         int[] run = chainJoints(skeleton, rootBone, tipBone, chain);
@@ -153,7 +159,8 @@ public final class AnimDynamicsChain {
 
         for (int i = 0; i < bodyCount; i++) {
             int joint = joints[i];
-            AnimPhysBodyDefinition definition = definitionFor(definitions, skeleton.joint(joint).name());
+            AnimPhysBodyDefinition definition =
+                    definitionFor(definitions, skeleton.joint(joint).name());
             this.definitions[i] = definition;
             Matrix4f model = animated.matrix(joint);
             jointScales[i] = uniformScale(model);
@@ -203,12 +210,14 @@ public final class AnimDynamicsChain {
                         t + Math.abs(forwards[i].y) * Math.max(0f, half - t),
                         t + Math.abs(forwards[i].z) * Math.max(0f, half - t));
                 body.setBox(scratchExtents.x, scratchExtents.y, scratchExtents.z, 1f);
-                scratchExtents.mul(2f);   // full widths, for the collision types that read them
+                scratchExtents.mul(2f); // full widths, for the collision types that read them
             } else {
                 scratchExtents.set(definition.boxExtents);
-                body.setBox(Math.max(1.0E-3f, Math.abs(scratchExtents.x) * 0.5f),
+                body.setBox(
+                        Math.max(1.0E-3f, Math.abs(scratchExtents.x) * 0.5f),
                         Math.max(1.0E-3f, Math.abs(scratchExtents.y) * 0.5f),
-                        Math.max(1.0E-3f, Math.abs(scratchExtents.z) * 0.5f), 1f);
+                        Math.max(1.0E-3f, Math.abs(scratchExtents.z) * 0.5f),
+                        1f);
             }
             body.collisionRadius = definition.collisionType.radius(scratchExtents, definition.sphereCollisionRadius);
             body.setDamping(settings.linearDamping, settings.angularDamping);
@@ -255,7 +264,7 @@ public final class AnimDynamicsChain {
         if (root < 0) {
             return null;
         }
-        return chain ? resolveChain(skeleton, root, tipBone) : new int[]{root};
+        return chain ? resolveChain(skeleton, root, tipBone) : new int[] {root};
     }
 
     /** Every bone from {@code root} down, or null when {@code tipBone} is not under {@code root}. */
@@ -280,7 +289,7 @@ public final class AnimDynamicsChain {
             at = skeleton.joint(at).parent();
         }
         if (at != root) {
-            return null;   // the tip is not under the root at all
+            return null; // the tip is not under the root at all
         }
         upwards.add(root);
         java.util.Collections.reverse(upwards);
@@ -375,9 +384,15 @@ public final class AnimDynamicsChain {
      * @param colliders  this frame's shapes, or null for none
      * @return the number of substeps run, which is zero for a frame that was too short to need one
      */
-    public int step(float deltaTime, ModelPose animated, AnimDynamicsSettings settings,
-                    Vector3f gravity, Vector3f externalAcc, Vector3f angularVel, Vector3f angularAcc,
-                    AnimDynamicsColliders colliders) {
+    public int step(
+            float deltaTime,
+            ModelPose animated,
+            AnimDynamicsSettings settings,
+            Vector3f gravity,
+            Vector3f externalAcc,
+            Vector3f angularVel,
+            Vector3f angularAcc,
+            AnimDynamicsColliders colliders) {
         if (!built || bodyCount == 0 || !(deltaTime > 0f)) {
             return 0;
         }
@@ -400,8 +415,8 @@ public final class AnimDynamicsChain {
         // ⚠️ Before anything else: a chain that is nowhere near the animation is not a simulation
         // that needs more iterations, it is one that was teleported. Snapping is the only recovery
         // that takes one frame.
-        if (animatedCentres[0].distanceSquared(bodies[0].position)
-                > settings.resetDistance * settings.resetDistance || !bodies[0].isFinite()) {
+        if (animatedCentres[0].distanceSquared(bodies[0].position) > settings.resetDistance * settings.resetDistance
+                || !bodies[0].isFinite()) {
             reset(animated);
             return 0;
         }
@@ -423,9 +438,18 @@ public final class AnimDynamicsChain {
         }
         for (int iteration = 0; iteration < steps; iteration++) {
             buildLimits(fixed, settings, colliders);
-            AnimPhys.physicsUpdate(fixed, bodies, bodyCount, limits, gravity, externalAcc,
-                    angularVel, angularAcc, settings.numSolverIterationsPreUpdate,
-                    settings.numSolverIterationsPostUpdate, scratch);
+            AnimPhys.physicsUpdate(
+                    fixed,
+                    bodies,
+                    bodyCount,
+                    limits,
+                    gravity,
+                    externalAcc,
+                    angularVel,
+                    angularAcc,
+                    settings.numSolverIterationsPreUpdate,
+                    settings.numSolverIterationsPostUpdate,
+                    scratch);
         }
         return steps;
     }
@@ -445,8 +469,7 @@ public final class AnimDynamicsChain {
      * can hold in their head — "a bone may bend this far from where the animation has it" — and it is
      * the difference between a tail that follows a walk cycle and one that wanders.
      */
-    private void buildLimits(float deltaTime, AnimDynamicsSettings settings,
-                             AnimDynamicsColliders colliders) {
+    private void buildLimits(float deltaTime, AnimDynamicsSettings settings, AnimDynamicsColliders colliders) {
         limits.clear();
         float bias = settings.angularBiasOverride;
         for (int i = 0; i < bodyCount; i++) {
@@ -462,21 +485,50 @@ public final class AnimDynamicsChain {
                 limits.positionNailed(deltaTime, parent, anchor, body, scratchB);
             } else {
                 // each axis of the ANIMATED bone's frame, as the reference for how far it may slide
-                slide(deltaTime, definition.linearXLimitType, 0, definition.linearAxesMin.x,
-                        definition.linearAxesMax.x, parent, anchor, body, i);
-                slide(deltaTime, definition.linearYLimitType, 1, definition.linearAxesMin.y,
-                        definition.linearAxesMax.y, parent, anchor, body, i);
-                slide(deltaTime, definition.linearZLimitType, 2, definition.linearAxesMin.z,
-                        definition.linearAxesMax.z, parent, anchor, body, i);
+                slide(
+                        deltaTime,
+                        definition.linearXLimitType,
+                        0,
+                        definition.linearAxesMin.x,
+                        definition.linearAxesMax.x,
+                        parent,
+                        anchor,
+                        body,
+                        i);
+                slide(
+                        deltaTime,
+                        definition.linearYLimitType,
+                        1,
+                        definition.linearAxesMin.y,
+                        definition.linearAxesMax.y,
+                        parent,
+                        anchor,
+                        body,
+                        i);
+                slide(
+                        deltaTime,
+                        definition.linearZLimitType,
+                        2,
+                        definition.linearAxesMin.z,
+                        definition.linearAxesMax.z,
+                        parent,
+                        anchor,
+                        body,
+                        i);
             }
 
             // ---- how far it may turn: a cone about the bone, or a range per axis ----
             if (definition.angularConstraintType == AnimPhysAngularConstraintType.Cone) {
-                limits.coneAngle(deltaTime, null, animatedForwards[i], body, forwards[i],
-                        definition.coneAngle, bias);
+                limits.coneAngle(deltaTime, null, animatedForwards[i], body, forwards[i], definition.coneAngle, bias);
             } else {
-                limits.angularRange(deltaTime, animatedRotations[i], body, definition.twistAxis,
-                        definition.angularLimitsMin, definition.angularLimitsMax, bias);
+                limits.angularRange(
+                        deltaTime,
+                        animatedRotations[i],
+                        body,
+                        definition.twistAxis,
+                        definition.angularLimitsMin,
+                        definition.angularLimitsMax,
+                        bias);
             }
 
             // ---- the springs back to the pose, and the shapes to miss ----
@@ -489,8 +541,16 @@ public final class AnimDynamicsChain {
     }
 
     /** One axis of a joint that may slide — see {@link AnimPhysLimits#alongDirection}. */
-    private void slide(float deltaTime, AnimPhysLinearConstraintType type, int axis, float min, float max,
-                       AnimPhysBody parent, Vector3f anchor, AnimPhysBody body, int index) {
+    private void slide(
+            float deltaTime,
+            AnimPhysLinearConstraintType type,
+            int axis,
+            float min,
+            float max,
+            AnimPhysBody parent,
+            Vector3f anchor,
+            AnimPhysBody body,
+            int index) {
         if (type == AnimPhysLinearConstraintType.Free) {
             return;
         }
@@ -514,8 +574,7 @@ public final class AnimDynamicsChain {
      * the link above would have each link shoving its parent off the pose it is also being pulled
      * towards.
      */
-    private void springTowardsAnimation(float deltaTime, float stiffness, AnimPhysBody body,
-                                        int index) {
+    private void springTowardsAnimation(float deltaTime, float stiffness, AnimPhysBody body, int index) {
         if (!(stiffness > 0f)) {
             return;
         }
@@ -529,7 +588,7 @@ public final class AnimDynamicsChain {
         scratchC.cross(target, scratchA);
         float length = scratchA.length();
         if (!(length > 1.0E-6f)) {
-            return;   // exactly opposed: no axis to turn about, and the cone will break the tie
+            return; // exactly opposed: no axis to turn about, and the cone will break the tie
         }
         scratchA.mul(stiffness * angle * deltaTime / length);
         body.angularMomentum.add(scratchA);
@@ -542,8 +601,7 @@ public final class AnimDynamicsChain {
      * body's own animated centre, because our bodies hang below their joints rather than sitting on
      * them, and a pull towards the joint would drag every body up onto its bone.
      */
-    private void springTowardsAnimatedCentre(float deltaTime, float stiffness, AnimPhysBody body,
-                                             int index) {
+    private void springTowardsAnimatedCentre(float deltaTime, float stiffness, AnimPhysBody body, int index) {
         if (!(stiffness > 0f)) {
             return;
         }
@@ -577,15 +635,22 @@ public final class AnimDynamicsChain {
         for (int i = 0; i < bodyCount; i++) {
             AnimPhysBody body = bodies[i];
             body.orientation.transform(jointOffsets[i], scratchA);
-            scratchA.set(body.position.x - scratchA.x, body.position.y - scratchA.y,
-                    body.position.z - scratchA.z);
+            scratchA.set(body.position.x - scratchA.x, body.position.y - scratchA.y, body.position.z - scratchA.z);
             float scale = jointScales[i];
             int joint = joints[i];
             // the joint's own matrix, as the solver has it
-            model.matrix(joint).translationRotateScale(
-                    scratchA.x, scratchA.y, scratchA.z,
-                    body.orientation.x, body.orientation.y, body.orientation.z, body.orientation.w,
-                    scale, scale, scale);
+            model.matrix(joint)
+                    .translationRotateScale(
+                            scratchA.x,
+                            scratchA.y,
+                            scratchA.z,
+                            body.orientation.x,
+                            body.orientation.y,
+                            body.orientation.z,
+                            body.orientation.w,
+                            scale,
+                            scale,
+                            scale);
             // …and back into its parent's frame. The parent is either outside the chain (untouched,
             // so the incoming pose is its answer) or the previous link, written a moment ago —
             // which is why one forward pass in joint order is enough.
@@ -625,13 +690,20 @@ public final class AnimDynamicsChain {
         for (int i = 0; i < bodyCount; i++) {
             AnimPhysBody body = bodies[i];
             body.orientation.transform(jointOffsets[i], scratchA);
-            scratchA.set(body.position.x - scratchA.x, body.position.y - scratchA.y,
-                    body.position.z - scratchA.z);
+            scratchA.set(body.position.x - scratchA.x, body.position.y - scratchA.y, body.position.z - scratchA.z);
             float scale = jointScales[i];
-            pose.matrix(joints[i]).translationRotateScale(
-                    scratchA.x, scratchA.y, scratchA.z,
-                    body.orientation.x, body.orientation.y, body.orientation.z, body.orientation.w,
-                    scale, scale, scale);
+            pose.matrix(joints[i])
+                    .translationRotateScale(
+                            scratchA.x,
+                            scratchA.y,
+                            scratchA.z,
+                            body.orientation.x,
+                            body.orientation.y,
+                            body.orientation.z,
+                            body.orientation.w,
+                            scale,
+                            scale,
+                            scale);
             touched[joints[i]] = true;
             lowest = Math.min(lowest, joints[i]);
         }
@@ -645,9 +717,16 @@ public final class AnimDynamicsChain {
                 continue;
             }
             scratchMatrix.translationRotateScale(
-                    local.tx(i), local.ty(i), local.tz(i),
-                    local.rx(i), local.ry(i), local.rz(i), local.rw(i),
-                    local.sx(i), local.sy(i), local.sz(i));
+                    local.tx(i),
+                    local.ty(i),
+                    local.tz(i),
+                    local.rx(i),
+                    local.ry(i),
+                    local.rz(i),
+                    local.rw(i),
+                    local.sx(i),
+                    local.sy(i),
+                    local.sz(i));
             pose.matrix(parent).mulAffine(scratchMatrix, pose.matrix(i));
             touched[i] = true;
         }

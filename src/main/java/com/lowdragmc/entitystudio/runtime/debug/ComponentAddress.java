@@ -5,14 +5,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import io.netty.buffer.ByteBuf;
+import java.util.UUID;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.UUID;
 
 /**
  * <b>One component on one body, named the same way on both sides</b> — what the debugger subscribes
@@ -38,10 +37,14 @@ import java.util.UUID;
 public record ComponentAddress(int entityId, String mountId, UUID object, UUID component) {
 
     public static final StreamCodec<ByteBuf, ComponentAddress> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.VAR_INT, ComponentAddress::entityId,
-            ByteBufCodecs.STRING_UTF8, ComponentAddress::mountId,
-            UUIDUtil.STREAM_CODEC, ComponentAddress::object,
-            UUIDUtil.STREAM_CODEC, ComponentAddress::component,
+            ByteBufCodecs.VAR_INT,
+            ComponentAddress::entityId,
+            ByteBufCodecs.STRING_UTF8,
+            ComponentAddress::mountId,
+            UUIDUtil.STREAM_CODEC,
+            ComponentAddress::object,
+            UUIDUtil.STREAM_CODEC,
+            ComponentAddress::component,
             ComponentAddress::new);
 
     /**

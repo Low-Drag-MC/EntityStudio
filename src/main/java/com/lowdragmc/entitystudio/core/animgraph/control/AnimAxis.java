@@ -20,8 +20,7 @@ public final class AnimAxis {
     @Configurable(name = "es.anim_axis.in_local_space", tips = "es.anim_axis.in_local_space.tips")
     public boolean inLocalSpace = true;
 
-    public AnimAxis() {
-    }
+    public AnimAxis() {}
 
     public AnimAxis(float x, float y, float z) {
         axis.set(x, y, z);

@@ -1,21 +1,5 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
-import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
-import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
-import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
-import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
-import com.lowdragmc.entitystudio.testsupport.ExtendedSettings.Grappling;
-import com.lowdragmc.entitystudio.testsupport.ExtendedSettings.Rival;
-import com.lowdragmc.entitystudio.testsupport.ExtendedSettings.Unregistered;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
-import java.util.ArrayList;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -24,6 +8,21 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
+import com.lowdragmc.entitystudio.testsupport.ExtendedSettings.Grappling;
+import com.lowdragmc.entitystudio.testsupport.ExtendedSettings.Rival;
+import com.lowdragmc.entitystudio.testsupport.ExtendedSettings.Unregistered;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.List;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The collection of settings bundles a mover carries</b>, the two things {@code copyFrom} has to
@@ -117,7 +116,9 @@ class SharedSettingsTest {
         settings.install(PlanarConstraintSettings.TYPE);
 
         List<String> ids = settings.all().stream().map(s -> s.type().id()).toList();
-        assertEquals(List.of("es:character_movement", "es:planar_constraint", "es:swimming"), ids,
+        assertEquals(
+                List.of("es:character_movement", "es:planar_constraint", "es:swimming"),
+                ids,
                 "sorted by id, because registration order is not portable between installations");
     }
 
@@ -211,10 +212,10 @@ class SharedSettingsTest {
         SharedSettings settings = new SharedSettings();
         settings.install(Grappling.TYPE);
 
-        IllegalStateException refused = assertThrows(IllegalStateException.class,
-                () -> settings.install(Rival.TYPE));
+        IllegalStateException refused = assertThrows(IllegalStateException.class, () -> settings.install(Rival.TYPE));
 
-        assertTrue(refused.getMessage().contains(Grappling.class.getName())
+        assertTrue(
+                refused.getMessage().contains(Grappling.class.getName())
                         && refused.getMessage().contains(Rival.class.getName()),
                 "and it names both, or nobody can find the other half: " + refused.getMessage());
     }
@@ -268,8 +269,9 @@ class SharedSettingsTest {
      */
     @Test
     void aFactoryThatMakesTheWrongClassIsRefused() {
-        assertThrows(IllegalStateException.class, () -> MovementSettingsTypes.register(
-                "test:liar", Grappling.class, Unregistered::new));
+        assertThrows(
+                IllegalStateException.class,
+                () -> MovementSettingsTypes.register("test:liar", Grappling.class, Unregistered::new));
     }
 
     // ---- deriving a tick's settings ----
@@ -291,16 +293,20 @@ class SharedSettingsTest {
         List<String> dropped = new ArrayList<>();
         for (MovementSettings bundle : source.all()) {
             MovementSettings mine = copy.all().stream()
-                    .filter(other -> other.type() == bundle.type()).findFirst().orElse(null);
-            assertTrue(mine != null, "the copy is missing the whole of " + bundle.type().id());
+                    .filter(other -> other.type() == bundle.type())
+                    .findFirst()
+                    .orElse(null);
+            assertTrue(
+                    mine != null,
+                    "the copy is missing the whole of " + bundle.type().id());
             for (Field field : bundle.getClass().getDeclaredFields()) {
                 if (Modifier.isStatic(field.getModifiers())) {
                     continue;
                 }
                 field.setAccessible(true);
                 if (!field.get(bundle).equals(field.get(mine))) {
-                    dropped.add(bundle.type().id() + "." + field.getName()
-                            + " (" + field.get(bundle) + " -> " + field.get(mine) + ")");
+                    dropped.add(bundle.type().id() + "." + field.getName() + " (" + field.get(bundle) + " -> "
+                            + field.get(mine) + ")");
                 }
             }
         }
@@ -326,7 +332,9 @@ class SharedSettingsTest {
         assertNotSame(theirs, ours);
 
         ours.set(9f, 9f, 9f);
-        assertEquals(new Vector3f(0.25f, 0.5f, 0.75f), theirs,
+        assertEquals(
+                new Vector3f(0.25f, 0.5f, 0.75f),
+                theirs,
                 "editing a derived copy must not reach the author's settings");
     }
 
@@ -357,8 +365,7 @@ class SharedSettingsTest {
     void copyFromKeepsThePlaneOffsetAtFullPrecision() {
         SharedSettings derived = SharedSettings.defaults();
         derived.copyFrom(distinctive());
-        assertEquals(10_875_603.5,
-                derived.get(PlanarConstraintSettings.TYPE).planeConstraintOffset, 1e-9);
+        assertEquals(10_875_603.5, derived.get(PlanarConstraintSettings.TYPE).planeConstraintOffset, 1e-9);
     }
 
     /** And deriving twice does not accumulate: the second copy is the author's, not the first's. */
@@ -372,9 +379,9 @@ class SharedSettingsTest {
         derived.get(PlanarConstraintSettings.TYPE).constrainToPlane = true;
 
         derived.copyFrom(authored);
-        assertEquals(authored.characterMovement().maxSpeed, derived.characterMovement().maxSpeed,
-                1e-4f);
-        assertFalse(derived.get(PlanarConstraintSettings.TYPE).constrainToPlane,
+        assertEquals(authored.characterMovement().maxSpeed, derived.characterMovement().maxSpeed, 1e-4f);
+        assertFalse(
+                derived.get(PlanarConstraintSettings.TYPE).constrainToPlane,
                 "a plane set last tick is not still set this tick");
     }
 

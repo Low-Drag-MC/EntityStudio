@@ -5,9 +5,8 @@ import com.lowdragmc.kilagraph.graph.exec.EvaluationEnvironment;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.kilagraph.graph.exec.GraphExecutor;
 import com.lowdragmc.kilagraph.graph.exec.VariableStore;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.OptionalLong;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * What one run of a prefab script can see: its {@link ScriptContext}.

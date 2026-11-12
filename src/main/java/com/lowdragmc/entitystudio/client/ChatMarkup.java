@@ -18,8 +18,7 @@ public final class ChatMarkup {
     public static final ChatFormatting NAME = ChatFormatting.AQUA;
     public static final ChatFormatting CAUTION = ChatFormatting.GOLD;
 
-    private ChatMarkup() {
-    }
+    private ChatMarkup() {}
 
     public static MutableComponent line(String markup) {
         MutableComponent line = parse(markup);
@@ -33,7 +32,8 @@ public final class ChatMarkup {
         while (at < markup.length()) {
             int close = markup.indexOf('}', at);
             Component word = markup.charAt(at) == '{' && close > at + 3 && markup.charAt(at + 2) == ':'
-                    ? word(markup.charAt(at + 1), markup.substring(at + 3, close)) : null;
+                    ? word(markup.charAt(at + 1), markup.substring(at + 3, close))
+                    : null;
             if (word == null) {
                 plain.append(markup.charAt(at++));
                 continue;

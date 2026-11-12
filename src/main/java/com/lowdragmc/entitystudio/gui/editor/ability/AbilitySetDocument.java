@@ -9,7 +9,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -27,8 +26,7 @@ public class AbilitySetDocument implements IConfigurable {
         /** {@link AbilitySpec#NO_INPUT} for a grant no key starts. */
         public int inputId = AbilitySpec.NO_INPUT;
 
-        public Row() {
-        }
+        public Row() {}
 
         public Row(AbilitySetDef.Entry entry) {
             this.ability = entry.ability();
@@ -46,8 +44,7 @@ public class AbilitySetDocument implements IConfigurable {
 
     private final List<Row> rows = new ArrayList<>();
 
-    public AbilitySetDocument() {
-    }
+    public AbilitySetDocument() {}
 
     public static AbilitySetDocument of(AbilitySetDef def) {
         AbilitySetDocument document = new AbilitySetDocument();
@@ -80,8 +77,8 @@ public class AbilitySetDocument implements IConfigurable {
 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        ArrayConfiguratorGroup<Row> abilities = new ArrayConfiguratorGroup<>(
-                "es.ability_set.abilities", false, () -> rows, this::abilityRow, true);
+        ArrayConfiguratorGroup<Row> abilities =
+                new ArrayConfiguratorGroup<>("es.ability_set.abilities", false, () -> rows, this::abilityRow, true);
         abilities.setAddDefault(Row::new);
         abilities.setCanAdd(true);
         abilities.setCanRemove(true);
@@ -97,16 +94,20 @@ public class AbilitySetDocument implements IConfigurable {
 
     private Configurator abilityRow(Supplier<Row> get, Consumer<Row> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
-        row.addConfigurators(AssetPickers.row("es.ability_set.ability", ESAssetKinds.ABILITY,
-                () -> get.get().ability, ref -> {
+        row.addConfigurators(
+                AssetPickers.row("es.ability_set.ability", ESAssetKinds.ABILITY, () -> get.get().ability, ref -> {
                     get.get().ability = ref == null ? "" : ref;
                     set.accept(get.get());
                 }));
-        NumberConfigurator input = new NumberConfigurator("es.ability_set.input_id",
-                () -> get.get().inputId, value -> {
+        NumberConfigurator input = new NumberConfigurator(
+                "es.ability_set.input_id",
+                () -> get.get().inputId,
+                value -> {
                     get.get().inputId = Math.max(AbilitySpec.NO_INPUT, value.intValue());
                     set.accept(get.get());
-                }, AbilitySpec.NO_INPUT, true);
+                },
+                AbilitySpec.NO_INPUT,
+                true);
         input.setRange(AbilitySpec.NO_INPUT, 255).setWheel(1);
         row.addConfigurators(input);
         return row;

@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.core.script;
 
 import com.lowdragmc.entitystudio.core.util.Subscription;
-
 import java.util.function.Consumer;
 
 /**

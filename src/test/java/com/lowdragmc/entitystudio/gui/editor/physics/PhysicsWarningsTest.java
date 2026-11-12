@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.physics;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.Mirror;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
@@ -8,13 +10,10 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsType;
 import com.lowdragmc.entitystudio.core.physics.gen.GeneratorSettings;
 import com.lowdragmc.entitystudio.core.physics.gen.PhysicsAssetGenerator;
 import com.lowdragmc.entitystudio.test.gametest.PhysicsTestModels;
-import org.junit.jupiter.api.Test;
-
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 /** <b>What may shake or fly apart</b> (doc 56 §17.14, 2e-4): each kind found, with what a click on it selects. */
 class PhysicsWarningsTest {
@@ -24,8 +23,10 @@ class PhysicsWarningsTest {
         PhysicsTestModels.Model model = PhysicsTestModels.blockHumanoid();
         PhysicsAsset asset = PhysicsAssetGenerator.generate(model.skeleton(), model.meshes(), new GeneratorSettings());
         asset.bodies.forEach(body -> body.physicsType = PhysicsType.KINEMATIC);
-        assertTrue(PhysicsWarnings.of(asset, model.skeleton(), body -> body.massKg).stream()
-                .allMatch(w -> w.kind() == PhysicsWarnings.Kind.BOTH_KINEMATIC), "all kinematic: only that");
+        assertTrue(
+                PhysicsWarnings.of(asset, model.skeleton(), body -> body.massKg).stream()
+                        .allMatch(w -> w.kind() == PhysicsWarnings.Kind.BOTH_KINEMATIC),
+                "all kinematic: only that");
 
         asset.body("body").physicsType = PhysicsType.SIMULATED;
         asset.body("body").massKg = 1;
@@ -45,14 +46,23 @@ class PhysicsWarningsTest {
 
         Map<PhysicsWarnings.Kind, PhysicsWarnings.Warning> found = new EnumMap<>(PhysicsWarnings.Kind.class);
         PhysicsWarnings.of(asset, model.skeleton(), body -> body.massKg).forEach(w -> found.put(w.kind(), w));
-        assertEquals(List.of("leftArm ×100"), found.get(PhysicsWarnings.Kind.MASS_RATIO).names(), found.keySet()::toString);
-        assertEquals(List.of(right.name), found.get(PhysicsWarnings.Kind.SMALL_LIMIT).names());
+        assertEquals(
+                List.of("leftArm ×100"),
+                found.get(PhysicsWarnings.Kind.MASS_RATIO).names(),
+                found.keySet()::toString);
+        assertEquals(
+                List.of(right.name), found.get(PhysicsWarnings.Kind.SMALL_LIMIT).names());
         assertEquals(List.of("head"), found.get(PhysicsWarnings.Kind.NO_SHAPES).names());
-        assertEquals(List.of("rightLeg"), found.get(PhysicsWarnings.Kind.UNJOINED).names());
+        assertEquals(
+                List.of("rightLeg"), found.get(PhysicsWarnings.Kind.UNJOINED).names());
         assertNotNull(found.get(PhysicsWarnings.Kind.OVERLAP), found.keySet()::toString);
         List<String> overlaps = found.get(PhysicsWarnings.Kind.OVERLAP).names();
-        assertTrue(overlaps.contains("leftArm ↔ rightArm") || overlaps.contains("rightArm ↔ leftArm"), overlaps.toString());
+        assertTrue(
+                overlaps.contains("leftArm ↔ rightArm") || overlaps.contains("rightArm ↔ leftArm"),
+                overlaps.toString());
         assertTrue(found.get(PhysicsWarnings.Kind.MASS_RATIO).select().contains(new PhysicsSelection.Body("body")));
-        assertTrue(found.get(PhysicsWarnings.Kind.SMALL_LIMIT).select().contains(new PhysicsSelection.Constraint(right.name)));
+        assertTrue(found.get(PhysicsWarnings.Kind.SMALL_LIMIT)
+                .select()
+                .contains(new PhysicsSelection.Constraint(right.name)));
     }
 }

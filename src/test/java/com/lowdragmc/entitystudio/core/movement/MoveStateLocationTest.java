@@ -1,19 +1,18 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import com.lowdragmc.entitystudio.core.state.ESStateBytes;
-import com.lowdragmc.entitystudio.core.state.ESStateSchema;
-import org.joml.Quaterniond;
-import org.joml.Vector3d;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import java.util.List;
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Where a body is, and what it is standing on</b> — {@link MoveState}'s transform, which is
@@ -219,7 +218,7 @@ class MoveStateLocationTest {
         Platform deck = new Platform(7, 0.0, 65.0, 0.0);
         state.setMovementBase(deck);
 
-        deck.rotation.rotationZ(-Math.PI / 6);   // +X tips down by 30°
+        deck.rotation.rotationZ(-Math.PI / 6); // +X tips down by 30°
         state.updateCurrentMovementBase();
 
         assertAt(state, 2.0 * Math.cos(Math.PI / 6), 65.0 - 2.0 * Math.sin(Math.PI / 6), 0.0, 1e-9);
@@ -234,10 +233,10 @@ class MoveStateLocationTest {
     @Test
     void attachingToABaseTurnedAnyWayKeepsTheBodyWhereItIs() {
         Quaterniond[] turns = {
-                new Quaterniond().rotationXYZ(0.3, -1.1, 2.0),
-                new Quaterniond().rotationAxis(2.5, 1, 1, -1),
-                BaseRotationTest.aboutX(Math.PI),
-                new Quaterniond(0.1, 0.2, 0.3, 0.4),          // not unit: normalised on capture
+            new Quaterniond().rotationXYZ(0.3, -1.1, 2.0),
+            new Quaterniond().rotationAxis(2.5, 1, 1, -1),
+            BaseRotationTest.aboutX(Math.PI),
+            new Quaterniond(0.1, 0.2, 0.3, 0.4), // not unit: normalised on capture
         };
         for (Quaterniond turn : turns) {
             MoveState state = at(3.0, 64.5, -1.0);
@@ -267,7 +266,8 @@ class MoveStateLocationTest {
         boat.x += 3.0;
         state.updateCurrentMovementBase();
 
-        Vector3d expected = turn.transform(new Vector3d(1.0 - 0.5, 65.0 - 64.0, 2.0 + 0.5)).add(3.5, 64.0, -0.5);
+        Vector3d expected =
+                turn.transform(new Vector3d(1.0 - 0.5, 65.0 - 64.0, 2.0 + 0.5)).add(3.5, 64.0, -0.5);
         assertAt(state, expected.x, expected.y, expected.z, 1e-9);
     }
 
@@ -307,7 +307,7 @@ class MoveStateLocationTest {
         state.setMovementBase(boat);
 
         MoveState decoded = overTheWire(state);
-        boat.x = 50.0;   // the platform has moved on since the state was captured
+        boat.x = 50.0; // the platform has moved on since the state was captured
 
         decoded.resolveMovementBase((kind, key, part) -> kind == 4 && key == 7L && part == 1 ? boat : null);
 
@@ -340,12 +340,11 @@ class MoveStateLocationTest {
 
         assertEquals(2L, live.movementBaseKey());
         assertNull(live.liveMovementBase());
-        leaving.x = 500.0;   // the boat it used to be on sails away
+        leaving.x = 500.0; // the boat it used to be on sails away
         live.resolveMovementBase((kind, key, part) -> key == 1L ? leaving : arriving);
         live.updateCurrentMovementBase();
 
-        assertEquals(100.5, live.locationX(), EPS,
-                "carried by the boat it is on, not by the one it left");
+        assertEquals(100.5, live.locationX(), EPS, "carried by the boat it is on, not by the one it left");
     }
 
     /** A base that cannot be found is dropped, and the body stays where the capture said it was. */
@@ -411,7 +410,7 @@ class MoveStateLocationTest {
         double far = 29_000_000.0;
         MoveState state = at(far, 64.0, 10_875_603.5);
 
-        state.moveByWorld(0.216f, 0f, 0f);   // one tick of walking
+        state.moveByWorld(0.216f, 0f, 0f); // one tick of walking
 
         assertEquals(far + 0.216, state.locationX(), 1e-6);
         assertNotEquals(far, state.locationX(), "a float would not have moved at all");
@@ -464,8 +463,8 @@ class MoveStateLocationTest {
         state.updateCurrentMovementBase();
         assertEquals(11.0, state.locationX(), EPS, "carried from it by the new object");
 
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
-                () -> state.rebindMovementBase(new Platform(2, 8L, 1, 0, 0, 0)));
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class, () -> state.rebindMovementBase(new Platform(2, 8L, 1, 0, 0, 0)));
     }
 
     /**
@@ -488,8 +487,10 @@ class MoveStateLocationTest {
         assertEquals(8.0, decoded.capturedBaseX(), EPS);
         assertEquals(63.0, decoded.capturedBaseY(), EPS);
         assertEquals(5.0, decoded.capturedBaseZ(), EPS);
-        assertTrue(decoded.capturedBaseRotation(new Quaterniond())
-                .equals(state.capturedBaseRotation(new Quaterniond()), 0.0), "to the bit");
+        assertTrue(
+                decoded.capturedBaseRotation(new Quaterniond())
+                        .equals(state.capturedBaseRotation(new Quaterniond()), 0.0),
+                "to the bit");
         assertEquals(-90f, decoded.angularVelocityDegrees.y, 1e-6f);
         assertTrue(state.matches(decoded), "and it is the same state on both sides");
     }
@@ -504,9 +505,10 @@ class MoveStateLocationTest {
         java.util.Random random = new java.util.Random(58);
         for (int i = 0; i < 2000; i++) {
             Platform boat = new Platform(7, random.nextDouble() * 100, 64.0, random.nextDouble() * 100);
-            boat.rotation.set(random.nextGaussian(), random.nextGaussian(), random.nextGaussian(), random.nextGaussian());
+            boat.rotation.set(
+                    random.nextGaussian(), random.nextGaussian(), random.nextGaussian(), random.nextGaussian());
             if (i == 0) {
-                boat.rotation.rotationXYZ(-2.0, -1.8, 0.3);   // one that moves when normalised twice
+                boat.rotation.rotationXYZ(-2.0, -1.8, 0.3); // one that moves when normalised twice
             }
             MoveState state = at(50.0, 65.0, 50.0);
             state.setMovementBase(boat);
@@ -552,7 +554,10 @@ class MoveStateLocationTest {
         assertTrue(state.updateCurrentMovementBase());
         assertAt(state, 10.0, 65.0, 5.0, 1e-9);
         Vector3d onDeck = new Vector3d(state.relativeX(), state.relativeY(), state.relativeZ());
-        assertEquals(new Vector3d(1.0, 1.0, 0.0).rotateY(Math.toRadians(30)).x, onDeck.x, 1e-9,
+        assertEquals(
+                new Vector3d(1.0, 1.0, 0.0).rotateY(Math.toRadians(30)).x,
+                onDeck.x,
+                1e-9,
                 "its place on the deck went the other way: the deck turned under it");
 
         deck.x += 2.0;
@@ -591,14 +596,15 @@ class MoveStateLocationTest {
         server.setMovementBase(serverDeck);
         server.leaveMovementBase();
 
-        Platform clientDeck = new Platform(7, 99.5, 64.0, 0.0).yaw(10f);   // the same deck, seen half a block behind
+        Platform clientDeck = new Platform(7, 99.5, 64.0, 0.0).yaw(10f); // the same deck, seen half a block behind
         MoveState client = at(100.5, 65.0, 0.0);
         client.setMovementBase(clientDeck);
 
         MoveState correction = overTheWire(server);
         correction.yaw = 30f;
         correction.measureAgainstCaptureOf(client);
-        Vector3d expected = clientDeck.rotation.transform(new Vector3d(1.0, 1.0, 0.0)).add(99.5, 64.0, 0.0);
+        Vector3d expected =
+                clientDeck.rotation.transform(new Vector3d(1.0, 1.0, 0.0)).add(99.5, 64.0, 0.0);
         assertAt(correction, expected.x, expected.y, expected.z, 1e-9);
         assertFalse(correction.isCarriedByBase(), "and still in the air off it");
         assertEquals(40f, correction.yaw, 1e-4f, "facing turned by how much further this end has the deck turned");

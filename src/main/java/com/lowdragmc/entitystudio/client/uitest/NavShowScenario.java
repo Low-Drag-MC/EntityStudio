@@ -11,13 +11,12 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>{@code /es nav show} draws the navigation cells, and {@code hide} takes them away</b> (doc 50 G1).
@@ -31,7 +30,10 @@ import java.util.List;
  * teardown, and the view is hidden there too — a viewer is an invoker, and one left behind would have
  * sections built around wherever the next scenario puts the player.
  */
-@LDLRegisterClient(name = "es_nav_show", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_nav_show",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class NavShowScenario implements UIScenario {
 
@@ -43,12 +45,13 @@ public class NavShowScenario implements UIScenario {
     /** Above the player's spawn: sky, whatever the world's terrain is. */
     private static final int LIFT = 40;
 
-    private record Platform(BlockPos centre, List<BlockPos> at, List<BlockState> was) {
-    }
+    private record Platform(BlockPos centre, List<BlockPos> at, List<BlockState> was) {}
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "world", "navigation").guiScale(2).scenarioTimeoutMs(120_000)
+        options.tags("entitystudio", "world", "navigation")
+                .guiScale(2)
+                .scenarioTimeoutMs(120_000)
                 .settleAfterAssertions(false);
     }
 
@@ -57,7 +60,7 @@ public class NavShowScenario implements UIScenario {
         EsUiTest.restorePlayerOnTeardown(s);
         s.server("remember the game mode and where the player looks", sc -> {
             sc.put(MODE, sc.player().gameMode.getGameModeForPlayer());
-            sc.put(VIEW, new float[]{sc.player().getYRot(), sc.player().getXRot()});
+            sc.put(VIEW, new float[] {sc.player().getYRot(), sc.player().getXRot()});
         });
         s.setGameMode(GameType.SPECTATOR);
         s.server("build a platform in the sky and hang the player above it, looking down", sc -> {
@@ -76,33 +79,44 @@ public class NavShowScenario implements UIScenario {
             sc.put(PLATFORM, new Platform(centre, at, was));
             player.connection.teleport(centre.getX() + 0.5, centre.getY() + 7, centre.getZ() + 0.5, 0f, 90f);
         });
-        s.timeoutMs(10_000).waitUntil("the client has the platform", ctx -> {
-            Platform platform = ctx.get(PLATFORM);
-            return platform != null && platform.at().stream()
-                    .allMatch(p -> ctx.mc().level.getBlockState(p).is(Blocks.WHITE_CONCRETE));
-        }).settleMs(800).step("count the green on screen already", ctx -> {
-            ctx.put(BASELINE, greenPixels());
-            ctx.log("baseline green: " + ctx.get(BASELINE));
-        });
+        s.timeoutMs(10_000)
+                .waitUntil("the client has the platform", ctx -> {
+                    Platform platform = ctx.get(PLATFORM);
+                    return platform != null
+                            && platform.at().stream()
+                                    .allMatch(
+                                            p -> ctx.mc().level.getBlockState(p).is(Blocks.WHITE_CONCRETE));
+                })
+                .settleMs(800)
+                .step("count the green on screen already", ctx -> {
+                    ctx.put(BASELINE, greenPixels());
+                    ctx.log("baseline green: " + ctx.get(BASELINE));
+                });
 
         EsUiTest.esCommand(s, "nav show 24");
-        s.timeoutMs(20_000).waitUntil("the platform's cells have arrived", ctx -> platformCells(ctx) >= SIZE * SIZE)
-                .settleMs(500).step("let them draw", ctx -> { })
+        s.timeoutMs(20_000)
+                .waitUntil("the platform's cells have arrived", ctx -> platformCells(ctx) >= SIZE * SIZE)
+                .settleMs(500)
+                .step("let them draw", ctx -> {})
                 .check("the cells are on screen", ctx -> {
                     int green = greenPixels();
                     int baseline = ctx.<Integer>get(BASELINE);
-                    int total = ctx.mc().getWindow().getWidth() * ctx.mc().getWindow().getHeight();
+                    int total = ctx.mc().getWindow().getWidth()
+                            * ctx.mc().getWindow().getHeight();
                     ctx.log("green while shown: " + green + " of " + total);
                     return green - baseline > total / 20;
                 })
                 .screenshot("01_nav_shown");
 
         EsUiTest.esCommand(s, "nav hide");
-        s.timeoutMs(10_000).waitUntil("the client forgot them", ctx -> NavDebugView.isEmpty())
-                .settleMs(300).step("let a frame pass", ctx -> { })
+        s.timeoutMs(10_000)
+                .waitUntil("the client forgot them", ctx -> NavDebugView.isEmpty())
+                .settleMs(300)
+                .step("let a frame pass", ctx -> {})
                 .check("and they are gone from the screen", ctx -> {
                     int green = greenPixels();
-                    int total = ctx.mc().getWindow().getWidth() * ctx.mc().getWindow().getHeight();
+                    int total = ctx.mc().getWindow().getWidth()
+                            * ctx.mc().getWindow().getHeight();
                     ctx.log("green after hide: " + green);
                     // ⚠️ back to the baseline give or take a frame's noise — the grass far below shimmers
                     // by a few hundred pixels from one frame to the next, against millions while shown
@@ -114,7 +128,9 @@ public class NavShowScenario implements UIScenario {
             Platform platform = sc.get(PLATFORM);
             if (platform != null) {
                 for (int i = 0; i < platform.at().size(); i++) {
-                    sc.level().setBlockAndUpdate(platform.at().get(i), platform.was().get(i));
+                    sc.level()
+                            .setBlockAndUpdate(
+                                    platform.at().get(i), platform.was().get(i));
                 }
                 sc.state().remove(PLATFORM);
             }
@@ -125,8 +141,14 @@ public class NavShowScenario implements UIScenario {
             float[] view = sc.get(VIEW);
             if (view != null) {
                 // ⚠️ the next scenario would otherwise start looking straight down
-                sc.player().connection.teleport(sc.player().getX(), sc.player().getY(), sc.player().getZ(),
-                        view[0], view[1]);
+                sc.player()
+                        .connection
+                        .teleport(
+                                sc.player().getX(),
+                                sc.player().getY(),
+                                sc.player().getZ(),
+                                view[0],
+                                view[1]);
                 sc.state().remove(VIEW);
             }
         });
@@ -151,8 +173,10 @@ public class NavShowScenario implements UIScenario {
                 int x = bx + NavCell.x(cell);
                 int y = by + NavCell.y(cell);
                 int z = bz + NavCell.z(cell);
-                if (y == floorY && Math.abs(x - platform.centre().getX()) <= half
-                        && Math.abs(z - platform.centre().getZ()) <= half && NavCell.floor(cell) == 0) {
+                if (y == floorY
+                        && Math.abs(x - platform.centre().getX()) <= half
+                        && Math.abs(z - platform.centre().getZ()) <= half
+                        && NavCell.floor(cell) == 0) {
                     count++;
                 }
             }
@@ -169,7 +193,7 @@ public class NavShowScenario implements UIScenario {
             int count = 0;
             for (int y = 0; y < frame.getHeight(); y++) {
                 for (int x = 0; x < frame.getWidth(); x++) {
-                    int abgr = frame.getPixelRGBA(x, y);   // NativeImage packs ABGR
+                    int abgr = frame.getPixelRGBA(x, y); // NativeImage packs ABGR
                     int r = abgr & 0xFF;
                     int g = (abgr >> 8) & 0xFF;
                     int b = (abgr >> 16) & 0xFF;

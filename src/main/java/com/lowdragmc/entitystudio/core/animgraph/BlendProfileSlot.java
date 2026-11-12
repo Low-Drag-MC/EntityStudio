@@ -44,14 +44,13 @@ public record BlendProfileSlot(@Nullable Filter inline, String name, Usage usage
     public record Filter(String[] bones, int[] depths) {
         public Filter {
             if (bones.length != depths.length) {
-                throw new IllegalArgumentException("bones and depths must have equal length: "
-                        + bones.length + " != " + depths.length);
+                throw new IllegalArgumentException(
+                        "bones and depths must have equal length: " + bones.length + " != " + depths.length);
             }
             bones = bones.clone();
             depths = depths.clone();
         }
     }
-
 
     /**
      * What reads this slot.

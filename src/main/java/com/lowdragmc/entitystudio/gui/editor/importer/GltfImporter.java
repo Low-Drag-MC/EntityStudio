@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
-import com.lowdragmc.entitystudio.core.util.Colors;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
@@ -17,6 +16,7 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.Colors;
 import de.javagl.jgltf.model.AccessorByteData;
 import de.javagl.jgltf.model.AccessorData;
 import de.javagl.jgltf.model.AccessorFloatData;
@@ -34,21 +34,19 @@ import de.javagl.jgltf.model.SkinModel;
 import de.javagl.jgltf.model.TextureModel;
 import de.javagl.jgltf.model.io.GltfModelReader;
 import de.javagl.jgltf.model.v2.MaterialModelV2;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
-
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * glTF 2.0 -> internal asset group conversion (design doc 02). Pure function of
@@ -86,6 +84,7 @@ public final class GltfImporter implements ModelImporter {
      * vertex names its joints in a byte), and a mesh weighting more is split into pieces that are not.
      */
     public static final int MAX_JOINTS = 4096;
+
     private static final int GL_TRIANGLES = 4;
 
     @Override
@@ -113,8 +112,7 @@ public final class GltfImporter implements ModelImporter {
             if (settings.fitHeight() <= 0f) {
                 return new Conversion(model, settings, issues, true).run();
             }
-            return new Conversion(model, settings.withScale(fittedScale(model, settings)), issues, true)
-                    .run();
+            return new Conversion(model, settings.withScale(fittedScale(model, settings)), issues, true).run();
         } catch (Exception e) {
             issues.add(ImportIssue.error("conversion_failed", "Import failed: " + e));
             return ImportResult.failure(issues);
@@ -204,6 +202,7 @@ public final class GltfImporter implements ModelImporter {
         final Map<String, List<String>> meshMaterials = new java.util.LinkedHashMap<>();
         /** A skinned primitive's joints as the file numbers them, kept where its skin has more than a byte names */
         final Map<SubMesh, int[]> rawJointsOf = new java.util.IdentityHashMap<>();
+
         final List<MaterialData> materials = new ArrayList<>();
         final Map<MaterialModel, Integer> materialSlots = new IdentityHashMap<>();
         final List<ImportedTexture> textures = new ArrayList<>();
@@ -216,8 +215,8 @@ public final class GltfImporter implements ModelImporter {
             this.settings = settings;
             this.issues = issues;
             this.convertClips = convertClips;
-            this.bakeRotation = settings.rotateY180()
-                    ? new Quaternionf().rotationY((float) Math.PI) : new Quaternionf();
+            this.bakeRotation =
+                    settings.rotateY180() ? new Quaternionf().rotationY((float) Math.PI) : new Quaternionf();
             this.bakeScale = settings.scale();
             this.hasBake = settings.rotateY180() || settings.scale() != 1f;
             for (NodeModel node : model.getNodeModels()) {
@@ -263,8 +262,8 @@ public final class GltfImporter implements ModelImporter {
                 return;
             }
             if (skins.size() > 1) {
-                issues.add(ImportIssue.warning("multi_skin", skins.size()
-                        + " skins found; only the first is imported."));
+                issues.add(
+                        ImportIssue.warning("multi_skin", skins.size() + " skins found; only the first is imported."));
             }
             skin = skins.get(0);
             buildSkeleton(ancestorClosure(skin.getJoints()));
@@ -289,8 +288,8 @@ public final class GltfImporter implements ModelImporter {
             for (AnimationModel animation : model.getAnimationModels()) {
                 for (AnimationModel.Channel channel : animation.getChannels()) {
                     String path = channel.getPath();
-                    if (channel.getNodeModel() != null && ("translation".equals(path)
-                            || "rotation".equals(path) || "scale".equals(path))) {
+                    if (channel.getNodeModel() != null
+                            && ("translation".equals(path) || "rotation".equals(path) || "scale".equals(path))) {
                         animated.add(channel.getNodeModel());
                     }
                 }
@@ -308,8 +307,10 @@ public final class GltfImporter implements ModelImporter {
             }
             if (buildSkeleton(ancestorClosure(ordered))) {
                 skeletonFromNodes = true;
-                issues.add(ImportIssue.info("skeleton_from_nodes", "No skin found — the skeleton is the "
-                        + animated.size() + " animated nodes and the nodes above them."));
+                issues.add(ImportIssue.info(
+                        "skeleton_from_nodes",
+                        "No skin found — the skeleton is the " + animated.size()
+                                + " animated nodes and the nodes above them."));
             }
         }
 
@@ -330,7 +331,7 @@ public final class GltfImporter implements ModelImporter {
                 for (NodeModel node = joint; node != null && !inClosure.contains(node); node = parentOf.get(node)) {
                     chain.add(node);
                 }
-                for (int i = chain.size() - 1; i >= 0; i--) {   // root-first insertion
+                for (int i = chain.size() - 1; i >= 0; i--) { // root-first insertion
                     closure.add(chain.get(i));
                     inClosure.add(chain.get(i));
                 }
@@ -431,8 +432,8 @@ public final class GltfImporter implements ModelImporter {
                 for (MeshModel meshModel : node.getMeshModels()) {
                     boolean skinned = node.getSkinModel() != null && skeleton != null;
                     if (node.getSkinModel() != null && skeleton == null) {
-                        issues.add(ImportIssue.warning("skin_skipped",
-                                "Mesh node references a skin but no skeleton was imported."));
+                        issues.add(ImportIssue.warning(
+                                "skin_skipped", "Mesh node references a skin but no skeleton was imported."));
                     }
                     // ⚠️ A skeletal file's unskinned meshes are of two kinds, and the difference is
                     // where they hang. One parented under a joint is a rigid attachment — a helmet on
@@ -445,9 +446,11 @@ public final class GltfImporter implements ModelImporter {
                     // there is no armature to be beside (see skeletonFromNodes).
                     NodeModel rigidJoint = skinned ? null : jointAtOrAbove(node);
                     if (skeleton != null && !skinned && rigidJoint == null && !skeletonFromNodes) {
-                        issues.add(ImportIssue.info("scene_prop_skipped", "'"
-                                + nameOf(meshModel, nameOf(node, "mesh")) + "' is neither skinned nor "
-                                + "under a joint — a scene prop, left out of the skeletal import."));
+                        issues.add(ImportIssue.info(
+                                "scene_prop_skipped",
+                                "'"
+                                        + nameOf(meshModel, nameOf(node, "mesh")) + "' is neither skinned nor "
+                                        + "under a joint — a scene prop, left out of the skeletal import."));
                         continue;
                     }
                     List<SubMesh> submeshes = new ArrayList<>();
@@ -467,8 +470,8 @@ public final class GltfImporter implements ModelImporter {
                             slotMaterials.add(materials.get(g).name());
                             return slotMaterials.size() - 1;
                         });
-                        SubMesh submesh = convertPrimitive(node, primitive, skinned, rigidJoint != null,
-                                local, morphNames);
+                        SubMesh submesh =
+                                convertPrimitive(node, primitive, skinned, rigidJoint != null, local, morphNames);
                         if (submesh != null) {
                             submeshes.add(submesh);
                         }
@@ -486,21 +489,28 @@ public final class GltfImporter implements ModelImporter {
                         }
                         if (table.length > BoneChunks.MAX) {
                             // more joints than a byte names: pieces that each weight few enough (UE's bone chunks)
-                            List<Mesh> pieces = BoneChunks.split(name, table, readInverseBind(table.length), submeshes,
-                                    rawJointsOf::get, BoneChunks.MAX);
+                            List<Mesh> pieces = BoneChunks.split(
+                                    name,
+                                    table,
+                                    readInverseBind(table.length),
+                                    submeshes,
+                                    rawJointsOf::get,
+                                    BoneChunks.MAX);
                             meshMaterials.remove(name);
                             for (Mesh piece : pieces) {
                                 meshMaterials.put(piece.name(), List.copyOf(slotMaterials));
                                 meshes.add(piece);
                             }
                             if (pieces.size() > 1) {
-                                issues.add(ImportIssue.info("bone_chunks", "'" + name + "' weights more than "
-                                        + BoneChunks.MAX + " joints, so it was split into " + pieces.size()
-                                        + " meshes that each weight fewer."));
+                                issues.add(ImportIssue.info(
+                                        "bone_chunks",
+                                        "'" + name + "' weights more than "
+                                                + BoneChunks.MAX + " joints, so it was split into " + pieces.size()
+                                                + " meshes that each weight fewer."));
                             }
                         } else {
-                            meshes.add(new Mesh(name, table, readInverseBind(table.length),
-                                    submeshes.toArray(SubMesh[]::new)));
+                            meshes.add(new Mesh(
+                                    name, table, readInverseBind(table.length), submeshes.toArray(SubMesh[]::new)));
                         }
                     } else if (rigidJoint != null) {
                         // a one-joint skin: the vertices are already in model space at the bind pose
@@ -508,11 +518,13 @@ public final class GltfImporter implements ModelImporter {
                         // joint's own bind matrix inverted, and the mesh follows the joint rigidly
                         int joint = topoIndexOf.get(rigidJoint);
                         deformJoints.add(joint);
-                        meshes.add(new Mesh(name, new String[]{jointNames[joint]},
-                                new Matrix4f[]{bindMatrix(joint).invert()}, submeshes.toArray(SubMesh[]::new)));
-                    } else {
-                        meshes.add(new Mesh(name, new String[0], new Matrix4f[0],
+                        meshes.add(new Mesh(
+                                name,
+                                new String[] {jointNames[joint]},
+                                new Matrix4f[] {bindMatrix(joint).invert()},
                                 submeshes.toArray(SubMesh[]::new)));
+                    } else {
+                        meshes.add(new Mesh(name, new String[0], new Matrix4f[0], submeshes.toArray(SubMesh[]::new)));
                     }
                 }
             }
@@ -537,8 +549,8 @@ public final class GltfImporter implements ModelImporter {
             Matrix4f[] result = new Matrix4f[jointCount];
             AccessorModel accessor = skin.getInverseBindMatrices();
             if (accessor == null) {
-                issues.add(ImportIssue.warning("no_inverse_bind",
-                        "Skin has no inverseBindMatrices; reconstructing from bind pose."));
+                issues.add(ImportIssue.warning(
+                        "no_inverse_bind", "Skin has no inverseBindMatrices; reconstructing from bind pose."));
                 for (int i = 0; i < jointCount; i++) {
                     result[i] = new Matrix4f(globalOf(skin.getJoints().get(i))).invert();
                 }
@@ -546,11 +558,11 @@ public final class GltfImporter implements ModelImporter {
             }
             AccessorFloatData data = (AccessorFloatData) accessor.getAccessorData();
             float[] floats = new float[16];
-            for (int i = 0; i < jointCount; i++) {   // skin order, aligned with the mesh joint table
+            for (int i = 0; i < jointCount; i++) { // skin order, aligned with the mesh joint table
                 for (int c = 0; c < 16; c++) {
                     floats[c] = data.get(i, c);
                 }
-                result[i] = new Matrix4f().set(floats);   // glTF is column-major
+                result[i] = new Matrix4f().set(floats); // glTF is column-major
                 scaleInverseBind(result[i]);
             }
             return result;
@@ -569,8 +581,7 @@ public final class GltfImporter implements ModelImporter {
             if (!hasBake || bakeScale == 1f) {
                 return;
             }
-            matrix.setTranslation(matrix.m30() * bakeScale, matrix.m31() * bakeScale,
-                    matrix.m32() * bakeScale);
+            matrix.setTranslation(matrix.m30() * bakeScale, matrix.m31() * bakeScale, matrix.m32() * bakeScale);
         }
 
         /**
@@ -579,10 +590,16 @@ public final class GltfImporter implements ModelImporter {
          *              weighs fully on joint 0 of its one-entry table
          * @param slot  the primitive's material slot <b>within its mesh</b> — see {@link #convertMeshes}
          */
-        SubMesh convertPrimitive(NodeModel node, MeshPrimitiveModel primitive, boolean skinned, boolean rigid,
-                                 int slot, List<String> names) {
+        SubMesh convertPrimitive(
+                NodeModel node,
+                MeshPrimitiveModel primitive,
+                boolean skinned,
+                boolean rigid,
+                int slot,
+                List<String> names) {
             if (primitive.getMode() != GL_TRIANGLES) {
-                issues.add(ImportIssue.error("non_triangles",
+                issues.add(ImportIssue.error(
+                        "non_triangles",
                         "Primitive mode " + primitive.getMode() + " unsupported — export triangulated meshes."));
                 return null;
             }
@@ -641,7 +658,8 @@ public final class GltfImporter implements ModelImporter {
             int[] keptRawJoints = null;
             if (skinned) {
                 if (!attributes.containsKey("JOINTS_0") || !attributes.containsKey("WEIGHTS_0")) {
-                    issues.add(ImportIssue.warning("no_skin_attrs",
+                    issues.add(ImportIssue.warning(
+                            "no_skin_attrs",
                             "Skinned primitive without JOINTS_0/WEIGHTS_0; bound rigidly to the root joint."));
                     joints = new byte[vertexCount * 4];
                     weights = new float[vertexCount * 4];
@@ -702,10 +720,15 @@ public final class GltfImporter implements ModelImporter {
             // those same vertices, so a shape authored on a rig the import scales would move the
             // face by the unscaled amount. A skinned mesh takes the scale ALONE (its node transform
             // is not its own), a static one takes the whole bake.
-            MorphTarget[] morphTargets = readMorphTargets(primitive, vertexCount, names,
-                    skinned ? (hasBake && bakeScale != 1f ? new Matrix4f().scale(bakeScale) : null)
+            MorphTarget[] morphTargets = readMorphTargets(
+                    primitive,
+                    vertexCount,
+                    names,
+                    skinned
+                            ? (hasBake && bakeScale != 1f ? new Matrix4f().scale(bakeScale) : null)
                             : staticBakeMatrix(node));
-            SubMesh submesh = new SubMesh(slot, positions, normals, uv0, colors, joints, weights, indices, morphTargets);
+            SubMesh submesh =
+                    new SubMesh(slot, positions, normals, uv0, colors, joints, weights, indices, morphTargets);
             if (keptRawJoints != null) {
                 rawJointsOf.put(submesh, keptRawJoints);
             }
@@ -726,8 +749,8 @@ public final class GltfImporter implements ModelImporter {
          * <p>⚠️ Stored <b>sparsely</b>: only the vertices a target actually moves. A shape that moves
          * nothing at all is reported and dropped — it is usually an export that lost the shape.
          */
-        MorphTarget[] readMorphTargets(MeshPrimitiveModel primitive, int vertexCount, List<String> names,
-                                       @Nullable Matrix4f bake) {
+        MorphTarget[] readMorphTargets(
+                MeshPrimitiveModel primitive, int vertexCount, List<String> names, @Nullable Matrix4f bake) {
             List<Map<String, AccessorModel>> targets = primitive.getTargets();
             if (targets == null || targets.isEmpty()) {
                 return new MorphTarget[0];
@@ -738,19 +761,19 @@ public final class GltfImporter implements ModelImporter {
                 Map<String, AccessorModel> target = targets.get(t);
                 AccessorModel positionAccessor = target.get("POSITION");
                 if (positionAccessor == null) {
-                    issues.add(ImportIssue.warning("morph_no_position",
-                            "Morph target " + t + " has no POSITION deltas; skipped."));
+                    issues.add(ImportIssue.warning(
+                            "morph_no_position", "Morph target " + t + " has no POSITION deltas; skipped."));
                     continue;
                 }
                 float[] deltas = readFloats(positionAccessor, 3);
                 if (deltas.length != vertexCount * 3) {
-                    issues.add(ImportIssue.warning("morph_vertex_count",
-                            "Morph target " + t + " covers " + deltas.length / 3 + " vertices, not "
-                                    + vertexCount + "; skipped."));
+                    issues.add(ImportIssue.warning(
+                            "morph_vertex_count",
+                            "Morph target " + t + " covers " + deltas.length / 3 + " vertices, not " + vertexCount
+                                    + "; skipped."));
                     continue;
                 }
-                float[] normalDeltas = target.containsKey("NORMAL")
-                        ? readFloats(target.get("NORMAL"), 3) : null;
+                float[] normalDeltas = target.containsKey("NORMAL") ? readFloats(target.get("NORMAL"), 3) : null;
                 if (normalDeltas != null && normalDeltas.length != deltas.length) {
                     normalDeltas = null;
                 }
@@ -763,8 +786,7 @@ public final class GltfImporter implements ModelImporter {
                 String name = t < names.size() && !names.get(t).isEmpty() ? names.get(t) : "morph_" + t;
                 MorphTarget built = sparse(name, deltas, normalDeltas);
                 if (built == null) {
-                    issues.add(ImportIssue.info("morph_empty",
-                            "Morph target '" + name + "' moves nothing; dropped."));
+                    issues.add(ImportIssue.info("morph_empty", "Morph target '" + name + "' moves nothing; dropped."));
                     continue;
                 }
                 out.add(built);
@@ -778,7 +800,8 @@ public final class GltfImporter implements ModelImporter {
             int[] moved = new int[deltas.length / 3];
             int count = 0;
             for (int i = 0; i < moved.length; i++) {
-                if (Math.abs(deltas[i * 3]) > MORPH_EPS || Math.abs(deltas[i * 3 + 1]) > MORPH_EPS
+                if (Math.abs(deltas[i * 3]) > MORPH_EPS
+                        || Math.abs(deltas[i * 3 + 1]) > MORPH_EPS
                         || Math.abs(deltas[i * 3 + 2]) > MORPH_EPS) {
                     moved[count++] = i;
                 }
@@ -802,7 +825,9 @@ public final class GltfImporter implements ModelImporter {
         static void bakeDeltas(Matrix4f matrix, float[] deltas, Vector3f scratch) {
             for (int i = 0; i < deltas.length; i += 3) {
                 matrix.transformDirection(scratch.set(deltas[i], deltas[i + 1], deltas[i + 2]));
-                deltas[i] = scratch.x; deltas[i + 1] = scratch.y; deltas[i + 2] = scratch.z;
+                deltas[i] = scratch.x;
+                deltas[i + 1] = scratch.y;
+                deltas[i + 2] = scratch.z;
             }
         }
 
@@ -846,9 +871,14 @@ public final class GltfImporter implements ModelImporter {
             Vector3f v = new Vector3f();
             for (int i = 0; i < positions.length; i += 3) {
                 matrix.transformPosition(v.set(positions[i], positions[i + 1], positions[i + 2]));
-                positions[i] = v.x; positions[i + 1] = v.y; positions[i + 2] = v.z;
-                matrix.transformDirection(v.set(normals[i], normals[i + 1], normals[i + 2])).normalize();
-                normals[i] = v.x; normals[i + 1] = v.y; normals[i + 2] = v.z;
+                positions[i] = v.x;
+                positions[i + 1] = v.y;
+                positions[i + 2] = v.z;
+                matrix.transformDirection(v.set(normals[i], normals[i + 1], normals[i + 2]))
+                        .normalize();
+                normals[i] = v.x;
+                normals[i + 1] = v.y;
+                normals[i + 2] = v.z;
             }
         }
 
@@ -863,8 +893,10 @@ public final class GltfImporter implements ModelImporter {
                 b.sub(a, b);
                 c.sub(a, c);
                 b.cross(c, n);
-                for (int idx : new int[]{i0, i1, i2}) {
-                    normals[idx] += n.x; normals[idx + 1] += n.y; normals[idx + 2] += n.z;
+                for (int idx : new int[] {i0, i1, i2}) {
+                    normals[idx] += n.x;
+                    normals[idx + 1] += n.y;
+                    normals[idx + 2] += n.z;
                 }
             }
             for (int i = 0; i < normals.length; i += 3) {
@@ -874,7 +906,9 @@ public final class GltfImporter implements ModelImporter {
                 } else {
                     n.set(0, 1, 0);
                 }
-                normals[i] = n.x; normals[i + 1] = n.y; normals[i + 2] = n.z;
+                normals[i] = n.x;
+                normals[i + 1] = n.y;
+                normals[i + 2] = n.z;
             }
             return normals;
         }
@@ -908,7 +942,9 @@ public final class GltfImporter implements ModelImporter {
                 material = material.withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(baseColorTex));
             }
             if (v2.getBaseColorFactor() != null) {
-                material = material.withParam(BuiltinShaders.TINT, MaterialValue.color(v2.getBaseColorFactor().clone()));
+                material = material.withParam(
+                        BuiltinShaders.TINT,
+                        MaterialValue.color(v2.getBaseColorFactor().clone()));
             }
             String emissiveTex = textureNameOf(v2.getEmissiveTexture());
             if (!emissiveTex.isEmpty()) {
@@ -916,16 +952,20 @@ public final class GltfImporter implements ModelImporter {
             }
             if (v2.getEmissiveFactor() != null) {
                 float[] emissive = v2.getEmissiveFactor();
-                material = material.withParam(BuiltinShaders.EMISSION_COLOR,
-                        MaterialValue.color(emissive[0], emissive[1], emissive[2], 1f));
+                material = material.withParam(
+                        BuiltinShaders.EMISSION_COLOR, MaterialValue.color(emissive[0], emissive[1], emissive[2], 1f));
             }
-            material = material.withBlend(switch (v2.getAlphaMode()) {
-                case MASK -> BlendMode.CUTOUT;
-                case BLEND -> BlendMode.TRANSLUCENT;
-                default -> BlendMode.OPAQUE;
-            }).withCutoff(v2.getAlphaCutoff()).withTwoSided(v2.isDoubleSided());
+            material = material.withBlend(
+                            switch (v2.getAlphaMode()) {
+                                case MASK -> BlendMode.CUTOUT;
+                                case BLEND -> BlendMode.TRANSLUCENT;
+                                default -> BlendMode.OPAQUE;
+                            })
+                    .withCutoff(v2.getAlphaCutoff())
+                    .withTwoSided(v2.isDoubleSided());
             if (v2.getMetallicFactor() > 0 || v2.getMetallicRoughnessTexture() != null) {
-                issues.add(ImportIssue.info("pbr_dropped", "PBR metallic/roughness of '" + name + "' dropped (MC is not PBR)."));
+                issues.add(ImportIssue.info(
+                        "pbr_dropped", "PBR metallic/roughness of '" + name + "' dropped (MC is not PBR)."));
             }
             return material;
         }
@@ -941,10 +981,12 @@ public final class GltfImporter implements ModelImporter {
                     bytes = new byte[buffer.remaining()];
                     buffer.slice().get(bytes);
                 } catch (Exception e) {
-                    issues.add(ImportIssue.warning("texture_read", "Cannot read texture '" + name + "': " + e.getMessage()));
+                    issues.add(ImportIssue.warning(
+                            "texture_read", "Cannot read texture '" + name + "': " + e.getMessage()));
                     return "";
                 }
-                textures.add(new ImportedTexture(name, img.getMimeType() == null ? "image/png" : img.getMimeType(), bytes));
+                textures.add(
+                        new ImportedTexture(name, img.getMimeType() == null ? "image/png" : img.getMimeType(), bytes));
                 return name;
             });
         }
@@ -955,8 +997,8 @@ public final class GltfImporter implements ModelImporter {
             List<AnimationModel> animations = model.getAnimationModels();
             if (animations.isEmpty()) return;
             if (skeleton == null) {
-                issues.add(ImportIssue.warning("anim_no_skeleton",
-                        animations.size() + " animations skipped: no skeleton was imported."));
+                issues.add(ImportIssue.warning(
+                        "anim_no_skeleton", animations.size() + " animations skipped: no skeleton was imported."));
                 return;
             }
             List<ReadClip> read = new ArrayList<>();
@@ -985,8 +1027,13 @@ public final class GltfImporter implements ModelImporter {
             for (ReadClip clip : read) {
                 // after the bake, so the lifted curve and the pose it was lifted from share one frame
                 RootMotionTrack rootMotion = extractRootMotion(clip.name(), clip.tracks(), rootJoint, clip.duration());
-                clips.add(new Clip(clip.name(), clip.duration(), settings.defaultLoop(),
-                        clip.tracks().toArray(Track[]::new), Clip.NO_NOTIFIES, rootMotion));
+                clips.add(new Clip(
+                        clip.name(),
+                        clip.duration(),
+                        settings.defaultLoop(),
+                        clip.tracks().toArray(Track[]::new),
+                        Clip.NO_NOTIFIES,
+                        rootMotion));
             }
         }
 
@@ -1009,8 +1056,9 @@ public final class GltfImporter implements ModelImporter {
         void bakeHelperJoints(List<ReadClip> read, @Nullable String rootJoint) {
             int root = rootJoint == null ? -1 : skeleton.indexOf(rootJoint);
             List<Integer> helpers = new ArrayList<>();
-            for (int joint = 0; joint < skeleton.jointCount(); joint++) {   // topological, root first
-                if (!deformJoints.contains(joint) && headsSomethingWeighted(joint)
+            for (int joint = 0; joint < skeleton.jointCount(); joint++) { // topological, root first
+                if (!deformJoints.contains(joint)
+                        && headsSomethingWeighted(joint)
                         && (root < 0 || !descends(root, joint))) {
                     helpers.add(joint);
                 }
@@ -1030,7 +1078,8 @@ public final class GltfImporter implements ModelImporter {
                 for (int helper : baked) {
                     names.add(jointNames[helper]);
                 }
-                issues.add(ImportIssue.info("helper_joints_baked",
+                issues.add(ImportIssue.info(
+                        "helper_joints_baked",
                         "Helper joints baked into the joints under them: " + String.join(", ", names) + "."));
             }
         }
@@ -1046,9 +1095,10 @@ public final class GltfImporter implements ModelImporter {
         private boolean foldIntoChildren(List<Track> tracks, int helper, LocalPose bind) {
             Track[] own = channels(tracks, jointNames[helper]);
             if (own[0] == null && own[1] == null && own[2] == null) {
-                return false;   // this clip leaves it at its bind pose already
+                return false; // this clip leaves it at its bind pose already
             }
-            Matrix4f unbind = localMatrix(helper, bind, new Track[3], 0f, new Matrix4f()).invertAffine();
+            Matrix4f unbind =
+                    localMatrix(helper, bind, new Track[3], 0f, new Matrix4f()).invertAffine();
             Matrix4f parent = new Matrix4f();
             Matrix4f local = new Matrix4f();
             Vector3f t = new Vector3f();
@@ -1190,9 +1240,12 @@ public final class GltfImporter implements ModelImporter {
         }
 
         /** One animation as read, its root motion still in it: lifting that waits for every clip of the file. */
-        private record ReadClip(String name, List<Track> tracks, float duration,
-                                java.util.Set<Integer> animatedJoints, java.util.Set<Integer> translatedJoints) {
-        }
+        private record ReadClip(
+                String name,
+                List<Track> tracks,
+                float duration,
+                java.util.Set<Integer> animatedJoints,
+                java.util.Set<Integer> translatedJoints) {}
 
         @Nullable
         ReadClip readAnimation(AnimationModel animation, int index) {
@@ -1207,33 +1260,37 @@ public final class GltfImporter implements ModelImporter {
             for (AnimationModel.Channel channel : animation.getChannels()) {
                 Integer topoIndex = topoIndexOf.get(channel.getNodeModel());
                 if (topoIndex == null) {
-                    issues.add(ImportIssue.warning("anim_target_skipped",
-                            "'" + name + "': channel targets a non-joint node; skipped."));
+                    issues.add(ImportIssue.warning(
+                            "anim_target_skipped", "'" + name + "': channel targets a non-joint node; skipped."));
                     continue;
                 }
-                TrackPath path = switch (channel.getPath()) {
-                    case "translation" -> TrackPath.TRANSLATION;
-                    case "rotation" -> TrackPath.ROTATION;
-                    case "scale" -> TrackPath.SCALE;
-                    default -> null;
-                };
+                TrackPath path =
+                        switch (channel.getPath()) {
+                            case "translation" -> TrackPath.TRANSLATION;
+                            case "rotation" -> TrackPath.ROTATION;
+                            case "scale" -> TrackPath.SCALE;
+                            default -> null;
+                        };
                 if (path == null) {
-                    issues.add(ImportIssue.warning("anim_path_skipped",
+                    issues.add(ImportIssue.warning(
+                            "anim_path_skipped",
                             "'" + name + "': channel path '" + channel.getPath() + "' unsupported; skipped."));
                     continue;
                 }
                 AnimationModel.Sampler sampler = channel.getSampler();
-                Interpolation interp = switch (sampler.getInterpolation()) {
-                    case STEP -> Interpolation.STEP;
-                    case CUBICSPLINE -> Interpolation.CUBIC;
-                    default -> Interpolation.LINEAR;
-                };
+                Interpolation interp =
+                        switch (sampler.getInterpolation()) {
+                            case STEP -> Interpolation.STEP;
+                            case CUBICSPLINE -> Interpolation.CUBIC;
+                            default -> Interpolation.LINEAR;
+                        };
                 float[] times = readFloats(sampler.getInput(), 1);
                 int comps = path.components();
                 int valuesPerKey = comps * (interp == Interpolation.CUBIC ? 3 : 1);
                 float[] values = readFloats(sampler.getOutput(), valuesPerKey);
                 if (times.length == 0 || values.length != times.length * valuesPerKey) {
-                    issues.add(ImportIssue.warning("anim_data_mismatch",
+                    issues.add(ImportIssue.warning(
+                            "anim_data_mismatch",
                             "'" + name + "': sampler key/value count mismatch; channel skipped."));
                     continue;
                 }
@@ -1268,7 +1325,7 @@ public final class GltfImporter implements ModelImporter {
                 return null;
             }
             if (duration <= 0) {
-                duration = 1f / 60f;   // single-pose clip
+                duration = 1f / 60f; // single-pose clip
             }
             return new ReadClip(name, tracks, duration, animatedJoints, translatedJoints);
         }
@@ -1318,7 +1375,7 @@ public final class GltfImporter implements ModelImporter {
                 return null;
             }
             if (deformJoints.isEmpty()) {
-                int candidate = animatedJoints.iterator().next();   // TreeSet: lowest topo index = topmost
+                int candidate = animatedJoints.iterator().next(); // TreeSet: lowest topo index = topmost
                 for (int joint : animatedJoints) {
                     if (!descends(joint, candidate)) {
                         return null;
@@ -1326,10 +1383,11 @@ public final class GltfImporter implements ModelImporter {
                 }
                 return jointNames[candidate];
             }
-            for (int candidate : animatedJoints) {   // topological: the topmost qualifying joint wins
+            for (int candidate : animatedJoints) { // topological: the topmost qualifying joint wins
                 // heads a weighted hierarchy: nothing weighted above it, something weighted below —
                 // an IK target has neither, and is animated in every clip
-                if (!translatedJoints.contains(candidate) || hasWeightedAncestor(candidate)
+                if (!translatedJoints.contains(candidate)
+                        || hasWeightedAncestor(candidate)
                         || !headsSomethingWeighted(candidate)) {
                     continue;
                 }
@@ -1366,7 +1424,9 @@ public final class GltfImporter implements ModelImporter {
         }
 
         private boolean hasWeightedAncestor(int joint) {
-            for (int walk = skeleton.joint(joint).parent(); walk >= 0; walk = skeleton.joint(walk).parent()) {
+            for (int walk = skeleton.joint(joint).parent();
+                    walk >= 0;
+                    walk = skeleton.joint(walk).parent()) {
                 if (deformJoints.contains(walk)) {
                     return true;
                 }
@@ -1399,8 +1459,8 @@ public final class GltfImporter implements ModelImporter {
          * @return the extracted motion, or null when there is nothing (or nothing safe) to extract
          */
         @Nullable
-        RootMotionTrack extractRootMotion(String clipName, List<Track> tracks, @Nullable String rootJoint,
-                                          float duration) {
+        RootMotionTrack extractRootMotion(
+                String clipName, List<Track> tracks, @Nullable String rootJoint, float duration) {
             if (!settings.extractRootMotion() || rootJoint == null || skeleton == null) {
                 return null;
             }
@@ -1412,14 +1472,15 @@ public final class GltfImporter implements ModelImporter {
                 }
             }
             if (translationIndex < 0) {
-                return null;   // the root never moves: nothing travels, nothing to lift
+                return null; // the root never moves: nothing travels, nothing to lift
             }
             Track translation = tracks.get(translationIndex);
             if (translation.interp() == Interpolation.CUBIC) {
                 // splitting a cubic curve means splitting its tangents too; rather than mangle them
                 // silently, leave this clip alone and say so
-                issues.add(ImportIssue.warning("root_motion_cubic", "'" + clipName
-                        + "': root joint translates with CUBIC keys; root motion left in the pose."));
+                issues.add(ImportIssue.warning(
+                        "root_motion_cubic",
+                        "'" + clipName + "': root joint translates with CUBIC keys; root motion left in the pose."));
                 return null;
             }
 
@@ -1448,7 +1509,8 @@ public final class GltfImporter implements ModelImporter {
                 inPlace[base + 1] = v.y;
                 inPlace[base + 2] = v.z;
             }
-            tracks.set(translationIndex,
+            tracks.set(
+                    translationIndex,
                     new Track(rootJoint, TrackPath.TRANSLATION, translation.interp(), times, inPlace));
             // the turn stays in the pose when the source says it is pose (ImportSettings.extractRootMotionTurn):
             // the travel above is then in the facing the clip was authored in, which the body keeps
@@ -1507,14 +1569,15 @@ public final class GltfImporter implements ModelImporter {
                 }
             }
             if (rotationIndex < 0) {
-                return null;   // the root never turns
+                return null; // the root never turns
             }
             Track rotation = tracks.get(rotationIndex);
             if (rotation.interp() == Interpolation.CUBIC) {
                 // the same reason the translation bails: splitting a cubic means splitting its
                 // tangents, and mangling them silently is worse than leaving the turn in the pose
-                issues.add(ImportIssue.warning("root_motion_cubic", "'" + clipName
-                        + "': root joint rotates with CUBIC keys; its heading is left in the pose."));
+                issues.add(ImportIssue.warning(
+                        "root_motion_cubic",
+                        "'" + clipName + "': root joint rotates with CUBIC keys; its heading is left in the pose."));
                 return null;
             }
 
@@ -1535,7 +1598,7 @@ public final class GltfImporter implements ModelImporter {
             for (int k = 0; k < times.length; k++) {
                 int base = k * 4;
                 model.set(local[base], local[base + 1], local[base + 2], local[base + 3]);
-                parentRot.mul(model, model);                 // into model space
+                parentRot.mul(model, model); // into model space
                 twistAboutUp(model, twist);
                 // swing = twist⁻¹ · Q, so that Q = twist · swing
                 swing.set(twist).conjugate().mul(model);
@@ -1552,17 +1615,16 @@ public final class GltfImporter implements ModelImporter {
                 lifted[base + 3] = twist.w;
                 // the pose keeps the lean, and the rig's own rest heading with it
                 Quaternionf posed = new Quaternionf(firstTwist).mul(swing);
-                parentInv.mul(posed, posed);                 // back into the joint's local space
+                parentInv.mul(posed, posed); // back into the joint's local space
                 inPose[base] = posed.x;
                 inPose[base + 1] = posed.y;
                 inPose[base + 2] = posed.z;
                 inPose[base + 3] = posed.w;
             }
             if (!turns) {
-                return null;   // nothing to lift; the pose keeps what it already had
+                return null; // nothing to lift; the pose keeps what it already had
             }
-            tracks.set(rotationIndex,
-                    new Track(rootJoint, TrackPath.ROTATION, rotation.interp(), times, inPose));
+            tracks.set(rotationIndex, new Track(rootJoint, TrackPath.ROTATION, rotation.interp(), times, inPose));
             return new Track(rootJoint, TrackPath.ROTATION, rotation.interp(), times, lifted);
         }
 
@@ -1639,7 +1701,7 @@ public final class GltfImporter implements ModelImporter {
                 }
             }
             if (ok) {
-                return new float[][]{times, values};
+                return new float[][] {times, values};
             }
             List<Integer> keep = new ArrayList<>();
             float last = Float.NEGATIVE_INFINITY;
@@ -1649,8 +1711,9 @@ public final class GltfImporter implements ModelImporter {
                     last = times[i];
                 }
             }
-            issues.add(ImportIssue.warning("anim_time_order", "'" + clipName + "': "
-                    + (times.length - keep.size()) + " non-ascending keys dropped."));
+            issues.add(ImportIssue.warning(
+                    "anim_time_order",
+                    "'" + clipName + "': " + (times.length - keep.size()) + " non-ascending keys dropped."));
             float[] newTimes = new float[keep.size()];
             float[] newValues = new float[keep.size() * valuesPerKey];
             for (int i = 0; i < keep.size(); i++) {
@@ -1658,7 +1721,7 @@ public final class GltfImporter implements ModelImporter {
                 newTimes[i] = times[src];
                 System.arraycopy(values, src * valuesPerKey, newValues, i * valuesPerKey, valuesPerKey);
             }
-            return new float[][]{newTimes, newValues};
+            return new float[][] {newTimes, newValues};
         }
 
         /**
@@ -1668,7 +1731,7 @@ public final class GltfImporter implements ModelImporter {
          */
         static void hemisphereFix(float[] values, Interpolation interp) {
             int stride = interp == Interpolation.CUBIC ? 12 : 4;
-            int valueOffset = interp == Interpolation.CUBIC ? 4 : 0;   // CUBIC: inTangent, value, outTangent
+            int valueOffset = interp == Interpolation.CUBIC ? 4 : 0; // CUBIC: inTangent, value, outTangent
             int keys = values.length / stride;
             for (int k = 1; k < keys; k++) {
                 int prev = (k - 1) * stride + valueOffset;
@@ -1695,14 +1758,21 @@ public final class GltfImporter implements ModelImporter {
                     case TRANSLATION -> {
                         v.set(values[base], values[base + 1], values[base + 2]).mul(bakeScale);
                         bakeRotation.transform(v);
-                        values[base] = v.x; values[base + 1] = v.y; values[base + 2] = v.z;
+                        values[base] = v.x;
+                        values[base + 1] = v.y;
+                        values[base + 2] = v.z;
                     }
                     case ROTATION -> {
                         q.set(values[base], values[base + 1], values[base + 2], values[base + 3]);
                         new Quaternionf(bakeRotation).mul(q, q);
-                        values[base] = q.x; values[base + 1] = q.y; values[base + 2] = q.z; values[base + 3] = q.w;
+                        values[base] = q.x;
+                        values[base + 1] = q.y;
+                        values[base + 2] = q.z;
+                        values[base + 3] = q.w;
                     }
-                    case SCALE -> { /* local scale is orientation-independent; global scale enters via root T/S */ }
+                    case SCALE -> {
+                        /* local scale is orientation-independent; global scale enters via root T/S */
+                    }
                 }
             }
         }
@@ -1742,8 +1812,8 @@ public final class GltfImporter implements ModelImporter {
                     }
                 }
             } else {
-                issues.add(ImportIssue.warning("accessor_format",
-                        "Non-float accessor where floats were expected; zeros substituted."));
+                issues.add(ImportIssue.warning(
+                        "accessor_format", "Non-float accessor where floats were expected; zeros substituted."));
             }
             return out;
         }

@@ -7,16 +7,15 @@ import com.lowdragmc.entitystudio.core.navigation.NavSearchTrace;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingStatus;
 import io.netty.handler.codec.DecoderException;
+import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.List;
+import java.util.Locale;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-
-import java.util.ArrayList;
-import java.util.BitSet;
-import java.util.List;
-import java.util.Locale;
 
 /**
  * <b>The messages the navigation debug view is made of</b>: {@code /es nav show}'s "here are these sections' cells"
@@ -31,9 +30,11 @@ public final class NavDebugPayloads {
 
     /** Cells of one section, at most — a long section of cave is a few thousand. */
     private static final int MAX_CELLS = 4096;
+
     private static final int MAX_SECTIONS = 256;
     /** Bodies in one {@link Paths}, and points in one path. */
     static final int MAX_BODIES = 256;
+
     static final int MAX_POINTS = 4096;
 
     /** F3+R's settings: nothing, */
@@ -47,21 +48,19 @@ public final class NavDebugPayloads {
 
     private static final char[] NO_REGIONS = new char[0];
 
-    private NavDebugPayloads() {
-    }
+    private NavDebugPayloads() {}
 
     /**
      * One section's cells, and — when the regions are shown — the region or group of each at the level shown, by the
      * cell's index; empty when they are not, or the section is not under cells of that level made of it.
      */
-    public record SectionCells(long key, long[] cells, char[] regions) {
-    }
+    public record SectionCells(long key, long[] cells, char[] regions) {}
 
     /** <b>"Here are these sections."</b> Each replaces what the client had for it. */
     public record Sections(List<SectionCells> sections) implements CustomPacketPayload {
 
-        public static final Type<Sections> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "nav_debug_sections"));
+        public static final Type<Sections> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "nav_debug_sections"));
 
         public static final StreamCodec<RegistryFriendlyByteBuf, Sections> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
@@ -88,8 +87,8 @@ public final class NavDebugPayloads {
                         long[] cells = buf.readLongArray(null, MAX_CELLS);
                         int regionCount = buf.readVarInt();
                         if (regionCount != 0 && regionCount != cells.length) {
-                            throw new DecoderException("navigation debug: " + regionCount + " regions for "
-                                    + cells.length + " cells");
+                            throw new DecoderException(
+                                    "navigation debug: " + regionCount + " regions for " + cells.length + " cells");
                         }
                         char[] regions = regionCount == 0 ? NO_REGIONS : new char[regionCount];
                         for (int c = 0; c < regionCount; c++) {
@@ -109,8 +108,8 @@ public final class NavDebugPayloads {
     /** <b>"Forget these"</b> — or everything, when {@code all}: hidden, or moved to another level. */
     public record Forget(long[] keys, boolean all) implements CustomPacketPayload {
 
-        public static final Type<Forget> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "nav_debug_forget"));
+        public static final Type<Forget> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "nav_debug_forget"));
 
         public static final StreamCodec<FriendlyByteBuf, Forget> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
@@ -131,12 +130,11 @@ public final class NavDebugPayloads {
     /** <b>"Show me"</b> — the client's F3+R: one of {@link #SHOW_NOTHING} and the three after it. */
     public record Show(int what) implements CustomPacketPayload {
 
-        public static final Type<Show> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "nav_debug_show"));
+        public static final Type<Show> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "nav_debug_show"));
 
-        public static final StreamCodec<FriendlyByteBuf, Show> STREAM_CODEC = StreamCodec.of(
-                (buf, payload) -> buf.writeVarInt(payload.what),
-                buf -> new Show(buf.readVarInt()));
+        public static final StreamCodec<FriendlyByteBuf, Show> STREAM_CODEC =
+                StreamCodec.of((buf, payload) -> buf.writeVarInt(payload.what), buf -> new Show(buf.readVarInt()));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -155,8 +153,8 @@ public final class NavDebugPayloads {
      */
     public record Showing(boolean paths, int cells, int regions) implements CustomPacketPayload {
 
-        public static final Type<Showing> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "nav_debug_showing"));
+        public static final Type<Showing> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "nav_debug_showing"));
 
         public static final StreamCodec<FriendlyByteBuf, Showing> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
@@ -164,8 +162,8 @@ public final class NavDebugPayloads {
                     buf.writeVarInt(payload.cells);
                     buf.writeVarInt(payload.regions);
                 },
-                buf -> new Showing(buf.readBoolean(), buf.readVarInt(), Math.clamp(buf.readVarInt(), 0,
-                        NavRegionHierarchy.TOP)));
+                buf -> new Showing(
+                        buf.readBoolean(), buf.readVarInt(), Math.clamp(buf.readVarInt(), 0, NavRegionHierarchy.TOP)));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -194,9 +192,24 @@ public final class NavDebugPayloads {
      * @param lastFlags      and its flags
      * @param lastTick       the game time it ended at
      */
-    public record BodyPath(int entityId, int status, long requestId, boolean ownPath, boolean partial, boolean direct,
-                           boolean onSearchedPath, int pathSize, double[] points, byte[] kinds, int segmentEnd,
-                           double[] aim, double[] goal, float reach, int lastCode, int lastFlags, long lastTick) {
+    public record BodyPath(
+            int entityId,
+            int status,
+            long requestId,
+            boolean ownPath,
+            boolean partial,
+            boolean direct,
+            boolean onSearchedPath,
+            int pathSize,
+            double[] points,
+            byte[] kinds,
+            int segmentEnd,
+            double[] aim,
+            double[] goal,
+            float reach,
+            int lastCode,
+            int lastFlags,
+            long lastTick) {
 
         /**
          * Unreal's path following debug line ({@code GetDebugStringTokens}): the status, and the segment it is on —
@@ -207,13 +220,20 @@ public final class NavDebugPayloads {
         public String statusLine() {
             PathFollowingStatus[] statuses = PathFollowingStatus.values();
             String name = status >= 0 && status < statuses.length ? statuses[status].name() : "UNKNOWN";
-            StringBuilder text = new StringBuilder(name.charAt(0) + name.substring(1).toLowerCase(Locale.ROOT));
+            StringBuilder text =
+                    new StringBuilder(name.charAt(0) + name.substring(1).toLowerCase(Locale.ROOT));
             if (pathSize > 0 && status != PathFollowingStatus.IDLE.ordinal()) {
                 if (direct) {
                     text.append(" (direct)");
                 } else {
-                    text.append(" (").append(ownPath ? "" : "old path ").append(Math.max(0, segmentEnd - 1) + 1)
-                            .append("..").append(segmentEnd + 1).append('/').append(pathSize).append(')');
+                    text.append(" (")
+                            .append(ownPath ? "" : "old path ")
+                            .append(Math.max(0, segmentEnd - 1) + 1)
+                            .append("..")
+                            .append(segmentEnd + 1)
+                            .append('/')
+                            .append(pathSize)
+                            .append(')');
                 }
             }
             if (requestId >= 0) {
@@ -237,7 +257,8 @@ public final class NavDebugPayloads {
         /** {@link #lastResult()} and when, at game time {@code now} — {@code ... 0.4 s ago} — or empty. */
         public String lastLine(long now) {
             String result = lastResult();
-            return result.isEmpty() ? result
+            return result.isEmpty()
+                    ? result
                     : result + " " + String.format(Locale.ROOT, "%.1f", Math.max(0L, now - lastTick) / 20.0) + " s ago";
         }
     }
@@ -245,8 +266,8 @@ public final class NavDebugPayloads {
     /** <b>"The paths being followed around you"</b> — all of them, replacing what the client had. */
     public record Paths(List<BodyPath> bodies) implements CustomPacketPayload {
 
-        public static final Type<Paths> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "nav_debug_paths"));
+        public static final Type<Paths> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "nav_debug_paths"));
 
         public static final StreamCodec<FriendlyByteBuf, Paths> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
@@ -298,8 +319,24 @@ public final class NavDebugPayloads {
                         if (kinds.length * 3 != points.length) {
                             throw new DecoderException("navigation debug: a path's points and kinds do not line up");
                         }
-                        bodies.add(new BodyPath(entityId, status, requestId, ownPath, partial, direct, onSearchedPath,
-                                pathSize, points, kinds, segmentEnd, aim, goal, reach, lastCode, lastFlags, lastTick));
+                        bodies.add(new BodyPath(
+                                entityId,
+                                status,
+                                requestId,
+                                ownPath,
+                                partial,
+                                direct,
+                                onSearchedPath,
+                                pathSize,
+                                points,
+                                kinds,
+                                segmentEnd,
+                                aim,
+                                goal,
+                                reach,
+                                lastCode,
+                                lastFlags,
+                                lastTick));
                     }
                     return new Paths(bodies);
                 });
@@ -321,12 +358,23 @@ public final class NavDebugPayloads {
      * @param path      the path it gave, x y z a point; empty with none
      * @param ends      where it was asked from and to, x y z each; empty with none
      */
-    public record Trace(int entityId, int status, int footprint, int reached, int expanded, int[] x, int[] z,
-                        int[] stand16, float[] cost, BitSet closed, double[] path, double[] ends)
+    public record Trace(
+            int entityId,
+            int status,
+            int footprint,
+            int reached,
+            int expanded,
+            int[] x,
+            int[] z,
+            int[] stand16,
+            float[] cost,
+            BitSet closed,
+            double[] path,
+            double[] ends)
             implements CustomPacketPayload {
 
-        public static final Type<Trace> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "nav_debug_trace"));
+        public static final Type<Trace> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "nav_debug_trace"));
 
         public static final StreamCodec<FriendlyByteBuf, Trace> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
@@ -369,14 +417,25 @@ public final class NavDebugPayloads {
                     if (z.length != x.length || stand16.length != x.length || cost.length != x.length) {
                         throw new DecoderException("navigation debug: a search's nodes do not line up");
                     }
-                    return new Trace(entityId, status, footprint, reached, expanded, x, z, stand16, cost, closed,
-                            path, ends);
+                    return new Trace(
+                            entityId, status, footprint, reached, expanded, x, z, stand16, cost, closed, path, ends);
                 });
 
         /** Forgets the search the client has. */
         public static Trace none() {
-            return new Trace(-1, 0, 1, 0, 0, new int[0], new int[0], new int[0], new float[0], new BitSet(),
-                    new double[0], new double[0]);
+            return new Trace(
+                    -1,
+                    0,
+                    1,
+                    0,
+                    0,
+                    new int[0],
+                    new int[0],
+                    new int[0],
+                    new float[0],
+                    new BitSet(),
+                    new double[0],
+                    new double[0]);
         }
 
         /** Whether the search went through more nodes than are here. */
@@ -388,8 +447,9 @@ public final class NavDebugPayloads {
         public String summary() {
             NavPathfinder.Status[] statuses = NavPathfinder.Status.values();
             String name = status >= 0 && status < statuses.length ? statuses[status].name() : "UNKNOWN";
-            return "search " + name.charAt(0) + name.substring(1).toLowerCase(Locale.ROOT).replace('_', ' ') + ": "
-                    + reached + " nodes, " + expanded + " expanded" + (truncated() ? ", " + x.length + " kept" : "");
+            return "search " + name.charAt(0)
+                    + name.substring(1).toLowerCase(Locale.ROOT).replace('_', ' ') + ": " + reached + " nodes, "
+                    + expanded + " expanded" + (truncated() ? ", " + x.length + " kept" : "");
         }
 
         @Override

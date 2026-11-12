@@ -34,12 +34,10 @@ public final class AssetNames {
      * cheap to rule out, and the failure mode is an import that throws on one file out of forty.
      */
     private static final Set<String> RESERVED = Set.of(
-            "con", "prn", "aux", "nul",
-            "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9",
-            "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9");
+            "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9", "lpt1",
+            "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9");
 
-    private AssetNames() {
-    }
+    private AssetNames() {}
 
     /**
      * {@code name} with the characters no filesystem will take replaced by {@code _}.
@@ -64,7 +62,7 @@ public final class AssetNames {
      */
     public static java.util.List<String> fileCandidates(String name) {
         java.util.List<String> stems = new java.util.ArrayList<>(3);
-        for (String candidate : new String[]{fileSafe(name), name, legacyAscii(name)}) {
+        for (String candidate : new String[] {fileSafe(name), name, legacyAscii(name)}) {
             if (!candidate.isEmpty() && !stems.contains(candidate)) {
                 stems.add(candidate);
             }

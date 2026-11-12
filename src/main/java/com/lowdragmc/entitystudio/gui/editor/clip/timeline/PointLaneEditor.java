@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
+import static com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext.safeKey;
+
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
@@ -14,18 +16,15 @@ import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-
-import static com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext.safeKey;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A lane of <b>named points in time</b> — and, for a lane that has them, <b>windows</b> with two
@@ -91,6 +90,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     public static class PointUIState<T> extends ClipTrackUIState {
         /** Selected points, by identity: an index would move under a drag that re-sorts the list. */
         final Set<T> selected = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+
         boolean explicitSelection;
         // marquee
         boolean marquee;
@@ -101,15 +101,19 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         float mY1;
         // group drag (time only)
         boolean dragging;
+
         @Nullable
         T dragAnchor;
+
         float grabOffset;
         final Map<T, Float> dragOrigins = new HashMap<>();
+
         @Nullable
         Object dragSnapshot;
         // an end drag (a window's start or end)
         @Nullable
         T resizing;
+
         int resizeMode;
         float resizeFixedEnd;
         float resizeGrabOffset;
@@ -135,8 +139,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     }
 
     /** Sets a window's length — the far end of an end drag. Only a lane with windows overrides. */
-    protected void resizePoint(TimelineDocument document, T point, float duration) {
-    }
+    protected void resizePoint(TimelineDocument document, T point, float duration) {}
 
     /** The shortest a window may be dragged to — what the document itself clamps at. */
     protected float minDuration() {
@@ -144,9 +147,8 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     }
 
     /** Extra entries for the lane's right-click menu — lane management, for a lane that has any. */
-    protected void extendLaneMenu(TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track,
-                                  ClipTrackUIState state) {
-    }
+    protected void extendLaneMenu(
+            TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {}
 
     /** Inside a window; beside a point while Ctrl is held; the first tooltip line. */
     protected abstract String labelOf(T point);
@@ -246,8 +248,11 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     }
 
     /** The Details rows for exactly one selected point. */
-    protected abstract void inspectOne(ClipTimelineContext ctx, ClipTrack track, T point,
-                                       com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup group);
+    protected abstract void inspectOne(
+            ClipTimelineContext ctx,
+            ClipTrack track,
+            T point,
+            com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup group);
 
     /** Element id prefix and history/menu keys, so the two lanes stay individually addressable. */
     protected abstract String laneId();
@@ -274,8 +279,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
 
     @Override
     public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-        return labelHeader(headerId(), "es-clip-track-notify", track.displayName(),
-                ColorPattern.LIGHT_GRAY.color);
+        return labelHeader(headerId(), "es-clip-track-notify", track.displayName(), ColorPattern.LIGHT_GRAY.color);
     }
 
     // ---- lane ----------------------------------------------------------------------------------
@@ -292,7 +296,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         // overlay texture escapes its own element's overflow scissor, so a rectangle dragged past
         // the bottom of this lane spilled out and was painted over by the rows below it. See
         // ClipTimelineContext.setMarquee.
-        UIElement lane = laneShell(ctx, track, laneId(), (graphics, x, y, w, h) -> { });
+        UIElement lane = laneShell(ctx, track, laneId(), (graphics, x, y, w, h) -> {});
         lane.addEventListener(UIEvents.MOUSE_DOWN, e -> onLaneMouseDown(ctx, track, st, e));
         lane.addEventListener(UIEvents.DOUBLE_CLICK, e -> onLaneDoubleClick(ctx, track, st, e));
         lane.addEventListener(UIEvents.DRAG_SOURCE_UPDATE, e -> {
@@ -359,9 +363,8 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         Runnable reposition = () -> layoutItem(ctx, element, point);
         reposition.run();
         ctx.registerLaneItem(element, reposition);
-        element.style(style -> style
-                .backgroundTexture((graphics, mx, my, x, y, w, h, partialTick) ->
-                        drawItem(ctx, st, point, graphics, x, y, w, h))
+        element.style(style -> style.backgroundTexture(
+                        (graphics, mx, my, x, y, w, h, partialTick) -> drawItem(ctx, st, point, graphics, x, y, w, h))
                 .overlayTexture((graphics, mx, my, x, y, w, h, partialTick) ->
                         drawItemOverlay(ctx, point, graphics, mx, my, x, y, w, h, partialTick)));
         if (durationOf(point) > 0f) {
@@ -429,8 +432,15 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
      * {@code drawLines} with a width of 1 is a quad that lands across two pixel rows as often as
      * one. That is the whole of "线好粗".
      */
-    private void drawItem(ClipTimelineContext ctx, PointUIState<T> st, T point, GuiGraphics graphics,
-                          float x, float y, float width, float height) {
+    private void drawItem(
+            ClipTimelineContext ctx,
+            PointUIState<T> st,
+            T point,
+            GuiGraphics graphics,
+            float x,
+            float y,
+            float width,
+            float height) {
         boolean selected = st.selected.contains(point);
         int colour = selected ? SELECTED : pointColour(ctx, point);
         if (durationOf(point) > 0f) {
@@ -444,8 +454,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         }
         float cx = x + width / 2f;
         float cy = y + height / 2f;
-        DrawerHelper.drawSolidRect(graphics, cx - 0.5f, y + 1, 1, height - 2,
-                selected ? SELECTED : TICK_LINE);
+        DrawerHelper.drawSolidRect(graphics, cx - 0.5f, y + 1, 1, height - 2, selected ? SELECTED : TICK_LINE);
         DrawerHelper.drawSolidRect(graphics, cx - 2.5f, cy - 2.5f, 5, 5, colour);
     }
 
@@ -453,11 +462,25 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
      * Over the item: a point's label beside it (with Ctrl, or always for a lane that says so), and
      * Photon's left-right arrow at the cursor while it is over one of a window's ends.
      */
-    private void drawItemOverlay(ClipTimelineContext ctx, T point, GuiGraphics graphics,
-                                 float mx, float my, float x, float y, float width, float height, float partialTick) {
+    private void drawItemOverlay(
+            ClipTimelineContext ctx,
+            T point,
+            GuiGraphics graphics,
+            float mx,
+            float my,
+            float x,
+            float y,
+            float width,
+            float height,
+            float partialTick) {
         if (durationOf(point) <= 0f) {
             if (Screen.hasControlDown() || alwaysLabelled()) {
-                DrawerHelper.drawText(graphics, labelOf(point), x + width / 2f + 4, y + height / 2f - 4, 1f,
+                DrawerHelper.drawText(
+                        graphics,
+                        labelOf(point),
+                        x + width / 2f + 4,
+                        y + height / 2f - 4,
+                        1f,
                         ColorPattern.WHITE.color);
             }
             return;
@@ -487,9 +510,12 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
      */
     private void onItemTooltips(T point, UIEvent event) {
         event.hoverTooltips = new com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips(
-                List.of(Component.literal(labelOf(point)),
+                List.of(
+                        Component.literal(labelOf(point)),
                         Component.translatable(atKey(), String.format(Locale.ROOT, "%.3f", timeOf(point)))),
-                null, null, null);
+                null,
+                null,
+                null);
     }
 
     // ---- interaction: an item -------------------------------------------------------------------
@@ -500,8 +526,8 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
      * way down and then decides, from where in the element it landed, whether the drag that follows
      * moves the item or one of a window's ends.
      */
-    private void onItemMouseDown(ClipTimelineContext ctx, ClipTrack track, PointUIState<T> st, T point,
-                                 UIElement element, UIEvent e) {
+    private void onItemMouseDown(
+            ClipTimelineContext ctx, ClipTrack track, PointUIState<T> st, T point, UIElement element, UIEvent e) {
         if (e.button == 1) {
             if (ctx.writable()) {
                 selectOnly(ctx, track, st, point);
@@ -650,8 +676,8 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     /** The box crossed this row: every window whose span and every point whose marker lies in it. */
     @Override
     @SuppressWarnings("unchecked")
-    public boolean selectInRange(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state,
-                                 float x0, float x1, boolean additive) {
+    public boolean selectInRange(
+            ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state, float x0, float x1, boolean additive) {
         PointUIState<T> st = (PointUIState<T>) state;
         if (!additive) {
             st.selected.clear();
@@ -666,7 +692,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
             }
         }
         st.explicitSelection = !st.selected.isEmpty();
-        return false;   // selection is drawn from the model every frame; nothing to rebuild
+        return false; // selection is drawn from the model every frame; nothing to rebuild
     }
 
     @Override
@@ -708,8 +734,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         }
         // ⚠️ the whole moving selection is excluded: every one of their times is a candidate, and
         // the anchor's is under the cursor, so a point would otherwise snap to itself and stick
-        float target = ctx.snapKeyTime(ctx.xToTime(e.x) - st.grabOffset, e.isCtrlDown(),
-                st.dragOrigins.keySet());
+        float target = ctx.snapKeyTime(ctx.xToTime(e.x) - st.grabOffset, e.isCtrlDown(), st.dragOrigins.keySet());
         float delta = target - anchorOrigin;
         float earliest = Float.MAX_VALUE;
         for (float origin : st.dragOrigins.values()) {
@@ -856,7 +881,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         st.explicitSelection = true;
         ctx.inspectSelection();
         ctx.refreshPreview();
-        ctx.requestRebuild();   // a new item is a new element
+        ctx.requestRebuild(); // a new item is a new element
     }
 
     /** Removes the selection — this row's and its siblings' — as one history entry. */
@@ -899,7 +924,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         PointUIState<?> st = (PointUIState<?>) state;
         st.selected.clear();
         st.explicitSelection = false;
-        return false;   // the items draw their selection from the model, so nothing has to be rebuilt
+        return false; // the items draw their selection from the model, so nothing has to be rebuilt
     }
 
     // ---- copy / paste --------------------------------------------------------------------------
@@ -912,8 +937,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
      * absolute times and adding a delta at paste is the same arithmetic done later and one place
      * more to get it wrong.
      */
-    protected record Copied(float offset, String label, @Nullable net.minecraft.nbt.CompoundTag extra) {
-    }
+    protected record Copied(float offset, String label, @Nullable net.minecraft.nbt.CompoundTag extra) {}
 
     /**
      * ⚠️ <b>Static, and shared by every lane of every open clip.</b> That is deliberate: copying a
@@ -933,8 +957,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     }
 
     /** Puts back what {@link #extraOf} saved, on a point that has just been added. */
-    protected void applyExtra(TimelineDocument document, T point, @Nullable net.minecraft.nbt.CompoundTag extra) {
-    }
+    protected void applyExtra(TimelineDocument document, T point, @Nullable net.minecraft.nbt.CompoundTag extra) {}
 
     /** Renames a freshly pasted point to the label it was copied under. */
     protected abstract void relabel(TimelineDocument document, T point, String label);
@@ -1011,8 +1034,8 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     // ---- menu / extent -------------------------------------------------------------------------
 
     @Override
-    public void buildTrackMenu(TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track,
-                               ClipTrackUIState state) {
+    public void buildTrackMenu(
+            TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
         if (!ctx.writable()) {
             return;
         }
@@ -1023,8 +1046,8 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
 
     /** The entries of a right-click <b>on a point</b> — Delete by default; the point is already selected. */
     @SuppressWarnings("unchecked")
-    protected void hitMenuEntries(TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track,
-                                  ClipTrackUIState state, T hit) {
+    protected void hitMenuEntries(
+            TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state, T hit) {
         menu.leaf("es.clip.menu.delete", () -> removeSelected(ctx, (PointUIState<T>) state));
     }
 
@@ -1034,9 +1057,10 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
      *
      * @param at the time the entries add at, already snapped
      */
-    protected void addMenuEntries(TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track,
-                                  ClipTrackUIState state, float at) {
-        menu.leaf(Component.translatable(menuAddKey(), String.format(Locale.ROOT, "%.3fs", at)),
+    protected void addMenuEntries(
+            TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state, float at) {
+        menu.leaf(
+                Component.translatable(menuAddKey(), String.format(Locale.ROOT, "%.3fs", at)),
                 () -> addAt(ctx, track, state, at));
     }
 

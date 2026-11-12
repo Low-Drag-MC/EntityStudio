@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.collision;
 
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
@@ -19,9 +21,6 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>The level's blocks as a query sees them</b>: what is loaded, and air where nothing is — so asking a
@@ -44,6 +43,7 @@ public final class LoadedBlocks implements BlockGetter {
 
     private final Level level;
     private long lastChunk = Long.MIN_VALUE;
+
     @Nullable
     private BlockGetter lastGetter;
 
@@ -108,12 +108,15 @@ public final class LoadedBlocks implements BlockGetter {
         Vec3 end = to;
         double length = from.distanceTo(to);
         if (length > MAX_REACH) {
-            WarnOnce.warn("collision-reach", "[es] a trace {} blocks long looks for blocks along its first {} only",
-                    (long) length, (long) MAX_REACH);
+            WarnOnce.warn(
+                    "collision-reach",
+                    "[es] a trace {} blocks long looks for blocks along its first {} only",
+                    (long) length,
+                    (long) MAX_REACH);
             end = from.add(to.subtract(from).scale(MAX_REACH / length));
         }
-        return clip(new ClipContext(from, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE,
-                CollisionContext.empty()));
+        return clip(new ClipContext(
+                from, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
     }
 
     /**
@@ -128,24 +131,36 @@ public final class LoadedBlocks implements BlockGetter {
     public BlockHitResult clip(ClipContext context) {
         Vec3 from = context.getFrom();
         Vec3 to = context.getTo();
-        return BlockGetter.traverseBlocks(from, to, context, (ctx, pos) -> {
-            List<AABB> parts = ctx.getBlockShape(getBlockState(pos), this, pos).toAabbs();
-            if (parts.isEmpty()) {
-                return null;
-            }
-            for (AABB part : parts) {
-                if (part.move(pos).contains(from)) {
-                    Vec3 along = to.subtract(from);
-                    return new BlockHitResult(from, Direction.getNearest(along.x, along.y, along.z).getOpposite(), pos,
-                            true);
-                }
-            }
-            return AABB.clip(parts, from, to, pos);
-        }, ctx -> {
-            Vec3 back = ctx.getFrom().subtract(ctx.getTo());
-            return BlockHitResult.miss(ctx.getTo(), Direction.getNearest(back.x, back.y, back.z),
-                    BlockPos.containing(ctx.getTo()));
-        });
+        return BlockGetter.traverseBlocks(
+                from,
+                to,
+                context,
+                (ctx, pos) -> {
+                    List<AABB> parts =
+                            ctx.getBlockShape(getBlockState(pos), this, pos).toAabbs();
+                    if (parts.isEmpty()) {
+                        return null;
+                    }
+                    for (AABB part : parts) {
+                        if (part.move(pos).contains(from)) {
+                            Vec3 along = to.subtract(from);
+                            return new BlockHitResult(
+                                    from,
+                                    Direction.getNearest(along.x, along.y, along.z)
+                                            .getOpposite(),
+                                    pos,
+                                    true);
+                        }
+                    }
+                    return AABB.clip(parts, from, to, pos);
+                },
+                ctx -> {
+                    Vec3 back = ctx.getFrom().subtract(ctx.getTo());
+                    return BlockHitResult.miss(
+                            ctx.getTo(),
+                            Direction.getNearest(back.x, back.y, back.z),
+                            BlockPos.containing(ctx.getTo()));
+                });
     }
 
     /** A loaded block's collision boxes, where they stand; none for air or a block not loaded. */

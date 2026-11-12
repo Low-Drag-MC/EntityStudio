@@ -31,11 +31,12 @@ public final class AbilityAsyncWaitGameplayTagCountChanged extends AbilityAsync 
     public final MulticastDelegate<WaitGameplayTagCountChangedTask.Count> tagCountChanged = new MulticastDelegate<>();
 
     private final GameplayTag tag;
+
     @Nullable
     private AbilitySystemComponent.TagRegistration registration;
 
-    private AbilityAsyncWaitGameplayTagCountChanged(ScriptTaskHost host, @Nullable Entity targetActor,
-                                                    @Nullable GameplayTag tag) {
+    private AbilityAsyncWaitGameplayTagCountChanged(
+            ScriptTaskHost host, @Nullable Entity targetActor, @Nullable GameplayTag tag) {
         super(host, targetActor);
         this.tag = tag == null ? GameplayTag.NONE : tag;
     }
@@ -50,7 +51,8 @@ public final class AbilityAsyncWaitGameplayTagCountChanged extends AbilityAsync 
      */
     @ScriptCallable(keywords = {"wait gameplay tag count", "tag count changed"})
     public static AbilityAsyncWaitGameplayTagCountChanged waitGameplayTagCountChangedOnActor(
-            @ScriptPin(hidden = true) ScriptTaskHost host, @ScriptPin(defaultToSelf = true) @Nullable Entity targetActor,
+            @ScriptPin(hidden = true) ScriptTaskHost host,
+            @ScriptPin(defaultToSelf = true) @Nullable Entity targetActor,
             GameplayTag tag) {
         return new AbilityAsyncWaitGameplayTagCountChanged(host, targetActor, tag);
     }
@@ -60,8 +62,10 @@ public final class AbilityAsyncWaitGameplayTagCountChanged extends AbilityAsync 
         AbilitySystemComponent system = getAbilitySystemComponent();
         if (system == null) {
             // Unreal logs a warning here (:22)
-            WarnOnce.warn("ability-async-tag-count-no-system", "[es] Wait Gameplay Tag Count Changed On Actor was given a "
-                    + "body with no ability system, so it ends at once having waited for nothing");
+            WarnOnce.warn(
+                    "ability-async-tag-count-no-system",
+                    "[es] Wait Gameplay Tag Count Changed On Actor was given a "
+                            + "body with no ability system, so it ends at once having waited for nothing");
             endAction();
             return;
         }

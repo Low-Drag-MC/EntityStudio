@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
@@ -24,6 +26,8 @@ import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
 import com.lowdragmc.entitystudio.runtime.combat.UnknownAttackAction;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -34,11 +38,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>What a hit does</b> — an attack's actions (doc 33 §21, doc 41 §7.5).
@@ -76,6 +75,7 @@ public class HitEffectGameTest {
 
     /** The tag the shipped formula reads its damage under. */
     private static final GameplayTag DAMAGE = DamageExecution.DAMAGE_CALLER;
+
     private static final GameplayTag SHOVE_BY = GameplayTag.of("shove");
     private static final GameplayTag HEAVY = GameplayTag.of("attack.heavy");
     private static final GameplayTag HIT_LANDED = GameplayTag.of("event.hit.landed");
@@ -90,8 +90,8 @@ public class HitEffectGameTest {
     private static EffectDef withShove(String id, float shove) {
         return EffectDef.builder(id)
                 .execution(DamageExecution.ID)
-                .modifier(EffectModifier.of(AttributeSets.KNOCKBACK,
-                        com.lowdragmc.entitystudio.core.attributes.ModOp.ADD_BASE, shove))
+                .modifier(EffectModifier.of(
+                        AttributeSets.KNOCKBACK, com.lowdragmc.entitystudio.core.attributes.ModOp.ADD_BASE, shove))
                 .build();
     }
 
@@ -99,7 +99,8 @@ public class HitEffectGameTest {
     private static EffectDef calledShove() {
         return EffectDef.builder(CALLED_SHOVE)
                 .execution(DamageExecution.ID)
-                .modifier(EffectModifier.of(AttributeSets.KNOCKBACK,
+                .modifier(EffectModifier.of(
+                        AttributeSets.KNOCKBACK,
                         com.lowdragmc.entitystudio.core.attributes.ModOp.ADD_BASE,
                         com.lowdragmc.entitystudio.core.effects.EffectMagnitude.setByCaller(SHOVE_BY)))
                 .build();
@@ -108,30 +109,34 @@ public class HitEffectGameTest {
     /** Unreal's modifier {@code SourceTags}: the line only counts while the applier — here, the blow — is heavy. */
     private static EffectDef heavyOnly() {
         return EffectDef.builder(HEAVY_ONLY)
-                .modifier(new EffectModifier(com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.DAMAGE),
+                .modifier(new EffectModifier(
+                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.DAMAGE),
                         com.lowdragmc.entitystudio.core.attributes.ModOp.ADD_BASE,
                         com.lowdragmc.entitystudio.core.effects.EffectMagnitude.constant(4f),
-                        GameplayTagContainer.of(HEAVY), GameplayTagContainer.EMPTY))
+                        GameplayTagContainer.of(HEAVY),
+                        GameplayTagContainer.EMPTY))
                 .build();
     }
 
     private static EffectDef ignite() {
-        return EffectDef.builder(IGNITE).lasting(30f)
+        return EffectDef.builder(IGNITE)
+                .lasting(30f)
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(BURNING)))
                 .build();
     }
 
     /** Lasting and periodic: one health a second, the shape a plain body could not hold. */
     private static EffectDef plague() {
-        return EffectDef.builder(PLAGUE).lasting(30f).every(1f, false)
-                .modifier(EffectModifier.of(AttributeSets.HEALTH,
-                        com.lowdragmc.entitystudio.core.attributes.ModOp.ADD_BASE, -1f))
+        return EffectDef.builder(PLAGUE)
+                .lasting(30f)
+                .every(1f, false)
+                .modifier(EffectModifier.of(
+                        AttributeSets.HEALTH, com.lowdragmc.entitystudio.core.attributes.ModOp.ADD_BASE, -1f))
                 .build();
     }
 
-    private record Fixture(Entity pig, AbilitySystemComponent system,
-                           com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance tree) {
-    }
+    private record Fixture(
+            Entity pig, AbilitySystemComponent system, com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance tree) {}
 
     private static Fixture attacker(GameTestHelper helper) {
         buildFloor(helper);
@@ -146,8 +151,8 @@ public class HitEffectGameTest {
             case HEAVY_ONLY -> heavyOnly();
             default -> null;
         });
-        var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets,
-                root -> root.addComponent(new AbilitySystemComponent()));
+        var component = giveBlueprintUnresolved(
+                pig, montageSlotBlueprint("idle"), assets, root -> root.addComponent(new AbilitySystemComponent()));
         var root = component.owner();
         return new Fixture(pig, root.getComponent(AbilitySystemComponent.class), root.tree());
     }
@@ -155,7 +160,9 @@ public class HitEffectGameTest {
     /** A body to be hit, with an ability system and no library of its own. */
     private static Fixture victim(GameTestHelper helper) {
         var pig = withPlayerHealth(pig(helper, new BlockPos(3, 2, 3)));
-        var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"),
+        var component = giveBlueprintUnresolved(
+                pig,
+                montageSlotBlueprint("idle"),
                 clipLibrary(ref -> null, ref -> null),
                 root -> root.addComponent(new AbilitySystemComponent()));
         var root = component.owner();
@@ -179,7 +186,12 @@ public class HitEffectGameTest {
     }
 
     private static Hit hit(Fixture from, Entity target, AttackActions actions, boolean authority) {
-        return Hit.on(target, null, target.position(), new Vector3f(0, 0, 1), false,
+        return Hit.on(
+                target,
+                null,
+                target.position(),
+                new Vector3f(0, 0, 1),
+                false,
                 new AttackInfo(from.pig, from.tree, "Slash", 1, 0, actions, authority));
     }
 
@@ -205,8 +217,12 @@ public class HitEffectGameTest {
         // attacker's attack power.
         land(hit(attacker, victim.pig, doing(STRIKE, 7f)));
 
-        assertEq(helper, "seven minus the victim's armour reached the health bar", 5f,
-                before - ((LivingEntity) victim.pig).getHealth(), EPS);
+        assertEq(
+                helper,
+                "seven minus the victim's armour reached the health bar",
+                5f,
+                before - ((LivingEntity) victim.pig).getHealth(),
+                EPS);
         helper.succeed();
     }
 
@@ -241,8 +257,7 @@ public class HitEffectGameTest {
         land(hit(attacker, victim.pig, doing(STRIKE, 3f).effect(IGNITE)));
 
         assertEq(helper, "the damage landed", 3f, before - ((LivingEntity) victim.pig).getHealth(), EPS);
-        assertTrue(helper, "and so did the burning",
-                victim.system.ownedTags().hasTag(GameplayTag.of(BURNING)));
+        assertTrue(helper, "and so did the burning", victim.system.ownedTags().hasTag(GameplayTag.of(BURNING)));
         helper.succeed();
     }
 
@@ -257,14 +272,15 @@ public class HitEffectGameTest {
     public static void theEffectComesOutOfTheAttackersLibrary(GameTestHelper helper) {
         Fixture attacker = attacker(helper);
         Fixture victim = victim(helper);
-        assertTrue(helper, "the victim's library has no idea what this effect is",
+        assertTrue(
+                helper,
+                "the victim's library has no idea what this effect is",
                 victim.tree.assets().get(ESAssetKinds.EFFECT, STRIKE) == null);
         float before = ((LivingEntity) victim.pig).getHealth();
 
         land(hit(attacker, victim.pig, doing(STRIKE, 4f)));
 
-        assertEq(helper, "and the attack happened anyway", 4f,
-                before - ((LivingEntity) victim.pig).getHealth(), EPS);
+        assertEq(helper, "and the attack happened anyway", 4f, before - ((LivingEntity) victim.pig).getHealth(), EPS);
         helper.succeed();
     }
 
@@ -277,7 +293,9 @@ public class HitEffectGameTest {
 
         land(hit(attacker, victim.pig, doing(IGNITE)));
 
-        assertTrue(helper, "the effect's tag is on the victim",
+        assertTrue(
+                helper,
+                "the effect's tag is on the victim",
                 victim.system.ownedTags().hasTag(GameplayTag.of(BURNING)));
         helper.succeed();
     }
@@ -319,8 +337,10 @@ public class HitEffectGameTest {
         var toAttacker = attacker.system.addEventListener(HIT_LANDED, landed::add);
         var toVictim = victim.system.addEventListener(HIT_TAKEN, taken::add);
         try {
-            land(hit(attacker, victim.pig, doing("").attackTag(HEAVY)
-                    .eventToInstigator(HIT_LANDED).eventToTarget(HIT_TAKEN)));
+            land(hit(
+                    attacker,
+                    victim.pig,
+                    doing("").attackTag(HEAVY).eventToInstigator(HIT_LANDED).eventToTarget(HIT_TAKEN)));
         } finally {
             attacker.system.removeEventListener(toAttacker);
             victim.system.removeEventListener(toVictim);
@@ -333,9 +353,14 @@ public class HitEffectGameTest {
         assertTrue(helper, "on the victim", event.target() == victim.pig);
         assertTrue(helper, "tagged as the blow was", event.instigatorTags().hasTag(HEAVY));
         assertEq(helper, "carrying the hit as one entry", 1, event.targetData().size());
-        assertTrue(helper, "a hit on the victim", event.targetData().hit(0) != null
-                && event.targetData().containsActor(0, victim.pig));
-        assertTrue(helper, "and the attacker's copy is the same blow", landed.getFirst().instigatorTags().hasTag(HEAVY));
+        assertTrue(
+                helper,
+                "a hit on the victim",
+                event.targetData().hit(0) != null && event.targetData().containsActor(0, victim.pig));
+        assertTrue(
+                helper,
+                "and the attacker's copy is the same blow",
+                landed.getFirst().instigatorTags().hasTag(HEAVY));
         helper.succeed();
     }
 
@@ -353,7 +378,8 @@ public class HitEffectGameTest {
         List<GameplayEventData> taken = new ArrayList<>();
         var toVictim = victim.system.addEventListener(HIT_TAKEN, taken::add);
         List<Boolean> told = new ArrayList<>();
-        var defender = com.lowdragmc.entitystudio.runtime.collision.Body.of(victim.pig).onTakeHit(h -> told.add(h.blocked()));
+        var defender =
+                com.lowdragmc.entitystudio.runtime.collision.Body.of(victim.pig).onTakeHit(h -> told.add(h.blocked()));
         try {
             land(blocked(attacker, victim.pig, doing(STRIKE, 7f).eventToTarget(HIT_TAKEN)));
         } finally {
@@ -383,7 +409,12 @@ public class HitEffectGameTest {
 
     /** The same hit, on a part that said Block. */
     private static Hit blocked(Fixture from, Entity target, AttackActions actions) {
-        return Hit.on(target, null, target.position(), new Vector3f(0, 0, 1), true,
+        return Hit.on(
+                target,
+                null,
+                target.position(),
+                new Vector3f(0, 0, 1),
+                true,
                 new AttackInfo(from.pig, from.tree, "Slash", 1, 0, actions, true));
     }
 
@@ -425,7 +456,8 @@ public class HitEffectGameTest {
     public static void aBodyWithNoAbilitySystemTakesTheEffectToo(GameTestHelper helper) {
         Fixture attacker = attacker(helper);
         var plain = withPlayerHealth(pig(helper, new BlockPos(5, 2, 5)));
-        plain.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR).setBaseValue(3d);
+        plain.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR)
+                .setBaseValue(3d);
         float before = plain.getHealth();
 
         land(hit(attacker, plain, doing(STRIKE, 9f)));
@@ -491,12 +523,16 @@ public class HitEffectGameTest {
     public static void aParkedBodysTagRequirementsAreAnsweredAsItsTagsMove(GameTestHelper helper) {
         var plain = withPlayerHealth(pig(helper, new BlockPos(5, 2, 5)));
         GameplayTag hot = GameplayTag.of("state.estest.parked_hot");
-        EffectDef ward = EffectDef.builder("estest:parked_ward").lasting(30f)
-                .component(new EffectComponents.TargetTagRequirements(null,
-                        new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.of(hot),
-                                GameplayTagQuery.EMPTY), null))
+        EffectDef ward = EffectDef.builder("estest:parked_ward")
+                .lasting(30f)
+                .component(new EffectComponents.TargetTagRequirements(
+                        null,
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY, GameplayTagContainer.of(hot), GameplayTagQuery.EMPTY),
+                        null))
                 .build();
-        EffectDef heat = EffectDef.builder("estest:parked_heat").lasting(0.5f)
+        EffectDef heat = EffectDef.builder("estest:parked_heat")
+                .lasting(0.5f)
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(hot)))
                 .build();
         var parked = PlainBodyEffects.park(plain, null);
@@ -526,13 +562,17 @@ public class HitEffectGameTest {
         var plain = withPlayerHealth(pig(helper, new BlockPos(5, 2, 5)));
         GameplayTag hot = GameplayTag.of("state.estest.parked_fever_hot");
         GameplayTag warm = GameplayTag.of("state.estest.parked_fever_warm");
-        EffectDef ward = EffectDef.builder("estest:parked_warm_ward").lasting(30f)
-                .component(new EffectComponents.TargetTagRequirements(null,
-                        new GameplayTagRequirements(GameplayTagContainer.of(warm), GameplayTagContainer.of(hot),
-                                GameplayTagQuery.EMPTY), null))
+        EffectDef ward = EffectDef.builder("estest:parked_warm_ward")
+                .lasting(30f)
+                .component(new EffectComponents.TargetTagRequirements(
+                        null,
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.of(warm), GameplayTagContainer.of(hot), GameplayTagQuery.EMPTY),
+                        null))
                 .build();
         // the heat first, so a tag at a time lets the ward see warmth without heat
-        EffectDef fever = EffectDef.builder("estest:parked_fever").lasting(0.5f)
+        EffectDef fever = EffectDef.builder("estest:parked_fever")
+                .lasting(0.5f)
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(hot, warm)))
                 .build();
         var parked = PlainBodyEffects.park(plain, null);
@@ -540,7 +580,9 @@ public class HitEffectGameTest {
         parked.apply(EffectSpec.of(fever), 0);
         parked.apply(EffectSpec.of(ward), 0);
         ActiveEffect held = parked.active().stream()
-                .filter(effect -> effect.def().id().equals(ward.id())).findFirst().orElseThrow();
+                .filter(effect -> effect.def().id().equals(ward.id()))
+                .findFirst()
+                .orElseThrow();
         assertTrue(helper, "the ward sleeps through the heat", held.isInhibited());
         int[] woke = {0};
         held.events().onInhibitionChanged.add(change -> woke[0]++);
@@ -548,8 +590,10 @@ public class HitEffectGameTest {
         for (int tick = 0; tick <= 11; tick++) {
             PlainBodyEffects.tick(helper.getLevel());
         }
-        assertTrue(helper, "the fever is over", !PlainBodyEffects.hasTag(plain, hot)
-                && !PlainBodyEffects.hasTag(plain, warm));
+        assertTrue(
+                helper,
+                "the fever is over",
+                !PlainBodyEffects.hasTag(plain, hot) && !PlainBodyEffects.hasTag(plain, warm));
         assertTrue(helper, "the ward still asleep, nothing warm left", held.isInhibited());
         assertEq(helper, "⭐ and never woken between the two", 0, woke[0]);
         helper.succeed();
@@ -576,8 +620,7 @@ public class HitEffectGameTest {
         plain.setHealth(7f);
         PlainBodyEffects.tick(helper.getLevel());
 
-        assertEq(helper, "the parked body knows", 7f,
-                parked.attributes().current(AttributeSets.HEALTH), EPS);
+        assertEq(helper, "the parked body knows", 7f, parked.attributes().current(AttributeSets.HEALTH), EPS);
         helper.succeed();
     }
 
@@ -602,8 +645,7 @@ public class HitEffectGameTest {
         PlainBodyEffects.tick(helper.getLevel());
 
         assertTrue(helper, "forgotten", PlainBodyEffects.of(plain) == null);
-        assertEq(helper, "and the table is back where it was", before,
-                PlainBodyEffects.count(helper.getLevel()));
+        assertEq(helper, "and the table is back where it was", before, PlainBodyEffects.count(helper.getLevel()));
         helper.succeed();
     }
 
@@ -631,7 +673,9 @@ public class HitEffectGameTest {
         for (int tick = 0; tick < 21; tick++) {
             PlainBodyEffects.tick(helper.getLevel());
         }
-        assertTrue(helper, "and a second one: " + afterOne + " -> " + plain.getHealth(),
+        assertTrue(
+                helper,
+                "and a second one: " + afterOne + " -> " + plain.getHealth(),
                 plain.getHealth() < afterOne - 0.01f);
         helper.succeed();
     }
@@ -700,8 +744,7 @@ public class HitEffectGameTest {
 
         land(hit(attacker, victim.pig, doing(SHOVE, 3f)));
 
-        assertEq(helper, "exactly what was asked for, not that plus vanilla's", 1.2f,
-                shove(victim), 1e-3f);
+        assertEq(helper, "exactly what was asked for, not that plus vanilla's", 1.2f, shove(victim), 1e-3f);
         helper.succeed();
     }
 
@@ -720,8 +763,7 @@ public class HitEffectGameTest {
         land(hit(attacker, victim.pig, doing(PLANTED, 3f)));
 
         assertEq(helper, "it did not move", 0f, shove(victim), 1e-3f);
-        assertEq(helper, "and still took the hit", 3f,
-                before - ((LivingEntity) victim.pig).getHealth(), EPS);
+        assertEq(helper, "and still took the hit", 3f, before - ((LivingEntity) victim.pig).getHealth(), EPS);
         helper.succeed();
     }
 
@@ -740,19 +782,31 @@ public class HitEffectGameTest {
         float before = plain.getHealth();
 
         land(hit(attacker, plain, doing(PLANTED, 3f)));
-        assertEq(helper, "zero is zero: it did not move", 0f,
-                (float) plain.getDeltaMovement().horizontalDistance(), 1e-3f);
+        assertEq(
+                helper,
+                "zero is zero: it did not move",
+                0f,
+                (float) plain.getDeltaMovement().horizontalDistance(),
+                1e-3f);
         assertEq(helper, "and still took the hit", 3f, before - plain.getHealth(), EPS);
 
         plain.setDeltaMovement(0, 0, 0);
         land(hit(attacker, plain, doing(SHOVE, 3f)));
-        assertEq(helper, "and 1.2 is 1.2, not that and vanilla's", 1.2f,
-                (float) plain.getDeltaMovement().horizontalDistance(), 1e-3f);
+        assertEq(
+                helper,
+                "and 1.2 is 1.2, not that and vanilla's",
+                1.2f,
+                (float) plain.getDeltaMovement().horizontalDistance(),
+                1e-3f);
 
         plain.setDeltaMovement(0, 0, 0);
         land(hit(attacker, plain, doing(STRIKE, 3f)));
-        assertEq(helper, "and an effect that says nothing leaves Minecraft's own", 0.4f,
-                (float) plain.getDeltaMovement().horizontalDistance(), 1e-3f);
+        assertEq(
+                helper,
+                "and an effect that says nothing leaves Minecraft's own",
+                0.4f,
+                (float) plain.getDeltaMovement().horizontalDistance(),
+                1e-3f);
         helper.succeed();
     }
 
@@ -808,8 +862,7 @@ public class HitEffectGameTest {
 
         land(hit(attacker, victim.pig, doing(STRIKE)));
 
-        assertEq(helper, "it fell back to attack power", 6f,
-                before - ((LivingEntity) victim.pig).getHealth(), EPS);
+        assertEq(helper, "it fell back to attack power", 6f, before - ((LivingEntity) victim.pig).getHealth(), EPS);
         helper.succeed();
     }
 
@@ -834,11 +887,13 @@ public class HitEffectGameTest {
         float before = body.getHealth();
         List<String> order = new ArrayList<>();
         float[] healthWhenTold = {Float.NaN};
-        var dealt = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker.pig).onHit(h -> order.add("attacker"));
-        var taken = com.lowdragmc.entitystudio.runtime.collision.Body.of(victim.pig).onTakeHit(h -> {
-            order.add("defender");
-            healthWhenTold[0] = body.getHealth();
-        });
+        var dealt = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker.pig)
+                .onHit(h -> order.add("attacker"));
+        var taken = com.lowdragmc.entitystudio.runtime.collision.Body.of(victim.pig)
+                .onTakeHit(h -> {
+                    order.add("defender");
+                    healthWhenTold[0] = body.getHealth();
+                });
         try {
             land(hit(attacker, victim.pig, doing(STRIKE, 7f)));
         } finally {
@@ -865,18 +920,23 @@ public class HitEffectGameTest {
         Fixture victim = victim(helper);
         victim.system.attributes().setBase(AttributeSets.ARMOR, 2f);
         List<String> heard = new ArrayList<>();
-        var dealt = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker.pig).onInstigatedAnyDamage(
-                info -> heard.add("dealt " + info.amount() + " to " + info.victim().getId()));
-        var taken = com.lowdragmc.entitystudio.runtime.collision.Body.of(victim.pig).onAnyDamage(
-                info -> heard.add("took " + info.amount() + " from " + (info.attacker() == null ? "?" : info.attacker().getId())));
+        var dealt = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker.pig)
+                .onInstigatedAnyDamage(info -> heard.add(
+                        "dealt " + info.amount() + " to " + info.victim().getId()));
+        var taken = com.lowdragmc.entitystudio.runtime.collision.Body.of(victim.pig)
+                .onAnyDamage(info -> heard.add("took " + info.amount() + " from "
+                        + (info.attacker() == null ? "?" : info.attacker().getId())));
         try {
             land(hit(attacker, victim.pig, doing(STRIKE, 7f)));
         } finally {
             dealt.close();
             taken.close();
         }
-        assertEq(helper, "the victim heard it arrive, then the attacker heard it dealt — the same five",
-                List.of("took 5.0 from " + attacker.pig.getId(), "dealt 5.0 to " + victim.pig.getId()), heard);
+        assertEq(
+                helper,
+                "the victim heard it arrive, then the attacker heard it dealt — the same five",
+                List.of("took 5.0 from " + attacker.pig.getId(), "dealt 5.0 to " + victim.pig.getId()),
+                heard);
         helper.succeed();
     }
 
@@ -899,10 +959,10 @@ public class HitEffectGameTest {
         maxAbsorption.setBaseValue(20.0);
         victim.setAbsorptionAmount(10f);
         List<String> heard = new ArrayList<>();
-        var dealt = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker).onInstigatedAnyDamage(
-                info -> heard.add("dealt " + info.amount()));
-        var taken = com.lowdragmc.entitystudio.runtime.collision.Body.of(victim).onAnyDamage(
-                info -> heard.add("took " + info.amount()));
+        var dealt = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker)
+                .onInstigatedAnyDamage(info -> heard.add("dealt " + info.amount()));
+        var taken = com.lowdragmc.entitystudio.runtime.collision.Body.of(victim)
+                .onAnyDamage(info -> heard.add("took " + info.amount()));
         try {
             float before = victim.getHealth();
             victim.hurt(victim.damageSources().mobAttack(attacker), 3f);
@@ -912,8 +972,11 @@ public class HitEffectGameTest {
             victim.setAbsorptionAmount(0f);
             victim.invulnerableTime = 0;
             victim.hurt(victim.damageSources().mobAttack(attacker), 3f);
-            assertEq(helper, "without them it got through, and both sides heard it",
-                    List.of("took 3.0", "dealt 3.0"), heard);
+            assertEq(
+                    helper,
+                    "without them it got through, and both sides heard it",
+                    List.of("took 3.0", "dealt 3.0"),
+                    heard);
         } finally {
             dealt.close();
             taken.close();
@@ -964,6 +1027,7 @@ public class HitEffectGameTest {
         public String label = "";
         /** Not settings: what this one saw. */
         final List<Hit> ran = new ArrayList<>();
+
         final List<Float> healthThen = new ArrayList<>();
 
         @Override
@@ -1006,7 +1070,12 @@ public class HitEffectGameTest {
         var target = pig(helper, new BlockPos(3, 2, 3));
         Recording recording = new Recording();
 
-        land(Hit.on(target, null, target.position(), new Vector3f(0, 0, 1), false,
+        land(Hit.on(
+                target,
+                null,
+                target.position(),
+                new Vector3f(0, 0, 1),
+                false,
                 new AttackInfo(plain, null, "Slash", 1, 0, new AttackActions().add(recording), true)));
 
         assertEq(helper, "it ran", 1, recording.ran.size());
@@ -1046,14 +1115,18 @@ public class HitEffectGameTest {
 
         AttackActions copy = saved.copy();
         assertEq(helper, "one action came back", 1, copy.more.size());
-        assertTrue(helper, "of its kind, with its field: " + copy.more,
+        assertTrue(
+                helper,
+                "of its kind, with its field: " + copy.more,
                 copy.more.getFirst() instanceof Recording again && "left hook".equals(again.label));
 
         CompoundTag file = saved.save();
         file.getList("more", Tag.TAG_COMPOUND).getCompound(0).putString("type", "estest:not_installed");
         AttackActions foreign = new AttackActions();
         foreign.load(file);
-        assertTrue(helper, "an unknown kind loads as one: " + foreign.more,
+        assertTrue(
+                helper,
+                "an unknown kind loads as one: " + foreign.more,
                 foreign.more.size() == 1 && foreign.more.getFirst() instanceof UnknownAttackAction);
         assertEq(helper, "and is written back exactly as it was read", file, foreign.save());
 
@@ -1061,8 +1134,12 @@ public class HitEffectGameTest {
         Fixture victim = victim(helper);
         float before = ((LivingEntity) victim.pig).getHealth();
         land(hit(attacker, victim.pig, foreign));
-        assertEq(helper, "a hit carrying it lands and nothing happens", before,
-                ((LivingEntity) victim.pig).getHealth(), EPS);
+        assertEq(
+                helper,
+                "a hit carrying it lands and nothing happens",
+                before,
+                ((LivingEntity) victim.pig).getHealth(),
+                EPS);
         helper.succeed();
     }
 }

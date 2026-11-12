@@ -1,26 +1,21 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
-import com.lowdragmc.entitystudio.runtime.input.ActionAccumulation;
-import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
-import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
-import com.lowdragmc.entitystudio.runtime.input.InputValueType;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.runtime.input.modifiers.DeadZoneModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.NegateModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier;
 import com.lowdragmc.entitystudio.runtime.input.triggers.ChordTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
+import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.EnumSet;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.EnumSet;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>What an author typed has to come back exactly, including the numbers inside a trigger.</b>
@@ -72,7 +67,8 @@ class InputCodecsTest {
         assertEquals(ActionAccumulation.CUMULATIVE, read.accumulation());
 
         assertEquals(1, read.triggers().size());
-        HoldTrigger readHold = assertInstanceOf(HoldTrigger.class, read.triggers().get(0));
+        HoldTrigger readHold =
+                assertInstanceOf(HoldTrigger.class, read.triggers().get(0));
         assertEquals(0.42f, readHold.holdSeconds, 1e-6f);
         assertTrue(readHold.oneShot);
         // ⚠️ the inherited field too: it lives on InputTrigger, and a parser that only walked the
@@ -80,7 +76,8 @@ class InputCodecsTest {
         assertEquals(0.25f, readHold.actuationThreshold, 1e-6f);
 
         assertEquals(1, read.modifiers().size());
-        DeadZoneModifier readZone = assertInstanceOf(DeadZoneModifier.class, read.modifiers().get(0));
+        DeadZoneModifier readZone =
+                assertInstanceOf(DeadZoneModifier.class, read.modifiers().get(0));
         assertEquals(0.15f, readZone.lower, 1e-6f);
         assertEquals(0.9f, readZone.upper, 1e-6f);
         assertEquals(DeadZoneModifier.Shape.UNSCALED_RADIAL, readZone.shape);
@@ -110,12 +107,11 @@ class InputCodecsTest {
         negate.z = false;
 
         InputContextDef written = new InputContextDef().priority(7);
-        written.bind(new InputBinding(KeySpec.vanilla("key.forward"),
-                new InputMappingDef("estest:move")));
-        written.bind(new InputBinding(KeySpec.vanilla("key.back"),
-                new InputMappingDef("estest:move").modifier(negate)));
-        written.bind(new InputBinding(KeySpec.raw("key.keyboard.c"),
-                new InputMappingDef("estest:prone").modifier(new SwizzleModifier())));
+        written.bind(new InputBinding(KeySpec.vanilla("key.forward"), new InputMappingDef("estest:move")));
+        written.bind(
+                new InputBinding(KeySpec.vanilla("key.back"), new InputMappingDef("estest:move").modifier(negate)));
+        written.bind(new InputBinding(
+                KeySpec.raw("key.keyboard.c"), new InputMappingDef("estest:prone").modifier(new SwizzleModifier())));
 
         InputContextDef read = InputCodecs.readContext(InputCodecs.writeContext(written));
 
@@ -127,10 +123,12 @@ class InputCodecsTest {
         // every binding reading as a key mapping
         assertEquals(KeySpec.vanilla("key.forward"), read.bindings().get(0).key());
         assertEquals("estest:move", read.bindings().get(0).actionId());
-        assertTrue(read.bindings().get(0).mapping().modifiers().isEmpty(),
+        assertTrue(
+                read.bindings().get(0).mapping().modifiers().isEmpty(),
                 "the first binding had none, and must not inherit the second's");
 
-        NegateModifier readNegate = assertInstanceOf(NegateModifier.class,
+        NegateModifier readNegate = assertInstanceOf(
+                NegateModifier.class,
                 read.bindings().get(1).mapping().modifiers().get(0));
         assertTrue(readNegate.x);
         assertTrue(!readNegate.y, "and the axes it was told NOT to flip stay off");
@@ -156,19 +154,18 @@ class InputCodecsTest {
         InputContextDef read = InputCodecs.readContext(InputCodecs.writeContext(written));
 
         assertEquals(PerspectiveFilter.THIRD_PERSON, read.perspective());
-        assertEquals(EnumSet.of(VanillaInteraction.BREAK_BLOCK, VanillaInteraction.ATTACK_ENTITY),
-                read.suppressed());
+        assertEquals(EnumSet.of(VanillaInteraction.BREAK_BLOCK, VanillaInteraction.ATTACK_ENTITY), read.suppressed());
         // ⚠️ The other side of the same assertion: a codec that wrote "all of them" or "none of them"
         // would satisfy the line above on a fixture that happened to suppress everything
-        assertTrue(!read.suppressed().contains(VanillaInteraction.USE_ITEM),
+        assertTrue(
+                !read.suppressed().contains(VanillaInteraction.USE_ITEM),
                 "and an interaction it never named is still vanilla's");
     }
 
     /** A context that says nothing arrives saying nothing, rather than with a default guessed for it. */
     @Test
     void aContextWithNothingSuppressedRoundTripsEmpty() {
-        InputContextDef read = InputCodecs.readContext(
-                InputCodecs.writeContext(new InputContextDef()));
+        InputContextDef read = InputCodecs.readContext(InputCodecs.writeContext(new InputContextDef()));
         assertEquals(PerspectiveFilter.ANY, read.perspective());
         assertTrue(read.suppressed().isEmpty());
     }
@@ -182,10 +179,8 @@ class InputCodecsTest {
      */
     @Test
     void anUnknownSuppressionNameIsDroppedAndTheRestSurvives() {
-        CompoundTag tag = InputCodecs.writeContext(
-                new InputContextDef().suppressing(VanillaInteraction.USE_BLOCK));
-        tag.getList("suppress", Tag.TAG_STRING)
-                .add(net.minecraft.nbt.StringTag.valueOf("RIDE_A_DRAGON"));
+        CompoundTag tag = InputCodecs.writeContext(new InputContextDef().suppressing(VanillaInteraction.USE_BLOCK));
+        tag.getList("suppress", Tag.TAG_STRING).add(net.minecraft.nbt.StringTag.valueOf("RIDE_A_DRAGON"));
 
         InputContextDef read = InputCodecs.readContext(tag);
         assertEquals(EnumSet.of(VanillaInteraction.USE_BLOCK), read.suppressed());
@@ -194,8 +189,7 @@ class InputCodecsTest {
     /** An unknown perspective falls back to "always live", which is what every old asset means. */
     @Test
     void anUnknownPerspectiveFallsBackToAny() {
-        CompoundTag tag = InputCodecs.writeContext(
-                new InputContextDef().perspective(PerspectiveFilter.FIRST_PERSON));
+        CompoundTag tag = InputCodecs.writeContext(new InputContextDef().perspective(PerspectiveFilter.FIRST_PERSON));
         tag.putString("perspective", "OVER_THE_SHOULDER");
         assertEquals(PerspectiveFilter.ANY, InputCodecs.readContext(tag).perspective());
     }
@@ -207,12 +201,11 @@ class InputCodecsTest {
         chord.chordAction = "estest:sneak";
 
         InputContextDef written = new InputContextDef();
-        written.bind(new InputBinding(KeySpec.vanilla("key.jump"),
-                new InputMappingDef("estest:dodge").trigger(chord)));
+        written.bind(new InputBinding(KeySpec.vanilla("key.jump"), new InputMappingDef("estest:dodge").trigger(chord)));
 
         InputContextDef read = InputCodecs.readContext(InputCodecs.writeContext(written));
-        ChordTrigger readChord = assertInstanceOf(ChordTrigger.class,
-                read.bindings().get(0).mapping().triggers().get(0));
+        ChordTrigger readChord = assertInstanceOf(
+                ChordTrigger.class, read.bindings().get(0).mapping().triggers().get(0));
         assertEquals("estest:sneak", readChord.chordAction);
     }
 

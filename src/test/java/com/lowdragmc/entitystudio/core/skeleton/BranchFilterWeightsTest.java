@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.core.skeleton;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * Unreal's {@code FAnimationRuntime::CreateMaskWeights} ({@code AnimationRuntime.cpp:2421}),
@@ -54,7 +54,7 @@ class BranchFilterWeightsTest {
 
     @Test
     void depthZeroTakesTheWholeSubtreeAtOnce() {
-        float[] w = filter(new String[]{"arm_l"}, new int[]{0});
+        float[] w = filter(new String[] {"arm_l"}, new int[] {0});
         assertEquals(1f, weight(w, "arm_l"), EPS);
         assertEquals(1f, weight(w, "forearm_l"), EPS);
         assertEquals(1f, weight(w, "hand_l"), EPS);
@@ -66,7 +66,7 @@ class BranchFilterWeightsTest {
     void depthThreeRampsInOverThreeJoints() {
         // ⚠️ The numbers Unreal computes: 1/3 at the named bone, 2/3 one below, 3/3 two below.
         // The old implementation gave 1, 1, 1 — a hard edge where the author asked for a falloff.
-        float[] w = filter(new String[]{"arm_l"}, new int[]{3});
+        float[] w = filter(new String[] {"arm_l"}, new int[] {3});
         assertEquals(1f / 3f, weight(w, "arm_l"), EPS);
         assertEquals(2f / 3f, weight(w, "forearm_l"), EPS);
         assertEquals(1f, weight(w, "hand_l"), EPS);
@@ -74,7 +74,7 @@ class BranchFilterWeightsTest {
 
     @Test
     void depthTwoIsHalfThenFull() {
-        float[] w = filter(new String[]{"arm_l"}, new int[]{2});
+        float[] w = filter(new String[] {"arm_l"}, new int[] {2});
         assertEquals(0.5f, weight(w, "arm_l"), EPS);
         assertEquals(1f, weight(w, "forearm_l"), EPS);
         assertEquals(1f, weight(w, "hand_l"), EPS, "clamped, not 1.5");
@@ -84,8 +84,8 @@ class BranchFilterWeightsTest {
     void depthOneIsTheSameAsZero() {
         // increasePerDepth = 1/1 = 1, so the named bone already reaches 1 — which is why nothing
         // an author wrote before this change could have been affected by it
-        float[] one = filter(new String[]{"arm_l"}, new int[]{1});
-        float[] zero = filter(new String[]{"arm_l"}, new int[]{0});
+        float[] one = filter(new String[] {"arm_l"}, new int[] {1});
+        float[] zero = filter(new String[] {"arm_l"}, new int[] {0});
         assertEquals(zero[0], one[0], EPS);
         for (int i = 0; i < one.length; i++) {
             assertEquals(zero[i], one[i], EPS, "joint " + i);
@@ -94,7 +94,7 @@ class BranchFilterWeightsTest {
 
     @Test
     void aNegativeDepthTakesTheSubtreeBackOut() {
-        float[] w = filter(new String[]{"arm_l", "hand_l"}, new int[]{0, -1});
+        float[] w = filter(new String[] {"arm_l", "hand_l"}, new int[] {0, -1});
         assertEquals(1f, weight(w, "arm_l"), EPS);
         assertEquals(1f, weight(w, "forearm_l"), EPS);
         assertEquals(0f, weight(w, "hand_l"), EPS, "the whole arm, except the hand");
@@ -105,18 +105,16 @@ class BranchFilterWeightsTest {
         // ⚠️ The difference from BlendProfile, and the reason a branch filter is not one. Two
         // entries at depth 2 each contribute 0.5 to the named bone, so it ends at 1 — a
         // later-wins expansion would leave it at 0.5.
-        float[] w = filter(new String[]{"arm_l", "arm_l"}, new int[]{2, 2});
+        float[] w = filter(new String[] {"arm_l", "arm_l"}, new int[] {2, 2});
         assertEquals(1f, weight(w, "arm_l"), EPS);
     }
 
     @Test
     void aBoneTheRigDoesNotHaveIsSkippedAndReported() {
         StringBuilder said = new StringBuilder();
-        float[] w = BranchFilterWeights.compute(rig(),
-                new String[]{"elbow", "arm_l"}, new int[]{0, 0}, said::append);
+        float[] w = BranchFilterWeights.compute(rig(), new String[] {"elbow", "arm_l"}, new int[] {0, 0}, said::append);
         assertEquals(1f, weight(w, "arm_l"), EPS, "the entry that does resolve still applies");
-        org.junit.jupiter.api.Assertions.assertTrue(said.toString().contains("elbow"),
-                () -> "diagnostics = " + said);
+        org.junit.jupiter.api.Assertions.assertTrue(said.toString().contains("elbow"), () -> "diagnostics = " + said);
     }
 
     @Test

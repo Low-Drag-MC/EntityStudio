@@ -30,6 +30,7 @@ public final class Rk4Spring {
     private static final int MAX_STEPS = 4;
     /** The hard cap on accumulated time — Unreal's comment calls it "10Hz". */
     private static final float MAX_TIME = 0.1f;
+
     private static final float POSITION_TOLERANCE = 1e-5f;
     private static final float VELOCITY_TOLERANCE = 1e-4f;
 
@@ -102,10 +103,16 @@ public final class Rk4Spring {
         sample(1, target, stiffness, damping, dt * 0.5f, derivativeVel[0]);
         sample(2, target, stiffness, damping, dt * 0.5f, derivativeVel[1]);
         sample(3, target, stiffness, damping, dt, derivativeVel[2]);
-        sumVel.set(derivativeVel[0]).add(derivativeVel[3])
-                .fma(2f, derivativeVel[1]).fma(2f, derivativeVel[2]).mul(1f / 6f);
-        sumAcc.set(derivativeAcc[0]).add(derivativeAcc[3])
-                .fma(2f, derivativeAcc[1]).fma(2f, derivativeAcc[2]).mul(1f / 6f);
+        sumVel.set(derivativeVel[0])
+                .add(derivativeVel[3])
+                .fma(2f, derivativeVel[1])
+                .fma(2f, derivativeVel[2])
+                .mul(1f / 6f);
+        sumAcc.set(derivativeAcc[0])
+                .add(derivativeAcc[3])
+                .fma(2f, derivativeAcc[1])
+                .fma(2f, derivativeAcc[2])
+                .mul(1f / 6f);
         position.fma(dt, sumVel);
         velocity.fma(dt, sumAcc);
     }

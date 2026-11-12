@@ -1,5 +1,12 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareInt;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.ComparisonOperator;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.Stand;
@@ -8,18 +15,10 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTraceEvent.Kind;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.UpdatePhase;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The debugger's trace</b> ({@link StateTreeTrace}): what a run writes, nested as Unreal's debugger nests it — its
@@ -31,8 +30,7 @@ class StateTreeTraceTest extends StateTreeTestBase {
     private long tick;
 
     /** Root ⟶ A (one tick, then B) and B, whose enter condition is the parameter Int (5) > 3. */
-    private record Tree(StateTree compiled, StateTreeEditorState b, StateTreeEditorNode<CompareInt> condition) {
-    }
+    private record Tree(StateTree compiled, StateTreeEditorState b, StateTreeEditorNode<CompareInt> condition) {}
 
     private static Tree tree() {
         StateTreeEditorData data = newEditorData();
@@ -44,9 +42,11 @@ class StateTreeTraceTest extends StateTreeTestBase {
         a.addTask(new Stand("TaskA")).getNode().ticksToCompletion = 1;
         a.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, b);
         b.addTask(new Stand("TaskB")).getNode().ticksToCompletion = 100;
-        StateTreeEditorNode<CompareInt> condition = b.addEnterCondition(new CompareInt(ComparisonOperator.GREATER, false));
+        StateTreeEditorNode<CompareInt> condition =
+                b.addEnterCondition(new CompareInt(ComparisonOperator.GREATER, false));
         condition.<CompareInt.Data>getInstanceData().right = 3;
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Int"),
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Int"),
                 PropertyBindingPath.parse(condition.id, "left"));
         return new Tree(compile(data), b, condition);
     }
@@ -68,7 +68,8 @@ class StateTreeTraceTest extends StateTreeTestBase {
         StateTreeTrace trace = trace(storage);
         new TestContext(tree.compiled(), storage).start();
 
-        assertEquals("""
+        assertEquals(
+                """
                 INSTANCE PUSH
                 PHASE START_TREE
                   PHASE STATE_SELECTION Root
@@ -82,7 +83,8 @@ class StateTreeTraceTest extends StateTreeTestBase {
                     TASK ON_ENTERED TaskA -> RUNNING
                     STATE ON_ENTERED A
                   ACTIVE_STATES
-                """, StateTreeTrace.outline(trace.eventsFrom(0)));
+                """,
+                StateTreeTrace.outline(trace.eventsFrom(0)));
         assertEquals(1, trace.execution(), "the start begins execution 1");
     }
 
@@ -102,7 +104,8 @@ class StateTreeTraceTest extends StateTreeTestBase {
         exec.tick(0.1f);
 
         String outline = StateTreeTrace.outline(trace.eventsFrom(1));
-        assertInOrder(outline,
+        assertInOrder(
+                outline,
                 "PHASE TICK_STATE_TREE",
                 "  PHASE TICKING_TASKS",
                 "    STATE PUSH Root",
@@ -174,8 +177,9 @@ class StateTreeTraceTest extends StateTreeTestBase {
 
         StateTreeTraceEvent entered = last(trace.eventsFrom(0), Kind.TASK);
         assertNotNull(entered.data());
-        assertTrue(entered.data().contains(new StateTreeTraceEvent.Property(0, "currentTick", "0")), entered.data()
-                .toString());
+        assertTrue(
+                entered.data().contains(new StateTreeTraceEvent.Property(0, "currentTick", "0")),
+                entered.data().toString());
     }
 
     /** Unreal's breakpoint on entering a state: stopped at B's Entered — after its task entered. */

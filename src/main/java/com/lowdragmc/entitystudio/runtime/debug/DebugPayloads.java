@@ -4,14 +4,13 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import java.util.List;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 /**
  * The two messages the debugger is made of: <b>"show me these components"</b> and <b>"here they
@@ -37,8 +36,7 @@ public final class DebugPayloads {
      */
     public static final int MAX_WATCHED = 64;
 
-    private DebugPayloads() {
-    }
+    private DebugPayloads() {}
 
     /**
      * <b>"Send me readings of these, until I say otherwise."</b>
@@ -51,13 +49,11 @@ public final class DebugPayloads {
      */
     public record Watch(List<ComponentAddress> components) implements CustomPacketPayload {
 
-        public static final Type<Watch> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "debug_watch"));
+        public static final Type<Watch> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "debug_watch"));
 
-        public static final StreamCodec<RegistryFriendlyByteBuf, Watch> STREAM_CODEC =
-                StreamCodec.composite(
-                        ComponentAddress.STREAM_CODEC.apply(ByteBufCodecs.list(MAX_WATCHED)), Watch::components,
-                        Watch::new);
+        public static final StreamCodec<RegistryFriendlyByteBuf, Watch> STREAM_CODEC = StreamCodec.composite(
+                ComponentAddress.STREAM_CODEC.apply(ByteBufCodecs.list(MAX_WATCHED)), Watch::components, Watch::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -72,14 +68,15 @@ public final class DebugPayloads {
      */
     public record Readings(List<ComponentReport> readings, boolean refused) implements CustomPacketPayload {
 
-        public static final Type<Readings> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "debug_readings"));
+        public static final Type<Readings> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "debug_readings"));
 
-        public static final StreamCodec<RegistryFriendlyByteBuf, Readings> STREAM_CODEC =
-                StreamCodec.composite(
-                        ComponentReport.STREAM_CODEC.apply(ByteBufCodecs.list(MAX_WATCHED)), Readings::readings,
-                        ByteBufCodecs.BOOL, Readings::refused,
-                        Readings::new);
+        public static final StreamCodec<RegistryFriendlyByteBuf, Readings> STREAM_CODEC = StreamCodec.composite(
+                ComponentReport.STREAM_CODEC.apply(ByteBufCodecs.list(MAX_WATCHED)),
+                Readings::readings,
+                ByteBufCodecs.BOOL,
+                Readings::refused,
+                Readings::new);
 
         public static Readings refusal() {
             return new Readings(List.of(), true);
@@ -98,10 +95,11 @@ public final class DebugPayloads {
      * <p>⚠️ What it is given is length-prefixed, as a reading is ({@link ComponentReport}): a command the server has not
      * registered — another mod's, absent here — is skipped rather than the connection dropped. {@code args} is null then.
      */
-    public record Command(ComponentAddress address, String command, @Nullable Object args) implements CustomPacketPayload {
+    public record Command(ComponentAddress address, String command, @Nullable Object args)
+            implements CustomPacketPayload {
 
-        public static final Type<Command> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "debug_command"));
+        public static final Type<Command> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "debug_command"));
 
         public static final StreamCodec<RegistryFriendlyByteBuf, Command> STREAM_CODEC =
                 StreamCodec.of(Command::write, Command::read);
@@ -118,8 +116,11 @@ public final class DebugPayloads {
                     } catch (Exception | LinkageError e) {
                         // as a reading that fails to encode: the command goes empty — the server drops it — not the
                         // connection with it
-                        WarnOnce.warn("debug-command-encode-" + value.command,
-                                "could not encode the debugger's '{}' command: {}", value.command, e);
+                        WarnOnce.warn(
+                                "debug-command-encode-" + value.command,
+                                "could not encode the debugger's '{}' command: {}",
+                                value.command,
+                                e);
                         body.clear();
                     }
                 }
@@ -147,7 +148,8 @@ public final class DebugPayloads {
                     args = command.codec().decode(new RegistryFriendlyByteBuf(bytes, buffer.registryAccess()));
                 } catch (Exception | LinkageError e) {
                     // a client's mistake costs its command, not its connection
-                    WarnOnce.warn("debug-command-decode-" + id, "could not decode the debugger's '{}' command: {}", id, e);
+                    WarnOnce.warn(
+                            "debug-command-decode-" + id, "could not decode the debugger's '{}' command: {}", id, e);
                     command = null;
                 }
             }

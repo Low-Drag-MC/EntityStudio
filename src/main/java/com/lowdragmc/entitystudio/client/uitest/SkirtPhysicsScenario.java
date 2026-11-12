@@ -5,6 +5,9 @@ import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSim;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
+import com.lowdragmc.entitystudio.core.movement.turn.LeashedTurnGenerator;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
@@ -15,9 +18,6 @@ import com.lowdragmc.entitystudio.gui.editor.prefab.ComponentGizmos;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
-import com.lowdragmc.entitystudio.core.movement.turn.LeashedTurnGenerator;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
@@ -26,10 +26,12 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
-import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
@@ -37,9 +39,6 @@ import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>Cloth authored as bones: twelve Anim Dynamics chains on one character.</b>
@@ -81,7 +80,10 @@ import java.util.List;
  * walking with {@code /es walk} leaves the frustum, a culled owner stops the tree's frame pass, and
  * every reading freezes at its last value while the scenario watches a constant.
  */
-@LDLRegisterClient(name = "es_skirt", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_skirt",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class SkirtPhysicsScenario implements UIScenario {
 
@@ -126,8 +128,7 @@ public class SkirtPhysicsScenario implements UIScenario {
      */
     private static void selectChain(TestContext ctx, @Nullable String boundBone) {
         var view = EsUiTest.blueprintView(ctx);
-        if (view == null
-                || !(view.graphEditor().getCurrentView() instanceof ESAnimGraphView graph)) {
+        if (view == null || !(view.graphEditor().getCurrentView() instanceof ESAnimGraphView graph)) {
             return;
         }
         graph.clearAllSelected();
@@ -163,7 +164,9 @@ public class SkirtPhysicsScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "world", "animation").guiScale(2).scenarioTimeoutMs(300_000)
+        options.tags("entitystudio", "world", "animation")
+                .guiScale(2)
+                .scenarioTimeoutMs(300_000)
                 .settleAfterAssertions(false);
     }
 
@@ -176,10 +179,11 @@ public class SkirtPhysicsScenario implements UIScenario {
         // them is silent when it is wrong (see SkirtExample.IMPORT). Going through the shared fixture
         // would register it with the defaults first and then have it corrected, which is one whole
         // import of a 118-joint rig for nothing.
-        s.settleMs(800).timeoutMs(120_000)
-                .step("author the skirt: register the source, then the blueprint and the prefab",
-                        ctx -> ctx.log("prefab " + ctx.put(PREFAB, SkirtExample.install("Skirt"))))
-                ;
+        s.settleMs(800)
+                .timeoutMs(120_000)
+                .step(
+                        "author the skirt: register the source, then the blueprint and the prefab",
+                        ctx -> ctx.log("prefab " + ctx.put(PREFAB, SkirtExample.install("Skirt"))));
 
         // ⚠️⚠️⚠️ <b>The blueprint's own preview is the viewport an Anim Dynamics chain is tuned in</b>,
         // and this is the check that says it works at all. It was reported as "the gizmo does not draw"
@@ -190,21 +194,29 @@ public class SkirtPhysicsScenario implements UIScenario {
         // ⚠️ Every one of those is asserted separately: "the preview looks empty" has four causes and
         // one of them is the gizmo switch, which is why it took a screenshot to tell them apart.
         s.group("the blueprint's own preview poses the rig and runs the chains", g -> {
-            g.settleMs(1500).step("open the skirt's blueprint", ctx ->
-                    EsUiTest.openByRef(ctx, AnimationBlueprintResource.INSTANCE, "SkirtPhysics"));
+            g.settleMs(1500)
+                    .step(
+                            "open the skirt's blueprint",
+                            ctx -> EsUiTest.openByRef(ctx, AnimationBlueprintResource.INSTANCE, "SkirtPhysics"));
             g.timeoutMs(40_000).waitUntil("it binds a rig and compiles the graph", ctx -> {
                 AnimationBlueprintComponent driver = EsUiTest.previewDriver(ctx);
                 String state = "driver=" + (driver != null)
                         + " instance=" + (driver != null && driver.instance() != null)
-                        + " skeleton=" + (driver == null || driver.poseSkeleton() == null ? null
+                        + " skeleton="
+                        + (driver == null || driver.poseSkeleton() == null
+                                ? null
                                 : driver.poseSkeleton().jointCount())
-                        + " nodes=" + (driver == null || driver.instance() == null ? -1
+                        + " nodes="
+                        + (driver == null || driver.instance() == null
+                                ? -1
                                 : driver.instance().animDynamicsNodes().size());
                 if (!state.equals(ctx.get(PREVIEW_STATE))) {
                     ctx.put(PREVIEW_STATE, state);
                     ctx.log(state);
                 }
-                return driver != null && driver.instance() != null && driver.poseSkeleton() != null
+                return driver != null
+                        && driver.instance() != null
+                        && driver.poseSkeleton() != null
                         && driver.instance().animDynamicsNodes().size() == SkirtExample.CHAINS.size();
             });
             g.check("and every chain is built there, not just in the world", ctx -> {
@@ -221,8 +233,8 @@ public class SkirtPhysicsScenario implements UIScenario {
                         bodies += sim.chain().bodyCount();
                     }
                 }
-                ctx.log(built + " of " + SkirtExample.CHAINS.size() + " chains built in the preview, "
-                        + bodies + " bodies between them");
+                ctx.log(built + " of " + SkirtExample.CHAINS.size() + " chains built in the preview, " + bodies
+                        + " bodies between them");
                 // 11 panels of four and a sash of seven
                 return built == SkirtExample.CHAINS.size() && bodies == 51;
             });
@@ -244,13 +256,13 @@ public class SkirtPhysicsScenario implements UIScenario {
                 ctx.log("nothing selected: " + drawn + " chain pixels");
                 return drawn < 40;
             });
-            g.step("select one Anim Dynamics node", ctx ->
-                    selectChain(ctx, SkirtExample.CHAINS.getFirst().root()));
+            g.step(
+                    "select one Anim Dynamics node",
+                    ctx -> selectChain(ctx, SkirtExample.CHAINS.getFirst().root()));
             g.settleMs(800).check("selecting one draws that one", ctx -> {
                 int drawn = chainPixels();
                 ctx.put(CHAIN_ONE, drawn);
-                ctx.log("one selected: " + drawn + " chain pixels (nothing selected was "
-                        + ctx.get(CHAIN_NONE) + ")");
+                ctx.log("one selected: " + drawn + " chain pixels (nothing selected was " + ctx.get(CHAIN_NONE) + ")");
                 // ⚠️ 50 and not the 100 this was, because the preview now ANIMATES: the subject used
                 // to stand in one pose for ever, so one chain drew the same pixels every run, and it
                 // plays an idle now, so the panel it draws moves with the hips. Measured at 104 and
@@ -258,19 +270,16 @@ public class SkirtPhysicsScenario implements UIScenario {
                 // that was working. One chain against nothing is the question, and nothing reads 0.
                 return drawn > ctx.<Integer>get(CHAIN_NONE) + 50;
             });
-            g.step("turn Show All on", ctx ->
-                    ComponentGizmos.setShowAll(AnimDynamicsGizmo.KIND, true));
+            g.step("turn Show All on", ctx -> ComponentGizmos.setShowAll(AnimDynamicsGizmo.KIND, true));
             g.settleMs(800).check("and Show All draws the rest of them", ctx -> {
                 int drawn = chainPixels();
-                ctx.log("show all: " + drawn + " chain pixels against " + ctx.get(CHAIN_ONE)
-                        + " for one chain");
+                ctx.log("show all: " + drawn + " chain pixels against " + ctx.get(CHAIN_ONE) + " for one chain");
                 // ⚠️ Not "twelve times as many": they overlap, and the panels behind the model are
                 // drawn over it. Twice is far outside what one chain can wobble by between frames.
                 return drawn > ctx.<Integer>get(CHAIN_ONE) * 2;
             });
             g.screenshot("02_abp_preview_show_all");
-            g.step("put Show All back", ctx ->
-                    ComponentGizmos.setShowAll(AnimDynamicsGizmo.KIND, false));
+            g.step("put Show All back", ctx -> ComponentGizmos.setShowAll(AnimDynamicsGizmo.KIND, false));
         });
 
         // ⚠️⚠️⚠️ The fact Basic Settings' Preview Subject row broke on, pinned where the next person
@@ -313,7 +322,8 @@ public class SkirtPhysicsScenario implements UIScenario {
                 int expected = 0;
                 for (AnimDynamicsNode node : driver.instance().animDynamicsNodes()) {
                     AnimDynamicsSim sim = node.sim(driver.instance());
-                    lines += gizmo.authoredEdges(driver, node, sim.modelUnitsPerBlock()).size();
+                    lines += gizmo.authoredEdges(driver, node, sim.modelUnitsPerBlock())
+                            .size();
                     expected += sim.chain().bodyCount() * AnimDynamicsGizmo.EDGES_PER_BODY;
                 }
                 ctx.log(lines + " authored lines against " + expected + " for the built chains");
@@ -337,16 +347,22 @@ public class SkirtPhysicsScenario implements UIScenario {
                 // Not `additive` either: the player's own model would be drawn inside the character.
                 .server("wear the skirt", sc -> {
                     ResourceLocation prefab = sc.get(PREFAB);
-                    sc.server().getCommands().performPrefixedCommand(
-                            sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                            "es mount @s " + MOUNT + " " + prefab + " replace");
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(
+                                    sc.player()
+                                            .createCommandSourceStack()
+                                            .withPermission(4)
+                                            .withSuppressedOutput(),
+                                    "es mount @s " + MOUNT + " " + prefab + " replace");
                 });
         s.step("look at it from behind", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
 
         s.group("twelve chains, one per panel of the rig", g -> {
             g.timeoutMs(30_000).waitUntil("the player's own copy of the blueprint resolves", ctx -> {
                 AnimationBlueprintComponent blueprint = abp(ctx);
-                return blueprint != null && blueprint.instance() != null
+                return blueprint != null
+                        && blueprint.instance() != null
                         && nodes(ctx).size() == SkirtExample.CHAINS.size();
             });
             g.timeoutMs(30_000).waitUntil("every chain is built, on the bones the recipe named", ctx -> {
@@ -363,7 +379,8 @@ public class SkirtPhysicsScenario implements UIScenario {
                         report.add(chain.root() + "=?");
                         continue;
                     }
-                    String last = skeleton.joint(built.jointOf(built.bodyCount() - 1)).name();
+                    String last =
+                            skeleton.joint(built.jointOf(built.bodyCount() - 1)).name();
                     report.add(chain.root() + "=" + built.bodyCount() + "→" + last);
                     all &= last.equals(chain.tip());
                 }
@@ -457,8 +474,7 @@ public class SkirtPhysicsScenario implements UIScenario {
                             || Math.abs(settings.componentLinearVelScale - SkirtExample.VEL_SCALE) > 0.01f
                             || Math.abs(settings.simSpaceAngularAlpha - SkirtExample.SPIN_ALPHA) > 0.01f
                             || Math.abs(settings.maxAngularVelocity - SkirtExample.MAX_SPIN) > 0.01f
-                            || Math.abs(settings.maxAngularAcceleration
-                                    - SkirtExample.MAX_SPIN_ACCELERATION) > 0.01f) {
+                            || Math.abs(settings.maxAngularAcceleration - SkirtExample.MAX_SPIN_ACCELERATION) > 0.01f) {
                         ctx.log(chain.root() + " got spring=" + settings.angularSpringConstant
                                 + " damping=" + settings.angularDamping
                                 + " hz=" + settings.substepHz
@@ -495,16 +511,18 @@ public class SkirtPhysicsScenario implements UIScenario {
                             // the two answers this has to tell apart — and under a cone the twist is
                             // free, which is the defect this setting exists to prevent
                             || waist.angularConstraintType
-                                    != com.lowdragmc.entitystudio.core.animdynamics
-                                            .AnimPhysAngularConstraintType.Angular) {
+                                    != com.lowdragmc.entitystudio.core.animdynamics.AnimPhysAngularConstraintType
+                                            .Angular) {
                         ctx.log(chain.root() + " rows = " + waist.angularConstraintType + " waist "
                                 + waist.angularLimitsMax.x + "° hem " + hem.angularLimitsMax.x
                                 + "° thickness " + waist.sphereCollisionRadius);
                         return false;
                     }
                 }
-                ctx.log("rows per chain = " + SkirtExample.CHAINS.stream()
-                        .map(c -> String.valueOf(c.bones().size())).toList()
+                ctx.log("rows per chain = "
+                        + SkirtExample.CHAINS.stream()
+                                .map(c -> String.valueOf(c.bones().size()))
+                                .toList()
                         + ", limits " + SkirtExample.SWING_AT_WAIST + "° … "
                         + SkirtExample.SWING_AT_HEM + "°");
                 return true;
@@ -514,12 +532,15 @@ public class SkirtPhysicsScenario implements UIScenario {
                     AnimDynamicsNode node = nodeOf(ctx, chain.root());
                     if (node == null || node.sphericalLimits().size() != 4) {
                         ctx.log(chain.root() + " has "
-                                + (node == null ? "no node" : node.sphericalLimits().size() + " balls"));
+                                + (node == null
+                                        ? "no node"
+                                        : node.sphericalLimits().size() + " balls"));
                         return false;
                     }
                 }
                 Skeleton skeleton = skeleton(ctx);
-                AnimDynamicsNode first = nodeOf(ctx, SkirtExample.CHAINS.getFirst().root());
+                AnimDynamicsNode first =
+                        nodeOf(ctx, SkirtExample.CHAINS.getFirst().root());
                 if (skeleton == null || first == null) {
                     return false;
                 }
@@ -532,8 +553,8 @@ public class SkirtPhysicsScenario implements UIScenario {
                         return false;
                     }
                 }
-                ctx.log("balls: " + first.sphericalLimits().size() + " on "
-                        + SkirtExample.THIGH_L + "/" + SkirtExample.THIGH_R);
+                ctx.log("balls: " + first.sphericalLimits().size() + " on " + SkirtExample.THIGH_L + "/"
+                        + SkirtExample.THIGH_R);
                 return true;
             });
         });
@@ -579,10 +600,9 @@ public class SkirtPhysicsScenario implements UIScenario {
                 float now = radius(tips);
                 Float before = ctx.get(LAST_RADIUS);
                 ctx.put(LAST_RADIUS, now);
-                int still = before != null && Math.abs(now - before) < 0.0004f
-                        ? ctx.<Integer>get(STILL_FOR) + 1 : 0;
+                int still = before != null && Math.abs(now - before) < 0.0004f ? ctx.<Integer>get(STILL_FOR) + 1 : 0;
                 ctx.put(STILL_FOR, still);
-                return still >= 60;   // half a second in which it has not moved half a millimetre
+                return still >= 60; // half a second in which it has not moved half a millimetre
             });
             g.check("it settles into a flare rather than a tube", ctx -> {
                 Vector3f[] tips = tips(ctx);
@@ -593,8 +613,8 @@ public class SkirtPhysicsScenario implements UIScenario {
                 ctx.put(REST_TIPS, tips);
                 ctx.put(REST_RADIUS, radius(tips));
                 float kept = radius(tips) / radius(bind);
-                ctx.log("the hem rests at " + radius(tips) + " blocks out, " + (kept * 100f)
-                        + "% of the " + radius(bind) + " the bind pose gave it");
+                ctx.log("the hem rests at " + radius(tips) + " blocks out, " + (kept * 100f) + "% of the "
+                        + radius(bind) + " the bind pose gave it");
                 // ⚠️ A floor with the measurement well inside it. Below about half, the cone has
                 // become a tube around the knees — which is what a spring of zero does, and it is a
                 // different garment rather than a softer one.
@@ -678,8 +698,8 @@ public class SkirtPhysicsScenario implements UIScenario {
             g.check("on average the hem is behind the body, not under it", ctx -> {
                 float mean = ctx.<Float>get(LAG_SUM) / Math.max(1, ctx.<Integer>get(SAMPLES));
                 ctx.put(WALK_LAG, mean);
-                ctx.log("the hem trails by " + mean + " blocks on average over "
-                        + ctx.get(SAMPLES) + " samples, travelling " + travelDirection(ctx));
+                ctx.log("the hem trails by " + mean + " blocks on average over " + ctx.get(SAMPLES)
+                        + " samples, travelling " + travelDirection(ctx));
                 // ⚠️ Between the two readings rather than just under the one that passes: this measures
                 // 0.038 as authored and −0.006 with the scale at Unreal's zero (the control below), so
                 // a bar at 0.02 separates them with room on both sides. A bar tucked under 0.038 would
@@ -696,8 +716,8 @@ public class SkirtPhysicsScenario implements UIScenario {
                 int n = Math.max(1, ctx.<Integer>get(SAMPLES));
                 float root = ctx.<Float>get(BEND_ROOT) / n;
                 float tip = ctx.<Float>get(BEND_TIP) / n;
-                ctx.log("while walking, the waist link is " + root + "° off the bind pose and the hem "
-                        + "link " + tip + "° — ratio " + (root < 0.01f ? 0f : tip / root));
+                ctx.log("while walking, the waist link is " + root + "° off the bind pose and the hem " + "link " + tip
+                        + "° — ratio " + (root < 0.01f ? 0f : tip / root));
                 // ⚠️ Above 1 by a margin. It reads 0.59 with one limit for every link and a stiff
                 // spring — the panel hinges at the waist and the rest comes along. One is the
                 // rigid-rotation line, so the bar is over it.
@@ -715,13 +735,12 @@ public class SkirtPhysicsScenario implements UIScenario {
                     node.settings().componentLinearVelScale = 0f;
                 }
             });
-            g.timeoutMs(30_000).waitUntil("the same body at the same speed hangs under the hips again",
-                    ctx -> {
-                        float lag = lag(ctx);
-                        ctx.log("lag " + lag + " with the scale at 0 (it was " + ctx.get(WALK_LAG)
-                                + " at " + SkirtExample.VEL_SCALE + ")");
-                        return lag < Math.max(0.015f, ctx.<Float>get(WALK_LAG) * 0.35f);
-                    });
+            g.timeoutMs(30_000).waitUntil("the same body at the same speed hangs under the hips again", ctx -> {
+                float lag = lag(ctx);
+                ctx.log("lag " + lag + " with the scale at 0 (it was " + ctx.get(WALK_LAG) + " at "
+                        + SkirtExample.VEL_SCALE + ")");
+                return lag < Math.max(0.015f, ctx.<Float>get(WALK_LAG) * 0.35f);
+            });
             g.screenshot("22_skirt_without_the_scale");
             g.step("and give it back", ctx -> {
                 for (AnimDynamicsNode node : nodes(ctx)) {
@@ -791,14 +810,14 @@ public class SkirtPhysicsScenario implements UIScenario {
                 ctx.put(SETTLE_MAX, Math.max(ctx.<Float>get(SETTLE_MAX), worst(tips, rest)));
                 int taken = ctx.<Integer>get(SAMPLES) + 1;
                 ctx.put(SAMPLES, taken);
-                return taken >= 300;   // about two and a half seconds, so two full swings
+                return taken >= 300; // about two and a half seconds, so two full swings
             });
             g.check("and the skirt is back where it hangs, not still swinging", ctx -> {
                 Vector3f[] tips = tips(ctx);
                 Vector3f[] rest = ctx.get(REST_TIPS);
                 float peak = ctx.get(SETTLE_MAX);
-                ctx.log("over " + ctx.get(SAMPLES) + " samples the worst any hem got from where it had "
-                        + "rested was " + peak + " blocks; it ends at " + perChain(tips, rest));
+                ctx.log("over " + ctx.get(SAMPLES) + " samples the worst any hem got from where it had " + "rested was "
+                        + peak + " blocks; it ends at " + perChain(tips, rest));
                 return peak < REST_TOLERANCE;
             });
         });
@@ -831,8 +850,7 @@ public class SkirtPhysicsScenario implements UIScenario {
         // the control: turn the body on the spot, with no travel to confuse it, and put it back.
         s.group("turning the body moves the skirt, and does not fling it", g -> {
             g.step("borrow a leash that lets the camera turn the body", ctx -> setLeash(ctx, 0f));
-            g.server("and on the server, or the two predict different rules",
-                    sc -> setServerLeash(sc, 0f));
+            g.server("and on the server, or the two predict different rules", sc -> setServerLeash(sc, 0f));
             g.step("start from Unreal's zero — the control", ctx -> {
                 for (AnimDynamicsNode node : nodes(ctx)) {
                     node.settings().simSpaceAngularAlpha = 0f;
@@ -974,9 +992,14 @@ public class SkirtPhysicsScenario implements UIScenario {
         // runs next. The character ships with none (SkirtExample.ORIENT_TO_MOVEMENT).
         s.teardownServer("take the skirt off the player again", sc -> {
             setServerLeash(sc, NO_LEASH);
-            sc.server().getCommands().performPrefixedCommand(
-                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                    "es unmount @s " + MOUNT);
+            sc.server()
+                    .getCommands()
+                    .performPrefixedCommand(
+                            sc.player()
+                                    .createCommandSourceStack()
+                                    .withPermission(4)
+                                    .withSuppressedOutput(),
+                            "es unmount @s " + MOUNT);
         });
     }
 
@@ -1015,8 +1038,7 @@ public class SkirtPhysicsScenario implements UIScenario {
      * the mode turns at the mover's own rate toward where it is going.
      */
     private static void leash(@Nullable MovementComponent mover, float leash) {
-        WalkingMode walking = mover == null ? null
-                : mover.findMode(MovementModes.WALKING, WalkingMode.class);
+        WalkingMode walking = mover == null ? null : mover.findMode(MovementModes.WALKING, WalkingMode.class);
         if (walking == null) {
             return;
         }
@@ -1063,8 +1085,7 @@ public class SkirtPhysicsScenario implements UIScenario {
         Vector3f[] rest = ctx.get(REST_TIPS);
         if (rest != null) {
             Vector3f moved = centre(tips).sub(centre(rest));
-            ctx.put(MOVE_SUM, ctx.<Float>get(MOVE_SUM)
-                    + (float) Math.sqrt(moved.x * moved.x + moved.z * moved.z));
+            ctx.put(MOVE_SUM, ctx.<Float>get(MOVE_SUM) + (float) Math.sqrt(moved.x * moved.x + moved.z * moved.z));
         }
         float radius = radius(tips);
         ctx.put(RADIUS_SUM, ctx.<Float>get(RADIUS_SUM) + radius);
@@ -1178,8 +1199,7 @@ public class SkirtPhysicsScenario implements UIScenario {
                 pose.matrix(joint).transformPosition(centre.set(limit.offset));
                 for (int i = 0; i < chain.bodyCount(); i++) {
                     sim.simToModel().transformPosition(at.set(chain.body(i).position));
-                    float gap = at.distance(centre) - limit.radius
-                            - chain.definition(i).sphereCollisionRadius;
+                    float gap = at.distance(centre) - limit.radius - chain.definition(i).sphereCollisionRadius;
                     if (worst == null || gap < worst) {
                         worst = gap;
                     }
@@ -1272,7 +1292,7 @@ public class SkirtPhysicsScenario implements UIScenario {
             tip += (float) Math.toDegrees(Math.acos(clamp1(now[c][last].dot(bind[c][last]))));
             chains++;
         }
-        return chains == 0 ? null : new float[]{root / chains, tip / chains};
+        return chains == 0 ? null : new float[] {root / chains, tip / chains};
     }
 
     private static float clamp1(float v) {
@@ -1316,7 +1336,9 @@ public class SkirtPhysicsScenario implements UIScenario {
     private static String perChain(Vector3f[] tips, Vector3f[] from) {
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < tips.length; i++) {
-            out.append(i == 0 ? "" : ", ").append(SkirtExample.CHAINS.get(i).tip()).append('=')
+            out.append(i == 0 ? "" : ", ")
+                    .append(SkirtExample.CHAINS.get(i).tip())
+                    .append('=')
                     .append(String.format("%.3f", tips[i].distance(from[i])));
         }
         return out.toString();
@@ -1343,10 +1365,13 @@ public class SkirtPhysicsScenario implements UIScenario {
         if (front < 0 || back < 0) {
             return null;
         }
-        Vector3f direction = pose.matrix(front).getTranslation(new Vector3f())
+        Vector3f direction = pose.matrix(front)
+                .getTranslation(new Vector3f())
                 .sub(pose.matrix(back).getTranslation(new Vector3f()));
         direction.y = 0f;
-        return tree.hostToWorld(new Matrix4f(), 1f).transformDirection(direction).normalize();
+        return tree.hostToWorld(new Matrix4f(), 1f)
+                .transformDirection(direction)
+                .normalize();
     }
 
     /** How far out the hem sits from the character's own axis, averaged over the panels, in blocks. */
@@ -1397,8 +1422,8 @@ public class SkirtPhysicsScenario implements UIScenario {
         if (player == null) {
             return null;
         }
-        Vector3f direction = new Vector3f((float) (player.getX() - player.xOld), 0f,
-                (float) (player.getZ() - player.zOld));
+        Vector3f direction =
+                new Vector3f((float) (player.getX() - player.xOld), 0f, (float) (player.getZ() - player.zOld));
         if (direction.length() >= 1.0E-4f) {
             return direction.normalize();
         }

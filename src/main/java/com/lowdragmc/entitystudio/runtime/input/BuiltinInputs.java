@@ -6,10 +6,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The actions every character already has, and the key bindings that feed them.</b>
@@ -127,8 +126,7 @@ public final class BuiltinInputs {
     private static final Map<String, InputActionDef> ACTIONS = new LinkedHashMap<>();
     private static final Map<String, InputContextDef> CONTEXTS = new LinkedHashMap<>();
 
-    private BuiltinInputs() {
-    }
+    private BuiltinInputs() {}
 
     /**
      * A built-in action, or null when the id is not one.
@@ -177,23 +175,25 @@ public final class BuiltinInputs {
         if (!ACTIONS.isEmpty()) {
             return;
         }
-        ACTIONS.put(MOVE, new InputActionDef()
-                .valueType(InputValueType.AXIS2)
-                // ⚠️ Cumulative, not highest-absolute: W and S must CANCEL. With the default rule,
-                // holding both leaves whichever key was folded in last deciding the direction, and
-                // which one that is depends on the order the bindings happen to be in.
-                .accumulation(ActionAccumulation.CUMULATIVE));
-        ACTIONS.put(LOOK, new InputActionDef()
-                .valueType(InputValueType.AXIS2)
-                .accumulation(ActionAccumulation.CUMULATIVE));
+        ACTIONS.put(
+                MOVE,
+                new InputActionDef()
+                        .valueType(InputValueType.AXIS2)
+                        // ⚠️ Cumulative, not highest-absolute: W and S must CANCEL. With the default rule,
+                        // holding both leaves whichever key was folded in last deciding the direction, and
+                        // which one that is depends on the order the bindings happen to be in.
+                        .accumulation(ActionAccumulation.CUMULATIVE));
+        ACTIONS.put(
+                LOOK, new InputActionDef().valueType(InputValueType.AXIS2).accumulation(ActionAccumulation.CUMULATIVE));
         ACTIONS.put(JUMP, button());
         ACTIONS.put(SNEAK, button());
         ACTIONS.put(SPRINT, button());
         // ⚠️ The one built-in action with a trigger on it. Everything else here fires while its key
         // is down; this one has to fire once, on the second press, or "toggle" would mean "flip
         // twenty times a second while jumping".
-        ACTIONS.put(TOGGLE_FLY, button().trigger(
-                new com.lowdragmc.entitystudio.runtime.input.triggers.RepeatedPressTrigger()));
+        ACTIONS.put(
+                TOGGLE_FLY,
+                button().trigger(new com.lowdragmc.entitystudio.runtime.input.triggers.RepeatedPressTrigger()));
 
         CONTEXTS.put(DEFAULT_CONTROLS, defaultControls());
     }
@@ -221,11 +221,10 @@ public final class BuiltinInputs {
     private static InputContextDef defaultControls() {
         InputContextDef context = new InputContextDef();
         context.bind(new InputBinding(KeySpec.vanilla("key.forward"), new InputMappingDef(MOVE)));
-        context.bind(new InputBinding(KeySpec.vanilla("key.back"),
-                new InputMappingDef(MOVE).modifier(negateX())));
-        context.bind(new InputBinding(KeySpec.vanilla("key.left"),
-                new InputMappingDef(MOVE).modifier(swizzle())));
-        context.bind(new InputBinding(KeySpec.vanilla("key.right"),
+        context.bind(new InputBinding(KeySpec.vanilla("key.back"), new InputMappingDef(MOVE).modifier(negateX())));
+        context.bind(new InputBinding(KeySpec.vanilla("key.left"), new InputMappingDef(MOVE).modifier(swizzle())));
+        context.bind(new InputBinding(
+                KeySpec.vanilla("key.right"),
                 new InputMappingDef(MOVE).modifier(negateX()).modifier(swizzle())));
 
         context.bind(new InputBinding(KeySpec.vanilla("key.jump"), new InputMappingDef(JUMP)));

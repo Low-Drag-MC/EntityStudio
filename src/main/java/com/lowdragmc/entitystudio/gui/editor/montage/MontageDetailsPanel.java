@@ -20,6 +20,7 @@ public class MontageDetailsPanel extends UIElement implements TimelineHost.Detai
 
     @Nullable
     private IConfigurable pushed;
+
     private boolean rebuildPending;
     private int drawnVersion = -1;
 
@@ -68,12 +69,16 @@ public class MontageDetailsPanel extends UIElement implements TimelineHost.Detai
 
     private void rebuild() {
         drawnVersion = state.document.version();
-        inspector.inspect(pushed != null ? pushed : IConfigurable.create(group -> {
-            group.addConfigurator(DetailsRows.readOnlyRow("es.montage.name", state.document::name));
-            group.addConfigurator(DetailsRows.readOnlyRow("es.montage.length",
-                    () -> String.format(java.util.Locale.ROOT, "%.3fs", state.document.duration())));
-            group.addConfigurator(DetailsRows.readOnlyRow("es.montage.summary", state.document::summary));
-        }));
+        inspector.inspect(
+                pushed != null
+                        ? pushed
+                        : IConfigurable.create(group -> {
+                            group.addConfigurator(DetailsRows.readOnlyRow("es.montage.name", state.document::name));
+                            group.addConfigurator(DetailsRows.readOnlyRow(
+                                    "es.montage.length",
+                                    () -> String.format(java.util.Locale.ROOT, "%.3fs", state.document.duration())));
+                            group.addConfigurator(
+                                    DetailsRows.readOnlyRow("es.montage.summary", state.document::summary));
+                        }));
     }
-
 }

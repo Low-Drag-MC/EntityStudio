@@ -28,7 +28,21 @@ public class SourceActorSelection extends TargetingTask {
             return;
         }
         Vec3 at = source.position();
-        request.add(new HitResult(source, null, null, null, CollisionChannels.BODY_ID, at, at, new Vector3f(),
-                0f, 0.0, at, at, false, false, null));
+        request.add(new HitResult(
+                source,
+                null,
+                null,
+                null,
+                CollisionChannels.BODY_ID,
+                at,
+                at,
+                new Vector3f(),
+                0f,
+                0.0,
+                at,
+                at,
+                false,
+                false,
+                null));
     }
 }

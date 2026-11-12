@@ -11,8 +11,7 @@ import org.joml.Vector3f;
  */
 final class Worlds {
 
-    private Worlds() {
-    }
+    private Worlds() {}
 
     /** Empty space: nothing collides, nothing supports. */
     static final MoveExecutor NOWHERE = (delta, out) -> {
@@ -86,8 +85,7 @@ final class Worlds {
     }
 
     /** Runs {@code ticks} of the solver and hands back the distance travelled. */
-    static Vector3f run(MoveState state, MoveInput input, MoveEnv env, ModeTable modes,
-                        MoveExecutor world, int ticks) {
+    static Vector3f run(MoveState state, MoveInput input, MoveEnv env, ModeTable modes, MoveExecutor world, int ticks) {
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         Vector3f travelled = new Vector3f();
         MoveExecutor recording = new MoveExecutor() {

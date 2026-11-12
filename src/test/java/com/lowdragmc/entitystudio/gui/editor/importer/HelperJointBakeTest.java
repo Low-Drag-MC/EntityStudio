@@ -1,24 +1,23 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
-import org.joml.Matrix4f;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * {@link ImportSettings#bakeHelperJoints} on the Wither Queen's problem in miniature: an unweighted
@@ -30,6 +29,7 @@ class HelperJointBakeTest {
     private static final float EPS = 1e-4f;
     /** The skull's own bind turn and size: with neither, every rotation composed here is the identity. */
     private static final Quaternionf SKULL_TIP = new Quaternionf().rotationX((float) Math.toRadians(30));
+
     private static final float SKULL_SCALE = 1.5f;
 
     @TempDir
@@ -54,16 +54,17 @@ class HelperJointBakeTest {
     void everyKeyDrawsTheSameAsBefore() throws IOException {
         ImportResult as = importWith(false);
         ImportResult baked = importWith(true);
-        for (String name : new String[]{"still", "turned", "walk"}) {
-            for (float t : new float[]{0f, 1f}) {
+        for (String name : new String[] {"still", "turned", "walk"}) {
+            for (float t : new float[] {0f, 1f}) {
                 ModelPose before = modelAt(as, clip(as, name), t);
                 ModelPose after = modelAt(baked, clip(baked, name), t);
-                for (String joint : new String[]{"Root", "Skull"}) {
+                for (String joint : new String[] {"Root", "Skull"}) {
                     int index = baked.skeleton().indexOf(joint);
                     Vector3f was = before.matrix(index).getTranslation(new Vector3f());
                     Vector3f now = after.matrix(index).getTranslation(new Vector3f());
                     assertEquals(0f, was.distance(now), EPS, name + " at " + t + ": " + joint + " moved");
-                    assertTrue(before.matrix(index).equals(after.matrix(index), EPS),
+                    assertTrue(
+                            before.matrix(index).equals(after.matrix(index), EPS),
                             name + " at " + t + ": " + joint + " turned");
                 }
             }
@@ -85,9 +86,14 @@ class HelperJointBakeTest {
         assertNotNull(walk.rootMotion(), "the root is the root motion joint, unweighted as it is");
         assertEquals("Root", walk.rootMotion().jointName());
         ImportIssue report = baked.issues().stream()
-                .filter(issue -> issue.code().equals("helper_joints_baked")).findFirst().orElseThrow();
-        assertTrue(report.message().contains("Helper") && report.message().contains("Pelvis")
-                && !report.message().contains("Root"), report.message());
+                .filter(issue -> issue.code().equals("helper_joints_baked"))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(
+                report.message().contains("Helper")
+                        && report.message().contains("Pelvis")
+                        && !report.message().contains("Root"),
+                report.message());
     }
 
     @Test
@@ -98,14 +104,19 @@ class HelperJointBakeTest {
 
     private ImportResult importWith(boolean bake) throws IOException {
         // no loop: a looping clip sampled at its duration wraps back to key 0
-        ImportResult result = new GltfImporter().importModel(writeHelperGltf().toFile(),
-                new ImportSettings(1f, false, false, true, 0f).withHelperJointsBaked(bake));
+        ImportResult result = new GltfImporter()
+                .importModel(
+                        writeHelperGltf().toFile(),
+                        new ImportSettings(1f, false, false, true, 0f).withHelperJointsBaked(bake));
         assertTrue(result.success(), "issues: " + result.issues());
         return result;
     }
 
     private static Clip clip(ImportResult result, String name) {
-        return result.clips().stream().filter(c -> c.name().equals(name)).findFirst().orElseThrow();
+        return result.clips().stream()
+                .filter(c -> c.name().equals(name))
+                .findFirst()
+                .orElseThrow();
     }
 
     private static LocalPose poseAt(ImportResult result, Clip clip, float t) {
@@ -147,7 +158,7 @@ class HelperJointBakeTest {
         buffer.putFloat(2).putFloat(1).putFloat(0);
         buffer.putFloat(1).putFloat(2).putFloat(0);
         // JOINTS_0 @36: every vertex on Skull (joint 3)
-        buffer.put(new byte[]{3, 0, 0, 0, 3, 0, 0, 0, 3, 0, 0, 0});
+        buffer.put(new byte[] {3, 0, 0, 0, 3, 0, 0, 0, 3, 0, 0, 0});
         // WEIGHTS_0 @48
         for (int v = 0; v < 3; v++) {
             buffer.putFloat(1).putFloat(0).putFloat(0).putFloat(0);
@@ -156,10 +167,23 @@ class HelperJointBakeTest {
         buffer.putShort((short) 0).putShort((short) 1).putShort((short) 2).putShort((short) 0);
         // inverse binds @104 — column-major: Root at the origin, Helper and Pelvis at y=1, Skull at
         // (1,1,0) tipped and scaled
-        Matrix4f[] binds = {new Matrix4f(), new Matrix4f().translation(0, 1, 0),
-                new Matrix4f().translation(0, 1, 0),
-                new Matrix4f().translationRotateScale(1, 1, 0, SKULL_TIP.x, SKULL_TIP.y, SKULL_TIP.z, SKULL_TIP.w,
-                        SKULL_SCALE, SKULL_SCALE, SKULL_SCALE)};
+        Matrix4f[] binds = {
+            new Matrix4f(),
+            new Matrix4f().translation(0, 1, 0),
+            new Matrix4f().translation(0, 1, 0),
+            new Matrix4f()
+                    .translationRotateScale(
+                            1,
+                            1,
+                            0,
+                            SKULL_TIP.x,
+                            SKULL_TIP.y,
+                            SKULL_TIP.z,
+                            SKULL_TIP.w,
+                            SKULL_SCALE,
+                            SKULL_SCALE,
+                            SKULL_SCALE)
+        };
         for (Matrix4f bind : binds) {
             for (float value : bind.invert().get(new float[16])) {
                 buffer.putFloat(value);
@@ -192,7 +216,8 @@ class HelperJointBakeTest {
         }
 
         String b64 = Base64.getEncoder().encodeToString(buffer.array());
-        String json = """
+        String json =
+                """
                 {
                   "asset": {"version": "2.0"},
                   "scene": 0,
@@ -266,8 +291,9 @@ class HelperJointBakeTest {
                   ],
                   "buffers": [{"byteLength": 536, "uri": "data:application/octet-stream;base64,$B64$"}]
                 }
-                """.replace("$B64$", b64)
-                .replace("$TIP$", SKULL_TIP.x + ", " + SKULL_TIP.y + ", " + SKULL_TIP.z + ", " + SKULL_TIP.w);
+                """
+                        .replace("$B64$", b64)
+                        .replace("$TIP$", SKULL_TIP.x + ", " + SKULL_TIP.y + ", " + SKULL_TIP.z + ", " + SKULL_TIP.w);
         Path file = tempDir.resolve("helper.gltf");
         Files.writeString(file, json);
         return file;

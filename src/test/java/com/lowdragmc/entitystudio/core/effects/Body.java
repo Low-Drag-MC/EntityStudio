@@ -5,7 +5,6 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -33,13 +32,15 @@ final class Body implements EffectComponent.EffectTarget {
     final GameplayTagContainer tags = held.immutable();
     /** Who the tags coming off together tell ({@link #removeTags}), gathered as their counts move — or null. */
     private List<Runnable> gathered;
+
     final Map<String, EffectDef> library = new HashMap<>();
     final ActiveEffects effects = new ActiveEffects(this);
     final List<String> cancelled = new ArrayList<>();
     /** Told of each tag as it goes on, after it went on — where a tag-triggered ability would start. */
-    java.util.function.Consumer<GameplayTag> onTagAdded = tag -> { };
+    java.util.function.Consumer<GameplayTag> onTagAdded = tag -> {};
     /** Told of each tag as it comes off — where a tag-held ability would be cancelled. */
-    java.util.function.Consumer<GameplayTag> onTagRemoved = tag -> { };
+    java.util.function.Consumer<GameplayTag> onTagRemoved = tag -> {};
+
     float nextRandom = 0f;
     /** Whether this copy decides — false for a client predicting, which may not take an effect off. */
     boolean authority = true;
@@ -67,8 +68,8 @@ final class Body implements EffectComponent.EffectTarget {
 
     @Override
     public Runnable onTagNewOrRemoved(GameplayTag tag, Runnable changed) {
-        GameplayTagCountContainer.Registration registration = counts.addListener(tag,
-                GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (moved, now, was) -> {
+        GameplayTagCountContainer.Registration registration =
+                counts.addListener(tag, GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (moved, now, was) -> {
                     if (gathered != null) {
                         gathered.add(changed);
                     } else {
@@ -108,7 +109,8 @@ final class Body implements EffectComponent.EffectTarget {
 
     @Override
     public void removeTag(GameplayTag tag, int count) {
-        // never below none, as the counts are: a release of what nobody holds is lost, so a grant that comes after it is
+        // never below none, as the counts are: a release of what nobody holds is lost, so a grant that comes after it
+        // is
         // held for good
         count(tag, -count);
         onTagRemoved.accept(tag);

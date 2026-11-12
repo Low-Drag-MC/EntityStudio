@@ -20,8 +20,7 @@ import net.minecraft.nbt.CompoundTag;
  */
 public final class CalculationLookup {
 
-    private CalculationLookup() {
-    }
+    private CalculationLookup() {}
 
     /**
      * The settings of the formula named by {@code ref}, or {@link CalculationSettings#NONE}.
@@ -38,9 +37,10 @@ public final class CalculationLookup {
         for (var entry : CalculationResource.INSTANCE.getResourceInstance().listAllResourceEntries()) {
             if (entry.path().getPathWithType().equalsIgnoreCase(ref)
                     || entry.getResourceName().equalsIgnoreCase(ref)) {
-                CompoundTag payload = CalculationResource.INSTANCE.getResourceInstance()
-                        .getResource(entry.path());
-                return payload == null ? CalculationSettings.NONE
+                CompoundTag payload =
+                        CalculationResource.INSTANCE.getResourceInstance().getResource(entry.path());
+                return payload == null
+                        ? CalculationSettings.NONE
                         : CalculationCodec.read(ref, payload).settings();
             }
         }

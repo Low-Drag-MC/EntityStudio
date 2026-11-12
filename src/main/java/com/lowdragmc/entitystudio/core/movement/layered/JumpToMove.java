@@ -4,11 +4,11 @@ import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.VectorCurve;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
@@ -44,8 +44,7 @@ import org.joml.Vector3f;
  */
 public final class JumpToMove extends LayeredMove {
 
-    public static final LayeredMoveType<JumpToMove> TYPE =
-            LayeredMoves.register("es:jump_to", JumpToMove::new);
+    public static final LayeredMoveType<JumpToMove> TYPE = LayeredMoves.register("es:jump_to", JumpToMove::new);
 
     /** How far along the facing the arc travels, in blocks. Zero is straight up and down. */
     public float jumpDistance;
@@ -116,10 +115,11 @@ public final class JumpToMove extends LayeredMove {
     }
 
     @Override
-    public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                SharedSettings settings, ProposedMove out) {
+    public boolean generateMove(
+            MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
         if (!(duration > 0f) || !(input.dt > 0f)) {
-            WarnOnce.warn("jump-to-duration",
+            WarnOnce.warn(
+                    "jump-to-duration",
                     "a Jump To layered move was queued with a duration of {} and did nothing: it is "
                             + "a path travelled over time, so there is no such thing as an instant one",
                     duration);
@@ -178,6 +178,7 @@ public final class JumpToMove extends LayeredMove {
      * cannot write into each other's.
      */
     private final Vector3f here = new Vector3f();
+
     private final Vector3f there = new Vector3f();
 
     @Override

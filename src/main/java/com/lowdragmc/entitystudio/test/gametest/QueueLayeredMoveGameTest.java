@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileReport;
 import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
@@ -22,9 +25,6 @@ import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
-
 /**
  * <b>Queue Layered Move finds the graph where the body's mover runs it, and a queued move can be ended by its tag</b>
  * (doc 52 §4.19.21): a body whose tree carries a library of its own — a test's, a preview's — queued a move this side's
@@ -36,8 +36,7 @@ public final class QueueLayeredMoveGameTest {
 
     private static final String REF = "estest:queue/body_only";
 
-    private QueueLayeredMoveGameTest() {
-    }
+    private QueueLayeredMoveGameTest() {}
 
     /**
      * ⭐ A movement graph only the body's own library has: this side's library has not got it, the body's queue makes it;

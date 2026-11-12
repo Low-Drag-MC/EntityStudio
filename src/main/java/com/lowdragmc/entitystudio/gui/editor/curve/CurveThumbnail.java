@@ -2,13 +2,12 @@ package com.lowdragmc.entitystudio.gui.editor.curve;
 
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import net.minecraft.client.gui.GuiGraphics;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
+import net.minecraft.client.gui.GuiGraphics;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
 /**
  * <b>A curve's shape, small</b> (doc 53): the curve across its keys' time, its lowest value at the bottom and its highest at the
@@ -28,9 +27,11 @@ public final class CurveThumbnail implements IGuiTexture {
 
     @Nullable
     private RichCurve sampledCurve;
+
     private int sampledHash;
     /** Per sample, evenly across the keys' time: 0 at the lowest value, 1 at the highest. */
     private float[] heights = new float[0];
+
     private final List<Vector2f> points = new ArrayList<>();
 
     public CurveThumbnail(Supplier<@Nullable RichCurve> curve) {
@@ -38,8 +39,15 @@ public final class CurveThumbnail implements IGuiTexture {
     }
 
     @Override
-    public void draw(GuiGraphics graphics, float mouseX, float mouseY, float x, float y, float width, float height,
-                     float partialTicks) {
+    public void draw(
+            GuiGraphics graphics,
+            float mouseX,
+            float mouseY,
+            float x,
+            float y,
+            float width,
+            float height,
+            float partialTicks) {
         RichCurve shown = curve.get();
         if (shown == null || width < 3 || height < 3) {
             return;

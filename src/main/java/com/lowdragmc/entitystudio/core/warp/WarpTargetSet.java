@@ -2,11 +2,10 @@ package com.lowdragmc.entitystudio.core.warp;
 
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.UnaryOperator;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The warp targets a body has, by name — Unreal's {@code WarpTargets} array on
@@ -110,7 +109,7 @@ public final class WarpTargetSet {
             return;
         }
         targets.clear();
-        targets.addAll(other.targets);   // records are immutable: sharing them is a copy
+        targets.addAll(other.targets); // records are immutable: sharing them is a copy
     }
 
     public void write(ESStateOut out) {

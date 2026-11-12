@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
@@ -10,14 +13,9 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphDebug;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
-
 import java.util.Map;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 /**
  * Per-node debug weights — what the blueprint editor's data-flow overlay and the debugger read to thicken
@@ -30,9 +28,8 @@ public class DebugWeightTest {
     private static final float EPS = 1e-3f;
 
     private static Clip[] clips() {
-        return new Clip[]{
-                constX("a", "spine", 1f, 1f, true),
-                constX("b", "spine", 2f, 1f, true),
+        return new Clip[] {
+            constX("a", "spine", 1f, 1f, true), constX("b", "spine", 2f, 1f, true),
         };
     }
 
@@ -55,7 +52,8 @@ public class DebugWeightTest {
         CompileResult result = AnimGraphCompiler.compile(ir);
         assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
         CompiledAnimGraph graph = result.graph();
-        AnimGraphInstance instance = AnimGraphBinding.bind(graph, skeleton3(), resolver(clips())).newInstance();
+        AnimGraphInstance instance =
+                AnimGraphBinding.bind(graph, skeleton3(), resolver(clips())).newInstance();
         instance.acquireDebug();
         instance.update(0.1f);
 
@@ -82,7 +80,8 @@ public class DebugWeightTest {
         CompileResult result = AnimGraphCompiler.compile(g.build());
         assertTrue(result.success());
         CompiledAnimGraph graph = result.graph();
-        AnimGraphInstance instance = AnimGraphBinding.bind(graph, skeleton3(), resolver(clips())).newInstance();
+        AnimGraphInstance instance =
+                AnimGraphBinding.bind(graph, skeleton3(), resolver(clips())).newInstance();
         instance.acquireDebug();
         instance.update(0.1f);
         assertEquals(1f, weight(instance, graph, playerB), EPS);
@@ -125,7 +124,8 @@ public class DebugWeightTest {
         CompileResult result = AnimGraphCompiler.compile(root.build());
         assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
         CompiledAnimGraph graph = result.graph();
-        AnimGraphInstance instance = AnimGraphBinding.bind(graph, skeleton3(), resolver(clips())).newInstance();
+        AnimGraphInstance instance =
+                AnimGraphBinding.bind(graph, skeleton3(), resolver(clips())).newInstance();
         instance.acquireDebug();
 
         instance.update(0f);
@@ -133,8 +133,8 @@ public class DebugWeightTest {
         assertEquals(0f, weight(instance, graph, walk), EPS);
 
         instance.setBool(instance.paramIndex("Go"), true);
-        instance.update(0f);      // fires the transition
-        instance.update(0.25f);   // a quarter through a 1s crossfade
+        instance.update(0f); // fires the transition
+        instance.update(0.25f); // a quarter through a 1s crossfade
         assertEquals(0.75f, weight(instance, graph, idle), EPS);
         assertEquals(0.25f, weight(instance, graph, walk), EPS);
     }
@@ -154,10 +154,12 @@ public class DebugWeightTest {
         CompiledAnimGraph graph = compileOk(g.build());
         int slot = graph.debugSlot(player.id());
         assertTrue(slot >= 0, "a plain compile carries the map back to the editor graph");
-        assertTrue(graph.debugNodes(player.id()).getFirst() instanceof SequencePlayerNode,
+        assertTrue(
+                graph.debugNodes(player.id()).getFirst() instanceof SequencePlayerNode,
                 "and the node it compiled to: " + graph.debugNodes(player.id()));
 
-        AnimGraphInstance instance = AnimGraphBinding.bind(graph, skeleton3(), resolver(clips())).newInstance();
+        AnimGraphInstance instance =
+                AnimGraphBinding.bind(graph, skeleton3(), resolver(clips())).newInstance();
         instance.update(0.1f);
         // ⚠️ that it has nowhere to record, not that it reads 0 — a weight table that is not there reads 0 too
         assertFalse(instance.isDebugEnabled(), "nobody is debugging it, so it keeps no weight table");
@@ -175,7 +177,8 @@ public class DebugWeightTest {
         IRNode player = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "a"));
         g.wire(player, "pose", out, "result");
         CompiledAnimGraph graph = compileOk(g.build());
-        AnimGraphInstance instance = AnimGraphBinding.bind(graph, skeleton3(), resolver(clips())).newInstance();
+        AnimGraphInstance instance =
+                AnimGraphBinding.bind(graph, skeleton3(), resolver(clips())).newInstance();
 
         instance.acquireDebug();
         instance.acquireDebug();
@@ -215,7 +218,8 @@ public class DebugWeightTest {
         int idleIndex = indexOf(node, idle);
         int walkIndex = indexOf(node, walk);
 
-        AnimGraphInstance instance = AnimGraphBinding.bind(graph, skeleton3(), resolver(clips())).newInstance();
+        AnimGraphInstance instance =
+                AnimGraphBinding.bind(graph, skeleton3(), resolver(clips())).newInstance();
         instance.update(0f);
         instance.update(0.5f);
         assertEquals(idleIndex, node.currentState(instance));
@@ -264,17 +268,26 @@ public class DebugWeightTest {
         List<com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode> copies = graph.debugNodes(player.id());
         assertTrue(copies.size() >= 2, "every copy is kept, not the first: " + copies.size());
 
-        AnimGraphInstance instance = AnimGraphBinding.bind(graph, skeleton3(), resolver(clips())).newInstance();
+        AnimGraphInstance instance =
+                AnimGraphBinding.bind(graph, skeleton3(), resolver(clips())).newInstance();
         instance.acquireDebug();
         instance.update(0.1f);
         instance.update(0.1f);
-        long running = copies.stream().filter(copy -> instance.debugWeightOf(copy) > 0.99f).count();
+        long running = copies.stream()
+                .filter(copy -> instance.debugWeightOf(copy) > 0.99f)
+                .count();
         assertEquals(1, running, "exactly one copy ran: the left call site's");
-        var ran = copies.stream().filter(copy -> instance.debugWeightOf(copy) > 0.99f).findFirst().orElseThrow();
+        var ran = copies.stream()
+                .filter(copy -> instance.debugWeightOf(copy) > 0.99f)
+                .findFirst()
+                .orElseThrow();
 
         instance.setFloat(instance.paramIndex("Alpha"), 1f);
         instance.update(0.1f);
-        var now = copies.stream().filter(copy -> instance.debugWeightOf(copy) > 0.99f).findFirst().orElseThrow();
+        var now = copies.stream()
+                .filter(copy -> instance.debugWeightOf(copy) > 0.99f)
+                .findFirst()
+                .orElseThrow();
         assertTrue(now != ran, "the other call site's copy runs now");
         assertEquals(0f, instance.debugWeightOf(ran), EPS, "and the one that stopped says so this frame");
     }
@@ -300,18 +313,21 @@ public class DebugWeightTest {
         instance.update(0f);
         instance.update(0.5f);
 
-        AnimGraphDebug.LiveState idle = AnimGraphDebug.stateOf(instance, body.idle().id());
+        AnimGraphDebug.LiveState idle =
+                AnimGraphDebug.stateOf(instance, body.idle().id());
         assertNotNull(idle);
         assertEquals(1f, idle.weight(), EPS);
         assertEquals(0.5f, idle.seconds(), EPS, "the current state says how long");
         assertTrue(idle.current());
         assertNull(AnimGraphDebug.stateOf(instance, body.walk().id()), "a state with no weight has no popup");
-        assertEquals(List.of(), AnimGraphDebug.transitionsOf(instance, body.walk().id()));
+        assertEquals(
+                List.of(), AnimGraphDebug.transitionsOf(instance, body.walk().id()));
 
         instance.setBool(instance.paramIndex("Go"), true);
         instance.update(0f);
         instance.update(0.25f);
-        AnimGraphDebug.LiveState walk = AnimGraphDebug.stateOf(instance, body.walk().id());
+        AnimGraphDebug.LiveState walk =
+                AnimGraphDebug.stateOf(instance, body.walk().id());
         idle = AnimGraphDebug.stateOf(instance, body.idle().id());
         assertNotNull(walk);
         assertNotNull(idle);
@@ -320,7 +336,8 @@ public class DebugWeightTest {
         assertEquals(0.75f, idle.weight(), EPS);
         assertEquals(0f, idle.seconds(), EPS, "⭐ and one fading out gets no time, as in Unreal");
         assertFalse(idle.current());
-        List<AnimGraphDebug.LiveTransition> flying = AnimGraphDebug.transitionsOf(instance, body.idle().id());
+        List<AnimGraphDebug.LiveTransition> flying =
+                AnimGraphDebug.transitionsOf(instance, body.idle().id());
         assertEquals(1, flying.size(), "one crossfade in flight");
         assertEquals(body.idle().id(), flying.getFirst().from(), "⭐ from Idle");
         assertEquals(body.walk().id(), flying.getFirst().to(), "⭐ to Walk");
@@ -358,20 +375,23 @@ public class DebugWeightTest {
 
         CompiledAnimGraph graph = compileOk(g.build());
         assertTrue(graph.machinesOfState(body.idle().id()).size() >= 2, "two copies of the machine");
-        AnimGraphInstance instance = AnimGraphBinding.bind(graph, skeleton3(), resolver(clips())).newInstance();
+        AnimGraphInstance instance =
+                AnimGraphBinding.bind(graph, skeleton3(), resolver(clips())).newInstance();
         instance.acquireDebug();
         instance.update(0f);
-        instance.update(1f);    // the left side alone: its machine a second into Idle, the right one not started
+        instance.update(1f); // the left side alone: its machine a second into Idle, the right one not started
 
         instance.setFloat(instance.paramIndex("Alpha"), 0.3f);
         instance.update(0.1f);
-        AnimGraphDebug.LiveState heavierLeft = AnimGraphDebug.stateOf(instance, body.idle().id());
+        AnimGraphDebug.LiveState heavierLeft =
+                AnimGraphDebug.stateOf(instance, body.idle().id());
         assertNotNull(heavierLeft);
         assertTrue(heavierLeft.seconds() > 0.9f, "the left side carries 0.7: its time, " + heavierLeft.seconds());
 
         instance.setFloat(instance.paramIndex("Alpha"), 0.7f);
         instance.update(0.1f);
-        AnimGraphDebug.LiveState heavierRight = AnimGraphDebug.stateOf(instance, body.idle().id());
+        AnimGraphDebug.LiveState heavierRight =
+                AnimGraphDebug.stateOf(instance, body.idle().id());
         assertNotNull(heavierRight);
         assertTrue(heavierRight.seconds() < 0.5f, "now the right carries 0.7: its time, " + heavierRight.seconds());
     }
@@ -401,8 +421,7 @@ public class DebugWeightTest {
     }
 
     /** Idle → Walk on the bool Go, a one-second linear crossfade: a state machine's body and its two states. */
-    private record IdleWalk(IRGraph graph, IRNode idle, IRNode walk) {
-    }
+    private record IdleWalk(IRGraph graph, IRNode idle, IRNode walk) {}
 
     private static IdleWalk idleWalk() {
         GB sm = new GB(IRGraph.STATE_MACHINE);

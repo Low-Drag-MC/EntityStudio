@@ -10,8 +10,7 @@ public final class MeshDrawer implements IComponentDrawer<MeshRendererComponent>
 
     public static final MeshDrawer INSTANCE = new MeshDrawer();
 
-    private MeshDrawer() {
-    }
+    private MeshDrawer() {}
 
     @Override
     public void draw(MeshRendererComponent component, PrefabRenderContext context) {

@@ -45,15 +45,18 @@ public class StanceSettings implements MovementSettings {
             MovementSettingsTypes.register("es:stance", StanceSettings.class, StanceSettings::new);
 
     /** Multiplier applied while sprinting. Vanilla is 1.3. */
-    @Configurable(name = "es.movement.sprint_multiplier",
-            tips = "es.movement.sprint_multiplier.tips")
-    @ConfigNumber(range = {0, 10}, wheel = 0.05)
+    @Configurable(name = "es.movement.sprint_multiplier", tips = "es.movement.sprint_multiplier.tips")
+    @ConfigNumber(
+            range = {0, 10},
+            wheel = 0.05)
     @ScriptProperty
     public float sprintMultiplier = 1.3f;
 
     /** Multiplier applied while crouching. Vanilla is 0.3. */
     @Configurable(name = "es.movement.sneak_multiplier", tips = "es.movement.sneak_multiplier.tips")
-    @ConfigNumber(range = {0, 2}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 2},
+            wheel = 0.05)
     @ScriptProperty
     public float crouchMultiplier = 0.3f;
 
@@ -65,7 +68,9 @@ public class StanceSettings implements MovementSettings {
      * say how far below.
      */
     @Configurable(name = "es.movement.prone_multiplier", tips = "es.movement.prone_multiplier.tip")
-    @ConfigNumber(range = {0, 2}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 2},
+            wheel = 0.05)
     @ScriptProperty
     public float proneMultiplier = 0.15f;
 

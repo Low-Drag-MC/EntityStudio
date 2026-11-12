@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The numbers no table can express — Unreal's {@code UGameplayModMagnitudeCalculation} ("MMC"), as a registry of named
@@ -26,14 +25,16 @@ public final class CustomMagnitudes {
          * @param target the receiver's attributes
          * @param caller what the caller set, or null
          */
-        float compute(int level, @Nullable AttributeContainer source, @Nullable AttributeContainer target,
-                      @Nullable SetByCallerMagnitudes caller);
+        float compute(
+                int level,
+                @Nullable AttributeContainer source,
+                @Nullable AttributeContainer target,
+                @Nullable SetByCallerMagnitudes caller);
     }
 
     private static final Map<String, Calculation> REGISTERED = new ConcurrentHashMap<>();
 
-    private CustomMagnitudes() {
-    }
+    private CustomMagnitudes() {}
 
     /** Registers a calculation, replacing any earlier one of the same name. */
     public static void define(String id, Calculation calculation) {
@@ -57,12 +58,16 @@ public final class CustomMagnitudes {
      * Runs one. A name nobody registered answers 0 and says so once, rather than throwing: an asset naming a
      * calculation from a mod that is not installed goes quiet.
      */
-    public static float compute(String id, int level, @Nullable AttributeContainer source,
-                                @Nullable AttributeContainer target, @Nullable SetByCallerMagnitudes caller) {
+    public static float compute(
+            String id,
+            int level,
+            @Nullable AttributeContainer source,
+            @Nullable AttributeContainer target,
+            @Nullable SetByCallerMagnitudes caller) {
         Calculation calculation = id == null ? null : REGISTERED.get(id.toLowerCase(Locale.ROOT));
         if (calculation == null) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("custom-magnitude-" + id,
-                    "[es] no magnitude calculation called '%s' is registered; using 0", id);
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "custom-magnitude-" + id, "[es] no magnitude calculation called '%s' is registered; using 0", id);
             return 0f;
         }
         return calculation.compute(level, source, target, caller);

@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AISense;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIStimulus;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionListener;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -48,8 +47,11 @@ public final class DamageSense extends AISense {
             if (listener == null || !listener.hasSense(ID) || hurt.instigator().isRemoved()) {
                 continue;
             }
-            system.registerStimulus(listener, hurt.instigator(), AIStimulus.sensed(this, hurt.amount(),
-                    hurt.resolvedLocation(), hurt.resolvedHitLocation(), hurt.tag()));
+            system.registerStimulus(
+                    listener,
+                    hurt.instigator(),
+                    AIStimulus.sensed(
+                            this, hurt.amount(), hurt.resolvedLocation(), hurt.resolvedHitLocation(), hurt.tag()));
         }
         return SUSPEND;
     }

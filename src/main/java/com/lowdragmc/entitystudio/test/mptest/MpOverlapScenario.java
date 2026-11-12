@@ -14,15 +14,14 @@ import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.phys.Vec3;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * <b>Every copy of a lit blade sees the same overlaps</b>, and a client's own hits are not the ones
@@ -38,15 +37,20 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * <p>And the other half of "both sides compute": a client's attack finds what the server's finds,
  * marked {@code authority = false}, so nothing it does decides anybody's health.
  */
-@LDLRegister(name = "es_mp_overlap", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_overlap",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpOverlapScenario implements MPScenario {
 
     /** What this process's copy of the blade was told about the pig, in order. Per process: one list each. */
     private static final List<String> SEEN = new CopyOnWriteArrayList<>();
+
     private static final List<Subscription> LISTENING = new CopyOnWriteArrayList<>();
     /** Server only — every server segment runs in one process, so a field crosses between them. */
     private static volatile int pigId = -1;
+
     private static volatile Vec3 bladeAt = Vec3.ZERO;
     /** How far to either side the pig waits: well clear of a blade 0.9 in radius. */
     private static final double ASIDE = 4.0;
@@ -61,8 +65,7 @@ public class MpOverlapScenario implements MPScenario {
     @Override
     public void define(MPScenarioBuilder s) {
         s.server("author the fixture prefabs on the server", sc -> EsMpFixtures.install());
-        s.allClients("author them on each client too", b -> b
-                .step("write", ctx -> EsMpFixtures.install()));
+        s.allClients("author them on each client too", b -> b.step("write", ctx -> EsMpFixtures.install()));
 
         s.server("stand them apart", sc -> EsMpStage.stand(sc, 0, -4, 0f));
         s.serverSettle(20);
@@ -94,8 +97,7 @@ public class MpOverlapScenario implements MPScenario {
             listen(blade);
         });
 
-        s.allClients("each client listens on its own copy of the blade", b -> b
-                .timeoutMs(20_000)
+        s.allClients("each client listens on its own copy of the blade", b -> b.timeoutMs(20_000)
                 .waitUntil("the blade is in this client's world, and the pig is here", ctx -> {
                     Entity driver = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
                     ColliderComponent blade = driver == null ? null : bladeOn(driver);
@@ -108,18 +110,21 @@ public class MpOverlapScenario implements MPScenario {
         s.server("and out the other side", sc -> moveTo(sc, bladeAt.x - ASIDE));
         s.serverSettle(20);
 
-        s.allClients("every client's copy saw one begin and one end", b -> b
-                .check("this copy's overlaps", ctx -> {
+        s.allClients(
+                "every client's copy saw one begin and one end",
+                b -> b.check("this copy's overlaps", ctx -> {
                     ctx.log("seen " + SEEN);
                     return SEEN.equals(List.of("begin", "end"));
                 }));
-        s.server("and so did the server's", sc ->
-                sc.check("the server's copy saw " + SEEN, SEEN.equals(List.of("begin", "end"))));
+        s.server(
+                "and so did the server's",
+                sc -> sc.check("the server's copy saw " + SEEN, SEEN.equals(List.of("begin", "end"))));
 
         s.server("the pig back in the blade", sc -> moveTo(sc, bladeAt.x));
         s.serverSettle(20);
-        s.allClients("a client's own attack finds the pig, and does not decide", b -> b
-                .check("this client's hits are not the authority's", ctx -> {
+        s.allClients(
+                "a client's own attack finds the pig, and does not decide",
+                b -> b.check("this client's hits are not the authority's", ctx -> {
                     Entity driver = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
                     List<Hit> hits = Attacks.by(driver).volume(bladeOn(driver)).overlap();
                     ctx.log("hits " + hits);
@@ -128,7 +133,8 @@ public class MpOverlapScenario implements MPScenario {
         s.server("the server's attack does", sc -> {
             Entity driver = sc.player(EsMpStage.DRIVER);
             List<Hit> hits = Attacks.by(driver).volume(bladeOn(driver)).overlap();
-            sc.check("the server's hits decide (" + hits + ")",
+            sc.check(
+                    "the server's hits decide (" + hits + ")",
                     !hits.isEmpty() && hits.stream().allMatch(Hit::authority));
         });
 
@@ -168,7 +174,8 @@ public class MpOverlapScenario implements MPScenario {
     }
 
     private static Pig pigNear(Entity driver) {
-        List<Pig> pigs = driver.level().getEntitiesOfClass(Pig.class, driver.getBoundingBox().inflate(8.0));
+        List<Pig> pigs = driver.level()
+                .getEntitiesOfClass(Pig.class, driver.getBoundingBox().inflate(8.0));
         return pigs.isEmpty() ? null : pigs.get(0);
     }
 

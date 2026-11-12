@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.concurrent.atomic.AtomicReferenceArray;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A section's space, cut into the pieces a body gets between without leaving it</b> (doc 59 §9.5): the blocks of
@@ -26,6 +25,7 @@ public final class NavVolumeRegions {
     static final NavVolumeRegions NONE = new NavVolumeRegions(NavVolume.SOLID, false, 0, null);
     /** Every block of it, one piece — shared, so what a neighbour kept against it stays good. */
     private static final NavVolumeRegions ALL_AIR = new NavVolumeRegions(NavVolume.AIR, false, 1, null);
+
     private static final NavVolumeRegions ALL_WATER = new NavVolumeRegions(NavVolume.WATER, true, 1, null);
 
     private final NavVolume volume;
@@ -43,8 +43,8 @@ public final class NavVolumeRegions {
         this.inWater = inWater;
         this.count = count;
         this.regionOf = regionOf;
-        this.faces = regionOf == null && (volume.allOpen(inWater) || count == 0) ? null
-                : new AtomicReferenceArray<>(FACES);
+        this.faces =
+                regionOf == null && (volume.allOpen(inWater) || count == 0) ? null : new AtomicReferenceArray<>(FACES);
     }
 
     /** The pieces of {@code volume}'s blocks of medium {@code inWater}. */
@@ -218,6 +218,5 @@ public final class NavVolumeRegions {
         return bytes;
     }
 
-    private record Face(NavVolumeRegions neighbour, int[] pairs) {
-    }
+    private record Face(NavVolumeRegions neighbour, int[] pairs) {}
 }

@@ -5,15 +5,14 @@ import com.lowdragmc.lowdraglib2.configurator.ConfiguratorAccessors;
 import com.lowdragmc.lowdraglib2.configurator.accessors.IConfiguratorAccessor;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
-
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * <b>One field of every selected object, as one row</b> — UE's multi-object Details: the row shows the last selected
@@ -29,8 +28,7 @@ final class FieldRows {
         void edit(Component name, Object source, Runnable mutation);
     }
 
-    private FieldRows() {
-    }
+    private FieldRows() {}
 
     static <T> Configurator row(Class<T> type, String fieldName, Supplier<List<T>> targets, Edits edits) {
         return row(type, fieldName, targets, edits, "");
@@ -41,14 +39,17 @@ final class FieldRows {
      *                 limit's spring and its twist limit's; appended to the row's id as {@code _<suffix>}
      */
     @SuppressWarnings({"rawtypes", "unchecked"})
-    static <T> Configurator row(Class<T> type, String fieldName, Supplier<List<T>> targets, Edits edits, String idSuffix) {
+    static <T> Configurator row(
+            Class<T> type, String fieldName, Supplier<List<T>> targets, Edits edits, String idSuffix) {
         Field field = field(type, fieldName);
         Configurable configurable = field.getAnnotation(Configurable.class);
         IConfiguratorAccessor accessor = ConfiguratorAccessors.findByType(field.getGenericType());
         Object source = new Object();
         Component name = Component.translatable("es.physics.edit.set", Component.translatable(configurable.name()));
         List<T> now = targets.get();
-        Configurator row = accessor.create(configurable.name(), () -> read(field, targets.get()),
+        Configurator row = accessor.create(
+                configurable.name(),
+                () -> read(field, targets.get()),
                 value -> edits.edit(name, source, () -> {
                     // ⚠️ what the row showed, read before anything is written: a vector row hands back all three
                     // numbers with one of them changed, and only that one is the author's (UE writes the edited part)
@@ -56,7 +57,10 @@ final class FieldRows {
                     for (T target : targets.get()) {
                         write(field, target, value, shown);
                     }
-                }), configurable.forceUpdate(), field, now.isEmpty() ? null : now.getLast());
+                }),
+                configurable.forceUpdate(),
+                field,
+                now.isEmpty() ? null : now.getLast());
         row.setTips(configurable.tips());
         row.setId("es_physics_" + type.getSimpleName().toLowerCase(java.util.Locale.ROOT) + "_" + fieldName
                 + (idSuffix.isEmpty() ? "" : "_" + idSuffix));

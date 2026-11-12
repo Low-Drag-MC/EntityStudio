@@ -2,10 +2,9 @@ package com.lowdragmc.entitystudio.gui.editor.view;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Objects;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A rig's bone objects by joint, found once per set of refs, tree and structure: a ref's {@link ESObjectRef#resolve} walks
@@ -19,10 +18,13 @@ public final class BoneObjects {
     /** What each was found from: a ref is pointed elsewhere in place ({@link ESObjectRef#set}) */
     @Nullable
     private UUID[] targets;
+
     @Nullable
     private ESObjectRef[] of;
+
     @Nullable
     private ESObject in;
+
     private int epoch;
 
     /** Joint {@code joint}'s object under {@code root}, or null where there is none. */

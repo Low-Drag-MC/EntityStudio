@@ -2,17 +2,16 @@ package com.lowdragmc.entitystudio.client.uitest.mp;
 
 import com.lowdragmc.entitystudio.client.uitest.EsUiTest;
 import com.lowdragmc.entitystudio.client.uitest.HeldKeys;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import java.util.List;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-
-import java.util.List;
 
 /**
  * <b>Everything a multi-process scenario needs from a client, behind one class name.</b>
@@ -30,8 +29,7 @@ import java.util.List;
  * it lives.
  */
 public final class EsMpClient {
-    private EsMpClient() {
-    }
+    private EsMpClient() {}
 
     // ---- who is who ----
 
@@ -61,7 +59,8 @@ public final class EsMpClient {
     @Nullable
     public static com.lowdragmc.entitystudio.runtime.script.ScriptComponent scriptOf(TestContext ctx, String username) {
         Player player = playerNamed(ctx, username);
-        return player == null ? null
+        return player == null
+                ? null
                 : ESEntityRuntime.find(player, com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class);
     }
 
@@ -85,8 +84,9 @@ public final class EsMpClient {
     /** Where this client has its own player. */
     public static org.joml.Vector3d ownPosition(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
-        return player == null ? new org.joml.Vector3d(Double.NaN) : new org.joml.Vector3d(player.getX(), player.getY(),
-                player.getZ());
+        return player == null
+                ? new org.joml.Vector3d(Double.NaN)
+                : new org.joml.Vector3d(player.getX(), player.getY(), player.getZ());
     }
 
     /** Where this client has its replica of the synced body named {@code name}, or {@code null} for none. */
@@ -106,8 +106,12 @@ public final class EsMpClient {
     @Nullable
     public static com.lowdragmc.minebox3d.physics.Body replicaNamed(TestContext ctx, String name) {
         var physics = ctx.mc().level == null ? null : com.lowdragmc.minebox3d.mc.LevelPhysics.existing(ctx.mc().level);
-        return physics == null ? null : physics.sync().replicas().stream()
-                .filter(body -> body.isValid() && name.equals(body.name())).findFirst().orElse(null);
+        return physics == null
+                ? null
+                : physics.sync().replicas().stream()
+                        .filter(body -> body.isValid() && name.equals(body.name()))
+                        .findFirst()
+                        .orElse(null);
     }
 
     /** The mover on this client's copy of somebody else — a watching client asking about them. */
@@ -126,8 +130,8 @@ public final class EsMpClient {
 
     /** The controller on this client's copy of somebody else. */
     @Nullable
-    public static com.lowdragmc.entitystudio.runtime.control.ControllerComponent controllerOf(TestContext ctx,
-                                                                                            String username) {
+    public static com.lowdragmc.entitystudio.runtime.control.ControllerComponent controllerOf(
+            TestContext ctx, String username) {
         Player player = playerNamed(ctx, username);
         return player == null ? null : ESEntityRuntime.drivingController(player);
     }
@@ -165,7 +169,10 @@ public final class EsMpClient {
     /** Whether W is held as the actions read it — so a body standing still was asked to walk. */
     public static boolean forwardHeld(TestContext ctx) {
         return com.lowdragmc.entitystudio.client.input.ClientKeys.sample(
-                com.lowdragmc.entitystudio.runtime.input.KeySpec.vanilla("key.forward")).value().magnitude() > 0.5f;
+                                com.lowdragmc.entitystudio.runtime.input.KeySpec.vanilla("key.forward"))
+                        .value()
+                        .magnitude()
+                > 0.5f;
     }
 
     /** Holds W and a raw key together — the example's roll is V tapped while walking. */
@@ -275,8 +282,7 @@ public final class EsMpClient {
     @Nullable
     public static Entity crosshairEntity(TestContext ctx) {
         var hit = ctx.mc().hitResult;
-        return hit instanceof net.minecraft.world.phys.EntityHitResult entityHit
-                ? entityHit.getEntity() : null;
+        return hit instanceof net.minecraft.world.phys.EntityHitResult entityHit ? entityHit.getEntity() : null;
     }
 
     /**
@@ -310,8 +316,8 @@ public final class EsMpClient {
         var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
         var held = player.getItemInHand(hand);
         var result = ctx.mc().gameMode.useItem(player, hand);
-        return "held=" + held + " slot=" + player.getInventory().selected
-                + " result=" + result + " mode=" + ctx.mc().gameMode.getPlayerMode();
+        return "held=" + held + " slot=" + player.getInventory().selected + " result=" + result + " mode="
+                + ctx.mc().gameMode.getPlayerMode();
     }
 
     /**
@@ -332,11 +338,11 @@ public final class EsMpClient {
         if (runtime == null) {
             return null;
         }
-        List<com.lowdragmc.entitystudio.runtime.collision.ColliderComponent> found =
-                new java.util.ArrayList<>();
+        List<com.lowdragmc.entitystudio.runtime.collision.ColliderComponent> found = new java.util.ArrayList<>();
         for (var tree : runtime.all()) {
-            tree.root().getComponentsInChildren(
-                    com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.class, found);
+            tree.root()
+                    .getComponentsInChildren(
+                            com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.class, found);
         }
         return found.isEmpty() ? null : found.get(0).worldPositionAbsolute();
     }
@@ -384,7 +390,8 @@ public final class EsMpClient {
             TestContext ctx, String username, String mountId) {
         Player player = playerNamed(ctx, username);
         var tree = player == null ? null : ESEntityRuntime.instance(player, mountId);
-        return tree == null ? null
+        return tree == null
+                ? null
                 : tree.root().getComponentInChildren(com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent.class);
     }
 
@@ -414,7 +421,7 @@ public final class EsMpClient {
             return -1;
         }
         var delta = player.getDeltaMovement();
-        return Math.hypot(delta.x, delta.z) * 20.0;   // blocks per tick -> blocks per second
+        return Math.hypot(delta.x, delta.z) * 20.0; // blocks per tick -> blocks per second
     }
 
     /**
@@ -465,8 +472,8 @@ public final class EsMpClient {
      * ability system, where its actor is listed. Only the aiming player's own client ever has one.
      */
     @Nullable
-    public static com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent reticleOf(TestContext ctx,
-                                                                                                   String username) {
+    public static com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent reticleOf(
+            TestContext ctx, String username) {
         Player player = playerNamed(ctx, username);
         var system = player == null ? null : com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(player);
         if (system == null) {
@@ -474,7 +481,8 @@ public final class EsMpClient {
         }
         for (var actor : system.spawnedTargetActors()) {
             if (actor instanceof com.lowdragmc.entitystudio.runtime.ability.target.TraceTargetActor trace
-                    && trace.reticle() != null && !trace.reticle().isDestroyed()) {
+                    && trace.reticle() != null
+                    && !trace.reticle().isDestroyed()) {
                 return trace.reticle();
             }
         }
@@ -496,8 +504,7 @@ public final class EsMpClient {
 
     public static float graphFloat(TestContext ctx, String username, String variable) {
         Player player = playerNamed(ctx, username);
-        var blueprint = player == null ? null
-                : EsUiTest.blueprintOf(player);
+        var blueprint = player == null ? null : EsUiTest.blueprintOf(player);
         var instance = blueprint == null ? null : blueprint.instance();
         if (instance == null) {
             return -1f;
@@ -517,8 +524,7 @@ public final class EsMpClient {
      */
     public static double poseFingerprint(TestContext ctx, String username) {
         Player player = playerNamed(ctx, username);
-        var renderer = player == null ? null : ESEntityRuntime.find(player,
-                SkinnedMeshRendererComponent.class);
+        var renderer = player == null ? null : ESEntityRuntime.find(player, SkinnedMeshRendererComponent.class);
         var matrices = renderer == null ? null : renderer.boneMatrices();
         if (matrices == null || matrices.length == 0) {
             return Double.NaN;
@@ -550,15 +556,13 @@ public final class EsMpClient {
         var delta = player.getDeltaMovement();
         MovementComponent mover = ESEntityRuntime.drivingMover(player);
         return "deltaMovement=" + delta + " (" + (Math.hypot(delta.x, delta.z) * 20) + " b/s)"
-                + ", mover=" + (mover == null ? "none" : mover.horizontalSpeed() + " role="
-                        + mover.role())
+                + ", mover=" + (mover == null ? "none" : mover.horizontalSpeed() + " role=" + mover.role())
                 + ", graph " + variable + "=" + graphFloat(ctx, username, variable);
     }
 
     /** Whether this client's copy of {@code username} carries something that draws geometry. */
     public static boolean hasSkinnedMesh(TestContext ctx, String username) {
         Player player = playerNamed(ctx, username);
-        return player != null && ESEntityRuntime.find(player,
-                SkinnedMeshRendererComponent.class) != null;
+        return player != null && ESEntityRuntime.find(player, SkinnedMeshRendererComponent.class) != null;
     }
 }

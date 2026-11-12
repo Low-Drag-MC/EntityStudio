@@ -21,8 +21,7 @@ import org.joml.Vector3fc;
  */
 public final class TwoBoneIK {
 
-    private TwoBoneIK() {
-    }
+    private TwoBoneIK() {}
 
     /** The vectors the solve works in, owned by whoever calls it so a frame allocates nothing. */
     public static final class Scratch {
@@ -44,10 +43,20 @@ public final class TwoBoneIK {
      *                    scaling from other bone controllers")
      * @param lowerLength joint→end, the same
      */
-    public static void solve(Vector3fc root, Vector3fc joint, Vector3fc end, Vector3fc jointTarget, Vector3fc effector,
-                             float upperLength, float lowerLength, boolean allowStretching,
-                             float startStretchRatio, float maxStretchScale,
-                             Vector3f outJoint, Vector3f outEnd, Scratch s) {
+    public static void solve(
+            Vector3fc root,
+            Vector3fc joint,
+            Vector3fc end,
+            Vector3fc jointTarget,
+            Vector3fc effector,
+            float upperLength,
+            float lowerLength,
+            boolean allowStretching,
+            float startStretchRatio,
+            float maxStretchScale,
+            Vector3f outJoint,
+            Vector3f outEnd,
+            Scratch s) {
         // this is our reach goal
         Vector3f desiredDir = s.desiredDir.set(effector).sub(root);
         float desiredLength = desiredDir.length();
@@ -133,14 +142,36 @@ public final class TwoBoneIK {
      * <p>Each bone is a (position, rotation) pair the caller decomposed from its matrix and will
      * compose back.
      */
-    public static void solve(Vector3f rootPos, Quaternionf rootRot, Vector3f jointPos, Quaternionf jointRot,
-                             Vector3f endPos, Vector3fc jointTarget, Vector3fc effector,
-                             boolean allowStretching, float startStretchRatio, float maxStretchScale,
-                             Vector3f outJoint, Vector3f outEnd, Scratch s) {
+    public static void solve(
+            Vector3f rootPos,
+            Quaternionf rootRot,
+            Vector3f jointPos,
+            Quaternionf jointRot,
+            Vector3f endPos,
+            Vector3fc jointTarget,
+            Vector3fc effector,
+            boolean allowStretching,
+            float startStretchRatio,
+            float maxStretchScale,
+            Vector3f outJoint,
+            Vector3f outEnd,
+            Scratch s) {
         float lowerLength = endPos.distance(jointPos);
         float upperLength = jointPos.distance(rootPos);
-        solve(rootPos, jointPos, endPos, jointTarget, effector, upperLength, lowerLength,
-                allowStretching, startStretchRatio, maxStretchScale, outJoint, outEnd, s);
+        solve(
+                rootPos,
+                jointPos,
+                endPos,
+                jointTarget,
+                effector,
+                upperLength,
+                lowerLength,
+                allowStretching,
+                startStretchRatio,
+                maxStretchScale,
+                outJoint,
+                outEnd,
+                s);
         // the upper bone: turned from its old direction to the new one, position unchanged
         s.oldDir.set(jointPos).sub(rootPos);
         s.newDir.set(outJoint).sub(rootPos);

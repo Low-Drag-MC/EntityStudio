@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
@@ -9,13 +12,9 @@ import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 /**
  * The far end of a clip notify on an {@link AnimGraphInstance}: an update <b>collects</b> what the
@@ -57,7 +56,11 @@ public class ClipNotifyDispatchTest {
     }
 
     private static Clip footsteps() {
-        return withNotifies("walk", "spine", 1f, true,
+        return withNotifies(
+                "walk",
+                "spine",
+                1f,
+                true,
                 TestNotifies.point(0.25f, "footstep_l"),
                 TestNotifies.point(0.75f, "footstep_r"));
     }
@@ -73,7 +76,7 @@ public class ClipNotifyDispatchTest {
         RecordingRunner runner = new RecordingRunner();
         inst.setEventGraph(runner);
 
-        inst.update(0.5f);   // crosses 0.25 only
+        inst.update(0.5f); // crosses 0.25 only
         assertEquals(1, inst.notifyQueue().size(), "queued by the update");
         assertTrue(runner.fires.isEmpty(), "and NOT delivered by it");
 
@@ -82,7 +85,7 @@ public class ClipNotifyDispatchTest {
         assertEquals(NotifyPhase.POINT, runner.fires.get(0).phase());
         assertEquals(0, inst.notifyQueue().size(), "which drained the queue");
 
-        frame(inst, 0.5f);   // crosses 0.75
+        frame(inst, 0.5f); // crosses 0.75
         assertEquals(List.of("footstep_l", "footstep_r"), runner.names());
     }
 
@@ -106,8 +109,8 @@ public class ClipNotifyDispatchTest {
         RecordingRunner runner = new RecordingRunner();
         inst.setEventGraph(runner);
 
-        inst.update(0.5f);   // footstep_l queued, never dispatched
-        frame(inst, 0.5f);   // footstep_r
+        inst.update(0.5f); // footstep_l queued, never dispatched
+        frame(inst, 0.5f); // footstep_r
         assertEquals(List.of("footstep_r"), runner.names());
     }
 
@@ -157,10 +160,10 @@ public class ClipNotifyDispatchTest {
         Clip base = linearX("base", "spine", 0, 10, 1f, true);
         Clip swing = withNotifies("swing", "spine", 1f, true, TestNotifies.point(0.25f, "hit"));
 
-        AnimGraphInstance caller = AnimGraphBinding
-                .bind(compileOk(callerGraph()), skeleton, resolver(base, swing)).newInstance();
-        AnimGraphInstance overlay = AnimGraphBinding
-                .bind(compileOk(overlayGraph()), skeleton, resolver(base, swing)).newInstance();
+        AnimGraphInstance caller = AnimGraphBinding.bind(compileOk(callerGraph()), skeleton, resolver(base, swing))
+                .newInstance();
+        AnimGraphInstance overlay = AnimGraphBinding.bind(compileOk(overlayGraph()), skeleton, resolver(base, swing))
+                .newInstance();
         assertEquals(1, caller.linkLayers(overlay), "the overlay implements the layer the base calls");
 
         RecordingRunner callerRunner = new RecordingRunner();
@@ -168,7 +171,7 @@ public class ClipNotifyDispatchTest {
         caller.setEventGraph(callerRunner);
         overlay.setEventGraph(overlayRunner);
 
-        frame(caller, 0.5f);   // the caller's dispatch recurses into its layers
+        frame(caller, 0.5f); // the caller's dispatch recurses into its layers
 
         assertEquals(List.of("hit"), overlayRunner.names(), "the overlay's own Event Graph handled it");
         assertTrue(callerRunner.fires.isEmpty(), "and the base did NOT fire it");
@@ -239,10 +242,10 @@ public class ClipNotifyDispatchTest {
         RecordingRunner runner = new RecordingRunner();
         inst.setEventGraph(runner);
 
-        frame(inst, 0.2f);   // 0.2
-        frame(inst, 0.2f);   // 0.4: begin + tick
-        frame(inst, 0.2f);   // 0.6: tick (reached end)
-        frame(inst, 0.2f);   // 0.8: end
+        frame(inst, 0.2f); // 0.2
+        frame(inst, 0.2f); // 0.4: begin + tick
+        frame(inst, 0.2f); // 0.6: tick (reached end)
+        frame(inst, 0.2f); // 0.8: end
         List<String> phases = runner.fires.stream().map(f -> f.phase().name()).toList();
         assertEquals(List.of("BEGIN", "TICK", "TICK", "END"), phases);
         assertTrue(runner.fires.get(3).reachedEnd(), "it played through");
@@ -299,7 +302,11 @@ public class ClipNotifyDispatchTest {
         TestNotifies.InstantBomb instant = new TestNotifies.InstantBomb();
         TestNotifies.Recording calm = new TestNotifies.Recording("calm");
         TestNotifies.RecordingState calmWindow = new TestNotifies.RecordingState("cw");
-        Clip clip = withNotifies("walk", "spine", 1f, true,
+        Clip clip = withNotifies(
+                "walk",
+                "spine",
+                1f,
+                true,
                 TestNotifies.state(0.1f, 0.3f, bomb),
                 TestNotifies.point(0.2f, instant),
                 TestNotifies.point(0.6f, instant),
@@ -310,16 +317,23 @@ public class ClipNotifyDispatchTest {
         inst.addNotifyListener(fire -> seen.add(fire.name() + ":" + fire.phase()));
 
         assertDoesNotThrow(() -> {
-            frame(inst, 0.15f);   // 0.15: w begins (throws) and ticks (throws)
-            frame(inst, 0.15f);   // 0.30: the instant throws
-            frame(inst, 0.2f);    // 0.50: w still open, ticks (throws)
-            frame(inst, 0.2f);    // 0.70: w's window is behind the playhead (end throws), the instant again
-            frame(inst, 0.2f);    // 0.90: cw begins, "calm" fires
-            frame(inst, 0.05f);   // 0.95: cw's window is behind the playhead
+            frame(inst, 0.15f); // 0.15: w begins (throws) and ticks (throws)
+            frame(inst, 0.15f); // 0.30: the instant throws
+            frame(inst, 0.2f); // 0.50: w still open, ticks (throws)
+            frame(inst, 0.2f); // 0.70: w's window is behind the playhead (end throws), the instant again
+            frame(inst, 0.2f); // 0.90: cw begins, "calm" fires
+            frame(inst, 0.05f); // 0.95: cw's window is behind the playhead
         });
 
-        assertEquals(List.of("BEGIN:es_test:bomb", "TICK:es_test:bomb", "TICK:es_test:bomb", "TICK:es_test:bomb",
-                "END:es_test:bomb:true"), bomb.calls, "every phase was attempted, throw or no throw");
+        assertEquals(
+                List.of(
+                        "BEGIN:es_test:bomb",
+                        "TICK:es_test:bomb",
+                        "TICK:es_test:bomb",
+                        "TICK:es_test:bomb",
+                        "END:es_test:bomb:true"),
+                bomb.calls,
+                "every phase was attempted, throw or no throw");
         assertEquals(2, instant.calls, "a throwing instant is still called the next time it is crossed");
         assertEquals(List.of("POINT:calm"), calm.calls, "a type that behaves is untouched");
         assertEquals(List.of("BEGIN:cw:0.15", "TICK:cw:0.2", "END:cw:true:ticks=1"), calmWindow.calls);
@@ -330,7 +344,8 @@ public class ClipNotifyDispatchTest {
     @Test
     void aPreviewSkipsAnEventThatSaysNotInTheEditor() {
         TestNotifies.Recording shy = new TestNotifies.Recording("a");
-        Clip clip = withNotifies("walk", "spine", 1f, true, TestNotifies.point(0.25f, shy).withFireInEditor(false));
+        Clip clip = withNotifies(
+                "walk", "spine", 1f, true, TestNotifies.point(0.25f, shy).withFireInEditor(false));
         AnimGraphInstance preview = instanceWith(clip);
         preview.setNotifyEnvironment(true, false);
         frame(preview, 0.5f);

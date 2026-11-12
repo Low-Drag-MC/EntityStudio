@@ -18,8 +18,7 @@ import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
  */
 public final class ClientNotifyTypes {
 
-    private ClientNotifyTypes() {
-    }
+    private ClientNotifyTypes() {}
 
     public static void bootstrap() {
         NotifyTypes.register(PlaySoundNotify.TYPE);

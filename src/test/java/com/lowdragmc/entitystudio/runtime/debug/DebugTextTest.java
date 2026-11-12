@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.debug;
 
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>How the debugger writes a value</b> — {@link DebugText#value}, which two copies of a script are compared by:
@@ -42,11 +41,17 @@ class DebugTextTest {
     @Test
     void aReferenceIsItsShortName() {
         assertEquals("swing", DebugText.shortId("file(./ldlib2/assets/anims/swing.es_animation.nbt)"));
-        assertEquals("swing on UpperBody x2.50", DebugText.shortId(new com.lowdragmc.entitystudio.core.montage
-                        .DynamicMontage("file(./ldlib2/assets/anims/swing.es_animation.nbt)", "UpperBody", 0f, 0f, 2.5f)
-                        .ref()), "a clip played as a montage: the clip, where, and how many times");
-        assertEquals("swing on DefaultSlot", DebugText.shortId(new com.lowdragmc.entitystudio.core.montage
-                .DynamicMontage("file(./ldlib2/assets/anims/swing.es_animation.nbt)", "DefaultSlot", 0f, 0f, 1f).ref()));
+        assertEquals(
+                "swing on UpperBody x2.50",
+                DebugText.shortId(new com.lowdragmc.entitystudio.core.montage.DynamicMontage(
+                                "file(./ldlib2/assets/anims/swing.es_animation.nbt)", "UpperBody", 0f, 0f, 2.5f)
+                        .ref()),
+                "a clip played as a montage: the clip, where, and how many times");
+        assertEquals(
+                "swing on DefaultSlot",
+                DebugText.shortId(new com.lowdragmc.entitystudio.core.montage.DynamicMontage(
+                                "file(./ldlib2/assets/anims/swing.es_animation.nbt)", "DefaultSlot", 0f, 0f, 1f)
+                        .ref()));
     }
 
     @Test

@@ -31,8 +31,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class PreviewAttackVolume {
 
-    private PreviewAttackVolume() {
-    }
+    private PreviewAttackVolume() {}
 
     /** Amber, as the in-world drawing uses for a volume that hurts rather than one that can be hurt. */
     private static final int COLOUR = 0xFFFFA53C;
@@ -48,7 +47,8 @@ public final class PreviewAttackVolume {
      * @param gizmoTarget whatever the preview last handed the transform gizmo
      */
     public static boolean placementIsLive(@Nullable ITransform gizmoTarget) {
-        return !(gizmoTarget instanceof NotifyOffsetHandle handle) || handle.placed().isPlaced();
+        return !(gizmoTarget instanceof NotifyOffsetHandle handle)
+                || handle.placed().isPlaced();
     }
 
     /**
@@ -57,15 +57,17 @@ public final class PreviewAttackVolume {
      * @param gizmoTarget whatever the preview last handed the transform gizmo; anything that is not an
      *                    attack window's placement draws nothing
      */
-    public static void draw(PoseStack poseStack, MultiBufferSource buffers,
-                            @Nullable ITransform gizmoTarget) {
+    public static void draw(PoseStack poseStack, MultiBufferSource buffers, @Nullable ITransform gizmoTarget) {
         if (!(gizmoTarget instanceof NotifyOffsetHandle handle)
                 || !(handle.placed() instanceof AttackNotify attack)
                 || !attack.isPlaced()) {
             return;
         }
         EsShape shape = attack.shape().shape;
-        RenderBufferUtils.drawEdges(poseStack, buffers.getBuffer(RenderType.lines()),
-                ColliderGizmo.edges(shape, handle.rotation(), handle.position()), COLOUR);
+        RenderBufferUtils.drawEdges(
+                poseStack,
+                buffers.getBuffer(RenderType.lines()),
+                ColliderGizmo.edges(shape, handle.rotation(), handle.position()),
+                COLOUR);
     }
 }

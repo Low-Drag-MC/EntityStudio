@@ -35,16 +35,20 @@ public final class TaggedShape {
     }
 
     public static final Codec<TaggedShape> CODEC = RecordCodecBuilder.create(row -> row.group(
-            GameplayTag.CODEC.fieldOf("tag").forGetter(s -> s.tag),
-            Codec.FLOAT.fieldOf("width").forGetter(s -> s.shape.width),
-            Codec.FLOAT.fieldOf("height").forGetter(s -> s.shape.height),
-            Codec.FLOAT.fieldOf("eye_height").forGetter(s -> s.shape.eyeHeight)
-    ).apply(row, TaggedShape::new));
+                    GameplayTag.CODEC.fieldOf("tag").forGetter(s -> s.tag),
+                    Codec.FLOAT.fieldOf("width").forGetter(s -> s.shape.width),
+                    Codec.FLOAT.fieldOf("height").forGetter(s -> s.shape.height),
+                    Codec.FLOAT.fieldOf("eye_height").forGetter(s -> s.shape.eyeHeight))
+            .apply(row, TaggedShape::new));
 
     public static final StreamCodec<ByteBuf, TaggedShape> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8, s -> s.tag.name(),
-            ByteBufCodecs.FLOAT, s -> s.shape.width,
-            ByteBufCodecs.FLOAT, s -> s.shape.height,
-            ByteBufCodecs.FLOAT, s -> s.shape.eyeHeight,
+            ByteBufCodecs.STRING_UTF8,
+            s -> s.tag.name(),
+            ByteBufCodecs.FLOAT,
+            s -> s.shape.width,
+            ByteBufCodecs.FLOAT,
+            s -> s.shape.height,
+            ByteBufCodecs.FLOAT,
+            s -> s.shape.eyeHeight,
             (tag, width, height, eyeHeight) -> new TaggedShape(GameplayTag.of(tag), width, height, eyeHeight));
 }

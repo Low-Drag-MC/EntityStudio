@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What compiling a tree had to say</b> — Unreal's {@code FStateTreeCompilerLog}: infos, warnings and errors, for the editor
@@ -31,8 +30,10 @@ public final class StateTreeCompilerLog {
     }
 
     private final List<Message> messages = new ArrayList<>();
+
     @Nullable
     private UUID stateId;
+
     private String stateName = "";
 
     /** Unreal's {@code FStateTreeCompilerLogStateScope}: what follows is about {@code state}, or the whole tree for null. */

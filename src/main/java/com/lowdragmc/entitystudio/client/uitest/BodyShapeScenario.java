@@ -6,7 +6,6 @@ import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
-import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.client.player.LocalPlayer;
@@ -34,7 +33,10 @@ import org.jetbrains.annotations.Nullable;
  * <p><b>Everything is put back in teardown</b> — keys, mount, bed, daylight — for the same reason
  * {@code es_player} does: this world is shared with every scenario after it.
  */
-@LDLRegisterClient(name = "es_body_shape", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_body_shape",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class BodyShapeScenario implements UIScenario {
 
@@ -45,15 +47,18 @@ public class BodyShapeScenario implements UIScenario {
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "movement")
-                .guiScale(2).scenarioTimeoutMs(240_000).settleAfterAssertions(false);
+                .guiScale(2)
+                .scenarioTimeoutMs(240_000)
+                .settleAfterAssertions(false);
     }
 
     @Override
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
-        s.settleMs(600).step("author a prefab whose body is not player-sized", ctx ->
-                        ctx.log("prefab " + ctx.put(EsFixtures.BODY_PREFAB,
-                                EsFixtures.createBodyShapePrefab())))
+        s.settleMs(600)
+                .step(
+                        "author a prefab whose body is not player-sized",
+                        ctx -> ctx.log("prefab " + ctx.put(EsFixtures.BODY_PREFAB, EsFixtures.createBodyShapePrefab())))
                 .step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         s.setGameMode(GameType.SURVIVAL)
@@ -64,22 +69,28 @@ public class BodyShapeScenario implements UIScenario {
                 })
                 .settleMs(600);
 
-        s.group("a player is player-sized until something says otherwise", g -> g
-                .check("vanilla's standing box", ctx -> {
+        s.group(
+                "a player is player-sized until something says otherwise",
+                g -> g.check("vanilla's standing box", ctx -> {
                     LocalPlayer player = ctx.mc().player;
-                    return player != null && near(player.getBbHeight(), 1.8f)
+                    return player != null
+                            && near(player.getBbHeight(), 1.8f)
                             && ESEntityRuntime.drivingMover(player) == null;
                 }));
 
         s.server("mount the prefab on the player", sc -> {
             ResourceLocation prefab = sc.get(EsFixtures.BODY_PREFAB);
-            sc.server().getCommands().performPrefixedCommand(
-                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                    "es mount @s " + MOUNT + " " + prefab + " control");
+            sc.server()
+                    .getCommands()
+                    .performPrefixedCommand(
+                            sc.player()
+                                    .createCommandSourceStack()
+                                    .withPermission(4)
+                                    .withSuppressedOutput(),
+                            "es mount @s " + MOUNT + " " + prefab + " control");
         });
 
-        s.group("the body wears the prefab's box", g -> g
-                .timeoutMs(15_000)
+        s.group("the body wears the prefab's box", g -> g.timeoutMs(15_000)
                 .waitUntil("the mount reaches the client and drives", ctx -> clientMover(ctx) != null)
                 .timeoutMs(10_000)
                 .waitUntil("and the client's player is the shape's height, eyes included", ctx -> {
@@ -93,9 +104,10 @@ public class BodyShapeScenario implements UIScenario {
                 })
                 .check("and the bounding box agrees with the number", ctx -> {
                     LocalPlayer player = ctx.mc().player;
-                    return player != null && near(
-                            (float) (player.getBoundingBox().maxY - player.getBoundingBox().minY),
-                            EsFixtures.BODY_STANDING_HEIGHT);
+                    return player != null
+                            && near(
+                                    (float) (player.getBoundingBox().maxY - player.getBoundingBox().minY),
+                                    EsFixtures.BODY_STANDING_HEIGHT);
                 })
                 // the server's box is the one every hit is judged against; a client-only resize
                 // would be a picture of a dragon with a player's hitbox
@@ -131,8 +143,7 @@ public class BodyShapeScenario implements UIScenario {
             g.checkServer("the server crouched to the same box", sc -> {
                 ServerPlayer player = sc.player();
                 sc.log("server crouched height " + player.getBbHeight() + " pose " + player.getPose());
-                return near(player.getBbHeight(), EsFixtures.BODY_CROUCH_HEIGHT)
-                        && player.getPose() == Pose.CROUCHING;
+                return near(player.getBbHeight(), EsFixtures.BODY_CROUCH_HEIGHT) && player.getPose() == Pose.CROUCHING;
             });
             g.step("let go", ctx -> {
                 LocalPlayer player = ctx.mc().player;
@@ -142,7 +153,8 @@ public class BodyShapeScenario implements UIScenario {
             });
             g.timeoutMs(5_000).waitUntil("standing again", ctx -> {
                 LocalPlayer player = ctx.mc().player;
-                return player != null && near(player.getBbHeight(), EsFixtures.BODY_STANDING_HEIGHT)
+                return player != null
+                        && near(player.getBbHeight(), EsFixtures.BODY_STANDING_HEIGHT)
                         && player.getPose() == Pose.STANDING;
             });
         });
@@ -157,16 +169,14 @@ public class BodyShapeScenario implements UIScenario {
                 sc.put(BED, bed);
                 player.startSleeping(bed);
             });
-            g.settleMs(800).step("sleep a little", ctx -> {
-            });
+            g.settleMs(800).step("sleep a little", ctx -> {});
             // the mover drives this player and it is asleep; a re-assert that owned the whole pose
             // would have stood it up in the bed — and given it a 2.6-block box lying down
             g.checkServer("still asleep, still vanilla's sleeping box", sc -> {
                 ServerPlayer player = sc.player();
-                sc.log("asleep pose " + player.getPose() + " height " + player.getBbHeight()
-                        + " sleeping=" + player.isSleeping());
-                return player.isSleeping() && player.getPose() == Pose.SLEEPING
-                        && player.getBbHeight() < 0.5f;
+                sc.log("asleep pose " + player.getPose() + " height " + player.getBbHeight() + " sleeping="
+                        + player.isSleeping());
+                return player.isSleeping() && player.getPose() == Pose.SLEEPING && player.getBbHeight() < 0.5f;
             });
             g.server("wake up", sc -> {
                 ServerPlayer player = sc.player();
@@ -175,19 +185,27 @@ public class BodyShapeScenario implements UIScenario {
             });
             g.timeoutMs(5_000).waitUntil("and the body is the shape's again", ctx -> {
                 LocalPlayer player = ctx.mc().player;
-                return player != null && !player.isSleeping()
+                return player != null
+                        && !player.isSleeping()
                         && near(player.getBbHeight(), EsFixtures.BODY_STANDING_HEIGHT);
             });
         });
 
         s.group("taking the mount off gives the player back", g -> {
-            g.server("unmount", sc -> sc.server().getCommands().performPrefixedCommand(
-                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                    "es unmount @s " + MOUNT));
+            g.server("unmount", sc -> sc.server()
+                    .getCommands()
+                    .performPrefixedCommand(
+                            sc.player()
+                                    .createCommandSourceStack()
+                                    .withPermission(4)
+                                    .withSuppressedOutput(),
+                            "es unmount @s " + MOUNT));
             g.timeoutMs(10_000).waitUntil("a player-sized player, on both sides", ctx -> {
                 LocalPlayer player = ctx.mc().player;
-                return player != null && ESEntityRuntime.drivingMover(player) == null
-                        && near(player.getBbHeight(), 1.8f) && near(player.getEyeHeight(), 1.62f);
+                return player != null
+                        && ESEntityRuntime.drivingMover(player) == null
+                        && near(player.getBbHeight(), 1.8f)
+                        && near(player.getEyeHeight(), 1.62f);
             });
             g.checkServer("server too", sc -> near(sc.player().getBbHeight(), 1.8f));
         });
@@ -209,9 +227,11 @@ public class BodyShapeScenario implements UIScenario {
             if (bed != null) {
                 level.setBlock(bed, Blocks.AIR.defaultBlockState(), 3);
             }
-            sc.server().getCommands().performPrefixedCommand(
-                    player.createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                    "es unmount @s " + MOUNT);
+            sc.server()
+                    .getCommands()
+                    .performPrefixedCommand(
+                            player.createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                            "es unmount @s " + MOUNT);
         });
     }
 

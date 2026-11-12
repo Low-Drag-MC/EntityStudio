@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -13,8 +15,6 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * {@link PrefabInstance#hostToWorld}: the tree's place in the level <b>as a frame sees it</b> — the
  * host's position and body angle interpolated between the last tick and this one.
@@ -27,8 +27,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class HostToWorldGameTest {
 
-    private HostToWorldGameTest() {
-    }
+    private HostToWorldGameTest() {}
 
     /** A pig that moved one block along +x and turned a quarter turn since its last tick. */
     private static Pig pigMidStride(GameTestHelper helper) {
@@ -63,14 +62,19 @@ public final class HostToWorldGameTest {
         String seen = " (tick " + atTick + ", mid-frame " + midFrame + ", last tick " + lastTick + ")";
         assertTrue(helper, "1 is the tick itself" + seen, Math.abs(atTick.x - pig.getX()) < 1e-4f);
         assertTrue(helper, "0 is the last tick" + seen, Math.abs(lastTick.x - (pig.getX() - 1.0)) < 1e-4f);
-        assertTrue(helper, "half way through the tick the matrix is half a block back — where the body is drawn" + seen,
+        assertTrue(
+                helper,
+                "half way through the tick the matrix is half a block back — where the body is drawn" + seen,
                 Math.abs(midFrame.x - (pig.getX() - 0.5)) < 1e-4f);
 
         // the body angle interpolates too: a quarter turn over the tick reads as an eighth mid-frame
         Quaternionf tick = tree.hostToWorld(new Matrix4f(), 1f).getNormalizedRotation(new Quaternionf());
         Quaternionf mid = tree.hostToWorld(new Matrix4f(), 0.5f).getNormalizedRotation(new Quaternionf());
-        float turned = (float) Math.toDegrees(tick.difference(mid, new Quaternionf()).angle());
-        assertTrue(helper, "the body angle is the frame's, not the tick's (45 degrees expected, " + turned + " seen)",
+        float turned =
+                (float) Math.toDegrees(tick.difference(mid, new Quaternionf()).angle());
+        assertTrue(
+                helper,
+                "the body angle is the frame's, not the tick's (45 degrees expected, " + turned + " seen)",
                 Math.abs(turned - 45f) < 1f);
         // ⚠️ pigMidStride moved it to an absolute position, which is outside this structure — the
         // batch's next test would find a stray pig standing in its bounds and take it for its own

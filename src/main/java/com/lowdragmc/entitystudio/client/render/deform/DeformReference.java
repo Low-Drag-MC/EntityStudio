@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.client.render.deform;
 
 import com.lowdragmc.entitystudio.client.render.mesh.MeshStreams;
-
 import java.nio.ByteBuffer;
 
 /**
@@ -30,8 +29,7 @@ import java.nio.ByteBuffer;
  */
 public final class DeformReference {
 
-    private DeformReference() {
-    }
+    private DeformReference() {}
 
     /**
      * Skins {@code vertexCount} vertices, reading the same bytes the compute shader reads.
@@ -42,8 +40,7 @@ public final class DeformReference {
      * @return four floats a vertex, exactly the layout the pool holds: x, y, z, and the packed
      *         normal reinterpreted as a float — which is what reading the pool back yields
      */
-    public static float[] skin(ByteBuffer geometry, ByteBuffer skin, float[] palette,
-                               int vertexCount) {
+    public static float[] skin(ByteBuffer geometry, ByteBuffer skin, float[] palette, int vertexCount) {
         float[] out = new float[vertexCount * 4];
         for (int v = 0; v < vertexCount; v++) {
             int g = v * MeshStreams.GEOMETRY_STRIDE;
@@ -86,9 +83,7 @@ public final class DeformReference {
                 ty /= length;
                 tz /= length;
             }
-            int packed = (packSnorm(tx) & 0xFF)
-                    | ((packSnorm(ty) & 0xFF) << 8)
-                    | ((packSnorm(tz) & 0xFF) << 16);
+            int packed = (packSnorm(tx) & 0xFF) | ((packSnorm(ty) & 0xFF) << 8) | ((packSnorm(tz) & 0xFF) << 16);
             out[v * 4 + 3] = Float.intBitsToFloat(packed);
         }
         return out;

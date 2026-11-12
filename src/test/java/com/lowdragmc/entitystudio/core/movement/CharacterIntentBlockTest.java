@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * The two things done to a number that arrived from a client before it is allowed to move anything.
@@ -21,8 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CharacterIntentBlockTest {
 
     /** @param orientZ the orientation intent's z, with x and y zero — enough to poison or stretch it */
-    private static CharacterIntentBlock block(float forward, float strafe, float yaw, float pitch,
-                                              float orientZ, int flags) {
+    private static CharacterIntentBlock block(
+            float forward, float strafe, float yaw, float pitch, float orientZ, int flags) {
         CharacterIntentBlock block = new CharacterIntentBlock();
         block.forward = forward;
         block.strafe = strafe;
@@ -89,9 +89,9 @@ class CharacterIntentBlockTest {
      */
     @Test
     void everyDirectionMatchesVanillasInputVector() {
-        for (float yaw : new float[]{0f, 45f, 90f, 137f, -90f, 180f}) {
-            for (float forward : new float[]{-1f, 0f, 0.5f, 1f}) {
-                for (float strafe : new float[]{-1f, 0f, 0.5f, 1f}) {
+        for (float yaw : new float[] {0f, 45f, 90f, 137f, -90f, 180f}) {
+            for (float forward : new float[] {-1f, 0f, 0.5f, 1f}) {
+                for (float strafe : new float[] {-1f, 0f, 0.5f, 1f}) {
                     float radians = yaw * ((float) Math.PI / 180f);
                     float sin = (float) Math.sin(radians);
                     float cos = (float) Math.cos(radians);
@@ -112,7 +112,10 @@ class CharacterIntentBlockTest {
     @Test
     void aDiagonalIsNotNormalisedHere() {
         Vector3f diagonal = push(1f, 1f, 0f);
-        assertEquals(Math.sqrt(2), diagonal.length(), 1e-5f,
+        assertEquals(
+                Math.sqrt(2),
+                diagonal.length(),
+                1e-5f,
                 "clamping to 1 is the solver's job, and it does it after applying settings");
     }
 
@@ -142,7 +145,10 @@ class CharacterIntentBlockTest {
         // one that lands on the boundary, which is exactly the input a hostile client would pick
         assertTrue(safe.yaw >= -180f && safe.yaw < 180f, "yaw wraps, got " + safe.yaw);
         assertEquals(90f, safe.pitch, 1e-5f, "pitch cannot exceed straight down");
-        assertEquals(-1f, safe.orientationIntent.z, 0f,
+        assertEquals(
+                -1f,
+                safe.orientationIntent.z,
+                0f,
                 "and the orientation is a direction whatever its length: -900 along z is -z");
         assertEquals(1f, safe.orientationIntent.length(), 1e-6f);
         assertTrue(safe.has(MoveFlags.JUMP), "and the flags survive");
@@ -150,17 +156,21 @@ class CharacterIntentBlockTest {
         // NaN and infinity are both discarded rather than clamped: neither is a number a stick can
         // produce, so there is nothing to preserve, and clamping infinity would quietly turn a
         // malformed packet into full deflection
-        CharacterIntentBlock poisoned = block(Float.NaN, Float.POSITIVE_INFINITY,
-                Float.NEGATIVE_INFINITY, Float.NaN, Float.NaN, 0);
+        CharacterIntentBlock poisoned =
+                block(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NaN, Float.NaN, 0);
         poisoned.sanitise();
         assertEquals(0f, poisoned.forward, 0f);
         assertEquals(0f, poisoned.strafe, 0f);
         assertEquals(0f, poisoned.yaw, 0f);
         assertEquals(0f, poisoned.pitch, 0f);
-        assertEquals(0f, poisoned.orientationIntent.lengthSquared(), 0f,
+        assertEquals(
+                0f,
+                poisoned.orientationIntent.lengthSquared(),
+                0f,
                 "a NaN facing is no facing — asin of it would be a NaN body angle for ever");
         assertTrue(poisoned.isIdle(), "a packet of nonsense asks for nothing");
-        assertTrue(Float.isFinite(poisoned.worldPush(new Vector3f()).length()),
+        assertTrue(
+                Float.isFinite(poisoned.worldPush(new Vector3f()).length()),
                 "and nothing NaN may reach a velocity — it never comes back out");
     }
 
@@ -171,8 +181,8 @@ class CharacterIntentBlockTest {
      */
     @Test
     void sanitisingKeepsTheButtonsAndDropsAnUnknownBit() {
-        CharacterIntentBlock pressed = block(0f, 0f, 0f, 0f, 0f,
-                MoveFlags.TOGGLE_FLY | MoveFlags.PRONE | MoveFlags.JUMP | (1 << 20));
+        CharacterIntentBlock pressed =
+                block(0f, 0f, 0f, 0f, 0f, MoveFlags.TOGGLE_FLY | MoveFlags.PRONE | MoveFlags.JUMP | (1 << 20));
         pressed.sanitise();
         assertEquals(MoveFlags.TOGGLE_FLY | MoveFlags.PRONE | MoveFlags.JUMP, pressed.flags);
     }
@@ -190,7 +200,10 @@ class CharacterIntentBlockTest {
         hostile.sanitise();
         assertTrue(Float.isFinite(hostile.velocity.length()));
         assertEquals(0f, hostile.velocity.x, 0f, "NaN is discarded, not clamped");
-        assertEquals(CharacterIntentBlock.MAX_VELOCITY_INPUT, hostile.velocity.length(), 1e-2f,
+        assertEquals(
+                CharacterIntentBlock.MAX_VELOCITY_INPUT,
+                hostile.velocity.length(),
+                1e-2f,
                 "and a velocity past anything is brought down to the limit");
         assertEquals("", hostile.suggestedMovementMode, "not an id, so no suggestion at all");
 
@@ -260,8 +273,9 @@ class CharacterIntentBlockTest {
             CharacterIntentBlock received = new CharacterIntentBlock();
             received.copyFrom(sent);
             received.sanitise();
-            assertTrue(received.matches(sent), "yaw " + yaw + ": " + sent.orientationIntent
-                    + " came back as " + received.orientationIntent);
+            assertTrue(
+                    received.matches(sent),
+                    "yaw " + yaw + ": " + sent.orientationIntent + " came back as " + received.orientationIntent);
         }
     }
 

@@ -12,11 +12,10 @@ import com.lowdragmc.entitystudio.core.ik.IkMath;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.List;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.List;
 
 /**
  * <b>Leg IK</b> — Unreal's {@code FAnimNode_LegIK} ({@code AnimNode_LegIK.cpp}): every leg of a
@@ -43,8 +42,8 @@ public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
     private final LegIKSettings settings;
     private final List<LegIKDefinition> legs;
 
-    public LegIKNode(Links links, LegIKSettings settings, SettingsPins pins, List<LegIKDefinition> legs,
-                     int stateSlot) {
+    public LegIKNode(
+            Links links, LegIKSettings settings, SettingsPins pins, List<LegIKDefinition> legs, int stateSlot) {
         super(links, settings, pins, stateSlot);
         this.settings = settings;
         this.legs = List.copyOf(legs);
@@ -70,6 +69,7 @@ public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
          * own IK goal (the snow sword's), where hf_man's marker is the pelvis's sibling. See {@code evaluateSkeletalControl}.
          */
         boolean markerCarried;
+
         final IKChain ikChain = new IKChain();
         float twistOffsetDegrees;
         boolean modified;
@@ -150,11 +150,18 @@ public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
         for (Leg leg : state.legs) {
             LegIKDefinition def = leg.definition;
             leg.ikFoot.initialize(skeleton, def.ikFootBone.name());
-            boolean resolved = leg.chain.resolve(skeleton, def.fkFootBone.name(), def.lowerBone.name(),
-                    Math.max(def.numBonesInLimb, 1), state.m, state.m2, state.scratch);
+            boolean resolved = leg.chain.resolve(
+                    skeleton,
+                    def.fkFootBone.name(),
+                    def.lowerBone.name(),
+                    Math.max(def.numBonesInLimb, 1),
+                    state.m,
+                    state.m2,
+                    state.scratch);
             // at least three joints — hip, knee and foot — or the leg is dropped (.cpp:889)
             leg.numBones = resolved && leg.ikFoot.isValid() && leg.chain.count >= 3 ? leg.chain.count : 0;
-            leg.markerCarried = leg.numBones > 0 && leg.chain.footIsVirtual
+            leg.markerCarried = leg.numBones > 0
+                    && leg.chain.footIsVirtual
                     && skeleton.joint(leg.chain.marker).parent() == leg.chain.lower();
             if (leg.pos.length < leg.numBones) {
                 leg.pos = vectors(leg.numBones);
@@ -190,8 +197,13 @@ public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
     }
 
     @Override
-    protected void evaluateSkeletalControl(AnimGraphInstance instance, Skeleton skeleton, Bound s,
-                                           ModelPose model, LocalPose local, BoneTransforms out) {
+    protected void evaluateSkeletalControl(
+            AnimGraphInstance instance,
+            Skeleton skeleton,
+            Bound s,
+            ModelPose model,
+            LocalPose local,
+            BoneTransforms out) {
         for (Leg leg : s.legs) {
             if (leg.numBones == 0) {
                 continue;
@@ -208,8 +220,8 @@ public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
             // runs down the shin itself, and the "IK foot" is a marker with whatever orientation the
             // rigger left on it. Aligning those two turns the whole leg about hip→foot by an angle
             // that means nothing — up to a half turn, which is a knee bent the wrong way.
-            boolean twisted = leg.definition.enableKneeTwistCorrection && !leg.chain.footIsVirtual
-                    && adjustKneeTwist(leg, s);
+            boolean twisted =
+                    leg.definition.enableKneeTwistCorrection && !leg.chain.footIsVirtual && adjustKneeTwist(leg, s);
 
             boolean modified = oriented || reached || twisted;
             // the FK foot takes the IK foot's rotation — when there is a foot bone to give it to
@@ -228,7 +240,8 @@ public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
             }
             // ⚠️ A marker the lower bone carries is the foot itself, and whatever wrote it as a goal (Stride Warping,
             // Foot Placement) wrote it in the rig's space, so its own offset from the shin no longer is the bind's. The
-            // solve puts the shin's bind tail on the goal; left as it was, the foot hangs off that tail by the offset it
+            // solve puts the shin's bind tail on the goal; left as it was, the foot hangs off that tail by the offset
+            // it
             // was written at — short of its goal, by as much as the warp shortened the leg. So it goes on the solved
             // tail, with the goal's rotation, which is what Unreal's FK foot takes from its IK foot.
             if (leg.markerCarried) {
@@ -276,7 +289,7 @@ public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
     /** {@code RotateLegByQuat}: every bone of the leg turned and swung about the hip. */
     private static boolean rotateLegByQuat(Quaternionf delta, Leg leg, Bound s) {
         if (Math.abs(delta.w) >= 1f - 1e-7f) {
-            return false;   // identity
+            return false; // identity
         }
         Vector3f hip = s.c.set(leg.pos[leg.numBones - 1]);
         for (int i = 0; i < leg.numBones; i++) {
@@ -307,8 +320,12 @@ public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
         IKChain chain = leg.ikChain;
         chain.initialize(s.positions, leg.numBones, hinge, usingRotationLimit, leg.definition.minRotationAngle);
         if (needsSolver) {
-            chain.reachTarget(leg.ikFootPos, settings.reachPrecision, settings.maxIterations,
-                    settings.softPercentLength, settings.softAlpha);
+            chain.reachTarget(
+                    leg.ikFootPos,
+                    settings.reachPrecision,
+                    settings.maxIterations,
+                    settings.softPercentLength,
+                    settings.softAlpha);
         }
         if (hasTwistOffset) {
             chain.applyTwistOffset(leg.twistOffsetDegrees);

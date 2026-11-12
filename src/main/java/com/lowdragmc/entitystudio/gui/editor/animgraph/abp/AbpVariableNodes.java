@@ -2,8 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
-import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
@@ -21,11 +21,9 @@ import org.joml.Vector2f;
 public final class AbpVariableNodes {
 
     /** Drag payload carried from the outliner to a graph canvas. */
-    public record DraggingAbpVariable(VariableDeclarationModelBase variable) {
-    }
+    public record DraggingAbpVariable(VariableDeclarationModelBase variable) {}
 
-    private AbpVariableNodes() {
-    }
+    private AbpVariableNodes() {}
 
     public static Class<? extends Node> getterFor(VarType type) {
         // a reference has no width to go by — its pin is minted from the type it was declared with
@@ -53,9 +51,8 @@ public final class AbpVariableNodes {
      * @return the node, or {@code null} when there is no getter this variable can have here
      */
     @Nullable
-    public static NodeModel create(CustomGraphModelImpl model,
-                                   VariableDeclarationModelBase variable, Vector2f position,
-                                   boolean eventGraph) {
+    public static NodeModel create(
+            CustomGraphModelImpl model, VariableDeclarationModelBase variable, Vector2f position, boolean eventGraph) {
         VarType type = AnimationBlueprint.typeOf(variable);
         Class<? extends Node> nodeClass;
         if (type.isReference()) {
@@ -66,8 +63,7 @@ public final class AbpVariableNodes {
             // port; now there is somewhere to keep the value AND something to plug it into, and the
             // only thing the refusal achieved was "I dragged a Clip variable onto the graph and
             // nothing happened". Doc 14 §7.4, revisited by doc 39 §8.
-            nodeClass = eventGraph ? EsEventNodes.GetVariable.class
-                    : GetVariableEditorNodes.GetRef.class;
+            nodeClass = eventGraph ? EsEventNodes.GetVariable.class : GetVariableEditorNodes.GetRef.class;
         } else {
             nodeClass = getterFor(type);
         }
@@ -87,10 +83,11 @@ public final class AbpVariableNodes {
      * rather than into KilaGraph's variable store.
      */
     @Nullable
-    public static NodeModel createSetter(CustomGraphModelImpl model,
-                                         VariableDeclarationModelBase variable, Vector2f position) {
+    public static NodeModel createSetter(
+            CustomGraphModelImpl model, VariableDeclarationModelBase variable, Vector2f position) {
         var data = new GraphNodeCreationData(model, position, SpawnFlags.DEFAULT, null);
-        if (!(CustomGraphModelImpl.createNodeFromData(data, EsEventNodes.SetVariable.class) instanceof NodeModel node)) {
+        if (!(CustomGraphModelImpl.createNodeFromData(data, EsEventNodes.SetVariable.class)
+                instanceof NodeModel node)) {
             return null;
         }
         AnimEditorNode.writeOption(node, "var", variable.getName());

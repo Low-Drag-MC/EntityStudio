@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.core.notify;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * {@link NotifyEvent}: Unreal's defaults, and the rule that instant-or-window is the
@@ -46,7 +46,8 @@ class NotifyEventTest {
 
     @Test
     void theDefaultWeightThresholdIsTheGraphsRelevancyEpsilon() {
-        assertEquals(com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode.RELEVANCY_EPS,
+        assertEquals(
+                com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode.RELEVANCY_EPS,
                 NotifyEvent.DEFAULT_WEIGHT_THRESHOLD);
     }
 
@@ -87,10 +88,14 @@ class NotifyEventTest {
     @Test
     void invalidValuesAreRefused() {
         assertThrows(IllegalArgumentException.class, () -> NotifyEvent.of(1, 0.5f, 0f, 0, null));
-        assertThrows(IllegalArgumentException.class, () -> NotifyEvent.instant(-1, 0.5f, 0, new TestNotifies.Named("a")));
-        assertThrows(IllegalArgumentException.class, () -> NotifyEvent.instant(1, -0.5f, 0, new TestNotifies.Named("a")));
-        assertThrows(IllegalArgumentException.class, () -> NotifyEvent.instant(1, 0.5f, -1, new TestNotifies.Named("a")));
-        assertThrows(IllegalArgumentException.class, () -> TestNotifies.point(0.5f, "a").withTriggerChance(1.5f));
+        assertThrows(
+                IllegalArgumentException.class, () -> NotifyEvent.instant(-1, 0.5f, 0, new TestNotifies.Named("a")));
+        assertThrows(
+                IllegalArgumentException.class, () -> NotifyEvent.instant(1, -0.5f, 0, new TestNotifies.Named("a")));
+        assertThrows(
+                IllegalArgumentException.class, () -> NotifyEvent.instant(1, 0.5f, -1, new TestNotifies.Named("a")));
+        assertThrows(IllegalArgumentException.class, () -> TestNotifies.point(0.5f, "a")
+                .withTriggerChance(1.5f));
     }
 
     @Test
@@ -98,7 +103,8 @@ class NotifyEventTest {
         NotifyEvent plain = TestNotifies.point(0.5f, "a");
         assertFalse(plain.isBranchingPoint());
         assertTrue(plain.withTickType(NotifyTickType.BRANCHING_POINT).isBranchingPoint());
-        assertTrue(TestNotifies.point(0.5f, new TestNotifies.MontageOnly()).isBranchingPoint(),
+        assertTrue(
+                TestNotifies.point(0.5f, new TestNotifies.MontageOnly()).isBranchingPoint(),
                 "a Montage Notify is one whether or not the author said so");
     }
 

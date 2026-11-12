@@ -1,17 +1,16 @@
 package com.lowdragmc.entitystudio.client.notify;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.gui.editor.montage.MontageDocument;
 import com.lowdragmc.entitystudio.runtime.notify.NamedNotify;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Which effects a scrubbed playhead should show, and how far each has run by then.</b>
@@ -76,7 +75,8 @@ class PreviewFxTimelineTest {
 
         assertEquals(1, PreviewFxTimeline.spawnsAt(document.notifies(), 1.2f).size(), "inside the window");
         assertTrue(PreviewFxTimeline.spawnsAt(document.notifies(), 0.5f).isEmpty(), "before it opens");
-        assertTrue(PreviewFxTimeline.spawnsAt(document.notifies(), 1.6f).isEmpty(),
+        assertTrue(
+                PreviewFxTimeline.spawnsAt(document.notifies(), 1.6f).isEmpty(),
                 "after it closes — the window stopped its own effect, so replaying it would show one that was told to go");
     }
 
@@ -100,7 +100,8 @@ class PreviewFxTimelineTest {
         document.addNotify(0.5f, 0, new NamedNotify("Hit"));
         effectAt(document, "", 0.6f);
 
-        assertTrue(PreviewFxTimeline.spawnsAt(document.notifies(), 1f).isEmpty(),
+        assertTrue(
+                PreviewFxTimeline.spawnsAt(document.notifies(), 1f).isEmpty(),
                 "a named notify has no effect, and an effect notify with no id has nothing to play");
     }
 
@@ -112,7 +113,8 @@ class PreviewFxTimelineTest {
 
         List<PreviewFxTimeline.Spawn> spawns = PreviewFxTimeline.spawnsAt(document.notifies(), 1f);
 
-        assertEquals(List.of("photon:early", "photon:late"),
+        assertEquals(
+                List.of("photon:early", "photon:late"),
                 spawns.stream().map(s -> s.effect().fx()).toList());
     }
 
@@ -144,8 +146,8 @@ class PreviewFxTimelineTest {
 
         PreviewFxTimeline.replay(PreviewFxTimeline.spawnsAt(document.notifies(), 2f), 2f, sim);
 
-        assertEquals(List.of("clear", "spawn photon:first@1.0", "tick 10", "spawn photon:second@1.5", "tick 10"),
-                sim.calls);
+        assertEquals(
+                List.of("clear", "spawn photon:first@1.0", "tick 10", "spawn photon:second@1.5", "tick 10"), sim.calls);
     }
 
     /** Two at the same moment start together — no zero tick between them. */
@@ -183,8 +185,8 @@ class PreviewFxTimelineTest {
 
         PreviewFxTimeline.replay(PreviewFxTimeline.spawnsAt(document.notifies(), 120f), 120f, sim);
 
-        assertEquals(List.of("clear", "spawn photon:ancient@0.0", "tick " + PreviewFxTimeline.MAX_REPLAY_TICKS),
-                sim.calls);
+        assertEquals(
+                List.of("clear", "spawn photon:ancient@0.0", "tick " + PreviewFxTimeline.MAX_REPLAY_TICKS), sim.calls);
     }
 
     // ---- how far through its window each one is ----
@@ -201,10 +203,19 @@ class PreviewFxTimelineTest {
         MontageDocument document = document();
         windowAt(document, "photon:a", 1f, 2f);
 
-        assertEquals(0f, PreviewFxTimeline.spawnsAt(document.notifies(), 1f).get(0).progress(), 1e-5f,
+        assertEquals(
+                0f,
+                PreviewFxTimeline.spawnsAt(document.notifies(), 1f).get(0).progress(),
+                1e-5f,
                 "on the frame it opens");
-        assertEquals(0.25f, PreviewFxTimeline.spawnsAt(document.notifies(), 1.5f).get(0).progress(), 1e-5f);
-        assertEquals(0.95f, PreviewFxTimeline.spawnsAt(document.notifies(), 2.9f).get(0).progress(), 1e-5f);
+        assertEquals(
+                0.25f,
+                PreviewFxTimeline.spawnsAt(document.notifies(), 1.5f).get(0).progress(),
+                1e-5f);
+        assertEquals(
+                0.95f,
+                PreviewFxTimeline.spawnsAt(document.notifies(), 2.9f).get(0).progress(),
+                1e-5f);
     }
 
     /** An instant effect has no window to be part-way through, and nothing that reads one. */
@@ -213,8 +224,12 @@ class PreviewFxTimelineTest {
         MontageDocument document = document();
         effectAt(document, "photon:a", 0.2f);
 
-        assertEquals(0f, PreviewFxTimeline.spawnsAt(document.notifies(), 5f).get(0).progress(), 1e-5f);
-        assertEquals(0f, PreviewFxTimeline.spawnsAt(document.notifies(), 5f).get(0).progressAt(3f), 1e-5f,
+        assertEquals(
+                0f, PreviewFxTimeline.spawnsAt(document.notifies(), 5f).get(0).progress(), 1e-5f);
+        assertEquals(
+                0f,
+                PreviewFxTimeline.spawnsAt(document.notifies(), 5f).get(0).progressAt(3f),
+                1e-5f,
                 "and no progress anywhere in the replay either");
     }
 
@@ -233,16 +248,23 @@ class PreviewFxTimelineTest {
     void aDrivenWindowIsPushedEveryTickOfTheReplay() {
         MontageDocument document = document();
         ClipDocument.NotifyItem window = windowAt(document, "photon:ramp", 1f, 1f);
-        ((TimedPhotonFxNotify) window.instance()).setDrives(List.of(FxPropertyDrive.seeded(
-                "sparks", "config.startSize", new float[]{1f}, Interpolation.LINEAR)));
+        ((TimedPhotonFxNotify) window.instance())
+                .setDrives(List.of(
+                        FxPropertyDrive.seeded("sparks", "config.startSize", new float[] {1f}, Interpolation.LINEAR)));
         Recorder sim = new Recorder();
 
         PreviewFxTimeline.replay(PreviewFxTimeline.spawnsAt(document.notifies(), 1.15f), 1.15f, sim);
 
-        assertEquals(List.of("clear", "spawn photon:ramp@1.0",
-                        "drive photon:ramp 0", "tick 1",
-                        "drive photon:ramp 5", "tick 1",
-                        "drive photon:ramp 10", "tick 1",
+        assertEquals(
+                List.of(
+                        "clear",
+                        "spawn photon:ramp@1.0",
+                        "drive photon:ramp 0",
+                        "tick 1",
+                        "drive photon:ramp 5",
+                        "tick 1",
+                        "drive photon:ramp 10",
+                        "tick 1",
                         "drive photon:ramp 15"),
                 sim.calls);
     }
@@ -265,12 +287,16 @@ class PreviewFxTimelineTest {
     void anUnseededEffectAsksForNoSeedAndAPinnedOneAsksForItsOwn() {
         MontageDocument document = document();
         ClipDocument.NotifyItem item = effectAt(document, "photon:a", 1f);
-        PreviewFxTimeline.Spawn spawn = PreviewFxTimeline.spawnsAt(document.notifies(), 1.5f).get(0);
+        PreviewFxTimeline.Spawn spawn =
+                PreviewFxTimeline.spawnsAt(document.notifies(), 1.5f).get(0);
         assertEquals(0L, PreviewFxTimeline.seedOf(spawn), "0 means the level's own random, as in a world");
 
         ((PlayPhotonFxNotify) item.instance()).setEditorSeed(4242);
 
-        assertEquals(4242L, PreviewFxTimeline.seedOf(PreviewFxTimeline.spawnsAt(document.notifies(), 1.5f).get(0)));
+        assertEquals(
+                4242L,
+                PreviewFxTimeline.seedOf(
+                        PreviewFxTimeline.spawnsAt(document.notifies(), 1.5f).get(0)));
     }
 
     // ---- what counts as "the scene is out of date" ----
@@ -278,7 +304,8 @@ class PreviewFxTimelineTest {
     @Test
     void aSceneThatStandsForThisPlayheadAndThisDocumentIsLeftAlone() {
         assertFalse(PreviewFxTimeline.stale(0.4f, 7, 0.4f, 7));
-        assertFalse(PreviewFxTimeline.stale(0.4f, 7, 0.40001f, 7),
+        assertFalse(
+                PreviewFxTimeline.stale(0.4f, 7, 0.40001f, 7),
                 "a float wobble on a playhead nobody touched is not a move");
     }
 

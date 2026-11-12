@@ -16,14 +16,13 @@ import com.lowdragmc.entitystudio.runtime.targeting.TargetingTask;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingTaskTypes;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.List;
 
 /**
  * <b>Selects what a trace from the source meets</b> — Unreal's {@code UTargetingSelectionTask_Trace}
@@ -46,36 +45,57 @@ public class TraceSelection extends TargetingTask {
 
     /** Unreal's {@code ETargetingTraceType}. */
     public enum Type {
-        LINE, SPHERE, CAPSULE, BOX
+        LINE,
+        SPHERE,
+        CAPSULE,
+        BOX
     }
 
     @Configurable(name = "es.targeting.trace.type", tips = "es.targeting.trace.type.tips")
     public Type traceType = Type.LINE;
+
     @Configurable(name = "es.targeting.channel", tips = "es.targeting.trace.channel.tips")
     public ChannelName traceChannel = ChannelName.of(CollisionChannels.VISIBILITY_ID);
+
     @Configurable(name = "es.targeting.profile", tips = "es.targeting.profile.tips")
     public ProfileName collisionProfile = ProfileName.of("");
+
     @Configurable(name = "es.targeting.trace.radius", tips = "es.targeting.trace.radius.tips")
-    @ConfigNumber(range = {0, 64}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 64},
+            wheel = 0.05)
     public float sweptTraceRadius = 0.1f;
+
     @Configurable(name = "es.targeting.trace.half_height", tips = "es.targeting.trace.half_height.tips")
-    @ConfigNumber(range = {0, 64}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 64},
+            wheel = 0.05)
     public float sweptTraceCapsuleHalfHeight = 0.1f;
+
     @Configurable(name = "es.targeting.trace.box", tips = "es.targeting.trace.box.tips")
     public Vector3f sweptTraceBoxHalfExtent = new Vector3f(0.1f, 0.1f, 0.1f);
+
     @Configurable(name = "es.targeting.trace.rotation", tips = "es.targeting.trace.rotation.tips")
     public Vector3f sweptTraceRotation = new Vector3f();
+
     @Configurable(name = "es.targeting.trace.length", tips = "es.targeting.trace.length.tips")
-    @ConfigNumber(range = {0, 512}, wheel = 0.5)
+    @ConfigNumber(
+            range = {0, 512},
+            wheel = 0.5)
     public float defaultTraceLength = 0.1f;
+
     @Configurable(name = "es.targeting.source_offset", tips = "es.targeting.trace.source_offset.tips")
     public Vector3f defaultSourceOffset = new Vector3f();
+
     @Configurable(name = "es.targeting.trace.direction", tips = "es.targeting.trace.direction.tips")
     public Vector3f explicitTraceDirection = new Vector3f();
+
     @Configurable(name = "es.targeting.trace.multi", tips = "es.targeting.trace.multi.tips")
     public boolean multiTrace = true;
+
     @Configurable(name = "es.targeting.ignore_source", tips = "es.targeting.ignore_source.tips")
     public boolean ignoreSourceActor = false;
+
     @Configurable(name = "es.targeting.ignore_instigator", tips = "es.targeting.ignore_instigator.tips")
     public boolean ignoreInstigatorActor = false;
 
@@ -96,15 +116,33 @@ public class TraceSelection extends TargetingTask {
         Vec3 start = context.location().add(defaultSourceOffset.x, defaultSourceOffset.y, defaultSourceOffset.z);
         Vec3 end = start.add(direction.scale(traceLength(request)));
         // Unreal turns a capsule and a box to the aim, then by the swept rotation; a line and a sphere not at all
-        Quaternionf turn = TargetData.facing(direction, new Quaternionf()).mul(AoeSelection.degrees(sweptTraceRotation));
-        TraceQuery query = switch (traceType) {
-            case LINE -> Collision.trace(level, start, end);
-            case SPHERE -> Collision.sweep(level, EsShape.sphere(sweptTraceRadius), new Quaternionf(), start, end);
-            case CAPSULE -> Collision.sweep(level, EsShape.capsule(Math.max(0f, sweptTraceRadius),
-                    Math.max(0f, sweptTraceCapsuleHalfHeight - Math.max(0f, sweptTraceRadius))), turn, start, end);
-            case BOX -> Collision.sweep(level, EsShape.box(sweptTraceBoxHalfExtent.x, sweptTraceBoxHalfExtent.y,
-                    sweptTraceBoxHalfExtent.z), turn, start, end);
-        };
+        Quaternionf turn =
+                TargetData.facing(direction, new Quaternionf()).mul(AoeSelection.degrees(sweptTraceRotation));
+        TraceQuery query =
+                switch (traceType) {
+                    case LINE -> Collision.trace(level, start, end);
+                    case SPHERE ->
+                        Collision.sweep(level, EsShape.sphere(sweptTraceRadius), new Quaternionf(), start, end);
+                    case CAPSULE ->
+                        Collision.sweep(
+                                level,
+                                EsShape.capsule(
+                                        Math.max(0f, sweptTraceRadius),
+                                        Math.max(0f, sweptTraceCapsuleHalfHeight - Math.max(0f, sweptTraceRadius))),
+                                turn,
+                                start,
+                                end);
+                    case BOX ->
+                        Collision.sweep(
+                                level,
+                                EsShape.box(
+                                        sweptTraceBoxHalfExtent.x,
+                                        sweptTraceBoxHalfExtent.y,
+                                        sweptTraceBoxHalfExtent.z),
+                                turn,
+                                start,
+                                end);
+                };
         if (!collisionProfile.id().isEmpty()) {
             query.byProfile(collisionProfile.id());
         } else {
@@ -144,8 +182,8 @@ public class TraceSelection extends TargetingTask {
             return living.getLookAngle();
         }
         if (source != null) {
-            Vector3f forward = IESEntity.of(source).esOrientation(1f, new Quaternionf())
-                    .transform(new Vector3f(0f, 0f, 1f));
+            Vector3f forward =
+                    IESEntity.of(source).esOrientation(1f, new Quaternionf()).transform(new Vector3f(0f, 0f, 1f));
             return new Vec3(forward.x, forward.y, forward.z);
         }
         return Vec3.ZERO;

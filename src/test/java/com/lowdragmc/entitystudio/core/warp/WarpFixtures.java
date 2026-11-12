@@ -17,12 +17,11 @@ import com.lowdragmc.entitystudio.core.notify.NotifyKind;
 import com.lowdragmc.entitystudio.core.notify.NotifyType;
 import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
 import com.lowdragmc.entitystudio.core.notify.StateNotify;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Montages with travel, warp windows on them, and a body that runs the warp tick by tick. Public,
@@ -33,27 +32,37 @@ public final class WarpFixtures {
     public static final MontageBlend INSTANT = new MontageBlend(0f, AlphaBlendOption.LINEAR, "");
     public static final float EPS = 1e-3f;
 
-    private WarpFixtures() {
-    }
+    private WarpFixtures() {}
 
     /** A clip whose root travels {@code (dx, dy, dz)} over {@code duration} seconds, offering its travel. */
     public static Clip travel(String name, float duration, float dx, float dy, float dz, NotifyEvent... notifies) {
-        Track position = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, duration}, new float[]{0f, 0f, 0f, dx, dy, dz});
+        Track position =
+                new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, duration}, new float[] {
+                    0f, 0f, 0f, dx, dy, dz
+                });
         return new Clip(name, duration, false, new Track[0], notifies, new RootMotionTrack(position, duration))
                 .withRootMotionEnabled(true);
     }
 
     /** The same, turning {@code turnRad} about {@code +Y} over the clip as well. */
     public static Clip turning(String name, float duration, float dx, float turnRad) {
-        Track position = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, duration}, new float[]{0f, 0f, 0f, dx, 0f, 0f});
+        Track position =
+                new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, duration}, new float[] {
+                    0f, 0f, 0f, dx, 0f, 0f
+                });
         float half = turnRad / 2f;
-        Track rotation = new Track("root", TrackPath.ROTATION, Interpolation.LINEAR,
-                new float[]{0f, duration},
-                new float[]{0f, 0f, 0f, 1f, 0f, (float) Math.sin(half), 0f, (float) Math.cos(half)});
-        return new Clip(name, duration, false, new Track[0], Clip.NO_NOTIFIES,
-                new RootMotionTrack(position, rotation, duration)).withRootMotionEnabled(true);
+        Track rotation =
+                new Track("root", TrackPath.ROTATION, Interpolation.LINEAR, new float[] {0f, duration}, new float[] {
+                    0f, 0f, 0f, 1f, 0f, (float) Math.sin(half), 0f, (float) Math.cos(half)
+                });
+        return new Clip(
+                        name,
+                        duration,
+                        false,
+                        new Track[0],
+                        Clip.NO_NOTIFIES,
+                        new RootMotionTrack(position, rotation, duration))
+                .withRootMotionEnabled(true);
     }
 
     /** One slot, the clips end to end, the montage's own notifies as given. */
@@ -64,8 +73,18 @@ public final class WarpFixtures {
             segments.add(new MontageSegment(clip.name(), cursor, clip.duration()));
             cursor += clip.duration();
         }
-        return new Montage("m", Montage.DEFAULT_GROUP, List.of(new MontageSlotTrack("DefaultSlot", segments)),
-                Montage.defaultSections(), INSTANT, INSTANT, -1f, true, "", 0, notifies);
+        return new Montage(
+                "m",
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack("DefaultSlot", segments)),
+                Montage.defaultSections(),
+                INSTANT,
+                INSTANT,
+                -1f,
+                true,
+                "",
+                0,
+                notifies);
     }
 
     public static MontageRootMotion.SegmentClips clipsOf(Clip... clips) {
@@ -85,7 +104,8 @@ public final class WarpFixtures {
     /** A test notify that is a warp window and nothing else. */
     public static final class WindowNotify extends StateNotify<Void> implements WarpWindowSource {
         public static final NotifyType<WindowNotify> TYPE = NotifyTypes.register(
-                NotifyType.builder("test:warp_window", NotifyKind.STATE, () -> new WindowNotify(null)).build());
+                NotifyType.builder("test:warp_window", NotifyKind.STATE, () -> new WindowNotify(null))
+                        .build());
 
         @Nullable
         private final RootMotionModifier modifier;
@@ -110,8 +130,7 @@ public final class WarpFixtures {
         }
 
         @Override
-        public void load(CompoundTag tag) {
-        }
+        public void load(CompoundTag tag) {}
 
         @Override
         public Void begin(NotifyContext ctx) {
@@ -119,8 +138,7 @@ public final class WarpFixtures {
         }
 
         @Override
-        public void end(NotifyContext ctx, Void state) {
-        }
+        public void end(NotifyContext ctx, Void state) {}
     }
 
     /**

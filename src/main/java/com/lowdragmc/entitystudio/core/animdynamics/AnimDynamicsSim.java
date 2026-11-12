@@ -3,11 +3,10 @@ package com.lowdragmc.entitystudio.core.animdynamics;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.List;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.List;
 
 /**
  * <b>One Anim Dynamics node, running.</b> The state and the two halves of a frame, with nothing in
@@ -51,6 +50,7 @@ public final class AnimDynamicsSim {
     private final AnimDynamicsSettings inModelUnits = new AnimDynamicsSettings();
     /** The body definitions the chain was built from, scaled — rebuilt when the node's list changes. */
     private List<AnimPhysBodyDefinition> builtFrom;
+
     private final java.util.ArrayList<AnimPhysBodyDefinition> scaledDefinitions = new java.util.ArrayList<>();
     private float modelUnitsPerBlock = 1f;
     private float builtScale = Float.NaN;
@@ -61,6 +61,7 @@ public final class AnimDynamicsSim {
     private final Vector3f gravity = new Vector3f();
     /** The authored external force, turned into the simulation's space — Unreal's {@code OrientedExternalForce}. */
     private final Vector3f externalForce = new Vector3f();
+
     private final Vector3f externalAcceleration = new Vector3f();
     private final Vector3f angularVelocity = new Vector3f();
     private final Vector3f angularAcceleration = new Vector3f();
@@ -74,6 +75,7 @@ public final class AnimDynamicsSim {
     private final Matrix4f simToModel = new Matrix4f();
     /** The simulation space's transform into the world this frame — what gravity and motion are measured against. */
     private final Matrix4f simToWorld = new Matrix4f();
+
     private final Matrix4f lastRigToWorld = new Matrix4f();
     private ModelPose simPose;
     private boolean identitySpace = true;
@@ -117,8 +119,7 @@ public final class AnimDynamicsSim {
      * @param modelToActor the rig root's matrix into the prefab it sits in — the Actor space
      * @param worldGravity blocks per second squared, positive
      */
-    public void measure(Matrix4f rigToWorld, Matrix4f modelToActor, float worldGravity,
-                        AnimDynamicsSettings settings) {
+    public void measure(Matrix4f rigToWorld, Matrix4f modelToActor, float worldGravity, AnimDynamicsSettings settings) {
         framesMeasured++;
         lastRigToWorld.set(rigToWorld);
         // ⚠️⚠️ The rig's scale is not a detail. glTF carries no unit convention, so a model's own
@@ -171,8 +172,8 @@ public final class AnimDynamicsSim {
      * Unreal's {@code PreUpdate} is with its component transform, and for the same reason: this runs
      * before this frame's pose exists.
      */
-    private void spaceToWorld(Matrix4f rigToWorld, Matrix4f modelToActor, AnimDynamicsSettings settings,
-                              Matrix4f dest) {
+    private void spaceToWorld(
+            Matrix4f rigToWorld, Matrix4f modelToActor, AnimDynamicsSettings settings, Matrix4f dest) {
         switch (settings.simulationSpace) {
             case World -> dest.identity();
             case Actor -> {
@@ -180,7 +181,7 @@ public final class AnimDynamicsSim {
                 dest.set(rigToWorld).mul(scratchMatrixB.set(modelToActor).invertAffine());
             }
             case Component -> dest.set(rigToWorld);
-            default -> dest.set(rigToWorld).mul(simToModel);   // RootRelative / BoneRelative
+            default -> dest.set(rigToWorld).mul(simToModel); // RootRelative / BoneRelative
         }
     }
 
@@ -217,8 +218,8 @@ public final class AnimDynamicsSim {
      * @param modelToActor the rig root's matrix into its prefab at the same moment
      * @param deltaSeconds the time since the previous sample
      */
-    public void sampleMotion(Matrix4f rigToWorld, Matrix4f modelToActor, float deltaSeconds,
-                             AnimDynamicsSettings settings) {
+    public void sampleMotion(
+            Matrix4f rigToWorld, Matrix4f modelToActor, float deltaSeconds, AnimDynamicsSettings settings) {
         if (!(deltaSeconds > 0f)) {
             return;
         }
@@ -254,9 +255,9 @@ public final class AnimDynamicsSim {
 
         float inverseDt = 1f / deltaSeconds;
         // ---- travel: the pseudo-force of an accelerating frame is minus its acceleration ----
-        scratchA.sub(previousPosition, scratchB).mul(inverseDt);       // world velocity
+        scratchA.sub(previousPosition, scratchB).mul(inverseDt); // world velocity
         previousPosition.set(scratchA);
-        scratchB.sub(previousVelocity, scratchA).mul(inverseDt);       // world acceleration
+        scratchB.sub(previousVelocity, scratchA).mul(inverseDt); // world acceleration
         previousVelocity.set(scratchB);
         if (settings.componentLinearAccScale > 0f || settings.componentLinearVelScale > 0f) {
             // ComponentLinearAcc = simSpace(-acc) * accScale + simSpace(-vel) * velScale
@@ -281,7 +282,7 @@ public final class AnimDynamicsSim {
             clamp(scratchA, settings.maxAngularVelocity);
             scratchA.sub(previousAngularVelocity, scratchB).mul(inverseDt);
             previousAngularVelocity.set(scratchA);
-            scratchA.add(settings.externalAngularVelocity);   // a spin the author adds, in world space
+            scratchA.add(settings.externalAngularVelocity); // a spin the author adds, in world space
             scratchA.mul(settings.simSpaceAngularAlpha);
             scratchB.mul(settings.simSpaceAngularAlpha);
             // into the space's own axes, which is where the solver's positions are
@@ -350,11 +351,17 @@ public final class AnimDynamicsSim {
      * @param definitions the node's per-body setup, in blocks; the chain is rebuilt when the list changes
      * @return false when the rig has no such bone, so a caller can leave the pose alone
      */
-    public boolean apply(float deltaSeconds, Skeleton skeleton, ModelPose model, LocalPose local,
-                         String rootBone, String tipBone, AnimDynamicsSettings settings,
-                         List<AnimPhysBodyDefinition> definitions,
-                         List<AnimPhysSphericalLimit> sphericalLimits,
-                         List<AnimPhysPlanarLimit> planarLimits) {
+    public boolean apply(
+            float deltaSeconds,
+            Skeleton skeleton,
+            ModelPose model,
+            LocalPose local,
+            String rootBone,
+            String tipBone,
+            AnimDynamicsSettings settings,
+            List<AnimPhysBodyDefinition> definitions,
+            List<AnimPhysSphericalLimit> sphericalLimits,
+            List<AnimPhysPlanarLimit> planarLimits) {
         // ⚠️ Lengths go into the SPACE's units: the rig's model units everywhere except World space,
         // whose coordinates are the level's blocks whatever the rig is scaled by
         float unitsPerBlock = settings.simulationSpace == AnimPhysSimSpaceType.World ? 1f : modelUnitsPerBlock;
@@ -374,7 +381,7 @@ public final class AnimDynamicsSim {
                 scaledDefinitions.add(definitions.get(i).scaled(unitsPerBlock));
             }
             if (!chain.build(skeleton, pose, rootBone, tipBone, settings.chain, inModelUnits, scaledDefinitions)) {
-                return false;   // said by the editor, not by a log every frame
+                return false; // said by the editor, not by a log every frame
             }
             // ⚠️ Counted only when one was actually made. A build that fails — a bound bone the rig has
             // not got, which is the commonest authoring mistake there is — leaves the chain unbuilt, so
@@ -388,8 +395,15 @@ public final class AnimDynamicsSim {
             // the travel injection already is — one push, applied the same way, so the two are summed
             // rather than plumbed separately (FAnimPhys::PhysicsUpdate: LinearMomentum += Force * dt)
             scratchPush.set(externalAcceleration).add(externalForce);
-            substepsRun += chain.step(deltaSeconds, pose, inModelUnits, gravity, scratchPush,
-                    angularVelocity, angularAcceleration, colliders);
+            substepsRun += chain.step(
+                    deltaSeconds,
+                    pose,
+                    inModelUnits,
+                    gravity,
+                    scratchPush,
+                    angularVelocity,
+                    angularAcceleration,
+                    colliders);
         }
         chain.writeLocal(skeleton, pose, local);
         posesApplied++;
@@ -442,13 +456,13 @@ public final class AnimDynamicsSim {
      * a sphere on the head is exactly where the head is this frame. It costs nothing extra and it is
      * safe: the pose belongs to this rig, and reading it is what this call is already doing.
      */
-    private void collectLimits(Skeleton skeleton, ModelPose model,
-                               List<AnimPhysSphericalLimit> limits, List<AnimPhysPlanarLimit> planes) {
+    private void collectLimits(
+            Skeleton skeleton, ModelPose model, List<AnimPhysSphericalLimit> limits, List<AnimPhysPlanarLimit> planes) {
         colliders.clear();
         for (int i = 0; i < planes.size(); i++) {
             AnimPhysPlanarLimit plane = planes.get(i);
             if (!(plane.normal.lengthSquared() > 1.0E-8f)) {
-                continue;   // a plane with no facing is not a plane
+                continue; // a plane with no facing is not a plane
             }
             // the point goes through the rig's scale like a length; the normal is a direction and
             // is only turned, then normalised — a bone's matrix may carry a scale of its own
@@ -488,7 +502,7 @@ public final class AnimDynamicsSim {
             if (!bone.isEmpty()) {
                 int joint = skeleton.indexOf(bone);
                 if (joint < 0 || joint >= model.size()) {
-                    continue;   // a ball on a bone this rig has not got: not an error, just not there
+                    continue; // a ball on a bone this rig has not got: not an error, just not there
                 }
                 model.matrix(joint).transformPosition(scratchLimit);
             } else if (!identitySpace) {
@@ -579,8 +593,7 @@ public final class AnimDynamicsSim {
     }
 
     /** The angular velocity that takes {@code from} to {@code to} over the sample, in the axes both are in. */
-    private Vector3f angularVelocityBetween(Quaternionf from, Quaternionf to, float inverseDt,
-                                            Vector3f dest) {
+    private Vector3f angularVelocityBetween(Quaternionf from, Quaternionf to, float inverseDt, Vector3f dest) {
         scratchQB.set(from).conjugate().premul(to);
         if (scratchQB.w < 0f) {
             scratchQB.set(-scratchQB.x, -scratchQB.y, -scratchQB.z, -scratchQB.w);

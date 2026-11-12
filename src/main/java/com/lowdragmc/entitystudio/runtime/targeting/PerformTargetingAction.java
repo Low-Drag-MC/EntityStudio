@@ -11,10 +11,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 /**
  * <b>Runs a targeting preset from a body</b> — Unreal's {@code Perform Targeting Async Action}
@@ -42,11 +41,16 @@ public final class PerformTargetingAction implements ScriptTask {
     private final TargetingSourceContext source;
     private final List<Entity> initialTargets;
     private final boolean useAsyncTargeting;
+
     @Nullable
     private TargetingRequest request;
 
-    private PerformTargetingAction(ScriptTaskHost host, TargetingPreset preset, TargetingSourceContext source,
-                                   List<Entity> initialTargets, boolean useAsyncTargeting) {
+    private PerformTargetingAction(
+            ScriptTaskHost host,
+            TargetingPreset preset,
+            TargetingSourceContext source,
+            List<Entity> initialTargets,
+            boolean useAsyncTargeting) {
         this.host = host;
         this.preset = preset;
         this.source = source;
@@ -69,10 +73,12 @@ public final class PerformTargetingAction implements ScriptTask {
     @ScriptCallable(name = "performTargetingAsyncAction", keywords = "perform targeting request")
     @Nullable
     public static PerformTargetingAction performTargetingRequest(
-            @ScriptPin(hidden = true) ScriptTaskHost host, ScriptContext context,
+            @ScriptPin(hidden = true) ScriptTaskHost host,
+            ScriptContext context,
             @ScriptPin(defaultToSelf = true) Entity sourceActor,
             @ScriptPin(kind = "asset:" + ESAssetKinds.TARGETING_PRESET_ID) String targetingPreset,
-            boolean useAsyncTargeting, @Nullable Entity instigator) {
+            boolean useAsyncTargeting,
+            @Nullable Entity instigator) {
         return make(host, context, sourceActor, targetingPreset, useAsyncTargeting, List.of(), instigator);
     }
 
@@ -92,10 +98,13 @@ public final class PerformTargetingAction implements ScriptTask {
     @ScriptCallable(name = "performFilteringAsyncAction", keywords = "perform filtering request")
     @Nullable
     public static PerformTargetingAction performFilteringRequest(
-            @ScriptPin(hidden = true) ScriptTaskHost host, ScriptContext context,
+            @ScriptPin(hidden = true) ScriptTaskHost host,
+            ScriptContext context,
             @ScriptPin(defaultToSelf = true) Entity sourceActor,
             @ScriptPin(kind = "asset:" + ESAssetKinds.TARGETING_PRESET_ID) String targetingPreset,
-            boolean useAsyncTargeting, List<Entity> inTargets, @Nullable Entity instigator) {
+            boolean useAsyncTargeting,
+            List<Entity> inTargets,
+            @Nullable Entity instigator) {
         return make(host, context, sourceActor, targetingPreset, useAsyncTargeting, inTargets, instigator);
     }
 
@@ -114,25 +123,34 @@ public final class PerformTargetingAction implements ScriptTask {
      */
     @ScriptCallable(keywords = {"perform targeting", "find targets"})
     public static TargetingResults executeTargetingRequest(
-            ScriptContext context, @ScriptPin(defaultToSelf = true) Entity sourceActor,
+            ScriptContext context,
+            @ScriptPin(defaultToSelf = true) Entity sourceActor,
             @ScriptPin(kind = "asset:" + ESAssetKinds.TARGETING_PRESET_ID) String targetingPreset,
-            List<Entity> inTargets, @Nullable Entity instigator) {
+            List<Entity> inTargets,
+            @Nullable Entity instigator) {
         TargetingPreset preset = presetOf(context, targetingPreset);
         TargetingSourceContext source = preset == null ? null : sourceOf(context, sourceActor, instigator);
-        return source == null ? TargetingResults.NONE
+        return source == null
+                ? TargetingResults.NONE
                 : TargetingResults.of(Targeting.execute(preset, source, inTargets == null ? List.of() : inTargets));
     }
 
     /** Unreal's factories hand back nothing for no preset or no world, and the node goes on having started nothing. */
     @Nullable
-    private static PerformTargetingAction make(ScriptTaskHost host, @Nullable ScriptContext context,
-                                               @Nullable Entity sourceActor, @Nullable String ref,
-                                               boolean useAsyncTargeting, @Nullable List<Entity> targets,
-                                               @Nullable Entity instigator) {
+    private static PerformTargetingAction make(
+            ScriptTaskHost host,
+            @Nullable ScriptContext context,
+            @Nullable Entity sourceActor,
+            @Nullable String ref,
+            boolean useAsyncTargeting,
+            @Nullable List<Entity> targets,
+            @Nullable Entity instigator) {
         TargetingPreset preset = presetOf(context, ref);
         TargetingSourceContext source = preset == null ? null : sourceOf(context, sourceActor, instigator);
-        return source == null ? null : new PerformTargetingAction(host, preset, source,
-                targets == null ? List.of() : targets, useAsyncTargeting);
+        return source == null
+                ? null
+                : new PerformTargetingAction(
+                        host, preset, source, targets == null ? List.of() : targets, useAsyncTargeting);
     }
 
     /** The preset a reference names in the run's library, or null — said once for a name the library has not got. */
@@ -144,8 +162,10 @@ public final class PerformTargetingAction implements ScriptTask {
         }
         TargetingPreset preset = tree.assets().get(ESAssetKinds.TARGETING_PRESET, ref);
         if (preset == null) {
-            WarnOnce.warn("targeting-preset-missing:" + ref,
-                    "[es] Perform Targeting names a targeting preset the library cannot resolve: '{}'", ref);
+            WarnOnce.warn(
+                    "targeting-preset-missing:" + ref,
+                    "[es] Perform Targeting names a targeting preset the library cannot resolve: '{}'",
+                    ref);
         }
         return preset;
     }
@@ -156,17 +176,18 @@ public final class PerformTargetingAction implements ScriptTask {
      * Null, said once, for neither.
      */
     @Nullable
-    private static TargetingSourceContext sourceOf(ScriptContext context, @Nullable Entity sourceActor,
-                                                   @Nullable Entity instigator) {
+    private static TargetingSourceContext sourceOf(
+            ScriptContext context, @Nullable Entity sourceActor, @Nullable Entity instigator) {
         if (sourceActor != null) {
             return TargetingSourceContext.of(sourceActor).withInstigator(instigator);
         }
         PrefabInstance tree = context.tree();
         if (tree != null && tree.isPlaced()) {
-            return new TargetingSourceContext(null, instigator != null ? instigator : tree.instigator(),
-                    tree.levelOrigin(1f), "", null);
+            return new TargetingSourceContext(
+                    null, instigator != null ? instigator : tree.instigator(), tree.levelOrigin(1f), "", null);
         }
-        WarnOnce.warn("targeting-no-source",
+        WarnOnce.warn(
+                "targeting-no-source",
                 "[es] Perform Targeting has no body to search from — Unreal's hands back nothing then too");
         return null;
     }

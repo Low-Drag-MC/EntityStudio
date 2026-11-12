@@ -13,11 +13,11 @@ public final class StateTreeFloatInterval {
 
     @Configurable(name = "es.state_tree.property.min")
     public float min = Float.MAX_VALUE;
+
     @Configurable(name = "es.state_tree.property.max")
     public float max = -Float.MAX_VALUE;
 
-    public StateTreeFloatInterval() {
-    }
+    public StateTreeFloatInterval() {}
 
     public StateTreeFloatInterval(float min, float max) {
         this.min = min;

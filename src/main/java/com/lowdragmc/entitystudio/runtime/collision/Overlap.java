@@ -22,8 +22,11 @@ import org.jetbrains.annotations.Nullable;
  * @param other what it met — still handed over on an end whose cause was that entity leaving the
  *              world, so a count taken on the begin can be taken back
  */
-public record Overlap(@Nullable ColliderComponent volume, @Nullable Entity self, Entity other,
-                      @Nullable ColliderComponent otherVolume) {
+public record Overlap(
+        @Nullable ColliderComponent volume,
+        @Nullable Entity self,
+        Entity other,
+        @Nullable ColliderComponent otherVolume) {
 
     /** Whether this is the entity-level event rather than one volume's. */
     public boolean entityLevel() {

@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
@@ -9,13 +12,9 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.SyncMarker;
 import com.lowdragmc.entitystudio.core.clip.Track;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 /**
  * Sync groups (design doc 06 §7). Two clips of different lengths blended together drift apart on
@@ -36,10 +35,11 @@ public class SyncGroupTest {
         g.var("Alpha", VarType.FLOAT, 0f);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
         IRNode blend = g.add(NodeTypeIds.BLEND);
-        IRNode walk = g.add(NodeTypeIds.SEQUENCE_PLAYER,
+        IRNode walk = g.add(
+                NodeTypeIds.SEQUENCE_PLAYER,
                 opts("clip", "walk", "syncGroup", "locomotion", "syncRole", "CAN_BE_LEADER"));
-        IRNode run = g.add(NodeTypeIds.SEQUENCE_PLAYER,
-                opts("clip", "run", "syncGroup", "locomotion", "syncRole", runRole));
+        IRNode run =
+                g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "run", "syncGroup", "locomotion", "syncRole", runRole));
         IRNode alpha = g.add(NodeTypeIds.VAR_GET, opts("var", "Alpha"));
         g.wire(walk, "pose", blend, "a");
         g.wire(run, "pose", blend, "b");
@@ -49,9 +49,10 @@ public class SyncGroupTest {
     }
 
     private static AnimGraphInstance instance(IRGraph ir) {
-        return AnimGraphBinding.bind(compileOk(ir), skeleton3(),
-                        resolver(constX("walk", "spine", 1f, 1f, true),
-                                constX("run", "spine", 2f, 0.5f, true)))
+        return AnimGraphBinding.bind(
+                        compileOk(ir),
+                        skeleton3(),
+                        resolver(constX("walk", "spine", 1f, 1f, true), constX("run", "spine", 2f, 0.5f, true)))
                 .newInstance();
     }
 
@@ -77,10 +78,13 @@ public class SyncGroupTest {
         List<PhasedPlayer> players = players(instance);
         setAlpha(instance, 0.5f);
 
-        instance.update(0f);        // first frame establishes the leader
+        instance.update(0f); // first frame establishes the leader
         for (int i = 0; i < 20; i++) {
             instance.update(0.05f);
-            assertEquals(players.get(0).playbackRatio(instance), players.get(1).playbackRatio(instance), EPS,
+            assertEquals(
+                    players.get(0).playbackRatio(instance),
+                    players.get(1).playbackRatio(instance),
+                    EPS,
                     "a 1s and a 0.5s clip must sit at the same fraction of their cycles");
         }
     }
@@ -104,7 +108,10 @@ public class SyncGroupTest {
         List<PhasedPlayer> players = players(instance);
         instance.update(0f);
         instance.update(0.25f);
-        assertNotEquals(players.get(0).playbackRatio(instance), players.get(1).playbackRatio(instance), 0.05f,
+        assertNotEquals(
+                players.get(0).playbackRatio(instance),
+                players.get(1).playbackRatio(instance),
+                0.05f,
                 "unsynced players run on their own clocks");
     }
 
@@ -114,9 +121,9 @@ public class SyncGroupTest {
         AnimGraphInstance instance = instance(twoPlayers("CAN_BE_LEADER"));
         List<PhasedPlayer> players = players(instance);
 
-        setAlpha(instance, 1f);       // all run
-        instance.update(0f);          // frame 1 picks the leader
-        instance.update(0.25f);       // half of a 0.5s cycle
+        setAlpha(instance, 1f); // all run
+        instance.update(0f); // frame 1 picks the leader
+        instance.update(0.25f); // half of a 0.5s cycle
         assertEquals(0.5f, players.get(1).playbackRatio(instance), 0.02f);
     }
 
@@ -145,14 +152,14 @@ public class SyncGroupTest {
         AnimGraphInstance instance = instance(twoPlayers("CAN_BE_LEADER"));
         List<PhasedPlayer> players = players(instance);
 
-        setAlpha(instance, 0f);       // walk leads
+        setAlpha(instance, 0f); // walk leads
         instance.update(0f);
         for (int i = 0; i < 6; i++) {
             instance.update(0.05f);
         }
         float before = players.get(0).playbackRatio(instance);
 
-        setAlpha(instance, 1f);       // hand the lead to run
+        setAlpha(instance, 1f); // hand the lead to run
         instance.update(0.001f);
         float after = players.get(0).playbackRatio(instance);
         assertEquals(before, after, 0.02f, "the phase must stay continuous across a leader change");
@@ -164,11 +171,10 @@ public class SyncGroupTest {
         AnimGraphInstance instance = instance(twoPlayers("CAN_BE_LEADER"));
         List<PhasedPlayer> players = players(instance);
 
-        setAlpha(instance, 0f);       // run is fully faded out and never updated
+        setAlpha(instance, 0f); // run is fully faded out and never updated
         instance.update(0f);
         instance.update(0.5f);
-        assertEquals(0.5f, players.get(0).playbackRatio(instance), 0.02f,
-                "walk's own 1s cycle sets the rate");
+        assertEquals(0.5f, players.get(0).playbackRatio(instance), 0.02f, "walk's own 1s cycle sets the rate");
     }
 
     // ---- marker sync (Unreal's FAnimSyncMarker), layered on top of the phase sync above
@@ -182,18 +188,19 @@ public class SyncGroupTest {
     private static AnimGraphInstance markedInstance(String runRole) {
         Clip walk = marked("walk", 1f, 0.1f, 0.6f);
         Clip run = marked("run", 0.5f, 0.15f, 0.4f);
-        return AnimGraphBinding.bind(compileOk(twoPlayers(runRole)), skeleton3(),
-                resolver(walk, run)).newInstance();
+        return AnimGraphBinding.bind(compileOk(twoPlayers(runRole)), skeleton3(), resolver(walk, run))
+                .newInstance();
     }
 
     private static Clip marked(String name, float duration, float left, float right) {
-        return new Clip(name, duration, true,
-                new Track[]{linearXTrack("spine", 0f, 1f, duration)},
+        return new Clip(
+                name,
+                duration,
+                true,
+                new Track[] {linearXTrack("spine", 0f, 1f, duration)},
                 Clip.NO_NOTIFIES,
                 new ClipCurve[0],
-                new SyncMarker[]{
-                        new SyncMarker(left, "LeftFoot"),
-                        new SyncMarker(right, "RightFoot")},
+                new SyncMarker[] {new SyncMarker(left, "LeftFoot"), new SyncMarker(right, "RightFoot")},
                 null);
     }
 
@@ -226,15 +233,20 @@ public class SyncGroupTest {
         // leader's: timeFor() takes the follower's current playhead to break ties, so feeding it
         // back in would be checking the implementation against itself.
         MarkerSync.Position walkAt = MarkerSync.positionAt(marked("walk", 1f, 0.1f, 0.6f), walkRatio);
-        MarkerSync.Position runAt = MarkerSync.positionAt(marked("run", 0.5f, 0.15f, 0.4f),
-                runRatio * 0.5f);
+        MarkerSync.Position runAt = MarkerSync.positionAt(marked("run", 0.5f, 0.15f, 0.4f), runRatio * 0.5f);
 
         assertEquals(walkAt.previousName(), runAt.previousName(), "both are past the same foot");
         assertEquals(walkAt.nextName(), runAt.nextName(), "and heading for the same one");
-        assertEquals(walkAt.alpha(), runAt.alpha(), 0.02f,
+        assertEquals(
+                walkAt.alpha(),
+                runAt.alpha(),
+                0.02f,
                 "and the same fraction of the way between them — which is where the feet are");
 
-        assertNotEquals(walkRatio, runRatio, 0.05f,
+        assertNotEquals(
+                walkRatio,
+                runRatio,
+                0.05f,
                 "and that is emphatically NOT the same fraction of the two cycles, which is all "
                         + "phase sync can offer and the whole reason markers exist");
     }
@@ -254,8 +266,11 @@ public class SyncGroupTest {
             instance.update(0.03f);
         }
 
-        assertEquals(players.get(0).playbackRatio(instance), players.get(1).playbackRatio(instance),
-                EPS, "no markers anywhere, so the phase is still the whole contract");
+        assertEquals(
+                players.get(0).playbackRatio(instance),
+                players.get(1).playbackRatio(instance),
+                EPS,
+                "no markers anywhere, so the phase is still the whole contract");
     }
 
     /**
@@ -268,9 +283,9 @@ public class SyncGroupTest {
     @Test
     void aFollowerWithNoMarkersFallsBackToPhaseRatherThanGuessing() {
         Clip walk = marked("walk", 1f, 0.1f, 0.6f);
-        Clip run = constX("run", "spine", 2f, 0.5f, true);   // no markers at all
-        AnimGraphInstance instance = AnimGraphBinding
-                .bind(compileOk(twoPlayers("ALWAYS_FOLLOWER")), skeleton3(), resolver(walk, run))
+        Clip run = constX("run", "spine", 2f, 0.5f, true); // no markers at all
+        AnimGraphInstance instance = AnimGraphBinding.bind(
+                        compileOk(twoPlayers("ALWAYS_FOLLOWER")), skeleton3(), resolver(walk, run))
                 .newInstance();
         List<PhasedPlayer> players = players(instance);
         setAlpha(instance, 0.5f);
@@ -280,8 +295,11 @@ public class SyncGroupTest {
             instance.update(0.03f);
         }
 
-        assertEquals(players.get(0).playbackRatio(instance), players.get(1).playbackRatio(instance),
-                EPS, "the unmarked run stayed on the group phase");
+        assertEquals(
+                players.get(0).playbackRatio(instance),
+                players.get(1).playbackRatio(instance),
+                EPS,
+                "the unmarked run stayed on the group phase");
     }
 
     @Test

@@ -70,10 +70,15 @@ public class StateBoxElement extends BoxElement<AbstractNodeModel> {
     private UIElement buildPopup(float width) {
         Label popup = new Label();
         popup.bindDataSource(SupplierDataSource.of(() -> Component.literal(popupText())));
-        popup.textStyle(textStyle -> textStyle.textAlignHorizontal(Horizontal.CENTER)
-                .textAlignVertical(Vertical.CENTER).textColor(POPUP_TEXT));
+        popup.textStyle(textStyle -> textStyle
+                .textAlignHorizontal(Horizontal.CENTER)
+                .textAlignVertical(Vertical.CENTER)
+                .textColor(POPUP_TEXT));
         Style.importantPipeline(popup.getLayout(), l -> l.positionType(TaffyPosition.ABSOLUTE)
-                .left(0).top(-POPUP_H - 2).width(width).height(POPUP_H));
+                .left(0)
+                .top(-POPUP_H - 2)
+                .width(width)
+                .height(POPUP_H));
         popup.style(popupStyle -> popupStyle.backgroundTexture(new ColorRectTexture(POPUP_FILL)));
         // ⚠️ drawn, never pressed — Unreal's is a tooltip-like overlay too. A press on it would bubble to the box
         // outside the box's content, read as the transition ring, and start a transition drag in the editor;

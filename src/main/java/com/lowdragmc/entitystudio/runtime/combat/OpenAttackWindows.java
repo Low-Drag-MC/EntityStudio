@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.Level;
-
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 
 /**
  * <b>The attack windows that are open right now</b> — so that something can <i>draw</i> them.
@@ -27,8 +26,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 public final class OpenAttackWindows {
 
-    private OpenAttackWindows() {
-    }
+    private OpenAttackWindows() {}
 
     /**
      * Copy-on-write: windows open and close on the game threads while the render thread walks the

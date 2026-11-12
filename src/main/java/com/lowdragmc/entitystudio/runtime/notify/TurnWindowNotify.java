@@ -9,9 +9,8 @@ import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Locale;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Turn Window</b> — a span of a montage in which the body turns another way than it usually does: not at all, after
@@ -34,14 +33,18 @@ import java.util.Locale;
 public final class TurnWindowNotify extends ConfiguredStateNotify<TurnWindowNotify.Open> {
 
     public static final String ID = "es:turn_window";
-    public static final NotifyType<TurnWindowNotify> TYPE = NotifyTypes.register(
-            NotifyType.builder(ID, NotifyKind.STATE, TurnWindowNotify::new).color(0xFF50B8E0).build());
+    public static final NotifyType<TurnWindowNotify> TYPE =
+            NotifyTypes.register(NotifyType.builder(ID, NotifyKind.STATE, TurnWindowNotify::new)
+                    .color(0xFF50B8E0)
+                    .build());
 
     @Configurable(name = "es.notify.turn.mode", tips = "es.notify.turn.mode.tips")
     private TurnMode mode = TurnMode.LOCKED;
 
     @Configurable(name = "es.notify.turn.rate", tips = "es.notify.turn.rate.tips")
-    @ConfigNumber(range = {-1, 3600}, wheel = 15)
+    @ConfigNumber(
+            range = {-1, 3600},
+            wheel = 15)
     private float rate = 360f;
 
     @Configurable(name = "es.notify.turn.warp_target", tips = "es.notify.turn.warp_target.tips")
@@ -51,11 +54,9 @@ public final class TurnWindowNotify extends ConfiguredStateNotify<TurnWindowNoti
     private SteeredBy steeredBy = SteeredBy.ANYONE;
 
     /** What one open window pushed, on what — so its end takes back exactly that. */
-    public record Open(MovementComponent mover, TurnOverride override) {
-    }
+    public record Open(MovementComponent mover, TurnOverride override) {}
 
-    public TurnWindowNotify() {
-    }
+    public TurnWindowNotify() {}
 
     public TurnWindowNotify(TurnMode mode, float rate) {
         setMode(mode);
@@ -125,7 +126,7 @@ public final class TurnWindowNotify extends ConfiguredStateNotify<TurnWindowNoti
     public Open begin(NotifyContext ctx) {
         MovementComponent mover = MoveWindowHosts.moverOf(ctx.host());
         if (mover == null || !steeredBy.holds(MoveWindowHosts.entityOf(ctx.host()))) {
-            return null;   // a preview, a body nothing moves, or one the window is not for
+            return null; // a preview, a body nothing moves, or one the window is not for
         }
         TurnOverride override = override();
         mover.pushTurnOverride(override);

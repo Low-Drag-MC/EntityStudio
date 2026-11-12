@@ -7,13 +7,12 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
+import java.nio.ByteBuffer;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL32;
 import org.lwjgl.system.MemoryUtil;
-
-import java.nio.ByteBuffer;
 
 /**
  * One {@link Mesh} on the GPU: three vertex streams, one index buffer, and the sections that say
@@ -42,6 +41,7 @@ public final class MeshRenderData implements AutoCloseable {
     private final int staticBuffer;
     /** -1 for a mesh with no joint influences — it allocates no skin stream at all. */
     private final int skinBuffer;
+
     private final int indexBuffer;
 
     /** One vertex array per way of binding, built on first use: few meshes are drawn every way. */
@@ -62,17 +62,18 @@ public final class MeshRenderData implements AutoCloseable {
     public MeshRenderData(Mesh mesh, @Nullable MeshStreams.Deformed[] deformed) {
         RenderSystem.assertOnRenderThread();
         this.streams = new MeshStreams(mesh);
-        this.geometryBuffer = upload(streams.geometryBytes(),
-                out -> streams.writeGeometry(out, deformed), GL15.GL_ARRAY_BUFFER,
+        this.geometryBuffer = upload(
+                streams.geometryBytes(),
+                out -> streams.writeGeometry(out, deformed),
+                GL15.GL_ARRAY_BUFFER,
                 deformed == null ? GL15.GL_STATIC_DRAW : GL15.GL_DYNAMIC_DRAW);
-        this.staticBuffer = upload(streams.staticBytes(), streams::writeStatic,
-                GL15.GL_ARRAY_BUFFER, GL15.GL_STATIC_DRAW);
+        this.staticBuffer =
+                upload(streams.staticBytes(), streams::writeStatic, GL15.GL_ARRAY_BUFFER, GL15.GL_STATIC_DRAW);
         this.skinBuffer = streams.isSkinned()
-                ? upload(streams.skinBytes(), streams::writeSkin, GL15.GL_ARRAY_BUFFER,
-                        GL15.GL_STATIC_DRAW)
+                ? upload(streams.skinBytes(), streams::writeSkin, GL15.GL_ARRAY_BUFFER, GL15.GL_STATIC_DRAW)
                 : -1;
-        this.indexBuffer = upload(streams.indexBytes(), streams::writeIndices,
-                GL15.GL_ARRAY_BUFFER, GL15.GL_STATIC_DRAW);
+        this.indexBuffer =
+                upload(streams.indexBytes(), streams::writeIndices, GL15.GL_ARRAY_BUFFER, GL15.GL_STATIC_DRAW);
     }
 
     /** The arrangement these buffers were built from — sections, counts, strides. */
@@ -112,8 +113,7 @@ public final class MeshRenderData implements AutoCloseable {
 
     /** Bytes of VRAM this mesh occupies — what a memory report and a test both want. */
     public int gpuBytes() {
-        return streams.geometryBytes() + streams.staticBytes() + streams.skinBytes()
-                + streams.indexBytes();
+        return streams.geometryBytes() + streams.staticBytes() + streams.skinBytes() + streams.indexBytes();
     }
 
     // ------------------------------------------------------------------ drawing
@@ -172,14 +172,22 @@ public final class MeshRenderData implements AutoCloseable {
         // ⚠️ Unconditional, not "only when overridden": the binding is the vertex array's own state,
         // so a sorted draw would leave the next unsorted one reading somebody else's order. One GL
         // call to make the draw say what it means instead of depending on what came before it.
-        GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER,
-                indexOverride >= 0 ? indexOverride : indexBuffer);
+        GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, indexOverride >= 0 ? indexOverride : indexBuffer);
         if (instances == 1) {
-            GL32.glDrawElementsBaseVertex(GL15.GL_TRIANGLES, section.indexCount(),
-                    GL15.GL_UNSIGNED_INT, section.indexByteOffset(), section.baseVertex());
+            GL32.glDrawElementsBaseVertex(
+                    GL15.GL_TRIANGLES,
+                    section.indexCount(),
+                    GL15.GL_UNSIGNED_INT,
+                    section.indexByteOffset(),
+                    section.baseVertex());
         } else {
-            GL32.glDrawElementsInstancedBaseVertex(GL15.GL_TRIANGLES, section.indexCount(),
-                    GL15.GL_UNSIGNED_INT, section.indexByteOffset(), instances, section.baseVertex());
+            GL32.glDrawElementsInstancedBaseVertex(
+                    GL15.GL_TRIANGLES,
+                    section.indexCount(),
+                    GL15.GL_UNSIGNED_INT,
+                    section.indexByteOffset(),
+                    instances,
+                    section.baseVertex());
         }
         unbind();
     }
@@ -209,17 +217,23 @@ public final class MeshRenderData implements AutoCloseable {
 
         if (binding.needsGeometry) {
             GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, geometryBuffer);
-            attribute(format, "Position", VertexFormatElement.POSITION,
-                    MeshStreams.POSITION_OFFSET, MeshStreams.GEOMETRY_STRIDE);
-            attribute(format, "Normal", VertexFormatElement.NORMAL,
-                    MeshStreams.NORMAL_OFFSET, MeshStreams.GEOMETRY_STRIDE);
+            attribute(
+                    format,
+                    "Position",
+                    VertexFormatElement.POSITION,
+                    MeshStreams.POSITION_OFFSET,
+                    MeshStreams.GEOMETRY_STRIDE);
+            attribute(
+                    format,
+                    "Normal",
+                    VertexFormatElement.NORMAL,
+                    MeshStreams.NORMAL_OFFSET,
+                    MeshStreams.GEOMETRY_STRIDE);
         }
 
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, staticBuffer);
-        attribute(format, "UV0", VertexFormatElement.UV0,
-                MeshStreams.UV0_OFFSET, MeshStreams.STATIC_STRIDE);
-        attribute(format, "Color", VertexFormatElement.COLOR,
-                MeshStreams.COLOR_OFFSET, MeshStreams.STATIC_STRIDE);
+        attribute(format, "UV0", VertexFormatElement.UV0, MeshStreams.UV0_OFFSET, MeshStreams.STATIC_STRIDE);
+        attribute(format, "Color", VertexFormatElement.COLOR, MeshStreams.COLOR_OFFSET, MeshStreams.STATIC_STRIDE);
 
         if (binding.needsSkin) {
             if (skinBuffer < 0) {
@@ -228,10 +242,8 @@ public final class MeshRenderData implements AutoCloseable {
                         + "read whatever was last bound");
             }
             GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, skinBuffer);
-            attribute(format, "Joints", ESVertexFormats.JOINTS,
-                    MeshStreams.JOINTS_OFFSET, MeshStreams.SKIN_STRIDE);
-            attribute(format, "Weights", ESVertexFormats.WEIGHTS,
-                    MeshStreams.WEIGHTS_OFFSET, MeshStreams.SKIN_STRIDE);
+            attribute(format, "Joints", ESVertexFormats.JOINTS, MeshStreams.JOINTS_OFFSET, MeshStreams.SKIN_STRIDE);
+            attribute(format, "Weights", ESVertexFormats.WEIGHTS, MeshStreams.WEIGHTS_OFFSET, MeshStreams.SKIN_STRIDE);
         }
 
         // the element array binding is part of the vertex array's state, so this is the last thing
@@ -242,8 +254,8 @@ public final class MeshRenderData implements AutoCloseable {
         return array;
     }
 
-    private static void attribute(VertexFormat format, String name, VertexFormatElement element,
-                                  int offset, int stride) {
+    private static void attribute(
+            VertexFormat format, String name, VertexFormatElement element, int offset, int stride) {
         int index = ESVertexFormats.attributeIndex(format, name);
         if (index < 0) {
             throw new IllegalStateException("the format has no '" + name + "' attribute, so the "

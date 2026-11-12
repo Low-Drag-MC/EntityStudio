@@ -8,6 +8,12 @@ import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
 import com.lowdragmc.entitystudio.runtime.collision.VanillaHits;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
@@ -26,13 +32,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 
 /**
  * <b>Dealing damage and reading where it came from</b> — Unreal's {@code UGameplayStatics} damage
@@ -56,8 +55,7 @@ public final class EsDamage {
     /** Unreal's nudge when a blast goes off exactly on a part's centre (0.01 cm), so the trace has a length. */
     private static final double NUDGE = 1.0E-4;
 
-    private EsDamage() {
-    }
+    private EsDamage() {}
 
     // ---- the type ----
 
@@ -70,15 +68,20 @@ public final class EsDamage {
         Registry<DamageType> registry = level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE);
         if (id != null && !id.isBlank()) {
             ResourceLocation location = ResourceLocation.tryParse(id.trim());
-            Holder<DamageType> holder = location == null ? null
-                    : registry.getHolder(ResourceKey.create(Registries.DAMAGE_TYPE, location)).orElse(null);
+            Holder<DamageType> holder = location == null
+                    ? null
+                    : registry.getHolder(ResourceKey.create(Registries.DAMAGE_TYPE, location))
+                            .orElse(null);
             if (holder != null) {
                 return holder;
             }
-            WarnOnce.warn("damage-type-" + id,
-                    "[es] the damage type '{}' is not registered — falling back to the attacker's own kind", id);
+            WarnOnce.warn(
+                    "damage-type-" + id,
+                    "[es] the damage type '{}' is not registered — falling back to the attacker's own kind",
+                    id);
         }
-        ResourceKey<DamageType> own = attacker instanceof Player ? DamageTypes.PLAYER_ATTACK
+        ResourceKey<DamageType> own = attacker instanceof Player
+                ? DamageTypes.PLAYER_ATTACK
                 : attacker instanceof LivingEntity ? DamageTypes.MOB_ATTACK : DamageTypes.GENERIC;
         return registry.getHolderOrThrow(own);
     }
@@ -92,8 +95,12 @@ public final class EsDamage {
      * @param causer     what did it (the arrow, the grenade); null is the instigator
      * @return what got through — see {@link #deal}
      */
-    public static float apply(Entity target, float amount, @Nullable Entity instigator, @Nullable Entity causer,
-                              @Nullable String damageType) {
+    public static float apply(
+            Entity target,
+            float amount,
+            @Nullable Entity instigator,
+            @Nullable Entity causer,
+            @Nullable String damageType) {
         return apply(target, amount, instigator, causer, damageType, false);
     }
 
@@ -101,13 +108,24 @@ public final class EsDamage {
      * The same, saying whether it hurts the instigator's teammates too ({@link EsDamageSource#hitsAllies()}) — refused
      * otherwise, unless the team lets its members hurt each other ({@code TeamDamageGate}).
      */
-    public static float apply(Entity target, float amount, @Nullable Entity instigator, @Nullable Entity causer,
-                              @Nullable String damageType, boolean hitsAllies) {
+    public static float apply(
+            Entity target,
+            float amount,
+            @Nullable Entity instigator,
+            @Nullable Entity causer,
+            @Nullable String damageType,
+            boolean hitsAllies) {
         if (target == null) {
             return 0f;
         }
-        return deal(target, amount, EsDamageSource.builder(type(target.level(), instigator, damageType))
-                .instigator(instigator).causer(causer == null ? instigator : causer).hitsAllies(hitsAllies).build());
+        return deal(
+                target,
+                amount,
+                EsDamageSource.builder(type(target.level(), instigator, damageType))
+                        .instigator(instigator)
+                        .causer(causer == null ? instigator : causer)
+                        .hitsAllies(hitsAllies)
+                        .build());
     }
 
     /**
@@ -116,16 +134,28 @@ public final class EsDamage {
      *
      * @param hitFromDirection which way the blow travelled; null works it out from the hit
      */
-    public static float applyPoint(Entity target, float amount, @Nullable Vec3 hitFromDirection, HitResult hitInfo,
-                                   @Nullable Entity instigator, @Nullable Entity causer, @Nullable String damageType) {
+    public static float applyPoint(
+            Entity target,
+            float amount,
+            @Nullable Vec3 hitFromDirection,
+            HitResult hitInfo,
+            @Nullable Entity instigator,
+            @Nullable Entity causer,
+            @Nullable String damageType) {
         return applyPoint(target, amount, hitFromDirection, hitInfo, instigator, causer, damageType, false);
     }
 
     /** The same, saying whether it hurts the instigator's teammates too — see {@link #apply(Entity, float, Entity,
      * Entity, String, boolean)}. */
-    public static float applyPoint(Entity target, float amount, @Nullable Vec3 hitFromDirection, HitResult hitInfo,
-                                   @Nullable Entity instigator, @Nullable Entity causer, @Nullable String damageType,
-                                   boolean hitsAllies) {
+    public static float applyPoint(
+            Entity target,
+            float amount,
+            @Nullable Vec3 hitFromDirection,
+            HitResult hitInfo,
+            @Nullable Entity instigator,
+            @Nullable Entity causer,
+            @Nullable String damageType,
+            boolean hitsAllies) {
         return point(target, amount, hitFromDirection, hitInfo, null, instigator, causer, damageType, hitsAllies);
     }
 
@@ -135,8 +165,8 @@ public final class EsDamage {
      *
      * @param instigator who is responsible; null is the hit's attacker
      */
-    public static float applyPoint(Hit hit, float amount, @Nullable Entity instigator, @Nullable Entity causer,
-                                   @Nullable String damageType) {
+    public static float applyPoint(
+            Hit hit, float amount, @Nullable Entity instigator, @Nullable Entity causer, @Nullable String damageType) {
         return applyPoint(hit, amount, instigator, causer, damageType, false);
     }
 
@@ -144,45 +174,108 @@ public final class EsDamage {
      * The same, saying whether it hurts the instigator's teammates too — on top of the attack's own Hit Allies, which
      * the hit carries ({@code TeamDamageGate}).
      */
-    public static float applyPoint(Hit hit, float amount, @Nullable Entity instigator, @Nullable Entity causer,
-                                   @Nullable String damageType, boolean hitsAllies) {
+    public static float applyPoint(
+            Hit hit,
+            float amount,
+            @Nullable Entity instigator,
+            @Nullable Entity causer,
+            @Nullable String damageType,
+            boolean hitsAllies) {
         Entity blame = instigator == null ? hit.attacker() : instigator;
-        return point(hit.target(), amount, travel(hit.result(), hit.attacker()), hit.result(), hit.attack(),
-                blame, causer, damageType, hitsAllies);
+        return point(
+                hit.target(),
+                amount,
+                travel(hit.result(), hit.attacker()),
+                hit.result(),
+                hit.attack(),
+                blame,
+                causer,
+                damageType,
+                hitsAllies);
     }
 
-    private static float point(@Nullable Entity target, float amount, @Nullable Vec3 direction, HitResult hitInfo,
-                               @Nullable AttackInfo attack, @Nullable Entity instigator, @Nullable Entity causer,
-                               @Nullable String damageType, boolean hitsAllies) {
+    private static float point(
+            @Nullable Entity target,
+            float amount,
+            @Nullable Vec3 direction,
+            HitResult hitInfo,
+            @Nullable AttackInfo attack,
+            @Nullable Entity instigator,
+            @Nullable Entity causer,
+            @Nullable String damageType,
+            boolean hitsAllies) {
         if (target == null) {
             return 0f;
         }
-        return deal(target, amount, EsDamageSource.builder(type(target.level(), instigator, damageType))
-                .instigator(instigator).causer(causer == null ? instigator : causer)
-                .hit(hitInfo, direction == null ? travel(hitInfo, instigator) : direction)
-                .attack(attack).hitsAllies(hitsAllies).build());
+        return deal(
+                target,
+                amount,
+                EsDamageSource.builder(type(target.level(), instigator, damageType))
+                        .instigator(instigator)
+                        .causer(causer == null ? instigator : causer)
+                        .hit(hitInfo, direction == null ? travel(hitInfo, instigator) : direction)
+                        .attack(attack)
+                        .hitsAllies(hitsAllies)
+                        .build());
     }
 
     /**
      * Unreal's {@code ApplyRadialDamage}: full damage at the centre, falling off linearly to nothing at
      * {@code radius} — or full everywhere with {@code fullDamage}.
      */
-    public static List<Entity> applyRadial(Level level, float baseDamage, Vec3 origin, float radius,
-                                           @Nullable String damageType, Collection<? extends Entity> ignore,
-                                           @Nullable Entity causer, @Nullable Entity instigator, boolean fullDamage,
-                                           @Nullable String preventionChannel) {
-        return applyRadial(level, baseDamage, origin, radius, damageType, ignore, causer, instigator, fullDamage,
-                preventionChannel, false);
+    public static List<Entity> applyRadial(
+            Level level,
+            float baseDamage,
+            Vec3 origin,
+            float radius,
+            @Nullable String damageType,
+            Collection<? extends Entity> ignore,
+            @Nullable Entity causer,
+            @Nullable Entity instigator,
+            boolean fullDamage,
+            @Nullable String preventionChannel) {
+        return applyRadial(
+                level,
+                baseDamage,
+                origin,
+                radius,
+                damageType,
+                ignore,
+                causer,
+                instigator,
+                fullDamage,
+                preventionChannel,
+                false);
     }
 
     /** The same, saying whether it hurts the instigator's teammates too — see {@link #applyRadialWithFalloff}. */
-    public static List<Entity> applyRadial(Level level, float baseDamage, Vec3 origin, float radius,
-                                           @Nullable String damageType, Collection<? extends Entity> ignore,
-                                           @Nullable Entity causer, @Nullable Entity instigator, boolean fullDamage,
-                                           @Nullable String preventionChannel, boolean hitsAllies) {
+    public static List<Entity> applyRadial(
+            Level level,
+            float baseDamage,
+            Vec3 origin,
+            float radius,
+            @Nullable String damageType,
+            Collection<? extends Entity> ignore,
+            @Nullable Entity causer,
+            @Nullable Entity instigator,
+            boolean fullDamage,
+            @Nullable String preventionChannel,
+            boolean hitsAllies) {
         // GameplayStatics.cpp:721–725, word for word
-        return applyRadialWithFalloff(level, baseDamage, 0f, origin, 0f, radius, fullDamage ? 0f : 1f, damageType,
-                ignore, causer, instigator, preventionChannel, hitsAllies);
+        return applyRadialWithFalloff(
+                level,
+                baseDamage,
+                0f,
+                origin,
+                0f,
+                radius,
+                fullDamage ? 0f : 1f,
+                damageType,
+                ignore,
+                causer,
+                instigator,
+                preventionChannel,
+                hitsAllies);
     }
 
     /**
@@ -202,34 +295,65 @@ public final class EsDamage {
      *
      * @return every entity the blast reached and could damage — Unreal answers only whether there was one
      */
-    public static List<Entity> applyRadialWithFalloff(Level level, float baseDamage, float minimumDamage, Vec3 origin,
-                                                      float innerRadius, float outerRadius, float falloff,
-                                                      @Nullable String damageType,
-                                                      Collection<? extends Entity> ignore,
-                                                      @Nullable Entity causer, @Nullable Entity instigator,
-                                                      @Nullable String preventionChannel) {
-        return applyRadialWithFalloff(level, baseDamage, minimumDamage, origin, innerRadius, outerRadius, falloff,
-                damageType, ignore, causer, instigator, preventionChannel, false);
+    public static List<Entity> applyRadialWithFalloff(
+            Level level,
+            float baseDamage,
+            float minimumDamage,
+            Vec3 origin,
+            float innerRadius,
+            float outerRadius,
+            float falloff,
+            @Nullable String damageType,
+            Collection<? extends Entity> ignore,
+            @Nullable Entity causer,
+            @Nullable Entity instigator,
+            @Nullable String preventionChannel) {
+        return applyRadialWithFalloff(
+                level,
+                baseDamage,
+                minimumDamage,
+                origin,
+                innerRadius,
+                outerRadius,
+                falloff,
+                damageType,
+                ignore,
+                causer,
+                instigator,
+                preventionChannel,
+                false);
     }
 
     /** The same, saying whether it hurts the instigator's teammates too. */
-    public static List<Entity> applyRadialWithFalloff(Level level, float baseDamage, float minimumDamage, Vec3 origin,
-                                                      float innerRadius, float outerRadius, float falloff,
-                                                      @Nullable String damageType,
-                                                      Collection<? extends Entity> ignore,
-                                                      @Nullable Entity causer, @Nullable Entity instigator,
-                                                      @Nullable String preventionChannel, boolean hitsAllies) {
+    public static List<Entity> applyRadialWithFalloff(
+            Level level,
+            float baseDamage,
+            float minimumDamage,
+            Vec3 origin,
+            float innerRadius,
+            float outerRadius,
+            float falloff,
+            @Nullable String damageType,
+            Collection<? extends Entity> ignore,
+            @Nullable Entity causer,
+            @Nullable Entity instigator,
+            @Nullable String preventionChannel,
+            boolean hitsAllies) {
         if (level == null || origin == null || outerRadius <= 0f) {
             return List.of();
         }
         if (level.isClientSide()) {
-            WarnOnce.warn("radial-damage-client", "[es] radial damage asked for on a client did nothing: "
-                    + "health is the server's");
+            WarnOnce.warn(
+                    "radial-damage-client",
+                    "[es] radial damage asked for on a client did nothing: " + "health is the server's");
             return List.of();
         }
         Entity[] left = ignore == null ? new Entity[0] : ignore.toArray(new Entity[0]);
         List<OverlapResult> overlaps = Collision.overlap(level, EsShape.sphere(outerRadius), Collision.NO_TURN, origin)
-                .byObjectTypes(dynamicObjectTypes()).ignore(left).ignore(causer).multi();
+                .byObjectTypes(dynamicObjectTypes())
+                .ignore(left)
+                .ignore(causer)
+                .multi();
         Map<Entity, List<HitResult>> reached = new LinkedHashMap<>();
         for (OverlapResult part : overlaps) {
             Entity victim = part.entity();
@@ -241,8 +365,8 @@ public final class EsDamage {
                 reached.computeIfAbsent(victim, e -> new ArrayList<>(2)).add(hit);
             }
         }
-        RadialDamage.Params params = new RadialDamage.Params(baseDamage, minimumDamage, innerRadius, outerRadius,
-                falloff);
+        RadialDamage.Params params =
+                new RadialDamage.Params(baseDamage, minimumDamage, innerRadius, outerRadius, falloff);
         List<Entity> victims = new ArrayList<>(reached.size());
         for (Map.Entry<Entity, List<HitResult>> each : reached.entrySet()) {
             List<HitResult> hits = each.getValue();
@@ -250,7 +374,12 @@ public final class EsDamage {
             RadialDamage radial = new RadialDamage(origin, params, hits);
             Entity victim = each.getKey();
             EsDamageSource source = EsDamageSource.builder(type(level, instigator, damageType))
-                    .instigator(instigator).causer(causer).at(origin).radial(radial).hitsAllies(hitsAllies).build();
+                    .instigator(instigator)
+                    .causer(causer)
+                    .at(origin)
+                    .radial(radial)
+                    .hitsAllies(hitsAllies)
+                    .build();
             // Unreal leaves out an actor that cannot be damaged (CanBeDamaged, GameplayStatics.cpp:746);
             // Minecraft's word for it is per source — a creative player, an invulnerable mob, fire on the fireproof —
             // and a teammate is one this blast may not damage
@@ -269,27 +398,50 @@ public final class EsDamage {
      * — sheltered; by nothing — struck at its own place, facing the epicentre.
      */
     @Nullable
-    private static HitResult struckFrom(Level level, OverlapResult part, Vec3 origin, @Nullable Entity causer,
-                                        Entity[] ignore, @Nullable String channel) {
-        Vec3 centre = part.volume() != null ? part.volume().worldPositionAbsolute()
+    private static HitResult struckFrom(
+            Level level,
+            OverlapResult part,
+            Vec3 origin,
+            @Nullable Entity causer,
+            Entity[] ignore,
+            @Nullable String channel) {
+        Vec3 centre = part.volume() != null
+                ? part.volume().worldPositionAbsolute()
                 : part.entity().getBoundingBox().getCenter();
         if (channel != null && !channel.isBlank()) {
             Vec3 from = origin.distanceToSqr(centre) < NUDGE * NUDGE ? origin.add(0.0, NUDGE, 0.0) : origin;
-            HitResult blocking = Collision.trace(level, from, centre).byChannel(channel)
-                    .ignore(ignore).ignore(causer).single();
+            HitResult blocking = Collision.trace(level, from, centre)
+                    .byChannel(channel)
+                    .ignore(ignore)
+                    .ignore(causer)
+                    .single();
             if (blocking != null) {
                 return blocking.entity() == part.entity() && blocking.volume() == part.volume() ? blocking : null;
             }
         }
-        Vector3f facing = new Vector3f((float) (origin.x - centre.x), (float) (origin.y - centre.y),
-                (float) (origin.z - centre.z));
+        Vector3f facing = new Vector3f(
+                (float) (origin.x - centre.x), (float) (origin.y - centre.y), (float) (origin.z - centre.z));
         if (facing.lengthSquared() > 1.0E-12f) {
             facing.normalize();
         } else {
             facing.set(0f, 1f, 0f);
         }
-        return new HitResult(part.entity(), part.volume(), null, null, part.objectType(), centre, centre, facing,
-                1f, origin.distanceTo(centre), origin, centre, false, false, null);
+        return new HitResult(
+                part.entity(),
+                part.volume(),
+                null,
+                null,
+                part.objectType(),
+                centre,
+                centre,
+                facing,
+                1f,
+                origin.distanceTo(centre),
+                origin,
+                centre,
+                false,
+                false,
+                null);
     }
 
     /** Unreal's {@code AllDynamicObjects}: every object type but the world's. */
@@ -319,16 +471,18 @@ public final class EsDamage {
      * The same, saying whether the effect already said what the hit's shove is — see
      * {@link EsDamageSource#shoveSaid()}.
      */
-    public static EsDamageSource effectSource(Entity victim, @Nullable EffectSpec spec, @Nullable Entity fallback,
-                                              boolean shoveSaid) {
+    public static EsDamageSource effectSource(
+            Entity victim, @Nullable EffectSpec spec, @Nullable Entity fallback, boolean shoveSaid) {
         Level level = victim.level();
         Entity instigator = spec == null ? null : spec.context().instigator(level);
         if (instigator == null) {
             instigator = fallback;
         }
         Entity causer = spec == null ? null : spec.context().causer(level);
-        // ⚠️ An effect a body put on itself — an ability's cost, which names its ability's body as Unreal's does — is not
-        // an attack by it: dealt as one, Minecraft refuses a player's own cost when PvP is off or its team keeps friendly
+        // ⚠️ An effect a body put on itself — an ability's cost, which names its ability's body as Unreal's does — is
+        // not
+        // an attack by it: dealt as one, Minecraft refuses a player's own cost when PvP is off or its team keeps
+        // friendly
         // fire off (ServerPlayer.hurt, canHarmPlayer), and credits the death to the body itself. Nobody's, as such an
         // effect was while it named nobody.
         if (instigator == victim) {
@@ -338,8 +492,12 @@ public final class EsDamage {
             causer = null;
         }
         EsDamageSource.Builder source = EsDamageSource.builder(type(level, instigator, ""))
-                .instigator(instigator).causer(causer == null ? instigator : causer)
-                .origin(EsDamageSource.Origin.EFFECT).spec(spec).computed(true).shoveSaid(shoveSaid);
+                .instigator(instigator)
+                .causer(causer == null ? instigator : causer)
+                .origin(EsDamageSource.Origin.EFFECT)
+                .spec(spec)
+                .computed(true)
+                .shoveSaid(shoveSaid);
         KeptHit kept = spec == null ? null : spec.context().hit();
         if (kept != null && kept.isOn(victim)) {
             // rebuilt with whoever is still there — the context keeps ids, not bodies (KeptHit)
@@ -371,8 +529,10 @@ public final class EsDamage {
             return 0f;
         }
         if (target.level().isClientSide()) {
-            WarnOnce.warn("damage-client", "[es] damage asked for on a client did nothing: health is the "
-                    + "server's. Gate the graph on Has Authority, or on the hit's own authority pin.");
+            WarnOnce.warn(
+                    "damage-client",
+                    "[es] damage asked for on a client did nothing: health is the "
+                            + "server's. Gate the graph on Has Authority, or on the hit's own authority pin.");
             return 0f;
         }
         source.resetDealt();
@@ -441,7 +601,9 @@ public final class EsDamage {
             return travel(hit, source == null ? null : source.getEntity());
         }
         Entity from = source == null ? null : source.getEntity();
-        return from == null || victim == null ? Vec3.ZERO : safeNormal(victim.position().subtract(from.position()));
+        return from == null || victim == null
+                ? Vec3.ZERO
+                : safeNormal(victim.position().subtract(from.position()));
     }
 
     // ---- where it came from, seen from the body it is arriving at ----
@@ -523,8 +685,11 @@ public final class EsDamage {
      *         this one, or a strength of nothing
      */
     public static boolean knockBack(@Nullable Entity target, float strength, @Nullable Vec3 from) {
-        if (!(target instanceof LivingEntity living) || from == null || !(strength > 0f)
-                || target.level().isClientSide() || !target.isAlive()) {
+        if (!(target instanceof LivingEntity living)
+                || from == null
+                || !(strength > 0f)
+                || target.level().isClientSide()
+                || !target.isAlive()) {
             return false;
         }
         // towards what it is pushed away from — Minecraft's argument order; one standing exactly on top of

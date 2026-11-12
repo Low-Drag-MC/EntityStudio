@@ -51,8 +51,10 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
         implements com.lowdragmc.entitystudio.core.notify.AttachedNotify {
 
     public static final String ID = "es:play_sound";
-    public static final NotifyType<PlaySoundNotify> TYPE = NotifyTypes.register(
-            NotifyType.builder(ID, NotifyKind.INSTANT, PlaySoundNotify::new).color(0xFF7FBFFF).build());
+    public static final NotifyType<PlaySoundNotify> TYPE =
+            NotifyTypes.register(NotifyType.builder(ID, NotifyKind.INSTANT, PlaySoundNotify::new)
+                    .color(0xFF7FBFFF)
+                    .build());
 
     /** The sound a fresh notify plays: short, always present. Photon's audio clip starts on it too. */
     public static final String DEFAULT_SOUND = "minecraft:ui.button.click";
@@ -76,13 +78,13 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
     private boolean follow = false;
 
     @Configurable(name = "es.notify.bone", tips = "es.notify.bone.tips")
-    private com.lowdragmc.entitystudio.core.skeleton.BoneName bone = com.lowdragmc.entitystudio.core.skeleton.BoneName.EMPTY;
+    private com.lowdragmc.entitystudio.core.skeleton.BoneName bone =
+            com.lowdragmc.entitystudio.core.skeleton.BoneName.EMPTY;
 
     @Configurable(name = "es.notify.preview_2d", tips = "es.notify.preview_2d.tips")
     private boolean previewIgnoreAttenuation = true;
 
-    public PlaySoundNotify() {
-    }
+    public PlaySoundNotify() {}
 
     public PlaySoundNotify(String sound) {
         setSound(sound);
@@ -128,7 +130,12 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
         // the Play button: once, flat, at the camera — hearing what was picked, not where it will play
-        SoundPickers.addSoundPicker(father, "es.notify.sound", "es.notify.sound.tips", () -> sound, this::setSound,
+        SoundPickers.addSoundPicker(
+                father,
+                "es.notify.sound",
+                "es.notify.sound.tips",
+                () -> sound,
+                this::setSound,
                 event -> Minecraft.getInstance().getSoundManager().play(flat(event)));
         ConfiguratorParser.createConfigurators(father, this);
     }
@@ -139,11 +146,11 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
     public void notify(NotifyContext ctx) {
         NotifyEnvironment env = ctx.env();
         if (!ClientNotifies.deliversHere(env)) {
-            return;   // the integrated server's dispatcher: same JVM, same registry, not the side that listens
+            return; // the integrated server's dispatcher: same JVM, same registry, not the side that listens
         }
         SoundEvent event = SoundPickers.registered(sound);
         if (event == null) {
-            return;   // an id this game does not have: nothing to play, and not worth a stack trace per crossing
+            return; // an id this game does not have: nothing to play, and not worth a stack trace per crossing
         }
         SoundManager sounds = Minecraft.getInstance().getSoundManager();
         if (env.editorPreview()) {
@@ -161,13 +168,35 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
     }
 
     private SimpleSoundInstance flat(SoundEvent event) {
-        return new SimpleSoundInstance(event.getLocation(), category, volume, pitch,
-                SoundInstance.createUnseededRandom(), false, 0, SoundInstance.Attenuation.NONE, 0, 0, 0, true);
+        return new SimpleSoundInstance(
+                event.getLocation(),
+                category,
+                volume,
+                pitch,
+                SoundInstance.createUnseededRandom(),
+                false,
+                0,
+                SoundInstance.Attenuation.NONE,
+                0,
+                0,
+                0,
+                true);
     }
 
     private SimpleSoundInstance at(SoundEvent event, Vector3f at) {
-        return new SimpleSoundInstance(event.getLocation(), category, volume, pitch,
-                SoundInstance.createUnseededRandom(), false, 0, SoundInstance.Attenuation.LINEAR, at.x, at.y, at.z, false);
+        return new SimpleSoundInstance(
+                event.getLocation(),
+                category,
+                volume,
+                pitch,
+                SoundInstance.createUnseededRandom(),
+                false,
+                0,
+                SoundInstance.Attenuation.LINEAR,
+                at.x,
+                at.y,
+                at.z,
+                false);
     }
 
     /** A preview that wants attenuation plays at the bone if the preview knows it, else at the origin the model stands on. */
@@ -190,8 +219,11 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
     /** The animated object, when it is in a level — on an entity, or in a tree put there by itself. */
     @Nullable
     private static ESObject bodyOf(NotifyContext ctx) {
-        return ctx.host() instanceof ESObject object && object.tree() != null && object.tree().level() != null
-                ? object : null;
+        return ctx.host() instanceof ESObject object
+                        && object.tree() != null
+                        && object.tree().level() != null
+                ? object
+                : null;
     }
 
     /**
@@ -199,8 +231,8 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
      * falls back to the component when the socket is missing; a body with no entity under it, where its
      * animated object stands. False when there is nowhere at all.
      */
-    static boolean locate(BoneLocator bones, String bone, @Nullable Entity host, @Nullable ESObject body,
-                          Vector3f out) {
+    static boolean locate(
+            BoneLocator bones, String bone, @Nullable Entity host, @Nullable ESObject body, Vector3f out) {
         if (!bone.isEmpty()) {
             Matrix4f world = new Matrix4f();
             if (bones.boneWorld(bone, world)) {
@@ -225,14 +257,23 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
     static final class Following extends AbstractTickableSoundInstance {
         @Nullable
         private final Entity host;
+
         @Nullable
         private final ESObject body;
+
         private final BoneLocator bones;
         private final String bone;
         private final Vector3f at = new Vector3f();
 
-        Following(SoundEvent event, SoundSource source, float volume, float pitch, @Nullable Entity host,
-                  @Nullable ESObject body, BoneLocator bones, String bone) {
+        Following(
+                SoundEvent event,
+                SoundSource source,
+                float volume,
+                float pitch,
+                @Nullable Entity host,
+                @Nullable ESObject body,
+                BoneLocator bones,
+                String bone) {
             super(event, source, SoundInstance.createUnseededRandom());
             this.volume = volume;
             this.pitch = pitch;

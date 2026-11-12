@@ -1,5 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.port;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
@@ -9,6 +16,7 @@ import com.lowdragmc.entitystudio.core.ability.InstancingPolicy;
 import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
 import com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.movement.MoveInputField;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
@@ -27,7 +35,6 @@ import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputPressTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputReleaseTask;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
-import com.lowdragmc.entitystudio.core.movement.MoveInputField;
 import com.lowdragmc.entitystudio.runtime.notify.ComboWindowNotify;
 import com.lowdragmc.entitystudio.runtime.notify.InputLockWindowNotify;
 import com.lowdragmc.entitystudio.runtime.notify.SteeredBy;
@@ -54,21 +61,13 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImp
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
-
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.port;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 /**
  * <b>What a combo character's abilities are made of</b> — the pieces its block, its reactions and whatever else of it
@@ -85,8 +84,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  */
 final class ComboGraphs {
 
-    private ComboGraphs() {
-    }
+    private ComboGraphs() {}
 
     /**
      * The ability graphs' variables: whether this run still waits its turn — and holds its marker, if it has one — and
@@ -94,6 +92,7 @@ final class ComboGraphs {
      * gives back exactly what is still held, however the run ended.
      */
     static final String QUEUED_VAR = "queued";
+
     static final String STARTING_VAR = "starting";
     static final String FLYING_VAR = "flying";
     static final String BLOCKING_VAR = "blocking";
@@ -162,8 +161,8 @@ final class ComboGraphs {
         if (clip == null || clip.enableRootMotion()) {
             return ref;
         }
-        return CharacterExample.copiedFrom(ref,
-                write(ClipResource.INSTANCE, folder, assetName, clip.withRootMotionEnabled(true)));
+        return CharacterExample.copiedFrom(
+                ref, write(ClipResource.INSTANCE, folder, assetName, clip.withRootMotionEnabled(true)));
     }
 
     // ---- montages ----
@@ -188,9 +187,12 @@ final class ComboGraphs {
      * aims along as it starts ({@link #aimFunction}) — taken out of the request, the move that was waiting aimed straight
      * ahead.
      */
-    static NotifyEvent lockWindow(float start, float end, int track, List<MoveInputField> fields,
-                                  SteeredBy steeredBy) {
-        return NotifyEvent.state(0, start, Math.max(0.05f, end - start), track,
+    static NotifyEvent lockWindow(float start, float end, int track, List<MoveInputField> fields, SteeredBy steeredBy) {
+        return NotifyEvent.state(
+                0,
+                start,
+                Math.max(0.05f, end - start),
+                track,
                 new InputLockWindowNotify(fields, true).setSteeredBy(steeredBy));
     }
 
@@ -212,8 +214,13 @@ final class ComboGraphs {
      * Per Execution would.
      */
     static AbilityNetSettings net(boolean restarts) {
-        return new AbilityNetSettings(NetExecutionPolicy.LOCAL_PREDICTED, NetSecurityPolicy.CLIENT_OR_SERVER,
-                true, restarts, false, InstancingPolicy.INSTANCED_PER_ACTOR);
+        return new AbilityNetSettings(
+                NetExecutionPolicy.LOCAL_PREDICTED,
+                NetSecurityPolicy.CLIENT_OR_SERVER,
+                true,
+                restarts,
+                false,
+                InstancingPolicy.INSTANCED_PER_ACTOR);
     }
 
     /**
@@ -223,18 +230,33 @@ final class ComboGraphs {
      * sees their own reaction, with the event that started it). Refused under {@code refuses}; cancelling
      * {@code cuts} as it starts; holding {@code owned} while it runs, or nothing.
      */
-    static AbilitySettings reactionSettings(String abilityTag, String event, List<String> refuses,
-                                            List<String> cuts, @Nullable String owned, boolean restarts) {
+    static AbilitySettings reactionSettings(
+            String abilityTag,
+            String event,
+            List<String> refuses,
+            List<String> cuts,
+            @Nullable String owned,
+            boolean restarts) {
         return new AbilitySettings(
                 GameplayTagContainer.ofNames(List.of(abilityTag)),
-                refuses.isEmpty() ? null : new GameplayTagRequirements(new GameplayTagContainer(),
-                        GameplayTagContainer.ofNames(refuses), null),
+                refuses.isEmpty()
+                        ? null
+                        : new GameplayTagRequirements(
+                                new GameplayTagContainer(), GameplayTagContainer.ofNames(refuses), null),
                 owned == null ? null : GameplayTagContainer.ofNames(List.of(owned)),
                 cuts.isEmpty() ? null : GameplayTagContainer.ofNames(cuts),
-                null, "", "", null,
+                null,
+                "",
+                "",
+                null,
                 List.of(AbilityTrigger.onEvent(event)),
-                new AbilityNetSettings(NetExecutionPolicy.SERVER_INITIATED, NetSecurityPolicy.CLIENT_OR_SERVER,
-                        true, restarts, false, InstancingPolicy.INSTANCED_PER_ACTOR));
+                new AbilityNetSettings(
+                        NetExecutionPolicy.SERVER_INITIATED,
+                        NetSecurityPolicy.CLIENT_OR_SERVER,
+                        true,
+                        restarts,
+                        false,
+                        InstancingPolicy.INSTANCED_PER_ACTOR));
     }
 
     // ---- the mechanism every move shares ----
@@ -265,9 +287,16 @@ final class ComboGraphs {
      *
      * <p>A turn with no marker waits without one: nothing else asks whether it is waiting.
      */
-    static NodeModel waitBehind(CustomGraphModelImpl model, NodeModel from, String fromPin, Turn turn,
-                                Map<String, VariableDeclarationModelBase> flags, float x, float y) {
-        // ⚠️ the flag before the marker: what the marker going on sets off may cancel this run, and its On End gives the
+    static NodeModel waitBehind(
+            CustomGraphModelImpl model,
+            NodeModel from,
+            String fromPin,
+            Turn turn,
+            Map<String, VariableDeclarationModelBase> flags,
+            float x,
+            float y) {
+        // ⚠️ the flag before the marker: what the marker going on sets off may cancel this run, and its On End gives
+        // the
         // marker back only if the flag says it is held — the other way round it stayed held for good
         NodeModel mark = setFlag(model, from, fromPin, QUEUED_VAR, true, x, y);
         if (turn.marker() != null) {
@@ -275,13 +304,14 @@ final class ComboGraphs {
             wire(model, mark, "next", hold, "trigger");
             mark = hold;
         }
-        NodeModel wait = addFunction(model, WaitGameplayTagRemovedTask.class, "waitGameplayTagRemove",
-                new Vector2f(x + 480, y));
+        NodeModel wait =
+                addFunction(model, WaitGameplayTagRemovedTask.class, "waitGameplayTagRemove", new Vector2f(x + 480, y));
         setInputConstant(wait, "tag", turn.behind());
         wire(model, mark, "next", wait, "trigger");
         NodeModel waiting = addNode(model, BranchNode.class, new Vector2f(x + 720, y));
         wire(model, wait, "removed", waiting, "in");
-        model.createWire(port(waiting, "cond", true),
+        model.createWire(
+                port(waiting, "cond", true),
                 model.createVariableNode(flags.get(QUEUED_VAR), new Vector2f(x + 480, y + 160), null, null)
                         .getOutputPort());
         NodeModel stillHeld = hasTag(model, turn.behind(), x + 720, y + 160);
@@ -310,8 +340,7 @@ final class ComboGraphs {
         NodeModel paid = addNode(model, BranchNode.class, new Vector2f(x + 2400, y));
         wire(model, commit, "next", paid, "in");
         wire(model, commit, MemberNodes.RESULT, paid, "cond");
-        wire(model, paid, "falseExec", cancelAbility(model,
-                new Vector2f(x + 2640, y + 160)), "trigger");
+        wire(model, paid, "falseExec", cancelAbility(model, new Vector2f(x + 2640, y + 160)), "trigger");
         return paid;
     }
 
@@ -326,10 +355,9 @@ final class ComboGraphs {
      * window is not here any more: the montage's Input Lock Window says it ({@link #lockWindow}, Move Ends It After),
      * for every move alike, with no script.
      */
-    static void windowOpens(CustomGraphModelImpl model, NodeModel from, String pin, String window,
-                            String starting, float x, float y) {
-        NodeModel opened = addFunction(model, WaitGameplayTagAddedTask.class, "waitGameplayTagAdd",
-                new Vector2f(x, y));
+    static void windowOpens(
+            CustomGraphModelImpl model, NodeModel from, String pin, String window, String starting, float x, float y) {
+        NodeModel opened = addFunction(model, WaitGameplayTagAddedTask.class, "waitGameplayTagAdd", new Vector2f(x, y));
         setInputConstant(opened, "tag", window);
         setInputConstant(opened, "onlyTriggerOnce", true);
         wire(model, from, pin, opened, "trigger");
@@ -348,12 +376,20 @@ final class ComboGraphs {
      *
      * @return the flag's reset, whose {@code next} runs after it
      */
-    static NodeModel letGo(CustomGraphModelImpl model, NodeModel sequence, int out,
-                           VariableDeclarationModelBase flag, String tag, float x, float y) {
+    static NodeModel letGo(
+            CustomGraphModelImpl model,
+            NodeModel sequence,
+            int out,
+            VariableDeclarationModelBase flag,
+            String tag,
+            float x,
+            float y) {
         NodeModel held = addNode(model, BranchNode.class, new Vector2f(x, y));
         wire(model, sequence, PortIds.out(out), held, "in");
-        model.createWire(port(held, "cond", true),
-                model.createVariableNode(flag, new Vector2f(x - 240, y + 120), null, null).getOutputPort());
+        model.createWire(
+                port(held, "cond", true),
+                model.createVariableNode(flag, new Vector2f(x - 240, y + 120), null, null)
+                        .getOutputPort());
         NodeModel remove = looseTag(model, false, tag, x + 240, y);
         wire(model, held, "trueExec", remove, "trigger");
         return setFlag(model, remove, flag.getName(), false, x + 480, y);
@@ -363,8 +399,8 @@ final class ComboGraphs {
     static Map<String, VariableDeclarationModelBase> flags(CustomGraphModelImpl model, String... names) {
         Map<String, VariableDeclarationModelBase> flags = new LinkedHashMap<>();
         for (String name : names) {
-            flags.put(name, (VariableDeclarationModelBase) model.createVariable(name, Boolean.class, false,
-                    VariableKind.LOCAL));
+            flags.put(name, (VariableDeclarationModelBase)
+                    model.createVariable(name, Boolean.class, false, VariableKind.LOCAL));
         }
         return flags;
     }
@@ -376,8 +412,8 @@ final class ComboGraphs {
      * guard) reaches the run that plays it as one.
      */
     static NodeModel sectionFromMagnitude(CustomGraphModelImpl model, List<String> sections, float x, float y) {
-        NodeModel triggering = addFunction(model, AbilityActivation.class, "getTriggeringEventData",
-                new Vector2f(x - 720, y));
+        NodeModel triggering =
+                addFunction(model, AbilityActivation.class, "getTriggeringEventData", new Vector2f(x - 720, y));
         NodeModel event = GraphAuthoring.addBreak(model, GameplayEventData.class, new Vector2f(x - 480, y));
         wire(model, triggering, MemberNodes.RESULT, event, MemberNodes.STRUCT);
         NodeModel chosen = null;
@@ -453,8 +489,8 @@ final class ComboGraphs {
         return blockGraph(montageRef, turn, blocking, endSection, null, null, null);
     }
 
-    static CompoundTag blockGraph(String montageRef, Turn turn, String blocking, String endSection,
-                                  @Nullable String startSection) {
+    static CompoundTag blockGraph(
+            String montageRef, Turn turn, String blocking, String endSection, @Nullable String startSection) {
         return blockGraph(montageRef, turn, blocking, endSection, startSection, null, null);
     }
 
@@ -463,22 +499,27 @@ final class ComboGraphs {
      * @param raiseSection where a press during the lowering raises it again from — its opening — or null for a press
      *                     there to reach nothing; with a walk out only
      */
-    static CompoundTag blockGraph(String montageRef, Turn turn, String blocking, String endSection,
-                                  @Nullable String startSection, @Nullable String walkOutEvent,
-                                  @Nullable String raiseSection) {
+    static CompoundTag blockGraph(
+            String montageRef,
+            Turn turn,
+            String blocking,
+            String endSection,
+            @Nullable String startSection,
+            @Nullable String walkOutEvent,
+            @Nullable String raiseSection) {
         boolean walksOut = walkOutEvent != null;
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         Map<String, VariableDeclarationModelBase> flags = turn.starting() == null
-                ? flags(model, QUEUED_VAR, BLOCKING_VAR) : flags(model, QUEUED_VAR, BLOCKING_VAR, STARTING_VAR);
+                ? flags(model, QUEUED_VAR, BLOCKING_VAR)
+                : flags(model, QUEUED_VAR, BLOCKING_VAR, STARTING_VAR);
 
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel fork = sequence(model, activate, "next", walksOut ? 3 : 2, 240, 0);
         NodeModel ready = waitBehind(model, fork, PortIds.out(1), turn, flags, 480, 0);
         NodeModel raise = looseTag(model, true, blocking, 2880, 0);
         wire(model, ready, "trueExec", raise, "trigger");
-        NodeModel play = InputExample.playMontageAndWait(model,
-                montageRef, 3360, 0);
+        NodeModel play = InputExample.playMontageAndWait(model, montageRef, 3360, 0);
         // over as its key goes up, the lowering plays on; alive through it, ending stops it — on both sides
         setInputConstant(play, "stopWhenAbilityEnds", walksOut);
         if (walksOut) {
@@ -494,10 +535,8 @@ final class ComboGraphs {
             wire(model, play, "next", handed, "trigger");
             setFlag(model, handed, STARTING_VAR, false, 3840, -300);
         }
-        wire(model, play, "onCompleted", endAbility(model,
-                new Vector2f(3680, -120)), "trigger");
-        wire(model, play, "onInterrupted", endAbility(model,
-                new Vector2f(3680, 120)), "trigger");
+        wire(model, play, "onCompleted", endAbility(model, new Vector2f(3680, -120)), "trigger");
+        wire(model, play, "onInterrupted", endAbility(model, new Vector2f(3680, 120)), "trigger");
 
         NodeModel released = addFunction(model, WaitInputReleaseTask.class, "waitInputRelease", new Vector2f(480, 600));
         setInputConstant(released, "testAlreadyReleased", true);
@@ -510,8 +549,7 @@ final class ComboGraphs {
         setInputConstant(lower, "sectionName", endSection);
         wire(model, lowering, "trueExec", lower, "trigger");
         if (!walksOut) {
-            wire(model, lower, "next", endAbility(model,
-                    new Vector2f(1320, 560)), "trigger");
+            wire(model, lower, "next", endAbility(model, new Vector2f(1320, 560)), "trigger");
         } else {
             // lowering is not blocking
             NodeModel down = looseTag(model, false, blocking, 1320, 560);
@@ -519,12 +557,11 @@ final class ComboGraphs {
             NodeModel unmarked = setFlag(model, down, BLOCKING_VAR, false, 1560, 560);
             if (raiseSection != null) {
                 // pressed again as it lowers: up again from its opening, and let go of again
-                NodeModel again = addFunction(model, WaitInputPressTask.class, "waitInputPress",
-                        new Vector2f(1800, 560));
+                NodeModel again =
+                        addFunction(model, WaitInputPressTask.class, "waitInputPress", new Vector2f(1800, 560));
                 setInputConstant(again, "testAlreadyPressed", false);
                 wire(model, unmarked, "next", again, "trigger");
-                NodeModel reraise = InputExample.montageFunction(model, "montageJumpToSection", montageRef,
-                        2040, 560);
+                NodeModel reraise = InputExample.montageFunction(model, "montageJumpToSection", montageRef, 2040, 560);
                 setInputConstant(reraise, "sectionName", raiseSection);
                 wire(model, again, "onPress", reraise, "trigger");
                 NodeModel raisedAgain = looseTag(model, true, blocking, 2280, 560);
@@ -537,8 +574,8 @@ final class ComboGraphs {
             wire(model, play, "onBlendOut", endAbility(model, new Vector2f(3680, 360)), "trigger");
 
             // asking to move while it lowers ends it — its montage with it
-            NodeModel asked = addFunction(model, WaitGameplayEventTask.class, "waitGameplayEvent",
-                    new Vector2f(480, 960));
+            NodeModel asked =
+                    addFunction(model, WaitGameplayEventTask.class, "waitGameplayEvent", new Vector2f(480, 960));
             setInputConstant(asked, "eventTag", walkOutEvent);
             setInputConstant(asked, "onlyTriggerOnce", false);
             wire(model, fork, PortIds.out(3), asked, "trigger");
@@ -552,11 +589,15 @@ final class ComboGraphs {
             wire(model, walkOut, "trueExec", endAbility(model, new Vector2f(1200, 960)), "trigger");
         }
         // let go before it was ever raised — still waiting behind a skill: there is nothing to lower
-        wire(model, lowering, "falseExec", cancelAbility(model,
-                new Vector2f(1040, 720)), "trigger");
+        wire(model, lowering, "falseExec", cancelAbility(model, new Vector2f(1040, 720)), "trigger");
 
-        NodeModel after = sequence(model, addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 1200)),
-                "next", turn.starting() == null ? 2 : 3, 240, 1200);
+        NodeModel after = sequence(
+                model,
+                addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 1200)),
+                "next",
+                turn.starting() == null ? 2 : 3,
+                240,
+                1200);
         letGo(model, after, 1, flags.get(QUEUED_VAR), turn.marker(), 480, 1200);
         letGo(model, after, 2, flags.get(BLOCKING_VAR), blocking, 480, 1440);
         if (turn.starting() != null) {
@@ -600,10 +641,8 @@ final class ComboGraphs {
         NodeModel reel = InputExample.montageFunction(model, "montageJumpToSection", montageRef, 560, -80);
         setInputConstant(reel, "sectionName", toSection);
         wire(model, looping, "trueExec", reel, "trigger");
-        wire(model, reel, "next", endAbility(model,
-                new Vector2f(840, -80)), "trigger");
-        wire(model, looping, "falseExec", endAbility(model,
-                new Vector2f(560, 120)), "trigger");
+        wire(model, reel, "next", endAbility(model, new Vector2f(840, -80)), "trigger");
+        wire(model, looping, "falseExec", endAbility(model, new Vector2f(560, 120)), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -625,9 +664,14 @@ final class ComboGraphs {
      * @param aheadCone      how far from the body's facing a key may point and still count as no direction at all,
      *                       degrees — the key that walks it forward, which steers rather than aims
      */
-    record Aim(String target, String face, String way, float radius, float giveUp, float inputThreshold,
-               float aheadCone) {
-    }
+    record Aim(
+            String target,
+            String face,
+            String way,
+            float radius,
+            float giveUp,
+            float inputThreshold,
+            float aheadCone) {}
 
     /**
      * <b>The aim, written once</b> — a local subgraph of the ability's graph ({@link #aimFunction}), Unreal's function —
@@ -635,14 +679,20 @@ final class ComboGraphs {
      * its travel off, where it should have landed by, how far short of a thing it stops — and what it gives back,
      * whether it found something to aim at ({@link #AIMED_VAR}).
      */
-    record AimFunction(CustomGraphModelImpl inner, String in, String out, String montage, String landsBy,
-                       String stopShort, String aimed) {
-    }
+    record AimFunction(
+            CustomGraphModelImpl inner,
+            String in,
+            String out,
+            String montage,
+            String landsBy,
+            String stopShort,
+            String aimed) {}
 
     /** The aim function's own inputs, as its body reads them. */
-    private record AimInputs(VariableDeclarationModelBase montage, VariableDeclarationModelBase landsBy,
-                             VariableDeclarationModelBase stopShort) {
-    }
+    private record AimInputs(
+            VariableDeclarationModelBase montage,
+            VariableDeclarationModelBase landsBy,
+            VariableDeclarationModelBase stopShort) {}
 
     /**
      * <b>The aim, as a function of the ability's graph</b> — a local subgraph (Unreal's function), written once and
@@ -705,18 +755,18 @@ final class ComboGraphs {
     static AimFunction aimFunction(CustomGraphModelImpl model, Aim aim) {
         CustomGraphModelImpl inner = (CustomGraphModelImpl) model.createLocalSubgraphInstance();
         model.addLocalSubgraph(inner);
-        VariableDeclarationModelBase in = (VariableDeclarationModelBase) inner.createVariable("in",
-                TypeHandles.EXECUTION_FLOW, null, VariableKind.INPUT);
-        VariableDeclarationModelBase out = (VariableDeclarationModelBase) inner.createVariable("out",
-                TypeHandles.EXECUTION_FLOW, null, VariableKind.OUTPUT);
-        VariableDeclarationModelBase montage = (VariableDeclarationModelBase) inner.createVariable("montage",
-                String.class, "", VariableKind.INPUT);
-        VariableDeclarationModelBase landsBy = (VariableDeclarationModelBase) inner.createVariable("landsBy",
-                float.class, 0f, VariableKind.INPUT);
-        VariableDeclarationModelBase stopShort = (VariableDeclarationModelBase) inner.createVariable("stopShort",
-                float.class, 0f, VariableKind.INPUT);
-        VariableDeclarationModelBase aimed = (VariableDeclarationModelBase) inner.createVariable(AIMED_VAR,
-                Boolean.class, false, VariableKind.OUTPUT);
+        VariableDeclarationModelBase in = (VariableDeclarationModelBase)
+                inner.createVariable("in", TypeHandles.EXECUTION_FLOW, null, VariableKind.INPUT);
+        VariableDeclarationModelBase out = (VariableDeclarationModelBase)
+                inner.createVariable("out", TypeHandles.EXECUTION_FLOW, null, VariableKind.OUTPUT);
+        VariableDeclarationModelBase montage =
+                (VariableDeclarationModelBase) inner.createVariable("montage", String.class, "", VariableKind.INPUT);
+        VariableDeclarationModelBase landsBy =
+                (VariableDeclarationModelBase) inner.createVariable("landsBy", float.class, 0f, VariableKind.INPUT);
+        VariableDeclarationModelBase stopShort =
+                (VariableDeclarationModelBase) inner.createVariable("stopShort", float.class, 0f, VariableKind.INPUT);
+        VariableDeclarationModelBase aimed = (VariableDeclarationModelBase)
+                inner.createVariable(AIMED_VAR, Boolean.class, false, VariableKind.OUTPUT);
 
         // in ─► Sequence(3) ─3─► out
         var entry = inner.createVariableNode(in, new Vector2f(-240, 0), null, null);
@@ -726,8 +776,14 @@ final class ComboGraphs {
         var exit = inner.createVariableNode(out, new Vector2f(2400, 600), null, null);
         inner.createWire(exit.getInputPort(), port(sequence, PortIds.out(3), false));
         aimBody(inner, sequence, aim, new AimInputs(montage, landsBy, stopShort), 0, 0);
-        return new AimFunction(inner, in.getUid().toString(), out.getUid().toString(), montage.getUid().toString(),
-                landsBy.getUid().toString(), stopShort.getUid().toString(), aimed.getUid().toString());
+        return new AimFunction(
+                inner,
+                in.getUid().toString(),
+                out.getUid().toString(),
+                montage.getUid().toString(),
+                landsBy.getUid().toString(),
+                stopShort.getUid().toString(),
+                aimed.getUid().toString());
     }
 
     /**
@@ -735,10 +791,23 @@ final class ComboGraphs {
      * time its travel is read to (its first warp window's end), how far short of a thing it stops. What follows goes on
      * from the call's {@link AimFunction#out} pin; whether it aimed is its {@link AimFunction#aimed} pin.
      */
-    static NodeModel callAim(CustomGraphModelImpl model, AimFunction aim, NodeModel from, String fromPin,
-                             String montageRef, float landsBy, float stopShort, float x, float y) {
-        NodeModel call = model.createNodeWithType(SubgraphNodeModel.class, "Aim", new Vector2f(x, y), null,
-                node -> node.setLocalSubgraph(aim.inner()), SpawnFlags.DEFAULT);
+    static NodeModel callAim(
+            CustomGraphModelImpl model,
+            AimFunction aim,
+            NodeModel from,
+            String fromPin,
+            String montageRef,
+            float landsBy,
+            float stopShort,
+            float x,
+            float y) {
+        NodeModel call = model.createNodeWithType(
+                SubgraphNodeModel.class,
+                "Aim",
+                new Vector2f(x, y),
+                null,
+                node -> node.setLocalSubgraph(aim.inner()),
+                SpawnFlags.DEFAULT);
         call.defineNode();
         setInputConstant(call, aim.montage(), montageRef);
         setInputConstant(call, aim.landsBy(), landsBy);
@@ -748,14 +817,17 @@ final class ComboGraphs {
     }
 
     /** The aim function's body, off {@code sequence}'s first two pins — see {@link #aimFunction}. */
-    private static void aimBody(CustomGraphModelImpl model, NodeModel sequence, Aim aim, AimInputs inputs,
-                                float x, float y) {
+    private static void aimBody(
+            CustomGraphModelImpl model, NodeModel sequence, Aim aim, AimInputs inputs, float x, float y) {
         NodeModel last = sequence;
         String lastPin = PortIds.out(1);
         String[] names = {aim.target(), aim.face(), aim.way()};
         for (int i = 0; i < names.length; i++) {
-            NodeModel drop = addFunction(model, com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class,
-                    "removeWarpTarget", new Vector2f(x + 240 * (i + 1), y - 120));
+            NodeModel drop = addFunction(
+                    model,
+                    com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class,
+                    "removeWarpTarget",
+                    new Vector2f(x + 240 * (i + 1), y - 120));
             setInputConstant(drop, "name", names[i]);
             wire(model, last, lastPin, drop, "trigger");
             last = drop;
@@ -764,23 +836,33 @@ final class ComboGraphs {
 
         // how far it would carry the body: the length of its travel to the end of its warp windows — with execution
         // pins, as Unreal's, so it runs in the line and what it answered is read after
-        NodeModel travel = addFunction(model, com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.class,
-                "extractRootMotionFromAnimation", new Vector2f(x + 960, y - 120));
-        model.createWire(port(travel, "animation", true),
-                model.createVariableNode(inputs.montage(), new Vector2f(x + 720, y - 40), null, null).getOutputPort());
+        NodeModel travel = addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.class,
+                "extractRootMotionFromAnimation",
+                new Vector2f(x + 960, y - 120));
+        model.createWire(
+                port(travel, "animation", true),
+                model.createVariableNode(inputs.montage(), new Vector2f(x + 720, y - 40), null, null)
+                        .getOutputPort());
         setInputConstant(travel, "startTime", 0f);
-        model.createWire(port(travel, "endTime", true),
-                model.createVariableNode(inputs.landsBy(), new Vector2f(x + 720, y + 40), null, null).getOutputPort());
+        model.createWire(
+                port(travel, "endTime", true),
+                model.createVariableNode(inputs.landsBy(), new Vector2f(x + 720, y + 40), null, null)
+                        .getOutputPort());
         wire(model, last, lastPin, travel, "trigger");
         NodeModel unaimed = setFlag(model, travel, AIMED_VAR, false, x + 1200, y - 120);
-        NodeModel reach = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
+        NodeModel reach = addNode(
+                model,
+                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
                 new Vector2f(x + 640, y + 600));
         wire(model, travel, MemberNodes.RESULT, reach, "in");
 
         // ⭐ Where each of the three is let go of, on every copy, before anything is looked for: the steering client's
         // own aim is held to it, and so is the client's aim on the server, which looks for nothing of its own
         // (MotionWarpingIntentBlock.hold). ⚠️ The give-up for the place too, not the travel to it: a client can already
-        // pick any body that near to go for, so a tighter bound on a place guards nothing — and the bound a server holds
+        // pick any body that near to go for, so a tighter bound on a place guards nothing — and the bound a server
+        // holds
         // a pick to is the last aim's until its own copy of this move aims, a frame or two after the client's, which
         // for a place bounded by the travel would be a lunge's worth too short whenever a dash followed a jab
         NodeModel bounded = letGoPast(model, unaimed, "next", aim.target(), aim.giveUp(), x + 1440, y - 120);
@@ -789,47 +871,66 @@ final class ComboGraphs {
 
         // what is asked for: the movement key, read as the press is — across the ground, so a key that only asks to
         // rise or sink (flying) is no way to aim
-        NodeModel input = addFunction(model, com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class,
-                "getLastInputVector", new Vector2f(x, y + 240));
-        NodeModel flat = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Flatten.class,
+        NodeModel input = addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class,
+                "getLastInputVector",
+                new Vector2f(x, y + 240));
+        NodeModel flat = addNode(
+                model,
+                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Flatten.class,
                 new Vector2f(x + 400, y + 360));
         wire(model, input, MemberNodes.RESULT, flat, "in");
-        NodeModel inputLength = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
+        NodeModel inputLength = addNode(
+                model,
+                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
                 new Vector2f(x + 240, y + 240));
         wire(model, flat, "out", inputLength, "in");
-        NodeModel held = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode.class,
+        NodeModel held = addNode(
+                model,
+                com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode.class,
                 new Vector2f(x + 400, y + 240));
         wire(model, inputLength, "out", held, "a");
         setInputConstant(held, "b", aim.inputThreshold());
 
         // the two directions: the key's, of length one; the body's facing
-        NodeModel along = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Normalize.class,
+        NodeModel along = addNode(
+                model,
+                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Normalize.class,
                 new Vector2f(x + 560, y + 360));
         wire(model, flat, "out", along, "in");
-        NodeModel yaw = addFunction(model, com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class,
-                "getActorYaw", new Vector2f(x + 400, y + 480));
-        NodeModel facing = addNode(model,
+        NodeModel yaw = addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class,
+                "getActorYaw",
+                new Vector2f(x + 400, y + 480));
+        NodeModel facing = addNode(
+                model,
                 com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorGeometryNodes.FromRotation.class,
                 new Vector2f(x + 560, y + 480));
         wire(model, yaw, MemberNodes.RESULT, facing, "yaw");
 
         // a way asked for: a key held, and pointing off the facing by more than the ahead cone
-        NodeModel ahead = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Dot.class,
+        NodeModel ahead = addNode(
+                model,
+                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Dot.class,
                 new Vector2f(x + 720, y + 420));
         wire(model, along, "out", ahead, "a");
         wire(model, facing, "out", ahead, "b");
         NodeModel aside = addNode(model, LessThanNode.class, new Vector2f(x + 880, y + 420));
         wire(model, ahead, "out", aside, "a");
         setInputConstant(aside, "b", (float) Math.cos(Math.toRadians(aim.aheadCone())));
-        NodeModel asked = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.logic.AndNode.class,
-                new Vector2f(x + 1040, y + 300));
+        NodeModel asked = addNode(
+                model, com.lowdragmc.kilagraph.blueprint.nodes.logic.AndNode.class, new Vector2f(x + 1040, y + 300));
         wire(model, held, "out", asked, PortIds.in(1));
         wire(model, aside, "out", asked, PortIds.in(2));
         // ⭐ Looked for where the body is steered from and nowhere else — Unreal's way with an aim, whose result the
         // server takes rather than finding its own (doc 54 §10). The steering client puts what it found in the request
         // it simulated with; a body no player steers is steered here, and looks here
-        NodeModel steered = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes
-                .IsLocallyControlled.class, new Vector2f(x + 120, y));
+        NodeModel steered = addNode(
+                model,
+                com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes.IsLocallyControlled.class,
+                new Vector2f(x + 120, y));
         wire(model, sequence, PortIds.out(2), steered, "trigger");
         NodeModel which = addNode(model, BranchNode.class, new Vector2f(x + 240, y));
         wire(model, steered, "trueExec", which, "in");
@@ -844,26 +945,49 @@ final class ComboGraphs {
      * within {@link Aim#radius} of it, followed: carried to and stopped short of, and faced — else, when
      * {@code orThere}, the point itself, facing that way.
      */
-    private static void lookAlong(CustomGraphModelImpl model, NodeModel from, String fromPin, NodeModel direction,
-                                  NodeModel reach, Aim aim, AimInputs inputs, boolean orThere, float x, float y) {
-        NodeModel me = addFunction(model, com.lowdragmc.entitystudio.runtime.script.ScriptContext.class,
-                "getHostEntity", new Vector2f(x, y + 240));
-        NodeModel world = addFunction(model, com.lowdragmc.entitystudio.runtime.script.ScriptContext.class, "getLevel",
+    private static void lookAlong(
+            CustomGraphModelImpl model,
+            NodeModel from,
+            String fromPin,
+            NodeModel direction,
+            NodeModel reach,
+            Aim aim,
+            AimInputs inputs,
+            boolean orThere,
+            float x,
+            float y) {
+        NodeModel me = addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.script.ScriptContext.class,
+                "getHostEntity",
+                new Vector2f(x, y + 240));
+        NodeModel world = addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.script.ScriptContext.class,
+                "getLevel",
                 new Vector2f(x, y + 340));
-        NodeModel about = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoNode.class,
+        NodeModel about = addNode(
+                model,
+                com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoNode.class,
                 new Vector2f(x + 200, y + 240));
         wire(model, me, MemberNodes.RESULT, about, "target");
-        NodeModel position = GraphAuthoring.addBlock(model, about,
-                com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoBlocks.Position.class);
-        NodeModel out = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorGeometryNodes.SetLength.class,
+        NodeModel position = GraphAuthoring.addBlock(
+                model, about, com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoBlocks.Position.class);
+        NodeModel out = addNode(
+                model,
+                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorGeometryNodes.SetLength.class,
                 new Vector2f(x + 200, y + 440));
         wire(model, direction, "out", out, "in");
         wire(model, reach, "out", out, "length");
-        NodeModel lands = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Add.class,
+        NodeModel lands = addNode(
+                model,
+                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Add.class,
                 new Vector2f(x + 400, y + 340));
         wire(model, position, "value", lands, "a");
         wire(model, out, "out", lands, "b");
-        NodeModel nearest = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.NearestEntityNode.class,
+        NodeModel nearest = addNode(
+                model,
+                com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.NearestEntityNode.class,
                 new Vector2f(x + 600, y + 240));
         wire(model, world, MemberNodes.RESULT, nearest, "level");
         wire(model, lands, "out", nearest, "center");
@@ -876,22 +1000,29 @@ final class ComboGraphs {
         wire(model, nearest, "found", found, "cond");
 
         // stopped short of it — no further than it already is
-        NodeModel it = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoNode.class,
+        NodeModel it = addNode(
+                model,
+                com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoNode.class,
                 new Vector2f(x + 800, y + 240));
         wire(model, nearest, "out", it, "target");
-        NodeModel there = GraphAuthoring.addBlock(model, it,
-                com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoBlocks.Position.class);
-        NodeModel apart = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Distance.class,
+        NodeModel there = GraphAuthoring.addBlock(
+                model, it, com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoBlocks.Position.class);
+        NodeModel apart = addNode(
+                model,
+                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Distance.class,
                 new Vector2f(x + 1000, y + 240));
         wire(model, position, "value", apart, "a");
         wire(model, there, "value", apart, "b");
-        NodeModel stop = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.math.MinNode.class,
-                new Vector2f(x + 1200, y + 240));
-        model.createWire(port(stop, PortIds.in(1), true),
+        NodeModel stop = addNode(
+                model, com.lowdragmc.kilagraph.blueprint.nodes.math.MinNode.class, new Vector2f(x + 1200, y + 240));
+        model.createWire(
+                port(stop, PortIds.in(1), true),
                 model.createVariableNode(inputs.stopShort(), new Vector2f(x + 1000, y + 360), null, null)
                         .getOutputPort());
         wire(model, apart, "out", stop, PortIds.in(2));
-        NodeModel offset = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Make.class,
+        NodeModel offset = addNode(
+                model,
+                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Make.class,
                 new Vector2f(x + 1400, y + 240));
         wire(model, stop, "out", offset, "x");
 
@@ -899,12 +1030,16 @@ final class ComboGraphs {
         NodeModel faced = lockOn(model, carried, "next", nearest, aim.face(), null, x + 720, y);
         setFlag(model, faced, AIMED_VAR, true, x + 1200, y);
         if (orThere) {
-            NodeModel way = addNode(model,
+            NodeModel way = addNode(
+                    model,
                     com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorGeometryNodes.ToRotation.class,
                     new Vector2f(x + 400, y + 440));
             wire(model, direction, "out", way, "in");
-            NodeModel toward = addFunction(model, com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class,
-                    "addOrUpdateWarpTargetFromLocationAndYaw", new Vector2f(x + 240, y + 240));
+            NodeModel toward = addFunction(
+                    model,
+                    com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class,
+                    "addOrUpdateWarpTargetFromLocationAndYaw",
+                    new Vector2f(x + 240, y + 240));
             setInputConstant(toward, "name", aim.way());
             wire(model, lands, "out", toward, "location");
             wire(model, way, "yaw", toward, "yaw");
@@ -920,10 +1055,20 @@ final class ComboGraphs {
      * @param offset a node whose {@code out} is the offset, or null for none
      * @return the node, to go on from its {@code next}
      */
-    private static NodeModel lockOn(CustomGraphModelImpl model, NodeModel from, String fromPin, NodeModel nearest,
-                                    String name, @Nullable NodeModel offset, float x, float y) {
-        NodeModel add = addFunction(model, com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class,
-                "addOrUpdateWarpTargetFromEntity", new Vector2f(x, y));
+    private static NodeModel lockOn(
+            CustomGraphModelImpl model,
+            NodeModel from,
+            String fromPin,
+            NodeModel nearest,
+            String name,
+            @Nullable NodeModel offset,
+            float x,
+            float y) {
+        NodeModel add = addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class,
+                "addOrUpdateWarpTargetFromEntity",
+                new Vector2f(x, y));
         setInputConstant(add, "name", name);
         setInputConstant(add, "follow", true);
         setInputConstant(add, "direction", com.lowdragmc.entitystudio.core.warp.OffsetDirection.TARGET_TO_OWNER);
@@ -940,16 +1085,22 @@ final class ComboGraphs {
      *
      * @return the add, to go on from its {@code next}
      */
-    private static NodeModel letGoPast(CustomGraphModelImpl model, NodeModel from, String fromPin, String name,
-                                       float distance, float x, float y) {
-        NodeModel tooFar = addFunction(model, com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.class,
-                "createSwitchOffDistanceCondition", new Vector2f(x, y + 120));
+    private static NodeModel letGoPast(
+            CustomGraphModelImpl model, NodeModel from, String fromPin, String name, float distance, float x, float y) {
+        NodeModel tooFar = addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.class,
+                "createSwitchOffDistanceCondition",
+                new Vector2f(x, y + 120));
         setInputConstant(tooFar, "effect", com.lowdragmc.entitystudio.core.warp.SwitchOffEffect.CANCEL_WARPING);
         setInputConstant(tooFar, "operator", com.lowdragmc.entitystudio.core.warp.DistanceCondition.Op.GREATER_THAN);
         setInputConstant(tooFar, "axes", com.lowdragmc.entitystudio.core.warp.DistanceCondition.Axes.IGNORE_VERTICAL);
         setInputConstant(tooFar, "distance", distance);
-        NodeModel letGo = addFunction(model, com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class,
-                "addSwitchOffCondition", new Vector2f(x + 240, y));
+        NodeModel letGo = addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class,
+                "addSwitchOffCondition",
+                new Vector2f(x + 240, y));
         setInputConstant(letGo, "targetName", name);
         wire(model, tooFar, MemberNodes.RESULT, letGo, "condition");
         wire(model, from, fromPin, letGo, "trigger");
@@ -973,20 +1124,22 @@ final class ComboGraphs {
      * there until it was let go.
      */
     static NodeModel guardMix(CustomGraphModelImpl model, float x, float y) {
-        NodeModel grounded = addFunction(model,
-                com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent.class, "isGrounded",
+        NodeModel grounded = addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent.class,
+                "isGrounded",
                 new Vector2f(x - 240, y + 40));
         NodeModel select = addNode(model, SelectNode.class, new Vector2f(x, y));
         // ⚠️ the type option first — see numberSelect; an enum's handle is its class name, as the play's pin is
         setOption(select, "type", com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.class.getName());
         wire(model, grounded, MemberNodes.RESULT, select, "cond");
-        setInputConstant(select, "ifTrue", com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_VELOCITY);
+        setInputConstant(
+                select, "ifTrue", com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_VELOCITY);
         setInputConstant(select, "ifFalse", com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_ALL);
         return select;
     }
 
-    static NodeModel sequence(CustomGraphModelImpl model, NodeModel from, String port, int outputs,
-                              float x, float y) {
+    static NodeModel sequence(CustomGraphModelImpl model, NodeModel from, String port, int outputs, float x, float y) {
         NodeModel sequence = addNode(model, SequenceNode.class, new Vector2f(x, y));
         setOption(sequence, "outputs", outputs);
         wire(model, from, port, sequence, "in");
@@ -1005,8 +1158,11 @@ final class ComboGraphs {
 
     /** Add Loose Gameplay Tag — or, {@code add} false, Remove Loose Gameplay Tag — of {@code tag}, once. */
     static NodeModel looseTag(CustomGraphModelImpl model, boolean add, String tag, float x, float y) {
-        NodeModel node = addFunction(model, AbilitySystemComponent.class,
-                add ? "addLooseGameplayTag" : "removeLooseGameplayTag", new Vector2f(x, y));
+        NodeModel node = addFunction(
+                model,
+                AbilitySystemComponent.class,
+                add ? "addLooseGameplayTag" : "removeLooseGameplayTag",
+                new Vector2f(x, y));
         setInputConstant(node, "gameplayTag", tag);
         return node;
     }
@@ -1027,8 +1183,8 @@ final class ComboGraphs {
 
     /** Apply Gameplay Effect To Self({@code effectRef}). */
     static NodeModel applyToSelf(CustomGraphModelImpl model, String effectRef, float x, float y) {
-        NodeModel node = addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectToSelf",
-                new Vector2f(x, y));
+        NodeModel node =
+                addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectToSelf", new Vector2f(x, y));
         setInputConstant(node, "gameplayEffectClass", effectRef);
         return node;
     }
@@ -1040,32 +1196,30 @@ final class ComboGraphs {
      * @return the assignment and the apply after it: {@code trigger} goes into the first, {@code next} out of the second
      */
     static NodeModel[] specToSelf(CustomGraphModelImpl model, String effectRef, String tag, float x, float y) {
-        NodeModel make = addFunction(model, AbilitySystemComponent.class, "makeOutgoingSpec",
-                new Vector2f(x, y + 200));
+        NodeModel make = addFunction(model, AbilitySystemComponent.class, "makeOutgoingSpec", new Vector2f(x, y + 200));
         setInputConstant(make, "gameplayEffectClass", effectRef);
-        NodeModel assign = addFunction(model, AbilitySystemLibrary.class,
-                "assignTagSetByCallerMagnitude", new Vector2f(x + 260, y));
+        NodeModel assign = addFunction(
+                model, AbilitySystemLibrary.class, "assignTagSetByCallerMagnitude", new Vector2f(x + 260, y));
         setInputConstant(assign, "dataTag", tag);
         wire(model, make, MemberNodes.RESULT, assign, "specHandle");
-        NodeModel apply = addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectSpecToSelf",
-                new Vector2f(x + 520, y));
+        NodeModel apply = addFunction(
+                model, AbilitySystemComponent.class, "applyGameplayEffectSpecToSelf", new Vector2f(x + 520, y));
         wire(model, assign, "next", apply, "trigger");
         wire(model, assign, MemberNodes.RESULT, apply, "specHandle");
-        return new NodeModel[]{assign, apply};
+        return new NodeModel[] {assign, apply};
     }
 
     /**
      * {@code name = value} after {@code from}, with the value a {@code Not} of its opposite — the graph's
      * way of writing a bool literal.
      */
-    static NodeModel setFlag(CustomGraphModelImpl model, NodeModel from, String name, boolean value,
-                             float x, float y) {
+    static NodeModel setFlag(CustomGraphModelImpl model, NodeModel from, String name, boolean value, float x, float y) {
         return setFlag(model, from, "next", name, value, x, y);
     }
 
     /** The same, after {@code from}'s {@code pin}. */
-    static NodeModel setFlag(CustomGraphModelImpl model, NodeModel from, String pin, String name, boolean value,
-                             float x, float y) {
+    static NodeModel setFlag(
+            CustomGraphModelImpl model, NodeModel from, String pin, String name, boolean value, float x, float y) {
         NodeModel literal = addNode(model, NotNode.class, new Vector2f(x, y + 140));
         setInputConstant(literal, "in", !value);
         NodeModel set = addNode(model, SetVarNode.class, new Vector2f(x, y));
@@ -1076,8 +1230,14 @@ final class ComboGraphs {
     }
 
     /** {@code Branch(Notify Name matches name)} off one of the notified answers. */
-    static NodeModel named(CustomGraphModelImpl model, NodeModel play, NodeModel notified, String port,
-                           String name, float x, float y) {
+    static NodeModel named(
+            CustomGraphModelImpl model,
+            NodeModel play,
+            NodeModel notified,
+            String port,
+            String name,
+            float x,
+            float y) {
         NodeModel matches = addNode(model, MatchesNode.class, new Vector2f(x, y + 160));
         wire(model, play, "notifyName", matches, "in");
         setInputConstant(matches, "pattern", name);
@@ -1089,8 +1249,7 @@ final class ComboGraphs {
 
     /** Send Gameplay Event To Actor({@code event}) — to this body. */
     static NodeModel sendEvent(CustomGraphModelImpl model, String event, float x, float y) {
-        NodeModel send = addFunction(model, AbilitySystemLibrary.class,
-                "sendGameplayEventToActor", new Vector2f(x, y));
+        NodeModel send = addFunction(model, AbilitySystemLibrary.class, "sendGameplayEventToActor", new Vector2f(x, y));
         setInputConstant(send, "eventTag", event);
         return send;
     }
@@ -1100,11 +1259,11 @@ final class ComboGraphs {
      * Event Data's Event Magnitude. What a choice made on one side reaches an ability run on another as
      * ({@link #sectionFromMagnitude}).
      */
-    static NodeModel sendEvent(CustomGraphModelImpl model, String event, NodeModel from, String port, float x,
-                               float y) {
+    static NodeModel sendEvent(
+            CustomGraphModelImpl model, String event, NodeModel from, String port, float x, float y) {
         NodeModel node = sendEvent(model, event, x, y);
-        NodeModel payload = addFunction(model, GameplayEventData.class, "makeGameplayEventData",
-                new Vector2f(x - 240, y + 160));
+        NodeModel payload =
+                addFunction(model, GameplayEventData.class, "makeGameplayEventData", new Vector2f(x - 240, y + 160));
         wire(model, from, port, payload, "eventMagnitude");
         wire(model, payload, MemberNodes.RESULT, node, "payload");
         return node;
@@ -1114,8 +1273,14 @@ final class ComboGraphs {
      * A {@code Select} over floats. ⚠️ The type option first: both inputs and the output are defined from it, so a
      * constant written before it lands on a pin of the wrong type.
      */
-    static NodeModel numberSelect(CustomGraphModelImpl model, NodeModel cond, String condPort,
-                                  @Nullable Float ifTrue, @Nullable Float ifFalse, float x, float y) {
+    static NodeModel numberSelect(
+            CustomGraphModelImpl model,
+            NodeModel cond,
+            String condPort,
+            @Nullable Float ifTrue,
+            @Nullable Float ifFalse,
+            float x,
+            float y) {
         NodeModel node = addNode(model, SelectNode.class, new Vector2f(x, y));
         setOption(node, "type", TypeHandles.FLOAT.getIdentification());
         wire(model, cond, condPort, node, "cond");
@@ -1137,8 +1302,15 @@ final class ComboGraphs {
     }
 
     /** Minecraft's {@code Play Sound} at {@code at} in {@code level}, for everyone near — the server's. */
-    static NodeModel sound(CustomGraphModelImpl model, NodeModel level, NodeModel at, String sound,
-                           float volume, float pitch, float x, float y) {
+    static NodeModel sound(
+            CustomGraphModelImpl model,
+            NodeModel level,
+            NodeModel at,
+            String sound,
+            float volume,
+            float pitch,
+            float x,
+            float y) {
         NodeModel play = addNode(model, WorldEffectNodes.PlaySound.class, new Vector2f(x, y));
         wire(model, level, MemberNodes.RESULT, play, "level");
         wire(model, at, "out", play, "pos");

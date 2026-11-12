@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.prefab.nesting;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One occurrence of a nested prefab, shared by every object it placed — Unity's {@code PrefabInstance}.
@@ -18,6 +17,7 @@ public final class PrefabInstanceHandle {
 
     private final ResourceLocation prefab;
     private final UUID instance;
+
     @Nullable
     private ESObject root;
     /** The template it was placed from; saving compares against this, not the library's current one. */
@@ -36,8 +36,11 @@ public final class PrefabInstanceHandle {
     private final List<PrefabInstanceRecord.AddedComponent> unusedAddedComponents = new ArrayList<>();
     private final List<PrefabInstanceRecord.AddedObject> unusedAddedObjects = new ArrayList<>();
 
-    PrefabInstanceHandle(ResourceLocation prefab, UUID instance, @Nullable PrefabInstanceRecord loaded,
-                         @Nullable CompoundTag unreadable) {
+    PrefabInstanceHandle(
+            ResourceLocation prefab,
+            UUID instance,
+            @Nullable PrefabInstanceRecord loaded,
+            @Nullable CompoundTag unreadable) {
         this.prefab = prefab;
         this.instance = instance;
         this.loaded = loaded;
@@ -130,8 +133,11 @@ public final class PrefabInstanceHandle {
     }
 
     public boolean hasUnused() {
-        return !unusedModified.isEmpty() || !unusedRemovedObjects.isEmpty() || !unusedRemovedComponents.isEmpty()
-                || !unusedAddedComponents.isEmpty() || !unusedAddedObjects.isEmpty();
+        return !unusedModified.isEmpty()
+                || !unusedRemovedObjects.isEmpty()
+                || !unusedRemovedComponents.isEmpty()
+                || !unusedAddedComponents.isEmpty()
+                || !unusedAddedObjects.isEmpty();
     }
 
     public void clearUnused() {
@@ -143,15 +149,20 @@ public final class PrefabInstanceHandle {
     }
 
     /** A snapshot of the unused overrides, for undoing {@link #clearUnused}. */
-    public record Unused(List<PrefabInstanceRecord.Modification> modified, List<UUID> removedObjects,
-                         List<PrefabInstanceRecord.ComponentKey> removedComponents,
-                         List<PrefabInstanceRecord.AddedComponent> addedComponents,
-                         List<PrefabInstanceRecord.AddedObject> addedObjects) {
-    }
+    public record Unused(
+            List<PrefabInstanceRecord.Modification> modified,
+            List<UUID> removedObjects,
+            List<PrefabInstanceRecord.ComponentKey> removedComponents,
+            List<PrefabInstanceRecord.AddedComponent> addedComponents,
+            List<PrefabInstanceRecord.AddedObject> addedObjects) {}
 
     public Unused unused() {
-        return new Unused(unusedModified(), unusedRemovedObjects(), unusedRemovedComponents(),
-                unusedAddedComponents(), unusedAddedObjects());
+        return new Unused(
+                unusedModified(),
+                unusedRemovedObjects(),
+                unusedRemovedComponents(),
+                unusedAddedComponents(),
+                unusedAddedObjects());
     }
 
     /** Replaces the unused overrides with {@code unused}. */

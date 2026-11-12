@@ -1,5 +1,15 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipBlueprint;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprint;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayback;
@@ -21,6 +31,8 @@ import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -29,19 +41,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipBlueprint;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprint;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 
 /**
  * The FX nodes off the server: they run, they answer "nothing here draws", and nothing breaks —
@@ -65,12 +64,12 @@ public final class FxNodesGameTest {
      * the rotation or forgot the scale would be caught by exactly one of these numbers.
      */
     private static final Vector3f OFFSET = new Vector3f(0.25f, 1.5f, -0.5f);
+
     private static final Vector3f ROTATION = new Vector3f(0f, 90f, 0f);
     private static final Vector3f SCALE = new Vector3f(2f, 2f, 2f);
     private static final String PLACED = "(0.25,1.5,-0.5) r(0.0,90.0,0.0) s(2.0,2.0,2.0)";
 
-    private FxNodesGameTest() {
-    }
+    private FxNodesGameTest() {}
 
     /**
      * Begin Play: Spawn FX(photon:test, bone, tag) → spawned = its playback is not null; Play FX; Get Tagged FX(tag)
@@ -134,8 +133,8 @@ public final class FxNodesGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    private static NodeModel setFrom(CustomGraphModelImpl model, String var, NodeModel from, String port,
-                                     float x, float y) {
+    private static NodeModel setFrom(
+            CustomGraphModelImpl model, String var, NodeModel from, String port, float x, float y) {
         NodeModel set = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(x, y));
         GraphAuthoring.setOption(set, "varName", var);
         GraphAuthoring.wire(model, from, port, set, "value");
@@ -147,8 +146,11 @@ public final class FxNodesGameTest {
         CompoundTag script = script(bone);
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
-        var component = giveBlueprint(pig, clipBlueprint("idle"),
-                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true), ref -> SCRIPT_REF.equals(ref) ? script : null),
+        var component = giveBlueprint(
+                pig,
+                clipBlueprint("idle"),
+                clipLibrary(
+                        ref -> constX("idle", "spine", 1f, 1f, true), ref -> SCRIPT_REF.equals(ref) ? script : null),
                 root -> {
                     ScriptComponent scripted = new ScriptComponent();
                     scripted.setScriptRef(SCRIPT_REF);
@@ -176,9 +178,12 @@ public final class FxNodesGameTest {
             assertEq(helper, "Spawn FX handed back nothing", false, runner.variable("spawned"));
             // a server has an UnknownComponent where the FX Player is, and that is normal rather than a mistake
             // the key's format is held positively by ScriptMembersGameTest.theTargetIsWhatIsWiredAndEachReachesAll
-            assertTrue(helper, "Play FX found no FX Player, and said nothing about it",
-                    !com.lowdragmc.entitystudio.core.util.WarnOnce.said("target-no-component:Play FX:"
-                            + FxPlayer.class.getSimpleName() + ":" + scripted.owner().name()));
+            assertTrue(
+                    helper,
+                    "Play FX found no FX Player, and said nothing about it",
+                    !com.lowdragmc.entitystudio.core.util.WarnOnce.said(
+                            "target-no-component:Play FX:" + FxPlayer.class.getSimpleName() + ":"
+                                    + scripted.owner().name()));
             assertEq(helper, "nothing is tagged", 0, runner.variable("tagged"));
             assertEq(helper, "and a slot on nothing takes no value", false, runner.variable("setOk"));
             assertTrue(helper, "and the script never gave up", !runner.hasFailed());
@@ -199,17 +204,29 @@ public final class FxNodesGameTest {
             ScriptComponent scripted = runScript(helper, "");
             EsScriptRunner runner = scripted.runner();
             assertEq(helper, "Spawn FX spawned", true, runner.variable("spawned"));
-            assertEq(helper, "with the fx, the tag and the follow flag the script gave",
-                    "photon:test|" + TAG + "|attached", playback.spawned);
+            assertEq(
+                    helper,
+                    "with the fx, the tag and the follow flag the script gave",
+                    "photon:test|" + TAG + "|attached",
+                    playback.spawned);
             assertEq(helper, "and the offset, the rotation and the scale, to the number", PLACED, playback.placed);
-            assertTrue(helper, "at the script's own object, since no target was wired (" + playback.spawnedAt + ")",
+            assertTrue(
+                    helper,
+                    "at the script's own object, since no target was wired (" + playback.spawnedAt + ")",
                     playback.spawnedAt == scripted.owner());
             assertEq(helper, "Get Tagged FX found the one it spawned", 1, runner.variable("tagged"));
             assertEq(helper, "Set FX Float reached the handle", true, runner.variable("setOk"));
             assertEq(helper, "with the object, the path and the value", "emitter|rate|0.5", playback.handle.set);
-            assertEq(helper, "Set FX Color drove the colour slot, the intensity as a fifth channel",
-                    "emitter|config.color|[1.0, 0.5, 0.25, 0.75, 2.0]|5", playback.handle.driven);
-            assertEq(helper, "Stop FX Instance stopped it, dropping what was in the air", "force", playback.handle.stopped);
+            assertEq(
+                    helper,
+                    "Set FX Color drove the colour slot, the intensity as a fifth channel",
+                    "emitter|config.color|[1.0, 0.5, 0.25, 0.75, 2.0]|5",
+                    playback.handle.driven);
+            assertEq(
+                    helper,
+                    "Stop FX Instance stopped it, dropping what was in the air",
+                    "force",
+                    playback.handle.stopped);
             assertEq(helper, "and Stop All FX went to the body", "drain", playback.stoppedAll);
             assertTrue(helper, "the script never gave up", !runner.hasFailed());
         } finally {
@@ -233,10 +250,15 @@ public final class FxNodesGameTest {
             ScriptComponent scripted = runScript(helper, "spine");
             EsScriptRunner runner = scripted.runner();
             assertEq(helper, "Spawn FX spawned", true, runner.variable("spawned"));
-            assertEq(helper, "the bone branch, with the bone the script named",
-                    "bone:spine|photon:test|" + TAG + "|attached", playback.spawned);
+            assertEq(
+                    helper,
+                    "the bone branch, with the bone the script named",
+                    "bone:spine|photon:test|" + TAG + "|attached",
+                    playback.spawned);
             assertEq(helper, "placed the same way as the object branch", PLACED, playback.placed);
-            assertTrue(helper, "off the script's own object (" + playback.spawnedAt + ")",
+            assertTrue(
+                    helper,
+                    "off the script's own object (" + playback.spawnedAt + ")",
                     playback.spawnedAt == scripted.owner());
             assertEq(helper, "and it is found back by its tag like any other", 1, runner.variable("tagged"));
             assertTrue(helper, "the script never gave up", !runner.hasFailed());
@@ -305,15 +327,24 @@ public final class FxNodesGameTest {
         final Handle handle = new Handle();
         String spawned = "";
         String placed = "";
+
         @Nullable
         ESObject spawnedAt;
+
         String stoppedAll = "";
+
         @Nullable
         PrefabInstance tree;
 
         @Override
-        public FxHandle spawnAt(ESObject object, String fx, boolean attached, Vector3f offset,
-                                Vector3f rotationDegrees, Vector3f scale, String tag) {
+        public FxHandle spawnAt(
+                ESObject object,
+                String fx,
+                boolean attached,
+                Vector3f offset,
+                Vector3f rotationDegrees,
+                Vector3f scale,
+                String tag) {
             spawned = fx + "|" + tag + "|" + (attached ? "attached" : "loose");
             placed = place(offset, rotationDegrees, scale);
             spawnedAt = object;
@@ -322,8 +353,15 @@ public final class FxNodesGameTest {
         }
 
         @Override
-        public FxHandle spawnAtBone(ESObject body, String bone, String fx, boolean attached, Vector3f offset,
-                                    Vector3f rotationDegrees, Vector3f scale, String tag) {
+        public FxHandle spawnAtBone(
+                ESObject body,
+                String bone,
+                String fx,
+                boolean attached,
+                Vector3f offset,
+                Vector3f rotationDegrees,
+                Vector3f scale,
+                String tag) {
             spawned = "bone:" + bone + "|" + fx + "|" + tag + "|" + (attached ? "attached" : "loose");
             placed = place(offset, rotationDegrees, scale);
             spawnedAt = body;
@@ -332,9 +370,15 @@ public final class FxNodesGameTest {
         }
 
         @Override
-        public FxHandle spawnAtLocation(PrefabInstance tree, String fx, net.minecraft.world.phys.Vec3 position,
-                                        Vector3f normal, Vector3f offset, Vector3f rotationDegrees, Vector3f scale,
-                                        String tag) {
+        public FxHandle spawnAtLocation(
+                PrefabInstance tree,
+                String fx,
+                net.minecraft.world.phys.Vec3 position,
+                Vector3f normal,
+                Vector3f offset,
+                Vector3f rotationDegrees,
+                Vector3f scale,
+                String tag) {
             spawned = "at:" + position + "|" + fx + "|" + tag;
             placed = place(offset, rotationDegrees, scale);
             this.tree = tree;

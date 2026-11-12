@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>One of a script's own events, to be run later</b> — Unreal's delegate as {@code Create Event} makes one and

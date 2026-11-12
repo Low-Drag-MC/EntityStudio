@@ -4,10 +4,9 @@ import com.lowdragmc.entitystudio.core.rpc.RpcArgType;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Which of the registered argument types a blueprint can name</b>, and the pin each one is.
@@ -36,8 +35,7 @@ import java.util.List;
  */
 public final class RpcArgHandles {
 
-    private RpcArgHandles() {
-    }
+    private RpcArgHandles() {}
 
     /** The pin an argument of this type is, or null for one with no authorable pin. */
     @Nullable

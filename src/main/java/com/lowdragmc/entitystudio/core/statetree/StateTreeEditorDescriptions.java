@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What the editor says about a node in a tree</b> — Unreal's {@code UStateTreeEditorData::GetNodeDescription}
@@ -13,8 +12,7 @@ import java.util.UUID;
  */
 public final class StateTreeEditorDescriptions {
 
-    private StateTreeEditorDescriptions() {
-    }
+    private StateTreeEditorDescriptions() {}
 
     /**
      * A node's title: its own name, else its description — null when it has neither, for the editor to show its type's
@@ -77,19 +75,22 @@ public final class StateTreeEditorDescriptions {
     @Nullable
     public static StateTreeText boundTo(StateTreeEditorData data, UUID target, String path) {
         for (StateTreeEditorPropertyBinding binding : data.bindings) {
-            if (!target.equals(binding.targetPath().structId()) || !path.equals(binding.targetPath().toString())) {
+            if (!target.equals(binding.targetPath().structId())
+                    || !path.equals(binding.targetPath().toString())) {
                 continue;
             }
             if (binding.function() != null) {
                 return functionSource(data, binding);
             }
             UUID sourceId = binding.sourcePath().structId();
-            StateTreeEditorStructs.Struct source = sourceId == null ? null : StateTreeEditorStructs.find(data, sourceId);
+            StateTreeEditorStructs.Struct source =
+                    sourceId == null ? null : StateTreeEditorStructs.find(data, sourceId);
             StateTreeText name = structName(data, source);
             if (binding.sourcePath().isEmpty()) {
                 return name;
             }
-            StateTreeText sourcePath = source == null ? StateTreeText.literal(binding.sourcePath().toString())
+            StateTreeText sourcePath = source == null
+                    ? StateTreeText.literal(binding.sourcePath().toString())
                     : StateTreeEditorBindings.displayPath(data, source, binding.sourcePath());
             return StateTreeText.join(name, StateTreeText.literal("."), sourcePath);
         }
@@ -108,7 +109,9 @@ public final class StateTreeEditorDescriptions {
     public static StateTreeText functionSource(StateTreeEditorData data, StateTreeEditorPropertyBinding binding) {
         StateTreeEditorNode<?> function = binding.function();
         StateTreeNodeBase base = function.getNode();
-        if (base == null || base instanceof StateTreeUnknownNode || !DESCRIBING.get().add(function.id)) {
+        if (base == null
+                || base instanceof StateTreeUnknownNode
+                || !DESCRIBING.get().add(function.id)) {
             return StateTreeText.literal("???");
         }
         try {
@@ -151,8 +154,10 @@ public final class StateTreeEditorDescriptions {
                 }
                 yield StateTreeText.literal("???");
             }
-            case NONE -> struct.transition() != null ? StateTreeText.translatable("es.state_tree.struct.transition")
-                    : StateTreeText.literal("???");
+            case NONE ->
+                struct.transition() != null
+                        ? StateTreeText.translatable("es.state_tree.struct.transition")
+                        : StateTreeText.literal("???");
             default -> struct.node() == null ? StateTreeText.literal("???") : nodeName(struct.node());
         };
     }
@@ -179,7 +184,8 @@ public final class StateTreeEditorDescriptions {
             return StateTreeText.literal(own);
         }
         StateTreeNodeTypes.Type type = StateTreeNodeTypes.byClass(node.getClass());
-        return type == null ? StateTreeText.literal(node.getClass().getSimpleName())
+        return type == null
+                ? StateTreeText.literal(node.getClass().getSimpleName())
                 : StateTreeText.translatable(type.nameKey());
     }
 }

@@ -1,5 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.ClipResolver;
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
@@ -17,19 +25,10 @@ import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /** Entity-side animation runtime (design doc 16 §3). */
 class EntityAnimatorTest {
@@ -38,24 +37,29 @@ class EntityAnimatorTest {
     private static final float EPS = 1e-4f;
 
     private static Skeleton skeleton() {
-        return new Skeleton(new Joint[]{
-                new Joint("root", -1), new Joint("spine", 0), new Joint("head", 1)}, new LocalPose(3));
+        return new Skeleton(
+                new Joint[] {new Joint("root", -1), new Joint("spine", 0), new Joint("head", 1)}, new LocalPose(3));
     }
 
     /** spine-x ramps 0 → 10 over one looping second, so the pose reads out the playhead. */
     private static Clip ramp() {
-        Track track = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0, 0, 0, 10, 0, 0});
-        return new Clip("walk", 1f, true, new Track[]{track}, Clip.NO_NOTIFIES, null);
+        Track track =
+                new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                    0, 0, 0, 10, 0, 0
+                });
+        return new Clip("walk", 1f, true, new Track[] {track}, Clip.NO_NOTIFIES, null);
     }
 
     private static AnimGraphBinding binding() {
         IRNode output = new IRNode(UUID.randomUUID(), NodeTypeIds.OUTPUT_POSE, Map.of());
         IRNode player = new IRNode(UUID.randomUUID(), NodeTypeIds.SEQUENCE_PLAYER, Map.of("clip", "walk"));
-        IRGraph ir = new IRGraph(IRGraph.CURRENT_VERSION, IRGraph.ANIMGRAPH,
+        IRGraph ir = new IRGraph(
+                IRGraph.CURRENT_VERSION,
+                IRGraph.ANIMGRAPH,
                 List.of(output, player),
                 List.of(new IRWire(player.id(), "pose", output.id(), "result")),
-                List.of(), Map.of());
+                List.of(),
+                Map.of());
         CompileResult result = AnimGraphCompiler.compile(ir);
         assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
         ClipResolver clips = name -> "walk".equals(name) ? ramp() : null;
@@ -101,38 +105,50 @@ class EntityAnimatorTest {
         IRNode slow = new IRNode(UUID.randomUUID(), NodeTypeIds.SEQUENCE_PLAYER, Map.of("clip", "a"));
         IRNode fast = new IRNode(UUID.randomUUID(), NodeTypeIds.SEQUENCE_PLAYER, Map.of("clip", "b"));
         IRNode getSpeed = new IRNode(UUID.randomUUID(), NodeTypeIds.VAR_GET, Map.of("var", "Speed"));
-        IRGraph ir = new IRGraph(IRGraph.CURRENT_VERSION, IRGraph.ANIMGRAPH,
+        IRGraph ir = new IRGraph(
+                IRGraph.CURRENT_VERSION,
+                IRGraph.ANIMGRAPH,
                 List.of(output, blend, slow, fast, getSpeed),
-                List.of(new IRWire(slow.id(), "pose", blend.id(), "a"),
+                List.of(
+                        new IRWire(slow.id(), "pose", blend.id(), "a"),
                         new IRWire(fast.id(), "pose", blend.id(), "b"),
                         new IRWire(getSpeed.id(), "out", blend.id(), "alpha"),
                         new IRWire(blend.id(), "pose", output.id(), "result")),
-                List.of(new IRVariable("Speed", VarType.FLOAT, 0f)), Map.of());
+                List.of(new IRVariable("Speed", VarType.FLOAT, 0f)),
+                Map.of());
         CompileResult result = AnimGraphCompiler.compile(ir);
         assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
-        Track flatA = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0, 0, 0, 0, 0, 0});
-        Track flatB = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{8, 0, 0, 8, 0, 0});
+        Track flatA =
+                new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                    0, 0, 0, 0, 0, 0
+                });
+        Track flatB =
+                new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                    8, 0, 0, 8, 0, 0
+                });
         ClipResolver clips = name -> switch (name) {
-            case "a" -> new Clip("a", 1f, true, new Track[]{flatA}, Clip.NO_NOTIFIES, null);
-            case "b" -> new Clip("b", 1f, true, new Track[]{flatB}, Clip.NO_NOTIFIES, null);
+            case "a" -> new Clip("a", 1f, true, new Track[] {flatA}, Clip.NO_NOTIFIES, null);
+            case "b" -> new Clip("b", 1f, true, new Track[] {flatB}, Clip.NO_NOTIFIES, null);
             default -> null;
         };
-        EntityAnimator animator =
-                new EntityAnimator(AnimGraphBinding.bind(result.graph(), skeleton(), clips));
+        EntityAnimator animator = new EntityAnimator(AnimGraphBinding.bind(result.graph(), skeleton(), clips));
 
         animator.context().setFloat("Speed", 0.25f);
         animator.update(0f);
 
-        assertEquals(2f, spineX(animator), EPS);   // 0.25 of the way from 0 to 8
+        assertEquals(2f, spineX(animator), EPS); // 0.25 of the way from 0 to 8
     }
 
     // ---- update-rate throttling (doc 08 §3, and ESUpdateRate)
 
     /** One frame as the frame driver runs it: ask the rate, then hand the animator what it said. */
-    private static boolean frame(EntityAnimator animator, ESUpdateRate rate, int frameId,
-                                 float deltaSeconds, boolean seen, float screenRadiusSquared) {
+    private static boolean frame(
+            EntityAnimator animator,
+            ESUpdateRate rate,
+            int frameId,
+            float deltaSeconds,
+            boolean seen,
+            float screenRadiusSquared) {
         rate.advance(frameId, deltaSeconds, seen, screenRadiusSquared);
         float step = deltaSeconds + rate.additionalTime();
         if (rate.shouldUpdate()) {
@@ -193,7 +209,7 @@ class EntityAnimatorTest {
     void anInterpolatedPoseArrivesBeforeTheNextEvaluation() {
         EntityAnimator interpolated = new EntityAnimator(binding());
         ESUpdateRate rate = new ESUpdateRate(0);
-        float distant = 0.05f;   // under both thresholds: two frames of skip, interpolated
+        float distant = 0.05f; // under both thresholds: two frames of skip, interpolated
 
         // 1 forced, 2 skipped, 3 evaluated (and owed the skipped tenth), 4 and 5 skipped
         boolean[] evaluated = new boolean[6];
@@ -269,8 +285,7 @@ class EntityAnimatorTest {
         assertEquals(1, runner.runsInPrepare, "not ready, so prepare ran it");
     }
 
-    private static final class CountingRunner
-            implements com.lowdragmc.entitystudio.core.animgraph.EventGraphRunner {
+    private static final class CountingRunner implements com.lowdragmc.entitystudio.core.animgraph.EventGraphRunner {
         private final boolean ready;
         int runs;
         int runsInPrepare;
@@ -281,8 +296,7 @@ class EntityAnimatorTest {
         }
 
         @Override
-        public void run(com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance instance,
-                        float deltaSeconds) {
+        public void run(com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance instance, float deltaSeconds) {
             runs++;
             if (inPrepare) {
                 runsInPrepare++;

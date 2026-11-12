@@ -31,20 +31,22 @@ import org.jetbrains.annotations.Nullable;
 public final class InputContextWindowNotify extends ConfiguredStateNotify<InputContextWindowNotify.Added> {
 
     public static final String ID = "es:input_context_window";
-    public static final NotifyType<InputContextWindowNotify> TYPE = NotifyTypes.register(
-            NotifyType.builder(ID, NotifyKind.STATE, InputContextWindowNotify::new).color(0xFFD8C850).build());
+    public static final NotifyType<InputContextWindowNotify> TYPE =
+            NotifyTypes.register(NotifyType.builder(ID, NotifyKind.STATE, InputContextWindowNotify::new)
+                    .color(0xFFD8C850)
+                    .build());
 
     @Configurable(name = "es.notify.input_context.context", tips = "es.notify.input_context.context.tips")
     @ESAssetRef(ESAssetKinds.INPUT_CONTEXT_ID)
     private AssetRef context = AssetRef.EMPTY;
 
     /** Unreal's {@code bIgnoreAllPressedKeysUntilRelease}, on both edges of the window. */
-    @Configurable(name = "es.notify.input_context.ignore_held_keys",
+    @Configurable(
+            name = "es.notify.input_context.ignore_held_keys",
             tips = "es.notify.input_context.ignore_held_keys.tips")
     private boolean ignoreHeldKeys = true;
 
-    public InputContextWindowNotify() {
-    }
+    public InputContextWindowNotify() {}
 
     public InputContextWindowNotify(String contextRef) {
         this.context = AssetRef.of(contextRef);
@@ -88,8 +90,7 @@ public final class InputContextWindowNotify extends ConfiguredStateNotify<InputC
     }
 
     /** What a window added, as it added it. */
-    public record Added(String ref, boolean ignoreHeldKeys) {
-    }
+    public record Added(String ref, boolean ignoreHeldKeys) {}
 
     @Override
     @Nullable

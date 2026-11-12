@@ -5,13 +5,12 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.asset.TagTableCodec;
 import com.lowdragmc.lowdraglib2.LDLib2;
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Reads every tag table in the asset library</b> and declares what they hold — what Unreal's
@@ -39,8 +38,7 @@ public final class TagTables {
      */
     private static final Set<String> SKIPPED = Set.of("entitystudio/cache", "entitystudio/sources");
 
-    private TagTables() {
-    }
+    private TagTables() {}
 
     /** Reads and declares every table under the library root; returns how many were read. */
     public static int load() {
@@ -87,7 +85,8 @@ public final class TagTables {
         }
         for (File child : children) {
             if (child.isDirectory()) {
-                if (!SKIPPED.contains(root.toPath().relativize(child.toPath()).toString().replace('\\', '/'))) {
+                if (!SKIPPED.contains(
+                        root.toPath().relativize(child.toPath()).toString().replace('\\', '/'))) {
                     collect(root, child, into);
                 }
             } else if (child.getName().endsWith(SUFFIX)) {

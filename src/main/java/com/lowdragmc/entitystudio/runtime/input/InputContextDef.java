@@ -7,7 +7,6 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -140,7 +139,8 @@ public final class InputContextDef implements IConfigurable {
         ConfiguratorGroup group = new ConfiguratorGroup("es.input.suppress", false);
         group.setTips("es.input.suppress.tip");
         for (VanillaInteraction interaction : VanillaInteraction.values()) {
-            group.addConfigurator(new BooleanConfigurator(interaction.label(),
+            group.addConfigurator(new BooleanConfigurator(
+                    interaction.label(),
                     () -> suppress.contains(interaction),
                     on -> {
                         if (on) {
@@ -148,7 +148,9 @@ public final class InputContextDef implements IConfigurable {
                         } else {
                             suppress.remove(interaction);
                         }
-                    }, false, false));
+                    },
+                    false,
+                    false));
         }
         father.addConfigurator(group);
     }

@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.layered.FinishVelocity;
 import com.lowdragmc.entitystudio.core.movement.layered.JumpImpulseMove;
@@ -29,6 +32,11 @@ import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -40,15 +48,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>Unreal's shipped layered moves, queued by name from a script</b> — {@link BuiltInMoveGraphs}.
@@ -62,8 +61,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class BuiltInMoveGraphsGameTest {
 
-    private BuiltInMoveGraphsGameTest() {
-    }
+    private BuiltInMoveGraphsGameTest() {}
 
     private static final float EPS = 1e-4f;
 
@@ -78,7 +76,8 @@ public final class BuiltInMoveGraphsGameTest {
     private static void run(StudioEntity entity, CompoundTag script) {
         MovementComponent mover = entity.movement();
         EsScriptRunner runner = EsScriptRunner.of(script);
-        runner.execute(ScriptContext.of(mover.owner(), null, 0.05f, null),
+        runner.execute(
+                ScriptContext.of(mover.owner(), null, 0.05f, null),
                 runner.graph().entriesOf(EsScriptNodes.BeginPlay.class));
     }
 
@@ -90,8 +89,8 @@ public final class BuiltInMoveGraphsGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel queue = GraphAuthoring.addFunction(model, MovementComponent.class, "queueLayeredMove",
-                new Vector2f(300, 0));
+        NodeModel queue =
+                GraphAuthoring.addFunction(model, MovementComponent.class, "queueLayeredMove", new Vector2f(300, 0));
         // the option first: the pins do not exist until something names the move
         GraphAuthoring.setOption(queue, MOVE, id.toString());
         pins.forEach((name, value) -> GraphAuthoring.setInputConstant(queue, PinExpansions.pinId(MOVE, name), value));
@@ -135,8 +134,7 @@ public final class BuiltInMoveGraphsGameTest {
     }
 
     /** Pins an author filled in, by name, on a body — and nothing on any other. */
-    private record Given(Map<String, Object> values, @Nullable Entity body)
-            implements BuiltInMoveGraphs.Arguments {
+    private record Given(Map<String, Object> values, @Nullable Entity body) implements BuiltInMoveGraphs.Arguments {
 
         @Nullable
         @Override
@@ -178,7 +176,10 @@ public final class BuiltInMoveGraphsGameTest {
         expected.put(BuiltInMoveGraphs.RADIAL_IMPULSE, RadialImpulseMove.class);
         expected.put(BuiltInMoveGraphs.LAUNCH, LaunchMove.class);
         expected.put(BuiltInMoveGraphs.MULTI_JUMP, MultiJumpMove.class);
-        assertEq(helper, "the built-ins are the moves Unreal ships", expected.keySet(),
+        assertEq(
+                helper,
+                "the built-ins are the moves Unreal ships",
+                expected.keySet(),
                 new LinkedHashSet<>(BuiltInMoveGraphs.ids()));
 
         for (var shipped : expected.entrySet()) {
@@ -186,31 +187,61 @@ public final class BuiltInMoveGraphsGameTest {
             BuiltInMoveGraphs.Entry entry = BuiltInMoveGraphs.get(ref);
             assertTrue(helper, ref + " answers by the string a script stores", entry != null);
             assertTrue(helper, ref + " resolves with no library behind it", MoveGraphAssets.resolves(ref));
-            assertEq(helper, ref + " offers its own pins to the node", entry.parameters(),
+            assertEq(
+                    helper,
+                    ref + " offers its own pins to the node",
+                    entry.parameters(),
                     MoveGraphAssets.parameters(ref, ""));
             LayeredMove move = entry.create(new Untouched(entry.parameters()));
-            assertTrue(helper, ref + " builds a " + shipped.getValue().getSimpleName() + ", got "
-                    + move.getClass().getSimpleName(), shipped.getValue().isInstance(move));
-            for (String base : List.of(BuiltInMoveGraphs.MIX_MODE, BuiltInMoveGraphs.PRIORITY,
-                    BuiltInMoveGraphs.DURATION, BuiltInMoveGraphs.FINISH_VELOCITY_MODE,
-                    BuiltInMoveGraphs.FINISH_SET_VELOCITY, BuiltInMoveGraphs.FINISH_CLAMP_VELOCITY)) {
-                long count = entry.parameters().stream().filter(p -> p.name().equals(base)).count();
+            assertTrue(
+                    helper,
+                    ref + " builds a " + shipped.getValue().getSimpleName() + ", got "
+                            + move.getClass().getSimpleName(),
+                    shipped.getValue().isInstance(move));
+            for (String base : List.of(
+                    BuiltInMoveGraphs.MIX_MODE,
+                    BuiltInMoveGraphs.PRIORITY,
+                    BuiltInMoveGraphs.DURATION,
+                    BuiltInMoveGraphs.FINISH_VELOCITY_MODE,
+                    BuiltInMoveGraphs.FINISH_SET_VELOCITY,
+                    BuiltInMoveGraphs.FINISH_CLAMP_VELOCITY)) {
+                long count = entry.parameters().stream()
+                        .filter(p -> p.name().equals(base))
+                        .count();
                 assertEq(helper, ref + " has exactly one " + base + " pin, as every layered move does", 1L, count);
             }
         }
         // ⭐ and each starts where a fresh move of its kind is, as Unreal's Make node starts at the
         // struct's constructor — not at the first constant of the enum
-        assertEq(helper, "Jump To overrides", MoveMixMode.OVERRIDE_VELOCITY,
+        assertEq(
+                helper,
+                "Jump To overrides",
+                MoveMixMode.OVERRIDE_VELOCITY,
                 pin(BuiltInMoveGraphs.JUMP_TO, BuiltInMoveGraphs.MIX_MODE).declaredDefault());
-        assertEq(helper, "Radial Impulse adds", MoveMixMode.ADDITIVE_VELOCITY,
-                pin(BuiltInMoveGraphs.RADIAL_IMPULSE, BuiltInMoveGraphs.MIX_MODE).declaredDefault());
-        assertEq(helper, "Multi Jump runs until it ends itself", -1f,
+        assertEq(
+                helper,
+                "Radial Impulse adds",
+                MoveMixMode.ADDITIVE_VELOCITY,
+                pin(BuiltInMoveGraphs.RADIAL_IMPULSE, BuiltInMoveGraphs.MIX_MODE)
+                        .declaredDefault());
+        assertEq(
+                helper,
+                "Multi Jump runs until it ends itself",
+                -1f,
                 pin(BuiltInMoveGraphs.MULTI_JUMP, BuiltInMoveGraphs.DURATION).declaredDefault());
-        assertEq(helper, "a finish keeps the last velocity", FinishVelocity.Mode.MAINTAIN,
-                pin(BuiltInMoveGraphs.LAUNCH, BuiltInMoveGraphs.FINISH_VELOCITY_MODE).declaredDefault());
-        assertTrue(helper, "an asset reference is not taken for one",
+        assertEq(
+                helper,
+                "a finish keeps the last velocity",
+                FinishVelocity.Mode.MAINTAIN,
+                pin(BuiltInMoveGraphs.LAUNCH, BuiltInMoveGraphs.FINISH_VELOCITY_MODE)
+                        .declaredDefault());
+        assertTrue(
+                helper,
+                "an asset reference is not taken for one",
                 BuiltInMoveGraphs.get("move_graph(knock_up.es_movegraph)") == null);
-        assertTrue(helper, "nor is an id nobody registered",
+        assertTrue(
+                helper,
+                "nor is an id nobody registered",
                 BuiltInMoveGraphs.get(EntityStudio.MODID + ":no_such_move") == null);
         helper.succeed();
     }
@@ -230,34 +261,58 @@ public final class BuiltInMoveGraphsGameTest {
         StudioEntity body = body(helper);
         StudioEntity actor = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 3));
 
-        LinearVelocityMove linear = (LinearVelocityMove) create(BuiltInMoveGraphs.LINEAR_VELOCITY, Map.of(
-                "Velocity", new Vector3f(1f, 2f, 3f), "Duration", 0.7f,
-                "Velocity Start Relative", true), null);
+        LinearVelocityMove linear = (LinearVelocityMove) create(
+                BuiltInMoveGraphs.LINEAR_VELOCITY,
+                Map.of("Velocity", new Vector3f(1f, 2f, 3f), "Duration", 0.7f, "Velocity Start Relative", true),
+                null);
         assertEq(helper, "Linear Velocity's velocity", new Vector3f(1f, 2f, 3f), linear.velocity);
         assertEq(helper, "its duration", 0.7f, linear.duration, EPS);
         assertEq(helper, "Start Relative", LinearVelocityMove.Space.START_RELATIVE, linear.space);
-        assertEq(helper, "and Always Relative over it, as Unreal's flags read",
+        assertEq(
+                helper,
+                "and Always Relative over it, as Unreal's flags read",
                 LinearVelocityMove.Space.ALWAYS_RELATIVE,
-                ((LinearVelocityMove) create(BuiltInMoveGraphs.LINEAR_VELOCITY, Map.of(
-                        "Velocity Start Relative", true, "Velocity Always Relative", true), null)).space);
+                ((LinearVelocityMove) create(
+                                BuiltInMoveGraphs.LINEAR_VELOCITY,
+                                Map.of("Velocity Start Relative", true, "Velocity Always Relative", true),
+                                null))
+                        .space);
 
-        JumpImpulseMove impulse = (JumpImpulseMove) create(BuiltInMoveGraphs.JUMP_IMPULSE, Map.of(
-                "Upwards Speed", 5.5f, "Duration", 0.3f), null);
+        JumpImpulseMove impulse = (JumpImpulseMove)
+                create(BuiltInMoveGraphs.JUMP_IMPULSE, Map.of("Upwards Speed", 5.5f, "Duration", 0.3f), null);
         assertEq(helper, "Jump Impulse's speed", 5.5f, impulse.upwardsSpeed, EPS);
         assertEq(helper, "and duration", 0.3f, impulse.duration, EPS);
 
-        JumpToMove jumpTo = (JumpToMove) create(BuiltInMoveGraphs.JUMP_TO, Map.of(
-                "Jump Distance", 6f, "Jump Height", 2.5f, "Duration", 1.2f,
-                "Use Actor Rotation", false, "Jump Rotation", 45f), null);
+        JumpToMove jumpTo = (JumpToMove) create(
+                BuiltInMoveGraphs.JUMP_TO,
+                Map.of(
+                        "Jump Distance",
+                        6f,
+                        "Jump Height",
+                        2.5f,
+                        "Duration",
+                        1.2f,
+                        "Use Actor Rotation",
+                        false,
+                        "Jump Rotation",
+                        45f),
+                null);
         assertEq(helper, "Jump To's distance", 6f, jumpTo.jumpDistance, EPS);
         assertEq(helper, "height", 2.5f, jumpTo.jumpHeight, EPS);
         assertEq(helper, "duration", 1.2f, jumpTo.duration, EPS);
         assertTrue(helper, "the actor's rotation turned off", !jumpTo.useBodyYaw);
         assertEq(helper, "and the rotation used instead", 45f, jumpTo.jumpYaw, EPS);
 
-        MoveToMove moveTo = (MoveToMove) create(BuiltInMoveGraphs.MOVE_TO, Map.of(
-                "Target Location", new Vector3f(10f, 3f, -4f), "Duration", 2f,
-                "Restrict Speed To Expected", true), body);
+        MoveToMove moveTo = (MoveToMove) create(
+                BuiltInMoveGraphs.MOVE_TO,
+                Map.of(
+                        "Target Location",
+                        new Vector3f(10f, 3f, -4f),
+                        "Duration",
+                        2f,
+                        "Restrict Speed To Expected",
+                        true),
+                body);
         assertEq(helper, "Move To starts where the body stands", body.getX(), moveTo.start.x, 1e-6);
         assertEq(helper, "at its height too", body.getY(), moveTo.start.y, 1e-6);
         assertEq(helper, "and goes to the target", 10.0, moveTo.target.x, 1e-6);
@@ -265,20 +320,51 @@ public final class BuiltInMoveGraphsGameTest {
         assertEq(helper, "over its duration", 2f, moveTo.duration, EPS);
         assertTrue(helper, "restricted to the expected speed", moveTo.restrictSpeedToExpected);
 
-        MoveToDynamicMove dynamic = (MoveToDynamicMove) create(BuiltInMoveGraphs.MOVE_TO_DYNAMIC, Map.of(
-                "Location Actor", actor, "Target Location", new Vector3f(10f, 3f, -4f), "Duration", 1.5f,
-                "Restrict Speed To Expected", true), body);
+        MoveToDynamicMove dynamic = (MoveToDynamicMove) create(
+                BuiltInMoveGraphs.MOVE_TO_DYNAMIC,
+                Map.of(
+                        "Location Actor",
+                        actor,
+                        "Target Location",
+                        new Vector3f(10f, 3f, -4f),
+                        "Duration",
+                        1.5f,
+                        "Restrict Speed To Expected",
+                        true),
+                body);
         assertEq(helper, "Move To Dynamic follows the actor", actor.getId(), dynamic.locationEntity);
-        assertEq(helper, "and starts off towards it rather than the pin's location", actor.getX(),
-                dynamic.target.x, 1e-6);
+        assertEq(
+                helper,
+                "and starts off towards it rather than the pin's location",
+                actor.getX(),
+                dynamic.target.x,
+                1e-6);
         assertEq(helper, "from where the body stands", body.getZ(), dynamic.start.z, 1e-6);
         assertEq(helper, "over its duration", 1.5f, dynamic.duration, EPS);
         assertTrue(helper, "restricted to the expected speed", dynamic.restrictSpeedToExpected);
 
-        RadialImpulseMove radial = (RadialImpulseMove) create(BuiltInMoveGraphs.RADIAL_IMPULSE, Map.of(
-                "Location", new Vector3f(1f, 2f, 3f), "Radius", 4f, "Magnitude", 7f, "Is Push", false,
-                "No Vertical Velocity", true, "Use Fixed World Direction", true,
-                "Fixed World Yaw", 30f, "Fixed World Pitch", 10f, "Duration", 0.5f), null);
+        RadialImpulseMove radial = (RadialImpulseMove) create(
+                BuiltInMoveGraphs.RADIAL_IMPULSE,
+                Map.of(
+                        "Location",
+                        new Vector3f(1f, 2f, 3f),
+                        "Radius",
+                        4f,
+                        "Magnitude",
+                        7f,
+                        "Is Push",
+                        false,
+                        "No Vertical Velocity",
+                        true,
+                        "Use Fixed World Direction",
+                        true,
+                        "Fixed World Yaw",
+                        30f,
+                        "Fixed World Pitch",
+                        10f,
+                        "Duration",
+                        0.5f),
+                null);
         assertEq(helper, "Radial Impulse's location", 3.0, radial.location.z, 1e-6);
         assertEq(helper, "radius", 4f, radial.radius, EPS);
         assertEq(helper, "magnitude", 7f, radial.magnitude, EPS);
@@ -288,35 +374,50 @@ public final class BuiltInMoveGraphsGameTest {
         assertEq(helper, "at that yaw", 30f, radial.fixedWorldYaw, EPS);
         assertEq(helper, "and pitch", 10f, radial.fixedWorldPitch, EPS);
         assertEq(helper, "over its duration", 0.5f, radial.duration, EPS);
-        RadialImpulseMove fromActor = (RadialImpulseMove) create(BuiltInMoveGraphs.RADIAL_IMPULSE, Map.of(
-                "Location", new Vector3f(1f, 2f, 3f), "Location Actor", actor), null);
+        RadialImpulseMove fromActor = (RadialImpulseMove) create(
+                BuiltInMoveGraphs.RADIAL_IMPULSE,
+                Map.of("Location", new Vector3f(1f, 2f, 3f), "Location Actor", actor),
+                null);
         assertEq(helper, "and centred on an actor when it names one", actor.getId(), fromActor.locationEntity);
         assertEq(helper, "from where the actor stands", actor.getX(), fromActor.location.x, 1e-6);
 
-        LaunchMove launch = (LaunchMove) create(BuiltInMoveGraphs.LAUNCH, Map.of(
-                "Launch Velocity", new Vector3f(1f, 9f, -2f), "Force Movement Mode", "flying"), null);
+        LaunchMove launch = (LaunchMove) create(
+                BuiltInMoveGraphs.LAUNCH,
+                Map.of("Launch Velocity", new Vector3f(1f, 9f, -2f), "Force Movement Mode", "flying"),
+                null);
         assertEq(helper, "Launch's velocity", new Vector3f(1f, 9f, -2f), launch.launchVelocity);
         assertEq(helper, "and the mode it forces", "flying", launch.forceMovementMode);
 
-        MultiJumpMove multi = (MultiJumpMove) create(BuiltInMoveGraphs.MULTI_JUMP, Map.of(
-                "Maximum In Air Jumps", 3, "Upwards Speed", 10f), null);
+        MultiJumpMove multi = (MultiJumpMove)
+                create(BuiltInMoveGraphs.MULTI_JUMP, Map.of("Maximum In Air Jumps", 3, "Upwards Speed", 10f), null);
         assertEq(helper, "Multi Jump's jumps in the air", 3, multi.maximumInAirJumps);
         assertEq(helper, "and their speed", 10f, multi.upwardsSpeed, EPS);
 
         // and the properties every layered move has, on a move that declares none of them itself
-        LaunchMove based = (LaunchMove) create(BuiltInMoveGraphs.LAUNCH, Map.of(
-                BuiltInMoveGraphs.MIX_MODE, MoveMixMode.ADDITIVE_VELOCITY, BuiltInMoveGraphs.PRIORITY, 5,
-                BuiltInMoveGraphs.DURATION, 0.4f, BuiltInMoveGraphs.FINISH_VELOCITY_MODE, FinishVelocity.Mode.CLAMP,
-                BuiltInMoveGraphs.FINISH_SET_VELOCITY, new Vector3f(0f, 2f, 0f),
-                BuiltInMoveGraphs.FINISH_CLAMP_VELOCITY, 3.5f), null);
+        LaunchMove based = (LaunchMove) create(
+                BuiltInMoveGraphs.LAUNCH,
+                Map.of(
+                        BuiltInMoveGraphs.MIX_MODE,
+                        MoveMixMode.ADDITIVE_VELOCITY,
+                        BuiltInMoveGraphs.PRIORITY,
+                        5,
+                        BuiltInMoveGraphs.DURATION,
+                        0.4f,
+                        BuiltInMoveGraphs.FINISH_VELOCITY_MODE,
+                        FinishVelocity.Mode.CLAMP,
+                        BuiltInMoveGraphs.FINISH_SET_VELOCITY,
+                        new Vector3f(0f, 2f, 0f),
+                        BuiltInMoveGraphs.FINISH_CLAMP_VELOCITY,
+                        3.5f),
+                null);
         assertEq(helper, "the mix mode", MoveMixMode.ADDITIVE_VELOCITY, based.mixMode);
         assertEq(helper, "the priority", 5, based.priority);
         assertEq(helper, "the duration Launch has no pin of its own for", 0.4f, based.duration, EPS);
         assertEq(helper, "the finish", FinishVelocity.Mode.CLAMP, based.finish.mode);
         assertEq(helper, "the finish's set velocity", new Vector3f(0f, 2f, 0f), based.finish.velocity);
         assertEq(helper, "and its clamp", 3.5f, based.finish.clamp, EPS);
-        JumpToMove ownDuration = (JumpToMove) create(BuiltInMoveGraphs.JUMP_TO, Map.of(
-                BuiltInMoveGraphs.DURATION, 2.5f), null);
+        JumpToMove ownDuration =
+                (JumpToMove) create(BuiltInMoveGraphs.JUMP_TO, Map.of(BuiltInMoveGraphs.DURATION, 2.5f), null);
         assertEq(helper, "a move with its own Duration pin reads it once", 2.5f, ownDuration.duration, EPS);
         helper.succeed();
     }
@@ -331,35 +432,65 @@ public final class BuiltInMoveGraphsGameTest {
     public static void pickingOneGrowsItsOwnPins(GameTestHelper helper) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel queue = GraphAuthoring.addFunction(model, MovementComponent.class, "queueLayeredMove",
-                new Vector2f(0, 0));
+        NodeModel queue =
+                GraphAuthoring.addFunction(model, MovementComponent.class, "queueLayeredMove", new Vector2f(0, 0));
         assertEq(helper, "naming nothing, there is nothing to fill in", List.of(), parameterPins(queue));
 
         GraphAuthoring.setOption(queue, MOVE, BuiltInMoveGraphs.LAUNCH.toString());
         var velocity = queue.getInputsById().get(PinExpansions.pinId(MOVE, "Launch Velocity"));
-        assertTrue(helper, "Launch's velocity is a pin",
-                velocity != null && "Launch Velocity".equals(velocity.getDisplayName().getString()));
-        assertEq(helper, "a vector pin, wire-compatible with the graph's vectors", KGTypeHandles.VEC3,
+        assertTrue(
+                helper,
+                "Launch's velocity is a pin",
+                velocity != null
+                        && "Launch Velocity".equals(velocity.getDisplayName().getString()));
+        assertEq(
+                helper,
+                "a vector pin, wire-compatible with the graph's vectors",
+                KGTypeHandles.VEC3,
                 velocity.getDataTypeHandle());
         var mode = queue.getInputsById().get(PinExpansions.pinId(MOVE, "Force Movement Mode"));
-        assertTrue(helper, "and the mode it forces",
-                mode != null && "Force Movement Mode".equals(mode.getDisplayName().getString()));
+        assertTrue(
+                helper,
+                "and the mode it forces",
+                mode != null
+                        && "Force Movement Mode".equals(mode.getDisplayName().getString()));
         assertEq(helper, "named by id", TypeHandles.STRING, mode.getDataTypeHandle());
-        assertEq(helper, "and then what every layered move has, Duration included since Launch has none",
-                List.of("Launch Velocity", "Force Movement Mode", BuiltInMoveGraphs.MIX_MODE,
-                        BuiltInMoveGraphs.PRIORITY, BuiltInMoveGraphs.DURATION,
-                        BuiltInMoveGraphs.FINISH_VELOCITY_MODE, BuiltInMoveGraphs.FINISH_SET_VELOCITY,
+        assertEq(
+                helper,
+                "and then what every layered move has, Duration included since Launch has none",
+                List.of(
+                        "Launch Velocity",
+                        "Force Movement Mode",
+                        BuiltInMoveGraphs.MIX_MODE,
+                        BuiltInMoveGraphs.PRIORITY,
+                        BuiltInMoveGraphs.DURATION,
+                        BuiltInMoveGraphs.FINISH_VELOCITY_MODE,
+                        BuiltInMoveGraphs.FINISH_SET_VELOCITY,
                         BuiltInMoveGraphs.FINISH_CLAMP_VELOCITY),
                 parameterPins(queue));
-        assertEq(helper, "the mix mode a dropdown of Unreal's four", MoveMixMode.class,
-                queue.getInputsById().get(PinExpansions.pinId(MOVE, BuiltInMoveGraphs.MIX_MODE)).getDataTypeHandle()
+        assertEq(
+                helper,
+                "the mix mode a dropdown of Unreal's four",
+                MoveMixMode.class,
+                queue.getInputsById()
+                        .get(PinExpansions.pinId(MOVE, BuiltInMoveGraphs.MIX_MODE))
+                        .getDataTypeHandle()
                         .resolve());
 
         GraphAuthoring.setOption(queue, MOVE, BuiltInMoveGraphs.JUMP_TO.toString());
-        assertEq(helper, "picking another changes the pins with it, and a Duration of its own is not repeated",
-                List.of("Jump Distance", "Jump Height", "Duration", "Use Actor Rotation", "Jump Rotation",
-                        BuiltInMoveGraphs.MIX_MODE, BuiltInMoveGraphs.PRIORITY,
-                        BuiltInMoveGraphs.FINISH_VELOCITY_MODE, BuiltInMoveGraphs.FINISH_SET_VELOCITY,
+        assertEq(
+                helper,
+                "picking another changes the pins with it, and a Duration of its own is not repeated",
+                List.of(
+                        "Jump Distance",
+                        "Jump Height",
+                        "Duration",
+                        "Use Actor Rotation",
+                        "Jump Rotation",
+                        BuiltInMoveGraphs.MIX_MODE,
+                        BuiltInMoveGraphs.PRIORITY,
+                        BuiltInMoveGraphs.FINISH_VELOCITY_MODE,
+                        BuiltInMoveGraphs.FINISH_SET_VELOCITY,
                         BuiltInMoveGraphs.FINISH_CLAMP_VELOCITY),
                 parameterPins(queue));
         helper.succeed();
@@ -384,7 +515,9 @@ public final class BuiltInMoveGraphsGameTest {
         run(entity, queueScript(BuiltInMoveGraphs.LAUNCH, Map.of("Launch Velocity", new Vector3f(0f, 9f, 0f))));
         List<LayeredMove> moves = mover.state().layered.moves();
         assertEq(helper, "one move was queued", 1, moves.size());
-        assertTrue(helper, "a launch, got " + moves.getFirst().getClass().getSimpleName(),
+        assertTrue(
+                helper,
+                "a launch, got " + moves.getFirst().getClass().getSimpleName(),
                 moves.getFirst() instanceof LaunchMove);
         LaunchMove launch = (LaunchMove) moves.getFirst();
         assertEq(helper, "at the pin's velocity", 9f, launch.launchVelocity.y, EPS);
@@ -412,7 +545,9 @@ public final class BuiltInMoveGraphsGameTest {
         run(entity, queueScript(BuiltInMoveGraphs.JUMP_TO, Map.of()));
         List<LayeredMove> moves = entity.movement().state().layered.moves();
         assertEq(helper, "one move was queued", 1, moves.size());
-        assertTrue(helper, "a Jump To, got " + moves.getFirst().getClass().getSimpleName(),
+        assertTrue(
+                helper,
+                "a Jump To, got " + moves.getFirst().getClass().getSimpleName(),
                 moves.getFirst() instanceof JumpToMove);
         JumpToMove jump = (JumpToMove) moves.getFirst();
         assertEq(helper, "the declared distance", 4f, jump.jumpDistance, EPS);
@@ -433,8 +568,10 @@ public final class BuiltInMoveGraphsGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aMoveMadeInJavaWithNothingSetIsTheDeclaredOne(GameTestHelper helper) {
-        LayeredMove made = com.lowdragmc.entitystudio.runtime.movement.LayeredMoveClass
-                .of(BuiltInMoveGraphs.JUMP_TO.toString()).with("Jump Height", 3f).create(null);
+        LayeredMove made = com.lowdragmc.entitystudio.runtime.movement.LayeredMoveClass.of(
+                        BuiltInMoveGraphs.JUMP_TO.toString())
+                .with("Jump Height", 3f)
+                .create(null);
         if (!(made instanceof JumpToMove jump)) {
             helper.fail("a Jump To, got " + made);
             return;
@@ -457,17 +594,30 @@ public final class BuiltInMoveGraphsGameTest {
     @PrefixGameTestTemplate(false)
     public static void theBasePropertiesGoThroughTheNodeAndASave(GameTestHelper helper) {
         StudioEntity entity = body(helper);
-        run(entity, queueScript(BuiltInMoveGraphs.LAUNCH, Map.of(
-                "Launch Velocity", new Vector3f(3f, 0f, 0f),
-                BuiltInMoveGraphs.MIX_MODE, MoveMixMode.ADDITIVE_VELOCITY,
-                BuiltInMoveGraphs.PRIORITY, 7,
-                BuiltInMoveGraphs.DURATION, 0.5f,
-                BuiltInMoveGraphs.FINISH_VELOCITY_MODE, FinishVelocity.Mode.SET,
-                BuiltInMoveGraphs.FINISH_SET_VELOCITY, new Vector3f(0f, 0f, 1f))));
+        run(
+                entity,
+                queueScript(
+                        BuiltInMoveGraphs.LAUNCH,
+                        Map.of(
+                                "Launch Velocity",
+                                new Vector3f(3f, 0f, 0f),
+                                BuiltInMoveGraphs.MIX_MODE,
+                                MoveMixMode.ADDITIVE_VELOCITY,
+                                BuiltInMoveGraphs.PRIORITY,
+                                7,
+                                BuiltInMoveGraphs.DURATION,
+                                0.5f,
+                                BuiltInMoveGraphs.FINISH_VELOCITY_MODE,
+                                FinishVelocity.Mode.SET,
+                                BuiltInMoveGraphs.FINISH_SET_VELOCITY,
+                                new Vector3f(0f, 0f, 1f))));
         List<LayeredMove> moves = entity.movement().state().layered.moves();
         assertEq(helper, "one move was queued", 1, moves.size());
         LayeredMove launch = moves.getFirst();
-        assertEq(helper, "the mix mode picked, not Launch's own override", MoveMixMode.ADDITIVE_VELOCITY,
+        assertEq(
+                helper,
+                "the mix mode picked, not Launch's own override",
+                MoveMixMode.ADDITIVE_VELOCITY,
                 launch.mixMode);
         assertEq(helper, "the priority", 7, launch.priority);
         assertEq(helper, "the duration", 0.5f, launch.duration, EPS);

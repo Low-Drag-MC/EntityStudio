@@ -22,8 +22,7 @@ import org.joml.Vector4f;
  */
 public final class EsVariableDefaults {
 
-    private EsVariableDefaults() {
-    }
+    private EsVariableDefaults() {}
 
     /**
      * The declaration's initial value spread over the type's components.
@@ -104,14 +103,13 @@ public final class EsVariableDefaults {
      * every component would produce {@code (1, 1, 1)} for a facing that was meant to be {@code
      * (0, 0, 1)}.
      */
-    public static void set(@org.jetbrains.annotations.Nullable VariableDeclarationModelBase declaration,
-                           float value) {
+    public static void set(@org.jetbrains.annotations.Nullable VariableDeclarationModelBase declaration, float value) {
         if (declaration == null) {
             return;
         }
         VarType type = EsVarTypes.of(declaration.getDataTypeHandle());
         if (type.width() == 1) {
-            write(declaration, type, new float[]{value});
+            write(declaration, type, new float[] {value});
         }
     }
 
@@ -129,7 +127,7 @@ public final class EsVariableDefaults {
                 case 2 -> new Vector2f(values[0], values[1]);
                 case 3 -> new Vector3f(values[0], values[1], values[2]);
                 case 4 -> new Vector4f(values[0], values[1], values[2], values[3]);
-                default -> null;   // a width nothing has a Java shape for keeps its declared default
+                default -> null; // a width nothing has a Java shape for keeps its declared default
             };
         }
         java.lang.reflect.Type declared = declaration.getDataType();

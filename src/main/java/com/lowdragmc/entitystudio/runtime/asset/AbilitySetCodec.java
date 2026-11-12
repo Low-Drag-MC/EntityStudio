@@ -2,12 +2,11 @@ package com.lowdragmc.entitystudio.runtime.asset;
 
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * NBT form of an {@link AbilitySetDef} — the {@code data} of an {@code es_ability_set} file.
@@ -22,8 +21,7 @@ public final class AbilitySetCodec {
 
     public static final String TYPE = "es_ability_set";
 
-    private AbilitySetCodec() {
-    }
+    private AbilitySetCodec() {}
 
     public static CompoundTag write(AbilitySetDef set) {
         CompoundTag tag = new CompoundTag();
@@ -46,7 +44,8 @@ public final class AbilitySetCodec {
         List<AbilitySetDef.Entry> entries = new ArrayList<>(abilities.size());
         for (int i = 0; i < abilities.size(); i++) {
             CompoundTag each = abilities.getCompound(i);
-            entries.add(new AbilitySetDef.Entry(each.getString("ability"),
+            entries.add(new AbilitySetDef.Entry(
+                    each.getString("ability"),
                     each.contains("input", Tag.TAG_INT) ? each.getInt("input") : AbilitySpec.NO_INPUT));
         }
         return new AbilitySetDef(id, entries);

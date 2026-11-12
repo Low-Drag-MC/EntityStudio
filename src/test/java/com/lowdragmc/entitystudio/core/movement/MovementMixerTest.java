@@ -1,16 +1,15 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The mixer is the mover's, and so is the last say over a proposal</b> — Unreal's replaceable
@@ -47,8 +46,7 @@ class MovementMixerTest {
     void theSolverMixesWithTheMixerItIsHanded() {
         MovementMixer ignoresPushes = new MovementMixer() {
             @Override
-            public void mixLayeredMove(LayeredMove activeMove, ProposedMove moveStep,
-                                       ProposedMove cumulative) {
+            public void mixLayeredMove(LayeredMove activeMove, ProposedMove moveStep, ProposedMove cumulative) {
                 if (moveStep.mixMode != MoveMixMode.ADDITIVE_VELOCITY) {
                     super.mixLayeredMove(activeMove, moveStep, cumulative);
                 }
@@ -95,8 +93,7 @@ class MovementMixerTest {
         layers.velocity.set(9f, 7f, 3f);
         layers.mixMode = MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY;
 
-        new MovementMixer().mixProposedMoves(layers, new Vector3f(1f, 0f, 0f), DT,
-                SharedSettings.defaults(), mode);
+        new MovementMixer().mixProposedMoves(layers, new Vector3f(1f, 0f, 0f), DT, SharedSettings.defaults(), mode);
 
         assertEquals(-4f, mode.velocity.x, 1e-6f, "the mode's own 'vertical', along up");
         assertEquals(7f, mode.velocity.y, 1e-6f, "the rest is the layer's");
@@ -111,26 +108,31 @@ class MovementMixerTest {
      */
     @Test
     void theMixerForgetsLastRoundsWinner() {
-        LinearVelocityMove loud = LinearVelocityMove.push(new Vector3f(0f, 0f, 9f), DT,
-                MoveMixMode.OVERRIDE_VELOCITY);
+        LinearVelocityMove loud = LinearVelocityMove.push(new Vector3f(0f, 0f, 9f), DT, MoveMixMode.OVERRIDE_VELOCITY);
         loud.priority = 5;
-        LinearVelocityMove quiet = LinearVelocityMove.push(new Vector3f(3f, 0f, 0f), 10f,
-                MoveMixMode.OVERRIDE_VELOCITY);
+        LinearVelocityMove quiet =
+                LinearVelocityMove.push(new Vector3f(3f, 0f, 0f), 10f, MoveMixMode.OVERRIDE_VELOCITY);
         quiet.priority = 1;
 
         MoveState state = Worlds.in(MovementModes.FALLING);
-        MoveSolver.Scratch scratch = new MoveSolver.Scratch();   // one mixer for every tick
+        MoveSolver.Scratch scratch = new MoveSolver.Scratch(); // one mixer for every tick
         state.layered.add(loud);
-        step(state, scratch);          // the loud one wins its only tick
+        step(state, scratch); // the loud one wins its only tick
         state.layered.add(quiet);
-        step(state, scratch);          // the loud one has ended; the quiet one is all there is
+        step(state, scratch); // the loud one has ended; the quiet one is all there is
 
         assertEquals(3f, state.velocity.x, 1e-4f, "the quiet override applied: " + state.velocity);
     }
 
     private static void step(MoveState state, MoveSolver.Scratch scratch) {
-        MoveSolver.step(state, walkingForward(), new MoveEnv(), SharedSettings.defaults(),
-                Worlds.characterTable(), Worlds.NOWHERE, scratch);
+        MoveSolver.step(
+                state,
+                walkingForward(),
+                new MoveEnv(),
+                SharedSettings.defaults(),
+                Worlds.characterTable(),
+                Worlds.NOWHERE,
+                scratch);
     }
 
     // ---- ProcessGeneratedMovement ----
@@ -158,8 +160,7 @@ class MovementMixerTest {
      */
     @Test
     void processingSeesTheFinishVelocity() {
-        LinearVelocityMove dash = LinearVelocityMove.push(new Vector3f(0f, 0f, 20f), DT,
-                MoveMixMode.OVERRIDE_VELOCITY);
+        LinearVelocityMove dash = LinearVelocityMove.push(new Vector3f(0f, 0f, 20f), DT, MoveMixMode.OVERRIDE_VELOCITY);
         dash.finish.settleAt(0f, 0f, 3f);
         List<Float> seen = new ArrayList<>();
         MoveState state = Worlds.in(MovementModes.FALLING);
@@ -182,14 +183,18 @@ class MovementMixerTest {
             }
 
             @Override
-            public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                     SharedSettings settings, ProposedMove out) {
-            }
+            public void generateMove(
+                    MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {}
 
             @Override
-            public void simulate(MoveState state, MoveInput input, MoveEnv env,
-                                 SharedSettings settings, ProposedMove proposed,
-                                 MoveExecutor executor, MoveExecutor.SweepResult scratch) {
+            public void simulate(
+                    MoveState state,
+                    MoveInput input,
+                    MoveEnv env,
+                    SharedSettings settings,
+                    ProposedMove proposed,
+                    MoveExecutor executor,
+                    MoveExecutor.SweepResult scratch) {
                 proposed.requestMode(MovementModes.FALLING, input.dt / 2f);
             }
         };
@@ -197,17 +202,17 @@ class MovementMixerTest {
         MoveState state = Worlds.in("a");
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         scratch.processGeneratedMovement = (s, slice, proposed) -> slices.add(slice.dt);
-        MoveSolver.step(state, walkingForward(), new MoveEnv(), SharedSettings.defaults(), table,
-                Worlds.NOWHERE, scratch);
+        MoveSolver.step(
+                state, walkingForward(), new MoveEnv(), SharedSettings.defaults(), table, Worlds.NOWHERE, scratch);
 
         assertEquals(List.of(DT, DT / 2f), slices);
     }
 
     /** Declared additive; asks to be mixed as an override every tick it generates. */
     private static final class SaysAdditiveMixesOverride extends LayeredMove {
-        static final com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveType<SaysAdditiveMixesOverride>
-                TYPE = com.lowdragmc.entitystudio.core.movement.layered.LayeredMoves.register(
-                "es:test/says_additive_mixes_override", SaysAdditiveMixesOverride::new);
+        static final com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveType<SaysAdditiveMixesOverride> TYPE =
+                com.lowdragmc.entitystudio.core.movement.layered.LayeredMoves.register(
+                        "es:test/says_additive_mixes_override", SaysAdditiveMixesOverride::new);
 
         SaysAdditiveMixesOverride() {
             this.mixMode = MoveMixMode.ADDITIVE_VELOCITY;
@@ -220,8 +225,8 @@ class MovementMixerTest {
         }
 
         @Override
-        public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                    SharedSettings settings, ProposedMove out) {
+        public boolean generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
             out.velocity.set(6f, 0f, 0f);
             out.mixMode = MoveMixMode.OVERRIDE_VELOCITY;
             return true;
@@ -264,8 +269,8 @@ class MovementMixerTest {
     @Test
     void aWholeOverrideTakesTheMovesModeRequestOrNone() {
         LayeredMove any = sideways();
-        for (MoveMixMode whole : new MoveMixMode[]{MoveMixMode.OVERRIDE_ALL,
-                MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY}) {
+        for (MoveMixMode whole :
+                new MoveMixMode[] {MoveMixMode.OVERRIDE_ALL, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY}) {
             MovementMixer mixer = new MovementMixer();
             ProposedMove cumulative = new ProposedMove();
             mixer.mixLayeredMove(any, step(MoveMixMode.ADDITIVE_VELOCITY, "air"), cumulative);
@@ -290,8 +295,7 @@ class MovementMixerTest {
         assertEquals("dash", cumulative.requestedMode, "and did not take its own over an Override All's");
     }
 
-    private static Vector3f run(MoveState state, MovementMixer mixer,
-                                ProcessGeneratedMovement process, int ticks) {
+    private static Vector3f run(MoveState state, MovementMixer mixer, ProcessGeneratedMovement process, int ticks) {
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         scratch.mixer = mixer;
         scratch.processGeneratedMovement = process;
@@ -301,8 +305,14 @@ class MovementMixerTest {
             travelled.add(out.moved);
         };
         for (int i = 0; i < ticks; i++) {
-            MoveSolver.step(state, walkingForward(), new MoveEnv(), SharedSettings.defaults(),
-                    Worlds.characterTable(), recording, scratch);
+            MoveSolver.step(
+                    state,
+                    walkingForward(),
+                    new MoveEnv(),
+                    SharedSettings.defaults(),
+                    Worlds.characterTable(),
+                    recording,
+                    scratch);
         }
         return travelled;
     }

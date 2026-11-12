@@ -2,10 +2,9 @@ package com.lowdragmc.entitystudio.client.render.mesh;
 
 import com.lowdragmc.entitystudio.client.render.ESShaders;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.IdentityHashMap;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One {@link MeshRenderData} per {@link Mesh}, shared by everything that draws it.
@@ -26,8 +25,7 @@ public final class MeshRenderCache {
 
     private static final Map<Mesh, MeshRenderData> MESHES = new IdentityHashMap<>();
 
-    private MeshRenderCache() {
-    }
+    private MeshRenderCache() {}
 
     /**
      * The shared buffers for this mesh, uploading them on first use.

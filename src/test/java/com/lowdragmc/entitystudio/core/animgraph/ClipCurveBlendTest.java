@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
@@ -11,9 +14,6 @@ import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import org.junit.jupiter.api.Test;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * How named curves blend: {@code Σ(weight × value)} over every player that ran.
@@ -33,12 +33,19 @@ public class ClipCurveBlendTest {
     private static final float EPS = 1e-4f;
 
     private static Clip clipWithCurve(String name, String curveName, float value) {
-        return new Clip(name, 1f, true,
-                new Track[]{new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                        new float[]{0f, 1f}, new float[]{0, 0, 0, 0, 0, 0})},
+        return new Clip(
+                name,
+                1f,
+                true,
+                new Track[] {
+                    new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                        0, 0, 0, 0, 0, 0
+                    })
+                },
                 Clip.NO_NOTIFIES,
-                new ClipCurve[]{new ClipCurve(curveName, Interpolation.LINEAR,
-                        new float[]{0f, 1f}, new float[]{value, value})},
+                new ClipCurve[] {
+                    new ClipCurve(curveName, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {value, value})
+                },
                 null);
     }
 
@@ -63,8 +70,8 @@ public class ClipCurveBlendTest {
     }
 
     private static AnimGraphInstance blended(float mix, Clip... clips) {
-        AnimGraphInstance inst = AnimGraphBinding
-                .bind(compileOk(blendGraph()), skeleton3(), resolver(clips)).newInstance();
+        AnimGraphInstance inst = AnimGraphBinding.bind(compileOk(blendGraph()), skeleton3(), resolver(clips))
+                .newInstance();
         inst.setFloat(inst.paramIndex("Mix"), mix);
         return inst;
     }
@@ -77,8 +84,7 @@ public class ClipCurveBlendTest {
      */
     @Test
     void twoPlayersAtHalfWeightGiveTheWeightedSum() {
-        AnimGraphInstance inst = blended(0.5f,
-                clipWithCurve("a", "FootIK", 2f), clipWithCurve("b", "FootIK", 1f));
+        AnimGraphInstance inst = blended(0.5f, clipWithCurve("a", "FootIK", 2f), clipWithCurve("b", "FootIK", 1f));
         inst.update(0.1f);
         assertEquals(1.5f, inst.curveValue("FootIK"), EPS, "0.5x2 + 0.5x1, not either term alone");
     }
@@ -89,8 +95,7 @@ public class ClipCurveBlendTest {
      */
     @Test
     void anUnevenBlendIsWeightedNotAveragedAndNotOverwritten() {
-        AnimGraphInstance inst = blended(0.25f,
-                clipWithCurve("a", "FootIK", 8f), clipWithCurve("b", "FootIK", 4f));
+        AnimGraphInstance inst = blended(0.25f, clipWithCurve("a", "FootIK", 8f), clipWithCurve("b", "FootIK", 4f));
         inst.update(0.1f);
         assertEquals(7f, inst.curveValue("FootIK"), EPS, "0.75x8 + 0.25x4");
     }
@@ -101,8 +106,7 @@ public class ClipCurveBlendTest {
      */
     @Test
     void aCurveOnlyOneSideHasStillArrivesScaledByItsWeight() {
-        AnimGraphInstance inst = blended(0.25f,
-                clipWithNoCurves("a"), clipWithCurve("b", "Fire", 8f));
+        AnimGraphInstance inst = blended(0.25f, clipWithNoCurves("a"), clipWithCurve("b", "Fire", 8f));
         inst.update(0.1f);
         assertEquals(2f, inst.curveValue("Fire"), EPS, "0.25 x 8, not 8");
     }
@@ -110,8 +114,7 @@ public class ClipCurveBlendTest {
     /** A branch below the relevancy epsilon is never updated, so it contributes nothing at all. */
     @Test
     void aPrunedBranchContributesNothing() {
-        AnimGraphInstance inst = blended(0f,
-                clipWithNoCurves("a"), clipWithCurve("b", "Fire", 8f));
+        AnimGraphInstance inst = blended(0f, clipWithNoCurves("a"), clipWithCurve("b", "Fire", 8f));
         inst.update(0.1f);
         assertEquals(0f, inst.curveValue("Fire"), EPS);
     }
@@ -119,8 +122,7 @@ public class ClipCurveBlendTest {
     /** Cleared every update, or a curve would ratchet upward for as long as the entity lives. */
     @Test
     void theAccumulatorIsClearedEachUpdate() {
-        AnimGraphInstance inst = blended(1f,
-                clipWithNoCurves("a"), clipWithCurve("b", "Fire", 3f));
+        AnimGraphInstance inst = blended(1f, clipWithNoCurves("a"), clipWithCurve("b", "Fire", 3f));
         for (int i = 0; i < 10; i++) {
             inst.update(0.02f);
         }
@@ -129,8 +131,7 @@ public class ClipCurveBlendTest {
 
     @Test
     void aNameNoClipCarriesReadsAsZeroAndIsNotInTheTable() {
-        AnimGraphInstance inst = blended(0.5f,
-                clipWithCurve("a", "FootIK", 1f), clipWithCurve("b", "FootIK", 1f));
+        AnimGraphInstance inst = blended(0.5f, clipWithCurve("a", "FootIK", 1f), clipWithCurve("b", "FootIK", 1f));
         inst.update(0.1f);
         assertEquals(0f, inst.curveValue("Nonexistent"), EPS);
         assertEquals(-1, inst.curveIndex("Nonexistent"));
@@ -143,8 +144,7 @@ public class ClipCurveBlendTest {
      */
     @Test
     void interningCreatesASlotThatStartsAtZero() {
-        AnimGraphInstance inst = blended(0.5f,
-                clipWithCurve("a", "FootIK", 1f), clipWithCurve("b", "FootIK", 1f));
+        AnimGraphInstance inst = blended(0.5f, clipWithCurve("a", "FootIK", 1f), clipWithCurve("b", "FootIK", 1f));
         int slot = inst.internCurve("Later");
         assertTrue(slot >= 0);
         assertEquals(slot, inst.internCurve("Later"), "interning twice is the same slot");
@@ -171,10 +171,10 @@ public class ClipCurveBlendTest {
         Clip base = clipWithNoCurves("base");
         Clip swing = clipWithCurve("swing", "SwordArc", 6f);
 
-        AnimGraphInstance caller = AnimGraphBinding
-                .bind(compileOk(callerGraph()), skeleton3(), resolver(base, swing)).newInstance();
-        AnimGraphInstance overlay = AnimGraphBinding
-                .bind(compileOk(overlayGraph()), skeleton3(), resolver(base, swing)).newInstance();
+        AnimGraphInstance caller = AnimGraphBinding.bind(compileOk(callerGraph()), skeleton3(), resolver(base, swing))
+                .newInstance();
+        AnimGraphInstance overlay = AnimGraphBinding.bind(compileOk(overlayGraph()), skeleton3(), resolver(base, swing))
+                .newInstance();
         assertEquals(-1, caller.curveIndex("SwordArc"), "no clip of the base blueprint defines it");
         assertEquals(1, caller.linkLayers(overlay));
 
@@ -187,10 +187,16 @@ public class ClipCurveBlendTest {
     /** Hoisting adds, so two frames must not leave the parent holding twice the value. */
     @Test
     void hoistingDoesNotAccumulateAcrossFrames() {
-        AnimGraphInstance caller = AnimGraphBinding.bind(compileOk(callerGraph()), skeleton3(),
-                resolver(clipWithNoCurves("base"), clipWithCurve("swing", "SwordArc", 6f))).newInstance();
-        AnimGraphInstance overlay = AnimGraphBinding.bind(compileOk(overlayGraph()), skeleton3(),
-                resolver(clipWithNoCurves("base"), clipWithCurve("swing", "SwordArc", 6f))).newInstance();
+        AnimGraphInstance caller = AnimGraphBinding.bind(
+                        compileOk(callerGraph()),
+                        skeleton3(),
+                        resolver(clipWithNoCurves("base"), clipWithCurve("swing", "SwordArc", 6f)))
+                .newInstance();
+        AnimGraphInstance overlay = AnimGraphBinding.bind(
+                        compileOk(overlayGraph()),
+                        skeleton3(),
+                        resolver(clipWithNoCurves("base"), clipWithCurve("swing", "SwordArc", 6f)))
+                .newInstance();
         caller.linkLayers(overlay);
         for (int i = 0; i < 5; i++) {
             caller.update(0.05f);
@@ -239,9 +245,11 @@ public class ClipCurveBlendTest {
      */
     @Test
     void aBlendSpaceBlendsItsSamplesCurves() {
-        BlendSpace space = new BlendSpace("locomotion", new BlendSpace.Axis("Speed", 0f, 10f), null,
-                java.util.List.of(new BlendSpace.Sample("walk", 0f, 0f),
-                        new BlendSpace.Sample("run", 10f, 0f)));
+        BlendSpace space = new BlendSpace(
+                "locomotion",
+                new BlendSpace.Axis("Speed", 0f, 10f),
+                null,
+                java.util.List.of(new BlendSpace.Sample("walk", 0f, 0f), new BlendSpace.Sample("run", 10f, 0f)));
 
         GB g = new GB(IRGraph.ANIMGRAPH);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
@@ -251,9 +259,12 @@ public class ClipCurveBlendTest {
         g.wire(bs, "pose", out, "result");
         g.var("Speed", VarType.FLOAT, 0f);
 
-        AnimGraphInstance inst = AnimGraphBinding.bind(compileOk(g.build()), skeleton3(),
-                resolver(clipWithCurve("walk", "Stride", 8f), clipWithCurve("run", "Stride", 4f)),
-                name -> "locomotion".equals(name) ? space : null).newInstance();
+        AnimGraphInstance inst = AnimGraphBinding.bind(
+                        compileOk(g.build()),
+                        skeleton3(),
+                        resolver(clipWithCurve("walk", "Stride", 8f), clipWithCurve("run", "Stride", 4f)),
+                        name -> "locomotion".equals(name) ? space : null)
+                .newInstance();
 
         inst.setFloat(inst.paramIndex("Speed"), 2.5f);
         inst.update(0.1f);

@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
+import java.io.File;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
-
-import java.io.File;
 
 /**
  * <b>A script asset as a file, for the side that has no resource library.</b>
@@ -34,8 +33,7 @@ public final class ScriptFile {
     /** The suffix the provider gives a script file. */
     public static final String EXTENSION = "." + TYPE + ".nbt";
 
-    private ScriptFile() {
-    }
+    private ScriptFile() {}
 
     /**
      * The file a reference names, or null for a reference in any other form — an asset the server

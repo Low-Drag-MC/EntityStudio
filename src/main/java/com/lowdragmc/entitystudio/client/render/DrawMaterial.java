@@ -15,13 +15,6 @@ import com.lowdragmc.entitystudio.core.material.ShaderDescription;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.shaders.Uniform;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-import org.lwjgl.opengl.GL11;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -29,6 +22,12 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+import org.lwjgl.opengl.GL11;
 
 /**
  * What one pass of a material means to one draw: the shader's program, every texture parameter
@@ -56,8 +55,8 @@ public final class DrawMaterial {
      * seen — which means two-sided, because a slot that is wrong on one side and invisible on the
      * other is harder to notice than one that is simply wrong.
      */
-    private static final MaterialData UNASSIGNED = MaterialData.defaultMaterial("")
-            .withTwoSided(true).withCutoff(BLEND_FLOOR);
+    private static final MaterialData UNASSIGNED =
+            MaterialData.defaultMaterial("").withTwoSided(true).withCutoff(BLEND_FLOOR);
 
     private static final ResolvedTexture[] NO_TEXTURES = new ResolvedTexture[0];
 
@@ -75,7 +74,7 @@ public final class DrawMaterial {
                 if (param.type() == MaterialParamType.TEXTURE) {
                     textures.add(param);
                 } else if (!param.name().equals(shader.tintParam())) {
-                    values.add(param);   // the tint goes up per draw or per instance, not as a uniform here
+                    values.add(param); // the tint goes up per draw or per instance, not as a uniform here
                 }
             }
             String[] rects = new String[textures.size()];
@@ -103,8 +102,10 @@ public final class DrawMaterial {
     private final boolean twoSided;
     private final float cutoff;
     private final boolean overlay;
+
     @Nullable
     private final ResourceLocation packItem;
+
     private final int order;
     private final BatchKey batchKey;
 
@@ -112,8 +113,14 @@ public final class DrawMaterial {
      * @param base when not null, what the {@code BaseColor} parameter samples instead of its binding —
      *             only {@link #asLit} passes one
      */
-    private DrawMaterial(MaterialData material, ShaderDescription shader, MaterialDrawContext context,
-                         boolean overlay, @Nullable ResourceLocation packItem, int order, @Nullable ResolvedTexture base) {
+    private DrawMaterial(
+            MaterialData material,
+            ShaderDescription shader,
+            MaterialDrawContext context,
+            boolean overlay,
+            @Nullable ResourceLocation packItem,
+            int order,
+            @Nullable ResolvedTexture base) {
         this.material = material;
         this.shader = shader;
         this.program = ShaderPrograms.program(shader);
@@ -126,15 +133,18 @@ public final class DrawMaterial {
             MaterialParam param = params[i];
             // whatever its binding means — a file by name, or a source the game supplies for this draw,
             // asked per draw and never cached by binding: the same one on two bodies is two
-            textures[i] = base != null && param.name().equals(BuiltinShaders.BASE_COLOR) ? base
+            textures[i] = base != null && param.name().equals(BuiltinShaders.BASE_COLOR)
+                    ? base
                     : TextureSourceResolvers.resolve(material.texture(param.name()), param.unbound(), context);
             if (packIndex < 0 && param.name().equals(packParam)) {
                 packIndex = i;
             }
         }
-        this.packTexture = packIndex >= 0 ? textures[packIndex]
-                : textures.length > 0 ? textures[0]
-                : TextureSourceResolvers.whole(TextureSourceResolvers.white(), ResolvedTexture.Filter.AS_IS);
+        this.packTexture = packIndex >= 0
+                ? textures[packIndex]
+                : textures.length > 0
+                        ? textures[0]
+                        : TextureSourceResolvers.whole(TextureSourceResolvers.white(), ResolvedTexture.Filter.AS_IS);
         MaterialValue tint = shader.tintParam() == null ? null : material.param(shader.tintParam());
         boolean tinted = tint != null && tint.type() == MaterialParamType.COLOR;
         this.r = tinted ? tint.component(0) : 1f;
@@ -157,8 +167,12 @@ public final class DrawMaterial {
      * @param packItem the item a shader pack is told this pass is, or null
      * @param order    the pass's place among the section's passes — what a batch draws them in
      */
-    public static DrawMaterial of(MaterialData material, boolean overlay, @Nullable ResourceLocation packItem,
-                                  MaterialDrawContext context, int order) {
+    public static DrawMaterial of(
+            MaterialData material,
+            boolean overlay,
+            @Nullable ResourceLocation packItem,
+            MaterialDrawContext context,
+            int order) {
         return new DrawMaterial(material, material.shader(), context, overlay, packItem, order, null);
     }
 
@@ -178,7 +192,9 @@ public final class DrawMaterial {
         }
         MaterialData lit = MaterialData.defaultMaterial(material.name())
                 .withParam(BuiltinShaders.TINT, MaterialValue.color(r, g, b, a))
-                .withBlend(blend).withTwoSided(twoSided).withCutoff(material.cutoff());
+                .withBlend(blend)
+                .withTwoSided(twoSided)
+                .withCutoff(material.cutoff());
         return new DrawMaterial(lit, BuiltinShaders.LIT, context, overlay, packItem, order, packTexture);
     }
 
@@ -302,17 +318,21 @@ public final class DrawMaterial {
             }
             case ADDITIVE -> {
                 RenderSystem.enableBlend();
-                RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE,
-                        GlStateManager.SourceFactor.ZERO, GlStateManager.DestFactor.ONE);
+                RenderSystem.blendFuncSeparate(
+                        GlStateManager.SourceFactor.SRC_ALPHA,
+                        GlStateManager.DestFactor.ONE,
+                        GlStateManager.SourceFactor.ZERO,
+                        GlStateManager.DestFactor.ONE);
             }
             default -> RenderSystem.disableBlend();
         }
         RenderSystem.enableDepthTest();
-        RenderSystem.depthFunc(switch (shader.depthTest()) {
-            case LEQUAL -> GL11.GL_LEQUAL;
-            case EQUAL -> GL11.GL_EQUAL;
-            case ALWAYS -> GL11.GL_ALWAYS;
-        });
+        RenderSystem.depthFunc(
+                switch (shader.depthTest()) {
+                    case LEQUAL -> GL11.GL_LEQUAL;
+                    case EQUAL -> GL11.GL_EQUAL;
+                    case ALWAYS -> GL11.GL_ALWAYS;
+                });
         RenderSystem.depthMask(shader.depthWrite());
         program.setup();
     }
@@ -337,7 +357,8 @@ public final class DrawMaterial {
         MaterialParam[] textureParams = layout.textures();
         for (int i = 0; i < textureParams.length; i++) {
             ResolvedTexture texture = textures[i];
-            instance.setSampler(textureParams[i].name(), texture.prepare(textureManager).getId());
+            instance.setSampler(
+                    textureParams[i].name(), texture.prepare(textureManager).getId());
             Uniform rect = instance.getUniform(layout.rects()[i]);
             if (rect != null) {
                 rect.set(texture.u0(), texture.v0(), texture.u1(), texture.v1());
@@ -402,9 +423,14 @@ public final class DrawMaterial {
             }
             DrawMaterial x = of;
             DrawMaterial y = other.of;
-            return x.shader == y.shader && Arrays.equals(x.textures, y.textures) && x.blend == y.blend
-                    && x.twoSided == y.twoSided && x.cutoff == y.cutoff && x.order == y.order
-                    && x.overlay == y.overlay && sameValuesButTint(x, y);
+            return x.shader == y.shader
+                    && Arrays.equals(x.textures, y.textures)
+                    && x.blend == y.blend
+                    && x.twoSided == y.twoSided
+                    && x.cutoff == y.cutoff
+                    && x.order == y.order
+                    && x.overlay == y.overlay
+                    && sameValuesButTint(x, y);
         }
 
         @Override

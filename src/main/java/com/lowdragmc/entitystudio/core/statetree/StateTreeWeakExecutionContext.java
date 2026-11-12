@@ -4,9 +4,8 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.FinishTaskType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionFallback;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.ref.WeakReference;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A handle a node keeps to reach its tree later</b> — Unreal's {@code FStateTreeWeakExecutionContext}

@@ -4,17 +4,16 @@ import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.photon.client.fx.FXRuntime;
 import com.lowdragmc.photon.client.fx.timeline.AnimatedPropertyType;
+import com.lowdragmc.photon.client.fx.timeline.property.ColorPropertyType;
+import com.lowdragmc.photon.client.fx.timeline.property.ConfigValueType;
 import com.lowdragmc.photon.client.gameobject.FXObject;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
 import com.lowdragmc.photon.client.gameobject.RuntimeBinding;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.color.HDRConstantColor;
-import com.lowdragmc.photon.client.fx.timeline.property.ColorPropertyType;
-import com.lowdragmc.photon.client.fx.timeline.property.ConfigValueType;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>One playing FX</b> — a handle on one {@link FXRuntime}, whoever started it.
@@ -49,10 +48,12 @@ public final class PhotonFxInstance implements FxHandle {
 
     @Nullable
     private final PhotonFxExecutor executor;
+
     private final PhotonFxSource source;
     // a stand-in for tests, which have no particle engine: what "alive" and "stop" mean is supplied
     @Nullable
     private final BooleanSupplier aliveProbe;
+
     @Nullable
     private final Consumer<Boolean> stopper;
 
@@ -234,8 +235,7 @@ public final class PhotonFxInstance implements FxHandle {
         // of the two arrives is the author's choice of colour function rather than the slot's — so
         // both are accepted and a plain colour in an HDR slot simply means intensity 1.
         if (type instanceof ColorPropertyType color) {
-            if (channels != FxPropertyTypes.COLOR_CHANNELS
-                    && channels != FxPropertyTypes.HDR_COLOR_CHANNELS) {
+            if (channels != FxPropertyTypes.COLOR_CHANNELS && channels != FxPropertyTypes.HDR_COLOR_CHANNELS) {
                 return false;
             }
             color.applyFunction(target, colorOf(values, channels));
@@ -258,11 +258,15 @@ public final class PhotonFxInstance implements FxHandle {
      * {@link HDRConstantColor} is what its own gradient writes for one moment. Four is plain ARGB.
      */
     private static NumberFunction colorOf(float[] values, int channels) {
-        HDRColor color = new HDRColor(clamp01(values[0]), clamp01(values[1]), clamp01(values[2]),
-                clamp01(values[3]), channels > FxPropertyTypes.COLOR_CHANNELS
-                        ? Math.max(0f, values[FxPropertyTypes.COLOR_CHANNELS]) : 1f);
+        HDRColor color = new HDRColor(
+                clamp01(values[0]),
+                clamp01(values[1]),
+                clamp01(values[2]),
+                clamp01(values[3]),
+                channels > FxPropertyTypes.COLOR_CHANNELS ? Math.max(0f, values[FxPropertyTypes.COLOR_CHANNELS]) : 1f);
         return channels > FxPropertyTypes.COLOR_CHANNELS
-                ? new HDRConstantColor(color) : NumberFunction.color(color.toARGB());
+                ? new HDRConstantColor(color)
+                : NumberFunction.color(color.toARGB());
     }
 
     /**

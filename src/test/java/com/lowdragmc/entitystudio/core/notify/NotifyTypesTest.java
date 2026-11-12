@@ -1,9 +1,5 @@
 package com.lowdragmc.entitystudio.core.notify;
 
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -11,26 +7,35 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
 /** The registry: what Persona's class picker would list, and how a type says where it may go. */
 class NotifyTypesTest {
 
     @Test
     void registeringTwiceReturnsTheFirst() {
         NotifyType<TestNotifies.Recording> again = NotifyTypes.register(
-                NotifyType.builder(TestNotifies.Recording.TYPE.id(), NotifyKind.INSTANT, TestNotifies.Recording::new).build());
+                NotifyType.builder(TestNotifies.Recording.TYPE.id(), NotifyKind.INSTANT, TestNotifies.Recording::new)
+                        .build());
         assertSame(TestNotifies.Recording.TYPE, again);
         assertSame(TestNotifies.Recording.TYPE, NotifyTypes.byId("es_test:recording"));
     }
 
     @Test
     void anIdCannotChangeKind() {
-        assertThrows(IllegalStateException.class, () -> NotifyTypes.register(
-                NotifyType.builder(TestNotifies.Recording.TYPE.id(), NotifyKind.STATE, TestNotifies.RecordingState::new).build()));
+        assertThrows(
+                IllegalStateException.class,
+                () -> NotifyTypes.register(NotifyType.builder(
+                                TestNotifies.Recording.TYPE.id(), NotifyKind.STATE, TestNotifies.RecordingState::new)
+                        .build()));
     }
 
     @Test
     void anIdIsNamespaced() {
-        assertThrows(IllegalArgumentException.class, () -> NotifyType.builder("bare", NotifyKind.INSTANT, TestNotifies.Recording::new));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> NotifyType.builder("bare", NotifyKind.INSTANT, TestNotifies.Recording::new));
     }
 
     /** {@code CanBePlaced}: a montage-only type is offered on a montage and nowhere else, per kind. */

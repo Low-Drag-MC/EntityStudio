@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySystemCheats;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
 import com.lowdragmc.entitystudio.core.ability.PredictionKey;
+import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
@@ -12,11 +13,10 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
-import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
@@ -29,14 +29,13 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * An ability's instance, and the run going on in it — Unreal's instanced {@code UGameplayAbility}, which is
@@ -102,6 +101,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     /** Whether it is not running — true until a run begins and again once it has ended (a Per Actor instance between runs). */
     private boolean ended = true;
+
     private boolean cancelled;
     /** ⚠️ True only while the end entries are running — see {@link #end}. */
     private boolean ending;
@@ -189,8 +189,11 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         try {
             return body.shouldRespondToEvent(this, event);
         } catch (Exception | LinkageError e) {
-            WarnOnce.warn("ability-respond-threw-" + system.threwAt(spec.def().id(), e), e,
-                    "the ability '{}' threw while deciding whether to respond to an event; it does not", spec.def().id());
+            WarnOnce.warn(
+                    "ability-respond-threw-" + system.threwAt(spec.def().id(), e),
+                    e,
+                    "the ability '{}' threw while deciding whether to respond to an event; it does not",
+                    spec.def().id());
             return false;
         }
     }
@@ -207,8 +210,11 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         try {
             body.onGiveAbility(this);
         } catch (Exception | LinkageError e) {
-            WarnOnce.warn("ability-give-threw-" + system.threwAt(spec.def().id(), e), e,
-                    "the ability '{}' threw while being given; it is given all the same", spec.def().id());
+            WarnOnce.warn(
+                    "ability-give-threw-" + system.threwAt(spec.def().id(), e),
+                    e,
+                    "the ability '{}' threw while being given; it is given all the same",
+                    spec.def().id());
         }
     }
 
@@ -217,8 +223,11 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         try {
             body.onRemoveAbility(this);
         } catch (Exception | LinkageError e) {
-            WarnOnce.warn("ability-remove-threw-" + system.threwAt(spec.def().id(), e), e,
-                    "the ability '{}' threw while being taken away; it is taken away all the same", spec.def().id());
+            WarnOnce.warn(
+                    "ability-remove-threw-" + system.threwAt(spec.def().id(), e),
+                    e,
+                    "the ability '{}' threw while being taken away; it is taken away all the same",
+                    spec.def().id());
         }
     }
 
@@ -278,7 +287,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         boundEvents.close();
         boundEvents = new BoundEvents(this::side);
         ownedTagsHeld = 0;
-        // "bIsActive = true; bIsBlockingOtherAbilities = true; bIsCancelable = true" (GameplayAbility.cpp:963-968) — not
+        // "bIsActive = true; bIsBlockingOtherAbilities = true; bIsCancelable = true" (GameplayAbility.cpp:963-968) —
+        // not
         // put back as it ends, as Unreal's are not
         cancelable = true;
         blockingOtherAbilities = true;
@@ -541,8 +551,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /** The server's run, or a client's that nobody will answer — started with {@code key}. */
-    void setActivated(ActivationMode mode, PredictionKey key,
-                      boolean endableByOtherInstance) {
+    void setActivated(ActivationMode mode, PredictionKey key, boolean endableByOtherInstance) {
         this.mode = mode;
         this.activationKey = key;
         this.canBeEndedByOtherInstance = endableByOtherInstance;
@@ -597,9 +606,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     public boolean isPredictingClient() {
         var policy = spec.def().settings().net().executionPolicy();
-        return !system.isAuthority() && system.isLocallyControlled()
-                && (policy == NetExecutionPolicy.LOCAL_PREDICTED
-                || policy == NetExecutionPolicy.SERVER_INITIATED);
+        return !system.isAuthority()
+                && system.isLocallyControlled()
+                && (policy == NetExecutionPolicy.LOCAL_PREDICTED || policy == NetExecutionPolicy.SERVER_INITIATED);
     }
 
     /**
@@ -635,8 +644,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         if (activationKey.isLocalClientKey()) {
             return activationKey.current();
         }
-        boolean mirrored = spec.def().settings().net().executionPolicy()
-                == NetExecutionPolicy.SERVER_INITIATED;
+        boolean mirrored = spec.def().settings().net().executionPolicy() == NetExecutionPolicy.SERVER_INITIATED;
         return mirrored && activationKey.isServerInitiated() ? -activationKey.current() : 0;
     }
 
@@ -649,7 +657,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * server-only calls simply do nothing on the client.
      */
     public static boolean isClientRun(@Nullable ScriptContext context) {
-        return context != null && context.latent() instanceof AbilityActivation run && !run.system().isAuthority();
+        return context != null
+                && context.latent() instanceof AbilityActivation run
+                && !run.system().isAuthority();
     }
 
     public boolean hasRemoteInstanceEnded() {
@@ -701,7 +711,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         try {
             return task.isWaitingOnRemotePlayerData();
         } catch (Exception | LinkageError e) {
-            WarnOnce.warn("ability-task-check-threw-" + system.threwAt(spec.def().id(), e), e,
+            WarnOnce.warn(
+                    "ability-task-check-threw-" + system.threwAt(spec.def().id(), e),
+                    e,
                     "a task of the ability '{}' threw as it was asked whether it waits on the player's data; taken as no",
                     spec.def().id());
             return false;
@@ -822,8 +834,11 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         } catch (Exception | LinkageError e) {
             // said once, and the run ends all the same: a teardown that throws (a Java onEnd; a graph's own throws stay
             // in its flow) must not leave a run nobody can end and a grant nobody can take away
-            WarnOnce.warn("ability-end-threw-" + system.threwAt(spec.def().id(), e), e,
-                    "the ability '{}' threw while ending; it has ended all the same", spec.def().id());
+            WarnOnce.warn(
+                    "ability-end-threw-" + system.threwAt(spec.def().id(), e),
+                    e,
+                    "the ability '{}' threw while ending; it has ended all the same",
+                    spec.def().id());
         } finally {
             ending = false;
         }
@@ -918,7 +933,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
             } finally {
                 sweeping = false;
             }
-            // and a timer their last words set under this run (Set Timer by Event), which the run's timer sweep came too
+            // and a timer their last words set under this run (Set Timer by Event), which the run's timer sweep came
+            // too
             // early for (GameplayAbility.cpp:831-835, then :852) — Per Execution only: Unreal marks that instance
             // garbage (AbilitySystemComponent_Abilities.cpp:1282) and a timer whose object is gone never fires
             // (TimerManager.cpp:417-430; a looping one is dropped, :1344-1356). A Per Actor instance's timer lives on
@@ -927,7 +943,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
                 timers.clearAll(this);
             }
         }
-        // and what its graph bound with Bind Event (On End's too), for good; each goes whatever another's unsubscribe throws
+        // and what its graph bound with Bind Event (On End's too), for good; each goes whatever another's unsubscribe
+        // throws
         boundEvents.close();
         // the cues it put on to last as long as it did (GameplayAbility.cpp:872-877)
         if (!trackedCues.isEmpty()) {
@@ -947,8 +964,11 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         try {
             step.run();
         } catch (Exception | LinkageError e) {
-            WarnOnce.warn("ability-let-go-threw-" + system.threwAt(spec.def().id(), e), e,
-                    "something the ability '{}' was letting go of threw; the rest is let go all the same", spec.def().id());
+            WarnOnce.warn(
+                    "ability-let-go-threw-" + system.threwAt(spec.def().id(), e),
+                    e,
+                    "something the ability '{}' was letting go of threw; the rest is let go all the same",
+                    spec.def().id());
         }
     }
 
@@ -975,7 +995,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         if (!ended) {
             body.resume(this, node, extra);
         } else if (extra instanceof com.lowdragmc.entitystudio.runtime.script.LatentInfo.Resume finished) {
-            finished.completes();   // the node will not go on, so its finished wait is let go here
+            finished.completes(); // the node will not go on, so its finished wait is let go here
         }
     }
 
@@ -1151,8 +1171,12 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * the run's own {@code Wait Input Press}; the wait still starts or stops.
      */
     private void hookThrew(String hook, String as, Throwable thrown) {
-        WarnOnce.warn("ability-" + hook + "-threw-" + system.threwAt(spec.def().id(), thrown), thrown,
-                "the ability '{}' threw as it {}; what told it goes on all the same", spec.def().id(), as);
+        WarnOnce.warn(
+                "ability-" + hook + "-threw-" + system.threwAt(spec.def().id(), thrown),
+                thrown,
+                "the ability '{}' threw as it {}; what told it goes on all the same",
+                spec.def().id(),
+                as);
     }
 
     /**
@@ -1284,8 +1308,11 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
             try {
                 task.tickTask(deltaSeconds);
             } catch (Exception | LinkageError e) {
-                WarnOnce.warn("ability-task-tick-threw-" + system.threwAt(spec.def().id(), e), e,
-                        "a task of the ability '{}' threw as it ticked; it has ended", spec.def().id());
+                WarnOnce.warn(
+                        "ability-task-tick-threw-" + system.threwAt(spec.def().id(), e),
+                        e,
+                        "a task of the ability '{}' threw as it ticked; it has ended",
+                        spec.def().id());
                 endTask(task);
             }
         }
@@ -1359,9 +1386,11 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         return body.runner();
     }
 
-    // ---- the ability's own functions, from its graph (doc 47): Unreal's UGameplayAbility BlueprintCallable surface ----
+    // ---- the ability's own functions, from its graph (doc 47): Unreal's UGameplayAbility BlueprintCallable surface
+    // ----
     //
-    // Public, as Unreal's are: on the run's own activation in its graph, or on any ability wired into the Target pin, from
+    // Public, as Unreal's are: on the run's own activation in its graph, or on any ability wired into the Target pin,
+    // from
     // any graph (doc 52 §4.18.7, BuiltInMemberTargets) — but not on what stands for a grant's class, which never runs.
 
     /**
@@ -1442,7 +1471,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         return system.cooldownTimeRemaining(getCooldownTags()).duration();
     }
 
-    // ---- what a Java ability may answer for itself (doc 33 §35.28 I–K): Unreal's C++ virtuals on UGameplayAbility ----
+    // ---- what a Java ability may answer for itself (doc 33 §35.28 I–K): Unreal's C++ virtuals on UGameplayAbility
+    // ----
     //
     // Each asked of the body — a Java ability's override when it has one; otherwise, and always for a graph, what is
     // built in (AbilitySystemComponent), as Unreal's Blueprint cannot override them.
@@ -1453,7 +1483,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      *
      * @param optionalRelevantTags given why it is not: {@code ActivateFailCooldownTag} when set, and the cooldown tags held
      */
-    public boolean checkCooldown(@Nullable com.lowdragmc.entitystudio.core.tags.GameplayTagContainer optionalRelevantTags) {
+    public boolean checkCooldown(
+            @Nullable com.lowdragmc.entitystudio.core.tags.GameplayTagContainer optionalRelevantTags) {
         return body.checkCooldown(this, optionalRelevantTags);
     }
 
@@ -1545,11 +1576,12 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * @return the active effects' handles — one per body with an Ability System component that took it
      */
     @ScriptCallable
-    public List<Integer> applyGameplayEffectToTarget(ScriptContext context, TargetDataHandle targetData,
-                                                     @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID)
-                                                     String gameplayEffectClass,
-                                                     @ScriptPin(defaultValue = "1") int gameplayEffectLevel,
-                                                     @ScriptPin(defaultValue = "1") int stacks) {
+    public List<Integer> applyGameplayEffectToTarget(
+            ScriptContext context,
+            TargetDataHandle targetData,
+            @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
+            @ScriptPin(defaultValue = "1") int gameplayEffectLevel,
+            @ScriptPin(defaultValue = "1") int stacks) {
         List<Integer> handles = new ArrayList<>(2);
         if (refusedAsClass("Apply Gameplay Effect To Target")) {
             return handles;
@@ -1561,7 +1593,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         if (effect == null || targetData == null || targetData.isEmpty() || !system.mayApplyToTargets()) {
             return handles;
         }
-        EffectSpec spec = makeOutgoingGameplayEffectSpec(effect, gameplayEffectLevel, system.scriptEffectContext(context))
+        EffectSpec spec = makeOutgoingGameplayEffectSpec(
+                        effect, gameplayEffectLevel, system.scriptEffectContext(context))
                 .withStacks(stacks);
         system.applySpecToTargets(targetData, spec, handles);
         return handles;
@@ -1576,10 +1609,11 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * @return the active effect's handle; 0 for an instant one, -1 when it did not apply
      */
     @ScriptCallable
-    public int applyGameplayEffectToOwner(ScriptContext context,
-                                          @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
-                                          @ScriptPin(defaultValue = "1") int gameplayEffectLevel,
-                                          @ScriptPin(defaultValue = "1") int stacks) {
+    public int applyGameplayEffectToOwner(
+            ScriptContext context,
+            @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
+            @ScriptPin(defaultValue = "1") int gameplayEffectLevel,
+            @ScriptPin(defaultValue = "1") int stacks) {
         if (refusedAsClass("Apply Gameplay Effect To Owner")) {
             return -1;
         }
@@ -1590,7 +1624,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         if (effect == null || !system.mayApplyFromScript(context, "Apply Gameplay Effect To Owner")) {
             return -1;
         }
-        EffectSpec spec = makeOutgoingGameplayEffectSpec(effect, gameplayEffectLevel, system.scriptEffectContext(context))
+        EffectSpec spec = makeOutgoingGameplayEffectSpec(
+                        effect, gameplayEffectLevel, system.scriptEffectContext(context))
                 .withStacks(stacks);
         return system.applyGameplayEffectSpecToSelf(context, spec);
     }
@@ -1606,12 +1641,13 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     @Nullable
     @ScriptCallable(pure = true)
-    public EffectSpec makeOutgoingGameplayEffectSpec(ScriptContext context,
-                                                     @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID)
-                                                     String gameplayEffectClass,
-                                                     @ScriptPin(defaultValue = "1") int level) {
+    public EffectSpec makeOutgoingGameplayEffectSpec(
+            ScriptContext context,
+            @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
+            @ScriptPin(defaultValue = "1") int level) {
         EffectDef effect = effectNamed(gameplayEffectClass, "Make Outgoing Spec");
-        return effect == null ? null
+        return effect == null
+                ? null
                 : makeOutgoingGameplayEffectSpec(effect, level, system.scriptEffectContext(asThis(context)));
     }
 
@@ -1623,8 +1659,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         }
         EffectDef effect = GameplayAssets.get(ESAssetKinds.EFFECT, system, ref);
         if (effect == null) {
-            ESRpc.warnOnce("ability-effect-missing:" + ref, "{} names '{}', which is not an effect in the library",
-                    what, ref);
+            ESRpc.warnOnce(
+                    "ability-effect-missing:" + ref, "{} names '{}', which is not an effect in the library", what, ref);
         }
         return effect;
     }
@@ -1636,7 +1672,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     public EffectContext makeEffectContext() {
         Entity body = system.hostEntity();
-        return withGrantSource(EffectContext.from(body, body).withAbility(spec.def().id(), level()));
+        return withGrantSource(
+                EffectContext.from(body, body).withAbility(spec.def().id(), level()));
     }
 
     /** {@code context} saying it came from what this run's grant came from — {@code AddSourceObject} (:1922). */
@@ -1672,8 +1709,11 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
             made.callerMagnitudes().replaceTags(grant.setByCallerTagMagnitudes());
         }
         if (editingSpecValues > 0) {
-            WarnOnce.warn("ability-edit-spec-values-nested-" + spec.def().id(), "the ability '{}' made a gameplay effect "
-                    + "spec from inside its own Edit Spec Values; that spec is not edited again", spec.def().id());
+            WarnOnce.warn(
+                    "ability-edit-spec-values-nested-" + spec.def().id(),
+                    "the ability '{}' made a gameplay effect "
+                            + "spec from inside its own Edit Spec Values; that spec is not edited again",
+                    spec.def().id());
             return made;
         }
         editingSpecValues++;
@@ -1730,8 +1770,11 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
             return -1;
         }
         Entity body = system.hostEntity();
-        return system.applyEffect(makeOutgoingGameplayEffectSpec(effect, level, makeEffectContext()).withStacks(stacks),
-                body == null ? 0 : body.getId(), system.predictionKeyForNewAction());
+        return system.applyEffect(
+                makeOutgoingGameplayEffectSpec(effect, level, makeEffectContext())
+                        .withStacks(stacks),
+                body == null ? 0 : body.getId(),
+                system.predictionKeyForNewAction());
     }
 
     /**
@@ -1742,11 +1785,13 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     @ScriptCallable
     public int applyGameplayEffectSpecToOwner(ScriptContext context, @Nullable EffectSpec effectSpecHandle) {
-        return refusedAsClass("Apply Gameplay Effect Spec To Owner") ? -1
+        return refusedAsClass("Apply Gameplay Effect Spec To Owner")
+                ? -1
                 : system.applyGameplayEffectSpecToSelf(asThis(context), effectSpecHandle);
     }
 
-    // ---- cues on the owner (Unreal's K2_ExecuteGameplayCue … K2_RemoveGameplayCue, GameplayAbility.cpp:1719-1787) ----
+    // ---- cues on the owner (Unreal's K2_ExecuteGameplayCue … K2_RemoveGameplayCue, GameplayAbility.cpp:1719-1787)
+    // ----
 
     /** The cues this run put on and takes off as it ends — Unreal's {@code TrackedGameplayCues}. */
     private final List<GameplayTag> trackedCues = new ArrayList<>(0);
@@ -1759,8 +1804,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * @param effectContext  where it came from; unwired, this ability on its body
      */
     @ScriptCallable(displayName = "Execute GameplayCue On Owner", category = "es_gameplay_cue")
-    public void executeGameplayCueOnOwner(ScriptContext context, GameplayTag gameplayCueTag,
-                                          @Nullable EffectContext effectContext) {
+    public void executeGameplayCueOnOwner(
+            ScriptContext context, GameplayTag gameplayCueTag, @Nullable EffectContext effectContext) {
         if (!refusedAsClass("Execute GameplayCue On Owner")) {
             system.executeGameplayCue(gameplayCueTag, contextFor(asThis(context), effectContext));
         }
@@ -1774,10 +1819,11 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * @param gameplayCueParameters what it is told — Make Gameplay Cue Parameters
      */
     @ScriptCallable(displayName = "Execute GameplayCueWithParams On Owner", category = "es_gameplay_cue")
-    public void executeGameplayCueWithParamsOnOwner(GameplayTag gameplayCueTag,
-                                                    @Nullable GameplayCueParameters gameplayCueParameters) {
+    public void executeGameplayCueWithParamsOnOwner(
+            GameplayTag gameplayCueTag, @Nullable GameplayCueParameters gameplayCueParameters) {
         if (!refusedAsClass("Execute GameplayCueWithParams On Owner")) {
-            system.executeGameplayCue(gameplayCueTag, paramsFor(gameplayCueParameters).withAbilityLevel(level()));
+            system.executeGameplayCue(
+                    gameplayCueTag, paramsFor(gameplayCueParameters).withAbilityLevel(level()));
         }
     }
 
@@ -1789,9 +1835,11 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * @param removeOnAbilityEnd take it off as the ability ends
      */
     @ScriptCallable(displayName = "Add GameplayCue To Owner", category = "es_gameplay_cue")
-    public void addGameplayCueToOwner(ScriptContext context, GameplayTag gameplayCueTag,
-                                      @Nullable EffectContext effectContext,
-                                      @ScriptPin(defaultValue = "true") boolean removeOnAbilityEnd) {
+    public void addGameplayCueToOwner(
+            ScriptContext context,
+            GameplayTag gameplayCueTag,
+            @Nullable EffectContext effectContext,
+            @ScriptPin(defaultValue = "true") boolean removeOnAbilityEnd) {
         if (refusedAsClass("Add GameplayCue To Owner")) {
             return;
         }
@@ -1807,9 +1855,10 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * @param removeOnAbilityEnd    take it off as the ability ends
      */
     @ScriptCallable(displayName = "Add GameplayCueWithParams To Owner", category = "es_gameplay_cue")
-    public void addGameplayCueWithParamsToOwner(GameplayTag gameplayCueTag,
-                                                @Nullable GameplayCueParameters gameplayCueParameters,
-                                                @ScriptPin(defaultValue = "true") boolean removeOnAbilityEnd) {
+    public void addGameplayCueWithParamsToOwner(
+            GameplayTag gameplayCueTag,
+            @Nullable GameplayCueParameters gameplayCueParameters,
+            @ScriptPin(defaultValue = "true") boolean removeOnAbilityEnd) {
         if (refusedAsClass("Add GameplayCueWithParams To Owner")) {
             return;
         }
@@ -1828,7 +1877,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
             return;
         }
         system.removeGameplayCue(gameplayCueTag);
-        trackedCues.removeIf(tracked -> tracked.equals(gameplayCueTag));   // every one, as TArray::Remove
+        trackedCues.removeIf(tracked -> tracked.equals(gameplayCueTag)); // every one, as TArray::Remove
     }
 
     private void track(@Nullable GameplayTag tag, boolean removeOnAbilityEnd) {
@@ -1860,8 +1909,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     @ScriptCallable
     public void sendGameplayEvent(ScriptContext context, GameplayTag eventTag, @Nullable GameplayEventData payload) {
         if (!refusedAsClass("Send Gameplay Event")) {
-            system.handleGameplayEvent(AbilitySystemLibrary.eventFor(asThis(context), system.hostEntity(), eventTag,
-                    payload));
+            system.handleGameplayEvent(
+                    AbilitySystemLibrary.eventFor(asThis(context), system.hostEntity(), eventTag, payload));
         }
     }
 
@@ -1930,9 +1979,13 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         if (!system.isDefaultInstance(this)) {
             return false;
         }
-        WarnOnce.warn("ability-class-call:" + what + ":" + spec.def().id(), "{} was called on what stands for the class of "
-                + "the ability '{}' (Get Gameplay Ability From Spec Handle with Is Instance false), which never runs — "
-                + "nothing was done", what, spec.def().id());
+        WarnOnce.warn(
+                "ability-class-call:" + what + ":" + spec.def().id(),
+                "{} was called on what stands for the class of "
+                        + "the ability '{}' (Get Gameplay Ability From Spec Handle with Is Instance false), which never runs — "
+                        + "nothing was done",
+                what,
+                spec.def().id());
         return true;
     }
 
@@ -2048,9 +2101,16 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     @ScriptCallable(pure = true)
     public GameplayAbilityActorInfo getActorInfo() {
         Entity body = system.hostEntity();
-        var controller = body == null || com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.controllingPlayer(body) == null
-                ? null : bodyComponent(com.lowdragmc.entitystudio.runtime.control.ControllerComponent.class);
-        return new GameplayAbilityActorInfo(body, body, controller, system, getOwningComponentFromActorInfo(),
+        var controller = body == null
+                        || com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.controllingPlayer(body) == null
+                ? null
+                : bodyComponent(com.lowdragmc.entitystudio.runtime.control.ControllerComponent.class);
+        return new GameplayAbilityActorInfo(
+                body,
+                body,
+                controller,
+                system,
+                getOwningComponentFromActorInfo(),
                 com.lowdragmc.entitystudio.runtime.script.MontagePlays.blueprintOf(system.owner()),
                 bodyComponent(com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class));
     }
@@ -2069,8 +2129,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     @Nullable
     private <T> T bodyComponent(Class<T> type) {
         Entity body = system.hostEntity();
-        com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime runtime = body == null ? null
-                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(body);
+        com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime runtime =
+                body == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(body);
         T found = runtime == null ? null : runtime.find(type);
         if (found == null && system.owner() != null) {
             found = system.owner().root().getComponentInChildren(type);
@@ -2167,8 +2227,10 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         AbilitySystemComponent asc = actorInfo == null ? null : actorInfo.abilitySystemComponent();
         AbilitySpec grant = asc == null ? null : asc.ability(handle);
         if (grant == null) {
-            WarnOnce.warn("ability-level-no-grant", "Get Ability Level Non Instanced was asked about a grant its ability "
-                    + "system has not got - taken away, or the actor info unwired; it answers 1");
+            WarnOnce.warn(
+                    "ability-level-no-grant",
+                    "Get Ability Level Non Instanced was asked about a grant its ability "
+                            + "system has not got - taken away, or the actor info unwired; it answers 1");
             return 1;
         }
         return grant.level();
@@ -2200,8 +2262,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * @return the active effects' handles — one per body with an Ability System component that took it
      */
     @ScriptCallable
-    public List<Integer> applyGameplayEffectSpecToTarget(@Nullable EffectSpec effectSpecHandle,
-                                                         @Nullable TargetDataHandle targetData) {
+    public List<Integer> applyGameplayEffectSpecToTarget(
+            @Nullable EffectSpec effectSpecHandle, @Nullable TargetDataHandle targetData) {
         List<Integer> handles = new ArrayList<>(2);
         if (!refusedAsClass("Apply Gameplay Effect Spec To Target")) {
             system.applySpecToTargets(targetData, effectSpecHandle, handles);
@@ -2232,10 +2294,10 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     public TargetingLocation makeTargetLocationInfoFromOwnerSkeletalMeshComponent(String socketName) {
         var mesh = getOwningComponentFromActorInfo();
         com.lowdragmc.entitystudio.runtime.prefab.ESObject meshObject = mesh == null ? null : mesh.owner();
-        com.lowdragmc.entitystudio.runtime.prefab.ESObject rig = meshObject == null ? null
-                : mesh.rootBone().resolve(meshObject.root());
-        com.lowdragmc.entitystudio.runtime.prefab.ESObject socket = rig == null || socketName == null
-                || socketName.isEmpty() ? null : rig.findByPath(socketName);
+        com.lowdragmc.entitystudio.runtime.prefab.ESObject rig =
+                meshObject == null ? null : mesh.rootBone().resolve(meshObject.root());
+        com.lowdragmc.entitystudio.runtime.prefab.ESObject socket =
+                rig == null || socketName == null || socketName.isEmpty() ? null : rig.findByPath(socketName);
         return TargetingLocation.of(socket != null ? socket : meshObject);
     }
 
@@ -2299,6 +2361,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     /** The names to end, and to cancel, on the next tick — Unreal's {@code EndTaskInstanceNames} / {@code CancelTaskInstanceNames}. */
     private final List<String> endTaskInstanceNames = new ArrayList<>(0);
+
     private final List<String> cancelTaskInstanceNames = new ArrayList<>(0);
 
     private static void addUnique(List<String> names, @Nullable String name) {
@@ -2371,8 +2434,11 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         try {
             return task.instanceName();
         } catch (Exception | LinkageError e) {
-            WarnOnce.warn("ability-task-name-threw-" + system.threwAt(spec.def().id(), e), e,
-                    "a task of the ability '{}' threw as it was asked its name; it answers to none", spec.def().id());
+            WarnOnce.warn(
+                    "ability-task-name-threw-" + system.threwAt(spec.def().id(), e),
+                    e,
+                    "a task of the ability '{}' threw as it was asked its name; it answers to none",
+                    spec.def().id());
             return null;
         }
     }

@@ -5,11 +5,10 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TasksCompletion;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A state as edited</b> — Unreal's {@code UStateTreeState} ({@code StateTreeState.h:262-517}), fields and defaults kept.
@@ -30,10 +29,12 @@ public final class StateTreeEditorState {
      */
     @Nullable
     public String linkedAsset;
+
     public float customTickRate;
     public boolean hasCustomTickRate;
     /** Copy the parameters' bindings every tick, not only when selected ({@code StateTreeState.cpp:20}: off by default). */
     public boolean copyParameterBindingsOnTick;
+
     public final StateTreePropertyBag parameters = new StateTreePropertyBag();
     /**
      * Of a Linked or Linked Asset state's parameters — which follow its subtree's or its asset's — the ones given a value of
@@ -42,6 +43,7 @@ public final class StateTreeEditorState {
     public final List<UUID> parameterOverrides = new ArrayList<>();
     /** What bindings to the parameters name. */
     public UUID parametersId = UUID.randomUUID();
+
     public boolean checkPrerequisitesWhenActivatingChildDirectly = true;
     public boolean hasRequiredEventToEnter;
     public final StateTreeEditorEventDesc requiredEventToEnter = new StateTreeEditorEventDesc();
@@ -52,6 +54,7 @@ public final class StateTreeEditorState {
     /** The one task of a schema that allows only one — used when {@link #tasks} is empty. */
     @Nullable
     public StateTreeEditorNode<?> singleTask;
+
     public final List<StateTreeEditorTransition> transitions = new ArrayList<>();
     public final List<StateTreeEditorState> children = new ArrayList<>();
     public UUID id = UUID.randomUUID();
@@ -66,6 +69,7 @@ public final class StateTreeEditorState {
      * out of the asset's hash, {@code StateTreeState.h:502-503}).
      */
     public boolean expanded = true;
+
     @Nullable
     StateTreeEditorState parent;
 
@@ -126,7 +130,8 @@ public final class StateTreeEditorState {
     }
 
     /** Unreal's {@code AddTransition}: to {@code target} when given, else of the kind {@code type}. */
-    public StateTreeEditorTransition addTransition(int trigger, TransitionType type, @Nullable StateTreeEditorState target) {
+    public StateTreeEditorTransition addTransition(
+            int trigger, TransitionType type, @Nullable StateTreeEditorState target) {
         StateTreeEditorTransition transition = new StateTreeEditorTransition(trigger, type, target);
         transitions.add(transition);
         return transition;
@@ -137,8 +142,8 @@ public final class StateTreeEditorState {
     }
 
     /** Unreal's {@code AddTransition} with an event tag. */
-    public StateTreeEditorTransition addTransition(int trigger, GameplayTag eventTag, TransitionType type,
-                                                   @Nullable StateTreeEditorState target) {
+    public StateTreeEditorTransition addTransition(
+            int trigger, GameplayTag eventTag, TransitionType type, @Nullable StateTreeEditorState target) {
         StateTreeEditorTransition transition = addTransition(trigger, type, target);
         transition.requiredEvent.tag = eventTag == null ? GameplayTag.NONE : eventTag;
         return transition;

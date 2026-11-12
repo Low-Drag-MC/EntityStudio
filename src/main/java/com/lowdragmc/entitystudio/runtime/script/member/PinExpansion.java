@@ -5,10 +5,9 @@ import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction.MemberPar
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.IOptionBuilder;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.ITypeConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import java.util.List;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 /**
  * <b>A parameter type drawn as more than one pin</b> (doc 47 §13.3) — what a choice made on the node decides: Unreal's
@@ -50,12 +49,21 @@ public interface PinExpansion<T> {
      * @param defaultValue its value while nothing is wired or written, or null for its type's
      * @param editor       how its constant is typed in, or null for its type's own editor — {@link PinType#editor}
      */
-    record Pin(String name, TypeHandle type, Component label, @Nullable Component tooltip,
-               @Nullable Object defaultValue, @Nullable ITypeConfigurable editor) {
+    record Pin(
+            String name,
+            TypeHandle type,
+            Component label,
+            @Nullable Component tooltip,
+            @Nullable Object defaultValue,
+            @Nullable ITypeConfigurable editor) {
 
         /** A pin typed in with its type's own editor. */
-        public Pin(String name, TypeHandle type, Component label, @Nullable Component tooltip,
-                   @Nullable Object defaultValue) {
+        public Pin(
+                String name,
+                TypeHandle type,
+                Component label,
+                @Nullable Component tooltip,
+                @Nullable Object defaultValue) {
             this(name, type, label, tooltip, defaultValue, null);
         }
     }
@@ -112,8 +120,7 @@ public interface PinExpansion<T> {
         }
 
         /** Keeps {@code memo} for {@link #memo}; where nothing can be kept, nothing is. */
-        default void memo(@Nullable Object memo) {
-        }
+        default void memo(@Nullable Object memo) {}
 
         /** The run the argument is made for — which side's library to read, say; null where nothing runs. */
         @Nullable

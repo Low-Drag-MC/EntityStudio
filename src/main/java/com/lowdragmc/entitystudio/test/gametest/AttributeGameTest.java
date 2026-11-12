@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
@@ -15,9 +18,6 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>The attribute layer on a body that is really in a world</b> — doc 33 §6.1b, M1.
@@ -38,8 +38,7 @@ public class AttributeGameTest {
 
     /** An effect that takes one health, exactly as an author's first {@code es_effect} would. */
     private static EffectDef damageOne() {
-        return EffectDef.instant("es:test_damage_one",
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f));
+        return EffectDef.instant("es:test_damage_one", EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f));
     }
 
     /** A tree on nothing, which is its own authority — the light fixture. */
@@ -76,12 +75,9 @@ public class AttributeGameTest {
     public static void loadingABodyGivesItTheAttributesItsSetsDeclare(GameTestHelper helper) {
         AbilitySystemComponent system = loaded();
         assertTrue(helper, "it has health", system.attributes().has(AttributeSets.HEALTH));
-        assertEq(helper, "which starts at the declared base", 20f,
-                system.attribute(AttributeSets.HEALTH), EPS);
-        assertEq(helper, "and it has the combat set too", 1f,
-                system.attribute(AttributeSets.ATTACK_POWER), EPS);
-        assertEq(helper, "an attribute nothing declared reads zero", 0f,
-                system.attribute("es:no_such_attribute"), EPS);
+        assertEq(helper, "which starts at the declared base", 20f, system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(helper, "and it has the combat set too", 1f, system.attribute(AttributeSets.ATTACK_POWER), EPS);
+        assertEq(helper, "an attribute nothing declared reads zero", 0f, system.attribute("es:no_such_attribute"), EPS);
         helper.succeed();
     }
 
@@ -117,20 +113,19 @@ public class AttributeGameTest {
     public static void damageMovesTheBaseAndABuffDoesNot(GameTestHelper helper) {
         AbilitySystemComponent system = loaded();
         system.applyEffectToSelf(damageOne());
-        assertEq(helper, "damage moved the base", 19f,
-                system.attributes().base(AttributeSets.HEALTH), EPS);
-        assertEq(helper, "and left no modifier", 0,
+        assertEq(helper, "damage moved the base", 19f, system.attributes().base(AttributeSets.HEALTH), EPS);
+        assertEq(
+                helper,
+                "and left no modifier",
+                0,
                 system.attributes().modifiers(AttributeSets.HEALTH).size());
 
         system.attributes().addModifier(99, AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 10f);
-        assertEq(helper, "the buff raised the ceiling", 30f,
-                system.attribute(AttributeSets.MAX_HEALTH), EPS);
-        assertEq(helper, "without touching its base", 20f,
-                system.attributes().base(AttributeSets.MAX_HEALTH), EPS);
+        assertEq(helper, "the buff raised the ceiling", 30f, system.attribute(AttributeSets.MAX_HEALTH), EPS);
+        assertEq(helper, "without touching its base", 20f, system.attributes().base(AttributeSets.MAX_HEALTH), EPS);
 
         system.attributes().removeSource(99);
-        assertEq(helper, "and removing it put the ceiling back", 20f,
-                system.attribute(AttributeSets.MAX_HEALTH), EPS);
+        assertEq(helper, "and removing it put the ceiling back", 20f, system.attribute(AttributeSets.MAX_HEALTH), EPS);
         helper.succeed();
     }
 
@@ -150,8 +145,8 @@ public class AttributeGameTest {
 
         assertTrue(helper, "a body on the server level is the authority", system.isAuthority());
         assertTrue(helper, "so its effects apply", system.applyEffectToSelf(damageOne()));
-        assertEq(helper, "which is what a GameTest's level always is", 19f,
-                system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(
+                helper, "which is what a GameTest's level always is", 19f, system.attribute(AttributeSets.HEALTH), EPS);
         helper.succeed();
     }
 
@@ -164,8 +159,7 @@ public class AttributeGameTest {
     @PrefixGameTestTemplate(false)
     public static void abodyThatDoesNotDecideAppliesNothing(GameTestHelper helper) {
         AbilitySystemComponent system = loaded(new NotTheAuthority());
-        assertEq(helper, "it starts where every body starts", 20f,
-                system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(helper, "it starts where every body starts", 20f, system.attribute(AttributeSets.HEALTH), EPS);
 
         assertTrue(helper, "the application is refused", !system.applyEffectToSelf(damageOne()));
         assertEq(helper, "and nothing moved", 20f, system.attribute(AttributeSets.HEALTH), EPS);
@@ -191,16 +185,17 @@ public class AttributeGameTest {
     @PrefixGameTestTemplate(false)
     public static void aPeriodicBiteIsAnnouncedRatherThanLeftToTheAudit(GameTestHelper helper) {
         AbilitySystemComponent system = loaded();
-        EffectDef poison = EffectDef.builder("es:test_poison").lasting(30f).every(1f, false)
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)).build();
+        EffectDef poison = EffectDef.builder("es:test_poison")
+                .lasting(30f)
+                .every(1f, false)
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
+                .build();
         system.applyEffectToSelf(poison);
 
         system.clearStateDirty();
         system.updateTick(0.5f);
-        assertTrue(helper, "half a period in, nothing has happened and nothing is claimed",
-                !system.isStateDirty());
-        assertEq(helper, "the health has not moved either", 20f,
-                system.attribute(AttributeSets.HEALTH), EPS);
+        assertTrue(helper, "half a period in, nothing has happened and nothing is claimed", !system.isStateDirty());
+        assertEq(helper, "the health has not moved either", 20f, system.attribute(AttributeSets.HEALTH), EPS);
 
         system.updateTick(0.5f);
         assertEq(helper, "now it has bitten", 19f, system.attribute(AttributeSets.HEALTH), EPS);

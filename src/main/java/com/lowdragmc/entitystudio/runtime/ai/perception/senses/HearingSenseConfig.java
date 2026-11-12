@@ -13,7 +13,9 @@ public class HearingSenseConfig extends AISenseConfig {
 
     /** How far a noise of loudness 1 is heard, blocks — Unreal's {@code HearingRange}; a louder one farther, in step. */
     @Configurable(name = "es.perception.hearing.range", tips = "es.perception.hearing.range.tips")
-    @ConfigNumber(range = {0f, 256f}, wheel = 1f)
+    @ConfigNumber(
+            range = {0f, 256f},
+            wheel = 1f)
     public float hearingRange = 30f;
 
     @Configurable(name = "es.perception.detect_enemies", tips = "es.perception.detect_enemies.tips")

@@ -1,17 +1,16 @@
 package com.lowdragmc.entitystudio.core.navigation.follow;
 
-import com.lowdragmc.entitystudio.core.navigation.NavPath;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.navigation.NavPath;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Following a path, without a world</b> (doc 50 §5.4, §5.5): the request's ids and states as Unreal's, a request
@@ -130,8 +129,10 @@ class PathFollowerTest {
         assertEquals(PathFollowingStatus.WAITING, follower.status());
         assertEquals(List.of(first), notices.ids);
 
-        assertEquals(PathFollower.INVALID_REQUEST, follower.requestMove(corner(),
-                new PathFollower.Goal(0, 0, 0, -2f, true, 0f, 0f), 0), "a negative radius other than −1 is refused");
+        assertEquals(
+                PathFollower.INVALID_REQUEST,
+                follower.requestMove(corner(), new PathFollower.Goal(0, 0, 0, -2f, true, 0f, 0f), 0),
+                "a negative radius other than −1 is refused");
         assertEquals(second, follower.requestId(), "and the move under way is untouched");
     }
 
@@ -140,13 +141,14 @@ class PathFollowerTest {
         Notices notices = new Notices();
         PathFollower follower = follower(notices);
         long first = follower.requestMove(corner(), PathFollower.Goal.at(5.5, 0, 6.5), 0);
-        long second = follower.requestMove(null, PathFollower.Goal.at(9, 0, 9), PathFollowingResult.FORCED_SCRIPT
-                | PathFollowingResult.SUCCESS);
+        long second = follower.requestMove(
+                null, PathFollower.Goal.at(9, 0, 9), PathFollowingResult.FORCED_SCRIPT | PathFollowingResult.SUCCESS);
 
         PathFollowingResult replaced = notices.last();
         assertEquals(first, notices.ids.get(0));
         assertEquals(PathFollowingResult.Code.ABORTED, replaced.code());
-        assertTrue(replaced.has(PathFollowingResult.USER_ABORT) && replaced.has(PathFollowingResult.NEW_REQUEST)
+        assertTrue(replaced.has(PathFollowingResult.USER_ABORT)
+                && replaced.has(PathFollowingResult.NEW_REQUEST)
                 && replaced.has(PathFollowingResult.FORCED_SCRIPT));
         assertFalse(replaced.has(PathFollowingResult.SUCCESS), "an abort carries no outcome bits");
         assertTrue(replaced.isInterrupted());
@@ -208,8 +210,8 @@ class PathFollowerTest {
         assertFalse(follower.abortMove(PathFollowingResult.MOVEMENT_STOP, PathFollower.ANY_REQUEST), "nothing to stop");
         long id = follower.requestMove(corner(), PathFollower.Goal.at(5.5, 0, 6.5), 0);
         assertFalse(follower.abortMove(0, id + 1000), "another request's id");
-        assertTrue(follower.abortMove(PathFollowingResult.MOVEMENT_STOP | PathFollowingResult.BLOCKED,
-                PathFollower.ANY_REQUEST));
+        assertTrue(follower.abortMove(
+                PathFollowingResult.MOVEMENT_STOP | PathFollowingResult.BLOCKED, PathFollower.ANY_REQUEST));
         assertEquals(PathFollowingResult.Code.ABORTED, notices.last().code());
         assertTrue(notices.last().has(PathFollowingResult.MOVEMENT_STOP));
         assertFalse(notices.last().has(PathFollowingResult.BLOCKED));
@@ -313,8 +315,11 @@ class PathFollowerTest {
         assertEquals(under, notices.ids.get(0));
         PathFollowingResult replaced = notices.results.get(0);
         assertEquals(PathFollowingResult.Code.ABORTED, replaced.code());
-        assertTrue(replaced.has(PathFollowingResult.NEW_REQUEST) && replaced.has(PathFollowingResult.FORCED_SCRIPT)
-                && replaced.has(PathFollowingResult.USER_ABORT), "forced, a new request: " + replaced);
+        assertTrue(
+                replaced.has(PathFollowingResult.NEW_REQUEST)
+                        && replaced.has(PathFollowingResult.FORCED_SCRIPT)
+                        && replaced.has(PathFollowingResult.USER_ABORT),
+                "forced, a new request: " + replaced);
         assertTrue(notices.last().isSuccess() && notices.last().has(PathFollowingResult.ALREADY_AT_GOAL));
     }
 
@@ -365,7 +370,8 @@ class PathFollowerTest {
         follower.follow(body(5.6, 0, 0.5), DT, out);
         follower.follow(body(5.5, -0.5, 6.5 - 0.49), DT, out);
         assertEquals(2, notices.ids.size());
-        assertTrue(notices.last().isSuccess(),
+        assertTrue(
+                notices.last().isSuccess(),
                 "within the goal's own radius, and 1.4 under it: its half height and ours × 1.05 reach that far");
     }
 
@@ -377,7 +383,8 @@ class PathFollowerTest {
         follower.requestMove(corner(), new PathFollower.Goal(5.5, 0, 6.5, 0f, false, 0f, 0f), 0);
         follower.follow(body(5.45, 0, 0.5), DT, out);
         assertEquals(1, follower.segmentEnd());
-        assertEquals(4.317, Math.hypot(out.vx, out.vz), 1.0E-6, "a twentieth of a block from the corner, still full speed");
+        assertEquals(
+                4.317, Math.hypot(out.vx, out.vz), 1.0E-6, "a twentieth of a block from the corner, still full speed");
         follower.follow(body(4.0, 0, 0.5), DT, out);
         assertEquals(1.5 / DT, Math.hypot(out.vx, out.vz), 1.0E-6, "far from it, where it should be next tick");
         assertEquals(1.0, out.faceX, 1.0E-9, "facing the way");
@@ -532,9 +539,11 @@ class PathFollowerTest {
         }
         assertEquals(PathFollowingResult.Code.BLOCKED, notices.last().code());
         assertTrue(notices.last().has(PathFollowingResult.PARTIAL_PATH));
-        assertEquals(168.5, body.z, 0.5, "given up once 208 blocks were walked — the forty it was flung not among them");
+        assertEquals(
+                168.5, body.z, 0.5, "given up once 208 blocks were walked — the forty it was flung not among them");
 
-        follower.requestMove(path(true, 0.5, 0, 0.5, START, 0.5, 0, 300.5, WALK), PathFollower.Goal.at(10.5, 0, 0.5), 0);
+        follower.requestMove(
+                path(true, 0.5, 0, 0.5, START, 0.5, 0, 300.5, WALK), PathFollower.Goal.at(10.5, 0, 0.5), 0);
         body = body(0.5, 0, 0.5);
         int told = notices.ids.size();
         for (int i = 0; i < 2000 && !out.repath; i++) {
@@ -557,7 +566,8 @@ class PathFollowerTest {
         // a goal 300 blocks off across: the way round it grows no longer than 448 blocks past straight — given up at
         // 300 + 448 + 128 = 876 blocks walked, not at 8 × 300 + 128 (review D6: an island across the water, its shore
         // walked round for ten minutes)
-        follower.requestMove(frontier(0.5, 0, 0.5, START, 0.5, 0, 1200.5, WALK), PathFollower.Goal.at(300.5, 0, 0.5), 0);
+        follower.requestMove(
+                frontier(0.5, 0, 0.5, START, 0.5, 0, 1200.5, WALK), PathFollower.Goal.at(300.5, 0, 0.5), 0);
         body = body(0.5, 0, 0.5);
         told = notices.ids.size();
         for (int i = 0; i < 8000 && notices.ids.size() == told; i++) {
@@ -679,8 +689,10 @@ class PathFollowerTest {
         follower.follow(body(2.0, -1.6, 0.5), DT, out);
         assertTrue(out.repath, "fallen below a walk");
 
-        follower.requestMove(path(false, 0.5, 3, 0.5, START, 1.5, 0, 0.5, DROP, 6.5, 0, 0.5, WALK),
-                PathFollower.Goal.at(6.5, 0, 0.5), 0);
+        follower.requestMove(
+                path(false, 0.5, 3, 0.5, START, 1.5, 0, 0.5, DROP, 6.5, 0, 0.5, WALK),
+                PathFollower.Goal.at(6.5, 0, 0.5),
+                0);
         follower.follow(body(0.9, 3, 0.5), DT, out);
         assertFalse(out.repath, "a drop goes down by design");
     }
@@ -690,8 +702,10 @@ class PathFollowerTest {
     @Test
     void aJumpIsPressedAtTheTakeOffLetGoAndPressedAgainAfterAFailedTry() {
         PathFollower follower = new PathFollower();
-        follower.requestMove(path(false, 0.5, 0, 0.5, START, 3.5, 0, 0.5, WALK, 4.5, 1, 0.5, JUMP, 8.5, 1, 0.5, WALK),
-                PathFollower.Goal.at(8.5, 1, 0.5), 0);
+        follower.requestMove(
+                path(false, 0.5, 0, 0.5, START, 3.5, 0, 0.5, WALK, 4.5, 1, 0.5, JUMP, 8.5, 1, 0.5, WALK),
+                PathFollower.Goal.at(8.5, 1, 0.5),
+                0);
         PathFollower.Command out = new PathFollower.Command();
         follower.follow(body(3.0, 0, 0.5), DT, out);
         assertEquals(1, follower.segmentEnd());
@@ -718,8 +732,9 @@ class PathFollowerTest {
     @Test
     void aLadderIsClimbedWithTheJumpHeldAndCentredOn() {
         PathFollower follower = new PathFollower();
-        NavPath ladder = path(false, 0.5, 0, 0.5, START, 1.5, 0, 0.5, WALK, 1.5, 1, 0.5, CLIMB, 1.5, 2, 0.5, CLIMB,
-                2.5, 3, 0.5, CLIMB, 6.5, 3, 0.5, WALK);
+        NavPath ladder = path(
+                false, 0.5, 0, 0.5, START, 1.5, 0, 0.5, WALK, 1.5, 1, 0.5, CLIMB, 1.5, 2, 0.5, CLIMB, 2.5, 3, 0.5,
+                CLIMB, 6.5, 3, 0.5, WALK);
         follower.requestMove(ladder, PathFollower.Goal.at(6.5, 3, 0.5), 0);
         PathFollower.Command out = new PathFollower.Command();
         PathFollower.Body foot = body(1.5, 0, 0.5);
@@ -742,13 +757,16 @@ class PathFollowerTest {
         assertTrue(out.jump && out.vx > 0, "up and over");
 
         // and down again, from the top of what it climbs down into
-        follower.requestMove(path(false, 1.5, 3, 0.5, START, 0.5, 2, 0.5, CLIMB, 0.5, 0, 0.5, CLIMB),
-                PathFollower.Goal.at(0.5, 0, 0.5), 0);
+        follower.requestMove(
+                path(false, 1.5, 3, 0.5, START, 0.5, 2, 0.5, CLIMB, 0.5, 0, 0.5, CLIMB),
+                PathFollower.Goal.at(0.5, 0, 0.5),
+                0);
         follower.follow(body(1.2, 3, 0.5), DT, out);
         assertFalse(out.descend, "not over it yet");
         follower.follow(body(0.7, 3, 0.5), DT, out);
         assertTrue(out.descend && !out.jump, "standing over it: let go of the top");
-        assertTrue(Math.hypot(out.vx, out.vz) >= 4.317f - 1.0E-6,
+        assertTrue(
+                Math.hypot(out.vx, out.vz) >= 4.317f - 1.0E-6,
                 "and walking on through: centred over a ladder, a body stands on its plate");
         PathFollower.Body sliding = body(0.45, 2.5, 0.5);
         sliding.climbing = true;
@@ -760,8 +778,10 @@ class PathFollowerTest {
     @Test
     void aShutDoorIsWalkedUpToStoodAtAndOpenedBeforeGoingThrough() {
         PathFollower follower = new PathFollower();
-        follower.requestMove(path(false, 0.5, 0, 0.5, START, 3.5, 0, 0.5, WALK, 4.5, 0, 0.5, DOOR, 5.5, 0, 0.5, WALK),
-                PathFollower.Goal.at(5.5, 0, 0.5), 0);
+        follower.requestMove(
+                path(false, 0.5, 0, 0.5, START, 3.5, 0, 0.5, WALK, 4.5, 0, 0.5, DOOR, 5.5, 0, 0.5, WALK),
+                PathFollower.Goal.at(5.5, 0, 0.5),
+                0);
         PathFollower.Command out = new PathFollower.Command();
         follower.follow(body(3.3, 0, 0.5), DT, out);
         assertEquals(1, follower.segmentEnd());
@@ -789,8 +809,10 @@ class PathFollowerTest {
                 xyz[2] += 3.0 / 32.0;
             }
         });
-        follower.requestMove(path(false, 0.5, 0, 0.5, START, 3.5, 0, 0.5, WALK, 4.5, 0, 0.5, WALK, 5.5, 0, 0.5, WALK),
-                PathFollower.Goal.at(5.5, 0, 0.5), 0);
+        follower.requestMove(
+                path(false, 0.5, 0, 0.5, START, 3.5, 0, 0.5, WALK, 4.5, 0, 0.5, WALK, 5.5, 0, 0.5, WALK),
+                PathFollower.Goal.at(5.5, 0, 0.5),
+                0);
         PathFollower.Command out = new PathFollower.Command();
         follower.follow(body(3.5, 0, 0.5), DT, out);
         assertEquals(2, follower.segmentEnd());
@@ -800,8 +822,10 @@ class PathFollowerTest {
     @Test
     void aSwimmerIsAskedForTheVerticalAsWell() {
         PathFollower follower = new PathFollower();
-        follower.requestMove(path(false, 0.5, 0, 0.5, START, 5.5, 0, 0.5, SWIM, 6.5, 1, 0.5, WALK),
-                PathFollower.Goal.at(6.5, 1, 0.5), 0);
+        follower.requestMove(
+                path(false, 0.5, 0, 0.5, START, 5.5, 0, 0.5, SWIM, 6.5, 1, 0.5, WALK),
+                PathFollower.Goal.at(6.5, 1, 0.5),
+                0);
         PathFollower.Command out = new PathFollower.Command();
         PathFollower.Body deep = body(1.0, -0.7, 0.5);
         deep.swimming = true;
@@ -829,12 +853,13 @@ class PathFollowerTest {
         Notices notices = new Notices();
         PathFollower follower = follower(notices);
         // round a wall between z 2.5 and 4.5: out along x, up z, back along x and down to the goal beside the start
-        NavPath round = path(false, 0.5, 0, 2.5, START, 6.5, 0, 2.5, WALK, 6.5, 0, 6.5, WALK, 2.5, 0, 6.5, WALK,
-                2.5, 0, 4.5, WALK);
+        NavPath round = path(
+                false, 0.5, 0, 2.5, START, 6.5, 0, 2.5, WALK, 6.5, 0, 6.5, WALK, 2.5, 0, 6.5, WALK, 2.5, 0, 4.5, WALK);
         follower.requestMove(round, new PathFollower.Goal(2.5, 0, 4.5, 2f, true, 0f, 0f), 0);
         PathFollower.Command out = new PathFollower.Command();
         follower.follow(body(2.5, 0, 2.5), DT, out);
-        assertTrue(notices.ids.isEmpty(), "two across from the goal — within 2.33 — but on the first stretch: not there");
+        assertTrue(
+                notices.ids.isEmpty(), "two across from the goal — within 2.33 — but on the first stretch: not there");
         follower.follow(body(6.6, 0, 2.5), DT, out);
         follower.follow(body(6.5, 0, 6.6), DT, out);
         follower.follow(body(4.0, 0, 6.5), DT, out);
@@ -905,7 +930,8 @@ class PathFollowerTest {
         follower.follow(body(3.0, 2.0, 0.5), DT, out);
         assertTrue(out.repath, "a block under the ledge");
 
-        follower.requestMove(path(false, 0.5, 0, 0.5, START, 20.5, 2, 0.5, WALK), PathFollower.Goal.at(20.5, 2, 0.5), 0);
+        follower.requestMove(
+                path(false, 0.5, 0, 0.5, START, 20.5, 2, 0.5, WALK), PathFollower.Goal.at(20.5, 2, 0.5), 0);
         follower.follow(body(4.5, 2.0, 0.5), DT, out);
         assertFalse(out.repath, "at the top of the stairs: 1.6 over the line, under the higher end");
     }
@@ -919,8 +945,10 @@ class PathFollowerTest {
         Notices notices = new Notices();
         PathFollower follower = follower(notices);
         PathFollower.Command out = new PathFollower.Command();
-        follower.requestMove(path(false, 0.5, 0, 0.5, START, 0.5, 1, 0.5, CLIMB, 0.5, 2, 0.5, CLIMB,
-                0.5, 3, 0.5, CLIMB), PathFollower.Goal.at(0.5, 3, 0.5), 0);
+        follower.requestMove(
+                path(false, 0.5, 0, 0.5, START, 0.5, 1, 0.5, CLIMB, 0.5, 2, 0.5, CLIMB, 0.5, 3, 0.5, CLIMB),
+                PathFollower.Goal.at(0.5, 3, 0.5),
+                0);
         PathFollower.Body climbing = body(0.5, 2.2, 0.5);
         climbing.climbing = true;
         follower.follow(climbing, DT, out);
@@ -928,8 +956,10 @@ class PathFollowerTest {
         assertTrue(notices.ids.isEmpty(), "0.8 under the goal, within its height — but on the ladder: not ended");
         assertTrue(out.jump, "still climbing");
 
-        follower.requestMove(path(false, 0.5, 0, 0.5, START, 0.5, 1, 0.5, CLIMB, 0.5, 2, 0.5, CLIMB),
-                PathFollower.Goal.at(0.5, 2, 0.5), 0);
+        follower.requestMove(
+                path(false, 0.5, 0, 0.5, START, 0.5, 1, 0.5, CLIMB, 0.5, 2, 0.5, CLIMB),
+                PathFollower.Goal.at(0.5, 2, 0.5),
+                0);
         PathFollower.Body under = body(0.5, 0.55, 0.5);
         under.climbing = true;
         follower.follow(under, DT, out);
@@ -942,8 +972,10 @@ class PathFollowerTest {
     void aJumpThatKeepsFailingIsStuckToo() {
         Notices notices = new Notices();
         PathFollower follower = follower(notices);
-        follower.requestMove(path(false, 0.5, 0, 0.5, START, 2.5, 0, 0.5, WALK, 3.5, 1, 0.5, JUMP, 6.5, 1, 0.5, WALK),
-                PathFollower.Goal.at(6.5, 1, 0.5), 0);
+        follower.requestMove(
+                path(false, 0.5, 0, 0.5, START, 2.5, 0, 0.5, WALK, 3.5, 1, 0.5, JUMP, 6.5, 1, 0.5, WALK),
+                PathFollower.Goal.at(6.5, 1, 0.5),
+                0);
         PathFollower.Command out = new PathFollower.Command();
         int ticks = 0;
         while (notices.ids.isEmpty() && ticks < 2000) {
@@ -978,8 +1010,10 @@ class PathFollowerTest {
     @Test
     void standingOnAPointTheFacingIsLeftAlone() {
         PathFollower follower = new PathFollower();
-        follower.requestMove(path(false, 0.5, 0, 0.5, START, 4.5, 0, 0.5, WALK),
-                new PathFollower.Goal(4.5, 0, 0.5, 0f, false, 0f, 0f), 0);
+        follower.requestMove(
+                path(false, 0.5, 0, 0.5, START, 4.5, 0, 0.5, WALK),
+                new PathFollower.Goal(4.5, 0, 0.5, 0f, false, 0f, 0f),
+                0);
         PathFollower.Command out = new PathFollower.Command();
         follower.follow(body(4.47, 0, 0.53), DT, out);
         assertTrue(out.active);
@@ -1006,8 +1040,10 @@ class PathFollowerTest {
     void itIsSteeredAtThePointItWalksToAndOnTheLastStretchAtTheGoal() {
         PathFollower follower = new PathFollower();
         assertNull(follower.aim(), "nothing followed: nowhere");
-        follower.requestMove(path(false, 0.5, 0, 0.5, START, 4.5, 0, 0.5, WALK, 8.5, 0, 0.5, WALK),
-                PathFollower.Goal.at(8.3, 0, 0.7), 0);
+        follower.requestMove(
+                path(false, 0.5, 0, 0.5, START, 4.5, 0, 0.5, WALK, 8.5, 0, 0.5, WALK),
+                PathFollower.Goal.at(8.3, 0, 0.7),
+                0);
         PathFollower.Command out = new PathFollower.Command();
         follower.follow(body(0.5, 0, 0.5), DT, out);
         double[] aim = follower.aim();
@@ -1023,15 +1059,27 @@ class PathFollowerTest {
 
     @Test
     void aResultReadsAsUnrealsDoes() {
-        assertEquals("Success[Success]", PathFollowingResult.of(PathFollowingResult.Code.SUCCESS, 0).toString());
-        assertEquals("Aborted[UserAbort NewRequest]", PathFollowingResult.of(PathFollowingResult.Code.ABORTED,
-                PathFollowingResult.NEW_REQUEST).toString());
-        assertEquals("Blocked[Blocked PartialPath]", PathFollowingResult.of(PathFollowingResult.Code.BLOCKED,
-                PathFollowingResult.PARTIAL_PATH).toString());
-        assertEquals("Invalid[]", PathFollowingResult.of(PathFollowingResult.Code.INVALID, 0).toString());
-        assertEquals("Aborted[UserAbort Game0 Game2]", PathFollowingResult.of(PathFollowingResult.Code.ABORTED,
-                1 << PathFollowingResult.FIRST_GAMEPLAY_FLAG_SHIFT
-                        | 1 << PathFollowingResult.FIRST_GAMEPLAY_FLAG_SHIFT + 2).toString(),
+        assertEquals(
+                "Success[Success]",
+                PathFollowingResult.of(PathFollowingResult.Code.SUCCESS, 0).toString());
+        assertEquals(
+                "Aborted[UserAbort NewRequest]",
+                PathFollowingResult.of(PathFollowingResult.Code.ABORTED, PathFollowingResult.NEW_REQUEST)
+                        .toString());
+        assertEquals(
+                "Blocked[Blocked PartialPath]",
+                PathFollowingResult.of(PathFollowingResult.Code.BLOCKED, PathFollowingResult.PARTIAL_PATH)
+                        .toString());
+        assertEquals(
+                "Invalid[]",
+                PathFollowingResult.of(PathFollowingResult.Code.INVALID, 0).toString());
+        assertEquals(
+                "Aborted[UserAbort Game0 Game2]",
+                PathFollowingResult.of(
+                                PathFollowingResult.Code.ABORTED,
+                                1 << PathFollowingResult.FIRST_GAMEPLAY_FLAG_SHIFT
+                                        | 1 << PathFollowingResult.FIRST_GAMEPLAY_FLAG_SHIFT + 2)
+                        .toString(),
                 "a game's own flags, numbered from its first as Unreal's are");
     }
 
@@ -1039,9 +1087,16 @@ class PathFollowerTest {
 
     /** Walked to x 4.5, then across link 3 to x 9.5 — a gap no ground spans — and on to x 12.5. */
     private static NavPath acrossLink() {
-        return new NavPath(new double[]{0.5, 0, 0.5, 4.5, 0, 0.5, 9.5, 0, 0.5, 12.5, 0, 0.5},
-                new byte[]{NavPath.START, NavPath.WALK, NavPath.LINK, NavPath.WALK}, new float[]{0, 1, 2, 3}, false,
-                false, 4, new long[0], new long[0], new int[]{-1, -1, 3, -1});
+        return new NavPath(
+                new double[] {0.5, 0, 0.5, 4.5, 0, 0.5, 9.5, 0, 0.5, 12.5, 0, 0.5},
+                new byte[] {NavPath.START, NavPath.WALK, NavPath.LINK, NavPath.WALK},
+                new float[] {0, 1, 2, 3},
+                false,
+                false,
+                4,
+                new long[0],
+                new long[0],
+                new int[] {-1, -1, 3, -1});
     }
 
     /** A smart link that takes every body, and what it was told. */
@@ -1130,8 +1185,13 @@ class PathFollowerTest {
             follower.follow(body, DT, out);
             askedAgain |= out.repath;
             if (out.repath) {
-                follower.setPath(new NavPath(new double[]{body.x, 0, 0.5, 12.5, 0, 0.5},
-                        new byte[]{NavPath.START, NavPath.WALK}, new float[]{0, 1}, false, 2, new long[0],
+                follower.setPath(new NavPath(
+                        new double[] {body.x, 0, 0.5, 12.5, 0, 0.5},
+                        new byte[] {NavPath.START, NavPath.WALK},
+                        new float[] {0, 1},
+                        false,
+                        2,
+                        new long[0],
                         new long[0]));
             }
             move(body, out);
@@ -1192,18 +1252,19 @@ class PathFollowerTest {
         PathFollower follower = follower(notices);
         long[] id = new long[1];
         int[] started = new int[1];
-        follower.setLinks(any -> new com.lowdragmc.entitystudio.core.navigation.NavLinkCustom() {
-            @Override
-            public boolean onLinkMoveStarted(Object pathFollowing, double x, double y, double z) {
-                started[0]++;
-                follower.abortMove(0, id[0]);
-                return true;
-            }
+        follower.setLinks(
+                any -> new com.lowdragmc.entitystudio.core.navigation.NavLinkCustom() {
+                    @Override
+                    public boolean onLinkMoveStarted(Object pathFollowing, double x, double y, double z) {
+                        started[0]++;
+                        follower.abortMove(0, id[0]);
+                        return true;
+                    }
 
-            @Override
-            public void onLinkMoveFinished(Object pathFollowing) {
-            }
-        }, follower);
+                    @Override
+                    public void onLinkMoveFinished(Object pathFollowing) {}
+                },
+                follower);
         id[0] = follower.requestMove(acrossLink(), PathFollower.Goal.at(12.5, 0, 0.5), 0);
         PathFollower.Body body = body(0.5, 0, 0.5);
         PathFollower.Command out = new PathFollower.Command();
@@ -1223,9 +1284,16 @@ class PathFollowerTest {
         Notices notices = new Notices();
         PathFollower follower = follower(notices);
         follower.setLinks(id -> null, follower);
-        NavPath toLink = new NavPath(new double[]{0.5, 0, 0.5, 4.5, 0, 0.5, 9.5, 0, 0.5},
-                new byte[]{NavPath.START, NavPath.WALK, NavPath.LINK}, new float[]{0, 1, 2}, true, false, 3,
-                new long[0], new long[0], new int[]{-1, -1, 3});
+        NavPath toLink = new NavPath(
+                new double[] {0.5, 0, 0.5, 4.5, 0, 0.5, 9.5, 0, 0.5},
+                new byte[] {NavPath.START, NavPath.WALK, NavPath.LINK},
+                new float[] {0, 1, 2},
+                true,
+                false,
+                3,
+                new long[0],
+                new long[0],
+                new int[] {-1, -1, 3});
         follower.requestMove(toLink, PathFollower.Goal.at(20.5, 0, 0.5), 0);
         PathFollower.Body body = body(0.5, 0, 0.5);
         PathFollower.Command out = new PathFollower.Command();

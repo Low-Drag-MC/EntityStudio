@@ -9,9 +9,8 @@ import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Interruptible Window</b> — a span of a move's montage in which the abilities it lists may cut the move short: the
@@ -34,13 +33,15 @@ public final class InterruptWindowNotify extends ConfiguredStateNotify<Void> imp
     public static final String ID = "es:interrupt_window";
     public static final NotifyType<InterruptWindowNotify> TYPE = NotifyTypes.register(
             // a montage's own track is all InterruptWindows reads: a clip is played by several moves
-            NotifyType.builder(ID, NotifyKind.STATE, InterruptWindowNotify::new).montageOnly().color(0xFF7FD36A).build());
+            NotifyType.builder(ID, NotifyKind.STATE, InterruptWindowNotify::new)
+                    .montageOnly()
+                    .color(0xFF7FD36A)
+                    .build());
 
     @Configurable(name = "es.notify.interrupt.by", tips = "es.notify.interrupt.by.tips")
     private GameplayTagContainer interruptibleBy = new GameplayTagContainer();
 
-    public InterruptWindowNotify() {
-    }
+    public InterruptWindowNotify() {}
 
     public InterruptWindowNotify(List<String> abilityTags) {
         interruptibleBy = GameplayTagContainer.ofNames(abilityTags);
@@ -81,6 +82,5 @@ public final class InterruptWindowNotify extends ConfiguredStateNotify<Void> imp
     }
 
     @Override
-    public void end(NotifyContext ctx, @Nullable Void state) {
-    }
+    public void end(NotifyContext ctx, @Nullable Void state) {}
 }

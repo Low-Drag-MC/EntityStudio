@@ -3,17 +3,15 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.control.BoneControlSpace;
 import com.lowdragmc.entitystudio.core.animgraph.control.TwoBoneIKSettings;
-import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
-import net.minecraft.network.chat.Component;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
+import org.joml.Vector3f;
 
 /**
  * <b>Two Bone IK</b> — Unreal's node of the same name: the IK bone in the title, the effector and
@@ -31,10 +29,10 @@ public class TwoBoneIKEditorNode extends SkeletalControlEditorNode {
     public static final String IK_CATEGORY = "es.two_bone_ik.category.ik";
     public static final String EFFECTOR_CATEGORY = "es.two_bone_ik.category.effector";
     public static final String JOINT_TARGET_CATEGORY = "es.two_bone_ik.category.joint_target";
-    static final List<String> IK_FIELDS = List.of("allowStretching", "startStretchRatio", "maxStretchScale",
-            "allowTwist", "twistAxis");
-    static final List<String> EFFECTOR_FIELDS = List.of("effectorLocationSpace", "effectorTarget",
-            "takeRotationFromEffectorSpace", "maintainEffectorRelRot");
+    static final List<String> IK_FIELDS =
+            List.of("allowStretching", "startStretchRatio", "maxStretchScale", "allowTwist", "twistAxis");
+    static final List<String> EFFECTOR_FIELDS = List.of(
+            "effectorLocationSpace", "effectorTarget", "takeRotationFromEffectorSpace", "maintainEffectorRelRot");
     static final List<String> JOINT_TARGET_FIELDS = List.of("jointTargetLocationSpace", "jointTarget");
 
     private final SettingsRows rows = new SettingsRows(this, DEFAULTS);
@@ -64,9 +62,15 @@ public class TwoBoneIKEditorNode extends SkeletalControlEditorNode {
     @Override
     protected void defineOwnCategories(IOptionDefinitionContext context) {
         rows.category(context, "ikCategory", IK_CATEGORY, () -> rows.group(IK_CATEGORY, false, IK_FIELDS));
-        rows.category(context, "effectorCategory", EFFECTOR_CATEGORY,
+        rows.category(
+                context,
+                "effectorCategory",
+                EFFECTOR_CATEGORY,
                 () -> rows.group(EFFECTOR_CATEGORY, false, EFFECTOR_FIELDS));
-        rows.category(context, "jointTargetCategory", JOINT_TARGET_CATEGORY,
+        rows.category(
+                context,
+                "jointTargetCategory",
+                JOINT_TARGET_CATEGORY,
                 () -> rows.group(JOINT_TARGET_CATEGORY, false, JOINT_TARGET_FIELDS));
     }
 
@@ -74,10 +78,12 @@ public class TwoBoneIKEditorNode extends SkeletalControlEditorNode {
     protected void defineOwnPorts(IPortDefinitionContext context) {
         context.addInputPort("effectorLocation", AnimTypeHandles.VECTOR)
                 .withDisplayName(Component.translatable("es.node.port.effector_location"))
-                .withDefaultValue(new Vector3f()).build();
+                .withDefaultValue(new Vector3f())
+                .build();
         context.addInputPort("jointTargetLocation", AnimTypeHandles.VECTOR)
                 .withDisplayName(Component.translatable("es.node.port.joint_target_location"))
-                .withDefaultValue(new Vector3f()).build();
+                .withDefaultValue(new Vector3f())
+                .build();
     }
 
     @Override
@@ -101,10 +107,12 @@ public class TwoBoneIKEditorNode extends SkeletalControlEditorNode {
         refs.add(new BoneRef("ikBone", "es.node.option.ik_bone", ikBone()));
         refs.add(new BoneRef("lowerBone", "es.node.option.lower_bone", boneOption("lowerBone")));
         // the two target bones are read only for the spaces that need one
-        if (BoneControlSpace.needsBone(readStringOption("effectorLocationSpace", DEFAULTS.effectorLocationSpace.name()))) {
+        if (BoneControlSpace.needsBone(
+                readStringOption("effectorLocationSpace", DEFAULTS.effectorLocationSpace.name()))) {
             refs.add(new BoneRef("effectorTarget", "es.two_bone_ik.effector_target", boneOption("effectorTarget")));
         }
-        if (BoneControlSpace.needsBone(readStringOption("jointTargetLocationSpace", DEFAULTS.jointTargetLocationSpace.name()))) {
+        if (BoneControlSpace.needsBone(
+                readStringOption("jointTargetLocationSpace", DEFAULTS.jointTargetLocationSpace.name()))) {
             refs.add(new BoneRef("jointTarget", "es.two_bone_ik.joint_target", boneOption("jointTarget")));
         }
         return refs;

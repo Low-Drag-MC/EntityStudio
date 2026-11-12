@@ -6,41 +6,38 @@ import com.lowdragmc.entitystudio.core.rpc.RpcArgType;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
-import com.lowdragmc.entitystudio.runtime.rpc.EsRpcArgTypes;
-import com.lowdragmc.entitystudio.runtime.rpc.RpcArgHandles;
-import com.lowdragmc.entitystudio.runtime.rpc.RpcArgPins;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import com.lowdragmc.kilagraph.graph.core.InputPort;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
-import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
-import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
-import net.minecraft.network.chat.Component;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Function;
-import java.util.function.Supplier;
-import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
+import com.lowdragmc.entitystudio.runtime.rpc.RpcArgHandles;
+import com.lowdragmc.entitystudio.runtime.rpc.RpcArgPins;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
+import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.kilagraph.graph.core.Option;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
@@ -70,12 +67,10 @@ public final class EsScriptNodes {
     /** Group id shared by every node here, so they sort together in the node library. */
     private static final String GROUP = "es_script";
 
-    private EsScriptNodes() {
-    }
+    private EsScriptNodes() {}
 
     /** Class-load trigger; the registry scan finds the nested classes by annotation. */
-    public static void init() {
-    }
+    public static void init() {}
 
     // ---- lifecycle entries: what a ScriptComponent fires ----
 
@@ -141,6 +136,7 @@ public final class EsScriptNodes {
 
     /** The two options the script variable nodes share: which script asset, and which of its exposed variables. */
     public static final String SCRIPT_OPTION = "script";
+
     public static final String VARIABLE_OPTION = "name";
 
     /**
@@ -154,8 +150,9 @@ public final class EsScriptNodes {
         ctx.addOption(SCRIPT_OPTION, TypeHandles.STRING)
                 .withDisplayName(Component.empty())
                 .withDefaultValue("")
-                .withConfigurable((value, type) -> IConfigurable.create(group ->
-                        group.addConfigurator(InspectorFields.assetRef("es.node.option.script",
+                .withConfigurable(
+                        (value, type) -> IConfigurable.create(group -> group.addConfigurator(InspectorFields.assetRef(
+                                "es.node.option.script",
                                 ESAssetKinds.SCRIPT,
                                 () -> value.getValue() instanceof String ref ? ref : "",
                                 value::setValue))))
@@ -170,10 +167,17 @@ public final class EsScriptNodes {
                     }
                     Supplier<String> current = () -> value.getValue() instanceof String s ? s : "";
                     if (names.isEmpty()) {
-                        group.addConfigurator(new StringConfigurator("es.node.option.variable", current, value::setValue, "", false));
+                        group.addConfigurator(
+                                new StringConfigurator("es.node.option.variable", current, value::setValue, "", false));
                     } else {
-                        group.addConfigurator(new SelectorConfigurator<>("es.node.option.variable", current, value::setValue,
-                                "", false, names, Function.identity()));
+                        group.addConfigurator(new SelectorConfigurator<>(
+                                "es.node.option.variable",
+                                current,
+                                value::setValue,
+                                "",
+                                false,
+                                names,
+                                Function.identity()));
                     }
                 }))
                 .build();
@@ -199,6 +203,7 @@ public final class EsScriptNodes {
         /** What to ask: an object, or a component of one; unwired, the script's owner. */
         @InputPort
         public ESTarget target;
+
         @OutputPort
         public boolean ok;
 
@@ -209,9 +214,13 @@ public final class EsScriptNodes {
 
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            ctx.addOutputPort("value", variablePinType(optionValue(SCRIPT_OPTION, String.class, ""),
-                    optionValue(VARIABLE_OPTION, String.class, "")))
-                    .withDisplayName(Component.translatable("kg.pin.value")).build();
+            ctx.addOutputPort(
+                            "value",
+                            variablePinType(
+                                    optionValue(SCRIPT_OPTION, String.class, ""),
+                                    optionValue(VARIABLE_OPTION, String.class, "")))
+                    .withDisplayName(Component.translatable("kg.pin.value"))
+                    .build();
         }
 
         @Override
@@ -219,8 +228,8 @@ public final class EsScriptNodes {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
             String name = ctx.getOption(VARIABLE_OPTION, String.class, "");
             String scriptRef = ctx.getOption(SCRIPT_OPTION, String.class, "");
-            ScriptComponent script = scriptExposing(ScriptTargets.aimedAt(ctx, context, "Get Script Variable"),
-                    scriptRef, name, context);
+            ScriptComponent script = scriptExposing(
+                    ScriptTargets.aimedAt(ctx, context, "Get Script Variable"), scriptRef, name, context);
             ctx.setOutput("value", script == null ? null : script.readVariable(name));
             ctx.setOutput("ok", script != null);
         }
@@ -239,11 +248,13 @@ public final class EsScriptNodes {
 
         @ExecInputPort
         public ExecutionFlow trigger;
+
         @ExecOutputPort
         public ExecutionFlow next;
         /** What to ask: an object, or a component of one; unwired, the script's owner. */
         @InputPort
         public ESTarget target;
+
         @OutputPort
         public boolean ok;
 
@@ -256,8 +267,11 @@ public final class EsScriptNodes {
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
             // no build(): an input builder is registered as it is made — KilaGraph's own Set Var
             // and Print declare theirs this way, and building it again leaves the node without it
-            ctx.addInputPort("value", variablePinType(optionValue(SCRIPT_OPTION, String.class, ""),
-                    optionValue(VARIABLE_OPTION, String.class, "")))
+            ctx.addInputPort(
+                            "value",
+                            variablePinType(
+                                    optionValue(SCRIPT_OPTION, String.class, ""),
+                                    optionValue(VARIABLE_OPTION, String.class, "")))
                     .withDisplayName(Component.translatable("kg.pin.value"));
         }
 
@@ -266,8 +280,8 @@ public final class EsScriptNodes {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
             String name = ctx.getOption(VARIABLE_OPTION, String.class, "");
             String scriptRef = ctx.getOption(SCRIPT_OPTION, String.class, "");
-            ScriptComponent script = scriptExposing(ScriptTargets.aimedAt(ctx, context, "Set Script Variable"),
-                    scriptRef, name, context);
+            ScriptComponent script = scriptExposing(
+                    ScriptTargets.aimedAt(ctx, context, "Set Script Variable"), scriptRef, name, context);
             boolean ok = script != null && script.writeVariable(name, ctx.getInputRaw("value"));
             ctx.setOutput("ok", ok);
             ctx.flow("next");
@@ -283,8 +297,8 @@ public final class EsScriptNodes {
      * matches.
      */
     @Nullable
-    static ScriptComponent scriptExposing(@Nullable ESTarget aimed, String scriptRef, String name,
-                                          @Nullable ScriptContext context) {
+    static ScriptComponent scriptExposing(
+            @Nullable ESTarget aimed, String scriptRef, String name, @Nullable ScriptContext context) {
         if (aimed == null || name.isEmpty()) {
             return null;
         }
@@ -296,8 +310,10 @@ public final class EsScriptNodes {
         if (object == null) {
             return null;
         }
-        if (context != null && context.component() instanceof ScriptComponent own
-                && own.owner() == object && matches(own, scriptRef, name)) {
+        if (context != null
+                && context.component() instanceof ScriptComponent own
+                && own.owner() == object
+                && matches(own, scriptRef, name)) {
             return own;
         }
         List<ScriptComponent> scripts = object.getComponentsInChildren(ScriptComponent.class, new ArrayList<>());
@@ -327,8 +343,10 @@ public final class EsScriptNodes {
 
         @ExecInputPort
         public ExecutionFlow trigger;
+
         @ExecOutputPort
         public ExecutionFlow authority;
+
         @ExecOutputPort
         public ExecutionFlow remote;
 
@@ -348,8 +366,8 @@ public final class EsScriptNodes {
     }
 
     /** The pins every notify entry publishes. Null is normal — see {@link AnimNotify}. */
-    private static void publishNotify(ExecContext ctx, @Nullable ScriptContext context,
-                                      @Nullable NotifyContext notify) {
+    private static void publishNotify(
+            ExecContext ctx, @Nullable ScriptContext context, @Nullable NotifyContext notify) {
         ctx.setOutput("name", notify == null ? "" : notify.name());
         Entity host = context == null ? null : context.hostEntity();
         ctx.setOutput("entity", host);
@@ -378,6 +396,7 @@ public final class EsScriptNodes {
 
         @ExecOutputPort
         public ExecutionFlow next;
+
         @OutputPort
         public String name = "";
         /** The entity being animated, or null in a preview. */
@@ -410,8 +429,10 @@ public final class EsScriptNodes {
 
         @ExecOutputPort
         public ExecutionFlow next;
+
         @OutputPort
         public String name = "";
+
         @OutputPort
         public Entity entity;
         /** How long the window is, in seconds of clip time. */
@@ -446,8 +467,10 @@ public final class EsScriptNodes {
 
         @ExecOutputPort
         public ExecutionFlow next;
+
         @OutputPort
         public String name = "";
+
         @OutputPort
         public Entity entity;
         /** How much source time this delivery covered. */
@@ -485,10 +508,13 @@ public final class EsScriptNodes {
 
         @ExecOutputPort
         public ExecutionFlow next;
+
         @OutputPort
         public String name = "";
+
         @OutputPort
         public Entity entity;
+
         @OutputPort
         public boolean reachedEnd;
 
@@ -568,12 +594,14 @@ public final class EsScriptNodes {
      * Writes onto every call node in {@code model} the declaration it mirrors, before the graph is
      * written out. A caller whose entry cannot be found keeps what it last wrote.
      */
-    public static void mirrorRpcCallers(@Nullable com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model) {
+    public static void mirrorRpcCallers(
+            @Nullable com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model) {
         if (model == null) {
             return;
         }
         for (var node : new ArrayList<>(model.getNodeModels())) {
-            if (!(node instanceof NodeModel nodeModel) || !(node instanceof ICustomNodeModel custom)
+            if (!(node instanceof NodeModel nodeModel)
+                    || !(node instanceof ICustomNodeModel custom)
                     || !(custom.getNode() instanceof RpcCaller caller)) {
                 continue;
             }
@@ -592,14 +620,16 @@ public final class EsScriptNodes {
     @Nullable
     private static List<EventParams.Param> declaredRpc(
             @Nullable com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model,
-            RpcKind kind, String name) {
+            RpcKind kind,
+            String name) {
         if (model == null || name.isEmpty()) {
             return null;
         }
         for (var candidate : model.getNodeModels()) {
             if (candidate instanceof ICustomNodeModel custom
                     && custom.getNode() instanceof RpcEntry entry
-                    && entry.rpcKind() == kind && name.equals(entry.rpcName())) {
+                    && entry.rpcKind() == kind
+                    && name.equals(entry.rpcName())) {
                 return entry.rpcParams();
             }
         }
@@ -609,15 +639,18 @@ public final class EsScriptNodes {
     /** Every node in {@code model} that calls the entry {@code kind}/{@code name}. */
     static List<NodeModel> rpcCallersOf(
             @Nullable com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model,
-            RpcKind kind, String name) {
+            RpcKind kind,
+            String name) {
         List<NodeModel> callers = new ArrayList<>();
         if (model == null || name.isEmpty()) {
             return callers;
         }
         for (var node : model.getNodeModels()) {
-            if (node instanceof NodeModel nodeModel && node instanceof ICustomNodeModel custom
+            if (node instanceof NodeModel nodeModel
+                    && node instanceof ICustomNodeModel custom
                     && custom.getNode() instanceof RpcCaller caller
-                    && caller.rpcKind() == kind && name.equals(caller.rpcName())) {
+                    && caller.rpcKind() == kind
+                    && name.equals(caller.rpcName())) {
                 callers.add(nodeModel);
             }
         }
@@ -643,10 +676,10 @@ public final class EsScriptNodes {
         ctx.addOption(EventParams.OPTION, TypeHandles.STRING)
                 .withDisplayName(Component.empty())
                 .withDefaultValue("")
-                .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(
-                        EventParams.rows(() -> node instanceof RpcEntry entry ? entry.rpcParams() : List.of(),
-                                after -> commitRpcParams(node, after),
-                                RpcArgHandles::pickable))))
+                .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(EventParams.rows(
+                        () -> node instanceof RpcEntry entry ? entry.rpcParams() : List.of(),
+                        after -> commitRpcParams(node, after),
+                        RpcArgHandles::pickable))))
                 .build();
     }
 
@@ -664,15 +697,19 @@ public final class EsScriptNodes {
         if (!(node.getNodeModel() instanceof NodeModel model) || !(node instanceof RpcEntry entry)) {
             return;
         }
-        EventParams.redeclare(model.getGraphModel(), model,
+        EventParams.redeclare(
+                model.getGraphModel(),
+                model,
                 rpcCallersOf(model.getGraphModel(), entry.rpcKind(), entry.rpcName()),
-                entry.rpcParams(), after);
+                entry.rpcParams(),
+                after);
     }
 
     /** What an entry declares; empty for one that never has. */
     static List<EventParams.Param> rpcParamsOf(@Nullable NodeModel node) {
         return node instanceof ICustomNodeModel custom && custom.getNode() instanceof RpcEntry entry
-                ? entry.rpcParams() : List.of();
+                ? entry.rpcParams()
+                : List.of();
     }
 
     /**
@@ -698,9 +735,11 @@ public final class EsScriptNodes {
             if (type == null) {
                 // a declaration naming a type this side does not have: the whole schema would
                 // disagree with the other end, so say so rather than guessing a width
-                ESRpc.warnOnce("rpc-arg-type:" + params.get(i).type(),
+                ESRpc.warnOnce(
+                        "rpc-arg-type:" + params.get(i).type(),
                         "an rpc parameter is declared as '{}', which no registered argument type "
-                                + "carries — it is sent as an empty compound", params.get(i).type());
+                                + "carries — it is sent as an empty compound",
+                        params.get(i).type());
                 type = RpcArgTypes.NBT;
             }
             types[i] = type;
@@ -712,7 +751,8 @@ public final class EsScriptNodes {
     private static void defineRpcOutputs(IPortDefinitionContext ctx, List<EventParams.Param> params) {
         for (int i = 0; i < params.size(); i++) {
             ctx.addOutputPort(EventParams.portId(i), params.get(i).type())
-                    .withDisplayName(Component.literal(params.get(i).name())).build();
+                    .withDisplayName(Component.literal(params.get(i).name()))
+                    .build();
         }
     }
 
@@ -745,9 +785,9 @@ public final class EsScriptNodes {
     private static Object arrived(ExecContext ctx, @Nullable Object value) {
         ScriptContext context = EsScriptEnv.contextOf(ctx);
         ESObject owner = context == null ? null : context.owner();
-        return RpcArgPins.arrive(value, new RpcArgPins.Side(
-                context == null ? null : context.level(),
-                owner == null ? null : owner.root()));
+        return RpcArgPins.arrive(
+                value,
+                new RpcArgPins.Side(context == null ? null : context.level(), owner == null ? null : owner.root()));
     }
 
     /**
@@ -818,6 +858,7 @@ public final class EsScriptNodes {
 
         @ExecOutputPort
         public ExecutionFlow next;
+
         @OutputPort
         public boolean local;
 
@@ -866,6 +907,7 @@ public final class EsScriptNodes {
 
         @ExecOutputPort
         public ExecutionFlow next;
+
         @OutputPort
         public boolean local;
 
@@ -910,7 +952,8 @@ public final class EsScriptNodes {
         List<EventParams.Param> params = rpcEntryParams(node, kind, name);
         for (int i = 0; i < params.size(); i++) {
             ctx.addInputPort(EventParams.portId(i), params.get(i).type())
-                    .withDisplayName(Component.literal(params.get(i).name())).build();
+                    .withDisplayName(Component.literal(params.get(i).name()))
+                    .build();
         }
     }
 
@@ -945,9 +988,11 @@ public final class EsScriptNodes {
             // a notify script, most likely: it is entered for an animated object, not for a
             // component, and a call has nothing to be addressed to. Said once, like every other
             // misuse in this layer, rather than a pin that silently reads false
-            ESRpc.warnOnce("rpc-call-no-component:" + name,
+            ESRpc.warnOnce(
+                    "rpc-call-no-component:" + name,
                     "Call RPC '{}' ran in a script no component owns (a notify script?); there is "
-                            + "nothing to call it on", name);
+                            + "nothing to call it on",
+                    name);
         }
         ctx.setOutput("sent", sent);
         ctx.flow("next");
@@ -966,8 +1011,10 @@ public final class EsScriptNodes {
 
         @ExecInputPort
         public ExecutionFlow trigger;
+
         @ExecOutputPort
         public ExecutionFlow next;
+
         @OutputPort
         public boolean sent;
 
@@ -1011,8 +1058,10 @@ public final class EsScriptNodes {
 
         @ExecInputPort
         public ExecutionFlow trigger;
+
         @ExecOutputPort
         public ExecutionFlow next;
+
         @OutputPort
         public boolean sent;
 
@@ -1056,8 +1105,10 @@ public final class EsScriptNodes {
 
         @ExecInputPort
         public ExecutionFlow trigger;
+
         @ExecOutputPort
         public ExecutionFlow next;
+
         @OutputPort
         public boolean sent;
 

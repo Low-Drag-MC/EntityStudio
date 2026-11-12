@@ -12,10 +12,9 @@ import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 /**
  * <b>Where a sense's graph is entered</b> — Unreal's {@code UAISense_Blueprint} events ({@code AISense_Blueprint.h:
@@ -29,12 +28,10 @@ public final class EsSenseNodes {
 
     public static final String GROUP = "es_sense_graph";
 
-    private EsSenseNodes() {
-    }
+    private EsSenseNodes() {}
 
     /** Class-load trigger — {@link EsSenseGraph}'s constructor calls it. */
-    public static void init() {
-    }
+    public static void init() {}
 
     /**
      * <b>One entry of a sense's graph, run</b> — put on the run as its {@code extra}: the sense, what the entry is told,
@@ -43,15 +40,21 @@ public final class EsSenseNodes {
     public static final class Run {
         private final ScriptSense sense;
         private final List<SenseEvent> events;
+
         @Nullable
         private final AIPerceptionComponent listener;
+
         @Nullable
         private final Entity body;
+
         private boolean answered;
         private float timeUntilNextUpdate;
 
-        public Run(ScriptSense sense, List<SenseEvent> events, @Nullable AIPerceptionComponent listener,
-                   @Nullable Entity body) {
+        public Run(
+                ScriptSense sense,
+                List<SenseEvent> events,
+                @Nullable AIPerceptionComponent listener,
+                @Nullable Entity body) {
             this.sense = sense;
             this.events = events;
             this.listener = listener;
@@ -105,18 +108,15 @@ public final class EsSenseNodes {
 
     /** <b>On Listener Registered</b> — Unreal's {@code OnListenerRegistered}: a perception with this sense came. */
     @NodeAttribute(name = "es_sense_on_listener_registered", group = GROUP, graphTypes = EsSenseGraph.class)
-    public static class OnListenerRegistered extends ListenerEntry {
-    }
+    public static class OnListenerRegistered extends ListenerEntry {}
 
     /** <b>On Listener Updated</b> — Unreal's {@code OnListenerUpdated}: one changed its team or its senses. */
     @NodeAttribute(name = "es_sense_on_listener_updated", group = GROUP, graphTypes = EsSenseGraph.class)
-    public static class OnListenerUpdated extends ListenerEntry {
-    }
+    public static class OnListenerUpdated extends ListenerEntry {}
 
     /** <b>On Listener Unregistered</b> — Unreal's {@code OnListenerUnregistered}: one went, most often with its body. */
     @NodeAttribute(name = "es_sense_on_listener_unregistered", group = GROUP, graphTypes = EsSenseGraph.class)
-    public static class OnListenerUnregistered extends ListenerEntry {
-    }
+    public static class OnListenerUnregistered extends ListenerEntry {}
 
     /** The three listener notifications' shape: the body and its perception. */
     public abstract static class ListenerEntry extends AnnotatedNode {
@@ -174,8 +174,9 @@ public final class EsSenseNodes {
         public void execute(ExecContext ctx) {
             Run run = runOf(ctx);
             if (run == null) {
-                WarnOnce.warn("sense-return-unasked", "a sense's Return Node was reached outside On Update — it"
-                        + " answers nobody there");
+                WarnOnce.warn(
+                        "sense-return-unasked",
+                        "a sense's Return Node was reached outside On Update — it" + " answers nobody there");
                 return;
             }
             run.answer(ctx.getFloat("returnValue", 0f));

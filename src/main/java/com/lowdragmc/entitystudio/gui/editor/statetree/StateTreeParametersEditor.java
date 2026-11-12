@@ -27,15 +27,14 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
-
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * <b>A bag of parameters edited</b> — Unreal's property bag rows as a State Tree shows them ({@code ue-editor.md} §2.4): on the
@@ -137,14 +136,22 @@ final class StateTreeParametersEditor {
         if (!host.document().writable) {
             return;
         }
-        Button add = StateTreeDetailsPanel.headerButton("+", "es.state_tree.editor.parameters.add",
-                e -> edit(Component.translatable("es.state_tree.editor.undo.add_property"), StateTreeEditorOps::addParameter,
+        Button add = StateTreeDetailsPanel.headerButton(
+                "+",
+                "es.state_tree.editor.parameters.add",
+                e -> edit(
+                        Component.translatable("es.state_tree.editor.undo.add_property"),
+                        StateTreeEditorOps::addParameter,
                         ref));
         add.setId("es_st_add_parameter_" + ref.idPart());
         StateTreeDetailsPanel.addCategoryButton(group, add);
-        Button empty = StateTreeDetailsPanel.headerButton("✕", "es.state_tree.editor.parameters.empty",
-                e -> edit(Component.translatable("es.state_tree.editor.undo.remove_all_properties"),
-                        StateTreePropertyBag::clear, ref));
+        Button empty = StateTreeDetailsPanel.headerButton(
+                "✕",
+                "es.state_tree.editor.parameters.empty",
+                e -> edit(
+                        Component.translatable("es.state_tree.editor.undo.remove_all_properties"),
+                        StateTreePropertyBag::clear,
+                        ref));
         empty.setId("es_st_empty_parameters_" + ref.idPart());
         StateTreeDetailsPanel.addCategoryButton(group, empty);
     }
@@ -190,15 +197,16 @@ final class StateTreeParametersEditor {
         row.setId("es_st_parameter_value_" + ref.idPart() + "_" + entry.name());
         int at = row.lineContainer.getChildren().indexOf(row.label) + 1;
         if (fixed) {
-            row.lineContainer.addChildAt(plainName(entry, "es_st_parameter_" + ref.idPart() + "_" + entry.name(), editable),
-                    at);
+            row.lineContainer.addChildAt(
+                    plainName(entry, "es_st_parameter_" + ref.idPart() + "_" + entry.name(), editable), at);
             addOverrideSwitch(row, ref, entry);
         } else {
             Component warning = warningOf(entry);
             if (warning != null) {
                 Label mark = new Label();
                 mark.setText(Component.literal("⚠"));
-                mark.textStyle(style -> style.adaptiveWidth(true).textColor(WARNING_COLOR).textAlignVertical(Vertical.CENTER));
+                mark.textStyle(style ->
+                        style.adaptiveWidth(true).textColor(WARNING_COLOR).textAlignVertical(Vertical.CENTER));
                 mark.style(style -> style.tooltips(warning));
                 row.lineContainer.addChildAt(mark, at++);
             }
@@ -222,7 +230,9 @@ final class StateTreeParametersEditor {
         // a state's parameters take bindings (not a Subtree's), the tree's do not: the binding column says which
         UUID bagId = ref.bagId(data());
         if (bagId != null) {
-            bindings.attachAll(row, new PropertyBindingPath(bagId, List.of(new PropertyBindingPath.Segment(entry.name(), -1))),
+            bindings.attachAll(
+                    row,
+                    new PropertyBindingPath(bagId, List.of(new PropertyBindingPath.Segment(entry.name(), -1))),
                     editable);
         }
         if (!host.document().writable || !editable) {
@@ -266,9 +276,11 @@ final class StateTreeParametersEditor {
     private void addOverrideSwitch(Configurator row, BagRef ref, StateTreePropertyBag.Entry entry) {
         UUID id = entry.id();
         String name = entry.name();
-        BooleanConfigurator overridden = StateTreeParameterRows.addOverrideSwitch(row,
+        BooleanConfigurator overridden = StateTreeParameterRows.addOverrideSwitch(
+                row,
                 "es_st_parameter_override_" + ref.idPart() + "_" + name,
-                Component.translatable("es.state_tree.editor.parameters.override.tips"), () -> isOverridden(ref, id),
+                Component.translatable("es.state_tree.editor.parameters.override.tips"),
+                () -> isOverridden(ref, id),
                 on -> {
                     host.edit(Component.translatable("es.state_tree.editor.undo.change_override", name), null, () -> {
                         StateTreeEditorState state = ref.stateId() == null ? null : data().findState(ref.stateId());
@@ -312,8 +324,8 @@ final class StateTreeParametersEditor {
                 // a sentence: what the row has, clipped, rolling on hover
                 Label where = StateTreeWidgets.fit(new Label());
                 where.setText(Component.translatable("es.state_tree.editor.parameters.set_on_component"));
-                where.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color)
-                        .textAlignVertical(Vertical.CENTER));
+                where.textStyle(
+                        style -> style.textColor(ColorPattern.LIGHT_GRAY.color).textAlignVertical(Vertical.CENTER));
                 where.style(style -> style.tooltips(
                         Component.translatable("es.state_tree.editor.parameters.set_on_component.tips")));
                 row.addInlineChild(where);
@@ -329,7 +341,8 @@ final class StateTreeParametersEditor {
             return row;
         }
         Object fallback = type.defaultValue();
-        // the row is for one type: an undo that gives the parameter another lands before the panel is made again, and until
+        // the row is for one type: an undo that gives the parameter another lands before the panel is made again, and
+        // until
         // then the row shows its own type's default and writes nothing — LDLib2's list row throws on a value not a list
         Supplier<Object> get = () -> {
             StateTreePropertyBag.Entry entry = entry(ref, id);
@@ -370,22 +383,30 @@ final class StateTreeParametersEditor {
         Class<?> value = type.isContainer() && type.elementType() != null ? type.elementType() : type.type();
         StateTreeTypeCatalog.Choice choice = StateTreeTypeCatalog.of(value);
         var menu = TreeBuilder.Menu.start();
-        // Unreal's pin type selector: the type, which opens the list of them, and whether it is one value or an array of them
-        menu.leaf(choice == null ? IGuiTexture.EMPTY : choice.icon(),
+        // Unreal's pin type selector: the type, which opens the list of them, and whether it is one value or an array
+        // of them
+        menu.leaf(
+                choice == null ? IGuiTexture.EMPTY : choice.icon(),
                 choice == null ? Component.literal(value.getSimpleName()) : choice.name(),
                 () -> pickType(event, ref, id));
         boolean array = type.isContainer();
-        menu.leaf(array ? Icons.RADIOBOX_BLANK : Icons.RADIOBOX_MARKED, "es.state_tree.editor.parameters.single",
+        menu.leaf(
+                array ? Icons.RADIOBOX_BLANK : Icons.RADIOBOX_MARKED,
+                "es.state_tree.editor.parameters.single",
                 () -> setContainer(ref, id, false));
-        menu.leaf(array ? Icons.RADIOBOX_MARKED : Icons.RADIOBOX_BLANK, "es.state_tree.editor.parameters.array",
+        menu.leaf(
+                array ? Icons.RADIOBOX_MARKED : Icons.RADIOBOX_BLANK,
+                "es.state_tree.editor.parameters.array",
                 () -> setContainer(ref, id, true));
         menu.crossLine();
         menu.leaf(Icons.EDIT_FILE, "es.state_tree.editor.menu.rename", () -> rename(ref, id, row, nameButton));
         menu.leaf(Icons.DELETE, "es.state_tree.editor.parameters.remove", () -> {
             StateTreePropertyBag.Entry at = entry(ref, id);
             if (at != null) {
-                edit(Component.translatable("es.state_tree.editor.undo.delete_property", at.name()),
-                        bag -> bag.remove(at.name()), ref);
+                edit(
+                        Component.translatable("es.state_tree.editor.undo.delete_property", at.name()),
+                        bag -> bag.remove(at.name()),
+                        ref);
             }
         });
         menu.crossLine();
@@ -404,8 +425,12 @@ final class StateTreeParametersEditor {
         Class<?> current = array ? entry.type().elementType() : entry.type().type();
         StateTreeTypePicker.show(owner, event.x, event.y, current, false, picked -> {
             if (picked != null) {
-                retype(ref, id, array ? StateTreePropertyType.listOf(StateTreeStructs.box(picked))
-                        : StateTreePropertyType.of(StateTreeTypeCatalog.unbox(picked)));
+                retype(
+                        ref,
+                        id,
+                        array
+                                ? StateTreePropertyType.listOf(StateTreeStructs.box(picked))
+                                : StateTreePropertyType.of(StateTreeTypeCatalog.unbox(picked)));
             }
         });
     }
@@ -420,8 +445,12 @@ final class StateTreeParametersEditor {
         if (value == null) {
             return;
         }
-        retype(ref, id, array ? StateTreePropertyType.listOf(StateTreeStructs.box(value))
-                : StateTreePropertyType.of(StateTreeTypeCatalog.unbox(value)));
+        retype(
+                ref,
+                id,
+                array
+                        ? StateTreePropertyType.listOf(StateTreeStructs.box(value))
+                        : StateTreePropertyType.of(StateTreeTypeCatalog.unbox(value)));
     }
 
     /** Unreal's "Changed property type: Speed" ({@code PropertyBagDetails.cpp:681-701}). */
@@ -430,15 +459,20 @@ final class StateTreeParametersEditor {
         if (entry == null || entry.type().equals(type)) {
             return;
         }
-        edit(Component.translatable("es.state_tree.editor.undo.change_property_type", entry.name()),
-                bag -> StateTreeEditorOps.retypeParameter(bag, entry.name(), type), ref);
+        edit(
+                Component.translatable("es.state_tree.editor.undo.change_property_type", entry.name()),
+                bag -> StateTreeEditorOps.retypeParameter(bag, entry.name(), type),
+                ref);
     }
 
     /** Unreal's Move Up / Down: "Move Property". */
     private void move(BagRef ref, UUID id, int delta) {
         StateTreePropertyBag.Entry entry = entry(ref, id);
         if (entry != null) {
-            edit(Component.translatable("es.state_tree.editor.undo.move_property"), bag -> bag.move(entry.name(), delta), ref);
+            edit(
+                    Component.translatable("es.state_tree.editor.undo.move_property"),
+                    bag -> bag.move(entry.name(), delta),
+                    ref);
         }
     }
 
@@ -471,7 +505,7 @@ final class StateTreeParametersEditor {
             shown[0] = typed;
             Component refusal = refusalOf(ref, oldName, typed);
             field.textFieldStyle(style -> style.textColor(refusal == null ? normal : 0xFFFF5555));
-            field.style(style -> style.tooltips(refusal == null ? new Component[0] : new Component[]{refusal}));
+            field.style(style -> style.tooltips(refusal == null ? new Component[0] : new Component[] {refusal}));
         });
         field.addEventListener(UIEvents.BLUR, e -> {
             String typed = field.getText();
@@ -479,7 +513,9 @@ final class StateTreeParametersEditor {
                 UUID bagId = ref.bagId(data());
                 String name = StateTreeEditorOps.sanitizeParameterName(typed);
                 if (bagId != null && !name.equalsIgnoreCase(oldName)) {
-                    host.edit(Component.translatable("es.state_tree.editor.undo.change_property_name", oldName, name), null,
+                    host.edit(
+                            Component.translatable("es.state_tree.editor.undo.change_property_name", oldName, name),
+                            null,
                             () -> {
                                 StateTreePropertyBag bag = ref.resolve(data());
                                 if (bag != null) {
@@ -519,10 +555,12 @@ final class StateTreeParametersEditor {
         if (refusal == null) {
             return null;
         }
-        return Component.translatable(switch (refusal) {
-            case EMPTY -> "es.state_tree.editor.parameters.name_empty";
-            case INVALID_CHARACTERS -> "es.state_tree.editor.parameters.name_invalid";
-            case NOT_UNIQUE -> "es.state_tree.editor.parameters.name_not_unique";
-        }).withStyle(ChatFormatting.RED);
+        return Component.translatable(
+                        switch (refusal) {
+                            case EMPTY -> "es.state_tree.editor.parameters.name_empty";
+                            case INVALID_CHARACTERS -> "es.state_tree.editor.parameters.name_invalid";
+                            case NOT_UNIQUE -> "es.state_tree.editor.parameters.name_not_unique";
+                        })
+                .withStyle(ChatFormatting.RED);
     }
 }

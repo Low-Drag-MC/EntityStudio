@@ -22,10 +22,12 @@ public record DebugLine(String text, int colour) {
     public static final int DIM = 0xFF9A9A9A;
     /** A number that is not its base — the one glance that says "something is acting on this". */
     public static final int MODIFIED = 0xFF6FD3FF;
+
     public static final int HEADING = 0xFFFFD75F;
     /** A component's name and where it sits, above its block — one step louder than the headings inside it. */
     public static final int COMPONENT = 0xFF7FE0A0;
     /** Something the client would never have been told — the honesty marker. */
     public static final int SERVER_ONLY = 0xFFC792EA;
+
     public static final int BAD = 0xFFFF7A7A;
 }

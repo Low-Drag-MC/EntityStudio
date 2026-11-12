@@ -28,9 +28,16 @@ import org.joml.Vector3f;
  * @param locallyControlledSource whose control {@link #locallyControlledPolicy} asks about
  * @param locallyControlledPolicy whether it plays for the player in control, for everyone else, or for all
  */
-public record CueParticle(String fx, String bone, boolean attached, Vector3f offset, Vector3f rotation,
-                          Vector3f scale, float chanceToPlay, LocallyControlledSource locallyControlledSource,
-                          LocallyControlledPolicy locallyControlledPolicy) {
+public record CueParticle(
+        String fx,
+        String bone,
+        boolean attached,
+        Vector3f offset,
+        Vector3f rotation,
+        Vector3f scale,
+        float chanceToPlay,
+        LocallyControlledSource locallyControlledSource,
+        LocallyControlledPolicy locallyControlledPolicy) {
 
     /** Unreal's {@code EGameplayCueNotify_LocallyControlledSource}. */
     public enum LocallyControlledSource {
@@ -56,10 +63,10 @@ public record CueParticle(String fx, String bone, boolean attached, Vector3f off
         rotation = rotation == null ? new Vector3f() : new Vector3f(rotation);
         scale = scale == null ? new Vector3f(1f) : new Vector3f(scale);
         chanceToPlay = Math.clamp(chanceToPlay, 0f, 1f);
-        locallyControlledSource = locallyControlledSource == null ? LocallyControlledSource.INSTIGATOR
-                : locallyControlledSource;
-        locallyControlledPolicy = locallyControlledPolicy == null ? LocallyControlledPolicy.ALWAYS
-                : locallyControlledPolicy;
+        locallyControlledSource =
+                locallyControlledSource == null ? LocallyControlledSource.INSTIGATOR : locallyControlledSource;
+        locallyControlledPolicy =
+                locallyControlledPolicy == null ? LocallyControlledPolicy.ALWAYS : locallyControlledPolicy;
     }
 
     /** An FX at a bone, played every time. */
@@ -80,7 +87,9 @@ public record CueParticle(String fx, String bone, boolean attached, Vector3f off
     public FxHandle play(ESObject target, GameplayCueParameters parameters) {
         FxPlayback playback = FxPlaybacks.current();
         CueSpawnContext spawn = CueSpawnContext.of(target, parameters);
-        if (isEmpty() || playback == null || spawn == null
+        if (isEmpty()
+                || playback == null
+                || spawn == null
                 || !spawn.shouldSpawn(chanceToPlay, locallyControlledSource, locallyControlledPolicy)) {
             return null;
         }

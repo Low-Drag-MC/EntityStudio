@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import static org.junit.jupiter.api.Assertions.fail;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LogEvent;
@@ -9,12 +14,6 @@ import org.apache.logging.log4j.core.config.Configuration;
 import org.apache.logging.log4j.core.config.Property;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * <b>Unreal's {@code FStateTreeTestBase}, with the automation log rules</b> ({@code AutomationTest.cpp:180, 221-247,
@@ -27,8 +26,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 abstract class StateTreeTestBase {
 
     /** One declared message: a piece of its text, how many times (0 = at least once). */
-    private record Expected(String text, int count) {
-    }
+    private record Expected(String text, int count) {}
 
     private static final String DEFAULT_LOGGER = "EntityStudio/StateTree";
     private static final List<String> DEFAULT_WARNINGS = Collections.synchronizedList(new ArrayList<>());
@@ -45,7 +43,8 @@ abstract class StateTreeTestBase {
         context.updateLoggers();
         StateTreeLog.DEFAULT.warning("StateTreeTestBase probe");
         if (!DEFAULT_WARNINGS.remove("[es] state tree: StateTreeTestBase probe")) {
-            throw new IllegalStateException("the runtime's own log is not reaching the tests — check the slf4j binding");
+            throw new IllegalStateException(
+                    "the runtime's own log is not reaching the tests — check the slf4j binding");
         }
     }
 
@@ -110,8 +109,9 @@ abstract class StateTreeTestBase {
                     }
                 }
                 if (expected.count() == 0 ? found == 0 : found != expected.count()) {
-                    problems.add("expected '" + expected.text() + "' " + (expected.count() == 0 ? "at least once"
-                            : expected.count() + " time(s)") + ", it came " + found);
+                    problems.add("expected '" + expected.text() + "' "
+                            + (expected.count() == 0 ? "at least once" : expected.count() + " time(s)") + ", it came "
+                            + found);
                 }
             }
         }

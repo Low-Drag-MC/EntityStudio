@@ -1,21 +1,20 @@
 package com.lowdragmc.entitystudio.client.fx;
 
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /**
  * {@link LivePhotonFx}: the handles of one tree, pruned when dead, found again by who started them,
@@ -64,7 +63,7 @@ class LivePhotonFxTest {
         effects.register(first.handle);
         effects.register(second.handle);
         assertEquals(2, effects.size());
-        first.alive = false;   // its runtime finished, or the level wiped the particles
+        first.alive = false; // its runtime finished, or the level wiped the particles
         assertEquals(List.of(second.handle), effects.all());
         assertEquals(1, effects.size());
     }
@@ -80,7 +79,9 @@ class LivePhotonFxTest {
         for (Fake fake : List.of(windowOne, windowTwo, other, owned)) {
             effects.register(fake.handle);
         }
-        assertEquals(List.of(windowOne.handle, windowTwo.handle), effects.ofNotify("Swing"),
+        assertEquals(
+                List.of(windowOne.handle, windowTwo.handle),
+                effects.ofNotify("Swing"),
                 "every playing effect that notify started, oldest first");
         assertEquals(List.of(other.handle), effects.ofNotify("Dust"));
         assertTrue(effects.ofNotify("Nothing").isEmpty());

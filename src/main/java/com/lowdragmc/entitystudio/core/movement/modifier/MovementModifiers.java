@@ -24,8 +24,7 @@ public final class MovementModifiers {
     private static final Set<String> bootstrapped = new LinkedHashSet<>();
     private static List<MovementModifierType<?>> sorted = List.of();
 
-    private MovementModifiers() {
-    }
+    private MovementModifiers() {}
 
     public static synchronized void bootstrap() {
         touch(PlaneConstraintModifier.TYPE);
@@ -45,8 +44,7 @@ public final class MovementModifiers {
 
     private static void touch(MovementModifierType<?> type) {
         if (BY_ID.get(type.id()) != type) {
-            throw new IllegalStateException("a movement modifier type was built without registering: "
-                    + type.id());
+            throw new IllegalStateException("a movement modifier type was built without registering: " + type.id());
         }
         bootstrapped.add(type.id());
     }

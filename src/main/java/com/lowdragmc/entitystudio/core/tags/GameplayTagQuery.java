@@ -2,11 +2,10 @@ package com.lowdragmc.entitystudio.core.tags;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A boolean expression over a tag container — Unreal's {@code FGameplayTagQuery}
@@ -266,7 +265,9 @@ public final class GameplayTagQuery {
 
         @Override
         public boolean equals(Object obj) {
-            return obj instanceof Expr other && other.type == type && other.tags.equals(tags)
+            return obj instanceof Expr other
+                    && other.type == type
+                    && other.tags.equals(tags)
                     && other.exprs.equals(exprs);
         }
 
@@ -278,6 +279,7 @@ public final class GameplayTagQuery {
 
     @Nullable
     private final Expr root;
+
     private final String text;
 
     private GameplayTagQuery(@Nullable Expr root, String text) {

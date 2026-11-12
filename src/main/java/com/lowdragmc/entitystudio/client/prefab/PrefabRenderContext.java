@@ -2,10 +2,9 @@ package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.mojang.blaze3d.vertex.PoseStack;
+import java.util.function.Predicate;
 import net.minecraft.client.renderer.MultiBufferSource;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.function.Predicate;
 
 /**
  * Everything a renderer component needs from its host for one frame.
@@ -38,19 +37,27 @@ import java.util.function.Predicate;
  * @param cull            how the world culled its entity ({@link RenderBounds#drawn}); null in an inventory doll and in
  *                        the editor, which culls by draw distance alone ({@link RenderBounds#drawnInEditor})
  */
-public record PrefabRenderContext(PoseStack poseStack, MultiBufferSource bufferSource,
-                                  int packedLight, boolean allowInstancing,
-                                  @Nullable Predicate<ESObject> hiddenInEditor, @Nullable RenderBounds.Cull cull) {
+public record PrefabRenderContext(
+        PoseStack poseStack,
+        MultiBufferSource bufferSource,
+        int packedLight,
+        boolean allowInstancing,
+        @Nullable Predicate<ESObject> hiddenInEditor,
+        @Nullable RenderBounds.Cull cull) {
 
     /** The world's context: no editor, so nothing is hidden by one, and nothing culled a renderer at a time. */
-    public PrefabRenderContext(PoseStack poseStack, MultiBufferSource bufferSource,
-                               int packedLight, boolean allowInstancing) {
+    public PrefabRenderContext(
+            PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, boolean allowInstancing) {
         this(poseStack, bufferSource, packedLight, allowInstancing, null, null);
     }
 
     /** The editor's: what it hides for the session is not drawn. */
-    public PrefabRenderContext(PoseStack poseStack, MultiBufferSource bufferSource,
-                               int packedLight, boolean allowInstancing, @Nullable Predicate<ESObject> hiddenInEditor) {
+    public PrefabRenderContext(
+            PoseStack poseStack,
+            MultiBufferSource bufferSource,
+            int packedLight,
+            boolean allowInstancing,
+            @Nullable Predicate<ESObject> hiddenInEditor) {
         this(poseStack, bufferSource, packedLight, allowInstancing, hiddenInEditor, null);
     }
 

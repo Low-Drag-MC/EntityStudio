@@ -94,12 +94,10 @@ public abstract class AISense {
     }
 
     /** A listener with this sense came. */
-    public void onNewListener(PerceptionListener listener) {
-    }
+    public void onNewListener(PerceptionListener listener) {}
 
     /** A listener — any, with this sense or not — changed: moved team, gained or lost a sense, was told to refresh. */
-    public void onListenerUpdate(PerceptionListener listener) {
-    }
+    public void onListenerUpdate(PerceptionListener listener) {}
 
     /** A listener's config of this sense changed. */
     public void onListenerConfigUpdated(PerceptionListener listener) {
@@ -107,16 +105,13 @@ public abstract class AISense {
     }
 
     /** A listener went away. */
-    public void onListenerRemoved(PerceptionListener listener) {
-    }
+    public void onListenerRemoved(PerceptionListener listener) {}
 
     /** A listener forgot {@code target}, when {@link #needsForgettingNotification}. */
-    public void onListenerForgetsActor(PerceptionListener listener, Entity target) {
-    }
+    public void onListenerForgetsActor(PerceptionListener listener, Entity target) {}
 
     /** A listener forgot everything, when {@link #needsForgettingNotification}. */
-    public void onListenerForgetsAll(PerceptionListener listener) {
-    }
+    public void onListenerForgetsAll(PerceptionListener listener) {}
 
     /**
      * {@code source} is a source of this sense now — only a sense that looks for its sources needs to know. For a sense
@@ -127,19 +122,16 @@ public abstract class AISense {
      * and so not a list to keep the level's sources in: {@link PerceptionSystem#isSource} is that list. Sight keeps only
      * the pairs it is looking at, and finds its bodies round each listener again every few ticks.
      */
-    public void registerSource(Entity source) {
-    }
+    public void registerSource(Entity source) {}
 
     /**
      * {@code source} is a source of this sense no more: taken out, or removed from the level — not a pawn whose chunk
      * stopped ticking and then unloaded, which has no event between (see {@link #registerSource}).
      */
-    public void unregisterSource(Entity source) {
-    }
+    public void unregisterSource(Entity source) {}
 
     /** A body came into the level, when {@link #wantsNewPawnNotification}. */
-    public void onNewPawn(Entity body) {
-    }
+    public void onNewPawn(Entity body) {}
 
     /**
      * Its line in the debugger's perception card, under the level's — Unreal's {@code DescribeSelfToGameplayDebugger}

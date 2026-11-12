@@ -3,12 +3,13 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
 import com.lowdragmc.entitystudio.client.notify.PreviewFxScrub;
+import com.lowdragmc.entitystudio.client.notify.PreviewPhotonFx;
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRig;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewCamera;
-import com.lowdragmc.entitystudio.core.mesh.Mesh;
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -19,7 +20,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.entitystudio.client.notify.PreviewPhotonFx;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.client.Minecraft;
@@ -45,7 +45,6 @@ import org.joml.Vector3f;
 public class ClipPreviewPanel extends UIElement
         implements com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost.Preview {
 
-
     /**
      * No source ref can equal this, so the first tick always builds — including for {@code ""}.
      *
@@ -56,8 +55,10 @@ public class ClipPreviewPanel extends UIElement
     private static final String NEVER_BUILT = "\u0000";
 
     private final ClipEditorState state;
+
     @Nullable
     private final SceneEditor sceneEditor;
+
     @Nullable
     private final PrefabSceneAdapter adapter;
 
@@ -65,19 +66,23 @@ public class ClipPreviewPanel extends UIElement
     private ESObject previewRoot;
     /** Segments the travel curve is drawn with — it is a polyline, not a key-per-vertex trace. */
     private static final int TRAJECTORY_SEGMENTS = 64;
+
     private static final int TRAJECTORY_COLOR = 0xFFFFC24A;
     private static final int TRAJECTORY_HEAD_COLOR = 0xFFFFFFFF;
     /** Where {@link RootMotionPreview.Process#LOOP} has walked to; reset by the other two modes. */
     private final Vector3f rootMotionAccumulated = new Vector3f();
+
     private float rootMotionPrevTime;
     /** The tree's owner — held so it can be freed; see {@link #rebuild}. */
     @Nullable
     private PrefabInstance previewTree;
+
     @Nullable
     private AnimationComponent driver;
     /** The preview's particle scene, for effect notifies; null on a headless server. */
     @Nullable
     private PreviewPhotonFx effects;
+
     private String builtFrom = NEVER_BUILT;
 
     /** What {@link #focusJoint} last put the gizmo on; see {@link #gizmoTarget()}. */
@@ -92,6 +97,7 @@ public class ClipPreviewPanel extends UIElement
     /** @see #weightedJoints() */
     @Nullable
     private ESObject weightedFor;
+
     private java.util.Set<String> weighted = java.util.Set.of();
 
     /** Counts down to the frame the camera is framed on — bone poses must exist first. */
@@ -102,8 +108,8 @@ public class ClipPreviewPanel extends UIElement
     public ClipPreviewPanel(ClipEditorState state) {
         this.state = state;
         addClass("es-clip-preview");
-        Style.defaultPipeline(getLayout(), l -> l.widthPercent(100).heightPercent(100)
-                .flexDirection(FlexDirection.COLUMN));
+        Style.defaultPipeline(
+                getLayout(), l -> l.widthPercent(100).heightPercent(100).flexDirection(FlexDirection.COLUMN));
 
         // headless guard: the GameTest server constructs views with no client
         if (Minecraft.getInstance() == null) {
@@ -156,7 +162,8 @@ public class ClipPreviewPanel extends UIElement
         // was a second place to look for controls of the same viewport.
         buildViewportActions(sceneEditor.topBar);
         com.lowdragmc.entitystudio.gui.editor.view.ViewAxes.attachTo(sceneEditor.scene);
-        com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay.attachTo(sceneEditor,
+        com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay.attachTo(
+                sceneEditor,
                 com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay.of(
                         adapter, this::previewRoot, this::skeleton, this::previewPhotonFx),
                 com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay::isShown);
@@ -201,21 +208,28 @@ public class ClipPreviewPanel extends UIElement
         header.addEventListener(UIEvents.TICK, e -> posed.setDisplay(posedCount() > 0));
 
         Button key = new Button();
-        key.setText("es.clip.key.button").setOnClick(e -> onKey.run()).setId("es_clip_key")
+        key.setText("es.clip.key.button")
+                .setOnClick(e -> onKey.run())
+                .setId("es_clip_key")
                 .layout(l -> l.height(14));
         key.style(style -> style.tooltips(Component.translatable("es.clip.key.tips")));
 
         Button reset = new Button();
-        reset.setText("es.clip.key.reset.button").setOnClick(e -> onReset.run())
+        reset.setText("es.clip.key.reset.button")
+                .setOnClick(e -> onReset.run())
                 .setId("es_clip_key_reset")
                 .layout(l -> l.height(14));
         reset.style(style -> style.tooltips(Component.translatable("es.clip.key.reset.tips")));
 
         // ⚠️ One button rather than a switch each: this header already holds two selectors and two
         // buttons, and switches with labels overlapped into a smear — see PreviewOptionsMenu
-        header.addChildren(rootMotionProcessSelector(), rootMotionShowSelector(),
+        header.addChildren(
+                rootMotionProcessSelector(),
+                rootMotionShowSelector(),
                 com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu.button(
-                        "es_clip_view_options", "es.preview.options", java.util.List.of(
+                        "es_clip_view_options",
+                        "es.preview.options",
+                        java.util.List.of(
                                 new com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu.Option(
                                         "es.preview.skeleton", state::showSkeleton, state::setShowSkeleton),
                                 new com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu.Option(
@@ -223,7 +237,10 @@ public class ClipPreviewPanel extends UIElement
                                 new com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu.Option(
                                         "es.preview.fx_clear_on_loop", state::clearFxOnLoop, state::setClearFxOnLoop),
                                 com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay.option())),
-                spacer, posed, key, reset);
+                spacer,
+                posed,
+                key,
+                reset);
     }
 
     /**
@@ -231,8 +248,8 @@ public class ClipPreviewPanel extends UIElement
      * tree is on a joint and the top bar's Bones switch is on. Unreal's Skeleton Tree highlights the
      * selected bone in the viewport the same way; here it also says which bone the gizmo is on.
      */
-    private void drawSkeleton(com.mojang.blaze3d.vertex.PoseStack poseStack,
-                              net.minecraft.client.renderer.MultiBufferSource buffers) {
+    private void drawSkeleton(
+            com.mojang.blaze3d.vertex.PoseStack poseStack, net.minecraft.client.renderer.MultiBufferSource buffers) {
         // ⚠️ Before the Bones switch is consulted: the selected Attack Window's volume is not part of
         // the skeleton drawing and must not be hidden with it
         com.lowdragmc.entitystudio.gui.editor.view.PreviewAttackVolume.draw(poseStack, buffers, gizmoTarget);
@@ -241,8 +258,12 @@ public class ClipPreviewPanel extends UIElement
         if (!state.showSkeleton() || focused == null || rig == null) {
             return;
         }
-        com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.draw(poseStack, buffers, rig,
-                this::boneObject, com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.focusing(focused),
+        com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.draw(
+                poseStack,
+                buffers,
+                rig,
+                this::boneObject,
+                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.focusing(focused),
                 com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.emphasising(focused));
     }
 
@@ -261,8 +282,8 @@ public class ClipPreviewPanel extends UIElement
                 .setValue(state.rootMotionProcess(), false)
                 .setOnValueChanged(state::setRootMotionProcess)
                 .setCandidateUIProvider(candidate -> new Label()
-                        .textStyle(style -> style
-                                .textAlignHorizontal(com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal.LEFT)
+                        .textStyle(style -> style.textAlignHorizontal(
+                                        com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal.LEFT)
                                 .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER))
                         .setText(candidate == null ? "---" : candidate.translationKey()))
                 .setId("es_clip_root_motion_process")
@@ -277,8 +298,8 @@ public class ClipPreviewPanel extends UIElement
                 .setValue(state.rootMotionShow(), false)
                 .setOnValueChanged(state::setRootMotionShow)
                 .setCandidateUIProvider(candidate -> new Label()
-                        .textStyle(style -> style
-                                .textAlignHorizontal(com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal.LEFT)
+                        .textStyle(style -> style.textAlignHorizontal(
+                                        com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal.LEFT)
                                 .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER))
                         .setText(candidate == null ? "---" : candidate.translationKey()))
                 .setId("es_clip_root_motion_show")
@@ -310,14 +331,14 @@ public class ClipPreviewPanel extends UIElement
      * still the answer when {@link RootMotionPreview.Process#IGNORE} is selected and the mesh is not
      * moving at all, which is the default and the case that needed the line most.
      */
-    private void drawRootMotionTrajectory(com.mojang.blaze3d.vertex.PoseStack poseStack,
-                                          net.minecraft.client.renderer.MultiBufferSource buffers) {
+    private void drawRootMotionTrajectory(
+            com.mojang.blaze3d.vertex.PoseStack poseStack, net.minecraft.client.renderer.MultiBufferSource buffers) {
         if (state.rootMotionShow() != RootMotionPreview.Visualize.TRAJECTORY) {
             return;
         }
         var motion = state.document.toAsset().rootMotion();
         if (motion == null) {
-            return;   // nothing was extracted; there is no second half to show
+            return; // nothing was extracted; there is no second half to show
         }
         float duration = Math.max(1e-4f, state.document.toAsset().duration());
         var consumer = buffers.getBuffer(net.minecraft.client.renderer.RenderType.lines());
@@ -332,24 +353,37 @@ public class ClipPreviewPanel extends UIElement
         // where the playhead is on that path, so scrubbing reads as a position and not just a shape
         motion.samplePosition(state.playhead(), next);
         float tick = 0.06f * Math.max(1f, sceneEditor.scene.getZoom());
-        trajectoryVertex(consumer, pose, new Vector3f(next.x - tick, next.y, next.z),
-                new Vector3f(next.x + tick, next.y, next.z), TRAJECTORY_HEAD_COLOR);
-        trajectoryVertex(consumer, pose, new Vector3f(next.x, next.y, next.z - tick),
-                new Vector3f(next.x, next.y, next.z + tick), TRAJECTORY_HEAD_COLOR);
+        trajectoryVertex(
+                consumer,
+                pose,
+                new Vector3f(next.x - tick, next.y, next.z),
+                new Vector3f(next.x + tick, next.y, next.z),
+                TRAJECTORY_HEAD_COLOR);
+        trajectoryVertex(
+                consumer,
+                pose,
+                new Vector3f(next.x, next.y, next.z - tick),
+                new Vector3f(next.x, next.y, next.z + tick),
+                TRAJECTORY_HEAD_COLOR);
     }
 
     /** ⚠️ The lines shader reads the normal as the line DIRECTION — see {@code PreviewGrid.vertex}. */
-    private static void trajectoryVertex(com.mojang.blaze3d.vertex.VertexConsumer consumer,
-                                         com.mojang.blaze3d.vertex.PoseStack.Pose pose,
-                                         Vector3f from, Vector3f to, int color) {
+    private static void trajectoryVertex(
+            com.mojang.blaze3d.vertex.VertexConsumer consumer,
+            com.mojang.blaze3d.vertex.PoseStack.Pose pose,
+            Vector3f from,
+            Vector3f to,
+            int color) {
         Vector3f direction = new Vector3f(to).sub(from);
         if (direction.lengthSquared() < 1e-12f) {
-            return;   // a clip that stands still would otherwise hand the shader a zero normal
+            return; // a clip that stands still would otherwise hand the shader a zero normal
         }
         direction.normalize();
-        consumer.addVertex(pose, from.x, from.y, from.z).setColor(color)
+        consumer.addVertex(pose, from.x, from.y, from.z)
+                .setColor(color)
                 .setNormal(pose, direction.x, direction.y, direction.z);
-        consumer.addVertex(pose, to.x, to.y, to.z).setColor(color)
+        consumer.addVertex(pose, to.x, to.y, to.z)
+                .setColor(color)
                 .setNormal(pose, direction.x, direction.y, direction.z);
     }
 
@@ -370,9 +404,14 @@ public class ClipPreviewPanel extends UIElement
         // ⚠️ getTime(), not state.playhead(). The playhead is normalized for the ruler's benefit;
         // lap counting needs the raw monotonic clock — see RootMotionPreview.offset.
         float raw = current.getTime();
-        root.transform().localPosition(RootMotionPreview.offset(
-                state.rootMotionProcess(), state.document.toAsset(),
-                rootMotionPrevTime, raw, rootMotionAccumulated, new Vector3f()));
+        root.transform()
+                .localPosition(RootMotionPreview.offset(
+                        state.rootMotionProcess(),
+                        state.document.toAsset(),
+                        rootMotionPrevTime,
+                        raw,
+                        rootMotionAccumulated,
+                        new Vector3f()));
         rootMotionPrevTime = raw;
     }
 
@@ -387,10 +426,9 @@ public class ClipPreviewPanel extends UIElement
     }
 
     /** What the Key / Reset buttons do. Set by {@link ClipEditorView} once it has a recorder. */
-    private Runnable onKey = () -> {
-    };
-    private Runnable onReset = () -> {
-    };
+    private Runnable onKey = () -> {};
+
+    private Runnable onReset = () -> {};
 
     public void setPoseActions(Runnable onKey, Runnable onReset) {
         this.onKey = onKey;
@@ -441,7 +479,7 @@ public class ClipPreviewPanel extends UIElement
             // counting past the duration — the ruler would show it stuck at the end forever.
             state.setPlayhead(state.document.toAsset().normalizeTime(current.getTime()));
             if (!current.isPlaying()) {
-                state.setPlaying(false);   // a non-looping clip ran out and stopped itself
+                state.setPlaying(false); // a non-looping clip ran out and stopped itself
             }
         } else {
             current.setTime(state.playhead());
@@ -459,37 +497,39 @@ public class ClipPreviewPanel extends UIElement
         // playhead opened, aged zero: the replay clears that too and puts back what the moment
         // calls for. The document's version is part of the trigger, so an effect notify moved with
         // the gizmo or edited in the Details pane updates without touching the timeline.
-        fxScrub.follow(state.scrubFx(), state.isPlaying(), state.playhead(),
-                state.document.version(), state.document.notifies());
+        fxScrub.follow(
+                state.scrubFx(),
+                state.isPlaying(),
+                state.playhead(),
+                state.document.version(),
+                state.document.notifies());
     }
 
     /** The playhead the frame before — a wrap while playing is a loop. */
     private float lastPlayhead;
 
     /** Holds the effects to the playhead while the viewport's FX Scrub option is on. */
-    private final PreviewFxScrub fxScrub =
-            new PreviewFxScrub(
-                    new PreviewFxScrub.Scene() {
-                        @Override
-                        public PreviewPhotonFx effects() {
-                            return effects;
-                        }
+    private final PreviewFxScrub fxScrub = new PreviewFxScrub(new PreviewFxScrub.Scene() {
+        @Override
+        public PreviewPhotonFx effects() {
+            return effects;
+        }
 
-                        @Override
-                        public com.lowdragmc.entitystudio.core.notify.BoneLocator bones() {
-                            return ClipPreviewPanel.this.bones();
-                        }
+        @Override
+        public com.lowdragmc.entitystudio.core.notify.BoneLocator bones() {
+            return ClipPreviewPanel.this.bones();
+        }
 
-                        @Override
-                        public ESObject body() {
-                            return previewRoot;
-                        }
+        @Override
+        public ESObject body() {
+            return previewRoot;
+        }
 
-                        @Override
-                        public PrefabInstance tree() {
-                            return previewTree;
-                        }
-                    });
+        @Override
+        public PrefabInstance tree() {
+            return previewTree;
+        }
+    });
 
     /**
      * A delivery the preview just made, back to the document object the timeline drew.
@@ -593,8 +633,11 @@ public class ClipPreviewPanel extends UIElement
         if (built == null) {
             if (!subject.isEmpty() || !skeletonRef.isEmpty()) {
                 // an empty viewport with no explanation is the worst answer
-                EntityStudio.LOGGER.warn("clip preview: {} with skeleton '{}' resolves to nothing to show."
-                        + " Pick a model in Basic Settings.", subject, skeletonRef);
+                EntityStudio.LOGGER.warn(
+                        "clip preview: {} with skeleton '{}' resolves to nothing to show."
+                                + " Pick a model in Basic Settings.",
+                        subject,
+                        skeletonRef);
             }
             return;
         }
@@ -749,8 +792,7 @@ public class ClipPreviewPanel extends UIElement
         }
         java.util.Set<String> found = new java.util.HashSet<>();
         root.forEachInSubtree(object -> {
-            var renderer = object.getComponent(
-                    com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase.class);
+            var renderer = object.getComponent(com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase.class);
             Mesh mesh = renderer == null ? null : renderer.mesh();
             if (mesh == null || !mesh.isSkinned()) {
                 return;
@@ -809,8 +851,9 @@ public class ClipPreviewPanel extends UIElement
         if (sceneEditor == null) {
             return;
         }
-        var wanted = com.lowdragmc.entitystudio.gui.editor.view.PreviewAttackVolume
-                .placementIsLive(gizmoTarget) ? gizmoTarget : gizmoFallback.get();
+        var wanted = com.lowdragmc.entitystudio.gui.editor.view.PreviewAttackVolume.placementIsLive(gizmoTarget)
+                ? gizmoTarget
+                : gizmoFallback.get();
         if (wanted != installedGizmo) {
             installedGizmo = wanted;
             sceneEditor.setTransformGizmoTarget(wanted);
@@ -842,8 +885,9 @@ public class ClipPreviewPanel extends UIElement
      * bone handle, so selecting and then deselecting a notify leaves the viewport as it was.
      */
     @Override
-    public void focusTransform(@Nullable com.lowdragmc.lowdraglib2.math.ITransform target,
-                               @Nullable com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost.GizmoDrag drag) {
+    public void focusTransform(
+            @Nullable com.lowdragmc.lowdraglib2.math.ITransform target,
+            @Nullable com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost.GizmoDrag drag) {
         if (gizmoBracket != null) {
             gizmoBracket.listen(target == null ? null : drag);
         }

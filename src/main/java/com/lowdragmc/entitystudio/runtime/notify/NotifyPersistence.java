@@ -19,8 +19,7 @@ import net.minecraft.nbt.CompoundTag;
  */
 final class NotifyPersistence {
 
-    private NotifyPersistence() {
-    }
+    private NotifyPersistence() {}
 
     static CompoundTag save(IPersistedSerializable notify) {
         return notify.serializeNBT(ESRegistries.lookup());

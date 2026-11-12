@@ -32,12 +32,18 @@ public final class AbilityAsyncWaitGameplayEvent extends AbilityAsync {
     private final GameplayTag tag;
     private final boolean onlyTriggerOnce;
     private final boolean onlyMatchExact;
+
     @Nullable
     private AbilitySystemComponent.EventRegistration registration;
+
     private boolean answered;
 
-    private AbilityAsyncWaitGameplayEvent(ScriptTaskHost host, @Nullable Entity targetActor, @Nullable GameplayTag tag,
-                                          boolean onlyTriggerOnce, boolean onlyMatchExact) {
+    private AbilityAsyncWaitGameplayEvent(
+            ScriptTaskHost host,
+            @Nullable Entity targetActor,
+            @Nullable GameplayTag tag,
+            boolean onlyTriggerOnce,
+            boolean onlyMatchExact) {
         super(host, targetActor);
         this.tag = tag == null ? GameplayTag.NONE : tag;
         this.onlyTriggerOnce = onlyTriggerOnce;
@@ -56,8 +62,11 @@ public final class AbilityAsyncWaitGameplayEvent extends AbilityAsync {
      */
     @ScriptCallable(keywords = {"wait gameplay event", "gameplay event"})
     public static AbilityAsyncWaitGameplayEvent waitGameplayEventToActor(
-            @ScriptPin(hidden = true) ScriptTaskHost host, @ScriptPin(defaultToSelf = true) @Nullable Entity targetActor,
-            GameplayTag eventTag, boolean onlyTriggerOnce, @ScriptPin(defaultValue = "true") boolean onlyMatchExact) {
+            @ScriptPin(hidden = true) ScriptTaskHost host,
+            @ScriptPin(defaultToSelf = true) @Nullable Entity targetActor,
+            GameplayTag eventTag,
+            boolean onlyTriggerOnce,
+            @ScriptPin(defaultValue = "true") boolean onlyMatchExact) {
         return new AbilityAsyncWaitGameplayEvent(host, targetActor, eventTag, onlyTriggerOnce, onlyMatchExact);
     }
 

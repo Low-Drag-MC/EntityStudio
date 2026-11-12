@@ -7,10 +7,9 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
-import net.minecraft.network.chat.Component;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
 
 /**
  * <b>Foot Placement</b> — Unreal's node of the same name: the pelvis and IK root bones, the speed
@@ -32,10 +31,11 @@ public class FootPlacementEditorNode extends SkeletalControlEditorNode {
     public static final String TRACE_CATEGORY = "es.foot_placement.category.trace";
     public static final String PELVIS_CATEGORY = "es.foot_placement.category.pelvis";
     static final List<String> SETTINGS_FIELDS = List.of("pelvisBone", "ikFootRootBone", "plantSpeedMode");
-    static final List<String> TABLE_FIELDS = List.of("plantSettings", "interpolationSettings", "traceSettings", "pelvisSettings");
+    static final List<String> TABLE_FIELDS =
+            List.of("plantSettings", "interpolationSettings", "traceSettings", "pelvisSettings");
     private final SettingsRows rows = new SettingsRows(this, DEFAULTS);
-    private final RowListOption<FootPlacementLegDefinition> legRows = new RowListOption<>(
-            this, "legs", FootPlacementLegDefinition::parse, FootPlacementLegDefinition::write);
+    private final RowListOption<FootPlacementLegDefinition> legRows =
+            new RowListOption<>(this, "legs", FootPlacementLegDefinition::parse, FootPlacementLegDefinition::write);
 
     @Override
     public String irTypeId() {
@@ -53,23 +53,51 @@ public class FootPlacementEditorNode extends SkeletalControlEditorNode {
         context.addOption("legs", TypeHandles.STRING)
                 .withDisplayName(Component.translatable("es.node.option.legs"))
                 .withDefaultValue("")
-                .showInInspectorOnly().withoutConfigurator().build();
+                .showInInspectorOnly()
+                .withoutConfigurator()
+                .build();
     }
 
     @Override
     protected void defineOwnCategories(IOptionDefinitionContext context) {
-        rows.category(context, "settingsCategory", SETTINGS_CATEGORY,
+        rows.category(
+                context,
+                "settingsCategory",
+                SETTINGS_CATEGORY,
                 () -> rows.group(SETTINGS_CATEGORY, false, SETTINGS_FIELDS));
-        rows.category(context, "legsCategory", LEGS_CATEGORY, () -> new RowListConfigurator<>(
-                LEGS_CATEGORY, this::legs, this::setLegs, FootPlacementLegDefinition::new, FootPlacementLegDefinition.class,
-                "es.foot_placement.leg", leg -> leg.fkFootBone.name(), this::previewSkeleton, "es_foot_placement_leg"));
-        rows.category(context, "plantCategory", PLANT_CATEGORY,
+        rows.category(
+                context,
+                "legsCategory",
+                LEGS_CATEGORY,
+                () -> new RowListConfigurator<>(
+                        LEGS_CATEGORY,
+                        this::legs,
+                        this::setLegs,
+                        FootPlacementLegDefinition::new,
+                        FootPlacementLegDefinition.class,
+                        "es.foot_placement.leg",
+                        leg -> leg.fkFootBone.name(),
+                        this::previewSkeleton,
+                        "es_foot_placement_leg"));
+        rows.category(
+                context,
+                "plantCategory",
+                PLANT_CATEGORY,
                 () -> rows.nestedGroup(PLANT_CATEGORY, true, "plantSettings"));
-        rows.category(context, "interpolationCategory", INTERPOLATION_CATEGORY,
+        rows.category(
+                context,
+                "interpolationCategory",
+                INTERPOLATION_CATEGORY,
                 () -> rows.nestedGroup(INTERPOLATION_CATEGORY, true, "interpolationSettings"));
-        rows.category(context, "traceCategory", TRACE_CATEGORY,
+        rows.category(
+                context,
+                "traceCategory",
+                TRACE_CATEGORY,
                 () -> rows.nestedGroup(TRACE_CATEGORY, true, "traceSettings"));
-        rows.category(context, "pelvisCategory", PELVIS_CATEGORY,
+        rows.category(
+                context,
+                "pelvisCategory",
+                PELVIS_CATEGORY,
                 () -> rows.nestedGroup(PELVIS_CATEGORY, true, "pelvisSettings"));
     }
 

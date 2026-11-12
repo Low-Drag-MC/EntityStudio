@@ -64,6 +64,7 @@ public final class NavSectionBuilder {
     private int[] ranks = NavAreas.priorities();
     /** The modifiers over the section being built, and its first block. */
     private NavModifier[] modifiers = NavModifier.NONE;
+
     private int originX;
     private int originY;
     private int originZ;
@@ -76,8 +77,8 @@ public final class NavSectionBuilder {
      * @param generation the block table the infos came from
      * @param profiles   that table's entry profiles, which the infos' profile indices are into
      */
-    public NavSection build(int sx, int sy, int sz, long version, int generation, NavEntryProfiles profiles,
-                            NavBlockSource src) {
+    public NavSection build(
+            int sx, int sy, int sz, long version, int generation, NavEntryProfiles profiles, NavBlockSource src) {
         return build(sx, sy, sz, version, generation, profiles, src, NavModifier.NONE);
     }
 
@@ -85,8 +86,15 @@ public final class NavSectionBuilder {
      * Builds section ({@code sx}, {@code sy}, {@code sz}) with {@code modifiers} laid over its cells and its volume —
      * those touching it, in {@link NavModifier#ORDER} (doc 60 §3.1).
      */
-    public NavSection build(int sx, int sy, int sz, long version, int generation, NavEntryProfiles profiles,
-                            NavBlockSource src, NavModifier[] modifiers) {
+    public NavSection build(
+            int sx,
+            int sy,
+            int sz,
+            long version,
+            int generation,
+            NavEntryProfiles profiles,
+            NavBlockSource src,
+            NavModifier[] modifiers) {
         ranks = NavAreas.priorities();
         this.modifiers = modifiers;
         originX = sx << 4;
@@ -121,9 +129,19 @@ public final class NavSectionBuilder {
         if (count == 0) {
             return NavSection.empty(sx, sy, sz, version, generation, volume);
         }
-        NavSection section = new NavSection(sx, sy, sz, version, generation, profiles, Arrays.copyOf(cells, count),
-                columns.clone(), anyHazard ? Arrays.copyOf(hazards, count) : null,
-                anyOpening ? Arrays.copyOf(openings, count) : null, NavRegions.EMPTY, volume);
+        NavSection section = new NavSection(
+                sx,
+                sy,
+                sz,
+                version,
+                generation,
+                profiles,
+                Arrays.copyOf(cells, count),
+                columns.clone(),
+                anyHazard ? Arrays.copyOf(hazards, count) : null,
+                anyOpening ? Arrays.copyOf(openings, count) : null,
+                NavRegions.EMPTY,
+                volume);
         // grouped here, on the worker, from its own cells: published together, never one without the other
         return section.withRegions(regionBuilder.build(section));
     }
@@ -219,12 +237,15 @@ public final class NavSectionBuilder {
         switch (kind) {
             case NavBlockInfo.CLIMBABLE -> flags |= NavCell.CLIMB;
             case NavBlockInfo.SCAFFOLDING -> flags |= NavCell.SCAFFOLD;
-            case NavBlockInfo.DOOR -> flags |= NavCell.DOOR | passage(feet)
-                    | (NavBlockInfo.has(feet, NavBlockInfo.BY_HAND) ? NavCell.BY_HAND : 0L);
-            case NavBlockInfo.GATE -> flags |= NavCell.GATE | passage(feet)
-                    | (NavBlockInfo.has(feet, NavBlockInfo.BY_HAND) ? NavCell.BY_HAND : 0L);
-            default -> {
-            }
+            case NavBlockInfo.DOOR ->
+                flags |= NavCell.DOOR
+                        | passage(feet)
+                        | (NavBlockInfo.has(feet, NavBlockInfo.BY_HAND) ? NavCell.BY_HAND : 0L);
+            case NavBlockInfo.GATE ->
+                flags |= NavCell.GATE
+                        | passage(feet)
+                        | (NavBlockInfo.has(feet, NavBlockInfo.BY_HAND) ? NavCell.BY_HAND : 0L);
+            default -> {}
         }
         if (kind == NavBlockInfo.DOOR || kind == NavBlockInfo.GATE) {
             // a door's or gate's own area is the area of opening it, an add-on's — never ground (doc 50 §5.10); only
@@ -262,8 +283,10 @@ public final class NavSectionBuilder {
             int floor16 = (originY << 4) + floorAbs;
             area = NavModifier.apply(modifiers, area, x, floor16, z);
             if (hazard != 0) {
-                hazard = NavCell.hazard(NavModifier.apply(modifiers, NavCell.hazardArea(hazard), x, floor16, z),
-                        NavCell.hazardHeight(hazard), NavCell.hazardSlow(hazard));
+                hazard = NavCell.hazard(
+                        NavModifier.apply(modifiers, NavCell.hazardArea(hazard), x, floor16, z),
+                        NavCell.hazardHeight(hazard),
+                        NavCell.hazardSlow(hazard));
             }
         }
         if (sawUnknown) {
@@ -282,22 +305,27 @@ public final class NavSectionBuilder {
 
     /** An open trapdoor right over a ladder that faces the same way. */
     private static boolean isHatch(long feet, long below) {
-        return NavBlockInfo.kind(feet) == NavBlockInfo.TRAPDOOR && NavBlockInfo.has(feet, NavBlockInfo.OPEN)
-                && NavBlockInfo.has(below, NavBlockInfo.LADDER) && !NavBlockInfo.isUnknown(below)
+        return NavBlockInfo.kind(feet) == NavBlockInfo.TRAPDOOR
+                && NavBlockInfo.has(feet, NavBlockInfo.OPEN)
+                && NavBlockInfo.has(below, NavBlockInfo.LADDER)
+                && !NavBlockInfo.isUnknown(below)
                 && NavBlockInfo.facing(below) == NavBlockInfo.facing(feet);
     }
 
     /** The first thing above the floor that hurts or holds a body back, if it is that. */
     private void noteHazard(long info, int height16) {
-        int area = switch (NavBlockInfo.kind(info)) {
-            case NavBlockInfo.COBWEB -> NavAreas.COBWEB.index();
-            case NavBlockInfo.POWDER_SNOW -> NavAreas.POWDER_SNOW.index();
-            case NavBlockInfo.BURNING -> NavBlockInfo.fluid(info) == NavBlockInfo.FLUID_LAVA ? NavAreas.LAVA.index()
-                    : NavAreas.DAMAGE_FIRE.index();
-            case NavBlockInfo.DAMAGING -> NavAreas.DAMAGE_OTHER.index();
-            case NavBlockInfo.CAUTIOUS -> NavAreas.CAUTIOUS.index();
-            default -> NavBlockInfo.fluid(info) == NavBlockInfo.FLUID_LAVA ? NavAreas.LAVA.index() : -1;
-        };
+        int area =
+                switch (NavBlockInfo.kind(info)) {
+                    case NavBlockInfo.COBWEB -> NavAreas.COBWEB.index();
+                    case NavBlockInfo.POWDER_SNOW -> NavAreas.POWDER_SNOW.index();
+                    case NavBlockInfo.BURNING ->
+                        NavBlockInfo.fluid(info) == NavBlockInfo.FLUID_LAVA
+                                ? NavAreas.LAVA.index()
+                                : NavAreas.DAMAGE_FIRE.index();
+                    case NavBlockInfo.DAMAGING -> NavAreas.DAMAGE_OTHER.index();
+                    case NavBlockInfo.CAUTIOUS -> NavAreas.CAUTIOUS.index();
+                    default -> NavBlockInfo.fluid(info) == NavBlockInfo.FLUID_LAVA ? NavAreas.LAVA.index() : -1;
+                };
         // a block an add-on gave an area of its own, in the body's way (doc 50 §5.10)
         int own = ownGround(info);
         if (own >= 0) {
@@ -341,17 +369,18 @@ public final class NavSectionBuilder {
         if (info == 0L) {
             return NavAreas.DEFAULT.index();
         }
-        int area = switch (NavBlockInfo.kind(info)) {
-            case NavBlockInfo.BURNING -> NavAreas.DAMAGE_FIRE.index();
-            case NavBlockInfo.DAMAGING -> NavAreas.DAMAGE_OTHER.index();
-            case NavBlockInfo.HONEY -> NavAreas.STICKY_HONEY.index();
-            case NavBlockInfo.CAUTIOUS -> NavAreas.CAUTIOUS.index();
-            case NavBlockInfo.POWDER_SNOW -> feet ? NavAreas.POWDER_SNOW.index() : NavAreas.DEFAULT.index();
-            case NavBlockInfo.COBWEB -> feet ? NavAreas.COBWEB.index() : NavAreas.DEFAULT.index();
-            case NavBlockInfo.RAIL -> feet ? NavAreas.RAIL.index() : NavAreas.DEFAULT.index();
-            case NavBlockInfo.TRAPDOOR -> underfoot ? NavAreas.TRAPDOOR.index() : NavAreas.DEFAULT.index();
-            default -> NavAreas.DEFAULT.index();
-        };
+        int area =
+                switch (NavBlockInfo.kind(info)) {
+                    case NavBlockInfo.BURNING -> NavAreas.DAMAGE_FIRE.index();
+                    case NavBlockInfo.DAMAGING -> NavAreas.DAMAGE_OTHER.index();
+                    case NavBlockInfo.HONEY -> NavAreas.STICKY_HONEY.index();
+                    case NavBlockInfo.CAUTIOUS -> NavAreas.CAUTIOUS.index();
+                    case NavBlockInfo.POWDER_SNOW -> feet ? NavAreas.POWDER_SNOW.index() : NavAreas.DEFAULT.index();
+                    case NavBlockInfo.COBWEB -> feet ? NavAreas.COBWEB.index() : NavAreas.DEFAULT.index();
+                    case NavBlockInfo.RAIL -> feet ? NavAreas.RAIL.index() : NavAreas.DEFAULT.index();
+                    case NavBlockInfo.TRAPDOOR -> underfoot ? NavAreas.TRAPDOOR.index() : NavAreas.DEFAULT.index();
+                    default -> NavAreas.DEFAULT.index();
+                };
         int own = ownGround(info);
         return own >= 0 && (feet || underfoot) ? worse(area, own) : area;
     }
@@ -385,13 +414,14 @@ public final class NavSectionBuilder {
                 }
             }
         }
-        int danger = switch (worst) {
-            case NavBlockInfo.DANGER_FIRE -> NavAreas.DANGER_FIRE.index();
-            case NavBlockInfo.DANGER_OTHER -> NavAreas.DANGER_OTHER.index();
-            case NavBlockInfo.DANGER_CAUTIOUS -> NavAreas.CAUTIOUS.index();
-            case NavBlockInfo.DANGER_WATER -> NavAreas.WATER_BORDER.index();
-            default -> NavAreas.DEFAULT.index();
-        };
+        int danger =
+                switch (worst) {
+                    case NavBlockInfo.DANGER_FIRE -> NavAreas.DANGER_FIRE.index();
+                    case NavBlockInfo.DANGER_OTHER -> NavAreas.DANGER_OTHER.index();
+                    case NavBlockInfo.DANGER_CAUTIOUS -> NavAreas.CAUTIOUS.index();
+                    case NavBlockInfo.DANGER_WATER -> NavAreas.WATER_BORDER.index();
+                    default -> NavAreas.DEFAULT.index();
+                };
         return worse(area, danger);
     }
 }

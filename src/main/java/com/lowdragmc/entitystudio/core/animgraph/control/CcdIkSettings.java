@@ -24,7 +24,9 @@ public final class CcdIkSettings {
 
     /** Unreal's {@code Precision}: how near the goal counts as solved, in blocks. Must be above zero. */
     @Configurable(name = "es.ccdik.precision", tips = "es.ccdik.precision.tips")
-    @ConfigNumber(range = {0.0001, 1}, wheel = 0.001)
+    @ConfigNumber(
+            range = {0.0001, 1},
+            wheel = 0.001)
     public float precision = 0.01f;
 
     /** Unreal's {@code MaxIterations}: the ceiling on the solve's cost, per frame, per chain. */

@@ -1,7 +1,5 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -11,6 +9,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Every kind of node a tree file can name</b> — what Unreal finds by a node struct's path: an id ({@code es:delay}), the
@@ -62,8 +61,13 @@ public final class StateTreeNodeTypes {
      * metadata, its levels split by {@code |} (each a lang key or words), blank for the top — and whether the picker leaves
      * it out (Unreal's {@code meta=(Hidden)}).
      */
-    public record Type(String id, Class<? extends StateTreeNodeBase> nodeClass, Kind kind,
-                       Supplier<? extends StateTreeNodeBase> factory, String category, boolean hidden) {
+    public record Type(
+            String id,
+            Class<? extends StateTreeNodeBase> nodeClass,
+            Kind kind,
+            Supplier<? extends StateTreeNodeBase> factory,
+            String category,
+            boolean hidden) {
 
         /** A new node of this type, its settings the class's defaults. */
         public StateTreeNodeBase create() {
@@ -97,8 +101,7 @@ public final class StateTreeNodeTypes {
     /** A lang key's text, or null ({@link #setNames}). */
     private static volatile Function<String, String> names = key -> null;
 
-    private StateTreeNodeTypes() {
-    }
+    private StateTreeNodeTypes() {}
 
     /** Where {@link #displayName} looks a type's name up — the game's language, put in with the built-in types. */
     public static void setNames(Function<String, String> lookup) {
@@ -120,14 +123,14 @@ public final class StateTreeNodeTypes {
      * @throws IllegalArgumentException when the class is none of the five node kinds
      * @throws IllegalStateException    when the id or the class is registered already as something else
      */
-    public static synchronized <T extends StateTreeNodeBase> Type register(String id, Class<T> nodeClass,
-                                                                          Supplier<T> factory) {
+    public static synchronized <T extends StateTreeNodeBase> Type register(
+            String id, Class<T> nodeClass, Supplier<T> factory) {
         return register(id, nodeClass, factory, "", false);
     }
 
     /** {@link #register(String, Class, Supplier)} filed under {@code category} ({@link Type#category}). */
-    public static synchronized <T extends StateTreeNodeBase> Type register(String id, Class<T> nodeClass,
-                                                                          Supplier<T> factory, String category) {
+    public static synchronized <T extends StateTreeNodeBase> Type register(
+            String id, Class<T> nodeClass, Supplier<T> factory, String category) {
         return register(id, nodeClass, factory, category, false);
     }
 
@@ -135,13 +138,12 @@ public final class StateTreeNodeTypes {
      * {@link #register(String, Class, Supplier)} filed under {@code category}, and left out of the node picker when
      * {@code hidden} — a file can still name it.
      */
-    public static synchronized <T extends StateTreeNodeBase> Type register(String id, Class<T> nodeClass,
-                                                                          Supplier<T> factory, String category,
-                                                                          boolean hidden) {
+    public static synchronized <T extends StateTreeNodeBase> Type register(
+            String id, Class<T> nodeClass, Supplier<T> factory, String category, boolean hidden) {
         Kind kind = Kind.of(nodeClass);
         if (kind == null) {
-            throw new IllegalArgumentException(nodeClass.getName()
-                    + " is not a task, condition, evaluator, consideration or property function");
+            throw new IllegalArgumentException(
+                    nodeClass.getName() + " is not a task, condition, evaluator, consideration or property function");
         }
         Type existing = BY_ID.get(id);
         if (existing != null) {
@@ -197,12 +199,22 @@ public final class StateTreeNodeTypes {
      * ({@code FStateTreeNodeClassCache}). Its name, where it is filed (its category's levels, top first), how to make its node,
      * and which nodes are its — what Replace With opens on.
      */
-    public record Entry(String id, Type type, StateTreeText name, List<String> categoryPath,
-                        Supplier<? extends StateTreeNodeBase> factory, Predicate<StateTreeNodeBase> holds) {
+    public record Entry(
+            String id,
+            Type type,
+            StateTreeText name,
+            List<String> categoryPath,
+            Supplier<? extends StateTreeNodeBase> factory,
+            Predicate<StateTreeNodeBase> holds) {
 
         /** The type itself, as its picker entry. */
         public static Entry of(Type type) {
-            return new Entry(type.id(), type, StateTreeText.translatable(type.nameKey()), type.categoryPath(), type::create,
+            return new Entry(
+                    type.id(),
+                    type,
+                    StateTreeText.translatable(type.nameKey()),
+                    type.categoryPath(),
+                    type::create,
                     node -> node.getClass() == type.nodeClass());
         }
 

@@ -73,8 +73,7 @@ public enum RootMotionMode {
                 out.append(' ');
             }
             // "from" stays lowercase, everything else is a word of the label
-            out.append("from".equals(word) ? word
-                    : Character.toUpperCase(word.charAt(0)) + word.substring(1));
+            out.append("from".equals(word) ? word : Character.toUpperCase(word.charAt(0)) + word.substring(1));
         }
         return out.toString();
     }

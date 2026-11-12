@@ -47,8 +47,10 @@ public final class ValuePin {
 
     private final float constant;
     private final int paramSlot;
+
     @Nullable
     private final ExprProgram expr;
+
     @Nullable
     private final Dynamic dynamic;
 

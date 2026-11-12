@@ -1,9 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.event;
 
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
-import com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent;
 import com.lowdragmc.entitystudio.runtime.animation.MontageEvents;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
@@ -14,8 +14,7 @@ import com.lowdragmc.entitystudio.runtime.warp.WarpEvents;
 /** EntityStudio's own events — each declared on the class that raises it, listed here to be registered. */
 final class BuiltInEvents {
 
-    private BuiltInEvents() {
-    }
+    private BuiltInEvents() {}
 
     static void register() {
         // the entity — Unreal's actor events
@@ -69,7 +68,8 @@ final class BuiltInEvents {
         ESEvents.register(AIPerceptionComponent.ON_TARGET_PERCEPTION_INFO_UPDATED);
         ESEvents.register(AIPerceptionComponent.ON_TARGET_PERCEPTION_FORGOTTEN);
         // state trees (doc 52)
-        ESEvents.register(com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent.ON_STATE_TREE_RUN_STATUS_CHANGED);
+        ESEvents.register(
+                com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent.ON_STATE_TREE_RUN_STATUS_CHANGED);
         // a pose source's physics (doc 56 §20)
         ESEvents.register(com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent.ON_CONSTRAINT_BROKEN);
         ESEvents.register(com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent.ON_PLASTIC_DEFORMATION);

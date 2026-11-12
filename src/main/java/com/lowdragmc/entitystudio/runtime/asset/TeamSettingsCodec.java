@@ -3,13 +3,12 @@ package com.lowdragmc.entitystudio.runtime.asset;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ai.perception.TeamAttitude;
 import com.lowdragmc.entitystudio.runtime.ai.perception.TeamSettings;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 
 /**
  * NBT form of a {@link TeamSettings} — the {@code data} of an {@code es_team_settings} asset.
@@ -26,8 +25,7 @@ public final class TeamSettingsCodec {
 
     public static final String TYPE = "es_team_settings";
 
-    private TeamSettingsCodec() {
-    }
+    private TeamSettingsCodec() {}
 
     public static CompoundTag write(TeamSettings settings) {
         CompoundTag tag = new CompoundTag();
@@ -67,14 +65,18 @@ public final class TeamSettingsCodec {
         List<TeamSettings.TeamDef> teams = new ArrayList<>();
         for (Tag each : tag.getList("teams", Tag.TAG_COMPOUND)) {
             CompoundTag row = (CompoundTag) each;
-            teams.add(new TeamSettings.TeamDef(GameplayTag.of(row.getString("team")), row.getBoolean("friendlyFire"),
+            teams.add(new TeamSettings.TeamDef(
+                    GameplayTag.of(row.getString("team")),
+                    row.getBoolean("friendlyFire"),
                     row.getString("description")));
         }
         List<TeamSettings.AttitudeDef> attitudes = new ArrayList<>();
         for (Tag each : tag.getList("attitudes", Tag.TAG_COMPOUND)) {
             CompoundTag row = (CompoundTag) each;
-            attitudes.add(new TeamSettings.AttitudeDef(GameplayTag.of(row.getString("from")),
-                    GameplayTag.of(row.getString("towards")), attitude(row.getString("attitude")),
+            attitudes.add(new TeamSettings.AttitudeDef(
+                    GameplayTag.of(row.getString("from")),
+                    GameplayTag.of(row.getString("towards")),
+                    attitude(row.getString("attitude")),
                     row.getBoolean("bothWays")));
         }
         return new TeamSettings(teams, attitudes);

@@ -28,21 +28,25 @@ public class FlightSettings implements MovementSettings {
 
     /** Level speed under full intent, blocks/s. Vanilla's creative flight is about 10.9. */
     @Configurable(name = "es.movement.fly_speed", tips = "es.movement.fly_speed.tips")
-    @ConfigNumber(range = {0, 100}, wheel = 0.5)
+    @ConfigNumber(
+            range = {0, 100},
+            wheel = 0.5)
     @ScriptProperty
     public float flySpeed = 10.9f;
 
     /** Multiplier while sprinting. Vanilla doubles the flying speed. */
-    @Configurable(name = "es.movement.fly_sprint_multiplier",
-            tips = "es.movement.fly_sprint_multiplier.tips")
-    @ConfigNumber(range = {0, 10}, wheel = 0.1)
+    @Configurable(name = "es.movement.fly_sprint_multiplier", tips = "es.movement.fly_sprint_multiplier.tips")
+    @ConfigNumber(
+            range = {0, 10},
+            wheel = 0.1)
     @ScriptProperty
     public float sprintMultiplier = 2f;
 
     /** Climb and dive speed, blocks/s. Vanilla's is about 7.5. */
-    @Configurable(name = "es.movement.fly_vertical_speed",
-            tips = "es.movement.fly_vertical_speed.tips")
-    @ConfigNumber(range = {0, 100}, wheel = 0.5)
+    @Configurable(name = "es.movement.fly_vertical_speed", tips = "es.movement.fly_vertical_speed.tips")
+    @ConfigNumber(
+            range = {0, 100},
+            wheel = 0.5)
     @ScriptProperty
     public float verticalSpeed = 7.5f;
 
@@ -54,7 +58,9 @@ public class FlightSettings implements MovementSettings {
      * constant, which is why it is authored.
      */
     @Configurable(name = "es.movement.fly_drag", tips = "es.movement.fly_drag.tips")
-    @ConfigNumber(range = {0, 40}, wheel = 0.1)
+    @ConfigNumber(
+            range = {0, 40},
+            wheel = 0.1)
     @ScriptProperty
     public float drag = 1.8f;
 
@@ -65,9 +71,10 @@ public class FlightSettings implements MovementSettings {
      * else. Sharing one number would either make rising sluggish or make level flight twitchy; the
      * asymmetry is what makes creative flight feel the way it does.
      */
-    @Configurable(name = "es.movement.fly_vertical_drag",
-            tips = "es.movement.fly_vertical_drag.tips")
-    @ConfigNumber(range = {0, 40}, wheel = 0.1)
+    @Configurable(name = "es.movement.fly_vertical_drag", tips = "es.movement.fly_vertical_drag.tips")
+    @ConfigNumber(
+            range = {0, 40},
+            wheel = 0.1)
     @ScriptProperty
     public float verticalDrag = 8f;
 

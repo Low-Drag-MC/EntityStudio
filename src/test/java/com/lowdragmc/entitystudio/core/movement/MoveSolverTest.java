@@ -1,19 +1,18 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
 import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * The movement solver, with no Minecraft anywhere near it.
@@ -28,8 +27,11 @@ class MoveSolverTest {
     public static final class GlideBlock implements MoveStateBlock {
         static final com.lowdragmc.entitystudio.core.state.ESStateSchema<GlideBlock> SCHEMA =
                 com.lowdragmc.entitystudio.core.state.ESStateSchema.<GlideBlock>builder()
-                        .f32("glideTime", com.lowdragmc.entitystudio.core.state.ESStateField.NET,
-                                block -> block.glideTime, (block, v) -> block.glideTime = v)
+                        .f32(
+                                "glideTime",
+                                com.lowdragmc.entitystudio.core.state.ESStateField.NET,
+                                block -> block.glideTime,
+                                (block, v) -> block.glideTime = v)
                         .build();
         static final MoveStateBlockType<GlideBlock> TYPE =
                 MoveStateBlocks.register("test:glide", GlideBlock::new, SCHEMA);
@@ -43,8 +45,7 @@ class MoveSolverTest {
 
         @Override
         public boolean matches(MoveStateBlock other) {
-            return other instanceof GlideBlock block
-                    && Float.compare(glideTime, block.glideTime) == 0;
+            return other instanceof GlideBlock block && Float.compare(glideTime, block.glideTime) == 0;
         }
 
         @Override
@@ -57,8 +58,11 @@ class MoveSolverTest {
     public static final class WallRunBlock implements MoveStateBlock {
         static final com.lowdragmc.entitystudio.core.state.ESStateSchema<WallRunBlock> SCHEMA =
                 com.lowdragmc.entitystudio.core.state.ESStateSchema.<WallRunBlock>builder()
-                        .f32("charge", com.lowdragmc.entitystudio.core.state.ESStateField.NET,
-                                block -> block.charge, (block, v) -> block.charge = v)
+                        .f32(
+                                "charge",
+                                com.lowdragmc.entitystudio.core.state.ESStateField.NET,
+                                block -> block.charge,
+                                (block, v) -> block.charge = v)
                         .build();
         static final MoveStateBlockType<WallRunBlock> TYPE =
                 MoveStateBlocks.register("test:wallrun", WallRunBlock::new, SCHEMA);
@@ -90,6 +94,7 @@ class MoveSolverTest {
         boolean wallFacingX;
         /** Headroom, in blocks above the floor. Unreachable by default. */
         float ceiling = Float.MAX_VALUE;
+
         final List<Vector3f> requests = new ArrayList<>();
 
         @Override
@@ -121,10 +126,7 @@ class MoveSolverTest {
     }
 
     private static ModeTable humanoid() {
-        return new ModeTable()
-                .put(new WalkingMode())
-                .put(new FallingMode())
-                .starting(MovementModes.WALKING);
+        return new ModeTable().put(new WalkingMode()).put(new FallingMode()).starting(MovementModes.WALKING);
     }
 
     private static MoveInput forward(float amount) {
@@ -145,33 +147,30 @@ class MoveSolverTest {
     @Test
     void anOverrideThatKeepsTheVerticalLetsTheBodyFallWhileItCarriesIt() {
         FlatWorld world = new FlatWorld();
-        world.hasFloor = false;                       // stepped off the ledge
+        world.hasFloor = false; // stepped off the ledge
         MoveState state = new MoveState();
         state.modeId = MovementModes.FALLING;
         SharedSettings settings = SharedSettings.defaults();
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         ModeTable modes = humanoid();
 
-        LinearVelocityMove carry = LinearVelocityMove.push(new Vector3f(0f, 0f, 4f), 1f,
-                MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY);
+        LinearVelocityMove carry =
+                LinearVelocityMove.push(new Vector3f(0f, 0f, 4f), 1f, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY);
         state.layered.add(carry);
         for (int tick = 0; tick < 4; tick++) {
             MoveSolver.step(state, forward(0f), new MoveEnv(), settings, modes, world, scratch);
         }
         assertEquals(4f, state.velocity.z, 1e-3f, "the move still owns the horizontal");
-        assertTrue(state.velocity.y < -1f,
-                "and the mode's gravity survived the override: " + state.velocity.y);
+        assertTrue(state.velocity.y < -1f, "and the mode's gravity survived the override: " + state.velocity.y);
 
         // the same move overriding everything about the velocity deletes it
         MoveState plain = new MoveState();
         plain.modeId = MovementModes.FALLING;
         FlatWorld other = new FlatWorld();
         other.hasFloor = false;
-        plain.layered.add(LinearVelocityMove.push(new Vector3f(0f, 0f, 4f), 1f,
-                MoveMixMode.OVERRIDE_VELOCITY));
+        plain.layered.add(LinearVelocityMove.push(new Vector3f(0f, 0f, 4f), 1f, MoveMixMode.OVERRIDE_VELOCITY));
         for (int tick = 0; tick < 4; tick++) {
-            MoveSolver.step(plain, forward(0f), new MoveEnv(), settings, modes, other,
-                    new MoveSolver.Scratch());
+            MoveSolver.step(plain, forward(0f), new MoveEnv(), settings, modes, other, new MoveSolver.Scratch());
         }
         assertEquals(0f, plain.velocity.y, 1e-3f, "which is what the plain override does");
     }
@@ -186,8 +185,8 @@ class MoveSolverTest {
         SharedSettings settings = SharedSettings.defaults();
         ModeTable modes = humanoid();
         // one tick long, and it settles at zero when it ends — a montage's root motion move
-        LinearVelocityMove carry = LinearVelocityMove.push(new Vector3f(0f, 0f, 4f), 0f,
-                MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY);
+        LinearVelocityMove carry =
+                LinearVelocityMove.push(new Vector3f(0f, 0f, 4f), 0f, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY);
         carry.finish.stop();
         state.layered.add(carry);
 
@@ -198,7 +197,8 @@ class MoveSolverTest {
         MoveSolver.step(state, forward(0f), new MoveEnv(), settings, modes, world, new MoveSolver.Scratch());
         assertTrue(state.layered.isEmpty(), "the move is over");
         assertEquals(0f, state.velocity.z, 1e-3f, "its horizontal was settled to zero");
-        assertTrue(state.velocity.y < falling,
+        assertTrue(
+                state.velocity.y < falling,
                 "and the fall kept accelerating rather than being reset: " + state.velocity.y);
     }
 
@@ -279,11 +279,9 @@ class MoveSolverTest {
         replayWorld.y = 0f;
         MoveSolver.Scratch replayScratch = new MoveSolver.Scratch();
         for (int i = 4; i < inputs.size(); i++) {
-            MoveSolver.step(replayed, inputs.get(i), new MoveEnv(), settings, modes, replayWorld,
-                    replayScratch);
+            MoveSolver.step(replayed, inputs.get(i), new MoveEnv(), settings, modes, replayWorld, replayScratch);
         }
-        assertTrue(replayed.matches(live),
-                "replaying the same inputs from a checkpoint produced a different state");
+        assertTrue(replayed.matches(live), "replaying the same inputs from a checkpoint produced a different state");
     }
 
     /**
@@ -300,7 +298,8 @@ class MoveSolverTest {
 
         float twenty = travel(modes, settings, 20);
         float forty = travel(modes, settings, 40);
-        assertTrue(forty > twenty * 1.8f && forty < twenty * 2.2f,
+        assertTrue(
+                forty > twenty * 1.8f && forty < twenty * 2.2f,
                 "40 ticks should travel about twice as far as 20, got " + twenty + " -> " + forty);
     }
 
@@ -329,13 +328,19 @@ class MoveSolverTest {
         for (int i = 0; i < 40; i++) {
             MoveSolver.step(state, forward(1f), new MoveEnv(), settings, modes, world, scratch);
         }
-        assertEquals(settings.characterMovement().maxSpeed, state.horizontalSpeed(), 0.05f,
+        assertEquals(
+                settings.characterMovement().maxSpeed,
+                state.horizontalSpeed(),
+                0.05f,
                 "should have reached walk speed");
 
         for (int i = 0; i < 40; i++) {
             MoveSolver.step(state, forward(0f), new MoveEnv(), settings, modes, world, scratch);
         }
-        assertEquals(0f, state.horizontalSpeed(), 1e-6f,
+        assertEquals(
+                0f,
+                state.horizontalSpeed(),
+                1e-6f,
                 "must snap to a real stop, not creep — a blend reads creep as walking");
     }
 
@@ -358,9 +363,10 @@ class MoveSolverTest {
         for (int i = 0; i < 20; i++) {
             MoveSolver.step(state, sideways, new MoveEnv(), settings, modes, world, scratch);
         }
-        assertTrue(state.horizontalSpeed() > straight * 0.9f,
-                "a 90 degree turn should not cost most of the speed, got "
-                        + straight + " -> " + state.horizontalSpeed());
+        assertTrue(
+                state.horizontalSpeed() > straight * 0.9f,
+                "a 90 degree turn should not cost most of the speed, got " + straight + " -> "
+                        + state.horizontalSpeed());
     }
 
     @Test
@@ -369,10 +375,9 @@ class MoveSolverTest {
         MoveState state = grounded();
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         FlatWorld world = new FlatWorld();
-        world.hasFloor = false;   // the floor is gone this tick
+        world.hasFloor = false; // the floor is gone this tick
 
-        MoveSolver.step(state, forward(1f), new MoveEnv(), SharedSettings.defaults(), modes, world,
-                scratch);
+        MoveSolver.step(state, forward(1f), new MoveEnv(), SharedSettings.defaults(), modes, world, scratch);
 
         assertEquals(MovementModes.FALLING, state.modeId, "should have switched to falling");
         assertFalse(legs(state).grounded);
@@ -430,8 +435,7 @@ class MoveSolverTest {
         assertEquals(8.4f, state.velocity.y, 1e-5f, "and no gravity taken off it yet");
 
         MoveSolver.step(state, forward(0f), new MoveEnv(), settings, modes, world, scratch);
-        assertEquals(8.4f - MoveEnv.VANILLA_GRAVITY / 20f, state.velocity.y, 1e-4f,
-                "gravity from the next tick on");
+        assertEquals(8.4f - MoveEnv.VANILLA_GRAVITY / 20f, state.velocity.y, 1e-4f, "gravity from the next tick on");
         assertEquals(0.42f + 0.34f, world.y, 1e-4f);
     }
 
@@ -468,11 +472,11 @@ class MoveSolverTest {
         MoveState state = grounded();
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         FlatWorld world = new FlatWorld();
-        world.y = 5f;   // high enough that one jump does not land within the test
+        world.y = 5f; // high enough that one jump does not land within the test
 
         jump(state, modes, settings);
         MoveInput held = forward(0f).set(MoveFlags.JUMP, true);
-        held.jumpJustPressed = true;   // even a fresh press: no mode reads it
+        held.jumpJustPressed = true; // even a fresh press: no mode reads it
         MoveSolver.step(state, held, new MoveEnv(), settings, modes, world, scratch);
         float afterFirst = state.velocity.y;
         MoveSolver.step(state, held, new MoveEnv(), settings, modes, world, scratch);
@@ -504,7 +508,10 @@ class MoveSolverTest {
         world.wall = true;
         MoveSolver.step(state, forward(1f), new MoveEnv(), settings, modes, world, scratch);
 
-        assertEquals(0f, state.horizontalSpeed(), 1e-6f,
+        assertEquals(
+                0f,
+                state.horizontalSpeed(),
+                1e-6f,
                 "a mover against a wall must not report the speed it is failing to achieve");
     }
 
@@ -537,7 +544,10 @@ class MoveSolverTest {
         MoveSolver.step(state, diagonal, new MoveEnv(), settings, modes, world, scratch);
 
         assertEquals(0f, state.velocity.x, 1e-4f, "the blocked axis stops");
-        assertEquals(along, state.velocity.z, 0.2f,
+        assertEquals(
+                along,
+                state.velocity.z,
+                0.2f,
                 "the axis that got through must keep its speed, got " + state.velocity.z);
     }
 
@@ -568,8 +578,7 @@ class MoveSolverTest {
 
         assertEquals(MovementModes.FALLING, state.modeId, "should still be falling");
         assertEquals(0f, state.velocity.x, 1e-4f, "the blocked axis stops in the air too");
-        assertTrue(state.velocity.z > 2.5f,
-                "and the free axis keeps its speed, got " + state.velocity.z);
+        assertTrue(state.velocity.z > 2.5f, "and the free axis keeps its speed, got " + state.velocity.z);
     }
 
     /**
@@ -607,14 +616,16 @@ class MoveSolverTest {
         MoveState state = grounded();
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         FlatWorld world = new FlatWorld();
-        world.ceiling = 0.05f;   // barely any headroom
+        world.ceiling = 0.05f; // barely any headroom
 
         jump(state, modes, settings);
         MoveSolver.step(state, forward(0f), new MoveEnv(), settings, modes, world, scratch);
 
-        assertEquals(0f, state.velocity.y, 1e-4f,
-                "a mover pinned under a slab must not report 8.4 blocks/s of climb, got "
-                        + state.velocity.y);
+        assertEquals(
+                0f,
+                state.velocity.y,
+                1e-4f,
+                "a mover pinned under a slab must not report 8.4 blocks/s of climb, got " + state.velocity.y);
     }
 
     /** A ceiling drops upward velocity, and leaves everything else alone. */
@@ -641,11 +652,9 @@ class MoveSolverTest {
     @Test
     void aTableThatNamesNoStartingModeUsesItsFirst() {
         ModeTable hover = new ModeTable().put(new BouncingMode("test:hover", "test:hover"));
-        assertEquals("test:hover", hover.startingMode(),
-                "a table with no es:falling must not claim to start in it");
+        assertEquals("test:hover", hover.startingMode(), "a table with no es:falling must not claim to start in it");
 
-        assertEquals(MovementModes.WALKING, humanoid().startingMode(),
-                "an explicit starting mode is still honoured");
+        assertEquals(MovementModes.WALKING, humanoid().startingMode(), "an explicit starting mode is still honoured");
     }
 
     /**
@@ -695,21 +704,26 @@ class MoveSolverTest {
             }
 
             @Override
-            public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                     SharedSettings settings, ProposedMove out) {
+            public void generateMove(
+                    MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
                 out.velocity.set(input.intent).mul(12f);
-                out.velocity.y = -1f;   // a slow sink
+                out.velocity.y = -1f; // a slow sink
                 out.delta.set(out.velocity).mul(input.dt);
             }
 
             @Override
-            public void simulate(MoveState state, MoveInput input, MoveEnv env,
-                                 SharedSettings settings, ProposedMove proposed,
-                                 MoveExecutor executor, MoveExecutor.SweepResult scratch) {
+            public void simulate(
+                    MoveState state,
+                    MoveInput input,
+                    MoveEnv env,
+                    SharedSettings settings,
+                    ProposedMove proposed,
+                    MoveExecutor executor,
+                    MoveExecutor.SweepResult scratch) {
                 scratch.reset();
                 executor.sweep(proposed.delta, scratch);
                 state.velocity.set(proposed.velocity);
-                state.block(GlideBlock.TYPE).glideTime += input.dt;   // its own block, no shared indices
+                state.block(GlideBlock.TYPE).glideTime += input.dt; // its own block, no shared indices
                 if (scratch.onGround) {
                     proposed.requestMode(MovementModes.WALKING, 0f);
                 }
@@ -728,7 +742,10 @@ class MoveSolverTest {
 
         assertEquals(glide, state.modeId);
         assertEquals(12f, state.velocity.z, 1e-4f, "the custom mode decided the velocity");
-        assertEquals(1f / 20f, state.block(GlideBlock.TYPE).glideTime, 1e-6f,
+        assertEquals(
+                1f / 20f,
+                state.block(GlideBlock.TYPE).glideTime,
+                1e-6f,
                 "and kept its own state where rollback sees it");
     }
 
@@ -787,22 +804,25 @@ class MoveSolverTest {
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
 
         // the assertion is that this returns at all
-        MoveSolver.step(state, forward(1f), new MoveEnv(), SharedSettings.defaults(), table,
-                new FlatWorld(), scratch);
+        MoveSolver.step(state, forward(1f), new MoveEnv(), SharedSettings.defaults(), table, new FlatWorld(), scratch);
         assertTrue(state.modeId.equals(MovementModes.WALKING) || state.modeId.equals(pong));
     }
 
     /** Each simulate() hands the whole remaining slice straight back to the other mode. */
     private record BouncingMode(String id, String other) implements MovementMode {
         @Override
-        public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 SharedSettings settings, ProposedMove out) {
-        }
+        public void generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {}
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove proposed, MoveExecutor executor,
-                             MoveExecutor.SweepResult scratch) {
+        public void simulate(
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                ProposedMove proposed,
+                MoveExecutor executor,
+                MoveExecutor.SweepResult scratch) {
             proposed.requestMode(other, input.dt);
         }
     }
@@ -814,8 +834,8 @@ class MoveSolverTest {
         state.modeId = "somebody_elses:mode";
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
 
-        MoveSolver.step(state, forward(1f), new MoveEnv(), SharedSettings.defaults(), humanoid(),
-                new FlatWorld(), scratch);
+        MoveSolver.step(
+                state, forward(1f), new MoveEnv(), SharedSettings.defaults(), humanoid(), new FlatWorld(), scratch);
 
         assertEquals("somebody_elses:mode", state.modeId);
         assertEquals(0f, state.horizontalSpeed(), 1e-6f);
@@ -833,7 +853,8 @@ class MoveSolverTest {
         ice.groundFriction = 0.98f;
         MoveEnv dirt = new MoveEnv();
 
-        assertTrue(speedAfter(modes, settings, dirt, 4) > speedAfter(modes, settings, ice, 4),
+        assertTrue(
+                speedAfter(modes, settings, dirt, 4) > speedAfter(modes, settings, ice, 4),
                 "ordinary ground should build speed faster than ice");
     }
 

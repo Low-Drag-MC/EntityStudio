@@ -32,8 +32,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class AnimationBlueprintTargets {
 
-    private AnimationBlueprintTargets() {
-    }
+    private AnimationBlueprintTargets() {}
 
     /** The mover wired in, when it is moving a body. */
     public static MemberTargets.Rule mover() {
@@ -53,8 +52,11 @@ public final class AnimationBlueprintTargets {
 
         @Override
         @Nullable
-        public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
-                             MemberTargets.TargetCache cache) {
+        public Object target(
+                @Nullable Object wired,
+                @Nullable ScriptContext context,
+                Class<?> owner,
+                MemberTargets.TargetCache cache) {
             return wired instanceof MovementView view && view.hasBody() && owner.isInstance(view) ? view : null;
         }
 
@@ -74,7 +76,9 @@ public final class AnimationBlueprintTargets {
         }
     };
 
-    // the run's latent host: the blueprint hosts every run of its graph, a wait come back and an event as much as the update
-    private static final MemberTargets.Rule BLUEPRINT = MemberTargets.onlyIn(EsEventGraph.class,
+    // the run's latent host: the blueprint hosts every run of its graph, a wait come back and an event as much as the
+    // update
+    private static final MemberTargets.Rule BLUEPRINT = MemberTargets.onlyIn(
+            EsEventGraph.class,
             MemberTargets.fromRun(com.lowdragmc.entitystudio.runtime.script.ScriptContext::latent, true));
 }

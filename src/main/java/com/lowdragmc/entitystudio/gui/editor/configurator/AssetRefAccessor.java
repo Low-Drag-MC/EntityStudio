@@ -8,11 +8,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.lowdraglib2.configurator.accessors.TypesAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Field;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Makes an {@link AssetRef} field render as the asset picker, from the annotation alone.
@@ -37,8 +36,13 @@ public class AssetRefAccessor extends TypesAccessor<AssetRef> {
     }
 
     @Override
-    public Configurator create(String name, Supplier<AssetRef> supplier, Consumer<AssetRef> consumer,
-                               boolean forceUpdate, @Nullable Field field, @Nullable Object owner) {
+    public Configurator create(
+            String name,
+            Supplier<AssetRef> supplier,
+            Consumer<AssetRef> consumer,
+            boolean forceUpdate,
+            @Nullable Field field,
+            @Nullable Object owner) {
         // An unannotated field, or one naming a kind nobody registered, still gets a working row
         // rather than a component that cannot be edited at all. MESH is the stand-in and it is
         // arbitrary — the annotation is what makes the row right, and this only decides which
@@ -50,7 +54,9 @@ public class AssetRefAccessor extends TypesAccessor<AssetRef> {
         if (kind == null) {
             kind = ESAssetKinds.MESH;
         }
-        return InspectorFields.assetRef(name, kind,
+        return InspectorFields.assetRef(
+                name,
+                kind,
                 () -> supplier.get() == null ? "" : supplier.get().ref(),
                 ref -> consumer.accept(AssetRef.of(ref)));
     }

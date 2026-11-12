@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.runtime.ai.perception;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -15,9 +17,6 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
-
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * Hands every client what the server set about teams while it runs ({@link Teams#setTeamAttitude},
@@ -35,15 +34,14 @@ public final class TeamsNetwork {
     /** Whether what is set here is what a server this client plays on said — so it goes as the client leaves. */
     private static volatile boolean toldByServer;
 
-    private TeamsNetwork() {
-    }
+    private TeamsNetwork() {}
 
     /** What the server set: friendly fire by team, and attitudes by pair. */
     public record OverridesPayload(Map<String, Boolean> friendlyFire, Map<String, String> attitudes)
             implements CustomPacketPayload {
 
-        public static final Type<OverridesPayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "team_overrides"));
+        public static final Type<OverridesPayload> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "team_overrides"));
 
         /** A ceiling, so a corrupt length cannot become an allocation. */
         private static final int MAX_ROWS = 65535;
@@ -92,8 +90,9 @@ public final class TeamsNetwork {
             Map<String, Boolean> friendlyFire = new HashMap<>();
             layer.friendlyFire().forEach((team, on) -> friendlyFire.put(team.name(), on));
             Map<String, String> attitudes = new HashMap<>();
-            layer.attitudes().forEach((pair, attitude) ->
-                    attitudes.put(pair.from().name() + ">" + pair.towards().name(), attitude.name()));
+            layer.attitudes()
+                    .forEach((pair, attitude) -> attitudes.put(
+                            pair.from().name() + ">" + pair.towards().name(), attitude.name()));
             return new OverridesPayload(friendlyFire, attitudes);
         }
 
@@ -108,8 +107,11 @@ public final class TeamsNetwork {
                     return;
                 }
                 try {
-                    pairs.put(new Teams.Pair(GameplayTag.of(pair.substring(0, split)),
-                            GameplayTag.of(pair.substring(split + 1))), TeamAttitude.valueOf(attitude));
+                    pairs.put(
+                            new Teams.Pair(
+                                    GameplayTag.of(pair.substring(0, split)),
+                                    GameplayTag.of(pair.substring(split + 1))),
+                            TeamAttitude.valueOf(attitude));
                 } catch (IllegalArgumentException unknown) {
                     // an attitude this side has no word for
                 }

@@ -16,12 +16,14 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsAssetSolverType;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsChain;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
-import com.lowdragmc.entitystudio.core.physics.gen.GeneratorSettings;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.physics.PhysicsType;
 import com.lowdragmc.entitystudio.core.physics.Provenance;
 import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.core.physics.SwingShape;
+import com.lowdragmc.entitystudio.core.physics.gen.GeneratorSettings;
+import java.util.List;
+import java.util.Locale;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -29,9 +31,6 @@ import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.List;
-import java.util.Locale;
 
 /**
  * <b>A physics asset on disk</b> — {@code <name>.es_physics_asset.nbt} (doc 56 §17.2). Enums by name, so reordering one
@@ -41,8 +40,7 @@ public final class PhysicsAssetCodec {
 
     public static final String TYPE = "es_physics_asset";
 
-    private PhysicsAssetCodec() {
-    }
+    private PhysicsAssetCodec() {}
 
     public static CompoundTag write(@Nullable PhysicsAsset asset) {
         CompoundTag tag = new CompoundTag();
@@ -481,8 +479,8 @@ public final class PhysicsAssetCodec {
         p.angularBreakThreshold = number(tag, "angularBreakThreshold", p.angularBreakThreshold);
         p.linearPlasticity = tag.getBoolean("linearPlasticity");
         p.linearPlasticityThreshold = number(tag, "linearPlasticityThreshold", p.linearPlasticityThreshold);
-        p.linearPlasticityType = enumOf(ConstraintProfile.PlasticityType.class, tag.getString("linearPlasticityType"),
-                p.linearPlasticityType);
+        p.linearPlasticityType = enumOf(
+                ConstraintProfile.PlasticityType.class, tag.getString("linearPlasticityType"), p.linearPlasticityType);
         p.angularPlasticity = tag.getBoolean("angularPlasticity");
         p.angularPlasticityThreshold = number(tag, "angularPlasticityThreshold", p.angularPlasticityThreshold);
         return p;
@@ -593,7 +591,7 @@ public final class PhysicsAssetCodec {
     }
 
     private static int[] vector(Vector3f v) {
-        return FloatPacking.pack(new float[]{v.x, v.y, v.z});
+        return FloatPacking.pack(new float[] {v.x, v.y, v.z});
     }
 
     private static void readVector(CompoundTag tag, String key, Vector3f into) {
@@ -604,7 +602,7 @@ public final class PhysicsAssetCodec {
     }
 
     private static int[] rotation(Quaternionf q) {
-        return FloatPacking.pack(new float[]{q.x, q.y, q.z, q.w});
+        return FloatPacking.pack(new float[] {q.x, q.y, q.z, q.w});
     }
 
     private static void readRotation(CompoundTag tag, String key, Quaternionf into) {

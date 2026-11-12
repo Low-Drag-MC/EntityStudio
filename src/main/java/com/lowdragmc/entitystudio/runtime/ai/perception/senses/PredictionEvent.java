@@ -10,5 +10,4 @@ import net.minecraft.world.entity.Entity;
  * @param predictedActor the body foreseen — the stimulus's source
  * @param timeToPredict  how far ahead, seconds
  */
-public record PredictionEvent(Entity requestor, Entity predictedActor, float timeToPredict) {
-}
+public record PredictionEvent(Entity requestor, Entity predictedActor, float timeToPredict) {}

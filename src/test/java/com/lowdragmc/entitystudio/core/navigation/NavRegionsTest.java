@@ -1,15 +1,14 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
-import it.unimi.dsi.fastutil.longs.LongArrayList;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.Random;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import it.unimi.dsi.fastutil.longs.LongArrayList;
+import java.util.List;
+import java.util.Random;
+import org.junit.jupiter.api.Test;
 
 /**
  * The region graph (doc 50 §5.12): how a section's cells are grouped, the edges between the groups, and above all that
@@ -35,17 +34,25 @@ class NavRegionsTest {
 
     private static final NavAgent WALKER = NavAgent.HUMANOID;
     /** Grounded: no jumping, no ladders, no water, no opening doors. */
-    private static final NavAgent PLAIN = NavAgent.HUMANOID.withReach(9, 0, 48)
-            .withCapabilities(NavCapabilities.PASS_DOORS);
+    private static final NavAgent PLAIN =
+            NavAgent.HUMANOID.withReach(9, 0, 48).withCapabilities(NavCapabilities.PASS_DOORS);
 
     private static long door(int facing, boolean open, boolean byHand) {
-        return NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.DOOR, 16, 0) | NavBlockInfo.COLLIDES
-                | (byHand ? NavBlockInfo.BY_HAND : 0L) | (open ? NavBlockInfo.OPEN : 0L), facing);
+        return NavBlockInfo.withFacing(
+                NavBlockInfo.of(NavBlockInfo.DOOR, 16, 0)
+                        | NavBlockInfo.COLLIDES
+                        | (byHand ? NavBlockInfo.BY_HAND : 0L)
+                        | (open ? NavBlockInfo.OPEN : 0L),
+                facing);
     }
 
     private static long gate(int facing, boolean open, boolean byHand) {
-        return NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.GATE, 24, 0) | NavBlockInfo.COLLIDES
-                | (byHand ? NavBlockInfo.BY_HAND : 0L) | (open ? NavBlockInfo.OPEN : 0L), facing);
+        return NavBlockInfo.withFacing(
+                NavBlockInfo.of(NavBlockInfo.GATE, 24, 0)
+                        | NavBlockInfo.COLLIDES
+                        | (byHand ? NavBlockInfo.BY_HAND : 0L)
+                        | (open ? NavBlockInfo.OPEN : 0L),
+                facing);
     }
 
     private static NavRegions regions(NavTestWorld world, int sx, int sy, int sz) {
@@ -60,7 +67,8 @@ class NavRegionsTest {
     }
 
     /** From feet {@code sy} to a goal at {@code gy}: no partial path, so a goal out of reach is a failure. */
-    private static NavPathQuery query(NavAgent agent, double sx, double sy, double sz, double gx, double gy, double gz) {
+    private static NavPathQuery query(
+            NavAgent agent, double sx, double sy, double sz, double gx, double gy, double gz) {
         return NavPathQuery.of(agent, sx, sy, sz, gx, gy, gz).withAllowPartialPaths(false);
     }
 
@@ -68,8 +76,10 @@ class NavRegionsTest {
     private static boolean truth(NavTestWorld world, NavPathQuery query) {
         NavPathfinder alone = new NavPathfinder();
         alone.setRegionGraph(false);
-        NavQueryFilter unlimited = query.filter().toBuilder().maxSearchNodes(1 << 22).build();
-        return alone.test(world, query.withFilter(unlimited), NavPathfindingMode.REGULAR).exists();
+        NavQueryFilter unlimited =
+                query.filter().toBuilder().maxSearchNodes(1 << 22).build();
+        return alone.test(world, query.withFilter(unlimited), NavPathfindingMode.REGULAR)
+                .exists();
     }
 
     /** The search asking the region graph first, with the query's own budget. */
@@ -120,8 +130,9 @@ class NavRegionsTest {
         assertNotEquals(regionAt(world, 3, 1, 6), regionAt(world, 3, 2, 2), "a block and a half up");
         assertFalse(NavRegionBuilder.groupedFor(PLAIN, -1L), "a body that cannot jump is not one they are grouped for");
         assertTrue(NavRegionBuilder.groupedFor(WALKER, -1L));
-        assertFalse(NavRegionBuilder.groupedFor(WALKER, ~(1L << NavAreas.JUMP.index())), "nor a filter keeping it from"
-                + " jumping");
+        assertFalse(
+                NavRegionBuilder.groupedFor(WALKER, ~(1L << NavAreas.JUMP.index())),
+                "nor a filter keeping it from" + " jumping");
     }
 
     @Test
@@ -129,12 +140,17 @@ class NavRegionsTest {
         NavEntryProfiles.Interner interner = new NavEntryProfiles.Interner();
         NavTestWorld world = new NavTestWorld().ground();
         world.profiles = stairs(interner);
-        // a raised floor north of z = 4 a block up, a stair up to it walked from the south, a carpet on the low ground —
+        // a raised floor north of z = 4 a block up, a stair up to it walked from the south, a carpet on the low ground
+        // —
         // all under ceilings a sixteenth short of two blocks over each floor: below the top band of headroom, where a
         // block's rise is joined by nothing but a stair's front
         long ceiling = NavBlockInfo.of(NavBlockInfo.SOLID, 16, 14) | NavBlockInfo.COLLIDES;
-        world.fill(-8, 1, -8, 40, 1, 3, STONE).fill(-8, 2, 4, 40, 2, 40, ceiling).fill(-8, 3, -8, 40, 3, 4, ceiling)
-                .set(3, 2, 4, 0L).set(3, 1, 4, stair(interner, NavEntryProfiles.NORTH)).set(9, 1, 6, CARPET);
+        world.fill(-8, 1, -8, 40, 1, 3, STONE)
+                .fill(-8, 2, 4, 40, 2, 40, ceiling)
+                .fill(-8, 3, -8, 40, 3, 4, ceiling)
+                .set(3, 2, 4, 0L)
+                .set(3, 1, 4, stair(interner, NavEntryProfiles.NORTH))
+                .set(9, 1, 6, CARPET);
         int ground = regionAt(world, 3, 1, 6);
         assertEquals(ground, regionAt(world, 3, 2, 4), "the stair's front walked onto");
         assertEquals(ground, regionAt(world, 3, 2, 2), "and from its top the raised floor");
@@ -147,12 +163,13 @@ class NavRegionsTest {
     @Test
     void waterDoorsLaddersLavaHazardsAndLowRoomAreKeptApart() {
         NavTestWorld world = new NavTestWorld().ground();
-        world.fill(2, 0, 2, 4, 0, 4, WATER).fill(2, -1, 2, 4, -1, 4, STONE);   // a pond, its surface at y = 0
-        world.fill(8, 1, 0, 8, 3, 15, STONE).set(8, 1, 7, door(3, false, true)).set(8, 2, 7, door(3, false, true)
-                | NavBlockInfo.UPPER);
+        world.fill(2, 0, 2, 4, 0, 4, WATER).fill(2, -1, 2, 4, -1, 4, STONE); // a pond, its surface at y = 0
+        world.fill(8, 1, 0, 8, 3, 15, STONE)
+                .set(8, 1, 7, door(3, false, true))
+                .set(8, 2, 7, door(3, false, true) | NavBlockInfo.UPPER);
         world.fill(12, 1, 12, 12, 4, 12, LADDER).fill(13, 1, 12, 13, 4, 12, STONE);
         world.set(14, 1, 2, LAVA);
-        world.set(1, 2, 12, TOP_SLAB);   // a slab overhead: a block and a half of room under it
+        world.set(1, 2, 12, TOP_SLAB); // a slab overhead: a block and a half of room under it
         world.set(4, 3, 12, NavBlockInfo.withSpeed(NavBlockInfo.of(NavBlockInfo.COBWEB, 0, 0), 0.25f));
         NavRegions regions = regions(world, 0, 0, 0);
         // each against the ground beside it in its quarter, a region's most
@@ -163,8 +180,10 @@ class NavRegionsTest {
         assertNotEquals(regionAt(world, 12, 1, 12), regionAt(world, 12, 2, 12), "the rung on the floor");
         assertEquals(regionAt(world, 12, 2, 12), regionAt(world, 12, 4, 12), "and the rungs over nothing one ladder");
         assertNotEquals(regionAt(world, 13, 1, 2), regionAt(world, 14, 1, 2), "the lava");
-        assertNotEquals(regionAt(world, 0, 1, 12), regionAt(world, 1, 1, 12), "under the slab, a block and a half of"
-                + " room");
+        assertNotEquals(
+                regionAt(world, 0, 1, 12),
+                regionAt(world, 1, 1, 12),
+                "under the slab, a block and a half of" + " room");
         assertNotEquals(regionAt(world, 5, 1, 12), regionAt(world, 4, 1, 12), "under the cobweb");
         assertEquals(ground, regionAt(world, 7, 1, 7), "and the rest of its quarter one region, round the pond");
         assertTrue(regions.count() >= 8);
@@ -174,8 +193,8 @@ class NavRegionsTest {
     void aLedgeIsTwoRegionsUpOneWayDownTheOther() {
         // the ledge's top is at 2, from x = 5 on; beams over the low side, so it is two regions and their edges say who
         // crosses it
-        NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -8, 40, 1, 40, STONE)
-                .fill(-8, 3, -8, 4, 3, 40, BEAM);
+        NavTestWorld world =
+                new NavTestWorld().ground().fill(5, 1, -8, 40, 1, 40, STONE).fill(-8, 3, -8, 4, 3, 40, BEAM);
         NavSection section = world.section(0, 0, 0);
         NavRegions regions = section.regions();
         int low = regionAt(world, 0, 1, 0);
@@ -188,19 +207,25 @@ class NavRegionsTest {
         assertTrue(crosses(regions.in(), high, low, WALKER, all), "the same edges, by where they arrive");
         long noDrops = ~(1L << NavAreas.DROP.index());
         assertFalse(crosses(regions.out(), high, low, PLAIN, noDrops), "a block down is a drop to a short stepper");
-        assertTrue(crosses(regions.out(), high, low, PLAIN.withReach(16, 0, 48), noDrops),
+        assertTrue(
+                crosses(regions.out(), high, low, PLAIN.withReach(16, 0, 48), noDrops),
                 "and a step to one that steps a block");
     }
 
     @Test
     void aTerracesCornerIsADiagonalOnlyForABodyThatStepsUpItsSides() {
-        // two low quadrants, x, z ≤ 5 and x, z ≥ 6, meeting corner to corner at (5, 5) and (6, 6); the other two a block
+        // two low quadrants, x, z ≤ 5 and x, z ≥ 6, meeting corner to corner at (5, 5) and (6, 6); the other two a
+        // block
         // higher. The search takes a diagonal only between two sides it walks level into: a body that steps a block
         // crosses the corner, one that steps half a block does not — the region graph says as much (doc 50 §5.12 G4c-2:
         // it took the corner for any body's, and a way through the regions of terraced ground ended at one). Beams over
         // the low quadrants keep them regions apart from the high ones
-        NavTestWorld world = new NavTestWorld().ground().fill(6, 1, -8, 40, 1, 5, STONE).fill(-8, 1, 6, 5, 1, 40, STONE)
-                .fill(-8, 3, -8, 5, 3, 5, BEAM).fill(6, 3, 6, 40, 3, 40, BEAM);
+        NavTestWorld world = new NavTestWorld()
+                .ground()
+                .fill(6, 1, -8, 40, 1, 5, STONE)
+                .fill(-8, 1, 6, 5, 1, 40, STONE)
+                .fill(-8, 3, -8, 5, 3, 5, BEAM)
+                .fill(6, 3, 6, 40, 3, 40, BEAM);
         NavRegions regions = world.section(0, 0, 0).regions();
         int north = regionAt(world, 5, 1, 5);
         int south = regionAt(world, 6, 1, 6);
@@ -212,8 +237,11 @@ class NavRegionsTest {
         assertTrue(truth(world, query(PLAIN.withReach(16, 0, 48), 5.5, 1.0, 5.5, 6.5, 1.0, 6.5)), "and across");
         // a wall's corner, half way up a section: nothing beside the step within any body's step, and no diagonal (the
         // terrace's above is at a section's bottom, the one under it not looked at: a cell there would be a block and a
-        // sixteenth down at least, which a body stepping a block does not step — so it is the side a block up that says)
-        world = new NavTestWorld().fill(-8, 0, -8, 40, 7, 40, STONE).fill(6, 8, -8, 40, 10, 5, STONE)
+        // sixteenth down at least, which a body stepping a block does not step — so it is the side a block up that
+        // says)
+        world = new NavTestWorld()
+                .fill(-8, 0, -8, 40, 7, 40, STONE)
+                .fill(6, 8, -8, 40, 10, 5, STONE)
                 .fill(-8, 8, 6, 5, 10, 40, STONE);
         regions = world.section(0, 0, 0).regions();
         int inside = regionAt(world, 5, 8, 5);
@@ -223,25 +251,34 @@ class NavRegionsTest {
 
     @Test
     void aStepAcrossFourSectionsCornerIsKeptWithItsSidesNotLookedAt() {
-        // ground with its floor at y = 8; at the corner of four sections, (16, 16) nine sixteenths up and walled round but
+        // ground with its floor at y = 8; at the corner of four sections, (16, 16) nine sixteenths up and walled round
+        // but
         // for the corner — got to only across it from (15, 15), its two sides nine down: for a body that steps nine and
         // does not jump, each side a step and the corner level between them, and from a side to it eighteen, no step.
         // The two sides lie in neither section the corner's edges are between: not looked at, they say nothing — taken
         // for no cell, a way the search takes would be no edge
         long low = NavBlockInfo.of(NavBlockInfo.SOLID, 7, 0) | NavBlockInfo.COLLIDES;
         long high = NavBlockInfo.of(NavBlockInfo.SOLID, 9, 0) | NavBlockInfo.COLLIDES;
-        NavTestWorld world = new NavTestWorld().fill(-8, 0, -8, 40, 7, 40, STONE)
-                .fill(16, 8, 16, 16, 8, 16, high).fill(16, 7, 15, 16, 7, 15, low).fill(15, 7, 16, 15, 7, 16, low)
-                .fill(17, 8, 15, 17, 12, 17, STONE).fill(15, 8, 17, 16, 12, 17, STONE);
-        assertEquals(137, NavRegionMoves.floor(world.section(1, 0, 1), world.section(1, 0, 1).cell(
-                world.section(1, 0, 1).find(0, 8, 0))), "the corner's far cell, nine up");
+        NavTestWorld world = new NavTestWorld()
+                .fill(-8, 0, -8, 40, 7, 40, STONE)
+                .fill(16, 8, 16, 16, 8, 16, high)
+                .fill(16, 7, 15, 16, 7, 15, low)
+                .fill(15, 7, 16, 15, 7, 16, low)
+                .fill(17, 8, 15, 17, 12, 17, STONE)
+                .fill(15, 8, 17, 16, 12, 17, STONE);
+        assertEquals(
+                137,
+                NavRegionMoves.floor(
+                        world.section(1, 0, 1),
+                        world.section(1, 0, 1).cell(world.section(1, 0, 1).find(0, 8, 0))),
+                "the corner's far cell, nine up");
         assertReached(world, query(PLAIN, 15.5, 8.0, 15.5, 16.5, 8.5625, 16.5), "across the corner");
     }
 
     private static boolean crosses(NavRegionLinks links, int from, int to, NavAgent agent, long allowed) {
         for (int e = links.start(from); e < links.end(from); e++) {
-            if (links.other(e) == to && NavRegionLinks.passes(links.need(e), links.all(e), links.any(e), agent,
-                    allowed)) {
+            if (links.other(e) == to
+                    && NavRegionLinks.passes(links.need(e), links.all(e), links.any(e), agent, allowed)) {
                 return true;
             }
         }
@@ -253,8 +290,10 @@ class NavRegionsTest {
     /** A room walled in three high, x and z 10..14 inside, and the ground round it. */
     private static NavTestWorld walledRoom() {
         NavTestWorld world = new NavTestWorld().ground();
-        world.fill(9, 1, 9, 15, 3, 9, STONE).fill(9, 1, 15, 15, 3, 15, STONE)
-                .fill(9, 1, 9, 9, 3, 15, STONE).fill(15, 1, 9, 15, 3, 15, STONE);
+        world.fill(9, 1, 9, 15, 3, 9, STONE)
+                .fill(9, 1, 15, 15, 3, 15, STONE)
+                .fill(9, 1, 9, 9, 3, 15, STONE)
+                .fill(15, 1, 9, 15, 3, 15, STONE);
         return world;
     }
 
@@ -266,20 +305,36 @@ class NavRegionsTest {
         // a door in the wall: a body that opens doors gets in; one that does not, does not, at once
         world.set(12, 1, 9, door(0, false, true)).set(12, 2, 9, door(0, false, true) | NavBlockInfo.UPPER);
         assertReached(world, query(WALKER, 0.5, 1.0, 0.5, 12.5, 1.0, 12.5), "through the door");
-        assertProven(world, query(WALKER.without(NavCapabilities.OPEN_DOORS), 0.5, 1.0, 0.5, 12.5, 1.0, 12.5),
+        assertProven(
+                world,
+                query(WALKER.without(NavCapabilities.OPEN_DOORS), 0.5, 1.0, 0.5, 12.5, 1.0, 12.5),
                 "a body that does not open doors");
-        assertProven(world, query(WALKER.withSize(0.95f, 1.9f), 0.5, 1.0, 0.5, 12.5, 1.0, 12.5),
+        assertProven(
+                world,
+                query(WALKER.withSize(0.95f, 1.9f), 0.5, 1.0, 0.5, 12.5, 1.0, 12.5),
                 "a body too wide for a doorway");
         world.set(12, 1, 9, door(0, false, false)).set(12, 2, 9, door(0, false, false) | NavBlockInfo.UPPER);
         assertProven(world, query(WALKER, 0.5, 1.0, 0.5, 12.5, 1.0, 12.5), "an iron door");
         world.set(12, 1, 9, door(0, true, false)).set(12, 2, 9, door(0, true, false) | NavBlockInfo.UPPER);
         assertReached(world, query(WALKER, 0.5, 1.0, 0.5, 12.5, 1.0, 12.5), "an iron door held open");
-        assertProven(world, query(WALKER, NavQueryFilter.defaults().toBuilder().exclude(NavAreas.DOORWAY).build(),
-                0.5, 1.0, 0.5, 12.5, 1.0, 12.5), "an open door, doorways excluded");
+        assertProven(
+                world,
+                query(
+                        WALKER,
+                        NavQueryFilter.defaults().toBuilder()
+                                .exclude(NavAreas.DOORWAY)
+                                .build(),
+                        0.5,
+                        1.0,
+                        0.5,
+                        12.5,
+                        1.0,
+                        12.5),
+                "an open door, doorways excluded");
     }
 
-    private static NavPathQuery query(NavAgent agent, NavQueryFilter filter, double sx, double sy, double sz,
-                                      double gx, double gy, double gz) {
+    private static NavPathQuery query(
+            NavAgent agent, NavQueryFilter filter, double sx, double sy, double sz, double gx, double gy, double gz) {
         return query(agent, sx, sy, sz, gx, gy, gz).withFilter(filter);
     }
 
@@ -289,17 +344,35 @@ class NavRegionsTest {
         NavTestWorld world = walledRoom();
         world.set(12, 1, 9, gate(0, false, true)).fill(12, 2, 9, 12, 3, 9, 0L);
         assertReached(world, query(WALKER, 0.5, 1.0, 0.5, 12.5, 1.0, 12.5), "through the gate");
-        assertProven(world, query(WALKER.without(NavCapabilities.OPEN_GATES), 0.5, 1.0, 0.5, 12.5, 1.0, 12.5),
+        assertProven(
+                world,
+                query(WALKER.without(NavCapabilities.OPEN_GATES), 0.5, 1.0, 0.5, 12.5, 1.0, 12.5),
                 "a body that does not open gates");
         // no gate; a ladder up the outside of the wall: the top is reached by climbing, the room by dropping in
         world = walledRoom();
         world.fill(12, 1, 8, 12, 3, 8, LADDER);
         assertReached(world, query(WALKER, 0.5, 1.0, 0.5, 12.5, 1.0, 12.5), "up the ladder and in");
-        assertProven(world, query(WALKER.without(NavCapabilities.CLIMB), 0.5, 1.0, 0.5, 12.5, 1.0, 12.5),
+        assertProven(
+                world,
+                query(WALKER.without(NavCapabilities.CLIMB), 0.5, 1.0, 0.5, 12.5, 1.0, 12.5),
                 "a body that does not climb");
-        assertProven(world, query(WALKER, NavQueryFilter.defaults().toBuilder().exclude(NavAreas.CLIMB).build(),
-                0.5, 1.0, 0.5, 12.5, 1.0, 12.5), "climbing excluded");
-        assertProven(world, query(WALKER.withReach(9, 19, 32), 0.5, 1.0, 0.5, 12.5, 1.0, 12.5),
+        assertProven(
+                world,
+                query(
+                        WALKER,
+                        NavQueryFilter.defaults().toBuilder()
+                                .exclude(NavAreas.CLIMB)
+                                .build(),
+                        0.5,
+                        1.0,
+                        0.5,
+                        12.5,
+                        1.0,
+                        12.5),
+                "climbing excluded");
+        assertProven(
+                world,
+                query(WALKER.withReach(9, 19, 32), 0.5, 1.0, 0.5, 12.5, 1.0, 12.5),
                 "a body that does not drop three blocks gets up and not in");
         // and out: three blocks of wall are no jump, from inside either
         assertProven(world, query(WALKER, 12.5, 1.0, 12.5, 0.5, 1.0, 0.5), "out of the room");
@@ -308,45 +381,74 @@ class NavRegionsTest {
     @Test
     void anIslandIsOutOfReachForABodyThatNeitherSwimsNorWades() {
         // an island x, z 10..14 in a moat two deep, surface at y = 0, the ground round it at 1
-        NavTestWorld world = new NavTestWorld().ground().fill(6, -1, 6, 18, 0, 18, WATER)
-                .fill(6, -2, 6, 18, -2, 18, STONE).fill(10, -1, 10, 14, 0, 14, STONE);
+        NavTestWorld world = new NavTestWorld()
+                .ground()
+                .fill(6, -1, 6, 18, 0, 18, WATER)
+                .fill(6, -2, 6, 18, -2, 18, STONE)
+                .fill(10, -1, 10, 14, 0, 14, STONE);
         NavPathQuery across = query(WALKER, 0.5, 1.0, 0.5, 12.5, 1.0, 12.5);
         assertReached(world, across, "a swimmer swims");
         assertProven(world, query(PLAIN, 0.5, 1.0, 0.5, 12.5, 1.0, 12.5), "a body that cannot");
-        assertProven(world, query(PLAIN.withCapabilities(NavCapabilities.PASS_DOORS, NavCapabilities.WALK_UNDERWATER),
-                0.5, 1.0, 0.5, 12.5, 1.0, 12.5), "a body that walks the bottom, two blocks under the island's bank");
-        assertProven(world, query(WALKER, NavQueryFilter.defaults().toBuilder().exclude(NavAreas.SWIM).build(),
-                0.5, 1.0, 0.5, 12.5, 1.0, 12.5), "a swimmer kept out of swimming");
-        assertProven(world, query(WALKER.withSwimExit(NavAgent.NO_SWIM_EXIT), 0.5, 1.0, 0.5, 12.5, 1.0, 12.5),
+        assertProven(
+                world,
+                query(
+                        PLAIN.withCapabilities(NavCapabilities.PASS_DOORS, NavCapabilities.WALK_UNDERWATER),
+                        0.5,
+                        1.0,
+                        0.5,
+                        12.5,
+                        1.0,
+                        12.5),
+                "a body that walks the bottom, two blocks under the island's bank");
+        assertProven(
+                world,
+                query(
+                        WALKER,
+                        NavQueryFilter.defaults().toBuilder()
+                                .exclude(NavAreas.SWIM)
+                                .build(),
+                        0.5,
+                        1.0,
+                        0.5,
+                        12.5,
+                        1.0,
+                        12.5),
+                "a swimmer kept out of swimming");
+        assertProven(
+                world,
+                query(WALKER.withSwimExit(NavAgent.NO_SWIM_EXIT), 0.5, 1.0, 0.5, 12.5, 1.0, 12.5),
                 "a swimmer that cannot climb out onto the island's bank, a block over the water");
     }
 
     @Test
     void lavaRoundAnIslandIsOutOfReachUnlessTheFilterAllowsIt() {
         // lava a block deep on the ground round an island a block up: jumped onto from the lava
-        NavTestWorld world = new NavTestWorld().ground().fill(6, 1, 6, 18, 1, 18, LAVA)
-                .fill(10, 1, 10, 14, 1, 14, STONE);
+        NavTestWorld world =
+                new NavTestWorld().ground().fill(6, 1, 6, 18, 1, 18, LAVA).fill(10, 1, 10, 14, 1, 14, STONE);
         assertProven(world, query(WALKER, 0.5, 1.0, 0.5, 12.5, 2.0, 12.5), "lava is no way across by default");
-        NavQueryFilter hot = NavQueryFilter.defaults().toBuilder().cost(NavAreas.LAVA, 1f).build();
+        NavQueryFilter hot =
+                NavQueryFilter.defaults().toBuilder().cost(NavAreas.LAVA, 1f).build();
         assertReached(world, query(WALKER, hot, 0.5, 1.0, 0.5, 12.5, 2.0, 12.5), "a filter that lets it through");
     }
 
     @Test
     void aClimbedPillarAndAFallenCliffGoOneWay() {
         // a pillar four high, its top x, z 10..12; and a plateau three up east of x = 20
-        NavTestWorld world = new NavTestWorld().ground().fill(10, 1, 10, 12, 4, 12, STONE)
-                .fill(20, 1, -8, 40, 3, 40, STONE);
+        NavTestWorld world =
+                new NavTestWorld().ground().fill(10, 1, 10, 12, 4, 12, STONE).fill(20, 1, -8, 40, 3, 40, STONE);
         assertProven(world, query(WALKER, 0.5, 1.0, 0.5, 11.5, 5.0, 11.5), "onto the pillar's top");
         assertReached(world, query(WALKER, 21.5, 4.0, 0.5, 0.5, 1.0, 0.5), "off the plateau, three down");
         assertFalse(truth(world, query(WALKER, 0.5, 1.0, 0.5, 21.5, 4.0, 0.5)), "and not back up");
-        assertReached(world, query(WALKER.withReach(9, 52, 48), 0.5, 1.0, 0.5, 21.5, 4.0, 0.5),
+        assertReached(
+                world,
+                query(WALKER.withReach(9, 52, 48), 0.5, 1.0, 0.5, 21.5, 4.0, 0.5),
                 "unless it jumps three blocks");
     }
 
     @Test
     void groundNobodyBuiltLeavesItUnsaid() {
         NavTestWorld world = walledRoom();
-        world.maxSx = 0;   // nothing known east of x = 15: the room's east wall is the edge of what is known
+        world.maxSx = 0; // nothing known east of x = 15: the room's east wall is the edge of what is known
         NavPathfinder.TestResult result = asked(world, query(WALKER, 0.5, 1.0, 0.5, 12.5, 1.0, 12.5));
         assertFalse(result.exists());
         assertTrue(result.visited() > 0, "the room touches ground nobody built: searched for, cell by cell");
@@ -357,14 +459,18 @@ class NavRegionsTest {
         // nothing known east of x = 15; a walled room x, z 3..7 inside, well within the section, the goal in it
         NavTestWorld world = new NavTestWorld().ground();
         world.maxSx = 0;
-        world.fill(2, 1, 2, 8, 3, 2, STONE).fill(2, 1, 8, 8, 3, 8, STONE).fill(2, 1, 2, 2, 3, 8, STONE)
+        world.fill(2, 1, 2, 8, 3, 2, STONE)
+                .fill(2, 1, 8, 8, 3, 8, STONE)
+                .fill(2, 1, 2, 2, 3, 8, STONE)
                 .fill(8, 1, 2, 8, 3, 8, STONE);
         NavPathQuery in = NavPathQuery.of(WALKER, 12.5, 1.0, 12.5, 5.5, 1.0, 5.5);
         NavPathfinder alone = new NavPathfinder();
         alone.setRegionGraph(false);
         NavPathfinder.Result without = alone.find(world, in);
-        assertTrue(without.path().isFrontier(), "without the graph: searched for again on through the ground east of"
-                + " what is built, and headed into it");
+        assertTrue(
+                without.path().isFrontier(),
+                "without the graph: searched for again on through the ground east of"
+                        + " what is built, and headed into it");
         NavPathfinder.Result with = new NavPathfinder().find(world, in);
         assertEquals(NavPathfinder.Status.PARTIAL, with.status());
         assertFalse(with.path().isFrontier(), "with it: the room shown sealed, the closest place in built ground");
@@ -372,24 +478,31 @@ class NavRegionsTest {
 
     @Test
     void aBodySealedInIsStillSearchedForAgainWithTheLargerBudget() {
-        // a corridor a block wide along x 0..50, walled in all round; the goal far east and far down, a block up from the
+        // a corridor a block wide along x 0..50, walled in all round; the goal far east and far down, a block up from
+        // the
         // bottom of the lowest section known, over one nobody has built — its projection reaches into that one (the
         // search met ground not built, beside its goal), what is near enough to it does not (so the region graph can
         // still be asked). Short of it, the search goes again (doc 50 §5.8) with four times the nodes, and gets further
         // along the corridor. The region graph shows the body sealed in, not the goal: the second search must still run
         // (G4a review S1)
         NavTestWorld world = new NavTestWorld();
-        world.fill(0, 0, 0, 50, 0, 0, STONE).fill(-1, 1, -1, 51, 3, -1, STONE).fill(-1, 1, 1, 51, 3, 1, STONE)
-                .fill(-1, 1, -1, -1, 3, 1, STONE).fill(51, 1, -1, 51, 3, 1, STONE).set(60, -32, 0, STONE);
+        world.fill(0, 0, 0, 50, 0, 0, STONE)
+                .fill(-1, 1, -1, 51, 3, -1, STONE)
+                .fill(-1, 1, 1, 51, 3, 1, STONE)
+                .fill(-1, 1, -1, -1, 3, 1, STONE)
+                .fill(51, 1, -1, 51, 3, 1, STONE)
+                .set(60, -32, 0, STONE);
         NavPathQuery query = NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 60.5, -31.0, 0.5)
-                .withFilter(NavQueryFilter.defaults().toBuilder().maxSearchNodes(20).build());
+                .withFilter(
+                        NavQueryFilter.defaults().toBuilder().maxSearchNodes(20).build());
         NavPathfinder alone = new NavPathfinder();
         alone.setRegionGraph(false);
         NavPathfinder.Result without = alone.find(world, query);
         NavPathfinder.Result with = new NavPathfinder().find(world, query);
         NavPath far = without.path();
-        assertTrue(far.x(far.size() - 1) > 40, "without the graph the second search reached the corridor's far end: "
-                + far.x(far.size() - 1));
+        assertTrue(
+                far.x(far.size() - 1) > 40,
+                "without the graph the second search reached the corridor's far end: " + far.x(far.size() - 1));
         assertEquals(far.size(), with.path().size(), "and with it too");
         assertEquals(far.x(far.size() - 1), with.path().x(with.path().size() - 1), 1.0E-9);
     }
@@ -397,8 +510,8 @@ class NavRegionsTest {
     @Test
     void aPartialPathIsStillTheClosestPlace() {
         NavTestWorld world = walledRoom();
-        NavPathfinder.Result partial = new NavPathfinder().find(world, NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 12.5,
-                1.0, 12.5));
+        NavPathfinder.Result partial =
+                new NavPathfinder().find(world, NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 12.5, 1.0, 12.5));
         assertEquals(NavPathfinder.Status.PARTIAL, partial.status());
         assertTrue(partial.path().size() > 1, "to the wall, as before there was a region graph");
     }
@@ -407,17 +520,20 @@ class NavRegionsTest {
     void theHierarchicalTestAnswersFromTheRegionsWithTheDefaultFilter() {
         NavTestWorld world = walledRoom();
         NavPathfinder pathfinder = new NavPathfinder();
-        NavPathfinder.TestResult in = pathfinder.test(world, NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 12.5, 1.0, 12.5),
-                NavPathfindingMode.HIERARCHICAL);
+        NavPathfinder.TestResult in = pathfinder.test(
+                world, NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 12.5, 1.0, 12.5), NavPathfindingMode.HIERARCHICAL);
         assertFalse(in.exists());
-        NavPathfinder.TestResult along = pathfinder.test(world, NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 30.5, 1.0,
-                30.5), NavPathfindingMode.HIERARCHICAL);
+        NavPathfinder.TestResult along = pathfinder.test(
+                world, NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 30.5, 1.0, 30.5), NavPathfindingMode.HIERARCHICAL);
         assertTrue(along.exists());
         assertTrue(along.visited() < 64, "regions, not cells: " + along.visited());
         // another filter: the regular test, as Unreal's falls back to its own
-        NavQueryFilter other = NavQueryFilter.defaults().toBuilder().maxSearchNodes(4096).build();
-        NavPathfinder.TestResult regular = pathfinder.test(world, NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 30.5, 1.0,
-                30.5).withFilter(other), NavPathfindingMode.HIERARCHICAL);
+        NavQueryFilter other =
+                NavQueryFilter.defaults().toBuilder().maxSearchNodes(4096).build();
+        NavPathfinder.TestResult regular = pathfinder.test(
+                world,
+                NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 30.5, 1.0, 30.5).withFilter(other),
+                NavPathfindingMode.HIERARCHICAL);
         assertTrue(regular.exists());
         assertTrue(regular.visited() > 30, "cell by cell: " + regular.visited());
     }
@@ -444,7 +560,8 @@ class NavRegionsTest {
         assertFalse(before.matches(world.section(1, 0, 0)), "and they are not the new east section's");
         assertReached(world, across, "through the gap");
         NavSideLinks after = west.regions().side(east);
-        assertTrue(after != before && after.matches(world.section(1, 0, 0)),
+        assertTrue(
+                after != before && after.matches(world.section(1, 0, 0)),
                 "worked out again against the new one, and kept in place of the old");
         // ⚠️ the way through: the west ground into the gap, as only edges worked out again would know — the search that
         // met the backward side would also have passed with the old ones, the east section's own being new
@@ -474,7 +591,7 @@ class NavRegionsTest {
         double near = endDistance(with.path(), query);
         double far = endDistance(without.path(), query);
         assertTrue(near <= far + 1e-9, "no farther from the goal: " + near + " against " + far);
-        return new double[]{with.path().explored(), without.path().explored(), near, far};
+        return new double[] {with.path().explored(), without.path().explored(), near, far};
     }
 
     /** How far from the goal a path ends. */
@@ -500,19 +617,27 @@ class NavRegionsTest {
         assertTrue(got[1] > 4 * PROVE_AFTER, "the field gone through without: " + got[1]);
         NavPathfinder alone = new NavPathfinder();
         alone.setRegionGraph(false);
-        assertTrue(samePoints(new NavPathfinder().find(world, query).path(), alone.find(world, query).path()),
+        assertTrue(
+                samePoints(
+                        new NavPathfinder().find(world, query).path(),
+                        alone.find(world, query).path()),
                 "the very path, point by point");
     }
 
     @Test
     void aPartialPathToAPointInTheAirNoCellIsNearStopsNoSooner() {
         // a body in a U of walls three high, open to the south; the goal five blocks over the ground north of the U's
-        // bottom wall, a point nothing stands near enough to be at — a move with no navigable end asked. The goal's side is
+        // bottom wall, a point nothing stands near enough to be at — a move with no navigable end asked. The goal's
+        // side is
         // nothing: shown sealed, the body's side gone through whole from its own region, not from nothing (review G4c-1
         // H1 — from nothing, the bound was the radius, and the search stopped inside the U)
-        NavTestWorld world = new NavTestWorld().fill(-24, 0, -24, 40, 0, 40, STONE)
-                .fill(-20, 1, 10, 20, 3, 10, STONE).fill(-20, 1, -20, -20, 3, 10, STONE).fill(20, 1, -20, 20, 3, 10, STONE);
-        NavPathQuery query = NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 0.5, 6.0, 30.5).withAcceptRadius(0.0)
+        NavTestWorld world = new NavTestWorld()
+                .fill(-24, 0, -24, 40, 0, 40, STONE)
+                .fill(-20, 1, 10, 20, 3, 10, STONE)
+                .fill(-20, 1, -20, -20, 3, 10, STONE)
+                .fill(20, 1, -20, 20, 3, 10, STONE);
+        NavPathQuery query = NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 0.5, 6.0, 30.5)
+                .withAcceptRadius(0.0)
                 .withRequireNavigableEndLocation(false);
         double[] got = partialBothWays(world, query);
         assertEquals(5.0, got[2], 1e-9, "round the U, under the goal");
@@ -521,21 +646,26 @@ class NavRegionsTest {
 
     @Test
     void aNearestPlaceNotReachedInWhatIsLeftIsSearchedForAsEver() {
-        // a pillar in the middle of rings of wall three high, each open on one side, the sides taking turns: the nearest
+        // a pillar in the middle of rings of wall three high, each open on one side, the sides taking turns: the
+        // nearest
         // place to the goal on top, beside the pillar, is hundreds of blocks of corridor in. With a budget of 1024, the
         // search for it has 512 left and does not get there — and the query is searched for again as it would have been
         // without the region graph: the same path, the same nodes
         NavTestWorld world = new NavTestWorld().ground().fill(16, 1, 16, 16, 4, 16, STONE);
         for (int d = 2; d <= 22; d += 2) {
             for (int i = -d; i <= d; i++) {
-                world.fill(16 + i, 1, 16 - d, 16 + i, 3, 16 - d, STONE).fill(16 + i, 1, 16 + d, 16 + i, 3, 16 + d, STONE)
-                        .fill(16 - d, 1, 16 + i, 16 - d, 3, 16 + i, STONE).fill(16 + d, 1, 16 + i, 16 + d, 3, 16 + i, STONE);
+                world.fill(16 + i, 1, 16 - d, 16 + i, 3, 16 - d, STONE)
+                        .fill(16 + i, 1, 16 + d, 16 + i, 3, 16 + d, STONE)
+                        .fill(16 - d, 1, 16 + i, 16 - d, 3, 16 + i, STONE)
+                        .fill(16 + d, 1, 16 + i, 16 + d, 3, 16 + i, STONE);
             }
             int gap = d / 2 % 2 == 0 ? 16 - d : 16 + d;
             world.fill(gap, 1, 16, gap, 3, 16, 0L);
         }
-        NavQueryFilter small = NavQueryFilter.defaults().toBuilder().maxSearchNodes(1024).build();
-        NavPathQuery query = NavPathQuery.of(WALKER, 40.5, 1.0, 16.5, 16.5, 5.0, 16.5).withFilter(small);
+        NavQueryFilter small =
+                NavQueryFilter.defaults().toBuilder().maxSearchNodes(1024).build();
+        NavPathQuery query =
+                NavPathQuery.of(WALKER, 40.5, 1.0, 16.5, 16.5, 5.0, 16.5).withFilter(small);
         NavPathfinder.Result with = new NavPathfinder().find(world, query);
         NavPathfinder alone = new NavPathfinder();
         alone.setRegionGraph(false);
@@ -548,7 +678,8 @@ class NavRegionsTest {
 
     @Test
     void aPartialPathToAGoalWalledInFarOffGoesStraightOutsideTheWall() {
-        // a room thirteen a side, walls three high and nothing over it — the tops of the walls on the goal's side too, a
+        // a room thirteen a side, walls three high and nothing over it — the tops of the walls on the goal's side too,
+        // a
         // body there dropping in — in the far corner of a field 128 a side: when the search asks, it is nowhere near.
         // Every place the body gets to known (the field), it goes for the nearest of them, outside the wall, at once
         NavTestWorld world = new NavTestWorld();
@@ -557,8 +688,10 @@ class NavRegionsTest {
         world.minSz = -1;
         world.maxSz = 8;
         world.fill(0, 0, 0, 127, 0, 127, STONE);
-        world.fill(110, 1, 110, 122, 3, 110, STONE).fill(110, 1, 122, 122, 3, 122, STONE)
-                .fill(110, 1, 110, 110, 3, 122, STONE).fill(122, 1, 110, 122, 3, 122, STONE);
+        world.fill(110, 1, 110, 122, 3, 110, STONE)
+                .fill(110, 1, 122, 122, 3, 122, STONE)
+                .fill(110, 1, 110, 110, 3, 122, STONE)
+                .fill(122, 1, 110, 122, 3, 122, STONE);
         double[] got = partialBothWays(world, NavPathQuery.of(WALKER, 4.5, 1.0, 4.5, 116.5, 1.0, 116.5));
         assertTrue(got[0] < 1024, "straight outside the wall: " + got[0] + " nodes");
         assertEquals(7.0, got[2], 1e-9, "beside the wall, across it from the goal");
@@ -569,11 +702,15 @@ class NavRegionsTest {
     @Test
     void aPartialPathToAGoalPastWaterItCannotCrossEndsOnTheNearestGroundItReaches() {
         // the pillar in a moat a body that cannot swim does not cross: the water nearer the goal than any ground it
-        // reaches, and not on the goal's side — the nearest place it gets to is the moat's edge, as the search alone has it
-        NavTestWorld world = new NavTestWorld().ground().fill(17, -2, 17, 24, -2, 24, STONE)
-                .fill(17, -1, 17, 24, 0, 24, WATER).fill(20, -1, 20, 21, 4, 21, STONE);
-        double[] got = partialBothWays(world, NavPathQuery.of(WALKER.without(NavCapabilities.SWIM), 0.5, 1.0, 0.5, 20.5,
-                5.0, 20.5));
+        // reaches, and not on the goal's side — the nearest place it gets to is the moat's edge, as the search alone
+        // has it
+        NavTestWorld world = new NavTestWorld()
+                .ground()
+                .fill(17, -2, 17, 24, -2, 24, STONE)
+                .fill(17, -1, 17, 24, 0, 24, WATER)
+                .fill(20, -1, 20, 21, 4, 21, STONE);
+        double[] got = partialBothWays(
+                world, NavPathQuery.of(WALKER.without(NavCapabilities.SWIM), 0.5, 1.0, 0.5, 20.5, 5.0, 20.5));
         assertEquals(got[3], got[2], 1e-9);
     }
 
@@ -637,9 +774,10 @@ class NavRegionsTest {
                 }
                 NavAgent agent = AGENTS.get(random.nextInt(AGENTS.size()));
                 NavQueryFilter filter = FILTERS.get(random.nextInt(FILTERS.size()));
-                double accept = new double[]{0.5, 0.5, 1.0, 2.0, 3.5}[random.nextInt(5)];
-                NavPathQuery query = query(agent, filter, x(from) + 0.5, y(from), z(from) + 0.5, x(to) + 0.5, y(to),
-                        z(to) + 0.5).withAcceptRadius(accept);
+                double accept = new double[] {0.5, 0.5, 1.0, 2.0, 3.5}[random.nextInt(5)];
+                NavPathQuery query = query(
+                                agent, filter, x(from) + 0.5, y(from), z(from) + 0.5, x(to) + 0.5, y(to), z(to) + 0.5)
+                        .withAcceptRadius(accept);
                 crossings += (int) Math.floor(y(from)) >> 4 != (int) Math.floor(y(to)) >> 4 ? 1 : 0;
                 if (q % 4 == 3) {
                     // taking a partial path: the same search either way, but for the second one through ground not
@@ -653,8 +791,13 @@ class NavRegionsTest {
                     continue;
                 }
                 boolean truth = truth(world, query);
-                NavPathfinder.TestResult asked = new NavPathfinder().test(world,
-                        query.withFilter(filter.toBuilder().maxSearchNodes(1 << 22).build()), NavPathfindingMode.REGULAR);
+                NavPathfinder.TestResult asked = new NavPathfinder()
+                        .test(
+                                world,
+                                query.withFilter(filter.toBuilder()
+                                        .maxSearchNodes(1 << 22)
+                                        .build()),
+                                NavPathfindingMode.REGULAR);
                 assertEquals(truth, asked.exists(), "round " + round + " query " + q + ": " + describe(query));
                 if (truth) {
                     reached++;
@@ -674,10 +817,14 @@ class NavRegionsTest {
         assertEquals(0, kinds[6], corridor);
         assertTrue(reached > 300, "reached " + reached + " times");
         assertTrue(crossings > 200, "between sections one over another " + crossings + " times");
-        assertTrue(partials > 1000, "partial paths compared " + partials + " times, " + sealedSkipped
-                + " with the goal sealed off and not searched for again");
-        assertTrue(stoppedEarly + wentNearest > 20, "a partial path to a goal sealed off got with fewer nodes: the same"
-                + " one stopped early " + stoppedEarly + " times, the nearest place gone for " + wentNearest + " times");
+        assertTrue(
+                partials > 1000,
+                "partial paths compared " + partials + " times, " + sealedSkipped
+                        + " with the goal sealed off and not searched for again");
+        assertTrue(
+                stoppedEarly + wentNearest > 20,
+                "a partial path to a goal sealed off got with fewer nodes: the same" + " one stopped early "
+                        + stoppedEarly + " times, the nearest place gone for " + wentNearest + " times");
         // ⚠️ the coarse levels asked, not only made: both ends under whole cells of them — a level that is never whole
         // would leave every query to the first level, and this test green
         assertTrue(coarse > 1000, "both ends under whole cells of the second level or above " + coarse + " times");
@@ -701,21 +848,27 @@ class NavRegionsTest {
      * corridor (G4c-2) — another whole way, its dearness to the cheapest put in {@code worst} (3), a whole way where the
      * search alone ran out (4), a partial path ending farther off (5), none where the search alone got there (6).
      */
-    private static int samePartialPath(NavPathfinder shared, NavTestWorld world, NavPathQuery query, int round, int q,
-                                       double[] worst) {
+    private static int samePartialPath(
+            NavPathfinder shared, NavTestWorld world, NavPathQuery query, int round, int q, double[] worst) {
         NavPathfinder.Result with = shared.find(world, query);
         NavPathfinder alone = new NavPathfinder();
         alone.setRegionGraph(false);
         NavPathfinder.Result without = alone.find(world, query);
-        boolean same = with.status() == without.status() && (with.path() == null) == (without.path() == null)
-                && (with.path() == null || samePoints(with.path(), without.path())
-                && with.path().isFrontier() == without.path().isFrontier());
+        boolean same = with.status() == without.status()
+                && (with.path() == null) == (without.path() == null)
+                && (with.path() == null
+                        || samePoints(with.path(), without.path())
+                                && with.path().isFrontier() == without.path().isFrontier());
         if (same) {
-            return with.path() != null && with.path().explored() < without.path().explored() ? 1 : 0;
+            return with.path() != null
+                            && with.path().explored() < without.path().explored()
+                    ? 1
+                    : 0;
         }
-        String what = "round " + round + " query " + q + ": " + describe(query) + " — with the graph "
-                + with.status() + ", without " + without.status();
-        if (without.path() != null && without.path().isFrontier()
+        String what = "round " + round + " query " + q + ": " + describe(query) + " — with the graph " + with.status()
+                + ", without " + without.status();
+        if (without.path() != null
+                && without.path().isFrontier()
                 && (with.path() == null || !with.path().isFrontier())) {
             assertEquals(NavPathfinder.Status.PARTIAL, with.status(), what);
             return -1;
@@ -727,8 +880,9 @@ class NavRegionsTest {
                 return 4;
             }
             // ⚠️ the very same search up to where it asks the region graph: another way only past it
-            assertTrue(without.path().explored() > PROVE_AFTER, what + ": another way after "
-                    + without.path().explored() + " nodes");
+            assertTrue(
+                    without.path().explored() > PROVE_AFTER,
+                    what + ": another way after " + without.path().explored() + " nodes");
             worst[0] = Math.max(worst[0], with.path().cost() / without.path().cost());
             return 3;
         }
@@ -754,8 +908,16 @@ class NavRegionsTest {
     }
 
     private static String describe(NavPathQuery query) {
-        return String.format(java.util.Locale.ROOT, "%s from %.1f %.1f %.1f to %.1f %.1f %.1f within %.1f", query.agent(),
-                query.startX(), query.startY(), query.startZ(), query.goalX(), query.goalY(), query.goalZ(),
+        return String.format(
+                java.util.Locale.ROOT,
+                "%s from %.1f %.1f %.1f to %.1f %.1f %.1f within %.1f",
+                query.agent(),
+                query.startX(),
+                query.startY(),
+                query.startZ(),
+                query.goalX(),
+                query.goalY(),
+                query.goalZ(),
                 query.acceptRadius());
     }
 
@@ -778,8 +940,12 @@ class NavRegionsTest {
             WALKER.withReach(32, 64, 255).withSwimExit(64),
             WALKER.withReach(32, 0, 255),
             WALKER.withReach(0, 0, 0).withSwimExit(0),
-            WALKER.withReach(9, 64, 48).withCapabilities(NavCapabilities.SWIM, NavCapabilities.WALK_UNDERWATER,
-                    NavCapabilities.CLIMB, NavCapabilities.PASS_DOORS));
+            WALKER.withReach(9, 64, 48)
+                    .withCapabilities(
+                            NavCapabilities.SWIM,
+                            NavCapabilities.WALK_UNDERWATER,
+                            NavCapabilities.CLIMB,
+                            NavCapabilities.PASS_DOORS));
 
     private static final List<NavQueryFilter> FILTERS = List.of(
             NavQueryFilter.defaults(),
@@ -792,7 +958,10 @@ class NavRegionsTest {
             NavQueryFilter.defaults().toBuilder().exclude(NavAreas.CLIMB).build(),
             NavQueryFilter.defaults().toBuilder().exclude(NavAreas.UNDERWATER).build(),
             NavQueryFilter.defaults().toBuilder().exclude(NavAreas.DOOR).build(),
-            NavQueryFilter.defaults().toBuilder().cost(NavAreas.LAVA, 1f).cost(NavAreas.DAMAGE_OTHER, 2f).build(),
+            NavQueryFilter.defaults().toBuilder()
+                    .cost(NavAreas.LAVA, 1f)
+                    .cost(NavAreas.DAMAGE_OTHER, 2f)
+                    .build(),
             NavQueryFilter.defaults().toBuilder().exclude(NavAreas.DEFAULT).build());
 
     /**
@@ -866,8 +1035,9 @@ class NavRegionsTest {
                 if (roll < 6) {
                     world.blocks.put(shifted(x, top + 1, z), SLAB);
                 } else if (roll < 10) {
-                    int[] sides = {NavEntryProfiles.NORTH, NavEntryProfiles.SOUTH, NavEntryProfiles.WEST,
-                            NavEntryProfiles.EAST};
+                    int[] sides = {
+                        NavEntryProfiles.NORTH, NavEntryProfiles.SOUTH, NavEntryProfiles.WEST, NavEntryProfiles.EAST
+                    };
                     world.blocks.put(shifted(x, top + 1, z), stair(interner, sides[facing]));
                 } else if (roll < 12) {
                     world.blocks.put(shifted(x, top + 1, z), CARPET);
@@ -913,10 +1083,12 @@ class NavRegionsTest {
                     world.blocks.put(shifted(x, top + 1, z), door(facing, open, hand));
                     world.blocks.put(shifted(x, top + 2, z), door(facing, open, hand) | NavBlockInfo.UPPER);
                 } else if (roll < 36) {
-                    world.blocks.put(shifted(x, top + 1, z), gate(facing, random.nextBoolean(), random.nextInt(4) != 0));
+                    world.blocks.put(
+                            shifted(x, top + 1, z), gate(facing, random.nextBoolean(), random.nextInt(4) != 0));
                 } else if (roll < 38) {
-                    world.blocks.put(shifted(x, top + 2, z), NavBlockInfo.withSpeed(
-                            NavBlockInfo.of(NavBlockInfo.COBWEB, 0, 0), 0.25f));
+                    world.blocks.put(
+                            shifted(x, top + 2, z),
+                            NavBlockInfo.withSpeed(NavBlockInfo.of(NavBlockInfo.COBWEB, 0, 0), 0.25f));
                 } else if (roll < 40) {
                     world.blocks.put(shifted(x, top + 1, z), NavTestWorld.CACTUS);
                 } else if (roll < 43) {
@@ -933,21 +1105,25 @@ class NavRegionsTest {
 
     private static final long SCAFFOLDING = NavBlockInfo.of(NavBlockInfo.SCAFFOLDING, 16, 0) | NavBlockInfo.COLLIDES;
     private static final long VINE = NavBlockInfo.of(NavBlockInfo.CLIMBABLE, 0, 0);
-    private static final long FIRE = NavBlockInfo.withDanger(NavBlockInfo.of(NavBlockInfo.BURNING, 0, 0),
-            NavBlockInfo.DANGER_FIRE);
+    private static final long FIRE =
+            NavBlockInfo.withDanger(NavBlockInfo.of(NavBlockInfo.BURNING, 0, 0), NavBlockInfo.DANGER_FIRE);
     private static final long POWDER_SNOW = NavBlockInfo.of(NavBlockInfo.POWDER_SNOW, 0, 0);
-    private static final long HONEY = NavBlockInfo.withSpeed(NavBlockInfo.of(NavBlockInfo.HONEY, 15, 0)
-            | NavBlockInfo.COLLIDES, 0.4f);
+    private static final long HONEY =
+            NavBlockInfo.withSpeed(NavBlockInfo.of(NavBlockInfo.HONEY, 15, 0) | NavBlockInfo.COLLIDES, 0.4f);
 
     /** A ladder against a wall on side {@code facing}'s far side, as the block table has one. */
     private static long facedLadder(int facing) {
-        return NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.CLIMBABLE, 16, 0) | NavBlockInfo.COLLIDES
-                | NavBlockInfo.LADDER, facing);
+        return NavBlockInfo.withFacing(
+                NavBlockInfo.of(NavBlockInfo.CLIMBABLE, 16, 0) | NavBlockInfo.COLLIDES | NavBlockInfo.LADDER, facing);
     }
 
     private static long openTrapdoor(int facing) {
-        return NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.TRAPDOOR, 16, 0) | NavBlockInfo.COLLIDES
-                | NavBlockInfo.OPEN | NavBlockInfo.BY_HAND, facing);
+        return NavBlockInfo.withFacing(
+                NavBlockInfo.of(NavBlockInfo.TRAPDOOR, 16, 0)
+                        | NavBlockInfo.COLLIDES
+                        | NavBlockInfo.OPEN
+                        | NavBlockInfo.BY_HAND,
+                facing);
     }
 
     private static int topOf(NavTestWorld world, int x, int z) {
@@ -1015,12 +1191,14 @@ class NavRegionsTest {
             int[] tops = new int[256];
             for (int z = 0; z < 16; z++) {
                 for (int x = 0; x < 16; x++) {
-                    boolean high = switch (side) {
-                        case NavEntryProfiles.NORTH -> z < 8;   // high half at the north: walked up from the south
-                        case NavEntryProfiles.SOUTH -> z >= 8;
-                        case NavEntryProfiles.WEST -> x < 8;
-                        default -> x >= 8;
-                    };
+                    boolean high =
+                            switch (side) {
+                                case NavEntryProfiles.NORTH ->
+                                    z < 8; // high half at the north: walked up from the south
+                                case NavEntryProfiles.SOUTH -> z >= 8;
+                                case NavEntryProfiles.WEST -> x < 8;
+                                default -> x >= 8;
+                            };
                     tops[z * 16 + x] = high ? 16 : 8;
                 }
             }
@@ -1031,7 +1209,7 @@ class NavRegionsTest {
 
     /** A stair whose high half is on side {@code high} — walked up from the opposite side. */
     private static long stair(NavEntryProfiles.Interner interner, int high) {
-        return NavBlockInfo.withProfile(NavBlockInfo.of(NavBlockInfo.SOLID, 16, 0) | NavBlockInfo.COLLIDES,
-                STAIR[high]);
+        return NavBlockInfo.withProfile(
+                NavBlockInfo.of(NavBlockInfo.SOLID, 16, 0) | NavBlockInfo.COLLIDES, STAIR[high]);
     }
 }

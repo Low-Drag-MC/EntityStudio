@@ -6,12 +6,11 @@ import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentWeightMode;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Every edit the curve asset editor makes goes through here</b> — Unreal's {@code FRichCurveEditorModel}
@@ -25,16 +24,22 @@ public final class CurveEditorModel {
     public static final class KeyAttributes {
         @Nullable
         public RichCurveInterpMode interpMode;
+
         @Nullable
         public RichCurveTangentMode tangentMode;
+
         @Nullable
         public RichCurveTangentWeightMode tangentWeightMode;
+
         @Nullable
         public Float arriveTangent;
+
         @Nullable
         public Float leaveTangent;
+
         @Nullable
         public Float arriveTangentWeight;
+
         @Nullable
         public Float leaveTangentWeight;
 
@@ -75,8 +80,7 @@ public final class CurveEditorModel {
     }
 
     /** What interpolation a new key takes — {@link #getInterpolationMode}. */
-    public record InterpolationMode(RichCurveInterpMode interpMode, RichCurveTangentMode tangentMode) {
-    }
+    public record InterpolationMode(RichCurveInterpMode interpMode, RichCurveTangentMode tangentMode) {}
 
     private static final float[] INTERP_TIMES = {0.25f, 0.5f, 0.6f};
 
@@ -233,7 +237,8 @@ public final class CurveEditorModel {
                 }
                 key.tangentWeightMode = set.tangentWeightMode;
                 if (key.tangentWeightMode != RichCurveTangentWeightMode.WEIGHTED_NONE
-                        && key.tangentMode != RichCurveTangentMode.USER && key.tangentMode != RichCurveTangentMode.BREAK) {
+                        && key.tangentMode != RichCurveTangentMode.USER
+                        && key.tangentMode != RichCurveTangentMode.BREAK) {
                     key.tangentMode = RichCurveTangentMode.USER;
                 }
             }
@@ -294,8 +299,8 @@ public final class CurveEditorModel {
      * the first after; its interpolation, and its tangent mode when it has one and is cubic Auto (or Smart Auto) — otherwise the
      * defaults' mode; no keys, the defaults.
      */
-    public InterpolationMode getInterpolationMode(double time, RichCurveInterpMode defaultInterp,
-                                                  RichCurveTangentMode defaultMode) {
+    public InterpolationMode getInterpolationMode(
+            double time, RichCurveInterpMode defaultInterp, RichCurveTangentMode defaultMode) {
         if (curve.isEmpty()) {
             return new InterpolationMode(defaultInterp, defaultMode);
         }
@@ -316,7 +321,9 @@ public final class CurveEditorModel {
         KeyAttributes attributes = keyAttributes(reference, true);
         RichCurveInterpMode interp = attributes.interpMode;
         RichCurveTangentMode mode = attributes.tangentMode != null ? attributes.tangentMode : defaultMode;
-        if (interp == RichCurveInterpMode.CUBIC && mode != RichCurveTangentMode.AUTO && mode != RichCurveTangentMode.SMART_AUTO) {
+        if (interp == RichCurveInterpMode.CUBIC
+                && mode != RichCurveTangentMode.AUTO
+                && mode != RichCurveTangentMode.SMART_AUTO) {
             mode = defaultMode;
         }
         return new InterpolationMode(interp, mode);
@@ -333,13 +340,13 @@ public final class CurveEditorModel {
         double timeThreshold = Math.max(0.0001, 1.0 / pixelsPerInput);
         double valueThreshold = Math.max(0.0001, 1.0 / pixelsPerOutput);
         List<double[]> points = new ArrayList<>();
-        points.add(new double[]{inputMin, curve.eval((float) inputMin)});
+        points.add(new double[] {inputMin, curve.eval((float) inputMin)});
         for (RichCurveKey key : curve.keys()) {
             if (key.time > inputMin && key.time < inputMax) {
-                points.add(new double[]{key.time, key.value});
+                points.add(new double[] {key.time, key.value});
             }
         }
-        points.add(new double[]{inputMax, curve.eval((float) inputMax)});
+        points.add(new double[] {inputMax, curve.eval((float) inputMax)});
         int oldSize;
         do {
             oldSize = points.size();
@@ -362,7 +369,7 @@ public final class CurveEditorModel {
                     if (segmentIsLinear) {
                         segmentIsLinear = Math.abs((double) value - linearValue) <= valueThreshold;
                     }
-                    evaluated[i] = new double[]{evalTime, value};
+                    evaluated[i] = new double[] {evalTime, value};
                 }
                 if (!segmentIsLinear) {
                     for (int i = 0; i < evaluated.length; i++) {

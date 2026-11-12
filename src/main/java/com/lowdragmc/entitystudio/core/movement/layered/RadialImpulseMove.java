@@ -73,6 +73,7 @@ public final class RadialImpulseMove extends LayeredMove {
 
     /** Degrees, {@link Orientation}'s convention — Unreal's {@code FixedWorldDirection}. */
     public float fixedWorldYaw;
+
     public float fixedWorldPitch;
 
     public RadialImpulseMove() {
@@ -95,8 +96,8 @@ public final class RadialImpulseMove extends LayeredMove {
     }
 
     @Override
-    public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                SharedSettings settings, ProposedMove out) {
+    public boolean generateMove(
+            MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
         centre.set(location);
         if (locationEntity != EntityLocator.NONE && env.entities != null) {
             env.entities.locate(locationEntity, centre);

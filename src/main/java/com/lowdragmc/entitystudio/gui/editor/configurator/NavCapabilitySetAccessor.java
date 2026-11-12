@@ -8,13 +8,12 @@ import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
-import net.minecraft.client.resources.language.I18n;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Field;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Makes a {@link NavCapabilitySet} field render as a checkbox per <b>registered</b> capability (doc 50 §5.10) — built
@@ -38,12 +37,18 @@ public class NavCapabilitySetAccessor extends TypesAccessor<NavCapabilitySet> {
     }
 
     @Override
-    public Configurator create(String name, Supplier<NavCapabilitySet> supplier, Consumer<NavCapabilitySet> consumer,
-                               boolean forceUpdate, @Nullable Field field, @Nullable Object owner) {
+    public Configurator create(
+            String name,
+            Supplier<NavCapabilitySet> supplier,
+            Consumer<NavCapabilitySet> consumer,
+            boolean forceUpdate,
+            @Nullable Field field,
+            @Nullable Object owner) {
         ConfiguratorGroup group = new ConfiguratorGroup(name, false);
         for (NavCapability capability : NavCapabilities.all()) {
             // an add-on's capability with no name in the lang files is shown by its id, not by a raw key
-            Component label = I18n.exists(capability.langKey()) ? Component.translatable(capability.langKey())
+            Component label = I18n.exists(capability.langKey())
+                    ? Component.translatable(capability.langKey())
                     : Component.literal(capability.id());
             Configurator row = row(capability.id(), label, supplier, consumer, forceUpdate);
             String tips = capability.langKey() + ".tips";
@@ -63,9 +68,14 @@ public class NavCapabilitySetAccessor extends TypesAccessor<NavCapabilitySet> {
         return group;
     }
 
-    private static Configurator row(String id, Component label, Supplier<NavCapabilitySet> supplier,
-                                    Consumer<NavCapabilitySet> consumer, boolean forceUpdate) {
-        BooleanConfigurator row = new BooleanConfigurator("",
+    private static Configurator row(
+            String id,
+            Component label,
+            Supplier<NavCapabilitySet> supplier,
+            Consumer<NavCapabilitySet> consumer,
+            boolean forceUpdate) {
+        BooleanConfigurator row = new BooleanConfigurator(
+                "",
                 () -> {
                     NavCapabilitySet set = supplier.get();
                     return set != null && set.hasId(id);
@@ -76,7 +86,8 @@ public class NavCapabilitySetAccessor extends TypesAccessor<NavCapabilitySet> {
                     written.setId(id, has);
                     consumer.accept(written);
                 },
-                false, forceUpdate);
+                false,
+                forceUpdate);
         // a Component, not a String: a String label is looked up as a lang key, and an id is not one
         row.setLabel(label);
         // on the box itself: the toggle around it is as wide as the row, and only the box toggles

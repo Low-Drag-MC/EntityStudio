@@ -36,9 +36,11 @@ public class MakeDynamicAdditiveEditorNode extends AnimEditorNode {
     @Override
     public void onDefinePorts(IPortDefinitionContext context) {
         context.addInputPort("base", AnimTypeHandles.POSE_LOCAL)
-                .withDisplayName(Component.translatable("es.node.port.base")).build();
+                .withDisplayName(Component.translatable("es.node.port.base"))
+                .build();
         context.addInputPort("source", AnimTypeHandles.POSE_LOCAL)
-                .withDisplayName(Component.translatable("es.node.port.source")).build();
+                .withDisplayName(Component.translatable("es.node.port.source"))
+                .build();
         context.addOutputPort("pose", AnimTypeHandles.POSE_LOCAL)
                 .withDisplayName(Component.translatable("es.node.port.additive"))
                 .build();

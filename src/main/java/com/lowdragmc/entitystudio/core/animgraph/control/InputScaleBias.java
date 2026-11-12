@@ -15,11 +15,15 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 public final class InputScaleBias {
 
     @Configurable(name = "es.skeletal_control.scale", tips = "es.skeletal_control.scale.tips")
-    @ConfigNumber(range = {-10, 10}, wheel = 0.1)
+    @ConfigNumber(
+            range = {-10, 10},
+            wheel = 0.1)
     public float scale = 1f;
 
     @Configurable(name = "es.skeletal_control.bias", tips = "es.skeletal_control.bias.tips")
-    @ConfigNumber(range = {-10, 10}, wheel = 0.1)
+    @ConfigNumber(
+            range = {-10, 10},
+            wheel = 0.1)
     public float bias = 0f;
 
     public float applyTo(float value) {

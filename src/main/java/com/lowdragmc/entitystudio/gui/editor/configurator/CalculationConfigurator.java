@@ -1,18 +1,17 @@
 package com.lowdragmc.entitystudio.gui.editor.configurator;
 
 import com.lowdragmc.entitystudio.core.effects.Executions;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.CalculationResource;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
-import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.lowdraglib2.utils.search.IResultHandler;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.NotNull;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.NotNull;
 
 /**
  * <b>The damage-formula picker</b> — every calculation the project has, from either route.
@@ -31,8 +30,8 @@ import java.util.function.Supplier;
  */
 public class CalculationConfigurator extends SearchComponentConfigurator<String> {
 
-    public CalculationConfigurator(String name, Supplier<String> supplier, Consumer<String> onUpdate,
-                                   boolean allowNone) {
+    public CalculationConfigurator(
+            String name, Supplier<String> supplier, Consumer<String> onUpdate, boolean allowNone) {
         super(name, supplier, onUpdate, new Search(allowNone), true);
     }
 

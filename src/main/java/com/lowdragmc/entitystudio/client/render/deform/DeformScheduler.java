@@ -4,10 +4,9 @@ import com.lowdragmc.entitystudio.client.render.ESShaders;
 import com.lowdragmc.entitystudio.client.render.GlCaps;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>When deformation happens, relative to drawing.</b>
@@ -37,8 +36,7 @@ import java.util.List;
 public final class DeformScheduler {
 
     /** One subject waiting to be deformed. */
-    private record Queued(MeshRenderData mesh, DeformPool.Slot slot, int paletteBase, int version) {
-    }
+    private record Queued(MeshRenderData mesh, DeformPool.Slot slot, int paletteBase, int version) {}
 
     private static final DeformPool POOL = new DeformPool();
     private static final SkinDeform SKINNING = new SkinDeform();
@@ -51,19 +49,20 @@ public final class DeformScheduler {
      * frame, so these end up the right size within a frame of starting and never allocate again.
      */
     private static final List<MeshRenderData> GROUP_MESHES = new ArrayList<>();
+
     private static final List<List<Queued>> GROUP_SUBJECTS = new ArrayList<>();
     private static int[] groupBases = new int[16];
 
     /** How many dispatches were skipped because nothing had moved — the win, counted. */
     private static int skippedThisFrame;
+
     private static int dispatchedThisFrame;
     private static int dispatchCallsThisFrame;
     private static int skippedLastFrame;
     private static int dispatchedLastFrame;
     private static int dispatchCallsLastFrame;
 
-    private DeformScheduler() {
-    }
+    private DeformScheduler() {}
 
     /** Whether this client can deform on the GPU and draw the result. */
     public static boolean isAvailable() {

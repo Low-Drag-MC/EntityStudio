@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.BaseRef;
 import com.lowdragmc.entitystudio.core.movement.MovementBase;
@@ -10,6 +13,8 @@ import com.lowdragmc.entitystudio.runtime.movement.base.EntityBaseKind;
 import com.lowdragmc.entitystudio.runtime.movement.base.MovementBaseKind;
 import com.lowdragmc.entitystudio.runtime.movement.base.MovementBaseKinds;
 import com.lowdragmc.entitystudio.test.gametest.TestPlatforms.Platform;
+import java.util.Comparator;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -21,12 +26,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
 
-import java.util.Comparator;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * <b>Kinds of movement base</b>: the registry, a kind another mod adds carrying a body with nothing in EntityStudio
  * changed for it, and the entity kind's pose and point velocity.
@@ -34,8 +33,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class MovementBaseKindsGameTest {
 
-    private MovementBaseKindsGameTest() {
-    }
+    private MovementBaseKindsGameTest() {}
 
     private static final TestPlatforms PLATFORMS = TestPlatforms.KIND;
 
@@ -49,19 +47,28 @@ public final class MovementBaseKindsGameTest {
     public static void kindsAreNumberedByTheirSortedIds(GameTestHelper helper) {
         List<MovementBaseKind> all = MovementBaseKinds.all();
         List<String> ids = all.stream().map(kind -> kind.id().toString()).toList();
-        assertTrue(helper, "sorted by id as written, namespace first: " + ids,
+        assertTrue(
+                helper,
+                "sorted by id as written, namespace first: " + ids,
                 ids.stream().sorted(Comparator.naturalOrder()).toList().equals(ids));
         assertTrue(helper, "the test's kind last", all.getLast() == PLATFORMS);
         for (int i = 0; i < all.size(); i++) {
             assertEq(helper, "the position of " + all.get(i).id(), i, MovementBaseKinds.indexOf(all.get(i)));
             assertTrue(helper, "and back", MovementBaseKinds.byIndex(i) == all.get(i));
         }
-        assertTrue(helper, "the entity kind is there", MovementBaseKinds.byId(EntityBaseKind.ID) == EntityBaseKind.INSTANCE);
+        assertTrue(
+                helper,
+                "the entity kind is there",
+                MovementBaseKinds.byId(EntityBaseKind.ID) == EntityBaseKind.INSTANCE);
         assertTrue(helper, "nothing below the first", MovementBaseKinds.byIndex(BaseRef.NO_KIND) == null);
         assertTrue(helper, "nothing past the last", MovementBaseKinds.byIndex(all.size()) == null);
-        assertTrue(helper, "a second registration under an id answers the first",
+        assertTrue(
+                helper,
+                "a second registration under an id answers the first",
                 MovementBaseKinds.register(new TestPlatforms()) == PLATFORMS);
-        assertTrue(helper, "a kind this side does not know resolves to nothing",
+        assertTrue(
+                helper,
+                "a kind this side does not know resolves to nothing",
                 MovementBaseKinds.resolve(helper.getLevel(), all.size() + 5, 1L, BaseRef.NO_PART) == null);
         helper.succeed();
     }
@@ -79,7 +86,10 @@ public final class MovementBaseKindsGameTest {
             // its middle a block west of the body, so a turn swings the body round it
             Platform platform = PLATFORMS.standOn(body, body.getX() - 1.0, body.getY(), body.getZ(), 0.0);
             ESGameTestHelpers.tick(body);
-            assertEq(helper, "standing on the kind", MovementBaseKinds.indexOf(PLATFORMS),
+            assertEq(
+                    helper,
+                    "standing on the kind",
+                    MovementBaseKinds.indexOf(PLATFORMS),
                     mover.state().movementBaseKind());
             assertEq(helper, "on that platform", platform.key, mover.state().movementBaseKey());
 
@@ -98,13 +108,17 @@ public final class MovementBaseKindsGameTest {
             // Minecraft's yaw: a quarter turn takes the offset +X to +Z (Orientation)
             assertEq(helper, "swung round to the platform's south", platform.x, body.getX(), 1e-3);
             assertEq(helper, "a block south", platform.z + 1.0, body.getZ(), 1e-3);
-            assertEq(helper, "and turned with it", MovementUtils.wrapDegrees(yawBefore + 90f), mover.state().yaw, 1e-3f);
+            assertEq(
+                    helper, "and turned with it", MovementUtils.wrapDegrees(yawBefore + 90f), mover.state().yaw, 1e-3f);
 
             double atX = body.getX();
             double atZ = body.getZ();
             platform.alive = false;
             ESGameTestHelpers.tick(body);
-            assertTrue(helper, "a platform that has gone is let go of", !mover.state().hasMovementBase());
+            assertTrue(
+                    helper,
+                    "a platform that has gone is let go of",
+                    !mover.state().hasMovementBase());
             assertEq(helper, "where the body stood", atX, body.getX(), 1e-4);
             assertEq(helper, "on both axes", atZ, body.getZ(), 1e-4);
         } finally {
@@ -141,14 +155,22 @@ public final class MovementBaseKindsGameTest {
 
             MovementUtils.yawRotation(90f, platform.rotation).mul(tip);
             ESGameTestHelpers.tick(body);
-            assertEq(helper, "a quarter turn on top of it turns a quarter", MovementUtils.wrapDegrees(yaw + 90f),
-                    mover.state().yaw, 1e-3f);
+            assertEq(
+                    helper,
+                    "a quarter turn on top of it turns a quarter",
+                    MovementUtils.wrapDegrees(yaw + 90f),
+                    mover.state().yaw,
+                    1e-3f);
             assertEq(helper, "and swings the body round", platform.x, body.getX(), 1e-3);
             assertEq(helper, "a block south", z + 1.0, body.getZ(), 1e-3);
 
             platform.generation++;
             ESGameTestHelpers.tick(body);
-            assertEq(helper, "re-made, it is still the base", platform.key, mover.state().movementBaseKey());
+            assertEq(
+                    helper,
+                    "re-made, it is still the base",
+                    platform.key,
+                    mover.state().movementBaseKey());
             assertEq(helper, "and turned nobody back", MovementUtils.wrapDegrees(yaw + 90f), mover.state().yaw, 1e-3f);
             assertEq(helper, "nor moved anybody", platform.x, body.getX(), 1e-3);
 
@@ -176,12 +198,20 @@ public final class MovementBaseKindsGameTest {
             Platform level = PLATFORMS.standOn(body, body.getX(), body.getY(), body.getZ(), 0.01);
             for (int i = 0; i < 3; i++) {
                 ESGameTestHelpers.tick(body);
-                assertEq(helper, "a tie keeps the one stood on, tick " + i, near.key, mover.state().movementBaseKey());
+                assertEq(
+                        helper,
+                        "a tie keeps the one stood on, tick " + i,
+                        near.key,
+                        mover.state().movementBaseKey());
             }
             near.alive = false;
             PLATFORMS.under.get(body).remove(near);
             ESGameTestHelpers.tick(body);
-            assertEq(helper, "and the other once it goes", level.key, mover.state().movementBaseKey());
+            assertEq(
+                    helper,
+                    "and the other once it goes",
+                    level.key,
+                    mover.state().movementBaseKey());
             assertTrue(helper, "never the far one", far.key != mover.state().movementBaseKey());
         } finally {
             PLATFORMS.forget(body);
@@ -202,11 +232,17 @@ public final class MovementBaseKindsGameTest {
         MovementBase base = EntityBaseKind.INSTANCE.resolve(level, boat.getId(), BaseRef.NO_PART);
         assertTrue(helper, "the boat resolves", base != null);
         assertEq(helper, "of the entity kind", MovementBaseKinds.indexOf(EntityBaseKind.INSTANCE), base.kind());
-        assertTrue(helper, "a part of an entity is nothing",
+        assertTrue(
+                helper,
+                "a part of an entity is nothing",
                 EntityBaseKind.INSTANCE.resolve(level, boat.getId(), 0) == null);
-        assertTrue(helper, "nor is an id no entity has",
+        assertTrue(
+                helper,
+                "nor is an id no entity has",
                 EntityBaseKind.INSTANCE.resolve(level, Integer.MAX_VALUE, BaseRef.NO_PART) == null);
-        assertTrue(helper, "nor a key past an int",
+        assertTrue(
+                helper,
+                "nor a key past an int",
                 EntityBaseKind.INSTANCE.resolve(level, 1L << 40, BaseRef.NO_PART) == null);
 
         // one tick of the boat: from here, facing 30°, to 0.2 east, 0.05 up and turned 20° further
@@ -222,8 +258,12 @@ public final class MovementBaseKindsGameTest {
         Quaterniond rotation = new Quaterniond();
         base.pose(position, rotation);
         assertEq(helper, "where it is", x0 + 0.2, position.x, 1e-9);
-        assertEq(helper, "turned its yaw", 50f, MovementUtils.twistYawDegrees(rotation.x, rotation.y, rotation.z,
-                rotation.w, MovementUtils.WORLD_UP), 1e-4f);
+        assertEq(
+                helper,
+                "turned its yaw",
+                50f,
+                MovementUtils.twistYawDegrees(rotation.x, rotation.y, rotation.z, rotation.w, MovementUtils.WORLD_UP),
+                1e-4f);
         assertTrue(helper, "and only about up", Math.abs(rotation.x) < 1e-12 && Math.abs(rotation.z) < 1e-12);
 
         Vector3d point = new Vector3d(position).add(1.5, 0.4, -0.5);
@@ -239,8 +279,12 @@ public final class MovementBaseKindsGameTest {
         assertEq(helper, "z", (point.z - was.z) * perSecond, velocity.z, 1e-6);
         assertTrue(helper, "the turn shows: not just the travel", Math.abs(velocity.z) > 0.1);
 
-        assertTrue(helper, "named by the boat: " + EntityBaseKind.INSTANCE.describe(level, boat.getId(), BaseRef.NO_PART),
-                EntityBaseKind.INSTANCE.describe(level, boat.getId(), BaseRef.NO_PART).endsWith("#" + boat.getId()));
+        assertTrue(
+                helper,
+                "named by the boat: " + EntityBaseKind.INSTANCE.describe(level, boat.getId(), BaseRef.NO_PART),
+                EntityBaseKind.INSTANCE
+                        .describe(level, boat.getId(), BaseRef.NO_PART)
+                        .endsWith("#" + boat.getId()));
         boat.discard();
         assertTrue(helper, "a gone boat is no base", !base.isValidBase());
         helper.succeed();

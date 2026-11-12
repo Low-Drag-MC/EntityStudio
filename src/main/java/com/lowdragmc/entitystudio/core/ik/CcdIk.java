@@ -84,8 +84,7 @@ public final class CcdIk {
         private final Trs scratch = new Trs();
     }
 
-    private CcdIk() {
-    }
+    private CcdIk() {}
 
     /**
      * Turns the chain onto {@code target}, in place.
@@ -100,9 +99,15 @@ public final class CcdIk {
      *                             {@code enableRotationLimit} is on</b> — see below
      * @return whether anything moved
      */
-    public static boolean solve(Chain chain, Vector3fc target, float precision, int maxIterations,
-                                boolean startFromTail, boolean enableRotationLimit,
-                                float[] rotationLimitDegrees, Scratch s) {
+    public static boolean solve(
+            Chain chain,
+            Vector3fc target,
+            float precision,
+            int maxIterations,
+            boolean startFromTail,
+            boolean enableRotationLimit,
+            float[] rotationLimitDegrees,
+            Scratch s) {
         int links = chain.count;
         if (links < 3) {
             // the sweep runs strictly between the root and the tip, so two links have nothing to turn
@@ -147,8 +152,8 @@ public final class CcdIk {
      * is the per-iteration step size, 30° by default, and setting it to zero freezes the joint
      * whatever the checkbox says.
      */
-    private static boolean turn(Chain chain, int index, Vector3fc target, boolean enableLimit,
-                                float[] limitsDegrees, Scratch s) {
+    private static boolean turn(
+            Chain chain, int index, Vector3fc target, boolean enableLimit, float[] limitsDegrees, Scratch s) {
         int tip = chain.count - 1;
         Trs link = chain.transform[index];
         s.toEnd.set(chain.transform[tip].translation).sub(link.translation);
@@ -156,12 +161,13 @@ public final class CcdIk {
         if (!IkMath.safeNormalize(s.toEnd) || !IkMath.safeNormalize(s.toTarget)) {
             return false;
         }
-        float limit = (float) Math.toRadians(limitsDegrees != null && index < limitsDegrees.length
-                ? limitsDegrees[index] : DEFAULT_ROTATION_LIMIT_DEGREES);
+        float limit = (float) Math.toRadians(
+                limitsDegrees != null && index < limitsDegrees.length
+                        ? limitsDegrees[index]
+                        : DEFAULT_ROTATION_LIMIT_DEGREES);
         float angle = (float) Math.acos(Math.max(-1f, Math.min(1f, s.toEnd.dot(s.toTarget))));
         angle = Math.max(-limit, Math.min(limit, angle));
-        boolean canRotate = Math.abs(angle) > IkMath.KINDA_SMALL
-                && (!enableLimit || limit > chain.angleDelta[index]);
+        boolean canRotate = Math.abs(angle) > IkMath.KINDA_SMALL && (!enableLimit || limit > chain.angleDelta[index]);
         if (!canRotate) {
             return false;
         }
@@ -176,7 +182,7 @@ public final class CcdIk {
         }
         s.axis.set(s.toEnd).cross(s.toTarget);
         if (!IkMath.safeNormalize(s.axis)) {
-            return false;   // the tip is already on the line to the goal, or exactly behind it
+            return false; // the tip is already on the line to the goal, or exactly behind it
         }
         s.delta.fromAxisAngleRad(s.axis.x, s.axis.y, s.axis.z, angle);
         s.delta.mul(link.rotation, link.rotation);

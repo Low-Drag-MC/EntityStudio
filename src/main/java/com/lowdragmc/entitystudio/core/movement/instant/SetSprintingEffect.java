@@ -27,8 +27,7 @@ public final class SetSprintingEffect extends InstantMoveEffect {
     @ScriptProperty
     public boolean sprinting;
 
-    public SetSprintingEffect() {
-    }
+    public SetSprintingEffect() {}
 
     public static SetSprintingEffect of(boolean sprinting) {
         SetSprintingEffect effect = new SetSprintingEffect();

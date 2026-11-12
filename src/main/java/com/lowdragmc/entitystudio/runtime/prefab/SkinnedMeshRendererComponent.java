@@ -6,11 +6,10 @@ import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
-
 import java.util.HashMap;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 
 /**
  * Deforms a mesh by a set of bone objects — the Unity SkinnedMeshRenderer analog.
@@ -43,7 +42,10 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
      * {@code bComponentUseFixedSkelBounds}.
      */
     @Configurable(name = "es.bounds.use_fixed_skel_bounds", tips = "es.bounds.use_fixed_skel_bounds.tips")
-    @ScriptProperty(name = "componentUseFixedSkelBounds", getter = "useFixedSkelBounds", setter = "setUseFixedSkelBounds",
+    @ScriptProperty(
+            name = "componentUseFixedSkelBounds",
+            getter = "useFixedSkelBounds",
+            setter = "setUseFixedSkelBounds",
             category = "es_rendering")
     private boolean useFixedSkelBounds;
 
@@ -52,7 +54,9 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
      * {@code bConsiderAllBodiesForBounds}.
      */
     @Configurable(name = "es.bounds.consider_all_bodies", tips = "es.bounds.consider_all_bodies.tips")
-    @ScriptProperty(getter = "considerAllBodiesForBounds", setter = "setConsiderAllBodiesForBounds",
+    @ScriptProperty(
+            getter = "considerAllBodiesForBounds",
+            setter = "setConsiderAllBodiesForBounds",
             category = "es_rendering")
     private boolean considerAllBodiesForBounds;
 
@@ -89,13 +93,14 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
      * renderer: how many passes a shader pack will add, whether this particular character actually
      * moves, and whether the frame is CPU-bound. An author knows those and the renderer does not.
      */
-    @Configurable(name = "entitystudio.renderer.deform_cache",
-            tips = "entitystudio.renderer.deform_cache.tips")
+    @Configurable(name = "entitystudio.renderer.deform_cache", tips = "entitystudio.renderer.deform_cache.tips")
     private DeformCacheUsage deformCache = DeformCacheUsage.AUTO;
 
     private ESObject[] resolved = new ESObject[0];
+
     @Nullable
     private ESObject resolvedAgainst;
+
     private Matrix4f[] boneWorld = new Matrix4f[0];
     private boolean warnedUnbound;
 
@@ -224,8 +229,10 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
     private Matrix4f[] warnUnbound() {
         if (!warnedUnbound) {
             warnedUnbound = true;
-            EntityStudio.LOGGER.warn("SkinnedMeshRenderer '{}' has no bones bound — it will draw the "
-                    + "bind pose. Set its Root Bone, or re-import the source.", meshName());
+            EntityStudio.LOGGER.warn(
+                    "SkinnedMeshRenderer '{}' has no bones bound — it will draw the "
+                            + "bind pose. Set its Root Bone, or re-import the source.",
+                    meshName());
         }
         return null;
     }

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.arch;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -11,9 +12,7 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Every node an author can place says what it is.</b>
@@ -39,14 +38,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class NodeDescriptionsTest {
 
     /** {@code @NodeAttribute(name = "es.node.…")} — the editor nodes, which are the palette. */
-    private static final Pattern NODE =
-            Pattern.compile("@NodeAttribute\\(\\s*name\\s*=\\s*\"(es\\.node\\.[^\"]+)\"");
+    private static final Pattern NODE = Pattern.compile("@NodeAttribute\\(\\s*name\\s*=\\s*\"(es\\.node\\.[^\"]+)\"");
 
     @Test
     void everyEditorNodeHasASummaryLine() throws IOException {
         String lang = Files.readString(
-                Path.of("src/main/resources/assets/entitystudio/lang/en_us.json"),
-                StandardCharsets.UTF_8);
+                Path.of("src/main/resources/assets/entitystudio/lang/en_us.json"), StandardCharsets.UTF_8);
 
         List<String> undocumented = new ArrayList<>();
         int found = 0;
@@ -57,12 +54,16 @@ class NodeDescriptionsTest {
             }
         }
 
-        assertFalse(found < 50, "only " + found + " editor nodes found — the scan is broken, and "
-                + "this would pass on an empty repository");
-        assertTrue(undocumented.isEmpty(), undocumented.size() + " node(s) of " + found
-                + " show nothing in the description panel. Add \"kg.node.<id>.tooltip\" (and "
-                + ".desc.1…, .in.<pin>, .out.<pin>, .option.<id>.tooltip, .note.1… as the node "
-                + "deserves):\n  " + String.join("\n  ", undocumented));
+        assertFalse(
+                found < 50,
+                "only " + found + " editor nodes found — the scan is broken, and "
+                        + "this would pass on an empty repository");
+        assertTrue(
+                undocumented.isEmpty(),
+                undocumented.size() + " node(s) of " + found
+                        + " show nothing in the description panel. Add \"kg.node.<id>.tooltip\" (and "
+                        + ".desc.1…, .in.<pin>, .out.<pin>, .option.<id>.tooltip, .note.1… as the node "
+                        + "deserves):\n  " + String.join("\n  ", undocumented));
     }
 
     /**
@@ -81,9 +82,11 @@ class NodeDescriptionsTest {
      */
     @Test
     void theSharedBaseIsWhatBuildsThePanel() throws IOException {
-        String base = Files.readString(Path.of("src/main/java/com/lowdragmc/entitystudio/gui/"
-                + "editor/animgraph/nodes/AnimEditorNode.java"), StandardCharsets.UTF_8);
-        assertTrue(base.contains("NodeDescriptions.build(this)"),
+        String base = Files.readString(
+                Path.of("src/main/java/com/lowdragmc/entitystudio/gui/" + "editor/animgraph/nodes/AnimEditorNode.java"),
+                StandardCharsets.UTF_8);
+        assertTrue(
+                base.contains("NodeDescriptions.build(this)"),
                 "AnimEditorNode must route createDescriptionUI() at KilaGraph's NodeDescriptions, "
                         + "or every node's documentation stops being shown while every key it "
                         + "needs still exists");
@@ -93,7 +96,8 @@ class NodeDescriptionsTest {
     private static List<String> nodeIds() throws IOException {
         List<String> ids = new ArrayList<>();
         try (Stream<Path> sources = Files.walk(Path.of("src/main/java"))) {
-            for (Path source : sources.filter(NodeDescriptionsTest::isEditorNodeSource).toList()) {
+            for (Path source :
+                    sources.filter(NodeDescriptionsTest::isEditorNodeSource).toList()) {
                 Matcher node = NODE.matcher(Files.readString(source, StandardCharsets.UTF_8));
                 while (node.find()) {
                     ids.add(node.group(1));
@@ -113,7 +117,6 @@ class NodeDescriptionsTest {
     private static boolean isEditorNodeSource(Path source) {
         String path = source.toString().replace('\\', '/');
         return path.endsWith(".java")
-                && (path.contains("/gui/editor/animgraph/nodes/")
-                || path.contains("/gui/editor/movegraph/nodes/"));
+                && (path.contains("/gui/editor/animgraph/nodes/") || path.contains("/gui/editor/movegraph/nodes/"));
     }
 }

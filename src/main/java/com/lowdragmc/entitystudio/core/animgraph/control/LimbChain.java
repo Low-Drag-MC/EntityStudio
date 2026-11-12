@@ -40,8 +40,14 @@ public final class LimbChain {
      * @param bonesAbove  how many parents above the foot the chain includes (Unreal's {@code NumBonesInLimb}; 2 for a leg)
      * @return whether the chain resolved with at least {@code bonesAbove + 1} joints
      */
-    public boolean resolve(Skeleton skeleton, String endBone, String lowerBone, int bonesAbove,
-                           Matrix4f scratchA, Matrix4f scratchB, Matrix4f scratchC) {
+    public boolean resolve(
+            Skeleton skeleton,
+            String endBone,
+            String lowerBone,
+            int bonesAbove,
+            Matrix4f scratchA,
+            Matrix4f scratchB,
+            Matrix4f scratchC) {
         int needed = Math.max(bonesAbove, 1) + 1;
         if (joints.length < needed) {
             joints = new int[needed];

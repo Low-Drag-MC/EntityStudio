@@ -33,8 +33,7 @@ public interface MoveStateBlock {
      * <b>Once a tick</b>, before the first slice — for what counts ticks, which
      * {@link #observeInput} cannot: it may run twice in one.
      */
-    default void beginTick(MoveState state, MoveInput input, MoveEnv env) {
-    }
+    default void beginTick(MoveState state, MoveInput input, MoveEnv env) {}
 
     /**
      * Folds this tick's request into whatever of this block is a <b>stance</b> rather than a memory.
@@ -54,8 +53,7 @@ public interface MoveStateBlock {
      * has to come out the same the second time — an edge against a remembered level does, a count
      * does not.
      */
-    default void observeInput(MoveState state, MoveInput input, MoveEnv env) {
-    }
+    default void observeInput(MoveState state, MoveInput input, MoveEnv env) {}
 
     /**
      * Folds what the slice's move did into whatever of this block the move decides — called by
@@ -65,6 +63,5 @@ public interface MoveStateBlock {
      * @param moved the mode's sweep: what it asked for was {@code input.intent}, and this is where
      *              the world let it go
      */
-    default void observeMove(MoveState state, MoveInput input, MoveExecutor.SweepResult moved) {
-    }
+    default void observeMove(MoveState state, MoveInput input, MoveExecutor.SweepResult moved) {}
 }

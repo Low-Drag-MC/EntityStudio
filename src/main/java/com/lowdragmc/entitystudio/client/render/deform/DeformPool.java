@@ -6,12 +6,11 @@ import com.lowdragmc.entitystudio.client.render.GlCaps;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshStreams;
 import com.lowdragmc.lowdraglib2.client.shader.management.ShaderSSBO;
 import com.mojang.blaze3d.systems.RenderSystem;
-import org.jetbrains.annotations.Nullable;
-import org.lwjgl.opengl.GL15;
-
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
+import org.lwjgl.opengl.GL15;
 
 /**
  * Where deformed vertices live: <b>one buffer, shared, suballocated per subject</b>.
@@ -94,6 +93,7 @@ public final class DeformPool implements AutoCloseable {
 
     @Nullable
     private ShaderSSBO geometry;
+
     private DeformAllocator allocator = new DeformAllocator(0);
     private final Map<Object, Slot> slots = new HashMap<>();
     private long frame;
@@ -128,9 +128,12 @@ public final class DeformPool implements AutoCloseable {
         if (offset < 0) {
             if (!warnedFull) {
                 warnedFull = true;
-                EntityStudio.LOGGER.info("[studio] the deformation pool is full ({} of {} vertices "
+                EntityStudio.LOGGER.info(
+                        "[studio] the deformation pool is full ({} of {} vertices "
                                 + "used, largest free {}) — further subjects deform in the vertex "
-                                + "shader instead", allocator.used(), allocator.capacity(),
+                                + "shader instead",
+                        allocator.used(),
+                        allocator.capacity(),
                         allocator.largestFree());
             }
             return null;
@@ -154,7 +157,7 @@ public final class DeformPool implements AutoCloseable {
         }
         int budgetVertices = budgetBytes() / MeshStreams.GEOMETRY_STRIDE;
         if (allocator.capacity() >= budgetVertices) {
-            return;   // at the budget: whoever does not fit is turned away
+            return; // at the budget: whoever does not fit is turned away
         }
         int wanted = Math.max(allocator.capacity() * 2, allocator.used() + vertices);
         int capacity = Math.min(budgetVertices, Math.max(wanted, 64 * 1024));
@@ -169,8 +172,10 @@ public final class DeformPool implements AutoCloseable {
         allocator.reset(capacity);
         slots.clear();
         warnedFull = false;
-        EntityStudio.LOGGER.info("[studio] deformation pool grown to {} vertices ({} KB)",
-                capacity, (long) capacity * MeshStreams.GEOMETRY_STRIDE / 1024);
+        EntityStudio.LOGGER.info(
+                "[studio] deformation pool grown to {} vertices ({} KB)",
+                capacity,
+                (long) capacity * MeshStreams.GEOMETRY_STRIDE / 1024);
     }
 
     /** The buffer holding every deformed vertex, or null before anything asked for room. */

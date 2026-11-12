@@ -17,6 +17,7 @@ public class TagFilter extends FilterTask {
 
     @Configurable(name = "es.targeting.tag.required", tips = "es.targeting.tag.required.tips")
     public GameplayTagContainer requiredTags = new GameplayTagContainer();
+
     @Configurable(name = "es.targeting.tag.ignored", tips = "es.targeting.tag.ignored.tips")
     public GameplayTagContainer ignoredTags = new GameplayTagContainer();
 

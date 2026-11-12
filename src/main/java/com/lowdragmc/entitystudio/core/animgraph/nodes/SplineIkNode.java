@@ -12,11 +12,10 @@ import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.List;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.List;
 
 /**
  * <b>Spline IK</b> — Unreal's {@code FAnimNode_SplineIK} ({@code AnimNode_SplineIK.cpp}): a run of
@@ -46,8 +45,14 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
     private final SplineIkSettings settings;
     private final List<SplineControlPoint> controlPoints;
 
-    public SplineIkNode(Links links, String startBone, String endBone, SplineIkSettings settings,
-                        SettingsPins pins, List<SplineControlPoint> controlPoints, int stateSlot) {
+    public SplineIkNode(
+            Links links,
+            String startBone,
+            String endBone,
+            SplineIkSettings settings,
+            SettingsPins pins,
+            List<SplineControlPoint> controlPoints,
+            int stateSlot) {
         super(links, settings, pins, stateSlot);
         this.startBone = startBone;
         this.endBone = endBone;
@@ -74,6 +79,7 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
          * other's index is the defect this naming exists to prevent.
          */
         Vector3f[] boneBindPosition = new Vector3f[0];
+
         Quaternionf[] boneBindRotation = new Quaternionf[0];
         Vector3f[] boneBindScale = new Vector3f[0];
         int pointCount;
@@ -144,6 +150,7 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
          * fewer handles than bones.
          */
         Vector3f[] pointBindPosition = new Vector3f[0];
+
         Quaternionf[] pointBindRotation = new Quaternionf[0];
         Vector3f[] pointBindScale = new Vector3f[0];
 
@@ -257,7 +264,9 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
                 float within = alpha - key;
                 state.pointBindRotation[i].set(state.boneBindRotation[key]);
                 if (key + 1 < boneCount) {
-                    state.pointBindRotation[i].slerp(state.boneBindRotation[key + 1], within).normalize();
+                    state.pointBindRotation[i]
+                            .slerp(state.boneBindRotation[key + 1], within)
+                            .normalize();
                 }
                 state.pointBindScale[i].set(state.boneBindScale[key]);
                 if (key + 1 < boneCount) {
@@ -281,8 +290,13 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
     }
 
     @Override
-    protected void evaluateSkeletalControl(AnimGraphInstance instance, Skeleton skeleton, Bound s,
-                                           ModelPose model, LocalPose local, BoneTransforms out) {
+    protected void evaluateSkeletalControl(
+            AnimGraphInstance instance,
+            Skeleton skeleton,
+            Bound s,
+            ModelPose model,
+            LocalPose local,
+            BoneTransforms out) {
         SplineIkSettings settings = settings(s);
         // the curve: the bind points, moved by whatever handles the author set
         s.spline.clear();
@@ -302,9 +316,9 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
             s.rotationKeys[i].set(s.pointBindRotation[i]);
             s.scaleKeys[i].set(s.pointBindScale[i]);
             if (handle != null) {
-                s.quaternion.rotationXYZ((float) Math.toRadians(handle.rotation.x),
-                        (float) Math.toRadians(handle.rotation.y),
-                        (float) Math.toRadians(handle.rotation.z));
+                s.quaternion.rotationXYZ(
+                        (float) Math.toRadians(handle.rotation.x), (float) Math.toRadians(handle.rotation.y), (float)
+                                Math.toRadians(handle.rotation.z));
                 s.quaternion.mul(s.rotationKeys[i], s.rotationKeys[i]);
                 s.rotationKeys[i].normalize();
                 s.scaleKeys[i].mul(handle.scale);
@@ -313,23 +327,36 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
         s.spline.build();
 
         for (int i = 0; i < s.boneCount; i++) {
-            model.matrix(s.bones[i]).getUnnormalizedRotation(s.sourceRotation[i]).normalize();
+            model.matrix(s.bones[i])
+                    .getUnnormalizedRotation(s.sourceRotation[i])
+                    .normalize();
         }
         s.scratch.size(s.boneCount);
 
         float twistStart = settings.twistStart;
         float twistEnd = settings.twistEnd;
-        SplineIk.solve(s.sourceRotation, s.spline, s.rotationKeys, s.scaleKeys,
-                alpha -> twistStart + (twistEnd - twistStart) * settings.twistBlend.apply(alpha,
-                        settings.twistBlendCurve),
-                settings.roll, settings.stretch, settings.offset, settings.boneAxis,
-                s.offsetRotations, s.boneLengths, s.originalSplineLength, s.boneCount, s.solved,
+        SplineIk.solve(
+                s.sourceRotation,
+                s.spline,
+                s.rotationKeys,
+                s.scaleKeys,
+                alpha -> twistStart
+                        + (twistEnd - twistStart) * settings.twistBlend.apply(alpha, settings.twistBlendCurve),
+                settings.roll,
+                settings.stretch,
+                settings.offset,
+                settings.boneAxis,
+                s.offsetRotations,
+                s.boneLengths,
+                s.originalSplineLength,
+                s.boneCount,
+                s.solved,
                 s.scratch);
         s.solvedThisFrame = true;
 
         for (int i = 0; i < s.boneCount; i++) {
-            out.add(s.bones[i]).translationRotateScale(s.solved[i].translation, s.solved[i].rotation,
-                    s.solved[i].scale);
+            out.add(s.bones[i])
+                    .translationRotateScale(s.solved[i].translation, s.solved[i].rotation, s.solved[i].scale);
         }
     }
 

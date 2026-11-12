@@ -36,13 +36,6 @@ import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
-import net.minecraft.nbt.Tag;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -51,6 +44,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Source model container — where a model file becomes a <b>source</b>: the menu picks a glb/gltf/obj,
@@ -112,8 +111,7 @@ public class SourceModelResource extends Resource<SourceModel> {
                             settings.getBoolean("defaultLoop"),
                             // a missing flag means "not written yet", and the default for this one
                             // is on — reading it as false would quietly disable extraction
-                            !settings.contains("extractRootMotion")
-                                    || settings.getBoolean("extractRootMotion"),
+                            !settings.contains("extractRootMotion") || settings.getBoolean("extractRootMotion"),
                             // ⚠️ Same shape, and it matters more here: every source saved before the
                             // import learned to fit has no key, and reading that as 0 would leave
                             // the whole library at its raw glTF units the next time it re-imports
@@ -161,12 +159,14 @@ public class SourceModelResource extends Resource<SourceModel> {
      * @return what it shows now, or null
      */
     @Nullable
-    private static IConfigurable inspectImportSettings(ResourceProviderContainer<SourceModel> container,
-                                                       IResourceProvider<SourceModel> provider,
-                                                       @Nullable IResourcePath path, @Nullable IConfigurable shown) {
+    private static IConfigurable inspectImportSettings(
+            ResourceProviderContainer<SourceModel> container,
+            IResourceProvider<SourceModel> provider,
+            @Nullable IResourcePath path,
+            @Nullable IConfigurable shown) {
         var editor = container.getEditor();
         if (editor == null) {
-            return null;   // headless (uitest fixtures build the library without a panel)
+            return null; // headless (uitest fixtures build the library without a panel)
         }
         SourceModel selected = path == null ? null : provider.getResource(path);
         if (selected == null) {
@@ -193,8 +193,7 @@ public class SourceModelResource extends Resource<SourceModel> {
     }
 
     /** One parsed cache file, ready to be shown as a drawer tile and decoded into a drag payload. */
-    private record SubResourceEntry(ImportedKind kind, File file, String name) {
-    }
+    private record SubResourceEntry(ImportedKind kind, File file, String name) {}
 
     /** Scans {@code cache/<uuid>/} for parsed sub-resources, in fixed kind order, names sorted. */
     private static List<SubResourceEntry> listSubResources(SourceModel source) {
@@ -229,7 +228,8 @@ public class SourceModelResource extends Resource<SourceModel> {
      * (see {@link SubSelection}).
      */
     @Override
-    public ResourceProviderContainer<SourceModel> createResourceProviderContainer(IResourceProvider<SourceModel> provider) {
+    public ResourceProviderContainer<SourceModel> createResourceProviderContainer(
+            IResourceProvider<SourceModel> provider) {
         var container = new ResourceProviderContainer<>(provider) {
             /** One highlight across every drawer in this panel — see {@link SubSelection}. */
             private final SubSelection subSelection = new SubSelection();
@@ -290,7 +290,7 @@ public class SourceModelResource extends Resource<SourceModel> {
                 SourceModel source = provider.getResource(key);
                 if (source == null || cell.getChildren().size() < 2) return cell;
                 List<SubResourceEntry> subResources = listSubResources(source);
-                if (subResources.isEmpty()) return cell;   // nothing parsed -> plain tile, no arrow
+                if (subResources.isEmpty()) return cell; // nothing parsed -> plain tile, no arrow
                 cell.getChildren().getFirst().addChild(createExpandToggle(key, cell, source));
                 return cell;
             }
@@ -316,7 +316,6 @@ public class SourceModelResource extends Resource<SourceModel> {
             /** The sub-tiles currently inserted into the grid, by the source they belong to. */
             private final Map<IResourcePath, List<UIElement>> openDrawers = new HashMap<>();
 
-
             /**
              * The expand arrow, and the whole of what expanding means: the sub-tiles are inserted
              * into the panel's own wrap grid <b>as siblings right after the parent cell</b>.
@@ -328,8 +327,7 @@ public class SourceModelResource extends Resource<SourceModel> {
              * the grid wraps them itself, the run continues on the next row, and everything after
              * simply flows on. This is what Unity does with sub-assets.
              */
-            private UIElement createExpandToggle(IResourcePath key, UIElement cell,
-                                                 SourceModel source) {
+            private UIElement createExpandToggle(IResourcePath key, UIElement cell, SourceModel source) {
                 var toggle = new UIElement()
                         .setId("es_expand_" + key.getResourceName().replaceAll("[^A-Za-z0-9_]", "_"))
                         .layout(layout -> {
@@ -348,7 +346,7 @@ public class SourceModelResource extends Resource<SourceModel> {
                 toggle.addEventListener(UIEvents.DOUBLE_CLICK, UIEvent::stopPropagation);
                 toggle.addEventListener(UIEvents.MOUSE_DOWN, e -> {
                     if (e.button != 0) return;
-                    e.stopPropagation();   // not a click on the host cell
+                    e.stopPropagation(); // not a click on the host cell
                     if (openDrawers.containsKey(key)) {
                         collapseDrawer(key);
                         toggle.style(style -> style.backgroundTexture(Icons.RIGHT_ARROW_NO_BAR_S));
@@ -375,8 +373,7 @@ public class SourceModelResource extends Resource<SourceModel> {
              * <p>Siblings of the cell rather than children, so the cell keeps its normal size and
              * cannot be pushed past the right edge of a panel that has no horizontal scrollbar.
              */
-            private void expandDrawer(IResourcePath key, UIElement cell,
-                                      List<SubResourceEntry> subResources) {
+            private void expandDrawer(IResourcePath key, UIElement cell, List<SubResourceEntry> subResources) {
                 var instance = provider.getResourceInstance();
                 boolean isList = instance.getDisplayMode() == Resource.DisplayMode.LIST;
                 int uiWidth = instance.getUiWidth();
@@ -384,8 +381,8 @@ public class SourceModelResource extends Resource<SourceModel> {
                 if (index < 0) return;
                 List<UIElement> tiles = new ArrayList<>(subResources.size());
                 for (int i = 0; i < subResources.size(); i++) {
-                    var tile = createSubResourceTile(subResources.get(i), isList, uiWidth, subSelection,
-                            this::openSubResource);
+                    var tile = createSubResourceTile(
+                            subResources.get(i), isList, uiWidth, subSelection, this::openSubResource);
                     scrollerView.addScrollViewChildAt(tile, index + 1 + i);
                     tiles.add(tile);
                 }
@@ -417,10 +414,11 @@ public class SourceModelResource extends Resource<SourceModel> {
                 if (confirmed) {
                     if (path == null || !canRemove.test(path) || provider.getResource(path) == null) return;
                     Dialog.showCheckBox("ldlib.gui.editor.menu.remove", "editor.remove.confirm", result -> {
-                        if (result) {
-                            removeResource(path, false);
-                        }
-                    }).show(getEditor());
+                                if (result) {
+                                    removeResource(path, false);
+                                }
+                            })
+                            .show(getEditor());
                     return;
                 }
                 SourceModel captured = path == null ? null : provider.getResource(path);
@@ -431,7 +429,6 @@ public class SourceModelResource extends Resource<SourceModel> {
                     SourceCache.remove(captured);
                 }
             }
-
         };
         // tile face: source icon over the managed file name
         // ⚠️ nothing decoded: the face is the same for every source, and the panel builds every tile at once
@@ -442,15 +439,16 @@ public class SourceModelResource extends Resource<SourceModel> {
                 layout.flexDirection(FlexDirection.COLUMN);
                 layout.justifyContent(AlignContent.CENTER);
             });
-            var icon = new UIElement().layout(layout -> {
-                layout.flex(1);
-                layout.widthPercent(100);
-            }).style(style -> style.backgroundTexture(ESIcons.SOURCE_MODEL_BG));
+            var icon = new UIElement()
+                    .layout(layout -> {
+                        layout.flex(1);
+                        layout.widthPercent(100);
+                    })
+                    .style(style -> style.backgroundTexture(ESIcons.SOURCE_MODEL_BG));
             tile.addChildren(icon);
             return tile;
         });
-        container.setOnMenu((c, menu) ->
-                menu.leaf("entitystudio.import_gltf", () -> showImportDialog(c)));
+        container.setOnMenu((c, menu) -> menu.leaf("entitystudio.import_gltf", () -> showImportDialog(c)));
         // drag a source tile into the Hierarchy = instantiate its object tree
         container.setOnDragProvider(provider::getResource);
         // double-click a source = validate & re-parse when stale (e.g. the glb was re-exported)
@@ -459,8 +457,11 @@ public class SourceModelResource extends Resource<SourceModel> {
             if (source != null) {
                 List<ImportIssue> issues = SourceCache.ensureParsed(source);
                 boolean failed = issues.stream().anyMatch(issue -> issue.severity() == ImportIssue.Severity.ERROR);
-                ImportReport.show(c.getModularUI(), Component.literal(source.fileName()),
-                        List.of(Component.translatable(failed ? "es.import.report.failed" : "es.import.report.checked")),
+                ImportReport.show(
+                        c.getModularUI(),
+                        Component.literal(source.fileName()),
+                        List.of(Component.translatable(
+                                failed ? "es.import.report.failed" : "es.import.report.checked")),
                         issues);
             }
         });
@@ -519,8 +520,12 @@ public class SourceModelResource extends Resource<SourceModel> {
      * the decoded asset value, double-click opens it read-only; all kept away from the host cell's
      * own select/drag/reimport.
      */
-    private static UIElement createSubResourceTile(SubResourceEntry entry, boolean isList, int uiWidth,
-                                                   SubSelection selection, Consumer<SubResourceEntry> open) {
+    private static UIElement createSubResourceTile(
+            SubResourceEntry entry,
+            boolean isList,
+            int uiWidth,
+            SubSelection selection,
+            Consumer<SubResourceEntry> open) {
         var tile = new UIElement();
         var name = new Label();
         name.setText(entry.name(), false);
@@ -531,11 +536,15 @@ public class SourceModelResource extends Resource<SourceModel> {
                 layout.gapAll(2);
                 layout.paddingHorizontal(2);
             });
-            name.textStyle(style -> style.textAlignHorizontal(Horizontal.LEFT).fontSize(5).adaptiveWidth(true));
-            var icon = new UIElement().layout(layout -> {
-                layout.width(8);
-                layout.height(8);
-            }).style(style -> style.backgroundTexture(entry.kind().resource().getIcon()));
+            name.textStyle(style ->
+                    style.textAlignHorizontal(Horizontal.LEFT).fontSize(5).adaptiveWidth(true));
+            var icon = new UIElement()
+                    .layout(layout -> {
+                        layout.width(8);
+                        layout.height(8);
+                    })
+                    .style(style ->
+                            style.backgroundTexture(entry.kind().resource().getIcon()));
             tile.addChildren(icon, name);
         } else {
             tile.layout(layout -> {
@@ -549,13 +558,17 @@ public class SourceModelResource extends Resource<SourceModel> {
                 layout.alignItems(AlignItems.CENTER);
                 layout.justifyContent(AlignContent.CENTER);
             });
-            var icon = new UIElement().layout(layout -> {
-                layout.widthPercent(60);
-                layout.heightPercent(60);
-            }).style(style -> style.backgroundTexture(entry.kind().resource().getIcon()));
+            var icon = new UIElement()
+                    .layout(layout -> {
+                        layout.widthPercent(60);
+                        layout.heightPercent(60);
+                    })
+                    .style(style ->
+                            style.backgroundTexture(entry.kind().resource().getIcon()));
             iconBox.addChild(icon);
             name.textStyle(style -> style.textAlignHorizontal(Horizontal.CENTER)
-                    .textWrap(TextWrap.HOVER_ROLL).fontSize(5));
+                    .textWrap(TextWrap.HOVER_ROLL)
+                    .fontSize(5));
             name.setOverflowVisible(false);
             name.layout(layout -> layout.height(14));
             tile.addChildren(iconBox, name);
@@ -568,32 +581,34 @@ public class SourceModelResource extends Resource<SourceModel> {
         boolean[] pressed = {false};
         tile.addEventListener(UIEvents.MOUSE_DOWN, e -> {
             if (e.button != 0) return;
-            e.stopPropagation();   // the host cell's select/drag/rename machinery must not fire
+            e.stopPropagation(); // the host cell's select/drag/rename machinery must not fire
             pressed[0] = true;
             selection.select(tile);
         });
         tile.addEventListener(UIEvents.MOUSE_UP, e -> pressed[0] = false);
         tile.addEventListener(UIEvents.DOUBLE_CLICK, e -> {
-            e.stopPropagation();   // the host cell's double-click re-imports the source
+            e.stopPropagation(); // the host cell's double-click re-imports the source
             open.accept(entry);
         });
         // the container's own cell-drag pattern: dragging out of the tile while pressed
-        tile.addEventListener(UIEvents.MOUSE_LEAVE, e -> {
-            if (pressed[0] && tile.isMouseDown(0)) {
-                Object value = loadSubAsset(entry);
-                if (value != null) {
-                    // carry the cache path: the decoded value is a fresh copy, and reference
-                    // targets can't reverse-map a copy to its library entry by identity
-                    // raw: a file's name, not a lang key
-                    e.currentElement.startDrag(new DraggedAsset(value, new FilePath(entry.file())),
-                            TextTexture.raw(entry.name()));
-                }
-            }
-            pressed[0] = false;
-        }, true);
+        tile.addEventListener(
+                UIEvents.MOUSE_LEAVE,
+                e -> {
+                    if (pressed[0] && tile.isMouseDown(0)) {
+                        Object value = loadSubAsset(entry);
+                        if (value != null) {
+                            // carry the cache path: the decoded value is a fresh copy, and reference
+                            // targets can't reverse-map a copy to its library entry by identity
+                            // raw: a file's name, not a lang key
+                            e.currentElement.startDrag(
+                                    new DraggedAsset(value, new FilePath(entry.file())), TextTexture.raw(entry.name()));
+                        }
+                    }
+                    pressed[0] = false;
+                },
+                true);
         return tile;
     }
-
 
     /** Cache file -> decoded asset value (Skeleton/Mesh/MaterialData/Clip), null on failure. */
     @Nullable
@@ -611,19 +626,30 @@ public class SourceModelResource extends Resource<SourceModel> {
 
     /** The panel's menu: pick a file, then the import dialog, adding a new source to this panel. */
     private void showImportDialog(ResourceProviderContainer<SourceModel> container) {
-        Dialog.showFileDialog("entitystudio.import_gltf", com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(), true,
-                Dialog.suffixFilter(ModelImporter.extensions()),
-                file -> {
-                    if (file != null && file.isFile()) {
-                        ModelImportDialog.open(container, file, new ModelImportDialog.Request(
-                                ModelImportDialog.Mode.SOURCE, ModelImportDialog.defaultFolder(), null,
-                                (name, source) -> {
-                                    // the panel the Import was picked from, as a drop on it would be
-                                    addTo(container.resourceProvider, source, name);
-                                    container.reloadResourceContainer();
-                                }, null, null));
-                    }
-                }).show(container.getModularUI());
+        Dialog.showFileDialog(
+                        "entitystudio.import_gltf",
+                        com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
+                        true,
+                        Dialog.suffixFilter(ModelImporter.extensions()),
+                        file -> {
+                            if (file != null && file.isFile()) {
+                                ModelImportDialog.open(
+                                        container,
+                                        file,
+                                        new ModelImportDialog.Request(
+                                                ModelImportDialog.Mode.SOURCE,
+                                                ModelImportDialog.defaultFolder(),
+                                                null,
+                                                (name, source) -> {
+                                                    // the panel the Import was picked from, as a drop on it would be
+                                                    addTo(container.resourceProvider, source, name);
+                                                    container.reloadResourceContainer();
+                                                },
+                                                null,
+                                                null));
+                            }
+                        })
+                .show(container.getModularUI());
     }
 
     // ---- external file drop (LDLib2 resource import API): drag a .glb onto the panel ----
@@ -652,8 +678,8 @@ public class SourceModelResource extends Resource<SourceModel> {
 
     /** The same into {@code provider} — the panel an import was started from — or the library when it cannot take it. */
     public static void addTo(@Nullable IResourceProvider<SourceModel> provider, SourceModel source, String name) {
-        IResourceProvider<SourceModel> writable = provider != null && provider.supportAdd()
-                ? provider : ResourceFolders.library(INSTANCE);
+        IResourceProvider<SourceModel> writable =
+                provider != null && provider.supportAdd() ? provider : ResourceFolders.library(INSTANCE);
         if (writable != null) {
             var path = writable.createSubPath(name);
             for (int n = 1; writable.hasResource(path); n++) {

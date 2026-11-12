@@ -11,10 +11,6 @@ import com.lowdragmc.entitystudio.runtime.targeting.tasks.SortByDistance;
 import com.lowdragmc.entitystudio.runtime.targeting.tasks.SourceActorSelection;
 import com.lowdragmc.entitystudio.runtime.targeting.tasks.TagFilter;
 import com.lowdragmc.entitystudio.runtime.targeting.tasks.TraceSelection;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +18,9 @@ import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The kinds of targeting task there are</b> — Unreal's {@code UTargetingTask} subclasses, as a registry,
@@ -60,7 +59,8 @@ public final class TargetingTaskTypes {
 
     public static final Type<AoeSelection> AOE = register("es:aoe", AoeSelection::new);
     public static final Type<TraceSelection> TRACE = register("es:trace", TraceSelection::new);
-    public static final Type<SourceActorSelection> SOURCE_ACTOR = register("es:source_actor", SourceActorSelection::new);
+    public static final Type<SourceActorSelection> SOURCE_ACTOR =
+            register("es:source_actor", SourceActorSelection::new);
     public static final Type<ActorClassFilter> ACTOR_CLASS = register("es:actor_class", ActorClassFilter::new);
     public static final Type<TagFilter> TAG = register("es:tag", TagFilter::new);
     public static final Type<AllegianceFilter> ALLEGIANCE = register("es:allegiance", AllegianceFilter::new);
@@ -69,8 +69,7 @@ public final class TargetingTaskTypes {
     public static final Type<SortByDistance> SORT_BY_DISTANCE = register("es:sort_by_distance", SortByDistance::new);
     public static final Type<SortByAngle> SORT_BY_ANGLE = register("es:sort_by_angle", SortByAngle::new);
 
-    private TargetingTaskTypes() {
-    }
+    private TargetingTaskTypes() {}
 
     /**
      * Registers a kind. The id is {@code namespace:path}; registering the same id twice with the same class
@@ -131,9 +130,11 @@ public final class TargetingTaskTypes {
 
         @Override
         public void execute(TargetingRequest request) {
-            WarnOnce.warn("targeting-task-unknown-" + type.id(),
+            WarnOnce.warn(
+                    "targeting-task-unknown-" + type.id(),
                     "[es] a targeting preset has a task of the kind '{}', which nothing registered here — "
-                            + "it was skipped", type.id());
+                            + "it was skipped",
+                    type.id());
         }
 
         @Override

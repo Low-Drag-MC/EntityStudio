@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
@@ -29,8 +31,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
-
 /**
  * A named curve on a clip, read from the Event Graph by {@code Get Curve Value}.
  *
@@ -45,8 +45,7 @@ public final class CurveValueGameTest {
 
     private static final float EPS = 1e-3f;
 
-    private CurveValueGameTest() {
-    }
+    private CurveValueGameTest() {}
 
     /** The whole chain: a clip's curve → the player's accumulation → the node → a variable. */
     @GameTest(template = "empty")
@@ -55,22 +54,25 @@ public final class CurveValueGameTest {
         AnimationBlueprint blueprint = blendBlueprint();
         wireCurveToSpeed(blueprint, "FootIK");
 
-        AnimGraphInstance instance = running(helper, blueprint, "curve read",
-                clipWithCurve("a", "FootIK", 0.25f), clipWithCurve("b", "FootIK", 0.75f));
+        AnimGraphInstance instance = running(
+                helper,
+                blueprint,
+                "curve read",
+                clipWithCurve("a", "FootIK", 0.25f),
+                clipWithCurve("b", "FootIK", 0.75f));
 
         // alpha 0 -> all of clip "a"
         instance.setFloat(instance.paramIndex("Mix"), 0f);
         instance.update(1f / 20f);
-        instance.update(1f / 20f);   // curves are produced by the pose walk, so the read is one behind
-        assertEq(helper, "the node read clip a's curve", 0.25f,
-                instance.getParam(instance.paramIndex("Speed")), EPS);
+        instance.update(1f / 20f); // curves are produced by the pose walk, so the read is one behind
+        assertEq(helper, "the node read clip a's curve", 0.25f, instance.getParam(instance.paramIndex("Speed")), EPS);
 
         // and mid-blend it is the weighted sum, not either end
         instance.setFloat(instance.paramIndex("Mix"), 0.5f);
         instance.update(1f / 20f);
         instance.update(1f / 20f);
-        assertEq(helper, "and mid-blend, the blended value", 0.5f,
-                instance.getParam(instance.paramIndex("Speed")), EPS);
+        assertEq(
+                helper, "and mid-blend, the blended value", 0.5f, instance.getParam(instance.paramIndex("Speed")), EPS);
         helper.succeed();
     }
 
@@ -87,17 +89,25 @@ public final class CurveValueGameTest {
     public static void aCurveDoesNotQuietlyWriteASameNamedVariable(GameTestHelper helper) {
         AnimationBlueprint blueprint = blendBlueprint();
         // no Get Curve Value node at all: nothing reads the curve
-        AnimGraphInstance instance = running(helper, blueprint, "no auto-binding",
-                clipWithCurve("a", "Speed", 9f), clipWithCurve("b", "Speed", 9f));
+        AnimGraphInstance instance = running(
+                helper, blueprint, "no auto-binding", clipWithCurve("a", "Speed", 9f), clipWithCurve("b", "Speed", 9f));
 
         instance.setFloat(instance.paramIndex("Speed"), 2f);
         for (int i = 0; i < 5; i++) {
             instance.update(1f / 20f);
         }
-        assertEq(helper, "the variable is what the author set it to, not what the curve says",
-                2f, instance.getParam(instance.paramIndex("Speed")), EPS);
-        assertEq(helper, "and the curve itself is being produced, so this is not a broken fixture",
-                9f, instance.curveValue("Speed"), EPS);
+        assertEq(
+                helper,
+                "the variable is what the author set it to, not what the curve says",
+                2f,
+                instance.getParam(instance.paramIndex("Speed")),
+                EPS);
+        assertEq(
+                helper,
+                "and the curve itself is being produced, so this is not a broken fixture",
+                9f,
+                instance.curveValue("Speed"),
+                EPS);
         helper.succeed();
     }
 
@@ -107,13 +117,17 @@ public final class CurveValueGameTest {
     public static void anUnknownCurveNameReadsZero(GameTestHelper helper) {
         AnimationBlueprint blueprint = blendBlueprint();
         wireCurveToSpeed(blueprint, "NoSuchCurve");
-        AnimGraphInstance instance = running(helper, blueprint, "unknown curve",
-                clipWithCurve("a", "FootIK", 1f), clipWithCurve("b", "FootIK", 1f));
+        AnimGraphInstance instance = running(
+                helper, blueprint, "unknown curve", clipWithCurve("a", "FootIK", 1f), clipWithCurve("b", "FootIK", 1f));
         instance.setFloat(instance.paramIndex("Speed"), 5f);
         instance.update(1f / 20f);
         instance.update(1f / 20f);
-        assertEq(helper, "reads 0 rather than throwing or holding the old value",
-                0f, instance.getParam(instance.paramIndex("Speed")), EPS);
+        assertEq(
+                helper,
+                "reads 0 rather than throwing or holding the old value",
+                0f,
+                instance.getParam(instance.paramIndex("Speed")),
+                EPS);
         helper.succeed();
     }
 
@@ -129,34 +143,53 @@ public final class CurveValueGameTest {
         assertTrue(helper, "the asset carries an event segment", eventTag != null);
 
         CompiledAnimGraph compiled = compile(helper, blueprint, "saved curve read");
-        AnimGraphInstance instance = instantiate(compiled,
-                clipWithCurve("a", "FootIK", 0.25f), clipWithCurve("b", "FootIK", 0.75f));
+        AnimGraphInstance instance =
+                instantiate(compiled, clipWithCurve("a", "FootIK", 0.25f), clipWithCurve("b", "FootIK", 0.75f));
         EsEventGraph graph = SharedEventGraphs.get("test:curve", eventTag, compiled.params());
         assertTrue(helper, "the saved graph deserialized", graph != null);
         String curveRef = com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.ref(
                 com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class, "getCurveValue");
-        assertTrue(helper, "and the Get Curve Value node came back with it",
-                graph.graphModel.getNodeModels().stream().anyMatch(model -> model instanceof ICustomNodeModel custom
-                        && custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.script.member.MemberNodes
-                        .CallFunction call && curveRef.equals(call.memberRef()) && call.member() != null));
+        assertTrue(
+                helper,
+                "and the Get Curve Value node came back with it",
+                graph.graphModel.getNodeModels().stream()
+                        .anyMatch(model -> model instanceof ICustomNodeModel custom
+                                && custom.getNode()
+                                        instanceof
+                                        com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.CallFunction call
+                                && curveRef.equals(call.memberRef())
+                                && call.member() != null));
         instance.setEventGraph(EventGraphExecution.create(graph, true));
 
         instance.setFloat(instance.paramIndex("Mix"), 0f);
         instance.update(1f / 20f);
         instance.update(1f / 20f);
-        assertEq(helper, "a frozen executor off the saved asset read the curve", 0.25f,
-                instance.getParam(instance.paramIndex("Speed")), EPS);
+        assertEq(
+                helper,
+                "a frozen executor off the saved asset read the curve",
+                0.25f,
+                instance.getParam(instance.paramIndex("Speed")),
+                EPS);
         helper.succeed();
     }
 
     // ---- fixtures
 
     private static Clip clipWithCurve(String name, String curveName, float value) {
-        Track track = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0, 0, 0, 0, 0, 0});
-        return new Clip(name, 1f, true, new Track[]{track}, Clip.NO_NOTIFIES,
-                new ClipCurve[]{new ClipCurve(curveName, Interpolation.LINEAR,
-                        new float[]{0f, 1f}, new float[]{value, value})}, null);
+        Track track =
+                new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                    0, 0, 0, 0, 0, 0
+                });
+        return new Clip(
+                name,
+                1f,
+                true,
+                new Track[] {track},
+                Clip.NO_NOTIFIES,
+                new ClipCurve[] {
+                    new ClipCurve(curveName, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {value, value})
+                },
+                null);
     }
 
     /** {@code Blend(a, b, alpha = Mix)}, with Speed free for the Event Graph to write. */
@@ -165,7 +198,8 @@ public final class CurveValueGameTest {
         var model = main.graphModel;
         NodeModel output = null;
         for (var node : model.getNodeModels()) {
-            if (node instanceof NodeModel nodeModel && node instanceof ICustomNodeModel custom
+            if (node instanceof NodeModel nodeModel
+                    && node instanceof ICustomNodeModel custom
                     && custom.getNode() instanceof OutputPoseEditorNode) {
                 output = nodeModel;
             }
@@ -184,8 +218,7 @@ public final class CurveValueGameTest {
         blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "Mix");
 
         NodeModel alpha = addNode(model, GetVariableEditorNodes.GetFloat.class, new Vector2f(-400, 200));
-        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode
-                .writeOption(alpha, "var", "Mix");
+        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode.writeOption(alpha, "var", "Mix");
         wire(model, alpha, "out", blend, "alpha");
         return blueprint;
     }
@@ -194,8 +227,10 @@ public final class CurveValueGameTest {
     private static void wireCurveToSpeed(AnimationBlueprint blueprint, String curveName) {
         var event = blueprint.eventGraph().graphModel;
         NodeModel entry = blueprint.eventGraph().entryNode();
-        NodeModel read = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(event,
-                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class, "getCurveValue",
+        NodeModel read = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(
+                event,
+                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class,
+                "getCurveValue",
                 new Vector2f(-600, 0));
         setInputConstant(read, "curveName", curveName);
         NodeModel set = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-200, 0));
@@ -204,14 +239,14 @@ public final class CurveValueGameTest {
         wire(event, entry, "next", set, "trigger");
     }
 
-    private static AnimGraphInstance running(GameTestHelper helper, AnimationBlueprint blueprint,
-                                             String label, Clip... clips) {
+    private static AnimGraphInstance running(
+            GameTestHelper helper, AnimationBlueprint blueprint, String label, Clip... clips) {
         CompiledAnimGraph compiled = compile(helper, blueprint, label);
         AnimGraphInstance instance = instantiate(compiled, clips);
-        CompoundTag eventTag = blueprint.eventGraph().graphModel.serializeNBT(
-                com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
-        instance.setEventGraph(EventGraphExecution.create(
-                SharedEventGraphs.deserializeStandalone(eventTag, compiled.params()), true));
+        CompoundTag eventTag =
+                blueprint.eventGraph().graphModel.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
+        instance.setEventGraph(
+                EventGraphExecution.create(SharedEventGraphs.deserializeStandalone(eventTag, compiled.params()), true));
         assertTrue(helper, label + ": a runner was installed", instance.hasEventGraph());
         return instance;
     }

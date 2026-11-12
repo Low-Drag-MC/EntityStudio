@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph;
 
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import net.minecraft.client.gui.GuiGraphics;
-
 import java.util.function.DoubleSupplier;
+import net.minecraft.client.gui.GuiGraphics;
 
 /**
  * <b>A player node's playhead</b>, along the bottom edge of the node — Unreal's sequence player position
@@ -19,6 +18,7 @@ public final class PlayheadTexture implements IGuiTexture {
     private static final int TRACK = 0x90000000;
     /** The live green the wires and state boxes use, so "this is running" reads the same everywhere. */
     private static final int FILL = 0xFF50C878;
+
     private static final int THICKNESS = 2;
     private static final int INSET = 3;
 
@@ -35,8 +35,15 @@ public final class PlayheadTexture implements IGuiTexture {
     }
 
     @Override
-    public void draw(GuiGraphics graphics, float mouseX, float mouseY, float x, float y, float width, float height,
-                     float partialTicks) {
+    public void draw(
+            GuiGraphics graphics,
+            float mouseX,
+            float mouseY,
+            float x,
+            float y,
+            float width,
+            float height,
+            float partialTicks) {
         double at = ratio.getAsDouble();
         if (at < 0) {
             return;

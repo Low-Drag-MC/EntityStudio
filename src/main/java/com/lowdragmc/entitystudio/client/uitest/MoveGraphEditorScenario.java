@@ -22,11 +22,10 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
-
-import java.util.List;
 
 /**
  * <b>Authoring a movement graph in the editor</b> — opened from the library, edited, saved, and run.
@@ -49,7 +48,10 @@ import java.util.List;
  * compares against to decide whether the tab is dirty, so a translation that is not reproducible
  * would light the Save button a second after opening a document nobody touched.
  */
-@LDLRegisterClient(name = "es_move_graph", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_move_graph",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MoveGraphEditorScenario implements UIScenario {
 
@@ -60,13 +62,16 @@ public class MoveGraphEditorScenario implements UIScenario {
     private static final String BEFORE = "es.movegraph.before";
     /** The worked example's library reference, so teardown can take it away again. */
     private static final String EXAMPLE = "es.movegraph.example";
+
     private static final String EXAMPLE_ASSET = "UiTestKnockUp";
     /** The duration the edit sets, in seconds — arbitrary, and nothing else uses it. */
     private static final float DURATION = 0.75f;
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "editor", "movement").guiScale(2).scenarioTimeoutMs(120_000)
+        options.tags("entitystudio", "editor", "movement")
+                .guiScale(2)
+                .scenarioTimeoutMs(120_000)
                 .settleAfterAssertions(false);
     }
 
@@ -77,28 +82,28 @@ public class MoveGraphEditorScenario implements UIScenario {
                 .step("create a movement graph the way the library's + does, and open it", ctx -> {
                     // exactly what GraphResourceProviderContainer's addDefault writes — a new asset
                     // has to be the resource's own tag form or it is unopenable from the start
-                    CompoundTag fresh = MoveGraphResource.INSTANCE.serializeGraphResource(
-                            MoveGraphResource.INSTANCE.createGraph());
+                    CompoundTag fresh =
+                            MoveGraphResource.INSTANCE.serializeGraphResource(MoveGraphResource.INSTANCE.createGraph());
                     ctx.put(PATH, EsUiTest.addAndOpen(ctx, MoveGraphResource.INSTANCE, ASSET, fresh));
                 })
-                .waitUntil("the stock graph editor is open on it",
-                        ctx -> view(ctx) != null && proposed(ctx) != null)
+                .waitUntil("the stock graph editor is open on it", ctx -> view(ctx) != null && proposed(ctx) != null)
                 // ⚠️ It opens as a TAB beside the Scene, and the Scene is the one in front. A tab
                 // that is not selected is not laid out, so everything on it has a position and no
                 // size — which the runner reports as "probably not laid out yet" on whatever the
                 // scenario touches first, three steps from the cause.
                 .step("bring its tab to the front", ctx -> EsUiTest.bringToFront(view(ctx)))
-                .settleMs(600).screenshot("80_move_graph_opened");
+                .settleMs(600)
+                .screenshot("80_move_graph_opened");
 
-        s.group("the document opens as the one thing a movement graph must always have", g -> g
-                .check("its Proposed Move node is there, and there is exactly one", ctx -> {
-                    long proposals = model(ctx).getNodeModels().stream()
-                            .filter(node -> node instanceof ICustomNodeModel custom
-                                    && custom.getNode() instanceof MoveResultEditorNodes.Proposed)
-                            .count();
-                    ctx.log("proposals on the canvas = " + proposals);
-                    return proposals == 1;
-                })
+        s.group("the document opens as the one thing a movement graph must always have", g -> g.check(
+                        "its Proposed Move node is there, and there is exactly one", ctx -> {
+                            long proposals = model(ctx).getNodeModels().stream()
+                                    .filter(node -> node instanceof ICustomNodeModel custom
+                                            && custom.getNode() instanceof MoveResultEditorNodes.Proposed)
+                                    .count();
+                            ctx.log("proposals on the canvas = " + proposals);
+                            return proposals == 1;
+                        })
                 // The node library is built from this list, and the Proposed node's absence from it
                 // is deliberate: it is fixed, so offering a second one offers a graph that cannot
                 // compile. The readings are the check that graphTypes was opened to this graph at
@@ -114,32 +119,31 @@ public class MoveGraphEditorScenario implements UIScenario {
                             && library.contains(MoveResultEditorNodes.InitialState.class)
                             && library.contains(MoveResultEditorNodes.InitialStateVector.class);
                     boolean noSecondProposal = !library.contains(MoveResultEditorNodes.Proposed.class);
-                    ctx.log(library.size() + " nodes in the palette; readings=" + readings
-                            + " state=" + state + " second proposal offered=" + !noSecondProposal);
+                    ctx.log(library.size() + " nodes in the palette; readings=" + readings + " state=" + state
+                            + " second proposal offered=" + !noSecondProposal);
                     return readings && state && noSecondProposal;
                 }));
 
         // ⚠️ Idle, on purpose. The dirty check runs about once a second off the tick counter, so a
         // wrapped form that is not reproducible needs a moment to show it — asserting immediately
         // after the open would assert nothing.
-        s.group("a document nobody touched does not dirty itself", g -> g
-                .settleMs(2500)
-                .check("the Save button is not live after sitting open",
+        s.group("a document nobody touched does not dirty itself", g -> g.settleMs(2500)
+                .check(
+                        "the Save button is not live after sitting open",
                         ctx -> !view(ctx).saveButton.isActive()));
 
-        s.group("an edit made on the canvas, saved with the real button", g -> g
-                .step("note the document in the form the editor compares against",
+        s.group("an edit made on the canvas, saved with the real button", g -> g.step(
+                        "note the document in the form the editor compares against",
                         ctx -> ctx.put(BEFORE, view(ctx).serializeGraph()))
                 // Placed and wired on the LIVE graph rather than on a document built beside it: the
                 // point is that what the editor is holding is what gets saved.
                 .step("read the body's own velocity into the proposal, and give the move a length", ctx -> {
                     CustomGraphModelImpl model = model(ctx);
-                    NodeModel reading = GraphAuthoring.addNode(model,
-                            MoveReadingEditorNodes.Vector.class, new Vector2f(-140, 0));
+                    NodeModel reading =
+                            GraphAuthoring.addNode(model, MoveReadingEditorNodes.Vector.class, new Vector2f(-140, 0));
                     GraphAuthoring.setOption(reading, "reading", "velocity");
                     GraphAuthoring.wire(model, reading, "out", proposed(ctx), "velocity");
-                    GraphAuthoring.setOption(proposed(ctx), "mixMode",
-                            MoveMixMode.OVERRIDE_VELOCITY.name());
+                    GraphAuthoring.setOption(proposed(ctx), "mixMode", MoveMixMode.OVERRIDE_VELOCITY.name());
                     GraphAuthoring.setOption(proposed(ctx), "duration", DURATION);
                 })
                 .settleMs(1500)
@@ -161,22 +165,26 @@ public class MoveGraphEditorScenario implements UIScenario {
                 // periodic comparison — measured at over 1.5s behind the edit, which a plain check
                 // reads as "the editor ignored it".
                 .timeoutMs(8000)
-                .waitUntil("the editor noticed and lit Save", ctx -> view(ctx).saveButton.isActive())
+                .waitUntil(
+                        "the editor noticed and lit Save",
+                        ctx -> view(ctx).saveButton.isActive())
                 .screenshot("81_move_graph_edited")
                 .step("id the Save button", ctx -> view(ctx).saveButton.setId("es_mg_save"))
                 .click("#es_mg_save")
                 .settleMs(400)
-                .check("it wrote back and went clean", ctx -> !view(ctx).saveButton.isActive()));
+                .check(
+                        "it wrote back and went clean",
+                        ctx -> !view(ctx).saveButton.isActive()));
 
         // ---- and the only question that matters: is the thing in the library still a move? ----
-        s.group("what the library holds afterwards is a graph the runtime can run", g -> g
-                .check("the saved asset still carries its compiled segment", ctx -> {
-                    CompoundTag saved = saved(ctx);
-                    ctx.require("the library still has the asset", saved != null);
-                    ctx.log("segments = " + saved.getAllKeys());
-                    return saved.contains(MoveGraphResource.IR_TAG)
-                            && saved.contains(MoveGraphResource.GRAPH_TAG);
-                })
+        s.group("what the library holds afterwards is a graph the runtime can run", g -> g.check(
+                        "the saved asset still carries its compiled segment", ctx -> {
+                            CompoundTag saved = saved(ctx);
+                            ctx.require("the library still has the asset", saved != null);
+                            ctx.log("segments = " + saved.getAllKeys());
+                            return saved.contains(MoveGraphResource.IR_TAG)
+                                    && saved.contains(MoveGraphResource.GRAPH_TAG);
+                        })
                 .check("and it compiles, with the edit in it", ctx -> {
                     CompiledMoveGraph compiled = compiled(ctx);
                     ctx.require("the saved asset compiles", compiled != null);
@@ -195,8 +203,7 @@ public class MoveGraphEditorScenario implements UIScenario {
                     frame[velocity + 1] = -4f;
                     frame[velocity + 2] = 5f;
                     float[] out = new float[MoveGraphResult.SIZE];
-                    compiled.runGenerate(compiled.newParameters(), frame,
-                            new float[compiled.registerCount()], out);
+                    compiled.runGenerate(compiled.newParameters(), frame, new float[compiled.registerCount()], out);
                     ctx.log("proposed velocity = " + out[MoveGraphResult.VELOCITY_X] + ", "
                             + out[MoveGraphResult.VELOCITY_Y] + ", " + out[MoveGraphResult.VELOCITY_Z]);
                     return Math.abs(out[MoveGraphResult.VELOCITY_X] - 3f) < 1e-4f
@@ -210,20 +217,18 @@ public class MoveGraphEditorScenario implements UIScenario {
         // person reads to learn what a movement graph is, so what matters is that it opens, that it
         // is whole, and that it looks like something. The arc it draws is asserted by
         // MoveGraphAuthoringGameTest, which can integrate it; a screenshot cannot.
-        s.group("the worked knock-up example opens and is whole", g -> g
-                .step("install it, the way /entitystudio_example knockup does", ctx ->
-                        ctx.put(EXAMPLE, KnockUpExample.install(EXAMPLE_ASSET)))
+        s.group("the worked knock-up example opens and is whole", g -> g.step(
+                        "install it, the way /entitystudio_example knockup does",
+                        ctx -> ctx.put(EXAMPLE, KnockUpExample.install(EXAMPLE_ASSET)))
                 .step("open it", ctx -> {
-                    ctx.put(EXAMPLE, EsUiTest.openByRef(ctx, MoveGraphResource.INSTANCE,
-                            EXAMPLE_ASSET));
+                    ctx.put(EXAMPLE, EsUiTest.openByRef(ctx, MoveGraphResource.INSTANCE, EXAMPLE_ASSET));
                     ctx.log("opened " + ctx.get(EXAMPLE));
                 })
                 .settleMs(600)
                 .step("what is open", ctx -> {
                     for (var open : EsUiTest.editor(ctx).rootWindow.getAllViews()) {
                         if (open instanceof GraphEditorView graph) {
-                            ctx.log("graph view on " + graph.getRootPath() + ", graph="
-                                    + graph.getGraph());
+                            ctx.log("graph view on " + graph.getRootPath() + ", graph=" + graph.getGraph());
                         }
                     }
                 })
@@ -237,8 +242,9 @@ public class MoveGraphEditorScenario implements UIScenario {
                     ctx.log(nodes + " nodes, " + wires + " wires");
                     return nodes >= 15 && wires >= 16;
                 })
-                .step("frame the whole graph", ctx ->
-                        exampleView(ctx).getCurrentView().fitGraphChildren())
+                .step(
+                        "frame the whole graph",
+                        ctx -> exampleView(ctx).getCurrentView().fitGraphChildren())
                 .settleMs(600)
                 .screenshot("82_knock_up_example"));
 
@@ -253,8 +259,7 @@ public class MoveGraphEditorScenario implements UIScenario {
             if (path != null) {
                 provider.removeResource(path);
             }
-            for (var entry : MoveGraphResource.INSTANCE.getResourceInstance()
-                    .listAllResourceEntries()) {
+            for (var entry : MoveGraphResource.INSTANCE.getResourceInstance().listAllResourceEntries()) {
                 if (EXAMPLE_ASSET.equals(entry.getResourceName())) {
                     provider.removeResource(entry.path());
                 }
@@ -285,7 +290,8 @@ public class MoveGraphEditorScenario implements UIScenario {
             return null;
         }
         for (var open : EsUiTest.editor(ctx).rootWindow.getAllViews()) {
-            if (open instanceof GraphEditorView graph && graph.getGraph() instanceof MoveGraph
+            if (open instanceof GraphEditorView graph
+                    && graph.getGraph() instanceof MoveGraph
                     && wanted.equals(graph.getRootPath())) {
                 return graph;
             }
@@ -324,7 +330,9 @@ public class MoveGraphEditorScenario implements UIScenario {
     @Nullable
     private static CompoundTag saved(TestContext ctx) {
         IResourcePath path = ctx.get(PATH);
-        return path == null ? null : MoveGraphResource.INSTANCE.getResourceInstance().getResource(path);
+        return path == null
+                ? null
+                : MoveGraphResource.INSTANCE.getResourceInstance().getResource(path);
     }
 
     /**

@@ -1,9 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -11,6 +7,9 @@ import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The kinds of {@link AttackAction}</b> — what the add button under an attack's More Actions lists
@@ -59,8 +58,7 @@ public final class AttackActionTypes {
     private static final Map<String, Type<?>> BY_ID = new ConcurrentHashMap<>();
     private static final List<Type<?>> ORDERED = new CopyOnWriteArrayList<>();
 
-    private AttackActionTypes() {
-    }
+    private AttackActionTypes() {}
 
     /**
      * Registers a kind; returns the one already registered under that id if it makes the same class.

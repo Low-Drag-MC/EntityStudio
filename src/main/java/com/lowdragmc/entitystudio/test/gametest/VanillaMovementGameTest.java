@@ -1,10 +1,13 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
@@ -25,9 +28,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LadderBlock;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>The vanilla behaviours a driven body lost, back, against real blocks and real potions.</b>
@@ -60,8 +60,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class VanillaMovementGameTest {
 
-    private VanillaMovementGameTest() {
-    }
+    private VanillaMovementGameTest() {}
 
     /**
      * A batch of its own for the two tests that need a mock player.
@@ -83,7 +82,8 @@ public final class VanillaMovementGameTest {
     private static void buildLadder(GameTestHelper helper, int top) {
         for (int y = 2; y <= top; y++) {
             helper.setBlock(new BlockPos(2, y, 1), Blocks.STONE);
-            helper.setBlock(new BlockPos(1, y, 1),
+            helper.setBlock(
+                    new BlockPos(1, y, 1),
                     Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST));
         }
     }
@@ -100,8 +100,7 @@ public final class VanillaMovementGameTest {
      * right and the position never changes — which is exactly what this looks like from a failing
      * assertion, and nothing anywhere says "you are inside a block".
      */
-    private static void standOnTheLadder(GameTestHelper helper, net.minecraft.world.entity.Entity entity,
-                                         BlockPos at) {
+    private static void standOnTheLadder(GameTestHelper helper, net.minecraft.world.entity.Entity entity, BlockPos at) {
         var centre = helper.absolutePos(at).getCenter();
         entity.setPos(centre.x - 0.12, helper.absolutePos(at).getY(), centre.z);
     }
@@ -118,9 +117,12 @@ public final class VanillaMovementGameTest {
         ESGameTestHelpers.buildFloor(helper);
         buildLadder(helper, 4);
         helper.setBlock(new BlockPos(2, 5, 1), Blocks.STONE);
-        helper.setBlock(new BlockPos(1, 5, 1), Blocks.OAK_TRAPDOOR.defaultBlockState()
-                .setValue(net.minecraft.world.level.block.TrapDoorBlock.FACING, Direction.WEST)
-                .setValue(net.minecraft.world.level.block.TrapDoorBlock.OPEN, true));
+        helper.setBlock(
+                new BlockPos(1, 5, 1),
+                Blocks.OAK_TRAPDOOR
+                        .defaultBlockState()
+                        .setValue(net.minecraft.world.level.block.TrapDoorBlock.FACING, Direction.WEST)
+                        .setValue(net.minecraft.world.level.block.TrapDoorBlock.OPEN, true));
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 5, 1));
         CharacterMovementComponent mover = MoverPrefabs.give(entity);
         standOnTheLadder(helper, entity, new BlockPos(1, 5, 1));
@@ -160,8 +162,7 @@ public final class VanillaMovementGameTest {
         for (int i = 0; i < 4; i++) {
             ESGameTestHelpers.tick(entity);
         }
-        assertEq(helper, "standing in a ladder is climbing it", MovementModes.CLIMBING,
-                mover.modeId());
+        assertEq(helper, "standing in a ladder is climbing it", MovementModes.CLIMBING, mover.modeId());
         assertTrue(helper, "and the mover says so", mover.isClimbing());
 
         // pressing into the stone behind the ladder, which is what climbing looks like to the solver
@@ -171,8 +172,7 @@ public final class VanillaMovementGameTest {
             ESGameTestHelpers.tick(entity);
         }
         double climbed = entity.getY() - startY;
-        assertTrue(helper, "two seconds of climbing should cover a few blocks, got " + climbed,
-                climbed > 2.0);
+        assertTrue(helper, "two seconds of climbing should cover a few blocks, got " + climbed, climbed > 2.0);
         helper.succeed();
     }
 
@@ -201,17 +201,14 @@ public final class VanillaMovementGameTest {
         }
 
         double slid = startY - entity.getY();
-        assertTrue(helper, "it has to actually go down, or this measures nothing: " + slid,
-                slid > 2.0);
+        assertTrue(helper, "it has to actually go down, or this measures nothing: " + slid, slid > 2.0);
         // ⚠️ AND still be in the air. Vanilla resets the accumulator itself the moment anything
         // lands (Entity.checkFallDamage's first branch), so a slide that reaches the bottom of the
         // ladder inside the loop asserts nothing at all — which is exactly what the first version of
         // this test did, and it stayed green with the clearing removed.
-        assertTrue(helper, "and still be sliding rather than standing at the bottom",
-                !entity.onGround());
+        assertTrue(helper, "and still be sliding rather than standing at the bottom", !entity.onGround());
         assertEq(helper, "still on the ladder all the way", MovementModes.CLIMBING, mover.modeId());
-        assertEq(helper, "and the world has been told to forget the drop", 0f, entity.fallDistance,
-                1e-4f);
+        assertEq(helper, "and the world has been told to forget the drop", 0f, entity.fallDistance, 1e-4f);
         helper.succeed();
     }
 
@@ -286,16 +283,19 @@ public final class VanillaMovementGameTest {
 
             // permission alone is not flight any more — the half of this that is new
             mover.tickMovement();
-            assertTrue(helper, "permission alone does not fly, got " + mover.modeId(),
+            assertTrue(
+                    helper,
+                    "permission alone does not fly, got " + mover.modeId(),
                     !MovementModes.FLYING.equals(mover.modeId()));
 
             mover.setIntentFlag(MoveFlags.TOGGLE_FLY, true);
             mover.tickMovement();
-            mover.setIntentFlag(MoveFlags.TOGGLE_FLY, false);   // and let go, or it is a hold
-            var legs = mover.state().peek(
-                    com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
-            assertTrue(helper, "the ask reached the state (legs=" + (legs == null ? "unallocated"
-                            : String.valueOf(legs.flying)) + ", mode=" + mover.modeId()
+            mover.setIntentFlag(MoveFlags.TOGGLE_FLY, false); // and let go, or it is a hold
+            var legs = mover.state().peek(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
+            assertTrue(
+                    helper,
+                    "the ask reached the state (legs=" + (legs == null ? "unallocated" : String.valueOf(legs.flying))
+                            + ", mode=" + mover.modeId()
                             + ", mayfly=" + player.getAbilities().mayfly + ")",
                     legs != null && legs.flying);
             // ⚠️ Let the descent it arrived with be arrested first. This body took off while
@@ -314,20 +314,17 @@ public final class VanillaMovementGameTest {
             assertEq(helper, "asking for it takes off", MovementModes.FLYING, mover.modeId());
             assertTrue(helper, "and the mover says so", mover.isFlying());
             assertEq(helper, "gravity is off", (float) startY, (float) player.getY(), 0.05f);
-            assertTrue(helper, "and vanilla's own flag was written from our state",
-                    player.getAbilities().flying);
+            assertTrue(helper, "and vanilla's own flag was written from our state", player.getAbilities().flying);
 
             // and it comes back the moment the permission does
             player.getAbilities().mayfly = false;
             for (int i = 0; i < 5; i++) {
                 mover.tickMovement();
             }
-            assertTrue(helper, "letting go drops it, got " + mover.modeId(),
-                    !MovementModes.FLYING.equals(mover.modeId()));
-            assertTrue(helper, "and vanilla's flag came off with it",
-                    !player.getAbilities().flying);
-            assertTrue(helper, "and it really fell, got " + (startY - player.getY()),
-                    startY - player.getY() > 0.05);
+            assertTrue(
+                    helper, "letting go drops it, got " + mover.modeId(), !MovementModes.FLYING.equals(mover.modeId()));
+            assertTrue(helper, "and vanilla's flag came off with it", !player.getAbilities().flying);
+            assertTrue(helper, "and it really fell, got " + (startY - player.getY()), startY - player.getY() > 0.05);
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(player);
         }
@@ -351,7 +348,7 @@ public final class VanillaMovementGameTest {
         var player = helper.makeMockServerPlayerInLevel();
         try {
             player.setPos(helper.absolutePos(new BlockPos(1, 8, 1)).getCenter());
-            player.setYRot(0f);   // looking along +Z, level
+            player.setYRot(0f); // looking along +Z, level
             player.setXRot(0f);
             player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.ELYTRA));
             player.startFallFlying();
@@ -366,8 +363,7 @@ public final class VanillaMovementGameTest {
                 mover.tickMovement();
             }
 
-            assertEq(helper, "the flag is the whole trigger", MovementModes.GLIDING,
-                    mover.modeId());
+            assertEq(helper, "the flag is the whole trigger", MovementModes.GLIDING, mover.modeId());
             assertTrue(helper, "and the mover says so", mover.isGliding());
             double sank = startY - player.getY();
             double flew = player.getZ() - startZ;
@@ -403,11 +399,19 @@ public final class VanillaMovementGameTest {
             ESGameTestHelpers.tick(hasted);
         }
 
-        assertEq(helper, "the control walks at its authored speed",
-                plainMover.settings().characterMovement().maxSpeed, plainMover.horizontalSpeed(), 0.1f);
+        assertEq(
+                helper,
+                "the control walks at its authored speed",
+                plainMover.settings().characterMovement().maxSpeed,
+                plainMover.horizontalSpeed(),
+                0.1f);
         // Swiftness I is +20% on the attribute
-        assertEq(helper, "and the potion is worth a fifth more",
-                plainMover.horizontalSpeed() * 1.2f, hastedMover.horizontalSpeed(), 0.15f);
+        assertEq(
+                helper,
+                "and the potion is worth a fifth more",
+                plainMover.horizontalSpeed() * 1.2f,
+                hastedMover.horizontalSpeed(),
+                0.15f);
         helper.succeed();
     }
 
@@ -440,15 +444,20 @@ public final class VanillaMovementGameTest {
             ESGameTestHelpers.tick(pig);
         }
 
-        assertTrue(helper, "the stance reached vanilla, which hangs its modifier on it",
-                pig.isSprinting());
+        assertTrue(helper, "the stance reached vanilla, which hangs its modifier on it", pig.isSprinting());
         assertTrue(helper, "and the mover is the one sprinting", mover.isSprinting());
         // The point of the test: ONE multiplier, not two. Vanilla's own ADD_MULTIPLIED_TOTAL 0.3 is
         // divided back out by MoveEnvSampler, so what is left is the mode's own sprint multiplier —
         // maxSpeed() for a walking mover. Counting both would be 1.69x, which is what this catches.
-        assertEq(helper, "the sprint is the mode's multiplier and not vanilla's on top of it",
-                mover.maxSpeed(), mover.horizontalSpeed(), 0.15f);
-        assertTrue(helper, "which is well short of 1.69x the walk, got " + mover.horizontalSpeed(),
+        assertEq(
+                helper,
+                "the sprint is the mode's multiplier and not vanilla's on top of it",
+                mover.maxSpeed(),
+                mover.horizontalSpeed(),
+                0.15f);
+        assertTrue(
+                helper,
+                "which is well short of 1.69x the walk, got " + mover.horizontalSpeed(),
                 mover.horizontalSpeed() < mover.settings().characterMovement().maxSpeed * 1.6f);
         helper.succeed();
     }
@@ -484,16 +493,22 @@ public final class VanillaMovementGameTest {
         assertTrue(helper, "stopped dead, the flag is still up", runner.isSprinting());
         assertTrue(helper, "⭐ and no dust", !runner.canSpawnSprintParticle());
 
-        assertTrue(helper, "the walker walks flat out, at " + walking.horizontalSpeed(),
+        assertTrue(
+                helper,
+                "the walker walks flat out, at " + walking.horizontalSpeed(),
                 walking.horizontalSpeed() > walking.settings().characterMovement().maxSpeed * 0.9f
                         && !walker.isSprinting());
         assertTrue(helper, "⭐ short of the share: no dust", !walker.canSpawnSprintParticle());
         walking.setRunParticleSpeed(0.5f);
-        assertTrue(helper, "⭐ at half the sprint speed, a walk kicks it up — not sprinting", walker.canSpawnSprintParticle());
+        assertTrue(
+                helper,
+                "⭐ at half the sprint speed, a walk kicks it up — not sprinting",
+                walker.canSpawnSprintParticle());
 
         Pig plain = ESGameTestHelpers.pig(helper, new BlockPos(7, 2, 1));
         plain.setSprinting(true);
-        assertTrue(helper, "a body with nothing of ours: vanilla's flag, standing still", plain.canSpawnSprintParticle());
+        assertTrue(
+                helper, "a body with nothing of ours: vanilla's flag, standing still", plain.canSpawnSprintParticle());
         helper.succeed();
     }
 
@@ -525,8 +540,7 @@ public final class VanillaMovementGameTest {
         }
 
         double rose = pig.getY() - startY;
-        assertTrue(helper, "two seconds of levitation I is about two blocks, got " + rose,
-                rose > 1.0 && rose < 3.0);
+        assertTrue(helper, "two seconds of levitation I is about two blocks, got " + rose, rose > 1.0 && rose < 3.0);
         assertEq(helper, "at the effect's own speed", 1f, mover.state().velocity.y, 0.1f);
         helper.succeed();
     }
@@ -582,8 +596,7 @@ public final class VanillaMovementGameTest {
             // watching client, and with the mover's that would swing the legs twice as fast
             float position = pig.walkAnimation.position();
             pig.calculateEntityAnimation(false);
-            assertEq(helper, "vanilla does not step them a second time", position,
-                    pig.walkAnimation.position(), 0f);
+            assertEq(helper, "vanilla does not step them a second time", position, pig.walkAnimation.position(), 0f);
         });
     }
 
@@ -591,8 +604,7 @@ public final class VanillaMovementGameTest {
      * How far {@code height} climbs again once it has come down to the ground — the ground being
      * where it first stops falling, within a few hundredths.
      */
-    static double riseAfterLanding(net.minecraft.world.entity.Entity body,
-                                   java.util.function.DoubleSupplier height) {
+    static double riseAfterLanding(net.minecraft.world.entity.Entity body, java.util.function.DoubleSupplier height) {
         boolean landed = false;
         double highest = 0.0;
         for (int i = 0; i < 100; i++) {

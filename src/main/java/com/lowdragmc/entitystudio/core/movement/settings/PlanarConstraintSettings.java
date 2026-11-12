@@ -30,9 +30,8 @@ import org.joml.Vector3f;
  */
 public class PlanarConstraintSettings implements MovementSettings {
 
-    public static final MovementSettingsType<PlanarConstraintSettings> TYPE =
-            MovementSettingsTypes.register("es:planar_constraint", PlanarConstraintSettings.class,
-                    PlanarConstraintSettings::new);
+    public static final MovementSettingsType<PlanarConstraintSettings> TYPE = MovementSettingsTypes.register(
+            "es:planar_constraint", PlanarConstraintSettings.class, PlanarConstraintSettings::new);
 
     @Configurable(name = "es.movement.planar_constraint", tips = "es.movement.planar_constraint.tips")
     public boolean constrainToPlane = false;
@@ -44,8 +43,7 @@ public class PlanarConstraintSettings implements MovementSettings {
      * <p>Defaults to Z, so the body runs along the X axis — the side-scroller a flat constraint is
      * usually wanted for.
      */
-    @Configurable(name = "es.movement.planar_constraint_normal",
-            tips = "es.movement.planar_constraint_normal.tips")
+    @Configurable(name = "es.movement.planar_constraint_normal", tips = "es.movement.planar_constraint_normal.tips")
     public Vector3f planeConstraintNormal = new Vector3f(0f, 0f, 1f);
 
     /**
@@ -68,8 +66,7 @@ public class PlanarConstraintSettings implements MovementSettings {
      * since 5.0, so an origin point is double-precision there too; ours has to be a number LDLib2
      * can draw, and it has a row for {@code double} and none for a double vector.)
      */
-    @Configurable(name = "es.movement.planar_constraint_offset",
-            tips = "es.movement.planar_constraint_offset.tips")
+    @Configurable(name = "es.movement.planar_constraint_offset", tips = "es.movement.planar_constraint_offset.tips")
     public double planeConstraintOffset = 0;
 
     @Override

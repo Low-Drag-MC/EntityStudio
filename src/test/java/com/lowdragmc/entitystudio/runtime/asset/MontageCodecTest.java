@@ -1,7 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
-import com.lowdragmc.entitystudio.core.clip.Clip;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
@@ -12,15 +16,10 @@ import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
 import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import net.minecraft.nbt.CompoundTag;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
 import java.util.Set;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.Test;
 
 class MontageCodecTest {
 
@@ -28,21 +27,31 @@ class MontageCodecTest {
 
     @Test
     void everythingSurvivesTheRoundTrip() {
-        Montage montage = new Montage("Attack", "Combat",
-                List.of(new MontageSlotTrack("DefaultSlot", List.of(
-                                new MontageSegment("swing", 0f, 0.1f, 0.9f, 1.5f, 2),
-                                new MontageSegment("recover", 1.0666667f, 0f, 0.5f, -1f, 1))),
+        Montage montage = new Montage(
+                "Attack",
+                "Combat",
+                List.of(
+                        new MontageSlotTrack(
+                                "DefaultSlot",
+                                List.of(
+                                        new MontageSegment("swing", 0f, 0.1f, 0.9f, 1.5f, 2),
+                                        new MontageSegment("recover", 1.0666667f, 0f, 0.5f, -1f, 1))),
                         new MontageSlotTrack("UpperBody", List.of())),
-                List.of(new MontageSection("Start", 0f, "Loop"),
+                List.of(
+                        new MontageSection("Start", 0f, "Loop"),
                         new MontageSection("Loop", 0.5f, "Loop"),
                         new MontageSection("End", 1.2f)),
                 // a drawn curve followed, and one kept under another shape
                 new MontageBlend(0.1f, AlphaBlendOption.CUSTOM, curve(0f, 0f, 0.3f, 0.9f, 1f, 1f), "UpperOnly"),
                 new MontageBlend(0.4f, AlphaBlendOption.LINEAR, curve(0f, 0f, 0.5f, 0.1f, 1f, 1f), ""),
-                0.3f, false, "Locomotion", 2,
-                new NotifyEvent[]{
-                        TestNotifies.state(0.3f, 0.2f, "DamageWindow").withTickType(NotifyTickType.BRANCHING_POINT),
-                        TestNotifies.point(0.05f, "Swing").withTrack(1)});
+                0.3f,
+                false,
+                "Locomotion",
+                2,
+                new NotifyEvent[] {
+                    TestNotifies.state(0.3f, 0.2f, "DamageWindow").withTickType(NotifyTickType.BRANCHING_POINT),
+                    TestNotifies.point(0.05f, "Swing").withTrack(1)
+                });
 
         Montage back = MontageCodec.read(MontageCodec.write(montage));
 
@@ -86,17 +95,28 @@ class MontageCodecTest {
      */
     @Test
     void tagsSurviveTheRoundTripInTheFormAFilterCompares() {
-        Montage tagged = new Montage("Attack", Montage.DEFAULT_GROUP,
+        Montage tagged = new Montage(
+                "Attack",
+                Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("swing", 0f, 1f)))),
-                Montage.defaultSections(), MontageBlend.DEFAULT, MontageBlend.DEFAULT, -1f, true, "", 0,
-                new NotifyEvent[0], new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0],
+                Montage.defaultSections(),
+                MontageBlend.DEFAULT,
+                MontageBlend.DEFAULT,
+                -1f,
+                true,
+                "",
+                0,
+                new NotifyEvent[0],
+                new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0],
                 new com.lowdragmc.entitystudio.core.clip.ClipCurve[0],
                 List.of(" Ability.Attack.Light ", "combo", "ABILITY.ATTACK.LIGHT", "", "not a tag"));
 
         Montage back = MontageCodec.read(MontageCodec.write(tagged));
 
-        assertEquals(List.of(GameplayTag.of("ability.attack.light"), GameplayTag.of("combo")),
-                back.tags().explicit(), "trimmed, folded and de-duplicated, as the filter compares them");
+        assertEquals(
+                List.of(GameplayTag.of("ability.attack.light"), GameplayTag.of("combo")),
+                back.tags().explicit(),
+                "trimmed, folded and de-duplicated, as the filter compares them");
         assertTrue(back.hasTag(GameplayTag.of("ability.attack.light")));
         assertTrue(back.hasTag(GameplayTag.of("ability.attack")), "hierarchical: the parent is carried");
         assertTrue(back.hasTag(GameplayTag.of("combo")));
@@ -107,21 +127,40 @@ class MontageCodecTest {
     /** A montage with no tags writes no tag key at all — the default costs nothing on disk. */
     @Test
     void aMontageWithNoTagsWritesNone() {
-        Montage plain = new Montage("Plain", Montage.DEFAULT_GROUP, List.of(), Montage.defaultSections(),
-                MontageBlend.DEFAULT, MontageBlend.DEFAULT, -1f, true, "", 0, new NotifyEvent[0]);
+        Montage plain = new Montage(
+                "Plain",
+                Montage.DEFAULT_GROUP,
+                List.of(),
+                Montage.defaultSections(),
+                MontageBlend.DEFAULT,
+                MontageBlend.DEFAULT,
+                -1f,
+                true,
+                "",
+                0,
+                new NotifyEvent[0]);
         assertFalse(MontageCodec.write(plain).getAllKeys().contains("tags"));
         assertTrue(MontageCodec.read(MontageCodec.write(plain)).tags().isEmpty());
     }
 
     @Test
     void aDefaultMontageWritesOnlyWhatItMustAndReadsBackAsDefaults() {
-        Montage montage = new Montage("Plain", Montage.DEFAULT_GROUP,
+        Montage montage = new Montage(
+                "Plain",
+                Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("idle", 0f, 1f)))),
-                Montage.defaultSections(), MontageBlend.DEFAULT, MontageBlend.DEFAULT,
-                Montage.BLEND_OUT_TRIGGER_DEFAULT, true, "", 0, Clip.NO_NOTIFIES);
+                Montage.defaultSections(),
+                MontageBlend.DEFAULT,
+                MontageBlend.DEFAULT,
+                Montage.BLEND_OUT_TRIGGER_DEFAULT,
+                true,
+                "",
+                0,
+                Clip.NO_NOTIFIES);
         CompoundTag tag = MontageCodec.write(montage);
         assertEquals(Set.of("name", "slots", "sections", "notifies"), tag.getAllKeys());
-        CompoundTag segment = tag.getList("slots", 10).getCompound(0).getList("segments", 10).getCompound(0);
+        CompoundTag segment =
+                tag.getList("slots", 10).getCompound(0).getList("segments", 10).getCompound(0);
         assertEquals(Set.of("clip", "startPos", "animStart", "animEnd"), segment.getAllKeys());
 
         Montage back = MontageCodec.read(tag);
@@ -170,10 +209,18 @@ class MontageCodecTest {
         assertFalse(back.section(0).hasNext(), "one section going nowhere: it ends where the montage does");
 
         // and a file that lists its own keeps them, rather than being given one on top
-        Montage listed = MontageCodec.read(MontageCodec.write(new Montage("m", Montage.DEFAULT_GROUP,
+        Montage listed = MontageCodec.read(MontageCodec.write(new Montage(
+                "m",
+                Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("a", 0f, 2f)))),
                 List.of(new MontageSection("Start", 0f, "End"), new MontageSection("End", 1f)),
-                MontageBlend.DEFAULT, MontageBlend.DEFAULT, -1f, true, "", 0, Clip.NO_NOTIFIES)));
+                MontageBlend.DEFAULT,
+                MontageBlend.DEFAULT,
+                -1f,
+                true,
+                "",
+                0,
+                Clip.NO_NOTIFIES)));
         assertEquals(2, listed.sectionCount());
         assertEquals("Start", listed.sectionName(0));
     }
@@ -181,25 +228,41 @@ class MontageCodecTest {
     /** The montage's own curves — {@code UAnimMontage}'s {@code RawCurveData}, in the file it lives in. */
     @Test
     void aMontagesOwnCurvesSurviveTheRoundTrip() {
-        Montage montage = new Montage("m", Montage.DEFAULT_GROUP,
+        Montage montage = new Montage(
+                "m",
+                Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("a", 0f, 2f)))),
-                Montage.defaultSections(), MontageBlend.DEFAULT, MontageBlend.DEFAULT, -1f, true, "", 0,
-                Clip.NO_NOTIFIES, new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0],
-                new com.lowdragmc.entitystudio.core.clip.ClipCurve[]{
-                        new com.lowdragmc.entitystudio.core.clip.ClipCurve("Hit",
-                                com.lowdragmc.entitystudio.core.clip.Interpolation.CUBIC,
-                                new float[]{0f, 1f}, new float[]{0f, 0f, 1f, 0f, 4f, 0f}),
-                        new com.lowdragmc.entitystudio.core.clip.ClipCurve("FootIK",
-                                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                                new float[]{0.5f}, new float[]{0.25f})});
+                Montage.defaultSections(),
+                MontageBlend.DEFAULT,
+                MontageBlend.DEFAULT,
+                -1f,
+                true,
+                "",
+                0,
+                Clip.NO_NOTIFIES,
+                new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0],
+                new com.lowdragmc.entitystudio.core.clip.ClipCurve[] {
+                    new com.lowdragmc.entitystudio.core.clip.ClipCurve(
+                            "Hit",
+                            com.lowdragmc.entitystudio.core.clip.Interpolation.CUBIC,
+                            new float[] {0f, 1f},
+                            new float[] {0f, 0f, 1f, 0f, 4f, 0f}),
+                    new com.lowdragmc.entitystudio.core.clip.ClipCurve(
+                            "FootIK",
+                            com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
+                            new float[] {0.5f},
+                            new float[] {0.25f})
+                });
 
         Montage back = MontageCodec.read(MontageCodec.write(montage));
 
         assertEquals(2, back.curveCount());
         assertEquals("Hit", back.curve(0).name());
-        assertEquals(com.lowdragmc.entitystudio.core.clip.Interpolation.CUBIC, back.curve(0).interp());
-        org.junit.jupiter.api.Assertions.assertArrayEquals(new float[]{0f, 0f, 1f, 0f, 4f, 0f},
-                back.curve(0).copyValues(), EPS);
+        assertEquals(
+                com.lowdragmc.entitystudio.core.clip.Interpolation.CUBIC,
+                back.curve(0).interp());
+        org.junit.jupiter.api.Assertions.assertArrayEquals(
+                new float[] {0f, 0f, 1f, 0f, 4f, 0f}, back.curve(0).copyValues(), EPS);
         assertEquals("FootIK", back.curve(1).name());
         assertEquals(0.25f, back.curve(1).copyValues()[0], EPS);
     }
@@ -211,7 +274,8 @@ class MontageCodecTest {
         tag.putString("name", "m");
 
         assertEquals(0, MontageCodec.read(tag).curveCount());
-        assertFalse(MontageCodec.write(MontageCodec.read(tag)).contains("curves"),
+        assertFalse(
+                MontageCodec.write(MontageCodec.read(tag)).contains("curves"),
                 "and it is not written back either, so a file does not grow a key by being opened");
     }
 

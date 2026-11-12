@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
-import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.script.ScriptGraphView;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -10,9 +9,8 @@ import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphResource;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphView;
-import net.minecraft.nbt.CompoundTag;
-
 import java.util.function.Supplier;
+import net.minecraft.nbt.CompoundTag;
 
 /**
  * A prefab script — a KilaGraph blueprint a component runs.
@@ -31,8 +29,7 @@ public class ScriptResource extends GraphResource<EsScriptGraph> {
 
     public static final ScriptResource INSTANCE = new ScriptResource();
 
-    protected ScriptResource() {
-    }
+    protected ScriptResource() {}
 
     @Override
     public IGuiTexture getIcon() {
@@ -63,11 +60,13 @@ public class ScriptResource extends GraphResource<EsScriptGraph> {
     }
 
     @Override
-    public ResourceProviderContainer<CompoundTag> createResourceProviderContainer(IResourceProvider<CompoundTag> provider) {
-        return super.createResourceProviderContainer(provider)
-                .setUiSupplier(path -> new UIElement().layout(layout -> {
+    public ResourceProviderContainer<CompoundTag> createResourceProviderContainer(
+            IResourceProvider<CompoundTag> provider) {
+        return super.createResourceProviderContainer(provider).setUiSupplier(path -> new UIElement()
+                .layout(layout -> {
                     layout.widthPercent(100);
                     layout.heightPercent(100);
-                }).style(style -> style.backgroundTexture(ESIcons.BLUEPRINT_BG)));
+                })
+                .style(style -> style.backgroundTexture(ESIcons.BLUEPRINT_BG)));
     }
 }

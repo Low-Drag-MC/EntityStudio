@@ -50,8 +50,7 @@ public final class ViewPoint {
      * @param arm     the arm the camera hangs off ({@code CameraComponent.arm}), or null
      * @param vanilla the camera being set up, kept as the freshness stamp
      */
-    void computeFrom(CameraComponent camera, @Nullable SpringArmComponent arm, Camera vanilla,
-                     CameraViewer viewer) {
+    void computeFrom(CameraComponent camera, @Nullable SpringArmComponent arm, Camera vanilla, CameraViewer viewer) {
         camera.view(viewer, view);
         armPlaced = arm != null;
         // vanilla builds its rotation from three angles and CameraMixin turns it by the body's frame

@@ -1,20 +1,22 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.movement.MoveFlags;
-import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
-import com.lowdragmc.entitystudio.core.movement.MoveIntent;
+import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.OrientationPolicy;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
-
 import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -24,19 +26,14 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 
 /**
  * <b>The pull: a mover asks its tree what to do, immediately before it does it.</b>
@@ -57,8 +54,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 @GameTestHolder(EntityStudio.MODID)
 public final class InputProducerGameTest {
 
-    private InputProducerGameTest() {
-    }
+    private InputProducerGameTest() {}
 
     /**
      * ⚠️ <b>Registered at class load, before any test in this run executes.</b>
@@ -86,8 +82,7 @@ public final class InputProducerGameTest {
      */
     public static final class ParryIntentBlock implements MoveIntentBlock {
 
-        static final ESStateSchema<ParryIntentBlock> SCHEMA = ESStateSchema
-                .<ParryIntentBlock>builder()
+        static final ESStateSchema<ParryIntentBlock> SCHEMA = ESStateSchema.<ParryIntentBlock>builder()
                 .bool("held", ESStateField.NET, b -> b.held, (b, v) -> b.held = v)
                 .f32("charge", ESStateField.NET, b -> b.charge, (b, v) -> b.charge = v)
                 .build();
@@ -96,8 +91,7 @@ public final class InputProducerGameTest {
                 MoveIntentBlocks.register("estest:parry", ParryIntentBlock::new, SCHEMA);
 
         /** Forces this class to initialise, which is what registers it. See the static block above. */
-        static void register() {
-        }
+        static void register() {}
 
         public boolean held;
         public float charge;
@@ -138,19 +132,25 @@ public final class InputProducerGameTest {
 
         @Persisted
         private String label = "?";
+
         @Persisted
         private float forward;
+
         @Persisted
         private float strafe;
+
         @Persisted
         private int flags;
         /** A world velocity asked for instead of the push — what a path follower asks with ({@link #movingAt}). */
         @Persisted
         private boolean byVelocity;
+
         @Persisted
         private float velocityX;
+
         @Persisted
         private float velocityY;
+
         @Persisted
         private float velocityZ;
         /**
@@ -164,14 +164,17 @@ public final class InputProducerGameTest {
          */
         @Persisted
         private boolean hasLook;
+
         @Persisted
         private float lookYaw;
+
         @Persisted
         private float lookPitch;
 
         /** Whether this producer writes a {@link ParryIntentBlock}, and what into it. */
         @Persisted
         private boolean parrying;
+
         @Persisted
         private float parryCharge;
 
@@ -230,10 +233,13 @@ public final class InputProducerGameTest {
 
         @Persisted
         private boolean orients;
+
         @Persisted
         private boolean orientToMovement;
+
         @Persisted
         private boolean maintainLast;
+
         private final OrientationPolicy orientation = new OrientationPolicy();
 
         @Override
@@ -297,8 +303,10 @@ public final class InputProducerGameTest {
         keys.asking(1f, 0f, MoveFlags.NONE);
         ESGameTestHelpers.tick(entity);
 
-        assertTrue(helper, "one tick after the key was read it is moving, got "
-                + mover.horizontalSpeed(), mover.horizontalSpeed() > 0.5f);
+        assertTrue(
+                helper,
+                "one tick after the key was read it is moving, got " + mover.horizontalSpeed(),
+                mover.horizontalSpeed() > 0.5f);
         helper.succeed();
     }
 
@@ -335,14 +343,17 @@ public final class InputProducerGameTest {
         // counting them here would measure the fixture rather than the tick under test
         ScriptedProducer.CALLS.clear();
         ESGameTestHelpers.tick(entity);
-        assertEq(helper, "asked in tree order, once each", List.of("root", "child"),
+        assertEq(
+                helper,
+                "asked in tree order, once each",
+                List.of("root", "child"),
                 List.copyOf(ScriptedProducer.CALLS));
         // forward from one and strafe from the other, on a body facing +Z: a run that dropped the
         // child moves along +Z alone and one that dropped the root along +X alone
-        assertTrue(helper, "both contributions reached the solver, velocity was "
-                        + mover.state().velocity,
-                Math.abs(mover.state().velocity.x) > 0.5f
-                        && Math.abs(mover.state().velocity.z) > 0.5f);
+        assertTrue(
+                helper,
+                "both contributions reached the solver, velocity was " + mover.state().velocity,
+                Math.abs(mover.state().velocity.x) > 0.5f && Math.abs(mover.state().velocity.z) > 0.5f);
         helper.succeed();
     }
 
@@ -378,10 +389,11 @@ public final class InputProducerGameTest {
 
         ScriptedProducer.CALLS.clear();
         ESGameTestHelpers.tick(entity);
-        assertTrue(helper, "the nested producer was asked, calls were " + ScriptedProducer.CALLS,
+        assertTrue(
+                helper,
+                "the nested producer was asked, calls were " + ScriptedProducer.CALLS,
                 ScriptedProducer.CALLS.contains("nested"));
-        assertTrue(helper, "and the outer mover moved, got " + mover.horizontalSpeed(),
-                mover.horizontalSpeed() > 0.5f);
+        assertTrue(helper, "and the outer mover moved, got " + mover.horizontalSpeed(), mover.horizontalSpeed() > 0.5f);
         helper.succeed();
     }
 
@@ -417,10 +429,11 @@ public final class InputProducerGameTest {
         mover.owner().addComponent(new ScriptedProducer().named("late").asking(1f, 0f, MoveFlags.NONE));
         ESGameTestHelpers.tick(entity);
 
-        assertTrue(helper, "the late producer was asked, calls were " + ScriptedProducer.CALLS,
+        assertTrue(
+                helper,
+                "the late producer was asked, calls were " + ScriptedProducer.CALLS,
                 ScriptedProducer.CALLS.contains("late"));
-        assertTrue(helper, "and it moved, got " + mover.horizontalSpeed(),
-                mover.horizontalSpeed() > 0.5f);
+        assertTrue(helper, "and it moved, got " + mover.horizontalSpeed(), mover.horizontalSpeed() > 0.5f);
         helper.succeed();
     }
 
@@ -447,8 +460,10 @@ public final class InputProducerGameTest {
         mover.setIntentFlag(MoveFlags.SPRINT, true);
         ESGameTestHelpers.tick(entity);
 
-        assertTrue(helper, "the hand-pushed vector reached the solver, got "
-                + mover.horizontalSpeed(), mover.horizontalSpeed() > 0.5f);
+        assertTrue(
+                helper,
+                "the hand-pushed vector reached the solver, got " + mover.horizontalSpeed(),
+                mover.horizontalSpeed() > 0.5f);
         assertTrue(helper, "and nothing claims to have steered it", !mover.hasControlRotation());
         helper.succeed();
     }
@@ -473,7 +488,7 @@ public final class InputProducerGameTest {
         // face where it is going rather than where it is looking, so this measures the release rule
         // and nothing else — the producer's decision, as it is Unreal's
         keys.orienting(true, true);
-        mover.settings().characterMovement().turningRate = 200f;   // slow enough that a 180 takes eighteen ticks
+        mover.settings().characterMovement().turningRate = 200f; // slow enough that a 180 takes eighteen ticks
         mover.state().yaw = 0f;
         entity.setYRot(0f);
         // a fixed frame to measure "backwards" against — without one, forward/strafe are relative to
@@ -486,16 +501,17 @@ public final class InputProducerGameTest {
             ESGameTestHelpers.tick(entity);
         }
         float partWayRound = Math.abs(mover.state().yaw);
-        assertTrue(helper, "two ticks in, the turn is under way but not finished, at "
-                + partWayRound, partWayRound > 5f && partWayRound < 170f);
+        assertTrue(
+                helper,
+                "two ticks in, the turn is under way but not finished, at " + partWayRound,
+                partWayRound > 5f && partWayRound < 170f);
 
         // and now nothing is pressed at all, for long enough to finish
         for (int i = 0; i < 30; i++) {
             keys.asking(0f, 0f, MoveFlags.NONE);
             ESGameTestHelpers.tick(entity);
         }
-        assertEq(helper, "the body finished the turn it had started",
-                180f, Math.abs(mover.state().yaw), 1f);
+        assertEq(helper, "the body finished the turn it had started", 180f, Math.abs(mover.state().yaw), 1f);
         helper.succeed();
     }
 
@@ -519,15 +535,15 @@ public final class InputProducerGameTest {
             helper.fail("the tree did not build");
             return;
         }
-        mover.settings().characterMovement().turningRate = -1f;   // snap: one tick is the answer
+        mover.settings().characterMovement().turningRate = -1f; // snap: one tick is the answer
 
         input.setOrientRotationToMovement(true);
-        input.externalIntent().look(0f, 0f).move(0f, 1f);   // strafing left, looking along +Z
+        input.externalIntent().look(0f, 0f).move(0f, 1f); // strafing left, looking along +Z
         ESGameTestHelpers.tick(entity);
         assertEq(helper, "facing the travel: left of +Z is +X", -90f, mover.state().yaw, 1e-3f);
 
         input.setOrientRotationToMovement(false);
-        input.externalIntent().look(30f, 0f).move(0f, 1f);  // the same push, looking elsewhere
+        input.externalIntent().look(30f, 0f).move(0f, 1f); // the same push, looking elsewhere
         ESGameTestHelpers.tick(entity);
         assertEq(helper, "facing the camera, whatever the push", 30f, mover.state().yaw, 1e-3f);
         helper.succeed();
@@ -550,24 +566,23 @@ public final class InputProducerGameTest {
             helper.fail("the tree did not build");
             return;
         }
-        mover.settings().characterMovement().turningRate = 200f;   // a 180 takes eighteen ticks
+        mover.settings().characterMovement().turningRate = 200f; // a 180 takes eighteen ticks
         input.setOrientRotationToMovement(true);
         input.setMaintainLastInputOrientation(true);
 
         for (int i = 0; i < 2; i++) {
-            input.externalIntent().look(0f, 0f).move(-1f, 0f);   // straight backwards
+            input.externalIntent().look(0f, 0f).move(-1f, 0f); // straight backwards
             ESGameTestHelpers.tick(entity);
         }
         float partWay = Math.abs(mover.state().yaw);
         assertTrue(helper, "the turn is under way, at " + partWay, partWay > 5f && partWay < 170f);
 
-        ESGameTestHelpers.tick(entity);   // nobody steering at all for a tick
+        ESGameTestHelpers.tick(entity); // nobody steering at all for a tick
         for (int i = 0; i < 30; i++) {
-            input.externalIntent().look(0f, 0f);   // steering again, asking for nothing
+            input.externalIntent().look(0f, 0f); // steering again, asking for nothing
             ESGameTestHelpers.tick(entity);
         }
-        assertEq(helper, "the half-finished turn was not resumed", partWay,
-                Math.abs(mover.state().yaw), 1e-3f);
+        assertEq(helper, "the half-finished turn was not resumed", partWay, Math.abs(mover.state().yaw), 1e-3f);
 
         // ⚠️ and the control, without the gap: the same release does finish the turn
         for (int i = 0; i < 2; i++) {
@@ -578,8 +593,12 @@ public final class InputProducerGameTest {
             input.externalIntent().look(0f, 0f);
             ESGameTestHelpers.tick(entity);
         }
-        assertEq(helper, "or this proves nothing: an unbroken release finishes", 180f,
-                Math.abs(mover.state().yaw), 1e-3f);
+        assertEq(
+                helper,
+                "or this proves nothing: an unbroken release finishes",
+                180f,
+                Math.abs(mover.state().yaw),
+                1e-3f);
         helper.succeed();
     }
 
@@ -608,8 +627,7 @@ public final class InputProducerGameTest {
 
         input.externalIntent().look(0f, 0f).move(0f, 1f).orientToNothing();
         ESGameTestHelpers.tick(entity);
-        assertEq(helper, "and held where it was, though the flag says face the push", 135f,
-                mover.state().yaw, 1e-3f);
+        assertEq(helper, "and held where it was, though the flag says face the push", 135f, mover.state().yaw, 1e-3f);
         helper.succeed();
     }
 
@@ -655,7 +673,7 @@ public final class InputProducerGameTest {
             return;
         }
         mover.settings().characterMovement().turningRate = -1f;
-        input.setOrientRotationToMovement(true);   // which the base would obey: 60 - 90 = -30
+        input.setOrientRotationToMovement(true); // which the base would obey: 60 - 90 = -30
 
         input.externalIntent().look(60f, 0f).move(0f, 1f);
         ESGameTestHelpers.tick(entity);
@@ -664,7 +682,9 @@ public final class InputProducerGameTest {
         ESObject saved = new ESObject("Saved");
         saved.addComponent(new FacesTheCamera());
         ESObject reloaded = ESObject.deserialize(saved.serialize());
-        assertTrue(helper, "and it comes back as itself, not as the base component",
+        assertTrue(
+                helper,
+                "and it comes back as itself, not as the base component",
                 reloaded.getComponent(FacesTheCamera.class) != null);
         helper.succeed();
     }
@@ -708,8 +728,7 @@ public final class InputProducerGameTest {
         }
         assertEq(helper, "one recorded frame per tick", 5, replay.recorded());
         assertEq(helper, "numbered from zero, without gaps", 4, replay.latestTick());
-        assertTrue(helper, "and it actually moved, got " + mover.horizontalSpeed(),
-                mover.horizontalSpeed() > 1f);
+        assertTrue(helper, "and it actually moved, got " + mover.horizontalSpeed(), mover.horizontalSpeed() > 1f);
         helper.succeed();
     }
 
@@ -748,10 +767,16 @@ public final class InputProducerGameTest {
         // ⚠️ Asserted before anything asks, so the assertion below cannot pass because the block was
         // there all along. This is also the only statement that "carries nothing" is expressible.
         ESGameTestHelpers.tick(entity);
-        assertTrue(helper, "nothing asked for it, so the request carries none",
+        assertTrue(
+                helper,
+                "nothing asked for it, so the request carries none",
                 mover.consumedInput().peekIntentBlock(ParryIntentBlock.TYPE) == null);
-        assertEq(helper, "and reading it anyway answers the block's defaults rather than throwing",
-                0f, mover.consumedInput().intentBlock(ParryIntentBlock.TYPE).charge, 0f);
+        assertEq(
+                helper,
+                "and reading it anyway answers the block's defaults rather than throwing",
+                0f,
+                mover.consumedInput().intentBlock(ParryIntentBlock.TYPE).charge,
+                0f);
 
         keys.parrying(true, 0.75f);
         ESGameTestHelpers.tick(entity);
@@ -791,7 +816,9 @@ public final class InputProducerGameTest {
 
         keys.parrying(true, 1f);
         ESGameTestHelpers.tick(entity);
-        assertTrue(helper, "it was asked for to begin with, or the release proves nothing",
+        assertTrue(
+                helper,
+                "it was asked for to begin with, or the release proves nothing",
                 mover.consumedInput().peekIntentBlock(ParryIntentBlock.TYPE) != null);
 
         // ⚠️ The producer keeps producing — it just stops writing this block. "Nobody is steering"
@@ -800,9 +827,13 @@ public final class InputProducerGameTest {
         keys.parrying(false, 0f).asking(1f, 0f, MoveFlags.NONE);
         ESGameTestHelpers.tick(entity);
 
-        assertTrue(helper, "and the block is gone, not held over from the tick before",
+        assertTrue(
+                helper,
+                "and the block is gone, not held over from the tick before",
                 mover.consumedInput().peekIntentBlock(ParryIntentBlock.TYPE) == null);
-        assertTrue(helper, "while the producer is demonstrably still steering",
+        assertTrue(
+                helper,
+                "while the producer is demonstrably still steering",
                 mover.consumedInput().intent.length() > 0.1f);
         helper.succeed();
     }

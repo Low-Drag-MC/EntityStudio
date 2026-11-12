@@ -15,17 +15,16 @@ import com.lowdragmc.entitystudio.core.movement.layered.RadialImpulseMove;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3d;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
  * <b>Unreal's shipped layered moves, offered to {@code Queue Layered Move} beside the movement graphs
@@ -116,8 +115,7 @@ public final class BuiltInMoveGraphs {
 
     private static final Map<ResourceLocation, Entry> BY_ID = new LinkedHashMap<>();
 
-    private BuiltInMoveGraphs() {
-    }
+    private BuiltInMoveGraphs() {}
 
     /**
      * <b>Every one Unreal ships</b> ({@code BasicLayeredMoves.h}, {@code LaunchMove.h},
@@ -125,85 +123,120 @@ public final class BuiltInMoveGraphs {
      * Idempotent.
      */
     public static synchronized void bootstrap() {
-        register(LINEAR_VELOCITY, entry(List.of(
-                        vector("Velocity"), number("Duration", 0f),
-                        flag("Velocity Start Relative", false), flag("Velocity Always Relative", false)),
-                args -> {
-                    LinearVelocityMove move = new LinearVelocityMove();
-                    move.velocity.set(args.vector("Velocity"));
-                    move.duration = args.number("Duration");
-                    move.space = args.flag("Velocity Always Relative") ? LinearVelocityMove.Space.ALWAYS_RELATIVE
-                            : args.flag("Velocity Start Relative") ? LinearVelocityMove.Space.START_RELATIVE
-                            : LinearVelocityMove.Space.WORLD;
-                    return move;
-                }));
-        register(JUMP_IMPULSE, entry(List.of(number("Upwards Speed", 8.4f), number("Duration", 0f)),
-                args -> JumpImpulseMove.of(args.number("Upwards Speed"), args.number("Duration"))));
-        register(JUMP_TO, entry(List.of(
-                        number("Jump Distance", 4f), number("Jump Height", 1.5f), number("Duration", 1f),
-                        flag("Use Actor Rotation", true), number("Jump Rotation", 0f)),
-                args -> {
-                    JumpToMove move = JumpToMove.of(args.number("Jump Distance"), args.number("Jump Height"),
-                            args.number("Duration"));
-                    move.useBodyYaw = args.flag("Use Actor Rotation");
-                    move.jumpYaw = args.number("Jump Rotation");
-                    return move;
-                }));
-        register(MOVE_TO, entry(List.of(
-                        vector("Target Location"), number("Duration", 1f),
-                        flag("Restrict Speed To Expected", false)),
-                args -> {
-                    MoveToMove move = MoveToMove.between(startOf(args), target(args.vector("Target Location")),
-                            args.number("Duration"));
-                    move.restrictSpeedToExpected = args.flag("Restrict Speed To Expected");
-                    return move;
-                }));
-        register(MOVE_TO_DYNAMIC, entry(List.of(
-                        entity("Location Actor"), vector("Target Location"), number("Duration", 1f),
-                        flag("Restrict Speed To Expected", false)),
-                args -> {
-                    MoveToDynamicMove move = new MoveToDynamicMove();
-                    Entity actor = args.entity("Location Actor");
-                    // where it starts moving to, and all it moves to without an actor to follow
-                    Vector3d target = actor == null ? target(args.vector("Target Location"))
-                            : new Vector3d(actor.getX(), actor.getY(), actor.getZ());
-                    move.start.set(startOf(args));
-                    move.target.set(target);
-                    move.duration = args.number("Duration");
-                    move.restrictSpeedToExpected = args.flag("Restrict Speed To Expected");
-                    move.locationEntity = actor == null ? move.locationEntity : actor.getId();
-                    return move;
-                }));
-        register(RADIAL_IMPULSE, entry(List.of(
-                        vector("Location"), entity("Location Actor"), number("Radius", 1f),
-                        number("Magnitude", 0f), flag("Is Push", true), flag("No Vertical Velocity", false),
-                        flag("Use Fixed World Direction", false), number("Fixed World Yaw", 0f),
-                        number("Fixed World Pitch", 0f), number("Duration", 0f)),
-                args -> {
-                    Vector3f at = args.vector("Location");
-                    RadialImpulseMove move = RadialImpulseMove.pushFrom(at.x, at.y, at.z,
-                            args.number("Radius"), args.number("Magnitude"));
-                    Entity actor = args.entity("Location Actor");
-                    if (actor != null) {
-                        move.locationEntity = actor.getId();
-                        move.location.set(actor.getX(), actor.getY(), actor.getZ());
-                    }
-                    move.push = args.flag("Is Push");
-                    move.noVerticalVelocity = args.flag("No Vertical Velocity");
-                    move.useFixedWorldDirection = args.flag("Use Fixed World Direction");
-                    move.fixedWorldYaw = args.number("Fixed World Yaw");
-                    move.fixedWorldPitch = args.number("Fixed World Pitch");
-                    move.duration = args.number("Duration");
-                    return move;
-                }));
-        register(LAUNCH, entry(List.of(vector("Launch Velocity"), text("Force Movement Mode")),
-                args -> {
-                    Vector3f velocity = args.vector("Launch Velocity");
-                    return LaunchMove.of(velocity.x, velocity.y, velocity.z, args.text("Force Movement Mode"));
-                }));
-        register(MULTI_JUMP, entry(List.of(count("Maximum In Air Jumps", 1), number("Upwards Speed", 8.4f)),
-                args -> MultiJumpMove.of(Math.round(args.number("Maximum In Air Jumps")),
-                        args.number("Upwards Speed"))));
+        register(
+                LINEAR_VELOCITY,
+                entry(
+                        List.of(
+                                vector("Velocity"), number("Duration", 0f),
+                                flag("Velocity Start Relative", false), flag("Velocity Always Relative", false)),
+                        args -> {
+                            LinearVelocityMove move = new LinearVelocityMove();
+                            move.velocity.set(args.vector("Velocity"));
+                            move.duration = args.number("Duration");
+                            move.space = args.flag("Velocity Always Relative")
+                                    ? LinearVelocityMove.Space.ALWAYS_RELATIVE
+                                    : args.flag("Velocity Start Relative")
+                                            ? LinearVelocityMove.Space.START_RELATIVE
+                                            : LinearVelocityMove.Space.WORLD;
+                            return move;
+                        }));
+        register(
+                JUMP_IMPULSE,
+                entry(
+                        List.of(number("Upwards Speed", 8.4f), number("Duration", 0f)),
+                        args -> JumpImpulseMove.of(args.number("Upwards Speed"), args.number("Duration"))));
+        register(
+                JUMP_TO,
+                entry(
+                        List.of(
+                                number("Jump Distance", 4f),
+                                number("Jump Height", 1.5f),
+                                number("Duration", 1f),
+                                flag("Use Actor Rotation", true),
+                                number("Jump Rotation", 0f)),
+                        args -> {
+                            JumpToMove move = JumpToMove.of(
+                                    args.number("Jump Distance"), args.number("Jump Height"), args.number("Duration"));
+                            move.useBodyYaw = args.flag("Use Actor Rotation");
+                            move.jumpYaw = args.number("Jump Rotation");
+                            return move;
+                        }));
+        register(
+                MOVE_TO,
+                entry(
+                        List.of(
+                                vector("Target Location"),
+                                number("Duration", 1f),
+                                flag("Restrict Speed To Expected", false)),
+                        args -> {
+                            MoveToMove move = MoveToMove.between(
+                                    startOf(args), target(args.vector("Target Location")), args.number("Duration"));
+                            move.restrictSpeedToExpected = args.flag("Restrict Speed To Expected");
+                            return move;
+                        }));
+        register(
+                MOVE_TO_DYNAMIC,
+                entry(
+                        List.of(
+                                entity("Location Actor"),
+                                vector("Target Location"),
+                                number("Duration", 1f),
+                                flag("Restrict Speed To Expected", false)),
+                        args -> {
+                            MoveToDynamicMove move = new MoveToDynamicMove();
+                            Entity actor = args.entity("Location Actor");
+                            // where it starts moving to, and all it moves to without an actor to follow
+                            Vector3d target = actor == null
+                                    ? target(args.vector("Target Location"))
+                                    : new Vector3d(actor.getX(), actor.getY(), actor.getZ());
+                            move.start.set(startOf(args));
+                            move.target.set(target);
+                            move.duration = args.number("Duration");
+                            move.restrictSpeedToExpected = args.flag("Restrict Speed To Expected");
+                            move.locationEntity = actor == null ? move.locationEntity : actor.getId();
+                            return move;
+                        }));
+        register(
+                RADIAL_IMPULSE,
+                entry(
+                        List.of(
+                                vector("Location"),
+                                entity("Location Actor"),
+                                number("Radius", 1f),
+                                number("Magnitude", 0f),
+                                flag("Is Push", true),
+                                flag("No Vertical Velocity", false),
+                                flag("Use Fixed World Direction", false),
+                                number("Fixed World Yaw", 0f),
+                                number("Fixed World Pitch", 0f),
+                                number("Duration", 0f)),
+                        args -> {
+                            Vector3f at = args.vector("Location");
+                            RadialImpulseMove move = RadialImpulseMove.pushFrom(
+                                    at.x, at.y, at.z, args.number("Radius"), args.number("Magnitude"));
+                            Entity actor = args.entity("Location Actor");
+                            if (actor != null) {
+                                move.locationEntity = actor.getId();
+                                move.location.set(actor.getX(), actor.getY(), actor.getZ());
+                            }
+                            move.push = args.flag("Is Push");
+                            move.noVerticalVelocity = args.flag("No Vertical Velocity");
+                            move.useFixedWorldDirection = args.flag("Use Fixed World Direction");
+                            move.fixedWorldYaw = args.number("Fixed World Yaw");
+                            move.fixedWorldPitch = args.number("Fixed World Pitch");
+                            move.duration = args.number("Duration");
+                            return move;
+                        }));
+        register(LAUNCH, entry(List.of(vector("Launch Velocity"), text("Force Movement Mode")), args -> {
+            Vector3f velocity = args.vector("Launch Velocity");
+            return LaunchMove.of(velocity.x, velocity.y, velocity.z, args.text("Force Movement Mode"));
+        }));
+        register(
+                MULTI_JUMP,
+                entry(
+                        List.of(count("Maximum In Air Jumps", 1), number("Upwards Speed", 8.4f)),
+                        args -> MultiJumpMove.of(
+                                Math.round(args.number("Maximum In Air Jumps")), args.number("Upwards Speed"))));
     }
 
     /**
@@ -223,9 +256,11 @@ public final class BuiltInMoveGraphs {
 
     /** Unreal's {@code FLayeredMoveBase} properties, as the pins after a built-in's own. */
     public static final String MIX_MODE = "Mix Mode";
+
     public static final String PRIORITY = "Priority";
     /** Added only to a move that does not declare its own. */
     public static final String DURATION = "Duration";
+
     public static final String FINISH_VELOCITY_MODE = "Finish Velocity Mode";
     public static final String FINISH_SET_VELOCITY = "Finish Set Velocity";
     public static final String FINISH_CLAMP_VELOCITY = "Finish Clamp Velocity";

@@ -32,13 +32,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.utils.PersistedParser;
 import dev.vfyjxf.taffy.style.AlignItems;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -49,6 +42,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.IntConsumer;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
 /**
  * The Inspector's view of one {@link ESObject} — object name, transform, one collapsible group per
@@ -68,6 +67,7 @@ import java.util.function.IntConsumer;
 public class ESObjectInspector implements IConfigurable {
 
     private final ESObject object;
+
     @Nullable
     private final ESObjectProxy proxy;
     /** Where the structural edits are recorded. Null outside an editor, where there is no undo. */
@@ -113,10 +113,10 @@ public class ESObjectInspector implements IConfigurable {
         // them. NOT the Hierarchy's eye — that one is this session's and writes EditorVisibility;
         // these two go into the .esprefab, which is why they are here rather than on a row you can
         // hit while looking for something behind a mesh.
-        var enabledRow = new BooleanConfigurator("es.object.enabled",
-                object::isEnabled, object::setEnabled, true, true);
-        var visibleRow = new BooleanConfigurator("es.object.visible",
-                object::isVisible, object::setVisible, true, true);
+        var enabledRow =
+                new BooleanConfigurator("es.object.enabled", object::isEnabled, object::setEnabled, true, true);
+        var visibleRow =
+                new BooleanConfigurator("es.object.visible", object::isVisible, object::setVisible, true, true);
         enabledRow.setId("es_own_enabled");
         visibleRow.setId("es_own_visible");
         father.addConfigurators(enabledRow, visibleRow);
@@ -124,10 +124,13 @@ public class ESObjectInspector implements IConfigurable {
         ownRows.put(visibleRow, List.of("visible"));
         if (proxy != null) {
             int before = father.getConfigurators().size();
-            proxy.data().transform().buildConfigurator(father);   // the object's own local TRS
+            proxy.data().transform().buildConfigurator(father); // the object's own local TRS
             // keyed by the own-property key each transform field is saved (and overridden) under
-            for (Configurator row : List.copyOf(father.getConfigurators().subList(before, father.getConfigurators().size()))) {
-                String key = row.getSourceField() == null ? null : TRANSFORM_KEYS.get(row.getSourceField().getName());
+            for (Configurator row : List.copyOf(father.getConfigurators()
+                    .subList(before, father.getConfigurators().size()))) {
+                String key = row.getSourceField() == null
+                        ? null
+                        : TRANSFORM_KEYS.get(row.getSourceField().getName());
                 if (key != null) {
                     ownRows.put(row, List.of(key));
                 }
@@ -213,7 +216,8 @@ public class ESObjectInspector implements IConfigurable {
     @Nullable
     private static ConfiguratorGroup fieldGroup(ConfiguratorGroup componentGroup, String field) {
         for (Configurator child : componentGroup.getConfigurators()) {
-            if (child instanceof ConfiguratorGroup group && group.getSourceField() != null
+            if (child instanceof ConfiguratorGroup group
+                    && group.getSourceField() != null
                     && group.getSourceField().getName().equals(field)) {
                 return group;
             }
@@ -222,7 +226,9 @@ public class ESObjectInspector implements IConfigurable {
     }
 
     private static List<Configurator> items(ArrayConfiguratorGroup<?> list) {
-        return list.getConfigurators().stream().filter(ArrayConfiguratorGroup.ItemConfigurator.class::isInstance).toList();
+        return list.getConfigurators().stream()
+                .filter(ArrayConfiguratorGroup.ItemConfigurator.class::isInstance)
+                .toList();
     }
 
     /** Selects the list row {@link #FOCUS} names in a rebuilt group, so the highlighted row is the one drawn. */
@@ -255,8 +261,8 @@ public class ESObjectInspector implements IConfigurable {
      * Focuses the outermost field group under the pointer (and the list row in it). The component's own rows change
      * nothing, nor does a wheel turned anywhere but over a text field — that is the panel scrolling.
      */
-    private static void touch(ESComponent component, ConfiguratorGroup componentGroup, @Nullable UIElement target,
-                              boolean wheel) {
+    private static void touch(
+            ESComponent component, ConfiguratorGroup componentGroup, @Nullable UIElement target, boolean wheel) {
         ConfiguratorGroup field = null;
         String focus = null;
         boolean overText = false;
@@ -283,7 +289,8 @@ public class ESObjectInspector implements IConfigurable {
             }
         }
         if (field != null && (!wheel || overText) && pickedList != null) {
-            // a left click selects the row itself; a wheel or a right click does not, and the selection is what is drawn
+            // a left click selects the row itself; a wheel or a right click does not, and the selection is what is
+            // drawn
             select(pickedList, picked);
         }
         if (field != null && (!wheel || overText)) {
@@ -291,8 +298,7 @@ public class ESObjectInspector implements IConfigurable {
         }
     }
 
-    private record ComponentRows(ConfiguratorGroup group, Map<Configurator, List<String>> rows) {
-    }
+    private record ComponentRows(ConfiguratorGroup group, Map<Configurator, List<String>> rows) {}
 
     private final Map<ESComponent, ComponentRows> componentRows = new IdentityHashMap<>();
 
@@ -313,7 +319,7 @@ public class ESObjectInspector implements IConfigurable {
             if (field != null) {
                 String key = PersistedParser.persistedKey(field);
                 if (key == null) {
-                    continue;   // not saved, so never overridden
+                    continue; // not saved, so never overridden
                 }
                 if (!PersistedParser.isPersistedFlat(field)) {
                     List<String> longer = new ArrayList<>(at);
@@ -336,8 +342,9 @@ public class ESObjectInspector implements IConfigurable {
         componentRows.forEach((component, rows) -> {
             boolean added = overrides != null && overrides.isAdded(component);
             rows.group().setOverridden(added || linked && overrides.isOverridden(object, component, List.of()));
-            rows.rows().forEach((row, path) -> row.setOverridden(linked && !added
-                    && overrides.isOverridden(object, component, path)));
+            rows.rows()
+                    .forEach((row, path) ->
+                            row.setOverridden(linked && !added && overrides.isOverridden(object, component, path)));
         });
     }
 
@@ -350,13 +357,15 @@ public class ESObjectInspector implements IConfigurable {
         if (object.prefabLink() == null || overrides == null || !overrides.isOverridden(object, null, path)) {
             return;
         }
-        addRevertAndApply(menu, () -> editor.prefabs.revertProperty(object, null, path),
+        addRevertAndApply(
+                menu,
+                () -> editor.prefabs.revertProperty(object, null, path),
                 level -> editor.prefabs.applyProperty(object, null, path, level));
     }
 
     /** Revert/Apply for a row or (on the bar) the whole component; apply/remove for an added component. */
-    private void componentPropertyMenu(ESComponent component, ConfiguratorGroup group, Configurator clicked,
-                                       TreeBuilder.Menu menu) {
+    private void componentPropertyMenu(
+            ESComponent component, ConfiguratorGroup group, Configurator clicked, TreeBuilder.Menu menu) {
         if (editor == null) {
             return;
         }
@@ -371,11 +380,14 @@ public class ESObjectInspector implements IConfigurable {
             return;
         }
         ComponentRows rows = componentRows.get(component);
-        List<String> path = clicked == group ? List.of() : rows == null ? null : rows.rows().get(clicked);
+        List<String> path =
+                clicked == group ? List.of() : rows == null ? null : rows.rows().get(clicked);
         if (path == null || object.prefabLink() == null || !overrides.isOverridden(object, component, path)) {
             return;
         }
-        addRevertAndApply(menu, () -> editor.prefabs.revertProperty(object, component, path),
+        addRevertAndApply(
+                menu,
+                () -> editor.prefabs.revertProperty(object, component, path),
                 level -> editor.prefabs.applyProperty(object, component, path, level));
     }
 
@@ -392,12 +404,19 @@ public class ESObjectInspector implements IConfigurable {
         List<ResourceLocation> levels = PrefabUtility.applyTargets(object);
         menu.crossLine();
         for (int level = 0; level < levels.size(); level++) {
-            addApplyLeaf(menu, level, HierarchyView.applyLabel(
-                            "entitystudio.prefab.apply_added_component", "entitystudio.prefab.apply_added_component.override",
-                            levels, level),
+            addApplyLeaf(
+                    menu,
+                    level,
+                    HierarchyView.applyLabel(
+                            "entitystudio.prefab.apply_added_component",
+                            "entitystudio.prefab.apply_added_component.override",
+                            levels,
+                            level),
                     at -> editor.prefabs.applyAddedComponent(component, at));
         }
-        menu.leaf(Icons.REPLAY, Component.translatable("entitystudio.prefab.revert_added_component"),
+        menu.leaf(
+                Icons.REPLAY,
+                Component.translatable("entitystudio.prefab.revert_added_component"),
                 () -> editor.prefabs.revertAddedComponent(component));
     }
 
@@ -417,7 +436,8 @@ public class ESObjectInspector implements IConfigurable {
                 continue;
             }
             var row = new Configurator();
-            row.setLabel(Component.translatable("entitystudio.prefab.removed_component",
+            row.setLabel(Component.translatable(
+                    "entitystudio.prefab.removed_component",
                     Component.translatable(source.componentType().displayName())));
             row.label.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
             var revert = new Button().setText("entitystudio.prefab.revert");
@@ -425,7 +445,8 @@ public class ESObjectInspector implements IConfigurable {
             revert.setOnClick(e -> editor.prefabs.revertRemovedComponent(object, id));
             var apply = new Button().setText("entitystudio.prefab.apply_removal");
             apply.setId("es_apply_removed_" + source.type());
-            apply.setOnClick(e -> showMenu(apply, e.x, e.y, levelsMenu(level -> editor.prefabs.applyRemovedComponent(object, id, level))));
+            apply.setOnClick(e -> showMenu(
+                    apply, e.x, e.y, levelsMenu(level -> editor.prefabs.applyRemovedComponent(object, id, level))));
             row.addInlineChildren(revert, apply);
             father.addConfigurators(row);
         }
@@ -444,7 +465,8 @@ public class ESObjectInspector implements IConfigurable {
     private Configurator createPrefabHeader() {
         var handle = PrefabUtility.instanceOf(object);
         var header = new Configurator();
-        header.setLabel(Component.translatable("entitystudio.prefab.header", PrefabLoader.displayName(handle.prefab())));
+        header.setLabel(
+                Component.translatable("entitystudio.prefab.header", PrefabLoader.displayName(handle.prefab())));
         var open = new Button().setText("entitystudio.prefab.header.open");
         open.setId("es_prefab_open");
         open.setOnClick(e -> editor.openPrefab(handle.prefab()));
@@ -453,8 +475,8 @@ public class ESObjectInspector implements IConfigurable {
         overrides.setOnClick(e -> PrefabOverridesPanel.show(editor, object));
         var replace = new Button().setText("entitystudio.prefab.replace");
         replace.setId("es_prefab_replace");
-        replace.setOnClick(e -> editor.prefabs.pickPrefab(prefab ->
-                editor.prefabs.replace(object, prefab, PrefabReplacingSettings.DEFAULT)));
+        replace.setOnClick(e -> editor.prefabs.pickPrefab(
+                prefab -> editor.prefabs.replace(object, prefab, PrefabReplacingSettings.DEFAULT)));
         // a stand-in has nothing to open, list or replace
         boolean placed = handle.isPlaced();
         open.setActive(placed);
@@ -512,21 +534,25 @@ public class ESObjectInspector implements IConfigurable {
             known = now;
             Runnable[] onExecute = {null};
             Runnable[] onUndo = {null};
-            stack.pushHistory(name, EditAction.of(
-                    () -> {
-                        after.restore(object);
-                        remember();
-                        if (onExecute[0] != null) {
-                            onExecute[0].run();
-                        }
-                    },
-                    () -> {
-                        before.restore(object);
-                        remember();
-                        if (onUndo[0] != null) {
-                            onUndo[0].run();
-                        }
-                    }), source, false);
+            stack.pushHistory(
+                    name,
+                    EditAction.of(
+                            () -> {
+                                after.restore(object);
+                                remember();
+                                if (onExecute[0] != null) {
+                                    onExecute[0].run();
+                                }
+                            },
+                            () -> {
+                                before.restore(object);
+                                remember();
+                                if (onUndo[0] != null) {
+                                    onUndo[0].run();
+                                }
+                            }),
+                    source,
+                    false);
             if (editor != null) {
                 editor.prefabs.overridesChanged();
             }
@@ -689,30 +715,29 @@ public class ESObjectInspector implements IConfigurable {
                 pressed[0] = false;
                 // the name on the bar, the way a resource tile drags its name: read at a glance, where
                 // the kind's icon has to be recognised
-                group.label.startDrag(component, TextTexture.raw(group.label.getText().getString()));
+                group.label.startDrag(
+                        component, TextTexture.raw(group.label.getText().getString()));
             }
         });
 
         // [arrow][icon][switch][name] — Unity's order. The icon is the kind's, as the Hierarchy row
         // draws it; square, as tall as the bar's row
-        UIElement icon = new UIElement().layout(layout -> {
-            layout.setAspectRatio(1);
-            layout.height(10);
-            layout.marginRight(2);
-            layout.alignSelf(AlignItems.CENTER);
-        }).style(style -> style.backgroundTexture(
-                ComponentIcons.of(component.componentType())));
+        UIElement icon = new UIElement()
+                .layout(layout -> {
+                    layout.setAspectRatio(1);
+                    layout.height(10);
+                    layout.marginRight(2);
+                    layout.alignSelf(AlignItems.CENTER);
+                })
+                .style(style -> style.backgroundTexture(ComponentIcons.of(component.componentType())));
         icon.setId("es_component_icon_" + idKey);
         group.lineContainer.addChildAt(icon, 1);
 
-        var toggle = new Toggle()
-                .setOn(component.isEnabled(), false)
-                .setText("");
+        var toggle = new Toggle().setOn(component.isEnabled(), false).setText("");
         toggle.setOnToggleChanged(component::setEnabled);
         // both keys: the switch has no label of its own now, so the tooltip has to name it before it
         // explains it — otherwise "Enabled" was a lang entry nothing read any more
-        toggle.style(style -> style.appendTooltipsString(
-                "es.component.enabled", "es.component.enabled.tips"));
+        toggle.style(style -> style.appendTooltipsString("es.component.enabled", "es.component.enabled.tips"));
         // addressable, so a UI test presses the actual switch rather than calling setEnabled
         toggle.setId("es_component_enabled_" + idKey);
         stopFoldingTheGroup(toggle);
@@ -771,22 +796,31 @@ public class ESObjectInspector implements IConfigurable {
         // a nested prefab's own components cannot be reordered (as in Unity); added ones can
         boolean movable = object.prefabLink() == null || overrides == null || overrides.isAdded(component);
         if (movable && index > 0) {
-            menu.leaf(Icons.UP, Component.translatable("entitystudio.inspector.move_up"),
+            menu.leaf(
+                    Icons.UP,
+                    Component.translatable("entitystudio.inspector.move_up"),
                     () -> moveComponent(component, -1));
         }
         if (movable && index >= 0 && index < object.components().size() - 1) {
-            menu.leaf(Icons.DOWN, Component.translatable("entitystudio.inspector.move_down"),
+            menu.leaf(
+                    Icons.DOWN,
+                    Component.translatable("entitystudio.inspector.move_down"),
                     () -> moveComponent(component, 1));
         }
         if (overrides != null && overrides.isAdded(component)) {
             addAddedComponentEntries(menu, component);
-        } else if (overrides != null && object.prefabLink() != null
+        } else if (overrides != null
+                && object.prefabLink() != null
                 && overrides.isOverridden(object, component, List.of())) {
-            addRevertAndApply(menu, () -> editor.prefabs.revertProperty(object, component, List.of()),
+            addRevertAndApply(
+                    menu,
+                    () -> editor.prefabs.revertProperty(object, component, List.of()),
                     level -> editor.prefabs.applyProperty(object, component, List.of(), level));
         }
         menu.crossLine();
-        menu.leaf(Icons.REMOVE, Component.translatable("entitystudio.inspector.remove_component"),
+        menu.leaf(
+                Icons.REMOVE,
+                Component.translatable("entitystudio.inspector.remove_component"),
                 () -> removeComponent(component));
         showMenu(host, x, y, menu);
     }
@@ -798,7 +832,8 @@ public class ESObjectInspector implements IConfigurable {
      */
     private static String menuId(Component text) {
         String key = text.getContents() instanceof TranslatableContents translatable
-                ? translatable.getKey() : text.getString();
+                ? translatable.getKey()
+                : text.getString();
         return "es_menu_" + key.substring(key.lastIndexOf('.') + 1);
     }
 
@@ -832,54 +867,57 @@ public class ESObjectInspector implements IConfigurable {
         List<String> companions = missingCompanions(type);
         List<ESComponent> brought = new ArrayList<>(companions.size());
         List<CompoundTag> broughtEnvelopes = new ArrayList<>(companions.size());
-        pushEdit("entitystudio.inspector.history.add", EditAction.of(
-                () -> {
-                    // the way it was picked makes it — a preset's starting values; a redo reads back the
-                    // envelope the undo recorded, id included
-                    ESComponent created = envelope[0] != null ? ESObject.readComponent(envelope[0], object.uuid(), 0)
-                            : pick.factory().get();
-                    if (created == null) {
-                        return;
-                    }
-                    object.addComponent(created);
-                    live[0] = created.owner() == object ? created : null;
-                    brought.clear();
-                    if (envelope[0] != null) {
-                        for (CompoundTag companionEnvelope : broughtEnvelopes) {
-                            ESComponent companion = ESObject.readComponent(companionEnvelope, object.uuid(), 0);
-                            object.addComponent(companion);
-                            if (companion.owner() == object) {
-                                brought.add(companion);
+        pushEdit(
+                "entitystudio.inspector.history.add",
+                EditAction.of(
+                        () -> {
+                            // the way it was picked makes it — a preset's starting values; a redo reads back the
+                            // envelope the undo recorded, id included
+                            ESComponent created = envelope[0] != null
+                                    ? ESObject.readComponent(envelope[0], object.uuid(), 0)
+                                    : pick.factory().get();
+                            if (created == null) {
+                                return;
                             }
-                        }
-                    } else {
-                        for (String companionId : companions) {
-                            ESComponent companion = ESComponents.create(companionId);
-                            if (companion != null) {
-                                object.addComponent(companion);
-                                if (companion.owner() == object) {
-                                    brought.add(companion);
+                            object.addComponent(created);
+                            live[0] = created.owner() == object ? created : null;
+                            brought.clear();
+                            if (envelope[0] != null) {
+                                for (CompoundTag companionEnvelope : broughtEnvelopes) {
+                                    ESComponent companion = ESObject.readComponent(companionEnvelope, object.uuid(), 0);
+                                    object.addComponent(companion);
+                                    if (companion.owner() == object) {
+                                        brought.add(companion);
+                                    }
+                                }
+                            } else {
+                                for (String companionId : companions) {
+                                    ESComponent companion = ESComponents.create(companionId);
+                                    if (companion != null) {
+                                        object.addComponent(companion);
+                                        if (companion.owner() == object) {
+                                            brought.add(companion);
+                                        }
+                                    }
                                 }
                             }
-                        }
-                    }
-                    InspectorRefresh.request();
-                },
-                () -> {
-                    // companions first, so the thing that asked for them is still there while they go
-                    broughtEnvelopes.clear();
-                    for (ESComponent companion : brought) {
-                        broughtEnvelopes.add(ESObject.writeComponent(companion));
-                        object.removeComponent(companion);
-                    }
-                    brought.clear();
-                    if (live[0] != null) {
-                        envelope[0] = ESObject.writeComponent(live[0]);
-                        object.removeComponent(live[0]);
-                        live[0] = null;
-                    }
-                    InspectorRefresh.request();
-                }));
+                            InspectorRefresh.request();
+                        },
+                        () -> {
+                            // companions first, so the thing that asked for them is still there while they go
+                            broughtEnvelopes.clear();
+                            for (ESComponent companion : brought) {
+                                broughtEnvelopes.add(ESObject.writeComponent(companion));
+                                object.removeComponent(companion);
+                            }
+                            brought.clear();
+                            if (live[0] != null) {
+                                envelope[0] = ESObject.writeComponent(live[0]);
+                                object.removeComponent(live[0]);
+                                live[0] = null;
+                            }
+                            InspectorRefresh.request();
+                        }));
     }
 
     /**
@@ -908,22 +946,24 @@ public class ESObjectInspector implements IConfigurable {
         ESComponent[] live = {component};
         // the envelope, id included: see addComponent
         CompoundTag[] envelope = {ESObject.writeComponent(component)};
-        pushEdit("entitystudio.inspector.history.remove", EditAction.of(
-                () -> {
-                    if (live[0] != null) {
-                        envelope[0] = ESObject.writeComponent(live[0]);
-                        object.removeComponent(live[0]);
-                        live[0] = null;
-                        InspectorRefresh.request();
-                    }
-                },
-                () -> {
-                    ESComponent restored = ESObject.readComponent(envelope[0], object.uuid(), 0);
-                    object.addComponent(restored);
-                    object.setComponentIndex(restored, index);
-                    live[0] = restored.owner() == object ? restored : null;
-                    InspectorRefresh.request();
-                }));
+        pushEdit(
+                "entitystudio.inspector.history.remove",
+                EditAction.of(
+                        () -> {
+                            if (live[0] != null) {
+                                envelope[0] = ESObject.writeComponent(live[0]);
+                                object.removeComponent(live[0]);
+                                live[0] = null;
+                                InspectorRefresh.request();
+                            }
+                        },
+                        () -> {
+                            ESComponent restored = ESObject.readComponent(envelope[0], object.uuid(), 0);
+                            object.addComponent(restored);
+                            object.setComponentIndex(restored, index);
+                            live[0] = restored.owner() == object ? restored : null;
+                            InspectorRefresh.request();
+                        }));
     }
 
     /**
@@ -934,15 +974,17 @@ public class ESObjectInspector implements IConfigurable {
     private void moveComponent(ESComponent component, int delta) {
         int from = object.components().indexOf(component);
         int to = from + delta;
-        pushEdit("entitystudio.inspector.history.move", EditAction.of(
-                () -> {
-                    object.setComponentIndex(component, to);
-                    InspectorRefresh.request();
-                },
-                () -> {
-                    object.setComponentIndex(component, from);
-                    InspectorRefresh.request();
-                }));
+        pushEdit(
+                "entitystudio.inspector.history.move",
+                EditAction.of(
+                        () -> {
+                            object.setComponentIndex(component, to);
+                            InspectorRefresh.request();
+                        },
+                        () -> {
+                            object.setComponentIndex(component, from);
+                            InspectorRefresh.request();
+                        }));
     }
 
     // ---- add ----

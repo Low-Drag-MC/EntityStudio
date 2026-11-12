@@ -26,8 +26,8 @@ public final class WaitGameplayTagRemovedTask extends WaitGameplayTagTask {
     @ScriptDelegate
     public final MulticastDelegate<Void> removed = new MulticastDelegate<>();
 
-    private WaitGameplayTagRemovedTask(AbilityActivation run, @Nullable GameplayTag tag, @Nullable Entity external,
-                                       boolean onlyTriggerOnce) {
+    private WaitGameplayTagRemovedTask(
+            AbilityActivation run, @Nullable GameplayTag tag, @Nullable Entity external, boolean onlyTriggerOnce) {
         super(run, tag, external, onlyTriggerOnce);
     }
 
@@ -43,8 +43,10 @@ public final class WaitGameplayTagRemovedTask extends WaitGameplayTagTask {
      */
     @ScriptCallable
     public static WaitGameplayTagRemovedTask waitGameplayTagRemove(
-            @ScriptPin(hidden = true) AbilityActivation owningAbility, GameplayTag tag,
-            @Nullable Entity inOptionalExternalTarget, boolean onlyTriggerOnce) {
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            GameplayTag tag,
+            @Nullable Entity inOptionalExternalTarget,
+            boolean onlyTriggerOnce) {
         return new WaitGameplayTagRemovedTask(owningAbility, tag, inOptionalExternalTarget, onlyTriggerOnce);
     }
 

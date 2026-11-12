@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.material;
 
-import net.minecraft.nbt.CompoundTag;
-
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import net.minecraft.nbt.CompoundTag;
 
 /**
  * A kind of {@link Material}: its id, how its settings are written and read, and its display name.
@@ -19,8 +18,11 @@ public final class MaterialType<M extends Material> {
     private final BiFunction<String, CompoundTag, M> read;
     private final Function<M, CompoundTag> write;
 
-    private MaterialType(String id, Class<M> materialClass, BiFunction<String, CompoundTag, M> read,
-                         Function<M, CompoundTag> write) {
+    private MaterialType(
+            String id,
+            Class<M> materialClass,
+            BiFunction<String, CompoundTag, M> read,
+            Function<M, CompoundTag> write) {
         this.id = id;
         this.materialClass = materialClass;
         this.read = read;
@@ -31,9 +33,11 @@ public final class MaterialType<M extends Material> {
      * @param read  a material from its name and the settings {@code write} produced
      * @param write the settings, without the name — the asset file carries the name beside them
      */
-    public static <M extends Material> MaterialType<M> of(String id, Class<M> materialClass,
-                                                          BiFunction<String, CompoundTag, M> read,
-                                                          Function<M, CompoundTag> write) {
+    public static <M extends Material> MaterialType<M> of(
+            String id,
+            Class<M> materialClass,
+            BiFunction<String, CompoundTag, M> read,
+            Function<M, CompoundTag> write) {
         return new MaterialType<>(id, materialClass, read, write);
     }
 

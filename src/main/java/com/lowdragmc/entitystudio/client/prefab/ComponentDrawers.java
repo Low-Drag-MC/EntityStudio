@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.client.prefab;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
-
 import java.util.Arrays;
 
 /**
@@ -26,15 +25,13 @@ public final class ComponentDrawers {
 
     private static IComponentDrawer<?>[] byIndex = new IComponentDrawer<?>[0];
 
-    private ComponentDrawers() {
-    }
+    private ComponentDrawers() {}
 
     public static <T extends ESComponent> void register(ESComponentType type, IComponentDrawer<T> drawer) {
         int index = type.localIndex();
         if (index < 0) {
-            throw new IllegalArgumentException(
-                    "a drawer was registered against the unregistered type '" + type.id()
-                            + "' — register the type with ESComponents first, or it can never be drawn");
+            throw new IllegalArgumentException("a drawer was registered against the unregistered type '" + type.id()
+                    + "' — register the type with ESComponents first, or it can never be drawn");
         }
         if (index >= byIndex.length) {
             // grown to the registry's size rather than to this index, because the next registration
@@ -54,7 +51,7 @@ public final class ComponentDrawers {
     public static void draw(ESComponent component, PrefabRenderContext context) {
         int index = component.componentType().localIndex();
         if (index < 0 || index >= byIndex.length) {
-            return;   // unregistered, or registered after this array was last grown
+            return; // unregistered, or registered after this array was last grown
         }
         IComponentDrawer<ESComponent> drawer = (IComponentDrawer<ESComponent>) byIndex[index];
         if (drawer != null) {
@@ -80,8 +77,8 @@ public final class ComponentDrawers {
     public static boolean bounds(ESComponent component, RenderBox out) {
         ESComponentType type = component.componentType();
         int index = type.localIndex();
-        IComponentDrawer<ESComponent> drawer = index < 0 || index >= byIndex.length ? null
-                : (IComponentDrawer<ESComponent>) byIndex[index];
+        IComponentDrawer<ESComponent> drawer =
+                index < 0 || index >= byIndex.length ? null : (IComponentDrawer<ESComponent>) byIndex[index];
         if (drawer == null) {
             return !DRAWN_ELSEWHERE.contains(type);
         }

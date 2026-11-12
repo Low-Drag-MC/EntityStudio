@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.core.debug;
 
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import java.util.List;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
-
-import java.util.List;
 
 /**
  * One body's gameplay state, as a reading taken on the server — what the ability debugger draws, and the only form
@@ -30,12 +29,13 @@ import java.util.List;
  *                           {@code showdebug abilitysystem} lists beside the owned tags
  *                           ({@code AbilitySystemComponent.cpp:2741-2759})
  */
-public record AbilityDebugSnapshot(Cheats cheats,
-                                   List<Attribute> attributes,
-                                   List<Effect> effects,
-                                   List<Ability> abilities,
-                                   List<Tag> tags,
-                                   List<BlockedTag> blockedAbilityTags) {
+public record AbilityDebugSnapshot(
+        Cheats cheats,
+        List<Attribute> attributes,
+        List<Effect> effects,
+        List<Ability> abilities,
+        List<Tag> tags,
+        List<BlockedTag> blockedAbilityTags) {
 
     /** The longest a task's own description may be — a mod's task could say anything, and the wire takes 32767. */
     public static final int TASK_TEXT_CAP = 200;
@@ -50,12 +50,14 @@ public record AbilityDebugSnapshot(Cheats cheats,
 
         public static final Cheats NONE = new Cheats(false, false, 1f);
 
-        public static final StreamCodec<RegistryFriendlyByteBuf, Cheats> STREAM_CODEC =
-                StreamCodec.composite(
-                        ByteBufCodecs.BOOL, Cheats::ignoreCooldowns,
-                        ByteBufCodecs.BOOL, Cheats::ignoreCosts,
-                        ByteBufCodecs.FLOAT, Cheats::globalAbilityScale,
-                        Cheats::new);
+        public static final StreamCodec<RegistryFriendlyByteBuf, Cheats> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.BOOL,
+                Cheats::ignoreCooldowns,
+                ByteBufCodecs.BOOL,
+                Cheats::ignoreCosts,
+                ByteBufCodecs.FLOAT,
+                Cheats::globalAbilityScale,
+                Cheats::new);
 
         /** Whether any is changing what happens. */
         public boolean anyOn() {
@@ -74,12 +76,14 @@ public record AbilityDebugSnapshot(Cheats cheats,
      */
     public record Modifier(int effectHandle, ModOp op, float magnitude) {
 
-        public static final StreamCodec<RegistryFriendlyByteBuf, Modifier> STREAM_CODEC =
-                StreamCodec.composite(
-                        ByteBufCodecs.VAR_INT, Modifier::effectHandle,
-                        ByteBufCodecs.STRING_UTF8.map(ModOp::byName, ModOp::name), Modifier::op,
-                        ByteBufCodecs.FLOAT, Modifier::magnitude,
-                        Modifier::new);
+        public static final StreamCodec<RegistryFriendlyByteBuf, Modifier> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT,
+                Modifier::effectHandle,
+                ByteBufCodecs.STRING_UTF8.map(ModOp::byName, ModOp::name),
+                Modifier::op,
+                ByteBufCodecs.FLOAT,
+                Modifier::magnitude,
+                Modifier::new);
     }
 
     /**
@@ -87,8 +91,15 @@ public record AbilityDebugSnapshot(Cheats cheats,
      *                   executions is a bug
      * @param replicated whether a client would have been told this one at all
      */
-    public record Attribute(String id, float base, float current, float min, float max,
-                            boolean meta, boolean replicated, List<Modifier> modifiers) {
+    public record Attribute(
+            String id,
+            float base,
+            float current,
+            float min,
+            float max,
+            boolean meta,
+            boolean replicated,
+            List<Modifier> modifiers) {
 
         private static final StreamCodec<RegistryFriendlyByteBuf, List<Modifier>> MODIFIERS =
                 Modifier.STREAM_CODEC.apply(ByteBufCodecs.list());
@@ -97,8 +108,8 @@ public record AbilityDebugSnapshot(Cheats cheats,
          * ⚠️ By hand because {@code StreamCodec.composite} stops at six fields and this has eight. The write and read
          * order must match; only the round-trip test checks it.
          */
-        public static final StreamCodec<RegistryFriendlyByteBuf, Attribute> STREAM_CODEC =
-                StreamCodec.of((buffer, value) -> {
+        public static final StreamCodec<RegistryFriendlyByteBuf, Attribute> STREAM_CODEC = StreamCodec.of(
+                (buffer, value) -> {
                     buffer.writeUtf(value.id());
                     buffer.writeFloat(value.base());
                     buffer.writeFloat(value.current());
@@ -107,9 +118,16 @@ public record AbilityDebugSnapshot(Cheats cheats,
                     buffer.writeBoolean(value.meta());
                     buffer.writeBoolean(value.replicated());
                     MODIFIERS.encode(buffer, value.modifiers());
-                }, buffer -> new Attribute(buffer.readUtf(),
-                        buffer.readFloat(), buffer.readFloat(), buffer.readFloat(), buffer.readFloat(),
-                        buffer.readBoolean(), buffer.readBoolean(), MODIFIERS.decode(buffer)));
+                },
+                buffer -> new Attribute(
+                        buffer.readUtf(),
+                        buffer.readFloat(),
+                        buffer.readFloat(),
+                        buffer.readFloat(),
+                        buffer.readFloat(),
+                        buffer.readBoolean(),
+                        buffer.readBoolean(),
+                        MODIFIERS.decode(buffer)));
 
         /** Whether anything is acting on it — the one glance that says "this number is not the base". */
         public boolean isModified() {
@@ -123,12 +141,14 @@ public record AbilityDebugSnapshot(Cheats cheats,
      */
     public record EffectMod(String attribute, ModOp op, float magnitude) {
 
-        public static final StreamCodec<RegistryFriendlyByteBuf, EffectMod> STREAM_CODEC =
-                StreamCodec.composite(
-                        ByteBufCodecs.STRING_UTF8, EffectMod::attribute,
-                        ByteBufCodecs.STRING_UTF8.map(ModOp::byName, ModOp::name), EffectMod::op,
-                        ByteBufCodecs.FLOAT, EffectMod::magnitude,
-                        EffectMod::new);
+        public static final StreamCodec<RegistryFriendlyByteBuf, EffectMod> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8,
+                EffectMod::attribute,
+                ByteBufCodecs.STRING_UTF8.map(ModOp::byName, ModOp::name),
+                EffectMod::op,
+                ByteBufCodecs.FLOAT,
+                EffectMod::magnitude,
+                EffectMod::new);
     }
 
     /**
@@ -138,9 +158,19 @@ public record AbilityDebugSnapshot(Cheats cheats,
      * @param grantedTags what it grants, its application's included — Unreal's {@code Granted Tags} line
      * @param mods        its modifiers, one stack's worth each
      */
-    public record Effect(int handle, String id, float remaining, float duration, float period,
-                         float untilNextTick, int stacks, int level, boolean inhibited, int sourceId,
-                         List<String> grantedTags, List<EffectMod> mods) {
+    public record Effect(
+            int handle,
+            String id,
+            float remaining,
+            float duration,
+            float period,
+            float untilNextTick,
+            int stacks,
+            int level,
+            boolean inhibited,
+            int sourceId,
+            List<String> grantedTags,
+            List<EffectMod> mods) {
 
         private static final StreamCodec<io.netty.buffer.ByteBuf, List<String>> STRINGS =
                 ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list());
@@ -148,8 +178,8 @@ public record AbilityDebugSnapshot(Cheats cheats,
                 EffectMod.STREAM_CODEC.apply(ByteBufCodecs.list());
 
         /** ⚠️ By hand, for the reason {@link Attribute#STREAM_CODEC} gives — twelve fields, six allowed. */
-        public static final StreamCodec<RegistryFriendlyByteBuf, Effect> STREAM_CODEC =
-                StreamCodec.of((buffer, value) -> {
+        public static final StreamCodec<RegistryFriendlyByteBuf, Effect> STREAM_CODEC = StreamCodec.of(
+                (buffer, value) -> {
                     buffer.writeVarInt(value.handle());
                     buffer.writeUtf(value.id());
                     buffer.writeFloat(value.remaining());
@@ -162,10 +192,20 @@ public record AbilityDebugSnapshot(Cheats cheats,
                     buffer.writeVarInt(value.sourceId());
                     STRINGS.encode(buffer, value.grantedTags());
                     MODS.encode(buffer, value.mods());
-                }, buffer -> new Effect(buffer.readVarInt(), buffer.readUtf(),
-                        buffer.readFloat(), buffer.readFloat(), buffer.readFloat(), buffer.readFloat(),
-                        buffer.readVarInt(), buffer.readVarInt(), buffer.readBoolean(),
-                        buffer.readVarInt(), STRINGS.decode(buffer), MODS.decode(buffer)));
+                },
+                buffer -> new Effect(
+                        buffer.readVarInt(),
+                        buffer.readUtf(),
+                        buffer.readFloat(),
+                        buffer.readFloat(),
+                        buffer.readFloat(),
+                        buffer.readFloat(),
+                        buffer.readVarInt(),
+                        buffer.readVarInt(),
+                        buffer.readBoolean(),
+                        buffer.readVarInt(),
+                        STRINGS.decode(buffer),
+                        MODS.decode(buffer)));
 
         public Effect {
             grantedTags = grantedTags == null ? List.of() : List.copyOf(grantedTags);
@@ -182,11 +222,12 @@ public record AbilityDebugSnapshot(Cheats cheats,
      */
     public record Run(String mode, List<String> tasks) {
 
-        public static final StreamCodec<RegistryFriendlyByteBuf, Run> STREAM_CODEC =
-                StreamCodec.composite(
-                        ByteBufCodecs.STRING_UTF8, Run::mode,
-                        ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), Run::tasks,
-                        Run::new);
+        public static final StreamCodec<RegistryFriendlyByteBuf, Run> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8,
+                Run::mode,
+                ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()),
+                Run::tasks,
+                Run::new);
 
         public Run {
             tasks = tasks == null ? List.of() : List.copyOf(tasks);
@@ -208,16 +249,25 @@ public record AbilityDebugSnapshot(Cheats cheats,
      *                          Unreal's Visual Logger snapshot ({@code AbilitySystemComponent.cpp:2041-2051})
      * @param runs              each run going
      */
-    public record Ability(String id, int level, int activeCount, String blockedBy, int inputId, boolean inputPressed,
-                          boolean inputBlocked, float cooldownRemaining, float cooldownDuration, int grantingEffect,
-                          List<Run> runs) {
+    public record Ability(
+            String id,
+            int level,
+            int activeCount,
+            String blockedBy,
+            int inputId,
+            boolean inputPressed,
+            boolean inputBlocked,
+            float cooldownRemaining,
+            float cooldownDuration,
+            int grantingEffect,
+            List<Run> runs) {
 
         private static final StreamCodec<RegistryFriendlyByteBuf, List<Run>> RUNS =
                 Run.STREAM_CODEC.apply(ByteBufCodecs.list());
 
         /** ⚠️ By hand, for the reason {@link Attribute#STREAM_CODEC} gives — eleven fields, six allowed. */
-        public static final StreamCodec<RegistryFriendlyByteBuf, Ability> STREAM_CODEC =
-                StreamCodec.of((buffer, value) -> {
+        public static final StreamCodec<RegistryFriendlyByteBuf, Ability> STREAM_CODEC = StreamCodec.of(
+                (buffer, value) -> {
                     buffer.writeUtf(value.id());
                     buffer.writeVarInt(value.level());
                     buffer.writeVarInt(value.activeCount());
@@ -229,9 +279,19 @@ public record AbilityDebugSnapshot(Cheats cheats,
                     buffer.writeFloat(value.cooldownDuration());
                     buffer.writeVarInt(value.grantingEffect());
                     RUNS.encode(buffer, value.runs());
-                }, buffer -> new Ability(buffer.readUtf(), buffer.readVarInt(), buffer.readVarInt(), buffer.readUtf(),
-                        buffer.readVarInt(), buffer.readBoolean(), buffer.readBoolean(), buffer.readFloat(),
-                        buffer.readFloat(), buffer.readVarInt(), RUNS.decode(buffer)));
+                },
+                buffer -> new Ability(
+                        buffer.readUtf(),
+                        buffer.readVarInt(),
+                        buffer.readVarInt(),
+                        buffer.readUtf(),
+                        buffer.readVarInt(),
+                        buffer.readBoolean(),
+                        buffer.readBoolean(),
+                        buffer.readFloat(),
+                        buffer.readFloat(),
+                        buffer.readVarInt(),
+                        RUNS.decode(buffer)));
 
         public Ability {
             blockedBy = blockedBy == null ? "" : blockedBy;
@@ -251,12 +311,14 @@ public record AbilityDebugSnapshot(Cheats cheats,
      */
     public record BlockedTag(String name, int count, boolean byEffect) {
 
-        public static final StreamCodec<RegistryFriendlyByteBuf, BlockedTag> STREAM_CODEC =
-                StreamCodec.composite(
-                        ByteBufCodecs.STRING_UTF8, BlockedTag::name,
-                        ByteBufCodecs.VAR_INT, BlockedTag::count,
-                        ByteBufCodecs.BOOL, BlockedTag::byEffect,
-                        BlockedTag::new);
+        public static final StreamCodec<RegistryFriendlyByteBuf, BlockedTag> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8,
+                BlockedTag::name,
+                ByteBufCodecs.VAR_INT,
+                BlockedTag::count,
+                ByteBufCodecs.BOOL,
+                BlockedTag::byEffect,
+                BlockedTag::new);
     }
 
     /**
@@ -265,23 +327,30 @@ public record AbilityDebugSnapshot(Cheats cheats,
      */
     public record Tag(String name, int count, boolean replicated) {
 
-        public static final StreamCodec<RegistryFriendlyByteBuf, Tag> STREAM_CODEC =
-                StreamCodec.composite(
-                        ByteBufCodecs.STRING_UTF8, Tag::name,
-                        ByteBufCodecs.VAR_INT, Tag::count,
-                        ByteBufCodecs.BOOL, Tag::replicated,
-                        Tag::new);
+        public static final StreamCodec<RegistryFriendlyByteBuf, Tag> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8,
+                Tag::name,
+                ByteBufCodecs.VAR_INT,
+                Tag::count,
+                ByteBufCodecs.BOOL,
+                Tag::replicated,
+                Tag::new);
     }
 
-    public static final StreamCodec<RegistryFriendlyByteBuf, AbilityDebugSnapshot> STREAM_CODEC =
-            StreamCodec.composite(
-                    Cheats.STREAM_CODEC, AbilityDebugSnapshot::cheats,
-                    Attribute.STREAM_CODEC.apply(ByteBufCodecs.list()), AbilityDebugSnapshot::attributes,
-                    Effect.STREAM_CODEC.apply(ByteBufCodecs.list()), AbilityDebugSnapshot::effects,
-                    Ability.STREAM_CODEC.apply(ByteBufCodecs.list()), AbilityDebugSnapshot::abilities,
-                    Tag.STREAM_CODEC.apply(ByteBufCodecs.list()), AbilityDebugSnapshot::tags,
-                    BlockedTag.STREAM_CODEC.apply(ByteBufCodecs.list()), AbilityDebugSnapshot::blockedAbilityTags,
-                    AbilityDebugSnapshot::new);
+    public static final StreamCodec<RegistryFriendlyByteBuf, AbilityDebugSnapshot> STREAM_CODEC = StreamCodec.composite(
+            Cheats.STREAM_CODEC,
+            AbilityDebugSnapshot::cheats,
+            Attribute.STREAM_CODEC.apply(ByteBufCodecs.list()),
+            AbilityDebugSnapshot::attributes,
+            Effect.STREAM_CODEC.apply(ByteBufCodecs.list()),
+            AbilityDebugSnapshot::effects,
+            Ability.STREAM_CODEC.apply(ByteBufCodecs.list()),
+            AbilityDebugSnapshot::abilities,
+            Tag.STREAM_CODEC.apply(ByteBufCodecs.list()),
+            AbilityDebugSnapshot::tags,
+            BlockedTag.STREAM_CODEC.apply(ByteBufCodecs.list()),
+            AbilityDebugSnapshot::blockedAbilityTags,
+            AbilityDebugSnapshot::new);
 
     public AbilityDebugSnapshot {
         cheats = cheats == null ? Cheats.NONE : cheats;
@@ -293,7 +362,10 @@ public record AbilityDebugSnapshot(Cheats cheats,
     }
 
     public boolean hasAnything() {
-        return !attributes.isEmpty() || !effects.isEmpty() || !abilities.isEmpty() || !tags.isEmpty()
+        return !attributes.isEmpty()
+                || !effects.isEmpty()
+                || !abilities.isEmpty()
+                || !tags.isEmpty()
                 || !blockedAbilityTags.isEmpty();
     }
 

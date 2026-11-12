@@ -1,148 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
-import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
-import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
-import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
-import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
-import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
-import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.clip.BlendSpace;
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.collision.EsShape;
-import com.lowdragmc.entitystudio.core.combo.ComboGraph;
-import com.lowdragmc.entitystudio.core.combo.ComboLink;
-import com.lowdragmc.entitystudio.core.combo.ComboMove;
-import com.lowdragmc.entitystudio.gui.editor.resource.ComboGraphResource;
-import com.lowdragmc.entitystudio.core.effects.EffectComponents;
-import com.lowdragmc.entitystudio.core.effects.EffectDuration;
-import com.lowdragmc.entitystudio.core.effects.Stacking;
-import com.lowdragmc.entitystudio.core.montage.Montage;
-import com.lowdragmc.entitystudio.core.montage.MontageBlend;
-import com.lowdragmc.entitystudio.core.montage.MontageSection;
-import com.lowdragmc.entitystudio.core.montage.MontageSegment;
-import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
-import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
-import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
-import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
-import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
-import com.lowdragmc.entitystudio.gui.editor.ability.AbilitySetDocument;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraph;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraphModel;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineNodeModel;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.StateNodeModel;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.PoseSnapshotEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RigidBodyEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
-import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySimulationSpace;
-import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
-import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RowListOption;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.StrideWarpingEditorNode;
-import com.lowdragmc.entitystudio.core.animgraph.control.BoneAxis;
-import com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition;
-import com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingFootDefinition;
-import com.lowdragmc.entitystudio.core.animgraph.control.WarpingEvaluationMode;
-import com.lowdragmc.entitystudio.core.skeleton.BoneName;
-import com.lowdragmc.entitystudio.gui.editor.effects.EffectComponentRow;
-import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
-import com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.Turn;
-import com.lowdragmc.entitystudio.gui.editor.importer.ImportSelection;
-import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettings;
-import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
-import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
-import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
-import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
-import com.lowdragmc.entitystudio.gui.editor.resource.AbilitySetResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
-import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
-import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
-import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
-import com.lowdragmc.entitystudio.runtime.collision.Body;
-import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
-import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
-import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
-import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
-import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
-import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
-import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
-import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
-import com.lowdragmc.entitystudio.runtime.notify.SteeredBy;
-import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
-import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
-import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
-import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
-import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
-import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.flow.SelectNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.logic.NotNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.math.ClampNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.math.SubtractNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.math.MaxNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.math.MinNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.math.MultiplyNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.mc.geometry.BlockPosNodes;
-import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
-import com.lowdragmc.kilagraph.graph.core.PortIds;
-import com.lowdragmc.lowdraglib2.Platform;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-import org.joml.Vector3f;
-
-import java.io.File;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.function.Consumer;
-
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DIRECTION;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.FACING;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.GROUNDED;
@@ -174,6 +31,148 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.require;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
+import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
+import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
+import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
+import com.lowdragmc.entitystudio.core.animgraph.control.BoneAxis;
+import com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition;
+import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySimulationSpace;
+import com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingFootDefinition;
+import com.lowdragmc.entitystudio.core.animgraph.control.WarpingEvaluationMode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.combo.ComboGraph;
+import com.lowdragmc.entitystudio.core.combo.ComboLink;
+import com.lowdragmc.entitystudio.core.combo.ComboMove;
+import com.lowdragmc.entitystudio.core.effects.EffectComponents;
+import com.lowdragmc.entitystudio.core.effects.EffectDuration;
+import com.lowdragmc.entitystudio.core.effects.Stacking;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageBlend;
+import com.lowdragmc.entitystudio.core.montage.MontageSection;
+import com.lowdragmc.entitystudio.core.montage.MontageSegment;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
+import com.lowdragmc.entitystudio.core.skeleton.BoneName;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
+import com.lowdragmc.entitystudio.gui.editor.ability.AbilitySetDocument;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraphModel;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineNodeModel;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.StateNodeModel;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.PoseSnapshotEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RigidBodyEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RowListOption;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.StrideWarpingEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.effects.EffectComponentRow;
+import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
+import com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.Turn;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportSelection;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettings;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
+import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.gui.editor.resource.AbilitySetResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ComboGraphResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
+import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
+import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
+import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
+import com.lowdragmc.entitystudio.runtime.notify.SteeredBy;
+import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
+import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
+import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.flow.SelectNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.logic.NotNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.ClampNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.MaxNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.MinNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.MultiplyNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.SubtractNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.geometry.BlockPosNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
+import com.lowdragmc.kilagraph.graph.core.PortIds;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 /**
  * <b>The snow-parting blade (斩雪刀法), worn by a player</b> — {@code snow_sword.glb} built into a prefab whose every
@@ -235,8 +234,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  */
 public final class SnowSwordExample {
 
-    private SnowSwordExample() {
-    }
+    private SnowSwordExample() {}
 
     /** The source file, in the library's {@code sources/} folder — {@code 斩雪刀法.glb}, renamed. */
     public static final String SOURCE = "snow_sword.glb";
@@ -261,6 +259,7 @@ public final class SnowSwordExample {
     public static final float JUMP_VELOCITY = 11.2f;
     /** How far a cycle's rate may follow the body's speed, either way. */
     static final float MIN_RATE = 0.5f;
+
     static final float MAX_RATE = 2f;
     /**
      * When the landing hands back to standing: 0.85 of its 1.82 s — after the crouch, before it stands up stepping
@@ -289,6 +288,7 @@ public final class SnowSwordExample {
     public static final String RUN_RATE = "RunRate";
     /** Whether the body is being asked to move — the request, not the body, which a montage also moves. */
     public static final String MOVING = "Moving";
+
     public static final String SPRINTING = "Sprinting";
     /** How fast the body goes over the ground — what Stride Warping holds the walk's own speed against. */
     public static final String LOCOMOTION_SPEED = "LocomotionSpeed";
@@ -298,6 +298,7 @@ public final class SnowSwordExample {
     public static final String GET_UP_ALPHA = "GetUpAlpha";
     /** Whether it lay as a ragdoll at the last update */
     public static final String WAS_DOWN = "WasDown";
+
     private static final float GET_UP_SECONDS = 0.3f;
 
     // ---- the legs ----
@@ -309,11 +310,10 @@ public final class SnowSwordExample {
      * One leg: the foot, which hangs at the shin's tail and so is its own IK goal (the shape hf_man's IK markers
      * have), the shin, and the thigh the leg hangs from.
      */
-    public record Leg(String foot, String shin, String thigh) {
-    }
+    public record Leg(String foot, String shin, String thigh) {}
 
-    public static final List<Leg> LEGS = List.of(new Leg("Foot_L", "Xiaotui_L", "Datui_L"),
-            new Leg("Foot_R", "Xiaotui_R", "Datui_R"));
+    public static final List<Leg> LEGS =
+            List.of(new Leg("Foot_L", "Xiaotui_L", "Datui_L"), new Leg("Foot_R", "Xiaotui_R", "Datui_R"));
 
     // ---- the montages ----
 
@@ -322,14 +322,19 @@ public final class SnowSwordExample {
      * input lock's — a track each, because they overlap. A reaction's committed window is on its montage's first.
      */
     static final int INTERRUPT_TRACK = 0;
+
     static final int NEXT_TRACK = 1;
     public static final int ATTACK_TRACK = 2;
     static final int CANCEL_TRACK = 3;
     static final int LOCK_TRACK = 4;
     static final int COMMITTED_TRACK = 0;
     private static final NotifyTrack[] MOVE_TRACKS = {
-            new NotifyTrack("Interrupt"), new NotifyTrack("Next"), new NotifyTrack("Attack"), new NotifyTrack("Cancel"),
-            new NotifyTrack("Lock")};
+        new NotifyTrack("Interrupt"),
+        new NotifyTrack("Next"),
+        new NotifyTrack("Attack"),
+        new NotifyTrack("Cancel"),
+        new NotifyTrack("Lock")
+    };
     /**
      * What a move's committed part holds back: jumping and crouching (the user, 2026-10-27: 攻击的时候不可以一边打一边跳).
      * Not the walk — see {@code ComboGraphs.lockWindow}.
@@ -341,16 +346,20 @@ public final class SnowSwordExample {
     public static final String READY_TRACK = "Ready";
     /** The aim windows' tracks: a thing locked onto, carried to and faced; the way a key asked — see {@link #aimWindow}. */
     public static final String AIM_TRACK = "Aim";
+
     public static final String FACE_TRACK = "Face";
     public static final String WAY_TRACK = "Way";
     /** A move handing back to locomotion: slow, because every one of them ends in the stance. */
     static final float MOVE_BLEND_OUT = 0.3f;
+
     static final float BLOCK_BLEND = 0.15f;
     /** A blow's reaction comes in all but at once: it is the blow landing. */
     static final float REACTION_BLEND_IN = 0.08f;
+
     public static final String BLOCK = "Block";
     /** The block raised again by the key still held — the same montage, from its loop ({@link SnowSwordMoves#BLOCK_HELD_INPUT}). */
     public static final String BLOCK_HELD = "BlockHeld";
+
     public static final String BLOCKED = "Blocked";
     public static final String PARRY = "Parry";
     public static final String KNOCKED = "Knocked";
@@ -361,11 +370,11 @@ public final class SnowSwordExample {
      * this file carries a turn; the mover's turn — the camera and the keys — composes ({@code allowTurnDuringRootMotion} on),
      * unless the play is aimed, which locks it (see the class javadoc).
      */
-    static final RootMotionMix MOVE_MIX = new RootMotionMix(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY,
-            RootMotionTurn.MOVER_SETTING);
+    static final RootMotionMix MOVE_MIX =
+            new RootMotionMix(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, RootMotionTurn.MOVER_SETTING);
     /** A reaction's: the same, and locked — nothing turns a body being thrown back. */
-    static final RootMotionMix REACTION_MIX = new RootMotionMix(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY,
-            RootMotionTurn.LOCKED);
+    static final RootMotionMix REACTION_MIX =
+            new RootMotionMix(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, RootMotionTurn.LOCKED);
 
     // ---- the blade ----
 
@@ -395,6 +404,7 @@ public final class SnowSwordExample {
     public static final String GUARD = "Guard";
     /** Whether the next parry is the second of the two — the guard's own variable, turned over by every parry. */
     static final String PARRY_SIDE_VAR = "secondParry";
+
     public static final String BLOCK_SOUND = "minecraft:item.shield.block";
     public static final String PARRY_SOUND = "minecraft:block.anvil.land";
 
@@ -403,10 +413,13 @@ public final class SnowSwordExample {
      * montage plays ({@link ComboGraphs#blockGraph}). A move it cuts or waits for says so on the move's montage
      * (an Interruptible Window — see {@link SnowSwordMoves}, "What cuts a move").
      */
-    static final Turn BLOCK_TURN = new Turn(SnowSwordMoves.FIRM_COMMITTED, SnowSwordMoves.REACTION_WAITING,
+    static final Turn BLOCK_TURN = new Turn(
+            SnowSwordMoves.FIRM_COMMITTED,
+            SnowSwordMoves.REACTION_WAITING,
             SnowSwordMoves.startingTag(SnowSwordMoves.REACTION_WAITING));
     /** A parry's and a knock back's: at once — the server has decided they are happening. */
     static final Turn PARRY_TURN = Turn.reaction(SnowSwordMoves.startingTag(SnowSwordMoves.PARRY_COMMITTED));
+
     static final Turn KNOCKED_TURN = Turn.reaction(SnowSwordMoves.startingTag(SnowSwordMoves.KNOCKED_COMMITTED));
 
     /**
@@ -416,12 +429,22 @@ public final class SnowSwordExample {
      *                    and the jump — and {@code landRef}, the one it plays as authored
      * @param physicsTwinRef the same character with its mover's physics backend on, when asked for; else null
      */
-    public record Installed(ResourceLocation prefabRef, String folder, String blueprintRef, String walkSpaceRef,
-                            Map<String, String> montages, Map<String, String> abilities, Map<String, String> effects,
-                            String abilitySetRef, String tagTableRef, String guardScriptRef,
-                            SnowSwordInput.Built input, List<String> lockedClips, String landRef, String comboGraphRef,
-                            @Nullable ResourceLocation physicsTwinRef) {
-    }
+    public record Installed(
+            ResourceLocation prefabRef,
+            String folder,
+            String blueprintRef,
+            String walkSpaceRef,
+            Map<String, String> montages,
+            Map<String, String> abilities,
+            Map<String, String> effects,
+            String abilitySetRef,
+            String tagTableRef,
+            String guardScriptRef,
+            SnowSwordInput.Built input,
+            List<String> lockedClips,
+            String landRef,
+            String comboGraphRef,
+            @Nullable ResourceLocation physicsTwinRef) {}
 
     /** The ability that runs the combo graph — every move — by its key in {@link Installed#abilities}. */
     public static final String MOVES = "Moves";
@@ -451,11 +474,10 @@ public final class SnowSwordExample {
      * what swings trails and meets the world. {@code dress} adds what that character has besides the snow sword's, to
      * its root before it is written (the physics example's keys, doc 56 §20.10).
      */
-    public record OtherModel(SourceModel model, String physicsAssetRef, Consumer<ESObject> dress,
-                             @Nullable String physicsTwin) {
+    public record OtherModel(
+            SourceModel model, String physicsAssetRef, Consumer<ESObject> dress, @Nullable String physicsTwin) {
         public OtherModel(SourceModel model, String physicsAssetRef) {
-            this(model, physicsAssetRef, root -> {
-            }, null);
+            this(model, physicsAssetRef, root -> {}, null);
         }
     }
 
@@ -479,8 +501,8 @@ public final class SnowSwordExample {
     }
 
     /** {@link #install(String, String, String, String)} with another body, when {@code body} is given. */
-    public static Installed install(String sourceFile, String prefix, String prefabName, String folder,
-                                    @Nullable OtherModel body) {
+    public static Installed install(
+            String sourceFile, String prefix, String prefabName, String folder, @Nullable OtherModel body) {
         Registered registered = source(sourceFile);
         SourceModel source = registered.model();
         SourceClips clips = new SourceClips(source.uuid());
@@ -492,22 +514,31 @@ public final class SnowSwordExample {
         String walkR = locked(folder, prefix + "WalkR", clips.require(SnowSwordMoves.clip("walk_r"), "walk right"));
         String run = locked(folder, prefix + "Run", clips.require(SnowSwordMoves.clip("run"), "run"));
         String jump = locked(folder, prefix + "Jump", clips.require(SnowSwordMoves.clip("jump"), "jump"));
-        Locomotion locomotion = new Locomotion(clips.require(SnowSwordMoves.clip("idle"), "idle"), run, jump,
+        Locomotion locomotion = new Locomotion(
+                clips.require(SnowSwordMoves.clip("idle"), "idle"),
+                run,
+                jump,
                 clips.require(SnowSwordMoves.clip("fall_loop"), "fall"),
                 clips.require(SnowSwordMoves.clip("land"), "land"),
-                cycleSpeed(walkF), cycleSpeed(run));
-        String walkRef = write(BlendSpaceResource.INSTANCE, folder, prefix + WALK,
-                walkSpace(prefix, walkF, walkB, walkL, walkR));
+                cycleSpeed(walkF),
+                cycleSpeed(run));
+        String walkRef = write(
+                BlendSpaceResource.INSTANCE, folder, prefix + WALK, walkSpace(prefix, walkF, walkB, walkL, walkR));
         // previewed on the character itself when it has a body of its own: its pose source carries the physics asset
-        PreviewSubject preview = body == null ? PreviewSubject.source(registered.ref())
-                : PreviewSubject.prefab(PrefabLoader.defaultId(PrefabLoader.nameFrom(prefabName)).toString());
+        PreviewSubject preview = body == null
+                ? PreviewSubject.source(registered.ref())
+                : PreviewSubject.prefab(PrefabLoader.defaultId(PrefabLoader.nameFrom(prefabName))
+                        .toString());
         AnimationBlueprint blueprint = buildBlueprint(preview, walkRef, locomotion, body != null);
-        String blueprintRef = write(AnimationBlueprintResource.INSTANCE, folder, prefix + MACHINE,
+        String blueprintRef = write(
+                AnimationBlueprintResource.INSTANCE,
+                folder,
+                prefix + MACHINE,
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
         Map<String, String> effects = new LinkedHashMap<>();
-        String damageRef = write(EffectResource.INSTANCE, folder, prefix + BLOW_DAMAGE,
-                SwordCharacterExample.swingDamage());
+        String damageRef =
+                write(EffectResource.INSTANCE, folder, prefix + BLOW_DAMAGE, SwordCharacterExample.swingDamage());
         effects.put(BLOW_DAMAGE, damageRef);
         String hotBloodRef = write(EffectResource.INSTANCE, folder, prefix + HOT_BLOOD_EFFECT, hotBlood());
         effects.put(HOT_BLOOD_EFFECT, hotBloodRef);
@@ -523,8 +554,7 @@ public final class SnowSwordExample {
             montages.put(move.name(), writeMoveMontage(prefix, folder, move, clips, damageRef));
         }
         // ---- the moves: one combo graph, run by one ability, which aims each move as it starts ----
-        String comboRef = write(ComboGraphResource.INSTANCE, folder, prefix + COMBO,
-                comboGraph(montages, hotBloodRef));
+        String comboRef = write(ComboGraphResource.INSTANCE, folder, prefix + COMBO, comboGraph(montages, hotBloodRef));
         String moves = writeAbility(folder, prefix + MOVES, movesGraph(montages), movesSettings(comboRef));
         abilities.put(MOVES, moves);
         rows.add(new AbilitySetDef.Entry(moves, AbilitySpec.NO_INPUT));
@@ -532,52 +562,97 @@ public final class SnowSwordExample {
         String blockMontage = writeBlockMontage(prefix, folder, clips);
         montages.put(BLOCK, blockMontage);
         // alive through its lowering, which the move keys walk out of as out of a swing's recovery
-        String block = writeAbility(folder, prefix + BLOCK,
-                ComboGraphs.blockGraph(blockMontage, BLOCK_TURN, SnowSwordMoves.BLOCKING, SnowSwordMoves.BLOCK_END,
-                        null, SnowSwordMoves.MOVE, SnowSwordMoves.BLOCK_START),
+        String block = writeAbility(
+                folder,
+                prefix + BLOCK,
+                ComboGraphs.blockGraph(
+                        blockMontage,
+                        BLOCK_TURN,
+                        SnowSwordMoves.BLOCKING,
+                        SnowSwordMoves.BLOCK_END,
+                        null,
+                        SnowSwordMoves.MOVE,
+                        SnowSwordMoves.BLOCK_START),
                 blockSettings(SnowSwordMoves.BLOCK_ABILITY));
         abilities.put(BLOCK, block);
         rows.add(new AbilitySetDef.Entry(block, SnowSwordMoves.BLOCK_INPUT));
         // and raised again by the key still held: straight into the loop — only a press opens a parry. A press as it
         // lowers is the pressed block's (input 1, which this one's key is not), and cuts it
-        String blockHeld = writeAbility(folder, prefix + BLOCK_HELD,
-                ComboGraphs.blockGraph(blockMontage, BLOCK_TURN, SnowSwordMoves.BLOCKING, SnowSwordMoves.BLOCK_END,
-                        SnowSwordMoves.BLOCK_LOOP, SnowSwordMoves.MOVE, null),
+        String blockHeld = writeAbility(
+                folder,
+                prefix + BLOCK_HELD,
+                ComboGraphs.blockGraph(
+                        blockMontage,
+                        BLOCK_TURN,
+                        SnowSwordMoves.BLOCKING,
+                        SnowSwordMoves.BLOCK_END,
+                        SnowSwordMoves.BLOCK_LOOP,
+                        SnowSwordMoves.MOVE,
+                        null),
                 blockSettings(SnowSwordMoves.BLOCK_HELD_ABILITY));
         abilities.put(BLOCK_HELD, blockHeld);
         rows.add(new AbilitySetDef.Entry(blockHeld, SnowSwordMoves.BLOCK_HELD_INPUT));
 
         // ---- struck: three reactions the server starts, and the script that decides which ----
-        String blocked = writeAbility(folder, prefix + BLOCKED,
+        String blocked = writeAbility(
+                folder,
+                prefix + BLOCKED,
                 ComboGraphs.sectionJumpGraph(blockMontage, SnowSwordMoves.BLOCK_LOOP, SnowSwordMoves.BLOCK_HIT),
-                reactionSettings(SnowSwordMoves.BLOCKED_ABILITY, SnowSwordMoves.BLOCKED_EVENT, List.of(), List.of(),
-                        null, true));
+                reactionSettings(
+                        SnowSwordMoves.BLOCKED_ABILITY,
+                        SnowSwordMoves.BLOCKED_EVENT,
+                        List.of(),
+                        List.of(),
+                        null,
+                        true));
         abilities.put(BLOCKED, blocked);
         rows.add(new AbilitySetDef.Entry(blocked, AbilitySpec.NO_INPUT));
 
         String parryMontage = writeParryMontage(prefix, folder, clips);
         montages.put(PARRY, parryMontage);
-        String parry = writeAbility(folder, prefix + PARRY,
+        String parry = writeAbility(
+                folder,
+                prefix + PARRY,
                 reactionGraph(parryMontage, PARRY_TURN, SnowSwordMoves.PARRY_SWING, SnowSwordMoves.PARRY_SECTIONS),
-                reactionSettings(SnowSwordMoves.PARRY_ABILITY, SnowSwordMoves.PARRIED_EVENT, List.of(),
-                        List.of(SnowSwordMoves.BLOCK_ABILITY), null, true));
+                reactionSettings(
+                        SnowSwordMoves.PARRY_ABILITY,
+                        SnowSwordMoves.PARRIED_EVENT,
+                        List.of(),
+                        List.of(SnowSwordMoves.BLOCK_ABILITY),
+                        null,
+                        true));
         abilities.put(PARRY, parry);
         rows.add(new AbilitySetDef.Entry(parry, AbilitySpec.NO_INPUT));
 
-        String knockedMontage = writeReactionMontage(prefix, folder, KNOCKED,
-                clips.require(SnowSwordMoves.KNOCKED_CLIP, KNOCKED), SnowSwordMoves.KNOCKED_END,
-                SnowSwordMoves.KNOCKED_SLIDE, SnowSwordMoves.KNOCKED_BACK);
+        String knockedMontage = writeReactionMontage(
+                prefix,
+                folder,
+                KNOCKED,
+                clips.require(SnowSwordMoves.KNOCKED_CLIP, KNOCKED),
+                SnowSwordMoves.KNOCKED_END,
+                SnowSwordMoves.KNOCKED_SLIDE,
+                SnowSwordMoves.KNOCKED_BACK);
         montages.put(KNOCKED, knockedMontage);
-        String knocked = writeAbility(folder, prefix + KNOCKED,
+        String knocked = writeAbility(
+                folder,
+                prefix + KNOCKED,
                 reactionGraph(knockedMontage, KNOCKED_TURN, SnowSwordMoves.KNOCKED_BACK, null),
-                reactionSettings(SnowSwordMoves.KNOCKED_ABILITY, SnowSwordMoves.KNOCKED_EVENT, List.of(),
-                        List.of(SnowSwordMoves.BLOCK_ABILITY), null, true));
+                reactionSettings(
+                        SnowSwordMoves.KNOCKED_ABILITY,
+                        SnowSwordMoves.KNOCKED_EVENT,
+                        List.of(),
+                        List.of(SnowSwordMoves.BLOCK_ABILITY),
+                        null,
+                        true));
         abilities.put(KNOCKED, knocked);
         rows.add(new AbilitySetDef.Entry(knocked, AbilitySpec.NO_INPUT));
 
         String guardRef = write(ScriptResource.INSTANCE, folder, prefix + GUARD, guardScript(counterRef));
         String shoveRef = write(ScriptResource.INSTANCE, folder, prefix + SHOVE, shoveScript());
-        String setRef = write(AbilitySetResource.INSTANCE, folder, prefix + "Moves",
+        String setRef = write(
+                AbilitySetResource.INSTANCE,
+                folder,
+                prefix + "Moves",
                 AbilitySetDocument.of(new AbilitySetDef("", rows)));
 
         // its vocabulary, declared: what the tag pickers offer and the Tags panel lists, with what each means.
@@ -587,14 +662,25 @@ public final class SnowSwordExample {
         tags.applyTo("example:" + prefabName);
 
         // a bar over whatever it strikes, as the queen's (TargetHealthBars)
-        ResourceLocation barRef = CharacterExample.writePrefab(prefabName + TargetHealthBars.SUFFIX,
-                TargetHealthBars.bar(write(ScriptResource.INSTANCE, folder, prefix + TargetHealthBars.SCRIPT,
+        ResourceLocation barRef = CharacterExample.writePrefab(
+                prefabName + TargetHealthBars.SUFFIX,
+                TargetHealthBars.bar(write(
+                        ScriptResource.INSTANCE,
+                        folder,
+                        prefix + TargetHealthBars.SCRIPT,
                         TargetHealthBars.barScript())));
-        String marksRef = write(ScriptResource.INSTANCE, folder, prefix + TargetHealthBars.MARKS,
-                TargetHealthBars.marksScript(barRef));
+        String marksRef = write(
+                ScriptResource.INSTANCE, folder, prefix + TargetHealthBars.MARKS, TargetHealthBars.marksScript(barRef));
 
-        ESObject root = buildPrefab(prefabName, body == null ? source : body.model(), blueprintRef, setRef, input,
-                guardRef, marksRef, shoveRef);
+        ESObject root = buildPrefab(
+                prefabName,
+                body == null ? source : body.model(),
+                blueprintRef,
+                setRef,
+                input,
+                guardRef,
+                marksRef,
+                shoveRef);
         if (body != null) {
             AnimationBlueprintComponent graph = root.getComponent(AnimationBlueprintComponent.class);
             if (graph != null) {
@@ -605,15 +691,28 @@ public final class SnowSwordExample {
         ResourceLocation prefabRef = CharacterExample.writePrefab(prefabName, root);
         ResourceLocation twinRef = physicsTwin(body, root);
         AssetLookup.invalidate();
-        return new Installed(prefabRef, folder, blueprintRef, walkRef, montages, abilities, effects, setRef, tagsRef,
-                guardRef, input, List.of(walkF, walkB, walkL, walkR, run, jump), locomotion.land(), comboRef, twinRef);
+        return new Installed(
+                prefabRef,
+                folder,
+                blueprintRef,
+                walkRef,
+                montages,
+                abilities,
+                effects,
+                setRef,
+                tagsRef,
+                guardRef,
+                input,
+                List.of(walkF, walkB, walkL, walkR, run, jump),
+                locomotion.land(),
+                comboRef,
+                twinRef);
     }
 
     // ---- the source ----
 
     /** A library entry for the source: its reference and the model. */
-    record Registered(String ref, SourceModel model) {
-    }
+    record Registered(String ref, SourceModel model) {}
 
     /**
      * <b>The file's import facts, over whatever else an entry says</b> — the ones the importer cannot know and the
@@ -629,8 +728,11 @@ public final class SnowSwordExample {
         Map<ImportedKind, Set<String>> excluded = new java.util.EnumMap<>(ImportedKind.class);
         excluded.putAll(selection.excluded());
         excluded.put(ImportedKind.ANIMATION, left);
-        return over.facingAuthoredForward().withRootMotion(true).withVerticalRootMotion(false)
-                .withRootMotionTurn(false).withSelection(new ImportSelection(selection.skipped(), excluded));
+        return over.facingAuthoredForward()
+                .withRootMotion(true)
+                .withVerticalRootMotion(false)
+                .withRootMotionTurn(false)
+                .withSelection(new ImportSelection(selection.skipped(), excluded));
     }
 
     /**
@@ -649,15 +751,15 @@ public final class SnowSwordExample {
             }
             SourceModel corrected = new SourceModel(found.fileName(), found.uuid(), wanted);
             SourceCache.ensureParsed(corrected);
-            return new Registered(CharacterExample.writeAsset(SourceModelResource.INSTANCE, entry.getValue(),
-                    corrected), corrected);
+            return new Registered(
+                    CharacterExample.writeAsset(SourceModelResource.INSTANCE, entry.getValue(), corrected), corrected);
         }
         if (!new File(SourceCache.sourcesDir(), file).isFile()) {
             throw new IllegalStateException("no " + file + " in " + SourceCache.sourcesDir()
                     + " — put it there (or import it in the Resources panel) and try again");
         }
-        SourceModel model = new SourceModel(file, SourceModel.create(file).uuid(),
-                importSettings(ImportSettings.DEFAULT));
+        SourceModel model =
+                new SourceModel(file, SourceModel.create(file).uuid(), importSettings(ImportSettings.DEFAULT));
         SourceCache.ensureParsed(model);
         String name = file.substring(0, file.lastIndexOf('.'));
         return new Registered(CharacterExample.writeAsset(SourceModelResource.INSTANCE, name, model), model);
@@ -666,9 +768,8 @@ public final class SnowSwordExample {
     // ---- the locomotion ----
 
     /** The clips the machine plays, and how fast the walk and the run cycles were drawn to go. */
-    private record Locomotion(String idle, String run, String jump, String fall, String land, float walkCycle,
-                              float runCycle) {
-    }
+    private record Locomotion(
+            String idle, String run, String jump, String fall, String land, float walkCycle, float runCycle) {}
 
     /**
      * <b>The clip as an editable copy that holds its root at its first frame</b> — {@link Clip#forceRootLock}, for a
@@ -680,11 +781,17 @@ public final class SnowSwordExample {
         if (clip == null || clip.forceRootLock()) {
             return ref;
         }
-        // and its root motion enabled, as an Unreal sequence's must be for its travel to reach a Stride Warping in Graph
+        // and its root motion enabled, as an Unreal sequence's must be for its travel to reach a Stride Warping in
+        // Graph
         // mode (HasRootMotion, AnimSequence.cpp:1702): the lock keeps that travel out of the pose, and the blueprint's
         // mode keeps it off the body
-        return CharacterExample.copiedFrom(ref, write(ClipResource.INSTANCE, folder, assetName,
-                clip.withForceRootLock(true).withRootMotionEnabled(true)));
+        return CharacterExample.copiedFrom(
+                ref,
+                write(
+                        ClipResource.INSTANCE,
+                        folder,
+                        assetName,
+                        clip.withForceRootLock(true).withRootMotionEnabled(true)));
     }
 
     /**
@@ -707,16 +814,20 @@ public final class SnowSwordExample {
      * seam is the same pose from either side, and the axis wraps — the queen's walk.
      */
     private static BlendSpace walkSpace(String prefix, String forward, String back, String left, String right) {
-        return new BlendSpace(prefix + WALK, CharacterExample.directionAxis(), null, List.of(
-                new BlendSpace.Sample(back, -180f, 0f),
-                new BlendSpace.Sample(left, -90f, 0f),
-                new BlendSpace.Sample(forward, 0f, 0f),
-                new BlendSpace.Sample(right, 90f, 0f),
-                new BlendSpace.Sample(back, 180f, 0f)));
+        return new BlendSpace(
+                prefix + WALK,
+                CharacterExample.directionAxis(),
+                null,
+                List.of(
+                        new BlendSpace.Sample(back, -180f, 0f),
+                        new BlendSpace.Sample(left, -90f, 0f),
+                        new BlendSpace.Sample(forward, 0f, 0f),
+                        new BlendSpace.Sample(right, 90f, 0f),
+                        new BlendSpace.Sample(back, 180f, 0f)));
     }
 
-    private static AnimationBlueprint buildBlueprint(PreviewSubject preview, String walkRef, Locomotion clips,
-                                                     boolean rigidBody) {
+    private static AnimationBlueprint buildBlueprint(
+            PreviewSubject preview, String walkRef, Locomotion clips, boolean rigidBody) {
         AnimGraph main = new AnimGraph(true);
         AnimationBlueprint blueprint = new AnimationBlueprint(main);
         blueprint.setPreviewSubject(preview);
@@ -764,8 +875,8 @@ public final class SnowSwordExample {
         }
 
         NodeModel speed = CharacterExample.read(event, mover, MovementComponent.class, "getGroundSpeed", -1100, -240);
-        NodeModel asked = CharacterExample.read(event, mover, MovementComponent.class, "getMovementIntent", -1100,
-                -320);
+        NodeModel asked =
+                CharacterExample.read(event, mover, MovementComponent.class, "getMovementIntent", -1100, -320);
         NodeModel amount = addNode(event, VectorNodes.Length.class, new Vector2f(-1030, -320));
         wire(event, asked, MemberNodes.RESULT, amount, "in");
         NodeModel askedSpeed = addNode(event, MultiplyNode.class, new Vector2f(-960, -300));
@@ -789,21 +900,21 @@ public final class SnowSwordExample {
 
         last = CharacterExample.setFrom(event, last, mover, MovementComponent.class, "getActorYaw", FACING, -1100, -80);
         // the body's own speed, not the request's: what the feet have to cover is where it actually goes
-        last = CharacterExample.setFrom(event, last, mover, MovementComponent.class, "getGroundSpeed",
-                LOCOMOTION_SPEED, -1100, -20);
-        last = CharacterExample.set(event, last, "next", WALK_RATE, rate(event, gated, clips.walkCycle(), -820, 40),
-                "out", -320, 40);
-        last = CharacterExample.set(event, last, "next", RUN_RATE, rate(event, gated, clips.runCycle(), -820, 140),
-                "out", -320, 140);
+        last = CharacterExample.setFrom(
+                event, last, mover, MovementComponent.class, "getGroundSpeed", LOCOMOTION_SPEED, -1100, -20);
+        last = CharacterExample.set(
+                event, last, "next", WALK_RATE, rate(event, gated, clips.walkCycle(), -820, 40), "out", -320, 40);
+        last = CharacterExample.set(
+                event, last, "next", RUN_RATE, rate(event, gated, clips.runCycle(), -820, 140), "out", -320, 140);
 
         NodeModel steering = addNode(event, GreaterThanNode.class, new Vector2f(-820, 240));
         wire(event, amount, "out", steering, "a");
         setInputConstant(steering, "b", AresWitherQueenExample.STEERING_THRESHOLD);
         last = CharacterExample.set(event, last, "next", MOVING, steering, "out", -320, 240);
-        last = CharacterExample.setFrom(event, last, mover, CharacterMovementComponent.class, "isSprinting",
-                SPRINTING, -1100, 340);
-        last = CharacterExample.setFrom(event, last, mover, CharacterMovementComponent.class, "isGrounded",
-                GROUNDED, -1100, 400);
+        last = CharacterExample.setFrom(
+                event, last, mover, CharacterMovementComponent.class, "isSprinting", SPRINTING, -1100, 340);
+        last = CharacterExample.setFrom(
+                event, last, mover, CharacterMovementComponent.class, "isGrounded", GROUNDED, -1100, 400);
         // how fast it rises: the Y of the velocity, so a jump can be told from a fall
         NodeModel velocity = CharacterExample.read(event, mover, MovementComponent.class, "getVelocity", -1100, 460);
         NodeModel rising = addNode(event, VectorNodes.Break.class, new Vector2f(-820, 460));
@@ -814,10 +925,9 @@ public final class SnowSwordExample {
         // was and a stop plays the stop of the way it was going
         NodeModel getFacing = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-1020, 620));
         setOption(getFacing, "var", FACING);
-        NodeModel up = CharacterExample.call(event, last, mover, MovementComponent.class, "getUpDirection", -1020,
-                720);
-        NodeModel direction = CharacterExample.direction(event, asked, MemberNodes.RESULT, getFacing, "out", up,
-                -620, 620);
+        NodeModel up = CharacterExample.call(event, last, mover, MovementComponent.class, "getUpDirection", -1020, 720);
+        NodeModel direction =
+                CharacterExample.direction(event, asked, MemberNodes.RESULT, getFacing, "out", up, -620, 620);
         NodeModel asking = addNode(event, BranchNode.class, new Vector2f(0, 480));
         wire(event, up, "next", asking, "in");
         wire(event, steering, "out", asking, "cond");
@@ -833,8 +943,8 @@ public final class SnowSwordExample {
      * <p>Is Simulating Physics with its Target unwired: the pose source on the blueprint's own object — itself.
      */
     private static void getUp(CustomGraphModelImpl event, NodeModel entry, NodeModel then, float x, float y) {
-        NodeModel lying = addFunction(event, PoseSourceComponent.class, "isSimulatingPhysics", new Vector2f(x + 240,
-                y + 240));
+        NodeModel lying =
+                addFunction(event, PoseSourceComponent.class, "isSimulatingPhysics", new Vector2f(x + 240, y + 240));
         NodeModel down = addNode(event, BranchNode.class, new Vector2f(x + 480, y));
         wire(event, entry, "next", down, "in");
         wire(event, lying, MemberNodes.RESULT, down, "cond");
@@ -862,13 +972,20 @@ public final class SnowSwordExample {
         NodeModel floored = addNode(event, MaxNode.class, new Vector2f(x + 1200, y + 600));
         wire(event, less, "out", floored, "in1");
         setInputConstant(floored, "in2", 0f);
-        NodeModel fade = CharacterExample.set(event, justUp, "falseExec", GET_UP_ALPHA, floored, "out", x + 1440, y + 360);
+        NodeModel fade =
+                CharacterExample.set(event, justUp, "falseExec", GET_UP_ALPHA, floored, "out", x + 1440, y + 360);
         wire(event, fade, "next", then, "in");
     }
 
     /** A {@code Set Variable} of {@code variable} to a constant, after {@code previous}. */
-    private static NodeModel setTo(CustomGraphModelImpl event, NodeModel previous, String previousPort, String variable,
-                                   Object value, float x, float y) {
+    private static NodeModel setTo(
+            CustomGraphModelImpl event,
+            NodeModel previous,
+            String previousPort,
+            String variable,
+            Object value,
+            float x,
+            float y) {
         NodeModel node = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(x, y));
         setOption(node, "var", variable);
         setInputConstant(node, "value", value);
@@ -884,7 +1001,8 @@ public final class SnowSwordExample {
         return clamp(event, ratio, MIN_RATE, MAX_RATE, x + 200, y);
     }
 
-    private static NodeModel clamp(CustomGraphModelImpl graph, NodeModel value, float min, float max, float x, float y) {
+    private static NodeModel clamp(
+            CustomGraphModelImpl graph, NodeModel value, float min, float max, float x, float y) {
         NodeModel clamp = addNode(graph, ClampNode.class, new Vector2f(x, y));
         wire(graph, value, "out", clamp, "in");
         setInputConstant(clamp, "min", min);
@@ -903,8 +1021,12 @@ public final class SnowSwordExample {
         CustomGraphModelImpl model = main.graphModel;
         AnimStateMachineGraph machine = new AnimStateMachineGraph(true);
         model.addLocalSubgraph(machine.graphModel);
-        NodeModel machineNode = model.createNodeWithType(StateMachineNodeModel.class, MACHINE,
-                new Vector2f(-360, 0), null, node -> node.setLocalSubgraph(machine.graphModel),
+        NodeModel machineNode = model.createNodeWithType(
+                StateMachineNodeModel.class,
+                MACHINE,
+                new Vector2f(-360, 0),
+                null,
+                node -> node.setLocalSubgraph(machine.graphModel),
                 SpawnFlags.DEFAULT);
         machineNode.defineNode();
         AnimStateMachineGraphModel sm = (AnimStateMachineGraphModel) machine.graphModel;
@@ -958,9 +1080,12 @@ public final class SnowSwordExample {
             wire(model, slot, "pose", blend, "a");
             wire(model, snapshot, "pose", blend, "b");
             wire(model, alpha, "out", blend, "alpha");
-            // after the moves, so a swing swings what hangs off the body too, and meets the world (the asset says what each
-            // part meets). Component Space with Unreal's sim space settings: half of her going trails her parts, a tenth of
-            // her rising and falling, each clamped — World Space handed a jump's whole kick and its weightless fall to her
+            // after the moves, so a swing swings what hangs off the body too, and meets the world (the asset says what
+            // each
+            // part meets). Component Space with Unreal's sim space settings: half of her going trails her parts, a
+            // tenth of
+            // her rising and falling, each clamped — World Space handed a jump's whole kick and its weightless fall to
+            // her
             // hair and ribbons, and they spun round (doc 56 §23)
             NodeModel physics = addNode(model, RigidBodyEditorNode.class, new Vector2f(520, 0));
             setOption(physics, "simulationSpace", RigidBodySimulationSpace.ComponentSpace.name());
@@ -1047,8 +1172,13 @@ public final class SnowSwordExample {
     private static NodeModel walkState(AnimStateMachineGraphModel sm, String spaceRef, float x, float y) {
         AnimGraph body = new AnimGraph(true);
         sm.addLocalSubgraph(body.graphModel);
-        NodeModel state = sm.createNodeWithType(StateNodeModel.class, WALK, new Vector2f(x, y), null,
-                node -> node.setLocalSubgraph(body.graphModel), SpawnFlags.DEFAULT);
+        NodeModel state = sm.createNodeWithType(
+                StateNodeModel.class,
+                WALK,
+                new Vector2f(x, y),
+                null,
+                node -> node.setLocalSubgraph(body.graphModel),
+                SpawnFlags.DEFAULT);
         state.defineNode();
 
         CustomGraphModelImpl inner = body.graphModel;
@@ -1075,13 +1205,15 @@ public final class SnowSwordExample {
      * {@link SnowSwordMoves} for what the windows mean and where their times come from. Each clip is played up to where
      * it stops ({@link SnowSwordMoves.Move#ends}), one after another.
      */
-    private static String writeMoveMontage(String prefix, String folder, SnowSwordMoves.Move move,
-                                           SourceClips clips, String damageRef) {
+    private static String writeMoveMontage(
+            String prefix, String folder, SnowSwordMoves.Move move, SourceClips clips, String damageRef) {
         List<MontageSegment> segments = new ArrayList<>();
         float at = 0f;
         float firstLength = 0f;
         for (int i = 0; i < move.clips().size(); i++) {
-            String ref = rooted(folder, prefix + move.name() + "Clip" + (i == 0 ? "" : String.valueOf(i + 1)),
+            String ref = rooted(
+                    folder,
+                    prefix + move.name() + "Clip" + (i == 0 ? "" : String.valueOf(i + 1)),
                     clips.require(move.clips().get(i), move.name()));
             float end = Math.min(move.ends().get(i), SourceClips.durationOf(ref));
             segments.add(new MontageSegment(ref, at, 0f, end, 1f, 1));
@@ -1098,7 +1230,11 @@ public final class SnowSwordExample {
         notifies.add(ComboGraphs.lockWindow(0f, committed, LOCK_TRACK, LOCKED_WHILE_SWINGING, SteeredBy.ANYONE));
         if (move.kind() == SnowSwordMoves.Kind.SKILL && committed < length) {
             // the block waits for a side-button move's cancel point: let in from there on, and nowhere before
-            notifies.add(NotifyEvent.state(0, committed, length - committed, INTERRUPT_TRACK,
+            notifies.add(NotifyEvent.state(
+                    0,
+                    committed,
+                    length - committed,
+                    INTERRUPT_TRACK,
                     new com.lowdragmc.entitystudio.runtime.notify.InterruptWindowNotify(
                             List.of(SnowSwordMoves.BLOCK_ABILITY))));
         }
@@ -1112,7 +1248,10 @@ public final class SnowSwordExample {
         }
         // its cancel point: where its committed part ends, and what follows goes on
         if (committed < length) {
-            notifies.add(NotifyEvent.instant(0, committed, CANCEL_TRACK,
+            notifies.add(NotifyEvent.instant(
+                    0,
+                    committed,
+                    CANCEL_TRACK,
                     new com.lowdragmc.entitystudio.runtime.notify.ComboCancelPointNotify()));
         }
         for (SnowSwordMoves.Blow blow : move.blows()) {
@@ -1122,8 +1261,11 @@ public final class SnowSwordExample {
         if (move.readyWindow() != null) {
             int readyTrack = tracks.size();
             tracks.add(new NotifyTrack(READY_TRACK));
-            notifies.add(tagWindow(SnowSwordMoves.CHAIN_OPEN, firstLength - SnowSwordMoves.CHAIN_OPEN,
-                    move.readyWindow(), readyTrack));
+            notifies.add(tagWindow(
+                    SnowSwordMoves.CHAIN_OPEN,
+                    firstLength - SnowSwordMoves.CHAIN_OPEN,
+                    move.readyWindow(),
+                    readyTrack));
         }
         // bent toward what it is aimed at (SnowSwordMoves.Contact): a thing locked onto carried to before each blow
         // comes round, one window a blow, and faced to the last; the way a key asked, to the first blow
@@ -1131,27 +1273,43 @@ public final class SnowSwordExample {
         int aimTrack = tracks.size();
         tracks.add(new NotifyTrack(AIM_TRACK));
         float from = 0f;
-        for (SnowSwordMoves.Contact contact : move.contacts().isEmpty()
-                ? List.of(new SnowSwordMoves.Contact(landsBy, 0f)) : move.contacts()) {
+        for (SnowSwordMoves.Contact contact :
+                move.contacts().isEmpty() ? List.of(new SnowSwordMoves.Contact(landsBy, 0f)) : move.contacts()) {
             float meets = Math.min(contact.at(), length);
             notifies.add(aimWindow(SnowSwordMoves.AIM_TARGET, true, null, from, meets, aimTrack));
             from = meets;
         }
         int faceTrack = tracks.size();
         tracks.add(new NotifyTrack(FACE_TRACK));
-        notifies.add(aimWindow(SnowSwordMoves.AIM_FACE, false,
-                com.lowdragmc.entitystudio.core.warp.WarpRotationType.FACING, 0f, Math.min(move.lastContact(), length),
+        notifies.add(aimWindow(
+                SnowSwordMoves.AIM_FACE,
+                false,
+                com.lowdragmc.entitystudio.core.warp.WarpRotationType.FACING,
+                0f,
+                Math.min(move.lastContact(), length),
                 faceTrack));
         int wayTrack = tracks.size();
         tracks.add(new NotifyTrack(WAY_TRACK));
-        notifies.add(aimWindow(SnowSwordMoves.AIM_WAY, true,
-                com.lowdragmc.entitystudio.core.warp.WarpRotationType.DEFAULT, 0f, landsBy, wayTrack));
-        Montage montage = new Montage(prefix + move.name(), Montage.DEFAULT_GROUP,
+        notifies.add(aimWindow(
+                SnowSwordMoves.AIM_WAY,
+                true,
+                com.lowdragmc.entitystudio.core.warp.WarpRotationType.DEFAULT,
+                0f,
+                landsBy,
+                wayTrack));
+        Montage montage = new Montage(
+                prefix + move.name(),
+                Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
                 List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
                 new MontageBlend(move.blendIn(), AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(MOVE_BLEND_OUT, AlphaBlendOption.CUBIC, ""),
-                -1f, true, "", 0, numbered(notifies), tracks.toArray(NotifyTrack[]::new));
+                -1f,
+                true,
+                "",
+                0,
+                numbered(notifies),
+                tracks.toArray(NotifyTrack[]::new));
         return write(MontageResource.INSTANCE, folder, prefix + move.name(), montage);
     }
 
@@ -1172,9 +1330,13 @@ public final class SnowSwordExample {
      * mover's turn composes with the warp's, as Unreal's {@code PhysicsRotation} does with warped root motion. An aimed
      * play locks that itself ({@link #movesGraph}).
      */
-    private static NotifyEvent aimWindow(String target, boolean carries,
-                                         @Nullable com.lowdragmc.entitystudio.core.warp.WarpRotationType turns,
-                                         float start, float end, int track) {
+    private static NotifyEvent aimWindow(
+            String target,
+            boolean carries,
+            @Nullable com.lowdragmc.entitystudio.core.warp.WarpRotationType turns,
+            float start,
+            float end,
+            int track) {
         com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify window =
                 new com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify(target);
         window.setWarpTranslation(carries);
@@ -1206,13 +1368,14 @@ public final class SnowSwordExample {
      * {@link SnowSwordMoves#PARRY_WINDOW}: a blow landing then is parried.
      */
     private static String writeBlockMontage(String prefix, String folder, SourceClips clips) {
-        String start = rooted(folder, prefix + BLOCK + "Start",
-                clips.require(SnowSwordMoves.clip("block_start"), BLOCK + " start"));
-        String loop = rooted(folder, prefix + BLOCK + "Loop", clips.require(SnowSwordMoves.clip("block"), BLOCK + " loop"));
-        String end = rooted(folder, prefix + BLOCK + "End",
-                clips.require(SnowSwordMoves.clip("block_end"), BLOCK + " end"));
-        String hit = rooted(folder, prefix + BLOCK + "Hit",
-                clips.require(SnowSwordMoves.clip("block_hit"), BLOCK + " hit"));
+        String start = rooted(
+                folder, prefix + BLOCK + "Start", clips.require(SnowSwordMoves.clip("block_start"), BLOCK + " start"));
+        String loop =
+                rooted(folder, prefix + BLOCK + "Loop", clips.require(SnowSwordMoves.clip("block"), BLOCK + " loop"));
+        String end =
+                rooted(folder, prefix + BLOCK + "End", clips.require(SnowSwordMoves.clip("block_end"), BLOCK + " end"));
+        String hit =
+                rooted(folder, prefix + BLOCK + "Hit", clips.require(SnowSwordMoves.clip("block_hit"), BLOCK + " hit"));
         float startLength = SourceClips.durationOf(start);
         float loopLength = SourceClips.durationOf(loop);
         float endLength = SourceClips.durationOf(end);
@@ -1228,13 +1391,21 @@ public final class SnowSwordExample {
                 new MontageSection(SnowSwordMoves.BLOCK_LOOP, startLength, SnowSwordMoves.BLOCK_LOOP),
                 new MontageSection(SnowSwordMoves.BLOCK_END, startLength + loopLength),
                 new MontageSection(SnowSwordMoves.BLOCK_HIT, hitAt, SnowSwordMoves.BLOCK_LOOP));
-        List<NotifyEvent> notifies = List.of(tagWindow(0f, Math.min(SnowSwordMoves.PARRY_SECONDS, startLength),
-                SnowSwordMoves.PARRY_WINDOW, COMMITTED_TRACK));
-        Montage montage = new Montage(prefix + BLOCK, Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)), sections,
+        List<NotifyEvent> notifies = List.of(tagWindow(
+                0f, Math.min(SnowSwordMoves.PARRY_SECONDS, startLength), SnowSwordMoves.PARRY_WINDOW, COMMITTED_TRACK));
+        Montage montage = new Montage(
+                prefix + BLOCK,
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
+                sections,
                 new MontageBlend(BLOCK_BLEND, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(BLOCK_BLEND, AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0, numbered(notifies), new NotifyTrack[]{new NotifyTrack("Parry")});
+                -1f,
+                true,
+                "",
+                0,
+                numbered(notifies),
+                new NotifyTrack[] {new NotifyTrack("Parry")});
         return write(MontageResource.INSTANCE, folder, prefix + BLOCK, montage);
     }
 
@@ -1250,7 +1421,9 @@ public final class SnowSwordExample {
         float at = 0f;
         for (int i = 0; i < SnowSwordMoves.PARRY_SECTIONS.size(); i++) {
             String section = SnowSwordMoves.PARRY_SECTIONS.get(i);
-            String ref = rooted(folder, prefix + PARRY + section,
+            String ref = rooted(
+                    folder,
+                    prefix + PARRY + section,
                     clips.require(SnowSwordMoves.PARRY_CLIPS.get(i), PARRY + " " + section));
             float length = Math.min(SnowSwordMoves.PARRY_ENDS.get(i), SourceClips.durationOf(ref));
             segments.add(new MontageSegment(ref, at, 0f, length, 1f, 1));
@@ -1263,32 +1436,47 @@ public final class SnowSwordExample {
             notifies.add(movesLetIn(at + slide, at + length));
             at += length;
         }
-        Montage montage = new Montage(prefix + PARRY, Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)), sections,
+        Montage montage = new Montage(
+                prefix + PARRY,
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
+                sections,
                 new MontageBlend(REACTION_BLEND_IN, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(MOVE_BLEND_OUT, AlphaBlendOption.CUBIC, ""),
-                -1f, true, "", 0, numbered(notifies),
-                new NotifyTrack[]{new NotifyTrack("Committed"), new NotifyTrack("Lock"), new NotifyTrack("Interrupt")});
+                -1f,
+                true,
+                "",
+                0,
+                numbered(notifies),
+                new NotifyTrack[] {new NotifyTrack("Committed"), new NotifyTrack("Lock"), new NotifyTrack("Interrupt")
+                });
         return write(MontageResource.INSTANCE, folder, prefix + PARRY, montage);
     }
 
     /** <b>A reaction</b>: one clip up to {@code end}, holding the body, its committed window from the first frame. */
-    private static String writeReactionMontage(String prefix, String folder, String name, String clipRef, float end,
-                                               float committed, String window) {
+    private static String writeReactionMontage(
+            String prefix, String folder, String name, String clipRef, float end, float committed, String window) {
         String ref = rooted(folder, prefix + name + "Clip", clipRef);
         float length = Math.min(end, SourceClips.durationOf(ref));
-        Montage montage = new Montage(prefix + name, Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
-                        List.of(new MontageSegment(ref, 0f, 0f, length, 1f, 1)))),
+        Montage montage = new Montage(
+                prefix + name,
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(
+                        MontageSlotTrack.DEFAULT_SLOT, List.of(new MontageSegment(ref, 0f, 0f, length, 1f, 1)))),
                 List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
                 new MontageBlend(REACTION_BLEND_IN, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(MOVE_BLEND_OUT, AlphaBlendOption.CUBIC, ""),
-                -1f, true, "", 0,
-                numbered(List.of(tagWindow(0f, Math.min(committed, length), window, COMMITTED_TRACK),
-                        ComboGraphs.lockWindow(0f, Math.min(committed, length), 1, LOCKED_WHILE_SWINGING,
-                                SteeredBy.ANYONE),
+                -1f,
+                true,
+                "",
+                0,
+                numbered(List.of(
+                        tagWindow(0f, Math.min(committed, length), window, COMMITTED_TRACK),
+                        ComboGraphs.lockWindow(
+                                0f, Math.min(committed, length), 1, LOCKED_WHILE_SWINGING, SteeredBy.ANYONE),
                         movesLetIn(Math.min(committed, length), length))),
-                new NotifyTrack[]{new NotifyTrack("Committed"), new NotifyTrack("Lock"), new NotifyTrack("Interrupt")});
+                new NotifyTrack[] {new NotifyTrack("Committed"), new NotifyTrack("Lock"), new NotifyTrack("Interrupt")
+                });
         return write(MontageResource.INSTANCE, folder, prefix + name, montage);
     }
 
@@ -1298,7 +1486,11 @@ public final class SnowSwordExample {
      * ({@link SnowSwordMoves#MOVE_BUFFER_SECONDS}).
      */
     private static NotifyEvent movesLetIn(float start, float end) {
-        return NotifyEvent.state(0, start, Math.max(0.05f, end - start), 2,
+        return NotifyEvent.state(
+                0,
+                start,
+                Math.max(0.05f, end - start),
+                2,
                 new com.lowdragmc.entitystudio.runtime.notify.InterruptWindowNotify(
                         List.of(SnowSwordMoves.MOVES_ABILITY)));
     }
@@ -1318,12 +1510,19 @@ public final class SnowSwordExample {
      */
     private static AbilitySettings movesSettings(String comboRef) {
         return new AbilitySettings(
-                GameplayTagContainer.ofNames(List.of(SnowSwordMoves.MOVES_ABILITY)),
-                null,
-                GameplayTagContainer.ofNames(List.of(SnowSwordMoves.ACTING)),
-                GameplayTagContainer.ofNames(List.of(SnowSwordMoves.PARRY_ABILITY, SnowSwordMoves.KNOCKED_ABILITY,
-                        SnowSwordMoves.BLOCK_ABILITY)),
-                null, "", "", null, null, net(false))
+                        GameplayTagContainer.ofNames(List.of(SnowSwordMoves.MOVES_ABILITY)),
+                        null,
+                        GameplayTagContainer.ofNames(List.of(SnowSwordMoves.ACTING)),
+                        GameplayTagContainer.ofNames(List.of(
+                                SnowSwordMoves.PARRY_ABILITY,
+                                SnowSwordMoves.KNOCKED_ABILITY,
+                                SnowSwordMoves.BLOCK_ABILITY)),
+                        null,
+                        "",
+                        "",
+                        null,
+                        null,
+                        net(false))
                 .withBufferSeconds(SnowSwordMoves.MOVE_BUFFER_SECONDS)
                 .withComboGraph(comboRef);
     }
@@ -1338,11 +1537,16 @@ public final class SnowSwordExample {
      */
     private static AbilitySettings blockSettings(String abilityTag) {
         return new AbilitySettings(
-                GameplayTagContainer.ofNames(List.of(abilityTag)),
-                null,
-                GameplayTagContainer.ofNames(List.of(SnowSwordMoves.ACTING)),
-                GameplayTagContainer.ofNames(List.of(SnowSwordMoves.MOVES_ABILITY)),
-                null, "", "", null, null, net(false))
+                        GameplayTagContainer.ofNames(List.of(abilityTag)),
+                        null,
+                        GameplayTagContainer.ofNames(List.of(SnowSwordMoves.ACTING)),
+                        GameplayTagContainer.ofNames(List.of(SnowSwordMoves.MOVES_ABILITY)),
+                        null,
+                        "",
+                        "",
+                        null,
+                        null,
+                        net(false))
                 .withBufferSeconds(SnowSwordMoves.BLOCK_BUFFER_SECONDS);
     }
 
@@ -1361,8 +1565,11 @@ public final class SnowSwordExample {
         Map<String, ComboMove> boxes = new LinkedHashMap<>();
         for (SnowSwordMoves.Move move : SnowSwordMoves.MOVES) {
             float[] at = boxAt(move.name());
-            ComboMove box = new ComboMove().setName(move.name()).setMontage(montages.get(move.name()))
-                    .setMixMode(MOVE_MIX.mixMode()).setTurn(MOVE_MIX.turn())
+            ComboMove box = new ComboMove()
+                    .setName(move.name())
+                    .setMontage(montages.get(move.name()))
+                    .setMixMode(MOVE_MIX.mixMode())
+                    .setTurn(MOVE_MIX.turn())
                     .setLatePress(SnowSwordMoves.LATE_PRESS.get(move.name()))
                     .setPosition(at[0], at[1]);
             if (move.heats()) {
@@ -1374,14 +1581,17 @@ public final class SnowSwordExample {
             boxes.put(move.name(), graph.addMove(box));
         }
         for (SnowSwordMoves.Way way : SnowSwordMoves.WAYS) {
-            ComboLink link = new ComboLink(way.from() == null ? null : boxes.get(way.from()).id(),
-                    boxes.get(way.to()).id())
+            ComboLink link = new ComboLink(
+                            way.from() == null ? null : boxes.get(way.from()).id(),
+                            boxes.get(way.to()).id())
                     .setInput(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(way.input()))
                     .setWindow(way.window())
                     .setImmediate(way.immediate());
             if (!way.requires().isEmpty() || !way.ignores().isEmpty()) {
-                link.setRequirements(new GameplayTagRequirements(GameplayTagContainer.ofNames(way.requires()),
-                        GameplayTagContainer.ofNames(way.ignores()), null));
+                link.setRequirements(new GameplayTagRequirements(
+                        GameplayTagContainer.ofNames(way.requires()),
+                        GameplayTagContainer.ofNames(way.ignores()),
+                        null));
             }
             graph.addLink(link);
         }
@@ -1422,7 +1632,7 @@ public final class SnowSwordExample {
                 column = 0;
             }
         }
-        return new float[]{column * 200f, row * 90f};
+        return new float[] {column * 200f, row * 90f};
     }
 
     /**
@@ -1458,21 +1668,26 @@ public final class SnowSwordExample {
         String pin = "next";
         float y = 0f;
         for (SnowSwordMoves.Move move : SnowSwordMoves.MOVES) {
-            NodeModel named = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.string.MatchesNode.class,
+            NodeModel named = addNode(
+                    model,
+                    com.lowdragmc.kilagraph.blueprint.nodes.string.MatchesNode.class,
                     new Vector2f(240, y + 120));
             wire(model, starting, "move", named, "in");
             setInputConstant(named, "pattern", move.name());
             NodeModel which = addNode(model, BranchNode.class, new Vector2f(480, y));
             wire(model, from, pin, which, "in");
             wire(model, named, "out", which, "cond");
-            NodeModel aimed = ComboGraphs.callAim(model, aim, which, "trueExec", montages.get(move.name()),
-                    move.landsBy(), move.stopShort(), 720, y);
+            NodeModel aimed = ComboGraphs.callAim(
+                    model, aim, which, "trueExec", montages.get(move.name()), move.landsBy(), move.stopShort(), 720, y);
             // found something: its play is the warp windows' to turn
             NodeModel found = addNode(model, BranchNode.class, new Vector2f(960, y));
             wire(model, aimed, aim.out(), found, "in");
             wire(model, aimed, aim.aimed(), found, "cond");
-            NodeModel lock = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.class,
-                    "setComboMoveTurn", new Vector2f(1200, y));
+            NodeModel lock = addFunction(
+                    model,
+                    com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.class,
+                    "setComboMoveTurn",
+                    new Vector2f(1200, y));
             setInputConstant(lock, "turn", RootMotionTurn.LOCKED);
             wire(model, found, "trueExec", lock, "trigger");
             from = which;
@@ -1499,8 +1714,8 @@ public final class SnowSwordExample {
      *
      * @param sections the sections, in the order the triggering event's magnitude counts them — a parry's — or null
      */
-    private static CompoundTag reactionGraph(String montageRef, Turn turn, String window,
-                                             @Nullable List<String> sections) {
+    private static CompoundTag reactionGraph(
+            String montageRef, Turn turn, String window, @Nullable List<String> sections) {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         Map<String, VariableDeclarationModelBase> flags = flags(model, STARTING_VAR);
@@ -1523,8 +1738,8 @@ public final class SnowSwordExample {
         // its window opening lets the starting tag go; walking out of the recovery is its montage's Input Lock Window
         ComboGraphs.windowOpens(model, fork, PortIds.out(2), window, turn.starting(), 480, 600);
 
-        NodeModel after = sequence(model, addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 1200)),
-                "next", 1, 240, 1200);
+        NodeModel after = sequence(
+                model, addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 1200)), "next", 1, 240, 1200);
         letGo(model, after, 1, flags.get(STARTING_VAR), turn.starting(), 480, 1200);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -1534,9 +1749,14 @@ public final class SnowSwordExample {
      * ({@link SnowSwordMoves.Move#landsBy}), stopping where its blade's tip goes into what it found
      * ({@link SnowSwordMoves.Move#stopShort}): those two are each move's own, put on its call.
      */
-    private static final ComboGraphs.Aim AIM = new ComboGraphs.Aim(SnowSwordMoves.AIM_TARGET,
-            SnowSwordMoves.AIM_FACE, SnowSwordMoves.AIM_WAY, SnowSwordMoves.AIM_RADIUS, SnowSwordMoves.AIM_GIVE_UP,
-            SnowSwordMoves.AIM_INPUT, SnowSwordMoves.AIM_AHEAD_CONE);
+    private static final ComboGraphs.Aim AIM = new ComboGraphs.Aim(
+            SnowSwordMoves.AIM_TARGET,
+            SnowSwordMoves.AIM_FACE,
+            SnowSwordMoves.AIM_WAY,
+            SnowSwordMoves.AIM_RADIUS,
+            SnowSwordMoves.AIM_GIVE_UP,
+            SnowSwordMoves.AIM_INPUT,
+            SnowSwordMoves.AIM_AHEAD_CONE);
 
     // ---- the effects ----
 
@@ -1616,8 +1836,8 @@ public final class SnowSwordExample {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         // the script's own: kept between blows, false until the first parry has been played
-        VariableDeclarationModelBase second = (VariableDeclarationModelBase) model.createVariable(PARRY_SIDE_VAR,
-                Boolean.class, false, VariableKind.LOCAL);
+        VariableDeclarationModelBase second = (VariableDeclarationModelBase)
+                model.createVariable(PARRY_SIDE_VAR, Boolean.class, false, VariableKind.LOCAL);
 
         // where the body is, for the sounds: read as each plays
         NodeModel level = addFunction(model, ScriptContext.class, "getLevel", new Vector2f(1600, 300));
@@ -1626,19 +1846,30 @@ public final class SnowSwordExample {
         wire(model, body, MemberNodes.RESULT, at, "in");
 
         NodeModel incoming = GraphAuthoring.addEvent(model, Body.ON_DAMAGE_INCOMING, new Vector2f(0, 600));
-        NodeModel guarding = addFunction(model, AbilitySystemComponent.class, "hasAnyMatchingGameplayTags",
-                new Vector2f(0, 900));
-        setInputConstant(guarding, "tagContainer", String.join(",", SnowSwordMoves.PARRY_WINDOW,
-                SnowSwordMoves.BLOCKING, SnowSwordMoves.PARRY_SWING, SnowSwordMoves.KNOCKED_BACK));
+        NodeModel guarding =
+                addFunction(model, AbilitySystemComponent.class, "hasAnyMatchingGameplayTags", new Vector2f(0, 900));
+        setInputConstant(
+                guarding,
+                "tagContainer",
+                String.join(
+                        ",",
+                        SnowSwordMoves.PARRY_WINDOW,
+                        SnowSwordMoves.BLOCKING,
+                        SnowSwordMoves.PARRY_SWING,
+                        SnowSwordMoves.KNOCKED_BACK));
         NodeModel up = addNode(model, BranchNode.class, new Vector2f(260, 600));
         wire(model, incoming, "next", up, "in");
         wire(model, guarding, MemberNodes.RESULT, up, "cond");
         NodeModel guardable = addNode(model, BranchNode.class, new Vector2f(520, 600));
         wire(model, up, "trueExec", guardable, "in");
-        wire(model, addFunction(model, CombatLibrary.class, "isDamageGuardable", new Vector2f(260, 900)),
-                MemberNodes.RESULT, guardable, "cond");
-        NodeModel parrying = addFunction(model, AbilitySystemComponent.class, "hasAnyMatchingGameplayTags",
-                new Vector2f(780, 800));
+        wire(
+                model,
+                addFunction(model, CombatLibrary.class, "isDamageGuardable", new Vector2f(260, 900)),
+                MemberNodes.RESULT,
+                guardable,
+                "cond");
+        NodeModel parrying =
+                addFunction(model, AbilitySystemComponent.class, "hasAnyMatchingGameplayTags", new Vector2f(780, 800));
         setInputConstant(parrying, "tagContainer", SnowSwordMoves.PARRY_WINDOW + "," + SnowSwordMoves.PARRY_SWING);
         NodeModel which = addNode(model, BranchNode.class, new Vector2f(780, 600));
         wire(model, guardable, "trueExec", which, "in");
@@ -1656,15 +1887,19 @@ public final class SnowSwordExample {
         wire(model, ring, "next", counter, "trigger");
         NodeModel side = addNode(model, SelectNode.class, new Vector2f(1860, 100));
         setOption(side, "type", TypeHandles.FLOAT.getIdentification());
-        model.createWire(port(side, "cond", true),
-                model.createVariableNode(second, new Vector2f(1600, 100), null, null).getOutputPort());
+        model.createWire(
+                port(side, "cond", true),
+                model.createVariableNode(second, new Vector2f(1600, 100), null, null)
+                        .getOutputPort());
         setInputConstant(side, "ifTrue", 1f);
         setInputConstant(side, "ifFalse", 0f);
         NodeModel parried = sendEvent(model, SnowSwordMoves.PARRIED_EVENT, side, "out", 2120, 200);
         wire(model, counter, "next", parried, "trigger");
         NodeModel flipped = addNode(model, NotNode.class, new Vector2f(2380, 340));
-        model.createWire(port(flipped, "in", true),
-                model.createVariableNode(second, new Vector2f(2200, 340), null, null).getOutputPort());
+        model.createWire(
+                port(flipped, "in", true),
+                model.createVariableNode(second, new Vector2f(2200, 340), null, null)
+                        .getOutputPort());
         NodeModel turnOver = addNode(model, SetVarNode.class, new Vector2f(2380, 200));
         setOption(turnOver, "varName", PARRY_SIDE_VAR);
         wire(model, flipped, "out", turnOver, "value");
@@ -1769,9 +2004,15 @@ public final class SnowSwordExample {
         graph.setBones(bones);
     }
 
-    private static ESObject buildPrefab(String name, SourceModel source, String blueprintRef, String setRef,
-                                        SnowSwordInput.Built input, String guardRef, String marksRef,
-                                        String shoveRef) {
+    private static ESObject buildPrefab(
+            String name,
+            SourceModel source,
+            String blueprintRef,
+            String setRef,
+            SnowSwordInput.Built input,
+            String guardRef,
+            String marksRef,
+            String shoveRef) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
             throw new IllegalStateException("the importer produced nothing for " + source.fileName());

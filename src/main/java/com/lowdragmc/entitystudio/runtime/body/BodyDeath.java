@@ -22,8 +22,7 @@ public interface BodyDeath {
     }
 
     /** The body this is on has died — on the server, once nothing has refused the death. */
-    default void onBodyDied(DamageSource source) {
-    }
+    default void onBodyDied(DamageSource source) {}
 
     /** When this hears of the death. */
     default Phase deathPhase() {

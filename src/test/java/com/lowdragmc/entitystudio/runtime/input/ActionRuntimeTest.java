@@ -1,19 +1,18 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.runtime.input.modifiers.NegateModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.ScalarModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier;
 import com.lowdragmc.entitystudio.runtime.input.triggers.ChordTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.DownTrigger;
-import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
-import org.junit.jupiter.api.Test;
-
+import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Several keys becoming one action's worth, tick by tick.</b>
@@ -27,8 +26,7 @@ class ActionRuntimeTest {
     private static final float TICK = 0.05f;
 
     /** Feeds one tick's worth of mappings and returns the instance. */
-    private static ActionInstance tick(ActionRuntime runtime, TestContext context,
-                                       Mapping... mappings) {
+    private static ActionInstance tick(ActionRuntime runtime, TestContext context, Mapping... mappings) {
         runtime.beginEvaluation();
         for (Mapping mapping : mappings) {
             runtime.feed(context, mapping.triggers, mapping.modifiers, mapping.raw, TICK);
@@ -36,8 +34,7 @@ class ActionRuntimeTest {
         return runtime.endEvaluation(context, TICK);
     }
 
-    private record Mapping(List<InputTrigger> triggers, List<InputModifier> modifiers,
-                           InputValue raw) {
+    private record Mapping(List<InputTrigger> triggers, List<InputModifier> modifiers, InputValue raw) {
         static Mapping key(float value) {
             return new Mapping(List.of(), List.of(), InputValue.of(value));
         }
@@ -52,9 +49,8 @@ class ActionRuntimeTest {
      */
     @Test
     void fourKeysComposeIntoOneStick() {
-        InputActionDef move = new InputActionDef()
-                .valueType(InputValueType.AXIS2)
-                .accumulation(ActionAccumulation.CUMULATIVE);
+        InputActionDef move =
+                new InputActionDef().valueType(InputValueType.AXIS2).accumulation(ActionAccumulation.CUMULATIVE);
         ActionRuntime runtime = new ActionRuntime(move);
         TestContext context = new TestContext();
 
@@ -84,11 +80,11 @@ class ActionRuntimeTest {
         // cancellation. Anything bound to "on Move triggered" would then run every tick while the
         // character stands still holding two opposite keys.
         assertEquals(TriggerState.NONE, both.state(), "and the action stops rather than firing zero");
-        assertEquals(TriggerEvent.COMPLETED, both.event(),
-                "Completed, because the previous tick was triggering — it stopped, it did not "
-                        + "merely never start");
-        assertEquals(TriggerEvent.NONE, tick(runtime, context, w, s).event(),
-                "and the tick after that is silent");
+        assertEquals(
+                TriggerEvent.COMPLETED,
+                both.event(),
+                "Completed, because the previous tick was triggering — it stopped, it did not " + "merely never start");
+        assertEquals(TriggerEvent.NONE, tick(runtime, context, w, s).event(), "and the tick after that is silent");
 
         ActionInstance allFour = tick(runtime, context, w, s, a, d);
         assertEquals(0f, allFour.value().x(), 1e-5f);
@@ -98,13 +94,11 @@ class ActionRuntimeTest {
     /** The other rule: two keys for one button is one press, not two. */
     @Test
     void highestAbsoluteKeepsTwoKeysFromDoubling() {
-        InputActionDef jump = new InputActionDef()
-                .valueType(InputValueType.AXIS1)
-                .accumulation(ActionAccumulation.HIGHEST_ABSOLUTE);
+        InputActionDef jump =
+                new InputActionDef().valueType(InputValueType.AXIS1).accumulation(ActionAccumulation.HIGHEST_ABSOLUTE);
         ActionRuntime runtime = new ActionRuntime(jump);
 
-        ActionInstance both = tick(runtime, new TestContext(),
-                Mapping.key(1f), Mapping.key(1f));
+        ActionInstance both = tick(runtime, new TestContext(), Mapping.key(1f), Mapping.key(1f));
         assertEquals(1f, both.value().x(), 1e-5f);
     }
 
@@ -127,13 +121,15 @@ class ActionRuntimeTest {
         hold.holdSeconds = 0.15f;
         Mapping key = new Mapping(List.of(hold), List.of(), InputValue.of(true));
 
-        assertEquals(TriggerState.ONGOING, tick(runtime, context, key).state(),
+        assertEquals(
+                TriggerState.ONGOING,
+                tick(runtime, context, key).state(),
                 "the key's hold has not finished, so neither has the action");
         context.advance(TICK);
         assertEquals(TriggerState.ONGOING, tick(runtime, context, key).state());
         context.advance(TICK);
-        assertEquals(TriggerState.TRIGGERED, tick(runtime, context, key).state(),
-                "and now that it has, the action fires");
+        assertEquals(
+                TriggerState.TRIGGERED, tick(runtime, context, key).state(), "and now that it has, the action fires");
     }
 
     /** With no mapping triggers, the action's own are the whole answer. */
@@ -158,16 +154,14 @@ class ActionRuntimeTest {
         InputActionDef def = new InputActionDef().valueType(InputValueType.BOOL);
         ActionRuntime runtime = new ActionRuntime(def);
 
-        ActionInstance instance = tick(runtime, new TestContext(),
-                Mapping.key(0f), Mapping.key(1f));
+        ActionInstance instance = tick(runtime, new TestContext(), Mapping.key(0f), Mapping.key(1f));
         assertEquals(TriggerState.TRIGGERED, instance.state());
     }
 
     /** With nothing bound, an action is not triggering and reports nothing. */
     @Test
     void anActionNothingFedIsSilent() {
-        ActionRuntime runtime = new ActionRuntime(
-                new InputActionDef().valueType(InputValueType.BOOL));
+        ActionRuntime runtime = new ActionRuntime(new InputActionDef().valueType(InputValueType.BOOL));
         ActionInstance instance = tick(runtime, new TestContext());
         assertEquals(TriggerState.NONE, instance.state());
         assertEquals(TriggerEvent.NONE, instance.event());
@@ -177,8 +171,7 @@ class ActionRuntimeTest {
     /** The event sequence a plain button produces over a press and a release. */
     @Test
     void aPlainButtonReportsStartedThenTriggeredThenCompleted() {
-        ActionRuntime runtime = new ActionRuntime(
-                new InputActionDef().valueType(InputValueType.BOOL));
+        ActionRuntime runtime = new ActionRuntime(new InputActionDef().valueType(InputValueType.BOOL));
         TestContext context = new TestContext();
 
         ActionInstance down = tick(runtime, context, Mapping.key(1f));
@@ -220,10 +213,13 @@ class ActionRuntimeTest {
         assertEquals(TriggerEvent.TRIGGERED, tick(attack, context, up).event(), "and taps again after");
 
         ActionRuntime block = new ActionRuntime(new InputActionDef().valueType(InputValueType.BOOL));
-        assertEquals(TriggerEvent.TRIGGERED, tick(block, context, Mapping.key(1f)).event());
+        assertEquals(
+                TriggerEvent.TRIGGERED, tick(block, context, Mapping.key(1f)).event());
         block.beginEvaluation();
         block.feed(context, List.of(), List.of(), InputValue.of(1f), TICK);
-        assertEquals(TriggerEvent.COMPLETED, block.endEvaluation(context, TICK, true).event(),
+        assertEquals(
+                TriggerEvent.COMPLETED,
+                block.endEvaluation(context, TICK, true).event(),
                 "held as a screen came up: it ends, as vanilla releases every key");
     }
 
@@ -236,8 +232,7 @@ class ActionRuntimeTest {
      */
     @Test
     void theElapsedClocksRunWhileTriggeringAndResetWhenItStops() {
-        ActionRuntime runtime = new ActionRuntime(
-                new InputActionDef().valueType(InputValueType.BOOL));
+        ActionRuntime runtime = new ActionRuntime(new InputActionDef().valueType(InputValueType.BOOL));
         TestContext context = new TestContext();
 
         tick(runtime, context, Mapping.key(1f));
@@ -260,8 +255,7 @@ class ActionRuntimeTest {
         ActionRuntime runtime = new ActionRuntime(def);
 
         // two mappings each contributing 1, accumulated to 1 by HIGHEST_ABSOLUTE, then halved once
-        ActionInstance instance = tick(runtime, new TestContext(),
-                Mapping.key(1f), Mapping.key(1f));
+        ActionInstance instance = tick(runtime, new TestContext(), Mapping.key(1f), Mapping.key(1f));
         assertEquals(0.5f, instance.value().x(), 1e-5f);
     }
 
@@ -287,7 +281,10 @@ class ActionRuntimeTest {
         ActionRuntime runtime = new ActionRuntime(def);
 
         ActionInstance instance = tick(runtime, new TestContext(), Mapping.key(1f));
-        assertEquals(0f, instance.value().x(), 1e-5f,
+        assertEquals(
+                0f,
+                instance.value().x(),
+                1e-5f,
                 "the first swizzle moved it to an axis this action does not have, so it is gone — "
                         + "the second cannot bring it back");
         assertEquals(TriggerState.NONE, instance.state());
@@ -306,7 +303,9 @@ class ActionRuntimeTest {
         ActionRuntime runtime = new ActionRuntime(new InputActionDef().valueType(InputValueType.BOOL));
         TestContext moving = new TestContext().state("es_move", TriggerState.TRIGGERED);
         Mapping shiftUp = new Mapping(List.of(whileMoving), List.of(), InputValue.of(0f));
-        assertEquals(TriggerState.TRIGGERED, tick(runtime, moving, shiftUp).state(),
+        assertEquals(
+                TriggerState.TRIGGERED,
+                tick(runtime, moving, shiftUp).state(),
                 "the key is up and the action fires anyway — the chord is the only trigger there is");
     }
 
@@ -321,15 +320,24 @@ class ActionRuntimeTest {
         TestContext still = new TestContext();
         TestContext moving = new TestContext().state("es_move", TriggerState.TRIGGERED);
 
-        assertEquals(TriggerState.NONE, tick(runtime, still, new Mapping(tap, List.of(), InputValue.of(0f))).state());
-        assertEquals(TriggerState.NONE, tick(runtime, still, new Mapping(tap, List.of(), InputValue.of(1f))).state(),
+        assertEquals(
+                TriggerState.NONE,
+                tick(runtime, still, new Mapping(tap, List.of(), InputValue.of(0f)))
+                        .state());
+        assertEquals(
+                TriggerState.NONE,
+                tick(runtime, still, new Mapping(tap, List.of(), InputValue.of(1f)))
+                        .state(),
                 "a press while standing still: the chord blocks it");
         tick(runtime, still, new Mapping(tap, List.of(), InputValue.of(0f)));
         ActionInstance onPress = tick(runtime, moving, new Mapping(tap, List.of(), InputValue.of(1f)));
         assertEquals(TriggerState.TRIGGERED, onPress.state(), "the press, while moving");
         // held down: the chord is still satisfied, so the action is watched — Ongoing — but the
         // press is over, so it does not fire again. Ongoing raises neither Started nor Triggered.
-        assertEquals(TriggerState.ONGOING, tick(runtime, moving, new Mapping(tap, List.of(), InputValue.of(1f))).state(),
+        assertEquals(
+                TriggerState.ONGOING,
+                tick(runtime, moving, new Mapping(tap, List.of(), InputValue.of(1f)))
+                        .state(),
                 "and holding it down does not fire again");
     }
 

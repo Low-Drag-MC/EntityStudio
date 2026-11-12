@@ -34,22 +34,27 @@ public class BlendSpacePlayerEditorNode extends AnimEditorNode {
     public void onDefineOptions(IOptionDefinitionContext context) {
         // stored value = serialized resource path, same reference form as a Sequence Player's clip
         // the row's own label is blank because the option's display name replaces it anyway
-        PinnableOptions.define(context, "blendSpace", TypeHandles.STRING, "",
+        PinnableOptions.define(
+                context,
+                "blendSpace",
+                TypeHandles.STRING,
+                "",
                 com.mojang.serialization.Codec.STRING,
                 Component.translatable("es.node.option.blend_space"),
-                (get, set) -> IConfigurable.create(group ->
-                        group.addConfigurator(new AssetRefConfigurator<>(
-                                "", get, set,
-                                BlendSpaceResource.INSTANCE, BlendSpace.class,
-                                ref -> Icons.NODE))));
+                (get, set) -> IConfigurable.create(group -> group.addConfigurator(new AssetRefConfigurator<>(
+                        "", get, set, BlendSpaceResource.INSTANCE, BlendSpace.class, ref -> Icons.NODE))));
         SyncOptions.define(context);
     }
 
     @Override
     public void onDefinePorts(IPortDefinitionContext context) {
-        PinnableOptions.definePort(context, this, "blendSpace",
+        PinnableOptions.definePort(
+                context,
+                this,
+                "blendSpace",
                 com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
-                        com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.BLEND_SPACE), "",
+                        com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.BLEND_SPACE),
+                "",
                 Component.translatable("es.node.option.blend_space"));
         context.addInputPort("x", TypeHandles.FLOAT)
                 .withDisplayName(Component.translatable("es.node.port.blend_x"))
@@ -75,9 +80,8 @@ public class BlendSpacePlayerEditorNode extends AnimEditorNode {
     /** The asset's name in the title — the setting itself is a Details row (see the Sequence Player). */
     @Override
     public Component getDisplayName() {
-        String asset = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup
-                .displayName(readStringOption("blendSpace", ""));
-        return asset.isEmpty() ? super.getDisplayName()
-                : Component.translatable("es.node.blend_space.named", asset);
+        String asset = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(
+                readStringOption("blendSpace", ""));
+        return asset.isEmpty() ? super.getDisplayName() : Component.translatable("es.node.blend_space.named", asset);
     }
 }

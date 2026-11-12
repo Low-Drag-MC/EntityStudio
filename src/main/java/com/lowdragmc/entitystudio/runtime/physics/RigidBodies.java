@@ -8,8 +8,7 @@ import net.minecraft.world.entity.LivingEntity;
 /** What the rigid bodies on an entity's trees say about the entity. */
 public final class RigidBodies {
 
-    private RigidBodies() {
-    }
+    private RigidBodies() {}
 
     /**
      * Whether a root rigid body moves {@code entity} now (doc 56 §21.7 #6): simulating — on a client, simulating on the
@@ -33,16 +32,21 @@ public final class RigidBodies {
     }
 
     /** What a radial push did: whether it reached any body, and whether the entity's root body moves it. */
-    public record Pushed(boolean any, boolean drivesEntity) {
-    }
+    public record Pushed(boolean any, boolean drivesEntity) {}
 
     /**
      * A radial push on every simulating rigid body {@code entity}'s trees carry — a change of velocity of {@code change}
      * at the middle, each from where its centre is, none nearer than {@code innerRadius} or past {@code radius}.
      */
-    public static Pushed pushRadially(Entity entity, double x, double y, double z, float radius, float innerRadius,
-                                      float change,
-                                      com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.Falloff falloff) {
+    public static Pushed pushRadially(
+            Entity entity,
+            double x,
+            double y,
+            double z,
+            float radius,
+            float innerRadius,
+            float change,
+            com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.Falloff falloff) {
         ESEntityRuntime runtime = ESEntityRuntime.of(entity);
         if (runtime == null) {
             return new Pushed(false, false);

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.physics;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.physics.PhysicalAnimationSettings;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAssetSolverType;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
@@ -14,18 +15,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourcePhysics;
-import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.Box3DException;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4d;
-import org.joml.Quaternionf;
-import org.joml.Vector3d;
-import org.joml.Vector3dc;
-import org.joml.Vector3f;
-import org.joml.Vector3fc;
-
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -35,6 +27,13 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4d;
+import org.joml.Quaternionf;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /**
  * <b>Simulate</b> — UE PhAT's (doc 56 §17.13; {@code PhysicsAssetEditorSharedData::EnableSimulation}): the preview model's
@@ -82,9 +81,11 @@ public final class PhysicsSimulation {
     private static final String MOTION = "physics.simulation.motion";
     /** How far back the poses drawn are kept, seconds, and how often at most */
     public static final float HISTORY = 10;
+
     private static final float HISTORY_GAP = 1 / 120f;
     /** A player's speeds and jump, blocks and seconds (Minecraft's walk, sprint, jump impulse and gravity) */
     private static final float WALK = 4.317f;
+
     private static final float SPRINT = 5.612f;
     private static final float JUMP_SPEED = 8.4f;
     private static final float CIRCLE_RADIUS = 3;
@@ -96,6 +97,7 @@ public final class PhysicsSimulation {
     private static final float TELEPORT_REACH = 3;
     /** UE's closest a grab comes to the eye, and how far one notch of the wheel pushes it (10 cm, 20 cm) */
     private static final float MIN_HOLD_DISTANCE = 0.1f;
+
     private static final float HOLD_DISTANCE_STEP = 0.2f;
     /** Every body pulled back to the animation: a firm spring on where and how it is turned */
     private static final PhysicalAnimationSettings PULL_BACK = pullBack();
@@ -104,35 +106,42 @@ public final class PhysicsSimulation {
     private final Supplier<@Nullable PoseSourceComponent> source;
     /** The preview's animation speed, so a slowed simulation is not half of a body moving at full speed */
     private final Consumer<Float> animationRate;
+
     @Nullable
     private PreviewPhysicsScene scene;
     /** The pose source the bodies are on — the preview's, which is made again when its model changes */
     @Nullable
     private PoseSourceComponent simulated;
+
     private Scope scope = Scope.ALL;
     /** For Selected: the bones picked when it started (selected bodies, and selected joints' children) */
     private final List<String> scopeRoots = new ArrayList<>();
     /** The constraint profile the joints run on now */
     @Nullable
     private String appliedProfile;
+
     private int builtVersion;
     private long lastFrame;
     /** Milliseconds the physics takes a frame, smoothed */
     private float stepMillis;
+
     @Nullable
     private String failure;
 
     @Nullable
     private PhysicsHandle grab;
+
     @Nullable
     private String grabbedBone;
     /** The grab as UE keeps it: where the body was taken, the view's forward then, how far pushed along it, how near at most */
     private final Vector3d grabAt = new Vector3d();
+
     private final Vector3f grabForward = new Vector3f();
     private float grabPush;
     private float grabMinPush;
     /** By bone, where each pinned body is held */
     private final Map<String, PhysicsHandle> pins = new LinkedHashMap<>();
+
     private boolean pullingBack;
 
     // ---- the transport: paused, slowed, looked back on ----
@@ -147,13 +156,13 @@ public final class PhysicsSimulation {
     /** While looking back, the root moved to where each kept pose was, and where it is live, to put it back */
     @Nullable
     private ESObject reviewedRoot;
+
     private final Vector3f liveAt = new Vector3f();
     private final Quaternionf liveTurn = new Quaternionf();
     private final ArrayDeque<Kept> history = new ArrayDeque<>();
 
     /** A pose drawn, and where its root was then (a test motion moves it) */
-    private record Kept(float time, ModelPose pose, Vector3f rootAt, Quaternionf rootTurn) {
-    }
+    private record Kept(float time, ModelPose pose, Vector3f rootAt, Quaternionf rootTurn) {}
 
     // ---- the test motion ----
     private Motion motion = lastMotion();
@@ -161,12 +170,15 @@ public final class PhysicsSimulation {
     /** The object moved, and where it was put down */
     @Nullable
     private ESObject moved;
+
     private final Vector3f home = new Vector3f();
     private final Quaternionf homeTurn = new Quaternionf();
     private int teleports;
 
-    PhysicsSimulation(PhysicsAssetEditorState state, Supplier<@Nullable PoseSourceComponent> source,
-                      Consumer<Float> animationRate) {
+    PhysicsSimulation(
+            PhysicsAssetEditorState state,
+            Supplier<@Nullable PoseSourceComponent> source,
+            Consumer<Float> animationRate) {
         this.state = state;
         this.source = source;
         this.animationRate = animationRate;
@@ -225,7 +237,8 @@ public final class PhysicsSimulation {
     }
 
     public void stop() {
-        // the bodies first: after a refused step, letting go is all their world may still be asked (MineBox3D's faults) —
+        // the bodies first: after a refused step, letting go is all their world may still be asked (MineBox3D's faults)
+        // —
         // not carried home or woken on the way out
         if (simulated != null) {
             simulated.physics().term();
@@ -297,8 +310,10 @@ public final class PhysicsSimulation {
         boolean ragdoll = state.asset().solverType == PhysicsAssetSolverType.WORLD;
         for (int i = 0; i < running.bodyCount(); i++) {
             PhysicsType type = running.bodySource(i).physicsType;
-            boolean wanted = scope == Scope.SELECTED ? inScope(running.skeleton(), running.boneOf(i))
-                    : type == PhysicsType.SIMULATED || type == PhysicsType.DEFAULT && ragdoll && OPTIONS.physicsBlend > 0;
+            boolean wanted = scope == Scope.SELECTED
+                    ? inScope(running.skeleton(), running.boneOf(i))
+                    : type == PhysicsType.SIMULATED
+                            || type == PhysicsType.DEFAULT && ragdoll && OPTIONS.physicsBlend > 0;
             if (running.isSimulating(i) != wanted) {
                 physics.setBodySimulatePhysics(running.bodySource(i).bone, wanted);
             }
@@ -353,7 +368,8 @@ public final class PhysicsSimulation {
             moved = null;
             begin(driver);
         } else {
-            // edited while running — a drag too, which writes the asset frame by frame: the bodies take it where they are
+            // edited while running — a drag too, which writes the asset frame by frame: the bodies take it where they
+            // are
             driver.physics().refresh();
             if (driver.physics().instance() == null) {
                 // a body or a joint came or went: made again from where they had got to
@@ -399,7 +415,8 @@ public final class PhysicsSimulation {
             step.run();
             return true;
         } catch (Box3DException refused) {
-            EntityStudio.LOGGER.error("[es] the physics asset editor's simulation stopped: {}", refused.getMessage(), refused);
+            EntityStudio.LOGGER.error(
+                    "[es] the physics asset editor's simulation stopped: {}", refused.getMessage(), refused);
             stop();
             failure = refused.getMessage();
             return false;
@@ -425,12 +442,21 @@ public final class PhysicsSimulation {
         physics.setUpdateJointsFromAnimation(OPTIONS.updateJointsFromAnimation);
         // the pulls are the editor's own, as UE's PhAT has a physical animation component of its own
         String profile = state.animationProfile();
-        physics.forEachBoneBelow(null, true, bone -> physics.setPhysicalAnimation(this, bone, pullingBack ? PULL_BACK
-                : profile == null ? null : physics.physicalAnimationProfile(bone, profile), 1));
+        physics.forEachBoneBelow(
+                null,
+                true,
+                bone -> physics.setPhysicalAnimation(
+                        this,
+                        bone,
+                        pullingBack
+                                ? PULL_BACK
+                                : profile == null ? null : physics.physicalAnimationProfile(bone, profile),
+                        1));
         keepHolds(physics);
     }
 
-    // ---- the transport (ours; UE's PhAT has none): pause, a tick at a time, slower or faster, the last ten seconds ----
+    // ---- the transport (ours; UE's PhAT has none): pause, a tick at a time, slower or faster, the last ten seconds
+    // ----
 
     public boolean isPaused() {
         return paused;
@@ -539,7 +565,7 @@ public final class PhysicsSimulation {
     @Nullable
     public float[] kept() {
         Kept first = history.peekFirst(), last = history.peekLast();
-        return first == null ? null : new float[]{first.time, last.time};
+        return first == null ? null : new float[] {first.time, last.time};
     }
 
     public float rate() {
@@ -568,8 +594,13 @@ public final class PhysicsSimulation {
             copy.matrix(i).set(pose.matrix(i));
         }
         ESObject root = driver.poseRoot();
-        history.addLast(new Kept(time, copy, root == null ? new Vector3f() : new Vector3f(root.transform().localPosition()),
-                root == null ? new Quaternionf() : new Quaternionf(root.transform().localRotation())));
+        history.addLast(new Kept(
+                time,
+                copy,
+                root == null ? new Vector3f() : new Vector3f(root.transform().localPosition()),
+                root == null
+                        ? new Quaternionf()
+                        : new Quaternionf(root.transform().localRotation())));
         while (history.peekFirst().time < time - HISTORY) {
             history.removeFirst();
         }
@@ -661,8 +692,7 @@ public final class PhysicsSimulation {
                 teleport = now != teleports;
                 teleports = now;
             }
-            default -> {
-            }
+            default -> {}
         }
         Matrix4d before = new Matrix4d(root.transform().localToWorld());
         root.transform().localPosition(new Vector3f(home).add(offset));
@@ -702,12 +732,14 @@ public final class PhysicsSimulation {
         }
     }
 
-    // ---- the hand's tools (UE's sim interaction, PhysicsAssetSimInteraction.cpp, and ours) ----------------------------
+    // ---- the hand's tools (UE's sim interaction, PhysicsAssetSimInteraction.cpp, and ours)
+    // ----------------------------
 
     /** The body on {@code bone} while it simulates, else null: what the hand can move. */
     @Nullable
     private Body simulatingBody(String bone) {
-        PhysicsAssetInstance running = simulated == null ? null : simulated.physics().instance();
+        PhysicsAssetInstance running =
+                simulated == null ? null : simulated.physics().instance();
         int index = running == null ? -1 : running.indexOf(bone);
         return index < 0 || !running.isSimulating(index) ? null : running.body(index);
     }
@@ -750,7 +782,9 @@ public final class PhysicsSimulation {
         if (Math.abs(facing) < 1e-6f) {
             return;
         }
-        double t = (grabForward.x * (plane.x - eye.x()) + grabForward.y * (plane.y - eye.y()) + grabForward.z * (plane.z - eye.z()))
+        double t = (grabForward.x * (plane.x - eye.x())
+                        + grabForward.y * (plane.y - eye.y())
+                        + grabForward.z * (plane.z - eye.z()))
                 / facing;
         grab.setTargetLocation(new Vector3d(direction).mul(t).add(eye.x(), eye.y(), eye.z()));
     }
@@ -859,7 +893,8 @@ public final class PhysicsSimulation {
         }
     }
 
-    // ---- the options ---------------------------------------------------------------------------------------------------
+    // ---- the options
+    // ---------------------------------------------------------------------------------------------------
 
     /** UE's No Gravity Simulation, the other way round. */
     public static boolean gravity() {

@@ -46,8 +46,10 @@ public final class WorldEntityLocator implements EntityLocator {
             AnimationBlueprintComponent blueprint = ESEntityRuntime.find(entity, AnimationBlueprintComponent.class);
             // measured from the entity's own position, so the float matrix holds the bone to the
             // millimetre wherever in the level the entity is — BoneLocator's origin-relative form
-            if (blueprint != null && blueprint.boneLocator().boneWorld(bone, scratch, 1f,
-                    entity.getX(), entity.getY(), entity.getZ())) {
+            if (blueprint != null
+                    && blueprint
+                            .boneLocator()
+                            .boneWorld(bone, scratch, 1f, entity.getX(), entity.getY(), entity.getZ())) {
                 scratch.getTranslation(position);
                 out[0] = entity.getX() + position.x;
                 out[1] = entity.getY() + position.y;
@@ -55,9 +57,12 @@ public final class WorldEntityLocator implements EntityLocator {
                 out[3] = yaw;
                 return true;
             }
-            ESRpc.warnOnce("warp-target-bone:" + entity.getType() + ":" + bone,
+            ESRpc.warnOnce(
+                    "warp-target-bone:" + entity.getType() + ":" + bone,
                     "a warp target follows bone '{}' of {} and this side has no pose to read it from; "
-                            + "the entity's own position is used", bone, entity.getType());
+                            + "the entity's own position is used",
+                    bone,
+                    entity.getType());
         }
         out[0] = entity.getX();
         out[1] = entity.getY();

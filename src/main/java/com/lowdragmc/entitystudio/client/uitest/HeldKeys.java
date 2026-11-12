@@ -45,6 +45,7 @@ public final class HeldKeys {
 
     /** The vanilla mappings the example's context binds. */
     private static final KeySpec FORWARD = KeySpec.vanilla("key.forward");
+
     private static final KeySpec BACK = KeySpec.vanilla("key.back");
     private static final KeySpec LEFT = KeySpec.vanilla("key.left");
     private static final KeySpec RIGHT = KeySpec.vanilla("key.right");
@@ -52,8 +53,7 @@ public final class HeldKeys {
     private static final KeySpec SNEAK = KeySpec.vanilla("key.sneak");
     private static final KeySpec SPRINT = KeySpec.vanilla("key.sprint");
 
-    private HeldKeys() {
-    }
+    private HeldKeys() {}
 
     /**
      * <b>Any combination of the four movement keys and shift.</b> What a four-way locomotion set
@@ -212,6 +212,7 @@ public final class HeldKeys {
         private final float strafe;
         /** Named for the key rather than the field it drives — {@code Input.up} is already W. */
         private final boolean jumpHeld;
+
         private final boolean sneakHeld;
 
         private Held(float forward, float strafe) {

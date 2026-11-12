@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Arrays;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Searches over sections' regions</b> rather than cells (doc 50 §5.12): whether a goal is out of a body's reach for
@@ -33,7 +32,10 @@ public final class NavRegionSearch extends NavRegionGraphSearch<NavSection> {
     public static boolean eligible(NavAgent agent) {
         // ⚠️ a step below 0 makes level ground a jump to the search (a rise of 0 over the step), which no label says; a
         // jump or a climb out of water below 0 fails every label, whose least need is 0, where the search still walks
-        return agent.footprint() == 1 && agent.step16() >= 0 && agent.jump16() >= 0 && agent.swimExit16() >= 0
+        return agent.footprint() == 1
+                && agent.step16() >= 0
+                && agent.jump16() >= 0
+                && agent.swimExit16() >= 0
                 && agent.step16() <= NavRegionMoves.STEP
                 && Math.max(16 + agent.step16(), Math.max(agent.jump16(), agent.swimExit16())) <= NavRegionMoves.UP
                 && Math.max(agent.drop16(), agent.step16()) <= NavRegionMoves.DOWN;
@@ -41,6 +43,7 @@ public final class NavRegionSearch extends NavRegionGraphSearch<NavSection> {
 
     private final NavRegionMoves moves = new NavRegionMoves();
     private final NavRegionLinks.Builder linkBuilder = new NavRegionLinks.Builder();
+
     @Nullable
     private NavSectionSource source;
 
@@ -65,6 +68,7 @@ public final class NavRegionSearch extends NavRegionGraphSearch<NavSection> {
 
     /** Where the ends of the question's links land, worked out once a question. */
     private final Ends ends = new Ends();
+
     private final NavLinkSet.Sections landOn = (sx, sy, sz) -> {
         // the section the question read there already, if it did: what its edges name
         NavSection read = read(NavSection.key(sx, sy, sz));
@@ -182,8 +186,8 @@ public final class NavRegionSearch extends NavRegionGraphSearch<NavSection> {
     @Nullable
     @Override
     NavSection neighbour(NavSection section, int d) {
-        return source.section(section.x() + NavRegions.dx(d), section.y() + NavRegions.dy(d),
-                section.z() + NavRegions.dz(d));
+        return source.section(
+                section.x() + NavRegions.dx(d), section.y() + NavRegions.dy(d), section.z() + NavRegions.dz(d));
     }
 
     @Override
@@ -220,9 +224,16 @@ public final class NavRegionSearch extends NavRegionGraphSearch<NavSection> {
     @Override
     double distanceOf(NavSection section, int region, double x, double y, double z) {
         NavRegions regions = section.regions();
-        return distance((section.x() << 4) + regions.minX(region), (section.x() << 4) + regions.maxX(region) + 1,
-                (section.y() << 4) + regions.minFloor(region) / 16.0, (section.y() << 4) + regions.maxFloor(region) / 16.0,
-                (section.z() << 4) + regions.minZ(region), (section.z() << 4) + regions.maxZ(region) + 1, x, y, z);
+        return distance(
+                (section.x() << 4) + regions.minX(region),
+                (section.x() << 4) + regions.maxX(region) + 1,
+                (section.y() << 4) + regions.minFloor(region) / 16.0,
+                (section.y() << 4) + regions.maxFloor(region) / 16.0,
+                (section.z() << 4) + regions.minZ(region),
+                (section.z() << 4) + regions.maxZ(region) + 1,
+                x,
+                y,
+                z);
     }
 
     @Override

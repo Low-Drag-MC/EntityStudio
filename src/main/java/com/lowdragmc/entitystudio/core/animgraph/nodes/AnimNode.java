@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-
 import java.util.function.Consumer;
 
 /**
@@ -73,12 +72,10 @@ public abstract class AnimNode {
     }
 
     /** Resets this node's own state to initial values (non-recursive; see {@link #initializeSubtree}). */
-    protected void reset(AnimGraphInstance instance) {
-    }
+    protected void reset(AnimGraphInstance instance) {}
 
     /** Visits direct children (for a state machine: every state's pose root). */
-    protected void visitChildren(Consumer<AnimNode> visitor) {
-    }
+    protected void visitChildren(Consumer<AnimNode> visitor) {}
 
     /**
      * The single choke point every parent calls — records this node's update weight for the

@@ -35,7 +35,9 @@ public final class FabrikSettings {
      * exit condition is a comparison against it and zero never passes.
      */
     @Configurable(name = "es.fabrik.precision", tips = "es.fabrik.precision.tips")
-    @ConfigNumber(range = {0.0001, 1}, wheel = 0.001)
+    @ConfigNumber(
+            range = {0.0001, 1},
+            wheel = 0.001)
     public float precision = 0.01f;
 
     /** Unreal's {@code MaxIterations}: the ceiling on the solve's cost, per frame, per chain. */

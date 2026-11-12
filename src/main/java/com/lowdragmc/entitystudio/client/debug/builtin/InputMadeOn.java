@@ -69,8 +69,8 @@ public enum InputMadeOn {
         return switch (this) {
             case THEIR_CLIENT -> new DebugLine("  input is made on " + owner + "'s client", DebugLine.DIM);
             case SERVER -> new DebugLine("  input is made on the server, where no key is read", DebugLine.DIM);
-            case THIS_CLIENT, NOT_STEERED -> throw new IllegalStateException("input made on this client is not "
-                    + "made elsewhere");
+            case THIS_CLIENT, NOT_STEERED ->
+                throw new IllegalStateException("input made on this client is not " + "made elsewhere");
         };
     }
 }

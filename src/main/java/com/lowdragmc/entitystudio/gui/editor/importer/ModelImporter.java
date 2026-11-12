@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.io.File;
 import java.util.List;
 import java.util.Locale;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Format-agnostic import entry point (design doc 02).
@@ -58,7 +57,7 @@ public interface ModelImporter {
 
     /** Every extension that can be imported, with the dot — for a file dialog's filter. */
     static String[] extensions() {
-        return new String[]{".gltf", ".glb", ".obj"};
+        return new String[] {".gltf", ".glb", ".obj"};
     }
 
     /**

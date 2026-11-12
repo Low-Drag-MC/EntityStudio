@@ -20,8 +20,7 @@ import java.util.Set;
  */
 public final class DebugClassChain {
 
-    private DebugClassChain() {
-    }
+    private DebugClassChain() {}
 
     /** {@code type}, its superclasses and every interface any of them implements, base first. */
     public static List<Class<?>> of(Class<?> type) {

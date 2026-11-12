@@ -2,10 +2,9 @@ package com.lowdragmc.entitystudio.core.warp;
 
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageRootMotion;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.joml.Vector3f;
 
 /**
  * <b>What a montage does, read off the asset</b> — Unreal's {@code UMotionWarpingUtilities}
@@ -23,8 +22,7 @@ import java.util.List;
  */
 public final class MotionWarpingUtilities {
 
-    private MotionWarpingUtilities() {
-    }
+    private MotionWarpingUtilities() {}
 
     /**
      * The travel between two times of a montage — the translation of Unreal's {@code ExtractRootMotionFromAnimation}
@@ -39,8 +37,8 @@ public final class MotionWarpingUtilities {
      * @param startTime from, track seconds
      * @param endTime   to, track seconds
      */
-    public static Vector3f extractRootMotionFromAnimation(Montage montage, MontageRootMotion.SegmentClips clips,
-                                                          float startTime, float endTime, Vector3f dest) {
+    public static Vector3f extractRootMotionFromAnimation(
+            Montage montage, MontageRootMotion.SegmentClips clips, float startTime, float endTime, Vector3f dest) {
         float[] out = extract(montage, clips, startTime, endTime);
         return dest.set(out[0], out[1], out[2]);
     }
@@ -50,13 +48,13 @@ public final class MotionWarpingUtilities {
      * about the up axis, the only axis a body here turns about: a turn about +Y, in the clip's own sense
      * ({@code RootMotionTrack.deltaYawBetween}).
      */
-    public static float extractRootMotionYawFromAnimation(Montage montage, MontageRootMotion.SegmentClips clips,
-                                                          float startTime, float endTime) {
+    public static float extractRootMotionYawFromAnimation(
+            Montage montage, MontageRootMotion.SegmentClips clips, float startTime, float endTime) {
         return (float) Math.toDegrees(extract(montage, clips, startTime, endTime)[3]);
     }
 
-    private static float[] extract(Montage montage, MontageRootMotion.SegmentClips clips, float startTime,
-                                   float endTime) {
+    private static float[] extract(
+            Montage montage, MontageRootMotion.SegmentClips clips, float startTime, float endTime) {
         float[] out = new float[4];
         if (endTime != startTime) {
             MontageRootMotion.accumulate(montage, clips, startTime, endTime, out, new Vector3f(), true);
@@ -69,8 +67,8 @@ public final class MotionWarpingUtilities {
      * ({@code MotionWarpingComponent.h:76-77}): the montage's own and its first slot track's clips' (see the class
      * javadoc), in track time, in the order the solver finds them ({@link MotionWarping#scan}).
      */
-    public static List<WarpWindow> getMotionWarpingWindowsFromAnimation(Montage montage,
-                                                                        MontageRootMotion.SegmentClips clips) {
+    public static List<WarpWindow> getMotionWarpingWindowsFromAnimation(
+            Montage montage, MontageRootMotion.SegmentClips clips) {
         return MotionWarping.scan(montage, clips);
     }
 

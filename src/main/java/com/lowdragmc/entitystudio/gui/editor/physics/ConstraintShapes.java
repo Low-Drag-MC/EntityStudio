@@ -4,11 +4,10 @@ import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.JointAngles;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.SwingShape;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * <b>Where a constraint's limits lie</b>, in its parent frame — what the viewport draws. Worked out the way the joint measures
@@ -19,8 +18,7 @@ import java.util.List;
  */
 final class ConstraintShapes {
 
-    private ConstraintShapes() {
-    }
+    private ConstraintShapes() {}
 
     /** One angle's reach, radians: a free one goes all the way round (UE's {@code HelpBuildAngle}), a locked one nowhere. */
     static float reach(JointMotion motion, float degrees) {
@@ -43,7 +41,8 @@ final class ConstraintShapes {
 
     /** Whether the two swings bound each other as an ellipse: both limited, the ellipse chosen (doc 56 §17.2). */
     static boolean elliptical(ConstraintProfile p) {
-        return p.swing1Motion == JointMotion.LIMITED && p.swing2Motion == JointMotion.LIMITED
+        return p.swing1Motion == JointMotion.LIMITED
+                && p.swing2Motion == JointMotion.LIMITED
                 && p.swingShape == SwingShape.ELLIPSE;
     }
 
@@ -95,7 +94,9 @@ final class ConstraintShapes {
         if (angle < 1e-7f) {
             return new Vector3f(1, 0, 0);
         }
-        return new Quaternionf().rotationAxis(angle, 0, swing2 / angle, swing1 / angle).transform(new Vector3f(1, 0, 0));
+        return new Quaternionf()
+                .rotationAxis(angle, 0, swing2 / angle, swing1 / angle)
+                .transform(new Vector3f(1, 0, 0));
     }
 
     /**

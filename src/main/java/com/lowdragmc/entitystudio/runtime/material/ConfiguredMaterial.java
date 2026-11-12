@@ -6,9 +6,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESRegistries;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.syncdata.IPersistedSerializable;
-import net.minecraft.nbt.CompoundTag;
-
 import java.util.function.Supplier;
+import net.minecraft.nbt.CompoundTag;
 
 /**
  * A kind of {@link Material} whose settings are its {@code @Configurable} fields — the material
@@ -23,13 +22,18 @@ public abstract class ConfiguredMaterial implements Material, IConfigurable, IPe
     private String name = "";
 
     /** The kind for a configured material class: its settings are its persisted fields. */
-    public static <M extends ConfiguredMaterial> MaterialType<M> type(String id, Class<M> materialClass, Supplier<M> factory) {
-        return MaterialType.of(id, materialClass, (name, settings) -> {
-            M material = factory.get();
-            material.load(settings);
-            ((ConfiguredMaterial) material).name = name == null ? "" : name;
-            return material;
-        }, ConfiguredMaterial::save);
+    public static <M extends ConfiguredMaterial> MaterialType<M> type(
+            String id, Class<M> materialClass, Supplier<M> factory) {
+        return MaterialType.of(
+                id,
+                materialClass,
+                (name, settings) -> {
+                    M material = factory.get();
+                    material.load(settings);
+                    ((ConfiguredMaterial) material).name = name == null ? "" : name;
+                    return material;
+                },
+                ConfiguredMaterial::save);
     }
 
     @Override

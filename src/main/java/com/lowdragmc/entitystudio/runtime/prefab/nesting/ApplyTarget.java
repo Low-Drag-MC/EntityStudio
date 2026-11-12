@@ -4,11 +4,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESReferences;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -16,6 +11,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The prefab at one Apply level, opened for writing (doc 42 §6.4). Level 0 is the occurrence's prefab,
@@ -36,18 +35,25 @@ final class ApplyTarget {
     private final Map<UUID, UUID> ids = new HashMap<>();
     /** every other document object: the target cannot refer to these */
     private final Set<UUID> outside = new HashSet<>();
+
     @Nullable
     private String refused;
 
     // what became the source's own and so is no longer the occurrence's addition or removal
     /** by source object and id: component ids are only unique per object */
     private final Set<PrefabInstanceRecord.ComponentKey> appliedComponents = new HashSet<>();
+
     private final Set<PrefabInstanceRecord.ComponentKey> appliedComponentRemovals = new HashSet<>();
     private final Set<String> appliedObjects = new HashSet<>();
     private final Set<UUID> appliedObjectRemovals = new HashSet<>();
 
-    private ApplyTarget(Occurrence occurrence, int level, List<PrefabLink.Step> steps, ResourceLocation prefab,
-                        PrefabUtility.Library library, ESObject root) {
+    private ApplyTarget(
+            Occurrence occurrence,
+            int level,
+            List<PrefabLink.Step> steps,
+            ResourceLocation prefab,
+            PrefabUtility.Library library,
+            ESObject root) {
         this.occurrence = occurrence;
         this.level = level;
         this.steps = List.copyOf(steps.subList(0, level));
@@ -68,11 +74,13 @@ final class ApplyTarget {
 
     /** Null when the object has no such level or the prefab cannot be read. */
     @Nullable
-    static ApplyTarget open(Occurrence occurrence, List<PrefabLink.Step> steps, int level, PrefabUtility.Library library) {
+    static ApplyTarget open(
+            Occurrence occurrence, List<PrefabLink.Step> steps, int level, PrefabUtility.Library library) {
         if (level < 0 || level > steps.size()) {
             return null;
         }
-        ResourceLocation prefab = level == 0 ? occurrence.handle.prefab() : steps.get(level - 1).prefab();
+        ResourceLocation prefab =
+                level == 0 ? occurrence.handle.prefab() : steps.get(level - 1).prefab();
         ESObject root = PrefabFile.fromTag(library.read(prefab), library);
         return root == null ? null : new ApplyTarget(occurrence, level, steps, prefab, library, root);
     }
@@ -190,9 +198,11 @@ final class ApplyTarget {
             return true;
         }
         if (targetComponent == null) {
-            target.applyOwnProperties(NbtPatch.apply(target.ownProperties(), changes).tag());
+            target.applyOwnProperties(
+                    NbtPatch.apply(target.ownProperties(), changes).tag());
         } else {
-            targetComponent.deserialize(NbtPatch.apply(targetComponent.serialize(), changes).tag());
+            targetComponent.deserialize(
+                    NbtPatch.apply(targetComponent.serialize(), changes).tag());
         }
         return true;
     }
@@ -213,7 +223,8 @@ final class ApplyTarget {
         ESComponent copy = ESObject.readComponent(envelope, target.uuid(), 0);
         String refusal = target.addRefusalReason(copy);
         if (refusal != null) {
-            return refuse("'" + target.name() + "' in " + prefab + " cannot take '" + component.type() + "': " + refusal);
+            return refuse(
+                    "'" + target.name() + "' in " + prefab + " cannot take '" + component.type() + "': " + refusal);
         }
         target.addComponent(copy);
         // after the nearest preceding component the target also has
@@ -302,7 +313,8 @@ final class ApplyTarget {
     PrefabInstanceRecord withoutApplied(PrefabInstanceRecord record) {
         List<PrefabInstanceRecord.AddedComponent> addedComponents = new ArrayList<>();
         for (PrefabInstanceRecord.AddedComponent added : record.addedComponents()) {
-            if (!appliedComponents.contains(new PrefabInstanceRecord.ComponentKey(added.target(), idOf(added.component())))) {
+            if (!appliedComponents.contains(
+                    new PrefabInstanceRecord.ComponentKey(added.target(), idOf(added.component())))) {
                 addedComponents.add(added);
             }
         }
@@ -316,8 +328,14 @@ final class ApplyTarget {
         removedComponents.removeAll(appliedComponentRemovals);
         List<UUID> removedObjects = new ArrayList<>(record.removedObjects());
         removedObjects.removeAll(appliedObjectRemovals);
-        return new PrefabInstanceRecord(record.prefab(), record.instance(), record.modified(), removedObjects,
-                removedComponents, addedComponents, addedObjects);
+        return new PrefabInstanceRecord(
+                record.prefab(),
+                record.instance(),
+                record.modified(),
+                removedObjects,
+                removedComponents,
+                addedComponents,
+                addedObjects);
     }
 
     @Nullable
@@ -332,7 +350,9 @@ final class ApplyTarget {
     /** An added object as the record names it: its id, or its occurrence's instance. */
     private static String identity(ESObject added) {
         PrefabLink link = added.prefabLink();
-        return link != null && link.isRootOf(added) ? "instance:" + link.instance().instance() : "object:" + added.uuid();
+        return link != null && link.isRootOf(added)
+                ? "instance:" + link.instance().instance()
+                : "object:" + added.uuid();
     }
 
     private static String identity(CompoundTag entry) {

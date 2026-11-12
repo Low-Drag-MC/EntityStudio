@@ -2,13 +2,12 @@ package com.lowdragmc.entitystudio.core.physics;
 
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
-
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * A joint between two bodies of the asset — UE's {@code UPhysicsConstraintTemplate}: its two frames, its default profile
@@ -22,27 +21,38 @@ public final class PhysicsConstraint {
 
     /** UE's joint name; the child bone's by default */
     public String name = "";
+
     public String childBone = "";
     public String parentBone = "";
+
     @Configurable(name = "es.physics.constraint.child_position", tips = "es.physics.constraint.child_position.tips")
-    @ConfigNumber(range = {-16, 16}, wheel = 0.01)
+    @ConfigNumber(
+            range = {-16, 16},
+            wheel = 0.01)
     public final Vector3f childPosition = new Vector3f();
+
     public final Quaternionf childRotation = new Quaternionf();
+
     @Configurable(name = "es.physics.constraint.parent_position", tips = "es.physics.constraint.parent_position.tips")
-    @ConfigNumber(range = {-16, 16}, wheel = 0.01)
+    @ConfigNumber(
+            range = {-16, 16},
+            wheel = 0.01)
     public final Vector3f parentPosition = new Vector3f();
+
     public final Quaternionf parentRotation = new Quaternionf();
     /** UE's {@code bScaleLinearLimits}: on a body made bigger or smaller, the linear limit with it */
-    @Configurable(name = "es.physics.constraint.scale_linear_limits", tips = "es.physics.constraint.scale_linear_limits.tips")
+    @Configurable(
+            name = "es.physics.constraint.scale_linear_limits",
+            tips = "es.physics.constraint.scale_linear_limits.tips")
     public boolean scaleLinearLimits = true;
     /** What it does when no named profile is applied */
     public final ConstraintProfile profile = new ConstraintProfile();
     /** By name; a constraint in none of the asset's profiles keeps {@link #profile} when one is applied (UE) */
     public final Map<String, ConstraintProfile> profiles = new LinkedHashMap<>();
+
     public final Provenance provenance = new Provenance();
 
-    public PhysicsConstraint() {
-    }
+    public PhysicsConstraint() {}
 
     public PhysicsConstraint(String childBone, String parentBone) {
         this.name = childBone;
@@ -59,7 +69,8 @@ public final class PhysicsConstraint {
     }
 
     public boolean joins(String boneA, String boneB) {
-        return childBone.equals(boneA) && parentBone.equals(boneB) || childBone.equals(boneB) && parentBone.equals(boneA);
+        return childBone.equals(boneA) && parentBone.equals(boneB)
+                || childBone.equals(boneB) && parentBone.equals(boneA);
     }
 
     public PhysicsConstraint set(PhysicsConstraint o) {
@@ -84,11 +95,17 @@ public final class PhysicsConstraint {
 
     @Override
     public boolean equals(Object x) {
-        return x instanceof PhysicsConstraint o && name.equals(o.name) && childBone.equals(o.childBone)
-                && parentBone.equals(o.parentBone) && childPosition.equals(o.childPosition)
-                && childRotation.equals(o.childRotation) && parentPosition.equals(o.parentPosition)
-                && parentRotation.equals(o.parentRotation) && scaleLinearLimits == o.scaleLinearLimits
-                && profile.equals(o.profile) && profiles.equals(o.profiles)
+        return x instanceof PhysicsConstraint o
+                && name.equals(o.name)
+                && childBone.equals(o.childBone)
+                && parentBone.equals(o.parentBone)
+                && childPosition.equals(o.childPosition)
+                && childRotation.equals(o.childRotation)
+                && parentPosition.equals(o.parentPosition)
+                && parentRotation.equals(o.parentRotation)
+                && scaleLinearLimits == o.scaleLinearLimits
+                && profile.equals(o.profile)
+                && profiles.equals(o.profiles)
                 && provenance.equals(o.provenance);
     }
 

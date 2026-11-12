@@ -1,5 +1,13 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
@@ -35,6 +43,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import io.netty.buffer.Unpooled;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -45,17 +55,6 @@ import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 
 /**
  * <b>The ability system's cheats</b> — doc 33 §37.13 (37c1): ignoring cooldowns and costs where Unreal's
@@ -75,43 +74,55 @@ public final class AbilityCheatsGameTest {
     private static final String SWING = "estest:cheats_swing";
     private static final String MONTAGE = "estest:cheats_montage";
     private static final Clip SWING_CLIP = constX(SWING, "spine", 1f, 1f, false);
-    private static final Montage MONTAGE_ASSET = new Montage("cheats", Montage.DEFAULT_GROUP,
+    private static final Montage MONTAGE_ASSET = new Montage(
+            "cheats",
+            Montage.DEFAULT_GROUP,
             List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, List.of(new MontageSegment(SWING, 0f, 1f)))),
-            Montage.defaultSections(), ESGameTestHelpers.noBlend(), ESGameTestHelpers.noBlend(), -1f, true, "", 0,
+            Montage.defaultSections(),
+            ESGameTestHelpers.noBlend(),
+            ESGameTestHelpers.noBlend(),
+            -1f,
+            true,
+            "",
+            0,
             new NotifyEvent[0]);
 
-    private AbilityCheatsGameTest() {
-    }
+    private AbilityCheatsGameTest() {}
 
     // ---- fixtures, defined as they are asked for: a registry reset between batches would lose static ones ----
 
     /** Ten stamina, paid at once. */
     private static EffectDef cost() {
-        return GameplayEffects.define(EffectDef.instant("estest:cheats_cost",
+        return GameplayEffects.define(EffectDef.instant(
+                "estest:cheats_cost",
                 EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, EffectMagnitude.constant(-10f))));
     }
 
     /** {@link #COOLING} for five seconds. */
     private static EffectDef cooldown() {
-        return GameplayEffects.define(EffectDef.builder("estest:cheats_cooldown").lasting(5f)
-                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(COOLING))).build());
+        return GameplayEffects.define(EffectDef.builder("estest:cheats_cooldown")
+                .lasting(5f)
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(COOLING)))
+                .build());
     }
 
     /** Lasting, and changing nothing. */
     private static EffectDef stain() {
-        return GameplayEffects.define(EffectDef.builder("estest:cheats_stain").lasting(30f).build());
+        return GameplayEffects.define(
+                EffectDef.builder("estest:cheats_stain").lasting(30f).build());
     }
 
     /** An ability that pays {@link #cost} and cools down by {@link #cooldown}, and runs until something ends it. */
     private static AbilityDef paid() {
-        return GameplayAbilities.define("estest:cheats_paid",
-                AbilitySettings.of(null, null, null, null, null, cost().id(), cooldown().id()), () -> run -> {
-                });
+        return GameplayAbilities.define(
+                "estest:cheats_paid",
+                AbilitySettings.of(
+                        null, null, null, null, null, cost().id(), cooldown().id()),
+                () -> run -> {});
     }
 
     private static AbilityDef idle(String name, AbilitySettings settings) {
-        return GameplayAbilities.define("estest:" + name, settings, () -> run -> {
-        });
+        return GameplayAbilities.define("estest:" + name, settings, () -> run -> {});
     }
 
     /** A body of its own with twenty stamina — no entity, and a library the cost and cooldown are read from. */
@@ -162,10 +173,17 @@ public final class AbilityCheatsGameTest {
             AbilityActivation again = system.activation(handle);
             int before = cooldowns(system);
             assertTrue(helper, "⭐ its commit goes through", system.commitAbility(again));
-            assertEq(helper, "⭐ and still starts a cooldown, as Unreal's CommitExecute does", before + 1, cooldowns(system));
-            assertTrue(helper, "⭐ committing the cooldown alone goes through", again.commitAbilityCooldown(false, false));
+            assertEq(
+                    helper,
+                    "⭐ and still starts a cooldown, as Unreal's CommitExecute does",
+                    before + 1,
+                    cooldowns(system));
+            assertTrue(
+                    helper, "⭐ committing the cooldown alone goes through", again.commitAbilityCooldown(false, false));
             assertEq(helper, "⭐ starting none", before + 1, cooldowns(system));
-            assertTrue(helper, "⭐ and Check Ability Cooldown says it may, of the run and of the grant",
+            assertTrue(
+                    helper,
+                    "⭐ and Check Ability Cooldown says it may, of the run and of the grant",
                     again.checkAbilityCooldown() && system.checkAbilityCooldown(handle));
             again.end(false);
         } finally {
@@ -185,7 +203,10 @@ public final class AbilityCheatsGameTest {
             AbilitySystemComponent system = body();
             system.attributes().setBase(AttributeSets.STAMINA, 5f);
             int handle = system.grantAbility(paid(), 1);
-            assertEq(helper, "five stamina for a cost of ten: refused", "cannot afford the cost",
+            assertEq(
+                    helper,
+                    "five stamina for a cost of ten: refused",
+                    "cannot afford the cost",
                     system.whyNotActivate(handle));
 
             AbilitySystemCheats.ignoreCosts = true;
@@ -196,7 +217,9 @@ public final class AbilityCheatsGameTest {
             assertTrue(helper, "⭐ and still pays, as Unreal's CommitExecute does: " + afterCommit, afterCommit < 5f);
             assertTrue(helper, "⭐ committing the cost alone goes through", run.commitAbilityCost(false));
             assertEq(helper, "⭐ paying nothing", afterCommit, system.attribute(AttributeSets.STAMINA), EPS);
-            assertTrue(helper, "⭐ and Check Ability Cost says it may, of the run and of the grant",
+            assertTrue(
+                    helper,
+                    "⭐ and Check Ability Cost says it may, of the run and of the grant",
                     run.checkAbilityCost() && system.checkAbilityCost(handle));
             run.end(false);
         } finally {
@@ -236,20 +259,38 @@ public final class AbilityCheatsGameTest {
             tick(run, 0.3f);
             assertEq(helper, "⭐ a quarter of a second for one made at four", List.of("made at four"), heard);
             tick(run, 0.3f);
-            assertEq(helper, "⭐ half a second for one made at two — the scale it was made under, not the one now",
-                    List.of("made at four", "fast"), heard);
+            assertEq(
+                    helper,
+                    "⭐ half a second for one made at two — the scale it was made under, not the one now",
+                    List.of("made at four", "fast"),
+                    heard);
             tick(run, 0.5f);
-            assertEq(helper, "⭐ and a whole second at zero, which divides nothing", List.of("made at four", "fast",
-                    "at zero"), heard);
+            assertEq(
+                    helper,
+                    "⭐ and a whole second at zero, which divides nothing",
+                    List.of("made at four", "fast", "at zero"),
+                    heard);
 
             AbilitySystemCheats.globalAbilityScale = 2f;
-            PlayMontageAndWaitTask montage = PlayMontageAndWaitTask.playMontageAndWait(run, "", MONTAGE, 1f, "", true,
-                    0f, false, system.owner(), true, 0, MoveMixMode.OVERRIDE_ALL, RootMotionTurn.MOVER_SETTING);
+            PlayMontageAndWaitTask montage = PlayMontageAndWaitTask.playMontageAndWait(
+                    run,
+                    "",
+                    MONTAGE,
+                    1f,
+                    "",
+                    true,
+                    0f,
+                    false,
+                    system.owner(),
+                    true,
+                    0,
+                    MoveMixMode.OVERRIDE_ALL,
+                    RootMotionTurn.MOVER_SETTING);
             run.beginTask(montage);
             MontageInstance played = run.currentMontagePlay();
             assertEq(helper, "⭐ Play Montage And Wait sped up", 2f, played == null ? 0f : played.playRate(), EPS);
-            run.beginTask(PlayAnimAndWaitTask.playAnimAndWait(run, "", SWING, MontageSlotTrack.DEFAULT_SLOT, 0f, 0f,
-                    1f, 0f, true, 1f));
+            run.beginTask(PlayAnimAndWaitTask.playAnimAndWait(
+                    run, "", SWING, MontageSlotTrack.DEFAULT_SLOT, 0f, 0f, 1f, 0f, true, 1f));
             MontageInstance anim = run.currentMontagePlay();
             assertEq(helper, "⭐ Play Anim And Wait not, as Unreal's", 1f, anim == null ? 0f : anim.playRate(), EPS);
             run.end(false);
@@ -261,7 +302,9 @@ public final class AbilityCheatsGameTest {
 
     /** A body with an animation blueprint, over a library with {@link #MONTAGE} in it. */
     private static AbilitySystemComponent animated() {
-        ESAssets library = clipLibrary(ref -> SWING.equals(ref) ? SWING_CLIP : null, ref -> null,
+        ESAssets library = clipLibrary(
+                ref -> SWING.equals(ref) ? SWING_CLIP : null,
+                ref -> null,
                 ref -> MONTAGE.equals(ref) ? MONTAGE_ASSET : null);
         AbilitySystemComponent system = new AbilitySystemComponent();
         ESObject root = new ESObject();
@@ -312,8 +355,10 @@ public final class AbilityCheatsGameTest {
             }
         };
         var server = helper.getLevel().getServer();
-        server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSource(listener)
-                .withLevel(helper.getLevel()), "es " + command);
+        server.getCommands()
+                .performPrefixedCommand(
+                        server.createCommandSourceStack().withSource(listener).withLevel(helper.getLevel()),
+                        "es " + command);
         return said;
     }
 
@@ -351,43 +396,71 @@ public final class AbilityCheatsGameTest {
         AbilitySystemComponent system = mountSystem(pig);
         assertTrue(helper, "the tree built", system != null);
         AbilityDef idle = idle("cheatcmd_idle", AbilitySettings.NONE);
-        AbilityDef tagged = idle("cheatcmd_tagged", AbilitySettings.of(GameplayTagContainer.parse("test.cheats.tagged"),
-                null, null, null, null, "", ""));
+        AbilityDef tagged = idle(
+                "cheatcmd_tagged",
+                AbilitySettings.of(GameplayTagContainer.parse("test.cheats.tagged"), null, null, null, null, "", ""));
         AbilityDef once = idle("cheatcmd_once", AbilitySettings.NONE);
-        AbilityDef picky = idle("cheatcmd_picky", AbilitySettings.of(GameplayTagContainer.parse("test.cheats.picky"),
-                new GameplayTagRequirements(GameplayTagContainer.parse("test.cheats.ready"), GameplayTagContainer.EMPTY,
-                        null), null, null, null, "", ""));
+        AbilityDef picky = idle(
+                "cheatcmd_picky",
+                AbilitySettings.of(
+                        GameplayTagContainer.parse("test.cheats.picky"),
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.parse("test.cheats.ready"), GameplayTagContainer.EMPTY, null),
+                        null,
+                        null,
+                        null,
+                        "",
+                        ""));
         String who = pig.getStringUUID();
 
         List<String> said = es(helper, "ability grant " + who + " cheatcmd_idle");
-        assertTrue(helper, "⭐ granted, found by the text its name holds: " + said, system.abilityNamed(idle.id()) != null
-                && anyHolds(said, "granted '" + idle.id() + "'"));
+        assertTrue(
+                helper,
+                "⭐ granted, found by the text its name holds: " + said,
+                system.abilityNamed(idle.id()) != null && anyHolds(said, "granted '" + idle.id() + "'"));
         said = es(helper, "ability grant " + who + " cheatcmd_idle");
-        assertTrue(helper, "⭐ not twice: " + said, anyHolds(said, "already granted") && system.abilities().size() == 1);
+        assertTrue(
+                helper,
+                "⭐ not twice: " + said,
+                anyHolds(said, "already granted") && system.abilities().size() == 1);
         said = es(helper, "ability list " + who);
         assertTrue(helper, "listed, not running: " + said, anyHolds(said, idle.id()) && !anyHolds(said, "**ACTIVE**"));
 
         said = es(helper, "ability activate " + who + " cheatcmd_idle");
-        assertTrue(helper, "⭐ activated by name: " + said, system.abilityNamed(idle.id()).isActive());
+        assertTrue(
+                helper,
+                "⭐ activated by name: " + said,
+                system.abilityNamed(idle.id()).isActive());
         assertTrue(helper, "and listed running", anyHolds(es(helper, "ability list " + who), "**ACTIVE**"));
         said = es(helper, "ability cancel " + who + " cheatcmd_idle");
-        assertTrue(helper, "⭐ cancelled: " + said, !system.abilityNamed(idle.id()).isActive()
-                && anyHolds(said, "cancelled '" + idle.id() + "'"));
+        assertTrue(
+                helper,
+                "⭐ cancelled: " + said,
+                !system.abilityNamed(idle.id()).isActive() && anyHolds(said, "cancelled '" + idle.id() + "'"));
 
         system.grantAbility(tagged, 1);
         said = es(helper, "ability activate " + who + " test.cheats.tagged");
-        assertTrue(helper, "⭐ activated by a tag it carries: " + said, system.abilityNamed(tagged.id()).isActive()
-                && anyHolds(said, "started one of " + tagged.id()));
+        assertTrue(
+                helper,
+                "⭐ activated by a tag it carries: " + said,
+                system.abilityNamed(tagged.id()).isActive() && anyHolds(said, "started one of " + tagged.id()));
 
         system.grantAbility(picky, 1);
         said = es(helper, "ability activate " + who + " test.cheats.picky");
-        assertTrue(helper, "⭐ a tag whose ability's requirements do not hold: listed, said so, and not started, as "
-                + "Unreal's TryActivateAbilitiesByTag: " + said, !system.abilityNamed(picky.id()).isActive()
-                && anyHolds(said, "was to start one of " + picky.id()) && anyHolds(said, "requirements are not met"));
+        assertTrue(
+                helper,
+                "⭐ a tag whose ability's requirements do not hold: listed, said so, and not started, as "
+                        + "Unreal's TryActivateAbilitiesByTag: " + said,
+                !system.abilityNamed(picky.id()).isActive()
+                        && anyHolds(said, "was to start one of " + picky.id())
+                        && anyHolds(said, "requirements are not met"));
 
         said = es(helper, "ability activate " + who + " cheatcmd_once");
-        assertTrue(helper, "⭐ not granted: granted for the one run, and started: " + said,
-                anyHolds(said, "granted, then started '" + once.id() + "'") && system.abilityNamed(once.id()) != null
+        assertTrue(
+                helper,
+                "⭐ not granted: granted for the one run, and started: " + said,
+                anyHolds(said, "granted, then started '" + once.id() + "'")
+                        && system.abilityNamed(once.id()) != null
                         && system.abilityNamed(once.id()).isActive());
 
         said = es(helper, "ability grant " + who + " nothing_named_like_this");
@@ -421,18 +494,24 @@ public final class AbilityCheatsGameTest {
         assertEq(helper, "⭐ at the level it was told", 3, applied.spec().level());
         assertTrue(helper, "⭐ from the body itself", applied.spec().context().instigatorId() == pig.getId());
         said = es(helper, "effect list " + who);
-        assertTrue(helper, "⭐ listed with its handle and stacks: " + said,
+        assertTrue(
+                helper,
+                "⭐ listed with its handle and stacks: " + said,
                 anyHolds(said, "[" + applied.handle() + "] " + stain.id() + ": Active (Stack: 1)"));
         said = es(helper, "effect remove " + who + " " + applied.handle());
         assertTrue(helper, "⭐ removed by its handle: " + said, system.effectNamed(stain.id()) == null);
 
         es(helper, "effect apply " + who + " cheats_stain");
-        assertEq(helper, "a level left out is 1", 1, system.effectNamed(stain.id()).spec().level());
+        assertEq(
+                helper,
+                "a level left out is 1",
+                1,
+                system.effectNamed(stain.id()).spec().level());
         es(helper, "effect apply " + who + " cheats_stain");
         said = es(helper, "effect remove " + who + " stain");
         assertTrue(helper, "⭐ and by the text its name holds: " + said, system.effectNamed(stain.id()) == null);
-        assertEq(helper, "⭐ every match, each said — the list taken off as it is walked: " + said, 2,
-                (int) said.stream().filter(line -> line.startsWith("removed [")).count());
+        assertEq(helper, "⭐ every match, each said — the list taken off as it is walked: " + said, 2, (int)
+                said.stream().filter(line -> line.startsWith("removed [")).count());
         said = es(helper, "effect remove " + who + " stain");
         assertTrue(helper, "nothing left to remove: said so", anyHolds(said, "found no active gameplay effect"));
         pig.discard();
@@ -449,8 +528,10 @@ public final class AbilityCheatsGameTest {
     public static void theSwitchesAreSetSaidAndSentWhole(GameTestHelper helper) {
         try {
             List<String> said = es(helper, "ability ignorecooldowns true");
-            assertTrue(helper, "⭐ ignoring cooldowns: " + said, AbilitySystemCheats.ignoreCooldowns
-                    && anyHolds(said, "ignore cooldowns true"));
+            assertTrue(
+                    helper,
+                    "⭐ ignoring cooldowns: " + said,
+                    AbilitySystemCheats.ignoreCooldowns && anyHolds(said, "ignore cooldowns true"));
             es(helper, "ability ignorecosts true");
             assertTrue(helper, "⭐ ignoring costs", AbilitySystemCheats.ignoreCosts);
             es(helper, "ability globalscale 2.5");
@@ -458,31 +539,48 @@ public final class AbilityCheatsGameTest {
             es(helper, "ability ignorecooldowns false");
             assertTrue(helper, "and switched off again", !AbilitySystemCheats.ignoreCooldowns);
             said = es(helper, "ability ignorecosts");
-            assertTrue(helper, "asked, it says each as it stands: " + said, anyHolds(said, "ignore cooldowns false")
-                    && anyHolds(said, "ignore costs true") && anyHolds(said, "global ability scale 2.5"));
+            assertTrue(
+                    helper,
+                    "asked, it says each as it stands: " + said,
+                    anyHolds(said, "ignore cooldowns false")
+                            && anyHolds(said, "ignore costs true")
+                            && anyHolds(said, "global ability scale 2.5"));
 
             AbilityCheatsNetwork.CheatsPayload sent = AbilityCheatsNetwork.current();
-            RegistryFriendlyByteBuf wire = new RegistryFriendlyByteBuf(Unpooled.buffer(),
-                    helper.getLevel().registryAccess());
+            RegistryFriendlyByteBuf wire = new RegistryFriendlyByteBuf(
+                    Unpooled.buffer(), helper.getLevel().registryAccess());
             AbilityCheatsNetwork.CheatsPayload.STREAM_CODEC.encode(wire, sent);
             AbilityCheatsNetwork.CheatsPayload arrived = AbilityCheatsNetwork.CheatsPayload.STREAM_CODEC.decode(wire);
             assertEq(helper, "⭐ what a client is sent: all three, as they stand", sent, arrived);
-            assertTrue(helper, "as they stand", !arrived.ignoreCooldowns() && arrived.ignoreCosts()
-                    && Math.abs(arrived.globalAbilityScale() - 2.5f) < EPS);
+            assertTrue(
+                    helper,
+                    "as they stand",
+                    !arrived.ignoreCooldowns()
+                            && arrived.ignoreCosts()
+                            && Math.abs(arrived.globalAbilityScale() - 2.5f) < EPS);
             allOff();
             AbilityCheatsNetwork.apply(arrived);
-            assertTrue(helper, "⭐ and taken as it is", !AbilitySystemCheats.ignoreCooldowns
-                    && AbilitySystemCheats.ignoreCosts && Math.abs(AbilitySystemCheats.globalAbilityScale - 2.5f) < EPS);
+            assertTrue(
+                    helper,
+                    "⭐ and taken as it is",
+                    !AbilitySystemCheats.ignoreCooldowns
+                            && AbilitySystemCheats.ignoreCosts
+                            && Math.abs(AbilitySystemCheats.globalAbilityScale - 2.5f) < EPS);
             AbilityCheatsNetwork.apply(new AbilityCheatsNetwork.CheatsPayload(true, false, Float.NaN));
             assertEq(helper, "a scale that is not a number is none", 1f, AbilitySystemCheats.globalAbilityScale, EPS);
 
             AbilityCheatsNetwork.forgetServer();
-            assertTrue(helper, "⭐ leaving that server, what it said goes — they never follow a player into their own "
-                    + "world", !AbilitySystemCheats.ignoreCooldowns && !AbilitySystemCheats.ignoreCosts
-                    && AbilitySystemCheats.globalAbilityScale == 1f);
+            assertTrue(
+                    helper,
+                    "⭐ leaving that server, what it said goes — they never follow a player into their own " + "world",
+                    !AbilitySystemCheats.ignoreCooldowns
+                            && !AbilitySystemCheats.ignoreCosts
+                            && AbilitySystemCheats.globalAbilityScale == 1f);
             AbilitySystemCheats.ignoreCosts = true;
             AbilityCheatsNetwork.forgetServer();
-            assertTrue(helper, "⭐ while a world this process hosted, told nothing, keeps its own as it is left",
+            assertTrue(
+                    helper,
+                    "⭐ while a world this process hosted, told nothing, keeps its own as it is left",
                     AbilitySystemCheats.ignoreCosts);
         } finally {
             AbilityCheatsNetwork.forgetServer();

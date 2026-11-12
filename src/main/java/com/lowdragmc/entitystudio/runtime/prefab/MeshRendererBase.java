@@ -20,11 +20,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import com.mojang.serialization.Codec;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
-import org.joml.Vector4f;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.IdentityHashMap;
@@ -33,6 +28,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 /**
  * What the two renderer components share: a mesh reference and an explicit per-slot material
@@ -105,7 +104,8 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      */
     public record SlotOverlays(List<String> materials) {
 
-        public static final Codec<SlotOverlays> CODEC = Codec.STRING.listOf().xmap(SlotOverlays::new, SlotOverlays::materials);
+        public static final Codec<SlotOverlays> CODEC =
+                Codec.STRING.listOf().xmap(SlotOverlays::new, SlotOverlays::materials);
 
         public SlotOverlays {
             materials = materials == null ? List.of() : List.copyOf(materials);
@@ -141,13 +141,16 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
 
     @Nullable
     private Mesh resolvedMesh;
+
     private Material[] resolvedMaterials = new Material[0];
     private List<Material> resolvedOverlays = List.of();
     private List<List<Material>> resolvedSlotOverlays = List.of();
+
     @Nullable
     private String resolvedFor;
     /** False while an assigned material slot has not resolved yet — keeps the retry alive. */
     private boolean materialsResolved;
+
     private final AssetRetry retry = new AssetRetry();
 
     /**
@@ -273,8 +276,10 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
             return renderer.scriptedMorphWeight(morph);
         }
         ESObject object = body.targetObject();
-        MeshRendererBase found = object == null ? null
-                : object.getComponentInChildren(MeshRendererBase.class, renderer -> renderer.hasScriptedMorphWeight(morph));
+        MeshRendererBase found = object == null
+                ? null
+                : object.getComponentInChildren(
+                        MeshRendererBase.class, renderer -> renderer.hasScriptedMorphWeight(morph));
         return found == null ? 0f : found.scriptedMorphWeight(morph);
     }
 
@@ -370,13 +375,15 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      * has to show on every client, and a world that forgets it reloads a character mid-blink.
      */
     @Override
-    protected void defineState(com.lowdragmc.entitystudio.core.state.ESStateSchema
-                                       .Builder<ESComponent> builder) {
+    protected void defineState(com.lowdragmc.entitystudio.core.state.ESStateSchema.Builder<ESComponent> builder) {
         super.defineState(builder);
         builder.as(MeshRendererBase.class)
-                .custom("morphs", com.lowdragmc.entitystudio.core.state.ESStateField.NET
+                .custom(
+                        "morphs",
+                        com.lowdragmc.entitystudio.core.state.ESStateField.NET
                                 | com.lowdragmc.entitystudio.core.state.ESStateField.SAVE,
-                        MeshRendererBase::writeMorphs, MeshRendererBase::readMorphs);
+                        MeshRendererBase::writeMorphs,
+                        MeshRendererBase::readMorphs);
     }
 
     public void setMeshName(String meshName) {
@@ -451,14 +458,16 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      */
     public List<Material> overlaysForSlot(int slot) {
         resolve();
-        List<Material> own = slot >= 0 && slot < resolvedSlotOverlays.size() ? resolvedSlotOverlays.get(slot) : List.of();
+        List<Material> own =
+                slot >= 0 && slot < resolvedSlotOverlays.size() ? resolvedSlotOverlays.get(slot) : List.of();
         return own.isEmpty() ? resolvedOverlays : own;
     }
 
     // ------------------------------------------------------------------ material parameters
 
     /** One value set on the materials: a scalar, Unreal's four-channel vector, or a texture. */
-    private record MaterialParameterValue(String name, boolean scalar, float[] values, @Nullable TextureBinding texture) {
+    private record MaterialParameterValue(
+            String name, boolean scalar, float[] values, @Nullable TextureBinding texture) {
 
         /** Which of the three it is — a name holds one value of each, as a dynamic material instance keeps three lists. */
         int kind() {
@@ -474,9 +483,11 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      * under the same name — two materials may well use the name for different things.
      */
     private final transient Map<String, MaterialParameterValue> materialParameters = new LinkedHashMap<>();
+
     private transient int materialParameterVersion;
     /** Each pass material with this renderer's values on it, by the material's identity, for the current version. */
     private final transient Map<MaterialData, MaterialData> dynamicMaterials = new IdentityHashMap<>();
+
     private transient int dynamicVersion = -1;
 
     /**
@@ -525,7 +536,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      */
     @ScriptCallable(each = true, category = "es_material")
     public void setScalarParameterValueOnMaterials(String parameterName, float parameterValue) {
-        setMaterialParameter(new MaterialParameterValue(parameterName, true, new float[]{parameterValue}, null));
+        setMaterialParameter(new MaterialParameterValue(parameterName, true, new float[] {parameterValue}, null));
     }
 
     /**
@@ -537,8 +548,8 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      */
     @ScriptCallable(each = true, category = "es_material")
     public void setVectorParameterValueOnMaterials(String parameterName, Vector3f parameterValue) {
-        setMaterialParameter(new MaterialParameterValue(parameterName, false,
-                new float[]{parameterValue.x, parameterValue.y, parameterValue.z, 1f}, null));
+        setMaterialParameter(new MaterialParameterValue(
+                parameterName, false, new float[] {parameterValue.x, parameterValue.y, parameterValue.z, 1f}, null));
     }
 
     /**
@@ -548,10 +559,13 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      * @param parameterValue the colour, red green blue alpha in x y z w; past 1 brighter than white
      */
     @ScriptCallable(each = true, category = "es_material")
-    public void setColorParameterValueOnMaterials(String parameterName,
-                                                  @ScriptPin(kind = "color") Vector4f parameterValue) {
-        setMaterialParameter(new MaterialParameterValue(parameterName, false,
-                new float[]{parameterValue.x, parameterValue.y, parameterValue.z, parameterValue.w}, null));
+    public void setColorParameterValueOnMaterials(
+            String parameterName, @ScriptPin(kind = "color") Vector4f parameterValue) {
+        setMaterialParameter(new MaterialParameterValue(
+                parameterName,
+                false,
+                new float[] {parameterValue.x, parameterValue.y, parameterValue.z, parameterValue.w},
+                null));
     }
 
     /**
@@ -564,8 +578,8 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      * @param texture       what it samples — a texture file by name, or any {@link TextureSource}
      */
     public void setTextureParameterValueOnMaterials(String parameterName, TextureBinding texture) {
-        setMaterialParameter(new MaterialParameterValue(parameterName, false, new float[0],
-                texture == null ? TextureBinding.NONE : texture));
+        setMaterialParameter(new MaterialParameterValue(
+                parameterName, false, new float[0], texture == null ? TextureBinding.NONE : texture));
     }
 
     /**
@@ -589,7 +603,8 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         }
         String text = texture.trim();
         ResourceLocation location = text.endsWith(".png") && text.indexOf(':') > 0 && !text.contains("(")
-                ? ResourceLocation.tryParse(text) : null;
+                ? ResourceLocation.tryParse(text)
+                : null;
         return location != null ? TextureBinding.of(new GameTextureSource(location)) : TextureBinding.named(text);
     }
 
@@ -657,10 +672,14 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      * @param slotIndex          which slot, when {@code setMaterialSlot}
      */
     @ScriptCallable(each = true, category = "es_material")
-    public void setOverlayMaterial(@ScriptPin(kind = "asset:" + ESAssetKinds.MATERIAL_ID) String newOverlayMaterial,
-                                   boolean setMaterialSlot, int slotIndex) {
-        setOverlayMaterials(newOverlayMaterial == null || newOverlayMaterial.isEmpty()
-                ? List.of() : List.of(newOverlayMaterial), setMaterialSlot, slotIndex);
+    public void setOverlayMaterial(
+            @ScriptPin(kind = "asset:" + ESAssetKinds.MATERIAL_ID) String newOverlayMaterial,
+            boolean setMaterialSlot,
+            int slotIndex) {
+        setOverlayMaterials(
+                newOverlayMaterial == null || newOverlayMaterial.isEmpty() ? List.of() : List.of(newOverlayMaterial),
+                setMaterialSlot,
+                slotIndex);
     }
 
     /**
@@ -714,7 +733,9 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         if (!slot) {
             return overlayMaterials;
         }
-        return slotIndex >= 0 && slotIndex < slotOverlays.size() ? slotOverlays.get(slotIndex).materials() : List.of();
+        return slotIndex >= 0 && slotIndex < slotOverlays.size()
+                ? slotOverlays.get(slotIndex).materials()
+                : List.of();
     }
 
     /**
@@ -760,7 +781,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
             return;
         }
         if (same && retry.waiting()) {
-            return;   // unresolved: retry, but not on every call
+            return; // unresolved: retry, but not on every call
         }
         resolvedFor = mesh.ref();
         resolvedMesh = assets().get(ESAssetKinds.MESH, mesh.ref());
@@ -795,7 +816,10 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         resolvedOverlays = resolveAll(overlayMaterials);
         List<List<Material>> perSlot = new ArrayList<>();
         for (int slot = 0; slot < materials.length; slot++) {
-            perSlot.add(slot < slotOverlays.size() ? resolveAll(slotOverlays.get(slot).materials()) : List.of());
+            perSlot.add(
+                    slot < slotOverlays.size()
+                            ? resolveAll(slotOverlays.get(slot).materials())
+                            : List.of());
         }
         resolvedSlotOverlays = perSlot;
         if (materialsResolved) {
@@ -825,7 +849,6 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         return List.copyOf(out);
     }
 
-
     // ---- inspector / serialization ----
 
     @Override
@@ -837,36 +860,44 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         father.write(this::resolve);
         for (int slot = 0; slot < materials.length; slot++) {
             int s = slot;
-            father.addConfigurators(InspectorFields.assetRef("Material " + s,
-                    ESAssetKinds.MATERIAL,
-                    () -> s < materials.length ? materials[s] : "",
-                    name -> {
+            father.addConfigurators(InspectorFields.assetRef(
+                    "Material " + s, ESAssetKinds.MATERIAL, () -> s < materials.length ? materials[s] : "", name -> {
                         if (s < materials.length) {
                             materials[s] = name == null ? "" : name;
                             invalidate();
                         }
                     }));
-            father.addConfigurator(overlayRows("entitystudio.renderer.slot_overlays",
+            father.addConfigurator(overlayRows(
+                    "entitystudio.renderer.slot_overlays",
                     "entitystudio.renderer.slot_overlays.tips",
                     () -> s < slotOverlays.size() ? slotOverlays.get(s).materials() : List.of(),
                     list -> setOverlayMaterials(list, true, s)));
         }
-        father.addConfigurator(overlayRows("entitystudio.renderer.overlay_materials",
+        father.addConfigurator(overlayRows(
+                "entitystudio.renderer.overlay_materials",
                 "entitystudio.renderer.overlay_materials.tips",
-                () -> overlayMaterials, list -> setOverlayMaterials(list, false, 0)));
-        NumberConfigurator distance = new NumberConfigurator("entitystudio.renderer.overlay_max_draw_distance",
-                () -> overlayMaxDrawDistance, value -> setOverlayMaterialMaxDrawDistance(value.floatValue()), 0f, true);
+                () -> overlayMaterials,
+                list -> setOverlayMaterials(list, false, 0)));
+        NumberConfigurator distance = new NumberConfigurator(
+                "entitystudio.renderer.overlay_max_draw_distance",
+                () -> overlayMaxDrawDistance,
+                value -> setOverlayMaterialMaxDrawDistance(value.floatValue()),
+                0f,
+                true);
         distance.setRange(0f, 1024f);
         father.addConfigurator(distance.setTips("entitystudio.renderer.overlay_max_draw_distance.tips"));
         addMorphRows(father);
     }
 
     /** A list of material references with add / remove / reorder — the order is the order they are drawn in. */
-    private static Configurator overlayRows(String name, String tips, Supplier<List<String>> getter,
-                                            Consumer<List<String>> setter) {
-        ArrayConfiguratorGroup<String> rows = new ArrayConfiguratorGroup<>(name, true,
+    private static Configurator overlayRows(
+            String name, String tips, Supplier<List<String>> getter, Consumer<List<String>> setter) {
+        ArrayConfiguratorGroup<String> rows = new ArrayConfiguratorGroup<>(
+                name,
+                true,
                 () -> new ArrayList<>(getter.get()),
-                (get, set) -> InspectorFields.assetRef("", ESAssetKinds.MATERIAL, get, set), true);
+                (get, set) -> InspectorFields.assetRef("", ESAssetKinds.MATERIAL, get, set),
+                true);
         rows.setAddDefault(() -> "");
         rows.setOnUpdate(setter::accept);
         rows.setTips(tips);
@@ -897,12 +928,11 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         }
         for (String name : names) {
             var row = new com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator(
-                    name, () -> morphWeight(name), value -> setMorphWeight(name, value.floatValue()),
-                    0f, false);
+                    name, () -> morphWeight(name), value -> setMorphWeight(name, value.floatValue()), 0f, false);
             row.setRange(0f, 1f);
             if (isCurveDriven(name)) {
-                row.setTips(net.minecraft.network.chat.Component
-                        .translatable("entitystudio.renderer.morph.curve_driven"));
+                row.setTips(
+                        net.minecraft.network.chat.Component.translatable("entitystudio.renderer.morph.curve_driven"));
             }
             father.addConfigurator(row);
         }

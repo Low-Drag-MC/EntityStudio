@@ -20,7 +20,9 @@ public final class HoldAndReleaseTrigger extends TimedTrigger {
     public static final String ID = "es:hold_and_release";
 
     @Configurable(name = "es.input.hold_seconds", tips = "es.input.hold_and_release_seconds.tip")
-    @ConfigNumber(range = {0, 10}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 10},
+            wheel = 0.05)
     public float holdSeconds = 0.5f;
 
     @Override

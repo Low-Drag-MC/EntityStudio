@@ -1,24 +1,23 @@
 package com.lowdragmc.entitystudio.runtime.tags;
 
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
-import com.lowdragmc.entitystudio.core.tags.GameplayTags;
-import com.lowdragmc.entitystudio.runtime.asset.TagTableCodec;
-import net.minecraft.nbt.CompoundTag;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
-import java.io.File;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
+import com.lowdragmc.entitystudio.core.tags.GameplayTags;
+import com.lowdragmc.entitystudio.runtime.asset.TagTableCodec;
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** The tag table: its file form, and the walk that reads every one of them into the registry. */
 class TagTablesTest {
@@ -31,7 +30,8 @@ class TagTablesTest {
     @Test
     void theCodecRoundTripsAndOmitsWhatIsEmpty() {
         GameplayTagTable table = new GameplayTagTable(
-                List.of(new GameplayTagTable.Entry("State.Stunned", "cannot act"),
+                List.of(
+                        new GameplayTagTable.Entry("State.Stunned", "cannot act"),
                         new GameplayTagTable.Entry("ability.attack.heavy", "")),
                 List.of(new GameplayTagTable.Redirect("state.stun", "state.stunned")));
         CompoundTag tag = TagTableCodec.write(table);
@@ -47,8 +47,8 @@ class TagTablesTest {
 
     @Test
     void aMalformedRowIsDroppedNotFatal() {
-        CompoundTag tag = TagTableCodec.write(new GameplayTagTable(
-                List.of(new GameplayTagTable.Entry("good.tag", "")), List.of()));
+        CompoundTag tag = TagTableCodec.write(
+                new GameplayTagTable(List.of(new GameplayTagTable.Entry("good.tag", "")), List.of()));
         CompoundTag bad = new CompoundTag();
         bad.putString("name", "bad..tag");
         tag.getList("tags", 10).add(bad);
@@ -81,16 +81,20 @@ class TagTablesTest {
     @Test
     void loadReadsEveryTableUnderTheLibraryAndSkipsTheCache(@TempDir Path root) throws Exception {
         File ns = root.resolve("mymod").toFile();
-        assertTrue(TagTables.write(new File(ns, "tags/combat.es_tags.nbt"), new GameplayTagTable(
-                List.of(new GameplayTagTable.Entry("ability.slash", "a slash")), List.of())));
-        assertTrue(TagTables.write(new File(ns, "deeper/folder/more.es_tags.nbt"), new GameplayTagTable(
-                List.of(new GameplayTagTable.Entry("state.burning", "")), List.of())));
+        assertTrue(TagTables.write(
+                new File(ns, "tags/combat.es_tags.nbt"),
+                new GameplayTagTable(List.of(new GameplayTagTable.Entry("ability.slash", "a slash")), List.of())));
+        assertTrue(TagTables.write(
+                new File(ns, "deeper/folder/more.es_tags.nbt"),
+                new GameplayTagTable(List.of(new GameplayTagTable.Entry("state.burning", "")), List.of())));
         // a table in the derived cache is not read, nor one that is not a table
-        assertTrue(TagTables.write(root.resolve("entitystudio/cache/abc/hidden.es_tags.nbt").toFile(),
+        assertTrue(TagTables.write(
+                root.resolve("entitystudio/cache/abc/hidden.es_tags.nbt").toFile(),
                 new GameplayTagTable(List.of(new GameplayTagTable.Entry("should.not.load", "")), List.of())));
         // ⚠️ but a folder of the author's own that is only CALLED cache is theirs, and read
-        assertTrue(TagTables.write(new File(ns, "cache/own.es_tags.nbt"), new GameplayTagTable(
-                List.of(new GameplayTagTable.Entry("state.own_cache", "")), List.of())));
+        assertTrue(TagTables.write(
+                new File(ns, "cache/own.es_tags.nbt"),
+                new GameplayTagTable(List.of(new GameplayTagTable.Entry("state.own_cache", "")), List.of())));
         Files.writeString(root.resolve("mymod/tags/notes.txt"), "not a table");
         assertNull(TagTables.read(root.resolve("mymod/tags/notes.txt").toFile()));
 

@@ -38,8 +38,14 @@ public final class TwoBoneIKNode extends SkeletalControlNode<TwoBoneIKNode.Bound
     private final VectorPin effectorLocation;
     private final VectorPin jointTargetLocation;
 
-    public TwoBoneIKNode(Links links, String ikBone, String lowerBone, TwoBoneIKSettings settings,
-                         VectorPin effectorLocation, VectorPin jointTargetLocation, int stateSlot) {
+    public TwoBoneIKNode(
+            Links links,
+            String ikBone,
+            String lowerBone,
+            TwoBoneIKSettings settings,
+            VectorPin effectorLocation,
+            VectorPin jointTargetLocation,
+            int stateSlot) {
         super(links, stateSlot);
         this.ikBone = ikBone;
         this.lowerBone = lowerBone;
@@ -86,6 +92,7 @@ public final class TwoBoneIKNode extends SkeletalControlNode<TwoBoneIKNode.Bound
         final Vector3f axis = new Vector3f();
         /** Where the solve put the three joints, and where the joint target was — for the gizmo. */
         final Vector3f[] cachedJoints = {new Vector3f(), new Vector3f(), new Vector3f()};
+
         final Vector3f cachedJointTarget = new Vector3f();
         boolean solved;
 
@@ -146,8 +153,13 @@ public final class TwoBoneIKNode extends SkeletalControlNode<TwoBoneIKNode.Bound
     }
 
     @Override
-    protected void evaluateSkeletalControl(AnimGraphInstance instance, Skeleton skeleton, Bound s,
-                                           ModelPose model, LocalPose local, BoneTransforms out) {
+    protected void evaluateSkeletalControl(
+            AnimGraphInstance instance,
+            Skeleton skeleton,
+            Bound s,
+            ModelPose model,
+            LocalPose local,
+            BoneTransforms out) {
         LimbChain chain = s.chain;
         int upper = chain.joint(2);
         int lower = chain.joint(1);
@@ -171,14 +183,41 @@ public final class TwoBoneIKNode extends SkeletalControlNode<TwoBoneIKNode.Bound
 
         // the goals, into component space
         boolean effectorInBoneSpace = settings.effectorLocationSpace.needsBone();
-        targetTransform(instance, skeleton, model, settings.effectorLocationSpace, s.effectorBone,
-                s.effectorPin, s.effector, s.effectorRot, s);
-        targetTransform(instance, skeleton, model, settings.jointTargetLocationSpace, s.jointTargetBone,
-                s.jointTargetPin, s.jointTarget, null, s);
+        targetTransform(
+                instance,
+                skeleton,
+                model,
+                settings.effectorLocationSpace,
+                s.effectorBone,
+                s.effectorPin,
+                s.effector,
+                s.effectorRot,
+                s);
+        targetTransform(
+                instance,
+                skeleton,
+                model,
+                settings.jointTargetLocationSpace,
+                s.jointTargetBone,
+                s.jointTargetPin,
+                s.jointTarget,
+                null,
+                s);
 
-        TwoBoneIK.solve(s.rootPos, s.rootRot, s.jointPos, s.jointRot, s.endPos, s.jointTarget, s.effector,
-                settings.allowStretching, settings.startStretchRatio, settings.maxStretchScale,
-                s.outJoint, s.outEnd, s.solver);
+        TwoBoneIK.solve(
+                s.rootPos,
+                s.rootRot,
+                s.jointPos,
+                s.jointRot,
+                s.endPos,
+                s.jointTarget,
+                s.effector,
+                settings.allowStretching,
+                settings.startStretchRatio,
+                settings.maxStretchScale,
+                s.outJoint,
+                s.outEnd,
+                s.solver);
 
         s.cachedJoints[0].set(s.rootPos);
         s.cachedJoints[1].set(s.jointPos);
@@ -219,9 +258,16 @@ public final class TwoBoneIKNode extends SkeletalControlNode<TwoBoneIKNode.Bound
      * {@code FAnimNode_TwoBoneIK::GetTargetTransform}: a pin's vector, in its space, as a
      * component-space position (and rotation, for the bone space that has one).
      */
-    private static void targetTransform(AnimGraphInstance instance, Skeleton skeleton, ModelPose model,
-                                        BoneControlSpace space, BoneReference bone, Vector3f offset,
-                                        Vector3f outPos, Quaternionf outRot, Bound s) {
+    private static void targetTransform(
+            AnimGraphInstance instance,
+            Skeleton skeleton,
+            ModelPose model,
+            BoneControlSpace space,
+            BoneReference bone,
+            Vector3f offset,
+            Vector3f outPos,
+            Quaternionf outRot,
+            Bound s) {
         switch (space) {
             case BoneSpace -> {
                 Matrix4f boneMatrix = model.matrix(bone.index());

@@ -1,18 +1,16 @@
 package com.lowdragmc.entitystudio.gui.editor.skeleton;
 
-import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
-
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The edit-time form of a {@link Skeleton}.
@@ -60,8 +58,7 @@ public class SkeletonDocument {
         BlendProfile toAsset(String name) {
             List<BlendProfile.Entry> boneEntries = new ArrayList<>(entries.size());
             for (Entry boneEntry : entries) {
-                boneEntries.add(new BlendProfile.Entry(boneEntry.bone, boneEntry.scale,
-                        boneEntry.includeChildren));
+                boneEntries.add(new BlendProfile.Entry(boneEntry.bone, boneEntry.scale, boneEntry.includeChildren));
             }
             return new BlendProfile(name, mode, boneEntries);
         }
@@ -89,8 +86,7 @@ public class SkeletonDocument {
         for (var entry : base.profiles().entrySet()) {
             Profile profile = new Profile(entry.getValue().mode());
             for (BlendProfile.Entry boneEntry : entry.getValue().entries()) {
-                profile.entries.add(new Entry(boneEntry.bone(), boneEntry.scale(),
-                        boneEntry.includeChildren()));
+                profile.entries.add(new Entry(boneEntry.bone(), boneEntry.scale(), boneEntry.includeChildren()));
             }
             profiles.put(entry.getKey(), profile);
         }
@@ -138,8 +134,7 @@ public class SkeletonDocument {
         for (var entry : restored.profiles().entrySet()) {
             Profile profile = new Profile(entry.getValue().mode());
             for (BlendProfile.Entry boneEntry : entry.getValue().entries()) {
-                profile.entries.add(new Entry(boneEntry.bone(), boneEntry.scale(),
-                        boneEntry.includeChildren()));
+                profile.entries.add(new Entry(boneEntry.bone(), boneEntry.scale(), boneEntry.includeChildren()));
             }
             profiles.put(entry.getKey(), profile);
         }
@@ -223,8 +218,7 @@ public class SkeletonDocument {
      */
     public boolean renameProfile(String from, String to) {
         String next = to == null ? "" : to.trim();
-        if (next.isEmpty() || from.equals(next) || !profiles.containsKey(from)
-                || profiles.containsKey(next)) {
+        if (next.isEmpty() || from.equals(next) || !profiles.containsKey(from) || profiles.containsKey(next)) {
             return false;
         }
         // rebuilt rather than put/remove: a LinkedHashMap would move the entry to the end, and the

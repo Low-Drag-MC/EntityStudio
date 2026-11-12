@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.lang.ref.WeakReference;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
@@ -11,8 +12,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.lang.ref.WeakReference;
 
 /**
  * <b>A hit as something that outlives it keeps it</b> — what an effect's context holds
@@ -38,10 +37,13 @@ public final class KeptHit {
     private final String partName;
     private final String bone;
     private final GameplayTag surface;
+
     @Nullable
     private final BlockPos blockPos;
+
     @Nullable
     private final Direction face;
+
     private final String objectType;
     private final Vec3 location;
     private final Vec3 impactPoint;
@@ -53,15 +55,27 @@ public final class KeptHit {
     private final Vec3 traceEnd;
     private final boolean blocking;
     private final boolean startPenetrating;
+
     @Nullable
     private final Attack attack;
 
     /** The attack's half, when an attack of ours made the hit. */
-    private record Attack(int attackerId, WeakReference<PrefabInstance> attackerTree, String name, int windowId,
-                          int montageInstanceId, AttackActions actions, boolean authority, int causerId,
-                          boolean vanilla, boolean hitsAllies, WeakReference<ColliderComponent> source,
-                          String sourceBone, float fraction, boolean firstHitOnTarget, boolean reported) {
-    }
+    private record Attack(
+            int attackerId,
+            WeakReference<PrefabInstance> attackerTree,
+            String name,
+            int windowId,
+            int montageInstanceId,
+            AttackActions actions,
+            boolean authority,
+            int causerId,
+            boolean vanilla,
+            boolean hitsAllies,
+            WeakReference<ColliderComponent> source,
+            String sourceBone,
+            float fraction,
+            boolean firstHitOnTarget,
+            boolean reported) {}
 
     private KeptHit(HitResult result, @Nullable Attack attack) {
         Entity entity = result.entity();
@@ -97,11 +111,24 @@ public final class KeptHit {
         AttackInfo info = hit.attack();
         Entity attacker = info.attacker();
         Entity causer = info.causer();
-        return new KeptHit(hit.result(), new Attack(attacker == null ? 0 : attacker.getId(),
-                new WeakReference<>(info.attackerTree()), info.name(), info.windowId(), info.montageInstanceId(),
-                info.actions(), info.authority(), causer == null ? 0 : causer.getId(), info.vanilla(),
-                info.hitsAllies(), new WeakReference<>(hit.source()), hit.sourceBone(), hit.fraction(),
-                hit.firstHitOnTarget(), hit.reported()));
+        return new KeptHit(
+                hit.result(),
+                new Attack(
+                        attacker == null ? 0 : attacker.getId(),
+                        new WeakReference<>(info.attackerTree()),
+                        info.name(),
+                        info.windowId(),
+                        info.montageInstanceId(),
+                        info.actions(),
+                        info.authority(),
+                        causer == null ? 0 : causer.getId(),
+                        info.vanilla(),
+                        info.hitsAllies(),
+                        new WeakReference<>(hit.source()),
+                        hit.sourceBone(),
+                        hit.fraction(),
+                        hit.firstHitOnTarget(),
+                        hit.reported()));
     }
 
     // ---- what was kept ----
@@ -176,9 +203,23 @@ public final class KeptHit {
      */
     public HitResult result(@Nullable Level level) {
         Entity entity = level == null || targetId == 0 ? null : level.getEntity(targetId);
-        return new HitResult(entity, live(volume, entity), blockPos, face, objectType, location, impactPoint,
-                new Vector3f(normal), new Vector3f(impactNormal), time, distance, traceStart, traceEnd, blocking,
-                startPenetrating, live(myVolume, null));
+        return new HitResult(
+                entity,
+                live(volume, entity),
+                blockPos,
+                face,
+                objectType,
+                location,
+                impactPoint,
+                new Vector3f(normal),
+                new Vector3f(impactNormal),
+                time,
+                distance,
+                traceStart,
+                traceEnd,
+                blocking,
+                startPenetrating,
+                live(myVolume, null));
     }
 
     /** The attack's hit again, or null for a trace's — see {@link #result}. */
@@ -190,11 +231,25 @@ public final class KeptHit {
         Entity attacker = level == null || attack.attackerId() == 0 ? null : level.getEntity(attack.attackerId());
         Entity causer = level == null || attack.causerId() == 0 ? null : level.getEntity(attack.causerId());
         PrefabInstance tree = attacker == null ? null : attack.attackerTree().get();
-        AttackInfo info = new AttackInfo(attacker, tree, attack.name(), attack.windowId(),
-                attack.montageInstanceId(), attack.actions(), attack.authority(), causer, attack.vanilla(),
+        AttackInfo info = new AttackInfo(
+                attacker,
+                tree,
+                attack.name(),
+                attack.windowId(),
+                attack.montageInstanceId(),
+                attack.actions(),
+                attack.authority(),
+                causer,
+                attack.vanilla(),
                 attack.hitsAllies());
-        return new Hit(result(level), info, live(attack.source(), attacker), attack.sourceBone(), attack.fraction(),
-                attack.firstHitOnTarget(), attack.reported());
+        return new Hit(
+                result(level),
+                info,
+                live(attack.source(), attacker),
+                attack.sourceBone(),
+                attack.fraction(),
+                attack.firstHitOnTarget(),
+                attack.reported());
     }
 
     /** A volume still carried by a body in the world, or null. */

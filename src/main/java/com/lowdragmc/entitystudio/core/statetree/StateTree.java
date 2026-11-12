@@ -1,8 +1,6 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -10,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A compiled state tree</b> — Unreal's {@code UStateTree} ({@code StateTree.h:133}): the states, transitions and nodes laid
@@ -35,6 +34,7 @@ public final class StateTree {
     final int[] frameRoots;
     /** How many mask words each frame needs. */
     final int[] frameNumMasks;
+
     final int evaluatorsBegin;
     final int evaluatorsNum;
     final int globalTasksBegin;
@@ -53,19 +53,32 @@ public final class StateTree {
     private final List<StateTreeLinker.ExternalDataDesc> externalData = new ArrayList<>();
     /** Where the trees its Linked Asset states name are found — the editor data's it was compiled from. */
     StateTreeAssets assets = StateTreeAssets.NONE;
+
     private boolean ready;
     /** What messages call it — Unreal's path name; the asset it was compiled from ({@link #setName}). */
     private volatile String name = "StateTree";
     /** Editor id → compiled index, for the debugger and the editor (Unreal's {@code IDToStateMappings} and the like). */
     final Map<UUID, Integer> idToState = new HashMap<>();
+
     final Map<UUID, Integer> idToNode = new HashMap<>();
     final Map<UUID, Integer> idToTransition = new HashMap<>();
 
-    StateTree(StateTreeSchema schema, StateTreeCompactState[] states, StateTreeCompactTransition[] transitions,
-              StateTreeNodeBase[] nodes, Object[] defaultInstanceData, Object[] defaultRuntimeData, int[] frameRoots,
-              int[] frameNumMasks, int evaluatorsBegin, int evaluatorsNum, int globalTasksBegin, int globalTasksNum,
-              StateTreeTasksStatus.Mask globalTasksMask, StateTreePropertyBag defaultParameters,
-              StateTreePropertyBindings bindings) {
+    StateTree(
+            StateTreeSchema schema,
+            StateTreeCompactState[] states,
+            StateTreeCompactTransition[] transitions,
+            StateTreeNodeBase[] nodes,
+            Object[] defaultInstanceData,
+            Object[] defaultRuntimeData,
+            int[] frameRoots,
+            int[] frameNumMasks,
+            int evaluatorsBegin,
+            int evaluatorsNum,
+            int globalTasksBegin,
+            int globalTasksNum,
+            StateTreeTasksStatus.Mask globalTasksMask,
+            StateTreePropertyBag defaultParameters,
+            StateTreePropertyBindings bindings) {
         this.schema = schema;
         this.states = states;
         this.transitions = transitions;
@@ -122,12 +135,14 @@ public final class StateTree {
             ready = false;
             return false;
         }
-        // StateTree.cpp:1138-1171: a Linked state's parameters are its subtree's, a Linked Asset state's its asset's root
+        // StateTree.cpp:1138-1171: a Linked state's parameters are its subtree's, a Linked Asset state's its asset's
+        // root
         // parameters as compiled now — the same struct
         for (StateTreeCompactState state : states) {
             if (state.type == StateTreeTypes.StateType.LINKED && StateTreeStateHandle.isValid(state.linkedState)) {
                 StateTreeCompactState linked = states[state.linkedState];
-                if (state.parameters == null || linked.parameters == null
+                if (state.parameters == null
+                        || linked.parameters == null
                         || !state.parameters.sameStruct(linked.parameters)) {
                     log.error(this + ": The parameters on state '" + state.name + "' does not match the linked state "
                             + "parameters in state '" + linked.name + "'. Please recompile the StateTree asset.");
@@ -137,7 +152,8 @@ public final class StateTree {
             } else if (state.type == StateTreeTypes.StateType.LINKED_ASSET) {
                 // an asset not found is Unreal's null pointer: nothing to check
                 StateTree asset = linkedAsset(state);
-                if (asset != null && (state.parameters == null || !state.parameters.sameStruct(asset.defaultParameters))) {
+                if (asset != null
+                        && (state.parameters == null || !state.parameters.sameStruct(asset.defaultParameters))) {
                     log.error(this + ": The parameters on state '" + state.name + "' does not match the linked asset "
                             + "parameters '" + asset + "'. Please recompile the StateTree asset.");
                     ready = false;
@@ -219,7 +235,8 @@ public final class StateTree {
             return false;
         }
         for (int i = 0; i < mine.size(); i++) {
-            if (theirs.get(i).type() == null || !mine.get(i).type().isAssignableFrom(theirs.get(i).type())) {
+            if (theirs.get(i).type() == null
+                    || !mine.get(i).type().isAssignableFrom(theirs.get(i).type())) {
                 return false;
             }
         }
@@ -332,8 +349,11 @@ public final class StateTree {
     private UUID[][] ids() {
         UUID[][] made = idsByIndex;
         if (made == null) {
-            made = new UUID[][]{byIndex(idToState, states.length), byIndex(idToNode, nodes.length),
-                    byIndex(idToTransition, transitions.length)};
+            made = new UUID[][] {
+                byIndex(idToState, states.length),
+                byIndex(idToNode, nodes.length),
+                byIndex(idToTransition, transitions.length)
+            };
             idsByIndex = made;
         }
         return made;
@@ -406,7 +426,8 @@ public final class StateTree {
 
     /** The node whose data is at {@code globalInstanceIndex} among a frame's globals. */
     int globalNodeIndex(int globalInstanceIndex) {
-        return globalInstanceIndex < evaluatorsNum ? evaluatorsBegin + globalInstanceIndex
+        return globalInstanceIndex < evaluatorsNum
+                ? evaluatorsBegin + globalInstanceIndex
                 : globalTasksBegin + globalInstanceIndex - evaluatorsNum;
     }
 }

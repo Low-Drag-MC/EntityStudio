@@ -1,14 +1,14 @@
 package com.lowdragmc.entitystudio.client.render.iris.internal;
 
 import com.lowdragmc.entitystudio.client.render.iris.IrisBridge;
+import it.unimi.dsi.fastutil.objects.Object2IntFunction;
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.api.v0.IrisApi;
 import net.irisshaders.iris.gl.blending.DepthColorStorage;
 import net.irisshaders.iris.pipeline.IrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.ShaderRenderingPipeline;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
-import it.unimi.dsi.fastutil.objects.Object2IntFunction;
-import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.irisshaders.iris.pipeline.programs.ShaderKey;
 import net.irisshaders.iris.shaderpack.materialmap.NamespacedId;
 import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
@@ -44,8 +44,8 @@ public final class IrisBridgeImpl implements IrisBridge {
 
     @Override
     public boolean hasShadowPass() {
-        return Iris.getPipelineManager().getPipelineNullable()
-                instanceof IrisRenderingPipeline pipeline && pipeline.hasShadowRenderTargets();
+        return Iris.getPipelineManager().getPipelineNullable() instanceof IrisRenderingPipeline pipeline
+                && pipeline.hasShadowRenderTargets();
     }
 
     @Override
@@ -94,7 +94,8 @@ public final class IrisBridgeImpl implements IrisBridge {
         if (!(pipeline instanceof ShaderRenderingPipeline shaderPipeline)) {
             return null;
         }
-        ShaderKey key = ShadowRenderer.ACTIVE ? ShaderKey.SHADOW_ENTITIES_CUTOUT
+        ShaderKey key = ShadowRenderer.ACTIVE
+                ? ShaderKey.SHADOW_ENTITIES_CUTOUT
                 : translucent ? ShaderKey.ENTITIES_TRANSLUCENT : ShaderKey.ENTITIES_CUTOUT;
         return shaderPipeline.getShaderMap().getShader(key);
     }
@@ -104,7 +105,8 @@ public final class IrisBridgeImpl implements IrisBridge {
     @Nullable
     public ShaderInstance glintShader() {
         if (ShadowRenderer.ACTIVE
-                || !(Iris.getPipelineManager().getPipelineNullable() instanceof ShaderRenderingPipeline shaderPipeline)) {
+                || !(Iris.getPipelineManager().getPipelineNullable()
+                        instanceof ShaderRenderingPipeline shaderPipeline)) {
             return null;
         }
         return shaderPipeline.getShaderMap().getShader(ShaderKey.GLINT);
@@ -115,6 +117,7 @@ public final class IrisBridgeImpl implements IrisBridge {
      * Render thread only, as the draws asking are.
      */
     private final Object2IntOpenHashMap<ResourceLocation> itemIds = new Object2IntOpenHashMap<>();
+
     @Nullable
     private Object2IntFunction<NamespacedId> itemIdsFrom;
 

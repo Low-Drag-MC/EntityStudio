@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -18,8 +19,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-import java.util.List;
-
 /**
  * <b>What a move does besides colliding, for a body the physics moves</b> (doc 61 §3.12): a fall hurts, slime bounces it,
  * a pressure plate is pressed, its steps are counted and a web slows it — by the default backend's own steps for a move
@@ -29,8 +28,7 @@ import java.util.List;
 @GameTestHolder(EntityStudio.MODID)
 public final class PhysicsVanillaEffectsGameTest {
 
-    private PhysicsVanillaEffectsGameTest() {
-    }
+    private PhysicsVanillaEffectsGameTest() {}
 
     /** ⭐ <b>A fall hurts it as much as the default backend's</b>: five blocks onto stone. */
     @GameTest(template = "empty", batch = "es_physics_fall_damage", timeoutTicks = 600)
@@ -48,8 +46,10 @@ public final class PhysicsVanillaEffectsGameTest {
                 .thenExecute(() -> {
                     float lost = health[0] - physical.getHealth();
                     float sweptLost = health[1] - swept.getHealth();
-                    EntityStudio.LOGGER.info("[es] a five block fall took {} with the physics backend, {} with the default",
-                            lost, sweptLost);
+                    EntityStudio.LOGGER.info(
+                            "[es] a five block fall took {} with the physics backend, {} with the default",
+                            lost,
+                            sweptLost);
                     helper.assertTrue(mover(physical).movesInThePhysics(), "in the physics all along");
                     helper.assertTrue(sweptLost > 0, "the default backend's fall hurt: " + sweptLost);
                     helper.assertTrue(Math.abs(lost - sweptLost) < 0.6f, "as much: " + lost + " against " + sweptLost);
@@ -80,17 +80,17 @@ public final class PhysicsVanillaEffectsGameTest {
                 }
             }
         });
-        helper.startSequence()
-                .thenExecuteAfter(60, () -> {
-                    EntityStudio.LOGGER.info("[es] off slime it rose {} with the physics backend, {} with the default",
-                            rebound[0], rebound[1]);
-                    helper.assertTrue(mover(physical).movesInThePhysics(), "in the physics all along");
-                    helper.assertTrue(rebound[1] > 0.5, "the default backend's bounced: " + rebound[1]);
-                    helper.assertTrue(rebound[0] > rebound[1] * 0.6 && rebound[0] < rebound[1] * 1.6,
-                            "about as high: " + rebound[0] + " against " + rebound[1]);
-                    swept.discard();
-                    finish(helper, physical, 6, 3);
-                });
+        helper.startSequence().thenExecuteAfter(60, () -> {
+            EntityStudio.LOGGER.info(
+                    "[es] off slime it rose {} with the physics backend, {} with the default", rebound[0], rebound[1]);
+            helper.assertTrue(mover(physical).movesInThePhysics(), "in the physics all along");
+            helper.assertTrue(rebound[1] > 0.5, "the default backend's bounced: " + rebound[1]);
+            helper.assertTrue(
+                    rebound[0] > rebound[1] * 0.6 && rebound[0] < rebound[1] * 1.6,
+                    "about as high: " + rebound[0] + " against " + rebound[1]);
+            swept.discard();
+            finish(helper, physical, 6, 3);
+        });
     }
 
     /** <b>It presses a pressure plate it walks over</b>: the blocks it goes through are touched. */
@@ -150,8 +150,10 @@ public final class PhysicsVanillaEffectsGameTest {
                     for (int i = 0; i < 2; i++) {
                         ratio[i] = (both[i].moveDist - from[2 * i + 1]) / (both[i].getZ() - from[2 * i]);
                     }
-                    EntityStudio.LOGGER.info("[es] steps counted {} a block with the physics backend, {} with the default",
-                            ratio[0], ratio[1]);
+                    EntityStudio.LOGGER.info(
+                            "[es] steps counted {} a block with the physics backend, {} with the default",
+                            ratio[0],
+                            ratio[1]);
                     helper.assertTrue(mover(physical).movesInThePhysics(), "in the physics all along");
                     helper.assertTrue(Math.abs(ratio[1] - 0.6) < 0.05, "the default backend's: " + ratio[1]);
                     helper.assertTrue(Math.abs(ratio[0] - 0.6) < 0.05, "the physics one's: " + ratio[0]);
@@ -195,9 +197,16 @@ public final class PhysicsVanillaEffectsGameTest {
                 .thenExecute(() -> {
                     double went = physical.getZ() - at[0];
                     double sweptWent = swept.getZ() - at[1];
-                    float walk = ((CharacterMovementComponent) mover(physical)).settings().characterMovement().maxSpeed;
-                    EntityStudio.LOGGER.info("[es] two seconds in webs went {} with the physics backend, {} with the default"
-                            + " ({} on open ground)", went, sweptWent, walk * 2);
+                    float walk = ((CharacterMovementComponent) mover(physical))
+                            .settings()
+                            .characterMovement()
+                            .maxSpeed;
+                    EntityStudio.LOGGER.info(
+                            "[es] two seconds in webs went {} with the physics backend, {} with the default"
+                                    + " ({} on open ground)",
+                            went,
+                            sweptWent,
+                            walk * 2);
                     helper.assertTrue(mover(physical).movesInThePhysics(), "in the physics all along");
                     helper.assertTrue(sweptWent < walk, "the default backend's slowed: " + sweptWent);
                     helper.assertTrue(went > 0.05 && went < walk, "and the physics one's: " + went);
@@ -241,17 +250,22 @@ public final class PhysicsVanillaEffectsGameTest {
             }
         });
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(!Double.isNaN(at[0]) && !Double.isNaN(at[1]), "both in the webs"))
+                .thenWaitUntil(
+                        () -> helper.assertTrue(!Double.isNaN(at[0]) && !Double.isNaN(at[1]), "both in the webs"))
                 .thenIdle(40)
                 .thenExecute(() -> {
                     double went = physical.getZ() - at[0];
                     double sweptWent = swept.getZ() - at[1];
-                    EntityStudio.LOGGER.info("[es] two seconds along a wall in webs went {} with the physics backend, {} with"
-                            + " the default", went, sweptWent);
+                    EntityStudio.LOGGER.info(
+                            "[es] two seconds along a wall in webs went {} with the physics backend, {} with"
+                                    + " the default",
+                            went,
+                            sweptWent);
                     helper.assertTrue(mover(physical).movesInThePhysics(), "in the physics all along");
                     helper.assertTrue(sweptWent > 0.3, "the default backend's got along: " + sweptWent);
-                    helper.assertTrue(went > sweptWent * 0.5, "and the physics one's, slowed once: " + went + " against "
-                            + sweptWent);
+                    helper.assertTrue(
+                            went > sweptWent * 0.5,
+                            "and the physics one's, slowed once: " + went + " against " + sweptWent);
                     swept.discard();
                     finish(helper, physical, 7, 14);
                 });
@@ -296,22 +310,35 @@ public final class PhysicsVanillaEffectsGameTest {
                     // the server's word of its body three frames back, a fifth of a block on: the physics runs again
                     var mover = mover(walker);
                     var replay = (com.lowdragmc.entitystudio.runtime.movement.ReplayBackend) mover.backend();
-                    var own = ((com.lowdragmc.entitystudio.runtime.movement.PhysicsMovementTarget) mover.target()).body();
+                    var own =
+                            ((com.lowdragmc.entitystudio.runtime.movement.PhysicsMovementTarget) mover.target()).body();
                     int frame = replay.latestTick() - 3;
                     long tick = replay.physicsTickOf(frame);
                     org.joml.Vector3d then = physics.rewind().history().position(tick, own, new org.joml.Vector3d());
                     helper.assertTrue(then != null, "the frame's tick recorded");
-                    var state = new com.lowdragmc.minebox3d.mc.sync.BodySyncPayload.State(901, then.x, then.y,
-                            then.z + 0.2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0);
-                    physics.sync().apply(new com.lowdragmc.minebox3d.mc.sync.BodySyncPayload(List.of(
-                            new com.lowdragmc.minebox3d.mc.sync.BodySyncPayload.Spawn(901,
-                                    com.lowdragmc.entitystudio.runtime.movement.PhysicsMovementTarget.BODY_NAME, 0,
-                                    com.lowdragmc.minebox3d.mc.entity.EntityShapes.tagOf(walker), 0, List.of(), state, null,
-                                    null)), List.of(), new int[0], false, 0,
-                            com.lowdragmc.minebox3d.mc.sync.BodySyncPayload.NO_FRAME));
+                    var state = new com.lowdragmc.minebox3d.mc.sync.BodySyncPayload.State(
+                            901, then.x, then.y, then.z + 0.2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0);
+                    physics.sync()
+                            .apply(new com.lowdragmc.minebox3d.mc.sync.BodySyncPayload(
+                                    List.of(new com.lowdragmc.minebox3d.mc.sync.BodySyncPayload.Spawn(
+                                            901,
+                                            com.lowdragmc.entitystudio.runtime.movement.PhysicsMovementTarget.BODY_NAME,
+                                            0,
+                                            com.lowdragmc.minebox3d.mc.entity.EntityShapes.tagOf(walker),
+                                            0,
+                                            List.of(),
+                                            state,
+                                            null,
+                                            null)),
+                                    List.of(),
+                                    new int[0],
+                                    false,
+                                    0,
+                                    com.lowdragmc.minebox3d.mc.sync.BodySyncPayload.NO_FRAME));
                     runs[0] = physics.rewind().resimulations();
-                    physics.sync().apply(new com.lowdragmc.minebox3d.mc.sync.BodySyncPayload(List.of(), List.of(state),
-                            new int[0], false, 0, frame));
+                    physics.sync()
+                            .apply(new com.lowdragmc.minebox3d.mc.sync.BodySyncPayload(
+                                    List.of(), List.of(state), new int[0], false, 0, frame));
                     mark[3] = walker.getZ();
                 })
                 .thenExecuteAfter(10, () -> {
@@ -319,12 +346,15 @@ public final class PhysicsVanillaEffectsGameTest {
                     mark[5] = walker.moveDist;
                     double before = (mark[2] - mark[0]) / 10, after = (mark[4] - mark[3]) / 9;
                     double stepsPerBlock = (mark[5] - mark[1]) / (mark[4] - mark[0]);
-                    EntityStudio.LOGGER.info("[es] in a web, run again: {} a tick before, {} after; steps {} a block",
-                            before, after, stepsPerBlock);
+                    EntityStudio.LOGGER.info(
+                            "[es] in a web, run again: {} a tick before, {} after; steps {} a block",
+                            before,
+                            after,
+                            stepsPerBlock);
                     helper.assertTrue(physics.rewind().resimulations() > runs[0], "the physics ran again");
                     helper.assertTrue(after < before * 2 + 0.01, "as slowly after it: " + after + " against " + before);
-                    helper.assertTrue(Math.abs(stepsPerBlock - 0.6) < 0.1, "its steps counted through it: "
-                            + stepsPerBlock);
+                    helper.assertTrue(
+                            Math.abs(stepsPerBlock - 0.6) < 0.1, "its steps counted through it: " + stepsPerBlock);
                     walking[0] = false;
                     finish(helper, walker, 4, 16);
                 });
@@ -333,16 +363,18 @@ public final class PhysicsVanillaEffectsGameTest {
     // ---- the stage ----
 
     /** A body with a mover, the physics backend on or not, facing +z. */
-    private static <T extends Entity> T body(GameTestHelper helper, EntityType<T> type, double x, double y, double z,
-                                             boolean physics) {
+    private static <T extends Entity> T body(
+            GameTestHelper helper, EntityType<T> type, double x, double y, double z, boolean physics) {
         T body = helper.spawn(type, new BlockPos((int) x, (int) y + 1, (int) z));
         body.setPos(helper.absoluteVec(new Vec3(x, y, z)));
         body.setYRot(0f);
         MoverPrefabs.giveBody(body, () -> {
             ESObject root = new ESObject(physics ? "Physical" : "Swept");
             CharacterMovementComponent mover = new CharacterMovementComponent();
-            mover.setRigidBodies(physics ? com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.PHYSICS
-                    : com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.WALLS);
+            mover.setRigidBodies(
+                    physics
+                            ? com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.PHYSICS
+                            : com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.WALLS);
             root.addComponent(mover);
             return root;
         });

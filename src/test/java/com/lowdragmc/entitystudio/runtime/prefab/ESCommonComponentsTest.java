@@ -1,15 +1,14 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>What every type this mod ships declares about itself has to be true of the class behind it.</b>
@@ -42,8 +41,7 @@ class ESCommonComponentsTest {
         assertTrue(shipped.size() >= 8, "the shipped set is " + shipped.size() + " types");
         for (ESComponentType type : shipped) {
             assertTrue(type.isRegistered(), type.id() + " never got an index");
-            assertEquals(type, ESComponents.of(type.id()),
-                    "the registry answers something else for " + type.id());
+            assertEquals(type, ESComponents.of(type.id()), "the registry answers something else for " + type.id());
         }
     }
 
@@ -59,8 +57,10 @@ class ESCommonComponentsTest {
         int movement = ESComponents.of("character_movement").tickOrder();
         int animation = ESComponents.of("animation_blueprint").tickOrder();
 
-        assertTrue(movement < animation, "a graph that read the mover before it ran would be a tick "
-                + "behind, which looks exactly like animation blending");
+        assertTrue(
+                movement < animation,
+                "a graph that read the mover before it ran would be a tick "
+                        + "behind, which looks exactly like animation blending");
     }
 
     /**
@@ -79,8 +79,8 @@ class ESCommonComponentsTest {
      */
     @Test
     void theKindsWithNoTickHaveNone() {
-        for (String id : List.of("mesh_renderer", "skinned_mesh_renderer", "animation",
-                "walk_forward", "player_input")) {
+        for (String id :
+                List.of("mesh_renderer", "skinned_mesh_renderer", "animation", "walk_forward", "player_input")) {
             ESComponentType type = ESComponents.of(id);
             assertTrue(type.isRegistered(), id + " is not registered — has it been renamed?");
             ESComponent probe = ESComponents.create(id);
@@ -125,11 +125,15 @@ class ESCommonComponentsTest {
                 wrong.add(type.id() + " is " + type.frameVisibility());
             }
         }
-        assertEquals(List.of("player_input"), checked,
+        assertEquals(
+                List.of("player_input"),
+                checked,
                 "the set this rule covers changed — is the new one really a control?");
-        assertTrue(wrong.isEmpty(), "these do frame work for the person at the keyboard but are "
-                + "skipped while nothing has drawn the body, which is every first-person frame: "
-                + wrong);
+        assertTrue(
+                wrong.isEmpty(),
+                "these do frame work for the person at the keyboard but are "
+                        + "skipped while nothing has drawn the body, which is every first-person frame: "
+                        + wrong);
     }
 
     /**
@@ -147,16 +151,15 @@ class ESCommonComponentsTest {
     @Test
     void everyShippedTypeHasALabelSomebodyCanRead() throws Exception {
         java.util.Set<String> known = new java.util.HashSet<>();
-        for (String resource : List.of("/assets/entitystudio/lang/en_us.json",
-                "/assets/ldlib2/lang/en_us.json")) {
+        for (String resource : List.of("/assets/entitystudio/lang/en_us.json", "/assets/ldlib2/lang/en_us.json")) {
             try (var stream = ESCommonComponentsTest.class.getResourceAsStream(resource)) {
                 if (stream == null) {
                     continue;
                 }
-                try (var reader = new java.io.InputStreamReader(stream,
-                        java.nio.charset.StandardCharsets.UTF_8)) {
+                try (var reader = new java.io.InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8)) {
                     known.addAll(com.google.gson.JsonParser.parseReader(reader)
-                            .getAsJsonObject().keySet());
+                            .getAsJsonObject()
+                            .keySet());
                 }
             }
         }
@@ -168,7 +171,6 @@ class ESCommonComponentsTest {
                 missing.add(type.id() + " -> " + type.displayName());
             }
         }
-        assertTrue(missing.isEmpty(),
-                "these appear in the Add Component menu as their own ids: " + missing);
+        assertTrue(missing.isEmpty(), "these appear in the Add Component menu as their own ids: " + missing);
     }
 }

@@ -17,20 +17,25 @@ import net.minecraft.world.entity.EntityDimensions;
 public final class StanceShape {
 
     @Configurable(name = "es.body.width", tips = "es.body.width.tips")
-    @ConfigNumber(range = {0.05, 16}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0.05, 16},
+            wheel = 0.05)
     public float width = 0.6f;
 
     @Configurable(name = "es.body.height")
-    @ConfigNumber(range = {0.05, 16}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0.05, 16},
+            wheel = 0.05)
     public float height = 1.8f;
 
     /** Where the eyes — and the camera — sit above the feet. */
     @Configurable(name = "es.body.eye_height", tips = "es.body.eye_height.tips")
-    @ConfigNumber(range = {0, 16}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 16},
+            wheel = 0.05)
     public float eyeHeight = 1.62f;
 
-    public StanceShape() {
-    }
+    public StanceShape() {}
 
     public StanceShape(float width, float height, float eyeHeight) {
         this.width = width;

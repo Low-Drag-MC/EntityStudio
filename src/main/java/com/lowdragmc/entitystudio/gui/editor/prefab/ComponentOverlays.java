@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -31,8 +30,7 @@ import java.util.Set;
 public final class ComponentOverlays {
 
     /** One registration: what to build, and the switch it hangs off. */
-    private record Entry(String kindKey, IComponentOverlay<?> overlay) {
-    }
+    private record Entry(String kindKey, IComponentOverlay<?> overlay) {}
 
     /**
      * One component's offer of one overlay — what the viewport shows, and the key it knows it by.
@@ -51,8 +49,7 @@ public final class ComponentOverlays {
     /** Every kind that has ever been registered, in registration order — the menu's order. */
     private static final Set<String> KINDS = new LinkedHashSet<>();
 
-    private ComponentOverlays() {
-    }
+    private ComponentOverlays() {}
 
     @SuppressWarnings("unchecked")
     private static List<Entry>[] newTable(int size) {
@@ -65,13 +62,12 @@ public final class ComponentOverlays {
      * @param kindKey a lang key, shown in the viewport's Overlays menu and used as the switch's
      *                identity. Share it between types to share the switch.
      */
-    public static <T extends ESComponent> void register(ESComponentType type, String kindKey,
-                                                        IComponentOverlay<T> overlay) {
+    public static <T extends ESComponent> void register(
+            ESComponentType type, String kindKey, IComponentOverlay<T> overlay) {
         int index = type.localIndex();
         if (index < 0) {
-            throw new IllegalArgumentException(
-                    "an overlay was registered against the unregistered type '" + type.id()
-                            + "' — register the type with ESComponents first, or it can never be shown");
+            throw new IllegalArgumentException("an overlay was registered against the unregistered type '" + type.id()
+                    + "' — register the type with ESComponents first, or it can never be shown");
         }
         if (index >= byIndex.length) {
             byIndex = Arrays.copyOf(byIndex, Math.max(index + 1, ESComponents.count()));

@@ -7,8 +7,6 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTraceEvent.SourceType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTraceEvent.Verbosity;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.UpdatePhase;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -17,6 +15,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What one run of a tree did, recorded for the debugger</b> — Unreal's StateTree trace channel ({@code StateTreeTrace.cpp},
@@ -63,17 +62,22 @@ public final class StateTreeTrace {
     /** What the node being run said of itself for its next event — Unreal's {@code SET_NODE_CUSTOM_TRACE_TEXT}. */
     @Nullable
     private String customText;
+
     private boolean customOverride;
     private List<Breakpoint> breakpoints = List.of();
+
     @Nullable
     private StateTreeTraceEvent hit;
+
     @Nullable
     private Consumer<StateTreeTraceEvent> onBreakpoint;
 
     private static final class OpenPhase {
         final UpdatePhase phase;
+
         @Nullable
         final StateTree tree;
+
         final int state;
         boolean written;
 
@@ -116,8 +120,19 @@ public final class StateTreeTrace {
         if (type == StateTreeTraceEventType.PUSH) {
             execution++;
         }
-        add(Kind.INSTANCE, type, tree, StateTreeStateHandle.INVALID, StateTreeStateHandle.INVALID,
-                StateTreeRunStatus.UNSET, TransitionPriority.NONE, SourceType.UNSET, Verbosity.LOG, null, null, null);
+        add(
+                Kind.INSTANCE,
+                type,
+                tree,
+                StateTreeStateHandle.INVALID,
+                StateTreeStateHandle.INVALID,
+                StateTreeRunStatus.UNSET,
+                TransitionPriority.NONE,
+                SourceType.UNSET,
+                Verbosity.LOG,
+                null,
+                null,
+                null);
     }
 
     /** A phase opened — Unreal's {@code UE_STATETREE_DEBUG_ENTER_PHASE}, for {@code state} or none. */
@@ -137,8 +152,20 @@ public final class StateTreeTrace {
             return;
         }
         if (open.written) {
-            write(Kind.PHASE, StateTreeTraceEventType.POP, open.phase, open.tree, open.state, StateTreeStateHandle.INVALID,
-                    StateTreeRunStatus.UNSET, TransitionPriority.NONE, SourceType.UNSET, Verbosity.LOG, null, null, null);
+            write(
+                    Kind.PHASE,
+                    StateTreeTraceEventType.POP,
+                    open.phase,
+                    open.tree,
+                    open.state,
+                    StateTreeStateHandle.INVALID,
+                    StateTreeRunStatus.UNSET,
+                    TransitionPriority.NONE,
+                    SourceType.UNSET,
+                    Verbosity.LOG,
+                    null,
+                    null,
+                    null);
         }
     }
 
@@ -151,12 +178,24 @@ public final class StateTreeTrace {
 
     /** A state event — Unreal's {@code UE_STATETREE_DEBUG_STATE_EVENT} and its scoped Push / Pop. */
     void state(StateTreeTraceEventType type, StateTree tree, int state) {
-        add(Kind.STATE, type, tree, state, StateTreeStateHandle.INVALID, StateTreeRunStatus.UNSET,
-                TransitionPriority.NONE, SourceType.UNSET, Verbosity.LOG, null, null, null);
+        add(
+                Kind.STATE,
+                type,
+                tree,
+                state,
+                StateTreeStateHandle.INVALID,
+                StateTreeRunStatus.UNSET,
+                TransitionPriority.NONE,
+                SourceType.UNSET,
+                Verbosity.LOG,
+                null,
+                null,
+                null);
     }
 
     /** A task returned — Unreal's {@code UE_STATETREE_DEBUG_TASK_EVENT}: its data after the call and its status. */
-    void task(StateTreeTraceEventType type, StateTree tree, int node, @Nullable Object data, StateTreeRunStatus status) {
+    void task(
+            StateTreeTraceEventType type, StateTree tree, int node, @Nullable Object data, StateTreeRunStatus status) {
         node(Kind.TASK, type, tree, node, data, status);
     }
 
@@ -170,26 +209,58 @@ public final class StateTreeTrace {
         node(Kind.CONDITION, type, tree, node, data, StateTreeRunStatus.UNSET);
     }
 
-    private void node(Kind kind, StateTreeTraceEventType type, StateTree tree, int node, @Nullable Object data,
-                      StateTreeRunStatus status) {
+    private void node(
+            Kind kind,
+            StateTreeTraceEventType type,
+            StateTree tree,
+            int node,
+            @Nullable Object data,
+            StateTreeRunStatus status) {
         String text = customText;
         boolean override = customOverride;
         customText = null;
         customOverride = false;
         // Unreal's Override: the node's own words instead of its data (StateTreeTrace.cpp:604-607)
         List<Property> rows = override ? null : StateTreeTraceText.export(data);
-        add(kind, type, tree, node, StateTreeStateHandle.INVALID, status, TransitionPriority.NONE,
-                SourceType.UNSET, Verbosity.LOG, text, rows, null);
+        add(
+                kind,
+                type,
+                tree,
+                node,
+                StateTreeStateHandle.INVALID,
+                status,
+                TransitionPriority.NONE,
+                SourceType.UNSET,
+                Verbosity.LOG,
+                text,
+                rows,
+                null);
     }
 
     /**
      * A transition evaluated, requested or applied — Unreal's {@code UE_STATETREE_DEBUG_TRANSITION_EVENT} with its
      * {@code FStateTreeTransitionSource}: {@code transition} is the compiled index in {@code tree}, -1 for one no asset holds.
      */
-    void transition(StateTreeTraceEventType type, SourceType source, StateTree tree, int transition, int target,
-                    TransitionPriority priority) {
-        add(Kind.TRANSITION, type, tree, transition, target, StateTreeRunStatus.UNSET, priority, source,
-                Verbosity.LOG, null, null, null);
+    void transition(
+            StateTreeTraceEventType type,
+            SourceType source,
+            StateTree tree,
+            int transition,
+            int target,
+            TransitionPriority priority) {
+        add(
+                Kind.TRANSITION,
+                type,
+                tree,
+                transition,
+                target,
+                StateTreeRunStatus.UNSET,
+                priority,
+                source,
+                Verbosity.LOG,
+                null,
+                null,
+                null);
     }
 
     /**
@@ -197,9 +268,19 @@ public final class StateTreeTrace {
      * its Visual Logger: there is none here, and a warning the debugger did not show would be one nobody saw.
      */
     public void log(Verbosity verbosity, String message) {
-        add(Kind.LOG, StateTreeTraceEventType.UNSET, null, StateTreeStateHandle.INVALID,
-                StateTreeStateHandle.INVALID, StateTreeRunStatus.UNSET, TransitionPriority.NONE, SourceType.UNSET, verbosity,
-                message, null, null);
+        add(
+                Kind.LOG,
+                StateTreeTraceEventType.UNSET,
+                null,
+                StateTreeStateHandle.INVALID,
+                StateTreeStateHandle.INVALID,
+                StateTreeRunStatus.UNSET,
+                TransitionPriority.NONE,
+                SourceType.UNSET,
+                verbosity,
+                message,
+                null,
+                null);
     }
 
     /** The active states now, every frame's — Unreal's {@code UE_STATETREE_DEBUG_ACTIVE_STATES_EVENT}. */
@@ -212,9 +293,19 @@ public final class StateTreeTrace {
             }
             active.add(new Frame(frame.tree, states));
         }
-        add(Kind.ACTIVE_STATES, StateTreeTraceEventType.UNSET, null, StateTreeStateHandle.INVALID,
-                StateTreeStateHandle.INVALID, StateTreeRunStatus.UNSET, TransitionPriority.NONE, SourceType.UNSET,
-                Verbosity.LOG, null, null, List.copyOf(active));
+        add(
+                Kind.ACTIVE_STATES,
+                StateTreeTraceEventType.UNSET,
+                null,
+                StateTreeStateHandle.INVALID,
+                StateTreeStateHandle.INVALID,
+                StateTreeRunStatus.UNSET,
+                TransitionPriority.NONE,
+                SourceType.UNSET,
+                Verbosity.LOG,
+                null,
+                null,
+                List.copyOf(active));
     }
 
     /**
@@ -227,12 +318,34 @@ public final class StateTreeTrace {
     }
 
     /** Something that happened — not a phase's own open or close, which {@link #flushPhases} and {@link #phasePop} write. */
-    private void add(Kind kind, StateTreeTraceEventType type, @Nullable StateTree tree, int index, int target,
-                     StateTreeRunStatus status, TransitionPriority priority, SourceType source, Verbosity verbosity,
-                     @Nullable String text, @Nullable List<Property> data, @Nullable List<Frame> frames) {
+    private void add(
+            Kind kind,
+            StateTreeTraceEventType type,
+            @Nullable StateTree tree,
+            int index,
+            int target,
+            StateTreeRunStatus status,
+            TransitionPriority priority,
+            SourceType source,
+            Verbosity verbosity,
+            @Nullable String text,
+            @Nullable List<Property> data,
+            @Nullable List<Frame> frames) {
         flushPhases();
-        StateTreeTraceEvent event = write(kind, type, UpdatePhase.UNSET, tree, index, target, status, priority, source,
-                verbosity, text, data, frames);
+        StateTreeTraceEvent event = write(
+                kind,
+                type,
+                UpdatePhase.UNSET,
+                tree,
+                index,
+                target,
+                status,
+                priority,
+                source,
+                verbosity,
+                text,
+                data,
+                frames);
         checkBreakpoints(event);
     }
 
@@ -241,22 +354,45 @@ public final class StateTreeTrace {
         for (OpenPhase open : phases) {
             if (!open.written) {
                 open.written = true;
-                write(Kind.PHASE, StateTreeTraceEventType.PUSH, open.phase, open.tree, open.state,
-                        StateTreeStateHandle.INVALID, StateTreeRunStatus.UNSET, TransitionPriority.NONE, SourceType.UNSET,
-                        Verbosity.LOG, null, null, null);
+                write(
+                        Kind.PHASE,
+                        StateTreeTraceEventType.PUSH,
+                        open.phase,
+                        open.tree,
+                        open.state,
+                        StateTreeStateHandle.INVALID,
+                        StateTreeRunStatus.UNSET,
+                        TransitionPriority.NONE,
+                        SourceType.UNSET,
+                        Verbosity.LOG,
+                        null,
+                        null,
+                        null);
             }
         }
     }
 
-    private StateTreeTraceEvent write(Kind kind, StateTreeTraceEventType type, UpdatePhase phase, @Nullable StateTree tree,
-                                      int index, int target, StateTreeRunStatus status, TransitionPriority priority,
-                                      SourceType source, Verbosity verbosity, @Nullable String text,
-                                      @Nullable List<Property> data, @Nullable List<Frame> frames) {
+    private StateTreeTraceEvent write(
+            Kind kind,
+            StateTreeTraceEventType type,
+            UpdatePhase phase,
+            @Nullable StateTree tree,
+            int index,
+            int target,
+            StateTreeRunStatus status,
+            TransitionPriority priority,
+            SourceType source,
+            Verbosity verbosity,
+            @Nullable String text,
+            @Nullable List<Property> data,
+            @Nullable List<Frame> frames) {
         long tick = clock.getAsLong();
-        StateTreeTraceEvent event = new StateTreeTraceEvent(nextSeq++, tick, execution, kind, type, phase, tree, index,
-                target, status, priority, source, verbosity, text, data, frames);
+        StateTreeTraceEvent event = new StateTreeTraceEvent(
+                nextSeq++, tick, execution, kind, type, phase, tree, index, target, status, priority, source, verbosity,
+                text, data, frames);
         events.addLast(event);
-        while (events.size() > MAX_EVENTS || (events.size() > 1 && events.peekFirst().tick() < tick - RETAIN_TICKS)) {
+        while (events.size() > MAX_EVENTS
+                || (events.size() > 1 && events.peekFirst().tick() < tick - RETAIN_TICKS)) {
             events.removeFirst();
         }
         return event;
@@ -312,21 +448,25 @@ public final class StateTreeTrace {
         if (breakpoints.isEmpty() || hit != null || event.tree() == null) {
             return;
         }
-        Breakpoint.Type type = switch (event.type()) {
-            case ON_ENTERED -> event.kind() == Kind.STATE || event.kind() == Kind.TASK ? Breakpoint.Type.ON_ENTER : null;
-            case ON_EXITED -> event.kind() == Kind.STATE || event.kind() == Kind.TASK ? Breakpoint.Type.ON_EXIT : null;
-            case ON_TRANSITION -> event.kind() == Kind.TRANSITION ? Breakpoint.Type.ON_TRANSITION : null;
-            default -> null;
-        };
+        Breakpoint.Type type =
+                switch (event.type()) {
+                    case ON_ENTERED ->
+                        event.kind() == Kind.STATE || event.kind() == Kind.TASK ? Breakpoint.Type.ON_ENTER : null;
+                    case ON_EXITED ->
+                        event.kind() == Kind.STATE || event.kind() == Kind.TASK ? Breakpoint.Type.ON_EXIT : null;
+                    case ON_TRANSITION -> event.kind() == Kind.TRANSITION ? Breakpoint.Type.ON_TRANSITION : null;
+                    default -> null;
+                };
         if (type == null) {
             return;
         }
-        UUID element = switch (event.kind()) {
-            case STATE -> event.tree().stateIdOf(event.index());
-            case TASK -> event.tree().nodeIdOf(event.index());
-            case TRANSITION -> event.tree().transitionIdOf(event.index());
-            default -> null;
-        };
+        UUID element =
+                switch (event.kind()) {
+                    case STATE -> event.tree().stateIdOf(event.index());
+                    case TASK -> event.tree().nodeIdOf(event.index());
+                    case TRANSITION -> event.tree().transitionIdOf(event.index());
+                    default -> null;
+                };
         if (element == null) {
             return;
         }
@@ -403,9 +543,12 @@ public final class StateTreeTrace {
         StateTree tree = Objects.requireNonNull(event.tree());
         return switch (event.kind()) {
             case STATE, PHASE -> event.index() < tree.states.length ? tree.states[event.index()].name : null;
-            case TASK, EVALUATOR, CONDITION -> event.index() < tree.nodes.length ? tree.nodes[event.index()].name : null;
-            case TRANSITION -> event.target() >= 0 && event.target() < tree.states.length
-                    ? "-> " + tree.states[event.target()].name : null;
+            case TASK, EVALUATOR, CONDITION ->
+                event.index() < tree.nodes.length ? tree.nodes[event.index()].name : null;
+            case TRANSITION ->
+                event.target() >= 0 && event.target() < tree.states.length
+                        ? "-> " + tree.states[event.target()].name
+                        : null;
             default -> null;
         };
     }

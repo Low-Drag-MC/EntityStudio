@@ -1,5 +1,18 @@
 package com.lowdragmc.entitystudio.scriptprocessor;
 
+import java.io.IOException;
+import java.io.Writer;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import javax.annotation.processing.AbstractProcessor;
 import javax.annotation.processing.FilerException;
 import javax.annotation.processing.RoundEnvironment;
@@ -17,27 +30,14 @@ import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.ExecutableType;
+import javax.lang.model.type.IntersectionType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
-import javax.lang.model.type.WildcardType;
-import javax.lang.model.type.IntersectionType;
 import javax.lang.model.type.TypeVariable;
+import javax.lang.model.type.WildcardType;
 import javax.lang.model.util.ElementFilter;
 import javax.tools.Diagnostic;
 import javax.tools.StandardLocation;
-import java.io.IOException;
-import java.io.Writer;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Deque;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * <b>Writes each class's script member table</b> — the compile-time half of doc 47, and the counterpart
@@ -63,6 +63,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
     static final String DELEGATE = PKG + "ScriptDelegate";
     /** What a {@code ScriptDelegate} field is: one event, and everybody listening to it. */
     private static final String MULTICAST = "com.lowdragmc.entitystudio.core.util.MulticastDelegate";
+
     private static final String TABLE = PKG + "ScriptMemberTable";
     private static final String SINK = PKG + "ScriptMemberSink";
     private static final String SIDE = PKG + "ScriptSide";
@@ -78,15 +79,16 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
 
     /** Read for a property's kind when {@code @ScriptProperty} names none. */
     private static final String CONFIG_COLOR = "com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor";
+
     private static final String ASSET_REF = "com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef";
     /** What a {@code defaultToSelf} parameter can be: the script's owner object, or the body it runs on. */
-    private static final List<String> SELVES = List.of("com.lowdragmc.entitystudio.runtime.prefab.ESObject",
-            "net.minecraft.world.entity.Entity");
+    private static final List<String> SELVES =
+            List.of("com.lowdragmc.entitystudio.runtime.prefab.ESObject", "net.minecraft.world.entity.Entity");
     /** ...or what the run is, when it is one of these — the ability whose graph it is. */
     private static final String RUN_SELF = "com.lowdragmc.entitystudio.runtime.script.LatentHost";
     /** The collections a wire's list can be handed over as — the runtime makes a list or a set, nothing else. */
-    private static final Set<String> TAKEN_COLLECTIONS = Set.of("java.lang.Iterable", "java.util.Collection",
-            "java.util.List", "java.util.Set");
+    private static final Set<String> TAKEN_COLLECTIONS =
+            Set.of("java.lang.Iterable", "java.util.Collection", "java.util.List", "java.util.Set");
 
     /** A function node's result pin. */
     private static final String RESULT = "returnValue";
@@ -139,17 +141,31 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
      */
     private void checkPinIsRead(Element pinned) {
         Element enclosing = pinned.getEnclosingElement();
-        boolean read = switch (pinned.getKind()) {
-            case PARAMETER -> enclosing != null && (mirror(enclosing, CALLABLE) != null
-                    || enclosing.getKind() == ElementKind.CONSTRUCTOR && isStruct(enclosing.getEnclosingElement()));
-            case METHOD -> mirror(pinned, CALLABLE) != null || mirror(pinned, PROPERTY) != null
-                    || isStruct(enclosing) && ((ExecutableElement) pinned).getParameters().isEmpty();
-            case RECORD_COMPONENT -> isStruct(enclosing);
-            default -> false;
-        };
+        boolean read =
+                switch (pinned.getKind()) {
+                    case PARAMETER ->
+                        enclosing != null
+                                && (mirror(enclosing, CALLABLE) != null
+                                        || enclosing.getKind() == ElementKind.CONSTRUCTOR
+                                                && isStruct(enclosing.getEnclosingElement()));
+                    case METHOD ->
+                        mirror(pinned, CALLABLE) != null
+                                || mirror(pinned, PROPERTY) != null
+                                || isStruct(enclosing)
+                                        && ((ExecutableElement) pinned)
+                                                .getParameters()
+                                                .isEmpty();
+                    case RECORD_COMPONENT -> isStruct(enclosing);
+                    default -> false;
+                };
         if (!read) {
-            processingEnv.getMessager().printMessage(Diagnostic.Kind.ERROR, "@ScriptPin describes a script "
-                    + "function's parameter or result, or a @ScriptStruct's component — nothing reads it here", pinned);
+            processingEnv
+                    .getMessager()
+                    .printMessage(
+                            Diagnostic.Kind.ERROR,
+                            "@ScriptPin describes a script "
+                                    + "function's parameter or result, or a @ScriptStruct's component — nothing reads it here",
+                            pinned);
         }
     }
 
@@ -164,6 +180,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
         private final String ownerName;
         /** The class's own lang key, which every member's is under — {@code MemberDocs.key}. */
         private final String classKey;
+
         private final StringBuilder body = new StringBuilder();
         private final Set<String> functionNames = new HashSet<>();
         private final Set<String> propertyNames = new HashSet<>();
@@ -172,6 +189,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
         private TypeElement delegatePayload;
         /** Every lang key the members' text is under, with its English — the class's lang manifest. */
         private final Map<String, String> lang = new LinkedHashMap<>();
+
         private Javadocs.Doc ownerDoc;
         private boolean failed;
 
@@ -207,12 +225,17 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                     // same one is harmless, a different one would be dropped
                     ExecutableElement method = (ExecutableElement) member;
                     VariableElement field = isRecord() && method.getParameters().isEmpty()
-                            ? componentField(method.getSimpleName().toString()) : null;
+                            ? componentField(method.getSimpleName().toString())
+                            : null;
                     if (field == null || mirror(field, PROPERTY) == null) {
                         methodProperty(method);
-                    } else if (!mirror(method, PROPERTY).toString().equals(mirror(field, PROPERTY).toString())) {
-                        error(method, "this component is a script property already, said differently on the "
-                                + "component — say it in one place");
+                    } else if (!mirror(method, PROPERTY)
+                            .toString()
+                            .equals(mirror(field, PROPERTY).toString())) {
+                        error(
+                                method,
+                                "this component is a script property already, said differently on the "
+                                        + "component — say it in one place");
                     }
                 } else if (property) {
                     error(member, "@ScriptProperty goes on a field, or on a method that reads a value");
@@ -231,12 +254,14 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             return owner.getKind() == ElementKind.RECORD;
         }
 
-            /** A local or anonymous class never reaches here — javac hands a processor no member of one. */
+        /** A local or anonymous class never reaches here — javac hands a processor no member of one. */
         private void checkOwner() {
             for (Element e = owner; e instanceof TypeElement type; e = e.getEnclosingElement()) {
                 if (type.getModifiers().contains(Modifier.PRIVATE)) {
-                    error(owner, "script members cannot be on a private class: " + type.getSimpleName()
-                            + " is private, and the generated table beside it has to reach it");
+                    error(
+                            owner,
+                            "script members cannot be on a private class: " + type.getSimpleName()
+                                    + " is private, and the generated table beside it has to reach it");
                 }
             }
         }
@@ -259,43 +284,57 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             }
             checkThrows(method, method);
             if (!functionNames.add(name)) {
-                error(method, "two script functions on " + owner.getSimpleName() + " are called '" + name
-                        + "' — give one of them @ScriptCallable(name = \"…\"), as Unreal's IsOverlappingActor and "
-                        + "IsOverlappingComponent are two names for two overloads");
+                error(
+                        method,
+                        "two script functions on " + owner.getSimpleName() + " are called '" + name
+                                + "' — give one of them @ScriptCallable(name = \"…\"), as Unreal's IsOverlappingActor and "
+                                + "IsOverlappingComponent are two names for two overloads");
             }
             checkNotBoth(method, name);
             if (pure && isVoid) {
-                error(method, "pure = true is for a method that returns something: a pure node runs when its "
-                        + "result is read, and this one has none");
+                error(
+                        method,
+                        "pure = true is for a method that returns something: a pure node runs when its "
+                                + "result is read, and this one has none");
             }
             if (each && (isStatic || !isVoid)) {
-                error(method, "each = true is for an instance method returning nothing: it runs once per "
-                        + "component and there would be several answers");
+                error(
+                        method,
+                        "each = true is for an instance method returning nothing: it runs once per "
+                                + "component and there would be several answers");
             }
-            long latentInfos = method.getParameters().stream().filter(p -> isType(p.asType(), LATENT)).count();
+            long latentInfos = method.getParameters().stream()
+                    .filter(p -> isType(p.asType(), LATENT))
+                    .count();
             if (latentInfos > 0) {
                 if (latentInfos > 1) {
                     error(method, "a latent function takes one LatentInfo: it is the node the call is made from");
                 }
                 if (!isVoid) {
-                    error(method, "a latent function returns nothing: its node goes on by Completed when what it "
-                            + "started finishes, with nothing left to hand a value to");
+                    error(
+                            method,
+                            "a latent function returns nothing: its node goes on by Completed when what it "
+                                    + "started finishes, with nothing left to hand a value to");
                 }
                 if (each) {
                     error(method, "a latent function's node waits on one thing — it cannot run once per component");
                 }
                 for (VariableElement parameter : method.getParameters()) {
                     if (parameter.getSimpleName().contentEquals(COMPLETED)) {
-                        error(parameter, "a latent function's parameter cannot be called '" + COMPLETED + "': that is "
-                                + "its node's way on — rename it");
+                        error(
+                                parameter,
+                                "a latent function's parameter cannot be called '" + COMPLETED + "': that is "
+                                        + "its node's way on — rename it");
                     }
                 }
             }
             ExecutableElement overridden = overridden(method, CALLABLE);
             if (overridden != null) {
-                error(method, "this overrides " + overridden.getEnclosingElement().getSimpleName() + "."
-                        + overridden.getSimpleName() + ", which is already script-callable — the override is "
-                        + "reached through it; do not annotate it again");
+                error(
+                        method,
+                        "this overrides " + overridden.getEnclosingElement().getSimpleName() + "."
+                                + overridden.getSimpleName() + ", which is already script-callable — the override is "
+                                + "reached through it; do not annotate it again");
             }
 
             Javadocs.Doc doc = Javadocs.parse(processingEnv.getElementUtils().getDocComment(method));
@@ -312,7 +351,11 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             }
             String side = enumName(callable, "side");
             if (!side.isEmpty() && !side.equals("BOTH")) {
-                call.append("\n                .side(").append(SIDE).append('.').append(side).append(")");
+                call.append("\n                .side(")
+                        .append(SIDE)
+                        .append('.')
+                        .append(side)
+                        .append(")");
             }
             appendCommon(call, callable, doc.body());
             langMember(name, doc.body(), callable);
@@ -324,8 +367,10 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 String pinName = parameter.getSimpleName().toString();
                 TypeMirror type = parameter.asType();
                 if (RESERVED.contains(pinName)) {
-                    error(parameter, "a parameter cannot be called '" + pinName + "': that is one of the node's own "
-                            + "pins (" + String.join(", ", RESERVED) + ") — rename it");
+                    error(
+                            parameter,
+                            "a parameter cannot be called '" + pinName + "': that is one of the node's own " + "pins ("
+                                    + String.join(", ", RESERVED) + ") — rename it");
                 }
                 if (!checkType(parameter, type) || !checkTaken(parameter, type)) {
                     continue;
@@ -334,23 +379,33 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 appendIf(call, "paramDoc", doc.params().getOrDefault(pinName, ""));
                 AnnotationMirror pin = mirror(parameter, PIN);
                 if (pin != null && bool(pin, "split")) {
-                    error(parameter, "split is for a method's result, which a struct's properties can stand in for — "
-                            + "a parameter is one pin");
+                    error(
+                            parameter,
+                            "split is for a method's result, which a struct's properties can stand in for — "
+                                    + "a parameter is one pin");
                 }
                 boolean hidden = pin != null && bool(pin, "hidden");
                 if (hidden) {
                     // no pin, so nothing about one to say — and no key a pin would be labelled by
-                    if (!string(pin, "name").isEmpty() || !string(pin, "kind").isEmpty()
-                            || !string(pin, "defaultValue").isEmpty() || bool(pin, "defaultToSelf")) {
-                        error(parameter, "a hidden parameter has no pin for a name, a kind or a default to "
-                                + "describe — the run hands it over");
+                    if (!string(pin, "name").isEmpty()
+                            || !string(pin, "kind").isEmpty()
+                            || !string(pin, "defaultValue").isEmpty()
+                            || bool(pin, "defaultToSelf")) {
+                        error(
+                                parameter,
+                                "a hidden parameter has no pin for a name, a kind or a default to "
+                                        + "describe — the run hands it over");
                     }
                     call.append("\n                .paramHidden()");
                     arguments.add(argument("call", type, i));
                     continue;
                 }
                 if (!isContext(type)) {
-                    langParam(name, pinName, doc.params().getOrDefault(pinName, ""), pin == null ? "" : string(pin, "name"));
+                    langParam(
+                            name,
+                            pinName,
+                            doc.params().getOrDefault(pinName, ""),
+                            pin == null ? "" : string(pin, "name"));
                 }
                 if (pin != null) {
                     appendIf(call, "paramName", string(pin, "name"));
@@ -358,9 +413,11 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                     appendIf(call, "paramDefault", string(pin, "defaultValue"));
                     if (bool(pin, "defaultToSelf")) {
                         if (!canBeSelf(type)) {
-                            error(parameter, "defaultToSelf is for a parameter the script's self can be — an object "
-                                    + "of the tree or an entity, or a type of theirs, or what a run is (an ability) "
-                                    + "— not a " + type);
+                            error(
+                                    parameter,
+                                    "defaultToSelf is for a parameter the script's self can be — an object "
+                                            + "of the tree or an entity, or a type of theirs, or what a run is (an ability) "
+                                            + "— not a " + type);
                         }
                         call.append("\n                .paramDefaultToSelf()");
                     }
@@ -370,9 +427,13 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
 
             TypeMirror returned = method.getReturnType();
             if (!isVoid && checkType(method, returned)) {
-                call.append("\n                .returns(").append(erasure(returned)).append(".class)");
+                call.append("\n                .returns(")
+                        .append(erasure(returned))
+                        .append(".class)");
                 if (isGeneric(returned)) {
-                    call.append("\n                .returnGeneric(").append(literal(pretty(returned))).append(")");
+                    call.append("\n                .returnGeneric(")
+                            .append(literal(pretty(returned)))
+                            .append(")");
                 }
                 appendElement(call, "returnElement", returned);
                 appendIf(call, "returnDoc", doc.returns());
@@ -380,19 +441,26 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 langResult(name, doc.returns(), pin == null ? "" : string(pin, "name"));
                 if (pin != null) {
                     if (bool(pin, "hidden")) {
-                        error(method, "a return value is what the node hands on, not something the run hands in — "
-                                + "only a parameter can be hidden");
+                        error(
+                                method,
+                                "a return value is what the node hands on, not something the run hands in — "
+                                        + "only a parameter can be hidden");
                     }
                     appendIf(call, "returnName", string(pin, "name"));
                     appendIf(call, "returnKind", string(pin, "kind"));
                     if (bool(pin, "split")) {
                         if (!(returned instanceof DeclaredType declared)
                                 || mirror(declared.asElement(), STRUCT) == null) {
-                            error(method, "split hands a result over as its properties' pins, so it is for a "
-                                    + "@ScriptStruct — " + returned + " is not one");
-                        } else if (!string(pin, "name").isEmpty() || !string(pin, "kind").isEmpty()) {
-                            error(method, "a split result has no one pin for a name or a kind to describe — its "
-                                    + "properties say their own");
+                            error(
+                                    method,
+                                    "split hands a result over as its properties' pins, so it is for a "
+                                            + "@ScriptStruct — " + returned + " is not one");
+                        } else if (!string(pin, "name").isEmpty()
+                                || !string(pin, "kind").isEmpty()) {
+                            error(
+                                    method,
+                                    "a split result has no one pin for a name or a kind to describe — its "
+                                            + "properties say their own");
                         }
                         call.append("\n                .returnSplit()");
                     }
@@ -404,7 +472,8 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             String target = isStatic ? ownerName : "((" + ownerName + ") self)";
             String invocation = target + "." + method.getSimpleName() + "(" + String.join(", ", arguments) + ")";
             call.append("\n                .invoker((self, call) -> ")
-                    .append(isVoid ? invocation : returning("call", returned, invocation)).append(");\n");
+                    .append(isVoid ? invocation : returning("call", returned, invocation))
+                    .append(");\n");
             body.append(call);
         }
 
@@ -418,23 +487,31 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
         private void checkThrows(Element where, ExecutableElement method) {
             for (TypeMirror thrown : method.getThrownTypes()) {
                 if (isChecked(thrown)) {
-                    error(where, method.getSimpleName() + " cannot throw a checked exception (" + thrown
-                            + "): a node has nowhere to send it");
+                    error(
+                            where,
+                            method.getSimpleName() + " cannot throw a checked exception (" + thrown
+                                    + "): a node has nowhere to send it");
                 }
             }
         }
 
         /** The next parameter of a function node: its pin, and what it holds when it is a collection. */
         private void appendParam(StringBuilder call, String pinName, TypeMirror type) {
-            call.append("\n                .param(").append(literal(pinName)).append(", ")
-                    .append(erasure(type)).append(".class)");
+            call.append("\n                .param(")
+                    .append(literal(pinName))
+                    .append(", ")
+                    .append(erasure(type))
+                    .append(".class)");
             if (isGeneric(type)) {
-                call.append("\n                .paramGeneric(").append(literal(pretty(type))).append(")");
+                call.append("\n                .paramGeneric(")
+                        .append(literal(pretty(type)))
+                        .append(")");
             }
             appendElement(call, "paramElement", type);
-            if (typeArgumentOf(type) instanceof DeclaredType argument
-                    && nameable((TypeElement) argument.asElement())) {
-                call.append("\n                .paramTypeArgument(").append(erasure(argument)).append(".class)");
+            if (typeArgumentOf(type) instanceof DeclaredType argument && nameable((TypeElement) argument.asElement())) {
+                call.append("\n                .paramTypeArgument(")
+                        .append(erasure(argument))
+                        .append(".class)");
             }
         }
 
@@ -444,8 +521,10 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
          * whose argument is its element ({@link #elementOf}).
          */
         private TypeMirror typeArgumentOf(TypeMirror type) {
-            if (!(type instanceof DeclaredType declared) || declared.getTypeArguments().size() != 1
-                    || isCollection(type) || isIterable(type)) {
+            if (!(type instanceof DeclaredType declared)
+                    || declared.getTypeArguments().size() != 1
+                    || isCollection(type)
+                    || isIterable(type)) {
                 return null;
             }
             TypeMirror argument = declared.getTypeArguments().getFirst();
@@ -453,8 +532,11 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 argument = wildcard.getExtendsBound();
             }
             return argument instanceof DeclaredType held
-                    && !((TypeElement) held.asElement()).getQualifiedName().contentEquals("java.lang.Object")
-                    ? held : null;
+                            && !((TypeElement) held.asElement())
+                                    .getQualifiedName()
+                                    .contentEquals("java.lang.Object")
+                    ? held
+                    : null;
         }
 
         /** A method on a supertype that this one overrides and that is a script member already — has {@code annotation}. */
@@ -513,11 +595,17 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 return;
             }
             if (getter.isEmpty() && isPrivate) {
-                error(field, "a private field is read through its getter: name it with @ScriptProperty(getter = \"…\")");
+                error(
+                        field,
+                        "a private field is read through its getter: name it with @ScriptProperty(getter = \"…\")");
             }
-            if (!readOnly && setter.isEmpty() && (isPrivate || field.getModifiers().contains(Modifier.FINAL))) {
-                error(field, "a writable property whose field cannot be written from beside the class needs "
-                        + "@ScriptProperty(setter = \"…\") — or readOnly = true");
+            if (!readOnly
+                    && setter.isEmpty()
+                    && (isPrivate || field.getModifiers().contains(Modifier.FINAL))) {
+                error(
+                        field,
+                        "a writable property whose field cannot be written from beside the class needs "
+                                + "@ScriptProperty(setter = \"…\") — or readOnly = true");
             }
             if (!getter.isEmpty()) {
                 ExecutableElement getterMethod = checkAccessor(field, getter, type, true);
@@ -535,29 +623,48 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 ExecutableElement setterMethod = checkAccessor(field, setter, type, false);
                 if (setterMethod != null) {
                     checkThrows(field, setterMethod);
-                    taken = ((ExecutableType) processingEnv.getTypeUtils().asMemberOf((DeclaredType) owner.asType(),
-                            setterMethod)).getParameterTypes().getFirst();
+                    taken = ((ExecutableType) processingEnv
+                                    .getTypeUtils()
+                                    .asMemberOf((DeclaredType) owner.asType(), setterMethod))
+                            .getParameterTypes()
+                            .getFirst();
                 }
             }
 
             // a component's own doc is the record's @param for it
             String docText = component
                     ? ownerDoc().params().getOrDefault(field.getSimpleName().toString(), "")
-                    : Javadocs.parse(processingEnv.getElementUtils().getDocComment(field)).body();
-            StringBuilder declaration = startProperty(name, type, readOnly, kindOf(field, annotation), annotation,
-                    docText);
+                    : Javadocs.parse(processingEnv.getElementUtils().getDocComment(field))
+                            .body();
+            StringBuilder declaration =
+                    startProperty(name, type, readOnly, kindOf(field, annotation), annotation, docText);
             langMember(name, docText, annotation);
             String self = "((" + ownerName + ") self)";
             String read = self + "." + (getter.isEmpty() ? field.getSimpleName() : getter + "()");
-            declaration.append("\n                .getter((self, out) -> ").append(returning("out", type, read)).append(")");
+            declaration
+                    .append("\n                .getter((self, out) -> ")
+                    .append(returning("out", type, read))
+                    .append(")");
             if (!readOnly) {
                 String value = argument("in", taken, 0);
                 if (!setter.isEmpty()) {
-                    declaration.append("\n                .setter((self, in) -> ").append(self).append('.')
-                            .append(setter).append('(').append(value).append("))");
+                    declaration
+                            .append("\n                .setter((self, in) -> ")
+                            .append(self)
+                            .append('.')
+                            .append(setter)
+                            .append('(')
+                            .append(value)
+                            .append("))");
                 } else {
-                    declaration.append("\n                .fieldSetter((self, in) -> ").append(self).append('.')
-                            .append(field.getSimpleName()).append(" = ").append(value).append(")");
+                    declaration
+                            .append("\n                .fieldSetter((self, in) -> ")
+                            .append(self)
+                            .append('.')
+                            .append(field.getSimpleName())
+                            .append(" = ")
+                            .append(value)
+                            .append(")");
                 }
             }
             declaration.append("\n                .end();\n");
@@ -565,13 +672,20 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
         }
 
         /** A property's declaration up to how it is read and written, which the caller appends. */
-        private StringBuilder startProperty(String name, TypeMirror type, boolean readOnly, String kind,
-                                            AnnotationMirror annotation, String doc) {
+        private StringBuilder startProperty(
+                String name, TypeMirror type, boolean readOnly, String kind, AnnotationMirror annotation, String doc) {
             StringBuilder declaration = new StringBuilder();
-            declaration.append("        sink.property(").append(literal(name)).append(", ")
-                    .append(erasure(type)).append(".class)");
+            declaration
+                    .append("        sink.property(")
+                    .append(literal(name))
+                    .append(", ")
+                    .append(erasure(type))
+                    .append(".class)");
             if (isGeneric(type)) {
-                declaration.append("\n                .generic(").append(literal(pretty(type))).append(")");
+                declaration
+                        .append("\n                .generic(")
+                        .append(literal(pretty(type)))
+                        .append(")");
             }
             appendElement(declaration, "element", type);
             if (readOnly) {
@@ -599,32 +713,46 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 return;
             }
             if (field.getModifiers().contains(Modifier.PRIVATE)) {
-                error(field, "a script delegate cannot be private: the generated table adds the node's listener to it "
-                        + "from beside the class");
+                error(
+                        field,
+                        "a script delegate cannot be private: the generated table adds the node's listener to it "
+                                + "from beside the class");
                 return;
             }
             if (RESERVED.contains(name)) {
-                error(field, "a script delegate cannot be called '" + name + "': that is one of the node's own pins ("
-                        + String.join(", ", RESERVED) + ") — rename it");
+                error(
+                        field,
+                        "a script delegate cannot be called '" + name + "': that is one of the node's own pins ("
+                                + String.join(", ", RESERVED) + ") — rename it");
             }
             if (!delegateNames.add(name) || functionNames.contains(name) || propertyNames.contains(name)) {
-                error(field, "another script member of " + owner.getSimpleName() + " is called '" + name
-                        + "' — their names and descriptions would be one text; rename one");
+                error(
+                        field,
+                        "another script member of " + owner.getSimpleName() + " is called '" + name
+                                + "' — their names and descriptions would be one text; rename one");
             }
             TypeMirror type = field.asType();
             TypeMirror payload = type instanceof DeclaredType declared
-                    && ((TypeElement) declared.asElement()).getQualifiedName().contentEquals(MULTICAST)
-                    && declared.getTypeArguments().size() == 1 ? declared.getTypeArguments().getFirst() : null;
+                            && ((TypeElement) declared.asElement())
+                                    .getQualifiedName()
+                                    .contentEquals(MULTICAST)
+                            && declared.getTypeArguments().size() == 1
+                    ? declared.getTypeArguments().getFirst()
+                    : null;
             if (!(payload instanceof DeclaredType payloadType)) {
-                error(field, "a script delegate is a MulticastDelegate of what it hands over — MulticastDelegate<"
-                        + "SomeStruct>, or MulticastDelegate<Void> for nothing — not a " + type);
+                error(
+                        field,
+                        "a script delegate is a MulticastDelegate of what it hands over — MulticastDelegate<"
+                                + "SomeStruct>, or MulticastDelegate<Void> for nothing — not a " + type);
                 return;
             }
             TypeElement payloadClass = (TypeElement) payloadType.asElement();
             boolean nothing = payloadClass.getQualifiedName().contentEquals("java.lang.Void");
             if (!nothing && mirror(payloadClass, STRUCT) == null) {
-                error(field, "a script delegate hands over a @ScriptStruct — its properties are the node's outputs — or "
-                        + "nothing, as Void; " + payloadClass.getSimpleName() + " is neither");
+                error(
+                        field,
+                        "a script delegate hands over a @ScriptStruct — its properties are the node's outputs — or "
+                                + "nothing, as Void; " + payloadClass.getSimpleName() + " is neither");
                 return;
             }
             if (!checkType(field, payload)) {
@@ -634,18 +762,30 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 if (delegatePayload == null) {
                     delegatePayload = payloadClass;
                 } else if (!delegatePayload.equals(payloadClass)) {
-                    error(field, "every script delegate of a class hands over the same struct, or nothing: the node has "
-                            + "one set of outputs — " + delegatePayload.getSimpleName() + " is handed over already");
+                    error(
+                            field,
+                            "every script delegate of a class hands over the same struct, or nothing: the node has "
+                                    + "one set of outputs — " + delegatePayload.getSimpleName()
+                                    + " is handed over already");
                 }
             }
-            String docText = Javadocs.parse(processingEnv.getElementUtils().getDocComment(field)).body();
+            String docText = Javadocs.parse(processingEnv.getElementUtils().getDocComment(field))
+                    .body();
             StringBuilder declaration = new StringBuilder();
-            declaration.append("        sink.delegate(").append(literal(name)).append(", ")
-                    .append(erasure(payload)).append(".class)");
+            declaration
+                    .append("        sink.delegate(")
+                    .append(literal(name))
+                    .append(", ")
+                    .append(erasure(payload))
+                    .append(".class)");
             appendIf(declaration, "doc", docText);
             langMember(name, docText, null);
-            declaration.append("\n                .binder((self, listener) -> ((").append(ownerName).append(") self).")
-                    .append(field.getSimpleName()).append(".add(listener));\n");
+            declaration
+                    .append("\n                .binder((self, listener) -> ((")
+                    .append(ownerName)
+                    .append(") self).")
+                    .append(field.getSimpleName())
+                    .append(".add(listener));\n");
             body.append(declaration);
         }
 
@@ -705,12 +845,16 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 error(method, "a script property is read off an instance — a static method is a script function");
             }
             if (method.getModifiers().contains(Modifier.PRIVATE)) {
-                error(method, "a script property cannot be read through a private method: the generated table calls it "
-                        + "from beside the class");
+                error(
+                        method,
+                        "a script property cannot be read through a private method: the generated table calls it "
+                                + "from beside the class");
             }
             if (!method.getParameters().isEmpty() || type.getKind() == TypeKind.VOID) {
-                error(method, "a property on a method is read through it: the method takes nothing and returns the "
-                        + "value");
+                error(
+                        method,
+                        "a property on a method is read through it: the method takes nothing and returns the "
+                                + "value");
                 return;
             }
             if (!method.getTypeParameters().isEmpty()) {
@@ -718,18 +862,25 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             }
             checkThrows(method, method);
             if (mirror(method, PIN) != null) {
-                error(method, "@ScriptPin describes a function's parameter or result — a property's name and kind "
-                        + "are said on @ScriptProperty");
+                error(
+                        method,
+                        "@ScriptPin describes a function's parameter or result — a property's name and kind "
+                                + "are said on @ScriptProperty");
             }
-            if (!string(annotation, "getter").isEmpty() || !string(annotation, "setter").isEmpty()) {
-                error(method, "a property on a method is read through that method and never written — getter and "
-                        + "setter are for a property on a field");
+            if (!string(annotation, "getter").isEmpty()
+                    || !string(annotation, "setter").isEmpty()) {
+                error(
+                        method,
+                        "a property on a method is read through that method and never written — getter and "
+                                + "setter are for a property on a field");
             }
             ExecutableElement overridden = overridden(method, PROPERTY);
             if (overridden != null) {
-                error(method, "this overrides " + overridden.getEnclosingElement().getSimpleName() + "."
-                        + overridden.getSimpleName() + ", which is already a script property — the override is "
-                        + "read through it; do not annotate it again");
+                error(
+                        method,
+                        "this overrides " + overridden.getEnclosingElement().getSimpleName() + "."
+                                + overridden.getSimpleName() + ", which is already a script property — the override is "
+                                + "read through it; do not annotate it again");
             }
             checkName(method, name);
             if (!checkType(method, type)) {
@@ -737,10 +888,14 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             }
             Javadocs.Doc doc = Javadocs.parse(processingEnv.getElementUtils().getDocComment(method));
             String docText = doc.body().isEmpty() ? doc.returns() : doc.body();
-            StringBuilder declaration = startProperty(name, type, true, kindOf(method, annotation), annotation, docText);
+            StringBuilder declaration =
+                    startProperty(name, type, true, kindOf(method, annotation), annotation, docText);
             langMember(name, docText, annotation);
             String read = "((" + ownerName + ") self)." + method.getSimpleName() + "()";
-            declaration.append("\n                .getter((self, out) -> ").append(returning("out", type, read)).append(")");
+            declaration
+                    .append("\n                .getter((self, out) -> ")
+                    .append(returning("out", type, read))
+                    .append(")");
             declaration.append("\n                .end();\n");
             body.append(declaration);
         }
@@ -755,8 +910,10 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
          */
         private void struct() {
             if (propertyNames.isEmpty()) {
-                error(owner, "a @ScriptStruct has nothing to take apart: mark what a Break node shows with "
-                        + "@ScriptProperty");
+                error(
+                        owner,
+                        "a @ScriptStruct has nothing to take apart: mark what a Break node shows with "
+                                + "@ScriptProperty");
                 return;
             }
             if (!isRecord()) {
@@ -785,9 +942,13 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 AnnotationMirror onParameter = mirror(parameter, PIN);
                 AnnotationMirror onComponent = mirror(component, PIN);
                 AnnotationMirror pin = onParameter != null ? onParameter : onComponent;
-                if (onParameter != null && onComponent != null && !onParameter.toString().equals(onComponent.toString())) {
-                    error(parameter, "this component has two different @ScriptPins, on it and on the constructor's "
-                            + "parameter — keep one");
+                if (onParameter != null
+                        && onComponent != null
+                        && !onParameter.toString().equals(onComponent.toString())) {
+                    error(
+                            parameter,
+                            "this component has two different @ScriptPins, on it and on the constructor's "
+                                    + "parameter — keep one");
                 }
                 // checked whether or not there turns out to be a Make for it to describe, where it is written
                 if (pin != null) {
@@ -815,9 +976,11 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 var types = processingEnv.getTypeUtils();
                 if (!own.getModifiers().contains(Modifier.STATIC)
                         || !types.isSameType(types.erasure(own.getReturnType()), types.erasure(owner.asType()))) {
-                    error(own, owner.getSimpleName() + " already has a script function called '" + name
-                            + "', which is what its Make is called — a struct's own Make is static and returns "
-                            + owner.getSimpleName() + "; rename it, or make it one");
+                    error(
+                            own,
+                            owner.getSimpleName() + " already has a script function called '" + name
+                                    + "', which is what its Make is called — a struct's own Make is static and returns "
+                                    + owner.getSimpleName() + "; rename it, or make it one");
                 }
                 return;
             }
@@ -838,12 +1001,14 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 Element property = properties.get(i);
                 AnnotationMirror annotation = mirror(property, PROPERTY);
                 TypeMirror type = parameters.get(i).asType();
-                String componentDoc = doc.params().getOrDefault(components.get(i).getSimpleName().toString(), "");
+                String componentDoc = doc.params()
+                        .getOrDefault(components.get(i).getSimpleName().toString(), "");
                 appendParam(call, propertyName(property, annotation), type);
                 appendIf(call, "paramDoc", componentDoc);
                 appendIf(call, "paramKind", kindOf(property, annotation));
                 AnnotationMirror pin = pins.get(i);
-                langParam(name, propertyName(property, annotation), componentDoc, pin == null ? "" : string(pin, "name"));
+                langParam(
+                        name, propertyName(property, annotation), componentDoc, pin == null ? "" : string(pin, "name"));
                 if (pin != null) {
                     appendIf(call, "paramName", string(pin, "name"));
                     appendIf(call, "paramDefault", string(pin, "defaultValue"));
@@ -851,8 +1016,11 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 arguments.add(argument("call", type, i));
             }
             call.append("\n                .returns(").append(ownerName).append(".class)");
-            call.append("\n                .invoker((self, call) -> call.returnValue(new ").append(ownerName).append('(')
-                    .append(String.join(", ", arguments)).append(")));\n");
+            call.append("\n                .invoker((self, call) -> call.returnValue(new ")
+                    .append(ownerName)
+                    .append('(')
+                    .append(String.join(", ", arguments))
+                    .append(")));\n");
             body.append(call);
         }
 
@@ -875,21 +1043,27 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
          */
         private void checkComponentPin(Element where, Element property, AnnotationMirror pin) {
             if (property == null) {
-                error(where, "@ScriptPin describes a component's pin on its struct's Make, and no script sees this "
-                        + "component — mark it @ScriptProperty, or drop the pin");
+                error(
+                        where,
+                        "@ScriptPin describes a component's pin on its struct's Make, and no script sees this "
+                                + "component — mark it @ScriptProperty, or drop the pin");
                 return;
             }
             String kind = string(pin, "kind");
             if (!kind.isEmpty() && !kind.equals(kindOf(property, mirror(property, PROPERTY)))) {
-                error(where, "a component's kind is its property's, which its Break shows it by — say it on "
-                        + "@ScriptProperty");
+                error(
+                        where,
+                        "a component's kind is its property's, which its Break shows it by — say it on "
+                                + "@ScriptProperty");
             }
             if (bool(pin, "defaultToSelf")) {
                 error(where, "a component of a struct is a value, not the script's self");
             }
             if (bool(pin, "hidden")) {
-                error(where, "a component of a struct is a value its Make takes and its Break hands on — it cannot be "
-                        + "hidden");
+                error(
+                        where,
+                        "a component of a struct is a value its Make takes and its Break hands on — it cannot be "
+                                + "hidden");
             }
             if (bool(pin, "split")) {
                 error(where, "split is for a method's result — a component is one pin of its Make");
@@ -910,7 +1084,8 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
         /** The field of the record's component {@code name}. */
         private VariableElement componentField(String name) {
             for (VariableElement field : ElementFilter.fieldsIn(owner.getEnclosedElements())) {
-                if (!field.getModifiers().contains(Modifier.STATIC) && field.getSimpleName().contentEquals(name)) {
+                if (!field.getModifiers().contains(Modifier.STATIC)
+                        && field.getSimpleName().contentEquals(name)) {
                     return field;
                 }
             }
@@ -926,7 +1101,8 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             }
             var types = processingEnv.getTypeUtils();
             for (int i = 0; i < parameters.size(); i++) {
-                if (!types.isSameType(types.erasure(components.get(i).asType()),
+                if (!types.isSameType(
+                        types.erasure(components.get(i).asType()),
                         types.erasure(parameters.get(i).asType()))) {
                     return false;
                 }
@@ -944,34 +1120,42 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             var types = processingEnv.getTypeUtils();
             DeclaredType ownerType = (DeclaredType) owner.asType();
             ExecutableElement unreachable = null;
-            for (ExecutableElement method : ElementFilter.methodsIn(
-                    processingEnv.getElementUtils().getAllMembers(owner))) {
-                if (!method.getSimpleName().contentEquals(name) || method.getModifiers().contains(Modifier.PRIVATE)
+            for (ExecutableElement method :
+                    ElementFilter.methodsIn(processingEnv.getElementUtils().getAllMembers(owner))) {
+                if (!method.getSimpleName().contentEquals(name)
+                        || method.getModifiers().contains(Modifier.PRIVATE)
                         || method.getModifiers().contains(Modifier.STATIC)) {
                     continue;
                 }
                 ExecutableType seen = (ExecutableType) types.asMemberOf(ownerType, method);
                 boolean fits = getter
                         ? seen.getParameterTypes().isEmpty()
-                        && types.isSameType(types.erasure(seen.getReturnType()), types.erasure(type))
+                                && types.isSameType(types.erasure(seen.getReturnType()), types.erasure(type))
                         : seen.getParameterTypes().size() == 1
-                        && types.isSameType(types.erasure(seen.getParameterTypes().getFirst()), types.erasure(type));
+                                && types.isSameType(
+                                        types.erasure(seen.getParameterTypes().getFirst()), types.erasure(type));
                 if (!fits) {
                     continue;
                 }
-                if (method.getModifiers().contains(Modifier.PUBLIC) || packageOf(method).equals(packageOf(owner))) {
+                if (method.getModifiers().contains(Modifier.PUBLIC)
+                        || packageOf(method).equals(packageOf(owner))) {
                     return method;
                 }
                 unreachable = method;
             }
             if (unreachable != null) {
-                error(field, name + " is not public and is declared in another package ("
-                        + unreachable.getEnclosingElement().getSimpleName() + "), so the generated table beside "
-                        + owner.getSimpleName() + " cannot call it — make it public, or name another");
+                error(
+                        field,
+                        name + " is not public and is declared in another package ("
+                                + unreachable.getEnclosingElement().getSimpleName()
+                                + "), so the generated table beside "
+                                + owner.getSimpleName() + " cannot call it — make it public, or name another");
             } else {
-                error(field, (getter ? "no getter " + name + "() returning " : "no setter " + name + "(")
-                        + type + (getter ? "" : ")") + " on " + owner.getSimpleName()
-                        + " that the generated table could call");
+                error(
+                        field,
+                        (getter ? "no getter " + name + "() returning " : "no setter " + name + "(")
+                                + type + (getter ? "" : ")") + " on " + owner.getSimpleName()
+                                + " that the generated table could call");
             }
             return null;
         }
@@ -1004,19 +1188,25 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             }
             checkNotBoth(where, name);
             if (name.equals(STRUCT_PIN) && mirror(owner, STRUCT) != null) {
-                error(where, "a struct's property cannot be called '" + STRUCT_PIN + "': that is its Break node's input "
-                        + "— rename it");
+                error(
+                        where,
+                        "a struct's property cannot be called '" + STRUCT_PIN + "': that is its Break node's input "
+                                + "— rename it");
             }
         }
 
         /** A member's name is its lang key ({@code es.member.<class>.<name>}): a function and a property cannot share it. */
         private void checkNotBoth(Element where, String name) {
             if (functionNames.contains(name) && propertyNames.contains(name)) {
-                error(where, "a script function and a script property on " + owner.getSimpleName() + " are both called '"
-                        + name + "' — their names and descriptions would be one text; rename one");
+                error(
+                        where,
+                        "a script function and a script property on " + owner.getSimpleName() + " are both called '"
+                                + name + "' — their names and descriptions would be one text; rename one");
             } else if (delegateNames.contains(name)) {
-                error(where, "a script delegate of " + owner.getSimpleName() + " is called '" + name
-                        + "' too — their names and descriptions would be one text; rename one");
+                error(
+                        where,
+                        "a script delegate of " + owner.getSimpleName() + " is called '" + name
+                                + "' too — their names and descriptions would be one text; rename one");
             }
         }
 
@@ -1030,18 +1220,26 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             appendIf(out, "displayName", string(annotation, "displayName"));
             List<String> keywords = strings(annotation, "keywords");
             if (!keywords.isEmpty()) {
-                out.append("\n                .keywords(").append(literals(keywords)).append(")");
+                out.append("\n                .keywords(")
+                        .append(literals(keywords))
+                        .append(")");
             }
             List<String> former = strings(annotation, "formerNames");
             if (!former.isEmpty()) {
-                out.append("\n                .formerNames(").append(literals(former)).append(")");
+                out.append("\n                .formerNames(")
+                        .append(literals(former))
+                        .append(")");
             }
             appendIf(out, "doc", doc);
         }
 
         private void appendIf(StringBuilder out, String call, String value) {
             if (value != null && !value.isEmpty()) {
-                out.append("\n                .").append(call).append('(').append(literal(value)).append(')');
+                out.append("\n                .")
+                        .append(call)
+                        .append('(')
+                        .append(literal(value))
+                        .append(')');
             }
         }
 
@@ -1051,7 +1249,11 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
          */
         private void appendElement(StringBuilder out, String call, TypeMirror type) {
             if (elementOf(type) instanceof DeclaredType element && nameable((TypeElement) element.asElement())) {
-                out.append("\n                .").append(call).append('(').append(erasure(element)).append(".class)");
+                out.append("\n                .")
+                        .append(call)
+                        .append('(')
+                        .append(erasure(element))
+                        .append(".class)");
             }
         }
 
@@ -1064,7 +1266,8 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
          * compile — rename one of the two.
          */
         private String argument(String call, TypeMirror type, int index) {
-            return ScriptMemberProcessor.argument(call, type, index, writableWhole(type) ? source(type) : erasure(type));
+            return ScriptMemberProcessor.argument(
+                    call, type, index, writableWhole(type) ? source(type) : erasure(type));
         }
 
         /**
@@ -1077,7 +1280,8 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             return switch (type.getKind()) {
                 case DECLARED -> {
                     DeclaredType declared = (DeclaredType) type;
-                    yield !insideAParameterizedClass(declared) && nameable((TypeElement) declared.asElement())
+                    yield !insideAParameterizedClass(declared)
+                            && nameable((TypeElement) declared.asElement())
                             && declared.getTypeArguments().stream().allMatch(this::writableWhole);
                 }
                 case ARRAY -> writableWhole(((ArrayType) type).getComponentType());
@@ -1091,8 +1295,9 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
         }
 
         private boolean insideAParameterizedClass(DeclaredType type) {
-            for (TypeMirror outer = type.getEnclosingType(); outer instanceof DeclaredType enclosing;
-                 outer = enclosing.getEnclosingType()) {
+            for (TypeMirror outer = type.getEnclosingType();
+                    outer instanceof DeclaredType enclosing;
+                    outer = enclosing.getEnclosingType()) {
                 if (!enclosing.getTypeArguments().isEmpty()) {
                     return true;
                 }
@@ -1106,8 +1311,9 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
          */
         private boolean nameable(TypeElement type) {
             for (Element e = type; e instanceof TypeElement at; e = e.getEnclosingElement()) {
-                if (at.getModifiers().contains(Modifier.PRIVATE) || !at.getModifiers().contains(Modifier.PUBLIC)
-                        && !packageOf(at).equals(packageOf(owner))) {
+                if (at.getModifiers().contains(Modifier.PRIVATE)
+                        || !at.getModifiers().contains(Modifier.PUBLIC)
+                                && !packageOf(at).equals(packageOf(owner))) {
                     return false;
                 }
             }
@@ -1127,8 +1333,9 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             }
             var types = processingEnv.getTypeUtils();
             TypeElement iterable = processingEnv.getElementUtils().getTypeElement("java.lang.Iterable");
-            if (iterable == null || !isCollection(type)
-                    && !types.isSameType(types.erasure(type), types.erasure(iterable.asType()))) {
+            if (iterable == null
+                    || !isCollection(type)
+                            && !types.isSameType(types.erasure(type), types.erasure(iterable.asType()))) {
                 return null;
             }
             Deque<TypeMirror> open = new ArrayDeque<>(List.of(type));
@@ -1143,8 +1350,11 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                         argument = wildcard.getExtendsBound();
                     }
                     return argument instanceof DeclaredType held
-                            && !((TypeElement) held.asElement()).getQualifiedName().contentEquals("java.lang.Object")
-                            ? held : null;
+                                    && !((TypeElement) held.asElement())
+                                            .getQualifiedName()
+                                            .contentEquals("java.lang.Object")
+                            ? held
+                            : null;
                 }
                 open.addAll(types.directSupertypes(next));
             }
@@ -1162,9 +1372,12 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 return false;
             }
             if (type instanceof DeclaredType declared && !nameable((TypeElement) declared.asElement())) {
-                error(where, "the generated table beside " + owner.getSimpleName() + " cannot name "
-                        + declared.asElement().getSimpleName() + ", which is private or in another package and not "
-                        + "public — a pin's type has to be one it can name");
+                error(
+                        where,
+                        "the generated table beside " + owner.getSimpleName() + " cannot name "
+                                + declared.asElement().getSimpleName()
+                                + ", which is private or in another package and not "
+                                + "public — a pin's type has to be one it can name");
                 return false;
             }
             return true;
@@ -1179,17 +1392,23 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
          */
         private boolean checkTaken(Element where, TypeMirror type) {
             if (!takeable(type)) {
-                error(where, "a script takes a collection as a List, Set, Collection or Iterable — a "
-                        + ((DeclaredType) type).asElement().getSimpleName() + " is not what a wire's list can be made "
-                        + "into");
+                error(
+                        where,
+                        "a script takes a collection as a List, Set, Collection or Iterable — a "
+                                + ((DeclaredType) type).asElement().getSimpleName()
+                                + " is not what a wire's list can be made "
+                                + "into");
                 return false;
             }
             return true;
         }
 
         private boolean takeable(TypeMirror type) {
-            return !(type instanceof DeclaredType declared) || !isCollection(type)
-                    || TAKEN_COLLECTIONS.contains(((TypeElement) declared.asElement()).getQualifiedName().toString());
+            return !(type instanceof DeclaredType declared)
+                    || !isCollection(type)
+                    || TAKEN_COLLECTIONS.contains(((TypeElement) declared.asElement())
+                            .getQualifiedName()
+                            .toString());
         }
 
         /** Whether {@code type} is {@code java.lang.Iterable} itself — a list pin too, as {@link #elementOf} reads it. */
@@ -1233,7 +1452,8 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
         private boolean mentionsTypeVariable(TypeMirror type) {
             return switch (type.getKind()) {
                 case TYPEVAR, INTERSECTION, UNION -> true;
-                case DECLARED -> ((DeclaredType) type).getTypeArguments().stream().anyMatch(this::mentionsTypeVariable);
+                case DECLARED ->
+                    ((DeclaredType) type).getTypeArguments().stream().anyMatch(this::mentionsTypeVariable);
                 case ARRAY -> mentionsTypeVariable(((ArrayType) type).getComponentType());
                 case WILDCARD -> {
                     WildcardType wildcard = (WildcardType) type;
@@ -1247,13 +1467,15 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
         private boolean isChecked(TypeMirror thrown) {
             var types = processingEnv.getTypeUtils();
             var elements = processingEnv.getElementUtils();
-            TypeMirror runtime = elements.getTypeElement("java.lang.RuntimeException").asType();
+            TypeMirror runtime =
+                    elements.getTypeElement("java.lang.RuntimeException").asType();
             TypeMirror error = elements.getTypeElement("java.lang.Error").asType();
             return !types.isAssignable(thrown, runtime) && !types.isAssignable(thrown, error);
         }
 
         private void emit() {
-            String packageName = ((PackageElement) packageOf(owner)).getQualifiedName().toString();
+            String packageName =
+                    ((PackageElement) packageOf(owner)).getQualifiedName().toString();
             String binary = processingEnv.getElementUtils().getBinaryName(owner).toString();
             String simpleBinary = packageName.isEmpty() ? binary : binary.substring(packageName.length() + 1);
             String tableName = simpleBinary.replace('$', '_') + SUFFIX;
@@ -1263,49 +1485,63 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             if (!packageName.isEmpty()) {
                 source.append("package ").append(packageName).append(";\n\n");
             }
-            source.append("/** The script members of {@link ").append(ownerName)
+            source.append("/** The script members of {@link ")
+                    .append(ownerName)
                     .append("}, written by the build from its annotations. Do not edit. */\n");
             source.append("@javax.annotation.processing.Generated(\"")
-                    .append(ScriptMemberProcessor.class.getName()).append("\")\n");
+                    .append(ScriptMemberProcessor.class.getName())
+                    .append("\")\n");
             source.append('@').append(TABLE).append(".Of(").append(ownerName).append(".class)\n");
-            source.append("public final class ").append(tableName).append(" implements ").append(TABLE).append(" {\n\n");
-            source.append("    @Override\n    public Class<?> owner() {\n        return ").append(ownerName)
+            source.append("public final class ")
+                    .append(tableName)
+                    .append(" implements ")
+                    .append(TABLE)
+                    .append(" {\n\n");
+            source.append("    @Override\n    public Class<?> owner() {\n        return ")
+                    .append(ownerName)
                     .append(".class;\n    }\n");
             if (scriptClass != null) {
                 String category = string(scriptClass, "category");
                 if (!category.isEmpty()) {
                     source.append("\n    @Override\n    public String category() {\n        return ")
-                            .append(literal(category)).append(";\n    }\n");
+                            .append(literal(category))
+                            .append(";\n    }\n");
                 }
                 List<String> former = strings(scriptClass, "formerNames");
                 if (!former.isEmpty()) {
                     source.append("\n    @Override\n    public String[] formerNames() {\n        return new String[]{")
-                            .append(literals(former)).append("};\n    }\n");
+                            .append(literals(former))
+                            .append("};\n    }\n");
                 }
             }
             if (mirror(owner, STRUCT) != null) {
                 source.append("\n    @Override\n    public boolean struct() {\n        return true;\n    }\n");
                 String doc = ownerDoc().body();
                 if (!doc.isEmpty()) {
-                    source.append("\n    @Override\n    public String doc() {\n        return ").append(literal(doc))
+                    source.append("\n    @Override\n    public String doc() {\n        return ")
+                            .append(literal(doc))
                             .append(";\n    }\n");
                 }
             }
             // what calling a member can say about itself is its class's to hear, not the build's that calls it: a
             // deprecated member, a cast to a type the member already is
-            source.append("\n    @Override\n    @SuppressWarnings({\"unchecked\", \"rawtypes\", \"deprecation\", \"removal\", "
-                    + "\"cast\"})\n");
+            source.append(
+                    "\n    @Override\n    @SuppressWarnings({\"unchecked\", \"rawtypes\", \"deprecation\", \"removal\", "
+                            + "\"cast\"})\n");
             source.append("    public void declare(").append(SINK).append(" sink) {\n");
             source.append(body);
             source.append("    }\n}\n");
 
             String qualified = packageName.isEmpty() ? tableName : packageName + "." + tableName;
-            try (Writer writer = processingEnv.getFiler().createSourceFile(qualified, owner).openWriter()) {
+            try (Writer writer =
+                    processingEnv.getFiler().createSourceFile(qualified, owner).openWriter()) {
                 writer.write(source.toString());
             } catch (FilerException e) {
                 // a nested A.B and a class A_B beside it are both A_B_ScriptMembers
-                error(owner, "could not write " + qualified + ", which another class's table is already called — "
-                        + "a nested class and a class named for it with an underscore have the same table; rename one");
+                error(
+                        owner,
+                        "could not write " + qualified + ", which another class's table is already called — "
+                                + "a nested class and a class named for it with an underscore have the same table; rename one");
             } catch (IOException e) {
                 error(owner, "could not write " + qualified + ": " + e.getMessage());
             }
@@ -1329,13 +1565,18 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             StringBuilder json = new StringBuilder("{\n");
             int i = 0;
             for (Map.Entry<String, String> entry : manifest.entrySet()) {
-                json.append("  ").append(literal(entry.getKey())).append(": ").append(literal(entry.getValue()))
+                json.append("  ")
+                        .append(literal(entry.getKey()))
+                        .append(": ")
+                        .append(literal(entry.getValue()))
                         .append(++i < manifest.size() ? ",\n" : "\n");
             }
             json.append("}\n");
             String path = LANG_DIR + binary + ".lang.json";
-            try (Writer writer = processingEnv.getFiler()
-                    .createResource(StandardLocation.CLASS_OUTPUT, "", path, owner).openWriter()) {
+            try (Writer writer = processingEnv
+                    .getFiler()
+                    .createResource(StandardLocation.CLASS_OUTPUT, "", path, owner)
+                    .openWriter()) {
                 writer.write(json.toString());
             } catch (IOException e) {
                 error(owner, "could not write " + path + ": " + e.getMessage());
@@ -1359,7 +1600,8 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
     }
 
     private static boolean isGeneric(TypeMirror type) {
-        return type instanceof DeclaredType declared && !declared.getTypeArguments().isEmpty();
+        return type instanceof DeclaredType declared
+                && !declared.getTypeArguments().isEmpty();
     }
 
     /** The type as a cast would write it, annotations left out. */
@@ -1367,10 +1609,15 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
         return switch (type.getKind()) {
             case DECLARED -> {
                 DeclaredType declared = (DeclaredType) type;
-                String base = ((TypeElement) declared.asElement()).getQualifiedName().toString();
-                yield declared.getTypeArguments().isEmpty() ? base : base + "<"
-                        + declared.getTypeArguments().stream().map(ScriptMemberProcessor::source)
-                        .collect(Collectors.joining(", ")) + ">";
+                String base =
+                        ((TypeElement) declared.asElement()).getQualifiedName().toString();
+                yield declared.getTypeArguments().isEmpty()
+                        ? base
+                        : base + "<"
+                                + declared.getTypeArguments().stream()
+                                        .map(ScriptMemberProcessor::source)
+                                        .collect(Collectors.joining(", "))
+                                + ">";
             }
             case WILDCARD -> {
                 WildcardType wildcard = (WildcardType) type;
@@ -1379,8 +1626,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 }
                 yield wildcard.getSuperBound() != null ? "? super " + source(wildcard.getSuperBound()) : "?";
             }
-            default -> type.getKind().isPrimitive() ? type.getKind().name().toLowerCase(Locale.ROOT)
-                    : type.toString();
+            default -> type.getKind().isPrimitive() ? type.getKind().name().toLowerCase(Locale.ROOT) : type.toString();
         };
     }
 
@@ -1410,16 +1656,19 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             case DECLARED -> {
                 DeclaredType declared = (DeclaredType) type;
                 String base = declared.asElement().getSimpleName().toString();
-                yield declared.getTypeArguments().isEmpty() ? base : base + "<"
-                        + declared.getTypeArguments().stream().map(ScriptMemberProcessor::pretty)
-                        .collect(Collectors.joining(", ")) + ">";
+                yield declared.getTypeArguments().isEmpty()
+                        ? base
+                        : base + "<"
+                                + declared.getTypeArguments().stream()
+                                        .map(ScriptMemberProcessor::pretty)
+                                        .collect(Collectors.joining(", "))
+                                + ">";
             }
             case WILDCARD -> {
                 WildcardType wildcard = (WildcardType) type;
                 yield wildcard.getExtendsBound() != null ? pretty(wildcard.getExtendsBound()) : "?";
             }
-            default -> type.getKind().isPrimitive() ? type.getKind().name().toLowerCase(Locale.ROOT)
-                    : type.toString();
+            default -> type.getKind().isPrimitive() ? type.getKind().name().toLowerCase(Locale.ROOT) : type.toString();
         };
     }
 
@@ -1428,31 +1677,34 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
      * anything else cast as {@code cast} writes it.
      */
     private static String argument(String call, TypeMirror type, int index, String cast) {
-        String getter = switch (type.getKind()) {
-            case BOOLEAN -> "getBoolean";
-            case BYTE -> "getByte";
-            case SHORT -> "getShort";
-            case CHAR -> "getChar";
-            case INT -> "getInt";
-            case LONG -> "getLong";
-            case FLOAT -> "getFloat";
-            case DOUBLE -> "getDouble";
-            default -> null;
-        };
-        return getter != null ? call + "." + getter + "(" + index + ")"
+        String getter =
+                switch (type.getKind()) {
+                    case BOOLEAN -> "getBoolean";
+                    case BYTE -> "getByte";
+                    case SHORT -> "getShort";
+                    case CHAR -> "getChar";
+                    case INT -> "getInt";
+                    case LONG -> "getLong";
+                    case FLOAT -> "getFloat";
+                    case DOUBLE -> "getDouble";
+                    default -> null;
+                };
+        return getter != null
+                ? call + "." + getter + "(" + index + ")"
                 : "(" + cast + ") " + call + ".get(" + index + ")";
     }
 
     /** {@code value}, a value of {@code type}, handed to {@code call} as the result — a primitive through its own lane. */
     private static String returning(String call, TypeMirror type, String value) {
-        String lane = switch (type.getKind()) {
-            case BOOLEAN -> "returnBoolean";
-            case BYTE, SHORT, INT -> "returnInt";
-            case LONG -> "returnLong";
-            case FLOAT -> "returnFloat";
-            case DOUBLE -> "returnDouble";
-            default -> "returnValue";
-        };
+        String lane =
+                switch (type.getKind()) {
+                    case BOOLEAN -> "returnBoolean";
+                    case BYTE, SHORT, INT -> "returnInt";
+                    case LONG -> "returnLong";
+                    case FLOAT -> "returnFloat";
+                    case DOUBLE -> "returnDouble";
+                    default -> "returnValue";
+                };
         return call + "." + lane + "(" + value + ")";
     }
 
@@ -1460,7 +1712,9 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
 
     static AnnotationMirror mirror(Element element, String annotation) {
         for (AnnotationMirror mirror : element.getAnnotationMirrors()) {
-            if (((TypeElement) mirror.getAnnotationType().asElement()).getQualifiedName().contentEquals(annotation)) {
+            if (((TypeElement) mirror.getAnnotationType().asElement())
+                    .getQualifiedName()
+                    .contentEquals(annotation)) {
                 return mirror;
             }
         }
@@ -1468,8 +1722,10 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
     }
 
     private Object value(AnnotationMirror mirror, String name) {
-        for (Map.Entry<? extends ExecutableElement, ? extends AnnotationValue> entry
-                : processingEnv.getElementUtils().getElementValuesWithDefaults(mirror).entrySet()) {
+        for (Map.Entry<? extends ExecutableElement, ? extends AnnotationValue> entry : processingEnv
+                .getElementUtils()
+                .getElementValuesWithDefaults(mirror)
+                .entrySet()) {
             if (entry.getKey().getSimpleName().contentEquals(name)) {
                 return entry.getValue().getValue();
             }
@@ -1486,14 +1742,17 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
     }
 
     private String enumName(AnnotationMirror mirror, String name) {
-        return value(mirror, name) instanceof VariableElement constant ? constant.getSimpleName().toString() : "";
+        return value(mirror, name) instanceof VariableElement constant
+                ? constant.getSimpleName().toString()
+                : "";
     }
 
     private List<String> strings(AnnotationMirror mirror, String name) {
         List<String> out = new ArrayList<>();
         if (value(mirror, name) instanceof List<?> values) {
             for (Object value : values) {
-                if (value instanceof AnnotationValue annotationValue && annotationValue.getValue() instanceof String text) {
+                if (value instanceof AnnotationValue annotationValue
+                        && annotationValue.getValue() instanceof String text) {
                     out.add(text);
                 }
             }
@@ -1520,8 +1779,10 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 char previous = name.charAt(i - 1);
                 boolean nextLower = i + 1 < name.length() && Character.isLowerCase(name.charAt(i + 1));
                 // a capital after a digit starts a word only when a lower-case run follows: "2D" stays whole
-                boolean wordStart = Character.isUpperCase(c) && (Character.isLowerCase(previous)
-                        || (Character.isDigit(previous) || Character.isUpperCase(previous)) && nextLower)
+                boolean wordStart = Character.isUpperCase(c)
+                                && (Character.isLowerCase(previous)
+                                        || (Character.isDigit(previous) || Character.isUpperCase(previous))
+                                                && nextLower)
                         || Character.isDigit(c) && Character.isLetter(previous);
                 if (wordStart) {
                     out.append(' ');

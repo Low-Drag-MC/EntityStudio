@@ -8,7 +8,6 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-
 import java.lang.reflect.Field;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -71,8 +70,8 @@ public final class BodyListConfigurator extends ArrayConfiguratorGroup<AnimPhysB
      * angle, an {@code Angular} range shows its twist axis and per-axis limits. Rebuilt when the type
      * changes — on the tick after, not inside the selector's own click.
      */
-    private static Configurator constraintSetup(Supplier<AnimPhysBodyDefinition> get,
-                                                Consumer<AnimPhysBodyDefinition> set) {
+    private static Configurator constraintSetup(
+            Supplier<AnimPhysBodyDefinition> get, Consumer<AnimPhysBodyDefinition> set) {
         return new ConfiguratorGroup("es.anim_dynamics.constraint_setup", false) {
             private AnimPhysAngularConstraintType builtFor;
 
@@ -110,8 +109,7 @@ public final class BodyListConfigurator extends ArrayConfiguratorGroup<AnimPhysB
     }
 
     /** Unreal's {@code Collision} category: how big this body is against a limit sphere or plane. */
-    private static Configurator collision(Supplier<AnimPhysBodyDefinition> get,
-                                          Consumer<AnimPhysBodyDefinition> set) {
+    private static Configurator collision(Supplier<AnimPhysBodyDefinition> get, Consumer<AnimPhysBodyDefinition> set) {
         ConfiguratorGroup group = new ConfiguratorGroup("es.anim_dynamics.collision", false);
         group.setTips("es.anim_dynamics.collision.tips");
         field(group, get, set, "collisionType");
@@ -126,8 +124,11 @@ public final class BodyListConfigurator extends ArrayConfiguratorGroup<AnimPhysB
      * screen, and carrying the field's own tooltip.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static void field(ConfiguratorGroup group, Supplier<AnimPhysBodyDefinition> get,
-                              Consumer<AnimPhysBodyDefinition> set, String name) {
+    private static void field(
+            ConfiguratorGroup group,
+            Supplier<AnimPhysBodyDefinition> get,
+            Consumer<AnimPhysBodyDefinition> set,
+            String name) {
         Field field;
         try {
             field = AnimPhysBodyDefinition.class.getField(name);
@@ -136,8 +137,8 @@ public final class BodyListConfigurator extends ArrayConfiguratorGroup<AnimPhysB
         }
         Configurable configurable = field.getAnnotation(Configurable.class);
         if (configurable == null) {
-            throw new IllegalStateException("AnimPhysBodyDefinition." + name
-                    + " has no @Configurable to name it and say what it does");
+            throw new IllegalStateException(
+                    "AnimPhysBodyDefinition." + name + " has no @Configurable to name it and say what it does");
         }
         IConfiguratorAccessor accessor = ConfiguratorAccessors.findByType(field.getGenericType());
         Supplier getter = () -> {
@@ -155,8 +156,8 @@ public final class BodyListConfigurator extends ArrayConfiguratorGroup<AnimPhysB
             }
             set.accept(get.get());
         };
-        group.addConfigurator(accessor.create(configurable.name(), getter, setter,
-                        configurable.forceUpdate(), field, get.get())
-                .setTips(configurable.tips()));
+        group.addConfigurator(
+                accessor.create(configurable.name(), getter, setter, configurable.forceUpdate(), field, get.get())
+                        .setTips(configurable.tips()));
     }
 }

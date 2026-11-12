@@ -2,9 +2,9 @@ package com.lowdragmc.entitystudio.core.movement.layered;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -143,7 +143,8 @@ public abstract class LayeredMove {
      */
     public final boolean hasGameplayTag(GameplayTag tag, boolean exact) {
         GameplayTagContainer kind = kindGameplayTags();
-        return exact ? gameplayTags.hasTagExact(tag) || kind.hasTagExact(tag)
+        return exact
+                ? gameplayTags.hasTagExact(tag) || kind.hasTagExact(tag)
                 : gameplayTags.hasTag(tag) || kind.hasTag(tag);
     }
 
@@ -169,8 +170,8 @@ public abstract class LayeredMove {
      *
      * @return false to contribute nothing this slice, which is not the same as finishing
      */
-    public abstract boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                         SharedSettings settings, ProposedMove out);
+    public abstract boolean generateMove(
+            MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out);
 
     /**
      * <b>Once, on the tick this move becomes active</b> — Unreal's {@code OnStart}, called from
@@ -189,8 +190,7 @@ public abstract class LayeredMove {
      * ({@link #write}/{@link #read}). Writing somewhere else makes the move un-replayable: a
      * rollback restores the move from a snapshot and does <b>not</b> call this again.
      */
-    public void onStart(Context context) {
-    }
+    public void onStart(Context context) {}
 
     /**
      * <b>Once, when the move stops being active</b>, however it stopped — expiry or cancellation.
@@ -199,8 +199,7 @@ public abstract class LayeredMove {
      * {@link FinishVelocity}, which is the declared, replicated way a move says what it leaves
      * behind; a velocity written from here would not survive a replay.
      */
-    public void onEnd(Context context) {
-    }
+    public void onEnd(Context context) {}
 
     /**
      * The frame a move is handed when it starts or ends.
@@ -305,7 +304,7 @@ public abstract class LayeredMove {
         if (hasFinish) {
             finish.write(out);
         }
-        TagWire.write(out, gameplayTags);   // one byte when there are none
+        TagWire.write(out, gameplayTags); // one byte when there are none
     }
 
     protected final void readBase(ESStateIn in) {
@@ -314,8 +313,7 @@ public abstract class LayeredMove {
         // clamped rather than trusted: this comes off a wire and off a disk, and an ordinal from a
         // build with more mix modes must degrade to "adds to the mode" rather than throw during a
         // packet decode
-        mixMode = ordinal >= 0 && ordinal < values.length ? values[ordinal]
-                : MoveMixMode.ADDITIVE_VELOCITY;
+        mixMode = ordinal >= 0 && ordinal < values.length ? values[ordinal] : MoveMixMode.ADDITIVE_VELOCITY;
         priority = in.varInt();
         duration = in.f32();
         elapsed = in.f32();

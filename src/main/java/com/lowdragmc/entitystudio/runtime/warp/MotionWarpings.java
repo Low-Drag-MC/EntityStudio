@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.warp;
 
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageRootMotion;
+import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
@@ -13,9 +16,6 @@ import com.lowdragmc.entitystudio.core.warp.SwitchOffCondition;
 import com.lowdragmc.entitystudio.core.warp.SwitchOffEffect;
 import com.lowdragmc.entitystudio.core.warp.WarpModifier;
 import com.lowdragmc.entitystudio.core.warp.WarpWindow;
-import com.lowdragmc.entitystudio.core.montage.Montage;
-import com.lowdragmc.entitystudio.core.montage.MontageRootMotion;
-import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
@@ -24,12 +24,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Finds the motion warping component a thing belongs to — the same three "looking out" rules
@@ -44,8 +43,7 @@ import java.util.List;
 @ScriptClass(category = "es_motion_warping")
 public final class MotionWarpings {
 
-    private MotionWarpings() {
-    }
+    private MotionWarpings() {}
 
     @Nullable
     public static MotionWarpingComponent of(@Nullable Object host) {
@@ -114,10 +112,13 @@ public final class MotionWarpings {
      * @param entity        what to measure against when Use Warp Target is off
      */
     @ScriptCallable(name = "createSwitchOffDistanceCondition", pure = true)
-    public static SwitchOffCondition distanceCondition(SwitchOffEffect effect, DistanceCondition.Op operator,
-                                                       DistanceCondition.Axes axes, float distance,
-                                                       @ScriptPin(defaultValue = "true") boolean useWarpTarget,
-                                                       @Nullable Entity entity) {
+    public static SwitchOffCondition distanceCondition(
+            SwitchOffEffect effect,
+            DistanceCondition.Op operator,
+            DistanceCondition.Axes axes,
+            float distance,
+            @ScriptPin(defaultValue = "true") boolean useWarpTarget,
+            @Nullable Entity entity) {
         return new DistanceCondition(effect, operator, axes, distance, useWarpTarget, idOf(entity));
     }
 
@@ -133,10 +134,13 @@ public final class MotionWarpings {
      * @param entity         what to measure against when Use Warp Target is off
      */
     @ScriptCallable(name = "createSwitchOffAngleToTargetCondition", pure = true)
-    public static SwitchOffCondition angleCondition(SwitchOffEffect effect, AngleToTargetCondition.Op operator,
-                                                    float angle, boolean ignoreVertical,
-                                                    @ScriptPin(defaultValue = "true") boolean useWarpTarget,
-                                                    @Nullable Entity entity) {
+    public static SwitchOffCondition angleCondition(
+            SwitchOffEffect effect,
+            AngleToTargetCondition.Op operator,
+            float angle,
+            boolean ignoreVertical,
+            @ScriptPin(defaultValue = "true") boolean useWarpTarget,
+            @Nullable Entity entity) {
         return new AngleToTargetCondition(effect, operator, angle, ignoreVertical, useWarpTarget, idOf(entity));
     }
 
@@ -154,16 +158,21 @@ public final class MotionWarpings {
      */
     @Nullable
     @ScriptCallable(name = "createSwitchOffCompositeCondition", pure = true)
-    public static SwitchOffCondition compositeCondition(SwitchOffEffect effect, @Nullable SwitchOffCondition a,
-                                                        CompositeCondition.LogicOp logic,
-                                                        @Nullable SwitchOffCondition b,
-                                                        @ScriptPin(defaultValue = "true") boolean useWarpTarget,
-                                                        @Nullable Entity entity, ScriptContext run) {
+    public static SwitchOffCondition compositeCondition(
+            SwitchOffEffect effect,
+            @Nullable SwitchOffCondition a,
+            CompositeCondition.LogicOp logic,
+            @Nullable SwitchOffCondition b,
+            @ScriptPin(defaultValue = "true") boolean useWarpTarget,
+            @Nullable Entity entity,
+            ScriptContext run) {
         if (a == null || b == null) {
             // said once per script that does it, not once for all of them
             String where = ScriptTargets.ownerName(run);
-            WarnOnce.warn("warp-composite-missing-side:" + where, "Create Switch Off Composite Condition on '{}' needs "
-                    + "both sides; it made no condition", where);
+            WarnOnce.warn(
+                    "warp-composite-missing-side:" + where,
+                    "Create Switch Off Composite Condition on '{}' needs " + "both sides; it made no condition",
+                    where);
             return null;
         }
         return new CompositeCondition(effect, a, logic, b, useWarpTarget, idOf(entity));
@@ -179,9 +188,11 @@ public final class MotionWarpings {
      * @param entity        what to measure against when Use Warp Target is off
      */
     @ScriptCallable(name = "createSwitchOffScriptCondition", pure = true)
-    public static SwitchOffCondition scriptCondition(SwitchOffEffect effect, String event,
-                                                     @ScriptPin(defaultValue = "true") boolean useWarpTarget,
-                                                     @Nullable Entity entity) {
+    public static SwitchOffCondition scriptCondition(
+            SwitchOffEffect effect,
+            String event,
+            @ScriptPin(defaultValue = "true") boolean useWarpTarget,
+            @Nullable Entity entity) {
         return new ScriptCondition(effect, event, useWarpTarget, idOf(entity));
     }
 
@@ -192,8 +203,10 @@ public final class MotionWarpings {
     // ---- what a montage does: Unreal's UMotionWarpingUtilities ----
     //
     // With execution pins, as Unreal's: all four are BlueprintCallable, not BlueprintPure (MotionWarpingComponent.h:69,
-    // 76, 80). A montage rather than Unreal's any UAnimSequenceBase: a clip's windows play inside one — an asset, or one
-    // made of the clip (Play Anim And Wait), whose reference these take as well. ⚠️ Unreal's taking the clip itself is not
+    // 76, 80). A montage rather than Unreal's any UAnimSequenceBase: a clip's windows play inside one — an asset, or
+    // one
+    // made of the clip (Play Anim And Wait), whose reference these take as well. ⚠️ Unreal's taking the clip itself is
+    // not
     // made (doc 33 §37.10).
 
     /**
@@ -209,12 +222,16 @@ public final class MotionWarpings {
      * @param endTime   to, track seconds
      */
     @ScriptCallable(keywords = {"root motion", "travel", "where it lands"})
-    public static Vector3f extractRootMotionFromAnimation(ScriptContext context,
-                                                          @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID)
-                                                          String animation, float startTime, float endTime) {
+    public static Vector3f extractRootMotionFromAnimation(
+            ScriptContext context,
+            @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String animation,
+            float startTime,
+            float endTime) {
         Montage montage = montage(context, animation, "Extract Root Motion From Animation");
-        return montage == null ? new Vector3f() : MotionWarpingUtilities.extractRootMotionFromAnimation(montage,
-                clips(context, montage), startTime, endTime, new Vector3f());
+        return montage == null
+                ? new Vector3f()
+                : MotionWarpingUtilities.extractRootMotionFromAnimation(
+                        montage, clips(context, montage), startTime, endTime, new Vector3f());
     }
 
     /**
@@ -226,12 +243,16 @@ public final class MotionWarpings {
      * @param endTime   to, track seconds
      */
     @ScriptCallable(keywords = {"root motion", "turn"})
-    public static float extractRootMotionYawFromAnimation(ScriptContext context,
-                                                          @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID)
-                                                          String animation, float startTime, float endTime) {
+    public static float extractRootMotionYawFromAnimation(
+            ScriptContext context,
+            @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String animation,
+            float startTime,
+            float endTime) {
         Montage montage = montage(context, animation, "Extract Root Motion Yaw From Animation");
-        return montage == null ? 0f : MotionWarpingUtilities.extractRootMotionYawFromAnimation(montage,
-                clips(context, montage), startTime, endTime);
+        return montage == null
+                ? 0f
+                : MotionWarpingUtilities.extractRootMotionYawFromAnimation(
+                        montage, clips(context, montage), startTime, endTime);
     }
 
     /**
@@ -244,7 +265,8 @@ public final class MotionWarpings {
     public static List<MotionWarpingWindowData> getMotionWarpingWindowsFromAnimation(
             ScriptContext context, @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String animation) {
         Montage montage = montage(context, animation, "Get Motion Warping Windows From Animation");
-        return montage == null ? List.of()
+        return montage == null
+                ? List.of()
                 : data(MotionWarpingUtilities.getMotionWarpingWindowsFromAnimation(montage, clips(context, montage)));
     }
 
@@ -258,18 +280,22 @@ public final class MotionWarpings {
      */
     @ScriptCallable(keywords = {"warp window"})
     public static List<MotionWarpingWindowData> getMotionWarpingWindowsForWarpTargetFromAnimation(
-            ScriptContext context, @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String animation,
+            ScriptContext context,
+            @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String animation,
             String warpTargetName) {
         Montage montage = montage(context, animation, "Get Motion Warping Windows For Warp Target From Animation");
-        return montage == null ? List.of() : data(MotionWarpingUtilities.getMotionWarpingWindowsForWarpTargetFromAnimation(
-                montage, clips(context, montage), warpTargetName));
+        return montage == null
+                ? List.of()
+                : data(MotionWarpingUtilities.getMotionWarpingWindowsForWarpTargetFromAnimation(
+                        montage, clips(context, montage), warpTargetName));
     }
 
     /** The montage {@code ref} names in the script's own library, said once when there is none. */
     @Nullable
     private static Montage montage(ScriptContext context, @Nullable String ref, String what) {
         PrefabInstance tree = context == null ? null : context.tree();
-        Montage montage = tree == null || ref == null || ref.isEmpty() ? null
+        Montage montage = tree == null || ref == null || ref.isEmpty()
+                ? null
                 : tree.assets().get(ESAssetKinds.MONTAGE, ref);
         if (montage == null) {
             WarnOnce.warn("warp-utility-montage:" + what + ":" + ref, "[es] {} found no montage at '{}'", what, ref);
@@ -280,8 +306,11 @@ public final class MotionWarpings {
     /** A montage's first-track clips, from the same library — the ones its root motion is extracted from. */
     private static MontageRootMotion.SegmentClips clips(ScriptContext context, Montage montage) {
         ESAssets assets = context.tree().assets();
-        List<MontageSegment> segments = montage.slotTrackCount() == 0 ? List.of() : montage.slotTrack(0).segments();
-        return i -> i < segments.size() ? assets.get(ESAssetKinds.CLIP, segments.get(i).clipName()) : null;
+        List<MontageSegment> segments =
+                montage.slotTrackCount() == 0 ? List.of() : montage.slotTrack(0).segments();
+        return i -> i < segments.size()
+                ? assets.get(ESAssetKinds.CLIP, segments.get(i).clipName())
+                : null;
     }
 
     private static List<MotionWarpingWindowData> data(List<WarpWindow> windows) {

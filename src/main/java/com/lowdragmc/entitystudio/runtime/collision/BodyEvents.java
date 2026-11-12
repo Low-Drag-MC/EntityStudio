@@ -24,16 +24,19 @@ public final class BodyEvents {
     public final MulticastDelegate<Overlap> endOverlap = new MulticastDelegate<>();
     /** Volume level, for every volume this entity carries. */
     public final MulticastDelegate<Overlap> componentBeginOverlap = new MulticastDelegate<>();
+
     public final MulticastDelegate<Overlap> componentEndOverlap = new MulticastDelegate<>();
     /** This entity's attacks found something. */
     public final MulticastDelegate<Hit> hit = new MulticastDelegate<>();
     /** Somebody's attack found this entity. */
     public final MulticastDelegate<Hit> takeHit = new MulticastDelegate<>();
+
     public final MulticastDelegate<DamageEvents.Incoming> damageIncoming = new MulticastDelegate<>();
     /** Damage that landed somewhere — Unreal's {@code OnTakePointDamage}. */
     public final MulticastDelegate<DamageEvents.Info> pointDamage = new MulticastDelegate<>();
     /** A blast's — Unreal's {@code OnTakeRadialDamage}. */
     public final MulticastDelegate<DamageEvents.Info> radialDamage = new MulticastDelegate<>();
+
     public final MulticastDelegate<DamageEvents.Info> anyDamage = new MulticastDelegate<>();
     /** Damage this entity dealt — Unreal's {@code InstigatedAnyDamage}, which it sends to the controller. */
     public final MulticastDelegate<DamageEvents.Info> instigatedAnyDamage = new MulticastDelegate<>();

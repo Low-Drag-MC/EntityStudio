@@ -2,8 +2,6 @@ package com.lowdragmc.entitystudio.runtime.eventgraph;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
-import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunction;
-import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunctions;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
@@ -19,10 +17,8 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
-import org.joml.Vector3f;
-
 import java.util.Map;
-import net.minecraft.nbt.CompoundTag;
+import org.joml.Vector3f;
 
 /**
  * The nodes an Event Graph needs that a general-purpose blueprint library has no reason to have.
@@ -48,12 +44,10 @@ public final class EsEventNodes {
     /** Group id shared by every node here, so they sort together in the node library. */
     private static final String GROUP = "es_anim";
 
-    private EsEventNodes() {
-    }
+    private EsEventNodes() {}
 
     /** Class-load trigger; the registry scan finds the nested classes by annotation. */
-    public static void init() {
-    }
+    public static void init() {}
 
     @org.jetbrains.annotations.Nullable
     private static AnimGraphInstance instanceOf(EvalContext ctx) {
@@ -160,8 +154,9 @@ public final class EsEventNodes {
     }
 
     /** The pin every notify entry publishes. Null is normal — see {@link OnAnimNotify}. */
-    private static void publishNotify(ExecContext ctx,
-                                      @org.jetbrains.annotations.Nullable com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+    private static void publishNotify(
+            ExecContext ctx,
+            @org.jetbrains.annotations.Nullable com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
         ctx.setOutput("name", fire == null ? "" : fire.name());
     }
 
@@ -238,6 +233,7 @@ public final class EsEventNodes {
 
         @ExecOutputPort
         public ExecutionFlow next;
+
         @OutputPort
         public String name = "";
         /** How long the window is, in the clip's seconds. */
@@ -275,6 +271,7 @@ public final class EsEventNodes {
 
         @ExecOutputPort
         public ExecutionFlow next;
+
         @OutputPort
         public String name = "";
         /** Seconds since the previous dispatch. */
@@ -312,6 +309,7 @@ public final class EsEventNodes {
 
         @ExecOutputPort
         public ExecutionFlow next;
+
         @OutputPort
         public String name = "";
         /** True when the window was played through; false when it was cut short. */
@@ -398,13 +396,16 @@ public final class EsEventNodes {
             }
             int width = params.widthOf(name);
             switch (width) {
-                case 2 -> ctx.setOutput("out", (Object) new org.joml.Vector2f(
-                        instance.getParam(slot), instance.getParam(slot + 1)));
-                case 3 -> ctx.setOutput("out", (Object) new Vector3f(
-                        instance.getParam(slot), instance.getParam(slot + 1), instance.getParam(slot + 2)));
-                case 4 -> ctx.setOutput("out", (Object) new org.joml.Vector4f(
-                        instance.getParam(slot), instance.getParam(slot + 1),
-                        instance.getParam(slot + 2), instance.getParam(slot + 3)));
+                case 2 ->
+                    ctx.setOutput("out", (Object)
+                            new org.joml.Vector2f(instance.getParam(slot), instance.getParam(slot + 1)));
+                case 3 ->
+                    ctx.setOutput("out", (Object) new Vector3f(
+                            instance.getParam(slot), instance.getParam(slot + 1), instance.getParam(slot + 2)));
+                case 4 ->
+                    ctx.setOutput("out", (Object) new org.joml.Vector4f(
+                            instance.getParam(slot), instance.getParam(slot + 1),
+                            instance.getParam(slot + 2), instance.getParam(slot + 3)));
                 default -> ctx.setOutput("out", instance.getParam(slot));
             }
         }
@@ -423,8 +424,10 @@ public final class EsEventNodes {
 
         @Option
         public String var = "";
+
         @ExecInputPort
         public ExecutionFlow trigger;
+
         @ExecOutputPort
         public ExecutionFlow next;
 
@@ -501,7 +504,8 @@ public final class EsEventNodes {
         private long run = Long.MIN_VALUE;
 
         static Memory of(EvalContext ctx, AnnotatedNode node) {
-            Map<String, Object> state = ctx.getExecutor().nodeState(node.getNodeModel().getUid());
+            Map<String, Object> state =
+                    ctx.getExecutor().nodeState(node.getNodeModel().getUid());
             if (state.get("memory") instanceof Memory memory) {
                 return memory;
             }

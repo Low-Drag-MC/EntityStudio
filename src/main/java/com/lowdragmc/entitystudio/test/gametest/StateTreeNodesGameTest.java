@@ -37,6 +37,8 @@ import com.lowdragmc.entitystudio.runtime.statetree.StateTreeDebugTextTask;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeMoveToTask;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeObjectConditions;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import java.util.List;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -53,9 +55,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
-import java.util.UUID;
-
 /**
  * <b>Unreal's built-in nodes that need a world, run on a body</b> (doc 52 §3.4; research {@code ue-builtin-nodes.md}): Delay,
  * Debug Text and the rules {@code DrawDebugString} keeps its strings by, Move To, and the object conditions on the tree's
@@ -70,8 +69,7 @@ public final class StateTreeNodesGameTest {
     /** The deck's blocks, for the bodies that walk; one stands at {@code DECK + 1}. */
     private static final int DECK = 8;
 
-    private StateTreeNodesGameTest() {
-    }
+    private StateTreeNodesGameTest() {}
 
     /**
      * A global task whose Goal output moves from one place to another after a while — what a Destination is bound to; with
@@ -80,13 +78,18 @@ public final class StateTreeNodesGameTest {
     public static class MovingGoal extends StateTreeTaskBase {
         public static class Data {
             public Vec3 goal = Vec3.ZERO;
+
             @Persisted
             public Vec3 first = Vec3.ZERO;
+
             @Persisted
             public Vec3 second = Vec3.ZERO;
+
             @Persisted
             public boolean toOwner;
+
             public int ticks;
+
             @Persisted
             public int switchAt = 40;
         }
@@ -136,11 +139,12 @@ public final class StateTreeNodesGameTest {
     }
 
     /** A body running {@code data}; a {@code walker} has an AI controller and what it moves with, and waits for Start Logic. */
-    private static StateTreeComponent body(GameTestHelper helper, int x, int y, int z, StateTreeEditorData data,
-                                           boolean walker) {
+    private static StateTreeComponent body(
+            GameTestHelper helper, int x, int y, int z, StateTreeEditorData data, boolean walker) {
         CompoundTag asset = StateTreeCodec.write(data);
-        ESAssets assets = ESAssets.builder().source(AssetSource.of(ESAssetKinds.STATE_TREE,
-                ref -> REF.equals(ref) ? asset : null)).build();
+        ESAssets assets = ESAssets.builder()
+                .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> REF.equals(ref) ? asset : null))
+                .build();
         StudioLivingEntity entity = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(x, y, z));
         PrefabInstance tree = MoverPrefabs.giveBody(entity, ESMountFlags.CONTROL_ONLY, assets, () -> {
             ESObject root = new ESObject("Thinker");
@@ -182,14 +186,17 @@ public final class StateTreeNodesGameTest {
         StateTreeComponent component = body(helper, 2, 2, 2, data, false);
         long[] started = new long[1];
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(component.getActiveStateNames().equals(List.of("Root", "A")),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        component.getActiveStateNames().equals(List.of("Root", "A")),
                         "in A: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
                     started[0] = helper.getLevel().getGameTime();
-                    helper.assertTrue(component.isTickEnabled() && component.tickInterval() == 20,
+                    helper.assertTrue(
+                            component.isTickEnabled() && component.tickInterval() == 20,
                             "ticked once, at the second's end: interval " + component.tickInterval());
                 })
-                .thenWaitUntil(() -> helper.assertTrue(component.getActiveStateNames().equals(List.of("Root", "B")),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        component.getActiveStateNames().equals(List.of("Root", "B")),
                         "in B: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
                     long waited = helper.getLevel().getGameTime() - started[0];
@@ -212,9 +219,8 @@ public final class StateTreeNodesGameTest {
     }
 
     /** A Debug Text of {@code text} in {@code state}; its Reference Actor the owner when {@code ofOwner}. */
-    private static StateTreeEditorNode<StateTreeDebugTextTask> debugText(StateTreeEditorData data,
-                                                                         StateTreeEditorState state, String text,
-                                                                         boolean ofOwner) {
+    private static StateTreeEditorNode<StateTreeDebugTextTask> debugText(
+            StateTreeEditorData data, StateTreeEditorState state, String text, boolean ofOwner) {
         StateTreeDebugTextTask task = new StateTreeDebugTextTask();
         task.text = text;
         StateTreeEditorNode<StateTreeDebugTextTask> node = state.addTask(task);
@@ -226,7 +232,10 @@ public final class StateTreeNodesGameTest {
 
     @Nullable
     private static DebugDraw.Text drawn(GameTestHelper helper, String text) {
-        return DebugDraw.texts(helper.getLevel()).stream().filter(t -> t.text().equals(text)).findFirst().orElse(null);
+        return DebugDraw.texts(helper.getLevel()).stream()
+                .filter(t -> t.text().equals(text))
+                .findFirst()
+                .orElse(null);
     }
 
     private static Vec3 where(DebugDraw.Text text) {
@@ -252,7 +261,8 @@ public final class StateTreeNodesGameTest {
         green.getNode().textColor = 0xFF00FF00;
         green.getNode().fontScale = 1.5f;
         green.getNode().offset = new Vec3(0, 2, 0);
-        a.addPropertyBinding(PropertyBindingPath.parse(a.rootParametersId, "Label"),
+        a.addPropertyBinding(
+                PropertyBindingPath.parse(a.rootParametersId, "Label"),
                 PropertyBindingPath.parse(green.id, "bindableText"));
         debugText(a, shownA, "estest A off", true).<StateTreeDebugTextTask.Data>getInstanceData().enabled = false;
         StateTreeEditorData b = tree();
@@ -264,56 +274,77 @@ public final class StateTreeNodesGameTest {
         StateTreeComponent bodyC = body(helper, 5, 2, 5, c, false);
         Vec3[] stood = new Vec3[1];
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(bodyA.isRunning() && bodyB.isRunning() && bodyC.isRunning(),
-                        "all three running"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        bodyA.isRunning() && bodyB.isRunning() && bodyC.isRunning(), "all three running"))
                 .thenExecute(() -> {
                     DebugDraw.Text shown = drawn(helper, "estest A");
                     helper.assertTrue(shown != null, "A's drawn: " + DebugDraw.texts(helper.getLevel()));
                     stood[0] = bodyA.hostEntity().position();
-                    helper.assertTrue(where(shown).distanceTo(stood[0].add(0, 2, 0)) < 1.0e-6,
+                    helper.assertTrue(
+                            where(shown).distanceTo(stood[0].add(0, 2, 0)) < 1.0e-6,
                             "two blocks above A: " + shown + " vs " + stood[0]);
-                    helper.assertTrue(shown.argb() == 0xFF00FF00 && shown.scale() == 1.5f && shown.shadow(),
+                    helper.assertTrue(
+                            shown.argb() == 0xFF00FF00 && shown.scale() == 1.5f && shown.shadow(),
                             "green, half as large again, with a shadow: " + shown);
                     DebugDraw.Text bound = drawn(helper, "estest A bound");
-                    helper.assertTrue(bound != null && where(bound).equals(where(shown)) && bound.argb() == 0xFF00FF00,
+                    helper.assertTrue(
+                            bound != null && where(bound).equals(where(shown)) && bound.argb() == 0xFF00FF00,
                             "the Bindable Text bound from the parameter, drawn the same: " + bound);
                     helper.assertTrue(drawn(helper, "estest A off") == null, "one switched off draws nothing");
                     DebugDraw.Text white = drawn(helper, "estest B");
-                    helper.assertTrue(white != null && white.argb() == 0xFFFFFFFF, "a transparent colour, white: " + white);
+                    helper.assertTrue(
+                            white != null && white.argb() == 0xFFFFFFFF, "a transparent colour, white: " + white);
                     DebugDraw.Text world = drawn(helper, "estest C world");
-                    helper.assertTrue(world != null && where(world).distanceTo(inWorld) < 1.0e-6,
+                    helper.assertTrue(
+                            world != null && where(world).distanceTo(inWorld) < 1.0e-6,
                             "with no actor, at its Offset in the world: " + world);
-                    DebugDraw.string(helper.getLevel(), inWorld.add(0, 1, 0), "estest drawn by the test", null,
-                            0xFFFFFFFF, -1f, true, 1f);
+                    DebugDraw.string(
+                            helper.getLevel(),
+                            inWorld.add(0, 1, 0),
+                            "estest drawn by the test",
+                            null,
+                            0xFFFFFFFF,
+                            -1f,
+                            true,
+                            1f);
                     Vec3 moved = stood[0].add(0, 0, 3);
                     bodyA.hostEntity().teleportTo(moved.x, moved.y, moved.z);
                 })
                 .thenIdle(2)
                 .thenExecute(() -> {
-                    helper.assertTrue(bodyA.hostEntity().position().distanceTo(stood[0]) > 2.0,
+                    helper.assertTrue(
+                            bodyA.hostEntity().position().distanceTo(stood[0]) > 2.0,
                             "A moved: " + bodyA.hostEntity().position());
                     DebugDraw.Text shown = drawn(helper, "estest A");
-                    helper.assertTrue(shown != null && where(shown).distanceTo(stood[0].add(0, 2, 0)) < 1.0e-6,
+                    helper.assertTrue(
+                            shown != null && where(shown).distanceTo(stood[0].add(0, 2, 0)) < 1.0e-6,
                             "its text stays where A stood: " + shown);
                     bodyA.sendStateTreeEvent(GO);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(bodyA.getActiveStateNames().equals(List.of("Root", "Gone")),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        bodyA.getActiveStateNames().equals(List.of("Root", "Gone")),
                         "A gone on: " + bodyA.getActiveStateNames()))
                 .thenExecute(() -> {
-                    helper.assertTrue(drawn(helper, "estest A") == null && drawn(helper, "estest A bound") == null,
+                    helper.assertTrue(
+                            drawn(helper, "estest A") == null && drawn(helper, "estest A bound") == null,
                             "A's strings taken away: " + DebugDraw.texts(helper.getLevel()));
-                    helper.assertTrue(drawn(helper, "estest B") != null && drawn(helper, "estest C world") != null
+                    helper.assertTrue(
+                            drawn(helper, "estest B") != null
+                                    && drawn(helper, "estest C world") != null
                                     && drawn(helper, "estest drawn by the test") != null,
                             "B's and the world's left: " + DebugDraw.texts(helper.getLevel()));
                     bodyC.sendStateTreeEvent(GO);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(bodyC.getActiveStateNames().equals(List.of("Root", "Gone")),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        bodyC.getActiveStateNames().equals(List.of("Root", "Gone")),
                         "C gone on: " + bodyC.getActiveStateNames()))
                 .thenExecute(() -> {
-                    helper.assertTrue(drawn(helper, "estest C world") == null
+                    helper.assertTrue(
+                            drawn(helper, "estest C world") == null
                                     && drawn(helper, "estest drawn by the test") == null,
                             "every string at a place in the world taken away: " + DebugDraw.texts(helper.getLevel()));
-                    helper.assertTrue(drawn(helper, "estest B") != null, "B's left: " + DebugDraw.texts(helper.getLevel()));
+                    helper.assertTrue(
+                            drawn(helper, "estest B") != null, "B's left: " + DebugDraw.texts(helper.getLevel()));
                 })
                 .thenSucceed();
     }
@@ -341,14 +372,19 @@ public final class StateTreeNodesGameTest {
         DebugDraw.string(level, inWorld, "estest world", null, 0, -1f, true, 1f);
         DebugDraw.string(level, inWorld, "estest once", null, 0, 0f, true, 1f);
         DebugDraw.string(level, inWorld, "estest half", null, 0, 0.5f, true, 1f);
-        long ofA = DebugDraw.texts(level).stream().filter(t -> t.text().startsWith("estest a")).count();
+        long ofA = DebugDraw.texts(level).stream()
+                .filter(t -> t.text().startsWith("estest a"))
+                .count();
         helper.assertTrue(ofA == DebugDraw.MAX_STRINGS_PER_ACTOR, "128 for one actor: " + ofA);
-        helper.assertTrue(drawn(helper, "estest a127") != null && drawn(helper, "estest a128") == null,
+        helper.assertTrue(
+                drawn(helper, "estest a127") != null && drawn(helper, "estest a128") == null,
                 "the later ones not added");
-        helper.assertTrue(drawn(helper, "estest b") != null && drawn(helper, "estest world") != null,
+        helper.assertTrue(
+                drawn(helper, "estest b") != null && drawn(helper, "estest world") != null,
                 "another actor's and the world's still added");
         helper.assertTrue(where(drawn(helper, "estest b")).distanceTo(b.position()) < 1.0e-6, "from where b stands");
-        helper.assertTrue(drawn(helper, "estest once") != null && drawn(helper, "estest half") != null, "the timed ones");
+        helper.assertTrue(
+                drawn(helper, "estest once") != null && drawn(helper, "estest half") != null, "the timed ones");
         helper.startSequence()
                 .thenIdle(1)
                 .thenExecute(() -> {
@@ -358,8 +394,8 @@ public final class StateTreeNodesGameTest {
                 .thenIdle(14)
                 .thenExecute(() -> {
                     helper.assertTrue(drawn(helper, "estest half") == null, "half a second: gone");
-                    helper.assertTrue(drawn(helper, "estest world") != null && drawn(helper, "estest a0") != null,
-                            "−1: kept");
+                    helper.assertTrue(
+                            drawn(helper, "estest world") != null && drawn(helper, "estest a0") != null, "−1: kept");
                     b.discard();
                 })
                 .thenIdle(1)
@@ -367,7 +403,9 @@ public final class StateTreeNodesGameTest {
                     helper.assertTrue(drawn(helper, "estest b") == null, "its actor removed: taken away");
                     helper.assertTrue(drawn(helper, "estest a0") != null, "another actor's kept");
                     DebugDraw.string(level, Vec3.ZERO, "", a, 0, -1f, true, 1f);
-                    helper.assertTrue(DebugDraw.texts(level).stream().noneMatch(t -> t.text().startsWith("estest a")),
+                    helper.assertTrue(
+                            DebugDraw.texts(level).stream()
+                                    .noneMatch(t -> t.text().startsWith("estest a")),
                             "an empty string from a: a's taken away");
                     helper.assertTrue(drawn(helper, "estest world") != null, "the world's kept");
                     DebugDraw.flushDebugStrings(level);
@@ -387,9 +425,11 @@ public final class StateTreeNodesGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(living.isRunning() && zombie.isRunning(), "both running"))
                 .thenExecute(() -> {
-                    helper.assertTrue(living.getActiveStateNames().equals(List.of("Root", "Owned")),
+                    helper.assertTrue(
+                            living.getActiveStateNames().equals(List.of("Root", "Owned")),
                             "valid, itself, living: " + living.getActiveStateNames());
-                    helper.assertTrue(zombie.getActiveStateNames().equals(List.of("Root", "Else")),
+                    helper.assertTrue(
+                            zombie.getActiveStateNames().equals(List.of("Root", "Else")),
                             "a studio body is no zombie: " + zombie.getActiveStateNames());
                 })
                 .thenSucceed();
@@ -447,13 +487,14 @@ public final class StateTreeNodesGameTest {
         helper.assertTrue(body.onGround(), "not standing yet");
         helper.assertTrue(system.isSettled(), "still building: " + system.stats());
         BlockPos pos = body.blockPosition();
-        helper.assertTrue(system.section(NavSection.key(pos.getX() >> 4, pos.getY() >> 4, pos.getZ() >> 4)) != null,
+        helper.assertTrue(
+                system.section(NavSection.key(pos.getX() >> 4, pos.getY() >> 4, pos.getZ() >> 4)) != null,
                 "its own section not built");
     }
 
     /** Root → Going ⟨Move To⟩ —succeeded→ There, —failed→ Failed, —on Go→ Stopped. */
-    private static StateTreeEditorData moveTree(StateTreeEditorData data, StateTreeEditorState root,
-                                                StateTreeEditorNode<StateTreeMoveToTask>[] moveTo) {
+    private static StateTreeEditorData moveTree(
+            StateTreeEditorData data, StateTreeEditorState root, StateTreeEditorNode<StateTreeMoveToTask>[] moveTo) {
         StateTreeEditorState going = root.addChildState("Going");
         moveTo[0] = going.addTask(new StateTreeMoveToTask());
         StateTreeEditorState there = root.addChildState("There");
@@ -485,8 +526,8 @@ public final class StateTreeNodesGameTest {
             StateTreeEditorData data = tree();
             StateTreeEditorNode<StateTreeMoveToTask>[] moveTo = new StateTreeEditorNode[1];
             moveTree(data, data.addSubTree("Root"), moveTo);
-            moveTo[0].<StateTreeMoveToTask.Data>getInstanceData().destination = at(helper, 22.5, DECK + 1,
-                    lanes[i] + 0.5);
+            moveTo[0].<StateTreeMoveToTask.Data>getInstanceData().destination =
+                    at(helper, 22.5, DECK + 1, lanes[i] + 0.5);
             bodies[i] = body(helper, 4, DECK + 1, lanes[i], data, true);
         }
         helper.startSequence()
@@ -509,18 +550,26 @@ public final class StateTreeNodesGameTest {
                     plain.moveTo(com.lowdragmc.entitystudio.runtime.navigation.MoveRequest.toLocation(
                             at(helper, 3.5, DECK + 1, 4.5)));
                     forced.moveToLocation(at(helper, 3.5, DECK + 1, 7.5));
-                    helper.assertTrue(following(bodies[2]).status() == PathFollowingStatus.MOVING,
-                            "the third on its way");
+                    helper.assertTrue(
+                            following(bodies[2]).status() == PathFollowingStatus.MOVING, "the third on its way");
                     forcedHere.moveToLocation(bodies[2].hostEntity().position());
                 })
-                .thenWaitUntil(() -> helper.assertTrue(bodies[1].getActiveStateNames().equals(List.of("Root", "Failed")),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        bodies[1].getActiveStateNames().equals(List.of("Root", "Failed")),
                         "a forced move ends Move To, failed: " + bodies[1].getActiveStateNames()))
-                .thenWaitUntil(() -> helper.assertTrue(in(bodies[2], "Root", "Failed"),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        in(bodies[2], "Root", "Failed"),
                         "and a forced one to where the body stands: " + bodies[2].getActiveStateNames()))
-                .thenWaitUntil(() -> helper.assertTrue(bodies[0].owner().getComponent(PathFollowingComponent.class)
-                        .status() == PathFollowingStatus.IDLE, "the move that took Move To's place ended"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        bodies[0]
+                                        .owner()
+                                        .getComponent(PathFollowingComponent.class)
+                                        .status()
+                                == PathFollowingStatus.IDLE,
+                        "the move that took Move To's place ended"))
                 .thenIdle(2)
-                .thenExecute(() -> helper.assertTrue(bodies[0].getActiveStateNames().equals(List.of("Root", "Going")),
+                .thenExecute(() -> helper.assertTrue(
+                        bodies[0].getActiveStateNames().equals(List.of("Root", "Going")),
                         "one nobody forced does not, nor its end: " + bodies[0].getActiveStateNames()))
                 .thenSucceed();
     }
@@ -542,11 +591,13 @@ public final class StateTreeNodesGameTest {
         StateTreeComponent component = body(helper, 2, 2, 2, data, false);
         long started = helper.getLevel().getGameTime();
         helper.startSequence()
-                .thenExecute(() -> helper.assertTrue(component.getActiveStateNames().equals(List.of("Root", "A")),
+                .thenExecute(() -> helper.assertTrue(
+                        component.getActiveStateNames().equals(List.of("Root", "A")),
                         "started in A as the body was given its tree: " + component.getActiveStateNames()))
                 .thenIdle(10)
                 .thenExecute(() -> component.sendStateTreeEvent(GameplayTag.of("Test.StateTree.Nodes.Nothing")))
-                .thenWaitUntil(() -> helper.assertTrue(component.getActiveStateNames().equals(List.of("Root", "B")),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        component.getActiveStateNames().equals(List.of("Root", "B")),
                         "in B: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
                     long waited = helper.getLevel().getGameTime() - started;
@@ -586,16 +637,20 @@ public final class StateTreeNodesGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> ready(helper, component))
                 .thenExecute(component::startLogic)
-                .thenExecute(() -> helper.assertTrue(in(component, "Root", "Going"),
-                        "going: " + component.getActiveStateNames()))
-                .thenWaitUntil(() -> helper.assertTrue(following(component).status() == PathFollowingStatus.MOVING,
+                .thenExecute(() ->
+                        helper.assertTrue(in(component, "Root", "Going"), "going: " + component.getActiveStateNames()))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        following(component).status() == PathFollowingStatus.MOVING,
                         "moving: " + following(component).status()))
                 .thenIdle(3)
-                .thenExecute(() -> helper.assertFalse(component.isTickEnabled(),
-                        "nothing to tick while it goes: the tree asleep"))
-                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "There"),
-                        "there: " + component.getActiveStateNames() + " at " + component.hostEntity().position()))
-                .thenExecute(() -> helper.assertTrue(component.hostEntity().position().distanceTo(goal) < 1.5,
+                .thenExecute(() ->
+                        helper.assertFalse(component.isTickEnabled(), "nothing to tick while it goes: the tree asleep"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        in(component, "Root", "There"),
+                        "there: " + component.getActiveStateNames() + " at "
+                                + component.hostEntity().position()))
+                .thenExecute(() -> helper.assertTrue(
+                        component.hostEntity().position().distanceTo(goal) < 1.5,
                         "and it is there: " + component.hostEntity().position()))
                 .thenSucceed();
     }
@@ -622,29 +677,39 @@ public final class StateTreeNodesGameTest {
                     left.startLogic();
                     stopped.startLogic();
                 })
-                .thenWaitUntil(() -> helper.assertTrue(following(left).status() == PathFollowingStatus.MOVING
-                        && following(stopped).status() == PathFollowingStatus.MOVING, "both moving"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        following(left).status() == PathFollowingStatus.MOVING
+                                && following(stopped).status() == PathFollowingStatus.MOVING,
+                        "both moving"))
                 .thenIdle(10)
                 .thenExecute(() -> {
                     left.sendStateTreeEvent(GO);
                     stopped.stopLogic("test");
                     helper.assertFalse(stopped.isRunning(), "the tree stopped");
                 })
-                .thenWaitUntil(() -> helper.assertTrue(in(left, "Root", "Stopped"), "left: " + left.getActiveStateNames()))
+                .thenWaitUntil(
+                        () -> helper.assertTrue(in(left, "Root", "Stopped"), "left: " + left.getActiveStateNames()))
                 .thenExecute(() -> {
-                    helper.assertTrue(following(left).status() == PathFollowingStatus.IDLE
+                    helper.assertTrue(
+                            following(left).status() == PathFollowingStatus.IDLE
                                     && following(stopped).status() == PathFollowingStatus.IDLE,
-                            "both moves cancelled: " + following(left).status() + ", " + following(stopped).status());
+                            "both moves cancelled: " + following(left).status() + ", "
+                                    + following(stopped).status());
                     at[0] = left.hostEntity().position();
                     at[1] = stopped.hostEntity().position();
                 })
                 .thenIdle(20)
                 .thenExecute(() -> {
-                    helper.assertTrue(left.hostEntity().position().distanceTo(at[0]) < 1.5,
-                            "the body that left stays: " + at[0] + " → " + left.hostEntity().position());
-                    helper.assertTrue(stopped.hostEntity().position().distanceTo(at[1]) < 1.5,
-                            "the one stopped stays: " + at[1] + " → " + stopped.hostEntity().position());
-                    helper.assertTrue(left.hostEntity().position().distanceTo(goalLeft) > 4.0
+                    helper.assertTrue(
+                            left.hostEntity().position().distanceTo(at[0]) < 1.5,
+                            "the body that left stays: " + at[0] + " → "
+                                    + left.hostEntity().position());
+                    helper.assertTrue(
+                            stopped.hostEntity().position().distanceTo(at[1]) < 1.5,
+                            "the one stopped stays: " + at[1] + " → "
+                                    + stopped.hostEntity().position());
+                    helper.assertTrue(
+                            left.hostEntity().position().distanceTo(goalLeft) > 4.0
                                     && stopped.hostEntity().position().distanceTo(goalStopped) > 4.0,
                             "both short of their goals");
                 })
@@ -674,7 +739,8 @@ public final class StateTreeNodesGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> ready(helper, component))
                 .thenExecute(component::startLogic)
-                .thenWaitUntil(() -> helper.assertTrue(following(component).status() == PathFollowingStatus.MOVING,
+                .thenWaitUntil(() -> helper.assertTrue(
+                        following(component).status() == PathFollowingStatus.MOVING,
                         "moving: " + following(component).status()))
                 .thenIdle(5)
                 .thenExecute(() -> {
@@ -683,13 +749,17 @@ public final class StateTreeNodesGameTest {
                 })
                 .thenIdle(3)
                 .thenExecute(() -> {
-                    helper.assertTrue(in(component, "Root", "Going"), "still going: " + component.getActiveStateNames());
-                    helper.assertTrue(following(component).status() == PathFollowingStatus.MOVING
+                    helper.assertTrue(
+                            in(component, "Root", "Going"), "still going: " + component.getActiveStateNames());
+                    helper.assertTrue(
+                            following(component).status() == PathFollowingStatus.MOVING
                                     && following(component).currentRequestId() != firstMove[0],
                             "on a new move: " + following(component).currentRequestId() + " after " + firstMove[0]);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "There"),
-                        "there: " + component.getActiveStateNames() + " at " + component.hostEntity().position()))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        in(component, "Root", "There"),
+                        "there: " + component.getActiveStateNames() + " at "
+                                + component.hostEntity().position()))
                 .thenSucceed();
     }
 
@@ -714,7 +784,8 @@ public final class StateTreeNodesGameTest {
             StateTreeEditorNode<StateTreeMoveToTask>[] moveTo = new StateTreeEditorNode[1];
             moveTree(data, data.addSubTree("Root"), moveTo);
             moveTo[0].<StateTreeMoveToTask.Data>getInstanceData().trackMovingGoal = i == 0;
-            data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Target"),
+            data.addPropertyBinding(
+                    PropertyBindingPath.parse(data.rootParametersId, "Target"),
                     PropertyBindingPath.parse(moveTo[0].id, "targetActor"));
             bodies[i] = body(helper, 4, DECK + 1, lane, data, true);
         }
@@ -738,13 +809,18 @@ public final class StateTreeNodesGameTest {
                     pigs[0].teleportTo(trackedTo.x, trackedTo.y, trackedTo.z);
                     pigs[1].teleportTo(untrackedTo.x, untrackedTo.y, untrackedTo.z);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(in(bodies[0], "Root", "There") && in(bodies[1], "Root", "There"),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        in(bodies[0], "Root", "There") && in(bodies[1], "Root", "There"),
                         "both there: " + bodies[0].getActiveStateNames() + ", " + bodies[1].getActiveStateNames()))
                 .thenExecute(() -> {
-                    helper.assertTrue(bodies[0].hostEntity().position().distanceTo(trackedTo) < 1.5,
-                            "tracked: by the pig where it went: " + bodies[0].hostEntity().position());
-                    helper.assertTrue(bodies[1].hostEntity().position().distanceTo(stood) < 1.0,
-                            "not tracked: where the pig stood: " + bodies[1].hostEntity().position());
+                    helper.assertTrue(
+                            bodies[0].hostEntity().position().distanceTo(trackedTo) < 1.5,
+                            "tracked: by the pig where it went: "
+                                    + bodies[0].hostEntity().position());
+                    helper.assertTrue(
+                            bodies[1].hostEntity().position().distanceTo(stood) < 1.0,
+                            "not tracked: where the pig stood: "
+                                    + bodies[1].hostEntity().position());
                 })
                 .thenSucceed();
     }
@@ -769,19 +845,22 @@ public final class StateTreeNodesGameTest {
                     ready(helper, there);
                 })
                 .thenExecute(() -> {
-                    helper.assertTrue(there.hostEntity().position().distanceTo(whereItStands) < 0.1,
+                    helper.assertTrue(
+                            there.hostEntity().position().distanceTo(whereItStands) < 0.1,
                             "standing on its Destination: " + there.hostEntity().position());
                     stood[0] = cannot.hostEntity().position();
                     started[0] = helper.getLevel().getGameTime();
                     cannot.startLogic();
                     there.startLogic();
                 })
-                .thenWaitUntil(() -> helper.assertTrue(in(cannot, "Root", "Failed") && in(there, "Root", "There"),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        in(cannot, "Root", "Failed") && in(there, "Root", "There"),
                         "failed, and there: " + cannot.getActiveStateNames() + ", " + there.getActiveStateNames()))
                 .thenExecute(() -> {
                     long waited = helper.getLevel().getGameTime() - started[0];
                     helper.assertTrue(waited <= 2, "answered as the state was entered: " + waited + " ticks");
-                    helper.assertTrue(following(cannot).status() == PathFollowingStatus.IDLE
+                    helper.assertTrue(
+                            following(cannot).status() == PathFollowingStatus.IDLE
                                     && cannot.hostEntity().position().distanceTo(stood[0]) < 0.2,
                             "the body not set off: " + cannot.hostEntity().position());
                 })
@@ -808,8 +887,8 @@ public final class StateTreeNodesGameTest {
         StateTreeEditorNode<StateTreeMoveToTask>[] moveTo = new StateTreeEditorNode[1];
         moveTree(data, data.addSubTree("Root"), moveTo);
         moveTo[0].<StateTreeMoveToTask.Data>getInstanceData().destinationMoveTolerance = 3.0f;
-        data.addPropertyBinding(PropertyBindingPath.parse(global.id, "goal"),
-                PropertyBindingPath.parse(moveTo[0].id, "destination"));
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(global.id, "goal"), PropertyBindingPath.parse(moveTo[0].id, "destination"));
         StateTreeComponent component = body(helper, 4, DECK + 1, 5, data, true);
         long[] move = new long[1];
         helper.startSequence()
@@ -821,13 +900,17 @@ public final class StateTreeNodesGameTest {
                     move[0] = following(component).currentRequestId();
                 })
                 .thenIdle(20)
-                .thenExecute(() -> helper.assertTrue(following(component).status() == PathFollowingStatus.MOVING
+                .thenExecute(() -> helper.assertTrue(
+                        following(component).status() == PathFollowingStatus.MOVING
                                 && following(component).currentRequestId() == move[0],
                         "Destination moved two blocks, under the tolerance of three: still the first move, "
                                 + following(component).currentRequestId() + " vs " + move[0]))
-                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "There"),
-                        "there: " + component.getActiveStateNames() + " at " + component.hostEntity().position()))
-                .thenExecute(() -> helper.assertTrue(component.hostEntity().position().distanceTo(first) < 1.0,
+                .thenWaitUntil(() -> helper.assertTrue(
+                        in(component, "Root", "There"),
+                        "there: " + component.getActiveStateNames() + " at "
+                                + component.hostEntity().position()))
+                .thenExecute(() -> helper.assertTrue(
+                        component.hostEntity().position().distanceTo(first) < 1.0,
                         "where it was first sent: " + component.hostEntity().position()))
                 .thenSucceed();
     }
@@ -850,16 +933,20 @@ public final class StateTreeNodesGameTest {
         global.<MovingGoal.Data>getInstanceData().switchAt = 20;
         StateTreeEditorNode<StateTreeMoveToTask>[] moveTo = new StateTreeEditorNode[1];
         moveTree(data, data.addSubTree("Root"), moveTo);
-        data.addPropertyBinding(PropertyBindingPath.parse(global.id, "goal"),
-                PropertyBindingPath.parse(moveTo[0].id, "destination"));
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(global.id, "goal"), PropertyBindingPath.parse(moveTo[0].id, "destination"));
         StateTreeComponent component = body(helper, 4, DECK + 1, 5, data, true);
         helper.startSequence()
                 .thenWaitUntil(() -> ready(helper, component))
                 .thenExecute(component::startLogic)
-                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "There"),
-                        "there: " + component.getActiveStateNames() + " at " + component.hostEntity().position()))
-                .thenExecute(() -> helper.assertTrue(component.hostEntity().position().distanceTo(first) > 6.0,
-                        "where the body was, short of where it was first sent: " + component.hostEntity().position()))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        in(component, "Root", "There"),
+                        "there: " + component.getActiveStateNames() + " at "
+                                + component.hostEntity().position()))
+                .thenExecute(() -> helper.assertTrue(
+                        component.hostEntity().position().distanceTo(first) > 6.0,
+                        "where the body was, short of where it was first sent: "
+                                + component.hostEntity().position()))
                 .thenSucceed();
     }
 
@@ -882,16 +969,20 @@ public final class StateTreeNodesGameTest {
         global.<MovingGoal.Data>getInstanceData().switchAt = 30;
         StateTreeEditorNode<StateTreeMoveToTask>[] moveTo = new StateTreeEditorNode[1];
         moveTree(data, data.addSubTree("Root"), moveTo);
-        data.addPropertyBinding(PropertyBindingPath.parse(global.id, "goal"),
-                PropertyBindingPath.parse(moveTo[0].id, "destination"));
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(global.id, "goal"), PropertyBindingPath.parse(moveTo[0].id, "destination"));
         StateTreeComponent component = body(helper, 4, DECK + 1, 5, data, true);
         helper.startSequence()
                 .thenWaitUntil(() -> ready(helper, component))
                 .thenExecute(component::startLogic)
-                .thenWaitUntil(() -> helper.assertTrue(component.getActiveStateNames().equals(List.of("Root", "There")),
-                        "there: " + component.getActiveStateNames() + " at " + component.hostEntity().position()))
-                .thenExecute(() -> helper.assertTrue(component.hostEntity().position().distanceTo(second) < 1.5,
-                        "at the second place, not the first: " + component.hostEntity().position()))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        component.getActiveStateNames().equals(List.of("Root", "There")),
+                        "there: " + component.getActiveStateNames() + " at "
+                                + component.hostEntity().position()))
+                .thenExecute(() -> helper.assertTrue(
+                        component.hostEntity().position().distanceTo(second) < 1.5,
+                        "at the second place, not the first: "
+                                + component.hostEntity().position()))
                 .thenSucceed();
     }
 }

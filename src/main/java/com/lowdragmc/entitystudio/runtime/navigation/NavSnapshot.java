@@ -52,6 +52,7 @@ final class NavSnapshot implements NavBlockSource {
 
     @SuppressWarnings("unchecked")
     private final PalettedContainer<BlockState>[] containers = new PalettedContainer[27];
+
     private final byte[] status = new byte[27];
     /** Per neighbour, its dynamic positions worked out (by index within it), or null when it has none. */
     private final Int2LongOpenHashMap[] dynamic = new Int2LongOpenHashMap[27];
@@ -59,8 +60,8 @@ final class NavSnapshot implements NavBlockSource {
     /** The modifiers touching the section, in {@link NavModifier#ORDER} — immutable, so carried as they are. */
     private final NavModifier[] modifiers;
 
-    private NavSnapshot(int sx, int sy, int sz, long version, int generation, NavEntryProfiles profiles,
-                        NavModifier[] modifiers) {
+    private NavSnapshot(
+            int sx, int sy, int sz, long version, int generation, NavEntryProfiles profiles, NavModifier[] modifiers) {
         this.sx = sx;
         this.sy = sy;
         this.sz = sz;
@@ -76,8 +77,15 @@ final class NavSnapshot implements NavBlockSource {
      * somebody else's neighbourhood too. {@code generation} and {@code profiles} are the block table's whose
      * infos the copies read; {@code modifiers} the ones touching the section, in {@link NavModifier#ORDER}.
      */
-    static NavSnapshot take(int sx, int sy, int sz, long version, int generation, NavEntryProfiles profiles,
-                            NavModifier[] modifiers, Copies copies) {
+    static NavSnapshot take(
+            int sx,
+            int sy,
+            int sz,
+            long version,
+            int generation,
+            NavEntryProfiles profiles,
+            NavModifier[] modifiers,
+            Copies copies) {
         NavSnapshot snapshot = new NavSnapshot(sx, sy, sz, version, generation, profiles, modifiers);
         for (int dy = -1; dy <= 1; dy++) {
             for (int dz = -1; dz <= 1; dz++) {
@@ -143,7 +151,12 @@ final class NavSnapshot implements NavBlockSource {
             return NavSection.empty(sx, sy, sz, version, generation);
         }
         if (cannotHoldCells(containers[centre], status[below] == PRESENT ? containers[below] : null)) {
-            return NavSection.empty(sx, sy, sz, version, generation,
+            return NavSection.empty(
+                    sx,
+                    sy,
+                    sz,
+                    version,
+                    generation,
                     emptyVolume(containers[centre]).closedBy(modifiers, sx << 4, sy << 4, sz << 4));
         }
         window.fill(this);
@@ -167,16 +180,19 @@ final class NavSnapshot implements NavBlockSource {
      * <p>Conservative both ways: a palette that might hold something else — a global palette always might
      * — is built the long way.
      */
-    static boolean cannotHoldCells(PalettedContainer<BlockState> states, @Nullable PalettedContainer<BlockState> below) {
+    static boolean cannotHoldCells(
+            PalettedContainer<BlockState> states, @Nullable PalettedContainer<BlockState> below) {
         if (!states.maybeHas(state -> !state.isAir())) {
-            return below == null || !below.maybeHas(state -> {
-                long info = ((NavStateInfo) state).entitystudio$navInfo();
-                return (info & NavBlockInfo.DYNAMIC) != 0 || NavBlockInfo.supportTop(info) >= 16;
-            });
+            return below == null
+                    || !below.maybeHas(state -> {
+                        long info = ((NavStateInfo) state).entitystudio$navInfo();
+                        return (info & NavBlockInfo.DYNAMIC) != 0 || NavBlockInfo.supportTop(info) >= 16;
+                    });
         }
         return !states.maybeHas(state -> {
             long info = ((NavStateInfo) state).entitystudio$navInfo();
-            return (info & NavBlockInfo.DYNAMIC) != 0 || (info & NavBlockInfo.FULL) == 0
+            return (info & NavBlockInfo.DYNAMIC) != 0
+                    || (info & NavBlockInfo.FULL) == 0
                     || NavBlockInfo.isBodyPassable(info);
         });
     }
@@ -185,7 +201,8 @@ final class NavSnapshot implements NavBlockSource {
     static boolean cannotHoldCells(LevelChunk chunk, int sy) {
         int index = chunk.getSectionIndexFromSectionY(sy);
         LevelChunkSection section = chunk.getSection(index);
-        return cannotHoldCells(section.getStates(), index > 0 ? chunk.getSection(index - 1).getStates() : null);
+        return cannotHoldCells(
+                section.getStates(), index > 0 ? chunk.getSection(index - 1).getStates() : null);
     }
 
     /**
@@ -198,7 +215,8 @@ final class NavSnapshot implements NavBlockSource {
 
     /** {@link #emptyVolume} of a live section of a loaded chunk. Server thread. */
     static NavVolume emptyVolume(LevelChunk chunk, int sy) {
-        return emptyVolume(chunk.getSection(chunk.getSectionIndexFromSectionY(sy)).getStates());
+        return emptyVolume(
+                chunk.getSection(chunk.getSectionIndexFromSectionY(sy)).getStates());
     }
 
     /** The decoded neighbourhood one worker builds against; reused from section to section. */
@@ -228,8 +246,7 @@ final class NavSnapshot implements NavBlockSource {
     }
 
     /** One section's copy, or why there is none. */
-    record Copy(byte status, @Nullable PalettedContainer<BlockState> states, @Nullable Int2LongOpenHashMap dynamic) {
-    }
+    record Copy(byte status, @Nullable PalettedContainer<BlockState> states, @Nullable Int2LongOpenHashMap dynamic) {}
 
     /**
      * <b>The copies taken in one tick</b>, so a section shared by several neighbourhoods is copied once.
@@ -279,8 +296,7 @@ final class NavSnapshot implements NavBlockSource {
             LevelChunkSection section = chunk.getSection(chunk.getSectionIndexFromSectionY(sy));
             PalettedContainer<BlockState> states = section.getStates();
             Int2LongOpenHashMap worked = null;
-            if (!section.hasOnlyAir()
-                    && states.maybeHas(s -> (NavBlockTable.info(s) & NavBlockInfo.DYNAMIC) != 0)) {
+            if (!section.hasOnlyAir() && states.maybeHas(s -> (NavBlockTable.info(s) & NavBlockInfo.DYNAMIC) != 0)) {
                 for (int y = 0; y < 16; y++) {
                     for (int z = 0; z < 16; z++) {
                         for (int x = 0; x < 16; x++) {

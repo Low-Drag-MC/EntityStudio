@@ -13,12 +13,17 @@ public final class CurveEditorSettings {
 
     /** Unreal's {@code ECurveEditorTangentVisibility}. */
     public enum TangentVisibility {
-        ALL_TANGENTS, USER_TANGENTS, SELECTED_KEYS, NO_TANGENTS
+        ALL_TANGENTS,
+        USER_TANGENTS,
+        SELECTED_KEYS,
+        NO_TANGENTS
     }
 
     /** Unreal's {@code ECurveEditorSnapAxis}: none ("Both"), X or Y. */
     public enum AxisSnap {
-        NONE, X, Y
+        NONE,
+        X,
+        Y
     }
 
     public static final String AUTO_FRAME = "curve_editor.auto_frame";
@@ -27,8 +32,7 @@ public final class CurveEditorSettings {
     public static final String TANGENT_VISIBILITY = "curve_editor.tangent_visibility";
     public static final String AXIS_SNAP = "curve_editor.axis_snap";
 
-    private CurveEditorSettings() {
-    }
+    private CurveEditorSettings() {}
 
     /** "Auto Frame Curves" — on: the curve is framed when the editor opens. */
     public static boolean autoFrame() {

@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.HashMap;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A blackboard that rolls back with the simulation</b> — Unreal's {@code URollbackBlackboard}
@@ -81,12 +80,15 @@ public final class RollbackBlackboard {
      * Unreal's {@code URollbackBlackboard::EntrySettings}, with the three presets of its
      * {@code URollbackBlackboardLibrary} ({@code RollbackBlackboardLibrary.cpp:8-37}).
      */
-    public record EntrySettings(SizingPolicy sizing, int fixedSize, PersistencePolicy persistence,
-                                RollbackPolicy rollback) {
+    public record EntrySettings(
+            SizingPolicy sizing, int fixedSize, PersistencePolicy persistence, RollbackPolicy rollback) {
 
         /** Unreal's defaults: a fixed size (of two), readable forever, erased by a rollback. */
         public static EntrySettings defaults() {
-            return new EntrySettings(SizingPolicy.FIXED_DECLARED_SIZE, 0, PersistencePolicy.FOREVER,
+            return new EntrySettings(
+                    SizingPolicy.FIXED_DECLARED_SIZE,
+                    0,
+                    PersistencePolicy.FOREVER,
                     RollbackPolicy.INVALIDATED_ON_ROLLBACK);
         }
 
@@ -98,8 +100,11 @@ public final class RollbackBlackboard {
          *                        Unreal's guidance is a second's worth
          */
         public static EntrySettings event(int maxHistoryCount) {
-            return new EntrySettings(SizingPolicy.FIXED_DECLARED_SIZE, maxHistoryCount,
-                    PersistencePolicy.FOREVER, RollbackPolicy.INVALIDATED_ON_ROLLBACK);
+            return new EntrySettings(
+                    SizingPolicy.FIXED_DECLARED_SIZE,
+                    maxHistoryCount,
+                    PersistencePolicy.FOREVER,
+                    RollbackPolicy.INVALIDATED_ON_ROLLBACK);
         }
 
         /**
@@ -108,7 +113,10 @@ public final class RollbackBlackboard {
          * {@code MakeSingleFrameEntrySettings}.
          */
         public static EntrySettings singleFrame() {
-            return new EntrySettings(SizingPolicy.SINGLE_ENTRY, 0, PersistencePolicy.CURRENT_FRAME_ONLY,
+            return new EntrySettings(
+                    SizingPolicy.SINGLE_ENTRY,
+                    0,
+                    PersistencePolicy.CURRENT_FRAME_ONLY,
                     RollbackPolicy.INVALIDATED_ON_ROLLBACK);
         }
 
@@ -117,7 +125,10 @@ public final class RollbackBlackboard {
          * history, Unreal's {@code MakeRollingEntrySettings}.
          */
         public static EntrySettings rolling() {
-            return new EntrySettings(SizingPolicy.FIXED_DECLARED_SIZE, 30, PersistencePolicy.FOREVER,
+            return new EntrySettings(
+                    SizingPolicy.FIXED_DECLARED_SIZE,
+                    30,
+                    PersistencePolicy.FOREVER,
                     RollbackPolicy.INVALIDATED_ON_ROLLBACK);
         }
 
@@ -143,12 +154,13 @@ public final class RollbackBlackboard {
         final Class<?> type;
         final EntrySettings settings;
         final Object[] values;
-        final int[] frames;       // NO_FRAME where the slot has never been written or was invalidated
+        final int[] frames; // NO_FRAME where the slot has never been written or was invalidated
         final int mask;
         /** The last slot on a committed frame — Unreal's {@code ExternalIdx}. Grows without wrapping. */
         int externalIdx;
         /** Where the frame in progress reads and writes — Unreal's {@code InternalIdx}. */
         int internalIdx;
+
         Object predictiveValue;
         int predictiveFrame = NO_FRAME;
 
@@ -177,12 +189,12 @@ public final class RollbackBlackboard {
 
         boolean readable(int readerFrame, int entryFrame) {
             if (entryFrame == NO_FRAME || readerFrame == NO_FRAME) {
-                return false;   // never set, or no frame has ever run
+                return false; // never set, or no frame has ever run
             }
             return switch (settings.persistence) {
                 case THROUGH_NEXT_FRAME -> readerFrame == entryFrame || readerFrame == entryFrame + 1;
                 case CURRENT_FRAME_ONLY -> readerFrame == entryFrame;
-                case FOREVER -> readerFrame >= entryFrame;   // a reader in the past cannot see it
+                case FOREVER -> readerFrame >= entryFrame; // a reader in the past cannot see it
             };
         }
 
@@ -202,7 +214,7 @@ public final class RollbackBlackboard {
                     return;
                 }
             }
-            frames[externalIdx & mask] = NO_FRAME;   // the stamp only, as Unreal's: that is what reads ask
+            frames[externalIdx & mask] = NO_FRAME; // the stamp only, as Unreal's: that is what reads ask
         }
 
         void clearPrediction() {
@@ -267,14 +279,17 @@ public final class RollbackBlackboard {
                 found = entry.readable(inProgressFrame, entry.predictiveFrame) ? entry.predictiveValue : null;
             } else {
                 found = entry.readable(inProgressFrame, entry.frameAt(entry.externalIdx))
-                        ? entry.valueAt(entry.externalIdx) : null;
+                        ? entry.valueAt(entry.externalIdx)
+                        : null;
             }
         } else if (simulating || rollingBack) {
             found = entry.readable(inProgressFrame, entry.frameAt(entry.internalIdx))
-                    ? entry.valueAt(entry.internalIdx) : null;
+                    ? entry.valueAt(entry.internalIdx)
+                    : null;
         } else {
             found = entry.readable(currentFrame, entry.frameAt(entry.externalIdx))
-                    ? entry.valueAt(entry.externalIdx) : null;
+                    ? entry.valueAt(entry.externalIdx)
+                    : null;
         }
         return type.cast(found);
     }

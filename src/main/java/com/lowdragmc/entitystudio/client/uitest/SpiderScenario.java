@@ -43,7 +43,10 @@ import org.joml.Vector3f;
  *       deliberately shrinks.</li>
  * </ul>
  */
-@LDLRegisterClient(name = "es_spider", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_spider",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class SpiderScenario implements UIScenario {
 
@@ -73,6 +76,7 @@ public class SpiderScenario implements UIScenario {
      * that goes stale the first time anybody tunes anything.
      */
     private static final float PLANT_SPEED = 1.2f;
+
     private static final float PLANT_DISTANCE = 0.1f;
     /**
      * What the second group raises the mover's ceiling to — twice what the example ships with, so
@@ -83,7 +87,9 @@ public class SpiderScenario implements UIScenario {
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "animation", "ik")
-                .guiScale(2).scenarioTimeoutMs(600_000).settleAfterAssertions(false);
+                .guiScale(2)
+                .scenarioTimeoutMs(600_000)
+                .settleAfterAssertions(false);
     }
 
     @Override
@@ -102,8 +108,8 @@ public class SpiderScenario implements UIScenario {
         // ⚠️ {@code SpiderExample.clipsReady()} was written for exactly this call site and had
         // never been called: a review found it as dead code, and dead code with a six-line javadoc
         // about a race means the race is unguarded. The settle below used to be the whole guard.
-        s.timeoutMs(60_000).waitUntil("the library can see both of the spider's clips",
-                ctx -> SpiderExample.clipsReady());
+        s.timeoutMs(60_000)
+                .waitUntil("the library can see both of the spider's clips", ctx -> SpiderExample.clipsReady());
         s.settleMs(1500).step("build the spider, whose graph warps and places eight feet", ctx -> {
             ctx.put(PREFAB, SpiderExample.install(NAME).toString());
             ctx.log("prefab " + ctx.get(PREFAB));
@@ -138,25 +144,30 @@ public class SpiderScenario implements UIScenario {
             // foot found. The far half is deliberately taller than the probe's own window allows
             // from ground level, so a run past it says what happens when a foot cannot reach.
             for (int dz = -30; dz <= 4; dz++) {
-                int high = dz > -8 ? 2 : 3;   // stone layers, so the tops are one and two up
+                int high = dz > -8 ? 2 : 3; // stone layers, so the tops are one and two up
                 for (int dx = -9; dx <= -2; dx++) {
                     for (int up = 0; up <= 4; up++) {
-                        sc.level().setBlock(new net.minecraft.core.BlockPos(px + dx, py + up - 1, pz + dz),
-                                up < high
-                                        ? net.minecraft.world.level.block.Blocks.STONE.defaultBlockState()
-                                        : net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+                        sc.level()
+                                .setBlock(
+                                        new net.minecraft.core.BlockPos(px + dx, py + up - 1, pz + dz),
+                                        up < high
+                                                ? net.minecraft.world.level.block.Blocks.STONE.defaultBlockState()
+                                                : net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(),
+                                        3);
                     }
                 }
             }
         });
-        s.setGameMode(GameType.CREATIVE)
-                .server("wear the spider", sc -> sc.server().getCommands().performPrefixedCommand(
+        s.setGameMode(GameType.CREATIVE).server("wear the spider", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
                         sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                         "es mount @s body " + sc.<String>get(PREFAB) + " replace"));
         // …with the debug view on, so every screenshot below says what the node thought it was doing
         s.step("turn on F3+B", ctx -> ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(true));
-        s.step("look at it from behind", ctx ->
-                ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+        s.step(
+                "look at it from behind",
+                ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
 
         s.group("walking it with W", g -> {
             // ⚠️ 30 s: building, spawning and binding a character is setup, and three shards doing
@@ -173,10 +184,14 @@ public class SpiderScenario implements UIScenario {
                 }
                 return true;
             });
-            g.timeoutMs(20_000).waitUntil("and so does the Stride Warping ahead of it",
-                    ctx -> strideBound(EsUiTest.blueprintOf(ctx.mc().player)) != null);
-            g.timeoutMs(5_000).waitUntil("and its Event Graph runs on the animation workers",
-                    ctx -> EsUiTest.eventGraphOnWorkers(ctx, EsUiTest.blueprintOf(ctx.mc().player)));
+            g.timeoutMs(20_000)
+                    .waitUntil(
+                            "and so does the Stride Warping ahead of it",
+                            ctx -> strideBound(EsUiTest.blueprintOf(ctx.mc().player)) != null);
+            g.timeoutMs(5_000)
+                    .waitUntil(
+                            "and its Event Graph runs on the animation workers",
+                            ctx -> EsUiTest.eventGraphOnWorkers(ctx, EsUiTest.blueprintOf(ctx.mc().player)));
             g.settleMs(400).screenshot("10_spider_standing");
             // ⚠️ The box, before anything about the feet. A body wearing this is as wide as the
             // spider's torso or the world lets it stand inside a wall — which is what the legs
@@ -184,7 +199,8 @@ public class SpiderScenario implements UIScenario {
             g.check("the world collides with a spider-sized body, not a player-sized one", ctx -> {
                 var player = ctx.mc().player;
                 double width = player.getBoundingBox().getXsize();
-                ctx.log("body box " + width + " wide, " + player.getBoundingBox().getYsize() + " tall");
+                ctx.log("body box " + width + " wide, "
+                        + player.getBoundingBox().getYsize() + " tall");
                 // ⚠️ Not "> BODY_WIDTH": the example's own number IS 2.0, and an assertion at the
                 // exact value it is testing for fails on equality. What this is distinguishing is a
                 // spider-sized box from the player's 0.6, so it asks for a number no player box can
@@ -197,8 +213,8 @@ public class SpiderScenario implements UIScenario {
                 ctx.put(STATS, new Stats());
             });
             g.step("hold W", ctx -> HeldKeys.forward(ctx.mc().player));
-            g.timeoutMs(20_000).waitUntil("it has walked three blocks, the node read every frame",
-                    ctx -> sampleWalk(ctx) > 3.0);
+            g.timeoutMs(20_000)
+                    .waitUntil("it has walked three blocks, the node read every frame", ctx -> sampleWalk(ctx) > 3.0);
             g.screenshot("20_spider_walking");
             g.timeoutMs(20_000).waitUntil("and six", ctx -> sampleWalk(ctx) > 6.0);
             g.step("let go of W", ctx -> HeldKeys.release(ctx.mc().player));
@@ -285,15 +301,15 @@ public class SpiderScenario implements UIScenario {
         // ---- and the case the node exists for: a body outrunning its animation ----
         s.group("driven faster than the walk was authored for", g -> {
             g.step("let it run, on this client", ctx -> {
-                MovementComponent mover = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
-                        .drivingMover(ctx.mc().player);
+                MovementComponent mover =
+                        com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(ctx.mc().player);
                 if (mover != null) {
                     mover.settings().characterMovement().maxSpeed = OVER_SPEED;
                 }
             });
             g.server("and on the server, or the two predict different rules", sc -> {
-                MovementComponent mover = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
-                        .drivingMover(sc.player());
+                MovementComponent mover =
+                        com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(sc.player());
                 if (mover != null) {
                     mover.settings().characterMovement().maxSpeed = OVER_SPEED;
                 }
@@ -318,7 +334,8 @@ public class SpiderScenario implements UIScenario {
             // at 1 — and everything else in this scenario would still pass.
             g.check("Stride Warping stretched the stride to cover it", ctx -> {
                 Stats stats = ctx.get(STATS);
-                return stats != null && stats.strideWarpedFrames > stats.strideFrames / 2
+                return stats != null
+                        && stats.strideWarpedFrames > stats.strideFrames / 2
                         && stats.strideScaleMax > 1.5f;
             });
             g.check("and the feet still found the ground, all eight of them", ctx -> {
@@ -335,16 +352,23 @@ public class SpiderScenario implements UIScenario {
             });
         });
         // ⚠️ unmount: "es mount @s body clear" mounted a prefab called "clear" under the body, which is not there
-        s.server("take the spider off", sc -> sc.server().getCommands().performPrefixedCommand(
-                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                "es unmount @s body"));
+        s.server("take the spider off", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es unmount @s body"));
 
         // ---- and the other way it is driven, which is also the only way to SEE the whole of it ----
         EsUiTest.clearSubjects(s);
         s.setGameMode(GameType.SPECTATOR)
-                .server("spawn one to look at", sc -> sc.server().getCommands().performPrefixedCommand(
-                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                        "es spawn " + sc.<String>get(PREFAB)))
+                .server("spawn one to look at", sc -> sc.server()
+                        .getCommands()
+                        .performPrefixedCommand(
+                                sc.player()
+                                        .createCommandSourceStack()
+                                        .withPermission(4)
+                                        .withSuppressedOutput(),
+                                "es spawn " + sc.<String>get(PREFAB)))
                 .timeoutMs(20_000)
                 .waitUntil("the entity reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null);
         s.group("walking itself, seen from behind", g -> {
@@ -442,6 +466,7 @@ public class SpiderScenario implements UIScenario {
         final int[] wantedFrames = new int[LEGS];
         /** …and each half on its own, so a red run says WHICH of the two never happened. */
         final int[] slowFrames = new int[LEGS];
+
         final int[] nearFrames = new int[LEGS];
         /**
          * The furthest the IK moved a foot from where the animation had it.
@@ -460,10 +485,12 @@ public class SpiderScenario implements UIScenario {
          * other three.
          */
         final float[] groundMin = new float[LEGS];
+
         final float[] groundMax = new float[LEGS];
         float pelvisMin;
         /** ⚠️ The liveness gate for {@link #pelvisMin}: a pelvis that never bound reads as 0 too. */
         int pelvisFrames;
+
         float bodySpeedMax;
         float strideScaleMin = Float.POSITIVE_INFINITY;
         float strideScaleMax;
@@ -477,8 +504,10 @@ public class SpiderScenario implements UIScenario {
             java.util.Arrays.fill(groundMax, Float.NEGATIVE_INFINITY);
         }
 
-        void sample(FootPlacementNode.Bound feet, @Nullable StrideWarpingNode.Bound warp,
-                    net.minecraft.world.entity.Entity entity) {
+        void sample(
+                FootPlacementNode.Bound feet,
+                @Nullable StrideWarpingNode.Bound warp,
+                net.minecraft.world.entity.Entity entity) {
             if (warp != null) {
                 strideFrames++;
                 float scale = warp.strideScale();
@@ -519,8 +548,8 @@ public class SpiderScenario implements UIScenario {
                 if (leg.plantType() != FootPlacementNode.PlantType.Unplanted) {
                     plantedFrames[i]++;
                 }
-                correctionMax[i] = Math.max(correctionMax[i],
-                        leg.correctedFoot(new Vector3f()).distance(leg.fkFoot(new Vector3f())));
+                correctionMax[i] = Math.max(
+                        correctionMax[i], leg.correctedFoot(new Vector3f()).distance(leg.fkFoot(new Vector3f())));
             }
             if (feet.isPelvisValid()) {
                 pelvisFrames++;
@@ -530,29 +559,54 @@ public class SpiderScenario implements UIScenario {
             // every FRAME and the body moves once a TICK, so a frame-to-frame difference scaled to
             // a second reports three times the truth on the frames a tick landed in and zero on
             // the rest. The first version of this said the spider walked at 25 blocks a second.
-            bodySpeedMax = Math.max(bodySpeedMax,
-                    (float) entity.getDeltaMovement().horizontalDistance() * 20f);
+            bodySpeedMax =
+                    Math.max(bodySpeedMax, (float) entity.getDeltaMovement().horizontalDistance() * 20f);
         }
 
         @Override
         public String toString() {
-            StringBuilder out = new StringBuilder("frames ").append(frames)
-                    .append(" airborne ").append(airborneFrames)
-                    .append(" bodySpeedMax ").append(bodySpeedMax)
-                    .append(" pelvisMin ").append(pelvisMin).append(" over ").append(pelvisFrames)
-                    .append(" stride ").append(strideScaleMin).append("…").append(strideScaleMax)
-                    .append(" warped ").append(strideWarpedFrames).append("/").append(strideFrames);
+            StringBuilder out = new StringBuilder("frames ")
+                    .append(frames)
+                    .append(" airborne ")
+                    .append(airborneFrames)
+                    .append(" bodySpeedMax ")
+                    .append(bodySpeedMax)
+                    .append(" pelvisMin ")
+                    .append(pelvisMin)
+                    .append(" over ")
+                    .append(pelvisFrames)
+                    .append(" stride ")
+                    .append(strideScaleMin)
+                    .append("…")
+                    .append(strideScaleMax)
+                    .append(" warped ")
+                    .append(strideWarpedFrames)
+                    .append("/")
+                    .append(strideFrames);
             for (int i = 0; i < LEGS; i++) {
-                out.append("\n  leg ").append(i)
-                        .append(": ground ").append(groundFoundFrames[i])
-                        .append(", planted ").append(plantedFrames[i])
-                        .append(", wanted ").append(wantedFrames[i])
-                        .append(" (slow ").append(slowFrames[i])
-                        .append(", near ").append(nearFrames[i]).append(")")
-                        .append(", slowest ").append(speedMin[i])
-                        .append(", nearest ").append(distanceMin[i])
-                        .append(", moved ").append(correctionMax[i])
-                        .append(", ground y ").append(groundMin[i]).append("…").append(groundMax[i]);
+                out.append("\n  leg ")
+                        .append(i)
+                        .append(": ground ")
+                        .append(groundFoundFrames[i])
+                        .append(", planted ")
+                        .append(plantedFrames[i])
+                        .append(", wanted ")
+                        .append(wantedFrames[i])
+                        .append(" (slow ")
+                        .append(slowFrames[i])
+                        .append(", near ")
+                        .append(nearFrames[i])
+                        .append(")")
+                        .append(", slowest ")
+                        .append(speedMin[i])
+                        .append(", nearest ")
+                        .append(distanceMin[i])
+                        .append(", moved ")
+                        .append(correctionMax[i])
+                        .append(", ground y ")
+                        .append(groundMin[i])
+                        .append("…")
+                        .append(groundMax[i]);
             }
             return out.toString();
         }

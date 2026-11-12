@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /**
  * The tree's timers, the Java API under the Delay and timer nodes (design doc 24 §14.3) —
@@ -32,18 +31,20 @@ class ESTimersTest {
     @Test
     void aOneShotFiresOnceWhenItsSecondsArePastAndIsGoneAfterwards() {
         ESTimers.Handle handle = timers.set(owner, 0.25f, () -> fired.add("bang"));
-        ticks(4);   // 0.20
+        ticks(4); // 0.20
         assertTrue(fired.isEmpty(), "not yet: " + fired);
         assertTrue(timers.exists(handle));
         assertEquals(0.05f, timers.remaining(handle), EPS);
         assertEquals(0.20f, timers.elapsed(handle), EPS);
-        ticks(1);   // 0.25 — due on the tick that reaches it, not the one after
+        ticks(1); // 0.25 — due on the tick that reaches it, not the one after
         assertEquals(List.of("bang"), fired);
         assertFalse(timers.exists(handle), "a one-shot is gone once it fired");
         assertEquals(-1f, timers.remaining(handle), "and answers -1, as Unreal does");
         assertEquals(-1f, timers.elapsed(handle), "both ways");
-        assertEquals(0f, timers.remaining(ESTimers.Handle.NONE), "a handle never set answers 0, as Unreal's Blueprint "
-                + "call does");
+        assertEquals(
+                0f,
+                timers.remaining(ESTimers.Handle.NONE),
+                "a handle never set answers 0, as Unreal's Blueprint " + "call does");
         assertEquals(0f, timers.elapsed(ESTimers.Handle.NONE));
         ticks(20);
         assertEquals(List.of("bang"), fired, "and does not fire again");
@@ -54,7 +55,7 @@ class ESTimersTest {
         // 0.07 does not divide the tick: without re-arming from the due moment the loop would
         // slip by the overshoot every lap
         timers.set(owner, 0.07f, true, -1f, () -> fired.add("tick"));
-        ticks(20);   // 1.00 s: due at 0.07, 0.14, ..., 0.98 → 14 firings
+        ticks(20); // 1.00 s: due at 0.07, 0.14, ..., 0.98 → 14 firings
         assertEquals(14, fired.size(), "fired " + fired.size());
     }
 
@@ -63,7 +64,7 @@ class ESTimersTest {
         timers.set(owner, 0.5f, true, 0f, () -> fired.add("x"));
         ticks(1);
         assertEquals(1, fired.size(), "a first delay of zero fires on the first tick");
-        ticks(10);   // 0.55 in total: the second firing at 0.50
+        ticks(10); // 0.55 in total: the second firing at 0.50
         assertEquals(2, fired.size());
     }
 
@@ -106,7 +107,7 @@ class ESTimersTest {
     @Test
     void pausedTimeDoesNotCountAndUnpausingResumesWhereItStopped() {
         ESTimers.Handle handle = timers.set(owner, 0.2f, () -> fired.add("go"));
-        ticks(2);   // 0.10 elapsed
+        ticks(2); // 0.10 elapsed
         assertTrue(timers.pause(handle));
         assertTrue(timers.isPaused(handle));
         assertFalse(timers.isActive(handle), "Unreal's IsTimerActive is 'set and not paused'");
@@ -140,7 +141,9 @@ class ESTimersTest {
         });
         timers.set(owner, 0.05f, true, -1f, () -> fired.add("steady"));
         ticks(2);
-        assertEquals(List.of("boom", "steady", "steady"), fired,
+        assertEquals(
+                List.of("boom", "steady", "steady"),
+                fired,
                 "the throwing loop ran once and was cleared; the other loop kept going");
         assertEquals(1, timers.size());
     }
@@ -154,7 +157,9 @@ class ESTimersTest {
         });
         timers.set(owner, 0.05f, true, -1f, () -> fired.add("steady"));
         ticks(2);
-        assertEquals(List.of("missing", "steady", "steady"), fired,
+        assertEquals(
+                List.of("missing", "steady", "steady"),
+                fired,
                 "the breaking loop ran once and was cleared; the other loop kept going");
         assertEquals(1, timers.size());
     }
@@ -190,7 +195,7 @@ class ESTimersTest {
     @Test
     void aLoopShorterThanATickFiresEveryTimeItCameDueUnlessCappedToOnce() {
         timers.set(owner, null, 0.01f, true, false, -1f, () -> fired.add("all"));
-        ticks(1);   // due at 0.01 … 0.05
+        ticks(1); // due at 0.01 … 0.05
         assertEquals(5, fired.size(), "fired " + fired);
         fired.clear();
         timers.clear();
@@ -231,7 +236,9 @@ class ESTimersTest {
         ticks(2);
         assertEquals(List.of("other", "elsewhere", "other", "elsewhere", "second"), fired);
         fired.clear();
-        assertEquals(ESTimers.Handle.NONE, timers.set(owner, "pulse", 0f, true, false, -1f, () -> fired.add("never")),
+        assertEquals(
+                ESTimers.Handle.NONE,
+                timers.set(owner, "pulse", 0f, true, false, -1f, () -> fired.add("never")),
                 "a rate of nothing sets nothing");
         assertFalse(timers.exists(second), "and clears the old one");
     }

@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
@@ -10,9 +13,6 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import org.junit.jupiter.api.Test;
 
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.*;
-
 /** v1b batch 1: Blend Poses by Bool/Int (timed fades, reset-on-activation) and pose caches. */
 public class BlendAndCacheTest {
 
@@ -20,7 +20,8 @@ public class BlendAndCacheTest {
     private static final float EPS = 1e-3f;
 
     private static AnimGraphInstance instance(IRGraph ir, Clip... clips) {
-        return AnimGraphBinding.bind(compileOk(ir), skeleton3(), resolver(clips)).newInstance();
+        return AnimGraphBinding.bind(compileOk(ir), skeleton3(), resolver(clips))
+                .newInstance();
     }
 
     private static float spineX(AnimGraphInstance inst) {
@@ -34,8 +35,15 @@ public class BlendAndCacheTest {
     private static IRGraph blendBoolGraph(float blendTime, boolean reset, String trueClip, String falseClip) {
         GB g = new GB(IRGraph.ANIMGRAPH);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
-        IRNode blend = g.add(NodeTypeIds.BLEND_BOOL, opts("trueBlendTime", blendTime, "falseBlendTime", blendTime,
-                "childUpdateMode", reset ? "ResetChildOnActivate" : "Default"));
+        IRNode blend = g.add(
+                NodeTypeIds.BLEND_BOOL,
+                opts(
+                        "trueBlendTime",
+                        blendTime,
+                        "falseBlendTime",
+                        blendTime,
+                        "childUpdateMode",
+                        reset ? "ResetChildOnActivate" : "Default"));
         IRNode t = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", trueClip));
         IRNode f = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", falseClip));
         IRNode get = g.add(NodeTypeIds.VAR_GET, opts("var", "on"));
@@ -50,8 +58,10 @@ public class BlendAndCacheTest {
     /** Halfway is 0.5 on the default blend type too: Hermite Cubic is symmetric about the middle. */
     @Test
     void blendBoolFadesBetweenSides() {
-        AnimGraphInstance inst = instance(blendBoolGraph(0.2f, false, "high", "low"),
-                constX("high", "spine", 10f, 1f, true), constX("low", "spine", 0f, 1f, true));
+        AnimGraphInstance inst = instance(
+                blendBoolGraph(0.2f, false, "high", "low"),
+                constX("high", "spine", 10f, 1f, true),
+                constX("low", "spine", 0f, 1f, true));
         inst.update(0f);
         assertEquals(0f, spineX(inst), EPS); // first frame snaps to the inactive side
 
@@ -69,8 +79,10 @@ public class BlendAndCacheTest {
     @Test
     void blendBoolResetOnActivationRestartsTheSide() {
         // true side is a ramp; with reset ON, re-activating restarts it from 0
-        AnimGraphInstance inst = instance(blendBoolGraph(0f, true, "ramp", "idle"),
-                linearX("ramp", "spine", 0f, 10f, 2f, true), constX("idle", "spine", 0f, 1f, true));
+        AnimGraphInstance inst = instance(
+                blendBoolGraph(0f, true, "ramp", "idle"),
+                linearX("ramp", "spine", 0f, 10f, 2f, true),
+                constX("idle", "spine", 0f, 1f, true));
         int on = inst.paramIndex("on");
         inst.update(0f);
         inst.setBool(on, true);
@@ -90,16 +102,18 @@ public class BlendAndCacheTest {
      */
     @Test
     void blendBoolWithoutResetFreezesTheInactiveSide() {
-        AnimGraphInstance inst = instance(blendBoolGraph(0f, false, "ramp", "idle"),
-                linearX("ramp", "spine", 0f, 10f, 2f, true), constX("idle", "spine", 0f, 1f, true));
+        AnimGraphInstance inst = instance(
+                blendBoolGraph(0f, false, "ramp", "idle"),
+                linearX("ramp", "spine", 0f, 10f, 2f, true),
+                constX("idle", "spine", 0f, 1f, true));
         int on = inst.paramIndex("on");
         inst.update(0f);
         inst.setBool(on, true);
         inst.update(0.5f);
         assertEquals(2.5f, spineX(inst), EPS);
         inst.setBool(on, false);
-        inst.update(0.2f);   // the cut: the ramp's last update, to 0.7 s
-        inst.update(0.4f);   // frozen from here
+        inst.update(0.2f); // the cut: the ramp's last update, to 0.7 s
+        inst.update(0.4f); // frozen from here
         inst.setBool(on, true);
         inst.update(0f); // no reset → the ramp resumes where it froze
         assertEquals(3.5f, spineX(inst), EPS);
@@ -111,8 +125,8 @@ public class BlendAndCacheTest {
     void blendIntSelectsAndClamps() {
         GB g = new GB(IRGraph.ANIMGRAPH);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
-        IRNode blend = g.add(NodeTypeIds.BLEND_INT, opts("count", 3, "blendTime0", 0f, "blendTime1", 0f,
-                "blendTime2", 0f));
+        IRNode blend =
+                g.add(NodeTypeIds.BLEND_INT, opts("count", 3, "blendTime0", 0f, "blendTime1", 0f, "blendTime2", 0f));
         for (int i = 0; i < 3; i++) {
             IRNode seq = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "c" + i));
             g.wire(seq, "pose", blend, "pose" + i);
@@ -122,8 +136,10 @@ public class BlendAndCacheTest {
         g.wire(blend, "pose", out, "result");
         g.var("sel", VarType.INT, 0f);
 
-        AnimGraphInstance inst = instance(g.build(),
-                constX("c0", "spine", 1f, 1f, true), constX("c1", "spine", 2f, 1f, true),
+        AnimGraphInstance inst = instance(
+                g.build(),
+                constX("c0", "spine", 1f, 1f, true),
+                constX("c1", "spine", 2f, 1f, true),
                 constX("c2", "spine", 3f, 1f, true));
         int sel = inst.paramIndex("sel");
         inst.update(0f);
@@ -188,8 +204,8 @@ public class BlendAndCacheTest {
         IRNode use = g.add(NodeTypeIds.USE_CACHED_POSE, opts("name", "Loco"));
         g.wire(use, "pose", out, "result");
         AnimGraphInstance inst = instance(g.build(), linearX("ramp", "spine", 0f, 10f, 2f, true));
-        inst.update(0.1f);   // primes the cache's gate
-        inst.update(0.1f);   // the cache pass runs the machine
+        inst.update(0.1f); // primes the cache's gate
+        inst.update(0.1f); // the cache pass runs the machine
         assertEquals(java.util.List.of("Idle"), inst.activeStateNames(), "the cached machine ran this frame");
         assertEquals("Idle", inst.activeStateName());
     }

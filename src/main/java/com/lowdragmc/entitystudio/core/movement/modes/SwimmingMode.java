@@ -2,30 +2,28 @@ package com.lowdragmc.entitystudio.core.movement.modes;
 
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
-import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.CommonBlackboard;
-import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveInputType;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
+import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.MovementUtils;
-import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.transitions.LeaveFluidTransition;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
-import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
-import com.lowdragmc.entitystudio.core.movement.MoverTags;
+import com.lowdragmc.entitystudio.core.movement.transitions.LeaveFluidTransition;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-
 import java.util.List;
 
 /**
@@ -108,28 +106,28 @@ public class SwimmingMode implements MovementMode {
     }
 
     @Override
-    public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove out) {
+    public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
         SwimmingSettings water = settings.get(SwimmingSettings.TYPE);
         if (water == null) {
-            return;   // declared and not there: nothing says how this body moves in fluid
+            return; // declared and not there: nothing says how this body moves in fluid
         }
         float thickness = env.inLava ? water.lavaFactor : 1f;
         // swimSpeedFactor is horizontal only, which is where vanilla puts it: the drag chain it
         // stands in for is `multiply(f4, 0.8, f4)` — dolphin's grace and the water-efficiency
         // attribute change f4 and leave the vertical 0.8 alone, so a blessed swimmer is fast across
         // the ocean and no faster at surfacing.
-        float speed = water.swimSpeed * thickness * env.blockSpeedFactor
-                * Math.max(0f, env.swimSpeedFactor);
+        float speed = water.swimSpeed * thickness * env.blockSpeedFactor * Math.max(0f, env.swimSpeedFactor);
 
         // out.delta is scratch until the last line — see WalkingMode.generateMove
         float vertical = water.verticalSwimSpeed * thickness;
         float targetY = -water.sinkSpeed * thickness;
         if (input.moveInputType == MoveInputType.VELOCITY) {
-            MovementUtils.directionIntent(out.delta.set(input.intent.x, 0f, input.intent.z),
-                    MoveInputType.VELOCITY, speed, out.delta);
-            // the velocity's own vertical, capped at the swim rate apart — see FlyingMode. ⚠️ Not slowed whole as flight
-            // is: a path follower swimming at the surface asks up as fast as gets it up a bank, and slowed whole it would
+            MovementUtils.directionIntent(
+                    out.delta.set(input.intent.x, 0f, input.intent.z), MoveInputType.VELOCITY, speed, out.delta);
+            // the velocity's own vertical, capped at the swim rate apart — see FlyingMode. ⚠️ Not slowed whole as
+            // flight
+            // is: a path follower swimming at the surface asks up as fast as gets it up a bank, and slowed whole it
+            // would
             // crawl along while it climbs out (doc 59 §11 review)
             targetY = Math.max(-vertical, Math.min(vertical, input.intent.y));
         } else {
@@ -145,19 +143,26 @@ public class SwimmingMode implements MovementMode {
                 targetY = -vertical;
             }
         }
-        // the body's decision, for the replicated state — Unreal's swimming proposes one (WaterMovementUtils.cpp:12-13).
-        // ⚠️ Up and down only as far as they were ASKED: sinking is the water's, not something the body is trying to do.
+        // the body's decision, for the replicated state — Unreal's swimming proposes one
+        // (WaterMovementUtils.cpp:12-13).
+        // ⚠️ Up and down only as far as they were ASKED: sinking is the water's, not something the body is trying to
+        // do.
         boolean askedUpOrDown = input.moveInputType == MoveInputType.VELOCITY
-                || input.has(MoveFlags.JUMP) || input.has(MoveFlags.DESCEND);
-        MovementUtils.proposeIntent(out.directionIntent.set(out.delta.x,
-                askedUpOrDown && vertical > 0f ? targetY / vertical : 0f, out.delta.z), out);
+                || input.has(MoveFlags.JUMP)
+                || input.has(MoveFlags.DESCEND);
+        MovementUtils.proposeIntent(
+                out.directionIntent.set(
+                        out.delta.x, askedUpOrDown && vertical > 0f ? targetY / vertical : 0f, out.delta.z),
+                out);
         float targetX = out.delta.x * speed;
         float targetZ = out.delta.z * speed;
 
         out.velocity.set(state.velocity);
         CharacterMovementSettings character = settings.characterMovement();
         boolean accelerate = character == null || character.useAccelerationForVelocityMove;
-        if (MovementUtils.takesVelocityOutright(input, state.velocity.length(),
+        if (MovementUtils.takesVelocityOutright(
+                input,
+                state.velocity.length(),
                 (float) Math.sqrt(targetX * targetX + targetY * targetY + targetZ * targetZ),
                 accelerate)) {
             // ⚠️ "accelerate to it" is the water's drag here, as it is flight's — see FlyingMode.
@@ -187,9 +192,14 @@ public class SwimmingMode implements MovementMode {
     }
 
     @Override
-    public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                         ProposedMove proposed, MoveExecutor executor,
-                         MoveExecutor.SweepResult scratch) {
+    public void simulate(
+            MoveState state,
+            MoveInput input,
+            MoveEnv env,
+            SharedSettings settings,
+            ProposedMove proposed,
+            MoveExecutor executor,
+            MoveExecutor.SweepResult scratch) {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
         // a swimming body is not standing on anything, as a falling or flying one is not
         env.blackboard.invalidate(CommonBlackboard.LAST_FLOOR_RESULT);
@@ -243,8 +253,12 @@ public class SwimmingMode implements MovementMode {
      * after the move, and leaving the water the falling mode takes gravity off first) — a bank level with the water,
      * and a layer of snow on it, as measured; not a block higher.
      */
-    private static void climbOut(MoveState state, MoveInput input, SwimmingSettings water, MoveExecutor executor,
-                                 MoveExecutor.SweepResult moved) {
+    private static void climbOut(
+            MoveState state,
+            MoveInput input,
+            SwimmingSettings water,
+            MoveExecutor executor,
+            MoveExecutor.SweepResult moved) {
         if (water == null || water.outOfWaterSpeed <= 0f) {
             return;
         }

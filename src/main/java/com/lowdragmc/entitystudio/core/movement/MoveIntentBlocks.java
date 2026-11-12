@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -31,8 +30,7 @@ public final class MoveIntentBlocks {
     private static List<MoveIntentBlockType<?>> sorted = List.of();
     private static int generation;
 
-    private MoveIntentBlocks() {
-    }
+    private MoveIntentBlocks() {}
 
     @SuppressWarnings("unchecked")
     public static synchronized <T extends MoveIntentBlock> MoveIntentBlockType<T> register(
@@ -78,8 +76,8 @@ public final class MoveIntentBlocks {
      * @return the array to keep, which is {@code target} unless it had to grow
      */
     static MoveIntentBlock[] mirror(MoveIntentBlock[] target, MoveIntentBlock[] source) {
-        MoveIntentBlock[] into = target.length < source.length
-                ? java.util.Arrays.copyOf(target, source.length) : target;
+        MoveIntentBlock[] into =
+                target.length < source.length ? java.util.Arrays.copyOf(target, source.length) : target;
         for (int i = 0; i < into.length; i++) {
             MoveIntentBlock from = i < source.length ? source[i] : null;
             if (from == null) {
@@ -177,8 +175,7 @@ public final class MoveIntentBlocks {
     /** Forces a type's declaring class to initialise, which is what registers it. */
     private static void touch(MoveIntentBlockType<?> type) {
         if (BY_ID.get(type.id()) != type) {
-            throw new IllegalStateException("a move intent block was built without registering: "
-                    + type.id());
+            throw new IllegalStateException("a move intent block was built without registering: " + type.id());
         }
         bootstrapped.add(type.id());
     }

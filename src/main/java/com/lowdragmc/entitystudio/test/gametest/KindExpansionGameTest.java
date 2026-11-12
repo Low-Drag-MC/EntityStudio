@@ -1,26 +1,25 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.runtime.script.KindExpansion;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.PinExpansion;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.function.Supplier;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>A kind with fields no shipped kind has</b> — a colour's {@code int}, a {@code char}, a {@code short}, a vector
@@ -31,8 +30,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class KindExpansionGameTest {
 
-    private KindExpansionGameTest() {
-    }
+    private KindExpansionGameTest() {}
 
     /** The registry's base: a field every kind has. */
     @ScriptClass(category = "es_test")
@@ -95,7 +93,9 @@ public final class KindExpansionGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void everyFieldIsWrittenAndDefaultedAsItIsDeclared(GameTestHelper helper) {
-        KindExpansion<Kinded> expansion = new KindExpansion<>(Kinded.class, () -> List.of("test:odd"),
+        KindExpansion<Kinded> expansion = new KindExpansion<>(
+                Kinded.class,
+                () -> List.of("test:odd"),
                 id -> id.equals("test:odd") ? (Supplier<Kinded>) Odd::new : null);
 
         List<PinExpansion.Pin> pins = expansion.pins("test:odd");
@@ -104,9 +104,15 @@ public final class KindExpansionGameTest {
         for (PinExpansion.Pin pin : pins) {
             defaults.put(pin.name(), pin.defaultValue());
         }
-        assertEq(helper, "its own fields first, then the base's", List.of("tint", "letter", "small", "direction",
-                "shared"), pins.stream().map(PinExpansion.Pin::name).toList());
-        assertEq(helper, "a colour opens on its colour", new com.lowdragmc.lowdraglib2.math.HDRColor(0f, 1f, 0f, 1f, 1f),
+        assertEq(
+                helper,
+                "its own fields first, then the base's",
+                List.of("tint", "letter", "small", "direction", "shared"),
+                pins.stream().map(PinExpansion.Pin::name).toList());
+        assertEq(
+                helper,
+                "a colour opens on its colour",
+                new com.lowdragmc.lowdraglib2.math.HDRColor(0f, 1f, 0f, 1f, 1f),
                 defaults.get("tint"));
         assertEq(helper, "a char on its letter", 'q', defaults.get("letter"));
         assertEq(helper, "a short on its number", (short) 7, defaults.get("small"));
@@ -123,7 +129,10 @@ public final class KindExpansionGameTest {
         assertEq(helper, "the colour packed, not zero", 0xFFFF0000, made.tint);
         assertEq(helper, "the letter", 'z', made.letter);
         assertEq(helper, "the small number", (short) 9, made.small);
-        assertEq(helper, "the direction through its setter, which made it unit length", new Vector3f(0f, 0f, 1f),
+        assertEq(
+                helper,
+                "the direction through its setter, which made it unit length",
+                new Vector3f(0f, 0f, 1f),
                 made.direction);
         assertEq(helper, "and the base's field", 4, made.shared);
 
@@ -137,9 +146,11 @@ public final class KindExpansionGameTest {
     @PrefixGameTestTemplate(false)
     public static void aKindRegisteredLateIsFoundOnceItIs(GameTestHelper helper) {
         List<String> registered = new ArrayList<>();
-        KindExpansion<Kinded> expansion = new KindExpansion<>(Kinded.class, () -> registered,
-                id -> registered.contains(id) ? (Supplier<Kinded>) Odd::new : null);
-        assertTrue(helper, "before it registers, the node keeps the pins it was saved with",
+        KindExpansion<Kinded> expansion = new KindExpansion<>(
+                Kinded.class, () -> registered, id -> registered.contains(id) ? (Supplier<Kinded>) Odd::new : null);
+        assertTrue(
+                helper,
+                "before it registers, the node keeps the pins it was saved with",
                 expansion.pins("test:late") == null);
         assertTrue(helper, "and makes nothing", expansion.assemble("test:late", new Pins(Map.of())) == null);
         registered.add("test:late");

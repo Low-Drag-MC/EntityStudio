@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Which rule gets to change the mode</b> — Unreal's evaluation in
@@ -35,15 +34,18 @@ class TransitionRulesTest {
         }
 
         @Override
-        public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 SharedSettings settings, ProposedMove out) {
-        }
+        public void generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {}
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove proposed, MoveExecutor executor,
-                             MoveExecutor.SweepResult scratch) {
-        }
+        public void simulate(
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                ProposedMove proposed,
+                MoveExecutor executor,
+                MoveExecutor.SweepResult scratch) {}
 
         @Override
         public void onEnter(MoveState state, String from, MoveEnv env) {
@@ -72,14 +74,18 @@ class TransitionRulesTest {
         }
 
         @Override
-        public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 SharedSettings settings, ProposedMove out) {
-        }
+        public void generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {}
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove proposed, MoveExecutor executor,
-                             MoveExecutor.SweepResult scratch) {
+        public void simulate(
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                ProposedMove proposed,
+                MoveExecutor executor,
+                MoveExecutor.SweepResult scratch) {
             proposed.requestMode(next, input.dt / 2f);
         }
     }
@@ -116,8 +122,7 @@ class TransitionRulesTest {
         }
 
         @Override
-        public String evaluate(MoveState state, MoveInput input, MoveEnv env,
-                               SharedSettings settings) {
+        public String evaluate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings) {
             asked++;
             return from == null || from.equals(state.modeId) ? to : null;
         }
@@ -136,8 +141,14 @@ class TransitionRulesTest {
     private static String step(ModeTable table, String from) {
         MoveState state = new MoveState();
         state.modeId = from;
-        MoveSolver.step(state, new MoveInput(), new MoveEnv(), SharedSettings.defaults(), table,
-                NOWHERE, new MoveSolver.Scratch());
+        MoveSolver.step(
+                state,
+                new MoveInput(),
+                new MoveEnv(),
+                SharedSettings.defaults(),
+                table,
+                NOWHERE,
+                new MoveSolver.Scratch());
         return state.modeId;
     }
 
@@ -146,7 +157,9 @@ class TransitionRulesTest {
     void aModesOwnRuleComesBeforeTheGlobalOnes() {
         List<String> events = new ArrayList<>();
         ModeTable table = new ModeTable()
-                .put(new Idle("a", events)).put(new Idle("b", events)).put(new Idle("c", events))
+                .put(new Idle("a", events))
+                .put(new Idle("b", events))
+                .put(new Idle("c", events))
                 .transition(new Always("global", "a", "c"))
                 .transition("a", new Always("own", "b"));
         assertEquals("b", step(table, "a"));
@@ -158,7 +171,9 @@ class TransitionRulesTest {
         List<String> events = new ArrayList<>();
         Always own = new Always("own", "b");
         ModeTable table = new ModeTable()
-                .put(new Idle("a", events)).put(new Idle("b", events)).put(new Idle("c", events))
+                .put(new Idle("a", events))
+                .put(new Idle("b", events))
+                .put(new Idle("c", events))
                 .transition("a", own);
         assertEquals("c", step(table, "c"), "nothing is asked of c");
         assertEquals(0, own.asked, "a's rule was not asked while c ran");
@@ -174,7 +189,8 @@ class TransitionRulesTest {
     void aRuleNamingTheRunningModeDoesNotSilenceTheRest() {
         List<String> events = new ArrayList<>();
         ModeTable table = new ModeTable()
-                .put(new Idle("a", events)).put(new Idle("c", events))
+                .put(new Idle("a", events))
+                .put(new Idle("c", events))
                 .transition(new Always("stay", "a", "a"))
                 .transition(new Always("go", "a", "c"));
         assertEquals("c", step(table, "a"));
@@ -189,7 +205,7 @@ class TransitionRulesTest {
         List<String> events = new ArrayList<>();
         Always again = new Always("again", "a");
         again.allowModeReentry = true;
-        again.firstSubStepOnly = true;   // or it would fire on every slice it handed back
+        again.firstSubStepOnly = true; // or it would fire on every slice it handed back
         ModeTable table = new ModeTable().put(new Idle("a", events)).transition(again);
 
         assertEquals("a", step(table, "a"));
@@ -208,14 +224,18 @@ class TransitionRulesTest {
         Always firstOnly = new Always("first_only", "c");
         firstOnly.firstSubStepOnly = true;
         ModeTable guarded = new ModeTable()
-                .put(new HandsOver("a", "b")).put(new Idle("b", events)).put(new Idle("c", events))
+                .put(new HandsOver("a", "b"))
+                .put(new Idle("b", events))
+                .put(new Idle("c", events))
                 .transition("b", firstOnly);
         assertEquals("b", step(guarded, "a"), "b was reached part-way through: not asked");
         assertEquals(0, firstOnly.asked);
 
         Always always = new Always("always", "c");
         ModeTable open = new ModeTable()
-                .put(new HandsOver("a", "b")).put(new Idle("b", events)).put(new Idle("c", events))
+                .put(new HandsOver("a", "b"))
+                .put(new Idle("b", events))
+                .put(new Idle("c", events))
                 .transition("b", always);
         assertEquals("c", step(open, "a"), "and without the flag it is");
     }
@@ -225,7 +245,9 @@ class TransitionRulesTest {
     void aFiringRuleIsTriggeredWithWhereFromAndWhereTo() {
         List<String> events = new ArrayList<>();
         Always go = new Always("go", "b");
-        ModeTable table = new ModeTable().put(new Idle("a", events)).put(new Idle("b", events))
+        ModeTable table = new ModeTable()
+                .put(new Idle("a", events))
+                .put(new Idle("b", events))
                 .transition(go);
         step(table, "a");
         assertEquals(List.of("a -> b"), go.triggered);
@@ -238,7 +260,9 @@ class TransitionRulesTest {
     void rulesAddedForAnIdSurviveTheModeBeingPut() {
         List<String> events = new ArrayList<>();
         Always early = new Always("early", "b");
-        ModeTable table = new ModeTable().transition("a", early).put(new Idle("a", events))
+        ModeTable table = new ModeTable()
+                .transition("a", early)
+                .put(new Idle("a", events))
                 .put(new Idle("b", events));
         assertEquals(List.of(early), table.transitionsOf("a"));
         assertEquals("b", step(table, "a"));
@@ -256,14 +280,18 @@ class TransitionRulesTest {
                 return List.of(brought);
             }
         };
-        ModeTable table = new ModeTable().transition("a", added).put(withRules)
-                .put(new Idle("b", events)).put(new Idle("c", events));
+        ModeTable table = new ModeTable()
+                .transition("a", added)
+                .put(withRules)
+                .put(new Idle("b", events))
+                .put(new Idle("c", events));
         assertEquals(List.of(brought, added), table.transitionsOf("a"));
 
         table.remove("a");
-        assertEquals(List.of(added), table.transitionsOf("a"),
+        assertEquals(
+                List.of(added),
+                table.transitionsOf("a"),
                 "removed with what it brought; what was added for the id waits for it");
-        assertTrue(table.allTransitions().isEmpty(),
-                "and a rule waiting for an absent mode is not one that can run");
+        assertTrue(table.allTransitions().isEmpty(), "and a rule waiting for an absent mode is not one that can run");
     }
 }

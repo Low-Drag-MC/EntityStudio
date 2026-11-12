@@ -21,11 +21,12 @@ import org.jetbrains.annotations.Nullable;
  */
 @ScriptStruct
 @ScriptClass(threadSafe = true)
-public record EffectRemovalInfo(@ScriptProperty boolean prematureRemoval,
-                                @ScriptProperty boolean predictionRejected,
-                                @ScriptProperty int stackCount,
-                                @ScriptProperty EffectContext effectContext,
-                                @Nullable ActiveEffect activeEffect) {
+public record EffectRemovalInfo(
+        @ScriptProperty boolean prematureRemoval,
+        @ScriptProperty boolean predictionRejected,
+        @ScriptProperty int stackCount,
+        @ScriptProperty EffectContext effectContext,
+        @Nullable ActiveEffect activeEffect) {
 
     /** What a removal that never happened reports — Unreal's default-constructed info, on an invalid handle. */
     public static final EffectRemovalInfo NONE = new EffectRemovalInfo(false, false, 0, EffectContext.NONE, null);
@@ -36,7 +37,11 @@ public record EffectRemovalInfo(@ScriptProperty boolean prematureRemoval,
 
     /** The info for {@code effect}, coming off now. */
     public static EffectRemovalInfo of(ActiveEffect effect, boolean prematureRemoval, boolean predictionRejected) {
-        return new EffectRemovalInfo(prematureRemoval, predictionRejected, effect.stacks(),
-                effect.spec().context(), effect);
+        return new EffectRemovalInfo(
+                prematureRemoval,
+                predictionRejected,
+                effect.stacks(),
+                effect.spec().context(),
+                effect);
     }
 }

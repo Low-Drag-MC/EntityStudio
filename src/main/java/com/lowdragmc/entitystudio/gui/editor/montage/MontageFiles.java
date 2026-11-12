@@ -2,12 +2,11 @@ package com.lowdragmc.entitystudio.gui.editor.montage;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import java.io.File;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
-
-import java.io.File;
 
 /**
  * The montage editor's one touch of the disk — the counterpart of {@code ClipFiles}.
@@ -19,8 +18,7 @@ import java.io.File;
  */
 public final class MontageFiles {
 
-    private MontageFiles() {
-    }
+    private MontageFiles() {}
 
     /** The document behind a file, editor segment and all; null when it cannot be read as one. */
     @Nullable

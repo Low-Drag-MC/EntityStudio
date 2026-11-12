@@ -7,14 +7,13 @@ import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MoveEnvSampler;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import java.util.function.UnaryOperator;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.function.UnaryOperator;
 
 /**
  * <b>The agent a body is</b> — a {@link NavAgent} from the body and what its mover says it does (doc 50 §4.10 ③,
@@ -38,8 +37,7 @@ public final class NavAgents {
     /** The top of the water in its block, as cells store a source's: where a climb out leaves the water. */
     private static final float WATER_TOP = 14f / 16f;
 
-    private NavAgents() {
-    }
+    private NavAgents() {}
 
     /** {@link #of(Entity, int, UnaryOperator)}, as its mover says it moves. */
     @Nullable
@@ -72,9 +70,17 @@ public final class NavAgents {
             }
         }
         float walk = movement.walkSpeed();
-        return NavAgent.of(size.width(), size.height(), env.stepHeight, jump, drop, walk,
-                        orWalking(movement.swimSpeed(), walk), orWalking(movement.climbUpSpeed(), walk),
-                        orWalking(movement.climbDownSpeed(), walk), capabilities)
+        return NavAgent.of(
+                        size.width(),
+                        size.height(),
+                        env.stepHeight,
+                        jump,
+                        drop,
+                        walk,
+                        orWalking(movement.swimSpeed(), walk),
+                        orWalking(movement.climbUpSpeed(), walk),
+                        orWalking(movement.climbDownSpeed(), walk),
+                        capabilities)
                 .withSwimExit(swimExit16(movement.climbOutHeight()))
                 .withFlySpeed(movement.flySpeed());
     }
@@ -93,8 +99,8 @@ public final class NavAgents {
         if (climbOutHeight < 0f) {
             return NavAgent.NO_SWIM_EXIT;
         }
-        return Math.max(NavAgent.NO_SWIM_EXIT,
-                (int) Math.floor((WATER_TOP + climbOutHeight - JUMP_MARGIN) * 16f + 1.0E-3f));
+        return Math.max(
+                NavAgent.NO_SWIM_EXIT, (int) Math.floor((WATER_TOP + climbOutHeight - JUMP_MARGIN) * 16f + 1.0E-3f));
     }
 
     /** The body's standing size: its shape's, when a shape says one, scaled as the body is; otherwise its own. */

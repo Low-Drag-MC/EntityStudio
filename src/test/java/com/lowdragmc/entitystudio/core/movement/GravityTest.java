@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.SetGravityEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.SetUpDirectionEffect;
@@ -7,15 +11,10 @@ import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import java.util.List;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>Gravity and up</b> (doc 43, R9.1) — Unreal's rules for resolving them
@@ -56,8 +55,14 @@ class GravityTest {
         MoveInput input = new MoveInput();
         input.dt = 0.05f;
 
-        MoveSolver.step(state, input, env, SharedSettings.defaults(), Worlds.characterTable(),
-                Worlds.NOWHERE, new MoveSolver.Scratch());
+        MoveSolver.step(
+                state,
+                input,
+                env,
+                SharedSettings.defaults(),
+                Worlds.characterTable(),
+                Worlds.NOWHERE,
+                new MoveSolver.Scratch());
 
         assertVec(0f, 1f, 0f, env.up, "the right way up");
         assertTrue(state.velocity.y > 0f, "and lifted: " + state.velocity);
@@ -67,7 +72,11 @@ class GravityTest {
     @Test
     void aHugeGravityStillHasAnUp() {
         assertVec(0f, 1f, 0f, MovementUtils.upFromGravity(new Vector3f(0f, -3e20f, 0f), new Vector3f()), "up");
-        assertVec(-1f, 0f, 0f, MovementUtils.upFromGravity(new Vector3f(Float.MAX_VALUE, 0f, 0f), new Vector3f()),
+        assertVec(
+                -1f,
+                0f,
+                0f,
+                MovementUtils.upFromGravity(new Vector3f(Float.MAX_VALUE, 0f, 0f), new Vector3f()),
                 "sideways too");
     }
 
@@ -218,14 +227,20 @@ class GravityTest {
         MoveState state = Worlds.in(MovementModes.FALLING);
         state.velocity.set(0f, -4f, 0f);
         state.gravity.setUp(true, new Vector3f(1f, 0f, 0f));
-        state.layered.add(LinearVelocityMove.push(new Vector3f(0f, 0f, 5f), 1f,
-                MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY));
+        state.layered.add(
+                LinearVelocityMove.push(new Vector3f(0f, 0f, 5f), 1f, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY));
         MoveEnv env = new MoveEnv();
         MoveInput input = new MoveInput();
         input.dt = 0.05f;
 
-        MoveSolver.step(state, input, env, SharedSettings.defaults(), Worlds.characterTable(),
-                Worlds.NOWHERE, new MoveSolver.Scratch());
+        MoveSolver.step(
+                state,
+                input,
+                env,
+                SharedSettings.defaults(),
+                Worlds.characterTable(),
+                Worlds.NOWHERE,
+                new MoveSolver.Scratch());
 
         assertVec(1f, 0f, 0f, env.up, "resolved");
         // "vertical" is x now: the falling mode's pull along world y is not kept, the move's y is

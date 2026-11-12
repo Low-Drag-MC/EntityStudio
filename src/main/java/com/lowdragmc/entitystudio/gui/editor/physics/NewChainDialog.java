@@ -5,20 +5,19 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ChainPresetResource;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEventListener;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A new chain, asked for in one place</b>: where it starts (the bones selected in the tree to begin with), which preset's
@@ -26,8 +25,7 @@ import java.util.List;
  */
 final class NewChainDialog {
 
-    private NewChainDialog() {
-    }
+    private NewChainDialog() {}
 
     private static final float WIDTH = 240, HEIGHT = 260;
     /** One open at a time: a second, from the viewport's menu, would make a second chain from the same bones */
@@ -55,8 +53,11 @@ final class NewChainDialog {
             e.currentElement.removeEventListener(UIEvents.LAYOUT_CHANGED, e.currentListener);
         });
         // over the whole editor, and the editor still usable under it: bones are picked in the tree while it is open
-        dialog.windowMode(root.getPositionX() + (root.getSizeWidth() - WIDTH) / 2,
-                root.getPositionY() + (root.getSizeHeight() - HEIGHT) / 2, WIDTH, HEIGHT);
+        dialog.windowMode(
+                root.getPositionX() + (root.getSizeWidth() - WIDTH) / 2,
+                root.getPositionY() + (root.getSizeHeight() - HEIGHT) / 2,
+                WIDTH,
+                HEIGHT);
         dialog.overlay.getLayout().heightAuto();
         // ⚠️ unset, not 0: any flex shorthand makes the basis 0, and the window then shrinks its own parts away
         dialog.contentContainer.getLayout().flex(Float.NaN);
@@ -76,26 +77,40 @@ final class NewChainDialog {
         Runnable[] build = new Runnable[1];
         build[0] = () -> {
             body.clearAllChildren();
-            StringConfigurator nameRow = new StringConfigurator("es.physics.chain.name", () -> name[0], v -> name[0] = v,
-                    "", true);
+            StringConfigurator nameRow =
+                    new StringConfigurator("es.physics.chain.name", () -> name[0], v -> name[0] = v, "", true);
             nameRow.setId("es_physics_chain_new_name");
             body.addChild(nameRow);
-            body.addChild(BoneListRows.group("es.physics.chain.starts", "es.physics.chain.starts.empty", () -> roots,
+            body.addChild(BoneListRows.group(
+                    "es.physics.chain.starts",
+                    "es.physics.chain.starts.empty",
+                    () -> roots,
                     list -> {
                         roots.clear();
                         roots.addAll(list);
                         build[0].run();
-                    }, commands::rig, commands::chainRoots, true, "es_physics_chain_new_bones"));
-            AssetRefConfigurator<ChainPreset> presetRow = new AssetRefConfigurator<>("es.physics.chain.preset",
-                    () -> preset[0], v -> preset[0] = v, ChainPresetResource.INSTANCE, ChainPreset.class,
-                    ref -> ref.isEmpty() ? IGuiTexture.EMPTY : ChainPresetResource.INSTANCE.getIcon()) {
-                @Override
-                protected Component shown(String ref) {
-                    var entry = ChainPresetResource.entry(ref);
-                    return entry == null ? Component.translatable("es.physics.chain.preset.defaults")
-                            : Component.literal(ChainPresetResource.shownName(entry.path(), entry.getResourceName()));
-                }
-            };
+                    },
+                    commands::rig,
+                    commands::chainRoots,
+                    true,
+                    "es_physics_chain_new_bones"));
+            AssetRefConfigurator<ChainPreset> presetRow =
+                    new AssetRefConfigurator<>(
+                            "es.physics.chain.preset",
+                            () -> preset[0],
+                            v -> preset[0] = v,
+                            ChainPresetResource.INSTANCE,
+                            ChainPreset.class,
+                            ref -> ref.isEmpty() ? IGuiTexture.EMPTY : ChainPresetResource.INSTANCE.getIcon()) {
+                        @Override
+                        protected Component shown(String ref) {
+                            var entry = ChainPresetResource.entry(ref);
+                            return entry == null
+                                    ? Component.translatable("es.physics.chain.preset.defaults")
+                                    : Component.literal(
+                                            ChainPresetResource.shownName(entry.path(), entry.getResourceName()));
+                        }
+                    };
             presetRow.setTips("es.physics.chain.preset.tips");
             presetRow.setId("es_physics_chain_new_preset");
             body.addChild(presetRow);
@@ -112,12 +127,17 @@ final class NewChainDialog {
             }
             var entry = ChainPresetResource.entry(preset[0]);
             ChainPreset picked = entry == null ? null : entry.getResource();
-            commands.newChain(List.copyOf(roots), name[0], picked == null ? "" : entry.getResourceName(),
+            commands.newChain(
+                    List.copyOf(roots),
+                    name[0],
+                    picked == null ? "" : entry.getResourceName(),
                     picked == null ? null : picked.settings);
             dialog.close();
         });
         Button cancel = new Button();
-        cancel.setText("es.physics.chain.cancel").setOnClick(e -> dialog.close()).setId("es_physics_chain_cancel");
+        cancel.setText("es.physics.chain.cancel")
+                .setOnClick(e -> dialog.close())
+                .setId("es_physics_chain_cancel");
         Runnable refresh = () -> {
             Component reason = commands.whyNotChain(roots);
             create.setActive(reason == null);
@@ -138,7 +158,8 @@ final class NewChainDialog {
             if (open == dialog) {
                 open = null;
             }
-            // the keys back to the document: shown on the root, the dialog took them out of it. ⚠️ The document, not the
+            // the keys back to the document: shown on the root, the dialog took them out of it. ⚠️ The document, not
+            // the
             // panel that opened it: a panel holding the focus does not rebuild, and the new chain would not be listed
             UIElement document = from;
             while (document != null && !(document instanceof PhysicsAssetEditorView)) {

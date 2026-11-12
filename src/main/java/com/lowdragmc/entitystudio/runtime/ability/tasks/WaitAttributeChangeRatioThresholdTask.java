@@ -38,8 +38,7 @@ public final class WaitAttributeChangeRatioThresholdTask implements AbilityTask 
      */
     @ScriptStruct
     @ScriptClass(category = "es_ability_task")
-    public record RatioChange(@ScriptProperty boolean matchesComparison, @ScriptProperty float currentRatio) {
-    }
+    public record RatioChange(@ScriptProperty boolean matchesComparison, @ScriptProperty float currentRatio) {}
 
     /** The ratio as it starts, and each time whether it passes flips. */
     @ScriptDelegate
@@ -52,19 +51,25 @@ public final class WaitAttributeChangeRatioThresholdTask implements AbilityTask 
     private final float comparisonValue;
     private final boolean triggerOnce;
     private final AbilitySystemComponent watched;
+
     @Nullable
     private AttributeContainer.Listener listener;
+
     @Nullable
     private ESTimers.Handle check;
+
     private boolean matchedLast;
     private float lastNumerator = 1f;
     private float lastDenominator = 1f;
 
-    private WaitAttributeChangeRatioThresholdTask(AbilityActivation run, @Nullable AttributeRef numerator,
-                                                  @Nullable AttributeRef denominator,
-                                                  @Nullable WaitAttributeChangeTask.Comparison comparison,
-                                                  float comparisonValue, boolean triggerOnce,
-                                                  @Nullable Entity externalOwner) {
+    private WaitAttributeChangeRatioThresholdTask(
+            AbilityActivation run,
+            @Nullable AttributeRef numerator,
+            @Nullable AttributeRef denominator,
+            @Nullable WaitAttributeChangeTask.Comparison comparison,
+            float comparisonValue,
+            boolean triggerOnce,
+            @Nullable Entity externalOwner) {
         this.run = run;
         this.numerator = numerator == null ? AttributeRef.EMPTY : numerator;
         this.denominator = denominator == null ? AttributeRef.EMPTY : denominator;
@@ -90,11 +95,21 @@ public final class WaitAttributeChangeRatioThresholdTask implements AbilityTask 
      */
     @ScriptCallable
     public static WaitAttributeChangeRatioThresholdTask waitForAttributeChangeRatioThreshold(
-            @ScriptPin(hidden = true) AbilityActivation owningAbility, AttributeRef attributeNumerator,
-            AttributeRef attributeDenominator, WaitAttributeChangeTask.Comparison comparisonType, float comparisonValue,
-            boolean triggerOnce, @Nullable Entity optionalExternalOwner) {
-        return new WaitAttributeChangeRatioThresholdTask(owningAbility, attributeNumerator, attributeDenominator,
-                comparisonType, comparisonValue, triggerOnce, optionalExternalOwner);
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            AttributeRef attributeNumerator,
+            AttributeRef attributeDenominator,
+            WaitAttributeChangeTask.Comparison comparisonType,
+            float comparisonValue,
+            boolean triggerOnce,
+            @Nullable Entity optionalExternalOwner) {
+        return new WaitAttributeChangeRatioThresholdTask(
+                owningAbility,
+                attributeNumerator,
+                attributeDenominator,
+                comparisonType,
+                comparisonValue,
+                triggerOnce,
+                optionalExternalOwner);
     }
 
     @Override

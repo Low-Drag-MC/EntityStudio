@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageAssets;
@@ -27,10 +31,6 @@ import com.lowdragmc.entitystudio.core.warp.WarpRotationType;
 import com.lowdragmc.entitystudio.core.warp.WarpTarget;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link MontageRootMotionMove} with warp windows on its montage: the warp runs inside the move,
@@ -68,7 +68,7 @@ class MontageRootMotionMoveWarpTest {
     /** A 1 s lunge of 4 along the model's +x with one window over it; the body faces −z so that is world +x. */
     private LayeredMoveGroup lunge(RootMotionModifier modifier) {
         Clip clip = WarpFixtures.travel("lunge", 1f, 4f, 0f, 0f);
-        Montage montage = WarpFixtures.montage(new NotifyEvent[]{WarpFixtures.window(1, 0f, 1f, modifier)}, clip);
+        Montage montage = WarpFixtures.montage(new NotifyEvent[] {WarpFixtures.window(1, 0f, 1f, modifier)}, clip);
         env.assets = library(montage, clip);
         state.yaw = 180f;
         LayeredMoveGroup group = new LayeredMoveGroup();
@@ -94,7 +94,10 @@ class MontageRootMotionMoveWarpTest {
 
     @Test
     void theWarpRunsInsideTheMoveAndLandsTheBodyOnTheTarget() {
-        LayeredMoveGroup group = lunge(SkewWarpModifier.builder().warpTargetName("target").warpRotation(false).build());
+        LayeredMoveGroup group = lunge(SkewWarpModifier.builder()
+                .warpTargetName("target")
+                .warpRotation(false)
+                .build());
         env.warpTargets.addOrUpdate(WarpTarget.at("target", 8f, 0f, 3f));
         for (int i = 0; i < 20; i++) {
             // an instant blend-out has no tail to hand the height back for: Unreal's
@@ -111,7 +114,8 @@ class MontageRootMotionMoveWarpTest {
 
     @Test
     void withNoTargetOnTheBodyTheLungeIsTheAnimations() {
-        LayeredMoveGroup group = lunge(SkewWarpModifier.builder().warpTargetName("target").build());
+        LayeredMoveGroup group =
+                lunge(SkewWarpModifier.builder().warpTargetName("target").build());
         for (int i = 0; i < 20; i++) {
             tick(group, 0.05f);
         }
@@ -144,9 +148,12 @@ class MontageRootMotionMoveWarpTest {
         float turnLeft = cut[0] / uncut[0];
         float travelLeft = cut[1] / uncut[1];
         assertTrue(travelLeft < 0.99f, "the cut faded the travel: " + travelLeft);
-        assertEquals(travelLeft, turnLeft, EPS,
-                "the turn is faded by the same weight as the travel, not handed over whole: "
-                        + turnLeft + " of the turn against " + travelLeft + " of the travel");
+        assertEquals(
+                travelLeft,
+                turnLeft,
+                EPS,
+                "the turn is faded by the same weight as the travel, not handed over whole: " + turnLeft
+                        + " of the turn against " + travelLeft + " of the travel");
     }
 
     /**
@@ -155,8 +162,10 @@ class MontageRootMotionMoveWarpTest {
      */
     private float[] turnAndSpeedOnTheNextTick(boolean cut) {
         env.position.zero();
-        LayeredMoveGroup group = lunge(SkewWarpModifier.builder().warpTargetName("target")
-                .rotationType(WarpRotationType.FACING).build());
+        LayeredMoveGroup group = lunge(SkewWarpModifier.builder()
+                .warpTargetName("target")
+                .rotationType(WarpRotationType.FACING)
+                .build());
         env.warpTargets.addOrUpdate(WarpTarget.at("target", 8f, 0f, 8f));
         for (int i = 0; i < 5; i++) {
             tick(group, 0.05f);
@@ -165,7 +174,7 @@ class MontageRootMotionMoveWarpTest {
             ((MontageRootMotionMove) group.moves().getFirst()).cutAfter(0.2f);
         }
         tick(group, 0.05f);
-        return new float[]{out.angularYaw, out.velocity.length()};
+        return new float[] {out.angularYaw, out.velocity.length()};
     }
 
     /**
@@ -184,10 +193,9 @@ class MontageRootMotionMoveWarpTest {
         settings.characterMovement().allowTurnDuringRootMotion = true;
         tick(group, 0.05f);
 
-        assertTrue(out.hasAngularVelocity,
-                "a clip that turns carries a turn whatever the setting says about the stick");
-        assertTrue(Math.abs(out.angularYaw) > 1f,
-                "and it is the clip's own heading, not zero: " + out.angularYaw);
+        assertTrue(
+                out.hasAngularVelocity, "a clip that turns carries a turn whatever the setting says about the stick");
+        assertTrue(Math.abs(out.angularYaw) > 1f, "and it is the clip's own heading, not zero: " + out.angularYaw);
         assertTrue(out.angularIsRootMotion, "marked as the animation's, so the mixer composes the stick's with it");
     }
 
@@ -217,7 +225,10 @@ class MontageRootMotionMoveWarpTest {
     void theMoveProposesItsTurnAsRootMotionWhetherOrNotAWarpIsSteeringIt() {
         // no rotation warp: the animation's own turn, which is none — so the move proposes a zero,
         // and the mode's turn is replaced by nothing unless the setting composes it
-        LayeredMoveGroup group = lunge(SkewWarpModifier.builder().warpTargetName("target").warpRotation(false).build());
+        LayeredMoveGroup group = lunge(SkewWarpModifier.builder()
+                .warpTargetName("target")
+                .warpRotation(false)
+                .build());
         env.warpTargets.addOrUpdate(WarpTarget.at("target", 8f, 0f, 0f));
         tick(group, 0.05f);
         assertTrue(out.hasAngularVelocity, "Unreal's default: the animation owns the facing while it plays");
@@ -230,8 +241,10 @@ class MontageRootMotionMoveWarpTest {
         assertTrue(out.angularIsRootMotion, "and it is this flag that lets the mixer compose the stick's turn");
 
         // a rotation warp: a real turn, and still root motion
-        LayeredMoveGroup facing = lunge(SkewWarpModifier.builder().warpTargetName("target")
-                .rotationType(WarpRotationType.FACING).build());
+        LayeredMoveGroup facing = lunge(SkewWarpModifier.builder()
+                .warpTargetName("target")
+                .rotationType(WarpRotationType.FACING)
+                .build());
         env.position.zero();
         env.warpTargets.addOrUpdate(WarpTarget.at("target", 8f, 0f, 8f));
         tick(facing, 0.05f);
@@ -247,7 +260,10 @@ class MontageRootMotionMoveWarpTest {
         for (int i = 0; i < 20; i++) {
             tick(group, 0.05f);
         }
-        assertEquals(0f, Math.abs(com.lowdragmc.entitystudio.core.warp.WarpMath.wrapDeg(state.yaw)), 0.05f,
+        assertEquals(
+                0f,
+                Math.abs(com.lowdragmc.entitystudio.core.warp.WarpMath.wrapDeg(state.yaw)),
+                0.05f,
                 "facing +z is yaw 0; it was 180");
     }
 
@@ -257,9 +273,19 @@ class MontageRootMotionMoveWarpTest {
      */
     private static LayeredMoveGroup standingFacingWarp(MoveEnv where) {
         Clip still = WarpFixtures.travel("still", 1f, 0f, 0f, 0f);
-        Montage montage = WarpFixtures.montage(new NotifyEvent[]{WarpFixtures.window(1, 0f, 1f,
-                SkewWarpModifier.builder().warpTargetName("target").rotationType(WarpRotationType.FACING)
-                        .warpTranslation(false).build())}, still);
+        Montage montage = WarpFixtures.montage(
+                new NotifyEvent[] {
+                    WarpFixtures.window(
+                            1,
+                            0f,
+                            1f,
+                            SkewWarpModifier.builder()
+                                    .warpTargetName("target")
+                                    .rotationType(WarpRotationType.FACING)
+                                    .warpTranslation(false)
+                                    .build())
+                },
+                still);
         where.assets = library(montage, still);
         where.warpTargets.addOrUpdate(WarpTarget.at("target", 0f, 0f, 20f));
         LayeredMoveGroup group = new LayeredMoveGroup();
@@ -269,7 +295,8 @@ class MontageRootMotionMoveWarpTest {
 
     @Test
     void theWarpingStateTravelsWithTheMoveAndCopiesDeep() {
-        LayeredMoveGroup group = lunge(SkewWarpModifier.builder().warpTargetName("target").build());
+        LayeredMoveGroup group =
+                lunge(SkewWarpModifier.builder().warpTargetName("target").build());
         env.warpTargets.addOrUpdate(WarpTarget.at("target", 8f, 0f, 0f, 45f));
         for (int i = 0; i < 6; i++) {
             tick(group, 0.05f);
@@ -373,13 +400,17 @@ class MontageRootMotionMoveWarpTest {
         float lockedApart = Math.abs(MovementUtils.wrapDegrees(locked.yaw - unsteered.yaw));
         float steeredApart = Math.abs(MovementUtils.wrapDegrees(steered.yaw - unsteered.yaw));
         assertEquals(0f, lockedApart, EPS, "the setting off: the stick is replaced by the warp's turn");
-        assertTrue(steeredApart > 5f,
+        assertTrue(
+                steeredApart > 5f,
                 "the setting on: the stick's turn went on top of the warp's, got " + steeredApart + " apart");
 
         for (int tick = 10; tick < 20; tick++) {
             MoveSolver.step(unsteered, new MoveInput(), unsteeredEnv, allowing, modes, new OpenAir(), unsteeredScratch);
         }
-        assertEquals(0f, Math.abs(MovementUtils.wrapDegrees(unsteered.yaw)), 0.05f,
+        assertEquals(
+                0f,
+                Math.abs(MovementUtils.wrapDegrees(unsteered.yaw)),
+                0.05f,
                 "and the warp still lands the facing on the target, from 180: " + unsteered.yaw);
     }
 
@@ -405,9 +436,9 @@ class MontageRootMotionMoveWarpTest {
         air.assets = library(montage, clip);
         MoveInput looking = new MoveInput();
         looking.set(MoveFlags.LOOK, true);
-        looking.controlYaw = 0f;   // the camera faces +z; the body starts facing −z, 180° away
+        looking.controlYaw = 0f; // the camera faces +z; the body starts facing −z, 180° away
 
-        for (float leash : new float[]{50f, 0f}) {
+        for (float leash : new float[] {50f, 0f}) {
             MoveState committed = new MoveState();
             committed.modeId = MovementModes.WALKING;
             committed.yaw = 180f;
@@ -417,7 +448,10 @@ class MontageRootMotionMoveWarpTest {
             for (int tick = 0; tick < 10; tick++) {
                 MoveSolver.step(committed, looking, air, settings, modes, new OpenAir(), scratch);
             }
-            assertEquals(180f, Math.abs(committed.yaw), EPS,
+            assertEquals(
+                    180f,
+                    Math.abs(committed.yaw),
+                    EPS,
                     "the montage owns the facing whatever the leash is, and this one is " + leash);
         }
 
@@ -429,7 +463,10 @@ class MontageRootMotionMoveWarpTest {
         SharedSettings allowing = SharedSettings.defaults();
         allowing.characterMovement().allowTurnDuringRootMotion = true;
         MoveSolver.step(free, looking, air, allowing, leashed(0f), new OpenAir(), new MoveSolver.Scratch());
-        assertEquals(0f, Math.abs(MovementUtils.wrapDegrees(free.yaw)), EPS,
+        assertEquals(
+                0f,
+                Math.abs(MovementUtils.wrapDegrees(free.yaw)),
+                EPS,
                 "turning allowed and no leash: the body is where the camera is");
     }
 

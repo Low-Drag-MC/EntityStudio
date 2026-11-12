@@ -3,13 +3,12 @@ package com.lowdragmc.entitystudio.gui.editor.physics;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 /**
  * <b>Handles on the selected shape's sides</b> (doc 56 §17.6, beyond UE — Unity's collider handles, Ragdoll Dynamics'):
@@ -47,10 +46,13 @@ public final class SizeHandles {
      * by it caught every click in the viewport.
      */
     private Function<Vector3f, Float> viewHalfHeight = point -> 1f;
+
     @Nullable
     private Handle dragging;
+
     @Nullable
     private PhysicsShape before;
+
     private float startAlong;
 
     SizeHandles(PhysicsAssetEditorState state, Function<String, Matrix4f> boneWorld) {
@@ -81,12 +83,13 @@ public final class SizeHandles {
         List<Handle> out = new ArrayList<>();
         for (int axis = 0; axis < 3; axis++) {
             for (int sign = -1; sign <= 1; sign += 2) {
-                Measure measure = switch (shape.kind) {
-                    case SPHERE -> Measure.RADIUS;
-                    case CAPSULE -> axis == 1 ? Measure.LENGTH : Measure.RADIUS;
-                    case BOX -> Measure.EXTENT;
-                    case CONVEX -> null;
-                };
+                Measure measure =
+                        switch (shape.kind) {
+                            case SPHERE -> Measure.RADIUS;
+                            case CAPSULE -> axis == 1 ? Measure.LENGTH : Measure.RADIUS;
+                            case BOX -> Measure.EXTENT;
+                            case CONVEX -> null;
+                        };
                 if (measure != null) {
                     out.add(new Handle(key, axis, sign, measure));
                 }
@@ -103,11 +106,12 @@ public final class SizeHandles {
 
     /** Where a handle is in its shape's frame: on the surface, along its axis. */
     static Vector3f localPoint(Handle handle, PhysicsShape shape) {
-        float reach = switch (handle.measure) {
-            case RADIUS -> shape.radius;
-            case LENGTH -> shape.halfHeight + shape.radius;
-            case EXTENT -> shape.halfExtents.get(handle.axis);
-        };
+        float reach =
+                switch (handle.measure) {
+                    case RADIUS -> shape.radius;
+                    case LENGTH -> shape.halfHeight + shape.radius;
+                    case EXTENT -> shape.halfExtents.get(handle.axis);
+                };
         return handle.direction().mul(reach);
     }
 
@@ -116,7 +120,9 @@ public final class SizeHandles {
     Matrix4f frame(PhysicsSelection.Shape key) {
         PhysicsShape shape = shape(key);
         Matrix4f bone = boneWorld.apply(key.bone());
-        return shape == null || bone == null ? null : new Matrix4f(bone).translate(shape.center).rotate(shape.rotation);
+        return shape == null || bone == null
+                ? null
+                : new Matrix4f(bone).translate(shape.center).rotate(shape.rotation);
     }
 
     @Nullable
@@ -205,7 +211,10 @@ public final class SizeHandles {
         if (bone == null) {
             return Float.NaN;
         }
-        Matrix4f toShape = new Matrix4f(bone).translate(before.center).rotate(before.rotation).invert();
+        Matrix4f toShape = new Matrix4f(bone)
+                .translate(before.center)
+                .rotate(before.rotation)
+                .invert();
         Vector3f o = toShape.transformPosition(new Vector3f(origin));
         Vector3f d = toShape.transformDirection(new Vector3f(direction));
         Vector3f a = dragging.direction();

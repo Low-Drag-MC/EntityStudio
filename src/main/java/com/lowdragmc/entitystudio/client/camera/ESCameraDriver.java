@@ -55,8 +55,7 @@ import org.joml.Vector3f;
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class ESCameraDriver {
 
-    private ESCameraDriver() {
-    }
+    private ESCameraDriver() {}
 
     /**
      * <b>Where the rig is placed</b>, and where the camera's angles come from: the first hook inside
@@ -162,8 +161,8 @@ public final class ESCameraDriver {
      * something has turned it over (doc 43), which is what {@code CameraMixin} does for a camera
      * with no prefab in charge.
      */
-    private static void eyes(Camera vanilla, Entity entity, float partialTicks, @Nullable Quaternionf frame,
-                             CameraViewer dest) {
+    private static void eyes(
+            Camera vanilla, Entity entity, float partialTicks, @Nullable Quaternionf frame, CameraViewer dest) {
         CameraAccessor eased = (CameraAccessor) vanilla;
         float eyeHeight = Mth.lerp(partialTicks, eased.entitystudio$eyeHeightOld(), eased.entitystudio$eyeHeight());
         double x = Mth.lerp(partialTicks, entity.xo, entity.getX());
@@ -191,9 +190,12 @@ public final class ESCameraDriver {
                 double dx = ((i & 1) * 2 - 1) * PROBE;
                 double dy = ((i >> 1 & 1) * 2 - 1) * PROBE;
                 double dz = ((i >> 2 & 1) * 2 - 1) * PROBE;
-                HitResult hit = level.clip(new ClipContext(pivot.add(dx, dy, dz),
+                HitResult hit = level.clip(new ClipContext(
+                        pivot.add(dx, dy, dz),
                         new Vec3(to.x() + dx, to.y() + dy, to.z() + dz),
-                        ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, entity));
+                        ClipContext.Block.VISUAL,
+                        ClipContext.Fluid.NONE,
+                        entity));
                 if (hit.getType() != HitResult.Type.MISS) {
                     reach = Math.min(reach, hit.getLocation().distanceTo(pivot));
                 }
@@ -228,7 +230,7 @@ public final class ESCameraDriver {
         long previous = lastSetupNanos;
         lastSetupNanos = now;
         if (previous == 0L) {
-            return 0f;   // the first placement jumps anyway
+            return 0f; // the first placement jumps anyway
         }
         return Math.min((now - previous) / 1_000_000_000f, MAX_STEP_SECONDS);
     }

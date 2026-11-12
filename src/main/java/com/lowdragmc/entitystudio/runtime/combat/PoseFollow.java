@@ -41,12 +41,14 @@ public final class PoseFollow {
         Vector3f[] scale = new Vector3f[0];
         /** The rig in the level: its place in full precision, and its turn and size. */
         double baseX;
+
         double baseY;
         double baseZ;
         final Quaternionf baseRotation = new Quaternionf();
         final Vector3f baseScale = new Vector3f(1f);
         /** The volume in its joint's space. */
         final Vector3f tailTranslation = new Vector3f();
+
         final Quaternionf tailRotation = new Quaternionf();
         final Vector3f tailScale = new Vector3f(1f);
 
@@ -91,13 +93,23 @@ public final class PoseFollow {
      *                 {@code (originX, originY, originZ)}
      * @param volume   the volume, measured from the same origin, without its size
      */
-    public void capture(Skeleton skeleton, ModelPose pose, int joint, Matrix4fc rig, Matrix4fc volume,
-                        double originX, double originY, double originZ) {
+    public void capture(
+            Skeleton skeleton,
+            ModelPose pose,
+            int joint,
+            Matrix4fc rig,
+            Matrix4fc volume,
+            double originX,
+            double originY,
+            double originZ) {
         Snapshot capture = previous;
         previous = current;
         current = capture;
         capture.valid = false;
-        if (skeleton == null || pose == null || joint < 0 || joint >= pose.size()
+        if (skeleton == null
+                || pose == null
+                || joint < 0
+                || joint >= pose.size()
                 || skeleton.jointCount() != pose.size()) {
             return;
         }
@@ -113,7 +125,9 @@ public final class PoseFollow {
         for (int i = 0; i < depth; i++) {
             int k = capture.chain[i];
             int parent = skeleton.joint(k).parent();
-            Matrix4f local = parent < 0 ? a.set(pose.matrix(k)) : pose.matrix(parent).invert(a).mul(pose.matrix(k));
+            Matrix4f local = parent < 0
+                    ? a.set(pose.matrix(k))
+                    : pose.matrix(parent).invert(a).mul(pose.matrix(k));
             decompose(local, capture.translation[i], capture.rotation[i], capture.scale[i]);
         }
         decompose(rig, t, capture.baseRotation, capture.baseScale);

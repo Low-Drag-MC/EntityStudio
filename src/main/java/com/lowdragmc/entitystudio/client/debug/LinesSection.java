@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.client.debug;
 
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A debugger's {@link ComponentDebugger#describe lines}, as a section</b> — what a debugger that does
@@ -15,8 +14,10 @@ public final class LinesSection<C> implements DebugSection {
     /** Null only in a {@link #failed} section, which has nothing to describe. */
     @Nullable
     private final ComponentDebugger<C> debugger;
+
     @Nullable
     private final DebugContext<C> context;
+
     private final DebugLinesView rows = new DebugLinesView();
 
     /**

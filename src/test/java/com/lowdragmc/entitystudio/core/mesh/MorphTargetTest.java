@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.core.mesh;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.runtime.asset.MeshCodec;
 import net.minecraft.nbt.CompoundTag;
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Morph targets as an asset — design doc 31 §3.1/§3.2: sparse storage, a file that grows nothing
@@ -26,7 +26,7 @@ class MorphTargetTest {
     }
 
     private static Mesh mesh(SubMesh submesh) {
-        return new Mesh("face", new String[0], new Matrix4f[0], new SubMesh[]{submesh});
+        return new Mesh("face", new String[0], new Matrix4f[0], new SubMesh[] {submesh});
     }
 
     // ============================================================ the asset
@@ -34,7 +34,9 @@ class MorphTargetTest {
     @Test
     void aMeshWithoutMorphTargetsWritesNothingForThem() {
         CompoundTag tag = MeshCodec.write(mesh(quad()));
-        assertFalse(tag.getList("submeshes", net.minecraft.nbt.Tag.TAG_COMPOUND).getCompound(0)
+        assertFalse(
+                tag.getList("submeshes", net.minecraft.nbt.Tag.TAG_COMPOUND)
+                        .getCompound(0)
                         .contains("morphTargets"),
                 "a mesh with no shapes must be the file it was before shapes existed");
         assertEquals(0, MeshCodec.read(tag).submesh(0).morphTargetCount());
@@ -42,14 +44,15 @@ class MorphTargetTest {
 
     @Test
     void aTargetSurvivesTheFileWithItsSparseVerticesAndItsNormals() {
-        MorphTarget smile = new MorphTarget("Smile", new int[]{1, 3},
-                new float[]{0.5f, 0, 0, 0, -0.25f, 0}, new float[]{0, 0.1f, 0, 0, 0, 0.2f});
+        MorphTarget smile = new MorphTarget(
+                "Smile", new int[] {1, 3}, new float[] {0.5f, 0, 0, 0, -0.25f, 0}, new float[] {0, 0.1f, 0, 0, 0, 0.2f
+                });
         SubMesh back = MeshCodec.read(MeshCodec.write(mesh(quad(smile)))).submesh(0);
 
         assertEquals(1, back.morphTargetCount());
         MorphTarget read = back.morphTarget(0);
         assertEquals("Smile", read.name());
-        assertArrayEquals(new int[]{1, 3}, read.vertices());
+        assertArrayEquals(new int[] {1, 3}, read.vertices());
         assertEquals(0.5f, read.positionDeltas()[0], EPS);
         assertEquals(-0.25f, read.positionDeltas()[4], EPS);
         assertTrue(read.hasNormals());
@@ -60,7 +63,7 @@ class MorphTargetTest {
 
     @Test
     void aTargetWithoutNormalDeltasComesBackWithoutThem() {
-        MorphTarget blink = new MorphTarget("Blink", new int[]{0}, new float[]{0, -0.1f, 0}, null);
+        MorphTarget blink = new MorphTarget("Blink", new int[] {0}, new float[] {0, -0.1f, 0}, null);
         SubMesh back = MeshCodec.read(MeshCodec.write(mesh(quad(blink)))).submesh(0);
         assertFalse(back.morphTarget(0).hasNormals(), "no NORMAL target in the file, none in the asset");
     }
@@ -68,26 +71,28 @@ class MorphTargetTest {
     /** A vertex index the submesh does not have is a broken asset, not something to apply later. */
     @Test
     void aTargetPointingPastTheEndOfTheMeshIsRefused() {
-        MorphTarget broken = new MorphTarget("Broken", new int[]{99}, new float[]{1, 0, 0}, null);
+        MorphTarget broken = new MorphTarget("Broken", new int[] {99}, new float[] {1, 0, 0}, null);
         assertThrows(IllegalArgumentException.class, () -> quad(broken));
     }
 
     @Test
     void aTargetWhoseDeltaArraysDoNotMatchItsVerticesIsRefused() {
-        assertThrows(IllegalArgumentException.class,
-                () -> new MorphTarget("Bad", new int[]{0, 1}, new float[]{1, 0, 0}, null));
-        assertThrows(IllegalArgumentException.class,
-                () -> new MorphTarget("Bad", new int[]{0}, new float[]{1, 0, 0}, new float[]{1, 0}));
-        assertThrows(IllegalArgumentException.class,
-                () -> new MorphTarget("", new int[]{0}, new float[]{1, 0, 0}, null));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new MorphTarget("Bad", new int[] {0, 1}, new float[] {1, 0, 0}, null));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new MorphTarget("Bad", new int[] {0}, new float[] {1, 0, 0}, new float[] {1, 0}));
+        assertThrows(
+                IllegalArgumentException.class, () -> new MorphTarget("", new int[] {0}, new float[] {1, 0, 0}, null));
     }
 
     @Test
     void aTargetThatMovesNothingKnowsIt() {
-        assertTrue(new MorphTarget("Flat", new int[]{0}, new float[]{0, 0, 0}, null).isEmpty(1e-4f));
-        assertFalse(new MorphTarget("Real", new int[]{0}, new float[]{0, 0.5f, 0}, null).isEmpty(1e-4f));
-        assertFalse(new MorphTarget("NormalsOnly", new int[]{0}, new float[]{0, 0, 0},
-                new float[]{0, 1, 0}).isEmpty(1e-4f));
+        assertTrue(new MorphTarget("Flat", new int[] {0}, new float[] {0, 0, 0}, null).isEmpty(1e-4f));
+        assertFalse(new MorphTarget("Real", new int[] {0}, new float[] {0, 0.5f, 0}, null).isEmpty(1e-4f));
+        assertFalse(new MorphTarget("NormalsOnly", new int[] {0}, new float[] {0, 0, 0}, new float[] {0, 1, 0})
+                .isEmpty(1e-4f));
     }
 
     // The import side — sparseness, names and the delta bake — is tested through a real glTF file

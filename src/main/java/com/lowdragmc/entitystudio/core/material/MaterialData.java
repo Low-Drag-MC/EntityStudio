@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.core.material;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The {@code es:shader} kind of {@link Material}: <b>a shader, the parameters this material sets on it,
@@ -32,8 +31,8 @@ import java.util.Map;
  * @param params    the parameters this material overrides, by the shader's parameter name
  * @param state     the render state this material overrides
  */
-public record MaterialData(String name, String shaderRef, Map<String, MaterialValue> params,
-                           RenderStateOverrides state) implements Material {
+public record MaterialData(String name, String shaderRef, Map<String, MaterialValue> params, RenderStateOverrides state)
+        implements Material {
 
     /**
      * The built-in material that dresses a body in <b>the wearer's own skin</b>: a player's own
@@ -64,8 +63,8 @@ public record MaterialData(String name, String shaderRef, Map<String, MaterialVa
 
     /** The {@link #PLAYER} material: lit, base color bound to the wearer's skin. */
     public static MaterialData player() {
-        return defaultMaterial(PLAYER).withParam(BuiltinShaders.BASE_COLOR,
-                MaterialValue.texture(TextureBinding.PLAYER_SKIN));
+        return defaultMaterial(PLAYER)
+                .withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.PLAYER_SKIN));
     }
 
     /** The {@link #WORLD_UI} material: unlit, base color bound to the object's World UI. */
@@ -114,7 +113,7 @@ public record MaterialData(String name, String shaderRef, Map<String, MaterialVa
     public float[] color(String parameter) {
         MaterialValue value = param(parameter);
         if (value == null || value.type() != MaterialParamType.COLOR) {
-            return new float[]{1f, 1f, 1f, 1f};
+            return new float[] {1f, 1f, 1f, 1f};
         }
         return value.floats();
     }
@@ -218,7 +217,9 @@ public record MaterialData(String name, String shaderRef, Map<String, MaterialVa
      * slots on, and what two separately loaded copies of one asset agree on.
      */
     public boolean sameLook(MaterialData other) {
-        return other != null && shaderRef.equals(other.shaderRef) && params.equals(other.params)
+        return other != null
+                && shaderRef.equals(other.shaderRef)
+                && params.equals(other.params)
                 && state.equals(other.state);
     }
 }

@@ -13,7 +13,13 @@ import org.jetbrains.annotations.Nullable;
  * @param source the level a copy reads its chunks and entities from, or null for a stage of its own
  * @param flat   a superflat sky: its horizon is the world's floor, so a stage near the bottom does not look like a cave
  */
-record SandboxSetup(SimulationStage stage, Holder<DimensionType> type, ChunkGenerator generator,
-                    @Nullable ServerLevel source, boolean flat, Vec3 start, float startYaw, float startPitch,
-                    long dayTime) {
-}
+record SandboxSetup(
+        SimulationStage stage,
+        Holder<DimensionType> type,
+        ChunkGenerator generator,
+        @Nullable ServerLevel source,
+        boolean flat,
+        Vec3 start,
+        float startYaw,
+        float startPitch,
+        long dayTime) {}

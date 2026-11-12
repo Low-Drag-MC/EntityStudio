@@ -3,11 +3,10 @@ package com.lowdragmc.entitystudio.runtime.debug;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeDebugCommands;
-import net.minecraft.server.level.ServerPlayer;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.LinkedHashMap;
 import java.util.Map;
+import net.minecraft.server.level.ServerPlayer;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Every {@link ComponentCommand} anyone has registered.</b> Global and append-only, as {@link ComponentReadings} is: an id
@@ -19,8 +18,7 @@ public final class ComponentCommands {
     /** {@link #BY_ID}, replaced whole on registration — the network thread decodes while setup is long over. */
     private static volatile Map<String, ComponentCommand<?, ?>> byIdView = Map.of();
 
-    private ComponentCommands() {
-    }
+    private ComponentCommands() {}
 
     /**
      * Adds a command. Call it from common setup, on both sides.
@@ -32,8 +30,11 @@ public final class ComponentCommands {
         ComponentCommand<?, ?> existing = BY_ID.get(command.id());
         if (existing != null) {
             if (existing != command) {
-                WarnOnce.warn("debug-command-id-" + command.id(),
-                        "a debugger command '{}' is already registered ({}); {} was not added", command.id(), existing,
+                WarnOnce.warn(
+                        "debug-command-id-" + command.id(),
+                        "a debugger command '{}' is already registered ({}); {} was not added",
+                        command.id(),
+                        existing,
                         command);
             }
             return (ComponentCommand<C, A>) existing;
@@ -66,13 +67,18 @@ public final class ComponentCommands {
         try {
             invoke(command, asker, component, args);
         } catch (Exception | LinkageError e) {
-            WarnOnce.warn("debug-command-" + command.id(), "the debugger's '{}' command failed on {}: {}", command.id(),
-                    component, e);
+            WarnOnce.warn(
+                    "debug-command-" + command.id(),
+                    "the debugger's '{}' command failed on {}: {}",
+                    command.id(),
+                    component,
+                    e);
         }
     }
 
     @SuppressWarnings("unchecked")
-    private static <C, A> void invoke(ComponentCommand<C, A> command, ServerPlayer asker, Object component, Object args) {
+    private static <C, A> void invoke(
+            ComponentCommand<C, A> command, ServerPlayer asker, Object component, Object args) {
         command.run(asker, (C) component, (A) args);
     }
 }

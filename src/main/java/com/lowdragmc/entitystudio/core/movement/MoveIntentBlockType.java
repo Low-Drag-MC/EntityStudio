@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The identity of a {@link MoveIntentBlock} kind — what a producer passes to
@@ -157,8 +156,12 @@ public final class MoveIntentBlockType<T extends MoveIntentBlock> {
      *                               already has; a default that is not its pin's type; a button that is not one
      *                               BOOL; more than {@link #MAX_FIELDS} fields
      */
-    public MoveInputField declare(String fieldId, MoveInputField.Merge merge, List<MoveInputField.Pin> pins,
-                                  MoveInputField.Writer writer, MoveInputField.Reader reader) {
+    public MoveInputField declare(
+            String fieldId,
+            MoveInputField.Merge merge,
+            List<MoveInputField.Pin> pins,
+            MoveInputField.Writer writer,
+            MoveInputField.Reader reader) {
         return declare(fieldId, merge, pins, writer, reader, null);
     }
 
@@ -167,9 +170,13 @@ public final class MoveIntentBlockType<T extends MoveIntentBlock> {
      * a lock can take out of a request ({@link MoveInputField#lockable()}) — {@code clearer} says how. A field declared
      * without one is never offered to an Input Lock Window.
      */
-    public MoveInputField declare(String fieldId, MoveInputField.Merge merge, List<MoveInputField.Pin> pins,
-                                  MoveInputField.Writer writer, MoveInputField.Reader reader,
-                                  @Nullable MoveInputField.Clearer clearer) {
+    public MoveInputField declare(
+            String fieldId,
+            MoveInputField.Merge merge,
+            List<MoveInputField.Pin> pins,
+            MoveInputField.Writer writer,
+            MoveInputField.Reader reader,
+            @Nullable MoveInputField.Clearer clearer) {
         return declare(fieldId, merge, pins, writer, reader, clearer, false);
     }
 
@@ -177,10 +184,14 @@ public final class MoveIntentBlockType<T extends MoveIntentBlock> {
      * The same, for a button the simulation acts on as it goes down — a press, not a level
      * ({@link MoveInputField#waitsForRelease()}).
      */
-    public synchronized MoveInputField declare(String fieldId, MoveInputField.Merge merge,
-                                               List<MoveInputField.Pin> pins, MoveInputField.Writer writer,
-                                               MoveInputField.Reader reader,
-                                               @Nullable MoveInputField.Clearer clearer, boolean waitsForRelease) {
+    public synchronized MoveInputField declare(
+            String fieldId,
+            MoveInputField.Merge merge,
+            List<MoveInputField.Pin> pins,
+            MoveInputField.Writer writer,
+            MoveInputField.Reader reader,
+            @Nullable MoveInputField.Clearer clearer,
+            boolean waitsForRelease) {
         MoveInputField existing = field(fieldId);
         if (existing != null) {
             if (existing.merge() == merge && existing.pins().equals(pins)) {
@@ -193,10 +204,11 @@ public final class MoveIntentBlockType<T extends MoveIntentBlock> {
         }
         String where = id + "/" + fieldId;
         requireId(fieldId, where);
-        if (pins.isEmpty() || merge == MoveInputField.Merge.BUTTON
-                && (pins.size() != 1 || pins.get(0).type() != MoveInputField.ValueType.BOOL)) {
-            throw new IllegalStateException(where + ": a field has at least one pin, and a button "
-                    + "exactly one, of type BOOL");
+        if (pins.isEmpty()
+                || merge == MoveInputField.Merge.BUTTON
+                        && (pins.size() != 1 || pins.get(0).type() != MoveInputField.ValueType.BOOL)) {
+            throw new IllegalStateException(
+                    where + ": a field has at least one pin, and a button " + "exactly one, of type BOOL");
         }
         Set<String> taken = new HashSet<>();
         for (MoveInputField other : fields) {
@@ -221,7 +233,15 @@ public final class MoveIntentBlockType<T extends MoveIntentBlock> {
                         + "of " + id + " already is");
             }
         }
-        MoveInputField field = new MoveInputField(this, fieldId, fields.size(), pins, merge, writer, reader, clearer,
+        MoveInputField field = new MoveInputField(
+                this,
+                fieldId,
+                fields.size(),
+                pins,
+                merge,
+                writer,
+                reader,
+                clearer,
                 waitsForRelease && merge == MoveInputField.Merge.BUTTON);
         List<MoveInputField> grown = new ArrayList<>(fields);
         grown.add(field);
@@ -231,8 +251,8 @@ public final class MoveIntentBlockType<T extends MoveIntentBlock> {
 
     private static void requireId(String id, String where) {
         if (id == null || !ID.matcher(id).matches()) {
-            throw new IllegalStateException(where + ": '" + id + "' is not an id — lower snake case, as "
-                    + "'move' or 'control_rotation'");
+            throw new IllegalStateException(
+                    where + ": '" + id + "' is not an id — lower snake case, as " + "'move' or 'control_rotation'");
         }
     }
 

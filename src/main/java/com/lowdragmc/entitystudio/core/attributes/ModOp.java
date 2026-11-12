@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.core.attributes;
 
-
 import java.util.Locale;
 
 /**

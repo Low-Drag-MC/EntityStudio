@@ -6,12 +6,11 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.AIStimulus;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionListener;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>Prediction</b> (doc 50 §6) — Unreal's {@code UAISense_Prediction} ({@code AISense_Prediction.cpp:12-38}): asked, it
@@ -47,13 +46,15 @@ public final class PredictionSense extends AISense {
         for (PredictionEvent event : asked) {
             AIPerceptionComponent perception = AIPerceptionComponent.of(event.requestor());
             PerceptionListener listener = perception == null ? null : system.listener(perception);
-            if (listener == null || !listener.hasSense(ID) || event.predictedActor().isRemoved()) {
+            if (listener == null
+                    || !listener.hasSense(ID)
+                    || event.predictedActor().isRemoved()) {
                 continue;
             }
             Vec3 predicted = SightSense.targetLocation(event.predictedActor())
                     .add(velocity(event.predictedActor()).scale(event.timeToPredict()));
-            system.registerStimulus(listener, event.predictedActor(), AIStimulus.sensed(this, 1f, predicted,
-                    listener.location(), ""));
+            system.registerStimulus(
+                    listener, event.predictedActor(), AIStimulus.sensed(this, 1f, predicted, listener.location(), ""));
         }
         return SUSPEND;
     }

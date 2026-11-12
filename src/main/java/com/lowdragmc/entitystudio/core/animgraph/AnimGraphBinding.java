@@ -5,19 +5,17 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.ApplyAdditiveNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.MakeDynamicAdditiveNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
+import com.lowdragmc.entitystudio.core.clip.AdditiveSampler;
 import com.lowdragmc.entitystudio.core.clip.AdditiveType;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.BlendSpaceBinding;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.AdditiveSampler;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
-import com.lowdragmc.entitystudio.core.skeleton.BranchFilterWeights;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
+import com.lowdragmc.entitystudio.core.skeleton.BranchFilterWeights;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -45,6 +43,7 @@ public final class AnimGraphBinding {
      * transition needs it to know whether its numbers are times or weights.
      */
     private final BlendProfileMode[] profileModes;
+
     private final Map<String, BlendSpaceBinding> blendSpaces;
     private final List<String> diagnostics;
     /**
@@ -86,6 +85,7 @@ public final class AnimGraphBinding {
     /** The same, for a Blend Space Player whose asset pin is driven — see {@link #dynamicBlendSpace}. */
     private final java.util.concurrent.ConcurrentHashMap<String, Object> dynamicSpaces =
             new java.util.concurrent.ConcurrentHashMap<>();
+
     private final BlendSpaceResolver blendSpaceResolver;
     private static final Object UNRESOLVED = new Object();
     private static final int MAX_DYNAMIC_CLIPS = 16;
@@ -97,18 +97,26 @@ public final class AnimGraphBinding {
      * {@code -1} and the player skips it. The table — and every instance's curve array — is sized
      * at bind time, so a run-time clip can raise a known curve and cannot invent a new one.
      */
-    public record BoundClip(Clip clip, ClipBinding binding,
-                            @org.jetbrains.annotations.Nullable AdditiveSampler additive,
-                            int[] curveSlots) {
-    }
+    public record BoundClip(
+            Clip clip,
+            ClipBinding binding,
+            @org.jetbrains.annotations.Nullable AdditiveSampler additive,
+            int[] curveSlots) {}
 
-    private AnimGraphBinding(CompiledAnimGraph graph, Skeleton skeleton, Clip[] clips,
-                             ClipBinding[] clipBindings, AdditiveSampler[] additiveSamplers,
-                             float[][] profileWeights,
-                             BlendProfileMode[] profileModes,
-                             Map<String, BlendSpaceBinding> blendSpaces, List<String> diagnostics,
-                             String[] curveNames, java.util.IdentityHashMap<Clip, int[]> curveSlots,
-                             ClipResolver resolver, BlendSpaceResolver blendSpaceResolver) {
+    private AnimGraphBinding(
+            CompiledAnimGraph graph,
+            Skeleton skeleton,
+            Clip[] clips,
+            ClipBinding[] clipBindings,
+            AdditiveSampler[] additiveSamplers,
+            float[][] profileWeights,
+            BlendProfileMode[] profileModes,
+            Map<String, BlendSpaceBinding> blendSpaces,
+            List<String> diagnostics,
+            String[] curveNames,
+            java.util.IdentityHashMap<Clip, int[]> curveSlots,
+            ClipResolver resolver,
+            BlendSpaceResolver blendSpaceResolver) {
         this.resolver = resolver;
         this.blendSpaceResolver = blendSpaceResolver;
         this.graph = graph;
@@ -129,8 +137,8 @@ public final class AnimGraphBinding {
         return bind(graph, skeleton, resolver, name -> null);
     }
 
-    public static AnimGraphBinding bind(CompiledAnimGraph graph, Skeleton skeleton, ClipResolver resolver,
-                                        BlendSpaceResolver blendSpaceResolver) {
+    public static AnimGraphBinding bind(
+            CompiledAnimGraph graph, Skeleton skeleton, ClipResolver resolver, BlendSpaceResolver blendSpaceResolver) {
         List<String> diagnostics = new ArrayList<>();
         int clipCount = graph.clipCount();
         Clip[] clips = new Clip[clipCount];
@@ -152,7 +160,8 @@ public final class AnimGraphBinding {
             // base clip comes through the same resolver, so a mistyped reference is reported with
             // every other binding diagnostic rather than surfacing as a character folded in half.
             if (clip.additive().isAdditive()) {
-                Clip base = clip.additive().baseClipRef().isEmpty() ? null
+                Clip base = clip.additive().baseClipRef().isEmpty()
+                        ? null
                         : resolver.resolve(clip.additive().baseClipRef());
                 samplers[i] = AdditiveSampler.of(clip, bindings[i], skeleton, base);
                 if (samplers[i] != null && !samplers[i].issue().isEmpty()) {
@@ -170,8 +179,8 @@ public final class AnimGraphBinding {
             // table is a BlendProfile — one value per bone, later entries winning. Running the
             // filter through the profile's expansion is what silently threw its depths away.
             if (slot.inline() != null) {
-                profileWeights[i] = BranchFilterWeights.compute(skeleton,
-                        slot.inline().bones(), slot.inline().depths(), diagnostics::add);
+                profileWeights[i] = BranchFilterWeights.compute(
+                        skeleton, slot.inline().bones(), slot.inline().depths(), diagnostics::add);
                 profileModes[i] = BlendProfileMode.BLEND_MASK;
                 continue;
             }
@@ -179,8 +188,8 @@ public final class AnimGraphBinding {
             profileWeights[i] = profile.expand(skeleton, diagnostics::add);
             profileModes[i] = profile.mode();
         }
-        Map<String, BlendSpaceBinding> blendSpaces = bindBlendSpaces(graph, skeleton, resolver,
-                blendSpaceResolver, diagnostics);
+        Map<String, BlendSpaceBinding> blendSpaces =
+                bindBlendSpaces(graph, skeleton, resolver, blendSpaceResolver, diagnostics);
         List<String> curveNames = new ArrayList<>();
         java.util.IdentityHashMap<Clip, int[]> curveSlots = new java.util.IdentityHashMap<>();
         for (Clip clip : clips) {
@@ -194,8 +203,19 @@ public final class AnimGraphBinding {
             }
         }
         checkAdditiveSources(graph, clips, samplers, blendSpaces, diagnostics);
-        return new AnimGraphBinding(graph, skeleton, clips, bindings, samplers, profileWeights, profileModes,
-                blendSpaces, diagnostics, curveNames.toArray(new String[0]), curveSlots, resolver,
+        return new AnimGraphBinding(
+                graph,
+                skeleton,
+                clips,
+                bindings,
+                samplers,
+                profileWeights,
+                profileModes,
+                blendSpaces,
+                diagnostics,
+                curveNames.toArray(new String[0]),
+                curveSlots,
+                resolver,
                 blendSpaceResolver);
     }
 
@@ -223,25 +243,25 @@ public final class AnimGraphBinding {
             // remembered as a miss: a variable holding a deleted reference must not re-run the
             // library lookup on every frame of every entity
             store(ref, UNRESOLVED);
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("dynamic-clip:" + ref,
-                    "a graph variable names a clip that does not resolve: {}", ref);
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "dynamic-clip:" + ref, "a graph variable names a clip that does not resolve: {}", ref);
             return null;
         }
         ClipBinding clipBinding = ClipBinding.bind(clip, skeleton);
         // the same thing bind() reports for a clip the graph named itself — a clip chosen at run
         // time can be as wrong for this rig, and silence there is a character that just stops moving
         for (String joint : clipBinding.unresolvedJoints()) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("dynamic-clip-joint:" + ref + ":" + joint,
-                    "clip {}: joint not in skeleton: {}", ref, joint);
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "dynamic-clip-joint:" + ref + ":" + joint, "clip {}: joint not in skeleton: {}", ref, joint);
         }
         AdditiveSampler additive = null;
         if (clip.additive().isAdditive()) {
-            Clip base = clip.additive().baseClipRef().isEmpty() ? null
+            Clip base = clip.additive().baseClipRef().isEmpty()
+                    ? null
                     : resolver.resolve(clip.additive().baseClipRef());
             additive = AdditiveSampler.of(clip, clipBinding, skeleton, base);
             if (additive != null && !additive.issue().isEmpty()) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("dynamic-additive:" + ref,
-                        "{}", additive.issue());
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("dynamic-additive:" + ref, "{}", additive.issue());
             }
         }
         BoundClip bound = new BoundClip(clip, clipBinding, additive, mapCurvesOntoTable(clip));
@@ -291,9 +311,12 @@ public final class AnimGraphBinding {
      * because the symptom — a character folded in half, or an aim offset that does nothing — says
      * nothing at all about which clip was mismarked.
      */
-    private static void checkAdditiveSources(CompiledAnimGraph graph, Clip[] clips, AdditiveSampler[] samplers,
-                                             Map<String, BlendSpaceBinding> blendSpaces,
-                                             List<String> diagnostics) {
+    private static void checkAdditiveSources(
+            CompiledAnimGraph graph,
+            Clip[] clips,
+            AdditiveSampler[] samplers,
+            Map<String, BlendSpaceBinding> blendSpaces,
+            List<String> diagnostics) {
         for (AnimNode root : graph.allRoots()) {
             root.visitSubtree(node -> {
                 if (!(node instanceof ApplyAdditiveNode apply)) {
@@ -327,8 +350,8 @@ public final class AnimGraphBinding {
         }
     }
 
-    private static void checkAdditiveClip(@org.jetbrains.annotations.Nullable Clip clip,
-                                          boolean wantsMeshSpace, List<String> diagnostics) {
+    private static void checkAdditiveClip(
+            @org.jetbrains.annotations.Nullable Clip clip, boolean wantsMeshSpace, List<String> diagnostics) {
         if (clip == null) {
             return;
         }
@@ -357,10 +380,10 @@ public final class AnimGraphBinding {
      * profile leaves the crossfade exactly as it was — in both cases "as if the author had not set
      * one", which is the only degradation that cannot be mistaken for an authored intent.
      */
-    private static BlendProfile resolveProfile(BlendProfileSlot slot, Skeleton skeleton,
-                                               List<String> diagnostics) {
+    private static BlendProfile resolveProfile(BlendProfileSlot slot, Skeleton skeleton, List<String> diagnostics) {
         BlendProfileMode neutral = slot.usage() == BlendProfileSlot.Usage.MASK
-                ? BlendProfileMode.BLEND_MASK : BlendProfileMode.TIME_FACTOR;
+                ? BlendProfileMode.BLEND_MASK
+                : BlendProfileMode.TIME_FACTOR;
         if (slot.name().isEmpty()) {
             return BlendProfile.empty("", neutral);
         }
@@ -381,20 +404,21 @@ public final class AnimGraphBinding {
             // whatsoever. One message for both used to promise that unlisted bones would take 0 —
             // the author then watched an ordinary crossfade and had no way to tell whether the
             // warning or the picture was lying.
-            diagnostics.add(resolved.mode() == BlendProfileMode.BLEND_MASK
-                    ? "blend profile '" + slot.name() + "' is a BLEND_MASK used as a "
-                            + slot.usage() + "; it is IGNORED — the transition is an ordinary "
-                            + "whole-skeleton crossfade. Use a TIME_FACTOR or WEIGHT_FACTOR table."
-                    : "blend profile '" + slot.name() + "' is a " + resolved.mode()
-                            + " profile used as a " + slot.usage()
-                            + "; unlisted bones will take " + resolved.mode().defaultScale());
+            diagnostics.add(
+                    resolved.mode() == BlendProfileMode.BLEND_MASK
+                            ? "blend profile '" + slot.name() + "' is a BLEND_MASK used as a "
+                                    + slot.usage() + "; it is IGNORED — the transition is an ordinary "
+                                    + "whole-skeleton crossfade. Use a TIME_FACTOR or WEIGHT_FACTOR table."
+                            : "blend profile '" + slot.name() + "' is a " + resolved.mode()
+                                    + " profile used as a " + slot.usage()
+                                    + "; unlisted bones will take "
+                                    + resolved.mode().defaultScale());
         }
         return resolved;
     }
 
     /** Interns one clip's curve names and records its own order → binding order map. */
-    private static void indexCurves(Clip clip, List<String> names,
-                                    java.util.IdentityHashMap<Clip, int[]> slots) {
+    private static void indexCurves(Clip clip, List<String> names, java.util.IdentityHashMap<Clip, int[]> slots) {
         if (clip == null || slots.containsKey(clip)) {
             return;
         }
@@ -417,10 +441,12 @@ public final class AnimGraphBinding {
      * actually be out of date, so reading it directly cannot fall out of sync with what the graph
      * really contains.
      */
-    private static Map<String, BlendSpaceBinding> bindBlendSpaces(CompiledAnimGraph graph, Skeleton skeleton,
-                                                                  ClipResolver clipResolver,
-                                                                  BlendSpaceResolver resolver,
-                                                                  List<String> diagnostics) {
+    private static Map<String, BlendSpaceBinding> bindBlendSpaces(
+            CompiledAnimGraph graph,
+            Skeleton skeleton,
+            ClipResolver clipResolver,
+            BlendSpaceResolver resolver,
+            List<String> diagnostics) {
         // insertion-ordered: the curve name table is built by walking this, and an index order that
         // depended on hash iteration would differ between two runs of the same build
         Map<String, BlendSpaceBinding> bound = new java.util.LinkedHashMap<>();
@@ -485,8 +511,8 @@ public final class AnimGraphBinding {
         BlendSpace space = blendSpaceResolver.resolve(ref);
         if (space == null) {
             storeSpace(ref, UNRESOLVED);
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("dynamic-space:" + ref,
-                    "a graph variable names a blend space that does not resolve: {}", ref);
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "dynamic-space:" + ref, "a graph variable names a blend space that does not resolve: {}", ref);
             return null;
         }
         BlendSpaceBinding binding = BlendSpaceBinding.bind(space, skeleton, resolver::resolve);

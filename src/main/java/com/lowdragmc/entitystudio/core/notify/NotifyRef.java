@@ -21,8 +21,14 @@ package com.lowdragmc.entitystudio.core.notify;
  * @param montageInstanceId which montage play produced it, or {@code 0} from a clip player —
  *                          Unreal's {@code FAnimNotifyMontageInstanceContext}
  */
-public record NotifyRef(NotifyEvent event, Object source, String sourceName, float weight, float atTime,
-                        boolean reachedEnd, int montageInstanceId) {
+public record NotifyRef(
+        NotifyEvent event,
+        Object source,
+        String sourceName,
+        float weight,
+        float atTime,
+        boolean reachedEnd,
+        int montageInstanceId) {
 
     /**
      * Whether two refs name one state window: the same event ({@link NotifyEvent#id()}) of the
@@ -36,7 +42,8 @@ public record NotifyRef(NotifyEvent event, Object source, String sourceName, flo
     }
 
     public boolean sameWindow(int montageInstanceId, String sourceName, NotifyEvent event) {
-        return this.montageInstanceId == montageInstanceId && this.event.id() == event.id()
+        return this.montageInstanceId == montageInstanceId
+                && this.event.id() == event.id()
                 && this.sourceName.equals(sourceName);
     }
 }

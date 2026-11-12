@@ -46,8 +46,7 @@ public final class MoveEnv {
      * <b>Gravity, this step</b>, blocks/s², world space — Unreal's {@code GetGravityAcceleration}: the
      * state's override, zero included, or {@link #gravity} pointing down. Resolved with {@link #up}.
      */
-    public final org.joml.Vector3f gravityAcceleration =
-            new org.joml.Vector3f(0f, -VANILLA_GRAVITY, 0f);
+    public final org.joml.Vector3f gravityAcceleration = new org.joml.Vector3f(0f, -VANILLA_GRAVITY, 0f);
 
     /** Resolves {@link #up} and {@link #gravityAcceleration} from what the state overrides. */
     public void resolveGravity(GravityOverrides overrides) {

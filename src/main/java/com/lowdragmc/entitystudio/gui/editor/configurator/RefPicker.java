@@ -17,14 +17,13 @@ import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What an object or component reference points at</b>, picked from the prefab's own tree: None first, then the
@@ -38,10 +37,14 @@ public final class RefPicker extends ItemLibraryPanel<RefPicker.Entry> {
     /** Picks an object ({@code accepts} null) or a component of one of these classes. */
     @Nullable
     private final List<Class<? extends ESComponent>> accepts;
+
     private final ESObject root;
 
-    private RefPicker(UIElement host, ESObject root, @Nullable List<Class<? extends ESComponent>> accepts,
-                      @Nullable Object current) {
+    private RefPicker(
+            UIElement host,
+            ESObject root,
+            @Nullable List<Class<? extends ESComponent>> accepts,
+            @Nullable Object current) {
         super(host, Entry::root);
         this.root = root;
         this.accepts = accepts;
@@ -64,9 +67,14 @@ public final class RefPicker extends ItemLibraryPanel<RefPicker.Entry> {
      * Opens the picker at the cursor over {@code root}'s tree; {@code onPicked} is handed the object or component chosen,
      * or null for None — nothing when it is dismissed.
      */
-    public static void show(UIElement host, float x, float y, ESObject root,
-                            @Nullable List<Class<? extends ESComponent>> accepts, @Nullable Object current,
-                            Consumer<@Nullable Object> onPicked) {
+    public static void show(
+            UIElement host,
+            float x,
+            float y,
+            ESObject root,
+            @Nullable List<Class<? extends ESComponent>> accepts,
+            @Nullable Object current,
+            Consumer<@Nullable Object> onPicked) {
         new RefPicker(host, root, accepts, current).show(x, y, picked -> {
             if (picked != null && picked.pickable) {
                 onPicked.accept(picked.target);
@@ -89,7 +97,9 @@ public final class RefPicker extends ItemLibraryPanel<RefPicker.Entry> {
     private void addObject(TreeBuilder<Entry, Void> builder, ESObject object, Predicate<Entry> matches) {
         Entry row = Entry.of(object, accepts == null);
         List<Entry> components = components(object, matches);
-        List<ESObject> children = object.childObjects().stream().filter(child -> offers(child, matches)).toList();
+        List<ESObject> children = object.childObjects().stream()
+                .filter(child -> offers(child, matches))
+                .toList();
         if (components.isEmpty() && children.isEmpty()) {
             builder.leaf(row, null);
             return;
@@ -102,7 +112,9 @@ public final class RefPicker extends ItemLibraryPanel<RefPicker.Entry> {
 
     /** Whether {@code object} or anything under it is offered and matches. */
     private boolean offers(ESObject object, Predicate<Entry> matches) {
-        boolean self = accepts == null ? matches.test(Entry.of(object, true)) : !components(object, matches).isEmpty();
+        boolean self = accepts == null
+                ? matches.test(Entry.of(object, true))
+                : !components(object, matches).isEmpty();
         return self || object.childObjects().stream().anyMatch(child -> offers(child, matches));
     }
 
@@ -199,21 +211,27 @@ public final class RefPicker extends ItemLibraryPanel<RefPicker.Entry> {
                 }
             }
         }
-        return new int[]{index, Math.max(same, 1)};
+        return new int[] {index, Math.max(same, 1)};
     }
 
     /** One row: None, an object, or a component. */
     public static final class Entry implements ILibraryItem {
         @Nullable
         final Object target;
+
         final boolean pickable;
         private final IGuiTexture icon;
         private final Component name;
         final String searchable;
         final String uiId;
 
-        private Entry(@Nullable Object target, boolean pickable, IGuiTexture icon, Component name, String searchable,
-                      String uiId) {
+        private Entry(
+                @Nullable Object target,
+                boolean pickable,
+                IGuiTexture icon,
+                Component name,
+                String searchable,
+                String uiId) {
             this.target = target;
             this.pickable = pickable;
             this.icon = icon;
@@ -227,14 +245,23 @@ public final class RefPicker extends ItemLibraryPanel<RefPicker.Entry> {
         }
 
         static Entry of(ESObject object, boolean pickable) {
-            return new Entry(object, pickable, iconOf(object), Component.literal(object.name()), object.name(),
+            return new Entry(
+                    object,
+                    pickable,
+                    iconOf(object),
+                    Component.literal(object.name()),
+                    object.name(),
                     idOf(object.name()));
         }
 
         static Entry of(ESComponent component, ESObject owner) {
             Component name = nameOf(component);
             int[] place = placeOf(component);
-            return new Entry(component, true, ComponentIcons.of(component.componentType()), name,
+            return new Entry(
+                    component,
+                    true,
+                    ComponentIcons.of(component.componentType()),
+                    name,
                     owner.name() + " " + name.getString() + " " + component.type(),
                     idOf(owner.name()) + "_" + component.type() + (place[1] > 1 ? "_" + place[0] : ""));
         }

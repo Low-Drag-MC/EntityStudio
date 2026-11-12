@@ -80,13 +80,21 @@ public final class WaitAttributeChangeTask implements AbilityTask {
     private final float comparisonValue;
     private final boolean triggerOnce;
     private final AbilitySystemComponent watched;
+
     @Nullable
     private AttributeContainer.Listener listener;
+
     private boolean answered;
 
-    private WaitAttributeChangeTask(AbilityActivation run, @Nullable AttributeRef attribute, @Nullable GameplayTag withTag,
-                                    @Nullable GameplayTag withoutTag, @Nullable Comparison comparison,
-                                    float comparisonValue, boolean triggerOnce, @Nullable Entity externalOwner) {
+    private WaitAttributeChangeTask(
+            AbilityActivation run,
+            @Nullable AttributeRef attribute,
+            @Nullable GameplayTag withTag,
+            @Nullable GameplayTag withoutTag,
+            @Nullable Comparison comparison,
+            float comparisonValue,
+            boolean triggerOnce,
+            @Nullable Entity externalOwner) {
         this.run = run;
         this.attribute = attribute == null ? AttributeRef.EMPTY : attribute;
         this.withTag = withTag == null ? GameplayTag.NONE : withTag;
@@ -94,7 +102,8 @@ public final class WaitAttributeChangeTask implements AbilityTask {
         this.comparison = comparison == null ? Comparison.NONE : comparison;
         this.comparisonValue = comparisonValue;
         this.triggerOnce = triggerOnce;
-        // an owner with no ability system is no owner: Unreal's GetFocusedASC falls back to the ability's own (:26, :116)
+        // an owner with no ability system is no owner: Unreal's GetFocusedASC falls back to the ability's own (:26,
+        // :116)
         AbilitySystemComponent external = externalOwner == null ? null : AbilitySystems.of(externalOwner);
         this.watched = external != null ? external : run.system();
     }
@@ -112,11 +121,21 @@ public final class WaitAttributeChangeTask implements AbilityTask {
      */
     @ScriptCallable
     public static WaitAttributeChangeTask waitForAttributeChange(
-            @ScriptPin(hidden = true) AbilityActivation owningAbility, AttributeRef attribute, GameplayTag withSrcTag,
-            GameplayTag withoutSrcTag, @ScriptPin(defaultValue = "true") boolean triggerOnce,
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            AttributeRef attribute,
+            GameplayTag withSrcTag,
+            GameplayTag withoutSrcTag,
+            @ScriptPin(defaultValue = "true") boolean triggerOnce,
             @Nullable Entity optionalExternalOwner) {
-        return new WaitAttributeChangeTask(owningAbility, attribute, withSrcTag, withoutSrcTag, Comparison.NONE, 0f,
-                triggerOnce, optionalExternalOwner);
+        return new WaitAttributeChangeTask(
+                owningAbility,
+                attribute,
+                withSrcTag,
+                withoutSrcTag,
+                Comparison.NONE,
+                0f,
+                triggerOnce,
+                optionalExternalOwner);
     }
 
     /**
@@ -134,18 +153,31 @@ public final class WaitAttributeChangeTask implements AbilityTask {
      */
     @ScriptCallable
     public static WaitAttributeChangeTask waitForAttributeChangeWithComparison(
-            @ScriptPin(hidden = true) AbilityActivation owningAbility, AttributeRef inAttribute, GameplayTag inWithTag,
-            GameplayTag inWithoutTag, Comparison inComparisonType, float inComparisonValue,
-            @ScriptPin(defaultValue = "true") boolean triggerOnce, @Nullable Entity optionalExternalOwner) {
-        return new WaitAttributeChangeTask(owningAbility, inAttribute, inWithTag, inWithoutTag, inComparisonType,
-                inComparisonValue, triggerOnce, optionalExternalOwner);
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            AttributeRef inAttribute,
+            GameplayTag inWithTag,
+            GameplayTag inWithoutTag,
+            Comparison inComparisonType,
+            float inComparisonValue,
+            @ScriptPin(defaultValue = "true") boolean triggerOnce,
+            @Nullable Entity optionalExternalOwner) {
+        return new WaitAttributeChangeTask(
+                owningAbility,
+                inAttribute,
+                inWithTag,
+                inWithoutTag,
+                inComparisonType,
+                inComparisonValue,
+                triggerOnce,
+                optionalExternalOwner);
     }
 
     @Override
     public void activate() {
         if (attribute.isEmpty()) {
-            WarnOnce.warn("ability-task-no-attribute", "[es] Wait For Attribute Change was given no attribute, so it "
-                    + "watches nothing");
+            WarnOnce.warn(
+                    "ability-task-no-attribute",
+                    "[es] Wait For Attribute Change was given no attribute, so it " + "watches nothing");
             return;
         }
         String id = attribute.id();

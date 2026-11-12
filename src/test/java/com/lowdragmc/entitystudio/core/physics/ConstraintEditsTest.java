@@ -1,16 +1,15 @@
 package com.lowdragmc.entitystudio.core.physics;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.physics.gen.GeneratorSettings;
 import com.lowdragmc.entitystudio.core.physics.gen.PhysicsAssetGenerator;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.test.gametest.PhysicsTestModels;
+import java.util.Set;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import java.util.Set;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /** <b>The editor's constraint commands</b> (doc 56 §17.12, 2c-2): UE's Ctrl+Y, Snap, Reset, Q, 1 / 2 / 3, 4 and presets. */
 class ConstraintEditsTest {
@@ -53,7 +52,8 @@ class ConstraintEditsTest {
         assertEquals(new Vector3f(), first.childPosition, "at the child bone's origin");
         assertEquals(new Quaternionf(), first.childRotation, "the child bone's axes");
         assertAtRest(first, skeleton);
-        assertFalse(asset.collides("braid_5", "head", null), "the joined pair collides no more (UE's InitConstraintSetup)");
+        assertFalse(
+                asset.collides("braid_5", "head", null), "the joined pair collides no more (UE's InitConstraintSetup)");
         assertNull(ConstraintEdits.make(asset, skeleton, "head", "head"), "a body cannot hang from itself");
     }
 
@@ -111,7 +111,9 @@ class ConstraintEditsTest {
 
         ConstraintEdits.cycleOrientation(joint, skeleton);
 
-        assertTrue(Math.abs(ConstraintEdits.restTurn(joint, skeleton).dot(turnWas)) > 1 - 1e-5f, "the angles as they were");
+        assertTrue(
+                Math.abs(ConstraintEdits.restTurn(joint, skeleton).dot(turnWas)) > 1 - 1e-5f,
+                "the angles as they were");
         Vector3f newX = joint.parentRotation.transform(new Vector3f(1, 0, 0));
         Vector3f oldY = parentWas.transform(new Vector3f(0, 1, 0));
         assertTrue(newX.distance(oldY) < 1e-5f, "x where y was: " + newX + " against " + oldY);
@@ -134,13 +136,14 @@ class ConstraintEditsTest {
 
         ConstraintProfile q = new ConstraintProfile();
         JointMotion[][] expected = {
-                {JointMotion.LIMITED, JointMotion.LOCKED, JointMotion.LOCKED},
-                {JointMotion.LOCKED, JointMotion.LIMITED, JointMotion.LOCKED},
-                {JointMotion.LOCKED, JointMotion.LOCKED, JointMotion.LIMITED},
-                {JointMotion.LIMITED, JointMotion.LOCKED, JointMotion.LOCKED}};
+            {JointMotion.LIMITED, JointMotion.LOCKED, JointMotion.LOCKED},
+            {JointMotion.LOCKED, JointMotion.LIMITED, JointMotion.LOCKED},
+            {JointMotion.LOCKED, JointMotion.LOCKED, JointMotion.LIMITED},
+            {JointMotion.LIMITED, JointMotion.LOCKED, JointMotion.LOCKED}
+        };
         for (JointMotion[] press : expected) {
             ConstraintEdits.cycleActive(q);
-            assertArrayEquals(press, new JointMotion[]{q.swing1Motion, q.swing2Motion, q.twistMotion});
+            assertArrayEquals(press, new JointMotion[] {q.swing1Motion, q.swing2Motion, q.twistMotion});
         }
     }
 
@@ -192,7 +195,8 @@ class ConstraintEditsTest {
         PhysicsAsset asset = braidAsset(model);
         PhysicsConstraint joint = asset.constraint("braid_3");
         assertNotNull(joint);
-        assertTrue(joint.provenance.isGenerated() && joint.provenance.overrides().isEmpty());
+        assertTrue(
+                joint.provenance.isGenerated() && joint.provenance.overrides().isEmpty());
 
         PhysicsConstraint before = joint.copy();
         joint.profile.upperTwistLimit = 140;

@@ -1,15 +1,14 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.fail;
+
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.TestLog;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * <b>Unreal's test harness, ported</b> ({@code ue-test-suite.md} §2): a schema with no context and settable selection rules,
@@ -20,11 +19,11 @@ import static org.junit.jupiter.api.Assertions.fail;
  */
 final class StateTreeTestSupport {
 
-    private StateTreeTestSupport() {
-    }
+    private StateTreeTestSupport() {}
 
     /** {@code Test.StateTree.Tag} … {@code Tag6}: siblings, none under another. */
     static final GameplayTag TAG1 = GameplayTag.of("Test.StateTree.Tag");
+
     static final GameplayTag TAG2 = GameplayTag.of("Test.StateTree.Tag2");
     static final GameplayTag TAG3 = GameplayTag.of("Test.StateTree.Tag3");
     static final GameplayTag TAG4 = GameplayTag.of("Test.StateTree.Tag4");

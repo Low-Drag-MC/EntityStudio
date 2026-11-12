@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.core.montage;
 
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import org.jetbrains.annotations.Nullable;
-
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A clip played as a montage</b> — Unreal's dynamic montage ({@code UAnimMontage::CreateSlotAnimationAsDynamicMontage},
@@ -108,9 +107,11 @@ public record DynamicMontage(String clip, String slot, float blendIn, float blen
         }
         DynamicMontage recipe;
         try {
-            recipe = new DynamicMontage(body.substring(at[3] + 1),
+            recipe = new DynamicMontage(
+                    body.substring(at[3] + 1),
                     URLDecoder.decode(body.substring(0, at[0]), StandardCharsets.UTF_8),
-                    Float.parseFloat(body.substring(at[0] + 1, at[1])), Float.parseFloat(body.substring(at[1] + 1, at[2])),
+                    Float.parseFloat(body.substring(at[0] + 1, at[1])),
+                    Float.parseFloat(body.substring(at[1] + 1, at[2])),
                     Float.parseFloat(body.substring(at[2] + 1, at[3])));
         } catch (IllegalArgumentException e) {
             return null;
@@ -158,8 +159,17 @@ public record DynamicMontage(String clip, String slot, float blendIn, float blen
                 segments.add(new MontageSegment(clip, clipLength * fullPlays, 0f, clipLength * part, 1f, 1));
             }
         }
-        return new Montage(ref(), Montage.DEFAULT_GROUP, List.of(new MontageSlotTrack(slot, segments)),
-                Montage.defaultSections(), new MontageBlend(blendIn), new MontageBlend(blendOut),
-                Montage.BLEND_OUT_TRIGGER_DEFAULT, true, "", 0, new NotifyEvent[0]);
+        return new Montage(
+                ref(),
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(slot, segments)),
+                Montage.defaultSections(),
+                new MontageBlend(blendIn),
+                new MontageBlend(blendOut),
+                Montage.BLEND_OUT_TRIGGER_DEFAULT,
+                true,
+                "",
+                0,
+                new NotifyEvent[0]);
     }
 }

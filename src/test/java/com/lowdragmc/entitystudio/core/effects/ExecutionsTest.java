@@ -1,19 +1,18 @@
 package com.lowdragmc.entitystudio.core.effects;
 
-import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
-import com.lowdragmc.entitystudio.core.attributes.ModOp;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * {@link Executions}, {@link ExecutionDef} and the built-in {@link DamageExecution} — the M3a
@@ -50,7 +49,7 @@ class ExecutionsTest {
      */
     @Test
     void resettingForTestsForgetsWhatATestAddedAndKeepsTheBuiltIns() {
-        Executions.define("test:temporary", (context, output) -> { });
+        Executions.define("test:temporary", (context, output) -> {});
         assertTrue(Executions.has("test:temporary"));
 
         Executions.resetForTests();
@@ -67,7 +66,9 @@ class ExecutionsTest {
     @Test
     void anUnregisteredCalculationChangesNothingAndDoesNotThrow() {
         Body body = new Body();
-        EffectDef effect = EffectDef.builder("es:mystery").execution("nobody:registered_this").build();
+        EffectDef effect = EffectDef.builder("es:mystery")
+                .execution("nobody:registered_this")
+                .build();
 
         body.effects.apply(EffectSpec.of(effect), 0);
 
@@ -86,8 +87,8 @@ class ExecutionsTest {
     void anExecutionSeesWhatTheModifiersAlreadyDid() {
         Body body = new Body().with(AttributeSets.ARMOR, 10f);
         List<Float> armourSeen = new ArrayList<>();
-        Executions.define("test:watch_armour",
-                (context, output) -> armourSeen.add(context.captureTarget(AttributeSets.ARMOR)));
+        Executions.define(
+                "test:watch_armour", (context, output) -> armourSeen.add(context.captureTarget(AttributeSets.ARMOR)));
 
         EffectDef effect = EffectDef.builder("es:sunder")
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -6f))
@@ -117,15 +118,20 @@ class ExecutionsTest {
             }
         });
         List<Float> seenByCalculation = new ArrayList<>();
-        Executions.define("test:watch_armour",
+        Executions.define(
+                "test:watch_armour",
                 (context, output) -> seenByCalculation.add(context.captureTarget(AttributeSets.ARMOR)));
 
-        ExecutionDef def = new ExecutionDef("test:watch_armour", GameplayTagContainer.EMPTY,
+        ExecutionDef def = new ExecutionDef(
+                "test:watch_armour",
+                GameplayTagContainer.EMPTY,
                 List.of(ScopedModifier.over(
                         AttributeCapture.of(AttributeSets.ARMOR, AttributeCapture.Side.TARGET, false),
-                        ModOp.ADD_BASE, EffectMagnitude.constant(-6f))),
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.constant(-6f))),
                 List.of());
-        body.effects.apply(EffectSpec.of(EffectDef.builder("es:pierce").execution(def).build()), 0);
+        body.effects.apply(
+                EffectSpec.of(EffectDef.builder("es:pierce").execution(def).build()), 0);
 
         assertEquals(4f, seenByCalculation.getFirst(), EPS, "the calculation saw it lowered");
         assertEquals(10f, body.armour(), EPS, "and the armour itself never moved");
@@ -147,19 +153,22 @@ class ExecutionsTest {
         List<Float> sourceSide = new ArrayList<>();
         List<Float> targetSide = new ArrayList<>();
         Executions.define("test:both_sides", (context, output) -> {
-            sourceSide.add(context.capture(AttributeCapture.of(AttributeSets.ARMOR,
-                    AttributeCapture.Side.SOURCE, true)));
-            targetSide.add(context.capture(AttributeCapture.of(AttributeSets.ARMOR,
-                    AttributeCapture.Side.TARGET, false)));
+            sourceSide.add(
+                    context.capture(AttributeCapture.of(AttributeSets.ARMOR, AttributeCapture.Side.SOURCE, true)));
+            targetSide.add(
+                    context.capture(AttributeCapture.of(AttributeSets.ARMOR, AttributeCapture.Side.TARGET, false)));
         });
 
-        ExecutionDef def = new ExecutionDef("test:both_sides", GameplayTagContainer.EMPTY,
+        ExecutionDef def = new ExecutionDef(
+                "test:both_sides",
+                GameplayTagContainer.EMPTY,
                 List.of(ScopedModifier.over(
                         AttributeCapture.of(AttributeSets.ARMOR, AttributeCapture.Side.TARGET, false),
-                        ModOp.ADD_BASE, EffectMagnitude.constant(-6f))),
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.constant(-6f))),
                 List.of());
-        EffectSpec spec = new EffectSpec(EffectDef.builder("es:pierce").execution(def).build(),
-                1, EffectContext.NONE, attacker.attributes);
+        EffectSpec spec = new EffectSpec(
+                EffectDef.builder("es:pierce").execution(def).build(), 1, EffectContext.NONE, attacker.attributes);
         victim.effects.apply(spec, 0);
 
         assertEquals(4f, targetSide.getFirst(), EPS, "the target's armour was lowered");
@@ -171,14 +180,17 @@ class ExecutionsTest {
     void aTransientCarriesAPerEffectParameterIntoASharedCalculation() {
         Body body = new Body();
         List<Float> seen = new ArrayList<>();
-        Executions.define("test:read_transient",
-                (context, output) -> seen.add(context.transientValue("multiplier", 1f)));
+        Executions.define(
+                "test:read_transient", (context, output) -> seen.add(context.transientValue("multiplier", 1f)));
 
-        ExecutionDef def = new ExecutionDef("test:read_transient", GameplayTagContainer.EMPTY,
-                List.of(ScopedModifier.transientValue("multiplier", ModOp.MULTIPLY_ADDITIVE,
-                        EffectMagnitude.constant(2f))),
+        ExecutionDef def = new ExecutionDef(
+                "test:read_transient",
+                GameplayTagContainer.EMPTY,
+                List.of(ScopedModifier.transientValue(
+                        "multiplier", ModOp.MULTIPLY_ADDITIVE, EffectMagnitude.constant(2f))),
                 List.of());
-        body.effects.apply(EffectSpec.of(EffectDef.builder("es:crit").execution(def).build()), 0);
+        body.effects.apply(
+                EffectSpec.of(EffectDef.builder("es:crit").execution(def).build()), 0);
 
         assertEquals(2f, seen.getFirst(), EPS);
     }
@@ -188,11 +200,14 @@ class ExecutionsTest {
     void aTransientNobodySetReadsAsTheFallback() {
         Body body = new Body();
         List<Float> seen = new ArrayList<>();
-        Executions.define("test:read_transient",
-                (context, output) -> seen.add(context.transientValue("multiplier", 1f)));
+        Executions.define(
+                "test:read_transient", (context, output) -> seen.add(context.transientValue("multiplier", 1f)));
 
-        body.effects.apply(EffectSpec.of(
-                EffectDef.builder("es:plain").execution("test:read_transient").build()), 0);
+        body.effects.apply(
+                EffectSpec.of(EffectDef.builder("es:plain")
+                        .execution("test:read_transient")
+                        .build()),
+                0);
 
         assertEquals(1f, seen.getFirst(), EPS);
     }
@@ -203,12 +218,13 @@ class ExecutionsTest {
     void theRowsPassedInTagsReachTheCalculation() {
         Body body = new Body();
         List<Boolean> sawIt = new ArrayList<>();
-        Executions.define("test:read_tags",
+        Executions.define(
+                "test:read_tags",
                 (context, output) -> sawIt.add(context.passedInTags().hasTag(BURNING)));
 
-        ExecutionDef def = new ExecutionDef("test:read_tags",
-                GameplayTagContainer.of(BURNING), List.of(), List.of());
-        body.effects.apply(EffectSpec.of(EffectDef.builder("es:scorch").execution(def).build()), 0);
+        ExecutionDef def = new ExecutionDef("test:read_tags", GameplayTagContainer.of(BURNING), List.of(), List.of());
+        body.effects.apply(
+                EffectSpec.of(EffectDef.builder("es:scorch").execution(def).build()), 0);
 
         assertTrue(sawIt.getFirst());
     }
@@ -217,10 +233,13 @@ class ExecutionsTest {
     void theCalculationReadsWhatTheAbilitySetByTag() {
         Body body = new Body();
         List<Float> seen = new ArrayList<>();
-        Executions.define("test:read_caller",
+        Executions.define(
+                "test:read_caller",
                 (context, output) -> seen.add(context.setByCaller(DamageExecution.DAMAGE_CALLER, -1f)));
 
-        EffectSpec spec = EffectSpec.of(EffectDef.builder("es:strike").execution("test:read_caller").build())
+        EffectSpec spec = EffectSpec.of(EffectDef.builder("es:strike")
+                        .execution("test:read_caller")
+                        .build())
                 .setByCaller(DamageExecution.DAMAGE_CALLER, 7f);
         body.effects.apply(spec, 0);
 
@@ -234,8 +253,10 @@ class ExecutionsTest {
         Body body = new Body();
         Executions.define("test:burn", (context, output) -> output.add(AttributeSets.HEALTH, -4f));
 
-        body.effects.apply(EffectSpec.of(
-                EffectDef.builder("es:burn").execution("test:burn").build()), 0);
+        body.effects.apply(
+                EffectSpec.of(
+                        EffectDef.builder("es:burn").execution("test:burn").build()),
+                0);
 
         assertEquals(16f, body.health(), EPS);
     }
@@ -246,8 +267,10 @@ class ExecutionsTest {
         Body body = new Body();
         Executions.define("test:exotic", (context, output) -> output.add("mod:mana", -4f));
 
-        body.effects.apply(EffectSpec.of(
-                EffectDef.builder("es:drain").execution("test:exotic").build()), 0);
+        body.effects.apply(
+                EffectSpec.of(
+                        EffectDef.builder("es:drain").execution("test:exotic").build()),
+                0);
 
         assertEquals(20f, body.health(), EPS);
     }
@@ -267,9 +290,12 @@ class ExecutionsTest {
         Body body = new Body();
         Executions.define("test:tick", (context, output) -> output.add(AttributeSets.HEALTH, -1f));
 
-        EffectDef effect = EffectDef.builder("es:bleed").lasting(10f).every(1f, false)
+        EffectDef effect = EffectDef.builder("es:bleed")
+                .lasting(10f)
+                .every(1f, false)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0)
-                .execution("test:tick").build();
+                .execution("test:tick")
+                .build();
         body.effects.apply(EffectSpec.of(effect), 0);
         body.effects.tick(1f);
         assertEquals(19f, body.health(), EPS, "one stack, one point");
@@ -286,13 +312,15 @@ class ExecutionsTest {
     @Test
     void aCalculationThatHandledStacksItselfIsNotScaledAgain() {
         Body body = new Body();
-        Executions.define("test:flat", (context, output) -> output
-                .add(AttributeSets.HEALTH, -1f)
+        Executions.define("test:flat", (context, output) -> output.add(AttributeSets.HEALTH, -1f)
                 .markStackCountHandledManually());
 
-        EffectDef effect = EffectDef.builder("es:flat").lasting(10f).every(1f, false)
+        EffectDef effect = EffectDef.builder("es:flat")
+                .lasting(10f)
+                .every(1f, false)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0)
-                .execution("test:flat").build();
+                .execution("test:flat")
+                .build();
         body.effects.apply(EffectSpec.of(effect), 0);
         body.effects.tick(1f);
         body.effects.apply(EffectSpec.of(effect), 0);
@@ -307,9 +335,12 @@ class ExecutionsTest {
         List<Integer> stacks = new ArrayList<>();
         Executions.define("test:count", (context, output) -> stacks.add(context.stacks()));
 
-        EffectDef effect = EffectDef.builder("es:count").lasting(10f).every(1f, false)
+        EffectDef effect = EffectDef.builder("es:count")
+                .lasting(10f)
+                .every(1f, false)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0)
-                .execution("test:count").build();
+                .execution("test:count")
+                .build();
         body.effects.apply(EffectSpec.of(effect), 0);
         body.effects.tick(1f);
         body.effects.apply(EffectSpec.of(effect), 0);
@@ -323,13 +354,18 @@ class ExecutionsTest {
     @Test
     void aConditionalEffectFollowsWhenTheExecutionSucceeded() {
         Body body = new Body();
-        body.library.put("es:ignite", EffectDef.builder("es:ignite").infinite()
-                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING))).build());
+        body.library.put(
+                "es:ignite",
+                EffectDef.builder("es:ignite")
+                        .infinite()
+                        .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING)))
+                        .build());
         Executions.define("test:hit", (context, output) -> output.add(AttributeSets.HEALTH, -1f));
 
-        ExecutionDef def = new ExecutionDef("test:hit", GameplayTagContainer.EMPTY, List.of(),
-                List.of(ConditionalEffect.of("es:ignite")));
-        body.effects.apply(EffectSpec.of(EffectDef.builder("es:fire_strike").execution(def).build()), 0);
+        ExecutionDef def = new ExecutionDef(
+                "test:hit", GameplayTagContainer.EMPTY, List.of(), List.of(ConditionalEffect.of("es:ignite")));
+        body.effects.apply(
+                EffectSpec.of(EffectDef.builder("es:fire_strike").execution(def).build()), 0);
 
         assertTrue(body.tags.hasTag(BURNING));
     }
@@ -338,14 +374,18 @@ class ExecutionsTest {
     @Test
     void aConditionalEffectIsHeldBackWhenTheExecutionSaysSo() {
         Body body = new Body();
-        body.library.put("es:ignite", EffectDef.builder("es:ignite").infinite()
-                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING))).build());
-        Executions.define("test:blocked",
-                (context, output) -> output.setTriggerConditionalEffects(false));
+        body.library.put(
+                "es:ignite",
+                EffectDef.builder("es:ignite")
+                        .infinite()
+                        .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING)))
+                        .build());
+        Executions.define("test:blocked", (context, output) -> output.setTriggerConditionalEffects(false));
 
-        ExecutionDef def = new ExecutionDef("test:blocked", GameplayTagContainer.EMPTY, List.of(),
-                List.of(ConditionalEffect.of("es:ignite")));
-        body.effects.apply(EffectSpec.of(EffectDef.builder("es:fire_strike").execution(def).build()), 0);
+        ExecutionDef def = new ExecutionDef(
+                "test:blocked", GameplayTagContainer.EMPTY, List.of(), List.of(ConditionalEffect.of("es:ignite")));
+        body.effects.apply(
+                EffectSpec.of(EffectDef.builder("es:fire_strike").execution(def).build()), 0);
 
         assertFalse(body.tags.hasTag(BURNING));
     }
@@ -359,12 +399,17 @@ class ExecutionsTest {
     @Test
     void aRowWithNoCalculationAppliesItsEffectsUnconditionally() {
         Body body = new Body();
-        body.library.put("es:ignite", EffectDef.builder("es:ignite").infinite()
-                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING))).build());
+        body.library.put(
+                "es:ignite",
+                EffectDef.builder("es:ignite")
+                        .infinite()
+                        .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING)))
+                        .build());
 
-        ExecutionDef def = new ExecutionDef("", GameplayTagContainer.EMPTY, List.of(),
-                List.of(ConditionalEffect.of("es:ignite")));
-        body.effects.apply(EffectSpec.of(EffectDef.builder("es:also").execution(def).build()), 0);
+        ExecutionDef def =
+                new ExecutionDef("", GameplayTagContainer.EMPTY, List.of(), List.of(ConditionalEffect.of("es:ignite")));
+        body.effects.apply(
+                EffectSpec.of(EffectDef.builder("es:also").execution(def).build()), 0);
 
         assertTrue(body.tags.hasTag(BURNING));
     }
@@ -373,28 +418,43 @@ class ExecutionsTest {
     @Test
     void aRowWhoseCalculationIsNotInstalledHoldsItsEffectsBack() {
         Body body = new Body();
-        body.library.put("es:ignite", EffectDef.builder("es:ignite").infinite()
-                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING))).build());
+        body.library.put(
+                "es:ignite",
+                EffectDef.builder("es:ignite")
+                        .infinite()
+                        .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING)))
+                        .build());
 
-        ExecutionDef def = new ExecutionDef("nobody:registered_this", GameplayTagContainer.EMPTY,
-                List.of(), List.of(ConditionalEffect.of("es:ignite")));
-        body.effects.apply(EffectSpec.of(EffectDef.builder("es:fire_strike").execution(def).build()), 0);
+        ExecutionDef def = new ExecutionDef(
+                "nobody:registered_this",
+                GameplayTagContainer.EMPTY,
+                List.of(),
+                List.of(ConditionalEffect.of("es:ignite")));
+        body.effects.apply(
+                EffectSpec.of(EffectDef.builder("es:fire_strike").execution(def).build()), 0);
 
-        assertFalse(body.tags.hasTag(BURNING),
-                "a missing formula is not a formula that said yes");
+        assertFalse(body.tags.hasTag(BURNING), "a missing formula is not a formula that said yes");
     }
 
     /** The condition is about the <b>applier</b>'s tags, which is the only reason it cannot be a plain list. */
     @Test
     void aConditionalEffectChecksTheAppliersTags() {
         Body body = new Body();
-        body.library.put("es:ignite", EffectDef.builder("es:ignite").infinite()
-                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING))).build());
+        body.library.put(
+                "es:ignite",
+                EffectDef.builder("es:ignite")
+                        .infinite()
+                        .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING)))
+                        .build());
         Executions.define("test:hit", (context, output) -> output.add(AttributeSets.HEALTH, -1f));
 
-        ExecutionDef def = new ExecutionDef("test:hit", GameplayTagContainer.EMPTY, List.of(),
+        ExecutionDef def = new ExecutionDef(
+                "test:hit",
+                GameplayTagContainer.EMPTY,
+                List.of(),
                 List.of(new ConditionalEffect("es:ignite", GameplayTagContainer.of(ENRAGED))));
-        body.effects.apply(EffectSpec.of(EffectDef.builder("es:fire_strike").execution(def).build()), 0);
+        body.effects.apply(
+                EffectSpec.of(EffectDef.builder("es:fire_strike").execution(def).build()), 0);
 
         assertFalse(body.tags.hasTag(BURNING), "the applier is not enraged");
     }
@@ -406,16 +466,24 @@ class ExecutionsTest {
     @Test
     void aConditionalEffectReadsTheAppliersOwnTagsNotTheSpecs() {
         Executions.define("test:hit", (context, output) -> output.add(AttributeSets.HEALTH, -1f));
-        ExecutionDef def = new ExecutionDef("test:hit", GameplayTagContainer.EMPTY, List.of(),
+        ExecutionDef def = new ExecutionDef(
+                "test:hit",
+                GameplayTagContainer.EMPTY,
+                List.of(),
                 List.of(new ConditionalEffect("es:ignite", GameplayTagContainer.of(ENRAGED))));
         EffectDef strike = EffectDef.builder("es:fire_strike").execution(def).build();
-        EffectDef ignite = EffectDef.builder("es:ignite").infinite()
-                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING))).build();
+        EffectDef ignite = EffectDef.builder("es:ignite")
+                .infinite()
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING)))
+                .build();
 
         Body said = new Body();
         said.library.put("es:ignite", ignite);
-        said.effects.apply(EffectSpec.of(strike).captureSourceTags(GameplayTagContainer.EMPTY)
-                .addDynamicAssetTags(GameplayTagContainer.of(ENRAGED)), 0);
+        said.effects.apply(
+                EffectSpec.of(strike)
+                        .captureSourceTags(GameplayTagContainer.EMPTY)
+                        .addDynamicAssetTags(GameplayTagContainer.of(ENRAGED)),
+                0);
         assertFalse(said.tags.hasTag(BURNING), "the spec saying so is not the caster being so");
 
         Body enraged = new Body();
@@ -436,14 +504,17 @@ class ExecutionsTest {
      */
     @Test
     void aConditionalEffectIsFoundInTheAppliersLibraryNotTheVictims() {
-        Body victim = new Body();                                  // library: empty
-        EffectDef ignite = EffectDef.builder("es:ignite").infinite()
-                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING))).build();
+        Body victim = new Body(); // library: empty
+        EffectDef ignite = EffectDef.builder("es:ignite")
+                .infinite()
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING)))
+                .build();
         Executions.define("test:hit", (context, output) -> output.add(AttributeSets.HEALTH, -1f));
 
-        ExecutionDef def = new ExecutionDef("test:hit", GameplayTagContainer.EMPTY, List.of(),
-                List.of(ConditionalEffect.of("es:ignite")));
-        EffectSpec spec = EffectSpec.of(EffectDef.builder("es:fire_strike").execution(def).build())
+        ExecutionDef def = new ExecutionDef(
+                "test:hit", GameplayTagContainer.EMPTY, List.of(), List.of(ConditionalEffect.of("es:ignite")));
+        EffectSpec spec = EffectSpec.of(
+                        EffectDef.builder("es:fire_strike").execution(def).build())
                 .fromLibrary(ref -> "es:ignite".equals(ref) ? ignite : null);
         victim.effects.apply(spec, 0);
 
@@ -454,13 +525,18 @@ class ExecutionsTest {
     @Test
     void aSpecWithNoLibraryOfItsOwnFallsBackToTheBodysOwn() {
         Body body = new Body();
-        body.library.put("es:ignite", EffectDef.builder("es:ignite").infinite()
-                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING))).build());
+        body.library.put(
+                "es:ignite",
+                EffectDef.builder("es:ignite")
+                        .infinite()
+                        .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING)))
+                        .build());
         Executions.define("test:hit", (context, output) -> output.add(AttributeSets.HEALTH, -1f));
 
-        ExecutionDef def = new ExecutionDef("test:hit", GameplayTagContainer.EMPTY, List.of(),
-                List.of(ConditionalEffect.of("es:ignite")));
-        body.effects.apply(EffectSpec.of(EffectDef.builder("es:self").execution(def).build()), 0);
+        ExecutionDef def = new ExecutionDef(
+                "test:hit", GameplayTagContainer.EMPTY, List.of(), List.of(ConditionalEffect.of("es:ignite")));
+        body.effects.apply(
+                EffectSpec.of(EffectDef.builder("es:self").execution(def).build()), 0);
 
         assertTrue(body.tags.hasTag(BURNING));
     }
@@ -478,8 +554,11 @@ class ExecutionsTest {
         Body body = new Body();
         Executions.define("test:raw", (context, output) -> output.add(AttributeSets.DAMAGE, 6f));
 
-        body.effects.apply(EffectSpec.of(
-                EffectDef.builder("es:true_damage").execution("test:raw").build()), 0);
+        body.effects.apply(
+                EffectSpec.of(EffectDef.builder("es:true_damage")
+                        .execution("test:raw")
+                        .build()),
+                0);
 
         assertEquals(14f, body.health(), EPS);
         assertEquals(0f, body.attributes.base(AttributeSets.DAMAGE), EPS, "and the scratchpad is empty");
@@ -490,8 +569,10 @@ class ExecutionsTest {
         Body body = new Body().with(AttributeSets.HEALTH, 10f);
         Executions.define("test:mend", (context, output) -> output.add(AttributeSets.HEALING, 6f));
 
-        body.effects.apply(EffectSpec.of(
-                EffectDef.builder("es:mend").execution("test:mend").build()), 0);
+        body.effects.apply(
+                EffectSpec.of(
+                        EffectDef.builder("es:mend").execution("test:mend").build()),
+                0);
 
         assertEquals(16f, body.health(), EPS);
     }
@@ -504,12 +585,14 @@ class ExecutionsTest {
     @Test
     void theDamageScratchpadIsConsumedOnceAfterEverythingHasWrittenToIt() {
         Body body = new Body();
-        Executions.define("test:two_writes", (context, output) -> output
-                .add(AttributeSets.DAMAGE, 10f)
+        Executions.define("test:two_writes", (context, output) -> output.add(AttributeSets.DAMAGE, 10f)
                 .addOutputModifier(AttributeSets.DAMAGE, ModOp.MULTIPLY_ADDITIVE, 0.5f));
 
-        body.effects.apply(EffectSpec.of(
-                EffectDef.builder("es:halved").execution("test:two_writes").build()), 0);
+        body.effects.apply(
+                EffectSpec.of(EffectDef.builder("es:halved")
+                        .execution("test:two_writes")
+                        .build()),
+                0);
 
         assertEquals(15f, body.health(), EPS, "20 − 5, not 20 − 15");
     }
@@ -521,7 +604,8 @@ class ExecutionsTest {
         Executions.define("test:raw", (context, output) -> output.add(AttributeSets.DAMAGE, 6f));
         EffectDef hit = EffectDef.builder("es:hit").execution("test:raw").build();
         EffectDef nudge = EffectDef.builder("es:nudge")
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)).build();
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
+                .build();
 
         body.effects.apply(EffectSpec.of(hit), 0);
         body.effects.apply(EffectSpec.of(nudge), 0);
@@ -578,13 +662,17 @@ class ExecutionsTest {
     void aFullyBlockedHitDoesNotBringItsConditionalEffects() {
         Body attacker = new Body().with(AttributeSets.ATTACK_POWER, 3f);
         Body victim = new Body().with(AttributeSets.ARMOR, 9f);
-        victim.library.put("es:ignite", EffectDef.builder("es:ignite").infinite()
-                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING))).build());
+        victim.library.put(
+                "es:ignite",
+                EffectDef.builder("es:ignite")
+                        .infinite()
+                        .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING)))
+                        .build());
 
-        ExecutionDef def = new ExecutionDef(DamageExecution.ID, GameplayTagContainer.EMPTY, List.of(),
-                List.of(ConditionalEffect.of("es:ignite")));
-        EffectSpec spec = new EffectSpec(EffectDef.builder("es:fire_strike").execution(def).build(),
-                1, EffectContext.NONE, attacker.attributes);
+        ExecutionDef def = new ExecutionDef(
+                DamageExecution.ID, GameplayTagContainer.EMPTY, List.of(), List.of(ConditionalEffect.of("es:ignite")));
+        EffectSpec spec = new EffectSpec(
+                EffectDef.builder("es:fire_strike").execution(def).build(), 1, EffectContext.NONE, attacker.attributes);
         victim.effects.apply(spec, 0);
 
         assertEquals(20f, victim.health(), EPS);
@@ -597,12 +685,14 @@ class ExecutionsTest {
         Body attacker = new Body().with(AttributeSets.ATTACK_POWER, 5f);
         Body victim = new Body().with(AttributeSets.ARMOR, 2f);
 
-        ExecutionDef def = new ExecutionDef(DamageExecution.ID, GameplayTagContainer.EMPTY,
-                List.of(ScopedModifier.transientValue(DamageExecution.MULTIPLIER, ModOp.MULTIPLY_ADDITIVE,
-                        EffectMagnitude.constant(2f))),
+        ExecutionDef def = new ExecutionDef(
+                DamageExecution.ID,
+                GameplayTagContainer.EMPTY,
+                List.of(ScopedModifier.transientValue(
+                        DamageExecution.MULTIPLIER, ModOp.MULTIPLY_ADDITIVE, EffectMagnitude.constant(2f))),
                 List.of());
-        EffectSpec spec = new EffectSpec(EffectDef.builder("es:head_shot").execution(def).build(),
-                1, EffectContext.NONE, attacker.attributes);
+        EffectSpec spec = new EffectSpec(
+                EffectDef.builder("es:head_shot").execution(def).build(), 1, EffectContext.NONE, attacker.attributes);
         victim.effects.apply(spec, 0);
 
         assertEquals(12f, victim.health(), EPS, "20 − (5×2 − 2)");
@@ -638,14 +728,19 @@ class ExecutionsTest {
         Body attacker = new Body().with(AttributeSets.ATTACK_POWER, 8f);
         Body victim = new Body();
         EffectDef def = EffectDef.builder("es:live_strike")
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE,
-                        EffectMagnitude.fromAttribute(-1f,
+                .modifier(EffectModifier.of(
+                        AttributeSets.HEALTH,
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.fromAttribute(
+                                -1f,
                                 new AttributeCapture(
-                                        com.lowdragmc.entitystudio.core.attributes.AttributeRef
-                                                .of(AttributeSets.ATTACK_POWER),
+                                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(
+                                                AttributeSets.ATTACK_POWER),
                                         AttributeCapture.Side.SOURCE,
-                                        AttributeCapture.Calculation.MAGNITUDE, false),
-                                0f, 0f)))
+                                        AttributeCapture.Calculation.MAGNITUDE,
+                                        false),
+                                0f,
+                                0f)))
                 .build();
         EffectSpec spec = new EffectSpec(def, 1, EffectContext.NONE, attacker.attributes);
 
@@ -661,11 +756,14 @@ class ExecutionsTest {
         Body attacker = new Body().with(AttributeSets.ATTACK_POWER, 8f);
         Body victim = new Body();
         EffectDef def = EffectDef.builder("es:snapshot_strike")
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE,
-                        EffectMagnitude.fromAttribute(-1f,
-                                AttributeCapture.of(AttributeSets.ATTACK_POWER,
-                                        AttributeCapture.Side.SOURCE, true),
-                                0f, 0f)))
+                .modifier(EffectModifier.of(
+                        AttributeSets.HEALTH,
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.fromAttribute(
+                                -1f,
+                                AttributeCapture.of(AttributeSets.ATTACK_POWER, AttributeCapture.Side.SOURCE, true),
+                                0f,
+                                0f)))
                 .build();
         EffectSpec spec = new EffectSpec(def, 1, EffectContext.NONE, attacker.attributes);
 
@@ -696,9 +794,11 @@ class ExecutionsTest {
 
     @Test
     void anExecutionRowSurvivesTheBuilderWithEverythingOnIt() {
-        ExecutionDef def = new ExecutionDef(DamageExecution.ID, GameplayTagContainer.of(BURNING),
-                List.of(ScopedModifier.transientValue("multiplier", ModOp.MULTIPLY_ADDITIVE,
-                        EffectMagnitude.constant(2f))),
+        ExecutionDef def = new ExecutionDef(
+                DamageExecution.ID,
+                GameplayTagContainer.of(BURNING),
+                List.of(ScopedModifier.transientValue(
+                        "multiplier", ModOp.MULTIPLY_ADDITIVE, EffectMagnitude.constant(2f))),
                 List.of(new ConditionalEffect("es:ignite", GameplayTagContainer.of(ENRAGED))));
         EffectDef effect = EffectDef.builder("es:strike").execution(def).build();
 
@@ -750,10 +850,8 @@ class ExecutionsTest {
      */
     @Test
     void toughnessMattersMoreTheBiggerTheHit() {
-        float smallGap = VanillaArmorExecution.afterArmor(8f, 20f, 0f)
-                - VanillaArmorExecution.afterArmor(8f, 20f, 8f);
-        float bigGap = VanillaArmorExecution.afterArmor(60f, 20f, 0f)
-                - VanillaArmorExecution.afterArmor(60f, 20f, 8f);
+        float smallGap = VanillaArmorExecution.afterArmor(8f, 20f, 0f) - VanillaArmorExecution.afterArmor(8f, 20f, 8f);
+        float bigGap = VanillaArmorExecution.afterArmor(60f, 20f, 0f) - VanillaArmorExecution.afterArmor(60f, 20f, 8f);
 
         assertEquals(0.64f, smallGap, 1e-3f);
         assertEquals(2.4f, bigGap, 1e-3f);
@@ -782,7 +880,8 @@ class ExecutionsTest {
 
     /** A plain damage spec from {@code attacker}, snapshotting their power. */
     private static EffectSpec strike(Body attacker) {
-        EffectDef def = EffectDef.builder("es:strike").execution(DamageExecution.ID).build();
+        EffectDef def =
+                EffectDef.builder("es:strike").execution(DamageExecution.ID).build();
         EffectSpec spec = new EffectSpec(def, 1, EffectContext.NONE, attacker.attributes);
         assertNotNull(spec.source());
         return spec;

@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.script.member;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.IdentityHashMap;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The member calls of one run of a graph a crowd shares</b> — an Animation Blueprint's Event Graph, one graph object
@@ -24,6 +23,7 @@ public final class MemberCallScope {
     }
 
     private MemberCall[] slots = new MemberCall[0];
+
     @Nullable
     private Map<MemberNodes.MemberNode<?>, MemberCall> unnumbered;
 

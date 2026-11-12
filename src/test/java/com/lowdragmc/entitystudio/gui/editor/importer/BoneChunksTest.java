@@ -1,18 +1,17 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.MorphTarget;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
-import org.joml.Matrix4f;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.joml.Matrix4f;
+import org.junit.jupiter.api.Test;
 
 /**
  * A mesh weighting more joints than a byte names, split into pieces that each weight few enough (UE's bone chunks): no
@@ -68,13 +67,15 @@ class BoneChunksTest {
             deltas[i * 3 + 1] = morphVertices[i];
         }
         byte[] bytes = new byte[vertices * 4];
-        SubMesh submesh = new SubMesh(0, positions, normals, uv, null, bytes, weights, indices,
-                new MorphTarget[]{new MorphTarget("smile", morphVertices, deltas, null)});
+        SubMesh submesh = new SubMesh(0, positions, normals, uv, null, bytes, weights, indices, new MorphTarget[] {
+            new MorphTarget("smile", morphVertices, deltas, null)
+        });
 
         List<Mesh> pieces = BoneChunks.split("body", table, inverse, List.of(submesh), s -> raw, BoneChunks.MAX);
 
         assertEquals(2, pieces.size(), "300 joints in file order fill one piece and spill into a second");
-        assertEquals(List.of("body_1", "body_2"), pieces.stream().map(Mesh::name).toList());
+        assertEquals(
+                List.of("body_1", "body_2"), pieces.stream().map(Mesh::name).toList());
         int triangles = 0;
         Map<String, Integer> morphed = new HashMap<>();
         for (Mesh piece : pieces) {
@@ -90,7 +91,8 @@ class BoneChunksTest {
                 assertEquals("joint_" + (2 * quad + 1), second);
                 assertEquals(0.75f, part.weights()[v * 4]);
                 assertEquals(0.25f, part.weights()[v * 4 + 1]);
-                assertEquals(2 * quad, piece.inverseBind(part.joints()[v * 4] & 0xFF).m30(), 1e-6f);
+                assertEquals(
+                        2 * quad, piece.inverseBind(part.joints()[v * 4] & 0xFF).m30(), 1e-6f);
             }
             for (MorphTarget target : part.morphTargets()) {
                 for (int i = 0; i < target.count(); i++) {
@@ -119,13 +121,16 @@ class BoneChunksTest {
         float[] positions = {0, 0, 0, 1, 0, 0, 0, 1, 0};
         int[] raw = {280, 0, 0, 0, 281, 0, 0, 0, 282, 0, 0, 0};
         float[] weights = {1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0};
-        SubMesh submesh = new SubMesh(0, positions, new float[9], new float[6], null, new byte[12], weights, new int[]{0, 1, 2});
+        SubMesh submesh =
+                new SubMesh(0, positions, new float[9], new float[6], null, new byte[12], weights, new int[] {0, 1, 2});
 
         List<Mesh> pieces = BoneChunks.split("hand", table, inverse, List.of(submesh), s -> raw, BoneChunks.MAX);
 
         assertEquals(1, pieces.size());
         assertEquals("hand", pieces.getFirst().name(), "one piece keeps the mesh's name");
         assertEquals(3, pieces.getFirst().skinJointCount(), "its table only the joints it weights");
-        assertEquals("joint_281", pieces.getFirst().skinJointName(pieces.getFirst().submesh(0).joints()[4] & 0xFF));
+        assertEquals(
+                "joint_281",
+                pieces.getFirst().skinJointName(pieces.getFirst().submesh(0).joints()[4] & 0xFF));
     }
 }

@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
@@ -17,15 +20,11 @@ import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Stride Warping over a body standing with one foot forward and one back: the feet scaled along the
@@ -85,7 +84,7 @@ class StrideWarpingNodeTest {
     @Test
     void aStrideDeclaredAcrossTheBodyLeavesAForwardStrideAlone() {
         Graph g = new Graph();
-        g.strideWarping(with(SCALING_ONLY, "pin.strideScale", 2f, "pin.strideDirection", new float[]{1f, 0f, 0f}));
+        g.strideWarping(with(SCALING_ONLY, "pin.strideScale", 2f, "pin.strideDirection", new float[] {1f, 0f, 0f}));
         ModelPose pose = g.pose();
         assertVector(-0.2f, 0f, -0.3f, g.position(pose, "ik_l"), "nothing to scale across the body");
         assertVector(0.2f, 0f, 0.3f, g.position(pose, "ik_r"));
@@ -100,9 +99,14 @@ class StrideWarpingNodeTest {
     @Test
     void onASlopeTheScalingIsCentredWhereTheThighLandsOnIt() {
         Graph g = new Graph();
-        g.strideWarping(with(SCALING_ONLY, "pin.strideScale", 2f,
-                "floorNormalDirection/mode", "ComponentSpace",
-                "floorNormalDirection/vector", new float[]{0f, 0.9397f, 0.342f}));
+        g.strideWarping(with(
+                SCALING_ONLY,
+                "pin.strideScale",
+                2f,
+                "floorNormalDirection/mode",
+                "ComponentSpace",
+                "floorNormalDirection/vector",
+                new float[] {0f, 0.9397f, 0.342f}));
         ModelPose pose = g.pose();
         // the stride laid on a 20° slope is (0, 0.342, -0.940); the left thigh dropped onto the
         // plane through its foot lands at (-0.2, -0.109, 0), and the foot doubles away from there
@@ -179,13 +183,16 @@ class StrideWarpingNodeTest {
         g.instance.peekRootMotion(motion);
         // the clip travels 3 blocks a second along the rig's forward (-z), so a frame is -0.05;
         // warped to twice the stride it is -0.1
-        assertEquals(-2f * 3f * DT, motion[2], 5e-3f,
+        assertEquals(
+                -2f * 3f * DT,
+                motion[2],
+                5e-3f,
                 "what the body is told it travelled is what the feet were made to cover: " + motion[2]);
     }
 
     @Test
     void graphModeHoldsAtOneWhenTheAnimationBarelyMoves() {
-        Graph g = new Graph(0.01f);   // under MinRootMotionSpeedThreshold (0.1)
+        Graph g = new Graph(0.01f); // under MinRootMotionSpeedThreshold (0.1)
         g.strideWarping(with(SCALING_ONLY, "mode", "Graph", "pin.locomotionSpeed", 6f));
         g.pose();
         ModelPose pose = g.pose();
@@ -221,7 +228,11 @@ class StrideWarpingNodeTest {
         sideways.strideWarping(with(SCALING_ONLY, "mode", "Graph", "pin.locomotionSpeed", 6f));
         sideways.pose();
         ModelPose pose = sideways.pose();
-        assertVector(1f, 0f, 0f, sideways.node().bound(sideways.instance).strideDirection(new Vector3f()),
+        assertVector(
+                1f,
+                0f,
+                0f,
+                sideways.node().bound(sideways.instance).strideDirection(new Vector3f()),
                 "across the body, as the clip travels — not the pin's forward");
         assertEquals(2f, sideways.node().bound(sideways.instance).strideScale(), 0.05f);
         assertVector(-0.2f, 0f, -0.3f, sideways.position(pose, "ik_l"), "a forward stride has nothing across it");
@@ -245,8 +256,8 @@ class StrideWarpingNodeTest {
         g.var("Alpha", com.lowdragmc.entitystudio.core.animgraph.ir.VarType.FLOAT, 0.5f);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
         IRNode walking = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "a"));
-        Map<String, Object> options = new LinkedHashMap<>(with(SCALING_ONLY, "mode", "Graph",
-                "pin.locomotionSpeed", 6f));
+        Map<String, Object> options =
+                new LinkedHashMap<>(with(SCALING_ONLY, "mode", "Graph", "pin.locomotionSpeed", 6f));
         options.put("pelvisBone", "hips");
         options.put("feet", Graph.foot("l") + ";" + Graph.foot("r"));
         IRNode warp = g.add(NodeTypeIds.STRIDE_WARPING, options);
@@ -258,13 +269,14 @@ class StrideWarpingNodeTest {
         g.wire(warp, "pose", blend, "b");
         g.wire(alpha, "out", blend, "alpha");
         g.wire(blend, "pose", out, "result");
-        CompileResult result = AnimGraphCompiler.compile(
-                g.build().withRootMotionMode(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING));
+        CompileResult result =
+                AnimGraphCompiler.compile(g.build().withRootMotionMode(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING));
         assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
         Skeleton skeleton = rig();
         Clip still = new Clip("b", 1f, true, new Track[0], Clip.NO_NOTIFIES, null);
-        AnimGraphInstance instance = AnimGraphBinding.bind(result.graph(), skeleton,
-                resolver(walker(3f, 0f, -1f), still)).newInstance();
+        AnimGraphInstance instance = AnimGraphBinding.bind(
+                        result.graph(), skeleton, resolver(walker(3f, 0f, -1f), still))
+                .newInstance();
         LocalPose local = new LocalPose(skeleton.jointCount());
         for (int i = 0; i < 2; i++) {
             instance.update(DT);
@@ -277,17 +289,20 @@ class StrideWarpingNodeTest {
     /** ⚠️ The hf_man and spider walks are authored in place: this is the case they hit. */
     @Test
     void graphModeOnAClipWithNoRootMotionDoesNothingAtAll() {
-        Graph g = new Graph();   // no root motion track
+        Graph g = new Graph(); // no root motion track
         g.strideWarping(with(SCALING_ONLY, "mode", "Graph", "pin.locomotionSpeed", 6f));
         ModelPose pose = g.pose();
         assertVector(-0.2f, 0f, -0.3f, g.position(pose, "ik_l"), "the pose is the animation's");
         assertFalse(g.node().bound(g.instance).didWarp(), "and the node says it did nothing");
 
         Graph asked = new Graph();
-        asked.strideWarping(with(SCALING_ONLY, "mode", "Graph", "pin.locomotionSpeed", 6f,
-                "disableIfMissingRootMotion", false));
+        asked.strideWarping(
+                with(SCALING_ONLY, "mode", "Graph", "pin.locomotionSpeed", 6f, "disableIfMissingRootMotion", false));
         asked.pose();
-        assertEquals(1f, asked.node().bound(asked.instance).strideScale(), EPS,
+        assertEquals(
+                1f,
+                asked.node().bound(asked.instance).strideScale(),
+                EPS,
                 "told to run anyway, it runs — at a scale of 1, which is the same pose by another route");
         assertTrue(asked.node().bound(asked.instance).didWarp());
     }
@@ -301,19 +316,35 @@ class StrideWarpingNodeTest {
     @Test
     void theStrideDirectionIsLaidFlatOnTheFloor() {
         Graph g = new Graph();
-        g.strideWarping(with(SCALING_ONLY, "pin.strideScale", 2f,
-                "floorNormalDirection/mode", "ComponentSpace", "floorNormalDirection/vector", new float[]{0f, 0.9397f, 0.342f}));
+        g.strideWarping(with(
+                SCALING_ONLY,
+                "pin.strideScale",
+                2f,
+                "floorNormalDirection/mode",
+                "ComponentSpace",
+                "floorNormalDirection/vector",
+                new float[] {0f, 0.9397f, 0.342f}));
         g.pose();
         Vector3f direction = g.node().bound(g.instance).strideDirection(new Vector3f());
         // a floor tilted 20° about x, and a stride along -z: the direction tips into the slope
         assertEquals(0f, direction.x, EPS);
-        assertEquals(20f, (float) Math.toDegrees(Math.atan2(direction.y, -direction.z)), 1f,
+        assertEquals(
+                20f,
+                (float) Math.toDegrees(Math.atan2(direction.y, -direction.z)),
+                1f,
                 "laid on the slope: " + direction);
 
         Graph flat = new Graph();
-        flat.strideWarping(with(SCALING_ONLY, "pin.strideScale", 2f,
-                "orientStrideDirectionUsingFloorNormal", false,
-                "floorNormalDirection/mode", "ComponentSpace", "floorNormalDirection/vector", new float[]{0f, 0.9397f, 0.342f}));
+        flat.strideWarping(with(
+                SCALING_ONLY,
+                "pin.strideScale",
+                2f,
+                "orientStrideDirectionUsingFloorNormal",
+                false,
+                "floorNormalDirection/mode",
+                "ComponentSpace",
+                "floorNormalDirection/vector",
+                new float[] {0f, 0.9397f, 0.342f}));
         flat.pose();
         Vector3f asAuthored = flat.node().bound(flat.instance).strideDirection(new Vector3f());
         assertEquals(0f, asAuthored.y, EPS, "not asked to, it stays as the author gave it");
@@ -403,8 +434,11 @@ class StrideWarpingNodeTest {
             if (instance == null) {
                 g.wire(last, "pose", out, "result");
                 CompileResult result = AnimGraphCompiler.compile(g.build().withRootMotionMode(mode));
-                assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
-                instance = AnimGraphBinding.bind(result.graph(), skeleton, resolver(clip)).newInstance();
+                assertTrue(
+                        result.success(),
+                        () -> "compile failed: " + result.report().messages());
+                instance = AnimGraphBinding.bind(result.graph(), skeleton, resolver(clip))
+                        .newInstance();
             }
             instance.setRigToWorld(rigToWorld);
             instance.update(DT);
@@ -419,10 +453,15 @@ class StrideWarpingNodeTest {
      * pose arriving from an animation has them.
      */
     private static Skeleton rig() {
-        Joint[] joints = {new Joint("hips", -1),
-                new Joint("thigh_l", 0), new Joint("thigh_r", 0),
-                new Joint("fk_l", 0), new Joint("fk_r", 0),
-                new Joint("ik_l", 0), new Joint("ik_r", 0)};
+        Joint[] joints = {
+            new Joint("hips", -1),
+            new Joint("thigh_l", 0),
+            new Joint("thigh_r", 0),
+            new Joint("fk_l", 0),
+            new Joint("fk_r", 0),
+            new Joint("ik_l", 0),
+            new Joint("ik_r", 0)
+        };
         LocalPose bind = new LocalPose(joints.length);
         bind.setTranslation(0, 0f, 1f, 0f);
         bind.setTranslation(1, -0.2f, 0f, 0f);
@@ -444,8 +483,10 @@ class StrideWarpingNodeTest {
      * own height, as the importer lifts it — which is the height a lock holds.
      */
     private static Clip walker(float speed, float dx, float dz) {
-        Track travel = new Track("hips", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0f, 1f, 0f, dx * speed, 1f, dz * speed});
+        Track travel =
+                new Track("hips", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                    0f, 1f, 0f, dx * speed, 1f, dz * speed
+                });
         return new Clip("a", 1f, true, new Track[0], Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f));
     }
 

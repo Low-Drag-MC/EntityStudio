@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
-import com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram;
-import org.junit.jupiter.api.Test;
-
 import static com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram.*;
 import static org.junit.jupiter.api.Assertions.*;
+
+import com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram;
+import org.junit.jupiter.api.Test;
 
 /** Golden-data tests for the {@link ExprProgram} register machine (hand-assembled programs). */
 public class ExprProgramTest {
@@ -18,71 +18,91 @@ public class ExprProgramTest {
     @Test
     void loadAddAndConstants() {
         // r0 = param[0]; r1 = 2.5; r2 = r0 + r1
-        ExprProgram p = new ExprProgram(new short[]{
-                OP_LOAD_PARAM, 0, 0, 0,
-                OP_LOAD_CONST, 0, 0, 1,
-                OP_ADD, 0, 1, 2,
-        }, new float[]{2.5f}, 3, 2);
-        assertEquals(6.5f, run(p, new float[]{4f}), 1e-6f);
-        assertEquals(2.5f, run(p, new float[]{0f}), 1e-6f);
+        ExprProgram p = new ExprProgram(
+                new short[] {
+                    OP_LOAD_PARAM, 0, 0, 0,
+                    OP_LOAD_CONST, 0, 0, 1,
+                    OP_ADD, 0, 1, 2,
+                },
+                new float[] {2.5f},
+                3,
+                2);
+        assertEquals(6.5f, run(p, new float[] {4f}), 1e-6f);
+        assertEquals(2.5f, run(p, new float[] {0f}), 1e-6f);
     }
 
     @Test
     void comparisonsProduceBoolFloats() {
         // r2 = param0 > param1
-        ExprProgram gt = new ExprProgram(new short[]{
-                OP_LOAD_PARAM, 0, 0, 0,
-                OP_LOAD_PARAM, 1, 0, 1,
-                OP_GT, 0, 1, 2,
-        }, new float[0], 3, 2);
-        assertEquals(1f, run(gt, new float[]{2f, 1f}));
-        assertEquals(0f, run(gt, new float[]{1f, 2f}));
-        assertEquals(0f, run(gt, new float[]{1f, 1f}));
+        ExprProgram gt = new ExprProgram(
+                new short[] {
+                    OP_LOAD_PARAM, 0, 0, 0,
+                    OP_LOAD_PARAM, 1, 0, 1,
+                    OP_GT, 0, 1, 2,
+                },
+                new float[0],
+                3,
+                2);
+        assertEquals(1f, run(gt, new float[] {2f, 1f}));
+        assertEquals(0f, run(gt, new float[] {1f, 2f}));
+        assertEquals(0f, run(gt, new float[] {1f, 1f}));
     }
 
     @Test
     void logicOps() {
         // r2 = param0 AND param1; r3 = NOT r2
-        ExprProgram p = new ExprProgram(new short[]{
-                OP_LOAD_PARAM, 0, 0, 0,
-                OP_LOAD_PARAM, 1, 0, 1,
-                OP_AND, 0, 1, 2,
-                OP_NOT, 2, 0, 3,
-        }, new float[0], 4, 3);
-        assertEquals(0f, run(p, new float[]{1f, 1f}));
-        assertEquals(1f, run(p, new float[]{1f, 0f}));
+        ExprProgram p = new ExprProgram(
+                new short[] {
+                    OP_LOAD_PARAM, 0, 0, 0,
+                    OP_LOAD_PARAM, 1, 0, 1,
+                    OP_AND, 0, 1, 2,
+                    OP_NOT, 2, 0, 3,
+                },
+                new float[0],
+                4,
+                3);
+        assertEquals(0f, run(p, new float[] {1f, 1f}));
+        assertEquals(1f, run(p, new float[] {1f, 0f}));
     }
 
     @Test
     void minMaxClampShape() {
         // clamp(param0, 0, 1) lowered as max→min
-        ExprProgram p = new ExprProgram(new short[]{
-                OP_LOAD_PARAM, 0, 0, 0,
-                OP_LOAD_CONST, 0, 0, 1,
-                OP_LOAD_CONST, 1, 0, 2,
-                OP_MAX, 0, 1, 3,
-                OP_MIN, 3, 2, 4,
-        }, new float[]{0f, 1f}, 5, 4);
-        assertEquals(0f, run(p, new float[]{-5f}));
-        assertEquals(1f, run(p, new float[]{5f}));
-        assertEquals(0.25f, run(p, new float[]{0.25f}), 1e-6f);
+        ExprProgram p = new ExprProgram(
+                new short[] {
+                    OP_LOAD_PARAM, 0, 0, 0,
+                    OP_LOAD_CONST, 0, 0, 1,
+                    OP_LOAD_CONST, 1, 0, 2,
+                    OP_MAX, 0, 1, 3,
+                    OP_MIN, 3, 2, 4,
+                },
+                new float[] {0f, 1f},
+                5,
+                4);
+        assertEquals(0f, run(p, new float[] {-5f}));
+        assertEquals(1f, run(p, new float[] {5f}));
+        assertEquals(0.25f, run(p, new float[] {0.25f}), 1e-6f);
     }
 
     @Test
     void contextLoadAndRunBool() {
-        ExprProgram p = new ExprProgram(new short[]{
-                OP_LOAD_CTX, 1, 0, 0,
-                OP_LOAD_CONST, 0, 0, 1,
-                OP_GE, 0, 1, 2,
-        }, new float[]{0.9f}, 3, 2);
+        ExprProgram p = new ExprProgram(
+                new short[] {
+                    OP_LOAD_CTX, 1, 0, 0,
+                    OP_LOAD_CONST, 0, 0, 1,
+                    OP_GE, 0, 1, 2,
+                },
+                new float[] {0.9f},
+                3,
+                2);
         float[] regs = new float[3];
-        assertTrue(p.runBool(new float[0], new float[]{0f, 0.95f}, regs));
-        assertFalse(p.runBool(new float[0], new float[]{0f, 0.5f}, regs));
+        assertTrue(p.runBool(new float[0], new float[] {0f, 0.95f}, regs));
+        assertFalse(p.runBool(new float[0], new float[] {0f, 0.5f}, regs));
     }
 
     @Test
     void invalidConstructionRejected() {
-        assertThrows(IllegalArgumentException.class, () -> new ExprProgram(new short[]{1, 2, 3}, new float[0], 1, 0));
+        assertThrows(IllegalArgumentException.class, () -> new ExprProgram(new short[] {1, 2, 3}, new float[0], 1, 0));
         assertThrows(IllegalArgumentException.class, () -> new ExprProgram(new short[0], new float[0], 1, 5));
     }
 
@@ -90,23 +110,28 @@ public class ExprProgramTest {
 
     /** One source, one result — the shape every unary primitive shares. */
     private static ExprProgram unary(int op) {
-        return new ExprProgram(new short[]{
-                OP_LOAD_PARAM, 0, 0, 0,
-                (short) op, 0, 0, 1,
-        }, new float[0], 2, 1);
+        return new ExprProgram(
+                new short[] {
+                    OP_LOAD_PARAM, 0, 0, 0, (short) op, 0, 0, 1,
+                },
+                new float[0],
+                2,
+                1);
     }
 
     private static ExprProgram binary(int op) {
-        return new ExprProgram(new short[]{
-                OP_LOAD_PARAM, 0, 0, 0,
-                OP_LOAD_PARAM, 1, 0, 1,
-                (short) op, 0, 1, 2,
-        }, new float[0], 3, 2);
+        return new ExprProgram(
+                new short[] {
+                    OP_LOAD_PARAM, 0, 0, 0, OP_LOAD_PARAM, 1, 0, 1, (short) op, 0, 1, 2,
+                },
+                new float[0],
+                3,
+                2);
     }
 
     @Test
     void movCopiesARegister() {
-        assertEquals(7f, run(unary(OP_MOV), new float[]{7f}), 1e-6f);
+        assertEquals(7f, run(unary(OP_MOV), new float[] {7f}), 1e-6f);
     }
 
     /**
@@ -118,17 +143,17 @@ public class ExprProgramTest {
      */
     @Test
     void divideByZeroIsZeroNotNaN() {
-        assertEquals(2.5f, run(binary(OP_DIV), new float[]{5f, 2f}), 1e-6f);
-        assertEquals(0f, run(binary(OP_DIV), new float[]{5f, 0f}));
-        assertFalse(Float.isNaN(run(binary(OP_DIV), new float[]{0f, 0f})));
+        assertEquals(2.5f, run(binary(OP_DIV), new float[] {5f, 2f}), 1e-6f);
+        assertEquals(0f, run(binary(OP_DIV), new float[] {5f, 0f}));
+        assertFalse(Float.isNaN(run(binary(OP_DIV), new float[] {0f, 0f})));
     }
 
     /** Same reasoning: a normalize of a zero-length vector must not produce NaN. */
     @Test
     void sqrtOfNegativeOrZeroIsZero() {
-        assertEquals(3f, run(unary(OP_SQRT), new float[]{9f}), 1e-6f);
-        assertEquals(0f, run(unary(OP_SQRT), new float[]{0f}));
-        assertEquals(0f, run(unary(OP_SQRT), new float[]{-4f}));
+        assertEquals(3f, run(unary(OP_SQRT), new float[] {9f}), 1e-6f);
+        assertEquals(0f, run(unary(OP_SQRT), new float[] {0f}));
+        assertEquals(0f, run(unary(OP_SQRT), new float[] {-4f}));
     }
 
     /**
@@ -140,18 +165,18 @@ public class ExprProgramTest {
      */
     @Test
     void trigonometryIsInDegrees() {
-        assertEquals(1f, run(unary(OP_SIN), new float[]{90f}), 1e-6f);
-        assertEquals(0f, run(unary(OP_SIN), new float[]{180f}), 1e-6f);
-        assertEquals(-1f, run(unary(OP_COS), new float[]{180f}), 1e-6f);
-        assertEquals(1f, run(unary(OP_COS), new float[]{0f}), 1e-6f);
+        assertEquals(1f, run(unary(OP_SIN), new float[] {90f}), 1e-6f);
+        assertEquals(0f, run(unary(OP_SIN), new float[] {180f}), 1e-6f);
+        assertEquals(-1f, run(unary(OP_COS), new float[] {180f}), 1e-6f);
+        assertEquals(1f, run(unary(OP_COS), new float[] {0f}), 1e-6f);
     }
 
     @Test
     void atan2IsInDegreesAndTakesYThenX() {
-        assertEquals(0f, run(binary(OP_ATAN2), new float[]{0f, 1f}), 1e-4f);
-        assertEquals(90f, run(binary(OP_ATAN2), new float[]{1f, 0f}), 1e-4f);
-        assertEquals(180f, run(binary(OP_ATAN2), new float[]{0f, -1f}), 1e-4f);
-        assertEquals(-90f, run(binary(OP_ATAN2), new float[]{-1f, 0f}), 1e-4f);
+        assertEquals(0f, run(binary(OP_ATAN2), new float[] {0f, 1f}), 1e-4f);
+        assertEquals(90f, run(binary(OP_ATAN2), new float[] {1f, 0f}), 1e-4f);
+        assertEquals(180f, run(binary(OP_ATAN2), new float[] {0f, -1f}), 1e-4f);
+        assertEquals(-90f, run(binary(OP_ATAN2), new float[] {-1f, 0f}), 1e-4f);
     }
 
     /**
@@ -161,12 +186,12 @@ public class ExprProgramTest {
      */
     @Test
     void absAndWrapDegrees() {
-        assertEquals(3f, run(unary(OP_ABS), new float[]{-3f}), 1e-6f);
-        assertEquals(0f, run(unary(OP_WRAP_DEGREES), new float[]{360f}), 1e-4f);
-        assertEquals(-90f, run(unary(OP_WRAP_DEGREES), new float[]{270f}), 1e-4f);
-        assertEquals(179f, run(unary(OP_WRAP_DEGREES), new float[]{-181f}), 1e-4f);
-        assertEquals(-180f, run(unary(OP_WRAP_DEGREES), new float[]{180f}), 1e-4f);
-        assertEquals(-180f, run(unary(OP_WRAP_DEGREES), new float[]{-180f}), 1e-4f);
+        assertEquals(3f, run(unary(OP_ABS), new float[] {-3f}), 1e-6f);
+        assertEquals(0f, run(unary(OP_WRAP_DEGREES), new float[] {360f}), 1e-4f);
+        assertEquals(-90f, run(unary(OP_WRAP_DEGREES), new float[] {270f}), 1e-4f);
+        assertEquals(179f, run(unary(OP_WRAP_DEGREES), new float[] {-181f}), 1e-4f);
+        assertEquals(-180f, run(unary(OP_WRAP_DEGREES), new float[] {180f}), 1e-4f);
+        assertEquals(-180f, run(unary(OP_WRAP_DEGREES), new float[] {-180f}), 1e-4f);
     }
 
     /**
@@ -176,19 +201,23 @@ public class ExprProgramTest {
     @Test
     void vectorLengthIsBuiltFromScalarOps() {
         // r0..r2 = the vector; r3 = x*x; r4 = y*y; r5 = z*z; r6 = sum; r7 = sqrt
-        ExprProgram length = new ExprProgram(new short[]{
-                OP_LOAD_PARAM, 0, 0, 0,
-                OP_LOAD_PARAM, 1, 0, 1,
-                OP_LOAD_PARAM, 2, 0, 2,
-                OP_MUL, 0, 0, 3,
-                OP_MUL, 1, 1, 4,
-                OP_MUL, 2, 2, 5,
-                OP_ADD, 3, 4, 6,
-                OP_ADD, 6, 5, 6,
-                OP_SQRT, 6, 0, 7,
-        }, new float[0], 8, 7);
-        assertEquals(5f, run(length, new float[]{3f, 0f, 4f}), 1e-5f);
-        assertEquals(0f, run(length, new float[]{0f, 0f, 0f}), 1e-6f);
+        ExprProgram length = new ExprProgram(
+                new short[] {
+                    OP_LOAD_PARAM, 0, 0, 0,
+                    OP_LOAD_PARAM, 1, 0, 1,
+                    OP_LOAD_PARAM, 2, 0, 2,
+                    OP_MUL, 0, 0, 3,
+                    OP_MUL, 1, 1, 4,
+                    OP_MUL, 2, 2, 5,
+                    OP_ADD, 3, 4, 6,
+                    OP_ADD, 6, 5, 6,
+                    OP_SQRT, 6, 0, 7,
+                },
+                new float[0],
+                8,
+                7);
+        assertEquals(5f, run(length, new float[] {3f, 0f, 4f}), 1e-5f);
+        assertEquals(0f, run(length, new float[] {0f, 0f, 0f}), 1e-6f);
     }
 
     /**
@@ -201,16 +230,20 @@ public class ExprProgramTest {
     @Test
     void selectIsABranchWithoutABranch() {
         // r3 = param0 > param1 ? param0 : param1   — a max, spelled the long way round
-        ExprProgram pick = new ExprProgram(new short[]{
-                OP_LOAD_PARAM, 0, 0, 0,
-                OP_LOAD_PARAM, 1, 0, 1,
-                OP_GT, 0, 1, 2,
-                OP_MOV, 1, 0, 3,        // the else value, into the destination
-                OP_SELECT, 2, 0, 3,     // and the then value over it when the condition holds
-        }, new float[0], 4, 3);
-        assertEquals(7f, run(pick, new float[]{7f, 2f}), 1e-6f);
-        assertEquals(2f, run(pick, new float[]{-1f, 2f}), 1e-6f);
-        assertEquals(5f, run(pick, new float[]{5f, 5f}), 1e-6f, "a false condition keeps the else");
+        ExprProgram pick = new ExprProgram(
+                new short[] {
+                    OP_LOAD_PARAM, 0, 0, 0,
+                    OP_LOAD_PARAM, 1, 0, 1,
+                    OP_GT, 0, 1, 2,
+                    OP_MOV, 1, 0, 3, // the else value, into the destination
+                    OP_SELECT, 2, 0, 3, // and the then value over it when the condition holds
+                },
+                new float[0],
+                4,
+                3);
+        assertEquals(7f, run(pick, new float[] {7f, 2f}), 1e-6f);
+        assertEquals(2f, run(pick, new float[] {-1f, 2f}), 1e-6f);
+        assertEquals(5f, run(pick, new float[] {5f, 5f}), 1e-6f, "a false condition keeps the else");
     }
 
     /**
@@ -224,18 +257,23 @@ public class ExprProgramTest {
     @Test
     void aWideResultIsCopiedOutWhole() {
         // r0..r2 = the three params, doubled; the result is all three
-        ExprProgram triple = new ExprProgram(new short[]{
-                OP_LOAD_CONST, 0, 0, 3,
-                OP_LOAD_PARAM, 0, 0, 0,
-                OP_LOAD_PARAM, 1, 0, 1,
-                OP_LOAD_PARAM, 2, 0, 2,
-                OP_MUL, 0, 3, 0,
-                OP_MUL, 1, 3, 1,
-                OP_MUL, 2, 3, 2,
-        }, new float[]{2f}, 4, 0, 3);
+        ExprProgram triple = new ExprProgram(
+                new short[] {
+                    OP_LOAD_CONST, 0, 0, 3,
+                    OP_LOAD_PARAM, 0, 0, 0,
+                    OP_LOAD_PARAM, 1, 0, 1,
+                    OP_LOAD_PARAM, 2, 0, 2,
+                    OP_MUL, 0, 3, 0,
+                    OP_MUL, 1, 3, 1,
+                    OP_MUL, 2, 3, 2,
+                },
+                new float[] {2f},
+                4,
+                0,
+                3);
 
         float[] out = new float[5];
-        triple.runInto(new float[]{1f, 2f, 3f}, NO_CTX, new float[triple.regCount()], null, out, 1);
-        assertArrayEquals(new float[]{0f, 2f, 4f, 6f, 0f}, out, 1e-6f);
+        triple.runInto(new float[] {1f, 2f, 3f}, NO_CTX, new float[triple.regCount()], null, out, 1);
+        assertArrayEquals(new float[] {0f, 2f, 4f, 6f, 0f}, out, 1e-6f);
     }
 }

@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.core.material;
 
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The registry of {@link TextureSourceType}s — every kind of pixel source a texture parameter can be
@@ -23,8 +22,7 @@ public final class TextureSourceTypes {
     private static final Map<String, TextureSourceType<?>> BY_ID = new ConcurrentHashMap<>();
     private static final List<TextureSourceType<?>> ORDERED = new CopyOnWriteArrayList<>();
 
-    private TextureSourceTypes() {
-    }
+    private TextureSourceTypes() {}
 
     /**
      * Registers a type. Registering the same one again is a no-op.

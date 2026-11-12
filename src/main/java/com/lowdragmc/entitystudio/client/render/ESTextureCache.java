@@ -5,16 +5,15 @@ import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.mojang.blaze3d.platform.NativeImage;
+import java.io.File;
+import java.io.FileInputStream;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
-
-import java.io.File;
-import java.io.FileInputStream;
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * Texture registry: resolves an imported texture name to a live GPU texture by
@@ -27,10 +26,10 @@ public final class ESTextureCache {
     /** Failed lookups retry after a cooldown instead of being cached forever — the texture
      * file may simply not be written yet on first resolution (import race). */
     private static final Map<String, Long> MISS_UNTIL = new HashMap<>();
+
     private static final long MISS_RETRY_NANOS = 2_000_000_000L;
 
-    private ESTextureCache() {
-    }
+    private ESTextureCache() {}
 
     public static ResourceLocation get(String textureName) {
         ResourceLocation cached = CACHE.get(textureName);
@@ -77,9 +76,11 @@ public final class ESTextureCache {
             // …and only HERE is it reduced, because a ResourceLocation cannot hold anything else.
             // Qualified by the file's path, or two non-ASCII names would reduce to one location
             // and the second registration would replace the first (AssetNames.asciiPath).
-            ResourceLocation location = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID,
-                    "preview/" + com.lowdragmc.entitystudio.core.io.AssetNames.asciiPath(
-                            file.getName(), file.getAbsolutePath()));
+            ResourceLocation location = ResourceLocation.fromNamespaceAndPath(
+                    EntityStudio.MODID,
+                    "preview/"
+                            + com.lowdragmc.entitystudio.core.io.AssetNames.asciiPath(
+                                    file.getName(), file.getAbsolutePath()));
             Minecraft.getInstance().getTextureManager().register(location, new DynamicTexture(image));
             return location;
         } catch (Exception e) {
@@ -115,7 +116,7 @@ public final class ESTextureCache {
         for (File uuidDir : uuidDirs) {
             File texturesDir = new File(uuidDir, "textures");
             for (String stem : stems) {
-                for (String candidate : new String[]{stem, stem + ".png", stem + ".jpg"}) {
+                for (String candidate : new String[] {stem, stem + ".png", stem + ".jpg"}) {
                     File file = new File(texturesDir, candidate);
                     if (file.isFile()) return file;
                 }

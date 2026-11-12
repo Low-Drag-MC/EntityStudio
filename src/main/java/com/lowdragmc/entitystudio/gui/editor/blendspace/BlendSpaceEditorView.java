@@ -1,17 +1,20 @@
 package com.lowdragmc.entitystudio.gui.editor.blendspace;
 
+import com.google.common.util.concurrent.Runnables;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimPreviewPanel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
+import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -26,7 +29,6 @@ import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.google.common.util.concurrent.Runnables;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -37,19 +39,15 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
-import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
-import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
-import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
-import net.minecraft.network.chat.Component;
-import org.appliedenergistics.yoga.YogaEdge;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import net.minecraft.network.chat.Component;
+import org.appliedenergistics.yoga.YogaEdge;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
 /**
  * The blend space editor — Persona's blend space asset window: the layout on the left of the
@@ -85,12 +83,14 @@ public class BlendSpaceEditorView extends View {
     private final BlendSpaceCanvas canvas;
     /** Persona's "Asset Details": axis settings and the blend sample list, all in one pane. */
     private final Inspector details = new Inspector();
+
     private final com.lowdragmc.lowdraglib2.gui.ui.elements.Button saveButton =
             new com.lowdragmc.lowdraglib2.gui.ui.elements.Button();
     private final Set<View> panes = Collections.newSetFromMap(new IdentityHashMap<>());
 
     @Nullable
     private IResourcePath assetPath;
+
     private boolean dirty;
     /** The driver the live resolver is attached to; re-attaching invalidates, so do it once. */
     @Nullable
@@ -117,8 +117,7 @@ public class BlendSpaceEditorView extends View {
             float[] phases = node.debugSamplePhases(instance);
             return phases.length == 0 ? null : phases[0];
         });
-        this.canvas = new BlendSpaceCanvas(document, this::onLayoutEdited, this::onCursorMoved,
-                this::onSampleSelected);
+        this.canvas = new BlendSpaceCanvas(document, this::onLayoutEdited, this::onCursorMoved, this::onSampleSelected);
         this.canvas.setOnSampleMoved(sample -> markDirty());
         this.canvas.setFilteredPosition(this::previewFilteredPosition);
         // adding or deleting a sample on the grid changes the list the details pane shows; without
@@ -131,10 +130,12 @@ public class BlendSpaceEditorView extends View {
         // Persona's blend space window: Asset Details down the left, the viewport above the sample
         // grid on the right. The grid belongs under the preview because you scrub the grid and read
         // the result directly above it — side by side makes that a saccade across the screen.
-        var columns = root.splitStyle(style -> style.percentage(26).minPercentage(12).maxPercentage(45))
+        var columns = root.splitStyle(
+                        style -> style.percentage(26).minPercentage(12).maxPercentage(45))
                 .splitNew(YogaEdge.LEFT);
         SplittableWindow detailsWindow = columns.getFirst().setImmortal(true);
-        var rows = columns.getSecond().setImmortal(true)
+        var rows = columns.getSecond()
+                .setImmortal(true)
                 .splitStyle(style -> style.percentage(58).minPercentage(20).maxPercentage(85))
                 .splitNew(YogaEdge.TOP);
         SplittableWindow previewWindow = rows.getFirst().setImmortal(true);
@@ -171,12 +172,10 @@ public class BlendSpaceEditorView extends View {
             l.gapAll(2);
             l.paddingAll(1);
         });
-        saveButton.setText("ldlib.gui.editor.menu.save")
-                .setOnClick(e -> save())
-                .layout(l -> {
-                    l.width(40);
-                    l.height(12);
-                });
+        saveButton.setText("ldlib.gui.editor.menu.save").setOnClick(e -> save()).layout(l -> {
+            l.width(40);
+            l.height(12);
+        });
         toolbar.addChild(saveButton);
         container.addChild(toolbar);
         container.addChild(canvas);
@@ -226,8 +225,7 @@ public class BlendSpaceEditorView extends View {
         CustomGraphModelImpl model = (CustomGraphModelImpl) graph.graphModel;
         var data = new GraphNodeCreationData(model, new Vector2f(0, 0), SpawnFlags.DEFAULT, null);
         NodeModel node = (NodeModel) CustomGraphModelImpl.createNodeFromData(data, BlendSpacePlayerEditorNode.class);
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring
-                .setOption(node, "blendSpace", LIVE_REF);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(node, "blendSpace", LIVE_REF);
 
         AnimationBlueprint blueprint = new AnimationBlueprint(graph);
         blueprint.setPreviewSubject(document.previewSubject());
@@ -251,8 +249,7 @@ public class BlendSpaceEditorView extends View {
         return blueprint;
     }
 
-    private static void wire(CustomGraphModelImpl model, NodeModel from, String fromPort,
-                             NodeModel to, String toPort) {
+    private static void wire(CustomGraphModelImpl model, NodeModel from, String fromPort, NodeModel to, String toPort) {
         PortModel out = port(from, fromPort, false);
         PortModel in = port(to, toPort, true);
         if (out != null && in != null) {
@@ -273,7 +270,8 @@ public class BlendSpaceEditorView extends View {
     @Nullable
     private static NodeModel findNode(CustomGraphModelImpl model, Class<?> nodeClass) {
         for (AbstractNodeModel node : model.getNodeModels()) {
-            if (node instanceof NodeModel nodeModel && node instanceof ICustomNodeModel custom
+            if (node instanceof NodeModel nodeModel
+                    && node instanceof ICustomNodeModel custom
                     && nodeClass.isInstance(custom.getNode())) {
                 return nodeModel;
             }
@@ -311,7 +309,7 @@ public class BlendSpaceEditorView extends View {
         markDirty();
         var driver = preview.driver();
         if (driver != null) {
-            attachLiveResolver(driver);   // re-attaching is what invalidates the binding
+            attachLiveResolver(driver); // re-attaching is what invalidates the binding
         }
     }
 
@@ -361,7 +359,7 @@ public class BlendSpaceEditorView extends View {
      */
     public void choosePreview(PreviewSubject subject) {
         document.setPreviewSubject(subject);
-        previewBlueprint.setPreviewSubject(subject);   // the panel polls this
+        previewBlueprint.setPreviewSubject(subject); // the panel polls this
         EditorMeta.setPreview(assetPath, subject, "");
     }
 
@@ -369,17 +367,18 @@ public class BlendSpaceEditorView extends View {
         details.clear();
         details.inspect(IConfigurable.create(father -> {
             // one subject, one row — see PreviewRows for why it was two
-            father.addConfigurator(PreviewRows.subjectRow("es.preview.subject",
-                    document::previewSubject, this::choosePreview));
+            father.addConfigurator(
+                    PreviewRows.subjectRow("es.preview.subject", document::previewSubject, this::choosePreview));
             father.addConfigurator(ConfiguratorLayouts.shrinkLabel(new BooleanConfigurator(
                     "es.blendspace.two_dimensional",
                     document::isTwoDimensional,
                     value -> {
                         document.setTwoDimensional(value);
                         onLayoutEdited();
-                        rebuildDetails();     // a second axis group appears or disappears
+                        rebuildDetails(); // a second axis group appears or disappears
                     },
-                    document.isTwoDimensional(), false)));
+                    document.isTwoDimensional(),
+                    false)));
             father.addConfigurator(axisGroup("es.blendspace.axis_x", document.axisX()));
             if (document.isTwoDimensional()) {
                 father.addConfigurator(axisGroup("es.blendspace.axis_y", document.axisY()));
@@ -401,51 +400,119 @@ public class BlendSpaceEditorView extends View {
      */
     private ConfiguratorGroup axisGroup(String title, BlendSpaceDocument.Axis axis) {
         ConfiguratorGroup group = new ConfiguratorGroup(title, false);
-        group.addConfigurator(new StringConfigurator("es.blendspace.axis_name",
-                axis::name, value -> { axis.setName(value); markDirty(); }, axis.name(), false));
-        group.addConfigurator(new NumberConfigurator("es.blendspace.axis_min",
-                axis::min, value -> { axis.setMin(value.floatValue()); onLayoutEdited(); },
-                axis.min(), false).setWheel(0.1f).setTips("es.blendspace.axis_min.tips"));
-        group.addConfigurator(new NumberConfigurator("es.blendspace.axis_max",
-                axis::max, value -> { axis.setMax(value.floatValue()); onLayoutEdited(); },
-                axis.max(), false).setWheel(0.1f).setTips("es.blendspace.axis_max.tips"));
+        group.addConfigurator(new StringConfigurator(
+                "es.blendspace.axis_name",
+                axis::name,
+                value -> {
+                    axis.setName(value);
+                    markDirty();
+                },
+                axis.name(),
+                false));
+        group.addConfigurator(new NumberConfigurator(
+                        "es.blendspace.axis_min",
+                        axis::min,
+                        value -> {
+                            axis.setMin(value.floatValue());
+                            onLayoutEdited();
+                        },
+                        axis.min(),
+                        false)
+                .setWheel(0.1f)
+                .setTips("es.blendspace.axis_min.tips"));
+        group.addConfigurator(new NumberConfigurator(
+                        "es.blendspace.axis_max",
+                        axis::max,
+                        value -> {
+                            axis.setMax(value.floatValue());
+                            onLayoutEdited();
+                        },
+                        axis.max(),
+                        false)
+                .setWheel(0.1f)
+                .setTips("es.blendspace.axis_max.tips"));
         group.addConfigurator(ConfiguratorLayouts.shrinkLabel(new NumberConfigurator(
-                "es.blendspace.axis_divisions",
-                axis::divisions, value -> { axis.setDivisions(value.intValue()); markDirty(); },
-                axis.divisions(), false).setRange(1, 64).setWheel(1f)
+                        "es.blendspace.axis_divisions",
+                        axis::divisions,
+                        value -> {
+                            axis.setDivisions(value.intValue());
+                            markDirty();
+                        },
+                        axis.divisions(),
+                        false)
+                .setRange(1, 64)
+                .setWheel(1f)
                 .setTips("es.blendspace.axis_divisions.tips")));
         group.addConfigurator(ConfiguratorLayouts.shrinkLabel(new BooleanConfigurator(
-                "es.blendspace.axis_snap",
-                axis::snap, value -> { axis.setSnap(value); markDirty(); }, axis.snap(), false)
+                        "es.blendspace.axis_snap",
+                        axis::snap,
+                        value -> {
+                            axis.setSnap(value);
+                            markDirty();
+                        },
+                        axis.snap(),
+                        false)
                 .setTips("es.blendspace.axis_snap.tips")));
         group.addConfigurator(ConfiguratorLayouts.shrinkLabel(new BooleanConfigurator(
-                "es.blendspace.axis_wrap",
-                axis::wrapInput, value -> { axis.setWrapInput(value); onLayoutEdited(); },
-                axis.wrapInput(), false)
+                        "es.blendspace.axis_wrap",
+                        axis::wrapInput,
+                        value -> {
+                            axis.setWrapInput(value);
+                            onLayoutEdited();
+                        },
+                        axis.wrapInput(),
+                        false)
                 .setTips("es.blendspace.axis_wrap.tips")));
         group.addConfigurator(ConfiguratorLayouts.shrinkLabel(new NumberConfigurator(
-                "es.blendspace.axis_smoothing",
-                axis::smoothingTime, value -> { axis.setSmoothingTime(value.floatValue()); onLayoutEdited(); },
-                axis.smoothingTime(), false).setRange(0f, null).setWheel(0.05f)
+                        "es.blendspace.axis_smoothing",
+                        axis::smoothingTime,
+                        value -> {
+                            axis.setSmoothingTime(value.floatValue());
+                            onLayoutEdited();
+                        },
+                        axis.smoothingTime(),
+                        false)
+                .setRange(0f, null)
+                .setWheel(0.05f)
                 .setTips("es.blendspace.axis_smoothing.tips")));
 
         SelectorConfigurator<BlendSpace.SmoothingType> type = new SelectorConfigurator<>(
                 "es.blendspace.axis_smoothing_type",
-                axis::smoothingType, value -> { axis.setSmoothingType(value); onLayoutEdited(); },
-                axis.smoothingType(), false, List.of(BlendSpace.SmoothingType.values()),
+                axis::smoothingType,
+                value -> {
+                    axis.setSmoothingType(value);
+                    onLayoutEdited();
+                },
+                axis.smoothingType(),
+                false,
+                List.of(BlendSpace.SmoothingType.values()),
                 value -> Component.translatable(value.langKey()).getString());
         type.selector.layout(l -> l.widthPercent(100));
         type.setTips("es.blendspace.axis_smoothing_type.tips");
         Configurator typeRow = ConfiguratorLayouts.shrinkLabel(type);
         Configurator dampingRow = ConfiguratorLayouts.shrinkLabel(new NumberConfigurator(
-                "es.blendspace.axis_damping",
-                axis::dampingRatio, value -> { axis.setDampingRatio(value.floatValue()); onLayoutEdited(); },
-                axis.dampingRatio(), false).setRange(0f, null).setWheel(0.05f)
+                        "es.blendspace.axis_damping",
+                        axis::dampingRatio,
+                        value -> {
+                            axis.setDampingRatio(value.floatValue());
+                            onLayoutEdited();
+                        },
+                        axis.dampingRatio(),
+                        false)
+                .setRange(0f, null)
+                .setWheel(0.05f)
                 .setTips("es.blendspace.axis_damping.tips"));
         Configurator maxSpeedRow = ConfiguratorLayouts.shrinkLabel(new NumberConfigurator(
-                "es.blendspace.axis_max_speed",
-                axis::maxSpeed, value -> { axis.setMaxSpeed(value.floatValue()); onLayoutEdited(); },
-                axis.maxSpeed(), false).setRange(0f, null).setWheel(1f)
+                        "es.blendspace.axis_max_speed",
+                        axis::maxSpeed,
+                        value -> {
+                            axis.setMaxSpeed(value.floatValue());
+                            onLayoutEdited();
+                        },
+                        axis.maxSpeed(),
+                        false)
+                .setRange(0f, null)
+                .setWheel(1f)
                 .setTips("es.blendspace.axis_max_speed.tips"));
         group.addConfigurator(typeRow);
         group.addConfigurator(dampingRow);
@@ -487,29 +554,49 @@ public class BlendSpaceEditorView extends View {
         ConfiguratorGroup group = new ConfiguratorGroup("es.blendspace.sample", false);
         group.setLabel(Component.literal((label.isEmpty() ? "<clip>" : label) + " (" + index + ")"));
         group.setCollapse(sample != selectedSample);
-        group.addConfigurator(new AssetRefConfigurator<>("es.node.option.clip",
+        group.addConfigurator(new AssetRefConfigurator<>(
+                "es.node.option.clip",
                 () -> sample.clipRef,
-                ref -> { sample.clipRef = ref; onLayoutEdited(); rebuildDetails(); },
+                ref -> {
+                    sample.clipRef = ref;
+                    onLayoutEdited();
+                    rebuildDetails();
+                },
                 com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE,
-                com.lowdragmc.entitystudio.core.clip.Clip.class, name -> Icons.FILE));
-        group.addConfigurator(new NumberConfigurator("es.blendspace.sample_x",
-                () -> sample.x, value -> { sample.x = value.floatValue(); onLayoutEdited(); },
-                sample.x, false).setWheel(0.1f));
+                com.lowdragmc.entitystudio.core.clip.Clip.class,
+                name -> Icons.FILE));
+        group.addConfigurator(new NumberConfigurator(
+                        "es.blendspace.sample_x",
+                        () -> sample.x,
+                        value -> {
+                            sample.x = value.floatValue();
+                            onLayoutEdited();
+                        },
+                        sample.x,
+                        false)
+                .setWheel(0.1f));
         if (document.isTwoDimensional()) {
-            group.addConfigurator(new NumberConfigurator("es.blendspace.sample_y",
-                    () -> sample.y, value -> { sample.y = value.floatValue(); onLayoutEdited(); },
-                    sample.y, false).setWheel(0.1f));
+            group.addConfigurator(new NumberConfigurator(
+                            "es.blendspace.sample_y",
+                            () -> sample.y,
+                            value -> {
+                                sample.y = value.floatValue();
+                                onLayoutEdited();
+                            },
+                            sample.y,
+                            false)
+                    .setWheel(0.1f));
         }
-        group.addConfigurator(ConfiguratorLayouts.shrinkLabel(new ButtonConfigurator(
-                "es.blendspace.delete_sample", click -> {
-            document.removeSample(sample);
-            if (selectedSample == sample) {
-                selectedSample = null;
-                canvas.selectSample(null);
-            }
-            onLayoutEdited();
-            rebuildDetails();
-        })));
+        group.addConfigurator(
+                ConfiguratorLayouts.shrinkLabel(new ButtonConfigurator("es.blendspace.delete_sample", click -> {
+                    document.removeSample(sample);
+                    if (selectedSample == sample) {
+                        selectedSample = null;
+                        canvas.selectSample(null);
+                    }
+                    onLayoutEdited();
+                    rebuildDetails();
+                })));
         return group;
     }
 
@@ -547,14 +634,18 @@ public class BlendSpaceEditorView extends View {
             closeImmediately();
             return;
         }
-        Dialog.showCancelableCheck("Dialog.notify", "view.save_before_close.info",
-                shouldSave -> {
-                    if (shouldSave) {
-                        save();
-                    }
-                    releasePanes();
-                    closeImmediately();
-                }, Runnables.doNothing()).show(getModularUI());
+        Dialog.showCancelableCheck(
+                        "Dialog.notify",
+                        "view.save_before_close.info",
+                        shouldSave -> {
+                            if (shouldSave) {
+                                save();
+                            }
+                            releasePanes();
+                            closeImmediately();
+                        },
+                        Runnables.doNothing())
+                .show(getModularUI());
     }
 
     public void save() {
@@ -573,7 +664,8 @@ public class BlendSpaceEditorView extends View {
     }
 
     private Component tabName() {
-        String name = assetPath == null ? document.name()
+        String name = assetPath == null
+                ? document.name()
                 : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(assetPath);
         return Component.literal(dirty ? name + " *" : name);
     }

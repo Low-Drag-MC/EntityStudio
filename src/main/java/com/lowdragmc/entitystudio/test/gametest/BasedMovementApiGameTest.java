@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.BaseRef;
 import com.lowdragmc.entitystudio.core.movement.MovementBase;
@@ -34,6 +37,8 @@ import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -52,12 +57,6 @@ import org.joml.Vector3dc;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * <b>What a script and a Java caller can ask about the base a body stands on</b> (doc 58-4): the mover's Get Movement
  * Base and the velocities, On Based Movement Applied, Supports Based Movement, and Unreal's {@code UBasedMovementUtils}
@@ -66,20 +65,16 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class BasedMovementApiGameTest {
 
-    private BasedMovementApiGameTest() {
-    }
+    private BasedMovementApiGameTest() {}
 
     private static final TestPlatforms PLATFORMS = TestPlatforms.KIND;
 
     private static void near(GameTestHelper helper, String label, Vector3fc expected, Vector3fc actual, float within) {
-        assertTrue(helper, label + ": expected " + expected + ", was " + actual,
-                expected.distance(actual) <= within);
+        assertTrue(helper, label + ": expected " + expected + ", was " + actual, expected.distance(actual) <= within);
     }
 
-    private static void near(GameTestHelper helper, String label, Vector3dc expected, Vector3dc actual,
-                             double within) {
-        assertTrue(helper, label + ": expected " + expected + ", was " + actual,
-                expected.distance(actual) <= within);
+    private static void near(GameTestHelper helper, String label, Vector3dc expected, Vector3dc actual, double within) {
+        assertTrue(helper, label + ": expected " + expected + ", was " + actual, expected.distance(actual) <= within);
     }
 
     /**
@@ -93,7 +88,12 @@ public final class BasedMovementApiGameTest {
         CharacterMovementComponent mover = body.movement();
         try {
             assertTrue(helper, "on the floor, no base", mover.getMovementBase() == null);
-            assertEq(helper, "and so no base speed", 0f, mover.getMovementBaseVelocity().length(), 0f);
+            assertEq(
+                    helper,
+                    "and so no base speed",
+                    0f,
+                    mover.getMovementBaseVelocity().length(),
+                    0f);
             Platform platform = PLATFORMS.standOn(body, body.getX(), body.getY(), body.getZ(), 0.0);
             float perTick = 0.1f;
             float deck = perTick * helper.getLevel().tickRateManager().tickrate();
@@ -110,27 +110,47 @@ public final class BasedMovementApiGameTest {
             assertTrue(helper, "on the platform", base != null && base.key() == platform.key);
             assertTrue(helper, "and it is there", base.isValidBase());
             assertEq(helper, "the whole of it", (long) BaseRef.NO_PART, (long) mover.getMovementBasePart());
-            near(helper, "its speed under the feet", new Vector3f(deck, 0f, 0f), mover.getMovementBaseVelocity(),
+            near(
+                    helper,
+                    "its speed under the feet",
+                    new Vector3f(deck, 0f, 0f),
+                    mover.getMovementBaseVelocity(),
                     1e-6f);
             Vector3f own = mover.getVelocity();
             EntityStudio.LOGGER.info("[es] walking on a platform going {} b/s east: own velocity {}", deck, own);
             assertTrue(helper, "the body walks south of its own accord: " + own, own.z > 0.5f);
-            assertTrue(helper, "and its own velocity leaves the platform out, as Unreal's: " + own,
+            assertTrue(
+                    helper,
+                    "and its own velocity leaves the platform out, as Unreal's: " + own,
                     Math.abs(own.x) < 0.05f);
-            near(helper, "the world velocity is the body's own and the platform's",
-                    own.add(deck, 0f, 0f, new Vector3f()), mover.getWorldVelocity(), 1e-6f);
-            assertEq(helper, "what kind it is", TestPlatforms.ID.toString(),
+            near(
+                    helper,
+                    "the world velocity is the body's own and the platform's",
+                    own.add(deck, 0f, 0f, new Vector3f()),
+                    mover.getWorldVelocity(),
+                    1e-6f);
+            assertEq(
+                    helper,
+                    "what kind it is",
+                    TestPlatforms.ID.toString(),
                     BasedMovementLibrary.getMovementBaseKind(base));
             assertTrue(helper, "and it is no entity", BasedMovementLibrary.getMovementBaseEntity(base) == null);
 
             assertTrue(helper, "it can jump", mover.jump());
             PLATFORMS.stepOff(body, platform);
             ESGameTestHelpers.tick(body);
-            assertTrue(helper, "in the air off the deck, still measured against it", mover.state().hasMovementBase()
-                    && !mover.state().isCarriedByBase());
+            assertTrue(
+                    helper,
+                    "in the air off the deck, still measured against it",
+                    mover.state().hasMovementBase() && !mover.state().isCarriedByBase());
             assertTrue(helper, "but standing on nothing, as Unreal's", mover.getMovementBase() == null);
             assertEq(helper, "and no part of anything", (long) BaseRef.NO_PART, (long) mover.getMovementBasePart());
-            assertEq(helper, "and no base speed", 0f, mover.getMovementBaseVelocity().length(), 0f);
+            assertEq(
+                    helper,
+                    "and no base speed",
+                    0f,
+                    mover.getMovementBaseVelocity().length(),
+                    0f);
         } finally {
             PLATFORMS.forget(body);
         }
@@ -156,7 +176,12 @@ public final class BasedMovementApiGameTest {
             assertEq(helper, "on the base, a still one: told nothing moved", 1, told.size());
             assertEq(helper, "nothing", 0f, told.getFirst().translation().length(), 0f);
             float tick = 1f / helper.getLevel().tickRateManager().tickrate();
-            assertEq(helper, "after a frame of a tick's length", tick, told.getFirst().deltaTime(), 1e-6f);
+            assertEq(
+                    helper,
+                    "after a frame of a tick's length",
+                    tick,
+                    told.getFirst().deltaTime(),
+                    1e-6f);
             told.clear();
 
             // before the body's tick (the start-of-tick carry) and after the level's (the second carry)
@@ -165,7 +190,12 @@ public final class BasedMovementApiGameTest {
             platform.x += 0.3;
             BasedRiders.carryRiders(helper.getLevel());
             assertEq(helper, "told once", 1, told.size());
-            near(helper, "both carries", new Vector3f(0.5f, 0f, 0f), told.getFirst().translation(), 1e-5f);
+            near(
+                    helper,
+                    "both carries",
+                    new Vector3f(0.5f, 0f, 0f),
+                    told.getFirst().translation(),
+                    1e-5f);
             told.clear();
 
             // a pass of the level with no frame of its own (a server between a client's frames): carried, not told yet
@@ -175,8 +205,12 @@ public final class BasedMovementApiGameTest {
             ESGameTestHelpers.tick(body);
             BasedRiders.carryRiders(helper.getLevel());
             assertEq(helper, "told at the next frame", 1, told.size());
-            near(helper, "with what was carried in between", new Vector3f(0.1f, 0f, 0f),
-                    told.getFirst().translation(), 1e-5f);
+            near(
+                    helper,
+                    "with what was carried in between",
+                    new Vector3f(0.1f, 0f, 0f),
+                    told.getFirst().translation(),
+                    1e-5f);
             told.clear();
 
             // two frames before the level's pass (a server running two of a client's frames in a tick): told once, both
@@ -186,17 +220,31 @@ public final class BasedMovementApiGameTest {
             ESGameTestHelpers.tick(body);
             BasedRiders.carryRiders(helper.getLevel());
             assertEq(helper, "two frames, told once", 1, told.size());
-            near(helper, "with both frames' carries", new Vector3f(0.2f, 0f, 0f), told.getFirst().translation(),
+            near(
+                    helper,
+                    "with both frames' carries",
+                    new Vector3f(0.2f, 0f, 0f),
+                    told.getFirst().translation(),
                     1e-5f);
-            assertEq(helper, "over both frames' time", 2f * tick, told.getFirst().deltaTime(), 1e-6f);
+            assertEq(
+                    helper, "over both frames' time", 2f * tick, told.getFirst().deltaTime(), 1e-6f);
             told.clear();
 
             float yaw = mover.state().yaw;
             MovementUtils.yawRotation(90f, platform.rotation);
             ESGameTestHelpers.tick(body);
             BasedRiders.carryRiders(helper.getLevel());
-            assertEq(helper, "a turn is told as the facing's turn", 90f, told.getFirst().turn(), 1e-3f);
-            assertEq(helper, "which is the turn the body took", MovementUtils.wrapDegrees(yaw + 90f), mover.state().yaw,
+            assertEq(
+                    helper,
+                    "a turn is told as the facing's turn",
+                    90f,
+                    told.getFirst().turn(),
+                    1e-3f);
+            assertEq(
+                    helper,
+                    "which is the turn the body took",
+                    MovementUtils.wrapDegrees(yaw + 90f),
+                    mover.state().yaw,
                     1e-3f);
             told.clear();
 
@@ -253,8 +301,12 @@ public final class BasedMovementApiGameTest {
             ESGameTestHelpers.tick(body);
             BasedRiders.carryRiders(helper.getLevel());
             assertEq(helper, "on again: told", 1, told.size());
-            near(helper, "this frame's carry, nothing from while it was off", new Vector3f(0.1f, 0f, 0f),
-                    told.getFirst().translation(), 1e-5f);
+            near(
+                    helper,
+                    "this frame's carry, nothing from while it was off",
+                    new Vector3f(0.1f, 0f, 0f),
+                    told.getFirst().translation(),
+                    1e-5f);
             told.clear();
 
             mover.setSupportsBasedMovement(false);
@@ -289,45 +341,107 @@ public final class BasedMovementApiGameTest {
             near(helper, "where it is", new Vector3d(10, 64, 10), transform.location(), 1e-12);
             var world = BasedMovementLibrary.transformBasedLocationToWorld(base, new Vector3d(0, 0, 1));
             assertTrue(helper, "a place on it is somewhere", world.valid());
-            near(helper, "a block ahead of a base facing west is a block west", new Vector3d(9, 64, 10),
-                    world.location(), 1e-9);
-            near(helper, "and so is the direction", new Vector3f(-1, 0, 0),
-                    BasedMovementLibrary.transformBasedDirectionToWorld(base, new Vector3f(0, 0, 1)).direction(), 1e-6f);
-            near(helper, "facing its bow is facing west", new Vector3f(0, 90, 0),
-                    BasedMovementLibrary.transformBasedRotatorToWorld(base, new Vector3f()).rotation(), 1e-3f);
-            near(helper, "and thirty degrees right of it, 120", new Vector3f(0, 120, 0),
-                    BasedMovementLibrary.transformBasedRotatorToWorld(base, new Vector3f(0, 30, 0)).rotation(), 1e-3f);
+            near(
+                    helper,
+                    "a block ahead of a base facing west is a block west",
+                    new Vector3d(9, 64, 10),
+                    world.location(),
+                    1e-9);
+            near(
+                    helper,
+                    "and so is the direction",
+                    new Vector3f(-1, 0, 0),
+                    BasedMovementLibrary.transformBasedDirectionToWorld(base, new Vector3f(0, 0, 1))
+                            .direction(),
+                    1e-6f);
+            near(
+                    helper,
+                    "facing its bow is facing west",
+                    new Vector3f(0, 90, 0),
+                    BasedMovementLibrary.transformBasedRotatorToWorld(base, new Vector3f())
+                            .rotation(),
+                    1e-3f);
+            near(
+                    helper,
+                    "and thirty degrees right of it, 120",
+                    new Vector3f(0, 120, 0),
+                    BasedMovementLibrary.transformBasedRotatorToWorld(base, new Vector3f(0, 30, 0))
+                            .rotation(),
+                    1e-3f);
             // the base's turn first, then the rotation on it: the other way round, a nose-down tilt would roll instead
-            near(helper, "nose down on it is nose down facing west", new Vector3f(30, 90, 0),
-                    BasedMovementLibrary.transformBasedRotatorToWorld(base, new Vector3f(30, 0, 0)).rotation(), 1e-3f);
+            near(
+                    helper,
+                    "nose down on it is nose down facing west",
+                    new Vector3f(30, 90, 0),
+                    BasedMovementLibrary.transformBasedRotatorToWorld(base, new Vector3f(30, 0, 0))
+                            .rotation(),
+                    1e-3f);
 
             // tipped as well: every way there and back again
             platform.rotation.rotationAxis(Math.toRadians(35), 0.3, 1.0, -0.4).normalize();
             Vector3d far = new Vector3d(12.25, 70.5, -3.75);
-            Vector3d onIt = BasedMovementLibrary.transformWorldLocationToBased(base, far).location();
-            near(helper, "a place, onto it and back", far,
-                    BasedMovementLibrary.transformBasedLocationToWorld(base, onIt).location(), 1e-9);
+            Vector3d onIt = BasedMovementLibrary.transformWorldLocationToBased(base, far)
+                    .location();
+            near(
+                    helper,
+                    "a place, onto it and back",
+                    far,
+                    BasedMovementLibrary.transformBasedLocationToWorld(base, onIt)
+                            .location(),
+                    1e-9);
             Vector3f direction = new Vector3f(0.2f, -0.7f, 0.4f);
-            Vector3f local = BasedMovementLibrary.transformWorldDirectionToBased(base, direction).direction();
-            near(helper, "a direction, onto it and back", direction,
-                    BasedMovementLibrary.transformBasedDirectionToWorld(base, local).direction(), 1e-5f);
+            Vector3f local = BasedMovementLibrary.transformWorldDirectionToBased(base, direction)
+                    .direction();
+            near(
+                    helper,
+                    "a direction, onto it and back",
+                    direction,
+                    BasedMovementLibrary.transformBasedDirectionToWorld(base, local)
+                            .direction(),
+                    1e-5f);
             Vector3f rotator = new Vector3f(10f, 45f, 5f);
-            Vector3f against = BasedMovementLibrary.transformWorldRotatorToBased(base, rotator).rotation();
-            near(helper, "a rotation, onto it and back", rotator,
-                    BasedMovementLibrary.transformBasedRotatorToWorld(base, against).rotation(), 1e-3f);
+            Vector3f against = BasedMovementLibrary.transformWorldRotatorToBased(base, rotator)
+                    .rotation();
+            near(
+                    helper,
+                    "a rotation, onto it and back",
+                    rotator,
+                    BasedMovementLibrary.transformBasedRotatorToWorld(base, against)
+                            .rotation(),
+                    1e-3f);
 
             // by the numbers: the same answers
             var numbers = BasedMovementLibrary.getMovementBaseTransform(base);
-            near(helper, "by its numbers, the same place", onIt,
-                    BasedMovementLibrary.transformLocationToLocal(numbers.location(), numbers.rotation(), far), 1e-5);
-            near(helper, "the same direction", local,
-                    BasedMovementLibrary.transformDirectionToLocal(numbers.rotation(), direction), 1e-5f);
-            near(helper, "and back", direction,
-                    BasedMovementLibrary.transformDirectionToWorld(numbers.rotation(), local), 1e-5f);
-            near(helper, "the same rotation", against,
-                    BasedMovementLibrary.transformRotatorToLocal(numbers.rotation(), rotator), 1e-3f);
-            near(helper, "and back", far, BasedMovementLibrary.transformLocationToWorld(numbers.location(),
-                    numbers.rotation(), onIt), 1e-5);
+            near(
+                    helper,
+                    "by its numbers, the same place",
+                    onIt,
+                    BasedMovementLibrary.transformLocationToLocal(numbers.location(), numbers.rotation(), far),
+                    1e-5);
+            near(
+                    helper,
+                    "the same direction",
+                    local,
+                    BasedMovementLibrary.transformDirectionToLocal(numbers.rotation(), direction),
+                    1e-5f);
+            near(
+                    helper,
+                    "and back",
+                    direction,
+                    BasedMovementLibrary.transformDirectionToWorld(numbers.rotation(), local),
+                    1e-5f);
+            near(
+                    helper,
+                    "the same rotation",
+                    against,
+                    BasedMovementLibrary.transformRotatorToLocal(numbers.rotation(), rotator),
+                    1e-3f);
+            near(
+                    helper,
+                    "and back",
+                    far,
+                    BasedMovementLibrary.transformLocationToWorld(numbers.location(), numbers.rotation(), onIt),
+                    1e-5);
 
             platform.velocity = new Vector3d(1, 2, 3);
             var speed = BasedMovementLibrary.getMovementBaseVelocityAtPoint(base, far);
@@ -337,12 +451,19 @@ public final class BasedMovementApiGameTest {
             assertTrue(helper, "and no physics moves it", !BasedMovementLibrary.isBaseSimulatingPhysics(base));
 
             platform.alive = false;
-            assertTrue(helper, "a base gone is nothing to measure against",
-                    !BasedMovementLibrary.transformBasedLocationToWorld(base, far).valid()
-                            && !BasedMovementLibrary.getMovementBaseVelocity(base).didGetVelocity()
+            assertTrue(
+                    helper,
+                    "a base gone is nothing to measure against",
+                    !BasedMovementLibrary.transformBasedLocationToWorld(base, far)
+                                    .valid()
+                            && !BasedMovementLibrary.getMovementBaseVelocity(base)
+                                    .didGetVelocity()
                             && !BasedMovementLibrary.isADynamicBase(base)
                             && BasedMovementLibrary.getMovementBaseKind(base).isEmpty());
-            assertTrue(helper, "nor is none", !BasedMovementLibrary.getMovementBaseTransform(null).valid());
+            assertTrue(
+                    helper,
+                    "nor is none",
+                    !BasedMovementLibrary.getMovementBaseTransform(null).valid());
         } finally {
             PLATFORMS.forget(body);
         }
@@ -360,17 +481,31 @@ public final class BasedMovementApiGameTest {
         MovementBase base = MovementBaseKinds.resolve(helper.getLevel(), kind, boat.getId(), BaseRef.NO_PART);
         assertTrue(helper, "the boat is a base", base != null);
         assertTrue(helper, "that entity", BasedMovementLibrary.getMovementBaseEntity(base) == boat);
-        assertEq(helper, "of the entity kind", EntityBaseKind.ID.toString(),
+        assertEq(
+                helper,
+                "of the entity kind",
+                EntityBaseKind.ID.toString(),
                 BasedMovementLibrary.getMovementBaseKind(base));
-        assertTrue(helper, "and the same base found again is the same base, as two riders' on one boat are",
+        assertTrue(
+                helper,
+                "and the same base found again is the same base, as two riders' on one boat are",
                 base.equals(MovementBaseKinds.resolve(helper.getLevel(), kind, boat.getId(), BaseRef.NO_PART)));
         var transform = BasedMovementLibrary.getMovementBaseTransform(base);
-        near(helper, "where the boat is", new Vector3d(boat.getX(), boat.getY(), boat.getZ()),
-                transform.location(), 1e-12);
+        near(
+                helper,
+                "where the boat is",
+                new Vector3d(boat.getX(), boat.getY(), boat.getZ()),
+                transform.location(),
+                1e-12);
         Quaternionf facing = new Quaternionf(MovementUtils.yawRotation(30f, new Quaterniond()));
         assertTrue(helper, "turned as it faces", transform.rotation().equals(facing, 1e-6f));
-        near(helper, "its bow, thirty degrees right of south", new Vector3f(-0.5f, 0f, 0.8660254f),
-                BasedMovementLibrary.transformBasedDirectionToWorld(base, new Vector3f(0, 0, 1)).direction(), 1e-6f);
+        near(
+                helper,
+                "its bow, thirty degrees right of south",
+                new Vector3f(-0.5f, 0f, 0.8660254f),
+                BasedMovementLibrary.transformBasedDirectionToWorld(base, new Vector3f(0, 0, 1))
+                        .direction(),
+                1e-6f);
         helper.succeed();
     }
 
@@ -383,14 +518,14 @@ public final class BasedMovementApiGameTest {
     private static CompoundTag script() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel entry = GraphAuthoring.addEvent(model, MovementComponent.ON_BASED_MOVEMENT_APPLIED,
-                new Vector2f(0, 0));
+        NodeModel entry =
+                GraphAuthoring.addEvent(model, MovementComponent.ON_BASED_MOVEMENT_APPLIED, new Vector2f(0, 0));
         NodeModel translation = setFrom(model, "translation", entry, "translation", 300, 0);
         GraphAuthoring.wire(model, entry, "next", translation, "trigger");
         NodeModel turn = setFrom(model, "turn", entry, "turn", 600, 0);
         GraphAuthoring.wire(model, translation, "next", turn, "trigger");
-        var count = (VariableDeclarationModelBase) model.createVariable("count", float.class, 0f,
-                com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        var count = (VariableDeclarationModelBase) model.createVariable(
+                "count", float.class, 0f, com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
         var readCount = model.createVariableNode(count, new Vector2f(600, -200), null, null);
         NodeModel add = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(800, -200));
         model.createWire(GraphAuthoring.port(add, PortIds.in(1), true), readCount.getOutputPort());
@@ -400,8 +535,8 @@ public final class BasedMovementApiGameTest {
         return model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
     }
 
-    private static NodeModel setFrom(CustomGraphModelImpl model, String var, NodeModel from, String port, float x,
-                                     float y) {
+    private static NodeModel setFrom(
+            CustomGraphModelImpl model, String var, NodeModel from, String port, float x, float y) {
         NodeModel set = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(x, y));
         GraphAuthoring.setOption(set, "varName", var);
         GraphAuthoring.wire(model, from, port, set, "value");
@@ -436,7 +571,9 @@ public final class BasedMovementApiGameTest {
     @GameTest(template = "empty", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
     public static void aScriptHearsItsBaseCarryIt(GameTestHelper helper) {
-        assertTrue(helper, "On Based Movement Applied is an event a graph can place",
+        assertTrue(
+                helper,
+                "On Based Movement Applied is an event a graph can place",
                 ESEvents.byId(MovementComponent.ON_BASED_MOVEMENT_APPLIED.id())
                         == MovementComponent.ON_BASED_MOVEMENT_APPLIED);
         ESGameTestHelpers.buildFloor(helper);
@@ -459,14 +596,24 @@ public final class BasedMovementApiGameTest {
             BasedRiders.carryRiders(helper.getLevel());
 
             assertEq(helper, "told twice", 2f, ((Number) script.runner().variable("count")).floatValue(), 0f);
-            assertEq(helper, "the turn reached the script", 30f,
-                    ((Number) script.runner().variable("turn")).floatValue(), 1e-3f);
+            assertEq(
+                    helper,
+                    "the turn reached the script",
+                    30f,
+                    ((Number) script.runner().variable("turn")).floatValue(),
+                    1e-3f);
             Vector3f moved = (Vector3f) script.runner().variable("translation");
-            EntityStudio.LOGGER.info("[es] based movement told a script {} and {}°", moved,
+            EntityStudio.LOGGER.info(
+                    "[es] based movement told a script {} and {}°",
+                    moved,
                     script.runner().variable("turn"));
             // a block east of the platform's middle, swung 30° about it and moved a quarter east
-            near(helper, "and how far it was carried", new Vector3f((float) Math.cos(Math.toRadians(30)) + 0.25f - 1f,
-                    0f, 0.5f), moved, 1e-4f);
+            near(
+                    helper,
+                    "and how far it was carried",
+                    new Vector3f((float) Math.cos(Math.toRadians(30)) + 0.25f - 1f, 0f, 0.5f),
+                    moved,
+                    1e-4f);
         } finally {
             PLATFORMS.forget(body);
         }

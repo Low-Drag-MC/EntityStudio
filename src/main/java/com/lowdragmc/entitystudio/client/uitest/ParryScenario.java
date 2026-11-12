@@ -22,6 +22,9 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -29,10 +32,6 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * <b>A blow, a shield, a parry</b> — doc 41 C3's gate, played: the wither queen swings at an hf_man guard whose
@@ -47,7 +46,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * <p>⚠️ Survival, not creative: the counter has to be able to hurt the player wearing the queen, and a creative
  * player takes no damage at all.
  */
-@LDLRegisterClient(name = "es_parry", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_parry",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class ParryScenario implements UIScenario {
 
@@ -63,14 +65,17 @@ public class ParryScenario implements UIScenario {
     private static final double GUARD_AHEAD = 2.4;
 
     /** What the three installs produced. */
-    private record Built(SwordCharacterExample.Installed sword, GuardExample.Installed guard,
-                         AresWitherQueenExample.Installed queen) {
-    }
+    private record Built(
+            SwordCharacterExample.Installed sword,
+            GuardExample.Installed guard,
+            AresWitherQueenExample.Installed queen) {}
 
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "gameplay", "combat")
-                .guiScale(2).scenarioTimeoutMs(600_000).settleAfterAssertions(false);
+                .guiScale(2)
+                .scenarioTimeoutMs(600_000)
+                .settleAfterAssertions(false);
     }
 
     @Override
@@ -101,9 +106,14 @@ public class ParryScenario implements UIScenario {
         EsUiTest.clearSubjects(s);
         s.setGameMode(GameType.SURVIVAL);
         s.server("wear the queen, fed and at full health", sc -> {
-            sc.server().getCommands().performPrefixedCommand(
-                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                    "es mount @s body " + built(sc).queen().prefabRef() + " replace");
+            sc.server()
+                    .getCommands()
+                    .performPrefixedCommand(
+                            sc.player()
+                                    .createCommandSourceStack()
+                                    .withPermission(4)
+                                    .withSuppressedOutput(),
+                            "es mount @s body " + built(sc).queen().prefabRef() + " replace");
             sc.player().setHealth(sc.player().getMaxHealth());
             sc.player().getFoodData().setFoodLevel(20);
         });
@@ -111,15 +121,18 @@ public class ParryScenario implements UIScenario {
         // the guard goes where the player LOOKS, and the blow goes where the body faces
         s.checkServer("and she faces where the player looks", sc -> {
             var mover = ESEntityRuntime.drivingMover(sc.player());
-            float off = mover == null ? 180f
-                    : net.minecraft.util.Mth.wrapDegrees(mover.state().yaw - sc.player().getYRot());
+            float off = mover == null
+                    ? 180f
+                    : net.minecraft.util.Mth.wrapDegrees(
+                            mover.state().yaw - sc.player().getYRot());
             sc.log("body " + off + " degrees off the view");
             return Math.abs(off) < 1f;
         });
         // ⚠️ Behind the shoulder: her controls are third-person only, so a click in first person is vanilla's punch
         // and the swing never starts
-        s.step("look from behind the shoulder", ctx ->
-                ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+        s.step(
+                "look from behind the shoulder",
+                ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
         // ⚠️⚠️ Normal difficulty for the length of this scenario: the test world is peaceful, and on
         // peaceful Minecraft zeroes every difficulty-scaled blow a mob lands on a player
         // (Player.hurt) — the guard's counter would hit her and take nothing, which reads
@@ -131,9 +144,14 @@ public class ParryScenario implements UIScenario {
         s.teardownServer("take the queen off, the guard away, and the difficulty back", sc -> {
             closeListening(sc);
             discard(sc, GUARD);
-            sc.server().getCommands().performPrefixedCommand(
-                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                    "es unmount @s body");
+            sc.server()
+                    .getCommands()
+                    .performPrefixedCommand(
+                            sc.player()
+                                    .createCommandSourceStack()
+                                    .withPermission(4)
+                                    .withSuppressedOutput(),
+                            "es unmount @s body");
             Difficulty was = sc.get(DIFFICULTY);
             if (was != null) {
                 sc.server().setDifficulty(was, true);
@@ -159,8 +177,10 @@ public class ParryScenario implements UIScenario {
             ColliderComponent shield = shield(guard);
             boolean standing = playing(guard, built(sc).guard().guardMontageRef());
             sc.log("guard " + (guard == null ? "missing" : guard.position()) + ", stance " + standing
-                    + ", shield " + (shield == null ? "missing" : shield.isCollisionEnabled()
-                    + " at " + shield.worldPositionAbsolute()));
+                    + ", shield "
+                    + (shield == null
+                            ? "missing"
+                            : shield.isCollisionEnabled() + " at " + shield.worldPositionAbsolute()));
             return standing && shield != null && shield.isCollisionEnabled();
         });
         // ⚠️ Where the board is, against where the guard faces: a shield on the wrong side of the body
@@ -207,8 +227,10 @@ public class ParryScenario implements UIScenario {
                 sc.log("guard health " + health);
                 return guard instanceof LivingEntity living && living.getHealth() >= living.getMaxHealth() - 0.01f;
             });
-            g.timeoutMs(10_000).waitUntilServer("the guard counters", sc ->
-                    playing(entity(sc, GUARD), built(sc).guard().counterMontageRef()));
+            g.timeoutMs(10_000)
+                    .waitUntilServer(
+                            "the guard counters",
+                            sc -> playing(entity(sc, GUARD), built(sc).guard().counterMontageRef()));
             g.timeoutMs(10_000).waitUntilServer("its shield went down with the stance", sc -> {
                 ColliderComponent shield = shield(entity(sc, GUARD));
                 return shield != null && !shield.isCollisionEnabled();
@@ -220,14 +242,18 @@ public class ParryScenario implements UIScenario {
                 return heard.stream().anyMatch(line -> line.startsWith("queen took " + GuardExample.COUNTER))
                         && sc.player().getHealth() < before - 0.01f;
             });
-            g.timeoutMs(10_000).waitUntilServer("which staggers her", sc ->
-                    playing(sc.player(), built(sc).queen().montages().get(AresWitherQueenExample.HIT_REACT)));
+            g.timeoutMs(10_000)
+                    .waitUntilServer(
+                            "which staggers her",
+                            sc -> playing(
+                                    sc.player(), built(sc).queen().montages().get(AresWitherQueenExample.HIT_REACT)));
             g.screenshot("20_countered");
             g.timeoutMs(15_000).waitUntilServer("and the guard is back on guard, shield up", sc -> {
                 Entity guard = entity(sc, GUARD);
                 ColliderComponent shield = shield(guard);
                 return playing(guard, built(sc).guard().guardMontageRef())
-                        && shield != null && shield.isCollisionEnabled();
+                        && shield != null
+                        && shield.isCollisionEnabled();
             });
         });
     }

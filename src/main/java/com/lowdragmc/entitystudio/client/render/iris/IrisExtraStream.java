@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.client.render.iris;
 
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
-
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
@@ -38,11 +37,11 @@ public final class IrisExtraStream {
 
     /** mc_midTexCoord (2 x float) + at_tangent (4 x byte, normalised). */
     public static final int STRIDE = 12;
+
     public static final int MID_TEX_OFFSET = 0;
     public static final int TANGENT_OFFSET = 8;
 
-    private IrisExtraStream() {
-    }
+    private IrisExtraStream() {}
 
     public static int bytesFor(int vertexCount) {
         return vertexCount * STRIDE;
@@ -181,8 +180,8 @@ public final class IrisExtraStream {
         return out;
     }
 
-    private static void accumulateTriangle(float[] positions, float[] uv0, int a, int b, int c,
-                                           float[] tan, float[] bitan) {
+    private static void accumulateTriangle(
+            float[] positions, float[] uv0, int a, int b, int c, float[] tan, float[] bitan) {
         int pa = a * 3;
         int pb = b * 3;
         int pc = c * 3;
@@ -217,8 +216,8 @@ public final class IrisExtraStream {
         accumulate(tan, bitan, c, tx, ty, tz, bx, by, bz);
     }
 
-    private static void accumulate(float[] tan, float[] bitan, int vertex,
-                                   float tx, float ty, float tz, float bx, float by, float bz) {
+    private static void accumulate(
+            float[] tan, float[] bitan, int vertex, float tx, float ty, float tz, float bx, float by, float bz) {
         int at = vertex * 3;
         tan[at] += tx;
         tan[at + 1] += ty;
@@ -248,9 +247,9 @@ public final class IrisExtraStream {
         float cz = nx * uy - ny * ux;
         float length = (float) Math.sqrt(cx * cx + cy * cy + cz * cz);
         if (length < 1e-8f) {
-            return new float[]{1f, 0f, 0f};
+            return new float[] {1f, 0f, 0f};
         }
-        return new float[]{cx / length, cy / length, cz / length};
+        return new float[] {cx / length, cy / length, cz / length};
     }
 
     /** The same convention as {@code MeshStreams.packNormal} and GLSL's {@code packSnorm4x8}. */

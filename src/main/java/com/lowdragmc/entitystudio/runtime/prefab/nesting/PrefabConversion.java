@@ -4,10 +4,6 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESReferences;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -19,6 +15,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Unity's {@code ConvertToPrefabInstance} and {@code ReplacePrefabAssetOfPrefabInstance} (doc 42 §8):
@@ -36,6 +35,7 @@ final class PrefabConversion {
      * ids derive from the old prefab's, which the new prefab may share, so its own data must not be touched.
      */
     private final boolean repointEverything;
+
     private final List<ESComponent> carriedComponents = new ArrayList<>();
     private final List<ESObject> carriedObjects = new ArrayList<>();
     /** tree object id → its pair's id */
@@ -62,8 +62,11 @@ final class PrefabConversion {
 
     // ---- ConvertToPrefabInstance ----
 
-    static ConversionResult convert(ESObject plain, ResourceLocation prefab, ConvertToPrefabInstanceSettings settings,
-                                    PrefabBaker.Templates templates) {
+    static ConversionResult convert(
+            ESObject plain,
+            ResourceLocation prefab,
+            ConvertToPrefabInstanceSettings settings,
+            PrefabBaker.Templates templates) {
         if (plain.prefabLink() != null) {
             return ConversionResult.refusal("'" + plain.name() + "' is part of a nested prefab already");
         }
@@ -100,8 +103,15 @@ final class PrefabConversion {
                     theirs.transform().localScale().set(ours.transform().localScale());
                 }
             }
-            conversion.carryComponents(ours, theirs, pairs, mine -> keepValues ? null : List.of(), mine -> false,
-                    settings.componentsNotMatchedBecomesOverride(), its -> false, true);
+            conversion.carryComponents(
+                    ours,
+                    theirs,
+                    pairs,
+                    mine -> keepValues ? null : List.of(),
+                    mine -> false,
+                    settings.componentsNotMatchedBecomesOverride(),
+                    its -> false,
+                    true);
             for (ESComponent its : theirs.components()) {
                 if (!pairs.containsValue(its) && !conversion.isCarried(its)) {
                     conversion.appeared.add(conversion.pathOf(ours) + ": " + its.type());
@@ -121,7 +131,8 @@ final class PrefabConversion {
     /** Reports each of the tree's values that the prefab's value replaces. */
     private void sayValuesNotKept(ESObject ours, ESObject theirs, Map<ESComponent, ESComponent> pairs) {
         for (NbtPatch.Change change : NbtPatch.diff(theirs.ownProperties(), ours.ownProperties())) {
-            boolean placement = ours == from && !change.path().isEmpty()
+            boolean placement = ours == from
+                    && !change.path().isEmpty()
                     && List.of("t", "r", "s", "name").contains(change.path().getFirst());
             if (!placement) {
                 notKept.add(pathOf(ours) + ": object · " + change.describePath() + " — the prefab's value is taken");
@@ -130,23 +141,28 @@ final class PrefabConversion {
         pairs.forEach((mine, its) -> {
             CompoundTag wanted = ESReferences.remap(mine.serialize(), ids, componentIds);
             for (NbtPatch.Change change : NbtPatch.diff(its.serialize(), wanted)) {
-                notKept.add(pathOf(ours) + ": " + mine.type() + " · " + change.describePath() + " — the prefab's value is taken");
+                notKept.add(pathOf(ours) + ": " + mine.type() + " · " + change.describePath()
+                        + " — the prefab's value is taken");
             }
         });
     }
 
     // ---- ReplacePrefabAssetOfPrefabInstance ----
 
-    static ConversionResult replace(ESObject instanceRoot, ResourceLocation prefab, PrefabReplacingSettings settings,
-                                    PrefabBaker.Templates templates) {
+    static ConversionResult replace(
+            ESObject instanceRoot,
+            ResourceLocation prefab,
+            PrefabReplacingSettings settings,
+            PrefabBaker.Templates templates) {
         Occurrence occurrence = Occurrence.of(instanceRoot);
         if (occurrence == null || occurrence.root != instanceRoot) {
             return ConversionResult.refusal("'" + instanceRoot.name() + "' is not the top of a nested prefab");
         }
         if (instanceRoot.parent() == null) {
             // Unity refuses a variant's root in Prefab Mode
-            return ConversionResult.refusal("'" + instanceRoot.name() + "' is the root of the prefab being edited, "
-                    + "which is a variant of " + occurrence.handle.prefab() + "; what it is a variant of is not replaced");
+            return ConversionResult.refusal(
+                    "'" + instanceRoot.name() + "' is the root of the prefab being edited, " + "which is a variant of "
+                            + occurrence.handle.prefab() + "; what it is a variant of is not replaced");
         }
         if (occurrence.handle.prefab().equals(prefab)) {
             return new ConversionResult(instanceRoot, null, null, List.of());
@@ -170,13 +186,13 @@ final class PrefabConversion {
         conversion.noteAmbiguities(match);
         boolean keepValues = !settings.clears(PrefabOverridesOption.CLEAR_NON_DEFAULT_PROPERTY_OVERRIDES);
 
-        Map<ESObject, ESObject> live = new LinkedHashMap<>();   // old occurrence's object → new one's
+        Map<ESObject, ESObject> live = new LinkedHashMap<>(); // old occurrence's object → new one's
         Map<ESObject, Map<ESComponent, ESComponent>> components = new IdentityHashMap<>();
         Set<ESComponent> removedThere = Collections.newSetFromMap(new IdentityHashMap<>());
         match.pairs.forEach((source, now) -> {
             ESObject theirs = placed.findByUuid(PrefabBaker.xor(instance, now.uuid()));
             if (theirs == null) {
-                return;   // already left out with an ancestor
+                return; // already left out with an ancestor
             }
             ESObject ours = old.liveOf(source.uuid());
             if (ours == null) {
@@ -221,7 +237,8 @@ final class PrefabConversion {
                 }
                 if (keepValues) {
                     for (NbtPatch.Change change : NbtPatch.diff(source.ownProperties(), ours.ownProperties())) {
-                        String key = change.path().isEmpty() ? "" : change.path().getFirst();
+                        String key =
+                                change.path().isEmpty() ? "" : change.path().getFirst();
                         if (!PrefabUtility.DEFAULT_OVERRIDE_KEYS.contains(key)) {
                             own.add(change.path());
                         }
@@ -230,15 +247,22 @@ final class PrefabConversion {
             }
             if (!own.isEmpty()) {
                 CompoundTag theirsOwn = theirs.ownProperties();
-                theirs.applyOwnProperties(NbtPatch.apply(theirsOwn,
-                        PrefabUtility.changesUnder(theirsOwn, ours.ownProperties(), own)).tag());
+                theirs.applyOwnProperties(
+                        NbtPatch.apply(theirsOwn, PrefabUtility.changesUnder(theirsOwn, ours.ownProperties(), own))
+                                .tag());
             }
             Map<ESComponent, ESComponent> pairs = components.get(ours);
-            conversion.carryComponents(ours, theirs, pairs,
-                    mine -> keepValues ? pathsOf(NbtPatch.diff(old.pristine(source.componentById(mine.id())),
-                            mine.serialize())) : List.of(),
+            conversion.carryComponents(
+                    ours,
+                    theirs,
+                    pairs,
+                    mine -> keepValues
+                            ? pathsOf(NbtPatch.diff(old.pristine(source.componentById(mine.id())), mine.serialize()))
+                            : List.of(),
                     mine -> source.componentById(mine.id()) != null,
-                    !settings.clears(PrefabOverridesOption.CLEAR_ADDED_COMPONENTS), removedThere::contains, false);
+                    !settings.clears(PrefabOverridesOption.CLEAR_ADDED_COMPONENTS),
+                    removedThere::contains,
+                    false);
         });
         // components added to an old-prefab object with no pair are lost; say so
         for (ESObject gone : match.fromOnly) {
@@ -249,8 +273,9 @@ final class PrefabConversion {
                 }
                 for (ESComponent mine : ours.components()) {
                     if (source.componentById(mine.id()) == null) {
-                        conversion.notKept.add(conversion.pathOf(ours) + ": " + mine.type() + " — added by the occurrence, and "
-                                + prefab + " has no '" + source.name() + "' to put it on");
+                        conversion.notKept.add(
+                                conversion.pathOf(ours) + ": " + mine.type() + " — added by the occurrence, and "
+                                        + prefab + " has no '" + source.name() + "' to put it on");
                     }
                 }
             });
@@ -277,14 +302,18 @@ final class PrefabConversion {
         already.removedComponents().forEach(handle::addUnusedRemovedComponent);
         already.addedComponents().forEach(handle::addUnused);
         already.addedObjects().forEach(handle::addUnused);
-        int kept = already.modified().size() + already.removedObjects().size() + already.removedComponents().size()
-                + already.addedComponents().size() + already.addedObjects().size();
+        int kept = already.modified().size()
+                + already.removedObjects().size()
+                + already.removedComponents().size()
+                + already.addedComponents().size()
+                + already.addedObjects().size();
         if (kept > 0) {
             notKept.add(kept + " override(s) the old occurrence could not apply either — kept as unused");
         }
         Set<UUID> pairedSources = new HashSet<>();
         match.pairs.keySet().forEach(source -> pairedSources.add(source.uuid()));
-        for (PrefabInstanceRecord.Modification modification : PrefabWriter.recordOf(old.handle).modified()) {
+        for (PrefabInstanceRecord.Modification modification :
+                PrefabWriter.recordOf(old.handle).modified()) {
             if (already.modified().contains(modification)) {
                 continue;
             }
@@ -294,7 +323,8 @@ final class PrefabConversion {
                 ESObject ours = old.liveOf(target);
                 ESComponent mine = ours == null ? null : ours.componentById(modification.component());
                 ESObject theirs = ours == null ? null : live.get(ours);
-                onAPair = mine != null && theirs != null
+                onAPair = mine != null
+                        && theirs != null
                         && componentIds.getOrDefault(ours.uuid(), Map.of()).containsKey(mine.id());
             }
             if (!onAPair) {
@@ -316,7 +346,11 @@ final class PrefabConversion {
         });
         for (ESObject top : tops) {
             ESObject theirs = live.get(top.parent());
-            added.add(pathOf(top) + (theirs == null ? " (under the top: " + prefab + " has no '" + top.parent().name() + "')" : ""));
+            added.add(pathOf(top)
+                    + (theirs == null
+                            ? " (under the top: " + prefab + " has no '"
+                                    + top.parent().name() + "')"
+                            : ""));
             ESObject parent = theirs != null ? theirs : placed;
             top.setParent(null, false);
             parent.addChild(top);
@@ -336,8 +370,8 @@ final class PrefabConversion {
 
     private void noteAmbiguities(NameMatch match) {
         for (NameMatch.Ambiguity ambiguity : match.ambiguous) {
-            ambiguous.add(pathOf(ambiguity.parent()) + "/" + ambiguity.name() + " — " + ambiguity.here()
-                    + " here, " + ambiguity.there() + " in " + prefab);
+            ambiguous.add(pathOf(ambiguity.parent()) + "/" + ambiguity.name() + " — " + ambiguity.here() + " here, "
+                    + ambiguity.there() + " in " + prefab);
         }
     }
 
@@ -363,9 +397,15 @@ final class PrefabConversion {
      *
      * @param checkOrder report lost component order (a plain tree's order is its own; an occurrence's is its prefab's)
      */
-    private void carryComponents(ESObject ours, ESObject theirs, Map<ESComponent, ESComponent> pairs, Carried carried,
-                                 Predicate<ESComponent> fromTheOldPrefab, boolean keepAdded,
-                                 Predicate<ESComponent> leaveOut, boolean checkOrder) {
+    private void carryComponents(
+            ESObject ours,
+            ESObject theirs,
+            Map<ESComponent, ESComponent> pairs,
+            Carried carried,
+            Predicate<ESComponent> fromTheOldPrefab,
+            boolean keepAdded,
+            Predicate<ESComponent> leaveOut,
+            boolean checkOrder) {
         List<ESComponent> sources = new ArrayList<>(theirs.components());
         // removals first: an added one may replace a removed one of a single-instance kind
         for (ESComponent its : sources) {
@@ -387,7 +427,8 @@ final class PrefabConversion {
                     // compare in the new occurrence's ids
                     CompoundTag now = its.serialize();
                     CompoundTag wanted = ESReferences.remap(mine.serialize(), ids, componentIds);
-                    its.deserialize(NbtPatch.apply(now, PrefabUtility.changesUnder(now, wanted, paths)).tag());
+                    its.deserialize(NbtPatch.apply(now, PrefabUtility.changesUnder(now, wanted, paths))
+                            .tag());
                 }
                 int at = sources.indexOf(its);
                 inOrder &= at > last;
@@ -396,7 +437,7 @@ final class PrefabConversion {
                 continue;
             }
             if (fromTheOldPrefab.test(mine)) {
-                continue;   // no pair in the new prefab: its changes stay unused
+                continue; // no pair in the new prefab: its changes stay unused
             }
             if (!keepAdded) {
                 notKept.add(pathOf(ours) + ": " + mine.type() + " — the prefab's object has none, and unmatched "
@@ -408,7 +449,9 @@ final class PrefabConversion {
                 // component ids are only unique per object: give the added one a fresh id and re-point to it
                 UUID fresh = UUID.randomUUID();
                 envelope.putString("id", fresh.toString());
-                componentIds.computeIfAbsent(ours.uuid(), key -> new HashMap<>()).put(mine.id(), fresh);
+                componentIds
+                        .computeIfAbsent(ours.uuid(), key -> new HashMap<>())
+                        .put(mine.id(), fresh);
             }
             ESComponent copy = ESObject.readComponent(envelope, theirs.uuid(), 0);
             String refusal = theirs.addRefusalReason(copy);
@@ -417,7 +460,8 @@ final class PrefabConversion {
                 continue;
             }
             theirs.addComponent(copy);
-            theirs.setComponentIndex(copy, anchor == null ? 0 : theirs.components().indexOf(anchor) + 1);
+            theirs.setComponentIndex(
+                    copy, anchor == null ? 0 : theirs.components().indexOf(anchor) + 1);
             anchor = copy;
             carriedComponents.add(copy);
             addedComponents.add(pathOf(ours) + ": " + mine.type());
@@ -540,13 +584,26 @@ final class PrefabConversion {
                 continue;
             }
             ESObject object = now.liveObject(modification.target());
-            ESComponent component = object == null || modification.component() == null ? null
+            ESComponent component = object == null || modification.component() == null
+                    ? null
                     : object.componentById(modification.component());
-            overridden.add((object == null ? "?" : pathOf(object)) + ": " + (component == null ? "object" : component.type())
-                    + " · " + modification.change().describePath());
+            overridden.add(
+                    (object == null ? "?" : pathOf(object)) + ": " + (component == null ? "object" : component.type())
+                            + " · " + modification.change().describePath());
         }
-        ConversionReport report = new ConversionReport(prefab, paired, overridden.size(), overridden, added, removed,
-                addedComponents, removedComponents, appeared, ambiguous, orderNotKept, notKept);
+        ConversionReport report = new ConversionReport(
+                prefab,
+                paired,
+                overridden.size(),
+                overridden,
+                added,
+                removed,
+                addedComponents,
+                removedComponents,
+                appeared,
+                ambiguous,
+                orderNotKept,
+                notKept);
         if (log) {
             EntityStudio.LOGGER.info("[es] '{}' is {}", original.name(), report.describe());
         }

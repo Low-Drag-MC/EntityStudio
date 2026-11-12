@@ -46,30 +46,41 @@ public final class EsGameplayTags {
 
     private static boolean bootstrapped;
 
-    private EsGameplayTags() {
-    }
+    private EsGameplayTags() {}
 
     public static synchronized void bootstrap() {
         if (bootstrapped) {
             return;
         }
         bootstrapped = true;
-        GameplayTags.define(ABILITY.name(), "What a thing can do — one child per ability, matched by Cancel/Block", SOURCE);
-        GameplayTags.define(STATE.name(), "What a thing is right now — stunned, armed, dead; granted by effects and windows", SOURCE);
+        GameplayTags.define(
+                ABILITY.name(), "What a thing can do — one child per ability, matched by Cancel/Block", SOURCE);
+        GameplayTags.define(
+                STATE.name(),
+                "What a thing is right now — stunned, armed, dead; granted by effects and windows",
+                SOURCE);
         GameplayTags.define(COOLDOWN.name(), "An ability is on cooldown while its cooldown tag is held", SOURCE);
-        GameplayTags.define(EVENT.name(), "Something that happened — sent to an ability system, may trigger abilities", SOURCE);
+        GameplayTags.define(
+                EVENT.name(), "Something that happened — sent to an ability system, may trigger abilities", SOURCE);
         GameplayTags.define(CUE.name(), "A cosmetic response — sound, effect, shake — addressed by tag", SOURCE);
         GameplayTags.define(DATA.name(), "The tag a number is passed into an effect under (SetByCaller)", SOURCE);
         GameplayTags.define(INPUT.name(), "An input binding an ability activates from", SOURCE);
         GameplayTags.define(EFFECT.name(), "What an effect is — for immunity, removal and stacking queries", SOURCE);
-        GameplayTags.define(TEAM.name(), "A side — what Set Team puts a body on; how sides take each other is a team "
-                + "settings table's", SOURCE);
+        GameplayTags.define(
+                TEAM.name(),
+                "A side — what Set Team puts a body on; how sides take each other is a team " + "settings table's",
+                SOURCE);
         GameplayTags.define(STATE_DEAD.name(), "Health reached zero", SOURCE);
         GameplayTags.define(STATE_DYING.name(), "Dead and still dying — the body stays until this goes", SOURCE);
-        GameplayTags.define(EVENT_DEATH.name(), "This body died — instigator the killer, magnitude the killing blow", SOURCE);
-        GameplayTags.define(com.lowdragmc.entitystudio.core.effects.BuiltInEffects.VANILLA_DAMAGE.name(),
-                "Minecraft's own hit, as the effect a body with an ability system takes it through", SOURCE);
-        GameplayTags.define(com.lowdragmc.entitystudio.core.effects.BuiltInEffects.VANILLA_HEALING.name(),
-                "Minecraft's own healing — regeneration, a potion — as the effect it arrives through", SOURCE);
+        GameplayTags.define(
+                EVENT_DEATH.name(), "This body died — instigator the killer, magnitude the killing blow", SOURCE);
+        GameplayTags.define(
+                com.lowdragmc.entitystudio.core.effects.BuiltInEffects.VANILLA_DAMAGE.name(),
+                "Minecraft's own hit, as the effect a body with an ability system takes it through",
+                SOURCE);
+        GameplayTags.define(
+                com.lowdragmc.entitystudio.core.effects.BuiltInEffects.VANILLA_HEALING.name(),
+                "Minecraft's own healing — regeneration, a potion — as the effect it arrives through",
+                SOURCE);
     }
 }

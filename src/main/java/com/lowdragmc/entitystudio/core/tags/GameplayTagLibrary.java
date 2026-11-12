@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.core.tags;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
-
 import java.util.List;
 
 /**
@@ -19,8 +18,7 @@ import java.util.List;
 @ScriptClass(category = "es_tags")
 public final class GameplayTagLibrary {
 
-    private GameplayTagLibrary() {
-    }
+    private GameplayTagLibrary() {}
 
     // ---- one tag ----
 
@@ -177,8 +175,8 @@ public final class GameplayTagLibrary {
      * @return whether it has any of them
      */
     @ScriptCallable(pure = true, keywords = "does container match any tags in container")
-    public static boolean hasAnyTags(GameplayTagContainer tagContainer, GameplayTagContainer otherContainer,
-                                     boolean exactMatch) {
+    public static boolean hasAnyTags(
+            GameplayTagContainer tagContainer, GameplayTagContainer otherContainer, boolean exactMatch) {
         return exactMatch ? tagContainer.hasAnyExact(otherContainer) : tagContainer.hasAny(otherContainer);
     }
 
@@ -191,8 +189,8 @@ public final class GameplayTagLibrary {
      * @return whether it has all of them
      */
     @ScriptCallable(pure = true, keywords = "does container match all tags in container")
-    public static boolean hasAllTags(GameplayTagContainer tagContainer, GameplayTagContainer otherContainer,
-                                     boolean exactMatch) {
+    public static boolean hasAllTags(
+            GameplayTagContainer tagContainer, GameplayTagContainer otherContainer, boolean exactMatch) {
         return exactMatch ? tagContainer.hasAllExact(otherContainer) : tagContainer.hasAll(otherContainer);
     }
 
@@ -205,8 +203,8 @@ public final class GameplayTagLibrary {
      * @return the tags that passed
      */
     @ScriptCallable(pure = true)
-    public static GameplayTagContainer filter(GameplayTagContainer tagContainer, GameplayTagContainer otherContainer,
-                                              boolean exactMatch) {
+    public static GameplayTagContainer filter(
+            GameplayTagContainer tagContainer, GameplayTagContainer otherContainer, boolean exactMatch) {
         return exactMatch ? tagContainer.filterExact(otherContainer) : tagContainer.filter(otherContainer);
     }
 
@@ -268,8 +266,8 @@ public final class GameplayTagLibrary {
      * @return the container with them
      */
     @ScriptCallable(pure = true)
-    public static GameplayTagContainer appendGameplayTagContainers(GameplayTagContainer inOutTagContainer,
-                                                                   GameplayTagContainer inTagContainer) {
+    public static GameplayTagContainer appendGameplayTagContainers(
+            GameplayTagContainer inOutTagContainer, GameplayTagContainer inTagContainer) {
         GameplayTagContainer out = inOutTagContainer.copy();
         out.addAll(inTagContainer);
         return out;

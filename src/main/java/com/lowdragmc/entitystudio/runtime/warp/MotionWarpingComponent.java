@@ -16,12 +16,11 @@ import com.lowdragmc.entitystudio.core.warp.WarpTargetSet;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
-
-import java.util.List;
 
 /**
  * <b>The warp targets a body carries</b> — Unreal's {@code UMotionWarpingComponent}
@@ -85,9 +84,11 @@ public class MotionWarpingComponent extends ESComponent {
         }
         boolean added = targets.addOrUpdate(target);
         if (!added) {
-            ESRpc.warnOnce("warp-targets-full:" + System.identityHashCode(this),
+            ESRpc.warnOnce(
+                    "warp-targets-full:" + System.identityHashCode(this),
                     "a body already carries {} warp targets and '{}' was refused; remove the ones it no longer needs",
-                    WarpTargetSet.MAX, target.name());
+                    WarpTargetSet.MAX,
+                    target.name());
             return false;
         }
         changed();
@@ -145,18 +146,26 @@ public class MotionWarpingComponent extends ESComponent {
      * @return false when refused: an empty name, no entity, or the body carries as many targets as it can
      */
     @ScriptCallable(name = "addOrUpdateWarpTargetFromEntity")
-    public boolean addOrUpdateWarpTargetFromEntity(String name, @Nullable Entity entity, String bone, boolean follow,
-                                                   OffsetDirection direction, Vector3f offset, float rotationOffset) {
+    public boolean addOrUpdateWarpTargetFromEntity(
+            String name,
+            @Nullable Entity entity,
+            String bone,
+            boolean follow,
+            OffsetDirection direction,
+            Vector3f offset,
+            float rotationOffset) {
         if (!named(name)) {
             return false;
         }
         if (entity == null) {
-            ESRpc.warnOnce("warp-target-no-entity:" + name,
-                    "a warp target '{}' was made from no entity; it was not added", name);
+            ESRpc.warnOnce(
+                    "warp-target-no-entity:" + name,
+                    "a warp target '{}' was made from no entity; it was not added",
+                    name);
             return false;
         }
-        return addOrUpdateWarpTarget(WarpTarget.following(name, entity.getId(), bone, follow, direction, offset,
-                rotationOffset));
+        return addOrUpdateWarpTarget(
+                WarpTarget.following(name, entity.getId(), bone, follow, direction, offset, rotationOffset));
     }
 
     /**
@@ -291,8 +300,13 @@ public class MotionWarpingComponent extends ESComponent {
      * @param scripts  what answers a script condition; null skips them
      * @param judgeConditions whether to judge and apply the switch-off conditions this call
      */
-    public void resolveInto(WarpTargetSet out, Vector3d owner, float ownerYaw, EntityLocator locator,
-                            @Nullable ConditionEvaluator scripts, boolean judgeConditions) {
+    public void resolveInto(
+            WarpTargetSet out,
+            Vector3d owner,
+            float ownerYaw,
+            EntityLocator locator,
+            @Nullable ConditionEvaluator scripts,
+            boolean judgeConditions) {
         boolean moved = false;
         for (int i = 0; i < targets.size(); i++) {
             WarpTarget target = targets.get(i);
@@ -300,8 +314,8 @@ public class MotionWarpingComponent extends ESComponent {
                 continue;
             }
             if (locator.locate(target.entityId(), target.bone(), scratch)) {
-                WarpTarget resolved = target.resolvedFrom(scratch[0], scratch[1], scratch[2], (float) scratch[3],
-                        owner.x, owner.y, owner.z);
+                WarpTarget resolved = target.resolvedFrom(
+                        scratch[0], scratch[1], scratch[2], (float) scratch[3], owner.x, owner.y, owner.z);
                 if (!resolved.equals(target)) {
                     targets.addOrUpdate(resolved);
                     moved = true;
@@ -352,7 +366,10 @@ public class MotionWarpingComponent extends ESComponent {
     protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
         super.defineState(builder);
         builder.as(MotionWarpingComponent.class)
-                .custom("warp_targets", ESStateField.NET, MotionWarpingComponent::writeTargets,
+                .custom(
+                        "warp_targets",
+                        ESStateField.NET,
+                        MotionWarpingComponent::writeTargets,
                         MotionWarpingComponent::readTargets);
     }
 
@@ -366,6 +383,7 @@ public class MotionWarpingComponent extends ESComponent {
 
     @Override
     public String toString() {
-        return "MotionWarpingComponent{targets=" + targets + (conditions.isEmpty() ? "" : ", conditions=" + conditions) + "}";
+        return "MotionWarpingComponent{targets=" + targets + (conditions.isEmpty() ? "" : ", conditions=" + conditions)
+                + "}";
     }
 }

@@ -22,6 +22,10 @@ import com.lowdragmc.minebox3d.physics.PhysicsWorld;
 import com.lowdragmc.minebox3d.physics.QueryFilter;
 import com.lowdragmc.minebox3d.physics.Shape;
 import com.lowdragmc.minebox3d.physics.ShapeDef;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -29,11 +33,6 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 
 /**
  * <b>Collision queries in MineBox3D</b> (doc 56 §19): the volumes go into the level's own physics world, so one cast
@@ -72,8 +71,11 @@ public final class MineBox3DBackend implements CollisionBackend {
             LevelPhysics physics = LevelPhysics.of(level);
             return physics == null ? null : new QueryWorld(physics.world(), level, physics);
         } catch (WrongThreadException wrong) {
-            WarnOnce.warn("collision-world-thread", "[es] a collision world was asked for off its level's thread "
-                    + "({}); that level's colliders will not be hittable", Thread.currentThread().getName());
+            WarnOnce.warn(
+                    "collision-world-thread",
+                    "[es] a collision world was asked for off its level's thread "
+                            + "({}); that level's colliders will not be hittable",
+                    Thread.currentThread().getName());
             return null;
         }
     }
@@ -91,8 +93,7 @@ public final class MineBox3DBackend implements CollisionBackend {
     // ---- ES channels as MineBox3D categories ----
 
     /** Per ES bit, the category its channel registered; as of a channel registry version. */
-    private record Categories(int version, long[] byBit) {
-    }
+    private record Categories(int version, long[] byBit) {}
 
     private static volatile Categories categories = new Categories(Integer.MIN_VALUE, new long[0]);
 
@@ -132,8 +133,11 @@ public final class MineBox3DBackend implements CollisionBackend {
             try {
                 byBit[i] = CollisionCategories.register(queryKey(id));
             } catch (IllegalStateException full) {
-                WarnOnce.warn("collision-category-" + id, "[es] MineBox3D has no collision category left for the "
-                        + "channel '{}' — its volumes cannot be found", id);
+                WarnOnce.warn(
+                        "collision-category-" + id,
+                        "[es] MineBox3D has no collision category left for the "
+                                + "channel '{}' — its volumes cannot be found",
+                        id);
             }
         }
         Categories built = new Categories(version, byBit);
@@ -144,8 +148,10 @@ public final class MineBox3DBackend implements CollisionBackend {
     /** The MineBox3D category a query channel's volumes are in, by name. */
     static ResourceLocation queryKey(String id) {
         ResourceLocation key = ResourceLocation.tryParse(id);
-        return key != null ? key
-                : ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "channel/" + Integer.toHexString(id.hashCode()));
+        return key != null
+                ? key
+                : ResourceLocation.fromNamespaceAndPath(
+                        EntityStudio.MODID, "channel/" + Integer.toHexString(id.hashCode()));
     }
 
     private static QueryFilter filter(long queryChannel, long targetMask) {
@@ -178,7 +184,8 @@ public final class MineBox3DBackend implements CollisionBackend {
                 float half = Float.isFinite(shape.halfHeight) ? shape.halfHeight : 0f;
                 yield new Geometry.Capsule(0f, -half, 0f, 0f, half, 0f, radius);
             }
-            case BOX -> Geometry.Box.of(size(shape.halfExtents.x), size(shape.halfExtents.y), size(shape.halfExtents.z));
+            case BOX ->
+                Geometry.Box.of(size(shape.halfExtents.x), size(shape.halfExtents.y), size(shape.halfExtents.z));
         };
     }
 
@@ -195,7 +202,9 @@ public final class MineBox3DBackend implements CollisionBackend {
         if (Math.abs(lengthSquared - 1f) <= 1.0E-4f) {
             return rotation;
         }
-        return lengthSquared > 1.0E-12f && Float.isFinite(lengthSquared) ? dest.set(rotation).normalize() : dest.identity();
+        return lengthSquared > 1.0E-12f && Float.isFinite(lengthSquared)
+                ? dest.set(rotation).normalize()
+                : dest.identity();
     }
 
     /**
@@ -208,12 +217,14 @@ public final class MineBox3DBackend implements CollisionBackend {
     private static final class QueryWorld implements World {
 
         private final PhysicsWorld world;
+
         @Nullable
         private final Level level;
         /** shape id → the collider that owns it; a shape that is not here is not ours */
         private final Map<Long, Object> owners = new HashMap<>();
         /** every volume still open, so that closing this closes them */
         private final List<QueryBody> bodies = new ArrayList<>();
+
         private final List<SolidBody> solids = new ArrayList<>();
         private final CastHits hits = new CastHits();
         private final Overlaps overlaps = new Overlaps();
@@ -223,11 +234,13 @@ public final class MineBox3DBackend implements CollisionBackend {
         private final Filter shapeFilter = new Filter();
         /** a cast is reporting: one asked from inside it gets hits of its own rather than this one's */
         private boolean casting;
+
         private boolean closed;
 
         /** The level's physics, told before each tick's steps; null for a world of a test's own */
         @Nullable
         private final LevelPhysics physics;
+
         private final LevelPhysics.TickListener stopUndriven = new LevelPhysics.TickListener() {
             @Override
             public void beforeSteps(LevelPhysics physics) {
@@ -254,7 +267,9 @@ public final class MineBox3DBackend implements CollisionBackend {
                 return owner;
             }
             Shape shape = world.shape(shapeId);
-            if (shape == null || !shape.isValid() || shape.isSensor()
+            if (shape == null
+                    || !shape.isValid()
+                    || shape.isSensor()
                     || (shape.filter(shapeFilter).categoryBits & nativeBits(physicsBodyBit())) == 0L
                     || !simulated(shape.body())) {
                 return null;
@@ -277,8 +292,8 @@ public final class MineBox3DBackend implements CollisionBackend {
             }
             // ⚠️ asleep, and moved without waking (doc 56 §19.9): awake, every collider that moved was stepped three
             // times a tick for nothing a query needs — 0.85 µs a tick each
-            com.lowdragmc.minebox3d.physics.Body body = world.createBody(new BodyDef().type(BodyType.KINEMATIC)
-                    .awake(false).name("entitystudio:collider"));
+            com.lowdragmc.minebox3d.physics.Body body = world.createBody(
+                    new BodyDef().type(BodyType.KINEMATIC).awake(false).name("entitystudio:collider"));
             // what a kinematic body wants already; said, because a hurt box streaming terrain is a cost per mob
             LevelBodies.setNeedsTerrain(body, false);
             LevelBodies.setPushedByEntities(body, false);
@@ -293,13 +308,13 @@ public final class MineBox3DBackend implements CollisionBackend {
         }
 
         @Override
-        public List<Object> overlap(EsShape shape, double x, double y, double z, Quaternionf rotation,
-                                    long queryChannel, long targetMask) {
+        public List<Object> overlap(
+                EsShape shape, double x, double y, double z, Quaternionf rotation, long queryChannel, long targetMask) {
             if (!usable()) {
                 return List.of();
             }
-            int count = world.overlapShape(geometry(shape), x, y, z, unit(rotation, turn),
-                    filter(queryChannel, targetMask), overlaps);
+            int count = world.overlapShape(
+                    geometry(shape), x, y, z, unit(rotation, turn), filter(queryChannel, targetMask), overlaps);
             boolean bodies = (targetMask & physicsBodyBit()) != 0L;
             List<Object> found = new ArrayList<>(Math.min(count, 4));
             for (int i = 0; i < count; i++) {
@@ -313,8 +328,18 @@ public final class MineBox3DBackend implements CollisionBackend {
         }
 
         @Override
-        public void castAll(@Nullable EsShape shape, double ox, double oy, double oz, Quaternionf rotation,
-                            float tx, float ty, float tz, long queryChannel, long targetMask, CastSink sink) {
+        public void castAll(
+                @Nullable EsShape shape,
+                double ox,
+                double oy,
+                double oz,
+                Quaternionf rotation,
+                float tx,
+                float ty,
+                float tz,
+                long queryChannel,
+                long targetMask,
+                CastSink sink) {
             if (!usable()) {
                 return;
             }
@@ -323,8 +348,17 @@ public final class MineBox3DBackend implements CollisionBackend {
             QueryFilter filter = filter(queryChannel, targetMask);
             int count = shape == null
                     ? world.castRay(ox, oy, oz, tx, ty, tz, filter, out)
-                    : world.castShape(geometry(shape), ox, oy, oz, unit(rotation, nested ? new Quaternionf() : turn),
-                    tx, ty, tz, filter, out);
+                    : world.castShape(
+                            geometry(shape),
+                            ox,
+                            oy,
+                            oz,
+                            unit(rotation, nested ? new Quaternionf() : turn),
+                            tx,
+                            ty,
+                            tz,
+                            filter,
+                            out);
             Vector3d at = nested ? new Vector3d() : point;
             Vector3f facing = nested ? new Vector3f() : normal;
             boolean bodies = (targetMask & physicsBodyBit()) != 0L;
@@ -343,7 +377,7 @@ public final class MineBox3DBackend implements CollisionBackend {
 
         void forget(QueryBody body) {
             if (closed) {
-                return;   // the world is closing and is walking the list itself
+                return; // the world is closing and is walking the list itself
             }
             owners.remove(body.shapeId);
             bodies.remove(body);
@@ -355,8 +389,8 @@ public final class MineBox3DBackend implements CollisionBackend {
             if (!usable()) {
                 return null;
             }
-            com.lowdragmc.minebox3d.physics.Body body = world.createBody(new BodyDef().type(BodyType.KINEMATIC)
-                    .name("entitystudio:solid_collider"));
+            com.lowdragmc.minebox3d.physics.Body body =
+                    world.createBody(new BodyDef().type(BodyType.KINEMATIC).name("entitystudio:solid_collider"));
             LevelBodies.setNeedsTerrain(body, false);
             LevelBodies.setPushedByEntities(body, false);
             LevelBodies.setIgnoredEntity(body, ignored);
@@ -376,7 +410,7 @@ public final class MineBox3DBackend implements CollisionBackend {
             if (closed) {
                 return;
             }
-            closed = true;   // before the walk, so each body's forget() leaves the list alone
+            closed = true; // before the walk, so each body's forget() leaves the list alone
             if (physics != null) {
                 physics.removeTickListener(stopUndriven);
             }
@@ -424,7 +458,7 @@ public final class MineBox3DBackend implements CollisionBackend {
             this.enabled = enabled;
             body.setEnabled(enabled);
             if (enabled) {
-                body.setAwake(false);   // Box3D enables a body awake
+                body.setAwake(false); // Box3D enables a body awake
             }
         }
 

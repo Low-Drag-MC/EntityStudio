@@ -1,5 +1,15 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipBlueprint;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprint;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
@@ -21,6 +31,7 @@ import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -32,18 +43,6 @@ import net.minecraft.world.scores.Scoreboard;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipBlueprint;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprint;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 
 /**
  * <b>A volume's settings and a body's switches, from a graph</b> — Unreal's primitive-component
@@ -58,8 +57,7 @@ public final class CollisionSettingsNodesGameTest {
 
     private static final String SCRIPT_REF = "estest:collision_settings_nodes";
 
-    private CollisionSettingsNodesGameTest() {
-    }
+    private CollisionSettingsNodesGameTest() {}
 
     private record Fixture(Pig host, Pig victim, ScriptComponent script, ColliderComponent trigger) {
 
@@ -79,9 +77,11 @@ public final class CollisionSettingsNodesGameTest {
         Pig host = pig(helper, new BlockPos(2, 2, 2));
         Pig victim = pig(helper, new BlockPos(3, 2, 2));
         CompoundTag script = script();
-        var blueprint = giveBlueprint(host, clipBlueprint("idle"),
-                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true),
-                        ref -> SCRIPT_REF.equals(ref) ? script : null),
+        var blueprint = giveBlueprint(
+                host,
+                clipBlueprint("idle"),
+                clipLibrary(
+                        ref -> constX("idle", "spine", 1f, 1f, true), ref -> SCRIPT_REF.equals(ref) ? script : null),
                 root -> {
                     ScriptComponent scripted = new ScriptComponent();
                     scripted.setScriptRef(SCRIPT_REF);
@@ -126,9 +126,14 @@ public final class CollisionSettingsNodesGameTest {
         y += 300f;
         NodeModel setType = step(model, "objectType", collider(model, "setCollisionObjectType", 300, y));
         GraphAuthoring.setInputConstant(setType, "objectType", CollisionChannels.TRIGGER_ID);
-        NodeModel keptType = keep(model, setType, "objectType", collider(model, "getCollisionObjectType", 600,
-                y + 150f), result, y);
-        keep(model, keptType, "profileAfterType", collider(model, "getCollisionProfileName", 600, y + 300f), result,
+        NodeModel keptType =
+                keep(model, setType, "objectType", collider(model, "getCollisionObjectType", 600, y + 150f), result, y);
+        keep(
+                model,
+                keptType,
+                "profileAfterType",
+                collider(model, "getCollisionProfileName", 600, y + 300f),
+                result,
                 y + 150f);
 
         y += 450f;
@@ -137,23 +142,22 @@ public final class CollisionSettingsNodesGameTest {
         GraphAuthoring.setInputConstant(respond, "response", ChannelResponse.BLOCK);
         NodeModel askVisibility = collider(model, "getCollisionResponseToChannel", 300, y + 150f);
         GraphAuthoring.setInputConstant(askVisibility, "channel", CollisionChannels.VISIBILITY_ID);
-        GraphAuthoring.wire(model, respond, "next", setFrom(model, "visibility", askVisibility, result, 600, y),
-                "trigger");
+        GraphAuthoring.wire(
+                model, respond, "next", setFrom(model, "visibility", askVisibility, result, 600, y), "trigger");
 
         y += 300f;
         NodeModel respondAll = step(model, "respondAll", collider(model, "setCollisionResponseToAllChannels", 300, y));
         GraphAuthoring.setInputConstant(respondAll, "response", ChannelResponse.IGNORE);
         NodeModel askAttack = collider(model, "getCollisionResponseToChannel", 300, y + 150f);
         GraphAuthoring.setInputConstant(askAttack, "channel", CollisionChannels.ATTACK_ID);
-        GraphAuthoring.wire(model, respondAll, "next", setFrom(model, "attack", askAttack, result, 600, y),
-                "trigger");
+        GraphAuthoring.wire(model, respondAll, "next", setFrom(model, "attack", askAttack, result, 600, y), "trigger");
 
         // a string wired into a channel pin: what a read hands over, a channel's picker takes as well as its own pick
         y += 300f;
-        NodeModel respondToOwn = step(model, "respondToOwnType",
-                collider(model, "setCollisionResponseToChannel", 300, y));
-        GraphAuthoring.wire(model, collider(model, "getCollisionObjectType", 0, y + 150f), result, respondToOwn,
-                "channel");
+        NodeModel respondToOwn =
+                step(model, "respondToOwnType", collider(model, "setCollisionResponseToChannel", 300, y));
+        GraphAuthoring.wire(
+                model, collider(model, "getCollisionObjectType", 0, y + 150f), result, respondToOwn, "channel");
         GraphAuthoring.setInputConstant(respondToOwn, "response", ChannelResponse.OVERLAP);
 
         y += 300f;
@@ -174,11 +178,12 @@ public final class CollisionSettingsNodesGameTest {
         GraphAuthoring.wire(model, actorsEvent, EventParams.portId(0), inside, "other");
         NodeModel keptActorList = setFrom(model, "actorList", actors, result, 600, y);
         GraphAuthoring.wire(model, actorsEvent, "next", keptActorList, "trigger");
-        GraphAuthoring.wire(model, keptActorList, "next", setFrom(model, "actorInside", inside, result, 900, y),
-                "trigger");
+        GraphAuthoring.wire(
+                model, keptActorList, "next", setFrom(model, "actorInside", inside, result, 900, y), "trigger");
 
         y += 450f;
-        NodeModel allied = GraphAuthoring.addFunction(model, CombatLibrary.class, "isAllied", new Vector2f(300, y + 150f));
+        NodeModel allied =
+                GraphAuthoring.addFunction(model, CombatLibrary.class, "isAllied", new Vector2f(300, y + 150f));
         NodeModel alliedEvent = event(model, "allied", true, y);
         GraphAuthoring.wire(model, alliedEvent, EventParams.portId(0), allied, "other");
         GraphAuthoring.wire(model, alliedEvent, "next", setFrom(model, "allied", allied, result, 600, y), "trigger");
@@ -193,11 +198,16 @@ public final class CollisionSettingsNodesGameTest {
         NodeModel actorIgnore = collider(model, "ignoreActorWhenMoving", 300, y);
         GraphAuthoring.wire(model, actorIgnoreEvent, "next", actorIgnore, "trigger");
         GraphAuthoring.wire(model, actorIgnoreEvent, EventParams.portId(0), actorIgnore, "actor");
-        NodeModel keptActors = keep(model, actorIgnore, "ignoredActors", collider(model, "getMoveIgnoreActors", 600,
-                y + 150f), result, y);
+        NodeModel keptActors = keep(
+                model, actorIgnore, "ignoredActors", collider(model, "getMoveIgnoreActors", 600, y + 150f), result, y);
         NodeModel clearActors = collider(model, "clearMoveIgnoreActors", 1200, y);
         GraphAuthoring.wire(model, keptActors, "next", clearActors, "trigger");
-        keep(model, clearActors, "actorsAfterClear", collider(model, "getMoveIgnoreActors", 1500, y + 150f), result,
+        keep(
+                model,
+                clearActors,
+                "actorsAfterClear",
+                collider(model, "getMoveIgnoreActors", 1500, y + 150f),
+                result,
                 y + 150f);
 
         y += 450f;
@@ -205,11 +215,21 @@ public final class CollisionSettingsNodesGameTest {
         NodeModel compIgnore = collider(model, "ignoreComponentWhenMoving", 300, y);
         GraphAuthoring.wire(model, compIgnoreEvent, "next", compIgnore, "trigger");
         GraphAuthoring.wire(model, compIgnoreEvent, EventParams.portId(0), compIgnore, "component");
-        NodeModel keptComps = keep(model, compIgnore, "ignoredComps", collider(model, "getMoveIgnoreComponents", 600,
-                y + 150f), result, y);
+        NodeModel keptComps = keep(
+                model,
+                compIgnore,
+                "ignoredComps",
+                collider(model, "getMoveIgnoreComponents", 600, y + 150f),
+                result,
+                y);
         NodeModel clearComps = collider(model, "clearMoveIgnoreComponents", 1200, y);
         GraphAuthoring.wire(model, keptComps, "next", clearComps, "trigger");
-        keep(model, clearComps, "compsAfterClear", collider(model, "getMoveIgnoreComponents", 1500, y + 150f), result,
+        keep(
+                model,
+                clearComps,
+                "compsAfterClear",
+                collider(model, "getMoveIgnoreComponents", 1500, y + 150f),
+                result,
                 y + 150f);
 
         y += 450f;
@@ -222,11 +242,17 @@ public final class CollisionSettingsNodesGameTest {
         GraphAuthoring.wire(model, keptInside, "next", setFrom(model, "compList", comps, result, 900, y), "trigger");
 
         y += 450f;
-        NodeModel begin = GraphAuthoring.addEvent(model,
-                com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.ON_COMPONENT_BEGIN_OVERLAP, new Vector2f(0, y));
+        NodeModel begin = GraphAuthoring.addEvent(
+                model,
+                com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.ON_COMPONENT_BEGIN_OVERLAP,
+                new Vector2f(0, y));
         NodeModel keptOther = setFrom(model, "otherComp", begin, "otherComp", 300, y);
         GraphAuthoring.wire(model, begin, "next", keptOther, "trigger");
-        GraphAuthoring.wire(model, keptOther, "next", setFrom(model, "overlapped", begin, "overlappedComponent", 600, y),
+        GraphAuthoring.wire(
+                model,
+                keptOther,
+                "next",
+                setFrom(model, "overlapped", begin, "overlappedComponent", 600, y),
                 "trigger");
 
         y += 300f;
@@ -244,8 +270,11 @@ public final class CollisionSettingsNodesGameTest {
         NodeModel event = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, y));
         GraphAuthoring.setOption(event, "name", name);
         if (withActor) {
-            GraphAuthoring.setOption(event, EventParams.OPTION, EventParams.write(List.of(
-                    new EventParams.Param("actor", TypeHandleHelpers.fromType(Entity.class)))));
+            GraphAuthoring.setOption(
+                    event,
+                    EventParams.OPTION,
+                    EventParams.write(
+                            List.of(new EventParams.Param("actor", TypeHandleHelpers.fromType(Entity.class)))));
         }
         return event;
     }
@@ -254,9 +283,12 @@ public final class CollisionSettingsNodesGameTest {
     private static NodeModel componentEvent(CustomGraphModelImpl model, String name, float y) {
         NodeModel event = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, y));
         GraphAuthoring.setOption(event, "name", name);
-        GraphAuthoring.setOption(event, EventParams.OPTION, EventParams.write(List.of(
-                new EventParams.Param("component", TypeHandleHelpers.fromType(
-                        com.lowdragmc.entitystudio.runtime.prefab.ESComponent.class)))));
+        GraphAuthoring.setOption(
+                event,
+                EventParams.OPTION,
+                EventParams.write(List.of(new EventParams.Param(
+                        "component",
+                        TypeHandleHelpers.fromType(com.lowdragmc.entitystudio.runtime.prefab.ESComponent.class)))));
         return event;
     }
 
@@ -268,15 +300,15 @@ public final class CollisionSettingsNodesGameTest {
     }
 
     /** After {@code after}, keeps what a reading node says in {@code variable}. */
-    private static NodeModel keep(CustomGraphModelImpl model, NodeModel after, String variable,
-                                  NodeModel read, String port, float y) {
+    private static NodeModel keep(
+            CustomGraphModelImpl model, NodeModel after, String variable, NodeModel read, String port, float y) {
         NodeModel set = setFrom(model, variable, read, port, read.getPosition().x + 300, y);
         GraphAuthoring.wire(model, after, "next", set, "trigger");
         return set;
     }
 
-    private static NodeModel setFrom(CustomGraphModelImpl model, String var, NodeModel from, String port,
-                                     float x, float y) {
+    private static NodeModel setFrom(
+            CustomGraphModelImpl model, String var, NodeModel from, String port, float x, float y) {
         NodeModel set = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(x, y));
         GraphAuthoring.setOption(set, "varName", var);
         GraphAuthoring.wire(model, from, port, set, "value");
@@ -314,12 +346,18 @@ public final class CollisionSettingsNodesGameTest {
         assertEq(helper, "read back", ChannelResponse.BLOCK, fixture.read("visibility"));
 
         fixture.call("respondAll");
-        assertEq(helper, "ignores everything, attacks included", ChannelResponse.IGNORE,
+        assertEq(
+                helper,
+                "ignores everything, attacks included",
+                ChannelResponse.IGNORE,
                 trigger.responseTo(CollisionChannels.ATTACK_ID));
         assertEq(helper, "read back", ChannelResponse.IGNORE, fixture.read("attack"));
 
         fixture.call("respondToOwnType");
-        assertEq(helper, "a channel read off the volume and wired in reaches the setter", ChannelResponse.OVERLAP,
+        assertEq(
+                helper,
+                "a channel read off the volume and wired in reaches the setter",
+                ChannelResponse.OVERLAP,
                 trigger.responseTo(CollisionChannels.TRIGGER_ID));
 
         fixture.call("quiet");
@@ -350,11 +388,16 @@ public final class CollisionSettingsNodesGameTest {
         assertEq(helper, "and says so when asked about it", true, fixture.read("actorInside"));
 
         fixture.call("bodyQuiet", fixture.victim());
-        assertTrue(helper, "the pig no longer generates overlap events",
+        assertTrue(
+                helper,
+                "the pig no longer generates overlap events",
                 !Body.of(fixture.victim()).isGeneratingOverlapEvents());
-        assertTrue(helper, "and has left the trigger at once", !fixture.trigger().isOverlapping(fixture.victim()));
+        assertTrue(
+                helper, "and has left the trigger at once", !fixture.trigger().isOverlapping(fixture.victim()));
         frameThenTick(fixture.host());
-        assertTrue(helper, "and the next update does not let it back in",
+        assertTrue(
+                helper,
+                "and the next update does not let it back in",
                 !fixture.trigger().isOverlapping(fixture.victim()));
 
         fixture.call("actors", fixture.victim());
@@ -379,7 +422,10 @@ public final class CollisionSettingsNodesGameTest {
 
         fixture.call("ignore", fixture.victim());
 
-        assertTrue(helper, "the pig is on its list", fixture.trigger().ignoredWhenOverlapping().contains(fixture.victim()));
+        assertTrue(
+                helper,
+                "the pig is on its list",
+                fixture.trigger().ignoredWhenOverlapping().contains(fixture.victim()));
         assertTrue(helper, "the pair ended", !fixture.trigger().isOverlapping(fixture.victim()));
         frameThenTick(fixture.host());
         assertTrue(helper, "and stays ended", !fixture.trigger().isOverlapping(fixture.victim()));
@@ -408,7 +454,7 @@ public final class CollisionSettingsNodesGameTest {
         // pig's body being in the trigger since the fixture
         ColliderComponent blade = ColliderGameTest.mounted(helper, fixture.victim(), c -> {
             c.setProfile(CollisionProfiles.ATTACK_VOLUME);
-            c.setGenerateOverlapEvents(true);   // a preset does not carry it; the Attack Volume factory would
+            c.setGenerateOverlapEvents(true); // a preset does not carry it; the Attack Volume factory would
         });
         var lease = blade.lease();
         try {
@@ -416,11 +462,19 @@ public final class CollisionSettingsNodesGameTest {
                 frameThenTick(fixture.victim());
                 frameThenTick(fixture.host());
             }
-            assertTrue(helper, "the trigger holds the blade: blade in world " + blade.isInWorld() + ", on "
-                    + blade.isCollisionEnabled() + ", reports " + blade.isGeneratingOverlapEvents() + "; trigger holds "
-                    + fixture.trigger().overlappingVolumes() + " / " + fixture.trigger().overlapping() + ", blade holds "
-                    + blade.overlappingVolumes(), fixture.trigger().isOverlapping(blade));
-            assertEq(helper, "On Component Begin Overlap handed the blade over as Other Comp", blade,
+            assertTrue(
+                    helper,
+                    "the trigger holds the blade: blade in world " + blade.isInWorld() + ", on "
+                            + blade.isCollisionEnabled() + ", reports " + blade.isGeneratingOverlapEvents()
+                            + "; trigger holds "
+                            + fixture.trigger().overlappingVolumes() + " / "
+                            + fixture.trigger().overlapping() + ", blade holds "
+                            + blade.overlappingVolumes(),
+                    fixture.trigger().isOverlapping(blade));
+            assertEq(
+                    helper,
+                    "On Component Begin Overlap handed the blade over as Other Comp",
+                    blade,
                     fixture.read("otherComp"));
             assertEq(helper, "and the trigger as Overlapped Component", fixture.trigger(), fixture.read("overlapped"));
             fixture.call("compInside", blade);
@@ -428,7 +482,10 @@ public final class CollisionSettingsNodesGameTest {
             assertEq(helper, "Get Overlapping Components lists it", List.of(blade), fixture.read("compList"));
 
             fixture.call("compIgnore", blade);
-            assertEq(helper, "Ignore Component When Moving put it on the list", List.of(blade),
+            assertEq(
+                    helper,
+                    "Ignore Component When Moving put it on the list",
+                    List.of(blade),
                     fixture.read("ignoredComps"));
             assertTrue(helper, "which ended the pair", !fixture.trigger().isOverlapping(blade));
             assertEq(helper, "and Clear took it off", List.of(), fixture.read("compsAfterClear"));
@@ -437,7 +494,11 @@ public final class CollisionSettingsNodesGameTest {
         }
 
         fixture.call("actorIgnore", fixture.victim());
-        assertEq(helper, "Get Move Ignore Actors lists the pig", List.of(fixture.victim()), fixture.read("ignoredActors"));
+        assertEq(
+                helper,
+                "Get Move Ignore Actors lists the pig",
+                List.of(fixture.victim()),
+                fixture.read("ignoredActors"));
         assertEq(helper, "and after Clear, nobody", List.of(), fixture.read("actorsAfterClear"));
         helper.succeed();
     }
@@ -487,9 +548,13 @@ public final class CollisionSettingsNodesGameTest {
 
         fixture.call("switch");
 
-        assertTrue(helper, "the host is out of collision", !Body.of(fixture.host()).isCollisionEnabled());
+        assertTrue(
+                helper, "the host is out of collision", !Body.of(fixture.host()).isCollisionEnabled());
         assertEq(helper, "read back", false, fixture.read("actorEnabled"));
-        assertTrue(helper, "and its trigger's pair with the pig ended", !fixture.trigger().isOverlapping(fixture.victim()));
+        assertTrue(
+                helper,
+                "and its trigger's pair with the pig ended",
+                !fixture.trigger().isOverlapping(fixture.victim()));
         helper.succeed();
     }
 }

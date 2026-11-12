@@ -20,7 +20,9 @@ import net.minecraft.network.codec.StreamCodec;
 public record ControllerDebugSnapshot(int ignoreMove, int ignoreLook) {
 
     public static final StreamCodec<ByteBuf, ControllerDebugSnapshot> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.VAR_INT, ControllerDebugSnapshot::ignoreMove,
-            ByteBufCodecs.VAR_INT, ControllerDebugSnapshot::ignoreLook,
+            ByteBufCodecs.VAR_INT,
+            ControllerDebugSnapshot::ignoreMove,
+            ByteBufCodecs.VAR_INT,
+            ControllerDebugSnapshot::ignoreLook,
             ControllerDebugSnapshot::new);
 }

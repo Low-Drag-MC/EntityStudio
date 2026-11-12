@@ -1,19 +1,18 @@
 package com.lowdragmc.entitystudio.core.physics;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.physics.gen.GeneratorSettings;
 import com.lowdragmc.entitystudio.core.physics.gen.PhysicsAssetGenerator;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.test.gametest.PhysicsTestModels;
+import java.util.List;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /** <b>The editor's whole-object edits</b>: shapes added, copied and taken out, bodies deleted with their joints mended. */
 class PhysicsAssetEditsTest {
@@ -36,12 +35,15 @@ class PhysicsAssetEditsTest {
         assertEquals(0.15f, capsule.radius, 1e-6f);
         assertEquals(0.075f, capsule.halfHeight, 1e-6f, "UE's 15 cm straight part, of which this is half");
         assertEquals(new Vector3f(), capsule.center, "at the bone's origin");
-        assertEquals(PhysicsAssetGenerator.GROUP, asset.groupOf("head").name, "the generator's no-self-collision group");
+        assertEquals(
+                PhysicsAssetGenerator.GROUP, asset.groupOf("head").name, "the generator's no-self-collision group");
 
         assertEquals(1, PhysicsAssetEdits.addShape(asset, "head", PhysicsShape.Kind.BOX, true));
-        assertEquals(0.0375f, body.shapes.get(1).halfExtents.x, 1e-6f, "UE's box: half of DefaultPrimSize as a full side");
+        assertEquals(
+                0.0375f, body.shapes.get(1).halfExtents.x, 1e-6f, "UE's box: half of DefaultPrimSize as a full side");
         assertEquals(1, asset.bodies.size(), "a second shape goes on the same body");
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(
+                IllegalArgumentException.class,
                 () -> PhysicsAssetEdits.addShape(asset, "head", PhysicsShape.Kind.CONVEX, true));
     }
 
@@ -67,14 +69,18 @@ class PhysicsAssetEditsTest {
     @Test
     void shapesTakenOutTogetherAreTheOnesNamedAndTheLastTakesItsBody() {
         PhysicsAsset asset = new PhysicsAsset();
-        for (PhysicsShape.Kind kind : List.of(PhysicsShape.Kind.SPHERE, PhysicsShape.Kind.CAPSULE, PhysicsShape.Kind.BOX)) {
+        for (PhysicsShape.Kind kind :
+                List.of(PhysicsShape.Kind.SPHERE, PhysicsShape.Kind.CAPSULE, PhysicsShape.Kind.BOX)) {
             PhysicsAssetEdits.addShape(asset, "hand", kind, false);
         }
         PhysicsAssetEdits.deleteShapes(asset, null, "hand", List.of(0, 2));
         PhysicsBody hand = asset.body("hand");
         assertNotNull(hand);
         assertEquals(1, hand.shapes.size());
-        assertEquals(PhysicsShape.Kind.CAPSULE, hand.shapes.getFirst().kind, "the middle one stays, whatever order they went in");
+        assertEquals(
+                PhysicsShape.Kind.CAPSULE,
+                hand.shapes.getFirst().kind,
+                "the middle one stays, whatever order they went in");
         PhysicsAssetEdits.deleteShapes(asset, null, "hand", List.of(0));
         assertNull(asset.body("hand"), "no shapes, no body (UE)");
     }
@@ -103,7 +109,9 @@ class PhysicsAssetEditsTest {
         assertEquals(below.name, mended.name, "and its name and origin: generating again finds it to put back");
         assertEquals(below.provenance.source, mended.provenance.source);
         assertTrue(jointOnChild(skeleton, mended).distance(jointBefore) < 1e-5f, "the joint where it was on the child");
-        assertTrue(jointOnParent(skeleton, mended).distance(jointBefore) < 1e-5f, "and the parent's frame at the same place");
+        assertTrue(
+                jointOnParent(skeleton, mended).distance(jointBefore) < 1e-5f,
+                "and the parent's frame at the same place");
         assertFramesAgree(skeleton, mended);
     }
 
@@ -130,7 +138,11 @@ class PhysicsAssetEditsTest {
             PhysicsAssetEdits.addShape(asset, bone, PhysicsShape.Kind.BOX, false);
         }
         asset.constraints.add(joint(skeleton, "upperArm", "torso", new Quaternionf()));
-        PhysicsConstraint elbow = joint(skeleton, "lowerArm", "upperArm", new Quaternionf().rotateY(0.4f).rotateX(0.3f));
+        PhysicsConstraint elbow = joint(
+                skeleton,
+                "lowerArm",
+                "upperArm",
+                new Quaternionf().rotateY(0.4f).rotateX(0.3f));
         asset.constraints.add(elbow);
         Vector3f jointBefore = jointOnChild(skeleton, elbow);
 
@@ -169,16 +181,28 @@ class PhysicsAssetEditsTest {
         Matrix4f childBind = skeleton.bindComponentTransform(skeleton.indexOf(child), new Matrix4f(), new Matrix4f());
         Matrix4f parentBind = skeleton.bindComponentTransform(skeleton.indexOf(parent), new Matrix4f(), new Matrix4f());
         Quaternionf frame = childBind.getNormalizedRotation(new Quaternionf()).mul(turn);
-        childBind.getNormalizedRotation(constraint.childRotation).conjugate().mul(frame).normalize();
-        parentBind.getNormalizedRotation(constraint.parentRotation).conjugate().mul(frame).normalize();
-        parentBind.invertAffine(new Matrix4f()).transformPosition(childBind.getTranslation(new Vector3f()), constraint.parentPosition);
+        childBind
+                .getNormalizedRotation(constraint.childRotation)
+                .conjugate()
+                .mul(frame)
+                .normalize();
+        parentBind
+                .getNormalizedRotation(constraint.parentRotation)
+                .conjugate()
+                .mul(frame)
+                .normalize();
+        parentBind
+                .invertAffine(new Matrix4f())
+                .transformPosition(childBind.getTranslation(new Vector3f()), constraint.parentPosition);
         return constraint;
     }
 
     /** At the bind pose the joint's two frames are one: both turned the same in the model. */
     private static void assertFramesAgree(Skeleton skeleton, PhysicsConstraint constraint) {
-        Matrix4f child = skeleton.bindComponentTransform(skeleton.indexOf(constraint.childBone), new Matrix4f(), new Matrix4f());
-        Matrix4f parent = skeleton.bindComponentTransform(skeleton.indexOf(constraint.parentBone), new Matrix4f(), new Matrix4f());
+        Matrix4f child =
+                skeleton.bindComponentTransform(skeleton.indexOf(constraint.childBone), new Matrix4f(), new Matrix4f());
+        Matrix4f parent = skeleton.bindComponentTransform(
+                skeleton.indexOf(constraint.parentBone), new Matrix4f(), new Matrix4f());
         Quaternionf a = parent.getNormalizedRotation(new Quaternionf()).mul(constraint.parentRotation);
         Quaternionf b = child.getNormalizedRotation(new Quaternionf()).mul(constraint.childRotation);
         assertTrue(Math.abs(a.dot(b)) > 1 - 1e-6f, constraint.name + "'s frames turned apart: " + a + " against " + b);
@@ -189,10 +213,14 @@ class PhysicsAssetEditsTest {
         PhysicsTestModels.Model model = PhysicsTestModels.braid();
         PhysicsAsset asset = braidAsset(model);
         List<String> below = PhysicsAssetEdits.bodies(asset, List.of("braid_3"), model.skeleton(), true).stream()
-                .map(body -> body.bone).toList();
+                .map(body -> body.bone)
+                .toList();
         assertEquals(List.of("braid_3", "braid_4", "braid_5"), below);
-        assertEquals(List.of("braid_3"), PhysicsAssetEdits.bodies(asset, List.of("braid_3"), model.skeleton(), false)
-                .stream().map(body -> body.bone).toList());
+        assertEquals(
+                List.of("braid_3"),
+                PhysicsAssetEdits.bodies(asset, List.of("braid_3"), model.skeleton(), false).stream()
+                        .map(body -> body.bone)
+                        .toList());
         assertEquals("braid_2", PhysicsAssetEdits.bodyAbove(asset, model.skeleton(), "braid_3"));
     }
 
@@ -208,8 +236,10 @@ class PhysicsAssetEditsTest {
 
         GeneratorSettings settings = new GeneratorSettings();
         settings.minBoneSize = 0.01f;
-        PhysicsAsset added = PhysicsAssetGenerator.generateBones(asset, skeleton, model.meshes(), settings, List.of("braid_3"));
-        assertEquals("braid_3", added.constraint("braid_4").parentBone, "UE's MakeNewBody: the body's own joint ends on it");
+        PhysicsAsset added =
+                PhysicsAssetGenerator.generateBones(asset, skeleton, model.meshes(), settings, List.of("braid_3"));
+        assertEquals(
+                "braid_3", added.constraint("braid_4").parentBone, "UE's MakeNewBody: the body's own joint ends on it");
         assertEquals("braid_2", added.constraint(byHand.name).parentBone, "the hand-made joint as it was made");
         assertNull(added.constraint(byHand.name).provenance.source);
     }
@@ -217,7 +247,9 @@ class PhysicsAssetEditsTest {
     @Test
     void collisionTurnedOnOrOffSaysItPairByPairOverGroupsButNotOverAJoint() {
         PhysicsAsset asset = braidAsset(PhysicsTestModels.braid());
-        assertFalse(asset.collides("braid_1", "braid_3", null), "generated bodies start apart: one group, no self collision");
+        assertFalse(
+                asset.collides("braid_1", "braid_3", null),
+                "generated bodies start apart: one group, no self collision");
 
         PhysicsAssetEdits.setCollision(asset, List.of("braid_1", "braid_3", "head"), true, false);
         assertTrue(asset.collides("braid_1", "braid_3", null), "[ : the pair collides over its group");
@@ -228,12 +260,18 @@ class PhysicsAssetEditsTest {
         PhysicsAssetEdits.setCollision(asset, List.of("braid_3"), true, true);
         for (PhysicsBody body : asset.bodies) {
             boolean joined = asset.constraintBetween("braid_3", body.bone) != null;
-            assertEquals(!body.bone.equals("braid_3") && !joined, asset.collides("braid_3", body.bone, null),
+            assertEquals(
+                    !body.bone.equals("braid_3") && !joined,
+                    asset.collides("braid_3", body.bone, null),
                     "Ctrl+[ : braid_3 with " + body.bone);
         }
         PhysicsAssetEdits.setCollision(asset, List.of("braid_3", "head"), false, false);
         assertFalse(asset.collides("braid_3", "head", null), "] : the pair apart again");
-        assertEquals(1, asset.pairRules.stream().filter(rule -> rule.is("braid_3", "head")).count(),
+        assertEquals(
+                1,
+                asset.pairRules.stream()
+                        .filter(rule -> rule.is("braid_3", "head"))
+                        .count(),
                 "one rule a pair, the last said");
     }
 
@@ -270,12 +308,14 @@ class PhysicsAssetEditsTest {
     }
 
     private static Vector3f jointOnChild(Skeleton skeleton, PhysicsConstraint constraint) {
-        Matrix4f bind = skeleton.bindComponentTransform(skeleton.indexOf(constraint.childBone), new Matrix4f(), new Matrix4f());
+        Matrix4f bind =
+                skeleton.bindComponentTransform(skeleton.indexOf(constraint.childBone), new Matrix4f(), new Matrix4f());
         return bind.transformPosition(new Vector3f(constraint.childPosition));
     }
 
     private static Vector3f jointOnParent(Skeleton skeleton, PhysicsConstraint constraint) {
-        Matrix4f bind = skeleton.bindComponentTransform(skeleton.indexOf(constraint.parentBone), new Matrix4f(), new Matrix4f());
+        Matrix4f bind = skeleton.bindComponentTransform(
+                skeleton.indexOf(constraint.parentBone), new Matrix4f(), new Matrix4f());
         return bind.transformPosition(new Vector3f(constraint.parentPosition));
     }
 }

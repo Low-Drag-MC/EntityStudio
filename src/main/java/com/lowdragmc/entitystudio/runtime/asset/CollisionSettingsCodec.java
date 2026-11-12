@@ -5,14 +5,13 @@ import com.lowdragmc.entitystudio.core.collision.ChannelRule;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionEnabled;
 import com.lowdragmc.entitystudio.core.collision.CollisionSettings;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
 
 /**
  * NBT form of a {@link CollisionSettings} — the {@code data} of an {@code es_collision_settings} asset.
@@ -33,8 +32,7 @@ public final class CollisionSettingsCodec {
 
     public static final String TYPE = "es_collision_settings";
 
-    private CollisionSettingsCodec() {
-    }
+    private CollisionSettingsCodec() {}
 
     public static CompoundTag write(CollisionSettings settings) {
         CompoundTag tag = new CompoundTag();
@@ -92,7 +90,8 @@ public final class CollisionSettingsCodec {
         List<CollisionSettings.ChannelDef> channels = new ArrayList<>(channelsTag.size());
         for (int i = 0; i < channelsTag.size(); i++) {
             CompoundTag each = channelsTag.getCompound(i);
-            channels.add(new CollisionSettings.ChannelDef(each.getString("id"),
+            channels.add(new CollisionSettings.ChannelDef(
+                    each.getString("id"),
                     enumOf(CollisionChannels.Kind.class, each.getString("kind"), CollisionChannels.Kind.OBJECT),
                     enumOf(ChannelResponse.class, each.getString("default"), ChannelResponse.OVERLAP)));
         }
@@ -105,12 +104,15 @@ public final class CollisionSettingsCodec {
             for (int r = 0; r < rulesTag.size(); r++) {
                 rules.add(ChannelRule.parse(rulesTag.getString(r)));
             }
-            profiles.add(new CollisionSettings.ProfileDef(each.getString("id"),
+            profiles.add(new CollisionSettings.ProfileDef(
+                    each.getString("id"),
                     CollisionEnabled.byName(each.getString("enabled"), CollisionEnabled.QUERY_ONLY),
-                    each.getString("type"), rules, each.getString("description")));
+                    each.getString("type"),
+                    rules,
+                    each.getString("description")));
         }
-        return new CollisionSettings(channels, profiles, readRedirects(tag, "channelRedirects"),
-                readRedirects(tag, "profileRedirects"));
+        return new CollisionSettings(
+                channels, profiles, readRedirects(tag, "channelRedirects"), readRedirects(tag, "profileRedirects"));
     }
 
     private static List<CollisionSettings.Redirect> readRedirects(CompoundTag tag, String key) {

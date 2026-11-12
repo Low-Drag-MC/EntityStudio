@@ -24,7 +24,10 @@ import org.joml.Vector3f;
  * shoved; on each client the crate's entity and its root object are where the server's are, following the copy MineBox3D
  * keeps there — no body of the client's own, and vanilla's position packets not what it is drawn at.
  */
-@LDLRegister(name = "es_mp_rigid_crate", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_rigid_crate",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpRigidCrateScenario implements MPScenario {
 
@@ -60,8 +63,9 @@ public class MpRigidCrateScenario implements MPScenario {
         s.serverSettle(60);
         s.server("it landed, its entity where its body is", sc -> {
             RigidBodyComponent body = rigidBody(crate);
-            sc.check("a simulating body on the server", body != null && body.currentBody() != null
-                    && body.isSimulatingPhysics());
+            sc.check(
+                    "a simulating body on the server",
+                    body != null && body.currentBody() != null && body.isSimulatingPhysics());
             Vector3d at = body.currentBody().position(new Vector3d());
             sc.log("the crate lies at " + at);
             sc.check("on the ground", Math.abs(at.y - EsMpStage.Y) < 0.05);
@@ -70,12 +74,18 @@ public class MpRigidCrateScenario implements MPScenario {
         sameOnEachClient(s, "landed");
         // ⚠️ the copy made once: made again every tick (a body remade on the server whenever it was asked), it was a
         // new copy on every client every tick — what a push predicted against was gone the next (review H1)
-        s.allClients("the copy of it stays the same body", b -> b
-                .step("note it", ctx -> ctx.put(COPY, rigidBody(ctx.mc().level.getEntity(
-                        ctx.<Integer>get(ID + ".landed"))).currentBody()))
+        s.allClients("the copy of it stays the same body", b -> b.step(
+                        "note it",
+                        ctx -> ctx.put(
+                                COPY,
+                                rigidBody(ctx.mc().level.getEntity(ctx.<Integer>get(ID + ".landed")))
+                                        .currentBody()))
                 .settleMs(1000)
-                .check("the same body a second later", ctx -> ctx.get(COPY) == rigidBody(ctx.mc().level.getEntity(
-                        ctx.<Integer>get(ID + ".landed"))).currentBody()));
+                .check(
+                        "the same body a second later",
+                        ctx -> ctx.get(COPY)
+                                == rigidBody(ctx.mc().level.getEntity(ctx.<Integer>get(ID + ".landed")))
+                                        .currentBody()));
 
         s.server("shove it east, spinning", sc -> {
             rigidBody(crate).addImpulse(new Vector3f(6, 0, 0), true);
@@ -92,16 +102,18 @@ public class MpRigidCrateScenario implements MPScenario {
             Quaternionf turn = rigidBody(crate).currentBody().rotation(new Quaternionf());
             return turn.x + "," + turn.y + "," + turn.z + "," + turn.w;
         });
-        s.allClients("its root object turned as the server's body is, on each client", b -> b
-                .timeoutMs(10_000)
+        s.allClients("its root object turned as the server's body is, on each client", b -> b.timeoutMs(10_000)
                 .waitUntil("turned the same", ctx -> {
                     RigidBodyComponent body = rigidBody(ctx.mc().level.getEntity(ctx.<Integer>get(ID + ".shoved")));
                     if (body == null) {
                         return false;
                     }
                     String[] q = ctx.<String>get(TURN).split(",");
-                    Quaternionf server = new Quaternionf(Float.parseFloat(q[0]), Float.parseFloat(q[1]),
-                            Float.parseFloat(q[2]), Float.parseFloat(q[3]));
+                    Quaternionf server = new Quaternionf(
+                            Float.parseFloat(q[0]),
+                            Float.parseFloat(q[1]),
+                            Float.parseFloat(q[2]),
+                            Float.parseFloat(q[3]));
                     Quaternionf here = body.owner().transform().levelMatrix().getNormalizedRotation(new Quaternionf());
                     float dot = Math.abs(here.dot(server));
                     ctx.log("turned " + here + " here, " + server + " on the server: " + dot);
@@ -120,24 +132,32 @@ public class MpRigidCrateScenario implements MPScenario {
     /** Each client's crate where the server's is, drawn from MineBox3D's copy of the server's body. */
     private void sameOnEachClient(MPScenarioBuilder s, String when) {
         s.fetch(ID + "." + when, "the crate's entity id", Integer.class, sc -> crate.getId());
-        s.fetch(AT + "." + when, "where the server has it", String.class,
+        s.fetch(
+                AT + "." + when,
+                "where the server has it",
+                String.class,
                 sc -> crate.getX() + "," + crate.getY() + "," + crate.getZ());
-        s.allClients("the crate " + when + " where the server's is, on each client", b -> b
-                .timeoutMs(10_000)
+        s.allClients("the crate " + when + " where the server's is, on each client", b -> b.timeoutMs(10_000)
                 .waitUntil("its entity and its root object at the server's, following MineBox3D's copy", ctx -> {
-                    Entity entity = ctx.mc().level == null ? null
-                            : ctx.mc().level.getEntity(ctx.<Integer>get(ID + "." + when));
+                    Entity entity =
+                            ctx.mc().level == null ? null : ctx.mc().level.getEntity(ctx.<Integer>get(ID + "." + when));
                     RigidBodyComponent body = rigidBody(entity);
                     Body copy = body == null ? null : body.currentBody();
                     if (copy == null || !SyncedBodies.isReplica(copy)) {
                         return false;
                     }
                     String[] parts = ctx.<String>get(AT + "." + when).split(",");
-                    double off = entity.position().distanceTo(new net.minecraft.world.phys.Vec3(
-                            Double.parseDouble(parts[0]), Double.parseDouble(parts[1]), Double.parseDouble(parts[2])));
-                    float objectOff = body.owner().transform().levelPosition()
+                    double off = entity.position()
+                            .distanceTo(new net.minecraft.world.phys.Vec3(
+                                    Double.parseDouble(parts[0]),
+                                    Double.parseDouble(parts[1]),
+                                    Double.parseDouble(parts[2])));
+                    float objectOff = body.owner()
+                            .transform()
+                            .levelPosition()
                             .distance((float) entity.getX(), (float) entity.getY(), (float) entity.getZ());
-                    ctx.log("the crate is " + off + " off the server's, its root object " + objectOff + " off its entity");
+                    ctx.log("the crate is " + off + " off the server's, its root object " + objectOff
+                            + " off its entity");
                     return off < 0.02 && objectOff < 0.02;
                 }));
     }

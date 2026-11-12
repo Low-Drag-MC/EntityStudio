@@ -52,127 +52,279 @@ import org.jetbrains.annotations.Nullable;
  *                               the next — or empty for none. It answers to every input the graph's links take, as if
  *                               each were a trigger: a press starts it from the graph's entry, or tells the run going
  */
-public record AbilitySettings(GameplayTagContainer assetTags,
-                              GameplayTagRequirements activationRequirements,
-                              GameplayTagContainer activationOwnedTags,
-                              GameplayTagContainer cancelAbilitiesWithTag,
-                              GameplayTagContainer blockAbilitiesWithTag,
-                              String costEffect,
-                              String cooldownEffect,
-                              java.util.List<String> additionalCosts,
-                              java.util.List<AbilityTrigger> triggers,
-                              AbilityNetSettings net,
-                              GameplayTagRequirements sourceRequirements,
-                              GameplayTagRequirements targetRequirements,
-                              float bufferSeconds,
-                              String comboGraph) {
+public record AbilitySettings(
+        GameplayTagContainer assetTags,
+        GameplayTagRequirements activationRequirements,
+        GameplayTagContainer activationOwnedTags,
+        GameplayTagContainer cancelAbilitiesWithTag,
+        GameplayTagContainer blockAbilitiesWithTag,
+        String costEffect,
+        String cooldownEffect,
+        java.util.List<String> additionalCosts,
+        java.util.List<AbilityTrigger> triggers,
+        AbilityNetSettings net,
+        GameplayTagRequirements sourceRequirements,
+        GameplayTagRequirements targetRequirements,
+        float bufferSeconds,
+        String comboGraph) {
 
     /** Longer than this, a press is not waiting for a window; it is a queue nobody asked for. */
     public static final float MAX_BUFFER_SECONDS = 5f;
 
     /** No gates at all — what an ability has until an author says otherwise. */
-    public static final AbilitySettings NONE = new AbilitySettings(
-            null, null, null, null, null, "", "", null, null);
+    public static final AbilitySettings NONE = new AbilitySettings(null, null, null, null, null, "", "", null, null);
 
     /** Everything but the combo graph — none. */
-    public AbilitySettings(GameplayTagContainer assetTags, GameplayTagRequirements activationRequirements,
-                           GameplayTagContainer activationOwnedTags, GameplayTagContainer cancelAbilitiesWithTag,
-                           GameplayTagContainer blockAbilitiesWithTag, String costEffect, String cooldownEffect,
-                           java.util.List<String> additionalCosts, java.util.List<AbilityTrigger> triggers,
-                           AbilityNetSettings net, GameplayTagRequirements sourceRequirements,
-                           GameplayTagRequirements targetRequirements, float bufferSeconds) {
-        this(assetTags, activationRequirements, activationOwnedTags, cancelAbilitiesWithTag, blockAbilitiesWithTag,
-                costEffect, cooldownEffect, additionalCosts, triggers, net, sourceRequirements, targetRequirements,
-                bufferSeconds, "");
+    public AbilitySettings(
+            GameplayTagContainer assetTags,
+            GameplayTagRequirements activationRequirements,
+            GameplayTagContainer activationOwnedTags,
+            GameplayTagContainer cancelAbilitiesWithTag,
+            GameplayTagContainer blockAbilitiesWithTag,
+            String costEffect,
+            String cooldownEffect,
+            java.util.List<String> additionalCosts,
+            java.util.List<AbilityTrigger> triggers,
+            AbilityNetSettings net,
+            GameplayTagRequirements sourceRequirements,
+            GameplayTagRequirements targetRequirements,
+            float bufferSeconds) {
+        this(
+                assetTags,
+                activationRequirements,
+                activationOwnedTags,
+                cancelAbilitiesWithTag,
+                blockAbilitiesWithTag,
+                costEffect,
+                cooldownEffect,
+                additionalCosts,
+                triggers,
+                net,
+                sourceRequirements,
+                targetRequirements,
+                bufferSeconds,
+                "");
     }
 
     /** Everything but the network half, which is then Unreal's default. */
-    public AbilitySettings(GameplayTagContainer assetTags, GameplayTagRequirements activationRequirements,
-                           GameplayTagContainer activationOwnedTags, GameplayTagContainer cancelAbilitiesWithTag,
-                           GameplayTagContainer blockAbilitiesWithTag, String costEffect, String cooldownEffect,
-                           java.util.List<String> additionalCosts, java.util.List<AbilityTrigger> triggers) {
-        this(assetTags, activationRequirements, activationOwnedTags, cancelAbilitiesWithTag, blockAbilitiesWithTag,
-                costEffect, cooldownEffect, additionalCosts, triggers, AbilityNetSettings.DEFAULT);
+    public AbilitySettings(
+            GameplayTagContainer assetTags,
+            GameplayTagRequirements activationRequirements,
+            GameplayTagContainer activationOwnedTags,
+            GameplayTagContainer cancelAbilitiesWithTag,
+            GameplayTagContainer blockAbilitiesWithTag,
+            String costEffect,
+            String cooldownEffect,
+            java.util.List<String> additionalCosts,
+            java.util.List<AbilityTrigger> triggers) {
+        this(
+                assetTags,
+                activationRequirements,
+                activationOwnedTags,
+                cancelAbilitiesWithTag,
+                blockAbilitiesWithTag,
+                costEffect,
+                cooldownEffect,
+                additionalCosts,
+                triggers,
+                AbilityNetSettings.DEFAULT);
     }
 
     /** Everything but what an event's two sides must hold, which is then nothing. */
-    public AbilitySettings(GameplayTagContainer assetTags, GameplayTagRequirements activationRequirements,
-                           GameplayTagContainer activationOwnedTags, GameplayTagContainer cancelAbilitiesWithTag,
-                           GameplayTagContainer blockAbilitiesWithTag, String costEffect, String cooldownEffect,
-                           java.util.List<String> additionalCosts, java.util.List<AbilityTrigger> triggers,
-                           AbilityNetSettings net) {
-        this(assetTags, activationRequirements, activationOwnedTags, cancelAbilitiesWithTag, blockAbilitiesWithTag,
-                costEffect, cooldownEffect, additionalCosts, triggers, net, null, null);
+    public AbilitySettings(
+            GameplayTagContainer assetTags,
+            GameplayTagRequirements activationRequirements,
+            GameplayTagContainer activationOwnedTags,
+            GameplayTagContainer cancelAbilitiesWithTag,
+            GameplayTagContainer blockAbilitiesWithTag,
+            String costEffect,
+            String cooldownEffect,
+            java.util.List<String> additionalCosts,
+            java.util.List<AbilityTrigger> triggers,
+            AbilityNetSettings net) {
+        this(
+                assetTags,
+                activationRequirements,
+                activationOwnedTags,
+                cancelAbilitiesWithTag,
+                blockAbilitiesWithTag,
+                costEffect,
+                cooldownEffect,
+                additionalCosts,
+                triggers,
+                net,
+                null,
+                null);
     }
 
     /** Everything but how long a refused start waits, which is then not at all. */
-    public AbilitySettings(GameplayTagContainer assetTags, GameplayTagRequirements activationRequirements,
-                           GameplayTagContainer activationOwnedTags, GameplayTagContainer cancelAbilitiesWithTag,
-                           GameplayTagContainer blockAbilitiesWithTag, String costEffect, String cooldownEffect,
-                           java.util.List<String> additionalCosts, java.util.List<AbilityTrigger> triggers,
-                           AbilityNetSettings net, GameplayTagRequirements sourceRequirements,
-                           GameplayTagRequirements targetRequirements) {
-        this(assetTags, activationRequirements, activationOwnedTags, cancelAbilitiesWithTag, blockAbilitiesWithTag,
-                costEffect, cooldownEffect, additionalCosts, triggers, net, sourceRequirements, targetRequirements, 0f);
+    public AbilitySettings(
+            GameplayTagContainer assetTags,
+            GameplayTagRequirements activationRequirements,
+            GameplayTagContainer activationOwnedTags,
+            GameplayTagContainer cancelAbilitiesWithTag,
+            GameplayTagContainer blockAbilitiesWithTag,
+            String costEffect,
+            String cooldownEffect,
+            java.util.List<String> additionalCosts,
+            java.util.List<AbilityTrigger> triggers,
+            AbilityNetSettings net,
+            GameplayTagRequirements sourceRequirements,
+            GameplayTagRequirements targetRequirements) {
+        this(
+                assetTags,
+                activationRequirements,
+                activationOwnedTags,
+                cancelAbilitiesWithTag,
+                blockAbilitiesWithTag,
+                costEffect,
+                cooldownEffect,
+                additionalCosts,
+                triggers,
+                net,
+                sourceRequirements,
+                targetRequirements,
+                0f);
     }
 
     /** The tags, one cost and a cooldown, and nothing else. */
-    public static AbilitySettings of(GameplayTagContainer assetTags,
-                                     GameplayTagRequirements activationRequirements,
-                                     GameplayTagContainer activationOwnedTags,
-                                     GameplayTagContainer cancelAbilitiesWithTag,
-                                     GameplayTagContainer blockAbilitiesWithTag,
-                                     String costEffect, String cooldownEffect) {
-        return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
-                cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect, null, null);
+    public static AbilitySettings of(
+            GameplayTagContainer assetTags,
+            GameplayTagRequirements activationRequirements,
+            GameplayTagContainer activationOwnedTags,
+            GameplayTagContainer cancelAbilitiesWithTag,
+            GameplayTagContainer blockAbilitiesWithTag,
+            String costEffect,
+            String cooldownEffect) {
+        return new AbilitySettings(
+                assetTags,
+                activationRequirements,
+                activationOwnedTags,
+                cancelAbilitiesWithTag,
+                blockAbilitiesWithTag,
+                costEffect,
+                cooldownEffect,
+                null,
+                null);
     }
 
     /** An ability that is nothing but what it answers to — the shape a triggered ability has. */
     public static AbilitySettings triggeredBy(AbilityTrigger... triggers) {
-        return new AbilitySettings(null, null, null, null, null, "", "", null,
-                java.util.List.of(triggers));
+        return new AbilitySettings(null, null, null, null, null, "", "", null, java.util.List.of(triggers));
     }
 
     /** This settings with {@code triggers} in place of its own. */
     public AbilitySettings withTriggers(java.util.List<AbilityTrigger> replacement) {
-        return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
-                cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
-                additionalCosts, replacement, net, sourceRequirements, targetRequirements, bufferSeconds, comboGraph);
+        return new AbilitySettings(
+                assetTags,
+                activationRequirements,
+                activationOwnedTags,
+                cancelAbilitiesWithTag,
+                blockAbilitiesWithTag,
+                costEffect,
+                cooldownEffect,
+                additionalCosts,
+                replacement,
+                net,
+                sourceRequirements,
+                targetRequirements,
+                bufferSeconds,
+                comboGraph);
     }
 
     /** This settings with {@code replacement} as its network half. */
     public AbilitySettings withNet(AbilityNetSettings replacement) {
-        return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
-                cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
-                additionalCosts, triggers, replacement, sourceRequirements, targetRequirements, bufferSeconds, comboGraph);
+        return new AbilitySettings(
+                assetTags,
+                activationRequirements,
+                activationOwnedTags,
+                cancelAbilitiesWithTag,
+                blockAbilitiesWithTag,
+                costEffect,
+                cooldownEffect,
+                additionalCosts,
+                triggers,
+                replacement,
+                sourceRequirements,
+                targetRequirements,
+                bufferSeconds,
+                comboGraph);
     }
 
     /** This settings with {@code replacement} as what a starting event's instigator must hold. */
     public AbilitySettings withSourceRequirements(@Nullable GameplayTagRequirements replacement) {
-        return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
-                cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
-                additionalCosts, triggers, net, replacement, targetRequirements, bufferSeconds, comboGraph);
+        return new AbilitySettings(
+                assetTags,
+                activationRequirements,
+                activationOwnedTags,
+                cancelAbilitiesWithTag,
+                blockAbilitiesWithTag,
+                costEffect,
+                cooldownEffect,
+                additionalCosts,
+                triggers,
+                net,
+                replacement,
+                targetRequirements,
+                bufferSeconds,
+                comboGraph);
     }
 
     /** This settings with {@code replacement} as what a starting event's target must hold. */
     public AbilitySettings withTargetRequirements(@Nullable GameplayTagRequirements replacement) {
-        return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
-                cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
-                additionalCosts, triggers, net, sourceRequirements, replacement, bufferSeconds, comboGraph);
+        return new AbilitySettings(
+                assetTags,
+                activationRequirements,
+                activationOwnedTags,
+                cancelAbilitiesWithTag,
+                blockAbilitiesWithTag,
+                costEffect,
+                cooldownEffect,
+                additionalCosts,
+                triggers,
+                net,
+                sourceRequirements,
+                replacement,
+                bufferSeconds,
+                comboGraph);
     }
 
     /** This settings waiting {@code seconds} for a window when refused for being outside one — see {@link #bufferSeconds}. */
     public AbilitySettings withBufferSeconds(float seconds) {
-        return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
-                cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
-                additionalCosts, triggers, net, sourceRequirements, targetRequirements, seconds, comboGraph);
+        return new AbilitySettings(
+                assetTags,
+                activationRequirements,
+                activationOwnedTags,
+                cancelAbilitiesWithTag,
+                blockAbilitiesWithTag,
+                costEffect,
+                cooldownEffect,
+                additionalCosts,
+                triggers,
+                net,
+                sourceRequirements,
+                targetRequirements,
+                seconds,
+                comboGraph);
     }
 
     /** This settings running the combo graph {@code ref} — see {@link #comboGraph}; empty for none. */
     public AbilitySettings withComboGraph(@Nullable String ref) {
-        return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
-                cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
-                additionalCosts, triggers, net, sourceRequirements, targetRequirements, bufferSeconds, ref);
+        return new AbilitySettings(
+                assetTags,
+                activationRequirements,
+                activationOwnedTags,
+                cancelAbilitiesWithTag,
+                blockAbilitiesWithTag,
+                costEffect,
+                cooldownEffect,
+                additionalCosts,
+                triggers,
+                net,
+                sourceRequirements,
+                targetRequirements,
+                bufferSeconds,
+                ref);
     }
 
     /** Whether it runs a combo graph. */
@@ -185,16 +337,13 @@ public record AbilitySettings(GameplayTagContainer assetTags,
         return bufferSeconds > 0f;
     }
 
-
     public AbilitySettings {
         assetTags = assetTags == null ? new GameplayTagContainer() : assetTags;
-        activationRequirements = activationRequirements == null
-                ? new GameplayTagRequirements() : activationRequirements;
+        activationRequirements =
+                activationRequirements == null ? new GameplayTagRequirements() : activationRequirements;
         activationOwnedTags = activationOwnedTags == null ? new GameplayTagContainer() : activationOwnedTags;
-        cancelAbilitiesWithTag = cancelAbilitiesWithTag == null
-                ? new GameplayTagContainer() : cancelAbilitiesWithTag;
-        blockAbilitiesWithTag = blockAbilitiesWithTag == null
-                ? new GameplayTagContainer() : blockAbilitiesWithTag;
+        cancelAbilitiesWithTag = cancelAbilitiesWithTag == null ? new GameplayTagContainer() : cancelAbilitiesWithTag;
+        blockAbilitiesWithTag = blockAbilitiesWithTag == null ? new GameplayTagContainer() : blockAbilitiesWithTag;
         costEffect = costEffect == null ? "" : costEffect;
         cooldownEffect = cooldownEffect == null ? "" : cooldownEffect;
         additionalCosts = additionalCosts == null ? java.util.List.of() : java.util.List.copyOf(additionalCosts);
@@ -234,10 +383,19 @@ public record AbilitySettings(GameplayTagContainer assetTags,
 
     /** Whether anything here would change what happens — what a codec skips writing. */
     public boolean isEmpty() {
-        return assetTags.isEmpty() && activationRequirements.isEmpty() && activationOwnedTags.isEmpty()
-                && cancelAbilitiesWithTag.isEmpty() && blockAbilitiesWithTag.isEmpty()
-                && !hasCost() && !hasCooldown() && additionalCosts.isEmpty() && triggers.isEmpty()
-                && net.isDefault() && sourceRequirements.isEmpty() && targetRequirements.isEmpty()
-                && bufferSeconds == 0f && comboGraph.isEmpty();
+        return assetTags.isEmpty()
+                && activationRequirements.isEmpty()
+                && activationOwnedTags.isEmpty()
+                && cancelAbilitiesWithTag.isEmpty()
+                && blockAbilitiesWithTag.isEmpty()
+                && !hasCost()
+                && !hasCooldown()
+                && additionalCosts.isEmpty()
+                && triggers.isEmpty()
+                && net.isDefault()
+                && sourceRequirements.isEmpty()
+                && targetRequirements.isEmpty()
+                && bufferSeconds == 0f
+                && comboGraph.isEmpty();
     }
 }

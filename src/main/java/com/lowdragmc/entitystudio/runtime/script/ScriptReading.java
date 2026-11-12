@@ -7,13 +7,12 @@ import com.lowdragmc.entitystudio.runtime.debug.ComponentReading;
 import com.lowdragmc.entitystudio.runtime.debug.DebugText;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What the server reads off a script for the debugger</b> — the collecting half of the Script section; the
@@ -34,8 +33,7 @@ public final class ScriptReading implements ComponentReading<ScriptComponent, Sc
 
     public static final ScriptReading INSTANCE = new ScriptReading();
 
-    private ScriptReading() {
-    }
+    private ScriptReading() {}
 
     @Override
     public String id() {
@@ -55,7 +53,10 @@ public final class ScriptReading implements ComponentReading<ScriptComponent, Sc
     @Override
     public ScriptDebugSnapshot read(ScriptComponent component) {
         EsScriptRunner runner = component.resolvedRunner();
-        return of(component, runner == null ? List.of() : declared(runner), ScriptDebugSnapshot.VARIABLE_CAP,
+        return of(
+                component,
+                runner == null ? List.of() : declared(runner),
+                ScriptDebugSnapshot.VARIABLE_CAP,
                 ScriptDebugSnapshot.LATENT_CAP);
     }
 
@@ -70,18 +71,21 @@ public final class ScriptReading implements ComponentReading<ScriptComponent, Sc
      * @param asset       whether it holds a library reference, written short ({@link DebugText#shortId})
      * @param defaultText the declaration's default, written out — what it reads while nothing has set it
      */
-    public record Declared(String name, boolean exposed, boolean asset, String defaultText) {
-    }
+    public record Declared(String name, boolean exposed, boolean asset, String defaultText) {}
 
     /** The graph's variables, in blackboard order. */
     public static List<Declared> declared(EsScriptRunner runner) {
         List<Declared> found = new ArrayList<>();
         // ⚠️ sparse: a deleted variable leaves a null so the indices the nodes hold stay put (ScriptComponent's
         // exposedVariables says the same)
-        for (VariableDeclarationModelBase declaration : runner.graph().graphModel.getGraphVariableModels()) {
+        for (VariableDeclarationModelBase declaration :
+                runner.graph().graphModel.getGraphVariableModels()) {
             if (declaration != null) {
                 boolean asset = ScriptVariableKinds.forDeclaration(declaration) == ScriptVariableKinds.ASSET;
-                found.add(new Declared(declaration.getName(), declaration.getScope() == VariableScope.EXPOSED, asset,
+                found.add(new Declared(
+                        declaration.getName(),
+                        declaration.getScope() == VariableScope.EXPOSED,
+                        asset,
                         text(ScriptVariableKinds.declaredDefault(declaration), asset)));
             }
         }
@@ -96,8 +100,8 @@ public final class ScriptReading implements ComponentReading<ScriptComponent, Sc
      *                   them all
      * @param maxLatent  how many pending latent actions to name
      */
-    public static ScriptDebugSnapshot of(ScriptComponent component, List<Declared> declared, int maxVariables,
-                                         int maxLatent) {
+    public static ScriptDebugSnapshot of(
+            ScriptComponent component, List<Declared> declared, int maxVariables, int maxLatent) {
         EsScriptRunner runner = component.resolvedRunner();
         Status status = status(component, runner);
         List<Variable> variables = new ArrayList<>(Math.min(maxVariables, declared.size()));
@@ -118,8 +122,15 @@ public final class ScriptReading implements ComponentReading<ScriptComponent, Sc
         if (latent.size() > maxLatent) {
             latent = latent.subList(0, maxLatent);
         }
-        return new ScriptDebugSnapshot(component.scriptRef(), status, component.isActive(), variables, count, latent,
-                component.runningTaskCount(), component.boundEvents().size());
+        return new ScriptDebugSnapshot(
+                component.scriptRef(),
+                status,
+                component.isActive(),
+                variables,
+                count,
+                latent,
+                component.runningTaskCount(),
+                component.boundEvents().size());
     }
 
     private static Status status(ScriptComponent component, @Nullable EsScriptRunner runner) {
@@ -143,7 +154,8 @@ public final class ScriptReading implements ComponentReading<ScriptComponent, Sc
      * variables are not.
      */
     public static String valueText(EsScriptRunner runner, Declared variable) {
-        return runner.hasVariable(variable.name()) ? text(runner.variable(variable.name()), variable.asset())
+        return runner.hasVariable(variable.name())
+                ? text(runner.variable(variable.name()), variable.asset())
                 : variable.defaultText();
     }
 

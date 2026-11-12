@@ -5,12 +5,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A variable type for each kind of component</b> — what a variable of one kind of component is, as Unreal's object
@@ -23,8 +22,7 @@ public final class EsComponentTypeHandles {
     @Nullable
     private static volatile List<TypeHandle> all;
 
-    private EsComponentTypeHandles() {
-    }
+    private EsComponentTypeHandles() {}
 
     /** One per registered kind's class, in the order the kinds were registered. */
     public static List<TypeHandle> all() {

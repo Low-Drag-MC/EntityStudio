@@ -1,8 +1,6 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -11,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Finding, reading and copying a property along a path</b> — the Java side of Unreal's
@@ -22,8 +21,7 @@ import java.util.UUID;
  */
 public final class StateTreePropertyAccess {
 
-    private StateTreePropertyAccess() {
-    }
+    private StateTreePropertyAccess() {}
 
     // ---- layouts ----
 
@@ -86,11 +84,11 @@ public final class StateTreePropertyAccess {
     // ---- resolving ----
 
     /** One resolved step: the property (a field, or a bag name when {@code field} is null), and an index into it. */
-    public record Step(String name, @Nullable Field field, int arrayIndex, StateTreePropertyType propertyType) {
-    }
+    public record Step(String name, @Nullable Field field, int arrayIndex, StateTreePropertyType propertyType) {}
 
     /** A path resolved against a layout — {@link #leafType} the type at its end. */
-    public record ResolvedPath(List<Step> steps, @Nullable StateTreePropertyType leafType, @Nullable Layout rootLayout) {
+    public record ResolvedPath(
+            List<Step> steps, @Nullable StateTreePropertyType leafType, @Nullable Layout rootLayout) {
 
         public boolean isWhole() {
             return steps.isEmpty();
@@ -142,7 +140,8 @@ public final class StateTreePropertyAccess {
      * of a list or an array fails.
      */
     @Nullable
-    public static ResolvedPath resolveWithValue(Layout layout, Object value, PropertyBindingPath path, StringBuilder error) {
+    public static ResolvedPath resolveWithValue(
+            Layout layout, Object value, PropertyBindingPath path, StringBuilder error) {
         return resolve(layout, value, path, error, null);
     }
 
@@ -152,9 +151,10 @@ public final class StateTreePropertyAccess {
      * by value or ends — and, as {@link #refresh}, a bag's property's name and id now. Null when it does not resolve.
      */
     @Nullable
-    public static PropertyBindingPath updateSegmentsFromValue(Layout layout, Object value, PropertyBindingPath path,
-                                                              StringBuilder error) {
-        PropertyBindingPath.Segment[] updated = new PropertyBindingPath.Segment[path.segments().size()];
+    public static PropertyBindingPath updateSegmentsFromValue(
+            Layout layout, Object value, PropertyBindingPath path, StringBuilder error) {
+        PropertyBindingPath.Segment[] updated =
+                new PropertyBindingPath.Segment[path.segments().size()];
         if (resolve(layout, value, path, error, updated) == null) {
             return null;
         }
@@ -168,7 +168,8 @@ public final class StateTreePropertyAccess {
      */
     @Nullable
     public static PropertyBindingPath refresh(Layout layout, PropertyBindingPath path) {
-        PropertyBindingPath.Segment[] updated = new PropertyBindingPath.Segment[path.segments().size()];
+        PropertyBindingPath.Segment[] updated =
+                new PropertyBindingPath.Segment[path.segments().size()];
         if (resolve(layout, null, path, new StringBuilder(), updated) == null) {
             return null;
         }
@@ -185,8 +186,12 @@ public final class StateTreePropertyAccess {
     }
 
     @Nullable
-    private static ResolvedPath resolve(Layout layout, @Nullable Object root, PropertyBindingPath path, StringBuilder error,
-                                        @Nullable PropertyBindingPath.Segment[] segmentsOut) {
+    private static ResolvedPath resolve(
+            Layout layout,
+            @Nullable Object root,
+            PropertyBindingPath path,
+            StringBuilder error,
+            @Nullable PropertyBindingPath.Segment[] segmentsOut) {
         List<Step> steps = new ArrayList<>();
         Layout current = layout;
         // the value the segment is read from; null from where there is none (Unreal's null address: types only)
@@ -196,7 +201,10 @@ public final class StateTreePropertyAccess {
         for (int i = 0; i < segments.size(); i++) {
             PropertyBindingPath.Segment segment = segments.get(i);
             if (current == null) {
-                error.append("Malformed path '").append(path).append("', property '").append(segment.name())
+                error.append("Malformed path '")
+                        .append(path)
+                        .append("', property '")
+                        .append(segment.name())
                         .append("' is not in a struct.");
                 return null;
             }
@@ -211,12 +219,18 @@ public final class StateTreePropertyAccess {
             }
             StateTreePropertyType property = current.property(name);
             if (property == null) {
-                error.append("Malformed path '").append(path).append("', could not find property '")
-                        .append(segment.name()).append("'.");
+                error.append("Malformed path '")
+                        .append(path)
+                        .append("', could not find property '")
+                        .append(segment.name())
+                        .append("'.");
                 return null;
             }
             if (segment.arrayIndex() >= 0 && !property.isContainer()) {
-                error.append("Malformed path '").append(path).append("', property '").append(name)
+                error.append("Malformed path '")
+                        .append(path)
+                        .append("', property '")
+                        .append(name)
                         .append("' is not an array.");
                 return null;
             }
@@ -233,8 +247,13 @@ public final class StateTreePropertyAccess {
                 if (segment.arrayIndex() >= 0) {
                     int size = length(whole);
                     if (segment.arrayIndex() >= size) {
-                        error.append("Index ").append(segment.arrayIndex()).append(" out of range (num elements ")
-                                .append(size).append(") trying to access dynamic array '").append(path).append("'.");
+                        error.append("Index ")
+                                .append(segment.arrayIndex())
+                                .append(" out of range (num elements ")
+                                .append(size)
+                                .append(") trying to access dynamic array '")
+                                .append(path)
+                                .append("'.");
                         return null;
                     }
                     next = element(whole, segment.arrayIndex());
@@ -245,7 +264,8 @@ public final class StateTreePropertyAccess {
             if (i == segments.size() - 1) {
                 break;
             }
-            // what the next segment is looked up in — PropertyBindingPath.cpp:536-711: a struct held by value is its own
+            // what the next segment is looked up in — PropertyBindingPath.cpp:536-711: a struct held by value is its
+            // own
             // type; through a reference, the object's class when there is a value, else the class the segment remembers
             Class<?> instanceType = null;
             if (next instanceof StateTreePropertyBag bag) {
@@ -289,7 +309,10 @@ public final class StateTreePropertyAccess {
             return null;
         }
         Class<?> raw = type.type();
-        if (raw.isPrimitive() || raw == String.class || Enum.class.isAssignableFrom(raw) || Number.class.isAssignableFrom(raw)
+        if (raw.isPrimitive()
+                || raw == String.class
+                || Enum.class.isAssignableFrom(raw)
+                || Number.class.isAssignableFrom(raw)
                 || raw == Boolean.class) {
             return null;
         }
@@ -463,9 +486,12 @@ public final class StateTreePropertyAccess {
             Class<?> t = StateTreeStructs.box(target.elementType());
             if (s == t || t.isAssignableFrom(s)) {
                 return switch (target.container()) {
-                    case LIST -> source.container() == StateTreePropertyType.Container.LIST
-                            || source.container() == StateTreePropertyType.Container.FIXED_LIST
-                            || source.container() == StateTreePropertyType.Container.ARRAY ? CopyType.LIST : null;
+                    case LIST ->
+                        source.container() == StateTreePropertyType.Container.LIST
+                                        || source.container() == StateTreePropertyType.Container.FIXED_LIST
+                                        || source.container() == StateTreePropertyType.Container.ARRAY
+                                ? CopyType.LIST
+                                : null;
                     case FIXED_LIST -> CopyType.FIXED_LIST;
                     case ARRAY -> CopyType.ARRAY;
                     case NONE -> null;
@@ -492,11 +518,17 @@ public final class StateTreePropertyAccess {
      */
     public static boolean canPromote(Class<?> source, Class<?> target) {
         if (Enum.class.isAssignableFrom(source)) {
-            return target == Byte.class || target == Integer.class || target == Long.class || target == Float.class
+            return target == Byte.class
+                    || target == Integer.class
+                    || target == Long.class
+                    || target == Float.class
                     || target == Double.class;
         }
         if (source == Boolean.class) {
-            return target == Byte.class || target == Integer.class || target == Long.class || target == Float.class
+            return target == Byte.class
+                    || target == Integer.class
+                    || target == Long.class
+                    || target == Float.class
                     || target == Double.class;
         }
         if (source == Byte.class) {
@@ -517,7 +549,8 @@ public final class StateTreePropertyAccess {
     /** A number converted to the target class, as a C++ {@code static_cast} would; a bool is 0 / 1, an enum its ordinal. */
     public static Object promote(Object value, Class<?> target) {
         Class<?> t = StateTreeStructs.box(target);
-        Number n = value instanceof Boolean b ? (Integer) (b ? 1 : 0)
+        Number n = value instanceof Boolean b
+                ? (Integer) (b ? 1 : 0)
                 : value instanceof Enum<?> e ? (Integer) e.ordinal() : (Number) value;
         if (t == Integer.class) {
             return n.intValue();
@@ -548,7 +581,9 @@ public final class StateTreePropertyAccess {
     public static boolean copy(@Nullable Object sourceValue, Object targetRoot, ResolvedPath target, CopyType type) {
         StateTreePropertyType leaf = target.leafType();
         if (sourceValue == MISSING) {
-            if (type == CopyType.ASSIGN && leaf != null && !leaf.isContainer()
+            if (type == CopyType.ASSIGN
+                    && leaf != null
+                    && !leaf.isContainer()
                     && StateTreeStructs.isObjectReference(leaf.type())) {
                 return set(targetRoot, target, null);
             }
@@ -563,8 +598,11 @@ public final class StateTreePropertyAccess {
                 if (current == MISSING) {
                     return false;
                 }
-                if (current != null && sourceValue != null && current.getClass() == sourceValue.getClass()
-                        && !(current instanceof StateTreePropertyBag) && !StateTreeStructs.isJoml(current.getClass())) {
+                if (current != null
+                        && sourceValue != null
+                        && current.getClass() == sourceValue.getClass()
+                        && !(current instanceof StateTreePropertyBag)
+                        && !StateTreeStructs.isJoml(current.getClass())) {
                     copyFieldsInto(sourceValue, current);
                     return true;
                 }
@@ -776,7 +814,11 @@ public final class StateTreePropertyAccess {
      * property cannot be.
      */
     static boolean isPlain(Class<?> type) {
-        return type.isPrimitive() || Number.class.isAssignableFrom(type) || type == Boolean.class
-                || type == Character.class || type == String.class || Enum.class.isAssignableFrom(type);
+        return type.isPrimitive()
+                || Number.class.isAssignableFrom(type)
+                || type == Boolean.class
+                || type == Character.class
+                || type == String.class
+                || Enum.class.isAssignableFrom(type);
     }
 }

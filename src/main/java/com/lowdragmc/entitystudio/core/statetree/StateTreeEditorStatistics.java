@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The Statistics tab's lines</b> — Unreal's {@code UStateTree::CalculateEstimatedMemoryUsage}
@@ -15,17 +14,19 @@ import java.util.Map;
  */
 public final class StateTreeEditorStatistics {
 
-    private StateTreeEditorStatistics() {
-    }
+    private StateTreeEditorStatistics() {}
 
     /** What a line counts — Unreal's names, which the tab translates. */
     public enum Kind {
-        TREE_MAX, EVALUATORS, GLOBAL_TASKS, SHARED_DATA, STATE
+        TREE_MAX,
+        EVALUATORS,
+        GLOBAL_TASKS,
+        SHARED_DATA,
+        STATE
     }
 
     /** One line: what it counts, the state's name for a {@link Kind#STATE} line ({@code ""} otherwise), and how many. */
-    public record Line(Kind kind, String state, int nodes) {
-    }
+    public record Line(Kind kind, String state, int nodes) {}
 
     /**
      * The lines for {@code compiled}, none until a compile has made a tree that can run (Unreal's text is empty then):
@@ -69,7 +70,7 @@ public final class StateTreeEditorStatistics {
             linked.putIfAbsent(top, 0);
             if (states[i].type == StateType.LINKED && StateTreeStateHandle.isValid(states[i].linkedState)) {
                 linked.putIfAbsent(states[i].linkedState, 0);
-                links.add(new int[]{top, states[i].linkedState});
+                links.add(new int[] {top, states[i].linkedState});
             }
         }
         // the heaviest link of a top state, last link first (StateTree.cpp:1471-1482)

@@ -11,12 +11,11 @@ import com.lowdragmc.photon.client.gameobject.emitter.data.number.color.Gradient
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.color.HDRColorFunction;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.color.HDRConstantColor;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.color.HDRGradient;
+import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector4f;
-
-import java.util.function.Supplier;
 
 /**
  * <b>A colour animated over a notify window — as Photon's own colour or gradient</b>, the colour half
@@ -74,7 +73,8 @@ public final class FxColorDrive implements FxDrive {
      * fail with "No payload found for NumberFunction".
      */
     @Configurable(name = "es.notify.drive_color", tips = "es.notify.drive_color.tips", persisted = false)
-    @NumberFunctionConfig(types = {Color.class, Gradient.class, HDRConstantColor.class, HDRGradient.class},
+    @NumberFunctionConfig(
+            types = {Color.class, Gradient.class, HDRConstantColor.class, HDRGradient.class},
             defaultValue = -1)
     @Nullable
     private NumberFunction color;
@@ -91,8 +91,8 @@ public final class FxColorDrive implements FxDrive {
      * being quietly dimmed to 1 by a plain colour.
      */
     public static FxColorDrive seeded(String object, String property, HDRColor authored, boolean hdr) {
-        return new FxColorDrive(object, property,
-                hdr ? new HDRConstantColor(authored.copy()) : new Color(authored.toARGB()));
+        return new FxColorDrive(
+                object, property, hdr ? new HDRConstantColor(authored.copy()) : new Color(authored.toARGB()));
     }
 
     @Override
@@ -124,8 +124,7 @@ public final class FxColorDrive implements FxDrive {
      */
     @Override
     public int channelCount() {
-        return color instanceof HDRColorFunction
-                ? FxPropertyTypes.HDR_COLOR_CHANNELS : FxPropertyTypes.COLOR_CHANNELS;
+        return color instanceof HDRColorFunction ? FxPropertyTypes.HDR_COLOR_CHANNELS : FxPropertyTypes.COLOR_CHANNELS;
     }
 
     @Override
@@ -186,7 +185,9 @@ public final class FxColorDrive implements FxDrive {
         tag.putString("object", object);
         tag.putString("property", property);
         if (color != null) {
-            NumberFunction.CODEC.encodeStart(NbtOps.INSTANCE, color).result()
+            NumberFunction.CODEC
+                    .encodeStart(NbtOps.INSTANCE, color)
+                    .result()
                     .ifPresent(encoded -> tag.put("color", encoded));
         }
         return tag;
@@ -194,7 +195,10 @@ public final class FxColorDrive implements FxDrive {
 
     static FxColorDrive load(CompoundTag tag) {
         NumberFunction color = tag.contains("color")
-                ? NumberFunction.CODEC.parse(NbtOps.INSTANCE, tag.get("color")).result().orElse(null)
+                ? NumberFunction.CODEC
+                        .parse(NbtOps.INSTANCE, tag.get("color"))
+                        .result()
+                        .orElse(null)
                 : null;
         return new FxColorDrive(tag.getString("object"), tag.getString("property"), color);
     }

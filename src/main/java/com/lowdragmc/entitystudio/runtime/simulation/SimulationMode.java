@@ -6,12 +6,11 @@ import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.mojang.serialization.Codec;
 import io.netty.buffer.ByteBuf;
+import java.util.Locale;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.util.StringRepresentable;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Locale;
 
 /**
  * How the simulated prefab goes into the sandbox (doc 63 §5.3): Unreal's Play, and its Simulate split in two the way

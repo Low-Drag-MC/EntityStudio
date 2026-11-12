@@ -20,22 +20,30 @@ public final class PelvisPullDownSettings {
 
     /** Unreal's {@code PelvisAdjustmentInterp} stiffness: the spring that carries the adjustment. */
     @Configurable(name = "es.stride_warping.pelvis_stiffness", tips = "es.stride_warping.pelvis_stiffness.tips")
-    @ConfigNumber(range = {0, 2000}, wheel = 5)
+    @ConfigNumber(
+            range = {0, 2000},
+            wheel = 5)
     public float adjustmentStiffness = 150f;
 
     /** The same spring's damping ratio: 1 is critical, below it overshoots. */
     @Configurable(name = "es.stride_warping.pelvis_damping_ratio", tips = "es.stride_warping.pelvis_damping_ratio.tips")
-    @ConfigNumber(range = {0, 4}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 4},
+            wheel = 0.05)
     public float adjustmentDampingRatio = 1f;
 
     /** Unreal's {@code PelvisAdjustmentInterpAlpha}: how much of the solved adjustment to take, so some of the animation's own pelvis motion survives. */
     @Configurable(name = "es.stride_warping.pelvis_alpha", tips = "es.stride_warping.pelvis_alpha.tips")
-    @ConfigNumber(range = {0, 1}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 1},
+            wheel = 0.05)
     public float adjustmentAlpha = 0.5f;
 
     /** Unreal's {@code PelvisAdjustmentMaxDistance}: the pelvis may not move further than this from where the animation had it. */
     @Configurable(name = "es.stride_warping.pelvis_max_distance", tips = "es.stride_warping.pelvis_max_distance.tips")
-    @ConfigNumber(range = {0, 2}, wheel = 0.01)
+    @ConfigNumber(
+            range = {0, 2},
+            wheel = 0.01)
     public float adjustmentMaxDistance = 0.1f;
 
     /**
@@ -44,12 +52,20 @@ public final class PelvisPullDownSettings {
      * centimetre", which its units do not bear out — 0.01 centimetres is a tenth of a millimetre.
      * The number is carried over as it is, the sentence is not.
      */
-    @Configurable(name = "es.stride_warping.pelvis_error_tolerance", tips = "es.stride_warping.pelvis_error_tolerance.tips")
-    @ConfigNumber(range = {0.00001, 0.1}, wheel = 0.0001)
+    @Configurable(
+            name = "es.stride_warping.pelvis_error_tolerance",
+            tips = "es.stride_warping.pelvis_error_tolerance.tips")
+    @ConfigNumber(
+            range = {0.00001, 0.1},
+            wheel = 0.0001)
     public float adjustmentErrorTolerance = 1e-4f;
 
     /** Unreal's {@code PelvisAdjustmentMaxIter}. */
-    @Configurable(name = "es.stride_warping.pelvis_max_iterations", tips = "es.stride_warping.pelvis_max_iterations.tips")
-    @ConfigNumber(range = {0, 16}, wheel = 1)
+    @Configurable(
+            name = "es.stride_warping.pelvis_max_iterations",
+            tips = "es.stride_warping.pelvis_max_iterations.tips")
+    @ConfigNumber(
+            range = {0, 16},
+            wheel = 1)
     public int adjustmentMaxIterations = 3;
 }

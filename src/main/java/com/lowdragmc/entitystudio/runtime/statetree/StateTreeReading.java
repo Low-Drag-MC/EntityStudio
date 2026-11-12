@@ -27,8 +27,7 @@ public final class StateTreeReading implements ComponentReading<StateTreeCompone
     /** A tree writing more than this in a window is pathological; the newest are sent and the client sees the gap. */
     static final int MAX_EVENTS = 3000;
 
-    private StateTreeReading() {
-    }
+    private StateTreeReading() {}
 
     @Override
     public String id() {
@@ -50,8 +49,15 @@ public final class StateTreeReading implements ComponentReading<StateTreeCompone
     public StateTreeDebugSnapshot read(StateTreeComponent component) {
         StateTreeTrace trace = component.instanceData().trace();
         long now = component.gameTime();
-        return StateTreeTraceExport.snapshot(trace, component.instanceData(), component.getStateTree(),
-                component.isRunning(), component.isPaused(), now, now - WINDOW_TICKS, MAX_EVENTS,
+        return StateTreeTraceExport.snapshot(
+                trace,
+                component.instanceData(),
+                component.getStateTree(),
+                component.isRunning(),
+                component.isPaused(),
+                now,
+                now - WINDOW_TICKS,
+                MAX_EVENTS,
                 trace != null && StateTreeDebugBreak.frozenFor(trace));
     }
 }

@@ -6,10 +6,9 @@ import com.lowdragmc.entitystudio.core.effects.ExecutionOutput;
 import com.lowdragmc.entitystudio.core.effects.Executions;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 /**
  * An {@code es_calculation} asset as an execution the effect engine can run — the bridge between
@@ -36,6 +35,7 @@ public final class CalculationExecution implements Executions.Execution {
      */
     @Nullable
     private EsScriptRunner runner;
+
     private boolean busy;
 
     private CalculationExecution(String ref, CompoundTag payload, CalculationSettings settings) {
@@ -46,11 +46,10 @@ public final class CalculationExecution implements Executions.Execution {
 
     /** @return null when the asset holds no payload this build can read */
     @Nullable
-    public static CalculationExecution of(String ref, @Nullable CompoundTag payload,
-                                          CalculationSettings settings) {
-        return payload == null ? null
-                : new CalculationExecution(ref, payload,
-                        settings == null ? CalculationSettings.NONE : settings);
+    public static CalculationExecution of(String ref, @Nullable CompoundTag payload, CalculationSettings settings) {
+        return payload == null
+                ? null
+                : new CalculationExecution(ref, payload, settings == null ? CalculationSettings.NONE : settings);
     }
 
     /** Whether this is still the asset's current contents — see {@link #payload}. */
@@ -74,15 +73,18 @@ public final class CalculationExecution implements Executions.Execution {
             List<NodeModel> entries = active.graph().entriesOf(EsCalculationNodes.OnCalculate.class);
             if (entries.isEmpty()) {
                 // warned: writing nothing is indistinguishable from "the formula decided zero" above here
-                WarnOnce.warn("calculation-no-entry-" + ref,
+                WarnOnce.warn(
+                        "calculation-no-entry-" + ref,
                         "[es] the calculation '%s' has no Event Calculate, so it answers nothing "
-                                + "and every effect that names it deals no damage", ref);
+                                + "and every effect that names it deals no damage",
+                        ref);
                 return;
             }
             // the context knows what this formula declared (which attributes it may read, whether
             // passed-in tags reach it) — Unreal's two class defaults, enforced inside the capture
-            active.execute(ScriptContext.standalone(
-                    new EsCalculationNodes.Run(context.declaring(settings), output), 0f), entries);
+            active.execute(
+                    ScriptContext.standalone(new EsCalculationNodes.Run(context.declaring(settings), output), 0f),
+                    entries);
         } finally {
             if (!nested) {
                 busy = false;
@@ -107,12 +109,13 @@ public final class CalculationExecution implements Executions.Execution {
     private EsScriptRunner build() {
         // the graph inside the payload; the class defaults sit beside it
         EsScriptRunner built = EsScriptRunner.of(
-                com.lowdragmc.entitystudio.runtime.asset.CalculationCodec.graphOf(payload),
-                EsCalculationGraph::new);
+                com.lowdragmc.entitystudio.runtime.asset.CalculationCodec.graphOf(payload), EsCalculationGraph::new);
         if (built == null) {
-            WarnOnce.warn("calculation-unreadable-" + ref,
+            WarnOnce.warn(
+                    "calculation-unreadable-" + ref,
                     "[es] the calculation '%s' could not be read as a graph — every effect that "
-                            + "names it deals no damage", ref);
+                            + "names it deals no damage",
+                    ref);
         }
         return built;
     }

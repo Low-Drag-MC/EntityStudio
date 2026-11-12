@@ -4,9 +4,8 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.Compa
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The pieces nodes describe themselves with</b> — Unreal's {@code StateTreeNodeDescriptionHelpers}
@@ -15,12 +14,11 @@ import java.util.function.Supplier;
  */
 public final class StateTreeDescriptions {
 
-    private StateTreeDescriptions() {
-    }
+    private StateTreeDescriptions() {}
 
     /** Where {@code path} is bound from, or the value as {@code unbound} says it. */
-    public static StateTreeText boundOr(StateTreeNodeBase.DescriptionContext context, String path,
-                                        Supplier<StateTreeText> unbound) {
+    public static StateTreeText boundOr(
+            StateTreeNodeBase.DescriptionContext context, String path, Supplier<StateTreeText> unbound) {
         StateTreeText bound = context.boundTo(path);
         return bound != null ? bound : unbound.get();
     }
@@ -30,20 +28,23 @@ public final class StateTreeDescriptions {
      * space (Unreal puts two).
      */
     public static StateTreeText invert(boolean invert) {
-        return invert ? StateTreeText.join(StateTreeText.translatable("es.state_tree.desc.not").subdued(),
-                StateTreeText.literal(" ")) : StateTreeText.EMPTY;
+        return invert
+                ? StateTreeText.join(
+                        StateTreeText.translatable("es.state_tree.desc.not").subdued(), StateTreeText.literal(" "))
+                : StateTreeText.EMPTY;
     }
 
     /** Unreal's {@code GetOperatorText} (:14-58), subdued. */
     public static StateTreeText operator(ComparisonOperator operator) {
-        String symbol = switch (operator) {
-            case LESS -> "<";
-            case LESS_OR_EQUAL -> "<=";
-            case EQUAL -> "==";
-            case NOT_EQUAL -> "!=";
-            case GREATER_OR_EQUAL -> ">=";
-            case GREATER -> ">";
-        };
+        String symbol =
+                switch (operator) {
+                    case LESS -> "<";
+                    case LESS_OR_EQUAL -> "<=";
+                    case EQUAL -> "==";
+                    case NOT_EQUAL -> "!=";
+                    case GREATER_OR_EQUAL -> ">=";
+                    case GREATER -> ">";
+                };
         return StateTreeText.literal(symbol).subdued();
     }
 
@@ -54,8 +55,14 @@ public final class StateTreeDescriptions {
 
     /** Unreal's {@code GetMathOperationText} (:207-217): {@code (Left Operation Right)}, the operation subdued. */
     public static StateTreeText mathOperation(StateTreeText operation, StateTreeText left, StateTreeText right) {
-        return StateTreeText.join(StateTreeText.literal("("), left, StateTreeText.literal(" "), operation.subdued(),
-                StateTreeText.literal(" "), right, StateTreeText.literal(")"));
+        return StateTreeText.join(
+                StateTreeText.literal("("),
+                left,
+                StateTreeText.literal(" "),
+                operation.subdued(),
+                StateTreeText.literal(" "),
+                right,
+                StateTreeText.literal(")"));
     }
 
     /** Unreal's {@code GetSingleParamFunctionText} (:219-226): {@code Function(Input)}, the function subdued. */
@@ -65,19 +72,27 @@ public final class StateTreeDescriptions {
 
     /** Unreal's {@code GetIntervalText} (:107-124): {@code [Min, Max]}, the comma subdued. */
     public static StateTreeText interval(StateTreeText min, StateTreeText max) {
-        return StateTreeText.join(StateTreeText.literal("["), min, StateTreeText.literal(",").subdued(),
-                StateTreeText.literal(" "), max, StateTreeText.literal("]"));
+        return StateTreeText.join(
+                StateTreeText.literal("["),
+                min,
+                StateTreeText.literal(",").subdued(),
+                StateTreeText.literal(" "),
+                max,
+                StateTreeText.literal("]"));
     }
 
     /** Unreal's {@code GetExactMatchText} (:178-185): nothing, or "exactly" subdued and a space. */
     public static StateTreeText exactly(boolean exact) {
-        return exact ? StateTreeText.join(StateTreeText.translatable("es.state_tree.desc.exactly").subdued(),
-                StateTreeText.literal(" ")) : StateTreeText.EMPTY;
+        return exact
+                ? StateTreeText.join(
+                        StateTreeText.translatable("es.state_tree.desc.exactly").subdued(), StateTreeText.literal(" "))
+                : StateTreeText.EMPTY;
     }
 
     /** A tag's name — Unreal's {@code ToString}, "None" for no tag. */
     public static StateTreeText tag(@Nullable GameplayTag tag) {
-        return tag == null || !tag.isValid() ? StateTreeText.translatable("es.state_tree.desc.none")
+        return tag == null || !tag.isValid()
+                ? StateTreeText.translatable("es.state_tree.desc.none")
                 : StateTreeText.literal(tag.name());
     }
 

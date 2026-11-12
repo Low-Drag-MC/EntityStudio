@@ -63,10 +63,14 @@ public enum OutlineView {
         }
         Component message = Component.translatable(current.key);
         // vanilla's KeyboardHandler.debugFeedbackTranslated, which is private
-        minecraft.gui.getChat().addMessage(Component.empty()
-                .append(Component.translatable("debug.prefix").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD))
-                .append(CommonComponents.SPACE)
-                .append(message));
+        minecraft
+                .gui
+                .getChat()
+                .addMessage(Component.empty()
+                        .append(Component.translatable("debug.prefix")
+                                .withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD))
+                        .append(CommonComponents.SPACE)
+                        .append(message));
         return message;
     }
 }

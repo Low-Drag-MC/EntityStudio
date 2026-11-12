@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
+import static com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext.safeKey;
+
 import com.lowdragmc.entitystudio.client.fx.FxProperties;
 import com.lowdragmc.entitystudio.client.notify.FxPropertyDrive;
 import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
@@ -8,13 +10,10 @@ import com.lowdragmc.entitystudio.gui.editor.clip.FxDriveChannel;
 import com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext.safeKey;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The row that draws and edits an FX notify's property animation (doc 27 §10) — a
@@ -34,8 +33,7 @@ public class FxDriveTrackEditor extends CurveRowEditor {
 
     public static final FxDriveTrackEditor INSTANCE = new FxDriveTrackEditor();
 
-    private FxDriveTrackEditor() {
-    }
+    private FxDriveTrackEditor() {}
 
     @Override
     protected List<CurveRef> curvesOf(ClipTimelineContext ctx, ClipTrack track) {
@@ -55,7 +53,8 @@ public class FxDriveTrackEditor extends CurveRowEditor {
             String label = channelLabel(drive, c);
             // ⚠️ Kept by the document, not made here: a row is a value object rebuilt every time the
             // timeline rebuilds, and a channel is identity to the undo stack. See KeyedDocument.
-            FxDriveChannel view = document.externalChannel(track.key() + ":" + c,
+            FxDriveChannel view = document.externalChannel(
+                    track.key() + ":" + c,
                     () -> new FxDriveChannel(notifies, row.notifyId(), row.driveIndex(), channel, label));
             view.sync();
             curves.add(new CurveRef(view, 0, Component.literal(label), colorOf(drive, c)));
@@ -100,15 +99,19 @@ public class FxDriveTrackEditor extends CurveRowEditor {
         if (notify == null || row.driveIndex() >= notify.drives().size()) {
             return null;
         }
-        return notify.drives().get(row.driveIndex()) instanceof FxPropertyDrive drive
-                && drive.channelCount() > 0 ? drive : null;
+        return notify.drives().get(row.driveIndex()) instanceof FxPropertyDrive drive && drive.channelCount() > 0
+                ? drive
+                : null;
     }
 
     // ------------------------------------------------------------------ header
 
     @Override
     public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-        return labelHeader(ctx.idPrefix() + "_drive_header_" + safeKey(track), "es-clip-track-curve",
-                track.displayName(), ColorPattern.LIGHT_GRAY.color);
+        return labelHeader(
+                ctx.idPrefix() + "_drive_header_" + safeKey(track),
+                "es-clip-track-curve",
+                track.displayName(),
+                ColorPattern.LIGHT_GRAY.color);
     }
 }

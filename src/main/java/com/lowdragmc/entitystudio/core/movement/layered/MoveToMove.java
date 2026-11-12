@@ -42,8 +42,7 @@ import org.joml.Vector3f;
  */
 public class MoveToMove extends LayeredMove {
 
-    public static final LayeredMoveType<MoveToMove> TYPE =
-            LayeredMoves.register("es:move_to", MoveToMove::new);
+    public static final LayeredMoveType<MoveToMove> TYPE = LayeredMoves.register("es:move_to", MoveToMove::new);
 
     /** Unreal's {@code ErrorAllowance} — half a centimetre a second, in blocks. */
     static final double ERROR_ALLOWANCE = 0.005;
@@ -98,10 +97,11 @@ public class MoveToMove extends LayeredMove {
     }
 
     @Override
-    public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                SharedSettings settings, ProposedMove out) {
+    public boolean generateMove(
+            MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
         if (!(duration > 0f) || !(input.dt > 0f)) {
-            WarnOnce.warn("move-to-duration",
+            WarnOnce.warn(
+                    "move-to-duration",
                     "a Move To layered move was queued with a duration of {} and did nothing: it is a "
                             + "path travelled over time, so there is no such thing as an instant one",
                     duration);
@@ -137,14 +137,15 @@ public class MoveToMove extends LayeredMove {
         if (MoveCurves.has(pathOffset)) {
             MoveCurves.across(pathOffset, along, offset);
             // the line's own frame, level — Unreal zeroes the pitch of (Target − Start).Rotation()
-            LinearVelocityMove.rotateToWorld(offset,
-                    Orientation.yawOf((float) (target.x - start.x), (float) (target.z - start.z)));
+            LinearVelocityMove.rotateToWorld(
+                    offset, Orientation.yawOf((float) (target.x - start.x), (float) (target.z - start.z)));
             dest.add(offset.x, offset.y, offset.z);
         }
     }
 
     /** Filled before they are read, so neither copied nor written — per instance so a tick allocates nothing. */
     private final Vector3d aim = new Vector3d();
+
     private final Vector3d expected = new Vector3d();
     private final Vector3f offset = new Vector3f();
 

@@ -9,8 +9,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
  */
 public final class ConfiguratorLayouts {
 
-    private ConfiguratorLayouts() {
-    }
+    private ConfiguratorLayouts() {}
 
     /**
      * Lets a long row label share the row rather than squeezing the value widget out of it.

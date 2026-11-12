@@ -18,14 +18,13 @@ import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.ArrayList;
+import java.util.List;
+import javax.annotation.Nonnull;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
-
-import javax.annotation.Nonnull;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>The rig this blueprint is authored against</b>, beside the graph that names its bones.
@@ -54,6 +53,7 @@ public class AbpSkeletonPanel extends UIElement {
     private static final int TEXT_STRONG = 0xFFFFFFFF;
     /** Weight 0 in the selected profile — the same cold/hot pair the skeleton editor's viewport uses. */
     private static final int COLD = 0xFF3A4A6A;
+
     private static final int HOT = 0xFF5AE08A;
 
     private final AnimationBlueprint blueprint;
@@ -97,20 +97,22 @@ public class AbpSkeletonPanel extends UIElement {
         addChild(source);
 
         empty.textStyle(style -> style.textColor(TEXT_DIM)
-                .textWrap(TextWrap.WRAP).adaptiveWidth(false).adaptiveHeight(true));
+                .textWrap(TextWrap.WRAP)
+                .adaptiveWidth(false)
+                .adaptiveHeight(true));
         empty.setValue(Component.translatable("es.abp.skeleton.none"));
         empty.layout(l -> l.widthPercent(100).paddingAll(4));
         addChild(empty);
 
-        bones = new SkeletonTreePanel(() -> AbpRig.of(blueprint), "es_abp_bone_")
-                .decorateRows(this::tintBone);
+        bones = new SkeletonTreePanel(() -> AbpRig.of(blueprint), "es_abp_bone_").decorateRows(this::tintBone);
 
         profiles.addClass("es-skeleton-list");
-        profiles.setFlattenRoot(true);   // a flat list; the root is a container, not a row
+        profiles.setFlattenRoot(true); // a flat list; the root is a container, not a row
         profiles.setNodeUISupplier(this::profileRow);
         profiles.setDraggable(true)
                 .setReorderValidator(request -> false)
-                .setDragPayloadFactory(node -> node.profile() == null ? null
+                .setDragPayloadFactory(node -> node.profile() == null
+                        ? null
                         : DraggedRigItem.profile(node.getKey(), node.profile().mode()));
         profiles.setOnSelectedChanged(selected -> {
             // ⚠️⚠️ Not while rebuilding. setRoot() below clears the tree's selection and fires this,
@@ -129,7 +131,8 @@ public class AbpSkeletonPanel extends UIElement {
             // itself straight back off and picking a table appeared to do nothing at all. A second
             // event of one click and a second click are indistinguishable here; the tree already
             // knows what is selected, so it is the one that gets to say.
-            selectedProfile = selected.stream().findFirst().map(ProfileNode::getKey).orElse(null);
+            selectedProfile =
+                    selected.stream().findFirst().map(ProfileNode::getKey).orElse(null);
             refresh();
         });
         profiles.addEventListener(UIEvents.MOUSE_DOWN, e -> {
@@ -163,7 +166,8 @@ public class AbpSkeletonPanel extends UIElement {
      */
     public void refresh() {
         Skeleton rig = AbpRig.of(blueprint);
-        String signature = rig == null ? "-"
+        String signature = rig == null
+                ? "-"
                 : System.identityHashCode(rig) + "/" + rig.profiles().keySet();
         if (rig == built && signature.equals(builtSignature)) {
             // ⚠️⚠️ Picking a table re-tints the bones and rebuilds NOTHING else. It used to be part
@@ -214,8 +218,8 @@ public class AbpSkeletonPanel extends UIElement {
         body.addChild(bones);
         bones.invalidateRows();
 
-        body.addChild(header(Component.translatable("es.abp.skeleton.profiles",
-                rig.profiles().size())));
+        body.addChild(header(Component.translatable(
+                "es.abp.skeleton.profiles", rig.profiles().size())));
         if (rig.profiles().isEmpty()) {
             // ⚠️ Emptied, not just left out of `body`. Without this the TreeList keeps the PREVIOUS
             // rig's nodes: the pane draws the "none" note while profilesForTest() still answers with
@@ -252,7 +256,9 @@ public class AbpSkeletonPanel extends UIElement {
         Label label = new Label();
         label.setValue(text);
         label.textStyle(style -> style.textColor(TEXT_DIM)
-                .textWrap(TextWrap.WRAP).adaptiveWidth(false).adaptiveHeight(true));
+                .textWrap(TextWrap.WRAP)
+                .adaptiveWidth(false)
+                .adaptiveHeight(true));
         label.layout(l -> l.widthPercent(100).paddingHorizontal(2).paddingVertical(1));
         return label;
     }
@@ -294,7 +300,7 @@ public class AbpSkeletonPanel extends UIElement {
     private UIElement profileRow(ProfileNode node) {
         BlendProfile profile = node.profile();
         if (profile == null) {
-            return new UIElement();   // the flattened root, which is never drawn
+            return new UIElement(); // the flattened root, which is never drawn
         }
         boolean selected = profile.name().equals(selectedProfile);
         UIElement row = new UIElement();
@@ -311,8 +317,8 @@ public class AbpSkeletonPanel extends UIElement {
             l.paddingHorizontal(2);
             l.minHeight(14);
         });
-        row.style(style -> style.tooltips(Component.translatable(
-                selected ? "es.abp.skeleton.profile.covers" : "es.abp.skeleton.drag_hint")));
+        row.style(style -> style.tooltips(
+                Component.translatable(selected ? "es.abp.skeleton.profile.covers" : "es.abp.skeleton.drag_hint")));
 
         Label name = new Label();
         name.setValue(Component.literal(profile.name()));
@@ -328,8 +334,8 @@ public class AbpSkeletonPanel extends UIElement {
         row.addChild(mode);
 
         Label count = new Label();
-        count.setValue(Component.translatable("es.abp.skeleton.profile.entries",
-                profile.entries().size()));
+        count.setValue(Component.translatable(
+                "es.abp.skeleton.profile.entries", profile.entries().size()));
         count.textStyle(style -> style.textColor(TEXT_DIM).adaptiveWidth(true));
         count.layout(l -> l.flexShrink(0));
         row.addChild(count);
@@ -361,19 +367,22 @@ public class AbpSkeletonPanel extends UIElement {
     public static final class ProfileNode implements ITreeNode<String, BlendProfile> {
         @EqualsAndHashCode.Exclude
         private final Skeleton skeleton;
+
         @Nullable
         @EqualsAndHashCode.Exclude
         private final BlendProfile profile;
+
         @Nullable
         @Getter
         private final ProfileNode parent;
+
         @Getter
         private final int dimension;
+
         @Getter
         private final String key;
 
-        private ProfileNode(Skeleton skeleton, @Nullable BlendProfile profile,
-                            @Nullable ProfileNode parent) {
+        private ProfileNode(Skeleton skeleton, @Nullable BlendProfile profile, @Nullable ProfileNode parent) {
             this.skeleton = skeleton;
             this.profile = profile;
             this.parent = parent;

@@ -1,16 +1,16 @@
 package com.lowdragmc.entitystudio.client.fx;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.notify.BoneLocator;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link BoneAnchor} off a tree with no entity — an editor preview: Unreal's resolution order
@@ -88,7 +88,7 @@ class BoneAnchorTest {
         BoneLocator recording = new BoneLocator() {
             @Override
             public boolean boneWorld(String bone, Matrix4f dest) {
-                asked[0] = -1f;   // reached without going through the interface's default
+                asked[0] = -1f; // reached without going through the interface's default
                 dest.translation(-1f, 0f, 0f);
                 return true;
             }

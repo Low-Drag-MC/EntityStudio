@@ -1,12 +1,12 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Which way a body faces while it moves.
@@ -43,10 +43,7 @@ class RotationTest {
     }
 
     private static ModeTable humanoid() {
-        return new ModeTable()
-                .put(new WalkingMode())
-                .put(new FallingMode())
-                .starting(MovementModes.WALKING);
+        return new ModeTable().put(new WalkingMode()).put(new FallingMode()).starting(MovementModes.WALKING);
     }
 
     private static MoveState grounded(float yaw) {
@@ -100,8 +97,7 @@ class RotationTest {
         run(state, input, settings, humanoid(), ticks);
     }
 
-    private static void run(MoveState state, MoveInput input, SharedSettings settings, ModeTable modes,
-                            int ticks) {
+    private static void run(MoveState state, MoveInput input, SharedSettings settings, ModeTable modes, int ticks) {
         MoveEnv env = new MoveEnv();
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         FlatWorld world = new FlatWorld();
@@ -133,9 +129,15 @@ class RotationTest {
             double facingX = -Math.sin(radians);
             double facingZ = Math.cos(radians);
             double length = Math.hypot(direction[0], direction[1]);
-            assertEquals(direction[0] / length, facingX, 1e-4,
+            assertEquals(
+                    direction[0] / length,
+                    facingX,
+                    1e-4,
                     "asked for (" + direction[0] + ", " + direction[1] + "), faced yaw " + state.yaw);
-            assertEquals(direction[1] / length, facingZ, 1e-4,
+            assertEquals(
+                    direction[1] / length,
+                    facingZ,
+                    1e-4,
                     "asked for (" + direction[0] + ", " + direction[1] + "), faced yaw " + state.yaw);
         }
     }
@@ -201,7 +203,6 @@ class RotationTest {
         run(state, intent(0f, 0f), free(-1f), 5);
         assertEquals(37f, state.yaw, 1e-4f);
     }
-
 
     // ---- facing something other than the travel ----
     //
@@ -278,7 +279,7 @@ class RotationTest {
     void anUprightBodyTurnsOnlyAboutTheUpAxis() {
         MoveState state = grounded(0f);
         MoveInput input = new MoveInput();
-        Orientation.forward(90f, -40f, input.orientationIntent);   // west, and up
+        Orientation.forward(90f, -40f, input.orientationIntent); // west, and up
         run(state, input, free(-1f), 1);
         assertEquals(90f, state.yaw, 1e-3f, "it faces west");
         assertEquals(0f, state.pitch, 1e-6f, "and does not tip its nose up to do it");
@@ -325,7 +326,7 @@ class RotationTest {
         MoveInput input = new MoveInput();
         input.orientationIntent.set(0f, Float.POSITIVE_INFINITY, 1f);
         SharedSettings settings = free(-1f);
-        settings.characterMovement().shouldRemainVertical = false;   // or the pitch is zeroed anyway
+        settings.characterMovement().shouldRemainVertical = false; // or the pitch is zeroed anyway
         run(state, input, settings, 1);
         assertEquals(12f, state.yaw, 0f);
         assertEquals(0f, state.pitch, 0f, "and above all not NaN");
@@ -336,7 +337,7 @@ class RotationTest {
     void aFacingOfAnyLengthMeansItsDirection() {
         MoveState state = grounded(0f);
         MoveInput input = new MoveInput();
-        input.orientationIntent.set(0f, 5f, 5f);   // up and forward, forty-five degrees, length 7
+        input.orientationIntent.set(0f, 5f, 5f); // up and forward, forty-five degrees, length 7
         SharedSettings settings = free(-1f);
         settings.characterMovement().shouldRemainVertical = false;
         run(state, input, settings, 1);
@@ -359,7 +360,10 @@ class RotationTest {
 
         float turned = (float) Math.hypot(state.yaw, state.pitch);
         assertEquals(5f, turned, 1e-3f, "100 degrees a second for a twentieth of a second, in all");
-        assertEquals(90f / 60f, state.yaw / -state.pitch, 1e-3f,
+        assertEquals(
+                90f / 60f,
+                state.yaw / -state.pitch,
+                1e-3f,
                 "shared in proportion, so it heads straight for the facing");
     }
 
@@ -387,7 +391,10 @@ class RotationTest {
         run(half, input, settings, table, 1);
 
         assertEquals(MovementModes.WALKING, half.modeId, "it must have handed over");
-        assertEquals(whole.yaw, half.yaw, 1e-4f,
+        assertEquals(
+                whole.yaw,
+                half.yaw,
+                1e-4f,
                 "half a tick under one mode and half under the next is still one tick of turning");
         assertTrue(whole.yaw < 0f, "and it must actually have turned, or this compares two zeroes");
     }
@@ -400,16 +407,20 @@ class RotationTest {
         }
 
         @Override
-        public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 SharedSettings settings, ProposedMove proposed) {
+        public void generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove proposed) {
             proposed.requestMode(MovementModes.WALKING, input.dt / 2f);
         }
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove proposed, MoveExecutor executor,
-                             MoveExecutor.SweepResult scratch) {
-        }
+        public void simulate(
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                ProposedMove proposed,
+                MoveExecutor executor,
+                MoveExecutor.SweepResult scratch) {}
     }
 
     // ---- the third axis ----
@@ -445,7 +456,7 @@ class RotationTest {
         ModeTable table = new ModeTable().put(new Banking(3600f)).starting("test:bank");
         state.modeId = "test:bank";
 
-        run(state, intent(0f, 0f), free(-1f), table, 4);   // 720 degrees of roll
+        run(state, intent(0f, 0f), free(-1f), table, 4); // 720 degrees of roll
         assertEquals(0f, state.roll, 1e-3f, "two full turns is level, not 720");
         assertTrue(state.roll >= -180f && state.roll < 180f);
     }
@@ -458,16 +469,20 @@ class RotationTest {
         }
 
         @Override
-        public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 SharedSettings settings, ProposedMove proposed) {
+        public void generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove proposed) {
             proposed.angularRoll = rate;
         }
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove proposed, MoveExecutor executor,
-                             MoveExecutor.SweepResult scratch) {
-        }
+        public void simulate(
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                ProposedMove proposed,
+                MoveExecutor executor,
+                MoveExecutor.SweepResult scratch) {}
     }
 
     // ---- replay ----
@@ -490,8 +505,7 @@ class RotationTest {
         MoveState second = grounded(23f);
         SharedSettings settings = free(137f);
 
-        float[][] script = {{1f, 0f, 10f}, {0.5f, 0.5f, 80f}, {0f, -1f, -140f}, {0f, 0f, -140f},
-                {-1f, 0.2f, 20f}};
+        float[][] script = {{1f, 0f, 10f}, {0.5f, 0.5f, 80f}, {0f, -1f, -140f}, {0f, 0f, -140f}, {-1f, 0.2f, 20f}};
         // ⚠️ Four ticks a step, not one. At one tick each this script's net turn came out at
         // exactly the angle it started from — the rate and the five targets happened to cancel —
         // and the "something must actually have turned" guard below caught it, which is the only
@@ -503,7 +517,9 @@ class RotationTest {
             run(second, looking(intent(step[0], step[1]), step[2]), settings, 4);
         }
 
-        assertEquals(Float.floatToIntBits(first.yaw), Float.floatToIntBits(second.yaw),
+        assertEquals(
+                Float.floatToIntBits(first.yaw),
+                Float.floatToIntBits(second.yaw),
                 "a replay must reproduce the facing bit for bit, not nearly");
         assertTrue(first.matches(second), "and the states must agree in full");
         assertTrue(Math.abs(first.yaw - 23f) > 1f, "and something must actually have turned");

@@ -25,6 +25,13 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -38,14 +45,6 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
-
-import java.io.File;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Consumer;
 
 /**
  * <b>A body following the player over the obstacle course, as the player sees it</b> (doc 50 §5.11, G3c's second
@@ -65,7 +64,10 @@ import java.util.function.Consumer;
  * <p>⚠️ Everything is put back in the teardown — the blocks the course stood in, the player's place, view and game
  * mode, the body and its prefab, the leader's ticker.
  */
-@LDLRegisterClient(name = "es_nav_course", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_nav_course",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class NavCourseScenario implements UIScenario {
 
@@ -80,6 +82,7 @@ public class NavCourseScenario implements UIScenario {
     private static final String FRAME = "es.navcourse.frame";
     /** Above the player's spawn: sky, whatever the world's terrain is. */
     private static final int LIFT = 30;
+
     private static final double LEADER_SPEED = NavCourse.LEADER_SPEED;
     private static final double HEAD_START = NavCourse.HEAD_START;
     /**
@@ -96,16 +99,16 @@ public class NavCourseScenario implements UIScenario {
     private static final double SNAP = 0.25;
 
     /** The course as built: where, and what was there before. */
-    private record Built(BlockPos base, List<BlockPos> at, List<BlockState> was) {
-    }
+    private record Built(BlockPos base, List<BlockPos> at, List<BlockState> was) {}
 
     /** One frame's look at the body: when, and where it was drawn. */
-    private record Seen(long nanos, Vec3 at) {
-    }
+    private record Seen(long nanos, Vec3 at) {}
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "world", "navigation").guiScale(2).scenarioTimeoutMs(180_000)
+        options.tags("entitystudio", "world", "navigation")
+                .guiScale(2)
+                .scenarioTimeoutMs(180_000)
                 .settleAfterAssertions(false);
     }
 
@@ -123,11 +126,12 @@ public class NavCourseScenario implements UIScenario {
         });
         EsUiTest.restorePlayerOnTeardown(s);
         EsUiTest.clearSubjects(s);
-        s.step("author a follower: a mover, an AI controller, path following, a nav mover that opens doors",
+        s.step(
+                "author a follower: a mover, an AI controller, path following, a nav mover that opens doors",
                 ctx -> ctx.put(PREFAB, EsFixtures.writePrefab("NavCourseFollower", follower())));
         s.server("remember the game mode and where the player looks", sc -> {
             sc.put(MODE, sc.player().gameMode.getGameModeForPlayer());
-            sc.put(VIEW, new float[]{sc.player().getYRot(), sc.player().getXRot()});
+            sc.put(VIEW, new float[] {sc.player().getYRot(), sc.player().getXRot()});
         });
         s.setGameMode(GameType.SPECTATOR);
         s.server("build the course in the sky, and stand the player a little way along it, looking back", sc -> {
@@ -164,12 +168,14 @@ public class NavCourseScenario implements UIScenario {
         s.timeoutMs(30_000).waitUntilServer("it stands, with navigation built round it", sc -> {
             Entity follower = follower(sc);
             NavigationSystem system = NavigationSystem.of(sc.level());
-            return follower != null && follower.onGround() && following(sc) != null && system.isSettled()
-                    && system.section(follower.getBlockX() >> 4, follower.getBlockY() >> 4,
-                    follower.getBlockZ() >> 4) != null;
+            return follower != null
+                    && follower.onGround()
+                    && following(sc) != null
+                    && system.isSettled()
+                    && system.section(follower.getBlockX() >> 4, follower.getBlockY() >> 4, follower.getBlockZ() >> 4)
+                            != null;
         });
-        s.settleMs(1000).step("the course", ctx -> {
-        }).screenshot("00_the_course");
+        s.settleMs(1000).step("the course", ctx -> {}).screenshot("00_the_course");
 
         s.server("send it after the player, and set the player walking", sc -> {
             AIControllerComponent ai = ESEntityRuntime.find(follower(sc), AIControllerComponent.class);
@@ -182,7 +188,8 @@ public class NavCourseScenario implements UIScenario {
             long from = sc.level().getGameTime();
             AtomicBoolean over = new AtomicBoolean();
             Consumer<ServerTickEvent.Post> leader = event -> {
-                double walked = HEAD_START + LEADER_SPEED * (player.serverLevel().getGameTime() - from) * 0.05;
+                double walked =
+                        HEAD_START + LEADER_SPEED * (player.serverLevel().getGameTime() - from) * 0.05;
                 lead(player, built.base(), Math.min(NavCourse.length(), walked));
                 if (following.status() == PathFollowingStatus.IDLE) {
                     over.set(true);
@@ -199,30 +206,39 @@ public class NavCourseScenario implements UIScenario {
         int shot = 1;
         for (NavCourse.Station station : NavCourse.STATIONS) {
             boolean end = station == NavCourse.STATIONS.getLast();
-            s.timeoutMs(40_000).waitUntil(end ? "the follower at the end, its move over" : "the follower at the "
-                    + station.name(), ctx -> {
-                Entity follower = clientFollower(ctx);
-                if (follower == null) {
-                    return false;
-                }
-                // where it is drawn: between ticks, and with what is left of a correction the mover spends on the
-                // drawing rather than snap to — what the renderer adds (EntityRenderDispatcherMixin). ⚠️ Once a
-                // rendered frame: a poll is not a frame, and a frame looked at twice would read as standing still
-                int frame = ESFrameDriver.frame();
-                float partial = ClientFrames.partialTicks();
-                Vec3 drawn = follower.getPosition(partial).add(MoverVisualOffset.of(follower, partial));
-                if (!Integer.valueOf(frame).equals(ctx.get(FRAME))) {
-                    ctx.put(FRAME, frame);
-                    ctx.<List<Seen>>get(SEEN).add(new Seen(System.nanoTime(), drawn));
-                }
-                Built built = ctx.get(COURSE);
-                // at the end it stops a body's width from the player's feet, wherever that is: the server says when
-                return end ? ctx.<AtomicBoolean>get(OVER).get()
-                        : drawn.x >= built.base().getX() + station.x() - 0.5;
-            }).screenshot(String.format(Locale.ROOT, "%02d_%s", shot++, station.name().replace(' ', '_')));
+            s.timeoutMs(40_000)
+                    .waitUntil(
+                            end ? "the follower at the end, its move over" : "the follower at the " + station.name(),
+                            ctx -> {
+                                Entity follower = clientFollower(ctx);
+                                if (follower == null) {
+                                    return false;
+                                }
+                                // where it is drawn: between ticks, and with what is left of a correction the mover
+                                // spends on the
+                                // drawing rather than snap to — what the renderer adds (EntityRenderDispatcherMixin).
+                                // ⚠️ Once a
+                                // rendered frame: a poll is not a frame, and a frame looked at twice would read as
+                                // standing still
+                                int frame = ESFrameDriver.frame();
+                                float partial = ClientFrames.partialTicks();
+                                Vec3 drawn = follower.getPosition(partial).add(MoverVisualOffset.of(follower, partial));
+                                if (!Integer.valueOf(frame).equals(ctx.get(FRAME))) {
+                                    ctx.put(FRAME, frame);
+                                    ctx.<List<Seen>>get(SEEN).add(new Seen(System.nanoTime(), drawn));
+                                }
+                                Built built = ctx.get(COURSE);
+                                // at the end it stops a body's width from the player's feet, wherever that is: the
+                                // server says when
+                                return end
+                                        ? ctx.<AtomicBoolean>get(OVER).get()
+                                        : drawn.x >= built.base().getX() + station.x() - 0.5;
+                            })
+                    .screenshot(String.format(
+                            Locale.ROOT, "%02d_%s", shot++, station.name().replace(' ', '_')));
         }
-        s.timeoutMs(30_000).waitUntilServer("its move is over", sc -> following(sc).status()
-                == PathFollowingStatus.IDLE);
+        s.timeoutMs(30_000)
+                .waitUntilServer("its move is over", sc -> following(sc).status() == PathFollowingStatus.IDLE);
         s.checkServer("it got there, the player's feet", sc -> {
             PathFollowingResult last = following(sc).lastResult();
             Vec3 end = in(sc.<Built>get(COURSE).base(), NavCourse.end());
@@ -232,8 +248,8 @@ public class NavCourseScenario implements UIScenario {
         });
         s.checkServer("the door it went through is shut again", sc -> {
             Built built = sc.get(COURSE);
-            BlockState door = sc.level().getBlockState(built.base().offset(NavCourse.DOOR_X,
-                    NavCourse.groundTop(NavCourse.DOOR_X), 1));
+            BlockState door = sc.level()
+                    .getBlockState(built.base().offset(NavCourse.DOOR_X, NavCourse.groundTop(NavCourse.DOOR_X), 1));
             sc.log("the door: " + door);
             return door.getBlock() instanceof DoorBlock && !door.getValue(DoorBlock.OPEN);
         });
@@ -260,8 +276,13 @@ public class NavCourseScenario implements UIScenario {
                 if (moved >= SNAP && speed > fastest) {
                     fastest = speed;
                     worst = i;
-                    where = String.format(Locale.ROOT, "%.2f in %.3f s at %.1f along, %.1f up", moved, gap,
-                            now.at().x - built.base().getX(), now.at().y - built.base().getY());
+                    where = String.format(
+                            Locale.ROOT,
+                            "%.2f in %.3f s at %.1f along, %.1f up",
+                            moved,
+                            gap,
+                            now.at().x - built.base().getX(),
+                            now.at().y - built.base().getY());
                 }
                 if (moved < 1.0E-4) {
                     if (stillSince < 0) {
@@ -272,8 +293,13 @@ public class NavCourseScenario implements UIScenario {
                     stillSince = -1;
                 }
             }
-            ctx.log(String.format(Locale.ROOT, "%d frames, fastest drawn %.1f blocks a second (%s), longest still"
-                    + " %.3f s", seen.size(), fastest, where, longestStill));
+            ctx.log(String.format(
+                    Locale.ROOT,
+                    "%d frames, fastest drawn %.1f blocks a second (%s), longest still" + " %.3f s",
+                    seen.size(),
+                    fastest,
+                    where,
+                    longestStill));
             // every frame drawn over 15 blocks a second, and every stretch drawn going back down the course
             for (int i = 1; i < seen.size(); i++) {
                 Seen was = seen.get(i - 1);
@@ -281,8 +307,13 @@ public class NavCourseScenario implements UIScenario {
                 double gap = (now.nanos() - was.nanos()) / 1.0E9;
                 double moved = now.at().distanceTo(was.at());
                 if (gap <= 0.2 && moved > 0.1 && moved / Math.max(gap, 1.0E-3) > 15.0) {
-                    ctx.log(String.format(Locale.ROOT, "  fast frame: %.2f in %.3f s at %.2f along, %.2f up", moved,
-                            gap, now.at().x - built.base().getX(), now.at().y - built.base().getY()));
+                    ctx.log(String.format(
+                            Locale.ROOT,
+                            "  fast frame: %.2f in %.3f s at %.2f along, %.2f up",
+                            moved,
+                            gap,
+                            now.at().x - built.base().getX(),
+                            now.at().y - built.base().getY()));
                 }
             }
             double peak = Double.NEGATIVE_INFINITY;
@@ -297,14 +328,19 @@ public class NavCourseScenario implements UIScenario {
                     worstBackAt = along;
                 }
             }
-            ctx.log(String.format(Locale.ROOT, "  furthest drawn back down the course: %.2f, at %.2f along", worstBack,
-                    worstBackAt));
+            ctx.log(String.format(
+                    Locale.ROOT, "  furthest drawn back down the course: %.2f, at %.2f along", worstBack, worstBackAt));
             // the frames round the fastest, to see what kind of jump it was
             for (int i = Math.max(1, worst - 8); worst > 0 && i <= Math.min(seen.size() - 1, worst + 4); i++) {
                 Seen now = seen.get(i);
-                ctx.log(String.format(Locale.ROOT, "  %+d: +%.3f s, %.3f along, %.3f up, %.3f across", i - worst,
-                        (now.nanos() - seen.get(i - 1).nanos()) / 1.0E9, now.at().x - built.base().getX(),
-                        now.at().y - built.base().getY(), now.at().z - built.base().getZ()));
+                ctx.log(String.format(
+                        Locale.ROOT,
+                        "  %+d: +%.3f s, %.3f along, %.3f up, %.3f across",
+                        i - worst,
+                        (now.nanos() - seen.get(i - 1).nanos()) / 1.0E9,
+                        now.at().x - built.base().getX(),
+                        now.at().y - built.base().getY(),
+                        now.at().z - built.base().getZ()));
             }
             // ⚠️ Asserted: a pop — a quarter of a block or more in a frame, faster than anything here goes (a body
             // falling three blocks lands at about 12 a second) — and the body left standing on the screen. Before
@@ -324,8 +360,11 @@ public class NavCourseScenario implements UIScenario {
             if (built != null) {
                 // ⚠️ no neighbour told: a carpet or a door half whose support went first would drop as an item
                 for (int i = 0; i < built.at().size(); i++) {
-                    sc.level().setBlock(built.at().get(i), built.was().get(i),
-                            Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+                    sc.level()
+                            .setBlock(
+                                    built.at().get(i),
+                                    built.was().get(i),
+                                    Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
                 }
                 sc.state().remove(COURSE);
             }
@@ -335,8 +374,14 @@ public class NavCourseScenario implements UIScenario {
             }
             float[] view = sc.get(VIEW);
             if (view != null) {
-                sc.player().connection.teleport(sc.player().getX(), sc.player().getY(), sc.player().getZ(),
-                        view[0], view[1]);
+                sc.player()
+                        .connection
+                        .teleport(
+                                sc.player().getX(),
+                                sc.player().getY(),
+                                sc.player().getZ(),
+                                view[0],
+                                view[1]);
                 sc.state().remove(VIEW);
             }
         });

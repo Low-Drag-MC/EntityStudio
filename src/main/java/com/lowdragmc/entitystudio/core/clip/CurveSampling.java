@@ -14,8 +14,7 @@ package com.lowdragmc.entitystudio.core.clip;
  */
 public final class CurveSampling {
 
-    private CurveSampling() {
-    }
+    private CurveSampling() {}
 
     /**
      * The invariants every sampler here trusts and therefore does not re-check: at least one key,
@@ -32,14 +31,13 @@ public final class CurveSampling {
         }
         for (int i = 1; i < times.length; i++) {
             if (times[i] <= times[i - 1]) {
-                throw new IllegalArgumentException("key times not strictly ascending in " + what
-                        + " at index " + i);
+                throw new IllegalArgumentException("key times not strictly ascending in " + what + " at index " + i);
             }
         }
         int expected = times.length * comp * (interp == Interpolation.CUBIC ? 3 : 1);
         if (values.length != expected) {
-            throw new IllegalArgumentException("value count " + values.length + " != expected " + expected
-                    + " in " + what);
+            throw new IllegalArgumentException(
+                    "value count " + values.length + " != expected " + expected + " in " + what);
         }
     }
 
@@ -49,8 +47,8 @@ public final class CurveSampling {
      * @param cursorHint the interval index this returned last time, or {@code -1}
      * @return the interval index to hand back next time
      */
-    public static int sample(float[] times, float[] values, Interpolation interp, int comp,
-                             float t, int cursorHint, float[] out) {
+    public static int sample(
+            float[] times, float[] values, Interpolation interp, int comp, float t, int cursorHint, float[] out) {
         int last = times.length - 1;
         if (t <= times[0]) {
             readValue(values, 0, comp, interp, out);
@@ -71,8 +69,8 @@ public final class CurveSampling {
      *
      * <p>The caller guarantees {@code times[0] < t < times[last]}.
      */
-    static int interpolate(float[] times, float[] values, Interpolation interp, int comp,
-                           float t, int cursorHint, float[] out) {
+    static int interpolate(
+            float[] times, float[] values, Interpolation interp, int comp, float t, int cursorHint, float[] out) {
         int i = findInterval(times, t, cursorHint);
         switch (interp) {
             case STEP -> readValue(values, i, comp, interp, out);
@@ -141,9 +139,9 @@ public final class CurveSampling {
         int b1 = (k + 1) * stride;
         for (int c = 0; c < comp; c++) {
             float p0 = values[b0 + comp + c];
-            float m0 = values[b0 + 2 * comp + c];  // out tangent of k (per second)
+            float m0 = values[b0 + 2 * comp + c]; // out tangent of k (per second)
             float p1 = values[b1 + comp + c];
-            float m1 = values[b1 + c];             // in tangent of k+1 (per second)
+            float m1 = values[b1 + c]; // in tangent of k+1 (per second)
             out[c] = h00 * p0 + h10 * td * m0 + h01 * p1 + h11 * td * m1;
         }
     }

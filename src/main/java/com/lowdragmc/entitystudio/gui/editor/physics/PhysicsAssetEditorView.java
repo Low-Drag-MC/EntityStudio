@@ -19,7 +19,6 @@ import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
-import com.lowdragmc.lowdraglib2.gui.ui.event.CommandEvents;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
@@ -30,16 +29,11 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.event.CommandEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import org.appliedenergistics.yoga.YogaEdge;
-import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -47,6 +41,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Predicate;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import org.appliedenergistics.yoga.YogaEdge;
+import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * <b>The physics asset editor</b> (doc 56 §17.6) — UE's PhAT layout:
@@ -70,6 +69,7 @@ public class PhysicsAssetEditorView extends View {
     private final PhysicsAssetEditorState state;
     /** @return true when the asset reached the library — a failed save keeps the dirty flag */
     private final Predicate<PhysicsAssetDocument> onSave;
+
     private final Runnable onCreateCopy;
 
     private final PhysicsPreviewPanel preview;
@@ -85,6 +85,7 @@ public class PhysicsAssetEditorView extends View {
     private IResourcePath assetPath;
     /** What was last saved, to tell an asset undone back to it from one still changed */
     private CompoundTag savedSnapshot;
+
     private int dirtyVersion = -1;
     private boolean dirty;
     /** Taken by {@link #beginEdit()}; null when no bracketed edit is open */
@@ -93,10 +94,12 @@ public class PhysicsAssetEditorView extends View {
     /** With symmetry on, the asset as a drag began and what the drag has made on the other side since */
     @Nullable
     private PhysicsAsset dragFrom;
+
     @Nullable
     private Symmetry.Written dragWritten;
 
-    public PhysicsAssetEditorView(PhysicsAssetEditorState state, Predicate<PhysicsAssetDocument> onSave, Runnable onCreateCopy) {
+    public PhysicsAssetEditorView(
+            PhysicsAssetEditorState state, Predicate<PhysicsAssetDocument> onSave, Runnable onCreateCopy) {
         super(VIEW_NAME, PhysicsAssetResource.INSTANCE.getIcon());
         this.state = state;
         this.onSave = onSave;
@@ -105,17 +108,24 @@ public class PhysicsAssetEditorView extends View {
 
         preview = new PhysicsPreviewPanel(state);
         commands = new PhysicsAssetCommands(state, preview, this::edit);
-        preview.setEditBracket(this::beginEdit, this::commitEdit).setOnContextMenu(at -> openMenu(at[0], at[1]))
+        preview.setEditBracket(this::beginEdit, this::commitEdit)
+                .setOnContextMenu(at -> openMenu(at[0], at[1]))
                 .setFollowing(commands::following);
-        tree = new PhysicsTreePanel(state, preview::previewedSkeleton).setOnFocus(preview::focusSelection)
+        tree = new PhysicsTreePanel(state, preview::previewedSkeleton)
+                .setOnFocus(preview::focusSelection)
                 .setOnContextMenu(at -> openMenu(at[0], at[1]));
-        details = new PhysicsDetailsPanel(state, preview).setEdits(this::edit).setAssetPath(this::assetPath)
+        details = new PhysicsDetailsPanel(state, preview)
+                .setEdits(this::edit)
+                .setAssetPath(this::assetPath)
                 .setCommands(commands);
         tools = new PhysicsToolsPanel(state, preview).setEdits(this::edit);
         profiles = new PhysicsProfilesPanel(state, commands);
         PhysicsChainsPanel chains = new PhysicsChainsPanel(state, commands);
-        PhysicsDetailsPanel assetPage = new PhysicsDetailsPanel(state, preview).setEdits(this::edit).setAssetPath(this::assetPath)
-                .setCommands(commands).showingTheAsset();
+        PhysicsDetailsPanel assetPage = new PhysicsDetailsPanel(state, preview)
+                .setEdits(this::edit)
+                .setAssetPath(this::assetPath)
+                .setCommands(commands)
+                .showingTheAsset();
 
         addChild(buildToolbar());
 
@@ -123,14 +133,17 @@ public class PhysicsAssetEditorView extends View {
         // flex(1), not 100%: the toolbar is above it (the skeleton editor's note)
         rootWindow.layout(l -> l.heightAuto().flex(1));
         rootWindow.setViewFilter(panes::contains);
-        var columns = rootWindow.splitStyle(style -> style.percentage(20).minPercentage(10).maxPercentage(45))
+        var columns = rootWindow
+                .splitStyle(style -> style.percentage(20).minPercentage(10).maxPercentage(45))
                 .splitNew(YogaEdge.LEFT);
         SplittableWindow treeWindow = columns.getFirst().setImmortal(true);
-        var main = columns.getSecond().setImmortal(true)
+        var main = columns.getSecond()
+                .setImmortal(true)
                 .splitStyle(style -> style.percentage(70).minPercentage(30).maxPercentage(90))
                 .splitNew(YogaEdge.LEFT);
         SplittableWindow previewWindow = main.getFirst().setImmortal(true);
-        var side = main.getSecond().setImmortal(true)
+        var side = main.getSecond()
+                .setImmortal(true)
                 .splitStyle(style -> style.percentage(62).minPercentage(15).maxPercentage(90))
                 .splitNew(YogaEdge.TOP);
         SplittableWindow detailsWindow = side.getFirst().setImmortal(true);
@@ -141,7 +154,8 @@ public class PhysicsAssetEditorView extends View {
         dock(detailsWindow, pane("editor.view.inspector", Icons.SETTINGS, details));
         View toolsPane = pane("es.physics.pane.tools", Icons.WIDGET_SETTING, tools);
         dock(toolsWindow, toolsPane);
-        // UE's: Profiles a tab beside Tools, Tools in front; the asset's own settings a tab there too, never behind a click on
+        // UE's: Profiles a tab beside Tools, Tools in front; the asset's own settings a tab there too, never behind a
+        // click on
         // nothing (UE shows them in its Profiles tab)
         dock(toolsWindow, pane("es.physics.pane.profiles", Icons.WIDGET_GROUP, profiles));
         // ours (doc 56 §17.14): a strip of hair or cloth made and tuned as one
@@ -188,7 +202,8 @@ public class PhysicsAssetEditorView extends View {
         if (CommandEvents.COPY.equals(event.command) && state.selectedBodies().size() == 1) {
             return commands::copyProperties;
         }
-        if (CommandEvents.COPY.equals(event.command) && state.selectedBodies().isEmpty()
+        if (CommandEvents.COPY.equals(event.command)
+                && state.selectedBodies().isEmpty()
                 && state.selectedConstraints().size() == 1) {
             return commands::copyConstraint;
         }
@@ -198,10 +213,12 @@ public class PhysicsAssetEditorView extends View {
         if (CommandEvents.PASTE.equals(event.command) && !state.selectedBodies().isEmpty()) {
             return commands::pasteProperties;
         }
-        if (CommandEvents.PASTE.equals(event.command) && !state.selectedConstraints().isEmpty()) {
+        if (CommandEvents.PASTE.equals(event.command)
+                && !state.selectedConstraints().isEmpty()) {
             return commands::pasteConstraint;
         }
-        if (CommandEvents.DUPLICATE.equals(event.command) && !state.selectedShapes().isEmpty()) {
+        if (CommandEvents.DUPLICATE.equals(event.command)
+                && !state.selectedShapes().isEmpty()) {
             return commands::duplicateSelectedShapes;
         }
         return null;
@@ -243,10 +260,15 @@ public class PhysicsAssetEditorView extends View {
     private UIElement buildToolbar() {
         UIElement row = new UIElement();
         row.addClass("es-physics-toolbar");
-        row.layout(l -> l.widthPercent(100).height(18).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER)
-                .gapAll(3).paddingHorizontal(3));
+        row.layout(l -> l.widthPercent(100)
+                .height(18)
+                .flexDirection(FlexDirection.ROW)
+                .alignItems(AlignItems.CENTER)
+                .gapAll(3)
+                .paddingHorizontal(3));
         saveButton.setText("es.physics.save").setOnClick(e -> saveDocument()).setId("es_physics_save");
-        saveButton.style(style -> style.tooltips(Component.translatable(state.writable ? "es.physics.save.tips" : "es.physics.read_only")));
+        saveButton.style(style -> style.tooltips(
+                Component.translatable(state.writable ? "es.physics.save.tips" : "es.physics.read_only")));
         row.addEventListener(UIEvents.TICK, e -> saveButton.setActive(state.writable && isDirty()));
 
         Button copy = new Button();
@@ -256,7 +278,8 @@ public class PhysicsAssetEditorView extends View {
         // UE's Simulate: the button runs the kind last chosen, the menu beside it chooses
         PhysicsSimulation simulation = preview.simulation();
         Button simulate = new Button();
-        simulate.setOnClick(e -> simulation.toggle(PhysicsSimulation.lastScope())).setId("es_physics_simulate");
+        simulate.setOnClick(e -> simulation.toggle(PhysicsSimulation.lastScope()))
+                .setId("es_physics_simulate");
         simulate.style(style -> style.tooltips(Component.translatable("es.physics.simulate.tips")));
         boolean[] shownRunning = {false};
         simulate.setText("es.physics.simulate");
@@ -266,43 +289,64 @@ public class PhysicsAssetEditorView extends View {
                 simulate.setText(shownRunning[0] ? "es.physics.simulate.stop" : "es.physics.simulate");
             }
         });
-        UIElement options = PreviewOptionsMenu.groupedButton("es_physics_simulate_options", "es.physics.simulate.options", List.of(
-                new PreviewOptionsMenu.Group("es.physics.simulate.scope", List.of(
-                        new PreviewOptionsMenu.Option("es.physics.simulate.all",
-                                () -> PhysicsSimulation.lastScope() == PhysicsSimulation.Scope.ALL,
-                                on -> PhysicsSimulation.setLastScope(PhysicsSimulation.Scope.ALL)),
-                        new PreviewOptionsMenu.Option("es.physics.simulate.selected",
-                                () -> PhysicsSimulation.lastScope() == PhysicsSimulation.Scope.SELECTED,
-                                on -> PhysicsSimulation.setLastScope(PhysicsSimulation.Scope.SELECTED)))),
-                new PreviewOptionsMenu.Group("es.physics.simulate.world", List.of(
-                        new PreviewOptionsMenu.Option("es.physics.simulate.no_gravity", () -> !PhysicsSimulation.gravity(),
-                                on -> simulation.setGravity(!on)),
-                        new PreviewOptionsMenu.Option("es.physics.simulate.floor", PhysicsSimulation::floor,
-                                simulation::setFloor))),
-                new PreviewOptionsMenu.Group("es.physics.simulate.motion", motionOptions(simulation))));
+        UIElement options = PreviewOptionsMenu.groupedButton(
+                "es_physics_simulate_options",
+                "es.physics.simulate.options",
+                List.of(
+                        new PreviewOptionsMenu.Group(
+                                "es.physics.simulate.scope",
+                                List.of(
+                                        new PreviewOptionsMenu.Option(
+                                                "es.physics.simulate.all",
+                                                () -> PhysicsSimulation.lastScope() == PhysicsSimulation.Scope.ALL,
+                                                on -> PhysicsSimulation.setLastScope(PhysicsSimulation.Scope.ALL)),
+                                        new PreviewOptionsMenu.Option(
+                                                "es.physics.simulate.selected",
+                                                () -> PhysicsSimulation.lastScope() == PhysicsSimulation.Scope.SELECTED,
+                                                on -> PhysicsSimulation.setLastScope(
+                                                        PhysicsSimulation.Scope.SELECTED)))),
+                        new PreviewOptionsMenu.Group(
+                                "es.physics.simulate.world",
+                                List.of(
+                                        new PreviewOptionsMenu.Option(
+                                                "es.physics.simulate.no_gravity",
+                                                () -> !PhysicsSimulation.gravity(),
+                                                on -> simulation.setGravity(!on)),
+                                        new PreviewOptionsMenu.Option(
+                                                "es.physics.simulate.floor",
+                                                PhysicsSimulation::floor,
+                                                simulation::setFloor))),
+                        new PreviewOptionsMenu.Group("es.physics.simulate.motion", motionOptions(simulation))));
 
         Label status = new Label();
         status.setId("es_physics_status");
         status.bindDataSource(SupplierDataSource.of(() -> simulation.failure() != null && !simulation.isRunning()
                 ? Component.translatable("es.physics.status.simulation_failed", simulation.failure())
-                : Component.translatable(simulation.isRunning() ? "es.physics.status.simulating"
-                : !state.writable ? "es.physics.status.read_only"
-                : isDirty() ? "es.physics.status.unsaved" : "es.physics.status.saved")));
-        status.textStyle(style -> style.textColor(state.writable ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
-                .textAlignVertical(Vertical.CENTER));
+                : Component.translatable(
+                        simulation.isRunning()
+                                ? "es.physics.status.simulating"
+                                : !state.writable
+                                        ? "es.physics.status.read_only"
+                                        : isDirty() ? "es.physics.status.unsaved" : "es.physics.status.saved")));
+        status.textStyle(
+                style -> style.textColor(state.writable ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
+                        .textAlignVertical(Vertical.CENTER));
         status.layout(l -> l.flex(1).heightPercent(100));
 
-        // ours (doc 56 §17.14, 2e-3): Blender's X-axis mirror, its state on the button — yellow while on, as the viewport's
+        // ours (doc 56 §17.14, 2e-3): Blender's X-axis mirror, its state on the button — yellow while on, as the
+        // viewport's
         // corner says too; nothing to mirror across without a model shown
         Button symmetry = new Button();
-        symmetry.setOnClick(e -> PhysicsViewOptions.setSymmetry(!PhysicsViewOptions.symmetry())).setId("es_physics_symmetry");
+        symmetry.setOnClick(e -> PhysicsViewOptions.setSymmetry(!PhysicsViewOptions.symmetry()))
+                .setId("es_physics_symmetry");
         symmetry.style(style -> style.tooltips(Component.translatable("es.physics.symmetry.tips")));
         boolean[] shownOn = {!PhysicsViewOptions.symmetry()};
         row.addEventListener(UIEvents.TICK, e -> {
             if (PhysicsViewOptions.symmetry() != shownOn[0]) {
                 shownOn[0] = PhysicsViewOptions.symmetry();
                 symmetry.setText(shownOn[0] ? "es.physics.symmetry.on" : "es.physics.symmetry.off");
-                symmetry.textStyle(style -> style.textColor(shownOn[0] ? ColorPattern.YELLOW.color : ColorPattern.WHITE.color));
+                symmetry.textStyle(
+                        style -> style.textColor(shownOn[0] ? ColorPattern.YELLOW.color : ColorPattern.WHITE.color));
             }
             symmetry.setActive(state.writable && preview.previewedSkeleton() != null);
         });
@@ -337,8 +381,9 @@ public class PhysicsAssetEditorView extends View {
         } else if (!ctrl && !shift && gizmoMode(event.keyCode) != null) {
             preview.setGizmoMode(gizmoMode(event.keyCode));
         } else if (ctrl && event.keyCode >= GLFW.GLFW_KEY_1 && event.keyCode <= GLFW.GLFW_KEY_3 && state.writable) {
-            commands.addShape(new PhysicsShape.Kind[]{PhysicsShape.Kind.SPHERE, PhysicsShape.Kind.CAPSULE,
-                    PhysicsShape.Kind.BOX}[event.keyCode - GLFW.GLFW_KEY_1]);
+            commands.addShape(
+                    new PhysicsShape.Kind[] {PhysicsShape.Kind.SPHERE, PhysicsShape.Kind.CAPSULE, PhysicsShape.Kind.BOX}
+                            [event.keyCode - GLFW.GLFW_KEY_1]);
         } else if (event.keyCode == GLFW.GLFW_KEY_DELETE && state.writable) {
             commands.deleteSelection();
         } else if (ctrl && event.keyCode == GLFW.GLFW_KEY_J) {
@@ -350,7 +395,10 @@ public class PhysicsAssetEditorView extends View {
             commands.selectAllConstraints();
         } else if (ctrl && event.keyCode == GLFW.GLFW_KEY_T) {
             commands.toggleSelectionType();
-        } else if (ctrl && event.keyCode == GLFW.GLFW_KEY_Y && state.writable && state.selectedBodies().size() >= 2) {
+        } else if (ctrl
+                && event.keyCode == GLFW.GLFW_KEY_Y
+                && state.writable
+                && state.selectedBodies().size() >= 2) {
             // UE's CanExecute: with fewer bodies the chord stays Redo
             commands.makeConstraints();
         } else if (event.keyCode == GLFW.GLFW_KEY_P && (ctrl || event.isAltDown()) && state.writable) {
@@ -359,22 +407,34 @@ public class PhysicsAssetEditorView extends View {
             } else {
                 commands.reset();
             }
-        } else if (!ctrl && !shift && event.keyCode == GLFW.GLFW_KEY_Q && !state.selectedConstraints().isEmpty()) {
+        } else if (!ctrl
+                && !shift
+                && event.keyCode == GLFW.GLFW_KEY_Q
+                && !state.selectedConstraints().isEmpty()) {
             commands.cycleOrientation();
-        } else if (!ctrl && !shift && event.keyCode >= GLFW.GLFW_KEY_1 && event.keyCode <= GLFW.GLFW_KEY_3
+        } else if (!ctrl
+                && !shift
+                && event.keyCode >= GLFW.GLFW_KEY_1
+                && event.keyCode <= GLFW.GLFW_KEY_3
                 && !state.selectedConstraints().isEmpty()) {
             commands.toggleLock(ConstraintEdits.Angle.values()[event.keyCode - GLFW.GLFW_KEY_1]);
-        } else if (!ctrl && !shift && event.keyCode == GLFW.GLFW_KEY_4 && !state.selectedConstraints().isEmpty()) {
+        } else if (!ctrl
+                && !shift
+                && event.keyCode == GLFW.GLFW_KEY_4
+                && !state.selectedConstraints().isEmpty()) {
             commands.cycleActive();
         } else if ((event.keyCode == GLFW.GLFW_KEY_LEFT_BRACKET || event.keyCode == GLFW.GLFW_KEY_RIGHT_BRACKET)
-                && !state.selectedBodies().isEmpty() && state.writable) {
+                && !state.selectedBodies().isEmpty()
+                && state.writable) {
             commands.setCollision(event.keyCode == GLFW.GLFW_KEY_LEFT_BRACKET, ctrl);
         } else if (event.keyCode == GLFW.GLFW_KEY_I && event.isAltDown() && !ctrl) {
             // UE's Alt+I simulates everything, Alt+Shift+I the selected; again stops
             PhysicsSimulation.Scope scope = shift ? PhysicsSimulation.Scope.SELECTED : PhysicsSimulation.Scope.ALL;
             PhysicsSimulation.setLastScope(scope);
             preview.simulation().toggle(scope);
-        } else if (event.keyCode == GLFW.GLFW_KEY_B && !ctrl && preview.simulation().isRunning()) {
+        } else if (event.keyCode == GLFW.GLFW_KEY_B
+                && !ctrl
+                && preview.simulation().isRunning()) {
             // held: every body pulled back to the animation, until the key is up
             preview.simulation().setPullingBack(true);
         } else if (event.keyCode == GLFW.GLFW_KEY_H) {
@@ -403,15 +463,18 @@ public class PhysicsAssetEditorView extends View {
     private static List<PreviewOptionsMenu.Option> motionOptions(PhysicsSimulation simulation) {
         List<PreviewOptionsMenu.Option> options = new ArrayList<>();
         for (PhysicsSimulation.Motion motion : PhysicsSimulation.Motion.values()) {
-            options.add(new PreviewOptionsMenu.Option("es.physics.simulate.motion." + motion.name().toLowerCase(Locale.ROOT),
-                    () -> simulation.motion() == motion, on -> simulation.setMotion(motion)));
+            options.add(new PreviewOptionsMenu.Option(
+                    "es.physics.simulate.motion." + motion.name().toLowerCase(Locale.ROOT),
+                    () -> simulation.motion() == motion,
+                    on -> simulation.setMotion(motion)));
         }
         return options;
     }
 
     /** A key that reached the view from a text field — the curve editor's test. */
     private static boolean typing(UIEvent event) {
-        return event.target instanceof TextField || event.target != null && event.target.getParent() instanceof TextField;
+        return event.target instanceof TextField
+                || event.target != null && event.target.getParent() instanceof TextField;
     }
 
     @Nullable
@@ -465,7 +528,8 @@ public class PhysicsAssetEditorView extends View {
     }
 
     private Component tabName() {
-        String name = assetPath == null ? Component.translatable(VIEW_NAME).getString() : AssetLookup.displayName(assetPath);
+        String name =
+                assetPath == null ? Component.translatable(VIEW_NAME).getString() : AssetLookup.displayName(assetPath);
         return Component.literal(state.writable && isDirty() ? name + " *" : name);
     }
 
@@ -476,7 +540,8 @@ public class PhysicsAssetEditorView extends View {
         if (!onSave.test(state.document)) {
             Editor editor = getEditor();
             if (editor != null) {
-                Dialog.showNotification("es.physics.save.failed", "es.physics.save.write_error", null).show(editor);
+                Dialog.showNotification("es.physics.save.failed", "es.physics.save.write_error", null)
+                        .show(editor);
             }
             return false;
         }
@@ -495,14 +560,16 @@ public class PhysicsAssetEditorView extends View {
         if (!state.writable) {
             return;
         }
-        // ⚠️ a viewport press let go of outside the viewport never closed its bracket: closed here, it is its own step and
+        // ⚠️ a viewport press let go of outside the viewport never closed its bracket: closed here, it is its own step
+        // and
         // cannot carry this edit along with it (undoing that drag would undo this too)
         if (pendingBefore != null) {
             commitEdit(Component.translatable("es.physics.edit.transform"));
         }
         CompoundTag before = state.document.snapshot();
         PhysicsAsset symmetric = PhysicsViewOptions.symmetry() && !(source instanceof Symmetry.BothSides)
-                ? state.asset().copy() : null;
+                ? state.asset().copy()
+                : null;
         try {
             mutation.run();
             if (symmetric != null) {
@@ -557,8 +624,8 @@ public class PhysicsAssetEditorView extends View {
         state.document.changed();
         Editor editor = getEditor();
         if (editor != null) {
-            editor.historyView.pushHistory(name, EditAction.of(() -> applySnapshot(after), () -> applySnapshot(before)),
-                    source, false);
+            editor.historyView.pushHistory(
+                    name, EditAction.of(() -> applySnapshot(after), () -> applySnapshot(before)), source, false);
         }
         state.pruneSelection();
         state.notifyChanged();
@@ -582,13 +649,17 @@ public class PhysicsAssetEditorView extends View {
             closeImmediately();
             return;
         }
-        Dialog.showCancelableCheck("Dialog.notify", "view.save_before_close.info", save -> {
-            if (save && !saveDocument()) {
-                return;
-            }
-            releasePanes();
-            closeImmediately();
-        }, () -> {
-        }).show(this);
+        Dialog.showCancelableCheck(
+                        "Dialog.notify",
+                        "view.save_before_close.info",
+                        save -> {
+                            if (save && !saveDocument()) {
+                                return;
+                            }
+                            releasePanes();
+                            closeImmediately();
+                        },
+                        () -> {})
+                .show(this);
     }
 }

@@ -11,8 +11,8 @@ import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -28,12 +28,10 @@ public final class EsAbilityGraphNodes {
 
     public static final String GROUP = "es_ability_graph";
 
-    private EsAbilityGraphNodes() {
-    }
+    private EsAbilityGraphNodes() {}
 
     /** Class-load trigger — {@link EsAbilityGraph}'s constructor calls it. */
-    public static void init() {
-    }
+    public static void init() {}
 
     /**
      * The activation this run belongs to, or null when the graph is being run by something else —
@@ -45,8 +43,7 @@ public final class EsAbilityGraphNodes {
     @Nullable
     static AbilityActivation activationOf(ExecContext ctx) {
         ScriptContext context = EsScriptEnv.contextOf(ctx);
-        return context != null && context.latent() instanceof AbilityActivation activation
-                ? activation : null;
+        return context != null && context.latent() instanceof AbilityActivation activation ? activation : null;
     }
 
     /**
@@ -79,7 +76,6 @@ public final class EsAbilityGraphNodes {
             ctx.setOutput("level", activation == null ? 1 : activation.level());
             ctx.flow("next");
         }
-
     }
 
     /**
@@ -129,8 +125,9 @@ public final class EsAbilityGraphNodes {
         @Override
         public void execute(ExecContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
-            ctx.setOutput("specHandle", context == null ? null
-                    : context.extra(com.lowdragmc.entitystudio.core.effects.EffectSpec.class));
+            ctx.setOutput(
+                    "specHandle",
+                    context == null ? null : context.extra(com.lowdragmc.entitystudio.core.effects.EffectSpec.class));
             ctx.flow("next");
         }
     }
@@ -144,8 +141,10 @@ public final class EsAbilityGraphNodes {
     public static class IsLocallyControlled extends AnnotatedNode {
         @ExecInputPort
         public ExecutionFlow trigger;
+
         @ExecOutputPort(display = "es.pin.true")
         public ExecutionFlow trueExec;
+
         @ExecOutputPort(display = "es.pin.false")
         public ExecutionFlow falseExec;
 
@@ -166,8 +165,10 @@ public final class EsAbilityGraphNodes {
     public static class HasAuthority extends AnnotatedNode {
         @ExecInputPort
         public ExecutionFlow trigger;
+
         @ExecOutputPort(display = "es.pin.true")
         public ExecutionFlow trueExec;
+
         @ExecOutputPort(display = "es.pin.false")
         public ExecutionFlow falseExec;
 
@@ -210,8 +211,7 @@ public final class EsAbilityGraphNodes {
     }
 
     /** What a combo move's events are run with: the move, the one it went on from, whether it was cut short. */
-    public record ComboMoveCall(String move, String from, boolean interrupted) {
-    }
+    public record ComboMoveCall(String move, String from, boolean interrupted) {}
 
     /**
      * <b>Event On Combo Move Starting</b> — ours (doc 57 §11.4): a move of the ability's combo graph is about to start, the
@@ -363,7 +363,8 @@ public final class EsAbilityGraphNodes {
         public void execute(ExecContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
             ScriptAnswer answer = context == null ? null : context.extra(ScriptAnswer.class);
-            ctx.setOutput("payload", answer != null && answer.question() instanceof GameplayEventData event ? event : null);
+            ctx.setOutput(
+                    "payload", answer != null && answer.question() instanceof GameplayEventData event ? event : null);
             ctx.flow("next");
         }
     }
@@ -411,6 +412,7 @@ public final class EsAbilityGraphNodes {
 
         @ExecInputPort
         public ExecutionFlow trigger;
+
         @InputPort(display = "es.node.member.return_value")
         public boolean returnValue;
 
@@ -430,14 +432,19 @@ public final class EsAbilityGraphNodes {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
             ScriptAnswer answer = context == null ? null : context.extra(ScriptAnswer.class);
             if (answer == null) {
-                WarnOnce.warn("ability-return-unasked", "a Return Node was reached in a run nothing asked a question "
-                        + "of — it belongs after Should Ability Respond To Event or Can Activate Ability; it does "
-                        + "nothing here");
+                WarnOnce.warn(
+                        "ability-return-unasked",
+                        "a Return Node was reached in a run nothing asked a question "
+                                + "of — it belongs after Should Ability Respond To Event or Can Activate Ability; it does "
+                                + "nothing here");
                 return;
             }
             Object tags = ctx.getInputRaw(RELEVANT_TAGS);
-            answer.answer(ctx.getBool("returnValue", false), tags instanceof GameplayTagContainer container ? container
-                    : tags == null ? null : GameplayTagContainer.parse(tags.toString()));
+            answer.answer(
+                    ctx.getBool("returnValue", false),
+                    tags instanceof GameplayTagContainer container
+                            ? container
+                            : tags == null ? null : GameplayTagContainer.parse(tags.toString()));
         }
     }
 }

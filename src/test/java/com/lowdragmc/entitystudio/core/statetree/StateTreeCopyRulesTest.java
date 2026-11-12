@@ -1,5 +1,16 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.tryCompile;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareInt;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.ComparisonOperator;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.PropertyObject;
@@ -7,8 +18,6 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.PropertyS
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.StandNoTick;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.TestEnum;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContext;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -23,17 +32,7 @@ import java.util.TreeSet;
 import java.util.concurrent.ConcurrentSkipListSet;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.tryCompile;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>What is copied and what is shared</b> — ours, against Unreal's value semantics for instance data (a struct copy, so a
@@ -53,14 +52,15 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
             public Map<String, Integer> seen = new HashMap<>();
             public Set<String> tags = new LinkedHashSet<>();
             public List<Integer> values = new ArrayList<>();
+
             @StateTreeProperty(fixedSize = true)
             public List<Integer> slots = new ArrayList<>(List.of(0, 0, 0));
+
             public Object target;
             public int number;
         }
 
-        Holder() {
-        }
+        Holder() {}
 
         Holder(String name) {
             this.name = name;
@@ -126,13 +126,15 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
         for (Object original : List.of(reversed, queue, skipping, units)) {
             Object copy = StateTreeStructs.copyValue(original);
             assertNotSame(original, copy, original.getClass().getSimpleName() + ": a copy");
-            assertSame(original.getClass(), copy.getClass(), original.getClass().getSimpleName() + ": of its own class");
+            assertSame(
+                    original.getClass(), copy.getClass(), original.getClass().getSimpleName() + ": of its own class");
         }
         TreeSet<?> reversedCopy = (TreeSet<?>) StateTreeStructs.copyValue(reversed);
         assertEquals(List.of("c", "b", "a"), List.copyOf(reversedCopy), "its comparator with it");
         PriorityQueue<?> queueCopy = (PriorityQueue<?>) StateTreeStructs.copyValue(queue);
         assertEquals(3, queueCopy.peek(), "the queue's order too");
-        assertEquals(List.of("z", "y", "x"), List.copyOf((ConcurrentSkipListSet<?>) StateTreeStructs.copyValue(skipping)));
+        assertEquals(
+                List.of("z", "y", "x"), List.copyOf((ConcurrentSkipListSet<?>) StateTreeStructs.copyValue(skipping)));
         assertEquals(units, StateTreeStructs.copyValue(units));
     }
 
@@ -190,8 +192,7 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
             public List<Object> targets = new ArrayList<>();
         }
 
-        ObjectsTask() {
-        }
+        ObjectsTask() {}
 
         ObjectsTask(String name) {
             this.name = name;
@@ -221,8 +222,8 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
         a.addTask(new StandNoTick("TaskA"));
         StateTreeEditorNode<CompareInt> cond = a.addEnterCondition(new CompareInt(ComparisonOperator.EQUAL, false));
         cond.<CompareInt.Data>getInstanceData().right = 2;
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Mode"),
-                PropertyBindingPath.parse(cond.id, "left"));
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Mode"), PropertyBindingPath.parse(cond.id, "left"));
         root.addChildState("B").addTask(new StandNoTick("TaskB"));
         TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
         exec.start();
@@ -258,8 +259,8 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
 
         StateTreeStructs.registerCopier(Names.class, names -> new Names(new ArrayList<>(names)));
         StateTree tree = compile(data);
-        NamesTask.Data defaults = (NamesTask.Data) tree.defaultInstanceData[tree.nodeIndexOf(
-                data.subTrees.get(0).tasks.get(0).id)];
+        NamesTask.Data defaults = (NamesTask.Data) tree.defaultInstanceData[
+                tree.nodeIndexOf(data.subTrees.get(0).tasks.get(0).id)];
         assertEquals(List.of("a"), defaults.names);
         assertNotSame(data.subTrees.get(0).tasks.get(0).<NamesTask.Data>getInstanceData().names, defaults.names);
     }
@@ -271,7 +272,8 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
         data.rootParameters.set("Values", new ArrayList<>(List.of(4, 5)));
         StateTreeEditorNode<Holder> target = data.addSubTree("Root").addTask(new Holder("Target"));
         target.<Holder.Data>getInstanceData().values = List.of();
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Values"),
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Values"),
                 PropertyBindingPath.parse(target.id, "values"));
         List<List<Integer>> ticked = new ArrayList<>();
         // the copies a tree makes are modifiable; a task can still put an unmodifiable list in its own data
@@ -291,7 +293,8 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
         data.rootParameters.add("Values", StateTreePropertyType.listOf(Integer.class));
         data.rootParameters.set("Values", new ArrayList<>(List.of(4, 5)));
         StateTreeEditorNode<Holder> target = data.addSubTree("Root").addTask(new Holder("Target"));
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Values"),
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Values"),
                 PropertyBindingPath.parse(target.id, "slots"));
         // a list that cannot grow or shrink, as Arrays.asList or a game's NonNullList
         List<Integer> fixed = Arrays.asList(0, 0, 0);
@@ -311,27 +314,35 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
         data.rootParameters.add("First", int.class);
         StateTreeEditorState root = data.addSubTree("Root");
         root.parameters.add("Second", int.class);
-        StateTreeEditorNode<StateTreeTestFixtures.OutputBindingsTask> task = root.addTask(
-                new StateTreeTestFixtures.OutputBindingsTask("Task"));
+        StateTreeEditorNode<StateTreeTestFixtures.OutputBindingsTask> task =
+                root.addTask(new StateTreeTestFixtures.OutputBindingsTask("Task"));
         task.<StateTreeTestFixtures.OutputBindingsTask.Data>getInstanceData().outputInt = 42;
-        data.addPropertyBinding(new StateTreeEditorPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "First"),
-                PropertyBindingPath.parse(task.id, "outputInt"), true));
-        data.addPropertyBinding(new StateTreeEditorPropertyBinding(PropertyBindingPath.parse(root.parametersId, "Second"),
-                PropertyBindingPath.parse(task.id, "outputInt"), true));
+        data.addPropertyBinding(new StateTreeEditorPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "First"),
+                PropertyBindingPath.parse(task.id, "outputInt"),
+                true));
+        data.addPropertyBinding(new StateTreeEditorPropertyBinding(
+                PropertyBindingPath.parse(root.parametersId, "Second"),
+                PropertyBindingPath.parse(task.id, "outputInt"),
+                true));
         assertEquals(2, data.bindings.size(), "the second output binding did not replace the first");
         StateTreeInstanceData instanceData = new StateTreeInstanceData();
         TestContext exec = new TestContext(compile(data), instanceData);
         exec.start();
         assertEquals(42, instanceData.globalParameters().get("First"));
-        StateTreeExecutionFrame frame = instanceData.executionState().activeFrames().get(0);
-        assertEquals(42, frame.stateData.get(frame.activeStates().stateId(0)).parameters.get("Second"));
+        StateTreeExecutionFrame frame =
+                instanceData.executionState().activeFrames().get(0);
+        assertEquals(
+                42,
+                frame.stateData.get(frame.activeStates().stateId(0)).parameters.get("Second"));
     }
 
     @Test
     void removingABindingToAListRemovesTheBindingsToItsElements() {
         StateTreeEditorData data = newEditorData();
         StateTreeEditorNode<Holder> source = data.addSubTree("Root").addTask(new Holder("Source"));
-        StateTreeEditorNode<Holder> target = data.subTrees.get(0).addChildState("A").addTask(new Holder("Target"));
+        StateTreeEditorNode<Holder> target =
+                data.subTrees.get(0).addChildState("A").addTask(new Holder("Target"));
         data.addPropertyBinding(source, "values", target, "values");
         data.addPropertyBinding(source, "number", target, "values[1]");
         data.addPropertyBinding(source, "number", target, "number");
@@ -347,7 +358,8 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
         data.rootParameters.set("Int", 31);
         StateTreeEditorNode<Holder> target = data.addSubTree("Root").addTask(new Holder("Target"));
         target.<Holder.Data>getInstanceData().target = new PropertyStruct();
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Int"),
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Int"),
                 PropertyBindingPath.parse(target.id, "target.b"));
         List<Holder.Data> seen = new ArrayList<>();
         target.getNode().onEnter = seen::add;
@@ -369,7 +381,8 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
 
         StateTreeEditorData noValue = newEditorData();
         StateTreeEditorNode<Holder> empty = noValue.addSubTree("Root").addTask(new Holder("Target"));
-        noValue.addPropertyBinding(PropertyBindingPath.parse(noValue.rootParametersId, "Int"),
+        noValue.addPropertyBinding(
+                PropertyBindingPath.parse(noValue.rootParametersId, "Int"),
                 PropertyBindingPath.parse(empty.id, "target.b"));
         noValue.rootParameters.add("Int", int.class);
         assertNull(tryCompile(noValue, new StateTreeCompilerLog()), "with nothing in the field, Object has no b");
@@ -381,7 +394,8 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
         data.rootParameters.add("Int", int.class);
         data.rootParameters.set("Int", 3);
         StateTreeEditorNode<Holder> target = data.addSubTree("Root").addTask(new Holder("Target"));
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Int"),
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Int"),
                 PropertyBindingPath.parse(target.id, "number"));
         List<Holder.Data> seen = new ArrayList<>();
         target.getNode().onEnter = seen::add;
@@ -389,8 +403,8 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
         root.parameters.add("Own", int.class);
         root.parameters.set("Own", 4);
         StateTreeEditorNode<Holder> second = root.addChildState("A").addTask(new Holder("Second"));
-        data.addPropertyBinding(PropertyBindingPath.parse(root.parametersId, "Own"),
-                PropertyBindingPath.parse(second.id, "number"));
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(root.parametersId, "Own"), PropertyBindingPath.parse(second.id, "number"));
         second.getNode().onEnter = seen::add;
         StateTree tree = compile(data);
         data.rootParameters.remove("Int");
@@ -405,12 +419,10 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
     }
 
     /** An immutable value — what a game's position or vector class is: not an object reference. */
-    record Spot(int x, int y) {
-    }
+    record Spot(int x, int y) {}
 
     /** A class registered as an object type — what an entity is. */
-    static final class Mob {
-    }
+    static final class Mob {}
 
     /** A class with a field named like {@link PropertyStruct}'s — another class at run time than the path was made for. */
     static final class OtherWithB {
@@ -430,8 +442,7 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
             public List<Mob> mobs = new ArrayList<>();
         }
 
-        Targets() {
-        }
+        Targets() {}
 
         Targets(String name) {
             this.name = name;
@@ -480,7 +491,8 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
         exec.start();
         exec.tick(0.1f);
         Targets.Data last = ticked.get(ticked.size() - 1);
-        assertEquals(new Spot(1, 2), last.spot, "a value is left as it was — Unreal's struct copy fails, it does not clear");
+        assertEquals(
+                new Spot(1, 2), last.spot, "a value is left as it was — Unreal's struct copy fails, it does not clear");
         assertNull(last.mob, "an object type is nulled — Unreal's CopyObject");
     }
 
@@ -491,7 +503,8 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
         data.rootParameters.set("Int", 31);
         StateTreeEditorNode<Targets> target = data.addSubTree("Root").addTask(new Targets("Target"));
         target.<Targets.Data>getInstanceData().target = new PropertyStruct();
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Int"),
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Int"),
                 PropertyBindingPath.parse(target.id, "target.b"));
         OtherWithB other = new OtherWithB();
         target.getNode().onEnter = d -> d.target = other;
@@ -507,7 +520,8 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
         data.rootParameters.add("Long", long.class);
         StateTreeEditorNode<Targets> target = data.addSubTree("Root").addTask(new Targets("Target"));
         target.<Targets.Data>getInstanceData().target = java.util.UUID.randomUUID();
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Long"),
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Long"),
                 PropertyBindingPath.parse(target.id, "target.leastSigBits"));
         StateTreeCompilerLog log = new StateTreeCompilerLog();
         assertNull(tryCompile(data, log), "a JDK class's private fields are not bindable");
@@ -556,8 +570,7 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
     }
 
     /** A value interface and a class of it. */
-    interface Shape {
-    }
+    interface Shape {}
 
     static final class Circle implements Shape {
         int r;
@@ -600,8 +613,8 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
         data.subTrees.add(null);
         StateTreeEditorNode<Holder> task = root.addTask(new Holder("Holder"));
         data.rootParameters.add("Int", int.class);
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Int"),
-                PropertyBindingPath.parse(task.id, "number"));
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Int"), PropertyBindingPath.parse(task.id, "number"));
         assertNotNull(compile(data));
     }
 
@@ -612,7 +625,8 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
         PropertyStruct value = new PropertyStruct(1, 2);
         map.put(key, value);
         @SuppressWarnings("unchecked")
-        Map<PropertyObject, PropertyStruct> copy = (Map<PropertyObject, PropertyStruct>) StateTreeStructs.copyValue(map);
+        Map<PropertyObject, PropertyStruct> copy =
+                (Map<PropertyObject, PropertyStruct>) StateTreeStructs.copyValue(map);
         assertNotNull(copy);
         assertNotSame(map, copy);
         assertSame(key, copy.keySet().iterator().next(), "keys are kept — a copied key would not find itself");

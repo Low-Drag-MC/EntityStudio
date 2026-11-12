@@ -22,8 +22,7 @@ public final class MorphDeformer {
      */
     public static final float WEIGHT_EPS = 1e-4f;
 
-    private MorphDeformer() {
-    }
+    private MorphDeformer() {}
 
     /**
      * Whether any of {@code weights} is worth applying — what tells a renderer to take the morph
@@ -49,8 +48,8 @@ public final class MorphDeformer {
     public static void deform(SubMesh submesh, float[] weights, float[] positions, float[] normals) {
         int floats = submesh.vertexCount() * 3;
         if (positions.length < floats || normals.length < floats) {
-            throw new IllegalArgumentException("deform needs " + floats + " floats, got "
-                    + positions.length + "/" + normals.length);
+            throw new IllegalArgumentException(
+                    "deform needs " + floats + " floats, got " + positions.length + "/" + normals.length);
         }
         System.arraycopy(submesh.positions(), 0, positions, 0, floats);
         System.arraycopy(submesh.normals(), 0, normals, 0, floats);

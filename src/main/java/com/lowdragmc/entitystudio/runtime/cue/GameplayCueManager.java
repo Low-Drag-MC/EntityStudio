@@ -9,8 +9,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -18,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Which notify plays a cue tag, and the ones still playing</b> — Unreal's {@code UGameplayCueManager}
@@ -53,8 +52,7 @@ public final class GameplayCueManager {
      */
     private static final Set<ESObject> HOOKED = Collections.newSetFromMap(new WeakHashMap<>());
 
-    private GameplayCueManager() {
-    }
+    private GameplayCueManager() {}
 
     /** Makes {@code notify} play {@code tag} (and its children no notify of their own plays), on every side. */
     public static void register(GameplayTag tag, GameplayCueNotify notify) {
@@ -73,8 +71,11 @@ public final class GameplayCueManager {
      * Plays one event of each tag on {@code target}'s body — Unreal's {@code HandleGameplayCues}. Nothing on a server's
      * copy. The notify assets are found in the body's library.
      */
-    public static void handle(@Nullable ESObject target, @Nullable GameplayTagContainer tags, GameplayCueEvent event,
-                              GameplayCueParameters parameters) {
+    public static void handle(
+            @Nullable ESObject target,
+            @Nullable GameplayTagContainer tags,
+            GameplayCueEvent event,
+            GameplayCueParameters parameters) {
         ESObject body = bodyOf(target);
         if (body == null || tags == null || tags.isEmpty() || !playsOn(body)) {
             return;
@@ -86,8 +87,11 @@ public final class GameplayCueManager {
     }
 
     /** {@link #handle} for one tag — Unreal's {@code HandleGameplayCue}. */
-    public static void handle(@Nullable ESObject target, @Nullable GameplayTag tag, GameplayCueEvent event,
-                              GameplayCueParameters parameters) {
+    public static void handle(
+            @Nullable ESObject target,
+            @Nullable GameplayTag tag,
+            GameplayCueEvent event,
+            GameplayCueParameters parameters) {
         if (tag != null && tag.isValid()) {
             handle(target, GameplayTagContainer.of(tag), event, parameters);
         }
@@ -99,8 +103,8 @@ public final class GameplayCueManager {
      * Plays a cue's execution on this copy alone — Unreal's {@code ExecuteGameplayCue_NonReplicated}
      * ({@code GameplayCueManager.cpp:289-295}): what a montage's cue notify does on each copy that plays the montage.
      */
-    public static void executeNonReplicated(@Nullable ESObject target, @Nullable GameplayTag tag,
-                                            GameplayCueParameters parameters) {
+    public static void executeNonReplicated(
+            @Nullable ESObject target, @Nullable GameplayTag tag, GameplayCueParameters parameters) {
         handle(target, tag, GameplayCueEvent.EXECUTED, parameters);
     }
 
@@ -109,8 +113,8 @@ public final class GameplayCueManager {
      * ability system, if it has one, holds the tag (so a looping notify keeps going while another holder has it), then
      * {@link GameplayCueEvent#ON_ACTIVE} and {@link GameplayCueEvent#WHILE_ACTIVE}.
      */
-    public static void addNonReplicated(@Nullable ESObject target, @Nullable GameplayTag tag,
-                                        GameplayCueParameters parameters) {
+    public static void addNonReplicated(
+            @Nullable ESObject target, @Nullable GameplayTag tag, GameplayCueParameters parameters) {
         if (tag == null || !tag.isValid()) {
             return;
         }
@@ -123,8 +127,8 @@ public final class GameplayCueManager {
     }
 
     /** Takes a cue off, on this copy alone — Unreal's {@code RemoveGameplayCue_NonReplicated} ({@code :276-287}). */
-    public static void removeNonReplicated(@Nullable ESObject target, @Nullable GameplayTag tag,
-                                           GameplayCueParameters parameters) {
+    public static void removeNonReplicated(
+            @Nullable ESObject target, @Nullable GameplayTag tag, GameplayCueParameters parameters) {
         if (tag == null || !tag.isValid()) {
             return;
         }
@@ -185,8 +189,7 @@ public final class GameplayCueManager {
     // ---- routing ----
 
     /** A notify, and what it is kept under on a body: its asset's reference, or the tag it was registered for. */
-    private record Found(String key, GameplayCueNotify handler) {
-    }
+    private record Found(String key, GameplayCueNotify handler) {}
 
     /** The body an object belongs to — its tree's root, Unreal's actor. */
     @Nullable
@@ -199,8 +202,12 @@ public final class GameplayCueManager {
         return tree == null ? ESAssets.NONE : tree.assets();
     }
 
-    private static void route(ESObject body, Map<GameplayTag, Found> index, GameplayTag tag, GameplayCueEvent event,
-                              GameplayCueParameters parameters) {
+    private static void route(
+            ESObject body,
+            Map<GameplayTag, Found> index,
+            GameplayTag tag,
+            GameplayCueEvent event,
+            GameplayCueParameters parameters) {
         for (GameplayTag at = tag; at != null && at.isValid(); at = at.parent()) {
             Found found = index.get(at);
             if (found == null) {
@@ -213,8 +220,7 @@ public final class GameplayCueManager {
         }
     }
 
-    private static void dispatch(ESObject body, Found found, GameplayCueEvent event,
-                                 GameplayCueParameters parameters) {
+    private static void dispatch(ESObject body, Found found, GameplayCueEvent event, GameplayCueParameters parameters) {
         GameplayCueNotify notify = found.handler();
         GameplayCueNotify.Instance running;
         synchronized (INSTANCES) {

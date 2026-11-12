@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.core.clip;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 /**
  * Blend space weight solving (design doc 06 §5.7): 1D bracketing, 2D barycentric, projection
@@ -41,7 +40,7 @@ class BlendSpaceTriangulationTest {
 
     @Test
     void oneDimensionalBlendsTheBracketingPair() {
-        BlendSpace space = oneD(0f, 200f, 600f);   // idle, walk, run
+        BlendSpace space = oneD(0f, 200f, 600f); // idle, walk, run
         float[] w = solve(space, 100f, 0f);
         assertSumsToOne(w);
         assertEquals(0.5f, w[0], EPS);
@@ -57,14 +56,14 @@ class BlendSpaceTriangulationTest {
     @Test
     void oneDimensionalClampsOutsideTheRange() {
         BlendSpace space = oneD(0f, 200f, 600f);
-        assertArrayEquals(new float[]{1f, 0f, 0f}, solve(space, -50f, 0f), EPS);
-        assertArrayEquals(new float[]{0f, 0f, 1f}, solve(space, 9999f, 0f), EPS);
+        assertArrayEquals(new float[] {1f, 0f, 0f}, solve(space, -50f, 0f), EPS);
+        assertArrayEquals(new float[] {0f, 0f, 1f}, solve(space, 9999f, 0f), EPS);
     }
 
     @Test
     void oneDimensionalHitsSamplesExactly() {
         BlendSpace space = oneD(0f, 200f, 600f);
-        assertArrayEquals(new float[]{0f, 1f, 0f}, solve(space, 200f, 0f), EPS);
+        assertArrayEquals(new float[] {0f, 1f, 0f}, solve(space, 200f, 0f), EPS);
     }
 
     /** Samples entered out of order must still blend by position, not by index. */
@@ -89,10 +88,12 @@ class BlendSpaceTriangulationTest {
 
     private static BlendSpace square() {
         // a unit-ish square: four corners of (Speed 0..600) x (Direction -180..180)
-        return new BlendSpace("bs",
+        return new BlendSpace(
+                "bs",
                 new BlendSpace.Axis("Speed", 0f, 600f),
                 new BlendSpace.Axis("Direction", -180f, 180f),
-                List.of(new BlendSpace.Sample("a", 0f, -180f),
+                List.of(
+                        new BlendSpace.Sample("a", 0f, -180f),
                         new BlendSpace.Sample("b", 600f, -180f),
                         new BlendSpace.Sample("c", 0f, 180f),
                         new BlendSpace.Sample("d", 600f, 180f)));
@@ -108,8 +109,8 @@ class BlendSpaceTriangulationTest {
     @Test
     void twoDimensionalHitsCornersExactly() {
         BlendSpace space = square();
-        assertArrayEquals(new float[]{1f, 0f, 0f, 0f}, solve(space, 0f, -180f), EPS);
-        assertArrayEquals(new float[]{0f, 0f, 0f, 1f}, solve(space, 600f, 180f), EPS);
+        assertArrayEquals(new float[] {1f, 0f, 0f, 0f}, solve(space, 0f, -180f), EPS);
+        assertArrayEquals(new float[] {0f, 0f, 0f, 1f}, solve(space, 600f, 180f), EPS);
     }
 
     @Test
@@ -141,10 +142,12 @@ class BlendSpaceTriangulationTest {
     /** Axes with wildly different ranges must not skew the blend — everything solves in unit space. */
     @Test
     void axisRangesAreNormalized() {
-        BlendSpace space = new BlendSpace("bs",
+        BlendSpace space = new BlendSpace(
+                "bs",
                 new BlendSpace.Axis("Speed", 0f, 600f),
                 new BlendSpace.Axis("Lean", -1f, 1f),
-                List.of(new BlendSpace.Sample("a", 0f, -1f),
+                List.of(
+                        new BlendSpace.Sample("a", 0f, -1f),
                         new BlendSpace.Sample("b", 600f, -1f),
                         new BlendSpace.Sample("c", 0f, 1f),
                         new BlendSpace.Sample("d", 600f, 1f)));
@@ -159,10 +162,12 @@ class BlendSpaceTriangulationTest {
 
     @Test
     void collinearSamplesInA2DSpaceFallBackToALine() {
-        BlendSpace space = new BlendSpace("bs",
+        BlendSpace space = new BlendSpace(
+                "bs",
                 new BlendSpace.Axis("X", 0f, 100f),
                 new BlendSpace.Axis("Y", 0f, 100f),
-                List.of(new BlendSpace.Sample("a", 0f, 50f),
+                List.of(
+                        new BlendSpace.Sample("a", 0f, 50f),
                         new BlendSpace.Sample("b", 50f, 50f),
                         new BlendSpace.Sample("c", 100f, 50f)));
         BlendSpaceTriangulation triangulation = BlendSpaceTriangulation.of(space);
@@ -176,11 +181,11 @@ class BlendSpaceTriangulationTest {
 
     @Test
     void twoSamplesInA2DSpaceBlendAlongTheirLine() {
-        BlendSpace space = new BlendSpace("bs",
+        BlendSpace space = new BlendSpace(
+                "bs",
                 new BlendSpace.Axis("X", 0f, 100f),
                 new BlendSpace.Axis("Y", 0f, 100f),
-                List.of(new BlendSpace.Sample("a", 0f, 0f),
-                        new BlendSpace.Sample("b", 100f, 100f)));
+                List.of(new BlendSpace.Sample("a", 0f, 0f), new BlendSpace.Sample("b", 100f, 100f)));
         float[] w = solve(space, 50f, 50f);
         assertSumsToOne(w);
         assertEquals(0.5f, w[0], EPS);
@@ -190,16 +195,20 @@ class BlendSpaceTriangulationTest {
     @Test
     void singleSampleTakesEverything() {
         BlendSpace space = oneD(300f);
-        assertArrayEquals(new float[]{1f}, solve(space, 0f, 0f), EPS);
-        assertArrayEquals(new float[]{1f}, solve(space, 9999f, 0f), EPS);
+        assertArrayEquals(new float[] {1f}, solve(space, 0f, 0f), EPS);
+        assertArrayEquals(new float[] {1f}, solve(space, 9999f, 0f), EPS);
     }
 
     // ---- Wrap Input
 
     /** Straight back at both ends, straight ahead in the middle — a Direction axis. */
     private static BlendSpace direction(boolean wrap) {
-        return new BlendSpace("bs", new BlendSpace.Axis("Direction", -180f, 180f).withWrapInput(wrap), null,
-                List.of(new BlendSpace.Sample("back", -180f, 0f),
+        return new BlendSpace(
+                "bs",
+                new BlendSpace.Axis("Direction", -180f, 180f).withWrapInput(wrap),
+                null,
+                List.of(
+                        new BlendSpace.Sample("back", -180f, 0f),
                         new BlendSpace.Sample("forward", 0f, 0f),
                         new BlendSpace.Sample("back", 180f, 0f)));
     }
@@ -217,7 +226,7 @@ class BlendSpaceTriangulationTest {
         assertEquals(10f / 180f, folded[1], EPS);
         assertEquals(0f, folded[2], EPS);
 
-        assertArrayEquals(new float[]{0f, 0f, 1f}, solve(direction(false), 190f, 0f), EPS);
+        assertArrayEquals(new float[] {0f, 0f, 1f}, solve(direction(false), 190f, 0f), EPS);
     }
 
     /** Unreal's {@code FMath::Wrap}: inclusive at both ends, whole turns out land on the end they came from. */
@@ -231,15 +240,15 @@ class BlendSpaceTriangulationTest {
         assertEquals(180f, axis.wrap(540f), EPS, "a whole turn past +180 is +180");
         assertEquals(-180f, axis.wrap(-540f), EPS);
         assertEquals(10f, axis.wrap(730f), EPS, "two turns and ten degrees");
-        assertEquals(180f, axis.withWrapInput(false).clampOrWrap(190f), 0f,
-                "and an axis that does not wrap clamps instead");
+        assertEquals(
+                180f, axis.withWrapInput(false).clampOrWrap(190f), 0f, "and an axis that does not wrap clamps instead");
     }
 
     @Test
     void emptySpaceProducesNoWeights() {
         BlendSpace space = BlendSpace.empty("bs");
         float[] out = new float[0];
-        BlendSpaceTriangulation.of(space).solve(0f, 0f, out);   // must not throw
+        BlendSpaceTriangulation.of(space).solve(0f, 0f, out); // must not throw
         assertEquals(0, out.length);
     }
 

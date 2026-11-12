@@ -9,11 +9,10 @@ import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.util.Tuple;
-
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.util.Tuple;
 
 /**
  * <b>Curve assets are made and opened here</b> — Unreal's curve asset factory and {@code FCurveAssetEditor}: {@code +} in the
@@ -32,13 +31,15 @@ public class CurveAssetContainer extends ResourceProviderContainer<CurveFloat> {
         super(provider);
         setAddDefault(CurveFloat::new);
         // read each frame, not at build: the cell is built before the file is decoded (lazy) and outlives edits to it
-        setUiSupplier(path -> new UIElement().layout(layout -> {
-            layout.widthPercent(84);
-            layout.heightPercent(84);
-        }).style(style -> style.backgroundTexture(new CurveThumbnail(() -> {
-            CurveFloat curve = resourceProvider.getResource(path);
-            return curve == null ? null : curve.floatCurve;
-        }))));
+        setUiSupplier(path -> new UIElement()
+                .layout(layout -> {
+                    layout.widthPercent(84);
+                    layout.heightPercent(84);
+                })
+                .style(style -> style.backgroundTexture(new CurveThumbnail(() -> {
+                    CurveFloat curve = resourceProvider.getResource(path);
+                    return curve == null ? null : curve.floatCurve;
+                }))));
         // ⚠️ canOpen, not canEdit: a built-in is looked at even though it cannot be saved
         setCanOpen(path -> true);
         setOnEdit((container, path) -> openForEdit(path));
@@ -61,7 +62,9 @@ public class CurveAssetContainer extends ResourceProviderContainer<CurveFloat> {
         UUID uuid = UUID.randomUUID();
         // the path can change under the tab (a rename); the open entry is the live answer, this the last one known
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
-        CurveAssetEditorView view = new CurveAssetEditorView(asset.copy(), writable,
+        CurveAssetEditorView view = new CurveAssetEditorView(
+                asset.copy(),
+                writable,
                 saved -> save(pathOf(uuid, pathCache), saved),
                 () -> copyResource(pathOf(uuid, pathCache)));
         view.setAssetPath(path);

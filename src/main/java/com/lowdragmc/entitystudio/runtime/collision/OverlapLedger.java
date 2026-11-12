@@ -1,9 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.collision;
 
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.Level;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -11,6 +7,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A level's overlaps, as a whole</b> — what one volume's own list cannot answer (doc 41 §6.2).
@@ -54,8 +53,7 @@ public final class OverlapLedger {
      */
     private final Map<Entity, Map<Entity, int[]>> pairs = new IdentityHashMap<>();
 
-    OverlapLedger() {
-    }
+    OverlapLedger() {}
 
     @Nullable
     static OverlapLedger of(@Nullable Level level) {

@@ -30,14 +30,21 @@ public final class ModelPose {
     public void computeFrom(Skeleton skeleton, LocalPose pose) {
         int n = matrices.length;
         if (skeleton.jointCount() != n || pose.size() != n) {
-            throw new IllegalArgumentException("size mismatch: skeleton=" + skeleton.jointCount()
-                    + " pose=" + pose.size() + " modelPose=" + n);
+            throw new IllegalArgumentException(
+                    "size mismatch: skeleton=" + skeleton.jointCount() + " pose=" + pose.size() + " modelPose=" + n);
         }
         for (int i = 0; i < n; i++) {
             Matrix4f m = matrices[i].translationRotateScale(
-                    pose.tx(i), pose.ty(i), pose.tz(i),
-                    pose.rx(i), pose.ry(i), pose.rz(i), pose.rw(i),
-                    pose.sx(i), pose.sy(i), pose.sz(i));
+                    pose.tx(i),
+                    pose.ty(i),
+                    pose.tz(i),
+                    pose.rx(i),
+                    pose.ry(i),
+                    pose.rz(i),
+                    pose.rw(i),
+                    pose.sx(i),
+                    pose.sy(i),
+                    pose.sz(i));
             int parent = skeleton.joint(i).parent();
             if (parent >= 0) {
                 matrices[parent].mulAffine(m, m);

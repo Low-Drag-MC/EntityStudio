@@ -1,10 +1,11 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
-import org.junit.jupiter.api.Test;
-
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.file.Files;
@@ -12,9 +13,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
-
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>A movement mode or transition may own authored numbers. It may not own simulation state.</b>
@@ -42,19 +41,19 @@ class MovementModeContractTest {
         List<Class<?>> modes = new ArrayList<>();
         modes.addAll(implementationsIn("modes", MovementMode.class));
         modes.addAll(implementationsIn("transitions", MoveTransition.class));
-        assertFalse(modes.isEmpty(), "found no movement modes to check — the scan is broken, "
-                + "and a guard that checks nothing passes forever");
+        assertFalse(
+                modes.isEmpty(),
+                "found no movement modes to check — the scan is broken, "
+                        + "and a guard that checks nothing passes forever");
 
         List<String> violations = new ArrayList<>();
         for (Class<?> mode : modes) {
-            for (Class<?> level = mode; level != null && level != Object.class;
-                 level = level.getSuperclass()) {
+            for (Class<?> level = mode; level != null && level != Object.class; level = level.getSuperclass()) {
                 for (Field field : level.getDeclaredFields()) {
                     if (Modifier.isStatic(field.getModifiers())) {
-                        continue;   // shared by every mover, so no mover's rollback can differ
+                        continue; // shared by every mover, so no mover's rollback can differ
                     }
-                    if (field.isAnnotationPresent(Configurable.class)
-                            || field.isAnnotationPresent(Persisted.class)) {
+                    if (field.isAnnotationPresent(Configurable.class) || field.isAnnotationPresent(Persisted.class)) {
                         continue;
                     }
                     violations.add(level.getSimpleName() + "." + field.getName()
@@ -64,8 +63,7 @@ class MovementModeContractTest {
                 }
             }
         }
-        assertTrue(violations.isEmpty(), "movement modes may not keep state:\n"
-                + String.join("\n", violations));
+        assertTrue(violations.isEmpty(), "movement modes may not keep state:\n" + String.join("\n", violations));
     }
 
     /**
@@ -74,19 +72,25 @@ class MovementModeContractTest {
      * <p>Scanned from the built class files rather than listed by hand, because a guard you have to
      * remember to extend is a guard that stops covering the mode somebody adds next week.
      */
-    private static List<Class<?>> implementationsIn(String subPackage, Class<?> contract)
-            throws Exception {
-        Path classesRoot = Path.of(Skeleton.class.getProtectionDomain()
-                .getCodeSource().getLocation().toURI());
-        Path dir = classesRoot.resolve("com/lowdragmc/entitystudio/core/movement").resolve(subPackage);
+    private static List<Class<?>> implementationsIn(String subPackage, Class<?> contract) throws Exception {
+        Path classesRoot = Path.of(Skeleton.class
+                .getProtectionDomain()
+                .getCodeSource()
+                .getLocation()
+                .toURI());
+        Path dir =
+                classesRoot.resolve("com/lowdragmc/entitystudio/core/movement").resolve(subPackage);
         List<Class<?>> found = new ArrayList<>();
         if (!Files.isDirectory(dir)) {
             return found;
         }
         try (Stream<Path> files = Files.walk(dir)) {
             for (Path file : files.filter(p -> p.toString().endsWith(".class")).toList()) {
-                String name = classesRoot.relativize(file).toString()
-                        .replace('\\', '.').replace('/', '.');
+                String name = classesRoot
+                        .relativize(file)
+                        .toString()
+                        .replace('\\', '.')
+                        .replace('/', '.');
                 Class<?> type = Class.forName(name.substring(0, name.length() - ".class".length()));
                 if (contract.isAssignableFrom(type) && !type.isInterface()) {
                     found.add(type);

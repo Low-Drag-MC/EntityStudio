@@ -12,8 +12,8 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsChain;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
-import com.lowdragmc.entitystudio.core.physics.Provenance;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
+import com.lowdragmc.entitystudio.core.physics.Provenance;
 import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.gui.editor.clip.AdditiveBake;
 import com.lowdragmc.entitystudio.gui.editor.configurator.CommitTextRow;
@@ -40,12 +40,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -55,6 +49,11 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * <b>Details</b> of the physics asset editor — UE's: the asset with nothing selected, the selected bodies' fields, the
@@ -74,6 +73,7 @@ public class PhysicsDetailsPanel extends UIElement {
     private final Inspector inspector = new Inspector();
     private FieldRows.Edits edits = (name, source, mutation) -> mutation.run();
     private Supplier<@Nullable IResourcePath> assetPath = () -> null;
+
     @Nullable
     private String builtSignature;
     /**
@@ -141,8 +141,12 @@ public class PhysicsDetailsPanel extends UIElement {
     /** What the rows are built of — not their values, which the rows read for themselves. */
     private String signature() {
         StringBuilder out = new StringBuilder();
-        out.append(state.writable).append('|').append(state.document.previewSubject()).append('|')
-                .append(preview.previewedSkeleton() == null).append('|');
+        out.append(state.writable)
+                .append('|')
+                .append(state.document.previewSubject())
+                .append('|')
+                .append(preview.previewedSkeleton() == null)
+                .append('|');
         if (assetOnly || state.selection().isEmpty()) {
             out.append(missingBones().isEmpty());
             for (CollisionGroup group : state.asset().collisionGroups) {
@@ -157,18 +161,28 @@ public class PhysicsDetailsPanel extends UIElement {
         }
         out.append(state.selection()).append('|');
         for (PhysicsBody body : bodies()) {
-            out.append(body.overrideMass).append(body.sleepFamily == PhysicsBody.SleepFamily.CUSTOM)
-                    .append(body.shapes.isEmpty()).append(body.provenance.source).append(body.provenance.overrides()).append(';');
+            out.append(body.overrideMass)
+                    .append(body.sleepFamily == PhysicsBody.SleepFamily.CUSTOM)
+                    .append(body.shapes.isEmpty())
+                    .append(body.provenance.source)
+                    .append(body.provenance.overrides())
+                    .append(';');
         }
         // what a chain made: which parts are the author's shows on their rows
         for (PhysicsConstraint constraint : constraints()) {
-            out.append(constraint.provenance.source).append(constraint.provenance.overrides()).append(';');
+            out.append(constraint.provenance.source)
+                    .append(constraint.provenance.overrides())
+                    .append(';');
         }
         out.append('|').append(shapeKinds()).append('|').append(missingBones().isEmpty());
         out.append('|').append(state.constraintProfile()).append('|').append(state.animationProfile());
         for (PhysicsBody body : bodies()) {
-            PhysicalAnimationSettings pull = state.animationProfile() == null ? null : body.physicalAnimation.get(state.animationProfile());
-            out.append(pull == null ? "-" : pull.local + "" + pull.orientation.mode.ordinal() + pull.position.mode.ordinal());
+            PhysicalAnimationSettings pull =
+                    state.animationProfile() == null ? null : body.physicalAnimation.get(state.animationProfile());
+            out.append(
+                    pull == null
+                            ? "-"
+                            : pull.local + "" + pull.orientation.mode.ordinal() + pull.position.mode.ordinal());
         }
         // the group rows list the groups: one added, removed or renamed is another set of rows
         for (CollisionGroup group : state.asset().collisionGroups) {
@@ -178,11 +192,23 @@ public class PhysicsDetailsPanel extends UIElement {
         if (!constraints.isEmpty()) {
             // which rows a constraint's pane has: the drives its mode uses, and each spring's two numbers by its mode
             ConstraintProfile p = profiles().getLast();
-            out.append('|').append(allEditable()).append(wording()).append(p.angularDriveMode).append(p.swingLimitSettings.soft)
-                    .append(p.twistLimitSettings.soft).append(p.linearLimitSettings.soft);
-            for (SpringSetting spring : List.of(p.swingLimitSettings.spring, p.twistLimitSettings.spring,
-                    p.linearLimitSettings.spring, p.slerpDrive.spring, p.twistDrive.spring, p.swingDrive.spring,
-                    p.linearDriveX.spring, p.linearDriveY.spring, p.linearDriveZ.spring)) {
+            out.append('|')
+                    .append(allEditable())
+                    .append(wording())
+                    .append(p.angularDriveMode)
+                    .append(p.swingLimitSettings.soft)
+                    .append(p.twistLimitSettings.soft)
+                    .append(p.linearLimitSettings.soft);
+            for (SpringSetting spring : List.of(
+                    p.swingLimitSettings.spring,
+                    p.twistLimitSettings.spring,
+                    p.linearLimitSettings.spring,
+                    p.slerpDrive.spring,
+                    p.twistDrive.spring,
+                    p.swingDrive.spring,
+                    p.linearDriveX.spring,
+                    p.linearDriveY.spring,
+                    p.linearDriveZ.spring)) {
                 out.append(spring.mode.ordinal());
             }
         }
@@ -212,8 +238,8 @@ public class PhysicsDetailsPanel extends UIElement {
             }
             List<String> bare = state.selectedBonesWithoutBody();
             if (!bare.isEmpty()) {
-                father.addConfigurator(note(() -> Component.translatable("es.physics.bone.no_body", String.join(", ", bare)),
-                        TEXT_DIM));
+                father.addConfigurator(note(
+                        () -> Component.translatable("es.physics.bone.no_body", String.join(", ", bare)), TEXT_DIM));
             }
         }));
     }
@@ -328,27 +354,41 @@ public class PhysicsDetailsPanel extends UIElement {
     private void assetGroups(ConfiguratorGroup father) {
         ConfiguratorGroup group = new ConfiguratorGroup("es.physics.group.asset", false);
         // a view setting the sidecar keeps, not an edit: no undo, no dirty flag
-        group.addConfigurator(ConfiguratorLayouts.shrinkLabel(PreviewRows.subjectRow("es.preview.subject",
-                () -> state.document.previewSubject(), this::choosePreview)));
-        Configurator animation = InspectorFields.assetRef("es.physics.asset.preview_animation", ESAssetKinds.CLIP,
-                () -> state.document.previewAnimation(), this::choosePreviewAnimation);
+        group.addConfigurator(ConfiguratorLayouts.shrinkLabel(PreviewRows.subjectRow(
+                "es.preview.subject", () -> state.document.previewSubject(), this::choosePreview)));
+        Configurator animation = InspectorFields.assetRef(
+                "es.physics.asset.preview_animation",
+                ESAssetKinds.CLIP,
+                () -> state.document.previewAnimation(),
+                this::choosePreviewAnimation);
         animation.setTips("es.physics.asset.preview_animation.tips");
         group.addConfigurator(ConfiguratorLayouts.shrinkLabel(animation));
-        group.addConfigurator(note(() -> preview.previewedSkeleton() == null
-                ? Component.translatable("es.physics.asset.no_preview") : Component.empty(), WARNING));
+        group.addConfigurator(note(
+                () -> preview.previewedSkeleton() == null
+                        ? Component.translatable("es.physics.asset.no_preview")
+                        : Component.empty(),
+                WARNING));
         group.addConfigurator(note(this::summary, TEXT_DIM));
-        group.addConfigurator(FieldRows.row(PhysicsAsset.class, "solverType", () -> List.of(state.asset()), edits,
+        group.addConfigurator(FieldRows.row(
+                PhysicsAsset.class, "solverType", () -> List.of(state.asset()), edits, assetOnly ? "page" : ""));
+        group.addConfigurator(FieldRows.row(
+                PhysicsAsset.class,
+                "notForDedicatedServer",
+                () -> List.of(state.asset()),
+                edits,
                 assetOnly ? "page" : ""));
-        group.addConfigurator(FieldRows.row(PhysicsAsset.class, "notForDedicatedServer",
-                () -> List.of(state.asset()), edits, assetOnly ? "page" : ""));
         group.addConfigurator(materialForAllRow());
         List<String> missing = missingBones();
         if (!missing.isEmpty()) {
             // UE offers to delete these when the asset opens; here they stay until the author says so
-            group.addConfigurator(note(() -> PhysicsText.counted("es.physics.asset.missing_bones", missingBones().size(),
-                    String.join(", ", missingBones())), WARNING));
-            group.addConfigurator(button("es.physics.asset.remove_missing", id("es_physics_remove_missing"), () ->
-                    edits.edit(Component.translatable("es.physics.edit.delete"), new Object(), () -> {
+            group.addConfigurator(note(
+                    () -> PhysicsText.counted(
+                            "es.physics.asset.missing_bones", missingBones().size(), String.join(", ", missingBones())),
+                    WARNING));
+            group.addConfigurator(button(
+                    "es.physics.asset.remove_missing",
+                    id("es_physics_remove_missing"),
+                    () -> edits.edit(Component.translatable("es.physics.edit.delete"), new Object(), () -> {
                         for (String bone : missingBones()) {
                             PhysicsAssetEdits.deleteBody(state.asset(), null, bone);
                         }
@@ -359,7 +399,8 @@ public class PhysicsDetailsPanel extends UIElement {
         father.addConfigurator(collisionGroupsGroup());
     }
 
-    // ------------------------------------------------------------------ what may shake or fly apart (doc 56 §17.14, 2e-4)
+    // ------------------------------------------------------------------ what may shake or fly apart (doc 56 §17.14,
+    // 2e-4)
 
     private List<PhysicsWarnings.Warning> warnings() {
         return preview.warnings();
@@ -367,21 +408,28 @@ public class PhysicsDetailsPanel extends UIElement {
 
     private ConfiguratorGroup warningsGroup() {
         List<PhysicsWarnings.Warning> found = warnings();
-        return group(() -> PhysicsText.counted("es.physics.warn.title", warnings().size()), "es.physics.warn.title", false,
+        return group(
+                () -> PhysicsText.counted("es.physics.warn.title", warnings().size()),
+                "es.physics.warn.title",
+                false,
                 g -> {
                     if (found.isEmpty()) {
                         g.addConfigurator(note(() -> Component.translatable("es.physics.warn.none"), TEXT_DIM));
                     }
                     for (int i = 0; i < found.size(); i++) {
                         PhysicsWarnings.Warning warning = found.get(i);
-                        g.addConfigurator(clickableNote(warning::text, id("es_physics_warning_" + i),
-                                () -> state.select(warning.select())));
+                        g.addConfigurator(clickableNote(
+                                warning::text, id("es_physics_warning_" + i), () -> state.select(warning.select())));
                         if (state.writable && !warning.pairs().isEmpty()) {
                             // these pairs alone: ] on the selection would part every pair in it
-                            g.addConfigurator(button("es.physics.warn.overlap.fix", id("es_physics_warning_fix_" + i),
-                                    () -> edits.edit(Component.translatable("es.physics.warn.overlap.fix"), new Object(),
-                                            () -> warning.pairs().forEach(pair ->
-                                                    state.asset().setPairRule(pair[0], pair[1], false)))));
+                            g.addConfigurator(button(
+                                    "es.physics.warn.overlap.fix",
+                                    id("es_physics_warning_fix_" + i),
+                                    () -> edits.edit(
+                                            Component.translatable("es.physics.warn.overlap.fix"),
+                                            new Object(),
+                                            () -> warning.pairs().forEach(pair -> state.asset()
+                                                    .setPairRule(pair[0], pair[1], false)))));
                         }
                     }
                 });
@@ -391,7 +439,10 @@ public class PhysicsDetailsPanel extends UIElement {
     private static Configurator clickableNote(Supplier<Component> text, String id, Runnable onClick) {
         Label label = new Label();
         label.bindDataSource(SupplierDataSource.of(text));
-        label.textStyle(style -> style.textColor(WARNING).textWrap(TextWrap.WRAP).adaptiveWidth(false).adaptiveHeight(true));
+        label.textStyle(style -> style.textColor(WARNING)
+                .textWrap(TextWrap.WRAP)
+                .adaptiveWidth(false)
+                .adaptiveHeight(true));
         label.layout(l -> l.widthPercent(100).paddingHorizontal(2).paddingVertical(1));
         label.style(style -> style.tooltips(Component.translatable("es.physics.warn.select.tips")));
         label.setId(id);
@@ -409,18 +460,29 @@ public class PhysicsDetailsPanel extends UIElement {
      * members collide with each other, its members picked with a click, merged into another or taken away.
      */
     private ConfiguratorGroup collisionGroupsGroup() {
-        return group(() -> PhysicsText.counted("es.physics.group.collision_groups", state.asset().collisionGroups.size()),
-                "es.physics.group.collision_groups", false, g -> {
-                    // an empty one, whose bodies are picked from each body's Collision Group row; above the list (UE's + on an
+        return group(
+                () -> PhysicsText.counted(
+                        "es.physics.group.collision_groups",
+                        state.asset().collisionGroups.size()),
+                "es.physics.group.collision_groups",
+                false,
+                g -> {
+                    // an empty one, whose bodies are picked from each body's Collision Group row; above the list (UE's
+                    // + on an
                     // array's header), so the new group does not push it from under the cursor
                     if (state.writable) {
-                        g.addConfigurator(button("es.physics.collision_group.add", id("es_physics_collision_group_add"),
-                                () -> edits.edit(Component.translatable("es.physics.edit.collision_group"), new Object(),
+                        g.addConfigurator(button(
+                                "es.physics.collision_group.add",
+                                id("es_physics_collision_group_add"),
+                                () -> edits.edit(
+                                        Component.translatable("es.physics.edit.collision_group"),
+                                        new Object(),
                                         () -> PhysicsAssetEdits.newGroup(state.asset(), List.of()))));
                     }
                     List<CollisionGroup> groups = state.asset().collisionGroups;
                     if (groups.isEmpty()) {
-                        g.addConfigurator(note(() -> Component.translatable("es.physics.collision_group.none_yet"), TEXT_DIM));
+                        g.addConfigurator(
+                                note(() -> Component.translatable("es.physics.collision_group.none_yet"), TEXT_DIM));
                     }
                     for (int i = 0; i < groups.size(); i++) {
                         g.addConfigurator(collisionGroup(i));
@@ -429,22 +491,37 @@ public class PhysicsDetailsPanel extends UIElement {
     }
 
     private ConfiguratorGroup collisionGroup(int index) {
-        Supplier<CollisionGroup> group = () -> index < state.asset().collisionGroups.size()
-                ? state.asset().collisionGroups.get(index) : new CollisionGroup();
-        return group(() -> PhysicsText.counted("es.physics.collision_group.title", group.get().bones.size(), group.get().name),
-                "es.physics.collision_group.title", false, g -> {
+        Supplier<CollisionGroup> group =
+                () -> index < state.asset().collisionGroups.size()
+                        ? state.asset().collisionGroups.get(index)
+                        : new CollisionGroup();
+        return group(
+                () -> PhysicsText.counted(
+                        "es.physics.collision_group.title", group.get().bones.size(), group.get().name),
+                "es.physics.collision_group.title",
+                false,
+                g -> {
                     g.addConfigurator(groupNameRow(group, index));
                     Object source = new Object();
-                    Component colorName = Component.translatable("es.physics.edit.set",
-                            Component.translatable("es.physics.group_field.color"));
-                    var color = new ColorConfigurator("es.physics.group_field.color",
+                    Component colorName = Component.translatable(
+                            "es.physics.edit.set", Component.translatable("es.physics.group_field.color"));
+                    var color = new ColorConfigurator(
+                            "es.physics.group_field.color",
                             () -> 0xFF000000 | group.get().color,
-                            argb -> edits.edit(colorName, source, () -> group.get().color = argb & 0xFFFFFF), 0xFF5B8DEF, true);
+                            argb -> edits.edit(colorName, source, () -> group.get().color = argb & 0xFFFFFF),
+                            0xFF5B8DEF,
+                            true);
                     color.setId(id("es_physics_collision_group_color_" + index));
                     g.addConfigurator(ConfiguratorLayouts.shrinkLabel(color));
-                    g.addConfigurator(FieldRows.row(CollisionGroup.class, "selfCollide", () -> List.of(group.get()), edits,
+                    g.addConfigurator(FieldRows.row(
+                            CollisionGroup.class,
+                            "selfCollide",
+                            () -> List.of(group.get()),
+                            edits,
                             id(Integer.toString(index))));
-                    g.addConfigurator(button("es.physics.collision_group.select", id("es_physics_collision_group_select_" + index),
+                    g.addConfigurator(button(
+                            "es.physics.collision_group.select",
+                            id("es_physics_collision_group_select_" + index),
                             () -> {
                                 List<PhysicsSelection> members = new ArrayList<>();
                                 for (String bone : group.get().bones) {
@@ -458,8 +535,12 @@ public class PhysicsDetailsPanel extends UIElement {
                         g.addConfigurator(mergeRow(group, index));
                     }
                     if (state.writable) {
-                        g.addConfigurator(button("es.physics.collision_group.delete", id("es_physics_collision_group_delete_" + index),
-                                () -> edits.edit(Component.translatable("es.physics.edit.collision_group"), new Object(),
+                        g.addConfigurator(button(
+                                "es.physics.collision_group.delete",
+                                id("es_physics_collision_group_delete_" + index),
+                                () -> edits.edit(
+                                        Component.translatable("es.physics.edit.collision_group"),
+                                        new Object(),
                                         () -> PhysicsAssetEdits.deleteGroup(state.asset(), group.get().name))));
                     }
                 });
@@ -467,7 +548,8 @@ public class PhysicsDetailsPanel extends UIElement {
 
     /** A group's name, once typed; one another group has is not taken — groups are told apart by it. */
     private Configurator groupNameRow(Supplier<CollisionGroup> group, int index) {
-        Component editName = Component.translatable("es.physics.edit.set", Component.translatable("es.physics.group_field.name"));
+        Component editName =
+                Component.translatable("es.physics.edit.set", Component.translatable("es.physics.group_field.name"));
         Configurator row = CommitTextRow.row("es.physics.group_field.name", () -> group.get().name, wanted -> {
             if (wanted.isEmpty() || PhysicsAssetEdits.group(state.asset(), wanted) != null) {
                 return;
@@ -488,15 +570,23 @@ public class PhysicsDetailsPanel extends UIElement {
                 others.add(other.name);
             }
         }
-        var row = new SelectorConfigurator<>("es.physics.collision_group.merge",
-                () -> "", into -> {
+        var row = new SelectorConfigurator<>(
+                "es.physics.collision_group.merge",
+                () -> "",
+                into -> {
                     if (into == null || into.isEmpty()) {
                         return;
                     }
                     String from = group.get().name;
-                    edits.edit(Component.translatable("es.physics.edit.collision_group"), new Object(),
+                    edits.edit(
+                            Component.translatable("es.physics.edit.collision_group"),
+                            new Object(),
                             () -> PhysicsAssetEdits.mergeGroup(state.asset(), from, into));
-                }, "", true, others, name -> name.isEmpty() ? "es.physics.collision_group.merge.pick" : name);
+                },
+                "",
+                true,
+                others,
+                name -> name.isEmpty() ? "es.physics.collision_group.merge.pick" : name);
         row.setTips("es.physics.collision_group.merge.tips");
         row.setId(id("es_physics_collision_group_merge_" + index));
         return ConfiguratorLayouts.shrinkLabel(row);
@@ -509,13 +599,19 @@ public class PhysicsDetailsPanel extends UIElement {
         for (CollisionGroup group : state.asset().collisionGroups) {
             names.add(group.name);
         }
-        var row = new SelectorConfigurator<>("es.physics.body.collision_group",
+        var row = new SelectorConfigurator<>(
+                "es.physics.body.collision_group",
                 () -> {
                     List<PhysicsBody> bodies = bodies();
-                    CollisionGroup group = bodies.isEmpty() ? null : state.asset().groupOf(bodies.getLast().bone);
+                    CollisionGroup group =
+                            bodies.isEmpty() ? null : state.asset().groupOf(bodies.getLast().bone);
                     return group == null ? "" : group.name;
-                }, chosen -> run.moveToCollisionGroup(chosen == null || chosen.isEmpty() ? null : chosen),
-                "", true, names, name -> name.isEmpty() ? "es.physics.collision_group.no_group" : name);
+                },
+                chosen -> run.moveToCollisionGroup(chosen == null || chosen.isEmpty() ? null : chosen),
+                "",
+                true,
+                names,
+                name -> name.isEmpty() ? "es.physics.collision_group.no_group" : name);
         row.setTips("es.physics.body.collision_group.tips");
         row.setId("es_physics_body_collision_group");
         return ConfiguratorLayouts.shrinkLabel(row);
@@ -524,9 +620,11 @@ public class PhysicsDetailsPanel extends UIElement {
     /** UE's toolbar Physical Material: one material for every body at once; it reads blank while they differ. */
     private Configurator materialForAllRow() {
         Object source = new Object();
-        Component name = Component.translatable("es.physics.edit.set",
-                Component.translatable("es.physics.asset.material_for_all"));
-        Configurator row = InspectorFields.assetRef("es.physics.asset.material_for_all", ESAssetKinds.PHYSICAL_MATERIAL,
+        Component name = Component.translatable(
+                "es.physics.edit.set", Component.translatable("es.physics.asset.material_for_all"));
+        Configurator row = InspectorFields.assetRef(
+                "es.physics.asset.material_for_all",
+                ESAssetKinds.PHYSICAL_MATERIAL,
                 () -> {
                     List<PhysicsBody> bodies = state.asset().bodies;
                     String first = bodies.isEmpty() ? null : bodies.getFirst().physicalMaterial;
@@ -596,7 +694,11 @@ public class PhysicsDetailsPanel extends UIElement {
             shapes += body.shapes.size();
             mass += PhysicsMasses.of(body);
         }
-        return Component.translatable("es.physics.asset.summary", asset.bodies.size(), shapes, asset.constraints.size(),
+        return Component.translatable(
+                "es.physics.asset.summary",
+                asset.bodies.size(),
+                shapes,
+                asset.constraints.size(),
                 PhysicsMasses.format(mass));
     }
 
@@ -631,11 +733,16 @@ public class PhysicsDetailsPanel extends UIElement {
             if (last.overrideMass) {
                 g.addConfigurator(bodyRow("massKg"));
             } else {
-                g.addConfigurator(note(() -> {
-                    List<PhysicsBody> bodies = bodies();
-                    return bodies.isEmpty() ? Component.empty() : Component.translatable("es.physics.body.mass.computed",
-                            PhysicsMasses.format(PhysicsMasses.of(bodies.getLast())));
-                }, TEXT_DIM));
+                g.addConfigurator(note(
+                        () -> {
+                            List<PhysicsBody> bodies = bodies();
+                            return bodies.isEmpty()
+                                    ? Component.empty()
+                                    : Component.translatable(
+                                            "es.physics.body.mass.computed",
+                                            PhysicsMasses.format(PhysicsMasses.of(bodies.getLast())));
+                        },
+                        TEXT_DIM));
             }
             g.addConfigurator(bodyRow("massScale"));
             g.addConfigurator(bodyRow("centerOfMassNudge"));
@@ -658,7 +765,9 @@ public class PhysicsDetailsPanel extends UIElement {
             if (commands != null) {
                 g.addConfigurator(bodyGroupRow(commands));
                 if (state.writable) {
-                    g.addConfigurator(button("es.physics.collision_group.new", "es_physics_collision_group_new",
+                    g.addConfigurator(button(
+                            "es.physics.collision_group.new",
+                            "es_physics_collision_group_new",
                             commands::newCollisionGroup));
                 }
             }
@@ -684,10 +793,14 @@ public class PhysicsDetailsPanel extends UIElement {
         }
         List<PhysicsBody> bodies = bodies();
         boolean allIn = bodies.stream().allMatch(body -> body.physicalAnimation.containsKey(profile));
-        father.addConfigurator(group(() -> Component.translatable("es.physics.group.physical_animation.of", profile),
-                "es.physics.group.physical_animation", false, g -> {
+        father.addConfigurator(group(
+                () -> Component.translatable("es.physics.group.physical_animation.of", profile),
+                "es.physics.group.physical_animation",
+                false,
+                g -> {
                     if (!allIn) {
-                        g.addConfigurator(note(() -> Component.translatable("es.physics.animation.not_in_profile", profile), WARNING));
+                        g.addConfigurator(note(
+                                () -> Component.translatable("es.physics.animation.not_in_profile", profile), WARNING));
                         return;
                     }
                     Supplier<List<PhysicalAnimationSettings>> settings = () -> {
@@ -700,16 +813,26 @@ public class PhysicsDetailsPanel extends UIElement {
                         }
                         return out;
                     };
-                    PhysicalAnimationSettings last = bodies.getLast().physicalAnimation.get(profile);
+                    PhysicalAnimationSettings last =
+                            bodies.getLast().physicalAnimation.get(profile);
                     g.addConfigurator(FieldRows.row(PhysicalAnimationSettings.class, "local", settings, edits));
                     g.addConfigurator(note(() -> Component.translatable("es.physics.animation.orientation"), TEXT_DIM));
-                    springRows(g, "animation_orientation", () -> mapped(settings, s -> s.orientation), last.orientation, edits);
+                    springRows(
+                            g,
+                            "animation_orientation",
+                            () -> mapped(settings, s -> s.orientation),
+                            last.orientation,
+                            edits);
                     if (!last.local) {
-                        g.addConfigurator(note(() -> Component.translatable("es.physics.animation.position"), TEXT_DIM));
-                        springRows(g, "animation_position", () -> mapped(settings, s -> s.position), last.position, edits);
+                        g.addConfigurator(
+                                note(() -> Component.translatable("es.physics.animation.position"), TEXT_DIM));
+                        springRows(
+                                g, "animation_position", () -> mapped(settings, s -> s.position), last.position, edits);
                     }
-                    g.addConfigurator(FieldRows.row(PhysicalAnimationSettings.class, "maxLinearForce", settings, edits));
-                    g.addConfigurator(FieldRows.row(PhysicalAnimationSettings.class, "maxAngularForce", settings, edits));
+                    g.addConfigurator(
+                            FieldRows.row(PhysicalAnimationSettings.class, "maxLinearForce", settings, edits));
+                    g.addConfigurator(
+                            FieldRows.row(PhysicalAnimationSettings.class, "maxAngularForce", settings, edits));
                 }));
     }
 
@@ -724,7 +847,8 @@ public class PhysicsDetailsPanel extends UIElement {
     private Supplier<Component> bodiesTitle() {
         return () -> {
             List<PhysicsBody> bodies = bodies();
-            return bodies.size() == 1 ? Component.translatable("es.physics.group.body.one", bodies.getFirst().bone)
+            return bodies.size() == 1
+                    ? Component.translatable("es.physics.group.body.one", bodies.getFirst().bone)
                     : Component.translatable("es.physics.group.body.many", bodies.size());
         };
     }
@@ -736,20 +860,61 @@ public class PhysicsDetailsPanel extends UIElement {
     }
 
     /** What made a body writes, by its rows' fields — a row's label bold where it is the author's (doc 56 §17.14) */
-    private static final Map<String, String> BODY_PARTS = Map.of("physicsType", Provenance.TYPE,
-            "overrideMass", Provenance.MASS, "massKg", Provenance.MASS, "massScale", Provenance.MASS,
-            "linearDamping", Provenance.DAMPING, "angularDamping", Provenance.DAMPING, "gravityScale", Provenance.GRAVITY);
-    private static final Map<String, String> JOINT_PARTS = Map.of("twistMotion", Provenance.TWIST,
-            "lowerTwistLimit", Provenance.TWIST, "upperTwistLimit", Provenance.TWIST, "swing1Motion", Provenance.SWING1,
-            "swing1Limit", Provenance.SWING1, "swing2Motion", Provenance.SWING2, "swing2Limit", Provenance.SWING2,
-            "angularDriveMode", Provenance.DRIVE);
+    private static final Map<String, String> BODY_PARTS = Map.of(
+            "physicsType",
+            Provenance.TYPE,
+            "overrideMass",
+            Provenance.MASS,
+            "massKg",
+            Provenance.MASS,
+            "massScale",
+            Provenance.MASS,
+            "linearDamping",
+            Provenance.DAMPING,
+            "angularDamping",
+            Provenance.DAMPING,
+            "gravityScale",
+            Provenance.GRAVITY);
+
+    private static final Map<String, String> JOINT_PARTS = Map.of(
+            "twistMotion",
+            Provenance.TWIST,
+            "lowerTwistLimit",
+            Provenance.TWIST,
+            "upperTwistLimit",
+            Provenance.TWIST,
+            "swing1Motion",
+            Provenance.SWING1,
+            "swing1Limit",
+            Provenance.SWING1,
+            "swing2Motion",
+            Provenance.SWING2,
+            "swing2Limit",
+            Provenance.SWING2,
+            "angularDriveMode",
+            Provenance.DRIVE);
     /** Each such part as the Details name it */
-    private static final Map<String, String> PART_NAMES = Map.of(Provenance.SHAPES, "es.physics.part.shapes",
-            Provenance.TYPE, "es.physics.part.type", Provenance.MASS, "es.physics.part.mass",
-            Provenance.DAMPING, "es.physics.part.damping", Provenance.GRAVITY, "es.physics.part.gravity",
-            Provenance.FRAMES, "es.physics.part.frames",
-            Provenance.TWIST, "es.physics.part.twist", Provenance.SWING1, "es.physics.part.swing1",
-            Provenance.SWING2, "es.physics.part.swing2", Provenance.DRIVE, "es.physics.part.drive");
+    private static final Map<String, String> PART_NAMES = Map.of(
+            Provenance.SHAPES,
+            "es.physics.part.shapes",
+            Provenance.TYPE,
+            "es.physics.part.type",
+            Provenance.MASS,
+            "es.physics.part.mass",
+            Provenance.DAMPING,
+            "es.physics.part.damping",
+            Provenance.GRAVITY,
+            "es.physics.part.gravity",
+            Provenance.FRAMES,
+            "es.physics.part.frames",
+            Provenance.TWIST,
+            "es.physics.part.twist",
+            Provenance.SWING1,
+            "es.physics.part.swing1",
+            Provenance.SWING2,
+            "es.physics.part.swing2",
+            Provenance.DRIVE,
+            "es.physics.part.drive");
 
     /** The row's label bold when that part of what a chain made is the author's now — Unity's prefab overrides. */
     private static Configurator marked(Configurator row, @Nullable String part, Provenance provenance) {
@@ -770,26 +935,34 @@ public class PhysicsDetailsPanel extends UIElement {
             return;
         }
         String chainId = chain.id;
-        g.addConfigurator(note(() -> {
-            Provenance now = last.get();
-            PhysicsChain of = now == null ? null : state.asset().chainOf(now);
-            if (of == null) {
-                return Component.empty();
-            }
-            if (now.overrides().isEmpty()) {
-                return Component.translatable("es.physics.chain.member", of.name);
-            }
-            List<String> parts = new ArrayList<>();
-            for (String part : now.overrides()) {
-                parts.add(Component.translatable(PART_NAMES.getOrDefault(part, part)).getString());
-            }
-            return Component.translatable("es.physics.chain.member_edited", of.name, String.join(", ", parts));
-        }, TEXT_DIM));
+        g.addConfigurator(note(
+                () -> {
+                    Provenance now = last.get();
+                    PhysicsChain of = now == null ? null : state.asset().chainOf(now);
+                    if (of == null) {
+                        return Component.empty();
+                    }
+                    if (now.overrides().isEmpty()) {
+                        return Component.translatable("es.physics.chain.member", of.name);
+                    }
+                    List<String> parts = new ArrayList<>();
+                    for (String part : now.overrides()) {
+                        parts.add(Component.translatable(PART_NAMES.getOrDefault(part, part))
+                                .getString());
+                    }
+                    return Component.translatable("es.physics.chain.member_edited", of.name, String.join(", ", parts));
+                },
+                TEXT_DIM));
         if (state.writable && !provenance.overrides().isEmpty()) {
-            g.addConfigurator(button("es.physics.chain.give_back", "es.physics.chain.give_back.tips",
-                    id("es_physics_chain_give_back"), commands::giveBackToChains));
+            g.addConfigurator(button(
+                    "es.physics.chain.give_back",
+                    "es.physics.chain.give_back.tips",
+                    id("es_physics_chain_give_back"),
+                    commands::giveBackToChains));
         }
-        g.addConfigurator(button("es.physics.chain.select_member", id("es_physics_chain_select_member"),
+        g.addConfigurator(button(
+                "es.physics.chain.select_member",
+                id("es_physics_chain_select_member"),
                 () -> commands.selectChain(chainId)));
     }
 
@@ -808,8 +981,11 @@ public class PhysicsDetailsPanel extends UIElement {
 
     private Configurator materialRow() {
         Object source = new Object();
-        Component name = Component.translatable("es.physics.edit.set", Component.translatable("es.physics.body.physical_material"));
-        Configurator row = InspectorFields.assetRef("es.physics.body.physical_material", ESAssetKinds.PHYSICAL_MATERIAL,
+        Component name = Component.translatable(
+                "es.physics.edit.set", Component.translatable("es.physics.body.physical_material"));
+        Configurator row = InspectorFields.assetRef(
+                "es.physics.body.physical_material",
+                ESAssetKinds.PHYSICAL_MATERIAL,
                 () -> {
                     List<PhysicsBody> bodies = bodies();
                     String ref = bodies.isEmpty() ? null : bodies.getLast().physicalMaterial;
@@ -827,34 +1003,40 @@ public class PhysicsDetailsPanel extends UIElement {
     // ------------------------------------------------------------------ shapes
 
     private ConfiguratorGroup shapeGroup() {
-        return group(() -> {
-            List<PhysicsShape> shapes = shapes();
-            if (shapes.size() != 1) {
-                return Component.translatable("es.physics.group.shape.many", shapes.size());
-            }
-            PhysicsShape shape = shapes.getFirst();
-            return Component.translatable("es.physics.group.shape.one", PhysicsTreePanel.kindName(shape.kind));
-        }, "es.physics.group.shape", g -> {
-            g.addConfigurator(shapeRow("name"));
-            g.addConfigurator(shapeRow("center"));
-            g.addConfigurator(rotationRow());
-            Set<PhysicsShape.Kind> kinds = shapeKinds();
-            // only the sizes every selected shape has: a row that changes nothing on half the selection is a trap
-            if (kinds.equals(EnumSet.of(PhysicsShape.Kind.BOX))) {
-                g.addConfigurator(shapeRow("halfExtents"));
-            }
-            if (!kinds.isEmpty() && EnumSet.of(PhysicsShape.Kind.SPHERE, PhysicsShape.Kind.CAPSULE).containsAll(kinds)) {
-                g.addConfigurator(shapeRow("radius"));
-            }
-            if (kinds.equals(EnumSet.of(PhysicsShape.Kind.CAPSULE))) {
-                g.addConfigurator(shapeRow("halfHeight"));
-            }
-            if (kinds.contains(PhysicsShape.Kind.CONVEX)) {
-                g.addConfigurator(note(() -> Component.translatable("es.physics.shape.convex_note"), TEXT_DIM));
-            }
-            g.addConfigurator(shapeRow("contributeToMass"));
-            g.addConfigurator(shapeRow("collisionEnabled"));
-        });
+        return group(
+                () -> {
+                    List<PhysicsShape> shapes = shapes();
+                    if (shapes.size() != 1) {
+                        return Component.translatable("es.physics.group.shape.many", shapes.size());
+                    }
+                    PhysicsShape shape = shapes.getFirst();
+                    return Component.translatable("es.physics.group.shape.one", PhysicsTreePanel.kindName(shape.kind));
+                },
+                "es.physics.group.shape",
+                g -> {
+                    g.addConfigurator(shapeRow("name"));
+                    g.addConfigurator(shapeRow("center"));
+                    g.addConfigurator(rotationRow());
+                    Set<PhysicsShape.Kind> kinds = shapeKinds();
+                    // only the sizes every selected shape has: a row that changes nothing on half the selection is a
+                    // trap
+                    if (kinds.equals(EnumSet.of(PhysicsShape.Kind.BOX))) {
+                        g.addConfigurator(shapeRow("halfExtents"));
+                    }
+                    if (!kinds.isEmpty()
+                            && EnumSet.of(PhysicsShape.Kind.SPHERE, PhysicsShape.Kind.CAPSULE)
+                                    .containsAll(kinds)) {
+                        g.addConfigurator(shapeRow("radius"));
+                    }
+                    if (kinds.equals(EnumSet.of(PhysicsShape.Kind.CAPSULE))) {
+                        g.addConfigurator(shapeRow("halfHeight"));
+                    }
+                    if (kinds.contains(PhysicsShape.Kind.CONVEX)) {
+                        g.addConfigurator(note(() -> Component.translatable("es.physics.shape.convex_note"), TEXT_DIM));
+                    }
+                    g.addConfigurator(shapeRow("contributeToMass"));
+                    g.addConfigurator(shapeRow("collisionEnabled"));
+                });
     }
 
     private Configurator shapeRow(String field) {
@@ -872,13 +1054,18 @@ public class PhysicsDetailsPanel extends UIElement {
     }
 
     private Configurator rotationRow() {
-        return eulerRow("es.physics.shape.rotation", "", () -> {
-            List<Quaternionf> rotations = new ArrayList<>();
-            for (PhysicsShape shape : shapes()) {
-                rotations.add(shape.rotation);
-            }
-            return rotations;
-        }, shapeEdits(), typedEuler);
+        return eulerRow(
+                "es.physics.shape.rotation",
+                "",
+                () -> {
+                    List<Quaternionf> rotations = new ArrayList<>();
+                    for (PhysicsShape shape : shapes()) {
+                        rotations.add(shape.rotation);
+                    }
+                    return rotations;
+                },
+                shapeEdits(),
+                typedEuler);
     }
 
     /**
@@ -887,40 +1074,51 @@ public class PhysicsDetailsPanel extends UIElement {
      *
      * @param rotations the selected objects' rotations themselves, set in place
      */
-    private static Configurator eulerRow(String nameKey, String idSuffix, Supplier<List<Quaternionf>> rotations,
-                                         FieldRows.Edits edits, Vector3f draft) {
+    private static Configurator eulerRow(
+            String nameKey,
+            String idSuffix,
+            Supplier<List<Quaternionf>> rotations,
+            FieldRows.Edits edits,
+            Vector3f draft) {
         Object source = new Object();
         Component name = Component.translatable("es.physics.edit.set", Component.translatable(nameKey));
         @SuppressWarnings("unchecked")
-        var accessor = (IConfiguratorAccessor<Vector3f>)
-                ConfiguratorAccessors.findByType(Vector3f.class);
-        Configurator row = accessor.create(nameKey, () -> {
-            List<Quaternionf> all = rotations.get();
-            if (all.isEmpty()) {
-                return new Vector3f();
-            }
-            Quaternionf rotation = all.getLast();
-            if (!sameRotation(AdditiveBake.eulerToQuaternion(new float[]{draft.x, draft.y, draft.z}), rotation)) {
-                float[] euler = AdditiveBake.quaternionToEuler(rotation);
-                draft.set(euler[0], euler[1], euler[2]);
-            }
-            return new Vector3f(draft);
-        }, degrees -> edits.edit(name, source, () -> {
-            // only the axis that was typed: each other selected object keeps its own angles about the rest
-            Vector3f shown = new Vector3f(draft);
-            List<Quaternionf> all = rotations.get();
-            for (Quaternionf rotation : all) {
-                float[] own = rotation == all.getLast() ? new float[]{shown.x, shown.y, shown.z}
-                        : AdditiveBake.quaternionToEuler(rotation);
-                for (int axis = 0; axis < 3; axis++) {
-                    if (degrees.get(axis) != shown.get(axis)) {
-                        own[axis] = degrees.get(axis);
+        var accessor = (IConfiguratorAccessor<Vector3f>) ConfiguratorAccessors.findByType(Vector3f.class);
+        Configurator row = accessor.create(
+                nameKey,
+                () -> {
+                    List<Quaternionf> all = rotations.get();
+                    if (all.isEmpty()) {
+                        return new Vector3f();
                     }
-                }
-                rotation.set(AdditiveBake.eulerToQuaternion(own));
-            }
-            draft.set(degrees);
-        }), true, null, null);
+                    Quaternionf rotation = all.getLast();
+                    if (!sameRotation(
+                            AdditiveBake.eulerToQuaternion(new float[] {draft.x, draft.y, draft.z}), rotation)) {
+                        float[] euler = AdditiveBake.quaternionToEuler(rotation);
+                        draft.set(euler[0], euler[1], euler[2]);
+                    }
+                    return new Vector3f(draft);
+                },
+                degrees -> edits.edit(name, source, () -> {
+                    // only the axis that was typed: each other selected object keeps its own angles about the rest
+                    Vector3f shown = new Vector3f(draft);
+                    List<Quaternionf> all = rotations.get();
+                    for (Quaternionf rotation : all) {
+                        float[] own = rotation == all.getLast()
+                                ? new float[] {shown.x, shown.y, shown.z}
+                                : AdditiveBake.quaternionToEuler(rotation);
+                        for (int axis = 0; axis < 3; axis++) {
+                            if (degrees.get(axis) != shown.get(axis)) {
+                                own[axis] = degrees.get(axis);
+                            }
+                        }
+                        rotation.set(AdditiveBake.eulerToQuaternion(own));
+                    }
+                    draft.set(degrees);
+                }),
+                true,
+                null,
+                null);
         row.setTips(nameKey + ".tips");
         String id = nameKey.replace('.', '_');
         row.setId(idSuffix.isEmpty() ? id : id + "_" + idSuffix);
@@ -931,6 +1129,7 @@ public class PhysicsDetailsPanel extends UIElement {
 
     /** What the constraint rotation rows show as typed, as {@link #typedEuler} is for shapes */
     private final Vector3f childEuler = new Vector3f();
+
     private final Vector3f parentEuler = new Vector3f();
     private final Vector3f targetEuler = new Vector3f();
 
@@ -941,38 +1140,56 @@ public class PhysicsDetailsPanel extends UIElement {
             if (constraints.size() == 1) {
                 g.addConfigurator(constraintNameRow());
             }
-            g.addConfigurator(note(() -> {
-                List<PhysicsConstraint> now = constraints();
-                if (now.size() != 1) {
-                    return Component.empty();
-                }
-                return Component.translatable("es.physics.constraint.ends", now.getFirst().childBone, now.getFirst().parentBone);
-            }, TEXT_DIM));
+            g.addConfigurator(note(
+                    () -> {
+                        List<PhysicsConstraint> now = constraints();
+                        if (now.size() != 1) {
+                            return Component.empty();
+                        }
+                        return Component.translatable(
+                                "es.physics.constraint.ends", now.getFirst().childBone, now.getFirst().parentBone);
+                    },
+                    TEXT_DIM));
             chainRows(g, () -> constraints().isEmpty() ? null : constraints().getLast().provenance);
             if (state.constraintProfile() != null) {
                 // UE's Constraint category header: whether the joints are in the profile being edited
                 boolean in = allEditable();
-                g.addConfigurator(note(() -> Component.translatable(in ? "es.physics.constraint.in_profile"
-                        : "es.physics.constraint.not_in_profile", String.valueOf(state.constraintProfile())), in ? TEXT_DIM : WARNING));
+                g.addConfigurator(note(
+                        () -> Component.translatable(
+                                in ? "es.physics.constraint.in_profile" : "es.physics.constraint.not_in_profile",
+                                String.valueOf(state.constraintProfile())),
+                        in ? TEXT_DIM : WARNING));
             }
         }));
         father.addConfigurator(group(null, "es.physics.group.constraint_frames", false, g -> {
             g.addConfigurator(FieldRows.row(PhysicsConstraint.class, "childPosition", this::constraints, jointEdits));
-            g.addConfigurator(eulerRow("es.physics.constraint.child_rotation", "", rotations(c -> c.childRotation),
-                    jointEdits, childEuler));
+            g.addConfigurator(eulerRow(
+                    "es.physics.constraint.child_rotation",
+                    "",
+                    rotations(c -> c.childRotation),
+                    jointEdits,
+                    childEuler));
             g.addConfigurator(FieldRows.row(PhysicsConstraint.class, "parentPosition", this::constraints, jointEdits));
-            g.addConfigurator(eulerRow("es.physics.constraint.parent_rotation", "", rotations(c -> c.parentRotation),
-                    jointEdits, parentEuler));
+            g.addConfigurator(eulerRow(
+                    "es.physics.constraint.parent_rotation",
+                    "",
+                    rotations(c -> c.parentRotation),
+                    jointEdits,
+                    parentEuler));
             if (state.writable && commands != null) {
                 // UE's Snap (Ctrl+P) and Reset (Alt+P); the four parts of a snap are on the right-click menu
                 PhysicsAssetCommands run = commands;
-                g.addConfigurator(button("es.physics.constraint.snap", "es_physics_constraint_snap",
+                g.addConfigurator(button(
+                        "es.physics.constraint.snap",
+                        "es_physics_constraint_snap",
                         () -> run.snap(ConstraintEdits.SNAP_ALL)));
                 g.addConfigurator(button("es.physics.constraint.reset", "es_physics_constraint_reset", run::reset));
             }
         }));
-        // the settings' groups, shown but taking no input while a selected joint is not in the profile being edited. ⚠️ Not
-        // dimmed with opacity: below 1 LDLib2 draws the group through a layer, and in this pane that layer came out empty
+        // the settings' groups, shown but taking no input while a selected joint is not in the profile being edited. ⚠️
+        // Not
+        // dimmed with opacity: below 1 LDLib2 draws the group through a layer, and in this pane that layer came out
+        // empty
         boolean editable = allEditable();
         Consumer<ConfiguratorGroup> add = g -> {
             if (!editable) {
@@ -984,10 +1201,11 @@ public class PhysicsDetailsPanel extends UIElement {
             g.addConfigurator(wordingRow());
             switch (wording()) {
                 case CONE -> {
-                    g.addConfigurator(angleRow("es.physics.constraint.cone_angle", "cone", 0, 180, p -> p.swing1Limit, (p, v) -> {
-                        p.swing1Limit = v;
-                        p.swing2Limit = v;
-                    }));
+                    g.addConfigurator(
+                            angleRow("es.physics.constraint.cone_angle", "cone", 0, 180, p -> p.swing1Limit, (p, v) -> {
+                                p.swing1Limit = v;
+                                p.swing2Limit = v;
+                            }));
                     twistRows(g);
                 }
                 case HINGE -> {
@@ -996,9 +1214,19 @@ public class PhysicsDetailsPanel extends UIElement {
                     g.addConfigurator(profileRow("upperTwistLimit"));
                 }
                 case PATCH -> {
-                    g.addConfigurator(angleRow("es.physics.constraint.patch_yaw", "yaw", 0, 180, p -> p.swing1Limit,
+                    g.addConfigurator(angleRow(
+                            "es.physics.constraint.patch_yaw",
+                            "yaw",
+                            0,
+                            180,
+                            p -> p.swing1Limit,
                             (p, v) -> p.swing1Limit = v));
-                    g.addConfigurator(angleRow("es.physics.constraint.patch_pitch", "pitch", 0, 180, p -> p.swing2Limit,
+                    g.addConfigurator(angleRow(
+                            "es.physics.constraint.patch_pitch",
+                            "pitch",
+                            0,
+                            180,
+                            p -> p.swing2Limit,
                             (p, v) -> p.swing2Limit = v));
                     twistRows(g);
                 }
@@ -1019,18 +1247,24 @@ public class PhysicsDetailsPanel extends UIElement {
             g.addConfigurator(profileRow("linearYMotion"));
             g.addConfigurator(profileRow("linearZMotion"));
             g.addConfigurator(profileRow("linearLimit"));
-            g.addConfigurator(FieldRows.row(PhysicsConstraint.class, "scaleLinearLimits", this::constraints, jointEdits));
+            g.addConfigurator(
+                    FieldRows.row(PhysicsConstraint.class, "scaleLinearLimits", this::constraints, jointEdits));
             g.addConfigurator(limitGroup("linear", p -> p.linearLimitSettings));
         }));
         add.accept(group(null, "es.physics.group.angular_motor", true, g -> {
             g.addConfigurator(profileRow("angularDriveMode"));
-            g.addConfigurator(eulerRow("es.physics.constraint.orientation_target", "", () -> {
-                List<Quaternionf> out = new ArrayList<>();
-                for (ConstraintProfile profile : profiles()) {
-                    out.add(profile.orientationTarget);
-                }
-                return out;
-            }, settingEdits, targetEuler));
+            g.addConfigurator(eulerRow(
+                    "es.physics.constraint.orientation_target",
+                    "",
+                    () -> {
+                        List<Quaternionf> out = new ArrayList<>();
+                        for (ConstraintProfile profile : profiles()) {
+                            out.add(profile.orientationTarget);
+                        }
+                        return out;
+                    },
+                    settingEdits,
+                    targetEuler));
             g.addConfigurator(profileRow("angularVelocityTarget"));
             if (profiles().getLast().angularDriveMode == AngularDriveMode.SLERP) {
                 g.addConfigurator(driveGroup("slerp", p -> p.slerpDrive));
@@ -1047,11 +1281,24 @@ public class PhysicsDetailsPanel extends UIElement {
             g.addConfigurator(driveGroup("linear_z", p -> p.linearDriveZ));
         }));
         add.accept(group(null, "es.physics.group.constraint_behavior", true, g -> {
-            for (String field : List.of("disableCollision", "parentDominates", "massConditioning", "projection",
-                    "projectionLinearTolerance", "projectionAngularTolerance", "projectionLinearAlpha",
-                    "projectionAngularAlpha", "linearBreakable", "linearBreakThreshold",
-                    "angularBreakable", "angularBreakThreshold", "linearPlasticity", "linearPlasticityThreshold",
-                    "linearPlasticityType", "angularPlasticity", "angularPlasticityThreshold")) {
+            for (String field : List.of(
+                    "disableCollision",
+                    "parentDominates",
+                    "massConditioning",
+                    "projection",
+                    "projectionLinearTolerance",
+                    "projectionAngularTolerance",
+                    "projectionLinearAlpha",
+                    "projectionAngularAlpha",
+                    "linearBreakable",
+                    "linearBreakThreshold",
+                    "angularBreakable",
+                    "angularBreakThreshold",
+                    "linearPlasticity",
+                    "linearPlasticityThreshold",
+                    "linearPlasticityType",
+                    "angularPlasticity",
+                    "angularPlasticityThreshold")) {
                 g.addConfigurator(profileRow(field));
             }
         }));
@@ -1065,6 +1312,7 @@ public class PhysicsDetailsPanel extends UIElement {
 
     /** The author picked UE's three angles while the settings read as another way: shown so until the selection moves */
     private boolean threeAngles;
+
     private int wordingFor = -1;
 
     private LimitWording wording() {
@@ -1079,37 +1327,55 @@ public class PhysicsDetailsPanel extends UIElement {
     /** How the limits are written (doc 56 §17.2): choosing one rewrites every selected joint that way, as one step. */
     private Configurator wordingRow() {
         Object source = new Object();
-        Component name = Component.translatable("es.physics.edit.set", Component.translatable("es.physics.constraint.wording"));
+        Component name =
+                Component.translatable("es.physics.edit.set", Component.translatable("es.physics.constraint.wording"));
         @SuppressWarnings("unchecked")
-        var accessor = (IConfiguratorAccessor<LimitWording>)
-                ConfiguratorAccessors.findByType(LimitWording.class);
+        var accessor = (IConfiguratorAccessor<LimitWording>) ConfiguratorAccessors.findByType(LimitWording.class);
         // ⚠️ with the class: there is no field to read the constants off, and without one the row is a bare label
-        Configurator row = accessor.create("es.physics.constraint.wording", LimitWording.class, this::wording, chosen -> {
-            if (chosen == LimitWording.THREE_ANGLES) {
-                threeAngles = true;
-                return;
-            }
-            threeAngles = false;
-            settingEdits.edit(name, source, () -> profiles().forEach(chosen::applyTo));
-        }, true, null, null);
+        Configurator row = accessor.create(
+                "es.physics.constraint.wording",
+                LimitWording.class,
+                this::wording,
+                chosen -> {
+                    if (chosen == LimitWording.THREE_ANGLES) {
+                        threeAngles = true;
+                        return;
+                    }
+                    threeAngles = false;
+                    settingEdits.edit(name, source, () -> profiles().forEach(chosen::applyTo));
+                },
+                true,
+                null,
+                null);
         row.setTips("es.physics.constraint.wording.tips");
         row.setId("es_physics_constraint_wording");
         return ConfiguratorLayouts.shrinkLabel(row);
     }
 
     /** A number of degrees that is not one field: written to every selected joint by {@code set}. */
-    private Configurator angleRow(String nameKey, String id, float min, float max, Function<ConstraintProfile, Float> get,
-                                  BiConsumer<ConstraintProfile, Float> set) {
+    private Configurator angleRow(
+            String nameKey,
+            String id,
+            float min,
+            float max,
+            Function<ConstraintProfile, Float> get,
+            BiConsumer<ConstraintProfile, Float> set) {
         Object source = new Object();
         Component name = Component.translatable("es.physics.edit.set", Component.translatable(nameKey));
-        // ⚠️ built as a float row here: the number accessor takes its type from a field, and with none it counts in whole numbers
-        var row = new NumberConfigurator(nameKey, () -> {
-            List<ConstraintProfile> profiles = profiles();
-            return profiles.isEmpty() ? 0f : get.apply(profiles.getLast());
-        }, value -> settingEdits.edit(name, source, () -> {
-            float clamped = Math.max(min, Math.min(max, value.floatValue()));
-            profiles().forEach(p -> set.accept(p, clamped));
-        }), 0f, true);
+        // ⚠️ built as a float row here: the number accessor takes its type from a field, and with none it counts in
+        // whole numbers
+        var row = new NumberConfigurator(
+                nameKey,
+                () -> {
+                    List<ConstraintProfile> profiles = profiles();
+                    return profiles.isEmpty() ? 0f : get.apply(profiles.getLast());
+                },
+                value -> settingEdits.edit(name, source, () -> {
+                    float clamped = Math.max(min, Math.min(max, value.floatValue()));
+                    profiles().forEach(p -> set.accept(p, clamped));
+                }),
+                0f,
+                true);
         row.setRange(min, max).setWheel(1);
         row.setTips(nameKey + ".tips");
         row.setId("es_physics_constraint_" + id);
@@ -1120,8 +1386,10 @@ public class PhysicsDetailsPanel extends UIElement {
         return () -> {
             List<PhysicsConstraint> constraints = constraints();
             return constraints.size() == 1
-                    ? Component.translatable("es.physics.group.constraint.one", constraints.getFirst().parentBone,
-                    constraints.getFirst().childBone)
+                    ? Component.translatable(
+                            "es.physics.group.constraint.one",
+                            constraints.getFirst().parentBone,
+                            constraints.getFirst().childBone)
                     : Component.translatable("es.physics.group.constraint.many", constraints.size());
         };
     }
@@ -1169,8 +1437,12 @@ public class PhysicsDetailsPanel extends UIElement {
     }
 
     /** @param last the spring whose mode decides the two numbers shown — the last selected's, as every row reads */
-    private static void springRows(ConfiguratorGroup g, String which, Supplier<List<SpringSetting>> targets,
-                                   SpringSetting last, FieldRows.Edits edits) {
+    private static void springRows(
+            ConfiguratorGroup g,
+            String which,
+            Supplier<List<SpringSetting>> targets,
+            SpringSetting last,
+            FieldRows.Edits edits) {
         g.addConfigurator(FieldRows.row(SpringSetting.class, "mode", targets, edits, which));
         if (last.mode == SpringSetting.Mode.FREQUENCY) {
             g.addConfigurator(FieldRows.row(SpringSetting.class, "frequency", targets, edits, which));
@@ -1186,31 +1458,40 @@ public class PhysicsDetailsPanel extends UIElement {
      * a rename moves the selection with it; a name another joint has is refused, or a click would pick either.
      */
     private Configurator constraintNameRow() {
-        Component editName = Component.translatable("es.physics.edit.set", Component.translatable("es.physics.constraint.name"));
-        Configurator row = CommitTextRow.row("es.physics.constraint.name", () -> {
-            List<PhysicsConstraint> constraints = constraints();
-            return constraints.isEmpty() ? "" : constraints.getFirst().name;
-        }, wanted -> {
-            List<PhysicsConstraint> constraints = constraints();
-            if (constraints.size() != 1 || wanted.isEmpty() || state.asset().constraint(wanted) != null) {
-                return;
-            }
-            String old = constraints.getFirst().name;
-            List<PhysicsSelection> renamed = new ArrayList<>();
-            for (PhysicsSelection item : state.selection()) {
-                renamed.add(item.equals(new PhysicsSelection.Constraint(old)) ? new PhysicsSelection.Constraint(wanted) : item);
-            }
-            edits.edit(editName, new Object(), () -> {
-                PhysicsConstraint constraint = state.asset().constraint(old);
-                if (constraint != null) {
-                    constraint.name = wanted;
-                }
-            });
-            // a read-only asset took no rename: the selection stays on the joint there is
-            if (state.asset().constraint(wanted) != null) {
-                state.select(renamed);
-            }
-        });
+        Component editName =
+                Component.translatable("es.physics.edit.set", Component.translatable("es.physics.constraint.name"));
+        Configurator row = CommitTextRow.row(
+                "es.physics.constraint.name",
+                () -> {
+                    List<PhysicsConstraint> constraints = constraints();
+                    return constraints.isEmpty() ? "" : constraints.getFirst().name;
+                },
+                wanted -> {
+                    List<PhysicsConstraint> constraints = constraints();
+                    if (constraints.size() != 1
+                            || wanted.isEmpty()
+                            || state.asset().constraint(wanted) != null) {
+                        return;
+                    }
+                    String old = constraints.getFirst().name;
+                    List<PhysicsSelection> renamed = new ArrayList<>();
+                    for (PhysicsSelection item : state.selection()) {
+                        renamed.add(
+                                item.equals(new PhysicsSelection.Constraint(old))
+                                        ? new PhysicsSelection.Constraint(wanted)
+                                        : item);
+                    }
+                    edits.edit(editName, new Object(), () -> {
+                        PhysicsConstraint constraint = state.asset().constraint(old);
+                        if (constraint != null) {
+                            constraint.name = wanted;
+                        }
+                    });
+                    // a read-only asset took no rename: the selection stays on the joint there is
+                    if (state.asset().constraint(wanted) != null) {
+                        state.select(renamed);
+                    }
+                });
         row.setTips("es.physics.constraint.name.tips");
         row.setId("es_physics_constraint_name");
         return ConfiguratorLayouts.shrinkLabel(row);
@@ -1223,14 +1504,14 @@ public class PhysicsDetailsPanel extends UIElement {
     // ------------------------------------------------------------------ building blocks
 
     /** A group whose title follows the selection, or the plain one. */
-    private static ConfiguratorGroup group(@Nullable Supplier<Component> title, String nameKey,
-                                           Consumer<ConfiguratorGroup> rows) {
+    private static ConfiguratorGroup group(
+            @Nullable Supplier<Component> title, String nameKey, Consumer<ConfiguratorGroup> rows) {
         return group(title, nameKey, false, rows);
     }
 
     /** @param folded starts closed — a group most constraints never use */
-    static ConfiguratorGroup group(@Nullable Supplier<Component> title, String nameKey, boolean folded,
-                                           Consumer<ConfiguratorGroup> rows) {
+    static ConfiguratorGroup group(
+            @Nullable Supplier<Component> title, String nameKey, boolean folded, Consumer<ConfiguratorGroup> rows) {
         ConfiguratorGroup group = new ConfiguratorGroup(nameKey, folded);
         if (title != null) {
             group.label.bindDataSource(SupplierDataSource.of(title));
@@ -1243,7 +1524,10 @@ public class PhysicsDetailsPanel extends UIElement {
     static Configurator note(Supplier<Component> text, int color) {
         Label label = new Label();
         label.bindDataSource(SupplierDataSource.of(text));
-        label.textStyle(style -> style.textColor(color).textWrap(TextWrap.WRAP).adaptiveWidth(false).adaptiveHeight(true));
+        label.textStyle(style -> style.textColor(color)
+                .textWrap(TextWrap.WRAP)
+                .adaptiveWidth(false)
+                .adaptiveHeight(true));
         label.layout(l -> l.widthPercent(100).paddingHorizontal(2).paddingVertical(1));
         return new PanelConfigurator(label);
     }

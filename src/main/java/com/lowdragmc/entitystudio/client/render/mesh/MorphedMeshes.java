@@ -5,11 +5,10 @@ import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.MorphDeformer;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A private copy of a mesh for each renderer whose morph weights are not all zero — design doc 31
@@ -34,8 +33,7 @@ import java.util.Map;
 public final class MorphedMeshes {
 
     /** One entry per renderer that is actually being deformed. */
-    private record Key(int rendererId, Mesh mesh) {
-    }
+    private record Key(int rendererId, Mesh mesh) {}
 
     private static final class Entry {
         private final MeshRenderData data;
@@ -52,10 +50,10 @@ public final class MorphedMeshes {
     private static long frame;
     /** Deformation scratch, reused across every renderer — one mesh is deformed at a time. */
     private static float[] positions = new float[0];
+
     private static float[] normals = new float[0];
 
-    private MorphedMeshes() {
-    }
+    private MorphedMeshes() {}
 
     /**
      * Whether this renderer is deforming any of the mesh's shapes right now.
@@ -120,9 +118,7 @@ public final class MorphedMeshes {
             MorphDeformer.deform(submesh, weights, positions, normals);
             // copied out of the scratch, because the next submesh overwrites it and the upload
             // happens after the whole array is built
-            deformed[s] = new MeshStreams.Deformed(
-                    Arrays.copyOf(positions, floats),
-                    Arrays.copyOf(normals, floats));
+            deformed[s] = new MeshStreams.Deformed(Arrays.copyOf(positions, floats), Arrays.copyOf(normals, floats));
         }
         return deformed;
     }

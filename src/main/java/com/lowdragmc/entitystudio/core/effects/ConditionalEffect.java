@@ -21,8 +21,8 @@ import org.jetbrains.annotations.Nullable;
  * @param stackCountToRemove with {@link RemovalPolicy#REMOVE_GRANTED_EFFECT_ON_END}, how many stacks of it come off;
  *                           -1, Unreal's default, for all of them ({@code :515-518})
  */
-public record ConditionalEffect(String effect, GameplayTagContainer requiredSourceTags, RemovalPolicy removalPolicy,
-                                int stackCountToRemove) {
+public record ConditionalEffect(
+        String effect, GameplayTagContainer requiredSourceTags, RemovalPolicy removalPolicy, int stackCountToRemove) {
 
     /** Unreal's {@code EGameplayEffectGrantedEffectRemovalPolicy} ({@code GameplayEffect.h:480-488}). */
     public enum RemovalPolicy {

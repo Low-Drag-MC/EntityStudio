@@ -61,26 +61,47 @@ public class EntityRenderDispatcherMixin {
     // `ordinal` counts within the doubles only: x is 0, y is 1, z is 2.
 
     @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, ordinal = 0)
-    private double entitystudio$offsetX(double x, Entity entity, double originalX, double originalY,
-                                        double originalZ, float rotationYaw, float partialTicks,
-                                        PoseStack poseStack, MultiBufferSource bufferSource,
-                                        int packedLight) {
+    private double entitystudio$offsetX(
+            double x,
+            Entity entity,
+            double originalX,
+            double originalY,
+            double originalZ,
+            float rotationYaw,
+            float partialTicks,
+            PoseStack poseStack,
+            MultiBufferSource bufferSource,
+            int packedLight) {
         return x + MoverVisualOffset.of(entity, partialTicks).x;
     }
 
     @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, ordinal = 1)
-    private double entitystudio$offsetY(double y, Entity entity, double originalX, double originalY,
-                                        double originalZ, float rotationYaw, float partialTicks,
-                                        PoseStack poseStack, MultiBufferSource bufferSource,
-                                        int packedLight) {
+    private double entitystudio$offsetY(
+            double y,
+            Entity entity,
+            double originalX,
+            double originalY,
+            double originalZ,
+            float rotationYaw,
+            float partialTicks,
+            PoseStack poseStack,
+            MultiBufferSource bufferSource,
+            int packedLight) {
         return y + MoverVisualOffset.of(entity, partialTicks).y;
     }
 
     @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, ordinal = 2)
-    private double entitystudio$offsetZ(double z, Entity entity, double originalX, double originalY,
-                                        double originalZ, float rotationYaw, float partialTicks,
-                                        PoseStack poseStack, MultiBufferSource bufferSource,
-                                        int packedLight) {
+    private double entitystudio$offsetZ(
+            double z,
+            Entity entity,
+            double originalX,
+            double originalY,
+            double originalZ,
+            float rotationYaw,
+            float partialTicks,
+            PoseStack poseStack,
+            MultiBufferSource bufferSource,
+            int packedLight) {
         return z + MoverVisualOffset.of(entity, partialTicks).z;
     }
 
@@ -104,16 +125,26 @@ public class EntityRenderDispatcherMixin {
      * <p>⚠️ Only in the world's pass. {@code shouldRenderShadow} is false exactly while something
      * draws an entity into a screen — the inventory doll — and a doll is drawn upright.
      */
-    @WrapOperation(method = "render",
-            at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(DDD)V",
-                    ordinal = 0))
-    private void entitystudio$intoTheBodysFrame(PoseStack stack, double x, double y, double z,
-                                                Operation<Void> original, Entity entity, double entityX,
-                                                double entityY, double entityZ, float rotationYaw,
-                                                float partialTicks, PoseStack poseStack,
-                                                MultiBufferSource bufferSource, int packedLight,
-                                                @Local(ordinal = 0) Vec3 offset,
-                                                @Share("frame") LocalRef<Quaternionf> turned) {
+    @WrapOperation(
+            method = "render",
+            at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(DDD)V", ordinal = 0))
+    private void entitystudio$intoTheBodysFrame(
+            PoseStack stack,
+            double x,
+            double y,
+            double z,
+            Operation<Void> original,
+            Entity entity,
+            double entityX,
+            double entityY,
+            double entityZ,
+            float rotationYaw,
+            float partialTicks,
+            PoseStack poseStack,
+            MultiBufferSource bufferSource,
+            int packedLight,
+            @Local(ordinal = 0) Vec3 offset,
+            @Share("frame") LocalRef<Quaternionf> turned) {
         Quaternionf frame = shouldRenderShadow ? entitystudio$frameOf(entity, partialTicks) : null;
         if (frame == null) {
             original.call(stack, x, y, z);
@@ -130,12 +161,16 @@ public class EntityRenderDispatcherMixin {
      * are drawn from where vanilla draws them. In place rather than a push and a pop: the dispatcher
      * has pushed its own pose round all of this, so nothing here can unbalance the stack.
      */
-    @WrapOperation(method = "render",
-            at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(DDD)V",
-                    ordinal = 1))
-    private void entitystudio$outOfTheBodysFrame(PoseStack stack, double x, double y, double z,
-                                                 Operation<Void> original,
-                                                 @Share("frame") LocalRef<Quaternionf> turned) {
+    @WrapOperation(
+            method = "render",
+            at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(DDD)V", ordinal = 1))
+    private void entitystudio$outOfTheBodysFrame(
+            PoseStack stack,
+            double x,
+            double y,
+            double z,
+            Operation<Void> original,
+            @Share("frame") LocalRef<Quaternionf> turned) {
         original.call(stack, x, y, z);
         Quaternionf frame = turned.get();
         if (frame != null) {
@@ -150,30 +185,47 @@ public class EntityRenderDispatcherMixin {
      * body standing off the world's axes, or part way through turning, casts none — nothing is better
      * than something in the wrong place.
      */
-    @WrapOperation(method = "render",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;"
-                    + "renderShadow(Lcom/mojang/blaze3d/vertex/PoseStack;"
-                    + "Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/world/entity/Entity;"
-                    + "FFLnet/minecraft/world/level/LevelReader;F)V"))
-    private void entitystudio$shadowDownTheBodysDown(PoseStack stack, MultiBufferSource buffers, Entity entity,
-                                                     float weight, float partialTicks,
-                                                     net.minecraft.world.level.LevelReader level, float size,
-                                                     Operation<Void> original,
-                                                     @Share("frame") LocalRef<Quaternionf> turned) {
+    @WrapOperation(
+            method = "render",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;"
+                                    + "renderShadow(Lcom/mojang/blaze3d/vertex/PoseStack;"
+                                    + "Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/world/entity/Entity;"
+                                    + "FFLnet/minecraft/world/level/LevelReader;F)V"))
+    private void entitystudio$shadowDownTheBodysDown(
+            PoseStack stack,
+            MultiBufferSource buffers,
+            Entity entity,
+            float weight,
+            float partialTicks,
+            net.minecraft.world.level.LevelReader level,
+            float size,
+            Operation<Void> original,
+            @Share("frame") LocalRef<Quaternionf> turned) {
         Quaternionf frame = turned.get();
         if (frame == null) {
             original.call(stack, buffers, entity, weight, partialTicks, level, size);
         } else {
-            com.lowdragmc.entitystudio.client.render.TurnedShadow.render(stack, buffers, entity, weight,
-                    partialTicks, level, size, frame);
+            com.lowdragmc.entitystudio.client.render.TurnedShadow.render(
+                    stack, buffers, entity, weight, partialTicks, level, size, frame);
         }
     }
 
     /** Drawn: what it was culled by no longer says where anything is drawn ({@code RenderBounds}). */
     @Inject(method = "render", at = @At("RETURN"))
-    private void entitystudio$culledNoLonger(Entity entity, double x, double y, double z, float rotationYaw,
-                                            float partialTicks, PoseStack poseStack, MultiBufferSource bufferSource,
-                                            int packedLight, CallbackInfo callback) {
+    private void entitystudio$culledNoLonger(
+            Entity entity,
+            double x,
+            double y,
+            double z,
+            float rotationYaw,
+            float partialTicks,
+            PoseStack poseStack,
+            MultiBufferSource bufferSource,
+            int packedLight,
+            CallbackInfo callback) {
         com.lowdragmc.entitystudio.client.prefab.RenderBounds.forget();
     }
 

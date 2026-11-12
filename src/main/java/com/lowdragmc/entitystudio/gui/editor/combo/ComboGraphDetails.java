@@ -8,7 +8,6 @@ import com.lowdragmc.entitystudio.core.combo.ComboWindows;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
-import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
@@ -17,6 +16,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -25,11 +25,11 @@ import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 
 /**
  * <b>What the combo graph tab's Details pane shows</b> (doc 57 §11.3): the selected move's fields, or the selected way on's.
@@ -37,35 +37,51 @@ import java.util.function.Consumer;
  */
 final class ComboGraphDetails {
 
-    private ComboGraphDetails() {
-    }
+    private ComboGraphDetails() {}
 
     /** A move: what it plays, where it may be cut, what it costs and holds, whether anything follows it. */
     static IConfigurable move(ComboGraphEditorView host, ComboMove move) {
         return IConfigurable.create(father -> {
             ConfiguratorGroup group = new ConfiguratorGroup("es.combo.move", false);
             group.setId("es_combo_move_details");
-            // ⚠️ not re-read from the move as it is typed: the move keeps the name stripped, and a field put back to that
+            // ⚠️ not re-read from the move as it is typed: the move keeps the name stripped, and a field put back to
+            // that
             // on every keystroke eats the space before the next word, and snaps a cleared field back to the old name
-            StringConfigurator name = new StringConfigurator("es.combo.move.name", move::name,
+            StringConfigurator name = new StringConfigurator(
+                    "es.combo.move.name",
+                    move::name,
                     edit(host, "es.combo.undo.rename_move", value -> {
                         if (value != null && !value.isBlank()) {
                             move.setName(value.strip());
                         }
-                    }), "Move", false);
+                    }),
+                    "Move",
+                    false);
             name.setTips("es.combo.move.name.tips");
             name.textField.setId("es_combo_move_name");
-            var montage = AssetPickers.row("es.combo.move.montage", ESAssetKinds.MONTAGE, move::montage,
+            var montage = AssetPickers.row(
+                    "es.combo.move.montage",
+                    ESAssetKinds.MONTAGE,
+                    move::montage,
                     edit(host, "es.combo.undo.edit", move::setMontage));
             montage.setTips("es.combo.move.montage.tips");
-            NumberConfigurator rate = new NumberConfigurator("es.combo.move.play_rate", move::playRate,
-                    edit(host, "es.combo.undo.edit", value -> move.setPlayRate(value.floatValue())), 1f, true);
+            NumberConfigurator rate = new NumberConfigurator(
+                    "es.combo.move.play_rate",
+                    move::playRate,
+                    edit(host, "es.combo.undo.edit", value -> move.setPlayRate(value.floatValue())),
+                    1f,
+                    true);
             rate.setRange(0.05f, 10f).setWheel(0.05f);
             // where it goes on to the next: which of its montage's Combo Cancel Points — the markers are set on the
             // montage's timeline, the move picks one by name, as a way on picks a combo window
-            SelectorConfigurator<String> cancelAt = new SelectorConfigurator<>("es.combo.move.cancel_at",
-                    move::cancelPointName, edit(host, "es.combo.undo.edit", move::setCancelPointName), "", true,
-                    cancelPointNames(move), point -> point.isEmpty() ? "es.combo.move.cancel_at.earliest" : point);
+            SelectorConfigurator<String> cancelAt = new SelectorConfigurator<>(
+                    "es.combo.move.cancel_at",
+                    move::cancelPointName,
+                    edit(host, "es.combo.undo.edit", move::setCancelPointName),
+                    "",
+                    true,
+                    cancelPointNames(move),
+                    point -> point.isEmpty() ? "es.combo.move.cancel_at.earliest" : point);
             cancelAt.selector.setId("es_combo_move_cancel_point");
             Label cancelPoint = new Label();
             cancelPoint.setId("es_combo_move_cancel_at");
@@ -73,31 +89,56 @@ final class ComboGraphDetails {
             cancelPoint.addEventListener(UIEvents.TICK, e -> cancelPoint.setValue(cancelPointText(move)));
             cancelAt.addInlineChild(cancelPoint);
             cancelAt.setTips("es.combo.move.cancel_at.tips");
-            var latePress = new SelectorConfigurator<>("es.combo.move.late_press", move::latePress,
-                    edit(host, "es.combo.undo.edit", move::setLatePress), ComboLatePress.NOTHING, true,
-                    List.of(ComboLatePress.values()), EnumAccessor::getEnumDisplayKey);
+            var latePress = new SelectorConfigurator<>(
+                    "es.combo.move.late_press",
+                    move::latePress,
+                    edit(host, "es.combo.undo.edit", move::setLatePress),
+                    ComboLatePress.NOTHING,
+                    true,
+                    List.of(ComboLatePress.values()),
+                    EnumAccessor::getEnumDisplayKey);
             latePress.setTips("es.combo.move.late_press.tips");
             latePress.selector.setId("es_combo_move_late_press");
-            BooleanConfigurator finisher = new BooleanConfigurator("es.combo.move.finisher", move::finisher,
-                    edit(host, "es.combo.undo.edit", move::setFinisher), false, true);
+            BooleanConfigurator finisher = new BooleanConfigurator(
+                    "es.combo.move.finisher",
+                    move::finisher,
+                    edit(host, "es.combo.undo.edit", move::setFinisher),
+                    false,
+                    true);
             finisher.setTips("es.combo.move.finisher.tips");
             // how its play takes the body — Play Montage And Wait's two pins, for one move
-            var mix = new SelectorConfigurator<>("es.combo.move.mix_mode", move::mixMode,
-                    edit(host, "es.combo.undo.edit", move::setMixMode), MoveMixMode.OVERRIDE_ALL, true,
-                    List.of(MoveMixMode.values()), EnumAccessor::getEnumDisplayKey);
+            var mix = new SelectorConfigurator<>(
+                    "es.combo.move.mix_mode",
+                    move::mixMode,
+                    edit(host, "es.combo.undo.edit", move::setMixMode),
+                    MoveMixMode.OVERRIDE_ALL,
+                    true,
+                    List.of(MoveMixMode.values()),
+                    EnumAccessor::getEnumDisplayKey);
             mix.setTips("es.combo.move.mix_mode.tips");
-            var turn = new SelectorConfigurator<>("es.combo.move.turn", move::turn,
-                    edit(host, "es.combo.undo.edit", move::setTurn), RootMotionTurn.MOVER_SETTING, true,
-                    List.of(RootMotionTurn.values()), EnumAccessor::getEnumDisplayKey);
+            var turn = new SelectorConfigurator<>(
+                    "es.combo.move.turn",
+                    move::turn,
+                    edit(host, "es.combo.undo.edit", move::setTurn),
+                    RootMotionTurn.MOVER_SETTING,
+                    true,
+                    List.of(RootMotionTurn.values()),
+                    EnumAccessor::getEnumDisplayKey);
             turn.setTips("es.combo.move.turn.tips");
             group.addConfigurators(name, montage, rate, cancelAt, latePress, finisher, mix, turn);
 
             ConfiguratorGroup costs = new ConfiguratorGroup("es.combo.move.group.effects", false);
-            var cooldown = AssetPickers.row("es.combo.move.cooldown", ESAssetKinds.EFFECT, move::cooldownEffect,
+            var cooldown = AssetPickers.row(
+                    "es.combo.move.cooldown",
+                    ESAssetKinds.EFFECT,
+                    move::cooldownEffect,
                     edit(host, "es.combo.undo.edit", move::setCooldownEffect));
             cooldown.setTips("es.combo.move.cooldown.tips");
-            ArrayConfiguratorGroup<String> effects = new ArrayConfiguratorGroup<>("es.combo.move.start_effects", false,
-                    move::startEffects, (getter, setter) -> AssetPickers.row("", ESAssetKinds.EFFECT, getter, setter),
+            ArrayConfiguratorGroup<String> effects = new ArrayConfiguratorGroup<>(
+                    "es.combo.move.start_effects",
+                    false,
+                    move::startEffects,
+                    (getter, setter) -> AssetPickers.row("", ESAssetKinds.EFFECT, getter, setter),
                     true);
             effects.setTips("es.combo.move.start_effects.tips");
             effects.setAddDefault(() -> "");
@@ -110,14 +151,23 @@ final class ComboGraphDetails {
 
             ConfiguratorGroup tags = new ConfiguratorGroup("es.combo.move.group.tags", false);
             tags.addConfigurators(
-                    GameplayTagContainerConfigurator.of("es.combo.move.cancel_tags", move::cancelAbilitiesWithTag,
-                            edit(host, "es.combo.undo.edit", move::setCancelAbilitiesWithTag), true)
+                    GameplayTagContainerConfigurator.of(
+                                    "es.combo.move.cancel_tags",
+                                    move::cancelAbilitiesWithTag,
+                                    edit(host, "es.combo.undo.edit", move::setCancelAbilitiesWithTag),
+                                    true)
                             .setTips("es.combo.move.cancel_tags.tips"),
-                    GameplayTagContainerConfigurator.of("es.combo.move.owned_tags", move::ownedTags,
-                            edit(host, "es.combo.undo.edit", move::setOwnedTags), true)
+                    GameplayTagContainerConfigurator.of(
+                                    "es.combo.move.owned_tags",
+                                    move::ownedTags,
+                                    edit(host, "es.combo.undo.edit", move::setOwnedTags),
+                                    true)
                             .setTips("es.combo.move.owned_tags.tips"),
-                    GameplayTagContainerConfigurator.of("es.combo.move.committed_tags", move::committedTags,
-                            edit(host, "es.combo.undo.edit", move::setCommittedTags), true)
+                    GameplayTagContainerConfigurator.of(
+                                    "es.combo.move.committed_tags",
+                                    move::committedTags,
+                                    edit(host, "es.combo.undo.edit", move::setCommittedTags),
+                                    true)
                             .setTips("es.combo.move.committed_tags.tips"));
             father.addConfigurators(group, costs, tags);
         });
@@ -131,10 +181,12 @@ final class ComboGraphDetails {
         ComboWindows windows = windowsOf(move);
         String name = move.cancelPointName();
         if (windows != null && windows.marksCancelPoint(name)) {
-            return Component.translatable("es.combo.move.cancel_at.at",
+            return Component.translatable(
+                    "es.combo.move.cancel_at.at",
                     String.format(java.util.Locale.ROOT, "%.2f", windows.cancelPoint(name)));
         }
-        return name.isEmpty() ? Component.translatable("es.combo.move.cancel_at.none")
+        return name.isEmpty()
+                ? Component.translatable("es.combo.move.cancel_at.none")
                 : Component.translatable("es.combo.move.cancel_at.missing").withStyle(ChatFormatting.RED);
     }
 
@@ -156,7 +208,8 @@ final class ComboGraphDetails {
     }
 
     private static ComboWindows windowsOf(ComboMove move) {
-        Montage asset = move.montage().isEmpty() ? null : AssetLookup.findByRef(MontageResource.INSTANCE, move.montage());
+        Montage asset =
+                move.montage().isEmpty() ? null : AssetLookup.findByRef(MontageResource.INSTANCE, move.montage());
         return asset == null ? null : ComboWindows.of(asset);
     }
 
@@ -168,50 +221,74 @@ final class ComboGraphDetails {
         ComboGraph graph = host.graph();
         ComboMove from = graph.move(link.from());
         ComboMove to = graph.move(link.to());
-        String title = (from == null ? net.minecraft.network.chat.Component.translatable("es.node.entry").getString()
-                : from.name()) + " → " + (to == null ? "?" : to.name());
+        String title = (from == null
+                        ? net.minecraft.network.chat.Component.translatable("es.node.entry")
+                                .getString()
+                        : from.name())
+                + " → " + (to == null ? "?" : to.name());
         return IConfigurable.create(father -> {
             ConfiguratorGroup group = new ConfiguratorGroup(title, false);
             group.setId("es_combo_link_details");
-            GameplayTagConfigurator input = new GameplayTagConfigurator("es.combo.link.input",
-                    () -> link.input().name(), edit(host, "es.combo.undo.edit", value -> {
+            GameplayTagConfigurator input = new GameplayTagConfigurator(
+                    "es.combo.link.input",
+                    () -> link.input().name(),
+                    edit(host, "es.combo.undo.edit", value -> {
                         // an author still typing has not named a tag yet
-                        GameplayTag tag = value == null || value.isEmpty() ? GameplayTag.NONE : GameplayTag.tryOf(value);
+                        GameplayTag tag =
+                                value == null || value.isEmpty() ? GameplayTag.NONE : GameplayTag.tryOf(value);
                         if (tag != null) {
                             link.setInput(tag);
                         }
-                    }), true);
+                    }),
+                    true);
             input.setTips("es.combo.link.input.tips");
             input.setId("es_combo_link_input");
             group.addConfigurator(input);
             if (from != null) {
                 List<String> windows = windowNames(from, link.window());
-                SelectorConfigurator<String> window = new SelectorConfigurator<>("es.combo.link.window", link::window,
-                        edit(host, "es.combo.undo.edit", link::setWindow), "", true, windows,
+                SelectorConfigurator<String> window = new SelectorConfigurator<>(
+                        "es.combo.link.window",
+                        link::window,
+                        edit(host, "es.combo.undo.edit", link::setWindow),
+                        "",
+                        true,
+                        windows,
                         name -> name.isEmpty() ? "es.combo.link.window.whole" : name);
                 window.setTips("es.combo.link.window.tips");
                 window.selector.setId("es_combo_link_window");
                 group.addConfigurator(window);
-                BooleanConfigurator immediate = new BooleanConfigurator("es.combo.link.immediate", link::immediate,
-                        edit(host, "es.combo.undo.edit", link::setImmediate), false, true);
+                BooleanConfigurator immediate = new BooleanConfigurator(
+                        "es.combo.link.immediate",
+                        link::immediate,
+                        edit(host, "es.combo.undo.edit", link::setImmediate),
+                        false,
+                        true);
                 immediate.setTips("es.combo.link.immediate.tips");
                 group.addConfigurator(immediate);
             }
             // ⚠️ the row writes into the requirements' own two containers in place and hands the same one back: only
             // the edit is left to record
             group.addConfigurators(
-                    GameplayTagContainerConfigurator.of("es.combo.link.require_tags", () -> link.requirements().require(),
-                            edit(host, "es.combo.undo.edit", tags -> { }), true)
+                    GameplayTagContainerConfigurator.of(
+                                    "es.combo.link.require_tags",
+                                    () -> link.requirements().require(),
+                                    edit(host, "es.combo.undo.edit", tags -> {}),
+                                    true)
                             .setTips("es.combo.link.require_tags.tips"),
-                    GameplayTagContainerConfigurator.of("es.combo.link.ignore_tags", () -> link.requirements().ignore(),
-                            edit(host, "es.combo.undo.edit", tags -> { }), true)
+                    GameplayTagContainerConfigurator.of(
+                                    "es.combo.link.ignore_tags",
+                                    () -> link.requirements().ignore(),
+                                    edit(host, "es.combo.undo.edit", tags -> {}),
+                                    true)
                             .setTips("es.combo.link.ignore_tags.tips"));
             int siblings = graph.linksFrom(link.from()).size();
             if (siblings > 1) {
-                NumberConfigurator order = new NumberConfigurator("es.combo.link.order",
+                NumberConfigurator order = new NumberConfigurator(
+                        "es.combo.link.order",
                         () -> orderOf(host.graph(), link) + 1,
                         edit(host, "es.combo.undo.edit", value -> reorder(host.graph(), link, value.intValue() - 1)),
-                        1, true);
+                        1,
+                        true);
                 order.setRange(1, siblings).setWheel(1);
                 order.setTips("es.combo.link.order.tips");
                 order.textField.setId("es_combo_link_order");
@@ -228,7 +305,8 @@ final class ComboGraphDetails {
     private static List<String> windowNames(ComboMove from, String current) {
         List<String> names = new ArrayList<>();
         names.add("");
-        Montage montage = from.montage().isEmpty() ? null : AssetLookup.findByRef(MontageResource.INSTANCE, from.montage());
+        Montage montage =
+                from.montage().isEmpty() ? null : AssetLookup.findByRef(MontageResource.INSTANCE, from.montage());
         if (montage != null) {
             for (ComboWindows.Window window : ComboWindows.of(montage).windows()) {
                 if (!names.contains(window.name())) {

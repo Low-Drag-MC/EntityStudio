@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
@@ -13,10 +15,10 @@ import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.PerformTargetingTask;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
-import com.lowdragmc.entitystudio.runtime.ability.tasks.PerformTargetingTask;
 import com.lowdragmc.entitystudio.runtime.targeting.PerformTargetingAction;
 import com.lowdragmc.entitystudio.runtime.targeting.Targeting;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset;
@@ -37,6 +39,8 @@ import com.lowdragmc.entitystudio.runtime.targeting.tasks.TraceSelection;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -48,11 +52,6 @@ import net.minecraft.world.scores.Scoreboard;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>Targeting presets</b> (doc 41 §10.6) — Unreal's Targeting System: select, filter, sort; now or over ticks.
@@ -88,8 +87,8 @@ public class TargetingGameTest {
         area.shapeType = AoeSelection.Shape.SPHERE;
         area.radius = radius;
         area.ignoreSourceActor = true;
-        return TargetingPreset.of(area, new AllegianceFilter(), new AliveFilter(), new LineOfSightFilter(),
-                new SortByDistance());
+        return TargetingPreset.of(
+                area, new AllegianceFilter(), new AliveFilter(), new LineOfSightFilter(), new SortByDistance());
     }
 
     /**
@@ -127,7 +126,8 @@ public class TargetingGameTest {
             TargetingRequest request = Targeting.execute(sheepLockOn, TargetingSourceContext.of(source));
             List<Entity> found = request.actors();
             assertTrue(helper, "it completed at once", request.isComplete());
-            assertTrue(helper, "⭐ the nearest foe it can see is first: " + found, !found.isEmpty() && found.get(0) == foe);
+            assertTrue(
+                    helper, "⭐ the nearest foe it can see is first: " + found, !found.isEmpty() && found.get(0) == foe);
             assertTrue(helper, "not the nearer ally", !found.contains(ally));
             assertTrue(helper, "not the nearer foe behind the wall", !found.contains(walled));
             assertTrue(helper, "not itself", !found.contains(source));
@@ -136,14 +136,28 @@ public class TargetingGameTest {
             // the area alone: it finds the source unless told not to
             AoeSelection area = (AoeSelection) preset.tasks().get(0);
             area.ignoreSourceActor = false;
-            assertTrue(helper, "an area around the source finds the source",
-                    Targeting.execute(TargetingPreset.of(area), TargetingSourceContext.of(source)).actors().contains(source));
+            assertTrue(
+                    helper,
+                    "an area around the source finds the source",
+                    Targeting.execute(TargetingPreset.of(area), TargetingSourceContext.of(source))
+                            .actors()
+                            .contains(source));
             area.ignoreSourceActor = true;
-            assertTrue(helper, "and not with Ignore Source Actor",
-                    !Targeting.execute(TargetingPreset.of(area), TargetingSourceContext.of(source)).actors().contains(source));
-            assertEq(helper, "its target data is one hit each, in the same order", found.size(),
+            assertTrue(
+                    helper,
+                    "and not with Ignore Source Actor",
+                    !Targeting.execute(TargetingPreset.of(area), TargetingSourceContext.of(source))
+                            .actors()
+                            .contains(source));
+            assertEq(
+                    helper,
+                    "its target data is one hit each, in the same order",
+                    found.size(),
                     request.toTargetData().size());
-            assertTrue(helper, "the first entry names the foe", request.toTargetData().containsActor(0, foe));
+            assertTrue(
+                    helper,
+                    "the first entry names the foe",
+                    request.toTargetData().containsActor(0, foe));
         } finally {
             scores.removePlayerTeam(team);
             helper.setBlock(new BlockPos(2, 2, 3), Blocks.AIR);
@@ -176,8 +190,8 @@ public class TargetingGameTest {
         trace.ignoreSourceActor = true;
         ActorClassFilter sheepOnly = new ActorClassFilter();
         sheepOnly.requiredActorTypes.add("minecraft:sheep");
-        List<Entity> found = Targeting.execute(TargetingPreset.of(trace, sheepOnly),
-                TargetingSourceContext.of(source)).actors();
+        List<Entity> found = Targeting.execute(TargetingPreset.of(trace, sheepOnly), TargetingSourceContext.of(source))
+                .actors();
         assertEq(helper, "⭐ both bodies on the line, nearest first", List.of(near, far), found);
         assertTrue(helper, "not the one aside", !found.contains(aside));
         gone(source, near, far, aside);
@@ -198,16 +212,16 @@ public class TargetingGameTest {
         int[] called = new int[3];
         List<Integer> found = new ArrayList<>();
 
-        TargetingRequest queued = Targeting.startAsync(self, TargetingSourceContext.of(source), List.of(),
-                done -> called[0]++);
+        TargetingRequest queued =
+                Targeting.startAsync(self, TargetingSourceContext.of(source), List.of(), done -> called[0]++);
         assertTrue(helper, "queued, not run", !queued.isComplete() && called[0] == 0);
         Targeting.tick();
         assertTrue(helper, "⭐ the tick ran it", queued.isComplete());
         assertEq(helper, "and it called back once", 1, called[0]);
         assertEq(helper, "with the source", List.of(source), queued.actors());
 
-        TargetingRequest removed = Targeting.startAsync(self, TargetingSourceContext.of(source), List.of(),
-                done -> called[1]++);
+        TargetingRequest removed =
+                Targeting.startAsync(self, TargetingSourceContext.of(source), List.of(), done -> called[1]++);
         int waiting = Targeting.queued();
         assertTrue(helper, "a queued search can be taken back", Targeting.remove(removed));
         // ⚠️ out of the queue NOW — the flag alone would keep it from running, and queued() is the leak reading
@@ -215,25 +229,30 @@ public class TargetingGameTest {
         Targeting.tick();
         assertEq(helper, "⭐ and then never calls back", 0, called[1]);
 
-        TargetingRequest again = Targeting.startAsync(self, TargetingSourceContext.of(source), List.of(),
-                done -> {
+        TargetingRequest again = Targeting.startAsync(self, TargetingSourceContext.of(source), List.of(), done -> {
                     called[2]++;
                     found.add(done.actors().size());
-                }).requeueOnCompletion(true);
+                })
+                .requeueOnCompletion(true);
         Targeting.tick();
         Targeting.tick();
-        assertEq(helper, "a requeued search calls back every round, finding the source each time", List.of(1, 1),
-                found);
-        assertTrue(helper, "its results emptied for the next round, as Unreal's requeue does",
+        assertEq(
+                helper, "a requeued search calls back every round, finding the source each time", List.of(1, 1), found);
+        assertTrue(
+                helper,
+                "its results emptied for the next round, as Unreal's requeue does",
                 again.actors().isEmpty() && !again.isComplete());
         assertTrue(helper, "and it can be taken back while it goes round", Targeting.remove(again));
 
         long budget = Targeting.maxAsyncTickNanos;
         try {
             Targeting.maxAsyncTickNanos = 0L;
-            TargetingRequest slow = Targeting.startAsync(TargetingPreset.of(new SourceActorSelection(),
-                    new SourceActorSelection(), new SourceActorSelection()), TargetingSourceContext.of(source),
-                    List.of(), null);
+            TargetingRequest slow = Targeting.startAsync(
+                    TargetingPreset.of(
+                            new SourceActorSelection(), new SourceActorSelection(), new SourceActorSelection()),
+                    TargetingSourceContext.of(source),
+                    List.of(),
+                    null);
             Targeting.tick();
             assertTrue(helper, "one task on the first tick", !slow.isComplete());
             Targeting.tick();
@@ -307,23 +326,35 @@ public class TargetingGameTest {
         // ⚠️ Scales far apart on purpose: summed raw, the first sort's tens would drown the second's 0.4
         first.raw.addAll(List.of(10f, 20f, 30f, 40f));
         second.raw.addAll(List.of(0.4f, 0f, 0f, 0f));
-        List<Entity> ranked = Targeting.execute(TargetingPreset.of(first, second), TargetingSourceContext.of(source),
-                bodies).actors();
-        assertEq(helper, "⭐ ranked by the sum", List.of(bodies.get(1), bodies.get(2), bodies.get(3), bodies.get(0)),
+        List<Entity> ranked = Targeting.execute(
+                        TargetingPreset.of(first, second), TargetingSourceContext.of(source), bodies)
+                .actors();
+        assertEq(
+                helper,
+                "⭐ ranked by the sum",
+                List.of(bodies.get(1), bodies.get(2), bodies.get(3), bodies.get(0)),
                 ranked);
 
         Drop drop = new Drop();
         drop.dropped = bodies.get(2);
-        List<Entity> kept = Targeting.execute(TargetingPreset.of(first, second, drop),
-                TargetingSourceContext.of(source), bodies).actors();
-        assertEq(helper, "⭐ a filter after the sort keeps the rest in order",
-                List.of(bodies.get(1), bodies.get(3), bodies.get(0)), kept);
+        List<Entity> kept = Targeting.execute(
+                        TargetingPreset.of(first, second, drop), TargetingSourceContext.of(source), bodies)
+                .actors();
+        assertEq(
+                helper,
+                "⭐ a filter after the sort keeps the rest in order",
+                List.of(bodies.get(1), bodies.get(3), bodies.get(0)),
+                kept);
 
         first.ascending = false;
-        List<Entity> descending = Targeting.execute(TargetingPreset.of(first), TargetingSourceContext.of(source),
-                bodies).actors();
-        assertEq(helper, "descending is largest first", List.of(bodies.get(3), bodies.get(2), bodies.get(1),
-                bodies.get(0)), descending);
+        List<Entity> descending = Targeting.execute(
+                        TargetingPreset.of(first), TargetingSourceContext.of(source), bodies)
+                .actors();
+        assertEq(
+                helper,
+                "descending is largest first",
+                List.of(bodies.get(3), bodies.get(2), bodies.get(1), bodies.get(0)),
+                descending);
         gone(source);
         gone(bodies.toArray(Entity[]::new));
         helper.succeed();
@@ -343,11 +374,16 @@ public class TargetingGameTest {
     }
 
     private static AbilitySystemComponent withSystem(GameTestHelper helper, Entity pig, CompoundTag graph) {
-        AbilityDef ability = graph == null ? null
+        AbilityDef ability = graph == null
+                ? null
                 : AbilityDef.of(ABILITY_REF, graph, AbilitySettings.of(null, null, null, null, null, "", ""));
-        var assets = withTargetingPresets(withAbilities(withEffects(clipLibrary(ref -> null, ref -> null),
-                        ref -> MARK.equals(ref) ? EffectDef.instant(MARK, EffectModifier.of(MARKS, ModOp.ADD_BASE, 1f))
-                                : null),
+        var assets = withTargetingPresets(
+                withAbilities(
+                        withEffects(
+                                clipLibrary(ref -> null, ref -> null),
+                                ref -> MARK.equals(ref)
+                                        ? EffectDef.instant(MARK, EffectModifier.of(MARKS, ModOp.ADD_BASE, 1f))
+                                        : null),
                         ref -> ABILITY_REF.equals(ref) ? ability : null),
                 ref -> PRESET_REF.equals(ref) ? lockOn(4f) : null);
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets, root -> {
@@ -408,68 +444,97 @@ public class TargetingGameTest {
                 new com.lowdragmc.entitystudio.runtime.script.EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         int row = 0;
-        for (boolean async : new boolean[]{false, true}) {
-            NodeModel event = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
+        for (boolean async : new boolean[] {false, true}) {
+            NodeModel event = addNode(
+                    model,
+                    com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
                     new Vector2f(0, row));
             setOption(event, "name", async ? "search_async" : "search");
-            NodeModel search = addFunction(model, PerformTargetingAction.class, "performTargetingAsyncAction",
-                    new Vector2f(200, row));
+            NodeModel search = addFunction(
+                    model, PerformTargetingAction.class, "performTargetingAsyncAction", new Vector2f(200, row));
             setInputConstant(search, "targetingPreset", PRESET_REF);
             setInputConstant(search, "useAsyncTargeting", async);
             wire(model, event, "next", search, "trigger");
-            NodeModel strike = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class,
-                    "applyGameplayEffectToTargets", new Vector2f(400, row));
+            NodeModel strike = addFunction(
+                    model,
+                    com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class,
+                    "applyGameplayEffectToTargets",
+                    new Vector2f(400, row));
             setInputConstant(strike, EFFECT_CLASS_PIN, MARK);
             wire(model, search, "targeted", strike, "trigger");
             wire(model, search, "targets", strike, "targets");
             row += 300;
         }
         // filter: what the search found, handed to a preset with no selection of its own
-        NodeModel filter = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
+        NodeModel filter = addNode(
+                model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
                 new Vector2f(0, row));
         setOption(filter, "name", "filter");
-        NodeModel found = addFunction(model, PerformTargetingAction.class, "performTargetingAsyncAction",
-                new Vector2f(200, row));
+        NodeModel found =
+                addFunction(model, PerformTargetingAction.class, "performTargetingAsyncAction", new Vector2f(200, row));
         setInputConstant(found, "targetingPreset", PRESET_REF);
         wire(model, filter, "next", found, "trigger");
-        NodeModel kept = addFunction(model, PerformTargetingAction.class, "performFilteringAsyncAction",
-                new Vector2f(400, row));
+        NodeModel kept =
+                addFunction(model, PerformTargetingAction.class, "performFilteringAsyncAction", new Vector2f(400, row));
         setInputConstant(kept, "targetingPreset", FILTER_REF);
         wire(model, found, "targeted", kept, "trigger");
         wire(model, found, "targets", kept, "inTargets");
-        NodeModel strikeKept = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class,
-                "applyGameplayEffectToTargets", new Vector2f(600, row));
+        NodeModel strikeKept = addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class,
+                "applyGameplayEffectToTargets",
+                new Vector2f(600, row));
         setInputConstant(strikeKept, EFFECT_CLASS_PIN, MARK);
         wire(model, kept, "targeted", strikeKept, "trigger");
         wire(model, kept, "targets", strikeKept, "targets");
         row += 300;
         // immediate: the search as a plain function, for a script that holds no task
-        NodeModel immediate = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
+        NodeModel immediate = addNode(
+                model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
                 new Vector2f(0, row));
         setOption(immediate, "name", "immediate");
-        NodeModel executed = addFunction(model, PerformTargetingAction.class, "executeTargetingRequest",
-                new Vector2f(200, row));
+        NodeModel executed =
+                addFunction(model, PerformTargetingAction.class, "executeTargetingRequest", new Vector2f(200, row));
         setInputConstant(executed, "targetingPreset", PRESET_REF);
         wire(model, immediate, "next", executed, "trigger");
-        NodeModel results = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addBreak(model,
-                com.lowdragmc.entitystudio.runtime.targeting.TargetingResults.class, new Vector2f(400, row + 100));
-        wire(model, executed, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, results,
+        NodeModel results = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addBreak(
+                model,
+                com.lowdragmc.entitystudio.runtime.targeting.TargetingResults.class,
+                new Vector2f(400, row + 100));
+        wire(
+                model,
+                executed,
+                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT,
+                results,
                 com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.STRUCT);
-        NodeModel strikeNow = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class,
-                "applyGameplayEffectToTargets", new Vector2f(600, row));
+        NodeModel strikeNow = addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class,
+                "applyGameplayEffectToTargets",
+                new Vector2f(600, row));
         setInputConstant(strikeNow, EFFECT_CLASS_PIN, MARK);
         wire(model, executed, "next", strikeNow, "trigger");
         wire(model, results, "targets", strikeNow, "targets");
         row += 300;
-        NodeModel send = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
+        NodeModel send = addNode(
+                model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
                 new Vector2f(0, row));
         setOption(send, "name", "send");
-        NodeModel payload = addFunction(model, com.lowdragmc.entitystudio.core.ability.GameplayEventData.class,
-                "makeGameplayEventData", new Vector2f(200, row + 100));
+        NodeModel payload = addFunction(
+                model,
+                com.lowdragmc.entitystudio.core.ability.GameplayEventData.class,
+                "makeGameplayEventData",
+                new Vector2f(200, row + 100));
         setInputConstant(payload, "eventTag", PING);
         setInputConstant(payload, "eventMagnitude", 3f);
-        NodeModel tell = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary.class,
-                "sendGameplayEventToActor", new Vector2f(400, row));
+        NodeModel tell = addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary.class,
+                "sendGameplayEventToActor",
+                new Vector2f(400, row));
         wire(model, send, "next", tell, "trigger");
         wire(model, payload, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, tell, "payload");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -487,11 +552,14 @@ public class TargetingGameTest {
         buildFloor(helper);
         Entity caster = pig(helper, new BlockPos(1, 2, 1));
         Entity foe = pig(helper, new BlockPos(3, 2, 1));
-        var assets = withTargetingPresets(withEffects(clipLibrary(ref -> null,
-                        ref -> SCRIPT_REF.equals(ref) ? searchScript() : null),
-                        ref -> MARK.equals(ref) ? EffectDef.instant(MARK, EffectModifier.of(MARKS, ModOp.ADD_BASE, 1f))
+        var assets = withTargetingPresets(
+                withEffects(
+                        clipLibrary(ref -> null, ref -> SCRIPT_REF.equals(ref) ? searchScript() : null),
+                        ref -> MARK.equals(ref)
+                                ? EffectDef.instant(MARK, EffectModifier.of(MARKS, ModOp.ADD_BASE, 1f))
                                 : null),
-                ref -> PRESET_REF.equals(ref) ? lockOn(4f)
+                ref -> PRESET_REF.equals(ref)
+                        ? lockOn(4f)
                         : FILTER_REF.equals(ref) ? TargetingPreset.of(new AliveFilter()) : null);
         var component = giveBlueprintUnresolved(caster, montageSlotBlueprint("idle"), assets, root -> {
             AbilitySystemComponent system = new AbilitySystemComponent();
@@ -515,21 +583,32 @@ public class TargetingGameTest {
         assertEq(helper, "⭐ and the tick that finished it resumed the script", 2f, struck.attribute(MARKS), EPS);
 
         assertTrue(helper, "the filtering ran", script.callCustomScriptEvent("filter"));
-        assertEq(helper, "⭐ Perform Filtering kept what it was handed, with no selection of its own", 3f,
-                struck.attribute(MARKS), EPS);
+        assertEq(
+                helper,
+                "⭐ Perform Filtering kept what it was handed, with no selection of its own",
+                3f,
+                struck.attribute(MARKS),
+                EPS);
 
         assertTrue(helper, "the immediate search ran", script.callCustomScriptEvent("immediate"));
-        assertEq(helper, "⭐ Execute Targeting Request handed back what it found, there and then", 4f,
-                struck.attribute(MARKS), EPS);
+        assertEq(
+                helper,
+                "⭐ Execute Targeting Request handed back what it found, there and then",
+                4f,
+                struck.attribute(MARKS),
+                EPS);
 
         List<com.lowdragmc.entitystudio.core.ability.GameplayEventData> heard = new ArrayList<>();
-        var listening = own.addEventListener(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(PING), true, heard::add);
+        var listening =
+                own.addEventListener(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(PING), true, heard::add);
         assertTrue(helper, "the send ran", script.callCustomScriptEvent("send"));
         own.removeEventListener(listening);
         assertEq(helper, "⭐ the payload arrived under its own tag", 1, heard.size());
         assertEq(helper, "carrying its magnitude", 3f, heard.getFirst().magnitude(), EPS);
         // ours: Unreal passes a payload on as it is, so an instigator and a target nobody set stay empty
-        assertTrue(helper, "⭐ who it left empty was filled in: the script's body sent it, to itself",
+        assertTrue(
+                helper,
+                "⭐ who it left empty was filled in: the script's body sent it, to itself",
                 heard.getFirst().instigator() == caster && heard.getFirst().target() == caster);
 
         int queued = Targeting.queued();
@@ -547,13 +626,16 @@ public class TargetingGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel search = addFunction(model, PerformTargetingTask.class, "performTargetingRequest",
-                new Vector2f(200, 0));
+        NodeModel search =
+                addFunction(model, PerformTargetingTask.class, "performTargetingRequest", new Vector2f(200, 0));
         setInputConstant(search, "inTargetingPreset", PRESET_REF);
         setInputConstant(search, "allowAsync", async);
         wire(model, activate, "next", search, "trigger");
-        NodeModel strike = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.class,
-                "applyGameplayEffectToTarget", new Vector2f(400, 0));
+        NodeModel strike = addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.class,
+                "applyGameplayEffectToTarget",
+                new Vector2f(400, 0));
         setInputConstant(strike, EFFECT_CLASS_PIN, MARK);
         wire(model, search, "onTargetReady", strike, "trigger");
         wire(model, search, "targetData", strike, "targetData");

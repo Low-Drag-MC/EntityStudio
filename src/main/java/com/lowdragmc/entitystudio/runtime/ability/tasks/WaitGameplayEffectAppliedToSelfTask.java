@@ -14,10 +14,9 @@ import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataFilter;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 /**
  * <b>Waits until an effect is applied to this body</b> — Unreal's
@@ -39,24 +38,43 @@ public final class WaitGameplayEffectAppliedToSelfTask extends WaitGameplayEffec
      */
     @ScriptStruct
     @ScriptClass(threadSafe = true)
-    public record Applied(@ScriptProperty @Nullable Entity source, @ScriptProperty EffectSpec specHandle,
-                          @ScriptProperty int activeHandle) {
-    }
+    public record Applied(
+            @ScriptProperty @Nullable Entity source,
+            @ScriptProperty EffectSpec specHandle,
+            @ScriptProperty int activeHandle) {}
 
     /** An effect that passed the filters was applied to the body. */
     @ScriptDelegate
     public final MulticastDelegate<Applied> onApplied = new MulticastDelegate<>();
 
-    private WaitGameplayEffectAppliedToSelfTask(AbilityActivation run, @Nullable TargetDataFilter filter,
-                                                @Nullable GameplayTagRequirements source,
-                                                @Nullable GameplayTagRequirements target,
-                                                @Nullable GameplayTagRequirements asset,
-                                                @Nullable GameplayTagRequirements granted,
-                                                @Nullable GameplayTagQuery sourceQuery, @Nullable GameplayTagQuery targetQuery,
-                                                @Nullable GameplayTagQuery assetQuery, @Nullable GameplayTagQuery grantedQuery,
-                                                boolean triggerOnce, @Nullable Entity externalOwner, boolean periodic) {
-        super(run, filter, source, target, asset, granted, sourceQuery, targetQuery, assetQuery, grantedQuery,
-                triggerOnce, externalOwner, periodic);
+    private WaitGameplayEffectAppliedToSelfTask(
+            AbilityActivation run,
+            @Nullable TargetDataFilter filter,
+            @Nullable GameplayTagRequirements source,
+            @Nullable GameplayTagRequirements target,
+            @Nullable GameplayTagRequirements asset,
+            @Nullable GameplayTagRequirements granted,
+            @Nullable GameplayTagQuery sourceQuery,
+            @Nullable GameplayTagQuery targetQuery,
+            @Nullable GameplayTagQuery assetQuery,
+            @Nullable GameplayTagQuery grantedQuery,
+            boolean triggerOnce,
+            @Nullable Entity externalOwner,
+            boolean periodic) {
+        super(
+                run,
+                filter,
+                source,
+                target,
+                asset,
+                granted,
+                sourceQuery,
+                targetQuery,
+                assetQuery,
+                grantedQuery,
+                triggerOnce,
+                externalOwner,
+                periodic);
     }
 
     /**
@@ -77,13 +95,29 @@ public final class WaitGameplayEffectAppliedToSelfTask extends WaitGameplayEffec
      */
     @ScriptCallable
     public static WaitGameplayEffectAppliedToSelfTask waitGameplayEffectAppliedToSelf(
-            @ScriptPin(hidden = true) AbilityActivation owningAbility, @Nullable TargetDataFilter sourceFilter,
-            GameplayTagRequirements sourceTagRequirements, GameplayTagRequirements targetTagRequirements,
-            GameplayTagRequirements assetTagRequirements, GameplayTagRequirements grantedTagRequirements,
-            boolean triggerOnce, @Nullable Entity optionalExternalOwner, boolean listenForPeriodicEffect) {
-        return new WaitGameplayEffectAppliedToSelfTask(owningAbility, sourceFilter, sourceTagRequirements,
-                targetTagRequirements, assetTagRequirements, grantedTagRequirements, null, null, null, null,
-                triggerOnce, optionalExternalOwner, listenForPeriodicEffect);
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            @Nullable TargetDataFilter sourceFilter,
+            GameplayTagRequirements sourceTagRequirements,
+            GameplayTagRequirements targetTagRequirements,
+            GameplayTagRequirements assetTagRequirements,
+            GameplayTagRequirements grantedTagRequirements,
+            boolean triggerOnce,
+            @Nullable Entity optionalExternalOwner,
+            boolean listenForPeriodicEffect) {
+        return new WaitGameplayEffectAppliedToSelfTask(
+                owningAbility,
+                sourceFilter,
+                sourceTagRequirements,
+                targetTagRequirements,
+                assetTagRequirements,
+                grantedTagRequirements,
+                null,
+                null,
+                null,
+                null,
+                triggerOnce,
+                optionalExternalOwner,
+                listenForPeriodicEffect);
     }
 
     /**
@@ -103,12 +137,28 @@ public final class WaitGameplayEffectAppliedToSelfTask extends WaitGameplayEffec
      */
     @ScriptCallable
     public static WaitGameplayEffectAppliedToSelfTask waitGameplayEffectAppliedToSelfQuery(
-            @ScriptPin(hidden = true) AbilityActivation owningAbility, @Nullable TargetDataFilter sourceFilter,
-            GameplayTagQuery sourceTagQuery, GameplayTagQuery targetTagQuery, GameplayTagQuery assetTagQuery,
-            GameplayTagQuery grantedTagQuery, boolean triggerOnce, @Nullable Entity optionalExternalOwner,
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            @Nullable TargetDataFilter sourceFilter,
+            GameplayTagQuery sourceTagQuery,
+            GameplayTagQuery targetTagQuery,
+            GameplayTagQuery assetTagQuery,
+            GameplayTagQuery grantedTagQuery,
+            boolean triggerOnce,
+            @Nullable Entity optionalExternalOwner,
             boolean listenForPeriodicEffect) {
-        return new WaitGameplayEffectAppliedToSelfTask(owningAbility, sourceFilter, null, null, null, null,
-                sourceTagQuery, targetTagQuery, assetTagQuery, grantedTagQuery, triggerOnce, optionalExternalOwner,
+        return new WaitGameplayEffectAppliedToSelfTask(
+                owningAbility,
+                sourceFilter,
+                null,
+                null,
+                null,
+                null,
+                sourceTagQuery,
+                targetTagQuery,
+                assetTagQuery,
+                grantedTagQuery,
+                triggerOnce,
+                optionalExternalOwner,
                 listenForPeriodicEffect);
     }
 

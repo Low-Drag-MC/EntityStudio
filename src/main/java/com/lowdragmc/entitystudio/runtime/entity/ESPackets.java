@@ -29,8 +29,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
  */
 public final class ESPackets {
 
-    private ESPackets() {
-    }
+    private ESPackets() {}
 
     /** @return whether it was sent */
     public static boolean sendTo(ServerPlayer player, CustomPacketPayload payload) {
@@ -38,10 +37,12 @@ public final class ESPackets {
             PacketDistributor.sendToPlayer(player, payload);
             return true;
         }
-        WarnOnce.warn("no-channel-" + payload.type().id(),
+        WarnOnce.warn(
+                "no-channel-" + payload.type().id(),
                 "[es] {} cannot take '{}' — its connection negotiated no such channel, so nothing "
                         + "was sent. A test's mock player is the ordinary reason; a real client is not.",
-                player.getName().getString(), payload.type().id());
+                player.getName().getString(),
+                payload.type().id());
         return false;
     }
 }

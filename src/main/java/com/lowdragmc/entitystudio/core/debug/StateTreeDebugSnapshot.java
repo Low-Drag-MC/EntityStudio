@@ -8,17 +8,16 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTraceEventType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.UpdatePhase;
 import io.netty.buffer.ByteBuf;
-import net.minecraft.core.UUIDUtil;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What the server read off a state tree for the debugger</b> (doc 55): the run as it is now, and what it did in the last
@@ -41,10 +40,20 @@ import java.util.UUID;
  * @param frozen      whether the debugger holds the world frozen for this run — at its breakpoint, or a step on from it
  * @param breakpoints the breakpoints the server holds, shared by every debugger looking at the run — what the client shows
  */
-public record StateTreeDebugSnapshot(long gameTime, String tree, boolean running, boolean paused,
-                                     StateTreeRunStatus runStatus, long since, long seq, int execution, List<Event> events,
-                                     List<Frame> active, long hitSeq, boolean frozen,
-                                     List<StateTreeTrace.Breakpoint> breakpoints) {
+public record StateTreeDebugSnapshot(
+        long gameTime,
+        String tree,
+        boolean running,
+        boolean paused,
+        StateTreeRunStatus runStatus,
+        long since,
+        long seq,
+        int execution,
+        List<Event> events,
+        List<Frame> active,
+        long hitSeq,
+        boolean frozen,
+        List<StateTreeTrace.Breakpoint> breakpoints) {
 
     /** What an element is. */
     public enum ElementKind {
@@ -64,9 +73,8 @@ public record StateTreeDebugSnapshot(long gameTime, String tree, boolean running
      * @param detail a state's path from its root ("Root.Combat.Attack"), a node's type name; empty for a transition
      * @param number a state's selection behavior (ordinal), a node's kind ({@link #NODE_TASK}…), a transition's trigger
      */
-    public record Element(ElementKind kind, String asset, int index, @Nullable UUID id, String name, String detail,
-                          int number) {
-    }
+    public record Element(
+            ElementKind kind, String asset, int index, @Nullable UUID id, String name, String detail, int number) {}
 
     public static final int NODE_TASK = 0;
     public static final int NODE_EVALUATOR = 1;
@@ -75,8 +83,7 @@ public record StateTreeDebugSnapshot(long gameTime, String tree, boolean running
     public static final int NODE_OTHER = 4;
 
     /** One frame's active states, root first, in the tree it runs. */
-    public record Frame(String asset, List<Element> states) {
-    }
+    public record Frame(String asset, List<Element> states) {}
 
     /**
      * One traced event — {@link StateTreeTraceEvent} with its element resolved.
@@ -86,12 +93,23 @@ public record StateTreeDebugSnapshot(long gameTime, String tree, boolean running
      * @param targetHandle a transition's target handle as compiled — what says "Succeeded" or "Failed" when {@link #target} is
      *                     null
      */
-    public record Event(long seq, long tick, int execution, StateTreeTraceEvent.Kind kind, StateTreeTraceEventType type,
-                        UpdatePhase phase, @Nullable Element element, @Nullable Element target, int targetHandle,
-                        StateTreeRunStatus status, TransitionPriority priority, StateTreeTraceEvent.SourceType source,
-                        StateTreeTraceEvent.Verbosity verbosity, @Nullable String text, List<Property> data,
-                        List<Frame> frames) {
-    }
+    public record Event(
+            long seq,
+            long tick,
+            int execution,
+            StateTreeTraceEvent.Kind kind,
+            StateTreeTraceEventType type,
+            UpdatePhase phase,
+            @Nullable Element element,
+            @Nullable Element target,
+            int targetHandle,
+            StateTreeRunStatus status,
+            TransitionPriority priority,
+            StateTreeTraceEvent.SourceType source,
+            StateTreeTraceEvent.Verbosity verbosity,
+            @Nullable String text,
+            List<Property> data,
+            List<Frame> frames) {}
 
     /**
      * ⚠️ The elements go first, once, and the events name them by their place: a tick of a busy tree names the same few states
@@ -104,7 +122,8 @@ public record StateTreeDebugSnapshot(long gameTime, String tree, boolean running
     public static final StreamCodec<ByteBuf, StateTreeTrace.Breakpoint> BREAKPOINT_CODEC = StreamCodec.composite(
             ByteBufCodecs.idMapper(i -> StateTreeTrace.Breakpoint.Type.values()[i], Enum::ordinal),
             StateTreeTrace.Breakpoint::type,
-            UUIDUtil.STREAM_CODEC, StateTreeTrace.Breakpoint::element,
+            UUIDUtil.STREAM_CODEC,
+            StateTreeTrace.Breakpoint::element,
             StateTreeTrace.Breakpoint::new);
 
     private static void write(RegistryFriendlyByteBuf buf, StateTreeDebugSnapshot s) {
@@ -216,8 +235,23 @@ public record StateTreeDebugSnapshot(long gameTime, String tree, boolean running
             for (int p = 0; p < properties; p++) {
                 data.add(new Property(buf.readVarInt(), buf.readUtf(), buf.readUtf()));
             }
-            events.add(new Event(seq, tick, eventExecution, kind, type, phase, element, target, targetHandle, status,
-                    priority, source, verbosity, text, List.copyOf(data), readFrames(buf, table)));
+            events.add(new Event(
+                    seq,
+                    tick,
+                    eventExecution,
+                    kind,
+                    type,
+                    phase,
+                    element,
+                    target,
+                    targetHandle,
+                    status,
+                    priority,
+                    source,
+                    verbosity,
+                    text,
+                    List.copyOf(data),
+                    readFrames(buf, table)));
         }
         List<Frame> active = readFrames(buf, table);
         long hitSeq = buf.readVarLong();
@@ -227,8 +261,20 @@ public record StateTreeDebugSnapshot(long gameTime, String tree, boolean running
         for (int i = 0; i < breakpointCount; i++) {
             breakpoints.add(BREAKPOINT_CODEC.decode(buf));
         }
-        return new StateTreeDebugSnapshot(gameTime, tree, running, paused, runStatus, since, lastSeq, execution,
-                List.copyOf(events), active, hitSeq, frozen, List.copyOf(breakpoints));
+        return new StateTreeDebugSnapshot(
+                gameTime,
+                tree,
+                running,
+                paused,
+                runStatus,
+                since,
+                lastSeq,
+                execution,
+                List.copyOf(events),
+                active,
+                hitSeq,
+                frozen,
+                List.copyOf(breakpoints));
     }
 
     private static void index(Map<Element, Integer> table, @Nullable Element element) {

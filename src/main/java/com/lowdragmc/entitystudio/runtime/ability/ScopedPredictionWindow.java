@@ -26,6 +26,7 @@ public final class ScopedPredictionWindow implements AutoCloseable {
 
     @Nullable
     private final AbilitySystemComponent owner;
+
     private final PredictionKey restore;
     private final boolean acknowledge;
 
@@ -45,8 +46,8 @@ public final class ScopedPredictionWindow implements AutoCloseable {
      *                    {@code CallReplicatedTargetDataDelegatesIfSet}, which installs the cached key
      *                    and does not send it a second time
      */
-    public static ScopedPredictionWindow server(@Nullable AbilitySystemComponent system, PredictionKey key,
-                                                boolean acknowledge) {
+    public static ScopedPredictionWindow server(
+            @Nullable AbilitySystemComponent system, PredictionKey key, boolean acknowledge) {
         if (system == null || !system.isAuthority()) {
             return INERT;
         }

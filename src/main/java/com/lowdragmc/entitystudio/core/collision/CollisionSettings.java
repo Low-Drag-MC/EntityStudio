@@ -36,8 +36,8 @@ public final class CollisionSettings {
     }
 
     /** One profile, its table as rows. */
-    public record ProfileDef(String id, CollisionEnabled enabled, String objectType, List<ChannelRule> rules,
-                             String description) {
+    public record ProfileDef(
+            String id, CollisionEnabled enabled, String objectType, List<ChannelRule> rules, String description) {
         public ProfileDef {
             id = id == null ? "" : id.trim();
             enabled = enabled == null ? CollisionEnabled.QUERY_ONLY : enabled;
@@ -52,7 +52,11 @@ public final class CollisionSettings {
         }
 
         public static ProfileDef of(CollisionProfile profile) {
-            return new ProfileDef(profile.id(), profile.enabled(), profile.objectType(), profile.responses().rules(),
+            return new ProfileDef(
+                    profile.id(),
+                    profile.enabled(),
+                    profile.objectType(),
+                    profile.responses().rules(),
                     profile.description());
         }
     }
@@ -73,8 +77,11 @@ public final class CollisionSettings {
     private final List<Redirect> profileRedirects;
 
     /** Rows with no id, and redirects to themselves or to nothing, are left out. */
-    public CollisionSettings(List<ChannelDef> channels, List<ProfileDef> profiles, List<Redirect> channelRedirects,
-                             List<Redirect> profileRedirects) {
+    public CollisionSettings(
+            List<ChannelDef> channels,
+            List<ProfileDef> profiles,
+            List<Redirect> channelRedirects,
+            List<Redirect> profileRedirects) {
         List<ChannelDef> keptChannels = new ArrayList<>(channels.size());
         for (ChannelDef channel : channels) {
             if (!channel.id().isEmpty()) {
@@ -96,7 +103,9 @@ public final class CollisionSettings {
     private static List<Redirect> real(List<Redirect> redirects) {
         List<Redirect> kept = new ArrayList<>(redirects.size());
         for (Redirect redirect : redirects) {
-            if (!redirect.from().isEmpty() && !redirect.to().isEmpty() && !redirect.from().equals(redirect.to())) {
+            if (!redirect.from().isEmpty()
+                    && !redirect.to().isEmpty()
+                    && !redirect.from().equals(redirect.to())) {
                 kept.add(redirect);
             }
         }
@@ -198,7 +207,10 @@ public final class CollisionSettings {
         for (CollisionProfile profile : CollisionProfiles.javaDefined()) {
             profiles.add(ProfileDef.of(profile));
         }
-        return new CollisionSettings(channels, profiles, redirects(CollisionChannels.javaRedirects()),
+        return new CollisionSettings(
+                channels,
+                profiles,
+                redirects(CollisionChannels.javaRedirects()),
                 redirects(CollisionProfiles.javaRedirects()));
     }
 
@@ -211,8 +223,10 @@ public final class CollisionSettings {
 
     @Override
     public boolean equals(Object obj) {
-        return obj instanceof CollisionSettings other && other.channels.equals(channels)
-                && other.profiles.equals(profiles) && other.channelRedirects.equals(channelRedirects)
+        return obj instanceof CollisionSettings other
+                && other.channels.equals(channels)
+                && other.profiles.equals(profiles)
+                && other.channelRedirects.equals(channelRedirects)
                 && other.profileRedirects.equals(profileRedirects);
     }
 

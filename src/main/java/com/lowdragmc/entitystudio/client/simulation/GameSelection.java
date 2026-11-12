@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -26,8 +27,6 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
-import java.util.Optional;
-
 /**
  * What the Game view's Select picks and how it shows it (doc 63 §11.8): a ray from the camera of the frame last drawn,
  * through a point of the picture, to the first body the Runtime pane lists — as a click in Unreal's ejected viewport
@@ -40,6 +39,7 @@ public final class GameSelection {
     private static final double DROP_DISTANCE = 8;
     /** Blocks down from a body to the floor End puts it on: further, it stays where it is. */
     private static final double FLOOR_REACH = 256;
+
     private static final Matrix4f VIEW_PROJECTION = new Matrix4f();
     private static final Matrix4f INVERSE_VIEW_PROJECTION = new Matrix4f();
     private static Vec3 cameraAt = Vec3.ZERO;
@@ -47,8 +47,7 @@ public final class GameSelection {
     private static float tanHalfFov = 1;
     private static boolean seen;
 
-    private GameSelection() {
-    }
+    private GameSelection() {}
 
     @SubscribeEvent
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
@@ -61,7 +60,10 @@ public final class GameSelection {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
             ESEditor editor = ESEditor.current();
             if (editor != null && editor.isShown()) {
-                editor.gameView.drawGizmo(event.getModelViewMatrix(), cameraAt, minecraft.renderBuffers().bufferSource(),
+                editor.gameView.drawGizmo(
+                        event.getModelViewMatrix(),
+                        cameraAt,
+                        minecraft.renderBuffers().bufferSource(),
                         event.getPartialTick().getGameTimeDeltaPartialTick(false));
             }
             return;
@@ -78,8 +80,9 @@ public final class GameSelection {
         ESEditor editor = ESEditor.current();
         Entity selected = editor == null || !editor.isShown() ? null : editor.runtime.selectedEntity();
         // not round the eyes looked through: its edges would cut across the view
-        if (selected != null && !(selected == minecraft.getCameraEntity()
-                && minecraft.options.getCameraType().isFirstPerson())) {
+        if (selected != null
+                && !(selected == minecraft.getCameraEntity()
+                        && minecraft.options.getCameraType().isFirstPerson())) {
             box(event, minecraft.renderBuffers().bufferSource(), selected);
         }
     }
@@ -91,8 +94,8 @@ public final class GameSelection {
         AABB box = entity.getBoundingBox().move(at).move(cameraAt.reverse());
         // vanilla's own pending lines go out first, as they would have without us
         buffers.endBatch(RenderType.lines());
-        LevelRenderer.renderLineBox(event.getPoseStack(), buffers.getBuffer(RenderType.lines()), box,
-                1f, 0.6f, 0.1f, 1f);
+        LevelRenderer.renderLineBox(
+                event.getPoseStack(), buffers.getBuffer(RenderType.lines()), box, 1f, 0.6f, 0.1f, 1f);
         buffers.endBatch(RenderType.lines());
     }
 
@@ -111,8 +114,8 @@ public final class GameSelection {
         float y = (float) (1 - v * 2);
         Vec3 from = unproject(x, y, -1);
         Vec3 to = unproject(x, y, 1);
-        var wall = level.clip(new ClipContext(from, to, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE,
-                CollisionContext.empty()));
+        var wall = level.clip(
+                new ClipContext(from, to, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, CollisionContext.empty()));
         if (wall.getType() != HitResult.Type.MISS) {
             to = wall.getLocation();
         }
@@ -123,11 +126,14 @@ public final class GameSelection {
         for (ESEntityRuntime handle : ESLevelRuntime.tracked(level)) {
             Entity entity = handle.entity();
             // only what the Runtime pane lists: anything else could be picked and never shown there
-            if (entity == null || entity == viewer || !entity.isAlive()
+            if (entity == null
+                    || entity == viewer
+                    || !entity.isAlive()
                     || !DebugHierarchyNode.lists(entity, DebugHierarchyNode.Listing.EVERYTHING)) {
                 continue;
             }
-            Optional<Vec3> hit = entity.getBoundingBox().inflate(entity.getPickRadius()).clip(from, to);
+            Optional<Vec3> hit =
+                    entity.getBoundingBox().inflate(entity.getPickRadius()).clip(from, to);
             if (hit.isPresent() && from.distanceToSqr(hit.get()) < best) {
                 best = from.distanceToSqr(hit.get());
                 nearest = entity;
@@ -150,8 +156,8 @@ public final class GameSelection {
         float y = (float) (1 - v * 2);
         Vec3 from = unproject(x, y, -1);
         Vec3 to = unproject(x, y, 1);
-        var wall = level.clip(new ClipContext(from, to, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE,
-                CollisionContext.empty()));
+        var wall = level.clip(
+                new ClipContext(from, to, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, CollisionContext.empty()));
         if (wall.getType() != HitResult.Type.MISS) {
             // off the face it met, so a side is not inside its block: the server sets it down on the floor from there
             var out = wall.getDirection().getNormal();
@@ -168,8 +174,13 @@ public final class GameSelection {
     public static Vec3 floorUnder(Entity body) {
         AABB box = body.getBoundingBox();
         Vec3 from = new Vec3(body.getX(), (box.minY + box.maxY) / 2, body.getZ());
-        BlockHitResult floor = body.level().clip(new ClipContext(from, from.subtract(0, FLOOR_REACH, 0),
-                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
+        BlockHitResult floor = body.level()
+                .clip(new ClipContext(
+                        from,
+                        from.subtract(0, FLOOR_REACH, 0),
+                        ClipContext.Block.COLLIDER,
+                        ClipContext.Fluid.NONE,
+                        CollisionContext.empty()));
         if (floor.getType() == HitResult.Type.MISS || floor.isInside()) {
             return null;
         }
@@ -185,12 +196,12 @@ public final class GameSelection {
         if (!seen) {
             return null;
         }
-        Vector4f clip = VIEW_PROJECTION.transform(new Vector4f((float) (point.x - cameraAt.x),
-                (float) (point.y - cameraAt.y), (float) (point.z - cameraAt.z), 1));
+        Vector4f clip = VIEW_PROJECTION.transform(new Vector4f(
+                (float) (point.x - cameraAt.x), (float) (point.y - cameraAt.y), (float) (point.z - cameraAt.z), 1));
         if (clip.w <= 1e-4f) {
             return null;
         }
-        return new double[]{(clip.x / clip.w + 1) / 2, (1 - clip.y / clip.w) / 2};
+        return new double[] {(clip.x / clip.w + 1) / 2, (1 - clip.y / clip.w) / 2};
     }
 
     /** The ray through the picture's {@code (u, v)}: from the near plane to the far one. Null before anything was drawn. */
@@ -201,7 +212,7 @@ public final class GameSelection {
         }
         float x = (float) (u * 2 - 1);
         float y = (float) (1 - v * 2);
-        return new Vec3[]{unproject(x, y, -1), unproject(x, y, 1)};
+        return new Vec3[] {unproject(x, y, -1), unproject(x, y, 1)};
     }
 
     /** How far {@code point} is from the camera of the frame last drawn. */

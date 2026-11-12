@@ -16,8 +16,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class StateTreeActorPropertyFunctions {
 
-    private StateTreeActorPropertyFunctions() {
-    }
+    private StateTreeActorPropertyFunctions() {}
 
     /** Unreal's {@code FStateTreeGetActorLocationPropertyFunctionInstanceData}. */
     public static class GetActorLocationData {
@@ -25,6 +24,7 @@ public final class StateTreeActorPropertyFunctions {
         @Configurable(name = "es.state_tree.property.input", persisted = false)
         @Nullable
         public Entity input;
+
         @Configurable(name = "es.state_tree.property.output")
         @StateTreeProperty(StateTreeProperty.Usage.OUTPUT)
         public Vec3 output = Vec3.ZERO;
@@ -51,8 +51,8 @@ public final class StateTreeActorPropertyFunctions {
         public StateTreeText getDescription(DescriptionContext context) {
             return StateTreeDescriptions.singleParamFunction(
                     StateTreeText.translatable("es.state_tree.desc.get_actor_location"),
-                    StateTreeDescriptions.boundOr(context, "input",
-                            () -> StateTreeText.translatable("es.state_tree.desc.none")));
+                    StateTreeDescriptions.boundOr(
+                            context, "input", () -> StateTreeText.translatable("es.state_tree.desc.none")));
         }
     }
 }

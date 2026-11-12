@@ -2,10 +2,9 @@ package com.lowdragmc.entitystudio.core.animgraph.control;
 
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-import org.joml.Vector3f;
-
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import org.joml.Vector3f;
 
 /**
  * <b>One row of a list, as text</b> — how a settings table becomes one entry of a packed list
@@ -28,8 +27,7 @@ public final class SettingsRowCodec {
 
     public static final String FIELD_SEPARATOR = "|";
 
-    private SettingsRowCodec() {
-    }
+    private SettingsRowCodec() {}
 
     public static String write(Object row) {
         StringBuilder text = new StringBuilder();
@@ -108,8 +106,8 @@ public final class SettingsRowCodec {
                     into.set(parseFloat(xyz[0], into.x), parseFloat(xyz[1], into.y), parseFloat(xyz[2], into.z));
                 }
             } else {
-                throw new IllegalStateException("no row codec for " + field.getDeclaringClass().getSimpleName()
-                        + "." + field.getName() + ": " + type);
+                throw new IllegalStateException("no row codec for "
+                        + field.getDeclaringClass().getSimpleName() + "." + field.getName() + ": " + type);
             }
         } catch (IllegalAccessException e) {
             throw new IllegalStateException(e);

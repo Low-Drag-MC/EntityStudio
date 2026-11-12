@@ -1,16 +1,15 @@
 package com.lowdragmc.entitystudio.core.warp;
 
-import com.lowdragmc.entitystudio.core.state.ESStateBytes;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
-import java.util.Map;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import java.util.Map;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * {@link MotionWarpingIntentBlock}: the steering client's warp targets on its request — what reaches the far end, and
@@ -19,8 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MotionWarpingIntentBlockTest {
 
     /** A body the server has at {@code x}, which went {@code travel} in the ticks the client drew it behind. */
-    private record Body(double x, double travel) {
-    }
+    private record Body(double x, double travel) {}
 
     /** A server with these bodies, by entity id, on the z = 0 line, whose own body lets go of nothing. */
     private static MotionWarpingIntentBlock.Judge server(Map<Integer, Body> bodies) {
@@ -65,7 +63,8 @@ class MotionWarpingIntentBlockTest {
     }
 
     private static WarpTarget following(String name, int entityId, double x) {
-        return WarpTarget.following(name, entityId, "", true, OffsetDirection.TARGET_TO_OWNER, new Vector3f(1.4f, 0, 0), 0f)
+        return WarpTarget.following(
+                        name, entityId, "", true, OffsetDirection.TARGET_TO_OWNER, new Vector3f(1.4f, 0, 0), 0f)
                 .resolvedFrom(x, 0, 0, 90f, x - 5, 0, 0);
     }
 
@@ -90,8 +89,8 @@ class MotionWarpingIntentBlockTest {
         ESStateBytes wire = new ESStateBytes();
         MotionWarpingIntentBlock.SCHEMA.write(sent, MotionWarpingIntentBlock.SCHEMA.allMask(), wire);
         MotionWarpingIntentBlock read = new MotionWarpingIntentBlock();
-        MotionWarpingIntentBlock.SCHEMA.read(read, MotionWarpingIntentBlock.SCHEMA.allMask(),
-                ESStateBytes.reading(wire.toByteArray()));
+        MotionWarpingIntentBlock.SCHEMA.read(
+                read, MotionWarpingIntentBlock.SCHEMA.allMask(), ESStateBytes.reading(wire.toByteArray()));
 
         assertTrue(read.matches(sent), "the request matches its own copy off the wire");
         assertEquals(123_456L, read.viewFrame);
@@ -109,8 +108,8 @@ class MotionWarpingIntentBlockTest {
         MotionWarpingIntentBlock.SCHEMA.write(none, MotionWarpingIntentBlock.SCHEMA.allMask(), empty);
         MotionWarpingIntentBlock readNone = new MotionWarpingIntentBlock();
         readNone.targets.addOrUpdate(WarpTarget.at("Stale", 0, 0, 0, 0f));
-        MotionWarpingIntentBlock.SCHEMA.read(readNone, MotionWarpingIntentBlock.SCHEMA.allMask(),
-                ESStateBytes.reading(empty.toByteArray()));
+        MotionWarpingIntentBlock.SCHEMA.read(
+                readNone, MotionWarpingIntentBlock.SCHEMA.allMask(), ESStateBytes.reading(empty.toByteArray()));
         assertTrue(readNone.targets.isEmpty(), "none said is none, not what the reader held");
         assertEquals(MotionWarpingIntentBlock.NO_FRAME, readNone.viewFrame);
     }
@@ -211,8 +210,8 @@ class MotionWarpingIntentBlockTest {
     void aTargetOnlyTheServerHasIsDropped() {
         WarpTargetSet ours = set(following("Target", 7, 20.0), WarpTarget.at("Grab", 5, 0, 0, 0f));
         WarpTargetSet out = new WarpTargetSet();
-        MotionWarpingIntentBlock.hold(set(following("Target", 7, 20.0)), ours,
-                server(Map.of(7, new Body(20.0, 0.0))), out);
+        MotionWarpingIntentBlock.hold(
+                set(following("Target", 7, 20.0)), ours, server(Map.of(7, new Body(20.0, 0.0))), out);
         assertNotNull(out.find("Target"));
         assertNull(out.find("Grab"));
         assertEquals(1, out.size());

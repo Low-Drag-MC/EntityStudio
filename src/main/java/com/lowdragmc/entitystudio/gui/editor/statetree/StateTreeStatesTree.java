@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.gui.editor.statetree;
 
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -18,8 +17,7 @@ import java.util.function.Consumer;
 final class StateTreeStatesTree extends TreeList<StateTreeStateNode> {
 
     /** What a drag of rows carries: the tree it began in, and its rows. */
-    record StatesDrag(StateTreeStatesTree from, Set<StateTreeStateNode> rows) {
-    }
+    record StatesDrag(StateTreeStatesTree from, Set<StateTreeStateNode> rows) {}
 
     /** The document editor the tree is in: drags are shared with its other tree only. */
     private final Object owner;
@@ -112,8 +110,11 @@ final class StateTreeStatesTree extends TreeList<StateTreeStateNode> {
     }
 
     private void adopt(UIEvent event) {
-        if (event.dragHandler != null && event.dragHandler.draggingObject instanceof StatesDrag drag && drag.from() != this
-                && drag.from().owner == owner && (!adopted || !draggingNodes.equals(drag.rows()))) {
+        if (event.dragHandler != null
+                && event.dragHandler.draggingObject instanceof StatesDrag drag
+                && drag.from() != this
+                && drag.from().owner == owner
+                && (!adopted || !draggingNodes.equals(drag.rows()))) {
             draggingNodes.clear();
             draggingNodes.addAll(drag.rows());
             adopted = true;

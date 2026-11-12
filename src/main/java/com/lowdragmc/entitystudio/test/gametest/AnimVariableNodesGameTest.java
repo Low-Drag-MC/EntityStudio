@@ -1,5 +1,15 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipBlueprint;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprint;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
@@ -20,16 +30,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipBlueprint;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprint;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
-
 /**
  * {@code Set Anim Variable} / {@code Get Anim Variable}: a script's way of telling its animation
  * blueprint a state and asking it back — the channel the sword example carries {@code Armed} on.
@@ -47,8 +47,7 @@ public final class AnimVariableNodesGameTest {
     private static final String RATE = "Rate";
     private static final String UNDECLARED = "Nobody";
 
-    private AnimVariableNodesGameTest() {
-    }
+    private AnimVariableNodesGameTest() {}
 
     /**
      * Begin Play: Armed = true, Rate = 2.5, Nobody = 7.
@@ -81,8 +80,8 @@ public final class AnimVariableNodesGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    private static NodeModel setter(CustomGraphModelImpl model, String var, EsAnimVariableNodes.VarKind kind,
-                                    Object value, float x, float y) {
+    private static NodeModel setter(
+            CustomGraphModelImpl model, String var, EsAnimVariableNodes.VarKind kind, Object value, float x, float y) {
         NodeModel node = GraphAuthoring.addNode(model, EsAnimVariableNodes.SetAnimVariable.class, new Vector2f(x, y));
         GraphAuthoring.setInputConstant(node, EsAnimVariableNodes.VAR_PIN, var);
         GraphAuthoring.setOption(node, EsAnimVariableNodes.TYPE_OPTION, kind);
@@ -90,16 +89,16 @@ public final class AnimVariableNodesGameTest {
         return node;
     }
 
-    private static NodeModel getter(CustomGraphModelImpl model, String var, EsAnimVariableNodes.VarKind kind,
-                                    float x, float y) {
+    private static NodeModel getter(
+            CustomGraphModelImpl model, String var, EsAnimVariableNodes.VarKind kind, float x, float y) {
         NodeModel node = GraphAuthoring.addNode(model, EsAnimVariableNodes.GetAnimVariable.class, new Vector2f(x, y));
         GraphAuthoring.setInputConstant(node, EsAnimVariableNodes.VAR_PIN, var);
         GraphAuthoring.setOption(node, EsAnimVariableNodes.TYPE_OPTION, kind);
         return node;
     }
 
-    private static NodeModel setFrom(CustomGraphModelImpl model, String var, NodeModel from, String port,
-                                     float x, float y) {
+    private static NodeModel setFrom(
+            CustomGraphModelImpl model, String var, NodeModel from, String port, float x, float y) {
         NodeModel set = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(x, y));
         GraphAuthoring.setOption(set, "varName", var);
         GraphAuthoring.wire(model, from, port, set, "value");
@@ -121,8 +120,11 @@ public final class AnimVariableNodesGameTest {
         CompoundTag script = script();
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
-        var component = giveBlueprint(pig, blueprint(),
-                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true), ref -> SCRIPT_REF.equals(ref) ? script : null),
+        var component = giveBlueprint(
+                pig,
+                blueprint(),
+                clipLibrary(
+                        ref -> constX("idle", "spine", 1f, 1f, true), ref -> SCRIPT_REF.equals(ref) ? script : null),
                 root -> {
                     ScriptComponent scripted = new ScriptComponent();
                     scripted.setScriptRef(SCRIPT_REF);
@@ -140,16 +142,26 @@ public final class AnimVariableNodesGameTest {
         assertTrue(helper, "the script ran", runner != null);
 
         var context = component.animContext();
-        assertTrue(helper, "the write reached the blueprint's context", context != null && context.getBool(ARMED, false));
+        assertTrue(
+                helper, "the write reached the blueprint's context", context != null && context.getBool(ARMED, false));
         assertEq(helper, "the float too", 2.5f, context.getFloat(RATE, 0f), 1e-6f);
-        assertEq(helper, "and a name the blueprint never declared is stored all the same — the context is what replicates",
-                7, context.getInt(UNDECLARED, 0));
+        assertEq(
+                helper,
+                "and a name the blueprint never declared is stored all the same — the context is what replicates",
+                7,
+                context.getInt(UNDECLARED, 0));
 
         var instance = component.instance();
-        assertTrue(helper, "the graph has the declared parameters", instance != null && instance.paramIndex(ARMED) >= 0
-                && instance.paramIndex(RATE) >= 0);
-        assertEq(helper, "and the running graph's Armed parameter is 1 — what a transition rule would read",
-                1f, instance.getParam(instance.paramIndex(ARMED)), 1e-6f);
+        assertTrue(
+                helper,
+                "the graph has the declared parameters",
+                instance != null && instance.paramIndex(ARMED) >= 0 && instance.paramIndex(RATE) >= 0);
+        assertEq(
+                helper,
+                "and the running graph's Armed parameter is 1 — what a transition rule would read",
+                1f,
+                instance.getParam(instance.paramIndex(ARMED)),
+                1e-6f);
         assertEq(helper, "its Rate parameter 2.5", 2.5f, instance.getParam(instance.paramIndex(RATE)), 1e-6f);
         assertTrue(helper, "while the undeclared name made no parameter", instance.paramIndex(UNDECLARED) < 0);
 
@@ -173,8 +185,11 @@ public final class AnimVariableNodesGameTest {
         CompoundTag script = script();
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
-        var component = ESGameTestHelpers.giveBlueprintUnresolved(pig, blueprint(),
-                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true), ref -> SCRIPT_REF.equals(ref) ? script : null),
+        var component = ESGameTestHelpers.giveBlueprintUnresolved(
+                pig,
+                blueprint(),
+                clipLibrary(
+                        ref -> constX("idle", "spine", 1f, 1f, true), ref -> SCRIPT_REF.equals(ref) ? script : null),
                 root -> {
                     ScriptComponent scripted = new ScriptComponent();
                     scripted.setScriptRef(SCRIPT_REF);
@@ -191,8 +206,7 @@ public final class AnimVariableNodesGameTest {
         var context = component.animContext();
         assertTrue(helper, "and yet the write is held by the component", context.getBool(ARMED, false));
         assertEq(helper, "the float too", 2.5f, context.getFloat(RATE, 0f), 1e-6f);
-        assertTrue(helper, "as a change the component has counted, so it declares it",
-                context.version() > 0);
+        assertTrue(helper, "as a change the component has counted, so it declares it", context.version() > 0);
         EsScriptRunner runner = scripted.runner();
         assertTrue(helper, "the script ran", runner != null);
         assertEq(helper, "and reads it back with nothing but the component to ask", true, runner.variable("armedBack"));

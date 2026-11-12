@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.client.debug.DebugLine;
 import com.lowdragmc.entitystudio.client.debug.DebugSection;
 import com.lowdragmc.entitystudio.client.debug.statetree.StateTreeDebugSection;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
-
 import java.util.List;
 
 /**
@@ -20,8 +19,7 @@ public final class StateTreeDebugger implements ComponentDebugger<StateTreeCompo
 
     public static final StateTreeDebugger INSTANCE = new StateTreeDebugger();
 
-    private StateTreeDebugger() {
-    }
+    private StateTreeDebugger() {}
 
     @Override
     public String titleKey() {
@@ -29,8 +27,7 @@ public final class StateTreeDebugger implements ComponentDebugger<StateTreeCompo
     }
 
     @Override
-    public void describeBrief(DebugContext<StateTreeComponent> context, List<DebugLine> into) {
-    }
+    public void describeBrief(DebugContext<StateTreeComponent> context, List<DebugLine> into) {}
 
     @Override
     public DebugSection createSection(DebugContext<StateTreeComponent> context) {

@@ -1,17 +1,17 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Which lane a variable lands in, derived rather than registered (design doc 39 §5).
@@ -63,8 +63,9 @@ class EsVarTypesTest {
      */
     @Test
     void aVectorHandleCarriesTheDefaultAConstantIsSeededFrom() {
-        for (Class<?> vector : new Class<?>[]{Vector2f.class, Vector3f.class, Vector4f.class}) {
-            assertNotNull(EsVarTypes.handleFor(vector).getDefaultValue(),
+        for (Class<?> vector : new Class<?>[] {Vector2f.class, Vector3f.class, Vector4f.class}) {
+            assertNotNull(
+                    EsVarTypes.handleFor(vector).getDefaultValue(),
                     vector.getSimpleName() + " resolved to a handle with no default value");
         }
     }

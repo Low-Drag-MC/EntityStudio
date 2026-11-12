@@ -25,8 +25,15 @@ public interface SoundPlayback {
      * @return the sound; null when this side plays nothing, the sound is not registered or the body is in no world
      */
     @Nullable
-    SoundHandle play(ESObject body, String sound, float volume, float pitch, String bone, @Nullable Vec3 at,
-                     boolean follow, boolean looping);
+    SoundHandle play(
+            ESObject body,
+            String sound,
+            float volume,
+            float pitch,
+            String bone,
+            @Nullable Vec3 at,
+            boolean follow,
+            boolean looping);
 
     /** A sound that is playing. */
     interface SoundHandle {

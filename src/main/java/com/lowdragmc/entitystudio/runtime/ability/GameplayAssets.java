@@ -44,8 +44,7 @@ public final class GameplayAssets {
         }
     };
 
-    private GameplayAssets() {
-    }
+    private GameplayAssets() {}
 
     /**
      * The registry's spelling of a reference — the bare id. A picker stores what the resource browser calls a built-in
@@ -65,7 +64,8 @@ public final class GameplayAssets {
      */
     @Nullable
     public static <T> T get(ESAssetKind<T> kind, @Nullable AbilitySystemComponent system, @Nullable String ref) {
-        PrefabInstance tree = system == null || system.owner() == null ? null : system.owner().tree();
+        PrefabInstance tree =
+                system == null || system.owner() == null ? null : system.owner().tree();
         return (tree == null ? ESAssets.NONE : tree.assets()).get(kind, ref);
     }
 }

@@ -1,7 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.skeleton;
 
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollerMode;
@@ -10,15 +8,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
-import lombok.EqualsAndHashCode;
-import lombok.Getter;
 import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
-import javax.annotation.Nonnull;
-import java.util.ArrayList;
 
 /**
  * The bone tree with a weight beside every row — this editor's main surface, and Unreal's Skeleton
@@ -52,8 +43,7 @@ public class BoneWeightTreePanel extends UIElement {
     private final SkeletonEditorState state;
     private final TreeList<BoneTreeNode> tree = new TreeList<>();
     /** Told to open the details pane on a bone; set by the view, which owns that pane. */
-    private Runnable onBonePicked = () -> {
-    };
+    private Runnable onBonePicked = () -> {};
     /** Wraps a mutation as one undo step; set by the view. */
     private java.util.function.BiConsumer<String, Runnable> editor = (key, mutation) -> mutation.run();
     /**
@@ -69,6 +59,7 @@ public class BoneWeightTreePanel extends UIElement {
     private String builtProfile = " ";
     /** And what is being searched for — see {@link BoneTreeNode}. */
     private String builtQuery = " ";
+
     private final TextField search = new TextField();
 
     public BoneWeightTreePanel(SkeletonEditorState state) {
@@ -85,8 +76,8 @@ public class BoneWeightTreePanel extends UIElement {
         // node and then fires this anyway, so dropping the empty case would make clicking the bone
         // you are already on do nothing — see ClipSkeletonTreePanel, which learned it first.
         tree.setOnSelectedChanged(selected -> {
-            String bone = selected.stream().findFirst().map(BoneTreeNode::getKey)
-                    .orElseGet(state::focusedBone);
+            String bone =
+                    selected.stream().findFirst().map(BoneTreeNode::getKey).orElseGet(state::focusedBone);
             if (bone != null) {
                 state.setFocusedBone(bone);
                 onBonePicked.run();
@@ -160,8 +151,7 @@ public class BoneWeightTreePanel extends UIElement {
         });
         // the colour is per-bone data, so it is a style on the element rather than a stylesheet rule
         swatch.style(style -> style.backgroundTexture(
-                new com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture(
-                        SkeletonPreviewPanel.colorFor(weight))));
+                new com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture(SkeletonPreviewPanel.colorFor(weight))));
 
         // ⚠️ Not ColorPattern.DARK_GRAY / GRAY, which are #444444 and #666666. Against this panel's
         // #1E1E1E they are almost the background, and they were carrying the "inherited" half of the
@@ -176,9 +166,8 @@ public class BoneWeightTreePanel extends UIElement {
         Label label = new Label();
         label.setValue(Component.literal(bone));
         label.textStyle(style -> style.textColor(authored ? AUTHORED_COLOR : INHERITED_COLOR));
-        label.style(style -> style.tooltips(Component.translatable(authored
-                ? "es.skeleton.bone.authored" : "es.skeleton.bone.inherited",
-                format(weight))));
+        label.style(style -> style.tooltips(Component.translatable(
+                authored ? "es.skeleton.bone.authored" : "es.skeleton.bone.inherited", format(weight))));
 
         row.addChildren(swatch, value, label);
         row.setId("es_skel_bone_" + bone);
@@ -197,8 +186,7 @@ public class BoneWeightTreePanel extends UIElement {
         String profile = state.selectedProfile();
         String key = profile == null ? "" : profile;
         String query = search.getValue() == null ? "" : search.getValue();
-        if (builtVersion == state.document.version() && key.equals(builtProfile)
-                && query.equals(builtQuery)) {
+        if (builtVersion == state.document.version() && key.equals(builtProfile) && query.equals(builtQuery)) {
             return;
         }
         builtVersion = state.document.version();
@@ -229,7 +217,7 @@ public class BoneWeightTreePanel extends UIElement {
     private void openMenu(String bone, float x, float y) {
         var editorUi = editorHost.get();
         if (editorUi == null || !state.writable || state.selectedProfile() == null) {
-            return;   // read-only, or there is no table to put the bone in yet
+            return; // read-only, or there is no table to put the bone in yet
         }
         state.setFocusedBone(bone);
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();

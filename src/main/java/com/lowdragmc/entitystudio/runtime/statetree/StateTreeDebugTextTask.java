@@ -76,7 +76,8 @@ public class StateTreeDebugTextTask extends StateTreeTaskBase {
      */
     @Override
     public StateTreeText getDescription(DescriptionContext context) {
-        return StateTreeText.join(StateTreeText.translatable("es.state_tree.desc.debug_text").bold(),
+        return StateTreeText.join(
+                StateTreeText.translatable("es.state_tree.desc.debug_text").bold(),
                 StateTreeText.literal(" \"" + text + "\""));
     }
 

@@ -12,10 +12,9 @@ import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Collision Window</b> — a window on a clip or montage during which some of the prefab's volumes are
@@ -41,8 +40,10 @@ import java.util.List;
 public final class CollisionWindowNotify extends ConfiguredStateNotify<List<CollisionLease>> {
 
     public static final String ID = "es:collision_window";
-    public static final NotifyType<CollisionWindowNotify> TYPE = NotifyTypes.register(
-            NotifyType.builder(ID, NotifyKind.STATE, CollisionWindowNotify::new).color(0xFF4A90E2).build());
+    public static final NotifyType<CollisionWindowNotify> TYPE =
+            NotifyTypes.register(NotifyType.builder(ID, NotifyKind.STATE, CollisionWindowNotify::new)
+                    .color(0xFF4A90E2)
+                    .build());
 
     /** The object whose volumes are lit, with everything below it; empty is the whole prefab. */
     @Configurable(name = "es.notify.collision.under", tips = "es.notify.collision.under.tips")
@@ -52,8 +53,7 @@ public final class CollisionWindowNotify extends ConfiguredStateNotify<List<Coll
     @Configurable(name = "es.notify.collision.object_types", tips = "es.notify.collision.object_types.tips")
     private List<ChannelName> objectTypes = new ArrayList<>();
 
-    public CollisionWindowNotify() {
-    }
+    public CollisionWindowNotify() {}
 
     public CollisionWindowNotify(String under) {
         setUnder(under);
@@ -123,9 +123,12 @@ public final class CollisionWindowNotify extends ConfiguredStateNotify<List<Coll
         if (volumes.isEmpty()) {
             // said once per window and prefab: a window that lights nothing looks exactly like a shield
             // that does not work, and this is the only thing that can say why
-            WarnOnce.warn("collision-window-nothing-" + ctx.sourceName() + "-" + under.name() + "-" + tree.prefabRef(),
+            WarnOnce.warn(
+                    "collision-window-nothing-" + ctx.sourceName() + "-" + under.name() + "-" + tree.prefabRef(),
                     "a Collision Window on '{}' found no volume under '{}'{} on {} — it lights nothing",
-                    ctx.sourceName(), under.name(), objectTypes.isEmpty() ? "" : " of " + objectTypes(),
+                    ctx.sourceName(),
+                    under.name(),
+                    objectTypes.isEmpty() ? "" : " of " + objectTypes(),
                     tree.prefabRef());
             return null;
         }

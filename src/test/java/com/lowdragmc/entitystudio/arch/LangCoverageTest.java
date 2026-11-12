@@ -1,9 +1,10 @@
 package com.lowdragmc.entitystudio.arch;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import org.junit.jupiter.api.Test;
-
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Reader;
@@ -18,9 +19,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Everything an author reads has a name.</b>
@@ -43,9 +42,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class LangCoverageTest {
 
     /** Where a translation key can legitimately come from. */
-    private static final List<String> LANG_RESOURCES = List.of(
-            "/assets/entitystudio/lang/en_us.json",
-            "/assets/ldlib2/lang/en_us.json");
+    private static final List<String> LANG_RESOURCES =
+            List.of("/assets/entitystudio/lang/en_us.json", "/assets/ldlib2/lang/en_us.json");
 
     /**
      * Declarations whose captured string is <b>always</b> a translation key, whatever it looks like.
@@ -96,8 +94,7 @@ class LangCoverageTest {
      * construction turns the heuristic from "do not report display text" into "do not report keys
      * that happen not to be dotted", which is how every node escaped.
      */
-    private static final Pattern LOOKS_LIKE_A_KEY =
-            Pattern.compile("[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+");
+    private static final Pattern LOOKS_LIKE_A_KEY = Pattern.compile("[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+");
 
     @Test
     void everythingAnAuthorReadsHasAName() throws Exception {
@@ -110,14 +107,21 @@ class LangCoverageTest {
             collect(source, file, ALWAYS_A_KEY, false, known, missing);
             collect(source, file, MAYBE_A_KEY, true, known, missing);
         }
-        assertTrue(missing.isEmpty(), missing.size()
-                + " translation keys are named in code and defined nowhere, so they will be drawn "
-                + "to the author as their own key: " + String.join(", ", missing));
+        assertTrue(
+                missing.isEmpty(),
+                missing.size()
+                        + " translation keys are named in code and defined nowhere, so they will be drawn "
+                        + "to the author as their own key: " + String.join(", ", missing));
     }
 
     /** @param filterByShape whether a capture that does not look like a key is skipped */
-    private static void collect(String source, Path file, List<Pattern> patterns,
-                                boolean filterByShape, Set<String> known, List<String> missing) {
+    private static void collect(
+            String source,
+            Path file,
+            List<Pattern> patterns,
+            boolean filterByShape,
+            Set<String> known,
+            List<String> missing) {
         for (Pattern pattern : patterns) {
             Matcher matcher = pattern.matcher(source);
             while (matcher.find()) {
@@ -162,7 +166,8 @@ class LangCoverageTest {
             if (path.contains("/client/uitest/") || path.contains("/test/mptest/")) {
                 continue;
             }
-            String source = AN_ELEMENT_ID.matcher(Files.readString(file, StandardCharsets.UTF_8))
+            String source = AN_ELEMENT_ID
+                    .matcher(Files.readString(file, StandardCharsets.UTF_8))
                     .replaceAll("setId()");
             Matcher matcher = OUR_KEY.matcher(source);
             while (matcher.find()) {
@@ -171,9 +176,11 @@ class LangCoverageTest {
                 }
             }
         }
-        assertTrue(missing.isEmpty(), missing.size()
-                + " key-shaped literals resolve to nothing, so they will be drawn to the author as "
-                + "their own key: " + String.join(", ", missing));
+        assertTrue(
+                missing.isEmpty(),
+                missing.size()
+                        + " key-shaped literals resolve to nothing, so they will be drawn to the author as "
+                        + "their own key: " + String.join(", ", missing));
     }
 
     /**

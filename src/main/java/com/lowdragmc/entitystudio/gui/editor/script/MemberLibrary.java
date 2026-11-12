@@ -12,13 +12,12 @@ import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.ItemLibrary;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.ItemLibraryItem;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.NodeModelLibraryItem;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>One menu entry per script member</b> — Unreal's action database, which makes a spawner for every
@@ -32,8 +31,7 @@ import java.util.Map;
  */
 public final class MemberLibrary {
 
-    private MemberLibrary() {
-    }
+    private MemberLibrary() {}
 
     /** Adds the entries of every member a graph of {@code graphType} can place to the library's node tree. */
     public static void addTo(ItemLibrary library, Class<?> graphType) {
@@ -41,11 +39,12 @@ public final class MemberLibrary {
         if (root == null) {
             return;
         }
-        for (Map.Entry<String, List<Member>> category : ScriptMembers.byCategory(graphType).entrySet()) {
+        for (Map.Entry<String, List<Member>> category :
+                ScriptMembers.byCategory(graphType).entrySet()) {
             Class<?> owner = category.getValue().getFirst().owner();
             // a class that names no folder has one of its own, called what the class is called
-            Component className = category.getKey().equals(ScriptMembers.defaultCategory(owner))
-                    ? MemberDocs.name(owner) : null;
+            Component className =
+                    category.getKey().equals(ScriptMembers.defaultCategory(owner)) ? MemberDocs.name(owner) : null;
             TreeNode<ItemLibraryItem, Void> folder = folder(root, category.getKey(), className);
             List<Entry> entries = entries(category.getValue());
             // two members of one title in one folder — Get Overlapping Actors on a volume and on a body — are told
@@ -56,10 +55,14 @@ public final class MemberLibrary {
             }
             for (Entry entry : entries) {
                 Component shown = titles.get(entry.title().getString()) > 1
-                        ? entry.title().copy().append(" (").append(MemberDocs.name(entry.member().owner())).append(")")
+                        ? entry.title()
+                                .copy()
+                                .append(" (")
+                                .append(MemberDocs.name(entry.member().owner()))
+                                .append(")")
                         : entry.title();
-                NodeModelLibraryItem item = new NodeModelLibraryItem(entry.member().ref(),
-                        data -> MemberNodes.create(data, entry.member(), entry.set()));
+                NodeModelLibraryItem item = new NodeModelLibraryItem(
+                        entry.member().ref(), data -> MemberNodes.create(data, entry.member(), entry.set()));
                 item.setDisplayName(shown);
                 item.setSearchableName(MemberDocs.searchTerms(entry.member(), shown));
                 folder.createChild(item);
@@ -68,8 +71,7 @@ public final class MemberLibrary {
         library.nodeTree.setRoot(root);
     }
 
-    private record Entry(Member member, boolean set, Component title) {
-    }
+    private record Entry(Member member, boolean set, Component title) {}
 
     private static List<Entry> entries(List<Member> members) {
         List<Entry> out = new ArrayList<>();
@@ -95,8 +97,8 @@ public final class MemberLibrary {
      *
      * @param className what the last folder is called when it is a class's own, not a lang key
      */
-    private static TreeNode<ItemLibraryItem, Void> folder(TreeNode<ItemLibraryItem, Void> root, String category,
-                                                          @Nullable Component className) {
+    private static TreeNode<ItemLibraryItem, Void> folder(
+            TreeNode<ItemLibraryItem, Void> root, String category, @Nullable Component className) {
         TreeNode<ItemLibraryItem, Void> at = root;
         StringBuilder path = new StringBuilder();
         String[] parts = category.split("/");

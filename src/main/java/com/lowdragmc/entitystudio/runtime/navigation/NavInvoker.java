@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.navigation;
 
-import net.minecraft.world.phys.Vec3;
-
 import java.util.function.Supplier;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * <b>Something navigation data is built around</b> — Unreal's {@code UNavigationInvokerComponent}
@@ -29,8 +28,8 @@ public interface NavInvoker {
     }
 
     /** One at a place that may move, with fixed radii. */
-    static NavInvoker following(Supplier<Vec3> position, double generationRadius, double removalRadius,
-                                Supplier<Boolean> valid) {
+    static NavInvoker following(
+            Supplier<Vec3> position, double generationRadius, double removalRadius, Supplier<Boolean> valid) {
         return new NavInvoker() {
             @Override
             public Vec3 position() {

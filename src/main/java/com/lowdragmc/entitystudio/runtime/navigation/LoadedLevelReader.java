@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.navigation;
 
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -27,8 +28,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
-
 /**
  * <b>A server level that answers only from the chunks already loaded</b> — what a block's hooks are
  * asked through when navigation works a {@code DYNAMIC} block out at its position
@@ -52,8 +51,8 @@ final class LoadedLevelReader implements LevelReader {
 
     @Nullable
     private LevelChunk chunkAt(BlockPos pos) {
-        return level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(pos.getX()),
-                SectionPos.blockToSectionCoord(pos.getZ()));
+        return level.getChunkSource()
+                .getChunkNow(SectionPos.blockToSectionCoord(pos.getX()), SectionPos.blockToSectionCoord(pos.getZ()));
     }
 
     @Override

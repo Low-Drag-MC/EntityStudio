@@ -2,9 +2,8 @@ package com.lowdragmc.entitystudio.runtime.input;
 
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Set;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What a script may reach while it authors a request.</b>

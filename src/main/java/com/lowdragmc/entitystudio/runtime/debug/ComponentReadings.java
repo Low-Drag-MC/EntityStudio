@@ -9,13 +9,12 @@ import com.lowdragmc.entitystudio.runtime.movement.MoverReading;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptReading;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingReading;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Every {@link ComponentReading} anyone has registered</b>, and which of them apply to a component.
@@ -41,8 +40,7 @@ public final class ComponentReadings {
      */
     private static volatile Map<String, ComponentReading<?, ?>> byIdView = Map.of();
 
-    private ComponentReadings() {
-    }
+    private ComponentReadings() {}
 
     /**
      * Adds a reading. Call it from common setup, on both sides.
@@ -50,15 +48,17 @@ public final class ComponentReadings {
      * @return what is registered under that id now — {@code reading}, or whatever got there first
      */
     @SuppressWarnings("unchecked")
-    public static synchronized <C, R> ComponentReading<C, R> register(
-            ComponentReading<C, R> reading) {
+    public static synchronized <C, R> ComponentReading<C, R> register(ComponentReading<C, R> reading) {
         ComponentReading<?, ?> existing = BY_ID.get(reading.id());
         if (existing != null) {
             if (existing != reading) {
                 // two mods choosing one id: the second is not shown, and that should not be silent
-                WarnOnce.warn("debug-reading-id-" + reading.id(),
+                WarnOnce.warn(
+                        "debug-reading-id-" + reading.id(),
                         "a debugger reading '{}' is already registered ({}); {} was not added",
-                        reading.id(), existing, reading);
+                        reading.id(),
+                        existing,
+                        reading);
             }
             return (ComponentReading<C, R>) existing;
         }
@@ -131,8 +131,12 @@ public final class ComponentReadings {
             } catch (Exception | LinkageError e) {
                 // ⚠️ LinkageError too: this is the server tick, and another mod's reading that reaches for a
                 // class this side lacks (a client one, on a dedicated server) must cost its entry, not the tick
-                WarnOnce.warn("debug-read-" + reading.id(),
-                        "the debugger's '{}' reading could not read {}: {}", reading.id(), component, e);
+                WarnOnce.warn(
+                        "debug-read-" + reading.id(),
+                        "the debugger's '{}' reading could not read {}: {}",
+                        reading.id(),
+                        component,
+                        e);
             }
         }
         return new ComponentReport(address, true, readings);

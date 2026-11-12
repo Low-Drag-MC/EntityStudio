@@ -64,6 +64,5 @@ public abstract class InputProducerComponent extends ESComponent {
      * asking for forgets it here — {@code PlayerInputComponent}'s last direction pushed — or the body turns back to it the
      * tick the override ends, toward wherever the player was heading before the window. Nothing by default.
      */
-    public void onOrientationOverridden() {
-    }
+    public void onOrientationOverridden() {}
 }

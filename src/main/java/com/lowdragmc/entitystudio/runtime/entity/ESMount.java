@@ -8,13 +8,12 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.netty.buffer.ByteBuf;
+import java.util.List;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 /**
  * One EntityStudio prefab carried by one entity — the unit {@link IESEntity} is a set of.
@@ -87,11 +86,14 @@ public record ESMount(String id, ResourceLocation prefab, int flags) {
      * existing file means. {@code ESMountFlags.toNames} enforces that end.
      */
     public static final Codec<ESMount> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            Codec.STRING.fieldOf("id").forGetter(ESMount::id),
-            ResourceLocation.CODEC.fieldOf("prefab").forGetter(ESMount::prefab),
-            Codec.STRING.listOf().optionalFieldOf("flags", List.of())
-                    .xmap(ESMountFlags::fromNames, ESMountFlags::toNames).forGetter(ESMount::flags)
-    ).apply(instance, ESMount::new));
+                    Codec.STRING.fieldOf("id").forGetter(ESMount::id),
+                    ResourceLocation.CODEC.fieldOf("prefab").forGetter(ESMount::prefab),
+                    Codec.STRING
+                            .listOf()
+                            .optionalFieldOf("flags", List.of())
+                            .xmap(ESMountFlags::fromNames, ESMountFlags::toNames)
+                            .forGetter(ESMount::flags))
+            .apply(instance, ESMount::new));
 
     /**
      * <b>Sent as one byte.</b>
@@ -108,9 +110,12 @@ public record ESMount(String id, ResourceLocation prefab, int flags) {
      * outcome than not offering one. The unit test pins the arithmetic.
      */
     public static final StreamCodec<ByteBuf, ESMount> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8, ESMount::id,
-            ResourceLocation.STREAM_CODEC, ESMount::prefab,
-            ByteBufCodecs.VAR_INT, ESMount::flags,
+            ByteBufCodecs.STRING_UTF8,
+            ESMount::id,
+            ResourceLocation.STREAM_CODEC,
+            ESMount::prefab,
+            ByteBufCodecs.VAR_INT,
+            ESMount::flags,
             ESMount::new);
 
     public ESMount {
@@ -149,25 +154,38 @@ public record ESMount(String id, ResourceLocation prefab, int flags) {
      * @return whether it was put on — false on a client, or with no body, prefab or id
      */
     @ScriptCallable(keywords = {"attach", "wear"})
-    public static boolean mountPrefab(@ScriptPin(defaultToSelf = true) @Nullable Entity wearer, String mountId,
-                                      @ScriptPin(kind = "asset:" + ESAssetKinds.PREFAB_ID) String prefab,
-                                      boolean control, boolean hideHostRender, boolean fitHost) {
+    public static boolean mountPrefab(
+            @ScriptPin(defaultToSelf = true) @Nullable Entity wearer,
+            String mountId,
+            @ScriptPin(kind = "asset:" + ESAssetKinds.PREFAB_ID) String prefab,
+            boolean control,
+            boolean hideHostRender,
+            boolean fitHost) {
         ResourceLocation id = prefab == null || prefab.isEmpty() ? null : ResourceLocation.tryParse(prefab);
         if (wearer == null || id == null || mountId == null || mountId.isEmpty()) {
-            WarnOnce.warn("mount-prefab-missing:" + prefab + ":" + mountId, "[es] Mount Prefab had no {} to mount",
+            WarnOnce.warn(
+                    "mount-prefab-missing:" + prefab + ":" + mountId,
+                    "[es] Mount Prefab had no {} to mount",
                     wearer == null ? "body" : id == null ? "prefab" : "id");
             return false;
         }
         // the wearer's side, not the script's: a prefab a client put in its own level by itself is its own authority,
         // and a mount it put on a body would be undone by the next word from the server
         if (wearer.level().isClientSide()) {
-            WarnOnce.warn("mount-prefab-client:" + id, "[es] Mount Prefab ran on a client for {}: a mount is the "
-                    + "server's to put on — gate it on Has Authority", id);
+            WarnOnce.warn(
+                    "mount-prefab-client:" + id,
+                    "[es] Mount Prefab ran on a client for {}: a mount is the "
+                            + "server's to put on — gate it on Has Authority",
+                    id);
             return false;
         }
-        int flags = ESMountFlags.with(ESMountFlags.with(ESMountFlags.with(ESMountFlags.NONE,
-                        ESMountFlags.CONTROL, control), ESMountFlags.HIDE_HOST_RENDER, hideHostRender),
-                ESMountFlags.FIT_HOST, fitHost);
+        int flags = ESMountFlags.with(
+                ESMountFlags.with(
+                        ESMountFlags.with(ESMountFlags.NONE, ESMountFlags.CONTROL, control),
+                        ESMountFlags.HIDE_HOST_RENDER,
+                        hideHostRender),
+                ESMountFlags.FIT_HOST,
+                fitHost);
         IESEntity.of(wearer).addESMount(new ESMount(mountId, id, flags));
         return true;
     }

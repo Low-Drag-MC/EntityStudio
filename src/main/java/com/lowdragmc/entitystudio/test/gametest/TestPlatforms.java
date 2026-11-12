@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.BaseRef;
 import com.lowdragmc.entitystudio.core.movement.MovementBase;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
@@ -7,6 +9,11 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.base.BaseSearch;
 import com.lowdragmc.entitystudio.runtime.movement.base.MovementBaseKind;
 import com.lowdragmc.entitystudio.runtime.movement.base.MovementBaseKinds;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
@@ -15,14 +22,6 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
-
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicLong;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>A kind of movement base the tests drive by hand</b>, as another mod's would be — platforms standing wherever a
@@ -62,7 +61,8 @@ final class TestPlatforms implements MovementBaseKind {
     public MovementBase resolve(Level level, long key, int part) {
         Platform platform = byKey.get(key);
         return platform == null || !platform.alive || part != BaseRef.NO_PART
-                ? null : new Handle(platform, MovementBaseKinds.indexOf(this), platform.generation);
+                ? null
+                : new Handle(platform, MovementBaseKinds.indexOf(this), platform.generation);
     }
 
     /** A platform with its middle at {@code (x, y, z)}, {@code gap} under {@code body}'s feet. */

@@ -26,11 +26,17 @@ import org.joml.Vector3f;
  */
 @ScriptStruct
 @ScriptClass(category = "es_ai/es_perception")
-public record AIStimulus(@ScriptProperty String sense, @ScriptProperty float age,
-                         @ScriptProperty float expirationAge, @ScriptProperty float strength,
-                         Vec3 stimulusLocation, Vec3 receiverLocation,
-                         @ScriptProperty String tag, @ScriptProperty boolean successfullySensed,
-                         @ScriptProperty boolean expired, boolean onlyOnChange) {
+public record AIStimulus(
+        @ScriptProperty String sense,
+        @ScriptProperty float age,
+        @ScriptProperty float expirationAge,
+        @ScriptProperty float strength,
+        Vec3 stimulusLocation,
+        Vec3 receiverLocation,
+        @ScriptProperty String tag,
+        @ScriptProperty boolean successfullySensed,
+        @ScriptProperty boolean expired,
+        boolean onlyOnChange) {
 
     /** Unreal's {@code FAIStimulus::NeverHappenedAge}. */
     public static final float NEVER_HAPPENED = Float.MAX_VALUE;
@@ -48,16 +54,34 @@ public record AIStimulus(@ScriptProperty String sense, @ScriptProperty float age
     }
 
     /** Perceived — Unreal's constructor with {@code SensingSucceeded}. */
-    public static AIStimulus sensed(AISense sense, float strength, Vec3 stimulusLocation, Vec3 receiverLocation,
-                                    String tag) {
-        return new AIStimulus(sense.id(), 0f, NEVER_HAPPENED, strength, stimulusLocation, receiverLocation,
-                tag == null ? "" : tag, true, false, sense.notifyType() == AISense.NotifyType.ON_PERCEPTION_CHANGE);
+    public static AIStimulus sensed(
+            AISense sense, float strength, Vec3 stimulusLocation, Vec3 receiverLocation, String tag) {
+        return new AIStimulus(
+                sense.id(),
+                0f,
+                NEVER_HAPPENED,
+                strength,
+                stimulusLocation,
+                receiverLocation,
+                tag == null ? "" : tag,
+                true,
+                false,
+                sense.notifyType() == AISense.NotifyType.ON_PERCEPTION_CHANGE);
     }
 
     /** Lost — Unreal's constructor with {@code SensingFailed}: strength −1. */
     public static AIStimulus failed(AISense sense, Vec3 stimulusLocation, Vec3 receiverLocation, String tag) {
-        return new AIStimulus(sense.id(), 0f, NEVER_HAPPENED, -1f, stimulusLocation, receiverLocation,
-                tag == null ? "" : tag, false, false, sense.notifyType() == AISense.NotifyType.ON_PERCEPTION_CHANGE);
+        return new AIStimulus(
+                sense.id(),
+                0f,
+                NEVER_HAPPENED,
+                -1f,
+                stimulusLocation,
+                receiverLocation,
+                tag == null ? "" : tag,
+                false,
+                false,
+                sense.notifyType() == AISense.NotifyType.ON_PERCEPTION_CHANGE);
     }
 
     /** Its age, or {@link #NEVER_HAPPENED} for one of no strength — Unreal's {@code GetAge}. */
@@ -77,8 +101,17 @@ public record AIStimulus(@ScriptProperty String sense, @ScriptProperty float age
 
     /** Aged by {@code seconds} — Unreal's {@code AgeStimulus}, which says whether it is still short of expiring. */
     public AIStimulus aged(float seconds) {
-        return new AIStimulus(sense, age + seconds, expirationAge, strength, stimulusLocation, receiverLocation, tag,
-                successfullySensed, expired, onlyOnChange);
+        return new AIStimulus(
+                sense,
+                age + seconds,
+                expirationAge,
+                strength,
+                stimulusLocation,
+                receiverLocation,
+                tag,
+                successfullySensed,
+                expired,
+                onlyOnChange);
     }
 
     /** Whether it is still short of its expiration age. */
@@ -87,24 +120,60 @@ public record AIStimulus(@ScriptProperty String sense, @ScriptProperty float age
     }
 
     public AIStimulus withExpirationAge(float expirationAge) {
-        return new AIStimulus(sense, age, expirationAge, strength, stimulusLocation, receiverLocation, tag,
-                successfullySensed, expired, onlyOnChange);
+        return new AIStimulus(
+                sense,
+                age,
+                expirationAge,
+                strength,
+                stimulusLocation,
+                receiverLocation,
+                tag,
+                successfullySensed,
+                expired,
+                onlyOnChange);
     }
 
     public AIStimulus withAge(float age) {
-        return new AIStimulus(sense, age, expirationAge, strength, stimulusLocation, receiverLocation, tag,
-                successfullySensed, expired, onlyOnChange);
+        return new AIStimulus(
+                sense,
+                age,
+                expirationAge,
+                strength,
+                stimulusLocation,
+                receiverLocation,
+                tag,
+                successfullySensed,
+                expired,
+                onlyOnChange);
     }
 
     /** No longer perceived — Unreal's {@code MarkNoLongerSensed}. */
     public AIStimulus noLongerSensed() {
-        return new AIStimulus(sense, age, expirationAge, strength, stimulusLocation, receiverLocation, tag, false,
-                expired, onlyOnChange);
+        return new AIStimulus(
+                sense,
+                age,
+                expirationAge,
+                strength,
+                stimulusLocation,
+                receiverLocation,
+                tag,
+                false,
+                expired,
+                onlyOnChange);
     }
 
     /** Expired, and so no longer perceived — Unreal's {@code MarkExpired}. */
     public AIStimulus markedExpired() {
-        return new AIStimulus(sense, age, expirationAge, strength, stimulusLocation, receiverLocation, tag, false,
-                true, onlyOnChange);
+        return new AIStimulus(
+                sense,
+                age,
+                expirationAge,
+                strength,
+                stimulusLocation,
+                receiverLocation,
+                tag,
+                false,
+                true,
+                onlyOnChange);
     }
 }

@@ -1,14 +1,14 @@
 package com.lowdragmc.entitystudio.core.effects;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>Unreal's numbers an effect is held to</b> (doc 33 §38d): the longest it may last ({@code MaxDurationMagnitude}),
@@ -23,7 +23,7 @@ class EffectLimitsTest {
 
     /** One at level one, three at level three, linear between. */
     private static ClipCurve byLevel() {
-        return new ClipCurve("level", Interpolation.LINEAR, new float[]{1f, 3f}, new float[]{1f, 3f});
+        return new ClipCurve("level", Interpolation.LINEAR, new float[] {1f, 3f}, new float[] {1f, 3f});
     }
 
     private static EffectSpec at(EffectDef def, int level) {
@@ -44,7 +44,9 @@ class EffectLimitsTest {
     @Test
     void anApplicationLastsNoLongerThanItsMaxDuration() {
         Body body = new Body();
-        EffectDef capped = EffectDef.builder("es:capped").lasting(EffectMagnitude.setByCaller(LENGTH)).maxDuration(6f)
+        EffectDef capped = EffectDef.builder("es:capped")
+                .lasting(EffectMagnitude.setByCaller(LENGTH))
+                .maxDuration(6f)
                 .build();
         body.effects.apply(at(capped, 1).setByCaller(LENGTH, 10f), 0);
         assertEquals(6f, remaining(body), EPS, "⭐ ten asked for, six allowed");
@@ -62,8 +64,10 @@ class EffectLimitsTest {
     @Test
     void itIsWorkedOutAtTheApplicationsLevel() {
         Body body = new Body();
-        EffectDef capped = EffectDef.builder("es:capped").lasting(30f)
-                .maxDuration(EffectMagnitude.scalable(4f, byLevel())).build();
+        EffectDef capped = EffectDef.builder("es:capped")
+                .lasting(30f)
+                .maxDuration(EffectMagnitude.scalable(4f, byLevel()))
+                .build();
         body.effects.apply(at(capped, 3), 0);
         assertEquals(12f, remaining(body), EPS, "four times three at level three");
     }
@@ -76,9 +80,13 @@ class EffectLimitsTest {
     @Test
     void aStackThatExtendsItIsHeldToTheNewApplicationsMaxDuration() {
         Body body = new Body();
-        EffectDef capped = EffectDef.builder("es:capped").lasting(6f).maxDuration(EffectMagnitude.setByCaller(LENGTH))
+        EffectDef capped = EffectDef.builder("es:capped")
+                .lasting(6f)
+                .maxDuration(EffectMagnitude.setByCaller(LENGTH))
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
-                .stackPolicies(Stacking.DurationPolicy.EXTEND_DURATION, Stacking.PeriodPolicy.NEVER_RESET,
+                .stackPolicies(
+                        Stacking.DurationPolicy.EXTEND_DURATION,
+                        Stacking.PeriodPolicy.NEVER_RESET,
                         Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK)
                 .build();
         body.effects.apply(at(capped, 1).setByCaller(LENGTH, 10f), 0);
@@ -88,7 +96,10 @@ class EffectLimitsTest {
         body.effects.tick(2f);
         body.effects.apply(at(capped, 1).setByCaller(LENGTH, 5f), 0);
         assertEquals(5f, remaining(body), EPS, "⭐ eight left, and the new application allows five");
-        assertEquals(5f, body.effects.list().getFirst().durationSeconds(), EPS,
+        assertEquals(
+                5f,
+                body.effects.list().getFirst().durationSeconds(),
+                EPS,
                 "⭐ on a clock started over, as Unreal rebases it: five long, not the seven since the first");
         assertEquals(3, body.effects.list().getFirst().stacks());
     }
@@ -101,9 +112,12 @@ class EffectLimitsTest {
     @Test
     void aClockStartedOverAsItRunsOutKeepsTheLengthItWasGiven() {
         Body body = new Body();
-        EffectDef extending = EffectDef.builder("es:extending").lasting(6f)
+        EffectDef extending = EffectDef.builder("es:extending")
+                .lasting(6f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
-                .stackPolicies(Stacking.DurationPolicy.EXTEND_DURATION, Stacking.PeriodPolicy.NEVER_RESET,
+                .stackPolicies(
+                        Stacking.DurationPolicy.EXTEND_DURATION,
+                        Stacking.PeriodPolicy.NEVER_RESET,
                         Stacking.ExpirationPolicy.REMOVE_SINGLE_STACK_AND_REFRESH_DURATION)
                 .build();
         body.effects.apply(at(extending, 1), 0);
@@ -122,9 +136,12 @@ class EffectLimitsTest {
     @Test
     void refreshDurationStartsTheClockOverEvenAtOneStack() {
         Body body = new Body();
-        EffectDef lingering = EffectDef.builder("es:lingering").lasting(2f)
+        EffectDef lingering = EffectDef.builder("es:lingering")
+                .lasting(2f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
-                .stackPolicies(Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION, Stacking.PeriodPolicy.NEVER_RESET,
+                .stackPolicies(
+                        Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION,
+                        Stacking.PeriodPolicy.NEVER_RESET,
                         Stacking.ExpirationPolicy.REFRESH_DURATION)
                 .build();
         body.effects.apply(at(lingering, 1), 0);
@@ -141,7 +158,8 @@ class EffectLimitsTest {
     @Test
     void aLockedDurationOutlastsAShorterMaxDuration() {
         Body body = new Body();
-        EffectDef capped = EffectDef.builder("es:capped").lasting(2f).maxDuration(4f).build();
+        EffectDef capped =
+                EffectDef.builder("es:capped").lasting(2f).maxDuration(4f).build();
         body.effects.apply(at(capped, 1).setDuration(10f), 0);
         assertEquals(10f, remaining(body), EPS, "⭐ ten, locked");
         body.effects.clear();
@@ -153,9 +171,13 @@ class EffectLimitsTest {
     @Test
     void aClockStartedOverIsHeldToItToo() {
         Body body = new Body();
-        EffectDef refreshed = EffectDef.builder("es:refreshed").lasting(EffectMagnitude.setByCaller(LENGTH))
-                .maxDuration(4f).stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
-                .stackPolicies(Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION, Stacking.PeriodPolicy.NEVER_RESET,
+        EffectDef refreshed = EffectDef.builder("es:refreshed")
+                .lasting(EffectMagnitude.setByCaller(LENGTH))
+                .maxDuration(4f)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
+                .stackPolicies(
+                        Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION,
+                        Stacking.PeriodPolicy.NEVER_RESET,
                         Stacking.ExpirationPolicy.REMOVE_SINGLE_STACK_AND_REFRESH_DURATION)
                 .build();
         body.effects.apply(at(refreshed, 1).setByCaller(LENGTH, 9f), 0);
@@ -178,8 +200,10 @@ class EffectLimitsTest {
     @Test
     void theChanceIsReadAtTheApplicationsLevel() {
         Body body = new Body();
-        EffectDef stun = EffectDef.builder("es:stun").lasting(1f)
-                .component(new EffectComponents.ChanceToApply(EffectMagnitude.scalable(0.25f, byLevel()))).build();
+        EffectDef stun = EffectDef.builder("es:stun")
+                .lasting(1f)
+                .component(new EffectComponents.ChanceToApply(EffectMagnitude.scalable(0.25f, byLevel())))
+                .build();
         body.nextRandom = 0.5f;
         assertEquals(-1, body.effects.apply(at(stun, 1), 0), "a quarter: turned away");
         assertTrue(body.effects.apply(at(stun, 3), 0) > 0, "⭐ three quarters at level three: through");
@@ -189,8 +213,10 @@ class EffectLimitsTest {
     @Test
     void aRollAtTheChanceLands() {
         Body body = new Body();
-        EffectDef even = EffectDef.builder("es:even").lasting(1f)
-                .component(new EffectComponents.ChanceToApply(0.5f)).build();
+        EffectDef even = EffectDef.builder("es:even")
+                .lasting(1f)
+                .component(new EffectComponents.ChanceToApply(0.5f))
+                .build();
         body.nextRandom = 0.5f;
         assertTrue(body.effects.apply(at(even, 1), 0) > 0);
     }
@@ -206,19 +232,34 @@ class EffectLimitsTest {
     void itsThreeNumbersScaleWithLevel() {
         Body attacker = new Body();
         attacker.attributes.setBase(AttributeSets.ATTACK_POWER, 4f);
-        ClipCurve doubling = new ClipCurve("level", Interpolation.LINEAR, new float[]{1f, 3f}, new float[]{1f, 2f});
-        ClipCurve fivefold = new ClipCurve("level", Interpolation.LINEAR, new float[]{1f, 3f}, new float[]{1f, 5f});
-        EffectMagnitude scaled = EffectMagnitude.fromAttribute(2f,
-                        AttributeCapture.of(AttributeSets.ATTACK_POWER, AttributeCapture.Side.SOURCE, true), 1f, 0.5f)
+        ClipCurve doubling = new ClipCurve("level", Interpolation.LINEAR, new float[] {1f, 3f}, new float[] {1f, 2f});
+        ClipCurve fivefold = new ClipCurve("level", Interpolation.LINEAR, new float[] {1f, 3f}, new float[] {1f, 5f});
+        EffectMagnitude scaled = EffectMagnitude.fromAttribute(
+                        2f,
+                        AttributeCapture.of(AttributeSets.ATTACK_POWER, AttributeCapture.Side.SOURCE, true),
+                        1f,
+                        0.5f)
                 .withLevelCurves(byLevel(), doubling, fivefold);
-        assertEquals(2f * (1f + 4f) + 0.5f, scaled.compute(1, attacker.attributes, null, null), EPS,
+        assertEquals(
+                2f * (1f + 4f) + 0.5f,
+                scaled.compute(1, attacker.attributes, null, null),
+                EPS,
                 "level one: as written");
-        assertEquals(6f * (2f + 4f) + 2.5f, scaled.compute(3, attacker.attributes, null, null), EPS,
+        assertEquals(
+                6f * (2f + 4f) + 2.5f,
+                scaled.compute(3, attacker.attributes, null, null),
+                EPS,
                 "⭐⭐ level three: each by its own curve");
-        EffectMagnitude coefficientOnly = EffectMagnitude.fromAttribute(2f,
-                        AttributeCapture.of(AttributeSets.ATTACK_POWER, AttributeCapture.Side.SOURCE, true), 1f, 0.5f)
+        EffectMagnitude coefficientOnly = EffectMagnitude.fromAttribute(
+                        2f,
+                        AttributeCapture.of(AttributeSets.ATTACK_POWER, AttributeCapture.Side.SOURCE, true),
+                        1f,
+                        0.5f)
                 .withLevelCurves(byLevel(), null, null);
-        assertEquals(6f * (1f + 4f) + 0.5f, coefficientOnly.compute(3, attacker.attributes, null, null), EPS,
+        assertEquals(
+                6f * (1f + 4f) + 0.5f,
+                coefficientOnly.compute(3, attacker.attributes, null, null),
+                EPS,
                 "⭐ one with no curve does not scale");
     }
 
@@ -234,18 +275,26 @@ class EffectLimitsTest {
         Body attacker = new Body();
         attacker.attributes.setBase(AttributeSets.ARMOR, 40f);
         Body victim = new Body();
-        ClipCurve diminishing = new ClipCurve("armour", Interpolation.LINEAR, new float[]{0f, 20f, 60f},
-                new float[]{0f, 0.4f, 0.8f});
-        EffectDef reading = EffectDef.builder("es:reading").lasting(10f)
-                .modifier(EffectModifier.of(AttributeSets.ATTACK_POWER, ModOp.ADD_BASE,
-                        EffectMagnitude.fromAttribute(10f,
+        ClipCurve diminishing =
+                new ClipCurve("armour", Interpolation.LINEAR, new float[] {0f, 20f, 60f}, new float[] {0f, 0.4f, 0.8f});
+        EffectDef reading = EffectDef.builder("es:reading")
+                .lasting(10f)
+                .modifier(EffectModifier.of(
+                        AttributeSets.ATTACK_POWER,
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.fromAttribute(
+                                        10f,
                                         AttributeCapture.of(AttributeSets.ARMOR, AttributeCapture.Side.SOURCE, true),
-                                        0.1f, 0f)
+                                        0.1f,
+                                        0f)
                                 .withAttributeCurve(diminishing)))
                 .build();
         victim.effects.apply(new EffectSpec(reading, 1, EffectContext.NONE, attacker.attributes), 0);
         float base = new Body().attributes.current(AttributeSets.ATTACK_POWER);
-        assertEquals(base + 10f * (0.1f + 0.6f), victim.attributes.current(AttributeSets.ATTACK_POWER), EPS,
+        assertEquals(
+                base + 10f * (0.1f + 0.6f),
+                victim.attributes.current(AttributeSets.ATTACK_POWER),
+                EPS,
                 "⭐⭐ forty armour reads as 0.6");
     }
 }

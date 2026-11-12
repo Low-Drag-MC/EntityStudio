@@ -28,6 +28,14 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.ITypeConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Quaternionfc;
@@ -39,15 +47,6 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 import org.joml.Vector4f;
 import org.joml.Vector4fc;
-
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Supplier;
 
 /**
  * <b>Which pin a Java type gets</b>, and the one table of conversions every script member goes through —
@@ -109,71 +108,110 @@ public final class PinTypes {
     static {
         registerKind("color", PinTypes::color);
         registerKind("asset", PinTypes::asset);
-        registerKind("component_type", (type, argument) -> named(type, EsScriptTypeHandles.COMPONENT_TYPE,
-                "a kind of component"));
+        registerKind(
+                "component_type",
+                (type, argument) -> named(type, EsScriptTypeHandles.COMPONENT_TYPE, "a kind of component"));
         registerKind("event", (type, argument) -> named(type, EsScriptTypeHandles.EVENT, "a declared event"));
         registerKind("fx", (type, argument) -> named(type, EsScriptTypeHandles.FX_ASSET, "an FX"));
-        registerKind("collision_channel", (type, argument) -> named(type, CollisionFilterPins.CHANNEL,
-                "a collision channel"));
-        registerKind("collision_object_type", (type, argument) -> named(type, CollisionFilterPins.OBJECT_TYPE,
-                "an object type"));
-        registerKind("collision_object_types", (type, argument) -> named(type, CollisionFilterPins.OBJECT_TYPES,
-                "object types"));
-        registerKind("collision_profile", (type, argument) -> named(type, CollisionFilterPins.PROFILE,
-                "a collision profile"));
-        registerKind("movement_mode", (type, argument) -> named(type, EsMovementTypeHandles.MOVEMENT_MODE,
-                "a movement mode"));
+        registerKind(
+                "collision_channel",
+                (type, argument) -> named(type, CollisionFilterPins.CHANNEL, "a collision channel"));
+        registerKind(
+                "collision_object_type",
+                (type, argument) -> named(type, CollisionFilterPins.OBJECT_TYPE, "an object type"));
+        registerKind(
+                "collision_object_types",
+                (type, argument) -> named(type, CollisionFilterPins.OBJECT_TYPES, "object types"));
+        registerKind(
+                "collision_profile",
+                (type, argument) -> named(type, CollisionFilterPins.PROFILE, "a collision profile"));
+        registerKind(
+                "movement_mode",
+                (type, argument) -> named(type, EsMovementTypeHandles.MOVEMENT_MODE, "a movement mode"));
         registerKind("nav_filter", (type, argument) -> named(type, NavigationPins.FILTER, "a navigation query filter"));
-        registerKind("nav_capability", (type, argument) -> named(type, NavigationPins.CAPABILITY,
-                "a navigation capability"));
+        registerKind(
+                "nav_capability",
+                (type, argument) -> named(type, NavigationPins.CAPABILITY, "a navigation capability"));
         registerKind("ai_sense", (type, argument) -> named(type, PerceptionPins.SENSE, "a perception sense"));
 
         // ⚠️ onto the wire as each one's own text — write(), which its parse reads back — and not toString(): a
         // container's is "[a, b]" for a log, and parsed it loses its first and last tag
-        register(GameplayTag.class, new PinType(EsTagTypeHandles.TAG,
-                value -> value instanceof GameplayTag tag ? tag : tagOf(value.toString()),
-                value -> ((GameplayTag) value).name()));
-        register(GameplayTagContainer.class, new PinType(EsTagTypeHandles.TAG_CONTAINER,
-                value -> value instanceof GameplayTagContainer container ? container
-                        : GameplayTagContainer.parse(value.toString()),
-                value -> ((GameplayTagContainer) value).write()));
-        register(GameplayTagQuery.class, new PinType(EsTagTypeHandles.TAG_QUERY,
-                value -> value instanceof GameplayTagQuery query ? query : GameplayTagQuery.tryParse(value.toString()),
-                value -> ((GameplayTagQuery) value).write()));
+        register(
+                GameplayTag.class,
+                new PinType(
+                        EsTagTypeHandles.TAG,
+                        value -> value instanceof GameplayTag tag ? tag : tagOf(value.toString()),
+                        value -> ((GameplayTag) value).name()));
+        register(
+                GameplayTagContainer.class,
+                new PinType(
+                        EsTagTypeHandles.TAG_CONTAINER,
+                        value -> value instanceof GameplayTagContainer container
+                                ? container
+                                : GameplayTagContainer.parse(value.toString()),
+                        value -> ((GameplayTagContainer) value).write()));
+        register(
+                GameplayTagQuery.class,
+                new PinType(
+                        EsTagTypeHandles.TAG_QUERY,
+                        value -> value instanceof GameplayTagQuery query
+                                ? query
+                                : GameplayTagQuery.tryParse(value.toString()),
+                        value -> ((GameplayTagQuery) value).write()));
         // an attribute rides as its id, as a tag rides as its name: a String wires in, and the pin draws the picker
-        register(com.lowdragmc.entitystudio.core.attributes.AttributeRef.class, new PinType(EsScriptTypeHandles.ATTRIBUTE,
-                value -> value instanceof com.lowdragmc.entitystudio.core.attributes.AttributeRef ref ? ref
-                        : attributeRef(value.toString()),
-                value -> ((com.lowdragmc.entitystudio.core.attributes.AttributeRef) value).id()));
-        registerZero(com.lowdragmc.entitystudio.core.attributes.AttributeRef.class,
+        register(
+                com.lowdragmc.entitystudio.core.attributes.AttributeRef.class,
+                new PinType(
+                        EsScriptTypeHandles.ATTRIBUTE,
+                        value -> value instanceof com.lowdragmc.entitystudio.core.attributes.AttributeRef ref
+                                ? ref
+                                : attributeRef(value.toString()),
+                        value -> ((com.lowdragmc.entitystudio.core.attributes.AttributeRef) value).id()));
+        registerZero(
+                com.lowdragmc.entitystudio.core.attributes.AttributeRef.class,
                 () -> com.lowdragmc.entitystudio.core.attributes.AttributeRef.EMPTY);
         // a query filter rides as its id the same way: the picker of registered filters, blank for the default one
-        register(NavFilterName.class, new PinType(NavigationPins.FILTER,
-                value -> value instanceof NavFilterName name ? name : NavFilterName.of(value.toString()),
-                value -> ((NavFilterName) value).id()));
+        register(
+                NavFilterName.class,
+                new PinType(
+                        NavigationPins.FILTER,
+                        value -> value instanceof NavFilterName name ? name : NavFilterName.of(value.toString()),
+                        value -> ((NavFilterName) value).id()));
         registerZero(NavFilterName.class, () -> NavFilterName.NONE);
         // an area the same way: the picker of registered ground areas, blank for none
-        register(NavAreaName.class, new PinType(NavigationPins.AREA,
-                value -> value instanceof NavAreaName name ? name : NavAreaName.of(value.toString()),
-                value -> ((NavAreaName) value).id()));
+        register(
+                NavAreaName.class,
+                new PinType(
+                        NavigationPins.AREA,
+                        value -> value instanceof NavAreaName name ? name : NavAreaName.of(value.toString()),
+                        value -> ((NavAreaName) value).id()));
         registerZero(NavAreaName.class, () -> NavAreaName.NONE);
         registerZero(GameplayTag.class, () -> GameplayTag.NONE);
         registerZero(GameplayTagContainer.class, GameplayTagContainer::new);
         registerZero(GameplayTagQuery.class, () -> GameplayTagQuery.EMPTY);
         // requirements nobody wired ask nothing, as Unreal's default struct does
-        registerZero(com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements.class,
+        registerZero(
+                com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements.class,
                 com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements::new);
         // a position kept in doubles — a teleport's target — rides the graph's vector, which is floats: as accurate as
         // anything a graph worked out, and copied both ways as every vector is
-        register(Vector3d.class, new PinType(KGTypeHandles.handleFor(Vector3f.class),
-                value -> value instanceof Vector3dc exact ? new Vector3d(exact)
-                        : vectorOf(Vector3f.class, value) instanceof Vector3f v ? new Vector3d(v) : null,
-                value -> ((Vector3dc) value).get(new Vector3f())));
+        register(
+                Vector3d.class,
+                new PinType(
+                        KGTypeHandles.handleFor(Vector3f.class),
+                        value -> value instanceof Vector3dc exact
+                                ? new Vector3d(exact)
+                                : vectorOf(Vector3f.class, value) instanceof Vector3f v ? new Vector3d(v) : null,
+                        value -> ((Vector3dc) value).get(new Vector3f())));
         registerZero(Vector3d.class, Vector3d::new);
         // a colour is Unreal's FLinearColor pin (doc 49), copied both ways as a struct is: an HDRColor can be changed.
         // Unwired and with no default it is FLinearColor's zero, transparent black
-        register(HDRColor.class, new PinType(TypeHandles.HDR_COLOR, PinTypes::colorOf,
-                value -> value == null ? null : new HDRColor((HDRColor) value)));
+        register(
+                HDRColor.class,
+                new PinType(
+                        TypeHandles.HDR_COLOR,
+                        PinTypes::colorOf,
+                        value -> value == null ? null : new HDRColor((HDRColor) value)));
         registerZero(HDRColor.class, () -> new HDRColor(0f, 0f, 0f, 0f, 1f));
         register(ESObject.class, objectPin(ESObject.class));
         register(ESComponent.class, identity(EsScriptTypeHandles.COMPONENT, ESComponent.class));
@@ -181,8 +219,7 @@ public final class PinTypes {
         register(Object.class, new PinType(TypeHandles.UNKNOWN, value -> value, value -> value));
     }
 
-    private PinTypes() {
-    }
+    private PinTypes() {}
 
     /** A kind by name — {@code "color"}; {@code "asset"} is written {@code "asset:<kind id>"}. */
     public static void registerKind(String name, Kind kind) {
@@ -217,8 +254,8 @@ public final class PinTypes {
             String name = colon < 0 ? kind : kind.substring(0, colon);
             Kind registered = KINDS.get(name);
             if (registered == null) {
-                throw new IllegalArgumentException("no pin kind '" + name + "' is registered (known: "
-                        + KINDS.keySet() + ")");
+                throw new IllegalArgumentException(
+                        "no pin kind '" + name + "' is registered (known: " + KINDS.keySet() + ")");
             }
             return registered.resolve(type, colon < 0 ? "" : kind.substring(colon + 1));
         }
@@ -258,7 +295,9 @@ public final class PinTypes {
             } catch (IllegalArgumentException e) {
                 throw new IllegalArgumentException("its elements: " + e.getMessage(), e);
             }
-            cached = new PinType(KGTypeHandles.LIST, value -> collectionFor(type, element, each, value),
+            cached = new PinType(
+                    KGTypeHandles.LIST,
+                    value -> collectionFor(type, element, each, value),
                     value -> value instanceof Iterable<?> items ? listOf(items, each) : value);
             COLLECTIONS.put(key, cached);
         }
@@ -291,7 +330,9 @@ public final class PinTypes {
                     + "purpose, InfoContextNode) — take or return a Vector3f");
         }
         if (isCollection(type)) {
-            return new PinType(KGTypeHandles.LIST, value -> collectionFor(type, value),
+            return new PinType(
+                    KGTypeHandles.LIST,
+                    value -> collectionFor(type, value),
                     value -> value instanceof Iterable<?> items ? listOf(items) : value);
         }
         if (ESObject.class.isAssignableFrom(type)) {
@@ -300,7 +341,8 @@ public final class PinTypes {
         // what the editor lets a wire bring (MemberTargets.acceptsTreeReference) is what is converted: an object, or
         // a component of any kind, means the first of this kind at or below it — a component class, or an interface
         // one registers a component rule for (an FX player)
-        if (ESComponent.class.isAssignableFrom(type) || MemberTargets.ruleFor(type).takesTreeReferences()) {
+        if (ESComponent.class.isAssignableFrom(type)
+                || MemberTargets.ruleFor(type).takesTreeReferences()) {
             return new PinType(componentHandle(type), value -> componentOf(type, value), value -> value);
         }
         if (type.isEnum()) {
@@ -313,7 +355,8 @@ public final class PinTypes {
             // Into a read-only view (Vector3fc) — Unreal's const FVector& — the vector on the wire goes as it is: the
             // member cannot change it through the view, and a per-frame read then allocates nothing
             boolean view = vector != type;
-            return new PinType(KGTypeHandles.handleFor(vector),
+            return new PinType(
+                    KGTypeHandles.handleFor(vector),
                     value -> view && vector.isInstance(value) ? value : vectorOf(vector, value),
                     value -> vectorOf(vector, value));
         }
@@ -346,15 +389,20 @@ public final class PinTypes {
             return resolve(HDRColor.class, "");
         }
         if (concreteVector(type) == Vector4f.class) {
-            return new PinType(TypeHandles.HDR_COLOR, value -> colorOf(value).toVector4f(),
+            return new PinType(
+                    TypeHandles.HDR_COLOR,
+                    value -> colorOf(value).toVector4f(),
                     value -> HDRColor.fromPremultiplied(new Vector4f((Vector4fc) value)));
         }
         if (type != int.class && type != Integer.class) {
-            throw new IllegalArgumentException("a colour is an HDRColor, a Vector4f or an ARGB int, not a "
-                    + type.getSimpleName());
+            throw new IllegalArgumentException(
+                    "a colour is an HDRColor, a Vector4f or an ARGB int, not a " + type.getSimpleName());
         }
-        return new PinType(TypeHandles.HDR_COLOR, value -> Colors.argb(colorOf(value).toVector4f()),
-                value -> new HDRColor(Colors.rgba(((Number) value).intValue()), 1f)).withEditor(LDR_PICKER);
+        return new PinType(
+                        TypeHandles.HDR_COLOR,
+                        value -> Colors.argb(colorOf(value).toVector4f()),
+                        value -> new HDRColor(Colors.rgba(((Number) value).intValue()), 1f))
+                .withEditor(LDR_PICKER);
     }
 
     /**
@@ -369,8 +417,8 @@ public final class PinTypes {
             case Vector3fc v -> HDRColor.fromPremultiplied(v.x(), v.y(), v.z(), 1f);
             case Vector2fc v -> HDRColor.fromPremultiplied(v.x(), v.y(), 0f, 1f);
             case Number grey -> HDRColor.fromPremultiplied(grey.floatValue(), grey.floatValue(), grey.floatValue(), 1f);
-            case String text -> Colors.parse(text) instanceof Vector4f rgba ? HDRColor.fromPremultiplied(rgba)
-                    : HDRColor.white();
+            case String text ->
+                Colors.parse(text) instanceof Vector4f rgba ? HDRColor.fromPremultiplied(rgba) : HDRColor.white();
             case null, default -> HDRColor.white();
         };
     }
@@ -389,16 +437,21 @@ public final class PinTypes {
     }
 
     private static boolean isVector(TypeHandle handle) {
-        return KGTypeHandles.VECTOR.equals(handle) || KGTypeHandles.VEC2.equals(handle)
-                || KGTypeHandles.VEC3.equals(handle) || KGTypeHandles.VEC4.equals(handle);
+        return KGTypeHandles.VECTOR.equals(handle)
+                || KGTypeHandles.VEC2.equals(handle)
+                || KGTypeHandles.VEC3.equals(handle)
+                || KGTypeHandles.VEC4.equals(handle);
     }
 
     /** An int colour pin's constant, picked with the plain colour picker — the HDR one would offer what an int drops. */
     private static final ITypeConfigurable LDR_PICKER = (value, type) -> IConfigurable.create(group ->
             // unlabelled, as every inline editor here is: the pin draws its own name beside it
-            group.addConfigurator(new ColorConfigurator("", () -> Colors.argb(colorOf(value.getValue()).toVector4f()),
+            group.addConfigurator(new ColorConfigurator(
+                    "",
+                    () -> Colors.argb(colorOf(value.getValue()).toVector4f()),
                     argb -> value.setValue(new HDRColor(Colors.rgba(argb), 1f)),
-                    Colors.argb(colorOf(value.getDefaultValue()).toVector4f()), value.forceUpdate())));
+                    Colors.argb(colorOf(value.getDefaultValue()).toVector4f()),
+                    value.forceUpdate())));
 
     /** A reference into an asset library — {@code @ESAssetRef}: the library's picker, a path on the wire. */
     private static PinType asset(Class<?> type, String kindId) {
@@ -407,11 +460,13 @@ public final class PinTypes {
             throw new IllegalArgumentException("no asset kind '" + kindId + "' is registered");
         }
         if (type != String.class && type != AssetRef.class) {
-            throw new IllegalArgumentException("an asset reference is a String or an AssetRef, not a "
-                    + type.getSimpleName());
+            throw new IllegalArgumentException(
+                    "an asset reference is a String or an AssetRef, not a " + type.getSimpleName());
         }
-        return new PinType(EsAssetTypeHandles.of(kind),
-                value -> type == AssetRef.class ? (value instanceof AssetRef ref ? ref : AssetRef.of(value.toString()))
+        return new PinType(
+                EsAssetTypeHandles.of(kind),
+                value -> type == AssetRef.class
+                        ? (value instanceof AssetRef ref ? ref : AssetRef.of(value.toString()))
                         : value.toString(),
                 Object::toString);
     }
@@ -424,10 +479,13 @@ public final class PinTypes {
 
     /** An object parameter: a component of the tree wired in means the object it sits on, as an object target's does. */
     private static PinType objectPin(Class<?> type) {
-        return new PinType(EsScriptTypeHandles.OBJECT, value -> {
-            Object object = value instanceof ESTarget target ? target.targetObject() : value;
-            return type.isInstance(object) ? object : null;
-        }, value -> value);
+        return new PinType(
+                EsScriptTypeHandles.OBJECT,
+                value -> {
+                    Object object = value instanceof ESTarget target ? target.targetObject() : value;
+                    return type.isInstance(object) ? object : null;
+                },
+                value -> value);
     }
 
     private static GameplayTag tagOf(String name) {
@@ -567,19 +625,20 @@ public final class PinTypes {
                 default -> throw new IllegalStateException("not a vector: " + type);
             };
         }
-        float[] c = switch (value) {
-            case Vector2f v -> new float[]{v.x, v.y, 0f, 1f};
-            case Vector3f v -> new float[]{v.x, v.y, v.z, 1f};
-            case Vector4f v -> new float[]{v.x, v.y, v.z, v.w};
-            case Quaternionf q -> new float[]{q.x, q.y, q.z, q.w};
-            // a colour wired into a vector: its red green blue, as Unreal's To Vector (LinearColor)
-            case HDRColor color -> {
-                Vector4f rgba = color.toVector4f();
-                yield new float[]{rgba.x, rgba.y, rgba.z, 1f};
-            }
-            case String text -> components(text);
-            default -> null;
-        };
+        float[] c =
+                switch (value) {
+                    case Vector2f v -> new float[] {v.x, v.y, 0f, 1f};
+                    case Vector3f v -> new float[] {v.x, v.y, v.z, 1f};
+                    case Vector4f v -> new float[] {v.x, v.y, v.z, v.w};
+                    case Quaternionf q -> new float[] {q.x, q.y, q.z, q.w};
+                    // a colour wired into a vector: its red green blue, as Unreal's To Vector (LinearColor)
+                    case HDRColor color -> {
+                        Vector4f rgba = color.toVector4f();
+                        yield new float[] {rgba.x, rgba.y, rgba.z, 1f};
+                    }
+                    case String text -> components(text);
+                    default -> null;
+                };
         if (c == null) {
             return null;
         }
@@ -679,6 +738,13 @@ public final class PinTypes {
         return type == Vector4f.class ? new Vector4f() : new Quaternionf();
     }
 
-    private static final Map<Class<?>, Object> VIEW_ZEROS = Map.of(Vector2fc.class, new Vector2f(),
-            Vector3fc.class, new Vector3f(), Vector4fc.class, new Vector4f(), Quaternionfc.class, new Quaternionf());
+    private static final Map<Class<?>, Object> VIEW_ZEROS = Map.of(
+            Vector2fc.class,
+            new Vector2f(),
+            Vector3fc.class,
+            new Vector3f(),
+            Vector4fc.class,
+            new Vector4f(),
+            Quaternionfc.class,
+            new Quaternionf());
 }

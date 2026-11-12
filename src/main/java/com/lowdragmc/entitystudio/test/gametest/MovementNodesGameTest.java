@@ -1,8 +1,12 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
@@ -11,19 +15,18 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.IMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
-import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.core.BlockPos;
-import com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult;
-import com.lowdragmc.entitystudio.runtime.movement.IMovementTarget;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -31,9 +34,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>What an Animation Blueprint reads about movement, through the real nodes.</b>
@@ -52,8 +52,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class MovementNodesGameTest {
 
-    private MovementNodesGameTest() {
-    }
+    private MovementNodesGameTest() {}
 
     private static final float EPS = 1e-4f;
 
@@ -82,13 +81,14 @@ public final class MovementNodesGameTest {
 
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = findCustom(event, EsEventNodes.Entry.class);
-        NodeModel owning = GraphAuthoring.addFunction(event,
-                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class, "getOwningMovement",
+        NodeModel owning = GraphAuthoring.addFunction(
+                event,
+                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class,
+                "getOwningMovement",
                 new Vector2f(-660, 0));
-        NodeModel speed = GraphAuthoring.addFunction(event, MovementComponent.class, "getGroundSpeed",
-                new Vector2f(-400, 0));
-        NodeModel set = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
-                new Vector2f(-140, 0));
+        NodeModel speed =
+                GraphAuthoring.addFunction(event, MovementComponent.class, "getGroundSpeed", new Vector2f(-400, 0));
+        NodeModel set = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-140, 0));
         ESGameTestHelpers.setOption(set, "var", "Speed");
         if (wireTarget) {
             ESGameTestHelpers.wire(event, owning, MemberNodes.RESULT, speed, ScriptTargets.PORT);
@@ -112,16 +112,16 @@ public final class MovementNodesGameTest {
 
         AnimationBlueprint blueprint = ESGameTestHelpers.blueprint(main);
         blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "Speed");
-        blueprint.renameVariable(blueprint.addVariable(com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.MOVEMENT),
-                "Mount");
+        blueprint.renameVariable(
+                blueprint.addVariable(com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.MOVEMENT), "Mount");
         blueprint.refreshVariableTypedNodes();
 
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = findCustom(event, EsEventNodes.Entry.class);
         NodeModel mount = ESGameTestHelpers.addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-660, 0));
         ESGameTestHelpers.setOption(mount, "var", "Mount");
-        NodeModel speed = GraphAuthoring.addFunction(event, MovementComponent.class, "getGroundSpeed",
-                new Vector2f(-400, 0));
+        NodeModel speed =
+                GraphAuthoring.addFunction(event, MovementComponent.class, "getGroundSpeed", new Vector2f(-400, 0));
         NodeModel set = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-140, 0));
         ESGameTestHelpers.setOption(set, "var", "Speed");
         ESGameTestHelpers.wire(event, mount, "out", speed, ScriptTargets.PORT);
@@ -144,15 +144,16 @@ public final class MovementNodesGameTest {
 
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = findCustom(event, EsEventNodes.Entry.class);
-        NodeModel owning = GraphAuthoring.addFunction(event,
-                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class, "getOwningMovement",
+        NodeModel owning = GraphAuthoring.addFunction(
+                event,
+                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class,
+                "getOwningMovement",
                 new Vector2f(-660, 0));
-        NodeModel has = GraphAuthoring.addFunction(event, MovementComponent.class, "hasGameplayTag",
-                new Vector2f(-400, 0));
+        NodeModel has =
+                GraphAuthoring.addFunction(event, MovementComponent.class, "hasGameplayTag", new Vector2f(-400, 0));
         ESGameTestHelpers.setInputConstant(has, "tagToFind", tag);
         ESGameTestHelpers.setInputConstant(has, "exactMatch", exact);
-        NodeModel set = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
-                new Vector2f(-140, 0));
+        NodeModel set = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-140, 0));
         ESGameTestHelpers.setOption(set, "var", "Held");
         ESGameTestHelpers.wire(event, owning, MemberNodes.RESULT, has, ScriptTargets.PORT);
         ESGameTestHelpers.wire(event, has, MemberNodes.RESULT, set, "value");
@@ -232,12 +233,10 @@ public final class MovementNodesGameTest {
         }
 
         @Override
-        public void setLookRotation(float yaw, float pitch) {
-        }
+        public void setLookRotation(float yaw, float pitch) {}
 
         @Override
-        public void teleportTo(double x, double y, double z) {
-        }
+        public void teleportTo(double x, double y, double z) {}
     }
 
     /** Builds the graph on a tree with no host entity, runs one update, and hands back what it wrote. */
@@ -252,31 +251,33 @@ public final class MovementNodesGameTest {
      * whatever mover it can find" are indistinguishable on a tree with no host. Half the tests here
      * exist to tell those two apart.
      */
-    private static float runOnTree(GameTestHelper helper, ESObject root,
-                                   @org.jetbrains.annotations.Nullable
-                                   net.minecraft.world.entity.Entity host) {
+    private static float runOnTree(
+            GameTestHelper helper,
+            ESObject root,
+            @org.jetbrains.annotations.Nullable net.minecraft.world.entity.Entity host) {
         return runBlueprintOnTree(helper, root, speedReadingBlueprint(), host);
     }
 
     /** The same, for a caller that wants to edit the graph before it runs. */
-    private static float runBlueprintOnTree(GameTestHelper helper, ESObject root,
-                                            AnimationBlueprint blueprint) {
+    private static float runBlueprintOnTree(GameTestHelper helper, ESObject root, AnimationBlueprint blueprint) {
         return runBlueprintOnTree(helper, root, blueprint, null);
     }
 
-    private static float runBlueprintOnTree(GameTestHelper helper, ESObject root,
-                                            AnimationBlueprint blueprint,
-                                            @org.jetbrains.annotations.Nullable
-                                            net.minecraft.world.entity.Entity host) {
+    private static float runBlueprintOnTree(
+            GameTestHelper helper,
+            ESObject root,
+            AnimationBlueprint blueprint,
+            @org.jetbrains.annotations.Nullable net.minecraft.world.entity.Entity host) {
         return runBlueprintOnTree(helper, root, blueprint, host, "Speed");
     }
 
     /** @param variable which of the blueprint's variables to hand back — the graph's answer. */
-    private static float runBlueprintOnTree(GameTestHelper helper, ESObject root,
-                                            AnimationBlueprint blueprint,
-                                            @org.jetbrains.annotations.Nullable
-                                            net.minecraft.world.entity.Entity host,
-                                            String variable) {
+    private static float runBlueprintOnTree(
+            GameTestHelper helper,
+            ESObject root,
+            AnimationBlueprint blueprint,
+            @org.jetbrains.annotations.Nullable net.minecraft.world.entity.Entity host,
+            String variable) {
         AnimationBlueprintComponent component = installOnTree(root, blueprint, host);
         component.advance(1f / 20f);
         AnimGraphInstance instance = component.instance();
@@ -285,15 +286,19 @@ public final class MovementNodesGameTest {
     }
 
     /** The blueprint as a component on {@code root}'s tree, resolved and not yet run. */
-    static AnimationBlueprintComponent installOnTree(ESObject root, AnimationBlueprint blueprint,
-                                                     @org.jetbrains.annotations.Nullable
-                                                     net.minecraft.world.entity.Entity host) {
+    static AnimationBlueprintComponent installOnTree(
+            ESObject root,
+            AnimationBlueprint blueprint,
+            @org.jetbrains.annotations.Nullable net.minecraft.world.entity.Entity host) {
         CompoundTag ir = com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec.write(
                 com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend.translate(blueprint));
-        CompoundTag event = blueprint.eventGraph().graphModel.serializeNBT(
-                com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
+        CompoundTag event =
+                blueprint.eventGraph().graphModel.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
 
-        PrefabInstance.in(ESGameTestHelpers.clipLibrary()).editor(true).host(host).adopt(root);
+        PrefabInstance.in(ESGameTestHelpers.clipLibrary())
+                .editor(true)
+                .host(host)
+                .adopt(root);
         AnimationBlueprintComponent component = new AnimationBlueprintComponent();
         component.setSkeletonRef("s");
         component.setLiveIr(() -> ir);
@@ -318,8 +323,7 @@ public final class MovementNodesGameTest {
     public static void aGraphReadsTheMoverItWasAuthoredBeside(GameTestHelper helper) {
         ESObject root = new ESObject();
         root.addComponent(moverAt(4.25f));
-        assertEq(helper, "the graph read the mover on its own tree", 4.25f,
-                runOnTree(helper, root), EPS);
+        assertEq(helper, "the graph read the mover on its own tree", 4.25f, runOnTree(helper, root), EPS);
         helper.succeed();
     }
 
@@ -346,10 +350,13 @@ public final class MovementNodesGameTest {
     public static void aGraphInANestedModelFindsTheCharactersMover(GameTestHelper helper) {
         ESObject character = new ESObject("character");
         character.addComponent(moverAt(3.5f));
-        ESObject model = PrefabUtility.instantiatePrefab(character,
+        ESObject model = PrefabUtility.instantiatePrefab(
+                character,
                 ResourceLocation.fromNamespaceAndPath("estest", "movement_nested_model"),
                 ref -> new ESObject("model"));
-        assertTrue(helper, "the model was placed as a nested prefab",
+        assertTrue(
+                helper,
+                "the model was placed as a nested prefab",
                 model != null && PrefabUtility.isPartOfPrefabInstance(model));
         assertEq(helper, "a graph inside it reads the character's mover", 3.5f, runOnTree(helper, model), EPS);
         helper.succeed();
@@ -382,8 +389,7 @@ public final class MovementNodesGameTest {
         root.addComponent(bodyless);
 
         assertTrue(helper, "and it says so itself", !bodyless.hasBody());
-        assertEq(helper, "a mover with nothing to move is nothing to read", 0f,
-                runOnTree(helper, root), EPS);
+        assertEq(helper, "a mover with nothing to move is nothing to read", 0f, runOnTree(helper, root), EPS);
         helper.succeed();
     }
 
@@ -411,12 +417,16 @@ public final class MovementNodesGameTest {
         ESObject root = new ESObject();
         CharacterMovementComponent mover = new CharacterMovementComponent();
         root.addComponent(mover);
-        PrefabInstance tree = PrefabInstance.in(ESGameTestHelpers.clipLibrary()).editor(true).adopt(root);
+        PrefabInstance tree =
+                PrefabInstance.in(ESGameTestHelpers.clipLibrary()).editor(true).adopt(root);
 
-        tree.updateTick();   // what the editor's Play Scene does, and all it does
+        tree.updateTick(); // what the editor's Play Scene does, and all it does
 
-        assertEq(helper, "its table's starting mode, which is airborne",
-                com.lowdragmc.entitystudio.core.movement.MovementModes.FALLING, mover.modeId());
+        assertEq(
+                helper,
+                "its table's starting mode, which is airborne",
+                com.lowdragmc.entitystudio.core.movement.MovementModes.FALLING,
+                mover.modeId());
         assertTrue(helper, "and no floor, because it has never stood on one", !mover.isGrounded());
         assertTrue(helper, "which is exactly what nothing should be reading", !mover.hasBody());
         helper.succeed();
@@ -440,7 +450,10 @@ public final class MovementNodesGameTest {
         ESObject hostless = new ESObject();
         CharacterMovementComponent inTheEditor = new CharacterMovementComponent();
         hostless.addComponent(inTheEditor);
-        PrefabInstance.in(ESGameTestHelpers.clipLibrary()).editor(true).adopt(hostless).updateTick();
+        PrefabInstance.in(ESGameTestHelpers.clipLibrary())
+                .editor(true)
+                .adopt(hostless)
+                .updateTick();
 
         assertTrue(helper, "a mover on an entity has a body", onAnEntity.hasBody());
         assertTrue(helper, "and one the editor is previewing does not", !inTheEditor.hasBody());
@@ -455,12 +468,16 @@ public final class MovementNodesGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aGraphAsksTheMoverForATag(GameTestHelper helper) {
-        assertEq(helper, "a falling body holds mover.is_falling", 1f,
-                heldByAFallingBody(helper, "mover.is_falling", true), EPS);
+        assertEq(
+                helper,
+                "a falling body holds mover.is_falling",
+                1f,
+                heldByAFallingBody(helper, "mover.is_falling", true),
+                EPS);
         assertEq(helper, "and, loosely, its parent", 1f, heldByAFallingBody(helper, "mover", false), EPS);
         assertEq(helper, "but not exactly", 0f, heldByAFallingBody(helper, "mover", true), EPS);
-        assertEq(helper, "nor a tag it does not hold", 0f,
-                heldByAFallingBody(helper, "mover.is_on_ground", false), EPS);
+        assertEq(
+                helper, "nor a tag it does not hold", 0f, heldByAFallingBody(helper, "mover.is_on_ground", false), EPS);
         helper.succeed();
     }
 
@@ -492,8 +509,12 @@ public final class MovementNodesGameTest {
     public static void anUnwiredTargetReadsNothingRatherThanTheOwningMover(GameTestHelper helper) {
         ESObject root = new ESObject();
         root.addComponent(moverAt(3.75f));
-        assertEq(helper, "an unwired target is not a request to guess", 0f,
-                runBlueprintOnTree(helper, root, speedReadingBlueprint(false)), EPS);
+        assertEq(
+                helper,
+                "an unwired target is not a request to guess",
+                0f,
+                runBlueprintOnTree(helper, root, speedReadingBlueprint(false)),
+                EPS);
         helper.succeed();
     }
 
@@ -508,8 +529,12 @@ public final class MovementNodesGameTest {
     public static void aTargetWiredToNothingReadsNothingRatherThanTheOwningMover(GameTestHelper helper) {
         ESObject root = new ESObject();
         root.addComponent(moverAt(3.75f));
-        assertEq(helper, "an empty mount is not a request to read myself", 0f,
-                runBlueprintOnTree(helper, root, speedOfAnEmptyVariableBlueprint()), EPS);
+        assertEq(
+                helper,
+                "an empty mount is not a request to read myself",
+                0f,
+                runBlueprintOnTree(helper, root, speedOfAnEmptyVariableBlueprint()),
+                EPS);
         helper.succeed();
     }
 
@@ -536,8 +561,12 @@ public final class MovementNodesGameTest {
         MoverPrefabs.give(entity);
         entity.movement().state().velocity.set(0f, 0f, 3.5f);
 
-        assertEq(helper, "a tree with no mover reads nothing, host or no host", 0f,
-                runOnTree(helper, new ESObject(), entity), EPS);
+        assertEq(
+                helper,
+                "a tree with no mover reads nothing, host or no host",
+                0f,
+                runOnTree(helper, new ESObject(), entity),
+                EPS);
         helper.succeed();
     }
 
@@ -558,8 +587,7 @@ public final class MovementNodesGameTest {
 
         ESObject root = new ESObject();
         root.addComponent(moverAt(1.25f));
-        assertEq(helper, "the mover on the tree is the only answer", 1.25f,
-                runOnTree(helper, root, entity), EPS);
+        assertEq(helper, "the mover on the tree is the only answer", 1.25f, runOnTree(helper, root, entity), EPS);
         helper.succeed();
     }
 
@@ -579,28 +607,41 @@ public final class MovementNodesGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theInputLockFunctionsCanActuallyBePlaced(GameTestHelper helper) {
-        for (Class<?> graphType : java.util.List.of(com.lowdragmc.entitystudio.runtime.script.EsScriptGraph.class,
+        for (Class<?> graphType : java.util.List.of(
+                com.lowdragmc.entitystudio.runtime.script.EsScriptGraph.class,
                 com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph.class)) {
-            java.util.List<com.lowdragmc.entitystudio.runtime.script.member.Member> offered = new java.util.ArrayList<>();
-            com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.byCategory(graphType).values()
+            java.util.List<com.lowdragmc.entitystudio.runtime.script.member.Member> offered =
+                    new java.util.ArrayList<>();
+            com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.byCategory(graphType)
+                    .values()
                     .forEach(offered::addAll);
-            var controller = com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers
-                    .of(com.lowdragmc.entitystudio.runtime.control.ControllerComponent.class);
+            var controller = com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.of(
+                    com.lowdragmc.entitystudio.runtime.control.ControllerComponent.class);
             // ⚠️ the aim among them: they reach the view from a graph that is not an input handler, the whole of
             // what makes a cutscene or an ability able to aim a camera
-            for (String name : java.util.List.of("setIgnoreMoveInput", "setIgnoreLookInput", "resetIgnoreInputFlags",
-                    "clientIgnoreMoveInput", "clientIgnoreLookInput", "clientResetIgnoreInputFlags",
-                    "setControlRotation", "getControlRotation")) {
+            for (String name : java.util.List.of(
+                    "setIgnoreMoveInput",
+                    "setIgnoreLookInput",
+                    "resetIgnoreInputFlags",
+                    "clientIgnoreMoveInput",
+                    "clientIgnoreLookInput",
+                    "clientResetIgnoreInputFlags",
+                    "setControlRotation",
+                    "getControlRotation")) {
                 var function = controller.function(name);
-                assertTrue(helper, name + " is offered in " + graphType.getSimpleName(),
+                assertTrue(
+                        helper,
+                        name + " is offered in " + graphType.getSimpleName(),
                         function != null && offered.contains(function));
             }
             // ⚠️ and what makes "this attack may be steered, that one may not" expressible at all — without it the
             // setting is authoring-time only and there is no per-montage answer
-            var settings = com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers
-                    .of(com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings.class);
+            var settings = com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.of(
+                    com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings.class);
             var turn = settings.property("allowTurnDuringRootMotion");
-            assertTrue(helper, "and Set Allow Turn During Root Motion in " + graphType.getSimpleName(),
+            assertTrue(
+                    helper,
+                    "and Set Allow Turn During Root Motion in " + graphType.getSimpleName(),
                     turn != null && !turn.readOnly() && offered.contains(turn));
         }
         helper.succeed();
@@ -621,13 +662,12 @@ public final class MovementNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void travelToTheBodysRightIsPositiveAndToItsLeftIsNegative(GameTestHelper helper) {
         // facing +Z (yaw 0) — Orientation.forward's own convention — the body's right is −X
-        assertEq(helper, "travelling right reads +90", 90f,
-                directionOf(helper, -4f, 0f, 0f), 0.5f);
-        assertEq(helper, "travelling left reads −90", -90f,
-                directionOf(helper, 4f, 0f, 0f), 0.5f);
-        assertEq(helper, "travelling forward reads 0", 0f,
-                directionOf(helper, 0f, 4f, 0f), 0.5f);
-        assertTrue(helper, "and travelling backwards reads a half turn either way",
+        assertEq(helper, "travelling right reads +90", 90f, directionOf(helper, -4f, 0f, 0f), 0.5f);
+        assertEq(helper, "travelling left reads −90", -90f, directionOf(helper, 4f, 0f, 0f), 0.5f);
+        assertEq(helper, "travelling forward reads 0", 0f, directionOf(helper, 0f, 4f, 0f), 0.5f);
+        assertTrue(
+                helper,
+                "and travelling backwards reads a half turn either way",
                 Math.abs(Math.abs(directionOf(helper, 0f, -4f, 0f)) - 180f) < 0.5f);
         helper.succeed();
     }
@@ -641,8 +681,12 @@ public final class MovementNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void theDirectionIsMeasuredOffTheBodysOwnFacing(GameTestHelper helper) {
         // the body faces −X (yaw 90) while travelling +Z, which is 90° to its left
-        assertEq(helper, "the same world travel reads differently once the body has turned", -90f,
-                directionOf(helper, 0f, 4f, 90f), 0.5f);
+        assertEq(
+                helper,
+                "the same world travel reads differently once the body has turned",
+                -90f,
+                directionOf(helper, 0f, 4f, 90f),
+                0.5f);
         helper.succeed();
     }
 
@@ -654,8 +698,7 @@ public final class MovementNodesGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void astandingBodyHasNoDirectionRatherThanItsLastOne(GameTestHelper helper) {
-        assertEq(helper, "a body going nowhere reads 0", 0f,
-                directionOf(helper, 0f, 0f, 135f), EPS);
+        assertEq(helper, "a body going nowhere reads 0", 0f, directionOf(helper, 0f, 0f, 135f), EPS);
         helper.succeed();
     }
 
@@ -676,8 +719,12 @@ public final class MovementNodesGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void avelocityInsideTheDeadZoneReadsZero(GameTestHelper helper) {
-        assertEq(helper, "a body with 5 mm/s left in it is standing still", 0f,
-                directionOf(helper, 0.005f, 0f, 0f), EPS);
+        assertEq(
+                helper,
+                "a body with 5 mm/s left in it is standing still",
+                0f,
+                directionOf(helper, 0.005f, 0f, 0f),
+                EPS);
         helper.succeed();
     }
 
@@ -715,18 +762,21 @@ public final class MovementNodesGameTest {
 
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = findCustom(event, EsEventNodes.Entry.class);
-        NodeModel owning = GraphAuthoring.addFunction(event,
-                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class, "getOwningMovement",
+        NodeModel owning = GraphAuthoring.addFunction(
+                event,
+                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class,
+                "getOwningMovement",
                 new Vector2f(-920, 0));
-        NodeModel velocity = GraphAuthoring.addFunction(event, MovementComponent.class, "getVelocity",
-                new Vector2f(-660, -80));
-        NodeModel yaw = GraphAuthoring.addFunction(event, MovementComponent.class, "getActorYaw",
-                new Vector2f(-660, 80));
-        NodeModel direction = GraphAuthoring.addFunction(event,
-                com.lowdragmc.entitystudio.runtime.animation.AnimationLibrary.class, "calculateDirection",
+        NodeModel velocity =
+                GraphAuthoring.addFunction(event, MovementComponent.class, "getVelocity", new Vector2f(-660, -80));
+        NodeModel yaw =
+                GraphAuthoring.addFunction(event, MovementComponent.class, "getActorYaw", new Vector2f(-660, 80));
+        NodeModel direction = GraphAuthoring.addFunction(
+                event,
+                com.lowdragmc.entitystudio.runtime.animation.AnimationLibrary.class,
+                "calculateDirection",
                 new Vector2f(-400, 0));
-        NodeModel set = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
-                new Vector2f(-140, 0));
+        NodeModel set = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-140, 0));
         ESGameTestHelpers.setOption(set, "var", "Direction");
         ESGameTestHelpers.wire(event, owning, MemberNodes.RESULT, velocity, ScriptTargets.PORT);
         ESGameTestHelpers.wire(event, owning, MemberNodes.RESULT, yaw, ScriptTargets.PORT);

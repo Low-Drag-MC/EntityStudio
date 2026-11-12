@@ -1,5 +1,18 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG1;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertLog;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.tryCompile;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareInt;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.ComparisonOperator;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.Constant;
@@ -41,28 +54,14 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContex
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
-import net.minecraft.world.phys.Vec3;
-import org.joml.Quaternionf;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
-
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG1;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertLog;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.tryCompile;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Property functions</b> (doc 52 §4.18.5) — Unreal's {@code System.StateTree.Binding.PropertyFunctions} (BD-03) ported, and
@@ -75,6 +74,7 @@ class StateTreePropertyFunctionTest extends StateTreeTestBase {
     /** Unreal's {@code FTestPropertyFunction_InstanceData}. */
     public static class PlusOneData {
         public int input;
+
         @StateTreeProperty(StateTreeProperty.Usage.OUTPUT)
         public int result;
     }
@@ -98,6 +98,7 @@ class StateTreePropertyFunctionTest extends StateTreeTestBase {
 
     public static class CountsData {
         public int count;
+
         @StateTreeProperty(StateTreeProperty.Usage.OUTPUT)
         public int result;
     }
@@ -121,6 +122,7 @@ class StateTreePropertyFunctionTest extends StateTreeTestBase {
     public static class RequiredInputData {
         @StateTreeProperty(StateTreeProperty.Usage.INPUT)
         public int input;
+
         @StateTreeProperty(StateTreeProperty.Usage.OUTPUT)
         public int result;
     }
@@ -184,7 +186,8 @@ class StateTreePropertyFunctionTest extends StateTreeTestBase {
         StateTreeEditorState root = data.addSubTree("Root");
 
         // condition with a property function binding
-        StateTreeEditorNode<CompareInt> enterCond = root.addEnterCondition(new CompareInt(ComparisonOperator.EQUAL, false));
+        StateTreeEditorNode<CompareInt> enterCond =
+                root.addEnterCondition(new CompareInt(ComparisonOperator.EQUAL, false));
         enterCond.<CompareInt.Data>getInstanceData().right = 1;
         data.addFunctionBinding(new PlusOne(), enterCond, "left");
 
@@ -229,12 +232,12 @@ class StateTreePropertyFunctionTest extends StateTreeTestBase {
 
     /** Runs a tree whose one task's {@code property} is worked out by {@code function}, its inputs set by {@code inputs}. */
     @SuppressWarnings("unchecked")
-    private static <T extends StateTreePropertyFunctionBase, D> SinkData run(T function, String property, String output,
-                                                                            Consumer<D> inputs) {
+    private static <T extends StateTreePropertyFunctionBase, D> SinkData run(
+            T function, String property, String output, Consumer<D> inputs) {
         StateTreeEditorData data = newEditorData();
         StateTreeEditorNode<Sink> sink = data.addSubTree("Root").addTask(new Sink());
-        StateTreeEditorNode<T> node = data.addFunctionBinding(function, List.of(new PropertyBindingPath.Segment(output, -1)),
-                path(sink.id, property));
+        StateTreeEditorNode<T> node = data.addFunctionBinding(
+                function, List.of(new PropertyBindingPath.Segment(output, -1)), path(sink.id, property));
         inputs.accept((D) node.instanceData());
         TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
         assertEquals(StateTreeRunStatus.RUNNING, exec.start());
@@ -246,9 +249,10 @@ class StateTreePropertyFunctionTest extends StateTreeTestBase {
 
     private static boolean bool(StateTreePropertyFunctionBase function, boolean left, boolean right) {
         return run(function, "bool", "result", (BoolOperationData d) -> {
-            d.left = left;
-            d.right = right;
-        }).bool;
+                    d.left = left;
+                    d.right = right;
+                })
+                .bool;
     }
 
     @Test
@@ -265,9 +269,10 @@ class StateTreePropertyFunctionTest extends StateTreeTestBase {
 
     private static float number(StateTreePropertyFunctionBase function, float left, float right) {
         return run(function, "number", "result", (FloatOperationData d) -> {
-            d.left = left;
-            d.right = right;
-        }).number;
+                    d.left = left;
+                    d.right = right;
+                })
+                .number;
     }
 
     @Test
@@ -283,9 +288,10 @@ class StateTreePropertyFunctionTest extends StateTreeTestBase {
 
     private static int integer(StateTreePropertyFunctionBase function, int left, int right) {
         return run(function, "integer", "result", (IntOperationData d) -> {
-            d.left = left;
-            d.right = right;
-        }).integer;
+                    d.left = left;
+                    d.right = right;
+                })
+                .integer;
     }
 
     @Test
@@ -302,34 +308,44 @@ class StateTreePropertyFunctionTest extends StateTreeTestBase {
     @Test
     void makeIntervalAndAFloatPromotedFromAnInteger() {
         StateTreeFloatInterval interval = run(new MakeInterval(), "interval", "result", (MakeIntervalData d) -> {
-            d.min = 2.0f;
-            d.max = 6.0f;
-        }).interval;
+                    d.min = 2.0f;
+                    d.max = 6.0f;
+                })
+                .interval;
         assertEquals(new StateTreeFloatInterval(2.0f, 6.0f), interval);
         assertEquals(0.25f, interval.getRangePct(3.0f));
         // a number function's result into an integer: Unreal's float → int promotion
-        assertEquals(3, run(new AddFloat(), "integer", "result", (FloatOperationData d) -> {
-            d.left = 1.25f;
-            d.right = 2.5f;
-        }).integer, "3.75 copied into an int");
+        assertEquals(
+                3,
+                run(new AddFloat(), "integer", "result", (FloatOperationData d) -> {
+                            d.left = 1.25f;
+                            d.right = 2.5f;
+                        })
+                        .integer,
+                "3.75 copied into an int");
     }
 
     @Test
     void makeAndBreakTransform() {
         Quaternionf turn = new Quaternionf().rotateY((float) Math.toRadians(90));
         StateTreeTransform made = run(new MakeTransform(), "transform", "transform", (MakeTransformData d) -> {
-            d.translation = new Vec3(1, 2, 3);
-            d.rotation = new Quaternionf(turn);
-        }).transform;
+                    d.translation = new Vec3(1, 2, 3);
+                    d.rotation = new Quaternionf(turn);
+                })
+                .transform;
         assertEquals(new Vec3(1, 2, 3), made.translation);
         assertEquals(turn, made.rotation);
         assertEquals(StateTreeTransform.ONE, made.scale3D, "Unreal's FTransform(Rotation, Translation): scale 1");
 
         StateTreeTransform broken = new StateTreeTransform(turn, new Vec3(4, 5, 6));
-        SinkData sunk = run(new BreakTransform(), "vector", "translation", (BreakTransformData d) -> d.transform = broken);
+        SinkData sunk =
+                run(new BreakTransform(), "vector", "translation", (BreakTransformData d) -> d.transform = broken);
         assertEquals(new Vec3(4, 5, 6), sunk.vector);
-        assertEquals(turn, run(new BreakTransform(), "rotation", "rotation",
-                (BreakTransformData d) -> d.transform = broken).rotation, "its other Output");
+        assertEquals(
+                turn,
+                run(new BreakTransform(), "rotation", "rotation", (BreakTransformData d) -> d.transform = broken)
+                        .rotation,
+                "its other Output");
     }
 
     // =====================================================================================================================
@@ -362,7 +378,8 @@ class StateTreePropertyFunctionTest extends StateTreeTestBase {
         data.rootParameters.set("Value", 40);
         StateTreeEditorNode<PrintValue> globalTask = data.addGlobalTask(new PrintValue("Global"));
         globalTask.<PrintValueData>getInstanceData().value = 7;
-        StateTreeEditorNode<StateTreeTestFixtures.EvalA> evaluator = data.addEvaluator(new StateTreeTestFixtures.EvalA("Eval"));
+        StateTreeEditorNode<StateTreeTestFixtures.EvalA> evaluator =
+                data.addEvaluator(new StateTreeTestFixtures.EvalA("Eval"));
         StateTreeEditorNode<PlusOne> plusOne = data.addFunctionBinding(new PlusOne(), evaluator, "intA");
         data.addPropertyBinding(data.rootParametersId, "Value", plusOne.id, "input");
         data.addPropertyBinding(evaluator.id, "intA", globalTask.id, "value");
@@ -373,7 +390,9 @@ class StateTreePropertyFunctionTest extends StateTreeTestBase {
         assertEquals(tree.evaluatorsEnd() + 1, tree.globalTasksBegin, "the evaluator's function between them");
         TestContext exec = new TestContext(tree, new StateTreeInstanceData());
         exec.start();
-        assertLog(exec, exec.expect("Global", "EnterState41").then("Task", "EnterState41"),
+        assertLog(
+                exec,
+                exec.expect("Global", "EnterState41").then("Task", "EnterState41"),
                 "the parameter and one, through the evaluator, in the global task and the state's");
         exec.stop();
     }
@@ -407,10 +426,11 @@ class StateTreePropertyFunctionTest extends StateTreeTestBase {
         initial.addTask(new Stand("TaskInitial"));
         StateTreeEditorState next = root.addChildState("Next");
         next.addTask(new Stand("TaskNext"));
-        StateTreeEditorTransition transition = initial.addTransition(TransitionTrigger.ON_EVENT, TransitionType.GOTO_STATE,
-                next);
+        StateTreeEditorTransition transition =
+                initial.addTransition(TransitionTrigger.ON_EVENT, TransitionType.GOTO_STATE, next);
         transition.requiredEvent.payloadStruct = PropertyStructA.class;
-        StateTreeEditorNode<CompareInt> condition = transition.addCondition(new CompareInt(ComparisonOperator.EQUAL, false));
+        StateTreeEditorNode<CompareInt> condition =
+                transition.addCondition(new CompareInt(ComparisonOperator.EQUAL, false));
         condition.<CompareInt.Data>getInstanceData().right = 3;
         StateTreeEditorNode<PlusOne> plusOne = data.addFunctionBinding(new PlusOne(), condition, "left");
         data.addPropertyBinding(transition.eventId(), "payload.a", plusOne.id, "input");
@@ -478,8 +498,8 @@ class StateTreePropertyFunctionTest extends StateTreeTestBase {
         StateTreeEditorNode<PrintValue> task = data.addSubTree("Root").addTask(new PrintValue("Task"));
         StateTreeEditorNode<PlusOne> plusOne = data.addFunctionBinding(new PlusOne(), task, "value");
         // by hand: its own input bound to a function holding itself
-        data.bindings.add(new StateTreeEditorPropertyBinding(path(plusOne.id, "result"), path(plusOne.id, "input"), false,
-                plusOne));
+        data.bindings.add(new StateTreeEditorPropertyBinding(
+                path(plusOne.id, "result"), path(plusOne.id, "input"), false, plusOne));
         StateTreeCompilerLog log = new StateTreeCompilerLog();
         assertNull(tryCompile(data, log));
         assertTrue(log.toString().contains("bound into itself"), log.toString());
@@ -532,7 +552,8 @@ class StateTreePropertyFunctionTest extends StateTreeTestBase {
     void aFunctionBindingSaysWhatTheFunctionWorksOut() {
         StateTreeEditorData data = newEditorData();
         StateTreeEditorState root = data.addSubTree("Root");
-        StateTreeEditorNode<StateTreeTestFixtures.EvalA> evaluator = data.addEvaluator(new StateTreeTestFixtures.EvalA("Eval"));
+        StateTreeEditorNode<StateTreeTestFixtures.EvalA> evaluator =
+                data.addEvaluator(new StateTreeTestFixtures.EvalA("Eval"));
         StateTreeEditorNode<PrintValue> task = root.addTask(new PrintValue("Task"));
         StateTreeEditorNode<DivideInt> divide = data.addFunctionBinding(new DivideInt(), task, "value");
         divide.<IntOperationData>getInstanceData().right = 2;
@@ -542,8 +563,10 @@ class StateTreePropertyFunctionTest extends StateTreeTestBase {
         StateTreeText bound = StateTreeEditorDescriptions.boundTo(data, task.id, "value");
         assertNotNull(bound);
         String said = bound.toPlainString(key -> key);
-        assertTrue(said.startsWith("((Eval.") && said.endsWith(" + 3) / 2)"),
-                "the outer function's words with the inner's in them, the evaluator's property in the inner's: " + said);
+        assertTrue(
+                said.startsWith("((Eval.") && said.endsWith(" + 3) / 2)"),
+                "the outer function's words with the inner's in them, the evaluator's property in the inner's: "
+                        + said);
     }
 
     /** A copied node takes its functions along as copies of their own, new ids and all; the original keeps its own. */
@@ -570,8 +593,11 @@ class StateTreePropertyFunctionTest extends StateTreeTestBase {
         assertEquals(5, copied.function().<IntOperationData>getInstanceData().right, "its inputs as they were set");
         assertEquals(copied.function().id, copied.sourcePath().structId(), "read from its own function");
         UUID copiedOuter = copied.function().id;
-        boolean nestedMoved = data.bindings.stream().anyMatch(b -> copiedOuter.equals(b.targetPath().structId())
-                && b.function() != null && b.function() != inner && !b.function().id.equals(inner.id));
+        boolean nestedMoved = data.bindings.stream()
+                .anyMatch(b -> copiedOuter.equals(b.targetPath().structId())
+                        && b.function() != null
+                        && b.function() != inner
+                        && !b.function().id.equals(inner.id));
         assertTrue(nestedMoved, "the function inside it copied too, onto the copy's: " + data.bindings);
         TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
         exec.start();

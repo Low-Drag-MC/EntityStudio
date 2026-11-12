@@ -39,25 +39,31 @@ public class AimOffsetEditorNode extends AnimEditorNode {
 
     @Override
     public void onDefineOptions(IOptionDefinitionContext context) {
-        PinnableOptions.define(context, "blendSpace", TypeHandles.STRING, "",
+        PinnableOptions.define(
+                context,
+                "blendSpace",
+                TypeHandles.STRING,
+                "",
                 com.mojang.serialization.Codec.STRING,
                 Component.translatable("es.node.option.blend_space"),
-                (get, set) -> IConfigurable.create(group ->
-                        group.addConfigurator(new AssetRefConfigurator<>(
-                                "", get, set,
-                                BlendSpaceResource.INSTANCE, BlendSpace.class,
-                                ref -> Icons.NODE))));
+                (get, set) -> IConfigurable.create(group -> group.addConfigurator(new AssetRefConfigurator<>(
+                        "", get, set, BlendSpaceResource.INSTANCE, BlendSpace.class, ref -> Icons.NODE))));
         SyncOptions.define(context);
     }
 
     @Override
     public void onDefinePorts(IPortDefinitionContext context) {
-        PinnableOptions.definePort(context, this, "blendSpace",
+        PinnableOptions.definePort(
+                context,
+                this,
+                "blendSpace",
                 com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
-                        com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.BLEND_SPACE), "",
+                        com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.BLEND_SPACE),
+                "",
                 Component.translatable("es.node.option.blend_space"));
         context.addInputPort("base", AnimTypeHandles.POSE_LOCAL)
-                .withDisplayName(Component.translatable("es.node.port.base")).build();
+                .withDisplayName(Component.translatable("es.node.port.base"))
+                .build();
         context.addInputPort("x", TypeHandles.FLOAT)
                 .withDisplayName(Component.translatable("es.node.port.blend_x"))
                 .withDefaultValue(0f)
@@ -79,9 +85,8 @@ public class AimOffsetEditorNode extends AnimEditorNode {
     /** The asset's name in the title — the setting itself is a Details row (see the Sequence Player). */
     @Override
     public Component getDisplayName() {
-        String asset = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup
-                .displayName(readStringOption("blendSpace", ""));
-        return asset.isEmpty() ? super.getDisplayName()
-                : Component.translatable("es.node.aim_offset.named", asset);
+        String asset = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(
+                readStringOption("blendSpace", ""));
+        return asset.isEmpty() ? super.getDisplayName() : Component.translatable("es.node.aim_offset.named", asset);
     }
 }

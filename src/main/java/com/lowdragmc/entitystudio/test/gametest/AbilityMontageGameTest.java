@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
@@ -36,19 +42,12 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
 
 /**
  * <b>What an ability plays</b> — doc 33 §35.31 (35c): the body's current montage and the ability animating it
@@ -73,14 +72,19 @@ public final class AbilityMontageGameTest {
     /** A second in {@link #COMBO}'s group: it cuts it off. */
     private static final String SWAP = "estest:montage_swap";
 
-    private static final Montage COMBO_MONTAGE = montage("combo", Montage.DEFAULT_GROUP, 1.5f, List.of(
-            new MontageSection("A", 0f, "B"), new MontageSection("B", 0.5f, "C"), new MontageSection("C", 1f)), 0.3f);
+    private static final Montage COMBO_MONTAGE = montage(
+            "combo",
+            Montage.DEFAULT_GROUP,
+            1.5f,
+            List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 0.5f, "C"), new MontageSection("C", 1f)),
+            0.3f);
     private static final Montage UPPER_MONTAGE = montage("upper", "upper", 1f, Montage.defaultSections(), 0.2f);
-    private static final Montage SWAP_MONTAGE = montage("swap", Montage.DEFAULT_GROUP, 1f, Montage.defaultSections(),
-            0.2f);
+    private static final Montage SWAP_MONTAGE =
+            montage("swap", Montage.DEFAULT_GROUP, 1f, Montage.defaultSections(), 0.2f);
 
     private static final ESAssets LIBRARY = clipLibrary(
-            ref -> "swing".equals(ref) ? constX("swing", "spine", 1f, 1.5f, false) : null, ref -> null,
+            ref -> "swing".equals(ref) ? constX("swing", "spine", 1f, 1.5f, false) : null,
+            ref -> null,
             ref -> switch (ref) {
                 case COMBO -> COMBO_MONTAGE;
                 case UPPER -> UPPER_MONTAGE;
@@ -88,16 +92,25 @@ public final class AbilityMontageGameTest {
                 default -> null;
             });
 
-    private AbilityMontageGameTest() {
-    }
+    private AbilityMontageGameTest() {}
 
     // ---- fixtures ----
 
-    private static Montage montage(String name, String group, float length, List<MontageSection> sections,
-                                   float blendOut) {
-        return new Montage(name, group, List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
-                List.of(new MontageSegment("swing", 0f, length)))), sections, ESGameTestHelpers.noBlend(),
-                new MontageBlend(blendOut, AlphaBlendOption.LINEAR, ""), -1f, true, "", 0, new NotifyEvent[0]);
+    private static Montage montage(
+            String name, String group, float length, List<MontageSection> sections, float blendOut) {
+        return new Montage(
+                name,
+                group,
+                List.of(new MontageSlotTrack(
+                        MontageSlotTrack.DEFAULT_SLOT, List.of(new MontageSegment("swing", 0f, length)))),
+                sections,
+                ESGameTestHelpers.noBlend(),
+                new MontageBlend(blendOut, AlphaBlendOption.LINEAR, ""),
+                -1f,
+                true,
+                "",
+                0,
+                new NotifyEvent[0]);
     }
 
     /** {@code system} in a tree of its own with an animation blueprint beside it. */
@@ -143,8 +156,7 @@ public final class AbilityMontageGameTest {
     }
 
     private static AbilityDef idle(String name, AbilitySettings settings) {
-        return GameplayAbilities.define("estest:montage_" + name, settings, () -> run -> {
-        });
+        return GameplayAbilities.define("estest:montage_" + name, settings, () -> run -> {});
     }
 
     /** Grants {@code ability} and starts it — a test that cannot start it has nothing to test. */
@@ -159,11 +171,26 @@ public final class AbilityMontageGameTest {
     /**
      * Play Montage And Wait, begun on {@code run} as an ability's graph begins it, writing down what it says.
      */
-    private static PlayMontageAndWaitTask playAndWait(AbilityActivation run, String montage, boolean stopWhenAbilityEnds,
-                                                      boolean allowInterruptAfterBlendOut, List<String> heard) {
-        PlayMontageAndWaitTask task = PlayMontageAndWaitTask.playMontageAndWait(run, "", montage, 1f, "",
-                stopWhenAbilityEnds, 0f, allowInterruptAfterBlendOut, run.system().owner(), true, 0,
-                MoveMixMode.OVERRIDE_ALL, RootMotionTurn.MOVER_SETTING);
+    private static PlayMontageAndWaitTask playAndWait(
+            AbilityActivation run,
+            String montage,
+            boolean stopWhenAbilityEnds,
+            boolean allowInterruptAfterBlendOut,
+            List<String> heard) {
+        PlayMontageAndWaitTask task = PlayMontageAndWaitTask.playMontageAndWait(
+                run,
+                "",
+                montage,
+                1f,
+                "",
+                stopWhenAbilityEnds,
+                0f,
+                allowInterruptAfterBlendOut,
+                run.system().owner(),
+                true,
+                0,
+                MoveMixMode.OVERRIDE_ALL,
+                RootMotionTurn.MOVER_SETTING);
         task.onCompleted.add(event -> heard.add("completed"));
         task.onBlendOut.add(event -> heard.add("blendOut"));
         task.onInterrupted.add(event -> heard.add("interrupted"));
@@ -188,24 +215,41 @@ public final class AbilityMontageGameTest {
         AbilityActivation run = start(system, idle("records"));
         assertEq(helper, "nothing current before anything plays", "", system.getCurrentMontage());
         assertTrue(helper, "and nobody animating", system.getAnimatingAbility() == null);
-        assertEq(helper, "a montage the library has not got plays nothing", -1f,
-                system.playMontage(run, "estest:montage_nowhere", 1f, "", 0f), EPS);
+        assertEq(
+                helper,
+                "a montage the library has not got plays nothing",
+                -1f,
+                system.playMontage(run, "estest:montage_nowhere", 1f, "", 0f),
+                EPS);
         assertTrue(helper, "and makes nobody animating", system.getAnimatingAbility() == null);
 
         assertEq(helper, "⭐ it plays: its length back", 1.5f, system.playMontage(run, COMBO, 1f, "", 0f), EPS);
         assertEq(helper, "the current montage", COMBO, system.getCurrentMontage());
-        assertTrue(helper, "⭐ its ability the one animating", system.getAnimatingAbility() == run
-                && system.isAnimatingAbility(run));
+        assertTrue(
+                helper,
+                "⭐ its ability the one animating",
+                system.getAnimatingAbility() == run && system.isAnimatingAbility(run));
         assertEq(helper, "and the ability's own current montage", COMBO, run.getCurrentMontage());
-        assertTrue(helper, "the play the ability's own", run.currentMontagePlay() != null
-                && run.currentMontagePlay() == montages(system).activeInstance(COMBO_MONTAGE));
+        assertTrue(
+                helper,
+                "the play the ability's own",
+                run.currentMontagePlay() != null
+                        && run.currentMontagePlay() == montages(system).activeInstance(COMBO_MONTAGE));
 
         system.playMontage(run, COMBO, 1f, "B", 0f);
         assertEq(helper, "started at the section it was told", "B", system.getCurrentMontageSectionName());
-        assertEq(helper, "at its start", 0.5f, montages(system).activeInstance(COMBO_MONTAGE).position(), EPS);
+        assertEq(
+                helper,
+                "at its start",
+                0.5f,
+                montages(system).activeInstance(COMBO_MONTAGE).position(),
+                EPS);
 
         montages(system).play(SWAP_MONTAGE, SWAP, 1f, 0f, true);
-        assertEq(helper, "⚠️ cut off by the blueprint's own play, the current montage is no longer active", "",
+        assertEq(
+                helper,
+                "⚠️ cut off by the blueprint's own play, the current montage is no longer active",
+                "",
                 system.getCurrentMontage());
         assertTrue(helper, "and that play is not the ability system's", system.getAnimatingAbility() == run);
         assertEq(helper, "nor did it touch the ability's own", COMBO, run.getCurrentMontage());
@@ -301,11 +345,11 @@ public final class AbilityMontageGameTest {
         run.endAbility();
         assertTrue(helper, "⭐ its end let go of it", system.getAnimatingAbility() == null);
         assertEq(helper, "and of its own current montage", "", run.getCurrentMontage());
-        assertEq(helper, "the montage plays on: nothing of the ability's stopped it", COMBO,
-                system.getCurrentMontage());
+        assertEq(
+                helper, "the montage plays on: nothing of the ability's stopped it", COMBO, system.getCurrentMontage());
 
-        AbilitySettings perActor = AbilitySettings.NONE.withNet(AbilitySettings.NONE.net()
-                .withInstancingPolicy(InstancingPolicy.INSTANCED_PER_ACTOR));
+        AbilitySettings perActor = AbilitySettings.NONE.withNet(
+                AbilitySettings.NONE.net().withInstancingPolicy(InstancingPolicy.INSTANCED_PER_ACTOR));
         int keptHandle = system.grantAbility(idle("kept", perActor), 1);
         assertTrue(helper, "the Per Actor one starts", system.tryActivateAbility(keptHandle));
         AbilityActivation kept = system.activation(keptHandle);
@@ -314,7 +358,10 @@ public final class AbilityMontageGameTest {
         system.playMontage(other, UPPER, 1f, "", 0f);
         kept.endAbility();
         assertTrue(helper, "the other is still the one animating", system.getAnimatingAbility() == other);
-        assertEq(helper, "⚠️ not the one animating as it ended, it still names what it played (Unreal)", COMBO,
+        assertEq(
+                helper,
+                "⚠️ not the one animating as it ended, it still names what it played (Unreal)",
+                COMBO,
                 kept.getCurrentMontage());
         assertTrue(helper, "it starts again", system.tryActivateAbility(keptHandle));
         assertTrue(helper, "on the same instance", system.activation(keptHandle) == kept);
@@ -361,7 +408,10 @@ public final class AbilityMontageGameTest {
         assertEq(helper, "no length", 0f, system.getCurrentMontageSectionLength(), EPS);
         assertEq(helper, "no time left", -1f, system.getCurrentMontageSectionTimeLeft(), EPS);
         assertEq(helper, "nothing next", "", system.currentMontageGetNextSectionName());
-        assertEq(helper, "⚠️ the ability's own still names it while it is the one animating (Unreal)", COMBO,
+        assertEq(
+                helper,
+                "⚠️ the ability's own still names it while it is the one animating (Unreal)",
+                COMBO,
                 run.getCurrentMontage());
         helper.succeed();
     }
@@ -381,8 +431,10 @@ public final class AbilityMontageGameTest {
         AbilityActivation plain = start(system, idle("wait_plain"));
         List<String> heard = new ArrayList<>();
         playAndWait(plain, COMBO, true, false, heard);
-        assertTrue(helper, "playing through the ability system", system.isAnimatingAbility(plain)
-                && COMBO.equals(system.getCurrentMontage()));
+        assertTrue(
+                helper,
+                "playing through the ability system",
+                system.isAnimatingAbility(plain) && COMBO.equals(system.getCurrentMontage()));
         advance(system, 1.25f);
         assertEq(helper, "its blend-out began", List.of("blendOut"), heard);
         assertTrue(helper, "⭐ and let go of the ability as it did", system.getAnimatingAbility() == null);
@@ -394,14 +446,17 @@ public final class AbilityMontageGameTest {
         playAndWait(lingering, COMBO, true, true, lingered);
         advance(system, 1.25f);
         assertEq(helper, "blending out", List.of("blendOut"), lingered);
-        assertTrue(helper, "⭐ still interruptible after it: still the one animating", system.isAnimatingAbility(lingering));
+        assertTrue(
+                helper,
+                "⭐ still interruptible after it: still the one animating",
+                system.isAnimatingAbility(lingering));
         advance(system, 0.5f);
         assertEq(helper, "it played out", List.of("blendOut", "completed"), lingered);
         assertTrue(helper, "and stays the ability's until the ability ends", system.isAnimatingAbility(lingering));
         lingering.endAbility();
         assertTrue(helper, "as it does", system.getAnimatingAbility() == null);
 
-        for (boolean allow : new boolean[]{false, true}) {
+        for (boolean allow : new boolean[] {false, true}) {
             AbilityActivation cut = start(system, idle("wait_cut_" + allow));
             List<String> cutHeard = new ArrayList<>();
             playAndWait(cut, COMBO, true, allow, cutHeard);
@@ -409,7 +464,9 @@ public final class AbilityMontageGameTest {
             montages(system).play(SWAP_MONTAGE, SWAP, 1f, 0f, true);
             advance(system, STEP);
             assertEq(helper, "cut off (" + allow + ")", List.of("interrupted"), cutHeard);
-            assertTrue(helper, "⭐ cut off, it is let go of either way (" + allow + ")",
+            assertTrue(
+                    helper,
+                    "⭐ cut off, it is let go of either way (" + allow + ")",
                     system.getAnimatingAbility() == null);
             cut.endAbility();
         }
@@ -446,7 +503,10 @@ public final class AbilityMontageGameTest {
         List<String> secondHeard = new ArrayList<>();
         playAndWait(second, UPPER, true, false, secondHeard);
         first.cancelAbility();
-        assertTrue(helper, "⭐ the body's current montage is the second's: the first's plays on (Unreal)", combo.isActive());
+        assertTrue(
+                helper,
+                "⭐ the body's current montage is the second's: the first's plays on (Unreal)",
+                combo.isActive());
         assertEq(helper, "and its cancel says nothing", List.of(), firstHeard);
         second.cancelAbility();
         assertTrue(helper, "the second's is stopped", !montages(system).isActive(UPPER_MONTAGE));
@@ -458,7 +518,8 @@ public final class AbilityMontageGameTest {
         MontageInstance kept = montages(system).activeInstance(COMBO_MONTAGE);
         system.clearAnimatingAbility(released);
         released.cancelAbility();
-        assertTrue(helper, "⭐ its montage still the current one, but the ability let go of: it plays on", kept.isActive());
+        assertTrue(
+                helper, "⭐ its montage still the current one, but the ability let go of: it plays on", kept.isActive());
         assertEq(helper, "and the cancel says nothing", List.of(), releasedHeard);
 
         AbilityActivation both = start(system, idle("cancel_both"));
@@ -469,8 +530,11 @@ public final class AbilityMontageGameTest {
         playAndWait(both, UPPER, true, false, upperHeard);
         MontageInstance later = montages(system).activeInstance(UPPER_MONTAGE);
         both.cancelAbility();
-        assertEq(helper, "⭐ the task whose montage is no longer the current one says nothing — not even of the one that is",
-                List.of(), comboHeard);
+        assertEq(
+                helper,
+                "⭐ the task whose montage is no longer the current one says nothing — not even of the one that is",
+                List.of(),
+                comboHeard);
         assertTrue(helper, "and leaves its montage playing (Unreal)", earlier.isActive());
         assertEq(helper, "the task whose montage is the current one stops it", List.of("interrupted"), upperHeard);
         assertTrue(helper, "and it is stopped", later.isStopped());
@@ -505,7 +569,9 @@ public final class AbilityMontageGameTest {
         MontageInstance second = montages(system).activeInstance(COMBO_MONTAGE);
         advance(system, STEP);
         assertEq(helper, "the first play heard it was cut off", List.of("interrupted"), firstHeard);
-        assertTrue(helper, "⭐ the ability is still the one animating: its second play is the body's montage",
+        assertTrue(
+                helper,
+                "⭐ the ability is still the one animating: its second play is the body's montage",
                 system.isAnimatingAbility(run));
         run.montageJumpToSection("C");
         assertEq(helper, "so its jump reaches it", "C", second.currentSection());
@@ -528,7 +594,9 @@ public final class AbilityMontageGameTest {
     @PrefixGameTestTemplate(false)
     public static void theClientDoesItHereAndAsksTheServer(GameTestHelper helper) {
         AbilitySystemComponent server = server();
-        AbilityDef plays = GameplayAbilities.define("estest:montage_owner_plays", AbilitySettings.NONE,
+        AbilityDef plays = GameplayAbilities.define(
+                "estest:montage_owner_plays",
+                AbilitySettings.NONE,
                 () -> run -> run.system().playMontage(run, COMBO, 1f, "", 0f));
         int handle = server.grantAbility(plays, 1);
         int bystanderHandle = server.grantAbility(idle("owner_bystander"), 1);
@@ -562,14 +630,21 @@ public final class AbilityMontageGameTest {
         run.montageSetNextSectionName("A", "B");
         owner.currentMontageSetPlayRate(3f);
 
-        assertEq(helper, "three requests: a stop is not one, and ⚠️ nothing is asked of a montage no longer playing here",
-                3, owner.told.size());
+        assertEq(
+                helper,
+                "three requests: a stop is not one, and ⚠️ nothing is asked of a montage no longer playing here",
+                3,
+                owner.told.size());
         assertEq(helper, "the jump", "jump " + COMBO + " B", owner.told.get(0));
         String[] next = owner.told.get(1).split(" ");
-        assertEq(helper, "the relink: the montage, where this copy is, the two sections",
-                List.of("next", COMBO, "0.5", "B", "A"), List.of(next).subList(0, 5));
+        assertEq(
+                helper,
+                "the relink: the montage, where this copy is, the two sections",
+                List.of("next", COMBO, "0.5", "B", "A"),
+                List.of(next).subList(0, 5));
         String[] rate = owner.told.get(2).split(" ");
-        assertEq(helper, "the rate", List.of("rate", COMBO, "2.0"), List.of(rate).subList(0, 3));
+        assertEq(
+                helper, "the rate", List.of("rate", COMBO, "2.0"), List.of(rate).subList(0, 3));
         int linkKey = Integer.parseInt(next[5]);
         int rateKey = Integer.parseInt(rate[3]);
         assertTrue(helper, "each under a key of its own", linkKey > 0 && rateKey > linkKey);
@@ -590,7 +665,10 @@ public final class AbilityMontageGameTest {
         assertTrue(helper, "it starts again", owner.tryActivateAbility(handle));
         int tryKey = Integer.parseInt(owner.told.getFirst().substring("try ".length()));
         MontageInstance predicted = montages(owner).activeInstance(COMBO_MONTAGE);
-        assertEq(helper, "⭐ played under the key its start was sent under", tryKey,
+        assertEq(
+                helper,
+                "⭐ played under the key its start was sent under",
+                tryKey,
                 predicted == null ? 0 : predicted.predictionKey());
         PredictionKeyDelegates.reject(tryKey);
         assertTrue(helper, "⭐ and taken back when the server refuses the start", predicted.isStopped());
@@ -624,19 +702,24 @@ public final class AbilityMontageGameTest {
         assertEq(helper, "in the client's section and the one relinked: not moved", 0.5f, combo.position(), EPS);
         assertTrue(helper, "and answered", server.isAcknowledged(same.current()));
 
-        server.serverCurrentMontageSetNextSectionName(COMBO, 1.1f, "C", "A", PredictionKey.createNewPredictionKey(false));
+        server.serverCurrentMontageSetNextSectionName(
+                COMBO, 1.1f, "C", "A", PredictionKey.createNewPredictionKey(false));
         assertEq(helper, "⭐ the client was in another section: moved to where it was", 1.1f, combo.position(), EPS);
         assertEq(helper, "into its section", "C", combo.currentSection());
-        server.serverCurrentMontageSetNextSectionName(COMBO, 1.2f, "B", "C", PredictionKey.createNewPredictionKey(false));
+        server.serverCurrentMontageSetNextSectionName(
+                COMBO, 1.2f, "B", "C", PredictionKey.createNewPredictionKey(false));
         assertEq(helper, "⭐ in the client's section but not the one relinked: moved too", 1.2f, combo.position(), EPS);
-        server.serverCurrentMontageSetNextSectionName(COMBO, 99f, "A", "B", PredictionKey.createNewPredictionKey(false));
+        server.serverCurrentMontageSetNextSectionName(
+                COMBO, 99f, "A", "B", PredictionKey.createNewPredictionKey(false));
         assertEq(helper, "⚠️ a position past the end is kept inside the montage", 1.5f, combo.position(), EPS);
 
         PredictionKey other = PredictionKey.createNewPredictionKey(false);
         server.serverCurrentMontageSetNextSectionName(UPPER, 0.1f, "A", "C", other);
         assertEq(helper, "another montage's relink is not this one's", 1, combo.nextSectionIndex(0));
-        assertTrue(helper, "⭐ and still answered, so the client lets go of what it held", server.isAcknowledged(
-                other.current()));
+        assertTrue(
+                helper,
+                "⭐ and still answered, so the client lets go of what it held",
+                server.isAcknowledged(other.current()));
 
         PredictionKey faster = PredictionKey.createNewPredictionKey(false);
         server.serverCurrentMontageSetPlayRate(COMBO, 0.5f, faster);
@@ -645,10 +728,15 @@ public final class AbilityMontageGameTest {
         server.serverCurrentMontageSetPlayRate(UPPER, 3f, PredictionKey.createNewPredictionKey(false));
         assertEq(helper, "another montage's rate is not this one's", 0.5f, combo.playRate(), EPS);
 
-        assertTrue(helper, "⚠️ a rate that is not a number is refused at the door",
+        assertTrue(
+                helper,
+                "⚠️ a rate that is not a number is refused at the door",
                 !server.rpc("server_current_montage_set_play_rate", COMBO, Float.NaN, 0));
-        assertTrue(helper, "and a position", !server.rpc("server_current_montage_set_next_section_name", COMBO,
-                Float.POSITIVE_INFINITY, "A", "B", 0));
+        assertTrue(
+                helper,
+                "and a position",
+                !server.rpc(
+                        "server_current_montage_set_next_section_name", COMBO, Float.POSITIVE_INFINITY, "A", "B", 0));
         assertEq(helper, "nothing changed", 0.5f, combo.playRate(), EPS);
         assertTrue(helper, "a number gets through", server.rpc("server_current_montage_set_play_rate", COMBO, 1f, 0));
         assertEq(helper, "and is done", 1f, combo.playRate(), EPS);
@@ -673,7 +761,7 @@ public final class AbilityMontageGameTest {
         Watching watcher = body(new Watching());
         tell(server, watcher);
         assertEq(helper, "told, but not playing here yet: not active", "", watcher.getCurrentMontage());
-        montages(watcher).play(COMBO_MONTAGE, COMBO, 1f, 0f, true);   // what its blueprint's records play
+        montages(watcher).play(COMBO_MONTAGE, COMBO, 1f, 0f, true); // what its blueprint's records play
         assertEq(helper, "⭐ playing here, it is the current montage", COMBO, watcher.getCurrentMontage());
         assertEq(helper, "and answers for its sections", "A", watcher.getCurrentMontageSectionName());
         assertTrue(helper, "nobody animating it, as Unreal's simulated proxy", watcher.getAnimatingAbility() == null);
@@ -681,7 +769,10 @@ public final class AbilityMontageGameTest {
         AbilityCopies.Copy owner = body(new AbilityCopies.Copy(true));
         tell(server, owner);
         montages(owner).play(COMBO_MONTAGE, COMBO, 1f, 0f, true);
-        assertEq(helper, "⭐ the owner's copy is not told: what it plays itself is its own", "",
+        assertEq(
+                helper,
+                "⭐ the owner's copy is not told: what it plays itself is its own",
+                "",
                 owner.getCurrentMontage());
         helper.succeed();
     }
@@ -690,8 +781,12 @@ public final class AbilityMontageGameTest {
 
     private static NotifyContext crossing(AbilitySystemComponent system, int montageInstanceId, NotifyEvent event) {
         NotifyRef ref = new NotifyRef(event, "montage", "combo", 1f, event.time(), false, montageInstanceId);
-        return new NotifyContext(new NotifyFire(ref, NotifyPhase.POINT, 0f, 0f, false, 1), system.owner(), null,
-                montages(system), new NotifyEnvironment());
+        return new NotifyContext(
+                new NotifyFire(ref, NotifyPhase.POINT, 0f, 0f, false, 1),
+                system.owner(),
+                null,
+                montages(system),
+                new NotifyEnvironment());
     }
 
     /**

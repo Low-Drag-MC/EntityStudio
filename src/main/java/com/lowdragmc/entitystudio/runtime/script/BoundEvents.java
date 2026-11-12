@@ -12,14 +12,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What a graph bound with {@code Bind Event}</b> — Unreal's dynamic delegate bindings, which go with
@@ -58,8 +57,7 @@ public final class BoundEvents {
         }
     }
 
-    private record Binding(ESEvent<?, ?> event, Object source, Object owner, Subscription subscription, Held held) {
-    }
+    private record Binding(ESEvent<?, ?> event, Object source, Object owner, Subscription subscription, Held held) {}
 
     /**
      * Whether a binding's listener may still run the node, as far as the binding goes — off once an unsubscribe of it
@@ -101,8 +99,8 @@ public final class BoundEvents {
      * @param subscribe asked only for a binding that is new, with whether its listener may still run the node
      * @return whether it was new
      */
-    public boolean bind(ESEvent<?, ?> event, Object source, Object owner,
-                        Function<BooleanSupplier, Subscription> subscribe) {
+    public boolean bind(
+            ESEvent<?, ?> event, Object source, Object owner, Function<BooleanSupplier, Subscription> subscribe) {
         if (!open || isBound(event, source, owner)) {
             return false;
         }
@@ -164,9 +162,12 @@ public final class BoundEvents {
     private void said(Binding binding, Throwable e) {
         StackTraceElement[] at = e.getStackTrace();
         String event = binding.event().id();
-        WarnOnce.warn("bound-event-close-threw-" + side.get() + "-" + event + "#" + e.getClass().getName() + "@"
-                        + (at.length == 0 ? "?" : at[0].toString()), e,
-                "unbinding '{}' threw; the rest are let go all the same", event);
+        WarnOnce.warn(
+                "bound-event-close-threw-" + side.get() + "-" + event + "#"
+                        + e.getClass().getName() + "@" + (at.length == 0 ? "?" : at[0].toString()),
+                e,
+                "unbinding '{}' threw; the rest are let go all the same",
+                event);
     }
 
     private static boolean gone(Object source) {
@@ -230,12 +231,14 @@ public final class BoundEvents {
      * @return how many listenings ended
      */
     @ScriptCallable
-    public int unbindAllEvents(@ScriptPin(kind = "event") String event, @ScriptPin(defaultToSelf = true) ESTarget source,
-                               Entity entity) {
+    public int unbindAllEvents(
+            @ScriptPin(kind = "event") String event, @ScriptPin(defaultToSelf = true) ESTarget source, Entity entity) {
         ESEvent<?, ?> found = ESEvents.byId(event);
         if (found == null) {
-            WarnOnce.warn("event-node-none:Unbind All Events:" + event,
-                    "Unbind All Events names no registered event ('{}')", event);
+            WarnOnce.warn(
+                    "event-node-none:Unbind All Events:" + event,
+                    "Unbind All Events names no registered event ('{}')",
+                    event);
             return 0;
         }
         int removed = 0;

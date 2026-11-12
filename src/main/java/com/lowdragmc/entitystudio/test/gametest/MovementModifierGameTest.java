@@ -1,8 +1,11 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
@@ -14,9 +17,6 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>The modifier channel on a real mover</b> — that {@code solve} actually runs the tick under
@@ -31,8 +31,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class MovementModifierGameTest {
 
-    private MovementModifierGameTest() {
-    }
+    private MovementModifierGameTest() {}
 
     private static StudioEntity body(GameTestHelper helper) {
         return body(helper, 1);
@@ -75,9 +74,12 @@ public final class MovementModifierGameTest {
     public static void aSlowIsFeltByTheSolver(GameTestHelper helper) {
         StudioEntity free = body(helper, 1);
         StudioEntity slowed = body(helper, 3);
-        assertTrue(helper, "the slow was queued",
-                slowed.movement().queueModifier(
-                        ScaledSpeedModifier.of(0.25f, -1f).tagged(GameplayTag.of("test")))
+        assertTrue(
+                helper,
+                "the slow was queued",
+                slowed.movement()
+                                .queueModifier(
+                                        ScaledSpeedModifier.of(0.25f, -1f).tagged(GameplayTag.of("test")))
                         != MovementModifier.NO_HANDLE);
 
         // ⚠️ Driven by INTENT, not by writing the velocity. Writing it and then ticking measures
@@ -103,8 +105,10 @@ public final class MovementModifierGameTest {
         float slowedSpeed = slowed.movement().horizontalSpeed();
         EntityStudio.LOGGER.info("[es] free {} against slowed {}", freeSpeed, slowedSpeed);
         // a quarter, with room for the wall being nearer than the arithmetic thinks
-        assertTrue(helper, "the slowed body should be around a quarter the speed: free "
-                        + freeSpeed + " against slowed " + slowedSpeed,
+        assertTrue(
+                helper,
+                "the slowed body should be around a quarter the speed: free " + freeSpeed + " against slowed "
+                        + slowedSpeed,
                 slowedSpeed < freeSpeed * 0.35f && slowedSpeed > 0f);
         helper.succeed();
     }
@@ -142,7 +146,9 @@ public final class MovementModifierGameTest {
         // second run of the same length would swim out of the far end of it — which reads as the
         // slow working, because a walking body out of water is a different measurement entirely.
         entity.setPos(fromX, fromY, fromZ);
-        assertTrue(helper, "the slow was queued",
+        assertTrue(
+                helper,
+                "the slow was queued",
                 mover.queueModifier(ScaledSpeedModifier.of(0.25f, -1f).tagged(GameplayTag.of("test")))
                         != MovementModifier.NO_HANDLE);
         // ⚠️⚠️ Longer than the free run, because water is an APPROACH to a target speed: its time
@@ -153,8 +159,10 @@ public final class MovementModifierGameTest {
         assertEq(helper, "and still is", MovementModes.SWIMMING, mover.state().modeId);
         float slowedSpeed = mover.horizontalSpeed();
         EntityStudio.LOGGER.info("[es] swimming free {} against slowed {}", freeSpeed, slowedSpeed);
-        assertTrue(helper, "a slowed swimmer should be well under half the speed: free "
-                        + freeSpeed + " against slowed " + slowedSpeed,
+        assertTrue(
+                helper,
+                "a slowed swimmer should be well under half the speed: free " + freeSpeed + " against slowed "
+                        + slowedSpeed,
                 slowedSpeed < freeSpeed * 0.5f && slowedSpeed > 0f);
         helper.succeed();
     }
@@ -179,7 +187,7 @@ public final class MovementModifierGameTest {
         }
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 3, 1));
         MoverPrefabs.give(entity);
-        tick(entity, 4);   // settle, and let the fluid rule notice
+        tick(entity, 4); // settle, and let the fluid rule notice
         return entity;
     }
 
@@ -198,13 +206,21 @@ public final class MovementModifierGameTest {
         mover.queueModifier(ScaledSpeedModifier.of(0.25f, 0.25f).tagged(GameplayTag.of("test")));
         tick(entity, 2);
         assertEq(helper, "it is running", 1, mover.state().modifiers.activeCount());
-        assertEq(helper, "and the author's own settings are untouched while it runs",
-                authored, mover.settings().characterMovement().maxSpeed, 1e-4f);
+        assertEq(
+                helper,
+                "and the author's own settings are untouched while it runs",
+                authored,
+                mover.settings().characterMovement().maxSpeed,
+                1e-4f);
 
-        tick(entity, 10);   // well past a quarter of a second
+        tick(entity, 10); // well past a quarter of a second
         assertEq(helper, "it expired", 0, mover.state().modifiers.activeCount());
-        assertEq(helper, "and the settings were never written, so there was nothing to restore",
-                authored, mover.settings().characterMovement().maxSpeed, 1e-4f);
+        assertEq(
+                helper,
+                "and the settings were never written, so there was nothing to restore",
+                authored,
+                mover.settings().characterMovement().maxSpeed,
+                1e-4f);
         helper.succeed();
     }
 
@@ -240,22 +256,27 @@ public final class MovementModifierGameTest {
         StudioEntity entity = body(helper);
         MovementComponent mover = entity.movement();
         mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
-        tick(entity, 3);   // frames 0..2
+        tick(entity, 3); // frames 0..2
         Lifetime.EVENTS.clear();
         int stun = mover.queueModifier(new Lifetime().tagged(GameplayTag.of("stun")));
-        tick(entity, 1);   // frame 3, where it starts
+        tick(entity, 1); // frame 3, where it starts
         var word = com.lowdragmc.entitystudio.runtime.movement.MoveCorrection.of(3, mover);
 
         mover.cancelModifier(stun);
         mover.queueModifier(new Lifetime().tagged(GameplayTag.of("slow")));
-        tick(entity, 1);   // frame 4
-        assertEq(helper, "as this copy lived it", java.util.List.of("start stun", "end stun", "start slow"),
+        tick(entity, 1); // frame 4
+        assertEq(
+                helper,
+                "as this copy lived it",
+                java.util.List.of("start stun", "end stun", "start slow"),
                 Lifetime.EVENTS);
 
         mover.receiveCorrection(word);
         tick(entity, 1);
         assertEq(helper, "the correction was taken", 1, mover.correctionsApplied());
-        assertEq(helper, "and the stun it brought back started, the slow it took away ended",
+        assertEq(
+                helper,
+                "and the stun it brought back started, the slow it took away ended",
                 java.util.List.of("start stun", "end stun", "start slow", "start stun", "end slow"),
                 Lifetime.EVENTS);
         helper.succeed();
@@ -281,9 +302,9 @@ public final class MovementModifierGameTest {
         }
 
         @Override
-        public void applyTo(com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
-                            com.lowdragmc.entitystudio.core.movement.MoveState state) {
-        }
+        public void applyTo(
+                com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
+                com.lowdragmc.entitystudio.core.movement.MoveState state) {}
 
         @Override
         public void onStart(Context context) {
@@ -296,12 +317,10 @@ public final class MovementModifierGameTest {
         }
 
         @Override
-        public void write(com.lowdragmc.entitystudio.core.state.ESStateOut out) {
-        }
+        public void write(com.lowdragmc.entitystudio.core.state.ESStateOut out) {}
 
         @Override
-        public void read(com.lowdragmc.entitystudio.core.state.ESStateIn in) {
-        }
+        public void read(com.lowdragmc.entitystudio.core.state.ESStateIn in) {}
 
         @Override
         public MovementModifier copy() {

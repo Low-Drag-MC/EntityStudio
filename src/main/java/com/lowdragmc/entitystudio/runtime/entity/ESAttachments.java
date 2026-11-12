@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import java.util.function.Supplier;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
-
-import java.util.function.Supplier;
 
 /**
  * Where an entity's {@link ESMounts} live.
@@ -31,8 +30,8 @@ public final class ESAttachments {
     private static final DeferredRegister<AttachmentType<?>> TYPES =
             DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, EntityStudio.MODID);
 
-    public static final Supplier<AttachmentType<ESMounts>> MOUNTS = TYPES.register("mounts",
-            () -> AttachmentType.builder(() -> ESMounts.EMPTY)
+    public static final Supplier<AttachmentType<ESMounts>> MOUNTS =
+            TYPES.register("mounts", () -> AttachmentType.builder(() -> ESMounts.EMPTY)
                     .serialize(ESMounts.CODEC, mounts -> !mounts.isEmpty())
                     .sync(ESMounts.STREAM_CODEC)
                     .copyOnDeath()
@@ -44,17 +43,17 @@ public final class ESAttachments {
      * side, as Unreal's is (doc 41 §12).
      */
     public static final Supplier<AttachmentType<com.lowdragmc.entitystudio.runtime.collision.BodyState>> BODY =
-            TYPES.register("body", () -> AttachmentType
-                    .builder(com.lowdragmc.entitystudio.runtime.collision.BodyState::new)
-                    .build());
+            TYPES.register(
+                    "body", () -> AttachmentType.builder(com.lowdragmc.entitystudio.runtime.collision.BodyState::new)
+                            .build());
 
     /**
      * Where an entity's own aiming last met something — an arrow's flight, a player's swing — so the
      * damage that follows in the same tick can name the part (doc 41 §8.5). Neither saved nor sent.
      */
     public static final Supplier<AttachmentType<com.lowdragmc.entitystudio.runtime.collision.VanillaHits.Aimed>> AIMED =
-            TYPES.register("aimed", () -> AttachmentType
-                    .builder(() -> com.lowdragmc.entitystudio.runtime.collision.VanillaHits.Aimed.NONE)
+            TYPES.register("aimed", () -> AttachmentType.builder(
+                            () -> com.lowdragmc.entitystudio.runtime.collision.VanillaHits.Aimed.NONE)
                     .build());
 
     /**
@@ -63,11 +62,12 @@ public final class ESAttachments {
      * server's bookkeeping.
      */
     public static final Supplier<AttachmentType<com.lowdragmc.entitystudio.runtime.ability.VanillaMobEffectHolds.Given>>
-            GIVEN_MOB_EFFECTS = TYPES.register("given_mob_effects", () -> AttachmentType
-                    .builder(() -> com.lowdragmc.entitystudio.runtime.ability.VanillaMobEffectHolds.Given.NONE)
-                    .serialize(com.lowdragmc.entitystudio.runtime.ability.VanillaMobEffectHolds.Given.CODEC,
-                            given -> !given.isEmpty())
-                    .build());
+            GIVEN_MOB_EFFECTS = TYPES.register("given_mob_effects", () -> AttachmentType.builder(
+                    () -> com.lowdragmc.entitystudio.runtime.ability.VanillaMobEffectHolds.Given.NONE)
+            .serialize(
+                    com.lowdragmc.entitystudio.runtime.ability.VanillaMobEffectHolds.Given.CODEC,
+                    given -> !given.isEmpty())
+            .build());
 
     /**
      * Whether an ability system has started this body at its attribute sets' health ({@code VanillaAttributeBridge}) —
@@ -78,8 +78,8 @@ public final class ESAttachments {
      * drowned's bases, so it starts again. A respawned player has the old one's bases ({@code ServerPlayer.restoreFrom})
      * and is given the mark with them ({@code VanillaAttributeBridge.Events}).
      */
-    public static final Supplier<AttachmentType<Boolean>> VITALS_STARTED = TYPES.register("vitals_started",
-            () -> AttachmentType.builder(() -> Boolean.FALSE)
+    public static final Supplier<AttachmentType<Boolean>> VITALS_STARTED =
+            TYPES.register("vitals_started", () -> AttachmentType.builder(() -> Boolean.FALSE)
                     .serialize(com.mojang.serialization.Codec.BOOL, started -> started)
                     .build());
 
@@ -91,11 +91,13 @@ public final class ESAttachments {
      * (Lyra replicates its team ids for the same reason).
      */
     public static final Supplier<AttachmentType<com.lowdragmc.entitystudio.core.tags.GameplayTag>> TEAM =
-            TYPES.register("team", () -> AttachmentType
-                    .builder(() -> com.lowdragmc.entitystudio.runtime.ai.perception.TeamAgent.NO_TEAM)
-                    .serialize(com.lowdragmc.entitystudio.core.tags.GameplayTag.CODEC,
+            TYPES.register("team", () -> AttachmentType.builder(
+                            () -> com.lowdragmc.entitystudio.runtime.ai.perception.TeamAgent.NO_TEAM)
+                    .serialize(
+                            com.lowdragmc.entitystudio.core.tags.GameplayTag.CODEC,
                             com.lowdragmc.entitystudio.core.tags.GameplayTag::isValid)
-                    .sync(ByteBufCodecs.STRING_UTF8.map(com.lowdragmc.entitystudio.core.tags.GameplayTag::of,
+                    .sync(ByteBufCodecs.STRING_UTF8.map(
+                            com.lowdragmc.entitystudio.core.tags.GameplayTag::of,
                             com.lowdragmc.entitystudio.core.tags.GameplayTag::name))
                     .copyOnDeath()
                     .build());
@@ -105,15 +107,15 @@ public final class ESAttachments {
      * undone at the next login; {@code copyOnDeath}, so dying in the sandbox does not lose it. Not sent.
      */
     public static final Supplier<AttachmentType<com.lowdragmc.entitystudio.runtime.simulation.SimulationSnapshot>>
-            SIMULATION = TYPES.register("simulation", () -> AttachmentType
-                    .builder(() -> com.lowdragmc.entitystudio.runtime.simulation.SimulationSnapshot.NONE)
-                    .serialize(com.lowdragmc.entitystudio.runtime.simulation.SimulationSnapshot.CODEC,
-                            snapshot -> !snapshot.isNone())
-                    .copyOnDeath()
-                    .build());
+            SIMULATION = TYPES.register("simulation", () -> AttachmentType.builder(
+                    () -> com.lowdragmc.entitystudio.runtime.simulation.SimulationSnapshot.NONE)
+            .serialize(
+                    com.lowdragmc.entitystudio.runtime.simulation.SimulationSnapshot.CODEC,
+                    snapshot -> !snapshot.isNone())
+            .copyOnDeath()
+            .build());
 
-    private ESAttachments() {
-    }
+    private ESAttachments() {}
 
     public static void register(IEventBus modEventBus) {
         TYPES.register(modEventBus);

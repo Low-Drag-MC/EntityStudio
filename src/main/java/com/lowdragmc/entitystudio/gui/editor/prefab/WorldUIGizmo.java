@@ -6,15 +6,14 @@ import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
 import com.lowdragmc.lowdraglib2.client.utils.RenderBufferUtils;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.world.phys.shapes.Shapes;
-import net.minecraft.world.phys.shapes.VoxelShape;
-import org.joml.Vector3f;
-import oshi.util.tuples.Pair;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import org.joml.Vector3f;
+import oshi.util.tuples.Pair;
 
 /**
  * <b>What a World UI covers in the viewport</b>: the outline of its canvas, where the picture is and
@@ -49,6 +48,7 @@ public class WorldUIGizmo implements IComponentGizmo<WorldUIComponent> {
 
     /** The colour every gizmo is while its object is selected, so the menu reads as one family. */
     private static final int SELECTED = 0xFFFFC83C;
+
     private static final int IDLE = 0xFFB48CF0;
 
     @Override
@@ -57,8 +57,8 @@ public class WorldUIGizmo implements IComponentGizmo<WorldUIComponent> {
         poseStack.pushPose();
         try {
             WorldUIDrawer.applyFacing(component, poseStack);
-            RenderBufferUtils.drawEdges(poseStack, context.lines(), edges(component),
-                    context.selected() ? SELECTED : IDLE);
+            RenderBufferUtils.drawEdges(
+                    poseStack, context.lines(), edges(component), context.selected() ? SELECTED : IDLE);
         } finally {
             poseStack.popPose();
         }

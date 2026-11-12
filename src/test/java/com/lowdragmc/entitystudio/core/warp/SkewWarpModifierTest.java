@@ -1,15 +1,15 @@
 package com.lowdragmc.entitystudio.core.warp;
 
+import static com.lowdragmc.entitystudio.core.warp.WarpFixtures.EPS;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static com.lowdragmc.entitystudio.core.warp.WarpFixtures.EPS;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link SkewWarpModifier}: the skew arithmetic on its own, then the whole modifier driving a body
@@ -22,12 +22,13 @@ class SkewWarpModifierTest {
     @Test
     void theWholeRemainingTravelWarpsExactlyOntoTheTarget() {
         Vector3f total = new Vector3f(4f, 0f, 0f);
-        for (Vector3f target : new Vector3f[]{
-                new Vector3f(8f, 0f, 0f),      // twice as far
-                new Vector3f(2f, 0f, 0f),      // half as far
-                new Vector3f(4f, 0f, 3f),      // beside
-                new Vector3f(4f, 2f, -1f),     // above and beside
-                new Vector3f(-3f, 0f, 1f)}) {  // behind
+        for (Vector3f target : new Vector3f[] {
+            new Vector3f(8f, 0f, 0f), // twice as far
+            new Vector3f(2f, 0f, 0f), // half as far
+            new Vector3f(4f, 0f, 3f), // beside
+            new Vector3f(4f, 2f, -1f), // above and beside
+            new Vector3f(-3f, 0f, 1f)
+        }) { // behind
             Vector3f warped = SkewWarpModifier.warpTranslation(total, total, target, new Vector3f());
             assertEquals(target.x, warped.x, EPS, target.toString());
             assertEquals(target.y, warped.y, EPS, target.toString());
@@ -76,14 +77,14 @@ class SkewWarpModifierTest {
 
     @Test
     void theDegenerateInputs() {
-        Vector3f zero = SkewWarpModifier.warpTranslation(new Vector3f(), new Vector3f(4f, 0f, 0f),
-                new Vector3f(8f, 0f, 0f), new Vector3f());
+        Vector3f zero = SkewWarpModifier.warpTranslation(
+                new Vector3f(), new Vector3f(4f, 0f, 0f), new Vector3f(8f, 0f, 0f), new Vector3f());
         assertEquals(0f, zero.length(), "no travel this tick: nothing to warp");
-        Vector3f through = SkewWarpModifier.warpTranslation(new Vector3f(1f, 0f, 0f), new Vector3f(),
-                new Vector3f(8f, 0f, 0f), new Vector3f());
+        Vector3f through = SkewWarpModifier.warpTranslation(
+                new Vector3f(1f, 0f, 0f), new Vector3f(), new Vector3f(8f, 0f, 0f), new Vector3f());
         assertEquals(1f, through.x, EPS, "nothing left in the window: the tick's own travel");
-        Vector3f nowhere = SkewWarpModifier.warpTranslation(new Vector3f(1f, 0f, 0f), new Vector3f(0f, 0f, 4f),
-                new Vector3f(), new Vector3f());
+        Vector3f nowhere = SkewWarpModifier.warpTranslation(
+                new Vector3f(1f, 0f, 0f), new Vector3f(0f, 0f, 4f), new Vector3f(), new Vector3f());
         assertEquals(0f, nowhere.length(), "a target at the body: stand still");
     }
 
@@ -93,9 +94,9 @@ class SkewWarpModifierTest {
     private static WarpFixtures.Body lunge(RootMotionModifier modifier, float windowStart, float windowLength) {
         Clip clip = WarpFixtures.travel("lunge", 1f, 4f, 0f, 0f);
         Montage montage = WarpFixtures.montage(
-                new NotifyEvent[]{WarpFixtures.window(1, windowStart, windowLength, modifier)}, clip);
+                new NotifyEvent[] {WarpFixtures.window(1, windowStart, windowLength, modifier)}, clip);
         WarpFixtures.Body body = new WarpFixtures.Body(montage, clip);
-        body.yaw = 180f;   // facing −z: the model's +x is the world's +x
+        body.yaw = 180f; // facing −z: the model's +x is the world's +x
         return body;
     }
 
@@ -125,14 +126,19 @@ class SkewWarpModifierTest {
         body.trackPosition = 0.5f;
         body.position.zero();
         body.tick(0.05f);
-        assertEquals(RootMotionModifier.Phase.DISABLED, body.warping.stateOf(0).phase, "a jump back inside: a new pass, still no target");
+        assertEquals(
+                RootMotionModifier.Phase.DISABLED,
+                body.warping.stateOf(0).phase,
+                "a jump back inside: a new pass, still no target");
         body.targets.addOrUpdate(WarpTarget.at("target", 8f, 0f, 0f));
         body.tick(0.05f);
         assertEquals(RootMotionModifier.Phase.DISABLED, body.warping.stateOf(0).phase, "still quiet");
         body.trackPosition = 0f;
         body.position.zero();
         body.run(0.5f, 0.05f);
-        assertEquals(RootMotionModifier.Phase.ACTIVE, body.warping.stateOf(0).phase,
+        assertEquals(
+                RootMotionModifier.Phase.ACTIVE,
+                body.warping.stateOf(0).phase,
                 "a new pass through the window is a new activation");
         assertEquals(4f, body.position.x, EPS, "and it warps: half the window, half the way to 8");
     }
@@ -156,8 +162,15 @@ class SkewWarpModifierTest {
         // height every tick, so the window's climb is warped away along with everything else
         // vertical — the body arrives at its own height, not a block under it
         Clip climb = WarpFixtures.travel("climb", 1f, 4f, 2f, 0f);
-        Montage montage = WarpFixtures.montage(new NotifyEvent[]{WarpFixtures.window(1, 0f, 0.5f,
-                skew().subtractRemainingRootMotion(true).build())}, climb);
+        Montage montage = WarpFixtures.montage(
+                new NotifyEvent[] {
+                    WarpFixtures.window(
+                            1,
+                            0f,
+                            0.5f,
+                            skew().subtractRemainingRootMotion(true).build())
+                },
+                climb);
         WarpFixtures.Body stairs = new WarpFixtures.Body(montage, climb);
         stairs.yaw = 180f;
         stairs.targets.addOrUpdate(WarpTarget.at("target", 4f, 0f, 0f));
@@ -186,7 +199,8 @@ class SkewWarpModifierTest {
         body.run(1f, 0.05f);
         assertEquals(8f, body.position.x, EPS, "and the rest of the animation carries on past it");
 
-        WarpFixtures.Body subtracting = lunge(skew().subtractRemainingRootMotion(true).build(), 0f, 0.5f);
+        WarpFixtures.Body subtracting =
+                lunge(skew().subtractRemainingRootMotion(true).build(), 0f, 0.5f);
         subtracting.targets.addOrUpdate(WarpTarget.at("target", 6f, 0f, 0f));
         subtracting.run(0.5f, 0.05f);
         assertEquals(4f, subtracting.position.x, EPS, "the window aims short by what is still to come");
@@ -197,8 +211,16 @@ class SkewWarpModifierTest {
     @Test
     void aWindowWithNoTravelAddsAnEasedTranslation() {
         Clip still = WarpFixtures.travel("still", 1f, 0f, 0f, 0f);
-        Montage montage = WarpFixtures.montage(new NotifyEvent[]{WarpFixtures.window(1, 0f, 1f,
-                skew().addTranslationEasing(AlphaBlendOption.LINEAR, null).build())}, still);
+        Montage montage = WarpFixtures.montage(
+                new NotifyEvent[] {
+                    WarpFixtures.window(
+                            1,
+                            0f,
+                            1f,
+                            skew().addTranslationEasing(AlphaBlendOption.LINEAR, null)
+                                    .build())
+                },
+                still);
         WarpFixtures.Body body = new WarpFixtures.Body(montage, still);
         body.yaw = 180f;
         body.targets.addOrUpdate(WarpTarget.at("target", 2f, 0f, 1f));
@@ -210,8 +232,8 @@ class SkewWarpModifierTest {
         assertEquals(1f, body.position.z, EPS);
 
         // the default easing is Unreal's hermite: past halfway at half time is false, but it arrives
-        WarpFixtures.Body eased = new WarpFixtures.Body(WarpFixtures.montage(new NotifyEvent[]{
-                WarpFixtures.window(1, 0f, 1f, skew().build())}, still), still);
+        WarpFixtures.Body eased = new WarpFixtures.Body(
+                WarpFixtures.montage(new NotifyEvent[] {WarpFixtures.window(1, 0f, 1f, skew().build())}, still), still);
         eased.yaw = 180f;
         eased.targets.addOrUpdate(WarpTarget.at("target", 2f, 0f, 0f));
         eased.run(0.25f, 0.05f);
@@ -253,7 +275,10 @@ class SkewWarpModifierTest {
         body.targets.addOrUpdate(WarpTarget.at("target", 8f, 0f, 4f));
         body.tick(0.05f);
         assertEquals(0.5f, body.warping.stateOf(0).actualStartTime, EPS, "re-anchored when the target moved");
-        assertEquals(body.warping.stateOf(0).start.x, body.position.x - body.lastStep.x, EPS,
+        assertEquals(
+                body.warping.stateOf(0).start.x,
+                body.position.x - body.lastStep.x,
+                EPS,
                 "from where the body was when it noticed");
         body.run(1f, 0.05f);
         assertEquals(8f, body.position.x, EPS);

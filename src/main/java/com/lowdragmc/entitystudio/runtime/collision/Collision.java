@@ -30,8 +30,7 @@ public final class Collision {
     /** No turn — for a sphere, or a box that is axis-aligned. */
     public static final Quaternionf NO_TURN = new Quaternionf();
 
-    private Collision() {
-    }
+    private Collision() {}
 
     /** A ray from {@code from} to {@code to}. Unreal's {@code LineTrace...}. */
     public static TraceQuery trace(Level level, Vec3 from, Vec3 to) {
@@ -59,8 +58,9 @@ public final class Collision {
         volume.syncNow();
         Entity host = volume.host();
         Level level = volume.isInWorld() ? volume.level() : null;
-        TraceQuery query = new TraceQuery(level, volume.worldShape(new EsShape()), volume.worldRotation(), from, to,
-                volume).byVolume(volume);
+        TraceQuery query = new TraceQuery(
+                        level, volume.worldShape(new EsShape()), volume.worldRotation(), from, to, volume)
+                .byVolume(volume);
         volume.ignoringWhatItIgnores(query);
         return host == null ? query : query.ignore(host);
     }
@@ -74,7 +74,12 @@ public final class Collision {
     public static OverlapQuery overlapVolume(ColliderComponent volume) {
         volume.syncNow();
         Level level = volume.isInWorld() ? volume.level() : null;
-        return volume.ignoringWhatItIgnores(new OverlapQuery(level, volume.worldShape(new EsShape()),
-                volume.worldRotation(), volume.worldPositionAbsolute(), volume).byVolume(volume));
+        return volume.ignoringWhatItIgnores(new OverlapQuery(
+                        level,
+                        volume.worldShape(new EsShape()),
+                        volume.worldRotation(),
+                        volume.worldPositionAbsolute(),
+                        volume)
+                .byVolume(volume));
     }
 }

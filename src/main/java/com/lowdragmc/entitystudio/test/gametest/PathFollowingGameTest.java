@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.navigation.NavArea;
 import com.lowdragmc.entitystudio.core.navigation.NavAreas;
@@ -13,10 +14,8 @@ import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
 import com.lowdragmc.entitystudio.core.navigation.NavSearchTrace;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingStatus;
-import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
@@ -32,7 +31,11 @@ import com.lowdragmc.entitystudio.runtime.navigation.NavOpenable;
 import com.lowdragmc.entitystudio.runtime.navigation.NavOpenables;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -56,10 +59,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Consumer;
-
 /**
  * <b>Following paths with real ticks</b> (doc 50 §5.5, the G3b exit): a {@code studio_living} — 0.8 wide, so a
  * doorway leaves it a sixteenth and a fifth to spare — with a mover, an {@code ai_controller}, {@code path_following}
@@ -77,6 +76,7 @@ public final class PathFollowingGameTest {
     private static final String BATCH = "path_following";
     /** The deck's blocks; a body on it stands at {@code DECK + 1}. */
     private static final int DECK = 8;
+
     private static final BlockState STONE = Blocks.STONE.defaultBlockState();
     /**
      * How near a move to a place ends, across: a tenth of the body's radius plus 1.1 of it — Unreal's defaults, 0.48
@@ -84,8 +84,7 @@ public final class PathFollowingGameTest {
      */
     private static final double REACH = 0.4 * 0.1 + 0.4 * 1.1 + 0.01;
 
-    private PathFollowingGameTest() {
-    }
+    private PathFollowingGameTest() {}
 
     // ---- each kind of move ----
 
@@ -95,13 +94,13 @@ public final class PathFollowingGameTest {
     public static void walksAcrossAndRoundAWall(GameTestHelper helper) {
         deck(helper, 2, 2, 22, 22);
         fill(helper, 12, DECK + 1, 2, 12, DECK + 3, 17, STONE);
-        Walker walker = Walker.at(helper, 4, 4, mover -> {
-        });
+        Walker walker = Walker.at(helper, 4, 4, mover -> {});
         Vec3 goal = at(helper, 20.5, DECK + 1, 6.5);
         walker.goesTo(helper, goal, "round the wall's end", 400, w -> {
             assertNear(helper, w.body.position(), goal, REACH, "stood where it was sent");
             NavPath path = w.firstPath;
-            helper.assertTrue(path != null && path.count(NavPath.WALK) >= 2 && path.count(NavPath.JUMP) == 0,
+            helper.assertTrue(
+                    path != null && path.count(NavPath.WALK) >= 2 && path.count(NavPath.JUMP) == 0,
                     "walked, round the end: " + describe(path));
         });
     }
@@ -114,13 +113,12 @@ public final class PathFollowingGameTest {
         put(helper, 10, DECK + 1, 4, Blocks.STONE_SLAB.defaultBlockState());
         fill(helper, 11, DECK + 1, 2, 24, DECK + 1, 6, STONE);
         fill(helper, 16, DECK + 2, 2, 24, DECK + 2, 6, STONE);
-        Walker walker = Walker.at(helper, 3, 4, mover -> {
-        });
+        Walker walker = Walker.at(helper, 3, 4, mover -> {});
         Vec3 goal = at(helper, 21.5, DECK + 3, 4.5);
         walker.goesTo(helper, goal, "up the slab and the block", 400, w -> {
             assertNear(helper, w.body.position(), goal, REACH, "on top");
-            helper.assertTrue(w.firstPath != null && w.firstPath.count(NavPath.JUMP) == 1,
-                    "one jump: " + describe(w.firstPath));
+            helper.assertTrue(
+                    w.firstPath != null && w.firstPath.count(NavPath.JUMP) == 1, "one jump: " + describe(w.firstPath));
         });
     }
 
@@ -130,13 +128,12 @@ public final class PathFollowingGameTest {
     public static void dropsThreeBlocks(GameTestHelper helper) {
         fill(helper, 2, DECK + 3, 2, 10, DECK + 3, 6, STONE);
         deck(helper, 11, 2, 24, 6);
-        Walker walker = Walker.at(helper, 3, 4, DECK + 4, mover -> {
-        });
+        Walker walker = Walker.at(helper, 3, 4, DECK + 4, mover -> {});
         Vec3 goal = at(helper, 20.5, DECK + 1, 4.5);
         walker.goesTo(helper, goal, "down the ledge", 400, w -> {
             assertNear(helper, w.body.position(), goal, REACH, "at the bottom");
-            helper.assertTrue(w.firstPath != null && w.firstPath.count(NavPath.DROP) == 1,
-                    "one drop: " + describe(w.firstPath));
+            helper.assertTrue(
+                    w.firstPath != null && w.firstPath.count(NavPath.DROP) == 1, "one drop: " + describe(w.firstPath));
         });
     }
 
@@ -146,18 +143,35 @@ public final class PathFollowingGameTest {
     public static void climbsALadderUpAndDown(GameTestHelper helper) {
         deck(helper, 2, 2, 12, 6);
         fill(helper, 13, DECK + 1, 2, 22, DECK + 4, 6, STONE);
-        fill(helper, 12, DECK + 1, 4, 12, DECK + 4, 4,
+        fill(
+                helper,
+                12,
+                DECK + 1,
+                4,
+                12,
+                DECK + 4,
+                4,
                 Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST));
-        Walker walker = Walker.at(helper, 4, 4, mover -> {
-        });
+        Walker walker = Walker.at(helper, 4, 4, mover -> {});
         Vec3 top = at(helper, 18.5, DECK + 5, 4.5);
         Vec3 bottom = at(helper, 5.5, DECK + 1, 4.5);
-        walker.goesTo(helper, top, "up the ladder", 500, w -> {
-            assertNear(helper, w.body.position(), top, REACH, "on top of the wall");
-            helper.assertTrue(w.firstPath != null && w.firstPath.count(NavPath.CLIMB) >= 3,
-                    "climbed: " + describe(w.firstPath));
-        }, w -> w.goesTo(helper, bottom, "down the ladder", 500, back ->
-                assertNear(helper, back.body.position(), bottom, REACH, "at the foot again")));
+        walker.goesTo(
+                helper,
+                top,
+                "up the ladder",
+                500,
+                w -> {
+                    assertNear(helper, w.body.position(), top, REACH, "on top of the wall");
+                    helper.assertTrue(
+                            w.firstPath != null && w.firstPath.count(NavPath.CLIMB) >= 3,
+                            "climbed: " + describe(w.firstPath));
+                },
+                w -> w.goesTo(
+                        helper,
+                        bottom,
+                        "down the ladder",
+                        500,
+                        back -> assertNear(helper, back.body.position(), bottom, REACH, "at the foot again")));
     }
 
     /**
@@ -169,16 +183,30 @@ public final class PathFollowingGameTest {
     public static void climbsScaffoldingUpAndDown(GameTestHelper helper) {
         deck(helper, 2, 2, 12, 6);
         fill(helper, 13, DECK + 1, 2, 22, DECK + 4, 6, STONE);
-        fill(helper, 12, DECK + 1, 4, 12, DECK + 4, 4, Blocks.SCAFFOLDING.defaultBlockState()
-                .setValue(ScaffoldingBlock.DISTANCE, 0));
-        Walker walker = Walker.at(helper, 4, 4, mover -> {
-        });
+        fill(
+                helper,
+                12,
+                DECK + 1,
+                4,
+                12,
+                DECK + 4,
+                4,
+                Blocks.SCAFFOLDING.defaultBlockState().setValue(ScaffoldingBlock.DISTANCE, 0));
+        Walker walker = Walker.at(helper, 4, 4, mover -> {});
         Vec3 top = at(helper, 18.5, DECK + 5, 4.5);
         Vec3 bottom = at(helper, 5.5, DECK + 1, 4.5);
-        walker.goesTo(helper, top, "up the scaffolding", 500, w ->
-                assertNear(helper, w.body.position(), top, REACH, "on top of the wall"),
-                w -> w.goesTo(helper, bottom, "down through the tower", 500, back ->
-                        assertNear(helper, back.body.position(), bottom, REACH, "at the foot again")));
+        walker.goesTo(
+                helper,
+                top,
+                "up the scaffolding",
+                500,
+                w -> assertNear(helper, w.body.position(), top, REACH, "on top of the wall"),
+                w -> w.goesTo(
+                        helper,
+                        bottom,
+                        "down through the tower",
+                        500,
+                        back -> assertNear(helper, back.body.position(), bottom, REACH, "at the foot again")));
     }
 
     /** Across a pool two deep and out onto a bank level with the water. */
@@ -195,13 +223,12 @@ public final class PathFollowingGameTest {
         fill(helper, 6, DECK - 1, 1, 13, DECK + 3, 1, STONE);
         fill(helper, 6, DECK - 1, 9, 13, DECK + 3, 9, STONE);
         fill(helper, 7, DECK - 1, 2, 12, DECK, 8, Blocks.WATER.defaultBlockState());
-        Walker walker = Walker.at(helper, 4, 5, mover -> {
-        });
+        Walker walker = Walker.at(helper, 4, 5, mover -> {});
         Vec3 goal = at(helper, 17.5, DECK + 1, 5.5);
         walker.goesTo(helper, goal, "across the water and out", 600, w -> {
             assertNear(helper, w.body.position(), goal, REACH, "on the far bank");
-            helper.assertTrue(w.firstPath != null && w.firstPath.count(NavPath.SWIM) >= 1,
-                    "swum: " + describe(w.firstPath));
+            helper.assertTrue(
+                    w.firstPath != null && w.firstPath.count(NavPath.SWIM) >= 1, "swum: " + describe(w.firstPath));
         });
     }
 
@@ -213,12 +240,17 @@ public final class PathFollowingGameTest {
         fill(helper, 12, DECK + 1, 2, 12, DECK + 3, 8, STONE);
         BlockPos door = new BlockPos(12, DECK + 1, 5);
         door(helper, Blocks.OAK_DOOR, door, Direction.EAST, false);
-        Walker walker = Walker.at(helper, 4, 5, mover -> mover.setCapability(
-                com.lowdragmc.entitystudio.core.navigation.NavCapabilities.OPEN_DOORS, true));
+        Walker walker = Walker.at(
+                helper,
+                4,
+                5,
+                mover -> mover.setCapability(
+                        com.lowdragmc.entitystudio.core.navigation.NavCapabilities.OPEN_DOORS, true));
         Vec3 goal = at(helper, 19.5, DECK + 1, 5.5);
         walker.goesTo(helper, goal, "through the door", 400, w -> {
             assertNear(helper, w.body.position(), goal, REACH, "beyond the door");
-            helper.assertTrue(w.firstPath != null && w.firstPath.count(NavPath.DOOR) == 1, "a door: " + describe(w.firstPath));
+            helper.assertTrue(
+                    w.firstPath != null && w.firstPath.count(NavPath.DOOR) == 1, "a door: " + describe(w.firstPath));
             helper.assertTrue(w.sawOpen(door), "the door was opened");
             helper.assertFalse(helper.getBlockState(door).getValue(DoorBlock.OPEN), "and shut behind it");
         });
@@ -232,10 +264,18 @@ public final class PathFollowingGameTest {
         deck(helper, 2, 2, 22, 8);
         fill(helper, 12, DECK + 1, 2, 12, DECK + 1, 8, Blocks.OAK_FENCE.defaultBlockState());
         BlockPos gate = new BlockPos(12, DECK + 1, 5);
-        put(helper, gate.getX(), gate.getY(), gate.getZ(),
+        put(
+                helper,
+                gate.getX(),
+                gate.getY(),
+                gate.getZ(),
                 Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING, Direction.EAST));
-        Walker walker = Walker.at(helper, 4, 5, mover -> mover.setCapability(
-                com.lowdragmc.entitystudio.core.navigation.NavCapabilities.OPEN_GATES, true));
+        Walker walker = Walker.at(
+                helper,
+                4,
+                5,
+                mover -> mover.setCapability(
+                        com.lowdragmc.entitystudio.core.navigation.NavCapabilities.OPEN_GATES, true));
         Vec3 goal = at(helper, 19.5, DECK + 1, 5.5);
         walker.goesTo(helper, goal, "through the gate", 400, w -> {
             assertNear(helper, w.body.position(), goal, REACH, "beyond the gate");
@@ -257,7 +297,8 @@ public final class PathFollowingGameTest {
     @PrefixGameTestTemplate(false)
     public static void opensAnAddOnsDoorAsItsOpenableSays(GameTestHelper helper) {
         NavCapability keycard = NavCapabilities.register("entitystudio:gametest_keycard");
-        NavArea swipe = NavAreas.register(NavArea.builder("entitystudio:gametest_swipe").move().requires(keycard));
+        NavArea swipe = NavAreas.register(
+                NavArea.builder("entitystudio:gametest_swipe").move().requires(keycard));
         NavOpenables.register("entitystudio:gametest_cherry_doors", new NavOpenable() {
             @Override
             public boolean matches(BlockState state) {
@@ -314,26 +355,40 @@ public final class PathFollowingGameTest {
         Walker walker = Walker.at(helper, 4, 5, mover -> mover.setCapability(keycard, true));
         Vec3 goal = at(helper, 19.5, DECK + 1, 5.5);
         NavigationSystem system = NavigationSystem.of(helper.getLevel());
-        walker.goesTo(helper, goal, "through the keycard door", 400, w -> {
-            assertNear(helper, w.body.position(), goal, REACH, "beyond the door");
-            helper.assertTrue(w.firstPath != null && w.firstPath.count(NavPath.DOOR) == 1,
-                    "a door opened on the way: " + describe(w.firstPath));
-            helper.assertTrue(w.sawOpen(door), "the door was opened");
-            helper.assertFalse(helper.getBlockState(door).getValue(DoorBlock.OPEN), "and shut behind it");
-        }, w -> helper.startSequence()
-                // the door's shutting rebuilds its section: asked before that is published, the search would still
-                // see it open
-                .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "rebuilding after the door shut"))
-                .thenExecute(() -> {
-                    Vec3 from = at(helper, 4.5, DECK + 1, 5.5);
-                    NavPathfinder.Result handed = system.findPathSync(NavPathQuery.of(
-                            com.lowdragmc.entitystudio.core.navigation.NavAgent.HUMANOID, from.x, from.y, from.z,
-                            goal.x, goal.y, goal.z));
-                    helper.assertTrue(handed.status() == NavPathfinder.Status.PARTIAL,
-                            "a body that opens doors and has no keycard stays out: " + handed.status());
-                    w.discard();
-                })
-                .thenSucceed());
+        walker.goesTo(
+                helper,
+                goal,
+                "through the keycard door",
+                400,
+                w -> {
+                    assertNear(helper, w.body.position(), goal, REACH, "beyond the door");
+                    helper.assertTrue(
+                            w.firstPath != null && w.firstPath.count(NavPath.DOOR) == 1,
+                            "a door opened on the way: " + describe(w.firstPath));
+                    helper.assertTrue(w.sawOpen(door), "the door was opened");
+                    helper.assertFalse(helper.getBlockState(door).getValue(DoorBlock.OPEN), "and shut behind it");
+                },
+                w -> helper.startSequence()
+                        // the door's shutting rebuilds its section: asked before that is published, the search would
+                        // still
+                        // see it open
+                        .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "rebuilding after the door shut"))
+                        .thenExecute(() -> {
+                            Vec3 from = at(helper, 4.5, DECK + 1, 5.5);
+                            NavPathfinder.Result handed = system.findPathSync(NavPathQuery.of(
+                                    com.lowdragmc.entitystudio.core.navigation.NavAgent.HUMANOID,
+                                    from.x,
+                                    from.y,
+                                    from.z,
+                                    goal.x,
+                                    goal.y,
+                                    goal.z));
+                            helper.assertTrue(
+                                    handed.status() == NavPathfinder.Status.PARTIAL,
+                                    "a body that opens doors and has no keycard stays out: " + handed.status());
+                            w.discard();
+                        })
+                        .thenSucceed());
         walker.watch(door);
     }
 
@@ -407,21 +462,28 @@ public final class PathFollowingGameTest {
         NavBlockTable.rebuild();
 
         BlockState warped = Blocks.WARPED_FENCE_GATE.defaultBlockState();
-        helper.assertTrue(NavBlockTable.openableOf(warped) == NavOpenables.GATES,
+        helper.assertTrue(
+                NavBlockTable.openableOf(warped) == NavOpenables.GATES,
                 "a block the add-on's matcher throws on is still the built-in gate");
-        helper.assertTrue(NavBlockInfo.kind(NavBlockTable.info(warped)) == NavBlockInfo.GATE,
+        helper.assertTrue(
+                NavBlockInfo.kind(NavBlockTable.info(warped)) == NavBlockInfo.GATE,
                 "and a gate to the block table, not solid");
 
         BlockPos gate = new BlockPos(5, DECK + 1, 5);
         put(helper, gate.getX(), gate.getY(), gate.getZ(), Blocks.CRIMSON_FENCE_GATE.defaultBlockState());
         BlockPos at = helper.absolutePos(gate);
         Entity opener = helper.spawnWithNoFreeWill(EntityType.PIG, 4.5f, DECK + 1, 5.5f);
-        helper.assertFalse(NavDoors.open(helper.getLevel(), at, opener, NavAgent.HUMANOID),
+        helper.assertFalse(
+                NavDoors.open(helper.getLevel(), at, opener, NavAgent.HUMANOID),
                 "an opening that throws opens nothing");
         helper.assertTrue(helper.getBlockState(gate.above()).is(Blocks.GOLD_BLOCK), "the add-on's opening was asked");
         helper.assertFalse(helper.getBlockState(gate).getValue(FenceGateBlock.OPEN), "and the gate is shut");
 
-        put(helper, gate.getX(), gate.getY(), gate.getZ(),
+        put(
+                helper,
+                gate.getX(),
+                gate.getY(),
+                gate.getZ(),
                 Blocks.CRIMSON_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.OPEN, true));
         NavDoors.close(helper.getLevel(), at, opener);
         helper.assertTrue(helper.getBlockState(gate.above()).is(Blocks.IRON_BLOCK), "the add-on's shutting was asked");
@@ -447,7 +509,8 @@ public final class PathFollowingGameTest {
     @PrefixGameTestTemplate(false)
     public static void anOpenableOpenedAsNoMoveWalkedIsRefused(GameTestHelper helper) {
         for (NavArea area : List.of(NavAreas.DEFAULT, NavAreas.SWIM, NavAreas.DOORWAY, NavAreas.UNDERWATER)) {
-            String id = "entitystudio:gametest_opened_as_" + area.id().substring(area.id().indexOf(':') + 1);
+            String id = "entitystudio:gametest_opened_as_"
+                    + area.id().substring(area.id().indexOf(':') + 1);
             try {
                 NavOpenables.register(id, gateOpenedAs(area));
                 helper.fail("an openable opened as " + area.id() + " was registered");
@@ -455,8 +518,11 @@ public final class PathFollowingGameTest {
                 helper.assertTrue(NavOpenables.byId(id) == null, "and is not kept: " + id);
             }
         }
-        helper.assertTrue(NavOpenables.register("entitystudio:gametest_opened_as_jump", gateOpenedAs(NavAreas.JUMP))
-                .area() == NavAreas.JUMP, "a kind of move walked is: a jump's");
+        helper.assertTrue(
+                NavOpenables.register("entitystudio:gametest_opened_as_jump", gateOpenedAs(NavAreas.JUMP))
+                                .area()
+                        == NavAreas.JUMP,
+                "a kind of move walked is: a jump's");
         helper.succeed();
     }
 
@@ -499,8 +565,7 @@ public final class PathFollowingGameTest {
             }
 
             @Override
-            public void close(Level level, BlockPos pos, BlockState state, Entity closer) {
-            }
+            public void close(Level level, BlockPos pos, BlockState state, Entity closer) {}
         };
     }
 
@@ -511,8 +576,7 @@ public final class PathFollowingGameTest {
     @PrefixGameTestTemplate(false)
     public static void findsAWayRoundAWallPutInItsWay(GameTestHelper helper) {
         deck(helper, 2, 2, 26, 12);
-        Walker walker = Walker.at(helper, 3, 4, mover -> {
-        });
+        Walker walker = Walker.at(helper, 3, 4, mover -> {});
         Vec3 goal = at(helper, 24.5, DECK + 1, 4.5);
         walker.goesTo(helper, goal, "round the wall put in its way", 600, w -> {
             assertNear(helper, w.body.position(), goal, REACH, "there all the same");
@@ -538,13 +602,13 @@ public final class PathFollowingGameTest {
         deck(helper, 2, 2, 26, 26);
         fill(helper, 14, DECK + 1, 2, 14, DECK + 3, 20, STONE);
         Entity target = helper.spawn(EntityType.ARMOR_STAND, new BlockPos(24, DECK + 1, 4));
-        Walker walker = Walker.at(helper, 3, 4, mover -> {
-        });
+        Walker walker = Walker.at(helper, 3, 4, mover -> {});
         int[] movedAt = {-1};
         walker.goesTo(helper, MoveRequest.toActor(target), "after the stand", 500, w -> {
             double left = Math.hypot(w.body.getX() - target.getX(), w.body.getZ() - target.getZ());
             helper.assertTrue(left < 1.0, "beside where it went: " + left + " away");
-            helper.assertTrue(w.pathChangedAt - movedAt[0] <= 15,
+            helper.assertTrue(
+                    w.pathChangedAt - movedAt[0] <= 15,
                     "a new path " + (w.pathChangedAt - movedAt[0]) + " ticks after it moved");
             helper.assertTrue(w.ticks - movedAt[0] <= 80, "there " + (w.ticks - movedAt[0]) + " ticks after it moved");
         });
@@ -585,13 +649,15 @@ public final class PathFollowingGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> walker.ready(helper))
                 .thenExecute(() -> chaser.target = target)
-                .thenWaitUntil(() -> helper.assertTrue(walker.results.stream().anyMatch(r -> r.isSuccess()),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        walker.results.stream().anyMatch(r -> r.isSuccess()),
                         "still on its way after " + chaser.asked + " asks, at " + where(helper, body.position())))
                 .thenExecute(() -> {
                     chaser.target = null;
                     // nineteen blocks at a walk is ninety ticks
                     helper.assertTrue(chaser.asked < 140, "there after " + chaser.asked + " ticks of asking");
-                    helper.assertTrue(walker.results.stream().anyMatch(r -> r.has(PathFollowingResult.NEW_REQUEST)),
+                    helper.assertTrue(
+                            walker.results.stream().anyMatch(r -> r.has(PathFollowingResult.NEW_REQUEST)),
                             "each ask replaced the last");
                     double left = Math.hypot(body.getX() - target.getX(), body.getZ() - target.getZ());
                     helper.assertTrue(left < 1.0, "beside it: " + left);
@@ -611,8 +677,10 @@ public final class PathFollowingGameTest {
 
         @Nullable
         Entity target;
+
         @Nullable
         Vec3 location;
+
         int asked;
 
         static void register() {
@@ -629,7 +697,8 @@ public final class PathFollowingGameTest {
 
         @Override
         public void produceInput(int simTick, MoveIntentBuilder out) {
-            AIControllerComponent ai = owner() == null ? null : owner().getComponentInParent(AIControllerComponent.class);
+            AIControllerComponent ai =
+                    owner() == null ? null : owner().getComponentInParent(AIControllerComponent.class);
             if (target != null && ai != null) {
                 ai.moveToActor(target);
                 asked++;
@@ -649,36 +718,42 @@ public final class PathFollowingGameTest {
     @PrefixGameTestTemplate(false)
     public static void aMoveNothingCarriesOutEnds(GameTestHelper helper) {
         deck(helper, 2, 2, 26, 8);
-        Walker walker = Walker.at(helper, 3, 5, mover -> {
-        });
+        Walker walker = Walker.at(helper, 3, 5, mover -> {});
         Vec3 goal = at(helper, 24.5, DECK + 1, 5.5);
         CharacterMovementComponent mover = ESEntityRuntime.find(walker.body, CharacterMovementComponent.class);
         int[] told = {0};
         helper.startSequence()
                 .thenWaitUntil(() -> walker.ready(helper))
-                .thenExecute(() -> helper.assertTrue(walker.ai.moveToLocation(goal).isSuccessful(), "asked"))
+                .thenExecute(
+                        () -> helper.assertTrue(walker.ai.moveToLocation(goal).isSuccessful(), "asked"))
                 .thenIdle(20)
                 .thenExecute(() -> walker.mover.setEnabled(false))
                 .thenExecute(() -> {
                     helper.assertTrue(walker.results.size() == 1, "the move ended: " + walker.results);
                     PathFollowingResult ended = walker.lastResult;
-                    helper.assertTrue(ended.code() == PathFollowingResult.Code.ABORTED
-                            && ended.has(PathFollowingResult.MOVEMENT_STOP), "as stopped: " + ended);
+                    helper.assertTrue(
+                            ended.code() == PathFollowingResult.Code.ABORTED
+                                    && ended.has(PathFollowingResult.MOVEMENT_STOP),
+                            "as stopped: " + ended);
                     MoveRequestResult refused = walker.ai.moveToLocation(goal);
-                    helper.assertTrue(refused.code() == MoveRequestResult.Code.FAILED,
+                    helper.assertTrue(
+                            refused.code() == MoveRequestResult.Code.FAILED,
                             "nothing would carry a move out: " + refused);
                     helper.assertTrue(walker.results.size() == 1, "and nothing was told of it");
                 })
                 .thenExecute(() -> walker.mover.setEnabled(true))
-                .thenExecute(() -> helper.assertTrue(walker.ai.moveToLocation(goal).isSuccessful(), "asked again"))
+                .thenExecute(
+                        () -> helper.assertTrue(walker.ai.moveToLocation(goal).isSuccessful(), "asked again"))
                 .thenIdle(10)
                 .thenExecute(() -> {
                     told[0] = walker.results.size();
                     mover.setEnabled(false);
                 })
                 .thenWaitUntil(() -> helper.assertTrue(walker.results.size() > told[0], "still waiting"))
-                .thenExecute(() -> helper.assertTrue(walker.lastResult.code() == PathFollowingResult.Code.ABORTED
-                        && walker.lastResult.has(PathFollowingResult.MOVEMENT_STOP), "ended: " + walker.lastResult))
+                .thenExecute(() -> helper.assertTrue(
+                        walker.lastResult.code() == PathFollowingResult.Code.ABORTED
+                                && walker.lastResult.has(PathFollowingResult.MOVEMENT_STOP),
+                        "ended: " + walker.lastResult))
                 .thenExecute(walker::discard)
                 .thenSucceed();
     }
@@ -688,28 +763,34 @@ public final class PathFollowingGameTest {
     @PrefixGameTestTemplate(false)
     public static void stoppedPausedAndResumed(GameTestHelper helper) {
         deck(helper, 2, 2, 28, 8);
-        Walker walker = Walker.at(helper, 3, 5, mover -> {
-        });
+        Walker walker = Walker.at(helper, 3, 5, mover -> {});
         Vec3 goal = at(helper, 26.5, DECK + 1, 5.5);
         double[] paused = new double[1];
         helper.startSequence()
                 .thenWaitUntil(() -> walker.ready(helper))
-                .thenExecute(() -> helper.assertTrue(walker.ai.moveToLocation(goal).isSuccessful(), "asked"))
+                .thenExecute(
+                        () -> helper.assertTrue(walker.ai.moveToLocation(goal).isSuccessful(), "asked"))
                 .thenIdle(20)
                 .thenExecute(() -> walker.ai.stopMovement())
                 .thenExecute(() -> {
                     PathFollowingResult stopped = walker.lastResult;
-                    helper.assertTrue(stopped != null && stopped.code() == PathFollowingResult.Code.ABORTED
+                    helper.assertTrue(
+                            stopped != null
+                                    && stopped.code() == PathFollowingResult.Code.ABORTED
                                     && stopped.has(PathFollowingResult.MOVEMENT_STOP)
-                                    && stopped.has(PathFollowingResult.FORCED_SCRIPT), "stopped: " + stopped);
+                                    && stopped.has(PathFollowingResult.FORCED_SCRIPT),
+                            "stopped: " + stopped);
                 })
                 .thenIdle(3)
-                .thenExecute(() -> helper.assertTrue(walker.horizontalSpeed() < 0.2,
-                        "standing: " + walker.horizontalSpeed()))
-                .thenExecute(() -> helper.assertTrue(walker.ai.moveToLocation(goal).isSuccessful(), "asked again"))
+                .thenExecute(() ->
+                        helper.assertTrue(walker.horizontalSpeed() < 0.2, "standing: " + walker.horizontalSpeed()))
+                .thenExecute(
+                        () -> helper.assertTrue(walker.ai.moveToLocation(goal).isSuccessful(), "asked again"))
                 .thenIdle(15)
-                .thenExecute(() -> helper.assertTrue(walker.following.pauseMove(
-                        com.lowdragmc.entitystudio.core.navigation.follow.PathFollower.ANY_REQUEST), "paused"))
+                .thenExecute(() -> helper.assertTrue(
+                        walker.following.pauseMove(
+                                com.lowdragmc.entitystudio.core.navigation.follow.PathFollower.ANY_REQUEST),
+                        "paused"))
                 .thenIdle(3)
                 .thenExecute(() -> {
                     helper.assertTrue(walker.following.status() == PathFollowingStatus.PAUSED, "still paused");
@@ -719,8 +800,10 @@ public final class PathFollowingGameTest {
                 .thenIdle(20)
                 .thenExecute(() -> {
                     helper.assertTrue(Math.abs(walker.body.getX() - paused[0]) < 0.05, "it stayed paused");
-                    helper.assertTrue(walker.following.resumeMove(
-                            com.lowdragmc.entitystudio.core.navigation.follow.PathFollower.ANY_REQUEST), "resumed");
+                    helper.assertTrue(
+                            walker.following.resumeMove(
+                                    com.lowdragmc.entitystudio.core.navigation.follow.PathFollower.ANY_REQUEST),
+                            "resumed");
                 })
                 .thenWaitUntil(() -> helper.assertTrue(walker.results.size() == 2, "the second ends"))
                 .thenExecute(() -> {
@@ -736,22 +819,24 @@ public final class PathFollowingGameTest {
     @PrefixGameTestTemplate(false)
     public static void aPathFoundAtOnceAndAStraightWalk(GameTestHelper helper) {
         deck(helper, 2, 2, 26, 8);
-        Walker walker = Walker.at(helper, 3, 5, mover -> {
-        });
+        Walker walker = Walker.at(helper, 3, 5, mover -> {});
         Vec3 far = at(helper, 24.5, DECK + 1, 5.5);
         Vec3 back = at(helper, 6.5, DECK + 1, 5.5);
         helper.startSequence()
                 .thenWaitUntil(() -> walker.ready(helper))
                 .thenExecute(() -> {
-                    MoveRequestResult result = walker.ai.moveTo(MoveRequest.toLocation(far).setAsyncPathfinding(false));
+                    MoveRequestResult result =
+                            walker.ai.moveTo(MoveRequest.toLocation(far).setAsyncPathfinding(false));
                     helper.assertTrue(result.code() == MoveRequestResult.Code.REQUEST_SUCCESSFUL, "asked: " + result);
-                    helper.assertTrue(walker.following.status() == PathFollowingStatus.MOVING,
+                    helper.assertTrue(
+                            walker.following.status() == PathFollowingStatus.MOVING,
                             "the path found then and there: " + walker.following.status());
                 })
                 .thenWaitUntil(() -> helper.assertTrue(walker.results.size() == 1, "the first ends"))
                 .thenExecute(() -> {
                     helper.assertTrue(walker.lastResult.isSuccess(), "got there: " + walker.lastResult);
-                    MoveRequestResult result = walker.ai.moveTo(MoveRequest.toLocation(back).setUsePathfinding(false));
+                    MoveRequestResult result =
+                            walker.ai.moveTo(MoveRequest.toLocation(back).setUsePathfinding(false));
                     helper.assertTrue(result.code() == MoveRequestResult.Code.REQUEST_SUCCESSFUL, "asked: " + result);
                     NavPath path = walker.following.path();
                     helper.assertTrue(path != null && path.size() == 2, "a straight line: " + describe(path));
@@ -770,10 +855,9 @@ public final class PathFollowingGameTest {
     @PrefixGameTestTemplate(false)
     public static void aPatrolAskedForFromTheListener(GameTestHelper helper) {
         deck(helper, 2, 2, 20, 20);
-        Walker walker = Walker.at(helper, 4, 4, mover -> {
-        });
-        List<Vec3> stops = List.of(at(helper, 16.5, DECK + 1, 4.5), at(helper, 16.5, DECK + 1, 16.5),
-                at(helper, 4.5, DECK + 1, 16.5));
+        Walker walker = Walker.at(helper, 4, 4, mover -> {});
+        List<Vec3> stops = List.of(
+                at(helper, 16.5, DECK + 1, 4.5), at(helper, 16.5, DECK + 1, 16.5), at(helper, 4.5, DECK + 1, 16.5));
         int[] next = {0};
         walker.ai.addMoveCompletedListener((id, result) -> {
             if (result.isSuccess() && next[0] < stops.size()) {
@@ -783,10 +867,12 @@ public final class PathFollowingGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> walker.ready(helper))
                 .thenExecute(() -> walker.ai.moveToLocation(stops.get(next[0]++)))
-                .thenWaitUntil(() -> helper.assertTrue(walker.results.size() == stops.size()
-                        && walker.following.status() == PathFollowingStatus.IDLE, "patrolling: " + walker.results))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        walker.results.size() == stops.size() && walker.following.status() == PathFollowingStatus.IDLE,
+                        "patrolling: " + walker.results))
                 .thenExecute(() -> {
-                    helper.assertTrue(walker.results.stream().allMatch(PathFollowingResult::isSuccess),
+                    helper.assertTrue(
+                            walker.results.stream().allMatch(PathFollowingResult::isSuccess),
                             "every stop reached: " + walker.results);
                     assertNear(helper, walker.body.position(), stops.get(stops.size() - 1), REACH, "at the last stop");
                 })
@@ -801,8 +887,7 @@ public final class PathFollowingGameTest {
         deck(helper, 2, 2, 26, 8);
         Entity target = helper.spawn(EntityType.ARMOR_STAND, new BlockPos(20, DECK + 1, 5));
         Vec3 last = target.position();
-        Walker walker = Walker.at(helper, 3, 5, mover -> {
-        });
+        Walker walker = Walker.at(helper, 3, 5, mover -> {});
         walker.goesTo(helper, MoveRequest.toActor(target), "to where the stand was", 400, w -> {
             double left = Math.hypot(w.body.getX() - last.x, w.body.getZ() - last.z);
             helper.assertTrue(left < 1.0, "where it was: " + left + " away");
@@ -826,10 +911,14 @@ public final class PathFollowingGameTest {
         deck(helper, 9, 2, 20, 8);
         // 0.65 across from the body at the ledge's edge — within the reach (0.04 + 0.44 + its own 0.25) — and down two
         Entity target = helper.spawn(EntityType.ARMOR_STAND, new Vec3(9.15, DECK + 1, 5.5));
-        Walker walker = Walker.at(helper, 8, 5, DECK + 3, mover -> {
-        });
-        walker.goesTo(helper, MoveRequest.toActor(target), "down to the stand", 300, w ->
-                helper.assertTrue(w.body.getY() < at(helper, 0, DECK + 1.5, 0).y,
+        Walker walker = Walker.at(helper, 8, 5, DECK + 3, mover -> {});
+        walker.goesTo(
+                helper,
+                MoveRequest.toActor(target),
+                "down to the stand",
+                300,
+                w -> helper.assertTrue(
+                        w.body.getY() < at(helper, 0, DECK + 1.5, 0).y,
                         "come down off the ledge: " + where(helper, w.body.position())));
     }
 
@@ -841,10 +930,11 @@ public final class PathFollowingGameTest {
         deck(helper, 11, 2, 24, 6);
         Walker walker = Walker.at(helper, 3, 4, DECK + 4, mover -> mover.setMaxDropHeight(2f));
         Vec3 goal = at(helper, 20.5, DECK + 1, 4.5);
-        walker.endsAs(helper, MoveRequest.toLocation(goal), PathFollowingResult.Code.BLOCKED, "down the ledge", 400,
-                w -> {
+        walker.endsAs(
+                helper, MoveRequest.toLocation(goal), PathFollowingResult.Code.BLOCKED, "down the ledge", 400, w -> {
                     helper.assertTrue(w.lastResult.has(PathFollowingResult.PARTIAL_PATH), "partial: " + w.lastResult);
-                    helper.assertTrue(w.body.getY() > goal.y + 2.5, "still on top: " + where(helper, w.body.position()));
+                    helper.assertTrue(
+                            w.body.getY() > goal.y + 2.5, "still on top: " + where(helper, w.body.position()));
                     helper.assertTrue(w.body.getX() > goal.x - 11, "at the edge: " + where(helper, w.body.position()));
                 });
     }
@@ -855,8 +945,7 @@ public final class PathFollowingGameTest {
     public static void aBodyLooksAtItsFocus(GameTestHelper helper) {
         deck(helper, 2, 2, 14, 14);
         Entity target = helper.spawn(EntityType.ARMOR_STAND, new BlockPos(11, DECK + 1, 11));
-        Walker walker = Walker.at(helper, 4, 4, mover -> {
-        });
+        Walker walker = Walker.at(helper, 4, 4, mover -> {});
         helper.startSequence()
                 .thenWaitUntil(() -> walker.ready(helper))
                 .thenExecute(() -> walker.ai.setFocus(target, AIControllerComponent.FOCUS_GAMEPLAY))
@@ -869,10 +958,11 @@ public final class PathFollowingGameTest {
                     float up = (float) -Math.toDegrees(Math.atan2(its.y - eyes.y, across));
                     float yaw = walker.ai.getControlRotation().y;
                     float pitch = walker.ai.getControlRotation().x;
-                    helper.assertTrue(Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - toward)) < 3f,
+                    helper.assertTrue(
+                            Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - toward)) < 3f,
                             "looking at it: yaw " + yaw + " for " + toward);
-                    helper.assertTrue(Math.abs(pitch - up) < 1f,
-                            "at its eyes, a living body: pitch " + pitch + " for " + up);
+                    helper.assertTrue(
+                            Math.abs(pitch - up) < 1f, "at its eyes, a living body: pitch " + pitch + " for " + up);
                 })
                 .thenExecute(() -> walker.ai.clearFocus(AIControllerComponent.FOCUS_GAMEPLAY))
                 .thenExecute(walker::discard)
@@ -887,12 +977,16 @@ public final class PathFollowingGameTest {
     @PrefixGameTestTemplate(false)
     public static void aBodyThatCannotMoveIsBlocked(GameTestHelper helper) {
         deck(helper, 2, 2, 24, 6);
-        Walker walker = Walker.at(helper, 4, 4, mover -> {
-        });
+        Walker walker = Walker.at(helper, 4, 4, mover -> {});
         Vec3 goal = at(helper, 20.5, DECK + 1, 4.5);
         int[] heldAt = {0};
-        walker.endsAs(helper, MoveRequest.toLocation(goal), PathFollowingResult.Code.BLOCKED, "held where it stands",
-                400, w -> {
+        walker.endsAs(
+                helper,
+                MoveRequest.toLocation(goal),
+                PathFollowingResult.Code.BLOCKED,
+                "held where it stands",
+                400,
+                w -> {
                     helper.assertFalse(w.lastResult.has(PathFollowingResult.PARTIAL_PATH), "not a partial path");
                     helper.assertTrue(w.body.getX() < goal.x - 8, "it did not get far");
                     int waited = w.ticks - heldAt[0];
@@ -902,9 +996,11 @@ public final class PathFollowingGameTest {
         walker.onTick(w -> {
             if (w.ticks == 10) {
                 heldAt[0] = w.ticks;
-                w.body.getAttribute(Attributes.MOVEMENT_SPEED).addTransientModifier(new AttributeModifier(
-                        ResourceLocation.fromNamespaceAndPath("estest", "held"), -1.0,
-                        AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+                w.body.getAttribute(Attributes.MOVEMENT_SPEED)
+                        .addTransientModifier(new AttributeModifier(
+                                ResourceLocation.fromNamespaceAndPath("estest", "held"),
+                                -1.0,
+                                AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
             }
         });
     }
@@ -915,8 +1011,7 @@ public final class PathFollowingGameTest {
     public static void aGoalOutOfReachEndsAtThePartialPath(GameTestHelper helper) {
         deck(helper, 2, 2, 24, 8);
         fill(helper, 18, DECK + 1, 4, 20, DECK + 3, 6, STONE);
-        Walker walker = Walker.at(helper, 4, 5, mover -> {
-        });
+        Walker walker = Walker.at(helper, 4, 5, mover -> {});
         Vec3 goal = at(helper, 19.5, DECK + 4, 5.5);
         MoveRequest request = MoveRequest.toLocation(goal);
         walker.endsAs(helper, request, PathFollowingResult.Code.BLOCKED, "the pillar's top", 500, w -> {
@@ -933,15 +1028,17 @@ public final class PathFollowingGameTest {
     @PrefixGameTestTemplate(false)
     public static void aBodyAlreadyThereIsToldAtOnce(GameTestHelper helper) {
         deck(helper, 2, 2, 10, 10);
-        Walker walker = Walker.at(helper, 5, 5, mover -> {
-        });
+        Walker walker = Walker.at(helper, 5, 5, mover -> {});
         helper.startSequence()
                 .thenWaitUntil(() -> walker.ready(helper))
                 .thenExecute(() -> {
                     MoveRequestResult result = walker.ai.moveToLocation(walker.body.position());
                     helper.assertTrue(result.code() == MoveRequestResult.Code.ALREADY_AT_GOAL, "answered " + result);
-                    helper.assertTrue(walker.results.size() == 1 && walker.lastResult.isSuccess()
-                            && walker.lastResult.has(PathFollowingResult.ALREADY_AT_GOAL), "told " + walker.results);
+                    helper.assertTrue(
+                            walker.results.size() == 1
+                                    && walker.lastResult.isSuccess()
+                                    && walker.lastResult.has(PathFollowingResult.ALREADY_AT_GOAL),
+                            "told " + walker.results);
                     helper.assertTrue(walker.ids.get(0) == result.moveId(), "with its id");
                     helper.assertTrue(walker.following.status() == PathFollowingStatus.IDLE, "and idle");
                 })
@@ -958,8 +1055,7 @@ public final class PathFollowingGameTest {
     @PrefixGameTestTemplate(false)
     public static void aMoveAskedForAgainOnTheWayDoesNotStop(GameTestHelper helper) {
         deck(helper, 2, 2, 28, 8);
-        Walker walker = Walker.at(helper, 3, 4, mover -> {
-        });
+        Walker walker = Walker.at(helper, 3, 4, mover -> {});
         Vec3 first = at(helper, 16.5, DECK + 1, 4.5);
         Vec3 second = at(helper, 26.5, DECK + 1, 4.5);
         double[] slowest = {Double.MAX_VALUE};
@@ -973,14 +1069,15 @@ public final class PathFollowingGameTest {
                     helper.assertTrue(again.code() == MoveRequestResult.Code.REQUEST_SUCCESSFUL, "answered " + again);
                     helper.assertTrue(walker.ids.size() == 1 && walker.ids.get(0) == firstId[0], "the first ended");
                     PathFollowingResult replaced = walker.lastResult;
-                    helper.assertTrue(replaced.code() == PathFollowingResult.Code.ABORTED
+                    helper.assertTrue(
+                            replaced.code() == PathFollowingResult.Code.ABORTED
                                     && replaced.has(PathFollowingResult.NEW_REQUEST)
                                     && replaced.has(PathFollowingResult.FORCED_SCRIPT),
                             "replaced by a new request from a script: " + replaced);
                 })
                 .thenExecuteFor(6, () -> slowest[0] = Math.min(slowest[0], walker.horizontalSpeed()))
-                .thenExecute(() -> helper.assertTrue(slowest[0] > 3.5,
-                        "kept walking while its new path was found: slowest " + slowest[0]))
+                .thenExecute(() -> helper.assertTrue(
+                        slowest[0] > 3.5, "kept walking while its new path was found: slowest " + slowest[0]))
                 .thenWaitUntil(() -> helper.assertTrue(walker.results.size() == 2, "the second ends"))
                 .thenExecute(() -> {
                     helper.assertTrue(walker.lastResult.isSuccess(), "the second got there: " + walker.lastResult);
@@ -1001,16 +1098,18 @@ public final class PathFollowingGameTest {
     public static void aWatchedBodyKeepsItsSearchAndTheViewReadsItsMove(GameTestHelper helper) {
         deck(helper, 2, 2, 22, 22);
         fill(helper, 12, DECK + 1, 2, 12, DECK + 3, 17, STONE);
-        Walker walker = Walker.at(helper, 4, 4, mover -> {
-        });
+        Walker walker = Walker.at(helper, 4, 4, mover -> {});
         Vec3 goal = at(helper, 20.5, DECK + 1, 6.5);
         Vec3 back = at(helper, 6.5, DECK + 1, 6.5);
         Vec3[] askedFrom = new Vec3[1];
         helper.startSequence()
                 .thenWaitUntil(() -> walker.ready(helper))
                 .thenExecute(() -> {
-                    helper.assertTrue(walker.ai.moveTo(MoveRequest.toLocation(goal).setAsyncPathfinding(false))
-                            .isSuccessful(), "asked, found at once");
+                    helper.assertTrue(
+                            walker.ai
+                                    .moveTo(MoveRequest.toLocation(goal).setAsyncPathfinding(false))
+                                    .isSuccessful(),
+                            "asked, found at once");
                     helper.assertTrue(walker.following.lastSearch() == null, "nobody looking: nothing kept");
                     walker.ai.stopMovement();
                     walker.following.setRecordingSearches(true);
@@ -1022,72 +1121,112 @@ public final class PathFollowingGameTest {
                     PathFollowingComponent.SearchRecord search = walker.following.lastSearch();
                     NavSearchTrace explored = search.explored();
                     NavPath path = search.path();
-                    helper.assertTrue(search.status() == NavPathfinder.Status.SUCCESS && path != null,
+                    helper.assertTrue(
+                            search.status() == NavPathfinder.Status.SUCCESS && path != null,
                             "found: " + search.status());
                     helper.assertTrue(path == walker.following.path(), "the path it gave is the one followed");
-                    helper.assertTrue(search.from().distanceTo(askedFrom[0]) < 0.05 && search.to().distanceTo(goal) < 0.05,
+                    helper.assertTrue(
+                            search.from().distanceTo(askedFrom[0]) < 0.05
+                                    && search.to().distanceTo(goal) < 0.05,
                             "from where it stood to the goal: " + search.from() + " → " + search.to());
                     int closed = explored.closed().cardinality();
-                    helper.assertTrue(closed == explored.expanded() && explored.reached() == explored.count()
-                                    && closed > path.size() && explored.count() > closed && !explored.truncated(),
-                            "round the wall it went wider than its path: " + closed + " expanded of "
-                                    + explored.count() + ", " + path.size() + " points");
+                    helper.assertTrue(
+                            closed == explored.expanded()
+                                    && explored.reached() == explored.count()
+                                    && closed > path.size()
+                                    && explored.count() > closed
+                                    && !explored.truncated(),
+                            "round the wall it went wider than its path: " + closed + " expanded of " + explored.count()
+                                    + ", " + path.size() + " points");
                     for (int p = 0; p < path.size(); p++) {
                         int node = nodeUnder(explored, path, p);
-                        helper.assertTrue(node >= 0 && explored.closed().get(node),
+                        helper.assertTrue(
+                                node >= 0 && explored.closed().get(node),
                                 "point " + p + " of its path was expanded on the way: " + describe(path));
                     }
 
                     long now = helper.getLevel().getGameTime();
                     NavDebugPayloads.BodyPath read = NavDebug.bodyPath(walker.body, walker.following, now);
-                    helper.assertTrue(read.entityId() == walker.body.getId()
+                    helper.assertTrue(
+                            read.entityId() == walker.body.getId()
                                     && read.status() == PathFollowingStatus.MOVING.ordinal()
                                     && read.requestId() == walker.following.currentRequestId()
-                                    && read.ownPath() && !read.partial() && !read.direct() && read.onSearchedPath(),
+                                    && read.ownPath()
+                                    && !read.partial()
+                                    && !read.direct()
+                                    && read.onSearchedPath(),
                             "read moving, on the path its search gave: " + read.statusLine());
-                    helper.assertTrue(read.pathSize() == path.size() && read.points().length == path.size() * 3
-                                    && read.kinds().length == path.size() && read.points()[3] == path.x(1)
-                                    && read.kinds()[1] == path.kind(1), "its path, point for point");
+                    helper.assertTrue(
+                            read.pathSize() == path.size()
+                                    && read.points().length == path.size() * 3
+                                    && read.kinds().length == path.size()
+                                    && read.points()[3] == path.x(1)
+                                    && read.kinds()[1] == path.kind(1),
+                            "its path, point for point");
                     helper.assertTrue(read.segmentEnd() == walker.following.currentSegmentEnd(), "where it is on it");
                     Vec3 aim = walker.following.currentTargetLocation();
-                    helper.assertTrue(aim != null && read.aim().length == 3 && read.aim()[0] == aim.x
-                            && read.aim()[2] == aim.z, "where it is steered");
-                    helper.assertTrue(read.goal().length == 3 && Math.abs(read.goal()[0] - goal.x) < 1.0E-6
-                            && Math.abs(read.goal()[2] - goal.z) < 1.0E-6, "where it goes");
-                    helper.assertTrue(Math.abs(read.reach() - 0.48f) < 0.005f,
+                    helper.assertTrue(
+                            aim != null && read.aim().length == 3 && read.aim()[0] == aim.x && read.aim()[2] == aim.z,
+                            "where it is steered");
+                    helper.assertTrue(
+                            read.goal().length == 3
+                                    && Math.abs(read.goal()[0] - goal.x) < 1.0E-6
+                                    && Math.abs(read.goal()[2] - goal.z) < 1.0E-6,
+                            "where it goes");
+                    helper.assertTrue(
+                            Math.abs(read.reach() - 0.48f) < 0.005f,
                             "near enough is 0.48 across for this body, Unreal's defaults: " + read.reach());
-                    helper.assertTrue(read.lastCode() == PathFollowingResult.Code.ABORTED.ordinal()
+                    helper.assertTrue(
+                            read.lastCode() == PathFollowingResult.Code.ABORTED.ordinal()
                                     && (read.lastFlags() & PathFollowingResult.MOVEMENT_STOP) != 0,
                             "and the move before ended stopped: " + read.lastLine(now));
 
                     NavDebugPayloads.Trace trace = NavDebug.trace(walker.body.getId(), search);
-                    helper.assertTrue(trace.x().length == explored.count() && trace.closed().cardinality() == closed
-                                    && trace.reached() == explored.reached() && trace.expanded() == closed
-                                    && trace.footprint() == 1 && trace.path().length == path.size() * 3
-                                    && trace.ends().length == 6, "and as it goes on the wire: " + trace.summary());
+                    helper.assertTrue(
+                            trace.x().length == explored.count()
+                                    && trace.closed().cardinality() == closed
+                                    && trace.reached() == explored.reached()
+                                    && trace.expanded() == closed
+                                    && trace.footprint() == 1
+                                    && trace.path().length == path.size() * 3
+                                    && trace.ends().length == 6,
+                            "and as it goes on the wire: " + trace.summary());
                 })
                 .thenWaitUntil(() -> helper.assertTrue(walker.results.size() == 2, "it got there"))
                 .thenExecute(() -> {
                     long now = helper.getLevel().getGameTime();
                     NavDebugPayloads.BodyPath read = NavDebug.bodyPath(walker.body, walker.following, now);
-                    helper.assertTrue(read.status() == PathFollowingStatus.IDLE.ordinal() && read.points().length == 0
-                            && read.pathSize() == 0 && read.aim().length == 0 && read.goal().length == 0,
+                    helper.assertTrue(
+                            read.status() == PathFollowingStatus.IDLE.ordinal()
+                                    && read.points().length == 0
+                                    && read.pathSize() == 0
+                                    && read.aim().length == 0
+                                    && read.goal().length == 0,
                             "read idle, with no path: " + read.statusLine());
-                    helper.assertTrue(read.lastCode() == PathFollowingResult.Code.SUCCESS.ordinal()
-                                    && read.lastTick() <= now && now - read.lastTick() < 5,
+                    helper.assertTrue(
+                            read.lastCode() == PathFollowingResult.Code.SUCCESS.ordinal()
+                                    && read.lastTick() <= now
+                                    && now - read.lastTick() < 5,
                             "and the move just ended a success: " + read.lastLine(now));
 
                     walker.following.setRecordingSearches(false);
                     helper.assertTrue(walker.following.lastSearch() == null, "let go when nobody looks any more");
-                    helper.assertTrue(walker.ai.moveTo(MoveRequest.toLocation(back).setAsyncPathfinding(false))
-                            .isSuccessful(), "asked back, found at once");
+                    helper.assertTrue(
+                            walker.ai
+                                    .moveTo(MoveRequest.toLocation(back).setAsyncPathfinding(false))
+                                    .isSuccessful(),
+                            "asked back, found at once");
                     helper.assertTrue(walker.following.lastSearch() == null, "and nothing kept of it");
                     walker.ai.stopMovement();
                     walker.following.setRecordingSearches(true);
-                    helper.assertTrue(walker.ai.moveTo(MoveRequest.toLocation(back).setAsyncPathfinding(false))
-                            .isSuccessful(), "asked back again, looked at");
+                    helper.assertTrue(
+                            walker.ai
+                                    .moveTo(MoveRequest.toLocation(back).setAsyncPathfinding(false))
+                                    .isSuccessful(),
+                            "asked back again, looked at");
                     PathFollowingComponent.SearchRecord search = walker.following.lastSearch();
-                    helper.assertTrue(search != null && search.path() == walker.following.path(),
+                    helper.assertTrue(
+                            search != null && search.path() == walker.following.path(),
                             "a path found at once is kept as well");
                 })
                 .thenExecute(walker::discard)
@@ -1102,34 +1241,46 @@ public final class PathFollowingGameTest {
     @PrefixGameTestTemplate(false)
     public static void aSearchThatNeverStartedIsKeptToo(GameTestHelper helper) {
         deck(helper, 2, 2, 22, 8);
-        Walker walker = Walker.at(helper, 4, 4, mover -> {
-        });
+        Walker walker = Walker.at(helper, 4, 4, mover -> {});
         Vec3 there = at(helper, 18.5, DECK + 1, 4.5);
         Vec3 inTheAir = at(helper, 18.5, DECK + 6, 4.5);
         helper.startSequence()
                 .thenWaitUntil(() -> walker.ready(helper))
                 .thenExecute(() -> {
                     walker.following.setRecordingSearches(true);
-                    helper.assertTrue(walker.ai.moveTo(MoveRequest.toLocation(there).setAsyncPathfinding(false))
-                            .isSuccessful(), "asked somewhere it can go");
+                    helper.assertTrue(
+                            walker.ai
+                                    .moveTo(MoveRequest.toLocation(there).setAsyncPathfinding(false))
+                                    .isSuccessful(),
+                            "asked somewhere it can go");
                     PathFollowingComponent.SearchRecord found = walker.following.lastSearch();
                     helper.assertTrue(found != null && found.explored().count() > 0, "that search kept");
                     // over built ground, no floor in reach: refused before any search, as Unreal's — ground known to
                     // have none, not ground nobody knows yet (doc 50 §5.8 review T3d). Asked for on this thread, as a
                     // search would be kept at once — one on a worker is kept a tick on at the soonest (review U9)
-                    helper.assertTrue(walker.ai.moveTo(MoveRequest.toLocation(inTheAir).setAsyncPathfinding(false))
-                            .code() == MoveRequestResult.Code.FAILED, "a goal over built ground with no floor, refused");
+                    helper.assertTrue(
+                            walker.ai
+                                            .moveTo(MoveRequest.toLocation(inTheAir)
+                                                    .setAsyncPathfinding(false))
+                                            .code()
+                                    == MoveRequestResult.Code.FAILED,
+                            "a goal over built ground with no floor, refused");
                     helper.assertTrue(walker.following.lastSearch() == found, "with no search");
-                    walker.ai.moveTo(MoveRequest.toLocation(inTheAir).setAsyncPathfinding(false)
+                    walker.ai.moveTo(MoveRequest.toLocation(inTheAir)
+                            .setAsyncPathfinding(false)
                             .setProjectGoalOnNavigation(false));
                     PathFollowingComponent.SearchRecord none = walker.following.lastSearch();
-                    helper.assertTrue(none != found && none.status() == NavPathfinder.Status.NO_END
-                                    && none.explored().count() == 0 && none.explored().reached() == 0
+                    helper.assertTrue(
+                            none != found
+                                    && none.status() == NavPathfinder.Status.NO_END
+                                    && none.explored().count() == 0
+                                    && none.explored().reached() == 0
                                     && none.path() == null,
                             "and then one to the air in its place: " + (none == null ? null : none.status()));
                     NavDebugPayloads.Trace trace = NavDebug.trace(walker.body.getId(), none);
-                    helper.assertTrue(trace.summary().equals("search No end: 0 nodes, 0 expanded")
-                            && trace.ends().length == 6, "read as such: " + trace.summary());
+                    helper.assertTrue(
+                            trace.summary().equals("search No end: 0 nodes, 0 expanded") && trace.ends().length == 6,
+                            "read as such: " + trace.summary());
                 })
                 .thenExecute(walker::discard)
                 .thenSucceed();
@@ -1146,48 +1297,57 @@ public final class PathFollowingGameTest {
     @PrefixGameTestTemplate(false)
     public static void theViewListsWhatIsNearAndLooksAtTheOneInFront(GameTestHelper helper) {
         deck(helper, 2, 2, 22, 22);
-        Walker behind = Walker.at(helper, 4, 12, mover -> {
-        });
-        Walker ahead = Walker.at(helper, 16, 12, mover -> {
-        });
-        Walker far = Walker.at(helper, 21, 12, mover -> {
-        });
+        Walker behind = Walker.at(helper, 4, 12, mover -> {});
+        Walker ahead = Walker.at(helper, 16, 12, mover -> {});
+        Walker far = Walker.at(helper, 21, 12, mover -> {});
         // the viewer's feet well off to the west — 49, 61 and 66 blocks from the three — and their eyes between the
         // first two, on the one ahead
         Vec3 feet = at(helper, -44.5, DECK + 1, 12.5);
         Vec3 eye = at(helper, 8.5, DECK + 2.6, 12.5);
         helper.startSequence()
                 .thenWaitUntil(() -> {
-                    helper.assertTrue(ahead.body.onGround() && behind.body.onGround() && far.body.onGround(),
-                            "standing");
+                    helper.assertTrue(
+                            ahead.body.onGround() && behind.body.onGround() && far.body.onGround(), "standing");
                     helper.assertTrue(ahead.following.isActive() && far.following.isActive(), "following paths");
                 })
                 .thenExecute(() -> {
-                    Vec3 look = ahead.body.getBoundingBox().getCenter().subtract(eye).normalize();
+                    Vec3 look = ahead.body
+                            .getBoundingBox()
+                            .getCenter()
+                            .subtract(eye)
+                            .normalize();
                     NavDebug.Survey survey = NavDebug.survey(helper.getLevel(), feet, eye, look, null);
-                    List<Entity> listed = survey.nearestFirst().stream().map(NavDebug.Seen::body).toList();
-                    helper.assertTrue(listed.contains(behind.body) && listed.contains(ahead.body),
+                    List<Entity> listed = survey.nearestFirst().stream()
+                            .map(NavDebug.Seen::body)
+                            .toList();
+                    helper.assertTrue(
+                            listed.contains(behind.body) && listed.contains(ahead.body),
                             "both within 64 listed: " + listed);
                     helper.assertTrue(!listed.contains(far.body), "not the one 66 blocks off");
-                    helper.assertTrue(listed.indexOf(behind.body) < listed.indexOf(ahead.body),
+                    helper.assertTrue(
+                            listed.indexOf(behind.body) < listed.indexOf(ahead.body),
                             "nearest first: 49 blocks before 61");
-                    helper.assertTrue(survey.focus() != null && survey.focus().body() == ahead.body,
+                    helper.assertTrue(
+                            survey.focus() != null && survey.focus().body() == ahead.body,
                             "the crosshair is on the one ahead");
                     NavDebug.Survey own = NavDebug.survey(helper.getLevel(), feet, eye, look, ahead.body);
-                    helper.assertTrue(own.focus() == null || own.focus().body() != ahead.body,
+                    helper.assertTrue(
+                            own.focus() == null || own.focus().body() != ahead.body,
                             "a viewer is never their own body's onlooker");
 
                     NavDebug.recordSearchesOf(List.of(ahead.following, behind.following));
-                    helper.assertTrue(ahead.following.isRecordingSearches() && behind.following.isRecordingSearches(),
+                    helper.assertTrue(
+                            ahead.following.isRecordingSearches() && behind.following.isRecordingSearches(),
                             "the listed keep their searches");
                     NavDebug.recordSearchesOf(List.of(ahead.following));
-                    helper.assertTrue(!behind.following.isRecordingSearches() && ahead.following.isRecordingSearches(),
+                    helper.assertTrue(
+                            !behind.following.isRecordingSearches() && ahead.following.isRecordingSearches(),
                             "one no longer watched lets go");
                 })
                 // nobody views anything here: the next look, four ticks on at most, lets the last one go too
                 .thenIdle(6)
-                .thenExecute(() -> helper.assertTrue(!ahead.following.isRecordingSearches(),
-                        "with no viewer, nobody keeps theirs"))
+                .thenExecute(() -> helper.assertTrue(
+                        !ahead.following.isRecordingSearches(), "with no viewer, nobody keeps theirs"))
                 .thenExecute(() -> {
                     ahead.discard();
                     behind.discard();
@@ -1222,11 +1382,14 @@ public final class PathFollowingGameTest {
         /** The path the move under way set off on — opening a door or a wall put up changes the ground, and the path. */
         @Nullable
         NavPath firstPath;
+
         @Nullable
         NavPath lastPath;
+
         int paths;
         /** The tick the newest path was taken up on. */
         int pathChangedAt;
+
         int ticks;
         private final List<BlockPos> watched = new ArrayList<>();
         private final List<BlockPos> seenOpen = new ArrayList<>();
@@ -1268,7 +1431,8 @@ public final class PathFollowingGameTest {
             NavigationSystem system = NavigationSystem.of(helper.getLevel());
             helper.assertTrue(body.onGround(), "not standing yet");
             helper.assertTrue(system.isSettled(), "still building: " + system.stats());
-            helper.assertTrue(system.section(body.getBlockX() >> 4, body.getBlockY() >> 4, body.getBlockZ() >> 4) != null,
+            helper.assertTrue(
+                    system.section(body.getBlockX() >> 4, body.getBlockY() >> 4, body.getBlockZ() >> 4) != null,
                     "its own section not built");
         }
 
@@ -1313,21 +1477,37 @@ public final class PathFollowingGameTest {
 
         /** To {@code goal}, a place: it ends {@code SUCCESS} within {@code ticks}, then {@code then} checks. */
         @SafeVarargs
-        final void goesTo(GameTestHelper helper, Vec3 goal, String what, int ticks, Consumer<Walker> then,
-                          Consumer<Walker>... after) {
+        final void goesTo(
+                GameTestHelper helper,
+                Vec3 goal,
+                String what,
+                int ticks,
+                Consumer<Walker> then,
+                Consumer<Walker>... after) {
             goesTo(helper, MoveRequest.toLocation(goal), what, ticks, then, after);
         }
 
         @SafeVarargs
-        final void goesTo(GameTestHelper helper, MoveRequest request, String what, int ticks, Consumer<Walker> then,
-                          Consumer<Walker>... after) {
+        final void goesTo(
+                GameTestHelper helper,
+                MoveRequest request,
+                String what,
+                int ticks,
+                Consumer<Walker> then,
+                Consumer<Walker>... after) {
             endsAs(helper, request, PathFollowingResult.Code.SUCCESS, what, ticks, then, after);
         }
 
         /** Asked for {@code request}, the move ends as {@code code} within {@code ticks}; then {@code then} checks. */
         @SafeVarargs
-        final void endsAs(GameTestHelper helper, MoveRequest request, PathFollowingResult.Code code, String what,
-                          int ticks, Consumer<Walker> then, Consumer<Walker>... after) {
+        final void endsAs(
+                GameTestHelper helper,
+                MoveRequest request,
+                PathFollowingResult.Code code,
+                String what,
+                int ticks,
+                Consumer<Walker> then,
+                Consumer<Walker>... after) {
             int[] started = {0};
             int[] count = {0};
             helper.startSequence()
@@ -1338,19 +1518,24 @@ public final class PathFollowingGameTest {
                         firstPath = null;
                         paths = 0;
                         MoveRequestResult asked = ai.moveTo(request);
-                        helper.assertTrue(asked.code() == MoveRequestResult.Code.REQUEST_SUCCESSFUL,
+                        helper.assertTrue(
+                                asked.code() == MoveRequestResult.Code.REQUEST_SUCCESSFUL,
                                 what + ": asked, answered " + asked);
                     })
                     .thenWaitUntil(() -> {
                         tick(helper);
-                        helper.assertTrue(results.size() > count[0] || this.ticks - started[0] > ticks,
-                                what + ": still going");
+                        helper.assertTrue(
+                                results.size() > count[0] || this.ticks - started[0] > ticks, what + ": still going");
                     })
                     .thenExecute(() -> {
-                        helper.assertTrue(results.size() > count[0], what + ": not done in " + ticks + " ticks, "
-                                + following.status() + " at " + where(helper, body.position()));
-                        helper.assertTrue(lastResult.code() == code, what + ": ended " + lastResult + ", not "
-                                + code + ", at " + where(helper, body.position()));
+                        helper.assertTrue(
+                                results.size() > count[0],
+                                what + ": not done in " + ticks + " ticks, " + following.status() + " at "
+                                        + where(helper, body.position()));
+                        helper.assertTrue(
+                                lastResult.code() == code,
+                                what + ": ended " + lastResult + ", not " + code + ", at "
+                                        + where(helper, body.position()));
                         then.accept(this);
                         if (after.length == 0) {
                             discard();
@@ -1376,13 +1561,18 @@ public final class PathFollowingGameTest {
 
     private static String where(GameTestHelper helper, Vec3 at) {
         BlockPos origin = helper.absolutePos(BlockPos.ZERO);
-        return String.format(java.util.Locale.ROOT, "(%.2f, %.2f, %.2f)", at.x - origin.getX(), at.y - origin.getY(),
+        return String.format(
+                java.util.Locale.ROOT,
+                "(%.2f, %.2f, %.2f)",
+                at.x - origin.getX(),
+                at.y - origin.getY(),
                 at.z - origin.getZ());
     }
 
     private static void assertNear(GameTestHelper helper, Vec3 at, Vec3 goal, double across, String what) {
         double d = Math.hypot(at.x - goal.x, at.z - goal.z);
-        helper.assertTrue(d <= across && Math.abs(at.y - goal.y) < 0.6,
+        helper.assertTrue(
+                d <= across && Math.abs(at.y - goal.y) < 0.6,
                 what + ": " + String.format(java.util.Locale.ROOT, "%.2f across, %.2f up", d, at.y - goal.y));
     }
 
@@ -1417,7 +1607,8 @@ public final class PathFollowingGameTest {
     }
 
     private static void door(GameTestHelper helper, Block door, BlockPos lower, Direction facing, boolean open) {
-        BlockState state = door.defaultBlockState().setValue(DoorBlock.FACING, facing).setValue(DoorBlock.OPEN, open);
+        BlockState state =
+                door.defaultBlockState().setValue(DoorBlock.FACING, facing).setValue(DoorBlock.OPEN, open);
         helper.setBlock(lower, state.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER));
         helper.setBlock(lower.above(), state.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
     }

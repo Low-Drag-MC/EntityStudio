@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.core.attributes;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Every attribute one owner has, with its two values — the runtime side of {@link AttributeSetDef}, and what an
@@ -44,6 +43,7 @@ public final class AttributeContainer {
         final Aggregator aggregator = new Aggregator();
         float base;
         float current;
+
         @Nullable
         Clamp clamp;
 

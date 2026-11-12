@@ -2,11 +2,10 @@ package com.lowdragmc.entitystudio.core.navigation;
 
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Arrays;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The coarser levels of the region graph</b> (doc 50 §4.15, §5.12): cells of 2, 4, 8 and 16 sections a side — 32 to 256
@@ -53,6 +52,7 @@ public final class NavRegionHierarchy {
     public static final int TOP = 5;
     /** How long a cell is kept after a search last asked for it, or for one over it — ticks ({@link #tick}). */
     public static final long KEEP_TICKS = 1200;
+
     private static final long NEVER = Long.MIN_VALUE / 4;
     /** How many goes a rebuild leaves a cell for children not made before making it without them. */
     private static final int WAITS = 3;
@@ -68,6 +68,7 @@ public final class NavRegionHierarchy {
     private final LongOpenHashSet[] dirty;
     /** Cells made since the hierarchy began, and the time making them took. */
     private final AtomicLong remade = new AtomicLong();
+
     private final AtomicLong remakeNanos = new AtomicLong();
 
     /** The hierarchy's ticks ({@link #tick}): when a cell was last asked for is one of them. */
@@ -75,6 +76,7 @@ public final class NavRegionHierarchy {
 
     private static final class Slot {
         volatile long changed;
+
         @Nullable
         volatile NavRegionCell cell;
         /** The tick a search last asked for it — handed it, or told it was not made. */
@@ -227,8 +229,8 @@ public final class NavRegionHierarchy {
             for (int level = TOP; level >= 2; level--) {
                 for (var entry : levels[level].entrySet()) {
                     long key = entry.getKey();
-                    if (!dirty[level].contains(key) && !kept(level, NavSection.keyX(key), NavSection.keyY(key),
-                            NavSection.keyZ(key))) {
+                    if (!dirty[level].contains(key)
+                            && !kept(level, NavSection.keyX(key), NavSection.keyY(key), NavSection.keyZ(key))) {
                         entry.getValue().cell = null;
                     }
                 }
@@ -240,7 +242,9 @@ public final class NavRegionHierarchy {
                     int x = NavSection.keyX(key);
                     int y = NavSection.keyY(key);
                     int z = NavSection.keyZ(key);
-                    if (entry.getValue().cell == null && !dirty[level].contains(key) && !kept(level, x, y, z)
+                    if (entry.getValue().cell == null
+                            && !dirty[level].contains(key)
+                            && !kept(level, x, y, z)
                             && !anythingUnder(source, level, x, y, z)) {
                         it.remove();
                     }
@@ -257,7 +261,8 @@ public final class NavRegionHierarchy {
             if (NavRegionCell.outsideWorld(source, level - 1, cy)) {
                 continue;
             }
-            if (level == 2 ? source.section(cx, cy, cz) != null
+            if (level == 2
+                    ? source.section(cx, cy, cz) != null
                     : levels[level - 1].containsKey(NavSection.key(cx, cy, cz))) {
                 return true;
             }
@@ -358,15 +363,18 @@ public final class NavRegionHierarchy {
      */
     public static boolean walksAsReference(NavAgent agent) {
         NavAgent reference = NavAgent.HUMANOID;
-        if (agent.step16() < reference.step16() || agent.jump16() < reference.jump16()
+        if (agent.step16() < reference.step16()
+                || agent.jump16() < reference.jump16()
                 || Math.max(agent.drop16(), agent.step16()) < Math.max(reference.drop16(), reference.step16())
-                || agent.swimExit16() < reference.swimExit16() || agent.height16() > reference.height16()
+                || agent.swimExit16() < reference.swimExit16()
+                || agent.height16() > reference.height16()
                 || reference.width16() <= NavPathfinder.DOORWAY && agent.width16() > NavPathfinder.DOORWAY) {
             return false;
         }
         NavQueryFilter filter = NavQueryFilter.defaults();
         for (int area = 0; area < NavAreas.count(); area++) {
-            if (NavAreas.byIndex(area).requires() == 0 && filter.costFor(reference, area) >= 0f
+            if (NavAreas.byIndex(area).requires() == 0
+                    && filter.costFor(reference, area) >= 0f
                     && filter.costFor(agent, area) < 0f) {
                 return false;
             }
@@ -417,7 +425,7 @@ public final class NavRegionHierarchy {
                 waiting += dirty[level].size();
             }
         }
-        return new long[]{cells, bytes, remade.get(), remakeNanos.get(), waiting, slots};
+        return new long[] {cells, bytes, remade.get(), remakeNanos.get(), waiting, slots};
     }
 
     // ---- making cells ----
@@ -552,8 +560,7 @@ public final class NavRegionHierarchy {
     private static void store(Slot slot, @Nullable NavRegionCell made) {
         synchronized (slot) {
             NavRegionCell there = slot.cell;
-            if (made == null || there == null
-                    || there.stamp() < slot.changed && there.stamp() <= made.stamp()) {
+            if (made == null || there == null || there.stamp() < slot.changed && there.stamp() <= made.stamp()) {
                 slot.cell = made;
             }
         }
@@ -638,7 +645,8 @@ public final class NavRegionHierarchy {
         touch(slot);
         remakeNanos.addAndGet(System.nanoTime() - begin);
         remade.incrementAndGet();
-        // ⚠️ the cell the place holds, whichever was made: one there first and up to date stays, and a cell over this one
+        // ⚠️ the cell the place holds, whichever was made: one there first and up to date stays, and a cell over this
+        // one
         // made of the one that did not would never be carried up through (review)
         NavRegionCell held = slot.cell;
         return held != null && held.stamp() >= slot.changed ? held : NavRegionCell.PENDING;
@@ -704,10 +712,20 @@ public final class NavRegionHierarchy {
                             int there = neighbour.up(j, below.other(e));
                             // where the steps leave: this cell's child going out, the neighbour's coming in
                             if (pass == 0) {
-                                builder.add(here, there, below.need(e), below.all(e), below.any(e),
+                                builder.add(
+                                        here,
+                                        there,
+                                        below.need(e),
+                                        below.all(e),
+                                        below.any(e),
                                         NavRegionLinks.carriedUp(below.portal(e), i, childBlocks));
                             } else {
-                                builder.add(there, here, below.need(e), below.all(e), below.any(e),
+                                builder.add(
+                                        there,
+                                        here,
+                                        below.need(e),
+                                        below.all(e),
+                                        below.any(e),
                                         NavRegionLinks.carriedUp(below.portal(e), j, childBlocks));
                             }
                         }
@@ -717,7 +735,11 @@ public final class NavRegionHierarchy {
             if (pass == 0) {
                 out = builder.build(cell.count(), true);
             } else {
-                NavSideLinks made = new NavSideLinks(neighbour.serial(), neighbour.level(), neighbour.count(), out,
+                NavSideLinks made = new NavSideLinks(
+                        neighbour.serial(),
+                        neighbour.level(),
+                        neighbour.count(),
+                        out,
                         builder.build(cell.count(), false));
                 cell.side(d, made);
                 return made;
@@ -751,6 +773,7 @@ public final class NavRegionHierarchy {
         private final LongOpenHashSet[] crossed = {new LongOpenHashSet(), new LongOpenHashSet(), new LongOpenHashSet()};
         /** Per child's group, what it is ({@link NavRegionBuilder#nature}). */
         private byte[] natures = new byte[256];
+
         private int[] parent = new int[256];
         private int[] group = new int[256];
         private final int[] offset = new int[9];
@@ -759,6 +782,7 @@ public final class NavRegionHierarchy {
          * needing no capability, and with swimming's or climbing's as well.
          */
         private long reference;
+
         private long swimming;
         private long climbing;
         private int referenceAreas = -1;
@@ -804,16 +828,19 @@ public final class NavRegionHierarchy {
             long need = links.need(e);
             long all = links.all(e);
             long any = links.any(e);
-            if (any == 0L && (all & ~reference) == 0L
+            if (any == 0L
+                    && (all & ~reference) == 0L
                     && NavRegionLinks.passes(need, all, 0L, NavAgent.HUMANOID, reference)) {
                 return NavRegionBuilder.LAND;
             }
             long swim = swimming & ~reference;
-            if (((all | any) & swim) != 0L && (all & ~swimming) == 0L
+            if (((all | any) & swim) != 0L
+                    && (all & ~swimming) == 0L
                     && NavRegionLinks.passes(need, all, any, NavAgent.HUMANOID, swimming)) {
                 return NavRegionBuilder.WATER;
             }
-            if (any == 0L && (all & ~climbing) == 0L
+            if (any == 0L
+                    && (all & ~climbing) == 0L
                     && NavRegionLinks.passes(need, all, 0L, NavAgent.HUMANOID, climbing)) {
                 return NavRegionBuilder.RUNGS;
             }
@@ -873,8 +900,12 @@ public final class NavRegionHierarchy {
                     if (j == i || children[j] == null) {
                         continue;
                     }
-                    NavSideLinks links = childLinks(child, children[j], NavRegions.direction((j & 1) - (i & 1),
-                            (j >> 1 & 1) - (i >> 1 & 1), (j >> 2 & 1) - (i >> 2 & 1)), this);
+                    NavSideLinks links = childLinks(
+                            child,
+                            children[j],
+                            NavRegions.direction(
+                                    (j & 1) - (i & 1), (j >> 1 & 1) - (i >> 1 & 1), (j >> 2 & 1) - (i >> 2 & 1)),
+                            this);
                     for (int g = 0; g < count; g++) {
                         for (int e = links.out.start(g), end = links.out.end(g); e < end; e++) {
                             int way = crossing(links.out, e);
@@ -893,7 +924,9 @@ public final class NavRegionHierarchy {
                     long one = it.nextLong();
                     int a = (int) (one >>> 32);
                     int b = (int) one;
-                    if (a < b && natures[a] == natures[b] && (way == NavRegionBuilder.LAND || natures[a] == way)
+                    if (a < b
+                            && natures[a] == natures[b]
+                            && (way == NavRegionBuilder.LAND || natures[a] == way)
                             && pairs.contains(pair(b, a))) {
                         union(a, b);
                     }
@@ -984,7 +1017,12 @@ public final class NavRegionHierarchy {
                         for (int e = own.start(g), end = own.end(g); e < end; e++) {
                             int to = up[i][own.other(e)];
                             if (from != to) {
-                                builder.add(from, to, own.need(e), own.all(e), own.any(e),
+                                builder.add(
+                                        from,
+                                        to,
+                                        own.need(e),
+                                        own.all(e),
+                                        own.any(e),
                                         NavRegionLinks.carriedUp(own.portal(e), i, childBlocks));
                             }
                         }
@@ -993,14 +1031,23 @@ public final class NavRegionHierarchy {
                         if (j == i || children[j] == null) {
                             continue;
                         }
-                        NavSideLinks links = childLinks(child, children[j], NavRegions.direction((j & 1) - (i & 1),
-                                (j >> 1 & 1) - (i >> 1 & 1), (j >> 2 & 1) - (i >> 2 & 1)), this);
+                        NavSideLinks links = childLinks(
+                                child,
+                                children[j],
+                                NavRegions.direction(
+                                        (j & 1) - (i & 1), (j >> 1 & 1) - (i >> 1 & 1), (j >> 2 & 1) - (i >> 2 & 1)),
+                                this);
                         for (int g = 0; g < childCount; g++) {
                             int from = up[i][g];
                             for (int e = links.out.start(g), end = links.out.end(g); e < end; e++) {
                                 int to = up[j][links.out.other(e)];
                                 if (from != to) {
-                                    builder.add(from, to, links.out.need(e), links.out.all(e), links.out.any(e),
+                                    builder.add(
+                                            from,
+                                            to,
+                                            links.out.need(e),
+                                            links.out.all(e),
+                                            links.out.any(e),
                                             NavRegionLinks.carriedUp(links.out.portal(e), i, childBlocks));
                                 }
                             }
@@ -1013,8 +1060,26 @@ public final class NavRegionHierarchy {
                     in = builder.build(count, false);
                 }
             }
-            return new NavRegionCell(level, x, y, z, stamp, children, up, count, minX, maxX, minZ, maxZ, minFloor,
-                    maxFloor, reach, nature, unknownChildren, out, in);
+            return new NavRegionCell(
+                    level,
+                    x,
+                    y,
+                    z,
+                    stamp,
+                    children,
+                    up,
+                    count,
+                    minX,
+                    maxX,
+                    minZ,
+                    maxZ,
+                    minFloor,
+                    maxFloor,
+                    reach,
+                    nature,
+                    unknownChildren,
+                    out,
+                    in);
         }
 
         private static long pair(int a, int b) {
@@ -1047,8 +1112,18 @@ public final class NavRegionHierarchy {
      * touching that face, up or down only from one within a section's height of it (a step reaches at most sixteen blocks
      * down, six up).
      */
-    private static int[] reach(int level, int x, int y, int z, int count, int[] minX, int[] maxX, int[] minZ,
-                               int[] maxZ, int[] minFloor, int[] maxFloor) {
+    private static int[] reach(
+            int level,
+            int x,
+            int y,
+            int z,
+            int count,
+            int[] minX,
+            int[] maxX,
+            int[] minZ,
+            int[] maxZ,
+            int[] minFloor,
+            int[] maxFloor) {
         int blocks = 16 << (level - 1);
         int cellMinX = x * blocks;
         int cellMaxX = cellMinX + blocks - 1;

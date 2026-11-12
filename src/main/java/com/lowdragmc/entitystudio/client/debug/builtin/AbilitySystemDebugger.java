@@ -1,16 +1,5 @@
 package com.lowdragmc.entitystudio.client.debug.builtin;
 
-import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
-import com.lowdragmc.entitystudio.client.debug.DebugContext;
-import com.lowdragmc.entitystudio.client.debug.DebugLine;
-import com.lowdragmc.entitystudio.core.debug.AbilityDebugSnapshot;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemReading;
-import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
-import java.util.Locale;
-
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.BAD;
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
@@ -19,6 +8,16 @@ import static com.lowdragmc.entitystudio.client.debug.DebugLine.SERVER_ONLY;
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugText.number;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugText.shortId;
+
+import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
+import com.lowdragmc.entitystudio.client.debug.DebugContext;
+import com.lowdragmc.entitystudio.client.debug.DebugLine;
+import com.lowdragmc.entitystudio.core.debug.AbilityDebugSnapshot;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemReading;
+import java.util.List;
+import java.util.Locale;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Every ability system's section</b> — the server's ability cheats when any is on, attributes with what is acting on
@@ -36,8 +35,7 @@ public final class AbilitySystemDebugger implements ComponentDebugger<AbilitySys
 
     public static final AbilitySystemDebugger INSTANCE = new AbilitySystemDebugger();
 
-    private AbilitySystemDebugger() {
-    }
+    private AbilitySystemDebugger() {}
 
     @Override
     public String titleKey() {
@@ -111,9 +109,10 @@ public final class AbilitySystemDebugger implements ComponentDebugger<AbilitySys
             lines.add(new DebugLine(text, colour));
             for (AbilityDebugSnapshot.Modifier modifier : attribute.modifiers()) {
                 AbilityDebugSnapshot.Effect from = snapshot.effectOf(modifier);
-                lines.add(new DebugLine("      " + modifier.op().name().toLowerCase(Locale.ROOT) + " "
-                        + number(modifier.magnitude())
-                        + "  ← " + (from == null ? "(no active effect)" : shortId(from.id())),
+                lines.add(new DebugLine(
+                        "      " + modifier.op().name().toLowerCase(Locale.ROOT) + " "
+                                + number(modifier.magnitude())
+                                + "  ← " + (from == null ? "(no active effect)" : shortId(from.id())),
                         from == null ? BAD : DIM));
             }
         }
@@ -130,8 +129,11 @@ public final class AbilitySystemDebugger implements ComponentDebugger<AbilitySys
                 text.append(" ×").append(effect.stacks());
             }
             if (effect.remaining() >= 0f) {
-                text.append("  ").append(number(effect.remaining())).append("s left of ")
-                        .append(number(effect.duration())).append('s');
+                text.append("  ")
+                        .append(number(effect.remaining()))
+                        .append("s left of ")
+                        .append(number(effect.duration()))
+                        .append('s');
             } else {
                 text.append("  forever");
             }
@@ -150,8 +152,10 @@ public final class AbilitySystemDebugger implements ComponentDebugger<AbilitySys
                 lines.add(new DebugLine("      grants " + String.join(", ", effect.grantedTags()), DIM));
             }
             for (AbilityDebugSnapshot.EffectMod mod : effect.mods()) {
-                lines.add(new DebugLine("      " + mod.attribute() + "  " + mod.op().name().toLowerCase(Locale.ROOT)
-                        + " " + number(mod.magnitude()), DIM));
+                lines.add(new DebugLine(
+                        "      " + mod.attribute() + "  " + mod.op().name().toLowerCase(Locale.ROOT) + " "
+                                + number(mod.magnitude()),
+                        DIM));
             }
         }
     }
@@ -185,8 +189,11 @@ public final class AbilitySystemDebugger implements ComponentDebugger<AbilitySys
                 colour = DIM;
             }
             if (ability.cooldownRemaining() > 0f) {
-                text.append("  cooldown ").append(number(ability.cooldownRemaining())).append('/')
-                        .append(number(ability.cooldownDuration())).append('s');
+                text.append("  cooldown ")
+                        .append(number(ability.cooldownRemaining()))
+                        .append('/')
+                        .append(number(ability.cooldownDuration()))
+                        .append('s');
             } else if (ability.cooldownRemaining() < 0f) {
                 text.append("  cooldown forever");
             }
@@ -199,7 +206,8 @@ public final class AbilitySystemDebugger implements ComponentDebugger<AbilitySys
             }
             lines.add(new DebugLine(text.toString(), colour));
             for (AbilityDebugSnapshot.Run run : ability.runs()) {
-                lines.add(new DebugLine("      run  " + run.mode().toLowerCase(Locale.ROOT).replace('_', ' '), DIM));
+                lines.add(new DebugLine(
+                        "      run  " + run.mode().toLowerCase(Locale.ROOT).replace('_', ' '), DIM));
                 for (String task : run.tasks()) {
                     lines.add(new DebugLine("        " + task, WHITE));
                 }

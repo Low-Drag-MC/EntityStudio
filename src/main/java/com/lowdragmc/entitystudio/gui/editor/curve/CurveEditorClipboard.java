@@ -4,14 +4,13 @@ import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentWeightMode;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.TagParser;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>Keys on the clipboard</b> — Unreal's {@code UCurveEditorCopyBuffer} with one {@code UCurveEditorCopyableCurveKeys}
@@ -26,12 +25,13 @@ final class CurveEditorClipboard {
      * @param positions each {@code {time, value}}; the time a double, as Unreal's {@code FKeyPosition}, so that a key copied
      *                  from 0 and put back at its offset is at its own float time again
      */
-    record Buffer(List<double[]> positions, List<CurveEditorModel.KeyAttributes> attributes, double timeOffset,
-                  boolean absolute) {
-    }
+    record Buffer(
+            List<double[]> positions,
+            List<CurveEditorModel.KeyAttributes> attributes,
+            double timeOffset,
+            boolean absolute) {}
 
-    private CurveEditorClipboard() {
-    }
+    private CurveEditorClipboard() {}
 
     static String write(Buffer buffer) {
         CompoundTag tag = new CompoundTag();
@@ -99,7 +99,7 @@ final class CurveEditorClipboard {
                 read.leaveTangent = number(key, "lt");
                 read.arriveTangentWeight = number(key, "aw");
                 read.leaveTangentWeight = number(key, "lw");
-                positions.add(new double[]{time, value});
+                positions.add(new double[] {time, value});
                 attributes.add(read);
             }
             return new Buffer(positions, attributes, offset, tag.getBoolean("absolute"));

@@ -22,11 +22,13 @@ public final class AnimPhysLinearLimit {
 
     @Nullable
     AnimPhysBody bodyA;
+
     @Nullable
     AnimPhysBody bodyB;
 
     /** Attachment point on A, in A's local space (or in simulation space when A is null). */
     private final Vector3f localA = new Vector3f();
+
     private final Vector3f localB = new Vector3f();
     /** The axis this limit acts along, in simulation space. */
     private final Vector3f normal = new Vector3f();
@@ -39,6 +41,7 @@ public final class AnimPhysLinearLimit {
 
     /** The attachment points turned into simulation axes but still relative to each body's origin. */
     private final Vector3f simOrientedA = new Vector3f();
+
     private final Vector3f simOrientedB = new Vector3f();
     private float inverseInertiaImpulse;
 
@@ -46,9 +49,16 @@ public final class AnimPhysLinearLimit {
     private final Vector3f scratchB = new Vector3f();
     private final Vector3f impulse = new Vector3f();
 
-    void set(@Nullable AnimPhysBody a, @Nullable AnimPhysBody b,
-             Vector3f pointA, Vector3f pointB, Vector3f axis,
-             float speed, float speedWithoutBias, float minForce, float maxForce) {
+    void set(
+            @Nullable AnimPhysBody a,
+            @Nullable AnimPhysBody b,
+            Vector3f pointA,
+            Vector3f pointB,
+            Vector3f axis,
+            float speed,
+            float speedWithoutBias,
+            float minForce,
+            float maxForce) {
         bodyA = a;
         bodyB = b;
         localA.set(pointA);

@@ -26,11 +26,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import org.appliedenergistics.yoga.YogaEdge;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -38,6 +33,10 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import org.appliedenergistics.yoga.YogaEdge;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>An animation blueprint, debugged</b> — the blueprint editor's graphs, read only, bound to a body in
@@ -79,10 +78,12 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
     private final SplittableWindow graphWindow;
     /** This section's own panes, so nothing docks in and nothing leaves. */
     private final Set<View> panes = Collections.newSetFromMap(new IdentityHashMap<>());
+
     private final List<AbpGraphEditorView> graphEditors = new ArrayList<>();
 
     /** Which instance is shown: {@link #MAIN}, or a linked layer's blueprint ref. */
     private String picked = MAIN;
+
     private List<String> pickable = List.of(MAIN);
     private boolean shown;
     /** The instance debugging is switched on for; released when it changes, the tab hides, or this goes. */
@@ -91,9 +92,12 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
     /** What the graphs were opened for: the blueprint and the compile of it they describe. */
     @Nullable
     private String openedRef;
+
     @Nullable
     private CompiledAnimGraph openedFor;
+
     private boolean opened;
+
     @Nullable
     private AnimationBlueprint document;
 
@@ -104,7 +108,8 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
         SplittableWindow root = new SplittableWindow().setImmortal(true);
         root.layout(l -> l.widthPercent(100).flex(1));
         root.setViewFilter(panes::contains);
-        var columns = root.splitStyle(style -> style.percentage(30).minPercentage(12).maxPercentage(70))
+        var columns = root.splitStyle(
+                        style -> style.percentage(30).minPercentage(12).maxPercentage(70))
                 .splitNew(YogaEdge.LEFT);
 
         instancePicker.setCandidateUIProvider(UIElementProvider.text(AbpDebugSection::instanceLabel));
@@ -127,7 +132,8 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
 
     /** ⚠️ {@code null} too: the selector draws its value before one is chosen, while it is being set up. */
     private static Component instanceLabel(@Nullable String ref) {
-        return ref == null || ref.isEmpty() ? Component.translatable("es.debugger.abp.main_instance")
+        return ref == null || ref.isEmpty()
+                ? Component.translatable("es.debugger.abp.main_instance")
                 : Component.literal(DebugText.shortId(ref));
     }
 
@@ -161,7 +167,9 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
         if (component == null) {
             return null;
         }
-        return picked.isEmpty() ? component.instance() : component.linkedInstances().get(picked);
+        return picked.isEmpty()
+                ? component.instance()
+                : component.linkedInstances().get(picked);
     }
 
     // ---------------------------------------------------------------------------------- DebugSection
@@ -202,7 +210,8 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
             }
         }
         String ref = component == null ? null : picked.isEmpty() ? component.blueprintRef() : picked;
-        CompiledAnimGraph compiled = instance == null ? null : instance.binding().graph();
+        CompiledAnimGraph compiled =
+                instance == null ? null : instance.binding().graph();
         // reopened for another blueprint, and for a new compile of the same one — a re-saved blueprint's
         // old graphs would light nodes that are gone and leave the new ones dark
         if (!opened || !Objects.equals(ref, openedRef) || (compiled != null && compiled != openedFor)) {
@@ -233,7 +242,7 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
             pickable = List.copyOf(now);
             instancePicker.setCandidates(pickable);
             if (!pickable.contains(picked)) {
-                picked = MAIN;   // set, not pick(): this is inside an update already
+                picked = MAIN; // set, not pick(): this is inside an update already
             }
             instancePicker.setSelected(picked, false);
         }
@@ -259,8 +268,10 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
      * <p>⚠️ Remembered as opened even when it failed, against the compile it was for: a document that
      * cannot be read is not read again every tick, and is tried again when the blueprint is recompiled.
      */
-    private void openGraphs(@Nullable AnimationBlueprintComponent component, @Nullable String ref,
-                            @Nullable CompiledAnimGraph compiled) {
+    private void openGraphs(
+            @Nullable AnimationBlueprintComponent component,
+            @Nullable String ref,
+            @Nullable CompiledAnimGraph compiled) {
         clearGraphs();
         opened = true;
         openedRef = ref;
@@ -268,8 +279,11 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
         String unavailable;
         try {
             document = component == null || ref == null || ref.isEmpty() ? null : loadDocument(component, ref);
-            unavailable = document == null ? (ref == null || ref.isEmpty() ? "no blueprint"
-                    : "this blueprint's graphs are not in this client's library") : null;
+            unavailable = document == null
+                    ? (ref == null || ref.isEmpty()
+                            ? "no blueprint"
+                            : "this blueprint's graphs are not in this client's library")
+                    : null;
         } catch (RuntimeException e) {
             WarnOnce.warn("debug-abp-open-" + ref, "the debugger could not open the graphs of {}: {}", ref, e);
             document = null;
@@ -307,8 +321,7 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
         view.setReadOnly(true);
         view.setDynamicName(view::tabName);
         dock(graphWindow, view);
-        view.loadGraph(graph, saved -> {
-        });
+        view.loadGraph(graph, saved -> {});
         graphEditors.add(view);
     }
 

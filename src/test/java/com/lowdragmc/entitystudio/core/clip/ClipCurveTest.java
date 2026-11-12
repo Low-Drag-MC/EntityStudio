@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.core.clip;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * {@link ClipCurve} — the named float curve an author attaches to a finished animation, and the
@@ -26,12 +26,13 @@ class ClipCurveTest {
     }
 
     private static Track flatTrack() {
-        return new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0, 0, 0, 0, 0, 0});
+        return new Track(
+                "root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {0, 0, 0, 0, 0, 0
+                });
     }
 
     private static Clip clipWith(ClipCurve... curves) {
-        return new Clip("c", 1f, false, new Track[]{flatTrack()}, Clip.NO_NOTIFIES, curves, null);
+        return new Clip("c", 1f, false, new Track[] {flatTrack()}, Clip.NO_NOTIFIES, curves, null);
     }
 
     // ---- sampling
@@ -54,8 +55,7 @@ class ClipCurveTest {
 
     @Test
     void stepHoldsUntilTheNextKey() {
-        ClipCurve curve = new ClipCurve("Gate", Interpolation.STEP,
-                new float[]{0f, 0.5f}, new float[]{0f, 1f});
+        ClipCurve curve = new ClipCurve("Gate", Interpolation.STEP, new float[] {0f, 0.5f}, new float[] {0f, 1f});
         assertEquals(0f, curve.valueAt(0.49f), EPS);
         assertEquals(1f, curve.valueAt(0.5f), EPS);
     }
@@ -67,10 +67,12 @@ class ClipCurveTest {
      */
     @Test
     void cubicReadsTheMiddleOfEachKeyTriple() {
-        ClipCurve curve = new ClipCurve("Ramp", Interpolation.CUBIC,
-                new float[]{0f, 1f},
+        ClipCurve curve = new ClipCurve(
+                "Ramp",
+                Interpolation.CUBIC,
+                new float[] {0f, 1f},
                 //  in    value  out  |  in   value  out
-                new float[]{-99f, 0f, 1f, 1f, 1f, -99f});
+                new float[] {-99f, 0f, 1f, 1f, 1f, -99f});
         assertEquals(0f, curve.valueAt(0f), EPS, "the key's value, not its in-tangent");
         assertEquals(1f, curve.valueAt(1f), EPS);
         // a Hermite with matching unit slopes over a unit interval is the straight line
@@ -88,13 +90,16 @@ class ClipCurveTest {
 
     @Test
     void theSameInvariantsAsATrackAreEnforced() {
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(
+                IllegalArgumentException.class,
                 () -> new ClipCurve("x", Interpolation.LINEAR, new float[0], new float[0]));
-        assertThrows(IllegalArgumentException.class,
-                () -> new ClipCurve("x", Interpolation.LINEAR, new float[]{1f, 1f}, new float[]{0f, 0f}),
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ClipCurve("x", Interpolation.LINEAR, new float[] {1f, 1f}, new float[] {0f, 0f}),
                 "times must be strictly ascending");
-        assertThrows(IllegalArgumentException.class,
-                () -> new ClipCurve("x", Interpolation.CUBIC, new float[]{0f}, new float[]{0f}),
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ClipCurve("x", Interpolation.CUBIC, new float[] {0f}, new float[] {0f}),
                 "CUBIC needs three floats per key");
     }
 
@@ -128,13 +133,12 @@ class ClipCurveTest {
      */
     @Test
     void aCurveEndingPastTheDurationIsRefused() {
-        assertThrows(IllegalArgumentException.class,
-                () -> clipWith(linear("Late", 0f, 0f, 2f, 1f)));
+        assertThrows(IllegalArgumentException.class, () -> clipWith(linear("Late", 0f, 0f, 2f, 1f)));
     }
 
     @Test
     void aClipWithNoCurvesIsStillTheOrdinaryCase() {
-        Clip clip = new Clip("c", 1f, false, new Track[]{flatTrack()}, Clip.NO_NOTIFIES, null);
+        Clip clip = new Clip("c", 1f, false, new Track[] {flatTrack()}, Clip.NO_NOTIFIES, null);
         assertEquals(0, clip.curveCount());
     }
 
@@ -144,14 +148,17 @@ class ClipCurveTest {
     void curvesSurviveTheCodecRoundTrip() {
         Clip clip = clipWith(
                 linear("FootIK", 0f, 0f, 0.5f, 1f, 1f, 0f),
-                new ClipCurve("Tangented", Interpolation.CUBIC,
-                        new float[]{0f, 1f}, new float[]{0f, 1f, 2f, 3f, 4f, 5f}));
+                new ClipCurve(
+                        "Tangented", Interpolation.CUBIC, new float[] {0f, 1f}, new float[] {0f, 1f, 2f, 3f, 4f, 5f}));
         Clip back = ClipCodec.read(ClipCodec.write(clip));
 
         assertEquals(2, back.curveCount());
         assertEquals("FootIK", back.curve(0).name());
         assertEquals(Interpolation.CUBIC, back.curve(1).interp());
-        assertArrayEquals(clip.curve(1).copyValues(), back.curve(1).copyValues(), EPS,
+        assertArrayEquals(
+                clip.curve(1).copyValues(),
+                back.curve(1).copyValues(),
+                EPS,
                 "the CUBIC (in, value, out) triples come back intact");
         for (float t = 0f; t <= 1f; t += 0.1f) {
             assertEquals(clip.curve(0).valueAt(t), back.curve(0).valueAt(t), EPS, "at t=" + t);
@@ -164,7 +171,7 @@ class ClipCurveTest {
      */
     @Test
     void anOldFileWithNoCurvesSegmentReadsBackAsNoCurves() {
-        Clip plain = new Clip("c", 1f, false, new Track[]{flatTrack()}, Clip.NO_NOTIFIES, null);
+        Clip plain = new Clip("c", 1f, false, new Track[] {flatTrack()}, Clip.NO_NOTIFIES, null);
         CompoundTag tag = ClipCodec.write(plain);
         assertFalse(tag.contains("curves"), "nothing is written when there is nothing to write");
 

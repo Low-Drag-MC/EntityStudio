@@ -29,9 +29,11 @@ import org.joml.Vector3f;
  * root holds one heading the whole way through.
  */
 public final class RootMotionTrack {
-    private final Track position;   // TrackPath.TRANSLATION
+    private final Track position; // TrackPath.TRANSLATION
+
     @Nullable
-    private final Track rotation;   // TrackPath.ROTATION, yaw-only quaternions; null when the clip never turns
+    private final Track rotation; // TrackPath.ROTATION, yaw-only quaternions; null when the clip never turns
+
     private final float duration;
     private final float startHeight;
     private final float startYaw;
@@ -235,5 +237,4 @@ public final class RootMotionTrack {
         // standard Y-axis extraction: atan2 of the rotated +Z axis onto the XZ plane
         return (float) Math.atan2(2f * (w * y + x * z), 1f - 2f * (y * y + x * x));
     }
-
 }

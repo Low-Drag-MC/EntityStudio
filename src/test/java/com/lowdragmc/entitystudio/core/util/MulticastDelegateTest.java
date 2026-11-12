@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.core.util;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /** The delegate every collision event goes out on — the rules a listener can lean on. */
 class MulticastDelegateTest {
@@ -130,7 +129,8 @@ class MulticastDelegateTest {
         RuntimeException other = new IllegalArgumentException("other");
         NoClassDefFoundError missing = new NoClassDefFoundError("a mod's");
         assertTrue(Thrown.first(other, missing) == other, "a missing class does not lead");
-        assertTrue(Thrown.first(new StackOverflowError(), new OutOfMemoryError()) instanceof StackOverflowError,
+        assertTrue(
+                Thrown.first(new StackOverflowError(), new OutOfMemoryError()) instanceof StackOverflowError,
                 "between two of them, the first");
     }
 

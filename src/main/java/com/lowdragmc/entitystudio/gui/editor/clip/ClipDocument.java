@@ -1,7 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.clip;
 
-import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
-
 import com.lowdragmc.entitystudio.core.clip.AdditiveBasePose;
 import com.lowdragmc.entitystudio.core.clip.AdditiveSettings;
 import com.lowdragmc.entitystudio.core.clip.AdditiveType;
@@ -15,17 +13,17 @@ import com.lowdragmc.entitystudio.core.io.FloatPacking;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The edit-time, mutable form of a {@link Clip} — the clip editor's document, the counterpart of
@@ -77,6 +75,7 @@ public final class ClipDocument extends KeyedDocument
     private boolean forceRootLock;
     /** Whether the clip's poses are deltas — doc 30 §3.2. {@link AdditiveSettings#NONE} by default. */
     private AdditiveSettings additiveSettings = AdditiveSettings.NONE;
+
     private float authoredDuration;
     private final List<Channel> channels = new ArrayList<>();
     /** The notifies and their tracks — the edits live on {@link NotifyList}, shared with the montage document. */
@@ -86,7 +85,9 @@ public final class ClipDocument extends KeyedDocument
      * See {@link com.lowdragmc.entitystudio.core.clip.SyncMarker}.
      */
     private final List<Marker> markers = new ArrayList<>();
+
     private final List<AdditiveChannel> additive = new ArrayList<>();
+
     @Nullable
     private RootMotionTrack rootMotion;
     /**
@@ -106,6 +107,7 @@ public final class ClipDocument extends KeyedDocument
      * the skeleton the clip is authored for when that is not the subject's own.
      */
     private PreviewSubject previewSubject = PreviewSubject.NONE;
+
     private String previewSkeletonRef = "";
     /** What a pre-subject file recorded under {@code previewMesh}; read for migration, never written. */
     private String legacyPreviewMeshRef = "";
@@ -125,6 +127,7 @@ public final class ClipDocument extends KeyedDocument
 
     @Nullable
     private Clip cachedAsset;
+
     private int cachedVersion = -1;
     /** The rig {@link #cachedAsset} was baked against; part of the cache key, not of the version. */
     @Nullable
@@ -156,14 +159,23 @@ public final class ClipDocument extends KeyedDocument
             this.path = path;
         }
 
-        public String jointName() { return jointName; }
-        public TrackPath path() { return path; }
+        public String jointName() {
+            return jointName;
+        }
+
+        public TrackPath path() {
+            return path;
+        }
 
         @Override
-        public int components() { return path.components(); }
+        public int components() {
+            return path.components();
+        }
 
         @Override
-        public String label() { return jointName + "/" + path; }
+        public String label() {
+            return jointName + "/" + path;
+        }
     }
 
     /**
@@ -201,14 +213,23 @@ public final class ClipDocument extends KeyedDocument
             this.path = path;
         }
 
-        public String jointName() { return jointName; }
-        public AdditivePath path() { return path; }
+        public String jointName() {
+            return jointName;
+        }
+
+        public AdditivePath path() {
+            return path;
+        }
 
         @Override
-        public int components() { return 3; }
+        public int components() {
+            return 3;
+        }
 
         @Override
-        public String label() { return jointName + "/" + path; }
+        public String label() {
+            return jointName + "/" + path;
+        }
     }
 
     /**
@@ -234,7 +255,8 @@ public final class ClipDocument extends KeyedDocument
         /** ARGB; {@code 0} = the type's colour. */
         int color;
 
-        NotifyItem(int id, float time, float duration, int track, com.lowdragmc.entitystudio.core.notify.Notify notify) {
+        NotifyItem(
+                int id, float time, float duration, int track, com.lowdragmc.entitystudio.core.notify.Notify notify) {
             this.id = id;
             this.time = time;
             this.duration = duration;
@@ -243,7 +265,12 @@ public final class ClipDocument extends KeyedDocument
         }
 
         NotifyItem(NotifyEvent from) {
-            this(from.id(), from.time(), from.duration(), from.track(), from.instance().copy());
+            this(
+                    from.id(),
+                    from.time(),
+                    from.duration(),
+                    from.track(),
+                    from.instance().copy());
             triggerWeightThreshold = from.triggerWeightThreshold();
             triggerChance = from.triggerChance();
             triggerOnDedicatedServer = from.triggerOnDedicatedServer();
@@ -261,8 +288,19 @@ public final class ClipDocument extends KeyedDocument
         public NotifyEvent toEvent(float clipDuration) {
             float at = Math.min(time, clipDuration);
             float length = Math.min(duration, Math.max(0f, clipDuration - at));
-            return new NotifyEvent(id, at, length, track, notify, triggerWeightThreshold, triggerChance,
-                    triggerOnDedicatedServer, triggerOnFollower, tickType, fireInEditor, color);
+            return new NotifyEvent(
+                    id,
+                    at,
+                    length,
+                    track,
+                    notify,
+                    triggerWeightThreshold,
+                    triggerChance,
+                    triggerOnDedicatedServer,
+                    triggerOnFollower,
+                    tickType,
+                    fireInEditor,
+                    color);
         }
 
         /** An independent copy — what an undo snapshot holds. */
@@ -278,30 +316,74 @@ public final class ClipDocument extends KeyedDocument
             return made;
         }
 
-        public int id() { return id; }
-        public float time() { return time; }
-        public float duration() { return duration; }
-        public boolean isState() { return notify.kind() == com.lowdragmc.entitystudio.core.notify.NotifyKind.STATE; }
-        public float endTime() { return time + duration; }
-        public int track() { return track; }
+        public int id() {
+            return id;
+        }
+
+        public float time() {
+            return time;
+        }
+
+        public float duration() {
+            return duration;
+        }
+
+        public boolean isState() {
+            return notify.kind() == com.lowdragmc.entitystudio.core.notify.NotifyKind.STATE;
+        }
+
+        public float endTime() {
+            return time + duration;
+        }
+
+        public int track() {
+            return track;
+        }
         /** The typed notify itself; {@code instance} because {@code Object.notify()} owns the better name. */
-        public com.lowdragmc.entitystudio.core.notify.Notify instance() { return notify; }
-        public com.lowdragmc.entitystudio.core.notify.NotifyType<?> type() { return notify.type(); }
+        public com.lowdragmc.entitystudio.core.notify.Notify instance() {
+            return notify;
+        }
+
+        public com.lowdragmc.entitystudio.core.notify.NotifyType<?> type() {
+            return notify.type();
+        }
         /** What the bar says — see {@link NotifyEvent#label()}. */
         public String label() {
             String label = notify.label();
             return label.isEmpty() ? notify.type().id() : label;
         }
-        public float triggerWeightThreshold() { return triggerWeightThreshold; }
-        public float triggerChance() { return triggerChance; }
-        public boolean triggerOnDedicatedServer() { return triggerOnDedicatedServer; }
-        public boolean triggerOnFollower() { return triggerOnFollower; }
-        public NotifyTickType tickType() { return tickType; }
-        public boolean fireInEditor() { return fireInEditor; }
+
+        public float triggerWeightThreshold() {
+            return triggerWeightThreshold;
+        }
+
+        public float triggerChance() {
+            return triggerChance;
+        }
+
+        public boolean triggerOnDedicatedServer() {
+            return triggerOnDedicatedServer;
+        }
+
+        public boolean triggerOnFollower() {
+            return triggerOnFollower;
+        }
+
+        public NotifyTickType tickType() {
+            return tickType;
+        }
+
+        public boolean fireInEditor() {
+            return fireInEditor;
+        }
         /** The author's colour, or {@code 0} for the type's. */
-        public int color() { return color; }
+        public int color() {
+            return color;
+        }
         /** What the bar is drawn in — see {@link NotifyEvent#effectiveColor()}. */
-        public int effectiveColor() { return color != 0 ? color : notify.type().color(); }
+        public int effectiveColor() {
+            return color != 0 ? color : notify.type().color();
+        }
     }
 
     // ------------------------------------------------------------------ construction
@@ -322,7 +404,8 @@ public final class ClipDocument extends KeyedDocument
         }
         doc.notifyLanes.setTracks(clip.notifyTracks());
         for (int m = 0; m < clip.syncMarkerCount(); m++) {
-            doc.markers.add(new Marker(clip.syncMarker(m).time(), clip.syncMarker(m).name()));
+            doc.markers.add(
+                    new Marker(clip.syncMarker(m).time(), clip.syncMarker(m).name()));
         }
         doc.readCurves(clip.curveCount(), clip::curve);
         return doc;
@@ -348,7 +431,9 @@ public final class ClipDocument extends KeyedDocument
     public Clip toAsset() {
         // ⚠️ Neither the rig nor the un-keyed poses are part of the version — see setBakeSkeleton
         // and posedBones. They ARE part of what the bake produces, so they are part of the cache key.
-        if (cachedAsset != null && cachedVersion == version() && cachedSkeleton == bakeSkeleton
+        if (cachedAsset != null
+                && cachedVersion == version()
+                && cachedSkeleton == bakeSkeleton
                 && cachedPoseEpoch == poseEpoch) {
             return cachedAsset;
         }
@@ -373,6 +458,7 @@ public final class ClipDocument extends KeyedDocument
      * preview immediately — so {@link #poseEpoch} is part of that cache key instead.
      */
     private final java.util.Map<String, BonePose> posed = new java.util.LinkedHashMap<>();
+
     private int poseEpoch;
     private int cachedPoseEpoch = -1;
 
@@ -421,21 +507,29 @@ public final class ClipDocument extends KeyedDocument
         List<Track> tracks = new ArrayList<>(channels.size());
         for (Channel channel : channels) {
             if (channel.keys.isEmpty()) {
-                continue;   // a track with no keyframes is not a track
+                continue; // a track with no keyframes is not a track
             }
             tracks.add(buildTrack(channel));
         }
         NotifyEvent[] events = notifyLanes.toEvents(duration);
-        List<ClipCurve> built = buildCurves();   // a curve with no keys is left out, as a channel is
+        List<ClipCurve> built = buildCurves(); // a curve with no keys is left out, as a channel is
         com.lowdragmc.entitystudio.core.clip.SyncMarker[] syncMarkers =
                 new com.lowdragmc.entitystudio.core.clip.SyncMarker[markers.size()];
         for (int i = 0; i < syncMarkers.length; i++) {
             Marker marker = markers.get(i);
-            syncMarkers[i] = new com.lowdragmc.entitystudio.core.clip.SyncMarker(
-                    Math.min(marker.time, duration), marker.name);
+            syncMarkers[i] =
+                    new com.lowdragmc.entitystudio.core.clip.SyncMarker(Math.min(marker.time, duration), marker.name);
         }
-        return new Clip(name, duration, loop, tracks.toArray(new Track[0]), events, notifyLanes.toTracks(),
-                built.toArray(new ClipCurve[0]), syncMarkers, rootMotion)
+        return new Clip(
+                        name,
+                        duration,
+                        loop,
+                        tracks.toArray(new Track[0]),
+                        events,
+                        notifyLanes.toTracks(),
+                        built.toArray(new ClipCurve[0]),
+                        syncMarkers,
+                        rootMotion)
                 .withRootMotionEnabled(enableRootMotion)
                 .withForceRootLock(forceRootLock)
                 .withAdditive(additiveSettings);
@@ -454,7 +548,9 @@ public final class ClipDocument extends KeyedDocument
 
     // ------------------------------------------------------------------ clip properties
 
-    public String name() { return name; }
+    public String name() {
+        return name;
+    }
 
     public void setName(String value) {
         String next = value == null ? "" : value;
@@ -463,7 +559,9 @@ public final class ClipDocument extends KeyedDocument
         touch();
     }
 
-    public boolean loop() { return loop; }
+    public boolean loop() {
+        return loop;
+    }
 
     public void setLoop(boolean value) {
         if (value == loop) return;
@@ -472,7 +570,9 @@ public final class ClipDocument extends KeyedDocument
     }
 
     /** {@link Clip#enableRootMotion()}: whether a montage may move the owner by this clip. */
-    public boolean enableRootMotion() { return enableRootMotion; }
+    public boolean enableRootMotion() {
+        return enableRootMotion;
+    }
 
     public void setEnableRootMotion(boolean value) {
         if (value == enableRootMotion) return;
@@ -481,7 +581,9 @@ public final class ClipDocument extends KeyedDocument
     }
 
     /** {@link Clip#forceRootLock()}: whether the root is held at its first frame wherever this clip plays. */
-    public boolean forceRootLock() { return forceRootLock; }
+    public boolean forceRootLock() {
+        return forceRootLock;
+    }
 
     public void setForceRootLock(boolean value) {
         if (value == forceRootLock) return;
@@ -496,34 +598,36 @@ public final class ClipDocument extends KeyedDocument
      * is folded into the clip's own tracks on save ({@link AdditiveBake}) and nothing at runtime
      * knows it existed. This is the opposite: the runtime, not the editor, does the subtracting.
      */
-    public AdditiveSettings additive() { return additiveSettings; }
+    public AdditiveSettings additive() {
+        return additiveSettings;
+    }
 
     public void setAdditiveType(AdditiveType type) {
         if (type == additiveSettings.type()) return;
-        additiveSettings = new AdditiveSettings(type, additiveSettings.basePose(),
-                additiveSettings.baseClipRef(), additiveSettings.baseFrame());
+        additiveSettings = new AdditiveSettings(
+                type, additiveSettings.basePose(), additiveSettings.baseClipRef(), additiveSettings.baseFrame());
         touch();
     }
 
     public void setAdditiveBasePose(AdditiveBasePose basePose) {
         if (basePose == additiveSettings.basePose()) return;
-        additiveSettings = new AdditiveSettings(additiveSettings.type(), basePose,
-                additiveSettings.baseClipRef(), additiveSettings.baseFrame());
+        additiveSettings = new AdditiveSettings(
+                additiveSettings.type(), basePose, additiveSettings.baseClipRef(), additiveSettings.baseFrame());
         touch();
     }
 
     public void setAdditiveBaseClip(String ref) {
         if (ref.equals(additiveSettings.baseClipRef())) return;
-        additiveSettings = new AdditiveSettings(additiveSettings.type(), additiveSettings.basePose(), ref,
-                additiveSettings.baseFrame());
+        additiveSettings = new AdditiveSettings(
+                additiveSettings.type(), additiveSettings.basePose(), ref, additiveSettings.baseFrame());
         touch();
     }
 
     public void setAdditiveBaseFrame(int frame) {
         int clamped = Math.max(0, frame);
         if (clamped == additiveSettings.baseFrame()) return;
-        additiveSettings = new AdditiveSettings(additiveSettings.type(), additiveSettings.basePose(),
-                additiveSettings.baseClipRef(), clamped);
+        additiveSettings = new AdditiveSettings(
+                additiveSettings.type(), additiveSettings.basePose(), additiveSettings.baseClipRef(), clamped);
         touch();
     }
 
@@ -533,7 +637,9 @@ public final class ClipDocument extends KeyedDocument
     }
 
     /** What the author asked for; {@link #duration()} raises it to fit the content. */
-    public float authoredDuration() { return authoredDuration; }
+    public float authoredDuration() {
+        return authoredDuration;
+    }
 
     /**
      * ⚠️ Bumps the version only when the <b>effective</b> duration moves.
@@ -575,7 +681,7 @@ public final class ClipDocument extends KeyedDocument
             end = Math.max(end, channel.endTime());
         }
         for (NotifyItem notify : notifyLanes.notifies()) {
-            end = Math.max(end, notify.endTime());   // a window's end, or the point itself
+            end = Math.max(end, notify.endTime()); // a window's end, or the point itself
         }
         for (Marker marker : markers) {
             end = Math.max(end, marker.time);
@@ -590,14 +696,20 @@ public final class ClipDocument extends KeyedDocument
     }
 
     @Nullable
-    public RootMotionTrack rootMotion() { return rootMotion; }
+    public RootMotionTrack rootMotion() {
+        return rootMotion;
+    }
 
     // ------------------------------------------------------------------ preview rig
 
-    public PreviewSubject previewSubject() { return previewSubject; }
+    public PreviewSubject previewSubject() {
+        return previewSubject;
+    }
 
     /** The bare mesh a file from before the subject existed named, or {@code ""} — see {@code PreviewSubjects.forLegacyMesh}. */
-    public String legacyPreviewMeshRef() { return legacyPreviewMeshRef; }
+    public String legacyPreviewMeshRef() {
+        return legacyPreviewMeshRef;
+    }
 
     public void setPreviewSubject(@Nullable PreviewSubject subject) {
         PreviewSubject next = subject == null ? PreviewSubject.NONE : subject;
@@ -606,7 +718,9 @@ public final class ClipDocument extends KeyedDocument
         touch();
     }
 
-    public String previewSkeletonRef() { return previewSkeletonRef; }
+    public String previewSkeletonRef() {
+        return previewSkeletonRef;
+    }
 
     public void setPreviewSkeletonRef(@Nullable String ref) {
         String next = ref == null ? "" : ref;
@@ -651,12 +765,16 @@ public final class ClipDocument extends KeyedDocument
     }
 
     @Nullable
-    public Skeleton bakeSkeleton() { return bakeSkeleton; }
+    public Skeleton bakeSkeleton() {
+        return bakeSkeleton;
+    }
 
     // ------------------------------------------------------------------ channels
 
     /** Live view in track order — the order {@link #sourceAsset()} writes them in. */
-    public List<Channel> channels() { return channels; }
+    public List<Channel> channels() {
+        return channels;
+    }
 
     @Nullable
     public Channel channel(String jointName, TrackPath path) {
@@ -714,7 +832,9 @@ public final class ClipDocument extends KeyedDocument
     // ------------------------------------------------------------------ additive layer
 
     /** Live view of every correction channel, in the order they were created. */
-    public List<AdditiveChannel> additiveChannels() { return additive; }
+    public List<AdditiveChannel> additiveChannels() {
+        return additive;
+    }
 
     @Nullable
     public AdditiveChannel additiveChannel(String jointName, AdditivePath path) {
@@ -810,14 +930,21 @@ public final class ClipDocument extends KeyedDocument
             this.name = name;
         }
 
-        public float time() { return time; }
-        public String name() { return name; }
+        public float time() {
+            return time;
+        }
+
+        public String name() {
+            return name;
+        }
     }
 
     // ------------------------------------------------------------------ sync markers
 
     /** Live view, ordered by time. */
-    public List<Marker> markers() { return markers; }
+    public List<Marker> markers() {
+        return markers;
+    }
 
     public Marker addMarker(float time, String name) {
         Marker marker = new Marker(Math.max(0f, time), name == null || name.isEmpty() ? "Marker" : name);
@@ -869,7 +996,9 @@ public final class ClipDocument extends KeyedDocument
 
     /** Everything else {@link NotifyDocument} needs is a default over this. */
     @Override
-    public NotifyList notifyLanes() { return notifyLanes; }
+    public NotifyList notifyLanes() {
+        return notifyLanes;
+    }
 
     @Override
     public com.lowdragmc.entitystudio.core.notify.NotifySource notifySource() {
@@ -971,10 +1100,13 @@ public final class ClipDocument extends KeyedDocument
             ListTag list = tag.getList("additive", Tag.TAG_COMPOUND);
             for (int i = 0; i < list.size(); i++) {
                 CompoundTag entry = list.getCompound(i);
-                AdditiveChannel channel = new AdditiveChannel(entry.getString("joint"),
+                AdditiveChannel channel = new AdditiveChannel(
+                        entry.getString("joint"),
                         AdditivePath.values()[entry.getByte("path")],
                         Interpolation.values()[entry.getByte("interp")]);
-                unpackKeys(channel, FloatPacking.unpack(entry.getIntArray("times")),
+                unpackKeys(
+                        channel,
+                        FloatPacking.unpack(entry.getIntArray("times")),
                         FloatPacking.unpack(entry.getIntArray("values")));
                 additive.add(channel);
             }

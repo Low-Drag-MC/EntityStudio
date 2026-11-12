@@ -35,29 +35,43 @@ public abstract class EntityRendererMixin {
      * answer for everyone else.
      */
     @Inject(method = "shouldRender", at = @At("HEAD"), cancellable = true)
-    private void entitystudio$culledByWhereItDraws(Entity entity, Frustum frustum, double camX, double camY, double camZ,
-                                                  CallbackInfoReturnable<Boolean> callback) {
+    private void entitystudio$culledByWhereItDraws(
+            Entity entity,
+            Frustum frustum,
+            double camX,
+            double camY,
+            double camZ,
+            CallbackInfoReturnable<Boolean> callback) {
         Boolean drawn = RenderBounds.shouldRender(entity, frustum, camX, camY, camZ);
         if (drawn != null) {
             callback.setReturnValue(drawn);
         }
     }
 
-    @WrapOperation(method = "renderNameTag",
-            at = @At(value = "INVOKE",
-                    target = "Lcom/mojang/blaze3d/vertex/PoseStack;mulPose(Lorg/joml/Quaternionf;)V",
-                    ordinal = 0))
-    private void entitystudio$faceTheCameraFromTheBodysFrame(PoseStack stack, Quaternionf cameraOrientation,
-                                                             Operation<Void> original, Entity entity,
-                                                             Component displayName, PoseStack poseStack,
-                                                             MultiBufferSource bufferSource, int packedLight,
-                                                             float partialTick) {
+    @WrapOperation(
+            method = "renderNameTag",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lcom/mojang/blaze3d/vertex/PoseStack;mulPose(Lorg/joml/Quaternionf;)V",
+                            ordinal = 0))
+    private void entitystudio$faceTheCameraFromTheBodysFrame(
+            PoseStack stack,
+            Quaternionf cameraOrientation,
+            Operation<Void> original,
+            Entity entity,
+            Component displayName,
+            PoseStack poseStack,
+            MultiBufferSource bufferSource,
+            int packedLight,
+            float partialTick) {
         MovementView frame = IESEntity.of(entity).esBodyFrame();
         if (frame == null || frame.isDrawnUpright(partialTick)) {
             original.call(stack, cameraOrientation);
             return;
         }
-        Quaternionf undone = frame.renderGravityFrame(partialTick, new Quaternionf()).conjugate();
+        Quaternionf undone =
+                frame.renderGravityFrame(partialTick, new Quaternionf()).conjugate();
         original.call(stack, undone.mul(cameraOrientation));
     }
 }

@@ -8,10 +8,10 @@ import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BlendOptionSelector;
-import com.lowdragmc.entitystudio.gui.editor.curve.CurveFieldConfigurator;
-import com.lowdragmc.entitystudio.gui.editor.curve.HeldCurve;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.EnumLabels;
+import com.lowdragmc.entitystudio.gui.editor.curve.CurveFieldConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.curve.HeldCurve;
 import com.lowdragmc.entitystudio.runtime.script.PinnableValue;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorAccessors;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -27,10 +27,6 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import com.mojang.serialization.Codec;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
-
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -41,6 +37,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * <b>A settings table, as node options and as Inspector rows</b> — the one machinery behind every
@@ -179,8 +178,8 @@ final class SettingsRows {
             handle = AnimTypeHandles.VECTOR;
             initial = new Vector3f((Vector3f) fallback);
         } else {
-            throw new IllegalStateException("no option type for " + owner.getClass().getSimpleName()
-                    + "." + field.getName() + ": " + type);
+            throw new IllegalStateException(
+                    "no option type for " + owner.getClass().getSimpleName() + "." + field.getName() + ": " + type);
         }
         if (SettingsOptions.isPinnable(field)) {
             // ⚠️ Numbers, flags and vectors at the top of the table only: a pin is an expression, and
@@ -191,19 +190,26 @@ final class SettingsRows {
             }
             pinnable.put(id, field);
             context.addOption(id, handle)
-                    .withDisplayName(Component.translatable(configurableOf(field).name()))
-                    .withCodec(type == float.class ? PinnableValue.codec(Codec.FLOAT)
-                            : type == boolean.class ? PinnableValue.codec(Codec.BOOL)
-                            : PinnableValue.codec(net.minecraft.util.ExtraCodecs.VECTOR3F))
+                    .withDisplayName(
+                            Component.translatable(configurableOf(field).name()))
+                    .withCodec(
+                            type == float.class
+                                    ? PinnableValue.codec(Codec.FLOAT)
+                                    : type == boolean.class
+                                            ? PinnableValue.codec(Codec.BOOL)
+                                            : PinnableValue.codec(net.minecraft.util.ExtraCodecs.VECTOR3F))
                     .withDefaultValue(new PinnableValue<>(field.isAnnotationPresent(PinShownByDefault.class), initial))
-                    .showInInspectorOnly().withoutConfigurator().build();
+                    .showInInspectorOnly()
+                    .withoutConfigurator()
+                    .build();
             return;
         }
         unpinnable.add(id);
         var builder = context.addOption(id, handle)
                 .withDisplayName(Component.translatable(configurableOf(field).name()))
                 .withDefaultValue(initial)
-                .showInInspectorOnly().withoutConfigurator();
+                .showInInspectorOnly()
+                .withoutConfigurator();
         if (type == BoneName.class) {
             builder.withCodec(BoneName.CODEC);
         }
@@ -228,10 +234,12 @@ final class SettingsRows {
                 .withTooltips(Tooltips.of(tips))
                 .withCodec(BoneName.CODEC)
                 .withDefaultValue(BoneName.EMPTY)
-                .withConfigurable((value, type) -> IConfigurable.create(group ->
-                        group.addConfigurator(new BoneNameConfigurator("",
-                                () -> value.getValue() instanceof BoneName bone ? bone.name() : "",
-                                name -> value.setValue(BoneName.of(name)), true)
+                .withConfigurable(
+                        (value, type) -> IConfigurable.create(group -> group.addConfigurator(new BoneNameConfigurator(
+                                        "",
+                                        () -> value.getValue() instanceof BoneName bone ? bone.name() : "",
+                                        name -> value.setValue(BoneName.of(name)),
+                                        true)
                                 .checkAgainst(node::previewSkeleton))))
                 .showInInspectorOnly()
                 .build();
@@ -245,8 +253,12 @@ final class SettingsRows {
         for (var entry : pinnable.entrySet()) {
             Field field = entry.getValue();
             Object fallback = defaultOf(field, defaults);
-            PinnableOptions.definePort(context, node, entry.getKey(),
-                    field.getType() == boolean.class ? TypeHandles.BOOL
+            PinnableOptions.definePort(
+                    context,
+                    node,
+                    entry.getKey(),
+                    field.getType() == boolean.class
+                            ? TypeHandles.BOOL
                             : field.getType() == Vector3f.class ? AnimTypeHandles.VECTOR : TypeHandles.FLOAT,
                     fallback instanceof Vector3f v ? new Vector3f(v) : fallback,
                     Component.translatable(configurableOf(field).name()));
@@ -258,17 +270,16 @@ final class SettingsRows {
      * group's title and whose configurable is the group itself. The tooltip key is the label's
      * plus {@code .tips}.
      */
-    void category(IOptionDefinitionContext context, String optionId, String label,
-                  Supplier<Configurator> content) {
+    void category(IOptionDefinitionContext context, String optionId, String label, Supplier<Configurator> content) {
         unpinnable.add(optionId);
         context.addOption(optionId, TypeHandles.STRING)
                 .withDisplayName(Component.translatable(label))
                 .withTooltips(Tooltips.of(label + ".tips"))
                 .withDefaultValue("")
                 .withoutSerialization()
-                .withConfigurable((value, type) -> IConfigurable.create(group ->
-                        group.addConfigurator(content.get())))
-                .showInInspectorOnly().build();
+                .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(content.get())))
+                .showInInspectorOnly()
+                .build();
     }
 
     // ---- the rows
@@ -331,39 +342,56 @@ final class SettingsRows {
             }
             row = group;
         } else if (type == BoneName.class) {
-            row = new BoneNameConfigurator(configurable.name(),
-                    () -> node.rawOption(id) instanceof BoneName bone ? bone.name() : "",
-                    typed -> write(id, BoneName.of(typed)), configurable.forceUpdate())
+            row = new BoneNameConfigurator(
+                            configurable.name(),
+                            () -> node.rawOption(id) instanceof BoneName bone ? bone.name() : "",
+                            typed -> write(id, BoneName.of(typed)),
+                            configurable.forceUpdate())
                     .checkAgainst(node::previewSkeleton);
         } else if (type == AlphaBlendOption.class) {
             // the transition's row: every entry drawn as its shape, and the table's curve under Custom only
             AlphaBlendOption first = (AlphaBlendOption) defaultOf(field, owner);
             Field curve = curveOf(owner.getClass());
             HeldCurve held = curve == null ? null : heldCurve(prefix, curve);
-            row = BlendOptionSelector.create(configurable.name(),
+            row = BlendOptionSelector.create(
+                    configurable.name(),
                     () -> AlphaBlendOption.parse(node.readStringOption(id, first.name()), first),
-                    chosen -> write(id, chosen.name()), first, configurable.forceUpdate(),
+                    chosen -> write(id, chosen.name()),
+                    first,
+                    configurable.forceUpdate(),
                     option -> EnumLabels.key(configurable.name(), option),
                     held,
-                    curve == null ? null : () -> {
-                        Configurator under = curveRow(curve, held);
-                        under.setTips(configurableOf(curve).tips());
-                        return under;
-                    });
+                    curve == null
+                            ? null
+                            : () -> {
+                                Configurator under = curveRow(curve, held);
+                                under.setTips(configurableOf(curve).tips());
+                                return under;
+                            });
         } else if (type.isEnum()) {
             List<String> names = Arrays.stream(type.getEnumConstants())
-                    .map(constant -> ((Enum<?>) constant).name()).toList();
+                    .map(constant -> ((Enum<?>) constant).name())
+                    .toList();
             String first = ((Enum<?>) defaultOf(field, owner)).name();
-            row = new SelectorConfigurator<>(configurable.name(),
+            row = new SelectorConfigurator<>(
+                    configurable.name(),
                     () -> node.rawOption(id) instanceof String saved && names.contains(saved) ? saved : first,
-                    chosen -> write(id, chosen), first, configurable.forceUpdate(), names,
+                    chosen -> write(id, chosen),
+                    first,
+                    configurable.forceUpdate(),
+                    names,
                     choice -> EnumLabels.key(configurable.name(), Enum.valueOf((Class<Enum>) type, choice)));
         } else if (type == RichCurve.class) {
             row = curveRow(field, heldCurve(prefix, field));
         } else {
             IConfiguratorAccessor accessor = ConfiguratorAccessors.findByType(field.getGenericType());
-            row = accessor.create(configurable.name(), () -> current(id, field, owner),
-                    value -> write(id, coerce(field, value)), configurable.forceUpdate(), field, owner);
+            row = accessor.create(
+                    configurable.name(),
+                    () -> current(id, field, owner),
+                    value -> write(id, coerce(field, value)),
+                    configurable.forceUpdate(),
+                    field,
+                    owner);
         }
         // ⚠️ Not optional. "Every setting has no tips, so I have no idea what any of them do" is what
         // the first of these panels was reported as, and a property whose @Configurable has none fails
@@ -371,8 +399,8 @@ final class SettingsRows {
         row.setTips(configurable.tips());
         if (SettingsOptions.isPinnable(field)) {
             // re-defined, not set: pinning is what grows the port
-            PinnableOptions.attachToggle(List.of(row), id, PinnableValue.isPinned(node.rawPinnableOption(id)),
-                    pinned -> {
+            PinnableOptions.attachToggle(
+                    List.of(row), id, PinnableValue.isPinned(node.rawPinnableOption(id)), pinned -> {
                         if (node.getNodeModel() instanceof NodeModel model
                                 && node.rawPinnableOption(id) instanceof PinnableValue<?> held) {
                             AnimEditorNode.writeOption(model, id, held.withPin(pinned));
@@ -440,8 +468,7 @@ final class SettingsRows {
     private void write(String id, Object value) {
         if (node.getNodeModel() instanceof NodeModel model) {
             // a pinnable setting keeps its Pin switch where it was — the row edits the value inside
-            Object stored = node.rawPinnableOption(id) instanceof PinnableValue held
-                    ? held.withValue(value) : value;
+            Object stored = node.rawPinnableOption(id) instanceof PinnableValue held ? held.withValue(value) : value;
             AnimEditorNode.setOptions(model, java.util.Map.of(id, stored));
         }
     }

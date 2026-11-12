@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.core.material;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * What a shader is to a material: an identity, the parameters it takes with their defaults, the
@@ -31,6 +30,7 @@ public final class ShaderDescription {
     private final RenderState defaults;
     private final DepthTest depthTest;
     private final boolean depthWrite;
+
     @Nullable
     private final String tintParam;
 
@@ -44,8 +44,13 @@ public final class ShaderDescription {
      *                  colour and carried per instance in a batch, so a crowd tinted one by one is still
      *                  one draw; null, or a name it does not declare as a colour, for none
      */
-    public ShaderDescription(String id, List<MaterialParam> params, RenderState defaults,
-                             DepthTest depthTest, boolean depthWrite, @Nullable String tintParam) {
+    public ShaderDescription(
+            String id,
+            List<MaterialParam> params,
+            RenderState defaults,
+            DepthTest depthTest,
+            boolean depthWrite,
+            @Nullable String tintParam) {
         this.id = id;
         this.params = List.copyOf(params);
         Map<String, MaterialParam> map = new LinkedHashMap<>();

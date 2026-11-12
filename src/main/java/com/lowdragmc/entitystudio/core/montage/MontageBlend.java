@@ -67,5 +67,4 @@ public record MontageBlend(float time, AlphaBlendOption option, RichCurve custom
     public MontageBlend withProfile(String blendProfile) {
         return new MontageBlend(time, option, customCurve, blendProfile);
     }
-
 }

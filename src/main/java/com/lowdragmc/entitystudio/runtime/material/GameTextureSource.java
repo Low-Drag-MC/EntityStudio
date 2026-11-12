@@ -13,8 +13,8 @@ import net.minecraft.resources.ResourceLocation;
  */
 public final class GameTextureSource extends ConfiguredTextureSource {
 
-    public static final TextureSourceType<GameTextureSource> TYPE = TextureSourceTypes.register(
-            TextureSourceType.of("es:game_texture", GameTextureSource::new));
+    public static final TextureSourceType<GameTextureSource> TYPE =
+            TextureSourceTypes.register(TextureSourceType.of("es:game_texture", GameTextureSource::new));
 
     @Configurable(name = "es.texture_source.location", tips = "es.texture_source.location.tip")
     private ResourceLocation location = ResourceLocation.withDefaultNamespace("textures/block/stone.png");
@@ -22,8 +22,7 @@ public final class GameTextureSource extends ConfiguredTextureSource {
     @Configurable(name = "es.texture_source.blur", tips = "es.texture_source.blur.tip")
     private boolean blur;
 
-    public GameTextureSource() {
-    }
+    public GameTextureSource() {}
 
     public GameTextureSource(ResourceLocation location) {
         this.location = location;

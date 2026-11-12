@@ -23,6 +23,7 @@ final class PhysicsPrediction implements SyncedBodies.Predictor, LevelPhysics.Ti
     private final long ownTag;
     /** The next frame run again is a run's first: it starts from its own start. */
     private boolean first = true;
+
     private boolean closed;
 
     PhysicsPrediction(MovementComponent mover, PhysicsMovementTarget physical) {

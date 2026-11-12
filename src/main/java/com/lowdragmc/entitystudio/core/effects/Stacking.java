@@ -8,8 +8,7 @@ package com.lowdragmc.entitystudio.core.effects;
  */
 public final class Stacking {
 
-    private Stacking() {
-    }
+    private Stacking() {}
 
     /** Whether applications combine at all, and what counts as "the same" — {@code EGameplayEffectStackingType}. */
     public enum Type {

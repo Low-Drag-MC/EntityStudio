@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
-import org.jetbrains.annotations.Nullable;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Which animation plays which part of a locomotion set</b>, by name, for one source model.
@@ -86,14 +86,30 @@ public record ClipSet(
      * them is a one-word edit on the line below. {@code T} and {@code 死亡} are not locomotion.
      */
     public static final ClipSet MC_MAN = new ClipSet(
-            "站立", "走路", "跑步", "跑步",
-            "下蹲", "蹲走",
-            "跳", "掉落", null,
-            "浮起水面", "浮起水面",
-            "攀爬", "创造idle", "创造fly", null,
-            null, null, null, null,
+            "站立",
+            "走路",
+            "跑步",
+            "跑步",
+            "下蹲",
+            "蹲走",
+            "跳",
+            "掉落",
+            null,
+            "浮起水面",
+            "浮起水面",
+            "攀爬",
+            "创造idle",
+            "创造fly",
+            null,
+            null,
+            null,
+            null,
+            null,
             "ATK_1",
-            "dodge_f", "dodge_b", "dodge_l", "dodge_r",
+            "dodge_f",
+            "dodge_b",
+            "dodge_l",
+            "dodge_r",
             List.of("mc_man_fist"));
 
     /**
@@ -104,14 +120,30 @@ public record ClipSet(
      * thing the free tier does not carry (8-direction locomotion is in the paid one). So 1D as well.
      */
     public static final ClipSet QUATERNIUS = new ClipSet(
-            "Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop",
-            "Crouch_Idle_Loop", "Crouch_Fwd_Loop",
-            "Jump_Start", "Jump_Loop", "Jump_Land",
-            "Swim_Idle_Loop", "Swim_Fwd_Loop",
-            null, null, null, null,
-            null, null, null, null,
+            "Idle_Loop",
+            "Walk_Loop",
+            "Jog_Fwd_Loop",
+            "Sprint_Loop",
+            "Crouch_Idle_Loop",
+            "Crouch_Fwd_Loop",
+            "Jump_Start",
+            "Jump_Loop",
+            "Jump_Land",
+            "Swim_Idle_Loop",
+            "Swim_Fwd_Loop",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
             "Sword_Attack_RM",
-            "Roll_RM", null, null, null,
+            "Roll_RM",
+            null,
+            null,
+            null,
             List.of());
 
     /**
@@ -122,14 +154,30 @@ public record ClipSet(
      * the author's roadmap lists it as planned.
      */
     public static final ClipSet KAYKIT = new ClipSet(
-            "Idle", "Walking_A", "Running_A", "Running_A",
-            "Crouching_Idle", "Crouching_A",
-            "Jump_Start", "Jump_Idle", "Jump_Land",
-            null, null,
-            null, null, null, null,
-            "Walking_Backwards", "Running_Strafe_Left", "Running_Strafe_Right", null,
+            "Idle",
+            "Walking_A",
+            "Running_A",
+            "Running_A",
+            "Crouching_Idle",
+            "Crouching_A",
+            "Jump_Start",
+            "Jump_Idle",
+            "Jump_Land",
             null,
-            null, null, null, null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "Walking_Backwards",
+            "Running_Strafe_Left",
+            "Running_Strafe_Right",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
             List.of());
 
     /**
@@ -163,17 +211,32 @@ public record ClipSet(
      * flight pose, and it is a great deal closer than a kneel.
      */
     public static final ClipSet SKIRT = new ClipSet(
-            "human_standard_onehand_idle", "human_standard_onehand_walk",
-            "human_standard_onehand_run", "human_run_morespeed",
-            "human_standard_onehand_kneel", "human_standard_onehand_sneak",
+            "human_standard_onehand_idle",
+            "human_standard_onehand_walk",
+            "human_standard_onehand_run",
+            "human_run_morespeed",
+            "human_standard_onehand_kneel",
+            "human_standard_onehand_sneak",
             // ⚠️ the stand-in, both halves of it — see the note above
-            "human_standard_onehand_kneel", "human_standard_onehand_kneel", null,
-            "human_standard_swim", "human_standard_swim",
-            // ⚠️ no climb; the two flight samples are both the idle — see the note above
-            null, "human_standard_onehand_idle", "human_standard_onehand_idle", null,
-            null, null, null, null,
+            "human_standard_onehand_kneel",
+            "human_standard_onehand_kneel",
             null,
-            null, null, null, null,
+            "human_standard_swim",
+            "human_standard_swim",
+            // ⚠️ no climb; the two flight samples are both the idle — see the note above
+            null,
+            "human_standard_onehand_idle",
+            "human_standard_onehand_idle",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
             List.of());
 
     /** Whether this set can describe moving in a direction other than the one it faces. */

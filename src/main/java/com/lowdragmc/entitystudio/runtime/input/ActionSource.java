@@ -75,8 +75,7 @@ public interface ActionSource {
     final class Holder {
         private static ActionSource current = NONE;
 
-        private Holder() {
-        }
+        private Holder() {}
 
         /** Installed once, by the client, at setup. Passing null uninstalls. */
         public static void install(ActionSource source) {

@@ -1,18 +1,17 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.Set;
+import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.Set;
-import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
  * A component is addressed by its own id, not its index, which reordering moves (doc 42 §2.2); files
@@ -57,7 +56,8 @@ class ESComponentIdTest {
     @Test
     void aComponentIsSavedAsItsIdItsTypeAndItsData() {
         ESObject object = withTags(1);
-        CompoundTag envelope = object.serialize().getList("components", Tag.TAG_COMPOUND).getCompound(0);
+        CompoundTag envelope =
+                object.serialize().getList("components", Tag.TAG_COMPOUND).getCompound(0);
         assertEquals(Set.of("id", "type", "data"), envelope.getAllKeys());
         assertEquals(object.components().getFirst().id().toString(), envelope.getString("id"));
     }
@@ -67,7 +67,8 @@ class ESComponentIdTest {
         ESObject object = withTags(2);
         ESObject loaded = ESObject.deserialize(object.serialize());
         for (int i = 0; i < 2; i++) {
-            assertEquals(object.components().get(i).id(), loaded.components().get(i).id());
+            assertEquals(
+                    object.components().get(i).id(), loaded.components().get(i).id());
         }
     }
 
@@ -81,9 +82,13 @@ class ESComponentIdTest {
         ESObject first = ESObject.deserialize(old);
         ESObject second = ESObject.deserialize(old);
         assertEquals(first.components().get(1).id(), second.components().get(1).id());
-        assertNotEquals(first.components().get(0).id(), first.components().get(1).id(),
+        assertNotEquals(
+                first.components().get(0).id(),
+                first.components().get(1).id(),
                 "two of a kind on one object are still two components");
-        assertEquals(ESComponent.legacyId(first.uuid(), Multi.TYPE, 1), first.components().get(1).id());
+        assertEquals(
+                ESComponent.legacyId(first.uuid(), Multi.TYPE, 1),
+                first.components().get(1).id());
     }
 
     @Test
@@ -92,7 +97,9 @@ class ESComponentIdTest {
         saved.getList("components", Tag.TAG_COMPOUND).getCompound(0).putString("id", "not a uuid");
         ESObject first = ESObject.deserialize(saved);
         ESObject second = ESObject.deserialize(saved);
-        assertEquals(first.components().getFirst().id(), second.components().getFirst().id());
+        assertEquals(
+                first.components().getFirst().id(),
+                second.components().getFirst().id());
     }
 
     /** The old reference form — object, type, place — lands on the component it meant. */
@@ -140,7 +147,8 @@ class ESComponentIdTest {
         CompoundTag savedRef = new ESComponentRef(object.components().get(1)).serialize();
         ESObject loaded = ESObject.deserialize(object.serialize());
 
-        assertSame(loaded.components().get(1), ESComponentRef.deserialize(savedRef).resolve(loaded));
+        assertSame(
+                loaded.components().get(1), ESComponentRef.deserialize(savedRef).resolve(loaded));
     }
 
     @Test
@@ -148,7 +156,8 @@ class ESComponentIdTest {
         ESObject object = withTags(2);
         ESObject copy = object.copy();
         for (int i = 0; i < 2; i++) {
-            assertEquals(object.components().get(i).id(), copy.components().get(i).id());
+            assertEquals(
+                    object.components().get(i).id(), copy.components().get(i).id());
         }
     }
 
@@ -186,8 +195,11 @@ class ESComponentIdTest {
         ESObject second = ESObject.deserialize(saved);
 
         assertEquals(first.uuid(), second.uuid());
-        assertEquals(first.childObjects().get(1).uuid(), second.childObjects().get(1).uuid());
-        assertNotEquals(first.childObjects().get(0).uuid(), first.childObjects().get(1).uuid(),
+        assertEquals(
+                first.childObjects().get(1).uuid(), second.childObjects().get(1).uuid());
+        assertNotEquals(
+                first.childObjects().get(0).uuid(),
+                first.childObjects().get(1).uuid(),
                 "two siblings with the same name are still two objects");
     }
 

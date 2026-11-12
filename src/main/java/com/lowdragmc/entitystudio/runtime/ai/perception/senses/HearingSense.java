@@ -5,6 +5,8 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.AIStimulus;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionListener;
 import com.lowdragmc.entitystudio.runtime.ai.perception.TeamAttitude;
 import com.lowdragmc.entitystudio.runtime.ai.perception.Teams;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
@@ -12,9 +14,6 @@ import net.minecraft.world.level.ClipBlockStateContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>Hearing</b> (doc 50 §6) — Unreal's {@code UAISense_Hearing} ({@code AISense_Hearing.cpp:123-187}): a noise reported
@@ -38,6 +37,7 @@ public final class HearingSense extends AISense {
     private final List<NoiseEvent> events = new ArrayList<>();
     /** Blocks a second; 0 is heard at once — Unreal's {@code SpeedOfSoundSq}, kept as the speed. */
     private float speedOfSound;
+
     private int lastHeard;
 
     @Override
@@ -102,8 +102,11 @@ public final class HearingSense extends AISense {
                     continue;
                 }
                 float delay = speedOfSound > 0f ? (float) (Math.sqrt(distanceSq) / speedOfSound) : 0f;
-                system.registerDelayedStimulus(listener, delay, noise.instigator(), AIStimulus.sensed(this, loudness,
-                        noise.location(), listener.location(), noise.tag()));
+                system.registerDelayedStimulus(
+                        listener,
+                        delay,
+                        noise.instigator(),
+                        AIStimulus.sensed(this, loudness, noise.location(), listener.location(), noise.tag()));
                 count++;
             }
         }
@@ -121,8 +124,10 @@ public final class HearingSense extends AISense {
         Vec3 to = new Vec3(Mth.floor(listener.x) + 0.5, Mth.floor(listener.y) + 0.5, Mth.floor(listener.z) + 0.5);
         for (Direction direction : Direction.values()) {
             Vec3 start = from.relative(direction, 1.0E-5F);
-            if (level.isBlockInLine(new ClipBlockStateContext(start, to,
-                    state -> state.is(BlockTags.OCCLUDES_VIBRATION_SIGNALS))).getType() != HitResult.Type.BLOCK) {
+            if (level.isBlockInLine(new ClipBlockStateContext(
+                                    start, to, state -> state.is(BlockTags.OCCLUDES_VIBRATION_SIGNALS)))
+                            .getType()
+                    != HitResult.Type.BLOCK) {
                 return false;
             }
         }

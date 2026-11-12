@@ -10,7 +10,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -35,7 +34,9 @@ public class EffectQueryRow {
         row.effectTagQuery = text(query.effectTagQuery());
         row.sourceSpecTagQuery = text(query.sourceSpecTagQuery());
         row.sourceAggregateTagQuery = text(query.sourceAggregateTagQuery());
-        row.modifyingAttribute = query.modifyingAttribute() == null ? "" : query.modifyingAttribute().id();
+        row.modifyingAttribute = query.modifyingAttribute() == null
+                ? ""
+                : query.modifyingAttribute().id();
         row.effectDefinition = query.effectDefinition();
         return row;
     }
@@ -45,20 +46,26 @@ public class EffectQueryRow {
     }
 
     public EffectQuery toQuery() {
-        return new EffectQuery(GameplayTagQuery.parse(owningTagQuery), GameplayTagQuery.parse(effectTagQuery),
-                GameplayTagQuery.parse(sourceSpecTagQuery), GameplayTagQuery.parse(sourceAggregateTagQuery),
-                modifyingAttribute.isEmpty() ? null : AttributeRef.of(modifyingAttribute), null, effectDefinition,
-                List.of(), null);
+        return new EffectQuery(
+                GameplayTagQuery.parse(owningTagQuery),
+                GameplayTagQuery.parse(effectTagQuery),
+                GameplayTagQuery.parse(sourceSpecTagQuery),
+                GameplayTagQuery.parse(sourceAggregateTagQuery),
+                modifyingAttribute.isEmpty() ? null : AttributeRef.of(modifyingAttribute),
+                null,
+                effectDefinition,
+                List.of(),
+                null);
     }
 
     /**
      * The list of queries a component holds, a row each — written back on every change, or a row added, removed or
      * filled in is lost at save.
      */
-    static ArrayConfiguratorGroup<EffectQueryRow> list(String nameKey, String tipKey, Supplier<List<EffectQueryRow>> rows,
-                                                      Runnable changed, String addId) {
-        ArrayConfiguratorGroup<EffectQueryRow> list = new ArrayConfiguratorGroup<>(nameKey, false, rows,
-                EffectQueryRow::configurator, true);
+    static ArrayConfiguratorGroup<EffectQueryRow> list(
+            String nameKey, String tipKey, Supplier<List<EffectQueryRow>> rows, Runnable changed, String addId) {
+        ArrayConfiguratorGroup<EffectQueryRow> list =
+                new ArrayConfiguratorGroup<>(nameKey, false, rows, EffectQueryRow::configurator, true);
         list.setTips(tipKey);
         list.setAddDefault(EffectQueryRow::new);
         list.setCanAdd(true);
@@ -75,36 +82,76 @@ public class EffectQueryRow {
 
     private static Configurator configurator(Supplier<EffectQueryRow> get, Consumer<EffectQueryRow> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
-        query(row, "es.effect.query_owning_tags", "es.effect.query_owning_tags.tips", get, set,
-                r -> r.owningTagQuery, (r, v) -> r.owningTagQuery = v);
-        query(row, "es.effect.query_effect_tags", "es.effect.query_effect_tags.tips", get, set,
-                r -> r.effectTagQuery, (r, v) -> r.effectTagQuery = v);
-        query(row, "es.effect.query_source_spec_tags", "es.effect.query_source_spec_tags.tips", get, set,
-                r -> r.sourceSpecTagQuery, (r, v) -> r.sourceSpecTagQuery = v);
-        query(row, "es.effect.query_source_aggregate_tags", "es.effect.query_source_aggregate_tags.tips", get, set,
-                r -> r.sourceAggregateTagQuery, (r, v) -> r.sourceAggregateTagQuery = v);
-        row.addConfigurators(new AttributeConfigurator("es.effect.query_modifying_attribute",
-                () -> get.get().modifyingAttribute,
-                id -> {
-                    get.get().modifyingAttribute = id == null ? "" : id;
-                    set.accept(get.get());
-                }, true, true).setTips("es.effect.query_modifying_attribute.tips"));
-        row.addConfigurators(AssetPickers.row("es.effect.query_effect_definition", ESAssetKinds.EFFECT,
-                () -> get.get().effectDefinition,
-                value -> {
-                    get.get().effectDefinition = value == null ? "" : value;
-                    set.accept(get.get());
-                }).setTips("es.effect.query_effect_definition.tips"));
+        query(
+                row,
+                "es.effect.query_owning_tags",
+                "es.effect.query_owning_tags.tips",
+                get,
+                set,
+                r -> r.owningTagQuery,
+                (r, v) -> r.owningTagQuery = v);
+        query(
+                row,
+                "es.effect.query_effect_tags",
+                "es.effect.query_effect_tags.tips",
+                get,
+                set,
+                r -> r.effectTagQuery,
+                (r, v) -> r.effectTagQuery = v);
+        query(
+                row,
+                "es.effect.query_source_spec_tags",
+                "es.effect.query_source_spec_tags.tips",
+                get,
+                set,
+                r -> r.sourceSpecTagQuery,
+                (r, v) -> r.sourceSpecTagQuery = v);
+        query(
+                row,
+                "es.effect.query_source_aggregate_tags",
+                "es.effect.query_source_aggregate_tags.tips",
+                get,
+                set,
+                r -> r.sourceAggregateTagQuery,
+                (r, v) -> r.sourceAggregateTagQuery = v);
+        row.addConfigurators(new AttributeConfigurator(
+                        "es.effect.query_modifying_attribute",
+                        () -> get.get().modifyingAttribute,
+                        id -> {
+                            get.get().modifyingAttribute = id == null ? "" : id;
+                            set.accept(get.get());
+                        },
+                        true,
+                        true)
+                .setTips("es.effect.query_modifying_attribute.tips"));
+        row.addConfigurators(AssetPickers.row(
+                        "es.effect.query_effect_definition",
+                        ESAssetKinds.EFFECT,
+                        () -> get.get().effectDefinition,
+                        value -> {
+                            get.get().effectDefinition = value == null ? "" : value;
+                            set.accept(get.get());
+                        })
+                .setTips("es.effect.query_effect_definition.tips"));
         return row;
     }
 
-    private static void query(ConfiguratorGroup row, String key, String tipKey, Supplier<EffectQueryRow> get,
-                              Consumer<EffectQueryRow> set, java.util.function.Function<EffectQueryRow, String> read,
-                              java.util.function.BiConsumer<EffectQueryRow, String> write) {
-        row.addConfigurators(new GameplayTagQueryConfigurator(key, () -> read.apply(get.get()),
-                value -> {
-                    write.accept(get.get(), value == null ? "" : value);
-                    set.accept(get.get());
-                }, true).setTips(tipKey));
+    private static void query(
+            ConfiguratorGroup row,
+            String key,
+            String tipKey,
+            Supplier<EffectQueryRow> get,
+            Consumer<EffectQueryRow> set,
+            java.util.function.Function<EffectQueryRow, String> read,
+            java.util.function.BiConsumer<EffectQueryRow, String> write) {
+        row.addConfigurators(new GameplayTagQueryConfigurator(
+                        key,
+                        () -> read.apply(get.get()),
+                        value -> {
+                            write.accept(get.get(), value == null ? "" : value);
+                            set.accept(get.get());
+                        },
+                        true)
+                .setTips(tipKey));
     }
 }

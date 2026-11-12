@@ -7,14 +7,13 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.Entity;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
 
 /**
  * <b>Lends a mover to a body that has none</b>, so that a launch or a knockback is the same layered
@@ -71,8 +70,7 @@ public final class TemporaryMovers {
     public static final ResourceLocation PREFAB =
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "temporary_mover");
 
-    private TemporaryMovers() {
-    }
+    private TemporaryMovers() {}
 
     /** Declares {@link #PREFAB}. Called by {@code BuiltInPrefabs.bootstrap} on both dists. */
     public static void register() {
@@ -150,13 +148,12 @@ public final class TemporaryMovers {
      */
     private static final int MAX_PENDING = 256;
 
-    private static final Map<UUID, List<LayeredMove>> PENDING =
-            new LinkedHashMap<>(16, 0.75f, false) {
-                @Override
-                protected boolean removeEldestEntry(Map.Entry<UUID, List<LayeredMove>> eldest) {
-                    return size() > MAX_PENDING;
-                }
-            };
+    private static final Map<UUID, List<LayeredMove>> PENDING = new LinkedHashMap<>(16, 0.75f, false) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<UUID, List<LayeredMove>> eldest) {
+            return size() > MAX_PENDING;
+        }
+    };
 
     /** Whether this body is being driven by a mover we lent it rather than by one of its own. */
     public static boolean isLent(Entity entity) {

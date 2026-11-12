@@ -1,14 +1,14 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.instant.SetSprintingEffect;
 import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>Vanilla's sprint, rule by rule</b> — {@code LocalPlayer.aiStep}, 21.1 lines 724-795, through
@@ -49,10 +49,8 @@ class SprintRulesTest {
     private final MoveEnv env = new MoveEnv();
     private final Ground ground = new Ground();
     private final SharedSettings settings = SharedSettings.defaults();
-    private final ModeTable modes = new ModeTable()
-            .put(new WalkingMode())
-            .put(new FallingMode())
-            .starting(MovementModes.WALKING);
+    private final ModeTable modes =
+            new ModeTable().put(new WalkingMode()).put(new FallingMode()).starting(MovementModes.WALKING);
     private final MoveSolver.Scratch scratch = new MoveSolver.Scratch();
     private int tick;
 
@@ -113,7 +111,7 @@ class SprintRulesTest {
     void twoPressesOfWithinSixTicksSprint() {
         step(1f, 0f, MoveFlags.NONE);
         steps(5, 0f, MoveFlags.NONE);
-        step(1f, 0f, MoveFlags.NONE);   // six ticks after the first
+        step(1f, 0f, MoveFlags.NONE); // six ticks after the first
         assertTrue(legs().sprinting, "the second press, six ticks on");
     }
 

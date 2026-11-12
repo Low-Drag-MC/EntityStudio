@@ -20,7 +20,6 @@ import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.lowdraglib2.Platform;
-import org.joml.Vector2f;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
@@ -28,10 +27,10 @@ import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
-import net.minecraft.nbt.CompoundTag;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.nbt.CompoundTag;
+import org.joml.Vector2f;
 
 /**
  * An {@code es_ability} while an author is editing it — the graph plus its class defaults, which
@@ -56,6 +55,7 @@ public class AbilityDocument implements IConfigurable {
     private final GameplayTagContainer blockTags = new GameplayTagContainer();
     /** What a starting event's instigator and target must and must not hold — Unreal's Source / Target tags. */
     private final GameplayTagContainer sourceRequiredTags = new GameplayTagContainer();
+
     private final GameplayTagContainer sourceBlockedTags = new GameplayTagContainer();
     private final GameplayTagContainer targetRequiredTags = new GameplayTagContainer();
     private final GameplayTagContainer targetBlockedTags = new GameplayTagContainer();
@@ -64,6 +64,7 @@ public class AbilityDocument implements IConfigurable {
      * Java or by hand would otherwise be lost on the next save.
      */
     private GameplayTagQuery activationQuery = GameplayTagQuery.EMPTY;
+
     private GameplayTagQuery sourceQuery = GameplayTagQuery.EMPTY;
     private GameplayTagQuery targetQuery = GameplayTagQuery.EMPTY;
     private String costEffect = "";
@@ -76,6 +77,7 @@ public class AbilityDocument implements IConfigurable {
     private final List<AbilityTrigger> triggers = new ArrayList<>();
     /** Where it runs and what a client may ask of it — {@code AbilityNetSettings}, Unreal's Advanced category. */
     private NetExecutionPolicy netExecutionPolicy = NetExecutionPolicy.LOCAL_PREDICTED;
+
     private NetSecurityPolicy netSecurityPolicy = NetSecurityPolicy.CLIENT_OR_SERVER;
     private boolean serverRespectsRemoteAbilityCancellation = true;
     private boolean retriggerInstancedAbility;
@@ -92,13 +94,12 @@ public class AbilityDocument implements IConfigurable {
      * <p>⚠️ Per setter, since LDLib2 has no "something in this inspector changed" event: every row
      * must go through {@link #changed}, or its edit is silently lost on close.
      */
-    private Runnable onChanged = () -> { };
+    private Runnable onChanged = () -> {};
 
-    public AbilityDocument() {
-    }
+    public AbilityDocument() {}
 
     public AbilityDocument setOnChanged(Runnable onChanged) {
-        this.onChanged = onChanged == null ? () -> { } : onChanged;
+        this.onChanged = onChanged == null ? () -> {} : onChanged;
         return this;
     }
 
@@ -109,10 +110,10 @@ public class AbilityDocument implements IConfigurable {
      * <p>⚠️ The tip key is spelled out by the caller rather than composed from {@code name}:
      * {@code LangCoverageTest} scans string literals, so a composed key cannot be checked to exist.
      */
-    private com.lowdragmc.lowdraglib2.configurator.ui.Configurator tagRow(String name, String tipKey,
-                                                                          GameplayTagContainer container) {
-        return GameplayTagContainerConfigurator.of(name, () -> container,
-                changed(edited -> { }), true).setTips(tipKey);
+    private com.lowdragmc.lowdraglib2.configurator.ui.Configurator tagRow(
+            String name, String tipKey, GameplayTagContainer container) {
+        return GameplayTagContainerConfigurator.of(name, () -> container, changed(edited -> {}), true)
+                .setTips(tipKey);
     }
 
     /**
@@ -124,17 +125,28 @@ public class AbilityDocument implements IConfigurable {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
         row.setCanCollapse(false);
         row.addConfigurators(
-                new GameplayTagConfigurator("es.ability.trigger.tag", () -> get.get().tag().name(), name -> {
-                    // an author still typing has not named a tag yet
-                    GameplayTag tag = GameplayTag.tryOf(name);
-                    if (tag != null) {
-                        set.accept(new AbilityTrigger(tag, get.get().source()));
-                    }
-                }, true).setTips("es.ability.trigger.tag.tips"),
-                new SelectorConfigurator<>("es.ability.trigger.source", () -> get.get().source(),
-                        source -> set.accept(new AbilityTrigger(get.get().tag(), source)),
-                        AbilityTrigger.Source.GAMEPLAY_EVENT, true, List.of(AbilityTrigger.Source.values()),
-                        AbilityTrigger.Source::name)
+                new GameplayTagConfigurator(
+                                "es.ability.trigger.tag",
+                                () -> get.get().tag().name(),
+                                name -> {
+                                    // an author still typing has not named a tag yet
+                                    GameplayTag tag = GameplayTag.tryOf(name);
+                                    if (tag != null) {
+                                        set.accept(new AbilityTrigger(
+                                                tag, get.get().source()));
+                                    }
+                                },
+                                true)
+                        .setTips("es.ability.trigger.tag.tips"),
+                new SelectorConfigurator<>(
+                                "es.ability.trigger.source",
+                                () -> get.get().source(),
+                                source ->
+                                        set.accept(new AbilityTrigger(get.get().tag(), source)),
+                                AbilityTrigger.Source.GAMEPLAY_EVENT,
+                                true,
+                                List.of(AbilityTrigger.Source.values()),
+                                AbilityTrigger.Source::name)
                         .setTips("es.ability.trigger.source.tips"));
         return row;
     }
@@ -203,20 +215,34 @@ public class AbilityDocument implements IConfigurable {
         // copies: the record is shared with the runtime, and this document goes on editing its containers
         return new AbilitySettings(
                 GameplayTagContainer.of(assetTags.explicit()),
-                new GameplayTagRequirements(GameplayTagContainer.of(requireTags.explicit()),
-                        GameplayTagContainer.of(ignoreTags.explicit()), activationQuery),
+                new GameplayTagRequirements(
+                        GameplayTagContainer.of(requireTags.explicit()),
+                        GameplayTagContainer.of(ignoreTags.explicit()),
+                        activationQuery),
                 GameplayTagContainer.of(ownedTags.explicit()),
                 GameplayTagContainer.of(cancelTags.explicit()),
                 GameplayTagContainer.of(blockTags.explicit()),
-                costEffect, cooldownEffect, List.copyOf(additionalCosts), List.copyOf(triggers),
-                new AbilityNetSettings(netExecutionPolicy, netSecurityPolicy,
-                        serverRespectsRemoteAbilityCancellation, retriggerInstancedAbility, replicateInputDirectly,
+                costEffect,
+                cooldownEffect,
+                List.copyOf(additionalCosts),
+                List.copyOf(triggers),
+                new AbilityNetSettings(
+                        netExecutionPolicy,
+                        netSecurityPolicy,
+                        serverRespectsRemoteAbilityCancellation,
+                        retriggerInstancedAbility,
+                        replicateInputDirectly,
                         instancingPolicy),
-                new GameplayTagRequirements(GameplayTagContainer.of(sourceRequiredTags.explicit()),
-                        GameplayTagContainer.of(sourceBlockedTags.explicit()), sourceQuery),
-                new GameplayTagRequirements(GameplayTagContainer.of(targetRequiredTags.explicit()),
-                        GameplayTagContainer.of(targetBlockedTags.explicit()), targetQuery),
-                bufferSeconds, comboGraph);
+                new GameplayTagRequirements(
+                        GameplayTagContainer.of(sourceRequiredTags.explicit()),
+                        GameplayTagContainer.of(sourceBlockedTags.explicit()),
+                        sourceQuery),
+                new GameplayTagRequirements(
+                        GameplayTagContainer.of(targetRequiredTags.explicit()),
+                        GameplayTagContainer.of(targetBlockedTags.explicit()),
+                        targetQuery),
+                bufferSeconds,
+                comboGraph);
     }
 
     /** The live graph — what the editor loads and what {@link #toPayload} serialises. */
@@ -226,8 +252,8 @@ public class AbilityDocument implements IConfigurable {
 
     /** The whole asset payload — what the editor's Save writes and the runtime reads. */
     public CompoundTag toPayload() {
-        return AbilityCodec.write(new AbilityDef("",
-                graph.graphModel.serializeNBT(Platform.getFrozenRegistry()), toSettings()));
+        return AbilityCodec.write(
+                new AbilityDef("", graph.graphModel.serializeNBT(Platform.getFrozenRegistry()), toSettings()));
     }
 
     public static AbilityDocument fromPayload(CompoundTag payload) {
@@ -253,8 +279,8 @@ public class AbilityDocument implements IConfigurable {
 
         ConfiguratorGroup triggered = new ConfiguratorGroup("es.ability.group.triggers", false);
         triggered.setTips("es.ability.group.triggers.tips");
-        ArrayConfiguratorGroup<AbilityTrigger> rows = new ArrayConfiguratorGroup<>(
-                "es.ability.triggers", false, () -> triggers, this::triggerRow, true);
+        ArrayConfiguratorGroup<AbilityTrigger> rows =
+                new ArrayConfiguratorGroup<>("es.ability.triggers", false, () -> triggers, this::triggerRow, true);
         rows.setTips("es.ability.triggers.tips");
         rows.setAddDefault(() -> new AbilityTrigger(GameplayTag.NONE, AbilityTrigger.Source.GAMEPLAY_EVENT));
         rows.setCanAdd(true);
@@ -267,11 +293,16 @@ public class AbilityDocument implements IConfigurable {
         rows.addButton.setId("es_ability_trigger_add");
         rows.removeButton.setId("es_ability_trigger_remove");
         // with what starts it: every press its ways on take starts it, beside the triggers above (doc 57 §11.4)
-        var combo = AssetPickers.row("es.ability.combo_graph", ESAssetKinds.COMBO_GRAPH, () -> comboGraph,
+        var combo = AssetPickers.row(
+                "es.ability.combo_graph",
+                ESAssetKinds.COMBO_GRAPH,
+                () -> comboGraph,
                 changed(value -> comboGraph = value == null ? "" : value));
         combo.setTips("es.ability.combo_graph.tips");
         combo.setId("es_ability_combo_graph");
-        triggered.addConfigurators(rows, combo,
+        triggered.addConfigurators(
+                rows,
+                combo,
                 // only an event says who caused it and to whom, so these sit with what starts it
                 tagRow("es.ability.source_required_tags", "es.ability.source_required_tags.tips", sourceRequiredTags),
                 tagRow("es.ability.source_blocked_tags", "es.ability.source_blocked_tags.tips", sourceBlockedTags),
@@ -281,14 +312,19 @@ public class AbilityDocument implements IConfigurable {
 
         ConfiguratorGroup others = new ConfiguratorGroup("es.ability.group.others", false);
         others.setTips("es.ability.group.others.tips");
-        NumberConfigurator buffer = new NumberConfigurator("es.ability.buffer_seconds", () -> bufferSeconds,
-                changed(value -> bufferSeconds = value.floatValue()), 0f, true);
+        NumberConfigurator buffer = new NumberConfigurator(
+                "es.ability.buffer_seconds",
+                () -> bufferSeconds,
+                changed(value -> bufferSeconds = value.floatValue()),
+                0f,
+                true);
         buffer.setRange(0, AbilitySettings.MAX_BUFFER_SECONDS).setWheel(0.05f);
         buffer.setTips("es.ability.buffer_seconds.tips");
         buffer.setId("es_ability_buffer_seconds");
         others.addConfigurators(
                 tagRow("es.ability.cancel_tags", "es.ability.cancel_tags.tips", cancelTags),
-                // with what it cancels: how long a start waits when what it would cancel is not yet in a window letting it
+                // with what it cancels: how long a start waits when what it would cancel is not yet in a window letting
+                // it
                 buffer,
                 tagRow("es.ability.block_tags", "es.ability.block_tags.tips", blockTags));
         father.addConfigurators(others);
@@ -296,15 +332,23 @@ public class AbilityDocument implements IConfigurable {
         ConfiguratorGroup costs = new ConfiguratorGroup("es.ability.group.costs", false);
         costs.setTips("es.ability.group.costs.tips");
         costs.addConfigurators(
-                AssetPickers.row("es.ability.cost", ESAssetKinds.EFFECT,
-                        () -> costEffect, changed(value -> costEffect = value))
+                AssetPickers.row(
+                                "es.ability.cost",
+                                ESAssetKinds.EFFECT,
+                                () -> costEffect,
+                                changed(value -> costEffect = value))
                         .setTips("es.ability.cost.tips"),
-                AssetPickers.row("es.ability.cooldown", ESAssetKinds.EFFECT,
-                        () -> cooldownEffect, changed(value -> cooldownEffect = value))
+                AssetPickers.row(
+                                "es.ability.cooldown",
+                                ESAssetKinds.EFFECT,
+                                () -> cooldownEffect,
+                                changed(value -> cooldownEffect = value))
                         .setTips("es.ability.cooldown.tips"));
         // beyond Unreal's single cost effect: each extra cost is an effect, checked and spent by the same loops
         ArrayConfiguratorGroup<String> extra = new ArrayConfiguratorGroup<>(
-                "es.ability.additional_costs", false, () -> additionalCosts,
+                "es.ability.additional_costs",
+                false,
+                () -> additionalCosts,
                 (getter, setter) -> AssetPickers.row("", ESAssetKinds.EFFECT, getter, setter),
                 true);
         extra.setTips("es.ability.additional_costs.tips");
@@ -324,29 +368,53 @@ public class AbilityDocument implements IConfigurable {
         ConfiguratorGroup advanced = new ConfiguratorGroup("es.ability.group.advanced", true);
         advanced.setTips("es.ability.group.advanced.tips");
         advanced.addConfigurators(
-                new SelectorConfigurator<>("es.ability.instancing_policy", () -> instancingPolicy,
-                        changed(value -> instancingPolicy = value), InstancingPolicy.INSTANCED_PER_EXECUTION, true,
-                        List.of(InstancingPolicy.values()), EnumAccessor::getEnumDisplayKey)
+                new SelectorConfigurator<>(
+                                "es.ability.instancing_policy",
+                                () -> instancingPolicy,
+                                changed(value -> instancingPolicy = value),
+                                InstancingPolicy.INSTANCED_PER_EXECUTION,
+                                true,
+                                List.of(InstancingPolicy.values()),
+                                EnumAccessor::getEnumDisplayKey)
                         .setTips("es.ability.instancing_policy.tips"),
-                new SelectorConfigurator<>("es.ability.net_execution_policy", () -> netExecutionPolicy,
-                        changed(value -> netExecutionPolicy = value), NetExecutionPolicy.LOCAL_PREDICTED, true,
-                        List.of(NetExecutionPolicy.values()), EnumAccessor::getEnumDisplayKey)
+                new SelectorConfigurator<>(
+                                "es.ability.net_execution_policy",
+                                () -> netExecutionPolicy,
+                                changed(value -> netExecutionPolicy = value),
+                                NetExecutionPolicy.LOCAL_PREDICTED,
+                                true,
+                                List.of(NetExecutionPolicy.values()),
+                                EnumAccessor::getEnumDisplayKey)
                         .setTips("es.ability.net_execution_policy.tips"),
-                new SelectorConfigurator<>("es.ability.net_security_policy", () -> netSecurityPolicy,
-                        changed(value -> netSecurityPolicy = value), NetSecurityPolicy.CLIENT_OR_SERVER, true,
-                        List.of(NetSecurityPolicy.values()), EnumAccessor::getEnumDisplayKey)
+                new SelectorConfigurator<>(
+                                "es.ability.net_security_policy",
+                                () -> netSecurityPolicy,
+                                changed(value -> netSecurityPolicy = value),
+                                NetSecurityPolicy.CLIENT_OR_SERVER,
+                                true,
+                                List.of(NetSecurityPolicy.values()),
+                                EnumAccessor::getEnumDisplayKey)
                         .setTips("es.ability.net_security_policy.tips"),
-                new BooleanConfigurator("es.ability.server_respects_remote_cancellation",
-                        () -> serverRespectsRemoteAbilityCancellation,
-                        changed(value -> serverRespectsRemoteAbilityCancellation = value), true, true)
+                new BooleanConfigurator(
+                                "es.ability.server_respects_remote_cancellation",
+                                () -> serverRespectsRemoteAbilityCancellation,
+                                changed(value -> serverRespectsRemoteAbilityCancellation = value),
+                                true,
+                                true)
                         .setTips("es.ability.server_respects_remote_cancellation.tips"),
-                new BooleanConfigurator("es.ability.retrigger_instanced_ability",
-                        () -> retriggerInstancedAbility, changed(value -> retriggerInstancedAbility = value),
-                        false, true)
+                new BooleanConfigurator(
+                                "es.ability.retrigger_instanced_ability",
+                                () -> retriggerInstancedAbility,
+                                changed(value -> retriggerInstancedAbility = value),
+                                false,
+                                true)
                         .setTips("es.ability.retrigger_instanced_ability.tips"),
-                new BooleanConfigurator("es.ability.replicate_input_directly",
-                        () -> replicateInputDirectly, changed(value -> replicateInputDirectly = value),
-                        false, true)
+                new BooleanConfigurator(
+                                "es.ability.replicate_input_directly",
+                                () -> replicateInputDirectly,
+                                changed(value -> replicateInputDirectly = value),
+                                false,
+                                true)
                         .setTips("es.ability.replicate_input_directly.tips"));
         father.addConfigurators(advanced);
     }

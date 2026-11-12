@@ -1,9 +1,11 @@
 package com.lowdragmc.entitystudio.arch;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import org.junit.jupiter.api.Test;
-
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -15,10 +17,7 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>A translation takes what its English takes.</b> Minecraft formats a translated line with the arguments the code
@@ -39,7 +38,8 @@ class TranslationTest {
     @Test
     void everyTranslationTakesTheArgumentsItsEnglishTakes() throws IOException {
         JsonObject english = read(TranslationTest.class.getResourceAsStream("/assets/entitystudio/lang/en_us.json"));
-        assertTrue(english.keySet().stream().anyMatch(key -> key.startsWith("es.member.")),
+        assertTrue(
+                english.keySet().stream().anyMatch(key -> key.startsWith("es.member.")),
                 "the English on the classpath is the jar's, with the script members' in it");
         List<String> problems = new ArrayList<>();
         List<Path> translations;

@@ -5,11 +5,10 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceProviderType;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Name-based asset lookup that REFRESHES the providers before searching (throttled).
@@ -22,8 +21,7 @@ public final class AssetLookup {
     private static final long REFRESH_INTERVAL_NANOS = 500_000_000L;
     private static final Map<Resource<?>, Long> LAST_REFRESH = new IdentityHashMap<>();
 
-    private AssetLookup() {
-    }
+    private AssetLookup() {}
 
     /**
      * Resolves an asset reference. The canonical form is a serialized {@link IResourcePath}
@@ -93,10 +91,13 @@ public final class AssetLookup {
      * reached from resolve paths that run every frame.
      */
     private static void warnAmbiguous(Resource<?> resource, String ref, int matches) {
-        WarnOnce.warn("ambiguous-asset:" + resource.getName() + "/" + ref,
+        WarnOnce.warn(
+                "ambiguous-asset:" + resource.getName() + "/" + ref,
                 "asset reference '{}' ({}) matches {} assets by name and was resolved to the first. "
                         + "Re-import the source to write path references.",
-                ref, resource.getName(), matches);
+                ref,
+                resource.getName(),
+                matches);
     }
 
     /**
@@ -174,8 +175,9 @@ public final class AssetLookup {
      * All entries of the resource, refreshed first, each with the provider holding it — what a listing that says where an
      * asset comes from (built-in or a library folder) and what the panel calls it ({@code getResourceName}) reads.
      */
-    public static <T> java.util.List<com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance.ResourceEntry<T>>
-    listResourceEntries(Resource<T> resource) {
+    public static <T>
+            java.util.List<com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance.ResourceEntry<T>>
+                    listResourceEntries(Resource<T> resource) {
         refresh(resource);
         return resource.getResourceInstance().listAllResourceEntries();
     }

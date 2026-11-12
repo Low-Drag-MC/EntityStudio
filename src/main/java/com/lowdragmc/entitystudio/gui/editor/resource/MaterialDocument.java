@@ -4,11 +4,10 @@ import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
-import com.lowdragmc.entitystudio.core.material.MaterialType;
-import com.lowdragmc.entitystudio.core.material.MaterialTypes;
-import net.minecraft.nbt.CompoundTag;
 import com.lowdragmc.entitystudio.core.material.MaterialParam;
 import com.lowdragmc.entitystudio.core.material.MaterialParamType;
+import com.lowdragmc.entitystudio.core.material.MaterialType;
+import com.lowdragmc.entitystudio.core.material.MaterialTypes;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.core.material.RenderState;
 import com.lowdragmc.entitystudio.core.material.RenderStateOverrides;
@@ -29,16 +28,16 @@ import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.math.HDRColor;
-import net.minecraft.client.resources.language.I18n;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector4f;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector4f;
 
 /**
  * A material as the editor edits it: <b>rows generated from the shader's parameter schema</b>,
@@ -71,8 +70,7 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
     }
 
     /** Which kind of material this is, as the Type row offers it — every kind in {@link MaterialTypes} (doc 48 §5.2). */
-    public record KindChoice(String typeId) {
-    }
+    public record KindChoice(String typeId) {}
 
     private final String name;
     /** The kind; {@code es:shader} for a {@link MaterialData}, whose rows are the rest of this class. */
@@ -88,6 +86,7 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
     private Material unknown;
     /** A kind's settings switched away from, so switching back restores them. */
     private final Map<String, Material> rememberedKinds = new HashMap<>();
+
     private String shaderRef = BuiltinShaders.LIT_ID;
     private final Map<String, MaterialValue> params = new LinkedHashMap<>();
     /**
@@ -96,16 +95,20 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
      * parameter bound to a file or to nothing is not here.
      */
     private final Map<String, TextureSource> editingSources = new HashMap<>();
+
     @Nullable
     private BlendMode blend;
+
     @Nullable
     private Boolean twoSided;
+
     @Nullable
     private Float cutoff;
     /** A texture name typed while the source was something else, so switching back restores it. */
     private final Map<String, String> rememberedFiles = new HashMap<>();
     /** A source set up and then switched away from, by parameter and kind, so switching back restores it. */
     private final Map<String, TextureSource> rememberedSources = new HashMap<>();
+
     @Nullable
     private Runnable onStructureChanged;
 
@@ -136,7 +139,9 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         document.shaderRef = data.shaderRef();
         document.params.putAll(data.params());
         data.params().forEach((parameter, value) -> {
-            TextureSource source = value.type() == MaterialParamType.TEXTURE ? value.asTexture().source() : null;
+            TextureSource source = value.type() == MaterialParamType.TEXTURE
+                    ? value.asTexture().source()
+                    : null;
             if (source != null) {
                 document.editingSources.put(parameter, source.copy());
             }
@@ -170,7 +175,7 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         for (Map.Entry<String, MaterialValue> entry : params.entrySet()) {
             MaterialParam declared = material.shader().param(entry.getKey());
             if (declared != null && declared.type() != entry.getValue().type()) {
-                continue;   // an override recorded under a shader that typed the name differently
+                continue; // an override recorded under a shader that typed the name differently
             }
             material = material.withParam(entry.getKey(), current(entry.getKey(), entry.getValue()));
         }
@@ -178,9 +183,12 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         // now differs, agreement (and so nothing stored) when it does not
         for (Map.Entry<String, TextureSource> entry : editingSources.entrySet()) {
             MaterialParam declared = material.shader().param(entry.getKey());
-            if (!params.containsKey(entry.getKey()) && declared != null && declared.type() == MaterialParamType.TEXTURE
+            if (!params.containsKey(entry.getKey())
+                    && declared != null
+                    && declared.type() == MaterialParamType.TEXTURE
                     && declared.defaultValue().asTexture().isSource()) {
-                material = material.withParam(entry.getKey(), MaterialValue.texture(TextureBinding.of(entry.getValue())));
+                material =
+                        material.withParam(entry.getKey(), MaterialValue.texture(TextureBinding.of(entry.getValue())));
             }
         }
         return material.withBlend(blend).withTwoSided(twoSided).withCutoff(cutoff);
@@ -236,8 +244,14 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         if (!kinds.contains(new KindChoice(typeId))) {
             kinds.add(new KindChoice(typeId));
         }
-        father.addConfigurator(new SelectorConfigurator<>("es.material.type", () -> new KindChoice(typeId),
-                this::chooseKind, new KindChoice(MaterialTypes.SHADER.id()), false, kinds, MaterialDocument::kindName)
+        father.addConfigurator(new SelectorConfigurator<>(
+                        "es.material.type",
+                        () -> new KindChoice(typeId),
+                        this::chooseKind,
+                        new KindChoice(MaterialTypes.SHADER.id()),
+                        false,
+                        kinds,
+                        MaterialDocument::kindName)
                 .setTips("es.material.type.tip"));
         if (!typeId.equals(MaterialTypes.SHADER.id())) {
             if (configured instanceof IConfigurable rows) {
@@ -245,26 +259,32 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
             }
             return;
         }
-        List<String> shaders = new ArrayList<>(Shaders.all().stream().map(ShaderDescription::id).toList());
+        List<String> shaders = new ArrayList<>(
+                Shaders.all().stream().map(ShaderDescription::id).toList());
         boolean installed = shaders.contains(shaderRef);
         if (!installed) {
             shaders.add(shaderRef);
         }
-        father.addConfigurator(new SelectorConfigurator<>("es.material.shader",
-                () -> shaderRef,
-                id -> {
-                    if (id != null && !id.equals(shaderRef)) {
-                        shaderRef = id;
-                        // a copy of the old shader's default source is not an override under the new one
-                        editingSources.keySet().removeIf(parameter -> !params.containsKey(parameter));
-                        if (onStructureChanged != null) {
-                            onStructureChanged.run();
-                        }
-                    }
-                },
-                BuiltinShaders.LIT_ID, false, shaders, MaterialDocument::shaderName).setTips("es.material.shader.tip"));
+        father.addConfigurator(new SelectorConfigurator<>(
+                        "es.material.shader",
+                        () -> shaderRef,
+                        id -> {
+                            if (id != null && !id.equals(shaderRef)) {
+                                shaderRef = id;
+                                // a copy of the old shader's default source is not an override under the new one
+                                editingSources.keySet().removeIf(parameter -> !params.containsKey(parameter));
+                                if (onStructureChanged != null) {
+                                    onStructureChanged.run();
+                                }
+                            }
+                        },
+                        BuiltinShaders.LIT_ID,
+                        false,
+                        shaders,
+                        MaterialDocument::shaderName)
+                .setTips("es.material.shader.tip"));
         if (!installed) {
-            return;   // its parameters and defaults are unknown here; toData keeps the overrides as they are
+            return; // its parameters and defaults are unknown here; toData keeps the overrides as they are
         }
 
         ConfiguratorGroup parameters = new ConfiguratorGroup("es.material.parameters");
@@ -277,22 +297,34 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         ConfiguratorGroup state = new ConfiguratorGroup("es.material.render_state");
         state.setCollapse(false);
         RenderState defaults = shader().defaults();
-        state.addConfigurator(new SelectorConfigurator<>("es.material.blend",
-                () -> blend != null ? blend : defaults.blend(),
-                value -> blend = value == null || value == defaults.blend() ? null : value,
-                defaults.blend(), false, List.of(BlendMode.values()), EnumAccessor::getEnumDisplayKey)
+        state.addConfigurator(new SelectorConfigurator<>(
+                        "es.material.blend",
+                        () -> blend != null ? blend : defaults.blend(),
+                        value -> blend = value == null || value == defaults.blend() ? null : value,
+                        defaults.blend(),
+                        false,
+                        List.of(BlendMode.values()),
+                        EnumAccessor::getEnumDisplayKey)
                 .setTips("es.material.blend.tip"));
-        state.addConfigurator(new BooleanConfigurator("es.material.two_sided",
-                () -> twoSided != null ? twoSided : defaults.twoSided(),
-                value -> twoSided = value == null || value == defaults.twoSided() ? null : value,
-                defaults.twoSided(), false).setTips("es.material.two_sided.tip"));
-        state.addConfigurator(new NumberConfigurator("es.material.cutoff",
-                () -> cutoff != null ? cutoff : defaults.cutoff(),
-                value -> {
-                    float f = value.floatValue();
-                    cutoff = f == defaults.cutoff() ? null : f;
-                },
-                defaults.cutoff(), false).setRange(0f, 1f).setWheel(0.05f).setTips("es.material.cutoff.tip"));
+        state.addConfigurator(new BooleanConfigurator(
+                        "es.material.two_sided",
+                        () -> twoSided != null ? twoSided : defaults.twoSided(),
+                        value -> twoSided = value == null || value == defaults.twoSided() ? null : value,
+                        defaults.twoSided(),
+                        false)
+                .setTips("es.material.two_sided.tip"));
+        state.addConfigurator(new NumberConfigurator(
+                        "es.material.cutoff",
+                        () -> cutoff != null ? cutoff : defaults.cutoff(),
+                        value -> {
+                            float f = value.floatValue();
+                            cutoff = f == defaults.cutoff() ? null : f;
+                        },
+                        defaults.cutoff(),
+                        false)
+                .setRange(0f, 1f)
+                .setWheel(0.05f)
+                .setTips("es.material.cutoff.tip"));
         father.addConfigurator(state);
     }
 
@@ -301,43 +333,60 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         switch (param.type()) {
             case TEXTURE -> addTextureRows(group, label, param);
             // the HDR picker: a colour parameter is Unreal's FLinearColor, and an emission past 1 is what makes it glow
-            case COLOR -> group.addConfigurator(new HDRColorConfigurator(label,
-                    () -> hdr(effective(param).floats()),
-                    value -> {
-                        Vector4f rgba = value.toVector4f();
-                        set(param, MaterialValue.color(new float[]{rgba.x, rgba.y, rgba.z, rgba.w}));
-                    },
-                    hdr(param.defaultValue().floats()), false, true).setTips(tip(param)));
+            case COLOR ->
+                group.addConfigurator(new HDRColorConfigurator(
+                                label,
+                                () -> hdr(effective(param).floats()),
+                                value -> {
+                                    Vector4f rgba = value.toVector4f();
+                                    set(param, MaterialValue.color(new float[] {rgba.x, rgba.y, rgba.z, rgba.w}));
+                                },
+                                hdr(param.defaultValue().floats()),
+                                false,
+                                true)
+                        .setTips(tip(param)));
             case FLOAT -> {
-                NumberConfigurator row = new NumberConfigurator(label,
+                NumberConfigurator row = new NumberConfigurator(
+                        label,
                         () -> effective(param).asFloat(),
                         value -> set(param, MaterialValue.scalar(value.floatValue())),
-                        param.defaultValue().asFloat(), false);
+                        param.defaultValue().asFloat(),
+                        false);
                 if (param.max() > param.min()) {
                     row.setRange(param.min(), param.max()).setWheel((param.max() - param.min()) / 20f);
                 }
                 group.addConfigurator(row.setTips(tip(param)));
             }
-            case INT -> group.addConfigurator(new NumberConfigurator(label,
-                    () -> effective(param).asInt(),
-                    value -> set(param, MaterialValue.integer(value.intValue())),
-                    param.defaultValue().asInt(), false).setTips(tip(param)));
-            case BOOL -> group.addConfigurator(new BooleanConfigurator(label,
-                    () -> effective(param).asBool(),
-                    value -> set(param, MaterialValue.bool(value)),
-                    param.defaultValue().asBool(), false).setTips(tip(param)));
+            case INT ->
+                group.addConfigurator(new NumberConfigurator(
+                                label,
+                                () -> effective(param).asInt(),
+                                value -> set(param, MaterialValue.integer(value.intValue())),
+                                param.defaultValue().asInt(),
+                                false)
+                        .setTips(tip(param)));
+            case BOOL ->
+                group.addConfigurator(new BooleanConfigurator(
+                                label,
+                                () -> effective(param).asBool(),
+                                value -> set(param, MaterialValue.bool(value)),
+                                param.defaultValue().asBool(),
+                                false)
+                        .setTips(tip(param)));
             case VEC2, VEC3, VEC4 -> {
                 String[] axes = {"x", "y", "z", "w"};
                 for (int i = 0; i < param.type().floats(); i++) {
                     int axis = i;
-                    group.addConfigurator(new NumberConfigurator(label + "." + axes[i],
+                    group.addConfigurator(new NumberConfigurator(
+                            label + "." + axes[i],
                             () -> effective(param).floats()[axis],
                             value -> {
                                 float[] floats = effective(param).floats();
                                 floats[axis] = value.floatValue();
                                 set(param, MaterialValue.numeric(param.type(), floats));
                             },
-                            param.defaultValue().floats()[axis], false));
+                            param.defaultValue().floats()[axis],
+                            false));
                 }
             }
         }
@@ -382,18 +431,27 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         if (!choices.contains(chosen)) {
             choices.add(chosen);
         }
-        group.addConfigurator(new SelectorConfigurator<>(label, () -> choiceOf(param), choice -> choose(param, choice),
-                SourceChoice.FILE, false, choices, MaterialDocument::choiceName)
+        group.addConfigurator(new SelectorConfigurator<>(
+                        label,
+                        () -> choiceOf(param),
+                        choice -> choose(param, choice),
+                        SourceChoice.FILE,
+                        false,
+                        choices,
+                        MaterialDocument::choiceName)
                 .setTips("es.material.texture_source.tip"));
         if (chosen.isFile()) {
-            group.addConfigurator(new StringConfigurator("es.material.texture",
-                    () -> effective(param).asTexture().ref(),
-                    typed -> {
-                        String value = typed == null ? "" : typed.trim();
-                        rememberedFiles.put(param.name(), value);
-                        set(param, MaterialValue.texture(TextureBinding.named(value)));
-                    },
-                    "", false).setTips("es.material.texture.tip"));
+            group.addConfigurator(new StringConfigurator(
+                            "es.material.texture",
+                            () -> effective(param).asTexture().ref(),
+                            typed -> {
+                                String value = typed == null ? "" : typed.trim();
+                                rememberedFiles.put(param.name(), value);
+                                set(param, MaterialValue.texture(TextureBinding.named(value)));
+                            },
+                            "",
+                            false)
+                    .setTips("es.material.texture.tip"));
             return;
         }
         TextureSource editing = editingSources.get(param.name());
@@ -404,7 +462,9 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
 
     private SourceChoice choiceOf(MaterialParam param) {
         TextureSource editing = editingSources.get(param.name());
-        return editing == null ? SourceChoice.FILE : new SourceChoice(editing.type().id());
+        return editing == null
+                ? SourceChoice.FILE
+                : new SourceChoice(editing.type().id());
     }
 
     /** Binds a parameter to a file by name or to a fresh — or remembered — source of a kind. */
@@ -451,7 +511,7 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
             // a remembered material of a kind with no rows comes back as it was read, uneditable
             next = remembered != null ? remembered : freshOf(choice.typeId());
             if (remembered == null && !(next instanceof IConfigurable)) {
-                return;   // a kind with no rows to edit it with — not offered, see editableKinds
+                return; // a kind with no rows to edit it with — not offered, see editableKinds
             }
         }
         if (configured != null) {
@@ -479,8 +539,11 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
             return type.read(name, new CompoundTag());
         } catch (RuntimeException e) {
             // an add-on's reader is only promised what its writer wrote, and empty settings may not be that
-            WarnOnce.warn("material-kind-fresh:" + typeId,
-                    "material kind '{}' cannot be made from empty settings, so it is not offered: {}", typeId, e.toString());
+            WarnOnce.warn(
+                    "material-kind-fresh:" + typeId,
+                    "material kind '{}' cannot be made from empty settings, so it is not offered: {}",
+                    typeId,
+                    e.toString());
             return null;
         }
     }
@@ -541,7 +604,7 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
 
     @Override
     public String toString() {
-        return "MaterialDocument(" + name + " on " + shaderRef + ", overrides " + params.keySet()
-                + ", state " + Arrays.asList(blend, twoSided, cutoff) + ")";
+        return "MaterialDocument(" + name + " on " + shaderRef + ", overrides " + params.keySet() + ", state "
+                + Arrays.asList(blend, twoSided, cutoff) + ")";
     }
 }

@@ -9,13 +9,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What an import said</b>, as a dialog: a summary, then every finding.
@@ -32,8 +31,7 @@ public final class ImportReport {
     private static final int WIDTH = 320;
     private static final int LIST_HEIGHT = 200;
 
-    private ImportReport() {
-    }
+    private ImportReport() {}
 
     /**
      * Findings of one severity and code, in the order they were first made.
@@ -53,7 +51,8 @@ public final class ImportReport {
     public static List<Line> fold(List<ImportIssue> issues) {
         Map<String, Line> lines = new LinkedHashMap<>();
         for (ImportIssue issue : issues) {
-            lines.merge(issue.severity() + "/" + issue.code(),
+            lines.merge(
+                    issue.severity() + "/" + issue.code(),
                     new Line(issue.severity(), issue.code(), issue.message(), 1),
                     (first, again) -> new Line(first.severity(), first.code(), first.message(), first.count() + 1));
         }
@@ -65,8 +64,8 @@ public final class ImportReport {
      *
      * @param summary what happened, one line each — "Imported 3 clips into …", or why nothing was
      */
-    public static Dialog show(@Nullable ModularUI ui, Component title, List<Component> summary,
-                              List<ImportIssue> issues) {
+    public static Dialog show(
+            @Nullable ModularUI ui, Component title, List<Component> summary, List<ImportIssue> issues) {
         Dialog dialog = new Dialog();
         dialog.setId("es_import_report");
         dialog.overlay.layout(layout -> {
@@ -99,8 +98,10 @@ public final class ImportReport {
             body.addChild(list);
         }
         dialog.addContent(body);
-        dialog.addButton(new Button().setOnClick(e -> dialog.close())
-                .setText("ldlib.gui.tips.confirm").addClass("__confirm-button__"));
+        dialog.addButton(new Button()
+                .setOnClick(e -> dialog.close())
+                .setText("ldlib.gui.tips.confirm")
+                .addClass("__confirm-button__"));
         dialog.show(ui);
         return dialog;
     }
@@ -108,7 +109,8 @@ public final class ImportReport {
     /** A label that wraps inside its parent's width and grows as tall as its text. */
     static Label wrapped(Component text, Horizontal align) {
         Label label = new Label();
-        label.textStyle(style -> style.textWrap(TextWrap.WRAP).adaptiveHeight(true).textAlignHorizontal(align));
+        label.textStyle(
+                style -> style.textWrap(TextWrap.WRAP).adaptiveHeight(true).textAlignHorizontal(align));
         label.setText(text);
         label.layout(layout -> layout.widthPercent(100));
         return label;

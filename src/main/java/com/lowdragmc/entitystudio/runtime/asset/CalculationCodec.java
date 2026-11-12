@@ -3,12 +3,11 @@ package com.lowdragmc.entitystudio.runtime.asset;
 import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
 import com.lowdragmc.entitystudio.core.effects.CalculationDef;
 import com.lowdragmc.entitystudio.core.effects.CalculationSettings;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>An {@code es_calculation} on disk</b>:
@@ -28,8 +27,7 @@ public final class CalculationCodec {
     public static final String GRAPH = "graph";
     private static final String SETTINGS = "settings";
 
-    private CalculationCodec() {
-    }
+    private CalculationCodec() {}
 
     public static CompoundTag write(CalculationDef calculation) {
         CompoundTag tag = new CompoundTag();

@@ -1,9 +1,13 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -16,11 +20,6 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.function.Predicate;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>A real thrown projectile, against a collider, on a body that is moving</b>.
@@ -51,8 +50,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class ProjectileColliderGameTest {
 
-    private ProjectileColliderGameTest() {
-    }
+    private ProjectileColliderGameTest() {}
 
     private static final String BATCH = "collider";
 
@@ -81,8 +79,7 @@ public final class ProjectileColliderGameTest {
         ball.setPos(pig.getX(), y, pig.getZ() + fromZ);
         // a whole tick of movement, straight at the volume
         ball.setDeltaMovement(new Vec3(0.0, 0.0, -fromZ * 1.2));
-        return net.minecraft.world.entity.projectile.ProjectileUtil
-                .getHitResultOnMoveVector(ball, THROWABLE);
+        return net.minecraft.world.entity.projectile.ProjectileUtil.getHitResultOnMoveVector(ball, THROWABLE);
     }
 
     /**
@@ -105,8 +102,7 @@ public final class ProjectileColliderGameTest {
 
         HitResult first = throwAt(helper, pig, 2.0);
         assertTrue(helper, "the snowball met something", first.getType() == HitResult.Type.ENTITY);
-        assertEq(helper, "and it is the body the volume belongs to", pig,
-                ((EntityHitResult) first).getEntity());
+        assertEq(helper, "and it is the body the volume belongs to", pig, ((EntityHitResult) first).getEntity());
 
         // ⚠️ The body steps aside; the snowball is thrown at where it WAS. A volume that did not
         // follow would still be sitting there and this would still report a hit.
@@ -118,17 +114,16 @@ public final class ProjectileColliderGameTest {
         Snowball ball = new Snowball(EntityType.SNOWBALL, helper.getLevel());
         ball.setPos(wasX, pig.getY() + 4.0, wasZ + 2.0);
         ball.setDeltaMovement(new Vec3(0.0, 0.0, -2.4));
-        HitResult atTheOldPlace = net.minecraft.world.entity.projectile.ProjectileUtil
-                .getHitResultOnMoveVector(ball, THROWABLE);
-        assertTrue(helper, "nothing is left where the body used to be",
-                atTheOldPlace.getType() != HitResult.Type.ENTITY);
+        HitResult atTheOldPlace =
+                net.minecraft.world.entity.projectile.ProjectileUtil.getHitResultOnMoveVector(ball, THROWABLE);
+        assertTrue(
+                helper, "nothing is left where the body used to be", atTheOldPlace.getType() != HitResult.Type.ENTITY);
 
         // ...and it is hittable at the new place, which says the volume moved rather than vanished
         HitResult atTheNewPlace = throwAt(helper, pig, 2.0);
-        assertTrue(helper, "and it is hittable where the body now is",
-                atTheNewPlace.getType() == HitResult.Type.ENTITY);
-        assertEq(helper, "still the same body", pig,
-                ((EntityHitResult) atTheNewPlace).getEntity());
+        assertTrue(
+                helper, "and it is hittable where the body now is", atTheNewPlace.getType() == HitResult.Type.ENTITY);
+        assertEq(helper, "still the same body", pig, ((EntityHitResult) atTheNewPlace).getEntity());
         helper.succeed();
     }
 
@@ -190,26 +185,32 @@ public final class ProjectileColliderGameTest {
         Pig bystander = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 3));
         bystander.setPos(volumeAt.x, volumeAt.y - 0.6, volumeAt.z);
         bystander.setDeltaMovement(Vec3.ZERO);
-        assertTrue(helper, "the two bodies are far enough apart to be told apart",
+        assertTrue(
+                helper,
+                "the two bodies are far enough apart to be told apart",
                 carrier.position().distanceTo(bystander.position()) > 2.0);
 
         Vec3 from = new Vec3(volumeAt.x, volumeAt.y + 9.4, volumeAt.z);
         double toBoxTop = from.y - (bystander.getBoundingBox().maxY + 0.3);
         double toVolume = from.y - volumeAt.y;
         double toFeet = from.y - bystander.getY();
-        assertTrue(helper, "vanilla's true clip (" + toBoxTop + ") is nearer than our volume ("
-                        + toVolume + "), which is nearer than its feet (" + toFeet + ")",
+        assertTrue(
+                helper,
+                "vanilla's true clip (" + toBoxTop + ") is nearer than our volume (" + toVolume
+                        + "), which is nearer than its feet (" + toFeet + ")",
                 toBoxTop < toVolume && toVolume < toFeet);
 
         Snowball ball = new Snowball(EntityType.SNOWBALL, helper.getLevel());
         ball.setPos(from.x, from.y, from.z);
-        ball.setDeltaMovement(new Vec3(0.0, -12.0, 0.0));   // past all three in one tick
-        HitResult hit = net.minecraft.world.entity.projectile.ProjectileUtil
-                .getHitResultOnMoveVector(ball, THROWABLE);
+        ball.setDeltaMovement(new Vec3(0.0, -12.0, 0.0)); // past all three in one tick
+        HitResult hit = net.minecraft.world.entity.projectile.ProjectileUtil.getHitResultOnMoveVector(ball, THROWABLE);
 
         assertTrue(helper, "the snowball met something", hit.getType() == HitResult.Type.ENTITY);
-        assertEq(helper, "and it is the body vanilla clipped first, not the collider behind it",
-                bystander, ((EntityHitResult) hit).getEntity());
+        assertEq(
+                helper,
+                "and it is the body vanilla clipped first, not the collider behind it",
+                bystander,
+                ((EntityHitResult) hit).getEntity());
         helper.succeed();
     }
 
@@ -227,14 +228,15 @@ public final class ProjectileColliderGameTest {
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         ColliderComponent collider = target(helper, pig);
-        assertTrue(helper, "it starts hittable",
-                throwAt(helper, pig, 2.0).getType() == HitResult.Type.ENTITY);
+        assertTrue(helper, "it starts hittable", throwAt(helper, pig, 2.0).getType() == HitResult.Type.ENTITY);
 
-        collider.setResponse(CollisionChannels.VANILLA_AIM_ID,
-                com.lowdragmc.entitystudio.core.collision.ChannelResponse.IGNORE);
+        collider.setResponse(
+                CollisionChannels.VANILLA_AIM_ID, com.lowdragmc.entitystudio.core.collision.ChannelResponse.IGNORE);
         ESGameTestHelpers.tick(pig);
 
-        assertTrue(helper, "and stops being so when it opts out",
+        assertTrue(
+                helper,
+                "and stops being so when it opts out",
                 throwAt(helper, pig, 2.0).getType() != HitResult.Type.ENTITY);
         helper.succeed();
     }

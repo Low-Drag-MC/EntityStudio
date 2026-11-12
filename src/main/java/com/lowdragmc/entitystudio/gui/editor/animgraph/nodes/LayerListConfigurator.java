@@ -5,11 +5,10 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBone
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
-import net.minecraft.network.chat.Component;
-
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
 
 /**
  * The <b>layers</b> of a Layered Blend Per Bone node, as a list you add to, remove from and
@@ -65,7 +64,9 @@ public class LayerListConfigurator extends ArrayConfiguratorGroup<Layer> {
     }
 
     public LayerListConfigurator(LayeredBlendPerBoneEditorNode node) {
-        super("es.node.option.layers", false,
+        super(
+                "es.node.option.layers",
+                false,
                 // Read from the node every time. The options are the single source of truth and a
                 // cached list would be a second one to drift from them.
                 node::layers,
@@ -87,19 +88,19 @@ public class LayerListConfigurator extends ArrayConfiguratorGroup<Layer> {
         this.builtForMasks = node.usesBlendMasks();
     }
 
-    private static Configurator layerConfigurator(LayeredBlendPerBoneEditorNode node,
-                                                  Supplier<Layer> get, Consumer<Layer> set) {
+    private static Configurator layerConfigurator(
+            LayeredBlendPerBoneEditorNode node, Supplier<Layer> get, Consumer<Layer> set) {
         Configurator row;
         if (node.usesBlendMasks()) {
             row = ConfiguratorLayouts.shrinkLabel(BlendProfileOptions.selector(
-                    "es.node.option.blend_mask", node,
+                    "es.node.option.blend_mask",
+                    node,
                     () -> get.get().mask(),
                     name -> set.accept(get.get().withMask(name)),
                     BlendProfileMode.BLEND_MASK));
         } else {
-            row = new BranchFilterConfigurator(node,
-                    () -> get.get().bones(),
-                    bones -> set.accept(get.get().withBones(bones)));
+            row = new BranchFilterConfigurator(
+                    node, () -> get.get().bones(), bones -> set.accept(get.get().withBones(bones)));
         }
         // ⚠️ Which layer this row is. Without it a two-layer node draws two headers both reading
         // "Bones" and nothing anywhere says which of Blend 0 / Blend 1 either belongs to. The number
@@ -107,8 +108,8 @@ public class LayerListConfigurator extends ArrayConfiguratorGroup<Layer> {
         // changed, which is exactly when the label is stale.
         int index = get.get().origin();
         if (index >= 0) {
-            row.setLabel(Component.translatable(node.usesBlendMasks()
-                    ? "es.node.option.blend_mask.layer" : "es.node.option.branch_filter.layer",
+            row.setLabel(Component.translatable(
+                    node.usesBlendMasks() ? "es.node.option.blend_mask.layer" : "es.node.option.branch_filter.layer",
                     index));
         }
         return row;

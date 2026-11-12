@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
@@ -13,14 +16,10 @@ import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-import org.junit.jupiter.api.Test;
-
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 /**
  * Root motion through a Blend Space — the parity a locomotion blend space needs and that a
@@ -40,17 +39,24 @@ public class BlendSpaceRootMotionTest {
      * in the shape the importer produces: the pose track is pinned, the travel lives in the track.
      */
     private static Clip walker(String name, float distance, float duration) {
-        Track inPlace = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0, duration}, new float[]{0, 0, 0, 0, 0, 0});
-        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0, duration}, new float[]{0, 0, 0, 0, 0, distance});
-        return new Clip(name, duration, true, new Track[]{inPlace}, Clip.NO_NOTIFIES,
-                new RootMotionTrack(travel, duration));
+        Track inPlace =
+                new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0, duration}, new float[] {
+                    0, 0, 0, 0, 0, 0
+                });
+        Track travel =
+                new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0, duration}, new float[] {
+                    0, 0, 0, 0, 0, distance
+                });
+        return new Clip(
+                name, duration, true, new Track[] {inPlace}, Clip.NO_NOTIFIES, new RootMotionTrack(travel, duration));
     }
 
     /** Two samples on a Speed axis: slow travels 1/cycle, fast travels 4/cycle. */
     private static BlendSpace space() {
-        return new BlendSpace("locomotion", new BlendSpace.Axis("Speed", 0f, 100f), null,
+        return new BlendSpace(
+                "locomotion",
+                new BlendSpace.Axis("Speed", 0f, 100f),
+                null,
                 List.of(new BlendSpace.Sample("slow", 0f, 0f), new BlendSpace.Sample("fast", 100f, 0f)));
     }
 
@@ -70,8 +76,8 @@ public class BlendSpaceRootMotionTest {
             byName.put(clip.name(), clip);
         }
         BlendSpace space = space();
-        AnimGraphBinding binding = AnimGraphBinding.bind(result.graph(), skeleton3(), byName::get,
-                name -> name.equals(space.name()) ? space : null);
+        AnimGraphBinding binding = AnimGraphBinding.bind(
+                result.graph(), skeleton3(), byName::get, name -> name.equals(space.name()) ? space : null);
         assertTrue(binding.diagnostics().isEmpty(), () -> "binding: " + binding.diagnostics());
         return binding.newInstance();
     }
@@ -102,8 +108,8 @@ public class BlendSpaceRootMotionTest {
 
     @Test
     void singleSampleDrivesOwnerLikeASequencePlayer() {
-        AnimGraphInstance instance = instance(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
-                walker("slow", 1f, 1f), walker("fast", 4f, 1f));
+        AnimGraphInstance instance =
+                instance(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, walker("slow", 1f, 1f), walker("fast", 4f, 1f));
         setSpeed(instance, 0f);
         // exactly one cycle of the slow sample: one cycle of its travel reaches the owner
         assertEquals(1f, travel(instance, 0.1f, 10), EPS);
@@ -111,9 +117,9 @@ public class BlendSpaceRootMotionTest {
 
     @Test
     void blendedSpeedIsTheWeightedSpeed() {
-        AnimGraphInstance instance = instance(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
-                walker("slow", 1f, 1f), walker("fast", 4f, 1f));
-        setSpeed(instance, 50f);   // half and half
+        AnimGraphInstance instance =
+                instance(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, walker("slow", 1f, 1f), walker("fast", 4f, 1f));
+        setSpeed(instance, 50f); // half and half
         // both cycles are 1s long, so one cycle of the blend = 0.5×1 + 0.5×4
         assertEquals(2.5f, travel(instance, 0.1f, 10), EPS);
     }
@@ -124,8 +130,8 @@ public class BlendSpaceRootMotionTest {
      */
     @Test
     void unequalDurationsMoveAtTheBlendedRateNotEitherClipsRate() {
-        AnimGraphInstance instance = instance(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
-                walker("slow", 1f, 2f), walker("fast", 4f, 1f));
+        AnimGraphInstance instance =
+                instance(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, walker("slow", 1f, 2f), walker("fast", 4f, 1f));
         setSpeed(instance, 50f);
         // blended duration = 1.5s; over one blended cycle each sample contributes its own full
         // cycle of travel at its own weight: 0.5×1 + 0.5×4 = 2.5
@@ -134,8 +140,8 @@ public class BlendSpaceRootMotionTest {
 
     @Test
     void modesThatDoNotDriveTheOwnerContributeNothing() {
-        AnimGraphInstance instance = instance(RootMotionMode.IGNORE_ROOT_MOTION,
-                walker("slow", 1f, 1f), walker("fast", 4f, 1f));
+        AnimGraphInstance instance =
+                instance(RootMotionMode.IGNORE_ROOT_MOTION, walker("slow", 1f, 1f), walker("fast", 4f, 1f));
         setSpeed(instance, 50f);
         assertEquals(0f, travel(instance, 0.1f, 10), EPS);
     }
@@ -143,8 +149,8 @@ public class BlendSpaceRootMotionTest {
     /** The default mode extracts only from montages, so an AnimGraph blend space must not move the owner. */
     @Test
     void montagesOnlyLeavesTheBlendSpaceAlone() {
-        AnimGraphInstance instance = instance(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
-                walker("slow", 1f, 1f), walker("fast", 4f, 1f));
+        AnimGraphInstance instance =
+                instance(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY, walker("slow", 1f, 1f), walker("fast", 4f, 1f));
         setSpeed(instance, 50f);
         assertEquals(0f, travel(instance, 0.1f, 10), EPS);
     }
@@ -155,8 +161,10 @@ public class BlendSpaceRootMotionTest {
      */
     @Test
     void montagesOnlyStillHandsTheBlendedTravelToTheGraph() {
-        AnimGraphInstance instance = instance(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
-                walker("slow", 1f, 1f).withRootMotionEnabled(true), walker("fast", 4f, 1f).withRootMotionEnabled(true));
+        AnimGraphInstance instance = instance(
+                RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+                walker("slow", 1f, 1f).withRootMotionEnabled(true),
+                walker("fast", 4f, 1f).withRootMotionEnabled(true));
         setSpeed(instance, 50f);
         instance.update(0f);
         instance.update(0.1f);
@@ -166,8 +174,10 @@ public class BlendSpaceRootMotionTest {
         assertFalse(instance.consumeRootMotion(new float[4]), "none of it for the owner");
 
         // a sample that leaves Enable Root Motion off hands the graph nothing — Unreal's HasRootMotion
-        AnimGraphInstance half = instance(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
-                walker("slow", 1f, 1f), walker("fast", 4f, 1f).withRootMotionEnabled(true));
+        AnimGraphInstance half = instance(
+                RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+                walker("slow", 1f, 1f),
+                walker("fast", 4f, 1f).withRootMotionEnabled(true));
         setSpeed(half, 50f);
         half.update(0f);
         half.update(0.1f);
@@ -179,10 +189,10 @@ public class BlendSpaceRootMotionTest {
 
     @Test
     void montagesOnlyPutsBlendedTravelBackIntoThePose() {
-        AnimGraphInstance instance = instance(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
-                walker("slow", 1f, 1f), walker("fast", 4f, 1f));
+        AnimGraphInstance instance =
+                instance(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY, walker("slow", 1f, 1f), walker("fast", 4f, 1f));
         setSpeed(instance, 50f);
-        instance.update(0.5f);        // half a cycle
+        instance.update(0.5f); // half a cycle
         // halfway through, slow is at 0.5 and fast at 2.0; the blend is their weighted sum
         assertEquals(1.25f, poseRootZ(instance), EPS);
     }
@@ -194,14 +204,18 @@ public class BlendSpaceRootMotionTest {
      */
     @Test
     void aForceLockedSampleKeepsItsShareOfTheBlendOnTheSpot() {
-        AnimGraphInstance instance = instance(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
-                walker("slow", 1f, 1f), walker("fast", 4f, 1f).withForceRootLock(true));
+        AnimGraphInstance instance = instance(
+                RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+                walker("slow", 1f, 1f),
+                walker("fast", 4f, 1f).withForceRootLock(true));
         setSpeed(instance, 50f);
         instance.update(0.5f);
         assertEquals(0.25f, poseRootZ(instance), EPS);
 
-        AnimGraphInstance both = instance(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
-                walker("slow", 1f, 1f).withForceRootLock(true), walker("fast", 4f, 1f).withForceRootLock(true));
+        AnimGraphInstance both = instance(
+                RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+                walker("slow", 1f, 1f).withForceRootLock(true),
+                walker("fast", 4f, 1f).withForceRootLock(true));
         setSpeed(both, 50f);
         both.update(0.5f);
         assertEquals(0f, poseRootZ(both), EPS, "every sample locked: on the spot");
@@ -214,14 +228,16 @@ public class BlendSpaceRootMotionTest {
      */
     @Test
     void aForceLockedSampleHoldsItsClimbBeforeItIsBlended() {
-        AnimGraphInstance free = instance(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
-                climber("slow", 2f, 1f), climber("fast", 4f, 1f));
+        AnimGraphInstance free = instance(
+                RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY, climber("slow", 2f, 1f), climber("fast", 4f, 1f));
         setSpeed(free, 50f);
         free.update(0.5f);
         assertEquals(0.5f * 1f + 0.5f * 2f, poseRootY(free), EPS, "the control: both climbing");
 
-        AnimGraphInstance locked = instance(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
-                climber("slow", 2f, 1f), climber("fast", 4f, 1f).withForceRootLock(true));
+        AnimGraphInstance locked = instance(
+                RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+                climber("slow", 2f, 1f),
+                climber("fast", 4f, 1f).withForceRootLock(true));
         setSpeed(locked, 50f);
         locked.update(0.5f);
         assertEquals(0.5f * 1f, poseRootY(locked), EPS);
@@ -229,12 +245,16 @@ public class BlendSpaceRootMotionTest {
 
     /** A looping clip whose root climbs {@code rise} in its pose each cycle, travelling nowhere — a height-kept import. */
     private static Clip climber(String name, float rise, float duration) {
-        Track inPose = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0, duration}, new float[]{0, 0, 0, 0, rise, 0});
-        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0, duration}, new float[]{0, 0, 0, 0, 0, 0});
-        return new Clip(name, duration, true, new Track[]{inPose}, Clip.NO_NOTIFIES,
-                new RootMotionTrack(travel, duration));
+        Track inPose =
+                new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0, duration}, new float[] {
+                    0, 0, 0, 0, rise, 0
+                });
+        Track travel =
+                new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0, duration}, new float[] {
+                    0, 0, 0, 0, 0, 0
+                });
+        return new Clip(
+                name, duration, true, new Track[] {inPose}, Clip.NO_NOTIFIES, new RootMotionTrack(travel, duration));
     }
 
     private static float poseRootY(AnimGraphInstance instance) {
@@ -245,8 +265,8 @@ public class BlendSpaceRootMotionTest {
 
     @Test
     void drivingTheOwnerRemovesTravelFromThePose() {
-        AnimGraphInstance instance = instance(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
-                walker("slow", 1f, 1f), walker("fast", 4f, 1f));
+        AnimGraphInstance instance =
+                instance(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, walker("slow", 1f, 1f), walker("fast", 4f, 1f));
         setSpeed(instance, 50f);
         instance.update(0.5f);
         // extracted means extracted: the character stays put inside the component

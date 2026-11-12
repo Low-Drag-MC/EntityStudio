@@ -20,11 +20,15 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 public final class InputAlphaBoolBlend {
 
     @Configurable(name = "es.skeletal_control.blend_in_time", tips = "es.skeletal_control.blend_in_time.tips")
-    @ConfigNumber(range = {0, 10}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 10},
+            wheel = 0.05)
     public float blendInTime = 0f;
 
     @Configurable(name = "es.skeletal_control.blend_out_time", tips = "es.skeletal_control.blend_out_time.tips")
-    @ConfigNumber(range = {0, 10}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 10},
+            wheel = 0.05)
     public float blendOutTime = 0f;
 
     @Configurable(name = "es.skeletal_control.blend_option", tips = "es.skeletal_control.blend_option.tips")

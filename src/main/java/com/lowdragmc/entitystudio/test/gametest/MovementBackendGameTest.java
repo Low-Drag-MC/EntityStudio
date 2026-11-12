@@ -1,11 +1,14 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
@@ -20,9 +23,6 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * The backend seam, and the property client prediction is built out of.
  *
@@ -36,8 +36,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class MovementBackendGameTest {
 
-    private MovementBackendGameTest() {
-    }
+    private MovementBackendGameTest() {}
 
     /**
      * Long enough for acceleration, a direction change and a jump; short enough to stay off the wall.
@@ -50,6 +49,7 @@ public final class MovementBackendGameTest {
      * coming back silently.
      */
     private static final int WARMUP = 4;
+
     private static final int AFTER = 6;
 
     /**
@@ -59,10 +59,8 @@ public final class MovementBackendGameTest {
      * block. {@code assertEq((float) a, (float) b, 1e-6f)} is therefore not a tight comparison, it is
      * no comparison at all — and it was the other reason these tests were green. Subtract first.
      */
-    private static void assertSamePlace(GameTestHelper helper, String label,
-                                        double expected, double actual) {
-        assertEq(helper, label + " (off by " + (actual - expected) + ")",
-                0f, (float) (actual - expected), 1e-6f);
+    private static void assertSamePlace(GameTestHelper helper, String label, double expected, double actual) {
+        assertEq(helper, label + " (off by " + (actual - expected) + ")", 0f, (float) (actual - expected), 1e-6f);
     }
 
     /**
@@ -70,8 +68,11 @@ public final class MovementBackendGameTest {
      * never touched.
      */
     private static void assertNeverHitTheWall(GameTestHelper helper, boolean hit) {
-        assertTrue(helper, "it must not have run into the test barrier — everything else asserted "
-                + "here is trivially true once two movers are both pressed against it", !hit);
+        assertTrue(
+                helper,
+                "it must not have run into the test barrier — everything else asserted "
+                        + "here is trivially true once two movers are both pressed against it",
+                !hit);
     }
 
     private static StudioEntity spawnMover(GameTestHelper helper, BlockPos at) {
@@ -117,8 +118,7 @@ public final class MovementBackendGameTest {
         assertEq(helper, "and asking did not move the body", standing + 0.25, entity.getY(), 1e-9);
 
         entity.setPos(entity.getX(), standing + 0.6, entity.getZ());
-        assertTrue(helper, "out of reach, there is none",
-                target.floorBelow(0.4f) == Float.POSITIVE_INFINITY);
+        assertTrue(helper, "out of reach, there is none", target.floorBelow(0.4f) == Float.POSITIVE_INFINITY);
         entity.discard();
         helper.succeed();
     }
@@ -133,9 +133,9 @@ public final class MovementBackendGameTest {
      */
     private static void driveTick(CharacterMovementComponent mover, int i) {
         if (i % 7 == 3) {
-            mover.addInputVector(1f, 0f, 0f);       // turn
+            mover.addInputVector(1f, 0f, 0f); // turn
         } else if (i % 5 == 0) {
-            mover.addInputVector(0f, 0f, 0f);       // coast
+            mover.addInputVector(0f, 0f, 0f); // coast
         } else {
             mover.addInputVector(0f, 0f, 1f);
         }
@@ -183,7 +183,9 @@ public final class MovementBackendGameTest {
         float walked = entity.walkDist;
 
         assertNeverHitTheWall(helper, hitWall);
-        assertTrue(helper, "it actually went somewhere, otherwise this proves nothing",
+        assertTrue(
+                helper,
+                "it actually went somewhere, otherwise this proves nothing",
                 Math.abs(z - startZ) + Math.abs(x - startX) > 0.5);
 
         assertTrue(helper, "the tick was still in the ring", backend.replayFrom(mover, entity, mark));
@@ -229,16 +231,21 @@ public final class MovementBackendGameTest {
 
         // long enough to still be running at the mark and for a while after it, so the replay has to
         // reproduce the shove's PROGRESS and not merely its existence
-        mover.queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove
-                .push(new org.joml.Vector3f(0f, 0f, 8f), 0.5f,
-                        com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_VELOCITY));
+        mover.queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove.push(
+                new org.joml.Vector3f(0f, 0f, 8f),
+                0.5f,
+                com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_VELOCITY));
 
         for (int i = 4; i < 7; i++) {
             driveTick(mover, i);
             ESGameTestHelpers.tick(entity);
         }
         int mark = backend.latestTick();
-        assertEq(helper, "the shove is still running at the mark", 1, mover.state().layered.size());
+        assertEq(
+                helper,
+                "the shove is still running at the mark",
+                1,
+                mover.state().layered.size());
         double zAtMark = entity.getZ();
 
         for (int i = 7; i < 12; i++) {
@@ -247,8 +254,7 @@ public final class MovementBackendGameTest {
         }
         double z = entity.getZ();
         MoveState expected = mover.state().copy();
-        assertTrue(helper, "it kept moving after the mark, or this proves nothing",
-                Math.abs(z - zAtMark) > 0.2);
+        assertTrue(helper, "it kept moving after the mark, or this proves nothing", Math.abs(z - zAtMark) > 0.2);
 
         assertTrue(helper, "the tick was still in the ring", backend.replayFrom(mover, entity, mark));
 
@@ -280,9 +286,10 @@ public final class MovementBackendGameTest {
         }
         int mark = backend.latestTick();
 
-        mover.queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove
-                .push(new org.joml.Vector3f(0f, 0f, 8f), 5f,
-                        com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_VELOCITY));
+        mover.queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove.push(
+                new org.joml.Vector3f(0f, 0f, 8f),
+                5f,
+                com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_VELOCITY));
         driveTick(mover, 4);
         ESGameTestHelpers.tick(entity);
         assertEq(helper, "the shove is running", 1, mover.state().layered.size());
@@ -290,11 +297,13 @@ public final class MovementBackendGameTest {
         // the authoritative state as of the mark: no shove, because the server never made one
         MoveSnapshot authoritative = backend.snapshotAt(mark);
         assertTrue(helper, "the snapshot is still in the ring", authoritative != null);
-        assertEq(helper, "and it has no shove in it", 0,
+        assertEq(
+                helper,
+                "and it has no shove in it",
+                0,
                 authoritative.state().layered.size());
 
-        assertTrue(helper, "the correction applied",
-                backend.correctAfter(mover, entity, mark - 1, authoritative));
+        assertTrue(helper, "the correction applied", backend.correctAfter(mover, entity, mark - 1, authoritative));
         assertEq(helper, "the shove is gone", 0, mover.state().layered.size());
         helper.succeed();
     }
@@ -339,12 +348,15 @@ public final class MovementBackendGameTest {
         }
 
         assertNeverHitTheWall(helper, hitWall);
-        assertTrue(helper, "walking registered at all, or this measures nothing",
-                plain.walkDist > 0.2f);
+        assertTrue(helper, "walking registered at all, or this measures nothing", plain.walkDist > 0.2f);
         assertTrue(helper, "rolled back", backend.replayFrom(correctedMover, corrected, mark));
 
-        assertEq(helper, "the corrected mover counted the same distance as the untouched one",
-                plain.walkDist, corrected.walkDist, 1e-4f);
+        assertEq(
+                helper,
+                "the corrected mover counted the same distance as the untouched one",
+                plain.walkDist,
+                corrected.walkDist,
+                1e-4f);
         assertEq(helper, "and the same move distance", plain.moveDist, corrected.moveDist, 1e-4f);
         helper.succeed();
     }
@@ -365,7 +377,10 @@ public final class MovementBackendGameTest {
         CharacterMovementComponent a = standalone.movement();
         CharacterMovementComponent b = replayed.movement();
 
-        assertEq(helper, "authoritative is the default", StandaloneBackend.INSTANCE.id(),
+        assertEq(
+                helper,
+                "authoritative is the default",
+                StandaloneBackend.INSTANCE.id(),
                 a.backend().id());
         b.setBackend(new ReplayBackend(64));
 
@@ -384,10 +399,8 @@ public final class MovementBackendGameTest {
 
         assertNeverHitTheWall(helper, hitWall);
         // spawned apart, so compare travel rather than absolute position — subtracting as doubles
-        assertSamePlace(helper, "same distance north",
-                standalone.getZ() - aZ, replayed.getZ() - bZ);
-        assertSamePlace(helper, "same drift east",
-                standalone.getX() - aX, replayed.getX() - bX);
+        assertSamePlace(helper, "same distance north", standalone.getZ() - aZ, replayed.getZ() - bZ);
+        assertSamePlace(helper, "same drift east", standalone.getX() - aX, replayed.getX() - bX);
         assertSamePlace(helper, "same height", standalone.getY(), replayed.getY());
         // ⚠️ The state holds a location now, and these two were deliberately spawned four blocks
         // apart — so the comparison is made at a common place. Everything else in a state is the
@@ -395,8 +408,8 @@ public final class MovementBackendGameTest {
         // bodies are was asserted as travel, just above, which is the only form of it that means
         // anything for movers that started somewhere different.
         MoveState sameSpot = b.state().copy();
-        sameSpot.setLocationWorld(a.state().locationX(), a.state().locationY(),
-                a.state().locationZ());
+        sameSpot.setLocationWorld(
+                a.state().locationX(), a.state().locationY(), a.state().locationZ());
         assertTrue(helper, "and the same movement state", a.state().matches(sameSpot));
         helper.succeed();
     }
@@ -469,14 +482,16 @@ public final class MovementBackendGameTest {
         // tick's after it.
         boolean[] replayHit = {false};
         mover.addPreSimulationListener((m, input) -> replayHit[0] |= entity.horizontalCollision);
-        assertTrue(helper, "the correction applied",
-                backend.correctAfter(mover, entity, mark, correction));
+        assertTrue(helper, "the correction applied", backend.correctAfter(mover, entity, mark, correction));
         replayHit[0] |= entity.horizontalCollision;
-        assertTrue(helper, "the corrected replay must not run into anything either — a block behind "
-                + "the body makes the comparison below one against a wall", !replayHit[0]);
+        assertTrue(
+                helper,
+                "the corrected replay must not run into anything either — a block behind "
+                        + "the body makes the comparison below one against a wall",
+                !replayHit[0]);
 
-        assertSamePlace(helper, "it ends exactly that much off where it would have",
-                uncorrectedZ + shift, entity.getZ());
+        assertSamePlace(
+                helper, "it ends exactly that much off where it would have", uncorrectedZ + shift, entity.getZ());
         helper.succeed();
     }
 
@@ -530,7 +545,9 @@ public final class MovementBackendGameTest {
         driveTick(mover, WARMUP + 2);
         ESGameTestHelpers.tick(entity);
 
-        assertTrue(helper, "and nothing was taken for a shove: " + mover.state().layered.moves(),
+        assertTrue(
+                helper,
+                "and nothing was taken for a shove: " + mover.state().layered.moves(),
                 mover.state().layered.isEmpty());
         helper.succeed();
     }
@@ -575,7 +592,9 @@ public final class MovementBackendGameTest {
         double y = entity.getY();
         double z = entity.getZ();
         MoveState expected = mover.state().copy();
-        assertTrue(helper, "it has to have travelled, or agreeing is trivial",
+        assertTrue(
+                helper,
+                "it has to have travelled, or agreeing is trivial",
                 Math.abs(z - 1.5) + Math.abs(x - 1.5) > 0.5);
 
         // exactly what the mover itself computed for the end of `mark`
@@ -590,8 +609,7 @@ public final class MovementBackendGameTest {
         entity.setPos(x, y, z);
         mover.state().copyFrom(expected);
 
-        assertTrue(helper, "the correction applied",
-                backend.correctAfter(mover, entity, mark, agreeing));
+        assertTrue(helper, "the correction applied", backend.correctAfter(mover, entity, mark, agreeing));
 
         assertSamePlace(helper, "agreeing must move it nowhere (x)", x, entity.getX());
         assertSamePlace(helper, "agreeing must move it nowhere (y)", y, entity.getY());
@@ -627,15 +645,18 @@ public final class MovementBackendGameTest {
         correction.capture(mover, entity);
         entity.setPos(entity.getX(), entity.getY(), target + 1.0);
 
-        assertTrue(helper, "a correction for the newest move must be accepted",
+        assertTrue(
+                helper,
+                "a correction for the newest move must be accepted",
                 backend.correctAfter(mover, entity, newest, correction));
-        assertSamePlace(helper, "and lands exactly on it, with nothing replayed on top",
-                target, entity.getZ());
+        assertSamePlace(helper, "and lands exactly on it, with nothing replayed on top", target, entity.getZ());
 
-        assertTrue(helper, "one older than anything held is refused",
+        assertTrue(
+                helper,
+                "one older than anything held is refused",
                 !backend.correctAfter(mover, entity, backend.earliestTick() - 2, correction));
-        assertTrue(helper, "and so is one from the future",
-                !backend.correctAfter(mover, entity, newest + 1, correction));
+        assertTrue(
+                helper, "and so is one from the future", !backend.correctAfter(mover, entity, newest + 1, correction));
         helper.succeed();
     }
 
@@ -671,8 +692,7 @@ public final class MovementBackendGameTest {
         assertEq(helper, "nothing has been corrected yet", 0, mover.rollbackEpoch());
 
         assertTrue(helper, "rolled back", backend.replayFrom(mover, entity, mark));
-        assertEq(helper, "announced exactly once, not once per replayed tick",
-                1, mover.rollbackEpoch());
+        assertEq(helper, "announced exactly once, not once per replayed tick", 1, mover.rollbackEpoch());
 
         assertTrue(helper, "rolled back again", backend.replayFrom(mover, entity, mark));
         assertEq(helper, "and once more for the second correction", 2, mover.rollbackEpoch());
@@ -748,15 +768,22 @@ public final class MovementBackendGameTest {
             mover.tickMovement();
         }
         float beforeRollback = mover.state().velocity.z;
-        assertTrue(helper, "the two moments must differ or this proves nothing, both "
-                + atMark, Math.abs(beforeRollback - atMark) > 0.01f);
+        assertTrue(
+                helper,
+                "the two moments must differ or this proves nothing, both " + atMark,
+                Math.abs(beforeRollback - atMark) > 0.01f);
 
         assertTrue(helper, "rolled back", backend.replayFrom(mover, entity, mark));
 
-        assertEq(helper, "the watcher was shown the restored state, not the one being discarded",
-                atMark, watcher.sawVelocityZ, 1e-6f);
-        assertTrue(helper, "and not the replayed one either, which is "
-                        + mover.state().velocity.z,
+        assertEq(
+                helper,
+                "the watcher was shown the restored state, not the one being discarded",
+                atMark,
+                watcher.sawVelocityZ,
+                1e-6f);
+        assertTrue(
+                helper,
+                "and not the replayed one either, which is " + mover.state().velocity.z,
                 Math.abs(watcher.sawVelocityZ - mover.state().velocity.z) > 0.01f);
         helper.succeed();
     }
@@ -818,20 +845,24 @@ public final class MovementBackendGameTest {
             mover.tickMovement();
         }
         int mark = backend.latestTick() - 3;
-        assertEq(helper, "every frame found the one before it", mark - 2,
-                mover.mode.foundIn(mark - 1));
+        assertEq(helper, "every frame found the one before it", mark - 2, mover.mode.foundIn(mark - 1));
 
         mover.mode.found.clear();
         assertTrue(helper, "replayed", backend.replayFrom(mover, entity, mark));
-        assertEq(helper, "a replay from " + mark + " runs " + mark + " first", mark,
+        assertEq(
+                helper,
+                "a replay from " + mark + " runs " + mark + " first",
+                mark,
                 mover.mode.found.get(0)[0]);
         assertEq(helper, "which finds " + (mark - 1) + "'s stamp", mark - 1, mover.mode.foundIn(mark));
 
         mover.mode.found.clear();
         MoveSnapshot afterTheOneBefore = backend.snapshotAt(mark);
-        assertTrue(helper, "corrected",
-                backend.correctAfter(mover, entity, mark - 1, afterTheOneBefore));
-        assertEq(helper, "a correction after " + (mark - 1) + " runs " + mark + " first", mark,
+        assertTrue(helper, "corrected", backend.correctAfter(mover, entity, mark - 1, afterTheOneBefore));
+        assertEq(
+                helper,
+                "a correction after " + (mark - 1) + " runs " + mark + " first",
+                mark,
                 mover.mode.found.get(0)[0]);
         assertEq(helper, "which finds " + (mark - 1) + "'s stamp", mark - 1, mover.mode.foundIn(mark));
         helper.succeed();
@@ -868,15 +899,19 @@ public final class MovementBackendGameTest {
         }
 
         @Override
-        public void generateMove(MoveState state, com.lowdragmc.entitystudio.core.movement.MoveInput input,
-                                 com.lowdragmc.entitystudio.core.movement.MoveEnv env,
-                                 com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
-                                 com.lowdragmc.entitystudio.core.movement.ProposedMove out) {
+        public void generateMove(
+                MoveState state,
+                com.lowdragmc.entitystudio.core.movement.MoveInput input,
+                com.lowdragmc.entitystudio.core.movement.MoveEnv env,
+                com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
+                com.lowdragmc.entitystudio.core.movement.ProposedMove out) {
             var board = env.rollbackBlackboard;
-            board.createEntry(KEY, Integer.class,
+            board.createEntry(
+                    KEY,
+                    Integer.class,
                     com.lowdragmc.entitystudio.core.movement.RollbackBlackboard.EntrySettings.event(16));
             Integer stamp = board.tryGet(KEY, Integer.class);
-            found.add(new int[]{input.tick, stamp == null ? -1 : stamp});
+            found.add(new int[] {input.tick, stamp == null ? -1 : stamp});
             board.trySet(KEY, input.tick);
             super.generateMove(state, input, env, settings, out);
         }
@@ -910,8 +945,7 @@ public final class MovementBackendGameTest {
         assertTrue(helper, "a tick that aged out is refused", !backend.replayFrom(mover, entity, 3));
         assertEq(helper, "and nothing moved", (float) x, (float) entity.getX(), 1e-9f);
         assertEq(helper, "and nothing moved", (float) z, (float) entity.getZ(), 1e-9f);
-        assertTrue(helper, "a tick still in the ring is accepted",
-                backend.replayFrom(mover, entity, 22));
+        assertTrue(helper, "a tick still in the ring is accepted", backend.replayFrom(mover, entity, 22));
         helper.succeed();
     }
 
@@ -950,13 +984,16 @@ public final class MovementBackendGameTest {
         snapshot.restore(mover, entity);
         assertEq(helper, "the simulation's facing came back", 40f, mover.state().yaw, 1e-4f);
         assertEq(helper, "and its pitch", 5f, mover.state().pitch, 1e-4f);
-        assertEq(helper, "and its roll — the axis the entity has nowhere to keep",
-                -12f, mover.state().roll, 1e-4f);
+        assertEq(helper, "and its roll — the axis the entity has nowhere to keep", -12f, mover.state().roll, 1e-4f);
 
         // and the tick the rollback lives inside is what puts it on the world
         ESGameTestHelpers.tick(entity);
-        assertEq(helper, "which the world is then drawn at", 40f,
-                com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(entity).esBodyYaw(), 1e-4f);
+        assertEq(
+                helper,
+                "which the world is then drawn at",
+                40f,
+                com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(entity).esBodyYaw(),
+                1e-4f);
         helper.succeed();
     }
 }

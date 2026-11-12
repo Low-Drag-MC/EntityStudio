@@ -8,18 +8,17 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 
 /**
  * <b>One entity's trees.</b> The layer between a level and a single prefab tree.
@@ -86,6 +85,7 @@ public final class ESEntityRuntime {
      * times a tick, to walk by index — a walk of the map makes an iterator every time.
      */
     private String[] instanceIds = EMPTY_IDS;
+
     private PrefabInstance[] instanceTrees = NO_TREES;
     /** mount id -> the prefab reference its tree was built from, so a repointed mount is noticed. */
     private final Map<String, ResourceLocation> builtFrom = new LinkedHashMap<>();
@@ -148,8 +148,9 @@ public final class ESEntityRuntime {
         ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
         T observer = null;
         for (Map.Entry<String, PrefabInstance> entry : instances.entrySet()) {
-            T found = entry.getValue().root().getComponentInChildren(type,
-                    candidate -> RUNNING.test(candidate) && wanted.test(candidate));
+            T found = entry.getValue()
+                    .root()
+                    .getComponentInChildren(type, candidate -> RUNNING.test(candidate) && wanted.test(candidate));
             if (found == null) {
                 continue;
             }
@@ -234,8 +235,8 @@ public final class ESEntityRuntime {
             if (mount == null || !mount.controls()) {
                 continue;
             }
-            MovementComponent found = trees[i].root()
-                    .getComponentInChildren(MovementComponent.class, ESComponent::isActive);
+            MovementComponent found =
+                    trees[i].root().getComponentInChildren(MovementComponent.class, ESComponent::isActive);
             if (found != null) {
                 return found;
             }
@@ -265,9 +266,10 @@ public final class ESEntityRuntime {
             if (mount == null || !mount.controls()) {
                 continue;
             }
-            var found = trees[i].root().getComponentInChildren(
-                    com.lowdragmc.entitystudio.runtime.control.ControllerComponent.class,
-                    ESComponent::isActive);
+            var found = trees[i].root()
+                    .getComponentInChildren(
+                            com.lowdragmc.entitystudio.runtime.control.ControllerComponent.class,
+                            ESComponent::isActive);
             if (found != null) {
                 return found;
             }
@@ -433,8 +435,7 @@ public final class ESEntityRuntime {
     }
 
     @Nullable
-    public static com.lowdragmc.entitystudio.runtime.control.ControllerComponent drivingController(
-            Entity entity) {
+    public static com.lowdragmc.entitystudio.runtime.control.ControllerComponent drivingController(Entity entity) {
         ESEntityRuntime runtime = of(entity);
         return runtime == null ? null : runtime.drivingController();
     }
@@ -479,12 +480,13 @@ public final class ESEntityRuntime {
      */
     @Nullable
     @ScriptCallable(name = "findComponentOnEntity", pure = true, category = "es_script")
-    public static ESComponent findComponentOfType(@ScriptPin(defaultToSelf = true) @Nullable Entity entity,
-                                                  @ScriptPin(kind = "component_type") String type) {
+    public static ESComponent findComponentOfType(
+            @ScriptPin(defaultToSelf = true) @Nullable Entity entity, @ScriptPin(kind = "component_type") String type) {
         ESEntityRuntime runtime = entity == null ? null : of(entity);
         // ⚠️ find, not findAll: the ranking — a driving mount first — lives in find, and taking findAll's first took
         // mount order instead, so an observing prefab attached before the driving one answered for the entity
-        return runtime == null ? null
+        return runtime == null
+                ? null
                 : runtime.find(ESComponent.class, candidate -> ESComponents.isOfType(candidate, type));
     }
 
@@ -496,8 +498,8 @@ public final class ESEntityRuntime {
      * @return the components
      */
     @ScriptCallable(name = "findComponentsOnEntity", pure = true, category = "es_script")
-    public static List<ESComponent> findComponentsOfType(@ScriptPin(defaultToSelf = true) @Nullable Entity entity,
-                                                         @ScriptPin(kind = "component_type") String type) {
+    public static List<ESComponent> findComponentsOfType(
+            @ScriptPin(defaultToSelf = true) @Nullable Entity entity, @ScriptPin(kind = "component_type") String type) {
         List<ESComponent> found = new ArrayList<>();
         ESEntityRuntime runtime = entity == null ? null : of(entity);
         if (runtime != null) {
@@ -593,10 +595,10 @@ public final class ESEntityRuntime {
         for (ESMount mount : mounts.mounts()) {
             ResourceLocation had = builtFrom.get(mount.id());
             if (had != null && had.equals(mount.prefab())) {
-                continue;   // already built from exactly this reference
+                continue; // already built from exactly this reference
             }
             if (had != null) {
-                release(mount.id());   // repointed at a different prefab
+                release(mount.id()); // repointed at a different prefab
                 retries.remove(mount.id());
                 treesChanged = true;
             }
@@ -610,8 +612,7 @@ public final class ESEntityRuntime {
                 retries.put(mount.id(), wait - 1);
                 continue;
             }
-            PrefabInstance built = PrefabInstance
-                    .forEntity(entity, () -> controls(mount.id()))
+            PrefabInstance built = PrefabInstance.forEntity(entity, () -> controls(mount.id()))
                     .fittedToHost(() -> fitsHost(mount.id()))
                     .instantiate(mount.prefab());
             if (built == null) {
@@ -880,6 +881,7 @@ public final class ESEntityRuntime {
      * {@link #refreshRpcSlots} when a component's table changes without the tree changing.
      */
     private List<ESComponent> rpcSlots = List.of();
+
     private short rpcShapeHash;
 
     public List<ESComponent> rpcSlots() {
@@ -1054,8 +1056,7 @@ public final class ESEntityRuntime {
     private ArrayDeque<Held> inbox;
 
     /** A message waiting, and the server frame it is true at ({@code ProxyTimeline.NONE} when it came with none). */
-    public record Held(long frame, byte[] message) {
-    }
+    public record Held(long frame, byte[] message) {}
 
     /** Ticks before this copy may ask the server for its whole state again. */
     private int resyncCooldown;
@@ -1216,8 +1217,11 @@ public final class ESEntityRuntime {
      * @param workers where the worker halves go, or null to run them inline — see
      *                {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponent#evaluateFrame()}
      */
-    public int updateFrame(int frameId, float deltaSeconds, boolean ownerSeen,
-                           @Nullable java.util.List<com.lowdragmc.entitystudio.runtime.prefab.ESComponent> workers) {
+    public int updateFrame(
+            int frameId,
+            float deltaSeconds,
+            boolean ownerSeen,
+            @Nullable java.util.List<com.lowdragmc.entitystudio.runtime.prefab.ESComponent> workers) {
         if (frameId == lastFrameAdvanced) {
             return 0;
         }

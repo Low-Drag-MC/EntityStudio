@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import java.util.function.Predicate;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.LivingEntity;
@@ -14,8 +15,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityEvent;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.function.Predicate;
 
 /**
  * <b>Where a driven body's box comes from, and when it changes.</b> One place answers both, on
@@ -47,8 +46,7 @@ import java.util.function.Predicate;
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class BodyShapes {
 
-    private BodyShapes() {
-    }
+    private BodyShapes() {}
 
     // ---- the poses a stance owns ----
 
@@ -57,8 +55,7 @@ public final class BodyShapes {
      * — are vanilla's and stay so on a driven body.
      */
     public static boolean isMovementPose(Pose pose) {
-        return pose == Pose.STANDING || pose == Pose.CROUCHING || pose == Pose.SWIMMING
-                || pose == Pose.FALL_FLYING;
+        return pose == Pose.STANDING || pose == Pose.CROUCHING || pose == Pose.SWIMMING || pose == Pose.FALL_FLYING;
     }
 
     /** The vanilla pose that draws a stance. Prone has no pose of its own; vanilla crawls in SWIMMING. */
@@ -121,8 +118,12 @@ public final class BodyShapes {
             return ours;
         }
         float width = ours.width() / own.width(), height = ours.height() / own.height();
-        return new EntityDimensions(ours.width(), ours.height(), ours.eyeHeight(),
-                own.attachments().scale(width, height, width), ours.fixed());
+        return new EntityDimensions(
+                ours.width(),
+                ours.height(),
+                ours.eyeHeight(),
+                own.attachments().scale(width, height, width),
+                ours.fixed());
     }
 
     /**
@@ -136,7 +137,7 @@ public final class BodyShapes {
         Pose pose = entity.getPose();
         EntityDimensions want = dimensionsFor(entity, pose);
         if (want == null) {
-            want = entity.getDimensions(pose);   // vanilla's own, which the event leaves alone
+            want = entity.getDimensions(pose); // vanilla's own, which the event leaves alone
         }
         if (want.width() != entity.getBbWidth()
                 || want.height() != entity.getBbHeight()
@@ -166,7 +167,7 @@ public final class BodyShapes {
      */
     public static void applyStepHeight(Entity entity, @Nullable BodyShapeComponent shape) {
         if (!(entity instanceof LivingEntity living)) {
-            return;   // a plain Entity has no attributes and no step to speak of
+            return; // a plain Entity has no attributes and no step to speak of
         }
         var step = living.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.STEP_HEIGHT);
         if (step == null) {
@@ -184,8 +185,7 @@ public final class BodyShapes {
             return;
         }
         step.addOrUpdateTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(
-                STEP_MODIFIER, amount,
-                net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));
+                STEP_MODIFIER, amount, net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));
     }
 
     // ---- growing needs room ----
@@ -193,8 +193,10 @@ public final class BodyShapes {
     /** Whether {@code dims} would sit in the world where the entity stands without overlapping anything. */
     public static boolean fits(Entity entity, EntityDimensions dims) {
         float scale = entity instanceof LivingEntity living ? living.getScale() : 1f;
-        return entity.level().noCollision(entity,
-                dims.scale(scale).makeBoundingBox(entity.position()).deflate(1.0E-7));
+        return entity.level()
+                .noCollision(
+                        entity,
+                        dims.scale(scale).makeBoundingBox(entity.position()).deflate(1.0E-7));
     }
 
     public static boolean grows(StanceShape from, StanceShape to) {
@@ -206,8 +208,7 @@ public final class BodyShapes {
      * to grow, so a body kept crouched under a ceiling is drawn crouched too. The row is held by identity, not index:
      * reordering or removing rows must not change the box a body is already in.
      */
-    public record Settled(Stance stance, @Nullable TaggedShape row) {
-    }
+    public record Settled(Stance stance, @Nullable TaggedShape row) {}
 
     private static final Stance[] SMALLER = {Stance.CROUCHING, Stance.PRONE};
     private static final GameplayTag[] SMALLER_TAGS = {MoverTags.IS_CROUCHING, MoverTags.IS_PRONE};
@@ -218,8 +219,8 @@ public final class BodyShapes {
      * room: the standing box, then a crouch's row, then a prone one, whichever is no bigger and fits; else
      * {@code wanted}, stuck as vanilla would be.
      */
-    public static Settled settle(Settled wanted, @Nullable Settled current, BodyShapeComponent shape,
-                                 Predicate<EntityDimensions> fits) {
+    public static Settled settle(
+            Settled wanted, @Nullable Settled current, BodyShapeComponent shape, Predicate<EntityDimensions> fits) {
         if (wanted.equals(current)) {
             return wanted;
         }
@@ -230,7 +231,9 @@ public final class BodyShapes {
         if (current != null) {
             return grows(shape.boxOf(current.row()), box) ? current : wanted;
         }
-        if (wanted.row() != null && !grows(box, shape.standing()) && fits.test(shape.standing().dimensions())) {
+        if (wanted.row() != null
+                && !grows(box, shape.standing())
+                && fits.test(shape.standing().dimensions())) {
             return new Settled(wanted.stance(), null);
         }
         for (int i = 0; i < SMALLER.length; i++) {

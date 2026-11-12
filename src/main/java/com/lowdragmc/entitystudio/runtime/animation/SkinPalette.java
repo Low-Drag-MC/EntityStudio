@@ -44,8 +44,8 @@ public final class SkinPalette {
         if (boneWorldMatrices.length < palette.length) {
             // filling part of the palette leaves last frame's matrices in the rest, which reads as
             // a pose bug rather than as the caller having supplied the wrong array
-            throw new IllegalArgumentException("expected " + palette.length
-                    + " bone matrices, got " + boneWorldMatrices.length);
+            throw new IllegalArgumentException(
+                    "expected " + palette.length + " bone matrices, got " + boneWorldMatrices.length);
         }
         boolean moved = false;
         for (int i = 0; i < palette.length; i++) {

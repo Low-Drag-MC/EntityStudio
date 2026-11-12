@@ -21,15 +21,14 @@ import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
+import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
-
-import java.util.function.Consumer;
 
 /**
  * <b>State tree node graphs drawn in code</b> — a task, a condition or an evaluator written as a node graph
@@ -38,12 +37,13 @@ import java.util.function.Consumer;
  */
 final class StateTreeGraphs {
 
-    private StateTreeGraphs() {
-    }
+    private StateTreeGraphs() {}
 
     /** A node graph of {@code kind} as its asset holds it: what {@code build} draws on it, its settings as {@code set} leaves them. */
-    static CompoundTag nodeGraph(StateTreeNodeTypes.Kind kind, Consumer<CustomGraphModelImpl> build,
-                                 Consumer<StateTreeNodeGraphSettings> set) {
+    static CompoundTag nodeGraph(
+            StateTreeNodeTypes.Kind kind,
+            Consumer<CustomGraphModelImpl> build,
+            Consumer<StateTreeNodeGraphSettings> set) {
         EsStateTreeNodeGraph graph = EsStateTreeNodeGraph.factory(kind).get();
         build.accept(graph.graphModel);
         StateTreeNodeGraphSettings settings = new StateTreeNodeGraphSettings();
@@ -53,8 +53,7 @@ final class StateTreeGraphs {
     }
 
     static CompoundTag nodeGraph(StateTreeNodeTypes.Kind kind, Consumer<CustomGraphModelImpl> build) {
-        return nodeGraph(kind, build, settings -> {
-        });
+        return nodeGraph(kind, build, settings -> {});
     }
 
     /** Writes {@code graph} as {@code name} in {@code folder}; its ref. */
@@ -66,8 +65,12 @@ final class StateTreeGraphs {
      * A variable the tree sees as {@code usage} — an Input, a Parameter, an Output or a Context. A Parameter is Instance
      * Editable: each node placed sets its own, in the tree's editor too.
      */
-    static VariableDeclarationModelBase variable(CustomGraphModelImpl model, String name, Class<?> type,
-                                                 @Nullable Object value, StateTreeProperty.Usage usage) {
+    static VariableDeclarationModelBase variable(
+            CustomGraphModelImpl model,
+            String name,
+            Class<?> type,
+            @Nullable Object value,
+            StateTreeProperty.Usage usage) {
         var declaration = (VariableDeclarationModelBase) model.createVariable(name, type, value, VariableKind.LOCAL);
         if (!EsStateTreeVariableDeclarationModel.setUsage(declaration, usage)) {
             throw new IllegalStateException("a state tree node graph's variable cannot say what it is to the tree");
@@ -79,23 +82,35 @@ final class StateTreeGraphs {
     }
 
     /** The same, of a type with no class of its own — a tag, a tag container ({@code EsTagTypeHandles}). */
-    static VariableDeclarationModelBase variable(CustomGraphModelImpl model, String name, TypeHandle type,
-                                                 StateTreeProperty.Usage usage) {
+    static VariableDeclarationModelBase variable(
+            CustomGraphModelImpl model, String name, TypeHandle type, StateTreeProperty.Usage usage) {
         VariableDeclarationModelBase declaration = variable(model, name, String.class, "", usage);
         declaration.setDataTypeHandle(type);
         return declaration;
     }
 
     /** A read of {@code variable}, wired into {@code to}'s {@code port}. */
-    static void readInto(CustomGraphModelImpl model, VariableDeclarationModelBase variable, NodeModel to, String port,
-                         float x, float y) {
+    static void readInto(
+            CustomGraphModelImpl model,
+            VariableDeclarationModelBase variable,
+            NodeModel to,
+            String port,
+            float x,
+            float y) {
         var read = model.createVariableNode(variable, new Vector2f(x, y), null, null);
         model.createWire(GraphAuthoring.port(to, port, true), read.getOutputPort());
     }
 
     /** {@code variable} set to what {@code from}'s {@code fromPort} gives, after {@code after}'s {@code afterPort}. */
-    static NodeModel set(CustomGraphModelImpl model, NodeModel after, String afterPort, String variable,
-                         NodeModel from, String fromPort, float x, float y) {
+    static NodeModel set(
+            CustomGraphModelImpl model,
+            NodeModel after,
+            String afterPort,
+            String variable,
+            NodeModel from,
+            String fromPort,
+            float x,
+            float y) {
         NodeModel set = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(x, y));
         GraphAuthoring.setOption(set, "varName", variable);
         GraphAuthoring.wire(model, after, afterPort, set, "trigger");
@@ -104,8 +119,14 @@ final class StateTreeGraphs {
     }
 
     /** {@code variable} set to the constant {@code value}, after {@code after}'s {@code afterPort}. */
-    static NodeModel set(CustomGraphModelImpl model, NodeModel after, String afterPort, String variable,
-                         Object value, float x, float y) {
+    static NodeModel set(
+            CustomGraphModelImpl model,
+            NodeModel after,
+            String afterPort,
+            String variable,
+            Object value,
+            float x,
+            float y) {
         NodeModel set = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(x, y));
         GraphAuthoring.setOption(set, "varName", variable);
         GraphAuthoring.wire(model, after, afterPort, set, "trigger");
@@ -114,10 +135,10 @@ final class StateTreeGraphs {
     }
 
     /** Finish Task, {@code succeeded} or not, after {@code after}'s {@code port}. */
-    static NodeModel finish(CustomGraphModelImpl model, NodeModel after, String port, boolean succeeded, float x,
-                            float y) {
-        NodeModel finish = GraphAuthoring.addFunction(model, StateTreeGraphNodeRun.TaskRun.class, "finishTask",
-                new Vector2f(x, y));
+    static NodeModel finish(
+            CustomGraphModelImpl model, NodeModel after, String port, boolean succeeded, float x, float y) {
+        NodeModel finish = GraphAuthoring.addFunction(
+                model, StateTreeGraphNodeRun.TaskRun.class, "finishTask", new Vector2f(x, y));
         GraphAuthoring.setInputConstant(finish, "succeeded", succeeded);
         GraphAuthoring.wire(model, after, port, finish, "trigger");
         return finish;
@@ -127,8 +148,8 @@ final class StateTreeGraphs {
      * {@code node} given the data {@code graph} declares — what the State Tree editor does as the node is placed — with
      * {@code parameters} set on it.
      */
-    static <T extends StateTreeNodeBase> StateTreeEditorNode<T> placed(StateTreeEditorNode<T> node, CompoundTag graph,
-                                                                       Consumer<StateTreePropertyBag> parameters) {
+    static <T extends StateTreeNodeBase> StateTreeEditorNode<T> placed(
+            StateTreeEditorNode<T> node, CompoundTag graph, Consumer<StateTreePropertyBag> parameters) {
         StateTreeGraphSignature signature = StateTreeGraphSignature.of(graph);
         if (signature == null) {
             throw new IllegalStateException("a state tree node graph that cannot be read");

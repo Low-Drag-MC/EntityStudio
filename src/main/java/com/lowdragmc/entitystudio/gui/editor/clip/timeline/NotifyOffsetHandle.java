@@ -6,12 +6,11 @@ import com.lowdragmc.entitystudio.core.notify.PlacedNotify;
 import com.lowdragmc.entitystudio.gui.editor.clip.AdditiveBake;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.math.ITransform;
+import java.util.function.BooleanSupplier;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.function.BooleanSupplier;
 
 /**
  * <b>A {@link PlacedNotify}'s offset, as the thing the viewport gizmo drags.</b>
@@ -37,8 +36,10 @@ public final class NotifyOffsetHandle implements ITransform {
 
     private final PlacedNotify placed;
     private final BoneLocator bones;
+
     @Nullable
     private final ESObject body;
+
     private final BooleanSupplier writable;
     private final Runnable changed;
 
@@ -55,8 +56,12 @@ public final class NotifyOffsetHandle implements ITransform {
      * @param writable whether the document takes edits; a read-only clip's gizmo reads and refuses
      * @param changed  told after every write, so the document and the preview follow the drag
      */
-    public NotifyOffsetHandle(PlacedNotify placed, BoneLocator bones, @Nullable ESObject body,
-                              BooleanSupplier writable, Runnable changed) {
+    public NotifyOffsetHandle(
+            PlacedNotify placed,
+            BoneLocator bones,
+            @Nullable ESObject body,
+            BooleanSupplier writable,
+            Runnable changed) {
         this.placed = placed;
         this.bones = bones;
         this.body = body;
@@ -96,7 +101,7 @@ public final class NotifyOffsetHandle implements ITransform {
     @Override
     public Quaternionf localRotation() {
         Vector3f degrees = placed.rotationOffset();
-        return localRotation.set(AdditiveBake.eulerToQuaternion(new float[]{degrees.x, degrees.y, degrees.z}));
+        return localRotation.set(AdditiveBake.eulerToQuaternion(new float[] {degrees.x, degrees.y, degrees.z}));
     }
 
     @Override
@@ -164,7 +169,8 @@ public final class NotifyOffsetHandle implements ITransform {
         }
         anchored();
         Quaternionf anchorRotation = anchorMatrix.getUnnormalizedRotation(new Quaternionf());
-        Quaternionf local = anchorRotation.invert().mul(worldRotation, new Quaternionf()).normalize();
+        Quaternionf local =
+                anchorRotation.invert().mul(worldRotation, new Quaternionf()).normalize();
         float[] euler = AdditiveBake.quaternionToEuler(local);
         placed.setRotationOffset(new Vector3f(euler[0], euler[1], euler[2]));
         changed.run();

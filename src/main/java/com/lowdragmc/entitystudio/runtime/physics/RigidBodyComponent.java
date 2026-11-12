@@ -37,6 +37,8 @@ import com.lowdragmc.minebox3d.physics.MotionLocks;
 import com.lowdragmc.minebox3d.physics.Shape;
 import com.lowdragmc.minebox3d.physics.ShapeDef;
 import com.lowdragmc.minebox3d.physics.SurfaceMaterial;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
@@ -47,9 +49,6 @@ import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>A rigid body made of the colliders under its object</b> (doc 56 §21.7 #1–#2, #6–#9): Unreal's simulating primitive
@@ -74,6 +73,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     public static final String TYPE = "rigid_body";
     /** What a synced root body is named: how a client tells ours apart ({@link SyncedRigidBodies}) */
     public static final String BODY_NAME = "entitystudio:rigid_body";
+
     private static final float TICK_SECONDS = 1 / 20f;
     /** Further than this in a tick is a teleport, not a sweep (doc 56 §20.7) */
     private static final double TELEPORT_DISTANCE = 8;
@@ -87,23 +87,33 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     private boolean overrideMass;
 
     @Configurable(name = "es.rigid_body.mass", tips = "es.rigid_body.mass.tips")
-    @ConfigNumber(range = {0.001, 100000}, wheel = 0.5)
+    @ConfigNumber(
+            range = {0.001, 100000},
+            wheel = 0.5)
     private float massKg = 100;
 
     @Configurable(name = "es.rigid_body.mass_scale", tips = "es.rigid_body.mass_scale.tips")
-    @ConfigNumber(range = {0.001, 100}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0.001, 100},
+            wheel = 0.05)
     private float massScale = 1;
 
     @Configurable(name = "es.rigid_body.com_nudge", tips = "es.rigid_body.com_nudge.tips")
-    @ConfigNumber(range = {-16, 16}, wheel = 0.01)
+    @ConfigNumber(
+            range = {-16, 16},
+            wheel = 0.01)
     private final Vector3f centerOfMassNudge = new Vector3f();
 
     @Configurable(name = "es.rigid_body.linear_damping", tips = "es.rigid_body.linear_damping.tips")
-    @ConfigNumber(range = {0, 100}, wheel = 0.01)
+    @ConfigNumber(
+            range = {0, 100},
+            wheel = 0.01)
     private float linearDamping = 0.01f;
 
     @Configurable(name = "es.rigid_body.angular_damping", tips = "es.rigid_body.angular_damping.tips")
-    @ConfigNumber(range = {0, 100}, wheel = 0.01)
+    @ConfigNumber(
+            range = {0, 100},
+            wheel = 0.01)
     private float angularDamping;
 
     @Configurable(name = "es.rigid_body.enable_gravity", tips = "es.rigid_body.enable_gravity.tips")
@@ -120,18 +130,26 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     private AssetRef physicalMaterial = AssetRef.EMPTY;
 
     /** Unreal's Lock Position / Lock Rotation, on the level's axes */
-    @Configurable(name = "es.rigid_body.lock_position", tips = "es.rigid_body.lock_position.tips", subConfigurable = true)
+    @Configurable(
+            name = "es.rigid_body.lock_position",
+            tips = "es.rigid_body.lock_position.tips",
+            subConfigurable = true)
     private final Lock lockPosition = new Lock();
 
-    @Configurable(name = "es.rigid_body.lock_rotation", tips = "es.rigid_body.lock_rotation.tips", subConfigurable = true)
+    @Configurable(
+            name = "es.rigid_body.lock_rotation",
+            tips = "es.rigid_body.lock_rotation.tips",
+            subConfigurable = true)
     private final Lock lockRotation = new Lock();
 
     /** Three axes locked or not. */
     public static final class Lock implements IConfigurable {
         @Configurable(name = "es.rigid_body.axis.x")
         public boolean x;
+
         @Configurable(name = "es.rigid_body.axis.y")
         public boolean y;
+
         @Configurable(name = "es.rigid_body.axis.z")
         public boolean z;
     }
@@ -164,9 +182,8 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
      */
     private final transient Vector3d placedHost = new Vector3d(Double.NaN, Double.NaN, Double.NaN);
 
-    private record SavedState(Vector3d position, Quaternionf rotation, Vector3f velocity, Vector3f spin,
-                              boolean awake) {
-    }
+    private record SavedState(
+            Vector3d position, Quaternionf rotation, Vector3f velocity, Vector3f spin, boolean awake) {}
 
     @Override
     public String type() {
@@ -270,8 +287,8 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         if (Double.isNaN(placedHost.x) || placedHost.distanceSquared(host.getX(), host.getY(), host.getZ()) < 1.0E-8) {
             return;
         }
-        Vector3d at = body.position(new Vector3d()).add(host.getX() - placedHost.x, host.getY() - placedHost.y,
-                host.getZ() - placedHost.z);
+        Vector3d at = body.position(new Vector3d())
+                .add(host.getX() - placedHost.x, host.getY() - placedHost.y, host.getZ() - placedHost.z);
         Vector3f velocity = body.linearVelocity(new Vector3f());
         Vector3f spin = body.angularVelocity(new Vector3f());
         body.setTransform(at.x, at.y, at.z, body.rotation(new Quaternionf()), true);
@@ -293,7 +310,9 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     private boolean simulatingOnItsSide(Body current) {
-        return SyncedBodies.isReplica(current) ? SyncedBodies.isDynamicOnServer(current) : current.type() == BodyType.DYNAMIC;
+        return SyncedBodies.isReplica(current)
+                ? SyncedBodies.isDynamicOnServer(current)
+                : current.type() == BodyType.DYNAMIC;
     }
 
     /** A client's root: the entity and the object go where MineBox3D's copy of the server's body is. */
@@ -315,16 +334,19 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             return;
         }
         Vector3d at = drawn ? from.renderPosition(partialTicks, new Vector3d()) : from.position(new Vector3d());
-        Quaternionf turn = drawn ? from.renderRotation(partialTicks, new Quaternionf()) : from.rotation(new Quaternionf());
+        Quaternionf turn =
+                drawn ? from.renderRotation(partialTicks, new Quaternionf()) : from.rotation(new Quaternionf());
         Entity host = hostEntity();
         if (!drawn && isRoot() && host != null && !(host instanceof LivingEntity)) {
             host.setPos(at.x, at.y, at.z);
             placedHost.set(at);
         }
         Vec3 origin = tree.levelOrigin(partialTicks);
-        Matrix4f levelToTree = tree.hostToWorld(new Matrix4f(), partialTicks, origin.x, origin.y, origin.z).invert();
-        Matrix4f inTree = levelToTree.mul(new Matrix4f().translationRotate((float) (at.x - origin.x),
-                (float) (at.y - origin.y), (float) (at.z - origin.z), turn));
+        Matrix4f levelToTree = tree.hostToWorld(new Matrix4f(), partialTicks, origin.x, origin.y, origin.z)
+                .invert();
+        Matrix4f inTree = levelToTree.mul(new Matrix4f()
+                .translationRotate(
+                        (float) (at.x - origin.x), (float) (at.y - origin.y), (float) (at.z - origin.z), turn));
         Matrix4f local = owner.transform().parentSpace(new Matrix4f()).invert().mul(inTree);
         owner.transform().localPosition(local.getTranslation(new Vector3f()));
         owner.transform().localRotation(local.getUnnormalizedRotation(new Quaternionf()));
@@ -356,7 +378,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             return false;
         }
         if (owner.transform().isBoundToJoint() && !owner.transform().isDrivenByPose()) {
-            return false;   // a reference pose is a matrix, not a place
+            return false; // a reference pose is a matrix, not a place
         }
         Vec3 origin = tree.levelOrigin(1f);
         Matrix4f place = owner.levelMatrix(new Matrix4f(), 1f, origin.x, origin.y, origin.z);
@@ -386,7 +408,11 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     @Override
     public void afterTick() {
         Entity host = hostEntity();
-        if (body != null && body.isValid() && drivesEntity() && host != null && !host.level().isClientSide()) {
+        if (body != null
+                && body.isValid()
+                && drivesEntity()
+                && host != null
+                && !host.level().isClientSide()) {
             Vector3d at = body.position(new Vector3d());
             host.setPos(at.x, at.y, at.z);
             placedHost.set(at);
@@ -435,10 +461,17 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             }
             scene = now;
             Entity host = hostEntity();
-            body = now.world().createBody(new BodyDef().type(BodyType.DYNAMIC)
-                    .position(at.x, at.y, at.z).rotation(turn)
-                    .damping(linearDamping, angularDamping).gravityScale(enableGravity ? 1 : 0)
-                    .bullet(useCcd).awake(startAwake).name(BODY_NAME).userData(host == null ? -1 : host.getId()));
+            body = now.world()
+                    .createBody(new BodyDef()
+                            .type(BodyType.DYNAMIC)
+                            .position(at.x, at.y, at.z)
+                            .rotation(turn)
+                            .damping(linearDamping, angularDamping)
+                            .gravityScale(enableGravity ? 1 : 0)
+                            .bullet(useCcd)
+                            .awake(startAwake)
+                            .name(BODY_NAME)
+                            .userData(host == null ? -1 : host.getId()));
             LevelBodies.setIgnoredEntity(body, host);
             if (isRoot() && !level.isClientSide()) {
                 LevelBodies.setSynced(body, true);
@@ -461,8 +494,8 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         body.massData(shapeMass);
         body.setType(simulatePhysics && !livingRoot() ? BodyType.DYNAMIC : BodyType.KINEMATIC);
         weigh();
-        body.setMotionLocks(new MotionLocks(lockPosition.x, lockPosition.y, lockPosition.z,
-                lockRotation.x, lockRotation.y, lockRotation.z));
+        body.setMotionLocks(new MotionLocks(
+                lockPosition.x, lockPosition.y, lockPosition.z, lockRotation.x, lockRotation.y, lockRotation.z));
         if (fresh && saved != null && isRoot()) {
             restore(saved);
             saved = null;
@@ -478,7 +511,8 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         Matrix4f relative = new Matrix4f();
         for (ColliderComponent collider : colliders) {
             if (PhysicsCategories.category(collider.objectType()) != 0L
-                    && PhysicsCategories.mask(collider.responses()) != 0L && relativePlace(collider, relative)) {
+                    && PhysicsCategories.mask(collider.responses()) != 0L
+                    && relativePlace(collider, relative)) {
                 return true;
             }
         }
@@ -500,7 +534,8 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             return;
         }
         for (ESComponent component : at.components()) {
-            if (component instanceof ColliderComponent collider && collider.isActive()
+            if (component instanceof ColliderComponent collider
+                    && collider.isActive()
                     && collider.isPhysicsCollisionEnabled()) {
                 out.add(collider);
             }
@@ -551,8 +586,9 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             return false;
         }
         Matrix4f self = owner.levelMatrix(new Matrix4f(), 1f, origin.x, origin.y, origin.z);
-        Matrix4f unscaled = new Matrix4f().translationRotate(self.getTranslation(new Vector3f()),
-                self.getUnnormalizedRotation(new Quaternionf()));
+        Matrix4f unscaled = new Matrix4f()
+                .translationRotate(
+                        self.getTranslation(new Vector3f()), self.getUnnormalizedRotation(new Quaternionf()));
         dest.set(unscaled.invert()).mul(place);
         return true;
     }
@@ -577,8 +613,10 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             def.baseMaterial.friction = material.friction;
             def.baseMaterial.restitution = material.restitution;
             def.baseMaterial.frictionCombine = SurfaceMaterial.Combine.values()[material.frictionCombine.ordinal()];
-            def.baseMaterial.restitutionCombine = SurfaceMaterial.Combine.values()[material.restitutionCombine.ordinal()];
-            EntityCollisions.setStepUpOn(body.createShape(def, geometry(collider.worldShape(shape), relative)),
+            def.baseMaterial.restitutionCombine =
+                    SurfaceMaterial.Combine.values()[material.restitutionCombine.ordinal()];
+            EntityCollisions.setStepUpOn(
+                    body.createShape(def, geometry(collider.worldShape(shape), relative)),
                     collider.canCharacterStepUpOn().stepUpOn());
             made++;
         }
@@ -597,8 +635,18 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
                 Vector3f b = turn.transform(new Vector3f(0, half, 0)).add(centre);
                 yield new Geometry.Capsule(a.x, a.y, a.z, b.x, b.y, b.z, size(shape.radius));
             }
-            case BOX -> new Geometry.Box(size(shape.halfExtents.x), size(shape.halfExtents.y), size(shape.halfExtents.z),
-                    centre.x, centre.y, centre.z, turn.x, turn.y, turn.z, turn.w);
+            case BOX ->
+                new Geometry.Box(
+                        size(shape.halfExtents.x),
+                        size(shape.halfExtents.y),
+                        size(shape.halfExtents.z),
+                        centre.x,
+                        centre.y,
+                        centre.z,
+                        turn.x,
+                        turn.y,
+                        turn.z,
+                        turn.w);
         };
     }
 
@@ -615,9 +663,10 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         data.inertia.set(shapeMass.inertia);
         PhysicalMaterial material = material();
         float volume = Math.max(data.mass, 0f);
-        massNow = overrideMass ? Math.max(massKg, 0.001f)
-                : com.lowdragmc.entitystudio.core.physics.PhysicsBody.ueMass(volume, material.density,
-                material.raiseMassToPower, massScale);
+        massNow = overrideMass
+                ? Math.max(massKg, 0.001f)
+                : com.lowdragmc.entitystudio.core.physics.PhysicsBody.ueMass(
+                        volume, material.density, material.raiseMassToPower, massScale);
         if (data.mass > 0) {
             data.inertia.scale(massNow / data.mass);
         } else {
@@ -633,7 +682,8 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     private PhysicalMaterial material() {
-        PhysicalMaterial found = physicalMaterial.isEmpty() ? null
+        PhysicalMaterial found = physicalMaterial.isEmpty()
+                ? null
                 : assets().get(ESAssetKinds.PHYSICAL_MATERIAL, physicalMaterial.ref());
         return found == null ? new PhysicalMaterial() : found;
     }
@@ -663,8 +713,8 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     @Override
     protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
         super.defineState(builder);
-        builder.as(RigidBodyComponent.class).custom("body", ESStateField.SAVE,
-                RigidBodyComponent::writeBody, RigidBodyComponent::readBody);
+        builder.as(RigidBodyComponent.class)
+                .custom("body", ESStateField.SAVE, RigidBodyComponent::writeBody, RigidBodyComponent::readBody);
     }
 
     /**
@@ -707,9 +757,12 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         if (!in.bool()) {
             return;
         }
-        SavedState state = new SavedState(new Vector3d(in.f64(), in.f64(), in.f64()),
+        SavedState state = new SavedState(
+                new Vector3d(in.f64(), in.f64(), in.f64()),
                 new Quaternionf(in.f32(), in.f32(), in.f32(), in.f32()),
-                new Vector3f(in.f32(), in.f32(), in.f32()), new Vector3f(in.f32(), in.f32(), in.f32()), in.bool());
+                new Vector3f(in.f32(), in.f32(), in.f32()),
+                new Vector3f(in.f32(), in.f32(), in.f32()),
+                in.bool());
         if (restored) {
             return;
         }
@@ -724,8 +777,9 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         restored = true;
         Entity host = hostEntity();
         if (!(state.rotation.lengthSquared() > 1.0E-6f) || !Double.isFinite(state.position.x) || host == null) {
-            WarnOnce.warn("rigid-body-saved", "[es] a rigid body's saved state was not a place; it starts where its "
-                    + "object is");
+            WarnOnce.warn(
+                    "rigid-body-saved",
+                    "[es] a rigid body's saved state was not a place; it starts where its " + "object is");
             return;
         }
         Vector3d at = new Vector3d(state.position).add(host.getX(), host.getY(), host.getZ());
@@ -959,7 +1013,8 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     public void setPhysicsAngularVelocityInDegrees(Vector3fc angVel, boolean addToCurrent) {
         PhysicsBody pushed = getPhysicsBody();
         if (pushed != null) {
-            pushed.setPhysicsAngularVelocityInRadians(new Vector3f(angVel).mul((float) Math.toRadians(1)), addToCurrent);
+            pushed.setPhysicsAngularVelocityInRadians(
+                    new Vector3f(angVel).mul((float) Math.toRadians(1)), addToCurrent);
         }
     }
 
@@ -967,7 +1022,9 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     @ScriptCallable(pure = true)
     public Vector3f getPhysicsAngularVelocityInDegrees() {
         PhysicsBody read = getPhysicsBody();
-        return read == null ? new Vector3f() : read.getPhysicsAngularVelocityInRadians().mul((float) Math.toDegrees(1));
+        return read == null
+                ? new Vector3f()
+                : read.getPhysicsAngularVelocityInRadians().mul((float) Math.toDegrees(1));
     }
 
     /**
@@ -1040,10 +1097,10 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
      * @param newPhysMaterial the physical material; none for the default one
      */
     @ScriptCallable
-    public void setPhysMaterialOverride(@ScriptPin(kind = "asset:" + ESAssetKinds.PHYSICAL_MATERIAL_ID)
-                                        String newPhysMaterial) {
-        physicalMaterial = newPhysMaterial == null || newPhysMaterial.isBlank() ? AssetRef.EMPTY
-                : AssetRef.of(newPhysMaterial);
+    public void setPhysMaterialOverride(
+            @ScriptPin(kind = "asset:" + ESAssetKinds.PHYSICAL_MATERIAL_ID) String newPhysMaterial) {
+        physicalMaterial =
+                newPhysMaterial == null || newPhysMaterial.isBlank() ? AssetRef.EMPTY : AssetRef.of(newPhysMaterial);
         builtFrom = 0;
     }
 
@@ -1057,9 +1114,8 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
      * @param velChange the strength is a change of velocity, its mass left out
      */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
-    public void addRadialImpulse(Vector3d origin, float radius, float strength,
-                                 RadialForceComponent.Falloff falloff,
-                                 boolean velChange) {
+    public void addRadialImpulse(
+            Vector3d origin, float radius, float strength, RadialForceComponent.Falloff falloff, boolean velChange) {
         addRadialImpulseAt(origin.x, origin.y, origin.z, radius, 0, strength, falloff, velChange);
     }
 
@@ -1067,9 +1123,15 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
      * {@link #addRadialImpulse} from a point in doubles, which a float cannot hold far out, and none nearer than
      * {@code innerRadius} (the Radial Force component's). Whether it was pushed.
      */
-    public boolean addRadialImpulseAt(double ox, double oy, double oz, float radius, float innerRadius, float strength,
-                                      RadialForceComponent.Falloff falloff,
-                                      boolean velChange) {
+    public boolean addRadialImpulseAt(
+            double ox,
+            double oy,
+            double oz,
+            float radius,
+            float innerRadius,
+            float strength,
+            RadialForceComponent.Falloff falloff,
+            boolean velChange) {
         Vector3f toward = radially(ox, oy, oz, radius, innerRadius, strength, falloff);
         if (toward == null) {
             return false;
@@ -1088,9 +1150,8 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
      * @param accelChange the strength is an acceleration, its mass left out
      */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
-    public void addRadialForce(Vector3d origin, float radius, float strength,
-                               RadialForceComponent.Falloff falloff,
-                               boolean accelChange) {
+    public void addRadialForce(
+            Vector3d origin, float radius, float strength, RadialForceComponent.Falloff falloff, boolean accelChange) {
         Vector3f toward = radially(origin.x, origin.y, origin.z, radius, 0, strength, falloff);
         if (toward != null) {
             addForce(toward, accelChange);
@@ -1099,8 +1160,14 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
 
     /** The push from the origin to its centre of mass at {@code strength}, faded; null out of range or with no body. */
     @Nullable
-    private Vector3f radially(double ox, double oy, double oz, float radius, float innerRadius, float strength,
-                              RadialForceComponent.Falloff falloff) {
+    private Vector3f radially(
+            double ox,
+            double oy,
+            double oz,
+            float radius,
+            float innerRadius,
+            float strength,
+            RadialForceComponent.Falloff falloff) {
         Body current = currentBody();
         if (current == null) {
             return null;
@@ -1112,8 +1179,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         if (!(distance <= radius) || distance < innerRadius || distance < 1e-4f) {
             return null;
         }
-        float scale = falloff == RadialForceComponent.Falloff.LINEAR
-                ? 1f - distance / radius : 1f;
+        float scale = falloff == RadialForceComponent.Falloff.LINEAR ? 1f - distance / radius : 1f;
         return toward.mul(strength * scale / distance);
     }
 

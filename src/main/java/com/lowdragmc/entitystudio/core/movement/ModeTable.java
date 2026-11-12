@@ -29,6 +29,7 @@ public final class ModeTable {
      * on demand because the solver asks every slice of every tick.
      */
     private final Map<String, List<MoveTransition>> modeTransitions = new LinkedHashMap<>();
+
     private String startingMode = MovementModes.FALLING;
 
     /**
@@ -104,8 +105,7 @@ public final class ModeTable {
      * and one object put on two modes is one rule to register.
      */
     public List<MoveTransition> allTransitions() {
-        java.util.Set<MoveTransition> all =
-                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        java.util.Set<MoveTransition> all = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         List<MoveTransition> ordered = new ArrayList<>();
         for (String id : modes.keySet()) {
             for (MoveTransition rule : transitionsOf(id)) {

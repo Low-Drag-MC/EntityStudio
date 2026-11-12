@@ -29,6 +29,14 @@ import com.lowdragmc.entitystudio.runtime.statetree.StateTreeDebugBreak;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeDebugCommands;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeReading;
 import io.netty.buffer.Unpooled;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -43,15 +51,6 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
-import java.util.function.Predicate;
-
 /**
  * <b>The state tree debugger's server half</b> (doc 55): what a reading of a running tree carries, that a glance at it records
  * nothing and the debugger's Record does, that a recording nobody reads is let go, and that a breakpoint freezes the world
@@ -65,8 +64,7 @@ public final class StateTreeDebugGameTest {
     /** The debugger's tab, as the server knows it. */
     private static final UUID TAB = UUID.fromString("00000000-0000-0000-0000-0000000000a1");
 
-    private StateTreeDebugGameTest() {
-    }
+    private StateTreeDebugGameTest() {}
 
     /** {@code Root → A, B}: waiting for ever in each, A going to B on {@link #GO}. */
     private static StateTreeEditorData tree() {
@@ -87,15 +85,15 @@ public final class StateTreeDebugGameTest {
     }
 
     private static StateTreeComponent body(GameTestHelper helper, int x, StateTreeEditorData data) {
-        return body(helper, x, data, component -> {
-        });
+        return body(helper, x, data, component -> {});
     }
 
-    private static StateTreeComponent body(GameTestHelper helper, int x, StateTreeEditorData data,
-                                           Consumer<StateTreeComponent> setUp) {
+    private static StateTreeComponent body(
+            GameTestHelper helper, int x, StateTreeEditorData data, Consumer<StateTreeComponent> setUp) {
         CompoundTag asset = StateTreeCodec.write(data);
-        ESAssets assets = ESAssets.builder().source(AssetSource.of(ESAssetKinds.STATE_TREE,
-                ref -> REF.equals(ref) ? asset : null)).build();
+        ESAssets assets = ESAssets.builder()
+                .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> REF.equals(ref) ? asset : null))
+                .build();
         StudioLivingEntity entity = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(x, 2, 2));
         PrefabInstance instance = MoverPrefabs.giveBody(entity, ESMountFlags.CONTROL_ONLY, assets, () -> {
             ESObject root = new ESObject("Thinker");
@@ -132,9 +130,8 @@ public final class StateTreeDebugGameTest {
      * The debugger's Resume, pressed as a breakpoint of {@code component}'s freezes the world — what the reading said there
      * kept, for the test to look at.
      */
-    private static AtomicReference<StateTreeDebugSnapshot> resumeAtTheBreak(GameTestHelper helper,
-                                                                           StateTreeComponent component,
-                                                                           ServerPlayer debugging) {
+    private static AtomicReference<StateTreeDebugSnapshot> resumeAtTheBreak(
+            GameTestHelper helper, StateTreeComponent component, ServerPlayer debugging) {
         AtomicReference<StateTreeDebugSnapshot> atTheBreak = new AtomicReference<>();
         onServerTicks(helper, event -> {
             StateTreeTrace trace = component.instanceData().trace();
@@ -149,7 +146,10 @@ public final class StateTreeDebugGameTest {
     }
 
     private static List<String> active(StateTreeDebugSnapshot snapshot) {
-        return snapshot.active().stream().flatMap(frame -> frame.states().stream()).map(Element::name).toList();
+        return snapshot.active().stream()
+                .flatMap(frame -> frame.states().stream())
+                .map(Element::name)
+                .toList();
     }
 
     /**
@@ -162,35 +162,53 @@ public final class StateTreeDebugGameTest {
     public static void aReadingRecordsOnlyWhenTheDebuggerAsks(GameTestHelper helper) {
         StateTreeComponent component = body(helper, 2, tree());
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(component.getActiveStateNames().equals(List.of("Root", "A")),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        component.getActiveStateNames().equals(List.of("Root", "A")),
                         "running in A: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
                     StateTreeDebugSnapshot glance = StateTreeReading.INSTANCE.read(component);
-                    helper.assertTrue(glance != null && glance.since() == -1 && glance.events().isEmpty(),
+                    helper.assertTrue(
+                            glance != null
+                                    && glance.since() == -1
+                                    && glance.events().isEmpty(),
                             "a glance records nothing: " + glance);
-                    helper.assertTrue(active(glance).equals(List.of("Root", "A")), "but says where it is: " + active(glance));
+                    helper.assertTrue(
+                            active(glance).equals(List.of("Root", "A")), "but says where it is: " + active(glance));
                     helper.assertTrue(component.instanceData().trace() == null, "and starts no recording");
                     // the debugger's Record, as its tab sends it while open
                     component.startRecording(helper.getLevel().getServer(), TAB);
                     component.sendStateTreeEvent(GO);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(component.getActiveStateNames().equals(List.of("Root", "B")),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        component.getActiveStateNames().equals(List.of("Root", "B")),
                         "in B: " + component.getActiveStateNames()))
                 .thenExecute(() -> {
                     StateTreeDebugSnapshot recorded = StateTreeReading.INSTANCE.read(component);
                     helper.assertTrue(recorded != null && recorded.since() >= 0, "recorded: " + recorded);
-                    Event applied = recorded.events().stream().filter(e -> e.kind() == Kind.TRANSITION
-                            && e.type() == StateTreeTraceEventType.ON_TRANSITION).findFirst().orElse(null);
-                    helper.assertTrue(applied != null && applied.target() != null && applied.target().name().equals("B"),
+                    Event applied = recorded.events().stream()
+                            .filter(e ->
+                                    e.kind() == Kind.TRANSITION && e.type() == StateTreeTraceEventType.ON_TRANSITION)
+                            .findFirst()
+                            .orElse(null);
+                    helper.assertTrue(
+                            applied != null
+                                    && applied.target() != null
+                                    && applied.target().name().equals("B"),
                             "the transition to B applied: " + recorded.events());
-                    helper.assertTrue(recorded.events().stream().anyMatch(e -> e.kind() == Kind.LOG
-                                    && ("Send Event '" + GO.name() + "'").equals(e.text())),
-                            "the event sent, as Unreal logs it: " + recorded.events().stream()
-                                    .filter(e -> e.kind() == Kind.LOG).map(Event::text).toList());
-                    RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),
-                            helper.getLevel().registryAccess());
+                    helper.assertTrue(
+                            recorded.events().stream()
+                                    .anyMatch(e -> e.kind() == Kind.LOG
+                                            && ("Send Event '" + GO.name() + "'").equals(e.text())),
+                            "the event sent, as Unreal logs it: "
+                                    + recorded.events().stream()
+                                            .filter(e -> e.kind() == Kind.LOG)
+                                            .map(Event::text)
+                                            .toList());
+                    RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(
+                            Unpooled.buffer(), helper.getLevel().registryAccess());
                     StateTreeDebugSnapshot.STREAM_CODEC.encode(buffer, recorded);
-                    helper.assertTrue(StateTreeDebugSnapshot.STREAM_CODEC.decode(buffer).equals(recorded),
+                    helper.assertTrue(
+                            StateTreeDebugSnapshot.STREAM_CODEC.decode(buffer).equals(recorded),
                             "it crosses the wire whole");
                 })
                 .thenSucceed();
@@ -208,8 +226,8 @@ public final class StateTreeDebugGameTest {
                 .thenWaitUntil(() -> helper.assertTrue(component.isRunning(), "running"))
                 .thenExecute(() -> component.startRecording(helper.getLevel().getServer(), TAB))
                 .thenExecute(() -> helper.assertTrue(component.instanceData().trace() != null, "recording"))
-                .thenWaitUntil(() -> helper.assertTrue(component.instanceData().trace() == null,
-                        "let go once nobody asks for it"))
+                .thenWaitUntil(() ->
+                        helper.assertTrue(component.instanceData().trace() == null, "let go once nobody asks for it"))
                 .thenSucceed();
     }
 
@@ -231,11 +249,12 @@ public final class StateTreeDebugGameTest {
                 .thenExecute(() -> {
                     StateTreeDebugCommands.RECORD.run(debugging, component, TAB);
                     StateTreeDebugCommands.RECORD.run(debugging, component, other);
-                    StateTreeDebugCommands.BREAKPOINT.run(debugging, component,
-                            new StateTreeDebugCommands.Toggle(onB, true));
+                    StateTreeDebugCommands.BREAKPOINT.run(
+                            debugging, component, new StateTreeDebugCommands.Toggle(onB, true));
                     StateTreeDebugCommands.STOP.run(debugging, component, TAB);
                     StateTreeTrace trace = component.instanceData().trace();
-                    helper.assertTrue(trace != null && trace.breakpoints().equals(List.of(onB)),
+                    helper.assertTrue(
+                            trace != null && trace.breakpoints().equals(List.of(onB)),
                             "the other tab still looks: the recording and its breakpoint stay");
                     StateTreeDebugCommands.STOP.run(debugging, component, other);
                     helper.assertTrue(component.instanceData().trace() == null, "the last one closed: let go at once");
@@ -257,25 +276,34 @@ public final class StateTreeDebugGameTest {
         ServerPlayer debugging = helper.makeMockServerPlayerInLevel();
         AtomicReference<StateTreeDebugSnapshot> atTheBreak = resumeAtTheBreak(helper, component, debugging);
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(component.getActiveStateNames().equals(List.of("Root", "A")),
-                        "running in A"))
+                .thenWaitUntil(() ->
+                        helper.assertTrue(component.getActiveStateNames().equals(List.of("Root", "A")), "running in A"))
                 .thenExecute(() -> {
                     StateTreeDebugCommands.RECORD.run(debugging, component, TAB);
-                    StateTreeDebugCommands.BREAKPOINT.run(debugging, component, new StateTreeDebugCommands.Toggle(
-                            new StateTreeTrace.Breakpoint(StateTreeTrace.Breakpoint.Type.ON_ENTER, b), true));
+                    StateTreeDebugCommands.BREAKPOINT.run(
+                            debugging,
+                            component,
+                            new StateTreeDebugCommands.Toggle(
+                                    new StateTreeTrace.Breakpoint(StateTreeTrace.Breakpoint.Type.ON_ENTER, b), true));
                     component.sendStateTreeEvent(GO);
                 })
                 .thenWaitUntil(() -> helper.assertTrue(atTheBreak.get() != null, "stopped at the breakpoint"))
                 .thenExecute(() -> {
                     StateTreeDebugSnapshot stopped = atTheBreak.get();
                     helper.assertTrue(stopped.frozen(), "the world was frozen there");
-                    Event hit = stopped.events().stream().filter(e -> e.seq() == stopped.hitSeq()).findFirst()
+                    Event hit = stopped.events().stream()
+                            .filter(e -> e.seq() == stopped.hitSeq())
+                            .findFirst()
                             .orElse(null);
-                    helper.assertTrue(hit != null && hit.kind() == Kind.STATE
-                                    && hit.type() == StateTreeTraceEventType.ON_ENTERED && b.equals(hit.element().id()),
+                    helper.assertTrue(
+                            hit != null
+                                    && hit.kind() == Kind.STATE
+                                    && hit.type() == StateTreeTraceEventType.ON_ENTERED
+                                    && b.equals(hit.element().id()),
                             "at B's Entered: " + hit);
                     helper.assertTrue(stopped.breakpoints().size() == 1, "the server holds the breakpoint");
-                    helper.assertFalse(helper.getLevel().getServer().tickRateManager().isFrozen(), "Resume let it go on");
+                    helper.assertFalse(
+                            helper.getLevel().getServer().tickRateManager().isFrozen(), "Resume let it go on");
                     StateTreeTrace trace = component.instanceData().trace();
                     helper.assertTrue(trace != null && trace.hit() == null, "and let go of the breakpoint");
                 })
@@ -316,18 +344,24 @@ public final class StateTreeDebugGameTest {
             return !server.tickRateManager().isFrozen();
         });
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(component.getActiveStateNames().equals(List.of("Root", "A")),
-                        "running in A"))
+                .thenWaitUntil(() ->
+                        helper.assertTrue(component.getActiveStateNames().equals(List.of("Root", "A")), "running in A"))
                 .thenExecute(() -> {
                     StateTreeDebugCommands.RECORD.run(debugging, component, TAB);
-                    StateTreeDebugCommands.BREAKPOINT.run(debugging, component, new StateTreeDebugCommands.Toggle(
-                            new StateTreeTrace.Breakpoint(StateTreeTrace.Breakpoint.Type.ON_ENTER, b), true));
+                    StateTreeDebugCommands.BREAKPOINT.run(
+                            debugging,
+                            component,
+                            new StateTreeDebugCommands.Toggle(
+                                    new StateTreeTrace.Breakpoint(StateTreeTrace.Breakpoint.Type.ON_ENTER, b), true));
                     component.sendStateTreeEvent(GO);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(goneAt.get() >= 0, "stopped at the breakpoint, the body gone there"))
+                .thenWaitUntil(
+                        () -> helper.assertTrue(goneAt.get() >= 0, "stopped at the breakpoint, the body gone there"))
                 .thenExecute(() -> {
-                    helper.assertFalse(rescued.get(), "the server let the world go itself, nobody asking for the recording");
-                    helper.assertFalse(helper.getLevel().getServer().tickRateManager().isFrozen(), "the world goes on");
+                    helper.assertFalse(
+                            rescued.get(), "the server let the world go itself, nobody asking for the recording");
+                    helper.assertFalse(
+                            helper.getLevel().getServer().tickRateManager().isFrozen(), "the world goes on");
                 })
                 .thenSucceed();
     }
@@ -352,22 +386,32 @@ public final class StateTreeDebugGameTest {
                 .thenExecute(() -> {
                     helper.assertFalse(component.isRunning(), "waiting for Start Logic");
                     StateTreeDebugCommands.RECORD.run(debugging, component, TAB);
-                    StateTreeDebugCommands.BREAKPOINT.run(debugging, component, new StateTreeDebugCommands.Toggle(
-                            new StateTreeTrace.Breakpoint(StateTreeTrace.Breakpoint.Type.ON_ENTER, a), true));
+                    StateTreeDebugCommands.BREAKPOINT.run(
+                            debugging,
+                            component,
+                            new StateTreeDebugCommands.Toggle(
+                                    new StateTreeTrace.Breakpoint(StateTreeTrace.Breakpoint.Type.ON_ENTER, a), true));
                     recording.set(component.instanceData().trace());
                     component.startLogic();
                 })
                 .thenWaitUntil(() -> helper.assertTrue(atTheBreak.get() != null, "its first start stopped at A"))
                 .thenExecute(() -> {
-                    helper.assertTrue(recording.get() != null && component.instanceData().trace() == recording.get(),
+                    helper.assertTrue(
+                            recording.get() != null && component.instanceData().trace() == recording.get(),
                             "the same recording, on into the run");
                     StateTreeDebugSnapshot stopped = atTheBreak.get();
-                    Event hit = stopped.events().stream().filter(e -> e.seq() == stopped.hitSeq()).findFirst()
+                    Event hit = stopped.events().stream()
+                            .filter(e -> e.seq() == stopped.hitSeq())
+                            .findFirst()
                             .orElse(null);
-                    helper.assertTrue(hit != null && hit.kind() == Kind.STATE
-                                    && hit.type() == StateTreeTraceEventType.ON_ENTERED && a.equals(hit.element().id()),
+                    helper.assertTrue(
+                            hit != null
+                                    && hit.kind() == Kind.STATE
+                                    && hit.type() == StateTreeTraceEventType.ON_ENTERED
+                                    && a.equals(hit.element().id()),
                             "at A's Entered: " + hit);
-                    helper.assertFalse(helper.getLevel().getServer().tickRateManager().isFrozen(), "Resume let it go on");
+                    helper.assertFalse(
+                            helper.getLevel().getServer().tickRateManager().isFrozen(), "Resume let it go on");
                 })
                 .thenSucceed();
     }

@@ -1,9 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * The measurement update rates are chosen from — Unreal's {@code ComputeBoundsScreenRadiusSquared},
@@ -61,7 +61,8 @@ class ESScreenProjectionTest {
         float smallMob = 0.45f;
         float value = ESScreenProjection.radiusSquared(0, 0, 0.3, smallMob, DEFAULT_VIEW);
 
-        assertTrue(value > ESUpdateRate.DEFAULT_THRESHOLDS[0],
+        assertTrue(
+                value > ESUpdateRate.DEFAULT_THRESHOLDS[0],
                 "a mob 0.3 blocks from the camera measured " + value + ", which is tier "
                         + (value > ESUpdateRate.DEFAULT_THRESHOLDS[1] ? 1 : 2)
                         + " — the centimetre guard was copied instead of converted");
@@ -97,10 +98,12 @@ class ESScreenProjectionTest {
      */
     @Test
     void theDefaultTiersAreWhereUnrealPutsThem() {
-        assertEquals(0.98f, ESScreenProjection.asScreenDiameter(ESUpdateRate.DEFAULT_THRESHOLDS[0]),
-                0.01f, "tier 0 is a subject spanning the viewport");
-        assertEquals(0.69f, ESScreenProjection.asScreenDiameter(ESUpdateRate.DEFAULT_THRESHOLDS[1]),
-                0.01f);
+        assertEquals(
+                0.98f,
+                ESScreenProjection.asScreenDiameter(ESUpdateRate.DEFAULT_THRESHOLDS[0]),
+                0.01f,
+                "tier 0 is a subject spanning the viewport");
+        assertEquals(0.69f, ESScreenProjection.asScreenDiameter(ESUpdateRate.DEFAULT_THRESHOLDS[1]), 0.01f);
         assertTrue(tierAt(1.2) == 1, "1.2 blocks away is full rate, got " + tierAt(1.2));
         assertTrue(tierAt(1.4) == 2, "1.4 blocks away is one in two, got " + tierAt(1.4));
         assertTrue(tierAt(2.0) == 3, "2 blocks away is one in three, got " + tierAt(2.0));

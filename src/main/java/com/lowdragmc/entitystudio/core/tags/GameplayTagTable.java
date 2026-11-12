@@ -45,7 +45,9 @@ public final class GameplayTagTable {
         }
         List<Redirect> keptRedirects = new ArrayList<>(redirects.size());
         for (Redirect redirect : redirects) {
-            if (!redirect.from().isEmpty() && !redirect.to().isEmpty() && !redirect.from().equals(redirect.to())) {
+            if (!redirect.from().isEmpty()
+                    && !redirect.to().isEmpty()
+                    && !redirect.from().equals(redirect.to())) {
                 keptRedirects.add(redirect);
             }
         }
@@ -82,7 +84,8 @@ public final class GameplayTagTable {
 
     @Override
     public boolean equals(Object obj) {
-        return obj instanceof GameplayTagTable other && other.entries.equals(entries)
+        return obj instanceof GameplayTagTable other
+                && other.entries.equals(entries)
                 && other.redirects.equals(redirects);
     }
 

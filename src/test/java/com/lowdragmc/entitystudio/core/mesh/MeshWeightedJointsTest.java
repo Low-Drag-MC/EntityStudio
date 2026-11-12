@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.core.mesh;
 
-import org.joml.Matrix4f;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.HashSet;
 import java.util.Set;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.joml.Matrix4f;
+import org.junit.jupiter.api.Test;
 
 /**
  * Which joints a mesh is actually skinned to — the question the clip editor's Skeleton Tree greys a
@@ -34,35 +33,37 @@ class MeshWeightedJointsTest {
                 weights[v * 4 + i] = weightsPerVertex[v][i];
             }
         }
-        SubMesh submesh = new SubMesh(0, positions, normals, uv0, null, joints, weights,
-                new int[]{0, 1, 2});
+        SubMesh submesh = new SubMesh(0, positions, normals, uv0, null, joints, weights, new int[] {0, 1, 2});
         Matrix4f[] bind = new Matrix4f[skinTable.length];
         for (int i = 0; i < bind.length; i++) {
             bind[i] = new Matrix4f();
         }
-        return new Mesh("test", skinTable, bind, new SubMesh[]{submesh});
+        return new Mesh("test", skinTable, bind, new SubMesh[] {submesh});
     }
 
     @Test
     void aJointInTheSkinTableThatNothingIsBoundToDoesNotCount() {
         // three joints in the table; every vertex is bound to Hip and Thigh, none to Helper
-        Mesh mesh = meshBoundTo(new String[]{"Hip", "Thigh", "Helper"},
-                new int[][]{{0, 1, 2, 2}, {0, 1, 2, 2}, {1, 0, 2, 2}},
-                new float[][]{{0.6f, 0.4f, 0f, 0f}, {0.5f, 0.5f, 0f, 0f}, {1f, 0f, 0f, 0f}});
+        Mesh mesh = meshBoundTo(
+                new String[] {"Hip", "Thigh", "Helper"},
+                new int[][] {{0, 1, 2, 2}, {0, 1, 2, 2}, {1, 0, 2, 2}},
+                new float[][] {{0.6f, 0.4f, 0f, 0f}, {0.5f, 0.5f, 0f, 0f}, {1f, 0f, 0f, 0f}});
 
         Set<String> weighted = mesh.weightedJointNames(new HashSet<>());
 
-        assertEquals(Set.of("Hip", "Thigh"), weighted,
+        assertEquals(
+                Set.of("Hip", "Thigh"),
+                weighted,
                 "Helper is in the skin table and carries no weight, so it is not skinned to");
         assertEquals(3, mesh.skinJointCount(), "and the table itself is untouched");
     }
 
     @Test
     void aStaticSubmeshContributesNothingRatherThanThrowing() {
-        SubMesh unskinned = new SubMesh(0, new float[9], new float[9], new float[6],
-                null, null, null, new int[]{0, 1, 2});
-        Mesh mesh = new Mesh("static", new String[]{"Hip"}, new Matrix4f[]{new Matrix4f()},
-                new SubMesh[]{unskinned});
+        SubMesh unskinned =
+                new SubMesh(0, new float[9], new float[9], new float[6], null, null, null, new int[] {0, 1, 2});
+        Mesh mesh =
+                new Mesh("static", new String[] {"Hip"}, new Matrix4f[] {new Matrix4f()}, new SubMesh[] {unskinned});
 
         assertEquals(Set.of(), mesh.weightedJointNames(new HashSet<>()));
     }
@@ -70,12 +71,14 @@ class MeshWeightedJointsTest {
     /** The set is added to, so several meshes on one model answer together. */
     @Test
     void theAnswerIsAUnionAcrossMeshes() {
-        Mesh body = meshBoundTo(new String[]{"Hip", "Spine"},
-                new int[][]{{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}},
-                new float[][]{{1f, 0f, 0f, 0f}, {1f, 0f, 0f, 0f}, {1f, 0f, 0f, 0f}});
-        Mesh hair = meshBoundTo(new String[]{"Head"},
-                new int[][]{{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}},
-                new float[][]{{1f, 0f, 0f, 0f}, {1f, 0f, 0f, 0f}, {1f, 0f, 0f, 0f}});
+        Mesh body = meshBoundTo(
+                new String[] {"Hip", "Spine"},
+                new int[][] {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}},
+                new float[][] {{1f, 0f, 0f, 0f}, {1f, 0f, 0f, 0f}, {1f, 0f, 0f, 0f}});
+        Mesh hair = meshBoundTo(
+                new String[] {"Head"},
+                new int[][] {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}},
+                new float[][] {{1f, 0f, 0f, 0f}, {1f, 0f, 0f, 0f}, {1f, 0f, 0f, 0f}});
 
         Set<String> weighted = new HashSet<>();
         body.weightedJointNames(weighted);

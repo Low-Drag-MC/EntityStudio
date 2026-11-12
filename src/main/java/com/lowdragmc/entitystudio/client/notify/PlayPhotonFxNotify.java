@@ -17,11 +17,10 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import java.util.Objects;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.Objects;
 
 /**
  * <b>Play Effect</b> — Unreal's {@code UAnimNotify_PlayParticleEffect} / {@code PlayNiagaraEffect}
@@ -35,12 +34,13 @@ import java.util.Objects;
  * {@link PlaySoundNotify} for why the environment is asked which side is delivering, and
  * {@link PhotonFxNotifies#spawn} for where the FX goes.
  */
-public final class PlayPhotonFxNotify extends ConfiguredInstantNotify
-        implements PlaysPhotonFx {
+public final class PlayPhotonFxNotify extends ConfiguredInstantNotify implements PlaysPhotonFx {
 
     public static final String ID = "es:play_photon_fx";
-    public static final NotifyType<PlayPhotonFxNotify> TYPE = NotifyTypes.register(
-            NotifyType.builder(ID, NotifyKind.INSTANT, PlayPhotonFxNotify::new).color(0xFFC79BFF).build());
+    public static final NotifyType<PlayPhotonFxNotify> TYPE =
+            NotifyTypes.register(NotifyType.builder(ID, NotifyKind.INSTANT, PlayPhotonFxNotify::new)
+                    .color(0xFFC79BFF)
+                    .build());
 
     /** The Photon FX id, {@code namespace:path} under {@code assets/<ns>/fx/}; drawn as a search, not a text field. */
     @Persisted
@@ -74,8 +74,7 @@ public final class PlayPhotonFxNotify extends ConfiguredInstantNotify
     @Configurable(name = "es.notify.editor_seed", tips = "es.notify.editor_seed.tips")
     private int editorSeed = 0;
 
-    public PlayPhotonFxNotify() {
-    }
+    public PlayPhotonFxNotify() {}
 
     public PlayPhotonFxNotify(String fx) {
         setFx(fx);
@@ -204,7 +203,8 @@ public final class PlayPhotonFxNotify extends ConfiguredInstantNotify
         hint.setValue(Component.translatable("es.notify.fx.looping.hint"));
         hint.textStyle(style -> style.textColor(ColorPattern.RED.color)
                 .textWrap(TextWrap.WRAP)
-                .adaptiveWidth(false).adaptiveHeight(true));
+                .adaptiveWidth(false)
+                .adaptiveHeight(true));
         hint.layout(l -> l.flex(1));
         var row = new Configurator("es.notify.fx.looping").addInlineChild(hint);
         row.setId("es_notify_fx_looping");
@@ -231,6 +231,7 @@ public final class PlayPhotonFxNotify extends ConfiguredInstantNotify
      */
     @Nullable
     private transient String loopingCheckedFor;
+
     private transient boolean looping;
 
     @Override

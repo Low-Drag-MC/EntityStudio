@@ -12,12 +12,11 @@ import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
-import net.minecraft.nbt.CompoundTag;
-
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.nbt.CompoundTag;
 
 /**
  * <b>An {@code es_state_tree_node} while an author edits it</b> — a Blueprint StateTree node's editor in Unreal: the graph,
@@ -27,8 +26,7 @@ public class StateTreeGraphNodeDocument implements IConfigurable {
 
     private final EsStateTreeNodeGraph graph;
     private final StateTreeNodeGraphSettings settings;
-    private Runnable onChanged = () -> {
-    };
+    private Runnable onChanged = () -> {};
 
     private StateTreeGraphNodeDocument(EsStateTreeNodeGraph graph, StateTreeNodeGraphSettings settings) {
         this.graph = graph;
@@ -56,8 +54,7 @@ public class StateTreeGraphNodeDocument implements IConfigurable {
     }
 
     public StateTreeGraphNodeDocument setOnChanged(Runnable onChanged) {
-        this.onChanged = onChanged == null ? () -> {
-        } : onChanged;
+        this.onChanged = onChanged == null ? () -> {} : onChanged;
         return this;
     }
 
@@ -81,10 +78,16 @@ public class StateTreeGraphNodeDocument implements IConfigurable {
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
         ConfiguratorGroup options = new ConfiguratorGroup("es.state_tree_node.group.class_options", false);
-        SelectorConfigurator<StateTreeNodeTypes.Kind> kind = new SelectorConfigurator<>("es.state_tree_node.settings.base",
-                () -> settings.base, value -> {
-        }, settings.base, true, List.of(settings.base), StateTreeNodeEditor::kindKey);
-        options.addConfigurators(tips(kind, "base"),
+        SelectorConfigurator<StateTreeNodeTypes.Kind> kind = new SelectorConfigurator<>(
+                "es.state_tree_node.settings.base",
+                () -> settings.base,
+                value -> {},
+                settings.base,
+                true,
+                List.of(settings.base),
+                StateTreeNodeEditor::kindKey);
+        options.addConfigurators(
+                tips(kind, "base"),
                 text("display_name", () -> settings.displayName, value -> settings.displayName = value),
                 text("tooltip", () -> settings.tooltip, value -> settings.tooltip = value),
                 text("category", () -> settings.category, value -> settings.category = value),
@@ -92,10 +95,16 @@ public class StateTreeGraphNodeDocument implements IConfigurable {
         father.addConfigurators(options);
 
         ConfiguratorGroup description = new ConfiguratorGroup("es.state_tree_node.group.description", false);
-        description.addConfigurators(text("description", () -> settings.description, value -> settings.description = value),
+        description.addConfigurators(
+                text("description", () -> settings.description, value -> settings.description = value),
                 text("icon", () -> settings.iconName, value -> settings.iconName = value),
-                tips(new ColorConfigurator("es.state_tree_node.settings.icon_color", () -> settings.iconColor,
-                        changed(value -> settings.iconColor = value), new StateTreeNodeGraphSettings().iconColor, true),
+                tips(
+                        new ColorConfigurator(
+                                "es.state_tree_node.settings.icon_color",
+                                () -> settings.iconColor,
+                                changed(value -> settings.iconColor = value),
+                                new StateTreeNodeGraphSettings().iconColor,
+                                true),
                         "icon_color"));
         father.addConfigurators(description);
 
@@ -103,19 +112,34 @@ public class StateTreeGraphNodeDocument implements IConfigurable {
             ConfiguratorGroup task = new ConfiguratorGroup("es.state_tree_node.group.task", false);
             StateTreeNodeGraphSettings defaults = new StateTreeNodeGraphSettings();
             task.addConfigurators(
-                    flag("state_change_on_reselect", () -> settings.shouldStateChangeOnReselect,
-                            value -> settings.shouldStateChangeOnReselect = value, defaults.shouldStateChangeOnReselect),
-                    flag("tick_only_on_events", () -> settings.shouldCallTickOnlyOnEvents,
-                            value -> settings.shouldCallTickOnlyOnEvents = value, defaults.shouldCallTickOnlyOnEvents),
-                    flag("copy_on_tick", () -> settings.shouldCopyBoundPropertiesOnTick,
+                    flag(
+                            "state_change_on_reselect",
+                            () -> settings.shouldStateChangeOnReselect,
+                            value -> settings.shouldStateChangeOnReselect = value,
+                            defaults.shouldStateChangeOnReselect),
+                    flag(
+                            "tick_only_on_events",
+                            () -> settings.shouldCallTickOnlyOnEvents,
+                            value -> settings.shouldCallTickOnlyOnEvents = value,
+                            defaults.shouldCallTickOnlyOnEvents),
+                    flag(
+                            "copy_on_tick",
+                            () -> settings.shouldCopyBoundPropertiesOnTick,
                             value -> settings.shouldCopyBoundPropertiesOnTick = value,
                             defaults.shouldCopyBoundPropertiesOnTick),
-                    flag("copy_on_exit", () -> settings.shouldCopyBoundPropertiesOnExitState,
+                    flag(
+                            "copy_on_exit",
+                            () -> settings.shouldCopyBoundPropertiesOnExitState,
                             value -> settings.shouldCopyBoundPropertiesOnExitState = value,
                             defaults.shouldCopyBoundPropertiesOnExitState),
-                    flag("considered_for_completion", () -> settings.consideredForCompletion,
-                            value -> settings.consideredForCompletion = value, defaults.consideredForCompletion),
-                    flag("can_edit_completion", () -> settings.canEditConsideredForCompletion,
+                    flag(
+                            "considered_for_completion",
+                            () -> settings.consideredForCompletion,
+                            value -> settings.consideredForCompletion = value,
+                            defaults.consideredForCompletion),
+                    flag(
+                            "can_edit_completion",
+                            () -> settings.canEditConsideredForCompletion,
                             value -> settings.canEditConsideredForCompletion = value,
                             defaults.canEditConsideredForCompletion));
             father.addConfigurators(task);
@@ -123,13 +147,21 @@ public class StateTreeGraphNodeDocument implements IConfigurable {
     }
 
     private Configurator text(String setting, Supplier<String> get, Consumer<String> set) {
-        return tips(new StringConfigurator("es.state_tree_node.settings." + setting, get,
-                changed(value -> set.accept(value == null ? "" : value)), "", true), setting);
+        return tips(
+                new StringConfigurator(
+                        "es.state_tree_node.settings." + setting,
+                        get,
+                        changed(value -> set.accept(value == null ? "" : value)),
+                        "",
+                        true),
+                setting);
     }
 
     private Configurator flag(String setting, BooleanSupplier get, Consumer<Boolean> set, boolean defaultValue) {
-        return tips(new BooleanConfigurator("es.state_tree_node.settings." + setting, get::getAsBoolean, changed(set),
-                defaultValue, true), setting);
+        return tips(
+                new BooleanConfigurator(
+                        "es.state_tree_node.settings." + setting, get::getAsBoolean, changed(set), defaultValue, true),
+                setting);
     }
 
     private static Configurator tips(Configurator row, String setting) {

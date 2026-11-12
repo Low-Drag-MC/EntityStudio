@@ -28,12 +28,11 @@ import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
 import com.lowdragmc.entitystudio.runtime.ability.ScopedPredictionWindow;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>One run of a combo graph</b> (doc 57 §11.4) — the moves an ability plays one after another as presses come in: the
@@ -90,11 +89,13 @@ public final class ComboRun implements AbilityTask {
     /** The input that started it, or null when it was started at a move by name. */
     @Nullable
     private final GameplayTag startedBy;
+
     @Nullable
     private final String startAt;
 
     @Nullable
     private ComboMove move;
+
     @Nullable
     private MontageInstance play;
     /**
@@ -103,12 +104,15 @@ public final class ComboRun implements AbilityTask {
      */
     @Nullable
     private MontageInstance leavingPlay;
+
     @Nullable
     private MontagePlayer player;
+
     @Nullable
     private MontageListener listener;
     /** The key the playing move began under — the run's activation key for the first; none for one nobody predicts. */
     private PredictionKey moveKey = PredictionKey.NONE;
+
     @Nullable
     private ComboLink pending;
     /** The key the waiting move is to start under — the client's, on both sides; none for one nobody predicts. */
@@ -124,19 +128,21 @@ public final class ComboRun implements AbilityTask {
      * still be on its way: the combo goes on at the end of the play for {@link #graceLeft} more.
      */
     private boolean playedOut;
+
     private float playedOutAt;
     private float graceLeft;
 
     /** A press the owner's client went on with, as the server holds it until its own play can answer it. */
-    private record ClientPress(PredictionKey key, GameplayTag input, PredictionKey from, UUID link, float position) {
-    }
+    private record ClientPress(PredictionKey key, GameplayTag input, PredictionKey from, UUID link, float position) {}
 
     /** The playing move's held tags, as taken — given back exactly, however the move ends. */
     private final List<GameplayTag> held = new ArrayList<>(0);
     /** The playing move's committed tags, as taken — given back at its cancel point, or as it ends before. */
     private final List<GameplayTag> committed = new ArrayList<>(0);
+
     @Nullable
     private Subscription cancelled;
+
     private boolean going;
     /** Set while a move is being started, so the old play's end it causes is not taken for the combo's. */
     private boolean switching;
@@ -148,7 +154,8 @@ public final class ComboRun implements AbilityTask {
     @Nullable
     private RootMotionTurn turnForThisMove;
 
-    private ComboRun(AbilityActivation run, ComboGraph graph, @Nullable GameplayTag startedBy, @Nullable String startAt) {
+    private ComboRun(
+            AbilityActivation run, ComboGraph graph, @Nullable GameplayTag startedBy, @Nullable String startAt) {
         this.run = run;
         this.graph = graph;
         this.startedBy = startedBy;
@@ -172,8 +179,9 @@ public final class ComboRun implements AbilityTask {
 
     @Override
     public String debugString() {
-        return "Combo: " + (move == null ? "-" : move.name() + " @ " + String.format(java.util.Locale.ROOT, "%.2f",
-                position())) + (playedOut ? " (played out)" : "") + (pending == null ? "" : " → " + nameOf(pending.to()));
+        return "Combo: "
+                + (move == null ? "-" : move.name() + " @ " + String.format(java.util.Locale.ROOT, "%.2f", position()))
+                + (playedOut ? " (played out)" : "") + (pending == null ? "" : " → " + nameOf(pending.to()));
     }
 
     @Override
@@ -184,9 +192,11 @@ public final class ComboRun implements AbilityTask {
         if (startAt != null) {
             first = graph.moveNamed(startAt);
             if (first == null) {
-                WarnOnce.warn("combo-no-move-" + run.spec().def().id() + "-" + startAt,
+                WarnOnce.warn(
+                        "combo-no-move-" + run.spec().def().id() + "-" + startAt,
                         "the combo of '{}' was asked to start at '{}', which its graph has no move called",
-                        run.spec().def().id(), startAt);
+                        run.spec().def().id(),
+                        startAt);
             } else if (onCooldown(first)) {
                 first = null;
             }
@@ -372,7 +382,8 @@ public final class ComboRun implements AbilityTask {
     /** Whether this run is the server's of one a player's client predicts — which goes on as that client says. */
     private boolean hearsClient() {
         AbilitySystemComponent system = run.system();
-        return system.isAuthority() && !system.isLocallyControlled()
+        return system.isAuthority()
+                && !system.isLocallyControlled()
                 && run.spec().def().settings().net().executionPolicy() == NetExecutionPolicy.LOCAL_PREDICTED;
     }
 
@@ -407,7 +418,7 @@ public final class ComboRun implements AbilityTask {
     public void tickTask(float deltaSeconds) {
         answerClientPresses(deltaSeconds, false);
         if (going && move != null && (pending != null || !committed.isEmpty()) && position() >= cancelPoint()) {
-            atCancelPoint();   // passed without its branching point: set after the playhead was there (see atCancelPoint)
+            atCancelPoint(); // passed without its branching point: set after the playhead was there (see atCancelPoint)
         }
         if (going && playedOut && pending == null) {
             graceLeft -= deltaSeconds;
@@ -593,7 +604,10 @@ public final class ComboRun implements AbilityTask {
     private void refuseClientPresses() {
         AbilitySystemComponent system = run.system();
         while (!clientPresses.isEmpty()) {
-            system.rejectComboPress(run.spec().handle(), run.activationKey(), clientPresses.pollFirst().key());
+            system.rejectComboPress(
+                    run.spec().handle(),
+                    run.activationKey(),
+                    clientPresses.pollFirst().key());
         }
         headWaited = 0f;
     }
@@ -663,8 +677,8 @@ public final class ComboRun implements AbilityTask {
         if (ref == null || ref.isEmpty() || AbilitySystemCheats.ignoreCooldowns) {
             return false;
         }
-        GameplayTagContainer cooling = AbilitySystemComponent.cooldownTagsOf(
-                GameplayAssets.get(ESAssetKinds.EFFECT, system, ref));
+        GameplayTagContainer cooling =
+                AbilitySystemComponent.cooldownTagsOf(GameplayAssets.get(ESAssetKinds.EFFECT, system, ref));
         return cooling != null && !cooling.isEmpty() && system.hasAny(cooling);
     }
 
@@ -707,7 +721,8 @@ public final class ComboRun implements AbilityTask {
         committed.clear();
         try {
             if (previous != null) {
-                // let go before anything else is told: what hears it may end the run, which must not end this move again
+                // let go before anything else is told: what hears it may end the run, which must not end this move
+                // again
                 move = null;
                 play = null;
                 playedOut = false;
@@ -720,10 +735,11 @@ public final class ComboRun implements AbilityTask {
             if (!next.cancelAbilitiesWithTag().isEmpty()) {
                 system.cancelAbilities(next.cancelAbilitiesWithTag(), null, run);
                 if (!stillStarting(start)) {
-                    return;   // what it cancelled took this run with it
+                    return; // what it cancelled took this run with it
                 }
             }
-            // the ability's code, before the montage plays: what it decides the play is played with — an aim, which locks
+            // the ability's code, before the montage plays: what it decides the play is played with — an aim, which
+            // locks
             // the turning of the play it finds something for (setTurnForThisMove)
             turnForThisMove = null;
             startingMove = true;
@@ -736,8 +752,11 @@ public final class ComboRun implements AbilityTask {
                 return;
             }
             boolean begun;
-            try (ScopedPredictionWindow ignored = !window ? null : system.isAuthority()
-                    ? ScopedPredictionWindow.server(system, key) : ScopedPredictionWindow.reinstall(system, key)) {
+            try (ScopedPredictionWindow ignored = !window
+                    ? null
+                    : system.isAuthority()
+                            ? ScopedPredictionWindow.server(system, key)
+                            : ScopedPredictionWindow.reinstall(system, key)) {
                 begun = begin(next, key, start);
             }
             if (begun && stillStarting(start)) {
@@ -763,21 +782,33 @@ public final class ComboRun implements AbilityTask {
         MontagePlays.Played played;
         try {
             RootMotionTurn turn = turnForThisMove != null ? turnForThisMove : next.turn();
-            played = system.playMontage(run, MontagePlays.blueprintOf(system.owner()), next.montage(), next.playRate(),
-                    null, 0f, true, 0, new RootMotionMix(next.mixMode(), turn), "Combo");
+            played = system.playMontage(
+                    run,
+                    MontagePlays.blueprintOf(system.owner()),
+                    next.montage(),
+                    next.playRate(),
+                    null,
+                    0f,
+                    true,
+                    0,
+                    new RootMotionMix(next.mixMode(), turn),
+                    "Combo");
         } finally {
             switching = false;
         }
         MontagePlayer on = played.player();
         MontageInstance instance = on == null || !played.played() ? null : on.instance(played.instanceId());
         if (instance == null) {
-            WarnOnce.warn("combo-no-montage-" + run.spec().def().id() + "-" + next.name(),
+            WarnOnce.warn(
+                    "combo-no-montage-" + run.spec().def().id() + "-" + next.name(),
                     "the combo of '{}' could not play the montage '{}' of its move '{}'; the combo ends",
-                    run.spec().def().id(), next.montage(), next.name());
+                    run.spec().def().id(),
+                    next.montage(),
+                    next.name());
             end(true, false);
             return false;
         }
-        leavingPlay = null;   // the new play has taken the body's slot from it
+        leavingPlay = null; // the new play has taken the body's slot from it
         move = next;
         play = instance;
         player = on;
@@ -907,8 +938,10 @@ public final class ComboRun implements AbilityTask {
         if (!going) {
             return;
         }
-        // ⚠️ played out without crossing its cancel point — blended out before the end, or its sections ran out sooner: it
-        // is reached here, in its order — what it holds let go of, what waits for a window first, then the press waiting
+        // ⚠️ played out without crossing its cancel point — blended out before the end, or its sections ran out sooner:
+        // it
+        // is reached here, in its order — what it holds let go of, what waits for a window first, then the press
+        // waiting
         if (!interrupted && pending != null) {
             atCancelPoint();
             return;
@@ -951,7 +984,9 @@ public final class ComboRun implements AbilityTask {
     private void stopOwnMontage() {
         AbilitySystemComponent system = run.system();
         MontageInstance mine = play != null ? play : leavingPlay;
-        if (mine != null && system.getAnimatingAbility() == run && mine.assetRef().equals(system.getCurrentMontage())) {
+        if (mine != null
+                && system.getAnimatingAbility() == run
+                && mine.assetRef().equals(system.getCurrentMontage())) {
             unlisten();
             system.currentMontageStop();
         }

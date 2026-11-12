@@ -1,11 +1,26 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.connect;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.require;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.notify.PlayPhotonFxNotify;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.effects.DamageExecution;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageBlend;
+import com.lowdragmc.entitystudio.core.montage.MontageSection;
+import com.lowdragmc.entitystudio.core.montage.MontageSegment;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraph;
@@ -20,60 +35,44 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNo
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.montage.Montage;
-import com.lowdragmc.entitystudio.core.montage.MontageBlend;
-import com.lowdragmc.entitystudio.core.montage.MontageSection;
-import com.lowdragmc.entitystudio.core.montage.MontageSegment;
-import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
-import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
-import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
-import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
-import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.animation.AnimationLibrary;
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
-import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
-import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
-import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.connect;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.require;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
 /**
  * <b>The example: a whole character, authored in code, written into the project as ordinary assets.</b>
@@ -136,8 +135,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  */
 public final class CharacterExample {
 
-    private CharacterExample() {
-    }
+    private CharacterExample() {}
 
     // ---- the variables the graph runs on. Public, because the tests read them by name ----
 
@@ -154,6 +152,7 @@ public final class CharacterExample {
     public static final String CLIMBING = "Climbing";
     /** Vertical speed as a fraction of a normal climb — the climb clip's play rate. */
     public static final String CLIMB_RATE = "ClimbRate";
+
     public static final String FACING = "Facing";
     public static final String DIRECTION = "Direction";
 
@@ -218,6 +217,7 @@ public final class CharacterExample {
 
     /** Suffix of the dodge montage's asset and name, and its four section names. */
     public static final String DODGE = "Dodge";
+
     public static final String DODGE_F = "F";
     public static final String DODGE_B = "B";
     public static final String DODGE_L = "L";
@@ -232,6 +232,7 @@ public final class CharacterExample {
      * at spends its whole life cross-fading two clips at half weight, which looks like neither.
      */
     static final float WALK_SPEED = 1.6f;
+
     static final float RUN_SPEED = 4.317f;
     static final float SPRINT_SPEED = 5.6f;
     private static final float CROUCH_SPEED = 1.3f;
@@ -289,19 +290,21 @@ public final class CharacterExample {
     }
 
     /** What {@link #install} produced, and what it could not. */
-    public record Installed(ResourceLocation prefabRef,
-                            String blueprintRef, String locomotionSpaceRef,
-                            String crouchSpaceRef, @Nullable String swimSpaceRef,
-                            @Nullable String flySpaceRef,
-                            boolean twoDimensional, boolean climbState, boolean glideState,
-                            boolean orientToMovement,
-                            List<String> missingClips,
-                            InputExample.Built input,
-                            String attackMontageRef,
-                            @Nullable String dodgeMontageRef) {
-    }
-
-
+    public record Installed(
+            ResourceLocation prefabRef,
+            String blueprintRef,
+            String locomotionSpaceRef,
+            String crouchSpaceRef,
+            @Nullable String swimSpaceRef,
+            @Nullable String flySpaceRef,
+            boolean twoDimensional,
+            boolean climbState,
+            boolean glideState,
+            boolean orientToMovement,
+            List<String> missingClips,
+            InputExample.Built input,
+            String attackMontageRef,
+            @Nullable String dodgeMontageRef) {}
 
     /**
      * Builds the whole example on {@code sourceName} and writes it into the project.
@@ -323,8 +326,7 @@ public final class CharacterExample {
      *                               back, because an example that refuses to build on a model with
      *                               one animation short is an example nobody can try
      */
-    public static Installed install(String sourceName, ClipSet clips, String name,
-                                    boolean orientToMovement) {
+    public static Installed install(String sourceName, ClipSet clips, String name, boolean orientToMovement) {
         SourceModel source = findSource(sourceName);
         String sourceRef = refOf(SourceModelResource.INSTANCE, sourceName);
         // the character's own clips first, then the ones its set borrows — mc_man's attack and
@@ -334,30 +336,36 @@ public final class CharacterExample {
         for (String extra : clips.animationSources()) {
             SourceModel borrowed = findSourceOrNull(extra);
             if (borrowed == null) {
-                EntityStudio.LOGGER.warn("[es] the {} example borrows animations from '{}', which is not "
-                        + "imported — those roles fall back", name, extra);
+                EntityStudio.LOGGER.warn(
+                        "[es] the {} example borrows animations from '{}', which is not "
+                                + "imported — those roles fall back",
+                        name,
+                        extra);
                 continue;
             }
             clipSources.add(borrowed.uuid());
         }
         Clips resolved = new Clips(clipSources, clips);
 
-        boolean twoDimensional = clips.hasStrafe() && resolved.hasAll(
-                clips.walkBack(), clips.strafeLeft(), clips.strafeRight());
+        boolean twoDimensional =
+                clips.hasStrafe() && resolved.hasAll(clips.walkBack(), clips.strafeLeft(), clips.strafeRight());
         // no preview model on the spaces: the editor infers it from their clips (PreviewSubjects)
-        String locomotionRef = writeBlendSpace(locomotionSpace(name, resolved, twoDimensional),
-                name + "Locomotion");
+        String locomotionRef = writeBlendSpace(locomotionSpace(name, resolved, twoDimensional), name + "Locomotion");
         String crouchRef = writeBlendSpace(crouchSpace(name, resolved), name + "Crouch");
         String swimRef = resolved.hasAll(clips.swimIdle(), clips.swimForward())
-                ? writeBlendSpace(swimSpace(name, resolved), name + "Swim") : null;
+                ? writeBlendSpace(swimSpace(name, resolved), name + "Swim")
+                : null;
         String flyRef = clips.hasFlight() && resolved.hasAll(clips.flyIdle(), clips.flyForward())
-                ? writeBlendSpace(flySpace(name, resolved), name + "Fly") : null;
+                ? writeBlendSpace(flySpace(name, resolved), name + "Fly")
+                : null;
         boolean climbState = clips.hasClimb() && resolved.has(clips.climb());
         boolean glideState = clips.hasGlide() && resolved.has(clips.glide());
 
-        AnimationBlueprint blueprint = buildBlueprint(sourceRef, resolved, locomotionRef, crouchRef,
-                swimRef, flyRef, twoDimensional, null);
-        String blueprintRef = writeAsset(AnimationBlueprintResource.INSTANCE, name + "Locomotion",
+        AnimationBlueprint blueprint =
+                buildBlueprint(sourceRef, resolved, locomotionRef, crouchRef, swimRef, flyRef, twoDimensional, null);
+        String blueprintRef = writeAsset(
+                AnimationBlueprintResource.INSTANCE,
+                name + "Locomotion",
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
         // The other half of a character: what the keys mean, and what it does about them. Written
@@ -368,16 +376,29 @@ public final class CharacterExample {
         String dodgeMontageRef = writeDodgeMontage(name, resolved, dodgeStarts);
         InputExample.Built input = InputExample.build(name, attackMontageRef, dodgeMontageRef, dodgeStarts);
 
-        var prefabRef = writePrefab(name,
-                buildPrefab(name, source, blueprintRef, orientToMovement, input));
+        var prefabRef = writePrefab(name, buildPrefab(name, source, blueprintRef, orientToMovement, input));
 
         if (!resolved.missing.isEmpty()) {
-            EntityStudio.LOGGER.warn("[es] the {} example was built without {} — those states fall "
-                    + "back to a clip that does exist", name, resolved.missing);
+            EntityStudio.LOGGER.warn(
+                    "[es] the {} example was built without {} — those states fall " + "back to a clip that does exist",
+                    name,
+                    resolved.missing);
         }
-        return new Installed(prefabRef, blueprintRef, locomotionRef, crouchRef, swimRef, flyRef,
-                twoDimensional, climbState, glideState, orientToMovement,
-                List.copyOf(resolved.missing), input, attackMontageRef, dodgeMontageRef);
+        return new Installed(
+                prefabRef,
+                blueprintRef,
+                locomotionRef,
+                crouchRef,
+                swimRef,
+                flyRef,
+                twoDimensional,
+                climbState,
+                glideState,
+                orientToMovement,
+                List.copyOf(resolved.missing),
+                input,
+                attackMontageRef,
+                dodgeMontageRef);
     }
 
     /**
@@ -404,21 +425,27 @@ public final class CharacterExample {
         int laps = standIn ? Math.max(1, (int) Math.ceil(MIN_ATTACK_SECONDS / duration)) : 1;
         MontageSegment segment = new MontageSegment(clipRef, 0f, 0f, duration, 1f, laps);
         float length = duration * laps;
-        NotifyEvent window = NotifyEvent.state(1, 0.3f * length, 0.2f * length, 0, new MontageNotifyWindow(DAMAGE_WINDOW));
+        NotifyEvent window =
+                NotifyEvent.state(1, 0.3f * length, 0.2f * length, 0, new MontageNotifyWindow(DAMAGE_WINDOW));
         // and the swing's sound, on a track of its own: a client-only type (doc 27 §6-5) that the
         // server side of this same montage loads as an unknown notify and never plays
-        NotifyEvent swing = NotifyEvent.instant(2, 0.05f * length, 1,
-                new com.lowdragmc.entitystudio.client.notify.PlaySoundNotify(ATTACK_SOUND));
+        NotifyEvent swing = NotifyEvent.instant(
+                2, 0.05f * length, 1, new com.lowdragmc.entitystudio.client.notify.PlaySoundNotify(ATTACK_SOUND));
         // and a burst of particles at the body as the swing starts — a Photon FX, client-only too;
         // a client without the fx file plays nothing and says so once
-        NotifyEvent burst = NotifyEvent.instant(3, 0.1f * length, 1,
-                new PlayPhotonFxNotify(ATTACK_EFFECT));
-        Montage montage = new Montage(name + ATTACK, Montage.DEFAULT_GROUP,
+        NotifyEvent burst = NotifyEvent.instant(3, 0.1f * length, 1, new PlayPhotonFxNotify(ATTACK_EFFECT));
+        Montage montage = new Montage(
+                name + ATTACK,
+                Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, List.of(segment))),
                 List.of(new MontageSection("Default", 0f)),
                 new MontageBlend(0.1f, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(0.2f, AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0, new NotifyEvent[]{window, swing, burst});
+                -1f,
+                true,
+                "",
+                0,
+                new NotifyEvent[] {window, swing, burst});
         return writeAsset(MontageResource.INSTANCE, name + ATTACK, montage);
     }
 
@@ -463,12 +490,18 @@ public final class CharacterExample {
             dodgeStarts[i] = at;
             at += duration;
         }
-        Montage montage = new Montage(name + DODGE, Montage.DEFAULT_GROUP,
+        Montage montage = new Montage(
+                name + DODGE,
+                Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
                 starts,
                 new MontageBlend(0.05f, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(0.15f, AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0, new NotifyEvent[0]);
+                -1f,
+                true,
+                "",
+                0,
+                new NotifyEvent[0]);
         return writeAsset(MontageResource.INSTANCE, name + DODGE, montage);
     }
 
@@ -500,7 +533,8 @@ public final class CharacterExample {
     static String copiedFrom(String originalRef, String copyRef) {
         var subject = com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects.sourceWithGeometry(
                 com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects.cacheUuidOf(
-                        com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.pathOf(ClipResource.INSTANCE, originalRef)));
+                        com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.pathOf(
+                                ClipResource.INSTANCE, originalRef)));
         var copy = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.pathOf(ClipResource.INSTANCE, copyRef);
         if (!subject.isEmpty() && copy != null) {
             com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta.setPreview(copy, subject, null);
@@ -593,8 +627,8 @@ public final class CharacterExample {
             }
             String fallback = byName.get(fallbackRole);
             if (fallback == null) {
-                throw new IllegalStateException("this source has neither " + wanted + " nor the "
-                        + "fallback " + fallbackRole + " — it is not a character");
+                throw new IllegalStateException("this source has neither " + wanted + " nor the " + "fallback "
+                        + fallbackRole + " — it is not a character");
             }
             return fallback;
         }
@@ -634,7 +668,7 @@ public final class CharacterExample {
         boolean hasAll(String... names) {
             boolean all = true;
             for (String candidate : names) {
-                all &= has(candidate);   // every one of them, so every miss is reported
+                all &= has(candidate); // every one of them, so every miss is reported
             }
             return all;
         }
@@ -680,38 +714,43 @@ public final class CharacterExample {
         String run = clips.or(clips.set.run(), clips.set.walk());
         String sprint = clips.or(clips.set.sprint(), clips.set.run());
         if (!twoDimensional) {
-            return new BlendSpace(name + "Locomotion", speed, null, List.of(
-                    new BlendSpace.Sample(idle, 0f, 0f),
-                    new BlendSpace.Sample(walk, WALK_SPEED, 0f),
-                    new BlendSpace.Sample(run, RUN_SPEED, 0f),
-                    new BlendSpace.Sample(sprint, SPRINT_SPEED, 0f)));
+            return new BlendSpace(
+                    name + "Locomotion",
+                    speed,
+                    null,
+                    List.of(
+                            new BlendSpace.Sample(idle, 0f, 0f),
+                            new BlendSpace.Sample(walk, WALK_SPEED, 0f),
+                            new BlendSpace.Sample(run, RUN_SPEED, 0f),
+                            new BlendSpace.Sample(sprint, SPRINT_SPEED, 0f)));
         }
         String back = clips.or(clips.set.walkBack(), clips.set.walk());
         String left = clips.or(clips.set.strafeLeft(), clips.set.walk());
         String right = clips.or(clips.set.strafeRight(), clips.set.walk());
-        return new BlendSpace(name + "Locomotion", speed, directionAxis(), List.of(
-                // standing still is the same pose whichever way the stick was last pointing, so the
-                // idle sits on every column: without it the triangulation at speed 0 interpolates
-                // between two walk cycles and the character marches on the spot
-                new BlendSpace.Sample(idle, 0f, -180f),
-                new BlendSpace.Sample(idle, 0f, -90f),
-                new BlendSpace.Sample(idle, 0f, 0f),
-                new BlendSpace.Sample(idle, 0f, 90f),
-                new BlendSpace.Sample(idle, 0f, 180f),
-
-                new BlendSpace.Sample(back, WALK_SPEED, -180f),
-                new BlendSpace.Sample(left, WALK_SPEED, -90f),
-                new BlendSpace.Sample(walk, WALK_SPEED, 0f),
-                new BlendSpace.Sample(right, WALK_SPEED, 90f),
-                new BlendSpace.Sample(back, WALK_SPEED, 180f),
-
-                new BlendSpace.Sample(back, RUN_SPEED, -180f),
-                new BlendSpace.Sample(left, RUN_SPEED, -90f),
-                new BlendSpace.Sample(run, RUN_SPEED, 0f),
-                new BlendSpace.Sample(right, RUN_SPEED, 90f),
-                new BlendSpace.Sample(back, RUN_SPEED, 180f),
-
-                new BlendSpace.Sample(sprint, SPRINT_SPEED, 0f)));
+        return new BlendSpace(
+                name + "Locomotion",
+                speed,
+                directionAxis(),
+                List.of(
+                        // standing still is the same pose whichever way the stick was last pointing, so the
+                        // idle sits on every column: without it the triangulation at speed 0 interpolates
+                        // between two walk cycles and the character marches on the spot
+                        new BlendSpace.Sample(idle, 0f, -180f),
+                        new BlendSpace.Sample(idle, 0f, -90f),
+                        new BlendSpace.Sample(idle, 0f, 0f),
+                        new BlendSpace.Sample(idle, 0f, 90f),
+                        new BlendSpace.Sample(idle, 0f, 180f),
+                        new BlendSpace.Sample(back, WALK_SPEED, -180f),
+                        new BlendSpace.Sample(left, WALK_SPEED, -90f),
+                        new BlendSpace.Sample(walk, WALK_SPEED, 0f),
+                        new BlendSpace.Sample(right, WALK_SPEED, 90f),
+                        new BlendSpace.Sample(back, WALK_SPEED, 180f),
+                        new BlendSpace.Sample(back, RUN_SPEED, -180f),
+                        new BlendSpace.Sample(left, RUN_SPEED, -90f),
+                        new BlendSpace.Sample(run, RUN_SPEED, 0f),
+                        new BlendSpace.Sample(right, RUN_SPEED, 90f),
+                        new BlendSpace.Sample(back, RUN_SPEED, 180f),
+                        new BlendSpace.Sample(sprint, SPRINT_SPEED, 0f)));
     }
 
     static BlendSpace crouchSpace(String name, Clips clips) {
@@ -719,26 +758,37 @@ public final class CharacterExample {
         String crouchIdle = clips.or(clips.set.crouchIdle(), clips.set.idle());
         String crouchWalk = clips.or(clips.set.crouchWalk(), clips.set.walk());
         if (clips.set.crouchBack() == null) {
-            return new BlendSpace(name + "Crouch", speed, null, List.of(
-                    new BlendSpace.Sample(crouchIdle, 0f, 0f),
-                    new BlendSpace.Sample(crouchWalk, CROUCH_SPEED, 0f)));
+            return new BlendSpace(
+                    name + "Crouch",
+                    speed,
+                    null,
+                    List.of(
+                            new BlendSpace.Sample(crouchIdle, 0f, 0f),
+                            new BlendSpace.Sample(crouchWalk, CROUCH_SPEED, 0f)));
         }
         String crouchBack = clips.or(clips.set.crouchBack(), clips.set.crouchWalk());
-        return new BlendSpace(name + "Crouch", speed, directionAxis(), List.of(
-                new BlendSpace.Sample(crouchIdle, 0f, -180f),
-                new BlendSpace.Sample(crouchIdle, 0f, 0f),
-                new BlendSpace.Sample(crouchIdle, 0f, 180f),
-                new BlendSpace.Sample(crouchBack, CROUCH_SPEED, -180f),
-                new BlendSpace.Sample(crouchWalk, CROUCH_SPEED, 0f),
-                new BlendSpace.Sample(crouchBack, CROUCH_SPEED, 180f)));
+        return new BlendSpace(
+                name + "Crouch",
+                speed,
+                directionAxis(),
+                List.of(
+                        new BlendSpace.Sample(crouchIdle, 0f, -180f),
+                        new BlendSpace.Sample(crouchIdle, 0f, 0f),
+                        new BlendSpace.Sample(crouchIdle, 0f, 180f),
+                        new BlendSpace.Sample(crouchBack, CROUCH_SPEED, -180f),
+                        new BlendSpace.Sample(crouchWalk, CROUCH_SPEED, 0f),
+                        new BlendSpace.Sample(crouchBack, CROUCH_SPEED, 180f)));
     }
 
     static BlendSpace swimSpace(String name, Clips clips) {
         var speed = new BlendSpace.Axis(SPEED, 0f, SWIM_SPEED, AXIS_SMOOTHING);
-        return new BlendSpace(name + "Swim", speed, null, List.of(
-                new BlendSpace.Sample(clips.or(clips.set.swimIdle(), clips.set.idle()), 0f, 0f),
-                new BlendSpace.Sample(clips.or(clips.set.swimForward(), clips.set.walk()),
-                        SWIM_SPEED, 0f)));
+        return new BlendSpace(
+                name + "Swim",
+                speed,
+                null,
+                List.of(
+                        new BlendSpace.Sample(clips.or(clips.set.swimIdle(), clips.set.idle()), 0f, 0f),
+                        new BlendSpace.Sample(clips.or(clips.set.swimForward(), clips.set.walk()), SWIM_SPEED, 0f)));
     }
 
     /**
@@ -750,20 +800,26 @@ public final class CharacterExample {
      */
     static BlendSpace flySpace(String name, Clips clips) {
         var speed = new BlendSpace.Axis(SPEED, 0f, FLY_SPEED, AXIS_SMOOTHING);
-        return new BlendSpace(name + "Fly", speed, null, List.of(
-                new BlendSpace.Sample(clips.or(clips.set.flyIdle(), clips.set.idle()), 0f, 0f),
-                new BlendSpace.Sample(clips.or(clips.set.flyForward(), clips.set.idle()),
-                        FLY_SPEED, 0f)));
+        return new BlendSpace(
+                name + "Fly",
+                speed,
+                null,
+                List.of(
+                        new BlendSpace.Sample(clips.or(clips.set.flyIdle(), clips.set.idle()), 0f, 0f),
+                        new BlendSpace.Sample(clips.or(clips.set.flyForward(), clips.set.idle()), FLY_SPEED, 0f)));
     }
 
     // ---- the blueprint ----
 
-    static AnimationBlueprint buildBlueprint(String sourceRef, Clips clips,
-                                             String locomotionRef, String crouchRef,
-                                             @Nullable String swimRef,
-                                             @Nullable String flyRef,
-                                             boolean twoDimensional,
-                                             @Nullable PoseTail tail) {
+    static AnimationBlueprint buildBlueprint(
+            String sourceRef,
+            Clips clips,
+            String locomotionRef,
+            String crouchRef,
+            @Nullable String swimRef,
+            @Nullable String flyRef,
+            boolean twoDimensional,
+            @Nullable PoseTail tail) {
         AnimGraph main = new AnimGraph(true);
         AnimationBlueprint blueprint = new AnimationBlueprint(main);
         blueprint.setPreviewSource(sourceRef);
@@ -798,8 +854,7 @@ public final class CharacterExample {
         blueprint.refreshVariableTypedNodes();
 
         buildEventGraph(blueprint);
-        buildMainGraph(blueprint, main, clips, locomotionRef, crouchRef, swimRef, flyRef,
-                twoDimensional, tail);
+        buildMainGraph(blueprint, main, clips, locomotionRef, crouchRef, swimRef, flyRef, twoDimensional, tail);
         return blueprint;
     }
 
@@ -845,9 +900,8 @@ public final class CharacterExample {
         last = setFrom(event, last, mover, MovementComponent.class, "getActorYaw", FACING, -1100, 480);
 
         // vertical speed: the Y of the velocity we already read, so a jump can be told from a fall
-        NodeModel breakVelocity = addNode(event,
-                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Break.class,
-                new Vector2f(-820, 580));
+        NodeModel breakVelocity = addNode(
+                event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Break.class, new Vector2f(-820, 580));
         wire(event, velocity, MemberNodes.RESULT, breakVelocity, "in");
         last = set(event, last, "next", VERTICAL_SPEED, breakVelocity, "y", -520, 580);
 
@@ -856,9 +910,8 @@ public final class CharacterExample {
         // pose: the clip runs forward at 1 on a normal climb, stops dead while a crouching body
         // holds on, and runs backwards on the way down. Dividing here rather than in the state's
         // own graph keeps every derived number in one place, which is what the Event Graph is for.
-        NodeModel climbRate = addNode(event,
-                com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode.class,
-                new Vector2f(-520, 680));
+        NodeModel climbRate =
+                addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode.class, new Vector2f(-520, 680));
         wire(event, breakVelocity, "y", climbRate, "a");
         setInputConstant(climbRate, "b", CLIMB_PLAY_SPEED);
         last = set(event, last, "next", CLIMB_RATE, climbRate, "out", -220, 680);
@@ -887,8 +940,10 @@ public final class CharacterExample {
      * reads nothing when left unwired (doc 14 §7.4.3). Its answer is {@link MemberNodes#RESULT}.
      */
     static NodeModel owningMovement(CustomGraphModelImpl event, float x, float y) {
-        return GraphAuthoring.addFunction(event,
-                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class, "getOwningMovement",
+        return GraphAuthoring.addFunction(
+                event,
+                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class,
+                "getOwningMovement",
                 new Vector2f(x, y));
     }
 
@@ -897,49 +952,75 @@ public final class CharacterExample {
      * that every template's update opens with. Its {@code out} is the answer.
      */
     static NodeModel found(CustomGraphModelImpl event, NodeModel mover, float x, float y) {
-        NodeModel valid = addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode.class,
-                new Vector2f(x, y));
+        NodeModel valid =
+                addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode.class, new Vector2f(x, y));
         wire(event, mover, MemberNodes.RESULT, valid, "in");
         return valid;
     }
 
     /** A {@code Set Variable} fed by a reading of {@code mover}, appended to the execution chain. */
-    static NodeModel setFrom(CustomGraphModelImpl event, NodeModel previous, NodeModel mover, Class<?> owner,
-                             String member, String variable, float x, float y) {
+    static NodeModel setFrom(
+            CustomGraphModelImpl event,
+            NodeModel previous,
+            NodeModel mover,
+            Class<?> owner,
+            String member,
+            String variable,
+            float x,
+            float y) {
         NodeModel node = read(event, mover, owner, member, x, y);
         return set(event, previous, "next", variable, node, MemberNodes.RESULT, x + 280, y);
     }
 
     /** A reading of {@code mover} — a pure member, its Target wired from it. Its answer is {@link MemberNodes#RESULT}. */
-    static NodeModel read(CustomGraphModelImpl event, NodeModel mover, Class<?> owner, String member, float x,
-                          float y) {
+    static NodeModel read(
+            CustomGraphModelImpl event, NodeModel mover, Class<?> owner, String member, float x, float y) {
         NodeModel node = GraphAuthoring.addFunction(event, owner, member, new Vector2f(x, y));
         wire(event, mover, MemberNodes.RESULT, node, ScriptTargets.PORT);
         return node;
     }
 
     /** A member of {@code mover} with execution pins, run after {@code previous}; read its answer after it. */
-    static NodeModel call(CustomGraphModelImpl event, NodeModel previous, NodeModel mover, Class<?> owner,
-                          String member, float x, float y) {
+    static NodeModel call(
+            CustomGraphModelImpl event,
+            NodeModel previous,
+            NodeModel mover,
+            Class<?> owner,
+            String member,
+            float x,
+            float y) {
         NodeModel node = read(event, mover, owner, member, x, y);
         wire(event, previous, "next", node, MemberNodes.TRIGGER);
         return node;
     }
 
     /** Unreal's {@code Calculate Direction} of a travel, a facing and the up the facing is about. */
-    static NodeModel direction(CustomGraphModelImpl event, NodeModel travel, String travelPort, NodeModel facing,
-                               String facingPort, NodeModel up, float x, float y) {
-        NodeModel node = GraphAuthoring.addFunction(event, AnimationLibrary.class, "calculateDirection",
-                new Vector2f(x, y));
+    static NodeModel direction(
+            CustomGraphModelImpl event,
+            NodeModel travel,
+            String travelPort,
+            NodeModel facing,
+            String facingPort,
+            NodeModel up,
+            float x,
+            float y) {
+        NodeModel node =
+                GraphAuthoring.addFunction(event, AnimationLibrary.class, "calculateDirection", new Vector2f(x, y));
         wire(event, travel, travelPort, node, "velocity");
         wire(event, facing, facingPort, node, "facing");
         wire(event, up, MemberNodes.RESULT, node, "up");
         return node;
     }
 
-    static NodeModel set(CustomGraphModelImpl event, NodeModel previous, String previousPort,
-                                 String variable, NodeModel value, String valuePort,
-                                 float x, float y) {
+    static NodeModel set(
+            CustomGraphModelImpl event,
+            NodeModel previous,
+            String previousPort,
+            String variable,
+            NodeModel value,
+            String valuePort,
+            float x,
+            float y) {
         NodeModel node = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(x, y));
         setOption(node, "var", variable);
         wire(event, value, valuePort, node, "value");
@@ -975,8 +1056,8 @@ public final class CharacterExample {
      * <p>Getting this wrong has no symptom in single player. The character animates perfectly for
      * the author and stands in the wrong pose for everybody else.
      */
-    static com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase
-            declareReplicated(AnimationBlueprint blueprint, VarType type, String name) {
+    static com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase declareReplicated(
+            AnimationBlueprint blueprint, VarType type, String name) {
         var variable = declare(blueprint, type, name);
         blueprint.setReplicated(variable, true);
         return variable;
@@ -994,19 +1075,27 @@ public final class CharacterExample {
      * character swimming while a creative-mode player flies, which is a bug in the animation only
      * and therefore looks like a rendering fault.
      */
-    private record ModeState(NodeModel node, String variable) {
-    }
+    private record ModeState(NodeModel node, String variable) {}
 
-    private static void buildMainGraph(AnimationBlueprint blueprint, AnimGraph main, Clips clips,
-                                       String locomotionRef,
-                                       String crouchRef, @Nullable String swimRef,
-                                       @Nullable String flyRef, boolean twoDimensional,
-                                       @Nullable PoseTail tail) {
+    private static void buildMainGraph(
+            AnimationBlueprint blueprint,
+            AnimGraph main,
+            Clips clips,
+            String locomotionRef,
+            String crouchRef,
+            @Nullable String swimRef,
+            @Nullable String flyRef,
+            boolean twoDimensional,
+            @Nullable PoseTail tail) {
         CustomGraphModelImpl model = main.graphModel;
         AnimStateMachineGraph machine = new AnimStateMachineGraph(true);
         model.addLocalSubgraph(machine.graphModel);
-        NodeModel machineNode = model.createNodeWithType(StateMachineNodeModel.class, "Locomotion",
-                new Vector2f(-160, 0), null, node -> node.setLocalSubgraph(machine.graphModel),
+        NodeModel machineNode = model.createNodeWithType(
+                StateMachineNodeModel.class,
+                "Locomotion",
+                new Vector2f(-160, 0),
+                null,
+                node -> node.setLocalSubgraph(machine.graphModel),
                 SpawnFlags.DEFAULT);
         machineNode.defineNode();
         // the slot montages play through (doc 24 §7): the state machine underneath, an attack on
@@ -1022,28 +1111,23 @@ public final class CharacterExample {
         var sm = (AnimStateMachineGraphModel) machine.graphModel;
         NodeModel ground = blendSpaceState(sm, GROUND, locomotionRef, twoDimensional, -120, 0);
         NodeModel crouch = blendSpaceState(sm, CROUCH, crouchRef, false, -120, 260);
-        NodeModel jumpStart = clipState(sm, JUMP_START, clips.or(clips.set.jumpStart(),
-                clips.set.idle()), false, 240, -220);
-        NodeModel inAir = clipState(sm, IN_AIR, clips.or(clips.set.jumpLoop(), clips.set.idle()),
-                true, 520, -60);
+        NodeModel jumpStart =
+                clipState(sm, JUMP_START, clips.or(clips.set.jumpStart(), clips.set.idle()), false, 240, -220);
+        NodeModel inAir = clipState(sm, IN_AIR, clips.or(clips.set.jumpLoop(), clips.set.idle()), true, 520, -60);
         // Only when there is something to play. A landing state fed the idle clip is a fifth of a
         // second where the character visibly does nothing on touching down, which reads as the
         // transition being broken rather than as a missing animation.
         NodeModel land = clips.set.hasLanding() && clips.has(clips.set.jumpLand())
                 ? clipState(sm, LAND, clips.or(clips.set.jumpLand(), clips.set.idle()), false, 240, 160)
                 : null;
-        NodeModel swim = swimRef == null ? null
-                : blendSpaceState(sm, SWIM, swimRef, false, -460, 260);
-        NodeModel fly = flyRef == null ? null
-                : blendSpaceState(sm, FLY, flyRef, false, -460, -260);
+        NodeModel swim = swimRef == null ? null : blendSpaceState(sm, SWIM, swimRef, false, -460, 260);
+        NodeModel fly = flyRef == null ? null : blendSpaceState(sm, FLY, flyRef, false, -460, -260);
         // Climbing is one clip played at a signed rate, not a blend space: see CLIMB_RATE.
         NodeModel climb = clips.set.hasClimb() && clips.has(clips.set.climb())
-                ? clipState(sm, CLIMB, clips.or(clips.set.climb(), clips.set.idle()), true,
-                        -460, 520, CLIMB_RATE)
+                ? clipState(sm, CLIMB, clips.or(clips.set.climb(), clips.set.idle()), true, -460, 520, CLIMB_RATE)
                 : null;
         NodeModel glide = clips.set.hasGlide() && clips.has(clips.set.glide())
-                ? clipState(sm, GLIDE, clips.or(clips.set.glide(), clips.set.jumpLoop()), true,
-                        820, -260)
+                ? clipState(sm, GLIDE, clips.or(clips.set.glide(), clips.set.jumpLoop()), true, 820, -260)
                 : null;
 
         wire(sm, require(sm, EntryEditorNode.class), "out", ground, "in");
@@ -1125,8 +1209,8 @@ public final class CharacterExample {
     }
 
     /** Adds {@code from → override} for the first {@code count} overrides, in priority order. */
-    private static void enterOverrides(AnimStateMachineGraphModel sm, NodeModel from,
-                                       List<ModeState> overrides, int count) {
+    private static void enterOverrides(
+            AnimStateMachineGraphModel sm, NodeModel from, List<ModeState> overrides, int count) {
         for (int i = 0; i < count; i++) {
             ModeState override = overrides.get(i);
             if (override.node() != from) {
@@ -1136,8 +1220,8 @@ public final class CharacterExample {
     }
 
     /** A state whose body plays a blend space driven by {@code Speed} (and {@code Direction}). */
-    static NodeModel blendSpaceState(AnimStateMachineGraphModel sm, String name, String ref,
-                                             boolean twoDimensional, float x, float y) {
+    static NodeModel blendSpaceState(
+            AnimStateMachineGraphModel sm, String name, String ref, boolean twoDimensional, float x, float y) {
         return blendSpaceState(sm, name, ref, twoDimensional, x, y, null);
     }
 
@@ -1149,13 +1233,23 @@ public final class CharacterExample {
      * the speed is what relates them, and it is the same trick {@link #clipState}'s {@code rateVar}
      * plays for the climb — one animation covering a range of speeds instead of a clip per speed.
      */
-    static NodeModel blendSpaceState(AnimStateMachineGraphModel sm, String name, String ref,
-                                     boolean twoDimensional, float x, float y,
-                                     @Nullable String rateVar) {
+    static NodeModel blendSpaceState(
+            AnimStateMachineGraphModel sm,
+            String name,
+            String ref,
+            boolean twoDimensional,
+            float x,
+            float y,
+            @Nullable String rateVar) {
         AnimGraph body = new AnimGraph(true);
         sm.addLocalSubgraph(body.graphModel);
-        NodeModel state = sm.createNodeWithType(StateNodeModel.class, name, new Vector2f(x, y), null,
-                node -> node.setLocalSubgraph(body.graphModel), SpawnFlags.DEFAULT);
+        NodeModel state = sm.createNodeWithType(
+                StateNodeModel.class,
+                name,
+                new Vector2f(x, y),
+                null,
+                node -> node.setLocalSubgraph(body.graphModel),
+                SpawnFlags.DEFAULT);
         state.defineNode();
 
         CustomGraphModelImpl inner = body.graphModel;
@@ -1165,14 +1259,12 @@ public final class CharacterExample {
         setOption(speed, "var", SPEED);
         wire(inner, speed, "out", player, "x");
         if (twoDimensional) {
-            NodeModel direction = addNode(inner, GetVariableEditorNodes.GetFloat.class,
-                    new Vector2f(-560, 60));
+            NodeModel direction = addNode(inner, GetVariableEditorNodes.GetFloat.class, new Vector2f(-560, 60));
             setOption(direction, "var", DIRECTION);
             wire(inner, direction, "out", player, "y");
         }
         if (rateVar != null) {
-            NodeModel rate = addNode(inner, GetVariableEditorNodes.GetFloat.class,
-                    new Vector2f(-560, 160));
+            NodeModel rate = addNode(inner, GetVariableEditorNodes.GetFloat.class, new Vector2f(-560, 160));
             setOption(rate, "var", rateVar);
             wire(inner, rate, "out", player, "playRate");
         }
@@ -1181,8 +1273,8 @@ public final class CharacterExample {
     }
 
     /** A state whose body plays one clip. */
-    static NodeModel clipState(AnimStateMachineGraphModel sm, String name, String clipRef,
-                               boolean loop, float x, float y) {
+    static NodeModel clipState(
+            AnimStateMachineGraphModel sm, String name, String clipRef, boolean loop, float x, float y) {
         return clipState(sm, name, clipRef, loop, x, y, null);
     }
 
@@ -1194,12 +1286,23 @@ public final class CharacterExample {
      * express that — it interpolates <i>poses</i>, and what is wanted here is the same pose sequence
      * at a different speed and sign.
      */
-    static NodeModel clipState(AnimStateMachineGraphModel sm, String name, String clipRef,
-                               boolean loop, float x, float y, @Nullable String rateVar) {
+    static NodeModel clipState(
+            AnimStateMachineGraphModel sm,
+            String name,
+            String clipRef,
+            boolean loop,
+            float x,
+            float y,
+            @Nullable String rateVar) {
         AnimGraph body = new AnimGraph(true);
         sm.addLocalSubgraph(body.graphModel);
-        NodeModel state = sm.createNodeWithType(StateNodeModel.class, name, new Vector2f(x, y), null,
-                node -> node.setLocalSubgraph(body.graphModel), SpawnFlags.DEFAULT);
+        NodeModel state = sm.createNodeWithType(
+                StateNodeModel.class,
+                name,
+                new Vector2f(x, y),
+                null,
+                node -> node.setLocalSubgraph(body.graphModel),
+                SpawnFlags.DEFAULT);
         state.defineNode();
 
         CustomGraphModelImpl inner = body.graphModel;
@@ -1209,8 +1312,7 @@ public final class CharacterExample {
         // file is the exporter's business, and a take-off that loops is a character that never lands.
         setOption(player, "loop", loop ? "Loop" : "Once");
         if (rateVar != null) {
-            NodeModel rate = addNode(inner, GetVariableEditorNodes.GetFloat.class,
-                    new Vector2f(-560, -40));
+            NodeModel rate = addNode(inner, GetVariableEditorNodes.GetFloat.class, new Vector2f(-560, -40));
             setOption(rate, "var", rateVar);
             wire(inner, rate, "out", player, "playRate");
         }
@@ -1221,8 +1323,13 @@ public final class CharacterExample {
     // ---- transitions ----
 
     /** {@code from → to} when {@code variable} is {@code wanted}. */
-    static void boolRule(AnimStateMachineGraphModel sm, NodeModel from, NodeModel to,
-                         String variable, boolean wanted, float duration) {
+    static void boolRule(
+            AnimStateMachineGraphModel sm,
+            NodeModel from,
+            NodeModel to,
+            String variable,
+            boolean wanted,
+            float duration) {
         CustomGraphModelImpl rule = ruleFor(sm, from, to);
         NodeModel result = require(rule, RuleResultEditorNode.class);
         wire(rule, readBool(rule, variable, wanted, -260, 0), "out", result, "in");
@@ -1230,9 +1337,15 @@ public final class CharacterExample {
     }
 
     /** {@code from → to} when two booleans both say so. */
-    static void boolPair(AnimStateMachineGraphModel sm, NodeModel from, NodeModel to,
-                         String first, boolean wantedFirst,
-                         String second, boolean wantedSecond, float duration) {
+    static void boolPair(
+            AnimStateMachineGraphModel sm,
+            NodeModel from,
+            NodeModel to,
+            String first,
+            boolean wantedFirst,
+            String second,
+            boolean wantedSecond,
+            float duration) {
         CustomGraphModelImpl rule = ruleFor(sm, from, to);
         NodeModel result = require(rule, RuleResultEditorNode.class);
         NodeModel and = addNode(rule, ExprEditorNodes.And.class, new Vector2f(-160, 40));
@@ -1243,9 +1356,15 @@ public final class CharacterExample {
     }
 
     /** {@code from → to} when {@code variable} is {@code wanted} <b>and</b> {@code number > above}. */
-    static void boolBranch(AnimStateMachineGraphModel sm, NodeModel from, NodeModel to,
-                           String variable, boolean wanted, String number, float above,
-                           float duration) {
+    static void boolBranch(
+            AnimStateMachineGraphModel sm,
+            NodeModel from,
+            NodeModel to,
+            String variable,
+            boolean wanted,
+            String number,
+            float above,
+            float duration) {
         CustomGraphModelImpl rule = ruleFor(sm, from, to);
         NodeModel result = require(rule, RuleResultEditorNode.class);
         NodeModel value = addNode(rule, GetVariableEditorNodes.GetFloat.class, new Vector2f(-560, 120));
@@ -1261,9 +1380,15 @@ public final class CharacterExample {
     }
 
     /** {@code from → to} when {@code variable} is {@code wanted} <b>and</b> {@code number < below}. */
-    static void boolBelow(AnimStateMachineGraphModel sm, NodeModel from, NodeModel to,
-                          String variable, boolean wanted, String number, float below,
-                          float duration) {
+    static void boolBelow(
+            AnimStateMachineGraphModel sm,
+            NodeModel from,
+            NodeModel to,
+            String variable,
+            boolean wanted,
+            String number,
+            float below,
+            float duration) {
         CustomGraphModelImpl rule = ruleFor(sm, from, to);
         NodeModel result = require(rule, RuleResultEditorNode.class);
         NodeModel value = addNode(rule, GetVariableEditorNodes.GetFloat.class, new Vector2f(-560, 120));
@@ -1286,8 +1411,8 @@ public final class CharacterExample {
      * have to be re-tuned every time the clip's length changes, and would be silently wrong until
      * somebody noticed the take-off pose cutting off.
      */
-    static void exitTimeRule(AnimStateMachineGraphModel sm, NodeModel from, NodeModel to,
-                             float fraction, float duration) {
+    static void exitTimeRule(
+            AnimStateMachineGraphModel sm, NodeModel from, NodeModel to, float fraction, float duration) {
         CustomGraphModelImpl rule = ruleFor(sm, from, to);
         NodeModel result = require(rule, RuleResultEditorNode.class);
         setInputConstant(result, "in", true);
@@ -1296,8 +1421,7 @@ public final class CharacterExample {
         setOption(result, "duration", duration);
     }
 
-    static NodeModel readBool(CustomGraphModelImpl rule, String variable, boolean wanted,
-                              float x, float y) {
+    static NodeModel readBool(CustomGraphModelImpl rule, String variable, boolean wanted, float x, float y) {
         NodeModel get = addNode(rule, GetVariableEditorNodes.GetBool.class, new Vector2f(x, y));
         setOption(get, "var", variable);
         if (wanted) {
@@ -1309,8 +1433,7 @@ public final class CharacterExample {
     }
 
     /** Creates the transition and hands back its rule graph, which the wire creates eagerly. */
-    static CustomGraphModelImpl ruleFor(AnimStateMachineGraphModel sm, NodeModel from,
-                                        NodeModel to) {
+    static CustomGraphModelImpl ruleFor(AnimStateMachineGraphModel sm, NodeModel from, NodeModel to) {
         var wire = connect(sm, from, "out", to, "in");
         var rule = sm.ruleGraphFor(wire.getUid());
         if (rule == null) {
@@ -1328,8 +1451,8 @@ public final class CharacterExample {
      * swapped for an {@code animation_blueprint} carrying the same rig. One pose source per object
      * (doc 17), so leaving both on would be an ambiguity rather than a layering.
      */
-    static ESObject buildPrefab(String name, SourceModel source, String blueprintRef,
-                                boolean orientToMovement, InputExample.Built input) {
+    static ESObject buildPrefab(
+            String name, SourceModel source, String blueprintRef, boolean orientToMovement, InputExample.Built input) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
             throw new IllegalStateException("the importer produced nothing for " + source.fileName());
@@ -1365,8 +1488,7 @@ public final class CharacterExample {
         // Unreal's AController, and the reason it is not the component above: that one is
         // UEnhancedInputComponent, whose whole content there is a BindAction table. This owns the
         // control rotation - so a Look action has something to turn - and the two input locks.
-        root.addComponent(
-                new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
         // The script itself is a third component: Unreal's actor blueprint, which also runs on the
         // server and answers to notifies - the input component only binds actions to it.
         var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
@@ -1401,8 +1523,8 @@ public final class CharacterExample {
         if (!source.settings().rotateY180()) {
             return source;
         }
-        SourceModel fixed = new SourceModel(source.fileName(), source.uuid(),
-                source.settings().facingAuthoredForward());
+        SourceModel fixed = new SourceModel(
+                source.fileName(), source.uuid(), source.settings().facingAuthoredForward());
         // the cache is keyed on (content, settings), so this re-parses — everything derived from
         // the old setting (skeleton, meshes, every clip) is baked the wrong way round
         com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.ensureParsed(fixed);
@@ -1417,8 +1539,8 @@ public final class CharacterExample {
         }
         // …and the library has just been rewritten under whoever asks next
         AssetLookup.invalidate();
-        EntityStudio.LOGGER.info("[studio] {} is authored facing forward — re-imported without the 180° flip",
-                source.fileName());
+        EntityStudio.LOGGER.info(
+                "[studio] {} is authored facing forward — re-imported without the 180° flip", source.fileName());
         return fixed;
     }
 
@@ -1481,8 +1603,7 @@ public final class CharacterExample {
     static ResourceLocation writePrefab(String name, ESObject root) {
         String path = PrefabLoader.nameFrom(name);
         if (path == null) {
-            throw new IllegalStateException("'" + name + "' cannot name a prefab — "
-                    + PrefabLoader.NAMING_RULE);
+            throw new IllegalStateException("'" + name + "' cannot name a prefab — " + PrefabLoader.NAMING_RULE);
         }
         var id = PrefabLoader.defaultId(path);
         if (!PrefabLoader.write(id, root)) {
@@ -1490,5 +1611,4 @@ public final class CharacterExample {
         }
         return id;
     }
-
 }

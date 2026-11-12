@@ -17,8 +17,10 @@ public final class MontageEvalState {
     private float weight;
     private String blendProfile = "";
     private AlphaBlendOption blendOption = AlphaBlendOption.DEFAULT;
+
     @org.jetbrains.annotations.Nullable
     private com.lowdragmc.entitystudio.core.curve.RichCurve blendCurve;
+
     private float blendAlpha;
     private float blendDesiredValue;
     private float blendStartAlpha;

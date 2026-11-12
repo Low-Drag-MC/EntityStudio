@@ -4,10 +4,9 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import dev.vfyjxf.taffy.style.TaffyPosition;
-import net.minecraft.client.Minecraft;
-
 import java.util.List;
 import java.util.function.Supplier;
+import net.minecraft.client.Minecraft;
 
 /**
  * What the physics asset editor writes over its viewport: the numbers a drag is changing, beside the cursor while it lasts,
@@ -59,16 +58,27 @@ final class PhysicsViewportOverlay extends UIElement {
         if (!keys.isEmpty()) {
             // bottom-right: the bottom-left corner is the axes'
             float height = PADDING * 2 + LINE * keys.size();
-            plate(context, keys, getPositionX() + getSizeWidth() - width(keys) - 2, getPositionY() + getSizeHeight() - height - 2,
-                    STATS_DIM, STATS_DIM);
+            plate(
+                    context,
+                    keys,
+                    getPositionX() + getSizeWidth() - width(keys) - 2,
+                    getPositionY() + getSizeHeight() - height - 2,
+                    STATS_DIM,
+                    STATS_DIM);
         }
     }
 
     private void plate(GUIContext context, List<String> lines, float x, float y, int first, int rest) {
         DrawerHelper.drawSolidRect(context.graphics, x, y, width(lines), PADDING * 2 + LINE * lines.size(), BACKGROUND);
         for (int i = 0; i < lines.size(); i++) {
-            DrawerHelper.drawText(context.graphics, lines.get(i), x + PADDING, y + PADDING + i * LINE, SCALE,
-                    i == 0 ? first : rest, false);
+            DrawerHelper.drawText(
+                    context.graphics,
+                    lines.get(i),
+                    x + PADDING,
+                    y + PADDING + i * LINE,
+                    SCALE,
+                    i == 0 ? first : rest,
+                    false);
         }
     }
 

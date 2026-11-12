@@ -139,8 +139,8 @@ public final class AbilitySpec {
         if (dynamicAbilityTriggers.isEmpty() && comboTriggers.isEmpty()) {
             return own;
         }
-        java.util.List<AbilityTrigger> all = new java.util.ArrayList<>(
-                own.size() + dynamicAbilityTriggers.size() + comboTriggers.size());
+        java.util.List<AbilityTrigger> all =
+                new java.util.ArrayList<>(own.size() + dynamicAbilityTriggers.size() + comboTriggers.size());
         all.addAll(own);
         all.addAll(dynamicAbilityTriggers);
         all.addAll(comboTriggers);
@@ -224,10 +224,14 @@ public final class AbilitySpec {
      * @param inputId      the input it answers to, or {@link #NO_INPUT}
      * @param sourceObject what it came from, or null — ⚠️ held weakly once granted
      */
-    public record Grant(AbilityDef ability, int level, int inputId, @org.jetbrains.annotations.Nullable Object sourceObject,
-                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer dynamicSpecSourceTags,
-                        java.util.Map<com.lowdragmc.entitystudio.core.tags.GameplayTag, Float> setByCallerTagMagnitudes,
-                        java.util.List<AbilityTrigger> dynamicAbilityTriggers) {
+    public record Grant(
+            AbilityDef ability,
+            int level,
+            int inputId,
+            @org.jetbrains.annotations.Nullable Object sourceObject,
+            com.lowdragmc.entitystudio.core.tags.GameplayTagContainer dynamicSpecSourceTags,
+            java.util.Map<com.lowdragmc.entitystudio.core.tags.GameplayTag, Float> setByCallerTagMagnitudes,
+            java.util.List<AbilityTrigger> dynamicAbilityTriggers) {
 
         public Grant {
             level = Math.max(1, level);
@@ -235,9 +239,11 @@ public final class AbilitySpec {
             dynamicSpecSourceTags = dynamicSpecSourceTags == null
                     ? new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer()
                     : dynamicSpecSourceTags.copy();
-            setByCallerTagMagnitudes = setByCallerTagMagnitudes == null ? java.util.Map.of()
+            setByCallerTagMagnitudes = setByCallerTagMagnitudes == null
+                    ? java.util.Map.of()
                     : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(setByCallerTagMagnitudes));
-            dynamicAbilityTriggers = dynamicAbilityTriggers == null ? java.util.List.of()
+            dynamicAbilityTriggers = dynamicAbilityTriggers == null
+                    ? java.util.List.of()
                     : java.util.List.copyOf(dynamicAbilityTriggers);
         }
 
@@ -247,33 +253,55 @@ public final class AbilitySpec {
         }
 
         public Grant withLevel(int newLevel) {
-            return new Grant(ability, newLevel, inputId, sourceObject, dynamicSpecSourceTags, setByCallerTagMagnitudes,
+            return new Grant(
+                    ability,
+                    newLevel,
+                    inputId,
+                    sourceObject,
+                    dynamicSpecSourceTags,
+                    setByCallerTagMagnitudes,
                     dynamicAbilityTriggers);
         }
 
         public Grant withInputId(int newInputId) {
-            return new Grant(ability, level, newInputId, sourceObject, dynamicSpecSourceTags, setByCallerTagMagnitudes,
+            return new Grant(
+                    ability,
+                    level,
+                    newInputId,
+                    sourceObject,
+                    dynamicSpecSourceTags,
+                    setByCallerTagMagnitudes,
                     dynamicAbilityTriggers);
         }
 
         public Grant withSourceObject(@org.jetbrains.annotations.Nullable Object source) {
-            return new Grant(ability, level, inputId, source, dynamicSpecSourceTags, setByCallerTagMagnitudes,
+            return new Grant(
+                    ability,
+                    level,
+                    inputId,
+                    source,
+                    dynamicSpecSourceTags,
+                    setByCallerTagMagnitudes,
                     dynamicAbilityTriggers);
         }
 
         public Grant withDynamicSpecSourceTags(
                 @org.jetbrains.annotations.Nullable com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags) {
-            return new Grant(ability, level, inputId, sourceObject, tags, setByCallerTagMagnitudes, dynamicAbilityTriggers);
+            return new Grant(
+                    ability, level, inputId, sourceObject, tags, setByCallerTagMagnitudes, dynamicAbilityTriggers);
         }
 
-        public Grant withSetByCallerTagMagnitudes(@org.jetbrains.annotations.Nullable
-                                                  java.util.Map<com.lowdragmc.entitystudio.core.tags.GameplayTag, Float> magnitudes) {
-            return new Grant(ability, level, inputId, sourceObject, dynamicSpecSourceTags, magnitudes, dynamicAbilityTriggers);
+        public Grant withSetByCallerTagMagnitudes(
+                @org.jetbrains.annotations.Nullable
+                        java.util.Map<com.lowdragmc.entitystudio.core.tags.GameplayTag, Float> magnitudes) {
+            return new Grant(
+                    ability, level, inputId, sourceObject, dynamicSpecSourceTags, magnitudes, dynamicAbilityTriggers);
         }
 
-        public Grant withDynamicAbilityTriggers(@org.jetbrains.annotations.Nullable java.util.List<AbilityTrigger> triggers) {
-            return new Grant(ability, level, inputId, sourceObject, dynamicSpecSourceTags, setByCallerTagMagnitudes,
-                    triggers);
+        public Grant withDynamicAbilityTriggers(
+                @org.jetbrains.annotations.Nullable java.util.List<AbilityTrigger> triggers) {
+            return new Grant(
+                    ability, level, inputId, sourceObject, dynamicSpecSourceTags, setByCallerTagMagnitudes, triggers);
         }
     }
 

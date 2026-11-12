@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.core.attributes;
 
 import com.lowdragmc.entitystudio.core.ability.VanillaRule;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The attribute sets defined in Java — the built-ins, and an add-on's own.
@@ -25,6 +24,7 @@ public final class AttributeSets {
 
     /** How much of a body is left. {@code 0} is dead; the ceiling is {@link #MAX_HEALTH}. */
     public static final String HEALTH = "es:health";
+
     public static final String MAX_HEALTH = "es:max_health";
     public static final String STAMINA = "es:stamina";
     public static final String MAX_STAMINA = "es:max_stamina";
@@ -74,20 +74,21 @@ public final class AttributeSets {
      * <p>Granted by default at no cost: every one defaults to "exactly as Minecraft does it", and an effect can then
      * move any of them without the prefab having planned for it.
      */
-    public static final String VANILLA =
-            com.lowdragmc.entitystudio.core.ability.VanillaRule.SET;
+    public static final String VANILLA = com.lowdragmc.entitystudio.core.ability.VanillaRule.SET;
 
     private static final Map<String, AttributeSetDef> DEFS = new ConcurrentHashMap<>();
 
     static {
-        define(AttributeSetDef.of(VITALS,
+        define(AttributeSetDef.of(
+                VITALS,
                 AttributeDef.of(MAX_HEALTH, 20f, 1f, Float.POSITIVE_INFINITY),
                 // The ceiling is max health (see installCeilings); the constant floor stays so that
                 // "health is never negative" does not depend on max health being there.
                 AttributeDef.atLeast(HEALTH, 20f, 0f).withMaxAttribute(MAX_HEALTH),
                 AttributeDef.of(MAX_STAMINA, 20f, 1f, Float.POSITIVE_INFINITY),
                 AttributeDef.atLeast(STAMINA, 20f, 0f).withMaxAttribute(MAX_STAMINA)));
-        define(AttributeSetDef.of(COMBAT,
+        define(AttributeSetDef.of(
+                COMBAT,
                 AttributeDef.atLeast(ATTACK_POWER, 1f, 0f),
                 AttributeDef.atLeast(ARMOR, 0f, 0f),
                 AttributeDef.atLeast(ARMOR_TOUGHNESS, 0f, 0f),
@@ -101,8 +102,7 @@ public final class AttributeSets {
         define(AttributeSetDef.of(VANILLA, VanillaRule.defs().toArray(AttributeDef[]::new)));
     }
 
-    private AttributeSets() {
-    }
+    private AttributeSets() {}
 
     /** Registers a set, replacing any earlier one with the same id. */
     public static AttributeSetDef define(AttributeSetDef set) {
@@ -176,9 +176,12 @@ public final class AttributeSets {
                 continue;
             }
             if (!container.has(def.maxAttribute())) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("attribute-ceiling-" + id + "-" + def.maxAttribute(),
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                        "attribute-ceiling-" + id + "-" + def.maxAttribute(),
                         "the attribute '{}' is to stay under '{}', which this body has not got — it is under "
-                                + "nothing but its own bounds", id, def.maxAttribute());
+                                + "nothing but its own bounds",
+                        id,
+                        def.maxAttribute());
                 continue;
             }
             pairClamp(container, id, def.maxAttribute(), authority);
@@ -199,9 +202,10 @@ public final class AttributeSets {
      * @return whether anything was consumed — the caller uses it to tell a hit that landed from one
      *         that was entirely blocked
      */
-    public static boolean consumeMeta(AttributeContainer container,
-                                      @Nullable java.util.function.Consumer<Float> onDamage,
-                                      @Nullable java.util.function.Consumer<Float> onHealing) {
+    public static boolean consumeMeta(
+            AttributeContainer container,
+            @Nullable java.util.function.Consumer<Float> onDamage,
+            @Nullable java.util.function.Consumer<Float> onHealing) {
         boolean any = false;
         any |= consume(container, DAMAGE, -1f, onDamage);
         any |= consume(container, HEALING, 1f, onHealing);
@@ -232,8 +236,11 @@ public final class AttributeSets {
      * <p>Emptied whether or not it moved health: a meta attribute is a scratchpad for one execution, and a leftover
      * would be applied again by the next effect to touch this body.
      */
-    private static boolean consume(AttributeContainer container, String meta, float sign,
-                                   @Nullable java.util.function.Consumer<Float> handler) {
+    private static boolean consume(
+            AttributeContainer container,
+            String meta,
+            float sign,
+            @Nullable java.util.function.Consumer<Float> handler) {
         if (!container.has(meta)) {
             return false;
         }

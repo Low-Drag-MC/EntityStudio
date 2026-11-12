@@ -7,10 +7,9 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
-import net.minecraft.network.chat.Component;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
 
 /**
  * Blend — Unreal's Two Way Blend ({@code UAnimGraphNode_TwoWayBlend}): {@code lerp(A, B, alpha)}, with what Unreal's
@@ -51,14 +50,21 @@ public class BlendEditorNode extends AnimEditorNode {
             group.addConfigurator(selector);
             return group;
         });
-        rows.category(context, "optionCategory", BlendByEditorNodes.OPTION_CATEGORY,
+        rows.category(
+                context,
+                "optionCategory",
+                BlendByEditorNodes.OPTION_CATEGORY,
                 () -> rows.group(BlendByEditorNodes.OPTION_CATEGORY, false, OPTION_FIELDS));
     }
 
     @Override
     public void onDefinePorts(IPortDefinitionContext context) {
-        context.addInputPort("a", AnimTypeHandles.POSE_LOCAL).withDisplayName(Component.literal("A")).build();
-        context.addInputPort("b", AnimTypeHandles.POSE_LOCAL).withDisplayName(Component.literal("B")).build();
+        context.addInputPort("a", AnimTypeHandles.POSE_LOCAL)
+                .withDisplayName(Component.literal("A"))
+                .build();
+        context.addInputPort("b", AnimTypeHandles.POSE_LOCAL)
+                .withDisplayName(Component.literal("B"))
+                .build();
         // Unreal's Alpha defaults to 0 — all of A — where a skeletal control's is 1
         AlphaRows.definePin(context, AlphaRows.inputType(this), 0f);
         // the settings the author promoted, after the node's own pins as Unreal lists optional ones

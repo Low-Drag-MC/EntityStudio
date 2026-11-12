@@ -31,8 +31,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class PlayerSkinTexture {
 
-    private PlayerSkinTexture() {
-    }
+    private PlayerSkinTexture() {}
 
     /**
      * @param host the entity wearing the mesh, or null when there is none

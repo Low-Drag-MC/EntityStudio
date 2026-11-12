@@ -40,8 +40,7 @@ public final class NavigationSystemGameTest {
     /** Seconds of real time even when the ticks fly by; costs nothing when the building is quick. */
     private static final int BUILT_TIMEOUT = 12000;
 
-    private NavigationSystemGameTest() {
-    }
+    private NavigationSystemGameTest() {}
 
     private static void floor(GameTestHelper helper) {
         for (int x = 2; x <= 29; x++) {
@@ -119,14 +118,23 @@ public final class NavigationSystemGameTest {
         helper.setBlock(new BlockPos(7, 2, 5), Blocks.MOSS_CARPET);
         helper.setBlock(new BlockPos(9, 2, 5), Blocks.OAK_FENCE);
         helper.setBlock(new BlockPos(11, 2, 5), Blocks.OAK_STAIRS);
-        helper.setBlock(new BlockPos(13, 2, 5), Blocks.OAK_DOOR.defaultBlockState()
-                .setValue(DoorBlock.FACING, Direction.EAST).setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER));
-        helper.setBlock(new BlockPos(13, 3, 5), Blocks.OAK_DOOR.defaultBlockState()
-                .setValue(DoorBlock.FACING, Direction.EAST).setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
+        helper.setBlock(
+                new BlockPos(13, 2, 5),
+                Blocks.OAK_DOOR
+                        .defaultBlockState()
+                        .setValue(DoorBlock.FACING, Direction.EAST)
+                        .setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER));
+        helper.setBlock(
+                new BlockPos(13, 3, 5),
+                Blocks.OAK_DOOR
+                        .defaultBlockState()
+                        .setValue(DoorBlock.FACING, Direction.EAST)
+                        .setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
         for (int y = 2; y <= 5; y++) {
             helper.setBlock(new BlockPos(15, y, 6), Blocks.STONE);
-            helper.setBlock(new BlockPos(15, y, 5), Blocks.LADDER.defaultBlockState()
-                    .setValue(LadderBlock.FACING, Direction.NORTH));
+            helper.setBlock(
+                    new BlockPos(15, y, 5),
+                    Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.NORTH));
         }
         for (int y = 2; y <= 3; y++) {
             helper.setBlock(new BlockPos(17, y, 5), Blocks.STONE);
@@ -139,11 +147,16 @@ public final class NavigationSystemGameTest {
         // a ladder with an open trapdoor of its facing on top: the hatch
         for (int y = 2; y <= 4; y++) {
             helper.setBlock(new BlockPos(23, y, 6), Blocks.STONE);
-            helper.setBlock(new BlockPos(23, y, 5), Blocks.LADDER.defaultBlockState()
-                    .setValue(LadderBlock.FACING, Direction.NORTH));
+            helper.setBlock(
+                    new BlockPos(23, y, 5),
+                    Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.NORTH));
         }
-        helper.setBlock(new BlockPos(23, 5, 5), Blocks.OAK_TRAPDOOR.defaultBlockState()
-                .setValue(TrapDoorBlock.FACING, Direction.NORTH).setValue(TrapDoorBlock.OPEN, true));
+        helper.setBlock(
+                new BlockPos(23, 5, 5),
+                Blocks.OAK_TRAPDOOR
+                        .defaultBlockState()
+                        .setValue(TrapDoorBlock.FACING, Direction.NORTH)
+                        .setValue(TrapDoorBlock.OPEN, true));
         helper.setBlock(new BlockPos(25, 3, 5), Blocks.COBWEB);
 
         NavigationSystem system = NavigationSystem.of(helper.getLevel());
@@ -152,44 +165,66 @@ public final class NavigationSystemGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> {
                     helper.assertTrue(system.isSettled(), "still building: " + system.stats());
-                    helper.assertTrue(NavCell.floor(need(helper, system, new BlockPos(5, 2, 5), "slab")) == 8,
+                    helper.assertTrue(
+                            NavCell.floor(need(helper, system, new BlockPos(5, 2, 5), "slab")) == 8,
                             "standing on a bottom slab: 8/16");
-                    helper.assertTrue(NavCell.floor(need(helper, system, new BlockPos(7, 2, 5), "moss carpet")) == 1,
+                    helper.assertTrue(
+                            NavCell.floor(need(helper, system, new BlockPos(7, 2, 5), "moss carpet")) == 1,
                             "standing on moss carpet: 1/16");
-                    helper.assertTrue(cell(helper, system, new BlockPos(9, 2, 5)) == 0L, "nobody stands inside a fence");
-                    helper.assertTrue(NavCell.floor(need(helper, system, new BlockPos(9, 3, 5), "fence top")) == 8,
+                    helper.assertTrue(
+                            cell(helper, system, new BlockPos(9, 2, 5)) == 0L, "nobody stands inside a fence");
+                    helper.assertTrue(
+                            NavCell.floor(need(helper, system, new BlockPos(9, 3, 5), "fence top")) == 8,
                             "on top of a fence: half a block into the block above it");
-                    helper.assertTrue(NavCell.profile(need(helper, system, new BlockPos(11, 3, 5), "stairs")) != 0,
+                    helper.assertTrue(
+                            NavCell.profile(need(helper, system, new BlockPos(11, 3, 5), "stairs")) != 0,
                             "standing on stairs carries their profile");
                     long door = need(helper, system, new BlockPos(13, 2, 5), "door");
-                    helper.assertTrue(NavCell.has(door, NavCell.DOOR) && NavCell.has(door, NavCell.BY_HAND)
-                            && NavCell.has(door, NavCell.AXIS_X), "an oak door facing east, passed along x");
+                    helper.assertTrue(
+                            NavCell.has(door, NavCell.DOOR)
+                                    && NavCell.has(door, NavCell.BY_HAND)
+                                    && NavCell.has(door, NavCell.AXIS_X),
+                            "an oak door facing east, passed along x");
                     long rung = need(helper, system, new BlockPos(15, 3, 5), "ladder");
-                    helper.assertTrue(NavCell.has(rung, NavCell.CLIMB) && NavCell.has(rung, NavCell.NO_FLOOR),
+                    helper.assertTrue(
+                            NavCell.has(rung, NavCell.CLIMB) && NavCell.has(rung, NavCell.NO_FLOOR),
                             "a rung with nothing under it is still a place, held on to");
-                    helper.assertTrue(NavCell.area(need(helper, system, new BlockPos(18, 2, 5), "water"))
-                            == NavAreas.WATER.index(), "standing in water");
-                    helper.assertTrue(NavCell.has(need(helper, system, new BlockPos(18, 3, 5), "surface"), NavCell.SWIM),
+                    helper.assertTrue(
+                            NavCell.area(need(helper, system, new BlockPos(18, 2, 5), "water"))
+                                    == NavAreas.WATER.index(),
+                            "standing in water");
+                    helper.assertTrue(
+                            NavCell.has(need(helper, system, new BlockPos(18, 3, 5), "surface"), NavCell.SWIM),
                             "at the surface of water too deep to stand in");
-                    helper.assertTrue(NavCell.area(need(helper, system, new BlockPos(21, 2, 5), "magma"))
-                            == NavAreas.DAMAGE_FIRE.index(), "on magma");
-                    helper.assertTrue(NavCell.area(need(helper, system, new BlockPos(22, 2, 5), "by magma"))
-                            == NavAreas.DANGER_FIRE.index(), "next to it");
+                    helper.assertTrue(
+                            NavCell.area(need(helper, system, new BlockPos(21, 2, 5), "magma"))
+                                    == NavAreas.DAMAGE_FIRE.index(),
+                            "on magma");
+                    helper.assertTrue(
+                            NavCell.area(need(helper, system, new BlockPos(22, 2, 5), "by magma"))
+                                    == NavAreas.DANGER_FIRE.index(),
+                            "next to it");
                     long hatch = need(helper, system, new BlockPos(23, 5, 5), "hatch");
-                    helper.assertTrue(NavCell.has(hatch, NavCell.CLIMB) && NavCell.has(hatch, NavCell.NO_FLOOR),
+                    helper.assertTrue(
+                            NavCell.has(hatch, NavCell.CLIMB) && NavCell.has(hatch, NavCell.NO_FLOOR),
                             "an open trapdoor over a ladder of its facing is climbed through");
                     int web = hazard(helper, system, new BlockPos(25, 2, 5));
-                    helper.assertTrue(web != 0 && NavCell.hazardArea(web) == NavAreas.COBWEB.index()
-                            && NavCell.hazardHeight(web) == 16, "a cobweb at head height, kept for the search");
+                    helper.assertTrue(
+                            web != 0
+                                    && NavCell.hazardArea(web) == NavAreas.COBWEB.index()
+                                    && NavCell.hazardHeight(web) == 16,
+                            "a cobweb at head height, kept for the search");
                     long plain = need(helper, system, new BlockPos(25, 2, 25), "plain ground");
-                    helper.assertTrue(NavCell.area(plain) == NavAreas.DEFAULT.index() && NavCell.floor(plain) == 0,
+                    helper.assertTrue(
+                            NavCell.area(plain) == NavAreas.DEFAULT.index() && NavCell.floor(plain) == 0,
                             "ordinary ground");
-                    helper.assertTrue(NavCell.floor(need(helper, system, placed, "before the edit")) == 0,
+                    helper.assertTrue(
+                            NavCell.floor(need(helper, system, placed, "before the edit")) == 0,
                             "the ground before anything is put on it");
                 })
                 .thenExecute(() -> helper.setBlock(placed, Blocks.OAK_SLAB))
-                .thenWaitUntil(() -> helper.assertTrue(system.isSettled()
-                                && NavCell.floor(cell(helper, system, placed)) == 8,
+                .thenWaitUntil(() -> helper.assertTrue(
+                        system.isSettled() && NavCell.floor(cell(helper, system, placed)) == 8,
                         "the slab placed on the ground lifts its cell to 8/16"))
                 .thenExecute(() -> system.removeInvoker(invoker))
                 .thenSucceed();
@@ -266,14 +301,15 @@ public final class NavigationSystemGameTest {
                 .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "building"))
                 .thenExecute(() -> {
                     helper.assertTrue(system.hasCompleteDataInRadius(middle, 8), "round the middle of what was built");
-                    helper.assertFalse(system.hasCompleteDataInRadius(middle.add(400, 0, 0), 8),
-                            "where nothing was built");
+                    helper.assertFalse(
+                            system.hasCompleteDataInRadius(middle.add(400, 0, 0), 8), "where nothing was built");
                     helper.assertFalse(system.hasCompleteDataInRadius(middle, 80), "out past the built ground");
                     // in the GameTest server the template stands on the bottom of the world (from y −59): its lowest
                     // section built, nothing below it — placed higher, this one would not hold
                     Vec3 floor = new Vec3(middle.x, helper.getLevel().getMinBuildHeight(), middle.z);
-                    helper.assertTrue(system.hasCompleteDataInRadius(floor, 8), "reaching below the world: nothing is"
-                            + " built there, and nothing waits to be");
+                    helper.assertTrue(
+                            system.hasCompleteDataInRadius(floor, 8),
+                            "reaching below the world: nothing is" + " built there, and nothing waits to be");
                     system.removeInvoker(invoker);
                 })
                 .thenSucceed();
@@ -301,8 +337,10 @@ public final class NavigationSystemGameTest {
                 })
                 .thenExecute(() -> {
                     long before = system.version(key);
-                    helper.setBlock(wire, Blocks.REDSTONE_WIRE.defaultBlockState().setValue(RedStoneWireBlock.POWER, 9));
-                    helper.assertTrue(system.version(key) == before,
+                    helper.setBlock(
+                            wire, Blocks.REDSTONE_WIRE.defaultBlockState().setValue(RedStoneWireBlock.POWER, 9));
+                    helper.assertTrue(
+                            system.version(key) == before,
                             "the wire's power changed and its section was marked to rebuild anyway");
                     helper.setBlock(wire, Blocks.OAK_SLAB);
                     helper.assertTrue(system.version(key) > before, "a slab in its place is a change");
@@ -342,11 +380,14 @@ public final class NavigationSystemGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> {
                     helper.assertTrue(system.isSettled(), "still building: " + system.stats());
-                    helper.assertTrue(key(helper, magma) != key(helper, beside), "the magma and its neighbour straddle a border");
-                    helper.assertTrue(NavCell.area(need(helper, system, beside, "beside")) == NavAreas.DEFAULT.index(),
+                    helper.assertTrue(
+                            key(helper, magma) != key(helper, beside), "the magma and its neighbour straddle a border");
+                    helper.assertTrue(
+                            NavCell.area(need(helper, system, beside, "beside")) == NavAreas.DEFAULT.index(),
                             "nothing near before");
                     helper.assertTrue(cell(helper, system, onPillar) == 0L, "nothing to stand on before");
-                    helper.assertTrue(NavCell.headroom(need(helper, system, underCeiling, "under the ceiling")) == 32,
+                    helper.assertTrue(
+                            NavCell.headroom(need(helper, system, underCeiling, "under the ceiling")) == 32,
                             "two blocks of room under the ceiling");
                 })
                 .thenExecute(() -> {
@@ -356,11 +397,14 @@ public final class NavigationSystemGameTest {
                 })
                 .thenWaitUntil(() -> {
                     helper.assertTrue(system.isSettled(), "still rebuilding: " + system.stats());
-                    helper.assertTrue(NavCell.area(need(helper, system, beside, "beside")) == NavAreas.DANGER_FIRE.index(),
+                    helper.assertTrue(
+                            NavCell.area(need(helper, system, beside, "beside")) == NavAreas.DANGER_FIRE.index(),
                             "the magma across the border is near");
-                    helper.assertTrue(NavCell.floor(need(helper, system, onPillar, "on the pillar")) == 0,
+                    helper.assertTrue(
+                            NavCell.floor(need(helper, system, onPillar, "on the pillar")) == 0,
                             "the pillar's top is the floor of the section above it");
-                    helper.assertTrue(NavCell.headroom(need(helper, system, underCeiling, "under the ceiling")) > 32,
+                    helper.assertTrue(
+                            NavCell.headroom(need(helper, system, underCeiling, "under the ceiling")) > 32,
                             "the ceiling in the section above is gone from the headroom below");
                 })
                 .thenExecute(() -> system.removeInvoker(invoker))
@@ -390,7 +434,8 @@ public final class NavigationSystemGameTest {
                 })
                 .thenExecute(() -> {
                     NavigationSystem.chunkStatusChanged(level, at.getX() >> 4, at.getZ() >> 4, false);
-                    helper.assertTrue(!system.isTracked(key) && system.section(key) == null,
+                    helper.assertTrue(
+                            !system.isTracked(key) && system.section(key) == null,
                             "an inaccessible chunk's sections are dropped at once");
                     droppedAt[0] = system.clock();
                     NavigationSystem.chunkStatusChanged(level, at.getX() >> 4, at.getZ() >> 4, false);
@@ -400,7 +445,8 @@ public final class NavigationSystemGameTest {
                 })
                 .thenWaitUntil(() -> {
                     helper.assertTrue(system.isSettled(), "still rebuilding: " + system.stats());
-                    helper.assertTrue(system.section(key) != null && system.section(key).version() > droppedAt[0],
+                    helper.assertTrue(
+                            system.section(key) != null && system.section(key).version() > droppedAt[0],
                             "built again, newer than anything before it");
                     need(helper, system, ground, "the ground again");
                 })

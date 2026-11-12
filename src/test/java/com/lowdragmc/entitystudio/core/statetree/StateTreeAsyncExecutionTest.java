@@ -1,19 +1,5 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.PrintValue;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.PrintValueData;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.Stand;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.StandNoTick;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContext;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.FinishTaskType;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
-import org.junit.jupiter.api.Test;
-
-import java.lang.ref.WeakReference;
-import java.util.ArrayList;
-import java.util.List;
-
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG1;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
@@ -25,6 +11,19 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.PrintValue;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.PrintValueData;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.Stand;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.StandNoTick;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContext;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.FinishTaskType;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Unreal's {@code StateTreeTestAsyncExecution.cpp}, ported</b> ({@code ue-test-suite.md} §3.11): weak handles made in a
@@ -38,8 +37,8 @@ class StateTreeAsyncExecutionTest extends StateTreeTestBase {
         StateTreeWeakExecutionContext weak = StateTreeWeakExecutionContext.EMPTY;
     }
 
-    private static StateTreeEditorNode<PrintValue> capturingTask(StateTreeEditorState state, String name,
-                                                                 Captured captured) {
+    private static StateTreeEditorNode<PrintValue> capturingTask(
+            StateTreeEditorState state, String name, Captured captured) {
         StateTreeEditorNode<PrintValue> task = state.addTask(new PrintValue(name));
         task.getNode().customEnterStateFunc = (context, node) -> captured.weak = context.makeWeakExecutionContext();
         return task;
@@ -90,7 +89,8 @@ class StateTreeAsyncExecutionTest extends StateTreeTestBase {
         assertTrue(captured.weak.makeStrongExecutionContext().isValid(), "valid while State1 is active");
         exec.tick(0.1f);
         assertActive(exec, "Root", "State2");
-        assertFalse(captured.weak.makeStrongExecutionContext().isValid(),
+        assertFalse(
+                captured.weak.makeStrongExecutionContext().isValid(),
                 "the frame is still active, State1's activation is not");
         exec.stop();
     }
@@ -120,9 +120,10 @@ class StateTreeAsyncExecutionTest extends StateTreeTestBase {
         Captured captured = new Captured();
         int[] observed = {-1};
         StateTreeEditorData data = simpleTree(captured, 99);
-        StateTreeEditorNode<?> task1 = data.subTrees.get(0).children.get(0).tasks.get(0);
-        ((PrintValue) task1.getNode()).customTickFunc = (context, task) ->
-                observed[0] = context.getInstanceData(task, PrintValueData.class).value;
+        StateTreeEditorNode<?> task1 =
+                data.subTrees.get(0).children.get(0).tasks.get(0);
+        ((PrintValue) task1.getNode()).customTickFunc =
+                (context, task) -> observed[0] = context.getInstanceData(task, PrintValueData.class).value;
         TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
         assertTrue(exec.isValid());
         exec.start();
@@ -167,15 +168,15 @@ class StateTreeAsyncExecutionTest extends StateTreeTestBase {
     void ae06_finishTaskViaWeakContext() {
         Captured captured = new Captured();
         StateTreeEditorData data = simpleTree(captured, 0);
-        StateTreeEditorNode<?> task1 = data.subTrees.get(0).children.get(0).tasks.get(0);
+        StateTreeEditorNode<?> task1 =
+                data.subTrees.get(0).children.get(0).tasks.get(0);
         task1.<PrintValueData>getInstanceData().tickRunStatus = StateTreeRunStatus.RUNNING;
         TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
         assertTrue(exec.isValid());
         assertEquals(StateTreeRunStatus.RUNNING, exec.start());
         assertEquals(StateTreeRunStatus.RUNNING, exec.tick(0.1f));
         assertTrue(captured.weak.finishTask(FinishTaskType.SUCCEEDED), "FinishTask via weak context should succeed");
-        assertEquals(StateTreeRunStatus.SUCCEEDED, exec.tick(0.1f),
-                "the finish outranks the task's own Running tick");
+        assertEquals(StateTreeRunStatus.SUCCEEDED, exec.tick(0.1f), "the finish outranks the task's own Running tick");
         exec.stop();
     }
 
@@ -227,11 +228,11 @@ class StateTreeAsyncExecutionTest extends StateTreeTestBase {
         assertTrue(captured.weak.requestTransition(tree.stateHandleOf(state2.id)));
         assertEquals(List.of(StateTreeScheduledTick.Reason.TRANSITION_REQUEST), told);
         told.clear();
-        int handle = exec.addScheduledTickRequest(StateTreeScheduledTick.customTickRate(1.0f,
-                StateTreeScheduledTick.Reason.NONE));
+        int handle = exec.addScheduledTickRequest(
+                StateTreeScheduledTick.customTickRate(1.0f, StateTreeScheduledTick.Reason.NONE));
         told.clear();
-        assertTrue(captured.weak.updateScheduledTickRequest(handle, StateTreeScheduledTick.customTickRate(0.5f,
-                StateTreeScheduledTick.Reason.NONE)));
+        assertTrue(captured.weak.updateScheduledTickRequest(
+                handle, StateTreeScheduledTick.customTickRate(0.5f, StateTreeScheduledTick.Reason.NONE)));
         assertEquals(List.of(StateTreeScheduledTick.Reason.SCHEDULED_TICK_REQUEST), told);
         told.clear();
         assertTrue(captured.weak.finishTask(FinishTaskType.SUCCEEDED));
@@ -246,17 +247,20 @@ class StateTreeAsyncExecutionTest extends StateTreeTestBase {
      */
     @Test
     void aHandleToANodeThatAlreadyExitedIsInvalid() {
-        StateTreeWeakExecutionContext[] weak = {StateTreeWeakExecutionContext.EMPTY, StateTreeWeakExecutionContext.EMPTY};
+        StateTreeWeakExecutionContext[] weak = {StateTreeWeakExecutionContext.EMPTY, StateTreeWeakExecutionContext.EMPTY
+        };
         List<String> seen = new ArrayList<>();
         StateTreeEditorData data = newEditorData();
         PrintValue g1 = data.addGlobalTask(new PrintValue("G1")).getNode();
         PrintValue g2 = data.addGlobalTask(new PrintValue("G2")).getNode();
         g1.customEnterStateFunc = (context, node) -> weak[0] = context.makeWeakExecutionContext();
         g2.customEnterStateFunc = (context, node) -> weak[1] = context.makeWeakExecutionContext();
-        g1.customExitStateFunc = (context, node) -> seen.add("G1 exiting: G1 "
-                + weak[0].makeStrongExecutionContext().isValid() + ", G2 " + weak[1].makeStrongExecutionContext().isValid());
-        g2.customExitStateFunc = (context, node) -> seen.add("G2 exiting: G1 "
-                + weak[0].makeStrongExecutionContext().isValid() + ", G2 " + weak[1].makeStrongExecutionContext().isValid());
+        g1.customExitStateFunc = (context, node) -> seen.add(
+                "G1 exiting: G1 " + weak[0].makeStrongExecutionContext().isValid() + ", G2 "
+                        + weak[1].makeStrongExecutionContext().isValid());
+        g2.customExitStateFunc = (context, node) -> seen.add(
+                "G2 exiting: G1 " + weak[0].makeStrongExecutionContext().isValid() + ", G2 "
+                        + weak[1].makeStrongExecutionContext().isValid());
         data.addSubTree("Root").addTask(new StandNoTick("RootTask"));
         TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
         exec.start();
@@ -310,8 +314,11 @@ class StateTreeAsyncExecutionTest extends StateTreeTestBase {
     /** AE-10 {@code System.StateTree.AsyncExecution.DefaultWeakContextIsInvalid}. */
     @Test
     void ae10_defaultWeakContextIsInvalid() {
-        assertFalse(StateTreeWeakExecutionContext.EMPTY.makeStrongExecutionContext().isValid());
-        assertFalse(StateTreeWeakExecutionContext.EMPTY.makeStrongReadOnlyExecutionContext().isValid());
+        assertFalse(
+                StateTreeWeakExecutionContext.EMPTY.makeStrongExecutionContext().isValid());
+        assertFalse(StateTreeWeakExecutionContext.EMPTY
+                .makeStrongReadOnlyExecutionContext()
+                .isValid());
         // ours: and every call through it does nothing
         assertFalse(StateTreeWeakExecutionContext.EMPTY.sendEvent(TAG1));
         assertFalse(StateTreeWeakExecutionContext.EMPTY.finishTask(FinishTaskType.SUCCEEDED));
@@ -327,7 +334,8 @@ class StateTreeAsyncExecutionTest extends StateTreeTestBase {
         exec.start();
         assertTrue(captured.weak.makeStrongExecutionContext().isValid());
         exec.stop();
-        assertFalse(captured.weak.makeStrongExecutionContext().isValid(),
+        assertFalse(
+                captured.weak.makeStrongExecutionContext().isValid(),
                 "owner, tree and storage alive — the frame is gone");
     }
 
@@ -379,7 +387,8 @@ class StateTreeAsyncExecutionTest extends StateTreeTestBase {
         assertTrue(captured.weak.makeStrongExecutionContext().isValid());
         assertEquals(StateTreeRunStatus.RUNNING, exec.tick(0.1f));
         assertActive(exec, "Root", "State2");
-        assertTrue(captured.weak.makeStrongExecutionContext().isValid(),
+        assertTrue(
+                captured.weak.makeStrongExecutionContext().isValid(),
                 "a global task's handle has no state, so it lives as long as its frame");
         exec.stop();
     }
@@ -552,7 +561,8 @@ class StateTreeAsyncExecutionTest extends StateTreeTestBase {
         StateTreeEditorNode<PrintValue> task1 = capturingTask(state1, "Task1", captured);
         data.addPropertyBinding(new StateTreeEditorPropertyBinding(
                 PropertyBindingPath.parse(data.rootParametersId, "IntParam"),
-                PropertyBindingPath.parse(task1.id, "outputValue"), true));
+                PropertyBindingPath.parse(task1.id, "outputValue"),
+                true));
         state1.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.SUCCEEDED);
 
         StateTreeInstanceData instanceData = new StateTreeInstanceData();

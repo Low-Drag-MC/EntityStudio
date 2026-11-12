@@ -14,8 +14,7 @@ public final class SimulationPayloads {
     /** The prefab of a request about the running simulation. */
     public static final ResourceLocation NO_PREFAB = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "none");
 
-    private SimulationPayloads() {
-    }
+    private SimulationPayloads() {}
 
     public enum Action {
         START,
@@ -38,10 +37,14 @@ public final class SimulationPayloads {
                 new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "simulation_request"));
 
         public static final StreamCodec<ByteBuf, Request> STREAM_CODEC = StreamCodec.composite(
-                Action.STREAM_CODEC, Request::action,
-                ResourceLocation.STREAM_CODEC, Request::prefab,
-                SimulationMode.STREAM_CODEC, Request::mode,
-                SimulationStage.STREAM_CODEC, Request::stage,
+                Action.STREAM_CODEC,
+                Request::action,
+                ResourceLocation.STREAM_CODEC,
+                Request::prefab,
+                SimulationMode.STREAM_CODEC,
+                Request::mode,
+                SimulationStage.STREAM_CODEC,
+                Request::stage,
                 Request::new);
 
         public static Request start(ResourceLocation prefab, SimulationMode mode, SimulationStage stage) {
@@ -81,12 +84,18 @@ public final class SimulationPayloads {
                 new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "simulation_change"));
 
         public static final StreamCodec<ByteBuf, Change> STREAM_CODEC = StreamCodec.composite(
-                Kind.STREAM_CODEC, Change::kind,
-                ResourceLocation.STREAM_CODEC, Change::prefab,
-                ByteBufCodecs.VAR_INT, Change::entity,
-                VEC3, Change::position,
-                ByteBufCodecs.FLOAT, Change::yaw,
-                ByteBufCodecs.FLOAT, Change::pitch,
+                Kind.STREAM_CODEC,
+                Change::kind,
+                ResourceLocation.STREAM_CODEC,
+                Change::prefab,
+                ByteBufCodecs.VAR_INT,
+                Change::entity,
+                VEC3,
+                Change::position,
+                ByteBufCodecs.FLOAT,
+                Change::yaw,
+                ByteBufCodecs.FLOAT,
+                Change::pitch,
                 Change::new);
 
         public static Change place(ResourceLocation prefab, Vec3 at) {
@@ -123,8 +132,14 @@ public final class SimulationPayloads {
     }
 
     /** @param refusal the lang key of why a request was turned down, empty when none was */
-    public record State(boolean active, ResourceLocation prefab, SimulationMode mode, SimulationStage stage,
-                        String refusal, String refusalArg) implements CustomPacketPayload {
+    public record State(
+            boolean active,
+            ResourceLocation prefab,
+            SimulationMode mode,
+            SimulationStage stage,
+            String refusal,
+            String refusalArg)
+            implements CustomPacketPayload {
 
         public static final State INACTIVE =
                 new State(false, NO_PREFAB, SimulationMode.PLAY, SimulationStage.FLAT, "", "");
@@ -133,12 +148,18 @@ public final class SimulationPayloads {
                 new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "simulation_state"));
 
         public static final StreamCodec<ByteBuf, State> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.BOOL, State::active,
-                ResourceLocation.STREAM_CODEC, State::prefab,
-                SimulationMode.STREAM_CODEC, State::mode,
-                SimulationStage.STREAM_CODEC, State::stage,
-                ByteBufCodecs.STRING_UTF8, State::refusal,
-                ByteBufCodecs.STRING_UTF8, State::refusalArg,
+                ByteBufCodecs.BOOL,
+                State::active,
+                ResourceLocation.STREAM_CODEC,
+                State::prefab,
+                SimulationMode.STREAM_CODEC,
+                State::mode,
+                SimulationStage.STREAM_CODEC,
+                State::stage,
+                ByteBufCodecs.STRING_UTF8,
+                State::refusal,
+                ByteBufCodecs.STRING_UTF8,
+                State::refusalArg,
                 State::new);
 
         static State of(SimulationSnapshot snapshot) {

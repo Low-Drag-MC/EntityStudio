@@ -2,13 +2,12 @@ package com.lowdragmc.entitystudio.client.fx;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The effects alive on one prefab tree</b>, by who started them.
@@ -42,8 +41,7 @@ public final class LivePhotonFx {
     @Nullable
     private net.minecraft.world.level.Level previewLevel;
 
-    private LivePhotonFx() {
-    }
+    private LivePhotonFx() {}
 
     /**
      * The level a preview draws this tree in — a {@code TrackedDummyWorld} carrying a Photon
@@ -105,19 +103,21 @@ public final class LivePhotonFx {
 
     /** The effects a notify with this label started — every window and every crossing still playing. */
     public List<PhotonFxInstance> ofNotify(String label) {
-        return matching(source -> source instanceof PhotonFxSource.Notify notify && notify.label().equals(label));
+        return matching(source ->
+                source instanceof PhotonFxSource.Notify notify && notify.label().equals(label));
     }
 
     /** The effects a script started under this tag. */
     public List<PhotonFxInstance> ofTag(String tag) {
-        return matching(source -> source instanceof PhotonFxSource.Script script && script.tag().equals(tag));
+        return matching(source ->
+                source instanceof PhotonFxSource.Script script && script.tag().equals(tag));
     }
 
     /** The one effect this component owns right now, or null. */
     @Nullable
     public PhotonFxInstance ofComponent(ESComponent component) {
-        List<PhotonFxInstance> found = matching(source ->
-                source instanceof PhotonFxSource.Component owner && owner.component() == component);
+        List<PhotonFxInstance> found =
+                matching(source -> source instanceof PhotonFxSource.Component owner && owner.component() == component);
         return found.isEmpty() ? null : found.get(0);
     }
 

@@ -26,8 +26,8 @@ public record ESReloadPrefabsPayload() implements CustomPacketPayload {
 
     public static final ESReloadPrefabsPayload INSTANCE = new ESReloadPrefabsPayload();
 
-    public static final Type<ESReloadPrefabsPayload> TYPE = new Type<>(
-            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "reload_prefabs"));
+    public static final Type<ESReloadPrefabsPayload> TYPE =
+            new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "reload_prefabs"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, ESReloadPrefabsPayload> STREAM_CODEC =
             StreamCodec.unit(INSTANCE);

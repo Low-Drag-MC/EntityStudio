@@ -26,8 +26,7 @@ public final class AngularLimit {
     /** Unreal's {@code FRotator::Equals} tolerance: below this the limit did nothing. */
     private static final float SAME_DEGREES = 1e-4f;
 
-    private AngularLimit() {
-    }
+    private AngularLimit() {}
 
     /**
      * Clamps {@code inOut} so it stays within {@code min}..{@code max} degrees of {@code ref}.
@@ -39,9 +38,10 @@ public final class AngularLimit {
      * @param scratch two quaternions and a vector this borrows, so a frame allocates nothing
      * @return whether anything was actually clamped
      */
-    public static boolean constrain(Quaternionf inOut, Quaternionfc ref, Vector3fc min, Vector3fc max,
-                                    Scratch scratch) {
-        Quaternionf delta = scratch.delta.set(ref).mul(scratch.inverse.set(inOut).invert());
+    public static boolean constrain(
+            Quaternionf inOut, Quaternionfc ref, Vector3fc min, Vector3fc max, Scratch scratch) {
+        Quaternionf delta =
+                scratch.delta.set(ref).mul(scratch.inverse.set(inOut).invert());
         delta.getEulerAnglesXYZ(scratch.euler);
         float x = (float) Math.toDegrees(scratch.euler.x);
         float y = (float) Math.toDegrees(scratch.euler.y);
@@ -49,14 +49,12 @@ public final class AngularLimit {
         float cx = Math.max(min.x(), Math.min(max.x(), x));
         float cy = Math.max(min.y(), Math.min(max.y(), y));
         float cz = Math.max(min.z(), Math.min(max.z(), z));
-        boolean changed = Math.abs(cx - x) > SAME_DEGREES
-                || Math.abs(cy - y) > SAME_DEGREES
-                || Math.abs(cz - z) > SAME_DEGREES;
+        boolean changed =
+                Math.abs(cx - x) > SAME_DEGREES || Math.abs(cy - y) > SAME_DEGREES || Math.abs(cz - z) > SAME_DEGREES;
         if (!changed) {
             return false;
         }
-        scratch.clamped.rotationXYZ((float) Math.toRadians(cx), (float) Math.toRadians(cy),
-                (float) Math.toRadians(cz));
+        scratch.clamped.rotationXYZ((float) Math.toRadians(cx), (float) Math.toRadians(cy), (float) Math.toRadians(cz));
         inOut.set(scratch.clamped).invert().mul(ref).normalize();
         return true;
     }

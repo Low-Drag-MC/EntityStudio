@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.instant.ApplyVelocityEffect;
@@ -23,9 +26,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * <b>The instant effect channel, on a real mover in a real world.</b>
  *
@@ -38,8 +38,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class InstantEffectGameTest {
 
-    private InstantEffectGameTest() {
-    }
+    private InstantEffectGameTest() {}
 
     /** A studio entity standing on a floor, with a mover of its own. */
     private static com.lowdragmc.entitystudio.runtime.entity.StudioEntity body(GameTestHelper helper) {
@@ -67,7 +66,9 @@ public final class InstantEffectGameTest {
     public static void anImpulseIsAppliedOnceAndThenGone(GameTestHelper helper) {
         var entity = body(helper);
         MovementComponent mover = entity.movement();
-        assertTrue(helper, "the mover took the effect",
+        assertTrue(
+                helper,
+                "the mover took the effect",
                 mover.queueInstantEffect(ApplyVelocityEffect.of(0f, 12f, 0f)
                         .forcing(com.lowdragmc.entitystudio.core.movement.MovementModes.FALLING)));
 
@@ -79,8 +80,10 @@ public final class InstantEffectGameTest {
         // number — it looks like the number NOT falling. Two ticks of falling is unmistakable.
         tick(entity, 2);
         float afterThree = mover.state().velocity.y;
-        assertTrue(helper, "and it was not re-applied — it should be slowing under gravity, got "
-                        + afterThree + " after " + afterOne,
+        assertTrue(
+                helper,
+                "and it was not re-applied — it should be slowing under gravity, got " + afterThree + " after "
+                        + afterOne,
                 afterThree < afterOne);
         helper.succeed();
     }
@@ -98,17 +101,20 @@ public final class InstantEffectGameTest {
     public static void aForcedModeIsTheOneThatRuns(GameTestHelper helper) {
         var entity = body(helper);
         MovementComponent mover = entity.movement();
-        tick(entity, 4);   // settle onto the floor
+        tick(entity, 4); // settle onto the floor
 
         mover.queueInstantEffect(ApplyVelocityEffect.of(0f, 10f, 0f)
                 .forcing(com.lowdragmc.entitystudio.core.movement.MovementModes.FALLING));
         tick(entity, 1);
 
-        assertEq(helper, "the body is in the mode the effect named",
+        assertEq(
+                helper,
+                "the body is in the mode the effect named",
                 com.lowdragmc.entitystudio.core.movement.MovementModes.FALLING,
                 mover.state().modeId);
-        assertTrue(helper, "and it kept the speed it was given rather than being ground down, got "
-                        + mover.state().velocity.y,
+        assertTrue(
+                helper,
+                "and it kept the speed it was given rather than being ground down, got " + mover.state().velocity.y,
                 mover.state().velocity.y > 6f);
         helper.succeed();
     }
@@ -138,8 +144,9 @@ public final class InstantEffectGameTest {
 
         mover.queueInstantEffect(JumpImpulseEffect.of(9f));
         tick(entity, 1);
-        assertTrue(helper, "the jump replaced the fall rather than being added to it, got "
-                        + mover.state().velocity.y,
+        assertTrue(
+                helper,
+                "the jump replaced the fall rather than being added to it, got " + mover.state().velocity.y,
                 mover.state().velocity.y > 6f);
         helper.succeed();
     }
@@ -156,14 +163,17 @@ public final class InstantEffectGameTest {
         tick(entity, 2);
 
         double wasX = entity.getX();
-        mover.queueInstantEffect(TeleportEffect.to(wasX + 6, entity.getY(), entity.getZ())
-                .facing(90f));
+        mover.queueInstantEffect(
+                TeleportEffect.to(wasX + 6, entity.getY(), entity.getZ()).facing(90f));
         tick(entity, 1);
 
-        assertTrue(helper, "the body moved six blocks with no sweep, got "
-                        + (entity.getX() - wasX),
+        assertTrue(
+                helper,
+                "the body moved six blocks with no sweep, got " + (entity.getX() - wasX),
                 Math.abs(entity.getX() - wasX - 6) < 0.5);
-        assertTrue(helper, "and the STATE's facing was set, got " + mover.state().yaw,
+        assertTrue(
+                helper,
+                "and the STATE's facing was set, got " + mover.state().yaw,
                 Math.abs(mover.state().yaw - 90f) < 1f);
         helper.succeed();
     }
@@ -200,17 +210,14 @@ public final class InstantEffectGameTest {
         assertTrue(helper, "queued", mover.queueNextMode(HookRecordingMover.SECOND));
         mover.tickMovement();
 
-        assertEq(helper, "the body is in the mode it was sent to",
-                HookRecordingMover.SECOND, mover.modeId());
+        assertEq(helper, "the body is in the mode it was sent to", HookRecordingMover.SECOND, mover.modeId());
         assertEq(helper, "the mode it left was told so", HookRecordingMover.FIRST, EXITED.toString());
-        assertEq(helper, "and the mode it entered was told so",
-                HookRecordingMover.SECOND, ENTERED.toString());
+        assertEq(helper, "and the mode it entered was told so", HookRecordingMover.SECOND, ENTERED.toString());
 
         // ⭐ And a re-entry, which the before/after comparison cannot see on its own
         ENTERED.setLength(0);
         EXITED.setLength(0);
-        assertTrue(helper, "re-entry queued",
-                mover.queueNextMode(HookRecordingMover.SECOND, true));
+        assertTrue(helper, "re-entry queued", mover.queueNextMode(HookRecordingMover.SECOND, true));
         mover.tickMovement();
         assertEq(helper, "re-entering leaves the mode", HookRecordingMover.SECOND, EXITED.toString());
         assertEq(helper, "and enters it again", HookRecordingMover.SECOND, ENTERED.toString());
@@ -236,24 +243,28 @@ public final class InstantEffectGameTest {
 
         mover.setSuggestedMovementMode(HookRecordingMover.SECOND);
         mover.tickMovement();
-        assertEq(helper, "the body is in the suggested mode", HookRecordingMover.SECOND,
-                mover.modeId());
+        assertEq(helper, "the body is in the suggested mode", HookRecordingMover.SECOND, mover.modeId());
         assertEq(helper, "and entered it properly", HookRecordingMover.SECOND, ENTERED.toString());
 
         assertTrue(helper, "queued", mover.queueNextMode(HookRecordingMover.FIRST));
         mover.tickMovement();
-        mover.tickMovement();   // no suggestion on this one
-        assertEq(helper, "a suggestion lasts its tick, it is not a standing order",
-                HookRecordingMover.FIRST, mover.modeId());
+        mover.tickMovement(); // no suggestion on this one
+        assertEq(
+                helper,
+                "a suggestion lasts its tick, it is not a standing order",
+                HookRecordingMover.FIRST,
+                mover.modeId());
 
         mover.setSuggestedMovementMode("test:no_such_mode");
         mover.tickMovement();
-        assertEq(helper, "a mode the body does not have is ignored, not entered",
-                HookRecordingMover.FIRST, mover.modeId());
+        assertEq(
+                helper,
+                "a mode the body does not have is ignored, not entered",
+                HookRecordingMover.FIRST,
+                mover.modeId());
         mover.queueNextMode("test:no_such_mode");
         mover.tickMovement();
-        assertEq(helper, "and the same through the instant-effect channel",
-                HookRecordingMover.FIRST, mover.modeId());
+        assertEq(helper, "and the same through the instant-effect channel", HookRecordingMover.FIRST, mover.modeId());
         helper.succeed();
     }
 
@@ -284,7 +295,9 @@ public final class InstantEffectGameTest {
         // rules have it walking before anything can see it fall
         mover.queueInstantEffect(ApplyVelocityEffect.of(0f, 10f, 0f));
         tick(entity, 4);
-        assertTrue(helper, "it went up and stays up, got " + (entity.getY() - height),
+        assertTrue(
+                helper,
+                "it went up and stays up, got " + (entity.getY() - height),
                 entity.getY() - height > 0.3 && MovementModes.FLYING.equals(mover.modeId()));
 
         runOnOwner(mover, queueNextModeScript(MovementModes.FALLING));
@@ -301,8 +314,8 @@ public final class InstantEffectGameTest {
     private static CompoundTag queueNextModeScript(String mode) {
         CustomGraphModelImpl model = new EsScriptGraph().graphModel;
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel queue = GraphAuthoring.addFunction(model, MovementComponent.class, "queueNextMode",
-                new Vector2f(300, 0));
+        NodeModel queue =
+                GraphAuthoring.addFunction(model, MovementComponent.class, "queueNextMode", new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(queue, "desiredModeName", mode);
         GraphAuthoring.wire(model, begin, "next", queue, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -311,7 +324,8 @@ public final class InstantEffectGameTest {
     /** A run of the script on the mover's own tree, the way a Begin Play would arrive. */
     private static void runOnOwner(MovementComponent mover, CompoundTag script) {
         EsScriptRunner runner = EsScriptRunner.of(script);
-        runner.execute(ScriptContext.of(mover.owner(), null, 0.05f, null),
+        runner.execute(
+                ScriptContext.of(mover.owner(), null, 0.05f, null),
                 runner.graph().entriesOf(EsScriptNodes.BeginPlay.class));
     }
 
@@ -350,33 +364,37 @@ public final class InstantEffectGameTest {
             }
 
             @Override
-            public void generateMove(com.lowdragmc.entitystudio.core.movement.MoveState state,
-                                     com.lowdragmc.entitystudio.core.movement.MoveInput input,
-                                     com.lowdragmc.entitystudio.core.movement.MoveEnv env,
-                                     com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
-                                     com.lowdragmc.entitystudio.core.movement.ProposedMove out) {
-            }
+            public void generateMove(
+                    com.lowdragmc.entitystudio.core.movement.MoveState state,
+                    com.lowdragmc.entitystudio.core.movement.MoveInput input,
+                    com.lowdragmc.entitystudio.core.movement.MoveEnv env,
+                    com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
+                    com.lowdragmc.entitystudio.core.movement.ProposedMove out) {}
 
             @Override
-            public void simulate(com.lowdragmc.entitystudio.core.movement.MoveState state,
-                                 com.lowdragmc.entitystudio.core.movement.MoveInput input,
-                                 com.lowdragmc.entitystudio.core.movement.MoveEnv env,
-                                 com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
-                                 com.lowdragmc.entitystudio.core.movement.ProposedMove proposed,
-                                 com.lowdragmc.entitystudio.core.movement.MoveExecutor executor,
-                                 com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult sweep) {
-            }
+            public void simulate(
+                    com.lowdragmc.entitystudio.core.movement.MoveState state,
+                    com.lowdragmc.entitystudio.core.movement.MoveInput input,
+                    com.lowdragmc.entitystudio.core.movement.MoveEnv env,
+                    com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
+                    com.lowdragmc.entitystudio.core.movement.ProposedMove proposed,
+                    com.lowdragmc.entitystudio.core.movement.MoveExecutor executor,
+                    com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult sweep) {}
 
             @Override
-            public void onEnter(com.lowdragmc.entitystudio.core.movement.MoveState state,
-                                String from, com.lowdragmc.entitystudio.core.movement.MoveEnv env) {
+            public void onEnter(
+                    com.lowdragmc.entitystudio.core.movement.MoveState state,
+                    String from,
+                    com.lowdragmc.entitystudio.core.movement.MoveEnv env) {
                 ENTERED.setLength(0);
                 ENTERED.append(id);
             }
 
             @Override
-            public void onExit(com.lowdragmc.entitystudio.core.movement.MoveState state,
-                               String to, com.lowdragmc.entitystudio.core.movement.MoveEnv env) {
+            public void onExit(
+                    com.lowdragmc.entitystudio.core.movement.MoveState state,
+                    String to,
+                    com.lowdragmc.entitystudio.core.movement.MoveEnv env) {
                 EXITED.setLength(0);
                 EXITED.append(id);
             }
@@ -405,11 +423,12 @@ public final class InstantEffectGameTest {
         mover.queueInstantEffect(TeleportEffect.to(entity.getX(), floorY, entity.getZ()));
         tick(entity, 1);
 
-        assertTrue(helper, "it was lifted out of the floor, ended at " + entity.getY()
-                        + " against a floor at " + floorY,
+        assertTrue(
+                helper,
+                "it was lifted out of the floor, ended at " + entity.getY() + " against a floor at " + floorY,
                 entity.getY() > floorY);
-        assertTrue(helper, "and it is not inside anything",
-                entity.level().noCollision(entity, entity.getBoundingBox()));
+        assertTrue(
+                helper, "and it is not inside anything", entity.level().noCollision(entity, entity.getBoundingBox()));
         helper.succeed();
     }
 
@@ -424,8 +443,7 @@ public final class InstantEffectGameTest {
         var entity = body(helper);
         MovementComponent mover = entity.movement();
         mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.SIMULATED);
-        assertTrue(helper, "a proxy queues nothing",
-                !mover.queueInstantEffect(JumpImpulseEffect.of(8f)));
+        assertTrue(helper, "a proxy queues nothing", !mover.queueInstantEffect(JumpImpulseEffect.of(8f)));
         helper.succeed();
     }
 }

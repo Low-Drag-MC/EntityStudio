@@ -31,8 +31,7 @@ public final class ScriptNotifyState extends ConfiguredStateNotify<Void> impleme
     private final ScriptNotifyRunner runner = new ScriptNotifyRunner();
 
     /** The only constructor: {@link NotifyType} makes one and the author fills the rows in. */
-    public ScriptNotifyState() {
-    }
+    public ScriptNotifyState() {}
 
     public String scriptRef() {
         return script.ref();

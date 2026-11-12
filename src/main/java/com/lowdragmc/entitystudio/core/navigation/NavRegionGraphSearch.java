@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Arrays;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Searches over the regions of one level of the region graph</b> (doc 50 §5.12) — a section's regions
@@ -37,6 +36,7 @@ abstract class NavRegionGraphSearch<U> {
     private byte[][] marks = new byte[64][];
     /** Per slot and direction: the slot of the unit that way, or {@link #UNFETCHED} / {@link #UNKNOWN_SLOT}. */
     private int[] sideSlot = new int[64 * 27];
+
     private NavSideLinks[] sideLinks = new NavSideLinks[64 * 27];
     private int slotCount;
 
@@ -45,6 +45,7 @@ abstract class NavRegionGraphSearch<U> {
      * x, y and z, three a region; read only where reached.
      */
     private float[][] costs = new float[64][];
+
     private long[][] cameFrom = new long[64][];
     private double[][] cameInAt = new double[64][];
     private long[] corridorNodes = new long[256];
@@ -52,14 +53,18 @@ abstract class NavRegionGraphSearch<U> {
     private int wayLength;
     private final double[] fromAt = new double[3];
     private final double[] toAt = new double[3];
+
     @Nullable
     private Pricing<U> pricing;
+
     private float leastPerBlock;
     private float fromPerBlock;
+
     @Nullable
     private Restriction<U> restriction;
     /** Per slot, while {@link #restriction} is set: whether worked out yet, and which regions may be gone into. */
     private byte[] restricted = new byte[64];
+
     private long[][] allowedRegions = new long[64][];
     private static final byte NOT_ASKED = 0;
     private static final byte ALL_ALLOWED = 1;
@@ -99,6 +104,7 @@ abstract class NavRegionGraphSearch<U> {
     NavLinkSet links = NavLinkSet.EMPTY;
     /** What {@link #farOf} found: each step's unit and region at its other end, and the link step. */
     private Object[] farUnits = new Object[16];
+
     private int[] farRegions = new int[16];
     private int[] farSteps = new int[16];
     private int farCount;
@@ -119,8 +125,7 @@ abstract class NavRegionGraphSearch<U> {
      * to {@link #farOut} as the unit and region at its other end; an end that cannot be told, {@link #farUnknown} or
      * {@link #farPending} set. None at a level that knows no links.
      */
-    void farOf(U unit, int region, boolean forwards) {
-    }
+    void farOf(U unit, int region, boolean forwards) {}
 
     /** One of {@link #farOf}'s: the other end in region {@code region} of {@code unit}, across link step {@code step}. */
     final void farOut(U unit, int region, int step) {
@@ -239,8 +244,7 @@ abstract class NavRegionGraphSearch<U> {
     abstract void portalOf(U unit, int region, int portal, double[] into);
 
     /** What else the level lets go of at the end of a question. */
-    void release() {
-    }
+    void release() {}
 
     // ---- a question ----
 
@@ -676,8 +680,8 @@ abstract class NavRegionGraphSearch<U> {
      * shows: {@link #corridorSize} of them. With a {@code restriction}, the way and the corridor go only into regions it
      * allows — the body's own always. False when there is no way within the budget.
      */
-    public final boolean corridor(int budget, Pricing<U> pricing, float leastPerBlock,
-                                  @Nullable Restriction<U> restriction) {
+    public final boolean corridor(
+            int budget, Pricing<U> pricing, float leastPerBlock, @Nullable Restriction<U> restriction) {
         corridorSize = 0;
         wayLength = 0;
         passedPending = false;
@@ -851,8 +855,8 @@ abstract class NavRegionGraphSearch<U> {
     }
 
     /** From {@code from} — region {@code fromRegion} of {@code fromUnit} — across link step {@code step}. */
-    private void linkTo(long from, float cost, U fromUnit, int fromRegion, int step, int slot, int region,
-                        boolean round) {
+    private void linkTo(
+            long from, float cost, U fromUnit, int fromRegion, int step, int slot, int region, boolean round) {
         if (!allowed(slot, region)) {
             return;
         }
@@ -884,7 +888,9 @@ abstract class NavRegionGraphSearch<U> {
         double dy = sy - fromAt[1];
         double dz = sz - fromAt[2];
         // to the link's start across the region it leaves, across the link, and into the region at its end
-        float total = cost + (float) Math.sqrt(dx * dx + dy * dy + dz * dz) * fromPerBlock + across
+        float total = cost
+                + (float) Math.sqrt(dx * dx + dy * dy + dz * dz) * fromPerBlock
+                + across
                 + pricing.entering(fromUnit, fromRegion, unit, region);
         float key;
         if ((mark & GOAL) != 0) {
@@ -899,8 +905,8 @@ abstract class NavRegionGraphSearch<U> {
     }
 
     /** From {@code from} — region {@code fromRegion} of {@code fromUnit} — across an edge with {@code portal}. */
-    private void stepTo(long from, float cost, U fromUnit, int fromRegion, int portal, int slot, int region,
-                        boolean round) {
+    private void stepTo(
+            long from, float cost, U fromUnit, int fromRegion, int portal, int slot, int region, boolean round) {
         if (!allowed(slot, region)) {
             return;
         }
@@ -925,7 +931,8 @@ abstract class NavRegionGraphSearch<U> {
         double dz = toAt[2] - fromAt[2];
         // across the region it leaves, at its price — Detour's getCost, the segment in the polygon it is in — and into
         // the next, what entering it costs
-        float total = cost + (float) Math.sqrt(dx * dx + dy * dy + dz * dz) * fromPerBlock
+        float total = cost
+                + (float) Math.sqrt(dx * dx + dy * dy + dz * dz) * fromPerBlock
                 + pricing.entering(fromUnit, fromRegion, unit, region);
         float key;
         if ((mark & GOAL) != 0) {
@@ -1090,8 +1097,16 @@ abstract class NavRegionGraphSearch<U> {
     }
 
     /** How far a box is from a point, blocks; 0 inside it. */
-    static double distance(double minX, double maxX, double minY, double maxY, double minZ, double maxZ, double x,
-                           double y, double z) {
+    static double distance(
+            double minX,
+            double maxX,
+            double minY,
+            double maxY,
+            double minZ,
+            double maxZ,
+            double x,
+            double y,
+            double z) {
         double dx = x < minX ? minX - x : x > maxX ? x - maxX : 0;
         double dy = y < minY ? minY - y : y > maxY ? y - maxY : 0;
         double dz = z < minZ ? minZ - z : z > maxZ ? z - maxZ : 0;

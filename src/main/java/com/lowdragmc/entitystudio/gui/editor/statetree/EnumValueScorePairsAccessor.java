@@ -12,13 +12,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>An Enum Input's scores</b> — Unreal's {@code FStateTreeEnumValueScorePairsDetails} and its array builder
@@ -39,15 +38,19 @@ public class EnumValueScorePairsAccessor extends TypesAccessor<StateTreeEnumValu
     }
 
     @Override
-    public Configurator create(String name, Supplier<StateTreeEnumValueScorePairs> supplier,
-                               Consumer<StateTreeEnumValueScorePairs> consumer, boolean forceUpdate, @Nullable Field field,
-                               @Nullable Object owner) {
+    public Configurator create(
+            String name,
+            Supplier<StateTreeEnumValueScorePairs> supplier,
+            Consumer<StateTreeEnumValueScorePairs> consumer,
+            boolean forceUpdate,
+            @Nullable Field field,
+            @Nullable Object owner) {
         Supplier<StateTreeEnumValueScorePairs> pairs = () -> {
             StateTreeEnumValueScorePairs value = supplier.get();
             return value == null ? new StateTreeEnumValueScorePairs() : value;
         };
-        var rows = new ArrayConfiguratorGroup<StateTreeEnumValueScorePairs.Pair>(name, false, () -> pairs.get().data,
-                (getter, setter) -> row(pairs, getter, setter), true);
+        var rows = new ArrayConfiguratorGroup<StateTreeEnumValueScorePairs.Pair>(
+                name, false, () -> pairs.get().data, (getter, setter) -> row(pairs, getter, setter), true);
         rows.setAddDefault(() -> pairs.get().newPair());
         rows.setCanAdd(true);
         rows.setCanRemove(true);
@@ -66,12 +69,15 @@ public class EnumValueScorePairsAccessor extends TypesAccessor<StateTreeEnumValu
 
     /** One pair: the value — its enum's constants to pick from, "None" with no enum — and its score. */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static Configurator row(Supplier<StateTreeEnumValueScorePairs> pairs,
-                                    Supplier<StateTreeEnumValueScorePairs.Pair> getter,
-                                    Consumer<StateTreeEnumValueScorePairs.Pair> setter) {
+    private static Configurator row(
+            Supplier<StateTreeEnumValueScorePairs> pairs,
+            Supplier<StateTreeEnumValueScorePairs.Pair> getter,
+            Consumer<StateTreeEnumValueScorePairs.Pair> setter) {
         Configurator row = new Configurator("");
         UIElement line = new UIElement();
-        line.layout(layout -> layout.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(2)
+        line.layout(layout -> layout.flexDirection(FlexDirection.ROW)
+                .alignItems(AlignItems.CENTER)
+                .gapAll(2)
                 .widthPercent(100));
         Class<? extends Enum<?>> type = pairs.get().enumType();
         Enum<?>[] constants = type == null ? null : type.getEnumConstants();
@@ -81,23 +87,32 @@ public class EnumValueScorePairsAccessor extends TypesAccessor<StateTreeEnumValu
             none.layout(layout -> layout.flex(1));
             line.addChild(none);
         } else {
-            SelectorConfigurator<Enum> value = new SelectorConfigurator<>("",
+            SelectorConfigurator<Enum> value = new SelectorConfigurator<>(
+                    "",
                     () -> getter.get().enumValue.value == null ? constants[0] : getter.get().enumValue.value,
                     picked -> {
                         StateTreeEnumValueScorePairs.Pair pair = getter.get();
                         pair.enumValue.set(picked);
                         setter.accept(pair);
                     },
-                    constants[0], true, (List) List.of(constants), constant -> EnumAccessor.getEnumDisplayKey(constant));
+                    constants[0],
+                    true,
+                    (List) List.of(constants),
+                    constant -> EnumAccessor.getEnumDisplayKey(constant));
             value.setId("es_enum_score_value");
             value.layout(layout -> layout.flex(1));
             line.addChild(value);
         }
-        NumberConfigurator score = new NumberConfigurator("", () -> getter.get().score, number -> {
-            StateTreeEnumValueScorePairs.Pair pair = getter.get();
-            pair.score = Math.max(0.0f, Math.min(1.0f, number.floatValue()));
-            setter.accept(pair);
-        }, 0.0f, true);
+        NumberConfigurator score = new NumberConfigurator(
+                "",
+                () -> getter.get().score,
+                number -> {
+                    StateTreeEnumValueScorePairs.Pair pair = getter.get();
+                    pair.score = Math.max(0.0f, Math.min(1.0f, number.floatValue()));
+                    setter.accept(pair);
+                },
+                0.0f,
+                true);
         score.setRange(0.0f, 1.0f);
         score.setId("es_enum_score_score");
         score.layout(layout -> layout.width(50));

@@ -10,18 +10,18 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.MoveBatch;
-import com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction;
 import com.lowdragmc.entitystudio.runtime.movement.MoveCorrection;
 import com.lowdragmc.entitystudio.runtime.movement.MoveSnapshot;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.movement.PhysicsMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.ReplayBackend;
+import com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction;
 import com.lowdragmc.entitystudio.runtime.movement.ServerPrediction;
-import com.lowdragmc.minebox3d.mc.sync.BodySyncPayload;
 import com.lowdragmc.minebox3d.mc.CollisionCategories;
 import com.lowdragmc.minebox3d.mc.LevelBodies;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.mc.entity.EntityShapes;
+import com.lowdragmc.minebox3d.mc.sync.BodySyncPayload;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyDef;
 import com.lowdragmc.minebox3d.physics.BodyType;
@@ -31,6 +31,8 @@ import com.lowdragmc.minebox3d.physics.Joint;
 import com.lowdragmc.minebox3d.physics.QueryFilter;
 import com.lowdragmc.minebox3d.physics.RevoluteJointDef;
 import com.lowdragmc.minebox3d.physics.ShapeDef;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -48,9 +50,6 @@ import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
-import java.util.ArrayList;
-import java.util.List;
-
 /**
  * <b>The physics backend</b> (doc 61 §3.2, batch 1): a body whose mover has it on is a body of its level's physics,
  * moved by the physics — it pushes a crate the default backend stops at, stands and walks as its modes say, weighs a
@@ -63,8 +62,7 @@ import java.util.List;
 @GameTestHolder(EntityStudio.MODID)
 public final class PhysicsBackendGameTest {
 
-    private PhysicsBackendGameTest() {
-    }
+    private PhysicsBackendGameTest() {}
 
     /**
      * ⭐⭐ <b>It pushes a crate</b> the default backend stops at ({@link RigidBaseGameTest#aDrivenBodyWalkingIntoACrateStopsAtIt},
@@ -75,7 +73,8 @@ public final class PhysicsBackendGameTest {
     public static void itPushesACrate(GameTestHelper helper) {
         RigidBaseGameTest.area(helper, 7, 12);
         Vec3 at = helper.absoluteVec(new Vec3(3.5, 2.4, 4.5));
-        Body crate = physics(helper).createBody(new BodyDef().type(BodyType.DYNAMIC).position(at.x, at.y, at.z));
+        Body crate =
+                physics(helper).createBody(new BodyDef().type(BodyType.DYNAMIC).position(at.x, at.y, at.z));
         crate.createShape(new ShapeDef().density(20f), Geometry.Box.of(0.4f, 0.4f, 0.4f));
         StudioEntity walker = walker(helper, 3.5, 2.0, 2.0);
         CharacterMovementComponent mover = walker.movement();
@@ -96,8 +95,11 @@ public final class PhysicsBackendGameTest {
                     walking[0] = false;
                     double went = crate.position(new Vector3d()).z - at.z;
                     double front = walker.getZ() + walker.getBbWidth() / 2;
-                    EntityStudio.LOGGER.info("[es] the physics body pushed the crate {}, its front at {} of the crate's back {}",
-                            went, front, at.z - 0.4 + went);
+                    EntityStudio.LOGGER.info(
+                            "[es] the physics body pushed the crate {}, its front at {} of the crate's back {}",
+                            went,
+                            front,
+                            at.z - 0.4 + went);
                     helper.assertTrue(went > 1.0, "the crate went along: " + went);
                     helper.assertTrue(front > at.z - 0.4 + 0.5, "and the body behind it: front at " + front);
                     crate.destroy();
@@ -126,7 +128,8 @@ public final class PhysicsBackendGameTest {
                 .thenWaitUntil(() -> helper.assertTrue(standing(walker, mover), "standing"))
                 .thenIdle(20)
                 .thenExecute(() -> {
-                    helper.assertTrue(Math.abs(walker.getY() - floor) < 0.05,
+                    helper.assertTrue(
+                            Math.abs(walker.getY() - floor) < 0.05,
                             "its feet on the floor: " + (walker.getY() - floor));
                     walking[0] = true;
                 })
@@ -134,7 +137,8 @@ public final class PhysicsBackendGameTest {
                     walking[0] = false;
                     helper.assertTrue(Math.abs(speed[0] - walk) < walk * 0.1f, "walking at " + walk + ": " + speed[0]);
                     helper.assertTrue(mover.isGrounded(), "on the ground all along");
-                    helper.assertTrue(Math.abs(walker.getY() - floor) < 0.05, "at its height: " + (walker.getY() - floor));
+                    helper.assertTrue(
+                            Math.abs(walker.getY() - floor) < 0.05, "at its height: " + (walker.getY() - floor));
                     finish(helper, walker, 7, 14);
                 });
     }
@@ -175,9 +179,10 @@ public final class PhysicsBackendGameTest {
                 .thenExecute(() -> walking[0] = true)
                 .thenExecuteAfter(30, () -> {
                     walking[0] = false;
-                    EntityStudio.LOGGER.info("[es] its feet stood {}..{} off the floor, {} tick(s) in it", off[0], off[1],
-                            under[0]);
-                    helper.assertTrue(under[0] == 0 && off[0] > -1.0E-9 && off[1] < 1.0E-9,
+                    EntityStudio.LOGGER.info(
+                            "[es] its feet stood {}..{} off the floor, {} tick(s) in it", off[0], off[1], under[0]);
+                    helper.assertTrue(
+                            under[0] == 0 && off[0] > -1.0E-9 && off[1] < 1.0E-9,
                             "on the floor exactly: " + off[0] + ".." + off[1] + ", " + under[0] + " tick(s) in it");
                     finish(helper, walker, 7, 14);
                 });
@@ -218,7 +223,8 @@ public final class PhysicsBackendGameTest {
     public static void itRidesAMovingDeck(GameTestHelper helper) {
         RigidBaseGameTest.area(helper, 12, 5);
         Vec3 at = helper.absoluteVec(new Vec3(3.5, 3.0, 2.5));
-        Body deck = physics(helper).createBody(new BodyDef().type(BodyType.KINEMATIC).position(at.x, at.y, at.z));
+        Body deck = physics(helper)
+                .createBody(new BodyDef().type(BodyType.KINEMATIC).position(at.x, at.y, at.z));
         deck.createShape(new ShapeDef(), Geometry.Box.of(2.5f, 0.25f, 1.0f));
         StudioEntity walker = walker(helper, 3.5, 3.4, 2.5);
         CharacterMovementComponent mover = walker.movement();
@@ -233,8 +239,8 @@ public final class PhysicsBackendGameTest {
             }
         });
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(standing(walker, mover)
-                        && walker.getY() > at.y, "standing on the deck"))
+                .thenWaitUntil(() ->
+                        helper.assertTrue(standing(walker, mover) && walker.getY() > at.y, "standing on the deck"))
                 .thenIdle(10)
                 .thenExecute(() -> {
                     start[0] = offset(walker, deck);
@@ -263,8 +269,11 @@ public final class PhysicsBackendGameTest {
     public static void aJumpKicksWhatItJumpsOff(GameTestHelper helper) {
         RigidBaseGameTest.area(helper, 7, 7);
         Vec3 at = helper.absoluteVec(new Vec3(3.5, 3.5, 3.5));
-        Body platform = physics(helper).createBody(new BodyDef().type(BodyType.DYNAMIC).position(at.x, at.y, at.z)
-                .gravityScale(0));
+        Body platform = physics(helper)
+                .createBody(new BodyDef()
+                        .type(BodyType.DYNAMIC)
+                        .position(at.x, at.y, at.z)
+                        .gravityScale(0));
         platform.createShape(new ShapeDef().density(2000f), Geometry.Box.of(1.5f, 0.15f, 1.5f));
         StudioEntity walker = walker(helper, 3.5, 3.8, 3.5);
         CharacterMovementComponent mover = walker.movement();
@@ -290,11 +299,13 @@ public final class PhysicsBackendGameTest {
                 .thenExecuteAfter(4, () -> {
                     float mass = ((PhysicsMovementTarget) mover.target()).body().mass();
                     float expected = mass * mover.settings().characterMovement().jumpUpwardsSpeed / platform.mass();
-                    EntityStudio.LOGGER.info("[es] a jump kicked the platform {} m/s in a tick, of {}", kick[0], expected);
+                    EntityStudio.LOGGER.info(
+                            "[es] a jump kicked the platform {} m/s in a tick, of {}", kick[0], expected);
                     helper.assertTrue(!mover.isGrounded(), "it jumped");
                     // its weight leaving would only have slowed the platform's sinking: a kick down is the reaction
-                    helper.assertTrue(kick[0] < -0.6f * expected, "the platform kicked down: " + kick[0]
-                            + " m/s in a tick, of " + expected);
+                    helper.assertTrue(
+                            kick[0] < -0.6f * expected,
+                            "the platform kicked down: " + kick[0] + " m/s in a tick, of " + expected);
                     platform.destroy();
                     finish(helper, walker, 7, 7);
                 });
@@ -320,8 +331,9 @@ public final class PhysicsBackendGameTest {
             rise[1] = Math.max(rise[1], swept.getY() - from[1]);
         });
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(standing(physical, physicalMover) && sweptMover.isGrounded()
-                        && swept.tickCount > 2, "both standing"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        standing(physical, physicalMover) && sweptMover.isGrounded() && swept.tickCount > 2,
+                        "both standing"))
                 .thenIdle(5)
                 .thenExecute(() -> {
                     from[0] = physical.getY();
@@ -330,10 +342,11 @@ public final class PhysicsBackendGameTest {
                     helper.assertTrue(physicalMover.jump() && sweptMover.jump(), "both can jump");
                 })
                 .thenExecuteAfter(25, () -> {
-                    EntityStudio.LOGGER.info("[es] a jump rose {} with the physics backend, {} with the default", rise[0],
-                            rise[1]);
+                    EntityStudio.LOGGER.info(
+                            "[es] a jump rose {} with the physics backend, {} with the default", rise[0], rise[1]);
                     helper.assertTrue(rise[1] > 1, "the default backend's jump: " + rise[1]);
-                    helper.assertTrue(Math.abs(rise[0] - rise[1]) < 0.08, "as high: " + rise[0] + " against " + rise[1]);
+                    helper.assertTrue(
+                            Math.abs(rise[0] - rise[1]) < 0.08, "as high: " + rise[0] + " against " + rise[1]);
                     swept.discard();
                     finish(helper, physical, 7, 7);
                 });
@@ -374,10 +387,13 @@ public final class PhysicsBackendGameTest {
                 .thenWaitUntil(() -> helper.assertTrue(standing(walker, mover), "standing"))
                 .thenExecute(() -> walker.teleportTo(there.x, there.y, there.z))
                 .thenExecuteAfter(10, () -> {
-                    helper.assertTrue(walker.position().distanceTo(there) < 0.2, "where it was put: "
-                            + walker.position().distanceTo(there));
-                    Vector3d body = ((PhysicsMovementTarget) mover.target()).body().position(new Vector3d());
-                    helper.assertTrue(Math.abs(body.x - walker.getX()) < 0.01 && Math.abs(body.z - walker.getZ()) < 0.01,
+                    helper.assertTrue(
+                            walker.position().distanceTo(there) < 0.2,
+                            "where it was put: " + walker.position().distanceTo(there));
+                    Vector3d body =
+                            ((PhysicsMovementTarget) mover.target()).body().position(new Vector3d());
+                    helper.assertTrue(
+                            Math.abs(body.x - walker.getX()) < 0.01 && Math.abs(body.z - walker.getZ()) < 0.01,
                             "and its body with it: " + body);
                     finish(helper, walker, 9, 9);
                 });
@@ -408,7 +424,8 @@ public final class PhysicsBackendGameTest {
                 .thenExecuteAfter(5, () -> {
                     helper.assertTrue(first.stream().noneMatch(Body::isValid), "its bodies went");
                     helper.assertTrue(firstJoints.stream().noneMatch(Joint::isValid), "and their joints");
-                    helper.assertTrue(mover.target() instanceof EntityMovementTarget, "moved as the default backend moves it");
+                    helper.assertTrue(
+                            mover.target() instanceof EntityMovementTarget, "moved as the default backend moves it");
                     helper.assertTrue(!EntityShapes.isExcluded(walker), "its proxy back");
                     // the spring held its feet to a hair over the floor: a hair in, Entity.move would have let it fall
                     helper.assertTrue(mover.isGrounded(), "standing on");
@@ -420,7 +437,8 @@ public final class PhysicsBackendGameTest {
                     walker.discard();
                 })
                 .thenExecuteAfter(2, () -> {
-                    helper.assertTrue(second.size() == 2 && second.stream().noneMatch(Body::isValid),
+                    helper.assertTrue(
+                            second.size() == 2 && second.stream().noneMatch(Body::isValid),
                             "gone with the entity: " + second);
                     RigidBaseGameTest.forceChunks(helper, 7, 7, false);
                     helper.succeed();
@@ -455,7 +473,8 @@ public final class PhysicsBackendGameTest {
                     helper.assertTrue(mover.target() instanceof PhysicsMovementTarget, "off: a body again");
                     handed.addAll(bodiesOf(helper, walker));
                     mover.setTarget(new EntityMovementTarget(walker));
-                    helper.assertTrue(handed.size() == 2 && handed.stream().noneMatch(Body::isValid),
+                    helper.assertTrue(
+                            handed.size() == 2 && handed.stream().noneMatch(Body::isValid),
                             "replaced by a target from outside: its bodies went at once");
                     boat.discard();
                     finish(helper, walker, 7, 7);
@@ -480,8 +499,11 @@ public final class PhysicsBackendGameTest {
                 .thenExecute(() -> {
                     for (int i = 0; i < 2; i++) {
                         // inside its capsule, floating, apart from each other
-                        boxes[i] = physics(helper).createBody(new BodyDef().type(BodyType.DYNAMIC).gravityScale(0)
-                                .position(walker.getX(), walker.getY() + 1.5 - 0.5 * i, walker.getZ()));
+                        boxes[i] = physics(helper)
+                                .createBody(new BodyDef()
+                                        .type(BodyType.DYNAMIC)
+                                        .gravityScale(0)
+                                        .position(walker.getX(), walker.getY() + 1.5 - 0.5 * i, walker.getZ()));
                         ShapeDef shape = new ShapeDef().density(5f);
                         shape.enableCustomFiltering = true;
                         boxes[i].createShape(shape, Geometry.Box.of(0.1f, 0.1f, 0.1f));
@@ -511,7 +533,8 @@ public final class PhysicsBackendGameTest {
     public static void itsPhysicsCollisionOffItsCapsuleMeetsNothing(GameTestHelper helper) {
         RigidBaseGameTest.area(helper, 7, 7);
         Vec3 deckAt = helper.absoluteVec(new Vec3(3.5, 2.75, 3.5));
-        Body deck = physics(helper).createBody(new BodyDef().type(BodyType.KINEMATIC).position(deckAt.x, deckAt.y, deckAt.z));
+        Body deck = physics(helper)
+                .createBody(new BodyDef().type(BodyType.KINEMATIC).position(deckAt.x, deckAt.y, deckAt.z));
         deck.createShape(new ShapeDef(), Geometry.Box.of(1.5f, 0.25f, 1.5f));
         double deckTop = deckAt.y + 0.25;
         StudioEntity walker = walker(helper, 3.5, 3.1, 3.5);
@@ -525,8 +548,11 @@ public final class PhysicsBackendGameTest {
                     EntityShapes.setPhysicsCollision(walker, false);
                     // inside its capsule, floating — above where the ground query starts, which takes what it starts in
                     // for the ground (ChaosMover's sweep starts at the feet too)
-                    box[0] = physics(helper).createBody(new BodyDef().type(BodyType.DYNAMIC).gravityScale(0)
-                            .position(walker.getX(), walker.getY() + 1.5, walker.getZ()));
+                    box[0] = physics(helper)
+                            .createBody(new BodyDef()
+                                    .type(BodyType.DYNAMIC)
+                                    .gravityScale(0)
+                                    .position(walker.getX(), walker.getY() + 1.5, walker.getZ()));
                     box[0].createShape(new ShapeDef().density(5f), Geometry.Box.of(0.1f, 0.1f, 0.1f));
                     box[0].position(from);
                 })
@@ -565,23 +591,29 @@ public final class PhysicsBackendGameTest {
         MoverPrefabs.give(grown, mover -> mover.setRigidBodies(RigidBodyInteraction.PHYSICS));
         MoverPrefabs.give(tiny, mover -> mover.setRigidBodies(RigidBodyInteraction.PHYSICS));
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(grown.tickCount > 5 && PhysicsMovementTarget.movesInThePhysics(grown)
-                        && grown.onGround(), "the pig a body, standing"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        grown.tickCount > 5 && PhysicsMovementTarget.movesInThePhysics(grown) && grown.onGround(),
+                        "the pig a body, standing"))
                 .thenIdle(10)
                 .thenExecute(() -> {
                     double top = capsuleTop(helper, grown) - grown.getY();
-                    helper.assertTrue(Math.abs(top - grown.getBbHeight()) < 0.05, "its capsule as tall as its box: " + top
-                            + " of " + grown.getBbHeight());
+                    helper.assertTrue(
+                            Math.abs(top - grown.getBbHeight()) < 0.05,
+                            "its capsule as tall as its box: " + top + " of " + grown.getBbHeight());
                     helper.assertTrue(!PhysicsMovementTarget.movesInThePhysics(tiny), "a box too small: no body");
                     scale(grown, 2);
                 })
                 .thenExecuteAfter(15, () -> {
                     double top = capsuleTop(helper, grown) - grown.getY();
-                    helper.assertTrue(Math.abs(top - grown.getBbHeight()) < 0.05, "grown with it: " + top + " of "
-                            + grown.getBbHeight());
+                    helper.assertTrue(
+                            Math.abs(top - grown.getBbHeight()) < 0.05,
+                            "grown with it: " + top + " of " + grown.getBbHeight());
                     var mover = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(grown);
-                    helper.assertTrue(grown.onGround(), "still standing: " + mover.modeId() + ", at y "
-                            + (grown.getY() - helper.absoluteVec(new Vec3(0, 2, 0)).y) + ", going " + grown.getDeltaMovement());
+                    helper.assertTrue(
+                            grown.onGround(),
+                            "still standing: " + mover.modeId() + ", at y "
+                                    + (grown.getY() - helper.absoluteVec(new Vec3(0, 2, 0)).y) + ", going "
+                                    + grown.getDeltaMovement());
                     grown.discard();
                     tiny.discard();
                     RigidBaseGameTest.forceChunks(helper, 9, 7, false);
@@ -598,14 +630,16 @@ public final class PhysicsBackendGameTest {
     public static void itTurnsWithATurningDeck(GameTestHelper helper) {
         RigidBaseGameTest.area(helper, 9, 9);
         Vec3 at = helper.absoluteVec(new Vec3(4.5, 3.0, 4.5));
-        Body deck = physics(helper).createBody(new BodyDef().type(BodyType.KINEMATIC).position(at.x, at.y, at.z));
+        Body deck = physics(helper)
+                .createBody(new BodyDef().type(BodyType.KINEMATIC).position(at.x, at.y, at.z));
         deck.createShape(new ShapeDef(), Geometry.Box.of(2.5f, 0.25f, 2.5f));
         StudioEntity walker = walker(helper, 5.5, 3.4, 4.5);
         CharacterMovementComponent mover = walker.movement();
         Vector3f[] start = new Vector3f[1];
         float[] yaw = new float[1];
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(standing(walker, mover) && walker.getY() > at.y, "standing on it"))
+                .thenWaitUntil(
+                        () -> helper.assertTrue(standing(walker, mover) && walker.getY() > at.y, "standing on it"))
                 .thenIdle(5)
                 .thenExecute(() -> {
                     start[0] = onDeck(walker, deck);
@@ -614,12 +648,12 @@ public final class PhysicsBackendGameTest {
                 })
                 .thenExecuteAfter(30, () -> {
                     deck.setAngularVelocity(0, 0, 0);
-                    float turned = (float) Math.toDegrees(2 * Math.acos(Math.min(1,
-                            Math.abs(deck.rotation(new Quaternionf()).w))));
+                    float turned = (float)
+                            Math.toDegrees(2 * Math.acos(Math.min(1, Math.abs(deck.rotation(new Quaternionf()).w))));
                     float faced = Math.abs(MovementUtils.wrapDegrees(mover.state().yaw - yaw[0]));
                     double slid = onDeck(walker, deck).distance(start[0]);
-                    EntityStudio.LOGGER.info("[es] a deck turned {}°: the body slid {} on it and faced {}° round", turned,
-                            slid, faced);
+                    EntityStudio.LOGGER.info(
+                            "[es] a deck turned {}°: the body slid {} on it and faced {}° round", turned, slid, faced);
                     helper.assertTrue(turned > 60, "the deck turned: " + turned);
                     helper.assertTrue(slid < 0.25, "and the body stayed where it stood on it: slid " + slid);
                     helper.assertTrue(Math.abs(faced - turned) < 10, "turned with it: " + faced + " of " + turned);
@@ -637,12 +671,14 @@ public final class PhysicsBackendGameTest {
     public static void itLandsOnARisingLift(GameTestHelper helper) {
         RigidBaseGameTest.area(helper, 7, 7);
         Vec3 at = helper.absoluteVec(new Vec3(3.5, 2.5, 3.5));
-        Body lift = physics(helper).createBody(new BodyDef().type(BodyType.KINEMATIC).position(at.x, at.y, at.z));
+        Body lift = physics(helper)
+                .createBody(new BodyDef().type(BodyType.KINEMATIC).position(at.x, at.y, at.z));
         lift.createShape(new ShapeDef(), Geometry.Box.of(1.5f, 0.25f, 1.5f));
         StudioEntity walker = walker(helper, 3.5, 2.9, 3.5);
         CharacterMovementComponent mover = walker.movement();
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(standing(walker, mover) && walker.getY() > at.y, "standing on it"))
+                .thenWaitUntil(
+                        () -> helper.assertTrue(standing(walker, mover) && walker.getY() > at.y, "standing on it"))
                 .thenExecute(() -> lift.setLinearVelocity(0, 1.5f, 0))
                 .thenIdle(5)
                 .thenExecute(() -> helper.assertTrue(mover.jump(), "it can jump"))
@@ -696,18 +732,21 @@ public final class PhysicsBackendGameTest {
             // not corrected, a block off nor in another mode: its state goes to its client every frame it runs instead
             helper.assertTrue(p.correctionFor(mover, walker) == null, "never corrected, at tick " + t);
             MoveCorrection state = p.frameStateFor(mover, helper.getLevel().getGameTime());
-            helper.assertTrue(frame == ServerPrediction.NONE_HEARD ? state == null : state != null && state.seq() == frame,
+            helper.assertTrue(
+                    frame == ServerPrediction.NONE_HEARD ? state == null : state != null && state.seq() == frame,
                     "its state after each frame it ran, and none on a tick that ran none: tick " + t);
             if (t == 1) {
-                helper.assertTrue(frame == ServerPrediction.NONE_HEARD && p.lastAppliedSeq() == -1,
+                helper.assertTrue(
+                        frame == ServerPrediction.NONE_HEARD && p.lastAppliedSeq() == -1,
                         "one waiting: not begun, ran " + frame);
                 send(p, walker, sent, 1, null);
             } else if (t <= 10) {
                 helper.assertTrue(frame == t - 2, "one a tick in order: " + ran);
                 send(p, walker, sent, t == 10 ? 5 : 1, null);
             } else if (t == 11) {
-                helper.assertTrue(frame == 9 && p.backlog() == 5, "a burst is not spent at once: ran " + frame
-                        + ", left " + p.backlog());
+                helper.assertTrue(
+                        frame == 9 && p.backlog() == 5,
+                        "a burst is not spent at once: ran " + frame + ", left " + p.backlog());
                 send(p, walker, sent, 1, null);
             } else if (t <= 22) {
                 if (t < 22) {
@@ -730,10 +769,12 @@ public final class PhysicsBackendGameTest {
                     helper.assertTrue(frame == ran.get(ran.size() - 2) + 1, "running what is left, one a tick: " + ran);
                 }
             } else if (t == starvedAt[0] + 2) {
-                helper.assertTrue(frame == ServerPrediction.NONE_HEARD && p.lastAppliedSeq() == sent[0] - 1,
+                helper.assertTrue(
+                        frame == ServerPrediction.NONE_HEARD && p.lastAppliedSeq() == sent[0] - 1,
                         "in fault, no frame of the client's run: " + ran);
-                helper.assertTrue(walker.getZ() - starvedZ[0] > 0.2, "and the body walking on the last request: "
-                        + (walker.getZ() - starvedZ[0]));
+                helper.assertTrue(
+                        walker.getZ() - starvedZ[0] > 0.2,
+                        "and the body walking on the last request: " + (walker.getZ() - starvedZ[0]));
                 send(p, walker, sent, 1, null);
             } else if (t == starvedAt[0] + 3) {
                 helper.assertTrue(frame == ServerPrediction.NONE_HEARD, "one waiting: still in fault");
@@ -804,28 +845,46 @@ public final class PhysicsBackendGameTest {
                     Vector3d then = physics.rewind().history().position(tick, own, new Vector3d());
                     helper.assertTrue(tick != Long.MIN_VALUE && then != null, "the frame's tick recorded: " + tick);
                     Vector3f v = own.linearVelocity(new Vector3f());
-                    var state = new BodySyncPayload.State(900, then.x, then.y, then.z + 0.5, 0, 0, 0, 1, v.x, v.y, v.z,
-                            0, 0, 0);
-                    physics.sync().apply(new BodySyncPayload(List.of(new BodySyncPayload.Spawn(900,
-                            PhysicsMovementTarget.BODY_NAME, 0, EntityShapes.tagOf(walker), 0, List.of(), state, null,
-                            null)), List.of(), new int[0], false, 0, BodySyncPayload.NO_FRAME));
+                    var state = new BodySyncPayload.State(
+                            900, then.x, then.y, then.z + 0.5, 0, 0, 0, 1, v.x, v.y, v.z, 0, 0, 0);
+                    physics.sync()
+                            .apply(new BodySyncPayload(
+                                    List.of(new BodySyncPayload.Spawn(
+                                            900,
+                                            PhysicsMovementTarget.BODY_NAME,
+                                            0,
+                                            EntityShapes.tagOf(walker),
+                                            0,
+                                            List.of(),
+                                            state,
+                                            null,
+                                            null)),
+                                    List.of(),
+                                    new int[0],
+                                    false,
+                                    0,
+                                    BodySyncPayload.NO_FRAME));
                     helper.assertTrue(physics.sync().replica(900) == null, "the server's body of it is its own here");
                     counts[0] = physics.rewind().resimulations();
                     counts[2] = mover.rollbackEpoch();
                     was[0] = own.position(new Vector3d()).z;
-                    physics.sync().apply(new BodySyncPayload(List.of(), List.of(state), new int[0], false, 0, frame[0]));
+                    physics.sync()
+                            .apply(new BodySyncPayload(List.of(), List.of(state), new int[0], false, 0, frame[0]));
                 })
                 .thenExecuteAfter(1, () -> {
                     Body own = ((PhysicsMovementTarget) mover.target()).body();
                     double moved = own.position(new Vector3d()).z - was[0];
                     helper.assertTrue(physics.rewind().resimulations() == counts[0] + 1, "run again once");
                     // its frames run again with it: the first put back to its own start, once
-                    helper.assertTrue(mover.rollbackEpoch() == counts[2] + 1, "its frames run again from the first's start: "
-                            + (mover.rollbackEpoch() - counts[2]) + " rollback(s)");
-                    helper.assertTrue(moved > 0.5 + 0.1 && moved < 0.5 + 0.35,
-                            "walked on a tick from half a block on: " + moved);
+                    helper.assertTrue(
+                            mover.rollbackEpoch() == counts[2] + 1,
+                            "its frames run again from the first's start: " + (mover.rollbackEpoch() - counts[2])
+                                    + " rollback(s)");
+                    helper.assertTrue(
+                            moved > 0.5 + 0.1 && moved < 0.5 + 0.35, "walked on a tick from half a block on: " + moved);
                     helper.assertTrue(mover.isGrounded(), "on the ground still");
-                    helper.assertTrue(mover.visualOffset(1).z < -0.4, "drawn from where it was: " + mover.visualOffset(1));
+                    helper.assertTrue(
+                            mover.visualOffset(1).z < -0.4, "drawn from where it was: " + mover.visualOffset(1));
                 })
                 .thenExecuteAfter(5, () -> {
                     // the server's state after one of its frames, in another mode than this copy ran it in
@@ -847,7 +906,8 @@ public final class PhysicsBackendGameTest {
                     long tick = replay.physicsTickOf(frame[0]);
                     Vector3d then = physics.rewind().history().position(tick, own, new Vector3d());
                     helper.assertTrue(then != null, "the frame's tick recorded");
-                    var off = new BodySyncPayload.State(900, then.x, then.y, then.z + 0.5, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0);
+                    var off =
+                            new BodySyncPayload.State(900, then.x, then.y, then.z + 0.5, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0);
                     physics.sync().apply(new BodySyncPayload(List.of(), List.of(off), new int[0], false, 0, frame[0]));
                     counts[0] = physics.rewind().resimulations();
                     counts[2] = mover.rollbackEpoch();
@@ -856,11 +916,16 @@ public final class PhysicsBackendGameTest {
                     ReplayBackend replay = (ReplayBackend) mover.backend();
                     MoveSnapshot next = replay.snapshotAt(frame[0] + 1);
                     helper.assertTrue(physics.rewind().resimulations() == counts[0] + 1, "the physics run again");
-                    helper.assertTrue(mover.rollbackEpoch() == counts[2] + 1, "from the server's state, put in once: "
-                            + (mover.rollbackEpoch() - counts[2]) + " rollback(s)");
-                    helper.assertTrue(next != null && MovementModes.FALLING.equals(next.state().modeId),
-                            "the next frame starting in the server's mode: " + (next == null ? null : next.state().modeId));
-                    helper.assertTrue(MovementModes.WALKING.equals(mover.state().modeId) && mover.isGrounded(),
+                    helper.assertTrue(
+                            mover.rollbackEpoch() == counts[2] + 1,
+                            "from the server's state, put in once: " + (mover.rollbackEpoch() - counts[2])
+                                    + " rollback(s)");
+                    helper.assertTrue(
+                            next != null && MovementModes.FALLING.equals(next.state().modeId),
+                            "the next frame starting in the server's mode: "
+                                    + (next == null ? null : next.state().modeId));
+                    helper.assertTrue(
+                            MovementModes.WALKING.equals(mover.state().modeId) && mover.isGrounded(),
                             "and on the ground it walks again: " + mover.state().modeId);
                     walking[0] = false;
                     finish(helper, walker, 7, 16);
@@ -868,14 +933,22 @@ public final class PhysicsBackendGameTest {
     }
 
     /** {@code count} of the client's frames walking on, each claiming its body a block off where it is, in {@code mode}. */
-    private static void send(ServerPrediction prediction, StudioEntity walker, int[] sent, int count,
-                             @Nullable String mode) {
+    private static void send(
+            ServerPrediction prediction, StudioEntity walker, int[] sent, int count, @Nullable String mode) {
         var state = walker.movement().state();
         for (int i = 0; i < count; i++) {
             MoveIntent move = new MoveIntent(sent[0]++);
             move.block(CharacterIntentBlock.TYPE).forward = 1f;
-            prediction.receive(new MoveBatch(1, List.of(move), walker.getX() + 1, walker.getY(), walker.getZ(),
-                    state.yaw, mode == null ? state.modeId : mode, MoveBatch.trackOf(state), MoveBatch.modifiersOf(state)));
+            prediction.receive(new MoveBatch(
+                    1,
+                    List.of(move),
+                    walker.getX() + 1,
+                    walker.getY(),
+                    walker.getZ(),
+                    state.yaw,
+                    mode == null ? state.modeId : mode,
+                    MoveBatch.trackOf(state),
+                    MoveBatch.modifiersOf(state)));
         }
     }
 
@@ -894,7 +967,8 @@ public final class PhysicsBackendGameTest {
         List<Body> found = new ArrayList<>();
         for (Body body : physics(helper).world().bodies()) {
             String name = body.name();
-            if (name != null && name.startsWith(PhysicsMovementTarget.BODY_NAME)
+            if (name != null
+                    && name.startsWith(PhysicsMovementTarget.BODY_NAME)
                     && body.position(new Vector3d()).distance(entity.getX(), entity.getY(), entity.getZ()) < 3) {
                 found.add(body);
             }
@@ -909,16 +983,26 @@ public final class PhysicsBackendGameTest {
 
     /** The top of the capsule over {@code entity}, by a ray down onto it. */
     private static double capsuleTop(GameTestHelper helper, Entity entity) {
-        CastHit hit = physics(helper).world().castRayClosest(entity.getX(), entity.getY() + 5, entity.getZ(), 0, -5, 0,
-                new QueryFilter(-1L, CollisionCategories.ENTITY));
+        CastHit hit = physics(helper)
+                .world()
+                .castRayClosest(
+                        entity.getX(),
+                        entity.getY() + 5,
+                        entity.getZ(),
+                        0,
+                        -5,
+                        0,
+                        new QueryFilter(-1L, CollisionCategories.ENTITY));
         return hit == null ? Double.NaN : hit.y();
     }
 
     /** Where it stands on a turned deck, in the deck's own frame. */
     private static Vector3f onDeck(Entity entity, Body deck) {
         Vector3d p = deck.position(new Vector3d());
-        return deck.rotation(new Quaternionf()).conjugate().transform(new Vector3f((float) (entity.getX() - p.x),
-                (float) (entity.getY() - p.y), (float) (entity.getZ() - p.z)));
+        return deck.rotation(new Quaternionf())
+                .conjugate()
+                .transform(new Vector3f(
+                        (float) (entity.getX() - p.x), (float) (entity.getY() - p.y), (float) (entity.getZ() - p.z)));
     }
 
     private static Vec3 offset(StudioEntity walker, Body deck) {

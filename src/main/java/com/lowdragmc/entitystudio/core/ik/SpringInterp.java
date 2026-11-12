@@ -25,8 +25,7 @@ public final class SpringInterp {
     private static final float SMALL = 1e-8f;
     private static final float TWO_PI = (float) (2.0 * Math.PI);
 
-    private SpringInterp() {
-    }
+    private SpringInterp() {}
 
     /** {@code FFloatSpringState}. */
     public static final class FloatState {
@@ -97,23 +96,37 @@ public final class SpringInterp {
      * @param targetVelocityAmount how much of the target's own motion the spring anticipates (0 in every Foot Placement use)
      * @return the new value; the velocity is kept in {@code state}
      */
-    public static float interp(float current, float target, FloatState state, float stiffness, float criticalDamping,
-                               float dt, float mass, float targetVelocityAmount) {
+    public static float interp(
+            float current,
+            float target,
+            FloatState state,
+            float stiffness,
+            float criticalDamping,
+            float dt,
+            float mass,
+            float targetVelocityAmount) {
         Lanes l = state.lanes;
         l.value[0] = current;
         l.target[0] = target;
         l.velocity[0] = state.velocity;
         l.prevTarget[0] = state.prevTarget;
-        state.prevTargetValid = genericSpringInterp(l, 1, state.prevTargetValid, stiffness, criticalDamping, dt,
-                targetVelocityAmount, mass);
+        state.prevTargetValid = genericSpringInterp(
+                l, 1, state.prevTargetValid, stiffness, criticalDamping, dt, targetVelocityAmount, mass);
         state.velocity = l.velocity[0];
         state.prevTarget = l.prevTarget[0];
         return l.value[0];
     }
 
     /** {@code VectorSpringInterp} without the clamp; {@code current} is updated in place and handed back. */
-    public static Vector3f interp(Vector3f current, Vector3fc target, VectorState state, float stiffness,
-                                  float criticalDamping, float dt, float mass, float targetVelocityAmount) {
+    public static Vector3f interp(
+            Vector3f current,
+            Vector3fc target,
+            VectorState state,
+            float stiffness,
+            float criticalDamping,
+            float dt,
+            float mass,
+            float targetVelocityAmount) {
         Lanes l = state.lanes;
         l.value[0] = current.x;
         l.value[1] = current.y;
@@ -127,8 +140,8 @@ public final class SpringInterp {
         l.prevTarget[0] = state.prevTarget.x;
         l.prevTarget[1] = state.prevTarget.y;
         l.prevTarget[2] = state.prevTarget.z;
-        state.prevTargetValid = genericSpringInterp(l, 3, state.prevTargetValid, stiffness, criticalDamping, dt,
-                targetVelocityAmount, mass);
+        state.prevTargetValid = genericSpringInterp(
+                l, 3, state.prevTargetValid, stiffness, criticalDamping, dt, targetVelocityAmount, mass);
         state.velocity.set(l.velocity[0], l.velocity[1], l.velocity[2]);
         state.prevTarget.set(l.prevTarget[0], l.prevTarget[1], l.prevTarget[2]);
         return current.set(l.value[0], l.value[1], l.value[2]);
@@ -139,8 +152,15 @@ public final class SpringInterp {
      * and handed back normalised. The target is flipped to the same hemisphere first, so the spring
      * takes the short way round.
      */
-    public static Quaternionf interp(Quaternionf current, Quaternionfc target, QuatState state, float stiffness,
-                                     float criticalDamping, float dt, float mass, float targetVelocityAmount) {
+    public static Quaternionf interp(
+            Quaternionf current,
+            Quaternionfc target,
+            QuatState state,
+            float stiffness,
+            float criticalDamping,
+            float dt,
+            float mass,
+            float targetVelocityAmount) {
         Lanes l = state.lanes;
         float tx = target.x();
         float ty = target.y();
@@ -153,8 +173,16 @@ public final class SpringInterp {
             tw = -tw;
         }
         // Velocity = 0.5 * Current * VelocityQuat, VelocityQuat = (AngularVelocity, 0)
-        hamilton(current.x, current.y, current.z, current.w,
-                state.angularVelocity.x, state.angularVelocity.y, state.angularVelocity.z, 0f, l.velocity);
+        hamilton(
+                current.x,
+                current.y,
+                current.z,
+                current.w,
+                state.angularVelocity.x,
+                state.angularVelocity.y,
+                state.angularVelocity.z,
+                0f,
+                l.velocity);
         for (int i = 0; i < 4; i++) {
             l.velocity[i] *= 0.5f;
         }
@@ -170,13 +198,21 @@ public final class SpringInterp {
         l.prevTarget[1] = state.prevTarget.y;
         l.prevTarget[2] = state.prevTarget.z;
         l.prevTarget[3] = state.prevTarget.w;
-        state.prevTargetValid = genericSpringInterp(l, 4, state.prevTargetValid, stiffness, criticalDamping, dt,
-                targetVelocityAmount, mass);
+        state.prevTargetValid = genericSpringInterp(
+                l, 4, state.prevTargetValid, stiffness, criticalDamping, dt, targetVelocityAmount, mass);
         state.prevTarget.set(l.prevTarget[0], l.prevTarget[1], l.prevTarget[2], l.prevTarget[3]);
         current.set(l.value[0], l.value[1], l.value[2], l.value[3]).normalize();
         // VelocityQuat = Current.Inverse() * 2 * Velocity — the inverse of a unit quaternion is its conjugate
-        hamilton(-current.x, -current.y, -current.z, current.w,
-                l.velocity[0] * 2f, l.velocity[1] * 2f, l.velocity[2] * 2f, l.velocity[3] * 2f, l.target);
+        hamilton(
+                -current.x,
+                -current.y,
+                -current.z,
+                current.w,
+                l.velocity[0] * 2f,
+                l.velocity[1] * 2f,
+                l.velocity[2] * 2f,
+                l.velocity[3] * 2f,
+                l.target);
         state.angularVelocity.set(l.target[0], l.target[1], l.target[2]);
         return current;
     }
@@ -189,8 +225,15 @@ public final class SpringInterp {
      *
      * @return whether the previous target is now valid
      */
-    private static boolean genericSpringInterp(Lanes l, int lanes, boolean prevTargetValid, float stiffness,
-                                               float criticalDamping, float dt, float targetVelocityAmount, float mass) {
+    private static boolean genericSpringInterp(
+            Lanes l,
+            int lanes,
+            boolean prevTargetValid,
+            float stiffness,
+            float criticalDamping,
+            float dt,
+            float targetVelocityAmount,
+            float mass) {
         if (dt <= SMALL || Math.abs(mass) <= SMALL) {
             return prevTargetValid;
         }
@@ -211,8 +254,15 @@ public final class SpringInterp {
      * and critically damped each by its own formula, with {@link #invExpApprox} standing in for
      * {@code exp(-x)} as it does in Unreal.
      */
-    static void springDamper(float[] value, float[] rate, float[] target, float[] targetRate, int lanes,
-                             float dt, float undampedFrequency, float dampingRatio) {
+    static void springDamper(
+            float[] value,
+            float[] rate,
+            float[] target,
+            float[] targetRate,
+            int lanes,
+            float dt,
+            float undampedFrequency,
+            float dampingRatio) {
         if (dt <= 0f) {
             return;
         }
@@ -290,8 +340,8 @@ public final class SpringInterp {
     }
 
     /** {@code out = a × b}, the Hamilton product, components x, y, z, w. */
-    private static void hamilton(float ax, float ay, float az, float aw, float bx, float by, float bz, float bw,
-                                 float[] out) {
+    private static void hamilton(
+            float ax, float ay, float az, float aw, float bx, float by, float bz, float bw, float[] out) {
         out[0] = aw * bx + ax * bw + ay * bz - az * by;
         out[1] = aw * by - ax * bz + ay * bw + az * bx;
         out[2] = aw * bz + ax * by - ay * bx + az * bw;

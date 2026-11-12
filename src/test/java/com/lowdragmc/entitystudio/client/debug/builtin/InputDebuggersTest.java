@@ -1,5 +1,12 @@
 package com.lowdragmc.entitystudio.client.debug.builtin;
 
+import static com.lowdragmc.entitystudio.client.debug.builtin.DebugLinesForTests.line;
+import static com.lowdragmc.entitystudio.client.debug.builtin.DebugLinesForTests.text;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.client.debug.DebugLine;
 import com.lowdragmc.entitystudio.client.debug.builtin.ControllerDebugger.Steering;
 import com.lowdragmc.entitystudio.client.debug.builtin.InputContextDebugger.BindingRow;
@@ -16,18 +23,10 @@ import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.input.TriggerEvent;
 import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
 import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
-
-import static com.lowdragmc.entitystudio.client.debug.builtin.DebugLinesForTests.line;
-import static com.lowdragmc.entitystudio.client.debug.builtin.DebugLinesForTests.text;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>What the input and controller debuggers say</b>, from plain data built by hand — the lines {@code F3 + E} and
@@ -39,8 +38,8 @@ class InputDebuggersTest {
     /** Another player's input, as all three sections word it. */
     private static final DebugLine ALEX_S = new DebugLine("  input is made on Alex's client", DebugLine.DIM);
     /** A mob's. */
-    private static final DebugLine SERVER_S = new DebugLine("  input is made on the server, where no key is read",
-            DebugLine.DIM);
+    private static final DebugLine SERVER_S =
+            new DebugLine("  input is made on the server, where no key is read", DebugLine.DIM);
 
     // ------------------------------------------------------------------------------------------- player input
 
@@ -48,11 +47,16 @@ class InputDebuggersTest {
             new PlayerInputDebugger.Steering(2, 1234, false, true, true, false);
 
     private static Stack stack() {
-        return new Stack(ViewPerspective.THIRD_PERSON_BACK, true, EnumSet.of(VanillaInteraction.BREAK_BLOCK),
-                List.of(new ContextRow("aim", 10, 1, 0, 1, PerspectiveFilter.THIRD_PERSON, true),
+        return new Stack(
+                ViewPerspective.THIRD_PERSON_BACK,
+                true,
+                EnumSet.of(VanillaInteraction.BREAK_BLOCK),
+                List.of(
+                        new ContextRow("aim", 10, 1, 0, 1, PerspectiveFilter.THIRD_PERSON, true),
                         new ContextRow("es_default_controls", 0, 3, 1, 1, PerspectiveFilter.ANY, true),
                         new ContextRow("scope", 5, 1, 1, 0, PerspectiveFilter.FIRST_PERSON, false)),
-                List.of(new ActionRow("es_jump", TriggerEvent.TRIGGERED, 0.25f, "true", "Hold:0.10/0.40"),
+                List.of(
+                        new ActionRow("es_jump", TriggerEvent.TRIGGERED, 0.25f, "true", "Hold:0.10/0.40"),
                         new ActionRow("es_move", TriggerEvent.NONE, 0f, "X=0.000 Y=0.000", "")));
     }
 
@@ -91,7 +95,8 @@ class InputDebuggersTest {
     /** ⚠️ The silent failure: steered, and nothing listening — so nothing is asked of the mover. */
     @Test
     void aPlayerInputNothingListensToSaysNoRequestIsMade() {
-        List<DebugLine> lines = playerInput(InputMadeOn.THIS_CLIENT,
+        List<DebugLine> lines = playerInput(
+                InputMadeOn.THIS_CLIENT,
                 new PlayerInputDebugger.Steering(0, Integer.MIN_VALUE, false, true, true, true));
         DebugLine silent = line(lines, "no Input Action entry listens");
         assertEquals(DebugLine.BAD, silent.colour());
@@ -100,9 +105,11 @@ class InputDebuggersTest {
 
     @Test
     void anInterruptedSteeringSaysSo() {
-        List<DebugLine> lines = playerInput(InputMadeOn.THIS_CLIENT,
-                new PlayerInputDebugger.Steering(1, 50, true, true, true, true));
-        assertEquals(DebugLine.MODIFIED, line(lines, "steering interrupted after #50").colour());
+        List<DebugLine> lines =
+                playerInput(InputMadeOn.THIS_CLIENT, new PlayerInputDebugger.Steering(1, 50, true, true, true, true));
+        assertEquals(
+                DebugLine.MODIFIED,
+                line(lines, "steering interrupted after #50").colour());
     }
 
     /**
@@ -111,15 +118,21 @@ class InputDebuggersTest {
      */
     @Test
     void theOverlayGetsTheSteeringAndTheActionsDoingSomething() {
-        assertEquals(List.of(
-                new DebugLine("  2 listening · last request #1234", DebugLine.WHITE),
-                new DebugLine("  es_jump  triggered  0.250s  (true)  Triggers: Hold:0.10/0.40",
-                        PlayerInputDebugger.colour(TriggerEvent.TRIGGERED))),
+        assertEquals(
+                List.of(
+                        new DebugLine("  2 listening · last request #1234", DebugLine.WHITE),
+                        new DebugLine(
+                                "  es_jump  triggered  0.250s  (true)  Triggers: Hold:0.10/0.40",
+                                PlayerInputDebugger.colour(TriggerEvent.TRIGGERED))),
                 playerInputBrief(InputMadeOn.THIS_CLIENT, LISTENING));
 
-        assertEquals(new DebugLine("  no Input Action entry listens — no request is made", DebugLine.BAD),
-                playerInputBrief(InputMadeOn.THIS_CLIENT, new PlayerInputDebugger.Steering(0, 7, false, true, true,
-                        false)).getFirst(), "the silent failure is on the overlay too");
+        assertEquals(
+                new DebugLine("  no Input Action entry listens — no request is made", DebugLine.BAD),
+                playerInputBrief(
+                                InputMadeOn.THIS_CLIENT,
+                                new PlayerInputDebugger.Steering(0, 7, false, true, true, false))
+                        .getFirst(),
+                "the silent failure is on the overlay too");
     }
 
     /**
@@ -151,7 +164,9 @@ class InputDebuggersTest {
         List<DebugLine> lines = playerInput(InputMadeOn.NOT_STEERED, LISTENING);
         assertEquals(1, lines.size(), text(lines));
         assertEquals(DebugLine.BAD, lines.getFirst().colour());
-        assertTrue(lines.getFirst().text().startsWith("  not steered from this client"), lines.getFirst().text());
+        assertTrue(
+                lines.getFirst().text().startsWith("  not steered from this client"),
+                lines.getFirst().text());
         assertEquals(lines, playerInputBrief(InputMadeOn.NOT_STEERED, LISTENING));
     }
 
@@ -170,16 +185,26 @@ class InputDebuggersTest {
         assertEquals("false", PlayerInputDebugger.value(InputValue.of(false)));
         assertEquals("0.500", PlayerInputDebugger.value(new InputValue(0.5f, 0f, 0f, InputValueType.AXIS1)));
         assertEquals("X=0.000 Y=1.000", PlayerInputDebugger.value(new InputValue(0f, 1f, 0f, InputValueType.AXIS2)));
-        assertEquals("X=1.000 Y=-1.000 Z=0.250",
+        assertEquals(
+                "X=1.000 Y=-1.000 Z=0.250",
                 PlayerInputDebugger.value(new InputValue(1f, -1f, 0.25f, InputValueType.AXIS3)));
     }
 
     // ----------------------------------------------------------------------------------------- input context
 
-    private static Header header(Standing standing, boolean resolved, int pushed, int components, int graphs,
-                                 boolean live) {
-        return new Header("es_default_controls", standing, resolved, "Alex", pushed, components, graphs, 0,
-                PerspectiveFilter.ANY, live);
+    private static Header header(
+            Standing standing, boolean resolved, int pushed, int components, int graphs, boolean live) {
+        return new Header(
+                "es_default_controls",
+                standing,
+                resolved,
+                "Alex",
+                pushed,
+                components,
+                graphs,
+                0,
+                PerspectiveFilter.ANY,
+                live);
     }
 
     private static List<BindingRow> rows() {
@@ -214,7 +239,9 @@ class InputDebuggersTest {
         assertEquals("  pushed ×2 — by this component, a graph", pushed.text());
         assertEquals(DebugLine.MODIFIED, pushed.colour(), "a context claimed twice is worth a colour");
         assertTrue(text.contains("priority 0 · any perspective"), text);
-        assertEquals("  Jump → es_jump  live  Triggers: Hold:0.10/0.40", line(lines, "Jump →").text());
+        assertEquals(
+                "  Jump → es_jump  live  Triggers: Hold:0.10/0.40",
+                line(lines, "Jump →").text());
         DebugLine heldOver = line(lines, "Attack/Destroy");
         assertTrue(heldOver.text().contains("held over — deaf until the key is let go"), heldOver.text());
         assertEquals(DebugLine.MODIFIED, heldOver.colour());
@@ -229,10 +256,13 @@ class InputDebuggersTest {
 
     @Test
     void aContextOffInThisPerspectiveSaysItMasksNothing() {
-        List<DebugLine> lines = context(header(Standing.PUSHED, true, 1, 1, 0, false),
+        List<DebugLine> lines = context(
+                header(Standing.PUSHED, true, 1, 1, 0, false),
                 List.of(new BindingRow("Jump", "es_jump", BindingStatus.CONTEXT_OFF, "", "", false, "")));
-        assertEquals(DebugLine.MODIFIED, line(lines, "off in this perspective — binds nothing, masks nothing")
-                .colour());
+        assertEquals(
+                DebugLine.MODIFIED,
+                line(lines, "off in this perspective — binds nothing, masks nothing")
+                        .colour());
         assertEquals(DebugLine.WHITE, line(lines, "pushed ×1").colour(), "claimed once is the normal case");
     }
 
@@ -240,20 +270,26 @@ class InputDebuggersTest {
     @Test
     void aContextThatDoesNothingSaysWhy() {
         List<DebugLine> lines = context(header(Standing.NOT_PUSHED, false, 0, 0, 0, false), List.of());
-        assertEquals(DebugLine.BAD, line(lines, "missing — this client cannot find it").colour());
+        assertEquals(
+                DebugLine.BAD,
+                line(lines, "missing — this client cannot find it").colour());
         assertFalse(text(lines).contains("not pushed —"), "missing says why it is not pushed:\n" + text(lines));
 
         lines = context(header(Standing.NOT_PUSHED, true, 0, 0, 0, true), rows());
-        assertEquals(DebugLine.MODIFIED, line(lines, "not pushed — one missing when it was asked for").colour());
-        assertTrue(text(lines).contains("Bindings  (not pushed)"), "what it would bind is still listed:\n"
-                + text(lines));
+        assertEquals(
+                DebugLine.MODIFIED,
+                line(lines, "not pushed — one missing when it was asked for").colour());
+        assertTrue(
+                text(lines).contains("Bindings  (not pushed)"), "what it would bind is still listed:\n" + text(lines));
 
         lines = context(header(Standing.SWITCHED_OFF, true, 0, 0, 0, true), rows());
         assertEquals(DebugLine.DIM, line(lines, "switched off — not pushed").colour());
 
-        assertEquals(List.of(new DebugLine("  names no context — pushes nothing", DebugLine.BAD)),
-                context(new Header("", Standing.NAMES_NOTHING, false, "Alex", 0, 0, 0, 0, PerspectiveFilter.ANY,
-                        false), List.of()));
+        assertEquals(
+                List.of(new DebugLine("  names no context — pushes nothing", DebugLine.BAD)),
+                context(
+                        new Header("", Standing.NAMES_NOTHING, false, "Alex", 0, 0, 0, 0, PerspectiveFilter.ANY, false),
+                        List.of()));
     }
 
     /**
@@ -265,15 +301,19 @@ class InputDebuggersTest {
         Header header = header(Standing.SWITCHED_OFF, true, 2, 0, 0, true);
         List<DebugLine> lines = context(header, rows());
         String text = text(lines);
-        assertEquals(new DebugLine("  switched off — pushed ×2 by others", DebugLine.MODIFIED),
-                line(lines, "switched off"));
+        assertEquals(
+                new DebugLine("  switched off — pushed ×2 by others", DebugLine.MODIFIED), line(lines, "switched off"));
         assertFalse(text.contains("not pushed"), text);
         assertTrue(text.contains("Bindings\n"), "in the stack, so its bindings as the runtime made them:\n" + text);
-        assertEquals("  Jump → es_jump  live  Triggers: Hold:0.10/0.40", line(lines, "Jump →").text());
+        assertEquals(
+                "  Jump → es_jump  live  Triggers: Hold:0.10/0.40",
+                line(lines, "Jump →").text());
 
-        assertEquals(List.of(new DebugLine("  es_default_controls  switched off — pushed ×2 by others",
-                DebugLine.MODIFIED)), contextBrief(header, List.of()));
-        assertEquals(List.of(new DebugLine("  es_default_controls  switched off", DebugLine.DIM)),
+        assertEquals(
+                List.of(new DebugLine("  es_default_controls  switched off — pushed ×2 by others", DebugLine.MODIFIED)),
+                contextBrief(header, List.of()));
+        assertEquals(
+                List.of(new DebugLine("  es_default_controls  switched off", DebugLine.DIM)),
                 contextBrief(header(Standing.SWITCHED_OFF, false, 0, 0, 0, false), List.of()),
                 "and alone, off — its asset not looked up for the overlay, so not called missing");
     }
@@ -286,8 +326,10 @@ class InputDebuggersTest {
     void aContextOnABodyWhoseInputIsMadeElsewhereSaysWhereInThePlayerInputsWords() {
         assertEquals(List.of(ALEX_S), context(header(Standing.THEIR_CLIENT, false, 0, 0, 0, false), rows()));
         assertEquals(List.of(SERVER_S), context(header(Standing.INERT, true, 0, 0, 0, true), rows()));
-        assertEquals(playerInput(InputMadeOn.SERVER, LISTENING),
-                context(header(Standing.INERT, true, 0, 0, 0, true), rows()), "one wording for a mob");
+        assertEquals(
+                playerInput(InputMadeOn.SERVER, LISTENING),
+                context(header(Standing.INERT, true, 0, 0, 0, true), rows()),
+                "one wording for a mob");
         assertEquals(List.of(), contextBrief(header(Standing.THEIR_CLIENT, false, 0, 0, 0, false), statuses()));
         assertEquals(List.of(), contextBrief(header(Standing.INERT, true, 0, 0, 0, true), statuses()));
     }
@@ -295,17 +337,26 @@ class InputDebuggersTest {
     /** {@code F3 + E}: one line each, since a body can carry several — indented as every fact is. */
     @Test
     void theOverlayGetsOneLineAContext() {
-        assertEquals(List.of(new DebugLine("  es_default_controls  p=0  2/4 bindings live  (an action is missing)",
-                DebugLine.BAD)), contextBrief(header(Standing.PUSHED, true, 1, 1, 0, true), statuses()));
-        assertEquals(List.of(new DebugLine("  es_default_controls  missing", DebugLine.BAD)),
+        assertEquals(
+                List.of(new DebugLine(
+                        "  es_default_controls  p=0  2/4 bindings live  (an action is missing)", DebugLine.BAD)),
+                contextBrief(header(Standing.PUSHED, true, 1, 1, 0, true), statuses()));
+        assertEquals(
+                List.of(new DebugLine("  es_default_controls  missing", DebugLine.BAD)),
                 contextBrief(header(Standing.NOT_PUSHED, false, 0, 0, 0, true), List.of()));
-        assertEquals(List.of(new DebugLine("  es_default_controls  not pushed yet", DebugLine.MODIFIED)),
+        assertEquals(
+                List.of(new DebugLine("  es_default_controls  not pushed yet", DebugLine.MODIFIED)),
                 contextBrief(header(Standing.NOT_PUSHED, true, 0, 0, 0, true), List.of()));
-        assertEquals("  es_default_controls  p=0  off in this perspective",
-                contextBrief(header(Standing.PUSHED, true, 1, 1, 0, false), statuses()).getFirst().text());
-        assertEquals(List.of(new DebugLine("  names no context", DebugLine.BAD)),
-                contextBrief(new Header("", Standing.NAMES_NOTHING, false, "Alex", 0, 0, 0, 0, PerspectiveFilter.ANY,
-                        false), List.of()));
+        assertEquals(
+                "  es_default_controls  p=0  off in this perspective",
+                contextBrief(header(Standing.PUSHED, true, 1, 1, 0, false), statuses())
+                        .getFirst()
+                        .text());
+        assertEquals(
+                List.of(new DebugLine("  names no context", DebugLine.BAD)),
+                contextBrief(
+                        new Header("", Standing.NAMES_NOTHING, false, "Alex", 0, 0, 0, 0, PerspectiveFilter.ANY, false),
+                        List.of()));
     }
 
     // -------------------------------------------------------------------------------------------- controller
@@ -317,8 +368,16 @@ class InputDebuggersTest {
     @Test
     void onAPlayerALockOnTheServerIsAFault() {
         List<DebugLine> lines = new ArrayList<>();
-        ControllerDebugger.lines(InputMadeOn.THIS_CLIENT, "Steve", Steering.THIS_ONE, 90f, -12.5f, 2, 0,
-                new ControllerDebugSnapshot(1, 0), lines);
+        ControllerDebugger.lines(
+                InputMadeOn.THIS_CLIENT,
+                "Steve",
+                Steering.THIS_ONE,
+                90f,
+                -12.5f,
+                2,
+                0,
+                new ControllerDebugSnapshot(1, 0),
+                lines);
         String text = text(lines);
         assertTrue(text.contains("yaw 90.0  pitch -12.5"), text);
         assertTrue(text.contains("steers this body"), text);
@@ -333,8 +392,16 @@ class InputDebuggersTest {
     @Test
     void onAPlayerWithNoServerLockThereIsNoFault() {
         List<DebugLine> lines = new ArrayList<>();
-        ControllerDebugger.lines(InputMadeOn.THIS_CLIENT, "Steve", Steering.THIS_ONE, 0f, 0f, 0, 0,
-                new ControllerDebugSnapshot(0, 0), lines);
+        ControllerDebugger.lines(
+                InputMadeOn.THIS_CLIENT,
+                "Steve",
+                Steering.THIS_ONE,
+                0f,
+                0f,
+                0,
+                0,
+                new ControllerDebugSnapshot(0, 0),
+                lines);
         assertTrue(lines.stream().noneMatch(line -> line.colour() == DebugLine.BAD), text(lines));
         assertFalse(text(lines).contains("/es lock reset"), "nothing to reset:\n" + text(lines));
     }
@@ -352,12 +419,16 @@ class InputDebuggersTest {
     @Test
     void onAnyOtherBodyTheServersLocksCountAndOneHereIsAFault() {
         List<DebugLine> lines = new ArrayList<>();
-        ControllerDebugger.lines(InputMadeOn.SERVER, "Pig", Steering.ANOTHER, 0f, 0f, 1, 0,
-                new ControllerDebugSnapshot(0, 1), lines);
+        ControllerDebugger.lines(
+                InputMadeOn.SERVER, "Pig", Steering.ANOTHER, 0f, 0f, 1, 0, new ControllerDebugSnapshot(0, 1), lines);
         assertEquals(DebugLine.SERVER_ONLY, line(lines, "look locked ×1").colour());
         assertEquals(DebugLine.DIM, line(lines, "move free").colour(), "the server's move count is the one shown");
-        assertEquals(DebugLine.BAD, line(lines, "this client's copy holds move ×1, look ×0").colour());
-        assertEquals(DebugLine.MODIFIED, line(lines, "another mount's controller steers this body").colour());
+        assertEquals(
+                DebugLine.BAD,
+                line(lines, "this client's copy holds move ×1, look ×0").colour());
+        assertEquals(
+                DebugLine.MODIFIED,
+                line(lines, "another mount's controller steers this body").colour());
     }
 
     /** Another player's locks are on their client: the input sections' line, and nothing of this client's counts. */
@@ -370,7 +441,9 @@ class InputDebuggersTest {
 
         List<DebugLine> brief = new ArrayList<>();
         ControllerDebugger.brief(InputMadeOn.THEIR_CLIENT, Steering.THIS_ONE, 0f, 0f, 3, 0, null, brief);
-        assertEquals(List.of(new DebugLine("  aim 0.0, 0.0", DebugLine.WHITE)), brief,
+        assertEquals(
+                List.of(new DebugLine("  aim 0.0, 0.0", DebugLine.WHITE)),
+                brief,
                 "the aim — the body's rotation, which every client has — and none of this client's locks");
     }
 
@@ -378,17 +451,19 @@ class InputDebuggersTest {
     @Test
     void theOverlayGetsOneControllerLineAndItsFaults() {
         List<DebugLine> lines = new ArrayList<>();
-        ControllerDebugger.brief(InputMadeOn.THIS_CLIENT, Steering.THIS_ONE, 90f, 0f, 2, 0,
-                new ControllerDebugSnapshot(0, 1), lines);
+        ControllerDebugger.brief(
+                InputMadeOn.THIS_CLIENT, Steering.THIS_ONE, 90f, 0f, 2, 0, new ControllerDebugSnapshot(0, 1), lines);
         assertEquals(new DebugLine("  aim 90.0, 0.0 · move locked ×2", DebugLine.MODIFIED), lines.getFirst());
         assertEquals(2, lines.size(), text(lines));
         assertEquals(DebugLine.BAD, lines.get(1).colour(), "the server's lock on a player is still said");
 
         lines.clear();
-        ControllerDebugger.brief(InputMadeOn.SERVER, Steering.ANOTHER, 0f, 0f, 0, 0,
-                new ControllerDebugSnapshot(0, 1), lines);
-        assertEquals(List.of(new DebugLine("  aim 0.0, 0.0 · look locked ×1 · not steering", DebugLine.MODIFIED)),
-                lines, "a mob's locks are the server's");
+        ControllerDebugger.brief(
+                InputMadeOn.SERVER, Steering.ANOTHER, 0f, 0f, 0, 0, new ControllerDebugSnapshot(0, 1), lines);
+        assertEquals(
+                List.of(new DebugLine("  aim 0.0, 0.0 · look locked ×1 · not steering", DebugLine.MODIFIED)),
+                lines,
+                "a mob's locks are the server's");
     }
 
     /** Waiting for the server: nothing about the server, and no fault guessed. */

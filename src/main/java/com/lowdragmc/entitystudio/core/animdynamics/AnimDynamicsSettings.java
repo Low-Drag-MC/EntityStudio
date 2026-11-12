@@ -79,7 +79,9 @@ public final class AnimDynamicsSettings {
 
     /** How much of gravity the chain feels. Zero for a cape in space. */
     @Configurable(name = "es.anim_dynamics.gravity_scale", tips = "es.anim_dynamics.gravity_scale.tips")
-    @ConfigNumber(range = {-4, 4}, wheel = 0.1)
+    @ConfigNumber(
+            range = {-4, 4},
+            wheel = 0.1)
     public float gravityScale = 1f;
 
     /** Use {@link #gravityOverride} in place of the world's gravity — Unreal's {@code bUseGravityOverride}. */
@@ -91,7 +93,9 @@ public final class AnimDynamicsSettings {
     public Vector3f gravityOverride = new Vector3f();
 
     /** Whether the override is given in the simulation's space rather than the world's — Unreal's {@code bGravityOverrideInSimSpace}. */
-    @Configurable(name = "es.anim_dynamics.gravity_override_in_sim_space", tips = "es.anim_dynamics.gravity_override_in_sim_space.tips")
+    @Configurable(
+            name = "es.anim_dynamics.gravity_override_in_sim_space",
+            tips = "es.anim_dynamics.gravity_override_in_sim_space.tips")
     public boolean gravityOverrideInSimSpace = false;
 
     /**
@@ -121,8 +125,12 @@ public final class AnimDynamicsSettings {
      * past about 30 buys very little hold either way, so a garment wants 120 Hz and a moderate
      * constant rather than the other way round.
      */
-    @Configurable(name = "es.anim_dynamics.angular_spring_constant", tips = "es.anim_dynamics.angular_spring_constant.tips")
-    @ConfigNumber(range = {0, 500}, wheel = 1)
+    @Configurable(
+            name = "es.anim_dynamics.angular_spring_constant",
+            tips = "es.anim_dynamics.angular_spring_constant.tips")
+    @ConfigNumber(
+            range = {0, 500},
+            wheel = 1)
     public float angularSpringConstant = 0f;
 
     /**
@@ -130,8 +138,12 @@ public final class AnimDynamicsSettings {
      * {@code LinearSpringConstant} with {@code bLinearSpring} on. Zero is off. What a joint that is
      * allowed to slide ({@code Linear … Limit Type = Free}) needs to come back from sliding.
      */
-    @Configurable(name = "es.anim_dynamics.linear_spring_constant", tips = "es.anim_dynamics.linear_spring_constant.tips")
-    @ConfigNumber(range = {0, 500}, wheel = 1)
+    @Configurable(
+            name = "es.anim_dynamics.linear_spring_constant",
+            tips = "es.anim_dynamics.linear_spring_constant.tips")
+    @ConfigNumber(
+            range = {0, 500},
+            wheel = 1)
     public float linearSpringConstant = 0f;
 
     /**
@@ -141,12 +153,16 @@ public final class AnimDynamicsSettings {
      * animation almost exactly, which is the setting to reach for when a braid looks "floaty".
      */
     @Configurable(name = "es.anim_dynamics.linear_damping", tips = "es.anim_dynamics.linear_damping.tips")
-    @ConfigNumber(range = {0, 1}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 1},
+            wheel = 0.05)
     public float linearDamping = 0.7f;
 
     /** The same for spin. Unreal's {@code AngularDamping}, also 0.7. */
     @Configurable(name = "es.anim_dynamics.angular_damping", tips = "es.anim_dynamics.angular_damping.tips")
-    @ConfigNumber(range = {0, 1}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 1},
+            wheel = 0.05)
     public float angularDamping = 0.7f;
 
     /**
@@ -165,8 +181,12 @@ public final class AnimDynamicsSettings {
      * at zero; it is on here because on a walk cycle that already animates the tail, this is most
      * of what the simulation visibly adds.
      */
-    @Configurable(name = "es.anim_dynamics.component_linear_acc_scale", tips = "es.anim_dynamics.component_linear_acc_scale.tips")
-    @ConfigNumber(range = {0, 4}, wheel = 0.1)
+    @Configurable(
+            name = "es.anim_dynamics.component_linear_acc_scale",
+            tips = "es.anim_dynamics.component_linear_acc_scale.tips")
+    @ConfigNumber(
+            range = {0, 4},
+            wheel = 0.1)
     public float componentLinearAccScale = 1f;
 
     /**
@@ -174,8 +194,12 @@ public final class AnimDynamicsSettings {
      * {@code ComponentLinearVelScale}. At a steady run the acceleration is nothing, so this is the
      * only thing that makes a cape stream out behind a runner. Zero, as in Unreal.
      */
-    @Configurable(name = "es.anim_dynamics.component_linear_vel_scale", tips = "es.anim_dynamics.component_linear_vel_scale.tips")
-    @ConfigNumber(range = {0, 4}, wheel = 0.1)
+    @Configurable(
+            name = "es.anim_dynamics.component_linear_vel_scale",
+            tips = "es.anim_dynamics.component_linear_vel_scale.tips")
+    @ConfigNumber(
+            range = {0, 4},
+            wheel = 0.1)
     public float componentLinearVelScale = 0f;
 
     /**
@@ -185,8 +209,12 @@ public final class AnimDynamicsSettings {
      * <p>⚠️ Not optional. A teleport is one frame with an enormous velocity in it, and without a
      * clamp the chain leaves the model entirely and takes several seconds to come back.
      */
-    @Configurable(name = "es.anim_dynamics.component_applied_linear_acc_clamp", tips = "es.anim_dynamics.component_applied_linear_acc_clamp.tips")
-    @ConfigNumber(range = {1, 2000}, wheel = 10)
+    @Configurable(
+            name = "es.anim_dynamics.component_applied_linear_acc_clamp",
+            tips = "es.anim_dynamics.component_applied_linear_acc_clamp.tips")
+    @ConfigNumber(
+            range = {1, 2000},
+            wheel = 10)
     public float componentAppliedLinearAccClamp = 200f;
 
     /**
@@ -200,12 +228,18 @@ public final class AnimDynamicsSettings {
      * smooth quantity: a mouse flick turns the body tens of degrees in one tick, a turn rate of ten
      * to fifteen radians a second, and the centrifugal term goes with the SQUARE of that.
      */
-    @Configurable(name = "es.anim_dynamics.sim_space_angular_alpha", tips = "es.anim_dynamics.sim_space_angular_alpha.tips")
-    @ConfigNumber(range = {0, 1}, wheel = 0.05)
+    @Configurable(
+            name = "es.anim_dynamics.sim_space_angular_alpha",
+            tips = "es.anim_dynamics.sim_space_angular_alpha.tips")
+    @ConfigNumber(
+            range = {0, 1},
+            wheel = 0.05)
     public float simSpaceAngularAlpha = 0f;
 
     /** A constant spin of the simulation's space, radians per second in world space — Unreal's {@code ExternalAngularVelocity}. */
-    @Configurable(name = "es.anim_dynamics.external_angular_velocity", tips = "es.anim_dynamics.external_angular_velocity.tips")
+    @Configurable(
+            name = "es.anim_dynamics.external_angular_velocity",
+            tips = "es.anim_dynamics.external_angular_velocity.tips")
     public Vector3f externalAngularVelocity = new Vector3f();
 
     /**
@@ -214,12 +248,18 @@ public final class AnimDynamicsSettings {
      * mouse flick is a real thirty radians a second and the centrifugal term squares it.
      */
     @Configurable(name = "es.anim_dynamics.max_angular_velocity", tips = "es.anim_dynamics.max_angular_velocity.tips")
-    @ConfigNumber(range = {0, 10000}, wheel = 1)
+    @ConfigNumber(
+            range = {0, 10000},
+            wheel = 1)
     public float maxAngularVelocity = 40f;
 
     /** And on its derivative, radians per second squared — Unreal's {@code MaxAngularAcceleration}. */
-    @Configurable(name = "es.anim_dynamics.max_angular_acceleration", tips = "es.anim_dynamics.max_angular_acceleration.tips")
-    @ConfigNumber(range = {0, 10000}, wheel = 10)
+    @Configurable(
+            name = "es.anim_dynamics.max_angular_acceleration",
+            tips = "es.anim_dynamics.max_angular_acceleration.tips")
+    @ConfigNumber(
+            range = {0, 10000},
+            wheel = 10)
     public float maxAngularAcceleration = 400f;
 
     /**
@@ -227,7 +267,9 @@ public final class AnimDynamicsSettings {
      * starting at the constant it overrides ({@code AnimPhysicsConstants::JointBiasFactor}, 0.3).
      */
     @Configurable(name = "es.anim_dynamics.angular_bias_override", tips = "es.anim_dynamics.angular_bias_override.tips")
-    @ConfigNumber(range = {0, 1}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 1},
+            wheel = 0.05)
     public float angularBiasOverride = AnimPhys.JOINT_BIAS;
 
     /**
@@ -239,17 +281,27 @@ public final class AnimDynamicsSettings {
      * change, a mount, the first frame after the model was swapped.
      */
     @Configurable(name = "es.anim_dynamics.reset_distance", tips = "es.anim_dynamics.reset_distance.tips")
-    @ConfigNumber(range = {0.5, 64}, wheel = 0.5)
+    @ConfigNumber(
+            range = {0.5, 64},
+            wheel = 0.5)
     public float resetDistance = 4f;
 
     /** Solver iterations before the integration step. Unreal's node default is 4. */
-    @Configurable(name = "es.anim_dynamics.num_solver_iterations_pre_update", tips = "es.anim_dynamics.num_solver_iterations_pre_update.tips")
-    @ConfigNumber(range = {1, 16}, wheel = 1)
+    @Configurable(
+            name = "es.anim_dynamics.num_solver_iterations_pre_update",
+            tips = "es.anim_dynamics.num_solver_iterations_pre_update.tips")
+    @ConfigNumber(
+            range = {1, 16},
+            wheel = 1)
     public int numSolverIterationsPreUpdate = 4;
 
     /** And after. Unreal's node default is 1 — see {@code removeBias} for what this pass is for. */
-    @Configurable(name = "es.anim_dynamics.num_solver_iterations_post_update", tips = "es.anim_dynamics.num_solver_iterations_post_update.tips")
-    @ConfigNumber(range = {0, 8}, wheel = 1)
+    @Configurable(
+            name = "es.anim_dynamics.num_solver_iterations_post_update",
+            tips = "es.anim_dynamics.num_solver_iterations_post_update.tips")
+    @ConfigNumber(
+            range = {0, 8},
+            wheel = 1)
     public int numSolverIterationsPostUpdate = 1;
 
     /**
@@ -265,7 +317,9 @@ public final class AnimDynamicsSettings {
      * more solver pass and moves that cliff out past anything an author would type.
      */
     @Configurable(name = "es.anim_dynamics.substep_hz", tips = "es.anim_dynamics.substep_hz.tips")
-    @ConfigNumber(range = {15, 240}, wheel = 5)
+    @ConfigNumber(
+            range = {15, 240},
+            wheel = 5)
     public int substepHz = 60;
 
     /**

@@ -1,15 +1,14 @@
 package com.lowdragmc.entitystudio.core.curve;
 
-import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import org.junit.jupiter.api.Test;
-
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Set;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
 
 /**
  * The curve library's built-in shapes ({@link CurvePresets}): each a curve of its own, from 0 to 1 in time, and Unreal's blend
@@ -19,19 +18,19 @@ class CurvePresetsTest {
 
     /** The presets that are one of Unreal's blend options, and how close each comes to its formula. */
     private static final Map<String, Object[]> BLEND_SHAPES = Map.ofEntries(
-            Map.entry("Linear", new Object[]{AlphaBlendOption.LINEAR, 1e-6f}),
-            Map.entry("Smooth", new Object[]{AlphaBlendOption.HERMITE_CUBIC, 1e-6f}),
-            Map.entry("Quadratic In Out", new Object[]{AlphaBlendOption.QUADRATIC_IN_OUT, 1e-6f}),
-            Map.entry("Cubic In Out", new Object[]{AlphaBlendOption.CUBIC_IN_OUT, 1e-6f}),
-            Map.entry("Sinusoidal", new Object[]{AlphaBlendOption.SINUSOIDAL, 0.01f}),
-            Map.entry("Quartic In Out", new Object[]{AlphaBlendOption.QUARTIC_IN_OUT, 0.01f}),
-            Map.entry("Quintic In Out", new Object[]{AlphaBlendOption.QUINTIC_IN_OUT, 0.01f}),
-            Map.entry("Circular In", new Object[]{AlphaBlendOption.CIRCULAR_IN, 0.01f}),
-            Map.entry("Circular Out", new Object[]{AlphaBlendOption.CIRCULAR_OUT, 0.01f}),
-            Map.entry("Circular In Out", new Object[]{AlphaBlendOption.CIRCULAR_IN_OUT, 0.01f}),
-            Map.entry("Exp In", new Object[]{AlphaBlendOption.EXP_IN, 0.01f}),
-            Map.entry("Exp Out", new Object[]{AlphaBlendOption.EXP_OUT, 0.01f}),
-            Map.entry("Exp In Out", new Object[]{AlphaBlendOption.EXP_IN_OUT, 0.01f}));
+            Map.entry("Linear", new Object[] {AlphaBlendOption.LINEAR, 1e-6f}),
+            Map.entry("Smooth", new Object[] {AlphaBlendOption.HERMITE_CUBIC, 1e-6f}),
+            Map.entry("Quadratic In Out", new Object[] {AlphaBlendOption.QUADRATIC_IN_OUT, 1e-6f}),
+            Map.entry("Cubic In Out", new Object[] {AlphaBlendOption.CUBIC_IN_OUT, 1e-6f}),
+            Map.entry("Sinusoidal", new Object[] {AlphaBlendOption.SINUSOIDAL, 0.01f}),
+            Map.entry("Quartic In Out", new Object[] {AlphaBlendOption.QUARTIC_IN_OUT, 0.01f}),
+            Map.entry("Quintic In Out", new Object[] {AlphaBlendOption.QUINTIC_IN_OUT, 0.01f}),
+            Map.entry("Circular In", new Object[] {AlphaBlendOption.CIRCULAR_IN, 0.01f}),
+            Map.entry("Circular Out", new Object[] {AlphaBlendOption.CIRCULAR_OUT, 0.01f}),
+            Map.entry("Circular In Out", new Object[] {AlphaBlendOption.CIRCULAR_IN_OUT, 0.01f}),
+            Map.entry("Exp In", new Object[] {AlphaBlendOption.EXP_IN, 0.01f}),
+            Map.entry("Exp Out", new Object[] {AlphaBlendOption.EXP_OUT, 0.01f}),
+            Map.entry("Exp In Out", new Object[] {AlphaBlendOption.EXP_IN_OUT, 0.01f}));
 
     @Test
     void eachPresetIsANewCurveFromZeroToOneInTime() {
@@ -65,7 +64,11 @@ class CurvePresetsTest {
             }
             assertTrue(worst <= tolerance, preset.name() + " is " + worst + " off " + option + " at worst");
         }
-        assertEquals(BLEND_SHAPES.size(), CurvePresets.ALL.stream().filter(p -> BLEND_SHAPES.containsKey(p.name())).count(),
+        assertEquals(
+                BLEND_SHAPES.size(),
+                CurvePresets.ALL.stream()
+                        .filter(p -> BLEND_SHAPES.containsKey(p.name()))
+                        .count(),
                 "every listed shape is a preset");
     }
 
@@ -81,7 +84,10 @@ class CurvePresetsTest {
             assertEquals(t * t, easeIn.eval(t), 1e-6f, "Ease In at " + t);
             assertEquals(1 - (1 - t) * (1 - t), easeOut.eval(t), 1e-6f, "Ease Out at " + t);
             assertEquals(1 - t, preset("Linear Down").eval(t), 1e-6f);
-            assertEquals(1 - AlphaBlendOption.HERMITE_CUBIC.apply(t), preset("Smooth Down").eval(t), 1e-6f);
+            assertEquals(
+                    1 - AlphaBlendOption.HERMITE_CUBIC.apply(t),
+                    preset("Smooth Down").eval(t),
+                    1e-6f);
         }
         assertEquals(1, bump.eval(0.5f), 1e-6f);
         assertEquals(0, bump.eval(0), 1e-6f);
@@ -90,6 +96,11 @@ class CurvePresetsTest {
     }
 
     private static RichCurve preset(String name) {
-        return CurvePresets.ALL.stream().filter(p -> p.name().equals(name)).findFirst().orElseThrow().curve().get();
+        return CurvePresets.ALL.stream()
+                .filter(p -> p.name().equals(name))
+                .findFirst()
+                .orElseThrow()
+                .curve()
+                .get();
     }
 }

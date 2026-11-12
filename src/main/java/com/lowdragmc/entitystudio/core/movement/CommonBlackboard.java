@@ -32,11 +32,9 @@ public final class CommonBlackboard {
      */
     public static RollbackBlackboard newRollbackBlackboard() {
         RollbackBlackboard board = new RollbackBlackboard();
-        board.createEntry(LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class,
-                RollbackBlackboard.EntrySettings.event(4));
+        board.createEntry(LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class, RollbackBlackboard.EntrySettings.event(4));
         return board;
     }
 
-    private CommonBlackboard() {
-    }
+    private CommonBlackboard() {}
 }

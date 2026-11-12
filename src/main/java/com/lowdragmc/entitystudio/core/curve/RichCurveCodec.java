@@ -3,13 +3,12 @@ package com.lowdragmc.entitystudio.core.curve;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.TagParser;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>A curve saved</b> — the one form a {@link RichCurve} takes wherever it is kept (doc 53): the nine fields of each of
@@ -25,8 +24,7 @@ public final class RichCurveCodec {
     /** A key on a state stream: its time, value and modes. */
     private static final int MIN_KEY_BYTES = 4 + 4 + 1;
 
-    private RichCurveCodec() {
-    }
+    private RichCurveCodec() {}
 
     /**
      * A curve as packed arrays, so that a dense one (an animation's) costs a few bytes a key: every key's time and value
@@ -52,7 +50,8 @@ public final class RichCurveCodec {
                 RichCurveKey key = curve.key(i);
                 times[i] = Float.floatToRawIntBits(key.time);
                 values[i] = Float.floatToRawIntBits(key.value);
-                modes[i] = (byte) (key.interpMode.ordinal() | key.tangentMode.ordinal() << 2
+                modes[i] = (byte) (key.interpMode.ordinal()
+                        | key.tangentMode.ordinal() << 2
                         | key.tangentWeightMode.ordinal() << 5);
                 arrive[i] = Float.floatToRawIntBits(key.arriveTangent);
                 leave[i] = Float.floatToRawIntBits(key.leaveTangent);
@@ -123,8 +122,8 @@ public final class RichCurveCodec {
             int mode = i < modes.length ? modes[i] & 0xFF : 0;
             key.interpMode = enumAt(RichCurveInterpMode.values(), mode & 0b11, RichCurveInterpMode.LINEAR);
             key.tangentMode = enumAt(RichCurveTangentMode.values(), mode >> 2 & 0b111, RichCurveTangentMode.AUTO);
-            key.tangentWeightMode = enumAt(RichCurveTangentWeightMode.values(), mode >> 5 & 0b11,
-                    RichCurveTangentWeightMode.WEIGHTED_NONE);
+            key.tangentWeightMode = enumAt(
+                    RichCurveTangentWeightMode.values(), mode >> 5 & 0b11, RichCurveTangentWeightMode.WEIGHTED_NONE);
             key.arriveTangent = floatAt(arrive, i);
             key.leaveTangent = floatAt(leave, i);
             key.arriveTangentWeight = floatAt(arriveWeight, i);
@@ -137,9 +136,13 @@ public final class RichCurveCodec {
         if (tag.contains("d", Tag.TAG_FLOAT)) {
             curve.defaultValue = tag.getFloat("d");
         }
-        curve.preInfinityExtrap = enumAt(RichCurveExtrapolation.values(), tag.contains("pre") ? tag.getByte("pre") : -1,
+        curve.preInfinityExtrap = enumAt(
+                RichCurveExtrapolation.values(),
+                tag.contains("pre") ? tag.getByte("pre") : -1,
                 RichCurveExtrapolation.CONSTANT);
-        curve.postInfinityExtrap = enumAt(RichCurveExtrapolation.values(), tag.contains("post") ? tag.getByte("post") : -1,
+        curve.postInfinityExtrap = enumAt(
+                RichCurveExtrapolation.values(),
+                tag.contains("post") ? tag.getByte("post") : -1,
                 RichCurveExtrapolation.CONSTANT);
     }
 
@@ -175,7 +178,8 @@ public final class RichCurveCodec {
         for (int i = 0; i < count; i++) {
             RichCurveKey key = curve.key(i);
             // by bits, so that a -0 comes back as -0
-            anyTangent |= Float.floatToRawIntBits(key.arriveTangent) != 0 || Float.floatToRawIntBits(key.leaveTangent) != 0;
+            anyTangent |=
+                    Float.floatToRawIntBits(key.arriveTangent) != 0 || Float.floatToRawIntBits(key.leaveTangent) != 0;
             anyWeight |= Float.floatToRawIntBits(key.arriveTangentWeight) != 0
                     || Float.floatToRawIntBits(key.leaveTangentWeight) != 0;
         }
@@ -226,8 +230,8 @@ public final class RichCurveCodec {
             int mode = in.i8() & 0xFF;
             key.interpMode = enumAt(RichCurveInterpMode.values(), mode & 0b11, RichCurveInterpMode.LINEAR);
             key.tangentMode = enumAt(RichCurveTangentMode.values(), mode >> 2 & 0b111, RichCurveTangentMode.AUTO);
-            key.tangentWeightMode = enumAt(RichCurveTangentWeightMode.values(), mode >> 5 & 0b11,
-                    RichCurveTangentWeightMode.WEIGHTED_NONE);
+            key.tangentWeightMode = enumAt(
+                    RichCurveTangentWeightMode.values(), mode >> 5 & 0b11, RichCurveTangentWeightMode.WEIGHTED_NONE);
             if (anyTangent) {
                 key.arriveTangent = in.f32();
                 key.leaveTangent = in.f32();
@@ -236,8 +240,11 @@ public final class RichCurveCodec {
                 key.arriveTangentWeight = in.f32();
                 key.leaveTangentWeight = in.f32();
             }
-            finite &= Float.isFinite(key.time) && Float.isFinite(key.value) && Float.isFinite(key.arriveTangent)
-                    && Float.isFinite(key.leaveTangent) && Float.isFinite(key.arriveTangentWeight)
+            finite &= Float.isFinite(key.time)
+                    && Float.isFinite(key.value)
+                    && Float.isFinite(key.arriveTangent)
+                    && Float.isFinite(key.leaveTangent)
+                    && Float.isFinite(key.arriveTangentWeight)
                     && Float.isFinite(key.leaveTangentWeight);
             keys.add(key);
         }

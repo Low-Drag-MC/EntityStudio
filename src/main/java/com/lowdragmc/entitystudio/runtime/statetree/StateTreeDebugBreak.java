@@ -2,6 +2,10 @@ package com.lowdragmc.entitystudio.runtime.statetree;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTrace;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.ServerTickRateManager;
 import net.minecraft.server.level.ServerLevel;
@@ -10,11 +14,6 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Set;
-import java.util.WeakHashMap;
 
 /**
  * <b>A state tree stopped at a breakpoint</b> (doc 55) — Unreal pauses play-in-editor ({@code SStateTreeDebuggerView.cpp
@@ -45,8 +44,7 @@ public final class StateTreeDebugBreak {
     /** A second: how often recordings nobody reads are looked for. */
     private static final int SWEEP_TICKS = 20;
 
-    private StateTreeDebugBreak() {
-    }
+    private StateTreeDebugBreak() {}
 
     static void tracing(StateTreeComponent component) {
         TRACED.add(component);

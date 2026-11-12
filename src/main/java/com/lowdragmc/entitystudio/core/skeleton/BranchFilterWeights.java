@@ -31,8 +31,7 @@ import java.util.function.Consumer;
  */
 public final class BranchFilterWeights {
 
-    private BranchFilterWeights() {
-    }
+    private BranchFilterWeights() {}
 
     /**
      * The per-joint table for one layer's filter.
@@ -42,8 +41,7 @@ public final class BranchFilterWeights {
      *                    {@code -1} = take it back out, {@code n > 1} = ramp in over n joints
      * @param diagnostics told about a bone this rig does not have; may be null
      */
-    public static float[] compute(Skeleton skeleton, String[] bones, int[] depths,
-                                  Consumer<String> diagnostics) {
+    public static float[] compute(Skeleton skeleton, String[] bones, int[] depths, Consumer<String> diagnostics) {
         float[] weights = new float[skeleton.jointCount()];
         int count = Math.min(bones.length, depths.length);
         for (int entry = 0; entry < count; entry++) {
@@ -60,7 +58,7 @@ public final class BranchFilterWeights {
             for (int joint = named; joint < weights.length; joint++) {
                 int depth = depthBetween(skeleton, joint, named);
                 if (depth < 0) {
-                    continue;   // not under the named bone
+                    continue; // not under the named bone
                 }
                 weights[joint] = clamp01(weights[joint] + increasePerDepth * (depth + 1));
             }

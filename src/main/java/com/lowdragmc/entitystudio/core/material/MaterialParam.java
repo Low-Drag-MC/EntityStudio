@@ -10,13 +10,13 @@ package com.lowdragmc.entitystudio.core.material;
  * @param unbound for a TEXTURE, what is sampled while nothing is bound — Unity's {@code = "white" {}};
  *                ignored otherwise
  */
-public record MaterialParam(String name, MaterialParamType type, MaterialValue defaultValue, float min, float max,
-                            UnboundTexture unbound) {
+public record MaterialParam(
+        String name, MaterialParamType type, MaterialValue defaultValue, float min, float max, UnboundTexture unbound) {
 
     public MaterialParam {
         if (defaultValue.type() != type) {
-            throw new IllegalArgumentException("parameter '" + name + "' is " + type
-                    + " but its default is " + defaultValue.type());
+            throw new IllegalArgumentException(
+                    "parameter '" + name + "' is " + type + " but its default is " + defaultValue.type());
         }
         unbound = unbound == null ? UnboundTexture.MISSING : unbound;
     }
@@ -27,8 +27,8 @@ public record MaterialParam(String name, MaterialParamType type, MaterialValue d
     }
 
     public static MaterialParam texture(String name, UnboundTexture unbound) {
-        return new MaterialParam(name, MaterialParamType.TEXTURE, MaterialValue.texture(TextureBinding.NONE), 0f, 0f,
-                unbound);
+        return new MaterialParam(
+                name, MaterialParamType.TEXTURE, MaterialValue.texture(TextureBinding.NONE), 0f, 0f, unbound);
     }
 
     public static MaterialParam color(String name, float r, float g, float b, float a) {

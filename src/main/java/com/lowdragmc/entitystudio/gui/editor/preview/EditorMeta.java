@@ -4,16 +4,15 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
-import net.minecraft.nbt.Tag;
-import org.jetbrains.annotations.Nullable;
-
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Editor-only facts about assets that cannot carry them themselves</b> — the library's sidecar.
@@ -46,11 +45,11 @@ public final class EditorMeta {
 
     @Nullable
     private static CompoundTag loaded;
+
     @Nullable
     private static File loadedFrom;
 
-    private EditorMeta() {
-    }
+    private EditorMeta() {}
 
     /** The preview subject recorded for an asset, or {@link PreviewSubject#NONE}. */
     public static PreviewSubject previewSubject(@Nullable IResourcePath asset) {
@@ -168,7 +167,8 @@ public final class EditorMeta {
      * compares before it writes, so the every-frame changes a playing transport makes cost two
      * comparisons and no I/O.
      */
-    public static Runnable follow(@Nullable IResourcePath asset, Supplier<PreviewSubject> subject, Supplier<String> skeletonRef) {
+    public static Runnable follow(
+            @Nullable IResourcePath asset, Supplier<PreviewSubject> subject, Supplier<String> skeletonRef) {
         return new Runnable() {
             private PreviewSubject lastSubject = subject.get();
             private String lastSkeleton = skeletonRef.get();
@@ -221,7 +221,7 @@ public final class EditorMeta {
             IResourcePath path = IResourcePath.parse(key);
             return path instanceof FilePath filePath && !filePath.file.exists();
         } catch (Exception unparseable) {
-            return true;   // a key nothing can read again is a record nothing can ever find
+            return true; // a key nothing can read again is a record nothing can ever find
         }
     }
 

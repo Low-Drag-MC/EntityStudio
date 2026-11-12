@@ -29,8 +29,7 @@ public final class StateTreeTasksStatus {
      * @param bitIndex   the bit of the first task
      * @param control    All or Any
      */
-    public record Mask(int mask, int bufferIndex, int bitIndex, TasksCompletion control) {
-    }
+    public record Mask(int mask, int bufferIndex, int bitIndex, TasksCompletion control) {}
 
     /** The view of one state's (or the global tasks') bits — Unreal's {@code FTasksCompletionStatus}. */
     public View status(Mask mask) {

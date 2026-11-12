@@ -4,8 +4,6 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
@@ -21,6 +19,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiPredicate;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The assets one side can load, by {@link ESAssetKind kind} and reference.
@@ -48,9 +47,12 @@ public final class ESAssets {
     private static final class Slot {
         @Nullable
         private WeakReference<Object> base;
+
         private int generation;
+
         @Nullable
         private Object value;
+
         private List<Dependency> dependencies = List.of();
 
         boolean derivedFrom(Object base) {
@@ -81,6 +83,7 @@ public final class ESAssets {
         private final ESAssetKind<?> kind;
         private final String ref;
         private final BiPredicate<Object, Object> same;
+
         @Nullable
         private Object seen;
 
@@ -188,8 +191,8 @@ public final class ESAssets {
     /** What the derivation running on this thread has read of other assets — see {@link #dependency}. */
     private static final ThreadLocal<List<Dependency>> RECORDING = new ThreadLocal<>();
     /** The derived values being made or checked on this thread — one asked again is a loop of assets, see {@link #derive}. */
-    private static final ThreadLocal<Set<Slot>> BUSY = ThreadLocal.withInitial(
-            () -> Collections.newSetFromMap(new IdentityHashMap<>()));
+    private static final ThreadLocal<Set<Slot>> BUSY =
+            ThreadLocal.withInitial(() -> Collections.newSetFromMap(new IdentityHashMap<>()));
 
     /** Counts {@code /es reload}s — see {@link #reloadGeneration()}. */
     private static final AtomicInteger RELOADS = new AtomicInteger();
@@ -297,7 +300,8 @@ public final class ESAssets {
         if (base == null) {
             return null;
         }
-        Slot slot = derived.computeIfAbsent(kind, k -> new ConcurrentHashMap<>()).computeIfAbsent(ref, r -> new Slot());
+        Slot slot =
+                derived.computeIfAbsent(kind, k -> new ConcurrentHashMap<>()).computeIfAbsent(ref, r -> new Slot());
         int generation = kind.generation();
         synchronized (slot) {
             Set<Slot> busy = BUSY.get();
@@ -309,8 +313,8 @@ public final class ESAssets {
                 if (!derivedHere || !slot.dependenciesUnchanged(this)) {
                     if (slot.derivedFrom(base)) {
                         // a generation moved, or an asset it read changed: rare, so said out loud
-                        EntityStudio.LOGGER.info("[es] {} '{}' derived again: what it was derived against changed",
-                                kind, ref);
+                        EntityStudio.LOGGER.info(
+                                "[es] {} '{}' derived again: what it was derived against changed", kind, ref);
                     }
                     ESAssets outer = DERIVING.get();
                     List<Dependency> outerRecording = RECORDING.get();
@@ -375,8 +379,7 @@ public final class ESAssets {
         private final List<AssetSource> sources = new ArrayList<>();
         private boolean stripsClientOnly;
 
-        private Builder() {
-        }
+        private Builder() {}
 
         public <T> Builder put(ESAssetKind<T> kind, String ref, T value) {
             held.computeIfAbsent(kind, k -> new HashMap<>()).put(ref, Objects.requireNonNull(value, "no asset to put"));

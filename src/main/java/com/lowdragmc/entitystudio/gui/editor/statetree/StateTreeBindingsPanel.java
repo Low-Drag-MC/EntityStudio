@@ -11,9 +11,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.network.chat.Component;
-
 import java.util.List;
+import net.minecraft.network.chat.Component;
 
 /**
  * <b>The Bindings tab</b> — Unreal's {@code SBindingView} ({@code SPropertyBindingView.cpp:22-259}): every binding of the tree,
@@ -26,6 +25,7 @@ final class StateTreeBindingsPanel extends UIElement {
     private static final int ERROR = 0xFFFF5555;
     /** A cell's padding either side, its ⚠ slot, and the gap after it — which a column title starts after too. */
     private static final int CELL_PADDING = 2;
+
     private static final int ICON_SLOT = 8;
     private static final int CELL_GAP = 1;
 
@@ -44,8 +44,11 @@ final class StateTreeBindingsPanel extends UIElement {
         UIElement header = row();
         header.setId("es_st_bindings_header");
         header.style(style -> style.backgroundTexture(new ColorRectTexture(0xFF2A2A2A)));
-        for (String key : List.of("es.state_tree.bindings.source", "es.state_tree.bindings.path",
-                "es.state_tree.bindings.target", "es.state_tree.bindings.path")) {
+        for (String key : List.of(
+                "es.state_tree.bindings.source",
+                "es.state_tree.bindings.path",
+                "es.state_tree.bindings.target",
+                "es.state_tree.bindings.path")) {
             // clipped and rolling as a cell is, white on the header's own dark fill whatever the theme's text is, and
             // starting where a cell's words do — after its ⚠ slot and the gap
             Label title = StateTreeWidgets.fit(new Label());
@@ -74,17 +77,23 @@ final class StateTreeBindingsPanel extends UIElement {
     private void rebuild() {
         builtVersion = host.document().version();
         scroller.clearAllScrollViewChildren();
-        List<StateTreeEditorBindings.TableRow> rows = StateTreeEditorBindings.table(host.document().data());
+        List<StateTreeEditorBindings.TableRow> rows =
+                StateTreeEditorBindings.table(host.document().data());
         for (int i = 0; i < rows.size(); i++) {
             StateTreeEditorBindings.TableRow line = rows.get(i);
             UIElement row = row();
             row.setId("es_st_bindings_row_" + i);
             PropertyBindingPath source = line.binding().sourcePath();
             PropertyBindingPath target = line.binding().targetPath();
-            row.addChildren(cell(line.sourceStruct(), "es_st_bindings_" + i + "_source_struct",
+            row.addChildren(
+                    cell(
+                            line.sourceStruct(),
+                            "es_st_bindings_" + i + "_source_struct",
                             PropertyBindingPath.empty(source.structId())),
                     cell(line.sourcePath(), "es_st_bindings_" + i + "_source_path", source),
-                    cell(line.targetStruct(), "es_st_bindings_" + i + "_target_struct",
+                    cell(
+                            line.targetStruct(),
+                            "es_st_bindings_" + i + "_target_struct",
                             PropertyBindingPath.empty(target.structId())),
                     cell(line.targetPath(), "es_st_bindings_" + i + "_target_path", target));
             scroller.addScrollViewChild(row);

@@ -28,8 +28,7 @@ public interface GameplayCueNotify {
     }
 
     /** A static notify's whole job — Unreal's {@code UGameplayCueNotify_Static::HandleGameplayCue}. */
-    default void handle(ESObject target, GameplayCueEvent event, GameplayCueParameters parameters) {
-    }
+    default void handle(ESObject target, GameplayCueEvent event, GameplayCueParameters parameters) {}
 
     /**
      * An instanced notify's one-per-body state, made the first time the cue arrives on {@code target} — Unreal's

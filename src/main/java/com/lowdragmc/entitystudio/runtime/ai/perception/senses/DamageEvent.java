@@ -14,8 +14,13 @@ import org.jetbrains.annotations.Nullable;
  * @param hitLocation  where it landed; null for where it came from, or else the hurt body
  * @param tag          what kind — a damage type's id for one reported by the server
  */
-public record DamageEvent(Entity damagedActor, Entity instigator, float amount, @Nullable Vec3 location,
-                          @Nullable Vec3 hitLocation, String tag) {
+public record DamageEvent(
+        Entity damagedActor,
+        Entity instigator,
+        float amount,
+        @Nullable Vec3 location,
+        @Nullable Vec3 hitLocation,
+        String tag) {
 
     /**
      * Where it came from, falling back as Unreal's header says it does ({@code AISense_Damage.h:25-27}) — its

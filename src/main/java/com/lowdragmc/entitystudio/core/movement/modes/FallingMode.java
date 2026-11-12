@@ -2,26 +2,25 @@ package com.lowdragmc.entitystudio.core.movement.modes;
 
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
-import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.CommonBlackboard;
 import com.lowdragmc.entitystudio.core.movement.FloorCheckResult;
-import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
-import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
+import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-
 import java.util.List;
 
 /**
@@ -34,13 +33,16 @@ public class FallingMode implements MovementMode {
 
     /** Fraction of {@link SharedSettings#acceleration} usable while airborne. 0 is no air control. */
     @Configurable(name = "es.movement.air_control", tips = "es.movement.air_control.tips")
-    @ConfigNumber(range = {0, 1}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 1},
+            wheel = 0.05)
     protected float airControl = 0.2f;
 
     /** Terminal downward speed, blocks/s. Vanilla's is about 78. */
-    @Configurable(name = "es.movement.terminal_velocity",
-            tips = "es.movement.terminal_velocity.tips")
-    @ConfigNumber(range = {0, 200}, wheel = 1)
+    @Configurable(name = "es.movement.terminal_velocity", tips = "es.movement.terminal_velocity.tips")
+    @ConfigNumber(
+            range = {0, 200},
+            wheel = 1)
     protected float terminalVelocity = 78.4f;
 
     /**
@@ -82,8 +84,8 @@ public class FallingMode implements MovementMode {
      * motion that overrides everything leaves gravity working.
      */
     @Configurable(name = "es.movement.mode.gameplay_tags", tips = "es.movement.mode.gameplay_tags.tips")
-    public GameplayTagContainer gameplayTags = new GameplayTagContainer(List.of(
-            MoverTags.IS_IN_AIR, MoverTags.IS_FALLING, MoverTags.SKIP_VERTICAL_ANIM_ROOT_MOTION));
+    public GameplayTagContainer gameplayTags = new GameplayTagContainer(
+            List.of(MoverTags.IS_IN_AIR, MoverTags.IS_FALLING, MoverTags.SKIP_VERTICAL_ANIM_ROOT_MOTION));
 
     @Override
     public GameplayTagContainer gameplayTags() {
@@ -91,8 +93,7 @@ public class FallingMode implements MovementMode {
     }
 
     @Override
-    public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove out) {
+    public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
         out.velocity.set(state.velocity);
 
         // Air control is a fraction of ground acceleration, and braking in the air is the SAME
@@ -102,7 +103,7 @@ public class FallingMode implements MovementMode {
         // potion of Swiftness decelerates the moment it leaves the ground
         CharacterMovementSettings character = settings.characterMovement();
         if (character == null) {
-            return;   // declared and not there: nothing shared says how fast this steers
+            return; // declared and not there: nothing shared says how fast this steers
         }
         float speed = character.maxSpeed * env.blockSpeedFactor * Math.max(0f, env.speedFactor);
         // out.delta is scratch until the last line — see WalkingMode.generateMove
@@ -110,19 +111,25 @@ public class FallingMode implements MovementMode {
         // the body's decision, for the replicated state — Unreal's air modes propose one as walking does
         // (AirMovementUtils.cpp:18-19), so a body jumping forward is still trying to go forward
         MovementUtils.proposeIntent(out.delta, out);
-        out.delta.set(out.delta.x * speed, 0f, out.delta.z * speed);   // now the target velocity
+        out.delta.set(out.delta.x * speed, 0f, out.delta.z * speed); // now the target velocity
         // ⚠️ A velocity input is taken outright in the air as on the ground — Unreal's FallingMode
         // passes the same bUseAccelerationForVelocityMove to the same ComputeVelocity
         // (FallingMode.cpp:92). Not scaled by air control: the input already said what velocity.
-        if (MovementUtils.takesVelocityOutright(input, state.horizontalSpeed(),
+        if (MovementUtils.takesVelocityOutright(
+                input,
+                state.horizontalSpeed(),
                 (float) Math.hypot(out.delta.x, out.delta.z),
                 character.useAccelerationForVelocityMove)) {
             out.velocity.x = out.delta.x;
             out.velocity.z = out.delta.z;
         } else {
-            MovementUtils.accelerateHorizontal(out.velocity, out.delta,
-                    character.acceleration * airControl, character.deceleration * airControl,
-                    character.stopThreshold, input.dt);
+            MovementUtils.accelerateHorizontal(
+                    out.velocity,
+                    out.delta,
+                    character.acceleration * airControl,
+                    character.deceleration * airControl,
+                    character.stopThreshold,
+                    input.dt);
         }
 
         // ⚠️ No jump here, as there is none in Unreal's FallingMode: an air jump is MultiJumpMove's.
@@ -141,8 +148,7 @@ public class FallingMode implements MovementMode {
             // same chain, so a levitating body neither falls nor accelerates past the effect's own
             // speed. Approach rather than assignment, so stepping into the effect at terminal
             // velocity slows down over a moment instead of reversing on one tick.
-            out.velocity.y += (env.levitationSpeed - out.velocity.y)
-                    * Math.min(1f, LEVITATION_PULL * input.dt);
+            out.velocity.y += (env.levitationSpeed - out.velocity.y) * Math.min(1f, LEVITATION_PULL * input.dt);
         } else {
             // gravityFor, not gravity: slow falling is a cap that only applies on the way down, and
             // asking for it here is what gives every mode the effect without knowing it exists
@@ -156,9 +162,14 @@ public class FallingMode implements MovementMode {
     }
 
     @Override
-    public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                         ProposedMove proposed, MoveExecutor executor,
-                         MoveExecutor.SweepResult scratch) {
+    public void simulate(
+            MoveState state,
+            MoveInput input,
+            MoveEnv env,
+            SharedSettings settings,
+            ProposedMove proposed,
+            MoveExecutor executor,
+            MoveExecutor.SweepResult scratch) {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
 
         // "falling = no valid floor" — Unreal's falling says it in these words (FallingMode.cpp:171)
@@ -190,9 +201,9 @@ public class FallingMode implements MovementMode {
             legs.land(1f);
             state.velocity.y = 0f;
             // and the floor it landed on — Unreal's LandingFloor (FallingMode.cpp:239)
-            env.blackboard.getOrAdd(CommonBlackboard.LAST_FLOOR_RESULT, FloorCheckResult.class,
-                    FloorCheckResult::new).standingOn(legs.groundNormal, state.locationX(),
-                    state.locationY(), state.locationZ());
+            env.blackboard
+                    .getOrAdd(CommonBlackboard.LAST_FLOOR_RESULT, FloorCheckResult.class, FloorCheckResult::new)
+                    .standingOn(legs.groundNormal, state.locationX(), state.locationY(), state.locationZ());
             // land, into the ground mode from the next tick. Nothing is handed on: vanilla's
             // collision spent the whole tick — the fall clipped at the floor, the rest carried on —
             // where Unreal's sweep stops at the hit and hands the ground mode what is left

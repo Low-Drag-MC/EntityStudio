@@ -5,9 +5,8 @@ import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * What an ability actually does, with no opinion about how it was written.
@@ -37,20 +36,17 @@ public interface AbilityBody {
      * separate step because the activation is what holds the body. The graph one keeps its exec outputs alive while a
      * wait is pending.
      */
-    default void bind(AbilityActivation run) {
-    }
+    default void bind(AbilityActivation run) {}
 
     /**
      * The ability was given to a body — see {@link GameplayAbility#onGiveAbility}. Told on the instance a Per Actor
      * grant keeps, or the one a Per Execution grant is asked things on. A graph has no such entry, as a Blueprint has
      * no such event.
      */
-    default void onGiveAbility(AbilityActivation instance) {
-    }
+    default void onGiveAbility(AbilityActivation instance) {}
 
     /** It was taken away — see {@link GameplayAbility#onRemoveAbility}. */
-    default void onRemoveAbility(AbilityActivation instance) {
-    }
+    default void onRemoveAbility(AbilityActivation instance) {}
 
     /** Runs it. ⚠️ Reaching the end of this does not end the ability — see {@link GameplayAbility}. */
     void onActivate(AbilityActivation run);
@@ -88,17 +84,20 @@ public interface AbilityBody {
     }
 
     /** See {@link GameplayAbility#doesAbilitySatisfyTagRequirements}; built in unless overridden. */
-    default boolean doesAbilitySatisfyTagRequirements(AbilityActivation instance, @Nullable GameplayTagContainer sourceTags,
-                                                      @Nullable GameplayTagContainer targetTags,
-                                                      @Nullable GameplayTagContainer optionalRelevantTags) {
-        return instance.system().doesAbilitySatisfyTagRequirements(instance.spec(), sourceTags, targetTags,
-                optionalRelevantTags);
+    default boolean doesAbilitySatisfyTagRequirements(
+            AbilityActivation instance,
+            @Nullable GameplayTagContainer sourceTags,
+            @Nullable GameplayTagContainer targetTags,
+            @Nullable GameplayTagContainer optionalRelevantTags) {
+        return instance.system()
+                .doesAbilitySatisfyTagRequirements(instance.spec(), sourceTags, targetTags, optionalRelevantTags);
     }
 
     /** See {@link GameplayAbility#checkCooldown}; built in unless overridden. */
     default boolean checkCooldown(AbilityActivation instance, @Nullable GameplayTagContainer optionalRelevantTags) {
-        return instance.system().checkCooldownTags(instance.getCooldownTags(), instance.getCooldownGameplayEffect(),
-                optionalRelevantTags);
+        return instance.system()
+                .checkCooldownTags(
+                        instance.getCooldownTags(), instance.getCooldownGameplayEffect(), optionalRelevantTags);
     }
 
     /** See {@link GameplayAbility#applyCooldown}; built in unless overridden. */
@@ -108,7 +107,8 @@ public interface AbilityBody {
 
     /** See {@link GameplayAbility#checkCost}; built in unless overridden. */
     default boolean checkCost(AbilityActivation instance, @Nullable GameplayTagContainer optionalRelevantTags) {
-        return instance.system().checkCostEffects(instance.spec(), instance.getCostGameplayEffect(), optionalRelevantTags);
+        return instance.system()
+                .checkCostEffects(instance.spec(), instance.getCostGameplayEffect(), optionalRelevantTags);
     }
 
     /** See {@link GameplayAbility#applyCost}; built in unless overridden. */
@@ -141,51 +141,42 @@ public interface AbilityBody {
     void onEnd(AbilityActivation run, boolean cancelled);
 
     /** The whole commit went through — see {@link GameplayAbility#onCommitExecute}. */
-    default void onCommitExecute(AbilityActivation run) {
-    }
+    default void onCommitExecute(AbilityActivation run) {}
 
     /** A spec it made is to be filled in — see {@link GameplayAbility#editSpecValues}. */
-    default void editSpecValues(AbilityActivation run, com.lowdragmc.entitystudio.core.effects.EffectSpec spec) {
-    }
+    default void editSpecValues(AbilityActivation run, com.lowdragmc.entitystudio.core.effects.EffectSpec spec) {}
 
     /** What a spec it made carries from it — see {@link GameplayAbility#applyAbilityTagsToGameplayEffectSpec}. */
-    default void applyAbilityTagsToGameplayEffectSpec(AbilityActivation run,
-                                                      com.lowdragmc.entitystudio.core.effects.EffectSpec spec,
-                                                      @Nullable com.lowdragmc.entitystudio.core.ability.AbilitySpec grant) {
+    default void applyAbilityTagsToGameplayEffectSpec(
+            AbilityActivation run,
+            com.lowdragmc.entitystudio.core.effects.EffectSpec spec,
+            @Nullable com.lowdragmc.entitystudio.core.ability.AbilitySpec grant) {
         run.applyAbilityTagsToSpec(spec, grant);
     }
 
     /** A task began waiting on the player's confirm — see {@link GameplayAbility#onWaitingForConfirmInputBegin}. */
-    default void onWaitingForConfirmInputBegin(AbilityActivation run) {
-    }
+    default void onWaitingForConfirmInputBegin(AbilityActivation run) {}
 
     /** And stopped. */
-    default void onWaitingForConfirmInputEnd(AbilityActivation run) {
-    }
+    default void onWaitingForConfirmInputEnd(AbilityActivation run) {}
 
     /** A move of its combo graph is starting — see {@link GameplayAbility#onComboMoveStarting}. */
-    default void onComboMoveStarting(AbilityActivation run, String move, String from) {
-    }
+    default void onComboMoveStarting(AbilityActivation run, String move, String from) {}
 
     /** A move of its combo graph began — see {@link GameplayAbility#onComboMoveStarted}. */
-    default void onComboMoveStarted(AbilityActivation run, String move, String from) {
-    }
+    default void onComboMoveStarted(AbilityActivation run, String move, String from) {}
 
     /** A Montage Notify of the combo move playing fired — see {@link GameplayAbility#onComboMoveNotify}. */
-    default void onComboMoveNotify(AbilityActivation run, String move, String notify) {
-    }
+    default void onComboMoveNotify(AbilityActivation run, String move, String notify) {}
 
     /** And ended — see {@link GameplayAbility#onComboMoveEnded}. */
-    default void onComboMoveEnded(AbilityActivation run, String move, boolean interrupted) {
-    }
+    default void onComboMoveEnded(AbilityActivation run, String move, boolean interrupted) {}
 
     /** Its input was pressed while it runs — see {@link GameplayAbility#onInputPressed}. */
-    default void onInputPressed(AbilityActivation run) {
-    }
+    default void onInputPressed(AbilityActivation run) {}
 
     /** And released. */
-    default void onInputReleased(AbilityActivation run) {
-    }
+    default void onInputReleased(AbilityActivation run) {}
 
     /**
      * Delivers a custom script event, called by name, to this ability's own handler.
@@ -200,8 +191,7 @@ public interface AbilityBody {
      *
      * <p>Only called while the activation is still running; the activation owns that gate.
      */
-    default void resume(AbilityActivation run, NodeModel node, @Nullable Object extra) {
-    }
+    default void resume(AbilityActivation run, NodeModel node, @Nullable Object extra) {}
 
     /**
      * The same, before returning — even from inside a run of this body's graph: what a task's delegate and a bound

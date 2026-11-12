@@ -17,12 +17,11 @@ import com.lowdragmc.entitystudio.runtime.debug.ComponentReading;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.entity.Entity;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>What the server reads off a motion warping component</b> — {@link MotionWarpingDebugSnapshot}: the
@@ -33,12 +32,12 @@ import java.util.List;
  * <p>The text is {@link WarpListing}'s, which {@code /es warp} prints too: the panel and the command say
  * the same thing about the same warp.
  */
-public final class MotionWarpingReading implements ComponentReading<MotionWarpingComponent, MotionWarpingDebugSnapshot> {
+public final class MotionWarpingReading
+        implements ComponentReading<MotionWarpingComponent, MotionWarpingDebugSnapshot> {
 
     public static final MotionWarpingReading INSTANCE = new MotionWarpingReading();
 
-    private MotionWarpingReading() {
-    }
+    private MotionWarpingReading() {}
 
     @Override
     public String id() {
@@ -84,8 +83,7 @@ public final class MotionWarpingReading implements ComponentReading<MotionWarpin
         }
         List<Condition> conditions = new ArrayList<>();
         for (SwitchOffConditions.Judged judged : warping.switchOffConditions().judged()) {
-            conditions.add(new Condition(judged.target(), WarpListing.condition(judged.condition()),
-                    judged.verdict()));
+            conditions.add(new Condition(judged.target(), WarpListing.condition(judged.condition()), judged.verdict()));
         }
         List<Play> plays = new ArrayList<>();
         // only the movement that reads this component is carrying the body by its targets
@@ -102,10 +100,12 @@ public final class MotionWarpingReading implements ComponentReading<MotionWarpin
         List<Window> windows = new ArrayList<>();
         for (WarpWindow window : warping.windows()) {
             RootMotionModifier.State state = warping.stateOf(window.index());
-            windows.add(new Window(WarpListing.window(window), WarpListing.aim(window.modifier()),
-                    state == null ? null : state.phase, state == null ? "" : state.toString()));
+            windows.add(new Window(
+                    WarpListing.window(window),
+                    WarpListing.aim(window.modifier()),
+                    state == null ? null : state.phase,
+                    state == null ? "" : state.toString()));
         }
         return new Play(move.montageRef, warping.lastPosition(), windows);
     }
-
 }

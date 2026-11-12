@@ -4,12 +4,11 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.util.function.IntFunction;
+import java.util.function.Predicate;
 import net.minecraft.client.renderer.MultiBufferSource;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.function.IntFunction;
-import java.util.function.Predicate;
 
 /**
  * <b>The previewed rig, drawn as lines through the body</b> — one segment per bone from its
@@ -33,8 +32,7 @@ public final class PreviewSkeletonLines {
     /** Half-length of a joint marker's arms, in world units. Small enough not to hide a short bone. */
     public static final float MARKER_SIZE = 0.03f;
 
-    private PreviewSkeletonLines() {
-    }
+    private PreviewSkeletonLines() {}
 
     /** The colour of a joint, by its index in the drawn rig and its name. */
     @FunctionalInterface
@@ -60,9 +58,13 @@ public final class PreviewSkeletonLines {
      * one-pixel white line. Unreal draws the selected bone thicker for the same reason, and it is
      * the one thing a viewport can say about a selection that a list cannot.
      */
-    public static void draw(PoseStack poseStack, MultiBufferSource buffers, Skeleton rig,
-                            IntFunction<@Nullable ESObject> boneObject, JointColour colour,
-                            Predicate<String> emphasise) {
+    public static void draw(
+            PoseStack poseStack,
+            MultiBufferSource buffers,
+            Skeleton rig,
+            IntFunction<@Nullable ESObject> boneObject,
+            JointColour colour,
+            Predicate<String> emphasise) {
         // ⚠️ TWO PASSES, and the second buffer is asked for only after the first one is finished
         // with. A MultiBufferSource.BufferSource has one builder: getBuffer for a second render type
         // ENDS the batch the first one was writing into, so holding both at once crashes the frame
@@ -81,17 +83,33 @@ public final class PreviewSkeletonLines {
                 placed[joint] = true;
             }
         }
-        pass(poseStack, buffers.getBuffer(
-                        com.lowdragmc.lowdraglib2.client.shader.LDLibRenderTypes.noDepthLines()),
-                rig, at, placed, colour, name -> !emphasise.test(name));
-        pass(poseStack, buffers.getBuffer(
-                        com.lowdragmc.entitystudio.client.render.ESRenderTypes.thickNoDepthLines()),
-                rig, at, placed, colour, emphasise);
+        pass(
+                poseStack,
+                buffers.getBuffer(com.lowdragmc.lowdraglib2.client.shader.LDLibRenderTypes.noDepthLines()),
+                rig,
+                at,
+                placed,
+                colour,
+                name -> !emphasise.test(name));
+        pass(
+                poseStack,
+                buffers.getBuffer(com.lowdragmc.entitystudio.client.render.ESRenderTypes.thickNoDepthLines()),
+                rig,
+                at,
+                placed,
+                colour,
+                emphasise);
     }
 
     /** One width's worth of the rig: every joint {@code include} accepts. */
-    private static void pass(PoseStack poseStack, VertexConsumer consumer, Skeleton rig, float[] at, boolean[] placed,
-                             JointColour colour, Predicate<String> include) {
+    private static void pass(
+            PoseStack poseStack,
+            VertexConsumer consumer,
+            Skeleton rig,
+            float[] at,
+            boolean[] placed,
+            JointColour colour,
+            Predicate<String> include) {
         PoseStack.Pose pose = poseStack.last();
         Vector3f from = new Vector3f();
         Vector3f to = new Vector3f();
@@ -111,7 +129,7 @@ public final class PreviewSkeletonLines {
             marker(consumer, pose, to, color);
             int parent = rig.joint(joint).parent();
             if (parent < 0 || !placed[parent]) {
-                continue;   // a root joint has no segment of its own to draw
+                continue; // a root joint has no segment of its own to draw
             }
             from.set(at[parent * 3], at[parent * 3 + 1], at[parent * 3 + 2]);
             // ⚠️ The segment belongs to the CHILD joint, which is what a bone is in the tree: the
@@ -142,12 +160,14 @@ public final class PreviewSkeletonLines {
     public static void segment(VertexConsumer consumer, PoseStack.Pose pose, Vector3f from, Vector3f to, int color) {
         Vector3f direction = new Vector3f(to).sub(from);
         if (direction.lengthSquared() < 1e-12f) {
-            return;   // two joints at the same place would hand the shader a zero normal
+            return; // two joints at the same place would hand the shader a zero normal
         }
         direction.normalize();
-        consumer.addVertex(pose, from.x, from.y, from.z).setColor(color)
+        consumer.addVertex(pose, from.x, from.y, from.z)
+                .setColor(color)
                 .setNormal(pose, direction.x, direction.y, direction.z);
-        consumer.addVertex(pose, to.x, to.y, to.z).setColor(color)
+        consumer.addVertex(pose, to.x, to.y, to.z)
+                .setColor(color)
                 .setNormal(pose, direction.x, direction.y, direction.z);
     }
 }

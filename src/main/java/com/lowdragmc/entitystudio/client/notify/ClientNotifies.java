@@ -15,8 +15,7 @@ import com.lowdragmc.entitystudio.core.notify.NotifyEnvironment;
  */
 public final class ClientNotifies {
 
-    private ClientNotifies() {
-    }
+    private ClientNotifies() {}
 
     public static boolean deliversHere(NotifyEnvironment env) {
         return env.clientSide() || env.editorPreview();

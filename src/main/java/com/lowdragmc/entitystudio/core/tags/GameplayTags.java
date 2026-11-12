@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.core.tags;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.CRC32;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The registry of gameplay tags — Unreal's {@code UGameplayTagsManager}, minus the ini-loading parts.
@@ -39,12 +38,12 @@ public final class GameplayTags {
     private static volatile List<GameplayTag> registered = List.of();
     /** The network table, in index order; empty until built or applied. */
     private static volatile List<GameplayTag> netTable = List.of();
+
     private static volatile int netDigest;
     /** Bumped on every declaration and redirect, so a picker knows when to rebuild its list. */
     private static volatile int version;
 
-    private GameplayTags() {
-    }
+    private GameplayTags() {}
 
     // ---- interning ----
 
@@ -210,7 +209,7 @@ public final class GameplayTags {
      * @return the digest a client can compare its copy against
      */
     public static synchronized int buildNetTable() {
-        List<GameplayTag> table = registered;   // already sorted, which is what makes it reproducible
+        List<GameplayTag> table = registered; // already sorted, which is what makes it reproducible
         assign(table);
         return netDigest;
     }

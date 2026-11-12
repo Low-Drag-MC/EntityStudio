@@ -5,16 +5,21 @@ import java.util.EnumSet;
 import java.util.Set;
 
 /** Unity's {@code PrefabReplacingSettings}, same fields and defaults. */
-public record PrefabReplacingSettings(ObjectMatchMode objectMatchMode, Set<PrefabOverridesOption> prefabOverridesOptions,
-                                      boolean changeRootNameToAssetName, boolean logInfo) {
+public record PrefabReplacingSettings(
+        ObjectMatchMode objectMatchMode,
+        Set<PrefabOverridesOption> prefabOverridesOptions,
+        boolean changeRootNameToAssetName,
+        boolean logInfo) {
 
     public PrefabReplacingSettings {
-        prefabOverridesOptions = Collections.unmodifiableSet(prefabOverridesOptions.isEmpty()
-                ? EnumSet.noneOf(PrefabOverridesOption.class) : EnumSet.copyOf(prefabOverridesOptions));
+        prefabOverridesOptions = Collections.unmodifiableSet(
+                prefabOverridesOptions.isEmpty()
+                        ? EnumSet.noneOf(PrefabOverridesOption.class)
+                        : EnumSet.copyOf(prefabOverridesOptions));
     }
 
-    public static final PrefabReplacingSettings DEFAULT =
-            new PrefabReplacingSettings(ObjectMatchMode.BY_NAME, PrefabOverridesOption.keepAllPossibleOverrides(), true, false);
+    public static final PrefabReplacingSettings DEFAULT = new PrefabReplacingSettings(
+            ObjectMatchMode.BY_NAME, PrefabOverridesOption.keepAllPossibleOverrides(), true, false);
 
     /** {@code PrefabReplaceUtility.GetPrefabReplacingSettingsForUI}. */
     public static PrefabReplacingSettings forMenu(Set<PrefabOverridesOption> options) {

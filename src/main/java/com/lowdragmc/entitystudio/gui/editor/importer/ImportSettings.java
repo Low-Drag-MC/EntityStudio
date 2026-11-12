@@ -102,15 +102,24 @@ public record ImportSettings(
         boolean extractRootMotionTurn,
         ImportSelection selection,
         boolean bakeHelperJoints,
-        boolean createPhysicsAsset
-) {
-    public static final ImportSettings DEFAULT = new ImportSettings(1f, true, true, true, ESObject.AUTHORED_HEIGHT,
-            true, true, ImportSelection.ALL, false, false);
+        boolean createPhysicsAsset) {
+    public static final ImportSettings DEFAULT = new ImportSettings(
+            1f, true, true, true, ESObject.AUTHORED_HEIGHT, true, true, ImportSelection.ALL, false, false);
 
     /** Everything written, with {@link #DEFAULT}'s vertical root motion, turn and helper joints. */
-    public ImportSettings(float scale, boolean rotateY180, boolean defaultLoop, boolean extractRootMotion,
-                          float fitHeight) {
-        this(scale, rotateY180, defaultLoop, extractRootMotion, fitHeight, true, true, ImportSelection.ALL, false, false);
+    public ImportSettings(
+            float scale, boolean rotateY180, boolean defaultLoop, boolean extractRootMotion, float fitHeight) {
+        this(
+                scale,
+                rotateY180,
+                defaultLoop,
+                extractRootMotion,
+                fitHeight,
+                true,
+                true,
+                ImportSelection.ALL,
+                false,
+                false);
     }
 
     /** The same, for a model authored the other way round — see {@link #rotateY180}. */
@@ -120,14 +129,32 @@ public record ImportSettings(
 
     /** The same with {@link #rotateY180} set to {@code on}. */
     public ImportSettings withRotateY180(boolean on) {
-        return new ImportSettings(scale, on, defaultLoop, extractRootMotion, fitHeight,
-                extractVerticalRootMotion, extractRootMotionTurn, selection, bakeHelperJoints, createPhysicsAsset);
+        return new ImportSettings(
+                scale,
+                on,
+                defaultLoop,
+                extractRootMotion,
+                fitHeight,
+                extractVerticalRootMotion,
+                extractRootMotionTurn,
+                selection,
+                bakeHelperJoints,
+                createPhysicsAsset);
     }
 
     /** The same with a different {@link #scale} — what {@link #fitHeight} resolves to. */
     public ImportSettings withScale(float scale) {
-        return new ImportSettings(scale, rotateY180, defaultLoop, extractRootMotion, fitHeight,
-                extractVerticalRootMotion, extractRootMotionTurn, selection, bakeHelperJoints, createPhysicsAsset);
+        return new ImportSettings(
+                scale,
+                rotateY180,
+                defaultLoop,
+                extractRootMotion,
+                fitHeight,
+                extractVerticalRootMotion,
+                extractRootMotionTurn,
+                selection,
+                bakeHelperJoints,
+                createPhysicsAsset);
     }
 
     /** No fitting: {@link #scale} is used exactly as given, which is Unity's and Unreal's default. */
@@ -137,44 +164,107 @@ public record ImportSettings(
 
     /** The same with {@link #defaultLoop} set to {@code on}. */
     public ImportSettings withDefaultLoop(boolean on) {
-        return new ImportSettings(scale, rotateY180, on, extractRootMotion, fitHeight,
-                extractVerticalRootMotion, extractRootMotionTurn, selection, bakeHelperJoints, createPhysicsAsset);
+        return new ImportSettings(
+                scale,
+                rotateY180,
+                on,
+                extractRootMotion,
+                fitHeight,
+                extractVerticalRootMotion,
+                extractRootMotionTurn,
+                selection,
+                bakeHelperJoints,
+                createPhysicsAsset);
     }
 
     /** The same with {@link #extractRootMotion} set to {@code on}. */
     public ImportSettings withRootMotion(boolean on) {
-        return new ImportSettings(scale, rotateY180, defaultLoop, on, fitHeight,
-                extractVerticalRootMotion, extractRootMotionTurn, selection, bakeHelperJoints, createPhysicsAsset);
+        return new ImportSettings(
+                scale,
+                rotateY180,
+                defaultLoop,
+                on,
+                fitHeight,
+                extractVerticalRootMotion,
+                extractRootMotionTurn,
+                selection,
+                bakeHelperJoints,
+                createPhysicsAsset);
     }
 
     /** The same with {@link #extractVerticalRootMotion} set to {@code on}. */
     public ImportSettings withVerticalRootMotion(boolean on) {
-        return new ImportSettings(scale, rotateY180, defaultLoop, extractRootMotion, fitHeight, on,
-                extractRootMotionTurn, selection, bakeHelperJoints, createPhysicsAsset);
+        return new ImportSettings(
+                scale,
+                rotateY180,
+                defaultLoop,
+                extractRootMotion,
+                fitHeight,
+                on,
+                extractRootMotionTurn,
+                selection,
+                bakeHelperJoints,
+                createPhysicsAsset);
     }
 
     /** The same with {@link #extractRootMotionTurn} set to {@code on}. */
     public ImportSettings withRootMotionTurn(boolean on) {
-        return new ImportSettings(scale, rotateY180, defaultLoop, extractRootMotion, fitHeight,
-                extractVerticalRootMotion, on, selection, bakeHelperJoints, createPhysicsAsset);
+        return new ImportSettings(
+                scale,
+                rotateY180,
+                defaultLoop,
+                extractRootMotion,
+                fitHeight,
+                extractVerticalRootMotion,
+                on,
+                selection,
+                bakeHelperJoints,
+                createPhysicsAsset);
     }
 
     /** The same with {@link #bakeHelperJoints} set to {@code on}. */
     public ImportSettings withHelperJointsBaked(boolean on) {
-        return new ImportSettings(scale, rotateY180, defaultLoop, extractRootMotion, fitHeight,
-                extractVerticalRootMotion, extractRootMotionTurn, selection, on, createPhysicsAsset);
+        return new ImportSettings(
+                scale,
+                rotateY180,
+                defaultLoop,
+                extractRootMotion,
+                fitHeight,
+                extractVerticalRootMotion,
+                extractRootMotionTurn,
+                selection,
+                on,
+                createPhysicsAsset);
     }
 
     /** The same with {@link #createPhysicsAsset} set to {@code on}. */
     public ImportSettings withPhysicsAssetCreated(boolean on) {
-        return new ImportSettings(scale, rotateY180, defaultLoop, extractRootMotion, fitHeight,
-                extractVerticalRootMotion, extractRootMotionTurn, selection, bakeHelperJoints, on);
+        return new ImportSettings(
+                scale,
+                rotateY180,
+                defaultLoop,
+                extractRootMotion,
+                fitHeight,
+                extractVerticalRootMotion,
+                extractRootMotionTurn,
+                selection,
+                bakeHelperJoints,
+                on);
     }
 
     /** The same, writing what {@code selection} picks. */
     public ImportSettings withSelection(ImportSelection selection) {
-        return new ImportSettings(scale, rotateY180, defaultLoop, extractRootMotion, fitHeight,
-                extractVerticalRootMotion, extractRootMotionTurn, selection, bakeHelperJoints, createPhysicsAsset);
+        return new ImportSettings(
+                scale,
+                rotateY180,
+                defaultLoop,
+                extractRootMotion,
+                fitHeight,
+                extractVerticalRootMotion,
+                extractRootMotionTurn,
+                selection,
+                bakeHelperJoints,
+                createPhysicsAsset);
     }
 
     /**
@@ -186,7 +276,16 @@ public record ImportSettings(
      * adopts a folder of files without a user has to say so somewhere, and so does a test.
      */
     public ImportSettings withFitHeight(float fitHeight) {
-        return new ImportSettings(scale, rotateY180, defaultLoop, extractRootMotion, fitHeight,
-                extractVerticalRootMotion, extractRootMotionTurn, selection, bakeHelperJoints, createPhysicsAsset);
+        return new ImportSettings(
+                scale,
+                rotateY180,
+                defaultLoop,
+                extractRootMotion,
+                fitHeight,
+                extractVerticalRootMotion,
+                extractRootMotionTurn,
+                selection,
+                bakeHelperJoints,
+                createPhysicsAsset);
     }
 }

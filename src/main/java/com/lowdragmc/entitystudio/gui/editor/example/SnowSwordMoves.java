@@ -2,11 +2,10 @@ package com.lowdragmc.entitystudio.gui.editor.example;
 
 import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The snow-parting blade's combo graph</b> (doc 57 §11) — every move it has and every way from one to the next, as
@@ -66,14 +65,14 @@ import java.util.Map;
  */
 public final class SnowSwordMoves {
 
-    private SnowSwordMoves() {
-    }
+    private SnowSwordMoves() {}
 
     // ---- the events the keys send ----
 
     public static final String LIGHT = "event.snow.light";
     /** The left button held past the hold threshold: the light charge. */
     public static final String CHARGE = "event.snow.charge";
+
     public static final String HEAVY = "event.snow.heavy";
     /** The back side button, tapped: the war arts. */
     public static final String SKILL = "event.snow.skill";
@@ -103,9 +102,11 @@ public final class SnowSwordMoves {
     public static final String COMMITTED = "state.snow.committed";
     /** What the block waits for instead of cutting: a parry's committed part, a knock back's. */
     public static final String FIRM_COMMITTED = COMMITTED + ".firm";
+
     public static final String PARRY_COMMITTED = FIRM_COMMITTED + ".parry";
     /** A parry's committed window: the deflection and the slide back. */
     public static final String PARRY_SWING = PARRY_COMMITTED + ".swing";
+
     public static final String KNOCKED_COMMITTED = FIRM_COMMITTED + ".knocked";
     /** A knock back's committed window: the slide. */
     public static final String KNOCKED_BACK = KNOCKED_COMMITTED + ".back";
@@ -123,6 +124,7 @@ public final class SnowSwordMoves {
      * finisher has played out or been walked out of.
      */
     public static final String LIGHT_FINISHING = "state.snow.chain.light.finishing";
+
     public static final String HEAVY_FINISHING = "state.snow.chain.heavy.finishing";
     public static final String SKILL_FINISHING = "state.snow.chain.skill.finishing";
 
@@ -154,9 +156,11 @@ public final class SnowSwordMoves {
 
     /** The ability that runs the combo graph — every move. */
     public static final String MOVES_ABILITY = "ability.snow.moves";
+
     public static final String BLOCK_ABILITY = "ability.snow.block";
     /** The block raised again by the key still held — under the block's tag, so what cuts the one cuts the other. */
     public static final String BLOCK_HELD_ABILITY = BLOCK_ABILITY + ".held";
+
     public static final String BLOCKED_ABILITY = "ability.snow.reaction.blocked";
     public static final String PARRY_ABILITY = "ability.snow.reaction.parry";
     public static final String KNOCKED_ABILITY = "ability.snow.reaction.knocked";
@@ -188,6 +192,7 @@ public final class SnowSwordMoves {
     public static final float BIG_IMPACT = 6f;
     /** How hard a blocked blow's striker is pushed back — a raised shield's push — and a parried one's. */
     public static final float BLOCK_PUSH = 0.5f;
+
     public static final float PARRY_PUSH = 1.0f;
     /** The block's input id — the one grant in the set a key drives directly, because it has to hear the key go up. */
     public static final int BLOCK_INPUT = 1;
@@ -207,6 +212,7 @@ public final class SnowSwordMoves {
 
     /** What a blow is worth, by what kind of move struck it. */
     public static final float LIGHT_DAMAGE = 3f;
+
     public static final float HEAVY_DAMAGE = 6f;
     public static final float SKILL_DAMAGE = 5f;
     public static final float HOT_SKILL_DAMAGE = 6f;
@@ -215,6 +221,7 @@ public final class SnowSwordMoves {
 
     /** The blend a stage comes in with from the pose it was drawn to follow, and everything else's. */
     static final float CHAIN_BLEND_IN = 0.12f;
+
     static final float MOVE_BLEND_IN = 0.15f;
     /** A stage that was not drawn to follow the one before it: a longer cross-fade, since it has to. */
     static final float CROSS_BLEND_IN = 0.2f;
@@ -246,8 +253,7 @@ public final class SnowSwordMoves {
     }
 
     /** <b>One stretch of the montage in which the blade swings</b> — an Attack Window over it. Seconds into the montage. */
-    public record Blow(float from, float to) {
-    }
+    public record Blow(float from, float to) {}
 
     /**
      * <b>Where one of a move's blows meets what is in front of it</b>: the moment its blade's tip is furthest out
@@ -262,8 +268,7 @@ public final class SnowSwordMoves {
      * gone by (the war art's body was still two blocks short as it swung, 2026-10-03), and one to the first let a dash
      * that goes on after it carry the body past what it was aimed at.
      */
-    public record Contact(float at, float reach) {
-    }
+    public record Contact(float at, float reach) {}
 
     /**
      * One move — a box of the graph.
@@ -286,9 +291,21 @@ public final class SnowSwordMoves {
      * @param contacts       where its blows meet what is in front of it, in order — empty when none was measured
      * @param finishing      a tag it holds as it plays, which its chain's way from the entry refuses — or null
      */
-    public record Move(String name, List<String> clips, List<Float> ends, Kind kind, String event, float committedUntil,
-                       boolean chained, @Nullable String readyWindow, float blendIn, float damage, List<Blow> blows,
-                       boolean heats, List<Contact> contacts, @Nullable String finishing) {
+    public record Move(
+            String name,
+            List<String> clips,
+            List<Float> ends,
+            Kind kind,
+            String event,
+            float committedUntil,
+            boolean chained,
+            @Nullable String readyWindow,
+            float blendIn,
+            float damage,
+            List<Blow> blows,
+            boolean heats,
+            List<Contact> contacts,
+            @Nullable String finishing) {
 
         /** The same move, its blade swinging over each {@code from, to} pair. */
         public Move striking(float... fromTo) {
@@ -296,8 +313,21 @@ public final class SnowSwordMoves {
             for (int i = 0; i + 1 < fromTo.length; i += 2) {
                 windows.add(new Blow(fromTo[i], fromTo[i + 1]));
             }
-            return new Move(name, clips, ends, kind, event, committedUntil, chained, readyWindow, blendIn, damage,
-                    List.copyOf(windows), heats, contacts, finishing);
+            return new Move(
+                    name,
+                    clips,
+                    ends,
+                    kind,
+                    event,
+                    committedUntil,
+                    chained,
+                    readyWindow,
+                    blendIn,
+                    damage,
+                    List.copyOf(windows),
+                    heats,
+                    contacts,
+                    finishing);
         }
 
         /** The same move, followed in its montage by {@code clip} played up to {@code end}. */
@@ -306,26 +336,78 @@ public final class SnowSwordMoves {
             all.add(clip);
             List<Float> stops = new ArrayList<>(ends);
             stops.add(end);
-            return new Move(name, List.copyOf(all), List.copyOf(stops), kind, event, committedUntil, chained,
-                    readyWindow, blendIn, damage, blows, heats, contacts, finishing);
+            return new Move(
+                    name,
+                    List.copyOf(all),
+                    List.copyOf(stops),
+                    kind,
+                    event,
+                    committedUntil,
+                    chained,
+                    readyWindow,
+                    blendIn,
+                    damage,
+                    blows,
+                    heats,
+                    contacts,
+                    finishing);
         }
 
         /** The same move, holding {@code window} over its first clip. */
         public Move readying(String window) {
-            return new Move(name, clips, ends, kind, event, committedUntil, chained, window, blendIn, damage, blows,
-                    heats, contacts, finishing);
+            return new Move(
+                    name,
+                    clips,
+                    ends,
+                    kind,
+                    event,
+                    committedUntil,
+                    chained,
+                    window,
+                    blendIn,
+                    damage,
+                    blows,
+                    heats,
+                    contacts,
+                    finishing);
         }
 
         /** The same move, leaving {@link #HOT_BLOOD} as it starts. */
         public Move heating() {
-            return new Move(name, clips, ends, kind, event, committedUntil, chained, readyWindow, blendIn, damage, blows,
-                    true, contacts, finishing);
+            return new Move(
+                    name,
+                    clips,
+                    ends,
+                    kind,
+                    event,
+                    committedUntil,
+                    chained,
+                    readyWindow,
+                    blendIn,
+                    damage,
+                    blows,
+                    true,
+                    contacts,
+                    finishing);
         }
 
         /** The same move, a chain's last stage: holding {@code tag} as long as it plays — see {@link #LIGHT_FINISHING}. */
         public Move finishing(String tag) {
-            return new Move(name, clips, ends, kind, event, committedUntil, chained, readyWindow, blendIn, damage, blows,
-                    heats, contacts, tag);
+            return new Move(
+                    name,
+                    clips,
+                    ends,
+                    kind,
+                    event,
+                    committedUntil,
+                    chained,
+                    readyWindow,
+                    blendIn,
+                    damage,
+                    blows,
+                    heats,
+                    contacts,
+                    tag);
         }
 
         /**
@@ -344,8 +426,21 @@ public final class SnowSwordMoves {
             for (int i = 0; i + 1 < atReach.length; i += 2) {
                 measured.add(new Contact(atReach[i], atReach[i + 1]));
             }
-            return new Move(name, clips, ends, kind, event, committedUntil, chained, readyWindow, blendIn, damage, blows,
-                    heats, List.copyOf(measured), finishing);
+            return new Move(
+                    name,
+                    clips,
+                    ends,
+                    kind,
+                    event,
+                    committedUntil,
+                    chained,
+                    readyWindow,
+                    blendIn,
+                    damage,
+                    blows,
+                    heats,
+                    List.copyOf(measured),
+                    finishing);
         }
 
         /**
@@ -354,7 +449,9 @@ public final class SnowSwordMoves {
          * measured: the end of its first blow.
          */
         public float landsBy() {
-            return !contacts.isEmpty() ? contacts.getFirst().at() : blows.isEmpty() ? 0f : blows.getFirst().to();
+            return !contacts.isEmpty()
+                    ? contacts.getFirst().at()
+                    : blows.isEmpty() ? 0f : blows.getFirst().to();
         }
 
         /** Its last {@link Contact} — what it keeps facing a thing it is aimed at through; {@link #landsBy} for none. */
@@ -399,10 +496,31 @@ public final class SnowSwordMoves {
         }
     }
 
-    private static Move move(String name, String clip, float end, Kind kind, String event, float committedUntil,
-                             boolean chained, float blendIn, float damage) {
-        return new Move(name, List.of(clip(clip)), List.of(end), kind, event, committedUntil, chained, null, blendIn,
-                damage, List.of(), false, List.of(), null);
+    private static Move move(
+            String name,
+            String clip,
+            float end,
+            Kind kind,
+            String event,
+            float committedUntil,
+            boolean chained,
+            float blendIn,
+            float damage) {
+        return new Move(
+                name,
+                List.of(clip(clip)),
+                List.of(end),
+                kind,
+                event,
+                committedUntil,
+                chained,
+                null,
+                blendIn,
+                damage,
+                List.of(),
+                false,
+                List.of(),
+                null);
     }
 
     /** How long the charge's wind-up is: its whole clip, whose last frame is the charge's first. */
@@ -437,18 +555,40 @@ public final class SnowSwordMoves {
 
             // ---- the light charge: the left button held. The wind-up and the charge in one montage, the one's last
             // frame being the other's first — and R during the wind-up is the slash, which cuts it ----
-            move("Charge", "charging", CHARGING_LENGTH, Kind.ATTACK, CHARGE, CHARGING_LENGTH + 1.17f, false,
-                    MOVE_BLEND_IN, LIGHT_DAMAGE)
+            move(
+                            "Charge",
+                            "charging",
+                            CHARGING_LENGTH,
+                            Kind.ATTACK,
+                            CHARGE,
+                            CHARGING_LENGTH + 1.17f,
+                            false,
+                            MOVE_BLEND_IN,
+                            LIGHT_DAMAGE)
                     .then(clip("charge"), 4.75f)
                     .readying(R1_FROM_CHARGE)
-                    .striking(0.06f, 0.14f, 0.34f, 0.47f,
-                            CHARGING_LENGTH + 0.14f, CHARGING_LENGTH + 0.29f,
-                            CHARGING_LENGTH + 0.41f, CHARGING_LENGTH + 0.62f,
-                            CHARGING_LENGTH + 0.93f, CHARGING_LENGTH + 1.14f)
+                    .striking(
+                            0.06f,
+                            0.14f,
+                            0.34f,
+                            0.47f,
+                            CHARGING_LENGTH + 0.14f,
+                            CHARGING_LENGTH + 0.29f,
+                            CHARGING_LENGTH + 0.41f,
+                            CHARGING_LENGTH + 0.62f,
+                            CHARGING_LENGTH + 0.93f,
+                            CHARGING_LENGTH + 1.14f)
                     // the wind-up's first window only raises the blade, off to the side; its second and the charge's
                     // three reach out in front
-                    .reaching(0.400f, 1.80f, CHARGING_LENGTH + 0.217f, 1.48f, CHARGING_LENGTH + 0.467f, 1.67f,
-                            CHARGING_LENGTH + 1.067f, 1.57f),
+                    .reaching(
+                            0.400f,
+                            1.80f,
+                            CHARGING_LENGTH + 0.217f,
+                            1.48f,
+                            CHARGING_LENGTH + 0.467f,
+                            1.67f,
+                            CHARGING_LENGTH + 1.067f,
+                            1.57f),
 
             // ---- R: the heavy chain — unless the slash is ready ----
             move("Heavy1", "h1", 4.77f, Kind.ATTACK, HEAVY, 0.783f, true, MOVE_BLEND_IN, HEAVY_DAMAGE)
@@ -519,8 +659,14 @@ public final class SnowSwordMoves {
      * @param ignores   tags the body may not hold
      * @param immediate whether it cuts {@code from} at once rather than waiting for its cancel point
      */
-    public record Way(@Nullable String from, String input, String to, String window, List<String> requires,
-                      List<String> ignores, boolean immediate) {
+    public record Way(
+            @Nullable String from,
+            String input,
+            String to,
+            String window,
+            List<String> requires,
+            List<String> ignores,
+            boolean immediate) {
 
         Way in(String window) {
             return new Way(from, input, to, window, requires, ignores, immediate);
@@ -574,7 +720,8 @@ public final class SnowSwordMoves {
             way("Light2", LIGHT, "Light3").in(NEXT),
             way("Light3", LIGHT, "Light4").in(NEXT),
 
-            // ---- the charge: R in its wind-up is the slash, cutting it; R after it, the heavy chain at its cancel point ----
+            // ---- the charge: R in its wind-up is the slash, cutting it; R after it, the heavy chain at its cancel
+            // point ----
             way("Charge", HEAVY, "FrostNight").requiring(R1_READY).immediately(),
             way("Charge", HEAVY, "Heavy1").ignoring(R1_READY),
 
@@ -582,7 +729,8 @@ public final class SnowSwordMoves {
             // take, over the whole move — and the heavy chain at its cancel point once that has run out ----
             way("FrostNight", HEAVY, "Heavy1").ignoring(R1_READY),
 
-            // ---- the heavy chain: the slash whenever it is ready, at the stage's cancel point; else the next stage ----
+            // ---- the heavy chain: the slash whenever it is ready, at the stage's cancel point; else the next stage
+            // ----
             way("Heavy1", HEAVY, "FrostNight").requiring(R1_READY),
             way("Heavy1", HEAVY, "Heavy2").in(NEXT).ignoring(R1_READY),
             way("Heavy2", HEAVY, "FrostNight").requiring(R1_READY),
@@ -601,12 +749,16 @@ public final class SnowSwordMoves {
      * pressed again once their swing is spent start over (the user, 2026-10-31: 不算 / 回入口 / 自身).
      */
     public static final Map<String, ComboLatePress> LATE_PRESS = Map.ofEntries(
-            Map.entry("Light1", ComboLatePress.ENTRY), Map.entry("Light2", ComboLatePress.ENTRY),
+            Map.entry("Light1", ComboLatePress.ENTRY),
+            Map.entry("Light2", ComboLatePress.ENTRY),
             Map.entry("Light3", ComboLatePress.ENTRY),
-            Map.entry("Heavy1", ComboLatePress.ENTRY), Map.entry("Heavy2", ComboLatePress.ENTRY),
+            Map.entry("Heavy1", ComboLatePress.ENTRY),
+            Map.entry("Heavy2", ComboLatePress.ENTRY),
             Map.entry("Heavy3", ComboLatePress.ENTRY),
-            Map.entry("Skill1", ComboLatePress.ENTRY), Map.entry("Skill2", ComboLatePress.ENTRY),
-            Map.entry("Charge", ComboLatePress.SELF), Map.entry("Special", ComboLatePress.SELF),
+            Map.entry("Skill1", ComboLatePress.ENTRY),
+            Map.entry("Skill2", ComboLatePress.ENTRY),
+            Map.entry("Charge", ComboLatePress.SELF),
+            Map.entry("Special", ComboLatePress.SELF),
             Map.entry("FrostNight", ComboLatePress.SELF));
 
     // ---- aiming: what a move bends its travel toward (Motion Warping) ----
@@ -679,6 +831,7 @@ public final class SnowSwordMoves {
      * back a block and a half ({@value #PARRY_SLIDE} s, 95% of it), then recover into the idle.
      */
     public static final List<String> PARRY_SECTIONS = List.of("1", "2");
+
     public static final List<String> PARRY_CLIPS = List.of(clip("parry1"), clip("parry2"));
     public static final List<Float> PARRY_ENDS = List.of(1.52f, 1.52f);
     /** A parry's committed part: the deflection and the slide back. */
@@ -686,6 +839,7 @@ public final class SnowSwordMoves {
 
     /** <b>The knock back</b> — {@code parry3}: thrown five blocks back over 0.6 s, then up again. */
     public static final String KNOCKED_CLIP = clip("parry3");
+
     public static final float KNOCKED_END = 2.18f;
     public static final float KNOCKED_SLIDE = 0.6f;
 
@@ -695,8 +849,8 @@ public final class SnowSwordMoves {
      */
     public static List<GameplayTagTable.Entry> tagTable() {
         List<GameplayTagTable.Entry> rows = new ArrayList<>();
-        java.util.function.BiConsumer<String, String> row = (name, comment) ->
-                rows.add(new GameplayTagTable.Entry(name, comment));
+        java.util.function.BiConsumer<String, String> row =
+                (name, comment) -> rows.add(new GameplayTagTable.Entry(name, comment));
 
         row.accept(LIGHT, "The left button, tapped");
         row.accept(CHARGE, "The left button, held past the hold threshold: the light charge");
@@ -718,7 +872,8 @@ public final class SnowSwordMoves {
         row.accept(REACTION_WAITING, "The block waits behind a parry or a knock back");
         row.accept(startingTag(REACTION_WAITING), "The block has been let go and its montage is not playing yet");
         row.accept(startingTag(PARRY_COMMITTED), "A parry is played and its committed window has not opened yet");
-        row.accept(startingTag(KNOCKED_COMMITTED), "A knock back is played and its committed window has not opened yet");
+        row.accept(
+                startingTag(KNOCKED_COMMITTED), "A knock back is played and its committed window has not opened yet");
         row.accept(LIGHT_FINISHING, "The fourth light stage is playing: a tap starts no new chain until it is done");
         row.accept(HEAVY_FINISHING, "The fourth heavy stage is playing: R starts no new chain until it is done");
         row.accept(SKILL_FINISHING, "The third war art is playing: a tap starts no new chain until it is done");
@@ -731,7 +886,8 @@ public final class SnowSwordMoves {
 
         row.accept(MOVES_ABILITY, "The moves: the combo graph's ability");
         row.accept(BLOCK_ABILITY, "The block");
-        row.accept(BLOCK_HELD_ABILITY, "The block raised again by the key still held: straight into the loop, no parry");
+        row.accept(
+                BLOCK_HELD_ABILITY, "The block raised again by the key still held: straight into the loop, no parry");
         row.accept(BLOCKED_ABILITY, "The block's reaction to a blow it took");
         row.accept(PARRY_ABILITY, "A parry");
         row.accept(KNOCKED_ABILITY, "A knock back");

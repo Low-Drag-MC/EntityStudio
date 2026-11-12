@@ -22,8 +22,8 @@ import net.minecraft.world.item.ItemStack;
  */
 public final class EquippedArmorMaterial extends ConfiguredMaterial {
 
-    public static final MaterialType<EquippedArmorMaterial> TYPE = MaterialTypes.register(
-            type("es:equipped_armor", EquippedArmorMaterial.class, EquippedArmorMaterial::new));
+    public static final MaterialType<EquippedArmorMaterial> TYPE =
+            MaterialTypes.register(type("es:equipped_armor", EquippedArmorMaterial.class, EquippedArmorMaterial::new));
 
     @Configurable(name = "es.material.armor.slot", tips = "es.material.armor.slot.tip")
     private ArmorSlot slot = ArmorSlot.CHEST;
@@ -41,8 +41,7 @@ public final class EquippedArmorMaterial extends ConfiguredMaterial {
     @Configurable(name = "es.material.armor.preview_item", tips = "es.material.armor.preview_item.tip")
     private ItemStack previewItem = ItemStack.EMPTY;
 
-    public EquippedArmorMaterial() {
-    }
+    public EquippedArmorMaterial() {}
 
     public EquippedArmorMaterial(ArmorSlot slot) {
         this.slot = slot;

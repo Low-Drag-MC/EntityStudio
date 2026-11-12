@@ -9,13 +9,12 @@ import com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import java.util.function.DoubleConsumer;
+import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.function.DoubleConsumer;
-import java.util.function.Supplier;
 
 /**
  * The Inspector on a body of the running world (doc 63 §11.19): where it is, its yaw and its pitch, read off the side the
@@ -58,20 +57,28 @@ public final class RuntimeEntityInspector implements IConfigurable {
 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        String key = copy == RuntimeCopy.SERVER ? "entitystudio.simulation.inspector.server_copy"
+        String key = copy == RuntimeCopy.SERVER
+                ? "entitystudio.simulation.inspector.server_copy"
                 : "entitystudio.simulation.inspector.client_copy";
         var whereRow = new Configurator();
         whereRow.setLabel(Component.translatable(key, DebugNames.entity(entity) + "  #" + entity.getId()));
         whereRow.inlineContainer.setDisplay(false);
         whereRow.setTips(Component.translatable("entitystudio.simulation.inspector.entity.tips"));
         whereRow.setId("es_runtime_entity_where");
-        father.addConfigurators(whereRow,
+        father.addConfigurators(
+                whereRow,
                 number("x", entity::getX, x -> move(x, entity.getY(), entity.getZ(), yaw(), pitch())),
                 number("y", entity::getY, y -> move(entity.getX(), y, entity.getZ(), yaw(), pitch())),
                 number("z", entity::getZ, z -> move(entity.getX(), entity.getY(), z, yaw(), pitch())),
-                number("yaw", this::yaw, yaw -> move(entity.getX(), entity.getY(), entity.getZ(), (float) yaw, pitch())),
-                number("pitch", this::pitch, pitch -> move(entity.getX(), entity.getY(), entity.getZ(), yaw(),
-                        (float) pitch)).setRange(-90, 90));
+                number(
+                        "yaw",
+                        this::yaw,
+                        yaw -> move(entity.getX(), entity.getY(), entity.getZ(), (float) yaw, pitch())),
+                number(
+                                "pitch",
+                                this::pitch,
+                                pitch -> move(entity.getX(), entity.getY(), entity.getZ(), yaw(), (float) pitch))
+                        .setRange(-90, 90));
     }
 
     private float yaw() {
@@ -83,8 +90,12 @@ public final class RuntimeEntityInspector implements IConfigurable {
     }
 
     private static NumberConfigurator number(String name, Supplier<Number> read, DoubleConsumer write) {
-        var row = new NumberConfigurator("entitystudio.simulation.inspector.entity." + name, read,
-                value -> write.accept(value.doubleValue()), 0.0, true);
+        var row = new NumberConfigurator(
+                "entitystudio.simulation.inspector.entity." + name,
+                read,
+                value -> write.accept(value.doubleValue()),
+                0.0,
+                true);
         row.setId("es_runtime_entity_" + name);
         return row;
     }

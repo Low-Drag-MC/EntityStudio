@@ -7,14 +7,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
-import net.minecraft.client.Minecraft;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -26,6 +18,13 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The single-player server, which runs in this process on a thread of its own (doc 63 §11.18): the Inspector's server
@@ -36,6 +35,7 @@ public final class ServerSide {
 
     /** ⚠️ Never waited on for good: the server may itself be waiting on this thread, or stalled on a save. */
     private static final long WAIT_MS = 1000;
+
     private static final int WAITING = 0;
     private static final int STARTED = 1;
     private static final int ABANDONED = 2;
@@ -46,8 +46,7 @@ public final class ServerSide {
         public static final Found MISSING = new Found(null, List.of());
     }
 
-    private ServerSide() {
-    }
+    private ServerSide() {}
 
     /**
      * The object in the player's own sandbox — {@link Found#MISSING} when there is none, or they are not simulating there;
@@ -63,11 +62,12 @@ public final class ServerSide {
         UUID self = player.getUUID();
         try {
             return server.submit(() -> {
-                ServerPlayer owner = server.getPlayerList().getPlayer(self);
-                SandboxLevel sandbox = owner == null ? null : Simulations.ownSandbox(owner);
-                ESObject object = sandbox == null ? null : address.resolve(sandbox);
-                return object == null ? Found.MISSING : new Found(object, List.copyOf(object.components()));
-            }).get(WAIT_MS, TimeUnit.MILLISECONDS);
+                        ServerPlayer owner = server.getPlayerList().getPlayer(self);
+                        SandboxLevel sandbox = owner == null ? null : Simulations.ownSandbox(owner);
+                        ESObject object = sandbox == null ? null : address.resolve(sandbox);
+                        return object == null ? Found.MISSING : new Found(object, List.copyOf(object.components()));
+                    })
+                    .get(WAIT_MS, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
             return null;
         } catch (ExecutionException e) {
@@ -92,8 +92,8 @@ public final class ServerSide {
         }
         UUID self = player.getUUID();
         try {
-            return server.submit(() -> Optional.ofNullable(inOwnSandbox(server, self, id))).get(WAIT_MS,
-                    TimeUnit.MILLISECONDS);
+            return server.submit(() -> Optional.ofNullable(inOwnSandbox(server, self, id)))
+                    .get(WAIT_MS, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
             return null;
         } catch (ExecutionException e) {
@@ -119,11 +119,13 @@ public final class ServerSide {
         UUID self = player.getUUID();
         try {
             return server.submit(() -> {
-                ServerPlayer owner = server.getPlayerList().getPlayer(self);
-                SandboxLevel sandbox = owner == null ? null : Simulations.ownSandbox(owner);
-                return sandbox == null ? Optional.<SimulationSettings.Context>empty()
-                        : Optional.of(new SimulationSettings.Context(owner, sandbox));
-            }).get(WAIT_MS, TimeUnit.MILLISECONDS);
+                        ServerPlayer owner = server.getPlayerList().getPlayer(self);
+                        SandboxLevel sandbox = owner == null ? null : Simulations.ownSandbox(owner);
+                        return sandbox == null
+                                ? Optional.<SimulationSettings.Context>empty()
+                                : Optional.of(new SimulationSettings.Context(owner, sandbox));
+                    })
+                    .get(WAIT_MS, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
             return null;
         } catch (ExecutionException e) {
@@ -232,8 +234,9 @@ public final class ServerSide {
             done.get(WAIT_MS, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
             if (state.compareAndSet(WAITING, ABANDONED)) {
-                EntityStudio.LOGGER.warn("[es] the server did not get to an edit from the editor within {} ms; "
-                        + "it was not made", WAIT_MS);
+                EntityStudio.LOGGER.warn(
+                        "[es] the server did not get to an edit from the editor within {} ms; " + "it was not made",
+                        WAIT_MS);
                 return;
             }
             try {

@@ -17,5 +17,4 @@ package com.lowdragmc.entitystudio.runtime.script;
  * <p>⚠️ Nothing reads this at runtime. It is a fact about <i>who can run me</i>, read by the
  * libraries of the graphs that cannot host the entry.
  */
-public interface ScriptHostedEntry {
-}
+public interface ScriptHostedEntry {}

@@ -30,8 +30,7 @@ public final class FxSpawns {
     private static final Vector3f NO_ROTATION = new Vector3f();
     private static final Vector3f AUTHORED_SCALE = new Vector3f(1f, 1f, 1f);
 
-    private FxSpawns() {
-    }
+    private FxSpawns() {}
 
     /**
      * <b>Where this tree's effects go</b>: the host entity's level in a world, the level a placed
@@ -65,9 +64,16 @@ public final class FxSpawns {
      *                         effect is then owned by nobody and plays itself out
      */
     @Nullable
-    public static PhotonFxInstance spawn(Level level, String fx, FxAnchor anchor, boolean attached,
-                                         Vector3f offset, Vector3f rotationDegrees, Vector3f scale,
-                                         PhotonFxSource source, @Nullable PrefabInstance tree) {
+    public static PhotonFxInstance spawn(
+            Level level,
+            String fx,
+            FxAnchor anchor,
+            boolean attached,
+            Vector3f offset,
+            Vector3f rotationDegrees,
+            Vector3f scale,
+            PhotonFxSource source,
+            @Nullable PrefabInstance tree) {
         return spawn(level, fx, anchor, attached, offset, rotationDegrees, scale, source, tree, 0L);
     }
 
@@ -76,9 +82,17 @@ public final class FxSpawns {
      * world always wants. See {@link PhotonFxExecutor#setRandomSeed}.
      */
     @Nullable
-    public static PhotonFxInstance spawn(Level level, String fx, FxAnchor anchor, boolean attached,
-                                         Vector3f offset, Vector3f rotationDegrees, Vector3f scale,
-                                         PhotonFxSource source, @Nullable PrefabInstance tree, long seed) {
+    public static PhotonFxInstance spawn(
+            Level level,
+            String fx,
+            FxAnchor anchor,
+            boolean attached,
+            Vector3f offset,
+            Vector3f rotationDegrees,
+            Vector3f scale,
+            PhotonFxSource source,
+            @Nullable PrefabInstance tree,
+            long seed) {
         FX effect = FxPickers.fxOf(fx);
         if (effect == null) {
             return null;
@@ -88,9 +102,10 @@ public final class FxSpawns {
             executor.setRandomSeed(seed);
         }
         executor.setOffset(new Vector3f(offset));
-        executor.setRotation(new Quaternionf().rotationXYZ(
-                (float) Math.toRadians(rotationDegrees.x), (float) Math.toRadians(rotationDegrees.y),
-                (float) Math.toRadians(rotationDegrees.z)));
+        executor.setRotation(new Quaternionf()
+                .rotationXYZ(
+                        (float) Math.toRadians(rotationDegrees.x), (float) Math.toRadians(rotationDegrees.y), (float)
+                                Math.toRadians(rotationDegrees.z)));
         executor.setScale(new Vector3f(scale));
         PhotonFxInstance instance = new PhotonFxInstance(executor, source);
         executor.start();
@@ -102,8 +117,13 @@ public final class FxSpawns {
 
     /** {@link #spawn} at the anchor itself: no offset, no added rotation, the author's own scale. */
     @Nullable
-    public static PhotonFxInstance spawn(Level level, String fx, FxAnchor anchor, boolean attached,
-                                         PhotonFxSource source, @Nullable PrefabInstance tree) {
+    public static PhotonFxInstance spawn(
+            Level level,
+            String fx,
+            FxAnchor anchor,
+            boolean attached,
+            PhotonFxSource source,
+            @Nullable PrefabInstance tree) {
         return spawn(level, fx, anchor, attached, NO_OFFSET, NO_ROTATION, AUTHORED_SCALE, source, tree);
     }
 }

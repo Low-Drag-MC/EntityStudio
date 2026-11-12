@@ -2,9 +2,8 @@ package com.lowdragmc.entitystudio.core.navigation;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Arrays;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The links a level has, as searches read them</b> (doc 60 §3.2): every way each one goes, a step of its own — a link
@@ -40,11 +39,13 @@ public final class NavLinkSet {
     private final double[] ends;
     /** Per step, six: the end it leaves from's radius, up and down, and the end it comes to's. */
     private final float[] windows;
+
     private final int[] areas;
     private final boolean[] cheapest;
     private final NavLinkCustom[] customs;
     /** Per step, twelve: the sections each end may land in, x y z low and high, the end it leaves and the one it comes to. */
     private final int[] reach;
+
     private final Long2ObjectOpenHashMap<int[]> fromSections;
     private final Long2ObjectOpenHashMap<int[]> toSections;
     private final Long2ObjectOpenHashMap<int[]> fromTops;
@@ -79,8 +80,8 @@ public final class NavLinkSet {
     }
 
     /** Step {@code e} under every section its end at {@code at} (0 the one it leaves, 3 the one it comes to) may land in. */
-    private void index(int e, int at, Long2ObjectOpenHashMap<IntArrayList> sections,
-                       Long2ObjectOpenHashMap<IntArrayList> tops) {
+    private void index(
+            int e, int at, Long2ObjectOpenHashMap<IntArrayList> sections, Long2ObjectOpenHashMap<IntArrayList> tops) {
         double x = ends[e * 6 + at];
         double y = ends[e * 6 + at + 1];
         double z = ends[e * 6 + at + 2];
@@ -197,20 +198,40 @@ public final class NavLinkSet {
      */
     public boolean mayLandIn(int e, boolean from, int sx0, int sy0, int sz0, int sx1, int sy1, int sz1) {
         int r = e * 12 + (from ? 0 : 6);
-        return reach[r] <= sx1 && reach[r + 1] >= sx0 && reach[r + 2] <= sy1 && reach[r + 3] >= sy0
-                && reach[r + 4] <= sz1 && reach[r + 5] >= sz0;
+        return reach[r] <= sx1
+                && reach[r + 1] >= sx0
+                && reach[r + 2] <= sy1
+                && reach[r + 3] >= sy0
+                && reach[r + 4] <= sz1
+                && reach[r + 5] >= sz0;
     }
 
     /** Lands the end step {@code e} leaves from, against {@code sections}. */
     public void landFrom(int e, Sections sections, Landing out) {
-        land(sections, ends[e * 6], ends[e * 6 + 1], ends[e * 6 + 2], windows[e * 6], windows[e * 6 + 1],
-                windows[e * 6 + 2], cheapest[e], out);
+        land(
+                sections,
+                ends[e * 6],
+                ends[e * 6 + 1],
+                ends[e * 6 + 2],
+                windows[e * 6],
+                windows[e * 6 + 1],
+                windows[e * 6 + 2],
+                cheapest[e],
+                out);
     }
 
     /** Lands the end step {@code e} comes to. */
     public void landTo(int e, Sections sections, Landing out) {
-        land(sections, ends[e * 6 + 3], ends[e * 6 + 4], ends[e * 6 + 5], windows[e * 6 + 3], windows[e * 6 + 4],
-                windows[e * 6 + 5], cheapest[e], out);
+        land(
+                sections,
+                ends[e * 6 + 3],
+                ends[e * 6 + 4],
+                ends[e * 6 + 5],
+                windows[e * 6 + 3],
+                windows[e * 6 + 4],
+                windows[e * 6 + 5],
+                cheapest[e],
+                out);
     }
 
     /**
@@ -219,8 +240,16 @@ public final class NavLinkSet {
      * when {@code cheapest} (Unreal's {@code bSnapToCheapestArea}), then the nearest, then the higher. Unknown when any of
      * that ground is not known: the same answer for every search, or none.
      */
-    static void land(Sections sections, double x, double y, double z, float radius, float up, float down,
-                     boolean cheapest, Landing out) {
+    static void land(
+            Sections sections,
+            double x,
+            double y,
+            double z,
+            float radius,
+            float up,
+            float down,
+            boolean cheapest,
+            Landing out) {
         out.section = null;
         out.index = -1;
         out.unknown = false;
@@ -246,13 +275,16 @@ public final class NavLinkSet {
                         if (floor < bottom || floor > top) {
                             continue;
                         }
-                        float cost = cheapest ? NavAreas.byIndex(NavCell.area(cell)).defaultCost() : 0f;
+                        float cost =
+                                cheapest ? NavAreas.byIndex(NavCell.area(cell)).defaultCost() : 0f;
                         double dx = gx + 0.5 - x;
                         double dy = floor / 16.0 - y;
                         double dz = gz + 0.5 - z;
                         double distance = dx * dx + dy * dy + dz * dz;
-                        if (!any || cost < bestCost || cost == bestCost && (distance < bestDistance
-                                || distance == bestDistance && floor > bestFloor)) {
+                        if (!any
+                                || cost < bestCost
+                                || cost == bestCost
+                                        && (distance < bestDistance || distance == bestDistance && floor > bestFloor)) {
                             any = true;
                             bestCost = cost;
                             bestDistance = distance;
@@ -295,18 +327,45 @@ public final class NavLinkSet {
         /** {@code link} under number {@code id}: each way it goes, a step. */
         public Builder add(int id, NavLink link) {
             if (link.direction() != NavLink.Direction.RIGHT_TO_LEFT) {
-                step(id, link, link.leftX(), link.leftY(), link.leftZ(), link.leftDown(), link.rightX(), link.rightY(),
-                        link.rightZ(), link.rightDown());
+                step(
+                        id,
+                        link,
+                        link.leftX(),
+                        link.leftY(),
+                        link.leftZ(),
+                        link.leftDown(),
+                        link.rightX(),
+                        link.rightY(),
+                        link.rightZ(),
+                        link.rightDown());
             }
             if (link.direction() != NavLink.Direction.LEFT_TO_RIGHT) {
-                step(id, link, link.rightX(), link.rightY(), link.rightZ(), link.rightDown(), link.leftX(),
-                        link.leftY(), link.leftZ(), link.leftDown());
+                step(
+                        id,
+                        link,
+                        link.rightX(),
+                        link.rightY(),
+                        link.rightZ(),
+                        link.rightDown(),
+                        link.leftX(),
+                        link.leftY(),
+                        link.leftZ(),
+                        link.leftDown());
             }
             return this;
         }
 
-        private void step(int id, NavLink link, double fx, double fy, double fz, float fromDown, double tx, double ty,
-                          double tz, float toDown) {
+        private void step(
+                int id,
+                NavLink link,
+                double fx,
+                double fy,
+                double fz,
+                float fromDown,
+                double tx,
+                double ty,
+                double tz,
+                float toDown) {
             if (count == ids.length) {
                 int grown = count * 2;
                 ids = Arrays.copyOf(ids, grown);

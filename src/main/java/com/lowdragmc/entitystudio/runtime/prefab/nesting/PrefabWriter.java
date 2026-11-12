@@ -4,9 +4,6 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESReferences;
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -14,6 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Saves a tree, writing each nested occurrence as a record — the inverse of {@link PrefabBaker} (doc 42 §5).
@@ -57,19 +56,24 @@ public final class PrefabWriter {
         PrefabLink link = child.prefabLink();
         if (link != null && !link.isRootOf(child)) {
             ESObject top = link.instance().root();
-            boolean recorded = top != null && child.isDescendantOf(top)
+            boolean recorded = top != null
+                    && child.isDescendantOf(top)
                     && (detachedFrom == null || top == detachedFrom || top.isDescendantOf(detachedFrom));
             if (recorded) {
                 // moved within its own occurrence: its record still has it, and puts it back where its source has it
-                EntityStudio.LOGGER.warn("[es] '{}' of {} was moved within it; it is saved where its prefab puts it",
-                        child.name(), link.instance().prefab());
+                EntityStudio.LOGGER.warn(
+                        "[es] '{}' of {} was moved within it; it is saved where its prefab puts it",
+                        child.name(),
+                        link.instance().prefab());
                 return null;
             }
             boolean copying = detachedFrom != null && (top == null || !top.isDescendantOf(detachedFrom));
             if (!copying) {
                 // moved out of its occurrence against the editor's rules: save it as a plain object rather than lose it
-                EntityStudio.LOGGER.warn("[es] '{}' came from {} but was moved out of it; it is saved as "
-                        + "an object of its own", child.name(), link.instance().prefab());
+                EntityStudio.LOGGER.warn(
+                        "[es] '{}' came from {} but was moved out of it; it is saved as " + "an object of its own",
+                        child.name(),
+                        link.instance().prefab());
             }
             return child.serialize(this::writeChild);
         }
@@ -115,7 +119,8 @@ public final class PrefabWriter {
         }
 
         PrefabInstanceRecord record() {
-            template.forEachInSubtree(object -> ids.put(object.uuid(), PrefabBaker.xor(handle.instance(), object.uuid())));
+            template.forEachInSubtree(
+                    object -> ids.put(object.uuid(), PrefabBaker.xor(handle.instance(), object.uuid())));
             ESObject root = handle.root();
             if (root != null) {
                 // the whole subtree: a moved object is still the occurrence's
@@ -133,20 +138,28 @@ public final class PrefabWriter {
             removedComponents.addAll(handle.unusedRemovedComponents());
             addedComponents.addAll(handle.unusedAddedComponents());
             addedObjects.addAll(handle.unusedAddedObjects());
-            return new PrefabInstanceRecord(handle.prefab(), handle.instance(), modified, removedObjects,
-                    removedComponents, addedComponents, addedObjects);
+            return new PrefabInstanceRecord(
+                    handle.prefab(),
+                    handle.instance(),
+                    modified,
+                    removedObjects,
+                    removedComponents,
+                    addedComponents,
+                    addedObjects);
         }
 
         private void compare(ESObject source, @Nullable ESObject sourceParent) {
             ESObject object = live.get(source.uuid());
             if (object == null) {
-                removedObjects.add(source.uuid());   // its subtree goes with it
+                removedObjects.add(source.uuid()); // its subtree goes with it
                 return;
             }
             if (sourceParent != null && !cameFrom(object.parent(), sourceParent)) {
-                EntityStudio.LOGGER.warn("[es] '{}' of {} was moved to another parent; an occurrence can "
-                        + "only say where its source put it, so it will be back there when this is read",
-                        object.name(), handle.prefab());
+                EntityStudio.LOGGER.warn(
+                        "[es] '{}' of {} was moved to another parent; an occurrence can "
+                                + "only say where its source put it, so it will be back there when this is read",
+                        object.name(),
+                        handle.prefab());
             }
             for (NbtPatch.Change change : NbtPatch.diff(source.ownProperties(), object.ownProperties())) {
                 modified.add(new PrefabInstanceRecord.Modification(source.uuid(), null, change));
@@ -189,8 +202,8 @@ public final class PrefabWriter {
                     after = component.id();
                     continue;
                 }
-                addedComponents.add(new PrefabInstanceRecord.AddedComponent(source.uuid(), after,
-                        ESObject.writeComponent(component)));
+                addedComponents.add(new PrefabInstanceRecord.AddedComponent(
+                        source.uuid(), after, ESObject.writeComponent(component)));
             }
         }
 
@@ -199,7 +212,7 @@ public final class PrefabWriter {
             for (ESObject child : object.childObjects()) {
                 PrefabLink link = child.prefabLink();
                 if (link != null && link.instance() == handle) {
-                    after = link.source();   // one of the source's own; compare() visits it
+                    after = link.source(); // one of the source's own; compare() visits it
                     continue;
                 }
                 addedObjects.add(new PrefabInstanceRecord.AddedObject(source.uuid(), after, writeEntry(child)));

@@ -58,7 +58,9 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
      * third person is 4, and that is the default.
      */
     @Configurable(name = "es.spring_arm.length", tips = "es.spring_arm.length.tip")
-    @ConfigNumber(range = {0f, 16f}, wheel = 0.5f)
+    @ConfigNumber(
+            range = {0f, 16f},
+            wheel = 0.5f)
     @ScriptProperty(keywords = {"zoom", "distance"})
     public float targetArmLength = 4f;
 
@@ -68,7 +70,9 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
      * over-the-shoulder camera — it turns with the arm, and the sweep reaches to it.
      */
     @Configurable(name = "es.spring_arm.socket_offset", tips = "es.spring_arm.socket_offset.tip")
-    @ConfigNumber(range = {-8f, 8f}, wheel = 0.25f)
+    @ConfigNumber(
+            range = {-8f, 8f},
+            wheel = 0.25f)
     @ScriptProperty(keywords = "over the shoulder")
     public Vector3f socketOffset = new Vector3f();
 
@@ -78,7 +82,9 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
      * frame here — which is the level's unless something has turned the body over (doc 43).
      */
     @Configurable(name = "es.spring_arm.target_offset", tips = "es.spring_arm.target_offset.tip")
-    @ConfigNumber(range = {-8f, 8f}, wheel = 0.25f)
+    @ConfigNumber(
+            range = {-8f, 8f},
+            wheel = 0.25f)
     @ScriptProperty
     public Vector3f targetOffset = new Vector3f();
 
@@ -135,7 +141,9 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
      * body rather than from the camera.
      */
     @Configurable(name = "es.spring_arm.rotation_lag", tips = "es.spring_arm.rotation_lag.tip")
-    @ConfigNumber(range = {0f, 100f}, wheel = 0.5f)
+    @ConfigNumber(
+            range = {0f, 100f},
+            wheel = 0.5f)
     @ScriptProperty(name = "rotationLag", keywords = "camera rotation lag speed")
     public float rotationLagSpeed = 0f;
 
@@ -148,13 +156,17 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
      * the lagged pivot, so a lagging arm still shortens against the wall it is really behind.
      */
     @Configurable(name = "es.spring_arm.position_lag", tips = "es.spring_arm.position_lag.tip")
-    @ConfigNumber(range = {0f, 100f}, wheel = 0.5f)
+    @ConfigNumber(
+            range = {0f, 100f},
+            wheel = 0.5f)
     @ScriptProperty(name = "positionLag", keywords = "camera lag speed")
     public float positionLagSpeed = 0f;
 
     /** How far the pivot may fall behind, in blocks; 0 is no limit. Unreal's {@code CameraLagMaxDistance}. */
     @Configurable(name = "es.spring_arm.lag_max_distance", tips = "es.spring_arm.lag_max_distance.tip")
-    @ConfigNumber(range = {0f, 16f}, wheel = 0.5f)
+    @ConfigNumber(
+            range = {0f, 16f},
+            wheel = 0.5f)
     @ScriptProperty(keywords = "camera lag max distance")
     public float lagMaxDistance = 0f;
 
@@ -198,9 +210,11 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
         // ⚠️ Recomputed rather than cached: an arm bound to a joint rides the joint, and a bone moving
         // under a still object has to be seen
         Vector3f offset = CameraComponent.offsetFromEyes(owner(), tree(), viewer.partialTicks, new Vector3f());
-        Vector3f target = viewer.frame == null ? new Vector3f(targetOffset)
-                : viewer.frame.transform(new Vector3f(targetOffset));
-        dest.pivot.set(viewer.eyeX + offset.x + target.x, viewer.eyeY + offset.y + target.y,
+        Vector3f target =
+                viewer.frame == null ? new Vector3f(targetOffset) : viewer.frame.transform(new Vector3f(targetOffset));
+        dest.pivot.set(
+                viewer.eyeX + offset.x + target.x,
+                viewer.eyeY + offset.y + target.y,
                 viewer.eyeZ + offset.z + target.z);
         if (viewer.live) {
             followPivotTowards(dest.pivot, viewer.lagSeconds, dest.pivot);
@@ -276,8 +290,8 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
         if (host != null && live != null) {
             return dest.set(live);
         }
-        CameraViewer viewer = host == null ? CameraComponent.restViewer(tree, true, lens())
-                : CameraComponent.bodyViewer(host, 1f);
+        CameraViewer viewer =
+                host == null ? CameraComponent.restViewer(tree, true, lens()) : CameraComponent.bodyViewer(host, 1f);
         return endInTree(place(viewer, new CameraView()), 1f, dest);
     }
 
@@ -326,13 +340,24 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
      * transform, {@code SpringArmComponent.cpp:268-271}).
      */
     Matrix4f endInTree(CameraView placed, float partialTicks, Matrix4f dest) {
-        Matrix4f rig = CameraComponent.rigFromTree(tree(), partialTicks,
-                placed.position.x, placed.position.y, placed.position.z, new Matrix4f());
+        Matrix4f rig = CameraComponent.rigFromTree(
+                tree(), partialTicks, placed.position.x, placed.position.y, placed.position.z, new Matrix4f());
         float scale = endScale();
         // origin at the end itself, so the level-sized numbers cancel before anything is a float
-        return dest.set(rig).invert().mul(new Matrix4f()
-                .translationRotateScale(0f, 0f, 0f, placed.rotation.x, placed.rotation.y,
-                        placed.rotation.z, placed.rotation.w, scale, scale, scale));
+        return dest.set(rig)
+                .invert()
+                .mul(new Matrix4f()
+                        .translationRotateScale(
+                                0f,
+                                0f,
+                                0f,
+                                placed.rotation.x,
+                                placed.rotation.y,
+                                placed.rotation.z,
+                                placed.rotation.w,
+                                scale,
+                                scale,
+                                scale));
     }
 
     /** The scale what hangs off the end is drawn at: the tree's, and this object's in it. */
@@ -340,7 +365,9 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
         PrefabInstance tree = tree();
         ESObject object = owner();
         return (tree == null ? 1f : tree.hostScale())
-                * (object == null ? 1f : ColliderComponent.uniformScale(object.transform().localToWorld()));
+                * (object == null
+                        ? 1f
+                        : ColliderComponent.uniformScale(object.transform().localToWorld()));
     }
 
     // ---- where it aims ----
@@ -356,7 +383,7 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
      */
     public Vector3f aimedRotation(float viewYaw, float viewPitch, float partialTicks, Vector3f dest) {
         if (followViewRotation && inheritYaw && inheritPitch && inheritRoll) {
-            return dest.set(viewYaw, viewPitch, 0f);   // the ordinary case, and no matrices for it
+            return dest.set(viewYaw, viewPitch, 0f); // the ordinary case, and no matrices for it
         }
         Vector3f own = ownRotation(partialTicks, dest);
         if (!followViewRotation) {
@@ -389,6 +416,7 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
 
     /** Where the arm aims, once eased; meaningful after a live placement. */
     private float yaw;
+
     private float pitch;
 
     /**
@@ -415,6 +443,7 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
 
     /** Where the arm was last told to aim, before its lag — what {@link #followTowards} was handed. */
     private float aimYaw;
+
     private float aimPitch;
     /** How far the arm wanted to reach at the last live placement, blocks; 0 folded in first person. */
     private float lastReach;
@@ -495,6 +524,7 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
 
     /** Where the pivot was left, in the viewer's space, and whether it has been anywhere. */
     private final Vector3d pivot = new Vector3d();
+
     private boolean pivotPlaced;
     /** Where the body was last time — the teleport test's reference, and only that. */
     private final Vector3d body = new Vector3d();
@@ -537,7 +567,7 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
 
     @Override
     public String toString() {
-        return "SpringArmComponent{length=" + targetArmLength + ", socket=" + socketOffset
-                + ", lag=" + rotationLagSpeed + "/" + positionLagSpeed + "}";
+        return "SpringArmComponent{length=" + targetArmLength + ", socket=" + socketOffset + ", lag=" + rotationLagSpeed
+                + "/" + positionLagSpeed + "}";
     }
 }

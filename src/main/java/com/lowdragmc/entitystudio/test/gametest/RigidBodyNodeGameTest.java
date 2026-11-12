@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.control.BoneTransforms;
 import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySettings;
@@ -32,8 +34,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * <b>The Rigid Body node's simulation</b> (doc 56 §18, 3a): a braid on a head, the head following the animation and the
  * braid simulated, driven a frame at a time as the node drives it — World Space trails and hangs back, Component Space with
@@ -45,8 +45,7 @@ public final class RigidBodyNodeGameTest {
 
     private static final float FRAME = 1 / 60f;
 
-    private RigidBodyNodeGameTest() {
-    }
+    private RigidBodyNodeGameTest() {}
 
     /** A braid model with its asset: the head Kinematic, the braid Simulated, as UE's Rigid Body takes them. */
     private static final class Run implements AutoCloseable {
@@ -58,6 +57,7 @@ public final class RigidBodyNodeGameTest {
         final BoneTransforms out;
         /** Where the rig stands, far from spawn so a float would be centimetres off */
         final Vector3d at = new Vector3d(1_000_000.5, 80, -2_000_000.25);
+
         double time;
 
         Run(RigidBodySimulationSpace space) {
@@ -73,7 +73,8 @@ public final class RigidBodyNodeGameTest {
             PhysicsAsset asset = PhysicsAssetGenerator.generate(skeleton, model.meshes(), generator);
             for (PhysicsBody body : asset.bodies) {
                 body.physicsType = body.bone.equals("head") ? PhysicsType.KINEMATIC : PhysicsType.SIMULATED;
-                // UE's damping (0.01, 0) leaves a pendulum swinging for many seconds; a hanging chain's swing is its bodies'
+                // UE's damping (0.01, 0) leaves a pendulum swinging for many seconds; a hanging chain's swing is its
+                // bodies'
                 // linear speed, so it is the linear damping that settles it in a test's three
                 body.linearDamping = 3f;
                 body.angularDamping = 1f;
@@ -88,8 +89,8 @@ public final class RigidBodyNodeGameTest {
             time += FRAME;
             feed.time = time;
             feed.anchor.set(Math.floor(at.x), Math.floor(at.y), Math.floor(at.z));
-            feed.rigToAnchor.translation((float) (at.x - feed.anchor.x), (float) (at.y - feed.anchor.y),
-                    (float) (at.z - feed.anchor.z));
+            feed.rigToAnchor.translation(
+                    (float) (at.x - feed.anchor.x), (float) (at.y - feed.anchor.y), (float) (at.z - feed.anchor.z));
             feed.sample(feed.anchor, feed.rigToAnchor, time);
             feed.frameSeconds = FRAME;
             sim.gather(settings, feed);
@@ -120,7 +121,9 @@ public final class RigidBodyNodeGameTest {
         Vector3f offset(String bone) {
             int joint = skeleton.indexOf(bone);
             int slot = out.slot(joint);
-            Vector3f now = slot >= 0 ? out.transform(slot).getTranslation(new Vector3f()) : input.matrix(joint).getTranslation(new Vector3f());
+            Vector3f now = slot >= 0
+                    ? out.transform(slot).getTranslation(new Vector3f())
+                    : input.matrix(joint).getTranslation(new Vector3f());
             return now.sub(input.matrix(joint).getTranslation(new Vector3f()));
         }
 
@@ -135,9 +138,14 @@ public final class RigidBodyNodeGameTest {
     public static void inWorldSpaceTheBraidTrailsTheHeadAndHangsBackDown(GameTestHelper helper) {
         try (Run run = new Run(RigidBodySimulationSpace.WorldSpace)) {
             run.frame();
-            assertTrue(helper, "the first frame is the animation: " + run.offset("braid_5"), run.offset("braid_5").length() < 1e-3f);
-            assertTrue(helper, "only the simulated bones are written", run.written("braid_1") && run.written("braid_5")
-                    && !run.written("head"));
+            assertTrue(
+                    helper,
+                    "the first frame is the animation: " + run.offset("braid_5"),
+                    run.offset("braid_5").length() < 1e-3f);
+            assertTrue(
+                    helper,
+                    "only the simulated bones are written",
+                    run.written("braid_1") && run.written("braid_5") && !run.written("head"));
             // six blocks a second along +x for a third of a second
             run.frames(20, 0.1);
             Vector3f trailing = run.offset("braid_5");
@@ -148,19 +156,22 @@ public final class RigidBodyNodeGameTest {
                 path.append(' ').append(run.offset("braid_5").x).append('/').append(run.offset("braid_1").x);
             }
             Vector3f hanging = run.offset("braid_5");
-            assertTrue(helper, "standing still it hangs back down: " + hanging + " path" + path, hanging.length() < 0.05f);
+            assertTrue(
+                    helper, "standing still it hangs back down: " + hanging + " path" + path, hanging.length() < 0.05f);
         }
         helper.succeed();
     }
 
     @GameTest(template = "empty", batch = "es_rigid_body_component")
     @PrefixGameTestTemplate(false)
-    public static void inComponentSpaceTheBraidMovesWithTheBodyUnlessTheSpaceSettingsGiveTheMovingBack(GameTestHelper helper) {
+    public static void inComponentSpaceTheBraidMovesWithTheBodyUnlessTheSpaceSettingsGiveTheMovingBack(
+            GameTestHelper helper) {
         try (Run run = new Run(RigidBodySimulationSpace.ComponentSpace)) {
             run.frame();
             run.frames(20, 0.1);
             Vector3f carried = run.offset("braid_5");
-            assertTrue(helper, "with World Alpha 0 it moves as one with the body: " + carried, carried.length() < 0.02f);
+            assertTrue(
+                    helper, "with World Alpha 0 it moves as one with the body: " + carried, carried.length() < 0.02f);
         }
         try (Run run = new Run(RigidBodySimulationSpace.ComponentSpace)) {
             run.settings.simSpaceWorldAlpha = 1;
@@ -200,16 +211,22 @@ public final class RigidBodyNodeGameTest {
         // the feet at the stone's bottom: the braid's tip, hanging to 0.69 above them, is in the stone
         try (Run run = new Run(RigidBodySimulationSpace.WorldSpace).in(helper, new Vec3(1.5, 4, 1.5))) {
             run.frames(120, 0);
-            // straight up, nothing to tip it over: the braid is squeezed rather than folded, so the tip rises less than the
+            // straight up, nothing to tip it over: the braid is squeezed rather than folded, so the tip rises less than
+            // the
             // stone's top is above it — through it, it would be where it hangs
             Vector3f lifted = run.offset("braid_5");
             assertTrue(helper, "the stone pushes the tip up: " + lifted, lifted.y > 0.1f);
-            assertTrue(helper, "the stone came in as sections: " + run.sim.stats(), run.sim.stats().terrainSections() > 0);
+            assertTrue(
+                    helper,
+                    "the stone came in as sections: " + run.sim.stats(),
+                    run.sim.stats().terrainSections() > 0);
         }
         try (Run run = new Run(RigidBodySimulationSpace.WorldSpace).in(helper, new Vec3(1.5, 4, 1.5))) {
             run.settings.enableWorldGeometry = false;
             run.frames(120, 0);
-            assertTrue(helper, "without world geometry it hangs through: " + run.offset("braid_5"),
+            assertTrue(
+                    helper,
+                    "without world geometry it hangs through: " + run.offset("braid_5"),
                     Math.abs(run.offset("braid_5").y) < 0.05f);
         }
         // outside the one-block area the framework clears: left, the stone is in the next test's way
@@ -232,7 +249,9 @@ public final class RigidBodyNodeGameTest {
         try (Run run = new Run(RigidBodySimulationSpace.WorldSpace).in(helper, new Vec3(1.5, 4, 1.5))) {
             run.feed.host = stand;
             run.frames(120, 0);
-            assertTrue(helper, "the host's own box is not met: " + run.offset("braid_5"),
+            assertTrue(
+                    helper,
+                    "the host's own box is not met: " + run.offset("braid_5"),
                     run.offset("braid_5").length() < 0.03f);
         }
         stand.discard();
@@ -245,13 +264,16 @@ public final class RigidBodyNodeGameTest {
         clear(helper, 4);
         // the stand's place again, a box of MineBox3D's level physics there instead
         Vec3 at = helper.absoluteVec(new Vec3(1.3, 5, 1.5 - 0.31));
-        Body box = LevelPhysics.of(helper.getLevel()).createBody(new BodyDef().type(BodyType.STATIC).position(at.x, at.y, at.z));
+        Body box = LevelPhysics.of(helper.getLevel())
+                .createBody(new BodyDef().type(BodyType.STATIC).position(at.x, at.y, at.z));
         try {
             box.createShape(new ShapeDef(), Geometry.Box.of(0.25f, 1f, 0.25f));
             try (Run run = new Run(RigidBodySimulationSpace.WorldSpace).in(helper, new Vec3(1.5, 4, 1.5))) {
                 run.frames(120, 0);
                 Vector3f pushed = run.offset("braid_5");
-                assertTrue(helper, "pushed out along +x by the box's copy: " + pushed + " " + run.sim.stats(),
+                assertTrue(
+                        helper,
+                        "pushed out along +x by the box's copy: " + pushed + " " + run.sim.stats(),
                         pushed.x > 0.05f && run.sim.stats().bodyCopies() == 1);
             }
         } finally {
@@ -268,14 +290,19 @@ public final class RigidBodyNodeGameTest {
             run.frames(20, 0.1);
             int held = RigidBodySimulation.liveWorlds();
             assertTrue(helper, "simulating, it holds a world", run.sim.isRunning() && held > 0);
-            // what the client's frame driver does every frame, seen or not: five seconds of the world's time pass unevaluated
+            // what the client's frame driver does every frame, seen or not: five seconds of the world's time pass
+            // unevaluated
             com.lowdragmc.entitystudio.runtime.prefab.FrameTime.advanceWorld(6f);
             RigidBodySimulation.sweepIdle();
-            assertTrue(helper, "idle, its world is given back: " + RigidBodySimulation.liveWorlds() + " of " + held,
+            assertTrue(
+                    helper,
+                    "idle, its world is given back: " + RigidBodySimulation.liveWorlds() + " of " + held,
                     !run.sim.isRunning() && RigidBodySimulation.liveWorlds() == held - 1);
             run.time += 6;
             run.frame();
-            assertTrue(helper, "evaluated again, made again from the animation: " + run.offset("braid_5"),
+            assertTrue(
+                    helper,
+                    "evaluated again, made again from the animation: " + run.offset("braid_5"),
                     run.sim.isRunning() && run.offset("braid_5").length() < 1e-3f);
         }
         helper.succeed();
@@ -287,12 +314,17 @@ public final class RigidBodyNodeGameTest {
         try (Run run = new Run(RigidBodySimulationSpace.WorldSpace)) {
             run.frame();
             run.frames(20, 0.1);
-            assertTrue(helper, "swinging before the gap: " + run.offset("braid_5"), run.offset("braid_5").length() > 0.05f);
+            assertTrue(
+                    helper,
+                    "swinging before the gap: " + run.offset("braid_5"),
+                    run.offset("braid_5").length() > 0.05f);
             // a second unseen (Unreal's EvaluationResetTime is a hundredth)
             run.time += 1;
             run.at.x += 3;
             run.frame();
-            assertTrue(helper, "after the gap the animation's pose again: " + run.offset("braid_5"),
+            assertTrue(
+                    helper,
+                    "after the gap the animation's pose again: " + run.offset("braid_5"),
                     run.offset("braid_5").length() < 1e-3f);
         }
         helper.succeed();

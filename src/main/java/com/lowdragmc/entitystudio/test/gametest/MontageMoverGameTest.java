@@ -1,40 +1,39 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
-import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.montage.Montage;
-import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
-import com.lowdragmc.entitystudio.core.util.WarnOnce;
-import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
-import com.lowdragmc.entitystudio.core.movement.MoveIntent;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.movement.MoveBatch;
-import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.movement.ReplayBackend;
-import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import net.minecraft.gametest.framework.GameTest;
-import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprint;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.montageSlotBlueprint;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.rootMotionClip;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.tick;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.MoveIntent;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MoveBatch;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.ReplayBackend;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import java.util.List;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A montage's root motion on an entity that has a mover (doc 24 §4.4): the travel becomes a
@@ -79,27 +78,42 @@ public class MontageMoverGameTest {
      * shape a player described as "翻滚完会往回闪现一小段".
      */
     private static Clip outAndBack(String name, float dx) {
-        var travel = new com.lowdragmc.entitystudio.core.clip.Track("root",
+        var travel = new com.lowdragmc.entitystudio.core.clip.Track(
+                "root",
                 com.lowdragmc.entitystudio.core.clip.TrackPath.TRANSLATION,
                 com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                new float[]{0f, 0.5f, 1f},
-                new float[]{0f, 0f, 0f, dx, 0f, 0f, 0f, 0f, 0f});
-        return new Clip(name, 1f, false, new com.lowdragmc.entitystudio.core.clip.Track[0],
-                Clip.NO_NOTIFIES,
-                new com.lowdragmc.entitystudio.core.clip.RootMotionTrack(travel, 1f))
+                new float[] {0f, 0.5f, 1f},
+                new float[] {0f, 0f, 0f, dx, 0f, 0f, 0f, 0f, 0f});
+        return new Clip(
+                        name,
+                        1f,
+                        false,
+                        new com.lowdragmc.entitystudio.core.clip.Track[0],
+                        Clip.NO_NOTIFIES,
+                        new com.lowdragmc.entitystudio.core.clip.RootMotionTrack(travel, 1f))
                 .withRootMotionEnabled(true);
     }
 
     /** Two sections, a lunge then a retreat, not linked: what a dodge with a forward and a back section is. */
     private static Montage lungeThenRetreat(Clip lunge, Clip retreat) {
-        return new Montage("lunge_then_retreat", Montage.DEFAULT_GROUP,
-                java.util.List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, java.util.List.of(
-                        new com.lowdragmc.entitystudio.core.montage.MontageSegment(lunge.name(), 0f, 1f),
-                        new com.lowdragmc.entitystudio.core.montage.MontageSegment(retreat.name(), 1f, 1f)))),
-                java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSection("F", 0f),
+        return new Montage(
+                "lunge_then_retreat",
+                Montage.DEFAULT_GROUP,
+                java.util.List.of(new MontageSlotTrack(
+                        MontageSlotTrack.DEFAULT_SLOT,
+                        java.util.List.of(
+                                new com.lowdragmc.entitystudio.core.montage.MontageSegment(lunge.name(), 0f, 1f),
+                                new com.lowdragmc.entitystudio.core.montage.MontageSegment(retreat.name(), 1f, 1f)))),
+                java.util.List.of(
+                        new com.lowdragmc.entitystudio.core.montage.MontageSection("F", 0f),
                         new com.lowdragmc.entitystudio.core.montage.MontageSection("B", 1f)),
-                ESGameTestHelpers.noBlend(), ESGameTestHelpers.noBlend(),
-                -1f, true, "", 0, new com.lowdragmc.entitystudio.core.notify.NotifyEvent[0]);
+                ESGameTestHelpers.noBlend(),
+                ESGameTestHelpers.noBlend(),
+                -1f,
+                true,
+                "",
+                0,
+                new com.lowdragmc.entitystudio.core.notify.NotifyEvent[0]);
     }
 
     /** A pig whose body carries both a mover and the slot blueprint, on one tree. */
@@ -117,8 +131,11 @@ public class MontageMoverGameTest {
             living.yBodyRot = 0f;
             living.yBodyRotO = 0f;
         }
-        var component = giveBlueprint(pig, slotBlueprint(),
-                clipLibrary(ref -> {
+        var component = giveBlueprint(
+                pig,
+                slotBlueprint(),
+                clipLibrary(
+                        ref -> {
                             if ("idle".equals(ref)) {
                                 return constX("idle", "spine", 1f, 1f, true);
                             }
@@ -161,8 +178,15 @@ public class MontageMoverGameTest {
 
         int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true);
         assertTrue(helper, "the montage started", id > 0);
-        assertEq(helper, "a root-motion move was queued on the mover", 1, mover.state().layered.size());
-        assertTrue(helper, "and it is the montage's", mover.state().layered.moves().getFirst() instanceof MontageRootMotionMove);
+        assertEq(
+                helper,
+                "a root-motion move was queued on the mover",
+                1,
+                mover.state().layered.size());
+        assertTrue(
+                helper,
+                "and it is the montage's",
+                mover.state().layered.moves().getFirst() instanceof MontageRootMotionMove);
 
         for (int i = 0; i < 10; i++) {
             frameThenTick(pigOf);
@@ -174,11 +198,19 @@ public class MontageMoverGameTest {
         // that MontageRootMotionMoveTest cannot — whether the yaw the move is handed is the BODY's
         // — and it is exactly what a magnitude throws away: a lunge in any direction is 2 blocks.
         // Facing +z (yaw 0), the model's +x points along the world's −x.
-        assertEq(helper, "half a second of a four-block-per-second lunge, along −x because the body faces +z",
-                -2f, (float) dx, 0.25f);
+        assertEq(
+                helper,
+                "half a second of a four-block-per-second lunge, along −x because the body faces +z",
+                -2f,
+                (float) dx,
+                0.25f);
         assertEq(helper, "and nothing sideways", 0f, (float) dz, 0.2f);
-        assertEq(helper, "the mesh did not also walk off inside its prefab", localBefore,
-                owner.transform().localPosition().x, 1e-4f);
+        assertEq(
+                helper,
+                "the mesh did not also walk off inside its prefab",
+                localBefore,
+                owner.transform().localPosition().x,
+                1e-4f);
 
         for (int i = 0; i < 12; i++) {
             frameThenTick(pigOf);
@@ -187,10 +219,17 @@ public class MontageMoverGameTest {
         // ⚠️ This montage has auto blend-out off, so it PARKS at its end rather than ending — the
         // bridge's cancel never runs here. What empties the group is the move's own duration, and
         // that is what this line proves. The bridge's cancel has its own test below.
-        assertTrue(helper, "the montage is parked at its end, not ended",
+        assertTrue(
+                helper,
+                "the montage is parked at its end, not ended",
                 !component.montages().instances().isEmpty());
-        assertTrue(helper, "and the move expired on its own duration", mover.state().layered.isEmpty());
-        assertTrue(helper, "and the body stopped rather than sliding on: " + mover.state().horizontalSpeed(),
+        assertTrue(
+                helper,
+                "and the move expired on its own duration",
+                mover.state().layered.isEmpty());
+        assertTrue(
+                helper,
+                "and the body stopped rather than sliding on: " + mover.state().horizontalSpeed(),
                 mover.state().horizontalSpeed() < 0.5f);
         helper.succeed();
     }
@@ -208,21 +247,30 @@ public class MontageMoverGameTest {
         MovementComponent mover = ESEntityRuntime.mover(pigOf);
         double x0 = pigOf.getX();
         com.lowdragmc.entitystudio.core.montage.DynamicMontage recipe =
-                new com.lowdragmc.entitystudio.core.montage.DynamicMontage(lunge.name(), MontageSlotTrack.DEFAULT_SLOT,
-                        0f, 0f, 0.5f);
-        Montage montage = component.owner().tree().assets().get(
-                com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.MONTAGE, recipe.ref());
+                new com.lowdragmc.entitystudio.core.montage.DynamicMontage(
+                        lunge.name(), MontageSlotTrack.DEFAULT_SLOT, 0f, 0f, 0.5f);
+        Montage montage = component
+                .owner()
+                .tree()
+                .assets()
+                .get(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.MONTAGE, recipe.ref());
         assertTrue(helper, "the library made it of the clip", montage != null);
         int id = component.montages().play(montage, recipe.ref(), 1f, 0f, true);
         assertTrue(helper, "the montage started", id > 0);
-        assertTrue(helper, "⭐ a root-motion move was queued on the mover for it", mover.state().layered.size() == 1
-                && mover.state().layered.moves().getFirst() instanceof MontageRootMotionMove);
+        assertTrue(
+                helper,
+                "⭐ a root-motion move was queued on the mover for it",
+                mover.state().layered.size() == 1
+                        && mover.state().layered.moves().getFirst() instanceof MontageRootMotionMove);
         for (int i = 0; i < 20; i++) {
             frameThenTick(pigOf);
         }
         // facing +z, the model's +x points along the world's −x
         assertEq(helper, "⭐ half a play of a four-block lunge: two blocks", -2f, (float) (pigOf.getX() - x0), 0.3f);
-        assertTrue(helper, "and the move gone once it has carried it all", mover.state().layered.isEmpty());
+        assertTrue(
+                helper,
+                "and the move gone once it has carried it all",
+                mover.state().layered.isEmpty());
         helper.succeed();
     }
 
@@ -249,33 +297,53 @@ public class MontageMoverGameTest {
             segments.add(new com.lowdragmc.entitystudio.core.montage.MontageSegment(lunge.name(), i, 1f));
             sections.add(new com.lowdragmc.entitystudio.core.montage.MontageSection("S" + i, i));
         }
-        Montage montage = new Montage("four_lunges", Montage.DEFAULT_GROUP,
-                java.util.List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)), sections,
+        Montage montage = new Montage(
+                "four_lunges",
+                Montage.DEFAULT_GROUP,
+                java.util.List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
+                sections,
                 ESGameTestHelpers.noBlend(),
-                new com.lowdragmc.entitystudio.core.montage.MontageBlend(0.1f,
-                        com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0, new com.lowdragmc.entitystudio.core.notify.NotifyEvent[0]);
+                new com.lowdragmc.entitystudio.core.montage.MontageBlend(
+                        0.1f, com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.LINEAR, ""),
+                -1f,
+                true,
+                "",
+                0,
+                new com.lowdragmc.entitystudio.core.notify.NotifyEvent[0]);
         var component = onAMovingPig(helper, lunge, montage);
         MovementComponent mover = ESEntityRuntime.mover(pigOf);
         double x0 = pigOf.getX();
 
         int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true);
         assertTrue(helper, "the montage started", id > 0);
-        assertTrue(helper, "and queued its move", mover.state().layered.moves().stream().anyMatch(m -> m instanceof MontageRootMotionMove));
+        assertTrue(
+                helper,
+                "and queued its move",
+                mover.state().layered.moves().stream().anyMatch(m -> m instanceof MontageRootMotionMove));
         int calls = 0;
         while (!component.montages().instances().isEmpty() && calls < 120) {
             frameThenTick(pigOf);
             calls++;
         }
-        assertTrue(helper, "the first section ran out and the montage ended on its own, after " + calls + " calls", calls < 120);
-        assertTrue(helper, "the move went with it rather than living on the asset's length: " + mover.state().layered.moves(),
+        assertTrue(
+                helper,
+                "the first section ran out and the montage ended on its own, after " + calls + " calls",
+                calls < 120);
+        assertTrue(
+                helper,
+                "the move went with it rather than living on the asset's length: "
+                        + mover.state().layered.moves(),
                 mover.state().layered.moves().stream().noneMatch(m -> m instanceof MontageRootMotionMove));
         double whenItEnded = pigOf.getX() - x0;
         for (int i = 0; i < 30; i++) {
             frameThenTick(pigOf);
         }
-        assertEq(helper, "and the body stayed where the first section left it: the other sections' travel was not played into it",
-                (float) whenItEnded, (float) (pigOf.getX() - x0), 0.3f);
+        assertEq(
+                helper,
+                "and the body stayed where the first section left it: the other sections' travel was not played into it",
+                (float) whenItEnded,
+                (float) (pigOf.getX() - x0),
+                0.3f);
         helper.succeed();
     }
 
@@ -293,8 +361,9 @@ public class MontageMoverGameTest {
         }
         assertEq(helper, "the move is running", 1, mover.state().layered.size());
         component.montages().stop(0f, montage);
-        frameThenTick(pigOf);   // the stop terminates on the next advance, whose join fires Ended
-        assertTrue(helper, "the montage is gone", component.montages().instances().isEmpty());
+        frameThenTick(pigOf); // the stop terminates on the next advance, whose join fires Ended
+        assertTrue(
+                helper, "the montage is gone", component.montages().instances().isEmpty());
         assertTrue(helper, "and so is its move", mover.state().layered.isEmpty());
         helper.succeed();
     }
@@ -318,22 +387,34 @@ public class MontageMoverGameTest {
         for (int i = 0; i < 4; i++) {
             frameThenTick(pigOf);
         }
-        assertEq(helper, "the lunge is carrying the body", 1, mover.state().layered.size());
+        assertEq(
+                helper,
+                "the lunge is carrying the body",
+                1,
+                mover.state().layered.size());
 
         // to the retreat, and cut, in one frame — with a blend-out long enough to outlast a few ticks
         assertTrue(helper, "it jumped", component.montages().jumpToSection("B", montage));
         component.montages().stop(0.3f, montage);
         double x0 = pigOf.getX();
         frameThenTick(pigOf);
-        assertTrue(helper, "the montage is still blending out", !component.montages().instances().isEmpty());
+        assertTrue(
+                helper,
+                "the montage is still blending out",
+                !component.montages().instances().isEmpty());
         // the lunge's, cut, may still be leaving through the group's flush; one anchored at the retreat may not exist
-        assertTrue(helper, "nothing was re-anchored at the section it jumped to: " + mover.state().layered.moves(),
-                mover.state().layered.moves().stream().noneMatch(m -> m instanceof MontageRootMotionMove move
-                        && move.startPosition >= 1f));
+        assertTrue(
+                helper,
+                "nothing was re-anchored at the section it jumped to: "
+                        + mover.state().layered.moves(),
+                mover.state().layered.moves().stream()
+                        .noneMatch(m -> m instanceof MontageRootMotionMove move && move.startPosition >= 1f));
         for (int i = 0; i < 3; i++) {
             frameThenTick(pigOf);
         }
-        assertTrue(helper, "and none of its travel is left, the montage still blending out: "
+        assertTrue(
+                helper,
+                "and none of its travel is left, the montage still blending out: "
                         + mover.state().layered.moves(),
                 !component.montages().instances().isEmpty()
                         && mover.state().layered.moves().stream().noneMatch(m -> m instanceof MontageRootMotionMove));
@@ -362,7 +443,9 @@ public class MontageMoverGameTest {
         int id = component.montages().play(montage, MONTAGE_REF, 1f, montage.sectionStart(1), true);
         assertTrue(helper, "the montage started", id > 0);
         MontageRootMotionMove move = (MontageRootMotionMove) mover.state().layered.moves().stream()
-                .filter(m -> m instanceof MontageRootMotionMove).findFirst().orElse(null);
+                .filter(m -> m instanceof MontageRootMotionMove)
+                .findFirst()
+                .orElse(null);
         assertTrue(helper, "and queued its move", move != null);
         assertEq(helper, "anchored at the section it started in, not at 0", 1f, move.startPosition, 1e-4f);
         for (int i = 0; i < 10; i++) {
@@ -399,7 +482,9 @@ public class MontageMoverGameTest {
         // the section change is dispatched with the next advance; the tick after that runs the new move
         frameThenTick(pigOf);
         MontageRootMotionMove move = (MontageRootMotionMove) mover.state().layered.moves().stream()
-                .filter(m -> m instanceof MontageRootMotionMove).findFirst().orElse(null);
+                .filter(m -> m instanceof MontageRootMotionMove)
+                .findFirst()
+                .orElse(null);
         assertTrue(helper, "one move, re-anchored: " + mover.state().layered.moves(), move != null);
         assertEq(helper, "at the retreat's start", 1f, move.startPosition, 0.1f);
         double beforeRetreat = pigOf.getX() - x0;
@@ -441,17 +526,20 @@ public class MontageMoverGameTest {
         }
         // Facing +z (yaw 0), the model's +x points along the world's −x: the lunge goes world −x.
         double atFullRate = x0 - pigOf.getX();
-        assertTrue(helper, "the lunge carried the body at full rate first: " + atFullRate,
-                atFullRate > 0.5);
+        assertTrue(helper, "the lunge carried the body at full rate first: " + atFullRate, atFullRate > 0.5);
 
         assertTrue(helper, "the rate was set", component.montages().setPlayRate(0.25f, montage));
         MontageRootMotionMove move = (MontageRootMotionMove) mover.state().layered.moves().stream()
-                .filter(m -> m instanceof MontageRootMotionMove).findFirst().orElse(null);
+                .filter(m -> m instanceof MontageRootMotionMove)
+                .findFirst()
+                .orElse(null);
         assertTrue(helper, "one move, re-anchored: " + mover.state().layered.moves(), move != null);
         assertEq(helper, "carrying the new rate", 0.25f, move.playRate, 1e-4f);
         // ⚠️ And anchored where the playhead IS. A move that kept the old anchor and only took the
         // new rate would read the montage from the beginning again at a quarter speed.
-        assertTrue(helper, "and anchored at the playhead, not back at 0: " + move.startPosition,
+        assertTrue(
+                helper,
+                "and anchored at the playhead, not back at 0: " + move.startPosition,
                 move.startPosition > 0.05f);
 
         double beforeSlow = pigOf.getX();
@@ -460,8 +548,9 @@ public class MontageMoverGameTest {
         }
         double atQuarterRate = beforeSlow - pigOf.getX();
         // a quarter of the rate over the same ticks: a quarter of the ground, within a tick's worth
-        assertTrue(helper, "and then it travelled about a quarter as far: " + atFullRate + " then "
-                        + atQuarterRate,
+        assertTrue(
+                helper,
+                "and then it travelled about a quarter as far: " + atFullRate + " then " + atQuarterRate,
                 atQuarterRate < atFullRate * 0.5 && atQuarterRate > 0.0);
         helper.succeed();
     }
@@ -494,22 +583,27 @@ public class MontageMoverGameTest {
         // both halves of what requestMontageMove answers for, and the shape a driving player has.
         // Without the producer it declines and the caller queues the move itself — a different code
         // path, and the one this test is not about.
-        component.owner().addComponent(
-                new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
+        component.owner().addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
         mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
 
-        assertTrue(helper, "the stream took the start",
+        assertTrue(
+                helper,
+                "the stream took the start",
                 mover.requestMontageMove(MontageMoveIntentBlock.START, MONTAGE_REF, 0f, 1f));
-        assertTrue(helper, "and it took the cancel that arrived after it",
+        assertTrue(
+                helper,
+                "and it took the cancel that arrived after it",
                 mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, "", 0f, 1f));
         tick(pigOf);
-        assertTrue(helper, "the travel the START asked for is carrying the body: "
-                + mover.state().layered.moves(), montageMove(mover) != null);
+        assertTrue(
+                helper,
+                "the travel the START asked for is carrying the body: "
+                        + mover.state().layered.moves(),
+                montageMove(mover) != null);
 
         // ⚠️ and a CANCEL on a tick of its own still ends it — the rule is about one tick, not
         // about cancels being ignored
-        assertTrue(helper, "a cancel of its own",
-                mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, "", 0f, 1f));
+        assertTrue(helper, "a cancel of its own", mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, "", 0f, 1f));
         tick(pigOf);
         assertTrue(helper, "which ended it", montageMove(mover) == null);
         helper.succeed();
@@ -534,11 +628,12 @@ public class MontageMoverGameTest {
         Montage montage = lungeThenRetreat(lunge, retreat);
         var component = onAMovingPig(helper, montage, lunge, retreat);
         MovementComponent mover = ESEntityRuntime.mover(pigOf);
-        component.owner().addComponent(
-                new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
+        component.owner().addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
         mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
 
-        assertTrue(helper, "the stream took a start",
+        assertTrue(
+                helper,
+                "the stream took a start",
                 mover.requestMontageMove(MontageMoveIntentBlock.START, MONTAGE_REF, 0f, 1f, 0f, 5));
         tick(pigOf);
         assertTrue(helper, "which carries the body", montageMove(mover) != null);
@@ -547,14 +642,20 @@ public class MontageMoverGameTest {
         mover.requestMontageMove(MontageMoveIntentBlock.START, MONTAGE_REF, 1f, 1f, 0f, 5);
         mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, MONTAGE_REF, 0f, 1f, 0f, 5);
         tick(pigOf);
-        assertTrue(helper, "the cut won, and nothing of the montage's carries the body: "
-                + mover.state().layered.moves(), montageMove(mover) == null);
+        assertTrue(
+                helper,
+                "the cut won, and nothing of the montage's carries the body: "
+                        + mover.state().layered.moves(),
+                montageMove(mover) == null);
 
         // ⚠️ the control: a cut of another play — another key — still gives way to the START
         mover.requestMontageMove(MontageMoveIntentBlock.START, MONTAGE_REF, 0f, 1f, 0f, 9);
         mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, MONTAGE_REF, 0f, 1f, 0f, 8);
         tick(pigOf);
-        assertTrue(helper, "another play's cut did not take the new travel: " + mover.state().layered.moves(),
+        assertTrue(
+                helper,
+                "another play's cut did not take the new travel: "
+                        + mover.state().layered.moves(),
                 montageMove(mover) != null);
         helper.succeed();
     }
@@ -579,12 +680,13 @@ public class MontageMoverGameTest {
         MovementComponent mover = ESEntityRuntime.mover(pigOf);
         // something producing input, with nothing to say — a driver standing still — on the copy
         // predicting its own body
-        component.owner().addComponent(
-                new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
+        component.owner().addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
         mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
         double x0 = pigOf.getX();
 
-        assertTrue(helper, "the stream took the start",
+        assertTrue(
+                helper,
+                "the stream took the start",
                 mover.requestMontageMove(MontageMoveIntentBlock.START, MONTAGE_REF, 0f, 1f, 0f, KEY));
         for (int i = 0; i < 6; i++) {
             tick(pigOf);
@@ -593,8 +695,7 @@ public class MontageMoverGameTest {
         MontageRootMotionMove move = montageMove(mover);
         assertTrue(helper, "the travel is running", move != null);
         assertEq(helper, "for six ticks, not started afresh on each: " + move, 0.3f, move.elapsed, 1e-4f);
-        assertTrue(helper, "and it carried the body the lunge's way: " + (pigOf.getX() - x0),
-                pigOf.getX() - x0 < -0.8);
+        assertTrue(helper, "and it carried the body the lunge's way: " + (pigOf.getX() - x0), pigOf.getX() - x0 < -0.8);
         helper.succeed();
     }
 
@@ -631,8 +732,11 @@ public class MontageMoverGameTest {
         MoveIntent late = new MoveIntent(2);
         late.block(MontageMoveIntentBlock.TYPE).cancel("some_other_dodge");
         tickWith(mover, late);
-        assertTrue(helper, "the attack's travel survived somebody else's exit: "
-                + mover.state().layered.moves(), montageMove(mover) != null);
+        assertTrue(
+                helper,
+                "the attack's travel survived somebody else's exit: "
+                        + mover.state().layered.moves(),
+                montageMove(mover) != null);
 
         // ⚠️ and the attack's OWN exit still ends it, or this would be a fix that never cancels
         MoveIntent mine = new MoveIntent(3);
@@ -691,8 +795,11 @@ public class MontageMoverGameTest {
         for (int i = 0; i < 3; i++) {
             tick(pigOf);
         }
-        assertTrue(helper, "the owner's travel survived a montage it never belonged to: "
-                + mover.state().layered.moves(), montageMove(mover) != null);
+        assertTrue(
+                helper,
+                "the owner's travel survived a montage it never belonged to: "
+                        + mover.state().layered.moves(),
+                montageMove(mover) != null);
         helper.succeed();
     }
 
@@ -758,7 +865,9 @@ public class MontageMoverGameTest {
             tickWith(mover, new MoveIntent(seq));
         }
         double carried = pigOf.getX() - x0;
-        assertTrue(helper, "and the body travelled the lunge's way with no montage playing here: " + carried,
+        assertTrue(
+                helper,
+                "and the body travelled the lunge's way with no montage playing here: " + carried,
                 carried < -1.0);
 
         tickWith(mover, cancelRequest(11));
@@ -778,9 +887,17 @@ public class MontageMoverGameTest {
      * queue and the solver, not the packet.
      */
     private static void receiveAndTick(MovementComponent mover, MoveIntent request) {
-        mover.prediction().receive(new MoveBatch(1, List.of(request), pigOf.getX(), pigOf.getY(),
-                pigOf.getZ(), mover.state().yaw, mover.state().modeId,
-                MoveBatch.trackOf(mover.state()), MoveBatch.modifiersOf(mover.state())));
+        mover.prediction()
+                .receive(new MoveBatch(
+                        1,
+                        List.of(request),
+                        pigOf.getX(),
+                        pigOf.getY(),
+                        pigOf.getZ(),
+                        mover.state().yaw,
+                        mover.state().modeId,
+                        MoveBatch.trackOf(mover.state()),
+                        MoveBatch.modifiersOf(mover.state())));
         tick(pigOf);
     }
 
@@ -803,10 +920,12 @@ public class MontageMoverGameTest {
         assertTrue(helper, "the stream is live", mover.isSteeredByRequests());
         double x0 = pigOf.getX();
 
-        int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true, KEY);   // a key: predicted
+        int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true, KEY); // a key: predicted
         assertTrue(helper, "the montage plays", id > 0);
         receiveAndTick(mover, new MoveIntent(2));
-        assertTrue(helper, "the server queued nothing for it: " + mover.state().layered.moves(),
+        assertTrue(
+                helper,
+                "the server queued nothing for it: " + mover.state().layered.moves(),
                 montageMove(mover) == null);
         assertEq(helper, "and the body stood still", 0f, (float) (pigOf.getX() - x0), 1e-3f);
 
@@ -817,7 +936,10 @@ public class MontageMoverGameTest {
         for (int seq = 4; seq < 27; seq++) {
             receiveAndTick(mover, new MoveIntent(seq));
         }
-        assertTrue(helper, "the montage has run out", component.montages().instances().isEmpty());
+        assertTrue(
+                helper,
+                "the montage has run out",
+                component.montages().instances().isEmpty());
         // ⚠️⚠️⚠️ And the travel is STILL THERE, on purpose. This used to assert the opposite — the
         // montage's absence ended the move — and that is the bug this file's subject was rewritten
         // for: the mesh's montage is not the same clock on the two ends, so ending on it made one
@@ -829,8 +951,12 @@ public class MontageMoverGameTest {
         for (int seq = 27; seq < 33; seq++) {
             receiveAndTick(mover, new MoveIntent(seq));
         }
-        assertEq(helper, "but it carries the body nowhere past its section's edge",
-                0f, (float) (pigOf.getX() - parked), 0.05f);
+        assertEq(
+                helper,
+                "but it carries the body nowhere past its section's edge",
+                0f,
+                (float) (pigOf.getX() - parked),
+                0.05f);
         // and the owner's cancel, when it comes, is what takes it away — on the tick it names
         receiveAndTick(mover, cancelRequest(33));
         assertTrue(helper, "the owner's cancel ends it", montageMove(mover) == null);
@@ -868,7 +994,7 @@ public class MontageMoverGameTest {
         MovementComponent mover = ESEntityRuntime.mover(pigOf);
         receiveAndTick(mover, new MoveIntent(1));
 
-        int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true, KEY);   // a key: predicted
+        int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true, KEY); // a key: predicted
         receiveAndTick(mover, startRequest(2, 0f));
         assertTrue(helper, "the owner's request installed the travel", montageMove(mover) != null);
         double x0 = pigOf.getX();
@@ -884,13 +1010,17 @@ public class MontageMoverGameTest {
         for (int seq = 8; seq < 16; seq++) {
             receiveAndTick(mover, new MoveIntent(seq));
         }
-        assertTrue(helper, "the montage has gone", component.montages().instances().isEmpty());
-        assertTrue(helper, "and the travel has not: " + mover.state().layered.moves(),
-                montageMove(mover) != null);
+        assertTrue(
+                helper, "the montage has gone", component.montages().instances().isEmpty());
+        assertTrue(helper, "and the travel has not: " + mover.state().layered.moves(), montageMove(mover) != null);
         double perTickAfter = (pigOf.getX() - beforeTheCut) / 8.0;
-        assertEq(helper, "the cut changed the rate the body travels at: " + perTickBefore
-                        + " a tick before it, " + perTickAfter + " after",
-                (float) perTickBefore, (float) perTickAfter, 1e-3f);
+        assertEq(
+                helper,
+                "the cut changed the rate the body travels at: " + perTickBefore + " a tick before it, " + perTickAfter
+                        + " after",
+                (float) perTickBefore,
+                (float) perTickAfter,
+                1e-3f);
 
         // and the exit that names a tick is what ends it, as it does everywhere else in this file
         receiveAndTick(mover, cancelRequest(16));
@@ -942,7 +1072,9 @@ public class MontageMoverGameTest {
         // ⚠️ The travel FADES with the picture rather than ending at the cut — see
         // MontageRootMotionMove.fadeFrom — so what must be true once the blend is over is that it
         // has gone, on its own clock, through the group's one door.
-        assertTrue(helper, "the travel outlived its own fade: " + mover.state().layered.moves(),
+        assertTrue(
+                helper,
+                "the travel outlived its own fade: " + mover.state().layered.moves(),
                 mover.state().layered.moves().isEmpty());
         /*
          * ⭐⭐⭐ <b>The fade has to ATTENUATE the rest of the clip, not deliver it.</b>
@@ -963,8 +1095,10 @@ public class MontageMoverGameTest {
          */
         float unfaded = 8f * FADE;
         double afterTheCut = Math.abs(pigOf.getX() - atTheFarPoint);
-        assertTrue(helper, "the fade delivered the clip rather than attenuating it: " + afterTheCut
-                        + " against " + unfaded + " un-faded",
+        assertTrue(
+                helper,
+                "the fade delivered the clip rather than attenuating it: " + afterTheCut + " against " + unfaded
+                        + " un-faded",
                 afterTheCut < unfaded * 0.75);
         double settled = pigOf.getX();
         for (int i = 0; i < 6; i++) {
@@ -999,9 +1133,17 @@ public class MontageMoverGameTest {
 
         receiveAndTick(mover, startRequest(1, 0f));
         MontageRootMotionMove replaced = montageMove(mover);
-        assertTrue(helper, "the owner's request replaced it rather than stacking", replaced != null && replaced != own
-                && mover.state().layered.moves().stream().filter(m -> m instanceof MontageRootMotionMove).count() == 1);
-        assertTrue(helper, "anchored afresh on the request's tick: " + replaced.elapsed, replaced.elapsed < own.elapsed);
+        assertTrue(
+                helper,
+                "the owner's request replaced it rather than stacking",
+                replaced != null
+                        && replaced != own
+                        && mover.state().layered.moves().stream()
+                                        .filter(m -> m instanceof MontageRootMotionMove)
+                                        .count()
+                                == 1);
+        assertTrue(
+                helper, "anchored afresh on the request's tick: " + replaced.elapsed, replaced.elapsed < own.elapsed);
         helper.succeed();
     }
 
@@ -1028,7 +1170,7 @@ public class MontageMoverGameTest {
         int mark = backend.latestTick();
         assertEq(helper, "the ring recorded one frame per tick", 3, mark);
         tickWith(mover, new MoveIntent(seq++));
-        tickWith(mover, startRequest(seq++, 0f));   // two ticks after the mark
+        tickWith(mover, startRequest(seq++, 0f)); // two ticks after the mark
         for (int i = 0; i < 6; i++) {
             tickWith(mover, new MoveIntent(seq++));
         }
@@ -1044,7 +1186,10 @@ public class MontageMoverGameTest {
         assertTrue(helper, "the mark was still in the ring", backend.replayFrom(mover, pigOf, mark));
         assertTrue(helper, "replayed to the same x: " + x + " vs " + pigOf.getX(), Math.abs(x - pigOf.getX()) < 1e-9);
         assertTrue(helper, "and z", Math.abs(z - pigOf.getZ()) < 1e-9);
-        assertTrue(helper, "and to the same state, the move's elapsed included", mover.state().matches(expected));
+        assertTrue(
+                helper,
+                "and to the same state, the move's elapsed included",
+                mover.state().matches(expected));
         MontageRootMotionMove replayed = montageMove(mover);
         assertTrue(helper, "with the move still running", replayed != null);
         assertEq(helper, "and at the same point in it", elapsed, replayed.elapsed, 1e-6f);
@@ -1083,7 +1228,9 @@ public class MontageMoverGameTest {
         }
         assertTrue(helper, "still inside the grace", montageMove(mover) != null);
         receiveAndTick(mover, new MoveIntent(seq++));
-        assertTrue(helper, "taken back once the grace ran out: " + mover.state().layered.moves(),
+        assertTrue(
+                helper,
+                "taken back once the grace ran out: " + mover.state().layered.moves(),
                 montageMove(mover) == null);
         assertEq(helper, "counted as taken back", 1, mover.montageClaimsCancelled());
         // ⚠️ the body being pulled back is all a player would see; the log is where it says why
@@ -1119,7 +1266,9 @@ public class MontageMoverGameTest {
         var component = onAMovingPig(helper, lunge, montage);
         MovementComponent mover = ESEntityRuntime.mover(pigOf);
         receiveAndTick(mover, new MoveIntent(1));
-        assertTrue(helper, "the server plays the montage, under a key as a predicted play is",
+        assertTrue(
+                helper,
+                "the server plays the montage, under a key as a predicted play is",
                 component.montages().play(montage, MONTAGE_REF, 1f, 0f, true, KEY) > 0);
         double x0 = pigOf.getX();
 
@@ -1167,7 +1316,9 @@ public class MontageMoverGameTest {
         var component = onAMovingPig(helper, lunge, montage);
         MovementComponent mover = ESEntityRuntime.mover(pigOf);
         receiveAndTick(mover, new MoveIntent(1));
-        assertTrue(helper, "the server plays it at half speed",
+        assertTrue(
+                helper,
+                "the server plays it at half speed",
                 component.montages().play(montage, MONTAGE_REF, 0.5f, 0f, true, KEY) > 0);
 
         receiveAndTick(mover, startRequest(2, 0f, 2f, KEY));
@@ -1199,8 +1350,7 @@ public class MontageMoverGameTest {
         assertTrue(helper, "run on the client's word", provisional != null);
         assertEq(helper, "no faster than real time until the play bears it out", 1f, provisional.playRate, 0f);
 
-        assertTrue(helper, "the play arrives",
-                component.montages().play(montage, MONTAGE_REF, 2f, 0f, true, KEY) > 0);
+        assertTrue(helper, "the play arrives", component.montages().play(montage, MONTAGE_REF, 2f, 0f, true, KEY) > 0);
         receiveAndTick(mover, new MoveIntent(3));
 
         MontageRootMotionMove borneOut = montageMove(mover);
@@ -1241,7 +1391,10 @@ public class MontageMoverGameTest {
         for (; seq < 3 + 24; seq++) {
             receiveAndTick(mover, new MoveIntent(seq));
         }
-        assertTrue(helper, "and past it the server took the travel back: " + mover.state().layered.moves(),
+        assertTrue(
+                helper,
+                "and past it the server took the travel back: "
+                        + mover.state().layered.moves(),
                 montageMove(mover) == null);
         assertEq(helper, "counted as taken back", 1, mover.montageClaimsCancelled());
         assertTrue(helper, "and said why", WarnOnce.said("montage-travel:OUTLIVED"));

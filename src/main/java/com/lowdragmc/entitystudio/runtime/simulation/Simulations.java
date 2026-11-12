@@ -5,7 +5,6 @@ import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
-import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
@@ -13,10 +12,17 @@ import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.entity.ESReloadPrefabsPayload;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -44,13 +50,6 @@ import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-
 /**
  * Simulating a prefab: into a sandbox and back out as if nothing happened (doc 63 §5.2–§5.3). The snapshot is read
  * back before the player is moved home, so the move itself resends the client everything that changed, as a trip to
@@ -60,6 +59,7 @@ public final class Simulations {
 
     /** The id the prefab is worn under in {@link SimulationMode#PLAY}. */
     public static final String MOUNT_ID = "simulation";
+
     private static final double PLACE_DISTANCE = 5;
     /** How far a body dropped into the air comes down to a floor; beyond that it is left where it was dropped. */
     private static final int PLACE_FALL = 16;
@@ -71,8 +71,7 @@ public final class Simulations {
     @Nullable
     private static ServerPlayer moving;
 
-    private Simulations() {
-    }
+    private Simulations() {}
 
     public static boolean canRead(ResourceLocation prefab) {
         return BuiltInPrefabs.has(prefab) || ESAssets.server().get(ESAssetKinds.PREFAB, prefab.toString()) != null;
@@ -92,9 +91,13 @@ public final class Simulations {
     @Nullable
     public static SandboxLevel ownSandbox(ServerPlayer player) {
         SimulationSnapshot snapshot = snapshot(player);
-        return snapshot != null && isTheServers(player) && SimulationNetwork.mayUse(player)
-                && player.level() instanceof SandboxLevel sandbox && sandbox.dimension().equals(snapshot.sandbox())
-                ? sandbox : null;
+        return snapshot != null
+                        && isTheServers(player)
+                        && SimulationNetwork.mayUse(player)
+                        && player.level() instanceof SandboxLevel sandbox
+                        && sandbox.dimension().equals(snapshot.sandbox())
+                ? sandbox
+                : null;
     }
 
     /** ⚠️ A respawn's corpse keeps the snapshot and the sandbox it died in: an editor still holding it is answered no. */
@@ -118,8 +121,8 @@ public final class Simulations {
      * @throws IllegalArgumentException when the server cannot read the prefab ({@link #canRead})
      */
     @Nullable
-    public static SandboxLevel start(ServerPlayer player, ResourceLocation prefab, SimulationMode mode,
-                                     SimulationStage stage) {
+    public static SandboxLevel start(
+            ServerPlayer player, ResourceLocation prefab, SimulationMode mode, SimulationStage stage) {
         if (!canRead(prefab)) {
             throw new IllegalArgumentException("the server cannot read prefab " + prefab);
         }
@@ -143,9 +146,18 @@ public final class Simulations {
         // the grid, the cursor and an open container empty into the inventory as the player leaves the level — so
         // before the snapshot, or what was in them is lost
         closeMenus(player);
-        var snapshot = new SimulationSnapshot(player.saveWithoutId(new CompoundTag()), transientModifiers(player),
-                player.level().dimension(), player.position(), player.getYRot(), player.getXRot(), prefab, mode, stage,
-                sandbox.dimension(), new CompoundTag());
+        var snapshot = new SimulationSnapshot(
+                player.saveWithoutId(new CompoundTag()),
+                transientModifiers(player),
+                player.level().dimension(),
+                player.position(),
+                player.getYRot(),
+                player.getXRot(),
+                prefab,
+                mode,
+                stage,
+                sandbox.dimension(),
+                new CompoundTag());
         player.setData(ESAttachments.SIMULATION, snapshot);
         // taken off in the world it was built in; it comes back with the snapshot
         unmountNow(player);
@@ -223,8 +235,12 @@ public final class Simulations {
         ServerLevel home = home(player.server, snapshot);
         if (player.isRemoved()) {
             player.setServerLevel(home);
-            player.moveTo(snapshot.position().x, snapshot.position().y, snapshot.position().z,
-                    snapshot.yRot(), snapshot.xRot());
+            player.moveTo(
+                    snapshot.position().x,
+                    snapshot.position().y,
+                    snapshot.position().z,
+                    snapshot.yRot(),
+                    snapshot.xRot());
             player.removeData(ESAttachments.SIMULATION);
         } else if (move(player, home, snapshot.position(), snapshot.yRot(), snapshot.xRot())) {
             player.removeData(ESAttachments.SIMULATION);
@@ -263,7 +279,8 @@ public final class Simulations {
 
     @Nullable
     private static ESObject read(ResourceLocation prefab) {
-        return BuiltInPrefabs.has(prefab) ? BuiltInPrefabs.instantiate(prefab)
+        return BuiltInPrefabs.has(prefab)
+                ? BuiltInPrefabs.instantiate(prefab)
                 : ESAssets.server().get(ESAssetKinds.PREFAB, prefab.toString());
     }
 
@@ -272,14 +289,18 @@ public final class Simulations {
         // ⚠️ CONTROL with nothing feeding it would hold the player still; without controls it is worn over a body
         // vanilla moves
         return root != null && root.getComponentInChildren(PlayerInputComponent.class) != null
-                ? ESMountFlags.REPLACE : ESMountFlags.ADDITIVE;
+                ? ESMountFlags.REPLACE
+                : ESMountFlags.ADDITIVE;
     }
 
     static Entity place(SandboxLevel sandbox, ResourceLocation prefab, boolean alive) {
         Vec3 start = sandbox.start();
         Vec3 forward = Vec3.directionFromRotation(0f, sandbox.startYaw());
-        BlockPos at = ground(sandbox, BlockPos.containing(start.x + forward.x * PLACE_DISTANCE, start.y,
-                start.z + forward.z * PLACE_DISTANCE), 16);
+        BlockPos at = ground(
+                sandbox,
+                BlockPos.containing(
+                        start.x + forward.x * PLACE_DISTANCE, start.y, start.z + forward.z * PLACE_DISTANCE),
+                16);
         return put(sandbox, prefab, alive, Vec3.atBottomCenterOf(at), sandbox.startYaw() + 180f);
     }
 
@@ -290,7 +311,11 @@ public final class Simulations {
     static Entity placeAt(SandboxLevel sandbox, ResourceLocation prefab, Vec3 at, Vec3 viewer) {
         BlockPos floor = ground(sandbox, BlockPos.containing(at), PLACE_FALL);
         float facing = (float) Math.toDegrees(Math.atan2(-(viewer.x - at.x), viewer.z - at.z));
-        return put(sandbox, prefab, recommend(prefab) != SimulationMode.PLACE_PROP, new Vec3(at.x, floor.getY(), at.z),
+        return put(
+                sandbox,
+                prefab,
+                recommend(prefab) != SimulationMode.PLACE_PROP,
+                new Vec3(at.x, floor.getY(), at.z),
                 facing);
     }
 
@@ -315,7 +340,8 @@ public final class Simulations {
             return;
         }
         entity.moveTo(at.x, at.y, at.z, yaw, clamped);
-        // ⚠️ a client's copy may be easing towards where the server last said it was — every 60 ticks it says so again —
+        // ⚠️ a client's copy may be easing towards where the server last said it was — every 60 ticks it says so again
+        // —
         // and would ease back there: its target moved too. A server's own body drops the target on its next tick
         entity.lerpTo(at.x, at.y, at.z, yaw, clamped, 1);
         entity.setDeltaMovement(Vec3.ZERO);
@@ -342,7 +368,8 @@ public final class Simulations {
     }
 
     private static Entity put(SandboxLevel sandbox, ResourceLocation prefab, boolean alive, Vec3 at, float facing) {
-        StudioBodied body = alive ? ESEntities.STUDIO_LIVING.get().create(sandbox)
+        StudioBodied body = alive
+                ? ESEntities.STUDIO_LIVING.get().create(sandbox)
                 : ESEntities.STUDIO_ENTITY.get().create(sandbox);
         if (body == null) {
             throw new IllegalStateException("could not create a studio entity");
@@ -476,8 +503,8 @@ public final class Simulations {
      * Takes off every modifier the snapshot does not account for — {@code AttributeInstance.load} only adds the saved
      * ones. An attribute instance made during the simulation gets its default base back.
      */
-    private static void dropModifiersNotIn(ServerPlayer player, ListTag savedAttributes,
-                                           Map<ResourceLocation, List<ResourceLocation>> transients) {
+    private static void dropModifiersNotIn(
+            ServerPlayer player, ListTag savedAttributes, Map<ResourceLocation, List<ResourceLocation>> transients) {
         Map<String, CompoundTag> before = new HashMap<>();
         for (int i = 0; i < savedAttributes.size(); i++) {
             before.put(savedAttributes.getCompound(i).getString("id"), savedAttributes.getCompound(i));
@@ -486,8 +513,11 @@ public final class Simulations {
         ListTag now = player.getAttributes().save();
         for (int i = 0; i < now.size(); i++) {
             ResourceLocation id = ResourceLocation.tryParse(now.getCompound(i).getString("id"));
-            var holder = id == null ? null : BuiltInRegistries.ATTRIBUTE.getHolder(id).orElse(null);
-            AttributeInstance instance = holder == null ? null : player.getAttributes().getInstance(holder);
+            var holder = id == null
+                    ? null
+                    : BuiltInRegistries.ATTRIBUTE.getHolder(id).orElse(null);
+            AttributeInstance instance =
+                    holder == null ? null : player.getAttributes().getInstance(holder);
             if (instance == null) {
                 continue;
             }
@@ -519,7 +549,9 @@ public final class Simulations {
 
     @Nullable
     private static AttributeInstance instance(ServerPlayer player, ResourceLocation id) {
-        return BuiltInRegistries.ATTRIBUTE.getHolder(id).map(holder -> player.getAttributes().getInstance(holder))
+        return BuiltInRegistries.ATTRIBUTE
+                .getHolder(id)
+                .map(holder -> player.getAttributes().getInstance(holder))
                 .orElse(null);
     }
 

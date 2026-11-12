@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
-
 import java.util.function.Supplier;
 
 /**

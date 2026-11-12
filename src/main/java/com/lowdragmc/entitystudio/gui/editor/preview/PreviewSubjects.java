@@ -9,17 +9,16 @@ import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
-import net.minecraft.resources.ResourceLocation;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
-import org.jetbrains.annotations.Nullable;
-
 import java.io.File;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Which subject to preview an asset on when the asset does not say</b> — Persona's fallback
@@ -52,8 +51,7 @@ public final class PreviewSubjects {
     /** A skeleton has to know this share of the clip's or rig's joints before it counts as a match. */
     private static final float MATCH_THRESHOLD = 0.5f;
 
-    private PreviewSubjects() {
-    }
+    private PreviewSubjects() {}
 
     /**
      * @param assetPath        where the asset is stored, if anywhere yet
@@ -61,8 +59,11 @@ public final class PreviewSubjects {
      * @param skeleton         the rig, for the joint-name level; null for an asset that is not one
      * @param skeletonRef      the skeleton the asset is authored for, or {@code ""} — level two
      */
-    public static PreviewSubject infer(@Nullable IResourcePath assetPath, @Nullable Clip clip,
-                                       @Nullable Skeleton skeleton, @Nullable String skeletonRef) {
+    public static PreviewSubject infer(
+            @Nullable IResourcePath assetPath,
+            @Nullable Clip clip,
+            @Nullable Skeleton skeleton,
+            @Nullable String skeletonRef) {
         // a record is followed only while what it names exists: a deleted prefab or source is
         // skipped and the chain goes on, rather than an empty viewport for a choice the author
         // cannot see any more (the record itself stays — the thing may come back)
@@ -126,7 +127,9 @@ public final class PreviewSubjects {
             case SOURCE_MODEL -> AssetLookup.findByRef(SourceModelResource.INSTANCE, subject.ref()) != null;
             case PREFAB -> {
                 ResourceLocation id = ResourceLocation.tryParse(subject.ref());
-                yield id != null && PrefabLoader.fileFor(id).isFile() && !PreviewRig.skeletonRefOf(subject).isEmpty();
+                yield id != null
+                        && PrefabLoader.fileFor(id).isFile()
+                        && !PreviewRig.skeletonRefOf(subject).isEmpty();
             }
         };
     }
@@ -141,9 +144,11 @@ public final class PreviewSubjects {
             return recorded;
         }
         for (String ref : clipRefs) {
-            Clip clip = AssetLookup.findByRef(com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE, ref);
+            Clip clip =
+                    AssetLookup.findByRef(com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE, ref);
             // its path is its reference — not a search of the library for the clip (AssetLookup.pathOf)
-            IResourcePath clipPath = clip == null ? null
+            IResourcePath clipPath = clip == null
+                    ? null
                     : AssetLookup.pathOf(com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE, ref);
             if (clip != null && clipPath != null) {
                 PreviewSubject ofClip = infer(clipPath, clip, null, "");
@@ -184,7 +189,7 @@ public final class PreviewSubjects {
             }
             return PreviewSubject.legacySource(wrapper.getCompound("data").getString("previewSource"));
         } catch (Exception e) {
-            return PreviewSubject.NONE;   // an unreadable file is simply not a record
+            return PreviewSubject.NONE; // an unreadable file is simply not a record
         }
     }
 
@@ -332,10 +337,9 @@ public final class PreviewSubjects {
         }
         try {
             CompoundTag wrapper = NbtIo.read(files[0].toPath());
-            return wrapper != null && wrapper.contains("data")
-                    ? SkeletonCodec.read(wrapper.getCompound("data")) : null;
+            return wrapper != null && wrapper.contains("data") ? SkeletonCodec.read(wrapper.getCompound("data")) : null;
         } catch (Exception e) {
-            return null;   // an unreadable cache entry is simply not a candidate
+            return null; // an unreadable cache entry is simply not a candidate
         }
     }
 }

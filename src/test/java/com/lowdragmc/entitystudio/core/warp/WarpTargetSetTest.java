@@ -1,13 +1,13 @@
 package com.lowdragmc.entitystudio.core.warp;
 
-import com.lowdragmc.entitystudio.core.state.ESStateBytes;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import org.junit.jupiter.api.Test;
 
 /** {@link WarpTargetSet}: by name, bounded, and the wire. */
 class WarpTargetSetTest {

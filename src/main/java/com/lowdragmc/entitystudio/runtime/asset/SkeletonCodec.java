@@ -6,24 +6,22 @@ import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-
 /**
  * NBT codec for {@link Skeleton} — the payload of an .esskel asset (03 §4).
  * File-level concerns (version stamp, DataFixer) live in the asset loader, not here.
  */
 public final class SkeletonCodec {
-    private SkeletonCodec() {
-    }
+    private SkeletonCodec() {}
 
     public static CompoundTag write(Skeleton skeleton) {
         CompoundTag tag = new CompoundTag();
@@ -38,11 +36,11 @@ public final class SkeletonCodec {
             jointTag.putString("name", joint.name());
             jointTag.putInt("parent", joint.parent());
             bind.getTranslation(i, v);
-            jointTag.putIntArray("t", FloatPacking.pack(new float[]{v.x, v.y, v.z}));
+            jointTag.putIntArray("t", FloatPacking.pack(new float[] {v.x, v.y, v.z}));
             bind.getRotation(i, q);
-            jointTag.putIntArray("r", FloatPacking.pack(new float[]{q.x, q.y, q.z, q.w}));
+            jointTag.putIntArray("r", FloatPacking.pack(new float[] {q.x, q.y, q.z, q.w}));
             bind.getScale(i, v);
-            jointTag.putIntArray("s", FloatPacking.pack(new float[]{v.x, v.y, v.z}));
+            jointTag.putIntArray("s", FloatPacking.pack(new float[] {v.x, v.y, v.z}));
             joints.add(jointTag);
         }
         tag.put("joints", joints);
@@ -99,20 +97,18 @@ public final class SkeletonCodec {
             CompoundTag profileTag = profilesTag.getCompound(i);
             String name = profileTag.getString("name");
             if (name.isEmpty()) {
-                continue;   // an unnamed table can never be referenced; keeping it only confuses
+                continue; // an unnamed table can never be referenced; keeping it only confuses
             }
-            BlendProfileMode mode = BlendProfileMode.parse(profileTag.getString("mode"),
-                    BlendProfileMode.BLEND_MASK);
+            BlendProfileMode mode = BlendProfileMode.parse(profileTag.getString("mode"), BlendProfileMode.BLEND_MASK);
             List<BlendProfile.Entry> entries = new ArrayList<>();
             ListTag entriesTag = profileTag.getList("entries", Tag.TAG_COMPOUND);
             for (int e = 0; e < entriesTag.size(); e++) {
                 CompoundTag entryTag = entriesTag.getCompound(e);
                 String bone = entryTag.getString("bone");
                 if (bone.isEmpty()) {
-                    continue;   // an unnamed entry can never resolve; it would only produce a warning
+                    continue; // an unnamed entry can never resolve; it would only produce a warning
                 }
-                entries.add(new BlendProfile.Entry(bone, entryTag.getFloat("scale"),
-                        entryTag.getBoolean("children")));
+                entries.add(new BlendProfile.Entry(bone, entryTag.getFloat("scale"), entryTag.getBoolean("children")));
             }
             profiles.put(name, new BlendProfile(name, mode, entries));
         }

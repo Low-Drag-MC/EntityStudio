@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
@@ -7,14 +11,9 @@ import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import java.util.List;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>What tags a body holds, and what the simulation does by them</b> — Unreal's Mover tags (R10):
@@ -42,19 +41,29 @@ class MoverTagsTest {
     @Test
     void eachShippedModeCarriesUnrealsTags() {
         ModeTable table = Worlds.characterTable();
-        assertEquals(GameplayTagContainer.of(MoverTags.IS_ON_GROUND),
-                table.get(MovementModes.WALKING).gameplayTags(), "WalkingMode.cpp:24");
-        assertEquals(GameplayTagContainer.of(MoverTags.IS_IN_AIR, MoverTags.IS_FALLING,
-                        MoverTags.SKIP_VERTICAL_ANIM_ROOT_MOTION),
-                table.get(MovementModes.FALLING).gameplayTags(), "FallingMode.cpp:30-32");
-        assertEquals(GameplayTagContainer.of(MoverTags.IS_IN_AIR, MoverTags.IS_FLYING),
-                table.get(MovementModes.FLYING).gameplayTags(), "FlyingMode.cpp:19-20");
-        assertEquals(GameplayTagContainer.of(MoverTags.IS_SWIMMING),
-                table.get(MovementModes.SWIMMING).gameplayTags(), "SwimmingMode.cpp:21");
-        assertEquals(GameplayTagContainer.of(MoverTags.IS_IN_AIR, MoverTags.IS_GLIDING,
-                        MoverTags.SKIP_VERTICAL_ANIM_ROOT_MOTION),
+        assertEquals(
+                GameplayTagContainer.of(MoverTags.IS_ON_GROUND),
+                table.get(MovementModes.WALKING).gameplayTags(),
+                "WalkingMode.cpp:24");
+        assertEquals(
+                GameplayTagContainer.of(
+                        MoverTags.IS_IN_AIR, MoverTags.IS_FALLING, MoverTags.SKIP_VERTICAL_ANIM_ROOT_MOTION),
+                table.get(MovementModes.FALLING).gameplayTags(),
+                "FallingMode.cpp:30-32");
+        assertEquals(
+                GameplayTagContainer.of(MoverTags.IS_IN_AIR, MoverTags.IS_FLYING),
+                table.get(MovementModes.FLYING).gameplayTags(),
+                "FlyingMode.cpp:19-20");
+        assertEquals(
+                GameplayTagContainer.of(MoverTags.IS_SWIMMING),
+                table.get(MovementModes.SWIMMING).gameplayTags(),
+                "SwimmingMode.cpp:21");
+        assertEquals(
+                GameplayTagContainer.of(
+                        MoverTags.IS_IN_AIR, MoverTags.IS_GLIDING, MoverTags.SKIP_VERTICAL_ANIM_ROOT_MOTION),
                 table.get(MovementModes.GLIDING).gameplayTags());
-        assertEquals(GameplayTagContainer.of(MoverTags.IS_CLIMBING),
+        assertEquals(
+                GameplayTagContainer.of(MoverTags.IS_CLIMBING),
                 table.get(MovementModes.CLIMBING).gameplayTags());
     }
 
@@ -95,7 +104,8 @@ class MoverTagsTest {
 
         state.block(CharacterMoveBlock.TYPE).crouching = true;
         assertTrue(tags.has(state, MoverTags.IS_CROUCHING, true), "the legs' stance");
-        assertTrue(tags.has(state, GameplayTag.of("mover.stance"), false),
+        assertTrue(
+                tags.has(state, GameplayTag.of("mover.stance"), false),
                 "and its parent — Unreal's stance modifier gets this backwards");
     }
 
@@ -110,10 +120,10 @@ class MoverTagsTest {
         GameplayTag slow = GameplayTag.of("test.slow");
         state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged(slow));
         state.modifiers.flush(DT, () -> state);
-        state.layered.add(LinearVelocityMove.push(new Vector3f(1f, 0f, 0f), -1f,
-                MoveMixMode.ADDITIVE_VELOCITY).tagged(DASH));
-        state.layered.generate(state, tick(), new MoveEnv(), SharedSettings.defaults(),
-                new MovementMixer(), new ProposedMove());
+        state.layered.add(LinearVelocityMove.push(new Vector3f(1f, 0f, 0f), -1f, MoveMixMode.ADDITIVE_VELOCITY)
+                .tagged(DASH));
+        state.layered.generate(
+                state, tick(), new MoveEnv(), SharedSettings.defaults(), new MovementMixer(), new ProposedMove());
         state.block(CharacterMoveBlock.TYPE).crouching = true;
         GameplayTagContainer collected = new GameplayTagContainer();
         bound().collect(state, collected);
@@ -135,10 +145,10 @@ class MoverTagsTest {
         GameplayTag slow = GameplayTag.of("test.slow");
         state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged(slow));
         state.modifiers.flush(DT, () -> state);
-        state.layered.add(LinearVelocityMove.push(new Vector3f(1f, 0f, 0f), -1f,
-                MoveMixMode.ADDITIVE_VELOCITY).tagged(DASH));
-        state.layered.generate(state, tick(), new MoveEnv(), SharedSettings.defaults(),
-                new MovementMixer(), new ProposedMove());
+        state.layered.add(LinearVelocityMove.push(new Vector3f(1f, 0f, 0f), -1f, MoveMixMode.ADDITIVE_VELOCITY)
+                .tagged(DASH));
+        state.layered.generate(
+                state, tick(), new MoveEnv(), SharedSettings.defaults(), new MovementMixer(), new ProposedMove());
 
         MoveState copy = state.copy();
         assertTrue(bound().has(copy, DASH, true), "the running move's");
@@ -164,22 +174,22 @@ class MoverTagsTest {
         state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged(DASH));
         state.modifiers.flush(DT, () -> state);
         state.modifiers.queue(ScaledSpeedModifier.of(0.8f, -1f).tagged(DASH));
-        LayeredMove running = LinearVelocityMove.push(new Vector3f(1f, 0f, 0f), -1f,
-                MoveMixMode.ADDITIVE_VELOCITY).tagged(DASH);
+        LayeredMove running = LinearVelocityMove.push(new Vector3f(1f, 0f, 0f), -1f, MoveMixMode.ADDITIVE_VELOCITY)
+                .tagged(DASH);
         state.layered.add(running);
-        state.layered.generate(state, tick(), new MoveEnv(), SharedSettings.defaults(),
-                new MovementMixer(), new ProposedMove());
+        state.layered.generate(
+                state, tick(), new MoveEnv(), SharedSettings.defaults(), new MovementMixer(), new ProposedMove());
         state.layered.add(LinearVelocityMove.impulse(0f, 1f, 0f).tagged(DASH));
 
         assertTrue(state.modifiers.hasTag(DASH, true) && state.layered.hasTag(DASH, true));
-        assertTrue(state.modifiers.cancelByTag(GameplayTag.of("test"), false),
-                "a parent reaches it, asked loosely");
+        assertTrue(state.modifiers.cancelByTag(GameplayTag.of("test"), false), "a parent reaches it, asked loosely");
         assertTrue(state.layered.cancelByTag(GameplayTag.of("test"), false));
 
         assertEquals(0, state.modifiers.queuedCount(), "the queued modifier never starts");
         assertEquals(0, state.modifiers.activeCount(), "the running one has left");
         assertTrue(running.cancelRequested, "the running move is marked for the flush");
-        assertFalse(state.layered.hasTag(DASH, true),
+        assertFalse(
+                state.layered.hasTag(DASH, true),
                 "and from the moment it is cancelled it is not a feature the body has");
         assertFalse(bound().has(state, DASH, true), "nor a tag the body holds");
         GameplayTagContainer collected = new GameplayTagContainer();
@@ -224,11 +234,15 @@ class MoverTagsTest {
         Worlds.run(flying, tick(), mayFly, Worlds.characterTable(), Worlds.NOWHERE, 1);
 
         assertEquals(0f, untagged.velocity.y, 1e-5f, "overriding everything, the fall is gone");
-        assertTrue(tagged.velocity.y < -5f, "root motion in a fall keeps the fall and adds the tick's gravity, got "
-                + tagged.velocity.y);
+        assertTrue(
+                tagged.velocity.y < -5f,
+                "root motion in a fall keeps the fall and adds the tick's gravity, got " + tagged.velocity.y);
         assertEquals(3f, tagged.velocity.x, 1e-4f, "and still takes the move's horizontal");
         assertEquals(MovementModes.FLYING, flying.modeId, "still flying");
-        assertEquals(0f, flying.velocity.y, 1e-5f,
+        assertEquals(
+                0f,
+                flying.velocity.y,
+                1e-5f,
                 "and flight does not ask for it, so the same root motion overrides everything there");
     }
 
@@ -244,12 +258,10 @@ class MoverTagsTest {
         for (MoveState state : List.of(tagged, untagged)) {
             state.velocity.set(0f, -5f, 0f);
         }
-        LinearVelocityMove taggedMove = LinearVelocityMove.push(new Vector3f(3f, 0f, 0f), DT,
-                MoveMixMode.OVERRIDE_ALL);
+        LinearVelocityMove taggedMove = LinearVelocityMove.push(new Vector3f(3f, 0f, 0f), DT, MoveMixMode.OVERRIDE_ALL);
         taggedMove.tagged(MoverTags.ANIM_ROOT_MOTION_MONTAGE).finish.stop();
         tagged.layered.add(taggedMove);
-        LinearVelocityMove plainMove = LinearVelocityMove.push(new Vector3f(3f, 0f, 0f), DT,
-                MoveMixMode.OVERRIDE_ALL);
+        LinearVelocityMove plainMove = LinearVelocityMove.push(new Vector3f(3f, 0f, 0f), DT, MoveMixMode.OVERRIDE_ALL);
         plainMove.finish.stop();
         untagged.layered.add(plainMove);
 
@@ -258,7 +270,8 @@ class MoverTagsTest {
 
         assertTrue(tagged.layered.isEmpty() && untagged.layered.isEmpty(), "both have ended");
         assertTrue(tagged.velocity.y < -5f, "the fall is kept through the stop, got " + tagged.velocity.y);
-        assertTrue(untagged.velocity.y > tagged.velocity.y,
+        assertTrue(
+                untagged.velocity.y > tagged.velocity.y,
                 "while the one that overrode it all along started falling again from the stop");
     }
 
@@ -282,7 +295,8 @@ class MoverTagsTest {
         assertEquals(MovementModes.WALKING, free.modeId, "free, it lands");
         assertEquals(MovementModes.FALLING, held.modeId, "held, it does not");
         assertEquals(0f, held.velocity.y, 1e-6f, "but the floor still stops it");
-        assertTrue(held.block(CharacterMoveBlock.TYPE).grounded,
+        assertTrue(
+                held.block(CharacterMoveBlock.TYPE).grounded,
                 "and it is touching the floor it rests on, or every tick of resting is a landing");
     }
 

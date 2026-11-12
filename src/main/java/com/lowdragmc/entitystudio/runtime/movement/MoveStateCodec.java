@@ -34,8 +34,7 @@ import com.lowdragmc.entitystudio.core.state.ESStateSchema;
  */
 public final class MoveStateCodec {
 
-    private MoveStateCodec() {
-    }
+    private MoveStateCodec() {}
 
     public static byte[] write(MovementComponent mover) {
         ESStateSchema<MoveState> schema = mover.moveStateSchema();
@@ -63,9 +62,11 @@ public final class MoveStateCodec {
         int fields = in.varInt();
         short digest = (short) in.i16();
         if (fields != schema.size() || schema.digest(fields) != digest) {
-            EntityStudio.LOGGER.error("[es] a movement correction was written against {} fields "
-                    + "whose shape this side does not share — dropping it rather than decoding it "
-                    + "into the wrong ones", fields);
+            EntityStudio.LOGGER.error(
+                    "[es] a movement correction was written against {} fields "
+                            + "whose shape this side does not share — dropping it rather than decoding it "
+                            + "into the wrong ones",
+                    fields);
             return false;
         }
         schema.read(into, schema.allMask(), in);

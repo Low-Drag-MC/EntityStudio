@@ -1,12 +1,15 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.curve.CurvePresets;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
@@ -14,16 +17,12 @@ import com.lowdragmc.entitystudio.core.notify.NotifyRef;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.runtime.notify.NamedNotify;
 import com.lowdragmc.entitystudio.runtime.notify.RuntimeNotifyTypes;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 /**
  * The transition settings a state machine's wire carries beyond duration and priority — the blend
@@ -45,8 +44,7 @@ class TransitionSettingsTest {
      * @param attrs extra transition attributes, merged over the defaults
      */
     private static AnimGraphInstance machine(Map<String, Object> attrs) {
-        return machine(attrs, constX("a", "spine", 0f, 1f, true),
-                constX("b", "spine", 10f, 1f, true));
+        return machine(attrs, constX("a", "spine", 0f, 1f, true), constX("b", "spine", 10f, 1f, true));
     }
 
     /** The same machine over clips of the caller's choosing — one that moves, for a timing test. */
@@ -76,15 +74,15 @@ class TransitionSettingsTest {
         g.wire(node, "pose", out, "result");
         g.nest(node.id().toString(), sm.build());
 
-        AnimGraphInstance instance = AnimGraphBinding.bind(compileOk(g.build()), skeleton3(),
-                resolver(clips)).newInstance();
+        AnimGraphInstance instance = AnimGraphBinding.bind(compileOk(g.build()), skeleton3(), resolver(clips))
+                .newInstance();
         instance.update(0f);
         return instance;
     }
 
     private static void fire(AnimGraphInstance instance) {
         instance.setBool(instance.paramIndex("go"), true);
-        instance.update(0f);   // takes the transition without advancing it
+        instance.update(0f); // takes the transition without advancing it
     }
 
     private static float spineX(AnimGraphInstance instance) {
@@ -108,15 +106,19 @@ class TransitionSettingsTest {
 
         float expected = 10f * AlphaBlendOption.DEFAULT.apply(0.25f);
         assertEquals(expected, spineX(instance), EPS);
-        assertTrue(Math.abs(expected - 2.5f) > 0.5f,
+        assertTrue(
+                Math.abs(expected - 2.5f) > 0.5f,
                 "and it is visibly not the linear 2.5 — otherwise this test proves nothing");
     }
 
     @Test
     void theBlendModeOnTheWireIsWhatShapesTheCrossfade() {
-        for (AlphaBlendOption option : new AlphaBlendOption[]{
-                AlphaBlendOption.LINEAR, AlphaBlendOption.CUBIC_IN_OUT, AlphaBlendOption.EXP_IN,
-                AlphaBlendOption.CIRCULAR_OUT}) {
+        for (AlphaBlendOption option : new AlphaBlendOption[] {
+            AlphaBlendOption.LINEAR,
+            AlphaBlendOption.CUBIC_IN_OUT,
+            AlphaBlendOption.EXP_IN,
+            AlphaBlendOption.CIRCULAR_OUT
+        }) {
             AnimGraphInstance instance = machine(Map.of("blendMode", option.name()));
             fire(instance);
             instance.update(0.3f);
@@ -190,7 +192,8 @@ class TransitionSettingsTest {
         fire(instance);
         instance.update(0.3f);
         assertEquals(10f * played(0.3f, DRAWN), spineX(instance), EPS);
-        assertTrue(spineX(instance) < 1.5f,
+        assertTrue(
+                spineX(instance) < 1.5f,
                 () -> "the drawn curve has to be visibly behind the linear 3.0, was " + spineX(instance));
     }
 
@@ -243,8 +246,8 @@ class TransitionSettingsTest {
     void theSideOfACrossfadeAtZeroWeightStillAdvancesItsOwnClip() {
         // held at 0 until half way, then a straight run to 1
         RichCurve held = curve(0f, 0f, 0.5f, 0f, 1f, 1f);
-        AnimGraphInstance instance = machine(custom(held), constX("a", "spine", 0f, 1f, true),
-                linearX("b", "spine", 100f, 200f, 1f, true));
+        AnimGraphInstance instance =
+                machine(custom(held), constX("a", "spine", 0f, 1f, true), linearX("b", "spine", 100f, 200f, 1f, true));
         fire(instance);
 
         instance.update(0.3f);
@@ -254,7 +257,10 @@ class TransitionSettingsTest {
         instance.update(0.45f);
         // alpha = curve(0.75) = 0.5, and the target's clip has had the whole 0.75s: 100 + 75 = 175
         assertEquals(0.5f, played(0.75f, held), EPS, "and half way up by now");
-        assertEquals(0.5f * 175f, spineX(instance), 0.5f,
+        assertEquals(
+                0.5f * 175f,
+                spineX(instance),
+                0.5f,
                 "the target blended in at its 0.75s pose, not at the 0.45s one it would have"
                         + " if the flat stretch had given it no time");
     }
@@ -278,7 +284,8 @@ class TransitionSettingsTest {
     @Test
     void customWithAnUndrawnCurveIsWarnedAbout() {
         assertTrue(warned(Map.of(), "never drawn"), "no curve");
-        assertFalse(warned(Map.of("curve", RichCurveCodec.toText(CurvePresets.linear())), "never drawn"),
+        assertFalse(
+                warned(Map.of("curve", RichCurveCodec.toText(CurvePresets.linear())), "never drawn"),
                 "the Linear preset, loaded");
         assertFalse(warned(Map.of("curve", RichCurveCodec.toText(DRAWN)), "never drawn"), "a drawn one");
     }
@@ -377,8 +384,8 @@ class TransitionSettingsTest {
 
         var result = AnimGraphCompiler.compile(g.build());
         assertTrue(result.success(), () -> "report: " + result.report().messages());
-        assertFalse(result.report().messages().stream()
-                        .anyMatch(m -> m.text().contains("missing rule graph")),
+        assertFalse(
+                result.report().messages().stream().anyMatch(m -> m.text().contains("missing rule graph")),
                 () -> "and it did not even look: " + result.report().messages());
     }
 
@@ -469,8 +476,7 @@ class TransitionSettingsTest {
     /** A hard cut has no frame in between, so both fire in one update — Start first. */
     @Test
     void aTransitionWithNoDurationFiresBothAtOnce() {
-        AnimGraphInstance instance = machine(Map.of(
-                "duration", 0f, "startNotify", "Go", "endNotify", "Arrived"));
+        AnimGraphInstance instance = machine(Map.of("duration", 0f, "startNotify", "Go", "endNotify", "Arrived"));
         fire(instance);
         assertEquals(List.of("Go", "Arrived"), notified(instance));
     }
@@ -508,16 +514,15 @@ class TransitionSettingsTest {
      */
     @Test
     void aFiredEndNotifyDoesNotFollowTheNextTransition() {
-        AnimGraphInstance instance = pingPong(
-                Map.of("duration", 0.5f, "endNotify", "Arrived"),
-                Map.of("duration", 0.5f));
-        instance.update(0.1f);   // A → B taken
+        AnimGraphInstance instance =
+                pingPong(Map.of("duration", 0.5f, "endNotify", "Arrived"), Map.of("duration", 0.5f));
+        instance.update(0.1f); // A → B taken
         // its crossfade completes — and B → A, whose rule reads the same variable, is taken on the
         // same update; this one names no notify
         instance.update(0.6f);
         assertEquals(List.of("Arrived"), notified(instance));
-        instance.setBool(instance.paramIndex("go"), false);   // so A → B is not taken straight back
-        instance.update(0.6f);   // B → A completes
+        instance.setBool(instance.paramIndex("go"), false); // so A → B is not taken straight back
+        instance.update(0.6f); // B → A completes
         assertEquals(List.of(), notified(instance), "nothing is left over from the first");
     }
 
@@ -532,15 +537,14 @@ class TransitionSettingsTest {
     @Test
     void aTransitionCutShortFiresItsInterruptNotifyAndNeverItsEnd() {
         AnimGraphInstance instance = pingPong(
-                Map.of("duration", 1f, "blendMode", "LINEAR", "endNotify", "Arrived",
-                        "interruptNotify", "Cut"),
+                Map.of("duration", 1f, "blendMode", "LINEAR", "endNotify", "Arrived", "interruptNotify", "Cut"),
                 Map.of("duration", 1f, "blendMode", "LINEAR", "startNotify", "Back"));
-        instance.update(0.1f);   // A → B taken
+        instance.update(0.1f); // A → B taken
         assertEquals(List.of(), notified(instance));
-        instance.update(0.5f);   // half way, and B → A taken — the same variable
+        instance.update(0.5f); // half way, and B → A taken — the same variable
         assertEquals(List.of("Cut", "Back"), notified(instance), "the interrupt first, as Unreal orders it");
         instance.setBool(instance.paramIndex("go"), false);
-        instance.update(0.6f);   // both crossfades are over by now
+        instance.update(0.6f); // both crossfades are over by now
         assertEquals(List.of(), notified(instance), "A → B never arrived");
         assertEquals(0f, spineX(instance), EPS, "back in A");
     }
@@ -551,10 +555,10 @@ class TransitionSettingsTest {
         AnimGraphInstance instance = pingPong(
                 Map.of("duration", 1f, "blendMode", "LINEAR", "interruptNotify", "CutAB"),
                 Map.of("duration", 1f, "blendMode", "LINEAR", "interruptNotify", "CutBA"));
-        instance.update(0.1f);   // A → B taken
-        instance.update(0.5f);   // B → A taken, interrupting A → B
+        instance.update(0.1f); // A → B taken
+        instance.update(0.5f); // B → A taken, interrupting A → B
         assertEquals(List.of("CutAB"), notified(instance));
-        instance.update(0f);     // A → B taken again: B → A is the newest, and A → B is still running
+        instance.update(0f); // A → B taken again: B → A is the newest, and A → B is still running
         assertEquals(List.of("CutBA"), notified(instance));
     }
 
@@ -569,11 +573,10 @@ class TransitionSettingsTest {
      */
     @Test
     void aFinishedTransitionIsNotInterruptedByTheNextOne() {
-        AnimGraphInstance instance = pingPong(
-                Map.of("duration", 0.5f, "interruptNotify", "Cut"),
-                Map.of("duration", 0.5f));
-        instance.update(0.1f);   // A → B taken
-        instance.update(0.6f);   // its crossfade completes, then B → A is taken
+        AnimGraphInstance instance =
+                pingPong(Map.of("duration", 0.5f, "interruptNotify", "Cut"), Map.of("duration", 0.5f));
+        instance.update(0.1f); // A → B taken
+        instance.update(0.6f); // its crossfade completes, then B → A is taken
         assertEquals(List.of(), notified(instance));
     }
 
@@ -586,8 +589,8 @@ class TransitionSettingsTest {
         AnimGraphInstance instance = pingPong(
                 Map.of("duration", 1f, "interruptNotify", "Cut", "endNotify", "Arrived"),
                 Map.of("duration", 0f, "endNotify", "Back"));
-        instance.update(0.1f);   // A → B taken
-        instance.update(0.2f);   // B → A, a cut
+        instance.update(0.1f); // A → B taken
+        instance.update(0.2f); // B → A, a cut
         assertEquals(List.of("Cut", "Back"), notified(instance));
     }
 
@@ -602,12 +605,12 @@ class TransitionSettingsTest {
                 Map.of("duration", 1f, "blendMode", "LINEAR", "endNotify", "Arrived"),
                 Map.of("duration", 1f, "blendMode", "LINEAR"));
         instance.setBool(instance.paramIndex("go"), true);
-        instance.update(0f);     // A → B taken
+        instance.update(0f); // A → B taken
         instance.setBool(instance.paramIndex("on"), true);
-        instance.update(0.1f);   // B → C taken on top
-        instance.update(0.9f);   // A → B finishes, alone
+        instance.update(0.1f); // B → C taken on top
+        instance.update(0.9f); // A → B finishes, alone
         assertEquals(List.of(), notified(instance));
-        instance.update(0.2f);   // B → C finishes; it names no notify
+        instance.update(0.2f); // B → C finishes; it names no notify
         assertEquals(List.of(), notified(instance));
         assertEquals(20f, spineX(instance), EPS);
     }
@@ -674,7 +677,10 @@ class TransitionSettingsTest {
         instance.update(0.1f);
         assertEquals(20f, spineX(instance), EPS, "B → C, which has no delay of its own");
         instance.update(0.1f);
-        assertEquals(20f, spineX(instance), EPS,
+        assertEquals(
+                20f,
+                spineX(instance),
+                EPS,
                 "C → B is blocked: B was entered 0.2s ago, even though THIS transition never fired");
         instance.update(0.1f);
         assertEquals(20f, spineX(instance), EPS, "and it stays blocked while B's cooldown runs");
@@ -696,7 +702,7 @@ class TransitionSettingsTest {
         sm.nest(a.id().toString(), clipBody("a"));
         sm.nest(b.id().toString(), clipBody("b"));
         sm.nest(c.id().toString(), clipBody("c"));
-        for (String key : new String[]{"rule-ab", "rule-bc", "rule-cb"}) {
+        for (String key : new String[] {"rule-ab", "rule-bc", "rule-cb"}) {
             GB rule = new GB(IRGraph.TRANSITION_RULE);
             IRNode result = rule.add(NodeTypeIds.RESULT);
             IRNode get = rule.add(NodeTypeIds.VAR_GET, opts("var", "go"));
@@ -714,9 +720,13 @@ class TransitionSettingsTest {
         g.wire(node, "pose", out, "result");
         g.nest(node.id().toString(), sm.build());
 
-        AnimGraphInstance instance = AnimGraphBinding.bind(compileOk(g.build()), skeleton3(),
-                resolver(constX("a", "spine", 0f, 1f, true), constX("b", "spine", 10f, 1f, true),
-                        constX("c", "spine", 20f, 1f, true)))
+        AnimGraphInstance instance = AnimGraphBinding.bind(
+                        compileOk(g.build()),
+                        skeleton3(),
+                        resolver(
+                                constX("a", "spine", 0f, 1f, true),
+                                constX("b", "spine", 10f, 1f, true),
+                                constX("c", "spine", 20f, 1f, true)))
                 .newInstance();
         instance.update(0f);
         instance.setBool(instance.paramIndex("go"), true);
@@ -774,9 +784,13 @@ class TransitionSettingsTest {
         g.wire(node, "pose", out, "result");
         g.nest(node.id().toString(), sm.build());
 
-        AnimGraphInstance instance = AnimGraphBinding.bind(compileOk(g.build()), skeleton3(),
-                resolver(constX("a", "spine", 0f, 1f, true), constX("b", "spine", 10f, 1f, true),
-                        constX("c", "spine", 20f, 1f, true)))
+        AnimGraphInstance instance = AnimGraphBinding.bind(
+                        compileOk(g.build()),
+                        skeleton3(),
+                        resolver(
+                                constX("a", "spine", 0f, 1f, true),
+                                constX("b", "spine", 10f, 1f, true),
+                                constX("c", "spine", 20f, 1f, true)))
                 .newInstance();
         instance.update(0f);
         return instance;
@@ -793,7 +807,7 @@ class TransitionSettingsTest {
         sm.nest(b.id().toString(), clipBody("b"));
         // both rules read the same variable, which the caller turns on — the same shape the other
         // fixtures use, rather than a hand-built "always true" expression
-        for (String key : new String[]{"rule-ab", "rule-ba"}) {
+        for (String key : new String[] {"rule-ab", "rule-ba"}) {
             GB rule = new GB(IRGraph.TRANSITION_RULE);
             IRNode result = rule.add(NodeTypeIds.RESULT);
             IRNode get = rule.add(NodeTypeIds.VAR_GET, opts("var", "go"));
@@ -810,8 +824,10 @@ class TransitionSettingsTest {
         g.wire(node, "pose", out, "result");
         g.nest(node.id().toString(), sm.build());
 
-        AnimGraphInstance instance = AnimGraphBinding.bind(compileOk(g.build()), skeleton3(),
-                resolver(constX("a", "spine", 0f, 1f, true), constX("b", "spine", 10f, 1f, true)))
+        AnimGraphInstance instance = AnimGraphBinding.bind(
+                        compileOk(g.build()),
+                        skeleton3(),
+                        resolver(constX("a", "spine", 0f, 1f, true), constX("b", "spine", 10f, 1f, true)))
                 .newInstance();
         instance.update(0f);
         instance.setBool(instance.paramIndex("go"), true);

@@ -7,12 +7,6 @@ import com.lowdragmc.entitystudio.core.collision.CollisionSettings;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.asset.CollisionSettingsCodec;
 import com.lowdragmc.lowdraglib2.LDLib2;
-import net.minecraft.nbt.CompoundTag;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
-import org.jetbrains.annotations.Nullable;
-
 import java.io.File;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -20,6 +14,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import net.minecraft.nbt.CompoundTag;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Reads every collision settings table in the asset library</b> and declares what they hold —
@@ -62,8 +61,7 @@ public final class CollisionSettingsTables {
     /** The paths the last read declared, so that the next can take back a table no longer there. */
     private static Set<String> declared = Set.of();
 
-    private CollisionSettingsTables() {
-    }
+    private CollisionSettingsTables() {}
 
     /** The server reads the library again before it has a level to put a volume in. */
     @SubscribeEvent
@@ -145,7 +143,8 @@ public final class CollisionSettingsTables {
         }
         for (File child : children) {
             if (child.isDirectory()) {
-                if (!SKIPPED.contains(root.toPath().relativize(child.toPath()).toString().replace('\\', '/'))) {
+                if (!SKIPPED.contains(
+                        root.toPath().relativize(child.toPath()).toString().replace('\\', '/'))) {
                     collect(root, child, into);
                 }
             } else if (child.getName().endsWith(SUFFIX)) {

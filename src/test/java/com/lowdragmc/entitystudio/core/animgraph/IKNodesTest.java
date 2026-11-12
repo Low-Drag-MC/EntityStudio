@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
@@ -9,7 +12,6 @@ import com.lowdragmc.entitystudio.core.animgraph.control.SplineControlPoint;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.LegIKNode;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.ModifyBoneNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.TwoBoneIKNode;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
@@ -20,18 +22,14 @@ import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Assumptions;
-import org.junit.jupiter.api.Test;
-
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.*;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
 
 /**
  * Modify Bone, Two Bone IK and Leg IK as nodes, through the compiler, on two rigs: one with an
@@ -48,7 +46,7 @@ class IKNodesTest {
     void modifyBoneReplacesATranslationInComponentSpaceAndTheChildFollows() {
         Rig rig = Rig.ankle();
         Graph g = new Graph(rig);
-        g.modifyBone("shin", Map.of("translationMode", "Replace", "pin.translation", new float[]{0.1f, 0.4f, 0f}));
+        g.modifyBone("shin", Map.of("translationMode", "Replace", "pin.translation", new float[] {0.1f, 0.4f, 0f}));
         ModelPose pose = g.pose();
         assertVector(0.1f, 0.4f, 0f, rig.position(pose, "shin"), "the shin is where the pin said");
         assertVector(0.1f, -0.1f, 0f, rig.position(pose, "foot"), "the foot hangs 0.5 below it");
@@ -58,9 +56,21 @@ class IKNodesTest {
     void modifyBoneAppliesScaleThenRotationThenTranslation() {
         Rig rig = Rig.ankle();
         Graph g = new Graph(rig);
-        g.modifyBone("shin", Map.of("translationMode", "Replace", "rotationMode", "Replace", "scaleMode", "Replace",
-                "pin.scale", new float[]{2f, 2f, 2f}, "pin.rotation", new float[]{0f, 0f, 90f},
-                "pin.translation", new float[]{1f, 0.5f, 0f}));
+        g.modifyBone(
+                "shin",
+                Map.of(
+                        "translationMode",
+                        "Replace",
+                        "rotationMode",
+                        "Replace",
+                        "scaleMode",
+                        "Replace",
+                        "pin.scale",
+                        new float[] {2f, 2f, 2f},
+                        "pin.rotation",
+                        new float[] {0f, 0f, 90f},
+                        "pin.translation",
+                        new float[] {1f, 0.5f, 0f}));
         ModelPose pose = g.pose();
         assertVector(1f, 0.5f, 0f, rig.position(pose, "shin"));
         // the foot's local (0,−0.5,0): scaled to (0,−1,0), turned 90° about Z to (1,0,0), then carried
@@ -72,8 +82,11 @@ class IKNodesTest {
         Rig rig = Rig.ankle();
         // the thigh is turned 90° about Z by the animation, so its bone-space +X is the rig's +Y
         Graph g = new Graph(rig, rig.clip(track("thigh", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f)));
-        g.modifyBone("thigh", Map.of("translationMode", "Additive", "translationSpace", "BoneSpace",
-                "pin.translation", new float[]{0.2f, 0f, 0f}));
+        g.modifyBone(
+                "thigh",
+                Map.of("translationMode", "Additive", "translationSpace", "BoneSpace", "pin.translation", new float[] {
+                    0.2f, 0f, 0f
+                }));
         ModelPose pose = g.pose();
         assertVector(0f, 1.2f, 0f, rig.position(pose, "thigh"), "+X in the bone's frame is +Y in the rig's");
     }
@@ -88,7 +101,7 @@ class IKNodesTest {
         Rig rig = Rig.ankle();
         // the shin turned 90° about Z by the animation; the node adds 90° about X in component space
         Graph g = new Graph(rig, rig.clip(track("shin", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f)));
-        g.modifyBone("shin", Map.of("rotationMode", "Additive", "pin.rotation", new float[]{90f, 0f, 0f}));
+        g.modifyBone("shin", Map.of("rotationMode", "Additive", "pin.rotation", new float[] {90f, 0f, 0f}));
         ModelPose pose = g.pose();
         // the foot hangs at the shin's local (0,−0.5,0): Rz(90°) takes it to (0.5,0,0), then Rx(90°)
         // leaves +X alone — the foot is beside the shin. The other order would put it at (0,0,−0.5)
@@ -109,9 +122,19 @@ class IKNodesTest {
     void modifyBoneAddsATranslationAlongTheAnimatedBonesAxes() {
         Rig rig = Rig.ankle();
         Graph g = new Graph(rig);
-        g.modifyBone("shin", Map.of("rotationMode", "Replace", "pin.rotation", new float[]{0f, 0f, 90f},
-                "translationMode", "Additive", "translationSpace", "BoneSpace",
-                "pin.translation", new float[]{0.2f, 0f, 0f}));
+        g.modifyBone(
+                "shin",
+                Map.of(
+                        "rotationMode",
+                        "Replace",
+                        "pin.rotation",
+                        new float[] {0f, 0f, 90f},
+                        "translationMode",
+                        "Additive",
+                        "translationSpace",
+                        "BoneSpace",
+                        "pin.translation",
+                        new float[] {0.2f, 0f, 0f}));
         // the animated shin's +X is the rig's +X, whatever the node turned it to: sideways, not up
         assertVector(0.2f, 0.5f, 0f, rig.position(g.pose(), "shin"));
     }
@@ -135,7 +158,8 @@ class IKNodesTest {
         g.g.wire(number, "out", modify, "translation");
         CompileResult result = AnimGraphCompiler.compile(g.build());
         assertFalse(result.success(), "a number into a vector pin does not compile");
-        assertTrue(result.report().messages().toString().contains("takes a vector"),
+        assertTrue(
+                result.report().messages().toString().contains("takes a vector"),
                 "and says so: " + result.report().messages());
     }
 
@@ -143,8 +167,15 @@ class IKNodesTest {
     void aModifyBoneAtHalfAlphaMovesHalfWayInLocalSpace() {
         Rig rig = Rig.ankle();
         Graph g = new Graph(rig);
-        g.modifyBone("shin", Map.of("translationMode", "Replace", "pin.translation", new float[]{0.1f, 0.4f, 0f},
-                "pin.alpha", 0.5f));
+        g.modifyBone(
+                "shin",
+                Map.of(
+                        "translationMode",
+                        "Replace",
+                        "pin.translation",
+                        new float[] {0.1f, 0.4f, 0f},
+                        "pin.alpha",
+                        0.5f));
         // the shin's local goes from (0,−0.5,0) to (0.1,−0.6,0); half way is (0.05,−0.55,0) under a thigh at (0,1,0)
         assertVector(0.05f, 0.45f, 0f, rig.position(g.pose(), "shin"));
     }
@@ -155,8 +186,12 @@ class IKNodesTest {
     void twoBoneIKReachesTheGoalOnARigWithAnAnkle() {
         Rig rig = Rig.ankle();
         Graph g = new Graph(rig);
-        g.twoBoneIK("foot", "", Map.of("pin.effectorLocation", new float[]{0.3f, 0.2f, 0f},
-                "pin.jointTargetLocation", new float[]{0f, 0.5f, 1f}));
+        g.twoBoneIK(
+                "foot",
+                "",
+                Map.of("pin.effectorLocation", new float[] {0.3f, 0.2f, 0f}, "pin.jointTargetLocation", new float[] {
+                    0f, 0.5f, 1f
+                }));
         ModelPose pose = g.pose();
         Vector3f foot = rig.position(pose, "foot");
         Vector3f knee = rig.position(pose, "shin");
@@ -174,8 +209,12 @@ class IKNodesTest {
     void twoBoneIKReachesWithTheShinsTailOnATwoJointRig() {
         Rig rig = Rig.marker();
         Graph g = new Graph(rig);
-        g.twoBoneIK("ik", "shin", Map.of("pin.effectorLocation", new float[]{0.3f, 0.2f, 0f},
-                "pin.jointTargetLocation", new float[]{0f, 0.5f, 1f}));
+        g.twoBoneIK(
+                "ik",
+                "shin",
+                Map.of("pin.effectorLocation", new float[] {0.3f, 0.2f, 0f}, "pin.jointTargetLocation", new float[] {
+                    0f, 0.5f, 1f
+                }));
         ModelPose pose = g.pose();
         Vector3f knee = rig.position(pose, "shin");
         Vector3f hip = rig.position(pose, "thigh");
@@ -194,8 +233,16 @@ class IKNodesTest {
         Rig rig = Rig.ankle();
         // the IK foot bone is animated to (0.3, 0.3, 0): a goal the graph carries in the pose
         Graph g = new Graph(rig, rig.clip(track("ik_foot", TrackPath.TRANSLATION, 0.3f, -0.7f, 0f)));
-        g.twoBoneIK("foot", "", Map.of("effectorLocationSpace", "BoneSpace", "effectorTarget", "ik_foot",
-                "pin.jointTargetLocation", new float[]{0f, 0.5f, 1f}));
+        g.twoBoneIK(
+                "foot",
+                "",
+                Map.of(
+                        "effectorLocationSpace",
+                        "BoneSpace",
+                        "effectorTarget",
+                        "ik_foot",
+                        "pin.jointTargetLocation",
+                        new float[] {0f, 0.5f, 1f}));
         assertVector(0.3f, 0.3f, 0f, rig.position(g.pose(), "foot"), "the foot went to the IK bone");
     }
 
@@ -204,11 +251,23 @@ class IKNodesTest {
         Rig rig = Rig.ankle();
         // the thigh twisted 45° about its own −Y axis by the animation
         Graph g = new Graph(rig, rig.clip(track("thigh", TrackPath.ROTATION, 0f, 0.38268343f, 0f, 0.92387953f)));
-        g.twoBoneIK("foot", "", Map.of("allowTwist", false, "twistAxis", new float[]{0f, 1f, 0f},
-                "pin.effectorLocation", new float[]{0.3f, 0.2f, 0f}, "pin.jointTargetLocation", new float[]{0f, 0.5f, 1f}));
+        g.twoBoneIK(
+                "foot",
+                "",
+                Map.of(
+                        "allowTwist",
+                        false,
+                        "twistAxis",
+                        new float[] {0f, 1f, 0f},
+                        "pin.effectorLocation",
+                        new float[] {0.3f, 0.2f, 0f},
+                        "pin.jointTargetLocation",
+                        new float[] {0f, 0.5f, 1f}));
         ModelPose pose = g.pose();
         assertVector(0.3f, 0.2f, 0f, rig.position(pose, "foot"), "still reaches");
-        Quaternionf thigh = pose.matrix(rig.skeleton.indexOf("thigh")).getUnnormalizedRotation(new Quaternionf()).normalize();
+        Quaternionf thigh = pose.matrix(rig.skeleton.indexOf("thigh"))
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
         Quaternionf swing = new Quaternionf();
         Quaternionf twist = new Quaternionf();
         com.lowdragmc.entitystudio.core.ik.IkMath.toSwingTwist(thigh, new Vector3f(0f, 1f, 0f), swing, twist);
@@ -227,14 +286,29 @@ class IKNodesTest {
     void theEndBoneKeepsItsOwnLengthUnderAStretchedLimb() {
         Rig rig = Rig.ankle();
         Graph g = new Graph(rig, rig.clip());
-        g.twoBoneIK("foot", "", Map.of("allowStretching", true, "startStretchRatio", 0.5f, "maxStretchScale", 2f,
-                "maintainEffectorRelRot", true,
-                "pin.effectorLocation", new float[]{0f, -0.2f, 0f},   // 1.2 below the hips: past a 1.0 leg
-                "pin.jointTargetLocation", new float[]{0f, 0.5f, 1f}));
+        g.twoBoneIK(
+                "foot",
+                "",
+                Map.of(
+                        "allowStretching",
+                        true,
+                        "startStretchRatio",
+                        0.5f,
+                        "maxStretchScale",
+                        2f,
+                        "maintainEffectorRelRot",
+                        true,
+                        "pin.effectorLocation",
+                        new float[] {0f, -0.2f, 0f}, // 1.2 below the hips: past a 1.0 leg
+                        "pin.jointTargetLocation",
+                        new float[] {0f, 0.5f, 1f}));
         ModelPose pose = g.pose();
         Vector3f knee = rig.position(pose, "shin");
         Vector3f foot = rig.position(pose, "foot");
-        assertEquals(0.5f, knee.distance(foot), 1e-3f,
+        assertEquals(
+                0.5f,
+                knee.distance(foot),
+                1e-3f,
                 "the end bone stayed its own length below the knee: knee " + knee + " foot " + foot);
         assertTrue(foot.y > -0.2f + 1e-3f, "so it does not reach the stretched target: " + foot);
     }
@@ -251,12 +325,29 @@ class IKNodesTest {
         Rig rig = Rig.ankle();
         // the hips, which the IK bone hangs from, turned 40° about z by the animation
         Graph g = new Graph(rig, rig.clip(track("hips", TrackPath.ROTATION, 0f, 0f, 0.34202014f, 0.93969262f)));
-        g.twoBoneIK("foot", "", Map.of("effectorLocationSpace", "ParentBoneSpace", "effectorTarget", "ik_foot",
-                "takeRotationFromEffectorSpace", true, "pin.jointTargetLocation", new float[]{0f, 0.5f, 1f}));
+        g.twoBoneIK(
+                "foot",
+                "",
+                Map.of(
+                        "effectorLocationSpace",
+                        "ParentBoneSpace",
+                        "effectorTarget",
+                        "ik_foot",
+                        "takeRotationFromEffectorSpace",
+                        true,
+                        "pin.jointTargetLocation",
+                        new float[] {0f, 0.5f, 1f}));
         ModelPose pose = g.pose();
-        Quaternionf foot = pose.matrix(rig.skeleton.indexOf("foot")).getUnnormalizedRotation(new Quaternionf()).normalize();
-        Quaternionf hips = pose.matrix(rig.skeleton.indexOf("hips")).getUnnormalizedRotation(new Quaternionf()).normalize();
-        assertEquals(1f, Math.abs(foot.dot(hips)), 1e-3f,
+        Quaternionf foot = pose.matrix(rig.skeleton.indexOf("foot"))
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
+        Quaternionf hips = pose.matrix(rig.skeleton.indexOf("hips"))
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
+        assertEquals(
+                1f,
+                Math.abs(foot.dot(hips)),
+                1e-3f,
                 "the foot turned with the bone its target hangs from: foot " + foot + " hips " + hips);
     }
 
@@ -270,12 +361,22 @@ class IKNodesTest {
     @Test
     void theTwistSwitchOnlyShowsOnALimbAcrossItsTwistAxis() {
         Vector3f axis = new Vector3f(1f, 0f, 0f);
-        float[] outOfPlane = {0.3f, 0.2f, 0.3f};   // out of the plane the leg hangs in, so the swing twists
+        float[] outOfPlane = {0.3f, 0.2f, 0.3f}; // out of the plane the leg hangs in, so the swing twists
 
         Rig rig = Rig.ankle();
         Graph allowed = new Graph(rig, rig.clip());
-        allowed.twoBoneIK("foot", "", Map.of("allowTwist", true, "twistAxis", new float[]{1f, 0f, 0f},
-                "pin.effectorLocation", outOfPlane, "pin.jointTargetLocation", new float[]{0f, 0.5f, 1f}));
+        allowed.twoBoneIK(
+                "foot",
+                "",
+                Map.of(
+                        "allowTwist",
+                        true,
+                        "twistAxis",
+                        new float[] {1f, 0f, 0f},
+                        "pin.effectorLocation",
+                        outOfPlane,
+                        "pin.jointTargetLocation",
+                        new float[] {0f, 0.5f, 1f}));
         ModelPose allowedPose = allowed.pose();
         assertVector(0.3f, 0.2f, 0.3f, rig.position(allowedPose, "foot"), "it reaches either way");
         float withTwist = twistDegrees(rig, allowedPose, axis);
@@ -283,8 +384,18 @@ class IKNodesTest {
 
         Rig other = Rig.ankle();
         Graph removed = new Graph(other, other.clip());
-        removed.twoBoneIK("foot", "", Map.of("allowTwist", false, "twistAxis", new float[]{1f, 0f, 0f},
-                "pin.effectorLocation", outOfPlane, "pin.jointTargetLocation", new float[]{0f, 0.5f, 1f}));
+        removed.twoBoneIK(
+                "foot",
+                "",
+                Map.of(
+                        "allowTwist",
+                        false,
+                        "twistAxis",
+                        new float[] {1f, 0f, 0f},
+                        "pin.effectorLocation",
+                        outOfPlane,
+                        "pin.jointTargetLocation",
+                        new float[] {0f, 0.5f, 1f}));
         ModelPose removedPose = removed.pose();
         assertVector(0.3f, 0.2f, 0.3f, other.position(removedPose, "foot"), "and still reaches with it taken out");
         assertEquals(0f, twistDegrees(other, removedPose, axis), 0.5f, "but the thigh keeps none of it");
@@ -292,7 +403,9 @@ class IKNodesTest {
 
     /** How far a bone is twisted about {@code axis}, in degrees. */
     private static float twistDegrees(Rig rig, ModelPose pose, Vector3f axis) {
-        Quaternionf bone = pose.matrix(rig.skeleton.indexOf("thigh")).getUnnormalizedRotation(new Quaternionf()).normalize();
+        Quaternionf bone = pose.matrix(rig.skeleton.indexOf("thigh"))
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
         Quaternionf swing = new Quaternionf();
         Quaternionf twist = new Quaternionf();
         com.lowdragmc.entitystudio.core.ik.IkMath.toSwingTwist(bone, axis, swing, twist);
@@ -309,12 +422,12 @@ class IKNodesTest {
     void fabrikReachesAGoalWithAChainOfFourBones() {
         Rig rig = Rig.tail();
         Graph g = new Graph(rig);
-        g.fabrik("t4", "root", Map.of("pin.effectorLocation", new float[]{1.2f, 0.6f, 0f}));
+        g.fabrik("t4", "root", Map.of("pin.effectorLocation", new float[] {1.2f, 0.6f, 0f}));
         ModelPose pose = g.pose();
 
         // within Precision (0.01) of the goal, which is what the node promises — not exactly on it
-        assertEquals(0f, rig.position(pose, "t4").distance(new Vector3f(1.2f, 0.6f, 0f)), 0.02f,
-                "the tip is on the goal");
+        assertEquals(
+                0f, rig.position(pose, "t4").distance(new Vector3f(1.2f, 0.6f, 0f)), 0.02f, "the tip is on the goal");
         assertVector(0f, 1f, 0f, rig.position(pose, "root"), "and the root never moves");
         assertBoneLengths(rig, pose);
     }
@@ -329,7 +442,7 @@ class IKNodesTest {
     void fabrikCarriesAZeroLengthBoneWithItsParent() {
         Rig rig = Rig.tail();
         Graph g = new Graph(rig);
-        g.fabrik("t4", "root", Map.of("pin.effectorLocation", new float[]{0.8f, 1.2f, 0.3f}));
+        g.fabrik("t4", "root", Map.of("pin.effectorLocation", new float[] {0.8f, 1.2f, 0.3f}));
         ModelPose pose = g.pose();
 
         Vector3f t2 = rig.position(pose, "t2");
@@ -342,7 +455,8 @@ class IKNodesTest {
         // keeps the animation's rotation while its position moves — a bone in the right place whose
         // mesh faces the wrong way. Positions alone cannot see that.
         Quaternionf turned = pose.matrix(rig.skeleton.indexOf("t2"))
-                .getUnnormalizedRotation(new Quaternionf()).normalize();
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
         assertTrue(Math.abs(turned.w) < 0.99f, "t2 turned with the chain, w = " + turned.w);
     }
 
@@ -354,7 +468,7 @@ class IKNodesTest {
     void fabrikOutOfReachPointsAtTheGoalWithoutStretching() {
         Rig rig = Rig.tail();
         Graph g = new Graph(rig);
-        g.fabrik("t4", "root", Map.of("pin.effectorLocation", new float[]{0f, 9f, 0f}));
+        g.fabrik("t4", "root", Map.of("pin.effectorLocation", new float[] {0f, 9f, 0f}));
         ModelPose pose = g.pose();
 
         Vector3f tip = rig.position(pose, "t4");
@@ -375,27 +489,43 @@ class IKNodesTest {
         // Without the cancellation the tip inherits t1's rotation and "took the target's" and "kept
         // its own" are the same answer — which is how the first version of this test passed with
         // CopyFromTarget doing nothing at all.
-        Graph turned = new Graph(rig, rig.clip(
-                track("t1", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f),
-                track("t3", TrackPath.ROTATION, 0f, 0f, -0.70710677f, 0.70710677f)));
-        turned.fabrik("t4", "root", Map.of("pin.effectorLocation", new float[]{0.5f, 0.5f, 0f},
-                "effectorRotationSource", "CopyFromTarget",
-                "effectorTransformSpace", "BoneSpace", "effectorTarget", "t1"));
+        Graph turned = new Graph(
+                rig,
+                rig.clip(
+                        track("t1", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f),
+                        track("t3", TrackPath.ROTATION, 0f, 0f, -0.70710677f, 0.70710677f)));
+        turned.fabrik(
+                "t4",
+                "root",
+                Map.of(
+                        "pin.effectorLocation",
+                        new float[] {0.5f, 0.5f, 0f},
+                        "effectorRotationSource",
+                        "CopyFromTarget",
+                        "effectorTransformSpace",
+                        "BoneSpace",
+                        "effectorTarget",
+                        "t1"));
         ModelPose pose = turned.pose();
 
         // ⚠️ compared against the effector bone as the ANIMATION had it, not as the pose ends up:
         // t1 is on the chain, so the solve turns it too, and the node read the effector's space
         // before doing so
-        Graph before = new Graph(rig, rig.clip(
-                track("t1", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f),
-                track("t3", TrackPath.ROTATION, 0f, 0f, -0.70710677f, 0.70710677f)));
-        Quaternionf target = before.pose().matrix(rig.skeleton.indexOf("t1"))
-                .getUnnormalizedRotation(new Quaternionf()).normalize();
+        Graph before = new Graph(
+                rig,
+                rig.clip(
+                        track("t1", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f),
+                        track("t3", TrackPath.ROTATION, 0f, 0f, -0.70710677f, 0.70710677f)));
+        Quaternionf target = before.pose()
+                .matrix(rig.skeleton.indexOf("t1"))
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
 
         Quaternionf tip = pose.matrix(rig.skeleton.indexOf("t4"))
-                .getUnnormalizedRotation(new Quaternionf()).normalize();
-        assertEquals(1f, Math.abs(tip.dot(target)), 1e-2f,
-                "the tip took the effector bone's rotation, not the chain's");
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
+        assertEquals(
+                1f, Math.abs(tip.dot(target)), 1e-2f, "the tip took the effector bone's rotation, not the chain's");
     }
 
     /** A tip that is not below the root leaves the pose alone — Unreal refuses the same case. */
@@ -403,7 +533,7 @@ class IKNodesTest {
     void fabrikWithATipOutsideTheRootsBranchDoesNothing() {
         Rig rig = Rig.ankle();
         Graph g = new Graph(rig);
-        g.fabrik("ik_foot", "thigh", Map.of("pin.effectorLocation", new float[]{2f, 2f, 0f}));
+        g.fabrik("ik_foot", "thigh", Map.of("pin.effectorLocation", new float[] {2f, 2f, 0f}));
         ModelPose pose = g.pose();
         assertVector(0f, 0f, 0f, rig.position(pose, "ik_foot"), "the ik bone is where the bind pose has it");
     }
@@ -425,12 +555,11 @@ class IKNodesTest {
     void ccdIkReachesAGoalWithAChainOfFourBones() {
         Rig rig = Rig.tail();
         Graph g = new Graph(rig);
-        g.ccdIk("t4", "root", Map.of("pin.effectorLocation", new float[]{1.2f, 0.6f, 0f},
-                "maxIterations", 60));
+        g.ccdIk("t4", "root", Map.of("pin.effectorLocation", new float[] {1.2f, 0.6f, 0f}, "maxIterations", 60));
         ModelPose pose = g.pose();
 
-        assertEquals(0f, rig.position(pose, "t4").distance(new Vector3f(1.2f, 0.6f, 0f)), 0.05f,
-                "the tip is on the goal");
+        assertEquals(
+                0f, rig.position(pose, "t4").distance(new Vector3f(1.2f, 0.6f, 0f)), 0.05f, "the tip is on the goal");
         assertVector(0f, 1f, 0f, rig.position(pose, "root"), "and the root never moves");
         assertBoneLengths(rig, pose);
     }
@@ -444,8 +573,16 @@ class IKNodesTest {
     void ccdIkWithZeroPerJointLimitLeavesThePoseAlone() {
         Rig rig = Rig.tail();
         Graph g = new Graph(rig);
-        g.ccdIk("t4", "root", Map.of("pin.effectorLocation", new float[]{1.2f, 0.6f, 0f},
-                "maxIterations", 60, "rotationLimits", "0,0,0,0,0,0"));
+        g.ccdIk(
+                "t4",
+                "root",
+                Map.of(
+                        "pin.effectorLocation",
+                        new float[] {1.2f, 0.6f, 0f},
+                        "maxIterations",
+                        60,
+                        "rotationLimits",
+                        "0,0,0,0,0,0"));
         ModelPose pose = g.pose();
 
         assertVector(0f, -1f, 0f, rig.position(pose, "t4"), "the tail still hangs where it was");
@@ -456,13 +593,11 @@ class IKNodesTest {
     void ccdIkCarriesAZeroLengthBoneWithItsParent() {
         Rig rig = Rig.tail();
         Graph g = new Graph(rig);
-        g.ccdIk("t4", "root", Map.of("pin.effectorLocation", new float[]{0.8f, 1.2f, 0.3f},
-                "maxIterations", 40));
+        g.ccdIk("t4", "root", Map.of("pin.effectorLocation", new float[] {0.8f, 1.2f, 0.3f}, "maxIterations", 40));
         ModelPose pose = g.pose();
 
         Vector3f t2 = rig.position(pose, "t2");
-        assertVector(t2.x, t2.y, t2.z, rig.position(pose, "helper"),
-                "the helper stays on the bone it sits on");
+        assertVector(t2.x, t2.y, t2.z, rig.position(pose, "helper"), "the helper stays on the bone it sits on");
         assertBoneLengths(rig, pose);
         // ⚠️ The assertions above are both unfalsifiable on their own: the helper's bind
         // translation is zero so its position is t2's under ANY implementation (the base class
@@ -470,12 +605,14 @@ class IKNodesTest {
         // the ROTATION — Unreal assigns a zero-length child its parent link's whole transform, and
         // t2 itself has to have turned for the solve to have done anything.
         Quaternionf t2Turn = pose.matrix(rig.skeleton.indexOf("t2"))
-                .getUnnormalizedRotation(new Quaternionf()).normalize();
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
         Quaternionf helperTurn = pose.matrix(rig.skeleton.indexOf("helper"))
-                .getUnnormalizedRotation(new Quaternionf()).normalize();
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
         assertTrue(Math.abs(t2Turn.w) < 0.99f, "t2 turned with the chain, w = " + t2Turn.w);
-        assertEquals(0f, Math.abs(t2Turn.dot(helperTurn)) - 1f, 1e-3f,
-                "the helper took its parent link's rotation too");
+        assertEquals(
+                0f, Math.abs(t2Turn.dot(helperTurn)) - 1f, 1e-3f, "the helper took its parent link's rotation too");
     }
 
     /** A tip outside the root's branch is refused, as in FABRIK and in Unreal. */
@@ -483,7 +620,7 @@ class IKNodesTest {
     void ccdIkWithATipOutsideTheRootsBranchDoesNothing() {
         Rig rig = Rig.ankle();
         Graph g = new Graph(rig);
-        g.ccdIk("ik_foot", "thigh", Map.of("pin.effectorLocation", new float[]{2f, 2f, 0f}));
+        g.ccdIk("ik_foot", "thigh", Map.of("pin.effectorLocation", new float[] {2f, 2f, 0f}));
         assertVector(0f, 0f, 0f, rig.position(g.pose(), "ik_foot"));
     }
 
@@ -507,7 +644,8 @@ class IKNodesTest {
         ModelPose pose = g.pose();
 
         Quaternionf shin = pose.matrix(rig.skeleton.indexOf("shin"))
-                .getUnnormalizedRotation(new Quaternionf()).normalize();
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
         float degrees = (float) Math.toDegrees(2.0 * Math.acos(Math.min(1.0, Math.abs(shin.w))));
         assertEquals(30f, degrees, 1f, "the shin was pulled back to the edge of its range");
     }
@@ -521,7 +659,8 @@ class IKNodesTest {
         ModelPose pose = g.pose();
 
         Quaternionf shin = pose.matrix(rig.skeleton.indexOf("shin"))
-                .getUnnormalizedRotation(new Quaternionf()).normalize();
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
         float degrees = (float) Math.toDegrees(2.0 * Math.acos(Math.min(1.0, Math.abs(shin.w))));
         assertEquals(90f, degrees, 1f, "the animation's ninety degrees are still there");
     }
@@ -535,35 +674,37 @@ class IKNodesTest {
     void applyLimitsCarriesTheBonesBelowTheClampedOne() {
         Rig rig = Rig.ankle();
         Graph g = new Graph(rig, rig.clip(track("shin", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f)));
-        g.applyLimits(Map.of(), limitOf("shin", 0f, 0f));   // pinned to the bind pose
+        g.applyLimits(Map.of(), limitOf("shin", 0f, 0f)); // pinned to the bind pose
         ModelPose pose = g.pose();
 
         // with the shin back at its bind rotation the foot hangs straight below it again
         Vector3f shin = rig.position(pose, "shin");
-        assertVector(shin.x, shin.y - 0.5f, shin.z, rig.position(pose, "foot"),
-                "the foot followed the shin back");
+        assertVector(shin.x, shin.y - 0.5f, shin.z, rig.position(pose, "foot"), "the foot followed the shin back");
     }
 
     /** ⚠️ REVIEW PROBE: two limited bones on one chain — does the second one still clamp? */
     @Test
     void applyLimitsClampsTwoBonesOnTheSameChain() {
         Rig rig = Rig.tail();
-        Graph g = new Graph(rig, rig.clip(
-                track("t1", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f),
-                track("t2", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f)));
+        Graph g = new Graph(
+                rig,
+                rig.clip(
+                        track("t1", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f),
+                        track("t2", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f)));
         g.applyLimits(Map.of(), limitOf("t1", -30f, 30f), limitOf("t2", -30f, 30f));
         ModelPose pose = g.pose();
 
         Quaternionf t1World = pose.matrix(rig.skeleton.indexOf("t1"))
-                .getUnnormalizedRotation(new Quaternionf()).normalize();
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
         Quaternionf t2World = pose.matrix(rig.skeleton.indexOf("t2"))
-                .getUnnormalizedRotation(new Quaternionf()).normalize();
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
         // t2's LOCAL rotation is what the limit acts on: t1World^-1 * t2World
         Quaternionf t2Local = new Quaternionf(t1World).invert().mul(t2World).normalize();
         float t2LocalDegrees = (float) Math.toDegrees(2.0 * Math.acos(Math.min(1.0, Math.abs(t2Local.w))));
         assertEquals(30f, t2LocalDegrees, 1f, "the second limited bone was clamped too");
     }
-
 
     /** A name the rig does not have is skipped, and the rows beside it still apply. */
     @Test
@@ -574,7 +715,8 @@ class IKNodesTest {
         ModelPose pose = g.pose();
 
         Quaternionf shin = pose.matrix(rig.skeleton.indexOf("shin"))
-                .getUnnormalizedRotation(new Quaternionf()).normalize();
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
         float degrees = (float) Math.toDegrees(2.0 * Math.acos(Math.min(1.0, Math.abs(shin.w))));
         assertEquals(30f, degrees, 1f, "the second row still ran");
         // and EXACTLY one row fired — the missing bone was skipped, not silently counted
@@ -598,7 +740,8 @@ class IKNodesTest {
         ModelPose pose = g.pose();
 
         Quaternionf shin = pose.matrix(rig.skeleton.indexOf("shin"))
-                .getUnnormalizedRotation(new Quaternionf()).normalize();
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
         float degrees = (float) Math.toDegrees(2.0 * Math.acos(Math.min(1.0, Math.abs(shin.w))));
         assertEquals(30f, degrees, 1f, "the range of zero was moved to thirty degrees");
     }
@@ -612,7 +755,8 @@ class IKNodesTest {
         ModelPose pose = g.pose();
 
         Quaternionf shin = pose.matrix(rig.skeleton.indexOf("shin"))
-                .getUnnormalizedRotation(new Quaternionf()).normalize();
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
         float degrees = (float) Math.toDegrees(2.0 * Math.acos(Math.min(1.0, Math.abs(shin.w))));
         assertEquals(60f, degrees, 2f, "half way between the animation's 90 and the limit's 30");
     }
@@ -634,9 +778,16 @@ class IKNodesTest {
     void splineIkWithUntouchedHandlesLeavesTheChainWhereItWas() {
         Rig rig = Rig.tail();
         Graph g = new Graph(rig);
-        g.splineIk("root", "t4", Map.of("boneAxis", "Y"),
-                handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f),
-                handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f));
+        g.splineIk(
+                "root",
+                "t4",
+                Map.of("boneAxis", "Y"),
+                handleAt(0f, 0f, 0f),
+                handleAt(0f, 0f, 0f),
+                handleAt(0f, 0f, 0f),
+                handleAt(0f, 0f, 0f),
+                handleAt(0f, 0f, 0f),
+                handleAt(0f, 0f, 0f));
         ModelPose pose = g.pose();
 
         assertVector(0f, 1f, 0f, rig.position(pose, "root"));
@@ -649,13 +800,21 @@ class IKNodesTest {
     void splineIkBendsTheChainThroughAMovedHandle() {
         Rig rig = Rig.tail();
         Graph g = new Graph(rig);
-        g.splineIk("root", "t4", Map.of("boneAxis", "Y"),
-                handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(0.6f, 0f, 0f),
-                handleAt(0.6f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f));
+        g.splineIk(
+                "root",
+                "t4",
+                Map.of("boneAxis", "Y"),
+                handleAt(0f, 0f, 0f),
+                handleAt(0f, 0f, 0f),
+                handleAt(0.6f, 0f, 0f),
+                handleAt(0.6f, 0f, 0f),
+                handleAt(0f, 0f, 0f),
+                handleAt(0f, 0f, 0f));
         ModelPose pose = g.pose();
 
         assertVector(0f, 1f, 0f, rig.position(pose, "root"), "the first bone stays put");
-        assertTrue(rig.position(pose, "t2").x > 0.1f,
+        assertTrue(
+                rig.position(pose, "t2").x > 0.1f,
                 "the middle of the chain followed the handle, got " + rig.position(pose, "t2"));
         assertBoneLengths(rig, pose);
     }
@@ -669,14 +828,22 @@ class IKNodesTest {
     void splineIkWithoutStretchKeepsBoneLengthsOnALongerCurve() {
         Rig rig = Rig.tail();
         Graph g = new Graph(rig);
-        g.splineIk("root", "t4", Map.of("boneAxis", "Y", "stretch", 0f),
-                handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(1.2f, 0f, 0f),
-                handleAt(1.2f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f));
+        g.splineIk(
+                "root",
+                "t4",
+                Map.of("boneAxis", "Y", "stretch", 0f),
+                handleAt(0f, 0f, 0f),
+                handleAt(0f, 0f, 0f),
+                handleAt(1.2f, 0f, 0f),
+                handleAt(1.2f, 0f, 0f),
+                handleAt(0f, 0f, 0f),
+                handleAt(0f, 0f, 0f));
         ModelPose pose = g.pose();
         // ⚠️ The liveness gate. 0.5 is the BIND spacing, so an assertion on the lengths alone
         // passes on a node that did not run at all — a missing bone, a false isValidToEvaluate, a
         // gated alpha all look identical to a perfectly preserved chain.
-        assertTrue(rig.position(pose, "t2").x > 0.1f,
+        assertTrue(
+                rig.position(pose, "t2").x > 0.1f,
                 "the node actually moved the chain, got " + rig.position(pose, "t2"));
         assertBoneLengths(rig, pose);
     }
@@ -686,13 +853,27 @@ class IKNodesTest {
     void splineIkWithStretchLetsTheBonesGrow() {
         Rig rig = Rig.tail();
         Graph tight = new Graph(rig);
-        tight.splineIk("root", "t4", Map.of("boneAxis", "Y", "stretch", 0f),
-                handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(1.2f, 0f, 0f),
-                handleAt(1.2f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f));
+        tight.splineIk(
+                "root",
+                "t4",
+                Map.of("boneAxis", "Y", "stretch", 0f),
+                handleAt(0f, 0f, 0f),
+                handleAt(0f, 0f, 0f),
+                handleAt(1.2f, 0f, 0f),
+                handleAt(1.2f, 0f, 0f),
+                handleAt(0f, 0f, 0f),
+                handleAt(0f, 0f, 0f));
         Graph stretched = new Graph(rig);
-        stretched.splineIk("root", "t4", Map.of("boneAxis", "Y", "stretch", 1f),
-                handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(1.2f, 0f, 0f),
-                handleAt(1.2f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f));
+        stretched.splineIk(
+                "root",
+                "t4",
+                Map.of("boneAxis", "Y", "stretch", 1f),
+                handleAt(0f, 0f, 0f),
+                handleAt(0f, 0f, 0f),
+                handleAt(1.2f, 0f, 0f),
+                handleAt(1.2f, 0f, 0f),
+                handleAt(0f, 0f, 0f),
+                handleAt(0f, 0f, 0f));
 
         // ⚠️ Measured as "how far down the curve the chain got", NOT as "the last bone is longer".
         // Each step walks a STRAIGHT LINE of the bone's length from the previous bone and takes
@@ -700,12 +881,12 @@ class IKNodesTest {
         // chain covers less curve than its own length, and a stretched chain piles its last bones
         // up on the end rather than spacing them evenly. That is Unreal's algorithm, not a fault,
         // and an assertion about the last bone's length reads it as one.
-        Vector3f curveEnd = new Vector3f(0f, -1f, 0f);   // where the bind pose leaves the tip
+        Vector3f curveEnd = new Vector3f(0f, -1f, 0f); // where the bind pose leaves the tip
         float tightGap = rig.position(tight.pose(), "t4").distance(curveEnd);
         float stretchedGap = rig.position(stretched.pose(), "t4").distance(curveEnd);
-        assertTrue(stretchedGap < tightGap - 0.1f,
-                "the stretched chain reaches further down the curve: " + stretchedGap
-                        + " left against " + tightGap);
+        assertTrue(
+                stretchedGap < tightGap - 0.1f,
+                "the stretched chain reaches further down the curve: " + stretchedGap + " left against " + tightGap);
     }
 
     /**
@@ -725,11 +906,22 @@ class IKNodesTest {
         assertTrue(Math.abs(bentTip.x) > 0.5f, "the animation really did bend it, got " + bentTip);
 
         Graph g = new Graph(rig, rig.clip(track("t2", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f)));
-        g.splineIk("root", "t4", Map.of("boneAxis", "Y"),
-                handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f),
-                handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f));
+        g.splineIk(
+                "root",
+                "t4",
+                Map.of("boneAxis", "Y"),
+                handleAt(0f, 0f, 0f),
+                handleAt(0f, 0f, 0f),
+                handleAt(0f, 0f, 0f),
+                handleAt(0f, 0f, 0f),
+                handleAt(0f, 0f, 0f),
+                handleAt(0f, 0f, 0f));
 
-        assertVector(0f, -1f, 0f, rig.position(g.pose(), "t4"),
+        assertVector(
+                0f,
+                -1f,
+                0f,
+                rig.position(g.pose(), "t4"),
                 "the curve is the bind pose's, so the tail is pulled back onto it");
     }
 
@@ -748,16 +940,25 @@ class IKNodesTest {
         // is what makes "point 2's sampled key" and "bone 2's bind rotation" two different values
         Rig rig = Rig.twistedTail();
         // the rig's own bind rotation for the LAST bone, read with no node in the graph at all
-        Quaternionf bindTip = new Graph(rig).pose().matrix(rig.skeleton.indexOf("t5"))
-                .getUnnormalizedRotation(new Quaternionf()).normalize();
+        Quaternionf bindTip = new Graph(rig)
+                .pose()
+                .matrix(rig.skeleton.indexOf("t5"))
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
 
         Graph g = new Graph(rig);
-        g.splineIk("root", "t5", Map.of("boneAxis", "Y", "autoCalculateSpline", false, "pointCount", 3),
-                handleAt(0f, 0f, 0f), handleAt(0.5f, 0f, 0f), handleAt(0f, 0f, 0f));
+        g.splineIk(
+                "root",
+                "t5",
+                Map.of("boneAxis", "Y", "autoCalculateSpline", false, "pointCount", 3),
+                handleAt(0f, 0f, 0f),
+                handleAt(0.5f, 0f, 0f),
+                handleAt(0f, 0f, 0f));
         ModelPose pose = g.pose();
 
         assertVector(0f, 1f, 0f, rig.position(pose, "root"), "the first bone stays put");
-        assertTrue(rig.position(pose, "t2").x > 0.05f,
+        assertTrue(
+                rig.position(pose, "t2").x > 0.05f,
                 "the chain followed the middle handle, got " + rig.position(pose, "t2"));
         // ⚠️⚠️ And the curve's ROTATION keys are the SAMPLED ones, not bone i's.
         //
@@ -767,10 +968,13 @@ class IKNodesTest {
         // last BONE's bind rotation. Reading key i off bone i instead gives it bone 2's, and on
         // this rig every bone's bind rotation differs by 20°, so the two are 80° apart.
         Quaternionf tipRotation = pose.matrix(rig.skeleton.indexOf("t5"))
-                .getUnnormalizedRotation(new Quaternionf()).normalize();
-        assertEquals(1f, Math.abs(tipRotation.dot(bindTip)), 2e-2f,
-                "the last bone took the LAST control point's key");
-        assertEquals(0.5f, rig.position(pose, "t2").distance(rig.position(pose, "t1")), 0.02f,
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
+        assertEquals(1f, Math.abs(tipRotation.dot(bindTip)), 2e-2f, "the last bone took the LAST control point's key");
+        assertEquals(
+                0.5f,
+                rig.position(pose, "t2").distance(rig.position(pose, "t1")),
+                0.02f,
                 "and the bones kept their lengths");
     }
 
@@ -788,15 +992,17 @@ class IKNodesTest {
     @Test
     void legIKBendsTheLegOntoItsIKFootBone() {
         Rig rig = Rig.ankle();
-        Graph g = new Graph(rig, rig.clip(
-                track("ik_foot", TrackPath.TRANSLATION, 0.3f, -0.7f, 0f),
-                // the IK foot pitched 30° about X: a rotation the leg's twist cannot produce, so the
-                // foot can only have it by being given it
-                track("ik_foot", TrackPath.ROTATION, 0.25881905f, 0f, 0f, 0.96592583f),
-                // ⚠️ a hint of bend at the KNEE so its side is defined: the shin turned 5° about X. Turning
-                // the thigh tilts the whole leg and leaves it straight, and a straight leg with no hinge
-                // axis has no bend direction — Unreal's solve degenerates on it, and so does ours
-                track("shin", TrackPath.ROTATION, 0.04361939f, 0f, 0f, 0.99904822f)));
+        Graph g = new Graph(
+                rig,
+                rig.clip(
+                        track("ik_foot", TrackPath.TRANSLATION, 0.3f, -0.7f, 0f),
+                        // the IK foot pitched 30° about X: a rotation the leg's twist cannot produce, so the
+                        // foot can only have it by being given it
+                        track("ik_foot", TrackPath.ROTATION, 0.25881905f, 0f, 0f, 0.96592583f),
+                        // ⚠️ a hint of bend at the KNEE so its side is defined: the shin turned 5° about X. Turning
+                        // the thigh tilts the whole leg and leaves it straight, and a straight leg with no hinge
+                        // axis has no bend direction — Unreal's solve degenerates on it, and so does ours
+                        track("shin", TrackPath.ROTATION, 0.04361939f, 0f, 0f, 0.99904822f)));
         LegIKDefinition leg = new LegIKDefinition();
         leg.ikFootBone = BoneName.of("ik_foot");
         leg.fkFootBone = BoneName.of("foot");
@@ -809,9 +1015,14 @@ class IKNodesTest {
         assertVector(0.3f, 0.3f, 0f, foot, "the foot is on the IK bone");
         assertEquals(0.5f, knee.distance(hip), EPS);
         assertEquals(0.5f, foot.distance(knee), EPS);
-        Quaternionf footRot = pose.matrix(rig.skeleton.indexOf("foot")).getUnnormalizedRotation(new Quaternionf()).normalize();
-        Quaternionf ikRot = pose.matrix(rig.skeleton.indexOf("ik_foot")).getUnnormalizedRotation(new Quaternionf()).normalize();
-        assertTrue(footRot.equals(ikRot, 1e-3f), "the FK foot took the IK foot's rotation: " + footRot + " vs " + ikRot);
+        Quaternionf footRot = pose.matrix(rig.skeleton.indexOf("foot"))
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
+        Quaternionf ikRot = pose.matrix(rig.skeleton.indexOf("ik_foot"))
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
+        assertTrue(
+                footRot.equals(ikRot, 1e-3f), "the FK foot took the IK foot's rotation: " + footRot + " vs " + ikRot);
         LegIKNode node = g.instance.nodesOf(LegIKNode.class).getFirst();
         assertEquals(3, node.bound(g.instance).leg(0).numBones(), "hip, knee, foot");
         assertTrue(node.bound(g.instance).leg(0).wasModified());
@@ -821,9 +1032,11 @@ class IKNodesTest {
     @Test
     void legIKOnATwoJointRigBendsTheShinSoItsTailReachesTheMarker() {
         Rig rig = Rig.marker();
-        Graph g = new Graph(rig, rig.clip(
-                track("ik", TrackPath.TRANSLATION, 0.3f, -0.7f, 0f),
-                track("shin", TrackPath.ROTATION, 0.04361939f, 0f, 0f, 0.99904822f)));
+        Graph g = new Graph(
+                rig,
+                rig.clip(
+                        track("ik", TrackPath.TRANSLATION, 0.3f, -0.7f, 0f),
+                        track("shin", TrackPath.ROTATION, 0.04361939f, 0f, 0f, 0.99904822f)));
         LegIKDefinition leg = new LegIKDefinition();
         leg.ikFootBone = BoneName.of("ik");
         leg.fkFootBone = BoneName.of("ik");
@@ -865,7 +1078,10 @@ class IKNodesTest {
         Vector3f tail = pose.matrix(rig.skeleton.indexOf("shin")).transformPosition(new Vector3f(0f, -0.5f, 0f));
         assertVector(goal.x, goal.y, goal.z, tail, "the shin's tail is on the goal");
         assertVector(goal.x, goal.y, goal.z, rig.position(pose, "foot"), "and so is the foot");
-        assertEquals(0.5f, rig.position(pose, "foot").distance(rig.position(pose, "shin")), EPS,
+        assertEquals(
+                0.5f,
+                rig.position(pose, "foot").distance(rig.position(pose, "shin")),
+                EPS,
                 "hanging off the shin at its own length again");
     }
 
@@ -897,7 +1113,12 @@ class IKNodesTest {
         ModelPose pose = g.pose();
         Vector3f tail = pose.matrix(rig.skeleton.indexOf("shin")).transformPosition(new Vector3f(0f, -0.5f, 0f));
         Vector3f knee = rig.position(pose, "shin");
-        assertVector(0f, 0.1f, 0f, tail, "the shin's tail is on the marker (knee " + knee + ", hip " + rig.position(pose, "thigh") + ")");
+        assertVector(
+                0f,
+                0.1f,
+                0f,
+                tail,
+                "the shin's tail is on the marker (knee " + knee + ", hip " + rig.position(pose, "thigh") + ")");
         assertTrue(Math.abs(knee.z) > 0.1f, "the knee bent the way the pose bent it: " + knee);
         assertTrue(Math.abs(knee.x) < 0.01f, "and was not turned about the leg after the marker's facing: " + knee);
     }
@@ -909,7 +1130,7 @@ class IKNodesTest {
         LegIKDefinition leg = new LegIKDefinition();
         leg.ikFootBone = BoneName.of("ik_foot");
         leg.fkFootBone = BoneName.of("shin");
-        leg.numBonesInLimb = 1;   // shin and thigh: two joints
+        leg.numBonesInLimb = 1; // shin and thigh: two joints
         g.legIK(Map.of(), leg);
         ModelPose pose = g.pose();
         assertVector(0f, 0f, 0f, rig.position(pose, "foot"), "the pose passed through");
@@ -939,9 +1160,13 @@ class IKNodesTest {
         without.legIK(Map.of(), uncorrected);
         Vector3f kneeWithout = rig.position(without.pose(), "shin");
 
-        assertTrue(Math.abs(kneeWithout.x) < 0.01f, "without correction the knee stays in the X=0 plane: " + kneeWithout);
+        assertTrue(
+                Math.abs(kneeWithout.x) < 0.01f, "without correction the knee stays in the X=0 plane: " + kneeWithout);
         assertTrue(Math.abs(kneeWith.x) > 0.02f, "with it the leg turned about hip→foot: " + kneeWith);
-        Quaternionf foot = with.pose().matrix(rig.skeleton.indexOf("foot")).getUnnormalizedRotation(new Quaternionf()).normalize();
+        Quaternionf foot = with.pose()
+                .matrix(rig.skeleton.indexOf("foot"))
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
         Vector3f forward = foot.transform(new Vector3f(1f, 0f, 0f));
         assertVector(0f, 0f, -1f, forward, "and the foot faces where the IK foot faces");
     }
@@ -950,15 +1175,25 @@ class IKNodesTest {
     @Test
     void aFrameOfTheThreeControlsAllocatesNothing() {
         com.sun.management.ThreadMXBean threads = threadBean();
-        Assumptions.assumeTrue(threads != null && threads.isThreadAllocatedMemoryEnabled(),
+        Assumptions.assumeTrue(
+                threads != null && threads.isThreadAllocatedMemoryEnabled(),
                 "this JVM cannot measure per-thread allocation");
         Rig rig = Rig.ankle();
-        Clip clip = rig.clip(track("ik_foot", TrackPath.TRANSLATION, 0.3f, -0.7f, 0f),
+        Clip clip = rig.clip(
+                track("ik_foot", TrackPath.TRANSLATION, 0.3f, -0.7f, 0f),
                 track("shin", TrackPath.ROTATION, 0.04361939f, 0f, 0f, 0.99904822f));
         Graph with = new Graph(rig, clip);
-        with.modifyBone("hips", Map.of("translationMode", "Additive", "pin.translation", new float[]{0f, 0f, 0.01f}));
-        with.twoBoneIK("foot", "", Map.of("pin.effectorLocation", new float[]{0.2f, 0.3f, 0f},
-                "pin.jointTargetLocation", new float[]{0f, 0.5f, 1f}, "allowTwist", false));
+        with.modifyBone("hips", Map.of("translationMode", "Additive", "pin.translation", new float[] {0f, 0f, 0.01f}));
+        with.twoBoneIK(
+                "foot",
+                "",
+                Map.of(
+                        "pin.effectorLocation",
+                        new float[] {0.2f, 0.3f, 0f},
+                        "pin.jointTargetLocation",
+                        new float[] {0f, 0.5f, 1f},
+                        "allowTwist",
+                        false));
         LegIKDefinition leg = new LegIKDefinition();
         leg.ikFootBone = BoneName.of("ik_foot");
         leg.fkFootBone = BoneName.of("foot");
@@ -1002,8 +1237,14 @@ class IKNodesTest {
 
         /** Unreal's shape: hips (0,1,0) → thigh → shin → foot → toe, plus an IK foot bone under the hips. */
         static Rig ankle() {
-            Joint[] joints = {new Joint("hips", -1), new Joint("thigh", 0), new Joint("shin", 1),
-                    new Joint("foot", 2), new Joint("toe", 3), new Joint("ik_foot", 0)};
+            Joint[] joints = {
+                new Joint("hips", -1),
+                new Joint("thigh", 0),
+                new Joint("shin", 1),
+                new Joint("foot", 2),
+                new Joint("toe", 3),
+                new Joint("ik_foot", 0)
+            };
             LocalPose bind = new LocalPose(joints.length);
             bind.setTranslation(0, 0f, 1f, 0f);
             bind.setTranslation(2, 0f, -0.5f, 0f);
@@ -1019,8 +1260,14 @@ class IKNodesTest {
          * cannot touch.
          */
         static Rig tail() {
-            Joint[] joints = {new Joint("root", -1), new Joint("t1", 0), new Joint("t2", 1),
-                    new Joint("helper", 2), new Joint("t3", 3), new Joint("t4", 4)};
+            Joint[] joints = {
+                new Joint("root", -1),
+                new Joint("t1", 0),
+                new Joint("t2", 1),
+                new Joint("helper", 2),
+                new Joint("t3", 3),
+                new Joint("t4", 4)
+            };
             LocalPose bind = new LocalPose(joints.length);
             bind.setTranslation(0, 0f, 1f, 0f);
             bind.setTranslation(1, 0f, -0.5f, 0f);
@@ -1042,8 +1289,14 @@ class IKNodesTest {
          * interesting case impossible is a fixture that certifies anything.
          */
         static Rig twistedTail() {
-            Joint[] joints = {new Joint("root", -1), new Joint("t1", 0), new Joint("t2", 1),
-                    new Joint("t3", 2), new Joint("t4", 3), new Joint("t5", 4)};
+            Joint[] joints = {
+                new Joint("root", -1),
+                new Joint("t1", 0),
+                new Joint("t2", 1),
+                new Joint("t3", 2),
+                new Joint("t4", 3),
+                new Joint("t5", 4)
+            };
             LocalPose bind = new LocalPose(joints.length);
             bind.setTranslation(0, 0f, 1f, 0f);
             for (int i = 1; i < joints.length; i++) {
@@ -1140,8 +1393,7 @@ class IKNodesTest {
             return control(NodeTypeIds.APPLY_LIMITS, with(options, "limits", packed.toString()));
         }
 
-        IRNode splineIk(String startBone, String endBone, Map<String, Object> options,
-                        SplineControlPoint... points) {
+        IRNode splineIk(String startBone, String endBone, Map<String, Object> options, SplineControlPoint... points) {
             StringBuilder packed = new StringBuilder();
             for (SplineControlPoint point : points) {
                 if (!packed.isEmpty()) {
@@ -1149,8 +1401,10 @@ class IKNodesTest {
                 }
                 packed.append(SplineControlPoint.write(point));
             }
-            Map<String, Object> all = with(with(with(options, "startBone", startBone),
-                    "endBone", endBone), "controlPoints", packed.toString());
+            Map<String, Object> all = with(
+                    with(with(options, "startBone", startBone), "endBone", endBone),
+                    "controlPoints",
+                    packed.toString());
             return control(NodeTypeIds.SPLINE_IK, all);
         }
 
@@ -1168,8 +1422,7 @@ class IKNodesTest {
         /** The live state of an Apply Limits node this graph built — for reading what it did. */
         com.lowdragmc.entitystudio.core.animgraph.nodes.ApplyLimitsNode.Bound applyLimitsBound(IRNode node) {
             frame();
-            var nodes = instance.nodesOf(
-                    com.lowdragmc.entitystudio.core.animgraph.nodes.ApplyLimitsNode.class);
+            var nodes = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.ApplyLimitsNode.class);
             return nodes.getFirst().bound(instance);
         }
 
@@ -1201,8 +1454,11 @@ class IKNodesTest {
         void frame() {
             if (instance == null) {
                 CompileResult result = AnimGraphCompiler.compile(build());
-                assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
-                instance = AnimGraphBinding.bind(result.graph(), rig.skeleton, resolver(clip)).newInstance();
+                assertTrue(
+                        result.success(),
+                        () -> "compile failed: " + result.report().messages());
+                instance = AnimGraphBinding.bind(result.graph(), rig.skeleton, resolver(clip))
+                        .newInstance();
             }
             instance.update(1f / 60f);
             instance.evaluate(local);
@@ -1215,7 +1471,7 @@ class IKNodesTest {
         float[] values = new float[value.length * 2];
         System.arraycopy(value, 0, values, 0, value.length);
         System.arraycopy(value, 0, values, value.length, value.length);
-        return new Track(joint, path, Interpolation.LINEAR, new float[]{0f, 1f}, values);
+        return new Track(joint, path, Interpolation.LINEAR, new float[] {0f, 1f}, values);
     }
 
     private static void assertVector(float x, float y, float z, Vector3f actual) {

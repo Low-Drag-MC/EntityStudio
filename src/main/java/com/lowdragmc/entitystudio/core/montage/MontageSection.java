@@ -38,5 +38,4 @@ public record MontageSection(String name, float time, String next) {
     public MontageSection withTime(float time) {
         return new MontageSection(name, time, next);
     }
-
 }

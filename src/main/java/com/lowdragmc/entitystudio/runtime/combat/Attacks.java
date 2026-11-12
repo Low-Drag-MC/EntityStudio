@@ -7,13 +7,12 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>Starting an attack from Java</b> — the pipeline an Attack Window runs, for whoever wants it without
@@ -34,8 +33,7 @@ import java.util.List;
  */
 public final class Attacks {
 
-    private Attacks() {
-    }
+    private Attacks() {}
 
     /** An attack by the entity {@code tree} rides, swinging that tree's volumes. */
     public static Attack by(PrefabInstance tree) {
@@ -52,8 +50,10 @@ public final class Attacks {
 
         @Nullable
         private final Entity attacker;
+
         @Nullable
         private final PrefabInstance tree;
+
         private final List<AttackWindow.Source> sources = new ArrayList<>(2);
         private final List<ColliderComponent> carried = new ArrayList<>(0);
         private String channel = "";
@@ -62,10 +62,13 @@ public final class Attacks {
         private String name = "";
         private int windowId;
         private int montageInstanceId;
+
         @Nullable
         private Boolean authority;
+
         private AttackWindow.Sink sink = HitEvents::dispatch;
         private boolean takeReports;
+
         @Nullable
         private AttackWindow.Forward forward;
 
@@ -82,8 +85,8 @@ public final class Attacks {
          * {@code under} is empty.
          */
         public Attack volumes(String objectType, String under) {
-            String type = CollisionChannels.canonical(objectType == null || objectType.isEmpty()
-                    ? CollisionChannels.ATTACK_ID : objectType);
+            String type = CollisionChannels.canonical(
+                    objectType == null || objectType.isEmpty() ? CollisionChannels.ATTACK_ID : objectType);
             channel = type;
             int before = sources.size();
             for (PrefabInstance each : trees()) {
@@ -94,10 +97,14 @@ public final class Attacks {
             if (sources.size() == before) {
                 // said once per attacker and attack, not per swing: an attack with nothing to swing looks
                 // exactly like one that does not work, and this is the only thing that can say why
-                WarnOnce.warn("attack-no-collider-" + describe() + "-" + name + "-" + under,
+                WarnOnce.warn(
+                        "attack-no-collider-" + describe() + "-" + name + "-" + under,
                         "attack '{}' on {} found no active volume of type '{}'{} to swing; give the "
                                 + "weapon a Collider of that type, or give the attack a Shape of its own",
-                        name, describe(), type, under == null || under.isEmpty() ? "" : " under '" + under + "'");
+                        name,
+                        describe(),
+                        type,
+                        under == null || under.isEmpty() ? "" : " under '" + under + "'");
             }
             return this;
         }
@@ -128,19 +135,24 @@ public final class Attacks {
          * {@code bones} reads, with {@code profile}'s collision — made for this attack and taken out of
          * the world when it ends. In the world meanwhile exactly as a volume of the prefab would be.
          */
-        public Attack shape(BoneLocator bones, String bone, EsShape shape, Vector3f offset, Vector3f rotation,
-                            String profile) {
+        public Attack shape(
+                BoneLocator bones, String bone, EsShape shape, Vector3f offset, Vector3f rotation, String profile) {
             if (tree == null) {
-                throw new IllegalStateException("a Shape hangs on a prefab's pose: start the attack with Attacks.by(tree)");
+                throw new IllegalStateException(
+                        "a Shape hangs on a prefab's pose: start the attack with Attacks.by(tree)");
             }
             BonePlacement placement = new BonePlacement(bones, tree, bone, name);
             ColliderComponent volume = ColliderComponent.carried(tree, profile, shape, offset, rotation, placement);
             channel = volume.objectType();
             carried.add(volume);
             // the pose the bone is of, when it is one — so the sweep can follow it (AttackRules.followPose)
-            sources.add(new ColliderAttackSource(volume, name, placement.bone(),
+            sources.add(new ColliderAttackSource(
+                    volume,
+                    name,
+                    placement.bone(),
                     bones instanceof com.lowdragmc.entitystudio.runtime.prefab.PoseBoneLocator located
-                            ? located.source() : null));
+                            ? located.source()
+                            : null));
             return this;
         }
 
@@ -236,7 +248,7 @@ public final class Attacks {
             AttackWindow window = build(collecting(hits));
             if (window != null) {
                 try {
-                    window.begin();   // primes every source where it stands, which IS the overlap
+                    window.begin(); // primes every source where it stands, which IS the overlap
                 } finally {
                     window.close();
                 }
@@ -281,11 +293,13 @@ public final class Attacks {
                 return null;
             }
             boolean decides = authority != null ? authority : !attacker.level().isClientSide();
-            AttackWindow.Query query = new LevelSweepQuery(attacker.level(),
-                    channel.isEmpty() ? CollisionChannels.ATTACK_ID : channel, rules.onlyObjectTypeIds(),
+            AttackWindow.Query query = new LevelSweepQuery(
+                    attacker.level(),
+                    channel.isEmpty() ? CollisionChannels.ATTACK_ID : channel,
+                    rules.onlyObjectTypeIds(),
                     new AttackExclusion(attacker, rules.hitSelf, rules.hitVehicle, rules.hitAllies));
-            AttackInfo info = new AttackInfo(attacker, tree, name, windowId, montageInstanceId, actions, decides,
-                    rules.hitAllies);
+            AttackInfo info = new AttackInfo(
+                    attacker, tree, name, windowId, montageInstanceId, actions, decides, rules.hitAllies);
             AttackWindow window = new AttackWindow(sources, query, to, info, rules);
             for (ColliderComponent volume : carried) {
                 window.own(volume);

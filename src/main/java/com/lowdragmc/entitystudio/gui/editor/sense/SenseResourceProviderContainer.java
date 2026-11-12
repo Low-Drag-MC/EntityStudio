@@ -9,12 +9,11 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.util.Tuple;
-
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.Tuple;
 
 /**
  * Resource panel behaviour for senses written as graphs — the calculation's container's shape: a sense is a document (a
@@ -29,10 +28,12 @@ public class SenseResourceProviderContainer extends ResourceProviderContainer<Co
         super(provider);
         this.onDragProvider = path -> new DraggedAsset(provider.getResource(path), path);
         setAddDefault(() -> new SenseDocument().toPayload());
-        setUiSupplier(path -> new UIElement().layout(layout -> {
-            layout.widthPercent(100);
-            layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(ESIcons.SENSE_BG)));
+        setUiSupplier(path -> new UIElement()
+                .layout(layout -> {
+                    layout.widthPercent(100);
+                    layout.heightPercent(100);
+                })
+                .style(style -> style.backgroundTexture(ESIcons.SENSE_BG)));
         setOnEdit(this::openForEdit);
     }
 

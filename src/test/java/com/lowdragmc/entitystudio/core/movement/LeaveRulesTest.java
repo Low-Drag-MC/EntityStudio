@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import org.junit.jupiter.api.Test;
-
-import java.util.function.Consumer;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.function.Consumer;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>A body put in a mode it may not be in moves, that tick, as if it had never been put there.</b>
@@ -36,17 +35,21 @@ class LeaveRulesTest {
      * One tick of {@code forcedInto}, against the same tick of the air mode, from the same place at
      * the same speed.
      */
-    private static void movesAsTheAirMode(String forcedInto, MoveInput input, MoveEnv env,
-                                          MoveExecutor world, String why) {
-        movesAsTheAirMode(forcedInto, state -> { }, input, env, world, why);
+    private static void movesAsTheAirMode(
+            String forcedInto, MoveInput input, MoveEnv env, MoveExecutor world, String why) {
+        movesAsTheAirMode(forcedInto, state -> {}, input, env, world, why);
     }
 
-    private static void movesAsTheAirMode(String forcedInto, Consumer<MoveState> prepare,
-                                          MoveInput input, MoveEnv env, MoveExecutor world,
-                                          String why) {
+    private static void movesAsTheAirMode(
+            String forcedInto,
+            Consumer<MoveState> prepare,
+            MoveInput input,
+            MoveEnv env,
+            MoveExecutor world,
+            String why) {
         MoveState forced = Worlds.in(forcedInto);
         MoveState falling = Worlds.in(MovementModes.FALLING);
-        for (MoveState state : new MoveState[]{forced, falling}) {
+        for (MoveState state : new MoveState[] {forced, falling}) {
             state.velocity.set(1f, -2f, 0.5f);
             prepare.accept(state);
         }
@@ -63,9 +66,13 @@ class LeaveRulesTest {
     /** Walking is standing on something: in mid-air it is not a slow fall at walking speed. */
     @Test
     void walkingInTheAirFalls() {
-        movesAsTheAirMode(MovementModes.WALKING,
+        movesAsTheAirMode(
+                MovementModes.WALKING,
                 state -> state.block(CharacterMoveBlock.TYPE).grounded = false,
-                pressingForward(), new MoveEnv(), Worlds.NOWHERE, "a walker with nothing under it");
+                pressingForward(),
+                new MoveEnv(),
+                Worlds.NOWHERE,
+                "a walker with nothing under it");
     }
 
     /** A floor {@code below} blocks under the body, which it can sink to and be asked about. */
@@ -117,9 +124,13 @@ class LeaveRulesTest {
     void flyingWithoutLeaveToFlyFalls() {
         MoveEnv env = new MoveEnv();
         env.mayFly = false;
-        movesAsTheAirMode(MovementModes.FLYING,
+        movesAsTheAirMode(
+                MovementModes.FLYING,
                 state -> state.block(CharacterMoveBlock.TYPE).flying = true,
-                holding(MoveFlags.JUMP), env, Worlds.NOWHERE, "a flier the game does not let fly");
+                holding(MoveFlags.JUMP),
+                env,
+                Worlds.NOWHERE,
+                "a flier the game does not let fly");
     }
 
     /**
@@ -130,7 +141,11 @@ class LeaveRulesTest {
     void flyingThatWasNeverSwitchedOnFalls() {
         MoveEnv env = new MoveEnv();
         env.mayFly = true;
-        movesAsTheAirMode(MovementModes.FLYING, holding(MoveFlags.JUMP), env, Worlds.NOWHERE,
+        movesAsTheAirMode(
+                MovementModes.FLYING,
+                holding(MoveFlags.JUMP),
+                env,
+                Worlds.NOWHERE,
                 "a flier that never toggled flight");
     }
 
@@ -144,8 +159,7 @@ class LeaveRulesTest {
 
         Worlds.run(state, new MoveInput(), env, Worlds.characterTable(), Worlds.NOWHERE, 1);
 
-        assertFalse(state.block(CharacterMoveBlock.TYPE).flying,
-                "vanilla takes abilities.flying away with mayfly");
+        assertFalse(state.block(CharacterMoveBlock.TYPE).flying, "vanilla takes abilities.flying away with mayfly");
     }
 
     /**
@@ -182,29 +196,48 @@ class LeaveRulesTest {
         MoveState state = Worlds.in(MovementModes.FLYING);
         state.modeRequested = true;
 
-        assertTrue(MoveSolver.wouldLeave(MovementModes.FLYING, state, new MoveInput(), env,
-                SharedSettings.defaults(), Worlds.characterTable()), "a suggested flight is refused");
+        assertTrue(
+                MoveSolver.wouldLeave(
+                        MovementModes.FLYING,
+                        state,
+                        new MoveInput(),
+                        env,
+                        SharedSettings.defaults(),
+                        Worlds.characterTable()),
+                "a suggested flight is refused");
         assertTrue(state.modeRequested, "and the flight the game asked for is still the game's");
     }
 
     /** Gliding is vanilla's fall-flying, which the server grants: without it, no glide. */
     @Test
     void glidingWithoutAWingFalls() {
-        movesAsTheAirMode(MovementModes.GLIDING, pressingForward(), new MoveEnv(), Worlds.NOWHERE,
+        movesAsTheAirMode(
+                MovementModes.GLIDING,
+                pressingForward(),
+                new MoveEnv(),
+                Worlds.NOWHERE,
                 "a glider that is not fall-flying");
     }
 
     /** Climbing is being in a climbable block: pressed against a bare wall, nothing hauls the body up. */
     @Test
     void climbingOffALadderFalls() {
-        movesAsTheAirMode(MovementModes.CLIMBING, pressingForward(), new MoveEnv(), Worlds.WALL,
+        movesAsTheAirMode(
+                MovementModes.CLIMBING,
+                pressingForward(),
+                new MoveEnv(),
+                Worlds.WALL,
                 "a climber against a wall with no ladder");
     }
 
     /** Swimming is being in fluid: in the air, holding space is not a swim upward. */
     @Test
     void swimmingOutOfTheWaterFalls() {
-        movesAsTheAirMode(MovementModes.SWIMMING, holding(MoveFlags.JUMP), new MoveEnv(),
-                Worlds.NOWHERE, "a swimmer with no water around it");
+        movesAsTheAirMode(
+                MovementModes.SWIMMING,
+                holding(MoveFlags.JUMP),
+                new MoveEnv(),
+                Worlds.NOWHERE,
+                "a swimmer with no water around it");
     }
 }

@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.collision.VanillaHits;
+import java.util.function.Predicate;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.Level;
@@ -14,8 +15,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-
-import java.util.function.Predicate;
 
 /**
  * <b>Minecraft's aiming, refined against our colliders</b> — doc 28 §5.
@@ -69,10 +68,15 @@ public class ProjectileUtilMixin {
             method = "getEntityHitResult(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/Vec3;"
                     + "Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/AABB;"
                     + "Ljava/util/function/Predicate;D)Lnet/minecraft/world/phys/EntityHitResult;",
-            at = @At("RETURN"), cancellable = true)
+            at = @At("RETURN"),
+            cancellable = true)
     private static void entitystudio$aimAtColliders(
-            Entity shooter, Vec3 startVec, Vec3 endVec, AABB boundingBox,
-            Predicate<Entity> filter, double distance,
+            Entity shooter,
+            Vec3 startVec,
+            Vec3 endVec,
+            AABB boundingBox,
+            Predicate<Entity> filter,
+            double distance,
             CallbackInfoReturnable<EntityHitResult> callback) {
         entitystudio$refine(shooter, startVec, endVec, filter, callback, -1f);
     }
@@ -89,8 +93,11 @@ public class ProjectileUtilMixin {
             method = "getEntityHitResult(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/Vec3;"
                     + "Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/AABB;"
                     + "Ljava/util/function/Predicate;D)Lnet/minecraft/world/phys/EntityHitResult;",
-            at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/world/entity/Entity;getBoundingBox()Lnet/minecraft/world/phys/AABB;"))
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/entity/Entity;getBoundingBox()Lnet/minecraft/world/phys/AABB;"))
     private static AABB entitystudio$boxUnlessPrecise(Entity entity, Operation<AABB> original) {
         return VanillaHits.aimsAtVolumes(entity) ? ENTITYSTUDIO$NOWHERE : original.call(entity);
     }
@@ -101,8 +108,11 @@ public class ProjectileUtilMixin {
                     + "Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;"
                     + "Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;F)"
                     + "Lnet/minecraft/world/phys/EntityHitResult;",
-            at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/world/entity/Entity;getBoundingBox()Lnet/minecraft/world/phys/AABB;"))
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/entity/Entity;getBoundingBox()Lnet/minecraft/world/phys/AABB;"))
     private static AABB entitystudio$boxUnlessPreciseThrown(Entity entity, Operation<AABB> original) {
         return VanillaHits.aimsAtVolumes(entity) ? ENTITYSTUDIO$NOWHERE : original.call(entity);
     }
@@ -113,10 +123,16 @@ public class ProjectileUtilMixin {
                     + "Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;"
                     + "Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;F)"
                     + "Lnet/minecraft/world/phys/EntityHitResult;",
-            at = @At("RETURN"), cancellable = true)
+            at = @At("RETURN"),
+            cancellable = true)
     private static void entitystudio$aimAtCollidersThrown(
-            Level level, Entity projectile, Vec3 startVec, Vec3 endVec, AABB boundingBox,
-            Predicate<Entity> filter, float inflationAmount,
+            Level level,
+            Entity projectile,
+            Vec3 startVec,
+            Vec3 endVec,
+            AABB boundingBox,
+            Predicate<Entity> filter,
+            float inflationAmount,
             CallbackInfoReturnable<EntityHitResult> callback) {
         entitystudio$refine(projectile, startVec, endVec, filter, callback, inflationAmount);
     }
@@ -131,15 +147,20 @@ public class ProjectileUtilMixin {
      * @param inflation the thrown overload's inflation, or a negative number for the crosshair one —
      *                  see {@link #entitystudio$vanillaDistanceSqr}
      */
-    private static void entitystudio$refine(Entity shooter, Vec3 startVec, Vec3 endVec,
-                                            Predicate<Entity> filter,
-                                            CallbackInfoReturnable<EntityHitResult> callback,
-                                            float inflation) {
+    private static void entitystudio$refine(
+            Entity shooter,
+            Vec3 startVec,
+            Vec3 endVec,
+            Predicate<Entity> filter,
+            CallbackInfoReturnable<EntityHitResult> callback,
+            float inflation) {
         boolean thrown = inflation >= 0f;
         HitResult ours = VanillaHits.nearest(shooter, startVec, endVec, filter, thrown);
         EntityHitResult vanilla = callback.getReturnValue();
-        if (ours != null && (vanilla == null || entitystudio$vanillaDistanceSqr(vanilla, startVec, endVec, inflation)
-                > startVec.distanceToSqr(ours.impactPoint()))) {
+        if (ours != null
+                && (vanilla == null
+                        || entitystudio$vanillaDistanceSqr(vanilla, startVec, endVec, inflation)
+                                > startVec.distanceToSqr(ours.impactPoint()))) {
             callback.setReturnValue(new EntityHitResult(ours.entity(), ours.impactPoint()));
             if (thrown) {
                 VanillaHits.aimed(shooter, ours);
@@ -149,8 +170,9 @@ public class ProjectileUtilMixin {
         // ⚠️ Only a thrown one remembers where it met: its damage follows in this same tick. The
         // crosshair's pick is the client's, and a swing is found again on the server (VanillaHits.onAttack).
         if (thrown) {
-            VanillaHits.aimed(shooter, vanilla == null ? null
-                    : VanillaHits.bodyHit(vanilla.getEntity(), startVec, endVec, inflation));
+            VanillaHits.aimed(
+                    shooter,
+                    vanilla == null ? null : VanillaHits.bodyHit(vanilla.getEntity(), startVec, endVec, inflation));
         }
     }
 
@@ -173,10 +195,10 @@ public class ProjectileUtilMixin {
      * <p>Recomputed here rather than worked around, with vanilla's own inflation, so the two answers
      * are measured the same way.
      */
-    private static double entitystudio$vanillaDistanceSqr(EntityHitResult vanilla, Vec3 startVec,
-                                                          Vec3 endVec, float inflation) {
+    private static double entitystudio$vanillaDistanceSqr(
+            EntityHitResult vanilla, Vec3 startVec, Vec3 endVec, float inflation) {
         if (inflation < 0f) {
-            return startVec.distanceToSqr(vanilla.getLocation());   // already the clip point
+            return startVec.distanceToSqr(vanilla.getLocation()); // already the clip point
         }
         AABB box = vanilla.getEntity().getBoundingBox().inflate(inflation);
         return box.clip(startVec, endVec)

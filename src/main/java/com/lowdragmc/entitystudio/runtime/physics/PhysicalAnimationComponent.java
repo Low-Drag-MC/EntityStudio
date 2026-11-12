@@ -16,14 +16,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.PoseSourcePhysics;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4d;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
  * <b>Pulls a pose source's bodies toward its animation while they simulate</b> — Unreal's
@@ -51,8 +50,12 @@ public class PhysicalAnimationComponent extends ESComponent {
     private ESComponentRef poseSourceRef = new ESComponentRef();
 
     /** How strong every pull is, times — Unreal's {@code StrengthMultiplyer}; 0 lets everything go limp. */
-    @Configurable(name = "es.physical_animation.strength_multiplyer", tips = "es.physical_animation.strength_multiplyer.tips")
-    @ConfigNumber(range = {0, 100}, wheel = 0.05)
+    @Configurable(
+            name = "es.physical_animation.strength_multiplyer",
+            tips = "es.physical_animation.strength_multiplyer.tips")
+    @ConfigNumber(
+            range = {0, 100},
+            wheel = 0.05)
     @ScriptProperty(getter = "strengthMultiplyer", readOnly = true)
     private float strengthMultiplyer = 1;
 
@@ -64,6 +67,7 @@ public class PhysicalAnimationComponent extends ESComponent {
     /** The pose source it pulls while it runs, told by it each time its bodies are made */
     @Nullable
     private transient PoseSourceComponent hooked;
+
     private final transient Runnable onPhysicsCreated = this::pullAll;
 
     @Override
@@ -216,7 +220,8 @@ public class PhysicalAnimationComponent extends ESComponent {
      * @param physicalAnimationData how it is pulled
      */
     @ScriptCallable
-    public void applyPhysicalAnimationSettings(String bodyName, @Nullable PhysicalAnimationSettings physicalAnimationData) {
+    public void applyPhysicalAnimationSettings(
+            String bodyName, @Nullable PhysicalAnimationSettings physicalAnimationData) {
         PoseSourcePhysics physics = physics();
         PhysicsAsset asset = physics == null ? null : physics.physicsAsset();
         // UE keeps settings only for a body its asset has (UpdatePhysicalAnimationSettings)
@@ -234,11 +239,14 @@ public class PhysicalAnimationComponent extends ESComponent {
      * @param includeSelf           the bone's own body too
      */
     @ScriptCallable
-    public void applyPhysicalAnimationSettingsBelow(String bodyName, @Nullable PhysicalAnimationSettings physicalAnimationData,
-                                                    @ScriptPin(defaultValue = "true") boolean includeSelf) {
+    public void applyPhysicalAnimationSettingsBelow(
+            String bodyName,
+            @Nullable PhysicalAnimationSettings physicalAnimationData,
+            @ScriptPin(defaultValue = "true") boolean includeSelf) {
         PoseSourcePhysics physics = physics();
         if (physics != null) {
-            physics.forEachBoneBelow(blankIsNone(bodyName), includeSelf, bone -> drive(physics, bone, physicalAnimationData));
+            physics.forEachBoneBelow(
+                    blankIsNone(bodyName), includeSelf, bone -> drive(physics, bone, physicalAnimationData));
         }
     }
 
@@ -252,9 +260,11 @@ public class PhysicalAnimationComponent extends ESComponent {
      * @param clearNotFound let go of the bodies the profile leaves out, rather than leave them as they are
      */
     @ScriptCallable
-    public void applyPhysicalAnimationProfileBelow(String bodyName, @ScriptPin(name = "Profile Name") String profileName,
-                                                   @ScriptPin(defaultValue = "true") boolean includeSelf,
-                                                   boolean clearNotFound) {
+    public void applyPhysicalAnimationProfileBelow(
+            String bodyName,
+            @ScriptPin(name = "Profile Name") String profileName,
+            @ScriptPin(defaultValue = "true") boolean includeSelf,
+            boolean clearNotFound) {
         PoseSourcePhysics physics = physics();
         if (physics == null) {
             return;
@@ -287,8 +297,7 @@ public class PhysicalAnimationComponent extends ESComponent {
      * @param rotation how it is turned, in the world
      */
     @ScriptStruct
-    public record BodyTarget(@ScriptProperty Vector3d location, @ScriptProperty Quaternionf rotation) {
-    }
+    public record BodyTarget(@ScriptProperty Vector3d location, @ScriptProperty Quaternionf rotation) {}
 
     /**
      * Where a bone's body is pulled to, in the world — where the animation has the bone — or, for a body it does not pull,
@@ -306,8 +315,8 @@ public class PhysicalAnimationComponent extends ESComponent {
         if (source == null || bodyName == null || !source.physics().bodyTargetTransform(this, bodyName, place)) {
             return new BodyTarget(new Vector3d(), new Quaternionf());
         }
-        return new BodyTarget(place.getTranslation(new Vector3d()),
-                new Matrix4f(place).getUnnormalizedRotation(new Quaternionf()));
+        return new BodyTarget(
+                place.getTranslation(new Vector3d()), new Matrix4f(place).getUnnormalizedRotation(new Quaternionf()));
     }
 
     @Nullable

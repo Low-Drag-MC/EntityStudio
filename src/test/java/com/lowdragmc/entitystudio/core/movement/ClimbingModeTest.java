@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * A ladder, a vine and a scaffold, against vanilla's own numbers.
@@ -37,12 +37,14 @@ class ClimbingModeTest {
     void pressingIntoALadderClimbsItAtVanillasSpeed() {
         MoveState state = Worlds.in(MovementModes.CLIMBING);
         // twenty ticks in, past the first tick's dip, so what is measured is the sustained rate
-        Worlds.run(state, pressingForward(), Worlds.onALadder(), Worlds.characterTable(),
-                Worlds.WALL, 20);
-        Vector3f second = Worlds.run(state, pressingForward(), Worlds.onALadder(),
-                Worlds.characterTable(), Worlds.WALL, 20);
+        Worlds.run(state, pressingForward(), Worlds.onALadder(), Worlds.characterTable(), Worlds.WALL, 20);
+        Vector3f second =
+                Worlds.run(state, pressingForward(), Worlds.onALadder(), Worlds.characterTable(), Worlds.WALL, 20);
 
-        assertEquals(2.35f, second.y, 0.15f,
+        assertEquals(
+                2.35f,
+                second.y,
+                0.15f,
                 "vanilla climbs a ladder at 0.1176 blocks per tick; got " + second.y + " per second");
     }
 
@@ -59,8 +61,8 @@ class ClimbingModeTest {
     void aClimbBeginsAtTheFootOfTheLadderWhereTheBodyIsStandingOnSomething() {
         MoveState state = Worlds.in(MovementModes.CLIMBING);
 
-        Vector3f moved = Worlds.run(state, pressingForward(), Worlds.onALadder(),
-                Worlds.characterTable(), Worlds.LADDER_FOOT, 20);
+        Vector3f moved = Worlds.run(
+                state, pressingForward(), Worlds.onALadder(), Worlds.characterTable(), Worlds.LADDER_FOOT, 20);
 
         assertTrue(moved.y > 1f, "a second of hauling off the floor should lift it, got " + moved.y);
     }
@@ -76,8 +78,8 @@ class ClimbingModeTest {
     void lettingGoSlidesRatherThanFalls() {
         MoveState state = Worlds.in(MovementModes.CLIMBING);
 
-        Vector3f moved = Worlds.run(state, new MoveInput(), Worlds.onALadder(),
-                Worlds.characterTable(), Worlds.NOWHERE, 60);
+        Vector3f moved =
+                Worlds.run(state, new MoveInput(), Worlds.onALadder(), Worlds.characterTable(), Worlds.NOWHERE, 60);
 
         assertEquals(-3f, state.velocity.y, 0.01f, "should be pinned at the slide limit");
         assertTrue(moved.y > -10f, "three seconds of sliding is nine blocks, got " + moved.y);
@@ -96,12 +98,12 @@ class ClimbingModeTest {
         MoveInput crouching = new MoveInput().set(MoveFlags.SNEAK, true);
 
         MoveState onLadder = Worlds.in(MovementModes.CLIMBING);
-        Vector3f ladder = Worlds.run(onLadder, crouching, Worlds.onALadder(),
-                Worlds.characterTable(), Worlds.NOWHERE, 40);
+        Vector3f ladder =
+                Worlds.run(onLadder, crouching, Worlds.onALadder(), Worlds.characterTable(), Worlds.NOWHERE, 40);
 
         MoveState onScaffold = Worlds.in(MovementModes.CLIMBING);
-        Vector3f scaffold = Worlds.run(onScaffold, crouching, Worlds.onAScaffold(),
-                Worlds.characterTable(), Worlds.NOWHERE, 40);
+        Vector3f scaffold =
+                Worlds.run(onScaffold, crouching, Worlds.onAScaffold(), Worlds.characterTable(), Worlds.NOWHERE, 40);
 
         assertEquals(0f, ladder.y, 0.01f, "shift on a ladder holds still, got " + ladder.y);
         assertTrue(scaffold.y < -4f, "shift on scaffolding descends, got " + scaffold.y);
@@ -113,11 +115,9 @@ class ClimbingModeTest {
         MoveState state = Worlds.in(MovementModes.CLIMBING);
         MoveInput jump = new MoveInput().set(MoveFlags.JUMP, true);
 
-        Vector3f moved = Worlds.run(state, jump, Worlds.onALadder(), Worlds.characterTable(),
-                Worlds.NOWHERE, 40);
+        Vector3f moved = Worlds.run(state, jump, Worlds.onALadder(), Worlds.characterTable(), Worlds.NOWHERE, 40);
 
-        assertTrue(moved.y > 3f, "two seconds of climbing should cover several blocks, got "
-                + moved.y);
+        assertTrue(moved.y > 3f, "two seconds of climbing should cover several blocks, got " + moved.y);
     }
 
     /**
@@ -134,8 +134,7 @@ class ClimbingModeTest {
 
         Worlds.run(state, sideways, Worlds.onALadder(), Worlds.characterTable(), Worlds.NOWHERE, 20);
 
-        assertEquals(3f, state.velocity.x, 0.05f,
-                "should be at the ladder's own limit, got " + state.velocity.x);
+        assertEquals(3f, state.velocity.x, 0.05f, "should be at the ladder's own limit, got " + state.velocity.x);
     }
 
     /** Stepping out of the ladder's block hands the tick to falling — the mode notices, not a rule. */
@@ -154,8 +153,7 @@ class ClimbingModeTest {
         MoveState state = Worlds.in(MovementModes.FALLING);
         state.block(CharacterMoveBlock.TYPE).airTicks = 30;
 
-        Worlds.run(state, new MoveInput(), Worlds.onALadder(), Worlds.characterTable(),
-                Worlds.NOWHERE, 1);
+        Worlds.run(state, new MoveInput(), Worlds.onALadder(), Worlds.characterTable(), Worlds.NOWHERE, 1);
 
         assertEquals(MovementModes.CLIMBING, state.modeId);
         assertEquals(0, state.block(CharacterMoveBlock.TYPE).airTicks);
@@ -174,7 +172,8 @@ class ClimbingModeTest {
         MovementMode walking = Worlds.characterTable().get(MovementModes.WALKING);
 
         assertTrue(climbing.clearsFallDistance(new MoveState()));
-        assertTrue(!walking.clearsFallDistance(new MoveState()),
+        assertTrue(
+                !walking.clearsFallDistance(new MoveState()),
                 "walking must not, or nothing would ever take fall damage");
     }
 
@@ -191,15 +190,14 @@ class ClimbingModeTest {
     void aHalfTickSlidesHalfAsFar() {
         MoveState whole = Worlds.in(MovementModes.CLIMBING);
         whole.velocity.y = -3f;
-        Vector3f wholeMoved = Worlds.run(whole, new MoveInput(), Worlds.onALadder(),
-                Worlds.characterTable(), Worlds.NOWHERE, 1);
+        Vector3f wholeMoved =
+                Worlds.run(whole, new MoveInput(), Worlds.onALadder(), Worlds.characterTable(), Worlds.NOWHERE, 1);
 
         MoveState half = Worlds.in(MovementModes.CLIMBING);
         half.velocity.y = -3f;
         MoveInput sliced = new MoveInput();
         sliced.dt = TICK / 2f;
-        Vector3f halfMoved = Worlds.run(half, sliced, Worlds.onALadder(), Worlds.characterTable(),
-                Worlds.NOWHERE, 1);
+        Vector3f halfMoved = Worlds.run(half, sliced, Worlds.onALadder(), Worlds.characterTable(), Worlds.NOWHERE, 1);
 
         assertEquals(-0.15f, wholeMoved.y, 1e-4f, "three blocks a second is 0.15 in a tick");
         assertEquals(wholeMoved.y / 2f, halfMoved.y, 1e-4f);

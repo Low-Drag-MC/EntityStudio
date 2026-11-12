@@ -11,15 +11,14 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What a member is called on</b> — the {@code Target} pin of a {@code Call Function}, {@code Get} or
@@ -76,8 +75,8 @@ public final class MemberTargets {
          * Everything an {@code each} member is called on — the one target, unless the rule knows of several. The
          * array is not changed afterwards: a call made through it may run this same node again.
          */
-        default Object[] targets(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
-                                 TargetCache cache) {
+        default Object[] targets(
+                @Nullable Object wired, @Nullable ScriptContext context, Class<?> owner, TargetCache cache) {
             Object one = target(wired, context, owner, cache);
             return one == null ? NONE : cache.one(one);
         }
@@ -102,8 +101,9 @@ public final class MemberTargets {
 
         /** What the pin means, for the node's description. */
         default Component describe(Class<?> owner, boolean each) {
-            return Component.translatable(ownWhenUnwired(owner) ? "es.node.member.target.own"
-                    : "es.node.member.target.plain", MemberDocs.name(owner));
+            return Component.translatable(
+                    ownWhenUnwired(owner) ? "es.node.member.target.own" : "es.node.member.target.plain",
+                    MemberDocs.name(owner));
         }
 
         /**
@@ -114,8 +114,12 @@ public final class MemberTargets {
          */
         default void warnNone(@Nullable Object wired, ScriptContext context, Class<?> owner, String what) {
             String where = ScriptTargets.ownerName(context);
-            WarnOnce.warn("target-none:" + what + ":" + where, "{} on '{}' found no {} to act on — the call was dropped",
-                    what, where, owner.getSimpleName());
+            WarnOnce.warn(
+                    "target-none:" + what + ":" + where,
+                    "{} on '{}' found no {} to act on — the call was dropped",
+                    what,
+                    where,
+                    owner.getSimpleName());
         }
 
         /**
@@ -157,14 +161,14 @@ public final class MemberTargets {
 
         @Override
         @Nullable
-        public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
-                             TargetCache cache) {
+        public Object target(
+                @Nullable Object wired, @Nullable ScriptContext context, Class<?> owner, TargetCache cache) {
             return rule.target(wired, context, owner, cache);
         }
 
         @Override
-        public Object[] targets(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
-                                TargetCache cache) {
+        public Object[] targets(
+                @Nullable Object wired, @Nullable ScriptContext context, Class<?> owner, TargetCache cache) {
             return rule.targets(wired, context, owner, cache);
         }
 
@@ -260,15 +264,15 @@ public final class MemberTargets {
         return new Forwarding(rule) {
             @Override
             @Nullable
-            public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
-                                 TargetCache cache) {
+            public Object target(
+                    @Nullable Object wired, @Nullable ScriptContext context, Class<?> owner, TargetCache cache) {
                 Object own = wired == null && context != null ? fromRun.apply(context) : null;
                 return owner.isInstance(own) ? own : rule.target(wired, context, owner, cache);
             }
 
             @Override
-            public Object[] targets(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
-                                    TargetCache cache) {
+            public Object[] targets(
+                    @Nullable Object wired, @Nullable ScriptContext context, Class<?> owner, TargetCache cache) {
                 Object own = wired == null && context != null ? fromRun.apply(context) : null;
                 return owner.isInstance(own) ? cache.one(own) : rule.targets(wired, context, owner, cache);
             }
@@ -300,8 +304,8 @@ public final class MemberTargets {
 
             @Override
             @Nullable
-            public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
-                                 TargetCache cache) {
+            public Object target(
+                    @Nullable Object wired, @Nullable ScriptContext context, Class<?> owner, TargetCache cache) {
                 return PLAIN.target(wired, context, owner, cache);
             }
         });
@@ -325,22 +329,32 @@ public final class MemberTargets {
     public static final class TargetCache {
         @Nullable
         private ESObject oneAt;
+
         @Nullable
         private Class<?> oneType;
+
         private int oneEpoch;
+
         @Nullable
         private Object one;
+
         @Nullable
         private ESObject allAt;
+
         @Nullable
         private Class<?> allType;
+
         private int allEpoch;
         private Object[] all = NONE;
+
         @Nullable
         private Object single;
+
         private Object[] singleArray = NONE;
+
         @Nullable
         private Object adaptedFrom;
+
         @Nullable
         private Object adapted;
 
@@ -372,7 +386,7 @@ public final class MemberTargets {
         /** {@code value} as the only target. */
         public Object[] one(Object value) {
             if (value != single) {
-                singleArray = new Object[]{value};
+                singleArray = new Object[] {value};
                 single = value;
             }
             return singleArray;
@@ -394,8 +408,7 @@ public final class MemberTargets {
     private static final Map<Class<?>, Rule> REGISTERED_OWN = new ConcurrentHashMap<>();
     private static final Map<Class<?>, Rule> RESOLVED_OWN = new ConcurrentHashMap<>();
 
-    private MemberTargets() {
-    }
+    private MemberTargets() {}
 
     /**
      * A class's own rule, for it and everything that extends or implements it — unless something nearer
@@ -478,7 +491,8 @@ public final class MemberTargets {
         if (!ESTarget.class.isAssignableFrom(source) || destination == ESComponent.class) {
             return false;
         }
-        return ESComponent.class.isAssignableFrom(destination) || ruleFor(destination).takesTreeReferences();
+        return ESComponent.class.isAssignableFrom(destination)
+                || ruleFor(destination).takesTreeReferences();
     }
 
     // ---- self, for a DefaultToSelf parameter ----
@@ -488,7 +502,8 @@ public final class MemberTargets {
      * what the run is — the ability whose graph it is ({@link LatentHost}).
      */
     static boolean hasSelf(Class<?> type) {
-        return type.isAssignableFrom(ESObject.class) || type.isAssignableFrom(Entity.class)
+        return type.isAssignableFrom(ESObject.class)
+                || type.isAssignableFrom(Entity.class)
                 || LatentHost.class.isAssignableFrom(type);
     }
 
@@ -531,8 +546,8 @@ public final class MemberTargets {
 
         @Override
         @Nullable
-        public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
-                             TargetCache cache) {
+        public Object target(
+                @Nullable Object wired, @Nullable ScriptContext context, Class<?> owner, TargetCache cache) {
             if (owner.isInstance(wired)) {
                 return wired;
             }
@@ -546,8 +561,8 @@ public final class MemberTargets {
         }
 
         @Override
-        public Object[] targets(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
-                                TargetCache cache) {
+        public Object[] targets(
+                @Nullable Object wired, @Nullable ScriptContext context, Class<?> owner, TargetCache cache) {
             if (owner.isInstance(wired)) {
                 return cache.one(wired);
             }
@@ -601,8 +616,8 @@ public final class MemberTargets {
             if (anyKind(owner)) {
                 return Component.translatable("es.node.member.target.plain", MemberDocs.name(owner));
             }
-            return Component.translatable(each ? "es.node.member.target.each" : "es.node.member.target.component",
-                    MemberDocs.name(owner));
+            return Component.translatable(
+                    each ? "es.node.member.target.each" : "es.node.member.target.component", MemberDocs.name(owner));
         }
     }
 
@@ -615,9 +630,10 @@ public final class MemberTargets {
 
         @Override
         @Nullable
-        public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
-                             TargetCache cache) {
-            Object object = wired == null ? context == null ? null : context.owner()
+        public Object target(
+                @Nullable Object wired, @Nullable ScriptContext context, Class<?> owner, TargetCache cache) {
+            Object object = wired == null
+                    ? context == null ? null : context.owner()
                     : wired instanceof ESTarget target ? target.targetObject() : null;
             return owner.isInstance(object) ? object : null;
         }
@@ -660,12 +676,13 @@ public final class MemberTargets {
 
             @Override
             @Nullable
-            public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
-                                 TargetCache cache) {
+            public Object target(
+                    @Nullable Object wired, @Nullable ScriptContext context, Class<?> owner, TargetCache cache) {
                 if (owner.isInstance(wired)) {
                     return wired;
                 }
-                ESTarget from = wired == null ? context == null ? null : context.owner()
+                ESTarget from = wired == null
+                        ? context == null ? null : context.owner()
                         : wired instanceof ESTarget target ? target : null;
                 Object found = from == null ? null : find.apply(from);
                 return owner.isInstance(found) ? found : null;
@@ -683,8 +700,13 @@ public final class MemberTargets {
                     return;
                 }
                 String where = ScriptTargets.ownerName(context);
-                WarnOnce.warn("target-none:" + what + ":" + where, "{} on '{}' asked a body with no {} — {}", what,
-                        where, owner.getSimpleName(), advice);
+                WarnOnce.warn(
+                        "target-none:" + what + ":" + where,
+                        "{} on '{}' asked a body with no {} — {}",
+                        what,
+                        where,
+                        owner.getSimpleName(),
+                        advice);
             }
 
             @Override
@@ -713,17 +735,18 @@ public final class MemberTargets {
 
             @Override
             @Nullable
-            public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
-                                 TargetCache cache) {
-                Entity body = wired instanceof Entity entity ? entity
-                        : wired == null ? ScriptTargets.bodyOf(context) : null;
+            public Object target(
+                    @Nullable Object wired, @Nullable ScriptContext context, Class<?> owner, TargetCache cache) {
+                Entity body =
+                        wired instanceof Entity entity ? entity : wired == null ? ScriptTargets.bodyOf(context) : null;
                 Object found = body == null ? null : find.apply(body, owner);
                 return owner.isInstance(found) ? found : null;
             }
 
             @Override
             public void warnNone(@Nullable Object wired, ScriptContext context, Class<?> owner, String what) {
-                Entity body = wired instanceof Entity entity ? entity : wired == null ? ScriptTargets.bodyOf(context) : null;
+                Entity body =
+                        wired instanceof Entity entity ? entity : wired == null ? ScriptTargets.bodyOf(context) : null;
                 if (body == null) {
                     Rule.super.warnNone(wired, context, owner, what);
                     return;
@@ -734,8 +757,13 @@ public final class MemberTargets {
                     return;
                 }
                 String where = ScriptTargets.ownerName(context);
-                WarnOnce.warn("target-none:" + what + ":" + where, "{} on '{}' was aimed at a body with no {} driving it "
-                        + "— {}", what, where, owner.getSimpleName(), advice);
+                WarnOnce.warn(
+                        "target-none:" + what + ":" + where,
+                        "{} on '{}' was aimed at a body with no {} driving it " + "— {}",
+                        what,
+                        where,
+                        owner.getSimpleName(),
+                        advice);
             }
 
             @Override
@@ -766,8 +794,8 @@ public final class MemberTargets {
         /** What arrived, read as the pin carries the class — a tag rides as its name — as a parameter of it would be. */
         @Override
         @Nullable
-        public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
-                             TargetCache cache) {
+        public Object target(
+                @Nullable Object wired, @Nullable ScriptContext context, Class<?> owner, TargetCache cache) {
             if (wired == null || owner.isInstance(wired)) {
                 return wired;
             }
@@ -800,8 +828,8 @@ public final class MemberTargets {
 
             @Override
             @Nullable
-            public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
-                                 TargetCache cache) {
+            public Object target(
+                    @Nullable Object wired, @Nullable ScriptContext context, Class<?> owner, TargetCache cache) {
                 Object target = supplier.apply(context != null ? context : ScriptContext.STANDALONE);
                 return owner.isInstance(target) ? target : null;
             }
@@ -822,8 +850,11 @@ public final class MemberTargets {
      * @param self        the run's own, or null
      * @param description what the pin means, for the node's description
      */
-    public static Rule adapted(TypeHandle pin, Function<Object, Object> adapter,
-                               Function<ScriptContext, Object> self, Component description) {
+    public static Rule adapted(
+            TypeHandle pin,
+            Function<Object, Object> adapter,
+            Function<ScriptContext, Object> self,
+            Component description) {
         return new Rule() {
             @Override
             public TypeHandle pin(Class<?> owner) {
@@ -837,8 +868,8 @@ public final class MemberTargets {
 
             @Override
             @Nullable
-            public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
-                                 TargetCache cache) {
+            public Object target(
+                    @Nullable Object wired, @Nullable ScriptContext context, Class<?> owner, TargetCache cache) {
                 Object source = wired != null ? wired : context == null ? null : self.apply(context);
                 if (source == null || owner.isInstance(source)) {
                     return source;

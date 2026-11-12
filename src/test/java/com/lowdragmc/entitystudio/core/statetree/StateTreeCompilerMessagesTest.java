@@ -1,14 +1,14 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCompilerLog.Message;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * <b>A compiler message says which state it is about</b> — Unreal's {@code FStateTreeCompilerLogStateScope}, which the editor's
@@ -97,7 +97,7 @@ class StateTreeCompilerMessagesTest {
     @Test
     void anUnnamedNodeGoesByItsTypesNameAndAConditionByWhereItIs() {
         StateTreeNodeTypes.register("estest:unbound_input", Unbound.class, Unbound::new);
-        for (boolean onTransition : new boolean[]{false, true}) {
+        for (boolean onTransition : new boolean[] {false, true}) {
             StateTreeEditorData data = new StateTreeEditorData();
             StateTreeEditorState root = data.addSubTree("Root");
             StateTreeEditorState a = root.addChildState("A");
@@ -111,8 +111,10 @@ class StateTreeCompilerMessagesTest {
             StateTreeCompilerLog log = new StateTreeCompilerLog();
             assertNull(new StateTreeCompiler(log).compile(data));
             // no translation here for the test's type: its id, as Unreal's display name where no text is at hand
-            saying(log, "Input property 'value' on Root/A/" + (onTransition ? "Transition[0]" : "EnterConditions")
-                    + "/estest:unbound_input is expected to have a binding.");
+            saying(
+                    log,
+                    "Input property 'value' on Root/A/" + (onTransition ? "Transition[0]" : "EnterConditions")
+                            + "/estest:unbound_input is expected to have a binding.");
         }
     }
 
@@ -124,13 +126,15 @@ class StateTreeCompilerMessagesTest {
         last.hasCustomTickRate = true;
         last.customTickRate = -1f;
         StateTreeEditorNode<Reads> evaluator = data.addEvaluator(new Reads());
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Missing"),
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Missing"),
                 PropertyBindingPath.parse(evaluator.id, "value"));
         StateTreeCompilerLog log = new StateTreeCompilerLog();
         assertNull(new StateTreeCompiler(log).compile(data));
         about(saying(log, "custom tick rate has to be greater"), last);
         Message evaluatorError = saying(log, "Missing");
-        assertNull(evaluatorError.stateId(), "said about the evaluator, after the last state was made: " + evaluatorError);
+        assertNull(
+                evaluatorError.stateId(), "said about the evaluator, after the last state was made: " + evaluatorError);
         assertEquals("", evaluatorError.stateName());
     }
 }

@@ -1,24 +1,23 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import com.lowdragmc.entitystudio.core.state.ESStateField;
-import com.lowdragmc.entitystudio.core.state.ESStateSchema;
-import org.joml.Vector2f;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import org.joml.Vector2f;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>What an author can say through a request, and how each thing combines</b> — the fields a block declares
@@ -39,8 +38,8 @@ class MoveInputFieldTest {
         static final MoveIntentBlockType<AbilityBlock> TYPE =
                 MoveIntentBlocks.register("estest:field_ability", AbilityBlock::new, SCHEMA);
         static final MoveInputField DASH = MoveInputField.button(TYPE, "dash", b -> b.dash, (b, v) -> b.dash = v);
-        static final MoveInputField CHARGE = MoveInputField.value(TYPE, "charge", MoveInputField.ValueType.FLOAT,
-                0f, b -> b.charge, (b, v) -> b.charge = v);
+        static final MoveInputField CHARGE = MoveInputField.value(
+                TYPE, "charge", MoveInputField.ValueType.FLOAT, 0f, b -> b.charge, (b, v) -> b.charge = v);
 
         boolean dash;
         float charge;
@@ -118,12 +117,13 @@ class MoveInputFieldTest {
         assertEquals(MoveInputType.VELOCITY, out.peekCharacter().moveInputType);
         assertEquals(new Vector3f(1f, 2f, 3f), out.peekCharacter().velocity);
 
-        for (MoveInputField button : List.of(CharacterIntentBlock.SPRINT, CharacterIntentBlock.DESCEND,
-                CharacterIntentBlock.TOGGLE_FLIGHT)) {
+        for (MoveInputField button : List.of(
+                CharacterIntentBlock.SPRINT, CharacterIntentBlock.DESCEND, CharacterIntentBlock.TOGGLE_FLIGHT)) {
             out.set(button, true);
         }
         int flags = out.flags();
-        assertTrue(MoveFlags.has(flags, MoveFlags.SPRINT) && MoveFlags.has(flags, MoveFlags.DESCEND)
+        assertTrue(MoveFlags.has(flags, MoveFlags.SPRINT)
+                && MoveFlags.has(flags, MoveFlags.DESCEND)
                 && MoveFlags.has(flags, MoveFlags.TOGGLE_FLY));
     }
 
@@ -154,7 +154,9 @@ class MoveInputFieldTest {
 
         List<MoveInputField> seen = new ArrayList<>();
         out.forEachWritten((field, block) -> seen.add(field));
-        assertEquals(List.of(CharacterIntentBlock.MOVE, CharacterIntentBlock.PRONE), seen,
+        assertEquals(
+                List.of(CharacterIntentBlock.MOVE, CharacterIntentBlock.PRONE),
+                seen,
                 "in the block's own order, whatever order they were written in");
 
         out.reset(0f, 0f);
@@ -179,7 +181,8 @@ class MoveInputFieldTest {
 
         MoveIntentBuilder looked = builder();
         looked.flag(MoveFlags.LOOK, true);
-        assertTrue(looked.wrote(CharacterIntentBlock.CONTROL_ROTATION),
+        assertTrue(
+                looked.wrote(CharacterIntentBlock.CONTROL_ROTATION),
                 "the look bit is Control Rotation's, however it was raised");
     }
 
@@ -203,7 +206,7 @@ class MoveInputFieldTest {
     void aBlockAnotherFeatureDeclaredIsWrittenTheSameWay() {
         MoveIntentBuilder out = builder();
         out.set(AbilityBlock.DASH, true);
-        out.set(AbilityBlock.CHARGE, 0.5);   // a double from a graph lands in a float field
+        out.set(AbilityBlock.CHARGE, 0.5); // a double from a graph lands in a float field
         AbilityBlock block = out.build(0).peek(AbilityBlock.TYPE);
         assertNotNull(block);
         assertTrue(block.dash);
@@ -239,8 +242,8 @@ class MoveInputFieldTest {
     }
 
     private static MoveInputField declare(String id, MoveInputField.Merge merge, MoveInputField.Pin... pins) {
-        return DeclaringBlock.TYPE.declare(id, merge, List.of(pins), (out, values) -> { },
-                block -> new Object[pins.length]);
+        return DeclaringBlock.TYPE.declare(
+                id, merge, List.of(pins), (out, values) -> {}, block -> new Object[pins.length]);
     }
 
     private static MoveInputField.Pin pin(String id, MoveInputField.ValueType type, Object defaultValue) {
@@ -255,28 +258,52 @@ class MoveInputFieldTest {
      */
     @Test
     void aBadDeclarationIsRefusedLoudly() {
-        assertThrows(IllegalStateException.class, () -> AbilityBlock.TYPE.declare("dash", MoveInputField.Merge.SET,
-                List.of(pin("dash", MoveInputField.ValueType.FLOAT, 0f)), (out, values) -> { },
-                block -> new Object[]{0f}), "a different field under a taken id would write the first");
-        assertThrows(IllegalStateException.class, () -> declare("wrong_button", MoveInputField.Merge.BUTTON,
-                pin("x", MoveInputField.ValueType.FLOAT, 0f)), "a button is one BOOL");
+        assertThrows(
+                IllegalStateException.class,
+                () -> AbilityBlock.TYPE.declare(
+                        "dash",
+                        MoveInputField.Merge.SET,
+                        List.of(pin("dash", MoveInputField.ValueType.FLOAT, 0f)),
+                        (out, values) -> {},
+                        block -> new Object[] {0f}),
+                "a different field under a taken id would write the first");
+        assertThrows(
+                IllegalStateException.class,
+                () -> declare(
+                        "wrong_button", MoveInputField.Merge.BUTTON, pin("x", MoveInputField.ValueType.FLOAT, 0f)),
+                "a button is one BOOL");
         for (String bad : List.of("Jump", "a.b", "a,b", "a/b", "a:b", "", "1st", "trailing ")) {
-            assertThrows(IllegalStateException.class, () -> declare(bad, MoveInputField.Merge.SET,
-                    pin("v", MoveInputField.ValueType.FLOAT, 0f)), "'" + bad + "' as a field id");
-            assertThrows(IllegalStateException.class, () -> declare("pinned_" + bad.length(), MoveInputField.Merge.SET,
-                    pin(bad, MoveInputField.ValueType.FLOAT, 0f), pin("w", MoveInputField.ValueType.FLOAT, 0f)),
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> declare(bad, MoveInputField.Merge.SET, pin("v", MoveInputField.ValueType.FLOAT, 0f)),
+                    "'" + bad + "' as a field id");
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> declare(
+                            "pinned_" + bad.length(),
+                            MoveInputField.Merge.SET,
+                            pin(bad, MoveInputField.ValueType.FLOAT, 0f),
+                            pin("w", MoveInputField.ValueType.FLOAT, 0f)),
                     "'" + bad + "' as a pin id");
         }
-        assertThrows(IllegalStateException.class, () -> declare("level", MoveInputField.Merge.SET,
-                pin("level", MoveInputField.ValueType.INT, 1f)), "an INT pin defaulting to a float would be cast later");
-        assertThrows(IllegalStateException.class, () -> declare("twice", MoveInputField.Merge.SET,
-                pin("a", MoveInputField.ValueType.FLOAT, 0f), pin("a", MoveInputField.ValueType.FLOAT, 0f)));
+        assertThrows(
+                IllegalStateException.class,
+                () -> declare("level", MoveInputField.Merge.SET, pin("level", MoveInputField.ValueType.INT, 1f)),
+                "an INT pin defaulting to a float would be cast later");
+        assertThrows(
+                IllegalStateException.class,
+                () -> declare(
+                        "twice",
+                        MoveInputField.Merge.SET,
+                        pin("a", MoveInputField.ValueType.FLOAT, 0f),
+                        pin("a", MoveInputField.ValueType.FLOAT, 0f)));
     }
 
     /** The same declaration made again — a declaring class initialised twice — is the field made the first time. */
     @Test
     void theSameDeclarationTwiceIsOneField() {
-        assertSame(AbilityBlock.DASH, MoveInputField.button(AbilityBlock.TYPE, "dash", b -> b.dash, (b, v) -> b.dash = v));
+        assertSame(
+                AbilityBlock.DASH, MoveInputField.button(AbilityBlock.TYPE, "dash", b -> b.dash, (b, v) -> b.dash = v));
     }
 
     /**
@@ -285,11 +312,15 @@ class MoveInputFieldTest {
      */
     @Test
     void twoFieldsCannotGiveTwoPinsOneName() {
-        MoveInputField aim = declare("aim", MoveInputField.Merge.SET, pin("x", MoveInputField.ValueType.FLOAT, 0f),
+        MoveInputField aim = declare(
+                "aim",
+                MoveInputField.Merge.SET,
+                pin("x", MoveInputField.ValueType.FLOAT, 0f),
                 pin("y", MoveInputField.ValueType.FLOAT, 0f));
         assertEquals("aim_x", aim.pinKey(aim.pins().get(0)));
-        assertThrows(IllegalStateException.class, () -> declare("aim_x", MoveInputField.Merge.SET,
-                pin("aim_x", MoveInputField.ValueType.FLOAT, 0f)));
+        assertThrows(
+                IllegalStateException.class,
+                () -> declare("aim_x", MoveInputField.Merge.SET, pin("aim_x", MoveInputField.ValueType.FLOAT, 0f)));
     }
 
     /**
@@ -308,11 +339,15 @@ class MoveInputFieldTest {
     /** What the node keeps is qualified ids, and a block reads back only its own of them, in its own order. */
     @Test
     void aBlockReadsItsOwnFieldsBackFromQualifiedIds() {
-        String kept = MoveInputField.qualifiedIds(List.of(CharacterIntentBlock.PRONE, CharacterIntentBlock.MOVE,
-                AbilityBlock.DASH));
-        assertEquals(List.of(CharacterIntentBlock.MOVE, CharacterIntentBlock.PRONE),
-                CharacterIntentBlock.TYPE.fieldsNamed(kept), "the character's two, in declaration order");
-        assertEquals(List.of(AbilityBlock.DASH), AbilityBlock.TYPE.fieldsNamed(kept),
+        String kept = MoveInputField.qualifiedIds(
+                List.of(CharacterIntentBlock.PRONE, CharacterIntentBlock.MOVE, AbilityBlock.DASH));
+        assertEquals(
+                List.of(CharacterIntentBlock.MOVE, CharacterIntentBlock.PRONE),
+                CharacterIntentBlock.TYPE.fieldsNamed(kept),
+                "the character's two, in declaration order");
+        assertEquals(
+                List.of(AbilityBlock.DASH),
+                AbilityBlock.TYPE.fieldsNamed(kept),
                 "and another block's field is not ticked on a block that happens to share its name");
         assertEquals(List.of(), CharacterIntentBlock.TYPE.fieldsNamed("es:character/no_such_field"));
     }
@@ -348,7 +383,8 @@ class MoveInputFieldTest {
         JsonObject lang;
         try (var in = getClass().getResourceAsStream("/assets/entitystudio/lang/en_us.json")) {
             assertNotNull(in);
-            lang = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
+            lang = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8))
+                    .getAsJsonObject();
         }
         MoveIntentBlocks.bootstrap();
         int shipped = 0;

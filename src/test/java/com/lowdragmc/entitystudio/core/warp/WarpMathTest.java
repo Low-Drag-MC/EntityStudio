@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.core.warp;
 
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /** {@link WarpMath}: the two spaces and the two yaws, pinned to the conventions the mover already uses. */
 class WarpMathTest {
@@ -30,14 +30,17 @@ class WarpMathTest {
     @Test
     void worldToModelUndoesIt() {
         Vector3f model = new Vector3f(1.5f, -2f, 3f);
-        for (float yaw : new float[]{0f, 37f, 90f, 180f, -120f}) {
+        for (float yaw : new float[] {0f, 37f, 90f, 180f, -120f}) {
             Vector3f world = WarpMath.modelToWorld(model, yaw, 0.4f, new Vector3f());
             Vector3f back = WarpMath.worldToModel(world, yaw, 0.4f, new Vector3f());
             assertEquals(model.x, back.x, EPS, "yaw " + yaw);
             assertEquals(model.y, back.y, EPS);
             assertEquals(model.z, back.z, EPS);
         }
-        assertEquals(0f, WarpMath.worldToModel(new Vector3f(1f, 1f, 1f), 0f, 0f, new Vector3f()).length(),
+        assertEquals(
+                0f,
+                WarpMath.worldToModel(new Vector3f(1f, 1f, 1f), 0f, 0f, new Vector3f())
+                        .length(),
                 "a zero scale answers zero rather than infinity");
     }
 
@@ -52,9 +55,12 @@ class WarpMathTest {
 
     @Test
     void forwardAndRightAgreeWithFacingYaw() {
-        for (float yaw : new float[]{0f, 45f, 90f, 180f, -90f}) {
+        for (float yaw : new float[] {0f, 45f, 90f, 180f, -90f}) {
             Vector3f forward = WarpMath.forward(yaw, new Vector3f());
-            assertEquals(0f, WarpMath.deltaAngleDeg(yaw, WarpMath.facingYaw(0f, 0f, forward.x, forward.z)), EPS,
+            assertEquals(
+                    0f,
+                    WarpMath.deltaAngleDeg(yaw, WarpMath.facingYaw(0f, 0f, forward.x, forward.z)),
+                    EPS,
                     "yaw " + yaw);
             Vector3f right = WarpMath.right(yaw, new Vector3f());
             assertEquals(0f, forward.dot(right), EPS, "right is perpendicular");

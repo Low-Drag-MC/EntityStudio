@@ -32,13 +32,16 @@ public final class TurnOverrideIntentBlock implements MoveIntentBlock {
     /** Faster than this is not a rate a person asks for; it is a packet to refuse, clamped. */
     public static final float MAX_RATE = 36000f;
 
-    public static final ESStateSchema<TurnOverrideIntentBlock> SCHEMA =
-            ESStateSchema.<TurnOverrideIntentBlock>builder()
-                    .f32("rate", ESStateField.NET, b -> b.rate, (b, v) -> b.rate = v)
-                    .varInt("rootMotionTurn", ESStateField.NET, b -> b.rootMotionTurn.ordinal(),
-                            (b, v) -> b.rootMotionTurn = v >= 0 && v < RootMotionTurn.values().length
-                                    ? RootMotionTurn.values()[v] : RootMotionTurn.MOVER_SETTING)
-                    .build();
+    public static final ESStateSchema<TurnOverrideIntentBlock> SCHEMA = ESStateSchema.<TurnOverrideIntentBlock>builder()
+            .f32("rate", ESStateField.NET, b -> b.rate, (b, v) -> b.rate = v)
+            .varInt(
+                    "rootMotionTurn",
+                    ESStateField.NET,
+                    b -> b.rootMotionTurn.ordinal(),
+                    (b, v) -> b.rootMotionTurn = v >= 0 && v < RootMotionTurn.values().length
+                            ? RootMotionTurn.values()[v]
+                            : RootMotionTurn.MOVER_SETTING)
+            .build();
 
     public static final MoveIntentBlockType<TurnOverrideIntentBlock> TYPE =
             MoveIntentBlocks.register("es:turn_override", TurnOverrideIntentBlock::new, SCHEMA);

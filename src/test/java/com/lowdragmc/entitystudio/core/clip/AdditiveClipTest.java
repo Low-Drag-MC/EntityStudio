@@ -1,12 +1,12 @@
 package com.lowdragmc.entitystudio.core.clip;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import org.joml.Quaternionf;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * An additive clip samples a <b>delta</b>, measured from one of four base poses — design doc 30
@@ -21,14 +21,16 @@ class AdditiveClipTest {
     private static Skeleton rig() {
         LocalPose bind = new LocalPose(2);
         bind.setTranslation(1, 0f, 1f, 0f);
-        return new Skeleton(new Joint[]{new Joint("Root", -1), new Joint("Child", 0)}, bind);
+        return new Skeleton(new Joint[] {new Joint("Root", -1), new Joint("Child", 0)}, bind);
     }
 
     /** A clip that moves Child's x from {@code from} to {@code to} over two seconds, three keys. */
     private static Clip clip(String name, float from, float mid, float to) {
-        Track track = new Track("Child", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f, 2f}, new float[]{from, 1, 0, mid, 1, 0, to, 1, 0});
-        return new Clip(name, 2f, false, new Track[]{track}, Clip.NO_NOTIFIES, null);
+        Track track =
+                new Track("Child", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f, 2f}, new float[] {
+                    from, 1, 0, mid, 1, 0, to, 1, 0
+                });
+        return new Clip(name, 2f, false, new Track[] {track}, Clip.NO_NOTIFIES, null);
     }
 
     private static LocalPose deltaAt(Clip clip, Skeleton rig, Clip base, float time) {
@@ -48,7 +50,8 @@ class AdditiveClipTest {
         Clip plain = clip("walk", 0f, 1f, 2f);
 
         assertSame(AdditiveSettings.NONE, plain.additive());
-        assertNull(AdditiveSampler.of(plain, ClipBinding.bind(plain, rig), rig, null),
+        assertNull(
+                AdditiveSampler.of(plain, ClipBinding.bind(plain, rig), rig, null),
                 "a non-additive clip must not get a sampler — that is how the ordinary path stays the ordinary path");
     }
 
@@ -114,8 +117,8 @@ class AdditiveClipTest {
     void againstItsOwnFrameTheDeltaIsRelativeToThatFrame() {
         Skeleton rig = rig();
         // three keys over 2s: Unreal's frame→time is length × frame / keyCount, so frame 0 is t=0
-        Clip additive = clip("lean", 5f, 7f, 9f).withAdditive(new AdditiveSettings(
-                AdditiveType.LOCAL_SPACE, AdditiveBasePose.LOCAL_ANIM_FRAME, "", 0));
+        Clip additive = clip("lean", 5f, 7f, 9f)
+                .withAdditive(new AdditiveSettings(AdditiveType.LOCAL_SPACE, AdditiveBasePose.LOCAL_ANIM_FRAME, "", 0));
 
         LocalPose atStart = deltaAt(additive, rig, null, 0f);
         LocalPose atEnd = deltaAt(additive, rig, null, 2f);
@@ -127,8 +130,9 @@ class AdditiveClipTest {
     @Test
     void aFrameIndexPastTheEndIsClampedRatherThanThrown() {
         Skeleton rig = rig();
-        Clip additive = clip("lean", 5f, 7f, 9f).withAdditive(new AdditiveSettings(
-                AdditiveType.LOCAL_SPACE, AdditiveBasePose.LOCAL_ANIM_FRAME, "", 9999));
+        Clip additive = clip("lean", 5f, 7f, 9f)
+                .withAdditive(
+                        new AdditiveSettings(AdditiveType.LOCAL_SPACE, AdditiveBasePose.LOCAL_ANIM_FRAME, "", 9999));
 
         LocalPose delta = deltaAt(additive, rig, null, 2f);
 
@@ -141,8 +145,8 @@ class AdditiveClipTest {
     void againstAnotherClipsFrameTheBaseIsThatOtherClip() {
         Skeleton rig = rig();
         Clip base = clip("idle", 1f, 1f, 1f);
-        Clip additive = clip("lean", 5f, 7f, 9f).withAdditive(new AdditiveSettings(
-                AdditiveType.LOCAL_SPACE, AdditiveBasePose.ANIM_FRAME, "idle", 0));
+        Clip additive = clip("lean", 5f, 7f, 9f)
+                .withAdditive(new AdditiveSettings(AdditiveType.LOCAL_SPACE, AdditiveBasePose.ANIM_FRAME, "idle", 0));
 
         LocalPose delta = deltaAt(additive, rig, base, 1f);
 
@@ -157,11 +161,13 @@ class AdditiveClipTest {
     void aScaledBaseIsSampledAtTheSameFractionOfItsOwnLength() {
         Skeleton rig = rig();
         // the base is half as long, and its x sweeps 0 → 10 over its own length
-        Track baseTrack = new Track("Child", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0, 1, 0, 10, 1, 0});
-        Clip base = new Clip("sweep", 1f, false, new Track[]{baseTrack}, Clip.NO_NOTIFIES, null);
-        Clip additive = clip("lean", 0f, 100f, 200f).withAdditive(new AdditiveSettings(
-                AdditiveType.LOCAL_SPACE, AdditiveBasePose.ANIM_SCALED, "sweep", 0));
+        Track baseTrack =
+                new Track("Child", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                    0, 1, 0, 10, 1, 0
+                });
+        Clip base = new Clip("sweep", 1f, false, new Track[] {baseTrack}, Clip.NO_NOTIFIES, null);
+        Clip additive = clip("lean", 0f, 100f, 200f)
+                .withAdditive(new AdditiveSettings(AdditiveType.LOCAL_SPACE, AdditiveBasePose.ANIM_SCALED, "sweep", 0));
 
         // halfway through the additive clip (t=1 of 2) the base is halfway through itself (t=0.5 of 1)
         LocalPose delta = deltaAt(additive, rig, base, 1f);
@@ -172,11 +178,13 @@ class AdditiveClipTest {
     @Test
     void aScaledBaseKeepsWorkingAcrossSuccessiveSamplesWithOneCursorSet() {
         Skeleton rig = rig();
-        Track baseTrack = new Track("Child", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0, 1, 0, 10, 1, 0});
-        Clip base = new Clip("sweep", 1f, false, new Track[]{baseTrack}, Clip.NO_NOTIFIES, null);
-        Clip additive = clip("lean", 0f, 100f, 200f).withAdditive(new AdditiveSettings(
-                AdditiveType.LOCAL_SPACE, AdditiveBasePose.ANIM_SCALED, "sweep", 0));
+        Track baseTrack =
+                new Track("Child", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                    0, 1, 0, 10, 1, 0
+                });
+        Clip base = new Clip("sweep", 1f, false, new Track[] {baseTrack}, Clip.NO_NOTIFIES, null);
+        Clip additive = clip("lean", 0f, 100f, 200f)
+                .withAdditive(new AdditiveSettings(AdditiveType.LOCAL_SPACE, AdditiveBasePose.ANIM_SCALED, "sweep", 0));
         ClipBinding binding = ClipBinding.bind(additive, rig);
         AdditiveSampler sampler = AdditiveSampler.of(additive, binding, rig, base);
         SampleCursors cursors = new SampleCursors(additive);
@@ -193,8 +201,8 @@ class AdditiveClipTest {
     @Test
     void aBasePoseModeWhoseClipIsMissingFallsBackToTheBindPoseAndSaysSo() {
         Skeleton rig = rig();
-        Clip additive = clip("lean", 0f, 3f, 6f).withAdditive(new AdditiveSettings(
-                AdditiveType.LOCAL_SPACE, AdditiveBasePose.ANIM_FRAME, "gone", 0));
+        Clip additive = clip("lean", 0f, 3f, 6f)
+                .withAdditive(new AdditiveSettings(AdditiveType.LOCAL_SPACE, AdditiveBasePose.ANIM_FRAME, "gone", 0));
 
         ClipBinding binding = ClipBinding.bind(additive, rig);
         AdditiveSampler sampler = AdditiveSampler.of(additive, binding, rig, null);
@@ -208,8 +216,8 @@ class AdditiveClipTest {
 
     @Test
     void settingsThatNameNoBaseClipForAModeThatNeedsOneKnowIt() {
-        assertTrue(new AdditiveSettings(AdditiveType.LOCAL_SPACE, AdditiveBasePose.ANIM_FRAME, "", 0)
-                .missingBaseClip());
+        assertTrue(
+                new AdditiveSettings(AdditiveType.LOCAL_SPACE, AdditiveBasePose.ANIM_FRAME, "", 0).missingBaseClip());
         assertFalse(AdditiveSettings.againstRefPose().missingBaseClip());
         assertFalse(AdditiveSettings.NONE.missingBaseClip());
     }
@@ -225,10 +233,10 @@ class AdditiveClipTest {
     void aRotationOffsetAdditiveMeasuresItsDeltaInMeshSpace() {
         Skeleton rig = rig();
         Quaternionf thirty = new Quaternionf().fromAxisAngleDeg(0, 1, 0, 30f);
-        Track rootTurn = new Track("Root", TrackPath.ROTATION, Interpolation.LINEAR,
-                new float[]{0f, 2f},
-                new float[]{thirty.x, thirty.y, thirty.z, thirty.w, thirty.x, thirty.y, thirty.z, thirty.w});
-        Clip additive = new Clip("aim", 2f, false, new Track[]{rootTurn}, Clip.NO_NOTIFIES, null)
+        Track rootTurn = new Track("Root", TrackPath.ROTATION, Interpolation.LINEAR, new float[] {0f, 2f}, new float[] {
+            thirty.x, thirty.y, thirty.z, thirty.w, thirty.x, thirty.y, thirty.z, thirty.w
+        });
+        Clip additive = new Clip("aim", 2f, false, new Track[] {rootTurn}, Clip.NO_NOTIFIES, null)
                 .withAdditive(AdditiveSettings.rotationOffsetAgainstRefPose());
 
         ClipBinding binding = ClipBinding.bind(additive, rig);
@@ -241,7 +249,10 @@ class AdditiveClipTest {
         Quaternionf root = delta.getRotation(0, new Quaternionf());
         assertEquals(30f, Math.toDegrees(2 * Math.acos(Math.min(1f, Math.abs(root.w)))), 1e-2f);
         Quaternionf child = delta.getRotation(1, new Quaternionf());
-        assertEquals(30f, Math.toDegrees(2 * Math.acos(Math.min(1f, Math.abs(child.w)))), 1e-2f,
+        assertEquals(
+                30f,
+                Math.toDegrees(2 * Math.acos(Math.min(1f, Math.abs(child.w)))),
+                1e-2f,
                 "the child inherits the root's turn in mesh space even though no track touches it");
     }
 
@@ -250,10 +261,10 @@ class AdditiveClipTest {
     void theSameClipAsALocalSpaceAdditiveLeavesTheUntouchedChildNeutral() {
         Skeleton rig = rig();
         Quaternionf thirty = new Quaternionf().fromAxisAngleDeg(0, 1, 0, 30f);
-        Track rootTurn = new Track("Root", TrackPath.ROTATION, Interpolation.LINEAR,
-                new float[]{0f, 2f},
-                new float[]{thirty.x, thirty.y, thirty.z, thirty.w, thirty.x, thirty.y, thirty.z, thirty.w});
-        Clip additive = new Clip("aim", 2f, false, new Track[]{rootTurn}, Clip.NO_NOTIFIES, null)
+        Track rootTurn = new Track("Root", TrackPath.ROTATION, Interpolation.LINEAR, new float[] {0f, 2f}, new float[] {
+            thirty.x, thirty.y, thirty.z, thirty.w, thirty.x, thirty.y, thirty.z, thirty.w
+        });
+        Clip additive = new Clip("aim", 2f, false, new Track[] {rootTurn}, Clip.NO_NOTIFIES, null)
                 .withAdditive(AdditiveSettings.againstRefPose());
 
         LocalPose delta = deltaAt(additive, rig, null, 1f);
@@ -265,7 +276,7 @@ class AdditiveClipTest {
 
     @Test
     void theFrameToTimeMappingIsUnrealsLengthTimesFrameOverKeyCount() {
-        Clip three = clip("c", 0f, 0f, 0f);   // three keys, 2 seconds
+        Clip three = clip("c", 0f, 0f, 0f); // three keys, 2 seconds
         assertEquals(0f, AdditiveSampler.frameTime(three, 0), EPS);
         assertEquals(2f / 3f, AdditiveSampler.frameTime(three, 1), EPS);
         assertEquals(2f, AdditiveSampler.frameTime(three, 5), EPS, "clamped at the end");

@@ -35,11 +35,13 @@ public final class AlphaBlend {
      */
     @Nullable
     private RichCurve customCurve;
+
     private float blendTime;
     /** The linear alpha, 0..1. */
     private float alphaLerp;
     /** {@link #alphaLerp} through {@link #option}. */
     private float alphaBlend;
+
     private float blendTimeRemaining;
     private float blendedValue;
     private float beginValue;

@@ -3,8 +3,6 @@ package com.lowdragmc.entitystudio.core.statetree;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeDataHandle.Source;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -16,6 +14,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Bindings as the editor makes them</b> — Unreal's binding extension in Details ({@code 52-research/ue-binding-ui.md}):
@@ -28,8 +27,7 @@ public final class StateTreeEditorBindings {
     /** How deep the menu looks into a member's members — Unreal's {@code MaxDepth} ({@code IPropertyAccessEditor.h:271}). */
     private static final int MAX_DEPTH = 10;
 
-    private StateTreeEditorBindings() {
-    }
+    private StateTreeEditorBindings() {}
 
     // =====================================================================================================================
     // the target
@@ -42,8 +40,12 @@ public final class StateTreeEditorBindings {
      * @param type            the property's type, or null when the path does not resolve
      * @param allowAnyBinding the property is an any-enum that takes every enum (Unreal's {@code AllowAnyBinding})
      */
-    public record Target(StateTreeEditorStructs.Struct struct, PropertyBindingPath path, StateTreeProperty.Usage usage,
-                         @Nullable StateTreePropertyType type, boolean allowAnyBinding) {
+    public record Target(
+            StateTreeEditorStructs.Struct struct,
+            PropertyBindingPath path,
+            StateTreeProperty.Usage usage,
+            @Nullable StateTreePropertyType type,
+            boolean allowAnyBinding) {
 
         public boolean output() {
             return usage == StateTreeProperty.Usage.OUTPUT;
@@ -82,7 +84,8 @@ public final class StateTreeEditorBindings {
                     }
                     usage = entry.usage();
                 } else {
-                    Class<?> dataType = node == null || node.getNode() == null ? null
+                    Class<?> dataType = node == null || node.getNode() == null
+                            ? null
                             : node.getNode().getInstanceDataType();
                     Field top = dataType == null ? null : StateTreeStructs.field(dataType, first.name());
                     if (top == null) {
@@ -111,8 +114,8 @@ public final class StateTreeEditorBindings {
     }
 
     @Nullable
-    private static StateTreePropertyAccess.ResolvedPath resolve(StateTreeEditorData data, StateTreeEditorStructs.Struct struct,
-                                                                PropertyBindingPath path) {
+    private static StateTreePropertyAccess.ResolvedPath resolve(
+            StateTreeEditorData data, StateTreeEditorStructs.Struct struct, PropertyBindingPath path) {
         StateTreePropertyAccess.Layout layout = StateTreeEditorStructs.layoutOf(data, struct);
         return layout == null ? null : StateTreePropertyAccess.resolve(layout, path, new StringBuilder());
     }
@@ -124,18 +127,24 @@ public final class StateTreeEditorBindings {
             case GLOBAL_PARAMETER -> data.rootParameters;
             case STATE_PARAMETER -> struct.state() == null ? null : struct.state().parameters;
             case CONTEXT, STATE_EVENT, TRANSITION_EVENT, NONE -> null;
-            default -> struct.node() == null ? null
-                    : struct.nodeStruct() ? struct.node().getNode() : struct.node().instanceData();
+            default ->
+                struct.node() == null
+                        ? null
+                        : struct.nodeStruct()
+                                ? struct.node().getNode()
+                                : struct.node().instanceData();
         };
     }
 
     /** The value at {@code path} as edited, or {@link StateTreePropertyAccess#MISSING}. */
     public static Object valueAt(StateTreeEditorData data, PropertyBindingPath path) {
-        StateTreeEditorStructs.Struct struct = path.structId() == null ? null
-                : StateTreeEditorStructs.find(data, path.structId());
+        StateTreeEditorStructs.Struct struct =
+                path.structId() == null ? null : StateTreeEditorStructs.find(data, path.structId());
         Object root = struct == null ? null : rootValue(data, struct);
         StateTreePropertyAccess.ResolvedPath resolved = struct == null ? null : resolve(data, struct, path);
-        return root == null || resolved == null ? StateTreePropertyAccess.MISSING : StateTreePropertyAccess.get(root, resolved);
+        return root == null || resolved == null
+                ? StateTreePropertyAccess.MISSING
+                : StateTreePropertyAccess.get(root, resolved);
     }
 
     // =====================================================================================================================
@@ -176,7 +185,8 @@ public final class StateTreeEditorBindings {
 
     /** Same struct and same names and indices — the classes a path learnt on the way (its instance types) not minded. */
     static boolean samePath(PropertyBindingPath a, PropertyBindingPath b) {
-        if (!Objects.equals(a.structId(), b.structId()) || a.segments().size() != b.segments().size()) {
+        if (!Objects.equals(a.structId(), b.structId())
+                || a.segments().size() != b.segments().size()) {
             return false;
         }
         for (int i = 0; i < a.segments().size(); i++) {
@@ -189,7 +199,8 @@ public final class StateTreeEditorBindings {
 
     /** {@link PropertyBindingPath#includes}, instance types not minded: {@code path} is {@code under} or goes on below it. */
     static boolean includes(PropertyBindingPath path, PropertyBindingPath under) {
-        if (!Objects.equals(path.structId(), under.structId()) || path.segments().size() < under.segments().size()) {
+        if (!Objects.equals(path.structId(), under.structId())
+                || path.segments().size() < under.segments().size()) {
             return false;
         }
         for (int i = 0; i < under.segments().size(); i++) {
@@ -199,7 +210,9 @@ public final class StateTreeEditorBindings {
                 continue;
             }
             // an element is under its whole array
-            return i == under.segments().size() - 1 && segment.arrayIndex() >= 0 && other.arrayIndex() < 0
+            return i == under.segments().size() - 1
+                    && segment.arrayIndex() >= 0
+                    && other.arrayIndex() < 0
                     && segment.name().equals(other.name());
         }
         return true;
@@ -224,8 +237,7 @@ public final class StateTreeEditorBindings {
     }
 
     /** What the button shows: its look, its text, its tooltip. */
-    public record Shown(Look look, StateTreeText text, StateTreeText tooltip) {
-    }
+    public record Shown(Look look, StateTreeText text, StateTreeText tooltip) {}
 
     /**
      * Unreal's {@code FCachedBindingData::UpdateData} ({@code PropertyBindingExtension.cpp:530-744}): no text and a "Bind …"
@@ -235,10 +247,13 @@ public final class StateTreeEditorBindings {
      */
     public static Shown shown(StateTreeEditorData data, PropertyBindingPath targetPath) {
         Target target = target(data, targetPath);
-        StateTreeText targetType = target == null || target.type() == null ? StateTreeText.EMPTY : typeText(target.type());
+        StateTreeText targetType =
+                target == null || target.type() == null ? StateTreeText.EMPTY : typeText(target.type());
         List<StateTreeEditorPropertyBinding> bindings = allAt(data, targetPath);
         if (bindings.isEmpty()) {
-            return new Shown(Look.UNBOUND, StateTreeText.EMPTY,
+            return new Shown(
+                    Look.UNBOUND,
+                    StateTreeText.EMPTY,
                     StateTreeText.translatable("es.state_tree.binding.tips.bind", targetType));
         }
         if (bindings.size() == 1) {
@@ -263,14 +278,19 @@ public final class StateTreeEditorBindings {
     }
 
     /** {@link #shown} for one of the row's bindings. */
-    private static Shown shownOne(StateTreeEditorData data, @Nullable Target target, StateTreeText targetType,
-                                  StateTreeEditorPropertyBinding binding) {
+    private static Shown shownOne(
+            StateTreeEditorData data,
+            @Nullable Target target,
+            StateTreeText targetType,
+            StateTreeEditorPropertyBinding binding) {
         PropertyBindingPath source = binding.sourcePath();
-        StateTreeEditorStructs.Struct sourceStruct = source.structId() == null ? null
-                : StateTreeEditorStructs.find(data, source.structId());
+        StateTreeEditorStructs.Struct sourceStruct =
+                source.structId() == null ? null : StateTreeEditorStructs.find(data, source.structId());
         if (sourceStruct == null) {
             String raw = source.toString();
-            return new Shown(Look.MISSING_SOURCE, StateTreeText.translatable("es.state_tree.binding.missing", raw),
+            return new Shown(
+                    Look.MISSING_SOURCE,
+                    StateTreeText.translatable("es.state_tree.binding.missing", raw),
                     StateTreeText.translatable("es.state_tree.binding.tips.missing", raw));
         }
         if (binding.function() != null) {
@@ -280,17 +300,27 @@ public final class StateTreeEditorBindings {
         StateTreeText path = displayPath(data, sourceStruct, source);
         StateTreeText text = source.isEmpty() ? name : StateTreeText.join(name, StateTreeText.literal("."), path);
         StateTreePropertyType sourceType = sourceType(data, sourceStruct, source);
-        boolean fits = target != null && target.type() != null && sourceType != null
+        boolean fits = target != null
+                && target.type() != null
+                && sourceType != null
                 && (source.isEmpty() ? wholeFits(data, sourceStruct, target) : fits(data, sourceType, target));
         if (fits) {
-            return new Shown(Look.BOUND, text, source.isEmpty()
-                    ? StateTreeText.translatable("es.state_tree.binding.tips.bound_whole", name)
-                    : StateTreeText.translatable("es.state_tree.binding.tips.bound", name, path));
+            return new Shown(
+                    Look.BOUND,
+                    text,
+                    source.isEmpty()
+                            ? StateTreeText.translatable("es.state_tree.binding.tips.bound_whole", name)
+                            : StateTreeText.translatable("es.state_tree.binding.tips.bound", name, path));
         }
         StateTreeText sourceTypeText = sourceType == null ? StateTreeText.EMPTY : typeText(sourceType);
-        return new Shown(Look.MISMATCH, text, source.isEmpty()
-                ? StateTreeText.translatable("es.state_tree.binding.tips.mismatch_whole", name, sourceTypeText, targetType)
-                : StateTreeText.translatable("es.state_tree.binding.tips.mismatch", name, path, sourceTypeText, targetType));
+        return new Shown(
+                Look.MISMATCH,
+                text,
+                source.isEmpty()
+                        ? StateTreeText.translatable(
+                                "es.state_tree.binding.tips.mismatch_whole", name, sourceTypeText, targetType)
+                        : StateTreeText.translatable(
+                                "es.state_tree.binding.tips.mismatch", name, path, sourceTypeText, targetType));
     }
 
     /**
@@ -298,23 +328,31 @@ public final class StateTreeEditorBindings {
      * ({@code StateTreeBindingExtension.cpp:660-690}): what the function says it works out, as the source; the path after
      * it when its Output is not its only one.
      */
-    private static Shown shownFunction(StateTreeEditorData data, @Nullable Target target, StateTreeText targetType,
-                                       StateTreeEditorPropertyBinding binding, StateTreeEditorStructs.Struct function) {
+    private static Shown shownFunction(
+            StateTreeEditorData data,
+            @Nullable Target target,
+            StateTreeText targetType,
+            StateTreeEditorPropertyBinding binding,
+            StateTreeEditorStructs.Struct function) {
         StateTreeText text = StateTreeEditorDescriptions.functionSource(data, binding);
         StateTreePropertyType sourceType = sourceType(data, function, binding.sourcePath());
         boolean fits = target != null && target.type() != null && sourceType != null && fits(data, sourceType, target);
         if (fits) {
-            return new Shown(Look.BOUND, text, StateTreeText.translatable("es.state_tree.binding.tips.bound_whole", text));
+            return new Shown(
+                    Look.BOUND, text, StateTreeText.translatable("es.state_tree.binding.tips.bound_whole", text));
         }
         StateTreeText sourceTypeText = sourceType == null ? StateTreeText.EMPTY : typeText(sourceType);
-        return new Shown(Look.MISMATCH, text,
-                StateTreeText.translatable("es.state_tree.binding.tips.mismatch_whole", text, sourceTypeText, targetType));
+        return new Shown(
+                Look.MISMATCH,
+                text,
+                StateTreeText.translatable(
+                        "es.state_tree.binding.tips.mismatch_whole", text, sourceTypeText, targetType));
     }
 
     /** The type a source path reads — the whole struct's for an empty one — or null when it leads nowhere. */
     @Nullable
-    private static StateTreePropertyType sourceType(StateTreeEditorData data, StateTreeEditorStructs.Struct struct,
-                                                    PropertyBindingPath path) {
+    private static StateTreePropertyType sourceType(
+            StateTreeEditorData data, StateTreeEditorStructs.Struct struct, PropertyBindingPath path) {
         StateTreePropertyAccess.Layout layout = StateTreeEditorStructs.layoutOf(data, struct);
         if (layout == null) {
             return null;
@@ -322,7 +360,8 @@ public final class StateTreeEditorBindings {
         if (path.isEmpty()) {
             return wholeType(data, struct);
         }
-        StateTreePropertyAccess.ResolvedPath resolved = StateTreePropertyAccess.resolve(layout, path, new StringBuilder());
+        StateTreePropertyAccess.ResolvedPath resolved =
+                StateTreePropertyAccess.resolve(layout, path, new StringBuilder());
         return resolved == null ? null : resolved.leafType();
     }
 
@@ -337,8 +376,8 @@ public final class StateTreeEditorBindings {
      * A path by the names its properties show ({@link #displayName}), {@code [i]} after an element — Unreal's segment
      * {@code DisplayName} ({@code PropertyBindingPath.cpp:184-229}); a path that does not resolve by its names as written.
      */
-    public static StateTreeText displayPath(StateTreeEditorData data, StateTreeEditorStructs.Struct struct,
-                                            PropertyBindingPath path) {
+    public static StateTreeText displayPath(
+            StateTreeEditorData data, StateTreeEditorStructs.Struct struct, PropertyBindingPath path) {
         StateTreePropertyAccess.ResolvedPath resolved = resolve(data, struct, path);
         List<StateTreeText> parts = new ArrayList<>();
         for (int i = 0; i < path.segments().size(); i++) {
@@ -346,7 +385,8 @@ public final class StateTreeEditorBindings {
                 parts.add(StateTreeText.literal("."));
             }
             PropertyBindingPath.Segment segment = path.segments().get(i);
-            StateTreePropertyAccess.Step step = resolved == null ? null : resolved.steps().get(i);
+            StateTreePropertyAccess.Step step =
+                    resolved == null ? null : resolved.steps().get(i);
             parts.add(step == null ? StateTreeText.literal(segment.name()) : displayName(step));
             if (segment.arrayIndex() >= 0) {
                 parts.add(StateTreeText.literal("[" + segment.arrayIndex() + "]"));
@@ -364,7 +404,8 @@ public final class StateTreeEditorBindings {
                 return StateTreeText.translatable(configurable.name());
             }
         }
-        boolean bool = step.propertyType().type() == boolean.class || step.propertyType().type() == Boolean.class;
+        boolean bool = step.propertyType().type() == boolean.class
+                || step.propertyType().type() == Boolean.class;
         return StateTreeText.literal(toDisplayString(step.name(), bool));
     }
 
@@ -375,7 +416,9 @@ public final class StateTreeEditorBindings {
      * after the first ({@code In}, {@code As}, {@code To}…).
      */
     public static String toDisplayString(String name, boolean bool) {
-        String[] articles = {"In", "As", "To", "Or", "At", "On", "If", "Be", "By", "The", "For", "And", "With", "When", "From"};
+        String[] articles = {
+            "In", "As", "To", "Or", "At", "On", "If", "Be", "By", "The", "For", "And", "With", "When", "From"
+        };
         boolean inARun = false;
         boolean wasSpace = false;
         boolean wasOpenParen = false;
@@ -411,7 +454,8 @@ public final class StateTreeEditorBindings {
                 boolean article = false;
                 for (String word : articles) {
                     int end = i + word.length();
-                    if (name.length() - i > word.length() && !Character.isLowerCase(name.charAt(end))
+                    if (name.length() - i > word.length()
+                            && !Character.isLowerCase(name.charAt(end))
                             && name.startsWith(word, i)) {
                         article = true;
                         break;
@@ -474,7 +518,10 @@ public final class StateTreeEditorBindings {
         if (target.output()) {
             return StateTreePropertyAccess.copyType(type, source) != null;
         }
-        if (!type.isContainer() && type.type() == StateTreeAnyEnum.class && !source.isContainer() && source.type().isEnum()) {
+        if (!type.isContainer()
+                && type.type() == StateTreeAnyEnum.class
+                && !source.isContainer()
+                && source.type().isEnum()) {
             if (target.allowAnyBinding()) {
                 return true;
             }
@@ -493,8 +540,10 @@ public final class StateTreeEditorBindings {
         if (target.output() || target.type() == null) {
             return false;
         }
-        if (source.kind() != Source.CONTEXT && source.kind() != Source.GLOBAL_PARAMETER
-                && source.kind() != Source.STATE_EVENT && source.kind() != Source.TRANSITION_EVENT) {
+        if (source.kind() != Source.CONTEXT
+                && source.kind() != Source.GLOBAL_PARAMETER
+                && source.kind() != Source.STATE_EVENT
+                && source.kind() != Source.TRANSITION_EVENT) {
             return false;
         }
         StateTreePropertyType whole = wholeType(data, source);
@@ -506,21 +555,25 @@ public final class StateTreeEditorBindings {
     // =====================================================================================================================
 
     /** One section of the menu: a {@link #heading} and its structs. */
-    public record Section(String heading, List<SourceStruct> structs) {
-    }
+    public record Section(String heading, List<SourceStruct> structs) {}
 
     /** A struct offered: its name, whether it may be bound whole, its members. */
-    public record SourceStruct(StateTreeEditorStructs.Struct struct, StateTreeText name, boolean whole, List<Member> members) {
-    }
+    public record SourceStruct(
+            StateTreeEditorStructs.Struct struct, StateTreeText name, boolean whole, List<Member> members) {}
 
     /**
      * A member offered. For a list or an array, {@code elementPath} is Unreal's element entry with its index box (element 0,
      * the index set when it is picked), or null when no element fits or leads to one that does.
      */
-    public record Member(String label, PropertyBindingPath path, StateTreePropertyType type, boolean fits,
-                         @Nullable PropertyBindingPath elementPath, boolean elementFits, List<Member> elementMembers,
-                         List<Member> members) {
-    }
+    public record Member(
+            String label,
+            PropertyBindingPath path,
+            StateTreePropertyType type,
+            boolean fits,
+            @Nullable PropertyBindingPath elementPath,
+            boolean elementFits,
+            List<Member> elementMembers,
+            List<Member> members) {}
 
     /**
      * Unreal's binding menu for {@code targetPath} ({@code SPropertyBinding.cpp:583-688} over
@@ -533,17 +586,23 @@ public final class StateTreeEditorBindings {
             return List.of();
         }
         Map<String, List<SourceStruct>> sections = new LinkedHashMap<>();
-        for (StateTreeEditorStructs.Struct struct : StateTreeEditorStructs.accessible(data, target.struct().id())) {
-            if (target.output() && struct.kind() != Source.GLOBAL_PARAMETER && struct.kind() != Source.STATE_PARAMETER) {
+        for (StateTreeEditorStructs.Struct struct :
+                StateTreeEditorStructs.accessible(data, target.struct().id())) {
+            if (target.output()
+                    && struct.kind() != Source.GLOBAL_PARAMETER
+                    && struct.kind() != Source.STATE_PARAMETER) {
                 continue;
             }
             if (struct.nodeStruct()) {
-                // a node's own fields: its runtime flags, never a source the compiler takes — Unreal offers a node struct
-                // only for its editable fields and compiles it a source only for a property ref or a delegate, neither here
+                // a node's own fields: its runtime flags, never a source the compiler takes — Unreal offers a node
+                // struct
+                // only for its editable fields and compiles it a source only for a property ref or a delegate, neither
+                // here
                 continue;
             }
             if (struct.kind() == Source.PROPERTY_FUNCTION) {
-                // a function bound already is no source to pick (StateTreeBindingExtension.cpp:476-479, 510-514): the menu
+                // a function bound already is no source to pick (StateTreeBindingExtension.cpp:476-479, 510-514): the
+                // menu
                 // offers functions afresh, in its last section
                 continue;
             }
@@ -552,13 +611,19 @@ public final class StateTreeEditorBindings {
                 continue;
             }
             boolean whole = wholeFits(data, struct, target);
-            List<Member> members = members(data, layout, PropertyBindingPath.empty(struct.id()),
-                    type -> fits(data, type, target), 0, new HashSet<>());
+            List<Member> members = members(
+                    data,
+                    layout,
+                    PropertyBindingPath.empty(struct.id()),
+                    type -> fits(data, type, target),
+                    0,
+                    new HashSet<>());
             if (!whole && members.isEmpty()) {
                 continue;
             }
             sections.computeIfAbsent(heading(data, struct), h -> new ArrayList<>())
-                    .add(new SourceStruct(struct, StateTreeEditorDescriptions.structName(data, struct), whole, members));
+                    .add(new SourceStruct(
+                            struct, StateTreeEditorDescriptions.structName(data, struct), whole, members));
         }
         List<Section> out = new ArrayList<>();
         sections.forEach((heading, structs) -> out.add(new Section(heading, structs)));
@@ -575,7 +640,8 @@ public final class StateTreeEditorBindings {
         if (state == null) {
             return GLOBAL;
         }
-        String transition = struct.transition() == null ? null
+        String transition = struct.transition() == null
+                ? null
                 : state.path() + "/Transition[" + state.transitions.indexOf(struct.transition()) + "]";
         return switch (struct.kind()) {
             case STATE_EVENT -> state.path() + "/EnterConditions";
@@ -599,9 +665,11 @@ public final class StateTreeEditorBindings {
      * ({@code StateTreeBindingExtension.cpp:469-493}); else by one of its Outputs or what is under one that does
      * ({@code :504-528}). Paths start at its {@link #functionTemplateId}; a pick makes a new function of {@code type}.
      */
-    public record FunctionChoice(StateTreeNodeTypes.Type type, boolean whole, @Nullable PropertyBindingPath wholePath,
-                                 List<Member> members) {
-    }
+    public record FunctionChoice(
+            StateTreeNodeTypes.Type type,
+            boolean whole,
+            @Nullable PropertyBindingPath wholePath,
+            List<Member> members) {}
 
     /**
      * The property functions the schema allows and that are not hidden — every one of them a struct of Unreal's binding
@@ -636,8 +704,11 @@ public final class StateTreeEditorBindings {
             PropertyBindingPath template = PropertyBindingPath.empty(functionTemplateId(type));
             Field single = StateTreePropertyFunctionBase.singleOutput(instanceType);
             if (single != null && fit.test(StateTreePropertyType.ofField(single))) {
-                out.add(new FunctionChoice(type, true, template.withSegments(List.of(
-                        new PropertyBindingPath.Segment(single.getName(), -1))), List.of()));
+                out.add(new FunctionChoice(
+                        type,
+                        true,
+                        template.withSegments(List.of(new PropertyBindingPath.Segment(single.getName(), -1))),
+                        List.of()));
                 continue;
             }
             // only its Outputs, and what is under them (:516-529)
@@ -645,8 +716,16 @@ public final class StateTreeEditorBindings {
             for (Field field : bindableFields(instanceType)) {
                 StateTreeProperty meta = field.getAnnotation(StateTreeProperty.class);
                 if (meta != null && meta.value() == StateTreeProperty.Usage.OUTPUT) {
-                    addMember(data, members, field.getName(), field.getName(), StateTreePropertyType.ofField(field),
-                            template, fit, 0, new HashSet<>());
+                    addMember(
+                            data,
+                            members,
+                            field.getName(),
+                            field.getName(),
+                            StateTreePropertyType.ofField(field),
+                            template,
+                            fit,
+                            0,
+                            new HashSet<>());
                 }
             }
             if (!members.isEmpty()) {
@@ -661,7 +740,8 @@ public final class StateTreeEditorBindings {
      * struct name: the same each time, and no node's.
      */
     public static UUID functionTemplateId(StateTreeNodeTypes.Type type) {
-        return UUID.nameUUIDFromBytes(("Property Functions/" + type.id()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return UUID.nameUUIDFromBytes(
+                ("Property Functions/" + type.id()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     /**
@@ -669,9 +749,11 @@ public final class StateTreeEditorBindings {
      * ({@code StateTreeBindingExtension.cpp:215-252}): a new function of {@code type} bound to the row from {@code segments}
      * of its data, replacing what was bound there; what was bound into a function it replaces goes at the next validation.
      */
-    public static StateTreeEditorNode<?> bindFunction(StateTreeEditorData data, StateTreeNodeTypes.Type type,
-                                                      List<PropertyBindingPath.Segment> segments,
-                                                      PropertyBindingPath targetPath) {
+    public static StateTreeEditorNode<?> bindFunction(
+            StateTreeEditorData data,
+            StateTreeNodeTypes.Type type,
+            List<PropertyBindingPath.Segment> segments,
+            PropertyBindingPath targetPath) {
         StateTreeEditorNode<?> node = new StateTreeEditorNode<>(type.create());
         PropertyBindingPath source = new PropertyBindingPath(node.id, segments);
         PropertyBindingPath targetWithTypes = withValueTypes(data, targetPath);
@@ -686,20 +768,25 @@ public final class StateTreeEditorBindings {
     // =====================================================================================================================
 
     /** A cell of Unreal's Bindings tab: its words, and the error icon's tooltip when something is wrong. */
-    public record Cell(StateTreeText text, @Nullable StateTreeText error) {
-    }
+    public record Cell(StateTreeText text, @Nullable StateTreeText error) {}
 
     /** A line of Unreal's Bindings tab ({@code SPropertyBindingView.cpp:65-198}): Source | Path | Target | Path. */
-    public record TableRow(StateTreeEditorPropertyBinding binding, Cell sourceStruct, Cell sourcePath, Cell targetStruct,
-                           Cell targetPath) {
-    }
+    public record TableRow(
+            StateTreeEditorPropertyBinding binding,
+            Cell sourceStruct,
+            Cell sourcePath,
+            Cell targetStruct,
+            Cell targetPath) {}
 
     /** Every binding, in the order the tree keeps them ({@code ForEachBinding}), as the tab's lines. */
     public static List<TableRow> table(StateTreeEditorData data) {
         List<TableRow> out = new ArrayList<>();
         for (StateTreeEditorPropertyBinding binding : data.bindings) {
-            out.add(new TableRow(binding, structCell(data, binding.sourcePath().structId()),
-                    pathCell(data, binding.sourcePath()), structCell(data, binding.targetPath().structId()),
+            out.add(new TableRow(
+                    binding,
+                    structCell(data, binding.sourcePath().structId()),
+                    pathCell(data, binding.sourcePath()),
+                    structCell(data, binding.targetPath().structId()),
                     pathCell(data, binding.targetPath())));
         }
         return out;
@@ -713,10 +800,16 @@ public final class StateTreeEditorBindings {
     public static Cell structCell(StateTreeEditorData data, @Nullable UUID structId) {
         StateTreeEditorStructs.Struct struct = structId == null ? null : StateTreeEditorStructs.find(data, structId);
         if (struct == null) {
-            return new Cell(StateTreeText.literal("???"), StateTreeText.translatable("es.state_tree.bindings.struct_missing"));
+            return new Cell(
+                    StateTreeText.literal("???"), StateTreeText.translatable("es.state_tree.bindings.struct_missing"));
         }
-        return new Cell(StateTreeText.join(kindName(struct.kind()), StateTreeText.literal(" '" + heading(data, struct) + "/"),
-                StateTreeEditorDescriptions.structName(data, struct), StateTreeText.literal("'")), null);
+        return new Cell(
+                StateTreeText.join(
+                        kindName(struct.kind()),
+                        StateTreeText.literal(" '" + heading(data, struct) + "/"),
+                        StateTreeEditorDescriptions.structName(data, struct),
+                        StateTreeText.literal("'")),
+                null);
     }
 
     /**
@@ -726,38 +819,42 @@ public final class StateTreeEditorBindings {
      * ({@code SPropertyBindingView.cpp:142-156}).
      */
     public static Cell pathCell(StateTreeEditorData data, PropertyBindingPath path) {
-        StateTreeEditorStructs.Struct struct = path.structId() == null ? null
-                : StateTreeEditorStructs.find(data, path.structId());
+        StateTreeEditorStructs.Struct struct =
+                path.structId() == null ? null : StateTreeEditorStructs.find(data, path.structId());
         if (path.isEmpty()) {
-            return new Cell(StateTreeText.EMPTY, struct == null
-                    ? StateTreeText.translatable("es.state_tree.bindings.path_invalid") : null);
+            return new Cell(
+                    StateTreeText.EMPTY,
+                    struct == null ? StateTreeText.translatable("es.state_tree.bindings.path_invalid") : null);
         }
         if (struct == null) {
-            return new Cell(StateTreeText.literal(path.toString()),
+            return new Cell(
+                    StateTreeText.literal(path.toString()),
                     StateTreeText.translatable("es.state_tree.bindings.path_invalid"));
         }
         boolean resolves = resolve(data, struct, path) != null;
-        return new Cell(displayPath(data, struct, path),
+        return new Cell(
+                displayPath(data, struct, path),
                 resolves ? null : StateTreeText.translatable("es.state_tree.bindings.path_invalid"));
     }
 
     /** Unreal's {@code EStateTreeBindableStructSource} display names ({@code StateTreePropertyBindings.h:26-52}). */
     public static StateTreeText kindName(StateTreeDataHandle.Source kind) {
-        return StateTreeText.translatable(switch (kind) {
-            case CONTEXT -> "es.state_tree.bindings.kind.context";
-            case GLOBAL_PARAMETER -> "es.state_tree.bindings.kind.parameter";
-            case EVALUATOR -> "es.state_tree.bindings.kind.evaluator";
-            case GLOBAL_TASK -> "es.state_tree.bindings.kind.global_task";
-            // Unreal's StateParameter is the kind of both a state's and a subtree's parameters
-            case STATE_PARAMETER, SUBTREE_PARAMETER -> "es.state_tree.bindings.kind.state_parameter";
-            case TASK -> "es.state_tree.bindings.kind.task";
-            case CONDITION -> "es.state_tree.bindings.kind.condition";
-            case CONSIDERATION -> "es.state_tree.bindings.kind.consideration";
-            case TRANSITION_EVENT -> "es.state_tree.bindings.kind.transition_event";
-            case STATE_EVENT -> "es.state_tree.bindings.kind.state_event";
-            case PROPERTY_FUNCTION -> "es.state_tree.bindings.kind.property_function";
-            case NONE, EXTERNAL -> "es.state_tree.bindings.kind.transition";
-        });
+        return StateTreeText.translatable(
+                switch (kind) {
+                    case CONTEXT -> "es.state_tree.bindings.kind.context";
+                    case GLOBAL_PARAMETER -> "es.state_tree.bindings.kind.parameter";
+                    case EVALUATOR -> "es.state_tree.bindings.kind.evaluator";
+                    case GLOBAL_TASK -> "es.state_tree.bindings.kind.global_task";
+                    // Unreal's StateParameter is the kind of both a state's and a subtree's parameters
+                    case STATE_PARAMETER, SUBTREE_PARAMETER -> "es.state_tree.bindings.kind.state_parameter";
+                    case TASK -> "es.state_tree.bindings.kind.task";
+                    case CONDITION -> "es.state_tree.bindings.kind.condition";
+                    case CONSIDERATION -> "es.state_tree.bindings.kind.consideration";
+                    case TRANSITION_EVENT -> "es.state_tree.bindings.kind.transition_event";
+                    case STATE_EVENT -> "es.state_tree.bindings.kind.state_event";
+                    case PROPERTY_FUNCTION -> "es.state_tree.bindings.kind.property_function";
+                    case NONE, EXTERNAL -> "es.state_tree.bindings.kind.transition";
+                });
     }
 
     /** What the global structs' section is called (Unreal's {@code GlobalStatePath}). */
@@ -768,9 +865,13 @@ public final class StateTreeEditorBindings {
      * {@code SPropertyBinding.cpp:695-1073}): a bag's in its order, an event's tag, payload and origin, a class's
      * {@link #bindableFields}.
      */
-    private static List<Member> members(StateTreeEditorData data, StateTreePropertyAccess.Layout layout,
-                                        PropertyBindingPath prefix, Predicate<StateTreePropertyType> fit, int depth,
-                                        Set<Class<?>> open) {
+    private static List<Member> members(
+            StateTreeEditorData data,
+            StateTreePropertyAccess.Layout layout,
+            PropertyBindingPath prefix,
+            Predicate<StateTreePropertyType> fit,
+            int depth,
+            Set<Class<?>> open) {
         List<Member> out = new ArrayList<>();
         if (depth >= MAX_DEPTH) {
             return out;
@@ -778,7 +879,15 @@ public final class StateTreeEditorBindings {
         if (layout instanceof StateTreePropertyAccess.BagLayout(StateTreePropertyBag bag)) {
             for (StateTreePropertyBag.Entry entry : bag.entries()) {
                 boolean bool = entry.type().type() == boolean.class;
-                addMember(data, out, toDisplayString(entry.name(), bool), entry.name(), entry.type(), prefix, fit, depth,
+                addMember(
+                        data,
+                        out,
+                        toDisplayString(entry.name(), bool),
+                        entry.name(),
+                        entry.type(),
+                        prefix,
+                        fit,
+                        depth,
                         open);
             }
         } else if (layout instanceof StateTreePropertyAccess.EventLayout event) {
@@ -790,16 +899,31 @@ public final class StateTreeEditorBindings {
             }
         } else if (layout instanceof StateTreePropertyAccess.ClassLayout(Class<?> type)) {
             for (Field field : bindableFields(type)) {
-                addMember(data, out, field.getName(), field.getName(), StateTreePropertyType.ofField(field), prefix, fit,
-                        depth, open);
+                addMember(
+                        data,
+                        out,
+                        field.getName(),
+                        field.getName(),
+                        StateTreePropertyType.ofField(field),
+                        prefix,
+                        fit,
+                        depth,
+                        open);
             }
         }
         return out;
     }
 
-    private static void addMember(StateTreeEditorData data, List<Member> out, String label, String name,
-                                  StateTreePropertyType type, PropertyBindingPath prefix,
-                                  Predicate<StateTreePropertyType> fit, int depth, Set<Class<?>> open) {
+    private static void addMember(
+            StateTreeEditorData data,
+            List<Member> out,
+            String label,
+            String name,
+            StateTreePropertyType type,
+            PropertyBindingPath prefix,
+            Predicate<StateTreePropertyType> fit,
+            int depth,
+            Set<Class<?>> open) {
         List<PropertyBindingPath.Segment> segments = new ArrayList<>(prefix.segments());
         segments.add(new PropertyBindingPath.Segment(name, -1));
         PropertyBindingPath path = prefix.withSegments(segments);
@@ -816,17 +940,35 @@ public final class StateTreeEditorBindings {
             elementMembers = nested(data, type.element(), elementPath, fit, depth, open);
         }
         if (fits || elementFits || !members.isEmpty() || !elementMembers.isEmpty()) {
-            out.add(new Member(label, path, type, fits, elementFits || !elementMembers.isEmpty() ? elementPath : null,
-                    elementFits, elementMembers, members));
+            out.add(new Member(
+                    label,
+                    path,
+                    type,
+                    fits,
+                    elementFits || !elementMembers.isEmpty() ? elementPath : null,
+                    elementFits,
+                    elementMembers,
+                    members));
         }
     }
 
     /** What a member of {@code type} opens onto: a struct's or an object's fields — not a class already open above it. */
-    private static List<Member> nested(StateTreeEditorData data, StateTreePropertyType type, PropertyBindingPath path,
-                                       Predicate<StateTreePropertyType> fit, int depth, Set<Class<?>> open) {
+    private static List<Member> nested(
+            StateTreeEditorData data,
+            StateTreePropertyType type,
+            PropertyBindingPath path,
+            Predicate<StateTreePropertyType> fit,
+            int depth,
+            Set<Class<?>> open) {
         Class<?> raw = type.type();
-        if (raw.isPrimitive() || raw.isEnum() || raw.isArray() || raw == String.class || raw == Object.class
-                || Number.class.isAssignableFrom(raw) || raw == Boolean.class || open.contains(raw)) {
+        if (raw.isPrimitive()
+                || raw.isEnum()
+                || raw.isArray()
+                || raw == String.class
+                || raw == Object.class
+                || Number.class.isAssignableFrom(raw)
+                || raw == Boolean.class
+                || open.contains(raw)) {
             return List.of();
         }
         open.add(raw);
@@ -861,8 +1003,7 @@ public final class StateTreeEditorBindings {
      * @param opens the class whose fields are under it, or null: a value with no fields to show, a list, or a class already
      *              open above it
      */
-    public record PayloadField(Field field, StateTreePropertyType type, @Nullable Class<?> opens) {
-    }
+    public record PayloadField(Field field, StateTreePropertyType type, @Nullable Class<?> opens) {}
 
     /**
      * What Details lists under an event's Payload Struct: the class's bindable fields, each with the class it opens onto;
@@ -872,8 +1013,12 @@ public final class StateTreeEditorBindings {
         List<PayloadField> out = new ArrayList<>();
         for (Field field : holdsFields(type) ? bindableFields(type) : List.<Field>of()) {
             StateTreePropertyType fieldType = StateTreePropertyType.ofField(field);
-            Class<?> opens = fieldType.isContainer() || open.contains(field.getType()) || !holdsFields(field.getType())
-                    || bindableFields(field.getType()).isEmpty() ? null : field.getType();
+            Class<?> opens = fieldType.isContainer()
+                            || open.contains(field.getType())
+                            || !holdsFields(field.getType())
+                            || bindableFields(field.getType()).isEmpty()
+                    ? null
+                    : field.getType();
             out.add(new PayloadField(field, fieldType, opens));
         }
         return out;
@@ -881,7 +1026,10 @@ public final class StateTreeEditorBindings {
 
     /** Whether Details looks into a class's fields: not a primitive, an enum, an array or a {@code java.*} class. */
     public static boolean holdsFields(Class<?> type) {
-        return !type.isPrimitive() && !type.isEnum() && !type.isArray() && !type.getName().startsWith("java.");
+        return !type.isPrimitive()
+                && !type.isEnum()
+                && !type.isArray()
+                && !type.getName().startsWith("java.");
     }
 
     /** {@link #bindableFields}' test for one field. */
@@ -890,7 +1038,8 @@ public final class StateTreeEditorBindings {
         if (Modifier.isStatic(modifiers) || field.isSynthetic()) {
             return false;
         }
-        return Modifier.isPublic(modifiers) || field.isAnnotationPresent(Configurable.class)
+        return Modifier.isPublic(modifiers)
+                || field.isAnnotationPresent(Configurable.class)
                 || field.isAnnotationPresent(StateTreeProperty.class);
     }
 
@@ -913,8 +1062,9 @@ public final class StateTreeEditorBindings {
         PropertyBindingPath targetWithTypes = withValueTypes(data, targetPath);
         if (!output) {
             data.bindings.removeIf(existing -> samePath(existing.targetPath(), targetPath));
-        } else if (data.bindings.stream().anyMatch(existing -> samePath(existing.targetPath(), targetPath)
-                && samePath(existing.sourcePath(), source))) {
+        } else if (data.bindings.stream()
+                .anyMatch(existing ->
+                        samePath(existing.targetPath(), targetPath) && samePath(existing.sourcePath(), source))) {
             return;
         }
         data.bindings.add(new StateTreeEditorPropertyBinding(sourceWithTypes, targetWithTypes, output));
@@ -941,14 +1091,15 @@ public final class StateTreeEditorBindings {
 
     /** The path with the classes it goes through by reference recorded from the values, where there are values. */
     private static PropertyBindingPath withValueTypes(StateTreeEditorData data, PropertyBindingPath path) {
-        StateTreeEditorStructs.Struct struct = path.structId() == null ? null
-                : StateTreeEditorStructs.find(data, path.structId());
+        StateTreeEditorStructs.Struct struct =
+                path.structId() == null ? null : StateTreeEditorStructs.find(data, path.structId());
         Object root = struct == null ? null : rootValue(data, struct);
         StateTreePropertyAccess.Layout layout = struct == null ? null : StateTreeEditorStructs.layoutOf(data, struct);
         if (root == null || layout == null || path.isEmpty()) {
             return path;
         }
-        PropertyBindingPath updated = StateTreePropertyAccess.updateSegmentsFromValue(layout, root, path, new StringBuilder());
+        PropertyBindingPath updated =
+                StateTreePropertyAccess.updateSegmentsFromValue(layout, root, path, new StringBuilder());
         return updated == null ? path : updated;
     }
 
@@ -956,16 +1107,20 @@ public final class StateTreeEditorBindings {
      * Unreal's {@code OnPropertyBindingChanged} fan-out ({@code StateTreeEditorData.cpp:664-667}): the node whose data the
      * binding goes into hears of it ({@link StateTreeNodeBase#onBindingChanged}).
      */
-    private static void bindingChanged(StateTreeEditorData data, PropertyBindingPath source, PropertyBindingPath target) {
-        StateTreeEditorStructs.Struct struct = target.structId() == null ? null
-                : StateTreeEditorStructs.find(data, target.structId());
-        if (struct == null || struct.nodeStruct() || struct.node() == null || struct.node().getNode() == null) {
+    private static void bindingChanged(
+            StateTreeEditorData data, PropertyBindingPath source, PropertyBindingPath target) {
+        StateTreeEditorStructs.Struct struct =
+                target.structId() == null ? null : StateTreeEditorStructs.find(data, target.structId());
+        if (struct == null
+                || struct.nodeStruct()
+                || struct.node() == null
+                || struct.node().getNode() == null) {
             return;
         }
         StateTreeEditorNode<?> node = struct.node();
         node.getNode().onBindingChanged(node.id, node.instanceData(), source, target, path -> {
-            StateTreeEditorStructs.Struct from = path.structId() == null ? null
-                    : StateTreeEditorStructs.find(data, path.structId());
+            StateTreeEditorStructs.Struct from =
+                    path.structId() == null ? null : StateTreeEditorStructs.find(data, path.structId());
             return from == null ? null : sourceType(data, from, path);
         });
     }
@@ -975,8 +1130,7 @@ public final class StateTreeEditorBindings {
     // =====================================================================================================================
 
     /** A parameters struct a promoted parameter can go into, and its heading. */
-    public record Destination(StateTreeEditorStructs.Struct struct, String heading) {
-    }
+    public record Destination(StateTreeEditorStructs.Struct struct, String heading) {}
 
     /**
      * Unreal's Promote to Parameter destinations ({@code CanCreateParameter}, {@code StateTreeEditorData.cpp:610-631}): of the
@@ -989,10 +1143,13 @@ public final class StateTreeEditorBindings {
         if (target == null || target.type() == null) {
             return out;
         }
-        for (StateTreeEditorStructs.Struct struct : StateTreeEditorStructs.accessible(data, target.struct().id())) {
-            boolean parameters = struct.kind() == Source.GLOBAL_PARAMETER || struct.kind() == Source.STATE_PARAMETER
-                    && struct.state() != null && struct.state().type != StateType.LINKED
-                    && struct.state().type != StateType.LINKED_ASSET;
+        for (StateTreeEditorStructs.Struct struct :
+                StateTreeEditorStructs.accessible(data, target.struct().id())) {
+            boolean parameters = struct.kind() == Source.GLOBAL_PARAMETER
+                    || struct.kind() == Source.STATE_PARAMETER
+                            && struct.state() != null
+                            && struct.state().type != StateType.LINKED
+                            && struct.state().type != StateType.LINKED_ASSET;
             if (parameters) {
                 out.add(new Destination(struct, heading(data, struct)));
             }
@@ -1008,7 +1165,9 @@ public final class StateTreeEditorBindings {
     public static boolean promoteIsSubmenu(StateTreeEditorData data, PropertyBindingPath targetPath) {
         Target target = target(data, targetPath);
         return target != null
-                && StateTreeEditorStructs.accessible(data, target.struct().id()).size() + functionTypes(data).size() > 1;
+                && StateTreeEditorStructs.accessible(data, target.struct().id()).size()
+                                + functionTypes(data).size()
+                        > 1;
     }
 
     /**
@@ -1019,8 +1178,11 @@ public final class StateTreeEditorBindings {
     @Nullable
     public static String promote(StateTreeEditorData data, Destination destination, PropertyBindingPath targetPath) {
         Target target = target(data, targetPath);
-        StateTreePropertyBag bag = destination.struct().kind() == Source.GLOBAL_PARAMETER ? data.rootParameters
-                : destination.struct().state() == null ? null : destination.struct().state().parameters;
+        StateTreePropertyBag bag = destination.struct().kind() == Source.GLOBAL_PARAMETER
+                ? data.rootParameters
+                : destination.struct().state() == null
+                        ? null
+                        : destination.struct().state().parameters;
         if (target == null || target.type() == null || bag == null) {
             return null;
         }
@@ -1030,8 +1192,8 @@ public final class StateTreeEditorBindings {
         if (value != StateTreePropertyAccess.MISSING && (value == null || fitsValue(target.type(), value))) {
             bag.set(name, StateTreeStructs.copyValue(value));
         }
-        PropertyBindingPath source = new PropertyBindingPath(destination.struct().id(),
-                List.of(new PropertyBindingPath.Segment(name, -1)));
+        PropertyBindingPath source =
+                new PropertyBindingPath(destination.struct().id(), List.of(new PropertyBindingPath.Segment(name, -1)));
         PropertyBindingPath sourceWithTypes = withValueTypes(data, source);
         data.bindings.removeIf(existing -> samePath(existing.targetPath(), targetPath));
         // a plain binding even from an Output: the compiler makes it an output one (PropertyBindingExtension.cpp:915)
@@ -1058,7 +1220,8 @@ public final class StateTreeEditorBindings {
         int underscore = name.lastIndexOf('_');
         if (underscore > 0 && underscore < name.length() - 1) {
             String digits = name.substring(underscore + 1);
-            boolean numeric = digits.chars().allMatch(Character::isDigit) && (digits.length() == 1 || digits.charAt(0) != '0');
+            boolean numeric =
+                    digits.chars().allMatch(Character::isDigit) && (digits.length() == 1 || digits.charAt(0) != '0');
             if (numeric && digits.length() <= 9) {
                 base = name.substring(0, underscore);
                 number = Integer.parseInt(digits) + 1;
@@ -1096,8 +1259,7 @@ public final class StateTreeEditorBindings {
     }
 
     /** A refused paste: why, and what the message names. */
-    public record PasteCheck(PasteRefusal refusal, StateTreeText source, StateTreeText target) {
-    }
+    public record PasteCheck(PasteRefusal refusal, StateTreeText source, StateTreeText target) {}
 
     /**
      * Whether {@code copied} may be pasted onto the row — Unreal's Paste Binding checks: its source struct one the row can
@@ -1107,8 +1269,8 @@ public final class StateTreeEditorBindings {
      * them — a bug; here the member is tested (doc 52 §3.8.2).
      */
     @Nullable
-    public static PasteCheck checkPaste(StateTreeEditorData data, StateTreeEditorPropertyBinding copied,
-                                        PropertyBindingPath targetPath) {
+    public static PasteCheck checkPaste(
+            StateTreeEditorData data, StateTreeEditorPropertyBinding copied, PropertyBindingPath targetPath) {
         Target target = target(data, targetPath);
         if (target == null) {
             return new PasteCheck(PasteRefusal.SILENT, StateTreeText.EMPTY, StateTreeText.EMPTY);
@@ -1118,17 +1280,20 @@ public final class StateTreeEditorBindings {
         }
         PropertyBindingPath source = copied.sourcePath();
         StateTreeEditorStructs.Struct sourceStruct = null;
-        for (StateTreeEditorStructs.Struct struct : StateTreeEditorStructs.accessible(data, target.struct().id())) {
+        for (StateTreeEditorStructs.Struct struct :
+                StateTreeEditorStructs.accessible(data, target.struct().id())) {
             if (struct.id().equals(source.structId())) {
                 sourceStruct = struct;
                 break;
             }
         }
         if (sourceStruct == null) {
-            StateTreeEditorStructs.Struct elsewhere = source.structId() == null ? null
-                    : StateTreeEditorStructs.find(data, source.structId());
-            return new PasteCheck(PasteRefusal.NOT_ACCESSIBLE,
-                    elsewhere == null ? StateTreeText.EMPTY : place(data, elsewhere), place(data, target.struct()));
+            StateTreeEditorStructs.Struct elsewhere =
+                    source.structId() == null ? null : StateTreeEditorStructs.find(data, source.structId());
+            return new PasteCheck(
+                    PasteRefusal.NOT_ACCESSIBLE,
+                    elsewhere == null ? StateTreeText.EMPTY : place(data, elsewhere),
+                    place(data, target.struct()));
         }
         StateTreePropertyType sourceType = sourceType(data, sourceStruct, source);
         if (sourceType == null || sourceStruct.nodeStruct()) {
@@ -1138,7 +1303,8 @@ public final class StateTreeEditorBindings {
         if (fits) {
             return null;
         }
-        StateTreeText sourceName = source.isEmpty() ? StateTreeEditorDescriptions.structName(data, sourceStruct)
+        StateTreeText sourceName = source.isEmpty()
+                ? StateTreeEditorDescriptions.structName(data, sourceStruct)
                 : leafName(data, sourceStruct, source);
         return new PasteCheck(PasteRefusal.NOT_COMPATIBLE, sourceName, leafName(data, target.struct(), targetPath));
     }
@@ -1149,14 +1315,17 @@ public final class StateTreeEditorBindings {
      * which cannot write into a function. Its name in the message is its type's, as Unreal's is its struct's.
      */
     @Nullable
-    private static PasteCheck checkFunctionPaste(StateTreeEditorData data, StateTreeEditorPropertyBinding copied,
-                                                 Target target) {
+    private static PasteCheck checkFunctionPaste(
+            StateTreeEditorData data, StateTreeEditorPropertyBinding copied, Target target) {
         StateTreeNodeBase function = copied.function().getNode();
-        Class<?> instanceType = function == null || function instanceof StateTreeUnknownNode ? null
-                : function.getInstanceDataType();
-        StateTreePropertyAccess.ResolvedPath resolved = instanceType == null ? null
-                : StateTreePropertyAccess.resolve(new StateTreePropertyAccess.ClassLayout(instanceType), copied.sourcePath(),
-                new StringBuilder());
+        Class<?> instanceType =
+                function == null || function instanceof StateTreeUnknownNode ? null : function.getInstanceDataType();
+        StateTreePropertyAccess.ResolvedPath resolved = instanceType == null
+                ? null
+                : StateTreePropertyAccess.resolve(
+                        new StateTreePropertyAccess.ClassLayout(instanceType),
+                        copied.sourcePath(),
+                        new StringBuilder());
         if (resolved == null || resolved.leafType() == null) {
             return new PasteCheck(PasteRefusal.SILENT, StateTreeText.EMPTY, StateTreeText.EMPTY);
         }
@@ -1164,7 +1333,8 @@ public final class StateTreeEditorBindings {
             return null;
         }
         StateTreeNodeTypes.Type type = StateTreeNodeTypes.byClass(function.getClass());
-        return new PasteCheck(PasteRefusal.NOT_COMPATIBLE,
+        return new PasteCheck(
+                PasteRefusal.NOT_COMPATIBLE,
                 StateTreeText.literal(type == null ? function.getClass().getSimpleName() : type.id()),
                 leafName(data, target.struct(), target.path()));
     }
@@ -1173,8 +1343,8 @@ public final class StateTreeEditorBindings {
      * What Copy Binding takes — Unreal's clipboard of one binding ({@code StateTreeEditorDataClipboardHelpers.cpp:215-233}):
      * the binding, and for a function's the bindings into its inputs and its own functions', however deep.
      */
-    public static List<StateTreeEditorPropertyBinding> copied(StateTreeEditorData data,
-                                                              StateTreeEditorPropertyBinding binding) {
+    public static List<StateTreeEditorPropertyBinding> copied(
+            StateTreeEditorData data, StateTreeEditorPropertyBinding binding) {
         List<StateTreeEditorPropertyBinding> out = new ArrayList<>();
         out.add(binding);
         if (binding.function() != null) {
@@ -1187,7 +1357,8 @@ public final class StateTreeEditorBindings {
      * Paste Binding ({@code StateTreeBindingExtension.cpp:1036-1262}): what is bound to the row taken away (an Output's every
      * binding too, {@code :1238}), then the copied source bound to it, as an Output's when it is one.
      */
-    public static void paste(StateTreeEditorData data, StateTreeEditorPropertyBinding copied, PropertyBindingPath targetPath) {
+    public static void paste(
+            StateTreeEditorData data, StateTreeEditorPropertyBinding copied, PropertyBindingPath targetPath) {
         paste(data, List.of(copied), targetPath);
     }
 
@@ -1196,8 +1367,8 @@ public final class StateTreeEditorBindings {
      * ({@link #copied}): a function binding pasted with copies of its functions — new ids, their inputs as they were set —
      * and the bindings into them ({@code :1236-1258}).
      */
-    public static void paste(StateTreeEditorData data, List<StateTreeEditorPropertyBinding> copied,
-                             PropertyBindingPath targetPath) {
+    public static void paste(
+            StateTreeEditorData data, List<StateTreeEditorPropertyBinding> copied, PropertyBindingPath targetPath) {
         data.bindings.removeIf(existing -> samePath(existing.targetPath(), targetPath));
         StateTreeEditorPropertyBinding first = copied.getFirst();
         if (first.function() == null) {
@@ -1213,16 +1384,18 @@ public final class StateTreeEditorBindings {
 
     /** A struct as the paste messages name it: {@code StatePath/Name}. */
     private static StateTreeText place(StateTreeEditorData data, StateTreeEditorStructs.Struct struct) {
-        return StateTreeText.join(StateTreeText.literal(heading(data, struct) + "/"),
+        return StateTreeText.join(
+                StateTreeText.literal(heading(data, struct) + "/"),
                 StateTreeEditorDescriptions.structName(data, struct));
     }
 
     /** The name the last property of a path shows. */
-    private static StateTreeText leafName(StateTreeEditorData data, StateTreeEditorStructs.Struct struct,
-                                          PropertyBindingPath path) {
+    private static StateTreeText leafName(
+            StateTreeEditorData data, StateTreeEditorStructs.Struct struct, PropertyBindingPath path) {
         StateTreePropertyAccess.ResolvedPath resolved = resolve(data, struct, path);
         if (resolved == null || resolved.steps().isEmpty()) {
-            return StateTreeText.literal(path.isEmpty() ? "" : path.segments().getLast().name());
+            return StateTreeText.literal(
+                    path.isEmpty() ? "" : path.segments().getLast().name());
         }
         return displayName(resolved.steps().getLast());
     }
@@ -1254,12 +1427,17 @@ public final class StateTreeEditorBindings {
             PropertyBindingPath.Segment segment = targetPath.segments().getFirst();
             StateTreePropertyBag.Entry own = state.parameters.entryFor(segment.name(), segment.id());
             StateTreePropertyBag followed = StateTreeEditorOps.defaultParameters(data, state);
-            StateTreePropertyBag.Entry entry = own == null || followed == null || segment.arrayIndex() >= 0
-                    || !state.parameterOverrides.contains(own.id()) ? null : followed.entry(own.id());
+            StateTreePropertyBag.Entry entry = own == null
+                            || followed == null
+                            || segment.arrayIndex() >= 0
+                            || !state.parameterOverrides.contains(own.id())
+                    ? null
+                    : followed.entry(own.id());
             return entry != null ? entry.value() : StateTreePropertyAccess.MISSING;
         }
         StateTreeEditorNode<?> node = target.struct().node();
-        Object fresh = node == null || node.getNode() == null ? null : StateTreeEditorNode.defaultInstanceData(node.getNode());
+        Object fresh =
+                node == null || node.getNode() == null ? null : StateTreeEditorNode.defaultInstanceData(node.getNode());
         StateTreePropertyAccess.ResolvedPath resolved = resolve(data, target.struct(), targetPath);
         if (fresh == null || resolved == null) {
             return StateTreePropertyAccess.MISSING;
@@ -1271,7 +1449,8 @@ public final class StateTreeEditorBindings {
     public static boolean differsFromDefault(StateTreeEditorData data, PropertyBindingPath targetPath) {
         Object fallback = defaultAt(data, targetPath);
         Object value = valueAt(data, targetPath);
-        return fallback != StateTreePropertyAccess.MISSING && value != StateTreePropertyAccess.MISSING
+        return fallback != StateTreePropertyAccess.MISSING
+                && value != StateTreePropertyAccess.MISSING
                 && !StateTreeStructs.valueEquals(fallback, value);
     }
 
@@ -1284,7 +1463,8 @@ public final class StateTreeEditorBindings {
         }
         Object root = rootValue(data, target.struct());
         StateTreePropertyAccess.ResolvedPath resolved = resolve(data, target.struct(), targetPath);
-        return root != null && resolved != null
+        return root != null
+                && resolved != null
                 && StateTreePropertyAccess.set(root, resolved, StateTreeStructs.copyValue(fallback));
     }
 }

@@ -1,8 +1,13 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
@@ -20,11 +25,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
-
 /**
  * <b>Where a body points, as a fact about the world rather than about a picture.</b>
  *
@@ -41,8 +41,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 @GameTestHolder(EntityStudio.MODID)
 public final class OrientationGameTest {
 
-    private OrientationGameTest() {
-    }
+    private OrientationGameTest() {}
 
     /**
      * <b>A driven body's facing survives vanilla's own tick.</b>
@@ -96,23 +95,25 @@ public final class OrientationGameTest {
         LivingEntity stand = helper.spawn(EntityType.ARMOR_STAND, new BlockPos(1, 2, 1));
         heldAt(helper, stand, 0f, 170f);
         stand.tick();
-        assertEq(helper, "an armour stand's own head turn must not snap the body onto the look",
-                0f, stand.yBodyRot, 1e-3f);
+        assertEq(
+                helper,
+                "an armour stand's own head turn must not snap the body onto the look",
+                0f,
+                stand.yBodyRot,
+                1e-3f);
 
         // (2) Mob: BodyRotationControl, which does the same while the mob is moving
         LivingEntity pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 1));
         heldAt(helper, pig, 0f, 170f);
-        pig.xo = pig.getX() - 1;   // vanilla's own "is it moving" test is a position difference
+        pig.xo = pig.getX() - 1; // vanilla's own "is it moving" test is a position difference
         pig.zo = pig.getZ();
         pig.tick();
-        assertEq(helper, "and BodyRotationControl must not either",
-                0f, pig.yBodyRot, 1e-3f);
+        assertEq(helper, "and BodyRotationControl must not either", 0f, pig.yBodyRot, 1e-3f);
         helper.succeed();
     }
 
     /** Gives {@code entity} a mover holding its body at {@code bodyYaw} while looking at {@code lookYaw}. */
-    private static void heldAt(GameTestHelper helper, LivingEntity entity, float bodyYaw,
-                               float lookYaw) {
+    private static void heldAt(GameTestHelper helper, LivingEntity entity, float bodyYaw, float lookYaw) {
         CharacterMovementComponent mover = MoverPrefabs.give(entity);
         if (mover == null) {
             helper.fail("the tree did not build");
@@ -174,8 +175,7 @@ public final class OrientationGameTest {
         ESGameTestHelpers.tick(entity);
 
         assertTrue(helper, "nothing steering it is looking anywhere", !mover.hasControlRotation());
-        assertEq(helper, "so it faces where it was asked to go, leash or no leash",
-                -90f, mover.yaw(), 1e-3f);
+        assertEq(helper, "so it faces where it was asked to go, leash or no leash", -90f, mover.yaw(), 1e-3f);
         helper.succeed();
     }
 
@@ -233,10 +233,9 @@ public final class OrientationGameTest {
         }
 
         @Override
-        public void produceInput(int simTick,
-                                 com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder out) {
-            out.move(0f, 1f);   // hard left of wherever the body is pointing — a 90 degree turn
-            orientation.apply(out, false, false);   // face the camera, if there is one
+        public void produceInput(int simTick, com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder out) {
+            out.move(0f, 1f); // hard left of wherever the body is pointing — a 90 degree turn
+            orientation.apply(out, false, false); // face the camera, if there is one
         }
     }
 
@@ -319,8 +318,7 @@ public final class OrientationGameTest {
         assertEq(helper, "the look is where the controller is looking", 170f, pig.getYRot(), 1e-3f);
         assertEq(helper, "and so is the head", 170f, pig.getYHeadRot(), 1e-3f);
         assertEq(helper, "and the pitch with it", -20f, pig.getXRot(), 1e-3f);
-        assertEq(helper, "while the body, asked to move nowhere, has not turned", 0f, pig.yBodyRot,
-                1e-3f);
+        assertEq(helper, "while the body, asked to move nowhere, has not turned", 0f, pig.yBodyRot, 1e-3f);
         assertEq(helper, "which is what the mover says too", 0f, mover.yaw(), 1e-3f);
         assertEq(helper, "and the body is still level", 0f, mover.pitch(), 1e-3f);
         helper.succeed();
@@ -342,14 +340,22 @@ public final class OrientationGameTest {
 
         LivingEntity plainMob = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         plainMob.yBodyRot = 40f;
-        plainMob.setYRot(95f);   // looking well off to one side
-        assertEq(helper, "a mob with nothing on it answers with its body, not its head",
-                40f, IESEntity.of(plainMob).esBodyYaw(), 1e-3f);
+        plainMob.setYRot(95f); // looking well off to one side
+        assertEq(
+                helper,
+                "a mob with nothing on it answers with its body, not its head",
+                40f,
+                IESEntity.of(plainMob).esBodyYaw(),
+                1e-3f);
 
         StudioEntity bare = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 1));
         bare.setYRot(-25f);
-        assertEq(helper, "a plain entity has one angle and that is the answer",
-                -25f, IESEntity.of(bare).esBodyYaw(), 1e-3f);
+        assertEq(
+                helper,
+                "a plain entity has one angle and that is the answer",
+                -25f,
+                IESEntity.of(bare).esBodyYaw(),
+                1e-3f);
 
         LivingEntity driven = ESGameTestHelpers.pig(helper, new BlockPos(5, 2, 1));
         CharacterMovementComponent mover = MoverPrefabs.give(driven);
@@ -361,8 +367,12 @@ public final class OrientationGameTest {
         mover.setOrientationIntent(Orientation.forward(-60f, 0f, new Vector3f()));
         ESLevelRuntime.tick(driven);
 
-        assertEq(helper, "and a driven one answers with its mover", -60f,
-                IESEntity.of(driven).esBodyYaw(), 1e-3f);
+        assertEq(
+                helper,
+                "and a driven one answers with its mover",
+                -60f,
+                IESEntity.of(driven).esBodyYaw(),
+                1e-3f);
         assertEq(helper, "which is also what got written onto the body", -60f, driven.yBodyRot, 1e-3f);
         helper.succeed();
     }
@@ -391,15 +401,14 @@ public final class OrientationGameTest {
             return;
         }
         pig.yBodyRot = 33f;
-        pig.setYRot(-88f);       // head turned right round
-        pig.setXRot(-70f);       // and looking at the sky
+        pig.setYRot(-88f); // head turned right round
+        pig.setXRot(-70f); // and looking at the sky
         pig.setYHeadRot(-88f);
 
         ESLevelRuntime.tick(pig);
 
         assertEq(helper, "it reports the body it is hanging on", 33f, mover.yaw(), 1e-3f);
-        assertEq(helper, "and not a body pitched at whatever the host is looking at",
-                0f, mover.pitch(), 1e-3f);
+        assertEq(helper, "and not a body pitched at whatever the host is looking at", 0f, mover.pitch(), 1e-3f);
         assertEq(helper, "and it did not turn the host", -88f, pig.getYRot(), 1e-3f);
         assertEq(helper, "nor its body", 33f, pig.yBodyRot, 1e-3f);
         helper.succeed();
@@ -437,18 +446,23 @@ public final class OrientationGameTest {
         Vec3 at = pig.position();
         long frame = ESGameTestHelpers.clearFrame(pig.level());
         ESGameTestHelpers.tellProxy(mover, pig.level(), frame, said -> {
-            said.setLocationWorld(at.x, at.y, at.z);
-            said.yaw = -140f;
-            said.roll = 25f;
-        }).advance();
+                    said.setLocationWorld(at.x, at.y, at.z);
+                    said.yaw = -140f;
+                    said.roll = 25f;
+                })
+                .advance();
 
         ESLevelRuntime.tick(pig);
 
         assertEq(helper, "the replicated body angle survived the tick", -140f, mover.yaw(), 1e-3f);
         assertEq(helper, "and the roll with it", 25f, mover.roll(), 1e-3f);
         assertEq(helper, "and it reached the body", -140f, pig.yBodyRot, 1e-3f);
-        assertEq(helper, "while the look, which really does come from vanilla, is left alone",
-                15f, pig.getYRot(), 1e-3f);
+        assertEq(
+                helper,
+                "while the look, which really does come from vanilla, is left alone",
+                15f,
+                pig.getYRot(),
+                1e-3f);
         helper.succeed();
     }
 
@@ -474,17 +488,15 @@ public final class OrientationGameTest {
             return;
         }
         mover.settings().characterMovement().turningRate = -1f;
-        mover.addInputVector(1f, 0f, 0f);   // due east
-        mover.setOrientationIntent(new Vector3f(1f, 0f, 0f));   // and asked to face it
+        mover.addInputVector(1f, 0f, 0f); // due east
+        mover.setOrientationIntent(new Vector3f(1f, 0f, 0f)); // and asked to face it
         ESLevelRuntime.tick(pig);
 
         assertEq(helper, "it faces east", -90f, mover.yaw(), 1e-3f);
 
         // the rotation a renderer is handed, applied to the body's own forward axis
-        Vector3f drawn = IESEntity.of(pig).esOrientation(1f, new Quaternionf())
-                .transform(new Vector3f(0f, 0f, 1f));
-        assertTrue(helper, "and is drawn facing east too, got " + drawn,
-                drawn.x > 0.99f && Math.abs(drawn.z) < 0.01f);
+        Vector3f drawn = IESEntity.of(pig).esOrientation(1f, new Quaternionf()).transform(new Vector3f(0f, 0f, 1f));
+        assertTrue(helper, "and is drawn facing east too, got " + drawn, drawn.x > 0.99f && Math.abs(drawn.z) < 0.01f);
         helper.succeed();
     }
 
@@ -512,9 +524,9 @@ public final class OrientationGameTest {
             helper.fail("the tree did not build");
             return;
         }
-        ESLevelRuntime.tick(pig);   // gives the mover its target
+        ESLevelRuntime.tick(pig); // gives the mover its target
         // nothing asks for a facing, so nothing but the restore decides the angle
-        mover.setControlRotation(64f, 0f);   // somebody is looking, well away from the body
+        mover.setControlRotation(64f, 0f); // somebody is looking, well away from the body
 
         var snapshot = new com.lowdragmc.entitystudio.runtime.movement.MoveSnapshot();
         mover.state().yaw = -12f;
@@ -526,10 +538,8 @@ public final class OrientationGameTest {
         assertEq(helper, "the state went back", -12f, mover.yaw(), 1e-3f);
 
         ESLevelRuntime.tick(pig);
-        assertEq(helper, "and the tick it happened inside put it on the body",
-                -12f, pig.yBodyRot, 1e-3f);
-        assertEq(helper, "while the look was left where the player is pointing it",
-                64f, pig.getYRot(), 1e-3f);
+        assertEq(helper, "and the tick it happened inside put it on the body", -12f, pig.yBodyRot, 1e-3f);
+        assertEq(helper, "while the look was left where the player is pointing it", 64f, pig.getYRot(), 1e-3f);
         helper.succeed();
     }
 
@@ -559,26 +569,36 @@ public final class OrientationGameTest {
 
         CharacterMovementComponent watching = MoverPrefabs.observe(pig);
         assertTrue(helper, "the decoration brought a mover to watch with", watching != null);
-        watching.state().yaw = 90f;      // where our own solver drifted to
-        pig.yBodyRot = -30f;             // where the body actually faces
-        pig.yBodyRotO = -30f;            // …last tick too, so the drawn angle is not mid-interpolation
-        assertEq(helper, "the host decides while nothing is driving it",
-                -30f, IESEntity.of(pig).esBodyYaw(), 1e-3f);
+        watching.state().yaw = 90f; // where our own solver drifted to
+        pig.yBodyRot = -30f; // where the body actually faces
+        pig.yBodyRotO = -30f; // …last tick too, so the drawn angle is not mid-interpolation
+        assertEq(
+                helper,
+                "the host decides while nothing is driving it",
+                -30f,
+                IESEntity.of(pig).esBodyYaw(),
+                1e-3f);
         // ⚠️ The full orientation as well, not just the yaw. It is a SECOND reader of the same rule —
         // every mount is drawn through it, and so is the camera — and it was changed in the same breath
         // as the yaw, so a test that pinned only the yaw would let half the fix be reverted in silence.
         Quaternionf drawn = IESEntity.of(pig).esOrientation(1f, new Quaternionf());
         Quaternionf hostFacing = Orientation.toQuaternion(-30f, 0f, 0f, new Quaternionf());
-        assertTrue(helper, "and the orientation it is drawn with agrees with the host, not the watcher"
-                        + " (drawn " + drawn + ", host " + hostFacing + ")",
+        assertTrue(
+                helper,
+                "and the orientation it is drawn with agrees with the host, not the watcher" + " (drawn " + drawn
+                        + ", host " + hostFacing + ")",
                 Math.abs(drawn.dot(hostFacing)) > 0.999f);
 
         // …and the moment something IS driving, that is the answer again — it is the replicated one,
         // and it is what the host's own angle was written from
         CharacterMovementComponent driving = MoverPrefabs.give(pig);
         driving.state().yaw = 120f;
-        assertEq(helper, "and a driving mover takes it back",
-                120f, IESEntity.of(pig).esBodyYaw(), 1e-3f);
+        assertEq(
+                helper,
+                "and a driving mover takes it back",
+                120f,
+                IESEntity.of(pig).esBodyYaw(),
+                1e-3f);
         helper.succeed();
     }
 }

@@ -9,12 +9,11 @@ import com.lowdragmc.lowdraglib2.configurator.accessors.TypesAccessor;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Makes an {@link AlphaBlendOption} field render as {@link BlendOptionSelector} — every shape drawn, and the owner's own
@@ -41,20 +40,32 @@ public class AlphaBlendOptionAccessor extends TypesAccessor<AlphaBlendOption> {
     }
 
     @Override
-    public Configurator create(String name, Supplier<AlphaBlendOption> supplier, Consumer<AlphaBlendOption> consumer,
-                               boolean forceUpdate, @Nullable Field field, @Nullable Object owner) {
+    public Configurator create(
+            String name,
+            Supplier<AlphaBlendOption> supplier,
+            Consumer<AlphaBlendOption> consumer,
+            boolean forceUpdate,
+            @Nullable Field field,
+            @Nullable Object owner) {
         Field curve = owner == null ? null : curveUnderOption(owner.getClass());
-        HeldCurve drawn = curve == null ? null
-                : HeldCurve.ofCopy(() -> read(curve, owner), kept -> write(curve, owner, kept));
-        return BlendOptionSelector.create(name,
-                () -> supplier.get() == null ? AlphaBlendOption.DEFAULT : supplier.get(), consumer,
-                AlphaBlendOption.DEFAULT, forceUpdate, EnumAccessor::getEnumDisplayKey, drawn,
-                curve == null ? null : () -> {
-                    Configurable configurable = curve.getAnnotation(Configurable.class);
-                    var row = new CurveFieldConfigurator(configurable.name(), drawn::get, drawn::set);
-                    row.setTips(configurable.tips());
-                    return row;
-                });
+        HeldCurve drawn =
+                curve == null ? null : HeldCurve.ofCopy(() -> read(curve, owner), kept -> write(curve, owner, kept));
+        return BlendOptionSelector.create(
+                name,
+                () -> supplier.get() == null ? AlphaBlendOption.DEFAULT : supplier.get(),
+                consumer,
+                AlphaBlendOption.DEFAULT,
+                forceUpdate,
+                EnumAccessor::getEnumDisplayKey,
+                drawn,
+                curve == null
+                        ? null
+                        : () -> {
+                            Configurable configurable = curve.getAnnotation(Configurable.class);
+                            var row = new CurveFieldConfigurator(configurable.name(), drawn::get, drawn::set);
+                            row.setTips(configurable.tips());
+                            return row;
+                        });
     }
 
     /**

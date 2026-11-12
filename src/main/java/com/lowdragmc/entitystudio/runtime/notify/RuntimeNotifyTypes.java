@@ -18,8 +18,7 @@ import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
  */
 public final class RuntimeNotifyTypes {
 
-    private RuntimeNotifyTypes() {
-    }
+    private RuntimeNotifyTypes() {}
 
     public static void bootstrap() {
         NotifyTypes.register(NamedNotify.TYPE);

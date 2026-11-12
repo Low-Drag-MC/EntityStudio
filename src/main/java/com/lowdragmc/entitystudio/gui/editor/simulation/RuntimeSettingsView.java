@@ -8,13 +8,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.lang.ref.WeakReference;
+import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
-
-import java.lang.ref.WeakReference;
-import java.util.Optional;
 
 /**
  * The simulation's runtime settings (doc 63 §11.20), beside the Runtime pane: every {@link SimulationSettings} group, on
@@ -28,10 +27,13 @@ public final class RuntimeSettingsView extends View {
 
     private final Inspector inspector = new Inspector();
     private final Label idle = new Label();
+
     @Nullable
     private String idleKey;
+
     @Nullable
     private SimulationSettings.Context shown;
+
     private int check;
     /** This client's player when last looked, weakly: a respawn is a new one, of the same id. */
     private WeakReference<LocalPlayer> lookedAs = new WeakReference<>(null);
@@ -41,7 +43,8 @@ public final class RuntimeSettingsView extends View {
         setId(ID);
         layout(l -> l.flexDirection(FlexDirection.COLUMN));
         idleAs("entitystudio.simulation.settings.idle");
-        idle.textStyle(style -> style.textWrap(TextWrap.WRAP).adaptiveHeight(true).adaptiveWidth(false));
+        idle.textStyle(
+                style -> style.textWrap(TextWrap.WRAP).adaptiveHeight(true).adaptiveWidth(false));
         idle.layout(l -> {
             l.widthPercent(100);
             l.paddingAll(4);
@@ -88,8 +91,10 @@ public final class RuntimeSettingsView extends View {
 
     /** ⚠️ Not only when shown: held, the server's player and sandbox keep a closed sandbox's whole level alive. */
     public void letGo() {
-        idleAs(SimulationState.active() && !Minecraft.getInstance().hasSingleplayerServer()
-                ? "entitystudio.simulation.settings.remote" : "entitystudio.simulation.settings.idle");
+        idleAs(
+                SimulationState.active() && !Minecraft.getInstance().hasSingleplayerServer()
+                        ? "entitystudio.simulation.settings.remote"
+                        : "entitystudio.simulation.settings.idle");
         idle.setDisplay(true);
         if (shown != null) {
             shown = null;

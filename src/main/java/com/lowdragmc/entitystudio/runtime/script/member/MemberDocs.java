@@ -7,13 +7,12 @@ import com.lowdragmc.kilagraph.graph.util.NodeDescriptionUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * <b>What a member's node says</b>, all of it read off the member: the title is its name in words, a pin's
@@ -40,8 +39,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class MemberDocs {
 
-    private MemberDocs() {
-    }
+    private MemberDocs() {}
 
     /**
      * {@code setCollisionEnabled} → {@code Set Collision Enabled}; {@code setFXRate} → {@code Set FX Rate}. Once per
@@ -68,8 +66,10 @@ public final class MemberDocs {
                 char previous = name.charAt(i - 1);
                 boolean nextLower = i + 1 < name.length() && Character.isLowerCase(name.charAt(i + 1));
                 // a capital after a digit starts a word only when a lower-case run follows: "2D" stays whole
-                boolean wordStart = Character.isUpperCase(c) && (Character.isLowerCase(previous)
-                        || (Character.isDigit(previous) || Character.isUpperCase(previous)) && nextLower)
+                boolean wordStart = Character.isUpperCase(c)
+                                && (Character.isLowerCase(previous)
+                                        || (Character.isDigit(previous) || Character.isUpperCase(previous))
+                                                && nextLower)
                         || Character.isDigit(c) && Character.isLetter(previous);
                 if (wordStart) {
                     out.append(' ');
@@ -117,7 +117,8 @@ public final class MemberDocs {
 
     /** A member's title — a property's on its Get and Set nodes' pins, a struct field's on its Break. */
     public static Component name(Member member) {
-        return member instanceof MemberStruct ? name(member.owner())
+        return member instanceof MemberStruct
+                ? name(member.owner())
                 : Component.translatableWithFallback(key(member), member.displayName());
     }
 
@@ -146,13 +147,15 @@ public final class MemberDocs {
      * own key for a label it names and the shared {@code es.pin.<name>} for one it does not.
      */
     public static Component label(Member member, MemberParam param) {
-        return param.label().isEmpty() ? Component.translatableWithFallback(pinKey(param.name()), words(param.name()))
+        return param.label().isEmpty()
+                ? Component.translatableWithFallback(pinKey(param.name()), words(param.name()))
                 : Component.translatableWithFallback(paramKey(member, param.name()) + ".name", param.label());
     }
 
     /** The result's pin label. */
     public static Component label(Member member, MemberResult result) {
-        return result.label().isEmpty() ? Component.translatableWithFallback("es.node.member.return_value", "Return Value")
+        return result.label().isEmpty()
+                ? Component.translatableWithFallback("es.node.member.return_value", "Return Value")
                 : Component.translatableWithFallback(resultKey(member) + ".name", result.label());
     }
 
@@ -170,7 +173,8 @@ public final class MemberDocs {
     /** A parameter's line; null for one the javadoc says nothing about. */
     @Nullable
     public static Component doc(Member member, MemberParam param) {
-        return param.doc().isEmpty() ? null
+        return param.doc().isEmpty()
+                ? null
                 : Component.translatableWithFallback(paramKey(member, param.name()), param.doc());
     }
 
@@ -192,7 +196,9 @@ public final class MemberDocs {
         String first = doc.split("\n\n", 2)[0];
         for (int i = 0; i < first.length(); i++) {
             char c = first.charAt(i);
-            if (c == '。' || c == '！' || c == '？'
+            if (c == '。'
+                    || c == '！'
+                    || c == '？'
                     || c == '.' && i + 1 < first.length() && Character.isWhitespace(first.charAt(i + 1))) {
                 return first.substring(0, i + 1);
             }
@@ -215,8 +221,8 @@ public final class MemberDocs {
 
     /** A task's delegate's output label — its name in words, under its own key as a member's is. */
     public static Component delegateLabel(MemberDelegate delegate) {
-        return Component.translatableWithFallback(key(delegate.owner()) + "." + delegate.name(),
-                words(delegate.name()));
+        return Component.translatableWithFallback(
+                key(delegate.owner()) + "." + delegate.name(), words(delegate.name()));
     }
 
     /** The output's hover: the first sentence of its description in this language; null for none. */
@@ -231,7 +237,8 @@ public final class MemberDocs {
     public static String searchTerms(Member member, Component shown) {
         // and its name in words where a display name says something else: what the Java API calls it still finds it
         String named = member instanceof MemberStruct ? "" : words(member.name());
-        String english = named.isEmpty() || named.equals(member.displayName()) ? member.displayName()
+        String english = named.isEmpty() || named.equals(member.displayName())
+                ? member.displayName()
                 : member.displayName() + " " + named;
         String translated = Language.getInstance().getOrDefault(key(member) + ".keywords", "");
         return shown.getString() + " " + english + " " + member.owner().getSimpleName() + " "
@@ -241,9 +248,10 @@ public final class MemberDocs {
     // ---- the description panel ----
 
     /** The library's and the inspector's description of a member's node. */
-    public static UIElement describe(Node node, String group, Member member, @Nullable TypeHandle target,
-                                     Class<?> graphType) {
-        // the header translates each folder as a key: a class's own folder is its simple name, and its key is the class's
+    public static UIElement describe(
+            Node node, String group, Member member, @Nullable TypeHandle target, Class<?> graphType) {
+        // the header translates each folder as a key: a class's own folder is its simple name, and its key is the
+        // class's
         if (group.equals(ScriptMembers.defaultCategory(member.owner()))) {
             group = MemberNodes.GROUP + "/" + key(member.owner());
         }
@@ -255,7 +263,9 @@ public final class MemberDocs {
         }
         ui.section("kg.desc.section.ports");
         if (target != null) {
-            ui.entry(Component.translatable("es.node.member.target"), target,
+            ui.entry(
+                    Component.translatable("es.node.member.target"),
+                    target,
                     MemberTargets.ruleFor(member.owner(), graphType)
                             .describe(member.owner(), member instanceof MemberFunction function && function.each()));
         }
@@ -263,7 +273,9 @@ public final class MemberDocs {
             case MemberFunction function -> {
                 for (MemberParam param : function.params()) {
                     if (!param.runContext()) {
-                        ui.entry(label(function, param), param.pin().handle(),
+                        ui.entry(
+                                label(function, param),
+                                param.pin().handle(),
                                 entryText(param.generic(), doc(function, param)));
                     }
                 }
@@ -274,17 +286,24 @@ public final class MemberDocs {
                         ui.entry(name(field), field.pin().handle(), entryText(field.generic(), tooltip(field)));
                     }
                 } else if (function.result() != null) {
-                    ui.entry(label(function, function.result()), function.result().pin().handle(),
+                    ui.entry(
+                            label(function, function.result()),
+                            function.result().pin().handle(),
                             entryText(function.result().generic(), doc(function, function.result())));
                 }
                 if (function.side() != ScriptSide.BOTH) {
                     ui.section("kg.desc.section.notes");
-                    ui.note(Component.translatable(function.side() == ScriptSide.AUTHORITY_ONLY
-                            ? "es.node.member.note.authority_only" : "es.node.member.note.cosmetic"));
+                    ui.note(Component.translatable(
+                            function.side() == ScriptSide.AUTHORITY_ONLY
+                                    ? "es.node.member.note.authority_only"
+                                    : "es.node.member.note.cosmetic"));
                 }
             }
-            case MemberProperty property -> ui.entry(Component.translatable("es.node.member.value"),
-                    property.pin().handle(), entryText(property.generic(), tooltip(property)));
+            case MemberProperty property ->
+                ui.entry(
+                        Component.translatable("es.node.member.value"),
+                        property.pin().handle(),
+                        entryText(property.generic(), tooltip(property)));
             case MemberStruct struct -> {
                 ui.entry(name(struct), struct.pin().handle(), Component.translatable("es.node.member.struct_in"));
                 for (MemberProperty field : struct.fields()) {
@@ -292,7 +311,8 @@ public final class MemberDocs {
                 }
             }
         }
-        ui.paragraph(Component.translatable("es.node.member.declared_on", member.owner().getName()));
+        ui.paragraph(Component.translatable(
+                "es.node.member.declared_on", member.owner().getName()));
         return ui.build();
     }
 

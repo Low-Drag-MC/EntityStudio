@@ -1,19 +1,18 @@
 package com.lowdragmc.entitystudio.gui.editor.curve;
 
-import com.lowdragmc.entitystudio.core.curve.RichCurve;
-import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
-import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
-import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
-import com.lowdragmc.entitystudio.core.curve.RichCurveTangentWeightMode;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
+import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
+import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
+import com.lowdragmc.entitystudio.core.curve.RichCurveTangentWeightMode;
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unreal's {@code FRichCurveEditorModel} as {@link CurveEditorModel} ports it (doc 52 research {@code ue-curve-editor.md} §6):
@@ -24,8 +23,8 @@ class CurveEditorModelTest {
 
     private static final float EPS = 1e-6f;
 
-    private static RichCurveKey key(RichCurve curve, float time, float value, RichCurveInterpMode interp,
-                                    RichCurveTangentMode mode) {
+    private static RichCurveKey key(
+            RichCurve curve, float time, float value, RichCurveInterpMode interp, RichCurveTangentMode mode) {
         RichCurveKey key = curve.addKey(time, value);
         key.interpMode = interp;
         key.tangentMode = mode;
@@ -36,7 +35,8 @@ class CurveEditorModelTest {
         return new CurveEditorModel(curve, () -> false);
     }
 
-    // ------------------------------------------------------------------------------------------------------ key attributes
+    // ------------------------------------------------------------------------------------------------------ key
+    // attributes
 
     @Test
     void aKeyReportsWhatItsInterpolationHasAndAllAddsWhatAutoWorksOut() {
@@ -85,7 +85,8 @@ class CurveEditorModelTest {
         assertEquals(0.25f, user.leaveTangentWeight);
     }
 
-    // ------------------------------------------------------------------------------------------------------ setting attributes
+    // ------------------------------------------------------------------------------------------------------ setting
+    // attributes
 
     @Test
     void aTangentSetOnAnAutoKeyMakesItUserUnweightedAndTheOtherSideFollows() {
@@ -127,8 +128,11 @@ class CurveEditorModelTest {
         middle.arriveTangent = 1;
         middle.leaveTangent = 2;
         RichCurveKey last = key(curve, 3, 0, RichCurveInterpMode.CUBIC, RichCurveTangentMode.USER);
-        model(curve).setKeyAttributes(List.of(middle, last), List.of(new CurveEditorModel.KeyAttributes()
-                .weightMode(RichCurveTangentWeightMode.WEIGHTED_BOTH)));
+        model(curve)
+                .setKeyAttributes(
+                        List.of(middle, last),
+                        List.of(new CurveEditorModel.KeyAttributes()
+                                .weightMode(RichCurveTangentWeightMode.WEIGHTED_BOTH)));
         // arrive: √(1² + (1·1)²) / 3; leave: √(2² + (2·2)²) / 3 — the plain cubic's handles
         assertEquals((float) Math.sqrt(2.0) / 3f, middle.arriveTangentWeight, EPS);
         assertEquals((float) Math.sqrt(20.0) / 3f, middle.leaveTangentWeight, EPS);
@@ -146,8 +150,10 @@ class CurveEditorModelTest {
         middle.arriveTangent = 9;
         middle.leaveTangent = 9;
         key(curve, 2, 3, RichCurveInterpMode.CUBIC, RichCurveTangentMode.AUTO);
-        model(curve).setKeyAttributes(List.of(middle), List.of(new CurveEditorModel.KeyAttributes()
-                .tangentMode(RichCurveTangentMode.AUTO)));
+        model(curve)
+                .setKeyAttributes(
+                        List.of(middle),
+                        List.of(new CurveEditorModel.KeyAttributes().tangentMode(RichCurveTangentMode.AUTO)));
         assertEquals(RichCurveTangentWeightMode.WEIGHTED_NONE, middle.tangentWeightMode);
         // ((1 − 0) + (3 − 1)) / (2 − 0)
         assertEquals(1.5f, middle.arriveTangent, EPS);
@@ -157,14 +163,18 @@ class CurveEditorModelTest {
         lines.addKey(0, 0);
         RichCurveKey turned = lines.addKey(1, 2);
         lines.addKey(2, 0);
-        model(lines).setKeyAttributes(List.of(turned), List.of(new CurveEditorModel.KeyAttributes()
-                .interp(RichCurveInterpMode.CUBIC)));
+        model(lines)
+                .setKeyAttributes(
+                        List.of(turned),
+                        List.of(new CurveEditorModel.KeyAttributes().interp(RichCurveInterpMode.CUBIC)));
         assertEquals(0f, turned.leaveTangent, EPS, "made cubic, still Auto: ((2 − 0) + (0 − 2)) / 2");
         lines.key(0).leaveTangent = 7;
         model(lines).setKeyAttributes(List.of(turned), List.of(new CurveEditorModel.KeyAttributes().arrive(4)));
         assertEquals(RichCurveTangentMode.USER, turned.tangentMode);
         assertEquals(4f, turned.leaveTangent);
-        assertEquals(7f, lines.key(0).leaveTangent,
+        assertEquals(
+                7f,
+                lines.key(0).leaveTangent,
                 "no interpolation or mode given: nothing worked out again (a pass would flatten the first key's)");
     }
 
@@ -173,14 +183,17 @@ class CurveEditorModelTest {
         RichCurve curve = new RichCurve();
         RichCurveKey a = curve.addKey(0, 0);
         RichCurveKey b = curve.addKey(1, 1);
-        model(curve).setKeyAttributes(List.of(a, b), List.of(new CurveEditorModel.KeyAttributes()
-                .interp(RichCurveInterpMode.CONSTANT)));
+        model(curve)
+                .setKeyAttributes(
+                        List.of(a, b),
+                        List.of(new CurveEditorModel.KeyAttributes().interp(RichCurveInterpMode.CONSTANT)));
         assertEquals(RichCurveInterpMode.CONSTANT, a.interpMode);
         assertEquals(RichCurveInterpMode.CONSTANT, b.interpMode);
 
         CurveEditorModel locked = new CurveEditorModel(curve, () -> true);
-        locked.setKeyAttributes(List.of(a), List.of(new CurveEditorModel.KeyAttributes().interp(RichCurveInterpMode.LINEAR)));
-        locked.setKeyPositions(List.of(b), List.of(new float[]{5, 5}));
+        locked.setKeyAttributes(
+                List.of(a), List.of(new CurveEditorModel.KeyAttributes().interp(RichCurveInterpMode.LINEAR)));
+        locked.setKeyPositions(List.of(b), List.of(new float[] {5, 5}));
         assertEquals(RichCurveInterpMode.CONSTANT, a.interpMode);
         assertEquals(1f, b.time);
         assertEquals(1f, b.value);
@@ -193,13 +206,16 @@ class CurveEditorModelTest {
         RichCurve curve = new RichCurve();
         RichCurveKey existing = curve.addKey(1, 1);
         CurveEditorModel model = model(curve);
-        List<RichCurveKey> added = model.addKeys(List.of(new float[]{1, 5}), List.of(new CurveEditorModel.KeyAttributes()
-                .interp(RichCurveInterpMode.CUBIC).tangentMode(RichCurveTangentMode.AUTO)));
+        List<RichCurveKey> added = model.addKeys(
+                List.of(new float[] {1, 5}),
+                List.of(new CurveEditorModel.KeyAttributes()
+                        .interp(RichCurveInterpMode.CUBIC)
+                        .tangentMode(RichCurveTangentMode.AUTO)));
         assertSame(existing, added.getFirst(), "Unreal's UpdateOrAddKey with no tolerance: the same key");
         assertEquals(5f, existing.value);
         assertEquals(RichCurveInterpMode.CUBIC, existing.interpMode);
-        List<RichCurveKey> apart = model.addKeys(List.of(new float[]{1.00001f, 2}),
-                List.of(new CurveEditorModel.KeyAttributes()));
+        List<RichCurveKey> apart =
+                model.addKeys(List.of(new float[] {1.00001f, 2}), List.of(new CurveEditorModel.KeyAttributes()));
         assertNotSame(existing, apart.getFirst());
         assertEquals(2, curve.numKeys());
     }
@@ -224,7 +240,7 @@ class CurveEditorModelTest {
         RichCurveKey first = key(curve, 0, 0, RichCurveInterpMode.CUBIC, RichCurveTangentMode.AUTO);
         RichCurveKey moved = key(curve, 1, 1, RichCurveInterpMode.CUBIC, RichCurveTangentMode.AUTO);
         RichCurveKey other = key(curve, 2, 0, RichCurveInterpMode.CUBIC, RichCurveTangentMode.AUTO);
-        model(curve).setKeyPositions(List.of(moved), List.of(new float[]{3, 2}));
+        model(curve).setKeyPositions(List.of(moved), List.of(new float[] {3, 2}));
         assertEquals(List.of(first, other, moved), curve.keys());
         assertEquals(3f, moved.time);
         assertEquals(2f, moved.value);
@@ -234,29 +250,37 @@ class CurveEditorModelTest {
         assertEquals(0f, first.leaveTangent);
     }
 
-    // ------------------------------------------------------------------------------------------------------ a new key's interpolation
+    // ------------------------------------------------------------------------------------------------------ a new
+    // key's interpolation
 
     @Test
     void aNewKeyTakesTheInterpolationOfTheKeyBeforeItElseTheFirst() {
         RichCurve curve = new RichCurve();
         CurveEditorModel model = model(curve);
-        assertEquals(new CurveEditorModel.InterpolationMode(RichCurveInterpMode.LINEAR, RichCurveTangentMode.AUTO),
-                model.getInterpolationMode(0, RichCurveInterpMode.LINEAR, RichCurveTangentMode.AUTO), "no keys: the defaults");
+        assertEquals(
+                new CurveEditorModel.InterpolationMode(RichCurveInterpMode.LINEAR, RichCurveTangentMode.AUTO),
+                model.getInterpolationMode(0, RichCurveInterpMode.LINEAR, RichCurveTangentMode.AUTO),
+                "no keys: the defaults");
         key(curve, 1, 0, RichCurveInterpMode.CONSTANT, RichCurveTangentMode.AUTO);
         key(curve, 2, 0, RichCurveInterpMode.CUBIC, RichCurveTangentMode.USER);
         key(curve, 3, 0, RichCurveInterpMode.CUBIC, RichCurveTangentMode.AUTO);
-        assertEquals(new CurveEditorModel.InterpolationMode(RichCurveInterpMode.CONSTANT, RichCurveTangentMode.SMART_AUTO),
+        assertEquals(
+                new CurveEditorModel.InterpolationMode(RichCurveInterpMode.CONSTANT, RichCurveTangentMode.SMART_AUTO),
                 model.getInterpolationMode(0, RichCurveInterpMode.CUBIC, RichCurveTangentMode.SMART_AUTO),
                 "before every key: the first; a Constant key has no mode, so the default's");
-        assertEquals(new CurveEditorModel.InterpolationMode(RichCurveInterpMode.CUBIC, RichCurveTangentMode.AUTO),
+        assertEquals(
+                new CurveEditorModel.InterpolationMode(RichCurveInterpMode.CUBIC, RichCurveTangentMode.AUTO),
                 model.getInterpolationMode(2.5, RichCurveInterpMode.LINEAR, RichCurveTangentMode.AUTO),
                 "after a cubic User key: cubic, but User is not carried over");
-        assertEquals(new CurveEditorModel.InterpolationMode(RichCurveInterpMode.CUBIC, RichCurveTangentMode.SMART_AUTO),
+        assertEquals(
+                new CurveEditorModel.InterpolationMode(RichCurveInterpMode.CUBIC, RichCurveTangentMode.SMART_AUTO),
                 model.getInterpolationMode(2.5, RichCurveInterpMode.LINEAR, RichCurveTangentMode.SMART_AUTO));
-        assertEquals(new CurveEditorModel.InterpolationMode(RichCurveInterpMode.CUBIC, RichCurveTangentMode.AUTO),
+        assertEquals(
+                new CurveEditorModel.InterpolationMode(RichCurveInterpMode.CUBIC, RichCurveTangentMode.AUTO),
                 model.getInterpolationMode(9, RichCurveInterpMode.LINEAR, RichCurveTangentMode.USER),
                 "after a cubic Auto key: its Auto");
-        assertEquals(new CurveEditorModel.InterpolationMode(RichCurveInterpMode.CONSTANT, RichCurveTangentMode.AUTO),
+        assertEquals(
+                new CurveEditorModel.InterpolationMode(RichCurveInterpMode.CONSTANT, RichCurveTangentMode.AUTO),
                 model.getInterpolationMode(2, RichCurveInterpMode.LINEAR, RichCurveTangentMode.AUTO),
                 "at a key's own time: the key before it");
     }
@@ -300,10 +324,11 @@ class CurveEditorModelTest {
             if (upper[0] - lower[0] < 0.01) {
                 continue;
             }
-            for (double alpha : new double[]{0.25, 0.5, 0.6}) {
+            for (double alpha : new double[] {0.25, 0.5, 0.6}) {
                 double time = lower[0] + alpha * (upper[0] - lower[0]);
                 double straight = lower[1] + alpha * (upper[1] - lower[1]);
-                assertTrue(Math.abs(curve.eval((float) time) - straight) <= 0.01 + 1e-6,
+                assertTrue(
+                        Math.abs(curve.eval((float) time) - straight) <= 0.01 + 1e-6,
                         "no piece wider than a pixel is more than a pixel off the curve");
             }
         }

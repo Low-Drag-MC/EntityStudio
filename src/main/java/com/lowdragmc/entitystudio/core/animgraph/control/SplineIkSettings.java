@@ -26,24 +26,32 @@ public final class SplineIkSettings {
 
     /** Unreal's {@code PointCount}: how many control points when not auto-calculating. At least 2. */
     @Configurable(name = "es.spline_ik.point_count", tips = "es.spline_ik.point_count.tips")
-    @ConfigNumber(range = {2, 32}, wheel = 1)
+    @ConfigNumber(
+            range = {2, 32},
+            wheel = 1)
     public int pointCount = 2;
 
     /** Unreal's {@code Roll}: a constant twist along the whole chain, degrees. */
     @Configurable(name = "es.spline_ik.roll", tips = "es.spline_ik.roll.tips")
-    @ConfigNumber(range = {-360, 360}, wheel = 1)
+    @ConfigNumber(
+            range = {-360, 360},
+            wheel = 1)
     @PinHiddenByDefault
     public float roll = 0f;
 
     /** Unreal's {@code TwistStart}: the twist at the start bone, degrees. */
     @Configurable(name = "es.spline_ik.twist_start", tips = "es.spline_ik.twist_start.tips")
-    @ConfigNumber(range = {-360, 360}, wheel = 1)
+    @ConfigNumber(
+            range = {-360, 360},
+            wheel = 1)
     @PinHiddenByDefault
     public float twistStart = 0f;
 
     /** Unreal's {@code TwistEnd}: the twist at the end bone, degrees. */
     @Configurable(name = "es.spline_ik.twist_end", tips = "es.spline_ik.twist_end.tips")
-    @ConfigNumber(range = {-360, 360}, wheel = 1)
+    @ConfigNumber(
+            range = {-360, 360},
+            wheel = 1)
     @PinHiddenByDefault
     public float twistEnd = 0f;
 
@@ -65,13 +73,17 @@ public final class SplineIkSettings {
      * covers the whole curve.
      */
     @Configurable(name = "es.spline_ik.stretch", tips = "es.spline_ik.stretch.tips")
-    @ConfigNumber(range = {0, 1}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 1},
+            wheel = 0.05)
     @PinHiddenByDefault
     public float stretch = 0f;
 
     /** Unreal's {@code Offset}: how far along the curve the first bone starts, in blocks. */
     @Configurable(name = "es.spline_ik.offset", tips = "es.spline_ik.offset.tips")
-    @ConfigNumber(range = {0, 10}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 10},
+            wheel = 0.05)
     @PinHiddenByDefault
     public float offset = 0f;
 }

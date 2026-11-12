@@ -7,15 +7,14 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
 
 /**
  * Graph model of a state machine graph. On top of {@link AnimGraphModel}:
@@ -67,8 +66,8 @@ public class AnimStateMachineGraphModel extends AnimGraphModel {
 
     /** Every state→state wire gets its rule graph the moment it is created. */
     @Override
-    protected WireModel instantiateWire(Class<? extends WireModel> wireType, PortModel toPort, PortModel fromPort,
-                                        @Nullable UUID uid) {
+    protected WireModel instantiateWire(
+            Class<? extends WireModel> wireType, PortModel toPort, PortModel fromPort, @Nullable UUID uid) {
         WireModel wire = super.instantiateWire(wireType, toPort, fromPort, uid);
         if (isStateToState(wire)) {
             getOrCreateRuleGraph(wire.getUid());
@@ -103,7 +102,8 @@ public class AnimStateMachineGraphModel extends AnimGraphModel {
     }
 
     private static boolean isStateToState(WireModel wire) {
-        return wire.getFromPort() != null && wire.getToPort() != null
+        return wire.getFromPort() != null
+                && wire.getToPort() != null
                 && wire.getFromPort().getNodeModel() instanceof StateNodeModel
                 && wire.getToPort().getNodeModel() instanceof StateNodeModel;
     }
@@ -170,5 +170,4 @@ public class AnimStateMachineGraphModel extends AnimGraphModel {
             }
         }
     }
-
 }

@@ -1,23 +1,35 @@
 package com.lowdragmc.entitystudio.gui.editor.blendspace;
 
-import com.lowdragmc.entitystudio.core.clip.BlendSpace;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
 /** The blend space editor's document against the asset it opens and saves. */
 class BlendSpaceDocumentTest {
 
     private static BlendSpace directional() {
-        return new BlendSpace("Locomotion",
-                new BlendSpace.Axis("Speed", 0f, 600f, 6, true, false,
+        return new BlendSpace(
+                "Locomotion",
+                new BlendSpace.Axis(
+                        "Speed",
+                        0f,
+                        600f,
+                        6,
+                        true,
+                        false,
                         BlendSpace.Smoothing.of(0.3f, BlendSpace.SmoothingType.EASE_IN_OUT)),
-                new BlendSpace.Axis("Direction", -180f, 180f, 8, false, true,
+                new BlendSpace.Axis(
+                        "Direction",
+                        -180f,
+                        180f,
+                        8,
+                        false,
+                        true,
                         new BlendSpace.Smoothing(0.4f, BlendSpace.SmoothingType.SPRING_DAMPER, 0.7f, 120f)),
                 List.of(new BlendSpace.Sample("back", 600f, -180f), new BlendSpace.Sample("back", 600f, 180f)));
     }
@@ -47,7 +59,8 @@ class BlendSpaceDocumentTest {
     /** The panel shows what will be saved: Unreal's ClampMin 0 is held as the value is typed. */
     @Test
     void theSmoothingNumbersCannotGoNegative() {
-        BlendSpaceDocument.Axis axis = BlendSpaceDocument.fromAsset(directional()).axisY();
+        BlendSpaceDocument.Axis axis =
+                BlendSpaceDocument.fromAsset(directional()).axisY();
         axis.setSmoothingTime(-1f);
         axis.setDampingRatio(-0.5f);
         axis.setMaxSpeed(-90f);

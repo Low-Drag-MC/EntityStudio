@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * <b>What {@code Get Local / World Rotation} reads back is what {@code Set Local / World Rotation} would write.</b>
@@ -42,8 +42,12 @@ class TransformNodeAnglesTest {
         Vector3f angles = read(original);
         Quaternionf again = written(angles.x, angles.y, angles.z);
         // ⚠️ q and -q are the same rotation; compare the angle between them, not the components
-        float between = (float) Math.toDegrees(original.difference(again, new Quaternionf()).angle());
-        assertEquals(0f, Math.min(between, 360f - between), 0.05f,
+        float between = (float)
+                Math.toDegrees(original.difference(again, new Quaternionf()).angle());
+        assertEquals(
+                0f,
+                Math.min(between, 360f - between),
+                0.05f,
                 "reading (" + pitch + ", " + yaw + ", " + roll + ") back gave " + angles
                         + ", which rebuilds a rotation " + between + "° away");
     }
@@ -56,7 +60,7 @@ class TransformNodeAnglesTest {
         closes(0f, 0f, 45f);
         closes(12f, 34f, 56f);
         closes(-40f, 170f, -100f);
-        closes(89f, 15f, 15f);       // just short of gimbal lock, where YXZ is worst behaved
+        closes(89f, 15f, 15f); // just short of gimbal lock, where YXZ is worst behaved
         closes(-89f, -15f, 200f);
     }
 

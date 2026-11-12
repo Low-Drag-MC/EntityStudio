@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
@@ -9,10 +13,6 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>{@link ESTransform} as an {@link ITransform} — the six operations a scene gizmo performs.</b>
@@ -126,7 +126,8 @@ class ESTransformGizmoContractTest {
         gizmoTarget(child).rotation(wanted);
 
         Quaternionf got = gizmoTarget(child).rotation();
-        assertTrue(Math.abs(Math.abs(wanted.dot(got)) - 1f) < 1e-4f,
+        assertTrue(
+                Math.abs(Math.abs(wanted.dot(got)) - 1f) < 1e-4f,
                 "the world rotation is what was asked for, got " + got);
     }
 
@@ -163,25 +164,26 @@ class ESTransformGizmoContractTest {
         bone.transform().bindToJoint(pose, 1);
 
         ITransform target = gizmoTarget(bone);
-        assertEquals(new Vector3f(7, 8, 9), target.position(),
-                "where the pose put it, not its own TRS");
+        assertEquals(new Vector3f(7, 8, 9), target.position(), "where the pose put it, not its own TRS");
 
         target.position(new Vector3f(100, 100, 100));
 
-        assertEquals(new Vector3f(1, 1, 1), bone.transform().localPosition(),
+        assertEquals(
+                new Vector3f(1, 1, 1),
+                bone.transform().localPosition(),
                 "the reference pose is untouched — the drag was refused, not applied and lost");
         assertEquals(new Vector3f(7, 8, 9), target.position(), "and it is still where the pose says");
 
         bone.transform().bindToJoint(null, -1);
         target.position(new Vector3f(4, 4, 4));
-        assertEquals(new Vector3f(4, 4, 4), bone.transform().localPosition(),
-                "stop driving it and it is editable again");
+        assertEquals(
+                new Vector3f(4, 4, 4), bone.transform().localPosition(), "stop driving it and it is editable again");
     }
 
     /** A pose source that puts joint 1 wherever the test asks. */
     private static final class DrivingPose extends PoseSourceComponent {
         private final Skeleton skeleton =
-                new Skeleton(new Joint[]{new Joint("root", -1), new Joint("bone", 0)}, new LocalPose(2));
+                new Skeleton(new Joint[] {new Joint("root", -1), new Joint("bone", 0)}, new LocalPose(2));
         private final ModelPose pose = new ModelPose(2);
 
         private DrivingPose(Vector3f jointAt) {

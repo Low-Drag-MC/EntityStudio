@@ -82,6 +82,7 @@ public final class ClipEditorState extends TimelineState {
     // its own, by moving nothing when the clip has no travel curve. Opening a clip that crosses
     // a room and seeing it walk on the spot was the complaint; the answer is the default.
     private RootMotionPreview.Process rootMotionProcess = RootMotionPreview.Process.LOOP_AND_RESET;
+
     private RootMotionPreview.Visualize rootMotionShow = RootMotionPreview.Visualize.TRAJECTORY;
 
     public RootMotionPreview.Process rootMotionProcess() {

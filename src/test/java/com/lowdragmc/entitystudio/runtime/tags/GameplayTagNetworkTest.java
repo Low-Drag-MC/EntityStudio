@@ -1,19 +1,18 @@
 package com.lowdragmc.entitystudio.runtime.tags;
 
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import com.lowdragmc.entitystudio.core.tags.GameplayTags;
-import io.netty.buffer.Unpooled;
-import net.minecraft.core.RegistryAccess;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTags;
+import io.netty.buffer.Unpooled;
+import java.util.List;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /** The table as a message: what the server sends on login, and what a client does with it. */
 class GameplayTagNetworkTest {
@@ -75,7 +74,6 @@ class GameplayTagNetworkTest {
     void anAbsurdLengthIsRefusedBeforeItAllocates() {
         RegistryFriendlyByteBuf buf = buffer();
         buf.writeVarInt(GameplayTagNetwork.TablePayload.MAX_TAGS + 1);
-        assertThrows(IllegalArgumentException.class,
-                () -> GameplayTagNetwork.TablePayload.STREAM_CODEC.decode(buf));
+        assertThrows(IllegalArgumentException.class, () -> GameplayTagNetwork.TablePayload.STREAM_CODEC.decode(buf));
     }
 }

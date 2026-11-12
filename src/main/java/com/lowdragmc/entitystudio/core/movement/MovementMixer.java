@@ -74,14 +74,14 @@ public class MovementMixer {
      *                   which the move may have changed from its own {@code mixMode} this tick
      * @param cumulative the combination so far; its {@code mixMode} starts additive, as Unreal's does
      */
-    public void mixLayeredMove(LayeredMove activeMove, ProposedMove moveStep,
-                               ProposedMove cumulative) {
+    public void mixLayeredMove(LayeredMove activeMove, ProposedMove moveStep, ProposedMove cumulative) {
         // ⚠️⚠️ Direction intent has its OWN rule, which is not the mix mode's — Unreal takes it
         // whenever the move has some, the combination is not a full override, and this move is at
         // least as important as the best so far. So a move that merely adds velocity can still say
         // which way the body is trying to go: it is about the character's decision, not about the
         // arithmetic.
-        if (moveStep.hasDirectionIntent && cumulative.mixMode != MoveMixMode.OVERRIDE_ALL
+        if (moveStep.hasDirectionIntent
+                && cumulative.mixMode != MoveMixMode.OVERRIDE_ALL
                 && activeMove.priority >= currentHighestPriority) {
             cumulative.directionIntent.set(moveStep.directionIntent);
             cumulative.hasDirectionIntent = true;
@@ -94,9 +94,8 @@ public class MovementMixer {
             // mode a montage's root motion is handed down to in a fall and while it blends out — and
             // a knockback, wind or conveyor landed on nothing there either. Under a montage's own
             // OVERRIDE_ALL it is blocked, as in Unreal.
-            if (cumulative.mixMode == MoveMixMode.OVERRIDE_VELOCITY
-                    || cumulative.mixMode == MoveMixMode.OVERRIDE_ALL) {
-                return;   // skipped, not layered on top — see above
+            if (cumulative.mixMode == MoveMixMode.OVERRIDE_VELOCITY || cumulative.mixMode == MoveMixMode.OVERRIDE_ALL) {
+                return; // skipped, not layered on top — see above
             }
             cumulative.velocity.add(moveStep.velocity);
             if (moveStep.hasAngularVelocity) {
@@ -109,7 +108,7 @@ public class MovementMixer {
                 // mixer and never once fires in a world.
                 if (moveStep.angularIsRootMotion) {
                     cumulative.angularIsRootMotion = true;
-                    cumulative.rootMotionTurn = moveStep.rootMotionTurn;   // and the play's say in it
+                    cumulative.rootMotionTurn = moveStep.rootMotionTurn; // and the play's say in it
                 }
             }
             if (moveStep.requestedMode != null) {
@@ -173,8 +172,8 @@ public class MovementMixer {
      * @param dt         the slice's length, which the displacement is rebuilt from
      * @param cumulative the mode's proposal, mixed into
      */
-    public void mixProposedMoves(ProposedMove moveToMix, Vector3fc up, float dt,
-                                 SharedSettings settings, ProposedMove cumulative) {
+    public void mixProposedMoves(
+            ProposedMove moveToMix, Vector3fc up, float dt, SharedSettings settings, ProposedMove cumulative) {
         MoveMixMode mix = moveToMix.mixMode;
         if (mix.overridesVelocity()) {
             if (mix.keepsVerticalVelocity()) {
@@ -189,7 +188,9 @@ public class MovementMixer {
                 // that no longer matches the mode's own, on every tick of every montage.
                 float existing = cumulative.velocity.dot(up);
                 float incoming = moveToMix.velocity.dot(up);
-                cumulative.velocity.set(moveToMix.velocity)
+                cumulative
+                        .velocity
+                        .set(moveToMix.velocity)
                         .sub(up.x() * incoming, up.y() * incoming, up.z() * incoming)
                         .add(up.x() * existing, up.y() * existing, up.z() * existing);
             } else {
@@ -198,8 +199,7 @@ public class MovementMixer {
             cumulative.delta.set(cumulative.velocity).mul(dt);
         } else {
             cumulative.velocity.add(moveToMix.velocity);
-            cumulative.delta.add(moveToMix.velocity.x * dt, moveToMix.velocity.y * dt,
-                    moveToMix.velocity.z * dt);
+            cumulative.delta.add(moveToMix.velocity.x * dt, moveToMix.velocity.y * dt, moveToMix.velocity.z * dt);
         }
         // ⚠️⚠️⚠️ The turn follows the SAME rule as the velocity, which is Unreal's in all its
         // branches: additive adds it, every override takes it. Only when the layers actually

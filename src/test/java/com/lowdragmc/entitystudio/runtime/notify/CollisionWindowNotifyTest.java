@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.notify;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
@@ -18,16 +24,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link CollisionWindowNotify}: registered as a window, what it lights round-trips through the codec,
@@ -46,13 +45,12 @@ class CollisionWindowNotifyTest {
     private static NotifyContext deliveryOn(Object host, NotifyEvent event, NotifyPhase phase) {
         NotifyEnvironment env = new NotifyEnvironment();
         NotifyRef ref = new NotifyRef(event, "montage", "Guard", 1f, event.time(), false, 3);
-        return new NotifyContext(new NotifyFire(ref, phase, event.duration(), 0f, phase == NotifyPhase.END, 7),
-                host, null, null, env);
+        return new NotifyContext(
+                new NotifyFire(ref, phase, event.duration(), 0f, phase == NotifyPhase.END, 7), host, null, null, env);
     }
 
     /** A guard: a shield on its own object, switched off until something lights it, and a blade on the hand. */
-    private record Guard(ESObject root, ColliderComponent shield, ColliderComponent blade) {
-    }
+    private record Guard(ESObject root, ColliderComponent shield, ColliderComponent blade) {}
 
     private static Guard guard() {
         ESObject root = new ESObject("Guard");
@@ -75,15 +73,16 @@ class CollisionWindowNotifyTest {
         assertTrue(CollisionWindowNotify.TYPE.create() instanceof CollisionWindowNotify);
         assertTrue(CollisionWindowNotify.TYPE.canBePlaced(NotifySource.CLIP));
         assertTrue(CollisionWindowNotify.TYPE.canBePlaced(NotifySource.MONTAGE));
-        assertTrue(NotifyEvent.state(1, 0f, 0.3f, 0, new CollisionWindowNotify("Shield")).isState());
+        assertTrue(NotifyEvent.state(1, 0f, 0.3f, 0, new CollisionWindowNotify("Shield"))
+                .isState());
     }
 
     @Test
     void whatItLightsRoundTripsThroughTheCodec() {
         CollisionWindowNotify notify = new CollisionWindowNotify("Shield");
         notify.setObjectTypes(CollisionChannels.HURT_ID, CollisionChannels.TRIGGER_ID);
-        NotifyEvent back = NotifyCodec.read(NotifyCodec.write(NotifyEvent.state(2, 0.1f, 0.4f, 1, notify)),
-                NotifySource.MONTAGE);
+        NotifyEvent back =
+                NotifyCodec.read(NotifyCodec.write(NotifyEvent.state(2, 0.1f, 0.4f, 1, notify)), NotifySource.MONTAGE);
         assertEquals(CollisionWindowNotify.TYPE, back.type());
         CollisionWindowNotify read = (CollisionWindowNotify) back.instance();
         assertEquals("Shield", read.under());
@@ -155,7 +154,8 @@ class CollisionWindowNotifyTest {
         Guard guard = guard();
         CollisionWindowNotify notify = new CollisionWindowNotify("Buckler");
         NotifyEvent event = NotifyEvent.state(1, 0f, 0.5f, 0, notify);
-        assertNull(notify.begin(deliveryOn(guard.root(), event, NotifyPhase.BEGIN)),
+        assertNull(
+                notify.begin(deliveryOn(guard.root(), event, NotifyPhase.BEGIN)),
                 "a name nothing answers to is not the whole prefab");
         assertFalse(guard.shield().isCollisionEnabled());
         notify.end(deliveryOn(guard.root(), event, NotifyPhase.END), null);

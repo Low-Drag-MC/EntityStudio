@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTags;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -15,9 +17,6 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>Hands a joining client the server's tag table</b>, so a tag can cross the wire as an index
@@ -37,26 +36,26 @@ import java.util.List;
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class GameplayTagNetwork {
 
-    private GameplayTagNetwork() {
-    }
+    private GameplayTagNetwork() {}
 
     /** The table: every registered name in index order, and the digest to check it by. */
     public record TablePayload(List<String> names, int digest) implements CustomPacketPayload {
 
-        public static final Type<TablePayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "gameplay_tags"));
+        public static final Type<TablePayload> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "gameplay_tags"));
 
         /** A ceiling, so a corrupt length cannot become an allocation. Unreal's index is 16 bits. */
         public static final int MAX_TAGS = 65535;
 
-        public static final StreamCodec<RegistryFriendlyByteBuf, TablePayload> STREAM_CODEC =
-                StreamCodec.of((buf, payload) -> {
+        public static final StreamCodec<RegistryFriendlyByteBuf, TablePayload> STREAM_CODEC = StreamCodec.of(
+                (buf, payload) -> {
                     buf.writeVarInt(payload.names.size());
                     for (String name : payload.names) {
                         buf.writeUtf(name);
                     }
                     buf.writeInt(payload.digest);
-                }, buf -> {
+                },
+                buf -> {
                     int count = buf.readVarInt();
                     if (count < 0 || count > MAX_TAGS) {
                         throw new IllegalArgumentException("a tag table of " + count + " entries");
@@ -84,8 +83,11 @@ public final class GameplayTagNetwork {
     public static void onServerAboutToStart(ServerAboutToStartEvent event) {
         int tables = TagTables.load();
         int digest = GameplayTags.buildNetTable();
-        EntityStudio.LOGGER.info("[es] {} gameplay tags from {} tables, digest {}",
-                GameplayTags.netTable().size(), tables, Integer.toHexString(digest));
+        EntityStudio.LOGGER.info(
+                "[es] {} gameplay tags from {} tables, digest {}",
+                GameplayTags.netTable().size(),
+                tables,
+                Integer.toHexString(digest));
     }
 
     @SubscribeEvent
@@ -113,9 +115,11 @@ public final class GameplayTagNetwork {
     public static void apply(TablePayload payload) {
         GameplayTags.applyNetTable(payload.names());
         if (GameplayTags.netDigest() != payload.digest()) {
-            EntityStudio.LOGGER.warn("[es] the gameplay tag table's digest is {} here and {} on the server — "
-                    + "the two ends disagree about the names, which the index-based wire cannot survive",
-                    Integer.toHexString(GameplayTags.netDigest()), Integer.toHexString(payload.digest()));
+            EntityStudio.LOGGER.warn(
+                    "[es] the gameplay tag table's digest is {} here and {} on the server — "
+                            + "the two ends disagree about the names, which the index-based wire cannot survive",
+                    Integer.toHexString(GameplayTags.netDigest()),
+                    Integer.toHexString(payload.digest()));
         }
     }
 }

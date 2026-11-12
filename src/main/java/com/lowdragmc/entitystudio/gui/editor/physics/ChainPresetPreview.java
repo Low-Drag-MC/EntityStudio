@@ -31,6 +31,10 @@ import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import com.lowdragmc.minebox3d.physics.Body;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4d;
@@ -39,11 +43,6 @@ import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Vector2f;
 import org.joml.Vector3d;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.function.Supplier;
 
 /**
  * <b>A chain preset tried on a test rope</b> — eight short links hanging from a point the author drags (or shakes), made
@@ -57,17 +56,21 @@ final class ChainPresetPreview extends UIElement {
     private static final int LINKS = 8;
     /** A link's length and half its width, blocks: a braid's */
     private static final float LINK = 0.1f, HALF_WIDTH = 0.025f;
+
     private static final float HEIGHT = 170;
     /** Pixels a block: the rope and room to swing in the height */
     private static final float SCALE = 150;
+
     private static final float YAW = (float) Math.toRadians(30), PITCH = (float) Math.toRadians(12);
     private static final int ROPE = 0xFFFFA040, FOLLOWING = 0xFF5AB4FF, JOINT = 0xFFFFF27A, OBSTACLE = 0xFFC8C8C8;
     /** A shake: back and forth twice, this far and this long */
     private static final float SHAKE_REACH = 0.35f, SHAKE_SECONDS = 0.8f;
+
     static final int MAX_OBSTACLES = 6;
     /** Where the next one put in starts, blocks: beside the rope, not in it */
-    private static final float[][] SPAWNS = {{0.3f, -0.5f}, {-0.3f, -0.5f}, {0.3f, -0.2f}, {-0.3f, -0.2f}, {0.3f, -0.8f},
-            {-0.3f, -0.8f}};
+    private static final float[][] SPAWNS = {
+        {0.3f, -0.5f}, {-0.3f, -0.5f}, {0.3f, -0.2f}, {-0.3f, -0.2f}, {0.3f, -0.8f}, {-0.3f, -0.8f}
+    };
 
     private static final Rope ROPE_MODEL = Rope.make();
 
@@ -99,16 +102,33 @@ final class ChainPresetPreview extends UIElement {
 
         /** A ridge along the depth, {@code halfWidth} either side of it and {@code halfHeight} above and below its centre. */
         private static PhysicsShape wedge(float halfWidth, float halfHeight, float halfDepth) {
-            float[] points = {-halfWidth, -halfHeight, -halfDepth, halfWidth, -halfHeight, -halfDepth, 0, halfHeight, -halfDepth,
-                    -halfWidth, -halfHeight, halfDepth, halfWidth, -halfHeight, halfDepth, 0, halfHeight, halfDepth};
+            float[] points = {
+                -halfWidth,
+                -halfHeight,
+                -halfDepth,
+                halfWidth,
+                -halfHeight,
+                -halfDepth,
+                0,
+                halfHeight,
+                -halfDepth,
+                -halfWidth,
+                -halfHeight,
+                halfDepth,
+                halfWidth,
+                -halfHeight,
+                halfDepth,
+                0,
+                halfHeight,
+                halfDepth
+            };
             int[] triangles = {0, 2, 1, 3, 4, 5, 0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 2, 0, 3, 2, 3, 5};
             return PhysicsShape.convex(points, triangles);
         }
     }
 
     /** One put in: its kind and where it is in the world, blocks */
-    private record Obstacle(ObstacleKind kind, Vector3d at) {
-    }
+    private record Obstacle(ObstacleKind kind, Vector3d at) {}
 
     /**
      * What is put in the rope's scene and where it hangs from: the document's, not this element's — its rows made again
@@ -124,6 +144,7 @@ final class ChainPresetPreview extends UIElement {
     /** Made on the first frame drawn and let go when taken off the screen: a tab docked elsewhere is taken off and put back */
     @Nullable
     private RigidBodySolver solver;
+
     private final RigidBodySolver.Feed feed = new RigidBodySolver.Feed();
     private final RigidBodySettings node = new RigidBodySettings();
     private final ModelPose pose = new ModelPose(ROPE_MODEL.skeleton.jointCount());
@@ -132,13 +153,16 @@ final class ChainPresetPreview extends UIElement {
     /** What the bodies were made from, to tell an edit by */
     @Nullable
     private PhysicsChain built;
+
     private List<ObstacleKind> builtObstacles = List.of();
     /** The scene's */
     private final List<Obstacle> obstacles;
+
     private final Vector3d at;
     /** The obstacle being dragged; null when it is the point */
     @Nullable
     private Obstacle moving;
+
     private final Vector3d dragged = new Vector3d();
     private long lastNanos;
     private double time;
@@ -166,33 +190,47 @@ final class ChainPresetPreview extends UIElement {
         style(style -> style.backgroundTexture(new ColorRectTexture(0xFF1E1E1E)).overflowVisible(false));
 
         UIElement bar = new UIElement();
-        bar.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).right(2).top(2).flexDirection(FlexDirection.ROW).gapAll(2));
+        bar.layout(l -> l.positionType(TaffyPosition.ABSOLUTE)
+                .right(2)
+                .top(2)
+                .flexDirection(FlexDirection.ROW)
+                .gapAll(2));
         Button shake = new Button();
-        shake.setText("es.physics.chain.preview.shake").setOnClick(e -> shaking = 0).setId("es_chain_preset_shake");
+        shake.setText("es.physics.chain.preview.shake")
+                .setOnClick(e -> shaking = 0)
+                .setId("es_chain_preset_shake");
         Button reset = new Button();
         reset.setText("es.physics.chain.preview.reset").setOnClick(e -> reset()).setId("es_chain_preset_reset");
         bar.addChildren(shake, reset);
         UIElement obstacleBar = new UIElement();
-        obstacleBar.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(2).top(2).flexDirection(FlexDirection.ROW)
+        obstacleBar.layout(l -> l.positionType(TaffyPosition.ABSOLUTE)
+                .left(2)
+                .top(2)
+                .flexDirection(FlexDirection.ROW)
                 .gapAll(2));
         List<Button> adds = new ArrayList<>();
         for (ObstacleKind kind : ObstacleKind.values()) {
             Button add = new Button();
-            add.setText(kind.key).setOnClick(e -> add(kind)).setId("es_chain_preset_add_" + kind.name().toLowerCase(Locale.ROOT));
+            add.setText(kind.key)
+                    .setOnClick(e -> add(kind))
+                    .setId("es_chain_preset_add_" + kind.name().toLowerCase(Locale.ROOT));
             add.style(style -> style.tooltips(Component.translatable("es.physics.chain.preview.obstacle.tips")));
             adds.add(add);
             obstacleBar.addChild(add);
         }
         Button clear = new Button();
-        clear.setText("es.physics.chain.preview.clear_obstacles").setOnClick(e -> {
-            obstacles.clear();
-            moving = null;
-        }).setId("es_chain_preset_clear_obstacles");
+        clear.setText("es.physics.chain.preview.clear_obstacles")
+                .setOnClick(e -> {
+                    obstacles.clear();
+                    moving = null;
+                })
+                .setId("es_chain_preset_clear_obstacles");
         obstacleBar.addChild(clear);
         Label hint = new Label();
         hint.setId("es_chain_preset_hint");
         boolean simulates = RigidBodySolver.Provider.enabled();
-        hint.setText(Component.translatable(simulates ? "es.physics.chain.preview.hint" : "es.physics.chain.preview.off"));
+        hint.setText(
+                Component.translatable(simulates ? "es.physics.chain.preview.hint" : "es.physics.chain.preview.off"));
         hint.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
         hint.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).bottom(2));
         addChildren(bar, obstacleBar, hint);
@@ -204,8 +242,8 @@ final class ChainPresetPreview extends UIElement {
             boolean through = simulates && !obstacles.isEmpty() && !settings.get().collidesWithOthers;
             if (through != passing[0]) {
                 passing[0] = through;
-                hint.setText(Component.translatable(through ? "es.physics.chain.preview.passes_through"
-                        : "es.physics.chain.preview.hint"));
+                hint.setText(Component.translatable(
+                        through ? "es.physics.chain.preview.passes_through" : "es.physics.chain.preview.hint"));
             }
         });
 
@@ -227,11 +265,16 @@ final class ChainPresetPreview extends UIElement {
                 float reachX = getContentWidth() / 2 / SCALE;
                 if (moving != null) {
                     float side = reachX - moving.kind.reach;
-                    moving.at.set(Math.max(-side, Math.min(side, dragged.x)),
-                            Math.max(-(HEIGHT - 30) / SCALE, Math.min(0.1, dragged.y)), 0);
+                    moving.at.set(
+                            Math.max(-side, Math.min(side, dragged.x)),
+                            Math.max(-(HEIGHT - 30) / SCALE, Math.min(0.1, dragged.y)),
+                            0);
                 } else {
                     float reachY = HEIGHT / 3 / SCALE;
-                    at.set(Math.max(-reachX, Math.min(reachX, dragged.x)), Math.max(-reachY, Math.min(reachY, dragged.y)), 0);
+                    at.set(
+                            Math.max(-reachX, Math.min(reachX, dragged.x)),
+                            Math.max(-reachY, Math.min(reachY, dragged.y)),
+                            0);
                 }
             }
         });
@@ -269,7 +312,8 @@ final class ChainPresetPreview extends UIElement {
     private Obstacle obstacleAt(float x, float y) {
         for (int i = obstacles.size() - 1; i >= 0; i--) {
             Obstacle obstacle = obstacles.get(i);
-            Vector2f p = project(centreX(), centreY(), (float) obstacle.at.x, (float) obstacle.at.y, (float) obstacle.at.z);
+            Vector2f p =
+                    project(centreX(), centreY(), (float) obstacle.at.x, (float) obstacle.at.y, (float) obstacle.at.z);
             if (p.distance(x, y) <= obstacle.kind.reach * SCALE) {
                 return obstacle;
             }
@@ -321,7 +365,8 @@ final class ChainPresetPreview extends UIElement {
         // where they are in the world, in the rig's space: the rig moves with the point
         for (int i = 0; i < obstacles.size(); i++) {
             Vector3d o = obstacles.get(i).at;
-            pose.matrix(Rope.obstacleJoint(i)).translation((float) (o.x - at.x), (float) (o.y - at.y), (float) (o.z - at.z));
+            pose.matrix(Rope.obstacleJoint(i))
+                    .translation((float) (o.x - at.x), (float) (o.y - at.y), (float) (o.z - at.z));
         }
         time += dt;
         feed.fed = true;
@@ -349,18 +394,34 @@ final class ChainPresetPreview extends UIElement {
             body.rotation(turn);
             worldToModel.mul(place.translation(position).rotate(turnD.set(turn)), place);
             frame.set(place);
-            int colour = bodies.bodySource(i).bone.startsWith("obstacle_") ? OBSTACLE
+            int colour = bodies.bodySource(i).bone.startsWith("obstacle_")
+                    ? OBSTACLE
                     : bodies.isSimulating(i) ? ROPE : FOLLOWING;
-            lines.body(bodies, i, frame, (ax, ay, az, bx, by, bz) -> line(guiContext, cx, cy, ax, ay, az, bx, by, bz, colour));
+            lines.body(
+                    bodies,
+                    i,
+                    frame,
+                    (ax, ay, az, bx, by, bz) -> line(guiContext, cx, cy, ax, ay, az, bx, by, bz, colour));
         }
         Vector2f p = project(cx, cy, (float) at.x, (float) at.y, (float) at.z);
-        DrawerHelper.drawLines(guiContext.graphics, List.of(new Vector2f(p.x - 4, p.y), new Vector2f(p.x + 4, p.y)), JOINT, JOINT, 1);
-        DrawerHelper.drawLines(guiContext.graphics, List.of(new Vector2f(p.x, p.y - 4), new Vector2f(p.x, p.y + 4)), JOINT, JOINT, 1);
+        DrawerHelper.drawLines(
+                guiContext.graphics, List.of(new Vector2f(p.x - 4, p.y), new Vector2f(p.x + 4, p.y)), JOINT, JOINT, 1);
+        DrawerHelper.drawLines(
+                guiContext.graphics, List.of(new Vector2f(p.x, p.y - 4), new Vector2f(p.x, p.y + 4)), JOINT, JOINT, 1);
     }
 
     /** A segment in the rig's space, which is where the point is: the drag moves the rig. */
-    private void line(GUIContext guiContext, float cx, float cy, float ax, float ay, float az, float bx, float by, float bz,
-                      int colour) {
+    private void line(
+            GUIContext guiContext,
+            float cx,
+            float cy,
+            float ax,
+            float ay,
+            float az,
+            float bx,
+            float by,
+            float bz,
+            int colour) {
         Vector2f a = project(cx, cy, ax + (float) at.x, ay + (float) at.y, az + (float) at.z);
         Vector2f b = project(cx, cy, bx + (float) at.x, by + (float) at.y, bz + (float) at.z);
         DrawerHelper.drawLines(guiContext.graphics, List.of(a, b), colour, colour, 1);
@@ -421,13 +482,20 @@ final class ChainPresetPreview extends UIElement {
                 box(link, joint, top, positions, normals, skin, weights, indices);
             }
             SubMesh sub = new SubMesh(0, positions, normals, new float[2 * LINKS * 24], null, skin, weights, indices);
-            Mesh mesh = new Mesh("es_chain_preset_rope", names, inverseBinds, new SubMesh[]{sub});
+            Mesh mesh = new Mesh("es_chain_preset_rope", names, inverseBinds, new SubMesh[] {sub});
             return new Rope(skeleton, new ChainGenerator.Fits(skeleton, List.of(mesh)));
         }
 
         /** One link's box, six faces of their own four vertices, wound outward. */
-        private static void box(int link, int joint, float top, float[] positions, float[] normals, byte[] skin,
-                                float[] weights, int[] indices) {
+        private static void box(
+                int link,
+                int joint,
+                float top,
+                float[] positions,
+                float[] normals,
+                byte[] skin,
+                float[] weights,
+                int[] indices) {
             float[] lo = {-HALF_WIDTH, top - LINK, -HALF_WIDTH}, hi = {HALF_WIDTH, top, HALF_WIDTH};
             int vertex = link * 24, index = link * 36;
             for (int axis = 0; axis < 3; axis++) {
@@ -445,7 +513,7 @@ final class ChainPresetPreview extends UIElement {
                         weights[vertex * 4] = 1;
                         vertex++;
                     }
-                    int[] quad = side == 1 ? new int[]{0, 1, 2, 0, 2, 3} : new int[]{0, 2, 1, 0, 3, 2};
+                    int[] quad = side == 1 ? new int[] {0, 1, 2, 0, 2, 3} : new int[] {0, 2, 1, 0, 3, 2};
                     for (int q : quad) {
                         indices[index++] = base + q;
                     }

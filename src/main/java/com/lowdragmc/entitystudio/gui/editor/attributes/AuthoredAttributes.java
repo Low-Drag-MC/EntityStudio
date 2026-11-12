@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.gui.editor.attributes;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.gui.editor.resource.AttributeSetResource;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -18,15 +17,14 @@ import java.util.List;
  */
 public final class AuthoredAttributes {
 
-    private AuthoredAttributes() {
-    }
+    private AuthoredAttributes() {}
 
     /** Every attribute id, registry then library, each once. */
     public static List<String> allIds() {
         List<String> ids = new ArrayList<>(AttributeSets.allAttributeIds());
         for (var entry : AttributeSetResource.INSTANCE.getResourceInstance().listAllResourceEntries()) {
-            AttributeSetDocument document = AttributeSetResource.INSTANCE
-                    .getResourceInstance().getResource(entry.path());
+            AttributeSetDocument document =
+                    AttributeSetResource.INSTANCE.getResourceInstance().getResource(entry.path());
             if (document == null) {
                 continue;
             }

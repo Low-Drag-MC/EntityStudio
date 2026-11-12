@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.core.ik;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
-import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /** {@link Trs} against the matrices it stands in for, and {@link Plane3}'s three questions. */
 class TrsPlaneTest {
@@ -97,11 +96,20 @@ class TrsPlaneTest {
         Plane3 plane = new Plane3().set(new Vector3f(0f, 0.5f, 0f), new Vector3f(0f, 1f, 0f));
         Vector3f hit = plane.intersect(new Vector3f(3f, 2f, 1f), new Vector3f(0f, -1f, 0f), new Vector3f());
         assertVector(new Vector3f(3f, 0.5f, 1f), hit);
-        assertEquals(1.5f, plane.distanceAlong(new Vector3f(3f, 2f, 1f), new Vector3f(0f, -1f, 0f)), EPS,
+        assertEquals(
+                1.5f,
+                plane.distanceAlong(new Vector3f(3f, 2f, 1f), new Vector3f(0f, -1f, 0f)),
+                EPS,
                 "above the plane, approaching downwards: positive");
-        assertEquals(-0.5f, plane.distanceAlong(new Vector3f(3f, 0f, 1f), new Vector3f(0f, -1f, 0f)), EPS,
+        assertEquals(
+                -0.5f,
+                plane.distanceAlong(new Vector3f(3f, 0f, 1f), new Vector3f(0f, -1f, 0f)),
+                EPS,
                 "below it: negative");
-        assertEquals(0f, plane.distanceAlong(new Vector3f(3f, 2f, 1f), new Vector3f(1f, 0f, 0f)), EPS,
+        assertEquals(
+                0f,
+                plane.distanceAlong(new Vector3f(3f, 2f, 1f), new Vector3f(1f, 0f, 0f)),
+                EPS,
                 "a direction in the plane: Unreal's undefined, taken as 0");
         assertEquals(1.5f, plane.planeDot(new Vector3f(3f, 2f, 1f)), EPS);
         assertVector(new Vector3f(3f, 0.5f, 1f), plane.project(new Vector3f(3f, 2f, 1f)));
@@ -112,7 +120,10 @@ class TrsPlaneTest {
     @Test
     void aPlaneCarriedByAMatrixStaysThePlaneOfTheCarriedPoints() {
         Plane3 plane = new Plane3().set(new Vector3f(0f, 0.5f, 0f), new Vector3f(0f, 1f, 0f));
-        Matrix4f m = new Matrix4f().translation(2f, 2f, 3f).rotateZ((float) Math.toRadians(90)).scale(2f);
+        Matrix4f m = new Matrix4f()
+                .translation(2f, 2f, 3f)
+                .rotateZ((float) Math.toRadians(90))
+                .scale(2f);
         Vector3f onPlane = new Vector3f(1f, 0.5f, -1f);
         m.transformPosition(onPlane);
         plane.transformBy(m, new Matrix3f(), new Vector3f());

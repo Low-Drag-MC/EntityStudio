@@ -21,13 +21,6 @@ import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
 import dev.vfyjxf.taffy.style.TaffyPosition;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-import org.lwjgl.glfw.GLFW;
-
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.DecimalFormat;
@@ -37,6 +30,12 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * <b>A curve drawn where it is used</b> — Unreal's legacy {@code SCurveEditor} ({@code UnrealEd/Private/SCurveEditor.cpp}), for
@@ -85,8 +84,7 @@ public class InlineCurveEditor extends UIElement {
          * A new edit begins — a press, a key, a menu entry, a value typed — each of which Unreal makes a transaction of its
          * own; the changes until the next are one.
          */
-        default void gestureStarted() {
-        }
+        default void gestureStarted() {}
     }
 
     // Unreal's constants (SCurveEditor.cpp:46-53, 117)
@@ -95,6 +93,7 @@ public class InlineCurveEditor extends UIElement {
     private static final float CURVE_SIZE = 12f;
     /** How much wider than a key's or a handle's shape it can still be grabbed across, half each side. */
     private static final float HIT_PADDING = 4f;
+
     private static final float CURVE_THICKNESS = 1f;
     private static final float KEY_OUTLINE_WIDTH = 1f;
     private static final float FIT_MARGIN = 0.05f;
@@ -113,14 +112,17 @@ public class InlineCurveEditor extends UIElement {
     private static final int GRID_COLOR = 0x4D000000;
     /** White at 0.75. */
     private static final int GRID_TEXT_COLOR = 0xBFFFFFFF;
+
     private static final int ZERO_LINE_COLOR = 0xFFFFFFFF;
     /** {@code FCurveOwnerInterface::GetCurveColor}'s (0.2, 0.2, 0.2) for a curve named anything but X/Y/Z/R/G/B. */
     private static final int CURVE_COLOR = 0xFF7C7C7C;
+
     private static final int KEY_COLOR = 0xFFFFFFFF;
     /** The editor's selection colour (0.828, 0.364, 0.003). */
     private static final int KEY_SELECTED_COLOR = 0xFFEBA40A;
     /** A locked curve's keys (0.1, 0.1, 0.1). */
     private static final int LOCKED_KEY_COLOR = 0xFF595959;
+
     private static final int KEY_OUTLINE = 0xFF000000;
     /** {@code CurveEd.TangentColor} (0, 0.66, 0.7). */
     private static final int TANGENT_COLOR = 0xFF00D6DB;
@@ -129,17 +131,25 @@ public class InlineCurveEditor extends UIElement {
 
     /** Unreal's {@code EDragState}. */
     private enum DragState {
-        NONE, PRE_DRAG, DRAG_KEY, FREE_DRAG, MARQUEE_SELECT, PAN, ZOOM, DRAG_TANGENT
+        NONE,
+        PRE_DRAG,
+        DRAG_KEY,
+        FREE_DRAG,
+        MARQUEE_SELECT,
+        PAN,
+        ZOOM,
+        DRAG_TANGENT
     }
 
     /** Unreal's {@code EMovementAxisLock}. */
     private enum AxisLock {
-        NONE, HORIZONTAL, VERTICAL
+        NONE,
+        HORIZONTAL,
+        VERTICAL
     }
 
     /** Unreal's {@code FSelectedTangent}: a key's arriving or leaving handle. */
-    record SelectedTangent(RichCurveKey key, boolean arrival) {
-    }
+    record SelectedTangent(RichCurveKey key, boolean arrival) {}
 
     /** The press being followed, from mouse down to mouse up. */
     private static final Object GESTURE = new Object();
@@ -147,6 +157,7 @@ public class InlineCurveEditor extends UIElement {
     private final Owner owner;
     /** Unreal's {@code HideUI}: false shows the zoom buttons and key fields without hovering. */
     private final boolean hideUI;
+
     private final String inputAxisName;
     private final String outputAxisName;
 
@@ -157,27 +168,34 @@ public class InlineCurveEditor extends UIElement {
 
     /** Unreal's {@code SelectedKeys}, in the order selected — keys are their own handles. */
     private final List<RichCurveKey> selectedKeys = new ArrayList<>();
+
     private final List<SelectedTangent> selectedTangents = new ArrayList<>();
 
     private DragState dragState = DragState.NONE;
     /** Whether the drag under way changed the curve, not yet told ({@link #changed}). */
     private boolean dragChanged;
+
     private AxisLock axisLock = AxisLock.NONE;
     private int mouseButton = -1;
     /** Local positions: the press, and the mouse since. */
     private float mouseDownX;
+
     private float mouseDownY;
     private float mouseMoveX;
     private float mouseMoveY;
+
     @Nullable
     private RichCurveKey draggedKey;
+
     private final Map<RichCurveKey, float[]> preDragKeyLocations = new IdentityHashMap<>();
     private final Map<RichCurveKey, float[]> preDragTangents = new IdentityHashMap<>();
 
     /** The keys and handles as elements — what the mouse is over — and the key and part the press being followed began on. */
     private final CurvePoints points = new CurvePoints(this);
+
     @Nullable
     private RichCurveKey pressedKey;
+
     private int pressedType;
 
     /**
@@ -185,6 +203,7 @@ public class InlineCurveEditor extends UIElement {
      * — and the owner is told once, when the typing ends, if it moved anything.
      */
     private boolean typing;
+
     private boolean typed;
     private final Map<RichCurveKey, float[]> typingFrom = new IdentityHashMap<>();
     /** The time last said to be another key's, so that Enter and then leaving the field say it once. */
@@ -194,6 +213,7 @@ public class InlineCurveEditor extends UIElement {
     /** The curve last shown: another one (an undo makes it anew) is Unreal's {@code SetCurveOwner} again. */
     @Nullable
     private RichCurve shownCurve;
+
     private boolean shownEditable;
 
     private final UIElement overlay = new UIElement();
@@ -204,6 +224,7 @@ public class InlineCurveEditor extends UIElement {
      * a narrow panel. Shown with no key selected too, empty and inactive, so that selecting one moves nothing below.
      */
     public final UIElement keyFields = new UIElement();
+
     private final Label timeLabel = new Label();
     private final TextField timeField = new TextField();
     private final Label valueLabel = new Label();
@@ -214,15 +235,22 @@ public class InlineCurveEditor extends UIElement {
      * @param hideUI        Unreal's {@code HideUI}: false shows the zoom buttons and the key fields without hovering
      * @param inputAxisName the time field's name — Unreal's {@code XAxisName} metadata, else "Time"
      */
-    public InlineCurveEditor(Owner owner, float viewMinInput, float viewMaxInput, boolean hideUI,
-                             @Nullable String inputAxisName, @Nullable String outputAxisName) {
+    public InlineCurveEditor(
+            Owner owner,
+            float viewMinInput,
+            float viewMaxInput,
+            boolean hideUI,
+            @Nullable String inputAxisName,
+            @Nullable String outputAxisName) {
         this.owner = owner;
         this.viewMinInput = viewMinInput;
         this.viewMaxInput = viewMaxInput;
         this.hideUI = hideUI;
-        this.inputAxisName = inputAxisName != null ? inputAxisName
+        this.inputAxisName = inputAxisName != null
+                ? inputAxisName
                 : Component.translatable("es.curve_editor.time").getString();
-        this.outputAxisName = outputAxisName != null ? outputAxisName
+        this.outputAxisName = outputAxisName != null
+                ? outputAxisName
                 : Component.translatable("es.curve_editor.value").getString();
         addClass("es-inline-curve-editor");
         setFocusable(true);
@@ -238,7 +266,8 @@ public class InlineCurveEditor extends UIElement {
         addEventListener(UIEvents.REMOVED, e -> endTyping());
     }
 
-    // ------------------------------------------------------------------------------------------------------------ the owner
+    // ------------------------------------------------------------------------------------------------------------ the
+    // owner
 
     @Nullable
     private RichCurve curve() {
@@ -294,7 +323,9 @@ public class InlineCurveEditor extends UIElement {
      * edited in place, so what draws it sees each move.
      */
     private void changed() {
-        if (dragState == DragState.DRAG_KEY || dragState == DragState.FREE_DRAG || dragState == DragState.DRAG_TANGENT) {
+        if (dragState == DragState.DRAG_KEY
+                || dragState == DragState.FREE_DRAG
+                || dragState == DragState.DRAG_TANGENT) {
             dragChanged = true;
             return;
         }
@@ -302,8 +333,8 @@ public class InlineCurveEditor extends UIElement {
     }
 
     private CurveScaleInfo scaleInfo() {
-        return new CurveScaleInfo(viewMinInput, viewMaxInput, viewMinOutput, viewMaxOutput, getContentWidth(),
-                getContentHeight());
+        return new CurveScaleInfo(
+                viewMinInput, viewMaxInput, viewMinOutput, viewMaxOutput, getContentWidth(), getContentHeight());
     }
 
     private float localX(float x) {
@@ -314,7 +345,8 @@ public class InlineCurveEditor extends UIElement {
         return y - getContentY();
     }
 
-    // ------------------------------------------------------------------------------------------------------------ the view
+    // ------------------------------------------------------------------------------------------------------------ the
+    // view
 
     /** The time axis — for a host keeping it (Unreal's {@code OnSetInputViewRange}) and a test aiming at a time. */
     public float viewMinInput() {
@@ -470,7 +502,8 @@ public class InlineCurveEditor extends UIElement {
         setInputMinMax(viewMinInput - inputChange * 0.5f, viewMaxInput + inputChange * 0.5f);
     }
 
-    // ------------------------------------------------------------------------------------------------------------ selection
+    // ------------------------------------------------------------------------------------------------------------
+    // selection
 
     public List<RichCurveKey> selectedKeys() {
         return List.copyOf(selectedKeys);
@@ -513,7 +546,8 @@ public class InlineCurveEditor extends UIElement {
         return false;
     }
 
-    // ------------------------------------------------------------------------------------------------------------ hit tests
+    // ------------------------------------------------------------------------------------------------------------ hit
+    // tests
 
     /**
      * The key the press began on — Unreal's {@code HitTestKeys} at the press, the point under the mouse being LDLib2's to find
@@ -523,16 +557,24 @@ public class InlineCurveEditor extends UIElement {
     @Nullable
     private RichCurveKey pressedKey() {
         RichCurve curve = curve();
-        return pressedKey != null && pressedType == CurveEditorSelection.KEY && curve != null && curve.contains(pressedKey)
-                ? pressedKey : null;
+        return pressedKey != null
+                        && pressedType == CurveEditorSelection.KEY
+                        && curve != null
+                        && curve.contains(pressedKey)
+                ? pressedKey
+                : null;
     }
 
     /** The handle the press began on — Unreal's {@code HitTestCubicTangents} at the press. */
     @Nullable
     private SelectedTangent pressedTangent() {
         RichCurve curve = curve();
-        return pressedKey != null && pressedType != CurveEditorSelection.KEY && curve != null && curve.contains(pressedKey)
-                ? new SelectedTangent(pressedKey, pressedType == CurveEditorSelection.ARRIVE) : null;
+        return pressedKey != null
+                        && pressedType != CurveEditorSelection.KEY
+                        && curve != null
+                        && curve.contains(pressedKey)
+                ? new SelectedTangent(pressedKey, pressedType == CurveEditorSelection.ARRIVE)
+                : null;
     }
 
     /** Unreal's {@code HitTestCurves}: within six pixels above or below the curve at the mouse's time. */
@@ -555,8 +597,8 @@ public class InlineCurveEditor extends UIElement {
         return tangentPoints(scale, key.time, key.value, key.arriveTangent, key.leaveTangent);
     }
 
-    private static float[] tangentPoints(CurveScaleInfo scale, float time, float value, float arriveTangent,
-                                         float leaveTangent) {
+    private static float[] tangentPoints(
+            CurveScaleInfo scale, float time, float value, float arriveTangent, float leaveTangent) {
         float[] arriveDir = calcTangentDir(arriveTangent);
         float[] leaveDir = calcTangentDir(leaveTangent);
         arriveDir[1] *= -1.0f;
@@ -569,14 +611,18 @@ public class InlineCurveEditor extends UIElement {
         float keyY = scale.outputToLocalY(value);
         float[] toArrive = normalize(arriveX - keyX, arriveY - keyY);
         float[] toLeave = normalize(leaveX - keyX, leaveY - keyY);
-        return new float[]{keyX + toArrive[0] * KEY_TANGENT_OFFSET, keyY + toArrive[1] * KEY_TANGENT_OFFSET,
-                keyX + toLeave[0] * KEY_TANGENT_OFFSET, keyY + toLeave[1] * KEY_TANGENT_OFFSET};
+        return new float[] {
+            keyX + toArrive[0] * KEY_TANGENT_OFFSET,
+            keyY + toArrive[1] * KEY_TANGENT_OFFSET,
+            keyX + toLeave[0] * KEY_TANGENT_OFFSET,
+            keyY + toLeave[1] * KEY_TANGENT_OFFSET
+        };
     }
 
     /** Unreal's {@code CalcTangentDir}: (cos, -sin) of the tangent's angle. */
     private static float[] calcTangentDir(float tangent) {
         float angle = (float) Math.atan(tangent);
-        return new float[]{(float) Math.cos(angle), (float) -Math.sin(angle)};
+        return new float[] {(float) Math.cos(angle), (float) -Math.sin(angle)};
     }
 
     /** Unreal's {@code CalcTangent}: the handle's slope, over no less than a ten-thousandth of time. */
@@ -589,12 +635,13 @@ public class InlineCurveEditor extends UIElement {
         float squareSum = x * x + y * y;
         if (squareSum > SMALL_NUMBER) {
             float scale = (float) (1.0 / Math.sqrt(squareSum));
-            return new float[]{x * scale, y * scale};
+            return new float[] {x * scale, y * scale};
         }
-        return new float[]{x, y};
+        return new float[] {x, y};
     }
 
-    // ------------------------------------------------------------------------------------------------------------ mouse
+    // ------------------------------------------------------------------------------------------------------------
+    // mouse
 
     private void onMouseDown(UIEvent event) {
         if (event.button < 0 || event.button > 2 || isOverlayEvent(event)) {
@@ -685,7 +732,7 @@ public class InlineCurveEditor extends UIElement {
                 draggedKey = hitKey;
                 preDragKeyLocations.clear();
                 for (RichCurveKey key : selectedKeys) {
-                    preDragKeyLocations.put(key, new float[]{key.time, key.value});
+                    preDragKeyLocations.put(key, new float[] {key.time, key.value});
                 }
             } else {
                 SelectedTangent tangent = pressedTangent();
@@ -711,7 +758,7 @@ public class InlineCurveEditor extends UIElement {
                 dragState = DragState.FREE_DRAG;
                 preDragKeyLocations.clear();
                 for (RichCurveKey key : selectedKeys) {
-                    preDragKeyLocations.put(key, new float[]{key.time, key.value});
+                    preDragKeyLocations.put(key, new float[] {key.time, key.value});
                 }
             }
         } else if (mouseButton == 1) {
@@ -725,7 +772,7 @@ public class InlineCurveEditor extends UIElement {
         dragState = DragState.DRAG_TANGENT;
         preDragTangents.clear();
         for (SelectedTangent tangent : selectedTangents) {
-            preDragTangents.put(tangent.key(), new float[]{tangent.key().arriveTangent, tangent.key().leaveTangent});
+            preDragTangents.put(tangent.key(), new float[] {tangent.key().arriveTangent, tangent.key().leaveTangent});
         }
     }
 
@@ -741,8 +788,10 @@ public class InlineCurveEditor extends UIElement {
                     moveSelectedKeys(scale.localXToInput(x) - pre[0], scale.localYToOutput(y) - pre[1]);
                 }
             }
-            case FREE_DRAG -> moveSelectedKeys(scale.localXToInput(x) - scale.localXToInput(mouseDownX),
-                    scale.localYToOutput(y) - scale.localYToOutput(mouseDownY));
+            case FREE_DRAG ->
+                moveSelectedKeys(
+                        scale.localXToInput(x) - scale.localXToInput(mouseDownX),
+                        scale.localYToOutput(y) - scale.localYToOutput(mouseDownY));
             case DRAG_TANGENT -> moveTangents(scale, x - mouseDownX, y - mouseDownY);
             case PAN -> {
                 if (axisLock == AxisLock.HORIZONTAL) {
@@ -764,8 +813,7 @@ public class InlineCurveEditor extends UIElement {
                 }
                 zoomView(deltaX, deltaY);
             }
-            default -> {
-            }
+            default -> {}
         }
     }
 
@@ -825,10 +873,11 @@ public class InlineCurveEditor extends UIElement {
                 leaveX += deltaX;
                 leaveY += deltaY;
             }
-            float newArriveTangent = calcTangent(-1.f * (scale.localXToInput(arriveX) - key.time),
+            float newArriveTangent = calcTangent(
+                    -1.f * (scale.localXToInput(arriveX) - key.time),
                     -1.f * (scale.localYToOutput(arriveY) - key.value));
-            float newLeaveTangent = calcTangent(scale.localXToInput(leaveX) - key.time,
-                    scale.localYToOutput(leaveY) - key.value);
+            float newLeaveTangent =
+                    calcTangent(scale.localXToInput(leaveX) - key.time, scale.localYToOutput(leaveY) - key.value);
             if (key.tangentMode != RichCurveTangentMode.BREAK) {
                 key.arriveTangent = newArriveTangent;
                 key.leaveTangent = newLeaveTangent;
@@ -890,8 +939,10 @@ public class InlineCurveEditor extends UIElement {
         for (RichCurveKey key : curve.keys()) {
             float keyScreenX = scale.inputToLocalX(key.time);
             float keyScreenY = scale.outputToLocalY(key.value);
-            if (keyScreenX >= left - 0.5f * KEY_SIZE && keyScreenX <= right + 0.5f * KEY_SIZE
-                    && keyScreenY >= top - 0.5f * KEY_SIZE && keyScreenY <= bottom + 0.5f * KEY_SIZE) {
+            if (keyScreenX >= left - 0.5f * KEY_SIZE
+                    && keyScreenX <= right + 0.5f * KEY_SIZE
+                    && keyScreenY >= top - 0.5f * KEY_SIZE
+                    && keyScreenY <= bottom + 0.5f * KEY_SIZE) {
                 keys.add(key);
             }
         }
@@ -999,7 +1050,8 @@ public class InlineCurveEditor extends UIElement {
         event.stopPropagation();
     }
 
-    // ------------------------------------------------------------------------------------------------------------ keyboard
+    // ------------------------------------------------------------------------------------------------------------
+    // keyboard
 
     /**
      * Unreal's {@code OnKeyDown}: Delete deletes the selected keys; the commands' chords (CurveEditorCommands.cpp) — F fit,
@@ -1034,7 +1086,8 @@ public class InlineCurveEditor extends UIElement {
         }
     }
 
-    // ------------------------------------------------------------------------------------------------------------ edits
+    // ------------------------------------------------------------------------------------------------------------
+    // edits
 
     /** Unreal's {@code DeleteSelectedKeys}: the last selected first, each {@code DeleteKey} working the tangents out. */
     public void deleteSelectedKeys() {
@@ -1124,7 +1177,8 @@ public class InlineCurveEditor extends UIElement {
         changed();
     }
 
-    // ------------------------------------------------------------------------------------------------------------ menus
+    // ------------------------------------------------------------------------------------------------------------
+    // menus
 
     /** Unreal's {@code PushKeyMenu}: "Key Interpolation" — Auto, User, Break, Linear, Constant — and "Tangents". */
     private void pushKeyMenu(float screenX, float screenY) {
@@ -1142,9 +1196,11 @@ public class InlineCurveEditor extends UIElement {
         openMenu(menu, screenX, screenY);
     }
 
-    private void interpEntry(TreeBuilder.Menu menu, String key, RichCurveInterpMode interpMode,
-                             RichCurveTangentMode tangentMode) {
-        menu.leaf(isInterpolationModeSelected(interpMode, tangentMode) ? Icons.CHECK : IGuiTexture.EMPTY, key,
+    private void interpEntry(
+            TreeBuilder.Menu menu, String key, RichCurveInterpMode interpMode, RichCurveTangentMode tangentMode) {
+        menu.leaf(
+                isInterpolationModeSelected(interpMode, tangentMode) ? Icons.CHECK : IGuiTexture.EMPTY,
+                key,
                 () -> selectInterpolationMode(interpMode, tangentMode));
     }
 
@@ -1159,7 +1215,9 @@ public class InlineCurveEditor extends UIElement {
         boolean overCurve = hitTestCurve(x, y);
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
         menu.disabledLeaf("es.curve_editor.actions");
-        menu.leaf(Component.translatable("es.curve_editor.add_key_to", owner.curveName()), () -> addNewKey(x, y, overCurve));
+        menu.leaf(
+                Component.translatable("es.curve_editor.add_key_to", owner.curveName()),
+                () -> addNewKey(x, y, overCurve));
         openMenu(menu, screenX, screenY);
     }
 
@@ -1167,7 +1225,8 @@ public class InlineCurveEditor extends UIElement {
         CurveEditorPanel.openContextMenu(this, menu, screenX, screenY, owner::gestureStarted);
     }
 
-    // ------------------------------------------------------------------------------------------------------------ hover text
+    // ------------------------------------------------------------------------------------------------------------
+    // hover text
 
     /** Unreal's {@code UpdateCurveToolTip}: over the curve, its name, the time and the value there, two decimals at most. */
     private void onHoverTooltips(UIEvent event) {
@@ -1184,9 +1243,14 @@ public class InlineCurveEditor extends UIElement {
         }
         float time = scaleInfo().localXToInput(x);
         float value = curve.eval(time);
-        event.hoverTooltips = new HoverTooltips(List.of(Component.literal(owner.curveName()),
-                Component.literal(inputAxisName + ": " + asNumber(time)),
-                Component.literal(outputAxisName + ": " + asNumber(value))), null, null, null);
+        event.hoverTooltips = new HoverTooltips(
+                List.of(
+                        Component.literal(owner.curveName()),
+                        Component.literal(inputAxisName + ": " + asNumber(time)),
+                        Component.literal(outputAxisName + ": " + asNumber(value))),
+                null,
+                null,
+                null);
     }
 
     /** Unreal's {@code FText::AsNumber} with at most two fraction digits: grouped, no trailing zeros. */
@@ -1199,7 +1263,8 @@ public class InlineCurveEditor extends UIElement {
         return format.format(new BigDecimal(Float.toString(value)));
     }
 
-    // ------------------------------------------------------------------------------------------------------------ the fields
+    // ------------------------------------------------------------------------------------------------------------ the
+    // fields
 
     /**
      * Unreal's overlay ({@code SCurveEditor.cpp:322-447}): the two zoom-to-fit buttons over the plot, and the time and value
@@ -1216,12 +1281,16 @@ public class InlineCurveEditor extends UIElement {
         });
         overlay.setAllowHitTest(false);
         fitHorizontal.setId("es_curve_fit_horizontal");
-        fitHorizontal.noText().buttonStyle(style -> style.baseTexture(Icons.ARROW_LEFT_RIGHT))
+        fitHorizontal
+                .noText()
+                .buttonStyle(style -> style.baseTexture(Icons.ARROW_LEFT_RIGHT))
                 .setOnClick(e -> zoomToFitHorizontal(false));
         fitHorizontal.layout(layout -> layout.width(14).height(14));
         fitHorizontal.style(style -> style.tooltips(Component.translatable("es.curve_editor.fit_horizontal")));
         fitVertical.setId("es_curve_fit_vertical");
-        fitVertical.noText().buttonStyle(style -> style.baseTexture(Icons.ARROW_UP_DOWN))
+        fitVertical
+                .noText()
+                .buttonStyle(style -> style.baseTexture(Icons.ARROW_UP_DOWN))
                 .setOnClick(e -> zoomToFitVertical(false));
         fitVertical.layout(layout -> layout.width(14).height(14));
         fitVertical.style(style -> style.tooltips(Component.translatable("es.curve_editor.fit_vertical")));
@@ -1266,8 +1335,11 @@ public class InlineCurveEditor extends UIElement {
         timeField.textFieldStyle(style -> style.placeholder(Component.empty()));
         valueField.textFieldStyle(style -> style.placeholder(Component.empty()));
         keyFields.addClass("es-inline-curve-editor-key-fields");
-        keyFields.layout(layout -> layout.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP)
-                .alignItems(AlignItems.CENTER).gapAll(1).marginTop(2));
+        keyFields.layout(layout -> layout.flexDirection(FlexDirection.ROW)
+                .flexWrap(FlexWrap.WRAP)
+                .alignItems(AlignItems.CENTER)
+                .gapAll(1)
+                .marginTop(2));
         // a name and its field wrap together: in a narrow panel the Value goes under the Time
         keyFields.addChildren(fieldWithName(timeLabel, timeField), fieldWithName(valueLabel, valueField));
         addEventListener(UIEvents.TICK, e -> updateOverlay());
@@ -1275,15 +1347,20 @@ public class InlineCurveEditor extends UIElement {
 
     private static UIElement fieldWithName(Label name, TextField field) {
         UIElement pair = new UIElement();
-        pair.layout(layout -> layout.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).flexShrink(0));
+        pair.layout(layout -> layout.flexDirection(FlexDirection.ROW)
+                .alignItems(AlignItems.CENTER)
+                .flexShrink(0));
         pair.addChildren(name, field);
         return pair;
     }
 
     /** What the fields show: the selected keys' time and value when they all share it, else nothing ("Multiple Values"). */
     private void updateOverlay() {
-        // a field holding no number (emptied, a lone "-") tells no one — LDLib2 keeps its last number — so it is looked at
-        if (typing && ((timeField.isFocused() && timeField.isError()) || (valueField.isFocused() && valueField.isError()))) {
+        // a field holding no number (emptied, a lone "-") tells no one — LDLib2 keeps its last number — so it is looked
+        // at
+        if (typing
+                && ((timeField.isFocused() && timeField.isError())
+                        || (valueField.isFocused() && valueField.isError()))) {
             restoreTyped();
         }
         boolean hovered = isSelfOrChildHover() || keyFields.isSelfOrChildHover();
@@ -1312,7 +1389,8 @@ public class InlineCurveEditor extends UIElement {
             field.setValue(text, false);
         }
         // Unreal's UndeterminedString, for keys that do not share it
-        Component placeholder = value == null && anySelected ? Component.translatable("es.curve_editor.multiple_values")
+        Component placeholder = value == null && anySelected
+                ? Component.translatable("es.curve_editor.multiple_values")
                 : Component.empty();
         if (!placeholder.equals(field.getTextFieldStyle().placeholder())) {
             field.textFieldStyle(style -> style.placeholder(placeholder));
@@ -1388,7 +1466,7 @@ public class InlineCurveEditor extends UIElement {
 
     /** Where {@code key} was when the typing began: {time, value}. */
     private float[] typedFrom(RichCurveKey key) {
-        return typingFrom.computeIfAbsent(key, k -> new float[]{k.time, k.value});
+        return typingFrom.computeIfAbsent(key, k -> new float[] {k.time, k.value});
     }
 
     /** The keys back where the typing found them. */
@@ -1416,7 +1494,7 @@ public class InlineCurveEditor extends UIElement {
             typing = true;
             typingFrom.clear();
             for (RichCurveKey key : selectedKeys) {
-                typingFrom.put(key, new float[]{key.time, key.value});
+                typingFrom.put(key, new float[] {key.time, key.value});
             }
             owner.gestureStarted();
         }
@@ -1438,17 +1516,24 @@ public class InlineCurveEditor extends UIElement {
         }
         Float typedTime = time && !timeField.isError() ? parse(timeField) : null;
         // once per time typed: Enter and then leaving the field are one ending
-        if (typedTime != null && !typedTime.equals(collisionWarned) && curve != null && editable()
-                && selectedKeys.size() == 1 && isAnotherKeys(curve, selectedKeys.getFirst(), typedTime)) {
+        if (typedTime != null
+                && !typedTime.equals(collisionWarned)
+                && curve != null
+                && editable()
+                && selectedKeys.size() == 1
+                && isAnotherKeys(curve, selectedKeys.getFirst(), typedTime)) {
             collisionWarned = typedTime;
-            String error = Component.translatable("es.curve_editor.key_time_collision", owner.curveName()).getString();
-            com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog.showNotification(error, 5.0f).show(getModularUI());
+            String error = Component.translatable("es.curve_editor.key_time_collision", owner.curveName())
+                    .getString();
+            com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog.showNotification(error, 5.0f)
+                    .show(getModularUI());
             com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn("[es] curve editor: {}", error);
         }
         boolean moved = false;
         for (Map.Entry<RichCurveKey, float[]> entry : typingFrom.entrySet()) {
             RichCurveKey key = entry.getKey();
-            moved |= curve != null && curve.contains(key)
+            moved |= curve != null
+                    && curve.contains(key)
                     && (key.time != entry.getValue()[0] || key.value != entry.getValue()[1]);
         }
         typingFrom.clear();
@@ -1472,7 +1557,8 @@ public class InlineCurveEditor extends UIElement {
         }
     }
 
-    // ------------------------------------------------------------------------------------------------------------ drawing
+    // ------------------------------------------------------------------------------------------------------------
+    // drawing
 
     @Override
     public void drawBackgroundAdditional(GUIContext guiContext) {
@@ -1574,8 +1660,8 @@ public class InlineCurveEditor extends UIElement {
      * interpolation ({@code CreateLinesForSegment}: Constant a step, Linear a line, Cubic the curve a pixel at a time, None
      * nothing). One line through all of it, so that it bends at its keys rather than being segments laid end to end.
      */
-    private void paintCurve(GuiGraphics graphics, float pixel, CurveScaleInfo scale, RichCurve curve, float left,
-                            float top) {
+    private void paintCurve(
+            GuiGraphics graphics, float pixel, CurveScaleInfo scale, RichCurve curve, float left, float top) {
         int color = CURVE_COLOR;
         if (!owner.canEdit()) {
             // a locked curve, faded to 0.35
@@ -1608,7 +1694,8 @@ public class InlineCurveEditor extends UIElement {
                     float startX = Math.max(scale.inputToLocalX(key1.time), 0.0f);
                     float endX = Math.min(scale.inputToLocalX(key2.time), scale.width);
                     for (float x = startX; x < endX; x += 1.0f) {
-                        line.add(new Vector2f(left + x, top + scale.outputToLocalY(curve.eval(scale.localXToInput(x)))));
+                        line.add(
+                                new Vector2f(left + x, top + scale.outputToLocalY(curve.eval(scale.localXToInput(x)))));
                     }
                     line.add(new Vector2f(x2, y2));
                 }
@@ -1632,8 +1719,15 @@ public class InlineCurveEditor extends UIElement {
      * the rest. Each, on a curve that takes edits, an element to grab ({@link CurvePoints}); the one the mouse is over marked
      * round in its own shape.
      */
-    private void paintKeys(GuiGraphics graphics, float pixel, CurveScaleInfo scale, RichCurve curve, float left, float top,
-                           float mouseX, float mouseY) {
+    private void paintKeys(
+            GuiGraphics graphics,
+            float pixel,
+            CurveScaleInfo scale,
+            RichCurve curve,
+            float left,
+            float top,
+            float mouseX,
+            float mouseY) {
         boolean locked = !owner.canEdit();
         boolean interactive = editable();
         // what a press now would take: nothing while a press is being followed
@@ -1645,7 +1739,8 @@ public class InlineCurveEditor extends UIElement {
         points.begin();
         RichCurveInterpMode lastInterpMode = RichCurveInterpMode.LINEAR;
         for (RichCurveKey key : curve.keys()) {
-            if (!locked && isTangentVisible(key)
+            if (!locked
+                    && isTangentVisible(key)
                     && (key.interpMode == RichCurveInterpMode.CUBIC || lastInterpMode == RichCurveInterpMode.CUBIC)) {
                 float keyX = scale.inputToLocalX(key.time);
                 float keyY = scale.outputToLocalY(key.value);
@@ -1656,8 +1751,8 @@ public class InlineCurveEditor extends UIElement {
                     float y = tangent[side * 2 + 1];
                     int color = isTangentSelected(key, arrival) ? TANGENT_SELECTED_COLOR : TANGENT_COLOR;
                     CurveDrawing.line(graphics, pixel, left + keyX, top + keyY, left + x, top + y, color, 1f);
-                    CurveDrawing.Shape.CIRCLE.fill(graphics, pixel, left + x, top + y, TANGENT_SIZE, color, KEY_OUTLINE,
-                            KEY_OUTLINE_WIDTH);
+                    CurveDrawing.Shape.CIRCLE.fill(
+                            graphics, pixel, left + x, top + y, TANGENT_SIZE, color, KEY_OUTLINE, KEY_OUTLINE_WIDTH);
                     int type = arrival ? CurveEditorSelection.ARRIVE : CurveEditorSelection.LEAVE;
                     if (interactive) {
                         points.add(key, type, x, y, TANGENT_SIZE + HIT_PADDING);
@@ -1681,8 +1776,8 @@ public class InlineCurveEditor extends UIElement {
                 float keyX = scale.inputToLocalX(key.time);
                 float keyY = scale.outputToLocalY(key.value);
                 int fill = locked ? LOCKED_KEY_COLOR : selected ? KEY_SELECTED_COLOR : KEY_COLOR;
-                CurveDrawing.Shape.DIAMOND.fill(graphics, pixel, left + keyX, top + keyY, KEY_SIZE, fill, KEY_OUTLINE,
-                        KEY_OUTLINE_WIDTH);
+                CurveDrawing.Shape.DIAMOND.fill(
+                        graphics, pixel, left + keyX, top + keyY, KEY_SIZE, fill, KEY_OUTLINE, KEY_OUTLINE_WIDTH);
                 if (interactive) {
                     points.add(key, CurveEditorSelection.KEY, keyX, keyY, KEY_SIZE + HIT_PADDING);
                 }

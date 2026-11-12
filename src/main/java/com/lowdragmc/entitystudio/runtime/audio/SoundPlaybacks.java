@@ -12,8 +12,7 @@ public final class SoundPlaybacks {
     @Nullable
     private static volatile SoundPlayback current;
 
-    private SoundPlaybacks() {
-    }
+    private SoundPlaybacks() {}
 
     @Nullable
     public static SoundPlayback current() {

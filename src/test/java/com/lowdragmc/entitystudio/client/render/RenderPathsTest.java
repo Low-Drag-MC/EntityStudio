@@ -1,9 +1,9 @@
 package com.lowdragmc.entitystudio.client.render;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The render-path tallies — the instrument every later assertion in this refactor hangs off.
@@ -21,7 +21,7 @@ class RenderPathsTest {
     @BeforeEach
     void reset() {
         RenderPaths.resetTotals();
-        RenderPaths.endFrame();   // and clear whatever the previous test left mid-frame
+        RenderPaths.endFrame(); // and clear whatever the previous test left mid-frame
         RenderPaths.endFrame();
     }
 
@@ -39,7 +39,9 @@ class RenderPathsTest {
         RenderPaths.countDrawCall();
 
         assertEquals(2, RenderPaths.total(RenderPath.VERTEX_SKINNED));
-        assertEquals(1, RenderPaths.drawCalls(),
+        assertEquals(
+                1,
+                RenderPaths.drawCalls(),
                 "two submeshes going out in one call is the whole point of batching — collapsing "
                         + "the two numbers would hide the thing they exist to show");
         assertEquals(0, RenderPaths.total(RenderPath.CPU));
@@ -60,7 +62,9 @@ class RenderPathsTest {
     @Test
     void theFrameTallyIsOfTheFrameThatFinished() {
         count(RenderPath.RIGID, 3);
-        assertEquals(0, RenderPaths.lastFrame(RenderPath.RIGID),
+        assertEquals(
+                0,
+                RenderPaths.lastFrame(RenderPath.RIGID),
                 "nothing is reported for a frame still in progress — a reader half way through one "
                         + "would see a number that is neither this frame's nor the last's");
 
@@ -69,10 +73,13 @@ class RenderPathsTest {
 
         RenderPaths.count(RenderPath.RIGID);
         RenderPaths.endFrame();
-        assertEquals(1, RenderPaths.lastFrame(RenderPath.RIGID),
-                "the per-frame tally must not accumulate — a frame that drew one is not a frame "
-                        + "that drew four");
-        assertEquals(4, RenderPaths.total(RenderPath.RIGID),
+        assertEquals(
+                1,
+                RenderPaths.lastFrame(RenderPath.RIGID),
+                "the per-frame tally must not accumulate — a frame that drew one is not a frame " + "that drew four");
+        assertEquals(
+                4,
+                RenderPaths.total(RenderPath.RIGID),
                 "while the total, which is what a scenario asserts against, does");
     }
 
@@ -83,14 +90,18 @@ class RenderPathsTest {
         RenderPaths.resetTotals();
 
         assertEquals(0, RenderPaths.total(RenderPath.CPU));
-        assertEquals(7, RenderPaths.lastFrame(RenderPath.CPU),
+        assertEquals(
+                7,
+                RenderPaths.lastFrame(RenderPath.CPU),
                 "a scenario starts its totals afresh mid-run; that is not a claim about what the "
                         + "last frame did, and Display Info reads the latter");
     }
 
     @Test
     void theSummaryNamesOnlyWhatHappened() {
-        assertEquals("nothing drawn", RenderPaths.summary(),
+        assertEquals(
+                "nothing drawn",
+                RenderPaths.summary(),
                 "an empty summary has to say so — a blank string in a failure message reads as a "
                         + "missing value rather than as an answer");
 
@@ -100,7 +111,8 @@ class RenderPathsTest {
 
         assertTrue(summary.contains("rigid=1"), summary);
         assertTrue(summary.contains("cpu=2"), summary);
-        assertFalse(summary.contains("vertex_skinned"),
+        assertFalse(
+                summary.contains("vertex_skinned"),
                 "a path nothing took is noise in the one line somebody reads when a check fails");
     }
 
@@ -110,8 +122,7 @@ class RenderPathsTest {
             RenderPaths.resetTotals();
             RenderPaths.count(path);
             for (RenderPath other : RenderPath.values()) {
-                assertEquals(other == path ? 1 : 0, RenderPaths.total(other),
-                        "counting " + path + " moved " + other);
+                assertEquals(other == path ? 1 : 0, RenderPaths.total(other), "counting " + path + " moved " + other);
             }
         }
     }

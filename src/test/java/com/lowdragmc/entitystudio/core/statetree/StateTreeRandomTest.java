@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG1;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareBool;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.Constant;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.Stand;
@@ -9,16 +15,9 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ConditionEvaluat
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG1;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Everything that draws a random number</b> — ours, written against Unreal's {@code FRandomStream} ({@code RandomStream.h}),
@@ -74,11 +73,12 @@ class StateTreeRandomTest extends StateTreeTestBase {
         StateTreeEditorData data = newEditorData();
         StateTreeEditorState root = data.addSubTree("Root");
         root.selectionBehavior = SelectionBehavior.TRY_SELECT_CHILDREN_AT_RANDOM;
-        for (String name : new String[]{"A", "B", "C"}) {
+        for (String name : new String[] {"A", "B", "C"}) {
             StateTreeEditorState child = root.addChildState(name);
             child.addTask(new StandNoTick("Task" + name));
             if (List.of(failing).contains(name)) {
-                child.addEnterCondition(new CompareBool()).getNode().evaluationMode = ConditionEvaluationMode.FORCED_FALSE;
+                child.addEnterCondition(new CompareBool()).getNode().evaluationMode =
+                        ConditionEvaluationMode.FORCED_FALSE;
             }
         }
         return compileBlocked(data);
@@ -86,7 +86,8 @@ class StateTreeRandomTest extends StateTreeTestBase {
 
     /** Binds every forced-false condition's Input to an evaluator so the tree compiles (as TR-21 does). */
     private static StateTree compileBlocked(StateTreeEditorData data) {
-        StateTreeEditorNode<StateTreeTestFixtures.EvalA> eval = data.addEvaluator(new StateTreeTestFixtures.EvalA("Eval"));
+        StateTreeEditorNode<StateTreeTestFixtures.EvalA> eval =
+                data.addEvaluator(new StateTreeTestFixtures.EvalA("Eval"));
         data.forEachState(state -> {
             for (StateTreeEditorNode<?> condition : state.enterConditions) {
                 if (condition.getNode() instanceof CompareBool) {
@@ -143,7 +144,7 @@ class StateTreeRandomTest extends StateTreeTestBase {
         StateTreeEditorData data = newEditorData();
         StateTreeEditorState root = data.addSubTree("Root");
         root.selectionBehavior = SelectionBehavior.TRY_SELECT_CHILDREN_AT_RANDOM;
-        for (String name : new String[]{"A", "B"}) {
+        for (String name : new String[] {"A", "B"}) {
             StateTreeEditorState child = root.addChildState(name);
             child.addEnterCondition(new CompareBool()).getNode().evaluationMode = ConditionEvaluationMode.FORCED_FALSE;
         }
@@ -169,7 +170,8 @@ class StateTreeRandomTest extends StateTreeTestBase {
         }
         StateTree tree = compile(data);
         for (int seed = 0; seed < 60; seed++) {
-            // Unreal's loop: the children scoring above zero, a draw over their total, the first whose running sum reaches it
+            // Unreal's loop: the children scoring above zero, a draw over their total, the first whose running sum
+            // reaches it
             float pick = new ReferenceStream(seed).frac() * 6.0f;
             String expected = pick <= 1.0f ? "A" : pick <= 3.0f ? "B" : "C";
             assertEquals(expected, startSeeded(tree, seed), "seed " + seed);
@@ -201,7 +203,8 @@ class StateTreeRandomTest extends StateTreeTestBase {
             // RandRange(max(0, 100 - 50), 100 + 50) / 100, the stream's first draw (in-order selection drew nothing)
             float expected = new ReferenceStream(seed).randRange(50, 150) / 100.0f;
             assertEquals(1, instanceData.executionState().delayedTransitions.size());
-            assertEquals(expected, instanceData.executionState().delayedTransitions.get(0).timeLeft, "seed " + seed);
+            assertEquals(
+                    expected, instanceData.executionState().delayedTransitions.get(0).timeLeft, "seed " + seed);
             varied |= expected != 1.0f;
         }
         assertTrue(varied);
@@ -216,7 +219,7 @@ class StateTreeRandomTest extends StateTreeTestBase {
         a.addTask(new StandNoTick("TaskA"));
         StateTreeEditorState b = root.addChildState("B");
         b.selectionBehavior = SelectionBehavior.TRY_SELECT_CHILDREN_AT_RANDOM;
-        for (String name : new String[]{"B1", "B2", "B3"}) {
+        for (String name : new String[] {"B1", "B2", "B3"}) {
             b.addChildState(name).addTask(new StandNoTick("Task" + name));
         }
         StateTreeEditorTransition t = a.addTransition(TransitionTrigger.ON_EVENT, TAG1, TransitionType.GOTO_STATE, b);
@@ -231,7 +234,7 @@ class StateTreeRandomTest extends StateTreeTestBase {
             exec.tick(0.3f);
             ReferenceStream reference = new ReferenceStream(seed);
             reference.randRange(20, 20);
-            String expected = new String[]{"B1", "B2", "B3"}[reference.randRange(0, 2)];
+            String expected = new String[] {"B1", "B2", "B3"}[reference.randRange(0, 2)];
             List<String> active = exec.getActiveStateNames();
             assertEquals(expected, active.get(active.size() - 1), "the delay's draw comes first, seed " + seed);
         }
@@ -242,13 +245,14 @@ class StateTreeRandomTest extends StateTreeTestBase {
     @Test
     void theRandomConditionComparesAgainstItsThreshold() {
         // FMath::FRand is in [0, 1], both ends included: nothing is below 0, everything is below a hair over 1
-        for (float threshold : new float[]{0.0f, Math.nextUp(1.0f)}) {
+        for (float threshold : new float[] {0.0f, Math.nextUp(1.0f)}) {
             StateTreeEditorData data = newEditorData();
             StateTreeEditorState root = data.addSubTree("Root");
             StateTreeEditorState a = root.addChildState("A");
             a.addTask(new StandNoTick("TaskA"));
             a.addEnterCondition(new StateTreeCommonConditions.Random())
-                    .<StateTreeCommonConditions.Random.Data>getInstanceData().threshold = threshold;
+                    .<StateTreeCommonConditions.Random.Data>getInstanceData()
+                    .threshold = threshold;
             root.addChildState("B").addTask(new StandNoTick("TaskB"));
             StateTree tree = compile(data);
             for (int i = 0; i < 50; i++) {

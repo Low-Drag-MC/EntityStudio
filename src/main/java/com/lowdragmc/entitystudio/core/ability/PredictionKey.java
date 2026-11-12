@@ -114,8 +114,7 @@ public final class PredictionKey {
     /** Equal when the key and its kind are — Unreal's equality, which ignores {@code Base}. */
     @Override
     public boolean equals(Object other) {
-        return other instanceof PredictionKey key && key.current == current
-                && key.serverInitiated == serverInitiated;
+        return other instanceof PredictionKey key && key.current == current && key.serverInitiated == serverInitiated;
     }
 
     @Override

@@ -26,6 +26,10 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -35,11 +39,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-
-import java.io.File;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
 
 /**
  * <b>A walker through a maze, a step at a time</b> (doc 50 §5.7) — the user: 「我希望看到一个uitest能一步一步演示效果」.
@@ -61,7 +60,10 @@ import java.util.Locale;
  * <p>⚠️ Everything is put back in the teardown — the blocks the maze stood in, the player's place, view and game mode,
  * the walker and its prefab, the view.
  */
-@LDLRegisterClient(name = "es_nav_maze", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_nav_maze",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class NavMazeScenario implements UIScenario {
 
@@ -85,17 +87,19 @@ public class NavMazeScenario implements UIScenario {
      * everywhere, so the walls hide little of the corridors; and within the 64 blocks the paths are sent for.
      */
     private static final int CAMERA = 52;
+
     private static final int VIEW_ANGLE = 45;
     /** How long each held step is held, for the eye. */
     private static final int HOLD_MS = 1500;
 
     /** The maze as built: where, from what, and what was there before. */
-    private record Built(NavMaze maze, BlockPos base, List<BlockPos> at, List<BlockState> was) {
-    }
+    private record Built(NavMaze maze, BlockPos base, List<BlockPos> at, List<BlockState> was) {}
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "world", "navigation").guiScale(2).scenarioTimeoutMs(240_000)
+        options.tags("entitystudio", "world", "navigation")
+                .guiScale(2)
+                .scenarioTimeoutMs(240_000)
                 .settleAfterAssertions(false);
     }
 
@@ -103,11 +107,12 @@ public class NavMazeScenario implements UIScenario {
     public void define(ScenarioBuilder s) {
         EsUiTest.restorePlayerOnTeardown(s);
         EsUiTest.clearSubjects(s);
-        s.step("author a walker: a mover, an AI controller, path following and a nav mover",
+        s.step(
+                "author a walker: a mover, an AI controller, path following and a nav mover",
                 ctx -> ctx.put(PREFAB, EsFixtures.writePrefab("NavMazeWalker", walker())));
         s.server("remember the game mode and where the player looks", sc -> {
             sc.put(MODE, sc.player().gameMode.getGameModeForPlayer());
-            sc.put(VIEW, new float[]{sc.player().getYRot(), sc.player().getXRot()});
+            sc.put(VIEW, new float[] {sc.player().getYRot(), sc.player().getXRot()});
         });
         s.step("narrow the view", ctx -> {
             ctx.put(FOV, ctx.mc().options.fov().get());
@@ -147,8 +152,8 @@ public class NavMazeScenario implements UIScenario {
                 throw new IllegalStateException("no studio_living");
             }
             // a block over its floor, to fall onto whatever lies on it — never inside a carpet or snow
-            BlockPos at = built.base().offset(room[0], (int) Math.floor(built.maze().stand(room[0], room[1])) + 1,
-                    room[1]);
+            BlockPos at =
+                    built.base().offset(room[0], (int) Math.floor(built.maze().stand(room[0], room[1])) + 1, room[1]);
             walker.moveTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5, 0f, 0f);
             walker.setInvulnerable(true);
             walker.setSilent(true);
@@ -159,29 +164,37 @@ public class NavMazeScenario implements UIScenario {
         s.timeoutMs(30_000).waitUntilServer("it stands, with navigation built round it", sc -> {
             Entity walker = walker(sc);
             NavigationSystem system = NavigationSystem.of(sc.level());
-            return walker != null && walker.onGround() && following(sc) != null && system.isSettled()
-                    && system.section(walker.getBlockX() >> 4, walker.getBlockY() >> 4, walker.getBlockZ() >> 4) != null;
+            return walker != null
+                    && walker.onGround()
+                    && following(sc) != null
+                    && system.isSettled()
+                    && system.section(walker.getBlockX() >> 4, walker.getBlockY() >> 4, walker.getBlockZ() >> 4)
+                            != null;
         });
-        s.settleMs(HOLD_MS).step("the maze", ctx -> {
-        }).screenshot("00_the_maze");
+        s.settleMs(HOLD_MS).step("the maze", ctx -> {}).screenshot("00_the_maze");
 
         // ---- the cells ----
         EsUiTest.esCommand(s, "nav show 40");
-        s.timeoutMs(20_000).waitUntil("its cells have arrived", ctx -> NavDebugView.showingCells() > 0
-                        && countCells() > 400)
-                .settleMs(HOLD_MS).step("the navigation cells", ctx -> ctx.log(countCells() + " cells drawn"))
+        s.timeoutMs(20_000)
+                .waitUntil("its cells have arrived", ctx -> NavDebugView.showingCells() > 0 && countCells() > 400)
+                .settleMs(HOLD_MS)
+                .step("the navigation cells", ctx -> ctx.log(countCells() + " cells drawn"))
                 .screenshot("01_its_cells");
         EsUiTest.esCommand(s, "nav hide");
         // ⚠️ and the client told so: F3+R goes on from what the client thinks is showing, and from the cells it
         // would go to paths and cells, which would stay on through every picture after (maze review T11)
-        s.timeoutMs(10_000).waitUntil("and they are gone", ctx -> NavDebugView.isEmpty()
-                && NavDebugView.showingCells() == 0);
+        s.timeoutMs(10_000)
+                .waitUntil("and they are gone", ctx -> NavDebugView.isEmpty() && NavDebugView.showingCells() == 0);
 
         // ---- sent to the far corner ----
-        s.step("press F3+R: the paths and the searches", ctx -> ctx.log("said: "
-                + NavDebugToggle.cycle().getString()));
-        s.timeoutMs(10_000).waitUntilServer("the walker keeps what its searches go through",
-                sc -> NavDebug.isViewingPaths(sc.player()) && following(sc).isRecordingSearches());
+        s.step(
+                "press F3+R: the paths and the searches",
+                ctx -> ctx.log("said: " + NavDebugToggle.cycle().getString()));
+        s.timeoutMs(10_000)
+                .waitUntilServer(
+                        "the walker keeps what its searches go through",
+                        sc -> NavDebug.isViewingPaths(sc.player())
+                                && following(sc).isRecordingSearches());
         rememberTheSearch(s);
         s.server("send it to the far corner", sc -> {
             Built built = sc.get(MAZE);
@@ -195,10 +208,12 @@ public class NavMazeScenario implements UIScenario {
         });
         holdOnItsNewPath(s, "its path found");
         s.check("the path it found, and the search behind it", ctx -> {
-            NavDebugView.Body body = body(ctx);
-            ctx.log(body.status() + " · " + NavDebugView.traceSummary());
-            return body.path().onSearchedPath() && NavDebugView.traceSummary().startsWith("search Success");
-        }).screenshot("02_its_path_and_its_search");
+                    NavDebugView.Body body = body(ctx);
+                    ctx.log(body.status() + " · " + NavDebugView.traceSummary());
+                    return body.path().onSearchedPath()
+                            && NavDebugView.traceSummary().startsWith("search Success");
+                })
+                .screenshot("02_its_path_and_its_search");
 
         // ---- on its way ----
         resume(s);
@@ -208,9 +223,12 @@ public class NavMazeScenario implements UIScenario {
         });
         s.server("hold it there", sc -> following(sc).pauseMove(PathFollower.ANY_REQUEST));
         // ⚠️ waited for, not slept on: the paths are sent four ticks apart, and this server is slow at times
-        s.timeoutMs(10_000).waitUntil("the client has it paused", ctx -> body(ctx) != null
-                        && body(ctx).path().status() == PathFollowingStatus.PAUSED.ordinal())
-                .settleMs(HOLD_MS).step("on its way", ctx -> ctx.log(body(ctx).status()))
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "the client has it paused",
+                        ctx -> body(ctx) != null && body(ctx).path().status() == PathFollowingStatus.PAUSED.ordinal())
+                .settleMs(HOLD_MS)
+                .step("on its way", ctx -> ctx.log(body(ctx).status()))
                 .screenshot("03_on_its_way");
 
         // ---- a wall across its way ----
@@ -222,13 +240,23 @@ public class NavMazeScenario implements UIScenario {
                 throw new IllegalStateException("no passage ahead with a way round it");
             }
             Entity walker = walker(sc);
-            sc.log(String.format(Locale.ROOT, "a wall %.1f blocks on along its way", NavMaze.enters(following(sc).path(),
-                    following(sc).currentSegmentEnd(), built.base().getX(), built.base().getZ(), walker.getX(),
-                    walker.getZ(), wall)));
+            sc.log(String.format(
+                    Locale.ROOT,
+                    "a wall %.1f blocks on along its way",
+                    NavMaze.enters(
+                            following(sc).path(),
+                            following(sc).currentSegmentEnd(),
+                            built.base().getX(),
+                            built.base().getZ(),
+                            walker.getX(),
+                            walker.getZ(),
+                            wall)));
             for (int[] column : wall) {
                 for (int y = 0; y <= NavMaze.WALL_HEIGHT; y++) {
-                    sc.level().setBlockAndUpdate(built.base().offset(column[0], y, column[1]),
-                            Blocks.STONE_BRICKS.defaultBlockState());
+                    sc.level()
+                            .setBlockAndUpdate(
+                                    built.base().offset(column[0], y, column[1]),
+                                    Blocks.STONE_BRICKS.defaultBlockState());
                 }
                 built.maze().close(column[0], column[1]);
             }
@@ -238,11 +266,12 @@ public class NavMazeScenario implements UIScenario {
         });
         holdOnItsNewPath(s, "a new path round the wall");
         s.checkServer("the new way does not go through the wall", sc -> {
-            Built built = sc.get(MAZE);
-            NavPath path = following(sc).path();
-            sc.log("the new path: " + String.format(Locale.ROOT, "%.0f blocks", path.length()));
-            return !crosses(built, path, sc.get(WALL));
-        }).screenshot("04_a_wall_and_a_new_way");
+                    Built built = sc.get(MAZE);
+                    NavPath path = following(sc).path();
+                    sc.log("the new path: " + String.format(Locale.ROOT, "%.0f blocks", path.length()));
+                    return !crosses(built, path, sc.get(WALL));
+                })
+                .screenshot("04_a_wall_and_a_new_way");
 
         // ---- a shortcut ----
         rememberTheSearch(s);
@@ -258,8 +287,12 @@ public class NavMazeScenario implements UIScenario {
                 built.maze().openLike(column[0], column[1], beside[0], beside[1]);
                 int h = built.maze().heightAt(column[0], column[1]);
                 for (int y = 0; y <= NavMaze.WALL_HEIGHT; y++) {
-                    sc.level().setBlockAndUpdate(built.base().offset(column[0], y, column[1]), y <= h
-                            ? built.maze().floorAt(column[0], column[1]) : Blocks.AIR.defaultBlockState());
+                    sc.level()
+                            .setBlockAndUpdate(
+                                    built.base().offset(column[0], y, column[1]),
+                                    y <= h
+                                            ? built.maze().floorAt(column[0], column[1])
+                                            : Blocks.AIR.defaultBlockState());
                 }
             }
             sc.log("knocked through at " + shortcut[0][0] + ", " + shortcut[0][1]);
@@ -267,7 +300,9 @@ public class NavMazeScenario implements UIScenario {
             following(sc).resumeMove(PathFollower.ANY_REQUEST);
         });
         holdOnItsNewPath(s, "the shorter way");
-        s.checkServer("it takes the shortcut", sc -> crosses(sc.get(MAZE), following(sc).path(), sc.get(SHORTCUT)))
+        s.checkServer(
+                        "it takes the shortcut",
+                        sc -> crosses(sc.get(MAZE), following(sc).path(), sc.get(SHORTCUT)))
                 .screenshot("05_a_shortcut_taken");
 
         // ---- there ----
@@ -281,10 +316,15 @@ public class NavMazeScenario implements UIScenario {
             sc.log("ended " + last + ", " + String.format(Locale.ROOT, "%.2f", off) + " blocks from the goal");
             return last != null && last.isSuccess() && off < 0.6;
         });
-        s.timeoutMs(10_000).waitUntil("the client has it there", ctx -> body(ctx) != null
-                        && body(ctx).path().status() == PathFollowingStatus.IDLE.ordinal())
-                .settleMs(HOLD_MS).step("there", ctx -> ctx.log(body(ctx).status() + " · " + body(ctx)
-                        .last(ctx.mc().level.getGameTime())))
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "the client has it there",
+                        ctx -> body(ctx) != null && body(ctx).path().status() == PathFollowingStatus.IDLE.ordinal())
+                .settleMs(HOLD_MS)
+                .step(
+                        "there",
+                        ctx -> ctx.log(body(ctx).status() + " · "
+                                + body(ctx).last(ctx.mc().level.getGameTime())))
                 .screenshot("06_there");
 
         s.teardownServer("hide, take the walker and the maze away, give the game mode and the view back", sc -> {
@@ -298,8 +338,11 @@ public class NavMazeScenario implements UIScenario {
                 // ⚠️ no neighbour told: a carpet whose floor went first would be knocked off, and its item fall
                 // thirty blocks into the next scenario's pictures (maze review T3)
                 for (int i = 0; i < built.at().size(); i++) {
-                    sc.level().setBlock(built.at().get(i), built.was().get(i),
-                            Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+                    sc.level()
+                            .setBlock(
+                                    built.at().get(i),
+                                    built.was().get(i),
+                                    Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
                 }
                 sc.state().remove(MAZE);
             }
@@ -309,8 +352,14 @@ public class NavMazeScenario implements UIScenario {
             }
             float[] view = sc.get(VIEW);
             if (view != null) {
-                sc.player().connection.teleport(sc.player().getX(), sc.player().getY(), sc.player().getZ(),
-                        view[0], view[1]);
+                sc.player()
+                        .connection
+                        .teleport(
+                                sc.player().getX(),
+                                sc.player().getY(),
+                                sc.player().getZ(),
+                                view[0],
+                                view[1]);
                 sc.state().remove(VIEW);
             }
         });
@@ -332,7 +381,7 @@ public class NavMazeScenario implements UIScenario {
 
     /** Remembers the search on show, so that the hold after waits for the next one — not this one again. */
     private static void rememberTheSearch(ScenarioBuilder s) {
-        s.step("remember the search on show", ctx -> ctx.put(SEEN, new Object[]{NavDebugView.trace()}));
+        s.step("remember the search on show", ctx -> ctx.put(SEEN, new Object[] {NavDebugView.trace()}));
     }
 
     /**
@@ -345,21 +394,28 @@ public class NavMazeScenario implements UIScenario {
             PathFollowingComponent following = following(sc);
             NavPath path = following.path();
             Object before = sc.get(MARK);
-            return following.status() == PathFollowingStatus.MOVING && following.isFollowingOwnPath()
-                    && path != null && path != before;
+            return following.status() == PathFollowingStatus.MOVING
+                    && following.isFollowingOwnPath()
+                    && path != null
+                    && path != before;
         });
         s.server("hold it there", sc -> {
             sc.put(MARK, following(sc).path());
             following(sc).pauseMove(PathFollower.ANY_REQUEST);
         });
-        s.timeoutMs(10_000).waitUntil("the client has it, paused, and its new search", ctx -> {
-            NavDebugView.Body body = body(ctx);
-            NavDebugPayloads.Trace trace = NavDebugView.trace();
-            Object[] seen = ctx.get(SEEN);
-            return body != null && body.path().status() == PathFollowingStatus.PAUSED.ordinal() && trace != null
-                    && trace != seen[0] && trace.entityId() == body.path().entityId();
-        }).settleMs(HOLD_MS).step("held: " + what, ctx -> ctx.log(body(ctx).status() + " · "
-                + NavDebugView.traceSummary()));
+        s.timeoutMs(10_000)
+                .waitUntil("the client has it, paused, and its new search", ctx -> {
+                    NavDebugView.Body body = body(ctx);
+                    NavDebugPayloads.Trace trace = NavDebugView.trace();
+                    Object[] seen = ctx.get(SEEN);
+                    return body != null
+                            && body.path().status() == PathFollowingStatus.PAUSED.ordinal()
+                            && trace != null
+                            && trace != seen[0]
+                            && trace.entityId() == body.path().entityId();
+                })
+                .settleMs(HOLD_MS)
+                .step("held: " + what, ctx -> ctx.log(body(ctx).status() + " · " + NavDebugView.traceSummary()));
     }
 
     private static void resume(ScenarioBuilder s) {
@@ -369,13 +425,18 @@ public class NavMazeScenario implements UIScenario {
     // ---- the maze, from the server's side ----
 
     private static Vec3 goalAt(Built built, int[] goal) {
-        return new Vec3(built.base().getX() + goal[0] + 0.5, built.base().getY() + built.maze().stand(goal[0], goal[1]),
+        return new Vec3(
+                built.base().getX() + goal[0] + 0.5,
+                built.base().getY() + built.maze().stand(goal[0], goal[1]),
                 built.base().getZ() + goal[1] + 0.5);
     }
 
     private static int[] column(ServerContext sc, Built built) {
         Entity walker = walker(sc);
-        return new int[]{walker.getBlockX() - built.base().getX(), walker.getBlockZ() - built.base().getZ()};
+        return new int[] {
+            walker.getBlockX() - built.base().getX(),
+            walker.getBlockZ() - built.base().getZ()
+        };
     }
 
     /** A passage the path it is on comes into four or more blocks on from it, whose shutting leaves a way round it. */
@@ -383,8 +444,17 @@ public class NavMazeScenario implements UIScenario {
     private static int[][] passageAhead(ServerContext sc, Built built) {
         PathFollowingComponent following = following(sc);
         Entity walker = walker(sc);
-        return built.maze().passageOnPath(following.path(), following.currentSegmentEnd(), built.base().getX(),
-                built.base().getZ(), walker.getX(), walker.getZ(), 4.0, column(sc, built), sc.get(GOAL));
+        return built.maze()
+                .passageOnPath(
+                        following.path(),
+                        following.currentSegmentEnd(),
+                        built.base().getX(),
+                        built.base().getZ(),
+                        walker.getX(),
+                        walker.getZ(),
+                        4.0,
+                        column(sc, built),
+                        sc.get(GOAL));
     }
 
     /** A shut gap six or more columns off that, opened, saves six blocks or more — in ground its path runs over. */
@@ -401,7 +471,8 @@ public class NavMazeScenario implements UIScenario {
                 continue;
             }
             int[] beside = besideOpen(built.maze(), passage[0]);
-            long key = NavSection.key((built.base().getX() + passage[0][0]) >> 4,
+            long key = NavSection.key(
+                    (built.base().getX() + passage[0][0]) >> 4,
                     (built.base().getY() + (int) built.maze().stand(beside[0], beside[1])) >> 4,
                     (built.base().getZ() + passage[0][1]) >> 4);
             boolean onPath = false;
@@ -429,7 +500,7 @@ public class NavMazeScenario implements UIScenario {
         int[][] around = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
         for (int[] d : around) {
             if (maze.isOpen(column[0] + d[0], column[1] + d[1])) {
-                return new int[]{column[0] + d[0], column[1] + d[1]};
+                return new int[] {column[0] + d[0], column[1] + d[1]};
             }
         }
         return column;

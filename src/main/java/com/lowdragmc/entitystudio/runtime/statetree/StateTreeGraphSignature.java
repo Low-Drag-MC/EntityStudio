@@ -13,9 +13,6 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -25,6 +22,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What a state tree node graph's payload says of a node made of it</b> — Unreal's Blueprint class as a StateTree node
@@ -40,18 +39,26 @@ public final class StateTreeGraphSignature {
      * binding path cannot hold ({@code .}, {@code [}, {@code ]}), each a {@code _}, as Unreal's property bag sanitizes a
      * name ({@code PropertyBag.cpp:3515-3534}).
      */
-    public record Variable(UUID id, String name, String property, TypeHandle handle, StateTreePropertyType type,
-                           @Nullable Object defaultValue, StateTreeProperty.Usage usage, boolean instanceEditable) {
-    }
+    public record Variable(
+            UUID id,
+            String name,
+            String property,
+            TypeHandle handle,
+            StateTreePropertyType type,
+            @Nullable Object defaultValue,
+            StateTreeProperty.Usage usage,
+            boolean instanceEditable) {}
 
-    private static final Map<CompoundTag, StateTreeGraphSignature> OF = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<CompoundTag, StateTreeGraphSignature> OF =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private final StateTreeNodeGraphSettings settings;
     private final List<Variable> variables;
     private final Set<Class<?>> entries;
     private final StateTreePropertyBag layout;
 
-    private StateTreeGraphSignature(StateTreeNodeGraphSettings settings, List<Variable> variables, Set<Class<?>> entries) {
+    private StateTreeGraphSignature(
+            StateTreeNodeGraphSettings settings, List<Variable> variables, Set<Class<?>> entries) {
         this.settings = settings;
         this.variables = List.copyOf(variables);
         this.entries = Set.copyOf(entries);
@@ -96,13 +103,20 @@ public final class StateTreeGraphSignature {
         }
         List<Variable> variables = new ArrayList<>();
         Set<String> taken = new HashSet<>();
-        for (VariableDeclarationModelBase declaration : runner.graph().graphModel.getGraphVariableModels()) {
-            if (declaration == null || declaration.getName() == null || declaration.getName().isEmpty()) {
+        for (VariableDeclarationModelBase declaration :
+                runner.graph().graphModel.getGraphVariableModels()) {
+            if (declaration == null
+                    || declaration.getName() == null
+                    || declaration.getName().isEmpty()) {
                 continue;
             }
             TypeHandle handle = declaration.getDataTypeHandle();
-            variables.add(new Variable(declaration.getUid(), declaration.getName(),
-                    propertyName(declaration.getName(), taken), handle, StateTreeGraphTypes.propertyType(handle),
+            variables.add(new Variable(
+                    declaration.getUid(),
+                    declaration.getName(),
+                    propertyName(declaration.getName(), taken),
+                    handle,
+                    StateTreeGraphTypes.propertyType(handle),
                     StateTreeGraphTypes.toTree(ScriptVariableKinds.declaredDefault(declaration), handle),
                     EsStateTreeVariableDeclarationModel.usageOf(declaration),
                     declaration.getScope() == VariableScope.EXPOSED));

@@ -35,8 +35,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class HitEvents {
 
-    private HitEvents() {
-    }
+    private HitEvents() {}
 
     /** Tells both sides of one hit, then the bus, then runs the attack's actions — see the class note. */
     public static void dispatch(Hit hit) {
@@ -73,7 +72,11 @@ public final class HitEvents {
                 try {
                     action.run(hit);
                 } catch (RuntimeException e) {
-                    EntityStudio.LOGGER.error("[es] the attack action {} threw on {}", action.type().id(), hit, e);
+                    EntityStudio.LOGGER.error(
+                            "[es] the attack action {} threw on {}",
+                            action.type().id(),
+                            hit,
+                            e);
                 }
             }
         }

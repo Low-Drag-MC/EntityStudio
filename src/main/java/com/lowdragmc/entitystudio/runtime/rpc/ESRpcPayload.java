@@ -13,21 +13,22 @@ import net.minecraft.resources.ResourceLocation;
  */
 public record ESRpcPayload(byte[] message) implements CustomPacketPayload {
 
-    public static final Type<ESRpcPayload> TYPE = new Type<>(
-            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "rpc"));
+    public static final Type<ESRpcPayload> TYPE =
+            new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "rpc"));
 
     /** A call is a handful of arguments; anything near this is not one. */
     public static final int MAX_MESSAGE = 64 * 1024;
 
-    public static final StreamCodec<RegistryFriendlyByteBuf, ESRpcPayload> STREAM_CODEC =
-            StreamCodec.of((buf, payload) -> {
+    public static final StreamCodec<RegistryFriendlyByteBuf, ESRpcPayload> STREAM_CODEC = StreamCodec.of(
+            (buf, payload) -> {
                 buf.writeVarInt(payload.message.length);
                 buf.writeBytes(payload.message);
-            }, buf -> {
+            },
+            buf -> {
                 int length = buf.readVarInt();
                 if (length < 0 || length > MAX_MESSAGE) {
-                    throw new IllegalArgumentException("rpc message of " + length
-                            + " bytes, which is beyond anything this could legitimately be");
+                    throw new IllegalArgumentException(
+                            "rpc message of " + length + " bytes, which is beyond anything this could legitimately be");
                 }
                 byte[] message = new byte[length];
                 buf.readBytes(message);

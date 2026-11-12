@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Why a state or a task ticks, as the editor marks it</b> — Unreal's flag on a state's row
@@ -12,8 +11,7 @@ import java.util.UUID;
  */
 public final class StateTreeEditorTickMarks {
 
-    private StateTreeEditorTickMarks() {
-    }
+    private StateTreeEditorTickMarks() {}
 
     /** A state's mark: the first of these that holds, in Unreal's order; {@code onEvent} = Unreal's tick-on-event icon. */
     public enum StateMark {
@@ -53,8 +51,11 @@ public final class StateTreeEditorTickMarks {
         }
         StateTreeCompactState state = compiled.state(handle);
         // the gate: DoesRequestTickTasks(true) || ShouldTickTransitions(true, true) (StateTreeTypes.h:791-806)
-        if (!(state.hasCustomTickRate || state.cachedRequestTick || state.cachedRequestTickOnlyOnEvents
-                || state.hasTickTriggerTransitions || state.hasEventTriggerTransitions
+        if (!(state.hasCustomTickRate
+                || state.cachedRequestTick
+                || state.cachedRequestTickOnlyOnEvents
+                || state.hasTickTriggerTransitions
+                || state.hasEventTriggerTransitions
                 || state.hasDelegateTriggerTransitions)) {
             return StateMark.NONE;
         }

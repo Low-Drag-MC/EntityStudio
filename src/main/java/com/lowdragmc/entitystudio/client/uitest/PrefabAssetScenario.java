@@ -1,24 +1,23 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * <b>A prefab is the editor's document</b>, and bones are ordinary objects in it (design doc 17).
@@ -36,7 +35,10 @@ import java.util.List;
  * rides that bone. That is the whole reason bones are objects rather than a private array inside the
  * animation.
  */
-@LDLRegisterClient(name = "es_prefab", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_prefab",
+        group = EsUiTest.EDITOR_GROUP,
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class PrefabAssetScenario implements UIScenario {
 
@@ -45,7 +47,9 @@ public class PrefabAssetScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "prefab").guiScale(2).scenarioTimeoutMs(180_000)
+        options.tags("entitystudio", "prefab")
+                .guiScale(2)
+                .scenarioTimeoutMs(180_000)
                 .settleAfterAssertions(false);
     }
 
@@ -58,8 +62,8 @@ public class PrefabAssetScenario implements UIScenario {
         EsUiTest.openEditor(s);
         EsUiTest.reimportSources(s);
 
-        s.settleMs(800).step("write a prefab built from the fox", ctx ->
-                        ctx.put(PREFAB, EsFixtures.createPrefabFromFox()))
+        s.settleMs(800)
+                .step("write a prefab built from the fox", ctx -> ctx.put(PREFAB, EsFixtures.createPrefabFromFox()))
                 .check("it landed where the loader looks", ctx -> {
                     var id = ctx.<net.minecraft.resources.ResourceLocation>get(PREFAB);
                     var file = PrefabLoader.fileFor(id);
@@ -68,17 +72,18 @@ public class PrefabAssetScenario implements UIScenario {
                 })
                 // the id is the contract: a mount, a command and a nested reference all name a
                 // prefab this way, and every one of them resolves through this list
-                .check("and it is listed by id", ctx ->
-                        PrefabLoader.list().contains(ctx.get(PREFAB)));
+                .check("and it is listed by id", ctx -> PrefabLoader.list().contains(ctx.get(PREFAB)));
 
-        s.settleMs(1200).step("open it the way File > Open does", ctx -> {
-            var file = PrefabLoader.fileFor(ctx.get(PREFAB));
-            try {
-                EsUiTest.editor(ctx).loadProject(ESPrefabProject.TYPE.loadProjectFromFile(file), file);
-            } catch (Exception e) {
-                ctx.require("the prefab opened: " + e, false);
-            }
-        }).settleMs(600)
+        s.settleMs(1200)
+                .step("open it the way File > Open does", ctx -> {
+                    var file = PrefabLoader.fileFor(ctx.get(PREFAB));
+                    try {
+                        EsUiTest.editor(ctx).loadProject(ESPrefabProject.TYPE.loadProjectFromFile(file), file);
+                    } catch (Exception e) {
+                        ctx.require("the prefab opened: " + e, false);
+                    }
+                })
+                .settleMs(600)
                 // NOT "prefabRoot() != null" — an open project always has a root, so that would be
                 // true for the empty one too and would wait for nothing
                 .waitUntil("the prefab's own tree is in the editor", ctx -> {
@@ -86,8 +91,8 @@ public class PrefabAssetScenario implements UIScenario {
                     return root != null && !root.childObjects().isEmpty();
                 });
 
-        s.group("what came back out of the file", g -> g
-                .check("its components came back", ctx -> EsUiTest.countComponents(root(ctx)) > 0)
+        s.group("what came back out of the file", g -> g.check(
+                        "its components came back", ctx -> EsUiTest.countComponents(root(ctx)) > 0)
                 .check("it has a renderer to draw", ctx -> EsUiTest.findRenderer(root(ctx)) != null)
                 // doc 17 §4: bones ARE the object tree — an import writes one object per joint, and
                 // they survive the round trip because they are asset content, not a view of a pose
@@ -122,59 +127,63 @@ public class PrefabAssetScenario implements UIScenario {
                             collect(all, animation.skeletonRef());
                         }
                     });
-                    List<String> names = all.stream().filter(ref -> !ref.startsWith("file(")).toList();
+                    List<String> names =
+                            all.stream().filter(ref -> !ref.startsWith("file(")).toList();
                     // the count, not just the failures: an empty tree would satisfy "no names left"
                     // while asserting nothing at all
                     ctx.log("references written: " + all.size() + ", still in name form: " + names);
                     return all.size() >= 4 && names.isEmpty();
                 }));
 
-        s.group("a bone is an ordinary object", g -> g
-                .check("every joint has an object in the tree", ctx -> midBone(ctx) != null)
-                // ⚠️⚠️ NOTHING is driving it, and this check used to assert the opposite. A bound
-                // joint reads its matrix out of the live pose and ignores its own TRS — so with an
-                // animation on the rig every transform in the Hierarchy was read-only: the
-                // Inspector's fields did nothing and the gizmo dragged nothing, and the only way to
-                // move a bone was to switch the component off. A document is edited, not played.
-                .check("and nothing is driving it: a document is edited, not played", ctx -> {
-                    ESObject bone = midBone(ctx);
-                    ctx.log("a mid-rig bone = " + (bone == null ? null : bone.name())
-                            + ", driven = " + (bone != null && bone.transform().isDrivenByPose())
-                            + ", bound = " + (bone != null && bone.transform().isBoundToJoint()));
-                    return bone != null && !bone.transform().isDrivenByPose()
-                            && !bone.transform().isBoundToJoint();
-                })
-                // …which is the consequence an author sees: the number they type is where it goes.
-                .check("so moving it moves it", ctx -> {
-                    ESObject bone = midBone(ctx);
-                    if (bone == null) {
-                        return false;
-                    }
-                    Vector3f before = new Vector3f(bone.transform().worldPosition());
-                    Vector3f was = new Vector3f(bone.transform().localPosition());
-                    bone.transform().localPosition(was.x, was.y + 0.25f, was.z);
-                    Vector3f after = new Vector3f(bone.transform().worldPosition());
-                    bone.transform().localPosition(was.x, was.y, was.z);
-                    ctx.log("moving the bone up a quarter block moved it " + before.distance(after));
-                    return Math.abs(before.distance(after) - 0.25f) < 1e-3f;
-                })
-                // the wrist-weapon case, which is the entire point of the revised D3
-                .check("an object parented under a bone rides it", ctx -> {
-                    ESObject bone = midBone(ctx);
-                    if (bone == null) {
-                        return false;
-                    }
-                    ESObject probe = new ESObject("Probe");
-                    bone.addChild(probe);
-                    Vector3f boneWorld = new Vector3f(bone.transform().worldPosition());
-                    boolean rides = probe.transform().worldPosition().distance(boneWorld) < 1e-4f;
-                    probe.setParent(null, false);
-                    return rides && boneWorld.lengthSquared() > 1e-6f;
-                }))
+        s.group("a bone is an ordinary object", g -> g.check(
+                                "every joint has an object in the tree", ctx -> midBone(ctx) != null)
+                        // ⚠️⚠️ NOTHING is driving it, and this check used to assert the opposite. A bound
+                        // joint reads its matrix out of the live pose and ignores its own TRS — so with an
+                        // animation on the rig every transform in the Hierarchy was read-only: the
+                        // Inspector's fields did nothing and the gizmo dragged nothing, and the only way to
+                        // move a bone was to switch the component off. A document is edited, not played.
+                        .check("and nothing is driving it: a document is edited, not played", ctx -> {
+                            ESObject bone = midBone(ctx);
+                            ctx.log("a mid-rig bone = " + (bone == null ? null : bone.name())
+                                    + ", driven = "
+                                    + (bone != null && bone.transform().isDrivenByPose())
+                                    + ", bound = "
+                                    + (bone != null && bone.transform().isBoundToJoint()));
+                            return bone != null
+                                    && !bone.transform().isDrivenByPose()
+                                    && !bone.transform().isBoundToJoint();
+                        })
+                        // …which is the consequence an author sees: the number they type is where it goes.
+                        .check("so moving it moves it", ctx -> {
+                            ESObject bone = midBone(ctx);
+                            if (bone == null) {
+                                return false;
+                            }
+                            Vector3f before = new Vector3f(bone.transform().worldPosition());
+                            Vector3f was = new Vector3f(bone.transform().localPosition());
+                            bone.transform().localPosition(was.x, was.y + 0.25f, was.z);
+                            Vector3f after = new Vector3f(bone.transform().worldPosition());
+                            bone.transform().localPosition(was.x, was.y, was.z);
+                            ctx.log("moving the bone up a quarter block moved it " + before.distance(after));
+                            return Math.abs(before.distance(after) - 0.25f) < 1e-3f;
+                        })
+                        // the wrist-weapon case, which is the entire point of the revised D3
+                        .check("an object parented under a bone rides it", ctx -> {
+                            ESObject bone = midBone(ctx);
+                            if (bone == null) {
+                                return false;
+                            }
+                            ESObject probe = new ESObject("Probe");
+                            bone.addChild(probe);
+                            Vector3f boneWorld = new Vector3f(bone.transform().worldPosition());
+                            boolean rides = probe.transform().worldPosition().distance(boneWorld) < 1e-4f;
+                            probe.setParent(null, false);
+                            return rides && boneWorld.lengthSquared() > 1e-6f;
+                        }))
                 .screenshot("70_prefab_opened");
 
-        s.group("editing and saving", g -> g
-                .settleMs(600).step("add an object and save", ctx -> {
+        s.group("editing and saving", g -> g.settleMs(600)
+                .step("add an object and save", ctx -> {
                     root(ctx).addChild(new ESObject("Marker"));
                     ctx.check("saving wrote the file", EsUiTest.editor(ctx).savePrefab());
                 })
@@ -190,8 +199,8 @@ public class PrefabAssetScenario implements UIScenario {
                     ESObject reread = new PrefabFile(PrefabLoader.fileFor(id)).readTree();
                     ctx.log("re-read prefab children = "
                             + (reread == null ? -1 : reread.childObjects().size()));
-                    return reread != null && reread.childObjects().stream()
-                            .anyMatch(child -> "Marker".equals(child.name()));
+                    return reread != null
+                            && reread.childObjects().stream().anyMatch(child -> "Marker".equals(child.name()));
                 }));
 
         // ---- the Hierarchy's eye is this session's, and the object's switches are the asset's ----
@@ -204,8 +213,7 @@ public class PrefabAssetScenario implements UIScenario {
         // ⚠️ Asserted on the SAVED BYTES, never on a screenshot. "Nothing is drawn" is what a
         // correct hide and a broken viewport look like from the outside, and this project has been
         // green over an empty field twice already.
-        s.group("hiding something to look behind it is not editing it", g -> g
-                .settleMs(300)
+        s.group("hiding something to look behind it is not editing it", g -> g.settleMs(300)
                 // the actual button, not the thing it is supposed to call: a rewire back to
                 // setVisible would satisfy any test that called EditorVisibility itself
                 .click("#es_eye_Marker")
@@ -215,18 +223,20 @@ public class PrefabAssetScenario implements UIScenario {
                 })
                 .check("without touching the object's own switches", ctx -> {
                     ESObject marker = root(ctx).findByName("Marker");
-                    ctx.log("marker visible=" + (marker != null && marker.isVisible())
-                            + " enabled=" + (marker != null && marker.isEnabled()));
+                    ctx.log("marker visible=" + (marker != null && marker.isVisible()) + " enabled="
+                            + (marker != null && marker.isEnabled()));
                     return marker != null && marker.isVisible() && marker.isEnabled();
                 })
-                .step("save with it hidden", ctx ->
-                        ctx.check("saving wrote the file", EsUiTest.editor(ctx).savePrefab()))
+                .step(
+                        "save with it hidden",
+                        ctx -> ctx.check(
+                                "saving wrote the file", EsUiTest.editor(ctx).savePrefab()))
                 .check("and the file says nothing about it — the eye never reached the asset", ctx -> {
                     var id = ctx.<net.minecraft.resources.ResourceLocation>get(PREFAB);
                     ESObject reread = new PrefabFile(PrefabLoader.fileFor(id)).readTree();
                     ESObject marker = reread == null ? null : reread.findByName("Marker");
-                    ctx.log("on disk: visible=" + (marker != null && marker.isVisible())
-                            + " enabled=" + (marker != null && marker.isEnabled()));
+                    ctx.log("on disk: visible=" + (marker != null && marker.isVisible()) + " enabled="
+                            + (marker != null && marker.isEnabled()));
                     return marker != null && marker.isVisible() && marker.isEnabled();
                 })
                 // and the other direction: the asset's own switches DO reach the file, or the split
@@ -272,14 +282,18 @@ public class PrefabAssetScenario implements UIScenario {
         // state nothing else enters.
         s.group("mounting while the editor is open and something is selected", g -> {
             g.step("select an object, so the Inspector has a subject", ctx -> {
-                ESObject bone = root(ctx).childObjects().isEmpty() ? root(ctx)
+                ESObject bone = root(ctx).childObjects().isEmpty()
+                        ? root(ctx)
                         : root(ctx).childObjects().getFirst();
                 EsUiTest.editor(ctx).onObjectSelected(bone);
                 ctx.log("selected " + bone.name());
             });
-            g.server("mount the prefab we just edited on the player", sc ->
-                    sc.server().getCommands().performPrefixedCommand(
-                            sc.player().createCommandSourceStack().withPermission(4)
+            g.server("mount the prefab we just edited on the player", sc -> sc.server()
+                    .getCommands()
+                    .performPrefixedCommand(
+                            sc.player()
+                                    .createCommandSourceStack()
+                                    .withPermission(4)
                                     .withSuppressedOutput(),
                             "es mount @s " + MOUNT + " " + sc.get(PREFAB) + " additive"));
             // ⚠️ The wait is what the check is waiting FOR — the mount has to cross to this client
@@ -290,19 +304,22 @@ public class PrefabAssetScenario implements UIScenario {
             g.settleMs(1500)
                     .step("let the mount reach this client and its tick build a tree", ctx -> {})
                     .check("the client built the tree and the game is still running", ctx -> {
-                        var instance = com.lowdragmc.entitystudio.runtime.entity.IESEntity
-                                .of(ctx.mc().player).esInstance(MOUNT);
+                        var instance = com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(ctx.mc().player)
+                                .esInstance(MOUNT);
                         ctx.log("client instance = " + instance);
                         return instance != null;
                     })
-                    .checkServer("and so did the server", sc ->
-                            com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
-                                    .instance(sc.player(), MOUNT) != null);
+                    .checkServer(
+                            "and so did the server",
+                            sc -> com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(sc.player(), MOUNT)
+                                    != null);
         });
 
-        s.teardownServer("unmount", sc -> sc.server().getCommands().performPrefixedCommand(
-                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                "es unmount @s " + MOUNT));
+        s.teardownServer("unmount", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es unmount @s " + MOUNT));
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
     }
 
@@ -329,7 +346,8 @@ public class PrefabAssetScenario implements UIScenario {
         ESObject root = root(ctx);
         IPoseSource poseSource = root.findPoseSource();
         var skeleton = poseSource == null ? null : poseSource.poseSkeleton();
-        return skeleton == null ? null
+        return skeleton == null
+                ? null
                 : root.findByName(skeleton.joint(skeleton.jointCount() / 2).name());
     }
 }

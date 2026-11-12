@@ -6,12 +6,12 @@ import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySettings;
 import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySimulationSpace;
 import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySimulationTiming;
 import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver;
+import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.PhysicalMaterial;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
-import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
@@ -33,6 +33,11 @@ import com.lowdragmc.minebox3d.physics.Shape;
 import com.lowdragmc.minebox3d.physics.ShapeDef;
 import com.lowdragmc.minebox3d.physics.ThreadMode;
 import com.lowdragmc.minebox3d.physics.WorldDef;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.Util;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -45,12 +50,6 @@ import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
-
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * <b>A Rigid Body node's physics</b> (doc 56 §18) — Unreal's {@code ImmediatePhysics::FSimulation} as
@@ -79,6 +78,7 @@ public final class RigidBodySimulation implements RigidBodySolver {
     private static final float TICK_SECONDS = 1 / 20f;
     /** Seconds a radial push waits for a step before it is let go */
     private static final double STALE_RADIAL = 0.1;
+
     private static final int MAX_STEPS = 4;
     /** Box3D's sub-steps a step, MineBox3D level physics's */
     private static final int SUB_STEPS = 4;
@@ -89,12 +89,16 @@ public final class RigidBodySimulation implements RigidBodySolver {
 
     @Nullable
     private PhysicsWorld world;
+
     @Nullable
     private PhysicsAssetInstance bodies;
+
     @Nullable
     private PhysicsAsset builtFrom;
+
     @Nullable
     private Skeleton builtOn;
+
     private boolean builtDefaultSimulated, builtCcd, builtJoinedApart;
     private boolean evaluated;
     private double lastEvalTime;
@@ -119,14 +123,17 @@ public final class RigidBodySimulation implements RigidBodySolver {
     private final Matrix4d base = new Matrix4d();
     /** The base bone in model space last evaluation, and its speeds — Unreal's previous simulation space, for the bone's part */
     private final Vector3d lastBasePosition = new Vector3d();
+
     private final Quaterniond lastBaseRotation = new Quaterniond();
     private final Vector3d lastBaseVelocity = new Vector3d();
     private final Vector3d lastBaseSpin = new Vector3d();
     private int baseSamples;
 
     private final Plan plan = new Plan();
+
     @Nullable
     private volatile CompletableFuture<Void> pending;
+
     private volatile boolean closeRequested;
     private volatile boolean closed;
     private boolean faultLogged;
@@ -152,13 +159,16 @@ public final class RigidBodySimulation implements RigidBodySolver {
         List<RadialForce> radial = List.of();
         /** RBAN's older component acceleration ({@code ComponentLinearAccScale}…), in the space, to be times each mass */
         final Vector3d legacyAcceleration = new Vector3d();
+
         boolean legacy;
         /** Sim Space Settings on: {@code WorldAlpha > 0} */
         boolean spaceForces;
+
         final Matrix3d spaceTurn = new Matrix3d();
         final Vector3d spaceOrigin = new Vector3d();
         /** The space's moving, in its own frame */
         final Vector3d linearVelocity = new Vector3d();
+
         final Vector3d angularVelocity = new Vector3d();
         final Vector3d linearAcceleration = new Vector3d();
         final Vector3d angularAcceleration = new Vector3d();
@@ -167,8 +177,15 @@ public final class RigidBodySimulation implements RigidBodySolver {
     }
 
     @Override
-    public void evaluate(RigidBodySettings settings, Skeleton skeleton, int baseBone, ModelPose input, float dt, Feed feed,
-                         @Nullable ModelPose velocityPose, BoneTransforms out) {
+    public void evaluate(
+            RigidBodySettings settings,
+            Skeleton skeleton,
+            int baseBone,
+            ModelPose input,
+            float dt,
+            Feed feed,
+            @Nullable ModelPose velocityPose,
+            BoneTransforms out) {
         if (closed || closeRequested) {
             return;
         }
@@ -189,7 +206,7 @@ public final class RigidBodySimulation implements RigidBodySolver {
                 launch = evaluateHeld(settings, skeleton, baseBone, input, dt, feed, velocityPose, out);
             }
         } catch (RuntimeException e) {
-            if (!closeRequested) {   // a close that took the world first is not a failure
+            if (!closeRequested) { // a close that took the world first is not a failure
                 fault(e);
             }
             launch = false;
@@ -209,6 +226,7 @@ public final class RigidBodySimulation implements RigidBodySolver {
      * are the ones being drawn.
      */
     static final int MAX_WORLDS = 512;
+
     private static final double IDLE_SECONDS = 5;
     private static final AtomicInteger LIVE = new AtomicInteger();
     /** The simulations holding a world, for the sweep; weakly, as a dropped graph is let go by MineBox3D's cleaner too */
@@ -249,9 +267,13 @@ public final class RigidBodySimulation implements RigidBodySolver {
                 return null;
             }
             try {
-                world = PhysicsWorld.create(new WorldDef().gravity(0, -32, 0)
-                        // Unreal's immediate physics never sleeps (PBDMinEvolution): hair asleep would hang where it was
-                        .enableSleep(false).workerCount(1).threadMode(ThreadMode.EXCLUSIVE));
+                world = PhysicsWorld.create(new WorldDef()
+                        .gravity(0, -32, 0)
+                        // Unreal's immediate physics never sleeps (PBDMinEvolution): hair asleep would hang where it
+                        // was
+                        .enableSleep(false)
+                        .workerCount(1)
+                        .threadMode(ThreadMode.EXCLUSIVE));
                 synchronized (HOLDING) {
                     HOLDING.add(this);
                 }
@@ -268,8 +290,15 @@ public final class RigidBodySimulation implements RigidBodySolver {
     private volatile double lastUsed;
 
     /** Unreal's {@code EvaluateSkeletalControl_AnyThread} with the world held; true when a deferred step is to start. */
-    private boolean evaluateHeld(RigidBodySettings s, Skeleton skeleton, int baseBone, ModelPose input, float dt, Feed feed,
-                                 @Nullable ModelPose velocityPose, BoneTransforms out) {
+    private boolean evaluateHeld(
+            RigidBodySettings s,
+            Skeleton skeleton,
+            int baseBone,
+            ModelPose input,
+            float dt,
+            Feed feed,
+            @Nullable ModelPose velocityPose,
+            BoneTransforms out) {
         PhysicsAsset asset = feed.asset;
         modelToWorld.translation(feed.anchor).mul(m.set(feed.rigToAnchor));
         boolean first = !evaluated;
@@ -278,19 +307,25 @@ public final class RigidBodySimulation implements RigidBodySolver {
         boolean teleport = feed.teleport;
         feed.teleport = false;
         feed.reset = false;
-        if (bodies == null || builtFrom != asset || builtOn != skeleton || builtDefaultSimulated != s.useDefaultAsSimulated
-                || builtCcd != s.allowCCD || builtJoinedApart != s.forceDisableCollisionBetweenConstraintBodies) {
+        if (bodies == null
+                || builtFrom != asset
+                || builtOn != skeleton
+                || builtDefaultSimulated != s.useDefaultAsSimulated
+                || builtCcd != s.allowCCD
+                || builtJoinedApart != s.forceDisableCollisionBetweenConstraintBodies) {
             build(s, skeleton, input, feed);
             reset = true;
         }
-        // Unreal's time-based reset: not evaluated for a while (off screen, a state not entered), what it holds is stale
+        // Unreal's time-based reset: not evaluated for a while (off screen, a state not entered), what it holds is
+        // stale
         if (s.evaluationResetTime > 0 && !first && feed.time - (lastEvalTime + dt) > s.evaluationResetTime) {
             reset = true;
         }
         lastEvalTime = feed.time;
         boolean worldSpace = s.simulationSpace == RigidBodySimulationSpace.WorldSpace;
-        if (worldSpace && modelToWorld.getScale(p).lengthSquared()
-                < (double) s.worldSpaceMinimumScale * s.worldSpaceMinimumScale) {
+        if (worldSpace
+                && modelToWorld.getScale(p).lengthSquared()
+                        < (double) s.worldSpaceMinimumScale * s.worldSpaceMinimumScale) {
             return false;
         }
         base.set(input.matrix(baseBone));
@@ -315,10 +350,13 @@ public final class RigidBodySimulation implements RigidBodySolver {
             }
         }
         boolean deferred = s.simulationTiming == RigidBodySimulationTiming.Deferred;
-        // a deferred World Space step is a frame old: it is drawn where it was against the character then (Unreal) — but
-        // not after a reset or a jump, which put the bodies where the character is now (Unreal sets the previous then, :698)
-        Matrix4d drawnFrom = worldToModel.set(deferred && worldSpace && hasLastSpace && !reset && !teleport
-                ? lastModelToWorld : modelToWorld).invertAffine();
+        // a deferred World Space step is a frame old: it is drawn where it was against the character then (Unreal) —
+        // but
+        // not after a reset or a jump, which put the bodies where the character is now (Unreal sets the previous then,
+        // :698)
+        Matrix4d drawnFrom = worldToModel
+                .set(deferred && worldSpace && hasLastSpace && !reset && !teleport ? lastModelToWorld : modelToWorld)
+                .invertAffine();
         lastSpace.set(space);
         lastModelToWorld.set(modelToWorld);
         hasLastSpace = true;
@@ -353,7 +391,8 @@ public final class RigidBodySimulation implements RigidBodySolver {
         settings.disableJoinedCollision = s.forceDisableCollisionBetweenConstraintBodies;
         Map<String, PhysicalMaterial> materials = feed.materials;
         settings.materials = materials::get;
-        PhysicsAssetInstance b = PhysicsAssetInstance.create(world, feed.asset, skeleton, input, modelToWorld, settings);
+        PhysicsAssetInstance b =
+                PhysicsAssetInstance.create(world, feed.asset, skeleton, input, modelToWorld, settings);
         bodies = b;
         builtFrom = feed.asset;
         builtOn = skeleton;
@@ -383,7 +422,9 @@ public final class RigidBodySimulation implements RigidBodySolver {
             LevelBodies.setPushedByEntities(b.body(i), meets && source.collideEntities);
             // Unreal's ParentBodyIndex: the nearest bone above with a body
             int parent = -1;
-            for (int joint = skeleton.joint(b.boneOf(i)).parent(); joint >= 0 && parent < 0; joint = skeleton.joint(joint).parent()) {
+            for (int joint = skeleton.joint(b.boneOf(i)).parent();
+                    joint >= 0 && parent < 0;
+                    joint = skeleton.joint(joint).parent()) {
                 parent = bodyOfJoint[joint];
             }
             parentBody[i] = parent;
@@ -405,7 +446,8 @@ public final class RigidBodySimulation implements RigidBodySolver {
         for (PhysicsConstraint constraint : asset.constraints) {
             if (constraint.childBone.equals(body.bone)) {
                 ConstraintProfile p = constraint.profile;
-                return p.linearXMotion == JointMotion.LOCKED && p.linearYMotion == JointMotion.LOCKED
+                return p.linearXMotion == JointMotion.LOCKED
+                        && p.linearYMotion == JointMotion.LOCKED
                         && p.linearZMotion == JointMotion.LOCKED;
             }
         }
@@ -431,7 +473,8 @@ public final class RigidBodySimulation implements RigidBodySolver {
     private void measureRefPoseLengths(PhysicsAssetInstance b) {
         for (int i = 0; i < b.bodyCount(); i++) {
             int parent = parentBody[i];
-            refPoseLength[i] = parent < 0 ? 0
+            refPoseLength[i] = parent < 0
+                    ? 0
                     : (float) b.body(i).position(p).distance(b.body(parent).position(q));
         }
     }
@@ -489,7 +532,8 @@ public final class RigidBodySimulation implements RigidBodySolver {
         }
     }
 
-    // ---- the world around (Enable World Geometry) ---------------------------------------------------------------------
+    // ---- the world around (Enable World Geometry)
+    // ---------------------------------------------------------------------
 
     /**
      * Unreal's {@code UpdateWorldGeometry} / {@code CollectWorldObjects}, on the game thread: what of the level the bodies
@@ -533,7 +577,9 @@ public final class RigidBodySimulation implements RigidBodySolver {
     private void gatherHeld(RigidBodySettings s, Feed feed, Level level, PhysicsAssetInstance b) {
         boolean blocks = false, entityKinds = false, rigid = false;
         float[] box = new float[6];
-        float[] around = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+        float[] around = {
+            Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE
+        };
         for (int i = 0; i < b.bodyCount(); i++) {
             PhysicsBody source = b.bodySource(i);
             if (!b.isSimulating(i) || !source.collisionEnabled) {
@@ -634,21 +680,32 @@ public final class RigidBodySimulation implements RigidBodySolver {
             return;
         }
         PhysicsWorld from = levelPhysics.world();
-        int found = from.overlapAABB(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ,
-                new QueryFilter(-1L, ~(CollisionCategories.TERRAIN | CollisionCategories.ENTITY)), overlaps);
+        int found = from.overlapAABB(
+                box.minX,
+                box.minY,
+                box.minZ,
+                box.maxX,
+                box.maxY,
+                box.maxZ,
+                new QueryFilter(-1L, ~(CollisionCategories.TERRAIN | CollisionCategories.ENTITY)),
+                overlaps);
         java.util.Set<Body> seen = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
         Vector3d at = new Vector3d();
         Quaternionf turn = new Quaternionf();
         Entity host = feed.host instanceof Entity entity ? entity : null;
         for (int i = 0; i < found; i++) {
             Shape shape = overlaps.shape(i);
-            // ⚠️ a sensor is a region, nothing to collide with — and the level's world holds every hurt box as one: a body
+            // ⚠️ a sensor is a region, nothing to collide with — and the level's world holds every hurt box as one: a
+            // body
             // was made for each and thrown away again, every frame
             Body source = shape == null || shape.isSensor() ? null : shape.body();
             // nor the host's own — a solid collider on it, its ragdoll — as its proxy is not: a skirt does not meet the
             // shield its own arm carries. Before `seen`, so a copy made of one is let go
-            if (source == null || !source.isValid() || host != null && LevelBodies.ignores(source, host)
-                    || !seen.add(source) || EntityProxies.entityOf(source) != null) {
+            if (source == null
+                    || !source.isValid()
+                    || host != null && LevelBodies.ignores(source, host)
+                    || !seen.add(source)
+                    || EntityProxies.entityOf(source) != null) {
                 continue;
             }
             source.renderPosition(feed.partialTick, at);
@@ -680,7 +737,10 @@ public final class RigidBodySimulation implements RigidBodySolver {
     /** A kinematic body of {@code source}'s shapes — those Box3D can make again from their numbers (not meshes). */
     @Nullable
     private Body copyOf(Body source, Vector3d at, Quaternionf turn) {
-        Body copy = world.createBody(new BodyDef().type(BodyType.KINEMATIC).position(at.x, at.y, at.z).rotation(turn)
+        Body copy = world.createBody(new BodyDef()
+                .type(BodyType.KINEMATIC)
+                .position(at.x, at.y, at.z)
+                .rotation(turn)
                 .name("level body"));
         Filter filter = new Filter();
         for (Shape shape : source.shapes()) {
@@ -690,8 +750,8 @@ public final class RigidBodySimulation implements RigidBodySolver {
             }
             shape.filter(filter);
             // a rigid body to the asset's bodies, whatever it is in the level
-            long category = filter.categoryBits & ~(CollisionCategories.TERRAIN | CollisionCategories.ENTITY
-                    | PhysicsAssetInstance.BODY_CATEGORY);
+            long category = filter.categoryBits
+                    & ~(CollisionCategories.TERRAIN | CollisionCategories.ENTITY | PhysicsAssetInstance.BODY_CATEGORY);
             ShapeDef def = new ShapeDef().filter(category == 0 ? 1L : category, PhysicsAssetInstance.BODY_CATEGORY, 0);
             def.enableContactEvents = false;
             copy.createShape(def, geometry);
@@ -728,23 +788,32 @@ public final class RigidBodySimulation implements RigidBodySolver {
     }
 
     private static boolean inside(float[] box, float[] cache) {
-        return box[0] >= cache[0] && box[1] >= cache[1] && box[2] >= cache[2]
-                && box[3] <= cache[3] && box[4] <= cache[4] && box[5] <= cache[5];
+        return box[0] >= cache[0]
+                && box[1] >= cache[1]
+                && box[2] >= cache[2]
+                && box[3] <= cache[3]
+                && box[4] <= cache[4]
+                && box[5] <= cache[5];
     }
 
     @Nullable
     private TerrainStreamer terrain;
+
     @Nullable
     private EntityProxies entities;
+
     private long entitiesTick = Long.MIN_VALUE;
+
     @Nullable
     private Object gatheredFrom;
+
     private final Map<Body, Body> copies = new IdentityHashMap<>();
     private final Overlaps overlaps = new Overlaps(64);
     private final float[] cached = new float[6];
     private boolean cachedValid;
 
-    // ---- the space ----------------------------------------------------------------------------------------------------
+    // ---- the space
+    // ----------------------------------------------------------------------------------------------------
 
     /** Unreal's {@code SpaceToWorldTransform}. */
     private static void spaceOf(RigidBodySimulationSpace kind, Matrix4d modelToWorld, Matrix4d base, Matrix4d dest) {
@@ -760,7 +829,8 @@ public final class RigidBodySimulation implements RigidBodySolver {
         Plan plan = this.plan;
         // Unreal's step: the frame's time, outliers cut, in steps near the average frame
         float simulated = Math.min(dt, MAX_STEP * MAX_STEPS);
-        rollingStep = rollingStep < 0 ? Math.min(simulated, MAX_STEP)
+        rollingStep = rollingStep < 0
+                ? Math.min(simulated, MAX_STEP)
                 : Math.min(rollingStep + (simulated - rollingStep) / ROLLING_STEPS, MAX_STEP);
         plan.steps = Math.max(1, Math.min(MAX_STEPS, Math.round(simulated / rollingStep)));
         plan.step = simulated / plan.steps;
@@ -787,7 +857,10 @@ public final class RigidBodySimulation implements RigidBodySolver {
         space.getTranslation(plan.spaceOrigin);
 
         // the character's moving, once a tick
-        Vector3d linear = new Vector3d(), angular = new Vector3d(), linearAcc = new Vector3d(), angularAcc = new Vector3d();
+        Vector3d linear = new Vector3d(),
+                angular = new Vector3d(),
+                linearAcc = new Vector3d(),
+                angularAcc = new Vector3d();
         hostMotion(feed, linear, angular, linearAcc, angularAcc);
 
         // transferred speeds go in on the first step after a reset, and then nothing else does (Unreal :713-777)
@@ -808,7 +881,8 @@ public final class RigidBodySimulation implements RigidBodySolver {
             Vector3d a = plan.legacyAcceleration;
             Vector3d v = spaceTurn.transformInverse(new Vector3d(linear).negate());
             Vector3d acc = spaceTurn.transformInverse(new Vector3d(linearAcc).negate());
-            a.set(v.x * s.componentLinearVelScale.x + acc.x * s.componentLinearAccScale.x,
+            a.set(
+                    v.x * s.componentLinearVelScale.x + acc.x * s.componentLinearAccScale.x,
                     v.y * s.componentLinearVelScale.y + acc.y * s.componentLinearAccScale.y,
                     v.z * s.componentLinearVelScale.z + acc.z * s.componentLinearAccScale.z);
             Vector3f clamp = s.componentAppliedLinearAccClamp;
@@ -831,9 +905,13 @@ public final class RigidBodySimulation implements RigidBodySolver {
             return;
         }
         if (worldSpace) {
-            plan.linearVelocity.set(s.simSpaceExternalLinearVelocity.x, s.simSpaceExternalLinearVelocity.y,
+            plan.linearVelocity.set(
+                    s.simSpaceExternalLinearVelocity.x,
+                    s.simSpaceExternalLinearVelocity.y,
                     s.simSpaceExternalLinearVelocity.z);
-            plan.angularVelocity.set(s.simSpaceExternalAngularVelocity.x, s.simSpaceExternalAngularVelocity.y,
+            plan.angularVelocity.set(
+                    s.simSpaceExternalAngularVelocity.x,
+                    s.simSpaceExternalAngularVelocity.y,
                     s.simSpaceExternalAngularVelocity.z);
             return;
         }
@@ -843,9 +921,15 @@ public final class RigidBodySimulation implements RigidBodySolver {
         linear.y *= s.simSpaceVelocityScaleZ;
         linearAcc.y *= s.simSpaceVelocityScaleZ;
         clampLength(linear, s.simSpaceMaxLinearVelocity)
-                .add(s.simSpaceExternalLinearVelocity.x, s.simSpaceExternalLinearVelocity.y, s.simSpaceExternalLinearVelocity.z);
+                .add(
+                        s.simSpaceExternalLinearVelocity.x,
+                        s.simSpaceExternalLinearVelocity.y,
+                        s.simSpaceExternalLinearVelocity.z);
         clampLength(angular, s.simSpaceMaxAngularVelocity)
-                .add(s.simSpaceExternalAngularVelocity.x, s.simSpaceExternalAngularVelocity.y, s.simSpaceExternalAngularVelocity.z);
+                .add(
+                        s.simSpaceExternalAngularVelocity.x,
+                        s.simSpaceExternalAngularVelocity.y,
+                        s.simSpaceExternalAngularVelocity.z);
         clampLength(linearAcc, s.simSpaceMaxLinearAcceleration);
         clampLength(angularAcc, s.simSpaceMaxAngularAcceleration);
         double alpha = s.simSpaceWorldAlpha;
@@ -927,6 +1011,7 @@ public final class RigidBodySimulation implements RigidBodySolver {
 
     /** The base bone's own moving this evaluation, model space */
     private final Vector3d baseVelocity = new Vector3d();
+
     private final Vector3d baseSpin = new Vector3d();
     private final Vector3d baseAcceleration = new Vector3d();
     private final Vector3d baseSpinAcceleration = new Vector3d();
@@ -945,8 +1030,11 @@ public final class RigidBodySimulation implements RigidBodySolver {
         Vector3d omega = new Vector3d(angular);
         Vector3d alpha = new Vector3d(angularAcc);
         // a = a_c + α×r + ω×(ω×r) + 2ω×v_b + a_b
-        linearAcc.add(alpha.cross(offset, new Vector3d())).add(omega.cross(omega.cross(offset, new Vector3d()), new Vector3d()))
-                .add(omega.cross(v, new Vector3d()).mul(2)).add(a);
+        linearAcc
+                .add(alpha.cross(offset, new Vector3d()))
+                .add(omega.cross(omega.cross(offset, new Vector3d()), new Vector3d()))
+                .add(omega.cross(v, new Vector3d()).mul(2))
+                .add(a);
         // v = v_c + ω×r + v_b
         linear.add(omega.cross(offset, new Vector3d())).add(v);
         // α = α_c + α_b + ω×ω_b, ω = ω_c + ω_b
@@ -990,9 +1078,15 @@ public final class RigidBodySimulation implements RigidBodySolver {
         for (int i = 0; i < b.bodyCount(); i++) {
             simulated += b.isSimulating(i) ? 1 : 0;
         }
-        stats = new Stats(b.bodyCount(), simulated, plan.steps, (System.nanoTime() - started) / 1e6f,
-                pending != null, terrain == null ? 0 : terrain.grid().sectionCount(),
-                entities == null ? 0 : entities.proxyCount(), copies.size());
+        stats = new Stats(
+                b.bodyCount(),
+                simulated,
+                plan.steps,
+                (System.nanoTime() - started) / 1e6f,
+                pending != null,
+                terrain == null ? 0 : terrain.grid().sectionCount(),
+                entities == null ? 0 : entities.proxyCount(),
+                copies.size());
     }
 
     /**
@@ -1024,8 +1118,15 @@ public final class RigidBodySimulation implements RigidBodySolver {
                 }
                 Body body = b.body(i);
                 float each = force.ignoreMass() ? force.strength() : (float) (force.strength() * mass[i] / total);
-                if (!RadialPushes.push(body.worldCenter(centre), force.x(), force.y(), force.z(), force.radius(), each,
-                        force.linear(), push)) {
+                if (!RadialPushes.push(
+                        body.worldCenter(centre),
+                        force.x(),
+                        force.y(),
+                        force.z(),
+                        force.radius(),
+                        each,
+                        force.linear(),
+                        push)) {
                     continue;
                 }
                 push.mul((force.ignoreMass() ? mass[i] : 1) * (force.impulse() ? 1 : TICK_SECONDS));
@@ -1048,7 +1149,8 @@ public final class RigidBodySimulation implements RigidBodySolver {
             force.set(plan.externalForce.x, plan.externalForce.y, plan.externalForce.z);
             torque.zero();
             if (plan.legacy) {
-                force.add(plan.spaceTurn.transform(t.set(plan.legacyAcceleration).mul(mass)));
+                force.add(
+                        plan.spaceTurn.transform(t.set(plan.legacyAcceleration).mul(mass)));
             }
             if (plan.spaceForces) {
                 PhysicsBody source = b.bodySource(i);
@@ -1059,7 +1161,9 @@ public final class RigidBodySimulation implements RigidBodySolver {
                 Vector3d w = plan.angularVelocity;
                 Vector3d wxr = w.cross(r, new Vector3d());
                 acc.set(plan.linearAcceleration)
-                        .add(plan.drag.x * (v.x + plan.linearVelocity.x + wxr.x), plan.drag.y * (v.y + plan.linearVelocity.y + wxr.y),
+                        .add(
+                                plan.drag.x * (v.x + plan.linearVelocity.x + wxr.x),
+                                plan.drag.y * (v.y + plan.linearVelocity.y + wxr.y),
                                 plan.drag.z * (v.z + plan.linearVelocity.z + wxr.z))
                         .add(w.cross(v, new Vector3d()).mul(2 * CORIOLIS))
                         .add(w.cross(wxr, new Vector3d()).mul(CENTRIFUGAL))
@@ -1067,7 +1171,8 @@ public final class RigidBodySimulation implements RigidBodySolver {
                 // and the body's own damping pulls towards the space's speed backwards, by DampingAlpha
                 acc.negate().add(t.set(plan.linearVelocity).mul(-plan.dampingAlpha * source.linearDamping));
                 force.add(plan.spaceTurn.transform(acc.mul(mass)));
-                t.set(plan.angularAcceleration).negate()
+                t.set(plan.angularAcceleration)
+                        .negate()
                         .add(new Vector3d(plan.angularVelocity).mul(-plan.dampingAlpha * source.angularDamping));
                 inertiaTimes(body, i, plan.spaceTurn.transform(t), torque);
             }
@@ -1083,16 +1188,19 @@ public final class RigidBodySimulation implements RigidBodySolver {
     /** The torque that turns body {@code i} at {@code acceleration} (world): its inertia, turned as it is. */
     private void inertiaTimes(Body body, int i, Vector3d acceleration, Vector3d dest) {
         body.rotation(qf);
-        Vector3f local = qf.transformInverse(new Vector3f((float) acceleration.x, (float) acceleration.y, (float) acceleration.z));
+        Vector3f local = qf.transformInverse(
+                new Vector3f((float) acceleration.x, (float) acceleration.y, (float) acceleration.z));
         inertia[i].transform(local);
         qf.transform(local);
         dest.add(local.x, local.y, local.z);
     }
 
-    // ---- writing back ---------------------------------------------------------------------------------------------------
+    // ---- writing back
+    // ---------------------------------------------------------------------------------------------------
 
     /** The simulated bodies' bones into {@code out}, model space, at the scale the animation has them (Unreal :893-980). */
-    private void writeBack(RigidBodySettings s, PhysicsAssetInstance b, ModelPose input, Matrix4d worldToModel, BoneTransforms out) {
+    private void writeBack(
+            RigidBodySettings s, PhysicsAssetInstance b, ModelPose input, Matrix4d worldToModel, BoneTransforms out) {
         Vector3d position = new Vector3d(), parentAt = new Vector3d();
         Vector3d scale = new Vector3d();
         for (int i = 0; i < b.bodyCount(); i++) {
@@ -1126,7 +1234,8 @@ public final class RigidBodySimulation implements RigidBodySolver {
         }
     }
 
-    // ---- reading -----------------------------------------------------------------------------------------------------
+    // ---- reading
+    // -----------------------------------------------------------------------------------------------------
 
     @Override
     public Stats stats() {

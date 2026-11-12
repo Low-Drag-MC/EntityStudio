@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * Which way a producer asks the body to face, and the one memory that decision is allowed to have —
@@ -64,7 +64,7 @@ class OrientationPolicyTest {
     @Test
     void toMovementFacesAVelocityInputToo() {
         MoveIntentBuilder going = asking(0f, 0f, 0f);
-        going.moveVelocity(-3f, 0f, 0f);   // west
+        going.moveVelocity(-3f, 0f, 0f); // west
         new OrientationPolicy().apply(going, TO_MOVEMENT, MAINTAIN);
         assertDirection(-1f, 0f, 0f, intent(going), "faces the way the velocity goes");
     }
@@ -95,8 +95,7 @@ class OrientationPolicyTest {
 
         MoveIntentBuilder released = asking(0f, 0f, 0f);
         policy.apply(released, TO_MOVEMENT, MAINTAIN);
-        assertTrue(intent(released).lengthSquared() > 0.5f,
-                "letting go must not read as 'no intent'");
+        assertTrue(intent(released).lengthSquared() > 0.5f, "letting go must not read as 'no intent'");
         assertDirection(wanted.x, wanted.y, wanted.z, intent(released), "the same direction");
     }
 
@@ -124,9 +123,12 @@ class OrientationPolicyTest {
         MoveIntentBuilder going = new MoveIntentBuilder();
         going.reset(0f, 0f);
         going.look(75f, 0f);
-        going.move(0f, 1f);   // pushing left, while looking somewhere else entirely
+        going.move(0f, 1f); // pushing left, while looking somewhere else entirely
         new OrientationPolicy().apply(going, TO_MOVEMENT, MAINTAIN);
-        assertEquals(-15f, yawOf(intent(going)), 1e-3f,
+        assertEquals(
+                -15f,
+                yawOf(intent(going)),
+                1e-3f,
                 "left of a look direction of 75 is 75 - 90: the direction of travel");
 
         MoveIntentBuilder looking = new MoveIntentBuilder();
@@ -134,8 +136,8 @@ class OrientationPolicyTest {
         looking.look(75f, 0f);
         looking.move(0f, 1f);
         new OrientationPolicy().apply(looking, TO_CAMERA, MAINTAIN);
-        assertEquals(75f, yawOf(intent(looking)), 1e-3f,
-                "the control rotation itself, however the body is being pushed");
+        assertEquals(
+                75f, yawOf(intent(looking)), 1e-3f, "the control rotation itself, however the body is being pushed");
     }
 
     /**
@@ -147,7 +149,7 @@ class OrientationPolicyTest {
     void facingTheCameraCarriesItsPitch() {
         MoveIntentBuilder looking = new MoveIntentBuilder();
         looking.reset(0f, 0f);
-        looking.look(0f, -30f);   // looking up
+        looking.look(0f, -30f); // looking up
         looking.move(1f, 0f);
         new OrientationPolicy().apply(looking, TO_CAMERA, MAINTAIN);
         assertEquals(-30f, Orientation.pitchOf(intent(looking).y), 1e-3f);
@@ -163,7 +165,7 @@ class OrientationPolicyTest {
     @Test
     void facingTheCameraFallsBackToTheTravelWhenNobodyIsLooking() {
         MoveIntentBuilder mob = new MoveIntentBuilder();
-        mob.reset(0f, 0f);          // no look() call: MoveFlags.LOOK stays clear
+        mob.reset(0f, 0f); // no look() call: MoveFlags.LOOK stays clear
         mob.move(0f, 1f);
         new OrientationPolicy().apply(mob, TO_CAMERA, MAINTAIN);
         assertEquals(-90f, yawOf(intent(mob)), 1e-3f, "it faces where it walks");
@@ -187,8 +189,7 @@ class OrientationPolicyTest {
         MoveIntentBuilder frozen = asking(0f, 1f, 0f);
         frozen.orientToNothing();
         policy.apply(frozen, TO_MOVEMENT, MAINTAIN);
-        assertEquals(0f, intent(frozen).lengthSquared(),
-                "'do not turn' must not be mistaken for 'no opinion'");
+        assertEquals(0f, intent(frozen).lengthSquared(), "'do not turn' must not be mistaken for 'no opinion'");
     }
 
     /** Forgetting is what a driver letting go looks like: the memory must not outlive them. */

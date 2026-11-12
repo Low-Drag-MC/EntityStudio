@@ -1,5 +1,16 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprintUnresolved;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.montageSlotBlueprint;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
@@ -39,6 +50,10 @@ import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.lowdraglib2.Platform;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -51,22 +66,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.function.Supplier;
-
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprintUnresolved;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.montageSlotBlueprint;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 
 /**
  * <b>What an ability puts into the effects it makes, from its grant</b> — doc 33 §36.1 (36a): its asset tags, its grant's
@@ -86,11 +85,10 @@ public final class AbilityGrantSourceGameTest {
     private static final GameplayTag OTHER_NUMBER = GameplayTag.of("test.source.other_number");
 
     /** Lasting, and changing nothing: there to be looked at, context and all. */
-    private static final EffectDef STAIN = GameplayEffects.define(EffectDef.builder("estest:source_stain")
-            .lasting(30f).build());
+    private static final EffectDef STAIN = GameplayEffects.define(
+            EffectDef.builder("estest:source_stain").lasting(30f).build());
 
-    private AbilityGrantSourceGameTest() {
-    }
+    private AbilityGrantSourceGameTest() {}
 
     /** Something a grant came from that owns tags — Unreal's object implementing {@code IGameplayTagAssetInterface}. */
     private record Tagged(GameplayTag owned) implements GameplayTagAssetInterface {
@@ -125,41 +123,67 @@ public final class AbilityGrantSourceGameTest {
         List<String> editing = new ArrayList<>();
         AbilityDef def = ability("carries", tagged(ASSET), () -> new GameplayAbility() {
             @Override
-            public void onActivate(AbilityActivation run) {
-            }
+            public void onActivate(AbilityActivation run) {}
 
             @Override
             public void editSpecValues(AbilityActivation run, EffectSpec spec) {
-                editing.add(spec.sourceSpecTags().hasTagExact(ASSET) + " " + spec.callerMagnitudes().get(NUMBER));
+                editing.add(spec.sourceSpecTags().hasTagExact(ASSET) + " "
+                        + spec.callerMagnitudes().get(NUMBER));
             }
         });
         Tagged source = new Tagged(OWNED);
         AbilitySystemComponent system = body();
-        int handle = system.grantAbility(AbilitySpec.Grant.of(def).withLevel(2).withSourceObject(source)
+        int handle = system.grantAbility(AbilitySpec.Grant.of(def)
+                .withLevel(2)
+                .withSourceObject(source)
                 .withDynamicSpecSourceTags(GameplayTagContainer.of(DYNAMIC))
                 .withSetByCallerTagMagnitudes(Map.of(NUMBER, 7f)));
         assertTrue(helper, "it starts", system.tryActivateAbility(handle));
         AbilityActivation run = system.activation(handle);
 
         EffectSpec made = run.makeOutgoingGameplayEffectSpec(STAIN, 1, run.makeEffectContext());
-        assertTrue(helper, "⭐ the ability's asset tags, as its source's", made.sourceSpecTags().hasTagExact(ASSET));
-        assertTrue(helper, "⭐ the grant's dynamic source tags", made.sourceSpecTags().hasTagExact(DYNAMIC));
-        assertTrue(helper, "⭐ the source object's own tags", made.sourceSpecTags().hasTagExact(OWNED));
-        assertTrue(helper, "what a requirement on the source reads", made.aggregatedSourceTags().hasTagExact(DYNAMIC));
+        assertTrue(
+                helper,
+                "⭐ the ability's asset tags, as its source's",
+                made.sourceSpecTags().hasTagExact(ASSET));
+        assertTrue(
+                helper,
+                "⭐ the grant's dynamic source tags",
+                made.sourceSpecTags().hasTagExact(DYNAMIC));
+        assertTrue(
+                helper, "⭐ the source object's own tags", made.sourceSpecTags().hasTagExact(OWNED));
+        assertTrue(
+                helper,
+                "what a requirement on the source reads",
+                made.aggregatedSourceTags().hasTagExact(DYNAMIC));
         assertEq(helper, "⭐ the grant's numbers", 7f, made.callerMagnitudes().get(NUMBER));
         assertTrue(helper, "⭐ and where it came from", made.context().sourceObject() == source);
         assertEq(helper, "⭐ all of it already there for Edit Spec Values", List.of("true 7.0"), editing);
-        assertTrue(helper, "the ability's own context says so too", run.makeEffectContext().sourceObject() == source
-                && run.getContextFromOwner(null).sourceObject() == source);
-        assertTrue(helper, "and its graph's", system.scriptEffectContext(ScriptContext.of(system.owner(), system, 0f,
-                null, run)).sourceObject() == source);
+        assertTrue(
+                helper,
+                "the ability's own context says so too",
+                run.makeEffectContext().sourceObject() == source
+                        && run.getContextFromOwner(null).sourceObject() == source);
+        assertTrue(
+                helper,
+                "and its graph's",
+                system.scriptEffectContext(ScriptContext.of(system.owner(), system, 0f, null, run))
+                                .sourceObject()
+                        == source);
 
         system.clearAbility(handle);
         EffectSpec orphaned = run.makeOutgoingGameplayEffectSpec(STAIN, 1, run.makeEffectContext());
-        assertTrue(helper, "⭐ its grant gone: the ability's own tags only", orphaned.sourceSpecTags().hasTagExact(ASSET)
-                && !orphaned.sourceSpecTags().hasTagExact(DYNAMIC) && !orphaned.sourceSpecTags().hasTagExact(OWNED));
-        assertTrue(helper, "no numbers, no source", orphaned.callerMagnitudes().get(NUMBER) == null
-                && orphaned.context().sourceObject() == null);
+        assertTrue(
+                helper,
+                "⭐ its grant gone: the ability's own tags only",
+                orphaned.sourceSpecTags().hasTagExact(ASSET)
+                        && !orphaned.sourceSpecTags().hasTagExact(DYNAMIC)
+                        && !orphaned.sourceSpecTags().hasTagExact(OWNED));
+        assertTrue(
+                helper,
+                "no numbers, no source",
+                orphaned.callerMagnitudes().get(NUMBER) == null
+                        && orphaned.context().sourceObject() == null);
         helper.succeed();
     }
 
@@ -174,12 +198,11 @@ public final class AbilityGrantSourceGameTest {
     public static void aJavaAbilityAddsToWhatItsSpecsCarry(GameTestHelper helper) {
         AbilityDef def = ability("overrides", tagged(ASSET), () -> new GameplayAbility() {
             @Override
-            public void onActivate(AbilityActivation run) {
-            }
+            public void onActivate(AbilityActivation run) {}
 
             @Override
-            public void applyAbilityTagsToGameplayEffectSpec(AbilityActivation run, EffectSpec spec,
-                                                             @Nullable AbilitySpec grant) {
+            public void applyAbilityTagsToGameplayEffectSpec(
+                    AbilityActivation run, EffectSpec spec, @Nullable AbilitySpec grant) {
                 GameplayAbility.super.applyAbilityTagsToGameplayEffectSpec(run, spec, grant);
                 spec.sourceSpecTags().add(EXTRA);
                 spec.setByCaller(OTHER_NUMBER, 3f);
@@ -191,10 +214,20 @@ public final class AbilityGrantSourceGameTest {
         system.tryActivateAbility(handle);
         AbilityActivation run = system.activation(handle);
         EffectSpec made = run.makeOutgoingGameplayEffectSpec(STAIN, 1, run.makeEffectContext());
-        assertTrue(helper, "⭐ what it adds", made.sourceSpecTags().hasTagExact(EXTRA) && made.sourceSpecTags().hasTagExact(ASSET));
+        assertTrue(
+                helper,
+                "⭐ what it adds",
+                made.sourceSpecTags().hasTagExact(EXTRA)
+                        && made.sourceSpecTags().hasTagExact(ASSET));
         assertEq(helper, "the grant's numbers", 7f, made.callerMagnitudes().get(NUMBER));
-        assertTrue(helper, "⭐ and a number it put in is replaced, as Unreal's is", made.callerMagnitudes().get(OTHER_NUMBER) == null);
-        assertEq(helper, "⭐ but not a named one: Unreal replaces the tag numbers only", 5f,
+        assertTrue(
+                helper,
+                "⭐ and a number it put in is replaced, as Unreal's is",
+                made.callerMagnitudes().get(OTHER_NUMBER) == null);
+        assertEq(
+                helper,
+                "⭐ but not a named one: Unreal replaces the tag numbers only",
+                5f,
                 made.callerMagnitudes().getByName("kept"));
         helper.succeed();
     }
@@ -207,26 +240,37 @@ public final class AbilityGrantSourceGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anEffectsGrantComesFromWhatTheEffectCameFrom(GameTestHelper helper) {
-        AbilityDef granted = ability("from_effect", AbilitySettings.NONE, () -> run -> {
-        });
-        EffectDef granting = GameplayEffects.define(EffectDef.builder("estest:source_granting").lasting(30f)
-                .component(new EffectComponents.GrantAbilities(List.of(
-                        EffectComponents.GrantAbilities.AbilityGrant.of(granted.id()))))
+        AbilityDef granted = ability("from_effect", AbilitySettings.NONE, () -> run -> {});
+        EffectDef granting = GameplayEffects.define(EffectDef.builder("estest:source_granting")
+                .lasting(30f)
+                .component(new EffectComponents.GrantAbilities(
+                        List.of(EffectComponents.GrantAbilities.AbilityGrant.of(granted.id()))))
                 .build());
         Tagged source = new Tagged(OWNED);
         AbilitySystemComponent system = body();
-        system.applyEffect(new EffectSpec(granting, 1, EffectContext.NONE.withSourceObject(source), null)
-                .setByCaller(NUMBER, 3f).setByCallerName("named", 4f), 0);
+        system.applyEffect(
+                new EffectSpec(granting, 1, EffectContext.NONE.withSourceObject(source), null)
+                        .setByCaller(NUMBER, 3f)
+                        .setByCallerName("named", 4f),
+                0);
         AbilitySpec grant = system.abilityNamed(granted.id());
         assertTrue(helper, "the effect granted it", grant != null);
         assertTrue(helper, "⭐ from the effect's source", grant.sourceObject() == source);
-        assertEq(helper, "⭐ with its tag numbers, not its named ones", Map.of(NUMBER, 3f), Map.copyOf(grant.setByCallerTagMagnitudes()));
+        assertEq(
+                helper,
+                "⭐ with its tag numbers, not its named ones",
+                Map.of(NUMBER, 3f),
+                Map.copyOf(grant.setByCallerTagMagnitudes()));
         system.tryActivateAbility(grant.handle());
         AbilityActivation run = system.activation(grant.handle());
         assertTrue(helper, "⭐ Get Current Source Object", run.getCurrentSourceObject() == source);
-        assertTrue(helper, "⭐ Get Source Object Non Instanced, through the actor info",
+        assertTrue(
+                helper,
+                "⭐ Get Source Object Non Instanced, through the actor info",
                 run.getSourceObjectNonInstanced(grant.handle(), run.getActorInfo()) == source);
-        assertTrue(helper, "nothing for a grant it has not got, or no actor info",
+        assertTrue(
+                helper,
+                "nothing for a grant it has not got, or no actor info",
                 run.getSourceObjectNonInstanced(9999, run.getActorInfo()) == null
                         && run.getSourceObjectNonInstanced(grant.handle(), null) == null);
         helper.succeed();
@@ -241,10 +285,10 @@ public final class AbilityGrantSourceGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theOwnersClientIsToldTheGrantsSource(GameTestHelper helper) {
-        AbilityDef def = ability("told", AbilitySettings.NONE, () -> run -> {
-        });
+        AbilityDef def = ability("told", AbilitySettings.NONE, () -> run -> {});
         AbilitySystemComponent system = body();
-        int sword = system.grantAbility(AbilitySpec.Grant.of(def).withSourceObject(Items.DIAMOND_SWORD)
+        int sword = system.grantAbility(AbilitySpec.Grant.of(def)
+                .withSourceObject(Items.DIAMOND_SWORD)
                 .withDynamicSpecSourceTags(GameplayTagContainer.of(DYNAMIC))
                 .withSetByCallerTagMagnitudes(Map.of(NUMBER, 7f)));
         int plain = system.grantAbility(AbilitySpec.Grant.of(def).withSourceObject(new Object()));
@@ -252,9 +296,18 @@ public final class AbilityGrantSourceGameTest {
         tell(system, owner);
         AbilitySpec told = owner.ability(sword);
         assertTrue(helper, "⭐ its source object", told.sourceObject() == Items.DIAMOND_SWORD);
-        assertTrue(helper, "⭐ its dynamic source tags", told.dynamicSpecSourceTags().hasTagExact(DYNAMIC));
-        assertTrue(helper, "⭐ not its numbers, as Unreal's are not sent", told.setByCallerTagMagnitudes().isEmpty());
-        assertTrue(helper, "what cannot cross arrives as nothing", owner.ability(plain).sourceObject() == null);
+        assertTrue(
+                helper,
+                "⭐ its dynamic source tags",
+                told.dynamicSpecSourceTags().hasTagExact(DYNAMIC));
+        assertTrue(
+                helper,
+                "⭐ not its numbers, as Unreal's are not sent",
+                told.setByCallerTagMagnitudes().isEmpty());
+        assertTrue(
+                helper,
+                "what cannot cross arrives as nothing",
+                owner.ability(plain).sourceObject() == null);
 
         AbilitySpec spec = system.ability(sword);
         List<Integer> dirtied = new ArrayList<>();
@@ -266,10 +319,15 @@ public final class AbilityGrantSourceGameTest {
         assertTrue(helper, "⭐ marking it changed has the owner's client sent it", system.isStateDirty());
         assertEq(helper, "and is heard", List.of(sword), dirtied);
         tell(system, owner);
-        assertTrue(helper, "⭐ a change to them is told too", owner.ability(sword).dynamicSpecSourceTags().hasTagExact(EXTRA)
-                && owner.ability(sword).sourceObject() == Items.BOW && owner.ability(sword) == told);
+        assertTrue(
+                helper,
+                "⭐ a change to them is told too",
+                owner.ability(sword).dynamicSpecSourceTags().hasTagExact(EXTRA)
+                        && owner.ability(sword).sourceObject() == Items.BOW
+                        && owner.ability(sword) == told);
 
-        int stain = system.applyEffect(new EffectSpec(STAIN, 1, EffectContext.NONE.withSourceObject(Items.STICK), null), 0);
+        int stain =
+                system.applyEffect(new EffectSpec(STAIN, 1, EffectContext.NONE.withSourceObject(Items.STICK), null), 0);
         tell(system, owner);
         ActiveEffect copy = null;
         for (ActiveEffect effect : owner.effects().list()) {
@@ -277,8 +335,10 @@ public final class AbilityGrantSourceGameTest {
                 copy = effect;
             }
         }
-        assertTrue(helper, "⭐ an effect's context brings its source object across", stain > 0 && copy != null
-                && copy.spec().context().sourceObject() == Items.STICK);
+        assertTrue(
+                helper,
+                "⭐ an effect's context brings its source object across",
+                stain > 0 && copy != null && copy.spec().context().sourceObject() == Items.STICK);
         helper.succeed();
     }
 
@@ -303,14 +363,21 @@ public final class AbilityGrantSourceGameTest {
 
         assertTrue(helper, "⭐ an entity", NetObjects.read(NetObjects.write(pig), level) == pig);
         assertTrue(helper, "⭐ an item", NetObjects.read(NetObjects.write(Items.BOW), level) == Items.BOW);
-        assertTrue(helper, "⭐ an object of an entity's tree", hand != null
-                && NetObjects.read(NetObjects.write(hand), level) == hand);
+        assertTrue(
+                helper,
+                "⭐ an object of an entity's tree",
+                hand != null && NetObjects.read(NetObjects.write(hand), level) == hand);
         assertTrue(helper, "⭐ a component of one", NetObjects.read(NetObjects.write(component), level) == component);
         assertTrue(helper, "an item stack does not cross", NetObjects.write(new ItemStack(Items.BOW)) == null);
         assertTrue(helper, "nor anything else", NetObjects.write(new Object()) == null);
         GameplayCueParameters told = GameplayCueParameters.of(EffectContext.NONE.withSourceObject(Items.BOW));
-        assertTrue(helper, "⭐ a cue's context brings its source across",
-                GameplayCueParameters.read(told.write(level), level, null).effectContext().sourceObject() == Items.BOW);
+        assertTrue(
+                helper,
+                "⭐ a cue's context brings its source across",
+                GameplayCueParameters.read(told.write(level), level, null)
+                                .effectContext()
+                                .sourceObject()
+                        == Items.BOW);
         CompoundTag gone = NetObjects.write(pig);
         pig.discard();
         assertTrue(helper, "an entity no longer there is found as nothing", NetObjects.read(gone, level) == null);
@@ -340,26 +407,46 @@ public final class AbilityGrantSourceGameTest {
         PrefabInstance right = ESEntityRuntime.instance(pig, "second");
         ESObject leftBlade = left == null ? null : left.root().findByPath("blade");
         ESObject rightBlade = right == null ? null : right.root().findByPath("blade");
-        assertTrue(helper, "both mounted, with the same ids", leftBlade != null && rightBlade != null
-                && leftBlade != rightBlade && leftBlade.uuid().equals(rightBlade.uuid()));
+        assertTrue(
+                helper,
+                "both mounted, with the same ids",
+                leftBlade != null
+                        && rightBlade != null
+                        && leftBlade != rightBlade
+                        && leftBlade.uuid().equals(rightBlade.uuid()));
         var level = helper.getLevel();
-        assertTrue(helper, "⭐ each object is found in its own mount",
+        assertTrue(
+                helper,
+                "⭐ each object is found in its own mount",
                 NetObjects.read(NetObjects.write(rightBlade), level) == rightBlade
                         && NetObjects.read(NetObjects.write(leftBlade), level) == leftBlade);
         ColliderComponent leftEdge = leftBlade.getComponent(ColliderComponent.class);
         ColliderComponent rightEdge = rightBlade.getComponent(ColliderComponent.class);
-        assertTrue(helper, "⭐ and each component", rightEdge != null && leftEdge != null
-                && NetObjects.read(NetObjects.write(rightEdge), level) == rightEdge
-                && NetObjects.read(NetObjects.write(leftEdge), level) == leftEdge);
+        assertTrue(
+                helper,
+                "⭐ and each component",
+                rightEdge != null
+                        && leftEdge != null
+                        && NetObjects.read(NetObjects.write(rightEdge), level) == rightEdge
+                        && NetObjects.read(NetObjects.write(leftEdge), level) == leftEdge);
 
         CompoundTag hit = new CompoundTag();
         TargetDataTypes.writeHit(HitResult.found(pig, rightEdge, Vec3.ZERO, null, true), hit);
-        assertTrue(helper, "⭐ the volume a hit met", TargetDataTypes.readHit(hit, level).volume() == rightEdge);
+        assertTrue(
+                helper,
+                "⭐ the volume a hit met",
+                TargetDataTypes.readHit(hit, level).volume() == rightEdge);
         CompoundTag aim = new CompoundTag();
         TargetDataTypes.writeLocation(TargetingLocation.of(rightBlade), aim);
-        assertTrue(helper, "⭐ a place aimed from", TargetDataTypes.readLocation(aim, level).object() == rightBlade);
-        CompoundTag cue = GameplayCueParameters.NONE.withTargetAttachComponent(rightBlade).write(level);
-        assertTrue(helper, "⭐ and what a cue plays on, read by the other mount's body",
+        assertTrue(
+                helper,
+                "⭐ a place aimed from",
+                TargetDataTypes.readLocation(aim, level).object() == rightBlade);
+        CompoundTag cue =
+                GameplayCueParameters.NONE.withTargetAttachComponent(rightBlade).write(level);
+        assertTrue(
+                helper,
+                "⭐ and what a cue plays on, read by the other mount's body",
                 GameplayCueParameters.read(cue, level, leftBlade).targetAttachComponent() == rightBlade);
         helper.succeed();
     }
@@ -375,8 +462,7 @@ public final class AbilityGrantSourceGameTest {
     public static void aSourceThatGoesIsGoneAndWhatWasSentStays(GameTestHelper helper) {
         buildFloor(helper);
         Entity pig = pig(helper, new BlockPos(1, 2, 1));
-        AbilityDef def = ability("goes", AbilitySettings.NONE, () -> run -> {
-        });
+        AbilityDef def = ability("goes", AbilitySettings.NONE, () -> run -> {});
         AbilitySystemComponent system = body();
         int handle = system.grantAbility(def, 1, AbilitySpec.NO_INPUT, pig);
         EffectContext context = EffectContext.NONE.withSourceObject(pig);
@@ -386,25 +472,38 @@ public final class AbilityGrantSourceGameTest {
         long fields = schema.netMask() | schema.ownerMask();
         system.settleState();
         schema.capture(system, fields, shadow, new ESStateBytes());
-        assertTrue(helper, "the source, while it is there", system.ability(handle).sourceObject() == pig
-                && context.sourceObject() == pig);
+        assertTrue(
+                helper,
+                "the source, while it is there",
+                system.ability(handle).sourceObject() == pig && context.sourceObject() == pig);
 
         pig.discard();
-        assertTrue(helper, "⭐ gone as it is removed, not when it is collected",
+        assertTrue(
+                helper,
+                "⭐ gone as it is removed, not when it is collected",
                 system.ability(handle).sourceObject() == null && context.sourceObject() == null);
         system.settleState();
-        assertEq(helper, "⭐ and nothing sent of it changed", 0L, schema.capture(system, fields, shadow, new ESStateBytes()));
+        assertEq(
+                helper,
+                "⭐ and nothing sent of it changed",
+                0L,
+                schema.capture(system, fields, shadow, new ESStateBytes()));
 
         // another body's ability system, and the object it sits on: gone as their tree is thrown away
         AbilitySystemComponent wearer = body();
         int fromComponent = system.grantAbility(def, 1, AbilitySpec.NO_INPUT, wearer);
         int fromObject = system.grantAbility(def, 1, AbilitySpec.NO_INPUT, wearer.owner());
-        assertTrue(helper, "a component and an object, while their tree is there",
+        assertTrue(
+                helper,
+                "a component and an object, while their tree is there",
                 system.ability(fromComponent).sourceObject() == wearer
                         && system.ability(fromObject).sourceObject() == wearer.owner());
         wearer.owner().tree().destroy();
-        assertTrue(helper, "⭐ a component or an object is gone as its tree is destroyed, as Unreal's actor's components are",
-                system.ability(fromComponent).sourceObject() == null && system.ability(fromObject).sourceObject() == null);
+        assertTrue(
+                helper,
+                "⭐ a component or an object is gone as its tree is destroyed, as Unreal's actor's components are",
+                system.ability(fromComponent).sourceObject() == null
+                        && system.ability(fromObject).sourceObject() == null);
         helper.succeed();
     }
 
@@ -417,17 +516,26 @@ public final class AbilityGrantSourceGameTest {
     @PrefixGameTestTemplate(false)
     public static void giveAndActivateOnceTakesAGrantInFull(GameTestHelper helper) {
         List<EffectSpec> made = new ArrayList<>();
-        AbilityDef def = ability("once", tagged(ASSET),
+        AbilityDef def = ability(
+                "once",
+                tagged(ASSET),
                 () -> run -> made.add(run.makeOutgoingGameplayEffectSpec(STAIN, 1, run.makeEffectContext())));
         Tagged source = new Tagged(OWNED);
         AbilitySystemComponent system = body();
-        int handle = system.grantAbilityAndActivateOnce(AbilitySpec.Grant.of(def).withSourceObject(source)
-                .withDynamicSpecSourceTags(GameplayTagContainer.of(DYNAMIC))
-                .withSetByCallerTagMagnitudes(Map.of(NUMBER, 7f)), null);
+        int handle = system.grantAbilityAndActivateOnce(
+                AbilitySpec.Grant.of(def)
+                        .withSourceObject(source)
+                        .withDynamicSpecSourceTags(GameplayTagContainer.of(DYNAMIC))
+                        .withSetByCallerTagMagnitudes(Map.of(NUMBER, 7f)),
+                null);
         assertTrue(helper, "it ran once", handle > 0 && made.size() == 1);
         EffectSpec spec = made.get(0);
-        assertTrue(helper, "⭐ from its source, with its tags", spec.context().sourceObject() == source
-                && spec.sourceSpecTags().hasTagExact(OWNED) && spec.sourceSpecTags().hasTagExact(DYNAMIC));
+        assertTrue(
+                helper,
+                "⭐ from its source, with its tags",
+                spec.context().sourceObject() == source
+                        && spec.sourceSpecTags().hasTagExact(OWNED)
+                        && spec.sourceSpecTags().hasTagExact(DYNAMIC));
         assertEq(helper, "⭐ and its numbers", 7f, spec.callerMagnitudes().get(NUMBER));
         helper.succeed();
     }
@@ -453,15 +561,20 @@ public final class AbilityGrantSourceGameTest {
         });
         Tagged source = new Tagged(OWNED);
         AbilitySystemComponent system = body();
-        system.grantAbility(AbilitySpec.Grant.of(def).withSourceObject(source)
+        system.grantAbility(AbilitySpec.Grant.of(def)
+                .withSourceObject(source)
                 .withDynamicSpecSourceTags(GameplayTagContainer.of(DYNAMIC))
                 .withSetByCallerTagMagnitudes(Map.of(NUMBER, 7f)));
         ActiveEffect stained = effectOf(system, STAIN);
         assertTrue(helper, "it started as it was given", stained != null);
-        assertTrue(helper, "⭐ and what it applied came from its source, with its tags and numbers",
-                stained.spec().context().sourceObject() == source && stained.spec().specTags().hasTagExact(OWNED)
+        assertTrue(
+                helper,
+                "⭐ and what it applied came from its source, with its tags and numbers",
+                stained.spec().context().sourceObject() == source
+                        && stained.spec().specTags().hasTagExact(OWNED)
                         && stained.spec().specTags().hasTagExact(DYNAMIC)
-                        && Float.valueOf(7f).equals(stained.spec().callerMagnitudes().get(NUMBER)));
+                        && Float.valueOf(7f)
+                                .equals(stained.spec().callerMagnitudes().get(NUMBER)));
         helper.succeed();
     }
 
@@ -476,21 +589,27 @@ public final class AbilityGrantSourceGameTest {
     public static void aGraphAbilitysSpecsCarryItsGrantToo(GameTestHelper helper) {
         EsAbilityGraph graph = new EsAbilityGraph();
         GraphAuthoring.addNode(graph.graphModel, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        AbilityDef def = AbilityDef.of("estest:source_graph", graph.graphModel.serializeNBT(Platform.getFrozenRegistry()),
-                tagged(ASSET));
+        AbilityDef def = AbilityDef.of(
+                "estest:source_graph", graph.graphModel.serializeNBT(Platform.getFrozenRegistry()), tagged(ASSET));
         AbilitySystemComponent wearer = body();
         wearer.addLooseTag(OWNED);
         AbilitySystemComponent system = body();
-        int handle = system.grantAbility(AbilitySpec.Grant.of(def).withSourceObject(wearer)
+        int handle = system.grantAbility(AbilitySpec.Grant.of(def)
+                .withSourceObject(wearer)
                 .withDynamicSpecSourceTags(GameplayTagContainer.of(DYNAMIC))
                 .withSetByCallerTagMagnitudes(Map.of(NUMBER, 7f)));
         assertTrue(helper, "it starts", system.tryActivateAbility(handle));
         AbilityActivation run = system.activation(handle);
         EffectSpec made = run.makeOutgoingGameplayEffectSpec(STAIN, 1, run.makeEffectContext());
-        assertTrue(helper, "⭐ its asset tags and its grant's", made.sourceSpecTags().hasTagExact(ASSET)
-                && made.sourceSpecTags().hasTagExact(DYNAMIC));
-        assertTrue(helper, "⭐ and an ability system's owned tags, as the source's", made.sourceSpecTags().hasTagExact(OWNED)
-                && made.context().sourceObject() == wearer);
+        assertTrue(
+                helper,
+                "⭐ its asset tags and its grant's",
+                made.sourceSpecTags().hasTagExact(ASSET)
+                        && made.sourceSpecTags().hasTagExact(DYNAMIC));
+        assertTrue(
+                helper,
+                "⭐ and an ability system's owned tags, as the source's",
+                made.sourceSpecTags().hasTagExact(OWNED) && made.context().sourceObject() == wearer);
         assertEq(helper, "its grant's numbers", 7f, made.callerMagnitudes().get(NUMBER));
         helper.succeed();
     }
@@ -513,30 +632,44 @@ public final class AbilityGrantSourceGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void whatARunAppliesSaysWhereItsGrantCameFrom(GameTestHelper helper) {
-        EffectDef cooldown = GameplayEffects.define(EffectDef.builder("estest:source_cooldown").lasting(5f)
-                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(
-                        GameplayTag.of("test.source.cooling"))))
+        EffectDef cooldown = GameplayEffects.define(EffectDef.builder("estest:source_cooldown")
+                .lasting(5f)
+                .component(new EffectComponents.GrantTagsToTarget(
+                        GameplayTagContainer.of(GameplayTag.of("test.source.cooling"))))
                 .build());
         // lasting, so what it was applied with can be looked at afterwards
-        EffectDef cost = GameplayEffects.define(EffectDef.builder("estest:source_cost").lasting(5f).build());
-        AbilityDef def = ability("applies", AbilitySettings.of(null, null, null, null, null, cost.id(), cooldown.id()),
+        EffectDef cost = GameplayEffects.define(
+                EffectDef.builder("estest:source_cost").lasting(5f).build());
+        AbilityDef def = ability(
+                "applies",
+                AbilitySettings.of(null, null, null, null, null, cost.id(), cooldown.id()),
                 () -> AbilityActivation::commitAbility);
         Tagged source = new Tagged(OWNED);
         AbilitySystemComponent system = body();
         int handle = system.grantAbility(def, 1, AbilitySpec.NO_INPUT, source);
         assertTrue(helper, "it starts and commits", system.tryActivateAbility(handle));
         AbilityActivation run = system.activation(handle);
-        int applied = run.applyGameplayEffectToOwner(ScriptContext.of(system.owner(), system, 0f, null, run),
-                STAIN.id(), 1, 1);
+        int applied = run.applyGameplayEffectToOwner(
+                ScriptContext.of(system.owner(), system, 0f, null, run), STAIN.id(), 1, 1);
         ActiveEffect stained = system.effects().byHandle(applied);
-        assertTrue(helper, "⭐ the graph's Apply Gameplay Effect To Owner", stained != null
-                && stained.spec().context().sourceObject() == source
-                && stained.spec().specTags().hasTagExact(OWNED));
+        assertTrue(
+                helper,
+                "⭐ the graph's Apply Gameplay Effect To Owner",
+                stained != null
+                        && stained.spec().context().sourceObject() == source
+                        && stained.spec().specTags().hasTagExact(OWNED));
         ActiveEffect cooling = effectOf(system, cooldown);
-        assertTrue(helper, "⭐ and its cooldown", cooling != null && cooling.spec().context().sourceObject() == source);
+        assertTrue(
+                helper,
+                "⭐ and its cooldown",
+                cooling != null && cooling.spec().context().sourceObject() == source);
         ActiveEffect paid = effectOf(system, cost);
-        assertTrue(helper, "⭐ and its cost", paid != null && paid.spec().context().sourceObject() == source
-                && paid.spec().specTags().hasTagExact(OWNED));
+        assertTrue(
+                helper,
+                "⭐ and its cost",
+                paid != null
+                        && paid.spec().context().sourceObject() == source
+                        && paid.spec().specTags().hasTagExact(OWNED));
         helper.succeed();
     }
 }

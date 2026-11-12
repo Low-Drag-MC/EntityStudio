@@ -21,8 +21,7 @@ public class ComboGraphResource extends Resource<ComboGraph> {
 
     public static final ComboGraphResource INSTANCE = new ComboGraphResource();
 
-    protected ComboGraphResource() {
-    }
+    protected ComboGraphResource() {}
 
     @Override
     public IGuiTexture getIcon() {
@@ -35,7 +34,8 @@ public class ComboGraphResource extends Resource<ComboGraph> {
     }
 
     @Override
-    public ResourceProviderContainer<ComboGraph> createResourceProviderContainer(IResourceProvider<ComboGraph> provider) {
+    public ResourceProviderContainer<ComboGraph> createResourceProviderContainer(
+            IResourceProvider<ComboGraph> provider) {
         return new ComboGraphContainer(provider);
     }
 

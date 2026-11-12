@@ -1,15 +1,15 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.Stand;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContext;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Test;
-
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertLog;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.Stand;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>A node that throws</b> — Java has exceptions, Unreal has none: the exception goes on out of Start, Tick or Stop, and the
@@ -23,8 +23,7 @@ class StateTreeThrowingNodeTest extends StateTreeTestBase {
         static boolean onEnter;
         static boolean onTick;
 
-        Thrower() {
-        }
+        Thrower() {}
 
         Thrower(String name) {
             super(name);

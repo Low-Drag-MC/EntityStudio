@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
@@ -37,9 +40,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * <b>Being stopped by something is an event a graph can answer</b> — Unreal's
  * {@code HandleImpact}, end to end.
@@ -55,11 +55,9 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class MovementImpactGameTest {
 
-    private MovementImpactGameTest() {
-    }
+    private MovementImpactGameTest() {}
 
-    private static final ResourceLocation PREFAB =
-            ResourceLocation.fromNamespaceAndPath("estest", "impact_body");
+    private static final ResourceLocation PREFAB = ResourceLocation.fromNamespaceAndPath("estest", "impact_body");
     private static final String SCRIPT_REF = "estest:impact_script";
     private static final String MOUNT = "body";
     private static final float EPS = 1e-3f;
@@ -68,8 +66,10 @@ public final class MovementImpactGameTest {
     private static CompoundTag script() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel entry = GraphAuthoring.addEvent(model,
-                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.ON_MOVEMENT_IMPACT, new Vector2f(0, 0));
+        NodeModel entry = GraphAuthoring.addEvent(
+                model,
+                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.ON_MOVEMENT_IMPACT,
+                new Vector2f(0, 0));
         NodeModel lost = setFrom(model, "lostSpeed", entry, "lostSpeed", 300, 0);
         GraphAuthoring.wire(model, entry, "next", lost, "trigger");
         NodeModel landing = setFrom(model, "landing", entry, "landing", 600, 0);
@@ -81,8 +81,8 @@ public final class MovementImpactGameTest {
 
         // ⭐ count = count + 1. A variable holding the LAST impact cannot say whether a second one
         // happened, and "did this fire again" is the whole of the standing-still claim.
-        var count = (VariableDeclarationModelBase) model.createVariable("count", float.class, 0f,
-                com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        var count = (VariableDeclarationModelBase) model.createVariable(
+                "count", float.class, 0f, com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
         var readCount = model.createVariableNode(count, new Vector2f(1200, -200), null, null);
         NodeModel add = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(1400, -200));
         model.createWire(GraphAuthoring.port(add, PortIds.in(1), true), readCount.getOutputPort());
@@ -92,8 +92,8 @@ public final class MovementImpactGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    private static NodeModel setFrom(CustomGraphModelImpl model, String var, NodeModel from,
-                                     String port, float x, float y) {
+    private static NodeModel setFrom(
+            CustomGraphModelImpl model, String var, NodeModel from, String port, float x, float y) {
         NodeModel set = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(x, y));
         GraphAuthoring.setOption(set, "varName", var);
         GraphAuthoring.wire(model, from, port, set, "value");
@@ -151,11 +151,16 @@ public final class MovementImpactGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theImpactEventCanActuallyBePlaced(GameTestHelper helper) {
-        assertTrue(helper, "the Event node is in the script graph's menu",
-                EsScriptGraph.NODE_REGISTRY.getNodeClasses()
+        assertTrue(
+                helper,
+                "the Event node is in the script graph's menu",
+                EsScriptGraph.NODE_REGISTRY
+                        .getNodeClasses()
                         .contains(com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes.OnEvent.class));
         var impact = com.lowdragmc.entitystudio.runtime.movement.MovementComponent.ON_MOVEMENT_IMPACT;
-        assertTrue(helper, "and On Movement Impact is one of the events it offers",
+        assertTrue(
+                helper,
+                "and On Movement Impact is one of the events it offers",
                 com.lowdragmc.entitystudio.runtime.event.ESEvents.byId(impact.id()) == impact);
         helper.succeed();
     }
@@ -178,17 +183,19 @@ public final class MovementImpactGameTest {
 
         var mover = entity.movement();
         for (int i = 0; i < 20; i++) {
-            mover.addInputVector(1f, 0f, 0f);   // east, into it
+            mover.addInputVector(1f, 0f, 0f); // east, into it
             ESGameTestHelpers.tick(entity);
         }
 
         float lost = number(script, "lostSpeed");
-        EntityStudio.LOGGER.info("[es] impact lost {} normal {}", lost,
-                script.runner().variable("normal"));
-        assertTrue(helper, "the script heard about the wall, lostSpeed was " + lost,
-                lost > 0.5f);
+        EntityStudio.LOGGER.info(
+                "[es] impact lost {} normal {}", lost, script.runner().variable("normal"));
+        assertTrue(helper, "the script heard about the wall, lostSpeed was " + lost, lost > 0.5f);
         assertEq(helper, "and it was not a landing", false, script.runner().variable("landing"));
-        assertEq(helper, "and it knows which mode was running", MovementModes.WALKING,
+        assertEq(
+                helper,
+                "and it knows which mode was running",
+                MovementModes.WALKING,
                 script.runner().variable("mode"));
         helper.succeed();
     }
@@ -212,15 +219,19 @@ public final class MovementImpactGameTest {
         ScriptComponent script = scriptOf(helper, entity);
 
         for (int i = 0; i < 20; i++) {
-            ESGameTestHelpers.tick(entity);   // settle: land, and stop moving
+            ESGameTestHelpers.tick(entity); // settle: land, and stop moving
         }
         float settled = number(script, "count");
 
         for (int i = 0; i < 40; i++) {
             ESGameTestHelpers.tick(entity);
         }
-        assertEq(helper, "two seconds of standing on a floor raises nothing at all", settled,
-                number(script, "count"), EPS);
+        assertEq(
+                helper,
+                "two seconds of standing on a floor raises nothing at all",
+                settled,
+                number(script, "count"),
+                EPS);
         helper.succeed();
     }
 
@@ -244,7 +255,7 @@ public final class MovementImpactGameTest {
         helper.setBlock(new BlockPos(2, 3, 1), Blocks.STONE);
         helper.setBlock(new BlockPos(2, 4, 1), Blocks.STONE);
         for (int i = 0; i < 10; i++) {
-            ESGameTestHelpers.tick(entity);   // settle: the landing is allowed to count
+            ESGameTestHelpers.tick(entity); // settle: the landing is allowed to count
         }
         float settled = count(runner);
 
@@ -254,8 +265,12 @@ public final class MovementImpactGameTest {
             mover.addInputVector(1f, 0f, 0f);
             ESGameTestHelpers.tick(entity);
         }
-        assertEq(helper, "twenty ticks of running into a wall reached a switched-off script",
-                settled, count(runner), EPS);
+        assertEq(
+                helper,
+                "twenty ticks of running into a wall reached a switched-off script",
+                settled,
+                count(runner),
+                EPS);
         helper.succeed();
     }
 
@@ -282,11 +297,13 @@ public final class MovementImpactGameTest {
             ESGameTestHelpers.tick(entity);
         }
 
-        assertEq(helper, "the landing was reported as one", true,
-                script.runner().variable("landing"));
-        assertTrue(helper, "and it cost the speed the fall had built up",
-                number(script, "lostSpeed") > 1f);
-        assertEq(helper, "with the mode it landed out of", MovementModes.FALLING,
+        assertEq(
+                helper, "the landing was reported as one", true, script.runner().variable("landing"));
+        assertTrue(helper, "and it cost the speed the fall had built up", number(script, "lostSpeed") > 1f);
+        assertEq(
+                helper,
+                "with the mode it landed out of",
+                MovementModes.FALLING,
                 script.runner().variable("mode"));
         helper.succeed();
     }

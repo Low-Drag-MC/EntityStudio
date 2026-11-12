@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionState.ActiveStateRef;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestAssets;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContext;
@@ -7,32 +13,25 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ConditionEvaluat
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /** <b>Unreal's {@code StateTreeStatePathTest.cpp}, ported</b> ({@code 52-research/ue-linked-states.md} §10). */
 class StateTreeStatePathTest extends StateTreeTestBase {
 
     private static final StateTreeRunStatus RUNNING = StateTreeRunStatus.RUNNING;
 
-    private static StateTreeEditorState linked(StateTreeEditorData data, StateTreeEditorState parent, String name,
-                                               StateTreeEditorState subtree) {
+    private static StateTreeEditorState linked(
+            StateTreeEditorData data, StateTreeEditorState parent, String name, StateTreeEditorState subtree) {
         StateTreeEditorState state = parent.addChildState(name);
         state.type = StateType.LINKED;
         StateTreeEditorOps.setLinkedState(data, state, StateTreeStateLink.to(subtree));
         return state;
     }
 
-    private static StateTreeEditorState linkedAsset(StateTreeEditorData data, StateTreeEditorState parent, String name,
-                                                    String asset) {
+    private static StateTreeEditorState linkedAsset(
+            StateTreeEditorData data, StateTreeEditorState parent, String name, String asset) {
         StateTreeEditorState state = parent.addChildState(name);
         state.type = StateType.LINKED_ASSET;
         StateTreeEditorOps.setLinkedStateAsset(data, state, asset);
@@ -104,7 +103,8 @@ class StateTreeStatePathTest extends StateTreeTestBase {
         linked(data2, root2, "Tree2RootStateSub1B", sub21)
                 .addTransition(TransitionTrigger.ON_STATE_SUCCEEDED, TransitionType.NEXT_STATE);
         delayed(root2.addChildState("Tree2RootState1"), TransitionType.SUCCEEDED, null);
-        sub21.addChildState("Tree2Sub1State1").addTransition(TransitionTrigger.ON_STATE_SUCCEEDED, TransitionType.NEXT_STATE);
+        sub21.addChildState("Tree2Sub1State1")
+                .addTransition(TransitionTrigger.ON_STATE_SUCCEEDED, TransitionType.NEXT_STATE);
         delayed(sub21.addChildState("Tree2Sub1State2"), TransitionType.SUCCEEDED, null);
         assets.compile("tree2", data2);
 
@@ -138,7 +138,8 @@ class StateTreeStatePathTest extends StateTreeTestBase {
         linked(data1, sub11, "Tree1Sub1StateSub2B", sub12)
                 .addTransition(TransitionTrigger.ON_STATE_SUCCEEDED, TransitionType.NEXT_STATE);
         delayed(sub11.addChildState("TreeASub1State1"), TransitionType.SUCCEEDED, null);
-        sub12.addChildState("Tree1Sub2State1").addTransition(TransitionTrigger.ON_STATE_SUCCEEDED, TransitionType.NEXT_STATE);
+        sub12.addChildState("Tree1Sub2State1")
+                .addTransition(TransitionTrigger.ON_STATE_SUCCEEDED, TransitionType.NEXT_STATE);
         delayed(sub12.addChildState("Tree1Sub2State2"), TransitionType.SUCCEEDED, null);
         StateTree tree1 = assets.compile("tree1", data1);
 
@@ -149,8 +150,17 @@ class StateTreeStatePathTest extends StateTreeTestBase {
 
         int counter = 0;
         assertEquals(RUNNING, exec.start());
-        assertActive(exec, "Tree1Root", "Tree1RootState1", "Tree1State1StateSub1A", "Tree1Sub1", "Tree1Sub1StateLinkTree2A",
-                "Tree2StateRoot", "Tree2RootStateSub1A", "Tree2Sub1", "Tree2Sub1State1");
+        assertActive(
+                exec,
+                "Tree1Root",
+                "Tree1RootState1",
+                "Tree1State1StateSub1A",
+                "Tree1Sub1",
+                "Tree1Sub1StateLinkTree2A",
+                "Tree2StateRoot",
+                "Tree2RootStateSub1A",
+                "Tree2Sub1",
+                "Tree2Sub1State1");
         List<ActiveStateRef> path = instanceData.executionState().activeStatePath();
         assertEquals(9, path.size(), "Has the correct number of path elements");
         List<StateTreeExecutionFrame> frames = instanceData.executionState().activeFrames();
@@ -177,8 +187,17 @@ class StateTreeStatePathTest extends StateTreeTestBase {
 
         List<Integer> before = frameIds(instanceData);
         assertEquals(RUNNING, exec.tick(1.0f));
-        assertActive(exec, "Tree1Root", "Tree1RootState1", "Tree1State1StateSub1A", "Tree1Sub1", "Tree1Sub1StateLinkTree2A",
-                "Tree2StateRoot", "Tree2RootStateSub1A", "Tree2Sub1", "Tree2Sub1State2");
+        assertActive(
+                exec,
+                "Tree1Root",
+                "Tree1RootState1",
+                "Tree1State1StateSub1A",
+                "Tree1Sub1",
+                "Tree1Sub1StateLinkTree2A",
+                "Tree2StateRoot",
+                "Tree2RootStateSub1A",
+                "Tree2Sub1",
+                "Tree2Sub1State2");
         path = instanceData.executionState().activeStatePath();
         assertEquals(9, path.size(), "Has the correct number of path elements");
         assertEquals(4, instanceData.executionState().activeFrames().size(), "Has the correct number of active states");
@@ -188,44 +207,60 @@ class StateTreeStatePathTest extends StateTreeTestBase {
         exec.logClear();
 
         String[][] steps = {
-                {"Tree2RootStateSub1B", "Tree2Sub1", "Tree2Sub1State1"},
-                {"Tree2RootStateSub1B", "Tree2Sub1", "Tree2Sub1State2"},
-                {"Tree2RootState1"},
+            {"Tree2RootStateSub1B", "Tree2Sub1", "Tree2Sub1State1"},
+            {"Tree2RootStateSub1B", "Tree2Sub1", "Tree2Sub1State2"},
+            {"Tree2RootState1"},
         };
         int[] kept = {3, 4, 3};
         int[] frameCounts = {4, 4, 3};
         for (int i = 0; i < steps.length; i++) {
             before = frameIds(instanceData);
             assertEquals(RUNNING, exec.tick(1.0f));
-            List<String> expected = new ArrayList<>(List.of("Tree1Root", "Tree1RootState1", "Tree1State1StateSub1A",
-                    "Tree1Sub1", "Tree1Sub1StateLinkTree2A", "Tree2StateRoot"));
+            List<String> expected = new ArrayList<>(List.of(
+                    "Tree1Root",
+                    "Tree1RootState1",
+                    "Tree1State1StateSub1A",
+                    "Tree1Sub1",
+                    "Tree1Sub1StateLinkTree2A",
+                    "Tree2StateRoot"));
             expected.addAll(List.of(steps[i]));
             assertActive(exec, expected.toArray(String[]::new));
-            assertEquals(expected.size(), instanceData.executionState().activeStatePath().size(),
+            assertEquals(
+                    expected.size(),
+                    instanceData.executionState().activeStatePath().size(),
                     "Has the correct number of path elements");
-            assertEquals(frameCounts[i], instanceData.executionState().activeFrames().size(),
+            assertEquals(
+                    frameCounts[i],
+                    instanceData.executionState().activeFrames().size(),
                     "Has the correct number of active states");
             assertTrue(sameFrames(before, instanceData, kept[i]), "frames kept, step " + i);
             exec.logClear();
         }
 
         String[][] secondLink = {
-                {"Tree2RootStateSub1A", "Tree2Sub1", "Tree2Sub1State1"},
-                {"Tree2RootStateSub1A", "Tree2Sub1", "Tree2Sub1State2"},
-                {"Tree2RootStateSub1B", "Tree2Sub1", "Tree2Sub1State1"},
-                {"Tree2RootStateSub1B", "Tree2Sub1", "Tree2Sub1State2"},
-                {"Tree2RootState1"},
+            {"Tree2RootStateSub1A", "Tree2Sub1", "Tree2Sub1State1"},
+            {"Tree2RootStateSub1A", "Tree2Sub1", "Tree2Sub1State2"},
+            {"Tree2RootStateSub1B", "Tree2Sub1", "Tree2Sub1State1"},
+            {"Tree2RootStateSub1B", "Tree2Sub1", "Tree2Sub1State2"},
+            {"Tree2RootState1"},
         };
         int[] secondKept = {2, 4, 3, 4, 3};
         int[] secondFrames = {4, 4, 4, 4, 3};
         for (int i = 0; i < secondLink.length; i++) {
             before = frameIds(instanceData);
             assertEquals(RUNNING, exec.tick(1.0f));
-            List<String> expected = new ArrayList<>(List.of("Tree1Root", "Tree1RootState1", "Tree1State1StateSub1A",
-                    "Tree1Sub1", "Tree1Sub1StateLinkTree2B", "Tree2StateRoot"));
+            List<String> expected = new ArrayList<>(List.of(
+                    "Tree1Root",
+                    "Tree1RootState1",
+                    "Tree1State1StateSub1A",
+                    "Tree1Sub1",
+                    "Tree1Sub1StateLinkTree2B",
+                    "Tree2StateRoot"));
             expected.addAll(List.of(secondLink[i]));
             assertActive(exec, expected.toArray(String[]::new));
-            assertEquals(secondFrames[i], instanceData.executionState().activeFrames().size(),
+            assertEquals(
+                    secondFrames[i],
+                    instanceData.executionState().activeFrames().size(),
                     "Has the correct number of active states");
             assertTrue(sameFrames(before, instanceData, secondKept[i]), "frames kept, second link step " + i);
             exec.logClear();
@@ -233,16 +268,30 @@ class StateTreeStatePathTest extends StateTreeTestBase {
 
         before = frameIds(instanceData);
         assertEquals(RUNNING, exec.tick(1.0f));
-        assertActive(exec, "Tree1Root", "Tree1RootState1", "Tree1State1StateSub1A", "Tree1Sub1", "Tree1Sub1StateSub2A",
-                "Tree1Sub2", "Tree1Sub2State1");
+        assertActive(
+                exec,
+                "Tree1Root",
+                "Tree1RootState1",
+                "Tree1State1StateSub1A",
+                "Tree1Sub1",
+                "Tree1Sub1StateSub2A",
+                "Tree1Sub2",
+                "Tree1Sub2State1");
         assertEquals(3, instanceData.executionState().activeFrames().size(), "Has the correct number of active states");
         assertTrue(sameFrames(before, instanceData, 2), "All frames are the same");
         exec.logClear();
 
         before = frameIds(instanceData);
         assertEquals(RUNNING, exec.tick(1.0f));
-        assertActive(exec, "Tree1Root", "Tree1RootState1", "Tree1State1StateSub1A", "Tree1Sub1", "Tree1Sub1StateSub2A",
-                "Tree1Sub2", "Tree1Sub2State2");
+        assertActive(
+                exec,
+                "Tree1Root",
+                "Tree1RootState1",
+                "Tree1State1StateSub1A",
+                "Tree1Sub1",
+                "Tree1Sub1StateSub2A",
+                "Tree1Sub2",
+                "Tree1Sub2State2");
         assertEquals(3, instanceData.executionState().activeFrames().size(), "Has the correct number of active states");
         assertTrue(sameFrames(before, instanceData, 3), "All frames are the same");
         exec.logClear();

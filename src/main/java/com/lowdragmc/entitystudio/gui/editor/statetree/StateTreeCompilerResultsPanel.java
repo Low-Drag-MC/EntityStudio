@@ -7,10 +7,9 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-
-import java.util.List;
 
 /**
  * <b>Compiler Results</b> — Unreal's message log for the compiler ({@code ue-editor.md} §8.4): one line per message, its
@@ -48,8 +47,10 @@ final class StateTreeCompilerResultsPanel extends UIElement {
         List<StateTreeCompilerLog.Message> messages = host.document().messages();
         if (messages.isEmpty()) {
             Label none = new Label();
-            none.setText(Component.translatable(host.document().compileStatus() == StateTreeDocument.CompileStatus.GOOD
-                    ? "es.state_tree.editor.results.none" : "es.state_tree.editor.results.not_compiled"));
+            none.setText(Component.translatable(
+                    host.document().compileStatus() == StateTreeDocument.CompileStatus.GOOD
+                            ? "es.state_tree.editor.results.none"
+                            : "es.state_tree.editor.results.not_compiled"));
             none.textStyle(style -> style.adaptiveWidth(true).textColor(0xFFA0A0A0));
             scroller.addScrollViewChild(none);
             return;
@@ -70,12 +71,14 @@ final class StateTreeCompilerResultsPanel extends UIElement {
         });
         line.setId("es_st_result_" + index);
         Label severity = new Label();
-        severity.setText(Component.translatable("es.state_tree.editor.results." + message.severity().name()
-                .toLowerCase(java.util.Locale.ROOT)).withStyle(switch (message.severity()) {
-                    case ERROR -> ChatFormatting.RED;
-                    case WARNING -> ChatFormatting.GOLD;
-                    case INFO -> ChatFormatting.GRAY;
-                }));
+        severity.setText(Component.translatable("es.state_tree.editor.results."
+                        + message.severity().name().toLowerCase(java.util.Locale.ROOT))
+                .withStyle(
+                        switch (message.severity()) {
+                            case ERROR -> ChatFormatting.RED;
+                            case WARNING -> ChatFormatting.GOLD;
+                            case INFO -> ChatFormatting.GRAY;
+                        }));
         severity.textStyle(style -> style.adaptiveWidth(true));
         line.addChild(StateTreeWidgets.rigid(severity));
         if (message.stateId() != null) {
@@ -88,7 +91,8 @@ final class StateTreeCompilerResultsPanel extends UIElement {
             line.addChild(StateTreeWidgets.rigid(state));
         }
         Label text = StateTreeWidgets.wrap(new Label());
-        String where = message.where().isEmpty() || message.where().equals(message.stateName()) ? ""
+        String where = message.where().isEmpty() || message.where().equals(message.stateName())
+                ? ""
                 : "'" + message.where() + "': ";
         text.setText(Component.literal(where + message.text()));
         text.textStyle(style -> style.textColor(0xFFE0E0E0));

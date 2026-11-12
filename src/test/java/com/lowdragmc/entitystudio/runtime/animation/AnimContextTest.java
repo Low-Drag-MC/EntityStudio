@@ -1,15 +1,14 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
-import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import org.junit.jupiter.api.Test;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
 
 /** What gameplay decides and the graph reads by name (design doc 16 §2). */
 class AnimContextTest {
@@ -19,8 +18,7 @@ class AnimContextTest {
      * more (design doc 39 §4.1), and none was ever needed: a reference type <i>is</i> its value
      * class.
      */
-    private static final VarType LIVE = VarType.reference(
-            "test:live_thing", "Live", Object.class, 0xFF0000FF);
+    private static final VarType LIVE = VarType.reference("test:live_thing", "Live", Object.class, 0xFF0000FF);
 
     /** Records what a graph instance would have been told, without compiling a graph. */
     private static final class RecordingSink implements AnimContext.ParameterSink {
@@ -43,8 +41,11 @@ class AnimContextTest {
         }
 
         private String nameOf(int index) {
-            return indices.entrySet().stream().filter(e -> e.getValue() == index)
-                    .map(Map.Entry::getKey).findFirst().orElseThrow();
+            return indices.entrySet().stream()
+                    .filter(e -> e.getValue() == index)
+                    .map(Map.Entry::getKey)
+                    .findFirst()
+                    .orElseThrow();
         }
 
         @Override
@@ -74,17 +75,20 @@ class AnimContextTest {
 
         @Override
         public void setRef(int index, Object value) {
-            written.put(refIndices.entrySet().stream().filter(e -> e.getValue() == index)
-                    .map(Map.Entry::getKey).findFirst().orElseThrow(), value);
+            written.put(
+                    refIndices.entrySet().stream()
+                            .filter(e -> e.getValue() == index)
+                            .map(Map.Entry::getKey)
+                            .findFirst()
+                            .orElseThrow(),
+                    value);
         }
     }
 
     @Test
     void valuesReachMatchingParameters() {
         AnimContext context = new AnimContext();
-        context.setFloat("Charge", 4.5f)
-                .setBool("IsRolling", true)
-                .setInt("WeaponIndex", 2);
+        context.setFloat("Charge", 4.5f).setBool("IsRolling", true).setInt("WeaponIndex", 2);
         RecordingSink sink = new RecordingSink("Charge", "IsRolling", "WeaponIndex");
 
         assertEquals(3, context.applyTo(sink));
@@ -165,16 +169,16 @@ class AnimContextTest {
         AnimContext sent = new AnimContext();
         sent.setFloat("Charge", 2f);
 
-        assertEquals(-1f, roundTrip(sent).getFloat("Charge", -1f),
+        assertEquals(
+                -1f,
+                roundTrip(sent).getFloat("Charge", -1f),
                 "untold means untold: a number is not on the wire by being a number");
 
         sent.setReplicated(java.util.Set.of());
-        assertEquals(-1f, roundTrip(sent).getFloat("Charge", -1f),
-                "told 'nothing' is the same answer");
+        assertEquals(-1f, roundTrip(sent).getFloat("Charge", -1f), "told 'nothing' is the same answer");
 
         sent.setReplicated(java.util.Set.of("Charge"));
-        assertEquals(2f, roundTrip(sent).getFloat("Charge", -1f),
-                "and it goes as soon as it is asked for");
+        assertEquals(2f, roundTrip(sent).getFloat("Charge", -1f), "and it goes as soon as it is asked for");
     }
 
     /**
@@ -188,8 +192,7 @@ class AnimContextTest {
     @Test
     void aVectorKeepsEveryComponentAcrossTheWire() {
         AnimContext sent = new AnimContext();
-        sent.set("Facing", new AnimContext.Value(VarType.VECTOR,
-                new float[]{0.25f, -2f, 1f}, null));
+        sent.set("Facing", new AnimContext.Value(VarType.VECTOR, new float[] {0.25f, -2f, 1f}, null));
         sent.setReplicated(java.util.Set.of("Facing"));
 
         AnimContext.Value got = roundTrip(sent).get("Facing");
@@ -210,11 +213,13 @@ class AnimContextTest {
     @Test
     void aValueAfterAVectorIsStillReadCorrectly() {
         AnimContext sent = new AnimContext();
-        sent.set("Facing", new AnimContext.Value(VarType.VECTOR, new float[]{1f, 2f, 3f}, null));
-        sent.setFloat("zAfter", 7.5f);   // sorts after "Facing", so it really does follow it
+        sent.set("Facing", new AnimContext.Value(VarType.VECTOR, new float[] {1f, 2f, 3f}, null));
+        sent.setFloat("zAfter", 7.5f); // sorts after "Facing", so it really does follow it
         sent.setReplicated(java.util.Set.of("Facing", "zAfter"));
 
-        assertEquals(7.5f, roundTrip(sent).getFloat("zAfter", -1f),
+        assertEquals(
+                7.5f,
+                roundTrip(sent).getFloat("zAfter", -1f),
                 "the reader consumed exactly the vector's components and no more");
     }
 
@@ -324,8 +329,7 @@ class AnimContextTest {
         var second = new com.lowdragmc.entitystudio.core.state.ESStateBytes();
         one.write(first);
         two.write(second);
-        org.junit.jupiter.api.Assertions.assertArrayEquals(first.toByteArray(),
-                second.toByteArray(), "written in a different order, encoded the same");
+        org.junit.jupiter.api.Assertions.assertArrayEquals(
+                first.toByteArray(), second.toByteArray(), "written in a different order, encoded the same");
     }
-
 }

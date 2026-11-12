@@ -14,8 +14,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class TagWire {
 
-    private TagWire() {
-    }
+    private TagWire() {}
 
     public static void write(ESStateOut out, @Nullable GameplayTag tag) {
         if (tag == null || tag.isNone()) {
@@ -51,7 +50,7 @@ public final class TagWire {
     public static void write(ESStateOut out, GameplayTagContainer container) {
         out.varInt(container.size());
         if (container.isEmpty()) {
-            return;   // most moves and modifiers carry none, and this runs on every publish of them
+            return; // most moves and modifiers carry none, and this runs on every publish of them
         }
         for (GameplayTag tag : container.explicit()) {
             write(out, tag);

@@ -43,17 +43,14 @@ public interface DebugSection {
     }
 
     /** It came into sight; {@link #update} runs from now until {@link #onHidden}. */
-    default void onShown() {
-    }
+    default void onShown() {}
 
     /**
      * It went out of sight — its tab behind another, its foldout folded, the window minimised or going: let
      * go of anything that costs while unseen.
      */
-    default void onHidden() {
-    }
+    default void onHidden() {}
 
     /** It is going: undo anything it switched on. */
-    default void dispose() {
-    }
+    default void dispose() {}
 }

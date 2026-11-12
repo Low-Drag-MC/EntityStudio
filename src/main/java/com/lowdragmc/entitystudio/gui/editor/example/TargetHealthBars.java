@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
@@ -26,11 +31,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector2f;
 
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
-
 /**
  * <b>A health bar over whatever a character strikes</b> — the queen's (doc 41 §17.12 第九轮, user's ruling: "打中就挂、所有人
  * 可见，最后一击后 5 s 卸"), shared with the snow sword: a script on the striker hangs a bar prefab on what it struck, and the
@@ -41,13 +41,13 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  */
 public final class TargetHealthBars {
 
-    private TargetHealthBars() {
-    }
+    private TargetHealthBars() {}
 
     /** The mount the bar is worn under by whoever was struck. */
     public static final String MOUNT = "es_target_health";
     /** The bar's prefab beside its striker's, by name suffix, and its script's asset suffix. */
     static final String SUFFIX = "_target_health";
+
     static final String SCRIPT = "TargetHealth";
     /** The striker's script that hangs it, by asset suffix. */
     static final String MARKS = "Marks";
@@ -69,8 +69,8 @@ public final class TargetHealthBars {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel dealt = GraphAuthoring.addEvent(model, Body.ON_INSTIGATED_ANY_DAMAGE, new Vector2f(0, 0));
-        NodeModel mark = addFunction(model, com.lowdragmc.entitystudio.runtime.entity.ESMount.class, "mountPrefab",
-                new Vector2f(300, 0));
+        NodeModel mark = addFunction(
+                model, com.lowdragmc.entitystudio.runtime.entity.ESMount.class, "mountPrefab", new Vector2f(300, 0));
         wire(model, dealt, "next", mark, "trigger");
         wire(model, dealt, "victim", mark, "wearer");
         setInputConstant(mark, "mountId", MOUNT);

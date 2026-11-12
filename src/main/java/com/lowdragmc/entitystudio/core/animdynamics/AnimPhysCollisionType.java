@@ -20,8 +20,10 @@ public enum AnimPhysCollisionType {
         return switch (this) {
             case CoM -> 0f;
             case CustomSphere -> customRadius;
-            case InnerSphere -> Math.min(Math.abs(extents.x), Math.min(Math.abs(extents.y), Math.abs(extents.z))) * 0.5f;
-            case OuterSphere -> Math.max(Math.abs(extents.x), Math.max(Math.abs(extents.y), Math.abs(extents.z))) * 0.5f;
+            case InnerSphere ->
+                Math.min(Math.abs(extents.x), Math.min(Math.abs(extents.y), Math.abs(extents.z))) * 0.5f;
+            case OuterSphere ->
+                Math.max(Math.abs(extents.x), Math.max(Math.abs(extents.y), Math.abs(extents.z))) * 0.5f;
         };
     }
 }

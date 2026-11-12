@@ -17,8 +17,13 @@ final class CurveScaleInfo {
     final float width;
     final float height;
 
-    CurveScaleInfo(float viewMinInput, float viewMaxInput, float viewMinOutput, float viewMaxOutput, float width,
-                   float height) {
+    CurveScaleInfo(
+            float viewMinInput,
+            float viewMaxInput,
+            float viewMinOutput,
+            float viewMaxOutput,
+            float width,
+            float height) {
         this.width = width;
         this.height = height;
         this.viewMinInput = viewMinInput;

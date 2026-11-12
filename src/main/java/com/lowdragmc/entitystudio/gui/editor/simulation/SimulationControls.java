@@ -11,10 +11,9 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.List;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 /** What Play starts — the mode and the stage — on the Game view's bar (doc 63 §5.5, §11.9). */
 public final class SimulationControls extends UIElement {
@@ -25,6 +24,7 @@ public final class SimulationControls extends UIElement {
     private final EditorSimulation simulation;
     private final Selector<SimulationMode> mode;
     private final Selector<SimulationStage> stage;
+
     @Nullable
     private SimulationMode recommended;
 
@@ -49,9 +49,8 @@ public final class SimulationControls extends UIElement {
                     }
                 })
                 .setCandidateUIProvider(candidate -> new Label()
-                        .textStyle(style -> style
-                                .textAlignHorizontal(Horizontal.LEFT)
-                                .textAlignVertical(Vertical.CENTER))
+                        .textStyle(style ->
+                                style.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER))
                         .setText(label(candidate)));
         mode.setId("es_simulation_mode");
         mode.layout(l -> {
@@ -73,11 +72,12 @@ public final class SimulationControls extends UIElement {
                     }
                 })
                 .setCandidateUIProvider(candidate -> new Label()
-                        .textStyle(style -> style
-                                .textAlignHorizontal(Horizontal.LEFT)
-                                .textAlignVertical(Vertical.CENTER))
-                        .setText(candidate == null ? Component.literal("---")
-                                : Component.translatable(candidate.translationKey())));
+                        .textStyle(style ->
+                                style.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER))
+                        .setText(
+                                candidate == null
+                                        ? Component.literal("---")
+                                        : Component.translatable(candidate.translationKey())));
         stage.setId("es_simulation_stage");
         stage.layout(l -> {
             l.width(90);

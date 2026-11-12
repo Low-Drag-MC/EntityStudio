@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
@@ -15,9 +17,14 @@ import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
+import com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitOverlapTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.combat.AttackActions;
@@ -28,18 +35,15 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
-import com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses;
-import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask;
-import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitOverlapTask;
-import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
-import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
-import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.DoOnceNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -51,11 +55,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>Hits into abilities</b> (doc 41 §10, C5): target data as a list with a hit per body, an effect context per
@@ -89,10 +88,12 @@ public class AbilityTargetGameTest {
         return switch (ref) {
             case DAMAGE -> EffectDef.instant(DAMAGE, EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f));
             case COST -> EffectDef.instant(COST, EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, -5f));
-            case COOLDOWN -> EffectDef.builder(COOLDOWN).lasting(2f)
-                    .component(new com.lowdragmc.entitystudio.core.effects.EffectComponents.GrantTagsToTarget(
-                            GameplayTagContainer.parse(ON_COOLDOWN)))
-                    .build();
+            case COOLDOWN ->
+                EffectDef.builder(COOLDOWN)
+                        .lasting(2f)
+                        .component(new com.lowdragmc.entitystudio.core.effects.EffectComponents.GrantTagsToTarget(
+                                GameplayTagContainer.parse(ON_COOLDOWN)))
+                        .build();
             case MARK -> EffectDef.instant(MARK, EffectModifier.of(MARKS, ModOp.ADD_BASE, 1f));
             // lasting, and changing nothing: it is there to be looked at, context and all
             case STAIN -> EffectDef.builder(STAIN).lasting(30f).build();
@@ -100,23 +101,23 @@ public class AbilityTargetGameTest {
         };
     }
 
-    private record Body(Entity pig, AbilitySystemComponent system, PrefabInstance tree) {
-    }
+    private record Body(Entity pig, AbilitySystemComponent system, PrefabInstance tree) {}
 
     /** A pig with an ability system and this file's effects, granted {@code graph} as its ability when given. */
-    private static Body body(GameTestHelper helper, BlockPos at, CompoundTag graph, AbilitySettings settings,
-                             boolean trigger) {
+    private static Body body(
+            GameTestHelper helper, BlockPos at, CompoundTag graph, AbilitySettings settings, boolean trigger) {
         var pig = withPlayerHealth(pig(helper, at));
         AbilityDef ability = graph == null ? null : AbilityDef.of(ABILITY_REF, graph, settings);
-        var assets = withAbilities(withEffects(clipLibrary(ref -> null, ref -> null), AbilityTargetGameTest::effect),
+        var assets = withAbilities(
+                withEffects(clipLibrary(ref -> null, ref -> null), AbilityTargetGameTest::effect),
                 ref -> ABILITY_REF.equals(ref) ? ability : null);
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets, root -> {
             AbilitySystemComponent system = new AbilitySystemComponent();
             system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, MARK_SET));
             root.addComponent(system);
             if (trigger) {
-                ColliderComponent volume = ColliderComponent.withProfile(CollisionProfiles.TRIGGER,
-                        EsShape.sphere(1.5f), true);
+                ColliderComponent volume =
+                        ColliderComponent.withProfile(CollisionProfiles.TRIGGER, EsShape.sphere(1.5f), true);
                 volume.setGenerateOverlapEvents(true);
                 root.addComponent(volume);
             }
@@ -139,7 +140,12 @@ public class AbilityTargetGameTest {
 
     /** A hit by {@code from} on {@code target} at {@code point}, as an attack window makes one. */
     private static Hit hit(Body from, Entity target, Vec3 point, AttackActions actions) {
-        return Hit.on(target, null, point, new Vector3f(0, 0, 1), false,
+        return Hit.on(
+                target,
+                null,
+                point,
+                new Vector3f(0, 0, 1),
+                false,
                 new AttackInfo(from.pig, from.tree, "Slash", 1, 0, actions, true));
     }
 
@@ -174,24 +180,40 @@ public class AbilityTargetGameTest {
 
         Vec3 onA = a.pig.position().add(0, 0.5, 0);
         Vec3 onB = b.pig.position().add(0, 0.9, 0);
-        var data = TargetDataHandle.fromHits(List.of(hit(caster, a.pig, onA, new AttackActions()),
-                hit(caster, b.pig, onB, new AttackActions())));
+        var data = TargetDataHandle.fromHits(
+                List.of(hit(caster, a.pig, onA, new AttackActions()), hit(caster, b.pig, onB, new AttackActions())));
         assertEq(helper, "two hits are two entries", 2, data.size());
         int applied = caster.system.applyEffectToTargets(data, effect(STAIN), 1);
         assertEq(helper, "both took it", 2, applied);
 
         EffectContext ofA = a.system.effectNamed(STAIN).spec().context();
         EffectContext ofB = b.system.effectNamed(STAIN).spec().context();
-        assertTrue(helper, "a's context holds a hit on a", ofA.hit() != null && ofA.hit().isOn(a.pig));
-        assertTrue(helper, "b's holds one on b — not a's, not both", ofB.hit() != null && ofB.hit().isOn(b.pig));
-        assertTrue(helper, "each at its own point: " + ofA.hit().impactPoint() + " / " + ofB.hit().impactPoint(),
-                ofA.hit().impactPoint().distanceTo(onA) < 1e-6 && ofB.hit().impactPoint().distanceTo(onB) < 1e-6);
-        assertTrue(helper, "and its origin is its own trace start", ofA.hasOrigin()
-                && ofA.origin().distanceTo(onA) < 1e-6 && ofB.origin().distanceTo(onB) < 1e-6);
+        assertTrue(
+                helper,
+                "a's context holds a hit on a",
+                ofA.hit() != null && ofA.hit().isOn(a.pig));
+        assertTrue(
+                helper,
+                "b's holds one on b — not a's, not both",
+                ofB.hit() != null && ofB.hit().isOn(b.pig));
+        assertTrue(
+                helper,
+                "each at its own point: " + ofA.hit().impactPoint() + " / "
+                        + ofB.hit().impactPoint(),
+                ofA.hit().impactPoint().distanceTo(onA) < 1e-6
+                        && ofB.hit().impactPoint().distanceTo(onB) < 1e-6);
+        assertTrue(
+                helper,
+                "and its origin is its own trace start",
+                ofA.hasOrigin()
+                        && ofA.origin().distanceTo(onA) < 1e-6
+                        && ofB.origin().distanceTo(onB) < 1e-6);
         assertEq(helper, "the caster is the instigator", caster.pig.getId(), ofA.instigatorId());
         assertEq(helper, "⚠️ and the causer — not the one hurt", caster.pig.getId(), ofA.causerId());
-        assertTrue(helper, "the hit it keeps is the attack's", ofA.hit().isAttack()
-                && "Slash".equals(ofA.hit().window()));
+        assertTrue(
+                helper,
+                "the hit it keeps is the attack's",
+                ofA.hit().isAttack() && "Slash".equals(ofA.hit().window()));
         gone(caster, a, b);
         helper.succeed();
     }
@@ -212,8 +234,12 @@ public class AbilityTargetGameTest {
     @PrefixGameTestTemplate(false)
     public static void aSwingPaysItsCostOnlyWhenItLands(GameTestHelper helper) {
         buildFloor(helper);
-        Body caster = body(helper, new BlockPos(1, 2, 1), payOnHitGraph(),
-                AbilitySettings.of(null, null, null, null, null, COST, ""), false);
+        Body caster = body(
+                helper,
+                new BlockPos(1, 2, 1),
+                payOnHitGraph(),
+                AbilitySettings.of(null, null, null, null, null, COST, ""),
+                false);
         List<Body> struck = new ArrayList<>();
         for (int i = 0; i < 3; i++) {
             struck.add(body(helper, new BlockPos(3 + i, 2, 3)));
@@ -221,12 +247,17 @@ public class AbilityTargetGameTest {
         ticks(2, caster.pig);
         float stamina = caster.system.attribute(AttributeSets.STAMINA);
         int handle = caster.system.grantAbility(
-                com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.get(ESAssetKinds.ABILITY, caster.system,
-                        ABILITY_REF), 1);
+                com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.get(
+                        ESAssetKinds.ABILITY, caster.system, ABILITY_REF),
+                1);
         assertTrue(helper, "it can afford the swing and starts", caster.system.tryActivateAbility(handle));
         ticks(5, caster.pig);
-        assertEq(helper, "⭐ a swing that has hit nothing has cost nothing", stamina,
-                caster.system.attribute(AttributeSets.STAMINA), EPS);
+        assertEq(
+                helper,
+                "⭐ a swing that has hit nothing has cost nothing",
+                stamina,
+                caster.system.attribute(AttributeSets.STAMINA),
+                EPS);
 
         AttackActions actions = new AttackActions();
         actions.eventToInstigator = GameplayTag.of(HIT_EVENT);
@@ -238,11 +269,17 @@ public class AbilityTargetGameTest {
         }
         ticks(2, caster.pig);
 
-        assertEq(helper, "⭐ three bodies hit, paid once", stamina - 5f,
-                caster.system.attribute(AttributeSets.STAMINA), EPS);
+        assertEq(
+                helper,
+                "⭐ three bodies hit, paid once",
+                stamina - 5f,
+                caster.system.attribute(AttributeSets.STAMINA),
+                EPS);
         for (int i = 0; i < struck.size(); i++) {
             float now = ((LivingEntity) struck.get(i).pig).getHealth();
-            assertTrue(helper, "body " + i + " was hurt through its own entry: " + now + " was " + before[i],
+            assertTrue(
+                    helper,
+                    "body " + i + " was hurt through its own entry: " + now + " was " + before[i],
                     now < before[i] - 0.5f);
         }
         caster.system.endAbility(handle, false);
@@ -263,8 +300,8 @@ public class AbilityTargetGameTest {
         wire(model, activate, "next", wait, "trigger");
         NodeModel payload = GraphAuthoring.addBreak(model, GameplayEventData.class, new Vector2f(200, 200));
         wire(model, wait, "payload", payload, MemberNodes.STRUCT);
-        NodeModel strike = addFunction(model, AbilityActivation.class, "applyGameplayEffectToTarget",
-                new Vector2f(400, 0));
+        NodeModel strike =
+                addFunction(model, AbilityActivation.class, "applyGameplayEffectToTarget", new Vector2f(400, 0));
         setInputConstant(strike, EFFECT_CLASS_PIN, DAMAGE);
         wire(model, wait, "eventReceived", strike, "trigger");
         wire(model, payload, "targetData", strike, "targetData");
@@ -284,13 +321,18 @@ public class AbilityTargetGameTest {
     @PrefixGameTestTemplate(false)
     public static void aHitEventsContextCarriesTheHit(GameTestHelper helper) {
         buildFloor(helper);
-        Body caster = body(helper, new BlockPos(1, 2, 1), contextGraph(),
-                AbilitySettings.of(null, null, null, null, null, "", ""), false);
+        Body caster = body(
+                helper,
+                new BlockPos(1, 2, 1),
+                contextGraph(),
+                AbilitySettings.of(null, null, null, null, null, "", ""),
+                false);
         Body target = body(helper, new BlockPos(3, 2, 3));
         ticks(2, caster.pig);
         int handle = caster.system.grantAbility(
-                com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.get(ESAssetKinds.ABILITY, caster.system,
-                        ABILITY_REF), 1);
+                com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.get(
+                        ESAssetKinds.ABILITY, caster.system, ABILITY_REF),
+                1);
         assertTrue(helper, "it starts", caster.system.tryActivateAbility(handle));
         ticks(2, caster.pig);
 
@@ -318,11 +360,11 @@ public class AbilityTargetGameTest {
         wire(model, activate, "next", wait, "trigger");
         NodeModel payload = GraphAuthoring.addBreak(model, GameplayEventData.class, new Vector2f(200, 200));
         wire(model, wait, "payload", payload, MemberNodes.STRUCT);
-        NodeModel context = addFunction(model, AbilitySystemLibrary.class, "effectContextHasHitResult",
-                new Vector2f(400, 200));
+        NodeModel context =
+                addFunction(model, AbilitySystemLibrary.class, "effectContextHasHitResult", new Vector2f(400, 200));
         wire(model, payload, "contextHandle", context, "effectContext");
-        NodeModel branch = addNode(model,
-                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(600, 0));
+        NodeModel branch =
+                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(600, 0));
         wire(model, wait, "eventReceived", branch, "in");
         wire(model, context, MemberNodes.RESULT, branch, "cond");
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(800, 0));
@@ -341,14 +383,24 @@ public class AbilityTargetGameTest {
     @PrefixGameTestTemplate(false)
     public static void aWaitHearsEveryEventOfItsOwnTagByDefault(GameTestHelper helper) {
         buildFloor(helper);
-        Body plain = body(helper, new BlockPos(1, 2, 1), waitGraph(false, true), AbilitySettings.of(
-                null, null, null, null, null, "", ""), false);
-        Body turned = body(helper, new BlockPos(3, 2, 3), waitGraph(true, false), AbilitySettings.of(
-                null, null, null, null, null, "", ""), false);
+        Body plain = body(
+                helper,
+                new BlockPos(1, 2, 1),
+                waitGraph(false, true),
+                AbilitySettings.of(null, null, null, null, null, "", ""),
+                false);
+        Body turned = body(
+                helper,
+                new BlockPos(3, 2, 3),
+                waitGraph(true, false),
+                AbilitySettings.of(null, null, null, null, null, "", ""),
+                false);
         ticks(2, plain.pig, turned.pig);
         for (Body body : List.of(plain, turned)) {
-            int handle = body.system.grantAbility(com.lowdragmc.entitystudio.runtime.ability.GameplayAssets
-                    .get(ESAssetKinds.ABILITY, body.system, ABILITY_REF), 1);
+            int handle = body.system.grantAbility(
+                    com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.get(
+                            ESAssetKinds.ABILITY, body.system, ABILITY_REF),
+                    1);
             assertTrue(helper, "it starts", body.system.tryActivateAbility(handle));
         }
         ticks(2, plain.pig, turned.pig);
@@ -391,13 +443,20 @@ public class AbilityTargetGameTest {
     @PrefixGameTestTemplate(false)
     public static void theCommitNodesPayWhatTheySay(GameTestHelper helper) {
         buildFloor(helper);
-        Body body = body(helper, new BlockPos(1, 2, 1), commitGraph(),
-                AbilitySettings.of(null, null, null, null, null, COST, COOLDOWN), false);
+        Body body = body(
+                helper,
+                new BlockPos(1, 2, 1),
+                commitGraph(),
+                AbilitySettings.of(null, null, null, null, null, COST, COOLDOWN),
+                false);
         ticks(2, body.pig);
-        int handle = body.system.grantAbility(com.lowdragmc.entitystudio.runtime.ability.GameplayAssets
-                .get(ESAssetKinds.ABILITY, body.system, ABILITY_REF), 1);
+        int handle = body.system.grantAbility(
+                com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.get(
+                        ESAssetKinds.ABILITY, body.system, ABILITY_REF),
+                1);
         List<String> heard = new ArrayList<>();
-        Runnable stop = body.system.onAbilityCommitted(run -> heard.add(run.spec().def().id()));
+        Runnable stop =
+                body.system.onAbilityCommitted(run -> heard.add(run.spec().def().id()));
         float stamina = body.system.attribute(AttributeSets.STAMINA);
 
         assertTrue(helper, "the cost alone", body.system.commitAbilityCost(handle, false));
@@ -411,7 +470,7 @@ public class AbilityTargetGameTest {
         assertTrue(helper, "a second is refused", !body.system.commitAbilityCooldown(handle, false, false));
         assertTrue(helper, "unless forced", body.system.commitAbilityCooldown(handle, false, true));
 
-        ticks(45, body.pig);   // the 2 s cooldown runs out
+        ticks(45, body.pig); // the 2 s cooldown runs out
         assertTrue(helper, "the ability starts", body.system.tryActivateAbility(handle));
         ticks(2, body.pig);
         assertEq(helper, "⭐ its whole commit ran Event Commit Execute", 1f, marks(body), EPS);
@@ -420,7 +479,9 @@ public class AbilityTargetGameTest {
 
         body.system.attributes().setBase(AttributeSets.STAMINA, 2f);
         assertTrue(helper, "⭐ Check Ability Cost says it cannot pay", !body.system.checkAbilityCost(handle));
-        assertTrue(helper, "and Commit Ability Cost refuses — nothing spent",
+        assertTrue(
+                helper,
+                "and Commit Ability Cost refuses — nothing spent",
                 !body.system.commitAbilityCost(handle, true) && body.system.attribute(AttributeSets.STAMINA) == 2f);
         assertEq(helper, "⚠️ having told the listeners first, as Unreal does", 3, heard.size());
         stop.run();
@@ -456,12 +517,18 @@ public class AbilityTargetGameTest {
             return;
         }
         buildFloor(helper);
-        Body body = body(helper, new BlockPos(4, 2, 4), overlapGraph(),
-                AbilitySettings.of(null, null, null, null, null, "", ""), true);
+        Body body = body(
+                helper,
+                new BlockPos(4, 2, 4),
+                overlapGraph(),
+                AbilitySettings.of(null, null, null, null, null, "", ""),
+                true);
         Entity visitor = pig(helper, new BlockPos(11, 2, 11));
         ticks(3, body.pig, visitor);
-        int handle = body.system.grantAbility(com.lowdragmc.entitystudio.runtime.ability.GameplayAssets
-                .get(ESAssetKinds.ABILITY, body.system, ABILITY_REF), 1);
+        int handle = body.system.grantAbility(
+                com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.get(
+                        ESAssetKinds.ABILITY, body.system, ABILITY_REF),
+                1);
         assertTrue(helper, "it starts", body.system.tryActivateAbility(handle));
         ticks(3, body.pig, visitor);
         assertEq(helper, "nothing has come near", 0f, marks(body), EPS);
@@ -505,13 +572,19 @@ public class AbilityTargetGameTest {
     public static void waitTargetDataMarksEveryoneInsideTheCircle(GameTestHelper helper) {
         buildFloor(helper);
         Vec3 centre = helper.absoluteVec(new Vec3(1.5, 2, 1.5));
-        Body caster = body(helper, new BlockPos(1, 2, 1), radiusGraph(centre, "instant", false),
-                AbilitySettings.of(null, null, null, null, null, "", ""), false);
+        Body caster = body(
+                helper,
+                new BlockPos(1, 2, 1),
+                radiusGraph(centre, "instant", false),
+                AbilitySettings.of(null, null, null, null, null, "", ""),
+                false);
         Body inside = body(helper, new BlockPos(3, 2, 1));
         Body outside = body(helper, new BlockPos(7, 2, 6));
         ticks(2, caster.pig, inside.pig, outside.pig);
-        int handle = caster.system.grantAbility(com.lowdragmc.entitystudio.runtime.ability.GameplayAssets
-                .get(ESAssetKinds.ABILITY, caster.system, ABILITY_REF), 1);
+        int handle = caster.system.grantAbility(
+                com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.get(
+                        ESAssetKinds.ABILITY, caster.system, ABILITY_REF),
+                1);
         assertTrue(helper, "it starts", caster.system.tryActivateAbility(handle));
         ticks(2, caster.pig, inside.pig, outside.pig);
         assertEq(helper, "⭐ the one inside is marked", 1f, marks(inside), EPS);
@@ -532,11 +605,17 @@ public class AbilityTargetGameTest {
     public static void aWaitWhoseCancelLeadsBackIntoItselfStartsAgain(GameTestHelper helper) {
         buildFloor(helper);
         Vec3 centre = helper.absoluteVec(new Vec3(1.5, 2, 1.5));
-        Body caster = body(helper, new BlockPos(1, 2, 1), radiusGraph(centre, "custom_multi", true),
-                AbilitySettings.of(null, null, null, null, null, "", ""), false);
+        Body caster = body(
+                helper,
+                new BlockPos(1, 2, 1),
+                radiusGraph(centre, "custom_multi", true),
+                AbilitySettings.of(null, null, null, null, null, "", ""),
+                false);
         ticks(2, caster.pig);
-        int handle = caster.system.grantAbility(com.lowdragmc.entitystudio.runtime.ability.GameplayAssets
-                .get(ESAssetKinds.ABILITY, caster.system, ABILITY_REF), 1);
+        int handle = caster.system.grantAbility(
+                com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.get(
+                        ESAssetKinds.ABILITY, caster.system, ABILITY_REF),
+                1);
         assertTrue(helper, "it starts", caster.system.tryActivateAbility(handle));
         ticks(2, caster.pig);
         var up = caster.system.spawnedTargetActors();
@@ -546,7 +625,10 @@ public class AbilityTargetGameTest {
         assertEq(helper, "⭐ cancelled, and one is up again", 1, again.size());
         assertTrue(helper, "a new one", again.get(0) != up.get(0) && up.get(0).isDestroyed());
         caster.system.endAbility(handle, true);
-        assertTrue(helper, "and the ability ending takes it down", caster.system.spawnedTargetActors().isEmpty());
+        assertTrue(
+                helper,
+                "and the ability ending takes it down",
+                caster.system.spawnedTargetActors().isEmpty());
         gone(caster);
         helper.succeed();
     }
@@ -562,12 +644,18 @@ public class AbilityTargetGameTest {
     public static void aNodeAfterASecondWaitReadsWhatTheFirstHandedBack(GameTestHelper helper) {
         buildFloor(helper);
         Vec3 centre = helper.absoluteVec(new Vec3(1.5, 2, 1.5));
-        Body caster = body(helper, new BlockPos(1, 2, 1), laterGraph(centre),
-                AbilitySettings.of(null, null, null, null, null, "", ""), false);
+        Body caster = body(
+                helper,
+                new BlockPos(1, 2, 1),
+                laterGraph(centre),
+                AbilitySettings.of(null, null, null, null, null, "", ""),
+                false);
         Body inside = body(helper, new BlockPos(3, 2, 1));
         ticks(2, caster.pig, inside.pig);
-        int handle = caster.system.grantAbility(com.lowdragmc.entitystudio.runtime.ability.GameplayAssets
-                .get(ESAssetKinds.ABILITY, caster.system, ABILITY_REF), 1);
+        int handle = caster.system.grantAbility(
+                com.lowdragmc.entitystudio.runtime.ability.GameplayAssets.get(
+                        ESAssetKinds.ABILITY, caster.system, ABILITY_REF),
+                1);
         assertTrue(helper, "it starts", caster.system.tryActivateAbility(handle));
         ticks(2, caster.pig, inside.pig);
         caster.system.targetConfirm();
@@ -608,7 +696,8 @@ public class AbilityTargetGameTest {
         NodeModel later = addFunction(model, WaitGameplayEventTask.class, "waitGameplayEvent", new Vector2f(400, 0));
         setInputConstant(later, "eventTag", PING);
         wire(model, aim, "validData", later, "trigger");
-        NodeModel mark = addFunction(model, AbilityActivation.class, "applyGameplayEffectToTarget",new Vector2f(600, 0));
+        NodeModel mark =
+                addFunction(model, AbilityActivation.class, "applyGameplayEffectToTarget", new Vector2f(600, 0));
         setInputConstant(mark, EFFECT_CLASS_PIN, MARK);
         wire(model, later, "eventReceived", mark, "trigger");
         wire(model, aim, "data", mark, "targetData");
@@ -625,7 +714,9 @@ public class AbilityTargetGameTest {
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel wait = addFunction(model, WaitTargetDataTask.class, "waitTargetData", new Vector2f(200, 0));
         setOption(wait, TARGET_CLASS, TargetActorClasses.RADIUS.toString());
-        setInputConstant(wait, "confirmationType",
+        setInputConstant(
+                wait,
+                "confirmationType",
                 net.minecraft.util.StringRepresentable.fromEnum(WaitTargetDataTask.ConfirmationType::values)
                         .byName(confirmation));
         setInputConstant(wait, spawned("radius"), 3f);
@@ -633,7 +724,8 @@ public class AbilityTargetGameTest {
         NodeModel where = addFunction(model, AbilitySystemLibrary.class, "makeTargetingLocation", new Vector2f(0, 200));
         setInputConstant(where, "literalPosition", new Vector3f((float) centre.x, (float) centre.y, (float) centre.z));
         wire(model, where, MemberNodes.RESULT, wait, spawned("startLocation"));
-        NodeModel mark = addFunction(model, AbilityActivation.class, "applyGameplayEffectToTarget",new Vector2f(400, 0));
+        NodeModel mark =
+                addFunction(model, AbilityActivation.class, "applyGameplayEffectToTarget", new Vector2f(400, 0));
         setInputConstant(mark, EFFECT_CLASS_PIN, MARK);
         wire(model, wait, "validData", mark, "trigger");
         wire(model, wait, "data", mark, "targetData");

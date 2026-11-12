@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import java.util.List;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 /**
  * <b>A blast, as one victim met it</b> — Unreal's {@code FRadialDamageEvent} ({@code DamageEvents.h}):
@@ -29,8 +28,7 @@ public record RadialDamage(Vec3 origin, Params params, List<HitResult> component
      * @param minimumDamage at {@code outerRadius}, and nothing beyond
      * @param falloff       the exponent between the two radii; 0 is no falloff at all
      */
-    public record Params(float baseDamage, float minimumDamage, float innerRadius, float outerRadius,
-                         float falloff) {
+    public record Params(float baseDamage, float minimumDamage, float innerRadius, float outerRadius, float falloff) {
 
         /** Unreal's {@code GetDamageScale} ({@code DamageEvents.cpp:49–72}), word for word. */
         public float damageScale(double distanceFromEpicentre) {

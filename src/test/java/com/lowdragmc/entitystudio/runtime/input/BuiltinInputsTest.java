@@ -1,19 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
-import com.lowdragmc.entitystudio.runtime.input.ActionAccumulation;
-import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
-import com.lowdragmc.entitystudio.runtime.input.InputValueType;
-import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
-import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
-import org.jetbrains.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -21,9 +7,19 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import java.util.ArrayList;
+
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The actions every character already has: they exist without anybody authoring them, they mean
@@ -61,7 +57,8 @@ class BuiltinInputsTest {
         InputActionDef first = BuiltinInputs.action(BuiltinInputs.JUMP);
         assertNotNull(first);
         assertSame(first, BuiltinInputs.action(BuiltinInputs.JUMP));
-        assertSame(BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS),
+        assertSame(
+                BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS),
                 BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS));
     }
 
@@ -123,14 +120,22 @@ class BuiltinInputsTest {
      */
     @Test
     void theFlightToggleIsVanillasDoubleTap() {
-        assertEquals(List.of(150), flightTogglesOf(800, new int[]{0, 70}, new int[]{140, 800}),
+        assertEquals(
+                List.of(150),
+                flightTogglesOf(800, new int[] {0, 70}, new int[] {140, 800}),
                 "tap, then press and hold to climb: on the second press, while it is held");
-        assertEquals(List.of(133), flightTogglesOf(400, new int[]{0, 70}, new int[]{130, 190}),
+        assertEquals(
+                List.of(133),
+                flightTogglesOf(400, new int[] {0, 70}, new int[] {130, 190}),
                 "a quick double tap: on the press, not on the release");
-        assertEquals(List.of(), flightTogglesOf(800, new int[]{0, 70}, new int[]{400, 470}),
+        assertEquals(
+                List.of(),
+                flightTogglesOf(800, new int[] {0, 70}, new int[] {400, 470}),
                 "a second press past vanilla's six ticks is the first of a new one");
-        assertEquals(List.of(150, 433), flightTogglesOf(800, new int[]{0, 70}, new int[]{140, 210},
-                        new int[]{280, 350}, new int[]{420, 490}),
+        assertEquals(
+                List.of(150, 433),
+                flightTogglesOf(
+                        800, new int[] {0, 70}, new int[] {140, 210}, new int[] {280, 350}, new int[] {420, 490}),
                 "the press after a toggle starts over, as jumpTriggerTime = 0 does");
     }
 
@@ -159,7 +164,9 @@ class BuiltinInputsTest {
 
         for (InputBinding binding : controls.bindings()) {
             KeyKind kind = binding.key().kind();
-            assertEquals(KeyKind.VANILLA, kind,
+            assertEquals(
+                    KeyKind.VANILLA,
+                    kind,
                     binding.key().id() + " is bound as '" + kind + "' — a built-in must use the "
                             + "player's own key mapping and nothing else");
         }
@@ -189,15 +196,18 @@ class BuiltinInputsTest {
     void theDefaultControlsLeaveLookToTheAuthor() {
         InputContextDef controls = BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS);
 
-        assertNotNull(BuiltinInputs.action(BuiltinInputs.LOOK),
+        assertNotNull(
+                BuiltinInputs.action(BuiltinInputs.LOOK),
                 "the action itself must stay, or a shared script has no name for aiming");
 
         for (InputBinding binding : controls.bindings()) {
-            assertNotEquals(KeyKind.AXIS, binding.key().kind(),
+            assertNotEquals(
+                    KeyKind.AXIS,
+                    binding.key().kind(),
                     "the default controls bind the axis " + binding.key().id() + "; an axis is a "
                             + "camera decision and belongs to whoever authored the prefab");
-            assertNotEquals(BuiltinInputs.LOOK, binding.actionId(),
-                    "the default controls feed Look from " + binding.key());
+            assertNotEquals(
+                    BuiltinInputs.LOOK, binding.actionId(), "the default controls feed Look from " + binding.key());
         }
     }
 
@@ -205,12 +215,16 @@ class BuiltinInputsTest {
     @Test
     void theFourMovementKeysFeedOneAction() {
         InputContextDef controls = BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS);
-        List<KeySpec> movementKeys = List.of(KeySpec.vanilla("key.forward"),
-                KeySpec.vanilla("key.back"), KeySpec.vanilla("key.left"),
+        List<KeySpec> movementKeys = List.of(
+                KeySpec.vanilla("key.forward"),
+                KeySpec.vanilla("key.back"),
+                KeySpec.vanilla("key.left"),
                 KeySpec.vanilla("key.right"));
         for (KeySpec key : movementKeys) {
             InputBinding binding = controls.bindings().stream()
-                    .filter(b -> b.key().equals(key)).findFirst().orElse(null);
+                    .filter(b -> b.key().equals(key))
+                    .findFirst()
+                    .orElse(null);
             assertNotNull(binding, key + " is not bound at all");
             assertEquals(BuiltinInputs.MOVE, binding.actionId(), key + " feeds the wrong action");
         }
@@ -294,8 +308,7 @@ class BuiltinInputsTest {
                 illegal.add(id + " (" + e.getMessage() + ")");
             }
         }
-        assertTrue(illegal.isEmpty(), "these cannot be written to disk, so copying one crashes: "
-                + illegal);
+        assertTrue(illegal.isEmpty(), "these cannot be written to disk, so copying one crashes: " + illegal);
     }
 
     /** Every id the two built-in libraries are registered under. */

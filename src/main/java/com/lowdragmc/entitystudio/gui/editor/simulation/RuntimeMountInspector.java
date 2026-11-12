@@ -43,11 +43,13 @@ public final class RuntimeMountInspector implements IConfigurable {
         whereRow.setTips(Component.translatable("entitystudio.simulation.inspector.mount.tips"));
         whereRow.setId("es_runtime_mount_where");
         var prefabRow = new Configurator();
-        prefabRow.setLabel(Component.translatable("entitystudio.simulation.inspector.mount.prefab",
-                mount.prefab().toString()));
+        prefabRow.setLabel(Component.translatable(
+                "entitystudio.simulation.inspector.mount.prefab", mount.prefab().toString()));
         prefabRow.inlineContainer.setDisplay(false);
         prefabRow.setId("es_runtime_mount_prefab");
-        father.addConfigurators(whereRow, prefabRow,
+        father.addConfigurators(
+                whereRow,
+                prefabRow,
                 flag("control", ESMountFlags.CONTROL),
                 flag("hide_host_render", ESMountFlags.HIDE_HOST_RENDER),
                 flag("hide_self_render", ESMountFlags.HIDE_SELF_RENDER),
@@ -55,9 +57,12 @@ public final class RuntimeMountInspector implements IConfigurable {
     }
 
     private BooleanConfigurator flag(String name, int bit) {
-        var row = new BooleanConfigurator("entitystudio.simulation.inspector.mount." + name,
-                () -> (mount.flags() & bit) != 0, on -> {
-        }, false, false);
+        var row = new BooleanConfigurator(
+                "entitystudio.simulation.inspector.mount." + name,
+                () -> (mount.flags() & bit) != 0,
+                on -> {},
+                false,
+                false);
         row.inlineContainer.setActive(false);
         row.setId("es_runtime_mount_" + name);
         return row;

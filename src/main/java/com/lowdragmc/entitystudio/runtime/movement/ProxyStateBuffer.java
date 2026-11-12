@@ -24,6 +24,7 @@ final class ProxyStateBuffer {
     private final MoveState[] states = new MoveState[CAPACITY];
     /** Where the newest is; -1 when empty. */
     private int newest = -1;
+
     private int size;
 
     /**

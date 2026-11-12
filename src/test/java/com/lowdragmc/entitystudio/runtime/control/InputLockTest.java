@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.control;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.*;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The look and move locks, as counters</b> — Unreal's {@code AController} flags, whose whole
@@ -69,8 +69,7 @@ class InputLockTest {
         controller.setIgnoreLookInput(false);
         controller.setIgnoreLookInput(false);
         controller.setIgnoreLookInput(true);
-        assertTrue(controller.isLookInputIgnored(),
-                "one lock still locks, however many releases came first");
+        assertTrue(controller.isLookInputIgnored(), "one lock still locks, however many releases came first");
 
         controller.setIgnoreMoveInput(false);
         controller.setIgnoreMoveInput(true);
@@ -85,8 +84,7 @@ class InputLockTest {
 
         controller.resetIgnoreLookInput();
         assertFalse(controller.isLookInputIgnored(), "both look locks released at once");
-        assertTrue(controller.isMoveInputIgnored(),
-                "and the move lock is untouched — they are separate");
+        assertTrue(controller.isMoveInputIgnored(), "and the move lock is untouched — they are separate");
 
         controller.resetIgnoreMoveInput();
         assertFalse(controller.isMoveInputIgnored());

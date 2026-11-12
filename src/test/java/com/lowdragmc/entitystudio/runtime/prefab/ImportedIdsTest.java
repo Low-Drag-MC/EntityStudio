@@ -1,28 +1,27 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
-import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabInstanceRecord;
-import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabOverrides;
-import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabTemplates;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabInstanceRecord;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabOverrides;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabTemplates;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * The ids {@link ImportedIds} gives a tree built in code (doc 42 §2.4), and what they are for: a variant
@@ -103,7 +102,10 @@ class ImportedIdsTest {
         ESObject after = importFox("ear");
 
         assertEquals("ear", after.findByName("hips").childObjects().getFirst().name(), "added before the others");
-        assertEquals(before.findByName("spine").uuid(), after.findByName("spine").uuid(), "which moved along, their ids did not");
+        assertEquals(
+                before.findByName("spine").uuid(),
+                after.findByName("spine").uuid(),
+                "which moved along, their ids did not");
         assertEquals(before.findByName("tail").uuid(), after.findByName("tail").uuid());
     }
 
@@ -117,8 +119,11 @@ class ImportedIdsTest {
         hips.addChild(new ESObject("tail"));
         ESObject after = ImportedIds.assign(fox, SOURCE);
 
-        assertNotEquals(before.findByName("spine").uuid(), after.findByName("backbone").uuid());
-        assertEquals(before.findByName("tail").uuid(), after.findByName("tail").uuid(),
+        assertNotEquals(
+                before.findByName("spine").uuid(), after.findByName("backbone").uuid());
+        assertEquals(
+                before.findByName("tail").uuid(),
+                after.findByName("tail").uuid(),
                 "the sibling after it keeps its id: a name path, not a position");
     }
 
@@ -132,7 +137,8 @@ class ImportedIdsTest {
         nested.addChild(a);
         a.addChild(new ESObject("b"));
 
-        assertNotEquals(ImportedIds.assign(flat, SOURCE).findByName("a#0/b").uuid(),
+        assertNotEquals(
+                ImportedIds.assign(flat, SOURCE).findByName("a#0/b").uuid(),
                 ImportedIds.assign(nested, SOURCE).findByName("b").uuid());
     }
 
@@ -148,7 +154,8 @@ class ImportedIdsTest {
         fox.addChild(left);
         fox.addChild(right);
         Rig leftRig = left.addComponent(new Rig());
-        ESComponent rightRig = right.addComponent(ESObject.readComponent(ESObject.writeComponent(leftRig), right.uuid(), 0));
+        ESComponent rightRig =
+                right.addComponent(ESObject.readComponent(ESObject.writeComponent(leftRig), right.uuid(), 0));
         assertEquals(leftRig.id(), rightRig.id(), "one id, on two objects");
         fox.addComponent(new Rig()).other.set(leftRig);
         fox.addComponent(new Rig()).other.set(rightRig);
@@ -156,8 +163,11 @@ class ImportedIdsTest {
         ESObject assigned = ImportedIds.assign(fox, SOURCE);
 
         List<ESComponent> pointers = assigned.components();
-        assertSame(assigned.findByName("left").getComponent(Rig.class), ((Rig) pointers.get(0)).other.resolve(assigned));
-        assertSame(assigned.findByName("right").getComponent(Rig.class), ((Rig) pointers.get(1)).other.resolve(assigned),
+        assertSame(
+                assigned.findByName("left").getComponent(Rig.class), ((Rig) pointers.get(0)).other.resolve(assigned));
+        assertSame(
+                assigned.findByName("right").getComponent(Rig.class),
+                ((Rig) pointers.get(1)).other.resolve(assigned),
                 "each to its own: one id cannot say both");
     }
 
@@ -168,7 +178,9 @@ class ImportedIdsTest {
         root.addChild(new ESObject("claw"));
         ESObject assigned = ImportedIds.assign(root, SOURCE);
 
-        assertNotEquals(assigned.childObjects().get(0).uuid(), assigned.childObjects().get(1).uuid());
+        assertNotEquals(
+                assigned.childObjects().get(0).uuid(),
+                assigned.childObjects().get(1).uuid());
     }
 
     @Test
@@ -222,8 +234,8 @@ class ImportedIdsTest {
     /** The fox's variant, with the tail made faster than the fox says, saved and read back. */
     private ESObject variantWithAFasterTail() {
         ESObject placed = new PrefabBaker(templates).place(PrefabInstanceRecord.of(FOX, UUID.randomUUID()));
-        placed.findByName("tail").addComponent(new Rig()).speed = 9;   // an added component
-        placed.getComponent(Rig.class).speed = 3;                       // and a changed value
+        placed.findByName("tail").addComponent(new Rig()).speed = 9; // an added component
+        placed.getComponent(Rig.class).speed = 3; // and a changed value
         CompoundTag saved = PrefabFile.toTag(placed);
         return PrefabFile.fromTag(saved, templates);
     }
@@ -234,7 +246,7 @@ class ImportedIdsTest {
         ESObject variant = variantWithAFasterTail();
         CompoundTag saved = PrefabFile.toTag(variant);
 
-        writeFox(importFox("ear"));   // built again, with a bone added
+        writeFox(importFox("ear")); // built again, with a bone added
         ESObject reread = PrefabFile.fromTag(saved, templates);
 
         assertNotNull(reread.findByName("ear"), "what the fox gained is in the variant");
@@ -253,17 +265,23 @@ class ImportedIdsTest {
         ESObject hips = new ESObject("hips");
         fox.addChild(hips);
         hips.addChild(new ESObject("spine"));
-        hips.addChild(new ESObject("tail_1"));   // the tail, renamed
+        hips.addChild(new ESObject("tail_1")); // the tail, renamed
         fox.addComponent(new Rig());
         fox.addComponent(new Rig());
         writeFox(ImportedIds.assign(fox, SOURCE));
         ESObject reread = PrefabFile.fromTag(saved, templates);
 
         assertTrue(PrefabOverrides.of(reread).hasUnused(), "the component added to the old tail waits for it");
-        assertEquals(List.of(), new ArrayList<>(reread.findByName("tail_1").components()),
+        assertEquals(
+                List.of(),
+                new ArrayList<>(reread.findByName("tail_1").components()),
                 "and is not put on a bone it was never added to");
-        assertEquals(saved.getCompound("root").getList("addedComponents", 10).size(),
-                PrefabFile.toTag(reread).getCompound("root").getList("addedComponents", 10).size(),
+        assertEquals(
+                saved.getCompound("root").getList("addedComponents", 10).size(),
+                PrefabFile.toTag(reread)
+                        .getCompound("root")
+                        .getList("addedComponents", 10)
+                        .size(),
                 "saving keeps it, unused as it is");
     }
 }

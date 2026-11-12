@@ -19,8 +19,12 @@ import org.jetbrains.annotations.Nullable;
  * @param requiredClass the same by Java class, for code, or null
  * @param reverse       Unreal's {@code bReverseFilter}
  */
-public record TargetDataFilter(@Nullable Entity selfActor, Self self, @Nullable EntityType<?> requiredType,
-                               @Nullable Class<? extends Entity> requiredClass, boolean reverse) {
+public record TargetDataFilter(
+        @Nullable Entity selfActor,
+        Self self,
+        @Nullable EntityType<?> requiredType,
+        @Nullable Class<? extends Entity> requiredClass,
+        boolean reverse) {
 
     /** Unreal's {@code ETargetDataFilterSelf}. */
     public enum Self {
@@ -72,8 +76,7 @@ public record TargetDataFilter(@Nullable Entity selfActor, Self self, @Nullable 
                     return reverse;
                 }
             }
-            case ANY -> {
-            }
+            case ANY -> {}
         }
         if (requiredType != null && body.getType() != requiredType) {
             return reverse;

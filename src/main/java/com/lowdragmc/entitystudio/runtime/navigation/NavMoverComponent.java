@@ -3,8 +3,8 @@ package com.lowdragmc.entitystudio.runtime.navigation;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
-import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.MovementForNavigation;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
 import com.lowdragmc.entitystudio.core.navigation.NavCapability;
@@ -77,12 +77,14 @@ public class NavMoverComponent extends InputProducerComponent {
 
     /** What it can do — a checkbox per registered capability; vanilla's ground navigation passes doors, opens none. */
     @Configurable(name = "es.nav_mover.capabilities", tips = "es.nav_mover.capabilities.tips")
-    private NavCapabilitySet capabilities = NavCapabilitySet.of(NavCapabilities.PASS_DOORS, NavCapabilities.SWIM,
-            NavCapabilities.CLIMB);
+    private NavCapabilitySet capabilities =
+            NavCapabilitySet.of(NavCapabilities.PASS_DOORS, NavCapabilities.SWIM, NavCapabilities.CLIMB);
 
     /** The deepest drop it takes, blocks; negative for what the body's own safe fall says. */
     @Configurable(name = "es.nav_mover.max_drop_height", tips = "es.nav_mover.max_drop_height.tips")
-    @ConfigNumber(range = {-1f, 64f}, wheel = 1f)
+    @ConfigNumber(
+            range = {-1f, 64f},
+            wheel = 1f)
     @ScriptProperty(getter = "maxDropHeight", setter = "setMaxDropHeight")
     private float maxDropHeight = -1f;
 
@@ -91,38 +93,49 @@ public class NavMoverComponent extends InputProducerComponent {
 
     /** How fast paths are planned as it walks, blocks a second; negative for what its mover says. */
     @Configurable(name = "es.nav_mover.planned_walk_speed", tips = "es.nav_mover.planned_walk_speed.tips")
-    @ConfigNumber(range = {-1f, 64f}, wheel = 0.1f)
+    @ConfigNumber(
+            range = {-1f, 64f},
+            wheel = 0.1f)
     @ScriptProperty(getter = "plannedWalkSpeed", setter = "setPlannedWalkSpeed")
     private float plannedWalkSpeed = -1f;
 
     /** How high paths are planned as it jumps, blocks; negative for what its mover says. */
     @Configurable(name = "es.nav_mover.planned_jump_height", tips = "es.nav_mover.planned_jump_height.tips")
-    @ConfigNumber(range = {-1f, 16f}, wheel = 0.1f)
+    @ConfigNumber(
+            range = {-1f, 16f},
+            wheel = 0.1f)
     @ScriptProperty(getter = "plannedJumpHeight", setter = "setPlannedJumpHeight")
     private float plannedJumpHeight = -1f;
 
     /** How fast paths are planned as it swims, blocks a second; negative for what its mover says. */
     @Configurable(name = "es.nav_mover.planned_swim_speed", tips = "es.nav_mover.planned_swim_speed.tips")
-    @ConfigNumber(range = {-1f, 64f}, wheel = 0.1f)
+    @ConfigNumber(
+            range = {-1f, 64f},
+            wheel = 0.1f)
     @ScriptProperty(getter = "plannedSwimSpeed", setter = "setPlannedSwimSpeed")
     private float plannedSwimSpeed = -1f;
 
     /** How fast paths are planned as it climbs a ladder, blocks a second; negative for what its mover says. */
     @Configurable(name = "es.nav_mover.planned_climb_up_speed", tips = "es.nav_mover.planned_climb_up_speed.tips")
-    @ConfigNumber(range = {-1f, 64f}, wheel = 0.1f)
+    @ConfigNumber(
+            range = {-1f, 64f},
+            wheel = 0.1f)
     @ScriptProperty(getter = "plannedClimbUpSpeed", setter = "setPlannedClimbUpSpeed")
     private float plannedClimbUpSpeed = -1f;
 
     /** How fast paths are planned as it climbs down a ladder, blocks a second; negative for what its mover says. */
-    @Configurable(name = "es.nav_mover.planned_climb_down_speed",
-            tips = "es.nav_mover.planned_climb_down_speed.tips")
-    @ConfigNumber(range = {-1f, 64f}, wheel = 0.1f)
+    @Configurable(name = "es.nav_mover.planned_climb_down_speed", tips = "es.nav_mover.planned_climb_down_speed.tips")
+    @ConfigNumber(
+            range = {-1f, 64f},
+            wheel = 0.1f)
     @ScriptProperty(getter = "plannedClimbDownSpeed", setter = "setPlannedClimbDownSpeed")
     private float plannedClimbDownSpeed = -1f;
 
     /** How fast paths are planned as it flies, blocks a second; negative for what its mover says. */
     @Configurable(name = "es.nav_mover.planned_fly_speed", tips = "es.nav_mover.planned_fly_speed.tips")
-    @ConfigNumber(range = {-1f, 64f}, wheel = 0.1f)
+    @ConfigNumber(
+            range = {-1f, 64f},
+            wheel = 0.1f)
     @ScriptProperty(getter = "plannedFlySpeed", setter = "setPlannedFlySpeed")
     private float plannedFlySpeed = -1f;
 
@@ -166,7 +179,10 @@ public class NavMoverComponent extends InputProducerComponent {
      *
      * @param capability which
      */
-    @ScriptCallable(name = "hasCapability", pure = true, keywords = {"can", "ability"})
+    @ScriptCallable(
+            name = "hasCapability",
+            pure = true,
+            keywords = {"can", "ability"})
     public boolean hasCapability(@ScriptPin(kind = "nav_capability") String capability) {
         NavCapability known = NavCapabilities.byId(capability);
         return known != null && hasCapability(known);
@@ -178,7 +194,10 @@ public class NavMoverComponent extends InputProducerComponent {
      * @param capability which
      * @param can        whether it can
      */
-    @ScriptCallable(name = "setCapability", side = ScriptSide.AUTHORITY_ONLY, keywords = {"can", "ability"})
+    @ScriptCallable(
+            name = "setCapability",
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"can", "ability"})
     public void setCapability(@ScriptPin(kind = "nav_capability") String capability, boolean can) {
         NavCapability known = NavCapabilities.byId(capability);
         if (known != null) {
@@ -256,7 +275,9 @@ public class NavMoverComponent extends InputProducerComponent {
         if (agent != null && maxDropHeight >= 0f) {
             agent = agent.withReach(agent.step16(), agent.jump16(), (int) Math.floor(maxDropHeight * 16f + 1.0E-3f));
         }
-        if (agent != null && agent.dives() && level() instanceof ServerLevel server
+        if (agent != null
+                && agent.dives()
+                && level() instanceof ServerLevel server
                 && !NavigationSystem.of(server).hasRoom(agent, host.position())) {
             // swimming where there is no room to dive — water shallower than it is tall: it swims as it walks there
             agent = agent.without(NavCapabilities.DIVE);
@@ -302,9 +323,13 @@ public class NavMoverComponent extends InputProducerComponent {
     private void warnUnsaid(Entity host, NavCapability capability, float speed) {
         if (speed <= 0f && capabilities.has(capability)) {
             String type = host.getType().getDescriptionId();
-            WarnOnce.warn("nav_mover.unsaid." + type + "." + capability.id(), "{}'s nav mover can {}, but its "
-                    + "mover gives no speed for it: planned at its walking speed — set the speed on the nav mover, or "
-                    + "untick it", type, capability.id());
+            WarnOnce.warn(
+                    "nav_mover.unsaid." + type + "." + capability.id(),
+                    "{}'s nav mover can {}, but its "
+                            + "mover gives no speed for it: planned at its walking speed — set the speed on the nav mover, or "
+                            + "untick it",
+                    type,
+                    capability.id());
         }
     }
 
@@ -330,13 +355,17 @@ public class NavMoverComponent extends InputProducerComponent {
     /**
      * <b>Stops the body, and the move it was making</b> — Unreal's {@code Stop Active Movement}: the move ends Aborted.
      */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"stop", "halt"})
+    @ScriptCallable(
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"stop", "halt"})
     public void stopActiveMovement() {
         stopMovementImmediately();
     }
 
     /** <b>Stops the body and leaves its move alone</b> — Unreal's {@code Stop Movement Keep Pathing}: it walks on. */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"stop", "halt"})
+    @ScriptCallable(
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"stop", "halt"})
     public void stopMovementKeepPathing() {
         MovementComponent mover = mover();
         if (mover != null) {
@@ -364,7 +393,9 @@ public class NavMoverComponent extends InputProducerComponent {
      * @param moveVelocity  which way and how fast
      * @param forceMaxSpeed taken no notice of, as Unreal's Mover takes none
      */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"steer", "velocity", "move"})
+    @ScriptCallable(
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"steer", "velocity", "move"})
     public void requestDirectMove(Vector3fc moveVelocity, boolean forceMaxSpeed) {
         if (moveVelocity.lengthSquared() < KINDA_SMALL_SPEED_SQ) {
             return;
@@ -392,7 +423,9 @@ public class NavMoverComponent extends InputProducerComponent {
      *
      * @param moveInput the push, world space
      */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"steer", "input", "move"})
+    @ScriptCallable(
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"steer", "input", "move"})
     public void requestPathMove(Vector3fc moveInput) {
         Vector3f push = new Vector3f(moveInput);
         if (push.y != 0f && (isMovingOnGround() || isFalling())) {
@@ -469,8 +502,13 @@ public class NavMoverComponent extends InputProducerComponent {
     public boolean canMove() {
         MovementComponent mover = mover();
         Entity host = hostEntity();
-        return isActive() && mover != null && mover.isActive() && host != null && !(host instanceof Player)
-                && mover.role() == MovementRole.AUTHORITY && !mover.isDrivenByAClient();
+        return isActive()
+                && mover != null
+                && mover.isActive()
+                && host != null
+                && !(host instanceof Player)
+                && mover.role() == MovementRole.AUTHORITY
+                && !mover.isDrivenByAClient();
     }
 
     @Override
@@ -506,9 +544,16 @@ public class NavMoverComponent extends InputProducerComponent {
         PathFollowingComponent following = pathFollowing();
         MovementComponent mover = mover();
         Entity host = hostEntity();
-        if (!isActive() || following == null || !following.isActive() || mover == null || host == null
+        if (!isActive()
+                || following == null
+                || !following.isActive()
+                || mover == null
+                || host == null
                 || !(level() instanceof ServerLevel)) {
-            if ((asked != null || pushed != null) && isActive() && mover != null && host != null
+            if ((asked != null || pushed != null)
+                    && isActive()
+                    && mover != null
+                    && host != null
                     && level() instanceof ServerLevel) {
                 // a script steering a body nothing follows a path for: its velocity, else its push
                 Vector3f velocity = asked != null ? asked : new Vector3f(pushed).mul(mover.maxSpeed());
@@ -544,7 +589,8 @@ public class NavMoverComponent extends InputProducerComponent {
             if (command.jump) {
                 out.flag(MoveFlags.JUMP, true);
             }
-            if (command.descend && host.level().getBlockState(host.blockPosition().below()).is(Blocks.SCAFFOLDING)) {
+            if (command.descend
+                    && host.level().getBlockState(host.blockPosition().below()).is(Blocks.SCAFFOLDING)) {
                 // vanilla lets a body through a scaffold's top only when it crouches
                 out.flag(MoveFlags.SNEAK, true);
             }
@@ -588,8 +634,8 @@ public class NavMoverComponent extends InputProducerComponent {
      *
      * @return whether it wrote anything
      */
-    private boolean face(@Nullable AIControllerComponent controller, PathFollower.Command command,
-                         MoveIntentBuilder out) {
+    private boolean face(
+            @Nullable AIControllerComponent controller, PathFollower.Command command, MoveIntentBuilder out) {
         float[] look = controller == null ? null : controller.updateControlRotation();
         if (look != null) {
             out.look(look[0], look[1]);
@@ -632,7 +678,8 @@ public class NavMoverComponent extends InputProducerComponent {
     /** The running AI controller over it, if any — a switched-off one aims nothing. */
     @Nullable
     AIControllerComponent controller() {
-        return owner() == null ? null
+        return owner() == null
+                ? null
                 : owner().getComponentInParent(AIControllerComponent.class, AIControllerComponent::isActive);
     }
 }

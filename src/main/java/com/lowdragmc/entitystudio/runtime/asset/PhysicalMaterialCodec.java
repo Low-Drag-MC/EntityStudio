@@ -9,8 +9,7 @@ public final class PhysicalMaterialCodec {
 
     public static final String TYPE = "es_physical_material";
 
-    private PhysicalMaterialCodec() {
-    }
+    private PhysicalMaterialCodec() {}
 
     public static CompoundTag write(@Nullable PhysicalMaterial material) {
         CompoundTag tag = new CompoundTag();
@@ -33,14 +32,15 @@ public final class PhysicalMaterialCodec {
             return material;
         }
         material.friction = PhysicsAssetCodec.number(tag, "friction", material.friction);
-        material.frictionCombine = PhysicsAssetCodec.enumOf(PhysicalMaterial.CombineMode.class,
-                tag.getString("frictionCombine"), material.frictionCombine);
+        material.frictionCombine = PhysicsAssetCodec.enumOf(
+                PhysicalMaterial.CombineMode.class, tag.getString("frictionCombine"), material.frictionCombine);
         material.restitution = PhysicsAssetCodec.number(tag, "restitution", material.restitution);
-        material.restitutionCombine = PhysicsAssetCodec.enumOf(PhysicalMaterial.CombineMode.class,
-                tag.getString("restitutionCombine"), material.restitutionCombine);
+        material.restitutionCombine = PhysicsAssetCodec.enumOf(
+                PhysicalMaterial.CombineMode.class, tag.getString("restitutionCombine"), material.restitutionCombine);
         material.density = PhysicsAssetCodec.number(tag, "density", material.density);
         material.raiseMassToPower = PhysicsAssetCodec.number(tag, "raiseMassToPower", material.raiseMassToPower);
-        material.sleepLinearVelocity = PhysicsAssetCodec.number(tag, "sleepLinearVelocity", material.sleepLinearVelocity);
+        material.sleepLinearVelocity =
+                PhysicsAssetCodec.number(tag, "sleepLinearVelocity", material.sleepLinearVelocity);
         return material;
     }
 }

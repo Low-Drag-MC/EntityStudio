@@ -18,12 +18,11 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurato
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One component of an effect while an author is editing it — the mutable, uniform form of the twelve
@@ -59,10 +58,12 @@ public class EffectComponentRow {
      * lists and the query beside them.
      */
     public final GameplayTagContainer requireApplication = new GameplayTagContainer();
+
     public final GameplayTagContainer ignoreApplication = new GameplayTagContainer();
     public String applicationQuery = "";
     /** Ongoing requirement: failing it inhibits rather than removes. */
     public final GameplayTagContainer requireOngoing = new GameplayTagContainer();
+
     public final GameplayTagContainer ignoreOngoing = new GameplayTagContainer();
     public String ongoingQuery = "";
     /** Removal query: meeting it removes the effect for good. */
@@ -75,6 +76,7 @@ public class EffectComponentRow {
     public final List<EffectExecutionRow.ConditionalRow> onApplication = new ArrayList<>();
     /** And as it comes off, however it ends; by running out; taken off early. */
     public final List<String> onCompleteAlways = new ArrayList<>();
+
     public final List<String> onCompleteNormal = new ArrayList<>();
     public final List<String> onCompletePrematurely = new ArrayList<>();
     public String text = "";
@@ -93,6 +95,7 @@ public class EffectComponentRow {
         public String ability = "";
         /** The level it is granted at — Unreal's {@code LevelScalableFloat}, a number and its level curve. */
         public MagnitudeRow level = MagnitudeRow.of(EffectMagnitude.constant(1f));
+
         public int inputId = -1;
         public EffectComponents.GrantAbilities.RemovalPolicy removalPolicy =
                 EffectComponents.GrantAbilities.RemovalPolicy.CANCEL_ABILITY_IMMEDIATELY;
@@ -107,13 +110,12 @@ public class EffectComponentRow {
         }
 
         EffectComponents.GrantAbilities.AbilityGrant toGrant() {
-            return new EffectComponents.GrantAbilities.AbilityGrant(ability, level.toMagnitude(), inputId,
-                    removalPolicy);
+            return new EffectComponents.GrantAbilities.AbilityGrant(
+                    ability, level.toMagnitude(), inputId, removalPolicy);
         }
     }
 
-    public EffectComponentRow() {
-    }
+    public EffectComponentRow() {}
 
     public static EffectComponentRow of(EffectComponent component) {
         EffectComponentRow row = new EffectComponentRow();
@@ -138,7 +140,7 @@ public class EffectComponentRow {
             }
             case EffectComponents.Immunity c -> c.queries().forEach(query -> row.queries.add(EffectQueryRow.of(query)));
             case EffectComponents.RemoveOtherEffects c ->
-                    c.queries().forEach(query -> row.queries.add(EffectQueryRow.of(query)));
+                c.queries().forEach(query -> row.queries.add(EffectQueryRow.of(query)));
             case EffectComponents.ChanceToApply c -> row.chance = MagnitudeRow.of(c.chance());
             case EffectComponents.AdditionalEffects c -> {
                 row.copyDataFromOriginalSpec = c.onApplicationCopyDataFromOriginalSpec();
@@ -163,7 +165,7 @@ public class EffectComponentRow {
                 row.text = c.effectId();
                 row.amplifier = c.amplifier();
             }
-            default -> { }
+            default -> {}
         }
         return row;
     }
@@ -180,7 +182,10 @@ public class EffectComponentRow {
 
     /** The queries worth saving — one that asks nothing is a row added and never filled in. */
     private List<com.lowdragmc.entitystudio.core.effects.EffectQuery> builtQueries() {
-        return queries.stream().map(EffectQueryRow::toQuery).filter(query -> !query.isEmpty()).toList();
+        return queries.stream()
+                .map(EffectQueryRow::toQuery)
+                .filter(query -> !query.isEmpty())
+                .toList();
     }
 
     /** @return the component this row describes, or null for a kind this build has not got */
@@ -188,50 +193,56 @@ public class EffectComponentRow {
     public EffectComponent toComponent() {
         return switch (kind) {
             // copied: the component is shared with the runtime and this row goes on being edited
-            case EffectComponents.AssetTags.KIND ->
-                    new EffectComponents.AssetTags(copyOf(tags));
-            case EffectComponents.GrantTagsToTarget.KIND ->
-                    new EffectComponents.GrantTagsToTarget(copyOf(tags));
-            case EffectComponents.BlockAbilityTags.KIND ->
-                    new EffectComponents.BlockAbilityTags(copyOf(tags));
-            case EffectComponents.CancelAbilityTags.KIND ->
-                    new EffectComponents.CancelAbilityTags(copyOf(tags));
-            case EffectComponents.TargetTagRequirements.KIND -> new EffectComponents.TargetTagRequirements(
-                    new GameplayTagRequirements(copyOf(requireApplication), copyOf(ignoreApplication),
-                            GameplayTagQuery.parse(applicationQuery)),
-                    new GameplayTagRequirements(copyOf(requireOngoing), copyOf(ignoreOngoing),
-                            GameplayTagQuery.parse(ongoingQuery)),
-                    GameplayTagQuery.parse(removalQuery));
+            case EffectComponents.AssetTags.KIND -> new EffectComponents.AssetTags(copyOf(tags));
+            case EffectComponents.GrantTagsToTarget.KIND -> new EffectComponents.GrantTagsToTarget(copyOf(tags));
+            case EffectComponents.BlockAbilityTags.KIND -> new EffectComponents.BlockAbilityTags(copyOf(tags));
+            case EffectComponents.CancelAbilityTags.KIND -> new EffectComponents.CancelAbilityTags(copyOf(tags));
+            case EffectComponents.TargetTagRequirements.KIND ->
+                new EffectComponents.TargetTagRequirements(
+                        new GameplayTagRequirements(
+                                copyOf(requireApplication),
+                                copyOf(ignoreApplication),
+                                GameplayTagQuery.parse(applicationQuery)),
+                        new GameplayTagRequirements(
+                                copyOf(requireOngoing), copyOf(ignoreOngoing), GameplayTagQuery.parse(ongoingQuery)),
+                        GameplayTagQuery.parse(removalQuery));
             case EffectComponents.Immunity.KIND -> new EffectComponents.Immunity(builtQueries());
             case EffectComponents.RemoveOtherEffects.KIND -> new EffectComponents.RemoveOtherEffects(builtQueries());
             case EffectComponents.ChanceToApply.KIND -> new EffectComponents.ChanceToApply(chance.toMagnitude());
-            case EffectComponents.AdditionalEffects.KIND -> new EffectComponents.AdditionalEffects(
-                    copyDataFromOriginalSpec,
-                    onApplication.stream().map(EffectExecutionRow.ConditionalRow::toConditional)
-                            .filter(conditional -> !conditional.isEmpty()).toList(),
-                    EffectRefList.filled(onCompleteAlways), EffectRefList.filled(onCompleteNormal),
-                    EffectRefList.filled(onCompletePrematurely));
+            case EffectComponents.AdditionalEffects.KIND ->
+                new EffectComponents.AdditionalEffects(
+                        copyDataFromOriginalSpec,
+                        onApplication.stream()
+                                .map(EffectExecutionRow.ConditionalRow::toConditional)
+                                .filter(conditional -> !conditional.isEmpty())
+                                .toList(),
+                        EffectRefList.filled(onCompleteAlways),
+                        EffectRefList.filled(onCompleteNormal),
+                        EffectRefList.filled(onCompletePrematurely));
             case EffectComponents.GrantAbilities.KIND ->
-                    new EffectComponents.GrantAbilities(grants.stream().map(GrantRow::toGrant).toList());
-            case EffectComponents.UIData.KIND ->
-                    new EffectComponents.UIData(text, description, icon);
+                new EffectComponents.GrantAbilities(
+                        grants.stream().map(GrantRow::toGrant).toList());
+            case EffectComponents.UIData.KIND -> new EffectComponents.UIData(text, description, icon);
             case EffectComponents.ApplyVanillaMobEffect.KIND ->
-                    new EffectComponents.ApplyVanillaMobEffect(text, amplifier);
+                new EffectComponents.ApplyVanillaMobEffect(text, amplifier);
             default -> null;
         };
     }
 
     /** The row's controls: its kind, and under it what that kind reads. */
-    public static Configurator configurator(Supplier<EffectComponentRow> get,
-                                            Consumer<EffectComponentRow> set) {
+    public static Configurator configurator(Supplier<EffectComponentRow> get, Consumer<EffectComponentRow> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
-        var kind = new ConfiguratorSelectorConfigurator<String>("es.effect.component_kind",
+        var kind = new ConfiguratorSelectorConfigurator<String>(
+                "es.effect.component_kind",
                 () -> get.get().kind,
                 value -> {
                     get.get().kind = value == null ? EffectComponents.GrantTagsToTarget.KIND : value;
                     set.accept(get.get());
                 },
-                EffectComponents.GrantTagsToTarget.KIND, true, KINDS, EffectComponentRow::kindKey,
+                EffectComponents.GrantTagsToTarget.KIND,
+                true,
+                KINDS,
+                EffectComponentRow::kindKey,
                 (chosen, rows) -> kindRows(chosen, rows, get, set));
         kind.setTips("es.effect.component_kind.tips");
         kind.selector.setId("es_effect_component_kind");
@@ -266,56 +277,132 @@ public class EffectComponentRow {
      * What one kind reads — pickers wherever a thing exists to be picked. Queries stay text, through the query editor,
      * which refuses what does not parse.
      */
-    private static void kindRows(String chosen, ConfiguratorGroup rows, Supplier<EffectComponentRow> get,
-                                 Consumer<EffectComponentRow> set) {
+    private static void kindRows(
+            String chosen, ConfiguratorGroup rows, Supplier<EffectComponentRow> get, Consumer<EffectComponentRow> set) {
         switch (chosen) {
-            case EffectComponents.GrantTagsToTarget.KIND, EffectComponents.AssetTags.KIND,
-                 EffectComponents.BlockAbilityTags.KIND, EffectComponents.CancelAbilityTags.KIND ->
-                    tagRow(rows, "es.effect.component_tags", "es.effect.component_tags.tips", get, set, r -> r.tags);
+            case EffectComponents.GrantTagsToTarget.KIND,
+                    EffectComponents.AssetTags.KIND,
+                    EffectComponents.BlockAbilityTags.KIND,
+                    EffectComponents.CancelAbilityTags.KIND ->
+                tagRow(rows, "es.effect.component_tags", "es.effect.component_tags.tips", get, set, r -> r.tags);
             case EffectComponents.TargetTagRequirements.KIND -> {
-                tagRow(rows, "es.effect.require_application", "es.effect.require_application.tips", get, set,
+                tagRow(
+                        rows,
+                        "es.effect.require_application",
+                        "es.effect.require_application.tips",
+                        get,
+                        set,
                         r -> r.requireApplication);
-                tagRow(rows, "es.effect.ignore_application", "es.effect.ignore_application.tips", get, set,
+                tagRow(
+                        rows,
+                        "es.effect.ignore_application",
+                        "es.effect.ignore_application.tips",
+                        get,
+                        set,
                         r -> r.ignoreApplication);
-                queryRow(rows, "es.effect.application_query", "es.effect.application_query.tips", get, set,
-                        r -> r.applicationQuery, (r, v) -> r.applicationQuery = v);
-                tagRow(rows, "es.effect.require_ongoing", "es.effect.require_ongoing.tips", get, set,
+                queryRow(
+                        rows,
+                        "es.effect.application_query",
+                        "es.effect.application_query.tips",
+                        get,
+                        set,
+                        r -> r.applicationQuery,
+                        (r, v) -> r.applicationQuery = v);
+                tagRow(
+                        rows,
+                        "es.effect.require_ongoing",
+                        "es.effect.require_ongoing.tips",
+                        get,
+                        set,
                         r -> r.requireOngoing);
-                tagRow(rows, "es.effect.ignore_ongoing", "es.effect.ignore_ongoing.tips", get, set,
+                tagRow(
+                        rows,
+                        "es.effect.ignore_ongoing",
+                        "es.effect.ignore_ongoing.tips",
+                        get,
+                        set,
                         r -> r.ignoreOngoing);
-                queryRow(rows, "es.effect.ongoing_query", "es.effect.ongoing_query.tips", get, set,
-                        r -> r.ongoingQuery, (r, v) -> r.ongoingQuery = v);
-                queryRow(rows, "es.effect.removal_query", "es.effect.removal_query.tips", get, set,
-                        r -> r.removalQuery, (r, v) -> r.removalQuery = v);
+                queryRow(
+                        rows,
+                        "es.effect.ongoing_query",
+                        "es.effect.ongoing_query.tips",
+                        get,
+                        set,
+                        r -> r.ongoingQuery,
+                        (r, v) -> r.ongoingQuery = v);
+                queryRow(
+                        rows,
+                        "es.effect.removal_query",
+                        "es.effect.removal_query.tips",
+                        get,
+                        set,
+                        r -> r.removalQuery,
+                        (r, v) -> r.removalQuery = v);
             }
             case EffectComponents.Immunity.KIND, EffectComponents.RemoveOtherEffects.KIND ->
-                    rows.addConfigurator(EffectQueryRow.list("es.effect.component_queries",
-                            "es.effect.component_queries.tips", () -> get.get().queries, () -> set.accept(get.get()),
-                            "es_effect_query_add"));
-            case EffectComponents.ChanceToApply.KIND -> rows.addConfigurator(MagnitudeRow.scalableConfigurator(
-                    "es.effect.chance", "es.effect.chance.tips", () -> get.get().chance, () -> set.accept(get.get()),
-                    "es_effect_chance"));
+                rows.addConfigurator(EffectQueryRow.list(
+                        "es.effect.component_queries",
+                        "es.effect.component_queries.tips",
+                        () -> get.get().queries,
+                        () -> set.accept(get.get()),
+                        "es_effect_query_add"));
+            case EffectComponents.ChanceToApply.KIND ->
+                rows.addConfigurator(MagnitudeRow.scalableConfigurator(
+                        "es.effect.chance",
+                        "es.effect.chance.tips",
+                        () -> get.get().chance,
+                        () -> set.accept(get.get()),
+                        "es_effect_chance"));
             case EffectComponents.AdditionalEffects.KIND -> additionalEffects(rows, get, set);
             case EffectComponents.GrantAbilities.KIND -> rows.addConfigurator(grantList(get, set));
             case EffectComponents.UIData.KIND -> {
-                text(rows, "es.effect.component_text", "es.effect.component_text.tips", get, set,
-                        r -> r.text, (r, v) -> r.text = v);
-                text(rows, "es.effect.component_description", "es.effect.component_description.tips", get, set,
-                        r -> r.description, (r, v) -> r.description = v);
-                text(rows, "es.effect.component_icon", "es.effect.component_icon.tips", get, set,
-                        r -> r.icon, (r, v) -> r.icon = v);
+                text(
+                        rows,
+                        "es.effect.component_text",
+                        "es.effect.component_text.tips",
+                        get,
+                        set,
+                        r -> r.text,
+                        (r, v) -> r.text = v);
+                text(
+                        rows,
+                        "es.effect.component_description",
+                        "es.effect.component_description.tips",
+                        get,
+                        set,
+                        r -> r.description,
+                        (r, v) -> r.description = v);
+                text(
+                        rows,
+                        "es.effect.component_icon",
+                        "es.effect.component_icon.tips",
+                        get,
+                        set,
+                        r -> r.icon,
+                        (r, v) -> r.icon = v);
             }
             case EffectComponents.ApplyVanillaMobEffect.KIND -> {
-                text(rows, "es.effect.component_text", "es.effect.component_text.tips", get, set,
-                        r -> r.text, (r, v) -> r.text = v);
-                rows.addConfigurator(new NumberConfigurator("es.effect.amplifier",
-                        () -> get.get().amplifier,
-                        value -> {
-                            get.get().amplifier = value.intValue();
-                            set.accept(get.get());
-                        }, 0, true).setRange(0, 255).setTips("es.effect.amplifier.tips"));
+                text(
+                        rows,
+                        "es.effect.component_text",
+                        "es.effect.component_text.tips",
+                        get,
+                        set,
+                        r -> r.text,
+                        (r, v) -> r.text = v);
+                rows.addConfigurator(new NumberConfigurator(
+                                "es.effect.amplifier",
+                                () -> get.get().amplifier,
+                                value -> {
+                                    get.get().amplifier = value.intValue();
+                                    set.accept(get.get());
+                                },
+                                0,
+                                true)
+                        .setRange(0, 255)
+                        .setTips("es.effect.amplifier.tips"));
             }
-            default -> { }   // a kind this build has not got: nothing it could read is known
+            default -> {} // a kind this build has not got: nothing it could read is known
         }
     }
 
@@ -325,17 +412,24 @@ public class EffectComponentRow {
      * the application and the list — a row each, as an execution's conditional effects are, with the removal policy;
      * on completion, the three lists.
      */
-    private static void additionalEffects(ConfiguratorGroup rows, Supplier<EffectComponentRow> get,
-                                          Consumer<EffectComponentRow> set) {
-        rows.addConfigurator(new BooleanConfigurator("es.effect.additional_copy_data",
-                () -> get.get().copyDataFromOriginalSpec,
-                value -> {
-                    get.get().copyDataFromOriginalSpec = value;
-                    set.accept(get.get());
-                }, false, true).setTips("es.effect.additional_copy_data.tips"));
+    private static void additionalEffects(
+            ConfiguratorGroup rows, Supplier<EffectComponentRow> get, Consumer<EffectComponentRow> set) {
+        rows.addConfigurator(new BooleanConfigurator(
+                        "es.effect.additional_copy_data",
+                        () -> get.get().copyDataFromOriginalSpec,
+                        value -> {
+                            get.get().copyDataFromOriginalSpec = value;
+                            set.accept(get.get());
+                        },
+                        false,
+                        true)
+                .setTips("es.effect.additional_copy_data.tips"));
         ArrayConfiguratorGroup<EffectExecutionRow.ConditionalRow> onApplication = new ArrayConfiguratorGroup<>(
-                "es.effect.additional_on_application", false, () -> get.get().onApplication,
-                (row, update) -> EffectExecutionRow.conditionalRow(row, update, true), true);
+                "es.effect.additional_on_application",
+                false,
+                () -> get.get().onApplication,
+                (row, update) -> EffectExecutionRow.conditionalRow(row, update, true),
+                true);
         onApplication.setAddDefault(EffectExecutionRow.ConditionalRow::new);
         onApplication.setCanAdd(true);
         onApplication.setCanRemove(true);
@@ -348,21 +442,34 @@ public class EffectComponentRow {
         onApplication.setTips("es.effect.additional_on_application.tips");
         onApplication.addButton.setId("es_effect_additional_add");
         rows.addConfigurator(onApplication);
-        rows.addConfigurator(EffectRefList.of("es.effect.additional_on_complete_always",
-                "es.effect.additional_on_complete_always.tips", () -> get.get().onCompleteAlways,
-                () -> set.accept(get.get()), "es_effect_additional_always_add"));
-        rows.addConfigurator(EffectRefList.of("es.effect.additional_on_complete_normal",
-                "es.effect.additional_on_complete_normal.tips", () -> get.get().onCompleteNormal,
-                () -> set.accept(get.get()), "es_effect_additional_normal_add"));
-        rows.addConfigurator(EffectRefList.of("es.effect.additional_on_complete_prematurely",
-                "es.effect.additional_on_complete_prematurely.tips", () -> get.get().onCompletePrematurely,
-                () -> set.accept(get.get()), "es_effect_additional_prematurely_add"));
+        rows.addConfigurator(EffectRefList.of(
+                "es.effect.additional_on_complete_always",
+                "es.effect.additional_on_complete_always.tips",
+                () -> get.get().onCompleteAlways,
+                () -> set.accept(get.get()),
+                "es_effect_additional_always_add"));
+        rows.addConfigurator(EffectRefList.of(
+                "es.effect.additional_on_complete_normal",
+                "es.effect.additional_on_complete_normal.tips",
+                () -> get.get().onCompleteNormal,
+                () -> set.accept(get.get()),
+                "es_effect_additional_normal_add"));
+        rows.addConfigurator(EffectRefList.of(
+                "es.effect.additional_on_complete_prematurely",
+                "es.effect.additional_on_complete_prematurely.tips",
+                () -> get.get().onCompletePrematurely,
+                () -> set.accept(get.get()),
+                "es_effect_additional_prematurely_add"));
     }
 
     /** The abilities a Grant Abilities component grants, a row each, the ability through the library's picker. */
     private static Configurator grantList(Supplier<EffectComponentRow> get, Consumer<EffectComponentRow> set) {
-        ArrayConfiguratorGroup<GrantRow> list = new ArrayConfiguratorGroup<>("es.effect.ability_grants", true,
-                () -> get.get().grants, (grant, update) -> grantRow(grant, update), true);
+        ArrayConfiguratorGroup<GrantRow> list = new ArrayConfiguratorGroup<>(
+                "es.effect.ability_grants",
+                true,
+                () -> get.get().grants,
+                (grant, update) -> grantRow(grant, update),
+                true);
         list.setAddDefault(GrantRow::new);
         list.setCanAdd(true);
         list.setCanRemove(true);
@@ -379,66 +486,96 @@ public class EffectComponentRow {
 
     private static Configurator grantRow(Supplier<GrantRow> get, Consumer<GrantRow> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
-        row.addConfigurators(InspectorFields.assetRef("es.effect.grant_ability", ESAssetKinds.ABILITY,
-                () -> get.get().ability,
-                ref -> {
-                    get.get().ability = ref == null ? "" : ref;
-                    set.accept(get.get());
-                }).setTips("es.effect.grant_ability.tips"));
+        row.addConfigurators(InspectorFields.assetRef(
+                        "es.effect.grant_ability", ESAssetKinds.ABILITY, () -> get.get().ability, ref -> {
+                            get.get().ability = ref == null ? "" : ref;
+                            set.accept(get.get());
+                        })
+                .setTips("es.effect.grant_ability.tips"));
         // Unreal's LevelScalableFloat (AbilitiesGameplayEffectComponent.h:23): a number and its level curve
-        row.addConfigurators(MagnitudeRow.scalableConfigurator("es.effect.grant_level", "es.effect.grant_level.tips",
-                () -> get.get().level, () -> set.accept(get.get()), "es_effect_grant_level"));
-        row.addConfigurators(new NumberConfigurator("es.effect.grant_input_id",
-                () -> get.get().inputId,
-                value -> {
-                    get.get().inputId = Math.max(-1, value.intValue());
-                    set.accept(get.get());
-                }, -1, true).setTips("es.effect.grant_input_id.tips"));
-        row.addConfigurators(new SelectorConfigurator<>("es.effect.grant_removal_policy",
-                () -> get.get().removalPolicy,
-                policy -> {
-                    get.get().removalPolicy = policy == null
-                            ? EffectComponents.GrantAbilities.RemovalPolicy.CANCEL_ABILITY_IMMEDIATELY : policy;
-                    set.accept(get.get());
-                }, EffectComponents.GrantAbilities.RemovalPolicy.CANCEL_ABILITY_IMMEDIATELY, true,
-                List.of(EffectComponents.GrantAbilities.RemovalPolicy.values()), EnumAccessor::getEnumDisplayKey)
+        row.addConfigurators(MagnitudeRow.scalableConfigurator(
+                "es.effect.grant_level",
+                "es.effect.grant_level.tips",
+                () -> get.get().level,
+                () -> set.accept(get.get()),
+                "es_effect_grant_level"));
+        row.addConfigurators(new NumberConfigurator(
+                        "es.effect.grant_input_id",
+                        () -> get.get().inputId,
+                        value -> {
+                            get.get().inputId = Math.max(-1, value.intValue());
+                            set.accept(get.get());
+                        },
+                        -1,
+                        true)
+                .setTips("es.effect.grant_input_id.tips"));
+        row.addConfigurators(new SelectorConfigurator<>(
+                        "es.effect.grant_removal_policy",
+                        () -> get.get().removalPolicy,
+                        policy -> {
+                            get.get().removalPolicy = policy == null
+                                    ? EffectComponents.GrantAbilities.RemovalPolicy.CANCEL_ABILITY_IMMEDIATELY
+                                    : policy;
+                            set.accept(get.get());
+                        },
+                        EffectComponents.GrantAbilities.RemovalPolicy.CANCEL_ABILITY_IMMEDIATELY,
+                        true,
+                        List.of(EffectComponents.GrantAbilities.RemovalPolicy.values()),
+                        EnumAccessor::getEnumDisplayKey)
                 .setTips("es.effect.grant_removal_policy.tips"));
         return row;
     }
 
     /** One tag list on the row — the picker, editing the container in place. */
-    private static void tagRow(ConfiguratorGroup row, String key, String tipKey, Supplier<EffectComponentRow> get,
-                               Consumer<EffectComponentRow> set,
-                               java.util.function.Function<EffectComponentRow, GameplayTagContainer> read) {
-        row.addConfigurators(com.lowdragmc.entitystudio.gui.editor.configurator
-                .GameplayTagContainerConfigurator.of(key,
-                        () -> read.apply(get.get()), edited -> set.accept(get.get()), true)
+    private static void tagRow(
+            ConfiguratorGroup row,
+            String key,
+            String tipKey,
+            Supplier<EffectComponentRow> get,
+            Consumer<EffectComponentRow> set,
+            java.util.function.Function<EffectComponentRow, GameplayTagContainer> read) {
+        row.addConfigurators(com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator.of(
+                        key, () -> read.apply(get.get()), edited -> set.accept(get.get()), true)
                 .setTips(tipKey));
     }
 
     /** One tag query on the row — text, but refused when it does not parse. */
-    private static void queryRow(ConfiguratorGroup row, String key, String tipKey, Supplier<EffectComponentRow> get,
-                                 Consumer<EffectComponentRow> set,
-                                 java.util.function.Function<EffectComponentRow, String> read,
-                                 java.util.function.BiConsumer<EffectComponentRow, String> write) {
-        row.addConfigurators(new com.lowdragmc.entitystudio.gui.editor.configurator
-                .GameplayTagQueryConfigurator(key,
+    private static void queryRow(
+            ConfiguratorGroup row,
+            String key,
+            String tipKey,
+            Supplier<EffectComponentRow> get,
+            Consumer<EffectComponentRow> set,
+            java.util.function.Function<EffectComponentRow, String> read,
+            java.util.function.BiConsumer<EffectComponentRow, String> write) {
+        row.addConfigurators(new com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagQueryConfigurator(
+                        key,
                         () -> read.apply(get.get()),
                         value -> {
                             write.accept(get.get(), value == null ? "" : value);
                             set.accept(get.get());
-                        }, true).setTips(tipKey));
+                        },
+                        true)
+                .setTips(tipKey));
     }
 
-    private static void text(ConfiguratorGroup row, String key, String tipKey, Supplier<EffectComponentRow> get,
-                             Consumer<EffectComponentRow> set,
-                             java.util.function.Function<EffectComponentRow, String> read,
-                             java.util.function.BiConsumer<EffectComponentRow, String> write) {
-        row.addConfigurators(new StringConfigurator(key,
-                () -> read.apply(get.get()),
-                value -> {
-                    write.accept(get.get(), value == null ? "" : value);
-                    set.accept(get.get());
-                }, "", true).setTips(tipKey));
+    private static void text(
+            ConfiguratorGroup row,
+            String key,
+            String tipKey,
+            Supplier<EffectComponentRow> get,
+            Consumer<EffectComponentRow> set,
+            java.util.function.Function<EffectComponentRow, String> read,
+            java.util.function.BiConsumer<EffectComponentRow, String> write) {
+        row.addConfigurators(new StringConfigurator(
+                        key,
+                        () -> read.apply(get.get()),
+                        value -> {
+                            write.accept(get.get(), value == null ? "" : value);
+                            set.accept(get.get());
+                        },
+                        "",
+                        true)
+                .setTips(tipKey));
     }
 }

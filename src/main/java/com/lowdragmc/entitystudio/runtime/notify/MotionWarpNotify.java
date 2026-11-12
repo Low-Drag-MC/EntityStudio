@@ -46,7 +46,9 @@ public final class MotionWarpNotify extends ConfiguredStateNotify<Void> implemen
     private org.joml.Vector3f warpPointPosition = new org.joml.Vector3f();
 
     @Configurable(name = "es.notify.warp.point_yaw", tips = "es.notify.warp.point_yaw.tips")
-    @ConfigNumber(range = {-180, 180}, wheel = 5)
+    @ConfigNumber(
+            range = {-180, 180},
+            wheel = 5)
     private float warpPointYaw;
 
     @Configurable(name = "es.notify.warp.point_bone", tips = "es.notify.warp.point_bone.tips")
@@ -77,23 +79,32 @@ public final class MotionWarpNotify extends ConfiguredStateNotify<Void> implemen
     private boolean subtractRemainingRootMotion;
 
     @Configurable(name = "es.notify.warp.rotation_offset", tips = "es.notify.warp.rotation_offset.tips")
-    @ConfigNumber(range = {-180, 180}, wheel = 5)
+    @ConfigNumber(
+            range = {-180, 180},
+            wheel = 5)
     private float additionalRotationOffset;
 
-    @Configurable(name = "es.notify.warp.rotation_time_multiplier", tips = "es.notify.warp.rotation_time_multiplier.tips")
-    @ConfigNumber(range = {0.01, 10}, wheel = 0.1)
+    @Configurable(
+            name = "es.notify.warp.rotation_time_multiplier",
+            tips = "es.notify.warp.rotation_time_multiplier.tips")
+    @ConfigNumber(
+            range = {0.01, 10},
+            wheel = 0.1)
     private float warpRotationTimeMultiplier = 1f;
 
     @Configurable(name = "es.notify.warp.max_rotation_rate", tips = "es.notify.warp.max_rotation_rate.tips")
-    @ConfigNumber(range = {0, 3600}, wheel = 10)
+    @ConfigNumber(
+            range = {0, 3600},
+            wheel = 10)
     private float warpMaxRotationRate;
 
     @Configurable(name = "es.notify.warp.max_speed_ratio", tips = "es.notify.warp.max_speed_ratio.tips")
-    @ConfigNumber(range = {0, 20}, wheel = 0.5)
+    @ConfigNumber(
+            range = {0, 20},
+            wheel = 0.5)
     private float maxSpeedClampRatio;
 
-    public MotionWarpNotify() {
-    }
+    public MotionWarpNotify() {}
 
     public MotionWarpNotify(String warpTargetName) {
         this.warpTargetName = warpTargetName == null ? "" : warpTargetName;
@@ -108,7 +119,8 @@ public final class MotionWarpNotify extends ConfiguredStateNotify<Void> implemen
                 .warpTargetName(warpTargetName)
                 .warpTranslation(warpTranslation)
                 .ignoreVertical(ignoreVertical)
-                .addTranslationEasing(addTranslationEasing,
+                .addTranslationEasing(
+                        addTranslationEasing,
                         addTranslationEasing == AlphaBlendOption.CUSTOM ? addTranslationCurve : null)
                 .warpRotation(warpRotation)
                 .rotationType(rotationType)
@@ -119,8 +131,8 @@ public final class MotionWarpNotify extends ConfiguredStateNotify<Void> implemen
                 .warpMaxRotationRate(warpMaxRotationRate)
                 .maxSpeedClampRatio(maxSpeedClampRatio);
         switch (warpPointProvider == null ? WarpPointProvider.NONE : warpPointProvider) {
-            case STATIC -> builder.staticWarpPoint(warpPointPosition.x, warpPointPosition.y, warpPointPosition.z,
-                    warpPointYaw);
+            case STATIC ->
+                builder.staticWarpPoint(warpPointPosition.x, warpPointPosition.y, warpPointPosition.z, warpPointYaw);
             case BONE -> builder.boneWarpPoint(warpPointBone == null ? "" : warpPointBone.name());
             case NONE -> builder.warpPoint(WarpPointProvider.NONE);
         }
@@ -233,10 +245,9 @@ public final class MotionWarpNotify extends ConfiguredStateNotify<Void> implemen
     @Override
     @Nullable
     public Void begin(NotifyContext ctx) {
-        return null;   // the move finds this window by position; see the class note
+        return null; // the move finds this window by position; see the class note
     }
 
     @Override
-    public void end(NotifyContext ctx, @Nullable Void state) {
-    }
+    public void end(NotifyContext ctx, @Nullable Void state) {}
 }

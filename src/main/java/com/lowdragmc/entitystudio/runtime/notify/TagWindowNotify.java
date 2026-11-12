@@ -26,8 +26,7 @@ public final class TagWindowNotify extends LooseTagWindowNotify {
     public static final NotifyType<TagWindowNotify> TYPE = NotifyTypes.register(
             NotifyType.builder(ID, NotifyKind.STATE, TagWindowNotify::new).build());
 
-    public TagWindowNotify() {
-    }
+    public TagWindowNotify() {}
 
     public TagWindowNotify(GameplayTag tag) {
         super(tag);

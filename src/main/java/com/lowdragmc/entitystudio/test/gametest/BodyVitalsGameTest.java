@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
@@ -15,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.ability.VanillaAttributeBridge;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
@@ -39,10 +42,6 @@ import net.neoforged.neoforge.event.EventHooks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>A body's health is its ability system's</b> (doc 52 §4.18.3 item 4, the user's "有属性集就以属性集为准"): when the
@@ -76,18 +75,23 @@ public class BodyVitalsGameTest {
     private static ServerPlayer player;
 
     private static void defineSets() {
-        AttributeSets.define(AttributeSetDef.of(BOSS,
+        AttributeSets.define(AttributeSetDef.of(
+                BOSS,
                 AttributeDef.of(AttributeSets.MAX_HEALTH, 400f, 1f, Float.POSITIVE_INFINITY),
                 AttributeDef.atLeast(AttributeSets.HEALTH, 400f, 0f).withMaxAttribute(AttributeSets.MAX_HEALTH)));
-        AttributeSets.define(AttributeSetDef.of(WOUNDED,
+        AttributeSets.define(AttributeSetDef.of(
+                WOUNDED,
                 AttributeDef.of(AttributeSets.MAX_HEALTH, 400f, 1f, Float.POSITIVE_INFINITY),
                 AttributeDef.atLeast(AttributeSets.HEALTH, 250f, 0f).withMaxAttribute(AttributeSets.MAX_HEALTH)));
-        AttributeSets.define(AttributeSetDef.of(CEILING_ONLY,
-                AttributeDef.of(AttributeSets.MAX_HEALTH, 50f, 1f, Float.POSITIVE_INFINITY)));
-        ClipCurve byLevel = new ClipCurve("level", Interpolation.LINEAR, new float[]{1f, 5f}, new float[]{1f, 5f});
-        AttributeSets.define(AttributeSetDef.of(LEVELLED,
-                AttributeDef.of(AttributeSets.MAX_HEALTH, 100f, 1f, Float.POSITIVE_INFINITY).withBaseCurve(byLevel, false),
-                AttributeDef.atLeast(AttributeSets.HEALTH, 100f, 0f).withMaxAttribute(AttributeSets.MAX_HEALTH)
+        AttributeSets.define(AttributeSetDef.of(
+                CEILING_ONLY, AttributeDef.of(AttributeSets.MAX_HEALTH, 50f, 1f, Float.POSITIVE_INFINITY)));
+        ClipCurve byLevel = new ClipCurve("level", Interpolation.LINEAR, new float[] {1f, 5f}, new float[] {1f, 5f});
+        AttributeSets.define(AttributeSetDef.of(
+                LEVELLED,
+                AttributeDef.of(AttributeSets.MAX_HEALTH, 100f, 1f, Float.POSITIVE_INFINITY)
+                        .withBaseCurve(byLevel, false),
+                AttributeDef.atLeast(AttributeSets.HEALTH, 100f, 0f)
+                        .withMaxAttribute(AttributeSets.MAX_HEALTH)
                         .withBaseCurve(byLevel, true)));
     }
 
@@ -225,8 +229,9 @@ public class BodyVitalsGameTest {
         assertVitals(helper, "⭐ the boost over: the set's", boosted, 400f, 400f);
 
         Pig tripled = pig(helper, 4, 1);
-        tripled.getAttribute(Attributes.MAX_HEALTH).addTransientModifier(
-                new AttributeModifier(TRIPLED, 2d, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        tripled.getAttribute(Attributes.MAX_HEALTH)
+                .addTransientModifier(
+                        new AttributeModifier(TRIPLED, 2d, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
         assertEq(helper, "tripled before it is given anything", 30f, tripled.getMaxHealth(), EPS);
         system(helper, tripled, List.of(AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA));
         assertEq(helper, "⭐ the default set's twenty on Minecraft's base", 20d, base(tripled), EPS);
@@ -244,8 +249,8 @@ public class BodyVitalsGameTest {
         buildFloor(helper);
         Pig pig = pig(helper, 1, 1);
         AbilitySystemComponent system = system(helper, pig, List.of(BOSS, AttributeSets.COMBAT, AttributeSets.VANILLA));
-        system.applyEffectToSelf(EffectDef.instant("estest:vitals_raise_before_save",
-                EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 100f)));
+        system.applyEffectToSelf(EffectDef.instant(
+                "estest:vitals_raise_before_save", EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 100f)));
         pig.setHealth(150f);
         ESLevelRuntime.tick(pig);
         assertVitals(helper, "raised, hurt", pig, 150f, 500f);
@@ -301,8 +306,8 @@ public class BodyVitalsGameTest {
         Pig pig = pig(helper, 1, 1);
         AbilitySystemComponent system = system(helper, pig, List.of(BOSS, AttributeSets.COMBAT, AttributeSets.VANILLA));
 
-        system.applyEffectToSelf(EffectDef.instant("estest:vitals_raise",
-                EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 100f)));
+        system.applyEffectToSelf(EffectDef.instant(
+                "estest:vitals_raise", EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 100f)));
         assertEq(helper, "⭐ raised: Minecraft's ceiling at once", 500f, pig.getMaxHealth(), EPS);
         assertEq(helper, "and es:max_health at once", 500f, system.attribute(AttributeSets.MAX_HEALTH), EPS);
         for (int i = 0; i < 3; i++) {
@@ -318,8 +323,8 @@ public class BodyVitalsGameTest {
         assertEq(helper, "the boost on top", 504f, pig.getMaxHealth(), EPS);
         assertEq(helper, "and taken back into es:max_health", 504f, system.attribute(AttributeSets.MAX_HEALTH), EPS);
 
-        system.applyEffectToSelf(EffectDef.instant("estest:vitals_lower",
-                EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, -50f)));
+        system.applyEffectToSelf(EffectDef.instant(
+                "estest:vitals_lower", EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, -50f)));
         assertEq(helper, "⭐ lowered under the boost: both counted once", 454f, pig.getMaxHealth(), EPS);
         assertEq(helper, "and es:max_health at once", 454f, system.attribute(AttributeSets.MAX_HEALTH), EPS);
         ESLevelRuntime.tick(pig);

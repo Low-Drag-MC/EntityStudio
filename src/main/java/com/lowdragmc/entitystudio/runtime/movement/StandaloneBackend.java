@@ -17,8 +17,7 @@ public final class StandaloneBackend implements MoveBackend {
 
     public static final StandaloneBackend INSTANCE = new StandaloneBackend();
 
-    private StandaloneBackend() {
-    }
+    private StandaloneBackend() {}
 
     @Override
     public String id() {
@@ -29,7 +28,7 @@ public final class StandaloneBackend implements MoveBackend {
     public void tick(MovementComponent mover, Entity entity) {
         IMovementTarget target = mover.target();
         if (target == null) {
-            return;   // nothing to push: an editor preview, or a tree with no host
+            return; // nothing to push: an editor preview, or a tree with no host
         }
         mover.sampleEnv(entity, false);
         MoveInput input = mover.consumeInput();

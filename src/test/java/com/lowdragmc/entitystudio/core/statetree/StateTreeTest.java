@@ -1,8 +1,26 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.ComparisonOperator;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG1;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG2;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG3;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG4;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG5;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertLog;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertNoLog;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.tryCompile;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareFloat;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareInt;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.ComparisonOperator;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.Constant;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.EvalA;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.PrintValue;
@@ -22,31 +40,12 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.UpdatePhase;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG1;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG2;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG3;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG4;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG5;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertLog;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertNoLog;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.tryCompile;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Unreal's {@code StateTreeTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.1).
@@ -69,7 +68,8 @@ class StateTreeTest extends StateTreeTestBase {
 
         StateTreeEditorNode<TaskB> taskB1 = stateA.addTask(new TaskB());
         data.addPropertyBinding(evalA, "intA", taskB1, "intB");
-        StateTreeEditorNode<CompareInt> intCond = stateA.addEnterCondition(new CompareInt(ComparisonOperator.LESS, false));
+        StateTreeEditorNode<CompareInt> intCond =
+                stateA.addEnterCondition(new CompareInt(ComparisonOperator.LESS, false));
         intCond.<CompareInt.Data>getInstanceData().right = 2;
         data.addPropertyBinding(evalA, "intA", intCond, "left");
         stateA.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, stateB);
@@ -77,8 +77,8 @@ class StateTreeTest extends StateTreeTestBase {
         StateTreeEditorNode<TaskB> taskB2 = stateB.addTask(new TaskB());
         data.addPropertyBinding(evalA, "boolA", taskB2, "boolB");
         StateTreeEditorTransition trans = stateB.addTransition(TransitionTrigger.NONE, TransitionType.GOTO_STATE, root);
-        StateTreeEditorNode<CompareFloat> transFloatCond = trans.addCondition(new CompareFloat(ComparisonOperator.LESS,
-                false));
+        StateTreeEditorNode<CompareFloat> transFloatCond =
+                trans.addCondition(new CompareFloat(ComparisonOperator.LESS, false));
         transFloatCond.<CompareFloat.Data>getInstanceData().right = 13.0;
         data.addPropertyBinding(evalA, "floatA", transFloatCond, "left");
         stateB.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.SUCCEEDED);
@@ -164,7 +164,7 @@ class StateTreeTest extends StateTreeTestBase {
 
         status = exec.tick(0.1f);
         assertLog(exec, exec.expect("TaskRoot", "Tick").then("Task1", "Tick").then("Task1A", "Tick"), "root to leaf");
-        for (String task : new String[]{"TaskRoot", "Task1", "Task1A"}) {
+        for (String task : new String[] {"TaskRoot", "Task1", "Task1A"}) {
             assertNoLog(exec, exec.expect(task, "EnterState"), task + " no enter");
             assertNoLog(exec, exec.expect(task, "ExitState"), task + " no exit");
         }
@@ -173,8 +173,13 @@ class StateTreeTest extends StateTreeTestBase {
 
         status = exec.tick(0.1f);
         assertNoLog(exec, exec.expect("TaskRoot", "EnterState"), "root untouched");
-        assertLog(exec, exec.expect("Task1", "Tick").then("Task1", "ExitState").then("Task1", "EnterState"), "1 reselected");
-        assertLog(exec, exec.expect("Task1A", "Tick").then("Task1A", "ExitState").then("Task1A", "EnterState"),
+        assertLog(
+                exec,
+                exec.expect("Task1", "Tick").then("Task1", "ExitState").then("Task1", "EnterState"),
+                "1 reselected");
+        assertLog(
+                exec,
+                exec.expect("Task1A", "Tick").then("Task1A", "ExitState").then("Task1A", "EnterState"),
                 "1A reselected");
         assertEquals(RUNNING, status);
         exec.logClear();
@@ -202,8 +207,12 @@ class StateTreeTest extends StateTreeTestBase {
         assertLog(exec, exec.expect("Task1", "EnterState"), "1 enters");
         assertLog(exec, exec.expect("Task2", "EnterState"), "2 enters");
         assertNoLog(exec, exec.expect("Task3", "EnterState"), "3 never enters");
-        assertLog(exec, exec.expect("Task2", "StateCompleted").then("Task1", "StateCompleted")
-                .then("TaskRoot", "StateCompleted"), "completed in reverse");
+        assertLog(
+                exec,
+                exec.expect("Task2", "StateCompleted")
+                        .then("Task1", "StateCompleted")
+                        .then("TaskRoot", "StateCompleted"),
+                "completed in reverse");
         assertNoLog(exec, exec.expect("Task3", "StateCompleted"), "3 never entered");
         assertEquals(FAILED, exec.getLastTickStatus());
         exec.logClear();
@@ -284,10 +293,14 @@ class StateTreeTest extends StateTreeTestBase {
 
         ExecutorService pool = Executors.newFixedThreadPool(8);
         try {
-            assertEquals(concurrent, runParallel(pool, tree, instances, exec -> exec.start() == RUNNING),
+            assertEquals(
+                    concurrent,
+                    runParallel(pool, tree, instances, exec -> exec.start() == RUNNING),
                     "running after Start");
             assertEquals(concurrent, TestCondData.GLOBAL_COUNTER.get(), "equal context count after Start");
-            assertEquals(concurrent, runParallel(pool, tree, instances, exec -> exec.tick(0.1f) == RUNNING),
+            assertEquals(
+                    concurrent,
+                    runParallel(pool, tree, instances, exec -> exec.tick(0.1f) == RUNNING),
                     "running after Tick");
             assertEquals(concurrent, TestCondData.GLOBAL_COUNTER.get(), "should not recreate the data");
             runParallel(pool, tree, instances, exec -> {
@@ -304,8 +317,9 @@ class StateTreeTest extends StateTreeTestBase {
     }
 
     /** Unreal's {@code ParallelForWithTaskContext}: a new context per run, on worker threads; how many said true. */
-    private static int runParallel(ExecutorService pool, StateTree tree, List<StateTreeInstanceData> instances,
-                                   ExecStep step) throws Exception {
+    private static int runParallel(
+            ExecutorService pool, StateTree tree, List<StateTreeInstanceData> instances, ExecStep step)
+            throws Exception {
         List<Future<Boolean>> results = new ArrayList<>();
         for (StateTreeInstanceData instance : instances) {
             results.add(pool.submit(() -> step.run(new TestContext(tree, instance))));
@@ -436,7 +450,8 @@ class StateTreeTest extends StateTreeTestBase {
         StateTreeEditorState root = data.addSubTree("Root");
         StateTreeEditorState stateA = root.addChildState("A");
         StateTreeEditorState stateB = root.addChildState("B");
-        Stand taskA = stateA.addTask(noTick ? new StandNoTick("TaskA") : new Stand("TaskA")).getNode();
+        Stand taskA = stateA.addTask(noTick ? new StandNoTick("TaskA") : new Stand("TaskA"))
+                .getNode();
         taskA.enterStateResult = SUCCEEDED;
         stateA.addTransition(TransitionTrigger.ON_STATE_SUCCEEDED, TransitionType.GOTO_STATE, stateB);
         stateB.addTask(noTick ? new StandNoTick("TaskB") : new Stand("TaskB"));
@@ -609,8 +624,11 @@ class StateTreeTest extends StateTreeTestBase {
     }
 
     /** ST-24 / ST-25 ({@code FStateTreeTest_Stop_ExternalStop::InstantTest}). */
-    private static void externalStop(StopTree16 t, StateTreeRunStatus expectedAfterTick,
-                                     StateTreeRunStatus expectedAfterStop, String expectedExit) {
+    private static void externalStop(
+            StopTree16 t,
+            StateTreeRunStatus expectedAfterTick,
+            StateTreeRunStatus expectedAfterStop,
+            String expectedExit) {
         TestContext exec = new TestContext(t.build(), new StateTreeInstanceData());
         assertTrue(exec.isValid());
         assertEquals(RUNNING, exec.start());
@@ -738,8 +756,12 @@ class StateTreeTest extends StateTreeTestBase {
             status = exec.tick(0.1f);
             assertActive(exec, "RootA", "StateA");
             assertEquals(RUNNING, status);
-            assertLog(exec, exec.expect("StateATaskA", "Tick101").then("StateATaskA", "Exitstate102")
-                    .then("StateATaskA", "EnterState101"), "finish, fail to enter B, reselect A");
+            assertLog(
+                    exec,
+                    exec.expect("StateATaskA", "Tick101")
+                            .then("StateATaskA", "Exitstate102")
+                            .then("StateATaskA", "EnterState101"),
+                    "finish, fail to enter B, reselect A");
             exec.logClear();
             exec.stop();
         }
@@ -759,8 +781,12 @@ class StateTreeTest extends StateTreeTestBase {
             status = exec.tick(0.1f);
             assertActive(exec, "RootA", "StateA");
             assertEquals(RUNNING, status);
-            assertLog(exec, exec.expect("StateATaskA", "Tick101").then("StateATaskA", "Exitstate102")
-                    .then("StateATaskA", "EnterState101"), "two finishes act as one");
+            assertLog(
+                    exec,
+                    exec.expect("StateATaskA", "Tick101")
+                            .then("StateATaskA", "Exitstate102")
+                            .then("StateATaskA", "EnterState101"),
+                    "two finishes act as one");
             exec.logClear();
             exec.stop();
         }
@@ -783,8 +809,12 @@ class StateTreeTest extends StateTreeTestBase {
             status = exec.tick(0.1f);
             assertActive(exec, "RootA", "StateA");
             assertEquals(RUNNING, status);
-            assertLog(exec, exec.expect("StateATaskA", "Tick101").then("StateATaskA", "ExitState102")
-                    .then("StateATaskA", "EnterState101"), "finish in exit");
+            assertLog(
+                    exec,
+                    exec.expect("StateATaskA", "Tick101")
+                            .then("StateATaskA", "ExitState102")
+                            .then("StateATaskA", "EnterState101"),
+                    "finish in exit");
             assertNoLog(exec, exec.expect("StateATaskA", "ExitState103"), "no second exit");
             exec.logClear();
             exec.stop();
@@ -884,17 +914,26 @@ class StateTreeTest extends StateTreeTestBase {
         }
         {
             TestContext exec = new TestContext(tree, instanceData);
-            List<StateTreeExecutionState.ActiveStateRef> before = instanceData.executionState().activeStatePath();
+            List<StateTreeExecutionState.ActiveStateRef> before =
+                    instanceData.executionState().activeStatePath();
             StateTreeRunStatus status = exec.tick(0.1f);
             assertActive(exec, "Tree1Root", "Tree1State1", "Tree1State2");
             assertEquals(RUNNING, status);
-            assertLog(exec, exec.expect("Tree1State1Task1", "Tick101").then("Tree1State2Task1", "Tick201")
-                    .then("Tree1State2Task1", "ExitState201").then("Tree1State2Task1", "ExitState=Changed")
-                    .then("Tree1State1Task1", "ExitState101").then("Tree1State1Task1", "ExitState=Sustained")
-                    .then("Tree1State1Task1", "EnterState101").then("Tree1State1Task1", "EnterState=Sustained")
-                    .then("Tree1State2Task1", "EnterState201").then("Tree1State2Task1", "EnterState=Changed"),
+            assertLog(
+                    exec,
+                    exec.expect("Tree1State1Task1", "Tick101")
+                            .then("Tree1State2Task1", "Tick201")
+                            .then("Tree1State2Task1", "ExitState201")
+                            .then("Tree1State2Task1", "ExitState=Changed")
+                            .then("Tree1State1Task1", "ExitState101")
+                            .then("Tree1State1Task1", "ExitState=Sustained")
+                            .then("Tree1State1Task1", "EnterState101")
+                            .then("Tree1State1Task1", "EnterState=Sustained")
+                            .then("Tree1State2Task1", "EnterState201")
+                            .then("Tree1State2Task1", "EnterState=Changed"),
                     "exit leaf to parent, enter parent to leaf");
-            List<StateTreeExecutionState.ActiveStateRef> after = instanceData.executionState().activeStatePath();
+            List<StateTreeExecutionState.ActiveStateRef> after =
+                    instanceData.executionState().activeStatePath();
             assertEquals(before.size(), after.size());
             assertEquals(3, after.size());
             assertEquals(before.get(0), after.get(0));
@@ -996,7 +1035,10 @@ class StateTreeTest extends StateTreeTestBase {
 
         status = exec.tick(0.1f);
         assertActive(exec, "Root", "State2");
-        assertLog(exec, exec.expect("Task2", "EnterState"), "the subtree completed State1: its own transition, this tick");
+        assertLog(
+                exec,
+                exec.expect("Task2", "EnterState"),
+                "the subtree completed State1: its own transition, this tick");
         assertEquals(RUNNING, status);
         exec.logClear();
 
@@ -1038,7 +1080,8 @@ class StateTreeTest extends StateTreeTestBase {
 
         status = exec.tick(0.1f);
         assertActive(exec, "RootB");
-        assertEquals(RUNNING, status, "from the subtree's frame: the parent frame and the disabled task are not looked at");
+        assertEquals(
+                RUNNING, status, "from the subtree's frame: the parent frame and the disabled task are not looked at");
         exec.logClear();
 
         status = exec.tick(0.1f);
@@ -1070,8 +1113,8 @@ class StateTreeTest extends StateTreeTestBase {
         StateTreeEditorState state1 = subTree.addChildState("State1");
         Stand task1 = new Stand("Task1");
         state1.addTask(task1);
-        StateTreeEditorNode<CompareInt> intCond1 = state1.addEnterCondition(
-                new CompareInt(ComparisonOperator.GREATER, false));
+        StateTreeEditorNode<CompareInt> intCond1 =
+                state1.addEnterCondition(new CompareInt(ComparisonOperator.GREATER, false));
         intCond1.<CompareInt.Data>getInstanceData().right = 0;
         data.addPropertyBinding(subTask, "currentTick", intCond1, "left");
         StateTreeEditorState state2 = subTree.addChildState("State2");
@@ -1155,7 +1198,9 @@ class StateTreeTest extends StateTreeTestBase {
         assertEquals(RUNNING, exec.start());
         assertActive(exec, "Root", "Fallback");
         assertLog(exec, exec.expect("FallbackTask", "EnterState"), "the next state, once the loop was refused");
-        assertEquals(1, instanceData.executionState().activeFrames().size(),
+        assertEquals(
+                1,
+                instanceData.executionState().activeFrames().size(),
                 "the refused subtrees' frames left the selection: Fallback is in the root's");
         exec.logClear();
         exec.stop();
@@ -1210,8 +1255,8 @@ class StateTreeTest extends StateTreeTestBase {
     }
 
     /** Root → Linked (→ Subtree → Leaf) · Win · Lose, the leaf's task finishing {@code taskResult}. */
-    private void subtreeCompletes(StateTreeRunStatus taskResult, TransitionType leafSucceeded, String taken,
-                                  String leafExit) {
+    private void subtreeCompletes(
+            StateTreeRunStatus taskResult, TransitionType leafSucceeded, String taken, String leafExit) {
         StateTreeEditorData data = newEditorData();
         StateTreeEditorState root = data.addSubTree("Root");
         StateTreeEditorState linked = root.addChildState("Linked");
@@ -1298,8 +1343,12 @@ class StateTreeTest extends StateTreeTestBase {
         assertActive(exec, "Root", "ToA", "SubtreeA", "ToB", "SubtreeB");
         exec.logClear();
         assertEquals(RUNNING, exec.tick(0.1f));
-        assertEquals(1, exec.testLog.items.stream()
-                .filter(item -> item.name().equals("GlobalTask") && item.message().equals("Tick")).count(),
+        assertEquals(
+                1,
+                exec.testLog.items.stream()
+                        .filter(item -> item.name().equals("GlobalTask")
+                                && item.message().equals("Tick"))
+                        .count(),
                 "ticked once, by the root's frame" + exec.logDump());
         exec.logClear();
         exec.stop();
@@ -1329,13 +1378,16 @@ class StateTreeTest extends StateTreeTestBase {
         assertTrue(exec.isValid());
         assertEquals(RUNNING, exec.start());
         assertActive(exec, "Root", "Linked", "Subtree", "Leaf");
-        StateTreeExecutionFrame subtreeFrame = instanceData.executionState().activeFrames().get(1);
+        StateTreeExecutionFrame subtreeFrame =
+                instanceData.executionState().activeFrames().get(1);
         exec.logClear();
 
         exec.sendEvent(TAG2);
         assertEquals(RUNNING, exec.tick(0.1f));
         assertActive(exec, "Root", "Linked", "Subtree", "Leaf");
-        assertLog(exec, exec.expect("LeafTask", "ExitState=Sustained").then("LeafTask", "EnterState=Sustained"),
+        assertLog(
+                exec,
+                exec.expect("LeafTask", "ExitState=Sustained").then("LeafTask", "EnterState=Sustained"),
                 "to the Linked state: everything below it kept");
         assertTrue(instanceData.executionState().activeFrames().get(1) == subtreeFrame, "its frame kept");
         exec.logClear();
@@ -1343,7 +1395,9 @@ class StateTreeTest extends StateTreeTestBase {
         exec.sendEvent(TAG1);
         assertEquals(RUNNING, exec.tick(0.1f));
         assertActive(exec, "Root", "Other");
-        assertLog(exec, exec.expect("LeafTask", "ExitState=Changed").then("OtherTask", "EnterState=Changed"),
+        assertLog(
+                exec,
+                exec.expect("LeafTask", "ExitState=Changed").then("OtherTask", "EnterState=Changed"),
                 "to a state of the frame above: the subtree left");
         assertEquals(1, instanceData.executionState().activeFrames().size());
         exec.logClear();
@@ -1380,9 +1434,15 @@ class StateTreeTest extends StateTreeTestBase {
     private static void assertDoesNotLink(StateTreeEditorData data, String why) {
         StateTreeCompilerLog log = new StateTreeCompilerLog();
         assertNull(tryCompile(data, log), why);
-        assertEquals(1, log.messages().stream().filter(message ->
-                message.text().contains("The parameters on state 'Linked' does not match the linked state parameters in "
-                        + "state 'Subtree'.")).count(), () -> why + ": " + log);
+        assertEquals(
+                1,
+                log.messages().stream()
+                        .filter(message -> message.text()
+                                .contains(
+                                        "The parameters on state 'Linked' does not match the linked state parameters in "
+                                                + "state 'Subtree'."))
+                        .count(),
+                () -> why + ": " + log);
     }
 
     /**
@@ -1417,7 +1477,9 @@ class StateTreeTest extends StateTreeTestBase {
         assertTrue(exec.isValid());
         StateTreeRunStatus status = exec.start();
         assertActive(exec, "Root", "Linked", "SubTreeState", "SubLinkedState", "SubSubTreeState", "SubSubLeaf");
-        assertLog(exec, exec.expect("TaskA", "EnterState").then("TaskB", "EnterState").then("TaskC", "EnterState"),
+        assertLog(
+                exec,
+                exec.expect("TaskA", "EnterState").then("TaskB", "EnterState").then("TaskC", "EnterState"),
                 "each frame entered in turn");
         assertEquals(RUNNING, status);
         exec.logClear();

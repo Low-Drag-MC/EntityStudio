@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.core.clip;
 
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -23,8 +22,12 @@ public final class BlendSpaceBinding {
     private final ClipBinding[] bindings;
     private final List<String> diagnostics;
 
-    private BlendSpaceBinding(BlendSpace space, BlendSpaceTriangulation triangulation,
-                              Clip[] clips, ClipBinding[] bindings, List<String> diagnostics) {
+    private BlendSpaceBinding(
+            BlendSpace space,
+            BlendSpaceTriangulation triangulation,
+            Clip[] clips,
+            ClipBinding[] bindings,
+            List<String> diagnostics) {
         this.space = space;
         this.triangulation = triangulation;
         this.clips = clips;
@@ -52,8 +55,8 @@ public final class BlendSpaceBinding {
             clips[i] = clip;
             bindings[i] = ClipBinding.bind(clip, skeleton);
             for (String joint : bindings[i].unresolvedJoints()) {
-                diagnostics.add("blend space '" + space.name() + "' clip " + clipName
-                        + ": joint not in skeleton: " + joint);
+                diagnostics.add(
+                        "blend space '" + space.name() + "' clip " + clipName + ": joint not in skeleton: " + joint);
             }
         }
         return new BlendSpaceBinding(space, BlendSpaceTriangulation.of(space), clips, bindings, diagnostics);

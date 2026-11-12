@@ -8,12 +8,12 @@ package com.lowdragmc.entitystudio.runtime.ai.perception;
  * @param wantsNewPawnNotification       whether its {@code On New Pawn} is told of every living body that comes in
  * @param autoRegistersAllPawnsAsSources whether every living body is a source of it
  */
-public record ScriptSenseSettings(AISense.NotifyType notifyType, boolean wantsNewPawnNotification,
-                                  boolean autoRegistersAllPawnsAsSources) {
+public record ScriptSenseSettings(
+        AISense.NotifyType notifyType, boolean wantsNewPawnNotification, boolean autoRegistersAllPawnsAsSources) {
 
     /** Unreal's defaults: every stimulus told, nothing else. */
-    public static final ScriptSenseSettings NONE = new ScriptSenseSettings(AISense.NotifyType.ON_EVERY_PERCEPTION,
-            false, false);
+    public static final ScriptSenseSettings NONE =
+            new ScriptSenseSettings(AISense.NotifyType.ON_EVERY_PERCEPTION, false, false);
 
     public ScriptSenseSettings {
         notifyType = notifyType == null ? AISense.NotifyType.ON_EVERY_PERCEPTION : notifyType;

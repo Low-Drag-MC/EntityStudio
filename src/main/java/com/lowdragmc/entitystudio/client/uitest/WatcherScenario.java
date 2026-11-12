@@ -23,6 +23,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.List;
 import net.minecraft.client.CameraType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -32,8 +33,6 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 /**
  * <b>The watcher, played</b> (doc 50 §6, doc 52 §3.10) — {@code /entitystudio_example watcher}'s NPC in the world: standing
@@ -45,7 +44,10 @@ import java.util.List;
  * body with no model. What only a running client shows is the example as somebody types it: built on hf_man and the
  * sword blueprint, walking on its own legs, and the debugger's card and drawing of the server's perception.
  */
-@LDLRegisterClient(name = "es_watcher", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_watcher",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class WatcherScenario implements UIScenario {
 
@@ -54,6 +56,7 @@ public class WatcherScenario implements UIScenario {
     private static final String WATCHER = "es.watcher.watcher";
     /** How far ahead of the player the watcher stands, its back to them; and how far in front of it they go. */
     private static final double AHEAD = 12.0;
+
     private static final double IN_FRONT = 8.0;
     /** Near enough: a move to a body ends within about a block and a half. */
     private static final double NEAR = 3.0;
@@ -61,7 +64,9 @@ public class WatcherScenario implements UIScenario {
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "ai")
-                .guiScale(2).scenarioTimeoutMs(300_000).settleAfterAssertions(false);
+                .guiScale(2)
+                .scenarioTimeoutMs(300_000)
+                .settleAfterAssertions(false);
     }
 
     @Override
@@ -91,8 +96,11 @@ public class WatcherScenario implements UIScenario {
         // ⚠️ nothing living round about but the player: its senses take in neutral bodies, so a cow in its cone is
         // perceived too and the card would not say "perceives 1 now"
         s.server("send away every animal within fifty blocks", sc -> {
-            for (Entity entity : sc.level().getEntities(sc.player(), sc.player().getBoundingBox().inflate(50.0),
-                    entity -> entity instanceof LivingEntity)) {
+            for (Entity entity : sc.level()
+                    .getEntities(
+                            sc.player(),
+                            sc.player().getBoundingBox().inflate(50.0),
+                            entity -> entity instanceof LivingEntity)) {
                 entity.discard();
             }
         });
@@ -119,15 +127,19 @@ public class WatcherScenario implements UIScenario {
             body.setPrefabRef(ResourceLocation.parse(sc.get(PREFAB)));
             sc.put(WATCHER, self.getId());
         });
-        s.timeoutMs(30_000).waitUntilServer("it stands, listening, walking on the sword blueprint, its tree Watching", sc -> {
-            Entity watcher = watcher(sc);
-            AIPerceptionComponent perception = perception(watcher);
-            PerceptionSystem system = PerceptionSystem.existing(sc.level());
-            return watcher != null && watcher.onGround() && perception != null && system != null
-                    && system.listener(perception) != null
-                    && ESEntityRuntime.find(watcher, AnimationBlueprintComponent.class) != null
-                    && states(watcher).contains("Watch");
-        });
+        s.timeoutMs(30_000)
+                .waitUntilServer("it stands, listening, walking on the sword blueprint, its tree Watching", sc -> {
+                    Entity watcher = watcher(sc);
+                    AIPerceptionComponent perception = perception(watcher);
+                    PerceptionSystem system = PerceptionSystem.existing(sc.level());
+                    return watcher != null
+                            && watcher.onGround()
+                            && perception != null
+                            && system != null
+                            && system.listener(perception) != null
+                            && ESEntityRuntime.find(watcher, AnimationBlueprintComponent.class) != null
+                            && states(watcher).contains("Watch");
+                });
         s.settleMs(1000).checkServer("its back to the player, it has not seen them", sc -> {
             AIPerceptionComponent perception = perception(watcher(sc));
             sc.log("seen: " + perception.getCurrentlyPerceivedActors(AISenses.SIGHT));
@@ -140,8 +152,10 @@ public class WatcherScenario implements UIScenario {
             sc.player().setDeltaMovement(0, 0, 0);
         });
         s.timeoutMs(10_000).waitUntilServer("it sees the player", sc -> perception(watcher(sc))
-                .getCurrentlyPerceivedActors(AISenses.SIGHT).contains(sc.player()));
-        s.timeoutMs(5_000).waitUntilServer("told by its script, its tree Hunts them", sc -> states(watcher(sc)).contains("Hunt"));
+                .getCurrentlyPerceivedActors(AISenses.SIGHT)
+                .contains(sc.player()));
+        s.timeoutMs(5_000).waitUntilServer("told by its script, its tree Hunts them", sc -> states(watcher(sc))
+                .contains("Hunt"));
         s.timeoutMs(20_000).waitUntilServer("and comes to them", sc -> {
             Entity watcher = watcher(sc);
             sc.log("the watcher " + watcher.distanceTo(sc.player()) + " blocks off");
@@ -168,8 +182,10 @@ public class WatcherScenario implements UIScenario {
         s.check("and the reading it is drawn from has the player, seen", ctx -> {
             for (PerceptionDebugSnapshot reading : DebugReceiver.latestOf(PerceptionReading.INSTANCE)) {
                 for (PerceptionDebugSnapshot.Known known : reading.known()) {
-                    if (known.entityId() == ctx.mc().player.getId() && known.stimuli().stream()
-                            .anyMatch(stimulus -> stimulus.sense().equals(AISenses.SIGHT) && stimulus.sensed())) {
+                    if (known.entityId() == ctx.mc().player.getId()
+                            && known.stimuli().stream()
+                                    .anyMatch(
+                                            stimulus -> stimulus.sense().equals(AISenses.SIGHT) && stimulus.sensed())) {
                         return true;
                     }
                 }
@@ -178,8 +194,7 @@ public class WatcherScenario implements UIScenario {
         });
         s.settleMs(300).screenshot("10_watcher_debugged");
         // the cone and the ring seen from inside them are two lines on the horizon: from behind the shoulder, round it
-        s.step("look from behind the shoulder", ctx ->
-                ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
+        s.step("look from behind the shoulder", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
         s.settleMs(500).screenshot("20_from_behind");
     }
 

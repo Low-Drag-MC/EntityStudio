@@ -5,13 +5,6 @@ import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtIo;
-import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
-import org.jetbrains.annotations.Nullable;
-
 import java.io.File;
 import java.nio.file.Files;
 import java.security.MessageDigest;
@@ -20,6 +13,12 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The derived-resource cache — Unity Library/ analog. Each {@link SourceModel} parses into
@@ -31,8 +30,7 @@ import java.util.Map;
 public final class SourceCache {
     private static volatile boolean initialized;
 
-    private SourceCache() {
-    }
+    private SourceCache() {}
 
     /**
      * One-time (idempotent) attach of the single read-only cache provider of each resource type.
@@ -59,8 +57,8 @@ public final class SourceCache {
             for (ImportedKind kind : ImportedKind.values()) {
                 attach(kind.resource(), kind.folder);
             }
-            EntityStudio.LOGGER.info("[studio] asset library built in {} ms",
-                    (System.nanoTime() - started) / 1_000_000);
+            EntityStudio.LOGGER.info(
+                    "[studio] asset library built in {} ms", (System.nanoTime() - started) / 1_000_000);
             // prefabs are deliberately NOT here: they are not a browsable resource but the editor's
             // document, opened through File > Open and named by a ResourceLocation (PrefabLoader).
             // They were a resource because the project used to be something else, and the cost was
@@ -72,7 +70,8 @@ public final class SourceCache {
     @Nullable
     @SuppressWarnings("unchecked")
     public static <T> CacheResourceProvider<T> providerOf(Resource<T> resource) {
-        for (var providers : resource.getResourceInstance().getBuiltinProviders().values()) {
+        for (var providers :
+                resource.getResourceInstance().getBuiltinProviders().values()) {
             for (var provider : providers) {
                 if (provider instanceof CacheResourceProvider<?> cache) {
                     return (CacheResourceProvider<T>) cache;
@@ -87,8 +86,8 @@ public final class SourceCache {
         var instance = resource.getResourceInstance();
         var provider = new CacheResourceProvider<>(instance, kind);
         instance.addBuiltinProvider(provider);
-        EntityStudio.LOGGER.info("[studio]   {} {} in {} ms", provider.size(), kind,
-                (System.nanoTime() - started) / 1_000_000);
+        EntityStudio.LOGGER.info(
+                "[studio]   {} {} in {} ms", provider.size(), kind, (System.nanoTime() - started) / 1_000_000);
     }
 
     public static File sourcesDir() {
@@ -182,7 +181,7 @@ public final class SourceCache {
      * they want one.
      */
     public static List<ImportIssue> ensureParsed(SourceModel source) {
-        init();   // first import must show up too, even before the source panel was built
+        init(); // first import must show up too, even before the source panel was built
         List<ImportIssue> issues = new ArrayList<>();
         File file = new File(sourcesDir(), source.fileName());
         if (!file.isFile()) {
@@ -197,8 +196,7 @@ public final class SourceCache {
         // answer until somebody deletes its folder by hand.
         ModelImporter importer = ModelImporter.forFile(file);
         if (importer == null) {
-            issues.add(ImportIssue.error("source_format",
-                    "Nothing can import " + file.getName() + "."));
+            issues.add(ImportIssue.error("source_format", "Nothing can import " + file.getName() + "."));
             return issues;
         }
         int settingsHash = settingsHash(source, importer);
@@ -243,9 +241,10 @@ public final class SourceCache {
         }
     }
 
-    private static List<ImportIssue> parse(ModelImporter importer, SourceModel source, File file,
-                                           File dir, String sourceHash, int settingsHash) {
-        ImportResult converted = ImportPhysics.withPhysics(importer.importModel(file, source.settings()), source.settings());
+    private static List<ImportIssue> parse(
+            ModelImporter importer, SourceModel source, File file, File dir, String sourceHash, int settingsHash) {
+        ImportResult converted =
+                ImportPhysics.withPhysics(importer.importModel(file, source.settings()), source.settings());
         if (!converted.success()) {
             return converted.issues();
         }
@@ -266,7 +265,8 @@ public final class SourceCache {
             for (ImportedKind kind : ImportedKind.values()) {
                 for (var asset : kind.assets(result, base)) {
                     Object value = asset.getValue() instanceof MaterialData material
-                            ? ModelImport.bindTextures(material, textureRefs) : asset.getValue();
+                            ? ModelImport.bindTextures(material, textureRefs)
+                            : asset.getValue();
                     kind.write(new File(new File(dir, kind.folder), asset.getKey() + kind.extension()), value);
                 }
             }

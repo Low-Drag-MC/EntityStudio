@@ -7,14 +7,13 @@ import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.client.utils.RenderBufferUtils;
 import com.mojang.blaze3d.vertex.PoseStack;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>What a camera looks like in the viewport</b>: the lens, <b>where the game puts it</b> —
@@ -54,7 +53,7 @@ public class CameraGizmo implements IComponentGizmo<CameraComponent> {
         // there — it is at the end of an arm: its own, or vanilla's from the eyes the object offsets
         Matrix4f toObject = new Matrix4f(owner.transform().localToWorld()).invert();
         if (!toObject.isFinite()) {
-            return;   // a zero scale has no space to draw in
+            return; // a zero scale has no space to draw in
         }
         CameraView view = camera.restView(true, new CameraView());
         PoseStack pose = context.poseStack();
@@ -65,8 +64,8 @@ public class CameraGizmo implements IComponentGizmo<CameraComponent> {
         SpringArmComponent arm = camera.arm();
         ESObject armObject = arm == null ? null : arm.owner();
         // with no arm of its own it hangs off vanilla's, from its object's eyes
-        List<Pair<Vector3f, Vector3f>> hanging = armObject != null ? SpringArmGizmo.edges(arm, armObject)
-                : SpringArmGizmo.edges(owner, view);
+        List<Pair<Vector3f, Vector3f>> hanging =
+                armObject != null ? SpringArmGizmo.edges(arm, armObject) : SpringArmGizmo.edges(owner, view);
         RenderBufferUtils.drawEdges(pose, buffer, hanging, colour);
 
         pose.pushPose();
@@ -76,8 +75,8 @@ public class CameraGizmo implements IComponentGizmo<CameraComponent> {
         // four cameras would otherwise be four overlapping cones, and the marker is what a click finds.
         RenderBufferUtils.drawEdges(pose, buffer, marker(), colour);
         if (context.selected()) {
-            RenderBufferUtils.drawEdges(pose, buffer,
-                    frustum(ScenePreview.lensFov(view), ScenePreview.gameAspect()), colour);
+            RenderBufferUtils.drawEdges(
+                    pose, buffer, frustum(ScenePreview.lensFov(view), ScenePreview.gameAspect()), colour);
         }
         pose.popPose();
         pose.popPose();
@@ -92,11 +91,13 @@ public class CameraGizmo implements IComponentGizmo<CameraComponent> {
     static List<Pair<Vector3f, Vector3f>> marker() {
         float r = MARKER;
         Vector3f[] near = {
-                new Vector3f(-r, -r, -r), new Vector3f(r, -r, -r),
-                new Vector3f(r, r, -r), new Vector3f(-r, r, -r)};
+            new Vector3f(-r, -r, -r), new Vector3f(r, -r, -r),
+            new Vector3f(r, r, -r), new Vector3f(-r, r, -r)
+        };
         Vector3f[] far = {
-                new Vector3f(-r, -r, r), new Vector3f(r, -r, r),
-                new Vector3f(r, r, r), new Vector3f(-r, r, r)};
+            new Vector3f(-r, -r, r), new Vector3f(r, -r, r),
+            new Vector3f(r, r, r), new Vector3f(-r, r, r)
+        };
         List<Pair<Vector3f, Vector3f>> edges = new ArrayList<>(13);
         for (int i = 0; i < 4; i++) {
             edges.add(new Pair<>(near[i], near[(i + 1) % 4]));
@@ -145,7 +146,8 @@ public class CameraGizmo implements IComponentGizmo<CameraComponent> {
     @Override
     public VoxelShape pickShape(CameraComponent camera) {
         ESObject owner = camera.owner();
-        return owner == null ? Shapes.empty()
+        return owner == null
+                ? Shapes.empty()
                 : SpringArmGizmo.pickBox(owner, camera.restView(true, new CameraView()).position, MARKER);
     }
 }

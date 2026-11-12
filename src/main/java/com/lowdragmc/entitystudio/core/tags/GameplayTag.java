@@ -2,10 +2,9 @@ package com.lowdragmc.entitystudio.core.tags;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Locale;
 import java.util.regex.Pattern;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A hierarchical name — Unreal's {@code FGameplayTag} ({@code GameplayTagContainer.h:222}: a single {@code FName},
@@ -43,8 +42,10 @@ public final class GameplayTag implements Comparable<GameplayTag> {
     private static final Pattern SEGMENT = Pattern.compile("[a-z0-9_\\-]+");
 
     private final String name;
+
     @Nullable
     private final GameplayTag parent;
+
     private final int depth;
     private final String leaf;
     private final int hash;
@@ -264,7 +265,7 @@ public final class GameplayTag implements Comparable<GameplayTag> {
 
     @Override
     public boolean equals(Object obj) {
-        return this == obj;   // interned
+        return this == obj; // interned
     }
 
     @Override

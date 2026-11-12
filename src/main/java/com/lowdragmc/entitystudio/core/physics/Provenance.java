@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.core.physics;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Collections;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Where a generated body or constraint came from, and which of its fields were edited by hand since (doc 56 §17.2, the
@@ -45,6 +44,7 @@ public final class Provenance {
     /** What made it — {@link #ASSET}, {@link #BONE}, a chain's {@code chain:<id>}; null for one made by hand. */
     @Nullable
     public String source;
+
     private final Set<String> overrides = new TreeSet<>();
 
     public static String chain(String chainId) {

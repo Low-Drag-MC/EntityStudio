@@ -1,18 +1,18 @@
 package com.lowdragmc.entitystudio.gui.editor.view;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * What the viewport's Display Info readout counts — Persona's Mesh Info over one of these preview
@@ -56,8 +56,15 @@ class PreviewStatsTest {
 
     /** {@code triangles} triangles over {@code vertices} vertices, in one material slot. */
     private static SubMesh submesh(int slot, int vertices, int triangles) {
-        return new SubMesh(slot, new float[vertices * 3], new float[vertices * 3],
-                new float[vertices * 2], null, null, null, new int[triangles * 3]);
+        return new SubMesh(
+                slot,
+                new float[vertices * 3],
+                new float[vertices * 3],
+                new float[vertices * 2],
+                null,
+                null,
+                null,
+                new int[triangles * 3]);
     }
 
     private static Mesh mesh(SubMesh... submeshes) {

@@ -15,10 +15,13 @@ public class StateTreeDelayTask extends StateTreeTaskBase {
         @Configurable(name = "es.state_tree.property.duration", tips = "es.state_tree.property.duration.tips")
         @ConfigNumber(range = {0, Float.MAX_VALUE})
         public float duration = 1.0f;
-        @Configurable(name = "es.state_tree.property.random_deviation",
+
+        @Configurable(
+                name = "es.state_tree.property.random_deviation",
                 tips = "es.state_tree.property.random_deviation.tips")
         @ConfigNumber(range = {0, Float.MAX_VALUE})
         public float randomDeviation;
+
         @Configurable(name = "es.state_tree.property.run_forever", tips = "es.state_tree.property.run_forever.tips")
         public boolean runForever;
         /** What is left of the wait — Unreal's {@code RemainingTime}, not a property. */
@@ -44,8 +47,8 @@ public class StateTreeDelayTask extends StateTreeTaskBase {
     public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
         Data data = context.getInstanceData(this, Data.class);
         if (!data.runForever) {
-            data.remainingTime = fRandRange(Math.max(0.0f, data.duration - data.randomDeviation),
-                    data.duration + data.randomDeviation);
+            data.remainingTime = fRandRange(
+                    Math.max(0.0f, data.duration - data.randomDeviation), data.duration + data.randomDeviation);
             data.scheduledTickHandle = context.addScheduledTickRequest(customTickRate(data.remainingTime));
         }
         return StateTreeRunStatus.RUNNING;
@@ -87,17 +90,22 @@ public class StateTreeDelayTask extends StateTreeTaskBase {
         } else if (data.runForever) {
             value = StateTreeText.translatable("es.state_tree.desc.delay.forever");
         } else {
-            StateTreeText duration = StateTreeDescriptions.boundOr(context, "duration",
-                    () -> StateTreeText.literal(StateTreeText.number(data.duration, 1, 3)));
+            StateTreeText duration = StateTreeDescriptions.boundOr(
+                    context, "duration", () -> StateTreeText.literal(StateTreeText.number(data.duration, 1, 3)));
             StateTreeText deviation = context.boundTo("randomDeviation");
             if (deviation == null && Math.abs(data.randomDeviation) > 1.0e-8f) {
                 deviation = StateTreeText.literal(StateTreeText.number(data.randomDeviation, 1, 3));
             }
-            value = deviation == null ? duration : StateTreeText.join(duration, StateTreeText.literal(" "),
-                    StateTreeText.join(StateTreeText.literal("±"), deviation).subdued());
+            value = deviation == null
+                    ? duration
+                    : StateTreeText.join(
+                            duration,
+                            StateTreeText.literal(" "),
+                            StateTreeText.join(StateTreeText.literal("±"), deviation)
+                                    .subdued());
         }
-        return StateTreeText.join(StateTreeText.translatable("es.state_tree.desc.delay").bold(), StateTreeText.literal(" "),
-                value);
+        return StateTreeText.join(
+                StateTreeText.translatable("es.state_tree.desc.delay").bold(), StateTreeText.literal(" "), value);
     }
 
     @Override

@@ -1,5 +1,12 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.client.debug.statetree.StateTreeDebugHistory;
 import com.lowdragmc.entitystudio.client.debug.statetree.StateTreeFrameEventRow;
 import com.lowdragmc.entitystudio.core.debug.StateTreeDebugSnapshot;
@@ -12,19 +19,11 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTraceEvent.Kind;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import io.netty.buffer.Unpooled;
+import java.util.List;
+import java.util.UUID;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.UUID;
-
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>A recorded run, all the way to what the debugger draws</b> (doc 55): the server's trace read into a snapshot, across the
@@ -73,7 +72,8 @@ class StateTreeTraceExportTest extends StateTreeTestBase {
         assertEquals(snapshot, acrossTheWire(snapshot), "decoded as it was encoded");
         Event applied = snapshot.events().stream()
                 .filter(e -> e.kind() == Kind.TRANSITION && e.type() == StateTreeTraceEventType.ON_TRANSITION)
-                .findFirst().orElse(null);
+                .findFirst()
+                .orElse(null);
         assertNotNull(applied, "the transition applied was traced");
         Element target = applied.target();
         assertNotNull(target);
@@ -81,10 +81,17 @@ class StateTreeTraceExportTest extends StateTreeTestBase {
         assertEquals("B", target.name());
         assertEquals("Root.B", target.detail(), "a state's path from its root");
         assertEquals(data.subTrees.getFirst().children.get(1).id, target.id(), "named by its editor id");
-        Event task = snapshot.events().stream().filter(e -> e.kind() == Kind.TASK).findFirst().orElseThrow();
+        Event task = snapshot.events().stream()
+                .filter(e -> e.kind() == Kind.TASK)
+                .findFirst()
+                .orElseThrow();
         assertEquals("TaskA", task.element().name());
         assertEquals("Stand", task.element().detail(), "a node's type");
-        assertEquals(List.of("Root", "B"), snapshot.active().getFirst().states().stream().map(Element::name).toList(),
+        assertEquals(
+                List.of("Root", "B"),
+                snapshot.active().getFirst().states().stream()
+                        .map(Element::name)
+                        .toList(),
                 "the active states now");
     }
 
@@ -107,7 +114,8 @@ class StateTreeTraceExportTest extends StateTreeTestBase {
             history.accept(acrossTheWire(read(trace, storage, tick - 6)));
         }
 
-        assertEquals(trace.eventsFrom(0).size(), history.events().size(), "each event once, however many readings had it");
+        assertEquals(
+                trace.eventsFrom(0).size(), history.events().size(), "each event once, however many readings had it");
         List<StateTreeDebugHistory.Window> windows = history.windows();
         assertEquals(2, windows.size(), windows.toString());
         assertEquals("Root.A", windows.get(0).path());
@@ -151,7 +159,9 @@ class StateTreeTraceExportTest extends StateTreeTestBase {
         }
         assertEquals(List.of(new StateTreeDebugHistory.Gap(4, 7)), history.gaps());
         List<StateTreeDebugHistory.Window> windows = history.windows();
-        assertEquals(List.of("Root.A", "Root.B", "Root.B"), windows.stream().map(StateTreeDebugHistory.Window::path).toList());
+        assertEquals(
+                List.of("Root.A", "Root.B", "Root.B"),
+                windows.stream().map(StateTreeDebugHistory.Window::path).toList());
         assertEquals(4, windows.get(1).end(), "B's window ends where the gap begins");
         assertEquals(7, windows.get(2).start(), "and goes on where it ends");
         assertEquals(14, windows.get(2).end(), "to the server's now");
@@ -169,7 +179,8 @@ class StateTreeTraceExportTest extends StateTreeTestBase {
         }
         tick = 26;
         history.accept(acrossTheWire(read(again, storage, tick - 6)));
-        assertEquals(List.of(new StateTreeDebugHistory.Gap(4, 7), new StateTreeDebugHistory.Gap(14, 20)), history.gaps());
+        assertEquals(
+                List.of(new StateTreeDebugHistory.Gap(4, 7), new StateTreeDebugHistory.Gap(14, 20)), history.gaps());
         windows = history.windows();
         assertEquals(14, windows.get(2).end(), "the first recording's last window ends where it was let go");
         assertEquals(20, windows.getLast().start(), "the second's begins with the first events taken");
@@ -197,10 +208,16 @@ class StateTreeTraceExportTest extends StateTreeTestBase {
         assertTrue(quiet.events().isEmpty(), "nothing in the ticks it looks back over");
         history.accept(quiet);
         assertEquals(List.of(new StateTreeDebugHistory.Gap(1, 20)), history.gaps());
-        assertEquals(List.of("Root.A", "Root.A"), history.windows().stream().map(StateTreeDebugHistory.Window::path)
-                .toList(), "A before the gap and after it");
+        assertEquals(
+                List.of("Root.A", "Root.A"),
+                history.windows().stream()
+                        .map(StateTreeDebugHistory.Window::path)
+                        .toList(),
+                "A before the gap and after it");
         assertEquals(20, history.windows().getLast().start());
-        assertFalse(history.accept(acrossTheWire(read(trace, storage, tick - 6))), "the same reading again changes nothing");
+        assertFalse(
+                history.accept(acrossTheWire(read(trace, storage, tick - 6))),
+                "the same reading again changes nothing");
         assertEquals(2, history.windows().size());
     }
 
@@ -225,17 +242,22 @@ class StateTreeTraceExportTest extends StateTreeTestBase {
         String outline = rows.outline();
         String tickTasks = "es.state_tree.debugger.phase.ticking_tasks";
         // Root ticked nothing: its empty scope is dropped, and A is the first under Tick Tasks
-        assertTrue(outline.contains("es.state_tree.debugger.phase.tick_state_tree\n  " + tickTasks + "\n    Root.A\n"
-                + "      ✔ TaskA\n"), outline);
-        assertTrue(outline.contains("✔ es.state_tree.debugger.phase.state_completed\n    Root.A\n    Root\n"),
+        assertTrue(
+                outline.contains("es.state_tree.debugger.phase.tick_state_tree\n  " + tickTasks + "\n    Root.A\n"
+                        + "      ✔ TaskA\n"),
+                outline);
+        assertTrue(
+                outline.contains("✔ es.state_tree.debugger.phase.state_completed\n    Root.A\n    Root\n"),
                 "completed leaf first\n" + outline);
         assertTrue(outline.contains("➜ Root.B"), "B selected\n" + outline);
         assertTrue(outline.contains("es.state_tree.debugger.transition"), outline);
         Event entered = history.eventsAt(0).stream()
                 .filter(e -> e.kind() == Kind.STATE && e.type() == StateTreeTraceEventType.ON_ENTERED)
-                .findFirst().orElseThrow();
+                .findFirst()
+                .orElseThrow();
         StateTreeFrameEventRow start = StateTreeFrameEventRow.build(history.eventsAt(0), id -> null);
-        assertTrue(start.outline().contains("→ es.state_tree.debugger.phase.enter_states\n    Root\n"),
+        assertTrue(
+                start.outline().contains("→ es.state_tree.debugger.phase.enter_states\n    Root\n"),
                 "Root has no tasks and is kept under Enter States — Unreal drops it\n" + start.outline());
         assertNotNull(start.find(entered.seq()), "an event that closes a scope finds the scope's row");
     }

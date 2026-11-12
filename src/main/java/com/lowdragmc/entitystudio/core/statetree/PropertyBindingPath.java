@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A path to a property</b> — Unreal's {@code FPropertyBindingPath} ({@code PropertyBindingPath.h}): the id of the struct it
@@ -43,7 +42,9 @@ public final class PropertyBindingPath {
 
         @Override
         public boolean equals(Object o) {
-            return o instanceof Segment other && name.equals(other.name) && arrayIndex == other.arrayIndex
+            return o instanceof Segment other
+                    && name.equals(other.name)
+                    && arrayIndex == other.arrayIndex
                     && instanceType == other.instanceType;
         }
 
@@ -60,6 +61,7 @@ public final class PropertyBindingPath {
 
     @Nullable
     private final UUID structId;
+
     private final List<Segment> segments;
 
     public PropertyBindingPath(@Nullable UUID structId, List<Segment> segments) {
@@ -170,8 +172,10 @@ public final class PropertyBindingPath {
             if (otherSegment.equals(segment)) {
                 continue;
             }
-            return i == other.segments.size() - 1 && segment.arrayIndex() >= 0
-                    && segment.name().equals(otherSegment.name()) && otherSegment.arrayIndex() < 0;
+            return i == other.segments.size() - 1
+                    && segment.arrayIndex() >= 0
+                    && segment.name().equals(otherSegment.name())
+                    && otherSegment.arrayIndex() < 0;
         }
         return true;
     }
@@ -182,7 +186,8 @@ public final class PropertyBindingPath {
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof PropertyBindingPath other && Objects.equals(structId, other.structId)
+        return o instanceof PropertyBindingPath other
+                && Objects.equals(structId, other.structId)
                 && segments.equals(other.segments);
     }
 

@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareBool;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.Constant;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.StandNoTick;
@@ -7,15 +13,8 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContex
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ConditionEvaluationMode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ExpressionOperand;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
-
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Selecting by score</b> — ours, written against Unreal's {@code SelectStateInternal_TrySelectChildrenWithHighestUtility}
@@ -145,10 +144,16 @@ class StateTreeUtilityTest extends StateTreeTestBase {
     @Test
     void anIndentGroupsAsParentheses() {
         // A OR B AND C, left to right: (0.9 OR 0.1) AND 0.2 = 0.2
-        assertScore(0.2f, Score.of(0.9f), new Score(0.1f, ExpressionOperand.OR, 0),
+        assertScore(
+                0.2f,
+                Score.of(0.9f),
+                new Score(0.1f, ExpressionOperand.OR, 0),
                 new Score(0.2f, ExpressionOperand.AND, 0));
         // A OR (B AND C): 0.9 OR (0.1 AND 0.2) = 0.9
-        assertScore(0.9f, Score.of(0.9f), new Score(0.1f, ExpressionOperand.OR, 0),
+        assertScore(
+                0.9f,
+                Score.of(0.9f),
+                new Score(0.1f, ExpressionOperand.OR, 0),
                 new Score(0.2f, ExpressionOperand.AND, 1));
     }
 }

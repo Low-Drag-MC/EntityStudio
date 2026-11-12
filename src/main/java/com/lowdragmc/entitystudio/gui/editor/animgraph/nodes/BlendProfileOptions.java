@@ -4,11 +4,10 @@ import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AbpRig;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Picking a per-bone table by <b>name</b>, off the rig a blueprint is being authored against.
@@ -26,8 +25,7 @@ import java.util.List;
  */
 public final class BlendProfileOptions {
 
-    private BlendProfileOptions() {
-    }
+    private BlendProfileOptions() {}
 
     /** What a blank selection means: the ordinary whole-skeleton behaviour. */
     public static final String NONE = "";
@@ -36,10 +34,12 @@ public final class BlendProfileOptions {
      * A selector over the preview rig's table names, plus the blank entry and — when the stored name
      * is not among them — the stored name itself, so opening a graph never rewrites it.
      */
-    public static SelectorConfigurator<String> selector(String label, AnimEditorNode node,
-                                                        java.util.function.Supplier<String> get,
-                                                        java.util.function.Consumer<String> set,
-                                                        @Nullable BlendProfileMode wanted) {
+    public static SelectorConfigurator<String> selector(
+            String label,
+            AnimEditorNode node,
+            java.util.function.Supplier<String> get,
+            java.util.function.Consumer<String> set,
+            @Nullable BlendProfileMode wanted) {
         List<String> candidates = new ArrayList<>();
         candidates.add(NONE);
         for (var entry : profilesOf(node).entrySet()) {
@@ -51,9 +51,16 @@ public final class BlendProfileOptions {
         if (!current.isEmpty() && !candidates.contains(current)) {
             candidates.add(current);
         }
-        return new SelectorConfigurator<>(label, get, set, NONE, false, candidates,
+        return new SelectorConfigurator<>(
+                label,
+                get,
+                set,
+                NONE,
+                false,
+                candidates,
                 name -> name.isEmpty()
-                        ? Component.translatable("es.node.option.blend_profile.none").getString()
+                        ? Component.translatable("es.node.option.blend_profile.none")
+                                .getString()
                         : name) {
             // ⚠️ A table dragged in from the Skeleton pane, and only one of the right KIND. A mask
             // dropped on a transition (or a transition profile on a mask layer) is the mistake that
@@ -62,8 +69,9 @@ public final class BlendProfileOptions {
             @Override
             protected boolean canDropObject(Object object) {
                 return object instanceof com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem item
-                        && (wanted == null ? item.kind() == com.lowdragmc.entitystudio.gui.editor
-                                .skeleton.DraggedRigItem.Kind.PROFILE
+                        && (wanted == null
+                                ? item.kind()
+                                        == com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem.Kind.PROFILE
                                 : item.isProfileFor(wanted));
             }
 
@@ -79,8 +87,7 @@ public final class BlendProfileOptions {
             @Override
             protected void onDropObject(Object object) {
                 if (canDropObject(object)) {
-                    setValue(((com.lowdragmc.entitystudio.gui.editor.skeleton
-                            .DraggedRigItem) object).name(), true);
+                    setValue(((com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem) object).name(), true);
                 }
             }
         };
@@ -92,8 +99,8 @@ public final class BlendProfileOptions {
      * <p>Found the way the preview panel finds its rig, so the dropdown and the viewport can never
      * be looking at two different skeletons.
      */
-    private static java.util.Map<String, com.lowdragmc.entitystudio.core.skeleton.BlendProfile>
-            profilesOf(AnimEditorNode node) {
+    private static java.util.Map<String, com.lowdragmc.entitystudio.core.skeleton.BlendProfile> profilesOf(
+            AnimEditorNode node) {
         Skeleton skeleton = previewSkeleton(node);
         return skeleton == null ? java.util.Map.of() : skeleton.profiles();
     }

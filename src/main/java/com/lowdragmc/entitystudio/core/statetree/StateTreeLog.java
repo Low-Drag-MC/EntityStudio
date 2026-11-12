@@ -14,8 +14,7 @@ public interface StateTreeLog {
     void error(String message);
 
     /** What Unreal says at its {@code Log} verbosity — nothing wrong, only what was done. */
-    default void info(String message) {
-    }
+    default void info(String message) {}
 
     /** Into a compiler log — what a tree's link has to say while it compiles. */
     static StateTreeLog forCompiler(StateTreeCompilerLog log) {

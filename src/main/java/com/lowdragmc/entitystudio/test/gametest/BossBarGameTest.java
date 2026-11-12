@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
@@ -10,6 +12,13 @@ import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
@@ -35,16 +44,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import java.util.function.Consumer;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
-
 /**
  * <b>A boss bar</b> (doc 52 §4.18.7): Minecraft's own, on the screens of the players a body's {@link BossBarComponent}
  * shows it to — how full it is, what it says, and who sees it.
@@ -67,6 +66,7 @@ public class BossBarGameTest {
 
     /** The players made here, until they are taken out of the level. */
     private static final List<ServerPlayer> MADE = new ArrayList<>();
+
     private static int made;
     /** The tracking test's pig, taken away after its batch whatever happened. */
     @Nullable
@@ -99,6 +99,7 @@ public class BossBarGameTest {
         private final List<String> wrong = new ArrayList<>();
         /** Every boss bar packet it was sent, and every add among them. */
         private int packets;
+
         private int adds;
 
         Screen(ServerPlayer player, EmbeddedChannel channel) {
@@ -148,8 +149,15 @@ public class BossBarGameTest {
         }
 
         @Override
-        public void add(UUID id, Component name, float progress, BossEvent.BossBarColor color,
-                        BossEvent.BossBarOverlay overlay, boolean darkenScreen, boolean playMusic, boolean createWorldFog) {
+        public void add(
+                UUID id,
+                Component name,
+                float progress,
+                BossEvent.BossBarColor color,
+                BossEvent.BossBarOverlay overlay,
+                boolean darkenScreen,
+                boolean playMusic,
+                boolean createWorldFog) {
             adds++;
             Drawn drawn = new Drawn();
             drawn.name = name;
@@ -225,7 +233,8 @@ public class BossBarGameTest {
     private static Screen join(GameTestHelper helper, GameProfile profile, double x, double z) {
         ServerLevel level = helper.getLevel();
         CommonListenerCookie cookie = CommonListenerCookie.createInitial(profile, false);
-        ServerPlayer player = new ServerPlayer(level.getServer(), level, cookie.gameProfile(), cookie.clientInformation());
+        ServerPlayer player =
+                new ServerPlayer(level.getServer(), level, cookie.gameProfile(), cookie.clientInformation());
         Connection connection = new Connection(PacketFlow.SERVERBOUND);
         EmbeddedChannel channel = new EmbeddedChannel(connection);
         level.getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
@@ -271,7 +280,8 @@ public class BossBarGameTest {
     // ---- the body ----
 
     /** A pig of twenty health at (1, 2, 1) carrying the bar {@code setUp} sets, and an ability system with {@code system}. */
-    private static BossBarComponent body(GameTestHelper helper, Pig pig, boolean system, Consumer<BossBarComponent> setUp) {
+    private static BossBarComponent body(
+            GameTestHelper helper, Pig pig, boolean system, Consumer<BossBarComponent> setUp) {
         var instance = MoverPrefabs.giveBody(pig, () -> {
             ESObject root = new ESObject("boss");
             if (system) {
@@ -412,8 +422,10 @@ public class BossBarGameTest {
             tick(pig);
             in.bar("3.6 blocks off, within four");
             assertTrue(helper, "⭐ 4.5 blocks off, not", out.drawsNone());
-            assertTrue(helper, "the component says the same", bar.getPlayers().size() == 1
-                    && bar.getPlayers().get(0) == in.player);
+            assertTrue(
+                    helper,
+                    "the component says the same",
+                    bar.getPlayers().size() == 1 && bar.getPlayers().get(0) == in.player);
 
             moveTo(helper, out, 1.5, 3.5);
             moveTo(helper, in, 5.5, 3.5);
@@ -448,7 +460,9 @@ public class BossBarGameTest {
             tick(pig);
             far.bar("and still, a tick on");
             other.bar("the second added");
-            assertTrue(helper, "the pig is nobody, and the one not added sees nothing: " + bar.getPlayers(),
+            assertTrue(
+                    helper,
+                    "the pig is nobody, and the one not added sees nothing: " + bar.getPlayers(),
                     bar.getPlayers().size() == 2 && near.drawsNone());
 
             bar.removePlayer(far.player);
@@ -501,7 +515,9 @@ public class BossBarGameTest {
             assertTrue(helper, "a new player object, as a respawn makes", added.player != before && before.isRemoved());
             int adds = added.adds();
             tick(pig);
-            assertTrue(helper, "⭐ shown to the new object, not the removed one: " + bar.getPlayers(),
+            assertTrue(
+                    helper,
+                    "⭐ shown to the new object, not the removed one: " + bar.getPlayers(),
                     bar.getPlayers().size() == 1 && bar.getPlayers().get(0) == added.player);
             assertEq(helper, "⭐ given to its client again, through the new one", adds + 1, added.adds());
             added.bar("respawned, still added");
@@ -529,13 +545,18 @@ public class BossBarGameTest {
 
             helper.getLevel().getServer().getPlayerList().remove(added.player);
             tick(pig);
-            assertTrue(helper, "gone, so shown to nobody: " + bar.getPlayers(), bar.getPlayers().isEmpty());
+            assertTrue(
+                    helper,
+                    "gone, so shown to nobody: " + bar.getPlayers(),
+                    bar.getPlayers().isEmpty());
 
             Screen back = join(helper, added.player.getGameProfile(), 6.5, 5.5);
             tick(pig);
             back.bar("⭐ back, on a new connection");
-            assertTrue(helper, "the one that came back is who it shows to", bar.getPlayers().size() == 1
-                    && bar.getPlayers().get(0) == back.player);
+            assertTrue(
+                    helper,
+                    "the one that came back is who it shows to",
+                    bar.getPlayers().size() == 1 && bar.getPlayers().get(0) == back.player);
         });
     }
 
@@ -566,31 +587,51 @@ public class BossBarGameTest {
             assertEq(helper, "⭐ the body's name", pig.getDisplayName().getString(), drawn.name.getString());
             assertEq(helper, "red", BossEvent.BossBarColor.RED, drawn.color);
             assertEq(helper, "ten notches", BossEvent.BossBarOverlay.NOTCHED_10, drawn.overlay);
-            assertTrue(helper, "the sky darkened and fog made, no music", drawn.darkenScreen && drawn.createWorldFog
-                    && !drawn.playMusic);
+            assertTrue(
+                    helper,
+                    "the sky darkened and fog made, no music",
+                    drawn.darkenScreen && drawn.createWorldFog && !drawn.playMusic);
 
             pig.setCustomName(Component.literal("Ares"));
             tick(pig);
-            assertEq(helper, "⭐ a name tag, at the next tick", "Ares", near.bar("named").name.getString());
+            assertEq(
+                    helper,
+                    "⭐ a name tag, at the next tick",
+                    "Ares",
+                    near.bar("named").name.getString());
 
             bar.setTitle("estest.boss_bar.title");
             drawn = near.bar("titled");
-            assertTrue(helper, "⭐ a title is a language key: " + drawn.name, drawn.name.getContents()
-                    instanceof TranslatableContents key && key.getKey().equals("estest.boss_bar.title"));
+            assertTrue(
+                    helper,
+                    "⭐ a title is a language key: " + drawn.name,
+                    drawn.name.getContents() instanceof TranslatableContents key
+                            && key.getKey().equals("estest.boss_bar.title"));
             tick(pig);
-            assertTrue(helper, "and stays one while the body keeps its name", near.bar("a tick on").name.getContents()
-                    instanceof TranslatableContents);
+            assertTrue(
+                    helper,
+                    "and stays one while the body keeps its name",
+                    near.bar("a tick on").name.getContents() instanceof TranslatableContents);
             bar.setTitle("");
-            assertEq(helper, "empty: the name again", "Ares", near.bar("untitled").name.getString());
+            assertEq(
+                    helper,
+                    "empty: the name again",
+                    "Ares",
+                    near.bar("untitled").name.getString());
 
             bar.setColor(BossEvent.BossBarColor.GREEN);
             bar.setOverlay(BossEvent.BossBarOverlay.PROGRESS);
             bar.setDarkenScreen(false);
             bar.setPlayBossMusic(true);
             drawn = near.bar("changed by a script");
-            assertTrue(helper, "⭐ as a script changes them", drawn.color == BossEvent.BossBarColor.GREEN
-                    && drawn.overlay == BossEvent.BossBarOverlay.PROGRESS && !drawn.darkenScreen && drawn.playMusic
-                    && drawn.createWorldFog);
+            assertTrue(
+                    helper,
+                    "⭐ as a script changes them",
+                    drawn.color == BossEvent.BossBarColor.GREEN
+                            && drawn.overlay == BossEvent.BossBarOverlay.PROGRESS
+                            && !drawn.darkenScreen
+                            && drawn.playMusic
+                            && drawn.createWorldFog);
         });
     }
 
@@ -619,7 +660,10 @@ public class BossBarGameTest {
             assertTrue(helper, "⭐ hidden: off the screen at once", near.drawsNone() && !bar.isVisible());
             moveTo(helper, later, 1.5, 3.5);
             tick(pig);
-            assertTrue(helper, "⭐ still held, both: " + bar.getPlayers(), bar.getPlayers().size() == 2);
+            assertTrue(
+                    helper,
+                    "⭐ still held, both: " + bar.getPlayers(),
+                    bar.getPlayers().size() == 2);
             assertTrue(helper, "and drawn by neither", near.drawsNone() && later.drawsNone());
 
             bar.setVisible(true);
@@ -652,7 +696,10 @@ public class BossBarGameTest {
             bar.setEnabled(false);
             assertTrue(helper, "⭐ off: off every screen", near.drawsNone() && added.drawsNone());
             tick(pig);
-            assertTrue(helper, "and stays off", near.drawsNone() && added.drawsNone() && bar.getPlayers().isEmpty());
+            assertTrue(
+                    helper,
+                    "and stays off",
+                    near.drawsNone() && added.drawsNone() && bar.getPlayers().isEmpty());
 
             bar.setEnabled(true);
             tick(pig);
@@ -664,7 +711,10 @@ public class BossBarGameTest {
             bar.setEnabled(true);
             tick(pig);
             assertTrue(helper, "⭐ hidden while off: back hidden", near.drawsNone() && added.drawsNone());
-            assertTrue(helper, "⭐ holding both: " + bar.getPlayers(), bar.getPlayers().size() == 2);
+            assertTrue(
+                    helper,
+                    "⭐ holding both: " + bar.getPlayers(),
+                    bar.getPlayers().size() == 2);
             bar.setVisible(true);
             near.bar("shown, the radius's");
             added.bar("shown, the script's");
@@ -734,9 +784,18 @@ public class BossBarGameTest {
                         "the pig is sent to the near player"))
                 .thenWaitUntil(() -> helper.assertTrue(near.bars().size() == 1, "⭐ and the bar is on its screen"))
                 .thenExecute(() -> {
-                    assertEq(helper, "the pig's", pig.getDisplayName().getString(), near.bar("sent").name.getString());
-                    assertTrue(helper, "⭐ not on the screen of one the pig is not sent to, 199 blocks off",
-                            !level.getChunkSource().chunkMap.getPlayersWatching(pig).contains(far.player)
+                    assertEq(
+                            helper,
+                            "the pig's",
+                            pig.getDisplayName().getString(),
+                            near.bar("sent").name.getString());
+                    assertTrue(
+                            helper,
+                            "⭐ not on the screen of one the pig is not sent to, 199 blocks off",
+                            !level.getChunkSource()
+                                            .chunkMap
+                                            .getPlayersWatching(pig)
+                                            .contains(far.player)
                                     && far.drawsNone());
                     bar.setAudience(BossBarComponent.Audience.SCRIPT);
                 })
@@ -747,8 +806,14 @@ public class BossBarGameTest {
                 })
                 .thenIdle(2)
                 .thenExecute(() -> {
-                    assertTrue(helper, "⭐ sent the pig, but beyond a radius of one: still off", near.drawsNone()
-                            && level.getChunkSource().chunkMap.getPlayersWatching(pig).contains(near.player));
+                    assertTrue(
+                            helper,
+                            "⭐ sent the pig, but beyond a radius of one: still off",
+                            near.drawsNone()
+                                    && level.getChunkSource()
+                                            .chunkMap
+                                            .getPlayersWatching(pig)
+                                            .contains(near.player));
                     bar.setAudience(BossBarComponent.Audience.TRACKING);
                     bar.setRadius(512f);
                 })
@@ -788,8 +853,16 @@ public class BossBarGameTest {
         assertEq(helper, "colour", BossEvent.BossBarColor.YELLOW, read.color());
         assertEq(helper, "overlay", BossEvent.BossBarOverlay.NOTCHED_12, read.overlay());
         assertTrue(helper, "the three switches", read.darkenScreen() && read.playBossMusic() && read.createWorldFog());
-        assertEq(helper, "⭐ the attribute filling it", AttributeSets.STAMINA, read.progressAttribute().id());
-        assertEq(helper, "⭐ and the one it is over", AttributeSets.MAX_STAMINA, read.maxAttribute().id());
+        assertEq(
+                helper,
+                "⭐ the attribute filling it",
+                AttributeSets.STAMINA,
+                read.progressAttribute().id());
+        assertEq(
+                helper,
+                "⭐ and the one it is over",
+                AttributeSets.MAX_STAMINA,
+                read.maxAttribute().id());
         assertEq(helper, "audience", BossBarComponent.Audience.RADIUS, read.audience());
         assertEq(helper, "radius", 12f, read.radius(), EPS);
         helper.succeed();

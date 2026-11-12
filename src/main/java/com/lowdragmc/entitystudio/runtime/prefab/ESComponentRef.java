@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A reference to a component of the same prefab: the object's uuid and the component's
@@ -15,11 +14,11 @@ public final class ESComponentRef {
 
     @Nullable
     private UUID object;
+
     @Nullable
     private UUID component;
 
-    public ESComponentRef() {
-    }
+    public ESComponentRef() {}
 
     /** A reference to that component, or an unset one when it is null or not on an object. */
     public ESComponentRef(@Nullable ESComponent component) {
@@ -106,8 +105,8 @@ public final class ESComponentRef {
             if (tag.hasUUID("component")) {
                 ref.component = tag.getUUID("component");
             } else if (ref.object != null && !tag.getString("type").isEmpty()) {
-                ref.component = ESComponent.legacyId(ref.object, tag.getString("type"),
-                        Math.max(0, tag.getInt("index")));
+                ref.component =
+                        ESComponent.legacyId(ref.object, tag.getString("type"), Math.max(0, tag.getInt("index")));
             }
         } catch (IllegalArgumentException ignored) {
             ref.clear();

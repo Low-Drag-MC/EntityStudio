@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Shares one {@link AnimGraphBinding} across every entity using the same (blueprint, model) pair
@@ -23,8 +22,7 @@ import java.util.function.Supplier;
  */
 public final class AnimBindingCache {
 
-    private record Key(String blueprintRef, String modelRef) {
-    }
+    private record Key(String blueprintRef, String modelRef) {}
 
     private final Map<Key, AnimGraphBinding> bindings = new HashMap<>();
     /** Refs that failed to build, so a broken asset is not retried every frame. */
@@ -37,8 +35,7 @@ public final class AnimBindingCache {
      * @return the shared binding, or null when it could not be built (reason cached)
      */
     @Nullable
-    public AnimGraphBinding get(String blueprintRef, String modelRef,
-                                Supplier<@Nullable AnimGraphBinding> builder) {
+    public AnimGraphBinding get(String blueprintRef, String modelRef, Supplier<@Nullable AnimGraphBinding> builder) {
         Key key = new Key(blueprintRef, modelRef);
         AnimGraphBinding existing = bindings.get(key);
         if (existing != null) {

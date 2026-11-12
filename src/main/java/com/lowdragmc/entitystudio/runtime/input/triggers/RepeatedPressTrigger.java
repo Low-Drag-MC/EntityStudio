@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.runtime.input.TriggerContext;
 import com.lowdragmc.entitystudio.runtime.input.TriggerState;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-
 import java.util.Locale;
 
 /**
@@ -35,7 +34,9 @@ public final class RepeatedPressTrigger extends InputTrigger {
      * {@code jumpTriggerTime = 7}, counted down on the tick it is set: six ticks.
      */
     @Configurable(name = "es.input.press_window_seconds", tips = "es.input.press_window_seconds.tip")
-    @ConfigNumber(range = {0, 5}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 5},
+            wheel = 0.05)
     public float repeatSeconds = 0.3f;
 
     private int pressesSoFar;
@@ -49,7 +50,7 @@ public final class RepeatedPressTrigger extends InputTrigger {
     @Override
     public TriggerState update(TriggerContext context, InputValue value, float deltaSeconds) {
         if (pressesSoFar > 0 && context.now() > expiresAt) {
-            pressesSoFar = 0;   // the window closed with nothing in it
+            pressesSoFar = 0; // the window closed with nothing in it
         }
         // the level's edge, or the ones the key callback counted inside the evaluation — the same
         // press seen twice when both saw it, so the larger rather than the sum

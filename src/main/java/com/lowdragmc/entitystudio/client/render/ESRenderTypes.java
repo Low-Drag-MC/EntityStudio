@@ -4,15 +4,14 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import java.util.OptionalDouble;
+import java.util.function.Function;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
 import org.lwjgl.opengl.GL11C;
-
-import java.util.OptionalDouble;
-import java.util.function.Function;
 
 /**
  * EntityStudio's own render types — the ones vanilla, NeoForge and LDLib2 do not already have.
@@ -32,8 +31,13 @@ public final class ESRenderTypes extends RenderType {
      * no depth test (a rig lives inside its mesh), the view-offset layering that keeps the lines off
      * the surface they cross, and the lines shader that reads the vertex normal as the direction.
      */
-    private static final RenderType THICK_NO_DEPTH_LINES = create("es_thick_lines",
-            DefaultVertexFormat.POSITION_COLOR_NORMAL, VertexFormat.Mode.LINES, 256, false, false,
+    private static final RenderType THICK_NO_DEPTH_LINES = create(
+            "es_thick_lines",
+            DefaultVertexFormat.POSITION_COLOR_NORMAL,
+            VertexFormat.Mode.LINES,
+            256,
+            false,
+            false,
             RenderType.CompositeState.builder()
                     .setShaderState(RENDERTYPE_LINES_SHADER)
                     .setLineState(new RenderStateShard.LineStateShard(OptionalDouble.of(6f)))
@@ -45,8 +49,15 @@ public final class ESRenderTypes extends RenderType {
                     .setCullState(NO_CULL)
                     .createCompositeState(false));
 
-    private ESRenderTypes(String name, VertexFormat format, VertexFormat.Mode mode, int bufferSize,
-                          boolean affectsCrumbling, boolean sortOnUpload, Runnable setupState, Runnable clearState) {
+    private ESRenderTypes(
+            String name,
+            VertexFormat format,
+            VertexFormat.Mode mode,
+            int bufferSize,
+            boolean affectsCrumbling,
+            boolean sortOnUpload,
+            Runnable setupState,
+            Runnable clearState) {
         super(name, format, mode, bufferSize, affectsCrumbling, sortOnUpload, setupState, clearState);
     }
 
@@ -62,8 +73,13 @@ public final class ESRenderTypes extends RenderType {
      * solid mass; a collider outline is two or three circles and has to be legible against a
      * textured model at a distance. The selected bone's 6 is too heavy for a shape made of arcs.
      */
-    private static final RenderType GIZMO_LINES = create("es_gizmo_lines",
-            DefaultVertexFormat.POSITION_COLOR_NORMAL, VertexFormat.Mode.LINES, 256, false, false,
+    private static final RenderType GIZMO_LINES = create(
+            "es_gizmo_lines",
+            DefaultVertexFormat.POSITION_COLOR_NORMAL,
+            VertexFormat.Mode.LINES,
+            256,
+            false,
+            false,
             RenderType.CompositeState.builder()
                     .setShaderState(RENDERTYPE_LINES_SHADER)
                     .setLineState(new RenderStateShard.LineStateShard(OptionalDouble.of(3.5f)))
@@ -90,8 +106,13 @@ public final class ESRenderTypes extends RenderType {
         return THIN_LINES.apply(Math.round(width * 4) * (depthTest ? 1 : -1));
     }
 
-    private static final Function<Integer, RenderType> THIN_LINES = Util.memoize(key -> create("es_thin_lines_" + key,
-            DefaultVertexFormat.POSITION_COLOR_NORMAL, VertexFormat.Mode.LINES, 1536, false, false,
+    private static final Function<Integer, RenderType> THIN_LINES = Util.memoize(key -> create(
+            "es_thin_lines_" + key,
+            DefaultVertexFormat.POSITION_COLOR_NORMAL,
+            VertexFormat.Mode.LINES,
+            1536,
+            false,
+            false,
             RenderType.CompositeState.builder()
                     .setShaderState(RENDERTYPE_LINES_SHADER)
                     .setLineState(new RenderStateShard.LineStateShard(OptionalDouble.of(Math.abs(key) / 4f)))
@@ -120,16 +141,19 @@ public final class ESRenderTypes extends RenderType {
      * <p>⚠️ Memoised per texture name, like vanilla's {@code text}, so the set of names has to stay
      * bounded — {@code WorldUIs} reuses them for exactly that reason.
      */
-    private static final Function<ResourceLocation, RenderType> WORLD_UI_SOLID = Util.memoize(
-            texture -> create("es_world_ui_solid",
-                    DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP, VertexFormat.Mode.QUADS, 256,
-                    false, false,
-                    RenderType.CompositeState.builder()
-                            .setShaderState(RENDERTYPE_TEXT_SHADER)
-                            .setTextureState(new RenderStateShard.TextureStateShard(texture, false, false))
-                            .setTransparencyState(NO_TRANSPARENCY)
-                            .setLightmapState(LIGHTMAP)
-                            .createCompositeState(false)));
+    private static final Function<ResourceLocation, RenderType> WORLD_UI_SOLID = Util.memoize(texture -> create(
+            "es_world_ui_solid",
+            DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP,
+            VertexFormat.Mode.QUADS,
+            256,
+            false,
+            false,
+            RenderType.CompositeState.builder()
+                    .setShaderState(RENDERTYPE_TEXT_SHADER)
+                    .setTextureState(new RenderStateShard.TextureStateShard(texture, false, false))
+                    .setTransparencyState(NO_TRANSPARENCY)
+                    .setLightmapState(LIGHTMAP)
+                    .createCompositeState(false)));
 
     /**
      * Through walls, and still a surface: the depth test always passes, and depth <b>is written</b>.
@@ -147,15 +171,20 @@ public final class ESRenderTypes extends RenderType {
      * leaves the test switched off, and a switched-off test writes nothing, whatever the mask says.
      */
     private static final RenderStateShard.LayeringStateShard DEPTH_ALWAYS_WRITTEN =
-            new RenderStateShard.LayeringStateShard("es_depth_always_written",
+            new RenderStateShard.LayeringStateShard(
+                    "es_depth_always_written",
                     () -> RenderSystem.depthFunc(GL11C.GL_ALWAYS),
                     () -> RenderSystem.depthFunc(GL11C.GL_LEQUAL));
 
     /** {@link #WORLD_UI_SOLID} through walls — see {@link #DEPTH_ALWAYS_WRITTEN}. */
-    private static final Function<ResourceLocation, RenderType> WORLD_UI_SOLID_SEE_THROUGH = Util.memoize(
-            texture -> create("es_world_ui_solid_see_through",
-                    DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP, VertexFormat.Mode.QUADS, 256,
-                    false, false,
+    private static final Function<ResourceLocation, RenderType> WORLD_UI_SOLID_SEE_THROUGH =
+            Util.memoize(texture -> create(
+                    "es_world_ui_solid_see_through",
+                    DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP,
+                    VertexFormat.Mode.QUADS,
+                    256,
+                    false,
+                    false,
                     RenderType.CompositeState.builder()
                             .setShaderState(RENDERTYPE_TEXT_SEE_THROUGH_SHADER)
                             .setTextureState(new RenderStateShard.TextureStateShard(texture, false, false))
@@ -177,37 +206,47 @@ public final class ESRenderTypes extends RenderType {
      * quarter brightness, and soft edges got dark halos. This one takes the colour as it is.
      */
     private static final RenderStateShard.TransparencyStateShard PREMULTIPLIED_TRANSPARENCY =
-            new RenderStateShard.TransparencyStateShard("es_premultiplied_transparency", () -> {
-                RenderSystem.enableBlend();
-                RenderSystem.blendFuncSeparate(
-                        GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-                        GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
-            }, () -> {
-                RenderSystem.disableBlend();
-                RenderSystem.defaultBlendFunc();
-            });
+            new RenderStateShard.TransparencyStateShard(
+                    "es_premultiplied_transparency",
+                    () -> {
+                        RenderSystem.enableBlend();
+                        RenderSystem.blendFuncSeparate(
+                                GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                                GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
+                    },
+                    () -> {
+                        RenderSystem.disableBlend();
+                        RenderSystem.defaultBlendFunc();
+                    });
 
     /**
      * A world UI in its {@code TRANSPARENT} mode: vanilla's text type with
      * {@link #PREMULTIPLIED_TRANSPARENCY} in place of its own blending, and otherwise the same — the
      * same unshaded shader, the same depth write, the same sorting.
      */
-    private static final Function<ResourceLocation, RenderType> WORLD_UI_TRANSPARENT = Util.memoize(
-            texture -> create("es_world_ui_transparent",
-                    DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP, VertexFormat.Mode.QUADS, 256,
-                    false, true,
-                    RenderType.CompositeState.builder()
-                            .setShaderState(RENDERTYPE_TEXT_SHADER)
-                            .setTextureState(new RenderStateShard.TextureStateShard(texture, false, false))
-                            .setTransparencyState(PREMULTIPLIED_TRANSPARENCY)
-                            .setLightmapState(LIGHTMAP)
-                            .createCompositeState(false)));
+    private static final Function<ResourceLocation, RenderType> WORLD_UI_TRANSPARENT = Util.memoize(texture -> create(
+            "es_world_ui_transparent",
+            DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP,
+            VertexFormat.Mode.QUADS,
+            256,
+            false,
+            true,
+            RenderType.CompositeState.builder()
+                    .setShaderState(RENDERTYPE_TEXT_SHADER)
+                    .setTextureState(new RenderStateShard.TextureStateShard(texture, false, false))
+                    .setTransparencyState(PREMULTIPLIED_TRANSPARENCY)
+                    .setLightmapState(LIGHTMAP)
+                    .createCompositeState(false)));
 
     /** {@link #WORLD_UI_TRANSPARENT} through walls — see {@link #DEPTH_ALWAYS_WRITTEN}. */
-    private static final Function<ResourceLocation, RenderType> WORLD_UI_TRANSPARENT_SEE_THROUGH = Util.memoize(
-            texture -> create("es_world_ui_transparent_see_through",
-                    DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP, VertexFormat.Mode.QUADS, 256,
-                    false, true,
+    private static final Function<ResourceLocation, RenderType> WORLD_UI_TRANSPARENT_SEE_THROUGH =
+            Util.memoize(texture -> create(
+                    "es_world_ui_transparent_see_through",
+                    DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP,
+                    VertexFormat.Mode.QUADS,
+                    256,
+                    false,
+                    true,
                     RenderType.CompositeState.builder()
                             .setShaderState(RENDERTYPE_TEXT_SEE_THROUGH_SHADER)
                             .setTextureState(new RenderStateShard.TextureStateShard(texture, false, false))
@@ -230,8 +269,13 @@ public final class ESRenderTypes extends RenderType {
      * on as the batch is drawn. The outlines were drawn that way for a long time, and hidden by every
      * body they were inside while the comment beside them said the opposite.
      */
-    private static final RenderType XRAY_LINES = create("es_xray_lines",
-            DefaultVertexFormat.POSITION_COLOR_NORMAL, VertexFormat.Mode.LINES, 1536, false, false,
+    private static final RenderType XRAY_LINES = create(
+            "es_xray_lines",
+            DefaultVertexFormat.POSITION_COLOR_NORMAL,
+            VertexFormat.Mode.LINES,
+            1536,
+            false,
+            false,
             RenderType.CompositeState.builder()
                     .setShaderState(RENDERTYPE_LINES_SHADER)
                     .setLineState(new RenderStateShard.LineStateShard(OptionalDouble.empty()))
@@ -255,15 +299,15 @@ public final class ESRenderTypes extends RenderType {
     private static final RenderType PHYSICS_FILL = physicsFillType("es_physics_fill", null);
 
     /** Where something already drawn is in front: only the part of a body that is inside the mesh, for its faint x-ray. */
-    private static final RenderStateShard.LayeringStateShard DEPTH_GREATER =
-            new RenderStateShard.LayeringStateShard("es_depth_greater",
-                    () -> RenderSystem.depthFunc(GL11C.GL_GREATER),
-                    () -> RenderSystem.depthFunc(GL11C.GL_LEQUAL));
+    private static final RenderStateShard.LayeringStateShard DEPTH_GREATER = new RenderStateShard.LayeringStateShard(
+            "es_depth_greater",
+            () -> RenderSystem.depthFunc(GL11C.GL_GREATER),
+            () -> RenderSystem.depthFunc(GL11C.GL_LEQUAL));
 
     private static final RenderType PHYSICS_FILL_BEHIND = physicsFillType("es_physics_fill_behind", DEPTH_GREATER);
 
-    private static RenderType physicsFillType(String name,
-                                              @org.jetbrains.annotations.Nullable RenderStateShard.LayeringStateShard layering) {
+    private static RenderType physicsFillType(
+            String name, @org.jetbrains.annotations.Nullable RenderStateShard.LayeringStateShard layering) {
         var state = RenderType.CompositeState.builder()
                 .setShaderState(POSITION_COLOR_SHADER)
                 .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
@@ -273,7 +317,13 @@ public final class ESRenderTypes extends RenderType {
         if (layering != null) {
             state.setLayeringState(layering);
         }
-        return create(name, DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.TRIANGLES, 1 << 18, false, false,
+        return create(
+                name,
+                DefaultVertexFormat.POSITION_COLOR,
+                VertexFormat.Mode.TRIANGLES,
+                1 << 18,
+                false,
+                false,
                 state.createCompositeState(false));
     }
 
@@ -286,8 +336,14 @@ public final class ESRenderTypes extends RenderType {
      * See-through coloured triangles over everything, both faces — a joint's limit cone and twist fan, which sit at the joint
      * inside the mesh and are flat or open, so neither the depth test nor culling may take them.
      */
-    private static final RenderType OVERLAY_FILL = create("es_overlay_fill", DefaultVertexFormat.POSITION_COLOR,
-            VertexFormat.Mode.TRIANGLES, 1 << 16, false, false, RenderType.CompositeState.builder()
+    private static final RenderType OVERLAY_FILL = create(
+            "es_overlay_fill",
+            DefaultVertexFormat.POSITION_COLOR,
+            VertexFormat.Mode.TRIANGLES,
+            1 << 16,
+            false,
+            false,
+            RenderType.CompositeState.builder()
                     .setShaderState(POSITION_COLOR_SHADER)
                     .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
                     .setDepthTestState(NO_DEPTH_TEST)
@@ -303,8 +359,14 @@ public final class ESRenderTypes extends RenderType {
      * {@code debugQuads} kept on the GPU: drawn in no order, so writing no depth — a near square drawn first would hide the
      * one under it rather than show through.
      */
-    private static final RenderType KEPT_DEBUG_QUADS = create("es_kept_debug_quads", DefaultVertexFormat.POSITION_COLOR,
-            VertexFormat.Mode.QUADS, 256, false, false, RenderType.CompositeState.builder()
+    private static final RenderType KEPT_DEBUG_QUADS = create(
+            "es_kept_debug_quads",
+            DefaultVertexFormat.POSITION_COLOR,
+            VertexFormat.Mode.QUADS,
+            256,
+            false,
+            false,
+            RenderType.CompositeState.builder()
                     .setShaderState(POSITION_COLOR_SHADER)
                     .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
                     .setDepthTestState(LEQUAL_DEPTH_TEST)

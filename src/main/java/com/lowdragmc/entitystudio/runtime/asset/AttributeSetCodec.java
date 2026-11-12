@@ -2,12 +2,11 @@ package com.lowdragmc.entitystudio.runtime.asset;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * NBT form of an {@link AttributeSetDef} — the {@code data} of an {@code es_attribute_set} file.
@@ -28,8 +27,7 @@ public final class AttributeSetCodec {
 
     public static final String TYPE = "es_attribute_set";
 
-    private AttributeSetCodec() {
-    }
+    private AttributeSetCodec() {}
 
     public static CompoundTag write(AttributeSetDef set) {
         CompoundTag tag = new CompoundTag();

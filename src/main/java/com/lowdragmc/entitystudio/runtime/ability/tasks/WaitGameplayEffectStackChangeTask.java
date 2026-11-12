@@ -39,8 +39,10 @@ public final class WaitGameplayEffectStackChangeTask implements AbilityTask {
 
     private final AbilityActivation run;
     private final int handle;
+
     @Nullable
     private final Entity body;
+
     @Nullable
     private Subscription bound;
 
@@ -61,7 +63,8 @@ public final class WaitGameplayEffectStackChangeTask implements AbilityTask {
      */
     @ScriptCallable
     public static WaitGameplayEffectStackChangeTask waitForGameplayEffectStackChange(
-            @ScriptPin(hidden = true) AbilityActivation owningAbility, int handle,
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            int handle,
             @Nullable Entity optionalExternalOwner) {
         return new WaitGameplayEffectStackChangeTask(owningAbility, handle, optionalExternalOwner);
     }
@@ -78,8 +81,11 @@ public final class WaitGameplayEffectStackChangeTask implements AbilityTask {
         AbilitySystemComponent system = body != null ? AbilitySystems.of(body) : run.system();
         ActiveEffectEvents events = system == null ? null : system.activeEffectEvents(handle);
         if (events == null) {
-            WarnOnce.warn("wait-stack-change-gone:" + run.spec().def().id(), "[es] '{}' waits on the stacks of an "
-                    + "effect that is no longer on the body; it will never answer", run.spec().def().id());
+            WarnOnce.warn(
+                    "wait-stack-change-gone:" + run.spec().def().id(),
+                    "[es] '{}' waits on the stacks of an "
+                            + "effect that is no longer on the body; it will never answer",
+                    run.spec().def().id());
             return;
         }
         bound = events.onStackChanged.add(change -> {

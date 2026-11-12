@@ -9,11 +9,10 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import com.lowdragmc.lowdraglib2.utils.ColorUtils;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-
-import java.util.List;
 
 /**
  * <b>The run, tick by tick</b> — Unreal's debugger timeline ({@code SStateTreeDebuggerEventTimelineView.cpp:34-151},
@@ -59,6 +58,7 @@ public final class StateTreeTimelineView extends UIElement {
     private static final int MAJOR_LINE = 0x33333333;
     /** Unreal's log point: {@code FColorList::Salmon}, sRGB (111, 66, 66) — warnings and errors in their own colours. */
     private static final int LOG = 0xFF6F4242;
+
     private static final int GAP = 0x40FFFFFF;
     /** Ten seconds, Unreal's first view range ({@code SStateTreeDebuggerView.h:176}). */
     private static final long FIRST_SPAN = 200;
@@ -66,6 +66,7 @@ public final class StateTreeTimelineView extends UIElement {
     private final Host host;
     /** The view: its first tick and how many ticks it spans. */
     private double viewStart;
+
     private double viewSpan = FIRST_SPAN;
     private int dragButton = -1;
     private float dragFromX;
@@ -159,8 +160,8 @@ public final class StateTreeTimelineView extends UIElement {
 
     // ------------------------------------------------------------------------------------------------- drawing
 
-    private void draw(GuiGraphics graphics, float mouseX, float mouseY, float x, float y, float w, float h,
-                      float partialTicks) {
+    private void draw(
+            GuiGraphics graphics, float mouseX, float mouseY, float x, float y, float w, float h, float partialTicks) {
         if (dragButton != 1) {
             follow();
         }
@@ -180,7 +181,8 @@ public final class StateTreeTimelineView extends UIElement {
             float rowY = rowsTop + row * ROW;
             float x0 = Math.max(xOf(window.start()), x + GUTTER - 1);
             float x1 = Math.min(xOf(window.end()), x + w + 1);
-            // Unreal's bar: 2 px shorter than its window, a box of its colour (StateTreeDebuggerEventTimelineView.cpp:51-71)
+            // Unreal's bar: 2 px shorter than its window, a box of its colour
+            // (StateTreeDebuggerEventTimelineView.cpp:51-71)
             float width = x1 - x0 - 2 >= 1 ? x1 - x0 - 2 : x1 - x0;
             DrawerHelper.drawSolidRect(graphics, x0, rowY + 2, width, ROW - 4, colourOf(window.path()));
             // its label in black, cut at the last whole character that fits, kept in sight (§6 #12 not copied)
@@ -204,11 +206,12 @@ public final class StateTreeTimelineView extends UIElement {
                 continue;
             }
             int row = Math.max(0, executions.indexOf(log.execution()));
-            int colour = switch (log.verbosity()) {
-                case ERROR -> StateTreeDebugSource.RED;
-                case WARNING -> StateTreeDebugSource.YELLOW;
-                default -> LOG;
-            };
+            int colour =
+                    switch (log.verbosity()) {
+                        case ERROR -> StateTreeDebugSource.RED;
+                        case WARNING -> StateTreeDebugSource.YELLOW;
+                        default -> LOG;
+                    };
             diamond(graphics, xOf(log.tick()), rowsTop + row * ROW + ROW / 2, colour);
         }
         for (int i = 0; i < Math.max(1, executions.size()); i++) {
@@ -252,8 +255,8 @@ public final class StateTreeTimelineView extends UIElement {
             if (isMajor) {
                 // down to the timeline's bottom, not a ruler's height past it onto the line under it
                 DrawerHelper.drawSolidRect(graphics, sx, y + RULER, 1, h - RULER, MAJOR_LINE);
-                DrawerHelper.drawText(graphics, StateTreeDebugTexts.seconds(t), sx + 2, y + 1, TEXT_SCALE, RULER_TEXT,
-                        false);
+                DrawerHelper.drawText(
+                        graphics, StateTreeDebugTexts.seconds(t), sx + 2, y + 1, TEXT_SCALE, RULER_TEXT, false);
             }
         }
     }

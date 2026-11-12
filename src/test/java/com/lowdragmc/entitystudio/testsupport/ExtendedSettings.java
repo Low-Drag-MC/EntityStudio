@@ -15,8 +15,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  */
 public final class ExtendedSettings {
 
-    private ExtendedSettings() {
-    }
+    private ExtendedSettings() {}
 
     /** One extra number, and the one rule a subclass has to follow in {@link #copyFrom}. */
     public static class Grappling extends CharacterMovementSettings {
@@ -57,6 +56,5 @@ public final class ExtendedSettings {
     }
 
     /** A subclass of {@link Grappling} nobody registered — only ever made by a lying factory. */
-    public static class Unregistered extends Grappling {
-    }
+    public static class Unregistered extends Grappling {}
 }

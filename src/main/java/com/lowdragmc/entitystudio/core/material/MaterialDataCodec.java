@@ -2,13 +2,12 @@ package com.lowdragmc.entitystudio.core.material;
 
 import com.lowdragmc.entitystudio.core.io.FloatPacking;
 import com.mojang.logging.LogUtils;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
  * The settings of an {@code es:shader} material — {@link MaterialData} — as NBT: its shader, the
@@ -27,8 +26,7 @@ public final class MaterialDataCodec {
 
     private static final Logger LOGGER = LogUtils.getLogger();
 
-    private MaterialDataCodec() {
-    }
+    private MaterialDataCodec() {}
 
     public static CompoundTag write(MaterialData material) {
         CompoundTag tag = new CompoundTag();
@@ -65,7 +63,10 @@ public final class MaterialDataCodec {
             }
         }
         CompoundTag state = tag.getCompound("state");
-        return new MaterialData(name, tag.getString("shader"), params,
+        return new MaterialData(
+                name,
+                tag.getString("shader"),
+                params,
                 new RenderStateOverrides(
                         state.contains("blend", Tag.TAG_STRING) ? blendOf(state.getString("blend")) : null,
                         state.contains("twoSided", Tag.TAG_BYTE) ? state.getBoolean("twoSided") : null,

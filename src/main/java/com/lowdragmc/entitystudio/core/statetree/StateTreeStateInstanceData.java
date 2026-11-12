@@ -10,8 +10,10 @@ import org.jetbrains.annotations.Nullable;
 final class StateTreeStateInstanceData {
 
     final int handle;
+
     @Nullable
     StateTreePropertyBag parameters;
+
     @Nullable
     StateTreeEvent.Shared event;
     /** By {@code nodeIndex − tasksBegin}. */

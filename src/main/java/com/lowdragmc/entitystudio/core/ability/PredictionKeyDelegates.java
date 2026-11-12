@@ -24,8 +24,7 @@ public final class PredictionKeyDelegates {
         final List<Runnable> caughtUp = new ArrayList<>(1);
     }
 
-    private PredictionKeyDelegates() {
-    }
+    private PredictionKeyDelegates() {}
 
     /** Runs {@code action} if {@code key} is rejected. */
     public static synchronized void newRejectedDelegate(int key, Runnable action) {
@@ -94,8 +93,10 @@ public final class PredictionKeyDelegates {
                 action.run();
             } catch (Exception | LinkageError e) {
                 StackTraceElement[] at = e.getStackTrace();
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("prediction-callback-threw-" + e.getClass().getName()
-                                + "@" + (at.length == 0 ? "?" : at[0].toString()), e,
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                        "prediction-callback-threw-" + e.getClass().getName() + "@"
+                                + (at.length == 0 ? "?" : at[0].toString()),
+                        e,
                         "something waiting on a prediction being settled threw; the others are run all the same");
             }
         }

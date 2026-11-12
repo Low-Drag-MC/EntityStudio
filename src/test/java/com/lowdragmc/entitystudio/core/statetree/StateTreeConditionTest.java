@@ -1,18 +1,17 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareBool;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareFloat;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareInt;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.ComparisonOperator;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.StandNoTick;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContext;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
-
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The common conditions, run in a tree</b> — ours, against Unreal's {@code StateTreeCommonConditions.cpp} and
@@ -36,8 +35,8 @@ class StateTreeConditionTest extends StateTreeTestBase {
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Left"),
-                PropertyBindingPath.parse(node.id, "left"));
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Left"), PropertyBindingPath.parse(node.id, "left"));
         root.addChildState("B").addTask(new StandNoTick("TaskB"));
         TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
         exec.start();
@@ -61,8 +60,13 @@ class StateTreeConditionTest extends StateTreeTestBase {
     void everyOperatorComparesLeftWithRight() {
         // left 1, 2, 3 against right 2
         String[][] expected = {
-                {"LESS", "TFF"}, {"LESS_OR_EQUAL", "TTF"}, {"EQUAL", "FTF"}, {"NOT_EQUAL", "TFT"},
-                {"GREATER_OR_EQUAL", "FTT"}, {"GREATER", "FFT"}};
+            {"LESS", "TFF"},
+            {"LESS_OR_EQUAL", "TTF"},
+            {"EQUAL", "FTF"},
+            {"NOT_EQUAL", "TFT"},
+            {"GREATER_OR_EQUAL", "FTT"},
+            {"GREATER", "FFT"}
+        };
         for (String[] row : expected) {
             ComparisonOperator operator = ComparisonOperator.valueOf(row[0]);
             assertEquals(row[1], table(false, operator, false), "int " + operator);

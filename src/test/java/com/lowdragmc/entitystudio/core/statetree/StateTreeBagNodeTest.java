@@ -1,15 +1,5 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import com.lowdragmc.entitystudio.core.statetree.StateTreeProperty.Usage;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContext;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.stateNamed;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.tryCompile;
@@ -19,6 +9,15 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.statetree.StateTreeProperty.Usage;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContext;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>A node whose properties are a bag</b> — the shape a graph-written node has (doc 52 §4.1, Unreal's Blueprint node, whose
@@ -76,8 +75,7 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
         /** What it says it is made from — a graph's payload, for a node written as one. */
         Object asset;
 
-        BagTask() {
-        }
+        BagTask() {}
 
         BagTask(String name) {
             this.name = name;
@@ -102,7 +100,8 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
         public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
             StateTreePropertyBag data = context.getInstanceData(this, StateTreePropertyBag.class);
             int speed = (Integer) data.entry(SPEED).value();
-            SEEN.add(name + " " + data.entry(OWNER).value() + " " + speed + " " + data.entry(LABEL).value());
+            SEEN.add(name + " " + data.entry(OWNER).value() + " " + speed + " "
+                    + data.entry(LABEL).value());
             StateTreePropertyBag.Entry next = data.entry(NEXT);
             if (next != null && next.value() instanceof StateTreeStateLink link) {
                 SEEN.add(name + " next " + link.stateHandle);
@@ -114,8 +113,8 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
 
     /** A condition whose properties are a bag — one Input, Level; always true. */
     static final class BagCondition extends StateTreeConditionBase {
-        StateTreePropertyBag layout = new StateTreePropertyBag()
-                .add(LEVEL, "Level", StateTreePropertyType.of(int.class), Usage.PARAMETER);
+        StateTreePropertyBag layout =
+                new StateTreePropertyBag().add(LEVEL, "Level", StateTreePropertyType.of(int.class), Usage.PARAMETER);
 
         @Override
         public Class<?> getInstanceDataType() {
@@ -134,8 +133,7 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
     }
 
     /** Not the owner's class. */
-    static final class Thing {
-    }
+    static final class Thing {}
 
     /** A task named for something of its own, as a node written as a graph goes by its graph's name. */
     static final class OwnNameTask extends StateTreeTaskBase {
@@ -151,8 +149,8 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
     }
 
     /** Root → A ⟨First⟩ → B ⟨Second⟩; the tree's Value (21) bound into First's Speed, First's Doubled into Second's. */
-    private record Tree(StateTreeEditorData data, StateTreeEditorNode<BagTask> first, StateTreeEditorNode<BagTask> second) {
-    }
+    private record Tree(
+            StateTreeEditorData data, StateTreeEditorNode<BagTask> first, StateTreeEditorNode<BagTask> second) {}
 
     private static Tree tree(boolean bindFirst) {
         StateTreeEditorData data = new StateTreeEditorData();
@@ -206,21 +204,25 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
         t.first().getNode().asset = graph;
         StateTreeEditorNode<BagTask> global = t.data().addGlobalTask(new BagTask("Global"));
         global.getNode().asset = other;
-        assertEquals(Map.of(t.first().id, graph, global.id, other), StateTreeEditorValidation.sourceAssets(t.data()),
+        assertEquals(
+                Map.of(t.first().id, graph, global.id, other),
+                StateTreeEditorValidation.sourceAssets(t.data()),
                 "Second is made of nothing else");
     }
 
     @Test
     void anUnboundInputFailsTheCompile() {
-        assertTrue(compileErrors(tree(false).data()).contains("Input property 'Speed' on Root/A/First is expected to have a"
-                + " binding."));
+        assertTrue(compileErrors(tree(false).data())
+                .contains("Input property 'Speed' on Root/A/First is expected to have a" + " binding."));
     }
 
     @Test
     void valuesFlowThroughTheBags() {
         TestContext exec = new TestContext(new Body("hound"), compile(tree(true).data()), new StateTreeInstanceData());
         assertEquals(StateTreeRunStatus.RUNNING, exec.start());
-        assertEquals(List.of("First hound 21 first", "Second hound 42 "), SEEN,
+        assertEquals(
+                List.of("First hound 21 first", "Second hound 42 "),
+                SEEN,
                 "the owner by its class, the bound Input, the Parameter as set; the Output into the next task's Input");
     }
 
@@ -232,25 +234,32 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
         StateTreeCompilerLog log = new StateTreeCompilerLog();
         StateTree tree = tryCompile(t.data(), log);
         assertNotNull(tree, log::toString);
-        assertTrue(log.toString().contains("Automatically fixed Binding to be output one because target property"),
+        assertTrue(
+                log.toString().contains("Automatically fixed Binding to be output one because target property"),
                 "Doubled is an Output: " + log);
         StateTreeInstanceData instance = new StateTreeInstanceData();
         assertEquals(StateTreeRunStatus.RUNNING, new TestContext(new Body("hound"), tree, instance).start());
-        assertEquals(42, instance.globalParameters().get("Result"), "copied out to the tree's Result after Enter State");
+        assertEquals(
+                42, instance.globalParameters().get("Result"), "copied out to the tree's Result after Enter State");
     }
 
     /** Unreal takes an object or a struct property as a Context: no number, no text, no list. */
     @Test
     void aContextThatCannotHoldAnObjectFailsTheCompile() {
         Tree t = tree(true);
-        t.first().getNode().layout.add(UUID.randomUUID(), "Count", StateTreePropertyType.of(int.class), Usage.CONTEXT)
+        t.first()
+                .getNode()
+                .layout
+                .add(UUID.randomUUID(), "Count", StateTreePropertyType.of(int.class), Usage.CONTEXT)
                 .add(UUID.randomUUID(), "Words", StateTreePropertyType.of(String.class), Usage.CONTEXT)
                 .add(UUID.randomUUID(), "Bodies", StateTreePropertyType.listOf(Body.class), Usage.CONTEXT);
         StateTreeEditorValidation.validate(t.data());
         String errors = compileErrors(t.data());
         for (String name : List.of("Count", "Words", "Bodies")) {
-            assertTrue(errors.contains("The type of Context property '" + name + "' on Root/A/First is expected to be"
-                    + " Object Reference or Struct."), name + ": " + errors);
+            assertTrue(
+                    errors.contains("The type of Context property '" + name + "' on Root/A/First is expected to be"
+                            + " Object Reference or Struct."),
+                    name + ": " + errors);
         }
     }
 
@@ -267,11 +276,18 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
         t.first().getNode().layout.rename("Doubled", "Twice");
         t.second().getNode().layout.rename("Speed", "Pace");
         StateTreeEditorValidation.validate(t.data());
-        assertEquals(List.of("Start", "Twice"), t.data().bindings.stream()
-                .map(binding -> binding.sourcePath().toString()).toList());
-        assertEquals(List.of("Speed", "Pace"), t.data().bindings.stream()
-                .map(binding -> binding.targetPath().toString()).toList());
-        assertEquals(List.of("Owner", "Speed", "Label", "Twice"), names(t.first().getInstanceData()));
+        assertEquals(
+                List.of("Start", "Twice"),
+                t.data().bindings.stream()
+                        .map(binding -> binding.sourcePath().toString())
+                        .toList());
+        assertEquals(
+                List.of("Speed", "Pace"),
+                t.data().bindings.stream()
+                        .map(binding -> binding.targetPath().toString())
+                        .toList());
+        assertEquals(
+                List.of("Owner", "Speed", "Label", "Twice"), names(t.first().getInstanceData()));
         assertEquals("first", t.first().<StateTreePropertyBag>getInstanceData().get("Label"), "the values kept");
         TestContext exec = new TestContext(new Body("hound"), compile(t.data()), new StateTreeInstanceData());
         assertEquals(StateTreeRunStatus.RUNNING, exec.start());
@@ -292,12 +308,17 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
         layout.rename("Bonus", "Speed");
         layout.rename("Swap", "Bonus");
         StateTreeEditorValidation.validate(t.data());
-        assertEquals(List.of("Speed", "Bonus", "Speed"), t.data().bindings.stream()
-                .map(binding -> binding.targetPath().toString()).toList(),
+        assertEquals(
+                List.of("Speed", "Bonus", "Speed"),
+                t.data().bindings.stream()
+                        .map(binding -> binding.targetPath().toString())
+                        .toList(),
                 "First's Speed; Second's old Speed, now Bonus; Second's old Bonus, now Speed");
         TestContext exec = new TestContext(new Body("hound"), compile(t.data()), new StateTreeInstanceData());
         assertEquals(StateTreeRunStatus.RUNNING, exec.start());
-        assertEquals(List.of("First hound 21 first", "Second hound 42 "), SEEN,
+        assertEquals(
+                List.of("First hound 21 first", "Second hound 42 "),
+                SEEN,
                 "Second's Speed property, called Bonus now, still gets First's Doubled");
     }
 
@@ -328,7 +349,8 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
         Tree t = tree(true);
         t.first().getNode().layout.retype("Label", StateTreePropertyType.of(int.class), 3);
         StateTreeEditorValidation.validate(t.data());
-        assertEquals(3, t.first().<StateTreePropertyBag>getInstanceData().get("Label"), "the layout's, not the type's 0");
+        assertEquals(
+                3, t.first().<StateTreePropertyBag>getInstanceData().get("Label"), "the layout's, not the type's 0");
     }
 
     /** One taken away and made again under its name, a new id: the value it had is kept, as Unreal's matches by name. */
@@ -352,7 +374,8 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
         task.layout.set("Counts", new ArrayList<>(List.of(1, 2)));
         StateTreeEditorNode<BagTask> node = new StateTreeEditorNode<>(task);
         @SuppressWarnings("unchecked")
-        List<Integer> counts = (List<Integer>) node.<StateTreePropertyBag>getInstanceData().get("Counts");
+        List<Integer> counts =
+                (List<Integer>) node.<StateTreePropertyBag>getInstanceData().get("Counts");
         counts.add(3);
         assertEquals(List.of(1, 2), task.layout.get("Counts"));
     }
@@ -362,10 +385,16 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
     void aRunLeavesTheEditorsBagAndASecondRunStartsAfresh() {
         Tree t = tree(true);
         StateTree tree = compile(t.data());
-        assertEquals(StateTreeRunStatus.RUNNING, new TestContext(new Body("hound"), tree, new StateTreeInstanceData()).start());
-        assertEquals(0, t.first().<StateTreePropertyBag>getInstanceData().get("Doubled"), "the editor's data untouched");
-        assertEquals(StateTreeRunStatus.RUNNING, new TestContext(new Body("hound"), tree, new StateTreeInstanceData()).start());
-        assertEquals(List.of("First hound 21 first", "Second hound 42 ", "First hound 21 first", "Second hound 42 "), SEEN);
+        assertEquals(
+                StateTreeRunStatus.RUNNING,
+                new TestContext(new Body("hound"), tree, new StateTreeInstanceData()).start());
+        assertEquals(
+                0, t.first().<StateTreePropertyBag>getInstanceData().get("Doubled"), "the editor's data untouched");
+        assertEquals(
+                StateTreeRunStatus.RUNNING,
+                new TestContext(new Body("hound"), tree, new StateTreeInstanceData()).start());
+        assertEquals(
+                List.of("First hound 21 first", "Second hound 42 ", "First hound 21 first", "Second hound 42 "), SEEN);
     }
 
     /** A Context bound by hand stays bound so: the owner is only what an unbound one is given. */
@@ -374,7 +403,8 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
         Tree t = tree(true);
         t.data().rootParameters.add("Other", Body.class).set("Other", new Body("other"));
         t.data().addPropertyBinding(t.data().rootParametersId, "Other", t.first().id, "Owner");
-        assertEquals(StateTreeRunStatus.RUNNING,
+        assertEquals(
+                StateTreeRunStatus.RUNNING,
                 new TestContext(new Body("hound"), compile(t.data()), new StateTreeInstanceData()).start());
         assertEquals("First other 21 first", SEEN.getFirst());
     }
@@ -385,8 +415,10 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
         t.first().getNode().layout.add(UUID.randomUUID(), "Item", StateTreePropertyType.of(Thing.class), Usage.CONTEXT);
         StateTreeEditorValidation.validate(t.data());
         String errors = compileErrors(t.data());
-        assertTrue(errors.contains("Could not find matching Context object for Context property 'Item' on"
-                + " 'Root/A/First'. Property must have manual binding."), errors);
+        assertTrue(
+                errors.contains("Could not find matching Context object for Context property 'Item' on"
+                        + " 'Root/A/First'. Property must have manual binding."),
+                errors);
     }
 
     /** The compiler holds a bag to its layout itself: one whose usage changed since it was validated is refused. */
@@ -402,11 +434,13 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
     @Test
     void aPropertyWhoseNameAPathCannotHoldIsAnError() {
         Tree t = tree(true);
-        t.first().getNode().layout.add(UUID.randomUUID(), "Look.At", StateTreePropertyType.of(int.class),
-                Usage.PARAMETER);
+        t.first()
+                .getNode()
+                .layout
+                .add(UUID.randomUUID(), "Look.At", StateTreePropertyType.of(int.class), Usage.PARAMETER);
         StateTreeEditorValidation.validate(t.data());
-        assertTrue(compileErrors(t.data()).contains("Property 'Look.At' on Root/A/First has a name a binding path cannot"
-                + " hold"));
+        assertTrue(compileErrors(t.data())
+                .contains("Property 'Look.At' on Root/A/First has a name a binding path cannot" + " hold"));
     }
 
     /**
@@ -419,12 +453,17 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
         StateTreeEditorValidation.validate(t.data());
         t.second().getNode().layout = null;
         StateTreeEditorValidation.validate(t.data());
-        assertEquals(List.of("Owner", "Speed", "Label", "Doubled"), names(t.second().getInstanceData()));
+        assertEquals(
+                List.of("Owner", "Speed", "Label", "Doubled"), names(t.second().getInstanceData()));
         assertEquals(2, t.data().bindings.size(), "the binding into it kept");
         assertTrue(compileErrors(t.data()).contains("The instance data's layout cannot be told"));
         BagTask unknown = new BagTask();
         unknown.layout = null;
-        assertEquals(0, new StateTreeEditorNode<>(unknown).<StateTreePropertyBag>getInstanceData().size());
+        assertEquals(
+                0,
+                new StateTreeEditorNode<>(unknown)
+                        .<StateTreePropertyBag>getInstanceData()
+                        .size());
     }
 
     // ---- the editor's side ----
@@ -433,19 +472,28 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
     void anOutputsRowMakesOutputBindingsAndAContextsTakesNoDeepOne() {
         Tree t = tree(true);
         StateTreeEditorValidation.validate(t.data());
-        StateTreeEditorBindings.Target doubled = StateTreeEditorBindings.target(t.data(),
-                PropertyBindingPath.parse(t.first().id, "Doubled"));
+        StateTreeEditorBindings.Target doubled =
+                StateTreeEditorBindings.target(t.data(), PropertyBindingPath.parse(t.first().id, "Doubled"));
         assertNotNull(doubled);
         assertTrue(doubled.output());
         t.data().rootParameters.add("A", int.class).add("B", int.class);
-        StateTreeEditorBindings.bind(t.data(), PropertyBindingPath.parse(t.data().rootParametersId, "A"),
+        StateTreeEditorBindings.bind(
+                t.data(),
+                PropertyBindingPath.parse(t.data().rootParametersId, "A"),
                 PropertyBindingPath.parse(t.first().id, "Doubled"));
-        StateTreeEditorBindings.bind(t.data(), PropertyBindingPath.parse(t.data().rootParametersId, "B"),
+        StateTreeEditorBindings.bind(
+                t.data(),
+                PropertyBindingPath.parse(t.data().rootParametersId, "B"),
                 PropertyBindingPath.parse(t.first().id, "Doubled"));
-        assertEquals(2, t.data().bindings.stream().filter(binding -> binding.output()
-                && binding.targetPath().equals(PropertyBindingPath.parse(t.first().id, "Doubled"))).count(),
+        assertEquals(
+                2,
+                t.data().bindings.stream()
+                        .filter(binding -> binding.output()
+                                && binding.targetPath().equals(PropertyBindingPath.parse(t.first().id, "Doubled")))
+                        .count(),
                 "an Output is copied out to each");
-        assertNull(StateTreeEditorBindings.target(t.data(), PropertyBindingPath.parse(t.first().id, "Owner.name")),
+        assertNull(
+                StateTreeEditorBindings.target(t.data(), PropertyBindingPath.parse(t.first().id, "Owner.name")),
                 "a Context takes a binding only at the top");
     }
 
@@ -464,13 +512,17 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
     @Test
     void aLinkInABagFollowsACopyOfItsStates() {
         Tree t = tree(true);
-        t.first().getNode().layout.add(NEXT, "Next", StateTreePropertyType.of(StateTreeStateLink.class), Usage.PARAMETER);
+        t.first()
+                .getNode()
+                .layout
+                .add(NEXT, "Next", StateTreePropertyType.of(StateTreeStateLink.class), Usage.PARAMETER);
         StateTreeEditorValidation.validate(t.data());
         StateTreeEditorState a = t.data().subTrees.getFirst().children.getFirst();
         StateTreeEditorState b = a.children.getFirst();
         t.first().<StateTreePropertyBag>getInstanceData().set("Next", StateTreeStateLink.to(b));
         StateTreeEditorOps.reidentify(List.of(a), List.of());
-        StateTreeStateLink link = (StateTreeStateLink) t.first().<StateTreePropertyBag>getInstanceData().get("Next");
+        StateTreeStateLink link = (StateTreeStateLink)
+                t.first().<StateTreePropertyBag>getInstanceData().get("Next");
         assertEquals(b.id, link.id, "the copy's link names the copy of B");
     }
 
@@ -479,8 +531,8 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
     void everyKindOfBagNodeFollowsARename() {
         Tree t = tree(true);
         StateTreeEditorNode<BagTask> global = t.data().addGlobalTask(new BagTask("Global"));
-        StateTreeEditorNode<BagCondition> guard = t.data().subTrees.getFirst().children.getFirst()
-                .addEnterCondition(new BagCondition());
+        StateTreeEditorNode<BagCondition> guard =
+                t.data().subTrees.getFirst().children.getFirst().addEnterCondition(new BagCondition());
         t.data().addPropertyBinding(t.data().rootParametersId, "Value", global.id, "Speed");
         t.data().addPropertyBinding(t.data().rootParametersId, "Value", guard.id, "Level");
         StateTreeEditorValidation.validate(t.data());
@@ -489,18 +541,22 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
         StateTreeEditorValidation.validate(t.data());
         assertEquals(List.of("Owner", "Pace", "Label", "Doubled"), names(global.getInstanceData()));
         assertEquals(List.of("Height"), names(guard.getInstanceData()));
-        assertTrue(t.data().bindings.stream().anyMatch(binding -> binding.targetPath().equals(
-                PropertyBindingPath.parse(global.id, "Pace"))));
-        assertTrue(t.data().bindings.stream().anyMatch(binding -> binding.targetPath().equals(
-                PropertyBindingPath.parse(guard.id, "Height"))));
+        assertTrue(t.data().bindings.stream()
+                .anyMatch(binding -> binding.targetPath().equals(PropertyBindingPath.parse(global.id, "Pace"))));
+        assertTrue(t.data().bindings.stream()
+                .anyMatch(binding -> binding.targetPath().equals(PropertyBindingPath.parse(guard.id, "Height"))));
     }
 
     @Test
     void aStateLinkInABagIsResolved() {
         Tree t = tree(true);
-        t.first().getNode().layout.add(NEXT, "Next", StateTreePropertyType.of(StateTreeStateLink.class), Usage.PARAMETER);
+        t.first()
+                .getNode()
+                .layout
+                .add(NEXT, "Next", StateTreePropertyType.of(StateTreeStateLink.class), Usage.PARAMETER);
         StateTreeEditorValidation.validate(t.data());
-        StateTreeEditorState b = t.data().subTrees.getFirst().children.getFirst().children.getFirst();
+        StateTreeEditorState b =
+                t.data().subTrees.getFirst().children.getFirst().children.getFirst();
         t.first().<StateTreePropertyBag>getInstanceData().set("Next", StateTreeStateLink.to(b));
         StateTree tree = compile(t.data());
         TestContext exec = new TestContext(new Body("hound"), tree, new StateTreeInstanceData());
@@ -588,8 +644,11 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
     void whatDiffersFromTheDefaultsIsWhatIsKept() {
         Tree t = tree(true);
         StateTreePropertyBag first = t.first().getInstanceData();
-        assertEquals(List.of("Label"), first.changed().stream().map(StateTreePropertyBag.Entry::name).toList());
-        assertEquals(List.of(), t.second().<StateTreePropertyBag>getInstanceData().changed());
+        assertEquals(
+                List.of("Label"),
+                first.changed().stream().map(StateTreePropertyBag.Entry::name).toList());
+        assertEquals(
+                List.of(), t.second().<StateTreePropertyBag>getInstanceData().changed());
         t.first().getNode().layout = savedAgain(0, "first");
         StateTreeEditorValidation.validate(t.data());
         assertEquals(List.of(), first.changed(), "the default is the node's own value now");
@@ -599,7 +658,8 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
     @Test
     void aCopyFollowsWhatItsOriginalFollows() {
         Tree t = tree(true);
-        StateTreePropertyBag copy = t.first().<StateTreePropertyBag>getInstanceData().copy();
+        StateTreePropertyBag copy =
+                t.first().<StateTreePropertyBag>getInstanceData().copy();
         copy.reconcile(savedAgain(5, "idle"));
         assertEquals(5, copy.get("Speed"));
         assertEquals("first", copy.get("Label"));
@@ -616,6 +676,8 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
         read.reconcile(savedAgain(5, "idle"));
         assertEquals(0, read.get("Speed"), "what the file said");
         assertEquals("idle", read.get("Label"), "what it left out");
-        assertEquals(List.of("Speed"), read.changed().stream().map(StateTreePropertyBag.Entry::name).toList());
+        assertEquals(
+                List.of("Speed"),
+                read.changed().stream().map(StateTreePropertyBag.Entry::name).toList());
     }
 }

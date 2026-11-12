@@ -49,13 +49,13 @@ public final class OrientedMover {
     /** How different a part of the move has to be to count as not made — vanilla's {@code Mth.equal}. */
     private static final double MADE = 1.0E-5;
 
-    private OrientedMover() {
-    }
+    private OrientedMover() {}
 
     /** What a move did — {@code Entity.move}'s answer, against the body's up. */
     public static final class Result {
         /** What actually moved, in the caller's coordinates. */
         public double mx;
+
         public double my;
         public double mz;
         public boolean horizontalCollision;
@@ -65,6 +65,7 @@ public final class OrientedMover {
         public boolean steppedUp;
         /** The surface it stands on, when {@link #onGround} and it was found — the impact normal. */
         public double groundX;
+
         public double groundY;
         public double groundZ;
 
@@ -82,8 +83,15 @@ public final class OrientedMover {
      * @param wasOnGround whether it stood on something before this move — vanilla's condition for
      *                    trying a step at all
      */
-    public static void move(OrientedBox box, BoxList world, double dx, double dy, double dz,
-                            double stepHeight, boolean wasOnGround, Result out) {
+    public static void move(
+            OrientedBox box,
+            BoxList world,
+            double dx,
+            double dy,
+            double dz,
+            double stepHeight,
+            boolean wasOnGround,
+            Result out) {
         out.reset();
         Scratch s = SCRATCH.get();
         double startX = box.x;
@@ -104,10 +112,13 @@ public final class OrientedMover {
         double madeUp = (box.x - startX) * ux + (box.y - startY) * uy + (box.z - startZ) * uz;
         boolean blockedAlongUp = Math.abs(askedUp - madeUp) > MADE;
 
-        // step up — when vanilla would: blocked across up, while on the ground or landing; not onto what stopped the move
+        // step up — when vanilla would: blocked across up, while on the ground or landing; not onto what stopped the
+        // move
         // if that may not be stepped onto (Unreal's TryMoveToStepUp asks it of the move's hit first)
-        if (stepHeight > 0.0 && (wasOnGround || (blockedAlongUp && askedUp < 0.0))
-                && !madeAcross(box, startX, startY, startZ, dx, dy, dz) && s.firstCanStepUpOn) {
+        if (stepHeight > 0.0
+                && (wasOnGround || (blockedAlongUp && askedUp < 0.0))
+                && !madeAcross(box, startX, startY, startZ, dx, dy, dz)
+                && s.firstCanStepUpOn) {
             s.stepped.set(s.start);
             if (stepUp(s.stepped, world, dx, dy, dz, askedUp, stepHeight, s)
                     && acrossSq(s.stepped, startX, startY, startZ) > acrossSq(box, startX, startY, startZ)) {
@@ -138,8 +149,8 @@ public final class OrientedMover {
      *
      * @return whether a walkable surface stopped part of the move — the floor it ends on
      */
-    private static boolean safeMoveAndSlide(OrientedBox box, BoxList world, double dx, double dy,
-                                            double dz, Scratch s, boolean recordFloor) {
+    private static boolean safeMoveAndSlide(
+            OrientedBox box, BoxList world, double dx, double dy, double dz, Scratch s, boolean recordFloor) {
         SweepHit hit = s.hit;
         boolean floor = false;
         if (!safeMove(box, world, dx, dy, dz, hit, s)) {
@@ -196,8 +207,8 @@ public final class OrientedMover {
      *
      * @return whether something stopped it, with {@code hit} saying what
      */
-    private static boolean safeMove(OrientedBox box, BoxList world, double dx, double dy, double dz,
-                                    SweepHit hit, Scratch s) {
+    private static boolean safeMove(
+            OrientedBox box, BoxList world, double dx, double dy, double dz, SweepHit hit, Scratch s) {
         hit.reset();
         if (!world.sweep(box, dx, dy, dz, hit)) {
             box.offset(dx, dy, dz);
@@ -206,7 +217,7 @@ public final class OrientedMover {
         if (hit.startPenetrating) {
             // out along the least overlap, then the move once more — Unreal tries exactly once
             if (!resolvePenetration(box, world, hit, s)) {
-                return true;   // stuck: stays where it is, and says so
+                return true; // stuck: stays where it is, and says so
             }
             hit.reset();
             if (!world.sweep(box, dx, dy, dz, hit)) {
@@ -257,26 +268,36 @@ public final class OrientedMover {
      * A sweep that does not count a box it starts inside when the move takes it out of that box —
      * Unreal's ignore rule for initial overlaps ({@code ShouldIgnoreHitResult}).
      */
-    private static boolean sweepIgnoringExits(OrientedBox box, BoxList world, double dx, double dy,
-                                              double dz, SweepHit out) {
+    private static boolean sweepIgnoringExits(
+            OrientedBox box, BoxList world, double dx, double dy, double dz, SweepHit out) {
         SweepHit probe = EXIT_PROBE.get();
         boolean touched = false;
         for (int i = 0; i < world.size(); i++) {
-            if (!BoxCast.cast(box, dx, dy, dz, world.minX(i), world.minY(i), world.minZ(i),
-                    world.maxX(i), world.maxY(i), world.maxZ(i), probe)) {
+            if (!BoxCast.cast(
+                    box,
+                    dx,
+                    dy,
+                    dz,
+                    world.minX(i),
+                    world.minY(i),
+                    world.minZ(i),
+                    world.maxX(i),
+                    world.maxY(i),
+                    world.maxZ(i),
+                    probe)) {
                 continue;
             }
             if (probe.startPenetrating && probe.nx * dx + probe.ny * dy + probe.nz * dz > 0.0) {
-                continue;   // moving out of it
+                continue; // moving out of it
             }
-            if (!touched || probe.startPenetrating
-                    || (!out.startPenetrating && probe.time < out.time)) {
+            if (!touched || probe.startPenetrating || (!out.startPenetrating && probe.time < out.time)) {
                 out.set(probe);
                 touched = true;
             }
         }
         ObstacleSource extra = world.extra();
-        if (extra != null && extra.sweep(box, dx, dy, dz, true, probe)
+        if (extra != null
+                && extra.sweep(box, dx, dy, dz, true, probe)
                 && (!touched || probe.startPenetrating || (!out.startPenetrating && probe.time < out.time))) {
             out.set(probe);
             touched = true;
@@ -289,8 +310,15 @@ public final class OrientedMover {
      * by what the move asked across, then down again as far as it went up and as far as the move
      * asked down. Kept only when the down sweep lands on something walkable no higher than the step.
      */
-    private static boolean stepUp(OrientedBox box, BoxList world, double dx, double dy, double dz,
-                                  double askedUp, double stepHeight, Scratch s) {
+    private static boolean stepUp(
+            OrientedBox box,
+            BoxList world,
+            double dx,
+            double dy,
+            double dz,
+            double askedUp,
+            double stepHeight,
+            Scratch s) {
         double ux = box.upX();
         double uy = box.upY();
         double uz = box.upZ();
@@ -308,7 +336,7 @@ public final class OrientedMover {
         }
         double risen = box.x * ux + box.y * uy + box.z * uz - startUp;
         if (risen <= MADE) {
-            return false;   // no room above
+            return false; // no room above
         }
         // ACROSS: the part of the move across up, sliding along what stops it
         double ax = dx - askedUp * ux;
@@ -319,7 +347,7 @@ public final class OrientedMover {
         double down = risen + Math.max(0.0, -askedUp);
         hit.reset();
         if (!world.sweep(box, -ux * down, -uy * down, -uz * down, hit)) {
-            return false;   // nothing to land on: that is a ledge, not a step
+            return false; // nothing to land on: that is a ledge, not a step
         }
         if (hit.startPenetrating) {
             return false;
@@ -350,8 +378,7 @@ public final class OrientedMover {
      *
      * @return whether it was
      */
-    private static boolean noteFloor(OrientedBox box, SweepHit hit, double dx, double dy, double dz,
-                                     Scratch s) {
+    private static boolean noteFloor(OrientedBox box, SweepHit hit, double dx, double dy, double dz, Scratch s) {
         impactNormal(hit, dx, dy, dz, s.impact);
         double walkable = s.impact[0] * box.upX() + s.impact[1] * box.upY() + s.impact[2] * box.upZ();
         if (walkable < WALKABLE_COSINE) {
@@ -377,7 +404,7 @@ public final class OrientedMover {
         out[1] = hit.ny;
         out[2] = hit.nz;
         if (hit.exactNormal) {
-            return;   // a rigid body's surface is its own normal already
+            return; // a rigid body's surface is its own normal already
         }
         double[] n = {hit.nx, hit.ny, hit.nz};
         for (int axis = 0; axis < 3; axis++) {
@@ -396,8 +423,7 @@ public final class OrientedMover {
     }
 
     /** Unreal's {@code ComputeSlideDelta}: what is left of the move, in the plane of the surface. */
-    private static void planeProject(double dx, double dy, double dz, SweepHit hit, double fraction,
-                                     double[] out) {
+    private static void planeProject(double dx, double dy, double dz, SweepHit hit, double fraction, double[] out) {
         double along = dx * hit.nx + dy * hit.ny + dz * hit.nz;
         out[0] = (dx - hit.nx * along) * fraction;
         out[1] = (dy - hit.ny * along) * fraction;
@@ -408,8 +434,16 @@ public final class OrientedMover {
      * Unreal's {@code ComputeTwoWallAdjustedDelta}: stopped by a second surface while sliding along
      * the first — along the crease between them when they close in, otherwise along the second.
      */
-    private static void twoWall(double dx, double dy, double dz, SweepHit hit, double[] oldNormal,
-                                double desiredX, double desiredY, double desiredZ, double[] out) {
+    private static void twoWall(
+            double dx,
+            double dy,
+            double dz,
+            SweepHit hit,
+            double[] oldNormal,
+            double desiredX,
+            double desiredY,
+            double desiredZ,
+            double[] out) {
         double remaining = 1.0 - hit.time;
         double dot = oldNormal[0] * hit.nx + oldNormal[1] * hit.ny + oldNormal[2] * hit.nz;
         if (dot <= 0.0) {
@@ -447,8 +481,8 @@ public final class OrientedMover {
     }
 
     /** Whether the part of the move across up was all made — vanilla's two {@code Mth.equal}s. */
-    private static boolean madeAcross(OrientedBox box, double startX, double startY, double startZ,
-                                      double dx, double dy, double dz) {
+    private static boolean madeAcross(
+            OrientedBox box, double startX, double startY, double startZ, double dx, double dy, double dz) {
         double[] a = box.axes;
         double mx = box.x - startX;
         double my = box.y - startY;
@@ -480,6 +514,7 @@ public final class OrientedMover {
 
     /** Per thread: the solver runs on whichever thread ticks the entity. */
     private static final ThreadLocal<Scratch> SCRATCH = ThreadLocal.withInitial(Scratch::new);
+
     private static final ThreadLocal<SweepHit> EXIT_PROBE = ThreadLocal.withInitial(SweepHit::new);
 
     private static final class Scratch {
@@ -496,6 +531,7 @@ public final class OrientedMover {
         final double[] impact = new double[3];
         /** whether the first thing that stopped the move, not the floor, may be stepped up onto — and whether one did */
         boolean firstCanStepUpOn = true;
+
         boolean obstacleSeen;
     }
 }

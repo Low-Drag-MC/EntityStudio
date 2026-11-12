@@ -1,26 +1,25 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlocks;
-import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A correction has to arrive as the state the authority was actually in.
@@ -95,7 +94,8 @@ class MoveStateCodecTest {
 
         var schema = new CharacterMovementComponent().moveStateSchema();
         assertEquals(0L, schema.netMask() & ~schema.allMask());
-        assertTrue(Long.bitCount(schema.netMask()) < Long.bitCount(schema.allMask()),
+        assertTrue(
+                Long.bitCount(schema.netMask()) < Long.bitCount(schema.allMask()),
                 "a watcher is genuinely told less than a replay needs");
     }
 
@@ -134,17 +134,20 @@ class MoveStateCodecTest {
             switch (name) {
                 case "velocity", "location", "movementBase" -> {
                     found++;
-                    assertTrue(net, name + " is part of the frame a watcher draws, and vanilla's "
-                            + "copy of it is a frame older than the rest");
+                    assertTrue(
+                            net,
+                            name + " is part of the frame a watcher draws, and vanilla's "
+                                    + "copy of it is a frame older than the rest");
                 }
                 case "yaw", "pitch", "roll" -> {
                     found++;
-                    assertTrue(net, name + " is the BODY's, and vanilla broadcasts no body angle — "
-                            + "a watcher that is not told it has to guess, and guessing is what this "
-                            + "replaces");
+                    assertTrue(
+                            net,
+                            name + " is the BODY's, and vanilla broadcasts no body angle — "
+                                    + "a watcher that is not told it has to guess, and guessing is what this "
+                                    + "replaces");
                 }
-                default -> {
-                }
+                default -> {}
             }
         }
         assertEquals(6, found, "the schema must still contain the six fields this is about");
@@ -212,18 +215,19 @@ class MoveStateCodecTest {
         // to "another mod's class loaded halfway through the session".
         LateBlockMover mover = new LateBlockMover();
         int before = mover.moveStateSchema().size();
-        assertTrue(fieldNames(mover.moveStateSchema()).stream()
-                        .noneMatch(n -> n.startsWith("estest:late.")),
+        assertTrue(
+                fieldNames(mover.moveStateSchema()).stream().noneMatch(n -> n.startsWith("estest:late.")),
                 "nothing describes the block yet: " + fieldNames(mover.moveStateSchema()));
 
         LateMode.keepsTheBlock = true;
         LateBlock.register();
 
-        assertTrue(mover.moveStateSchema().size() > before,
+        assertTrue(
+                mover.moveStateSchema().size() > before,
                 "the mover's shape has to grow by the block it keeps, was " + before + " and is "
                         + mover.moveStateSchema().size());
-        assertTrue(fieldNames(mover.moveStateSchema()).stream()
-                        .anyMatch(n -> n.startsWith("estest:late.")),
+        assertTrue(
+                fieldNames(mover.moveStateSchema()).stream().anyMatch(n -> n.startsWith("estest:late.")),
                 "and the new block's fields are in it: " + fieldNames(mover.moveStateSchema()));
     }
 
@@ -234,16 +238,18 @@ class MoveStateCodecTest {
     static final class LateBlock implements com.lowdragmc.entitystudio.core.movement.MoveStateBlock {
 
         static final ESStateSchema<LateBlock> SCHEMA = ESStateSchema.<LateBlock>builder()
-                .bool("charged", com.lowdragmc.entitystudio.core.state.ESStateField.NET,
-                        b -> b.charged, (b, v) -> b.charged = v)
+                .bool(
+                        "charged",
+                        com.lowdragmc.entitystudio.core.state.ESStateField.NET,
+                        b -> b.charged,
+                        (b, v) -> b.charged = v)
                 .build();
 
         static final MoveStateBlockType<LateBlock> TYPE =
                 MoveStateBlocks.register("estest:late", LateBlock::new, SCHEMA);
 
         /** Forces this class to initialise, which is what registers it. */
-        static void register() {
-        }
+        static void register() {}
 
         boolean charged;
 
@@ -309,15 +315,17 @@ class MoveStateCodecTest {
         var legged = new CharacterMovementComponent().moveStateSchema();
         var hovering = new HoveringMover().moveStateSchema();
 
-        assertTrue(fieldNames(legged).stream().anyMatch(n -> n.startsWith("es:character.")),
+        assertTrue(
+                fieldNames(legged).stream().anyMatch(n -> n.startsWith("es:character.")),
                 "a character mover keeps the character block");
-        assertTrue(fieldNames(hovering).stream().noneMatch(n -> n.startsWith("es:character.")),
+        assertTrue(
+                fieldNames(hovering).stream().noneMatch(n -> n.startsWith("es:character.")),
                 "and a mover with no mode that walks carries none of it: " + fieldNames(hovering));
 
         // and the saving is real rather than notional: the bytes a correction spends
-        assertTrue(hovering.size() < legged.size(),
-                "the shape is genuinely smaller, " + hovering.size() + " fields against "
-                        + legged.size());
+        assertTrue(
+                hovering.size() < legged.size(),
+                "the shape is genuinely smaller, " + hovering.size() + " fields against " + legged.size());
     }
 
     /**
@@ -335,13 +343,13 @@ class MoveStateCodecTest {
 
         HoveringMover dragon = new HoveringMover();
         dragon.state().modeId = "test:untouched";
-        assertTrue(!MoveStateCodec.read(fromLegged, dragon, dragon.state()),
+        assertTrue(
+                !MoveStateCodec.read(fromLegged, dragon, dragon.state()),
                 "a correction describing a shape this mover does not have must be refused");
         assertEquals("test:untouched", dragon.state().modeId, "and nothing written");
     }
 
-    private static List<String> fieldNames(
-            ESStateSchema<MoveState> schema) {
+    private static List<String> fieldNames(ESStateSchema<MoveState> schema) {
         var names = new ArrayList<String>();
         for (int i = 0; i < schema.size(); i++) {
             names.add(schema.field(i).name());
@@ -361,8 +369,7 @@ class MoveStateCodecTest {
         }
 
         @Override
-        protected ModeTable buildModes(
-                ModeTable table) {
+        protected ModeTable buildModes(ModeTable table) {
             return table.put(new HoverMode()).starting("test:hover");
         }
     }
@@ -375,25 +382,22 @@ class MoveStateCodecTest {
         }
 
         @Override
-        public void generateMove(MoveState state,
-                                 MoveInput input,
-                                 MoveEnv env,
-                                 SharedSettings settings,
-                                 ProposedMove out) {
+        public void generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
             var character = settings.characterMovement();
-            out.delta.set(input.intent).mul(
-                    (character == null ? 0f : character.maxSpeed) * input.dt);
+            out.delta.set(input.intent).mul((character == null ? 0f : character.maxSpeed) * input.dt);
         }
 
         /** Moves the body and keeps nothing: no floor, no jump budget, no coyote timer. */
         @Override
-        public void simulate(MoveState state,
-                             MoveInput input,
-                             MoveEnv env,
-                             SharedSettings settings,
-                             ProposedMove proposed,
-                             MoveExecutor executor,
-                             MoveExecutor.SweepResult scratch) {
+        public void simulate(
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                ProposedMove proposed,
+                MoveExecutor executor,
+                MoveExecutor.SweepResult scratch) {
             scratch.reset();
             executor.sweep(proposed.delta, scratch);
             state.velocity.set(proposed.velocity);
@@ -413,8 +417,7 @@ class MoveStateCodecTest {
     void blocksAreFoldedInByIdOrderNotRegistrationOrder() {
         var sorted = MoveStateBlocks.sorted();
         var expected = new java.util.ArrayList<>(sorted);
-        expected.sort(Comparator.comparing(
-                MoveStateBlockType::id));
+        expected.sort(Comparator.comparing(MoveStateBlockType::id));
         assertEquals(expected, sorted);
 
         var schema = new CharacterMovementComponent().moveStateSchema();
@@ -423,10 +426,11 @@ class MoveStateCodecTest {
             String name = schema.field(i).name();
             int dot = name.lastIndexOf('.');
             if (dot < 0) {
-                continue;               // one of MoveState's own fields, which come first
+                continue; // one of MoveState's own fields, which come first
             }
             String blockId = name.substring(0, dot);
-            assertTrue(previous == null || previous.compareTo(blockId) <= 0,
+            assertTrue(
+                    previous == null || previous.compareTo(blockId) <= 0,
                     "blocks must appear in id order, saw " + previous + " before " + blockId);
             previous = blockId;
         }
@@ -442,7 +446,7 @@ class MoveStateCodecTest {
     @Test
     void aCorrectionWrittenAgainstAnotherShapeIsDropped() {
         byte[] correction = MoveStateCodec.write(legged(walking()));
-        correction[0] = (byte) (correction[0] + 1);      // claims one more field than we have
+        correction[0] = (byte) (correction[0] + 1); // claims one more field than we have
 
         CharacterMovementComponent target = new CharacterMovementComponent();
         target.state().modeId = "test:untouched";

@@ -64,8 +64,8 @@ public final class TriggerGroup {
      * <p>⚠️ <b>Every trigger is updated, even once something is blocking.</b> Skipping is what makes
      * a hold stop accumulating while a menu is open and then complete instantly when it closes.
      */
-    public TriggerState evaluate(TriggerContext context, List<InputTrigger> triggers,
-                                 InputValue value, float deltaSeconds) {
+    public TriggerState evaluate(
+            TriggerContext context, List<InputTrigger> triggers, InputValue value, float deltaSeconds) {
         for (int i = 0; i < triggers.size(); i++) {
             InputTrigger trigger = triggers.get(i);
             evaluatedAny = true;

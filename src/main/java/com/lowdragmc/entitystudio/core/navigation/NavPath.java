@@ -53,6 +53,7 @@ public final class NavPath {
      * body off its path half way along (doc 50 §5.7).
      */
     public static final double BELOW_SEGMENT = 0.9;
+
     public static final double ABOVE_SEGMENT = 1.5;
 
     /** The version of a section read that was not built yet. */
@@ -70,18 +71,39 @@ public final class NavPath {
     @Nullable
     private final int[] links;
 
-    public NavPath(double[] points, byte[] kinds, float[] costs, boolean partial, int explored, long[] sections,
-                   long[] versions) {
+    public NavPath(
+            double[] points,
+            byte[] kinds,
+            float[] costs,
+            boolean partial,
+            int explored,
+            long[] sections,
+            long[] versions) {
         this(points, kinds, costs, partial, false, explored, sections, versions);
     }
 
-    public NavPath(double[] points, byte[] kinds, float[] costs, boolean partial, boolean frontier, int explored,
-                   long[] sections, long[] versions) {
+    public NavPath(
+            double[] points,
+            byte[] kinds,
+            float[] costs,
+            boolean partial,
+            boolean frontier,
+            int explored,
+            long[] sections,
+            long[] versions) {
         this(points, kinds, costs, partial, frontier, explored, sections, versions, null);
     }
 
-    public NavPath(double[] points, byte[] kinds, float[] costs, boolean partial, boolean frontier, int explored,
-                   long[] sections, long[] versions, @Nullable int[] links) {
+    public NavPath(
+            double[] points,
+            byte[] kinds,
+            float[] costs,
+            boolean partial,
+            boolean frontier,
+            int explored,
+            long[] sections,
+            long[] versions,
+            @Nullable int[] links) {
         this.points = points;
         this.kinds = kinds;
         this.costs = costs;

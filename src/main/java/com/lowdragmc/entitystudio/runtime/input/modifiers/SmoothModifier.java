@@ -30,7 +30,9 @@ public final class SmoothModifier extends InputModifier {
      * client and a differently-configured server disagreeing about what was asked for.
      */
     @Configurable(name = "es.input.smooth_speed", tips = "es.input.smooth_speed.tip")
-    @ConfigNumber(range = {0, 100}, wheel = 0.5)
+    @ConfigNumber(
+            range = {0, 100},
+            wheel = 0.5)
     public float speed = 10f;
 
     private float x;

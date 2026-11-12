@@ -40,7 +40,10 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>⚠️ The driver stands still throughout, so every block the server's copy moves is travel.
  */
-@LDLRegister(name = "es_mp_forged_travel", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_forged_travel",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpForgedTravelScenario implements MPScenario {
 
@@ -77,23 +80,25 @@ public class MpForgedTravelScenario implements MPScenario {
             EsMpStage.mount(sc, EsMpFixtures.MOUNT, EsMpFixtures.SCRIPT_MONTAGE, "control");
         });
 
-        s.client(EsMpStage.DRIVER, "the driver's Begin Play attacks, honestly", b -> b
-                .timeoutMs(25_000)
-                .waitUntil("its Begin Play ran and asked the server",
+        s.client(EsMpStage.DRIVER, "the driver's Begin Play attacks, honestly", b -> b.timeoutMs(25_000)
+                .waitUntil(
+                        "its Begin Play ran and asked the server",
                         ctx -> EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "sent") != null)
                 .timeoutMs(15_000)
                 .waitUntil("and this copy is the one predicting", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     return mover != null && mover.role() == MovementRole.AUTONOMOUS;
                 }));
-        s.serverWaitUntil("the honest attack is over on the server",
-                sc -> "yes".equals(variableOn(sc.player(EsMpStage.DRIVER), "ended")));
+        s.serverWaitUntil("the honest attack is over on the server", sc -> "yes"
+                .equals(variableOn(sc.player(EsMpStage.DRIVER), "ended")));
         s.serverSettle(20);
         s.server("nothing honest was refused", sc -> EsMpStage.checkMontageClaims(sc, 0));
         // both ends' montage requests in the logs, lined up by the seq they ran on
         s.server("log what the server does with montage requests", sc -> MoveDebug.logCorrections = true);
-        s.client(EsMpStage.DRIVER, "and what the client does", b -> b
-                .step("on", ctx -> MoveDebug.logCorrections = true));
+        s.client(
+                EsMpStage.DRIVER,
+                "and what the client does",
+                b -> b.step("on", ctx -> MoveDebug.logCorrections = true));
 
         forge(s, "under no key", 0);
         s.server("refused on arrival, and the server's copy never moved", sc -> {
@@ -127,11 +132,14 @@ public class MpForgedTravelScenario implements MPScenario {
             sc.check("the body stood still: " + moved, moved < STOOD_STILL);
         });
 
-        s.fetch(SERVER_X, "where the server has the driver, x", Double.class,
-                sc -> sc.player(EsMpStage.DRIVER).getX());
-        s.fetch(SERVER_Z, "and z", Double.class, sc -> sc.player(EsMpStage.DRIVER).getZ());
-        s.client(EsMpStage.DRIVER, "the client stands where the server has it", b -> b
-                .check("pulled back to the server's copy every time", ctx -> {
+        s.fetch(SERVER_X, "where the server has the driver, x", Double.class, sc -> sc.player(EsMpStage.DRIVER)
+                .getX());
+        s.fetch(SERVER_Z, "and z", Double.class, sc -> sc.player(EsMpStage.DRIVER)
+                .getZ());
+        s.client(
+                EsMpStage.DRIVER,
+                "the client stands where the server has it",
+                b -> b.check("pulled back to the server's copy every time", ctx -> {
                     Player player = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
                     double dx = player.getX() - ctx.<Double>get(SERVER_X);
                     double dz = player.getZ() - ctx.<Double>get(SERVER_Z);
@@ -139,8 +147,7 @@ public class MpForgedTravelScenario implements MPScenario {
                     return Math.sqrt(dx * dx + dz * dz) < 0.1;
                 }));
 
-        s.teardownClient(EsMpStage.DRIVER, "logging off", b -> b
-                .step("off", ctx -> MoveDebug.logCorrections = false));
+        s.teardownClient(EsMpStage.DRIVER, "logging off", b -> b.step("off", ctx -> MoveDebug.logCorrections = false));
         s.teardownServer("unmount", sc -> {
             MoveDebug.logCorrections = false;
             EsMpStage.unmount(sc, EsMpFixtures.MOUNT);
@@ -159,28 +166,32 @@ public class MpForgedTravelScenario implements MPScenario {
             sc.put(SERVER_X, driver.getX());
             sc.put(SERVER_Z, driver.getZ());
         });
-        s.client(EsMpStage.DRIVER, "the client asks for the attack's travel " + how, b -> b
-                .step("note its corrections and where it is", ctx -> {
-                    ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied());
-                    ctx.put(CLIENT_X, EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME).getX());
-                })
-                .check("asked", ctx -> EsMpClient.ownMover(ctx).requestMontageMove(MontageMoveIntentBlock.START,
-                        EsMpFixtures.attackMontageRef(), 0f, 1f, 0f, key))
+        s.client(EsMpStage.DRIVER, "the client asks for the attack's travel " + how, b -> b.step(
+                        "note its corrections and where it is", ctx -> {
+                            ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied());
+                            ctx.put(
+                                    CLIENT_X,
+                                    EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME)
+                                            .getX());
+                        })
+                .check("asked", ctx -> EsMpClient.ownMover(ctx)
+                        .requestMontageMove(
+                                MontageMoveIntentBlock.START, EsMpFixtures.attackMontageRef(), 0f, 1f, 0f, key))
                 // a correction is due the first tick the two copies part, and the grace is half a
                 // second: a second and a half covers both with room to spare
                 .settleMs(1500)
                 .step("let its own copy run it", ctx -> {})
                 .check("and was pulled back to the server's copy", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
-                    double x = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME).getX();
+                    double x =
+                            EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME).getX();
                     ctx.log("corrections " + ctx.get(CORRECTIONS) + " -> " + mover.correctionsApplied()
                             + "; the client is " + (x - ctx.<Double>get(CLIENT_X)) + " along x from where it asked"
                             + "; its moves " + mover.state().layered.moves());
                     return mover.correctionsApplied() > ctx.<Integer>get(CORRECTIONS);
                 })
-                .step("end the travel on its own copy, in case a replay kept it", ctx ->
-                        EsMpClient.ownMover(ctx).requestMontageMove(MontageMoveIntentBlock.CANCEL,
-                                EsMpFixtures.attackMontageRef(), 0f, 1f))
+                .step("end the travel on its own copy, in case a replay kept it", ctx -> EsMpClient.ownMover(ctx)
+                        .requestMontageMove(MontageMoveIntentBlock.CANCEL, EsMpFixtures.attackMontageRef(), 0f, 1f))
                 .settleMs(500)
                 .step("and let the two ends settle", ctx -> {}));
     }

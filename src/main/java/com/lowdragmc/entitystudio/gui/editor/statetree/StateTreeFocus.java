@@ -7,11 +7,10 @@ import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A row of a panel brought into view</b> — Unreal's {@code ScrollPropertyIntoView} and {@code HighlightProperty}
@@ -26,11 +25,15 @@ final class StateTreeFocus {
     private static final int TRIES = 20;
 
     private final Inspector inspector;
+
     @Nullable
     private Function<UIElement, UIElement> pending;
+
     private int tries;
+
     @Nullable
     private UIElement lit;
+
     private long litUntil;
 
     StateTreeFocus(Inspector inspector) {
@@ -106,7 +109,9 @@ final class StateTreeFocus {
         PropertyBindingPath at = path;
         while (!at.isEmpty()) {
             UIElement button = find(root, "es_st_bind_" + StateTreeBindingPicker.Entry.key(at));
-            if (button != null && button.getParent() != null && button.getParent().getParent() != null) {
+            if (button != null
+                    && button.getParent() != null
+                    && button.getParent().getParent() != null) {
                 return button.getParent().getParent();
             }
             List<PropertyBindingPath.Segment> segments = new ArrayList<>(at.segments());

@@ -6,9 +6,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.kilagraph.graph.util.NodeDescriptionUI;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,6 +14,8 @@ import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>An event a class declares</b> — Unreal's {@code BlueprintAssignable} multicast delegate property, and
@@ -103,8 +102,7 @@ public final class ESEvent<S, P> {
     }
 
     /** One value a firing hands over — one output pin, of {@code type}. */
-    public record Param<P>(String name, TypeHandle type, String label, Function<? super P, ?> value) {
-    }
+    public record Param<P>(String name, TypeHandle type, String label, Function<? super P, ?> value) {}
 
     /**
      * A pin on the node that narrows which firings run it — an overlap's volume, a hit's window, a tag. Read
@@ -160,8 +158,7 @@ public final class ESEvent<S, P> {
      * @param open      what is under way on a source now
      * @param stillOpen whether one of those is, when it is finally told
      */
-    public record Replay<S, P>(Function<S, List<P>> open, BiPredicate<S, P> stillOpen) {
-    }
+    public record Replay<S, P>(Function<S, List<P>> open, BiPredicate<S, P> stillOpen) {}
 
     /** The outputs the {@code Event} and {@code Bind Event} nodes have beside the event's values. */
     private static final Set<String> NODE_OUTPUTS = Set.of("next", "onFired", "binding", "bound");
@@ -170,19 +167,25 @@ public final class ESEvent<S, P> {
     private final String label;
     private final String docs;
     private final String category;
+
     @Nullable
     private final String providedBy;
+
     private final Side side;
+
     @Nullable
     private final Consumer<NodeDescriptionUI> description;
+
     private final Class<S> sourceType;
     private final Class<P> payloadType;
     private final Subscriber<S, P> subscriber;
     private final Locator<S> locator;
     private final List<Param<P>> params;
     private final List<Filter<P>> filters;
+
     @Nullable
     private final Replay<S, P> replay;
+
     @Nullable
     private final ESEvent<?, ?> closes;
 
@@ -305,8 +308,8 @@ public final class ESEvent<S, P> {
      * @param objectName the object to hear it on, by name, for an event whose locator takes one; blank for the
      *                   listener's own
      */
-    public ESEventBinding<P> bind(ESObject listener, String objectName, Map<String, String> filterValues,
-                                  Consumer<? super P> handler) {
+    public ESEventBinding<P> bind(
+            ESObject listener, String objectName, Map<String, String> filterValues, Consumer<? super P> handler) {
         return new ESEventBinding<>(this, listener, objectName, filterValues, handler);
     }
 
@@ -356,7 +359,11 @@ public final class ESEvent<S, P> {
         Map<String, Object> args = new LinkedHashMap<>();
         boolean ours = payload != null && payloadType.isInstance(payload);
         for (Param<P> param : params) {
-            args.put(param.name(), ours ? param.value().apply(payloadType.cast(payload)) : param.type().getDefaultValue());
+            args.put(
+                    param.name(),
+                    ours
+                            ? param.value().apply(payloadType.cast(payload))
+                            : param.type().getDefaultValue());
         }
         return args;
     }
@@ -406,15 +413,21 @@ public final class ESEvent<S, P> {
         private Locator<S> locator;
         private final List<Param<P>> params = new ArrayList<>();
         private final List<Filter<P>> filters = new ArrayList<>();
+
         @Nullable
         private Replay<S, P> replay;
+
         @Nullable
         private ESEvent<?, ?> closes;
+
         private String docs = "";
         private String category = "es.event.category.other";
+
         @Nullable
         private String providedBy;
+
         private Side side = Side.BOTH;
+
         @Nullable
         private Consumer<NodeDescriptionUI> description;
 
@@ -468,7 +481,8 @@ public final class ESEvent<S, P> {
          *
          * @param type what the pin is edited as: {@code TypeHandles.STRING}, a tag, an asset handle
          */
-        public Builder<S, P> filter(String name, String label, TypeHandle type, BiPredicate<String, ? super P> accepts) {
+        public Builder<S, P> filter(
+                String name, String label, TypeHandle type, BiPredicate<String, ? super P> accepts) {
             filters.add(new Filter<>(name, label, type, accepts));
             return this;
         }

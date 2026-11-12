@@ -1,17 +1,17 @@
 package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.notify.BoneLocator;
 import com.lowdragmc.entitystudio.core.notify.PlacedNotify;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link NotifyOffsetHandle}: the notify's world transform is {@code bone × offset}, and every
@@ -26,14 +26,45 @@ class NotifyOffsetHandleTest {
         final Vector3f rotation = new Vector3f();
         final Vector3f scale = new Vector3f(1f, 1f, 1f);
 
-        @Override public String bone() { return bone; }
-        @Override public void setBone(String bone) { this.bone = bone; }
-        @Override public Vector3f locationOffset() { return offset; }
-        @Override public Vector3f rotationOffset() { return rotation; }
-        @Override public Vector3f scale() { return scale; }
-        @Override public void setLocationOffset(Vector3f offset) { this.offset.set(offset); }
-        @Override public void setRotationOffset(Vector3f degrees) { this.rotation.set(degrees); }
-        @Override public void setScale(Vector3f scale) { this.scale.set(scale); }
+        @Override
+        public String bone() {
+            return bone;
+        }
+
+        @Override
+        public void setBone(String bone) {
+            this.bone = bone;
+        }
+
+        @Override
+        public Vector3f locationOffset() {
+            return offset;
+        }
+
+        @Override
+        public Vector3f rotationOffset() {
+            return rotation;
+        }
+
+        @Override
+        public Vector3f scale() {
+            return scale;
+        }
+
+        @Override
+        public void setLocationOffset(Vector3f offset) {
+            this.offset.set(offset);
+        }
+
+        @Override
+        public void setRotationOffset(Vector3f degrees) {
+            this.rotation.set(degrees);
+        }
+
+        @Override
+        public void setScale(Vector3f scale) {
+            this.scale.set(scale);
+        }
     }
 
     /** {@code Hand} stands at (1, 2, 3), turned a quarter about +Y: its +Z points along world +X. */
@@ -66,8 +97,7 @@ class NotifyOffsetHandleTest {
         Placed placed = new Placed();
         placed.bone = "Hand";
         placed.offset.set(0f, 0f, 1f);
-        NotifyOffsetHandle handle = new NotifyOffsetHandle(placed, HAND, null, () -> true, () -> {
-        });
+        NotifyOffsetHandle handle = new NotifyOffsetHandle(placed, HAND, null, () -> true, () -> {});
         assertNear(new Vector3f(2f, 2f, 3f), handle.position());
         assertSameRotation(new Quaternionf().rotateY((float) Math.toRadians(90)), handle.rotation());
         assertNear(new Vector3f(0f, 0f, 1f), handle.localPosition(), "the local side is the offset as authored");
@@ -89,9 +119,9 @@ class NotifyOffsetHandleTest {
     void aWorldRotationComesBackAsEulerDegreesInTheBonesFrame() {
         Placed placed = new Placed();
         placed.bone = "Hand";
-        NotifyOffsetHandle handle = new NotifyOffsetHandle(placed, HAND, null, () -> true, () -> {
-        });
-        Quaternionf world = new Quaternionf().rotateY((float) Math.toRadians(90))
+        NotifyOffsetHandle handle = new NotifyOffsetHandle(placed, HAND, null, () -> true, () -> {});
+        Quaternionf world = new Quaternionf()
+                .rotateY((float) Math.toRadians(90))
                 .mul(new Quaternionf().rotateX((float) Math.toRadians(30)));
         handle.rotation(world);
         assertNear(new Vector3f(30f, 0f, 0f), placed.rotation);
@@ -106,7 +136,9 @@ class NotifyOffsetHandleTest {
             @Override
             public boolean boneWorld(String bone, Matrix4f dest) {
                 if ("Hand".equals(bone)) {
-                    dest.translation(1f, 2f, 3f).rotateY((float) Math.toRadians(90)).scale(0.01f);
+                    dest.translation(1f, 2f, 3f)
+                            .rotateY((float) Math.toRadians(90))
+                            .scale(0.01f);
                     return true;
                 }
                 return false;
@@ -114,10 +146,10 @@ class NotifyOffsetHandleTest {
         };
         Placed placed = new Placed();
         placed.bone = "Hand";
-        NotifyOffsetHandle handle = new NotifyOffsetHandle(placed, scaledHand, null, () -> true, () -> {
-        });
+        NotifyOffsetHandle handle = new NotifyOffsetHandle(placed, scaledHand, null, () -> true, () -> {});
         assertSameRotation(new Quaternionf().rotateY((float) Math.toRadians(90)), handle.rotation());
-        Quaternionf world = new Quaternionf().rotateY((float) Math.toRadians(90))
+        Quaternionf world = new Quaternionf()
+                .rotateY((float) Math.toRadians(90))
                 .mul(new Quaternionf().rotateX((float) Math.toRadians(30)));
         handle.rotation(world);
         assertNear(new Vector3f(30f, 0f, 0f), placed.rotation);
@@ -127,8 +159,7 @@ class NotifyOffsetHandleTest {
     @Test
     void scaleIsLocalAndWrittenAsIs() {
         Placed placed = new Placed();
-        NotifyOffsetHandle handle = new NotifyOffsetHandle(placed, HAND, null, () -> true, () -> {
-        });
+        NotifyOffsetHandle handle = new NotifyOffsetHandle(placed, HAND, null, () -> true, () -> {});
         handle.localScale(new Vector3f(2f, 3f, 4f));
         assertEquals(new Vector3f(2f, 3f, 4f), placed.scale);
         assertEquals(new Vector3f(2f, 3f, 4f), handle.localScale(), "and reads back unscaled by the bone");
@@ -141,8 +172,7 @@ class NotifyOffsetHandleTest {
         body.transform().localPosition().set(10f, 0f, 0f);
         Placed placed = new Placed();
         placed.offset.set(0f, 1f, 0f);
-        NotifyOffsetHandle handle = new NotifyOffsetHandle(placed, HAND, body, () -> true, () -> {
-        });
+        NotifyOffsetHandle handle = new NotifyOffsetHandle(placed, HAND, body, () -> true, () -> {});
         assertNear(new Vector3f(10f, 1f, 0f), handle.position(), "an empty name hangs the notify on the body");
         placed.bone = "Tail";
         assertNear(new Vector3f(10f, 1f, 0f), handle.position(), "and so does a bone the rig has not got");
@@ -154,8 +184,7 @@ class NotifyOffsetHandleTest {
     void nowhereAtAllIsTheOrigin() {
         Placed placed = new Placed();
         placed.offset.set(1f, 1f, 1f);
-        NotifyOffsetHandle handle = new NotifyOffsetHandle(placed, BoneLocator.NONE, null, () -> true, () -> {
-        });
+        NotifyOffsetHandle handle = new NotifyOffsetHandle(placed, BoneLocator.NONE, null, () -> true, () -> {});
         assertNear(new Vector3f(1f, 1f, 1f), handle.position(), "the offset stands in world space");
     }
 

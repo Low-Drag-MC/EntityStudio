@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
@@ -35,6 +39,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.List;
+import java.util.function.BooleanSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -42,13 +48,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.List;
-import java.util.function.BooleanSupplier;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
 
 /**
  * <b>Move windows, end to end</b> (doc 57): the spans of a move's montage that say what the body may do — walk, jump,
@@ -60,8 +59,7 @@ public final class MoveWindowsGameTest {
 
     private static final float EPS = 1e-3f;
 
-    private MoveWindowsGameTest() {
-    }
+    private MoveWindowsGameTest() {}
 
     // ---- a body that is asked to move, and plays montages ----
 
@@ -77,6 +75,7 @@ public final class MoveWindowsGameTest {
         boolean facesPush;
         /** Says nothing at all — an AI standing still with nothing to look at. */
         boolean silent;
+
         int overridden;
         final OrientationPolicy orientation = new OrientationPolicy();
 
@@ -125,43 +124,85 @@ public final class MoveWindowsGameTest {
     private static final String TURN = "estest:mw_turn";
 
     private static Montage montage(String name, float length, NotifyEvent... windows) {
-        return ESGameTestHelpers.montageOf(name, "swing", length, Montage.defaultSections(),
-                ESGameTestHelpers.noBlend(), true, windows);
+        return ESGameTestHelpers.montageOf(
+                name, "swing", length, Montage.defaultSections(), ESGameTestHelpers.noBlend(), true, windows);
     }
 
-    private static final Montage LOCK_MONTAGE = montage("lock", 2f, NotifyEvent.state(1, 0.2f, 0.5f, 0,
-            new InputLockWindowNotify(List.of(CharacterIntentBlock.MOVE, CharacterIntentBlock.VELOCITY,
-                    CharacterIntentBlock.JUMP), false)));
-    private static final Montage WALK_OUT_MONTAGE = montage("walk_out", 3f, NotifyEvent.state(1, 0.1f, 0.3f, 0,
-            new InputLockWindowNotify(List.of(CharacterIntentBlock.MOVE), true)));
-    private static final Montage TURN_MONTAGE = montage("turn", 3f, NotifyEvent.state(1, 0.2f, 0.6f, 0,
-            new TurnWindowNotify(TurnMode.CONTROL_ROTATION, 60f)));
+    private static final Montage LOCK_MONTAGE = montage(
+            "lock",
+            2f,
+            NotifyEvent.state(
+                    1,
+                    0.2f,
+                    0.5f,
+                    0,
+                    new InputLockWindowNotify(
+                            List.of(
+                                    CharacterIntentBlock.MOVE,
+                                    CharacterIntentBlock.VELOCITY,
+                                    CharacterIntentBlock.JUMP),
+                            false)));
+    private static final Montage WALK_OUT_MONTAGE = montage(
+            "walk_out",
+            3f,
+            NotifyEvent.state(1, 0.1f, 0.3f, 0, new InputLockWindowNotify(List.of(CharacterIntentBlock.MOVE), true)));
+    private static final Montage TURN_MONTAGE = montage(
+            "turn", 3f, NotifyEvent.state(1, 0.2f, 0.6f, 0, new TurnWindowNotify(TurnMode.CONTROL_ROTATION, 60f)));
 
     private static final String PLAYERS_ONLY = "estest:mw_players_only";
     /** Both windows, for a player's body only — and the body here is nobody's. */
-    private static final Montage PLAYERS_ONLY_MONTAGE = montage("players_only", 2f,
-            NotifyEvent.state(1, 0.1f, 0.8f, 0, new TurnWindowNotify(TurnMode.CONTROL_ROTATION, 60f)
-                    .setSteeredBy(com.lowdragmc.entitystudio.runtime.notify.SteeredBy.PLAYER)),
-            NotifyEvent.state(2, 0.1f, 0.8f, 1, new InputLockWindowNotify(List.of(CharacterIntentBlock.MOVE), false)
-                    .setSteeredBy(com.lowdragmc.entitystudio.runtime.notify.SteeredBy.PLAYER)),
-            NotifyEvent.state(3, 0.1f, 0.8f, 2, new InputLockWindowNotify(List.of(CharacterIntentBlock.JUMP), false)
-                    .setSteeredBy(com.lowdragmc.entitystudio.runtime.notify.SteeredBy.NOT_PLAYER)));
+    private static final Montage PLAYERS_ONLY_MONTAGE = montage(
+            "players_only",
+            2f,
+            NotifyEvent.state(
+                    1,
+                    0.1f,
+                    0.8f,
+                    0,
+                    new TurnWindowNotify(TurnMode.CONTROL_ROTATION, 60f)
+                            .setSteeredBy(com.lowdragmc.entitystudio.runtime.notify.SteeredBy.PLAYER)),
+            NotifyEvent.state(
+                    2,
+                    0.1f,
+                    0.8f,
+                    1,
+                    new InputLockWindowNotify(List.of(CharacterIntentBlock.MOVE), false)
+                            .setSteeredBy(com.lowdragmc.entitystudio.runtime.notify.SteeredBy.PLAYER)),
+            NotifyEvent.state(
+                    3,
+                    0.1f,
+                    0.8f,
+                    2,
+                    new InputLockWindowNotify(List.of(CharacterIntentBlock.JUMP), false)
+                            .setSteeredBy(com.lowdragmc.entitystudio.runtime.notify.SteeredBy.NOT_PLAYER)));
 
     private static final String CONTEXT_SWING = "estest:mw_context";
     private static final String INPUT_CONTEXT = "estest:mw_window_context";
-    private static final Montage CONTEXT_MONTAGE = montage("context", 2f, NotifyEvent.state(1, 0.1f, 0.8f, 0,
-            new com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify(INPUT_CONTEXT)));
+    private static final Montage CONTEXT_MONTAGE = montage(
+            "context",
+            2f,
+            NotifyEvent.state(
+                    1,
+                    0.1f,
+                    0.8f,
+                    0,
+                    new com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify(INPUT_CONTEXT)));
 
     private static final String COMMITTED_SWING = "estest:mw_committed_swing";
     private static final GameplayTag SWING_COMMITTED = GameplayTag.of("estest.mw.committed");
     /** A swing committed to 1.0 — a Tag Window, what a move queued behind it waits out — and dodged out of after. */
-    private static final Montage COMMITTED_SWING_MONTAGE = montage("committed_swing", 3f,
+    private static final Montage COMMITTED_SWING_MONTAGE = montage(
+            "committed_swing",
+            3f,
             NotifyEvent.state(1, 0f, 1f, 0, new TagWindowNotify(SWING_COMMITTED)),
             NotifyEvent.state(2, 1f, 2f, 1, new InterruptWindowNotify(List.of("estest.mw.dodge"))));
 
     private static ESAssets library() {
-        return ESGameTestHelpers.clipLibrary(ref -> "swing".equals(ref) ? constX("swing", "spine", 1f, 3f, false)
-                        : constX("idle", "spine", 0f, 1f, true), ref -> null,
+        return ESGameTestHelpers.clipLibrary(
+                ref -> "swing".equals(ref)
+                        ? constX("swing", "spine", 1f, 3f, false)
+                        : constX("idle", "spine", 0f, 1f, true),
+                ref -> null,
                 ref -> switch (ref) {
                     case LOCK -> LOCK_MONTAGE;
                     case WALK_OUT -> WALK_OUT_MONTAGE;
@@ -173,8 +214,12 @@ public final class MoveWindowsGameTest {
                 });
     }
 
-    private record Body(StudioEntity entity, AnimationBlueprintComponent blueprint, MovementComponent mover,
-                        Steer steer, AbilitySystemComponent system) {
+    private record Body(
+            StudioEntity entity,
+            AnimationBlueprintComponent blueprint,
+            MovementComponent mover,
+            Steer steer,
+            AbilitySystemComponent system) {
         MontagePlayer montages() {
             return blueprint.montages();
         }
@@ -192,8 +237,8 @@ public final class MoveWindowsGameTest {
         register();
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-        AnimationBlueprintComponent blueprint = ESGameTestHelpers.giveBlueprint(entity,
-                ESGameTestHelpers.montageSlotBlueprint("idle"), library(), root -> {
+        AnimationBlueprintComponent blueprint = ESGameTestHelpers.giveBlueprint(
+                entity, ESGameTestHelpers.montageSlotBlueprint("idle"), library(), root -> {
                     root.addComponent(new CharacterMovementComponent());
                     root.addComponent(new Steer());
                     root.addComponent(new AbilitySystemComponent());
@@ -242,26 +287,47 @@ public final class MoveWindowsGameTest {
         assertTrue(helper, "set up: it walks", body.entity().position().distanceTo(before) > 0.1);
 
         body.montages().play(LOCK_MONTAGE, LOCK, 1f, 0f, true);
-        until(helper, body, "the window opened", () -> body.mover().inputLocks().isLocked(CharacterIntentBlock.MOVE),
+        until(
+                helper,
+                body,
+                "the window opened",
+                () -> body.mover().inputLocks().isLocked(CharacterIntentBlock.MOVE),
                 10);
-        ticks(body, 2);   // the push it had already built goes
+        ticks(body, 2); // the push it had already built goes
         body.steer().jump = true;
         Vec3 held = body.entity().position();
         ticks(body, 4);
         Vec3 after = body.entity().position();
-        assertEq(helper, "⭐ it does not walk inside the window", 0.0,
-                Math.hypot(after.x - held.x, after.z - held.z), 0.02);
+        assertEq(
+                helper,
+                "⭐ it does not walk inside the window",
+                0.0,
+                Math.hypot(after.x - held.x, after.z - held.z),
+                0.02);
         assertEq(helper, "⭐ nor jump", held.y, after.y, 0.01);
 
-        until(helper, body, "the window closed", () -> !body.mover().inputLocks().isLocked(CharacterIntentBlock.MOVE),
+        until(
+                helper,
+                body,
+                "the window closed",
+                () -> !body.mover().inputLocks().isLocked(CharacterIntentBlock.MOVE),
                 12);
         double floor = body.entity().getY();
         Vec3 freed = body.entity().position();
         ticks(body, 3);
-        assertTrue(helper, "⭐ the walk comes back the tick it closes",
+        assertTrue(
+                helper,
+                "⭐ the walk comes back the tick it closes",
                 Math.hypot(body.x() - freed.x, body.z() - freed.z) > 0.1);
-        assertEq(helper, "⭐ but the jump held through it does not fire", floor, body.entity().getY(), 0.01);
-        assertTrue(helper, "it waits to be let go of",
+        assertEq(
+                helper,
+                "⭐ but the jump held through it does not fire",
+                floor,
+                body.entity().getY(),
+                0.01);
+        assertTrue(
+                helper,
+                "it waits to be let go of",
                 body.mover().inputLocks().isWaitingForRelease(CharacterIntentBlock.JUMP));
 
         body.steer().jump = false;
@@ -280,16 +346,22 @@ public final class MoveWindowsGameTest {
     @PrefixGameTestTemplate(false)
     public static void moveEndsTheAbilityOnceItsLockWindowHasPassed(GameTestHelper helper) {
         Body body = body(helper);
-        int handle = body.system().grantAbility(GameplayAbilities.define("estest:mw_swing", AbilitySettings.NONE,
-                () -> run -> {
-                }), 1);
+        int handle = body.system()
+                .grantAbility(GameplayAbilities.define("estest:mw_swing", AbilitySettings.NONE, () -> run -> {}), 1);
         assertTrue(helper, "set up: it starts", body.system().tryActivateAbility(handle));
         AbilityActivation run = body.system().activation(handle);
         body.system().playMontage(run, WALK_OUT, 1f, "", 0f);
         MontageInstance play = body.montages().activeInstance(WALK_OUT_MONTAGE);
-        assertTrue(helper, "set up: its montage plays", play != null && body.system().isAnimatingAbility(run));
+        assertTrue(
+                helper,
+                "set up: its montage plays",
+                play != null && body.system().isAnimatingAbility(run));
 
-        until(helper, body, "the window opened", () -> body.mover().inputLocks().isLocked(CharacterIntentBlock.MOVE),
+        until(
+                helper,
+                body,
+                "the window opened",
+                () -> body.mover().inputLocks().isLocked(CharacterIntentBlock.MOVE),
                 6);
         body.steer().forward = 1f;
         ticks(body, 2);
@@ -335,20 +407,35 @@ public final class MoveWindowsGameTest {
         body.steer().lookYaw = 90f;
         body.mover().state().yaw = 0f;
         ticks(body, 2);
-        assertEq(helper, "set up: looking away, it does not turn", 0f, body.mover().yaw(), EPS);
+        assertEq(
+                helper,
+                "set up: looking away, it does not turn",
+                0f,
+                body.mover().yaw(),
+                EPS);
 
         body.montages().play(TURN_MONTAGE, TURN, 1f, 0f, true);
         until(helper, body, "the window turned it", () -> Math.abs(body.mover().yaw()) > 1f, 10);
         float from = body.mover().yaw();
         ticks(body, 4);
-        assertEq(helper, "⭐ toward the look, at the window's 60°/s — 3° a tick", from + 12f, body.mover().yaw(), 0.5f);
+        assertEq(
+                helper,
+                "⭐ toward the look, at the window's 60°/s — 3° a tick",
+                from + 12f,
+                body.mover().yaw(),
+                0.5f);
         assertTrue(helper, "and the producer heard its facing was overruled", body.steer().overridden > 0);
 
         until(helper, body, "the window closed", () -> body.mover().turnOverride() == null, 14);
         ticks(body, 1);
         float closed = body.mover().yaw();
         ticks(body, 3);
-        assertEq(helper, "⭐ its own rules again: no facing asked, no turn", closed, body.mover().yaw(), EPS);
+        assertEq(
+                helper,
+                "⭐ its own rules again: no facing asked, no turn",
+                closed,
+                body.mover().yaw(),
+                EPS);
         helper.succeed();
     }
 
@@ -363,7 +450,7 @@ public final class MoveWindowsGameTest {
         Body body = body(helper);
         body.mover().settings().characterMovement().turningRate = -1f;
         body.steer().facesPush = true;
-        body.steer().strafe = 1f;   // hard left of where it faces
+        body.steer().strafe = 1f; // hard left of where it faces
         ticks(body, 3);
         body.steer().strafe = 0f;
         ticks(body, 2);
@@ -371,17 +458,26 @@ public final class MoveWindowsGameTest {
         assertTrue(helper, "set up: it faced its push and holds it — " + heading, Math.abs(heading) > 45f);
 
         body.steer().lookYaw = heading + 120f;
-        body.mover().pushTurnOverride(com.lowdragmc.entitystudio.core.movement.turn.TurnOverride.of(
-                TurnMode.CONTROL_ROTATION, -1f));
+        body.mover()
+                .pushTurnOverride(
+                        com.lowdragmc.entitystudio.core.movement.turn.TurnOverride.of(TurnMode.CONTROL_ROTATION, -1f));
         ticks(body, 3);
         float turned = body.mover().yaw();
-        assertEq(helper, "the override turned it to the look",
-                0f, com.lowdragmc.entitystudio.core.movement.MovementUtils.wrapDegrees(turned - heading - 120f), 1f);
+        assertEq(
+                helper,
+                "the override turned it to the look",
+                0f,
+                com.lowdragmc.entitystudio.core.movement.MovementUtils.wrapDegrees(turned - heading - 120f),
+                1f);
 
         body.mover().popTurnOverride(body.mover().turnOverride());
         ticks(body, 4);
-        assertEq(helper, "⭐ and once it is gone the body stays there, not back to the old push", turned,
-                body.mover().yaw(), 1f);
+        assertEq(
+                helper,
+                "⭐ and once it is gone the body stays there, not back to the old push",
+                turned,
+                body.mover().yaw(),
+                1f);
         helper.succeed();
     }
 
@@ -399,8 +495,8 @@ public final class MoveWindowsGameTest {
         body.mover().state().yaw = 0f;
         var locked = com.lowdragmc.entitystudio.core.movement.turn.TurnOverride.of(TurnMode.LOCKED, 0f);
         body.mover().pushTurnOverride(locked);
-        org.joml.Vector3f east = com.lowdragmc.entitystudio.core.movement.Orientation.forward(90f, 0f,
-                new org.joml.Vector3f());
+        org.joml.Vector3f east =
+                com.lowdragmc.entitystudio.core.movement.Orientation.forward(90f, 0f, new org.joml.Vector3f());
         for (int i = 0; i < 3; i++) {
             body.mover().setOrientationIntent(east);
             ticks(body, 1);
@@ -409,8 +505,13 @@ public final class MoveWindowsGameTest {
         body.mover().popTurnOverride(locked);
         body.mover().setOrientationIntent(east);
         ticks(body, 1);
-        assertEq(helper, "⭐ and turned once the override went", 90f,
-                com.lowdragmc.entitystudio.core.movement.MovementUtils.wrapDegrees(body.mover().yaw()), 0.5f);
+        assertEq(
+                helper,
+                "⭐ and turned once the override went",
+                90f,
+                com.lowdragmc.entitystudio.core.movement.MovementUtils.wrapDegrees(
+                        body.mover().yaw()),
+                0.5f);
         helper.succeed();
     }
 
@@ -425,15 +526,20 @@ public final class MoveWindowsGameTest {
         Body body = body(helper);
         body.mover().state().yaw = 0f;
         body.mover().inputLocks().lock(CharacterIntentBlock.MOVE, true);
-        body.mover().pushTurnOverride(com.lowdragmc.entitystudio.core.movement.turn.TurnOverride.of(
-                TurnMode.MOVEMENT, -1f));
-        body.steer().strafe = 1f;   // hard left of where it faces
+        body.mover()
+                .pushTurnOverride(
+                        com.lowdragmc.entitystudio.core.movement.turn.TurnOverride.of(TurnMode.MOVEMENT, -1f));
+        body.steer().strafe = 1f; // hard left of where it faces
         Vec3 from = body.entity().position();
         ticks(body, 3);
-        assertEq(helper, "⭐ turned to face its push", 90f,
-                Math.abs(com.lowdragmc.entitystudio.core.movement.MovementUtils.wrapDegrees(body.mover().yaw())), 1f);
-        assertEq(helper, "⭐ and did not walk", 0.0,
-                Math.hypot(body.x() - from.x, body.z() - from.z), 0.02);
+        assertEq(
+                helper,
+                "⭐ turned to face its push",
+                90f,
+                Math.abs(com.lowdragmc.entitystudio.core.movement.MovementUtils.wrapDegrees(
+                        body.mover().yaw())),
+                1f);
+        assertEq(helper, "⭐ and did not walk", 0.0, Math.hypot(body.x() - from.x, body.z() - from.z), 0.02);
         helper.succeed();
     }
 
@@ -446,11 +552,19 @@ public final class MoveWindowsGameTest {
     public static void aWindowHoldsOnlyTheBodiesItIsFor(GameTestHelper helper) {
         Body body = body(helper);
         body.montages().play(PLAYERS_ONLY_MONTAGE, PLAYERS_ONLY, 1f, 0f, true);
-        until(helper, body, "the not-player window opened",
-                () -> body.mover().inputLocks().isLocked(CharacterIntentBlock.JUMP), 8);
-        assertTrue(helper, "⭐ a player's turn window does not turn a body nobody steers",
+        until(
+                helper,
+                body,
+                "the not-player window opened",
+                () -> body.mover().inputLocks().isLocked(CharacterIntentBlock.JUMP),
+                8);
+        assertTrue(
+                helper,
+                "⭐ a player's turn window does not turn a body nobody steers",
                 body.mover().turnOverride() == null);
-        assertTrue(helper, "⭐ nor does a player's lock hold it",
+        assertTrue(
+                helper,
+                "⭐ nor does a player's lock hold it",
                 !body.mover().inputLocks().isLocked(CharacterIntentBlock.MOVE));
         helper.succeed();
     }
@@ -467,8 +581,10 @@ public final class MoveWindowsGameTest {
         body.montages().play(CONTEXT_MONTAGE, CONTEXT_SWING, 1f, 0f, true);
         MontageInstance play = body.montages().activeInstance(CONTEXT_MONTAGE);
         until(helper, body, "inside its window", () -> play.position() > 0.3f, 10);
-        assertTrue(helper, "⭐ no context asked for", !com.lowdragmc.entitystudio.runtime.input.MappingContexts
-                .isAdded(INPUT_CONTEXT));
+        assertTrue(
+                helper,
+                "⭐ no context asked for",
+                !com.lowdragmc.entitystudio.runtime.input.MappingContexts.isAdded(INPUT_CONTEXT));
         helper.succeed();
     }
 
@@ -477,8 +593,11 @@ public final class MoveWindowsGameTest {
     private static final String SWING = "estest:mw_swing_windows";
     private static final String PLAIN = "estest:mw_swing_plain";
     /** The recovery, 1.0–1.5 of a 2 s swing, may be dodged out of. */
-    private static final Montage SWING_MONTAGE = montage("swing_windows", 2f, NotifyEvent.state(1, 1.0f, 0.5f, 0,
-            new InterruptWindowNotify(List.of("estest.mw.dodge"))));
+    private static final Montage SWING_MONTAGE = montage(
+            "swing_windows",
+            2f,
+            NotifyEvent.state(1, 1.0f, 0.5f, 0, new InterruptWindowNotify(List.of("estest.mw.dodge"))));
+
     private static final Montage PLAIN_MONTAGE = montage("swing_plain", 2f);
 
     private static final String FIRM = "estest:mw_swing_firm";
@@ -486,19 +605,25 @@ public final class MoveWindowsGameTest {
      * A 1 s swing committed to its end — a window over the whole of it that lets in nothing here — blending out over
      * its last 0.3 s, as a parry's swing does over its last 0.15.
      */
-    private static final Montage FIRM_MONTAGE = ESGameTestHelpers.montageOf("swing_firm", "swing", 1f,
-            Montage.defaultSections(), new com.lowdragmc.entitystudio.core.montage.MontageBlend(0.3f,
-                    com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.LINEAR, ""), true,
+    private static final Montage FIRM_MONTAGE = ESGameTestHelpers.montageOf(
+            "swing_firm",
+            "swing",
+            1f,
+            Montage.defaultSections(),
+            new com.lowdragmc.entitystudio.core.montage.MontageBlend(
+                    0.3f, com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.LINEAR, ""),
+            true,
             NotifyEvent.state(1, 0f, 1f, 0, new InterruptWindowNotify(List.of("estest.mw.nothing"))));
 
     private static final String PARRIED = "estest:mw_swing_parried";
     /** A 2 s swing a parry may cut anywhere — and nothing else. */
-    private static final Montage PARRIED_MONTAGE = montage("swing_parried", 2f, NotifyEvent.state(1, 0f, 2f, 0,
-            new InterruptWindowNotify(List.of("estest.mw.parry"))));
+    private static final Montage PARRIED_MONTAGE = montage(
+            "swing_parried",
+            2f,
+            NotifyEvent.state(1, 0f, 2f, 0, new InterruptWindowNotify(List.of("estest.mw.parry"))));
 
     private static final ESAssets ABILITY_LIBRARY = ESGameTestHelpers.clipLibrary(
-            ref -> constX("swing", "spine", 1f, 3f, false), ref -> null,
-            ref -> switch (ref) {
+            ref -> constX("swing", "spine", 1f, 3f, false), ref -> null, ref -> switch (ref) {
                 case SWING -> SWING_MONTAGE;
                 case PLAIN -> PLAIN_MONTAGE;
                 case FIRM -> FIRM_MONTAGE;
@@ -519,11 +644,20 @@ public final class MoveWindowsGameTest {
     }
 
     private static AbilityDef ability(String name, String tag, List<String> cancels, float buffer) {
-        return GameplayAbilities.define("estest:mw_" + name, new AbilitySettings(
-                GameplayTagContainer.ofNames(List.of(tag)), null, null,
-                cancels.isEmpty() ? null : GameplayTagContainer.ofNames(cancels), null, "", "", null, null)
-                .withBufferSeconds(buffer), () -> run -> {
-        });
+        return GameplayAbilities.define(
+                "estest:mw_" + name,
+                new AbilitySettings(
+                                GameplayTagContainer.ofNames(List.of(tag)),
+                                null,
+                                null,
+                                cancels.isEmpty() ? null : GameplayTagContainer.ofNames(cancels),
+                                null,
+                                "",
+                                "",
+                                null,
+                                null)
+                        .withBufferSeconds(buffer),
+                () -> run -> {});
     }
 
     // ⚠️ Defined as each test asks, not in static fields: the Java ability registry is the running game's, and a
@@ -588,15 +722,21 @@ public final class MoveWindowsGameTest {
             int buff = system.grantAbility(buff(), 1);
 
             assertTrue(helper, "⭐ the swing's blow cannot be dodged out of", !system.tryActivateAbility(dodge));
-            assertTrue(helper, "it is the window that says so",
+            assertTrue(
+                    helper,
+                    "it is the window that says so",
                     system.internalTryActivateAbilityFailureTags().hasTagExact(failTag));
-            assertTrue(helper, "and the debugger reads why: " + system.whyNotActivate(dodge),
+            assertTrue(
+                    helper,
+                    "and the debugger reads why: " + system.whyNotActivate(dodge),
                     String.valueOf(system.whyNotActivate(dodge)).contains("window"));
             assertTrue(helper, "a buff, which cancels nothing, is not asked", system.tryActivateAbility(buff));
             assertTrue(helper, "and the attack runs on", attack.isActive());
 
             advance(system, 1.1f);
-            assertTrue(helper, "⭐ a hit reaction no window lists is refused even in the recovery",
+            assertTrue(
+                    helper,
+                    "⭐ a hit reaction no window lists is refused even in the recovery",
                     !system.tryActivateAbility(hit));
             assertTrue(helper, "⭐ the dodge it lists starts", system.tryActivateAbility(dodge));
             assertTrue(helper, "and cuts the attack short", !attack.isActive());
@@ -612,14 +752,18 @@ public final class MoveWindowsGameTest {
     public static void noWindowIsAsBeforeAndAnUncancellableRunAsksNothing(GameTestHelper helper) {
         AbilitySystemComponent plain = bare(new AbilitySystemComponent());
         AbilityActivation attack = swing(plain, PLAIN);
-        assertTrue(helper, "⭐ no window on it: the hit reaction cuts it at once",
+        assertTrue(
+                helper,
+                "⭐ no window on it: the hit reaction cuts it at once",
                 plain.tryActivateAbility(plain.grantAbility(hit(), 1)));
         assertTrue(helper, "and it is cut", !attack.isActive());
 
         AbilitySystemComponent firm = bare(new AbilitySystemComponent());
         AbilityActivation committed = swing(firm, SWING);
         committed.setCanBeCanceled(false);
-        assertTrue(helper, "a run that cannot be cancelled is not cancelled, so the window does not refuse",
+        assertTrue(
+                helper,
+                "a run that cannot be cancelled is not cancelled, so the window does not refuse",
                 firm.tryActivateAbility(firm.grantAbility(dodge(), 1)));
         assertTrue(helper, "and it runs on", committed.isActive());
         helper.succeed();
@@ -642,8 +786,10 @@ public final class MoveWindowsGameTest {
         advance(system, 0.6f);
         assertTrue(helper, "still in the blow: still waiting", system.hasBufferedStart() && attack.isActive());
         advance(system, 0.15f);
-        assertTrue(helper, "⭐ the recovery opened: it came out", system.activation(dodge) != null
-                && system.activation(dodge).isActive());
+        assertTrue(
+                helper,
+                "⭐ the recovery opened: it came out",
+                system.activation(dodge) != null && system.activation(dodge).isActive());
         assertTrue(helper, "and cut the attack short", !attack.isActive());
         assertTrue(helper, "nothing waits any more", !system.hasBufferedStart());
 
@@ -656,7 +802,10 @@ public final class MoveWindowsGameTest {
         advance(brief, 0.4f);
         assertTrue(helper, "⭐ its 0.2 s ran out", !brief.hasBufferedStart());
         advance(brief, 0.5f);
-        assertTrue(helper, "and it never came out", brief.activation(short_) == null || !brief.activation(short_).isActive());
+        assertTrue(
+                helper,
+                "and it never came out",
+                brief.activation(short_) == null || !brief.activation(short_).isActive());
         assertTrue(helper, "the attack ran on", second.isActive());
         helper.succeed();
     }
@@ -672,17 +821,22 @@ public final class MoveWindowsGameTest {
     public static void aPlayBlendingOutAtItsEndStillSaysWhoMayCutIt(GameTestHelper helper) {
         AbilitySystemComponent system = bare(new AbilitySystemComponent());
         AbilityActivation attack = swing(system, FIRM);
-        int dodge = system.grantAbility(ability("patient_dodge", "estest.mw.dodge", List.of("estest.mw.attack"), 3f),
-                1);
-        assertTrue(helper, "pressed in the swing: waits", !system.tryActivateAbility(dodge) && system.hasBufferedStart());
+        int dodge =
+                system.grantAbility(ability("patient_dodge", "estest.mw.dodge", List.of("estest.mw.attack"), 3f), 1);
+        assertTrue(
+                helper, "pressed in the swing: waits", !system.tryActivateAbility(dodge) && system.hasBufferedStart());
         advance(system, 0.85f);
         MontageInstance play = attack.currentMontagePlay();
-        assertTrue(helper, "set up: the swing blending out at its end", play != null && play.isStopped()
-                && !play.isInterrupted());
+        assertTrue(
+                helper,
+                "set up: the swing blending out at its end",
+                play != null && play.isStopped() && !play.isInterrupted());
         assertTrue(helper, "⭐ still waiting as it blends out", system.hasBufferedStart() && attack.isActive());
         advance(system, 0.3f);
-        assertTrue(helper, "⭐ the play over: the dodge came out", system.activation(dodge) != null
-                && system.activation(dodge).isActive());
+        assertTrue(
+                helper,
+                "⭐ the play over: the dodge came out",
+                system.activation(dodge) != null && system.activation(dodge).isActive());
         helper.succeed();
     }
 
@@ -697,25 +851,45 @@ public final class MoveWindowsGameTest {
     public static void aPressWaitingForAWindowIsNotTriedWhileAnotherRunStarts(GameTestHelper helper) {
         AbilitySystemComponent system = bare(new AbilitySystemComponent());
         swing(system, PARRIED);
-        int move = system.grantAbility(ability("waiting_move", "estest.mw.move",
-                List.of("estest.mw.attack", "estest.mw.parry"), 3f), 1);
-        int parry = system.grantAbility(GameplayAbilities.define("estest:mw_parry", new AbilitySettings(
-                GameplayTagContainer.ofNames(List.of("estest.mw.parry")), null, null,
-                GameplayTagContainer.ofNames(List.of("estest.mw.attack")), null, "", "", null, null), () -> run -> {
-                    // its place in the queue, then its play — what a parry's graph does
-                    run.system().addLooseTag(GameplayTag.of("estest.mw.parry_waiting"));
-                    run.system().playMontage(run, FIRM, 1f, "", 0f);
-                }), 1);
+        int move = system.grantAbility(
+                ability("waiting_move", "estest.mw.move", List.of("estest.mw.attack", "estest.mw.parry"), 3f), 1);
+        int parry = system.grantAbility(
+                GameplayAbilities.define(
+                        "estest:mw_parry",
+                        new AbilitySettings(
+                                GameplayTagContainer.ofNames(List.of("estest.mw.parry")),
+                                null,
+                                null,
+                                GameplayTagContainer.ofNames(List.of("estest.mw.attack")),
+                                null,
+                                "",
+                                "",
+                                null,
+                                null),
+                        () -> run -> {
+                            // its place in the queue, then its play — what a parry's graph does
+                            run.system().addLooseTag(GameplayTag.of("estest.mw.parry_waiting"));
+                            run.system().playMontage(run, FIRM, 1f, "", 0f);
+                        }),
+                1);
         advance(system, 0.3f);
-        assertTrue(helper, "the move pressed in the blow waits", !system.tryActivateAbility(move)
-                && system.hasBufferedStart());
+        assertTrue(
+                helper,
+                "the move pressed in the blow waits",
+                !system.tryActivateAbility(move) && system.hasBufferedStart());
         assertTrue(helper, "the parry cuts the attack", system.tryActivateAbility(parry));
-        assertTrue(helper, "⭐ and is not cut by the waiting move as it starts", system.activation(parry) != null
-                && system.activation(parry).isActive());
+        assertTrue(
+                helper,
+                "⭐ and is not cut by the waiting move as it starts",
+                system.activation(parry) != null && system.activation(parry).isActive());
         advance(system, 0.1f);
-        assertTrue(helper, "⭐ the move waits for the parry's swing", system.hasBufferedStart()
-                && system.activation(parry).isActive()
-                && (system.activation(move) == null || !system.activation(move).isActive()));
+        assertTrue(
+                helper,
+                "⭐ the move waits for the parry's swing",
+                system.hasBufferedStart()
+                        && system.activation(parry).isActive()
+                        && (system.activation(move) == null
+                                || !system.activation(move).isActive()));
         helper.succeed();
     }
 
@@ -735,8 +909,10 @@ public final class MoveWindowsGameTest {
 
         /** How many requests it sent since the swing. */
         long requests() {
-            return client.told.stream().skip(asked)
-                    .filter(said -> said.startsWith("try ") || said.startsWith("wait ")).count();
+            return client.told.stream()
+                    .skip(asked)
+                    .filter(said -> said.startsWith("try ") || said.startsWith("wait "))
+                    .count();
         }
 
         AbilityActivation dodged() {
@@ -766,22 +942,33 @@ public final class MoveWindowsGameTest {
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aWaitingPressOnThePlayersClientIsSentAtOnceAndPredictedWhenItsWindowOpens(GameTestHelper helper) {
+    public static void aWaitingPressOnThePlayersClientIsSentAtOnceAndPredictedWhenItsWindowOpens(
+            GameTestHelper helper) {
         ClientSwing swing = clientInTheBlow(waitingDodge());
         AbilityCopies.Telling client = swing.client();
         assertTrue(helper, "pressed in the blow: not now", !client.tryActivateAbility(swing.dodge()));
         assertTrue(helper, "⭐ waiting on the client", client.hasBufferedStart());
         int sent = swing.lastSent();
-        assertTrue(helper, "⭐ and the server told at once that it waits, under a key of its own — " + client.told,
+        assertTrue(
+                helper,
+                "⭐ and the server told at once that it waits, under a key of its own — " + client.told,
                 swing.requests() == 1 && sent > 0 && client.told.contains("wait " + sent));
 
         advance(client, 0.85f);
         AbilityActivation dodged = swing.dodged();
         assertTrue(helper, "⭐ the recovery opened here: it came out", dodged != null && dodged.isActive());
-        assertEq(helper, "⭐ predicted under the key it was sent with", sent, dodged.activationKey().current());
+        assertEq(
+                helper,
+                "⭐ predicted under the key it was sent with",
+                sent,
+                dodged.activationKey().current());
         assertTrue(helper, "⭐ and not asked for again — " + client.told, swing.requests() == 1);
-        assertTrue(helper, "and it cut the attack short, telling the server so — " + client.told,
-                !swing.attack().isActive() && client.told.contains("cancel " + swing.attack().activationKey().current()));
+        assertTrue(
+                helper,
+                "and it cut the attack short, telling the server so — " + client.told,
+                !swing.attack().isActive()
+                        && client.told.contains(
+                                "cancel " + swing.attack().activationKey().current()));
         helper.succeed();
     }
 
@@ -798,19 +985,31 @@ public final class MoveWindowsGameTest {
         int key = led.lastSent();
         led.client().clientActivateAbilitySucceed(led.dodge(), new PredictionKey(key, 0, false), null);
         AbilityActivation followed = led.dodged();
-        assertTrue(helper, "⭐ let in there: it starts here at once, in the blow, under its key",
-                followed != null && followed.isActive() && followed.activationKey().current() == key);
+        assertTrue(
+                helper,
+                "⭐ let in there: it starts here at once, in the blow, under its key",
+                followed != null
+                        && followed.isActive()
+                        && followed.activationKey().current() == key);
         assertTrue(helper, "and is confirmed", followed.mode() == AbilityActivation.ActivationMode.CONFIRMED);
-        assertTrue(helper, "nothing waits, nothing asked again — " + led.client().told,
+        assertTrue(
+                helper,
+                "nothing waits, nothing asked again — " + led.client().told,
                 !led.client().hasBufferedStart() && led.requests() == 1);
         assertTrue(helper, "and the attack is cut", !led.attack().isActive());
 
         ClientSwing refused = clientInTheBlow(waitingDodge());
         refused.client().tryActivateAbility(refused.dodge());
         refused.client().clientActivateAbilityFailed(refused.dodge(), refused.lastSent());
-        assertTrue(helper, "⭐ refused there: it waits here no longer", !refused.client().hasBufferedStart());
+        assertTrue(
+                helper,
+                "⭐ refused there: it waits here no longer",
+                !refused.client().hasBufferedStart());
         advance(refused.client(), 0.85f);
-        assertTrue(helper, "and never comes out", refused.dodged() == null || !refused.dodged().isActive());
+        assertTrue(
+                helper,
+                "and never comes out",
+                refused.dodged() == null || !refused.dodged().isActive());
         assertTrue(helper, "the attack ran on", refused.attack().isActive());
 
         ClientSwing late = clientInTheBlow(briefDodge());
@@ -819,14 +1018,20 @@ public final class MoveWindowsGameTest {
         advance(late.client(), 0.3f);
         assertTrue(helper, "set up: its 0.2 s ran out here", !late.client().hasBufferedStart());
         late.client().clientActivateAbilitySucceed(late.dodge(), new PredictionKey(lateKey, 0, false), null);
-        assertTrue(helper, "⭐ let in there all the same: it follows", late.dodged() != null
-                && late.dodged().isActive() && late.dodged().activationKey().current() == lateKey);
+        assertTrue(
+                helper,
+                "⭐ let in there all the same: it follows",
+                late.dodged() != null
+                        && late.dodged().isActive()
+                        && late.dodged().activationKey().current() == lateKey);
 
         ClientSwing dropped = clientInTheBlow(waitingDodge());
         dropped.client().tryActivateAbility(dropped.dodge());
         int droppedKey = dropped.lastSent();
         dropped.client().clearBufferedStart();
-        assertTrue(helper, "⭐ given up here: the server holding it is told to let it go — " + dropped.client().told,
+        assertTrue(
+                helper,
+                "⭐ given up here: the server holding it is told to let it go — " + dropped.client().told,
                 dropped.client().told.contains("cancel " + droppedKey));
         helper.succeed();
     }
@@ -846,16 +1051,24 @@ public final class MoveWindowsGameTest {
         int dodge = server.grantAbility(waitingDodge(), 1);
         advance(server, 0.5f);
         server.serverWaitToActivateAbility(dodge, new PredictionKey(32, 0, false), null);
-        assertTrue(helper, "⭐ half a second short: held, not answered — " + server.told, server.hasBufferedStart()
-                && !server.told.contains("failed 32") && !server.told.contains("succeed 32"));
+        assertTrue(
+                helper,
+                "⭐ half a second short: held, not answered — " + server.told,
+                server.hasBufferedStart() && !server.told.contains("failed 32") && !server.told.contains("succeed 32"));
         assertTrue(helper, "⭐ nor acknowledged", !server.isAcknowledged(32));
         advance(server, 0.35f);
-        assertTrue(helper, "⭐ 0.15 s short: still held — no lead counted for one the client waits on — " + server.told,
+        assertTrue(
+                helper,
+                "⭐ 0.15 s short: still held — no lead counted for one the client waits on — " + server.told,
                 server.hasBufferedStart() && !server.told.contains("succeed 32"));
         advance(server, 0.2f);
         AbilityActivation run = server.activation(dodge);
-        assertTrue(helper, "⭐ the recovery opened here: started under the client's key — " + server.told,
-                run != null && run.isActive() && run.activationKey().current() == 32
+        assertTrue(
+                helper,
+                "⭐ the recovery opened here: started under the client's key — " + server.told,
+                run != null
+                        && run.isActive()
+                        && run.activationKey().current() == 32
                         && server.told.contains("succeed 32"));
         assertTrue(helper, "and acknowledged", server.isAcknowledged(32));
         assertTrue(helper, "it cut the attack short", !attack.isActive());
@@ -865,17 +1078,21 @@ public final class MoveWindowsGameTest {
         int startedDodge = started.grantAbility(waitingDodge(), 1);
         advance(started, 0.85f);
         started.serverTryActivateAbility(startedDodge, true, new PredictionKey(37, 0, false), null);
-        assertTrue(helper, "⭐ one the client started, 0.15 s short: its lead counted, started at once — "
-                + started.told, started.told.contains("succeed 37") && !started.hasBufferedStart());
+        assertTrue(
+                helper,
+                "⭐ one the client started, 0.15 s short: its lead counted, started at once — " + started.told,
+                started.told.contains("succeed 37") && !started.hasBufferedStart());
 
         AbilityCopies.Answering beyond = bare(new AbilityCopies.Answering());
         clientsSwingOn(beyond, 38);
         int beyondDodge = beyond.grantAbility(waitingDodge(), 1);
         advance(beyond, 0.5f);
         beyond.serverTryActivateAbility(beyondDodge, true, new PredictionKey(39, 0, false), null);
-        assertTrue(helper, "⭐ one the client started half a second short, beyond its lead: refused as Unreal's, not held "
-                + "— the client runs it already — " + beyond.told, beyond.told.contains("failed 39")
-                && !beyond.hasBufferedStart() && beyond.isAcknowledged(39));
+        assertTrue(
+                helper,
+                "⭐ one the client started half a second short, beyond its lead: refused as Unreal's, not held "
+                        + "— the client runs it already — " + beyond.told,
+                beyond.told.contains("failed 39") && !beyond.hasBufferedStart() && beyond.isAcknowledged(39));
 
         AbilityCopies.Answering brief = bare(new AbilityCopies.Answering());
         AbilityActivation briefAttack = clientsSwingOn(brief, 41);
@@ -884,11 +1101,16 @@ public final class MoveWindowsGameTest {
         brief.serverWaitToActivateAbility(briefDodge, new PredictionKey(42, 0, false), null);
         assertTrue(helper, "set up: held", brief.hasBufferedStart());
         advance(brief, 0.35f);
-        assertTrue(helper, "⭐ its 0.2 s ran out: refused then, and acknowledged — " + brief.told,
+        assertTrue(
+                helper,
+                "⭐ its 0.2 s ran out: refused then, and acknowledged — " + brief.told,
                 !brief.hasBufferedStart() && brief.told.contains("failed 42") && brief.isAcknowledged(42));
         advance(brief, 0.5f);
-        assertTrue(helper, "and it never started", brief.activation(briefDodge) == null
-                || !brief.activation(briefDodge).isActive());
+        assertTrue(
+                helper,
+                "and it never started",
+                brief.activation(briefDodge) == null
+                        || !brief.activation(briefDodge).isActive());
         assertTrue(helper, "the attack ran on", briefAttack.isActive());
 
         AbilityCopies.Answering letGo = bare(new AbilityCopies.Answering());
@@ -897,7 +1119,9 @@ public final class MoveWindowsGameTest {
         advance(letGo, 0.3f);
         letGo.serverWaitToActivateAbility(letGoDodge, new PredictionKey(52, 0, false), null);
         letGo.serverCancelAbility(letGoDodge, new PredictionKey(52, 0, false));
-        assertTrue(helper, "⭐ let go by its client: answered and acknowledged at once — " + letGo.told,
+        assertTrue(
+                helper,
+                "⭐ let go by its client: answered and acknowledged at once — " + letGo.told,
                 !letGo.hasBufferedStart() && letGo.told.contains("failed 52") && letGo.isAcknowledged(52));
         helper.succeed();
     }
@@ -921,14 +1145,21 @@ public final class MoveWindowsGameTest {
         advance(server, 0.5f);
         server.serverWaitToActivateAbility(dodge, new PredictionKey(72, 0, false), null);
         server.serverTryActivateAbility(buff, true, new PredictionKey(73, 0, false), null);
-        assertTrue(helper, "⭐ the buff asked meanwhile starts at once — " + server.told,
+        assertTrue(
+                helper,
+                "⭐ the buff asked meanwhile starts at once — " + server.told,
                 server.told.contains("succeed 73") && began.equals(List.of(buff)));
         server.serverWaitToActivateAbility(leap, new PredictionKey(74, 0, false), null);
-        assertTrue(helper, "⭐ a second press that waits is held beside the first, which is not pushed out — "
-                + server.told, !server.told.contains("failed 72") && !server.told.contains("failed 74"));
+        assertTrue(
+                helper,
+                "⭐ a second press that waits is held beside the first, which is not pushed out — " + server.told,
+                !server.told.contains("failed 72") && !server.told.contains("failed 74"));
         advance(server, 0.55f);
-        assertTrue(helper, "⭐ the recovery opened: the dodge, then the leap — " + began + " " + server.told,
-                began.equals(List.of(buff, dodge, leap)) && server.told.contains("succeed 72")
+        assertTrue(
+                helper,
+                "⭐ the recovery opened: the dodge, then the leap — " + began + " " + server.told,
+                began.equals(List.of(buff, dodge, leap))
+                        && server.told.contains("succeed 72")
                         && server.told.contains("succeed 74"));
         assertTrue(helper, "nothing held now", !server.hasBufferedStart());
         helper.succeed();
@@ -952,7 +1183,9 @@ public final class MoveWindowsGameTest {
         assertTrue(helper, "set up: held", server.hasBufferedStart() && !server.isAcknowledged(82));
         PredictionKey key = new PredictionKey(82, 0, false);
         server.serverEndAbility(dodge, key, key);
-        assertTrue(helper, "⭐ started on hearing the client's end, before the window here — " + server.told,
+        assertTrue(
+                helper,
+                "⭐ started on hearing the client's end, before the window here — " + server.told,
                 began.equals(List.of(dodge)) && server.told.contains("succeed 82") && !server.hasBufferedStart());
         assertTrue(helper, "⭐ cutting the attack, as the client's did", !attack.isActive());
         assertTrue(helper, "and acknowledged once answered", server.isAcknowledged(82));
@@ -963,8 +1196,17 @@ public final class MoveWindowsGameTest {
 
     /** An attack whose own body plays the swing — on whichever side starts it. */
     private static AbilityDef playingAttack() {
-        return GameplayAbilities.define("estest:mw_playing_attack", new AbilitySettings(
-                        GameplayTagContainer.ofNames(List.of("estest.mw.attack")), null, null, null, null, "", "", null,
+        return GameplayAbilities.define(
+                "estest:mw_playing_attack",
+                new AbilitySettings(
+                        GameplayTagContainer.ofNames(List.of("estest.mw.attack")),
+                        null,
+                        null,
+                        null,
+                        null,
+                        "",
+                        "",
+                        null,
                         null),
                 () -> run -> run.system().playMontage(run, SWING, 1f, "", 0f));
     }
@@ -1013,19 +1255,31 @@ public final class MoveWindowsGameTest {
         assertTrue(helper, "set up: the attack starts on the client", link.client.tryActivateAbility(attack));
         advance(link, 0.3f);
         assertTrue(helper, "set up: and on the server", running(link.server, attack));
-        assertTrue(helper, "pressed in the blow: it waits", !link.client.tryActivateAbility(dodge)
-                && link.client.hasBufferedStart());
+        assertTrue(
+                helper,
+                "pressed in the blow: it waits",
+                !link.client.tryActivateAbility(dodge) && link.client.hasBufferedStart());
         advance(link, 0.4f);
-        assertTrue(helper, "⭐ held on the server, unanswered — " + link.toClient, link.server.hasBufferedStart()
-                && link.toClient.stream().noneMatch(said -> said.startsWith("failed")));
+        assertTrue(
+                helper,
+                "⭐ held on the server, unanswered — " + link.toClient,
+                link.server.hasBufferedStart() && link.toClient.stream().noneMatch(said -> said.startsWith("failed")));
         advance(link, 0.7f);
         AbilityActivation here = link.client.activation(dodge);
         AbilityActivation there = link.server.activation(dodge);
-        assertTrue(helper, "⭐ the dodge runs on both sides", here != null && here.isActive()
-                && there != null && there.isActive());
-        assertEq(helper, "⭐ under one key", here.activationKey().current(), there.activationKey().current());
+        assertTrue(
+                helper,
+                "⭐ the dodge runs on both sides",
+                here != null && here.isActive() && there != null && there.isActive());
+        assertEq(
+                helper,
+                "⭐ under one key",
+                here.activationKey().current(),
+                there.activationKey().current());
         assertTrue(helper, "confirmed here", here.mode() == AbilityActivation.ActivationMode.CONFIRMED);
-        assertTrue(helper, "nobody refused — " + link.toClient,
+        assertTrue(
+                helper,
+                "nobody refused — " + link.toClient,
                 link.toClient.stream().noneMatch(said -> said.startsWith("failed")));
         assertTrue(helper, "the attack cut on both", !running(link.client, attack) && !running(link.server, attack));
         helper.succeed();
@@ -1056,15 +1310,19 @@ public final class MoveWindowsGameTest {
             advance(link, 0.05f);
         }
         assertTrue(helper, "set up: the dodge came out here", running(link.client, dodge));
-        assertTrue(helper, "set up: the server still holds it", link.server.hasBufferedStart()
-                && !running(link.server, dodge));
+        assertTrue(
+                helper,
+                "set up: the server still holds it",
+                link.server.hasBufferedStart() && !running(link.server, dodge));
         List<Integer> began = new java.util.ArrayList<>();
         link.server.onAbilityActivated(run -> began.add(run.spec().handle()));
         int dodgeKey = link.client.activation(dodge).activationKey().current();
         assertTrue(helper, "pressed right after: the leap starts here at once", link.client.tryActivateAbility(leap));
         advance(link, 0.5f);
         assertTrue(helper, "⭐ the dodge was not refused — " + link.toClient, !link.toldClient("failed", dodgeKey));
-        assertTrue(helper, "⭐ both started on the server, once each — " + began,
+        assertTrue(
+                helper,
+                "⭐ both started on the server, once each — " + began,
                 began.size() == 2 && began.containsAll(List.of(dodge, leap)));
         assertTrue(helper, "and the dodge still runs here", running(link.client, dodge));
         helper.succeed();
@@ -1084,16 +1342,28 @@ public final class MoveWindowsGameTest {
 
     /** A dodge the server runs (Server Initiated), asked for by the player's client — Unreal's way: no prediction. */
     private static AbilityDef serverDodge(float buffer) {
-        return GameplayAbilities.define("estest:mw_server_dodge_" + (buffer > 0f ? "waits" : "not"),
-                new AbilitySettings(GameplayTagContainer.ofNames(List.of("estest.mw.dodge")), null, null,
-                        GameplayTagContainer.ofNames(List.of("estest.mw.attack")), null, "", "", null, null,
-                        new com.lowdragmc.entitystudio.core.ability.AbilityNetSettings(
-                                com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.SERVER_INITIATED,
-                                com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy.CLIENT_OR_SERVER,
-                                true, false, false,
-                                com.lowdragmc.entitystudio.core.ability.InstancingPolicy.INSTANCED_PER_EXECUTION))
-                        .withBufferSeconds(buffer), () -> run -> {
-                });
+        return GameplayAbilities.define(
+                "estest:mw_server_dodge_" + (buffer > 0f ? "waits" : "not"),
+                new AbilitySettings(
+                                GameplayTagContainer.ofNames(List.of("estest.mw.dodge")),
+                                null,
+                                null,
+                                GameplayTagContainer.ofNames(List.of("estest.mw.attack")),
+                                null,
+                                "",
+                                "",
+                                null,
+                                null,
+                                new com.lowdragmc.entitystudio.core.ability.AbilityNetSettings(
+                                        com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.SERVER_INITIATED,
+                                        com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy.CLIENT_OR_SERVER,
+                                        true,
+                                        false,
+                                        false,
+                                        com.lowdragmc.entitystudio.core.ability.InstancingPolicy
+                                                .INSTANCED_PER_EXECUTION))
+                        .withBufferSeconds(buffer),
+                () -> run -> {});
     }
 
     /**
@@ -1107,14 +1377,19 @@ public final class MoveWindowsGameTest {
         ClientSwing swing = clientInTheBlow(serverDodge(1f));
         AbilityCopies.Telling client = swing.client();
         assertTrue(helper, "pressed in the blow: sent", client.tryActivateAbility(swing.dodge()));
-        assertTrue(helper, "⭐ at once, with no key, as one that waits — the server runs it — " + client.told,
-                client.told.size() == swing.asked() + 1 && client.told.get(swing.asked()).equals("wait 0"));
+        assertTrue(
+                helper,
+                "⭐ at once, with no key, as one that waits — the server runs it — " + client.told,
+                client.told.size() == swing.asked() + 1
+                        && client.told.get(swing.asked()).equals("wait 0"));
         assertTrue(helper, "⭐ and nothing waits here", !client.hasBufferedStart());
         advance(client, 0.85f);
         assertEq(helper, "nor is it sent again as the window opens", swing.asked() + 1, client.told.size());
 
         ClientSwing plain = clientInTheBlow(serverDodge(0f));
-        assertTrue(helper, "⭐ one that does not wait: refused here, nothing sent — " + plain.client().told,
+        assertTrue(
+                helper,
+                "⭐ one that does not wait: refused here, nothing sent — " + plain.client().told,
                 !plain.client().tryActivateAbility(plain.dodge()) && plain.requests() == 0);
         helper.succeed();
     }
@@ -1131,17 +1406,24 @@ public final class MoveWindowsGameTest {
         int dodge = server.grantAbility(serverDodge(1f), 1);
         advance(server, 0.5f);
         server.serverWaitToActivateAbility(dodge, new PredictionKey(0, 0, false), null);
-        assertTrue(helper, "⭐ half a second short: held, not refused — " + server.told,
+        assertTrue(
+                helper,
+                "⭐ half a second short: held, not refused — " + server.told,
                 server.hasBufferedStart() && !server.told.contains("failed 0"));
         server.serverWaitToActivateAbility(dodge, new PredictionKey(0, 0, false), null);
-        assertTrue(helper, "⭐ pressed again: the newest replaces it — no key lets the client take one back — "
-                + server.told, server.told.stream().filter("failed 0"::equals).count() == 1
-                && server.hasBufferedStart());
+        assertTrue(
+                helper,
+                "⭐ pressed again: the newest replaces it — no key lets the client take one back — " + server.told,
+                server.told.stream().filter("failed 0"::equals).count() == 1 && server.hasBufferedStart());
         advance(server, 0.55f);
         AbilityActivation run = server.activation(dodge);
-        assertTrue(helper, "⭐ the recovery opened here: it runs, once — " + server.told, run != null && run.isActive()
-                && server.told.stream().filter("failed 0"::equals).count() == 1
-                && server.activations(dodge).size() == 1);
+        assertTrue(
+                helper,
+                "⭐ the recovery opened here: it runs, once — " + server.told,
+                run != null
+                        && run.isActive()
+                        && server.told.stream().filter("failed 0"::equals).count() == 1
+                        && server.activations(dodge).size() == 1);
         assertTrue(helper, "and cut the attack short", !attack.isActive());
 
         AbilityCopies.Answering early = bare(new AbilityCopies.Answering());
@@ -1150,8 +1432,10 @@ public final class MoveWindowsGameTest {
         advance(early, 0.85f);
         early.serverTryActivateAbility(earlyDodge, true, new PredictionKey(0, 0, false), null);
         AbilityActivation now = early.activation(earlyDodge);
-        assertTrue(helper, "⭐ asked to start, 0.15 s short, within the allowance: it runs at once — "
-                + early.told, now != null && now.isActive());
+        assertTrue(
+                helper,
+                "⭐ asked to start, 0.15 s short, within the allowance: it runs at once — " + early.told,
+                now != null && now.isActive());
         helper.succeed();
     }
 
@@ -1183,8 +1467,9 @@ public final class MoveWindowsGameTest {
         AbilityActivation attack = system.activation(attackHandle);
         system.playMontage(attack, COMMITTED_SWING, 1f, "", 0f);
         MontageInstance play = body.montages().activeInstance(COMMITTED_SWING_MONTAGE);
-        boolean[] heard = new boolean[2];   // heard the committed part end; the dodge was running when it did
-        system.addTagListener(SWING_COMMITTED,
+        boolean[] heard = new boolean[2]; // heard the committed part end; the dodge was running when it did
+        system.addTagListener(
+                SWING_COMMITTED,
                 com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
                 (tag, now, was) -> {
                     if (now == 0) {
@@ -1196,8 +1481,12 @@ public final class MoveWindowsGameTest {
         until(helper, body, "near the end of the committed part", () -> play.position() > 0.85f, 30);
         if (asAClientsRequest) {
             system.serverWaitToActivateAbility(dodge, new PredictionKey(61, 0, false), null);
-            assertTrue(helper, "asked now: it is held", system.hasBufferedStart()
-                    && (system.activation(dodge) == null || !system.activation(dodge).isActive()));
+            assertTrue(
+                    helper,
+                    "asked now: it is held",
+                    system.hasBufferedStart()
+                            && (system.activation(dodge) == null
+                                    || !system.activation(dodge).isActive()));
         } else {
             assertTrue(helper, "pressed now: it waits", !system.tryActivateAbility(dodge) && system.hasBufferedStart());
         }
@@ -1239,12 +1528,16 @@ public final class MoveWindowsGameTest {
 
         montagesOf(server).advance(0.5f);
         server.serverTryActivateAbility(dodge, true, new PredictionKey(12, 0, false), null);
-        assertTrue(helper, "⭐ half a second short of the window: refused — " + server.told,
+        assertTrue(
+                helper,
+                "⭐ half a second short of the window: refused — " + server.told,
                 server.told.contains("failed 12"));
 
         montagesOf(server).advance(0.35f);
         server.serverTryActivateAbility(dodge, true, new PredictionKey(13, 0, false), null);
-        assertTrue(helper, "⭐ 0.15 s short, within the slack: started — " + server.told,
+        assertTrue(
+                helper,
+                "⭐ 0.15 s short, within the slack: started — " + server.told,
                 server.told.contains("succeed 13"));
         helper.succeed();
     }
@@ -1265,19 +1558,33 @@ public final class MoveWindowsGameTest {
                 com.lowdragmc.entitystudio.core.notify.NotifySource.CLIP,
                 com.lowdragmc.entitystudio.core.notify.NotifyKind.STATE);
         var contextWindow = com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify.TYPE;
-        assertTrue(helper, "a montage offers all five", onMontage.containsAll(List.of(InputLockWindowNotify.TYPE,
-                TurnWindowNotify.TYPE, InterruptWindowNotify.TYPE, ComboWindowNotify.TYPE, contextWindow)));
-        assertTrue(helper, "a clip the lock, the turn, the combo and the input context", onClip.containsAll(List.of(
-                InputLockWindowNotify.TYPE, TurnWindowNotify.TYPE, ComboWindowNotify.TYPE, contextWindow)));
+        assertTrue(
+                helper,
+                "a montage offers all five",
+                onMontage.containsAll(List.of(
+                        InputLockWindowNotify.TYPE,
+                        TurnWindowNotify.TYPE,
+                        InterruptWindowNotify.TYPE,
+                        ComboWindowNotify.TYPE,
+                        contextWindow)));
+        assertTrue(
+                helper,
+                "a clip the lock, the turn, the combo and the input context",
+                onClip.containsAll(List.of(
+                        InputLockWindowNotify.TYPE, TurnWindowNotify.TYPE, ComboWindowNotify.TYPE, contextWindow)));
         assertTrue(helper, "⭐ but not the interruptible window", !onClip.contains(InterruptWindowNotify.TYPE));
         var cancelPoint = com.lowdragmc.entitystudio.runtime.notify.ComboCancelPointNotify.TYPE;
-        assertTrue(helper, "⭐ a combo move's cancel point: a marker on a montage, and on no clip",
+        assertTrue(
+                helper,
+                "⭐ a combo move's cancel point: a marker on a montage, and on no clip",
                 com.lowdragmc.entitystudio.core.notify.NotifyTypes.placeable(
-                        com.lowdragmc.entitystudio.core.notify.NotifySource.MONTAGE,
-                        com.lowdragmc.entitystudio.core.notify.NotifyKind.INSTANT).contains(cancelPoint)
+                                        com.lowdragmc.entitystudio.core.notify.NotifySource.MONTAGE,
+                                        com.lowdragmc.entitystudio.core.notify.NotifyKind.INSTANT)
+                                .contains(cancelPoint)
                         && !com.lowdragmc.entitystudio.core.notify.NotifyTypes.placeable(
-                        com.lowdragmc.entitystudio.core.notify.NotifySource.CLIP,
-                        com.lowdragmc.entitystudio.core.notify.NotifyKind.INSTANT).contains(cancelPoint));
+                                        com.lowdragmc.entitystudio.core.notify.NotifySource.CLIP,
+                                        com.lowdragmc.entitystudio.core.notify.NotifyKind.INSTANT)
+                                .contains(cancelPoint));
         helper.succeed();
     }
 
@@ -1290,14 +1597,27 @@ public final class MoveWindowsGameTest {
         AbilitySettings settings = AbilitySettings.NONE.withBufferSeconds(0.35f);
         AbilitySettings back = AbilityCodec.readSettings(AbilityCodec.writeSettings(settings));
         assertEq(helper, "it came back", 0.35f, back.bufferSeconds(), 1e-6f);
-        assertTrue(helper, "and survives the other withers", back.withNet(back.net()).buffers()
-                && back.withTriggers(List.of()).bufferSeconds() == 0.35f);
-        assertTrue(helper, "none writes nothing",
+        assertTrue(
+                helper,
+                "and survives the other withers",
+                back.withNet(back.net()).buffers()
+                        && back.withTriggers(List.of()).bufferSeconds() == 0.35f);
+        assertTrue(
+                helper,
+                "none writes nothing",
                 !AbilityCodec.writeSettings(AbilitySettings.NONE).contains("bufferSeconds"));
-        assertEq(helper, "a negative waits for nothing", 0f, AbilitySettings.NONE.withBufferSeconds(-1f).bufferSeconds(),
+        assertEq(
+                helper,
+                "a negative waits for nothing",
+                0f,
+                AbilitySettings.NONE.withBufferSeconds(-1f).bufferSeconds(),
                 0f);
-        assertEq(helper, "and a long one is clamped", AbilitySettings.MAX_BUFFER_SECONDS,
-                AbilitySettings.NONE.withBufferSeconds(100f).bufferSeconds(), 0f);
+        assertEq(
+                helper,
+                "and a long one is clamped",
+                AbilitySettings.MAX_BUFFER_SECONDS,
+                AbilitySettings.NONE.withBufferSeconds(100f).bufferSeconds(),
+                0f);
         helper.succeed();
     }
 
@@ -1308,30 +1628,46 @@ public final class MoveWindowsGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theWindowsKeepTheirSettingsAcrossASave(GameTestHelper helper) {
-        InputLockWindowNotify lock = new InputLockWindowNotify(List.of(CharacterIntentBlock.JUMP,
-                CharacterIntentBlock.CROUCH), true);
+        InputLockWindowNotify lock =
+                new InputLockWindowNotify(List.of(CharacterIntentBlock.JUMP, CharacterIntentBlock.CROUCH), true);
         InputLockWindowNotify lockBack = new InputLockWindowNotify();
         lockBack.load(lock.save());
-        assertEq(helper, "the lock's fields", List.of(CharacterIntentBlock.JUMP, CharacterIntentBlock.CROUCH),
+        assertEq(
+                helper,
+                "the lock's fields",
+                List.of(CharacterIntentBlock.JUMP, CharacterIntentBlock.CROUCH),
                 lockBack.fields());
         assertTrue(helper, "and its walk-out", lockBack.endsOnMove());
-        InputLockWindowNotify players = new InputLockWindowNotify().setSteeredBy(
-                com.lowdragmc.entitystudio.runtime.notify.SteeredBy.PLAYER);
+        InputLockWindowNotify players =
+                new InputLockWindowNotify().setSteeredBy(com.lowdragmc.entitystudio.runtime.notify.SteeredBy.PLAYER);
         InputLockWindowNotify playersBack = new InputLockWindowNotify();
         playersBack.load(players.save());
-        assertTrue(helper, "⭐ and whom it holds — the queen's are a player's only, and the boss must not get them",
+        assertTrue(
+                helper,
+                "⭐ and whom it holds — the queen's are a player's only, and the boss must not get them",
                 playersBack.steeredBy() == com.lowdragmc.entitystudio.runtime.notify.SteeredBy.PLAYER);
-        assertEq(helper, "a fresh one locks the walk, the jump and the crouch",
-                List.of(CharacterIntentBlock.MOVE, CharacterIntentBlock.VELOCITY, CharacterIntentBlock.JUMP,
-                        CharacterIntentBlock.CROUCH), new InputLockWindowNotify().fields());
+        assertEq(
+                helper,
+                "a fresh one locks the walk, the jump and the crouch",
+                List.of(
+                        CharacterIntentBlock.MOVE,
+                        CharacterIntentBlock.VELOCITY,
+                        CharacterIntentBlock.JUMP,
+                        CharacterIntentBlock.CROUCH),
+                new InputLockWindowNotify().fields());
 
-        TurnWindowNotify turn = new TurnWindowNotify(TurnMode.WARP_TARGET, 45f).setWarpTarget("Track")
+        TurnWindowNotify turn = new TurnWindowNotify(TurnMode.WARP_TARGET, 45f)
+                .setWarpTarget("Track")
                 .setSteeredBy(com.lowdragmc.entitystudio.runtime.notify.SteeredBy.PLAYER);
         TurnWindowNotify turnBack = new TurnWindowNotify();
         turnBack.load(turn.save());
-        assertTrue(helper, "the turn's mode, rate, target and bodies", turnBack.mode() == TurnMode.WARP_TARGET
-                && turnBack.rate() == 45f && "Track".equals(turnBack.warpTarget())
-                && turnBack.steeredBy() == com.lowdragmc.entitystudio.runtime.notify.SteeredBy.PLAYER);
+        assertTrue(
+                helper,
+                "the turn's mode, rate, target and bodies",
+                turnBack.mode() == TurnMode.WARP_TARGET
+                        && turnBack.rate() == 45f
+                        && "Track".equals(turnBack.warpTarget())
+                        && turnBack.steeredBy() == com.lowdragmc.entitystudio.runtime.notify.SteeredBy.PLAYER);
 
         InterruptWindowNotify window = new InterruptWindowNotify(List.of("estest.mw.dodge", "estest.mw.skill"));
         InterruptWindowNotify windowBack = new InterruptWindowNotify();
@@ -1348,8 +1684,10 @@ public final class MoveWindowsGameTest {
                 .setIgnoreHeldKeys(false);
         var contextBack = new com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify();
         contextBack.load(context.save());
-        assertTrue(helper, "the input context and whether held keys wait", contextBack.contextRef().equals(INPUT_CONTEXT)
-                && !contextBack.ignoreHeldKeys());
+        assertTrue(
+                helper,
+                "the input context and whether held keys wait",
+                contextBack.contextRef().equals(INPUT_CONTEXT) && !contextBack.ignoreHeldKeys());
 
         TagWindowNotify tag = new TagWindowNotify(GameplayTag.of("estest.mw.held"));
         CompoundTag saved = tag.save();

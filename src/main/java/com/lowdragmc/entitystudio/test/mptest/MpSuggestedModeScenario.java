@@ -25,7 +25,10 @@ import net.minecraft.world.entity.player.Player;
  * every request it simulates — so the peak it sees is the height the server itself let the body
  * reach, not one a client reported.
  */
-@LDLRegister(name = "es_mp_suggested_mode", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_suggested_mode",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpSuggestedModeScenario implements MPScenario {
 
@@ -42,6 +45,7 @@ public class MpSuggestedModeScenario implements MPScenario {
 
     /** The server copy's highest point since {@link #define}'s watch began — kept by the hook below. */
     private double serverPeak = Double.NEGATIVE_INFINITY;
+
     private final MovementComponent.PreSimulationListener tracker =
             (mover, input) -> serverPeak = Math.max(serverPeak, mover.state().locationY());
 
@@ -55,10 +59,8 @@ public class MpSuggestedModeScenario implements MPScenario {
     @Override
     public void define(MPScenarioBuilder s) {
         s.server("author the fixture prefabs on the server", sc -> EsMpFixtures.install());
-        s.allClients("author them on each client too", b -> b
-                .step("write", ctx -> EsMpFixtures.install()));
-        s.server("stand the driver, in survival, the watcher behind",
-                sc -> EsMpStage.stand(sc, 0, -6, 0f));
+        s.allClients("author them on each client too", b -> b.step("write", ctx -> EsMpFixtures.install()));
+        s.server("stand the driver, in survival, the watcher behind", sc -> EsMpStage.stand(sc, 0, -6, 0f));
         s.serverSettle(20);
 
         s.server("give the driver controls that suggest flying", sc -> {
@@ -67,28 +69,32 @@ public class MpSuggestedModeScenario implements MPScenario {
             EsMpStage.mount(sc, EsMpFixtures.MOUNT, EsMpFixtures.SUGGEST_FLIGHT, "replace");
         });
         s.serverWaitUntil("the server has its mover", sc -> EsMpStage.driverMover(sc) != null);
-        s.client(EsMpStage.DRIVER, "the driver predicts it, standing", b -> b
-                .step("hands off", EsMpClient::release)
+        s.client(EsMpStage.DRIVER, "the driver predicts it, standing", b -> b.step("hands off", EsMpClient::release)
                 .timeoutMs(20_000)
                 .waitUntil("its copy is the one predicting, on its feet", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     Player player = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
-                    return mover != null && mover.role() == MovementRole.AUTONOMOUS
-                            && player != null && player.onGround();
+                    return mover != null
+                            && mover.role() == MovementRole.AUTONOMOUS
+                            && player != null
+                            && player.onGround();
                 })
                 .settleMs(500)
                 .step("note where it stands and its corrections", ctx -> {
                     ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied());
-                    ctx.put(GROUND, EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME).getY());
-                    ctx.put(PEAK, EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME).getY());
+                    ctx.put(
+                            GROUND,
+                            EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME).getY());
+                    ctx.put(
+                            PEAK,
+                            EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME).getY());
                 }));
         s.server("watch the server's copy", sc -> {
             serverPeak = Double.NEGATIVE_INFINITY;
             EsMpStage.driverMover(sc).addPreSimulationListener(tracker);
         });
 
-        s.client(EsMpStage.DRIVER, "hold space, suggesting flight the whole time", b -> b
-                .step("press space", ctx -> {
+        s.client(EsMpStage.DRIVER, "hold space, suggesting flight the whole time", b -> b.step("press space", ctx -> {
                     EsMpClient.holdJump(ctx);
                     ctx.put(HELD_SINCE, System.currentTimeMillis());
                 })
@@ -115,10 +121,11 @@ public class MpSuggestedModeScenario implements MPScenario {
                     ctx.log("corrections " + before + " -> " + now);
                     return now == before;
                 }));
-        s.fetch(SERVER_RISE, "how high the server let it go", Double.class,
-                sc -> serverPeak - EsMpStage.Y);
-        s.client(EsMpStage.DRIVER, "the server let it jump, not fly", b -> b
-                .check("the server's copy rose one jump", ctx -> {
+        s.fetch(SERVER_RISE, "how high the server let it go", Double.class, sc -> serverPeak - EsMpStage.Y);
+        s.client(
+                EsMpStage.DRIVER,
+                "the server let it jump, not fly",
+                b -> b.check("the server's copy rose one jump", ctx -> {
                     double rose = ctx.get(SERVER_RISE);
                     ctx.log("the server's copy rose " + rose);
                     return rose > 1.0 && rose < ONE_JUMP;

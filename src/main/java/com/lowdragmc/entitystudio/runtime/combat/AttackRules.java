@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.runtime.combat;
 import com.lowdragmc.entitystudio.core.collision.ChannelName;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -47,7 +46,9 @@ public final class AttackRules {
     public boolean followPose = true;
 
     @Configurable(name = "es.notify.attack.rehit_seconds", tips = "es.notify.attack.rehit_seconds.tips")
-    @ConfigNumber(range = {0, 60}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 60},
+            wheel = 0.05)
     public float reHitSeconds = 0f;
 
     @Configurable(name = "es.notify.attack.max_hits", tips = "es.notify.attack.max_hits.tips")
@@ -101,7 +102,9 @@ public final class AttackRules {
      * dropped; one out of reach is asked again every tick of the grace, as the body catches up.
      */
     @Configurable(name = "es.notify.attack.report_tolerance", tips = "es.notify.attack.report_tolerance.tips")
-    @ConfigNumber(range = {0, 8}, wheel = 0.1)
+    @ConfigNumber(
+            range = {0, 8},
+            wheel = 0.1)
     public float reportTolerance = 1f;
 
     /** {@link #onlyObjectTypes} as ids. */

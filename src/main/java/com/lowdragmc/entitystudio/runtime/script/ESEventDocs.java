@@ -9,16 +9,15 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.utils.LocalizationUtils;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What an author reads about a declared event</b> — the list every event node picks from, and the
@@ -33,8 +32,7 @@ public final class ESEventDocs {
     private static final float DIALOG_WIDTH = 240;
     private static final float DIALOG_MAX_HEIGHT = 260;
 
-    private ESEventDocs() {
-    }
+    private ESEventDocs() {}
 
     // ---- the picker ----
 
@@ -43,8 +41,15 @@ public final class ESEventDocs {
      * which opens the picked event's description.
      */
     public static Configurator picker(Supplier<String> current, Consumer<String> set) {
-        SearchComponentConfigurator<String> search = new SearchComponentConfigurator<>("es.node.option.event",
-                current, set, "", true, ESEventDocs::search, ESEventDocs::resultText, ESEventDocs::candidate);
+        SearchComponentConfigurator<String> search = new SearchComponentConfigurator<>(
+                "es.node.option.event",
+                current,
+                set,
+                "",
+                true,
+                ESEventDocs::search,
+                ESEventDocs::resultText,
+                ESEventDocs::candidate);
         search.setTips("es.node.option.event.help");
         search.tip.setId("es_event_help");
         search.tip.addEventListener(UIEvents.MOUSE_DOWN, event -> {
@@ -63,8 +68,8 @@ public final class ESEventDocs {
             results.accept("");
         }
         List<ESEvent<?, ?>> events = new ArrayList<>(ESEvents.all());
-        events.sort(Comparator.comparing((ESEvent<?, ?> e) -> text(e.category()))
-                .thenComparing(e -> text(e.label())));
+        events.sort(
+                Comparator.comparing((ESEvent<?, ?> e) -> text(e.category())).thenComparing(e -> text(e.label())));
         for (ESEvent<?, ?> event : events) {
             if (Thread.currentThread().isInterrupted()) {
                 return;
@@ -90,8 +95,8 @@ public final class ESEventDocs {
     private static UIElement candidate(String id) {
         ESEvent<?, ?> event = ESEvents.byId(id);
         if (event == null) {
-            return DeclarationDocs.row(Component.translatable(id.isEmpty() ? "es.node.option.event.none" : id),
-                    List.of());
+            return DeclarationDocs.row(
+                    Component.translatable(id.isEmpty() ? "es.node.option.event.none" : id), List.of());
         }
         List<Component> tooltip = new ArrayList<>(2);
         tooltip.add(Component.translatable(event.category()).withStyle(ChatFormatting.GRAY));
@@ -110,8 +115,8 @@ public final class ESEventDocs {
 
     /** The event's description in a window of its own, over the editor. */
     public static Dialog show(ESEvent<?, ?> event, UIElement from) {
-        return DeclarationDocs.show(event.label(), "es_event_description", DIALOG_WIDTH, DIALOG_MAX_HEIGHT,
-                ui -> write(event, ui), from);
+        return DeclarationDocs.show(
+                event.label(), "es_event_description", DIALOG_WIDTH, DIALOG_MAX_HEIGHT, ui -> write(event, ui), from);
     }
 
     /**
@@ -127,7 +132,8 @@ public final class ESEventDocs {
         ui.section("es.event.doc.raised_by");
         ui.entry(providerOf(event), null, event.locator().describe());
         if (event.locator().takesObjectName()) {
-            ui.subEntry(Component.translatable("es.node.option.event_object"),
+            ui.subEntry(
+                    Component.translatable("es.node.option.event_object"),
                     Component.translatable("es.event.doc.object"));
         }
         ui.section("es.event.doc.side");
@@ -150,7 +156,10 @@ public final class ESEventDocs {
         if (!event.filters().isEmpty()) {
             ui.section("es.event.doc.filters");
             for (ESEvent.Filter<?> filter : event.filters()) {
-                ui.entry(Component.translatable(filter.label()), filter.type(), docOf(docs + ".filter." + filter.name()));
+                ui.entry(
+                        Component.translatable(filter.label()),
+                        filter.type(),
+                        docOf(docs + ".filter." + filter.name()));
             }
             ui.note(Component.translatable("es.event.doc.filters.blank"));
         }
@@ -171,7 +180,9 @@ public final class ESEventDocs {
     /** What raises it, in words — the declaration's own, else its source type. */
     private static Component providerOf(ESEvent<?, ?> event) {
         String key = event.providedBy();
-        return key != null ? Component.translatable(key) : Component.literal(event.sourceType().getSimpleName());
+        return key != null
+                ? Component.translatable(key)
+                : Component.literal(event.sourceType().getSimpleName());
     }
 
     private static Component docOf(@Nullable String key) {

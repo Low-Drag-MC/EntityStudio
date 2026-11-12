@@ -17,14 +17,32 @@ import net.minecraft.world.phys.Vec3;
  * @param broadcastLocation where the broadcaster stood — the receiver's place on the stimulus
  * @param team              the broadcaster's team; only a listener on the same one hears it
  */
-public record TeamStimulusEvent(Entity broadcaster, Entity enemy, Vec3 lastKnownLocation, float range,
-                                float informationAge, float strength, Vec3 broadcastLocation,
-                                com.lowdragmc.entitystudio.core.tags.GameplayTag team) {
+public record TeamStimulusEvent(
+        Entity broadcaster,
+        Entity enemy,
+        Vec3 lastKnownLocation,
+        float range,
+        float informationAge,
+        float strength,
+        Vec3 broadcastLocation,
+        com.lowdragmc.entitystudio.core.tags.GameplayTag team) {
 
     /** Made as Unreal's: the broadcaster's place and team taken now. */
-    public static TeamStimulusEvent of(Entity broadcaster, Entity enemy, Vec3 lastKnownLocation, float range,
-                                       float informationAge, float strength) {
-        return new TeamStimulusEvent(broadcaster, enemy, lastKnownLocation, range, informationAge, strength,
-                SightSense.targetLocation(broadcaster), Teams.teamOf(broadcaster));
+    public static TeamStimulusEvent of(
+            Entity broadcaster,
+            Entity enemy,
+            Vec3 lastKnownLocation,
+            float range,
+            float informationAge,
+            float strength) {
+        return new TeamStimulusEvent(
+                broadcaster,
+                enemy,
+                lastKnownLocation,
+                range,
+                informationAge,
+                strength,
+                SightSense.targetLocation(broadcaster),
+                Teams.teamOf(broadcaster));
     }
 }

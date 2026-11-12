@@ -2,9 +2,8 @@ package com.lowdragmc.entitystudio.runtime.script.member;
 
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.ITypeConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.function.Function;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>How one Java type rides on a pin</b>: the pin's type, and the two conversions between what a pin
@@ -19,12 +18,16 @@ import java.util.function.Function;
  * @param editor how a constant on the pin is typed in, where its type's own editor is not the way — a colour's
  *               picker over its 0..1 vector; null for the type's own
  */
-public record PinType(TypeHandle handle, Function<Object, Object> toJava, Function<Object, Object> toPin,
-                      boolean unboxed, @Nullable ITypeConfigurable editor) {
+public record PinType(
+        TypeHandle handle,
+        Function<Object, Object> toJava,
+        Function<Object, Object> toPin,
+        boolean unboxed,
+        @Nullable ITypeConfigurable editor) {
 
     /** A pin typed in with its type's own editor. */
-    public PinType(TypeHandle handle, Function<Object, Object> toJava, Function<Object, Object> toPin,
-                   boolean unboxed) {
+    public PinType(
+            TypeHandle handle, Function<Object, Object> toJava, Function<Object, Object> toPin, boolean unboxed) {
         this(handle, toJava, toPin, unboxed, null);
     }
 

@@ -19,7 +19,10 @@ import org.jetbrains.annotations.Nullable;
  * nested object has the same id on every side (what references and RPC arguments send), and a
  * replicating component inside it sits in the same slot, so the server's writes reach it.
  */
-@LDLRegister(name = "es_mp_nested_prefab", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_nested_prefab",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpNestedPrefabScenario implements MPScenario {
 
@@ -39,8 +42,9 @@ public class MpNestedPrefabScenario implements MPScenario {
             EsMpFixtures.install();
             sc.check("the server's library has the holder", EsMpFixtures.has(EsMpFixtures.NESTED_HOLDER));
         });
-        s.allClients("author the same fixtures on each client", b -> b
-                .step("write them", ctx -> {
+        s.allClients(
+                "author the same fixtures on each client",
+                b -> b.step("write them", ctx -> {
                     EsMpFixtures.install();
                     ctx.check("this client's library has the holder", EsMpFixtures.has(EsMpFixtures.NESTED_HOLDER));
                 }));
@@ -51,11 +55,13 @@ public class MpNestedPrefabScenario implements MPScenario {
             EsMpStage.resetDriver(sc);
             EsMpStage.mount(sc, EsMpFixtures.MOUNT, EsMpFixtures.NESTED_HOLDER, "control");
         });
-        s.serverWaitUntil("the server builds the tree with the nested prefab in it",
+        s.serverWaitUntil(
+                "the server builds the tree with the nested prefab in it",
                 sc -> nestedRenderer(sc.player(EsMpStage.DRIVER)) != null);
         s.server("the server sets a weight on the nested prefab's renderer", sc -> {
             ESObject nested = nested(sc.player(EsMpStage.DRIVER));
-            sc.check("the server's nested object answers to the id derived from the file: "
+            sc.check(
+                    "the server's nested object answers to the id derived from the file: "
                             + (nested == null ? null : nested.uuid()),
                     nested != null && nested.uuid().equals(EsMpFixtures.nestedPlaced()));
             MeshRendererComponent renderer = nestedRenderer(sc.player(EsMpStage.DRIVER));
@@ -68,10 +74,10 @@ public class MpNestedPrefabScenario implements MPScenario {
             return nested == null ? "" : nested.uuid().toString();
         });
 
-        for (String role : new String[]{EsMpStage.DRIVER, EsMpStage.WATCHER}) {
-            s.client(role, "this side read the same nested prefab", b -> b
-                    .timeoutMs(25_000)
-                    .waitUntil("the driver's tree arrives with the nested prefab in it",
+        for (String role : new String[] {EsMpStage.DRIVER, EsMpStage.WATCHER}) {
+            s.client(role, "this side read the same nested prefab", b -> b.timeoutMs(25_000)
+                    .waitUntil(
+                            "the driver's tree arrives with the nested prefab in it",
                             ctx -> nestedRenderer(driver(ctx)) != null)
                     .check("its nested object answers to the server's id", ctx -> {
                         String server = ctx.get(SERVER_NESTED_ID);
@@ -79,12 +85,11 @@ public class MpNestedPrefabScenario implements MPScenario {
                         ctx.log("server " + server + ", here " + (nested == null ? null : nested.uuid()));
                         return nested != null && nested.uuid().toString().equals(server);
                     })
-                    .waitUntil("the weight the server set arrives on the nested renderer, through its slot",
-                            ctx -> {
-                                MeshRendererComponent renderer = nestedRenderer(driver(ctx));
-                                return renderer != null
-                                        && Math.abs(renderer.morphWeight(EsMpFixtures.NESTED_SHAPE) - WEIGHT) < 1e-4f;
-                            }));
+                    .waitUntil("the weight the server set arrives on the nested renderer, through its slot", ctx -> {
+                        MeshRendererComponent renderer = nestedRenderer(driver(ctx));
+                        return renderer != null
+                                && Math.abs(renderer.morphWeight(EsMpFixtures.NESTED_SHAPE) - WEIGHT) < 1e-4f;
+                    }));
         }
 
         s.server("unmount", sc -> EsMpStage.unmount(sc, EsMpFixtures.MOUNT));

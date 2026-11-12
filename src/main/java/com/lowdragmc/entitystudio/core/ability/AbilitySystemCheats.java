@@ -30,8 +30,7 @@ public final class AbilitySystemCheats {
      */
     public static volatile float globalAbilityScale = 1f;
 
-    private AbilitySystemCheats() {
-    }
+    private AbilitySystemCheats() {}
 
     /** A montage's play rate, scaled — Unreal's {@code NonShipping_ApplyGlobalAbilityScaler_Rate} ({@code :735-740}). */
     public static float scaleRate(float rate) {

@@ -35,8 +35,7 @@ import org.joml.Vector3fc;
  */
 public final class MoveEnvSampler {
 
-    private MoveEnvSampler() {
-    }
+    private MoveEnvSampler() {}
 
     /**
      * Vanilla's own id for the transient ×1.3 it hangs on the speed attribute while sprinting —
@@ -47,8 +46,7 @@ public final class MoveEnvSampler {
      * would make a sprint 1.69× instead of 1.3× and would do it only for entities that have an
      * attribute map.
      */
-    private static final ResourceLocation SPRINTING_MODIFIER =
-            ResourceLocation.withDefaultNamespace("sprinting");
+    private static final ResourceLocation SPRINTING_MODIFIER = ResourceLocation.withDefaultNamespace("sprinting");
 
     /**
      * Vanilla's gravity cap while slow-falling, blocks/s². {@code Math.min(d0, 0.01)} per tick.
@@ -57,6 +55,7 @@ public final class MoveEnvSampler {
 
     /** Per-tick water drag with nothing helping, and with dolphin's grace — vanilla's f4. */
     private static final float WATER_RETENTION = 0.8f;
+
     private static final float DOLPHIN_RETENTION = 0.96F;
 
     /**
@@ -130,8 +129,10 @@ public final class MoveEnvSampler {
         BlockState at = entity.level().getBlockState(feet);
         if (entity instanceof LivingEntity living) {
             // through NeoForge's ladder hook either way, so the trapdoor-as-ladder rule applies
-            env.climbable = upright ? living.onClimbable()
-                    : CommonHooks.isLivingOnLadder(at, entity.level(), feet, living).isPresent();
+            env.climbable = upright
+                    ? living.onClimbable()
+                    : CommonHooks.isLivingOnLadder(at, entity.level(), feet, living)
+                            .isPresent();
         }
         // scaffolding and ladders are climbable for anything, not just living entities — by the same ladder hook a
         // living one is asked through (the CLIMBABLE tag, a mod's own isLadder, an open trapdoor over a ladder), which
@@ -250,8 +251,7 @@ public final class MoveEnvSampler {
         env.groundFriction = state.getBlock().getFriction();
         // getBlockSpeedFactor is protected; the block below already tells us what we need, and
         // vanilla applies its own factor inside move() anyway — this is only for the target speed
-        env.blockSpeedFactor = state.is(Blocks.SOUL_SAND) ? 0.4f
-                : state.is(Blocks.HONEY_BLOCK) ? 0.4f : 1f;
+        env.blockSpeedFactor = state.is(Blocks.SOUL_SAND) ? 0.4f : state.is(Blocks.HONEY_BLOCK) ? 0.4f : 1f;
 
         sampleFluid(entity, env);
 
@@ -285,8 +285,8 @@ public final class MoveEnvSampler {
             // action toggles and this mover writes back into Abilities.flying — see MoveEnv.mayFly.
             env.mayFly = player.getAbilities().mayfly;
             // hasEnoughFoodToStartSprinting, word for word
-            env.fedEnoughToSprint = player.isPassenger() || player.getFoodData().getFoodLevel() > 6
-                    || player.getAbilities().mayfly;
+            env.fedEnoughToSprint =
+                    player.isPassenger() || player.getFoodData().getFoodLevel() > 6 || player.getAbilities().mayfly;
         }
         if (entity.isNoGravity()) {
             env.gravity = 0f;
@@ -297,7 +297,9 @@ public final class MoveEnvSampler {
 
     /** The block {@code distance} up the body's up from its feet — down it, for a negative one. */
     private static BlockPos alongUp(Entity entity, Vector3fc up, double distance) {
-        return BlockPos.containing(entity.getX() + up.x() * distance, entity.getY() + up.y() * distance,
+        return BlockPos.containing(
+                entity.getX() + up.x() * distance,
+                entity.getY() + up.y() * distance,
                 entity.getZ() + up.z() * distance);
     }
 }

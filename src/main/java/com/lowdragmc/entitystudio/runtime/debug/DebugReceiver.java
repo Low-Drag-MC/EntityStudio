@@ -1,8 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.debug;
 
-import net.neoforged.neoforge.network.handling.IPayloadContext;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -12,6 +9,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The client half</b>: the newest server reading of each watched component, and who wants them.
@@ -35,6 +34,7 @@ public final class DebugReceiver {
     private static final Map<ComponentAddress, ArrayDeque<NumberedReport>> RECENT = new HashMap<>();
     /** Six seconds of readings a component — a client stopped for longer than that misses some, and says so. */
     static final int RECENT_KEPT = 32;
+
     private static long numbered;
     /** What the open surfaces want, together. */
     private static final Set<ComponentAddress> WANTED = new LinkedHashSet<>();
@@ -47,12 +47,10 @@ public final class DebugReceiver {
     /** Half a second of nobody looking before the subscription is given up. */
     static final int IDLE_TICKS_BEFORE_DROP = 10;
 
-    private DebugReceiver() {
-    }
+    private DebugReceiver() {}
 
     /** A reading and its place among all that arrived. */
-    public record NumberedReport(long number, ComponentReport report) {
-    }
+    public record NumberedReport(long number, ComponentReport report) {}
 
     /** Whether the server declined the last subscription — every surface says so rather than waiting. */
     private static boolean refused;
@@ -92,7 +90,8 @@ public final class DebugReceiver {
     static void accept(ComponentReport reading) {
         if (sentSet.contains(reading.address())) {
             LATEST.put(reading.address(), reading);
-            ArrayDeque<NumberedReport> recent = RECENT.computeIfAbsent(reading.address(), address -> new ArrayDeque<>());
+            ArrayDeque<NumberedReport> recent =
+                    RECENT.computeIfAbsent(reading.address(), address -> new ArrayDeque<>());
             recent.addLast(new NumberedReport(++numbered, reading));
             if (recent.size() > RECENT_KEPT) {
                 recent.removeFirst();

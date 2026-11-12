@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
@@ -15,9 +18,6 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import org.joml.Quaternionf;
 import org.junit.jupiter.api.Test;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Additive through the whole pipe: a clip marked additive, a sequence player that samples it as a
@@ -49,17 +49,21 @@ class AdditiveGraphTest {
     private static Skeleton rigWithBindPose() {
         LocalPose bind = new LocalPose(3);
         bind.setTranslation(SPINE, 0.5f, 0f, 0f);
-        return new Skeleton(new com.lowdragmc.entitystudio.core.skeleton.Joint[]{
-                new com.lowdragmc.entitystudio.core.skeleton.Joint("root", -1),
-                new com.lowdragmc.entitystudio.core.skeleton.Joint("spine", 0),
-                new com.lowdragmc.entitystudio.core.skeleton.Joint("arm", 1)}, bind);
+        return new Skeleton(
+                new com.lowdragmc.entitystudio.core.skeleton.Joint[] {
+                    new com.lowdragmc.entitystudio.core.skeleton.Joint("root", -1),
+                    new com.lowdragmc.entitystudio.core.skeleton.Joint("spine", 0),
+                    new com.lowdragmc.entitystudio.core.skeleton.Joint("arm", 1)
+                },
+                bind);
     }
 
     private static IRGraph applyAdditive(String baseClip, String additiveClip, float alpha, boolean meshSpace) {
         GB g = new GB(IRGraph.ANIMGRAPH);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
         // an unwired value pin reads the node's own "pin.<port>" option — the compiler's literal form
-        IRNode apply = g.add(meshSpace ? NodeTypeIds.APPLY_MESH_SPACE_ADDITIVE : NodeTypeIds.APPLY_ADDITIVE,
+        IRNode apply = g.add(
+                meshSpace ? NodeTypeIds.APPLY_MESH_SPACE_ADDITIVE : NodeTypeIds.APPLY_ADDITIVE,
                 opts("pin.alpha", alpha));
         IRNode base = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", baseClip));
         IRNode additive = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", additiveClip));
@@ -85,10 +89,13 @@ class AdditiveGraphTest {
         Clip base = constX("stand", "spine", 1f, 1f, true);
         Clip lean = additiveX("lean", "spine", 2f, AdditiveSettings.againstRefPose());
 
-        LocalPose pose = evaluate(AnimGraphBinding.bind(
-                compileOk(applyAdditive("stand", "lean", 1f, false)), rig, resolver(base, lean)));
+        LocalPose pose = evaluate(
+                AnimGraphBinding.bind(compileOk(applyAdditive("stand", "lean", 1f, false)), rig, resolver(base, lean)));
 
-        assertEquals(2.5f, pose.tx(SPINE), EPS,
+        assertEquals(
+                2.5f,
+                pose.tx(SPINE),
+                EPS,
                 "the base's 1 plus a delta of 2 - 0.5: the clip says 2, the bind pose it is measured from says 0.5");
         assertEquals(0f, pose.tx(ROOT), EPS, "a joint neither clip touches stays put");
     }
@@ -111,8 +118,8 @@ class AdditiveGraphTest {
         Clip base = constX("stand", "spine", 1f, 1f, true);
         Clip lean = additiveX("lean", "spine", 3f, AdditiveSettings.againstRefPose());
 
-        LocalPose pose = evaluate(AnimGraphBinding.bind(
-                compileOk(applyAdditive("stand", "lean", 0f, false)), rig, resolver(base, lean)));
+        LocalPose pose = evaluate(
+                AnimGraphBinding.bind(compileOk(applyAdditive("stand", "lean", 0f, false)), rig, resolver(base, lean)));
 
         assertEquals(1f, pose.tx(SPINE), EPS);
     }
@@ -132,7 +139,10 @@ class AdditiveGraphTest {
         LocalPose pose = evaluate(AnimGraphBinding.bind(
                 compileOk(applyAdditive("stand", "lean", 1f, false)), rig, resolver(base, plain)));
 
-        assertEquals(3f, pose.tx(SPINE), EPS,
+        assertEquals(
+                3f,
+                pose.tx(SPINE),
+                EPS,
                 "1 + 2, with nothing subtracted — a plain clip's pose is not a delta from anything");
     }
 
@@ -140,8 +150,9 @@ class AdditiveGraphTest {
 
     private static Track turn(String joint, float degrees, float ax, float ay, float az) {
         Quaternionf q = new Quaternionf().fromAxisAngleDeg(ax, ay, az, degrees);
-        return new Track(joint, TrackPath.ROTATION, Interpolation.LINEAR, new float[]{0f, 1f},
-                new float[]{q.x, q.y, q.z, q.w, q.x, q.y, q.z, q.w});
+        return new Track(joint, TrackPath.ROTATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+            q.x, q.y, q.z, q.w, q.x, q.y, q.z, q.w
+        });
     }
 
     private static float degrees(Quaternionf q) {
@@ -159,35 +170,39 @@ class AdditiveGraphTest {
     @Test
     void aMeshSpaceAdditiveAppliesItsDeltaInTheRigsFrameNotTheJointsParents() {
         Skeleton rig = skeleton3();
-        Clip base = new Clip("stand", 1f, true, new Track[]{turn("spine", 90f, 0, 1, 0)},
-                Clip.NO_NOTIFIES, null);
-        Clip offset = new Clip("aim", 1f, true, new Track[]{turn("arm", 30f, 1, 0, 0)},
-                Clip.NO_NOTIFIES, null).withAdditive(AdditiveSettings.rotationOffsetAgainstRefPose());
+        Clip base = new Clip("stand", 1f, true, new Track[] {turn("spine", 90f, 0, 1, 0)}, Clip.NO_NOTIFIES, null);
+        Clip offset = new Clip("aim", 1f, true, new Track[] {turn("arm", 30f, 1, 0, 0)}, Clip.NO_NOTIFIES, null)
+                .withAdditive(AdditiveSettings.rotationOffsetAgainstRefPose());
 
         Quaternionf arm = evaluate(AnimGraphBinding.bind(
-                compileOk(applyAdditive("stand", "aim", 1f, true)), rig, resolver(base, offset)))
+                        compileOk(applyAdditive("stand", "aim", 1f, true)), rig, resolver(base, offset)))
                 .getRotation(ARM, new Quaternionf());
 
         assertEquals(30f, degrees(arm), 0.05f);
         assertEquals(0f, Math.abs(arm.x), 1e-3f, "not about X any more: " + arm);
-        assertEquals(Math.sin(Math.toRadians(15)), Math.abs(arm.z), 1e-3f,
+        assertEquals(
+                Math.sin(Math.toRadians(15)),
+                Math.abs(arm.z),
+                1e-3f,
                 "the rig's X became the arm's Z on the way back through the turned spine: " + arm);
     }
 
     @Test
     void theSameOffsetInLocalSpaceStaysOnItsOwnAxis() {
         Skeleton rig = skeleton3();
-        Clip base = new Clip("stand", 1f, true, new Track[]{turn("spine", 90f, 0, 1, 0)},
-                Clip.NO_NOTIFIES, null);
-        Clip offset = new Clip("aim", 1f, true, new Track[]{turn("arm", 30f, 1, 0, 0)},
-                Clip.NO_NOTIFIES, null).withAdditive(AdditiveSettings.againstRefPose());
+        Clip base = new Clip("stand", 1f, true, new Track[] {turn("spine", 90f, 0, 1, 0)}, Clip.NO_NOTIFIES, null);
+        Clip offset = new Clip("aim", 1f, true, new Track[] {turn("arm", 30f, 1, 0, 0)}, Clip.NO_NOTIFIES, null)
+                .withAdditive(AdditiveSettings.againstRefPose());
 
         Quaternionf arm = evaluate(AnimGraphBinding.bind(
-                compileOk(applyAdditive("stand", "aim", 1f, false)), rig, resolver(base, offset)))
+                        compileOk(applyAdditive("stand", "aim", 1f, false)), rig, resolver(base, offset)))
                 .getRotation(ARM, new Quaternionf());
 
         assertEquals(30f, degrees(arm), 0.05f);
-        assertEquals(Math.sin(Math.toRadians(15)), Math.abs(arm.x), 1e-3f,
+        assertEquals(
+                Math.sin(Math.toRadians(15)),
+                Math.abs(arm.x),
+                1e-3f,
                 "a local-space delta is about the axis it was authored on: " + arm);
     }
 
@@ -197,17 +212,27 @@ class AdditiveGraphTest {
     @Test
     void anAdditiveClipsCurveIsADeltaFromItsBasesCurve() {
         Skeleton rig = skeleton3();
-        ClipCurve baseCurve = new ClipCurve("FootIK", Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0.25f, 0.25f});
-        Clip base = new Clip("stand", 1f, true, new Track[]{linearXTrack("spine", 0, 0, 1f)},
-                Clip.NO_NOTIFIES, new ClipCurve[]{baseCurve}, null);
+        ClipCurve baseCurve =
+                new ClipCurve("FootIK", Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {0.25f, 0.25f});
+        Clip base = new Clip(
+                "stand",
+                1f,
+                true,
+                new Track[] {linearXTrack("spine", 0, 0, 1f)},
+                Clip.NO_NOTIFIES,
+                new ClipCurve[] {baseCurve},
+                null);
 
-        ClipCurve ownCurve = new ClipCurve("FootIK", Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{1f, 1f});
-        Clip additive = new Clip("lean", 1f, true, new Track[]{linearXTrack("spine", 0, 0, 1f)},
-                Clip.NO_NOTIFIES, new ClipCurve[]{ownCurve}, null)
-                .withAdditive(new AdditiveSettings(AdditiveType.LOCAL_SPACE, AdditiveBasePose.ANIM_FRAME,
-                        "stand", 0));
+        ClipCurve ownCurve = new ClipCurve("FootIK", Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {1f, 1f});
+        Clip additive = new Clip(
+                        "lean",
+                        1f,
+                        true,
+                        new Track[] {linearXTrack("spine", 0, 0, 1f)},
+                        Clip.NO_NOTIFIES,
+                        new ClipCurve[] {ownCurve},
+                        null)
+                .withAdditive(new AdditiveSettings(AdditiveType.LOCAL_SPACE, AdditiveBasePose.ANIM_FRAME, "stand", 0));
 
         AnimGraphBinding binding = AnimGraphBinding.bind(
                 compileOk(applyAdditive("stand", "lean", 1f, false)), rig, resolver(base, additive));
@@ -215,7 +240,10 @@ class AdditiveGraphTest {
         instance.update(0.1f);
 
         // the base player contributes 0.25, the additive one contributes 1 - 0.25 = 0.75
-        assertEquals(1f, instance.curveValue("FootIK"), 1e-3f,
+        assertEquals(
+                1f,
+                instance.curveValue("FootIK"),
+                1e-3f,
                 "the additive clip's own 1.0 would double-count its base's 0.25 without the subtraction");
     }
 
@@ -225,13 +253,17 @@ class AdditiveGraphTest {
     void aMissingBasePoseClipIsReportedByTheBindingRatherThanSwallowed() {
         Skeleton rig = skeleton3();
         Clip base = constX("stand", "spine", 1f, 1f, true);
-        Clip lean = additiveX("lean", "spine", 2f, new AdditiveSettings(
-                AdditiveType.LOCAL_SPACE, AdditiveBasePose.ANIM_FRAME, "not_here", 0));
+        Clip lean = additiveX(
+                "lean",
+                "spine",
+                2f,
+                new AdditiveSettings(AdditiveType.LOCAL_SPACE, AdditiveBasePose.ANIM_FRAME, "not_here", 0));
 
-        AnimGraphBinding binding = AnimGraphBinding.bind(
-                compileOk(applyAdditive("stand", "lean", 1f, false)), rig, resolver(base, lean));
+        AnimGraphBinding binding =
+                AnimGraphBinding.bind(compileOk(applyAdditive("stand", "lean", 1f, false)), rig, resolver(base, lean));
 
-        assertTrue(binding.diagnostics().stream().anyMatch(d -> d.contains("not_here")),
+        assertTrue(
+                binding.diagnostics().stream().anyMatch(d -> d.contains("not_here")),
                 "diagnostics were " + binding.diagnostics());
         assertEquals(3f, evaluate(binding).tx(SPINE), EPS, "and it still plays, measured from the bind pose");
     }

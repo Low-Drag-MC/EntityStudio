@@ -19,9 +19,8 @@ public final class ESEntities {
      * a debug flag so it goes through exactly the same spawn, tracking and save path any shipped
      * entity would — a test entity that skips those proves nothing about them.
      */
-    public static final DeferredHolder<EntityType<?>, EntityType<StudioEntity>> STUDIO_ENTITY =
-            ENTITY_TYPES.register("studio_entity", () -> EntityType.Builder
-                    .<StudioEntity>of(StudioEntity::new, MobCategory.MISC)
+    public static final DeferredHolder<EntityType<?>, EntityType<StudioEntity>> STUDIO_ENTITY = ENTITY_TYPES.register(
+            "studio_entity", () -> EntityType.Builder.<StudioEntity>of(StudioEntity::new, MobCategory.MISC)
                     // no box of its own: a mover gives it a character's (StudioEntity.getDimensions)
                     .sized(0f, 0f)
                     .clientTrackingRange(12)
@@ -33,15 +32,14 @@ public final class ESEntities {
      * rather than the first one growing health.
      */
     public static final DeferredHolder<EntityType<?>, EntityType<StudioLivingEntity>> STUDIO_LIVING =
-            ENTITY_TYPES.register("studio_living", () -> EntityType.Builder
-                    .<StudioLivingEntity>of(StudioLivingEntity::new, MobCategory.MISC)
+            ENTITY_TYPES.register("studio_living", () -> EntityType.Builder.<StudioLivingEntity>of(
+                            StudioLivingEntity::new, MobCategory.MISC)
                     .sized(0.8f, 1.9f)
                     .clientTrackingRange(12)
                     .updateInterval(2)
                     .build("studio_living"));
 
-    private ESEntities() {
-    }
+    private ESEntities() {}
 
     public static void register(IEventBus modEventBus) {
         ENTITY_TYPES.register(modEventBus);
@@ -52,8 +50,7 @@ public final class ESEntities {
         modEventBus.addListener(ESEntities::createAttributes);
     }
 
-    private static void createAttributes(
-            net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent event) {
+    private static void createAttributes(net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent event) {
         event.put(STUDIO_LIVING.get(), StudioLivingEntity.createAttributes().build());
     }
 }

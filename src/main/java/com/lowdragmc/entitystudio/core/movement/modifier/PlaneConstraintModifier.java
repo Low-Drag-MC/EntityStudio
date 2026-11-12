@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.modifier;
 
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
@@ -54,8 +54,7 @@ public final class PlaneConstraintModifier extends MovementModifier {
     @ScriptProperty(name = "planeOffset")
     public double offset = 0;
 
-    public PlaneConstraintModifier() {
-    }
+    public PlaneConstraintModifier() {}
 
     /** The plane {@code p · normal == offset}, for this long. */
     public static PlaneConstraintModifier of(Vector3f normal, double offset, float seconds) {

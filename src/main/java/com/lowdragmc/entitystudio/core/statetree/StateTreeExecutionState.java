@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.UpdatePhase;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Where a running tree is</b> — Unreal's {@code FStateTreeExecutionState} ({@code StateTreeExecutionTypes.h:1123-1289}):
@@ -20,13 +19,16 @@ public final class StateTreeExecutionState {
     StateTreeScheduledTick cachedScheduledTickRequest = StateTreeScheduledTick.sleep();
     /** Unreal's default is Failed until Start sets it Unset. */
     StateTreeRunStatus lastTickStatus = StateTreeRunStatus.FAILED;
+
     StateTreeRunStatus treeRunStatus = StateTreeRunStatus.UNSET;
     /** A stop waiting for the phase to end: from Stop, or the tree's end (root global tasks done, root not reselectable). */
     StateTreeRunStatus requestedStop = StateTreeRunStatus.UNSET;
+
     UpdatePhase currentPhase = UpdatePhase.UNSET;
     int stateChangeCount;
     /** A state or a global frame completed and transitions have not handled it yet. */
     boolean hasPendingCompletedState;
+
     @Nullable
     StateTreeExecutionExtension executionExtension;
 
@@ -35,13 +37,18 @@ public final class StateTreeExecutionState {
         final int stateId;
         final int transitionIndex;
         float timeLeft;
+
         @Nullable
         final StateTreeEvent.Shared capturedEvent;
         /** Identity of the captured event, 0 for none — Unreal hashes the pointer. */
         final int capturedEventHash;
 
-        DelayedTransition(int stateId, int transitionIndex, float timeLeft, @Nullable StateTreeEvent.Shared capturedEvent,
-                          int capturedEventHash) {
+        DelayedTransition(
+                int stateId,
+                int transitionIndex,
+                float timeLeft,
+                @Nullable StateTreeEvent.Shared capturedEvent,
+                int capturedEventHash) {
             this.stateId = stateId;
             this.transitionIndex = transitionIndex;
             this.timeLeft = timeLeft;
@@ -51,8 +58,7 @@ public final class StateTreeExecutionState {
     }
 
     /** One scheduled tick request — Unreal's {@code FStateTreeExecutionState::FScheduledTickRequest}. */
-    record ScheduledTickRequest(int handle, StateTreeScheduledTick tick) {
-    }
+    record ScheduledTickRequest(int handle, StateTreeScheduledTick tick) {}
 
     public List<StateTreeExecutionFrame> activeFrames() {
         return activeFrames;
@@ -92,8 +98,7 @@ public final class StateTreeExecutionState {
     }
 
     /** One active state: its frame, the id it was entered under, its handle — Unreal's {@code FActiveState}. */
-    public record ActiveStateRef(int frameId, int stateId, int handle) {
-    }
+    public record ActiveStateRef(int frameId, int stateId, int handle) {}
 
     /** Every frame's active states, root frame first — Unreal's {@code GetActiveStatePath}. */
     public List<ActiveStateRef> activeStatePath() {
@@ -182,7 +187,7 @@ public final class StateTreeExecutionState {
         for (ScheduledTickRequest request : scheduledTickRequests) {
             min = Math.min(min, request.tick().tickRate());
         }
-        cachedScheduledTickRequest = StateTreeScheduledTick.customTickRate(min,
-                StateTreeScheduledTick.Reason.SCHEDULED_TICK_REQUEST);
+        cachedScheduledTickRequest =
+                StateTreeScheduledTick.customTickRate(min, StateTreeScheduledTick.Reason.SCHEDULED_TICK_REQUEST);
     }
 }

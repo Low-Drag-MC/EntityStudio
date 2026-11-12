@@ -1,16 +1,21 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
-import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
@@ -21,15 +26,12 @@ import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagAddedTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagRemovedTask;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
-import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
-import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
-import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.NotNode;
@@ -45,8 +47,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>An ability is its own graph</b> — doc 33 §4.4 / §13: a body granted an ability, an
@@ -76,6 +76,7 @@ public class AbilityGameTest {
     private static final String END_MARK_REF = "estest:ability_ended";
     /** Applied only down the cancelled branch of {@code On End Ability}. */
     private static final String CANCEL_MARK_REF = "estest:ability_cancelled";
+
     private static final String SWING_REF = "estest:swing";
     /** What the swing <b>is</b>, for the cancel set to match — a tag, not the id. */
     private static final String CANCELLABLE_TAG = "ability.swing";
@@ -92,23 +93,28 @@ public class AbilityGameTest {
      * counter.
      */
     private static final String MARK_SET = "estest:ability_marks";
+
     private static final String MARK_ENDS = "estest:ends";
     private static final String MARK_CANCELLATIONS = "estest:cancellations";
     /** How many times the graph's own custom event has run — see {@link #anEndedGraphRefusesItsOwnEvents}. */
     private static final String MARK_EVENTS = "estest:events";
+
     private static final String EVENT_MARK_REF = "estest:ability_event";
     private static final String EVENT_NAME = "Ping";
     /** What {@link Probes#holdTag} puts on, from inside a run — see {@link #aFiringQueuedBehindItsRunGoesWithTheRun}. */
     private static final String FIRED_INSIDE = "test.fired_inside";
     /** Whatever ran after the graph's own End Ability — see {@link #anAbilityEndingItselfRunsOnEndWhileItIsStillWhole}. */
     private static final String MARK_AFTER_END = "estest:after_end";
+
     private static final String AFTER_END_MARK_REF = "estest:ability_after_end";
     /** Whatever ran past a {@link #brokenBranch} — which nothing does, if it broke. */
     private static final String MARK_PAST_BROKEN = "estest:past_broken";
+
     private static final String PAST_BROKEN_MARK_REF = "estest:ability_past_broken";
 
     static {
-        AttributeSets.define(com.lowdragmc.entitystudio.core.attributes.AttributeSetDef.of(MARK_SET,
+        AttributeSets.define(com.lowdragmc.entitystudio.core.attributes.AttributeSetDef.of(
+                MARK_SET,
                 com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_ENDS, 0f, 0f),
                 com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_CANCELLATIONS, 0f, 0f),
                 com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_EVENTS, 0f, 0f),
@@ -117,8 +123,7 @@ public class AbilityGameTest {
     }
 
     private static EffectDef damageOne() {
-        return EffectDef.instant(DAMAGE_REF,
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f));
+        return EffectDef.instant(DAMAGE_REF, EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f));
     }
 
     /**
@@ -133,13 +138,11 @@ public class AbilityGameTest {
      * all along.
      */
     private static EffectDef endMark() {
-        return EffectDef.instant(END_MARK_REF,
-                EffectModifier.of(MARK_ENDS, ModOp.ADD_BASE, 1f));
+        return EffectDef.instant(END_MARK_REF, EffectModifier.of(MARK_ENDS, ModOp.ADD_BASE, 1f));
     }
 
     private static EffectDef cancelMark() {
-        return EffectDef.instant(CANCEL_MARK_REF,
-                EffectModifier.of(MARK_CANCELLATIONS, ModOp.ADD_BASE, 1f));
+        return EffectDef.instant(CANCEL_MARK_REF, EffectModifier.of(MARK_CANCELLATIONS, ModOp.ADD_BASE, 1f));
     }
 
     private static EffectDef effect(String ref) {
@@ -147,23 +150,30 @@ public class AbilityGameTest {
             case DAMAGE_REF -> damageOne();
             case END_MARK_REF -> endMark();
             case CANCEL_MARK_REF -> cancelMark();
-            case EVENT_MARK_REF -> EffectDef.instant(EVENT_MARK_REF,
-                    EffectModifier.of(MARK_EVENTS, ModOp.ADD_BASE, 1f));
-            case AFTER_END_MARK_REF -> EffectDef.instant(AFTER_END_MARK_REF,
-                    EffectModifier.of(MARK_AFTER_END, ModOp.ADD_BASE, 1f));
-            case PAST_BROKEN_MARK_REF -> EffectDef.instant(PAST_BROKEN_MARK_REF,
-                    EffectModifier.of(MARK_PAST_BROKEN, ModOp.ADD_BASE, 1f));
+            case EVENT_MARK_REF ->
+                EffectDef.instant(EVENT_MARK_REF, EffectModifier.of(MARK_EVENTS, ModOp.ADD_BASE, 1f));
+            case AFTER_END_MARK_REF ->
+                EffectDef.instant(AFTER_END_MARK_REF, EffectModifier.of(MARK_AFTER_END, ModOp.ADD_BASE, 1f));
+            case PAST_BROKEN_MARK_REF ->
+                EffectDef.instant(PAST_BROKEN_MARK_REF, EffectModifier.of(MARK_PAST_BROKEN, ModOp.ADD_BASE, 1f));
             // ⚠️ A curve over level, which is the only magnitude form that can tell "checked at
             // level 5" apart from "checked at level 1" — a constant reads the same either way.
-            case SCALING_COST_REF -> EffectDef.instant(SCALING_COST_REF,
-                    EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE,
-                            EffectMagnitude.scalable(-1f,
-                                    new com.lowdragmc.entitystudio.core.clip.ClipCurve("level",
-                                            com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                                            new float[]{1f, 5f}, new float[]{1f, 5f}))));
+            case SCALING_COST_REF ->
+                EffectDef.instant(
+                        SCALING_COST_REF,
+                        EffectModifier.of(
+                                AttributeSets.STAMINA,
+                                ModOp.ADD_BASE,
+                                EffectMagnitude.scalable(
+                                        -1f,
+                                        new com.lowdragmc.entitystudio.core.clip.ClipCurve(
+                                                "level",
+                                                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
+                                                new float[] {1f, 5f},
+                                                new float[] {1f, 5f}))));
             case COST_REF -> costFive();
-            case ARMOUR_COST_REF -> EffectDef.instant(ARMOUR_COST_REF,
-                    EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f));
+            case ARMOUR_COST_REF ->
+                EffectDef.instant(ARMOUR_COST_REF, EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f));
             case COOLDOWN_REF -> cooldown();
             default -> null;
         };
@@ -189,10 +199,10 @@ public class AbilityGameTest {
         // ⚠️ Commit, then branch on it — the shape every ability has. Without it a cost is never
         // spent and a cooldown never starts, however carefully the asset declares them: activation
         // only CHECKS the gates, and this is what pays them.
-        NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility",new Vector2f(200, 0));
+        NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility", new Vector2f(200, 0));
         wire(model, activate, "next", commit, "trigger");
-        NodeModel paid = addNode(model,
-                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(400, 0));
+        NodeModel paid =
+                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(400, 0));
         wire(model, commit, MemberNodes.RESULT, paid, "cond");
         wire(model, commit, "next", paid, "in");
 
@@ -209,7 +219,7 @@ public class AbilityGameTest {
         setInputConstant(hurt, EFFECT_CLASS_PIN, DAMAGE_REF);
         wire(model, from, pin, hurt, "trigger");
         if (endItself) {
-            NodeModel end = addFunction(model, AbilityActivation.class, "endAbility",new Vector2f(1000, 0));
+            NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(1000, 0));
             wire(model, hurt, "next", end, "trigger");
             wire(model, paid, "falseExec", end, "trigger");
         }
@@ -227,8 +237,8 @@ public class AbilityGameTest {
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(300, 400));
         setInputConstant(mark, EFFECT_CLASS_PIN, END_MARK_REF);
         wire(model, ended, "next", mark, "trigger");
-        NodeModel branch = addNode(model,
-                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(600, 400));
+        NodeModel branch =
+                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(600, 400));
         wire(model, ended, "wasCancelled", branch, "cond");
         wire(model, mark, "next", branch, "in");
         NodeModel cancelled = addApplyEffectToSelf(model, new Vector2f(900, 400));
@@ -241,9 +251,11 @@ public class AbilityGameTest {
         return AbilityDef.of(SWING_REF, abilityGraph(castSeconds, endItself));
     }
 
-    private record Fixture(net.minecraft.world.entity.Entity pig, ScriptComponent script,
-                           AbilitySystemComponent system, AbilityDef ability) {
-    }
+    private record Fixture(
+            net.minecraft.world.entity.Entity pig,
+            ScriptComponent script,
+            AbilitySystemComponent system,
+            AbilityDef ability) {}
 
     private static Fixture fixture(GameTestHelper helper, boolean endItself) {
         return fixture(helper, 0f, endItself);
@@ -275,9 +287,8 @@ public class AbilityGameTest {
         AbilityDef ability = AbilityDef.of(SWING_REF, graph, settings);
         buildFloor(helper);
         var pig = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
-        var assets = withAbilities(withEffects(
-                        clipLibrary(ref -> null, ref -> null),
-                        AbilityGameTest::effect),
+        var assets = withAbilities(
+                withEffects(clipLibrary(ref -> null, ref -> null), AbilityGameTest::effect),
                 ref -> SWING_REF.equals(ref) ? ability : null);
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets, root -> {
             AbilitySystemComponent system = new AbilitySystemComponent();
@@ -288,8 +299,11 @@ public class AbilityGameTest {
             root.addComponent(scripted);
         });
         var root = component.owner();
-        return new Fixture(pig, root.getComponent(ScriptComponent.class),
-                root.getComponent(AbilitySystemComponent.class), ability);
+        return new Fixture(
+                pig,
+                root.getComponent(ScriptComponent.class),
+                root.getComponent(AbilitySystemComponent.class),
+                ability);
     }
 
     private static void ticks(net.minecraft.world.entity.Entity pig, int times) {
@@ -322,15 +336,19 @@ public class AbilityGameTest {
     public static void aCostIsSpentAtTheAbilitysLevel(GameTestHelper helper) {
         Fixture f = fixture(helper, true);
         ticks(f.pig, 2);
-        AbilityDef costly = new AbilityDef(SWING_REF, f.ability.graph(),
-                AbilitySettings.of(null, null, null, null, null, SCALING_COST_REF, ""));
+        AbilityDef costly = new AbilityDef(
+                SWING_REF, f.ability.graph(), AbilitySettings.of(null, null, null, null, null, SCALING_COST_REF, ""));
         int handle = f.system.grantAbility(costly, 5);
         float before = f.system.attribute(AttributeSets.STAMINA);
 
         assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
 
-        assertEq(helper, "⚠️ and the curve was read at level 5, not level 1", 5f,
-                before - f.system.attribute(AttributeSets.STAMINA), EPS);
+        assertEq(
+                helper,
+                "⚠️ and the curve was read at level 5, not level 1",
+                5f,
+                before - f.system.attribute(AttributeSets.STAMINA),
+                EPS);
         helper.succeed();
     }
 
@@ -356,24 +374,28 @@ public class AbilityGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anEffectThatCancelsAnAbilityTellsItItWasCancelled(GameTestHelper helper) {
-        Fixture f = fixture(helper, false);   // one that does NOT end itself
+        Fixture f = fixture(helper, false); // one that does NOT end itself
         ticks(f.pig, 2);
         // the ability declares what it IS, which is what a cancel set matches
-        AbilityDef tagged = new AbilityDef(SWING_REF, f.ability.graph(),
-                AbilitySettings.of(GameplayTagContainer.parse(CANCELLABLE_TAG),
-                        null, null, null, null, "", ""));
+        AbilityDef tagged = new AbilityDef(
+                SWING_REF,
+                f.ability.graph(),
+                AbilitySettings.of(GameplayTagContainer.parse(CANCELLABLE_TAG), null, null, null, null, "", ""));
         int handle = f.system.grantAbility(tagged, 1);
         assertTrue(helper, "it is running", f.system.tryActivateAbility(handle));
         assertEq(helper, "and nothing has ended yet", 0f, ends(f), EPS);
 
         f.system.applyEffectToSelf(EffectDef.builder("estest:stun")
-                .component(new EffectComponents.CancelAbilityTags(
-                        GameplayTagContainer.parse(CANCELLABLE_TAG)))
+                .component(new EffectComponents.CancelAbilityTags(GameplayTagContainer.parse(CANCELLABLE_TAG)))
                 .build());
 
         assertEq(helper, "the stun ended it", 1f, ends(f), EPS);
-        assertEq(helper, "⚠️ and as a CANCELLATION, so the graph does not play its follow-through",
-                1f, cancellations(f), EPS);
+        assertEq(
+                helper,
+                "⚠️ and as a CANCELLATION, so the graph does not play its follow-through",
+                1f,
+                cancellations(f),
+                EPS);
         helper.succeed();
     }
 
@@ -406,10 +428,8 @@ public class AbilityGameTest {
         run.end(true);
 
         assertTrue(helper, "it still says it owns the event", run.callCustomScriptEvent(EVENT_NAME, null));
-        assertEq(helper, "but did not run it a second time", 1f,
-                f.system.attribute(MARK_EVENTS), EPS);
-        assertTrue(helper, "and an event it never had is still no",
-                !run.callCustomScriptEvent("NoSuchEvent", null));
+        assertEq(helper, "but did not run it a second time", 1f, f.system.attribute(MARK_EVENTS), EPS);
+        assertTrue(helper, "and an event it never had is still no", !run.callCustomScriptEvent("NoSuchEvent", null));
         helper.succeed();
     }
 
@@ -458,7 +478,10 @@ public class AbilityGameTest {
         assertEq(helper, "and the graph took exactly one health", 19f, health(f), EPS);
         assertEq(helper, "its On End ran once", 1f, ends(f), EPS);
         assertEq(helper, "and not as a cancellation", 0f, cancellations(f), EPS);
-        assertTrue(helper, "leaving the grant ready again", !f.system.ability(handle).isActive());
+        assertTrue(
+                helper,
+                "leaving the grant ready again",
+                !f.system.ability(handle).isActive());
         helper.succeed();
     }
 
@@ -480,11 +503,20 @@ public class AbilityGameTest {
         // OnActivate, Commit, Branch, Delay, ApplyEffect, EndSelf,
         // CustomScriptEvent, ApplyEffect,
         // OnEnd, ApplyEffect, Branch, ApplyEffect
-        assertEq(helper, "with every node it was authored with", 12,
+        assertEq(
+                helper,
+                "with every node it was authored with",
+                12,
                 runner.graph().graphModel.getNodeModels().size());
-        assertEq(helper, "including its entry", 1,
+        assertEq(
+                helper,
+                "including its entry",
+                1,
                 runner.graph().entriesOf(EsAbilityGraphNodes.OnActivate.class).size());
-        assertEq(helper, "and the wait, which is a script function in an ability graph", 1,
+        assertEq(
+                helper,
+                "and the wait, which is a script function in an ability graph",
+                1,
                 runner.graph().entriesOf(MemberNodes.CallLatent.class).size());
         helper.succeed();
     }
@@ -518,7 +550,11 @@ public class AbilityGameTest {
 
         assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
         assertTrue(helper, "and has ended itself", !f.system.ability(handle).isActive());
-        assertEq(helper, "the Delay after its end left no timer counting", 0, f.system.owner().tree().timers().size());
+        assertEq(
+                helper,
+                "the Delay after its end left no timer counting",
+                0,
+                f.system.owner().tree().timers().size());
         helper.succeed();
     }
 
@@ -531,30 +567,37 @@ public class AbilityGameTest {
 
         assertTrue(helper, "it starts", f.system.tryActivateAbility(handle));
         ticks(f.pig, 2);
-        assertTrue(helper, "and is still running, because it is winding up",
+        assertTrue(
+                helper,
+                "and is still running, because it is winding up",
                 f.system.ability(handle).isActive());
         // ⚠️ "Active" alone would also be true of an ability whose graph stopped at a dead end. The
         // pending wait is what says the wind-up is a wind-up.
         var running = f.system.activation(handle);
         assertTrue(helper, "there is an activation on the body", running != null);
         assertTrue(helper, "which is waiting on something", running.isWaiting());
-        assertEq(helper, "the wait is a timer on the body's tree", 1,
+        assertEq(
+                helper,
+                "the wait is a timer on the body's tree",
+                1,
                 f.system.owner().tree().timers().size());
         // ⚠️⚠️ And that tree is the one the entity ticks. This is not a tautology and it is here
         // because it was false: the fixture used to adopt the body into a SECOND PrefabInstance to
         // give it a library, and nothing advances a detached tree's timers — so the wind-up above
         // waited for ever while every other assertion in the file stayed green.
-        assertTrue(helper, "which is the tree the entity ticks",
-                f.system.owner().tree() == com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
-                        .instance(f.pig, MoverPrefabs.MOUNT));
+        assertTrue(
+                helper,
+                "which is the tree the entity ticks",
+                f.system.owner().tree()
+                        == com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(
+                                f.pig, MoverPrefabs.MOUNT));
         assertEq(helper, "with nothing hurt yet", 20f, health(f), EPS);
         assertEq(helper, "and no end yet", 0f, ends(f), EPS);
         // ⚠️ A press during the wind-up is refused — a Per Actor ability's rule, the same as a mashed key's, and the
         // reason "it is still running" has to be true for a wait rather than only for a stuck ability.
-        assertTrue(helper, "a second press during the wind-up is refused",
-                !f.system.tryActivateAbility(handle));
+        assertTrue(helper, "a second press during the wind-up is refused", !f.system.tryActivateAbility(handle));
 
-        ticks(f.pig, 14);   // 0.5 s is ten ticks; a few more for the resume to land
+        ticks(f.pig, 14); // 0.5 s is ten ticks; a few more for the resume to land
         // ⚠️ Before the damage: "the wait finished" and "the chain after it ran" are two claims,
         // and only asserting the second cannot tell a stopped clock from a broken wire.
         assertTrue(helper, "the wind-up finished", !running.isWaiting());
@@ -593,11 +636,14 @@ public class AbilityGameTest {
         // the pending timer is CLEARED (it does not sit in the tree's timer list for ever, firing
         // into nothing), and a resume that does arrive is REFUSED. Either one alone stops the cast
         // landing, which is why "the cast never landed" passes with either one broken.
-        assertEq(helper, "the wait was taken off the tree's clock", 0,
+        assertEq(
+                helper,
+                "the wait was taken off the tree's clock",
+                0,
                 f.system.owner().tree().timers().size());
         assertTrue(helper, "and the activation says it is no longer waiting", !running.isWaiting());
 
-        ticks(f.pig, 20);   // well past when the wind-up would have finished
+        ticks(f.pig, 20); // well past when the wind-up would have finished
         assertEq(helper, "and the cast never landed", 20f, health(f), EPS);
         assertEq(helper, "nor did the end run twice", 1f, ends(f), EPS);
         helper.succeed();
@@ -617,13 +663,23 @@ public class AbilityGameTest {
         f.system.tryActivateAbility(handle);
         ticks(f.pig, 2);
         var running = f.system.activation(handle);
-        assertTrue(helper, "it is winding up", running != null && f.system.ability(handle).isActive());
+        assertTrue(
+                helper,
+                "it is winding up",
+                running != null && f.system.ability(handle).isActive());
 
         f.system.setEnabled(false);
-        assertTrue(helper, "switching the system off ended it", running.hasEnded() && !f.system.ability(handle).isActive());
+        assertTrue(
+                helper,
+                "switching the system off ended it",
+                running.hasEnded() && !f.system.ability(handle).isActive());
         assertEq(helper, "its On End ran", 1f, ends(f), EPS);
         assertEq(helper, "as a cancellation", 1f, cancellations(f), EPS);
-        assertEq(helper, "and its wait went with it", 0, f.system.owner().tree().timers().size());
+        assertEq(
+                helper,
+                "and its wait went with it",
+                0,
+                f.system.owner().tree().timers().size());
         helper.succeed();
     }
 
@@ -635,12 +691,14 @@ public class AbilityGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anAbilityThatIsStillRunningRefusesToStartAgain(GameTestHelper helper) {
-        Fixture f = perActorFixture(helper, 0f, false);   // ⚠️ its graph does NOT end it
+        Fixture f = perActorFixture(helper, 0f, false); // ⚠️ its graph does NOT end it
         ticks(f.pig, 2);
         int handle = f.system.grantAbility(f.ability, 1);
 
         assertTrue(helper, "the first activation starts it", f.system.tryActivateAbility(handle));
-        assertTrue(helper, "and it is still running, because its graph never ended it",
+        assertTrue(
+                helper,
+                "and it is still running, because its graph never ended it",
                 f.system.ability(handle).isActive());
 
         assertTrue(helper, "so the second is refused", !f.system.tryActivateAbility(handle));
@@ -700,7 +758,7 @@ public class AbilityGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void revokingARunningAbilityEndsEveryRunOfIt(GameTestHelper helper) {
-        Fixture f = fixture(helper, false);   // never ends itself
+        Fixture f = fixture(helper, false); // never ends itself
         ticks(f.pig, 2);
         int handle = f.system.grantAbility(f.ability, 1);
         f.system.tryActivateAbility(handle);
@@ -713,7 +771,10 @@ public class AbilityGameTest {
         assertEq(helper, "which their On End saw, each", 2f, ends(f), EPS);
         assertEq(helper, "⚠️ not as cancellations", 0f, cancellations(f), EPS);
         assertTrue(helper, "and it is gone", f.system.ability(handle) == null);
-        assertTrue(helper, "with nothing of it running", f.system.activations(handle).isEmpty());
+        assertTrue(
+                helper,
+                "with nothing of it running",
+                f.system.activations(handle).isEmpty());
         helper.succeed();
     }
 
@@ -727,7 +788,7 @@ public class AbilityGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aPerExecutionAbilityRunsAgainBesideItself(GameTestHelper helper) {
-        Fixture f = fixture(helper, false);   // never ends itself
+        Fixture f = fixture(helper, false); // never ends itself
         ticks(f.pig, 2);
         int handle = f.system.grantAbility(f.ability, 1);
 
@@ -743,11 +804,17 @@ public class AbilityGameTest {
 
         assertTrue(helper, "one ends", first.end(false));
         assertTrue(helper, "the other goes on", f.system.activations(handle).equals(java.util.List.of(second)));
-        assertTrue(helper, "so the grant is still running", f.system.ability(handle).isActive());
+        assertTrue(
+                helper,
+                "so the grant is still running",
+                f.system.ability(handle).isActive());
         assertTrue(helper, "and ending the grant ends the rest", f.system.endAbility(handle));
         assertEq(helper, "two ends in all", 2f, ends(f), EPS);
-        assertTrue(helper, "nothing left of it", !f.system.ability(handle).isActive()
-                && f.system.activations(handle).isEmpty());
+        assertTrue(
+                helper,
+                "nothing left of it",
+                !f.system.ability(handle).isActive()
+                        && f.system.activations(handle).isEmpty());
         helper.succeed();
     }
 
@@ -759,8 +826,10 @@ public class AbilityGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void eachRunOfAPerExecutionAbilityHoldsItsOwnTags(GameTestHelper helper) {
-        Fixture f = fixtureWith(helper, abilityGraph(0f, false), AbilitySettings.of(null, null,
-                GameplayTagContainer.parse(CASTING), null, null, "", ""));
+        Fixture f = fixtureWith(
+                helper,
+                abilityGraph(0f, false),
+                AbilitySettings.of(null, null, GameplayTagContainer.parse(CASTING), null, null, "", ""));
         ticks(f.pig, 2);
         int handle = f.system.grantAbility(f.ability, 1);
         GameplayTag casting = GameplayTag.of(CASTING);
@@ -789,12 +858,13 @@ public class AbilityGameTest {
     private static CompoundTag remembersGraph() {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        VariableDeclarationModelBase seen = (VariableDeclarationModelBase) model.createVariable(SEEN_VAR,
-                Boolean.class, false, VariableKind.LOCAL);
+        VariableDeclarationModelBase seen =
+                (VariableDeclarationModelBase) model.createVariable(SEEN_VAR, Boolean.class, false, VariableKind.LOCAL);
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel branch = addNode(model, BranchNode.class, new Vector2f(240, 0));
         wire(model, activate, "next", branch, "in");
-        model.createWire(port(branch, "cond", true),
+        model.createWire(
+                port(branch, "cond", true),
                 model.createVariableNode(seen, new Vector2f(0, 160), null, null).getOutputPort());
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(480, -160));
         setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
@@ -825,14 +895,20 @@ public class AbilityGameTest {
         int handle = f.system.grantAbility(f.ability, 1);
         var kept = f.system.primaryInstance(handle);
         assertTrue(helper, "its instance is made as it is granted", kept != null);
-        assertTrue(helper, "and waits, not running", kept.hasEnded() && !f.system.ability(handle).isActive());
+        assertTrue(
+                helper,
+                "and waits, not running",
+                kept.hasEnded() && !f.system.ability(handle).isActive());
 
         assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
         assertEq(helper, "the first run found nothing left", 0f, resumes(f), EPS);
         assertTrue(helper, "and runs again", f.system.tryActivateAbility(handle));
         assertEq(helper, "⭐ the second found what the first left", 1f, resumes(f), EPS);
         assertTrue(helper, "on the same instance", f.system.primaryInstance(handle) == kept);
-        assertTrue(helper, "which waits again", kept.hasEnded() && !f.system.ability(handle).isActive());
+        assertTrue(
+                helper,
+                "which waits again",
+                kept.hasEnded() && !f.system.ability(handle).isActive());
         helper.succeed();
     }
 
@@ -859,8 +935,10 @@ public class AbilityGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aPerActorAbilityRetriggersOnItsOneInstance(GameTestHelper helper) {
-        Fixture f = fixtureWith(helper, abilityGraph(0f, false), AbilitySettings.NONE.withNet(
-                PER_ACTOR.net().withRetriggerInstancedAbility(true)));
+        Fixture f = fixtureWith(
+                helper,
+                abilityGraph(0f, false),
+                AbilitySettings.NONE.withNet(PER_ACTOR.net().withRetriggerInstancedAbility(true)));
         ticks(f.pig, 2);
         int handle = f.system.grantAbility(f.ability, 1);
         var kept = f.system.primaryInstance(handle);
@@ -870,8 +948,8 @@ public class AbilityGameTest {
         assertEq(helper, "the first run ended", 1f, ends(f), EPS);
         assertEq(helper, "⚠️ not cancelled", 0f, cancellations(f), EPS);
         assertEq(helper, "both graphs ran", 18f, health(f), EPS);
-        assertTrue(helper, "on its one instance, running again", f.system.activation(handle) == kept
-                && !kept.hasEnded());
+        assertTrue(
+                helper, "on its one instance, running again", f.system.activation(handle) == kept && !kept.hasEnded());
         assertEq(helper, "one run at a time", 1, f.system.ability(handle).activeCount());
         helper.succeed();
     }
@@ -890,8 +968,10 @@ public class AbilityGameTest {
         var runner = f.system.primaryInstance(handle).runner();
         var entries = runner.graph().entriesOf(EsAbilityGraphNodes.OnActivate.class);
 
-        runner.execute(com.lowdragmc.entitystudio.runtime.script.ScriptContext.standalone(null, 0f)
-                .whileLive(() -> false), entries);
+        runner.execute(
+                com.lowdragmc.entitystudio.runtime.script.ScriptContext.standalone(null, 0f)
+                        .whileLive(() -> false),
+                entries);
         assertTrue(helper, "a run nobody wants any more did nothing", !Boolean.TRUE.equals(runner.variable(SEEN_VAR)));
         runner.execute(com.lowdragmc.entitystudio.runtime.script.ScriptContext.standalone(null, 0f), entries);
         assertTrue(helper, "the same run, wanted, did", Boolean.TRUE.equals(runner.variable(SEEN_VAR)));
@@ -904,8 +984,7 @@ public class AbilityGameTest {
      */
     public static final class Probes {
 
-        private Probes() {
-        }
+        private Probes() {}
 
         /**
          * Calls the ability's own {@code Ping} — which runs there and then, inside the run under way — then ends the run
@@ -927,8 +1006,7 @@ public class AbilityGameTest {
          */
         @ScriptCallable
         public static void waitEndAndRestart(com.lowdragmc.entitystudio.runtime.script.LatentInfo latent) {
-            com.lowdragmc.entitystudio.runtime.script.LatentAction done = () -> {
-            };
+            com.lowdragmc.entitystudio.runtime.script.LatentAction done = () -> {};
             latent.start(done);
             latent.finish(done);
             if (latent.host() instanceof AbilityActivation run) {
@@ -943,7 +1021,7 @@ public class AbilityGameTest {
             if (context.latent() instanceof AbilityActivation run) {
                 run.end(false);
                 run.system().tryActivateAbility(run.spec().handle());
-                run.end(false);   // the one instance, in the run just begun
+                run.end(false); // the one instance, in the run just begun
             }
         }
 
@@ -967,8 +1045,7 @@ public class AbilityGameTest {
         /** Waits for nothing — its wait finishes as it starts, so its {@code Completed} comes back queued behind the run. */
         @ScriptCallable
         public static void waitForNothing(com.lowdragmc.entitystudio.runtime.script.LatentInfo latent) {
-            com.lowdragmc.entitystudio.runtime.script.LatentAction done = () -> {
-            };
+            com.lowdragmc.entitystudio.runtime.script.LatentAction done = () -> {};
             latent.start(done);
             latent.finish(done);
         }
@@ -986,8 +1063,8 @@ public class AbilityGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel both = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.SequenceNode.class,
-                new Vector2f(240, 0));
+        NodeModel both =
+                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.SequenceNode.class, new Vector2f(240, 0));
         wire(model, activate, "next", both, "in");
         NodeModel step = addFunction(model, Probes.class, first, new Vector2f(480, -120));
         wire(model, both, com.lowdragmc.kilagraph.graph.core.PortIds.out(1), step, MemberNodes.TRIGGER);
@@ -1100,7 +1177,11 @@ public class AbilityGameTest {
         int handle = f.system.grantAbility(f.ability, 1);
         assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
         assertEq(helper, "both runs ended — the first by the probe, the second by itself", 2f, ends(f), EPS);
-        assertEq(helper, "⭐ the first run's Ping ran before it ended, and the second run's mark after", 2f, resumes(f),
+        assertEq(
+                helper,
+                "⭐ the first run's Ping ran before it ended, and the second run's mark after",
+                2f,
+                resumes(f),
                 EPS);
         helper.succeed();
     }
@@ -1118,7 +1199,10 @@ public class AbilityGameTest {
         ticks(f.pig, 2);
         int handle = f.system.grantAbility(f.ability, 1);
         assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
-        assertTrue(helper, "and its flow broke, so nothing ended it", f.system.ability(handle).isActive());
+        assertTrue(
+                helper,
+                "and its flow broke, so nothing ended it",
+                f.system.ability(handle).isActive());
         assertEq(helper, "nothing got past the broken node", 0f, pastBroken(f), EPS);
         assertEq(helper, "⭐ the wait it set off before breaking still came back", 1f, resumes(f), EPS);
         assertTrue(helper, "it is ended from outside", f.system.endAbility(handle));
@@ -1202,10 +1286,10 @@ public class AbilityGameTest {
      * @return the branch, to wire an exec pin into
      */
     private static NodeModel brokenBranch(CustomGraphModelImpl model, float x, float y) {
-        NodeModel first = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.list.ListGetNode.class,
-                new Vector2f(x - 240, y + 160));
-        setOption(first, "type", com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.BOOL
-                .getIdentification());
+        NodeModel first = addNode(
+                model, com.lowdragmc.kilagraph.blueprint.nodes.list.ListGetNode.class, new Vector2f(x - 240, y + 160));
+        setOption(
+                first, "type", com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.BOOL.getIdentification());
         NodeModel branch = addNode(model, BranchNode.class, new Vector2f(x, y));
         wire(model, first, "value", branch, "cond");
         NodeModel past = addApplyEffectToSelf(model, new Vector2f(x + 240, y));
@@ -1233,12 +1317,13 @@ public class AbilityGameTest {
     private static CompoundTag secondRunGraph(String then) {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        VariableDeclarationModelBase seen = (VariableDeclarationModelBase) model.createVariable(SEEN_VAR,
-                Boolean.class, false, VariableKind.LOCAL);
+        VariableDeclarationModelBase seen =
+                (VariableDeclarationModelBase) model.createVariable(SEEN_VAR, Boolean.class, false, VariableKind.LOCAL);
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel branch = addNode(model, BranchNode.class, new Vector2f(240, 0));
         wire(model, activate, "next", branch, "in");
-        model.createWire(port(branch, "cond", true),
+        model.createWire(
+                port(branch, "cond", true),
                 model.createVariableNode(seen, new Vector2f(0, 160), null, null).getOutputPort());
         NodeModel literal = addNode(model, NotNode.class, new Vector2f(480, 160));
         setInputConstant(literal, "in", false);
@@ -1246,7 +1331,8 @@ public class AbilityGameTest {
         setOption(set, "varName", SEEN_VAR);
         wire(model, literal, "out", set, "value");
         wire(model, branch, "falseExec", set, "trigger");
-        NodeModel probe = then.isEmpty() ? brokenBranch(model, 720, 0)
+        NodeModel probe = then.isEmpty()
+                ? brokenBranch(model, 720, 0)
                 : addFunction(model, Probes.class, then, new Vector2f(720, 0));
         wire(model, set, "next", probe, then.isEmpty() ? "in" : "trigger");
         if (then.startsWith("wait")) {
@@ -1289,8 +1375,12 @@ public class AbilityGameTest {
 
         assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
         assertEq(helper, "both runs ended — the first by the probe, the second by itself", 2f, ends(f), EPS);
-        assertEq(helper, "⭐ the second run found the first's mark, and the first run's wait went with its run", 1f,
-                resumes(f), EPS);
+        assertEq(
+                helper,
+                "⭐ the second run found the first's mark, and the first run's wait went with its run",
+                1f,
+                resumes(f),
+                EPS);
         helper.succeed();
     }
 
@@ -1325,11 +1415,11 @@ public class AbilityGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel asked = addNode(model, EsAbilityGraphNodes.ShouldRespondToEvent.class, new Vector2f(0, 400));
-        NodeModel event = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addBreak(model,
-                GameplayEventData.class, new Vector2f(0, 560));
+        NodeModel event = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addBreak(
+                model, GameplayEventData.class, new Vector2f(0, 560));
         wire(model, asked, "payload", event, MemberNodes.STRUCT);
-        NodeModel small = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode.class,
-                new Vector2f(240, 560));
+        NodeModel small = addNode(
+                model, com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode.class, new Vector2f(240, 560));
         wire(model, event, "eventMagnitude", small, "a");
         setInputConstant(small, "b", 1f);
         NodeModel which = addNode(model, BranchNode.class, new Vector2f(240, 400));
@@ -1356,17 +1446,27 @@ public class AbilityGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aQuestionThatThrowsOnceRefusesOnlyThatEvent(GameTestHelper helper) {
-        Fixture f = fixtureWith(helper, carefulGraph(), AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG))
-                .withNet(PER_ACTOR.net()));
+        Fixture f = fixtureWith(
+                helper,
+                carefulGraph(),
+                AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG)).withNet(PER_ACTOR.net()));
         ticks(f.pig, 2);
         f.system.grantAbility(f.ability, 1);
         GameplayTag tag = GameplayTag.of(EVENT_TAG);
 
-        assertEq(helper, "a small event: the question threw, and it is refused", 0f,
-                f.system.handleGameplayEvent(GameplayEventData.of(tag, null, null, 0f)), EPS);
+        assertEq(
+                helper,
+                "a small event: the question threw, and it is refused",
+                0f,
+                f.system.handleGameplayEvent(GameplayEventData.of(tag, null, null, 0f)),
+                EPS);
         assertEq(helper, "nothing got past the broken node", 0f, pastBroken(f), EPS);
-        assertEq(helper, "⭐ a big one is asked again, answered, and runs", 1f,
-                f.system.handleGameplayEvent(GameplayEventData.of(tag, null, null, 2f)), EPS);
+        assertEq(
+                helper,
+                "⭐ a big one is asked again, answered, and runs",
+                1f,
+                f.system.handleGameplayEvent(GameplayEventData.of(tag, null, null, 2f)),
+                EPS);
         assertEq(helper, "once", 1f, resumes(f), EPS);
         helper.succeed();
     }
@@ -1383,11 +1483,17 @@ public class AbilityGameTest {
         int handle = f.system.grantAbility(f.ability, 1);
 
         assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
-        assertTrue(helper, "and its flow broke off, leaving it running", f.system.ability(handle).isActive());
+        assertTrue(
+                helper,
+                "and its flow broke off, leaving it running",
+                f.system.ability(handle).isActive());
         assertEq(helper, "because a node of its graph threw: nothing got past it", 0f, pastBroken(f), EPS);
-        assertTrue(helper, "said on this side, for this definition of it",
+        assertTrue(
+                helper,
+                "said on this side, for this definition of it",
                 com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("graph-flow-threw-server-" + f.ability.id() + "#"
-                        + Integer.toHexString(System.identityHashCode(f.system.ability(handle).def())) + "-"));
+                        + Integer.toHexString(
+                                System.identityHashCode(f.system.ability(handle).def())) + "-"));
         // which lost only that flow, not the runner: what follows runs on it
         assertTrue(helper, "it is ended from outside", f.system.endAbility(handle));
         assertEq(helper, "⭐ its On End still ran", 1f, ends(f), EPS);
@@ -1414,8 +1520,12 @@ public class AbilityGameTest {
         f.system.tryActivateAbility(handle);
         assertTrue(helper, "the first run was cancelled", first.hasEnded() && first.wasCancelled());
         assertEq(helper, "its On End said so", 1f, cancellations(f), EPS);
-        assertTrue(helper, "⭐ the second, which named it, runs on", f.system.activations(handle).size() == 1
-                && f.system.activation(handle) != first && !f.system.activation(handle).hasEnded());
+        assertTrue(
+                helper,
+                "⭐ the second, which named it, runs on",
+                f.system.activations(handle).size() == 1
+                        && f.system.activation(handle) != first
+                        && !f.system.activation(handle).hasEnded());
         helper.succeed();
     }
 
@@ -1450,8 +1560,10 @@ public class AbilityGameTest {
         f.system.tryActivateAbility(handle);
         f.system.tryActivateAbility(handle);
 
-        assertTrue(helper, "both are running when it is ended", f.system.activations(handle).size() == 2
-                && f.system.endAbility(handle));
+        assertTrue(
+                helper,
+                "both are running when it is ended",
+                f.system.activations(handle).size() == 2 && f.system.endAbility(handle));
         assertEq(helper, "⭐ two ends", 2f, ends(f), EPS);
         assertTrue(helper, "nothing left", !f.system.ability(handle).isActive());
         helper.succeed();
@@ -1467,8 +1579,14 @@ public class AbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void anAbilityItsOwnTagTriggersDoesNotStartOverItself(GameTestHelper helper) {
         String self = "state.self_triggered";
-        AbilitySettings settings = AbilitySettings.of(GameplayTagContainer.parse(SWING_TAG), null,
-                        GameplayTagContainer.parse(self), null, null, "", "")
+        AbilitySettings settings = AbilitySettings.of(
+                        GameplayTagContainer.parse(SWING_TAG),
+                        null,
+                        GameplayTagContainer.parse(self),
+                        null,
+                        null,
+                        "",
+                        "")
                 .withTriggers(java.util.List.of(AbilityTrigger.onTagAdded(self)))
                 .withNet(PER_ACTOR.net().withRetriggerInstancedAbility(true));
         Fixture f = fixtureWith(helper, abilityGraph(0f, false), settings);
@@ -1490,11 +1608,19 @@ public class AbilityGameTest {
         CompoundTag written = com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.writeSettings(PER_ACTOR);
         AbilitySettings back = com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.readSettings(written);
         assertTrue(helper, "⭐ it came back", back.net().instancedPerActor() && back.equals(PER_ACTOR));
-        assertEq(helper, "by name", "INSTANCED_PER_ACTOR", written.getCompound("net").getString("instancing"));
+        assertEq(
+                helper,
+                "by name",
+                "INSTANCED_PER_ACTOR",
+                written.getCompound("net").getString("instancing"));
         CompoundTag bare = com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.writeSettings(AbilitySettings.NONE);
         assertTrue(helper, "the default writes nothing", !bare.contains("net"));
-        assertTrue(helper, "and reads back as Unreal's default, Per Execution",
-                com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.readSettings(bare).net().instancingPolicy()
+        assertTrue(
+                helper,
+                "and reads back as Unreal's default, Per Execution",
+                com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.readSettings(bare)
+                                .net()
+                                .instancingPolicy()
                         == com.lowdragmc.entitystudio.core.ability.InstancingPolicy.INSTANCED_PER_EXECUTION);
         helper.succeed();
     }
@@ -1507,20 +1633,39 @@ public class AbilityGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theAbilityEditorKeepsARequirementsQuery(GameTestHelper helper) {
-        GameplayTagQuery activation = GameplayTagQuery.matchingAny(GameplayTagContainer.of(GameplayTag.of("estest.editor.a")));
-        GameplayTagQuery source = GameplayTagQuery.matchingAll(GameplayTagContainer.of(GameplayTag.of("estest.editor.b")));
-        GameplayTagQuery target = GameplayTagQuery.matchingNone(GameplayTagContainer.of(GameplayTag.of("estest.editor.c")));
-        AbilitySettings authored = AbilitySettings.of(null,
+        GameplayTagQuery activation =
+                GameplayTagQuery.matchingAny(GameplayTagContainer.of(GameplayTag.of("estest.editor.a")));
+        GameplayTagQuery source =
+                GameplayTagQuery.matchingAll(GameplayTagContainer.of(GameplayTag.of("estest.editor.b")));
+        GameplayTagQuery target =
+                GameplayTagQuery.matchingNone(GameplayTagContainer.of(GameplayTag.of("estest.editor.c")));
+        AbilitySettings authored = AbilitySettings.of(
+                        null,
                         new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY, activation),
-                        null, null, null, "", "")
-                .withSourceRequirements(new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY, source))
-                .withTargetRequirements(new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY, target));
+                        null,
+                        null,
+                        null,
+                        "",
+                        "")
+                .withSourceRequirements(
+                        new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY, source))
+                .withTargetRequirements(
+                        new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY, target));
         var document = new com.lowdragmc.entitystudio.gui.editor.ability.AbilityDocument();
         document.setSettings(authored);
         AbilitySettings saved = document.toSettings();
-        assertTrue(helper, "⭐ the activation query came back", saved.activationRequirements().query().equals(activation));
-        assertTrue(helper, "the source query came back", saved.sourceRequirements().query().equals(source));
-        assertTrue(helper, "the target query came back", saved.targetRequirements().query().equals(target));
+        assertTrue(
+                helper,
+                "⭐ the activation query came back",
+                saved.activationRequirements().query().equals(activation));
+        assertTrue(
+                helper,
+                "the source query came back",
+                saved.sourceRequirements().query().equals(source));
+        assertTrue(
+                helper,
+                "the target query came back",
+                saved.targetRequirements().query().equals(target));
         helper.succeed();
     }
 
@@ -1528,8 +1673,12 @@ public class AbilityGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aPerExecutionAbilityDoesNotReadTheRetriggerSwitch(GameTestHelper helper) {
-        Fixture f = fixtureWith(helper, abilityGraph(0f, false), AbilitySettings.NONE.withNet(
-                com.lowdragmc.entitystudio.core.ability.AbilityNetSettings.DEFAULT.withRetriggerInstancedAbility(true)));
+        Fixture f = fixtureWith(
+                helper,
+                abilityGraph(0f, false),
+                AbilitySettings.NONE.withNet(
+                        com.lowdragmc.entitystudio.core.ability.AbilityNetSettings.DEFAULT
+                                .withRetriggerInstancedAbility(true)));
         ticks(f.pig, 2);
         int handle = f.system.grantAbility(f.ability, 1);
 
@@ -1546,19 +1695,20 @@ public class AbilityGameTest {
     private static final String COOLDOWN_REF = "estest:ability_cooldown";
     /** A second kind of cost, on an attribute the stamina cost does not touch. */
     private static final String ARMOUR_COST_REF = "estest:ability_cost_armour";
+
     private static final String CASTING = "state.casting";
     private static final String ON_COOLDOWN = "cooldown.swing";
     private static final String SWING_TAG = "ability.swing";
 
     /** Five stamina a swing, so a body with twenty can afford four and not a fifth. */
     private static EffectDef costFive() {
-        return EffectDef.instant(COST_REF,
-                EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, -5f));
+        return EffectDef.instant(COST_REF, EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, -5f));
     }
 
     /** A cooldown is an effect that lasts and grants a tag; being on cooldown is holding that tag. */
     private static EffectDef cooldown() {
-        return EffectDef.builder(COOLDOWN_REF).lasting(2f)
+        return EffectDef.builder(COOLDOWN_REF)
+                .lasting(2f)
                 .component(new com.lowdragmc.entitystudio.core.effects.EffectComponents.GrantTagsToTarget(
                         com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(ON_COOLDOWN)))
                 .build();
@@ -1572,17 +1722,19 @@ public class AbilityGameTest {
         return AbilityDef.of(SWING_REF, abilityGraph(castSeconds, true), settings);
     }
 
-    private static AbilitySettings gates(String cost, String cooldown, String require, String ignore,
-                                         String owned, String cancel, String block) {
+    private static AbilitySettings gates(
+            String cost, String cooldown, String require, String ignore, String owned, String cancel, String block) {
         return AbilitySettings.of(
                 com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(SWING_TAG),
                 new com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements(
                         com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(require),
-                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(ignore), null),
+                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(ignore),
+                        null),
                 com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(owned),
                 com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(cancel),
                 com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(block),
-                cost, cooldown);
+                cost,
+                cooldown);
     }
 
     /**
@@ -1603,13 +1755,15 @@ public class AbilityGameTest {
         for (int i = 1; i <= 4; i++) {
             assertTrue(helper, "swing " + i + " is affordable", f.system.tryActivateAbility(handle));
         }
-        assertEq(helper, "four swings spent all twenty stamina", 0f,
-                f.system.attribute(AttributeSets.STAMINA), EPS);
+        assertEq(helper, "four swings spent all twenty stamina", 0f, f.system.attribute(AttributeSets.STAMINA), EPS);
         assertEq(helper, "and took four health", 16f, health(f), EPS);
 
         assertTrue(helper, "the fifth is refused", !f.system.tryActivateAbility(handle));
         assertEq(helper, "with no health lost to it", 16f, health(f), EPS);
-        assertTrue(helper, "and the grant left ready, not stuck", !f.system.ability(handle).isActive());
+        assertTrue(
+                helper,
+                "and the grant left ready, not stuck",
+                !f.system.ability(handle).isActive());
         helper.succeed();
     }
 
@@ -1632,15 +1786,28 @@ public class AbilityGameTest {
         ticks(f.pig, 2);
         AbilitySettings twoCosts = new AbilitySettings(
                 com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(SWING_TAG),
-                null, null, null, null, COST_REF, "", java.util.List.of(ARMOUR_COST_REF), null);
+                null,
+                null,
+                null,
+                null,
+                COST_REF,
+                "",
+                java.util.List.of(ARMOUR_COST_REF),
+                null);
         int handle = f.system.grantAbility(gated(twoCosts), 1);
 
         // armour starts at 0, and the extra cost takes one — so nothing can afford it
         assertEq(helper, "no armour to spend", 0f, f.system.attribute(AttributeSets.ARMOR), EPS);
-        assertTrue(helper, "so the ability is refused, even though the stamina is there",
+        assertTrue(
+                helper,
+                "so the ability is refused, even though the stamina is there",
                 !f.system.tryActivateAbility(handle));
-        assertEq(helper, "and the stamina it COULD pay was not taken", 20f,
-                f.system.attribute(AttributeSets.STAMINA), EPS);
+        assertEq(
+                helper,
+                "and the stamina it COULD pay was not taken",
+                20f,
+                f.system.attribute(AttributeSets.STAMINA),
+                EPS);
         assertEq(helper, "nor did it do its job", 20f, health(f), EPS);
 
         f.system.attributes().setBase(AttributeSets.ARMOR, 3f);
@@ -1670,8 +1837,7 @@ public class AbilityGameTest {
         ticks(f.pig, 2);
         // ⚠️ Commits AFTER its wind-up, not before — a spell that charges on confirm
         int handle = f.system.grantAbility(
-                AbilityDef.of(SWING_REF, commitAfterWaitGraph(),
-                        gates(COST_REF, "", "", "", "", "", "")), 1);
+                AbilityDef.of(SWING_REF, commitAfterWaitGraph(), gates(COST_REF, "", "", "", "", "", "")), 1);
 
         assertTrue(helper, "it starts, because twenty stamina is enough", f.system.tryActivateAbility(handle));
         ticks(f.pig, 2);
@@ -1683,7 +1849,9 @@ public class AbilityGameTest {
 
         assertEq(helper, "the commit failed, so nothing was applied", 20f, health(f), EPS);
         assertEq(helper, "and nothing was paid", 1f, f.system.attribute(AttributeSets.STAMINA), EPS);
-        assertTrue(helper, "and it ended itself down the unpaid branch",
+        assertTrue(
+                helper,
+                "and it ended itself down the unpaid branch",
                 !f.system.ability(handle).isActive());
         assertEq(helper, "which its On End saw", 1f, ends(f), EPS);
         helper.succeed();
@@ -1697,16 +1865,16 @@ public class AbilityGameTest {
         NodeModel wait = addFunction(model, FlowControlLibrary.class, "delay", new Vector2f(200, 0));
         setInputConstant(wait, "duration", 0.5f);
         wire(model, activate, "next", wait, "trigger");
-        NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility",new Vector2f(400, 0));
+        NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility", new Vector2f(400, 0));
         wire(model, wait, "completed", commit, "trigger");
-        NodeModel paid = addNode(model,
-                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(600, 0));
+        NodeModel paid =
+                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(600, 0));
         wire(model, commit, MemberNodes.RESULT, paid, "cond");
         wire(model, commit, "next", paid, "in");
         NodeModel hurt = addApplyEffectToSelf(model, new Vector2f(800, 0));
         setInputConstant(hurt, EFFECT_CLASS_PIN, DAMAGE_REF);
         wire(model, paid, "trueExec", hurt, "trigger");
-        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility",new Vector2f(1000, 0));
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(1000, 0));
         wire(model, hurt, "next", end, "trigger");
         wire(model, paid, "falseExec", end, "trigger");
 
@@ -1733,13 +1901,17 @@ public class AbilityGameTest {
 
         assertTrue(helper, "the first swing goes", f.system.tryActivateAbility(handle));
         assertEq(helper, "and took a health", 19f, health(f), EPS);
-        assertTrue(helper, "the cooldown effect is on the body",
+        assertTrue(
+                helper,
+                "the cooldown effect is on the body",
                 f.system.hasTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(ON_COOLDOWN)));
         assertTrue(helper, "so the second is refused", !f.system.tryActivateAbility(handle));
         assertEq(helper, "with nothing lost to it", 19f, health(f), EPS);
 
-        ticks(f.pig, 45);   // the 2 s cooldown effect runs out
-        assertTrue(helper, "the tag went with the effect",
+        ticks(f.pig, 45); // the 2 s cooldown effect runs out
+        assertTrue(
+                helper,
+                "the tag went with the effect",
                 !f.system.hasTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(ON_COOLDOWN)));
         assertTrue(helper, "and it swings again", f.system.tryActivateAbility(handle));
         assertEq(helper, "for a second health", 18f, health(f), EPS);
@@ -1756,8 +1928,7 @@ public class AbilityGameTest {
     public static void theTagGatesDecideWhetherItMayStart(GameTestHelper helper) {
         Fixture f = fixture(helper, true);
         ticks(f.pig, 2);
-        int handle = f.system.grantAbility(
-                gated(gates("", "", "equipped.sword", CASTING, "", "", "")), 1);
+        int handle = f.system.grantAbility(gated(gates("", "", "equipped.sword", CASTING, "", "", "")), 1);
 
         assertTrue(helper, "without the sword it is refused", !f.system.tryActivateAbility(handle));
         f.system.addLooseTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of("equipped.sword"));
@@ -1765,8 +1936,7 @@ public class AbilityGameTest {
         assertEq(helper, "taking a health", 19f, health(f), EPS);
 
         f.system.addLooseTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(CASTING));
-        assertTrue(helper, "and a blocked tag stops it even with the sword",
-                !f.system.tryActivateAbility(handle));
+        assertTrue(helper, "and a blocked tag stops it even with the sword", !f.system.tryActivateAbility(handle));
         assertEq(helper, "with nothing lost to it", 19f, health(f), EPS);
         helper.succeed();
     }
@@ -1783,7 +1953,7 @@ public class AbilityGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anAbilityHoldsItsOwnedTagsOnlyWhileItRuns(GameTestHelper helper) {
-        Fixture f = fixture(helper, 0.5f, true);   // winds up, so it is running long enough to see
+        Fixture f = fixture(helper, 0.5f, true); // winds up, so it is running long enough to see
         ticks(f.pig, 2);
         int handle = f.system.grantAbility(gated(0.5f, gates("", "", "", "", CASTING, "", "")), 1);
 
@@ -1819,15 +1989,24 @@ public class AbilityGameTest {
     public static void anAbilityEndingItselfRunsOnEndWhileItIsStillWhole(GameTestHelper helper) {
         Fixture f = fixture(helper, true);
         ticks(f.pig, 2);
-        int handle = f.system.grantAbility(AbilityDef.of(SWING_REF, endsItselfAndLooksGraph(),
-                gates("", "", "", "", CASTING, "", "")), 1);
+        int handle = f.system.grantAbility(
+                AbilityDef.of(SWING_REF, endsItselfAndLooksGraph(), gates("", "", "", "", CASTING, "", "")), 1);
 
         assertTrue(helper, "it starts", f.system.tryActivateAbility(handle));
-        assertTrue(helper, "and has ended by the time the call returns", !f.system.ability(handle).isActive());
+        assertTrue(
+                helper,
+                "and has ended by the time the call returns",
+                !f.system.ability(handle).isActive());
         assertEq(helper, "On End ran once, and saw the tag the ability held", 1f, ends(f), EPS);
-        assertEq(helper, "and the node after End Ability, the control, did not: by then the ability had let go of it", 0f,
-                f.system.attribute(MARK_AFTER_END), EPS);
-        assertTrue(helper, "and nothing is left holding it",
+        assertEq(
+                helper,
+                "and the node after End Ability, the control, did not: by then the ability had let go of it",
+                0f,
+                f.system.attribute(MARK_AFTER_END),
+                EPS);
+        assertTrue(
+                helper,
+                "and nothing is left holding it",
                 !f.system.hasTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(CASTING)));
         helper.succeed();
     }
@@ -1839,11 +2018,11 @@ public class AbilityGameTest {
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(200, 0));
         wire(model, activate, "next", end, "trigger");
-        NodeModel stillCasting = addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag",
-                new Vector2f(200, 150));
+        NodeModel stillCasting =
+                addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag", new Vector2f(200, 150));
         setInputConstant(stillCasting, "tagToCheck", CASTING);
-        NodeModel after = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class,
-                new Vector2f(400, 0));
+        NodeModel after =
+                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(400, 0));
         wire(model, end, "next", after, "in");
         wire(model, stillCasting, MemberNodes.RESULT, after, "cond");
         NodeModel afterMark = addApplyEffectToSelf(model, new Vector2f(600, 0));
@@ -1851,11 +2030,11 @@ public class AbilityGameTest {
         wire(model, after, "trueExec", afterMark, "trigger");
 
         NodeModel ended = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 400));
-        NodeModel casting = addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag",
-                new Vector2f(200, 550));
+        NodeModel casting =
+                addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag", new Vector2f(200, 550));
         setInputConstant(casting, "tagToCheck", CASTING);
-        NodeModel during = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class,
-                new Vector2f(400, 400));
+        NodeModel during =
+                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(400, 400));
         wire(model, ended, "next", during, "in");
         wire(model, casting, MemberNodes.RESULT, during, "cond");
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(600, 400));
@@ -1884,28 +2063,33 @@ public class AbilityGameTest {
         // ⚠️ It ends itself, so the block it holds can be shown to LIFT — a block asserted only
         // while its owner runs is a block that could be permanent and still pass.
         int interrupter = f.system.grantAbility(
-                AbilityDef.of("estest:interrupt", abilityGraph(0.5f, true),
-                        gates("", "", "", "", "", SWING_TAG, SWING_TAG)), 1);
+                AbilityDef.of(
+                        "estest:interrupt", abilityGraph(0.5f, true), gates("", "", "", "", "", SWING_TAG, SWING_TAG)),
+                1);
 
         assertTrue(helper, "the first starts winding up", f.system.tryActivateAbility(held));
         ticks(f.pig, 2);
         assertTrue(helper, "and is running", f.system.ability(held).isActive());
 
         assertTrue(helper, "the interrupter starts", f.system.tryActivateAbility(interrupter));
-        assertTrue(helper, "and did not cancel itself", f.system.ability(interrupter).isActive());
+        assertTrue(
+                helper,
+                "and did not cancel itself",
+                f.system.ability(interrupter).isActive());
         assertTrue(helper, "but did cancel the first", !f.system.ability(held).isActive());
         assertEq(helper, "whose On End saw a cancellation", 1f, cancellations(f), EPS);
 
-        assertTrue(helper, "and the first cannot restart while it is blocked",
-                !f.system.tryActivateAbility(held));
+        assertTrue(helper, "and the first cannot restart while it is blocked", !f.system.tryActivateAbility(held));
         ticks(f.pig, 20);
-        assertEq(helper, "the cancelled wind-up never landed, only the interrupter's", 19f,
-                health(f), EPS);
+        assertEq(helper, "the cancelled wind-up never landed, only the interrupter's", 19f, health(f), EPS);
 
         // ⚠️⚠️ And the block LIFTS. Only asserting that it blocks passes for a block that is
         // permanent — which is a character who can never swing again, and reads from outside as a
         // key that stopped working. A mutation survived on exactly this missing half.
-        assertTrue(helper, "the interrupter is finished", !f.system.ability(interrupter).isActive());
+        assertTrue(
+                helper,
+                "the interrupter is finished",
+                !f.system.ability(interrupter).isActive());
         assertTrue(helper, "so the first may run again", f.system.tryActivateAbility(held));
         ticks(f.pig, 20);
         assertEq(helper, "and lands this time", 18f, health(f), EPS);
@@ -1939,12 +2123,19 @@ public class AbilityGameTest {
     private static Fixture montageFixture(GameTestHelper helper) {
         buildFloor(helper);
         var pig = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
-        var montage = ESGameTestHelpers.montageOf("swing", "swing", 1f,
+        var montage = ESGameTestHelpers.montageOf(
+                "swing",
+                "swing",
+                1f,
                 java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSection("A", 0f)),
-                new com.lowdragmc.entitystudio.core.montage.MontageBlend(0.1f,
-                        com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.LINEAR, ""), true);
-        var assets = withAbilities(withEffects(
-                        clipLibrary(ref -> "swing".equals(ref) ? constX("swing", "spine", 7f, 1f, false)
+                new com.lowdragmc.entitystudio.core.montage.MontageBlend(
+                        0.1f, com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.LINEAR, ""),
+                true);
+        var assets = withAbilities(
+                withEffects(
+                        clipLibrary(
+                                ref -> "swing".equals(ref)
+                                        ? constX("swing", "spine", 7f, 1f, false)
                                         : constX("idle", "spine", 1f, 1f, true),
                                 ref -> null,
                                 ref -> MONTAGE_REF.equals(ref) ? montage : null),
@@ -1958,8 +2149,8 @@ public class AbilityGameTest {
         });
         component.setUpdateRateOptimization(false);
         var root = component.owner();
-        return new Fixture(pig, root.getComponent(ScriptComponent.class),
-                root.getComponent(AbilitySystemComponent.class), null);
+        return new Fixture(
+                pig, root.getComponent(ScriptComponent.class), root.getComponent(AbilitySystemComponent.class), null);
     }
 
     @GameTest(template = "empty")
@@ -1967,19 +2158,23 @@ public class AbilityGameTest {
     public static void anAbilityWaitsOnAMontageItPlayed(GameTestHelper helper) {
         Fixture f = montageFixture(helper);
         ticks(f.pig, 2);
-        int handle = f.system.grantAbility(
-                AbilityDef.of("estest:montage_swing", montageAbilityGraph()), 1);
+        int handle = f.system.grantAbility(AbilityDef.of("estest:montage_swing", montageAbilityGraph()), 1);
 
         assertTrue(helper, "it starts", f.system.tryActivateAbility(handle));
         ticks(f.pig, 2);
-        assertTrue(helper, "and is still running, waiting on the montage",
+        assertTrue(
+                helper,
+                "and is still running, waiting on the montage",
                 f.system.ability(handle).isActive());
         assertEq(helper, "with nothing applied yet", 20f, health(f), EPS);
 
         // the fixture's montage is a second long; a server entity advances it a tick at a time
         ticks(f.pig, 30);
         assertEq(helper, "the ended pin fired and the effect landed", 19f, health(f), EPS);
-        assertTrue(helper, "and the ability ended itself", !f.system.ability(handle).isActive());
+        assertTrue(
+                helper,
+                "and the ability ended itself",
+                !f.system.ability(handle).isActive());
         helper.succeed();
     }
 
@@ -1997,19 +2192,22 @@ public class AbilityGameTest {
     public static void aMontageThatFinishesAfterItsAbilityWasCancelledDoesNothing(GameTestHelper helper) {
         Fixture f = montageFixture(helper);
         ticks(f.pig, 2);
-        int handle = f.system.grantAbility(
-                AbilityDef.of("estest:montage_swing", montageAbilityGraph()), 1);
+        int handle = f.system.grantAbility(AbilityDef.of("estest:montage_swing", montageAbilityGraph()), 1);
 
         f.system.tryActivateAbility(handle);
         ticks(f.pig, 2);
-        assertTrue(helper, "it is waiting on the montage", f.system.ability(handle).isActive());
+        assertTrue(
+                helper, "it is waiting on the montage", f.system.ability(handle).isActive());
 
         assertTrue(helper, "cancel it mid-montage", f.system.endAbility(handle, true));
         // ⚠️ The montage is NOT stopped — it goes on playing and will complete. That is the point:
         // the event still arrives, and the activation is what has to turn it away.
         ticks(f.pig, 30);
         assertEq(helper, "the montage finished and its effect did not land", 20f, health(f), EPS);
-        assertTrue(helper, "and the grant is ready, not re-ended", !f.system.ability(handle).isActive());
+        assertTrue(
+                helper,
+                "and the grant is ready, not re-ended",
+                !f.system.ability(handle).isActive());
         helper.succeed();
     }
 
@@ -2026,7 +2224,7 @@ public class AbilityGameTest {
         // ⚠️ From `onCompleted`, not from `next`: `next` fires the instant the montage is asked to
         // play, which is what an ability that did NOT wait would look like.
         wire(model, play, "onCompleted", hurt, "trigger");
-        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility",new Vector2f(900, 0));
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(900, 0));
         wire(model, hurt, "next", end, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -2039,23 +2237,30 @@ public class AbilityGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel play = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask.class,
-                "playMontageAndWait", new Vector2f(300, 0));
+        NodeModel play = addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask.class,
+                "playMontageAndWait",
+                new Vector2f(300, 0));
         setInputConstant(play, "montageToPlay", MONTAGE_REF);
         setInputConstant(play, "stopWhenAbilityEnds", stopWhenAbilityEnds);
         wire(model, activate, "next", play, "trigger");
         NodeModel hurt = addApplyEffectToSelf(model, new Vector2f(600, 0));
         setInputConstant(hurt, EFFECT_CLASS_PIN, DAMAGE_REF);
         wire(model, play, "onCompleted", hurt, "trigger");
-        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility",new Vector2f(900, 0));
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(900, 0));
         wire(model, hurt, "next", end, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     /** Whether anything is playing on the body's montage player. */
     private static boolean playing(Fixture f) {
-        var blueprint = f.system.owner() == null ? null : f.system.owner().getComponentInChildren(
-                com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class);
+        var blueprint = f.system.owner() == null
+                ? null
+                : f.system
+                        .owner()
+                        .getComponentInChildren(
+                                com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class);
         return blueprint != null && !blueprint.montages().instances().isEmpty();
     }
 
@@ -2073,7 +2278,9 @@ public class AbilityGameTest {
 
         assertTrue(helper, "it starts", f.system.tryActivateAbility(handle));
         ticks(f.pig, 2);
-        assertTrue(helper, "and is still running, waiting on the montage",
+        assertTrue(
+                helper,
+                "and is still running, waiting on the montage",
                 f.system.ability(handle).isActive());
         assertEq(helper, "with nothing applied yet", 20f, health(f), EPS);
 
@@ -2146,15 +2353,18 @@ public class AbilityGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel play = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask.class,
-                "playMontageAndWait", new Vector2f(300, 0));
+        NodeModel play = addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask.class,
+                "playMontageAndWait",
+                new Vector2f(300, 0));
         setInputConstant(play, "montageToPlay", "file(./ldlib2/assets/entitystudio/montages/nowhere.es_montage.nbt)");
         wire(model, activate, "next", play, "trigger");
         NodeModel hurt = addApplyEffectToSelf(model, new Vector2f(600, 0));
         setInputConstant(hurt, EFFECT_CLASS_PIN, DAMAGE_REF);
         wire(model, play, "onCancelled", hurt, "trigger");
-        int handle = f.system.grantAbility(AbilityDef.of("estest:montage_task_nowhere",
-                model.serializeNBT(Platform.getFrozenRegistry())), 1);
+        int handle = f.system.grantAbility(
+                AbilityDef.of("estest:montage_task_nowhere", model.serializeNBT(Platform.getFrozenRegistry())), 1);
         assertTrue(helper, "it starts", f.system.tryActivateAbility(handle));
         ticks(f.pig, 2);
         assertEq(helper, "⭐ On Cancelled fired, at once", 19f, health(f), EPS);
@@ -2222,7 +2432,9 @@ public class AbilityGameTest {
                 AbilityDef.of("estest:no_entry", empty.graphModel.serializeNBT(Platform.getFrozenRegistry())), 1);
 
         assertTrue(helper, "it is refused", !f.system.tryActivateAbility(handle));
-        assertTrue(helper, "and left ready rather than stuck running",
+        assertTrue(
+                helper,
+                "and left ready rather than stuck running",
                 !f.system.ability(handle).isActive());
         assertEq(helper, "having changed nothing", 20f, health(f), EPS);
         helper.succeed();
@@ -2252,7 +2464,7 @@ public class AbilityGameTest {
         ticks(f.pig, 2);
         float[] before = new float[crowd.size()];
         for (int i = 0; i < crowd.size(); i++) {
-            before[i] = ((net.minecraft.world.entity.LivingEntity)crowd.get(i)).getHealth();
+            before[i] = ((net.minecraft.world.entity.LivingEntity) crowd.get(i)).getHealth();
         }
         float casterBefore = health(f);
 
@@ -2267,9 +2479,12 @@ public class AbilityGameTest {
 
         assertEq(helper, "three bodies took it, and not the caster", 3f, applied, EPS);
         for (int i = 0; i < crowd.size(); i++) {
-            assertTrue(helper, "body " + i + " took damage: " + ((net.minecraft.world.entity.LivingEntity)crowd.get(i)).getHealth()
-                            + " was " + before[i],
-                    ((net.minecraft.world.entity.LivingEntity)crowd.get(i)).getHealth() < before[i] - 0.01f);
+            assertTrue(
+                    helper,
+                    "body " + i + " took damage: "
+                            + ((net.minecraft.world.entity.LivingEntity) crowd.get(i)).getHealth() + " was "
+                            + before[i],
+                    ((net.minecraft.world.entity.LivingEntity) crowd.get(i)).getHealth() < before[i] - 0.01f);
         }
         assertEq(helper, "⚠️ and the caster is untouched — filtered out", casterBefore, health(f), EPS);
 
@@ -2304,32 +2519,46 @@ public class AbilityGameTest {
         ticks(f.pig, 2);
         float weakHealth = weak.system.attribute(AttributeSets.HEALTH);
         float toughHealth = tough.system.attribute(AttributeSets.HEALTH);
-        assertTrue(helper, "the two differ to begin with: " + weakHealth + " and " + toughHealth,
+        assertTrue(
+                helper,
+                "the two differ to begin with: " + weakHealth + " and " + toughHealth,
                 Math.abs(weakHealth - toughHealth) > 0.5f);
 
         // ⚠️ A magnitude that reads the TARGET's own health. One spec shared between the two would
         // capture the first target's and take the same amount off both.
-        EffectDef proportional = EffectDef.instant("estest:proportional",
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE,
-                        EffectMagnitude.fromAttribute(-0.5f,
+        EffectDef proportional = EffectDef.instant(
+                "estest:proportional",
+                EffectModifier.of(
+                        AttributeSets.HEALTH,
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.fromAttribute(
+                                -0.5f,
                                 new com.lowdragmc.entitystudio.core.effects.AttributeCapture(
-                                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.HEALTH),
+                                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(
+                                                AttributeSets.HEALTH),
                                         com.lowdragmc.entitystudio.core.effects.AttributeCapture.Side.TARGET,
                                         com.lowdragmc.entitystudio.core.effects.AttributeCapture.Calculation.MAGNITUDE,
                                         true),
-                                0f, 0f)));
-        f.system.applyEffectToTargets(com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle.fromActors(
-                java.util.List.of(weak.pig, tough.pig), false), proportional, 1);
+                                0f,
+                                0f)));
+        f.system.applyEffectToTargets(
+                com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle.fromActors(
+                        java.util.List.of(weak.pig, tough.pig), false),
+                proportional,
+                1);
         ticks(f.pig, 2);
 
         float weakLost = weakHealth - weak.system.attribute(AttributeSets.HEALTH);
         float toughLost = toughHealth - tough.system.attribute(AttributeSets.HEALTH);
-        assertTrue(helper, "both took something: " + weakLost + " and " + toughLost,
+        assertTrue(
+                helper,
+                "both took something: " + weakLost + " and " + toughLost,
                 weakLost > 0.01f && toughLost > 0.01f);
         // ⚠️⚠️ THE assertion. Written first as "both lost health", which a shared spec produces too —
         // it was a strict subset of the test above it and could not fail for its own claim.
-        assertTrue(helper, "each was scaled by ITS OWN health, not the first target's: "
-                        + weakLost + " against " + toughLost,
+        assertTrue(
+                helper,
+                "each was scaled by ITS OWN health, not the first target's: " + weakLost + " against " + toughLost,
                 toughLost > weakLost + 0.2f);
         helper.succeed();
     }
@@ -2346,7 +2575,7 @@ public class AbilityGameTest {
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(300, 0));
         setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
         wire(model, activate, "next", mark, "trigger");
-        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility",new Vector2f(600, 0));
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(600, 0));
         wire(model, mark, "next", end, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -2361,8 +2590,8 @@ public class AbilityGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel both = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.SequenceNode.class,
-                new Vector2f(200, 0));
+        NodeModel both =
+                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.SequenceNode.class, new Vector2f(200, 0));
         wire(model, activate, "next", both, "in");
         NodeModel first = addFunction(model, WaitGameplayEventTask.class, "waitGameplayEvent", new Vector2f(400, -120));
         setInputConstant(first, "eventTag", EVENT_TAG);
@@ -2394,26 +2623,31 @@ public class AbilityGameTest {
         assertTrue(helper, "it runs, waiting twice", f.system.tryActivateAbility(handle));
         var first = f.system.primaryInstance(handle);
         f.system.handleGameplayEvent(GameplayEventData.of(GameplayTag.of(EVENT_TAG), null, null, 1f));
-        assertTrue(helper, "the second wait's chain started it again", f.system.ability(handle).isActive()
-                && !first.hasEnded());
+        assertTrue(
+                helper,
+                "the second wait's chain started it again",
+                f.system.ability(handle).isActive() && !first.hasEnded());
         assertEq(helper, "⭐ the first wait, let go of with the first run, ran nothing", 0f, resumes(f), EPS);
         helper.succeed();
     }
 
     /** The delegate {@link #PULSE} is raised on, one for each body — broadcast from outside any run. */
-    private static final java.util.Map<AbilitySystemComponent, com.lowdragmc.entitystudio.core.util.MulticastDelegate<Object>>
+    private static final java.util.Map<
+                    AbilitySystemComponent, com.lowdragmc.entitystudio.core.util.MulticastDelegate<Object>>
             PULSE_ON = new java.util.WeakHashMap<>();
 
     /** An event on a delegate of the test's own, heard on the body's ability system. Its text is Tag Changed's. */
     private static final com.lowdragmc.entitystudio.runtime.event.ESEvent<AbilitySystemComponent, Object> PULSE =
-            com.lowdragmc.entitystudio.runtime.event.ESEvent
-                    .builder("estest:ability_pulse", AbilitySystemComponent.ON_TAG_CHANGED.label(),
-                            AbilitySystemComponent.class, Object.class)
+            com.lowdragmc.entitystudio.runtime.event.ESEvent.builder(
+                            "estest:ability_pulse",
+                            AbilitySystemComponent.ON_TAG_CHANGED.label(),
+                            AbilitySystemComponent.class,
+                            Object.class)
                     .docs(AbilitySystemComponent.ON_TAG_CHANGED.docs())
                     .category(AbilitySystemComponent.ON_TAG_CHANGED.category())
                     .providedBy(AbilitySystemComponent.ON_TAG_CHANGED.providedBy())
-                    .delegate(system -> PULSE_ON.computeIfAbsent(system,
-                            s -> new com.lowdragmc.entitystudio.core.util.MulticastDelegate<>()))
+                    .delegate(system -> PULSE_ON.computeIfAbsent(
+                            system, s -> new com.lowdragmc.entitystudio.core.util.MulticastDelegate<>()))
                     .locator(AbilitySystemComponent.ON_TAG_CHANGED.locator())
                     .build();
 
@@ -2441,8 +2675,11 @@ public class AbilityGameTest {
         wire(model, restarts, "next", marks, "trigger");
         NodeModel restart = addFunction(model, Probes.class, "endAndRestart", new Vector2f(720, 200));
         if (unbindFirst) {
-            NodeModel unbindAll = addFunction(model, com.lowdragmc.entitystudio.runtime.script.BoundEvents.class,
-                    "unbindAllEvents", new Vector2f(480, 200));
+            NodeModel unbindAll = addFunction(
+                    model,
+                    com.lowdragmc.entitystudio.runtime.script.BoundEvents.class,
+                    "unbindAllEvents",
+                    new Vector2f(480, 200));
             setInputConstant(unbindAll, "event", PULSE.id());
             wire(model, restarts, EsDelegateNodes.ON_FIRED, unbindAll, MemberNodes.TRIGGER);
             wire(model, unbindAll, MemberNodes.NEXT, restart, MemberNodes.TRIGGER);
@@ -2474,8 +2711,10 @@ public class AbilityGameTest {
         var pulse = PULSE_ON.get(f.system);
         assertTrue(helper, "both bound", pulse != null && pulse.size() == 2);
         pulse.broadcast("pulse");
-        assertTrue(helper, "the first binding's On Fired started it again", f.system.ability(handle).isActive()
-                && !first.hasEnded());
+        assertTrue(
+                helper,
+                "the first binding's On Fired started it again",
+                f.system.ability(handle).isActive() && !first.hasEnded());
         assertEq(helper, "⭐ the second, let go of with the first run, ran nothing", 0f, resumes(f), EPS);
         helper.succeed();
     }
@@ -2498,9 +2737,16 @@ public class AbilityGameTest {
         var pulse = PULSE_ON.get(f.system);
         assertTrue(helper, "both bound", pulse != null && pulse.size() == 2);
         pulse.broadcast("pulse");
-        assertTrue(helper, "the first binding's On Fired started it again", f.system.ability(handle).isActive()
-                && !first.hasEnded());
-        assertEq(helper, "⭐ the second, unbound and then let go of with the first run, ran nothing", 0f, resumes(f), EPS);
+        assertTrue(
+                helper,
+                "the first binding's On Fired started it again",
+                f.system.ability(handle).isActive() && !first.hasEnded());
+        assertEq(
+                helper,
+                "⭐ the second, unbound and then let go of with the first run, ran nothing",
+                0f,
+                resumes(f),
+                EPS);
         helper.succeed();
     }
 
@@ -2535,8 +2781,8 @@ public class AbilityGameTest {
         wire(model, ended, "next", endMark, "trigger");
         // ⚠️ The wasCancelled branch, as abilityGraph has it — without it `cancellations()` reads 0
         // whatever the ability was told, and an assertion about being cancelled could not fail.
-        NodeModel branch = addNode(model,
-                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(600, 400));
+        NodeModel branch =
+                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(600, 400));
         wire(model, ended, "wasCancelled", branch, "cond");
         wire(model, endMark, "next", branch, "in");
         NodeModel cancelled = addApplyEffectToSelf(model, new Vector2f(900, 400));
@@ -2546,8 +2792,8 @@ public class AbilityGameTest {
     }
 
     private static int grantTriggered(Fixture f, AbilityTrigger trigger) {
-        return f.system.grantAbility(new AbilityDef(SWING_REF, f.ability.graph(),
-                AbilitySettings.triggeredBy(trigger)), 1);
+        return f.system.grantAbility(
+                new AbilityDef(SWING_REF, f.ability.graph(), AbilitySettings.triggeredBy(trigger)), 1);
     }
 
     /**
@@ -2571,7 +2817,10 @@ public class AbilityGameTest {
 
         f.system.removeLooseTag(GameplayTag.of(WAITED_TAG));
         ticks(f.pig, 2);
-        assertTrue(helper, "⚠️ the tag leaving did not end it", f.system.ability(handle).isActive());
+        assertTrue(
+                helper,
+                "⚠️ the tag leaving did not end it",
+                f.system.ability(handle).isActive());
         assertEq(helper, "so On End has not run", 0f, ends(f), EPS);
         helper.succeed();
     }
@@ -2594,7 +2843,10 @@ public class AbilityGameTest {
 
         f.system.removeLooseTag(GameplayTag.of(WAITED_TAG));
         ticks(f.pig, 2);
-        assertTrue(helper, "⚠️ and the tag leaving ended it", !f.system.ability(handle).isActive());
+        assertTrue(
+                helper,
+                "⚠️ and the tag leaving ended it",
+                !f.system.ability(handle).isActive());
         assertEq(helper, "through On End, as a cancel", 1f, ends(f), EPS);
         assertEq(helper, "which it was told about", 1f, cancellations(f), EPS);
         helper.succeed();
@@ -2634,17 +2886,17 @@ public class AbilityGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel event = addFunction(model, AbilityActivation.class, "getTriggeringEventData", new Vector2f(0, 200));
-        NodeModel triggered = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode.class,
-                new Vector2f(150, 200));
+        NodeModel triggered = addNode(
+                model, com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode.class, new Vector2f(150, 200));
         wire(model, event, MemberNodes.RESULT, triggered, "in");
-        NodeModel branch = addNode(model,
-                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(300, 0));
+        NodeModel branch =
+                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(300, 0));
         wire(model, activate, "next", branch, "in");
         wire(model, triggered, "out", branch, "cond");
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(600, 0));
         setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
         wire(model, branch, "trueExec", mark, "trigger");
-        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility",new Vector2f(900, 0));
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(900, 0));
         wire(model, mark, "next", end, "trigger");
         wire(model, branch, "falseExec", end, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -2662,8 +2914,10 @@ public class AbilityGameTest {
     public static void aTriggeredAbilityReadsTheEventThatStartedIt(GameTestHelper helper) {
         Fixture f = fixtureWith(helper, readsItsEventGraph());
         ticks(f.pig, 2);
-        int handle = f.system.grantAbility(new AbilityDef(SWING_REF, f.ability.graph(),
-                AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG))), 1);
+        int handle = f.system.grantAbility(
+                new AbilityDef(
+                        SWING_REF, f.ability.graph(), AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG))),
+                1);
 
         assertTrue(helper, "activated by name, it sees no event", f.system.tryActivateAbility(handle));
         ticks(f.pig, 2);
@@ -2691,10 +2945,12 @@ public class AbilityGameTest {
         wire(model, mark, "next", end, "trigger");
         NodeModel asked = addNode(model, EsAbilityGraphNodes.ShouldRespondToEvent.class, new Vector2f(0, 300));
         if (answers) {
-            NodeModel payload = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addBreak(model,
-                    GameplayEventData.class, new Vector2f(200, 400));
+            NodeModel payload = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addBreak(
+                    model, GameplayEventData.class, new Vector2f(200, 400));
             wire(model, asked, "payload", payload, MemberNodes.STRUCT);
-            NodeModel big = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode.class,
+            NodeModel big = addNode(
+                    model,
+                    com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode.class,
                     new Vector2f(400, 400));
             wire(model, payload, "eventMagnitude", big, "a");
             setInputConstant(big, "b", 1f);
@@ -2715,17 +2971,27 @@ public class AbilityGameTest {
     public static void aGraphAnswersWhetherAnEventStartsIt(GameTestHelper helper) {
         Fixture f = fixtureWith(helper, respondingGraph(true));
         ticks(f.pig, 2);
-        int handle = f.system.grantAbility(new AbilityDef(SWING_REF, f.ability.graph(),
-                AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG))), 1);
+        int handle = f.system.grantAbility(
+                new AbilityDef(
+                        SWING_REF, f.ability.graph(), AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG))),
+                1);
         GameplayTag tag = GameplayTag.of(EVENT_TAG);
 
-        assertEq(helper, "too small: its Return Node said no", 0f,
-                f.system.handleGameplayEvent(GameplayEventData.of(tag, null, null, 0.5f)), EPS);
+        assertEq(
+                helper,
+                "too small: its Return Node said no",
+                0f,
+                f.system.handleGameplayEvent(GameplayEventData.of(tag, null, null, 0.5f)),
+                EPS);
         ticks(f.pig, 2);
         assertEq(helper, "so it did not run", 0f, resumes(f), EPS);
 
-        assertEq(helper, "⭐ big enough: yes", 1f,
-                f.system.handleGameplayEvent(GameplayEventData.of(tag, null, null, 2f)), EPS);
+        assertEq(
+                helper,
+                "⭐ big enough: yes",
+                1f,
+                f.system.handleGameplayEvent(GameplayEventData.of(tag, null, null, 2f)),
+                EPS);
         ticks(f.pig, 2);
         assertEq(helper, "and it ran", 1f, resumes(f), EPS);
 
@@ -2744,11 +3010,17 @@ public class AbilityGameTest {
     public static void aGraphThatNeverAnswersRefusesEveryEvent(GameTestHelper helper) {
         Fixture f = fixtureWith(helper, respondingGraph(false));
         ticks(f.pig, 2);
-        int handle = f.system.grantAbility(new AbilityDef(SWING_REF, f.ability.graph(),
-                AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG))), 1);
+        int handle = f.system.grantAbility(
+                new AbilityDef(
+                        SWING_REF, f.ability.graph(), AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG))),
+                1);
 
-        assertEq(helper, "refused", 0f, f.system.handleGameplayEvent(
-                GameplayEventData.of(GameplayTag.of(EVENT_TAG), null, null, 2f)), EPS);
+        assertEq(
+                helper,
+                "refused",
+                0f,
+                f.system.handleGameplayEvent(GameplayEventData.of(GameplayTag.of(EVENT_TAG), null, null, 2f)),
+                EPS);
         assertTrue(helper, "by name it starts", f.system.tryActivateAbility(handle));
         ticks(f.pig, 2);
         assertEq(helper, "and ran once", 1f, resumes(f), EPS);
@@ -2767,7 +3039,9 @@ public class AbilityGameTest {
         CompoundTag written = com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.writeSettings(settings);
         AbilitySettings back = com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.readSettings(written);
         assertTrue(helper, "⭐ they came back", back.equals(settings));
-        assertTrue(helper, "with what each side requires and refuses",
+        assertTrue(
+                helper,
+                "with what each side requires and refuses",
                 back.sourceRequirements().ignore().equals(GameplayTagContainer.parse("state.disguised"))
                         && back.targetRequirements().require().equals(GameplayTagContainer.parse("state.exposed")));
         CompoundTag bare = com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.writeSettings(AbilitySettings.NONE);
@@ -2798,8 +3072,7 @@ public class AbilityGameTest {
         assertTrue(helper, "the effect applied", f.system.applyEffectToSelf(effect(COST_REF)));
         ticks(f.pig, 2);
 
-        assertEq(helper, "⚠️ BOTH resumed — not just the one that happened to be first",
-                2f, resumes(f), EPS);
+        assertEq(helper, "⚠️ BOTH resumed — not just the one that happened to be first", 2f, resumes(f), EPS);
         helper.succeed();
     }
 
@@ -2815,13 +3088,12 @@ public class AbilityGameTest {
     public static void anAbilityIsStartedByTheEventItDeclaresATriggerFor(GameTestHelper helper) {
         Fixture f = fixtureWith(helper, markingGraph());
         ticks(f.pig, 2);
-        AbilityDef triggered = new AbilityDef(SWING_REF, f.ability.graph(),
-                AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG)));
+        AbilityDef triggered = new AbilityDef(
+                SWING_REF, f.ability.graph(), AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG)));
         f.system.grantAbility(triggered, 1);
         assertEq(helper, "nothing has happened yet", 0f, resumes(f), EPS);
 
-        int answered = f.system.handleGameplayEvent(
-                GameplayEventData.of(GameplayTag.of(EVENT_TAG)));
+        int answered = f.system.handleGameplayEvent(GameplayEventData.of(GameplayTag.of(EVENT_TAG)));
         ticks(f.pig, 2);
 
         assertEq(helper, "the event started it", 1f, answered, EPS);
@@ -2839,8 +3111,10 @@ public class AbilityGameTest {
     public static void aTriggerAnswersAMoreSpecificEventToo(GameTestHelper helper) {
         Fixture f = fixtureWith(helper, markingGraph());
         ticks(f.pig, 2);
-        f.system.grantAbility(new AbilityDef(SWING_REF, f.ability.graph(),
-                AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG))), 1);
+        f.system.grantAbility(
+                new AbilityDef(
+                        SWING_REF, f.ability.graph(), AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG))),
+                1);
 
         f.system.handleGameplayEvent(GameplayEventData.of(GameplayTag.of(EVENT_TAG + ".perfect")));
         ticks(f.pig, 2);
@@ -2849,8 +3123,12 @@ public class AbilityGameTest {
         // and the other way round is NOT a match: a wait on the specific one ignores the general
         Fixture g = fixtureWith(helper, markingGraph());
         ticks(g.pig, 2);
-        g.system.grantAbility(new AbilityDef(SWING_REF, g.ability.graph(),
-                AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG + ".perfect"))), 1);
+        g.system.grantAbility(
+                new AbilityDef(
+                        SWING_REF,
+                        g.ability.graph(),
+                        AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG + ".perfect"))),
+                1);
         g.system.handleGameplayEvent(GameplayEventData.of(GameplayTag.of(EVENT_TAG)));
         ticks(g.pig, 2);
         assertEq(helper, "and a general event does not start a specific trigger", 0f, resumes(g), EPS);
@@ -2879,8 +3157,7 @@ public class AbilityGameTest {
 
         f.system.endAbility(handle, true);
         ticks(f.pig, 2);
-        assertEq(helper, "⚠️ and the ability ending handed the listener back",
-                0f, f.system.eventListenerCount(), EPS);
+        assertEq(helper, "⚠️ and the ability ending handed the listener back", 0f, f.system.eventListenerCount(), EPS);
         helper.succeed();
     }
 
@@ -2923,8 +3200,8 @@ public class AbilityGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel wait = addFunction(model, WaitAttributeChangeTask.class, "waitForAttributeChange",
-                new Vector2f(200, 0));
+        NodeModel wait =
+                addFunction(model, WaitAttributeChangeTask.class, "waitForAttributeChange", new Vector2f(200, 0));
         // ⚠️⚠️ Stamina, and NOT armour, which is what this was written with first: armour on this
         // body has base 0 and a floor of 0 (AttributeSets.COMBAT), so the effect that was supposed to
         // move it was clamped back to where it started and the value never changed at all. The task
@@ -2964,7 +3241,9 @@ public class AbilityGameTest {
         f.system.addLooseTag(GameplayTag.of(WAITED_TAG));
         ticks(f.pig, 2);
         assertEq(helper, "the tag arriving resumes the graph", 1f, resumes(f), EPS);
-        assertTrue(helper, "and the ability is still running — a task does not end it",
+        assertTrue(
+                helper,
+                "and the ability is still running — a task does not end it",
                 f.system.ability(handle).isActive());
         helper.succeed();
     }
@@ -3078,8 +3357,12 @@ public class AbilityGameTest {
         f.system.endAbility(handle, true);
         ticks(f.pig, 2);
 
-        assertEq(helper, "⚠️ and the ability ending handed that listener back",
-                (float) before, f.system.tagListenerCount(), EPS);
+        assertEq(
+                helper,
+                "⚠️ and the ability ending handed that listener back",
+                (float) before,
+                f.system.tagListenerCount(),
+                EPS);
         // and the belt beside the braces: a resume onto an ended activation is refused too
         f.system.addLooseTag(GameplayTag.of(WAITED_TAG));
         ticks(f.pig, 3);

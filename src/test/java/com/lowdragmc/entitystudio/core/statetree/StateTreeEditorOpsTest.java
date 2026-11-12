@@ -1,5 +1,12 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.statetree.StateTreeDataHandle.Source;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps.Drop;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
@@ -7,20 +14,12 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The editor's state edits</b> — Unreal's {@code UStateTreeViewModel} rules for where a state goes
@@ -36,6 +35,7 @@ class StateTreeEditorOpsTest {
         public static class Data {
             @StateTreeProperty(StateTreeProperty.Usage.INPUT)
             public int value;
+
             public int other;
         }
 
@@ -157,7 +157,9 @@ class StateTreeEditorOpsTest {
         StateTreeEditorData data = tree();
         List<StateTreeEditorState> top = StateTreeEditorOps.topMost(
                 List.of(find(data, "B"), find(data, "A1"), find(data, "A"), find(data, "Other"), find(data, "B")));
-        assertEquals(List.of("B", "A", "Other"), names(top),
+        assertEquals(
+                List.of("B", "A", "Other"),
+                names(top),
                 "A1 is under A; in the order they were selected — Unreal's — and once each");
     }
 
@@ -166,12 +168,13 @@ class StateTreeEditorOpsTest {
         StateTreeEditorData data = tree();
         StateTreeEditorState a = find(data, "A");
         StateTreeEditorState b = find(data, "B");
-        StateTreeEditorTransition toA = b.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, a);
+        StateTreeEditorTransition toA =
+                b.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, a);
         StateTreeEditorNode<Sink> inA = find(data, "A1").addTask(new Sink());
         StateTreeEditorNode<Sink> inB = b.addTask(new Sink());
         data.rootParameters.add("Value", int.class);
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Value"),
-                PropertyBindingPath.parse(inA.id, "value"));
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Value"), PropertyBindingPath.parse(inA.id, "value"));
         data.addPropertyBinding(PropertyBindingPath.parse(inA.id, "value"), PropertyBindingPath.parse(inB.id, "value"));
         UUID aId = a.id;
 
@@ -181,7 +184,9 @@ class StateTreeEditorOpsTest {
         assertEquals(aId, toA.state.id, "the transition to A keeps its id — shown as a state that cannot be found");
         assertEquals("A", toA.state.name);
         assertEquals(1, data.bindings.size(), "the binding into A1's task is gone");
-        assertEquals(inB.id, data.bindings.getFirst().targetPath().structId(),
+        assertEquals(
+                inB.id,
+                data.bindings.getFirst().targetPath().structId(),
                 "the one from it stays, for the author to see it is broken");
     }
 
@@ -197,7 +202,9 @@ class StateTreeEditorOpsTest {
         b.expanded = false;
         UUID a1Id = a1.id;
         assertTrue(StateTreeEditorOps.moveStates(data, List.of(a2, a1), b, Drop.INTO));
-        assertEquals(List.of("A2", "A1", "B0"), names(b.children),
+        assertEquals(
+                List.of("A2", "A1", "B0"),
+                names(b.children),
                 "onto B: before its children, in the selection's order (StateTreeViewModel.cpp:2499-2523)");
         assertSame(b, a1.parent());
         assertSame(b, a2.parent());
@@ -307,14 +314,18 @@ class StateTreeEditorOpsTest {
     @Test
     void aCompletionTriggerHasNoDelay() {
         StateTreeEditorTransition transition = new StateTreeEditorTransition();
-        for (int completion : new int[]{TransitionTrigger.ON_STATE_COMPLETED, TransitionTrigger.ON_STATE_SUCCEEDED,
-                TransitionTrigger.ON_STATE_FAILED}) {
+        for (int completion : new int[] {
+            TransitionTrigger.ON_STATE_COMPLETED,
+            TransitionTrigger.ON_STATE_SUCCEEDED,
+            TransitionTrigger.ON_STATE_FAILED
+        }) {
             transition.delayTransition = true;
             StateTreeEditorOps.setTrigger(transition, completion);
             assertEquals(completion, transition.trigger);
-            assertFalse(transition.delayTransition, "trigger " + completion + ": no delay (StateTreeState.cpp:275-279)");
+            assertFalse(
+                    transition.delayTransition, "trigger " + completion + ": no delay (StateTreeState.cpp:275-279)");
         }
-        for (int other : new int[]{TransitionTrigger.ON_TICK, TransitionTrigger.ON_EVENT}) {
+        for (int other : new int[] {TransitionTrigger.ON_TICK, TransitionTrigger.ON_EVENT}) {
             transition.delayTransition = true;
             StateTreeEditorOps.setTrigger(transition, other);
             assertTrue(transition.delayTransition, "trigger " + other + ": its delay kept");
@@ -333,7 +344,9 @@ class StateTreeEditorOpsTest {
         assertSame(added, leaf.transitions.getLast(), "added last");
         assertEquals(TransitionTrigger.ON_STATE_COMPLETED, added.trigger);
         assertEquals(TransitionType.GOTO_STATE, added.state.linkType);
-        assertEquals(root.id, added.state.id,
+        assertEquals(
+                root.id,
+                added.state.id,
                 "to the top state — Unreal's GetRootState walks past the Subtree state (StateTreeState.cpp:556-564)");
         assertEquals("Root", added.state.name);
         assertNotEquals(existing.id, added.id);
@@ -348,7 +361,8 @@ class StateTreeEditorOpsTest {
         StateTreeEditorState leaf = root.addChildState("Leaf");
         root.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, x);
         leaf.addTransition(TransitionTrigger.ON_STATE_FAILED, TransitionType.GOTO_STATE, x);
-        assertTrue(StateTreeEditorOps.parentHandles(leaf, TransitionTrigger.ON_STATE_SUCCEEDED),
+        assertTrue(
+                StateTreeEditorOps.parentHandles(leaf, TransitionTrigger.ON_STATE_SUCCEEDED),
                 "Root's completion covers success (SStateTreeViewRow.cpp:1809-1820)");
 
         StateTreeEditorState mid = x.addChildState("Mid");
@@ -358,14 +372,18 @@ class StateTreeEditorOpsTest {
         StateTreeEditorState middle = top.addChildState("Middle");
         StateTreeEditorState bottom = middle.addChildState("Bottom");
         top.addTransition(TransitionTrigger.ON_STATE_SUCCEEDED, TransitionType.SUCCEEDED);
-        StateTreeEditorTransition failed = middle.addTransition(TransitionTrigger.ON_STATE_FAILED, TransitionType.FAILED);
+        StateTreeEditorTransition failed =
+                middle.addTransition(TransitionTrigger.ON_STATE_FAILED, TransitionType.FAILED);
         failed.transitionEnabled = false;
-        assertTrue(StateTreeEditorOps.parentHandles(bottom, TransitionTrigger.ON_STATE_COMPLETED),
+        assertTrue(
+                StateTreeEditorOps.parentHandles(bottom, TransitionTrigger.ON_STATE_COMPLETED),
                 "success on one ancestor and failure on another — switched off, still counted — make completion");
-        assertFalse(StateTreeEditorOps.parentHandles(middle, TransitionTrigger.ON_STATE_COMPLETED),
+        assertFalse(
+                StateTreeEditorOps.parentHandles(middle, TransitionTrigger.ON_STATE_COMPLETED),
                 "the top alone handles only success");
         assertTrue(StateTreeEditorOps.parentHandles(middle, TransitionTrigger.ON_STATE_SUCCEEDED));
-        assertFalse(StateTreeEditorOps.parentHandles(top, TransitionTrigger.ON_STATE_SUCCEEDED),
+        assertFalse(
+                StateTreeEditorOps.parentHandles(top, TransitionTrigger.ON_STATE_SUCCEEDED),
                 "a top state has no ancestors; its own transitions are not its parent's");
         assertTrue(StateTreeEditorOps.parentHandles(deep, TransitionTrigger.ON_STATE_FAILED), "Root's, two levels up");
     }
@@ -378,15 +396,33 @@ class StateTreeEditorOpsTest {
         StateTreeEditorState a = find(data, "A");
         StateTreeEditorState a1 = find(data, "A1");
         StateTreeEditorNode<Sink> task = a1.addTask(new Sink());
-        StateTreeEditorTransition transition = a1.addTransition(TransitionTrigger.ON_EVENT, GameplayTag.NONE,
-                TransitionType.SUCCEEDED, null);
-        StateTreeEditorNode<StateTreeCommonConditions.CompareInt> condition = transition.addCondition(
-                new StateTreeCommonConditions.CompareInt());
-        UUID[] before = {a.id, a1.id, a1.eventId(), a1.parametersId, task.id, task.nodeId(), transition.id,
-                transition.eventId(), condition.id};
+        StateTreeEditorTransition transition =
+                a1.addTransition(TransitionTrigger.ON_EVENT, GameplayTag.NONE, TransitionType.SUCCEEDED, null);
+        StateTreeEditorNode<StateTreeCommonConditions.CompareInt> condition =
+                transition.addCondition(new StateTreeCommonConditions.CompareInt());
+        UUID[] before = {
+            a.id,
+            a1.id,
+            a1.eventId(),
+            a1.parametersId,
+            task.id,
+            task.nodeId(),
+            transition.id,
+            transition.eventId(),
+            condition.id
+        };
         StateTreeEditorOps.reidentify(List.of(a), List.of());
-        UUID[] after = {a.id, a1.id, a1.eventId(), a1.parametersId, task.id, task.nodeId(), transition.id,
-                transition.eventId(), condition.id};
+        UUID[] after = {
+            a.id,
+            a1.id,
+            a1.eventId(),
+            a1.parametersId,
+            task.id,
+            task.nodeId(),
+            transition.id,
+            transition.eventId(),
+            condition.id
+        };
         for (int i = 0; i < before.length; i++) {
             assertNotEquals(before[i], after[i], "id " + i + " is new");
         }
@@ -399,10 +435,10 @@ class StateTreeEditorOpsTest {
         StateTreeEditorState a1 = find(data, "A1");
         StateTreeEditorState a2 = find(data, "A2");
         StateTreeEditorState b = find(data, "B");
-        StateTreeEditorTransition inside = a1.addTransition(TransitionTrigger.ON_STATE_COMPLETED,
-                TransitionType.GOTO_STATE, a2);
-        StateTreeEditorTransition outside = a2.addTransition(TransitionTrigger.ON_STATE_COMPLETED,
-                TransitionType.GOTO_STATE, b);
+        StateTreeEditorTransition inside =
+                a1.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, a2);
+        StateTreeEditorTransition outside =
+                a2.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, b);
         a2.type = StateType.LINKED;
         a2.linkedSubtree = StateTreeStateLink.to(a1);
         StateTreeEditorNode<Jumper> jumper = a2.addTask(new Jumper());
@@ -422,11 +458,15 @@ class StateTreeEditorOpsTest {
         assertEquals(b.id, outside.state.id, "one to a state outside is left");
         assertEquals(a1.id, a2.linkedSubtree.id, "a linked subtree inside follows it");
         assertEquals(a1.id, jumper.getNode().to.id, "a link a node holds follows it");
-        assertEquals(a2.id, hops.hops.getFirst().to.id, "so does one in a list in its data (StateTreeViewModel.cpp:126-158)");
+        assertEquals(
+                a2.id,
+                hops.hops.getFirst().to.id,
+                "so does one in a list in its data (StateTreeViewModel.cpp:126-158)");
         assertEquals(a2.id, hops.spare[0].to.id, "in an array");
         assertEquals(a2.id, hops.named.get("one").to.id, "in a map");
         assertEquals(b.id, runtime.last.to.id, "one in its run-time data to a state outside: left");
-        assertEquals(b.id, toOutside.<Hopper.Data>getInstanceData().hops.getFirst().to.id, "and one deep to outside: left");
+        assertEquals(
+                b.id, toOutside.<Hopper.Data>getInstanceData().hops.getFirst().to.id, "and one deep to outside: left");
     }
 
     @Test
@@ -446,9 +486,10 @@ class StateTreeEditorOpsTest {
         StateTreeEditorData data = tree();
         StateTreeEditorState a = find(data, "A");
         StateTreeEditorState b = find(data, "B");
-        StateTreeEditorTransition aToB = a.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, b);
-        StateTreeEditorTransition bToA1 = b.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE,
-                find(data, "A1"));
+        StateTreeEditorTransition aToB =
+                a.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, b);
+        StateTreeEditorTransition bToA1 =
+                b.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, find(data, "A1"));
         StateTreeEditorOps.reidentify(List.of(b, a), List.of());
         assertEquals(b.id, aToB.state.id, "the link from one copy to the other follows it");
         assertEquals(find(data, "A1").id, bToA1.state.id);
@@ -464,43 +505,61 @@ class StateTreeEditorOpsTest {
         StateTreeEditorState b = find(data, "B");
         a1.hasRequiredEventToEnter = true;
         a1.parameters.add("Local", int.class);
-        StateTreeEditorTransition onEvent = a1.addTransition(TransitionTrigger.ON_EVENT, GameplayTag.NONE,
-                TransitionType.SUCCEEDED, null);
+        StateTreeEditorTransition onEvent =
+                a1.addTransition(TransitionTrigger.ON_EVENT, GameplayTag.NONE, TransitionType.SUCCEEDED, null);
         StateTreeEditorNode<Sink> source = a1.addTask(new Sink());
         StateTreeEditorNode<Sink> target = a2.addTask(new Sink());
         StateTreeEditorNode<Sink> inB = b.addTask(new Sink());
         StateTreeEditorPropertyBinding fromTask = new StateTreeEditorPropertyBinding(
                 PropertyBindingPath.parse(source.id, "value"), PropertyBindingPath.parse(target.id, "value"), false);
         StateTreeEditorPropertyBinding fromOutside = new StateTreeEditorPropertyBinding(
-                PropertyBindingPath.parse(data.rootParametersId, "Value"), PropertyBindingPath.parse(source.id, "value"),
+                PropertyBindingPath.parse(data.rootParametersId, "Value"),
+                PropertyBindingPath.parse(source.id, "value"),
                 false);
         StateTreeEditorPropertyBinding fromEnterEvent = new StateTreeEditorPropertyBinding(
                 PropertyBindingPath.parse(a1.eventId(), "tag"), PropertyBindingPath.parse(target.id, "other"), false);
         StateTreeEditorPropertyBinding fromTransitionEvent = new StateTreeEditorPropertyBinding(
-                PropertyBindingPath.parse(onEvent.eventId(), "tag"), PropertyBindingPath.parse(source.id, "other"), false);
+                PropertyBindingPath.parse(onEvent.eventId(), "tag"),
+                PropertyBindingPath.parse(source.id, "other"),
+                false);
         StateTreeEditorPropertyBinding intoParameters = new StateTreeEditorPropertyBinding(
-                PropertyBindingPath.parse(data.rootParametersId, "Value"), PropertyBindingPath.parse(a1.parametersId, "Local"),
+                PropertyBindingPath.parse(data.rootParametersId, "Value"),
+                PropertyBindingPath.parse(a1.parametersId, "Local"),
                 false);
         StateTreeEditorPropertyBinding intoNodeStruct = new StateTreeEditorPropertyBinding(
-                PropertyBindingPath.parse(source.id, "value"), PropertyBindingPath.parse(target.nodeId(), "name"), false);
+                PropertyBindingPath.parse(source.id, "value"),
+                PropertyBindingPath.parse(target.nodeId(), "name"),
+                false);
         StateTreeEditorPropertyBinding intoB = new StateTreeEditorPropertyBinding(
                 PropertyBindingPath.parse(source.id, "value"), PropertyBindingPath.parse(inB.id, "value"), false);
-        for (StateTreeEditorPropertyBinding binding : List.of(fromTask, fromOutside, fromEnterEvent, fromTransitionEvent,
-                intoParameters, intoNodeStruct, intoB)) {
+        for (StateTreeEditorPropertyBinding binding : List.of(
+                fromTask, fromOutside, fromEnterEvent, fromTransitionEvent, intoParameters, intoNodeStruct, intoB)) {
             data.addPropertyBinding(binding);
         }
 
         List<StateTreeEditorPropertyBinding> carried = StateTreeEditorOps.bindingsInto(data, List.of(a));
-        assertEquals(List.of(fromTask, fromOutside, fromEnterEvent, fromTransitionEvent, intoParameters, intoNodeStruct),
-                carried, "every binding whose target is under A; not the one into B's task, whose source is");
+        assertEquals(
+                List.of(fromTask, fromOutside, fromEnterEvent, fromTransitionEvent, intoParameters, intoNodeStruct),
+                carried,
+                "every binding whose target is under A; not the one into B's task, whose source is");
 
         UUID oldSource = source.id;
         List<StateTreeEditorPropertyBinding> moved = StateTreeEditorOps.reidentify(List.of(a), data.bindings);
         assertEquals(6, moved.size(), "the binding into B is not handed back — its target is not in the copy");
-        assertEquals(new StateTreeEditorPropertyBinding(PropertyBindingPath.parse(source.id, "value"),
-                PropertyBindingPath.parse(target.id, "value"), false), moved.get(0), "both ends in the copy: both moved");
-        assertEquals(new StateTreeEditorPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Value"),
-                PropertyBindingPath.parse(source.id, "value"), false), moved.get(1), "a source outside: as it was");
+        assertEquals(
+                new StateTreeEditorPropertyBinding(
+                        PropertyBindingPath.parse(source.id, "value"),
+                        PropertyBindingPath.parse(target.id, "value"),
+                        false),
+                moved.get(0),
+                "both ends in the copy: both moved");
+        assertEquals(
+                new StateTreeEditorPropertyBinding(
+                        PropertyBindingPath.parse(data.rootParametersId, "Value"),
+                        PropertyBindingPath.parse(source.id, "value"),
+                        false),
+                moved.get(1),
+                "a source outside: as it was");
         assertEquals(a1.eventId(), moved.get(2).sourcePath().structId(), "the enter event: moved");
         assertEquals(onEvent.eventId(), moved.get(3).sourcePath().structId(), "the transition's event: moved");
         assertEquals(a1.parametersId, moved.get(4).targetPath().structId(), "the state's parameters: moved");
@@ -513,40 +572,53 @@ class StateTreeEditorOpsTest {
         StateTreeEditorData data = tree();
         data.rootParameters.add("Value", int.class);
         StateTreeEditorState a = find(data, "A");
-        StateTreeEditorTransition copied = a.addTransition(TransitionTrigger.ON_EVENT, GameplayTag.NONE,
-                TransitionType.SUCCEEDED, null);
-        StateTreeEditorNode<StateTreeCommonConditions.CompareInt> guard = copied.addCondition(
-                new StateTreeCommonConditions.CompareInt());
+        StateTreeEditorTransition copied =
+                a.addTransition(TransitionTrigger.ON_EVENT, GameplayTag.NONE, TransitionType.SUCCEEDED, null);
+        StateTreeEditorNode<StateTreeCommonConditions.CompareInt> guard =
+                copied.addCondition(new StateTreeCommonConditions.CompareInt());
         StateTreeEditorTransition other = a.addTransition(TransitionTrigger.ON_TICK, TransitionType.FAILED);
-        StateTreeEditorNode<StateTreeCommonConditions.CompareInt> otherGuard = other.addCondition(
-                new StateTreeCommonConditions.CompareInt());
+        StateTreeEditorNode<StateTreeCommonConditions.CompareInt> otherGuard =
+                other.addCondition(new StateTreeCommonConditions.CompareInt());
         StateTreeEditorPropertyBinding fromEvent = new StateTreeEditorPropertyBinding(
                 PropertyBindingPath.parse(copied.eventId(), "tag"), PropertyBindingPath.parse(guard.id, "left"), false);
         StateTreeEditorPropertyBinding fromParameter = new StateTreeEditorPropertyBinding(
-                PropertyBindingPath.parse(data.rootParametersId, "Value"), PropertyBindingPath.parse(guard.id, "right"),
+                PropertyBindingPath.parse(data.rootParametersId, "Value"),
+                PropertyBindingPath.parse(guard.id, "right"),
                 false);
         StateTreeEditorPropertyBinding intoOther = new StateTreeEditorPropertyBinding(
-                PropertyBindingPath.parse(data.rootParametersId, "Value"), PropertyBindingPath.parse(otherGuard.id, "left"),
+                PropertyBindingPath.parse(data.rootParametersId, "Value"),
+                PropertyBindingPath.parse(otherGuard.id, "left"),
                 false);
         data.addPropertyBinding(fromEvent);
         data.addPropertyBinding(fromParameter);
         data.addPropertyBinding(intoOther);
 
-        List<StateTreeEditorPropertyBinding> carried = StateTreeEditorOps.bindingsIntoTransitions(data, List.of(copied));
+        List<StateTreeEditorPropertyBinding> carried =
+                StateTreeEditorOps.bindingsIntoTransitions(data, List.of(copied));
         assertEquals(List.of(fromEvent, fromParameter), carried, "into its conditions; not into another transition's");
 
         UUID[] before = {copied.id, copied.eventId(), guard.id, guard.nodeId()};
-        List<StateTreeEditorPropertyBinding> moved = StateTreeEditorOps.reidentifyNodes(List.of(), List.of(copied),
-                data.bindings);
+        List<StateTreeEditorPropertyBinding> moved =
+                StateTreeEditorOps.reidentifyNodes(List.of(), List.of(copied), data.bindings);
         UUID[] after = {copied.id, copied.eventId(), guard.id, guard.nodeId()};
         for (int i = 0; i < before.length; i++) {
             assertNotEquals(before[i], after[i], "id " + i + " is new");
         }
         assertEquals(2, moved.size(), "the binding into the other transition is not handed back");
-        assertEquals(new StateTreeEditorPropertyBinding(PropertyBindingPath.parse(copied.eventId(), "tag"),
-                PropertyBindingPath.parse(guard.id, "left"), false), moved.get(0), "the event and the condition moved");
-        assertEquals(new StateTreeEditorPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Value"),
-                PropertyBindingPath.parse(guard.id, "right"), false), moved.get(1), "a source outside: as it was");
+        assertEquals(
+                new StateTreeEditorPropertyBinding(
+                        PropertyBindingPath.parse(copied.eventId(), "tag"),
+                        PropertyBindingPath.parse(guard.id, "left"),
+                        false),
+                moved.get(0),
+                "the event and the condition moved");
+        assertEquals(
+                new StateTreeEditorPropertyBinding(
+                        PropertyBindingPath.parse(data.rootParametersId, "Value"),
+                        PropertyBindingPath.parse(guard.id, "right"),
+                        false),
+                moved.get(1),
+                "a source outside: as it was");
     }
 
     @Test
@@ -585,13 +657,26 @@ class StateTreeEditorOpsTest {
         a1.addTask(new Sink());
         find(data, "B").addTask(new Sink());
         List<StateTreeEditorStructs.Struct> accessible = StateTreeEditorStructs.accessible(data, target.id);
-        List<Source> kinds = accessible.stream().map(StateTreeEditorStructs.Struct::kind).toList();
-        assertEquals(List.of(Source.GLOBAL_PARAMETER, Source.CONTEXT, Source.GLOBAL_TASK, Source.GLOBAL_TASK,
-                Source.STATE_PARAMETER, Source.STATE_PARAMETER, Source.TASK, Source.TASK, Source.STATE_PARAMETER,
-                Source.TASK, Source.TASK), kinds);
+        List<Source> kinds =
+                accessible.stream().map(StateTreeEditorStructs.Struct::kind).toList();
+        assertEquals(
+                List.of(
+                        Source.GLOBAL_PARAMETER,
+                        Source.CONTEXT,
+                        Source.GLOBAL_TASK,
+                        Source.GLOBAL_TASK,
+                        Source.STATE_PARAMETER,
+                        Source.STATE_PARAMETER,
+                        Source.TASK,
+                        Source.TASK,
+                        Source.STATE_PARAMETER,
+                        Source.TASK,
+                        Source.TASK),
+                kinds);
         assertEquals(evaluatorLike.id, accessible.get(2).id());
         assertEquals(inA.id, accessible.get(6).id(), "A's task, on the way down");
-        assertEquals(before.id, accessible.get(9).id(), "the task before the target in its own state, and nothing after");
+        assertEquals(
+                before.id, accessible.get(9).id(), "the task before the target in its own state, and nothing after");
         assertTrue(accessible.stream().noneMatch(s -> s.id().equals(target.id)));
     }
 }

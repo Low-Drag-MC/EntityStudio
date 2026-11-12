@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.montage.Montage;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Locale;
 import java.util.regex.Pattern;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Which montages an entry node wants to hear about.</b> One authored string, three ways of
@@ -68,8 +67,7 @@ public final class MontageFilter {
      */
     private static final Pattern REFERENCE = Pattern.compile("^([a-zA-Z0-9-_]+)\\((.+)\\)$");
 
-    private MontageFilter() {
-    }
+    private MontageFilter() {}
 
     /** The shape a reference filter has; see {@link #REFERENCE}. */
     public static String referencePattern() {
@@ -89,7 +87,9 @@ public final class MontageFilter {
 
     /** The part after the {@code #}, for a tag filter; empty otherwise. */
     public static String tagOf(@Nullable String filter) {
-        return kindOf(filter) == Kind.TAG ? filter.substring(TAG_PREFIX.length()).trim().toLowerCase(Locale.ROOT) : "";
+        return kindOf(filter) == Kind.TAG
+                ? filter.substring(TAG_PREFIX.length()).trim().toLowerCase(Locale.ROOT)
+                : "";
     }
 
     /** The authored value for a tag. */
@@ -109,8 +109,9 @@ public final class MontageFilter {
             case ANY -> true;
             case MONTAGE -> filter.equals(assetRef);
             // hierarchical, as every tag question is: "#ability.attack" hears the light and the heavy
-            case TAG -> montage != null && montage.hasTag(
-                    com.lowdragmc.entitystudio.core.tags.GameplayTag.tryOf(tagOf(filter)));
+            case TAG ->
+                montage != null
+                        && montage.hasTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.tryOf(tagOf(filter)));
             case NAME -> montage != null && filter.equals(montage.name());
         };
     }

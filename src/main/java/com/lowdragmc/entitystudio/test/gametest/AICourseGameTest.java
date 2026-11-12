@@ -26,6 +26,9 @@ import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -38,10 +41,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
 
 /**
  * <b>A body following somebody over the obstacle course</b> (doc 50 §5.11, G3c's second commit): {@link NavCourse}'s
@@ -61,11 +60,11 @@ public final class AICourseGameTest {
     private static final String GO = "go";
     /** Where the course's base goes in the test's structure. */
     private static final BlockPos BASE = new BlockPos(8, 1, 8);
+
     private static final double LEADER_SPEED = NavCourse.LEADER_SPEED;
     private static final double HEAD_START = NavCourse.HEAD_START;
 
-    private AICourseGameTest() {
-    }
+    private AICourseGameTest() {}
 
     /**
      * ⭐ <b>Over the whole course after a leader, and it looks right doing it.</b> The numbers it comes out with are
@@ -77,13 +76,19 @@ public final class AICourseGameTest {
     public static void aBodyFollowsALeaderOverTheWholeCourseSmoothly(GameTestHelper helper) {
         NavCourse.build((x, y, z, state) -> helper.setBlock(BASE.offset(x, y, z), state));
         Vec3 start = at(helper, NavCourse.start());
-        StudioLivingEntity entity = helper.spawn(ESEntities.STUDIO_LIVING.get(),
-                BlockPos.containing(BASE.getX() + NavCourse.start().x, BASE.getY() + NavCourse.start().y,
+        StudioLivingEntity entity = helper.spawn(
+                ESEntities.STUDIO_LIVING.get(),
+                BlockPos.containing(
+                        BASE.getX() + NavCourse.start().x,
+                        BASE.getY() + NavCourse.start().y,
                         BASE.getZ() + NavCourse.start().z));
         CompoundTag script = followScript();
-        var tree = MoverPrefabs.giveBody(entity, ESMountFlags.CONTROL_ONLY,
-                ESAssets.builder().source(AssetSource.of(ESAssetKinds.SCRIPT,
-                        ref -> SCRIPT_REF.equals(ref) ? script : null)).build(),
+        var tree = MoverPrefabs.giveBody(
+                entity,
+                ESMountFlags.CONTROL_ONLY,
+                ESAssets.builder()
+                        .source(AssetSource.of(ESAssetKinds.SCRIPT, ref -> SCRIPT_REF.equals(ref) ? script : null))
+                        .build(),
                 AICourseGameTest::follower);
         helper.assertTrue(tree != null, "the body's tree built");
         PathFollowingComponent following = tree.root().getComponent(PathFollowingComponent.class);
@@ -98,8 +103,8 @@ public final class AICourseGameTest {
                 .thenWaitUntil(() -> {
                     helper.assertTrue(entity.onGround() && runner.runner() != null, "not standing yet");
                     helper.assertTrue(system.isSettled(), "still building: " + system.stats());
-                    helper.assertTrue(system.section(sectionKey(entity.blockPosition())) != null,
-                            "its own section not built");
+                    helper.assertTrue(
+                            system.section(sectionKey(entity.blockPosition())) != null, "its own section not built");
                 })
                 .thenExecute(() -> {
                     helper.assertTrue(entity.position().distanceTo(start) < 1.0, "at the start: " + entity.position());
@@ -113,36 +118,45 @@ public final class AICourseGameTest {
                     place(helper, leader, walked[0]);
                     track.add(entity.position());
                     ahead.add(entity.position().distanceTo(leader.position()));
-                    helper.assertTrue(var(runner, "success") != null || var(runner, "fail") != null,
-                            "still on its way");
+                    helper.assertTrue(
+                            var(runner, "success") != null || var(runner, "fail") != null, "still on its way");
                 })
                 .thenExecute(() -> {
                     String report = report(track, ahead);
                     EntityStudio.LOGGER.info("[es] course: {}", report);
                     BlockPos origin = helper.absolutePos(BASE);
                     var search = following.lastSearch();
-                    helper.assertTrue("SUCCESS".equals(String.valueOf(var(runner, "success")))
-                                    && var(runner, "fail") == null,
+                    helper.assertTrue(
+                            "SUCCESS".equals(String.valueOf(var(runner, "success"))) && var(runner, "fail") == null,
                             "On Success, and no On Fail: " + var(runner, "success") + " / " + var(runner, "fail")
-                                    + " (" + following.lastResult() + ", last search " + (search == null ? "none"
-                                    : search.status() + " from " + search.from().subtract(origin.getX(), origin.getY(),
-                                    origin.getZ()) + " to " + search.to().subtract(origin.getX(), origin.getY(),
-                                    origin.getZ())) + ", at " + entity.position().subtract(
-                                    origin.getX(), origin.getY(), origin.getZ()) + ", the leader at "
+                                    + " (" + following.lastResult() + ", last search "
+                                    + (search == null
+                                            ? "none"
+                                            : search.status() + " from "
+                                                    + search.from()
+                                                            .subtract(origin.getX(), origin.getY(), origin.getZ())
+                                                    + " to "
+                                                    + search.to().subtract(origin.getX(), origin.getY(), origin.getZ()))
+                                    + ", at " + entity.position().subtract(origin.getX(), origin.getY(), origin.getZ())
+                                    + ", the leader at "
                                     + leader.position().subtract(origin.getX(), origin.getY(), origin.getZ())
                                     + ") — " + report);
                     Vec3 end = at(helper, NavCourse.end());
-                    helper.assertTrue(entity.position().distanceTo(end) < 2.0, "at the end: " + entity.position()
-                            + " for " + end + " — " + report);
+                    helper.assertTrue(
+                            entity.position().distanceTo(end) < 2.0,
+                            "at the end: " + entity.position() + " for " + end + " — " + report);
                     helper.assertTrue(following.status() == PathFollowingStatus.IDLE, "nothing left moving");
                     helper.assertTrue(farthestStep(track) < 1.0, "no tick moves it as a teleport would — " + report);
-                    helper.assertTrue(stalls(track, ahead) == 0, "never two seconds without getting anywhere while"
-                            + " the leader was ahead — " + report);
+                    helper.assertTrue(
+                            stalls(track, ahead) == 0,
+                            "never two seconds without getting anywhere while" + " the leader was ahead — " + report);
                     helper.assertTrue(turnsBack(track) <= 6, "it does not keep turning back — " + report);
                     helper.assertTrue(furthestBack(track) < 0.5, "nor go back down the course — " + report);
-                    var door = helper.getLevel().getBlockState(helper.absolutePos(BASE.offset(NavCourse.DOOR_X,
-                            NavCourse.groundTop(NavCourse.DOOR_X), 1)));
-                    helper.assertTrue(door.getBlock() instanceof DoorBlock && !door.getValue(DoorBlock.OPEN),
+                    var door = helper.getLevel()
+                            .getBlockState(helper.absolutePos(
+                                    BASE.offset(NavCourse.DOOR_X, NavCourse.groundTop(NavCourse.DOOR_X), 1)));
+                    helper.assertTrue(
+                            door.getBlock() instanceof DoorBlock && !door.getValue(DoorBlock.OPEN),
                             "the door shut again behind it: " + door);
                     leader.discard();
                     entity.discard();
@@ -171,15 +185,25 @@ public final class AICourseGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel go = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 0));
         GraphAuthoring.setOption(go, "name", GO);
-        GraphAuthoring.setOption(go, EventParams.OPTION, EventParams.write(List.of(
-                new EventParams.Param("leader", TypeHandleHelpers.fromType(Entity.class)))));
+        GraphAuthoring.setOption(
+                go,
+                EventParams.OPTION,
+                EventParams.write(List.of(new EventParams.Param("leader", TypeHandleHelpers.fromType(Entity.class)))));
         NodeModel move = GraphAuthoring.addFunction(model, AIMoveToTask.class, "aiMoveTo", new Vector2f(300, 0));
         GraphAuthoring.wire(model, go, EventParams.portId(0), move, "targetActor");
         GraphAuthoring.wire(model, go, "next", move, "trigger");
-        GraphAuthoring.wire(model, move, "onSuccess", ESGameTestHelpers.setFrom(model, "success", move,
-                "movementResult", 700, 200), "trigger");
-        GraphAuthoring.wire(model, move, "onFail", ESGameTestHelpers.setFrom(model, "fail", move, "movementResult",
-                700, 400), "trigger");
+        GraphAuthoring.wire(
+                model,
+                move,
+                "onSuccess",
+                ESGameTestHelpers.setFrom(model, "success", move, "movementResult", 700, 200),
+                "trigger");
+        GraphAuthoring.wire(
+                model,
+                move,
+                "onFail",
+                ESGameTestHelpers.setFrom(model, "fail", move, "movementResult", 700, 400),
+                "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -215,7 +239,7 @@ public final class AICourseGameTest {
         for (int i = WINDOW; i < track.size(); i++) {
             if (ahead.get(i) > 3.0 && track.get(i).distanceTo(track.get(i - WINDOW)) < 0.5) {
                 stalls++;
-                i += WINDOW - 1;   // a stall once, however long
+                i += WINDOW - 1; // a stall once, however long
             }
         }
         return stalls;
@@ -274,10 +298,17 @@ public final class AICourseGameTest {
     }
 
     private static String report(List<Vec3> track, List<Double> ahead) {
-        return String.format(Locale.ROOT, "%d ticks, farthest tick %.2f, least in two seconds behind %.2f, %d stalls,"
+        return String.format(
+                Locale.ROOT,
+                "%d ticks, farthest tick %.2f, least in two seconds behind %.2f, %d stalls,"
                         + " %d turns back, furthest back down the course %.2f, nearest the leader before the end %.2f",
-                track.size(), farthestStep(track), leastInAWindow(track, ahead), stalls(track, ahead), turnsBack(track),
-                furthestBack(track), nearest(ahead));
+                track.size(),
+                farthestStep(track),
+                leastInAWindow(track, ahead),
+                stalls(track, ahead),
+                turnsBack(track),
+                furthestBack(track),
+                nearest(ahead));
     }
 
     private static Object var(ScriptComponent script, String name) {

@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.collision;
 
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import java.util.Arrays;
+import java.util.Optional;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.Arrays;
-import java.util.Optional;
 
 /**
  * <b>A shape against an axis-aligned box</b> — the narrow phase for what is not in the collision
@@ -25,8 +24,7 @@ public final class Narrowphase {
 
     private static final double EPSILON = 1.0E-9;
 
-    private Narrowphase() {
-    }
+    private Narrowphase() {}
 
     /** Whether {@code shape}, turned by {@code rotation} and centred at {@code (cx, cy, cz)}, overlaps {@code box}. */
     public static boolean overlaps(EsShape shape, Quaternionf rotation, double cx, double cy, double cz, AABB box) {
@@ -64,7 +62,9 @@ public final class Narrowphase {
         // has no entry to find, and "started inside" is what this used to answer. A capsule setting off half a
         // block from a pig then dropped the pig as an initial overlap, and one moving away hit it at zero.
         // So the first moment the shape itself touches, up to where its path leaves the grown box.
-        double leaves = grown.clip(to, from).map(point -> 1.0 - to.distanceTo(point) / length).orElse(1.0);
+        double leaves = grown.clip(to, from)
+                .map(point -> 1.0 - to.distanceTo(point) / length)
+                .orElse(1.0);
         return firstContact(shape, rotation, from, to, Math.max(0.0, Math.min(1.0, leaves)), box);
     }
 
@@ -76,8 +76,8 @@ public final class Narrowphase {
      * interval — both are convex — so the first sample inside it is followed by halving back to its start; one
      * shorter than a sample's step is a graze, and missed.
      */
-    private static Optional<Double> firstContact(EsShape shape, Quaternionf rotation, Vec3 from, Vec3 to,
-                                                 double until, AABB box) {
+    private static Optional<Double> firstContact(
+            EsShape shape, Quaternionf rotation, Vec3 from, Vec3 to, double until, AABB box) {
         double before = 0.0;
         for (int i = 1; i <= CONTACT_SAMPLES; i++) {
             double t = until * i / CONTACT_SAMPLES;
@@ -99,33 +99,40 @@ public final class Narrowphase {
     }
 
     private static boolean overlapsAt(EsShape shape, Quaternionf rotation, Vec3 from, Vec3 to, double t, AABB box) {
-        return overlaps(shape, rotation, from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t,
-                from.z + (to.z - from.z) * t, box);
+        return overlaps(
+                shape,
+                rotation,
+                from.x + (to.x - from.x) * t,
+                from.y + (to.y - from.y) * t,
+                from.z + (to.z - from.z) * t,
+                box);
     }
 
     /**
      * Squared distance from a point to {@code shape}, turned by {@code rotation} and centred at
      * {@code (cx, cy, cz)}; zero inside. Exact for all three.
      */
-    public static double pointDistanceSqr(EsShape shape, Quaternionf rotation, double cx, double cy, double cz,
-                                          double px, double py, double pz) {
+    public static double pointDistanceSqr(
+            EsShape shape, Quaternionf rotation, double cx, double cy, double cz, double px, double py, double pz) {
         // into the shape's own frame, where each is centred and upright
-        Vector3f local = new Quaternionf(rotation).conjugate()
+        Vector3f local = new Quaternionf(rotation)
+                .conjugate()
                 .transform(new Vector3f((float) (px - cx), (float) (py - cy), (float) (pz - cz)));
-        double outside = switch (shape.kind) {
-            case SPHERE -> Math.max(0.0, local.length() - shape.radius);
-            case CAPSULE -> {
-                double along = Math.max(-shape.halfHeight, Math.min(shape.halfHeight, local.y));
-                double dy = local.y - along;
-                yield Math.max(0.0, Math.sqrt(local.x * local.x + dy * dy + local.z * local.z) - shape.radius);
-            }
-            case BOX -> {
-                double dx = Math.max(0.0, Math.abs(local.x) - shape.halfExtents.x);
-                double dy = Math.max(0.0, Math.abs(local.y) - shape.halfExtents.y);
-                double dz = Math.max(0.0, Math.abs(local.z) - shape.halfExtents.z);
-                yield Math.sqrt(dx * dx + dy * dy + dz * dz);
-            }
-        };
+        double outside =
+                switch (shape.kind) {
+                    case SPHERE -> Math.max(0.0, local.length() - shape.radius);
+                    case CAPSULE -> {
+                        double along = Math.max(-shape.halfHeight, Math.min(shape.halfHeight, local.y));
+                        double dy = local.y - along;
+                        yield Math.max(0.0, Math.sqrt(local.x * local.x + dy * dy + local.z * local.z) - shape.radius);
+                    }
+                    case BOX -> {
+                        double dx = Math.max(0.0, Math.abs(local.x) - shape.halfExtents.x);
+                        double dy = Math.max(0.0, Math.abs(local.y) - shape.halfExtents.y);
+                        double dz = Math.max(0.0, Math.abs(local.z) - shape.halfExtents.z);
+                        yield Math.sqrt(dx * dx + dy * dy + dz * dz);
+                    }
+                };
         return outside * outside;
     }
 
@@ -144,8 +151,8 @@ public final class Narrowphase {
      * change only where the point crosses one of the box's six planes. So: find those crossings,
      * and on each piece minimise the quadratic in closed form.
      */
-    public static double segmentDistanceSqr(double ax, double ay, double az, double bx, double by, double bz,
-                                            AABB box) {
+    public static double segmentDistanceSqr(
+            double ax, double ay, double az, double bx, double by, double bz, AABB box) {
         double[] a = {ax, ay, az};
         double[] d = {bx - ax, by - ay, bz - az};
         double[] lo = {box.minX, box.minY, box.minZ};
@@ -202,18 +209,19 @@ public final class Narrowphase {
     }
 
     /** The separating axis test between the shape's oriented box and an axis-aligned one: fifteen axes. */
-    private static boolean obbOverlaps(EsShape shape, Quaternionf rotation, double cx, double cy, double cz,
-                                       AABB box) {
+    private static boolean obbOverlaps(EsShape shape, Quaternionf rotation, double cx, double cy, double cz, AABB box) {
         Matrix3f turn = new Matrix3f().rotation(rotation);
         // B's axes in A's (world) frame: the matrix's columns
         double[][] r = {
-                {turn.m00(), turn.m10(), turn.m20()},
-                {turn.m01(), turn.m11(), turn.m21()},
-                {turn.m02(), turn.m12(), turn.m22()}};
+            {turn.m00(), turn.m10(), turn.m20()},
+            {turn.m01(), turn.m11(), turn.m21()},
+            {turn.m02(), turn.m12(), turn.m22()}
+        };
         double[] ea = {(box.maxX - box.minX) * 0.5, (box.maxY - box.minY) * 0.5, (box.maxZ - box.minZ) * 0.5};
         double[] eb = {shape.halfExtents.x, shape.halfExtents.y, shape.halfExtents.z};
-        double[] t = {cx - (box.minX + box.maxX) * 0.5, cy - (box.minY + box.maxY) * 0.5,
-                cz - (box.minZ + box.maxZ) * 0.5};
+        double[] t = {
+            cx - (box.minX + box.maxX) * 0.5, cy - (box.minY + box.maxY) * 0.5, cz - (box.minZ + box.maxZ) * 0.5
+        };
         double[][] abs = new double[3][3];
         for (int i = 0; i < 3; i++) {
             for (int j = 0; j < 3; j++) {
@@ -266,7 +274,7 @@ public final class Narrowphase {
      * @return {@code contact}, unchanged when it leans out of no face
      */
     public static Vector3f opposingFace(Vector3f contact, double dx, double dy, double dz) {
-        final float small = 1.0E-4f;   // UE_KINDA_SMALL_NUMBER
+        final float small = 1.0E-4f; // UE_KINDA_SMALL_NUMBER
         int axis = -1;
         float sign = 0f;
         double best = Double.MAX_VALUE;
@@ -292,8 +300,8 @@ public final class Narrowphase {
      */
     public static Vector3f facesAt(AABB box, double x, double y, double z) {
         final double eps = 1.0E-6;
-        return new Vector3f(side(x, box.minX, box.maxX, eps), side(y, box.minY, box.maxY, eps),
-                side(z, box.minZ, box.maxZ, eps));
+        return new Vector3f(
+                side(x, box.minX, box.maxX, eps), side(y, box.minY, box.maxY, eps), side(z, box.minZ, box.maxZ, eps));
     }
 
     private static float side(double v, double min, double max, double eps) {

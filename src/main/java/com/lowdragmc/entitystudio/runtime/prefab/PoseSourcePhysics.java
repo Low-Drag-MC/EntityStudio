@@ -34,6 +34,13 @@ import com.lowdragmc.minebox3d.physics.ConstraintJointDef;
 import com.lowdragmc.minebox3d.physics.ConstraintJointSettings;
 import com.lowdragmc.minebox3d.physics.ConstraintMotion;
 import com.lowdragmc.minebox3d.physics.MassData;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.IntConsumer;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
@@ -46,14 +53,6 @@ import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
-
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collection;
-import java.util.List;
-import java.util.function.Consumer;
-import java.util.function.Function;
-import java.util.function.IntConsumer;
 
 /**
  * <b>The physics half of a pose source</b> — UE's skeletal mesh component's (doc 56 §7.1, §17.13): its physics asset made
@@ -97,12 +96,10 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
          * A joint broke by itself, pulled past its threshold — UE's {@code OnConstraintBroken}: the asset's constraint
          * index, and its joint name. After the tick's steps, on the scene's thread. Not for one broken on purpose.
          */
-        default void constraintBroken(int constraintIndex, String jointName) {
-        }
+        default void constraintBroken(int constraintIndex, String jointName) {}
 
         /** A joint's plasticity moved its drive's target — UE's {@code OnPlasticDeformation}; after the tick's steps. */
-        default void plasticDeformation(int constraintIndex, String jointName) {
-        }
+        default void plasticDeformation(int constraintIndex, String jointName) {}
 
         /** The entity these bodies are the body of — never met by them (doc 56 §20.9) — or null, as in an editor. */
         @Nullable
@@ -119,8 +116,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     private static final float MOVED = 1e-6f;
 
     /** A force for the next tick; a torque's amount turns, about the world's axes */
-    private record Push(int body, Vector3f amount, @Nullable Vector3d at, boolean torque) {
-    }
+    private record Push(int body, Vector3f amount, @Nullable Vector3d at, boolean torque) {}
 
     /**
      * A body pulled toward where the animation has it (UE's physical animation, doc 56 §7.2), by a drive joint of its own —
@@ -132,11 +128,13 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         final PhysicalAnimationSettings data;
         /** UE's {@code StrengthMultiplyer}, the owner's */
         final float strength;
+
         final ConstraintJoint joint;
         /** The body above it the pull is relative to (local); -1 for the world */
         final int above;
         /** Last tick's target, for how fast the target moves */
         final Vector3d lastAt = new Vector3d();
+
         final Quaternionf lastTurn = new Quaternionf();
         boolean aimed;
 
@@ -151,21 +149,27 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     }
 
     private final Host host;
+
     @Nullable
     private PhysicsScene scene;
+
     @Nullable
     private PhysicsAsset asset;
+
     private Function<String, PhysicalMaterial> materials = ref -> null;
     /** UE's component {@code BodyInstance.bSimulatePhysics}: whether its Default bodies simulate */
     private boolean simulatePhysics;
     /** UE's {@code bBlendPhysics}: a simulating body is taken whole, whatever its weight */
     private boolean blendPhysics;
+
     private KinematicBonesUpdate kinematicBonesUpdate = KinematicBonesUpdate.SKIP_SIMULATING_BONES;
+
     @Nullable
     private String constraintProfile;
 
     @Nullable
     private PhysicsAssetInstance instance;
+
     @Nullable
     private Skeleton builtOn;
     /** By body: how much of it the pose takes (UE's {@code PhysicsBlendWeight}) */
@@ -184,6 +188,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     /** What a world-mode pull is anchored to: a static body where the source was when the first pull was made */
     @Nullable
     private Body anchor;
+
     private final Vector3d anchorAt = new Vector3d();
     /** UE's {@code bUpdateJointsFromAnimation}: joints with an angular position drive aim at the animation's angle */
     private boolean updateJointsFromAnimation;
@@ -191,6 +196,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     private float[] jointAims = new float[0];
     /** Where the source was at the last tick, to tell a teleport by; unknown till a tick has seen it */
     private final Matrix4d lastPlace = new Matrix4d();
+
     private boolean placeKnown;
     /** UE's component {@code BodyInstance.bEnableGravity}: off, no body falls; kept while the bodies are made again */
     private boolean gravityEnabled = true;
@@ -202,6 +208,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
      * (doc 56 §21.7 #5); UE's {@code Ragdoll} to begin with: entities walk through them
      */
     private long collisionCategory = PhysicsCategories.PHYSICS_BODY;
+
     private long collisionMask = PhysicsCategories.mask(ragdollResponses());
     /** Whether entities step up onto the bodies — the pose source's answer, its owner's by default */
     private StepUpOn stepUpOn = StepUpOn.OWNER;
@@ -222,9 +229,11 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     private final Vector3f boneScale = new Vector3f();
     /** By joint, where the physics has it in model space this blend (UE's {@code WorldBoneTMs}), and whether it is worked out */
     private Matrix4f[] places = new Matrix4f[0];
+
     private boolean[] placed = new boolean[0];
     /** By joint, where the animation alone has it in model space this blend — a switched-off body's bone, as UE leaves it */
     private Matrix4f[] animationPlaces = new Matrix4f[0];
+
     private boolean[] animationPlaced = new boolean[0];
     private final Vector3f placeAt = new Vector3f();
     private final Quaternionf placeTurn = new Quaternionf();
@@ -331,7 +340,11 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             term();
         }
         ModelPose pose = host.modelPose();
-        if (instance != null || scene == null || asset == null || skeleton == null || pose == null
+        if (instance != null
+                || scene == null
+                || asset == null
+                || skeleton == null
+                || pose == null
                 || pose.size() != skeleton.jointCount()) {
             return instance;
         }
@@ -489,11 +502,13 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     }
 
     /** UE's {@code SetAllBodiesBelowPhysicsBlendWeight}. */
-    public void setAllBodiesBelowPhysicsBlendWeight(@Nullable String bone, float weight, boolean skipCustomPhysicsType,
-                                                    boolean includeSelf) {
+    public void setAllBodiesBelowPhysicsBlendWeight(
+            @Nullable String bone, float weight, boolean skipCustomPhysicsType, boolean includeSelf) {
         PhysicsAssetInstance running = bodies();
-        if (running != null && forEachBodyBelow(running, bone, includeSelf, skipCustomPhysicsType,
-                i -> blendWeights[i] = clamp(weight)) > 0) {
+        if (running != null
+                && forEachBodyBelow(
+                                running, bone, includeSelf, skipCustomPhysicsType, i -> blendWeights[i] = clamp(weight))
+                        > 0) {
             blendPhysics = false;
         }
     }
@@ -502,10 +517,17 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
      * UE's {@code AccumulateAllBodiesBelowPhysicsBlendWeight}: each body at and under a bone takes {@code add} more of the
      * physics, up to all of it; a negative one less, with no floor (UE's — a weight below 0 takes none).
      */
-    public void accumulateAllBodiesBelowPhysicsBlendWeight(@Nullable String bone, float add, boolean skipCustomPhysicsType) {
+    public void accumulateAllBodiesBelowPhysicsBlendWeight(
+            @Nullable String bone, float add, boolean skipCustomPhysicsType) {
         PhysicsAssetInstance running = bodies();
-        if (running != null && forEachBodyBelow(running, bone, true, skipCustomPhysicsType,
-                i -> blendWeights[i] = Math.min(blendWeights[i] + add, 1)) > 0) {
+        if (running != null
+                && forEachBodyBelow(
+                                running,
+                                bone,
+                                true,
+                                skipCustomPhysicsType,
+                                i -> blendWeights[i] = Math.min(blendWeights[i] + add, 1))
+                        > 0) {
             blendPhysics = false;
         }
     }
@@ -583,8 +605,12 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         }
         host.modelToWorld(modelToWorld, 1f);
         Matrix4d bone = modelToWorld.mul(new Matrix4d(pose.matrix(joint)), new Matrix4d());
-        running.body(body).setTransform(bone.m30(), bone.m31(), bone.m32(),
-                new Matrix4f(bone).getUnnormalizedRotation(new Quaternionf()));
+        running.body(body)
+                .setTransform(
+                        bone.m30(),
+                        bone.m31(),
+                        bone.m32(),
+                        new Matrix4f(bone).getUnnormalizedRotation(new Quaternionf()));
     }
 
     // ---- pushing ---------------------------------------------------------------------------------------------------
@@ -625,7 +651,9 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         PhysicsAssetInstance running = bodies();
         int body = running == null ? -1 : bodyOf(running, bone);
         if (body >= 0 && pushed(running, body)) {
-            running.body(body).applyLinearImpulse(impulse.x(), impulse.y(), impulse.z(), location.x(), location.y(), location.z());
+            running.body(body)
+                    .applyLinearImpulse(
+                            impulse.x(), impulse.y(), impulse.z(), location.x(), location.y(), location.z());
         }
     }
 
@@ -635,13 +663,20 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         int body = running == null ? -1 : bodyOf(running, bone);
         if (body >= 0 && pushed(running, body)) {
             float mass = running.body(body).mass();
-            running.body(body).applyLinearImpulse(impulse.x() * mass, impulse.y() * mass, impulse.z() * mass,
-                    location.x(), location.y(), location.z());
+            running.body(body)
+                    .applyLinearImpulse(
+                            impulse.x() * mass,
+                            impulse.y() * mass,
+                            impulse.z() * mass,
+                            location.x(),
+                            location.y(),
+                            location.z());
         }
     }
 
     /** UE's {@code AddImpulseToAllBodiesBelow}; a bone named null with {@code includeSelf} is every body. */
-    public void addImpulseToAllBodiesBelow(Vector3fc impulse, @Nullable String bone, boolean velocityChange, boolean includeSelf) {
+    public void addImpulseToAllBodiesBelow(
+            Vector3fc impulse, @Nullable String bone, boolean velocityChange, boolean includeSelf) {
         PhysicsAssetInstance running = bodies();
         if (running != null) {
             forEachBodyBelow(running, bone, includeSelf, false, i -> impulse(running, i, impulse, velocityChange));
@@ -659,7 +694,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             return;
         }
         Body b = running.body(body);
-        Vector3f amount = velocityChange ? worldInertia(running, body).transform(new Vector3f(impulse)) : new Vector3f(impulse);
+        Vector3f amount =
+                velocityChange ? worldInertia(running, body).transform(new Vector3f(impulse)) : new Vector3f(impulse);
         b.applyAngularImpulse(amount.x, amount.y, amount.z);
     }
 
@@ -702,7 +738,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     }
 
     /** UE's {@code AddForceToAllBodiesBelow}; a bone named null with {@code includeSelf} is every body. */
-    public void addForceToAllBodiesBelow(Vector3fc force, @Nullable String bone, boolean accelerationChange, boolean includeSelf) {
+    public void addForceToAllBodiesBelow(
+            Vector3fc force, @Nullable String bone, boolean accelerationChange, boolean includeSelf) {
         PhysicsAssetInstance running = bodies();
         if (running != null) {
             forEachBodyBelow(running, bone, includeSelf, false, i -> force(running, i, force, accelerationChange));
@@ -717,7 +754,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         PhysicsAssetInstance running = bodies();
         int body = running == null ? -1 : bodyOf(running, bone);
         if (body >= 0 && running.isLive(body)) {
-            Vector3f amount = accelerationChange ? worldInertia(running, body).transform(new Vector3f(torque))
+            Vector3f amount = accelerationChange
+                    ? worldInertia(running, body).transform(new Vector3f(torque))
                     : new Vector3f(torque);
             forces.add(new Push(body, amount, null, true));
         }
@@ -728,8 +766,12 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
      * negative strength), through each body's centre — {@code strength} shared out by mass, so all of it moves alike, or
      * with {@code velocityChange} a change of speed for each. Linear falloff fades to nothing at the edge.
      */
-    public void addRadialImpulse(Vector3dc origin, float radius, float strength, RadialForceComponent.Falloff falloff,
-                                 boolean velocityChange) {
+    public void addRadialImpulse(
+            Vector3dc origin,
+            float radius,
+            float strength,
+            RadialForceComponent.Falloff falloff,
+            boolean velocityChange) {
         PhysicsAssetInstance running = bodies();
         if (running == null) {
             return;
@@ -753,8 +795,12 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     }
 
     /** UE's {@code AddRadialForce}: {@link #addRadialImpulse} as a force for the next tick. */
-    public void addRadialForce(Vector3dc origin, float radius, float strength, RadialForceComponent.Falloff falloff,
-                               boolean accelerationChange) {
+    public void addRadialForce(
+            Vector3dc origin,
+            float radius,
+            float strength,
+            RadialForceComponent.Falloff falloff,
+            boolean accelerationChange) {
         PhysicsAssetInstance running = bodies();
         if (running == null) {
             return;
@@ -791,7 +837,9 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             }
             // ⚠️ its centre of mass from its rest mass: a static body's own is its origin to Box3D
             running.restMass(i, data);
-            if (running.body(i).toWorld(data.centerX, data.centerY, data.centerZ, centre).distanceSquared(origin)
+            if (running.body(i)
+                            .toWorld(data.centerX, data.centerY, data.centerZ, centre)
+                            .distanceSquared(origin)
                     <= radius * radius) {
                 running.release();
                 return;
@@ -799,10 +847,22 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         }
     }
 
-    private static boolean radial(Vector3dc centre, Vector3dc origin, float radius, float strength,
-                                  RadialForceComponent.Falloff falloff, Vector3f dest) {
-        return RadialPushes.push(centre, origin.x(), origin.y(), origin.z(), radius, strength,
-                falloff == RadialForceComponent.Falloff.LINEAR, dest);
+    private static boolean radial(
+            Vector3dc centre,
+            Vector3dc origin,
+            float radius,
+            float strength,
+            RadialForceComponent.Falloff falloff,
+            Vector3f dest) {
+        return RadialPushes.push(
+                centre,
+                origin.x(),
+                origin.y(),
+                origin.z(),
+                radius,
+                strength,
+                falloff == RadialForceComponent.Falloff.LINEAR,
+                dest);
     }
 
     /** The world's inertia of a body about its centre: its own, turned as the body is. */
@@ -950,7 +1010,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         }
     }
 
-    private static void linearVelocity(PhysicsAssetInstance running, int body, Vector3fc velocity, boolean addToCurrent) {
+    private static void linearVelocity(
+            PhysicsAssetInstance running, int body, Vector3fc velocity, boolean addToCurrent) {
         if (!pushed(running, body)) {
             return;
         }
@@ -991,7 +1052,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         PhysicsAssetInstance running = instance;
         int body = running == null ? -1 : bodyOf(running, bone);
         return body >= 0 && running.isLive(body)
-                ? running.body(body).pointVelocity(point.x(), point.y(), point.z(), new Vector3f()) : new Vector3f();
+                ? running.body(body).pointVelocity(point.x(), point.y(), point.z(), new Vector3f())
+                : new Vector3f();
     }
 
     /** UE's {@code SetPhysicsAngularVelocityInRadians}: a bone's body, null for the root's. */
@@ -1003,7 +1065,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         }
     }
 
-    private static void angularVelocity(PhysicsAssetInstance running, int body, Vector3fc velocity, boolean addToCurrent) {
+    private static void angularVelocity(
+            PhysicsAssetInstance running, int body, Vector3fc velocity, boolean addToCurrent) {
         if (!pushed(running, body)) {
             return;
         }
@@ -1084,7 +1147,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     }
 
     // ⚠️ What a body weighs and where it balances are the asset's whether it simulates or follows the animation (UE's
-    // bodies keep their mass; Box3D's following ones weigh nothing), and the bodies are made to answer, as UE's are there.
+    // bodies keep their mass; Box3D's following ones weigh nothing), and the bodies are made to answer, as UE's are
+    // there.
 
     /** UE's {@code GetMass}: every body's, kilograms; 0 while there can be none. */
     public float mass() {
@@ -1311,7 +1375,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
      * nothing, let it go. On the bodies as they are: made again, they are pulled only as their owners ask again
      * ({@link #registerOnPhysicsCreated}).
      */
-    public void setPhysicalAnimation(Object owner, String bone, @Nullable PhysicalAnimationSettings data, float strength) {
+    public void setPhysicalAnimation(
+            Object owner, String bone, @Nullable PhysicalAnimationSettings data, float strength) {
         PhysicsAssetInstance running = bodies();
         int body = running == null ? -1 : running.indexOf(bone);
         if (body < 0) {
@@ -1336,7 +1401,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         running.release();
         int above = data.local ? bodyAbove(running, body) : -1;
         Body from = above >= 0 ? running.body(above) : anchor(running);
-        ConstraintJointDef def = new ConstraintJointDef().bodies(from, running.body(body)).collideConnected(true);
+        ConstraintJointDef def =
+                new ConstraintJointDef().bodies(from, running.body(body)).collideConnected(true);
         pullSettings(data, strength, def.settings);
         pulls.add(new Pull(owner, body, data.copy(), strength, running.world().createJoint(def), above));
         running.body(body).setAwake(true);
@@ -1381,8 +1447,10 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
 
     /** Whether the settings pull at all: none pulls nothing, nor do springs of no strength. */
     public static boolean pulls(@Nullable PhysicalAnimationSettings data) {
-        return data != null && (data.orientation.springConstant() > 0 || data.orientation.damperConstant() > 0
-                || !data.local && (data.position.springConstant() > 0 || data.position.damperConstant() > 0));
+        return data != null
+                && (data.orientation.springConstant() > 0
+                        || data.orientation.damperConstant() > 0
+                        || !data.local && (data.position.springConstant() > 0 || data.position.damperConstant() > 0));
     }
 
     /**
@@ -1449,7 +1517,9 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         if (skeleton == null) {
             return -1;
         }
-        for (int j = skeleton.joint(running.boneOf(body)).parent(); j >= 0; j = skeleton.joint(j).parent()) {
+        for (int j = skeleton.joint(running.boneOf(body)).parent();
+                j >= 0;
+                j = skeleton.joint(j).parent()) {
             if (bodyOfJoint[j] >= 0) {
                 return bodyOfJoint[j];
             }
@@ -1462,7 +1532,11 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         if (anchor == null || !anchor.isValid()) {
             host.modelToWorld(modelToWorld, 1f);
             modelToWorld.getTranslation(anchorAt);
-            anchor = running.world().createBody(new BodyDef().type(BodyType.STATIC).position(anchorAt).name("physical animation"));
+            anchor = running.world()
+                    .createBody(new BodyDef()
+                            .type(BodyType.STATIC)
+                            .position(anchorAt)
+                            .name("physical animation"));
         }
         return anchor;
     }
@@ -1488,7 +1562,9 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             }
             Matrix4f child = pose.matrix(running.boneOf(pull.body));
             if (pull.above >= 0) {
-                pose.matrix(running.boneOf(pull.above)).getUnnormalizedRotation(turnTo).conjugate()
+                pose.matrix(running.boneOf(pull.above))
+                        .getUnnormalizedRotation(turnTo)
+                        .conjugate()
                         .mul(child.getUnnormalizedRotation(new Quaternionf()));
                 at.zero();
             } else {
@@ -1499,7 +1575,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             velocity.zero();
             spin.zero();
             if (pull.aimed) {
-                velocity.set((float) (at.x - pull.lastAt.x), (float) (at.y - pull.lastAt.y), (float) (at.z - pull.lastAt.z))
+                velocity.set((float) (at.x - pull.lastAt.x), (float) (at.y - pull.lastAt.y), (float)
+                                (at.z - pull.lastAt.z))
                         .div(tickSeconds);
                 spin(pull.lastTurn, turnTo, tickSeconds, spin);
             }
@@ -1513,8 +1590,17 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             if (pull.above < 0) {
                 at.sub(anchorAt);
             }
-            pull.joint.setDriveTargets((float) at.x, (float) at.y, (float) at.z, velocity.x, velocity.y, velocity.z, turnTo,
-                    spin.x, spin.y, spin.z);
+            pull.joint.setDriveTargets(
+                    (float) at.x,
+                    (float) at.y,
+                    (float) at.z,
+                    velocity.x,
+                    velocity.y,
+                    velocity.z,
+                    turnTo,
+                    spin.x,
+                    spin.y,
+                    spin.z);
         }
     }
 
@@ -1568,9 +1654,16 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             jointAims[o + 3] = a.w;
             // into what the joint runs on, as UE's ProfileInstance holds it: a motor changed later keeps this target
             p.orientationTarget.set(a);
-            joint.setDriveTargets(p.linearPositionTarget.x, p.linearPositionTarget.y, p.linearPositionTarget.z,
-                    p.linearVelocityTarget.x, p.linearVelocityTarget.y, p.linearVelocityTarget.z, a,
-                    (float) Math.toRadians(p.angularVelocityTarget.x), (float) Math.toRadians(p.angularVelocityTarget.y),
+            joint.setDriveTargets(
+                    p.linearPositionTarget.x,
+                    p.linearPositionTarget.y,
+                    p.linearPositionTarget.z,
+                    p.linearVelocityTarget.x,
+                    p.linearVelocityTarget.y,
+                    p.linearVelocityTarget.z,
+                    a,
+                    (float) Math.toRadians(p.angularVelocityTarget.x),
+                    (float) Math.toRadians(p.angularVelocityTarget.y),
                     (float) Math.toRadians(p.angularVelocityTarget.z));
         }
     }
@@ -1625,8 +1718,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
      * UE's {@code SetNamedMotorsAngularPositionDrive}: {@link #setAllMotorsAngularPositionDrive} for the joints whose child
      * bone is named; with {@code setOthersToComplement} the rest the other way round.
      */
-    public void setNamedMotorsAngularPositionDrive(boolean swing, boolean twist, Collection<String> bones,
-                                                   boolean setOthersToComplement) {
+    public void setNamedMotorsAngularPositionDrive(
+            boolean swing, boolean twist, Collection<String> bones, boolean setOthersToComplement) {
         motors(false, bones, setOthersToComplement, (p, on) -> {
             p.twistDrive.positionDrive = on ? twist : !twist;
             p.swingDrive.positionDrive = on ? swing : !swing;
@@ -1644,8 +1737,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     }
 
     /** UE's {@code SetNamedMotorsAngularVelocityDrive}. */
-    public void setNamedMotorsAngularVelocityDrive(boolean swing, boolean twist, Collection<String> bones,
-                                                   boolean setOthersToComplement) {
+    public void setNamedMotorsAngularVelocityDrive(
+            boolean swing, boolean twist, Collection<String> bones, boolean setOthersToComplement) {
         motors(false, bones, setOthersToComplement, (p, on) -> {
             p.twistDrive.velocityDrive = on ? twist : !twist;
             p.swingDrive.velocityDrive = on ? swing : !swing;
@@ -1673,8 +1766,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         void apply(ConstraintProfile running, boolean named);
     }
 
-    private void motors(boolean skipCustomPhysicsType, @Nullable Collection<String> bones, boolean complement,
-                        MotorChange change) {
+    private void motors(
+            boolean skipCustomPhysicsType, @Nullable Collection<String> bones, boolean complement, MotorChange change) {
         PhysicsAssetInstance running = bodies();
         if (running == null) {
             return;
@@ -1722,8 +1815,13 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
                     int own = running.jointIndexOf(running.bodySource(i).bone);
                     if (own >= 0 && running.joint(own) != null) {
                         ConstraintProfile p = running.runningProfile(own);
-                        for (DriveSettings drive : List.of(p.linearDriveX, p.linearDriveY, p.linearDriveZ, p.slerpDrive,
-                                p.twistDrive, p.swingDrive)) {
+                        for (DriveSettings drive : List.of(
+                                p.linearDriveX,
+                                p.linearDriveY,
+                                p.linearDriveZ,
+                                p.slerpDrive,
+                                p.twistDrive,
+                                p.swingDrive)) {
                             drive.positionDrive = false;
                             drive.velocityDrive = false;
                         }
@@ -1818,12 +1916,15 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     public PhysicsScene.Ragdoll ragdoll() {
         PhysicsAssetInstance running = instance;
         int root = running == null || !pulls.isEmpty() ? -1 : bodyOf(running, null);
-        if (root < 0 || !running.isSimulating(root) || running.isDisabled(root)
+        if (root < 0
+                || !running.isSimulating(root)
+                || running.isDisabled(root)
                 || updateJointsFromAnimation && anyDrivenToAnAngle(running)) {
             return PhysicsScene.Ragdoll.NONE;
         }
         // ⚠️ the root's alone: its joints keep a ragdoll's bodies one island, and Box3D sleeps and wakes islands whole
-        return running.isHeld() || !running.body(root).isAwake() ? PhysicsScene.Ragdoll.RESTING
+        return running.isHeld() || !running.body(root).isAwake()
+                ? PhysicsScene.Ragdoll.RESTING
                 : PhysicsScene.Ragdoll.MOVING;
     }
 
@@ -1839,7 +1940,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     /** Whether a joint has an angular position drive — one {@code bUpdateJointsFromAnimation} aims. */
     private static boolean drivenToAnAngle(ConstraintProfile p) {
         return p.angularDriveMode == com.lowdragmc.entitystudio.core.physics.AngularDriveMode.SLERP
-                ? p.slerpDrive.positionDrive : p.twistDrive.positionDrive || p.swingDrive.positionDrive;
+                ? p.slerpDrive.positionDrive
+                : p.twistDrive.positionDrive || p.swingDrive.positionDrive;
     }
 
     @Override
@@ -1852,7 +1954,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         float fastest = 0;
         for (int i = 0; i < running.bodyCount(); i++) {
             if (running.isLive(i) && running.isSimulating(i) && !running.isDisabled(i)) {
-                fastest = Math.max(fastest, running.body(i).linearVelocity(velocity).lengthSquared());
+                fastest = Math.max(
+                        fastest, running.body(i).linearVelocity(velocity).lengthSquared());
             }
         }
         return (float) Math.sqrt(fastest);
@@ -1925,7 +2028,9 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         }
         forces.clear();
         boolean follow = kinematicBonesUpdate != KinematicBonesUpdate.SKIP_ALL_BONES;
-        if (local == null || local.size() != skeleton.jointCount() || !follow && pulls.isEmpty() && !updateJointsFromAnimation) {
+        if (local == null
+                || local.size() != skeleton.jointCount()
+                || !follow && pulls.isEmpty() && !updateJointsFromAnimation) {
             return;
         }
         if (animation == null || animation.size() != skeleton.jointCount()) {
@@ -1950,7 +2055,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         if (running == null) {
             return;
         }
-        running.afterStep(joint -> brokenJoints.add(running.jointSource(joint)),
+        running.afterStep(
+                joint -> brokenJoints.add(running.jointSource(joint)),
                 joint -> deformedJoints.add(running.jointSource(joint)));
         if (brokenJoints.isEmpty() && deformedJoints.isEmpty()) {
             return;
@@ -1997,8 +2103,14 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         Skeleton skeleton = builtOn;
         LocalPose local = host.animationPose();
         ModelPose pose = host.modelPose();
-        if (running == null || skeleton == null || scene == null || local == null || pose == null
-                || skeleton != host.poseSkeleton() || pose.size() != skeleton.jointCount() || local.size() != pose.size()
+        if (running == null
+                || skeleton == null
+                || scene == null
+                || local == null
+                || pose == null
+                || skeleton != host.poseSkeleton()
+                || pose.size() != skeleton.jointCount()
+                || local.size() != pose.size()
                 || !isBlending()) {
             return;
         }
@@ -2033,8 +2145,17 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
                 modelTurn.set(toModel).mul(bodyTurn);
                 // ⚠️ the bone's own scale kept: a body has none, and what hangs from the bone hangs at it
                 animationPlace(skeleton, local, i).getScale(boneScale);
-                places[i].translationRotateScale((float) bodyAt.x, (float) bodyAt.y, (float) bodyAt.z,
-                        modelTurn.x, modelTurn.y, modelTurn.z, modelTurn.w, boneScale.x, boneScale.y, boneScale.z);
+                places[i].translationRotateScale(
+                        (float) bodyAt.x,
+                        (float) bodyAt.y,
+                        (float) bodyAt.z,
+                        modelTurn.x,
+                        modelTurn.y,
+                        modelTurn.z,
+                        modelTurn.w,
+                        boneScale.x,
+                        boneScale.y,
+                        boneScale.z);
                 placed[i] = true;
             }
             boolean off = body >= 0 && running.isDisabled(body);
@@ -2051,7 +2172,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             }
             Matrix4f m = pose.matrix(i).translationRotateScale(at, turn, scale);
             if (off) {
-                // UE (PhysAnim.cpp:258-272): a body switched off leaves its bone where the animation has it in the model,
+                // UE (PhysAnim.cpp:258-272): a body switched off leaves its bone where the animation has it in the
+                // model,
                 // not hanging off a parent the physics moved — though it is still the place its own children hang from
                 m.set(animationPlace(skeleton, local, i));
             } else if (parent >= 0) {
@@ -2129,8 +2251,12 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
      * Kinematic ones left out with {@code skipCustomPhysicsType}; a bone named null with {@code includeSelf} and nothing
      * skipped is every body, otherwise none (UE's {@code NAME_None} is no bone). Bodies gone are left out. How many it did.
      */
-    private int forEachBodyBelow(PhysicsAssetInstance running, @Nullable String bone, boolean includeSelf,
-                                 boolean skipCustomPhysicsType, IntConsumer action) {
+    private int forEachBodyBelow(
+            PhysicsAssetInstance running,
+            @Nullable String bone,
+            boolean includeSelf,
+            boolean skipCustomPhysicsType,
+            IntConsumer action) {
         Skeleton skeleton = builtOn;
         boolean every = bone == null && includeSelf && !skipCustomPhysicsType;
         int top = bone == null || skeleton == null ? -1 : skeleton.indexOf(bone);
@@ -2140,7 +2266,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         int done = 0;
         for (int i = 0; i < running.bodyCount(); i++) {
             int joint = running.boneOf(i);
-            if (!running.isLive(i) || !every && !(joint == top ? includeSelf : isBelow(skeleton, joint, top))
+            if (!running.isLive(i)
+                    || !every && !(joint == top ? includeSelf : isBelow(skeleton, joint, top))
                     || skipCustomPhysicsType && running.bodySource(i).physicsType != PhysicsType.DEFAULT) {
                 continue;
             }
@@ -2151,7 +2278,9 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     }
 
     private static boolean isBelow(Skeleton skeleton, int joint, int above) {
-        for (int j = skeleton.joint(joint).parent(); j >= 0; j = skeleton.joint(j).parent()) {
+        for (int j = skeleton.joint(joint).parent();
+                j >= 0;
+                j = skeleton.joint(j).parent()) {
             if (j == above) {
                 return true;
             }

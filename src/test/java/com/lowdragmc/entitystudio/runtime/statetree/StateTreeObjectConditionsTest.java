@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.statetree;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
 import com.lowdragmc.entitystudio.core.statetree.StateTree;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCompiler;
@@ -13,15 +17,10 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeInstanceData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchema;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
 import com.lowdragmc.entitystudio.core.util.Destroyable;
-import org.jetbrains.annotations.Nullable;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
 import java.util.function.Consumer;
-
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The object conditions, run in a tree</b> — Unreal's {@code StateTreeObjectConditions}: Object Is Valid, Object Equals
@@ -47,18 +46,21 @@ class StateTreeObjectConditionsTest {
     }
 
     /** A class with one under it, {@link Pig} — for Class Is. */
-    static class Animal {
-    }
+    static class Animal {}
 
-    static final class Pig extends Animal {
-    }
+    static final class Pig extends Animal {}
 
     /**
      * Root ⟨params Left, Right: Object⟩ → A ⟨enter: the condition, its {@code leftPath} bound to Left and its
      * {@code rightPath} (if any) to Right⟩, B. Whether A was entered.
      */
-    private static <D> boolean holds(StateTreeConditionBase condition, @Nullable Object left, String leftPath,
-                                     @Nullable Object right, @Nullable String rightPath, Consumer<D> setUp) {
+    private static <D> boolean holds(
+            StateTreeConditionBase condition,
+            @Nullable Object left,
+            String leftPath,
+            @Nullable Object right,
+            @Nullable String rightPath,
+            Consumer<D> setUp) {
         StateTreeEditorData data = new StateTreeEditorData();
         data.schema = new StateTreeSchema();
         data.rootParameters.add("Left", Object.class);
@@ -70,17 +72,19 @@ class StateTreeObjectConditionsTest {
         a.addTask(new Hold());
         StateTreeEditorNode<StateTreeConditionBase> node = a.addEnterCondition(condition);
         setUp.accept(node.getInstanceData());
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Left"),
-                PropertyBindingPath.parse(node.id, leftPath));
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Left"), PropertyBindingPath.parse(node.id, leftPath));
         if (rightPath != null) {
-            data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Right"),
+            data.addPropertyBinding(
+                    PropertyBindingPath.parse(data.rootParametersId, "Right"),
                     PropertyBindingPath.parse(node.id, rightPath));
         }
         root.addChildState("B").addTask(new Hold());
         StateTreeCompilerLog log = new StateTreeCompilerLog();
         StateTree tree = new StateTreeCompiler(log).compile(data);
         assertNotNull(tree, log.toString());
-        StateTreeExecutionContext context = new StateTreeExecutionContext(new Object(), tree, new StateTreeInstanceData());
+        StateTreeExecutionContext context =
+                new StateTreeExecutionContext(new Object(), tree, new StateTreeInstanceData());
         context.start();
         List<String> active = context.getActiveStateNames();
         context.stop();
@@ -90,22 +94,20 @@ class StateTreeObjectConditionsTest {
     private static boolean isValid(@Nullable Object object, boolean invert) {
         StateTreeObjectConditions.IsValid condition = new StateTreeObjectConditions.IsValid();
         condition.invert = invert;
-        return holds(condition, object, "object", null, null, d -> {
-        });
+        return holds(condition, object, "object", null, null, d -> {});
     }
 
     private static boolean equals(@Nullable Object left, @Nullable Object right, boolean invert) {
         StateTreeObjectConditions.Equals condition = new StateTreeObjectConditions.Equals();
         condition.invert = invert;
-        return holds(condition, left, "left", right, "right", d -> {
-        });
+        return holds(condition, left, "left", right, "right", d -> {});
     }
 
     private static boolean classIs(@Nullable Object object, @Nullable Class<?> type, boolean invert) {
         StateTreeObjectConditions.ClassIs condition = new StateTreeObjectConditions.ClassIs();
         condition.invert = invert;
-        return holds(condition, object, "object", null, null,
-                (StateTreeObjectConditions.ClassIs.Data d) -> d.type = type);
+        return holds(
+                condition, object, "object", null, null, (StateTreeObjectConditions.ClassIs.Data d) -> d.type = type);
     }
 
     @Test

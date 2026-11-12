@@ -4,9 +4,9 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.EventGraphRunner;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
+import com.lowdragmc.entitystudio.runtime.event.ESEventCall;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.event.ESEventCall;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
@@ -15,12 +15,11 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptEventBindings;
 import com.lowdragmc.kilagraph.graph.exec.GraphExecutor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One entity's Event Graph: a script runner over a shared graph, its update run once per update.
@@ -47,6 +46,7 @@ public final class EventGraphExecution implements EventGraphRunner {
     private final EsEventGraph graph;
     /** The update's entry, in a list — empty in a graph an author cleared it out of; its other entries still run. */
     private List<NodeModel> update = List.of();
+
     private final EsEvalEnvironment environment = new EsEvalEnvironment();
     private final EsScriptRunner runner;
     private final GraphExecutor executor;
@@ -63,8 +63,7 @@ public final class EventGraphExecution implements EventGraphRunner {
     /** The graph's event entries — Unreal's bound events — subscribed while it plays */
     private final ScriptEventBindings events = new ScriptEventBindings(new ScriptEventBindings.Host() {
         @Override
-        public void resolve() {
-        }
+        public void resolve() {}
 
         /** There and then — fired from inside a run of the graph too, before the node that set it off goes on. */
         @Override
@@ -190,8 +189,8 @@ public final class EventGraphExecution implements EventGraphRunner {
         if (!runner.isRunning()) {
             EventGraphVariables.seed(instance, environment.variables());
         }
-        ScriptContext context = ScriptContext.of(ownerOf(instance), componentOf(instance), ScriptContext.timeOf(extra),
-                extra, blueprintRun);
+        ScriptContext context = ScriptContext.of(
+                ownerOf(instance), componentOf(instance), ScriptContext.timeOf(extra), extra, blueprintRun);
         if (now) {
             runner.executeNow(context, entries);
         } else {
@@ -375,7 +374,7 @@ public final class EventGraphExecution implements EventGraphRunner {
     private boolean warmUp() {
         var preparedGraph = executor.preparedGraph();
         if (preparedGraph == null) {
-            return false;   // has not run yet; this frame runs it on the render thread and then it has
+            return false; // has not run yet; this frame runs it on the render thread and then it has
         }
         if (preparedGraph.admitCount() != 0) {
             refuse("its prepared node set grew during the warm-up run (" + preparedGraph.admitCount()

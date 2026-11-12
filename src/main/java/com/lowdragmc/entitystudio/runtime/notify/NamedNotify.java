@@ -22,14 +22,14 @@ public final class NamedNotify extends ConfiguredInstantNotify implements Relabe
 
     /** {@code core} names this id too — it decides that a transition fires one; see {@link NotifyTypes#NAMED_ID}. */
     public static final String ID = NotifyTypes.NAMED_ID;
+
     public static final NotifyType<NamedNotify> TYPE = NotifyTypes.register(
             NotifyType.builder(ID, NotifyKind.INSTANT, NamedNotify::new).build());
 
     @Configurable(name = "es.notify.name", tips = "es.notify.name.tips")
     private String name = "";
 
-    public NamedNotify() {
-    }
+    public NamedNotify() {}
 
     public NamedNotify(String name) {
         this.name = name == null ? "" : name;

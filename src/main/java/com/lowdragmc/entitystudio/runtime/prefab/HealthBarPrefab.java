@@ -36,8 +36,7 @@ public final class HealthBarPrefab {
      */
     private static final String UI_REF = EntityStudio.MODID + ":health_bar";
 
-    private HealthBarPrefab() {
-    }
+    private HealthBarPrefab() {}
 
     public static void register() {
         BuiltInPrefabs.register(PREFAB, HealthBarPrefab::build);

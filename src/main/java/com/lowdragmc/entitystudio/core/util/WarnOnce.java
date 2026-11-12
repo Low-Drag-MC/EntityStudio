@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.core.util;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Says something out loud once per key, and then stops.
@@ -28,8 +27,7 @@ public final class WarnOnce {
     private static final Logger LOGGER = LoggerFactory.getLogger(WarnOnce.class);
     private static final Set<String> WARNED = ConcurrentHashMap.newKeySet();
 
-    private WarnOnce() {
-    }
+    private WarnOnce() {}
 
     /**
      * Logs {@code message} the first time this key is seen, filling in either style of placeholder.
@@ -74,14 +72,18 @@ public final class WarnOnce {
      * greps a log file is a test that passes when the message is reworded.
      */
     public static String render(String message, Object... args) {
-        if (args.length > 0 && !message.contains("{}") && PRINTF.matcher(message).find()) {
+        if (args.length > 0
+                && !message.contains("{}")
+                && PRINTF.matcher(message).find()) {
             // ⚠️ Formatted here rather than handed to the logger: slf4j would print the %s as text.
             return "[es] " + safeFormat(message, args);
         }
         // slf4j's own substitution, which is what the other twenty-three call sites expect. ⚠️ The
         // three-argument form: the two-argument one takes a trailing exception for a stack trace and
         // leaves its {} as text
-        return "[es] " + org.slf4j.helpers.MessageFormatter.arrayFormat(message, args, null).getMessage();
+        return "[es] "
+                + org.slf4j.helpers.MessageFormatter.arrayFormat(message, args, null)
+                        .getMessage();
     }
 
     private static final java.util.regex.Pattern PRINTF =

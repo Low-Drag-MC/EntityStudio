@@ -1,8 +1,6 @@
 package com.lowdragmc.entitystudio.core.tags;
 
 import com.mojang.serialization.Codec;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -10,6 +8,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A set of tags — Unreal's {@code FGameplayTagContainer}. Keeps, as Unreal does
@@ -29,8 +28,8 @@ public class GameplayTagContainer implements Iterable<GameplayTag> {
     public static final GameplayTagContainer EMPTY = new Immutable(new GameplayTagContainer());
 
     /** Persists as a list of names. */
-    public static final Codec<GameplayTagContainer> CODEC = GameplayTag.CODEC.listOf()
-            .xmap(GameplayTagContainer::of, GameplayTagContainer::explicit);
+    public static final Codec<GameplayTagContainer> CODEC =
+            GameplayTag.CODEC.listOf().xmap(GameplayTagContainer::of, GameplayTagContainer::explicit);
 
     private final List<GameplayTag> explicit;
     /** {@link #explicit} and every ancestor of each. */
@@ -342,7 +341,7 @@ public class GameplayTagContainer implements Iterable<GameplayTag> {
     public int hashCode() {
         int hash = 0;
         for (GameplayTag tag : explicit) {
-            hash += tag.hashCode();   // order-independent
+            hash += tag.hashCode(); // order-independent
         }
         return hash;
     }

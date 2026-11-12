@@ -2,14 +2,13 @@ package com.lowdragmc.entitystudio.core.physics.gen;
 
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
 
 /**
  * Shapes fitted to points in a bone's space, blocks — UE's {@code CreateCollisionFromBoneInternal}.
@@ -38,8 +37,7 @@ public final class ShapeFitter {
         }
     }
 
-    private ShapeFitter() {
-    }
+    private ShapeFitter() {}
 
     /** The tightest box of the points; {@code orient} off, in the bone's axes. No points: a smallest box at the origin. */
     static Box box(float[] points, int count, @Nullable int[] triangles, boolean orient) {
@@ -85,10 +83,14 @@ public final class ShapeFitter {
     static PhysicsShape primitive(GeneratorSettings.ShapeType type, Box box) {
         Vector3f e = box.extents;
         return switch (type) {
-            case SPHERE -> PhysicsShape.sphere(Math.max(e.x, Math.max(e.y, e.z)) * GROW).at(box.center.x, box.center.y, box.center.z);
+            case SPHERE ->
+                PhysicsShape.sphere(Math.max(e.x, Math.max(e.y, e.z)) * GROW)
+                        .at(box.center.x, box.center.y, box.center.z);
             case CAPSULE -> capsule(box);
-            default -> PhysicsShape.box(e.x * GROW, e.y * GROW, e.z * GROW).at(box.center.x, box.center.y, box.center.z)
-                    .turned(box.rotation);
+            default ->
+                PhysicsShape.box(e.x * GROW, e.y * GROW, e.z * GROW)
+                        .at(box.center.x, box.center.y, box.center.z)
+                        .turned(box.rotation);
         };
     }
 
@@ -108,7 +110,8 @@ public final class ShapeFitter {
         } else if (axis == 2) {
             rotation.rotateX((float) (Math.PI / 2));
         }
-        return PhysicsShape.capsule(radius, Math.max(length - radius, 0)).at(box.center.x, box.center.y, box.center.z)
+        return PhysicsShape.capsule(radius, Math.max(length - radius, 0))
+                .at(box.center.x, box.center.y, box.center.z)
                 .turned(rotation);
     }
 
@@ -196,8 +199,10 @@ public final class ShapeFitter {
         private static final float OVERLAP = 0.05f;
 
         final float[] points;
+
         @Nullable
         final QuickHull.Hull hull;
+
         final double volume;
         boolean whole;
 
@@ -238,7 +243,7 @@ public final class ShapeFitter {
             }
             Part first = new Part(below.toFloatArray(), budget);
             Part second = new Part(above.toFloatArray(), budget);
-            return first.hull == null || second.hull == null ? null : new Part[]{first, second};
+            return first.hull == null || second.hull == null ? null : new Part[] {first, second};
         }
     }
 
@@ -280,7 +285,8 @@ public final class ShapeFitter {
 
     private static Vector3f column(double[] v, int c) {
         Vector3f axis = new Vector3f((float) v[c], (float) v[3 + c], (float) v[6 + c]).normalize();
-        float largest = Math.abs(axis.x) >= Math.abs(axis.y) && Math.abs(axis.x) >= Math.abs(axis.z) ? axis.x
+        float largest = Math.abs(axis.x) >= Math.abs(axis.y) && Math.abs(axis.x) >= Math.abs(axis.z)
+                ? axis.x
                 : Math.abs(axis.y) >= Math.abs(axis.z) ? axis.y : axis.z;
         return largest < 0 ? axis.negate() : axis;
     }
@@ -355,7 +361,9 @@ public final class ShapeFitter {
     }
 
     private static Vector3f edge(float[] points, int from, int to, Vector3f dest) {
-        return dest.set(points[3 * to] - points[3 * from], points[3 * to + 1] - points[3 * from + 1],
+        return dest.set(
+                points[3 * to] - points[3 * from],
+                points[3 * to + 1] - points[3 * from + 1],
                 points[3 * to + 2] - points[3 * from + 2]);
     }
 }

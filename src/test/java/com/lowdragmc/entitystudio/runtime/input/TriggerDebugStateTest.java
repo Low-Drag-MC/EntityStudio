@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import com.lowdragmc.entitystudio.runtime.input.triggers.ChordTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.DownTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
@@ -8,11 +10,8 @@ import com.lowdragmc.entitystudio.runtime.input.triggers.PulseTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.ReleasedTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.RepeatedTapTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>What a trigger says of itself to the debugger</b> — Unreal's {@code UInputTrigger::GetDebugState}, which
@@ -104,7 +103,9 @@ class TriggerDebugStateTest {
         TestContext context = new TestContext();
         run(hold, context, true, true);
         run(pressed, context, true);
-        assertEquals("Hold:0.10/0.40, Pressed:Held", InputTrigger.debugStates(List.of(hold, quiet, pressed)),
+        assertEquals(
+                "Hold:0.10/0.40, Pressed:Held",
+                InputTrigger.debugStates(List.of(hold, quiet, pressed)),
                 "the quiet one leaves no empty slot");
         assertEquals("", InputTrigger.debugStates(List.of(quiet)));
     }

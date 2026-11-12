@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.instant.ApplyVelocityEffect;
@@ -31,6 +34,9 @@ import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -39,13 +45,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Consumer;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>The instant effect channel, reached from a graph</b> — {@code Queue Instant Movement Effect} and its two
@@ -58,8 +57,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class InstantEffectNodesGameTest {
 
-    private InstantEffectNodesGameTest() {
-    }
+    private InstantEffectNodesGameTest() {}
 
     /** The node's effect — the parameter, the kind's option, and what its pins' ids begin with. */
     private static final String EFFECT = "instantMovementEffect";
@@ -89,15 +87,20 @@ public final class InstantEffectNodesGameTest {
         NodeModel node = effectNode(model, function, kind, new Vector2f(300, 0));
         fill.accept(node);
         GraphAuthoring.wire(model, begin, "next", node, MemberNodes.TRIGGER);
-        GraphAuthoring.wire(model, node, MemberNodes.NEXT,
-                ESGameTestHelpers.setFrom(model, "queued", node, MemberNodes.RESULT, 600, 0), MemberNodes.TRIGGER);
+        GraphAuthoring.wire(
+                model,
+                node,
+                MemberNodes.NEXT,
+                ESGameTestHelpers.setFrom(model, "queued", node, MemberNodes.RESULT, 600, 0),
+                MemberNodes.TRIGGER);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     /** A run of the script on the body's own tree, the way a Begin Play would arrive. */
     private static EsScriptRunner run(StudioEntity entity, CompoundTag script) {
         EsScriptRunner runner = EsScriptRunner.of(script);
-        runner.execute(ScriptContext.of(entity.movement().owner(), null, 0.05f, null),
+        runner.execute(
+                ScriptContext.of(entity.movement().owner(), null, 0.05f, null),
                 runner.graph().entriesOf(EsScriptNodes.BeginPlay.class));
         return runner;
     }
@@ -111,13 +114,16 @@ public final class InstantEffectNodesGameTest {
     public static void theEffectFunctionsCanBePlacedAndTheKindsSettingsAreNotNodes(GameTestHelper helper) {
         List<Member> offered = new ArrayList<>();
         ScriptMembers.byCategory(EsScriptGraph.class).values().forEach(offered::addAll);
-        for (String name : List.of("queueInstantMovementEffect", "scheduleInstantMovementEffect",
+        for (String name : List.of(
+                "queueInstantMovementEffect",
+                "scheduleInstantMovementEffect",
                 "scheduleInstantMovementEffectAsAuthority")) {
             MemberFunction function = ScriptMembers.of(MovementComponent.class).function(name);
             assertTrue(helper, name + " is offered", function != null && offered.contains(function));
         }
         List<Member> leaked = offered.stream()
-                .filter(member -> InstantMoveEffect.class.isAssignableFrom(member.owner())).toList();
+                .filter(member -> InstantMoveEffect.class.isAssignableFrom(member.owner()))
+                .toList();
         assertTrue(helper, "none of an effect's own: " + leaked, leaked.isEmpty());
         helper.succeed();
     }
@@ -131,19 +137,31 @@ public final class InstantEffectNodesGameTest {
     public static void pickingAKindGrowsItsOwnPins(GameTestHelper helper) {
         CustomGraphModelImpl model = new EsScriptGraph().graphModel;
         NodeModel node = effectNode(model, "queueInstantMovementEffect", KindExpansion.NONE, new Vector2f());
-        assertTrue(helper, "with no kind picked there is nothing to fill in, got " + node.getInputsById().keySet(),
+        assertTrue(
+                helper,
+                "with no kind picked there is nothing to fill in, got "
+                        + node.getInputsById().keySet(),
                 node.getInputsById().keySet().stream().noneMatch(id -> id.startsWith(EFFECT + "/")));
 
         GraphAuthoring.setOption(node, EFFECT, TeleportEffect.TYPE.id());
-        assertTrue(helper, "a teleport offers where, and which way to face, got " + node.getInputsById().keySet(),
-                node.getInputsById().keySet().containsAll(List.of(pin("targetLocation"), pin("useActorRotation"),
-                        pin("targetYaw"))));
+        assertTrue(
+                helper,
+                "a teleport offers where, and which way to face, got "
+                        + node.getInputsById().keySet(),
+                node.getInputsById()
+                        .keySet()
+                        .containsAll(List.of(pin("targetLocation"), pin("useActorRotation"), pin("targetYaw"))));
         GraphAuthoring.setOption(node, EFFECT, JumpImpulseEffect.TYPE.id());
-        assertTrue(helper, "changing the kind changes the pins with it, got " + node.getInputsById().keySet(),
+        assertTrue(
+                helper,
+                "changing the kind changes the pins with it, got "
+                        + node.getInputsById().keySet(),
                 node.getInputsById().containsKey(pin("upwardsSpeed"))
                         && !node.getInputsById().containsKey(pin("targetLocation")));
         var airMode = node.getInputsById().get(pin("airMode"));
-        assertTrue(helper, "a mode is picked from the modes, got " + (airMode == null ? "-" : airMode.getDataTypeHandle()),
+        assertTrue(
+                helper,
+                "a mode is picked from the modes, got " + (airMode == null ? "-" : airMode.getDataTypeHandle()),
                 airMode != null && EsMovementTypeHandles.MOVEMENT_MODE.equals(airMode.getDataTypeHandle()));
 
         PinExpansion<?> expansion = PinExpansions.of(InstantMoveEffect.class);
@@ -151,7 +169,9 @@ public final class InstantEffectNodesGameTest {
             var pins = expansion.pins(kind);
             assertTrue(helper, kind + " has settings to fill in, got " + pins, pins != null && !pins.isEmpty());
         }
-        assertTrue(helper, "a kind nothing here registered keeps the pins it was saved with",
+        assertTrue(
+                helper,
+                "a kind nothing here registered keeps the pins it was saved with",
                 expansion.pins("nosuchmod:whatever") == null);
         helper.succeed();
     }
@@ -178,20 +198,29 @@ public final class InstantEffectNodesGameTest {
         ESGameTestHelpers.tick(entity);
         // ⚠️ To where the pin said, which is a float: a GameTest stands ten million blocks out, where a float is
         // a block apart — the graph's own precision, as it was for the function this node replaced
-        assertTrue(helper, "the body went where the pin said, got " + entity.getX() + " for " + to.x,
+        assertTrue(
+                helper,
+                "the body went where the pin said, got " + entity.getX() + " for " + to.x,
                 Math.abs(entity.getX() - to.x) < 0.5 && entity.getX() - wasX > 4);
-        assertTrue(helper, "and faces where it was told, got " + mover.state().yaw,
+        assertTrue(
+                helper,
+                "and faces where it was told, got " + mover.state().yaw,
                 Math.abs(mover.state().yaw - 90f) < 1f);
         assertTrue(helper, "the script never gave up", !runner.hasFailed());
 
         // ⚠️ and a pin left alone reaches the effect as the kind's own default: Use Actor Rotation's true keeps the
         // facing — read as its type's false, the body would be turned to a Target Yaw of 0
         Vector3f back = new Vector3f((float) wasX, to.y, to.z);
-        run(entity, script("queueInstantMovementEffect", TeleportEffect.TYPE.id(),
-                node -> GraphAuthoring.setInputConstant(node, pin("targetLocation"), back)));
+        run(
+                entity,
+                script(
+                        "queueInstantMovementEffect",
+                        TeleportEffect.TYPE.id(),
+                        node -> GraphAuthoring.setInputConstant(node, pin("targetLocation"), back)));
         ESGameTestHelpers.tick(entity);
         assertTrue(helper, "sent back, it went", Math.abs(entity.getX() - back.x) < 0.5);
-        assertTrue(helper, "still facing where it was, got " + mover.state().yaw, Math.abs(mover.state().yaw - 90f) < 1f);
+        assertTrue(
+                helper, "still facing where it was, got " + mover.state().yaw, Math.abs(mover.state().yaw - 90f) < 1f);
         helper.succeed();
     }
 
@@ -220,7 +249,9 @@ public final class InstantEffectNodesGameTest {
         assertEq(helper, "it was queued", true, runner.variable("queued"));
         ESGameTestHelpers.tick(entity);
         ESGameTestHelpers.tick(entity);
-        assertTrue(helper, "launched, not eaten by the ground, got " + (entity.getY() - height),
+        assertTrue(
+                helper,
+                "launched, not eaten by the ground, got " + (entity.getY() - height),
                 entity.getY() - height > 0.3);
         assertEq(helper, "in the mode it named", MovementModes.FALLING, mover.modeId());
         helper.succeed();
@@ -237,13 +268,21 @@ public final class InstantEffectNodesGameTest {
         StudioEntity entity = body(helper);
         double wasX = entity.getX();
         Vector3f to = new Vector3f((float) (wasX + 4), (float) entity.getY(), (float) entity.getZ());
-        EsScriptRunner runner = run(entity, script("scheduleInstantMovementEffect", TeleportEffect.TYPE.id(),
-                node -> GraphAuthoring.setInputConstant(node, pin("targetLocation"), to)));
+        EsScriptRunner runner = run(
+                entity,
+                script(
+                        "scheduleInstantMovementEffect",
+                        TeleportEffect.TYPE.id(),
+                        node -> GraphAuthoring.setInputConstant(node, pin("targetLocation"), to)));
         assertEq(helper, "it was scheduled", true, runner.variable("queued"));
-        helper.runAfterDelay(1, () -> assertTrue(helper, "not on the next tick, got " + (entity.getX() - wasX),
-                Math.abs(entity.getX() - wasX) < 0.5));
-        helper.succeedWhen(() -> assertTrue(helper, "but a few frames on, got " + (entity.getX() - wasX),
-                Math.abs(entity.getX() - to.x) < 0.5));
+        helper.runAfterDelay(
+                1,
+                () -> assertTrue(
+                        helper,
+                        "not on the next tick, got " + (entity.getX() - wasX),
+                        Math.abs(entity.getX() - wasX) < 0.5));
+        helper.succeedWhen(() -> assertTrue(
+                helper, "but a few frames on, got " + (entity.getX() - wasX), Math.abs(entity.getX() - to.x) < 0.5));
     }
 
     /** <b>No kind picked, nothing queued — said once</b>, rather than a node that silently does nothing. */
@@ -251,8 +290,7 @@ public final class InstantEffectNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void noKindPickedQueuesNothingAndSaysSo(GameTestHelper helper) {
         StudioEntity entity = body(helper);
-        EsScriptRunner runner = run(entity, script("queueInstantMovementEffect", KindExpansion.NONE, node -> {
-        }));
+        EsScriptRunner runner = run(entity, script("queueInstantMovementEffect", KindExpansion.NONE, node -> {}));
         assertEq(helper, "it answered no", false, runner.variable("queued"));
         assertTrue(helper, "and said why", WarnOnce.said("instant-effect-kind:Queue Instant Movement Effect"));
         assertTrue(helper, "the script never gave up", !runner.hasFailed());
@@ -298,39 +336,50 @@ public final class InstantEffectNodesGameTest {
         List<NodeModel> jumpEntry = entryNamed(runner, "jump");
         String[] labels = {"noop", "javaTeleport", "graphTeleport", "javaJump", "graphJump"};
         Runnable[] bodies = {
-                () -> {
-                    runner.execute(context, noop);
-                    pending.clear();
-                },
-                () -> {
-                    runner.execute(context, noop);
-                    mover.queueInstantEffect(TeleportEffect.to(to.x, to.y, to.z).facing(90f));
-                    pending.clear();
-                },
-                () -> {
-                    runner.execute(context, teleportEntry);
-                    pending.clear();
-                },
-                () -> {
-                    runner.execute(context, noop);
-                    mover.queueInstantEffect(JumpImpulseEffect.of(8f));
-                    pending.clear();
-                },
-                () -> {
-                    runner.execute(context, jumpEntry);
-                    pending.clear();
-                }};
-        ScriptMembersBenchGameTest.Result[] results = ScriptMembersBenchGameTest.inTurns(labels, bodies, WARMUP, 4000, 500);
+            () -> {
+                runner.execute(context, noop);
+                pending.clear();
+            },
+            () -> {
+                runner.execute(context, noop);
+                mover.queueInstantEffect(TeleportEffect.to(to.x, to.y, to.z).facing(90f));
+                pending.clear();
+            },
+            () -> {
+                runner.execute(context, teleportEntry);
+                pending.clear();
+            },
+            () -> {
+                runner.execute(context, noop);
+                mover.queueInstantEffect(JumpImpulseEffect.of(8f));
+                pending.clear();
+            },
+            () -> {
+                runner.execute(context, jumpEntry);
+                pending.clear();
+            }
+        };
+        ScriptMembersBenchGameTest.Result[] results =
+                ScriptMembersBenchGameTest.inTurns(labels, bodies, WARMUP, 4000, 500);
         EntityStudio.LOGGER.info("[es bench] ===== queueing an instant effect, one Noop's cost taken off =====");
         for (int i = 1; i < results.length; i++) {
-            EntityStudio.LOGGER.info("[es bench] {}", String.format("%-14s %7.1f ns/call  %7.1f B/call", results[i].label(),
-                    results[i].nsPerRun() - results[0].nsPerRun(), results[i].bytesPerRun() - results[0].bytesPerRun()));
+            EntityStudio.LOGGER.info(
+                    "[es bench] {}",
+                    String.format(
+                            "%-14s %7.1f ns/call  %7.1f B/call",
+                            results[i].label(),
+                            results[i].nsPerRun() - results[0].nsPerRun(),
+                            results[i].bytesPerRun() - results[0].bytesPerRun()));
         }
         assertTrue(helper, "the JVM counts what a thread allocates", results[0].bytesPerRun() >= 0);
-        assertTrue(helper, "a teleport queued from a graph allocates what one queued from Java does: "
-                        + results[2].bytesPerRun() + " B against " + results[1].bytesPerRun(),
+        assertTrue(
+                helper,
+                "a teleport queued from a graph allocates what one queued from Java does: " + results[2].bytesPerRun()
+                        + " B against " + results[1].bytesPerRun(),
                 results[2].bytesPerRun() - results[1].bytesPerRun() <= 0.5);
-        assertTrue(helper, "and a jump: " + results[4].bytesPerRun() + " B against " + results[3].bytesPerRun(),
+        assertTrue(
+                helper,
+                "and a jump: " + results[4].bytesPerRun() + " B against " + results[3].bytesPerRun(),
                 results[4].bytesPerRun() - results[3].bytesPerRun() <= 0.5);
         helper.succeed();
     }
@@ -348,7 +397,8 @@ public final class InstantEffectNodesGameTest {
 
     private static List<NodeModel> entryNamed(EsScriptRunner runner, String name) {
         for (NodeModel node : runner.graph().entriesOf(EsLatentNodes.CustomScriptEvent.class)) {
-            if (node instanceof ICustomNodeModel custom && custom.getNode() instanceof EsLatentNodes.CustomScriptEvent event
+            if (node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof EsLatentNodes.CustomScriptEvent event
                     && name.equals(event.eventName())) {
                 return List.of(node);
             }

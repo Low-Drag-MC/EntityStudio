@@ -27,15 +27,17 @@ import org.joml.Vector3fc;
 @ScriptClass(category = "math", threadSafe = true)
 public final class MathLibrary {
 
-    private MathLibrary() {
-    }
+    private MathLibrary() {}
 
     /**
      * The sine of an angle in degrees — Unreal's {@code Sin (Degrees)}.
      *
      * @param degrees the angle
      */
-    @ScriptCallable(pure = true, displayName = "Sin (Degrees)", keywords = {"sine", "deg sin"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "Sin (Degrees)",
+            keywords = {"sine", "deg sin"})
     public static float degSin(float degrees) {
         return (float) Math.sin(Math.toRadians(degrees));
     }
@@ -45,7 +47,10 @@ public final class MathLibrary {
      *
      * @param degrees the angle
      */
-    @ScriptCallable(pure = true, displayName = "Cos (Degrees)", keywords = {"cosine", "deg cos"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "Cos (Degrees)",
+            keywords = {"cosine", "deg cos"})
     public static float degCos(float degrees) {
         return (float) Math.cos(Math.toRadians(degrees));
     }
@@ -55,7 +60,10 @@ public final class MathLibrary {
      *
      * @param degrees the angle
      */
-    @ScriptCallable(pure = true, displayName = "Tan (Degrees)", keywords = {"tangent", "deg tan"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "Tan (Degrees)",
+            keywords = {"tangent", "deg tan"})
     public static float degTan(float degrees) {
         return (float) Math.tan(Math.toRadians(degrees));
     }
@@ -65,7 +73,10 @@ public final class MathLibrary {
      *
      * @param value the sine, from -1 to 1
      */
-    @ScriptCallable(pure = true, displayName = "Asin (Degrees)", keywords = {"arcsine", "deg asin"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "Asin (Degrees)",
+            keywords = {"arcsine", "deg asin"})
     public static float degAsin(float value) {
         return (float) Math.toDegrees(Math.asin(Math.max(-1f, Math.min(1f, value))));
     }
@@ -75,7 +86,10 @@ public final class MathLibrary {
      *
      * @param value the cosine, from -1 to 1
      */
-    @ScriptCallable(pure = true, displayName = "Acos (Degrees)", keywords = {"arccosine", "deg acos"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "Acos (Degrees)",
+            keywords = {"arccosine", "deg acos"})
     public static float degAcos(float value) {
         return (float) Math.toDegrees(Math.acos(Math.max(-1f, Math.min(1f, value))));
     }
@@ -85,7 +99,10 @@ public final class MathLibrary {
      *
      * @param value the tangent
      */
-    @ScriptCallable(pure = true, displayName = "Atan (Degrees)", keywords = {"arctangent", "deg atan"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "Atan (Degrees)",
+            keywords = {"arctangent", "deg atan"})
     public static float degAtan(float value) {
         return (float) Math.toDegrees(Math.atan(value));
     }
@@ -97,7 +114,10 @@ public final class MathLibrary {
      * @param y the point's y
      * @param x the point's x
      */
-    @ScriptCallable(pure = true, displayName = "Atan2 (Degrees)", keywords = {"angle of", "deg atan2"})
+    @ScriptCallable(
+            pure = true,
+            displayName = "Atan2 (Degrees)",
+            keywords = {"angle of", "deg atan2"})
     public static float degAtan2(float y, float x) {
         return (float) Math.toDegrees(Math.atan2(y, x));
     }
@@ -108,7 +128,9 @@ public final class MathLibrary {
      *
      * @param angle degrees
      */
-    @ScriptCallable(pure = true, keywords = {"wrap degrees", "wrap angle", "normalize angle"})
+    @ScriptCallable(
+            pure = true,
+            keywords = {"wrap degrees", "wrap angle", "normalize angle"})
     public static float normalizeAxis(float angle) {
         float folded = clampAxis(angle);
         return folded > 180f ? folded - 360f : folded;
@@ -119,7 +141,9 @@ public final class MathLibrary {
      *
      * @param angle degrees
      */
-    @ScriptCallable(pure = true, keywords = {"wrap degrees", "wrap angle"})
+    @ScriptCallable(
+            pure = true,
+            keywords = {"wrap degrees", "wrap angle"})
     public static float clampAxis(float angle) {
         float folded = angle % 360f;
         return folded < 0f ? folded + 360f : folded;
@@ -137,9 +161,12 @@ public final class MathLibrary {
      * @param interpSpeed how fast; at or below zero, at once
      * @return the value after this step
      */
-    @ScriptCallable(pure = true, displayName = "FInterp To", keywords = {"interp", "ease", "smooth", "approach"})
-    public static float fInterpTo(float current, @ScriptPin(name = "Target") float targetValue, float deltaTime,
-                                  float interpSpeed) {
+    @ScriptCallable(
+            pure = true,
+            displayName = "FInterp To",
+            keywords = {"interp", "ease", "smooth", "approach"})
+    public static float fInterpTo(
+            float current, @ScriptPin(name = "Target") float targetValue, float deltaTime, float interpSpeed) {
         return IkMath.interpTo(current, targetValue, deltaTime, interpSpeed);
     }
 
@@ -153,10 +180,12 @@ public final class MathLibrary {
      * @param interpSpeed units a second
      * @return the value after this step
      */
-    @ScriptCallable(pure = true, displayName = "FInterp to Constant",
+    @ScriptCallable(
+            pure = true,
+            displayName = "FInterp to Constant",
             keywords = {"interp", "constant", "approach", "move towards"})
-    public static float fInterpToConstant(float current, @ScriptPin(name = "Target") float targetValue,
-                                          float deltaTime, float interpSpeed) {
+    public static float fInterpToConstant(
+            float current, @ScriptPin(name = "Target") float targetValue, float deltaTime, float interpSpeed) {
         float distance = targetValue - current;
         if (distance * distance < IkMath.SMALL) {
             return targetValue;
@@ -175,9 +204,12 @@ public final class MathLibrary {
      * @param interpSpeed how fast; at or below zero, at once
      * @return the vector after this step
      */
-    @ScriptCallable(pure = true, displayName = "VInterp To", keywords = {"interp", "ease", "smooth", "position"})
-    public static Vector3f vInterpTo(Vector3fc current, @ScriptPin(name = "Target") Vector3fc targetValue,
-                                     float deltaTime, float interpSpeed) {
+    @ScriptCallable(
+            pure = true,
+            displayName = "VInterp To",
+            keywords = {"interp", "ease", "smooth", "position"})
+    public static Vector3f vInterpTo(
+            Vector3fc current, @ScriptPin(name = "Target") Vector3fc targetValue, float deltaTime, float interpSpeed) {
         if (interpSpeed <= 0f || targetValue.distanceSquared(current) < IkMath.KINDA_SMALL) {
             return new Vector3f(targetValue);
         }
@@ -194,10 +226,12 @@ public final class MathLibrary {
      * @param interpSpeed blocks a second
      * @return the vector after this step
      */
-    @ScriptCallable(pure = true, displayName = "VInterp to Constant",
+    @ScriptCallable(
+            pure = true,
+            displayName = "VInterp to Constant",
             keywords = {"interp", "constant", "position", "move towards"})
-    public static Vector3f vInterpToConstant(Vector3fc current, @ScriptPin(name = "Target") Vector3fc targetValue,
-                                             float deltaTime, float interpSpeed) {
+    public static Vector3f vInterpToConstant(
+            Vector3fc current, @ScriptPin(name = "Target") Vector3fc targetValue, float deltaTime, float interpSpeed) {
         Vector3f delta = targetValue.sub(current, new Vector3f());
         float distance = delta.length();
         float maxStep = interpSpeed * deltaTime;
@@ -216,9 +250,12 @@ public final class MathLibrary {
      * @param interpSpeed how fast; at or below zero, at once
      * @return the vector after this step
      */
-    @ScriptCallable(pure = true, displayName = "Vector2D Interp To", keywords = {"interp", "ease", "smooth", "2d"})
-    public static Vector2f vector2DInterpTo(Vector2fc current, @ScriptPin(name = "Target") Vector2fc targetValue,
-                                            float deltaTime, float interpSpeed) {
+    @ScriptCallable(
+            pure = true,
+            displayName = "Vector2D Interp To",
+            keywords = {"interp", "ease", "smooth", "2d"})
+    public static Vector2f vector2DInterpTo(
+            Vector2fc current, @ScriptPin(name = "Target") Vector2fc targetValue, float deltaTime, float interpSpeed) {
         if (interpSpeed <= 0f || targetValue.distanceSquared(current) < IkMath.KINDA_SMALL) {
             return new Vector2f(targetValue);
         }
@@ -234,11 +271,12 @@ public final class MathLibrary {
      * @param interpSpeed units a second
      * @return the vector after this step
      */
-    @ScriptCallable(pure = true, displayName = "Vector2D Interp to Constant",
+    @ScriptCallable(
+            pure = true,
+            displayName = "Vector2D Interp to Constant",
             keywords = {"interp", "constant", "2d", "move towards"})
-    public static Vector2f vector2DInterpToConstant(Vector2fc current,
-                                                    @ScriptPin(name = "Target") Vector2fc targetValue,
-                                                    float deltaTime, float interpSpeed) {
+    public static Vector2f vector2DInterpToConstant(
+            Vector2fc current, @ScriptPin(name = "Target") Vector2fc targetValue, float deltaTime, float interpSpeed) {
         Vector2f delta = targetValue.sub(current, new Vector2f());
         float distance = delta.length();
         float maxStep = interpSpeed * deltaTime;
@@ -259,10 +297,12 @@ public final class MathLibrary {
      * @param interpSpeed how fast; at or below zero, at once
      * @return the rotation after this step
      */
-    @ScriptCallable(pure = true, displayName = "RInterp To",
+    @ScriptCallable(
+            pure = true,
+            displayName = "RInterp To",
             keywords = {"interp", "ease", "smooth", "rotation", "rotate"})
-    public static Vector3f rInterpTo(Vector3fc current, @ScriptPin(name = "Target") Vector3fc targetValue,
-                                     float deltaTime, float interpSpeed) {
+    public static Vector3f rInterpTo(
+            Vector3fc current, @ScriptPin(name = "Target") Vector3fc targetValue, float deltaTime, float interpSpeed) {
         if (deltaTime == 0f || same(current, targetValue)) {
             return new Vector3f(current);
         }
@@ -271,7 +311,8 @@ public final class MathLibrary {
         }
         Vector3f delta = shortWay(current, targetValue);
         // FRotator::IsNearlyZero (Rotator.h:618-630): each axis within KINDA_SMALL_NUMBER
-        if (Math.abs(delta.x) <= IkMath.KINDA_SMALL && Math.abs(delta.y) <= IkMath.KINDA_SMALL
+        if (Math.abs(delta.x) <= IkMath.KINDA_SMALL
+                && Math.abs(delta.y) <= IkMath.KINDA_SMALL
                 && Math.abs(delta.z) <= IkMath.KINDA_SMALL) {
             return new Vector3f(targetValue);
         }
@@ -288,10 +329,12 @@ public final class MathLibrary {
      * @param interpSpeed degrees a second, on each axis; at or below zero, at once
      * @return the rotation after this step
      */
-    @ScriptCallable(pure = true, displayName = "RInterp to Constant",
+    @ScriptCallable(
+            pure = true,
+            displayName = "RInterp to Constant",
             keywords = {"interp", "constant", "rotation", "rotate", "turn towards"})
-    public static Vector3f rInterpToConstant(Vector3fc current, @ScriptPin(name = "Target") Vector3fc targetValue,
-                                             float deltaTime, float interpSpeed) {
+    public static Vector3f rInterpToConstant(
+            Vector3fc current, @ScriptPin(name = "Target") Vector3fc targetValue, float deltaTime, float interpSpeed) {
         if (deltaTime == 0f || same(current, targetValue)) {
             return new Vector3f(current);
         }
@@ -300,8 +343,10 @@ public final class MathLibrary {
         }
         float step = interpSpeed * deltaTime;
         Vector3f delta = shortWay(current, targetValue);
-        return folded(new Vector3f(current.x() + ueClamp(delta.x, -step, step),
-                current.y() + ueClamp(delta.y, -step, step), current.z() + ueClamp(delta.z, -step, step)));
+        return folded(new Vector3f(
+                current.x() + ueClamp(delta.x, -step, step),
+                current.y() + ueClamp(delta.y, -step, step),
+                current.z() + ueClamp(delta.z, -step, step)));
     }
 
     /**
@@ -316,10 +361,12 @@ public final class MathLibrary {
      * @param interpSpeed how fast; at or below zero, at once
      * @return the colour after this step
      */
-    @ScriptCallable(pure = true, displayName = "Interpolate (LinearColor)",
+    @ScriptCallable(
+            pure = true,
+            displayName = "Interpolate (LinearColor)",
             keywords = {"cinterp", "interp", "ease", "smooth", "color", "colour", "fade"})
-    public static HDRColor cInterpTo(HDRColor current, @ScriptPin(name = "Target") HDRColor targetValue,
-                                     float deltaTime, float interpSpeed) {
+    public static HDRColor cInterpTo(
+            HDRColor current, @ScriptPin(name = "Target") HDRColor targetValue, float deltaTime, float interpSpeed) {
         float[] from = ColorLibrary.channels(current);
         float[] to = ColorLibrary.channels(targetValue);
         // FLinearColor::Dist (Color.h:377-380): all four channels
@@ -328,7 +375,8 @@ public final class MathLibrary {
             return new HDRColor(targetValue);
         }
         float alpha = clamp01(deltaTime * interpSpeed);
-        return ColorLibrary.make(from[0] + dr * alpha, from[1] + dg * alpha, from[2] + db * alpha, from[3] + da * alpha);
+        return ColorLibrary.make(
+                from[0] + dr * alpha, from[1] + dg * alpha, from[2] + db * alpha, from[3] + da * alpha);
     }
 
     /** Unreal's {@code FMath::Clamp} as written — {@code X < Min ? Min : X < Max ? X : Max} — a negative speed and all. */
@@ -347,8 +395,8 @@ public final class MathLibrary {
 
     /** {@code (Target - Current).GetNormalized()}: each axis' difference the short way round. */
     private static Vector3f shortWay(Vector3fc from, Vector3fc to) {
-        return new Vector3f(normalizeAxis(to.x() - from.x()), normalizeAxis(to.y() - from.y()),
-                normalizeAxis(to.z() - from.z()));
+        return new Vector3f(
+                normalizeAxis(to.x() - from.x()), normalizeAxis(to.y() - from.y()), normalizeAxis(to.z() - from.z()));
     }
 
     /** {@code FRotator::GetNormalized}: each axis folded into (-180, 180]. */

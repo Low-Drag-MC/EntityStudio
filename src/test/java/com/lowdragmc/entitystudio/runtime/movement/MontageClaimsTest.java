@@ -1,19 +1,18 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
-import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
-import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
-import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
-import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
-import org.junit.jupiter.api.Test;
-
-import java.util.HashMap;
-import java.util.Map;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
+import java.util.HashMap;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
 
 /**
  * The server's check on the montage travel a client asks for, on its own: which START it runs and at
@@ -27,6 +26,7 @@ class MontageClaimsTest {
 
     /** The server's plays, as a test sets them. */
     private final Map<Integer, MontageClaims.Play> plays = new HashMap<>();
+
     private final MontageClaims claims = new MontageClaims();
     /** Whether the body still carries the claimed travel — the mover's answer, stood in for. */
     private boolean running = true;
@@ -47,8 +47,8 @@ class MontageClaimsTest {
     private MontageClaims.Action reviewTicks(int n) {
         MontageClaims.Action last = null;
         for (int i = 0; i < n; i++) {
-            plays.replaceAll((key, play) -> new MontageClaims.Play(play.ref(), play.position() + TICK * play.rate(),
-                    play.rate(), play.mix()));
+            plays.replaceAll((key, play) ->
+                    new MontageClaims.Play(play.ref(), play.position() + TICK * play.rate(), play.rate(), play.mix()));
             last = review();
             if (last != null) {
                 return last;
@@ -147,7 +147,10 @@ class MontageClaimsTest {
         assertFalse(action.takeBack());
         assertEquals(REF, action.ref());
         assertEquals(1.5f, action.rate(), 0f, "the play's pace");
-        assertEquals(3 * TICK * 1.5f, action.position(), 1e-5f,
+        assertEquals(
+                3 * TICK * 1.5f,
+                action.position(),
+                1e-5f,
                 "three ticks at the play's pace from where the travel started, not the play's 2 ticks' worth");
         assertEquals(1, claims.confirmed());
     }
@@ -161,8 +164,10 @@ class MontageClaimsTest {
     @Test
     void aClaimLockingItsTurnKeepsItWhereThePlayWouldLetItTurn() {
         RootMotionMix locked = new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.LOCKED);
-        plays.put(7, new MontageClaims.Play(REF, 0f, 1f,
-                new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.MOVER_SETTING)));
+        plays.put(
+                7,
+                new MontageClaims.Play(
+                        REF, 0f, 1f, new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.MOVER_SETTING)));
         admit(new MontageMoveIntentBlock().start(REF, 0f, 1f, 7, locked));
         assertEquals(locked, claims.admittedMix(), "borne out on arrival: locked as the client locked it");
         assertNull(reviewTicks(40), "and nothing to restart");
@@ -170,8 +175,10 @@ class MontageClaimsTest {
         // the same, its play arriving after it: borne out without a restart
         admit(new MontageMoveIntentBlock().start(REF, 0f, 1f, 9, locked));
         reviewTicks(2);
-        plays.put(9, new MontageClaims.Play(REF, 2 * TICK, 1f,
-                new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.ALLOWED)));
+        plays.put(
+                9,
+                new MontageClaims.Play(
+                        REF, 2 * TICK, 1f, new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.ALLOWED)));
         assertNull(reviewTicks(1), "a play that lets it turn does not unlock it");
         assertEquals(2, claims.confirmed());
     }
@@ -182,8 +189,8 @@ class MontageClaimsTest {
         RootMotionMix locked = new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.LOCKED);
         plays.put(7, new MontageClaims.Play(REF, 0f, 1f, locked));
 
-        admit(new MontageMoveIntentBlock().start(REF, 0f, 1f, 7,
-                new RootMotionMix(MoveMixMode.ADDITIVE_VELOCITY, RootMotionTurn.ALLOWED)));
+        admit(new MontageMoveIntentBlock()
+                .start(REF, 0f, 1f, 7, new RootMotionMix(MoveMixMode.ADDITIVE_VELOCITY, RootMotionTurn.ALLOWED)));
 
         assertEquals(locked, claims.admittedMix());
         assertNull(reviewTicks(40), "borne out on arrival, mixed in as the play is: nothing to change");
@@ -234,7 +241,10 @@ class MontageClaimsTest {
 
         plays.put(13, new MontageClaims.Play(REF, 0.05f, 1f));
         assertEquals(1f, admit(start(REF, 0f, 1f, 13)), 0f, "borne out on arrival still runs");
-        assertEquals(1f, admit(start(REF, 0f, 1f, 14)), 0f,
+        assertEquals(
+                1f,
+                admit(start(REF, 0f, 1f, 14)),
+                0f,
                 "and puts the client's word back in credit: a play not there yet runs provisionally again");
     }
 

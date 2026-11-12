@@ -13,8 +13,8 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
@@ -27,15 +27,14 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>A knock-up on a body that has no mover of its own</b> — the whole chain, in a world, on a pig.
@@ -72,7 +71,10 @@ import java.util.List;
  *       left behind is a mob that pathfinds and never moves again.</li>
  * </ol>
  */
-@LDLRegisterClient(name = "es_launch", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_launch",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class LaunchScenario implements UIScenario {
 
@@ -82,10 +84,12 @@ public class LaunchScenario implements UIScenario {
     private static final String GROUND_Y = "es.launch.ground_y";
     /** Rolling state for the "has it stopped falling" wait: last tick read, height then, runs equal. */
     private static final String SETTLING_TICK = "es.launch.settling_tick";
+
     private static final String SETTLING_Y = "es.launch.settling_y";
     private static final String SETTLING_COUNT = "es.launch.settling_count";
     /** The server's height of the pig on the tick its mount came off. */
     private static final String RELEASED_Y = "es.launch.released_y";
+
     private static final String PEAK = "es.launch.peak";
     private static final String FLIGHT = "es.launch.flight";
     private static final String SAMPLES = "es.launch.samples";
@@ -137,22 +141,27 @@ public class LaunchScenario implements UIScenario {
      * either way. Denser samples separate the same two arcs as roughly 7 against 3.
      */
     private static final int SAMPLES_PER_FLIGHT = 15;
+
     private static final int SAMPLE_MS = 200;
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "world", "movement").guiScale(2).scenarioTimeoutMs(300_000)
+        options.tags("entitystudio", "world", "movement")
+                .guiScale(2)
+                .scenarioTimeoutMs(300_000)
                 .settleAfterAssertions(false);
     }
 
     @Override
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
-        s.settleMs(800).step("author the two launch scripts: one that hangs, one that does not", ctx -> {
-            ctx.put(PREFAB_HANG, writeLaunchPrefab("LaunchHang", 1f));
-            ctx.put(PREFAB_FLAT, writeLaunchPrefab("LaunchFlat", 0f));
-            ctx.log("hanging " + ctx.get(PREFAB_HANG) + ", flat " + ctx.get(PREFAB_FLAT));
-        }).step("close the editor", ctx -> ctx.mc().setScreen(null));
+        s.settleMs(800)
+                .step("author the two launch scripts: one that hangs, one that does not", ctx -> {
+                    ctx.put(PREFAB_HANG, writeLaunchPrefab("LaunchHang", 1f));
+                    ctx.put(PREFAB_FLAT, writeLaunchPrefab("LaunchFlat", 0f));
+                    ctx.log("hanging " + ctx.get(PREFAB_HANG) + ", flat " + ctx.get(PREFAB_FLAT));
+                })
+                .step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         EsUiTest.clearSubjects(s);
         s.setGameMode(GameType.SURVIVAL)
@@ -182,8 +191,9 @@ public class LaunchScenario implements UIScenario {
         // ⚠️ First person, because in third person the player's own body sits between the camera and
         // the subject — and it sat exactly over the pig on the ground, so the screenshot that was
         // meant to show it had landed showed an empty field.
-        s.step("look at it with nothing in the way", ctx ->
-                ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
+        s.step(
+                "look at it with nothing in the way",
+                ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
 
         s.group("before anything, vanilla owns the pig", g -> {
             g.settleMs(1500).check("it exists on the client too", ctx -> {
@@ -235,15 +245,14 @@ public class LaunchScenario implements UIScenario {
             // of the release, which is the client's lerp of a body arriving at the ground at the
             // arc's fastest, a few ticks late: 0.44 above on one run and 0.68 on the next, against
             // a bar of 0.6. Neither number was about the arc.
-            g.timeoutMs(30_000).waitUntilServer("the mount takes itself off once nothing is pushing",
-                    sc -> {
-                        Entity pig = sc.level().getEntity(sc.<Integer>get(PIG));
-                        if (pig == null || TemporaryMovers.isLent(pig)) {
-                            return false;
-                        }
-                        sc.put(RELEASED_Y, pig.getY());
-                        return true;
-                    });
+            g.timeoutMs(30_000).waitUntilServer("the mount takes itself off once nothing is pushing", sc -> {
+                Entity pig = sc.level().getEntity(sc.<Integer>get(PIG));
+                if (pig == null || TemporaryMovers.isLent(pig)) {
+                    return false;
+                }
+                sc.put(RELEASED_Y, pig.getY());
+                return true;
+            });
             g.check("the arc put it down where it started, before letting go of it", ctx -> {
                 double above = ctx.<Double>get(RELEASED_Y) - ctx.<Double>get(GROUND_Y);
                 ctx.log("released " + above + " blocks above where it started");
@@ -290,7 +299,7 @@ public class LaunchScenario implements UIScenario {
                 long tick = sc.level().getGameTime();
                 Long lastTick = sc.get(SETTLING_TICK);
                 if (lastTick != null && lastTick == tick) {
-                    return false;   // same tick as the last reading; nothing new to compare
+                    return false; // same tick as the last reading; nothing new to compare
                 }
                 Double was = sc.get(SETTLING_Y);
                 double now = pig.getY();
@@ -345,8 +354,7 @@ public class LaunchScenario implements UIScenario {
      * entity tracker feeds. The server's number would be a tick cleaner and would not be evidence
      * that any of this reached a screen.
      */
-    private void launch(ScenarioBuilder s, String title, String prefabKey, String ticksKey,
-                        String shot) {
+    private void launch(ScenarioBuilder s, String title, String prefabKey, String ticksKey, String shot) {
         s.server("mount " + prefabKey, sc -> {
             Entity pig = sc.level().getEntity(sc.<Integer>get(PIG));
             if (pig instanceof IESEntity es) {
@@ -360,8 +368,7 @@ public class LaunchScenario implements UIScenario {
         s.group(title, g -> {
             g.timeoutMs(30_000).waitUntil("the script lends it a mover and the launch starts", ctx -> {
                 Entity pig = pig(ctx);
-                return pig != null && TemporaryMovers.isLent(pig)
-                        && DrivenEntities.drivingMover(pig) != null;
+                return pig != null && TemporaryMovers.isLent(pig) && DrivenEntities.drivingMover(pig) != null;
             });
             g.step("open a window on the flight", ctx -> ctx.put(FLIGHT, new ArrayList<Double>()));
             // ⚠️⚠️ Read from the SERVER, which is where the solver put the body. The client's copy is
@@ -396,8 +403,8 @@ public class LaunchScenario implements UIScenario {
                 ctx.put(PEAK, peak);
                 ctx.put(SAMPLES, flight.size());
                 ctx.put(ticksKey, near);
-                ctx.log("peak y = " + peak + ", " + near + " of " + flight.size()
-                        + " samples within " + NEAR + " of it");
+                ctx.log("peak y = " + peak + ", " + near + " of " + flight.size() + " samples within " + NEAR
+                        + " of it");
             });
         });
 
@@ -445,14 +452,12 @@ public class LaunchScenario implements UIScenario {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
-        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class,
-                new Vector2f(0, 0));
-        NodeModel authority = GraphAuthoring.addNode(model, EsScriptNodes.SwitchHasAuthority.class,
-                new Vector2f(260, 0));
+        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel authority =
+                GraphAuthoring.addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(260, 0));
         GraphAuthoring.wire(model, begin, "next", authority, "trigger");
 
-        NodeModel delay = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay",
-                new Vector2f(520, 0));
+        NodeModel delay = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay", new Vector2f(520, 0));
         GraphAuthoring.setInputConstant(delay, "duration", DELAY);
         GraphAuthoring.wire(model, authority, "authority", delay, "trigger");
 
@@ -460,19 +465,21 @@ public class LaunchScenario implements UIScenario {
         // have made and the script names it. Which is the whole of M3 — the arc lives in a graph a
         // person can open, and the script has one generic node for running it.
         MoveGraphDocument drawing = KnockUpExample.graph(hang).duration(DURATION);
-        String graphRef = CharacterExample.writeAsset(MoveGraphResource.INSTANCE, name + "Arc",
+        String graphRef = CharacterExample.writeAsset(
+                MoveGraphResource.INSTANCE,
+                name + "Arc",
                 MoveGraphResource.INSTANCE.serializeGraphResource(drawing.graph()));
 
-        NodeModel launch = GraphAuthoring.addFunction(model, MovementComponent.class, "queueLayeredMove",
-                new Vector2f(780, 0));
+        NodeModel launch =
+                GraphAuthoring.addFunction(model, MovementComponent.class, "queueLayeredMove", new Vector2f(780, 0));
         // ⚠️ The option first: setting it redefines the node, and the height pin below does not
         // exist until the graph it mirrors has been named
         GraphAuthoring.setOption(launch, "move", graphRef);
         GraphAuthoring.setInputConstant(launch, PinExpansions.pinId("move", KnockUpExample.HEIGHT), HEIGHT);
         GraphAuthoring.wire(model, delay, "completed", launch, "trigger");
 
-        String scriptRef = CharacterExample.writeAsset(ScriptResource.INSTANCE, name,
-                model.serializeNBT(Platform.getFrozenRegistry()));
+        String scriptRef = CharacterExample.writeAsset(
+                ScriptResource.INSTANCE, name, model.serializeNBT(Platform.getFrozenRegistry()));
 
         ESObject root = new ESObject(name);
         ScriptComponent script = new ScriptComponent();

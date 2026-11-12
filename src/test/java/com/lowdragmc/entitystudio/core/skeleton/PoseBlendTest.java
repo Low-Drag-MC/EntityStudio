@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.core.skeleton;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.*;
+
+import org.junit.jupiter.api.Test;
 
 /** Golden-data tests for {@link LocalPose#blendWith}/{@link LocalPose#blendPerJoint} and {@link PosePool}. */
 public class PoseBlendTest {
@@ -91,7 +91,7 @@ public class PoseBlendTest {
             b.setTranslation(i, 10, 0, 0);
         }
 
-        a.blendPerJoint(b, new float[]{1f, 0f, 0.5f});
+        a.blendPerJoint(b, new float[] {1f, 0f, 0.5f});
         assertEquals(10f, a.tx(0), EPS);
         assertEquals(0f, a.tx(1), EPS);
         assertEquals(5f, a.tx(2), EPS);

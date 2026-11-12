@@ -8,9 +8,8 @@ import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.function.Consumer;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A state machine as a pose node (design doc 06 §6) — Unreal's {@code FAnimNode_StateMachine}
@@ -67,6 +66,7 @@ public final class StateMachineNode extends AnimNode {
         float alpha;
         /** Blend profile slot of this crossfade, or -1 — see {@link CompiledTransition}. */
         int profileIndex = -1;
+
         AlphaBlendOption blendMode = AlphaBlendOption.DEFAULT;
         /** Its drawn curve, read only when {@link #blendMode} is Custom; none is linear. */
         @Nullable
@@ -79,6 +79,7 @@ public final class StateMachineNode extends AnimNode {
          */
         @Nullable
         NotifyEvent endNotify;
+
         @Nullable
         NotifyEvent interruptNotify;
     }
@@ -90,6 +91,7 @@ public final class StateMachineNode extends AnimNode {
         boolean started;
         /** The crossfades in flight, oldest first; {@link #transitionCount} of them are live. */
         Transition[] transitions = new Transition[4];
+
         int transitionCount;
         float[] stateTime;
         /**
@@ -274,8 +276,7 @@ public final class StateMachineNode extends AnimNode {
      * One crossfade in flight, as a tool sees it — Unreal's {@code FAnimationActiveTransitionEntry}, read
      * only. {@code from} and {@code to} are state indices ({@link CompiledStateMachine#state}).
      */
-    public record ActiveTransition(int from, int to, float alpha, float elapsed, float duration) {
-    }
+    public record ActiveTransition(int from, int to, float alpha, float elapsed, float duration) {}
 
     /** The index of the state the machine is in — the target of the newest crossfade while any run. */
     public int currentState(AnimGraphInstance instance) {
@@ -561,13 +562,13 @@ public final class StateMachineNode extends AnimNode {
             // ⚠️ Checked before the rule, as Unreal checks it (AnimNode_StateMachine.cpp:798): a
             // de-bounce is about where the machine has recently BEEN, not about what the rule says,
             // and evaluating the rule first would let a Set Var side effect fire while blocked.
-            if (tr.minTimeBeforeReentry >= 0f
-                    && s.clock - s.lastEntry[tr.target] < tr.minTimeBeforeReentry) {
+            if (tr.minTimeBeforeReentry >= 0f && s.clock - s.lastEntry[tr.target] < tr.minTimeBeforeReentry) {
                 continue;
             }
             if (tr.hasExitTime) {
-                if (relevantPlayer == null || !(relevantPlayer.crossedExitTime(instance, tr.exitTime)
-                        || s.resumed[cur] && relevantPlayer.pastExitTime(instance, tr.exitTime))) {
+                if (relevantPlayer == null
+                        || !(relevantPlayer.crossedExitTime(instance, tr.exitTime)
+                                || s.resumed[cur] && relevantPlayer.pastExitTime(instance, tr.exitTime))) {
                     continue;
                 }
             }
@@ -697,14 +698,12 @@ public final class StateMachineNode extends AnimNode {
      * @param weight     this machine's share of the pose; the queue drops a notify below the
      *                   event's threshold, which is what "a transition nobody can see" means
      */
-    private void queueNotify(AnimGraphInstance instance, @Nullable NotifyEvent event, int stateIndex,
-                             float weight) {
+    private void queueNotify(AnimGraphInstance instance, @Nullable NotifyEvent event, int stateIndex, float weight) {
         if (event == null) {
             return;
         }
         // sourceIsLeader true: a state machine is not a member of a sync group, so the "only the
         // leader's notifies fire" rule has nothing to say about it
-        instance.notifyQueue().add(event, sm, sm.states[stateIndex].name(), weight, 0f, false,
-                true, 0);
+        instance.notifyQueue().add(event, sm, sm.states[stateIndex].name(), weight, 0f, false, true, 0);
     }
 }

@@ -23,7 +23,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -49,10 +48,10 @@ public class EffectDocument implements IConfigurable {
         public MagnitudeRow magnitude = new MagnitudeRow();
         /** The two tag filters, edited in place by their rows. */
         public final GameplayTagContainer sourceTags = new GameplayTagContainer();
+
         public final GameplayTagContainer targetTags = new GameplayTagContainer();
 
-        public Row() {
-        }
+        public Row() {}
 
         public Row(EffectModifier modifier) {
             this.attribute = modifier.attribute();
@@ -64,11 +63,13 @@ public class EffectDocument implements IConfigurable {
 
         public EffectModifier toModifier() {
             // copied and immutable: the modifier is shared with the runtime and this row goes on being edited
-            return new EffectModifier(attribute, op, magnitude.toMagnitude(),
+            return new EffectModifier(
+                    attribute,
+                    op,
+                    magnitude.toMagnitude(),
                     GameplayTagContainer.of(sourceTags.explicit()).immutable(),
                     GameplayTagContainer.of(targetTags.explicit()).immutable());
         }
-
     }
 
     /** One cue line — see {@link EffectCue}. Mutable for the same reason a {@link Row} is. */
@@ -78,8 +79,7 @@ public class EffectDocument implements IConfigurable {
         public float minLevel;
         public float maxLevel;
 
-        public CueRow() {
-        }
+        public CueRow() {}
 
         public CueRow(EffectCue cue) {
             this.tags.set(cue.tags());
@@ -89,8 +89,11 @@ public class EffectDocument implements IConfigurable {
         }
 
         public EffectCue toCue() {
-            return new EffectCue(GameplayTagContainer.of(tags.explicit()).immutable(),
-                    AttributeRef.of(magnitudeAttribute), minLevel, maxLevel);
+            return new EffectCue(
+                    GameplayTagContainer.of(tags.explicit()).immutable(),
+                    AttributeRef.of(magnitudeAttribute),
+                    minLevel,
+                    maxLevel);
         }
     }
 
@@ -103,6 +106,7 @@ public class EffectDocument implements IConfigurable {
     private MagnitudeRow period = new MagnitudeRow();
     /** True, as Unreal's {@code bExecutePeriodicEffectOnApplication} is. */
     private boolean executeOnApplication = true;
+
     private PeriodInhibitionPolicy periodInhibitionPolicy = PeriodInhibitionPolicy.NEVER_RESET;
     private final List<Row> rows = new ArrayList<>();
     private final List<EffectComponentRow> componentRows = new ArrayList<>();
@@ -112,20 +116,23 @@ public class EffectDocument implements IConfigurable {
     private Stacking.DurationPolicy stackDuration = Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION;
     /** Reset, as Unreal's is — see {@link EffectDef#stackPeriod()}. */
     private Stacking.PeriodPolicy stackPeriod = Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION;
+
     private Stacking.ExpirationPolicy stackExpiration = Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK;
     /** What an application that would take the stack past its limit applies — Unreal's {@code OverflowEffects}. */
     private final List<String> overflowEffects = new ArrayList<>();
+
     private boolean denyOverflowApplication;
     private boolean clearStackOnOverflow;
     /** True, as Unreal's is — see {@link EffectDef#factorInStackCount()}. */
     private boolean factorInStackCount = true;
+
     private final List<CueRow> cueRows = new ArrayList<>();
     /** True, as Unreal's is — see {@link EffectDef#requireModifierSuccessToTriggerCues()}. */
     private boolean requireModifierSuccessToTriggerCues = true;
+
     private boolean suppressStackingCues;
 
-    public EffectDocument() {
-    }
+    public EffectDocument() {}
 
     private static MagnitudeRow constant(float seconds) {
         return MagnitudeRow.of(EffectMagnitude.constant(seconds));
@@ -257,7 +264,7 @@ public class EffectDocument implements IConfigurable {
             builder.execution(row.toDef());
         }
         for (CueRow row : cueRows) {
-            builder.cue(row.toCue());   // one with no tags is dropped by the def, as an empty modifier is
+            builder.cue(row.toCue()); // one with no tags is dropped by the def, as an empty modifier is
         }
         builder.requireModifierSuccessToTriggerCues(requireModifierSuccessToTriggerCues)
                 .suppressStackingCues(suppressStackingCues);
@@ -281,19 +288,24 @@ public class EffectDocument implements IConfigurable {
     public void buildConfigurator(ConfiguratorGroup father) {
         // how long, and under it only what that reads — Unreal's details show the duration magnitude for Has Duration
         // alone, and the period for an effect that lasts
-        ConfiguratorGroup timing = tipped("es.effect.timing.tips",
-                new ConfiguratorGroup("es.effect.timing", false));
-        var policy = new ConfiguratorSelectorConfigurator<EffectDuration>("es.effect.duration",
-                this::duration, this::setDuration, EffectDuration.INSTANT, true,
-                List.of(EffectDuration.values()), EnumAccessor::getEnumDisplayKey, this::timingRows);
+        ConfiguratorGroup timing = tipped("es.effect.timing.tips", new ConfiguratorGroup("es.effect.timing", false));
+        var policy = new ConfiguratorSelectorConfigurator<EffectDuration>(
+                "es.effect.duration",
+                this::duration,
+                this::setDuration,
+                EffectDuration.INSTANT,
+                true,
+                List.of(EffectDuration.values()),
+                EnumAccessor::getEnumDisplayKey,
+                this::timingRows);
         policy.setTips("es.effect.duration.tips");
         policy.selector.setId("es_effect_duration_policy");
         timing.addConfigurators(policy);
         father.addConfigurators(timing);
 
-        ArrayConfiguratorGroup<Row> lines = tipped("es.effect.modifiers.tips",
-                new ArrayConfiguratorGroup<>("es.effect.modifiers", false,
-                        () -> rows, this::modifierRow, true));
+        ArrayConfiguratorGroup<Row> lines = tipped(
+                "es.effect.modifiers.tips",
+                new ArrayConfiguratorGroup<>("es.effect.modifiers", false, () -> rows, this::modifierRow, true));
         lines.setAddDefault(Row::new);
         lines.setCanAdd(true);
         lines.setCanRemove(true);
@@ -307,21 +319,27 @@ public class EffectDocument implements IConfigurable {
         father.addConfigurators(lines);
 
         // what a second one does — only once there is stacking at all, as Unreal shows it
-        ConfiguratorGroup stack = tipped("es.effect.stacking.tips",
-                new ConfiguratorGroup("es.effect.stacking", true));
+        ConfiguratorGroup stack = tipped("es.effect.stacking.tips", new ConfiguratorGroup("es.effect.stacking", true));
         stack.setId("es_effect_stacking_group");
-        var type = new ConfiguratorSelectorConfigurator<Stacking.Type>("es.effect.stacking_type",
-                () -> stacking, value -> stacking = value == null ? Stacking.Type.NONE : value, Stacking.Type.NONE, true,
-                List.of(Stacking.Type.values()), EnumAccessor::getEnumDisplayKey, this::stackingRows);
+        var type = new ConfiguratorSelectorConfigurator<Stacking.Type>(
+                "es.effect.stacking_type",
+                () -> stacking,
+                value -> stacking = value == null ? Stacking.Type.NONE : value,
+                Stacking.Type.NONE,
+                true,
+                List.of(Stacking.Type.values()),
+                EnumAccessor::getEnumDisplayKey,
+                this::stackingRows);
         type.setTips("es.effect.stacking_type.tips");
         type.selector.setId("es_effect_stacking_type");
         stack.addConfigurators(type);
         father.addConfigurators(stack);
 
         // what it looks like: Unreal's GameplayCues category — the list, and its two switches
-        ConfiguratorGroup looks = tipped("es.effect.cues_group.tips",
-                new ConfiguratorGroup("es.effect.cues_group", true));
-        ArrayConfiguratorGroup<CueRow> cues = tipped("es.effect.cues.tips",
+        ConfiguratorGroup looks =
+                tipped("es.effect.cues_group.tips", new ConfiguratorGroup("es.effect.cues_group", true));
+        ArrayConfiguratorGroup<CueRow> cues = tipped(
+                "es.effect.cues.tips",
                 new ArrayConfiguratorGroup<>("es.effect.cues", false, () -> cueRows, this::cueRow, true));
         cues.setAddDefault(CueRow::new);
         cues.setCanAdd(true);
@@ -334,19 +352,28 @@ public class EffectDocument implements IConfigurable {
         cues.addButton.setId("es_effect_cue_add");
         cues.removeButton.setId("es_effect_cue_remove");
         looks.addConfigurators(cues);
-        looks.addConfigurators(tipped("es.effect.require_modifier_success_to_trigger_cues.tips",
-                new BooleanConfigurator("es.effect.require_modifier_success_to_trigger_cues",
+        looks.addConfigurators(tipped(
+                "es.effect.require_modifier_success_to_trigger_cues.tips",
+                new BooleanConfigurator(
+                        "es.effect.require_modifier_success_to_trigger_cues",
                         () -> requireModifierSuccessToTriggerCues,
-                        value -> requireModifierSuccessToTriggerCues = value, true, true)));
-        looks.addConfigurators(tipped("es.effect.suppress_stacking_cues.tips",
-                new BooleanConfigurator("es.effect.suppress_stacking_cues",
-                        () -> suppressStackingCues, value -> suppressStackingCues = value, false, true)));
+                        value -> requireModifierSuccessToTriggerCues = value,
+                        true,
+                        true)));
+        looks.addConfigurators(tipped(
+                "es.effect.suppress_stacking_cues.tips",
+                new BooleanConfigurator(
+                        "es.effect.suppress_stacking_cues",
+                        () -> suppressStackingCues,
+                        value -> suppressStackingCues = value,
+                        false,
+                        true)));
         father.addConfigurators(looks);
 
-        ArrayConfiguratorGroup<EffectComponentRow> parts = tipped("es.effect.components.tips",
+        ArrayConfiguratorGroup<EffectComponentRow> parts = tipped(
+                "es.effect.components.tips",
                 new ArrayConfiguratorGroup<>(
-                        "es.effect.components", true, () -> componentRows,
-                        EffectComponentRow::configurator, true));
+                        "es.effect.components", true, () -> componentRows, EffectComponentRow::configurator, true));
         parts.setAddDefault(EffectComponentRow::new);
         parts.setCanAdd(true);
         parts.setCanRemove(true);
@@ -360,10 +387,10 @@ public class EffectDocument implements IConfigurable {
         father.addConfigurators(parts);
 
         // last: the heaviest row
-        ArrayConfiguratorGroup<EffectExecutionRow> executions = tipped("es.effect.executions.tips",
+        ArrayConfiguratorGroup<EffectExecutionRow> executions = tipped(
+                "es.effect.executions.tips",
                 new ArrayConfiguratorGroup<>(
-                        "es.effect.executions", true, () -> executionRows,
-                        EffectExecutionRow::configurator, true));
+                        "es.effect.executions", true, () -> executionRows, EffectExecutionRow::configurator, true));
         executions.setAddDefault(EffectExecutionRow::new);
         executions.setCanAdd(true);
         executions.setCanRemove(true);
@@ -385,28 +412,44 @@ public class EffectDocument implements IConfigurable {
      */
     private void timingRows(EffectDuration chosen, ConfiguratorGroup under) {
         if (chosen == EffectDuration.HAS_DURATION) {
-            under.addConfigurator(MagnitudeRow.configurator("es.effect.duration_magnitude",
-                    "es.effect.duration_magnitude.tips", () -> durationMagnitude, () -> { }, "es_effect_duration"));
+            under.addConfigurator(MagnitudeRow.configurator(
+                    "es.effect.duration_magnitude",
+                    "es.effect.duration_magnitude.tips",
+                    () -> durationMagnitude,
+                    () -> {},
+                    "es_effect_duration"));
             // Unreal's shows beside the duration, for Has Duration alone (GameplayEffect.h:2262-2264)
-            under.addConfigurator(MagnitudeRow.configurator("es.effect.max_duration_magnitude",
-                    "es.effect.max_duration_magnitude.tips", () -> maxDurationMagnitude, () -> { },
+            under.addConfigurator(MagnitudeRow.configurator(
+                    "es.effect.max_duration_magnitude",
+                    "es.effect.max_duration_magnitude.tips",
+                    () -> maxDurationMagnitude,
+                    () -> {},
                     "es_effect_max_duration"));
         }
         if (!chosen.lasts()) {
             return;
         }
-        under.addConfigurator(MagnitudeRow.scalableConfigurator("es.effect.period", "es.effect.period.tips",
-                () -> period, () -> { }, "es_effect_period"));
+        under.addConfigurator(MagnitudeRow.scalableConfigurator(
+                "es.effect.period", "es.effect.period.tips", () -> period, () -> {}, "es_effect_period"));
         var periodic = new ConditionalRowsConfigurator(
                 () -> period.type != MagnitudeType.SCALABLE_FLOAT || period.value > 0f, rows -> {
-                    rows.addConfigurator(tipped("es.effect.execute_on_application.tips",
-                            new BooleanConfigurator("es.effect.execute_on_application",
-                                    () -> executeOnApplication, value -> executeOnApplication = value, true, true)));
-                    var inhibition = new SelectorConfigurator<>("es.effect.period_inhibition_policy",
+                    rows.addConfigurator(tipped(
+                            "es.effect.execute_on_application.tips",
+                            new BooleanConfigurator(
+                                    "es.effect.execute_on_application",
+                                    () -> executeOnApplication,
+                                    value -> executeOnApplication = value,
+                                    true,
+                                    true)));
+                    var inhibition = new SelectorConfigurator<>(
+                            "es.effect.period_inhibition_policy",
                             () -> periodInhibitionPolicy,
-                            value -> periodInhibitionPolicy = value == null ? PeriodInhibitionPolicy.NEVER_RESET : value,
-                            PeriodInhibitionPolicy.NEVER_RESET, true,
-                            List.of(PeriodInhibitionPolicy.values()), EnumAccessor::getEnumDisplayKey);
+                            value ->
+                                    periodInhibitionPolicy = value == null ? PeriodInhibitionPolicy.NEVER_RESET : value,
+                            PeriodInhibitionPolicy.NEVER_RESET,
+                            true,
+                            List.of(PeriodInhibitionPolicy.values()),
+                            EnumAccessor::getEnumDisplayKey);
                     rows.addConfigurator(tipped("es.effect.period_inhibition_policy.tips", inhibition));
                 });
         periodic.setId("es_effect_periodic_rows");
@@ -418,45 +461,84 @@ public class EffectDocument implements IConfigurable {
         if (chosen == Stacking.Type.NONE) {
             return;
         }
-        under.addConfigurator(tipped("es.effect.stack_limit.tips",
-                new NumberConfigurator("es.effect.stack_limit",
-                        () -> stackLimit, value -> stackLimit = Math.max(0, value.intValue()), 0, true)));
-        under.addConfigurator(tipped("es.effect.stack_duration.tips",
-                new SelectorConfigurator<>("es.effect.stack_duration",
+        under.addConfigurator(tipped(
+                "es.effect.stack_limit.tips",
+                new NumberConfigurator(
+                        "es.effect.stack_limit",
+                        () -> stackLimit,
+                        value -> stackLimit = Math.max(0, value.intValue()),
+                        0,
+                        true)));
+        under.addConfigurator(tipped(
+                "es.effect.stack_duration.tips",
+                new SelectorConfigurator<>(
+                        "es.effect.stack_duration",
                         () -> stackDuration,
-                        value -> stackDuration = value == null
-                                ? Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION : value,
-                        Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION, true,
-                        List.of(Stacking.DurationPolicy.values()), EnumAccessor::getEnumDisplayKey)));
-        under.addConfigurator(tipped("es.effect.stack_period.tips",
-                new SelectorConfigurator<>("es.effect.stack_period",
+                        value -> stackDuration =
+                                value == null ? Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION : value,
+                        Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION,
+                        true,
+                        List.of(Stacking.DurationPolicy.values()),
+                        EnumAccessor::getEnumDisplayKey)));
+        under.addConfigurator(tipped(
+                "es.effect.stack_period.tips",
+                new SelectorConfigurator<>(
+                        "es.effect.stack_period",
                         () -> stackPeriod,
-                        value -> stackPeriod = value == null ? Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION : value,
-                        Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION, true,
-                        List.of(Stacking.PeriodPolicy.values()), EnumAccessor::getEnumDisplayKey)));
-        under.addConfigurator(tipped("es.effect.stack_expiration.tips",
-                new SelectorConfigurator<>("es.effect.stack_expiration",
+                        value -> stackPeriod =
+                                value == null ? Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION : value,
+                        Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION,
+                        true,
+                        List.of(Stacking.PeriodPolicy.values()),
+                        EnumAccessor::getEnumDisplayKey)));
+        under.addConfigurator(tipped(
+                "es.effect.stack_expiration.tips",
+                new SelectorConfigurator<>(
+                        "es.effect.stack_expiration",
                         () -> stackExpiration,
                         value -> stackExpiration = value == null ? Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK : value,
-                        Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK, true,
-                        List.of(Stacking.ExpirationPolicy.values()), EnumAccessor::getEnumDisplayKey)));
-        under.addConfigurator(tipped("es.effect.factor_in_stack_count.tips",
-                new BooleanConfigurator("es.effect.factor_in_stack_count",
-                        () -> factorInStackCount, value -> factorInStackCount = value, true, true)));
+                        Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK,
+                        true,
+                        List.of(Stacking.ExpirationPolicy.values()),
+                        EnumAccessor::getEnumDisplayKey)));
+        under.addConfigurator(tipped(
+                "es.effect.factor_in_stack_count.tips",
+                new BooleanConfigurator(
+                        "es.effect.factor_in_stack_count",
+                        () -> factorInStackCount,
+                        value -> factorInStackCount = value,
+                        true,
+                        true)));
         // Unreal's Overflow category: what an application past the limit sets off, whether it is turned away, and
         // whether the whole stack goes with it
-        ConfiguratorGroup overflow = tipped("es.effect.overflow.tips", new ConfiguratorGroup("es.effect.overflow", true));
+        ConfiguratorGroup overflow =
+                tipped("es.effect.overflow.tips", new ConfiguratorGroup("es.effect.overflow", true));
         overflow.setId("es_effect_overflow_group");
-        overflow.addConfigurators(EffectRefList.of("es.effect.overflow_effects", "es.effect.overflow_effects.tips",
-                () -> overflowEffects, () -> { }, "es_effect_overflow_add"));
-        overflow.addConfigurators(tipped("es.effect.deny_overflow.tips",
-                new BooleanConfigurator("es.effect.deny_overflow",
-                        () -> denyOverflowApplication, value -> denyOverflowApplication = value, false, true)));
+        overflow.addConfigurators(EffectRefList.of(
+                "es.effect.overflow_effects",
+                "es.effect.overflow_effects.tips",
+                () -> overflowEffects,
+                () -> {},
+                "es_effect_overflow_add"));
+        overflow.addConfigurators(tipped(
+                "es.effect.deny_overflow.tips",
+                new BooleanConfigurator(
+                        "es.effect.deny_overflow",
+                        () -> denyOverflowApplication,
+                        value -> denyOverflowApplication = value,
+                        false,
+                        true)));
         // only under Deny, which it is read with — Unreal's EditCondition (GameplayEffect.h:2309)
-        var clear = new ConditionalRowsConfigurator(() -> denyOverflowApplication, rows -> rows.addConfigurator(tipped(
-                "es.effect.clear_stack_on_overflow.tips", new BooleanConfigurator(
-                        "es.effect.clear_stack_on_overflow", () -> clearStackOnOverflow,
-                        value -> clearStackOnOverflow = value, false, true))));
+        var clear = new ConditionalRowsConfigurator(
+                () -> denyOverflowApplication,
+                rows -> rows.addConfigurator(tipped(
+                        "es.effect.clear_stack_on_overflow.tips",
+                        new BooleanConfigurator(
+                                "es.effect.clear_stack_on_overflow",
+                                () -> clearStackOnOverflow,
+                                value -> clearStackOnOverflow = value,
+                                false,
+                                true))));
         clear.setId("es_effect_clear_rows");
         overflow.addConfigurators(clear);
         under.addConfigurator(overflow);
@@ -465,27 +547,39 @@ public class EffectDocument implements IConfigurable {
     /** One cue's row: its tags, the attribute its raw magnitude reads, and the level range. */
     private Configurator cueRow(Supplier<CueRow> get, Consumer<CueRow> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
-        row.addConfigurators(com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator
-                .of("es.effect.cue_tags", () -> get.get().tags, value -> set.accept(get.get()), true)
+        row.addConfigurators(com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator.of(
+                        "es.effect.cue_tags", () -> get.get().tags, value -> set.accept(get.get()), true)
                 .setTips("es.effect.cue_tags.tips"));
-        row.addConfigurators(new AttributeConfigurator("es.effect.cue_magnitude_attribute",
-                () -> get.get().magnitudeAttribute,
-                id -> {
-                    get.get().magnitudeAttribute = id == null ? "" : id;
-                    set.accept(get.get());
-                }, true, true).setTips("es.effect.cue_magnitude_attribute.tips"));
-        row.addConfigurators(new NumberConfigurator("es.effect.cue_min_level",
-                () -> get.get().minLevel,
-                value -> {
-                    get.get().minLevel = value.floatValue();
-                    set.accept(get.get());
-                }, 0f, true).setTips("es.effect.cue_min_level.tips"));
-        row.addConfigurators(new NumberConfigurator("es.effect.cue_max_level",
-                () -> get.get().maxLevel,
-                value -> {
-                    get.get().maxLevel = value.floatValue();
-                    set.accept(get.get());
-                }, 0f, true).setTips("es.effect.cue_max_level.tips"));
+        row.addConfigurators(new AttributeConfigurator(
+                        "es.effect.cue_magnitude_attribute",
+                        () -> get.get().magnitudeAttribute,
+                        id -> {
+                            get.get().magnitudeAttribute = id == null ? "" : id;
+                            set.accept(get.get());
+                        },
+                        true,
+                        true)
+                .setTips("es.effect.cue_magnitude_attribute.tips"));
+        row.addConfigurators(new NumberConfigurator(
+                        "es.effect.cue_min_level",
+                        () -> get.get().minLevel,
+                        value -> {
+                            get.get().minLevel = value.floatValue();
+                            set.accept(get.get());
+                        },
+                        0f,
+                        true)
+                .setTips("es.effect.cue_min_level.tips"));
+        row.addConfigurators(new NumberConfigurator(
+                        "es.effect.cue_max_level",
+                        () -> get.get().maxLevel,
+                        value -> {
+                            get.get().maxLevel = value.floatValue();
+                            set.accept(get.get());
+                        },
+                        0f,
+                        true)
+                .setTips("es.effect.cue_max_level.tips"));
         return row;
     }
 
@@ -496,32 +590,40 @@ public class EffectDocument implements IConfigurable {
     private Configurator modifierRow(Supplier<Row> get, Consumer<Row> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
         // a search picker, not a dropdown: es_attribute_sets add any number of attributes, listed beside the built-ins
-        row.addConfigurators(new AttributeConfigurator("es.effect.attribute",
-                () -> get.get().attribute.id(),
-                id -> {
-                    get.get().attribute = AttributeRef.of(id == null ? "" : id);
-                    set.accept(get.get());
-                }, true).setTips("es.effect.attribute.tips"));
-        row.addConfigurators(new SelectorConfigurator<>("es.effect.op",
-                () -> get.get().op,
-                op -> {
-                    get.get().op = op == null ? ModOp.ADD_BASE : op;
-                    set.accept(get.get());
-                },
-                ModOp.ADD_BASE, true, List.of(ModOp.values()), EnumAccessor::getEnumDisplayKey)
+        row.addConfigurators(new AttributeConfigurator(
+                        "es.effect.attribute",
+                        () -> get.get().attribute.id(),
+                        id -> {
+                            get.get().attribute = AttributeRef.of(id == null ? "" : id);
+                            set.accept(get.get());
+                        },
+                        true)
+                .setTips("es.effect.attribute.tips"));
+        row.addConfigurators(new SelectorConfigurator<>(
+                        "es.effect.op",
+                        () -> get.get().op,
+                        op -> {
+                            get.get().op = op == null ? ModOp.ADD_BASE : op;
+                            set.accept(get.get());
+                        },
+                        ModOp.ADD_BASE,
+                        true,
+                        List.of(ModOp.values()),
+                        EnumAccessor::getEnumDisplayKey)
                 .setTips("es.effect.op.tips"));
-        row.addConfigurators(MagnitudeRow.configurator("es.effect.magnitude_type", "es.effect.magnitude_type.tips",
-                () -> get.get().magnitude, () -> set.accept(get.get()), "es_effect_modifier"));
+        row.addConfigurators(MagnitudeRow.configurator(
+                "es.effect.magnitude_type",
+                "es.effect.magnitude_type.tips",
+                () -> get.get().magnitude,
+                () -> set.accept(get.get()),
+                "es_effect_modifier"));
 
-        ConfiguratorGroup filters = tipped("es.effect.filters.tips",
-                new ConfiguratorGroup("es.effect.filters", true));
-        filters.addConfigurators(com.lowdragmc.entitystudio.gui.editor.configurator
-                .GameplayTagContainerConfigurator.of("es.effect.source_tags",
-                () -> get.get().sourceTags, value -> set.accept(get.get()), true)
+        ConfiguratorGroup filters = tipped("es.effect.filters.tips", new ConfiguratorGroup("es.effect.filters", true));
+        filters.addConfigurators(com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator.of(
+                        "es.effect.source_tags", () -> get.get().sourceTags, value -> set.accept(get.get()), true)
                 .setTips("es.effect.source_tags.tips"));
-        filters.addConfigurators(com.lowdragmc.entitystudio.gui.editor.configurator
-                .GameplayTagContainerConfigurator.of("es.effect.target_tags",
-                () -> get.get().targetTags, value -> set.accept(get.get()), true)
+        filters.addConfigurators(com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator.of(
+                        "es.effect.target_tags", () -> get.get().targetTags, value -> set.accept(get.get()), true)
                 .setTips("es.effect.target_tags.tips"));
         row.addConfigurators(filters);
         return row;

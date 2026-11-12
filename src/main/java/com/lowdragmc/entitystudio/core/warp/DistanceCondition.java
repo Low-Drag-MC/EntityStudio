@@ -7,7 +7,8 @@ package com.lowdragmc.entitystudio.core.warp;
 public final class DistanceCondition extends SwitchOffCondition {
 
     public enum Op {
-        LESS_THAN, GREATER_THAN;
+        LESS_THAN,
+        GREATER_THAN;
 
         private static final Op[] VALUES = values();
 
@@ -18,7 +19,9 @@ public final class DistanceCondition extends SwitchOffCondition {
 
     /** {@code ESwitchOffConditionDistanceAxesType}, with the vertical named for what it is here. */
     public enum Axes {
-        ALL, IGNORE_VERTICAL, ONLY_VERTICAL;
+        ALL,
+        IGNORE_VERTICAL,
+        ONLY_VERTICAL;
 
         private static final Axes[] VALUES = values();
 
@@ -36,8 +39,13 @@ public final class DistanceCondition extends SwitchOffCondition {
         this(effect, op, axes, distance, true, 0);
     }
 
-    public DistanceCondition(SwitchOffEffect effect, Op op, Axes axes, float distance,
-                             boolean useWarpTargetAsLocation, int targetEntityId) {
+    public DistanceCondition(
+            SwitchOffEffect effect,
+            Op op,
+            Axes axes,
+            float distance,
+            boolean useWarpTargetAsLocation,
+            int targetEntityId) {
         super(effect, useWarpTargetAsLocation, targetEntityId);
         this.op = op == null ? Op.LESS_THAN : op;
         this.axes = axes == null ? Axes.ALL : axes;

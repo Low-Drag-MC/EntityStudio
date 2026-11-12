@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * <b>How much of a base's turn a body standing on it takes</b> — {@link MovementUtils#twistYawDegrees} — and the
@@ -27,8 +27,9 @@ class BaseRotationTest {
     /** The entity kind's pose turns an offset exactly as the yaw-only base did: {@link MovementUtils#rotateYaw}. */
     @Test
     void aYawRotationTurnsAsMinecraftsYawDoes() {
-        for (float yaw : new float[]{0f, 37f, 90f, -135f, 180f, 271.5f}) {
-            Vector3d turned = MovementUtils.yawRotation(yaw, new Quaterniond()).transform(new Vector3d(1.5, 0.25, -2.0));
+        for (float yaw : new float[] {0f, 37f, 90f, -135f, 180f, 271.5f}) {
+            Vector3d turned =
+                    MovementUtils.yawRotation(yaw, new Quaterniond()).transform(new Vector3d(1.5, 0.25, -2.0));
             Vector3f expected = new Vector3f(1.5f, 0.25f, -2.0f);
             MovementUtils.rotateYaw(expected, yaw);
             assertEquals(expected.x, turned.x, 1e-5, "x at " + yaw);
@@ -39,7 +40,7 @@ class BaseRotationTest {
 
     @Test
     void aYawRotationsTwistIsItsYaw() {
-        for (float yaw : new float[]{0f, 37f, 90f, -135f, 179f, -179f}) {
+        for (float yaw : new float[] {0f, 37f, 90f, -135f, 179f, -179f}) {
             assertEquals(yaw, twist(MovementUtils.yawRotation(yaw, new Quaterniond()), UP), 1e-4f, "at " + yaw);
         }
     }
@@ -76,7 +77,10 @@ class BaseRotationTest {
         assertEquals(-30f, twist(aboutX(Math.toRadians(30)), wallUp), 1e-4f);
         assertEquals(0f, twist(new Quaterniond().rotationY(Math.toRadians(30)), wallUp), 1e-4f);
         Vector3f ceiling = new Vector3f(0f, -1f, 0f);
-        assertEquals(30f, twist(new Quaterniond().rotationY(Math.toRadians(30)), ceiling), 1e-4f,
+        assertEquals(
+                30f,
+                twist(new Quaterniond().rotationY(Math.toRadians(30)), ceiling),
+                1e-4f,
                 "upside down, the world's left-hand turn is the body's right");
     }
 

@@ -3,16 +3,14 @@ package com.lowdragmc.entitystudio.runtime.animation;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import java.lang.reflect.Type;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
-
-import java.lang.reflect.Type;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * <b>Which lane of a graph instance a variable of a given type lives in</b> — the bridge between
@@ -80,12 +78,10 @@ public final class EsVarTypes {
      */
     public static final VarType MOVEMENT = of(offer(handleFor(MovementView.class)));
 
-    private EsVarTypes() {
-    }
+    private EsVarTypes() {}
 
     /** Class-load trigger, so the offered handles exist before a document names one. */
-    public static void init() {
-    }
+    public static void init() {}
 
     /**
      * Types offered in the Event Graph's palette beyond the ones the blueprint toolkit already
@@ -162,8 +158,7 @@ public final class EsVarTypes {
         }
         java.lang.reflect.Type resolved = handle.resolve();
         return resolved != null
-                && com.lowdragmc.lowdraglib2.syncdata.AccessorRegistries
-                        .findByTypeOrNull(resolved) != null;
+                && com.lowdragmc.lowdraglib2.syncdata.AccessorRegistries.findByTypeOrNull(resolved) != null;
     }
 
     /**
@@ -201,13 +196,14 @@ public final class EsVarTypes {
         // ⚠️ The four built-ins first and by id, not through a handle. Their ids are ours
         // ("bool", "vector3"), not a Java type name, so asking TypeHandle to resolve one would
         // either miss or — worse — resolve to something with the same spelling.
-        VarType builtIn = switch (id) {
-            case "float" -> VarType.FLOAT;
-            case "int" -> VarType.INT;
-            case "bool" -> VarType.BOOL;
-            case "vector3" -> VarType.VECTOR;
-            default -> null;
-        };
+        VarType builtIn =
+                switch (id) {
+                    case "float" -> VarType.FLOAT;
+                    case "int" -> VarType.INT;
+                    case "bool" -> VarType.BOOL;
+                    case "vector3" -> VarType.VECTOR;
+                    default -> null;
+                };
         if (builtIn != null && builtIn.width() == width) {
             return builtIn;
         }
@@ -241,7 +237,8 @@ public final class EsVarTypes {
      */
     private static boolean resolves(TypeHandle handle) {
         java.lang.reflect.Type resolved = handle.resolve();
-        return resolved != null && !resolved.equals(TypeHandles.UNKNOWN.resolve())
+        return resolved != null
+                && !resolved.equals(TypeHandles.UNKNOWN.resolve())
                 && !resolved.equals(TypeHandles.MISSING.resolve());
     }
 
@@ -251,17 +248,20 @@ public final class EsVarTypes {
         if (!(resolved instanceof Class<?> clazz)) {
             // A generic or unresolvable handle is still a perfectly good reference: the Event Graph
             // carries it, and the pose graph only ever passes it along to whoever asked for it.
-            return VarType.reference(handle.getIdentification(), handle.getFriendlyName(),
-                    Object.class, handle.getTypeColor());
+            return VarType.reference(
+                    handle.getIdentification(), handle.getFriendlyName(), Object.class, handle.getTypeColor());
         }
-        if (clazz == float.class || clazz == Float.class
-                || clazz == double.class || clazz == Double.class) {
+        if (clazz == float.class || clazz == Float.class || clazz == double.class || clazz == Double.class) {
             return VarType.FLOAT;
         }
-        if (clazz == int.class || clazz == Integer.class
-                || clazz == long.class || clazz == Long.class
-                || clazz == short.class || clazz == Short.class
-                || clazz == byte.class || clazz == Byte.class) {
+        if (clazz == int.class
+                || clazz == Integer.class
+                || clazz == long.class
+                || clazz == Long.class
+                || clazz == short.class
+                || clazz == Short.class
+                || clazz == byte.class
+                || clazz == Byte.class) {
             return VarType.INT;
         }
         if (clazz == boolean.class || clazz == Boolean.class) {
@@ -271,15 +271,12 @@ public final class EsVarTypes {
             return VarType.VECTOR;
         }
         if (clazz == Vector2f.class) {
-            return numeric(handle.getIdentification(), handle.getFriendlyName(), 2,
-                    handle.getTypeColor());
+            return numeric(handle.getIdentification(), handle.getFriendlyName(), 2, handle.getTypeColor());
         }
         if (clazz == Vector4f.class) {
-            return numeric(handle.getIdentification(), handle.getFriendlyName(), 4,
-                    handle.getTypeColor());
+            return numeric(handle.getIdentification(), handle.getFriendlyName(), 4, handle.getTypeColor());
         }
-        return VarType.reference(handle.getIdentification(), handle.getFriendlyName(), clazz,
-                handle.getTypeColor());
+        return VarType.reference(handle.getIdentification(), handle.getFriendlyName(), clazz, handle.getTypeColor());
     }
 
     /**
@@ -293,8 +290,7 @@ public final class EsVarTypes {
         String[] names = new String[width];
         float[] defaults = new float[width];
         for (int c = 0; c < width; c++) {
-            names[c] = width == 1 ? ""
-                    : c < COMPONENT_LABELS.length ? COMPONENT_LABELS[c] : String.valueOf(c);
+            names[c] = width == 1 ? "" : c < COMPONENT_LABELS.length ? COMPONENT_LABELS[c] : String.valueOf(c);
         }
         return new VarType(id, displayName, VarType.Widget.CONTINUOUS, names, defaults, color);
     }

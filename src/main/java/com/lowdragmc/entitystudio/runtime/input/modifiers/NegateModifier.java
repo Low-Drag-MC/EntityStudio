@@ -17,8 +17,10 @@ public final class NegateModifier extends InputModifier {
 
     @Configurable(name = "es.input.negate_x", tips = "es.input.negate_x.tip")
     public boolean x = true;
+
     @Configurable(name = "es.input.negate_y", tips = "es.input.negate_y.tip")
     public boolean y = true;
+
     @Configurable(name = "es.input.negate_z", tips = "es.input.negate_z.tip")
     public boolean z = true;
 
@@ -29,9 +31,7 @@ public final class NegateModifier extends InputModifier {
 
     @Override
     public InputValue modify(InputValue value, float deltaSeconds) {
-        return value.withComponents(x ? -value.x() : value.x(),
-                y ? -value.y() : value.y(),
-                z ? -value.z() : value.z());
+        return value.withComponents(x ? -value.x() : value.x(), y ? -value.y() : value.y(), z ? -value.z() : value.z());
     }
 
     @Override

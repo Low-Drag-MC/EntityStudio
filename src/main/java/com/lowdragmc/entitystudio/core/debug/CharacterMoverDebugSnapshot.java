@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.core.debug;
 
 import io.netty.buffer.ByteBuf;
+import java.util.List;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
-
-import java.util.List;
 
 /**
  * <b>What a character mover adds to a mover's reading</b> — the questions Unreal's
@@ -20,15 +19,26 @@ import java.util.List;
  * @param states          the {@code Is…} queries that are true now, by name
  * @param groundNormal    the floor's normal while it stands on one, else zero
  */
-public record CharacterMoverDebugSnapshot(boolean handlesJump, boolean canJump, int airJumps, int airJumpsLeft,
-                                          List<String> states, MoverDebugSnapshot.Vec groundNormal) {
+public record CharacterMoverDebugSnapshot(
+        boolean handlesJump,
+        boolean canJump,
+        int airJumps,
+        int airJumpsLeft,
+        List<String> states,
+        MoverDebugSnapshot.Vec groundNormal) {
 
     public static final StreamCodec<ByteBuf, CharacterMoverDebugSnapshot> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.BOOL, CharacterMoverDebugSnapshot::handlesJump,
-            ByteBufCodecs.BOOL, CharacterMoverDebugSnapshot::canJump,
-            ByteBufCodecs.VAR_INT, CharacterMoverDebugSnapshot::airJumps,
-            ByteBufCodecs.INT, CharacterMoverDebugSnapshot::airJumpsLeft,
-            ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), CharacterMoverDebugSnapshot::states,
-            MoverDebugSnapshot.Vec.STREAM_CODEC, CharacterMoverDebugSnapshot::groundNormal,
+            ByteBufCodecs.BOOL,
+            CharacterMoverDebugSnapshot::handlesJump,
+            ByteBufCodecs.BOOL,
+            CharacterMoverDebugSnapshot::canJump,
+            ByteBufCodecs.VAR_INT,
+            CharacterMoverDebugSnapshot::airJumps,
+            ByteBufCodecs.INT,
+            CharacterMoverDebugSnapshot::airJumpsLeft,
+            ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()),
+            CharacterMoverDebugSnapshot::states,
+            MoverDebugSnapshot.Vec.STREAM_CODEC,
+            CharacterMoverDebugSnapshot::groundNormal,
             CharacterMoverDebugSnapshot::new);
 }

@@ -21,20 +21,17 @@ public final class EsCalculationNodes {
 
     public static final String GROUP = "es_calculation_graph";
 
-    private EsCalculationNodes() {
-    }
+    private EsCalculationNodes() {}
 
     /** Class-load trigger — {@link EsCalculationGraph}'s constructor calls it. */
-    public static void init() {
-    }
+    public static void init() {}
 
     /**
      * <b>What one run of a calculation is handed.</b> Put on the run as its {@code extra}, because a
      * calculation has no owner, no component and no body — {@link ScriptContext#standalone} is the
      * whole of its world.
      */
-    public record Run(ExecutionContext context, ExecutionOutput output) {
-    }
+    public record Run(ExecutionContext context, ExecutionOutput output) {}
 
     @Nullable
     static Run runOf(ExecContext ctx) {

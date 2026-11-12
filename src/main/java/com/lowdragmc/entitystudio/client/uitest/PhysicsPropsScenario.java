@@ -27,7 +27,10 @@ import org.joml.Vector3f;
  * character stands (her mover pushes no rigid body); knocked over, it stays leaning — its plasticity the server's, heard
  * here; and the turnstile turns on its motor.
  */
-@LDLRegisterClient(name = "es_physics_props", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_physics_props",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class PhysicsPropsScenario implements UIScenario {
 
@@ -38,7 +41,9 @@ public class PhysicsPropsScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "world", "physics", "rigid_body").guiScale(2).scenarioTimeoutMs(180_000)
+        options.tags("entitystudio", "world", "physics", "rigid_body")
+                .guiScale(2)
+                .scenarioTimeoutMs(180_000)
                 .settleAfterAssertions(false);
     }
 
@@ -60,12 +65,16 @@ public class PhysicsPropsScenario implements UIScenario {
                     double x = player.getX() + 260, z = player.getZ() - 190;
                     int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
                     sc.level().getChunk(bx >> 4, bz >> 4);
-                    int y = sc.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                    int y = sc.level()
+                            .getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
                     player.connection.teleport(x, y, z, 0f, 10f);
                     player.setDeltaMovement(0, 0, 0);
                 })
-                .server("walk as an ES character", sc -> command(sc, "es mount @s " + EsMpFixtures.MOUNT + " "
-                        + EsMpFixtures.STRAFE_LOCKED + " replace"))
+                .server(
+                        "walk as an ES character",
+                        sc -> command(
+                                sc,
+                                "es mount @s " + EsMpFixtures.MOUNT + " " + EsMpFixtures.STRAFE_LOCKED + " replace"))
                 .server("the lamp post, three blocks ahead", sc -> spawn(sc, sc.get(POST)));
         s.timeoutMs(20_000).settleMs(500).waitUntil("on this client: the post standing on its joint", ctx -> {
             PhysicsConstraintComponent foot = joint(ctx, "Foot");
@@ -75,7 +84,8 @@ public class PhysicsPropsScenario implements UIScenario {
 
         s.group("walked into as an ES character, it stands: she stops at it", g -> {
             // ⚠️ settleMs is the wait after its step: two seconds walked into it
-            g.settleMs(2000).step("walk forward, and keep walking", ctx -> HeldKeys.hold(ctx.mc().player, 1f, 0f, false));
+            g.settleMs(2000)
+                    .step("walk forward, and keep walking", ctx -> HeldKeys.hold(ctx.mc().player, 1f, 0f, false));
             g.step("stop", ctx -> HeldKeys.release(ctx.mc().player));
             g.check("it stands", ctx -> {
                 ctx.log("leaning " + lean(ctx) + "° after being walked into");
@@ -83,8 +93,11 @@ public class PhysicsPropsScenario implements UIScenario {
             });
             g.check("she stopped at it, short of where it stands", ctx -> {
                 StudioEntity post = EsUiTest.nearestStudioEntity(ctx);
-                double apart = post == null ? Double.NaN
-                        : Math.hypot(post.getX() - ctx.mc().player.getX(), post.getZ() - ctx.mc().player.getZ());
+                double apart = post == null
+                        ? Double.NaN
+                        : Math.hypot(
+                                post.getX() - ctx.mc().player.getX(),
+                                post.getZ() - ctx.mc().player.getZ());
                 ctx.log("she is " + apart + " blocks from the post");
                 // her half width and the pole's, and a little: stopped against it, not short of it
                 return apart > 0.3 && apart < 0.6;
@@ -96,8 +109,12 @@ public class PhysicsPropsScenario implements UIScenario {
                 Body post = serverPost(sc);
                 sc.check("the post's body on the server", post != null);
                 Vector3d at = post.position(new Vector3d());
-                post.setTransform(at.x, at.y, at.z, post.rotation(new Quaternionf())
-                        .premul(new Quaternionf().rotationAxis((float) Math.toRadians(40), 1, 0, 0)));
+                post.setTransform(
+                        at.x,
+                        at.y,
+                        at.z,
+                        post.rotation(new Quaternionf())
+                                .premul(new Quaternionf().rotationAxis((float) Math.toRadians(40), 1, 0, 0)));
                 post.setLinearVelocity(0, 0, 0);
                 post.setAngularVelocity(0, 0, 0);
             });
@@ -110,7 +127,8 @@ public class PhysicsPropsScenario implements UIScenario {
             });
             g.check("the server's joint stayed bent, and this client was told", ctx -> {
                 PhysicsConstraintComponent foot = joint(ctx, "Foot");
-                return foot != null && foot.plasticDeformations() > 0
+                return foot != null
+                        && foot.plasticDeformations() > 0
                         && Math.abs(foot.profile().orientationTarget.w) < Math.cos(Math.toRadians(5));
             });
             g.screenshot("physics_props_01_bent");
@@ -134,7 +152,8 @@ public class PhysicsPropsScenario implements UIScenario {
                 Quaternionf was = ctx.get(TURNED);
                 Body body = root(ctx).currentBody();
                 Quaternionf now = body.rotation(new Quaternionf());
-                float turned = (float) Math.toDegrees(was.difference(now, new Quaternionf()).angle());
+                float turned = (float)
+                        Math.toDegrees(was.difference(now, new Quaternionf()).angle());
                 Vector3f up = now.transform(new Vector3f(0, 1, 0));
                 ctx.log("turned " + turned + "° in a second, its up " + up);
                 return turned > 60 && turned < 120 && up.y > 0.99f;
@@ -142,7 +161,8 @@ public class PhysicsPropsScenario implements UIScenario {
             g.screenshot("physics_props_02_turnstile");
         });
 
-        // ⚠️ a vanilla player's push is worked out on its own client against a replica, which is kinematic: pushed where
+        // ⚠️ a vanilla player's push is worked out on its own client against a replica, which is kinematic: pushed
+        // where
         // the replica's own centre is — its origin, the post's foot, the joint — it never bent (MineBox3D massCenter)
         s.group("walked into as a vanilla player, it bends and stays bent", g -> {
             g.server("the character off, a post ahead on fresh ground", sc -> {
@@ -152,7 +172,8 @@ public class PhysicsPropsScenario implements UIScenario {
                 double x = player.getX() + 40, z = player.getZ();
                 int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
                 sc.level().getChunk(bx >> 4, bz >> 4);
-                int y = sc.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                int y = sc.level()
+                        .getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
                 player.connection.teleport(x, y, z, 0f, 10f);
                 player.setDeltaMovement(0, 0, 0);
                 spawn(sc, sc.get(POST));
@@ -184,12 +205,15 @@ public class PhysicsPropsScenario implements UIScenario {
     }
 
     private static void command(ServerContext sc, String command) {
-        sc.server().getCommands().performPrefixedCommand(
-                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(), command);
+        sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(), command);
     }
 
     private static void discardAll(ServerContext sc) {
-        for (var entity : sc.level().getEntities(sc.player(), sc.player().getBoundingBox().inflate(32))) {
+        for (var entity :
+                sc.level().getEntities(sc.player(), sc.player().getBoundingBox().inflate(32))) {
             if (entity instanceof StudioEntity) {
                 entity.discard();
             }
@@ -201,7 +225,8 @@ public class PhysicsPropsScenario implements UIScenario {
     private static Body serverPost(ServerContext sc) {
         Body nearest = null;
         double best = Double.POSITIVE_INFINITY;
-        for (var entity : sc.level().getEntities(sc.player(), sc.player().getBoundingBox().inflate(32))) {
+        for (var entity :
+                sc.level().getEntities(sc.player(), sc.player().getBoundingBox().inflate(32))) {
             ESEntityRuntime runtime = entity instanceof StudioEntity studio ? ESEntityRuntime.of(studio) : null;
             if (runtime == null || entity.distanceToSqr(sc.player()) >= best) {
                 continue;
@@ -239,7 +264,9 @@ public class PhysicsPropsScenario implements UIScenario {
     @Nullable
     private static PhysicsConstraintComponent joint(TestContext ctx, String object) {
         ESObject root = tree(ctx);
-        ESObject found = root == null ? null : root.findAllByName(object).stream().findFirst().orElse(null);
+        ESObject found = root == null
+                ? null
+                : root.findAllByName(object).stream().findFirst().orElse(null);
         return found == null ? null : found.getComponent(PhysicsConstraintComponent.class);
     }
 

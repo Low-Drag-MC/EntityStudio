@@ -10,10 +10,9 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
-import net.minecraft.network.chat.Component;
-
 import java.util.List;
 import java.util.function.Consumer;
+import net.minecraft.network.chat.Component;
 
 /**
  * <b>The two things every declaration picker shows</b> — a row of its list, and the window its help icon opens — for
@@ -22,8 +21,7 @@ import java.util.function.Consumer;
  */
 final class DeclarationDocs {
 
-    private DeclarationDocs() {
-    }
+    private DeclarationDocs() {}
 
     /** One row: the name, kept inside the box and rolled on hover as every list's is; the rest in the tooltip. */
     static Label row(Component text, List<Component> tooltip) {
@@ -40,8 +38,13 @@ final class DeclarationDocs {
     }
 
     /** A description in a window of its own over the editor, scrolling once it is taller than {@code maxHeight}. */
-    static Dialog show(String titleKey, String bodyId, float width, float maxHeight, Consumer<NodeDescriptionUI> writer,
-                       UIElement from) {
+    static Dialog show(
+            String titleKey,
+            String bodyId,
+            float width,
+            float maxHeight,
+            Consumer<NodeDescriptionUI> writer,
+            UIElement from) {
         Dialog dialog = new Dialog();
         dialog.setTitle(titleKey);
         dialog.setClickOutsideClose(true);

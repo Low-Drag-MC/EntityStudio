@@ -10,6 +10,11 @@ import com.lowdragmc.lowdraglib2.math.ITransform;
 import com.lowdragmc.lowdraglib2.math.Ray;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Supplier;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -20,12 +25,6 @@ import org.joml.Matrix4fStack;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.function.Supplier;
-
 /**
  * The Game view's transform gizmo (doc 63 §11.16, §11.19): the Scene's {@link TransformGizmo} seen through the game's
  * camera, its tool and its space the Scene's own, on what the Inspector shows — Unreal's widget in its ejected viewport.
@@ -34,13 +33,16 @@ import java.util.function.Supplier;
  */
 public final class GameGizmo {
 
-    public record Move(int entityId, Vec3 position, float yaw, float pitch) {
-    }
+    public record Move(int entityId, Vec3 position, float yaw, float pitch) {}
 
     /** Everything the gizmo reads of an object, read together where the object lives. */
-    public record Placement(Matrix4f treeToLevel, Vector3f position, Quaternionf rotation, Vector3f localPosition,
-                            Quaternionf localRotation, Vector3f localScale) {
-    }
+    public record Placement(
+            Matrix4f treeToLevel,
+            Vector3f position,
+            Quaternionf rotation,
+            Vector3f localPosition,
+            Quaternionf localRotation,
+            Vector3f localScale) {}
 
     /** Where an object is read and written: this client's here and now, the server's on its thread. */
     public interface Side {
@@ -141,8 +143,10 @@ public final class GameGizmo {
      */
     public void frame(TransformGizmo tools, double u, double v, float partialTicks) {
         gizmo.setMode(tools.getMode());
-        gizmo.setSpace(target instanceof Body && tools.getMode() == TransformGizmo.Mode.ROTATE
-                ? TransformGizmo.Space.LOCAL : tools.getSpace());
+        gizmo.setSpace(
+                target instanceof Body && tools.getMode() == TransformGizmo.Mode.ROTATE
+                        ? TransformGizmo.Space.LOCAL
+                        : tools.getSpace());
         camera.u = u;
         camera.v = v;
         gizmo.updateFrame(partialTicks);
@@ -289,6 +293,7 @@ public final class GameGizmo {
         private Vec3 grabbedAt;
         /** As the gizmo has it, in floats: what it measures the drag from. */
         private Vector3f grabbedAtAsGiven = new Vector3f();
+
         private float grabbedYaw;
         private float grabbedPitch;
         private Vec3 nowPos = Vec3.ZERO;
@@ -332,7 +337,8 @@ public final class GameGizmo {
 
         @Override
         public Quaternionf rotation() {
-            return new Quaternionf().rotationY(-(grabbedAt != null ? nowYaw : Simulations.yawOf(entity)) * Mth.DEG_TO_RAD);
+            return new Quaternionf()
+                    .rotationY(-(grabbedAt != null ? nowYaw : Simulations.yawOf(entity)) * Mth.DEG_TO_RAD);
         }
 
         /** Applied as an offset from the grab in doubles, so axes the drag did not move stay exact. */
@@ -341,8 +347,8 @@ public final class GameGizmo {
             if (grabbedAt == null || !position.isFinite()) {
                 return;
             }
-            Vec3 offset = new Vec3(position.x - grabbedAtAsGiven.x, position.y - grabbedAtAsGiven.y,
-                    position.z - grabbedAtAsGiven.z);
+            Vec3 offset = new Vec3(
+                    position.x - grabbedAtAsGiven.x, position.y - grabbedAtAsGiven.y, position.z - grabbedAtAsGiven.z);
             if (offset.lengthSqr() > REACH * REACH) {
                 offset = offset.normalize().scale(REACH);
             }
@@ -365,7 +371,8 @@ public final class GameGizmo {
             if (grabbedAt == null || !rotation.isFinite()) {
                 return;
             }
-            Quaternionf turn = new Quaternionf().rotationY(grabbedYaw * Mth.DEG_TO_RAD).mul(rotation);
+            Quaternionf turn =
+                    new Quaternionf().rotationY(grabbedYaw * Mth.DEG_TO_RAD).mul(rotation);
             if (ring == TransformGizmo.Handle.AXIS_Y) {
                 float yaw = Mth.wrapDegrees(grabbedYaw - (float) Math.toDegrees(2 * Math.atan2(turn.y, turn.w)));
                 if (Mth.degreesDifferenceAbs(yaw, nowYaw) >= 1e-3f) {
@@ -373,8 +380,8 @@ public final class GameGizmo {
                     moved();
                 }
             } else if (ring == TransformGizmo.Handle.AXIS_X) {
-                float pitch = Mth.clamp(grabbedPitch + (float) Math.toDegrees(2 * Math.atan2(turn.x, turn.w)),
-                        -90f, 90f);
+                float pitch =
+                        Mth.clamp(grabbedPitch + (float) Math.toDegrees(2 * Math.atan2(turn.x, turn.w)), -90f, 90f);
                 if (Math.abs(pitch - nowPitch) >= 1e-3f) {
                     nowPitch = pitch;
                     moved();
@@ -408,8 +415,7 @@ public final class GameGizmo {
         }
 
         @Override
-        public void localScale(Vector3f localScale) {
-        }
+        public void localScale(Vector3f localScale) {}
     }
 
     /**
@@ -420,6 +426,7 @@ public final class GameGizmo {
 
         private final ESObject object;
         private final Side side;
+
         @Nullable
         private Placement placement;
         /**
@@ -428,8 +435,10 @@ public final class GameGizmo {
          */
         @Nullable
         private Vector3f wrotePosition;
+
         @Nullable
         private Quaternionf wroteRotation;
+
         @Nullable
         private Vector3f wroteScale;
 
@@ -456,9 +465,13 @@ public final class GameGizmo {
             }
             Matrix4f treeToLevel = tree.hostToWorld(new Matrix4f(), 1f);
             ESTransform transform = object.transform();
-            return new Placement(treeToLevel, treeToLevel.transformPosition(transform.position()),
-                    turnOf(treeToLevel).mul(transform.rotation()), new Vector3f(transform.localPosition()),
-                    new Quaternionf(transform.localRotation()), new Vector3f(transform.localScale()));
+            return new Placement(
+                    treeToLevel,
+                    treeToLevel.transformPosition(transform.position()),
+                    turnOf(treeToLevel).mul(transform.rotation()),
+                    new Vector3f(transform.localPosition()),
+                    new Quaternionf(transform.localRotation()),
+                    new Vector3f(transform.localScale()));
         }
 
         private Placement at() {

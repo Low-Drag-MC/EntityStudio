@@ -2,11 +2,10 @@ package com.lowdragmc.entitystudio.client.input;
 
 import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
 import com.mojang.blaze3d.platform.InputConstants;
-import net.minecraft.client.KeyMapping;
-import net.minecraft.client.Minecraft;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 
 /**
  * What keys this machine can offer an author, read from the running game.

@@ -10,16 +10,15 @@ import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoves;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.Nullable;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 
 /**
  * Both movement channels, wired to the side that handles each.
@@ -38,20 +37,18 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class MoveNetwork {
 
-    private MoveNetwork() {
-    }
+    private MoveNetwork() {}
 
     @SubscribeEvent
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar("1");
-        registrar.playToServer(MovePayloads.Input.TYPE, MovePayloads.Input.STREAM_CODEC,
-                MoveNetwork::input);
-        registrar.playToClient(MovePayloads.Correction.TYPE, MovePayloads.Correction.STREAM_CODEC,
-                MoveNetwork::correction);
-        registrar.playToClient(MovePayloads.FrameState.TYPE, MovePayloads.FrameState.STREAM_CODEC,
-                MoveNetwork::frameState);
-        registrar.playToClient(MovePayloads.Scheduled.TYPE, MovePayloads.Scheduled.STREAM_CODEC,
-                MoveNetwork::scheduled);
+        registrar.playToServer(MovePayloads.Input.TYPE, MovePayloads.Input.STREAM_CODEC, MoveNetwork::input);
+        registrar.playToClient(
+                MovePayloads.Correction.TYPE, MovePayloads.Correction.STREAM_CODEC, MoveNetwork::correction);
+        registrar.playToClient(
+                MovePayloads.FrameState.TYPE, MovePayloads.FrameState.STREAM_CODEC, MoveNetwork::frameState);
+        registrar.playToClient(
+                MovePayloads.Scheduled.TYPE, MovePayloads.Scheduled.STREAM_CODEC, MoveNetwork::scheduled);
     }
 
     /**
@@ -77,14 +74,18 @@ public final class MoveNetwork {
     }
 
     /** Tells the client driving a body what the server scheduled for which of its frames. */
-    static void sendScheduled(ServerPlayer player, long origin, int frame,
-                              @Nullable InstantMoveEffect effect, @Nullable LayeredMove move) {
+    static void sendScheduled(
+            ServerPlayer player,
+            long origin,
+            int frame,
+            @Nullable InstantMoveEffect effect,
+            @Nullable LayeredMove move) {
         ESStateBytes out = new ESStateBytes(64);
         out.varLong(origin);
         out.i32(frame);
         writeItem(out, effect, move);
-        com.lowdragmc.entitystudio.runtime.entity.ESPackets.sendTo(player,
-                new MovePayloads.Scheduled(out.toByteArray()));
+        com.lowdragmc.entitystudio.runtime.entity.ESPackets.sendTo(
+                player, new MovePayloads.Scheduled(out.toByteArray()));
     }
 
     private static final int EFFECT = 0;
@@ -205,8 +206,8 @@ public final class MoveNetwork {
         }
         ESStateBytes buffer = new ESStateBytes(64);
         state.write(buffer);
-        com.lowdragmc.entitystudio.runtime.entity.ESPackets.sendTo(player,
-                new MovePayloads.FrameState(buffer.toByteArray()));
+        com.lowdragmc.entitystudio.runtime.entity.ESPackets.sendTo(
+                player, new MovePayloads.FrameState(buffer.toByteArray()));
     }
 
     /**
@@ -228,8 +229,8 @@ public final class MoveNetwork {
         }
         ESStateBytes buffer = new ESStateBytes(64);
         correction.write(buffer);
-        com.lowdragmc.entitystudio.runtime.entity.ESPackets.sendTo(player,
-                new MovePayloads.Correction(buffer.toByteArray()));
+        com.lowdragmc.entitystudio.runtime.entity.ESPackets.sendTo(
+                player, new MovePayloads.Correction(buffer.toByteArray()));
     }
 
     /**

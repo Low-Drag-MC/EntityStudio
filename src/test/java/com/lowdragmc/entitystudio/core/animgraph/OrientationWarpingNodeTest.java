@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
@@ -13,15 +16,11 @@ import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Orientation Warping through the compiler, on the shape the node is written for: a root with a
@@ -37,6 +36,7 @@ class OrientationWarpingNodeTest {
     private static final float DT = 1f / 60f;
     /** cos/sin 45°, for a half-applied quarter turn. */
     private static final float R2 = (float) Math.sqrt(0.5);
+
     private static final float SIN60 = (float) Math.sin(Math.toRadians(60));
     private static final float COS60 = (float) Math.cos(Math.toRadians(60));
     private static final String ANGLE_VAR = "Angle";
@@ -80,13 +80,19 @@ class OrientationWarpingNodeTest {
 
         Graph right = new Graph();
         right.warp(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 1f));
-        assertVector(rightInTheRig.x, rightInTheRig.y, rightInTheRig.z,
+        assertVector(
+                rightInTheRig.x,
+                rightInTheRig.y,
+                rightInTheRig.z,
                 right.forward(right.pose(), "ik_foot_root"),
                 "travelling to the right, the lower body ends up on the body's right");
 
         Graph left = new Graph();
         left.warp(Map.of("pin.orientationAngle", -90f, "distributedBoneOrientationAlpha", 1f));
-        assertVector(-rightInTheRig.x, -rightInTheRig.y, -rightInTheRig.z,
+        assertVector(
+                -rightInTheRig.x,
+                -rightInTheRig.y,
+                -rightInTheRig.z,
                 left.forward(left.pose(), "ik_foot_root"),
                 "and travelling to the left it ends up on the left");
     }
@@ -109,7 +115,11 @@ class OrientationWarpingNodeTest {
         assertVector(COS60, 0f, -SIN60, three.forward(longer, "spine_02"), "two thirds given back");
         assertVector(0f, 0f, -1f, three.forward(longer, "spine_03"), "and the last one gives back the rest");
         assertVector(0f, 0f, -1f, three.forward(longer, "chest"), "so the chest never moved");
-        assertVector(1f, 0f, 0f, three.forward(longer, "ik_foot_root"),
+        assertVector(
+                1f,
+                0f,
+                0f,
+                three.forward(longer, "ik_foot_root"),
                 "while the lower body is still round by the whole angle");
     }
 
@@ -126,7 +136,11 @@ class OrientationWarpingNodeTest {
         ModelPose pose = g.pose();
         assertVector(R2, 0f, -R2, g.forward(pose, "left_01"), "the first branch gives back half");
         assertVector(0f, 0f, -1f, g.forward(pose, "left_02"), "and the rest at its tip");
-        assertVector(R2, 0f, -R2, g.forward(pose, "right_01"),
+        assertVector(
+                R2,
+                0f,
+                -R2,
+                g.forward(pose, "right_01"),
                 "the second branch starts its own share over rather than inheriting the first's");
         assertVector(0f, 0f, -1f, g.forward(pose, "right_02"), "and ends flat too");
     }
@@ -142,14 +156,17 @@ class OrientationWarpingNodeTest {
      */
     @Test
     void theLowerBodyEndsOnTheTravelDirectionWhateverTheSplit() {
-        for (float alpha : new float[]{0f, 0.5f, 1f}) {
+        for (float alpha : new float[] {0f, 0.5f, 1f}) {
             Graph g = new Graph();
             g.warp(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", alpha));
             ModelPose pose = g.pose();
-            assertVector(1f, 0f, 0f, g.forward(pose, "ik_foot_root"),
+            assertVector(
+                    1f,
+                    0f,
+                    0f,
+                    g.forward(pose, "ik_foot_root"),
                     "at alpha " + alpha + " the foot root is round by the whole 90°");
-            assertVector(0f, 0f, -1f, g.forward(pose, "chest"),
-                    "at alpha " + alpha + " the chest still faces forward");
+            assertVector(0f, 0f, -1f, g.forward(pose, "chest"), "at alpha " + alpha + " the chest still faces forward");
         }
     }
 
@@ -165,17 +182,29 @@ class OrientationWarpingNodeTest {
     void anIkFootFollowsTheBodyAndIgnoresTheIkChainsOwnTurn() {
         Graph none = new Graph();
         none.warp(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 0f));
-        assertVector(0f, 0f, -1f, none.forward(none.pose(), "ik_foot_l"),
+        assertVector(
+                0f,
+                0f,
+                -1f,
+                none.forward(none.pose(), "ik_foot_l"),
                 "the body never turned, so the foot did not either");
 
         Graph half = new Graph();
         half.warp(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 0.5f));
-        assertVector(R2, 0f, -R2, half.forward(half.pose(), "ik_foot_l"),
+        assertVector(
+                R2,
+                0f,
+                -R2,
+                half.forward(half.pose(), "ik_foot_l"),
                 "half the turn was the body's, so the foot came half way round with it");
 
         Graph all = new Graph();
         all.warp(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 1f));
-        assertVector(1f, 0f, 0f, all.forward(all.pose(), "ik_foot_l"),
+        assertVector(
+                1f,
+                0f,
+                0f,
+                all.forward(all.pose(), "ik_foot_l"),
                 "all of it was the body's, so the foot came all the way round");
     }
 
@@ -183,20 +212,28 @@ class OrientationWarpingNodeTest {
     void theAlphaDecidesWhichBonesMoveToGetThere() {
         Graph body = new Graph();
         body.warp(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 1f));
-        assertVector(1f, 0f, 0f, body.forward(body.pose(), "root"),
+        assertVector(
+                1f,
+                0f,
+                0f,
+                body.forward(body.pose(), "root"),
                 "all of it on the body: the root turns and the spine unwinds");
 
         Graph feet = new Graph();
         feet.warp(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 0f));
-        assertVector(0f, 0f, -1f, feet.forward(feet.pose(), "root"),
+        assertVector(
+                0f,
+                0f,
+                -1f,
+                feet.forward(feet.pose(), "root"),
                 "none of it on the body: the root never moves and only the IK chain turns");
 
         // ⚠️ The gate: both ends produce the same lower body, so without this the pair above could
         // be two spellings of one behaviour. The bone that tells them apart is the root.
         Graph half = new Graph();
         half.warp(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 0.5f));
-        assertVector(R2, 0f, -R2, half.forward(half.pose(), "root"),
-                "half of it on the body puts the root half way round");
+        assertVector(
+                R2, 0f, -R2, half.forward(half.pose(), "root"), "half of it on the body puts the root half way round");
     }
 
     /**
@@ -234,7 +271,9 @@ class OrientationWarpingNodeTest {
         byVariable.wire(playing, "out", warp, "currentClip");
         byVariable.wire(warp, "pose", out, "result");
         CompileResult wired = AnimGraphCompiler.compile(byVariable.build());
-        assertTrue(wired.success(), () -> "a Clip variable is what the pin takes: " + wired.report().messages());
+        assertTrue(
+                wired.success(),
+                () -> "a Clip variable is what the pin takes: " + wired.report().messages());
 
         GB byNumber = new GB(IRGraph.ANIMGRAPH);
         byNumber.var("Speed", com.lowdragmc.entitystudio.core.animgraph.ir.VarType.FLOAT, 0f);
@@ -251,10 +290,14 @@ class OrientationWarpingNodeTest {
 
     @Test
     void anAngleOfZeroOrAHalfTurnIsRefusedBeforeItTouchesTheRig() {
-        for (float angle : new float[]{0f, 180f, -180f}) {
+        for (float angle : new float[] {0f, 180f, -180f}) {
             Graph g = new Graph();
             g.warp(Map.of("pin.orientationAngle", angle, "distributedBoneOrientationAlpha", 1f));
-            assertVector(0f, 0f, -1f, g.forward(g.pose(), "root"),
+            assertVector(
+                    0f,
+                    0f,
+                    -1f,
+                    g.forward(g.pose(), "root"),
                     "an angle of " + angle + " warps by nothing, as Unreal's IsInvalidWarpingAngleDegrees says");
         }
     }
@@ -262,9 +305,15 @@ class OrientationWarpingNodeTest {
     @Test
     void aSpineBoneTheRigHasNotStopsTheWholeNode() {
         Graph g = new Graph();
-        g.warp(with(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 1f),
-                "spineBones", "bone=spine_01;bone=no_such_bone"));
-        assertVector(0f, 0f, -1f, g.forward(g.pose(), "root"),
+        g.warp(with(
+                Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 1f),
+                "spineBones",
+                "bone=spine_01;bone=no_such_bone"));
+        assertVector(
+                0f,
+                0f,
+                -1f,
+                g.forward(g.pose(), "root"),
                 "one missing spine bone and the node does nothing — a turn it cannot give back is not half done");
     }
 
@@ -278,25 +327,32 @@ class OrientationWarpingNodeTest {
     @Test
     void aRootBoneTheRigHasNotStopsTheNodeRatherThanTurningBoneZero() {
         Graph named = new Graph();
-        named.warp(with(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 1f),
-                "rootBone", "no_such_bone"));
-        assertVector(0f, 0f, -1f, named.forward(named.pose(), "root"),
-                "a name the rig has not stops the node");
-        assertVector(0f, 0f, -1f, named.forward(named.pose(), "ik_foot_root"),
+        named.warp(with(
+                Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 1f),
+                "rootBone",
+                "no_such_bone"));
+        assertVector(0f, 0f, -1f, named.forward(named.pose(), "root"), "a name the rig has not stops the node");
+        assertVector(
+                0f,
+                0f,
+                -1f,
+                named.forward(named.pose(), "ik_foot_root"),
                 "and stops it everywhere, not only on the root");
 
         Graph empty = new Graph();
-        empty.warp(with(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 1f),
-                "rootBone", ""));
-        assertVector(1f, 0f, 0f, empty.forward(empty.pose(), "root"),
+        empty.warp(with(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 1f), "rootBone", ""));
+        assertVector(
+                1f,
+                0f,
+                0f,
+                empty.forward(empty.pose(), "root"),
                 "while an empty one still means joint 0, as Unreal has it");
     }
 
     @Test
     void withNoSpineAtAllItRefusesRatherThanSpinningTheCharacter() {
         Graph g = new Graph();
-        g.warp(with(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 1f),
-                "spineBones", ""));
+        g.warp(with(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 1f), "spineBones", ""));
         assertVector(0f, 0f, -1f, g.forward(g.pose(), "root"), "no spine, no warp");
     }
 
@@ -306,30 +362,47 @@ class OrientationWarpingNodeTest {
         g.warpDrivenByVariable(Map.of("distributedBoneOrientationAlpha", 1f, "rotationInterpSpeed", 5f));
         g.setAngle(90f);
         g.pose();
-        assertEquals(90f, g.node().bound(g.instance).appliedAngleDegrees(), 0.5f,
+        assertEquals(
+                90f,
+                g.node().bound(g.instance).appliedAngleDegrees(),
+                0.5f,
                 "the first update snaps: interpolating from an angle the node never had is a correction nobody asked for");
 
         // and once it is running, a change is travelled toward rather than jumped to
         g.setAngle(-90f);
         g.pose();
         float second = g.node().bound(g.instance).appliedAngleDegrees();
-        assertTrue(second < 89f && second > -89f,
+        assertTrue(
+                second < 89f && second > -89f,
                 "the second frame moved toward the new target without arriving: " + second);
         for (int i = 0; i < 400; i++) {
             g.pose();
         }
-        assertEquals(-90f, g.node().bound(g.instance).appliedAngleDegrees(), 1f,
+        assertEquals(
+                -90f,
+                g.node().bound(g.instance).appliedAngleDegrees(),
+                1f,
                 "and it does arrive, given the frames to do it in");
     }
 
     @Test
     void theInterpolationStepIsCappedByMaxCorrection() {
         Graph g = new Graph();
-        g.warp(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 1f,
-                "rotationInterpSpeed", 1000f, "maxCorrectionDegrees", 30f));
+        g.warp(Map.of(
+                "pin.orientationAngle",
+                90f,
+                "distributedBoneOrientationAlpha",
+                1f,
+                "rotationInterpSpeed",
+                1000f,
+                "maxCorrectionDegrees",
+                30f));
         g.pose();
         float applied = g.node().bound(g.instance).appliedAngleDegrees();
-        assertEquals(30f, Math.abs(applied), 0.5f,
+        assertEquals(
+                30f,
+                Math.abs(applied),
+                0.5f,
                 "the total is clamped to the same number that clamps the step, as Unreal does it");
     }
 
@@ -343,8 +416,15 @@ class OrientationWarpingNodeTest {
         Vector3f atFull = full.forward(full.pose(), "root");
 
         Graph half = new Graph();
-        half.warp(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 1f,
-                "alphaInputType", "Float", "pin.alpha", 0.5f));
+        half.warp(Map.of(
+                "pin.orientationAngle",
+                90f,
+                "distributedBoneOrientationAlpha",
+                1f,
+                "alphaInputType",
+                "Float",
+                "pin.alpha",
+                0.5f));
         Vector3f atHalf = half.forward(half.pose(), "root");
 
         // atan2(x, −z), not atan2(−x, −z): forward is −Z and right is +X, so this is the same
@@ -352,7 +432,10 @@ class OrientationWarpingNodeTest {
         float fullDegrees = (float) Math.toDegrees(Math.atan2(atFull.x, -atFull.z));
         float halfDegrees = (float) Math.toDegrees(Math.atan2(atHalf.x, -atHalf.z));
         assertEquals(90f, fullDegrees, 1f, "a full alpha turns the whole 90°");
-        assertEquals(45f, halfDegrees, 2f,
+        assertEquals(
+                45f,
+                halfDegrees,
+                2f,
                 "half the alpha turns half of it — not a quarter, which is what applying the alpha twice gives");
     }
 
@@ -374,14 +457,17 @@ class OrientationWarpingNodeTest {
     @Test
     void itFindsTheBodyOnARigWhoseRootIsNotTheFirstBone() {
         MessyGraph g = new MessyGraph();
-        g.warp(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 1f,
-                "rootBone", "body_root"));
+        g.warp(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 1f, "rootBone", "body_root"));
         ModelPose pose = g.pose();
 
         assertVector(1f, 0f, 0f, g.forward(pose, "body_root"), "the named root turned, not bone 0");
         assertVector(0f, 0f, -1f, g.forward(pose, "helper"), "the helper at index 0 was left alone");
         assertVector(0f, 0f, -1f, g.forward(pose, "chest"), "and the spine still gave the turn back");
-        assertVector(1f, 0f, 0f, g.forward(pose, "ik_foot_root"),
+        assertVector(
+                1f,
+                0f,
+                0f,
+                g.forward(pose, "ik_foot_root"),
                 "the IK foot root — gathered after the spine but sorted before it — is round by the whole angle");
     }
 
@@ -406,14 +492,26 @@ class OrientationWarpingNodeTest {
         AncestorGraph g = new AncestorGraph();
         g.warp(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 0.5f));
         ModelPose pose = g.pose();
-        assertVector(1f, 0f, 0f, g.forward(pose, "pelvis"),
+        assertVector(
+                1f,
+                0f,
+                0f,
+                g.forward(pose, "pelvis"),
                 "the pelvis — the IK foot root, and not under the root bone — took the whole angle");
-        assertVector(R2, 0f, -R2, g.forward(pose, "spine_01"),
+        assertVector(
+                R2,
+                0f,
+                -R2,
+                g.forward(pose, "spine_01"),
                 "the first spine bone gave half of it back — which it can only do having seen the pelvis turn first");
-        assertVector(0f, 0f, -1f, g.forward(pose, "chest"),
+        assertVector(
+                0f,
+                0f,
+                -1f,
+                g.forward(pose, "chest"),
                 "and the top of the spine gave the rest, so the chest never moved");
-        assertVector(R2, 0f, -R2, g.forward(pose, "ik_foot_l"),
-                "while the foot ends where the body's own share put it");
+        assertVector(
+                R2, 0f, -R2, g.forward(pose, "ik_foot_l"), "while the foot ends where the body's own share put it");
     }
 
     // ------------------------------------------------------------------ fixtures
@@ -442,9 +540,14 @@ class OrientationWarpingNodeTest {
 
         private static Skeleton tidySkeleton() {
             Joint[] joints = {
-                    new Joint("root", -1), new Joint("spine_01", 0), new Joint("spine_02", 1),
-                    new Joint("chest", 2), new Joint("ik_foot_root", 0),
-                    new Joint("ik_foot_l", 4), new Joint("ik_foot_r", 4)};
+                new Joint("root", -1),
+                new Joint("spine_01", 0),
+                new Joint("spine_02", 1),
+                new Joint("chest", 2),
+                new Joint("ik_foot_root", 0),
+                new Joint("ik_foot_l", 4),
+                new Joint("ik_foot_r", 4)
+            };
             LocalPose bind = new LocalPose(joints.length);
             bind.setTranslation(0, 0f, 1f, 0f);
             bind.setTranslation(1, 0f, 0.3f, 0f);
@@ -505,7 +608,8 @@ class OrientationWarpingNodeTest {
         /** The bone's forward (−Z) in component space, unit. */
         Vector3f forward(ModelPose pose, String bone) {
             return pose.matrix(skeleton.indexOf(bone))
-                    .transformDirection(new Vector3f(0f, 0f, -1f)).normalize();
+                    .transformDirection(new Vector3f(0f, 0f, -1f))
+                    .normalize();
         }
 
         Vector3f position(ModelPose pose, String bone) {
@@ -521,8 +625,11 @@ class OrientationWarpingNodeTest {
             if (instance == null) {
                 g.wire(last, "pose", out, "result");
                 CompileResult result = AnimGraphCompiler.compile(g.build());
-                assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
-                instance = AnimGraphBinding.bind(result.graph(), skeleton, resolver(bindClip())).newInstance();
+                assertTrue(
+                        result.success(),
+                        () -> "compile failed: " + result.report().messages());
+                instance = AnimGraphBinding.bind(result.graph(), skeleton, resolver(bindClip()))
+                        .newInstance();
             }
             instance.setRigToWorld(rigToWorld);
             instance.update(DT);
@@ -532,8 +639,7 @@ class OrientationWarpingNodeTest {
 
         /** A clip that holds the rig exactly where the bind pose has it. */
         private Clip bindClip() {
-            return new Clip("a", 1f, true, new com.lowdragmc.entitystudio.core.clip.Track[0],
-                    Clip.NO_NOTIFIES, null);
+            return new Clip("a", 1f, true, new com.lowdragmc.entitystudio.core.clip.Track[0], Clip.NO_NOTIFIES, null);
         }
     }
 
@@ -545,15 +651,17 @@ class OrientationWarpingNodeTest {
      */
     private static final class LongSpineGraph extends Graph {
         LongSpineGraph() {
-            super(new Skeleton(new Joint[]{
-                    new Joint("root", -1),
-                    new Joint("spine_01", 0),
-                    new Joint("spine_02", 1),
-                    new Joint("spine_03", 2),
-                    new Joint("chest", 3),
-                    new Joint("ik_foot_root", 0),
-                    new Joint("ik_foot_l", 5),
-                    new Joint("ik_foot_r", 5)},
+            super(new Skeleton(
+                    new Joint[] {
+                        new Joint("root", -1),
+                        new Joint("spine_01", 0),
+                        new Joint("spine_02", 1),
+                        new Joint("spine_03", 2),
+                        new Joint("chest", 3),
+                        new Joint("ik_foot_root", 0),
+                        new Joint("ik_foot_l", 5),
+                        new Joint("ik_foot_r", 5)
+                    },
                     longSpineBind()));
         }
 
@@ -592,15 +700,17 @@ class OrientationWarpingNodeTest {
      */
     private static final class YSpineGraph extends Graph {
         YSpineGraph() {
-            super(new Skeleton(new Joint[]{
-                    new Joint("root", -1),
-                    new Joint("left_01", 0),
-                    new Joint("left_02", 1),
-                    new Joint("right_01", 0),
-                    new Joint("right_02", 3),
-                    new Joint("ik_foot_root", 0),
-                    new Joint("ik_foot_l", 5),
-                    new Joint("ik_foot_r", 5)},
+            super(new Skeleton(
+                    new Joint[] {
+                        new Joint("root", -1),
+                        new Joint("left_01", 0),
+                        new Joint("left_02", 1),
+                        new Joint("right_01", 0),
+                        new Joint("right_02", 3),
+                        new Joint("ik_foot_root", 0),
+                        new Joint("ik_foot_l", 5),
+                        new Joint("ik_foot_r", 5)
+                    },
                     ySpineBind()));
         }
 
@@ -638,21 +748,23 @@ class OrientationWarpingNodeTest {
      */
     private static final class MessyGraph extends Graph {
         MessyGraph() {
-            super(new Skeleton(new Joint[]{
-                    new Joint("helper", -1),            // 0 — a top-level helper, as glTF exports them
-                    new Joint("ik_foot_root", -1),      // 1 — the IK chain comes first in the file
-                    new Joint("ik_foot_l", 1),
-                    new Joint("ik_foot_r", 1),
-                    new Joint("body_root", -1),         // 4 — the bone that actually carries the body
-                    new Joint("spine_01", 4),
-                    new Joint("spine_02", 5),
-                    new Joint("chest", 6)},
+            super(new Skeleton(
+                    new Joint[] {
+                        new Joint("helper", -1), // 0 — a top-level helper, as glTF exports them
+                        new Joint("ik_foot_root", -1), // 1 — the IK chain comes first in the file
+                        new Joint("ik_foot_l", 1),
+                        new Joint("ik_foot_r", 1),
+                        new Joint("body_root", -1), // 4 — the bone that actually carries the body
+                        new Joint("spine_01", 4),
+                        new Joint("spine_02", 5),
+                        new Joint("chest", 6)
+                    },
                     messyBind()));
         }
 
         private static LocalPose messyBind() {
             LocalPose bind = new LocalPose(8);
-            bind.setTranslation(0, 3f, 3f, 0f);     // the helper sits off on its own
+            bind.setTranslation(0, 3f, 3f, 0f); // the helper sits off on its own
             bind.setTranslation(1, 0f, 0f, 0f);
             bind.setTranslation(2, 0.2f, 0f, 0f);
             bind.setTranslation(3, -0.2f, 0f, 0f);
@@ -670,14 +782,16 @@ class OrientationWarpingNodeTest {
      */
     private static final class AncestorGraph extends Graph {
         AncestorGraph() {
-            super(new Skeleton(new Joint[]{
-                    new Joint("helper", -1),        // 0 — where an empty rootBone lands
-                    new Joint("pelvis", -1),        // 1 — the IK foot root, above the spine
-                    new Joint("spine_01", 1),
-                    new Joint("spine_02", 2),
-                    new Joint("chest", 3),
-                    new Joint("ik_foot_l", 1),
-                    new Joint("ik_foot_r", 1)},
+            super(new Skeleton(
+                    new Joint[] {
+                        new Joint("helper", -1), // 0 — where an empty rootBone lands
+                        new Joint("pelvis", -1), // 1 — the IK foot root, above the spine
+                        new Joint("spine_01", 1),
+                        new Joint("spine_02", 2),
+                        new Joint("chest", 3),
+                        new Joint("ik_foot_l", 1),
+                        new Joint("ik_foot_r", 1)
+                    },
                     ancestorBind()));
         }
 

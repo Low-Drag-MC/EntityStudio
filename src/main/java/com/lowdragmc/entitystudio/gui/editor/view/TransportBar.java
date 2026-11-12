@@ -13,10 +13,9 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.network.chat.Component;
-
 import java.util.List;
 import java.util.Locale;
+import net.minecraft.network.chat.Component;
 
 /**
  * <b>Persona's transport</b>, as one strip every animation editor here shares — icons, not words:
@@ -54,14 +53,11 @@ public final class TransportBar extends UIElement {
             return false;
         }
 
-        default void toEnd() {
-        }
+        default void toEnd() {}
 
-        default void stepBackward() {
-        }
+        default void stepBackward() {}
 
-        default void stepForward() {
-        }
+        default void stepForward() {}
 
         /** Whether looping is the target's to switch; a montage loops by its section links, a graph never. */
         default boolean canLoop() {
@@ -72,8 +68,7 @@ public final class TransportBar extends UIElement {
             return false;
         }
 
-        default void setLooping(boolean looping) {
-        }
+        default void setLooping(boolean looping) {}
 
         float playRate();
 
@@ -99,16 +94,25 @@ public final class TransportBar extends UIElement {
 
         boolean scrub = target.canScrub();
         if (scrub) {
-            addChild(button(ESIcons.TRANSPORT_TO_START, "es.transport.to_start.tips", idPrefix + "_to_start", target::toStart));
-            addChild(button(ESIcons.TRANSPORT_STEP_BACK, "es.transport.step_back.tips", idPrefix + "_step_back", target::stepBackward));
+            addChild(button(
+                    ESIcons.TRANSPORT_TO_START, "es.transport.to_start.tips", idPrefix + "_to_start", target::toStart));
+            addChild(button(
+                    ESIcons.TRANSPORT_STEP_BACK,
+                    "es.transport.step_back.tips",
+                    idPrefix + "_step_back",
+                    target::stepBackward));
         } else {
             // a graph has no first frame to step to, but it has a start: Persona's ToFront is the
             // one transport control besides play that still means something for it
-            addChild(button(ESIcons.TRANSPORT_TO_START, "es.transport.restart.tips", idPrefix + "_to_start", target::toStart));
+            addChild(button(
+                    ESIcons.TRANSPORT_TO_START, "es.transport.restart.tips", idPrefix + "_to_start", target::toStart));
         }
         // the glyph flips live rather than being rebuilt, the way Photon's transport does it
-        play = button(DynamicTexture.of(() -> target.isPlaying() ? ESIcons.TRANSPORT_PAUSE : ESIcons.TRANSPORT_PLAY),
-                "es.transport.play.tips", idPrefix + "_play", () -> {
+        play = button(
+                DynamicTexture.of(() -> target.isPlaying() ? ESIcons.TRANSPORT_PAUSE : ESIcons.TRANSPORT_PLAY),
+                "es.transport.play.tips",
+                idPrefix + "_play",
+                () -> {
                     if (target.isPlaying()) {
                         target.pause();
                     } else {
@@ -117,15 +121,22 @@ public final class TransportBar extends UIElement {
                 });
         addChild(play);
         if (scrub) {
-            addChild(button(ESIcons.TRANSPORT_STEP_FORWARD, "es.transport.step_forward.tips", idPrefix + "_step_forward", target::stepForward));
+            addChild(button(
+                    ESIcons.TRANSPORT_STEP_FORWARD,
+                    "es.transport.step_forward.tips",
+                    idPrefix + "_step_forward",
+                    target::stepForward));
             addChild(button(ESIcons.TRANSPORT_TO_END, "es.transport.to_end.tips", idPrefix + "_to_end", target::toEnd));
         }
         if (target.canLoop()) {
-            Button loop = button(ESIcons.TRANSPORT_LOOP, "es.transport.loop.tips", idPrefix + "_loop",
+            Button loop = button(
+                    ESIcons.TRANSPORT_LOOP,
+                    "es.transport.loop.tips",
+                    idPrefix + "_loop",
                     () -> target.setLooping(!target.isLooping()));
             // lit while on, the way a latched transport key is
-            loop.style(style -> style.overlayTexture(DynamicTexture.of(() -> target.isLooping()
-                    ? ColorPattern.T_GREEN.rectTexture() : IGuiTexture.EMPTY)));
+            loop.style(style -> style.overlayTexture(DynamicTexture.of(
+                    () -> target.isLooping() ? ColorPattern.T_GREEN.rectTexture() : IGuiTexture.EMPTY)));
             addChild(loop);
         }
 
@@ -138,9 +149,8 @@ public final class TransportBar extends UIElement {
                     }
                 })
                 .setCandidateUIProvider(candidate -> new Label()
-                        .textStyle(style -> style
-                                .textAlignHorizontal(Horizontal.LEFT)
-                                .textAlignVertical(Vertical.CENTER))
+                        .textStyle(style ->
+                                style.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER))
                         .setText(candidate == null ? "---" : rateLabel(candidate)));
         rate.setId(idPrefix + "_rate");
         rate.layout(l -> {
@@ -181,12 +191,11 @@ public final class TransportBar extends UIElement {
      */
     private static Button button(IGuiTexture icon, String tipsKey, String id, Runnable action) {
         Button button = new Button();
-        button.noText().addPreIcon(icon).setOnClick(e -> action.run())
-                .layout(l -> {
-                    l.width(SIZE);
-                    l.height(SIZE);
-                    l.paddingAll(1);   // the glyph gets 12 of the 14 px; the button's default 2 left it a speck
-                });
+        button.noText().addPreIcon(icon).setOnClick(e -> action.run()).layout(l -> {
+            l.width(SIZE);
+            l.height(SIZE);
+            l.paddingAll(1); // the glyph gets 12 of the 14 px; the button's default 2 left it a speck
+        });
         button.addClass("__white_icon__");
         button.setId(id);
         button.style(style -> style.tooltips(Component.translatable(tipsKey)));
@@ -201,7 +210,9 @@ public final class TransportBar extends UIElement {
 
     /** "x1.0", "x0.25" — Persona's labels. */
     public static String rateLabel(float rate) {
-        return rate == Math.floor(rate) ? String.format(Locale.ROOT, "x%.1f", rate) : String.format(Locale.ROOT, "x%s", rate);
+        return rate == Math.floor(rate)
+                ? String.format(Locale.ROOT, "x%.1f", rate)
+                : String.format(Locale.ROOT, "x%s", rate);
     }
 
     private static float nearestRate(float rate) {

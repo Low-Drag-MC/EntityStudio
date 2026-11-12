@@ -7,7 +7,6 @@ import com.lowdragmc.entitystudio.core.notify.NotifySource;
 import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
 import com.lowdragmc.entitystudio.core.notify.NotifyType;
 import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
-import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument.NotifyItem;
 import com.lowdragmc.entitystudio.runtime.asset.NotifyCodec;
 import com.lowdragmc.entitystudio.runtime.notify.NamedNotify;
@@ -26,14 +25,13 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.WeakHashMap;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The Notifies tracks — Persona's notify panel ({@code SAnimNotifyPanel.cpp}), one {@link NotifyLane}
@@ -70,15 +68,16 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
     /** Persona starts a just-added track in rename mode; this is which one, per timeline. */
     private final WeakHashMap<ClipTimelineContext, Integer> pendingRename = new WeakHashMap<>();
 
-    private NotifyTrackEditor() {
-    }
+    private NotifyTrackEditor() {}
 
     /** The lane's UI state plus its header, so a menu on the lane can start a rename on the header. */
     public static final class NotifyLaneState extends PointUIState<NotifyItem> {
         @Nullable
         UIElement headerRow;
+
         @Nullable
         Label headerLabel;
+
         boolean renaming;
     }
 
@@ -218,13 +217,14 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
      * here and a montage-only one does not appear on a clip.
      */
     @Override
-    protected void addMenuEntries(TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track,
-                                  ClipTrackUIState state, float at) {
+    protected void addMenuEntries(
+            TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state, float at) {
         NotifyDocument document = document(ctx);
         NotifySource source = document.notifySource();
         Set<String> names = document.usedNotifyNames();
         menu.branch(Component.translatable("es.clip.menu.add_notify_submenu"), m -> {
-            m.leaf(Component.translatable("es.clip.menu.new_notify"),
+            m.leaf(
+                    Component.translatable("es.clip.menu.new_notify"),
                     () -> addTyped(ctx, track, state, at, new NamedNotify(NEW_NAME)));
             if (!names.isEmpty()) {
                 m.crossLine();
@@ -236,12 +236,15 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
             if (!types.isEmpty()) {
                 m.crossLine();
                 for (NotifyType<?> type : types) {
-                    m.leaf(Component.translatable(type.langKey()), () -> addTyped(ctx, track, state, at, type.create()));
+                    m.leaf(
+                            Component.translatable(type.langKey()),
+                            () -> addTyped(ctx, track, state, at, type.create()));
                 }
             }
         });
         menu.branch(Component.translatable("es.clip.menu.add_notify_state_submenu"), m -> {
-            m.leaf(Component.translatable("es.clip.menu.new_notify_state"),
+            m.leaf(
+                    Component.translatable("es.clip.menu.new_notify_state"),
                     () -> addTyped(ctx, track, state, at, new NamedNotifyState(NEW_NAME)));
             if (!names.isEmpty()) {
                 m.crossLine();
@@ -253,7 +256,9 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
             if (!types.isEmpty()) {
                 m.crossLine();
                 for (NotifyType<?> type : types) {
-                    m.leaf(Component.translatable(type.langKey()), () -> addTyped(ctx, track, state, at, type.create()));
+                    m.leaf(
+                            Component.translatable(type.langKey()),
+                            () -> addTyped(ctx, track, state, at, type.create()));
                 }
             }
         });
@@ -272,29 +277,28 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
 
     /** Places a notify of a given type at {@code at} on the lane, selects it and opens its Details — one history entry. */
     @SuppressWarnings("unchecked")
-    public NotifyItem addTyped(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state, float at,
-                               Notify notify) {
+    public NotifyItem addTyped(
+            ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state, float at, Notify notify) {
         PointUIState<NotifyItem> st = (PointUIState<NotifyItem>) state;
         NotifyDocument document = document(ctx);
         Object before = snapshot(document);
         NotifyItem created = document.addNotify(Math.max(0f, at), laneOf(track), notify);
         Object after = snapshot(document);
-        ctx.pushApplied(addKey(), () -> undoRestore(ctx, document, after),
-                () -> undoRestore(ctx, document, before));
+        ctx.pushApplied(addKey(), () -> undoRestore(ctx, document, after), () -> undoRestore(ctx, document, before));
         ctx.selectItemIn(track);
         st.selected.clear();
         st.selected.add(created);
         st.explicitSelection = true;
         ctx.inspectProperty(track, IConfigurable.create(group -> inspectOne(ctx, track, created, group)));
         ctx.refreshPreview();
-        ctx.requestRebuild();   // a new item is a new element
+        ctx.requestRebuild(); // a new item is a new element
         return created;
     }
 
     /** On a notify: Delete, and Persona's "Replace with Notify..." / "Replace with Notify State...". */
     @Override
-    protected void hitMenuEntries(TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track,
-                                  ClipTrackUIState state, NotifyItem hit) {
+    protected void hitMenuEntries(
+            TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state, NotifyItem hit) {
         super.hitMenuEntries(menu, ctx, track, state, hit);
         NotifyDocument document = document(ctx);
         NotifySource source = document.notifySource();
@@ -320,7 +324,9 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         Object before = snapshot(document);
         document.replaceNotify(item, made);
         Object after = snapshot(document);
-        ctx.pushApplied("es.clip.edit.replace_notify", () -> undoRestore(ctx, document, after),
+        ctx.pushApplied(
+                "es.clip.edit.replace_notify",
+                () -> undoRestore(ctx, document, after),
                 () -> undoRestore(ctx, document, before));
         ctx.requestRebuild();
         ctx.refreshPreview();
@@ -328,21 +334,23 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
 
     /** Track management on the lane's own menu — Rename, Insert Track Above, Remove Track. */
     @Override
-    protected void extendLaneMenu(TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track,
-                                  ClipTrackUIState state) {
+    protected void extendLaneMenu(
+            TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
         NotifyDocument document = document(ctx);
         int lane = laneOf(track);
         menu.crossLine();
         menu.leaf("es.clip.menu.rename_notify_track", () -> beginRename(ctx, track, state));
-        menu.leaf("es.clip.menu.insert_notify_track", () -> trackEdit(ctx, "es.clip.edit.insert_notify_track",
-                () -> document.insertNotifyTrack(lane)));
+        menu.leaf(
+                "es.clip.menu.insert_notify_track",
+                () -> trackEdit(ctx, "es.clip.edit.insert_notify_track", () -> document.insertNotifyTrack(lane)));
         if (document.notifyTrackCount() > 1) {
             int occupants = points(ctx, track).size();
             Component label = occupants == 0
                     ? Component.translatable("es.clip.menu.remove_notify_track")
                     : Component.translatable("es.clip.menu.remove_notify_track_occupied", occupants);
-            menu.leaf(label, () -> trackEdit(ctx, "es.clip.edit.remove_notify_track",
-                    () -> document.removeNotifyTrack(lane)));
+            menu.leaf(
+                    label,
+                    () -> trackEdit(ctx, "es.clip.edit.remove_notify_track", () -> document.removeNotifyTrack(lane)));
         }
     }
 
@@ -352,7 +360,9 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         Object before = snapshot(document);
         int index = document.addNotifyTrack();
         Object after = snapshot(document);
-        ctx.pushApplied("es.clip.edit.add_notify_track", () -> undoRestore(ctx, document, after),
+        ctx.pushApplied(
+                "es.clip.edit.add_notify_track",
+                () -> undoRestore(ctx, document, after),
                 () -> undoRestore(ctx, document, before));
         pendingRename.put(ctx, index);
         ctx.requestRebuild();
@@ -367,8 +377,7 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         if (sameSnapshot(before, after)) {
             return;
         }
-        ctx.pushApplied(key, () -> undoRestore(ctx, document, after),
-                () -> undoRestore(ctx, document, before));
+        ctx.pushApplied(key, () -> undoRestore(ctx, document, after), () -> undoRestore(ctx, document, before));
         ctx.clearInspection();
         ctx.requestRebuild();
     }
@@ -431,8 +440,11 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
      * no-op — which left a just-added track's box open but deaf, every keystroke going nowhere.
      */
     private void beginRename(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-        if (!ctx.writable() || !(state instanceof NotifyLaneState lane) || lane.headerRow == null
-                || lane.headerLabel == null || lane.renaming) {
+        if (!ctx.writable()
+                || !(state instanceof NotifyLaneState lane)
+                || lane.headerRow == null
+                || lane.headerLabel == null
+                || lane.renaming) {
             return;
         }
         NotifyDocument document = document(ctx);
@@ -459,17 +471,19 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
             document.renameNotifyTrack(index, name);
             Object after = snapshot(document);
             if (!sameSnapshot(before, after)) {
-                ctx.pushApplied("es.clip.edit.rename_notify_track", () -> undoRestore(ctx, document, after),
+                ctx.pushApplied(
+                        "es.clip.edit.rename_notify_track",
+                        () -> undoRestore(ctx, document, after),
                         () -> undoRestore(ctx, document, before));
             }
             ctx.requestRebuild();
         };
         field.addEventListener(UIEvents.BLUR, e -> close.run());
         field.addEventListener(UIEvents.KEY_DOWN, e -> {
-            if (e.keyCode == 257 || e.keyCode == 335) {   // Enter, keypad Enter
+            if (e.keyCode == 257 || e.keyCode == 335) { // Enter, keypad Enter
                 close.run();
                 e.stopPropagation();
-            } else if (e.keyCode == 256) {                 // Escape: put the old name back
+            } else if (e.keyCode == 256) { // Escape: put the old name back
                 field.setText(original, false);
                 close.run();
                 e.stopPropagation();
@@ -517,38 +531,52 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
                 Object after = snapshot(document);
                 Object before = last[0];
                 last[0] = after;
-                ctx.pushApplied("es.clip.edit.notify", () -> undoRestore(ctx, document, after),
+                ctx.pushApplied(
+                        "es.clip.edit.notify",
+                        () -> undoRestore(ctx, document, after),
                         () -> undoRestore(ctx, document, before));
                 ctx.refreshPreview();
             });
             group.addConfigurator(props);
         }
         // Unreal's NotifyColor: the bar's colour, the type's until the author picks one
-        ColorConfigurator colour = new ColorConfigurator("es.clip.notify.color",
-                notify::effectiveColor, value -> edit(ctx, "es.clip.edit.notify",
-                        () -> document.setNotifyColor(notify, value == null ? 0 : value)),
-                notify.type().color(), true);
+        ColorConfigurator colour = new ColorConfigurator(
+                "es.clip.notify.color",
+                notify::effectiveColor,
+                value -> edit(
+                        ctx, "es.clip.edit.notify", () -> document.setNotifyColor(notify, value == null ? 0 : value)),
+                notify.type().color(),
+                true);
         colour.setTips(Component.translatable("es.clip.notify.color.tips"));
         group.addConfigurator(colour);
-        NumberConfigurator at = new NumberConfigurator("es.clip.notify.time",
-                notify::time, value -> edit(ctx, "es.clip.edit.notify",
-                        () -> document.moveNotify(notify, value.floatValue())),
-                notify.time(), true);
+        NumberConfigurator at = new NumberConfigurator(
+                "es.clip.notify.time",
+                notify::time,
+                value -> edit(ctx, "es.clip.edit.notify", () -> document.moveNotify(notify, value.floatValue())),
+                notify.time(),
+                true);
         at.setRange(0f, Float.MAX_VALUE);
         group.addConfigurator(at);
         if (notify.isState()) {
-            NumberConfigurator duration = new NumberConfigurator("es.clip.notify.duration",
-                    notify::duration, value -> edit(ctx, "es.clip.edit.notify",
-                            () -> document.setNotifyDuration(notify, value.floatValue())),
-                    notify.duration(), true);
+            NumberConfigurator duration = new NumberConfigurator(
+                    "es.clip.notify.duration",
+                    notify::duration,
+                    value -> edit(
+                            ctx, "es.clip.edit.notify", () -> document.setNotifyDuration(notify, value.floatValue())),
+                    notify.duration(),
+                    true);
             duration.setRange(NotifyEvent.MIN_STATE_DURATION, Float.MAX_VALUE);
             group.addConfigurator(duration);
         }
-        NumberConfigurator lane = new NumberConfigurator("es.clip.notify.track",
-                notify::track, value -> {
+        NumberConfigurator lane = new NumberConfigurator(
+                "es.clip.notify.track",
+                notify::track,
+                value -> {
                     edit(ctx, "es.clip.edit.notify", () -> document.setNotifyTrack(notify, value.intValue()));
-                    ctx.requestRebuild();   // it moved tracks, and tracks are rows
-                }, notify.track(), true);
+                    ctx.requestRebuild(); // it moved tracks, and tracks are rows
+                },
+                notify.track(),
+                true);
         lane.setRange(0, Math.max(0, document.notifyTrackCount() - 1));
         group.addConfigurator(lane);
         group.addConfigurator(triggerRows(ctx, document, notify));
@@ -577,7 +605,7 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         // PreviewAttackVolume.placementIsLive).
         com.lowdragmc.entitystudio.core.notify.BoneLocator bones = ctx.previewBones();
         if (bones == null) {
-            return;   // no preview driver: nothing to place against
+            return; // no preview driver: nothing to place against
         }
         NotifyOffsetHandle handle = new NotifyOffsetHandle(placed, bones, ctx.previewBody(), ctx::writable, () -> {
             document.notifyEdited();
@@ -586,6 +614,7 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         ctx.focusTransform(handle, new TimelineHost.GizmoDrag() {
             @Nullable
             private Object before;
+
             private final org.joml.Vector3f offset = new org.joml.Vector3f();
             private final org.joml.Vector3f rotation = new org.joml.Vector3f();
             private final org.joml.Vector3f scale = new org.joml.Vector3f();
@@ -602,26 +631,31 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
             public void ended() {
                 Object was = before;
                 before = null;
-                if (was == null || (offset.equals(placed.locationOffset()) && rotation.equals(placed.rotationOffset())
-                        && scale.equals(placed.scale()))) {
-                    return;   // a click, not a drag
+                if (was == null
+                        || (offset.equals(placed.locationOffset())
+                                && rotation.equals(placed.rotationOffset())
+                                && scale.equals(placed.scale()))) {
+                    return; // a click, not a drag
                 }
                 Object after = snapshot(document);
-                ctx.pushApplied("es.clip.edit.notify", () -> undoRestore(ctx, document, after),
+                ctx.pushApplied(
+                        "es.clip.edit.notify",
+                        () -> undoRestore(ctx, document, after),
                         () -> undoRestore(ctx, document, was));
             }
         });
     }
 
     /** Every bone field under {@code element}, wherever the type's configurator put it. */
-    private static List<com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator> boneRows(UIElement element) {
+    private static List<com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator> boneRows(
+            UIElement element) {
         List<com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator> found = new ArrayList<>();
         collectBoneRows(element, found);
         return found;
     }
 
-    private static void collectBoneRows(UIElement element,
-                                        List<com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator> out) {
+    private static void collectBoneRows(
+            UIElement element, List<com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator> out) {
         if (element instanceof com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator row) {
             out.add(row);
         }
@@ -633,10 +667,12 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
     /** Persona's "Advanced" expander on the notify: {@code bShouldFireInEditor}. */
     private Configurator advancedRows(ClipTimelineContext ctx, NotifyDocument document, NotifyItem notify) {
         ConfiguratorGroup advanced = new ConfiguratorGroup("es.clip.notify.advanced", true);
-        var inEditor = new BooleanConfigurator("es.clip.notify.fire_in_editor",
+        var inEditor = new BooleanConfigurator(
+                "es.clip.notify.fire_in_editor",
                 notify::fireInEditor,
                 value -> edit(ctx, "es.clip.edit.notify", () -> document.setNotifyFireInEditor(notify, value)),
-                true, true);
+                true,
+                true);
         inEditor.setTips(Component.translatable("es.clip.notify.fire_in_editor.tips"));
         advanced.addConfigurator(inEditor);
         return advanced;
@@ -645,43 +681,59 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
     /** Persona's "Trigger Settings" — when it fires, and where ({@code AnimNotifyDetails.cpp:419-435}). */
     private Configurator triggerRows(ClipTimelineContext ctx, NotifyDocument document, NotifyItem notify) {
         ConfiguratorGroup trigger = new ConfiguratorGroup("es.clip.notify.trigger", true);
-        NumberConfigurator threshold = new NumberConfigurator("es.clip.notify.weight_threshold",
+        NumberConfigurator threshold = new NumberConfigurator(
+                "es.clip.notify.weight_threshold",
                 notify::triggerWeightThreshold,
-                value -> edit(ctx, "es.clip.edit.notify",
+                value -> edit(
+                        ctx,
+                        "es.clip.edit.notify",
                         () -> document.setNotifyWeightThreshold(notify, value.floatValue())),
-                NotifyEvent.DEFAULT_WEIGHT_THRESHOLD, true);
+                NotifyEvent.DEFAULT_WEIGHT_THRESHOLD,
+                true);
         threshold.setRange(0f, 1f);
         threshold.setTips(Component.translatable("es.clip.notify.weight_threshold.tips"));
         trigger.addConfigurator(threshold);
         if (!notify.isState()) {
             // a state never rolls (AnimNotifyQueue.cpp:48); Persona hides the row for one too
-            NumberConfigurator chance = new NumberConfigurator("es.clip.notify.chance",
-                    notify::triggerChance, value -> edit(ctx, "es.clip.edit.notify",
-                            () -> document.setNotifyChance(notify, value.floatValue())),
-                    1f, true);
+            NumberConfigurator chance = new NumberConfigurator(
+                    "es.clip.notify.chance",
+                    notify::triggerChance,
+                    value -> edit(
+                            ctx, "es.clip.edit.notify", () -> document.setNotifyChance(notify, value.floatValue())),
+                    1f,
+                    true);
             chance.setRange(0f, 1f);
             chance.setTips(Component.translatable("es.clip.notify.chance.tips"));
             trigger.addConfigurator(chance);
         }
-        var dedicated = new BooleanConfigurator("es.clip.notify.dedicated_server",
+        var dedicated = new BooleanConfigurator(
+                "es.clip.notify.dedicated_server",
                 notify::triggerOnDedicatedServer,
                 value -> edit(ctx, "es.clip.edit.notify", () -> document.setNotifyDedicatedServer(notify, value)),
-                true, true);
+                true,
+                true);
         dedicated.setTips(Component.translatable("es.clip.notify.dedicated_server.tips"));
         trigger.addConfigurator(dedicated);
-        var follower = new BooleanConfigurator("es.clip.notify.follower",
+        var follower = new BooleanConfigurator(
+                "es.clip.notify.follower",
                 notify::triggerOnFollower,
                 value -> edit(ctx, "es.clip.edit.notify", () -> document.setNotifyFollower(notify, value)),
-                false, true);
+                false,
+                true);
         follower.setTips(Component.translatable("es.clip.notify.follower.tips"));
         trigger.addConfigurator(follower);
         if (document.notifySource() == NotifySource.MONTAGE && !notify.type().isNativeBranchingPoint()) {
             // montage only, and not for a type that always is one: Unreal's MontageTickType
-            var branching = new BooleanConfigurator("es.clip.notify.branching_point",
+            var branching = new BooleanConfigurator(
+                    "es.clip.notify.branching_point",
                     () -> notify.tickType() == NotifyTickType.BRANCHING_POINT,
-                    value -> edit(ctx, "es.clip.edit.notify", () -> document.setNotifyTickType(notify,
-                            value ? NotifyTickType.BRANCHING_POINT : NotifyTickType.QUEUED)),
-                    false, true);
+                    value -> edit(
+                            ctx,
+                            "es.clip.edit.notify",
+                            () -> document.setNotifyTickType(
+                                    notify, value ? NotifyTickType.BRANCHING_POINT : NotifyTickType.QUEUED)),
+                    false,
+                    true);
             branching.setTips(Component.translatable("es.clip.notify.branching_point.tips"));
             trigger.addConfigurator(branching);
         }
@@ -727,8 +779,7 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
      * sidesteps the object-identity trap the previous version fell into: an undo that re-created a
      * notify left every other history entry pointing at an object the document no longer held.
      */
-    private record NotifySnapshot(List<NotifyItem> notifies, List<String> tracks) {
-    }
+    private record NotifySnapshot(List<NotifyItem> notifies, List<String> tracks) {}
 
     @Override
     protected Object snapshot(TimelineDocument document) {
@@ -770,14 +821,19 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
     private static boolean sameSnapshot(Object a, Object b) {
         NotifySnapshot x = (NotifySnapshot) a;
         NotifySnapshot y = (NotifySnapshot) b;
-        if (!x.tracks().equals(y.tracks()) || x.notifies().size() != y.notifies().size()) {
+        if (!x.tracks().equals(y.tracks())
+                || x.notifies().size() != y.notifies().size()) {
             return false;
         }
         for (int i = 0; i < x.notifies().size(); i++) {
             NotifyItem p = x.notifies().get(i);
             NotifyItem q = y.notifies().get(i);
-            if (p.id() != q.id() || p.track() != q.track() || p.time() != q.time() || p.duration() != q.duration()
-                    || !NotifyCodec.write(p.toEvent(Float.MAX_VALUE)).equals(NotifyCodec.write(q.toEvent(Float.MAX_VALUE)))) {
+            if (p.id() != q.id()
+                    || p.track() != q.track()
+                    || p.time() != q.time()
+                    || p.duration() != q.duration()
+                    || !NotifyCodec.write(p.toEvent(Float.MAX_VALUE))
+                            .equals(NotifyCodec.write(q.toEvent(Float.MAX_VALUE)))) {
                 return false;
             }
         }

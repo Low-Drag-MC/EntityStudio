@@ -27,13 +27,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEventDispatcher;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.io.File;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A curve field's row</b> (doc 53) — what every {@link RichCurve} shows in Details: the curve held right here, edited in
@@ -57,11 +56,11 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
 
     /** Unreal's {@code DEFAULT_WINDOW_SIZE}, the pop-out's. */
     private static final float WINDOW_WIDTH = 800;
+
     private static final float WINDOW_HEIGHT = 500;
 
     /** One gesture of this row's editors: its changes are one undo step. */
-    private record EditStep(CurveFieldConfigurator row, int gesture) {
-    }
+    private record EditStep(CurveFieldConfigurator row, int gesture) {}
 
     /** Counts the gestures of the row's editors — the plot, the window, a load or a drop. */
     private int gesture;
@@ -73,8 +72,10 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
     public final Button loadButton = new Button();
     public final Button saveButton = new Button();
     public final Button editorButton = new Button();
+
     @Nullable
     private Dialog window;
+
     private boolean droppable;
 
     public CurveFieldConfigurator(String name, Supplier<RichCurve> getter, Consumer<RichCurve> setter) {
@@ -85,15 +86,21 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
 
         iconButton(loadButton, "es_curve_field_load", Icons.IMPORT, "es.curve.load.tips", this::openLoadMenu);
         iconButton(saveButton, "es_curve_field_save", Icons.SAVE, "es.curve.save.tips", e -> saveToLibrary());
-        iconButton(editorButton, "es_curve_field_open", Icons.WINDOW_MAXIMIZE, "es.curve.open_editor.tips",
+        iconButton(
+                editorButton,
+                "es_curve_field_open",
+                Icons.WINDOW_MAXIMIZE,
+                "es.curve.open_editor.tips",
                 e -> openEditorWindow(e.x, e.y));
         UIElement buttons = new UIElement();
         buttons.layout(layout -> layout.flexDirection(FlexDirection.ROW).gapAll(2));
         buttons.addChildren(loadButton, saveButton, editorButton);
         inlineContainer.addChild(buttons);
 
-        // Unreal's ViewMinInput / ViewMaxInput 0 → 5, HideUI false; its desired 300 × 150 kept as a shape — half as tall as
-        // wide, at most 150 — and not its min width 200: a transition's Inspector is narrower than that, and a plot wider
+        // Unreal's ViewMinInput / ViewMaxInput 0 → 5, HideUI false; its desired 300 × 150 kept as a shape — half as
+        // tall as
+        // wide, at most 150 — and not its min width 200: a transition's Inspector is narrower than that, and a plot
+        // wider
         // than its panel hid its own right end, a blend's last key
         curveEditor = new InlineCurveEditor(owner(), 0.0f, 5.0f, false, null, null);
         curveEditor.setId("es_curve_field_editor");
@@ -113,18 +120,23 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
             curveEditor.endTyping();
             closeWindow();
         });
-        // ⚠️ capturing: LDLib2 sends a drag's enter and leave to the hovered element alone, with no bubbling — a listener on
+        // ⚠️ capturing: LDLib2 sends a drag's enter and leave to the hovered element alone, with no bubbling — a
+        // listener on
         // the row itself would hear only its few pixels of padding, never the plot or the name
         addEventListener(UIEvents.DRAG_ENTER, this::onDragEnter, true);
-        addEventListener(UIEvents.DRAG_LEAVE, e -> {
-            if (e.relatedTarget != this && !isAncestorOf(e.relatedTarget)) {
-                showDroppable(false);
-            }
-        }, true);
+        addEventListener(
+                UIEvents.DRAG_LEAVE,
+                e -> {
+                    if (e.relatedTarget != this && !isAncestorOf(e.relatedTarget)) {
+                        showDroppable(false);
+                    }
+                },
+                true);
         addEventListener(UIEvents.DRAG_PERFORM, this::onDragPerform);
     }
 
-    private static void iconButton(Button button, String id, IGuiTexture icon, String tipsKey, Consumer<UIEvent> onClick) {
+    private static void iconButton(
+            Button button, String id, IGuiTexture icon, String tipsKey, Consumer<UIEvent> onClick) {
         button.setId(id);
         button.noText().buttonStyle(style -> {
             style.baseTexture(icon);
@@ -206,7 +218,8 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
 
     /** The library's curves under the Load button: the presets in their own menu, then the saved curves. */
     private void openLoadMenu(UIEvent event) {
-        List<ResourceInstance.ResourceEntry<CurveFloat>> entries = AssetLookup.listResourceEntries(CurveResource.INSTANCE);
+        List<ResourceInstance.ResourceEntry<CurveFloat>> entries =
+                AssetLookup.listResourceEntries(CurveResource.INSTANCE);
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
         menu.branch(Icons.CURVE, Component.translatable("es.curve.presets"), presets -> {
             for (ResourceInstance.ResourceEntry<CurveFloat> entry : entries) {
@@ -281,47 +294,64 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
         }
         String suffix = CurveResource.INSTANCE.getFileExtension();
         FileResourceProvider<CurveFloat> library = ResourceFolders.library(CurveResource.INSTANCE);
-        File first = new File(library != null ? library.resourceLocation : ResourceFolders.root(), displayName.replace(' ', '_'));
-        Dialog.showFileDialog("es.curve.save.title", LDLib2.getAssetsDir(), false, first, Dialog.suffixFilter(suffix),
-                picked -> {
-                    if (picked == null || picked.isDirectory()) {
-                        return;
-                    }
-                    File file = picked.getName().endsWith(suffix) ? picked
-                            : new File(picked.getParentFile(), picked.getName() + suffix);
-                    if (file.exists()) {
-                        Dialog.showNotification("es.curve.save.title", "es.curve.save.taken", null).show(editor);
-                        return;
-                    }
-                    var listed = ResourceFolders.find(CurveResource.INSTANCE, file.getParentFile());
-                    if (listed != null) {
-                        writeLibraryCurve(editor, listed, file, held);
-                        return;
-                    }
-                    // a folder no page lists: what is saved there would not show in the library, so it is listed or
-                    // nothing is written — asked first, as a new state tree node is
-                    Dialog.showCheckBox("es.curve.save.title", "es.curve.save.list_folder", list -> {
-                        if (list) {
-                            writeLibraryCurve(editor, ResourceFolders.at(CurveResource.INSTANCE, file.getParentFile()),
-                                    file, held);
-                        }
-                    }).show(editor);
-                }).show(editor);
+        File first = new File(
+                library != null ? library.resourceLocation : ResourceFolders.root(), displayName.replace(' ', '_'));
+        Dialog.showFileDialog(
+                        "es.curve.save.title",
+                        LDLib2.getAssetsDir(),
+                        false,
+                        first,
+                        Dialog.suffixFilter(suffix),
+                        picked -> {
+                            if (picked == null || picked.isDirectory()) {
+                                return;
+                            }
+                            File file = picked.getName().endsWith(suffix)
+                                    ? picked
+                                    : new File(picked.getParentFile(), picked.getName() + suffix);
+                            if (file.exists()) {
+                                Dialog.showNotification("es.curve.save.title", "es.curve.save.taken", null)
+                                        .show(editor);
+                                return;
+                            }
+                            var listed = ResourceFolders.find(CurveResource.INSTANCE, file.getParentFile());
+                            if (listed != null) {
+                                writeLibraryCurve(editor, listed, file, held);
+                                return;
+                            }
+                            // a folder no page lists: what is saved there would not show in the library, so it is
+                            // listed or
+                            // nothing is written — asked first, as a new state tree node is
+                            Dialog.showCheckBox("es.curve.save.title", "es.curve.save.list_folder", list -> {
+                                        if (list) {
+                                            writeLibraryCurve(
+                                                    editor,
+                                                    ResourceFolders.at(CurveResource.INSTANCE, file.getParentFile()),
+                                                    file,
+                                                    held);
+                                        }
+                                    })
+                                    .show(editor);
+                        })
+                .show(editor);
     }
 
-    private void writeLibraryCurve(Editor editor, FileResourceProvider<CurveFloat> provider, File file, RichCurve held) {
+    private void writeLibraryCurve(
+            Editor editor, FileResourceProvider<CurveFloat> provider, File file, RichCurve held) {
         CurveFloat asset = new CurveFloat();
         asset.floatCurve.set(held);
         IResourcePath path = new FilePath(file);
         if (!provider.addResource(path, asset)) {
-            Dialog.showNotification("es.curve.save.title", "es.curve.save.write_error", null).show(editor);
+            Dialog.showNotification("es.curve.save.title", "es.curve.save.write_error", null)
+                    .show(editor);
             return;
         }
         ResourcePages.refresh(editor, CurveResource.INSTANCE, provider);
         AssetLookup.invalidate();
     }
 
-    // ------------------------------------------------------------------------------------------------------------ window
+    // ------------------------------------------------------------------------------------------------------------
+    // window
 
     /** A double-click on the plot, not on its Fit buttons or key fields (they take one as two presses, as Unreal's do). */
     private void onCurveDoubleClick(UIEvent event) {
@@ -379,15 +409,18 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
         panel.layout(layout -> layout.widthPercent(100).flex(1));
         Dialog dialog = new Dialog();
         dialog.setId("es_curve_field_window");
-        dialog.setTitle(Component.translatable("es.curve.editor_window", displayName).getString());
+        dialog.setTitle(
+                Component.translatable("es.curve.editor_window", displayName).getString());
         CurveEditorPanel.addCloseButton(dialog, dialog::close).setId("es_curve_field_window_close");
         dialog.setAutoClose(false);
         dialog.allowInteraction();
         dialog.windowMode(x, y, WINDOW_WIDTH, WINDOW_HEIGHT);
         dialog.setClickOutsideClose(false);
         dialog.addContent(panel);
-        // inside the editor, not over the whole screen, so that its commands (Ctrl+Z) reach the editor at all; and a key the
-        // panel does not take goes on from this row, as if pressed in it — the view the row is in hears it first, so Ctrl+S
+        // inside the editor, not over the whole screen, so that its commands (Ctrl+Z) reach the editor at all; and a
+        // key the
+        // panel does not take goes on from this row, as if pressed in it — the view the row is in hears it first, so
+        // Ctrl+S
         // saves that view's document (the tree) and not the editor's project
         dialog.addEventListener(UIEvents.KEY_DOWN, e -> {
             UIEvent forwarded = UIEvent.create(UIEvents.KEY_DOWN);

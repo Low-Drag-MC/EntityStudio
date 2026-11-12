@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.debug.ScriptDebugSnapshot;
 import com.lowdragmc.entitystudio.core.debug.ScriptDebugSnapshot.Status;
@@ -38,6 +41,8 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import io.netty.buffer.Unpooled;
+import java.util.UUID;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -48,12 +53,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
-
-import java.util.UUID;
-import java.util.function.Consumer;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>The debugger's script reading</b> — {@link ScriptReading}: where a copy of a script stands, every variable its
@@ -72,8 +71,7 @@ public final class ScriptDebugGameTest {
     /** Long enough that Begin Play's wait is still pending whenever a test looks. */
     private static final float WAIT = 30f;
 
-    private ScriptDebugGameTest() {
-    }
+    private ScriptDebugGameTest() {}
 
     // ---- the scripts ----
 
@@ -88,8 +86,8 @@ public final class ScriptDebugGameTest {
         speed.setScope(VariableScope.EXPOSED);
         model.createVariable("hidden", float.class, 1f, VariableKind.LOCAL);
         var ticks = (VariableDeclarationModelBase) model.createVariable("ticks", float.class, 0f, VariableKind.LOCAL);
-        var weapon = (VariableDeclarationModelBase) model.createVariable("weapon", ESObject.class, null,
-                VariableKind.LOCAL);
+        var weapon =
+                (VariableDeclarationModelBase) model.createVariable("weapon", ESObject.class, null, VariableKind.LOCAL);
         weapon.setScope(VariableScope.EXPOSED);
         model.createVariable("note", String.class, note, VariableKind.LOCAL);
 
@@ -157,8 +155,8 @@ public final class ScriptDebugGameTest {
      * A body wearing the prefab, ticked a few times, handed to {@code test} with its script — the library put back
      * and the body gone afterwards, so nothing after this resolves against a library that is not its own.
      */
-    private static void withScript(GameTestHelper helper, @Nullable CompoundTag script,
-                                   Consumer<ScriptComponent> test) {
+    private static void withScript(
+            GameTestHelper helper, @Nullable CompoundTag script, Consumer<ScriptComponent> test) {
         ESAssets previous = ESAssets.server();
         StudioEntity entity = null;
         try {
@@ -206,7 +204,10 @@ public final class ScriptDebugGameTest {
             assertEq(helper, "the reading names the script", SCRIPT_REF, reading.script());
             assertEq(helper, "Begin Play has run", Status.BEGUN, reading.status());
             assertTrue(helper, "and it is switched on", reading.active());
-            assertEq(helper, "every declared variable is in it: " + reading.variables(), 5,
+            assertEq(
+                    helper,
+                    "every declared variable is in it: " + reading.variables(),
+                    5,
                     reading.variables().size());
             assertEq(helper, "and counted", 5, reading.variableCount());
 
@@ -217,12 +218,25 @@ public final class ScriptDebugGameTest {
             assertTrue(helper, "hidden is not exposed", !hidden.exposed());
             assertEq(helper, "and, set by nobody, reads its declaration's default", "1", hidden.value());
             Object ticks = runner.variable("ticks");
-            assertTrue(helper, "the graph has counted its ticks: " + ticks, ticks instanceof Number n && n.floatValue() > 0f);
-            assertEq(helper, "and the reading says what the graph set", ScriptReading.text(ticks, false),
+            assertTrue(
+                    helper,
+                    "the graph has counted its ticks: " + ticks,
+                    ticks instanceof Number n && n.floatValue() > 0f);
+            assertEq(
+                    helper,
+                    "and the reading says what the graph set",
+                    ScriptReading.text(ticks, false),
                     variable(helper, reading, "ticks").value());
-            assertEq(helper, "an object variable reads as the object's name", "sword",
+            assertEq(
+                    helper,
+                    "an object variable reads as the object's name",
+                    "sword",
                     variable(helper, reading, "weapon").value());
-            assertEq(helper, "a string as itself", "plain", variable(helper, reading, "note").value());
+            assertEq(
+                    helper,
+                    "a string as itself",
+                    "plain",
+                    variable(helper, reading, "note").value());
             helper.succeed();
         });
     }
@@ -236,11 +250,19 @@ public final class ScriptDebugGameTest {
     public static void aReadingNamesTheNodeEachWaitIsUnder(GameTestHelper helper) {
         withScript(helper, script("plain"), component -> {
             ScriptDebugSnapshot reading = ScriptReading.INSTANCE.read(component);
-            assertEq(helper, "one wait pending: " + reading.latent(), 1, reading.latent().size());
+            assertEq(
+                    helper,
+                    "one wait pending: " + reading.latent(),
+                    1,
+                    reading.latent().size());
             UUID node = UUID.fromString(reading.latent().getFirst());
-            assertTrue(helper, "the component is waiting under that node",
+            assertTrue(
+                    helper,
+                    "the component is waiting under that node",
                     component.pendingLatentNodes().contains(node));
-            assertTrue(helper, "and it is a node of the script's graph",
+            assertTrue(
+                    helper,
+                    "and it is a node of the script's graph",
                     component.resolvedRunner().graph().graphModel.getModel(node) instanceof NodeModel);
             assertEq(helper, "no task is running", 0, reading.tasks());
             assertEq(helper, "nothing was bound", 0, reading.boundEvents());
@@ -257,8 +279,8 @@ public final class ScriptDebugGameTest {
             ScriptDebugSnapshot reading = ScriptReading.INSTANCE.read(component);
             assertEq(helper, "the reading says it did not resolve", Status.UNRESOLVED, reading.status());
             assertEq(helper, "and still names what it looked for", SCRIPT_REF, reading.script());
-            assertTrue(helper, "with no variables to show", reading.variables().isEmpty()
-                    && reading.variableCount() == 0);
+            assertTrue(
+                    helper, "with no variables to show", reading.variables().isEmpty() && reading.variableCount() == 0);
             helper.succeed();
         });
     }
@@ -269,9 +291,12 @@ public final class ScriptDebugGameTest {
     public static void aScriptThatThrewSaysItFailed(GameTestHelper helper) {
         withScript(helper, throwingScript(), component -> {
             EsScriptRunner runner = component.resolvedRunner();
-            assertTrue(helper, "the fixture's script threw and its runner gave up",
-                    runner != null && runner.hasFailed());
-            assertEq(helper, "the reading says it failed", Status.FAILED,
+            assertTrue(
+                    helper, "the fixture's script threw and its runner gave up", runner != null && runner.hasFailed());
+            assertEq(
+                    helper,
+                    "the reading says it failed",
+                    Status.FAILED,
                     ScriptReading.INSTANCE.read(component).status());
             helper.succeed();
         });
@@ -282,7 +307,8 @@ public final class ScriptDebugGameTest {
     @PrefixGameTestTemplate(false)
     public static void aValueIsCutToTheWidthOfALine(GameTestHelper helper) {
         withScript(helper, script("x".repeat(200)), component -> {
-            String note = variable(helper, ScriptReading.INSTANCE.read(component), "note").value();
+            String note = variable(helper, ScriptReading.INSTANCE.read(component), "note")
+                    .value();
             assertEq(helper, "cut to the cap", ScriptDebugSnapshot.TEXT_CAP, note.length());
             assertTrue(helper, "and says it was cut: " + note, note.endsWith("…"));
             helper.succeed();
@@ -300,18 +326,20 @@ public final class ScriptDebugGameTest {
         withScript(helper, script("plain"), component -> {
             component.setVariable("speed", 5f);
             ScriptDebugSnapshot sent = ScriptReading.INSTANCE.read(component);
-            RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),
-                    helper.getLevel().registryAccess());
+            RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(
+                    Unpooled.buffer(), helper.getLevel().registryAccess());
             ScriptDebugSnapshot.STREAM_CODEC.encode(buffer, sent);
             assertEq(helper, "the reading came back whole", sent, ScriptDebugSnapshot.STREAM_CODEC.decode(buffer));
             assertEq(helper, "and nothing was left in the buffer", 0, buffer.readableBytes());
 
             ComponentAddress address = ComponentAddress.of(component);
             ComponentReport report = ComponentReadings.collect(address, component);
-            assertTrue(helper, "a script's component reading includes it — registered in ComponentReadings.bootstrap",
+            assertTrue(
+                    helper,
+                    "a script's component reading includes it — registered in ComponentReadings.bootstrap",
                     report.get(ScriptReading.INSTANCE) != null);
-            RegistryFriendlyByteBuf envelope = new RegistryFriendlyByteBuf(Unpooled.buffer(),
-                    helper.getLevel().registryAccess());
+            RegistryFriendlyByteBuf envelope = new RegistryFriendlyByteBuf(
+                    Unpooled.buffer(), helper.getLevel().registryAccess());
             ComponentReport.STREAM_CODEC.encode(envelope, report);
             assertEq(helper, "and the envelope came back whole", report, ComponentReport.STREAM_CODEC.decode(envelope));
             helper.succeed();

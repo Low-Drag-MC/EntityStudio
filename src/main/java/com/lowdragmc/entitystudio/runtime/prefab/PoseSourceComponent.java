@@ -21,17 +21,16 @@ import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4d;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
-
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 
 /**
  * What every pose-producing component shares: the rig it drives, stated rather than searched for.
@@ -67,7 +66,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     private AssetRef physicsAsset = AssetRef.EMPTY;
 
     /** UE's {@code bDisableRigidBodyAnimNode}: this body's Rigid Body nodes pass the animation through and hold nothing. */
-    @Configurable(name = "entitystudio.animation.disable_rigid_body_anim_node",
+    @Configurable(
+            name = "entitystudio.animation.disable_rigid_body_anim_node",
             tips = "entitystudio.animation.disable_rigid_body_anim_node.tips")
     private boolean disableRigidBodyAnimNode;
 
@@ -75,7 +75,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * Whether the bodies that do not simulate follow the animation, or stay where they are — Unreal's
      * {@code KinematicBonesUpdateType}.
      */
-    @Configurable(name = "entitystudio.animation.kinematic_bones_update_type",
+    @Configurable(
+            name = "entitystudio.animation.kinematic_bones_update_type",
             tips = "entitystudio.animation.kinematic_bones_update_type.tips")
     @ScriptProperty(getter = "kinematicBonesUpdateType", setter = "setKinematicBonesUpdateType")
     private PoseSourcePhysics.KinematicBonesUpdate kinematicBonesUpdateType =
@@ -85,18 +86,23 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * Whether a joint whose motor pulls toward a position aims at the angle the animation has it at each tick — so a
      * ragdoll with motors on holds the animation's pose — Unreal's {@code bUpdateJointsFromAnimation}.
      */
-    @Configurable(name = "entitystudio.animation.update_joints_from_animation",
+    @Configurable(
+            name = "entitystudio.animation.update_joints_from_animation",
             tips = "entitystudio.animation.update_joints_from_animation.tips")
     @ScriptProperty(getter = "updateJointsFromAnimation", setter = "setUpdateJointsFromAnimation")
     private boolean updateJointsFromAnimation;
 
     /** Whether radial impulses leave this body alone — Unreal's {@code bIgnoreRadialImpulse}. */
-    @Configurable(name = "entitystudio.animation.ignore_radial_impulse", tips = "entitystudio.animation.ignore_radial_impulse.tips")
+    @Configurable(
+            name = "entitystudio.animation.ignore_radial_impulse",
+            tips = "entitystudio.animation.ignore_radial_impulse.tips")
     @ScriptProperty(getter = "ignoreRadialImpulse", setter = "setIgnoreRadialImpulse")
     private boolean ignoreRadialImpulse;
 
     /** Whether radial forces leave this body alone — Unreal's {@code bIgnoreRadialForce}. */
-    @Configurable(name = "entitystudio.animation.ignore_radial_force", tips = "entitystudio.animation.ignore_radial_force.tips")
+    @Configurable(
+            name = "entitystudio.animation.ignore_radial_force",
+            tips = "entitystudio.animation.ignore_radial_force.tips")
     @ScriptProperty(getter = "ignoreRadialForce", setter = "setIgnoreRadialForce")
     private boolean ignoreRadialForce;
 
@@ -106,7 +112,9 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * body's own entity. Each body then as the physics asset says. ⚠️ Only the profile's physics: a ragdoll is in no
      * query until hits are talked over (doc 56 §20.4).
      */
-    @Configurable(name = "entitystudio.animation.collision_preset", tips = "entitystudio.animation.collision_preset.tips")
+    @Configurable(
+            name = "entitystudio.animation.collision_preset",
+            tips = "entitystudio.animation.collision_preset.tips")
     private ProfileName collisionProfile = ProfileName.of(CollisionProfiles.RAGDOLL);
 
     /**
@@ -114,7 +122,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * {@code CanCharacterStepUpOn}, its owner's answer as there ({@code SkinnedMeshComponent.cpp}): a character's ragdoll
      * goes by its body shape, which says no.
      */
-    @Configurable(name = "entitystudio.animation.can_character_step_up_on",
+    @Configurable(
+            name = "entitystudio.animation.can_character_step_up_on",
             tips = "entitystudio.animation.can_character_step_up_on.tips")
     @ScriptProperty(getter = "canCharacterStepUpOn", setter = "setCanCharacterStepUpOn")
     private CanBeCharacterBase canCharacterStepUpOn = CanBeCharacterBase.OWNER;
@@ -126,65 +135,91 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     private final transient List<RadialPush> pendingRadialForces = new ArrayList<>();
 
     /** One radial push for the Rigid Body nodes — Unreal's {@code FPendingRadialForces} — and the level tick it came in. */
-    public record RadialPush(Vector3dc origin, float radius, float strength, RadialForceComponent.Falloff falloff,
-                             boolean ignoreMass, boolean impulse, long tick) {
-    }
+    public record RadialPush(
+            Vector3dc origin,
+            float radius,
+            float strength,
+            RadialForceComponent.Falloff falloff,
+            boolean ignoreMass,
+            boolean impulse,
+            long tick) {}
 
-    private void pendRadial(Vector3dc origin, float radius, float strength, RadialForceComponent.Falloff falloff,
-                            boolean ignoreMass, boolean impulse) {
+    private void pendRadial(
+            Vector3dc origin,
+            float radius,
+            float strength,
+            RadialForceComponent.Falloff falloff,
+            boolean ignoreMass,
+            boolean impulse) {
         PrefabInstance tree = tree();
         net.minecraft.world.level.Level level = tree == null ? null : tree.level();
         if (level != null && level.isClientSide()) {
             long now = level.getGameTime();
             // ⚠️ only drawn graphs take them: a body off screen, or posed without a blueprint, would keep every one
             pendingRadialForces.removeIf(push -> now - push.tick() > 1);
-            pendingRadialForces.add(new RadialPush(new Vector3d(origin), radius, strength,
-                    falloff == null ? RadialForceComponent.Falloff.CONSTANT : falloff, ignoreMass, impulse, now));
+            pendingRadialForces.add(new RadialPush(
+                    new Vector3d(origin),
+                    radius,
+                    strength,
+                    falloff == null ? RadialForceComponent.Falloff.CONSTANT : falloff,
+                    ignoreMass,
+                    impulse,
+                    now));
         }
     }
 
     /** What a joint pulled apart hands over — Unreal's {@code FConstraintBrokenSignature}. */
-    public record ConstraintBroken(int constraintIndex, String jointName) {
-    }
+    public record ConstraintBroken(int constraintIndex, String jointName) {}
 
     /**
      * <b>A joint broke</b> — Unreal's {@code OnConstraintBroken}: pulled past its breaking force or torque, it let its two
      * bodies go. The asset's constraint index, as {@code Find Constraint Bone Name} takes it, and its joint name. Not for a
      * joint broken on purpose ({@code Break Constraint}), as in Unreal. Where the bodies run.
      */
-    public static final ESEvent<PoseSourceComponent, ConstraintBroken> ON_CONSTRAINT_BROKEN = ESEvent
-            .builder("entitystudio:pose_source/constraint_broken", "es.event.pose_source.constraint_broken",
-                    PoseSourceComponent.class, ConstraintBroken.class)
+    public static final ESEvent<PoseSourceComponent, ConstraintBroken> ON_CONSTRAINT_BROKEN = ESEvent.builder(
+                    "entitystudio:pose_source/constraint_broken",
+                    "es.event.pose_source.constraint_broken",
+                    PoseSourceComponent.class,
+                    ConstraintBroken.class)
             .docs("es.event.pose_source.constraint_broken")
             .category("es.event.category.physics")
             .providedBy("es.event.provider.pose_source")
             .side(ESEvent.Side.BOTH)
             .delegate(source -> source.constraintBroken)
             .locator(ESEventLocators.inTree(PoseSourceComponent.class))
-            .param("constraintIndex", Integer.class, "es.event.param.constraint_index", ConstraintBroken::constraintIndex)
+            .param(
+                    "constraintIndex",
+                    Integer.class,
+                    "es.event.param.constraint_index",
+                    ConstraintBroken::constraintIndex)
             .param("jointName", String.class, "es.event.param.joint_name", ConstraintBroken::jointName)
             .build();
 
     private final transient MulticastDelegate<ConstraintBroken> constraintBroken = new MulticastDelegate<>();
 
     /** What a joint that stays bent hands over — Unreal's {@code FPlasticDeformationEventSignature}, and its joint name. */
-    public record PlasticDeformation(int constraintIndex, String jointName) {
-    }
+    public record PlasticDeformation(int constraintIndex, String jointName) {}
 
     /**
      * <b>A joint stayed bent</b> — Unreal's {@code OnPlasticDeformation}: bent past its plasticity threshold, its drive now
      * pulls toward where it is. The asset's constraint index and its joint name. Where the bodies run.
      */
-    public static final ESEvent<PoseSourceComponent, PlasticDeformation> ON_PLASTIC_DEFORMATION = ESEvent
-            .builder("entitystudio:pose_source/plastic_deformation", "es.event.pose_source.plastic_deformation",
-                    PoseSourceComponent.class, PlasticDeformation.class)
+    public static final ESEvent<PoseSourceComponent, PlasticDeformation> ON_PLASTIC_DEFORMATION = ESEvent.builder(
+                    "entitystudio:pose_source/plastic_deformation",
+                    "es.event.pose_source.plastic_deformation",
+                    PoseSourceComponent.class,
+                    PlasticDeformation.class)
             .docs("es.event.pose_source.plastic_deformation")
             .category("es.event.category.physics")
             .providedBy("es.event.provider.pose_source")
             .side(ESEvent.Side.BOTH)
             .delegate(source -> source.plasticDeformation)
             .locator(ESEventLocators.inTree(PoseSourceComponent.class))
-            .param("constraintIndex", Integer.class, "es.event.param.constraint_index", PlasticDeformation::constraintIndex)
+            .param(
+                    "constraintIndex",
+                    Integer.class,
+                    "es.event.param.constraint_index",
+                    PlasticDeformation::constraintIndex)
             .param("jointName", String.class, "es.event.param.joint_name", PlasticDeformation::jointName)
             .build();
 
@@ -273,8 +308,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @param forceReInit     the bodies made again even when it is the one they are made from
      */
     @ScriptCallable(category = "es_physics")
-    public void setPhysicsAsset(@ScriptPin(kind = "asset:" + ESAssetKinds.PHYSICS_ASSET_ID) String newPhysicsAsset,
-                                boolean forceReInit) {
+    public void setPhysicsAsset(
+            @ScriptPin(kind = "asset:" + ESAssetKinds.PHYSICS_ASSET_ID) String newPhysicsAsset, boolean forceReInit) {
         AssetRef ref = AssetRef.of(newPhysicsAsset == null ? null : newPhysicsAsset.strip());
         if (!ref.equals(physicsAsset) || forceReInit) {
             physicsAsset = ref;
@@ -289,7 +324,9 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * bodies that follow the animation again is yanked as they go back to standing. Unreal's {@code RecreatePhysicsState},
      * which Unreal leaves to C++ — its blueprints set the same physics asset again with Force Re Init.
      */
-    @ScriptCallable(category = "es_physics", keywords = {"reset physics", "term", "force re init"})
+    @ScriptCallable(
+            category = "es_physics",
+            keywords = {"reset physics", "term", "force re init"})
     public void recreatePhysicsState() {
         physics.term();
     }
@@ -366,8 +403,11 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         }
         String id = profile.strip();
         if (CollisionProfiles.get(id) == null) {
-            WarnOnce.warn("pose-source-profile-" + id, "[es] collision profile '{}' is not found — the bodies keep "
-                    + "their profile. Registered: {}", id, CollisionProfiles.ids());
+            WarnOnce.warn(
+                    "pose-source-profile-" + id,
+                    "[es] collision profile '{}' is not found — the bodies keep " + "their profile. Registered: {}",
+                    id,
+                    CollisionProfiles.ids());
             return;
         }
         collisionProfile = ProfileName.of(id);
@@ -435,7 +475,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
     // ---- the physics, as scripts call it: Unreal's skeletal mesh component's (doc 56 §20, 5b) -----------------------
     // ⚠️ A bone left blank is Unreal's None: the root body for one body, every body for "all below" with Include Self.
-    // Each makes the bodies in the level if they are not yet; outside a level (the editor's document) none does anything.
+    // Each makes the bodies in the level if they are not yet; outside a level (the editor's document) none does
+    // anything.
 
     @Nullable
     private static String none(@Nullable String bone) {
@@ -489,8 +530,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @param includeSelf the bone's own body too
      */
     @ScriptCallable(category = "es_physics")
-    public void setAllBodiesBelowSimulatePhysics(String boneName, boolean newSimulate,
-                                                 @ScriptPin(defaultValue = "true") boolean includeSelf) {
+    public void setAllBodiesBelowSimulatePhysics(
+            String boneName, boolean newSimulate, @ScriptPin(defaultValue = "true") boolean includeSelf) {
         PoseSourcePhysics p = physicsInLevel();
         if (p != null) {
             p.setAllBodiesBelowSimulatePhysics(none(boneName), newSimulate, includeSelf);
@@ -572,11 +613,15 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @param includeSelf           the bone's own body too
      */
     @ScriptCallable(category = "es_physics")
-    public void setAllBodiesBelowPhysicsBlendWeight(String boneName, float physicsBlendWeight, boolean skipCustomPhysicsType,
-                                                    @ScriptPin(defaultValue = "true") boolean includeSelf) {
+    public void setAllBodiesBelowPhysicsBlendWeight(
+            String boneName,
+            float physicsBlendWeight,
+            boolean skipCustomPhysicsType,
+            @ScriptPin(defaultValue = "true") boolean includeSelf) {
         PoseSourcePhysics p = physicsInLevel();
         if (p != null) {
-            p.setAllBodiesBelowPhysicsBlendWeight(none(boneName), physicsBlendWeight, skipCustomPhysicsType, includeSelf);
+            p.setAllBodiesBelowPhysicsBlendWeight(
+                    none(boneName), physicsBlendWeight, skipCustomPhysicsType, includeSelf);
         }
     }
 
@@ -589,8 +634,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @param skipCustomPhysicsType leave the asset's Simulated and Kinematic bodies as they are
      */
     @ScriptCallable(category = "es_physics")
-    public void accumulateAllBodiesBelowPhysicsBlendWeight(String boneName, float addPhysicsBlendWeight,
-                                                           boolean skipCustomPhysicsType) {
+    public void accumulateAllBodiesBelowPhysicsBlendWeight(
+            String boneName, float addPhysicsBlendWeight, boolean skipCustomPhysicsType) {
         PoseSourcePhysics p = physicsInLevel();
         if (p != null) {
             p.accumulateAllBodiesBelowPhysicsBlendWeight(none(boneName), addPhysicsBlendWeight, skipCustomPhysicsType);
@@ -607,8 +652,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @param includeSelf the bone's own body too
      */
     @ScriptCallable(category = "es_physics")
-    public void setAllBodiesBelowPhysicsDisabled(String boneName, boolean disabled,
-                                                 @ScriptPin(defaultValue = "true") boolean includeSelf) {
+    public void setAllBodiesBelowPhysicsDisabled(
+            String boneName, boolean disabled, @ScriptPin(defaultValue = "true") boolean includeSelf) {
         PoseSourcePhysics p = physicsInLevel();
         if (p != null) {
             p.setAllBodiesBelowPhysicsDisabled(none(boneName), disabled, includeSelf);
@@ -686,8 +731,11 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @param includeSelf the bone's own body too
      */
     @ScriptCallable(category = "es_physics")
-    public void addImpulseToAllBodiesBelow(Vector3f impulse, String boneName, boolean velChange,
-                                           @ScriptPin(defaultValue = "true") boolean includeSelf) {
+    public void addImpulseToAllBodiesBelow(
+            Vector3f impulse,
+            String boneName,
+            boolean velChange,
+            @ScriptPin(defaultValue = "true") boolean includeSelf) {
         PoseSourcePhysics p = physicsInLevel();
         if (p != null) {
             p.addImpulseToAllBodiesBelow(impulse, none(boneName), velChange, includeSelf);
@@ -780,8 +828,11 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @param includeSelf the bone's own body too
      */
     @ScriptCallable(category = "es_physics")
-    public void addForceToAllBodiesBelow(@ScriptPin(name = "Force") Vector3f force, String boneName, boolean accelChange,
-                                         @ScriptPin(defaultValue = "true") boolean includeSelf) {
+    public void addForceToAllBodiesBelow(
+            @ScriptPin(name = "Force") Vector3f force,
+            String boneName,
+            boolean accelChange,
+            @ScriptPin(defaultValue = "true") boolean includeSelf) {
         PoseSourcePhysics p = physicsInLevel();
         if (p != null) {
             p.addForceToAllBodiesBelow(force, none(boneName), accelChange, includeSelf);
@@ -827,8 +878,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @param velChange the strength is a change of speed for each body, its mass left out
      */
     @ScriptCallable(category = "es_physics")
-    public void addRadialImpulse(Vector3d origin, float radius, float strength, RadialForceComponent.Falloff falloff,
-                                 boolean velChange) {
+    public void addRadialImpulse(
+            Vector3d origin, float radius, float strength, RadialForceComponent.Falloff falloff, boolean velChange) {
         if (ignoreRadialImpulse || origin == null) {
             return;
         }
@@ -850,8 +901,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @param accelChange the strength is an acceleration for each body, its mass left out
      */
     @ScriptCallable(category = "es_physics")
-    public void addRadialForce(Vector3d origin, float radius, float strength, RadialForceComponent.Falloff falloff,
-                               boolean accelChange) {
+    public void addRadialForce(
+            Vector3d origin, float radius, float strength, RadialForceComponent.Falloff falloff, boolean accelChange) {
         if (ignoreRadialForce || origin == null) {
             return;
         }
@@ -921,8 +972,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @param includeSelf    the bone's own body too
      */
     @ScriptCallable(category = "es_physics")
-    public void setAllBodiesBelowLinearVelocity(String boneName, Vector3f linearVelocity,
-                                                @ScriptPin(defaultValue = "true") boolean includeSelf) {
+    public void setAllBodiesBelowLinearVelocity(
+            String boneName, Vector3f linearVelocity, @ScriptPin(defaultValue = "true") boolean includeSelf) {
         PoseSourcePhysics p = physicsInLevel();
         if (p != null) {
             p.setAllBodiesBelowLinearVelocity(none(boneName), linearVelocity, includeSelf);
@@ -1120,8 +1171,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @param includeSelf   the bone's own body too
      */
     @ScriptCallable(category = "es_physics")
-    public void setEnableGravityOnAllBodiesBelow(boolean enableGravity, String boneName,
-                                                 @ScriptPin(defaultValue = "true") boolean includeSelf) {
+    public void setEnableGravityOnAllBodiesBelow(
+            boolean enableGravity, String boneName, @ScriptPin(defaultValue = "true") boolean includeSelf) {
         PoseSourcePhysics p = physicsInLevel();
         if (p != null) {
             p.setEnableGravityOnAllBodiesBelow(enableGravity, none(boneName), includeSelf);
@@ -1223,8 +1274,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @param overrideMass whether it weighs that, or what its shapes make it
      */
     @ScriptCallable(category = "es_physics")
-    public void setMassOverrideInKg(String boneName, @ScriptPin(defaultValue = "1") float massInKg,
-                                    @ScriptPin(defaultValue = "true") boolean overrideMass) {
+    public void setMassOverrideInKg(
+            String boneName,
+            @ScriptPin(defaultValue = "1") float massInKg,
+            @ScriptPin(defaultValue = "true") boolean overrideMass) {
         PoseSourcePhysics p = physicsInLevel();
         if (p != null) {
             p.setMassOverrideInKg(none(boneName), massInKg, overrideMass);
@@ -1287,11 +1340,14 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @param newPhysMaterial the physical material; none for each body's own
      */
     @ScriptCallable(category = "es_physics")
-    public void setPhysMaterialOverride(@ScriptPin(kind = "asset:" + ESAssetKinds.PHYSICAL_MATERIAL_ID) String newPhysMaterial) {
+    public void setPhysMaterialOverride(
+            @ScriptPin(kind = "asset:" + ESAssetKinds.PHYSICAL_MATERIAL_ID) String newPhysMaterial) {
         PoseSourcePhysics p = physicsInLevel();
         if (p != null) {
-            p.setPhysMaterialOverride(newPhysMaterial == null || newPhysMaterial.isBlank() ? null
-                    : assets().get(ESAssetKinds.PHYSICAL_MATERIAL, newPhysMaterial));
+            p.setPhysMaterialOverride(
+                    newPhysMaterial == null || newPhysMaterial.isBlank()
+                            ? null
+                            : assets().get(ESAssetKinds.PHYSICAL_MATERIAL, newPhysMaterial));
         }
     }
 
@@ -1303,8 +1359,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @param defaultIfNotFound a joint the profile does not have goes back to its default, rather than stay as it is
      */
     @ScriptCallable(category = "es_physics")
-    public void setConstraintProfile(String jointName, @ScriptPin(name = "Profile Name") String profileName,
-                                     boolean defaultIfNotFound) {
+    public void setConstraintProfile(
+            String jointName, @ScriptPin(name = "Profile Name") String profileName, boolean defaultIfNotFound) {
         PoseSourcePhysics p = physicsInLevel();
         if (p != null) {
             p.setConstraintProfile(jointName, none(profileName), defaultIfNotFound);
@@ -1319,7 +1375,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @param defaultIfNotFound a joint the profile does not have goes back to its default, rather than stay as it is
      */
     @ScriptCallable(category = "es_physics")
-    public void setConstraintProfileForAll(@ScriptPin(name = "Profile Name") String profileName, boolean defaultIfNotFound) {
+    public void setConstraintProfileForAll(
+            @ScriptPin(name = "Profile Name") String profileName, boolean defaultIfNotFound) {
         PoseSourcePhysics p = physicsInLevel();
         if (p != null) {
             p.setConstraintProfileForAll(none(profileName), defaultIfNotFound);
@@ -1365,7 +1422,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @param swing2LimitAngle  degrees
      */
     @ScriptCallable(category = "es_physics")
-    public void setAngularLimits(String boneName, float swing1LimitAngle, float twistLimitAngle, float swing2LimitAngle) {
+    public void setAngularLimits(
+            String boneName, float swing1LimitAngle, float twistLimitAngle, float swing2LimitAngle) {
         PoseSourcePhysics p = physicsInLevel();
         if (p != null && none(boneName) != null) {
             p.setAngularLimits(boneName, swing1LimitAngle, twistLimitAngle, swing2LimitAngle);
@@ -1380,9 +1438,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @param swing2Angle the second swing, degrees
      */
     @ScriptStruct
-    public record JointAnglesInDegrees(@ScriptProperty float swing1Angle, @ScriptProperty float twistAngle,
-                                       @ScriptProperty float swing2Angle) {
-    }
+    public record JointAnglesInDegrees(
+            @ScriptProperty float swing1Angle, @ScriptProperty float twistAngle, @ScriptProperty float swing2Angle) {}
 
     /**
      * A joint's angles now, as its limits measure them, degrees; all 0 for none or a broken one. Unreal's
@@ -1397,8 +1454,9 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         if (none(boneName) == null || !physics.currentJointAngles(boneName, angles)) {
             return new JointAnglesInDegrees(0, 0, 0);
         }
-        return new JointAnglesInDegrees((float) Math.toDegrees(angles.swing1), (float) Math.toDegrees(angles.twist),
-                (float) Math.toDegrees(angles.swing2));
+        return new JointAnglesInDegrees(
+                (float) Math.toDegrees(angles.swing1), (float) Math.toDegrees(angles.twist), (float)
+                        Math.toDegrees(angles.swing2));
     }
 
     /**
@@ -1410,8 +1468,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @param skipCustomPhysicsType leave the joints of the asset's Simulated and Kinematic bodies as they are
      */
     @ScriptCallable(category = "es_physics")
-    public void setAllMotorsAngularPositionDrive(boolean enableSwingDrive, boolean enableTwistDrive,
-                                                 boolean skipCustomPhysicsType) {
+    public void setAllMotorsAngularPositionDrive(
+            boolean enableSwingDrive, boolean enableTwistDrive, boolean skipCustomPhysicsType) {
         PoseSourcePhysics p = physicsInLevel();
         if (p != null) {
             p.setAllMotorsAngularPositionDrive(enableSwingDrive, enableTwistDrive, skipCustomPhysicsType);
@@ -1427,8 +1485,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @param skipCustomPhysicsType leave the joints of the asset's Simulated and Kinematic bodies as they are
      */
     @ScriptCallable(category = "es_physics")
-    public void setAllMotorsAngularVelocityDrive(boolean enableSwingDrive, boolean enableTwistDrive,
-                                                 boolean skipCustomPhysicsType) {
+    public void setAllMotorsAngularVelocityDrive(
+            boolean enableSwingDrive, boolean enableTwistDrive, boolean skipCustomPhysicsType) {
         PoseSourcePhysics p = physicsInLevel();
         if (p != null) {
             p.setAllMotorsAngularVelocityDrive(enableSwingDrive, enableTwistDrive, skipCustomPhysicsType);
@@ -1462,7 +1520,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     public com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot snapshotPose() {
         Skeleton skeleton = poseSkeleton();
         ModelPose pose = modelPose();
-        return skeleton == null || pose == null ? com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot.INVALID
+        return skeleton == null || pose == null
+                ? com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot.INVALID
                 : com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot.of("", skeleton, pose);
     }
 
@@ -1546,15 +1605,17 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     public PoseSourcePhysics physicsInLevel() {
         PrefabInstance tree = tree();
         net.minecraft.world.level.Level level = tree == null ? null : tree.level();
-        com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene scene = level == null ? null
-                : com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene.of(level);
+        com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene scene =
+                level == null ? null : com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene.of(level);
         if (scene == null) {
             return null;
         }
         ESAssets assets = assets();
         physics.setScene(scene);
-        physics.setPhysicsAsset(physicsAsset.isEmpty() ? null : assets.get(ESAssetKinds.PHYSICS_ASSET, physicsAsset.ref()));
-        physics.setMaterials(ref -> ref == null || ref.isEmpty() ? null : assets.get(ESAssetKinds.PHYSICAL_MATERIAL, ref));
+        physics.setPhysicsAsset(
+                physicsAsset.isEmpty() ? null : assets.get(ESAssetKinds.PHYSICS_ASSET, physicsAsset.ref()));
+        physics.setMaterials(
+                ref -> ref == null || ref.isEmpty() ? null : assets.get(ESAssetKinds.PHYSICAL_MATERIAL, ref));
         return physics;
     }
 
@@ -1578,8 +1639,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
             return;
         }
         PrefabInstance tree = tree();
-        net.minecraft.world.phys.Vec3 origin = tree == null ? net.minecraft.world.phys.Vec3.ZERO
-                : tree.levelOrigin(partialTicks);
+        net.minecraft.world.phys.Vec3 origin =
+                tree == null ? net.minecraft.world.phys.Vec3.ZERO : tree.levelOrigin(partialTicks);
         dest.set(root.levelMatrix(new org.joml.Matrix4f(), partialTicks, origin.x, origin.y, origin.z));
         dest.m30(dest.m30() + origin.x).m31(dest.m31() + origin.y).m32(dest.m32() + origin.z);
     }
@@ -1608,8 +1669,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /** The pose drawn was just changed by the physics: a source counting its poses counts it. */
-    protected void onPhysicsPose() {
-    }
+    protected void onPhysicsPose() {}
 
     /** Points every bound object at this component's pose. Called when the pose is (re)built. */
     protected void bindBones() {

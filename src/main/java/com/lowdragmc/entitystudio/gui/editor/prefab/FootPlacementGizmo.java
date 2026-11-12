@@ -6,13 +6,12 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.FootPlacementOutline;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.client.utils.RenderBufferUtils;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>What Foot Placement did to each foot</b> — Unreal's {@code DrawDebug}
@@ -51,14 +50,14 @@ public class FootPlacementGizmo implements IComponentGizmo<AnimationBlueprintCom
             // has to be able to read them on a body standing on a real slab, and two copies of the
             // geometry would have drifted the first time either was touched.
             FootPlacementOutline.edges(node, bound, (part, line) -> {
-                List<Pair<Vector3f, Vector3f>> into = switch (part) {
-                    case FK -> fk;
-                    case PLANTED -> planted;
-                    case REPLANTED -> replanted;
-                    case UNPLANTED -> unplanted;
-                };
-                into.add(new Pair<>(new Vector3f(line[0], line[1], line[2]),
-                        new Vector3f(line[3], line[4], line[5])));
+                List<Pair<Vector3f, Vector3f>> into =
+                        switch (part) {
+                            case FK -> fk;
+                            case PLANTED -> planted;
+                            case REPLANTED -> replanted;
+                            case UNPLANTED -> unplanted;
+                        };
+                into.add(new Pair<>(new Vector3f(line[0], line[1], line[2]), new Vector3f(line[3], line[4], line[5])));
             });
         }
         if (fk.isEmpty()) {

@@ -1,5 +1,14 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprintUnresolved;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.montageSlotBlueprint;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
@@ -47,6 +56,8 @@ import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -57,18 +68,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprintUnresolved;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.montageSlotBlueprint;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 
 /**
  * <b>The ability tasks doc 33 §37.1 adds (37a1)</b> — tasks that tick, tasks that wait on the body, and Unreal 5.8's
@@ -86,12 +85,11 @@ public final class AbilityWaitTasksGameTest {
     private static final String SCRIPT_REF = "estest:wait_tasks_script";
 
     static {
-        AttributeSets.define(AttributeSetDef.of(SET, AttributeDef.atLeast(HP, 0f, 0f),
-                AttributeDef.atLeast(HP_MAX, 0f, 0f)));
+        AttributeSets.define(
+                AttributeSetDef.of(SET, AttributeDef.atLeast(HP, 0f, 0f), AttributeDef.atLeast(HP_MAX, 0f, 0f)));
     }
 
-    private AbilityWaitTasksGameTest() {
-    }
+    private AbilityWaitTasksGameTest() {}
 
     /**
      * What a test graph calls to write down what reached it — a fixture, as {@code AbilitySurfaceGameTest.Probes} is.
@@ -100,8 +98,7 @@ public final class AbilityWaitTasksGameTest {
     public static final class Probes {
         static final List<String> seen = new ArrayList<>();
 
-        private Probes() {
-        }
+        private Probes() {}
 
         /** Writes down {@code label} and {@code value}. */
         @ScriptCallable
@@ -114,8 +111,8 @@ public final class AbilityWaitTasksGameTest {
 
     /** A pig with an ability system holding {@link #SET}, whose timers tick as it does. */
     private static AbilitySystemComponent body(Pig pig) {
-        var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), clipLibrary(ref -> null, ref -> null),
-                root -> {
+        var component = giveBlueprintUnresolved(
+                pig, montageSlotBlueprint("idle"), clipLibrary(ref -> null, ref -> null), root -> {
                     AbilitySystemComponent system = new AbilitySystemComponent();
                     system.setAttributeSets(List.of(SET));
                     root.addComponent(system);
@@ -147,8 +144,7 @@ public final class AbilityWaitTasksGameTest {
      * as the class loads is gone from the registry by the time a test runs.
      */
     private static AbilityDef idle() {
-        return GameplayAbilities.define("estest:wait_tasks_idle", AbilitySettings.NONE, () -> run -> {
-        });
+        return GameplayAbilities.define("estest:wait_tasks_idle", AbilitySettings.NONE, () -> run -> {});
     }
 
     /** {@link #idle}, running on {@code system}. */
@@ -161,8 +157,7 @@ public final class AbilityWaitTasksGameTest {
     /** A task that ticks, counting its ticks and doing {@link #onTick} in each. */
     private static final class Ticking implements AbilityTask {
         int ticks;
-        Runnable onTick = () -> {
-        };
+        Runnable onTick = () -> {};
 
         @Override
         public boolean isTickingTask() {
@@ -176,8 +171,7 @@ public final class AbilityWaitTasksGameTest {
         }
 
         @Override
-        public void cancel() {
-        }
+        public void cancel() {}
     }
 
     // ---- the task tick (GameplayTask.h:170-171, 343-344; GameplayTasksComponent.cpp:258-307) ----
@@ -208,7 +202,9 @@ public final class AbilityWaitTasksGameTest {
         frameThenTick(pig);
         assertEq(helper, "⭐ once a tick", 1, first.ticks);
         assertEq(helper, "⭐ one another's tick ended this tick is not ticked", 0, endedByFirst.ticks);
-        assertTrue(helper, "⭐ one that throws is said and ended",
+        assertTrue(
+                helper,
+                "⭐ one that throws is said and ended",
                 !run.hasTask(breaks) && WarnOnce.saidAny("ability-task-tick-threw-"));
         frameThenTick(pig);
         frameThenTick(pig);
@@ -244,8 +240,11 @@ public final class AbilityWaitTasksGameTest {
         CompoundTag saved = new EsScriptGraph().graphModel.serializeNBT(Platform.getFrozenRegistry());
         buildFloor(helper);
         Pig pig = pig(helper, new BlockPos(1, 2, 1));
-        var blueprint = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"),
-                clipLibrary(ref -> null, ref -> SCRIPT_REF.equals(ref) ? saved : null), root -> {
+        var blueprint = giveBlueprintUnresolved(
+                pig,
+                montageSlotBlueprint("idle"),
+                clipLibrary(ref -> null, ref -> SCRIPT_REF.equals(ref) ? saved : null),
+                root -> {
                     ScriptComponent scripted = new ScriptComponent();
                     scripted.setScriptRef(SCRIPT_REF);
                     root.addComponent(scripted);
@@ -262,15 +261,19 @@ public final class AbilityWaitTasksGameTest {
         breaks.onTick = () -> {
             throw new IllegalStateException("a broken tick");
         };
-        assertTrue(helper, "it holds the tasks", script.beginTask(ticking) && script.beginTask(endedByTicking)
-                && script.beginTask(breaks));
+        assertTrue(
+                helper,
+                "it holds the tasks",
+                script.beginTask(ticking) && script.beginTask(endedByTicking) && script.beginTask(breaks));
         assertEq(helper, "nothing as it starts", 0, ticking.ticks);
         frameThenTick(pig);
         frameThenTick(pig);
         assertEq(helper, "⭐ once a tick", 2, ticking.ticks);
         assertEq(helper, "⭐ one another's tick ended is not ticked", 0, endedByTicking.ticks);
-        assertTrue(helper, "⭐ one that throws is said and ended", !script.hasTask(breaks) && breaks.ticks == 1
-                && WarnOnce.saidAny("script-task-tick-threw-"));
+        assertTrue(
+                helper,
+                "⭐ one that throws is said and ended",
+                !script.hasTask(breaks) && breaks.ticks == 1 && WarnOnce.saidAny("script-task-tick-threw-"));
         pig.discard();
         helper.succeed();
     }
@@ -285,7 +288,8 @@ public final class AbilityWaitTasksGameTest {
         AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent());
         AbilityDef idle = idle();
         int handle = server.grantAbility(idle, 1);
-        AbilityCopies.Telling owner = AbilityCopies.loaded(new AbilityCopies.Telling(),
+        AbilityCopies.Telling owner = AbilityCopies.loaded(
+                new AbilityCopies.Telling(),
                 ESGameTestHelpers.withAbilities(clipLibrary(), ref -> ref.equals(idle.id()) ? idle : null));
         AbilityCopies.tell(server, owner);
         assertTrue(helper, "the client predicts it", owner.tryActivateAbility(handle));
@@ -376,8 +380,11 @@ public final class AbilityWaitTasksGameTest {
         for (int i = 0; i < 10 && run.hasTask(three); i++) {
             frameThenTick(pig);
         }
-        assertEq(helper, "⭐ the rest apart, then finished with -1",
-                List.of("action 0", "action 1", "action 2", "finished -1"), heard);
+        assertEq(
+                helper,
+                "⭐ the rest apart, then finished with -1",
+                List.of("action 0", "action 1", "action 2", "finished -1"),
+                heard);
         assertTrue(helper, "and ended", !run.hasTask(three));
 
         heard.clear();
@@ -392,10 +399,14 @@ public final class AbilityWaitTasksGameTest {
         frameThenTick(pig);
         assertEq(helper, "no time between: the next a tick later", List.of("action 0", "action 1"), heard);
         frameThenTick(pig);
-        assertEq(helper, "⭐ and it finishes — Unreal's never does",
-                List.of("action 0", "action 1", "action 2", "finished -1"), heard);
+        assertEq(
+                helper,
+                "⭐ and it finishes — Unreal's never does",
+                List.of("action 0", "action 1", "action 2", "finished -1"),
+                heard);
 
-        // its actions are told whether or not the ability may still broadcast, as Unreal's: only its timer going stops them
+        // its actions are told whether or not the ability may still broadcast, as Unreal's: only its timer going stops
+        // them
         heard.clear();
         RepeatTask named = heard(RepeatTask.repeatAction(run, 0.1f, 5), heard);
         run.beginTask(named);
@@ -461,7 +472,10 @@ public final class AbilityWaitTasksGameTest {
         assertEq(helper, "the first at once", List.of("action 0"), List.copyOf(Probes.seen));
         frameThenTick(pig);
         frameThenTick(pig);
-        assertEq(helper, "⭐ a chain for each, and the end's", List.of("action 0", "action 1", "action 2", "finished -1"),
+        assertEq(
+                helper,
+                "⭐ a chain for each, and the end's",
+                List.of("action 0", "action 1", "action 2", "finished -1"),
                 List.copyOf(Probes.seen));
         pig.discard();
         helper.succeed();
@@ -482,8 +496,8 @@ public final class AbilityWaitTasksGameTest {
         AbilityActivation run = running(helper, system);
         system.attributes().setBase(HP, 0f);
         List<String> heard = new ArrayList<>();
-        WaitAttributeChangeThresholdTask watch = WaitAttributeChangeThresholdTask.waitForAttributeChangeThreshold(run,
-                AttributeRef.of(HP), WaitAttributeChangeTask.Comparison.GREATER_THAN, 5f, false, null);
+        WaitAttributeChangeThresholdTask watch = WaitAttributeChangeThresholdTask.waitForAttributeChangeThreshold(
+                run, AttributeRef.of(HP), WaitAttributeChangeTask.Comparison.GREATER_THAN, 5f, false, null);
         watch.onChange.add(change -> heard.add(change.matchesComparison() + " " + change.currentValue()));
         run.beginTask(watch);
         assertEq(helper, "⭐ as it starts, always", List.of("false 0.0"), heard);
@@ -496,8 +510,8 @@ public final class AbilityWaitTasksGameTest {
 
         system.attributes().setBase(HP, 0f);
         List<String> once = new ArrayList<>();
-        WaitAttributeChangeThresholdTask first = WaitAttributeChangeThresholdTask.waitForAttributeChangeThreshold(run,
-                AttributeRef.of(HP), WaitAttributeChangeTask.Comparison.GREATER_THAN, 5f, true, null);
+        WaitAttributeChangeThresholdTask first = WaitAttributeChangeThresholdTask.waitForAttributeChangeThreshold(
+                run, AttributeRef.of(HP), WaitAttributeChangeTask.Comparison.GREATER_THAN, 5f, true, null);
         first.onChange.add(change -> once.add(change.matchesComparison() + " " + change.currentValue()));
         run.beginTask(first);
         assertTrue(helper, "⭐ the answer it starts with does not end it", run.hasTask(first));
@@ -522,9 +536,15 @@ public final class AbilityWaitTasksGameTest {
         system.attributes().setBase(HP, 50f);
         system.attributes().setBase(HP_MAX, 100f);
         List<String> heard = new ArrayList<>();
-        WaitAttributeChangeRatioThresholdTask low = WaitAttributeChangeRatioThresholdTask
-                .waitForAttributeChangeRatioThreshold(run, AttributeRef.of(HP), AttributeRef.of(HP_MAX),
-                        WaitAttributeChangeTask.Comparison.LESS_THAN, 0.25f, false, null);
+        WaitAttributeChangeRatioThresholdTask low =
+                WaitAttributeChangeRatioThresholdTask.waitForAttributeChangeRatioThreshold(
+                        run,
+                        AttributeRef.of(HP),
+                        AttributeRef.of(HP_MAX),
+                        WaitAttributeChangeTask.Comparison.LESS_THAN,
+                        0.25f,
+                        false,
+                        null);
         low.onChange.add(change -> heard.add(change.matchesComparison() + " " + change.currentRatio()));
         run.beginTask(low);
         assertEq(helper, "⭐ as it starts, always", List.of("false 0.5"), heard);
@@ -547,9 +567,15 @@ public final class AbilityWaitTasksGameTest {
         // with nothing to divide by as it starts: 0, and not passing — Unreal's (:34-41, 100-105)
         system.attributes().setBase(HP_MAX, 0f);
         List<String> once = new ArrayList<>();
-        WaitAttributeChangeRatioThresholdTask first = WaitAttributeChangeRatioThresholdTask
-                .waitForAttributeChangeRatioThreshold(run, AttributeRef.of(HP), AttributeRef.of(HP_MAX),
-                        WaitAttributeChangeTask.Comparison.GREATER_THAN, 0.25f, true, null);
+        WaitAttributeChangeRatioThresholdTask first =
+                WaitAttributeChangeRatioThresholdTask.waitForAttributeChangeRatioThreshold(
+                        run,
+                        AttributeRef.of(HP),
+                        AttributeRef.of(HP_MAX),
+                        WaitAttributeChangeTask.Comparison.GREATER_THAN,
+                        0.25f,
+                        true,
+                        null);
         first.onChange.add(change -> once.add(change.matchesComparison() + " " + change.currentRatio()));
         run.beginTask(first);
         assertEq(helper, "⭐ nothing to divide by as it starts: 0, not passing", List.of("false 0.0"), once);
@@ -588,22 +614,31 @@ public final class AbilityWaitTasksGameTest {
             each.attributes().setBase(HP_MAX, 100f);
         }
         List<String> heard = new ArrayList<>();
-        WaitAttributeChangeThresholdTask threshold = WaitAttributeChangeThresholdTask.waitForAttributeChangeThreshold(run,
-                AttributeRef.of(HP), WaitAttributeChangeTask.Comparison.GREATER_THAN, 5f, false, theirs);
+        WaitAttributeChangeThresholdTask threshold = WaitAttributeChangeThresholdTask.waitForAttributeChangeThreshold(
+                run, AttributeRef.of(HP), WaitAttributeChangeTask.Comparison.GREATER_THAN, 5f, false, theirs);
         threshold.onChange.add(change -> heard.add("threshold " + change.matchesComparison()));
-        WaitAttributeChangeThresholdTask fallback = WaitAttributeChangeThresholdTask.waitForAttributeChangeThreshold(run,
-                AttributeRef.of(HP), WaitAttributeChangeTask.Comparison.GREATER_THAN, 5f, false, bare);
+        WaitAttributeChangeThresholdTask fallback = WaitAttributeChangeThresholdTask.waitForAttributeChangeThreshold(
+                run, AttributeRef.of(HP), WaitAttributeChangeTask.Comparison.GREATER_THAN, 5f, false, bare);
         fallback.onChange.add(change -> heard.add("fallback " + change.matchesComparison()));
-        WaitAttributeChangeRatioThresholdTask ratio = WaitAttributeChangeRatioThresholdTask
-                .waitForAttributeChangeRatioThreshold(run, AttributeRef.of(HP), AttributeRef.of(HP_MAX),
-                        WaitAttributeChangeTask.Comparison.GREATER_THAN, 0.5f, false, theirs);
+        WaitAttributeChangeRatioThresholdTask ratio =
+                WaitAttributeChangeRatioThresholdTask.waitForAttributeChangeRatioThreshold(
+                        run,
+                        AttributeRef.of(HP),
+                        AttributeRef.of(HP_MAX),
+                        WaitAttributeChangeTask.Comparison.GREATER_THAN,
+                        0.5f,
+                        false,
+                        theirs);
         ratio.onChange.add(change -> heard.add("ratio " + change.matchesComparison()));
-        WaitGameplayTagCountChangedTask count = WaitGameplayTagCountChangedTask.waitGameplayTagCountChange(run, MARK,
-                theirs);
+        WaitGameplayTagCountChangedTask count =
+                WaitGameplayTagCountChangedTask.waitGameplayTagCountChange(run, MARK, theirs);
         count.tagCountChanged.add(changed -> heard.add("count " + changed.tagCount()));
-        WaitGameplayTagQueryTask query = WaitGameplayTagQueryTask.waitGameplayTagQuery(run,
-                GameplayTagQuery.matchingAny(GameplayTagContainer.of(MARK)), theirs,
-                WaitGameplayTagQueryTask.TriggerCondition.WHEN_TRUE, false);
+        WaitGameplayTagQueryTask query = WaitGameplayTagQueryTask.waitGameplayTagQuery(
+                run,
+                GameplayTagQuery.matchingAny(GameplayTagContainer.of(MARK)),
+                theirs,
+                WaitGameplayTagQueryTask.TriggerCondition.WHEN_TRUE,
+                false);
         query.triggered.add(nothing -> heard.add("query"));
         for (var task : List.of(threshold, fallback, ratio, count, query)) {
             run.beginTask(task);
@@ -613,16 +648,22 @@ public final class AbilityWaitTasksGameTest {
         own.addLooseTag(MARK);
         frameThenTick(mine);
         frameThenTick(theirs);
-        assertEq(helper, "⭐ its own body moving is heard only by the one with nothing else to watch",
-                List.of("fallback true"), heard);
+        assertEq(
+                helper,
+                "⭐ its own body moving is heard only by the one with nothing else to watch",
+                List.of("fallback true"),
+                heard);
         heard.clear();
         other.attributes().setBase(HP, 90f);
         other.addLooseTag(MARK);
         frameThenTick(mine);
         frameThenTick(theirs);
         // whatever order one tag's listeners are told in
-        assertEq(helper, "⭐ the other body's attribute, ratio, tag count and tags",
-                java.util.Set.of("threshold true", "count 1", "query", "ratio true"), java.util.Set.copyOf(heard));
+        assertEq(
+                helper,
+                "⭐ the other body's attribute, ratio, tag count and tags",
+                java.util.Set.of("threshold true", "count 1", "query", "ratio true"),
+                java.util.Set.copyOf(heard));
         assertEq(helper, "each once", 4, heard.size());
         mine.discard();
         theirs.discard();
@@ -646,7 +687,8 @@ public final class AbilityWaitTasksGameTest {
         AbilityActivation run = running(helper, system);
         int listening = system.tagListenerCount();
         List<Integer> heard = new ArrayList<>();
-        WaitGameplayTagCountChangedTask count = WaitGameplayTagCountChangedTask.waitGameplayTagCountChange(run, MARK, null);
+        WaitGameplayTagCountChangedTask count =
+                WaitGameplayTagCountChangedTask.waitGameplayTagCountChange(run, MARK, null);
         count.tagCountChanged.add(changed -> heard.add(changed.tagCount()));
         run.beginTask(count);
         assertTrue(helper, "⭐ nothing as it starts", heard.isEmpty());
@@ -658,7 +700,8 @@ public final class AbilityWaitTasksGameTest {
         assertTrue(helper, "and it goes on", run.hasTask(count));
 
         List<Integer> fallback = new ArrayList<>();
-        WaitGameplayTagCountChangedTask other = WaitGameplayTagCountChangedTask.waitGameplayTagCountChange(run, MARK, bare);
+        WaitGameplayTagCountChangedTask other =
+                WaitGameplayTagCountChangedTask.waitGameplayTagCountChange(run, MARK, bare);
         other.tagCountChanged.add(changed -> fallback.add(changed.tagCount()));
         run.beginTask(other);
         system.removeLooseTag(MARK);
@@ -688,47 +731,79 @@ public final class AbilityWaitTasksGameTest {
         List<String> heard = new ArrayList<>();
         system.addLooseTag(MARK);
 
-        WaitGameplayTagQueryTask whenTrue = query(run, marked, null, WaitGameplayTagQueryTask.TriggerCondition.WHEN_TRUE,
-                false, "true", heard);
+        WaitGameplayTagQueryTask whenTrue =
+                query(run, marked, null, WaitGameplayTagQueryTask.TriggerCondition.WHEN_TRUE, false, "true", heard);
         assertEq(helper, "⭐ already met: at once", List.of("true"), heard);
-        WaitGameplayTagQueryTask whenFalse = query(run, marked, null,
-                WaitGameplayTagQueryTask.TriggerCondition.WHEN_FALSE, true, "false", heard);
-        WaitGameplayTagQueryTask empty = query(run, GameplayTagQuery.EMPTY, null,
-                WaitGameplayTagQueryTask.TriggerCondition.WHEN_TRUE, false, "empty", heard);
+        WaitGameplayTagQueryTask whenFalse =
+                query(run, marked, null, WaitGameplayTagQueryTask.TriggerCondition.WHEN_FALSE, true, "false", heard);
+        WaitGameplayTagQueryTask empty = query(
+                run,
+                GameplayTagQuery.EMPTY,
+                null,
+                WaitGameplayTagQueryTask.TriggerCondition.WHEN_TRUE,
+                false,
+                "empty",
+                heard);
         // the one an empty query could trip: When False starts out "met", and an empty query never matches
-        WaitGameplayTagQueryTask emptyFalse = query(run, GameplayTagQuery.EMPTY, null,
-                WaitGameplayTagQueryTask.TriggerCondition.WHEN_FALSE, false, "empty false", heard);
-        WaitGameplayTagQueryTask elsewhere = query(run, marked, bare,
-                WaitGameplayTagQueryTask.TriggerCondition.WHEN_TRUE, false, "elsewhere", heard);
+        WaitGameplayTagQueryTask emptyFalse = query(
+                run,
+                GameplayTagQuery.EMPTY,
+                null,
+                WaitGameplayTagQueryTask.TriggerCondition.WHEN_FALSE,
+                false,
+                "empty false",
+                heard);
+        WaitGameplayTagQueryTask elsewhere = query(
+                run, marked, bare, WaitGameplayTagQueryTask.TriggerCondition.WHEN_TRUE, false, "elsewhere", heard);
         assertEq(helper, "When False, met already, waits", List.of("true"), heard);
         system.removeLooseTag(MARK);
         assertEq(helper, "⭐ When False as it stops matching", List.of("true", "false"), heard);
         assertTrue(helper, "⭐ only once ends it", !run.hasTask(whenFalse) && run.hasTask(whenTrue));
         system.addLooseTag(MARK);
         assertEq(helper, "⭐ When True again as it crosses back in", List.of("true", "false", "true"), heard);
-        assertTrue(helper, "⭐ an empty query, either way, and a body with nothing to watch never trigger",
-                run.hasTask(empty) && run.hasTask(emptyFalse) && run.hasTask(elsewhere) && !heard.contains("empty")
-                        && !heard.contains("empty false") && !heard.contains("elsewhere"));
+        assertTrue(
+                helper,
+                "⭐ an empty query, either way, and a body with nothing to watch never trigger",
+                run.hasTask(empty)
+                        && run.hasTask(emptyFalse)
+                        && run.hasTask(elsewhere)
+                        && !heard.contains("empty")
+                        && !heard.contains("empty false")
+                        && !heard.contains("elsewhere"));
 
         // met at once and only once: it lets go of every tag it listened to — Unreal's never does (:90)
         int listening = system.tagListenerCount();
-        WaitGameplayTagQueryTask atOnce = query(run, marked, null, WaitGameplayTagQueryTask.TriggerCondition.WHEN_TRUE,
-                true, "at once", heard);
+        WaitGameplayTagQueryTask atOnce =
+                query(run, marked, null, WaitGameplayTagQueryTask.TriggerCondition.WHEN_TRUE, true, "at once", heard);
         assertTrue(helper, "triggered and ended", heard.contains("at once") && !run.hasTask(atOnce));
         assertEq(helper, "⭐ and its listener is gone", listening, system.tagListenerCount());
 
         // ⭐ exactly the tag, with its child held all along: its count never crosses zero, and each change is heard
         system.removeLooseTag(MARK);
         system.addLooseTag(MARK_CHILD);
-        WaitGameplayTagQueryTask exact = query(run, GameplayTagQuery.matchingAnyExact(GameplayTagContainer.of(MARK)),
-                null, WaitGameplayTagQueryTask.TriggerCondition.WHEN_TRUE, false, "exact", heard);
+        WaitGameplayTagQueryTask exact = query(
+                run,
+                GameplayTagQuery.matchingAnyExact(GameplayTagContainer.of(MARK)),
+                null,
+                WaitGameplayTagQueryTask.TriggerCondition.WHEN_TRUE,
+                false,
+                "exact",
+                heard);
         assertTrue(helper, "⭐ not Unreal's: exactly the tag is not met by its child", !heard.contains("exact"));
         system.addLooseTag(MARK);
         assertTrue(helper, "⭐ the tag itself coming, its child held, is", heard.contains("exact"));
-        WaitGameplayTagQueryTask exactGone = query(run, GameplayTagQuery.matchingAnyExact(GameplayTagContainer.of(MARK)),
-                null, WaitGameplayTagQueryTask.TriggerCondition.WHEN_FALSE, true, "exact gone", heard);
+        WaitGameplayTagQueryTask exactGone = query(
+                run,
+                GameplayTagQuery.matchingAnyExact(GameplayTagContainer.of(MARK)),
+                null,
+                WaitGameplayTagQueryTask.TriggerCondition.WHEN_FALSE,
+                true,
+                "exact gone",
+                heard);
         system.removeLooseTag(MARK);
-        assertTrue(helper, "⭐ and its going, its child still held",
+        assertTrue(
+                helper,
+                "⭐ and its going, its child still held",
                 heard.contains("exact gone") && !run.hasTask(exactGone) && run.hasTask(exact));
 
         // ⭐ told among the tag's waits where Unreal tells it — the new-or-removed list, the last started first: a Wait
@@ -743,18 +818,25 @@ public final class AbilityWaitTasksGameTest {
         });
         other.beginTask(added);
         system.addLooseTag(MARK);
-        assertTrue(helper, "⭐ the wait started after it is told first, and its ending the ability leaves it unheard: "
-                + heard, heard.contains("added") && !heard.contains("query first"));
+        assertTrue(
+                helper,
+                "⭐ the wait started after it is told first, and its ending the ability leaves it unheard: " + heard,
+                heard.contains("added") && !heard.contains("query first"));
         pig.discard();
         bare.discard();
         helper.succeed();
     }
 
-    private static WaitGameplayTagQueryTask query(AbilityActivation run, GameplayTagQuery query, Entity external,
-                                                  WaitGameplayTagQueryTask.TriggerCondition condition, boolean once,
-                                                  String label, List<String> heard) {
-        WaitGameplayTagQueryTask task = WaitGameplayTagQueryTask.waitGameplayTagQuery(run, query, external, condition,
-                once);
+    private static WaitGameplayTagQueryTask query(
+            AbilityActivation run,
+            GameplayTagQuery query,
+            Entity external,
+            WaitGameplayTagQueryTask.TriggerCondition condition,
+            boolean once,
+            String label,
+            List<String> heard) {
+        WaitGameplayTagQueryTask task =
+                WaitGameplayTagQueryTask.waitGameplayTagQuery(run, query, external, condition, once);
         task.triggered.add(nothing -> heard.add(label));
         run.beginTask(task);
         return task;
@@ -780,8 +862,8 @@ public final class AbilityWaitTasksGameTest {
         WaitVelocityChangeTask nowhere = WaitVelocityChangeTask.createWaitVelocityChange(run, new Vector3f(), 0f);
         nowhere.onVelocityChange.add(nothing -> heard.add("nowhere"));
         // twice as long a direction is not twice the speed: 12 up is under 15 however long the arrow
-        WaitVelocityChangeTask tooFast = WaitVelocityChangeTask.createWaitVelocityChange(run, new Vector3f(0f, 2f, 0f),
-                15f);
+        WaitVelocityChangeTask tooFast =
+                WaitVelocityChangeTask.createWaitVelocityChange(run, new Vector3f(0f, 2f, 0f), 15f);
         tooFast.onVelocityChange.add(nothing -> heard.add("too fast"));
         run.beginTask(up);
         run.beginTask(nowhere);
@@ -796,19 +878,24 @@ public final class AbilityWaitTasksGameTest {
         assertEq(helper, "⭐ faster than the minimum along the direction, whatever its length", List.of("up"), heard);
         assertTrue(helper, "and ended", !run.hasTask(up));
         assertTrue(helper, "⭐ a direction of nothing is not met by a minimum of 0", run.hasTask(nowhere));
-        assertTrue(helper, "⭐ nor a speed it has not reached, the direction's length aside", run.hasTask(tooFast)
-                && !heard.contains("too fast"));
+        assertTrue(
+                helper,
+                "⭐ nor a speed it has not reached, the direction's length aside",
+                run.hasTask(tooFast) && !heard.contains("too fast"));
 
         buildFloor(helper);
         Pig pig = pig(helper, new BlockPos(3, 2, 3));
         AbilityActivation still = running(helper, body(pig));
-        WaitVelocityChangeTask noMover = WaitVelocityChangeTask.createWaitVelocityChange(still, new Vector3f(0f, 1f, 0f),
-                -1f);
+        WaitVelocityChangeTask noMover =
+                WaitVelocityChangeTask.createWaitVelocityChange(still, new Vector3f(0f, 1f, 0f), -1f);
         noMover.onVelocityChange.add(nothing -> heard.add("no mover"));
         still.beginTask(noMover);
         frameThenTick(pig);
-        assertTrue(helper, "⭐ no mover: ended on its first tick, telling nobody, said",
-                !still.hasTask(noMover) && !heard.contains("no mover")
+        assertTrue(
+                helper,
+                "⭐ no mover: ended on its first tick, telling nobody, said",
+                !still.hasTask(noMover)
+                        && !heard.contains("no mover")
                         && WarnOnce.saidAny("ability-task-velocity-no-mover"));
         pig.discard();
         body.discard();
@@ -835,13 +922,19 @@ public final class AbilityWaitTasksGameTest {
         any.onChange.add(change -> late[0] = mode(run, "", "late", heard));
         mover.queueInstantEffect(ApplyVelocityEffect.of(0f, 10f, 0f).forcing(MovementModes.FALLING));
         frameThenTick(body);
-        assertTrue(helper, "⭐ the change into its mode, with the mode: " + heard,
+        assertTrue(
+                helper,
+                "⭐ the change into its mode, with the mode: " + heard,
                 heard.contains("falling " + MovementModes.FALLING));
-        assertTrue(helper, "⭐ and any change — heard though the wait before it let go as it heard: " + heard,
+        assertTrue(
+                helper,
+                "⭐ and any change — heard though the wait before it let go as it heard: " + heard,
                 heard.contains("any " + MovementModes.FALLING));
         assertTrue(helper, "both ended", !run.hasTask(falling) && !run.hasTask(any));
         assertTrue(helper, "⭐ a change into another mode is not its own", run.hasTask(walking));
-        assertTrue(helper, "⭐ one started as the change was told did not hear it: " + heard,
+        assertTrue(
+                helper,
+                "⭐ one started as the change was told did not hear it: " + heard,
                 late[0] != null && run.hasTask(late[0]) && heard.stream().noneMatch(said -> said.startsWith("late")));
         for (int i = 0; i < 80 && run.hasTask(walking); i++) {
             frameThenTick(body);
@@ -852,7 +945,8 @@ public final class AbilityWaitTasksGameTest {
         helper.succeed();
     }
 
-    private static WaitMovementModeChangeTask mode(AbilityActivation run, String mode, String label, List<String> heard) {
+    private static WaitMovementModeChangeTask mode(
+            AbilityActivation run, String mode, String label, List<String> heard) {
         WaitMovementModeChangeTask task = WaitMovementModeChangeTask.createWaitMovementModeChange(run, mode);
         task.onChange.add(change -> heard.add(label + " " + change.newMovementMode()));
         run.beginTask(task);
@@ -891,53 +985,96 @@ public final class AbilityWaitTasksGameTest {
     public static void eachIsATaskNodeOfAnAbilitysGraph(GameTestHelper helper) {
         List<String> inAbility = offered(EsAbilityGraph.class);
         List<String> inScript = offered(EsScriptGraph.class);
-        record Shape(Class<?> type, String factory, List<String> outputs, List<String> inputs) {
-        }
+        record Shape(Class<?> type, String factory, List<String> outputs, List<String> inputs) {}
         List<Shape> shapes = List.of(
                 new Shape(WaitDelayTask.class, "waitDelay", List.of("onFinish"), List.of("time")),
-                new Shape(RepeatTask.class, "repeatAction", List.of("onPerformAction", "onFinished", "actionNumber"),
+                new Shape(
+                        RepeatTask.class,
+                        "repeatAction",
+                        List.of("onPerformAction", "onFinished", "actionNumber"),
                         List.of("timeBetweenActions", "totalActionCount")),
-                new Shape(WaitAttributeChangeThresholdTask.class, "waitForAttributeChangeThreshold",
+                new Shape(
+                        WaitAttributeChangeThresholdTask.class,
+                        "waitForAttributeChangeThreshold",
                         List.of("onChange", "matchesComparison", "currentValue"),
-                        List.of("attribute", "comparisonType", "comparisonValue", "triggerOnce", "optionalExternalOwner")),
-                new Shape(WaitAttributeChangeRatioThresholdTask.class, "waitForAttributeChangeRatioThreshold",
+                        List.of(
+                                "attribute",
+                                "comparisonType",
+                                "comparisonValue",
+                                "triggerOnce",
+                                "optionalExternalOwner")),
+                new Shape(
+                        WaitAttributeChangeRatioThresholdTask.class,
+                        "waitForAttributeChangeRatioThreshold",
                         List.of("onChange", "matchesComparison", "currentRatio"),
-                        List.of("attributeNumerator", "attributeDenominator", "comparisonType", "comparisonValue",
-                                "triggerOnce", "optionalExternalOwner")),
-                new Shape(WaitGameplayTagCountChangedTask.class, "waitGameplayTagCountChange",
-                        List.of("tagCountChanged", "tagCount"), List.of("tag", "inOptionalExternalTarget")),
-                new Shape(WaitGameplayTagQueryTask.class, "waitGameplayTagQuery", List.of("triggered"),
+                        List.of(
+                                "attributeNumerator",
+                                "attributeDenominator",
+                                "comparisonType",
+                                "comparisonValue",
+                                "triggerOnce",
+                                "optionalExternalOwner")),
+                new Shape(
+                        WaitGameplayTagCountChangedTask.class,
+                        "waitGameplayTagCountChange",
+                        List.of("tagCountChanged", "tagCount"),
+                        List.of("tag", "inOptionalExternalTarget")),
+                new Shape(
+                        WaitGameplayTagQueryTask.class,
+                        "waitGameplayTagQuery",
+                        List.of("triggered"),
                         List.of("tagQuery", "inOptionalExternalTarget", "triggerCondition", "onlyTriggerOnce")),
-                new Shape(WaitVelocityChangeTask.class, "createWaitVelocityChange", List.of("onVelocityChange"),
+                new Shape(
+                        WaitVelocityChangeTask.class,
+                        "createWaitVelocityChange",
+                        List.of("onVelocityChange"),
                         List.of("direction", "minimumMagnitude")),
-                new Shape(WaitMovementModeChangeTask.class, "createWaitMovementModeChange",
-                        List.of("onChange", "newMovementMode"), List.of("newMode")));
+                new Shape(
+                        WaitMovementModeChangeTask.class,
+                        "createWaitMovementModeChange",
+                        List.of("onChange", "newMovementMode"),
+                        List.of("newMode")));
         for (Shape shape : shapes) {
             assertTrue(helper, "an ability's graph offers " + shape.factory(), inAbility.contains(shape.factory()));
-            assertTrue(helper, "a character script's does not offer " + shape.factory(),
+            assertTrue(
+                    helper,
+                    "a character script's does not offer " + shape.factory(),
                     !inScript.contains(shape.factory()));
             EsAbilityGraph graph = new EsAbilityGraph();
-            NodeModel node = GraphAuthoring.addFunction(graph.graphModel, shape.type(), shape.factory(),
-                    new Vector2f(0, 0));
-            assertTrue(helper, shape.factory() + " is a task node", ((com.lowdragmc.lowdraglib2.nodegraphtookit.model
-                    .node.ICustomNodeModel) node).getNode() instanceof MemberNodes.CallTask);
+            NodeModel node =
+                    GraphAuthoring.addFunction(graph.graphModel, shape.type(), shape.factory(), new Vector2f(0, 0));
+            assertTrue(
+                    helper,
+                    shape.factory() + " is a task node",
+                    ((com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel) node).getNode()
+                            instanceof MemberNodes.CallTask);
             List<String> outputs = new ArrayList<>(shape.outputs());
             outputs.add("next");
             outputs.add(MemberNodes.RESULT);
             for (String output : outputs) {
-                assertTrue(helper, shape.factory() + " has " + output, node.getOutputsById().containsKey(output));
+                assertTrue(
+                        helper,
+                        shape.factory() + " has " + output,
+                        node.getOutputsById().containsKey(output));
             }
             for (String input : shape.inputs()) {
-                assertTrue(helper, shape.factory() + " takes " + input, node.getInputsById().containsKey(input));
+                assertTrue(
+                        helper,
+                        shape.factory() + " takes " + input,
+                        node.getInputsById().containsKey(input));
             }
-            assertTrue(helper, shape.factory() + " has no pin for its ability",
+            assertTrue(
+                    helper,
+                    shape.factory() + " has no pin for its ability",
                     !node.getInputsById().containsKey("owningAbility"));
         }
         helper.succeed();
     }
 
     private static List<String> offered(Class<?> graphType) {
-        return ScriptMembers.byCategory(graphType).values().stream().flatMap(List::stream)
-                .map(Member::name).toList();
+        return ScriptMembers.byCategory(graphType).values().stream()
+                .flatMap(List::stream)
+                .map(Member::name)
+                .toList();
     }
 }

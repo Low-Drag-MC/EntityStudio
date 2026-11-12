@@ -4,13 +4,12 @@ import com.lowdragmc.entitystudio.core.physics.ConstraintEdits;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 /**
  * <b>Handles on a joint's limits</b> (doc 56 §17.6 first item, beyond UE — Unity's joint handles, Ragdoll Dynamics'): on the
@@ -29,16 +28,18 @@ public final class LimitHandles {
     }
 
     /** One handle: which joint, which limit, which way round ({@code ±1}, for a swing's two dots) */
-    public record Handle(String constraint, Kind kind, int sign) {
-    }
+    public record Handle(String constraint, Kind kind, int sign) {}
 
     private final PhysicsAssetEditorState state;
     private final Function<String, Matrix4f> boneWorld;
     private Function<Vector3f, Float> viewHalfHeight = point -> 1f;
+
     @Nullable
     private Handle dragging;
+
     @Nullable
     private ConstraintProfile before;
+
     @Nullable
     private Matrix4f frame;
 
@@ -105,12 +106,16 @@ public final class LimitHandles {
     @Nullable
     public Vector3f worldPoint(Handle handle) {
         PhysicsConstraint constraint = state.asset().constraint(handle.constraint);
-        PhysicsConstraintDrawer.Frames frames = constraint == null ? null : PhysicsConstraintDrawer.frames(constraint, boneWorld);
+        PhysicsConstraintDrawer.Frames frames =
+                constraint == null ? null : PhysicsConstraintDrawer.frames(constraint, boneWorld);
         if (frames == null) {
             return null;
         }
         float radius = PhysicsConstraintDrawer.size(true) * 0.9f;
-        return frames.parent().transformDirection(direction(handle, state.shownProfile(constraint))).normalize().mul(radius)
+        return frames.parent()
+                .transformDirection(direction(handle, state.shownProfile(constraint)))
+                .normalize()
+                .mul(radius)
                 .add(frames.joint());
     }
 
@@ -150,7 +155,8 @@ public final class LimitHandles {
 
     void begin(Handle handle) {
         PhysicsConstraint constraint = state.asset().constraint(handle.constraint);
-        PhysicsConstraintDrawer.Frames frames = constraint == null ? null : PhysicsConstraintDrawer.frames(constraint, boneWorld);
+        PhysicsConstraintDrawer.Frames frames =
+                constraint == null ? null : PhysicsConstraintDrawer.frames(constraint, boneWorld);
         ConstraintProfile editable = constraint == null ? null : state.editableProfile(constraint);
         if (frames == null || editable == null) {
             return;
@@ -192,11 +198,12 @@ public final class LimitHandles {
         Matrix4f toFrame = new Matrix4f(frame).invertAffine();
         Vector3f o = toFrame.transformPosition(new Vector3f(origin));
         Vector3f d = toFrame.transformDirection(new Vector3f(direction));
-        Vector3f normal = switch (dragging.kind) {
-            case SWING1 -> new Vector3f(0, 0, 1);
-            case SWING2 -> new Vector3f(0, 1, 0);
-            case TWIST_LOWER, TWIST_UPPER -> new Vector3f(1, 0, 0);
-        };
+        Vector3f normal =
+                switch (dragging.kind) {
+                    case SWING1 -> new Vector3f(0, 0, 1);
+                    case SWING2 -> new Vector3f(0, 1, 0);
+                    case TWIST_LOWER, TWIST_UPPER -> new Vector3f(1, 0, 0);
+                };
         float facing = d.dot(normal);
         if (Math.abs(facing) < 1e-4f * d.length()) {
             return null;

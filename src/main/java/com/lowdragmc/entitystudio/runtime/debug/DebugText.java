@@ -5,6 +5,9 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import java.util.Collection;
+import java.util.Locale;
+import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -12,10 +15,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3fc;
-
-import java.util.Collection;
-import java.util.Locale;
-import java.util.Map;
 
 /**
  * <b>How the debugger writes a number or a name</b> — one way, on both sides: a server reading that
@@ -27,8 +26,7 @@ public final class DebugText {
     /** How many of a list's elements {@link #value} writes out before the rest is "…". */
     private static final int LIST_SHOWN = 3;
 
-    private DebugText() {
-    }
+    private DebugText() {}
 
     /**
      * An asset reference, short enough to read.

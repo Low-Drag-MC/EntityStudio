@@ -10,7 +10,6 @@ import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollower;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingStatus;
-import com.lowdragmc.entitystudio.runtime.navigation.MoveRequestResult;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.ai.AIHelperLibrary;
 import com.lowdragmc.entitystudio.runtime.ai.AIMoveToTask;
@@ -18,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.navigation.MoveRequestResult;
 import com.lowdragmc.entitystudio.runtime.navigation.NavInvokerComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavPathEvent;
@@ -43,6 +43,8 @@ import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -58,9 +60,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>The AI and navigation nodes, run in a script</b> (doc 50 §5.11): AI MoveTo and its three ways of not getting
@@ -79,13 +78,13 @@ public final class AINodesGameTest {
     private static final String BATCH = "ai_nodes";
     /** The deck's blocks; a body on it stands at {@code DECK + 1}. */
     private static final int DECK = 8;
+
     private static final BlockState STONE = Blocks.STONE.defaultBlockState();
     private static final String SCRIPT_REF = "estest:ai_nodes";
     /** The custom event every test's script moves from. */
     private static final String GO = "go";
 
-    private AINodesGameTest() {
-    }
+    private AINodesGameTest() {}
 
     // ---- AI MoveTo ----
 
@@ -100,19 +99,23 @@ public final class AINodesGameTest {
                 .thenWaitUntil(() -> body.ready(helper))
                 .thenExecute(() -> {
                     helper.assertTrue(body.script.callCustomScriptEvent(GO), "the script has its go event");
-                    helper.assertTrue(body.var("then") instanceof Long id && id > 0,
+                    helper.assertTrue(
+                            body.var("then") instanceof Long id && id > 0,
                             "Then went on at once, the move made: " + body.var("then"));
-                    helper.assertTrue(body.var("success") == null && body.var("fail") == null,
+                    helper.assertTrue(
+                            body.var("success") == null && body.var("fail") == null,
                             "and nothing was said yet: " + body.var("success") + " / " + body.var("fail"));
                 })
-                .thenWaitUntil(() -> helper.assertTrue(body.var("success") != null || body.var("fail") != null,
-                        "the move has not ended"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        body.var("success") != null || body.var("fail") != null, "the move has not ended"))
                 .thenExecute(() -> {
-                    helper.assertTrue("SUCCESS".equals(String.valueOf(body.var("success"))),
+                    helper.assertTrue(
+                            "SUCCESS".equals(String.valueOf(body.var("success"))),
                             "On Success with Success: " + body.var("success") + ", On Fail " + body.var("fail"));
                     // near enough, of a goal a script's float vector put within half a block of here
-                    helper.assertTrue(body.entity.position().distanceTo(goal) < 1.5, "and it is there: "
-                            + body.entity.position());
+                    helper.assertTrue(
+                            body.entity.position().distanceTo(goal) < 1.5,
+                            "and it is there: " + body.entity.position());
                     body.entity.discard();
                 })
                 .thenSucceed();
@@ -129,19 +132,22 @@ public final class AINodesGameTest {
         deck(helper, 2, 2, 22, 8);
         Body body = Body.at(helper, 4, 5, aiMoveToScript(at(helper, 18.5, DECK + 1, 5.5), null), false);
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(body.entity.onGround() && body.script.runner() != null,
-                        "not standing yet"))
+                .thenWaitUntil(() ->
+                        helper.assertTrue(body.entity.onGround() && body.script.runner() != null, "not standing yet"))
                 .thenExecute(() -> {
                     body.script.callCustomScriptEvent(GO);
-                    helper.assertTrue(Long.valueOf(PathFollower.INVALID_REQUEST).equals(body.var("then")),
+                    helper.assertTrue(
+                            Long.valueOf(PathFollower.INVALID_REQUEST).equals(body.var("then")),
                             "Then went on, no move made: " + body.var("then"));
-                    helper.assertTrue(body.var("fail") == null && body.var("success") == null,
+                    helper.assertTrue(
+                            body.var("fail") == null && body.var("success") == null,
                             "and nothing said in the same run: " + body.var("fail") + " / " + body.var("success"));
                 })
-                .thenWaitUntil(() -> helper.assertTrue(body.var("fail") != null || body.var("success") != null,
-                        "nothing said yet"))
+                .thenWaitUntil(() ->
+                        helper.assertTrue(body.var("fail") != null || body.var("success") != null, "nothing said yet"))
                 .thenExecute(() -> {
-                    helper.assertTrue("INVALID".equals(String.valueOf(body.var("fail"))),
+                    helper.assertTrue(
+                            "INVALID".equals(String.valueOf(body.var("fail"))),
                             "On Fail with Invalid: " + body.var("fail"));
                     helper.assertTrue(body.var("success") == null, "and no On Success");
                     body.entity.discard();
@@ -163,16 +169,19 @@ public final class AINodesGameTest {
                 .thenWaitUntil(() -> body.ready(helper))
                 .thenExecute(() -> {
                     body.script.callCustomScriptEvent(GO, body.entity);
-                    helper.assertTrue(body.var("then") instanceof Long id && id > 0, "Then went on, the move made: "
-                            + body.var("then"));
-                    helper.assertTrue(body.var("success") == null && body.var("fail") == null,
+                    helper.assertTrue(
+                            body.var("then") instanceof Long id && id > 0,
+                            "Then went on, the move made: " + body.var("then"));
+                    helper.assertTrue(
+                            body.var("success") == null && body.var("fail") == null,
                             "and nothing said in the same run: " + body.var("success") + " / " + body.var("fail"));
                     helper.assertTrue(body.following.status() == PathFollowingStatus.IDLE, "nothing left moving");
                 })
-                .thenWaitUntil(() -> helper.assertTrue(body.var("success") != null || body.var("fail") != null,
-                        "nothing said yet"))
+                .thenWaitUntil(() ->
+                        helper.assertTrue(body.var("success") != null || body.var("fail") != null, "nothing said yet"))
                 .thenExecute(() -> {
-                    helper.assertTrue("SUCCESS".equals(String.valueOf(body.var("success"))),
+                    helper.assertTrue(
+                            "SUCCESS".equals(String.valueOf(body.var("success"))),
                             "On Success with Success: " + body.var("success") + " / " + body.var("fail") + " at "
                                     + body.entity.position());
                     body.entity.discard();
@@ -193,15 +202,17 @@ public final class AINodesGameTest {
                 .thenWaitUntil(() -> body.ready(helper))
                 .thenExecute(() -> {
                     body.script.callCustomScriptEvent(GO);
-                    helper.assertTrue(Long.valueOf(PathFollower.INVALID_REQUEST).equals(body.var("then")),
+                    helper.assertTrue(
+                            Long.valueOf(PathFollower.INVALID_REQUEST).equals(body.var("then")),
                             "Then went on, no move made: " + body.var("then"));
                     helper.assertTrue(body.var("fail") == null, "and nothing said in the same run");
                 })
-                .thenWaitUntil(() -> helper.assertTrue(body.var("fail") != null || body.var("success") != null,
-                        "nothing said yet"))
+                .thenWaitUntil(() ->
+                        helper.assertTrue(body.var("fail") != null || body.var("success") != null, "nothing said yet"))
                 .thenExecute(() -> {
-                    helper.assertTrue("INVALID".equals(String.valueOf(body.var("fail"))), "On Fail with Invalid: "
-                            + body.var("fail") + " / " + body.var("success"));
+                    helper.assertTrue(
+                            "INVALID".equals(String.valueOf(body.var("fail"))),
+                            "On Fail with Invalid: " + body.var("fail") + " / " + body.var("success"));
                     body.entity.discard();
                 })
                 .thenSucceed();
@@ -219,11 +230,12 @@ public final class AINodesGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> body.ready(helper))
                 .thenExecute(() -> body.script.callCustomScriptEvent(GO))
-                .thenWaitUntil(() -> helper.assertTrue(body.following.status() == PathFollowingStatus.MOVING,
-                        "not under way yet"))
+                .thenWaitUntil(() ->
+                        helper.assertTrue(body.following.status() == PathFollowingStatus.MOVING, "not under way yet"))
                 .thenExecute(() -> {
                     body.ai.setEnabled(false);
-                    helper.assertTrue("ABORTED".equals(String.valueOf(body.var("fail"))),
+                    helper.assertTrue(
+                            "ABORTED".equals(String.valueOf(body.var("fail"))),
                             "On Fail with Aborted: " + body.var("fail") + " / " + body.var("success"));
                     helper.assertTrue(body.following.status() == PathFollowingStatus.IDLE, "and the move is over");
                     body.entity.discard();
@@ -243,16 +255,18 @@ public final class AINodesGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> body.ready(helper))
                 .thenExecute(() -> body.script.callCustomScriptEvent(GO))
-                .thenWaitUntil(() -> helper.assertTrue(body.following.status() == PathFollowingStatus.MOVING,
-                        "not under way yet"))
+                .thenWaitUntil(() ->
+                        helper.assertTrue(body.following.status() == PathFollowingStatus.MOVING, "not under way yet"))
                 .thenExecute(() -> {
                     body.entity.hurt(body.entity.damageSources().generic(), 1000f);
                     helper.assertTrue(body.entity.isDeadOrDying(), "the body is dead");
-                    helper.assertTrue("ABORTED".equals(String.valueOf(body.var("fail"))),
+                    helper.assertTrue(
+                            "ABORTED".equals(String.valueOf(body.var("fail"))),
                             "On Fail with Aborted: " + body.var("fail") + " / " + body.var("success"));
                     helper.assertTrue(body.following.status() == PathFollowingStatus.IDLE, "and the move is over");
                     helper.assertFalse(body.ai.isEnabled(), "the controller let the body go");
-                    helper.assertTrue(body.ai.moveToLocation(at(helper, 10.5, DECK + 1, 5.5)) == MoveRequestResult.FAILED,
+                    helper.assertTrue(
+                            body.ai.moveToLocation(at(helper, 10.5, DECK + 1, 5.5)) == MoveRequestResult.FAILED,
                             "and asks for no move");
                     helper.assertTrue(body.following.status() == PathFollowingStatus.IDLE, "nothing moving");
                     body.entity.discard();
@@ -269,11 +283,15 @@ public final class AINodesGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> body.ready(helper))
                 .thenExecute(() -> body.script.callCustomScriptEvent(GO))
-                .thenWaitUntil(() -> helper.assertTrue(body.following.status() == PathFollowingStatus.MOVING
-                        && body.entity.getX() > helper.absolutePos(BlockPos.ZERO).getX() + 6, "not under way yet"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        body.following.status() == PathFollowingStatus.MOVING
+                                && body.entity.getX()
+                                        > helper.absolutePos(BlockPos.ZERO).getX() + 6,
+                        "not under way yet"))
                 .thenExecute(() -> {
                     body.ai.stopMovement();
-                    helper.assertTrue("ABORTED".equals(String.valueOf(body.var("fail"))),
+                    helper.assertTrue(
+                            "ABORTED".equals(String.valueOf(body.var("fail"))),
                             "On Fail with Aborted: " + body.var("fail") + " / " + body.var("success"));
                     body.entity.discard();
                 })
@@ -296,20 +314,23 @@ public final class AINodesGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> body.ready(helper))
                 .thenExecute(() -> body.script.callCustomScriptEvent(GO))
-                .thenWaitUntil(() -> helper.assertTrue(body.following.status() == PathFollowingStatus.MOVING,
-                        "the first is not under way yet"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        body.following.status() == PathFollowingStatus.MOVING, "the first is not under way yet"))
                 .thenExecute(() -> {
                     body.script.callCustomScriptEvent("go2");
-                    helper.assertTrue("ABORTED".equals(String.valueOf(body.var("fail1"))),
+                    helper.assertTrue(
+                            "ABORTED".equals(String.valueOf(body.var("fail1"))),
                             "the first ended Aborted: " + body.var("fail1") + " / " + body.var("success1"));
-                    helper.assertTrue(body.var("fail2") == null && body.var("success2") == null,
+                    helper.assertTrue(
+                            body.var("fail2") == null && body.var("success2") == null,
                             "and the second goes on: " + body.var("fail2") + " / " + body.var("success2"));
                 })
-                .thenWaitUntil(() -> helper.assertTrue(body.var("success2") != null || body.var("fail2") != null,
-                        "the second has not ended"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        body.var("success2") != null || body.var("fail2") != null, "the second has not ended"))
                 .thenExecute(() -> {
-                    helper.assertTrue("SUCCESS".equals(String.valueOf(body.var("success2"))), "the second got there: "
-                            + body.var("success2") + " / " + body.var("fail2"));
+                    helper.assertTrue(
+                            "SUCCESS".equals(String.valueOf(body.var("success2"))),
+                            "the second got there: " + body.var("success2") + " / " + body.var("fail2"));
                     helper.assertTrue(body.var("success1") == null, "and the first never said it did");
                     body.entity.discard();
                 })
@@ -326,10 +347,18 @@ public final class AINodesGameTest {
         NodeModel move = GraphAuthoring.addFunction(model, AIMoveToTask.class, "aiMoveTo", new Vector2f(300, y));
         GraphAuthoring.setInputConstant(move, "destination", vec(goal));
         GraphAuthoring.wire(model, go, "next", move, "trigger");
-        GraphAuthoring.wire(model, move, "onSuccess", ESGameTestHelpers.setFrom(model, "success" + suffix, move,
-                "movementResult", 700, y), "trigger");
-        GraphAuthoring.wire(model, move, "onFail", ESGameTestHelpers.setFrom(model, "fail" + suffix, move,
-                "movementResult", 700, y + 200), "trigger");
+        GraphAuthoring.wire(
+                model,
+                move,
+                "onSuccess",
+                ESGameTestHelpers.setFrom(model, "success" + suffix, move, "movementResult", 700, y),
+                "trigger");
+        GraphAuthoring.wire(
+                model,
+                move,
+                "onFail",
+                ESGameTestHelpers.setFrom(model, "fail" + suffix, move, "movementResult", 700, y + 200),
+                "trigger");
     }
 
     /** {@code go → AI MoveTo(goal or target) → then = true; On Success → success; On Fail → fail}. */
@@ -338,8 +367,8 @@ public final class AINodesGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel go = go(model, targetParam);
         NodeModel move = GraphAuthoring.addFunction(model, AIMoveToTask.class, "aiMoveTo", new Vector2f(300, 0));
-        GraphAuthoring.setInputConstant(move, "destination", new Vector3f((float) goal.x, (float) goal.y,
-                (float) goal.z));
+        GraphAuthoring.setInputConstant(
+                move, "destination", new Vector3f((float) goal.x, (float) goal.y, (float) goal.z));
         if (targetParam != null) {
             GraphAuthoring.wire(model, go, EventParams.portId(0), move, "targetActor");
         }
@@ -349,10 +378,18 @@ public final class AINodesGameTest {
         GraphAuthoring.wire(model, move, MemberNodes.RESULT, id, ScriptTargets.PORT);
         NodeModel then = ESGameTestHelpers.setFrom(model, "then", id, MemberNodes.VALUE, 700, 0);
         GraphAuthoring.wire(model, move, "next", then, "trigger");
-        GraphAuthoring.wire(model, move, "onSuccess", ESGameTestHelpers.setFrom(model, "success", move,
-                "movementResult", 700, 200), "trigger");
-        GraphAuthoring.wire(model, move, "onFail", ESGameTestHelpers.setFrom(model, "fail", move, "movementResult",
-                700, 400), "trigger");
+        GraphAuthoring.wire(
+                model,
+                move,
+                "onSuccess",
+                ESGameTestHelpers.setFrom(model, "success", move, "movementResult", 700, 200),
+                "trigger");
+        GraphAuthoring.wire(
+                model,
+                move,
+                "onFail",
+                ESGameTestHelpers.setFrom(model, "fail", move, "movementResult", 700, 400),
+                "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -370,16 +407,16 @@ public final class AINodesGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel go = go(model, null);
-        NodeModel move = GraphAuthoring.addFunction(model, AIControllerComponent.class, "moveToLocation",
-                new Vector2f(300, 0));
+        NodeModel move =
+                GraphAuthoring.addFunction(model, AIControllerComponent.class, "moveToLocation", new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(move, "dest", new Vector3f((float) goal.x, (float) goal.y, (float) goal.z));
         GraphAuthoring.wire(model, go, "next", move, "trigger");
         NodeModel asked = ESGameTestHelpers.setFrom(model, "asked", move, "result", 600, 0);
         GraphAuthoring.wire(model, move, "next", asked, "trigger");
         NodeModel askedId = ESGameTestHelpers.setFrom(model, "askedId", move, "requestId", 900, 0);
         GraphAuthoring.wire(model, asked, "next", askedId, "trigger");
-        NodeModel completed = GraphAuthoring.addEvent(model, AIControllerComponent.ON_MOVE_COMPLETED,
-                new Vector2f(0, 300));
+        NodeModel completed =
+                GraphAuthoring.addEvent(model, AIControllerComponent.ON_MOVE_COMPLETED, new Vector2f(0, 300));
         NodeModel doneId = ESGameTestHelpers.setFrom(model, "doneId", completed, "requestId", 300, 300);
         GraphAuthoring.wire(model, completed, "next", doneId, "trigger");
         NodeModel doneResult = ESGameTestHelpers.setFrom(model, "doneResult", completed, "result", 600, 300);
@@ -391,17 +428,21 @@ public final class AINodesGameTest {
                 .thenWaitUntil(() -> body.ready(helper))
                 .thenExecute(() -> {
                     body.script.callCustomScriptEvent(GO);
-                    helper.assertTrue("REQUEST_SUCCESSFUL".equals(String.valueOf(body.var("asked"))),
+                    helper.assertTrue(
+                            "REQUEST_SUCCESSFUL".equals(String.valueOf(body.var("asked"))),
                             "a move was made: " + body.var("asked"));
-                    helper.assertTrue(body.var("askedId") instanceof Long id && id > 0, "with an id: "
-                            + body.var("askedId"));
+                    helper.assertTrue(
+                            body.var("askedId") instanceof Long id && id > 0, "with an id: " + body.var("askedId"));
                 })
                 .thenWaitUntil(() -> helper.assertTrue(body.var("doneId") != null, "the move has not ended"))
                 .thenExecute(() -> {
-                    helper.assertTrue(body.var("doneId").equals(body.var("askedId")), "Move Completed names it by "
-                            + "its id: " + body.var("doneId") + " for " + body.var("askedId"));
-                    helper.assertTrue("SUCCESS".equals(String.valueOf(body.var("doneResult"))), "Success: "
-                            + body.var("doneResult"));
+                    helper.assertTrue(
+                            body.var("doneId").equals(body.var("askedId")),
+                            "Move Completed names it by " + "its id: " + body.var("doneId") + " for "
+                                    + body.var("askedId"));
+                    helper.assertTrue(
+                            "SUCCESS".equals(String.valueOf(body.var("doneResult"))),
+                            "Success: " + body.var("doneResult"));
                     helper.assertTrue(Boolean.FALSE.equals(body.var("partial")), "all the way, not partly");
                     body.entity.discard();
                 })
@@ -422,57 +463,67 @@ public final class AINodesGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel go = go(model, null);
-        NodeModel controller = GraphAuthoring.addFunction(model, AIHelperLibrary.class, "getAIController",
-                new Vector2f(300, 200));
-        NodeModel setController = ESGameTestHelpers.setFrom(model, "controller", controller, MemberNodes.RESULT,
-                300, 0);
+        NodeModel controller =
+                GraphAuthoring.addFunction(model, AIHelperLibrary.class, "getAIController", new Vector2f(300, 200));
+        NodeModel setController =
+                ESGameTestHelpers.setFrom(model, "controller", controller, MemberNodes.RESULT, 300, 0);
         GraphAuthoring.wire(model, go, "next", setController, "trigger");
-        NodeModel move = GraphAuthoring.addFunction(model, AIHelperLibrary.class, "simpleMoveToLocation",
-                new Vector2f(600, 0));
+        NodeModel move =
+                GraphAuthoring.addFunction(model, AIHelperLibrary.class, "simpleMoveToLocation", new Vector2f(600, 0));
         GraphAuthoring.wire(model, controller, MemberNodes.RESULT, move, "controller");
         GraphAuthoring.setInputConstant(move, "goal", vec(goal));
         GraphAuthoring.wire(model, setController, "next", move, "trigger");
         // "chase", handed a body: Simple Move To Actor after it
         NodeModel chase = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 800));
         GraphAuthoring.setOption(chase, "name", "chase");
-        GraphAuthoring.setOption(chase, EventParams.OPTION, EventParams.write(List.of(
-                new EventParams.Param("actor", TypeHandleHelpers.fromType(Entity.class)))));
-        NodeModel chaser = GraphAuthoring.addFunction(model, AIHelperLibrary.class, "getAIController",
-                new Vector2f(300, 1000));
-        NodeModel moveToActor = GraphAuthoring.addFunction(model, AIHelperLibrary.class, "simpleMoveToActor",
-                new Vector2f(600, 800));
+        GraphAuthoring.setOption(
+                chase,
+                EventParams.OPTION,
+                EventParams.write(List.of(new EventParams.Param("actor", TypeHandleHelpers.fromType(Entity.class)))));
+        NodeModel chaser =
+                GraphAuthoring.addFunction(model, AIHelperLibrary.class, "getAIController", new Vector2f(300, 1000));
+        NodeModel moveToActor =
+                GraphAuthoring.addFunction(model, AIHelperLibrary.class, "simpleMoveToActor", new Vector2f(600, 800));
         GraphAuthoring.wire(model, chaser, MemberNodes.RESULT, moveToActor, "controller");
         GraphAuthoring.wire(model, chase, EventParams.portId(0), moveToActor, "goal");
         GraphAuthoring.wire(model, chase, "next", moveToActor, "trigger");
-        NodeModel completed = GraphAuthoring.addEvent(model, AIControllerComponent.ON_MOVE_COMPLETED,
-                new Vector2f(0, 400));
-        GraphAuthoring.wire(model, completed, "next", ESGameTestHelpers.setFrom(model, "done", completed, "result",
-                300, 400), "trigger");
+        NodeModel completed =
+                GraphAuthoring.addEvent(model, AIControllerComponent.ON_MOVE_COMPLETED, new Vector2f(0, 400));
+        GraphAuthoring.wire(
+                model,
+                completed,
+                "next",
+                ESGameTestHelpers.setFrom(model, "done", completed, "result", 300, 400),
+                "trigger");
         Body body = Body.at(helper, 4, 5, model.serializeNBT(Platform.getFrozenRegistry()), true);
         Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, 8.5f, DECK + 1, 3.5f);
         helper.startSequence()
                 .thenWaitUntil(() -> body.ready(helper))
                 .thenExecute(() -> {
                     body.script.callCustomScriptEvent(GO);
-                    helper.assertTrue(body.var("controller") == body.ai, "Get AI Controller, unwired, is its own: "
-                            + body.var("controller"));
+                    helper.assertTrue(
+                            body.var("controller") == body.ai,
+                            "Get AI Controller, unwired, is its own: " + body.var("controller"));
                     helper.assertTrue(body.following.status() != PathFollowingStatus.IDLE, "a move was made");
                 })
                 .thenWaitUntil(() -> helper.assertTrue(body.var("done") != null, "the move has not ended"))
                 .thenExecute(() -> {
-                    helper.assertTrue("SUCCESS".equals(String.valueOf(body.var("done"))), "it got there: "
-                            + body.var("done"));
+                    helper.assertTrue(
+                            "SUCCESS".equals(String.valueOf(body.var("done"))), "it got there: " + body.var("done"));
                     // on the deck under the place asked for
-                    helper.assertTrue(Math.hypot(body.entity.getX() - goal.x, body.entity.getZ() - goal.z) < 1.5
-                            && Math.abs(body.entity.getY() - (goal.y - 1.2)) < 0.1, "there: " + body.entity.position());
+                    helper.assertTrue(
+                            Math.hypot(body.entity.getX() - goal.x, body.entity.getZ() - goal.z) < 1.5
+                                    && Math.abs(body.entity.getY() - (goal.y - 1.2)) < 0.1,
+                            "there: " + body.entity.position());
                     body.script.runner().setVariable("done", null);
                     body.script.callCustomScriptEvent("chase", pig);
                     helper.assertTrue(body.following.goalActor() == pig, "after the pig");
                 })
                 .thenWaitUntil(() -> helper.assertTrue(body.var("done") != null, "the chase has not ended"))
                 .thenExecute(() -> {
-                    helper.assertTrue("SUCCESS".equals(String.valueOf(body.var("done"))), "it got to the pig: "
-                            + body.var("done"));
+                    helper.assertTrue(
+                            "SUCCESS".equals(String.valueOf(body.var("done"))),
+                            "it got to the pig: " + body.var("done"));
                     helper.assertTrue(body.entity.distanceTo(pig) < 2.0, "beside it: " + body.entity.distanceTo(pig));
                     pig.discard();
                     body.entity.discard();
@@ -491,25 +542,25 @@ public final class AINodesGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel go = go(model, "actor");
-        NodeModel focus = GraphAuthoring.addFunction(model, AIControllerComponent.class, "setFocus",
-                new Vector2f(300, 0));
+        NodeModel focus =
+                GraphAuthoring.addFunction(model, AIControllerComponent.class, "setFocus", new Vector2f(300, 0));
         GraphAuthoring.wire(model, go, EventParams.portId(0), focus, "newFocus");
         GraphAuthoring.wire(model, go, "next", focus, "trigger");
-        NodeModel actor = GraphAuthoring.addFunction(model, AIControllerComponent.class, "getFocusActor",
-                new Vector2f(300, 200));
+        NodeModel actor =
+                GraphAuthoring.addFunction(model, AIControllerComponent.class, "getFocusActor", new Vector2f(300, 200));
         NodeModel setActor = ESGameTestHelpers.setFrom(model, "focusActor", actor, MemberNodes.RESULT, 600, 0);
         GraphAuthoring.wire(model, focus, "next", setActor, "trigger");
-        NodeModel point = GraphAuthoring.addFunction(model, AIControllerComponent.class, "getFocalPoint",
-                new Vector2f(600, 200));
+        NodeModel point =
+                GraphAuthoring.addFunction(model, AIControllerComponent.class, "getFocalPoint", new Vector2f(600, 200));
         NodeModel setPoint = ESGameTestHelpers.setFrom(model, "focalPoint", point, MemberNodes.RESULT, 900, 0);
         GraphAuthoring.wire(model, setActor, "next", setPoint, "trigger");
-        NodeModel clear = GraphAuthoring.addFunction(model, AIControllerComponent.class, "clearFocus",
-                new Vector2f(1200, 0));
+        NodeModel clear =
+                GraphAuthoring.addFunction(model, AIControllerComponent.class, "clearFocus", new Vector2f(1200, 0));
         GraphAuthoring.wire(model, setPoint, "next", clear, "trigger");
-        NodeModel after = GraphAuthoring.addFunction(model, AIControllerComponent.class, "getFocalPoint",
-                new Vector2f(1200, 200));
-        NodeModel valid = GraphAuthoring.addFunction(model, AIHelperLibrary.class, "isValidAILocation",
-                new Vector2f(1400, 200));
+        NodeModel after = GraphAuthoring.addFunction(
+                model, AIControllerComponent.class, "getFocalPoint", new Vector2f(1200, 200));
+        NodeModel valid =
+                GraphAuthoring.addFunction(model, AIHelperLibrary.class, "isValidAILocation", new Vector2f(1400, 200));
         GraphAuthoring.wire(model, after, MemberNodes.RESULT, valid, "location");
         NodeModel setValid = ESGameTestHelpers.setFrom(model, "validAfter", valid, MemberNodes.RESULT, 1500, 0);
         GraphAuthoring.wire(model, clear, "next", setValid, "trigger");
@@ -521,10 +572,12 @@ public final class AINodesGameTest {
                     body.script.callCustomScriptEvent(GO, pig);
                     helper.assertTrue(body.var("focusActor") == pig, "Get Focus Actor: " + body.var("focusActor"));
                     // a script's vectors are floats: millions of blocks out, where tests stand, half a block apart
-                    helper.assertTrue(body.var("focalPoint") instanceof Vector3f p
-                            && new Vec3(p.x, p.y, p.z).distanceTo(pig.getEyePosition()) < 0.75,
+                    helper.assertTrue(
+                            body.var("focalPoint") instanceof Vector3f p
+                                    && new Vec3(p.x, p.y, p.z).distanceTo(pig.getEyePosition()) < 0.75,
                             "Get Focal Point is the pig's eyes: " + body.var("focalPoint"));
-                    helper.assertTrue(Boolean.FALSE.equals(body.var("validAfter")),
+                    helper.assertTrue(
+                            Boolean.FALSE.equals(body.var("validAfter")),
                             "after Clear Focus, no focal point: " + body.var("validAfter"));
                     pig.discard();
                     body.entity.discard();
@@ -551,15 +604,22 @@ public final class AINodesGameTest {
                 .thenWaitUntil(() -> body.ready(helper))
                 .thenExecute(() -> body.script.callCustomScriptEvent(GO))
                 .thenWaitUntil(() -> {
-                    farthest.set(0, Math.max(farthest.get(0), body.entity.getZ() - helper.absolutePos(BlockPos.ZERO)
-                            .getZ()));
-                    helper.assertTrue(body.var("success") != null || body.var("fail") != null, "the move has not ended");
+                    farthest.set(
+                            0,
+                            Math.max(
+                                    farthest.get(0),
+                                    body.entity.getZ()
+                                            - helper.absolutePos(BlockPos.ZERO).getZ()));
+                    helper.assertTrue(
+                            body.var("success") != null || body.var("fail") != null, "the move has not ended");
                 })
                 .thenExecute(() -> {
-                    helper.assertTrue("SUCCESS".equals(String.valueOf(body.var("success"))), "it got there: "
-                            + body.var("success") + " / " + body.var("fail"));
-                    helper.assertTrue(farthest.get(0) > 8.9, "round the rails' end, not across them: as far as z "
-                            + farthest.get(0));
+                    helper.assertTrue(
+                            "SUCCESS".equals(String.valueOf(body.var("success"))),
+                            "it got there: " + body.var("success") + " / " + body.var("fail"));
+                    helper.assertTrue(
+                            farthest.get(0) > 8.9,
+                            "round the rails' end, not across them: as far as z " + farthest.get(0));
                     body.entity.discard();
                 })
                 .thenSucceed();
@@ -578,33 +638,41 @@ public final class AINodesGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel go = go(model, null);
-        NodeModel move = GraphAuthoring.addFunction(model, AIControllerComponent.class, "moveToLocation",
-                new Vector2f(300, 0));
+        NodeModel move =
+                GraphAuthoring.addFunction(model, AIControllerComponent.class, "moveToLocation", new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(move, "dest", vec(goal));
         GraphAuthoring.setInputConstant(move, "filterClass", noRails());
         GraphAuthoring.wire(model, go, "next", move, "trigger");
-        NodeModel completed = GraphAuthoring.addEvent(model, AIControllerComponent.ON_MOVE_COMPLETED,
-                new Vector2f(0, 300));
-        GraphAuthoring.wire(model, completed, "next", ESGameTestHelpers.setFrom(model, "done", completed, "result",
-                300, 300), "trigger");
+        NodeModel completed =
+                GraphAuthoring.addEvent(model, AIControllerComponent.ON_MOVE_COMPLETED, new Vector2f(0, 300));
+        GraphAuthoring.wire(
+                model,
+                completed,
+                "next",
+                ESGameTestHelpers.setFrom(model, "done", completed, "result", 300, 300),
+                "trigger");
         Body body = Body.at(helper, 4, 5, model.serializeNBT(Platform.getFrozenRegistry()), true);
         double[] farthest = new double[1];
         helper.startSequence()
                 .thenWaitUntil(() -> body.ready(helper))
                 .thenExecute(() -> {
-                    helper.assertTrue(body.ai.defaultNavigationFilterName().isBlank(), "the controller's default is"
-                            + " navigation's own");
+                    helper.assertTrue(
+                            body.ai.defaultNavigationFilterName().isBlank(),
+                            "the controller's default is" + " navigation's own");
                     body.script.callCustomScriptEvent(GO);
                 })
                 .thenWaitUntil(() -> {
-                    farthest[0] = Math.max(farthest[0], body.entity.getZ() - helper.absolutePos(BlockPos.ZERO).getZ());
+                    farthest[0] = Math.max(
+                            farthest[0],
+                            body.entity.getZ()
+                                    - helper.absolutePos(BlockPos.ZERO).getZ());
                     helper.assertTrue(body.var("done") != null, "the move has not ended");
                 })
                 .thenExecute(() -> {
-                    helper.assertTrue("SUCCESS".equals(String.valueOf(body.var("done"))), "it got there: "
-                            + body.var("done"));
-                    helper.assertTrue(farthest[0] > 8.9, "round the rails' end, not across them: as far as z "
-                            + farthest[0]);
+                    helper.assertTrue(
+                            "SUCCESS".equals(String.valueOf(body.var("done"))), "it got there: " + body.var("done"));
+                    helper.assertTrue(
+                            farthest[0] > 8.9, "round the rails' end, not across them: as far as z " + farthest[0]);
                     body.entity.discard();
                 })
                 .thenSucceed();
@@ -613,8 +681,13 @@ public final class AINodesGameTest {
     /** A filter without rails, registered once for the run. */
     private static String noRails() {
         String id = "entitystudio:gametest_no_rails";
-        return NavQueryFilters.byId(id) != null ? id
-                : NavQueryFilters.register(id, NavQueryFilter.defaults().toBuilder().exclude(NavAreas.RAIL).build());
+        return NavQueryFilters.byId(id) != null
+                ? id
+                : NavQueryFilters.register(
+                        id,
+                        NavQueryFilter.defaults().toBuilder()
+                                .exclude(NavAreas.RAIL)
+                                .build());
     }
 
     /** Rails across the way from z 2 to z 8, at x 12; round their end at z 9 and beyond. */
@@ -639,17 +712,20 @@ public final class AINodesGameTest {
                     Vec3 east = body.entity.getEyePosition().add(5, 0, 0);
                     body.ai.setFocalPoint(east, AIControllerComponent.FOCUS_GAMEPLAY);
                     float[] look = body.ai.updateControlRotation();
-                    helper.assertTrue(look != null && Math.abs(look[0] + 90f) < 1.0E-3f, "looking east: "
-                            + (look == null ? "nothing" : look[0]));
+                    helper.assertTrue(
+                            look != null && Math.abs(look[0] + 90f) < 1.0E-3f,
+                            "looking east: " + (look == null ? "nothing" : look[0]));
                     body.ai.clearFocus(AIControllerComponent.FOCUS_GAMEPLAY);
-                    helper.assertTrue(body.ai.updateControlRotation() == null,
+                    helper.assertTrue(
+                            body.ai.updateControlRotation() == null,
                             "nothing to look at: the body's facing, which nobody writes");
                     body.ai.setControlRotationFromPawn(false);
                     body.ai.setFocalPoint(east, AIControllerComponent.FOCUS_GAMEPLAY);
                     body.ai.updateControlRotation();
                     body.ai.clearFocus(AIControllerComponent.FOCUS_GAMEPLAY);
                     float[] kept = body.ai.updateControlRotation();
-                    helper.assertTrue(kept != null && Math.abs(kept[0] + 90f) < 1.0E-3f,
+                    helper.assertTrue(
+                            kept != null && Math.abs(kept[0] + 90f) < 1.0E-3f,
                             "switched off, it keeps looking east: " + (kept == null ? "nothing" : kept[0]));
                     body.entity.discard();
                 })
@@ -678,11 +754,12 @@ public final class AINodesGameTest {
                     east[0] = body.entity.getEyePosition().add(5, 0, 0);
                     body.ai.setFocalPoint(east[0], AIControllerComponent.FOCUS_GAMEPLAY);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(mover[0].hasControlRotation()
-                        && Math.abs(mover[0].controlYaw() + 90f) < 1f, "the mover looks east: "
-                        + mover[0].hasControlRotation() + " " + mover[0].controlYaw()))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        mover[0].hasControlRotation() && Math.abs(mover[0].controlYaw() + 90f) < 1f,
+                        "the mover looks east: " + mover[0].hasControlRotation() + " " + mover[0].controlYaw()))
                 .thenExecute(() -> body.ai.clearFocus(AIControllerComponent.FOCUS_GAMEPLAY))
-                .thenWaitUntil(() -> helper.assertTrue(!mover[0].hasControlRotation(),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        !mover[0].hasControlRotation(),
                         "nothing to look at: the look let go, the body's facing again — not still east at "
                                 + mover[0].controlYaw()))
                 .thenExecute(() -> {
@@ -693,7 +770,8 @@ public final class AINodesGameTest {
                 .thenExecute(() -> body.ai.clearFocus(AIControllerComponent.FOCUS_GAMEPLAY))
                 .thenIdle(5)
                 .thenExecute(() -> {
-                    helper.assertTrue(mover[0].hasControlRotation() && Math.abs(mover[0].controlYaw() + 90f) < 1f,
+                    helper.assertTrue(
+                            mover[0].hasControlRotation() && Math.abs(mover[0].controlYaw() + 90f) < 1f,
                             "switched off, the last look stays: " + mover[0].hasControlRotation() + " "
                                     + mover[0].controlYaw());
                     body.entity.discard();
@@ -722,29 +800,29 @@ public final class AINodesGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel go = go(model, null);
-        NodeModel project = GraphAuthoring.addFunction(model, NavigationLibrary.class, "projectPointToNavigation",
-                new Vector2f(300, 200));
+        NodeModel project = GraphAuthoring.addFunction(
+                model, NavigationLibrary.class, "projectPointToNavigation", new Vector2f(300, 200));
         GraphAuthoring.setInputConstant(project, "point", vec(at(helper, 8.3, DECK + 2.2, 5.7)));
         NodeModel setFound = ESGameTestHelpers.setFrom(model, "projectedFound", project, "found", 300, 0);
         GraphAuthoring.wire(model, go, "next", setFound, "trigger");
         NodeModel setProjected = ESGameTestHelpers.setFrom(model, "projected", project, "projectedLocation", 600, 0);
         GraphAuthoring.wire(model, setFound, "next", setProjected, "trigger");
-        NodeModel length = GraphAuthoring.addFunction(model, NavigationLibrary.class, "getPathLength",
-                new Vector2f(900, 200));
+        NodeModel length =
+                GraphAuthoring.addFunction(model, NavigationLibrary.class, "getPathLength", new Vector2f(900, 200));
         GraphAuthoring.setInputConstant(length, "pathStart", vec(from));
         GraphAuthoring.setInputConstant(length, "pathEnd", vec(to));
         NodeModel setLength = ESGameTestHelpers.setFrom(model, "length", length, "pathLength", 900, 0);
         GraphAuthoring.wire(model, setProjected, "next", setLength, "trigger");
         NodeModel setLengthResult = ESGameTestHelpers.setFrom(model, "lengthResult", length, "result", 1200, 0);
         GraphAuthoring.wire(model, setLength, "next", setLengthResult, "trigger");
-        NodeModel cost = GraphAuthoring.addFunction(model, NavigationLibrary.class, "getPathCost",
-                new Vector2f(1500, 200));
+        NodeModel cost =
+                GraphAuthoring.addFunction(model, NavigationLibrary.class, "getPathCost", new Vector2f(1500, 200));
         GraphAuthoring.setInputConstant(cost, "pathStart", vec(from));
         GraphAuthoring.setInputConstant(cost, "pathEnd", vec(to));
         NodeModel setCost = ESGameTestHelpers.setFrom(model, "cost", cost, "pathCost", 1500, 0);
         GraphAuthoring.wire(model, setLengthResult, "next", setCost, "trigger");
-        NodeModel ray = GraphAuthoring.addFunction(model, NavigationLibrary.class, "navigationRaycast",
-                new Vector2f(1800, 0));
+        NodeModel ray =
+                GraphAuthoring.addFunction(model, NavigationLibrary.class, "navigationRaycast", new Vector2f(1800, 0));
         GraphAuthoring.setInputConstant(ray, "rayStart", vec(at(helper, 4.5, DECK + 1, 3.5)));
         GraphAuthoring.setInputConstant(ray, "rayEnd", vec(at(helper, 20.5, DECK + 1, 3.5)));
         GraphAuthoring.wire(model, setCost, "next", ray, "trigger");
@@ -752,8 +830,8 @@ public final class AINodesGameTest {
         GraphAuthoring.wire(model, ray, "next", setRayHit, "trigger");
         NodeModel setRayAt = ESGameTestHelpers.setFrom(model, "rayAt", ray, "hitLocation", 2400, 0);
         GraphAuthoring.wire(model, setRayHit, "next", setRayAt, "trigger");
-        NodeModel random = GraphAuthoring.addFunction(model, NavigationLibrary.class,
-                "getRandomReachablePointInRadius", new Vector2f(2700, 0));
+        NodeModel random = GraphAuthoring.addFunction(
+                model, NavigationLibrary.class, "getRandomReachablePointInRadius", new Vector2f(2700, 0));
         GraphAuthoring.setInputConstant(random, "origin", vec(from));
         GraphAuthoring.setInputConstant(random, "radius", 4f);
         GraphAuthoring.wire(model, setRayAt, "next", random, "trigger");
@@ -761,8 +839,8 @@ public final class AINodesGameTest {
         GraphAuthoring.wire(model, random, "next", setRandomFound, "trigger");
         NodeModel setRandom = ESGameTestHelpers.setFrom(model, "random", random, "randomLocation", 3300, 0);
         GraphAuthoring.wire(model, setRandomFound, "next", setRandom, "trigger");
-        NodeModel building = GraphAuthoring.addFunction(model, NavigationLibrary.class, "isNavigationBeingBuilt",
-                new Vector2f(3600, 200));
+        NodeModel building = GraphAuthoring.addFunction(
+                model, NavigationLibrary.class, "isNavigationBeingBuilt", new Vector2f(3600, 200));
         NodeModel setBuilding = ESGameTestHelpers.setFrom(model, "building", building, MemberNodes.RESULT, 3600, 0);
         GraphAuthoring.wire(model, setRandom, "next", setBuilding, "trigger");
         Body body = Body.at(helper, 4, 5, model.serializeNBT(Platform.getFrozenRegistry()), true);
@@ -773,34 +851,50 @@ public final class AINodesGameTest {
                 .thenWaitUntil(() -> helper.assertTrue(system.isHierarchySettled(), "still making the coarser levels"))
                 .thenExecute(() -> {
                     body.script.callCustomScriptEvent(GO);
-                    helper.assertTrue(Boolean.TRUE.equals(body.var("projectedFound")), "a point above the deck is put"
-                            + " on it");
-                    helper.assertTrue(body.var("projected") instanceof Vector3f p
-                            && Math.abs(p.y - (helper.absolutePos(BlockPos.ZERO).getY() + DECK + 1)) < 1.0E-3,
+                    helper.assertTrue(
+                            Boolean.TRUE.equals(body.var("projectedFound")),
+                            "a point above the deck is put" + " on it");
+                    helper.assertTrue(
+                            body.var("projected") instanceof Vector3f p
+                                    && Math.abs(p.y
+                                                    - (helper.absolutePos(BlockPos.ZERO)
+                                                                    .getY()
+                                                            + DECK
+                                                            + 1))
+                                            < 1.0E-3,
                             "on the deck's top: " + body.var("projected"));
-                    helper.assertTrue("SUCCESS".equals(String.valueOf(body.var("lengthResult"))),
+                    helper.assertTrue(
+                            "SUCCESS".equals(String.valueOf(body.var("lengthResult"))),
                             "a way all the way: " + body.var("lengthResult"));
                     // the two ends are a script's float vectors: half a block off, each, where tests stand
                     double straight = from.distanceTo(to);
-                    helper.assertTrue(body.var("length") instanceof Double l && l > straight - 1.5
-                            && l < straight + 4, "as long as the straight line, near enough: " + body.var("length"));
-                    helper.assertTrue(body.var("cost") instanceof Double c && c > 0, "and it costs something: "
-                            + body.var("cost"));
+                    helper.assertTrue(
+                            body.var("length") instanceof Double l && l > straight - 1.5 && l < straight + 4,
+                            "as long as the straight line, near enough: " + body.var("length"));
+                    helper.assertTrue(
+                            body.var("cost") instanceof Double c && c > 0,
+                            "and it costs something: " + body.var("cost"));
                     helper.assertTrue(Boolean.TRUE.equals(body.var("rayHit")), "the ray is stopped by the wall");
                     // where it stopped, measured from here in doubles: the float a script holds is whole blocks out
                     // there, half a block off at most — the last place before the wall's face at 15 is 14.5, the
                     // ray's end 20.5 (G3c review H1: compared in floats, it failed about one run in five)
-                    helper.assertTrue(body.var("rayAt") instanceof Vector3f r
-                            && (double) r.x - helper.absolutePos(BlockPos.ZERO).getX() <= 15.0, "before it: "
-                            + body.var("rayAt"));
+                    helper.assertTrue(
+                            body.var("rayAt") instanceof Vector3f r
+                                    && (double) r.x
+                                                    - helper.absolutePos(BlockPos.ZERO)
+                                                            .getX()
+                                            <= 15.0,
+                            "before it: " + body.var("rayAt"));
                     helper.assertTrue(Boolean.TRUE.equals(body.var("randomFound")), "a random point is found");
                     // a script's vectors are floats: millions of blocks out, half a block off each way, the origin
                     // handed in and the point handed back both
-                    helper.assertTrue(body.var("random") instanceof Vector3f r
-                            && Math.hypot(r.x - from.x, r.z - from.z) <= 4.0 + 1.5, "within its radius: "
-                            + body.var("random"));
-                    helper.assertTrue(Boolean.FALSE.equals(body.var("building")), "nothing is being built: "
-                            + body.var("building"));
+                    helper.assertTrue(
+                            body.var("random") instanceof Vector3f r
+                                    && Math.hypot(r.x - from.x, r.z - from.z) <= 4.0 + 1.5,
+                            "within its radius: " + body.var("random"));
+                    helper.assertTrue(
+                            Boolean.FALSE.equals(body.var("building")),
+                            "nothing is being built: " + body.var("building"));
                     body.entity.discard();
                 })
                 .thenSucceed();
@@ -821,8 +915,8 @@ public final class AINodesGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel go = go(model, null);
-        NodeModel find = GraphAuthoring.addFunction(model, NavigationLibrary.class, "findPathToLocationSynchronously",
-                new Vector2f(300, 0));
+        NodeModel find = GraphAuthoring.addFunction(
+                model, NavigationLibrary.class, "findPathToLocationSynchronously", new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(find, "pathStart", vec(from));
         GraphAuthoring.setInputConstant(find, "pathEnd", vec(to));
         GraphAuthoring.wire(model, go, "next", find, "trigger");
@@ -841,11 +935,10 @@ public final class AINodesGameTest {
         GraphAuthoring.wire(model, find, MemberNodes.RESULT, valid, ScriptTargets.PORT);
         NodeModel setValid = ESGameTestHelpers.setFrom(model, "validWhenTold", valid, MemberNodes.RESULT, 1500, 200);
         GraphAuthoring.wire(model, setEvent, "next", setValid, "trigger");
-        NodeModel length = GraphAuthoring.addFunction(model, NavigationPath.class, "getPathLength",
-                new Vector2f(1800, 400));
+        NodeModel length =
+                GraphAuthoring.addFunction(model, NavigationPath.class, "getPathLength", new Vector2f(1800, 400));
         GraphAuthoring.wire(model, find, MemberNodes.RESULT, length, ScriptTargets.PORT);
-        NodeModel setLength = ESGameTestHelpers.setFrom(model, "lengthWhenTold", length, MemberNodes.RESULT, 1800,
-                200);
+        NodeModel setLength = ESGameTestHelpers.setFrom(model, "lengthWhenTold", length, MemberNodes.RESULT, 1800, 200);
         GraphAuthoring.wire(model, setValid, "next", setLength, "trigger");
         Body body = Body.at(helper, 4, 3, model.serializeNBT(Platform.getFrozenRegistry()), true);
         List<NavPathEvent> heard = new ArrayList<>();
@@ -857,8 +950,8 @@ public final class AINodesGameTest {
                     body.script.callCustomScriptEvent(GO);
                     helper.assertTrue(body.var("path") instanceof NavigationPath, "a path: " + body.var("path"));
                     NavigationPath path = (NavigationPath) body.var("path");
-                    helper.assertTrue(path.isValid() && !path.isPartial(), "a way all the way: "
-                            + path.getDebugString());
+                    helper.assertTrue(
+                            path.isValid() && !path.isPartial(), "a way all the way: " + path.getDebugString());
                     helper.assertTrue(Boolean.TRUE.equals(body.var("bound")), "Bind Event took the path as its target");
                     path.onPathUpdated().add(update -> {
                         heard.add(update.pathEvent());
@@ -872,23 +965,29 @@ public final class AINodesGameTest {
                         put(helper, 12, DECK + 2, z, STONE);
                     }
                 })
-                .thenWaitUntil(() -> helper.assertTrue(heard.contains(NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard.contains(NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED),
                         "not found again yet: " + heard))
                 .thenExecute(() -> {
                     NavigationPath path = (NavigationPath) body.var("path");
-                    helper.assertTrue(heard.equals(List.of(NavPathEvent.INVALIDATED,
-                            NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED)), "invalidated, then found again: "
-                            + heard);
-                    helper.assertTrue("UPDATED_DUE_TO_NAVIGATION_CHANGED".equals(String.valueOf(body.var("lastEvent"))),
+                    helper.assertTrue(
+                            heard.equals(
+                                    List.of(NavPathEvent.INVALIDATED, NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED)),
+                            "invalidated, then found again: " + heard);
+                    helper.assertTrue(
+                            "UPDATED_DUE_TO_NAVIGATION_CHANGED".equals(String.valueOf(body.var("lastEvent"))),
                             "the script was told through its binding: " + body.var("lastEvent"));
                     helper.assertTrue(path.isValid(), "valid again: " + path.getDebugString());
                     helper.assertTrue(validWhenTold[0], "and already so when the handler was told");
                     // the script's handler, last told Updated: read the new way through Is Valid and Get Path Length
-                    helper.assertTrue(Boolean.TRUE.equals(body.var("validWhenTold")), "the script's Is Valid said so"
-                            + " too: " + body.var("validWhenTold"));
-                    helper.assertTrue(body.var("lengthWhenTold") instanceof Double l
-                            && Math.abs(l - path.getPathLength()) < 1.0E-6, "and Get Path Length the new way's: "
-                            + body.var("lengthWhenTold") + " for " + path.getPathLength());
+                    helper.assertTrue(
+                            Boolean.TRUE.equals(body.var("validWhenTold")),
+                            "the script's Is Valid said so" + " too: " + body.var("validWhenTold"));
+                    helper.assertTrue(
+                            body.var("lengthWhenTold") instanceof Double l
+                                    && Math.abs(l - path.getPathLength()) < 1.0E-6,
+                            "and Get Path Length the new way's: " + body.var("lengthWhenTold") + " for "
+                                    + path.getPathLength());
                     // the way itself, not its points as a script's float vectors: where tests stand, those are whole
                     // blocks apart
                     var way = path.path();
@@ -918,19 +1017,25 @@ public final class AINodesGameTest {
                 .thenWaitUntil(() -> body.ready(helper))
                 .thenExecute(() -> {
                     path[0] = NavigationLibrary.findPathToActorSynchronously(
-                            ScriptContext.of(body.script.owner(), body.script, 0f, null), vec(body.entity.position()),
-                            pig, 0.5f, body.entity, "");
+                            ScriptContext.of(body.script.owner(), body.script, 0f, null),
+                            vec(body.entity.position()),
+                            pig,
+                            0.5f,
+                            body.entity,
+                            "");
                     helper.assertTrue(path[0] != null && path[0].isValid(), "a path to the pig");
                     path[0].onPathUpdated().add(update -> heard.add(update.pathEvent()));
                     pig.teleportTo(pig.getX(), pig.getY(), pig.getZ() + 4.0);
                 })
                 .thenWaitUntil(() -> helper.assertTrue(!heard.isEmpty(), "not found again yet"))
                 .thenExecute(() -> {
-                    helper.assertTrue(heard.equals(List.of(NavPathEvent.UPDATED_DUE_TO_GOAL_MOVED)),
+                    helper.assertTrue(
+                            heard.equals(List.of(NavPathEvent.UPDATED_DUE_TO_GOAL_MOVED)),
                             "found again because the goal moved: " + heard);
                     List<Vector3f> points = path[0].pathPoints();
                     Vector3f end = points.get(points.size() - 1);
-                    helper.assertTrue(Math.hypot(end.x - pig.getX(), end.z - pig.getZ()) < 1.0,
+                    helper.assertTrue(
+                            Math.hypot(end.x - pig.getX(), end.z - pig.getZ()) < 1.0,
                             "ending where the pig is now: " + end + " for " + pig.position());
                     pig.discard();
                     body.entity.discard();
@@ -954,7 +1059,10 @@ public final class AINodesGameTest {
                 .thenExecute(() -> {
                     path[0] = NavigationLibrary.findPathToLocationSynchronously(
                             ScriptContext.of(body.script.owner(), body.script, 0f, null),
-                            vec(at(helper, 4.5, DECK + 1, 5.5)), vec(at(helper, 19.5, DECK + 1, 5.5)), null, "");
+                            vec(at(helper, 4.5, DECK + 1, 5.5)),
+                            vec(at(helper, 19.5, DECK + 1, 5.5)),
+                            null,
+                            "");
                     helper.assertTrue(path[0].isValid(), "a way all the way: " + path[0].getDebugString());
                     path[0].onPathUpdated().add(update -> heard.add(update.pathEvent()));
                     path[0].enableRecalculationOnInvalidation(NavigationOptionFlag.DISABLE);
@@ -966,18 +1074,22 @@ public final class AINodesGameTest {
                 .thenWaitUntil(() -> helper.assertTrue(!heard.isEmpty(), "not invalidated yet"))
                 .thenIdle(30)
                 .thenExecute(() -> {
-                    helper.assertTrue(heard.equals(List.of(NavPathEvent.INVALIDATED)), "invalidated, and no more: "
-                            + heard);
-                    helper.assertTrue(!path[0].isValid() && path[0].getDebugString().contains("OUT OF DATE"),
+                    helper.assertTrue(
+                            heard.equals(List.of(NavPathEvent.INVALIDATED)), "invalidated, and no more: " + heard);
+                    helper.assertTrue(
+                            !path[0].isValid() && path[0].getDebugString().contains("OUT OF DATE"),
                             "not valid: " + path[0].getDebugString());
-                    helper.assertTrue(path[0].recalculateOnInvalidation() == NavigationOptionFlag.DISABLE,
+                    helper.assertTrue(
+                            path[0].recalculateOnInvalidation() == NavigationOptionFlag.DISABLE,
                             "and it says what it was told");
                     path[0].enableRecalculationOnInvalidation(NavigationOptionFlag.ENABLE);
                 })
                 .thenWaitUntil(() -> helper.assertTrue(heard.size() > 1, "not found again yet"))
                 .thenExecute(() -> {
-                    helper.assertTrue(heard.equals(List.of(NavPathEvent.INVALIDATED,
-                            NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED)), "switched on, found again: " + heard);
+                    helper.assertTrue(
+                            heard.equals(
+                                    List.of(NavPathEvent.INVALIDATED, NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED)),
+                            "switched on, found again: " + heard);
                     helper.assertTrue(path[0].isValid(), "valid again: " + path[0].getDebugString());
                     body.entity.discard();
                 })
@@ -1000,7 +1112,10 @@ public final class AINodesGameTest {
                 .thenExecute(() -> {
                     path[0] = NavigationLibrary.findPathToLocationSynchronously(
                             ScriptContext.of(body.script.owner(), body.script, 0f, null),
-                            vec(at(helper, 10.5, DECK + 1, 4.5)), vec(at(helper, 19.5, DECK + 1, 4.5)), null, "");
+                            vec(at(helper, 10.5, DECK + 1, 4.5)),
+                            vec(at(helper, 19.5, DECK + 1, 4.5)),
+                            null,
+                            "");
                     helper.assertTrue(path[0].isValid(), "a way all the way: " + path[0].getDebugString());
                     path[0].onPathUpdated().add(update -> heard.add(update.pathEvent()));
                     // the deck round where it starts, gone: nothing to stand on there
@@ -1012,7 +1127,8 @@ public final class AINodesGameTest {
                 })
                 .thenWaitUntil(() -> helper.assertTrue(heard.size() > 1, "not found again yet: " + heard))
                 .thenExecute(() -> {
-                    helper.assertTrue(heard.equals(List.of(NavPathEvent.INVALIDATED, NavPathEvent.RE_PATH_FAILED)),
+                    helper.assertTrue(
+                            heard.equals(List.of(NavPathEvent.INVALIDATED, NavPathEvent.RE_PATH_FAILED)),
                             "invalidated, then no way: " + heard);
                     helper.assertTrue(!path[0].isValid(), "not valid: " + path[0].getDebugString());
                     body.entity.discard();
@@ -1034,28 +1150,27 @@ public final class AINodesGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel go = go(model, null);
-        NodeModel set = GraphAuthoring.addFunction(model, NavMoverComponent.class, "setCapability",
-                new Vector2f(300, 0));
+        NodeModel set =
+                GraphAuthoring.addFunction(model, NavMoverComponent.class, "setCapability", new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(set, "capability", NavCapabilities.SWIM.id());
         GraphAuthoring.setInputConstant(set, "can", false);
         GraphAuthoring.wire(model, go, "next", set, "trigger");
-        NodeModel has = GraphAuthoring.addFunction(model, NavMoverComponent.class, "hasCapability",
-                new Vector2f(600, 200));
+        NodeModel has =
+                GraphAuthoring.addFunction(model, NavMoverComponent.class, "hasCapability", new Vector2f(600, 200));
         GraphAuthoring.setInputConstant(has, "capability", NavCapabilities.SWIM.id());
         NodeModel setHas = ESGameTestHelpers.setFrom(model, "swims", has, MemberNodes.RESULT, 600, 0);
         GraphAuthoring.wire(model, set, "next", setHas, "trigger");
         // asked by the test every tick it steers: along +x at 3 blocks a second, or pushed a tenth of the way along +x
         NodeModel direct = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 400));
         GraphAuthoring.setOption(direct, "name", "direct");
-        NodeModel steer = GraphAuthoring.addFunction(model, NavMoverComponent.class, "requestDirectMove",
-                new Vector2f(300, 400));
+        NodeModel steer =
+                GraphAuthoring.addFunction(model, NavMoverComponent.class, "requestDirectMove", new Vector2f(300, 400));
         GraphAuthoring.setInputConstant(steer, "moveVelocity", new Vector3f(3f, 0f, 0f));
         GraphAuthoring.wire(model, direct, "next", steer, "trigger");
-        NodeModel pathMove = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class,
-                new Vector2f(0, 600));
+        NodeModel pathMove = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 600));
         GraphAuthoring.setOption(pathMove, "name", "path");
-        NodeModel push = GraphAuthoring.addFunction(model, NavMoverComponent.class, "requestPathMove",
-                new Vector2f(300, 600));
+        NodeModel push =
+                GraphAuthoring.addFunction(model, NavMoverComponent.class, "requestPathMove", new Vector2f(300, 600));
         GraphAuthoring.setInputConstant(push, "moveInput", new Vector3f(0.1f, 0f, 0f));
         GraphAuthoring.wire(model, pathMove, "next", push, "trigger");
         Body body = Body.at(helper, 4, 5, model.serializeNBT(Platform.getFrozenRegistry()), true);
@@ -1065,16 +1180,17 @@ public final class AINodesGameTest {
                 .thenExecute(() -> {
                     helper.assertTrue(body.mover.hasCapability(NavCapabilities.SWIM), "it swims to begin with");
                     body.script.callCustomScriptEvent(GO);
-                    helper.assertTrue(Boolean.FALSE.equals(body.var("swims")), "Has Capability: no more: "
-                            + body.var("swims"));
+                    helper.assertTrue(
+                            Boolean.FALSE.equals(body.var("swims")), "Has Capability: no more: " + body.var("swims"));
                     helper.assertTrue(!body.mover.hasCapability(NavCapabilities.SWIM), "and the nav mover agrees");
                     startX[0] = body.entity.getX();
                 })
                 .thenExecuteFor(20, () -> body.script.callCustomScriptEvent("direct"))
                 .thenExecute(() -> {
                     double went = body.entity.getX() - startX[0];
-                    helper.assertTrue(went > 1.5 && went < 3.5, "steered along x at 3 a second by its script: "
-                            + went + " in a second");
+                    helper.assertTrue(
+                            went > 1.5 && went < 3.5,
+                            "steered along x at 3 a second by its script: " + went + " in a second");
                     startX[0] = body.entity.getX();
                 })
                 .thenExecuteFor(20, () -> body.script.callCustomScriptEvent("path"))
@@ -1100,22 +1216,27 @@ public final class AINodesGameTest {
         moveTo(model, GO, at(helper, 26.5, DECK + 1, 5.5), "", 0);
         NodeModel stop = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 600));
         GraphAuthoring.setOption(stop, "name", "stop");
-        NodeModel stopMoving = GraphAuthoring.addFunction(model, NavMoverComponent.class, "stopActiveMovement",
-                new Vector2f(300, 600));
+        NodeModel stopMoving = GraphAuthoring.addFunction(
+                model, NavMoverComponent.class, "stopActiveMovement", new Vector2f(300, 600));
         GraphAuthoring.wire(model, stop, "next", stopMoving, "trigger");
         Body body = Body.at(helper, 4, 5, model.serializeNBT(Platform.getFrozenRegistry()), true);
         double[] stoppedAt = new double[1];
         helper.startSequence()
                 .thenWaitUntil(() -> body.ready(helper))
                 .thenExecute(() -> body.script.callCustomScriptEvent(GO))
-                .thenWaitUntil(() -> helper.assertTrue(body.following.status() == PathFollowingStatus.MOVING
-                        && body.entity.getX() > helper.absolutePos(BlockPos.ZERO).getX() + 6, "not under way yet"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        body.following.status() == PathFollowingStatus.MOVING
+                                && body.entity.getX()
+                                        > helper.absolutePos(BlockPos.ZERO).getX() + 6,
+                        "not under way yet"))
                 .thenExecute(() -> {
                     body.script.callCustomScriptEvent("stop");
-                    helper.assertTrue("ABORTED".equals(String.valueOf(body.var("fail"))), "On Fail with Aborted: "
-                            + body.var("fail") + " / " + body.var("success"));
+                    helper.assertTrue(
+                            "ABORTED".equals(String.valueOf(body.var("fail"))),
+                            "On Fail with Aborted: " + body.var("fail") + " / " + body.var("success"));
                     PathFollowingResult result = body.following.lastResult();
-                    helper.assertTrue(result != null && result.has(PathFollowingResult.MOVEMENT_STOP),
+                    helper.assertTrue(
+                            result != null && result.has(PathFollowingResult.MOVEMENT_STOP),
                             "with Movement Stop: " + result);
                     helper.assertTrue(body.following.status() == PathFollowingStatus.IDLE, "the move is over");
                     stoppedAt[0] = body.entity.getX();
@@ -1123,7 +1244,8 @@ public final class AINodesGameTest {
                 .thenIdle(10)
                 .thenExecute(() -> {
                     // walking on, it would be two blocks further by now
-                    helper.assertTrue(Math.abs(body.entity.getX() - stoppedAt[0]) < 0.3,
+                    helper.assertTrue(
+                            Math.abs(body.entity.getX() - stoppedAt[0]) < 0.3,
                             "and the body stopped: from " + stoppedAt[0] + " to " + body.entity.getX());
                     body.entity.discard();
                 })
@@ -1148,31 +1270,38 @@ public final class AINodesGameTest {
                 .thenExecute(() -> {
                     body.script.callCustomScriptEvent(GO);
                     // its path found on a worker, a tick on at the soonest
-                    helper.assertTrue(body.following.status() == PathFollowingStatus.WAITING, "waiting for its path: "
-                            + body.following.status());
-                    helper.assertTrue(AIHelperLibrary.getCurrentPath(body.ai) == null
-                            && AIHelperLibrary.getCurrentPathPoints(body.ai).isEmpty()
-                            && AIHelperLibrary.getCurrentPathIndex(body.ai) == -1, "none while it waits");
+                    helper.assertTrue(
+                            body.following.status() == PathFollowingStatus.WAITING,
+                            "waiting for its path: " + body.following.status());
+                    helper.assertTrue(
+                            AIHelperLibrary.getCurrentPath(body.ai) == null
+                                    && AIHelperLibrary.getCurrentPathPoints(body.ai)
+                                            .isEmpty()
+                                    && AIHelperLibrary.getCurrentPathIndex(body.ai) == -1,
+                            "none while it waits");
                 })
-                .thenWaitUntil(() -> helper.assertTrue(body.following.status() == PathFollowingStatus.MOVING,
-                        "not moving yet"))
+                .thenWaitUntil(() ->
+                        helper.assertTrue(body.following.status() == PathFollowingStatus.MOVING, "not moving yet"))
                 .thenExecute(() -> {
                     NavigationPath current = AIHelperLibrary.getCurrentPath(body.ai);
                     helper.assertTrue(current != null && current.isValid(), "the way being followed");
                     // every way here is straightened: Unreal's stub says false (§5.11 deviation 4)
                     helper.assertTrue(current.isStringPulled(), "and says it is string-pulled");
                     List<Vector3f> points = AIHelperLibrary.getCurrentPathPoints(body.ai);
-                    helper.assertTrue(points.size() >= 2 && points.equals(current.pathPoints()),
+                    helper.assertTrue(
+                            points.size() >= 2 && points.equals(current.pathPoints()),
                             "its points, the same: " + points);
                     int index = AIHelperLibrary.getCurrentPathIndex(body.ai);
                     helper.assertTrue(index >= 0 && index < points.size() - 1, "the stretch walked: " + index);
                     int jump = AIHelperLibrary.getNextNavLinkIndex(body.ai);
-                    helper.assertTrue(jump >= index && jump < points.size() - 1
-                            && points.get(jump + 1).y > points.get(jump).y + 0.5f,
+                    helper.assertTrue(
+                            jump >= index
+                                    && jump < points.size() - 1
+                                    && points.get(jump + 1).y > points.get(jump).y + 0.5f,
                             "the next jump starts there: " + jump + " of " + points);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(body.var("success") != null || body.var("fail") != null,
-                        "the move has not ended"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        body.var("success") != null || body.var("fail") != null, "the move has not ended"))
                 .thenExecute(() -> {
                     helper.assertTrue(AIHelperLibrary.getCurrentPath(body.ai) == null, "none once it has ended");
                     helper.assertTrue(AIHelperLibrary.getCurrentPathIndex(body.ai) == -1, "and its index is -1, not 0");
@@ -1196,12 +1325,14 @@ public final class AINodesGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> body.ready(helper))
                 .thenExecute(() -> body.script.callCustomScriptEvent(GO))
-                .thenWaitUntil(() -> helper.assertTrue(body.following.status() == PathFollowingStatus.MOVING
-                        && body.following.isFollowingOwnPath(), "not under way yet"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        body.following.status() == PathFollowingStatus.MOVING && body.following.isFollowingOwnPath(),
+                        "not under way yet"))
                 .thenExecute(() -> {
                     current[0] = AIHelperLibrary.getCurrentPath(body.ai);
-                    helper.assertTrue(current[0] != null && current[0].isShared()
-                            && current[0].path() == body.following.path(), "the move's own path");
+                    helper.assertTrue(
+                            current[0] != null && current[0].isShared() && current[0].path() == body.following.path(),
+                            "the move's own path");
                     current[0].onPathUpdated().add(update -> heard.add(update.pathEvent()));
                     // across the straight way ahead, from z 2 to z 8: round its end at z 9 and beyond
                     for (int z = 2; z <= 8; z++) {
@@ -1209,11 +1340,13 @@ public final class AINodesGameTest {
                         put(helper, 15, DECK + 2, z, STONE);
                     }
                 })
-                .thenWaitUntil(() -> helper.assertTrue(heard.contains(NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard.contains(NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED),
                         "not found again yet: " + heard))
                 .thenExecute(() -> {
                     helper.assertTrue(heard.indexOf(NavPathEvent.INVALIDATED) == 0, "invalidated first: " + heard);
-                    helper.assertTrue(current[0].path() == body.following.path() && current[0].isValid(),
+                    helper.assertTrue(
+                            current[0].path() == body.following.path() && current[0].isValid(),
                             "the way found again is the one held, and valid");
                     var way = current[0].path();
                     boolean round = false;
@@ -1222,12 +1355,14 @@ public final class AINodesGameTest {
                     }
                     helper.assertTrue(round, "round the wall: " + current[0].pathPoints());
                 })
-                .thenWaitUntil(() -> helper.assertTrue(body.var("success") != null || body.var("fail") != null,
-                        "the move has not ended"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        body.var("success") != null || body.var("fail") != null, "the move has not ended"))
                 .thenExecute(() -> {
-                    helper.assertTrue("SUCCESS".equals(String.valueOf(body.var("success"))), "it got there: "
-                            + body.var("success") + " / " + body.var("fail"));
-                    helper.assertTrue(!current[0].isShared() && current[0].path() != null && current[0].isValid(),
+                    helper.assertTrue(
+                            "SUCCESS".equals(String.valueOf(body.var("success"))),
+                            "it got there: " + body.var("success") + " / " + body.var("fail"));
+                    helper.assertTrue(
+                            !current[0].isShared() && current[0].path() != null && current[0].isValid(),
                             "the path held is its own now, the way it last was: " + current[0].getDebugString());
                     body.entity.discard();
                 })
@@ -1249,8 +1384,9 @@ public final class AINodesGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> body.ready(helper))
                 .thenExecute(() -> body.script.callCustomScriptEvent(GO))
-                .thenWaitUntil(() -> helper.assertTrue(body.following.status() == PathFollowingStatus.MOVING
-                        && body.following.isFollowingOwnPath(), "not under way yet"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        body.following.status() == PathFollowingStatus.MOVING && body.following.isFollowingOwnPath(),
+                        "not under way yet"))
                 .thenExecute(() -> {
                     current[0] = AIHelperLibrary.getCurrentPath(body.ai);
                     helper.assertTrue(current[0] != null, "the move's path");
@@ -1262,21 +1398,25 @@ public final class AINodesGameTest {
                         put(helper, 15, DECK + 2, z, STONE);
                     }
                 })
-                .thenWaitUntil(() -> helper.assertTrue(body.var("fail") != null || body.var("success") != null,
-                        "the move has not ended"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        body.var("fail") != null || body.var("success") != null, "the move has not ended"))
                 .thenExecute(() -> {
-                    helper.assertTrue("ABORTED".equals(String.valueOf(body.var("fail"))), "On Fail with Aborted: "
-                            + body.var("fail") + " / " + body.var("success"));
+                    helper.assertTrue(
+                            "ABORTED".equals(String.valueOf(body.var("fail"))),
+                            "On Fail with Aborted: " + body.var("fail") + " / " + body.var("success"));
                     PathFollowingResult result = body.following.lastResult();
-                    helper.assertTrue(result != null && result.has(PathFollowingResult.INVALID_PATH),
+                    helper.assertTrue(
+                            result != null && result.has(PathFollowingResult.INVALID_PATH),
                             "its path not valid: " + result);
                 })
                 .thenIdle(2)
                 .thenExecute(() -> {
-                    helper.assertTrue(heard.equals(List.of(NavPathEvent.INVALIDATED)), "told it was invalidated, "
-                            + "and no more: " + heard);
-                    helper.assertTrue(!current[0].isValid() && !current[0].isShared(), "not valid, and its own: "
-                            + current[0].getDebugString());
+                    helper.assertTrue(
+                            heard.equals(List.of(NavPathEvent.INVALIDATED)),
+                            "told it was invalidated, " + "and no more: " + heard);
+                    helper.assertTrue(
+                            !current[0].isValid() && !current[0].isShared(),
+                            "not valid, and its own: " + current[0].getDebugString());
                     body.entity.discard();
                 })
                 .thenSucceed();
@@ -1371,7 +1511,8 @@ public final class AINodesGameTest {
                 // two looks at the range, a second apart: had the component's gone with the script's, it would be
                 .thenIdle(50)
                 .thenExecute(() -> {
-                    helper.assertTrue(system.isTracked(key) && system.section(key) != null,
+                    helper.assertTrue(
+                            system.isTracked(key) && system.section(key) != null,
                             "its own nav invoker still builds round it");
                     entity.discard();
                 })
@@ -1397,10 +1538,11 @@ public final class AINodesGameTest {
         List<NavPathEvent> heardLate = new ArrayList<>();
         helper.startSequence()
                 .thenWaitUntil(() -> body.ready(helper))
-                .thenExecute(() -> helper.assertTrue(body.ai.moveToLocation(at(helper, 21.5, DECK + 1, 5.5))
-                        .isSuccessful(), "a move made"))
-                .thenWaitUntil(() -> helper.assertTrue(body.following.status() == PathFollowingStatus.MOVING
-                        && body.following.isFollowingOwnPath(), "not under way yet"))
+                .thenExecute(() -> helper.assertTrue(
+                        body.ai.moveToLocation(at(helper, 21.5, DECK + 1, 5.5)).isSuccessful(), "a move made"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        body.following.status() == PathFollowingStatus.MOVING && body.following.isFollowingOwnPath(),
+                        "not under way yet"))
                 .thenExecute(() -> {
                     current[0] = AIHelperLibrary.getCurrentPath(body.ai);
                     helper.assertTrue(current[0] != null && current[0].isValid(), "the move's path");
@@ -1419,12 +1561,14 @@ public final class AINodesGameTest {
                     body.ai.stopMovement();
                     helper.assertTrue(!current[0].isShared() && !late[0].isShared(), "their own now");
                 })
-                .thenWaitUntil(() -> helper.assertTrue(heard.contains(NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED)
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard.contains(NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED)
                                 && heardLate.contains(NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED),
                         "not both found again yet: " + heard + " / " + heardLate))
                 .thenExecute(() -> {
-                    helper.assertTrue(current[0].isValid() && late[0].isValid(), "valid again: "
-                            + current[0].getDebugString() + " / " + late[0].getDebugString());
+                    helper.assertTrue(
+                            current[0].isValid() && late[0].isValid(),
+                            "valid again: " + current[0].getDebugString() + " / " + late[0].getDebugString());
                     body.entity.discard();
                 })
                 .thenSucceed();
@@ -1442,7 +1586,8 @@ public final class AINodesGameTest {
         Vec3 goal = at(helper, 20.5, DECK + 1, 5.5);
         helper.startSequence()
                 .thenWaitUntil(() -> body.ready(helper))
-                .thenExecute(() -> helper.assertTrue(body.ai.moveToLocation(goal).isSuccessful(), "a move made"))
+                .thenExecute(
+                        () -> helper.assertTrue(body.ai.moveToLocation(goal).isSuccessful(), "a move made"))
                 .thenWaitUntil(() -> {
                     body.mover.requestDirectMove(new Vector3f(5.0E-5f, 0f, 0f), false);
                     helper.assertTrue(body.following.status() == PathFollowingStatus.IDLE, "still on its way");
@@ -1472,8 +1617,12 @@ public final class AINodesGameTest {
                 .thenWaitUntil(() -> body.ready(helper))
                 .thenExecute(() -> {
                     path[0] = NavigationLibrary.findPathToActorSynchronously(
-                            ScriptContext.of(body.script.owner(), body.script, 0f, null), vec(body.entity.position()),
-                            pig, 0.5f, body.entity, "");
+                            ScriptContext.of(body.script.owner(), body.script, 0f, null),
+                            vec(body.entity.position()),
+                            pig,
+                            0.5f,
+                            body.entity,
+                            "");
                     helper.assertTrue(path[0] != null && path[0].isValid(), "a path to the pig");
                     path[0].onPathUpdated().add(update -> heard.add(update.pathEvent()));
                     was[0] = pig.position();
@@ -1483,14 +1632,17 @@ public final class AINodesGameTest {
                         put(helper, 12, DECK + 2, z, STONE);
                     }
                 })
-                .thenWaitUntil(() -> helper.assertTrue(heard.contains(NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED)
-                        || heard.contains(NavPathEvent.RE_PATH_FAILED), "not found again yet: " + heard))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard.contains(NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED)
+                                || heard.contains(NavPathEvent.RE_PATH_FAILED),
+                        "not found again yet: " + heard))
                 .thenExecute(() -> {
-                    helper.assertTrue(heard.contains(NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED),
-                            "found again: " + heard);
+                    helper.assertTrue(
+                            heard.contains(NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED), "found again: " + heard);
                     var way = path[0].path();
                     int last = way.size() - 1;
-                    helper.assertTrue(Math.hypot(way.x(last) - was[0].x, way.z(last) - was[0].z) < 1.0,
+                    helper.assertTrue(
+                            Math.hypot(way.x(last) - was[0].x, way.z(last) - was[0].z) < 1.0,
                             "to where the pig was: " + way.x(last) + ", " + way.z(last) + " for " + was[0]);
                     body.entity.discard();
                 })
@@ -1512,13 +1664,17 @@ public final class AINodesGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> body.ready(helper))
                 .thenExecute(() -> {
-                    helper.assertTrue(body.ai.moveToLocation(at(helper, 21.5, DECK + 1, 5.5)).isSuccessful(),
+                    helper.assertTrue(
+                            body.ai
+                                    .moveToLocation(at(helper, 21.5, DECK + 1, 5.5))
+                                    .isSuccessful(),
                             "a move made");
                     body.ai.setMoveBlockDetection(false);
                 })
                 // held still, detection off: twice the time it would take to be judged stuck
                 .thenExecuteFor(200, hold)
-                .thenExecute(() -> helper.assertTrue(body.following.status() != PathFollowingStatus.IDLE,
+                .thenExecute(() -> helper.assertTrue(
+                        body.following.status() != PathFollowingStatus.IDLE,
                         "not ended while detection was off: " + body.following.lastResult()))
                 .thenExecute(() -> body.ai.setMoveBlockDetection(true))
                 .thenWaitUntil(() -> {
@@ -1527,7 +1683,8 @@ public final class AINodesGameTest {
                 })
                 .thenExecute(() -> {
                     PathFollowingResult result = body.following.lastResult();
-                    helper.assertTrue(result != null && result.code() == PathFollowingResult.Code.BLOCKED,
+                    helper.assertTrue(
+                            result != null && result.code() == PathFollowingResult.Code.BLOCKED,
                             "ended Blocked: " + result);
                     body.entity.discard();
                 })
@@ -1547,11 +1704,14 @@ public final class AINodesGameTest {
         List<NavPathEvent> heard = new ArrayList<>();
         helper.startSequence()
                 .thenWaitUntil(() -> body.ready(helper))
-                .thenExecute(() -> helper.assertTrue(body.ai.moveToLocation(at(helper, 21.5, DECK + 1, 5.5))
-                        .isSuccessful(), "a move made"))
-                .thenWaitUntil(() -> helper.assertTrue(body.following.status() == PathFollowingStatus.MOVING
-                        && body.following.isFollowingOwnPath()
-                        && body.entity.getX() > helper.absolutePos(BlockPos.ZERO).getX() + 7, "not under way yet"))
+                .thenExecute(() -> helper.assertTrue(
+                        body.ai.moveToLocation(at(helper, 21.5, DECK + 1, 5.5)).isSuccessful(), "a move made"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        body.following.status() == PathFollowingStatus.MOVING
+                                && body.following.isFollowingOwnPath()
+                                && body.entity.getX()
+                                        > helper.absolutePos(BlockPos.ZERO).getX() + 7,
+                        "not under way yet"))
                 .thenExecute(() -> {
                     current[0] = AIHelperLibrary.getCurrentPath(body.ai);
                     helper.assertTrue(current[0] != null, "the move's path");
@@ -1560,8 +1720,8 @@ public final class AINodesGameTest {
                 })
                 .thenWaitUntil(() -> helper.assertTrue(!heard.isEmpty(), "not found a way again yet"))
                 .thenExecute(() -> {
-                    helper.assertTrue(heard.getFirst() == NavPathEvent.CUSTOM, "Custom, for a reason of its own: "
-                            + heard);
+                    helper.assertTrue(
+                            heard.getFirst() == NavPathEvent.CUSTOM, "Custom, for a reason of its own: " + heard);
                     helper.assertTrue(current[0].path() == body.following.path(), "the new way, shared");
                     body.entity.discard();
                 })
@@ -1582,7 +1742,8 @@ public final class AINodesGameTest {
         int[] ticks = new int[1];
         helper.startSequence()
                 .thenWaitUntil(() -> body.ready(helper))
-                .thenExecute(() -> helper.assertTrue(body.ai.moveToLocation(goal).isSuccessful(), "a move made"))
+                .thenExecute(
+                        () -> helper.assertTrue(body.ai.moveToLocation(goal).isSuccessful(), "a move made"))
                 .thenWaitUntil(() -> {
                     ticks[0]++;
                     body.mover.requestPathMove(ticks[0] % 2 == 0 ? new Vector3f(-1f, 0f, 0f) : new Vector3f());
@@ -1591,7 +1752,8 @@ public final class AINodesGameTest {
                 .thenExecute(() -> {
                     PathFollowingResult result = body.following.lastResult();
                     helper.assertTrue(result != null && result.isSuccess(), "it got there: " + result);
-                    helper.assertTrue(Math.hypot(body.entity.getX() - goal.x, body.entity.getZ() - goal.z) < 0.6,
+                    helper.assertTrue(
+                            Math.hypot(body.entity.getX() - goal.x, body.entity.getZ() - goal.z) < 0.6,
                             "there: " + body.entity.position());
                     body.entity.discard();
                 })
@@ -1601,15 +1763,22 @@ public final class AINodesGameTest {
     // ---- the fixture ----
 
     /** A body with its script, its AI controller (or none) and what moves it. */
-    private record Body(StudioLivingEntity entity, @Nullable AIControllerComponent ai,
-                        PathFollowingComponent following, NavMoverComponent mover, ScriptComponent script) {
+    private record Body(
+            StudioLivingEntity entity,
+            @Nullable AIControllerComponent ai,
+            PathFollowingComponent following,
+            NavMoverComponent mover,
+            ScriptComponent script) {
 
         /** {@code script} on a body standing at ({@code x}, {@code z}); an AI controller beside it when {@code withAi}. */
         static Body at(GameTestHelper helper, int x, int z, CompoundTag script, boolean withAi) {
             StudioLivingEntity entity = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(x, DECK + 1, z));
-            var tree = MoverPrefabs.giveBody(entity, ESMountFlags.CONTROL_ONLY,
-                    ESAssets.builder().source(AssetSource.of(ESAssetKinds.SCRIPT,
-                            ref -> SCRIPT_REF.equals(ref) ? script : null)).build(),
+            var tree = MoverPrefabs.giveBody(
+                    entity,
+                    ESMountFlags.CONTROL_ONLY,
+                    ESAssets.builder()
+                            .source(AssetSource.of(ESAssetKinds.SCRIPT, ref -> SCRIPT_REF.equals(ref) ? script : null))
+                            .build(),
                     () -> {
                         ESObject root = new ESObject("Walker");
                         root.addComponent(new CharacterMovementComponent());
@@ -1624,7 +1793,9 @@ public final class AINodesGameTest {
                         return root;
                     });
             helper.assertTrue(tree != null, "the body's tree built");
-            return new Body(entity, tree.root().getComponent(AIControllerComponent.class),
+            return new Body(
+                    entity,
+                    tree.root().getComponent(AIControllerComponent.class),
                     tree.root().getComponent(PathFollowingComponent.class),
                     tree.root().getComponent(NavMoverComponent.class),
                     tree.root().getComponent(ScriptComponent.class));
@@ -1650,8 +1821,10 @@ public final class AINodesGameTest {
         NodeModel go = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 0));
         GraphAuthoring.setOption(go, "name", GO);
         if (param != null) {
-            GraphAuthoring.setOption(go, EventParams.OPTION, EventParams.write(List.of(
-                    new EventParams.Param(param, TypeHandleHelpers.fromType(Entity.class)))));
+            GraphAuthoring.setOption(
+                    go,
+                    EventParams.OPTION,
+                    EventParams.write(List.of(new EventParams.Param(param, TypeHandleHelpers.fromType(Entity.class)))));
         }
         return go;
     }

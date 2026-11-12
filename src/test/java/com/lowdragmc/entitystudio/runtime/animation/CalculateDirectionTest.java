@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
+import static com.lowdragmc.entitystudio.runtime.animation.AnimationLibrary.directionOf;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static com.lowdragmc.entitystudio.runtime.animation.AnimationLibrary.directionOf;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * <b>Which way a body is moving relative to where it is looking</b> — Unreal's
@@ -53,15 +53,30 @@ class CalculateDirectionTest {
     @Test
     void theSameRelativeDirectionReadsTheSameWhicheverWayTheBodyFaces() {
         for (float facing : FACINGS) {
-            assertEquals(0f, read(travel(facing, 4f, 0f), facing), EPS,
+            assertEquals(
+                    0f,
+                    read(travel(facing, 4f, 0f), facing),
+                    EPS,
                     () -> "straight ahead should read 0, facing " + facing);
-            assertEquals(-90f, read(travel(facing, 0f, 4f), facing), EPS,
+            assertEquals(
+                    -90f,
+                    read(travel(facing, 0f, 4f), facing),
+                    EPS,
                     () -> "strafing left should read -90, facing " + facing);
-            assertEquals(90f, read(travel(facing, 0f, -4f), facing), EPS,
+            assertEquals(
+                    90f,
+                    read(travel(facing, 0f, -4f), facing),
+                    EPS,
                     () -> "strafing right should read +90, facing " + facing);
-            assertEquals(180f, Math.abs(read(travel(facing, -4f, 0f), facing)), EPS,
+            assertEquals(
+                    180f,
+                    Math.abs(read(travel(facing, -4f, 0f), facing)),
+                    EPS,
                     () -> "straight back should read ±180, facing " + facing);
-            assertEquals(-45f, read(travel(facing, 4f, 4f), facing), EPS,
+            assertEquals(
+                    -45f,
+                    read(travel(facing, 4f, 4f), facing),
+                    EPS,
                     () -> "forward and left should read -45, facing " + facing);
         }
     }
@@ -80,15 +95,16 @@ class CalculateDirectionTest {
             double yaw = Math.toRadians(facing);
             double mirroredX = Math.sin(yaw);
             double mirroredZ = Math.cos(yaw);
-            float mirrored = (float) Math.toDegrees(Math.atan2(
-                    mirroredX * left.z - mirroredZ * left.x,
-                    mirroredX * left.x + mirroredZ * left.z));
+            float mirrored = (float) Math.toDegrees(
+                    Math.atan2(mirroredX * left.z - mirroredZ * left.x, mirroredX * left.x + mirroredZ * left.z));
             boolean alongZ = Math.abs(Math.sin(yaw)) < 1e-4;
             if (alongZ) {
-                assertEquals(right, mirrored, EPS,
-                        () -> "facing " + facing + " is where the two agree, which is the trap");
+                assertEquals(
+                        right, mirrored, EPS, () -> "facing " + facing + " is where the two agree, which is the trap");
             } else {
-                assertEquals(Math.abs(Math.abs(right - mirrored) - 0f) > EPS, true,
+                assertEquals(
+                        Math.abs(Math.abs(right - mirrored) - 0f) > EPS,
+                        true,
                         "facing " + facing + " should disagree, and did not: " + right);
             }
         }
@@ -101,33 +117,45 @@ class CalculateDirectionTest {
      */
     @Test
     void onAWallTheDirectionIsReadAboutTheWallsUp() {
-        Vector3f[] ups = {new Vector3f(1f, 0f, 0f), new Vector3f(0f, 0f, -1f), new Vector3f(0f, -1f, 0f),
-                new Vector3f(1f, 1f, 0f).normalize()};
+        Vector3f[] ups = {
+            new Vector3f(1f, 0f, 0f),
+            new Vector3f(0f, 0f, -1f),
+            new Vector3f(0f, -1f, 0f),
+            new Vector3f(1f, 1f, 0f).normalize()
+        };
         for (Vector3f up : ups) {
             for (float facing : FACINGS) {
-                Vector3f left = com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up,
-                        travel(facing, 0f, 4f));
-                assertEquals(-90f, AnimationLibrary.directionAbout(left, up, facing, 0.01f), EPS,
+                Vector3f left =
+                        com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up, travel(facing, 0f, 4f));
+                assertEquals(
+                        -90f,
+                        AnimationLibrary.directionAbout(left, up, facing, 0.01f),
+                        EPS,
                         () -> "strafing left should read -90 on " + up + ", facing " + facing);
-                Vector3f ahead = com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up,
-                        travel(facing, 4f, 0f));
-                assertEquals(0f, AnimationLibrary.directionAbout(ahead, up, facing, 0.01f), EPS,
+                Vector3f ahead =
+                        com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up, travel(facing, 4f, 0f));
+                assertEquals(
+                        0f,
+                        AnimationLibrary.directionAbout(ahead, up, facing, 0.01f),
+                        EPS,
                         () -> "straight ahead should read 0 on " + up + ", facing " + facing);
             }
         }
         // on the +x wall a body at yaw 0 has its left along world -y: read about the world's up, that
         // is no travel at all
         Vector3f down = new Vector3f(0f, -4f, 0f);
-        assertEquals(-90f, AnimationLibrary.directionAbout(down, new Vector3f(1f, 0f, 0f), 0f,
-                0.01f), EPS);
-        assertEquals(0f, AnimationLibrary.directionAbout(down, new Vector3f(), 0f, 0.01f), EPS,
-                "unwired is the world's up");
+        assertEquals(-90f, AnimationLibrary.directionAbout(down, new Vector3f(1f, 0f, 0f), 0f, 0.01f), EPS);
+        assertEquals(
+                0f, AnimationLibrary.directionAbout(down, new Vector3f(), 0f, 0.01f), EPS, "unwired is the world's up");
     }
 
     @Test
     void aBodyThatIsNotMovingHasNoDirectionRatherThanTheDirectionOfItsLastMillimetre() {
         assertEquals(0f, directionOf(0f, 0f, 37f, 0.01f), EPS);
-        assertEquals(0f, directionOf(0.001f, -0.002f, 37f, 0.01f), EPS,
+        assertEquals(
+                0f,
+                directionOf(0.001f, -0.002f, 37f, 0.01f),
+                EPS,
                 "inside the dead zone is standing still, not strafing");
         // and just outside it is a real direction again
         assertEquals(-90f, read(travel(37f, 0f, 1f), 37f), EPS);

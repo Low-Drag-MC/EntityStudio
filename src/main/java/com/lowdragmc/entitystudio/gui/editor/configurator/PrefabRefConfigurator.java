@@ -19,12 +19,11 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.style.StyleOrigin;
 import com.lowdragmc.lowdraglib2.gui.ui.styletemplate.Sprites;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A reference to something in the same prefab</b>, drawn as the asset reference row is: the target's icon and name;
@@ -36,8 +35,11 @@ abstract class PrefabRefConfigurator<T> extends ValueConfigurator<T> {
     protected final Supplier<@Nullable ESObject> root;
     private final Button reveal;
 
-    PrefabRefConfigurator(String name, Supplier<@Nullable T> supplier, Consumer<@Nullable T> onUpdate,
-                          Supplier<@Nullable ESObject> root) {
+    PrefabRefConfigurator(
+            String name,
+            Supplier<@Nullable T> supplier,
+            Consumer<@Nullable T> onUpdate,
+            Supplier<@Nullable ESObject> root) {
         super(name, supplier, onUpdate, null, true);
         this.root = root;
         inlineContainer.layout(layout -> {
@@ -48,30 +50,34 @@ abstract class PrefabRefConfigurator<T> extends ValueConfigurator<T> {
         });
         var slot = new UIElement();
         slot.layout(layout -> {
-            layout.setPipelineState(StyleOrigin.DEFAULT);
-            layout.flex(1);
-            layout.height(14);
-            layout.paddingAll(2);
-            layout.flexDirection(FlexDirection.ROW);
-            layout.gapAll(2);
-            layout.setPipelineState(StyleOrigin.INLINE);
-        }).style(style -> {
-            style.setPipelineState(StyleOrigin.DEFAULT);
-            style.backgroundTexture(Sprites.RECT_RD_SOLID);
-            style.setPipelineState(StyleOrigin.IMPORTANT);
-            style.overlayTexture(DynamicTexture.of(() -> slot.isSelfOrChildHover()
-                    ? Sprites.RECT_RD_T_SOLID : IGuiTexture.EMPTY));
-            style.setPipelineState(StyleOrigin.INLINE);
-        }).addClass("configurator_preview_bg");
-        var icon = new UIElement().layout(layout -> {
-            layout.setPipelineState(StyleOrigin.DEFAULT);
-            layout.heightPercent(100);
-            layout.setAspectRatio(1f);
-            layout.setPipelineState(StyleOrigin.INLINE);
-        }).style(style -> style.backgroundTexture(DynamicTexture.of(() -> {
-            T value = getValue();
-            return value == null ? IGuiTexture.EMPTY : iconOf(value);
-        })));
+                    layout.setPipelineState(StyleOrigin.DEFAULT);
+                    layout.flex(1);
+                    layout.height(14);
+                    layout.paddingAll(2);
+                    layout.flexDirection(FlexDirection.ROW);
+                    layout.gapAll(2);
+                    layout.setPipelineState(StyleOrigin.INLINE);
+                })
+                .style(style -> {
+                    style.setPipelineState(StyleOrigin.DEFAULT);
+                    style.backgroundTexture(Sprites.RECT_RD_SOLID);
+                    style.setPipelineState(StyleOrigin.IMPORTANT);
+                    style.overlayTexture(DynamicTexture.of(
+                            () -> slot.isSelfOrChildHover() ? Sprites.RECT_RD_T_SOLID : IGuiTexture.EMPTY));
+                    style.setPipelineState(StyleOrigin.INLINE);
+                })
+                .addClass("configurator_preview_bg");
+        var icon = new UIElement()
+                .layout(layout -> {
+                    layout.setPipelineState(StyleOrigin.DEFAULT);
+                    layout.heightPercent(100);
+                    layout.setAspectRatio(1f);
+                    layout.setPipelineState(StyleOrigin.INLINE);
+                })
+                .style(style -> style.backgroundTexture(DynamicTexture.of(() -> {
+                    T value = getValue();
+                    return value == null ? IGuiTexture.EMPTY : iconOf(value);
+                })));
         Label label = new Label();
         label.bindDataSource(SupplierDataSource.of(() -> {
             T value = getValue();
@@ -168,7 +174,8 @@ abstract class PrefabRefConfigurator<T> extends ValueConfigurator<T> {
             return;
         }
         RefPicker.show(this, event.x, event.y, tree, picks(), getValue(), picked -> {
-            @SuppressWarnings("unchecked") T value = (T) picked;
+            @SuppressWarnings("unchecked")
+            T value = (T) picked;
             updateValueActively(value);
         });
         event.stopPropagation();

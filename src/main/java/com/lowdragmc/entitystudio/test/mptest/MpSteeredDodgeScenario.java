@@ -64,7 +64,10 @@ import net.minecraft.resources.ResourceLocation;
  *       two ends reconstruct the facing differently.</li>
  * </ul>
  */
-@LDLRegister(name = "es_mp_steered_dodge", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_steered_dodge",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpSteeredDodgeScenario implements MPScenario {
 
@@ -76,6 +79,7 @@ public class MpSteeredDodgeScenario implements MPScenario {
 
     /** Degrees per sweep step, and how many. Twelve times eight is most of a right angle. */
     private static final float TURN_STEP_DEGREES = 8f;
+
     private static final int TURN_STEPS = 12;
 
     private static final String MISSING =
@@ -86,6 +90,7 @@ public class MpSteeredDodgeScenario implements MPScenario {
 
     /** Read in server steps, which run in the server process — hence fields rather than context keys. */
     private double serverStartX;
+
     private double serverStartZ;
     private float serverStartYaw;
     private int sweptWalkCorrections;
@@ -99,10 +104,10 @@ public class MpSteeredDodgeScenario implements MPScenario {
 
     @Override
     public void define(MPScenarioBuilder s) {
-        s.server("the server has the character prefab", sc ->
-                sc.check(MISSING, EsMpFixtures.has(CHARACTER)));
-        s.allClients("and so does each client", b -> b
-                .step("look for it", ctx -> ctx.check(MISSING, EsMpFixtures.has(CHARACTER))));
+        s.server("the server has the character prefab", sc -> sc.check(MISSING, EsMpFixtures.has(CHARACTER)));
+        s.allClients(
+                "and so does each client",
+                b -> b.step("look for it", ctx -> ctx.check(MISSING, EsMpFixtures.has(CHARACTER))));
 
         s.server("stand the watcher off to the side", sc -> EsMpStage.stand(sc, -5, 3, 100f));
         s.serverSettle(20);
@@ -112,15 +117,15 @@ public class MpSteeredDodgeScenario implements MPScenario {
             EsMpStage.unmount(sc, EsMpFixtures.MOUNT);
             EsMpStage.mount(sc, MOUNT, CHARACTER, "replace");
         });
-        s.serverWaitUntil("the server builds its tree and has a mover",
-                sc -> EsMpStage.driverMover(sc) != null);
+        s.serverWaitUntil("the server builds its tree and has a mover", sc -> EsMpStage.driverMover(sc) != null);
 
-        s.client(EsMpStage.WATCHER, "the watcher looks at the driver", b -> b
-                .step("out of its own way", EsMpClient::firstPerson)
+        s.client(EsMpStage.WATCHER, "the watcher looks at the driver", b -> b.step(
+                        "out of its own way", EsMpClient::firstPerson)
                 .step("face them", ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME))
                 .timeoutMs(25_000)
-                .waitUntil("a tree for the driver reaches this client", ctx ->
-                        EsMpClient.hasInstance(ctx, EsMpStage.DRIVER_NAME, MOUNT))
+                .waitUntil(
+                        "a tree for the driver reaches this client",
+                        ctx -> EsMpClient.hasInstance(ctx, EsMpStage.DRIVER_NAME, MOUNT))
                 .settleMs(400));
 
         s.client(EsMpStage.DRIVER, "the driver takes the controls", b -> b
@@ -153,15 +158,15 @@ public class MpSteeredDodgeScenario implements MPScenario {
         });
         s.client(EsMpStage.DRIVER, "sweep the view while walking", b -> {
             for (int i = 0; i < TURN_STEPS; i++) {
-                b.step("turn " + i, ctx -> ctx.log("look now at "
-                        + EsMpClient.turnViewBy(ctx, TURN_STEP_DEGREES))).settleMs(60);
+                b.step("turn " + i, ctx -> ctx.log("look now at " + EsMpClient.turnViewBy(ctx, TURN_STEP_DEGREES)))
+                        .settleMs(60);
             }
         });
         s.serverSettle(10);
         s.server("what a swept walk costs", sc -> {
             sweptWalkCorrections = MoveDebug.serverCorrections();
-            sc.log("over a swept walk with no roll the server corrected the driver "
-                    + sweptWalkCorrections + " time(s)");
+            sc.log("over a swept walk with no roll the server corrected the driver " + sweptWalkCorrections
+                    + " time(s)");
         });
 
         // ---- the measured roll ----
@@ -173,7 +178,9 @@ public class MpSteeredDodgeScenario implements MPScenario {
             MovementComponent mover = EsMpStage.driverMover(sc);
             serverStartYaw = mover == null ? Float.NaN : mover.state().yaw;
         });
-        s.client(EsMpStage.DRIVER, "log what this end does with its montage requests",
+        s.client(
+                EsMpStage.DRIVER,
+                "log what this end does with its montage requests",
                 b -> b.step("on", ctx -> MoveDebug.logCorrections = true));
 
         rollAndSteer(s, "roll again, turning the view the whole way through");
@@ -193,8 +200,8 @@ public class MpSteeredDodgeScenario implements MPScenario {
             double dz = (driver == null ? Double.NaN : driver.getZ()) - serverStartZ;
             double carried = Math.sqrt(dx * dx + dz * dz);
             MovementComponent mover = EsMpStage.driverMover(sc);
-            float turned = mover == null ? Float.NaN
-                    : Math.abs(MovementUtils.wrapDegrees(mover.state().yaw - serverStartYaw));
+            float turned =
+                    mover == null ? Float.NaN : Math.abs(MovementUtils.wrapDegrees(mover.state().yaw - serverStartYaw));
             int corrections = MoveDebug.serverCorrections();
             sc.log("the server carried the driver " + carried + " blocks while turning it "
                     + turned + " degrees, and corrected it " + corrections
@@ -204,8 +211,7 @@ public class MpSteeredDodgeScenario implements MPScenario {
             // actually turned, would make the correction count trivially zero — and the check below
             // has to be about agreement, not about nothing having happened.
             sc.check("the server carried the body through the roll at all", carried > 0.5);
-            sc.check("and the body really was turned while it was carried, not rolled straight",
-                    turned > 30f);
+            sc.check("and the body really was turned while it was carried, not rolled straight", turned > 30f);
             sc.check("a plain swept walk needs no corrections either", sweptWalkCorrections == 0);
             /*
              * ⭐⭐⭐ The check this scenario exists for.
@@ -221,8 +227,10 @@ public class MpSteeredDodgeScenario implements MPScenario {
             EsMpStage.checkMontageClaims(sc, 2);
         });
 
-        s.teardownClient(EsMpStage.DRIVER, "give the keyboard back", b -> b
-                .step("release", ctx -> {
+        s.teardownClient(
+                EsMpStage.DRIVER,
+                "give the keyboard back",
+                b -> b.step("release", ctx -> {
                     MoveDebug.logCorrections = false;
                     EsMpClient.release(ctx);
                 }));
@@ -248,14 +256,13 @@ public class MpSteeredDodgeScenario implements MPScenario {
     private static void rollAndSteer(MPScenarioBuilder s, String what) {
         s.client(EsMpStage.DRIVER, what, b -> {
             b.step("hands off", ctx -> {
-                ctx.put(SAID_NO_ROLL, false);
-                EsMpClient.release(ctx);
-            })
+                        ctx.put(SAID_NO_ROLL, false);
+                        EsMpClient.release(ctx);
+                    })
                     .settleMs(250)
                     .step("hold W", EsMpClient::holdForward)
                     .settleMs(WALK_BEFORE_ROLL_MS)
-                    .step("tap V, still walking", ctx ->
-                            EsMpClient.holdForwardAnd(ctx, InputExample.DODGE_KEY))
+                    .step("tap V, still walking", ctx -> EsMpClient.holdForwardAnd(ctx, InputExample.DODGE_KEY))
                     .settleMs(120)
                     .step("let go of V, keep walking", EsMpClient::holdForward)
                     .timeoutMs(20_000)
@@ -285,8 +292,10 @@ public class MpSteeredDodgeScenario implements MPScenario {
         if (!Boolean.TRUE.equals(ctx.get(SAID_NO_ROLL))) {
             ctx.put(SAID_NO_ROLL, true);
             var blueprint = EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME);
-            ctx.log("no roll yet; montages = " + (blueprint == null
-                    ? "no blueprint on this client" : blueprint.montages().instances()));
+            ctx.log("no roll yet; montages = "
+                    + (blueprint == null
+                            ? "no blueprint on this client"
+                            : blueprint.montages().instances()));
         }
         return false;
     }

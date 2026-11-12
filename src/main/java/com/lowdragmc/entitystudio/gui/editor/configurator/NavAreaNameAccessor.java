@@ -7,13 +7,12 @@ import com.lowdragmc.lowdraglib2.configurator.accessors.TypesAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Makes a {@link NavAreaName} field render as a dropdown of the registered <b>ground</b> areas — a move is never what a
@@ -36,8 +35,13 @@ public class NavAreaNameAccessor extends TypesAccessor<NavAreaName> {
     }
 
     @Override
-    public Configurator create(String name, Supplier<NavAreaName> supplier, Consumer<NavAreaName> consumer,
-                               boolean forceUpdate, @Nullable Field field, @Nullable Object owner) {
+    public Configurator create(
+            String name,
+            Supplier<NavAreaName> supplier,
+            Consumer<NavAreaName> consumer,
+            boolean forceUpdate,
+            @Nullable Field field,
+            @Nullable Object owner) {
         NavAreaName current = supplier.get();
         String id = current == null ? "" : current.id();
         List<String> candidates = new ArrayList<>();
@@ -50,12 +54,16 @@ public class NavAreaNameAccessor extends TypesAccessor<NavAreaName> {
         if (!candidates.contains(id)) {
             candidates.add(id);
         }
-        return new SelectorConfigurator<>(name,
+        return new SelectorConfigurator<>(
+                name,
                 () -> {
                     NavAreaName value = supplier.get();
                     return value == null ? id : value.id();
                 },
                 chosen -> consumer.accept(NavAreaName.of(chosen)),
-                id, forceUpdate, candidates, chosen -> chosen.isEmpty() ? NONE_KEY : chosen);
+                id,
+                forceUpdate,
+                candidates,
+                chosen -> chosen.isEmpty() ? NONE_KEY : chosen);
     }
 }

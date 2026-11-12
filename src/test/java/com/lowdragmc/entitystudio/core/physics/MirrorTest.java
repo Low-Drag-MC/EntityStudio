@@ -1,20 +1,19 @@
 package com.lowdragmc.entitystudio.core.physics;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.physics.gen.GeneratorSettings;
 import com.lowdragmc.entitystudio.core.physics.gen.PhysicsAssetGenerator;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.test.gametest.PhysicsTestModels;
+import java.util.ArrayList;
+import java.util.List;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * <b>Left and right</b> (doc 56 §17.14, 2e-3): the other side by UE's mirror names, else by where a bone stands; a body and a
@@ -49,8 +48,9 @@ class MirrorTest {
         assertEquals("body", opposites.of("body"), "on the middle, by where it stands");
 
         // a block model's bones say no side: found where their mirror images stand
-        Mirror.Opposites bones = Mirror.Opposites.of(rig(new String[]{"root", "bone1", "bone2", "bone3", "Skirt_R_01"},
-                new float[][]{{0, 0, 0}, {5, 10, 0}, {-5, 10, 0}, {3, 4, 0}, {-2, 6, 1}}));
+        Mirror.Opposites bones = Mirror.Opposites.of(rig(
+                new String[] {"root", "bone1", "bone2", "bone3", "Skirt_R_01"},
+                new float[][] {{0, 0, 0}, {5, 10, 0}, {-5, 10, 0}, {3, 4, 0}, {-2, 6, 1}}));
         assertEquals("bone2", bones.of("bone1"));
         assertEquals("bone1", bones.of("bone2"));
         assertEquals("root", bones.of("root"));
@@ -60,7 +60,8 @@ class MirrorTest {
 
     @Test
     void aBodyMadeOverIsTheOneTheOtherSideIsGeneratedWith() {
-        PhysicsAsset asset = PhysicsAssetGenerator.generate(humanoid.skeleton(), humanoid.meshes(), new GeneratorSettings());
+        PhysicsAsset asset =
+                PhysicsAssetGenerator.generate(humanoid.skeleton(), humanoid.meshes(), new GeneratorSettings());
         PhysicsBody left = asset.body("leftArm"), right = asset.body("rightArm");
         left.centerOfMassNudge.set(0.1f, -0.2f, 0.05f);
         PhysicsBody made = right.copy();
@@ -79,7 +80,8 @@ class MirrorTest {
     @Test
     void aJointMadeOverOntoTheOtherSidesKeepsItsWayOfWritingIt() {
         // the humanoid table's arms twist about a bend across the body, the same way on both sides
-        PhysicsAsset asset = PhysicsAssetGenerator.generate(humanoid.skeleton(), humanoid.meshes(), new GeneratorSettings());
+        PhysicsAsset asset =
+                PhysicsAssetGenerator.generate(humanoid.skeleton(), humanoid.meshes(), new GeneratorSettings());
         PhysicsConstraint left = Mirror.jointOf(asset, "leftArm"), right = Mirror.jointOf(asset, "rightArm");
         assertNotNull(left);
         assertNotNull(right);
@@ -100,8 +102,11 @@ class MirrorTest {
         Vector3f twist = axisX(rig, made.childBone, made.childRotation);
         Vector3f generatedTwist = axisX(rig, right.childBone, right.childRotation);
         assertEquals(1, twist.dot(generatedTwist), 1e-4f, twist + " " + generatedTwist);
-        assertEquals(1, axisX(rig, made.parentBone, made.parentRotation)
-                .dot(axisX(rig, right.parentBone, right.parentRotation)), 1e-4f);
+        assertEquals(
+                1,
+                axisX(rig, made.parentBone, made.parentRotation)
+                        .dot(axisX(rig, right.parentBone, right.parentRotation)),
+                1e-4f);
         // a bend across the body mirrored is the same bend: the limits and a twist target as they were
         assertEquals(-10, made.profile.lowerTwistLimit, 1e-6f);
         assertEquals(30, made.profile.upperTwistLimit, 1e-6f);
@@ -110,7 +115,7 @@ class MirrorTest {
 
     @Test
     void aJointWithNoneAcrossTwistingAlongItsLimbIsMadeAlongTheOtherAndTwistsTheOtherWay() {
-        Skeleton rig = rig(new String[]{"root", "bone1", "bone2"}, new float[][]{{0, 0, 0}, {5, 10, 0}, {-5, 10, 0}});
+        Skeleton rig = rig(new String[] {"root", "bone1", "bone2"}, new float[][] {{0, 0, 0}, {5, 10, 0}, {-5, 10, 0}});
         Mirror.Opposites bones = Mirror.Opposites.of(rig);
         Vector3f limb = new Vector3f(1, -2, 0).normalize();
         PhysicsConstraint left = new PhysicsConstraint("bone1", "root");
@@ -126,7 +131,10 @@ class MirrorTest {
         Mirror.across(Mirror.JointPart.SETTINGS, left, made, bones, turned);
         Vector3f twist = axisX(rig, "bone2", made.childRotation);
         assertTrue(twist.distance(-limb.x, limb.y, limb.z) < 1e-5f, twist.toString());
-        assertTrue(modelFrom(rig, "root").transformPosition(new Vector3f(made.parentPosition)).distance(-5, 10, 0) < 1e-5f);
+        assertTrue(modelFrom(rig, "root")
+                        .transformPosition(new Vector3f(made.parentPosition))
+                        .distance(-5, 10, 0)
+                < 1e-5f);
         assertEquals(-30, made.profile.lowerTwistLimit, 1e-6f, "the other way round: the limits swapped and turned");
         assertEquals(10, made.profile.upperTwistLimit, 1e-6f);
     }
@@ -158,14 +166,25 @@ class MirrorTest {
     private static List<Vector3f> points(PhysicsShape shape, Matrix4f bone) {
         List<Vector3f> points = new ArrayList<>();
         Vector3f h = shape.halfExtents;
-        float[][] corners = switch (shape.kind) {
-            case BOX -> new float[][]{{h.x, h.y, h.z}, {-h.x, h.y, h.z}, {h.x, -h.y, h.z}, {h.x, h.y, -h.z},
-                    {-h.x, -h.y, h.z}, {-h.x, h.y, -h.z}, {h.x, -h.y, -h.z}, {-h.x, -h.y, -h.z}};
-            case CAPSULE -> new float[][]{{0, shape.halfHeight, 0}, {0, -shape.halfHeight, 0}};
-            default -> new float[][]{{0, 0, 0}};
-        };
+        float[][] corners =
+                switch (shape.kind) {
+                    case BOX ->
+                        new float[][] {
+                            {h.x, h.y, h.z},
+                            {-h.x, h.y, h.z},
+                            {h.x, -h.y, h.z},
+                            {h.x, h.y, -h.z},
+                            {-h.x, -h.y, h.z},
+                            {-h.x, h.y, -h.z},
+                            {h.x, -h.y, -h.z},
+                            {-h.x, -h.y, -h.z}
+                        };
+                    case CAPSULE -> new float[][] {{0, shape.halfHeight, 0}, {0, -shape.halfHeight, 0}};
+                    default -> new float[][] {{0, 0, 0}};
+                };
         for (float[] c : corners) {
-            Vector3f local = shape.rotation.transform(new Vector3f(c[0], c[1], c[2])).add(shape.center);
+            Vector3f local =
+                    shape.rotation.transform(new Vector3f(c[0], c[1], c[2])).add(shape.center);
             points.add(bone.transformPosition(local));
         }
         return points;

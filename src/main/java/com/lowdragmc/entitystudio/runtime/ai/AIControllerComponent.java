@@ -30,6 +30,8 @@ import com.lowdragmc.entitystudio.runtime.navigation.NavigationLibrary;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -38,9 +40,6 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>An AI steering a body</b> — Unreal's {@code AAIController} (doc 50 §5.4, §5.5, §5.11): asks for moves, focuses on
@@ -99,13 +98,13 @@ public class AIControllerComponent extends ControllerComponent
     public static final int FOCUS_MOVE = 1;
     /** {@code EAIFocusPriority::Gameplay}: what a behaviour chose. */
     public static final int FOCUS_GAMEPLAY = 2;
+
     private static final int FOCUS_PRIORITIES = 3;
     /** How far ahead along the way the move's focus is, blocks — Unreal's {@code FocalPointDistance}, 500 cm. */
     private static final double FOCAL_POINT_DISTANCE = 5.0;
 
     /** What one move ending hands over — Unreal's {@code FAIMoveCompletedSignature}. */
-    public record MoveCompleted(long requestId, PathFollowingResult result) {
-    }
+    public record MoveCompleted(long requestId, PathFollowingResult result) {}
 
     /**
      * <b>A move ended</b> — Unreal's {@code ReceiveMoveCompleted} ({@code AIController.h:238-240}): its id, as Move To
@@ -113,9 +112,11 @@ public class AIControllerComponent extends ControllerComponent
      * short of its goal — Blocked here, where Unreal's says Success (doc 50 §5.5 deviation 2). The server's, where AI
      * runs.
      */
-    public static final ESEvent<AIControllerComponent, MoveCompleted> ON_MOVE_COMPLETED = ESEvent
-            .builder("entitystudio:ai_controller/move_completed", "es.event.ai_controller.move_completed",
-                    AIControllerComponent.class, MoveCompleted.class)
+    public static final ESEvent<AIControllerComponent, MoveCompleted> ON_MOVE_COMPLETED = ESEvent.builder(
+                    "entitystudio:ai_controller/move_completed",
+                    "es.event.ai_controller.move_completed",
+                    AIControllerComponent.class,
+                    MoveCompleted.class)
             .docs("es.event.ai_controller.move_completed")
             .category("es.event.category.ai")
             .providedBy("es.event.provider.ai_controller")
@@ -123,17 +124,20 @@ public class AIControllerComponent extends ControllerComponent
             .delegate(controller -> controller.moveCompleted)
             .locator(ESEventLocators.inTree(AIControllerComponent.class))
             .param("requestId", Long.class, "es.event.param.request_id", MoveCompleted::requestId)
-            .param("result", PathFollowingResult.Code.class, "es.event.param.result",
-                    completed -> completed.result().code())
-            .param("partialPath", Boolean.class, "es.event.param.partial_path",
-                    completed -> completed.result().has(PathFollowingResult.PARTIAL_PATH))
+            .param("result", PathFollowingResult.Code.class, "es.event.param.result", completed -> completed
+                    .result()
+                    .code())
+            .param("partialPath", Boolean.class, "es.event.param.partial_path", completed -> completed
+                    .result()
+                    .has(PathFollowingResult.PARTIAL_PATH))
             .build();
 
     /**
      * What a move pays and will not cross when its request does not say — Unreal's {@code DefaultNavigationFilterClass};
      * blank for navigation's own default.
      */
-    @Configurable(name = "es.ai_controller.default_navigation_filter",
+    @Configurable(
+            name = "es.ai_controller.default_navigation_filter",
             tips = "es.ai_controller.default_navigation_filter.tips")
     @ScriptProperty(getter = "defaultNavigationFilterName", setter = "setDefaultNavigationFilter")
     private NavFilterName defaultNavigationFilter = NavFilterName.NONE;
@@ -150,9 +154,12 @@ public class AIControllerComponent extends ControllerComponent
      * With nothing to look at, whether it looks where the body faces — off, it keeps looking where it last looked.
      * Unreal's {@code bSetControlRotationFromPawnOrientation}.
      */
-    @Configurable(name = "es.ai_controller.control_rotation_from_pawn",
+    @Configurable(
+            name = "es.ai_controller.control_rotation_from_pawn",
             tips = "es.ai_controller.control_rotation_from_pawn.tips")
-    @ScriptProperty(name = "setControlRotationFromPawnOrientation", getter = "controlRotationFromPawn",
+    @ScriptProperty(
+            name = "setControlRotationFromPawnOrientation",
+            getter = "controlRotationFromPawn",
             setter = "setControlRotationFromPawn")
     private boolean controlRotationFromPawn = true;
 
@@ -169,9 +176,13 @@ public class AIControllerComponent extends ControllerComponent
      * Whether letting the body go stops the brain beside it — Unreal's {@code bStopAILogicOnUnposses}: off, the AI's logic
      * goes on past the body.
      */
-    @Configurable(name = "es.ai_controller.stop_ai_logic_on_unpossess",
+    @Configurable(
+            name = "es.ai_controller.stop_ai_logic_on_unpossess",
             tips = "es.ai_controller.stop_ai_logic_on_unpossess.tips")
-    @ScriptProperty(name = "stopAILogicOnUnposses", getter = "stopAILogicOnUnpossess", setter = "setStopAILogicOnUnpossess")
+    @ScriptProperty(
+            name = "stopAILogicOnUnposses",
+            getter = "stopAILogicOnUnpossess",
+            setter = "setStopAILogicOnUnpossess")
     private boolean stopAILogicOnUnpossess = true;
 
     /** The {@code ai_perception} beside it, found once — Unreal's {@code PerceptionComponent}. */
@@ -183,6 +194,7 @@ public class AIControllerComponent extends ControllerComponent
     private final List<PathFollower.Listener> moveCompletedListeners = new ArrayList<>();
     private final transient MulticastDelegate<MoveCompleted> moveCompleted = new MulticastDelegate<>();
     private final PathFollower.Listener forward = this::onMoveCompleted;
+
     @Nullable
     private PathFollowingComponent listeningTo;
     /** The look it last wrote — kept with nothing to look at, when it does not look where the body faces. */
@@ -199,12 +211,17 @@ public class AIControllerComponent extends ControllerComponent
      * out, and what a graph asking about teams answers there (doc 52 §4.19.20). Lyra replicates its team ids too.
      */
     @Override
-    protected void defineState(com.lowdragmc.entitystudio.core.state.ESStateSchema.Builder<
-            com.lowdragmc.entitystudio.runtime.prefab.ESComponent> builder) {
+    protected void defineState(
+            com.lowdragmc.entitystudio.core.state.ESStateSchema.Builder<
+                            com.lowdragmc.entitystudio.runtime.prefab.ESComponent>
+                    builder) {
         super.defineState(builder);
-        builder.as(AIControllerComponent.class).custom("team", com.lowdragmc.entitystudio.core.state.ESStateField.NET,
-                (controller, out) -> com.lowdragmc.entitystudio.core.tags.TagWire.write(out, controller.team),
-                (controller, in) -> controller.team = com.lowdragmc.entitystudio.core.tags.TagWire.read(in));
+        builder.as(AIControllerComponent.class)
+                .custom(
+                        "team",
+                        com.lowdragmc.entitystudio.core.state.ESStateField.NET,
+                        (controller, out) -> com.lowdragmc.entitystudio.core.tags.TagWire.write(out, controller.team),
+                        (controller, in) -> controller.team = com.lowdragmc.entitystudio.core.tags.TagWire.read(in));
     }
 
     @Override
@@ -215,7 +232,8 @@ public class AIControllerComponent extends ControllerComponent
 
     @Override
     public void onDisable() {
-        // letting go of the body, as Unreal's controller unpossessing does (AIController.cpp:541-572): the move it asked
+        // letting go of the body, as Unreal's controller unpossessing does (AIController.cpp:541-572): the move it
+        // asked
         // for ends, its focus goes, and — unless told otherwise — the brain beside it stops
         PathFollowingComponent following = pathFollowing();
         if (following != null) {
@@ -340,17 +358,26 @@ public class AIControllerComponent extends ControllerComponent
      * @param allowPartialPath set off toward a goal it cannot reach, to as near as it gets
      * @return whether a move was made, and its id — what Move Completed names it by
      */
-    @ScriptCallable(name = "moveToActor", category = "es_ai/es_navigation", side = ScriptSide.AUTHORITY_ONLY,
+    @ScriptCallable(
+            name = "moveToActor",
+            category = "es_ai/es_navigation",
+            side = ScriptSide.AUTHORITY_ONLY,
             keywords = {"move", "chase", "follow", "go"})
     @ScriptPin(split = true)
-    public MoveRequestResult moveToActor(@Nullable Entity goal, @ScriptPin(defaultValue = "-1") float acceptanceRadius,
-                                         @ScriptPin(defaultValue = "true") boolean stopOnOverlap,
-                                         @ScriptPin(defaultValue = "true") boolean usePathfinding, boolean canStrafe,
-                                         @ScriptPin(kind = "nav_filter") String filterClass,
-                                         @ScriptPin(defaultValue = "true") boolean allowPartialPath) {
-        MoveRequest request = MoveRequest.toActor(goal).setAcceptanceRadius(acceptanceRadius)
-                .setReachTestIncludesAgentRadius(stopOnOverlap).setUsePathfinding(usePathfinding)
-                .setCanStrafe(canStrafe).setAllowPartialPath(allowPartialPath);
+    public MoveRequestResult moveToActor(
+            @Nullable Entity goal,
+            @ScriptPin(defaultValue = "-1") float acceptanceRadius,
+            @ScriptPin(defaultValue = "true") boolean stopOnOverlap,
+            @ScriptPin(defaultValue = "true") boolean usePathfinding,
+            boolean canStrafe,
+            @ScriptPin(kind = "nav_filter") String filterClass,
+            @ScriptPin(defaultValue = "true") boolean allowPartialPath) {
+        MoveRequest request = MoveRequest.toActor(goal)
+                .setAcceptanceRadius(acceptanceRadius)
+                .setReachTestIncludesAgentRadius(stopOnOverlap)
+                .setUsePathfinding(usePathfinding)
+                .setCanStrafe(canStrafe)
+                .setAllowPartialPath(allowPartialPath);
         if (filterClass != null && !filterClass.isBlank()) {
             request.setNavigationFilter(NavigationLibrary.filterOf(filterClass));
         }
@@ -364,8 +391,8 @@ public class AIControllerComponent extends ControllerComponent
 
     /** {@link #moveToLocation(Vec3)}, near enough within {@code acceptanceRadius} blocks. */
     public MoveRequestResult moveToLocation(Vec3 goal, float acceptanceRadius) {
-        return move(MoveRequest.toLocation(goal).setAcceptanceRadius(acceptanceRadius),
-                PathFollowingResult.FORCED_SCRIPT);
+        return move(
+                MoveRequest.toLocation(goal).setAcceptanceRadius(acceptanceRadius), PathFollowingResult.FORCED_SCRIPT);
     }
 
     /**
@@ -384,19 +411,28 @@ public class AIControllerComponent extends ControllerComponent
      * @param allowPartialPath               set off toward a place it cannot reach, to as near as it gets
      * @return whether a move was made, and its id — what Move Completed names it by
      */
-    @ScriptCallable(name = "moveToLocation", category = "es_ai/es_navigation", side = ScriptSide.AUTHORITY_ONLY,
+    @ScriptCallable(
+            name = "moveToLocation",
+            category = "es_ai/es_navigation",
+            side = ScriptSide.AUTHORITY_ONLY,
             keywords = {"move", "go", "walk"})
     @ScriptPin(split = true)
-    public MoveRequestResult moveToLocation(Vector3fc dest, @ScriptPin(defaultValue = "-1") float acceptanceRadius,
-                                            @ScriptPin(defaultValue = "true") boolean stopOnOverlap,
-                                            @ScriptPin(defaultValue = "true") boolean usePathfinding,
-                                            @ScriptPin(defaultValue = "true") boolean projectDestinationToNavigation,
-                                            boolean canStrafe, @ScriptPin(kind = "nav_filter") String filterClass,
-                                            @ScriptPin(defaultValue = "true") boolean allowPartialPath) {
+    public MoveRequestResult moveToLocation(
+            Vector3fc dest,
+            @ScriptPin(defaultValue = "-1") float acceptanceRadius,
+            @ScriptPin(defaultValue = "true") boolean stopOnOverlap,
+            @ScriptPin(defaultValue = "true") boolean usePathfinding,
+            @ScriptPin(defaultValue = "true") boolean projectDestinationToNavigation,
+            boolean canStrafe,
+            @ScriptPin(kind = "nav_filter") String filterClass,
+            @ScriptPin(defaultValue = "true") boolean allowPartialPath) {
         MoveRequest request = MoveRequest.toLocation(new Vec3(dest.x(), dest.y(), dest.z()))
-                .setAcceptanceRadius(acceptanceRadius).setReachTestIncludesAgentRadius(stopOnOverlap)
-                .setUsePathfinding(usePathfinding).setProjectGoalOnNavigation(projectDestinationToNavigation)
-                .setCanStrafe(canStrafe).setAllowPartialPath(allowPartialPath);
+                .setAcceptanceRadius(acceptanceRadius)
+                .setReachTestIncludesAgentRadius(stopOnOverlap)
+                .setUsePathfinding(usePathfinding)
+                .setProjectGoalOnNavigation(projectDestinationToNavigation)
+                .setCanStrafe(canStrafe)
+                .setAllowPartialPath(allowPartialPath);
         if (filterClass != null && !filterClass.isBlank()) {
             request.setNavigationFilter(NavigationLibrary.filterOf(filterClass));
         }
@@ -407,12 +443,15 @@ public class AIControllerComponent extends ControllerComponent
      * <b>Stops moving</b> — Unreal's {@code StopMovement}: the move ends {@code ABORTED | MOVEMENT_STOP | FORCED_SCRIPT},
      * and the body stops.
      */
-    @ScriptCallable(category = "es_ai/es_navigation", side = ScriptSide.AUTHORITY_ONLY, keywords = {"stop", "halt"})
+    @ScriptCallable(
+            category = "es_ai/es_navigation",
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"stop", "halt"})
     public void stopMovement() {
         PathFollowingComponent following = pathFollowing();
         if (following != null) {
-            following.abortMove(PathFollowingResult.MOVEMENT_STOP | PathFollowingResult.FORCED_SCRIPT,
-                    PathFollower.ANY_REQUEST);
+            following.abortMove(
+                    PathFollowingResult.MOVEMENT_STOP | PathFollowingResult.FORCED_SCRIPT, PathFollower.ANY_REQUEST);
         }
     }
 
@@ -513,14 +552,16 @@ public class AIControllerComponent extends ControllerComponent
      * @param predictedActor the body foreseen
      * @param predictionTime how far ahead, seconds
      */
-    @ScriptCallable(category = "es_ai/es_perception", side = ScriptSide.AUTHORITY_ONLY,
+    @ScriptCallable(
+            category = "es_ai/es_perception",
+            side = ScriptSide.AUTHORITY_ONLY,
             keywords = {"predict", "foresee", "lead", "intercept"})
-    public void requestControllerPredictionEvent(@Nullable Entity predictedActor,
-                                                 @ScriptPin(defaultValue = "1") float predictionTime) {
+    public void requestControllerPredictionEvent(
+            @Nullable Entity predictedActor, @ScriptPin(defaultValue = "1") float predictionTime) {
         Entity body = hostEntity();
         if (predictedActor != null && body != null && body.level() instanceof ServerLevel server) {
-            PerceptionLibrary.requestPawnPredictionEvent(server,new PredictionEvent(body, predictedActor,
-                    predictionTime));
+            PerceptionLibrary.requestPawnPredictionEvent(
+                    server, new PredictionEvent(body, predictedActor, predictionTime));
         }
     }
 
@@ -528,8 +569,7 @@ public class AIControllerComponent extends ControllerComponent
      * <b>Its perception told a pass's bodies</b> — Unreal's {@code ActorsPerceptionUpdated}, empty there and here: for a
      * Java controller of a game's own to answer.
      */
-    public void actorsPerceptionUpdated(List<Entity> updatedActors) {
-    }
+    public void actorsPerceptionUpdated(List<Entity> updatedActors) {}
 
     /**
      * <b>Whether nothing blocks its eyes from {@code other}</b> — Unreal's {@code AAIController::LineOfSightTo}
@@ -548,7 +588,8 @@ public class AIControllerComponent extends ControllerComponent
         if (other == null || body == null || other.level() != body.level()) {
             return false;
         }
-        Vec3 eyes = viewPoint.lengthSquared() == 0f ? body.getEyePosition()
+        Vec3 eyes = viewPoint.lengthSquared() == 0f
+                ? body.getEyePosition()
                 : new Vec3(viewPoint.x(), viewPoint.y(), viewPoint.z());
         Vec3 middle = other.getBoundingBox().getCenter();
         if (LineOfSight.clear(body.level(), eyes, middle)) {
@@ -593,7 +634,8 @@ public class AIControllerComponent extends ControllerComponent
 
     private MoveRequestResult move(MoveRequest request, int replacedFlags) {
         if (!isActive()) {
-            // let go of its body: nothing here would carry a move out — Unreal's controller with no pawn has no movement
+            // let go of its body: nothing here would carry a move out — Unreal's controller with no pawn has no
+            // movement
             // component to ask (PathFollowingComponent.cpp:370-374)
             return MoveRequestResult.FAILED;
         }
@@ -609,9 +651,11 @@ public class AIControllerComponent extends ControllerComponent
             asked.setNavigationFilter(defaultNavigationFilter());
         }
         NavAgent agent = following.agentNow();
-        boolean radiusOk = asked.acceptanceRadius() >= 0f
-                || asked.acceptanceRadius() == PathFollower.DEFAULT_ACCEPTANCE_RADIUS;
-        if (!asked.isValid() || !radiusOk || agent == null
+        boolean radiusOk =
+                asked.acceptanceRadius() >= 0f || asked.acceptanceRadius() == PathFollower.DEFAULT_ACCEPTANCE_RADIUS;
+        if (!asked.isValid()
+                || !radiusOk
+                || agent == null
                 || asked.goalActor() != null && asked.goalActor().level() != host.level()) {
             return failed(following, replacedFlags);
         }
@@ -622,7 +666,8 @@ public class AIControllerComponent extends ControllerComponent
             // put on the ground first, as Unreal's — with pathfinding or without; refused when there is none near. But
             // ground not built yet is not ground known to be missing: a move that finds its way is made, the goal put
             // on what is built of its ground for now, and for good once all of it is built (doc 50 §5.8 review C10,
-            // D4) — handed on as asked, to be put on the ground from there. A straight walk has no searches to put it on
+            // D4) — handed on as asked, to be put on the ground from there. A straight walk has no searches to put it
+            // on
             // the ground later: it is refused, as Unreal's (review C11)
             Vec3 goal = asked.goalLocation();
             if (!asked.usePathfinding() || PathFollowingComponent.goalGroundBuilt(system, goal, agent)) {
@@ -643,18 +688,21 @@ public class AIControllerComponent extends ControllerComponent
         if (PathFollowingComponent.hasReached(host, forNow)) {
             // the move under way ends as any replaced move does: a script's forced (Unreal's MoveToLocation aborts it
             // ForcedScript | NewRequest before asking, AIController.cpp:592-631)
-            long id = following.requestMoveWithImmediateFinish(PathFollowingResult.of(PathFollowingResult.Code.SUCCESS,
-                    PathFollowingResult.ALREADY_AT_GOAL), replacedFlags);
-            return id == PathFollower.INVALID_REQUEST ? MoveRequestResult.FAILED
+            long id = following.requestMoveWithImmediateFinish(
+                    PathFollowingResult.of(PathFollowingResult.Code.SUCCESS, PathFollowingResult.ALREADY_AT_GOAL),
+                    replacedFlags);
+            return id == PathFollower.INVALID_REQUEST
+                    ? MoveRequestResult.FAILED
                     : new MoveRequestResult(MoveRequestResult.Code.ALREADY_AT_GOAL, id);
         }
         NavPath path = null;
         if (!asked.usePathfinding()) {
-            path = PathFollowingComponent.straightPath(host.position(), asked.goalPosition(),
-                    PathFollowingComponent.moveKind(agent));
+            path = PathFollowingComponent.straightPath(
+                    host.position(), asked.goalPosition(), PathFollowingComponent.moveKind(agent));
         } else if (!asked.asyncPathfinding()) {
-            NavPathQuery query = PathFollowingComponent.queryFor(asked, agent, asked.filter(), host.position(),
-                    forNow.goalPosition()).withQuerier(host);
+            NavPathQuery query = PathFollowingComponent.queryFor(
+                            asked, agent, asked.filter(), host.position(), forNow.goalPosition())
+                    .withQuerier(host);
             if (awaitsGround) {
                 // its ground not all built: asked for as the one a worker finds is, needing no ground at its end — the
                 // ground for it may be in what is not built yet (review D1)
@@ -669,7 +717,8 @@ public class AIControllerComponent extends ControllerComponent
             path = found.path();
         }
         long id = following.requestMove(asked, path, replacedFlags);
-        return id == PathFollower.INVALID_REQUEST ? MoveRequestResult.FAILED
+        return id == PathFollower.INVALID_REQUEST
+                ? MoveRequestResult.FAILED
                 : new MoveRequestResult(MoveRequestResult.Code.REQUEST_SUCCESSFUL, id);
     }
 
@@ -694,7 +743,10 @@ public class AIControllerComponent extends ControllerComponent
      *
      * @param newFocus what to look at
      */
-    @ScriptCallable(name = "setFocus", side = ScriptSide.AUTHORITY_ONLY, keywords = {"look at", "focus"})
+    @ScriptCallable(
+            name = "setFocus",
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"look at", "focus"})
     public void setFocus(@Nullable Entity newFocus) {
         setFocus(newFocus, FOCUS_GAMEPLAY);
     }
@@ -711,7 +763,10 @@ public class AIControllerComponent extends ControllerComponent
      *
      * @param fp where to look
      */
-    @ScriptCallable(name = "setFocalPoint", side = ScriptSide.AUTHORITY_ONLY, keywords = {"look at", "focus"})
+    @ScriptCallable(
+            name = "setFocalPoint",
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"look at", "focus"})
     public void setFocalPoint(Vector3fc fp) {
         setFocalPoint(new Vec3(fp.x(), fp.y(), fp.z()), FOCUS_GAMEPLAY);
     }
@@ -726,7 +781,10 @@ public class AIControllerComponent extends ControllerComponent
     /**
      * Forgets the gameplay focus — Unreal's {@code ClearFocus} as its Blueprint one is: the move's own focus stays.
      */
-    @ScriptCallable(name = "clearFocus", side = ScriptSide.AUTHORITY_ONLY, keywords = {"focus"})
+    @ScriptCallable(
+            name = "clearFocus",
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"focus"})
     public void clearFocus() {
         clearFocus(FOCUS_GAMEPLAY);
     }
@@ -793,11 +851,14 @@ public class AIControllerComponent extends ControllerComponent
     }
 
     private static Vec3 pointOn(Entity actor) {
-        return actor instanceof LivingEntity ? actor.getEyePosition() : actor.getBoundingBox().getCenter();
+        return actor instanceof LivingEntity
+                ? actor.getEyePosition()
+                : actor.getBoundingBox().getCenter();
     }
 
     private static Vector3f toScript(@Nullable Vec3 point) {
-        return point == null ? new Vector3f(AIHelperLibrary.INVALID_LOCATION)
+        return point == null
+                ? new Vector3f(AIHelperLibrary.INVALID_LOCATION)
                 : new Vector3f((float) point.x, (float) point.y, (float) point.z);
     }
 
@@ -829,8 +890,12 @@ public class AIControllerComponent extends ControllerComponent
             clearFocus(FOCUS_MOVE);
             return;
         }
-        setFocalPoint(new Vec3(ahead.x + command.faceX * FOCAL_POINT_DISTANCE, host.getEyeY(),
-                ahead.z + command.faceZ * FOCAL_POINT_DISTANCE), FOCUS_MOVE);
+        setFocalPoint(
+                new Vec3(
+                        ahead.x + command.faceX * FOCAL_POINT_DISTANCE,
+                        host.getEyeY(),
+                        ahead.z + command.faceZ * FOCAL_POINT_DISTANCE),
+                FOCUS_MOVE);
     }
 
     /**
@@ -859,7 +924,7 @@ public class AIControllerComponent extends ControllerComponent
         }
         float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
         float pitch = getFocusActor() instanceof LivingEntity ? (float) -Math.toDegrees(Math.atan2(dy, across)) : 0f;
-        lastLook = new float[]{yaw, pitch};
+        lastLook = new float[] {yaw, pitch};
         return lastLook;
     }
 

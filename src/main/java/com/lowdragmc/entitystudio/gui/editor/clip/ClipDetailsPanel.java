@@ -50,6 +50,7 @@ public class ClipDetailsPanel extends UIElement
     private String drawnSignature;
     /** Document version the rows were built from — see {@link #refresh}. */
     private int drawnVersion = -1;
+
     private boolean rebuildPending;
 
     public ClipDetailsPanel(ClipEditorState state, ClipEditorView view) {
@@ -148,7 +149,8 @@ public class ClipDetailsPanel extends UIElement
      * showing the right one.
      */
     public boolean isUpToDate() {
-        return !rebuildPending && drawnVersion == state.document.version()
+        return !rebuildPending
+                && drawnVersion == state.document.version()
                 && java.util.Objects.equals(drawnSignature, signature());
     }
 
@@ -213,7 +215,7 @@ public class ClipDetailsPanel extends UIElement
             return;
         }
 
-        handle.refreshFromRig();   // so the rows are right on their very first frame, not one late
+        handle.refreshFromRig(); // so the rows are right on their very first frame, not one late
         handle.buildConfigurator(group);
         if (!state.writable) {
             // the numbers are worth seeing on a cache clip; the writes are refused by the handle
@@ -222,10 +224,10 @@ public class ClipDetailsPanel extends UIElement
             return;
         }
 
-        group.addConfigurator(new ButtonConfigurator("es.clip.key", "es.clip.key.button",
-                button -> view.keyPosedBones()));
-        group.addConfigurator(new ButtonConfigurator("es.clip.key.reset", "es.clip.key.reset.button",
-                button -> recorder.resetPosed()));
+        group.addConfigurator(
+                new ButtonConfigurator("es.clip.key", "es.clip.key.button", button -> view.keyPosedBones()));
+        group.addConfigurator(new ButtonConfigurator(
+                "es.clip.key.reset", "es.clip.key.reset.button", button -> recorder.resetPosed()));
     }
 
     // ------------------------------------------------------------------ small helpers
@@ -243,8 +245,7 @@ public class ClipDetailsPanel extends UIElement
     private static Configurator readOnlyRow(String nameKey, String value) {
         Configurator row = new Configurator(nameKey);
         Label label = new Label();
-        label.setValue(value.startsWith("es.clip.")
-                ? Component.translatable(value) : Component.literal(value));
+        label.setValue(value.startsWith("es.clip.") ? Component.translatable(value) : Component.literal(value));
         label.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color)
                 .adaptiveWidth(true)
                 .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER));

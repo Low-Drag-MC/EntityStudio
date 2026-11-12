@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.navigation;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
@@ -12,8 +13,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
-
-import java.util.List;
 
 /**
  * <b>Doors and gates, as a body going through them uses them</b> (doc 50 §5.3, §5.5, §5.10): whatever opens as the
@@ -26,8 +25,7 @@ import java.util.List;
  */
 public final class NavDoors {
 
-    private NavDoors() {
-    }
+    private NavDoors() {}
 
     /** Whether {@code state} is something a body opens and goes through — what a path's door points are. */
     public static boolean isDoorway(BlockState state) {
@@ -63,7 +61,8 @@ public final class NavDoors {
             if (openable.isOpen(state)) {
                 return true;
             }
-            return openable.opensByHand(state) && agent.canAll(openable.area().requires())
+            return openable.opensByHand(state)
+                    && agent.canAll(openable.area().requires())
                     && openable.open(level, pos, state, opener);
         } catch (Exception | LinkageError e) {
             threw(openable, e);
@@ -89,9 +88,12 @@ public final class NavDoors {
 
     /** An openable that threw, said once per class and exception, with where it threw. */
     private static void threw(NavOpenable openable, Throwable e) {
-        String key = "nav-openable-" + openable.getClass().getName() + "-" + e.getClass().getName();
+        String key = "nav-openable-" + openable.getClass().getName() + "-"
+                + e.getClass().getName();
         if (!WarnOnce.said(key)) {
-            WarnOnce.warn(key, "navigation openable {} threw; what it is to open is taken as shut",
+            WarnOnce.warn(
+                    key,
+                    "navigation openable {} threw; what it is to open is taken as shut",
                     openable.getClass().getName());
             EntityStudio.LOGGER.warn("[es] where it threw", e);
         }
@@ -103,8 +105,8 @@ public final class NavDoors {
      */
     public static boolean othersInDoorway(Level level, BlockPos pos, Entity self) {
         AABB doorway = new AABB(pos).inflate(0.5, 0, 0.5).expandTowards(0, 1, 0);
-        List<LivingEntity> near = level.getEntitiesOfClass(LivingEntity.class, doorway, other -> other != self
-                && other.isAlive() && !other.isSpectator());
+        List<LivingEntity> near = level.getEntitiesOfClass(
+                LivingEntity.class, doorway, other -> other != self && other.isAlive() && !other.isSpectator());
         return !near.isEmpty();
     }
 

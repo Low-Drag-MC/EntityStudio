@@ -22,7 +22,9 @@ public final class TapTrigger extends TimedTrigger {
     public static final String ID = "es:tap";
 
     @Configurable(name = "es.input.tap_release_seconds", tips = "es.input.tap_release_seconds.tip")
-    @ConfigNumber(range = {0, 2}, wheel = 0.01)
+    @ConfigNumber(
+            range = {0, 2},
+            wheel = 0.01)
     public float releaseSeconds = 0.2f;
 
     @Override
@@ -37,8 +39,7 @@ public final class TapTrigger extends TimedTrigger {
 
         // released, and it was not held long — including a press and a release inside one tick,
         // which has no level change to see at all
-        boolean released = base == TriggerState.NONE
-                && (isActuated(lastValue) || context.releases() > 0);
+        boolean released = base == TriggerState.NONE && (isActuated(lastValue) || context.releases() > 0);
         if (released && before < releaseSeconds) {
             return TriggerState.TRIGGERED;
         }

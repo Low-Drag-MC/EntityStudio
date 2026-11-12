@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.physics.gen;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.physics.Mirror;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits;
@@ -10,13 +12,10 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.physics.Provenance;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.test.gametest.PhysicsTestModels;
-import org.joml.Matrix4f;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
 import java.util.Set;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.joml.Matrix4f;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Symmetry</b> (doc 56 §17.14, 2e-3): a change on one side made on the other in the same step, part by part; what both
@@ -66,7 +65,9 @@ class SymmetryTest {
             PhysicsAssetEdits.shapesEdited(asset.body("leftArm"));
         });
         PhysicsShape left = asset.body("leftArm").shapes.getFirst();
-        assertEquals(Mirror.across(left, modelFrom("leftArm"), modelFrom("rightArm")), asset.body("rightArm").shapes.getFirst());
+        assertEquals(
+                Mirror.across(left, modelFrom("leftArm"), modelFrom("rightArm")),
+                asset.body("rightArm").shapes.getFirst());
     }
 
     @Test
@@ -147,14 +148,17 @@ class SymmetryTest {
             asset.chains.add(left);
             ChainGenerator.makeAll(asset, fits);
         });
-        PhysicsChain right = asset.chains.stream().filter(chain -> chain.roots.equals(List.of("rightArm"))).findFirst()
+        PhysicsChain right = asset.chains.stream()
+                .filter(chain -> chain.roots.equals(List.of("rightArm")))
+                .findFirst()
                 .orElse(null);
         assertNotNull(right, "made across: " + asset.chains);
         assertEquals("rightArm", right.name, "named the other side's");
         assertEquals(Provenance.chain(right.id), asset.body("rightArm").provenance.source);
         assertTrue(asset.body("rightArm").provenance.overrides().isEmpty(), "the chain's own making, nothing by hand");
 
-        // a block model's arm hangs off a root with no body: the chain makes no joint for it, only the body (§17.14.1 ②)
+        // a block model's arm hangs off a root with no body: the chain makes no joint for it, only the body (§17.14.1
+        // ②)
         edit(asset, () -> {
             left.swing = 12;
             left.mass = 0.3f;
@@ -194,7 +198,9 @@ class SymmetryTest {
             ChainGenerator.make(asset, left, fits);
         });
         assertEquals(0.5f, asset.body("rightArm").gravityScale, 1e-6f);
-        assertTrue(asset.body("rightArm").provenance.overrides().isEmpty(), "its own chain's making, not a hand edit across");
+        assertTrue(
+                asset.body("rightArm").provenance.overrides().isEmpty(),
+                "its own chain's making, not a hand edit across");
 
         edit(asset, () -> {
             PhysicsBody arm = asset.body("leftArm");

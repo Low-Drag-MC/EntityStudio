@@ -26,16 +26,20 @@ public abstract sealed class WaitGameplayTagTask implements AbilityTask
 
     private final AbilityActivation run;
     private final GameplayTag tag;
+
     @Nullable
     private final AbilitySystemComponent watched;
+
     private final boolean onlyTriggerOnce;
+
     @Nullable
     private AbilitySystemComponent.TagRegistration registration;
+
     private boolean answered;
 
     /** {@code external} is Unreal's {@code SetExternalTarget}: another body's, which may have no ability system. */
-    WaitGameplayTagTask(AbilityActivation run, @Nullable GameplayTag tag, @Nullable Entity external,
-                        boolean onlyTriggerOnce) {
+    WaitGameplayTagTask(
+            AbilityActivation run, @Nullable GameplayTag tag, @Nullable Entity external, boolean onlyTriggerOnce) {
         this.run = run;
         this.tag = tag == null ? GameplayTag.NONE : tag;
         this.watched = external != null ? AbilitySystems.of(external) : run.system();
@@ -52,8 +56,10 @@ public abstract sealed class WaitGameplayTagTask implements AbilityTask
     public void activate() {
         if (tag.isNone()) {
             // Unreal says nothing — an author who forgot the tag hears it here; what follows is still Unreal's
-            WarnOnce.warn("ability-task-no-tag:" + getClass().getSimpleName(),
-                    "[es] {} was given no tag, so it watches nothing", getClass().getSimpleName());
+            WarnOnce.warn(
+                    "ability-task-no-tag:" + getClass().getSimpleName(),
+                    "[es] {} was given no tag, so it watches nothing",
+                    getClass().getSimpleName());
         }
         if (watched != null && watched.hasTag(tag) == waitsForPresent()) {
             answer();

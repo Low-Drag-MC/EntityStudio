@@ -99,7 +99,9 @@ public final class OrientationWarpingSettings {
     public BoneName rootBone = BoneName.EMPTY;
 
     /** The bone every IK foot hangs from — Unreal's {@code IKFootRootBone}. */
-    @Configurable(name = "es.orientation_warping.ik_foot_root_bone", tips = "es.orientation_warping.ik_foot_root_bone.tips")
+    @Configurable(
+            name = "es.orientation_warping.ik_foot_root_bone",
+            tips = "es.orientation_warping.ik_foot_root_bone.tips")
     public BoneName ikFootRootBone = BoneName.EMPTY;
 
     /** The IK foot bones carried around by the foot root — Unreal's {@code IKFootBones}. */
@@ -113,8 +115,12 @@ public final class OrientationWarpingSettings {
      * <p>1 turns the body and leaves the IK feet alone; 0 turns only the IK chain. Unreal's default
      * of 0.5 halves it, which is what makes both the hips and the feet look like they took part.
      */
-    @Configurable(name = "es.orientation_warping.distributed_alpha", tips = "es.orientation_warping.distributed_alpha.tips")
-    @ConfigNumber(range = {0f, 1f}, wheel = 0.05f)
+    @Configurable(
+            name = "es.orientation_warping.distributed_alpha",
+            tips = "es.orientation_warping.distributed_alpha.tips")
+    @ConfigNumber(
+            range = {0f, 1f},
+            wheel = 0.05f)
     @PinHiddenByDefault
     public float distributedBoneOrientationAlpha = 0.5f;
 
@@ -127,8 +133,12 @@ public final class OrientationWarpingSettings {
      * above zero, interpolation is recommended, or the angle snaps to zero the moment the character
      * slows down.
      */
-    @Configurable(name = "es.orientation_warping.min_root_motion_speed", tips = "es.orientation_warping.min_root_motion_speed.tips")
-    @ConfigNumber(range = {0f, 100f}, wheel = 0.05f)
+    @Configurable(
+            name = "es.orientation_warping.min_root_motion_speed",
+            tips = "es.orientation_warping.min_root_motion_speed.tips")
+    @ConfigNumber(
+            range = {0f, 100f},
+            wheel = 0.05f)
     @PinHiddenByDefault
     public float minRootMotionSpeedThreshold = 0.1f;
 
@@ -141,8 +151,12 @@ public final class OrientationWarpingSettings {
      * locomotion direction turns that into a 0° warp and a character running backwards, which is
      * wrong in a way an animator can see and fix rather than wrong in a way that breaks the pose.
      */
-    @Configurable(name = "es.orientation_warping.angle_delta_threshold", tips = "es.orientation_warping.angle_delta_threshold.tips")
-    @ConfigNumber(range = {0f, 180f}, wheel = 5f)
+    @Configurable(
+            name = "es.orientation_warping.angle_delta_threshold",
+            tips = "es.orientation_warping.angle_delta_threshold.tips")
+    @ConfigNumber(
+            range = {0f, 180f},
+            wheel = 5f)
     @PinHiddenByDefault
     public float locomotionAngleDeltaThreshold = 90f;
 
@@ -154,8 +168,12 @@ public final class OrientationWarpingSettings {
      * interpolating from an angle the node never had is a correction the character did not ask for,
      * and Unreal says so in the same words.
      */
-    @Configurable(name = "es.orientation_warping.rotation_interp_speed", tips = "es.orientation_warping.rotation_interp_speed.tips")
-    @ConfigNumber(range = {0f, 100f}, wheel = 1f)
+    @Configurable(
+            name = "es.orientation_warping.rotation_interp_speed",
+            tips = "es.orientation_warping.rotation_interp_speed.tips")
+    @ConfigNumber(
+            range = {0f, 100f},
+            wheel = 1f)
     public float rotationInterpSpeed = 10f;
 
     /**
@@ -165,7 +183,9 @@ public final class OrientationWarpingSettings {
      * limits the step and the total.
      */
     @Configurable(name = "es.orientation_warping.max_correction", tips = "es.orientation_warping.max_correction.tips")
-    @ConfigNumber(range = {0f, 180f}, wheel = 5f)
+    @ConfigNumber(
+            range = {0f, 180f},
+            wheel = 5f)
     public float maxCorrectionDegrees = 180f;
 
     /**
@@ -178,12 +198,18 @@ public final class OrientationWarpingSettings {
      * own turn and interpolates only the rest. Unreal's note: turn it off if the root motion is
      * jittery and you would rather have this smooth it out.
      */
-    @Configurable(name = "es.orientation_warping.counter_compensate", tips = "es.orientation_warping.counter_compensate.tips")
+    @Configurable(
+            name = "es.orientation_warping.counter_compensate",
+            tips = "es.orientation_warping.counter_compensate.tips")
     public boolean counterCompensateInterpolationByRootMotion = true;
 
     /** Smoothing on the counter-compensation itself — Unreal's {@code CounterCompensateInterpSpeed}. */
-    @Configurable(name = "es.orientation_warping.counter_compensate_speed", tips = "es.orientation_warping.counter_compensate_speed.tips")
-    @ConfigNumber(range = {0f, 200f}, wheel = 5f)
+    @Configurable(
+            name = "es.orientation_warping.counter_compensate_speed",
+            tips = "es.orientation_warping.counter_compensate_speed.tips")
+    @ConfigNumber(
+            range = {0f, 200f},
+            wheel = 5f)
     public float counterCompensateInterpSpeed = 45f;
 
     /**
@@ -193,8 +219,12 @@ public final class OrientationWarpingSettings {
      * <p>Unreal's reasoning, kept: a sudden jump in root motion direction is a pivot or a bad blend,
      * not the animation turning, and compensating for it hands the pop straight through.
      */
-    @Configurable(name = "es.orientation_warping.max_compensate_delta", tips = "es.orientation_warping.max_compensate_delta.tips")
-    @ConfigNumber(range = {0f, 180f}, wheel = 5f)
+    @Configurable(
+            name = "es.orientation_warping.max_compensate_delta",
+            tips = "es.orientation_warping.max_compensate_delta.tips")
+    @ConfigNumber(
+            range = {0f, 180f},
+            wheel = 5f)
     public float maxRootMotionDeltaToCompensateDegrees = 45f;
 
     /**
@@ -207,7 +237,9 @@ public final class OrientationWarpingSettings {
      * whichever direction needs the smaller warp keeps that flicker out.
      */
     @Configurable(name = "es.orientation_warping.target_time", tips = "es.orientation_warping.target_time.tips")
-    @ConfigNumber(range = {0f, 10f}, wheel = 0.1f)
+    @ConfigNumber(
+            range = {0f, 10f},
+            wheel = 0.1f)
     @PinShownByDefault
     public float targetTime = 0.8f;
 
@@ -220,7 +252,9 @@ public final class OrientationWarpingSettings {
      * A warp blending out through a state transition fades with the pose rather than staying at full
      * strength until the branch is dropped.
      */
-    @Configurable(name = "es.orientation_warping.scale_by_blend_weight", tips = "es.orientation_warping.scale_by_blend_weight.tips")
+    @Configurable(
+            name = "es.orientation_warping.scale_by_blend_weight",
+            tips = "es.orientation_warping.scale_by_blend_weight.tips")
     @PinHiddenByDefault
     public boolean scaleByGlobalBlendWeight = false;
 
@@ -232,7 +266,9 @@ public final class OrientationWarpingSettings {
      * sense. Restructure logic to address this in the future." Kept because it is there and because
      * it is the only way to warp a pose whose root motion this graph cannot see.
      */
-    @Configurable(name = "es.orientation_warping.use_manual_velocity", tips = "es.orientation_warping.use_manual_velocity.tips")
+    @Configurable(
+            name = "es.orientation_warping.use_manual_velocity",
+            tips = "es.orientation_warping.use_manual_velocity.tips")
     @PinHiddenByDefault
     public boolean useManualRootMotionVelocity = false;
 }

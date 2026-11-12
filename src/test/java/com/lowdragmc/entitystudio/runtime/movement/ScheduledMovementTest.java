@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
@@ -12,10 +16,6 @@ import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>Scheduling on the mover</b> — Unreal's {@code ScheduleInstantMovementEffect} and
@@ -68,8 +68,7 @@ class ScheduledMovementTest {
         }
 
         @Override
-        public void setLookRotation(float yaw, float pitch) {
-        }
+        public void setLookRotation(float yaw, float pitch) {}
 
         @Override
         public void teleportTo(double x, double y, double z) {
@@ -127,8 +126,7 @@ class ScheduledMovementTest {
         Target target = new Target();
         mover.solve(tick(10), target);
 
-        mover.scheduleLayeredMove(LinearVelocityMove.push(new Vector3f(0f, 0f, 3f), 1f,
-                MoveMixMode.ADDITIVE_VELOCITY));
+        mover.scheduleLayeredMove(LinearVelocityMove.push(new Vector3f(0f, 0f, 3f), 1f, MoveMixMode.ADDITIVE_VELOCITY));
         mover.solve(tick(12), target);
         assertTrue(mover.state().layered.isEmpty());
 
@@ -156,8 +154,8 @@ class ScheduledMovementTest {
         CharacterMovementComponent mover = mover();
         mover.setRole(MovementRole.SIMULATED);
         assertFalse(mover.scheduleInstantEffect(TeleportEffect.to(7, 0, 0)));
-        assertFalse(mover.scheduleLayeredMove(LinearVelocityMove.push(new Vector3f(), 1f,
-                MoveMixMode.ADDITIVE_VELOCITY)));
+        assertFalse(
+                mover.scheduleLayeredMove(LinearVelocityMove.push(new Vector3f(), 1f, MoveMixMode.ADDITIVE_VELOCITY)));
     }
 
     /**
@@ -167,11 +165,13 @@ class ScheduledMovementTest {
     @Test
     void onlyTheAuthoritySchedulesAsTheAuthority() {
         CharacterMovementComponent mover = mover();
-        for (MovementRole role : new MovementRole[]{MovementRole.AUTONOMOUS, MovementRole.SIMULATED}) {
+        for (MovementRole role : new MovementRole[] {MovementRole.AUTONOMOUS, MovementRole.SIMULATED}) {
             mover.setRole(role);
             assertFalse(mover.scheduleInstantEffectAsAuthority(shove()), role.name());
-            assertFalse(mover.scheduleLayeredMoveAsAuthority(LinearVelocityMove.push(new Vector3f(), 1f,
-                    MoveMixMode.ADDITIVE_VELOCITY)), role.name());
+            assertFalse(
+                    mover.scheduleLayeredMoveAsAuthority(
+                            LinearVelocityMove.push(new Vector3f(), 1f, MoveMixMode.ADDITIVE_VELOCITY)),
+                    role.name());
         }
         mover.setRole(MovementRole.AUTHORITY);
         Target target = new Target();
@@ -181,8 +181,7 @@ class ScheduledMovementTest {
         mover.solve(tick(12), target);
         assertEquals(0f, mover.state().velocity.x, 1e-6f, "not yet");
         mover.solve(tick(13), target);
-        assertTrue(mover.state().velocity.x > 2f, "on frame 10 + 3, as any schedule: "
-                + mover.state().velocity.x);
+        assertTrue(mover.state().velocity.x > 2f, "on frame 10 + 3, as any schedule: " + mover.state().velocity.x);
     }
 
     /**
@@ -204,7 +203,7 @@ class ScheduledMovementTest {
         float first = mover.state().velocity.x;
         assertTrue(first > 2f, "it ran: " + first);
 
-        mover.state().copyFrom(start);   // back to the start of the frame, as a replay puts it
+        mover.state().copyFrom(start); // back to the start of the frame, as a replay puts it
         mover.solve(recorded, target);
         assertEquals(first, mover.state().velocity.x, 0f, "and ran again on the replay");
     }

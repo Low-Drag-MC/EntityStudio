@@ -6,14 +6,13 @@ import com.lowdragmc.entitystudio.core.debug.StateTreeDebugSnapshot.ElementKind;
 import com.lowdragmc.entitystudio.core.debug.StateTreeDebugSnapshot.Event;
 import com.lowdragmc.entitystudio.core.debug.StateTreeDebugSnapshot.Frame;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTraceEvent.Kind;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A recorded run as the debugger reads it</b> — {@link StateTreeTrace}'s events with each state, node and transition they
@@ -22,8 +21,7 @@ import java.util.function.Supplier;
  */
 public final class StateTreeTraceExport {
 
-    private StateTreeTraceExport() {
-    }
+    private StateTreeTraceExport() {}
 
     /**
      * The run read: what it is doing now, and — while it is recorded — what it did from {@code fromTick} on, the newest
@@ -32,9 +30,16 @@ public final class StateTreeTraceExport {
      * @param trace  the recording, or null when nobody records the run: then there are no events, and {@code since} is -1
      * @param frozen whether the debugger holds the world frozen for the trace — at its breakpoint, or a step on from it
      */
-    public static StateTreeDebugSnapshot snapshot(@Nullable StateTreeTrace trace, StateTreeInstanceData data, String tree,
-                                                  boolean running, boolean paused, long gameTime, long fromTick,
-                                                  int maxEvents, boolean frozen) {
+    public static StateTreeDebugSnapshot snapshot(
+            @Nullable StateTreeTrace trace,
+            StateTreeInstanceData data,
+            String tree,
+            boolean running,
+            boolean paused,
+            long gameTime,
+            long fromTick,
+            int maxEvents,
+            boolean frozen) {
         Elements elements = new Elements();
         List<StateTreeTraceEvent> recorded = trace == null ? List.of() : trace.eventsFrom(fromTick);
         if (recorded.size() > maxEvents) {
@@ -54,10 +59,20 @@ public final class StateTreeTraceExport {
             active.add(new Frame(frame.tree.name(), List.copyOf(states)));
         }
         StateTreeTraceEvent hit = trace == null ? null : trace.hit();
-        return new StateTreeDebugSnapshot(gameTime, tree, running, paused, exec.treeRunStatus,
-                trace == null ? -1 : trace.since(), trace == null ? 0 : trace.lastSeq(),
-                trace == null ? 0 : trace.execution(), List.copyOf(events),
-                List.copyOf(active), hit == null ? 0 : hit.seq(), frozen, trace == null ? List.of() : trace.breakpoints());
+        return new StateTreeDebugSnapshot(
+                gameTime,
+                tree,
+                running,
+                paused,
+                exec.treeRunStatus,
+                trace == null ? -1 : trace.since(),
+                trace == null ? 0 : trace.lastSeq(),
+                trace == null ? 0 : trace.execution(),
+                List.copyOf(events),
+                List.copyOf(active),
+                hit == null ? 0 : hit.seq(),
+                frozen,
+                trace == null ? List.of() : trace.breakpoints());
     }
 
     /** Each tree's elements, made once per reading however many events name them. */
@@ -94,20 +109,44 @@ public final class StateTreeTraceExport {
                 }
                 frames = List.copyOf(list);
             }
-            return new Event(event.seq(), event.tick(), event.execution(), event.kind(), event.type(), event.phase(),
-                    element, target, event.target(), event.status(), event.priority(), event.source(), event.verbosity(),
-                    event.text(), event.data() == null ? List.of() : event.data(), frames);
+            return new Event(
+                    event.seq(),
+                    event.tick(),
+                    event.execution(),
+                    event.kind(),
+                    event.type(),
+                    event.phase(),
+                    element,
+                    target,
+                    event.target(),
+                    event.status(),
+                    event.priority(),
+                    event.source(),
+                    event.verbosity(),
+                    event.text(),
+                    event.data() == null ? List.of() : event.data(),
+                    frames);
         }
 
         @Nullable
         Element state(StateTree tree, int handle) {
-            if (!StateTreeStateHandle.isValid(handle) || StateTreeStateHandle.isCompletion(handle)
+            if (!StateTreeStateHandle.isValid(handle)
+                    || StateTreeStateHandle.isCompletion(handle)
                     || handle >= tree.states.length) {
                 return null;
             }
-            return made(tree, ElementKind.STATE, handle, () -> new Element(ElementKind.STATE, tree.name(), handle,
-                    tree.stateIdOf(handle), stateName(tree, tree.states[handle]), statePath(tree, handle),
-                    tree.states[handle].selectionBehavior.ordinal()));
+            return made(
+                    tree,
+                    ElementKind.STATE,
+                    handle,
+                    () -> new Element(
+                            ElementKind.STATE,
+                            tree.name(),
+                            handle,
+                            tree.stateIdOf(handle),
+                            stateName(tree, tree.states[handle]),
+                            statePath(tree, handle),
+                            tree.states[handle].selectionBehavior.ordinal()));
         }
 
         @Nullable
@@ -117,8 +156,18 @@ public final class StateTreeTraceExport {
             }
             StateTreeNodeBase node = tree.nodes[index];
             String type = node.getClass().getSimpleName();
-            return made(tree, ElementKind.NODE, index, () -> new Element(ElementKind.NODE, tree.name(), index,
-                    tree.nodeIdOf(index), node.name.isEmpty() ? type : node.name, type, kindOf(node)));
+            return made(
+                    tree,
+                    ElementKind.NODE,
+                    index,
+                    () -> new Element(
+                            ElementKind.NODE,
+                            tree.name(),
+                            index,
+                            tree.nodeIdOf(index),
+                            node.name.isEmpty() ? type : node.name,
+                            type,
+                            kindOf(node)));
         }
 
         @Nullable
@@ -127,8 +176,18 @@ public final class StateTreeTraceExport {
                 return null;
             }
             StateTreeCompactTransition transition = tree.transitions[index];
-            return made(tree, ElementKind.TRANSITION, index, () -> new Element(ElementKind.TRANSITION, tree.name(), index,
-                    tree.transitionIdOf(index), requiredEvent(transition.requiredEvent), "", transition.trigger));
+            return made(
+                    tree,
+                    ElementKind.TRANSITION,
+                    index,
+                    () -> new Element(
+                            ElementKind.TRANSITION,
+                            tree.name(),
+                            index,
+                            tree.transitionIdOf(index),
+                            requiredEvent(transition.requiredEvent),
+                            "",
+                            transition.trigger));
         }
 
         private Element made(StateTree tree, ElementKind kind, int index, Supplier<Element> make) {

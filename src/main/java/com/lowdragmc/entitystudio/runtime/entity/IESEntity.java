@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.entity;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.List;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -11,8 +12,6 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ShulkerBullet;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
-
-import java.util.List;
 
 /**
  * <b>The way into EntityStudio for any Minecraft entity.</b>
@@ -193,7 +192,7 @@ public interface IESEntity {
             return yaw;
         }
         if (fliesNoseFirst(entity)) {
-            return projectileYaw(entity, yaw);   // its own inverse: a mirror, or a half turn
+            return projectileYaw(entity, yaw); // its own inverse: a mirror, or a half turn
         }
         return entity instanceof net.minecraft.world.entity.vehicle.AbstractMinecart ? yaw + 90f : yaw;
     }
@@ -253,8 +252,7 @@ public interface IESEntity {
         }
         Entity self = esSelf();
         if (self instanceof LivingEntity living) {
-            return Orientation.toQuaternion(Mth.rotLerp(partialTicks, living.yBodyRotO, living.yBodyRot), 0f, 0f,
-                    dest);
+            return Orientation.toQuaternion(Mth.rotLerp(partialTicks, living.yBodyRotO, living.yBodyRot), 0f, 0f, dest);
         }
         float yaw = Mth.rotLerp(partialTicks, self.yRotO, self.getYRot());
         if (fliesNoseFirst(self)) {
@@ -334,8 +332,7 @@ public interface IESEntity {
     }
 
     /** See {@link #esBodyFrame}. */
-    default void esSetBodyFrame(@Nullable MovementView frame) {
-    }
+    default void esSetBodyFrame(@Nullable MovementView frame) {}
 
     /**
      * <b>This body's up, when something has turned it off the world's</b> — else null. The first

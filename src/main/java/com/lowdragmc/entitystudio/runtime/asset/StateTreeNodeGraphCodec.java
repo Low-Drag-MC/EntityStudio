@@ -4,11 +4,10 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.prefab.ESRegistries;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeNodeGraphSettings;
 import com.lowdragmc.lowdraglib2.utils.PersistedParser;
-import net.minecraft.nbt.CompoundTag;
-
 import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
+import net.minecraft.nbt.CompoundTag;
 
 /**
  * <b>An {@code es_state_tree_node} on disk</b> — a state tree task, condition, evaluator or consideration written as a graph
@@ -34,8 +33,7 @@ public final class StateTreeNodeGraphCodec {
     private static final Map<CompoundTag, StateTreeNodeGraphSettings> SETTINGS_OF =
             Collections.synchronizedMap(new WeakHashMap<>());
 
-    private StateTreeNodeGraphCodec() {
-    }
+    private StateTreeNodeGraphCodec() {}
 
     public static CompoundTag write(CompoundTag graph, StateTreeNodeGraphSettings settings) {
         CompoundTag tag = new CompoundTag();
@@ -62,7 +60,9 @@ public final class StateTreeNodeGraphCodec {
         try {
             PersistedParser.deserializeNBT(payload.getCompound(SETTINGS), settings, ESRegistries.lookup());
         } catch (RuntimeException e) {
-            WarnOnce.warn("state-tree-node-settings-unreadable", e,
+            WarnOnce.warn(
+                    "state-tree-node-settings-unreadable",
+                    e,
                     "a state tree node graph's settings could not be read in full; what could not is left at its default");
         }
         return settings;

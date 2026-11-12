@@ -101,8 +101,7 @@ public record TurnOverride(TurnMode mode, float rate, String warpTarget) {
                     world = true;
                 }
             }
-            default -> {
-            }
+            default -> {}
         }
         if (world && asked.usingMovementBase) {
             MovementUtils.rotateYaw(facing, -baseYaw);

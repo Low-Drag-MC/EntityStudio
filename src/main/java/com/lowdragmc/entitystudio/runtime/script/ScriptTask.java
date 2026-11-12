@@ -14,8 +14,7 @@ public interface ScriptTask {
      * {@code ReadyForActivation}. After, not before: a wait answered at once ends itself from in here, and a task not
      * yet registered would be ended before it was added and then added as if still waiting.
      */
-    default void activate() {
-    }
+    default void activate() {}
 
     /**
      * Gives back whatever was taken on — the listener, the timer. The host calls it once, for a task it still holds — as
@@ -53,12 +52,10 @@ public interface ScriptTask {
      * Confirmed from outside, by name — Unreal's {@code ExternalConfirm}: what that means is the task's, and by default
      * nothing; ending it, when asked, is the host's.
      */
-    default void externalConfirm() {
-    }
+    default void externalConfirm() {}
 
     /** Cancelled from outside, by name — Unreal's {@code ExternalCancel}, before its host ends it: by default nothing. */
-    default void externalCancel() {
-    }
+    default void externalCancel() {}
 
     /**
      * Whether its host ticks it — Unreal's {@code bTickingTask} ({@code GameplayTask.h:343-344}): asked each tick of a
@@ -73,6 +70,5 @@ public interface ScriptTask {
      * Unreal's tasks component ticks its ticking tasks ({@code GameplayTasksComponent.cpp:258-307}), on whichever side
      * the task runs — never from {@link #activate}.
      */
-    default void tickTask(float deltaSeconds) {
-    }
+    default void tickTask(float deltaSeconds) {}
 }

@@ -5,9 +5,6 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -17,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.LongSupplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Every effect on one body, and everything that happens to them — Unreal's
@@ -53,9 +51,12 @@ public final class ActiveEffects {
     private final Set<ActiveEffect> reconsidering = Collections.newSetFromMap(new IdentityHashMap<>(0));
     /** The effects whose tags moved while they were going on — asked again once they are whole ({@link #settleTags}). */
     private final Set<ActiveEffect> owedTagCheck = Collections.newSetFromMap(new IdentityHashMap<>(0));
+
     private int nextHandle = 1;
+
     @Nullable
     private MetaSink metaSink;
+
     private LongSupplier clock = () -> 0L;
 
     public ActiveEffects(EffectComponent.EffectTarget target) {
@@ -132,39 +133,33 @@ public final class ActiveEffects {
          * @param handle the active effect's handle, or {@code 0} for an instant one — which Unreal's invalid
          *               {@code InstantExecutedHandle} is
          */
-        default void applied(EffectSpec spec, int handle) {
-        }
+        default void applied(EffectSpec spec, int handle) {}
 
         /**
          * An effect's tags and modifiers went on — Unreal's {@code OnActiveGameplayEffectAddedDelegateToSelf}
          * ({@code GameplayEffect.cpp:4740}): a new effect that is awake, and every time one wakes; not a stack,
          * and not an effect that arrives dormant. On a client's copy too.
          */
-        default void added(ActiveEffect effect) {
-        }
+        default void added(ActiveEffect effect) {}
 
         /** One periodic execution — Unreal's {@code OnPeriodicGameplayEffectExecuteDelegateOnSelf} ({@code :4788}). */
-        default void periodicExecuted(ActiveEffect effect) {
-        }
+        default void periodicExecuted(ActiveEffect effect) {}
 
         /** An effect came off — Unreal's {@code OnAnyGameplayEffectRemovedDelegate} ({@code :4946}). */
-        default void removed(ActiveEffect effect, EffectRemovalInfo info) {
-        }
+        default void removed(ActiveEffect effect, EffectRemovalInfo info) {}
 
         /**
          * A tag an effect's requirements read came or went, and the effect went to sleep, woke or came off with nobody
          * calling in — Unreal's {@code OnTagChanged} ({@code TargetTagRequirementsGameplayEffectComponent.cpp:120-151}):
          * what {@link #tick}'s return says of a change the clock made, told as it is made.
          */
-        default void changedByTags() {
-        }
+        default void changedByTags() {}
 
         /**
          * An immunity on this body turned an application away — Unreal's {@code OnImmunityBlockGameplayEffectDelegate}
          * ({@code ImmunityGameplayEffectComponent.cpp:61-69}).
          */
-        default void immunityBlocked(EffectSpec blocked, ActiveEffect immunity) {
-        }
+        default void immunityBlocked(EffectSpec blocked, ActiveEffect immunity) {}
 
         /**
          * One event for the effect's cues — Unreal's {@code InvokeGameplayCueEvent(Spec, Event)}
@@ -183,12 +178,10 @@ public final class ActiveEffects {
          *                 again — which Unreal's authority multicasts ({@code AbilitySystemComponent.cpp:1127-1143},
          *                 {@code GameplayEffect.cpp:3349-3354}); the rest every copy derives from the effect list
          */
-        default void gameplayCue(EffectSpec spec, GameplayCueEvent event, Map<String, Float> modified, boolean sent) {
-        }
+        default void gameplayCue(EffectSpec spec, GameplayCueEvent event, Map<String, Float> modified, boolean sent) {}
     }
 
-    private static final Listener NO_LISTENER = new Listener() {
-    };
+    private static final Listener NO_LISTENER = new Listener() {};
     private Listener listener = NO_LISTENER;
 
     /** Who hears what happens to every effect here — the owner; nobody by default. */
@@ -291,7 +284,7 @@ public final class ActiveEffects {
         }
         EffectDef def = spec.def();
         if (predicting != null && def.isPeriodic()) {
-            return -1;   // "Don't allow prediction of periodic effects" (AbilitySystemComponent.cpp:1021-1033)
+            return -1; // "Don't allow prediction of periodic effects" (AbilitySystemComponent.cpp:1021-1033)
         }
         ActiveEffect immunity = immunityTo(spec);
         if (immunity != null) {
@@ -330,7 +323,7 @@ public final class ActiveEffects {
         if (def.stacking() != Stacking.Type.NONE && def.stackLimit() > 0 && spec.stacks() > def.stackLimit()) {
             applyOverflow(spec);
             if (def.denyOverflowApplication() && def.clearStackOnOverflow()) {
-                return -1;   // short of the limit Unreal applies what fits — unless the stack is to burst (:3704-3730)
+                return -1; // short of the limit Unreal applies what fits — unless the stack is to burst (:3704-3730)
             }
             // ⚠️ What the overflow set off may have put this same effect on. Unreal's entry exists before its overflow
             // is asked (:4310-4364), so an application nested in the overflow stacks onto it; this one lands on what
@@ -419,7 +412,10 @@ public final class ActiveEffects {
         // the cues again, as the stack lands — Unreal's re-trigger (:1123-1143): the copies have no way to see it, so
         // it is sent. Not for one that came off as it landed: its Removed has played, and a While Active after it would
         // have nothing to end it
-        if (!existing.isRemoved() && !def.suppressStackingCues() && !existing.isInhibited() && !existing.isCueless()
+        if (!existing.isRemoved()
+                && !def.suppressStackingCues()
+                && !existing.isInhibited()
+                && !existing.isCueless()
                 && existing.stacks() >= spec.stacks()) {
             Map<String, Float> modified = modifiedBy(existing);
             cue(landed, GameplayCueEvent.ON_ACTIVE, modified, true);
@@ -460,7 +456,7 @@ public final class ActiveEffects {
     private ActiveEffect immunityTo(EffectSpec incoming) {
         for (ActiveEffect effect : active) {
             if (effect.isInhibited() || effect.comingOff()) {
-                continue;   // a dormant immunity does not protect, nor one that is on its way off
+                continue; // a dormant immunity does not protect, nor one that is on its way off
             }
             for (var immunity : EffectComponents.of(effect.def(), EffectComponents.Immunity.class)) {
                 if (immunity.blocks(incoming)) {
@@ -504,7 +500,8 @@ public final class ActiveEffects {
         while (true) {
             com.lowdragmc.entitystudio.core.tags.GameplayTag change = null;
             boolean add = false;
-            for (com.lowdragmc.entitystudio.core.tags.GameplayTag tag : effect.spec().dynamicGrantedTags()) {
+            for (com.lowdragmc.entitystudio.core.tags.GameplayTag tag :
+                    effect.spec().dynamicGrantedTags()) {
                 if (!held.hasTagExact(tag)) {
                     change = tag;
                     add = true;
@@ -546,7 +543,7 @@ public final class ActiveEffects {
         }
         for (EffectCue cue : effect.def().cues()) {
             if (!grant) {
-                target.removeCueTags(cue.tags());   // a cue's tags together, as they come off (GameplayEffect.cpp:5040)
+                target.removeCueTags(cue.tags()); // a cue's tags together, as they come off (GameplayEffect.cpp:5040)
                 continue;
             }
             for (com.lowdragmc.entitystudio.core.tags.GameplayTag tag : cue.tags()) {
@@ -635,15 +632,16 @@ public final class ActiveEffects {
     private void tellStacks(ActiveEffect effect, int before) {
         ActiveEffectEvents events = effect.eventsIfAny();
         if (events != null && effect.stacks() != before) {
-            events.onStackChanged.broadcast(new ActiveEffectEvents.StackChange(effect.handle(), effect.stacks(), before));
+            events.onStackChanged.broadcast(
+                    new ActiveEffectEvents.StackChange(effect.handle(), effect.stacks(), before));
         }
     }
 
     private void tellTime(ActiveEffect effect) {
         ActiveEffectEvents events = effect.eventsIfAny();
         if (events != null) {
-            events.onTimeChanged.broadcast(new ActiveEffectEvents.TimeChange(effect.handle(), effect.startTick(),
-                    effect.durationSeconds()));
+            events.onTimeChanged.broadcast(
+                    new ActiveEffectEvents.TimeChange(effect.handle(), effect.startTick(), effect.durationSeconds()));
         }
     }
 
@@ -661,7 +659,8 @@ public final class ActiveEffects {
     @Nullable
     private ActiveEffect findStack(EffectDef def, int sourceId) {
         for (ActiveEffect effect : active) {
-            if (effect.comingOff() || !effect.def().id().equals(def.id())
+            if (effect.comingOff()
+                    || !effect.def().id().equals(def.id())
                     || effect.def() != def && !effect.def().equals(def)) {
                 continue;
             }
@@ -694,7 +693,7 @@ public final class ActiveEffects {
             if (askOverflow) {
                 applyOverflow(spec);
                 if (effect.comingOff()) {
-                    return -1;   // what the overflow set off takes the stack off: there is nothing left to land on
+                    return -1; // what the overflow set off takes the stack off: there is nothing left to land on
                 }
                 // the stack bursts with it — never on a client's prediction, as Unreal does not let a client predict
                 // this removal (:3721-3727)
@@ -792,9 +791,10 @@ public final class ActiveEffects {
             // what is left and what the stack brings, on a clock started over — Unreal's CarryOverDuration and its
             // rebased start (GameplayEffect.cpp:4268-4274, 4298-4301, 4444-4448) — held to the new application's Max
             // Duration, which may take time off as well
-            case EXTEND_DURATION -> effect.restartDuration(
-                    heldToMax(spec, timeRemaining(effect) + spec.durationSeconds(target.attributes())),
-                    clock.getAsLong());
+            case EXTEND_DURATION ->
+                effect.restartDuration(
+                        heldToMax(spec, timeRemaining(effect) + spec.durationSeconds(target.attributes())),
+                        clock.getAsLong());
             case NEVER_REFRESH -> clockMoved = false;
         }
         if (def.stackPeriod() == Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION) {
@@ -940,12 +940,15 @@ public final class ActiveEffects {
             return null;
         }
         // ⚠️ The live source, not the origin's snapshot: Unreal makes a conditional effect's spec fresh from the
-        // context and the level (FConditionalGameplayEffect::CreateSpec), so a live capture inside the follow-up is live
+        // context and the level (FConditionalGameplayEffect::CreateSpec), so a live capture inside the follow-up is
+        // live
         EffectSpec derived = new EffectSpec(def, from.level(), from.context(), from.liveSource())
                 .fromLibrary(from.library(), from.calculationLibrary());
-        // ⚠️ The applier's tags as it holds them now: Unreal captures them again, from the context's instigator, for every
+        // ⚠️ The applier's tags as it holds them now: Unreal captures them again, from the context's instigator, for
+        // every
         // spec it makes (Initialize → CaptureDataFromSource → RecaptureSourceActorTags, GameplayEffect.cpp:1686-1707,
-        // 1838-1863) — the same thing in the frame the original lands in; not for an effect a removal brings long after,
+        // 1838-1863) — the same thing in the frame the original lands in; not for an effect a removal brings long
+        // after,
         // whose applier may have come to hold what it did not. What the original captured only when this body cannot
         // look the applier up
         com.lowdragmc.entitystudio.core.tags.GameplayTagContainer now = target.instigatorTags(from.context());
@@ -965,9 +968,11 @@ public final class ActiveEffects {
             def = resolver.apply(ref);
         }
         if (def == null) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("effect-ref-" + ref,
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "effect-ref-" + ref,
                     "[es] the effect '%s' names '%s', which is not an effect in the library",
-                    from.def().id(), ref);
+                    from.def().id(),
+                    ref);
         }
         return def;
     }
@@ -1063,7 +1068,8 @@ public final class ActiveEffects {
                 return;
             }
             // ⚠️ Asleep while any of them is unmet, as it went on (OnAddedToActiveContainer asks every one); Unreal's
-            // own asking afterwards lets the component whose tag moved decide alone (:144-148), waking an effect another
+            // own asking afterwards lets the component whose tag moved decide alone (:144-148), waking an effect
+            // another
             // one still holds asleep
             boolean inhibited = !all.stream().allMatch(requirements -> requirements.ongoingMet(target));
             if (inhibited == effect.isInhibited()) {
@@ -1088,7 +1094,9 @@ public final class ActiveEffects {
      */
     private void periodAwake(ActiveEffect effect) {
         EffectDef def = effect.def();
-        if (!def.isPeriodic() || effect.isMirror() || !target.hasAuthority()
+        if (!def.isPeriodic()
+                || effect.isMirror()
+                || !target.hasAuthority()
                 || def.periodInhibitionPolicy() == PeriodInhibitionPolicy.NEVER_RESET) {
             return;
         }
@@ -1121,7 +1129,7 @@ public final class ActiveEffects {
         long now = clock.getAsLong();
         for (ActiveEffect effect : List.copyOf(active)) {
             if (effect.isRemoved()) {
-                continue;   // something earlier in this tick removed it
+                continue; // something earlier in this tick removed it
             }
             EffectDef def = effect.def();
             if (effect.isMirror()) {
@@ -1144,7 +1152,7 @@ public final class ActiveEffects {
                 changed = true;
             }
             if (effect.isRemoved()) {
-                continue;   // a bite that killed, a cure it started
+                continue; // a bite that killed, a cure it started
             }
 
             if (def.duration() == EffectDuration.HAS_DURATION) {
@@ -1175,9 +1183,12 @@ public final class ActiveEffects {
         // ⚠️ Said and skipped, never clamped: a period that evaluated to nothing (a forgotten set-by-caller, an
         // attribute) clamped to a millisecond would execute a thousand times a second
         if (period <= 0f) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("period-zero-" + def.id(),
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "period-zero-" + def.id(),
                     "[es] '%s' declares a period that evaluated to %s, so it cannot tick — "
-                            + "set it, or make the effect a plain lasting one", def.id(), period);
+                            + "set it, or make the effect a plain lasting one",
+                    def.id(),
+                    period);
             effect.setPeriodicExecutionOwed(false);
             return moved;
         }
@@ -1244,7 +1255,8 @@ public final class ActiveEffects {
         EffectDef def = effect.def();
         // ⚠️ By its expiration policy whatever its stack count, as Unreal's (:5410-5427): Refresh Duration starts the
         // clock over even at one stack, and nothing is removed. Not premature when it does come off: it ran its course
-        // (:5462, 5487). Started over on the duration it was given when its clock last started, as Unreal restarts on the
+        // (:5462, 5487). Started over on the duration it was given when its clock last started, as Unreal restarts on
+        // the
         // duration it stored then (:5476-5480) — an extended one's extended length, held to its Max Duration
         switch (def.stackExpiration()) {
             case CLEAR_ENTIRE_STACK -> remove(effect, false, false);
@@ -1443,10 +1455,10 @@ public final class ActiveEffects {
             return false;
         }
         if (effect.isGoingOn()) {
-            return effect.askRemoval(premature, predictionRejected);   // once it is whole — see wake
+            return effect.askRemoval(premature, predictionRejected); // once it is whole — see wake
         }
         if (effect.isMirror()) {
-            return removeMirror(effect);   // a copy comes off as a copy: what removal brings is the authority's
+            return removeMirror(effect); // a copy comes off as a copy: what removal brings is the authority's
         }
         if (!active.remove(effect)) {
             return false;
@@ -1519,8 +1531,15 @@ public final class ActiveEffects {
      *
      * @param evaluated each modifier row for one stack; NaN for a row that does not qualify
      */
-    public ActiveEffect addMirror(int replicationId, EffectSpec spec, int sourceId, int stacks, float durationSeconds,
-                                  long startTick, float periodSeconds, float[] evaluated) {
+    public ActiveEffect addMirror(
+            int replicationId,
+            EffectSpec spec,
+            int sourceId,
+            int stacks,
+            float durationSeconds,
+            long startTick,
+            float periodSeconds,
+            float[] evaluated) {
         ActiveEffect effect = new ActiveEffect(nextHandle++, spec, sourceId, durationSeconds, periodSeconds);
         effect.setReplicationId(replicationId);
         effect.setStacks(stacks);
@@ -1562,8 +1581,12 @@ public final class ActiveEffects {
      */
     private boolean handOverPrediction(EffectDef def) {
         for (ActiveEffect held : active) {
-            if (held.isPredicted() && !held.isMirror() && !held.isRemoved() && !held.isCueless()
-                    && !held.cuesHandedOver() && held.def().id().equals(def.id())) {
+            if (held.isPredicted()
+                    && !held.isMirror()
+                    && !held.isRemoved()
+                    && !held.isCueless()
+                    && !held.cuesHandedOver()
+                    && held.def().id().equals(def.id())) {
                 held.handOverCues();
                 return true;
             }
@@ -1578,7 +1601,8 @@ public final class ActiveEffects {
      */
     public void flushMirrorCues() {
         for (ActiveEffect effect : List.copyOf(active)) {
-            if (!effect.isMirror() || effect.isRemoved()
+            if (!effect.isMirror()
+                    || effect.isRemoved()
                     || !(effect.pendingOnActiveCue() || effect.pendingWhileActiveCue())) {
                 continue;
             }
@@ -1586,7 +1610,7 @@ public final class ActiveEffects {
             boolean whileActive = effect.pendingWhileActiveCue();
             effect.setPendingCues(false, false);
             if (effect.isInhibited()) {
-                continue;   // its waking plays them, when it wakes
+                continue; // its waking plays them, when it wakes
             }
             Map<String, Float> modified = modifiedBy(effect);
             if (onActive) {
@@ -1605,10 +1629,15 @@ public final class ActiveEffects {
      *
      * @return whether anything moved
      */
-    public boolean updateMirror(ActiveEffect effect, int stacks, float durationSeconds, long startTick,
-                                float periodSeconds, float[] evaluated) {
-        boolean started = effect.startTick() != startTick
-                || Float.compare(effect.durationSeconds(), durationSeconds) != 0;
+    public boolean updateMirror(
+            ActiveEffect effect,
+            int stacks,
+            float durationSeconds,
+            long startTick,
+            float periodSeconds,
+            float[] evaluated) {
+        boolean started =
+                effect.startTick() != startTick || Float.compare(effect.durationSeconds(), durationSeconds) != 0;
         boolean clock = started || Float.compare(effect.periodSeconds(), periodSeconds) != 0;
         boolean numbers = effect.stacks() != stacks || !Arrays.equals(effect.evaluatedMagnitudes(), evaluated);
         int before = effect.stacks();
@@ -1774,8 +1803,8 @@ public final class ActiveEffects {
         for (int i = 0; i < modifiers.size(); i++) {
             EffectModifier modifier = modifiers.get(i);
             if (single == null || i >= single.length || Float.isNaN(single[i])) {
-                installed[i] = Float.NaN;   // ⚠️ NaN = "not installed", and NaN != NaN, so a row
-                continue;                   // that starts qualifying is always seen as a change
+                installed[i] = Float.NaN; // ⚠️ NaN = "not installed", and NaN != NaN, so a row
+                continue; // that starts qualifying is always seen as a change
             }
             float magnitude = scaledByStacks(effect.def(), single[i], modifier.op(), effect.stacks());
             installed[i] = magnitude;
@@ -1800,7 +1829,8 @@ public final class ActiveEffects {
         for (int i = 0; i < modifiers.size(); i++) {
             EffectModifier modifier = modifiers.get(i);
             single[i] = modifier.qualifies(sourceTags(spec), target.ownedTags())
-                    ? spec.magnitudeOf(modifier, target.attributes()) : Float.NaN;
+                    ? spec.magnitudeOf(modifier, target.attributes())
+                    : Float.NaN;
         }
         effect.setEvaluatedMagnitudes(single);
     }
@@ -1821,7 +1851,7 @@ public final class ActiveEffects {
     private boolean refreshLiveModifiers(ActiveEffect effect) {
         float[] installed = effect.installedMagnitudes();
         if (installed == null) {
-            return false;   // inhibited, periodic, or never installed: nothing to keep in step
+            return false; // inhibited, periodic, or never installed: nothing to keep in step
         }
         AttributeContainer attributes = target.attributes();
         EffectSpec spec = effect.spec();
@@ -1829,8 +1859,8 @@ public final class ActiveEffects {
         for (int i = 0; i < modifiers.size() && i < installed.length; i++) {
             EffectModifier modifier = modifiers.get(i);
             float now = modifier.qualifies(sourceTags(spec), target.ownedTags())
-                    ? scaledByStacks(effect.def(),
-                            spec.magnitudeOf(modifier, attributes), modifier.op(), effect.stacks())
+                    ? scaledByStacks(
+                            effect.def(), spec.magnitudeOf(modifier, attributes), modifier.op(), effect.stacks())
                     : Float.NaN;
             if (Float.compare(now, installed[i]) != 0) {
                 // all of this effect's modifiers out and back, not just the one that moved: a source's modifiers
@@ -1889,8 +1919,7 @@ public final class ActiveEffects {
             if (!modifier.qualifies(sourceTags(spec), target.ownedTags())) {
                 continue;
             }
-            float magnitude = scaledByStacks(spec.def(),
-                    spec.magnitudeOf(modifier, attributes), modifier.op(), stacks);
+            float magnitude = scaledByStacks(spec.def(), spec.magnitudeOf(modifier, attributes), modifier.op(), stacks);
             // ⚠️ Through the target, not straight into the container — see EffectComponent.EffectTarget#writeBase:
             // for es:health on a LivingEntity the container is a view of Minecraft's health bar. Still not
             // target.damage(): a plain "−1 health" modifier is not a damage event (no attacker, no red flash, no
@@ -1909,21 +1938,22 @@ public final class ActiveEffects {
         }
         MetaSink sink = metaSink;
         try {
-        AttributeSets.consumeMeta(attributes,
-                amount -> {
-                    if (sink == null) {
-                        target.damage(amount, spec);
-                    } else {
-                        sink.damage(amount, spec);
-                    }
-                },
-                amount -> {
-                    if (sink == null) {
-                        target.heal(amount, spec);
-                    } else {
-                        sink.heal(amount, spec);
-                    }
-                });
+            AttributeSets.consumeMeta(
+                    attributes,
+                    amount -> {
+                        if (sink == null) {
+                            target.damage(amount, spec);
+                        } else {
+                            sink.damage(amount, spec);
+                        }
+                    },
+                    amount -> {
+                        if (sink == null) {
+                            target.heal(amount, spec);
+                        } else {
+                            sink.heal(amount, spec);
+                        }
+                    });
         } finally {
             target.finishMetaPass();
         }
@@ -1966,8 +1996,7 @@ public final class ActiveEffects {
     }
 
     /** See {@link #currentModCallback}. */
-    public record ModCallback(EffectSpec spec, String attribute) {
-    }
+    public record ModCallback(EffectSpec spec, String attribute) {}
 
     @Nullable
     private ModCallback modCallback;
@@ -2004,8 +2033,8 @@ public final class ActiveEffects {
             // unconditional "and also apply these"
             boolean triggerConditional = true;
             if (def.hasCalculation()) {
-                ExecutionContext context = ExecutionContext.build(def, spec, spec.source(), attributes,
-                        sourceTags, target.ownedTags(), stacks);
+                ExecutionContext context = ExecutionContext.build(
+                        def, spec, spec.source(), attributes, sourceTags, target.ownedTags(), stacks);
                 ExecutionOutput output = new ExecutionOutput();
                 if (!Executions.run(def.calculation(), context, output, spec.calculationLibrary())) {
                     // nothing registered under that name: it has already said so, and a row whose
@@ -2021,9 +2050,11 @@ public final class ActiveEffects {
                         continue;
                     }
                     saidShove |= AttributeSets.KNOCKBACK.equals(id);
-                    float magnitude = scale ? stacked(emitted.magnitude(), emitted.op(), stacks)
-                            : emitted.magnitude();
-                    writeBase(spec, id, EffectApplication.applyToBase(attributes.base(id), emitted.op(), magnitude),
+                    float magnitude = scale ? stacked(emitted.magnitude(), emitted.op(), stacks) : emitted.magnitude();
+                    writeBase(
+                            spec,
+                            id,
+                            EffectApplication.applyToBase(attributes.base(id), emitted.op(), magnitude),
                             false);
                     done.wrote(id, magnitude);
                 }

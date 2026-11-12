@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.runtime;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * {@link StudioProfiler#watchSpikes}: the frame recorder behind {@code /entitystudio_spikes}.
@@ -44,7 +44,8 @@ class StudioProfilerSpikeTest {
         var spike = spikes.getFirst();
         assertTrue(spike.wallMs() >= 5, "the frame's own wall clock: " + spike.wallMs());
         // ⭐ and our share of it, which is the number that says whether to keep looking here at all
-        assertTrue(spike.ourMs() >= 0 && spike.ourMs() <= spike.wallMs(),
+        assertTrue(
+                spike.ourMs() >= 0 && spike.ourMs() <= spike.wallMs(),
                 "our share is part of the frame, not a second measurement: " + spike);
         assertEquals(2, spike.entities());
     }

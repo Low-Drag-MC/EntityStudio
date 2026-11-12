@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.prefab.nesting;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.TreeSet;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
@@ -7,10 +10,6 @@ import net.minecraft.nbt.NumericTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.TreeSet;
 
 /**
  * NBT diff/patch — the form of a nested prefab override (doc 42 §5). Compounds diff key by key,
@@ -23,8 +22,7 @@ public final class NbtPatch {
     /** The list-path segment naming the list's length. */
     public static final String SIZE = "size";
 
-    private NbtPatch() {
-    }
+    private NbtPatch() {}
 
     /**
      * Set the value at {@code path}, or remove the compound key it ends at. Segments are read against
@@ -82,8 +80,7 @@ public final class NbtPatch {
         }
     }
 
-    public record Result(CompoundTag tag, List<Change> unused) {
-    }
+    public record Result(CompoundTag tag, List<Change> unused) {}
 
     // ---- diff ----
 
@@ -172,7 +169,7 @@ public final class NbtPatch {
         for (int i = 0; i < path.size() - 1; i++) {
             at = child(at, path.get(i));
             if (at == null) {
-                return false;   // the container is gone from the source
+                return false; // the container is gone from the source
             }
         }
         String last = path.getLast();
@@ -207,7 +204,7 @@ public final class NbtPatch {
         }
         int index = index(segment);
         if (index < 0 || index > list.size()) {
-            return false;   // the source list is shorter than it was
+            return false; // the source list is shorter than it was
         }
         Tag copy = value.copy();
         return index == list.size() ? list.addTag(index, copy) : list.setTag(index, copy);

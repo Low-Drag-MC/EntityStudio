@@ -30,15 +30,14 @@ public final class AbilityCheatsNetwork {
     /** Whether the switches here are what a server this client plays on said — so they go as it leaves. */
     private static volatile boolean toldByServer;
 
-    private AbilityCheatsNetwork() {
-    }
+    private AbilityCheatsNetwork() {}
 
     /** The three switches as they stand. */
     public record CheatsPayload(boolean ignoreCooldowns, boolean ignoreCosts, float globalAbilityScale)
             implements CustomPacketPayload {
 
-        public static final Type<CheatsPayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "ability_cheats"));
+        public static final Type<CheatsPayload> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "ability_cheats"));
 
         public static final StreamCodec<RegistryFriendlyByteBuf, CheatsPayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
@@ -56,7 +55,8 @@ public final class AbilityCheatsNetwork {
 
     @SubscribeEvent
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("1").playToClient(CheatsPayload.TYPE, CheatsPayload.STREAM_CODEC, AbilityCheatsNetwork::receive);
+        event.registrar("1")
+                .playToClient(CheatsPayload.TYPE, CheatsPayload.STREAM_CODEC, AbilityCheatsNetwork::receive);
     }
 
     @SubscribeEvent
@@ -68,7 +68,9 @@ public final class AbilityCheatsNetwork {
 
     /** The switches as they stand, as a message. */
     public static CheatsPayload current() {
-        return new CheatsPayload(AbilitySystemCheats.ignoreCooldowns, AbilitySystemCheats.ignoreCosts,
+        return new CheatsPayload(
+                AbilitySystemCheats.ignoreCooldowns,
+                AbilitySystemCheats.ignoreCosts,
                 AbilitySystemCheats.globalAbilityScale);
     }
 
@@ -96,8 +98,8 @@ public final class AbilityCheatsNetwork {
     public static void apply(CheatsPayload payload) {
         AbilitySystemCheats.ignoreCooldowns = payload.ignoreCooldowns();
         AbilitySystemCheats.ignoreCosts = payload.ignoreCosts();
-        AbilitySystemCheats.globalAbilityScale = Float.isFinite(payload.globalAbilityScale())
-                ? payload.globalAbilityScale() : 1f;
+        AbilitySystemCheats.globalAbilityScale =
+                Float.isFinite(payload.globalAbilityScale()) ? payload.globalAbilityScale() : 1f;
         toldByServer = true;
     }
 

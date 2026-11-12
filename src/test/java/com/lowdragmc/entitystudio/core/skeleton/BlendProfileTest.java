@@ -1,17 +1,16 @@
 package com.lowdragmc.entitystudio.core.skeleton;
 
-import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
 
 /** {@link BlendProfile}: what an unlisted bone is worth, what a subtree means, and what order does. */
 class BlendProfileTest {
@@ -27,8 +26,20 @@ class BlendProfileTest {
      * </pre>
      */
     private static Joint[] humanoidJoints() {
-        String[] names = {"root", "pelvis", "spine", "chest", "neck", "head",
-                "arm_l", "forearm_l", "hand_l", "arm_r", "forearm_r", "hand_r"};
+        String[] names = {
+            "root",
+            "pelvis",
+            "spine",
+            "chest",
+            "neck",
+            "head",
+            "arm_l",
+            "forearm_l",
+            "hand_l",
+            "arm_r",
+            "forearm_r",
+            "hand_r"
+        };
         int[] parents = {-1, 0, 1, 2, 3, 4, 3, 6, 7, 3, 9, 10};
         Joint[] joints = new Joint[names.length];
         for (int i = 0; i < names.length; i++) {
@@ -57,8 +68,8 @@ class BlendProfileTest {
     @Test
     void aMaskLeavesEveryUnlistedBoneAtZero() {
         Skeleton skeleton = humanoid();
-        float[] weights = profile(BlendProfileMode.BLEND_MASK,
-                new BlendProfile.Entry("chest", 1f, false)).expand(skeleton, null);
+        float[] weights = profile(BlendProfileMode.BLEND_MASK, new BlendProfile.Entry("chest", 1f, false))
+                .expand(skeleton, null);
         assertEquals(1f, weightOf(skeleton, weights, "chest"));
         // the point: a mask names what is IN, so everything else has to be out
         assertEquals(0f, weightOf(skeleton, weights, "root"));
@@ -69,8 +80,8 @@ class BlendProfileTest {
     void aTransitionProfileLeavesEveryUnlistedBoneAtOne() {
         Skeleton skeleton = humanoid();
         for (BlendProfileMode mode : List.of(BlendProfileMode.TIME_FACTOR, BlendProfileMode.WEIGHT_FACTOR)) {
-            float[] weights = profile(mode, new BlendProfile.Entry("chest", 0.5f, false))
-                    .expand(skeleton, null);
+            float[] weights =
+                    profile(mode, new BlendProfile.Entry("chest", 0.5f, false)).expand(skeleton, null);
             assertEquals(0.5f, weightOf(skeleton, weights, "chest"), mode + " honours its entry");
             // ⚠️ The opposite default from a mask, and the reason: a bone nobody mentioned should
             // cross-fade exactly as it would with no profile at all.
@@ -84,8 +95,8 @@ class BlendProfileTest {
     @Test
     void includeChildrenReachesEveryDescendantAndNothingElse() {
         Skeleton skeleton = humanoid();
-        float[] weights = profile(BlendProfileMode.BLEND_MASK,
-                new BlendProfile.Entry("arm_l", 1f, true)).expand(skeleton, null);
+        float[] weights = profile(BlendProfileMode.BLEND_MASK, new BlendProfile.Entry("arm_l", 1f, true))
+                .expand(skeleton, null);
         assertEquals(1f, weightOf(skeleton, weights, "arm_l"));
         assertEquals(1f, weightOf(skeleton, weights, "forearm_l"));
         assertEquals(1f, weightOf(skeleton, weights, "hand_l"));
@@ -99,8 +110,8 @@ class BlendProfileTest {
     @Test
     void withoutIncludeChildrenOnlyTheBoneItselfMoves() {
         Skeleton skeleton = humanoid();
-        float[] weights = profile(BlendProfileMode.BLEND_MASK,
-                new BlendProfile.Entry("arm_l", 1f, false)).expand(skeleton, null);
+        float[] weights = profile(BlendProfileMode.BLEND_MASK, new BlendProfile.Entry("arm_l", 1f, false))
+                .expand(skeleton, null);
         assertEquals(1f, weightOf(skeleton, weights, "arm_l"));
         assertEquals(0f, weightOf(skeleton, weights, "forearm_l"));
     }
@@ -111,9 +122,11 @@ class BlendProfileTest {
     void aLaterEntryWinsWhereItOverlapsAnEarlierOne() {
         Skeleton skeleton = humanoid();
         // "the whole left arm, but not the hand" — the shape order exists for
-        float[] weights = profile(BlendProfileMode.BLEND_MASK,
-                new BlendProfile.Entry("arm_l", 1f, true),
-                new BlendProfile.Entry("hand_l", 0f, true)).expand(skeleton, null);
+        float[] weights = profile(
+                        BlendProfileMode.BLEND_MASK,
+                        new BlendProfile.Entry("arm_l", 1f, true),
+                        new BlendProfile.Entry("hand_l", 0f, true))
+                .expand(skeleton, null);
         assertEquals(1f, weightOf(skeleton, weights, "arm_l"));
         assertEquals(1f, weightOf(skeleton, weights, "forearm_l"));
         assertEquals(0f, weightOf(skeleton, weights, "hand_l"));
@@ -125,9 +138,11 @@ class BlendProfileTest {
         // ⚠️ The same two entries the other way round: the arm now overwrites the exclusion. If this
         // ever stops differing, order has stopped being honoured and every "except the hand" mask in
         // the library silently gained a hand.
-        float[] weights = profile(BlendProfileMode.BLEND_MASK,
-                new BlendProfile.Entry("hand_l", 0f, true),
-                new BlendProfile.Entry("arm_l", 1f, true)).expand(skeleton, null);
+        float[] weights = profile(
+                        BlendProfileMode.BLEND_MASK,
+                        new BlendProfile.Entry("hand_l", 0f, true),
+                        new BlendProfile.Entry("arm_l", 1f, true))
+                .expand(skeleton, null);
         assertEquals(1f, weightOf(skeleton, weights, "hand_l"));
     }
 
@@ -137,9 +152,11 @@ class BlendProfileTest {
     void aBoneTheRigDoesNotHaveIsReportedAndSkipped() {
         Skeleton skeleton = humanoid();
         List<String> diagnostics = new ArrayList<>();
-        float[] weights = profile(BlendProfileMode.BLEND_MASK,
-                new BlendProfile.Entry("tail_01", 1f, true),
-                new BlendProfile.Entry("arm_l", 1f, true)).expand(skeleton, diagnostics::add);
+        float[] weights = profile(
+                        BlendProfileMode.BLEND_MASK,
+                        new BlendProfile.Entry("tail_01", 1f, true),
+                        new BlendProfile.Entry("arm_l", 1f, true))
+                .expand(skeleton, diagnostics::add);
         assertEquals(1, diagnostics.size(), () -> "diagnostics = " + diagnostics);
         assertTrue(diagnostics.get(0).contains("tail_01"), () -> diagnostics.get(0));
         // and the entries it COULD resolve still worked — a profile authored for a longer rig is a
@@ -178,8 +195,11 @@ class BlendProfileTest {
 
     @Test
     void theCodecRoundTripsEverythingIncludingOrder() {
-        BlendProfile before = new BlendProfile("Upper Body", BlendProfileMode.WEIGHT_FACTOR,
-                List.of(new BlendProfile.Entry("arm_l", 2f, true),
+        BlendProfile before = new BlendProfile(
+                "Upper Body",
+                BlendProfileMode.WEIGHT_FACTOR,
+                List.of(
+                        new BlendProfile.Entry("arm_l", 2f, true),
                         new BlendProfile.Entry("hand_l", 0.25f, false),
                         new BlendProfile.Entry("arm_l", 0.5f, false)));
         Skeleton after = roundTrip(carrying(before));
@@ -198,7 +218,9 @@ class BlendProfileTest {
                 BlendProfile.empty("Second", BlendProfileMode.TIME_FACTOR),
                 BlendProfile.empty("Third", BlendProfileMode.WEIGHT_FACTOR)));
         // the editor lists them and an author navigates by that list, so the order is part of the file
-        assertEquals(List.of("First", "Second", "Third"), List.copyOf(after.profiles().keySet()));
+        assertEquals(
+                List.of("First", "Second", "Third"),
+                List.copyOf(after.profiles().keySet()));
         assertEquals(BlendProfileMode.TIME_FACTOR, after.profile("Second").mode());
     }
 
@@ -230,9 +252,10 @@ class BlendProfileTest {
 
     @Test
     void theCodecDropsAnUnnamedEntryRatherThanCarryingOneThatCanNeverResolve() {
-        Skeleton after = roundTrip(carrying(new BlendProfile("p", BlendProfileMode.BLEND_MASK,
-                List.of(new BlendProfile.Entry("", 1f, false),
-                        new BlendProfile.Entry("arm_l", 1f, false)))));
+        Skeleton after = roundTrip(carrying(new BlendProfile(
+                "p",
+                BlendProfileMode.BLEND_MASK,
+                List.of(new BlendProfile.Entry("", 1f, false), new BlendProfile.Entry("arm_l", 1f, false)))));
         BlendProfile read = after.profile("p");
         assertEquals(1, read.entries().size());
         assertEquals("arm_l", read.entries().get(0).bone());
@@ -241,18 +264,22 @@ class BlendProfileTest {
     @Test
     void anUnknownModeReadsAsTheOneThatChangesNothing() {
         var tag = SkeletonCodec.write(carrying(BlendProfile.empty("p", BlendProfileMode.TIME_FACTOR)));
-        tag.getList("profiles", net.minecraft.nbt.Tag.TAG_COMPOUND).getCompound(0)
+        tag.getList("profiles", net.minecraft.nbt.Tag.TAG_COMPOUND)
+                .getCompound(0)
                 .putString("mode", "SOME_MODE_FROM_A_LATER_BUILD");
         // BLEND_MASK's default is 0, i.e. "this table affects no bone" — the only honest answer for
         // one nobody can interpret
-        assertEquals(BlendProfileMode.BLEND_MASK, SkeletonCodec.read(tag).profile("p").mode());
+        assertEquals(
+                BlendProfileMode.BLEND_MASK,
+                SkeletonCodec.read(tag).profile("p").mode());
     }
 
     // ------------------------------------------------------------------ scaleOf
 
     @Test
     void scaleOfReportsTheLastEntryForABoneAndTheDefaultForTheRest() {
-        BlendProfile p = profile(BlendProfileMode.BLEND_MASK,
+        BlendProfile p = profile(
+                BlendProfileMode.BLEND_MASK,
                 new BlendProfile.Entry("arm_l", 1f, false),
                 new BlendProfile.Entry("arm_l", 0.3f, false));
         assertEquals(0.3f, p.scaleOf("arm_l"));
@@ -264,10 +291,9 @@ class BlendProfileTest {
     void expandingIsIndependentOfTheJointCountOfTheRigItIsGiven() {
         // the same profile against two rigs, one of which simply has more bones after the ones it
         // names — the case a shared mask exists for
-        Skeleton small = new Skeleton(new Joint[]{new Joint("root", -1), new Joint("arm_l", 0)},
-                new LocalPose(2));
-        float[] weights = profile(BlendProfileMode.BLEND_MASK,
-                new BlendProfile.Entry("arm_l", 1f, true)).expand(small, null);
-        assertArrayEquals(new float[]{0f, 1f}, weights);
+        Skeleton small = new Skeleton(new Joint[] {new Joint("root", -1), new Joint("arm_l", 0)}, new LocalPose(2));
+        float[] weights = profile(BlendProfileMode.BLEND_MASK, new BlendProfile.Entry("arm_l", 1f, true))
+                .expand(small, null);
+        assertArrayEquals(new float[] {0f, 1f}, weights);
     }
 }

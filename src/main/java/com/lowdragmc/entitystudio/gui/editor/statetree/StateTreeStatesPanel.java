@@ -21,18 +21,17 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.client.Minecraft;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.client.Minecraft;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * <b>The States view</b> — Unreal's {@code SStateTreeView} ({@code ue-editor.md} §3): the tree's states as a tree of rows
@@ -51,43 +50,46 @@ final class StateTreeStatesPanel extends UIElement {
     private final ScrollerView scroller = new ScrollerView();
     /** Takes the Outliner's rows dragged onto it too. */
     private final StateTreeStatesTree tree;
+
     private final StateTreeStateNode root;
     /** The rows on screen, by state — for renaming in place — and the tree node each is for. */
     private final Map<UUID, StateTreeStateRow> rows = new HashMap<>();
+
     private final Map<UUID, StateTreeStateNode> rowNodes = new HashMap<>();
     /** A state to open for renaming as soon as its row exists — a new one, Unreal's way. */
     @Nullable
     private UUID pendingRename;
+
     private int renameTries;
     private boolean syncingSelection;
     /** The shape the rows were last made for ({@link #shape}). */
     private List<UUID> builtShape = List.of();
+
     private boolean rebuildRequested;
     /** A state's row to bring into view once it is laid out — Unreal's {@code RequestScrollIntoView}. */
     @Nullable
     private UUID pendingScroll;
+
     private int scrollTries;
     /** The row a dragged chip would go onto. */
     @Nullable
     private UUID nodeDropTarget;
     /** The node and transition menus' actions, for the chips. */
     private final StateTreeNodeEditor nodeActions;
+
     private final StateTreeTransitionActions transitionActions;
 
     /**
      * A task's or a condition's chip being dragged — Unreal's {@code FStateTreeSelectedDragDrop} with a node — from the
      * editor it is in: only that editor's rows take it (a copied asset keeps its ids, so another's would find its own node).
      */
-    record NodeDrag(Object owner, UUID stateId, UUID nodeId, boolean copy) {
-    }
+    record NodeDrag(Object owner, UUID stateId, UUID nodeId, boolean copy) {}
 
     StateTreeStatesPanel(StateTreeEditorView host) {
         this.host = host;
         this.tree = new StateTreeStatesTree(host);
-        this.nodeActions = new StateTreeNodeEditor(host, this, () -> {
-        });
-        this.transitionActions = new StateTreeTransitionActions(host, () -> {
-        });
+        this.nodeActions = new StateTreeNodeEditor(host, this, () -> {});
+        this.transitionActions = new StateTreeTransitionActions(host, () -> {});
         this.root = new StateTreeStateNode(() -> host.document().data());
         layout(l -> {
             l.widthPercent(100);
@@ -101,8 +103,7 @@ final class StateTreeStatesPanel extends UIElement {
         });
         addChild(scroller);
         scroller.addEventListener(UIEvents.MOUSE_DOWN, this::onMouseDown, true);
-        scroller.addScrollViewChild(tree
-                .setFlattenRoot(true)
+        scroller.addScrollViewChild(tree.setFlattenRoot(true)
                 // made again from the document when its shape changes (rebuild), not diffed row by row
                 .setStaticTree(true)
                 .setSupportMultipleSelection(true)
@@ -196,7 +197,9 @@ final class StateTreeStatesPanel extends UIElement {
             l.gapAll(2);
         });
         Button add = new Button();
-        add.setText("es.state_tree.editor.add_state").setOnClick(e -> addState()).setId("es_st_add_state");
+        add.setText("es.state_tree.editor.add_state")
+                .setOnClick(e -> addState())
+                .setId("es_st_add_state");
         add.style(style -> style.tooltips(Component.translatable("es.state_tree.editor.add_state.tips")));
         // a tree that cannot be written has nothing to add to — the debugger's among them
         add.setDisplay(host.document().writable);
@@ -331,8 +334,10 @@ final class StateTreeStatesPanel extends UIElement {
     /** Unreal's "+ Add State" ({@code SStateTreeView.cpp:752-783}). */
     void addState() {
         StateTreeEditorState[] added = new StateTreeEditorState[1];
-        host.edit("es.state_tree.editor.undo.add_state",
-                () -> added[0] = StateTreeEditorOps.addState(host.document().data(), host.document().firstSelected()));
+        host.edit(
+                "es.state_tree.editor.undo.add_state",
+                () -> added[0] = StateTreeEditorOps.addState(
+                        host.document().data(), host.document().firstSelected()));
         if (added[0] != null) {
             selectAndRename(added[0]);
         }
@@ -340,8 +345,10 @@ final class StateTreeStatesPanel extends UIElement {
 
     void addSibling(StateTreeEditorState state) {
         StateTreeEditorState[] added = new StateTreeEditorState[1];
-        host.edit("es.state_tree.editor.undo.add_state",
-                () -> added[0] = StateTreeEditorOps.addSiblingState(host.document().data(), state));
+        host.edit(
+                "es.state_tree.editor.undo.add_state",
+                () -> added[0] =
+                        StateTreeEditorOps.addSiblingState(host.document().data(), state));
         if (added[0] != null) {
             selectAndRename(added[0]);
         }
@@ -349,7 +356,8 @@ final class StateTreeStatesPanel extends UIElement {
 
     void addChild(StateTreeEditorState state) {
         StateTreeEditorState[] added = new StateTreeEditorState[1];
-        host.edit("es.state_tree.editor.undo.add_child_state", () -> added[0] = StateTreeEditorOps.addChildState(state));
+        host.edit(
+                "es.state_tree.editor.undo.add_child_state", () -> added[0] = StateTreeEditorOps.addChildState(state));
         if (added[0] != null) {
             selectAndRename(added[0]);
         }
@@ -377,14 +385,16 @@ final class StateTreeStatesPanel extends UIElement {
         if (selected.isEmpty()) {
             return;
         }
-        host.edit("es.state_tree.editor.undo.delete_state",
+        host.edit(
+                "es.state_tree.editor.undo.delete_state",
                 () -> StateTreeEditorOps.deleteStates(host.document().data(), selected));
         host.document().select(List.of());
     }
 
     void setEnabled(boolean enabled) {
         List<StateTreeEditorState> selected = host.document().selectedStates();
-        host.edit("es.state_tree.editor.undo.set_state_enabled", () -> StateTreeEditorOps.setEnabled(selected, enabled));
+        host.edit(
+                "es.state_tree.editor.undo.set_state_enabled", () -> StateTreeEditorOps.setEnabled(selected, enabled));
     }
 
     /**
@@ -393,7 +403,8 @@ final class StateTreeStatesPanel extends UIElement {
      */
     boolean copySelection() {
         StateTreeEditorData data = host.document().data();
-        List<StateTreeEditorState> top = StateTreeEditorOps.topMost(host.document().selectedStates());
+        List<StateTreeEditorState> top =
+                StateTreeEditorOps.topMost(host.document().selectedStates());
         if (top.isEmpty()) {
             return false;
         }
@@ -411,12 +422,14 @@ final class StateTreeStatesPanel extends UIElement {
     /** What the clipboard holds as states, or null. */
     @Nullable
     static StateTreeCodec.StatesFragment clipboardStates() {
-        return StateTreeCodec.readStatesText(Minecraft.getInstance().keyboardHandler.getClipboard());
+        return StateTreeCodec.readStatesText(
+                Minecraft.getInstance().keyboardHandler.getClipboard());
     }
 
     @Nullable
     private static StateTreeCodec.EditorDataFragment clipboardItems() {
-        return StateTreeCodec.readEditorDataText(Minecraft.getInstance().keyboardHandler.getClipboard());
+        return StateTreeCodec.readEditorDataText(
+                Minecraft.getInstance().keyboardHandler.getClipboard());
     }
 
     /**
@@ -432,20 +445,23 @@ final class StateTreeStatesPanel extends UIElement {
         if (copies == null || states.isEmpty()) {
             return;
         }
-        StateTreeEditorOps.PasteRefusal refusal = StateTreeEditorOps.canPasteIntoStates(host.document().data().schema,
-                copies.nodes(), copies.transitions());
+        StateTreeEditorOps.PasteRefusal refusal = StateTreeEditorOps.canPasteIntoStates(
+                host.document().data().schema, copies.nodes(), copies.transitions());
         if (refusal != null) {
             StateTreeNodeEditor.refuse(host, refusal, StateTreeNodeEditor.kindName(StateTreeNodeTypes.Kind.CONDITION));
             return;
         }
-        host.edit("es.state_tree.editor.undo.paste_nodes_to_states", () -> StateTreeEditorOps.pasteNodesAndTransitions(
-                host.document().data(), states, () -> copied(text)));
+        host.edit(
+                "es.state_tree.editor.undo.paste_nodes_to_states",
+                () -> StateTreeEditorOps.pasteNodesAndTransitions(
+                        host.document().data(), states, () -> copied(text)));
     }
 
     /** A fresh copy of what {@code text} holds, its ids as copied. */
     private static StateTreeEditorOps.CopiedNodes copied(String text) {
         StateTreeCodec.EditorDataFragment copy = StateTreeCodec.readEditorDataText(text);
-        return copy == null ? new StateTreeEditorOps.CopiedNodes(List.of(), List.of(), List.of())
+        return copy == null
+                ? new StateTreeEditorOps.CopiedNodes(List.of(), List.of(), List.of())
                 : new StateTreeEditorOps.CopiedNodes(copy.nodes(), copy.transitions(), copy.bindings());
     }
 
@@ -478,7 +494,11 @@ final class StateTreeStatesPanel extends UIElement {
             menu.crossLine();
             if (debug != null) {
                 // Unreal's Transition Debug Options (StateTreeDebuggerUIExtensions.cpp:880-926)
-                breakpointLeaf(menu, debug, itemId, StateTreeTrace.Breakpoint.Type.ON_TRANSITION,
+                breakpointLeaf(
+                        menu,
+                        debug,
+                        itemId,
+                        StateTreeTrace.Breakpoint.Type.ON_TRANSITION,
                         "es.state_tree.debugger.break_on_transition");
             } else {
                 transitionActions.addEditLeaves(menu, stateId, itemId);
@@ -491,9 +511,17 @@ final class StateTreeStatesPanel extends UIElement {
             if (debug != null) {
                 // Unreal's Task Debug Options (StateTreeDebuggerUIExtensions.cpp:625-723) — a task's only
                 if (item.node() != null && item.node().getNode() instanceof StateTreeTaskBase) {
-                    breakpointLeaf(menu, debug, itemId, StateTreeTrace.Breakpoint.Type.ON_ENTER,
+                    breakpointLeaf(
+                            menu,
+                            debug,
+                            itemId,
+                            StateTreeTrace.Breakpoint.Type.ON_ENTER,
                             "es.state_tree.debugger.break_on_enter");
-                    breakpointLeaf(menu, debug, itemId, StateTreeTrace.Breakpoint.Type.ON_EXIT,
+                    breakpointLeaf(
+                            menu,
+                            debug,
+                            itemId,
+                            StateTreeTrace.Breakpoint.Type.ON_EXIT,
                             "es.state_tree.debugger.break_on_exit");
                 }
             } else {
@@ -504,9 +532,15 @@ final class StateTreeStatesPanel extends UIElement {
     }
 
     /** A breakpoint's check item — ticked while it is set — for the debugger's menus. */
-    private void breakpointLeaf(TreeBuilder.Menu menu, StateTreeDebugSource debug, UUID element,
-                                StateTreeTrace.Breakpoint.Type type, String key) {
-        menu.leaf(debug.hasBreakpoint(element, type) ? Icons.CHECKBOX_MARKED : Icons.CHECKBOX_BLANK, key,
+    private void breakpointLeaf(
+            TreeBuilder.Menu menu,
+            StateTreeDebugSource debug,
+            UUID element,
+            StateTreeTrace.Breakpoint.Type type,
+            String key) {
+        menu.leaf(
+                debug.hasBreakpoint(element, type) ? Icons.CHECKBOX_MARKED : Icons.CHECKBOX_BLANK,
+                key,
                 keepKeys(() -> debug.toggleBreakpoint(element, type)));
     }
 
@@ -535,14 +569,20 @@ final class StateTreeStatesPanel extends UIElement {
             return;
         }
         Component title = StateTreeTexts.nodeTitle(data, node);
-        chip.startDrag(new NodeDrag(host, chip.stateId, chip.itemId, copy), new TextTexture(Component.translatable(copy
-                ? "es.state_tree.editor.chip.drag_copy" : "es.state_tree.editor.chip.drag_move", title).getString()));
+        chip.startDrag(
+                new NodeDrag(host, chip.stateId, chip.itemId, copy),
+                new TextTexture(Component.translatable(
+                                copy ? "es.state_tree.editor.chip.drag_copy" : "es.state_tree.editor.chip.drag_move",
+                                title)
+                        .getString()));
     }
 
     /** Whether the row of {@code stateId} takes what is being dragged: a node's chip, from another state of this editor. */
     boolean acceptsNodeDrop(UIEvent event, UUID stateId) {
-        return event.dragHandler != null && event.dragHandler.draggingObject instanceof NodeDrag drag
-                && drag.owner() == host && !drag.stateId().equals(stateId);
+        return event.dragHandler != null
+                && event.dragHandler.draggingObject instanceof NodeDrag drag
+                && drag.owner() == host
+                && !drag.stateId().equals(stateId);
     }
 
     boolean isNodeDropTarget(UUID stateId) {
@@ -566,7 +606,8 @@ final class StateTreeStatesPanel extends UIElement {
      * ({@code SStateTreeViewRow.cpp:2319-2330}).
      */
     void dropNode(UIEvent event, UUID targetId) {
-        if (!(event.dragHandler.draggingObject instanceof NodeDrag drag) || drag.owner() != host
+        if (!(event.dragHandler.draggingObject instanceof NodeDrag drag)
+                || drag.owner() != host
                 || !host.document().writable) {
             return;
         }
@@ -581,16 +622,19 @@ final class StateTreeStatesPanel extends UIElement {
         if (drag.copy()) {
             // Unreal copies through the clipboard (CopyNode, then PasteNodesToStates, which checks the copy first); the
             // clipboard is left alone here
-            String text = StateTreeCodec.writeEditorData(List.of(node), List.of(),
-                    StateTreeEditorOps.bindingsIntoNodes(data, List.of(node))).toString();
+            String text = StateTreeCodec.writeEditorData(
+                            List.of(node), List.of(), StateTreeEditorOps.bindingsIntoNodes(data, List.of(node)))
+                    .toString();
             StateTreeEditorOps.CopiedNodes copy = copied(text);
-            StateTreeEditorOps.PasteRefusal refusal = StateTreeEditorOps.canPasteIntoStates(data.schema, copy.nodes(),
-                    copy.transitions());
+            StateTreeEditorOps.PasteRefusal refusal =
+                    StateTreeEditorOps.canPasteIntoStates(data.schema, copy.nodes(), copy.transitions());
             if (refusal != null) {
-                StateTreeNodeEditor.refuse(host, refusal, StateTreeNodeEditor.kindName(StateTreeNodeTypes.Kind.CONDITION));
+                StateTreeNodeEditor.refuse(
+                        host, refusal, StateTreeNodeEditor.kindName(StateTreeNodeTypes.Kind.CONDITION));
                 return;
             }
-            host.edit("es.state_tree.editor.undo.paste_nodes_to_states",
+            host.edit(
+                    "es.state_tree.editor.undo.paste_nodes_to_states",
                     () -> StateTreeEditorOps.pasteNodesAndTransitions(data, List.of(target), () -> copied(text)));
         } else {
             host.edit("es.state_tree.editor.undo.move_node", () -> StateTreeEditorOps.moveNode(data, node, target));
@@ -608,7 +652,8 @@ final class StateTreeStatesPanel extends UIElement {
             return;
         }
         // Unreal names both "Paste State(s)"
-        insertCopies(anchor, fragment.states(), fragment.bindings(), asChildren, "es.state_tree.editor.undo.paste_states");
+        insertCopies(
+                anchor, fragment.states(), fragment.bindings(), asChildren, "es.state_tree.editor.undo.paste_states");
     }
 
     /**
@@ -617,7 +662,8 @@ final class StateTreeStatesPanel extends UIElement {
      */
     void duplicate() {
         StateTreeEditorData data = host.document().data();
-        List<StateTreeEditorState> top = StateTreeEditorOps.topMost(host.document().selectedStates());
+        List<StateTreeEditorState> top =
+                StateTreeEditorOps.topMost(host.document().selectedStates());
         if (top.isEmpty()) {
             return;
         }
@@ -625,12 +671,21 @@ final class StateTreeStatesPanel extends UIElement {
         CompoundTag tag = StateTreeCodec.writeStates(top, StateTreeEditorOps.bindingsInto(data, top));
         StateTreeCodec.StatesFragment fragment = StateTreeCodec.readStates(tag);
         if (fragment != null) {
-            insertCopies(anchor, fragment.states(), fragment.bindings(), false, "es.state_tree.editor.undo.duplicate_states");
+            insertCopies(
+                    anchor,
+                    fragment.states(),
+                    fragment.bindings(),
+                    false,
+                    "es.state_tree.editor.undo.duplicate_states");
         }
     }
 
-    private void insertCopies(StateTreeEditorState anchor, List<StateTreeEditorState> copies,
-                              List<StateTreeEditorPropertyBinding> bindings, boolean asChildren, String undoKey) {
+    private void insertCopies(
+            StateTreeEditorState anchor,
+            List<StateTreeEditorState> copies,
+            List<StateTreeEditorPropertyBinding> bindings,
+            boolean asChildren,
+            String undoKey) {
         UUID anchorId = anchor.id;
         host.edit(undoKey, () -> {
             StateTreeEditorData data = host.document().data();
@@ -682,19 +737,26 @@ final class StateTreeStatesPanel extends UIElement {
                 moving.add(state);
             }
         }
-        // in the order they were selected, as Unreal moves its selection (StateTreeViewModel.cpp:2445) — the drag hands its
+        // in the order they were selected, as Unreal moves its selection (StateTreeViewModel.cpp:2445) — the drag hands
+        // its
         // rows over as an unordered set
         List<StateTreeEditorState> selection = host.document().selectedStates();
-        moving.sort(Comparator.comparingInt(state -> selection.contains(state) ? selection.indexOf(state) : Integer.MAX_VALUE));
-        StateTreeEditorOps.Drop drop = switch (request.mode()) {
-            case BEFORE -> StateTreeEditorOps.Drop.BEFORE;
-            case INTO -> StateTreeEditorOps.Drop.INTO;
-            case AFTER -> StateTreeEditorOps.Drop.AFTER;
-        };
-        host.edit("es.state_tree.editor.undo.move",
+        moving.sort(Comparator.comparingInt(
+                state -> selection.contains(state) ? selection.indexOf(state) : Integer.MAX_VALUE));
+        StateTreeEditorOps.Drop drop =
+                switch (request.mode()) {
+                    case BEFORE -> StateTreeEditorOps.Drop.BEFORE;
+                    case INTO -> StateTreeEditorOps.Drop.INTO;
+                    case AFTER -> StateTreeEditorOps.Drop.AFTER;
+                };
+        host.edit(
+                "es.state_tree.editor.undo.move",
                 () -> StateTreeEditorOps.moveStates(host.document().data(), moving, target, drop));
         // Unreal selects what was moved — the top-most of it (StateTreeViewModel.cpp:2560-2566)
-        host.document().select(StateTreeEditorOps.topMost(moving).stream().map(state -> state.id).toList());
+        host.document()
+                .select(StateTreeEditorOps.topMost(moving).stream()
+                        .map(state -> state.id)
+                        .toList());
     }
 
     // ------------------------------------------------------------------ menu and keys
@@ -727,10 +789,19 @@ final class StateTreeStatesPanel extends UIElement {
         var menu = TreeBuilder.Menu.start();
         StateTreeDebugSource debug = host.debugSource();
         if (debug != null && first != null) {
-            // Unreal's Break on Enter (F9) / Break on Exit (Shift+F9), there while a debugger is (SStateTreeView.cpp:742-746)
-            breakpointLeaf(menu, debug, first.id, StateTreeTrace.Breakpoint.Type.ON_ENTER,
+            // Unreal's Break on Enter (F9) / Break on Exit (Shift+F9), there while a debugger is
+            // (SStateTreeView.cpp:742-746)
+            breakpointLeaf(
+                    menu,
+                    debug,
+                    first.id,
+                    StateTreeTrace.Breakpoint.Type.ON_ENTER,
                     "es.state_tree.debugger.break_on_enter");
-            breakpointLeaf(menu, debug, first.id, StateTreeTrace.Breakpoint.Type.ON_EXIT,
+            breakpointLeaf(
+                    menu,
+                    debug,
+                    first.id,
+                    StateTreeTrace.Breakpoint.Type.ON_EXIT,
                     "es.state_tree.debugger.break_on_exit");
             menu.crossLine();
         }
@@ -753,10 +824,12 @@ final class StateTreeStatesPanel extends UIElement {
                 menu.leaf(Icons.CUT, "es.state_tree.editor.menu.cut", keepKeys(this::cut));
             }
             menu.leaf(Icons.COPY, "es.state_tree.editor.menu.copy", keepKeys(this::copySelection));
-            // Unreal's Paste ▸ (SStateTreeView.cpp:723-734): states as siblings or children; nodes and transitions into them
+            // Unreal's Paste ▸ (SStateTreeView.cpp:723-734): states as siblings or children; nodes and transitions into
+            // them
             boolean states = writable && clipboardStates() != null;
             StateTreeCodec.EditorDataFragment items = writable ? clipboardItems() : null;
-            boolean nodes = items != null && (!items.nodes().isEmpty() || !items.transitions().isEmpty());
+            boolean nodes = items != null
+                    && (!items.nodes().isEmpty() || !items.transitions().isEmpty());
             if (states || nodes) {
                 menu.branch(Icons.PASTE, "es.state_tree.editor.menu.paste", sub -> {
                     if (states) {
@@ -764,7 +837,9 @@ final class StateTreeStatesPanel extends UIElement {
                         sub.leaf(Icons.PASTE, "es.state_tree.editor.menu.paste_children", keepKeys(() -> paste(true)));
                     }
                     if (nodes) {
-                        sub.leaf(Icons.PASTE, "es.state_tree.editor.menu.paste_nodes",
+                        sub.leaf(
+                                Icons.PASTE,
+                                "es.state_tree.editor.menu.paste_nodes",
                                 keepKeys(this::pasteNodesAndTransitions));
                     }
                 });
@@ -776,8 +851,10 @@ final class StateTreeStatesPanel extends UIElement {
                 // Unreal's tri-state check: a mixed selection is enabled by it
                 boolean allEnabled = document.selectedStates().stream().allMatch(s -> s.enabled);
                 menu.crossLine();
-                menu.leaf(allEnabled ? Icons.CHECKBOX_MARKED : Icons.CHECKBOX_BLANK,
-                        "es.state_tree.editor.menu.state_enabled", keepKeys(() -> setEnabled(!allEnabled)));
+                menu.leaf(
+                        allEnabled ? Icons.CHECKBOX_MARKED : Icons.CHECKBOX_BLANK,
+                        "es.state_tree.editor.menu.state_enabled",
+                        keepKeys(() -> setEnabled(!allEnabled)));
             }
         }
         host.openMenu(this, event.x, event.y, menu);
@@ -817,7 +894,10 @@ final class StateTreeStatesPanel extends UIElement {
 
     /** Unreal's Ctrl+A on its tree: every row shown selected, top to bottom ({@code SListView.h:704-716}). */
     void selectAll() {
-        host.document().select(tree.shownRows().stream().map(StateTreeStateNode::getKey).toList());
+        host.document()
+                .select(tree.shownRows().stream()
+                        .map(StateTreeStateNode::getKey)
+                        .toList());
     }
 
     private void onValidateCommand(UIEvent event) {
@@ -843,8 +923,11 @@ final class StateTreeStatesPanel extends UIElement {
         StateTreeDebugSource debug = host.debugSource();
         if (debug != null && first != null && event.keyCode == GLFW.GLFW_KEY_F9 && !event.isCtrlDown()) {
             // Unreal's Break on Enter / Break on Exit (StateTreeEditorCommands.cpp:40-41)
-            debug.toggleBreakpoint(first.id, event.isShiftDown() ? StateTreeTrace.Breakpoint.Type.ON_EXIT
-                    : StateTreeTrace.Breakpoint.Type.ON_ENTER);
+            debug.toggleBreakpoint(
+                    first.id,
+                    event.isShiftDown()
+                            ? StateTreeTrace.Breakpoint.Type.ON_EXIT
+                            : StateTreeTrace.Breakpoint.Type.ON_ENTER);
             event.stopPropagation();
             return;
         }
@@ -857,7 +940,10 @@ final class StateTreeStatesPanel extends UIElement {
         } else if (event.keyCode == GLFW.GLFW_KEY_F2) {
             rename();
             event.stopPropagation();
-        } else if (event.keyCode == GLFW.GLFW_KEY_V && event.isCtrlDown() && event.isShiftDown() && !event.isAltDown()) {
+        } else if (event.keyCode == GLFW.GLFW_KEY_V
+                && event.isCtrlDown()
+                && event.isShiftDown()
+                && !event.isAltDown()) {
             paste(true);
             event.stopPropagation();
         }

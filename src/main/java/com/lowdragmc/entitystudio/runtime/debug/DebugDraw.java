@@ -5,6 +5,11 @@ import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.collision.ShapeOutline;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -14,12 +19,6 @@ import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.WeakHashMap;
 
 /**
  * <b>Lines drawn into a level for a while</b> — the part of Unreal's {@code DrawDebugHelpers} a
@@ -92,8 +91,7 @@ public final class DebugDraw {
      * One string drawn — Unreal's HUD debug text ({@code AHUD::AddDebugText}): where, what, its colour, its scale over the
      * small font, and whether it has a shadow.
      */
-    public record Text(double x, double y, double z, String text, int argb, float scale, boolean shadow) {
-    }
+    public record Text(double x, double y, double z, String text, int argb, float scale, boolean shadow) {}
 
     private static final class KeptText {
         final Text text;
@@ -118,8 +116,7 @@ public final class DebugDraw {
     /** Per level, the strings drawn in it. */
     private static final Map<Level, ArrayDeque<KeptText>> TEXT_BY_LEVEL = new WeakHashMap<>();
 
-    private DebugDraw() {
-    }
+    private DebugDraw() {}
 
     /** Unreal's {@code DrawDebugLine}. */
     public static void line(Level level, Vec3 from, Vec3 to, int argb, boolean persistent, float lifeTime) {
@@ -136,21 +133,24 @@ public final class DebugDraw {
      * {@code DrawDebugSphere} / {@code DrawDebugCapsule}, drawn with {@link ShapeOutline}'s edges so it
      * is the same picture F3+B and the editor draw of a volume of that shape.
      */
-    public static void shape(Level level, EsShape shape, Quaternionf rotation, Vec3 at, int argb, boolean persistent,
-                             float lifeTime) {
+    public static void shape(
+            Level level, EsShape shape, Quaternionf rotation, Vec3 at, int argb, boolean persistent, float lifeTime) {
         Vector3f a = new Vector3f();
         Vector3f b = new Vector3f();
         for (float[] edge : ShapeOutline.edges(shape)) {
             rotation.transform(a.set(edge[0], edge[1], edge[2]));
             rotation.transform(b.set(edge[3], edge[4], edge[5]));
-            add(level, new Mark(at.x + a.x, at.y + a.y, at.z + a.z, at.x + b.x, at.y + b.y, at.z + b.z, 0f, argb),
-                    persistent, lifeTime);
+            add(
+                    level,
+                    new Mark(at.x + a.x, at.y + a.y, at.z + a.z, at.x + b.x, at.y + b.y, at.z + b.z, 0f, argb),
+                    persistent,
+                    lifeTime);
         }
     }
 
     /** Unreal's {@code DrawDebugDirectionalArrow}: a line, and a head of {@code arrowSize} at {@code to}. */
-    public static void arrow(Level level, Vec3 from, Vec3 to, float arrowSize, int argb, boolean persistent,
-                             float lifeTime) {
+    public static void arrow(
+            Level level, Vec3 from, Vec3 to, float arrowSize, int argb, boolean persistent, float lifeTime) {
         line(level, from, to, argb, persistent, lifeTime);
         Vec3 along = to.subtract(from);
         double length = along.length();
@@ -179,8 +179,15 @@ public final class DebugDraw {
      * <p>As Unreal's: empty {@code text} takes away every string drawn from {@code testBaseActor} — with none, every string
      * drawn at a place in the world; one actor keeps at most {@link #MAX_STRINGS_PER_ACTOR}, later ones not added.
      */
-    public static void string(Level level, Vec3 location, String text, @Nullable Entity testBaseActor, int argb,
-                              float duration, boolean drawShadow, float fontScale) {
+    public static void string(
+            Level level,
+            Vec3 location,
+            String text,
+            @Nullable Entity testBaseActor,
+            int argb,
+            float duration,
+            boolean drawShadow,
+            float fontScale) {
         if (level == null) {
             return;
         }
@@ -204,7 +211,9 @@ public final class DebugDraw {
             }
             Vec3 at = testBaseActor == null ? location : location.add(testBaseActor.position());
             int colour = argb == 0 ? 0xFFFFFFFF : argb;
-            kept.addLast(new KeptText(new Text(at.x, at.y, at.z, text, colour, fontScale, drawShadow), testBaseActor,
+            kept.addLast(new KeptText(
+                    new Text(at.x, at.y, at.z, text, colour, fontScale, drawShadow),
+                    testBaseActor,
                     duration < 0f ? FOREVER : duration));
         }
     }

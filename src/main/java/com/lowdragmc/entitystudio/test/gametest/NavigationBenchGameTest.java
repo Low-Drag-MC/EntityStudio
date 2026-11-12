@@ -39,8 +39,7 @@ public final class NavigationBenchGameTest {
 
     private static final int ITERATIONS = 2000;
 
-    private NavigationBenchGameTest() {
-    }
+    private NavigationBenchGameTest() {}
 
     @GameTest(template = "nav_area", batch = "navigation_bench", timeoutTicks = 1200)
     @PrefixGameTestTemplate(false)
@@ -108,11 +107,19 @@ public final class NavigationBenchGameTest {
                     // ⚠️ the round's own: the level's stats are everything any invoker built, and their percentiles
                     // are of the latest 512 builds, most of them before this round — one build's cost is the lines
                     // above, on this thread (maze review T4)
-                    EntityStudio.LOGGER.info("[es] nav bench: radius 64 — {}, built and published in {} ms over {}"
+                    EntityStudio.LOGGER.info(
+                            "[es] nav bench: radius 64 — {}, built and published in {} ms over {}"
                                     + " ticks on {} worker(s); server thread {} µs last tick",
-                            NavigationMazeBenchGameTest.navigationOver(system, (int) centre.x - 64, (int) centre.z - 64,
-                                    (int) centre.x + 64, (int) centre.z + 64), millis, level.getGameTime() - began[1],
-                            NavWorkers.threads(), system.stats().lastTickNanos() / 1000);
+                            NavigationMazeBenchGameTest.navigationOver(
+                                    system,
+                                    (int) centre.x - 64,
+                                    (int) centre.z - 64,
+                                    (int) centre.x + 64,
+                                    (int) centre.z + 64),
+                            millis,
+                            level.getGameTime() - began[1],
+                            NavWorkers.threads(),
+                            system.stats().lastTickNanos() / 1000);
                     system.removeInvoker(invoker);
                 })
                 .thenSucceed();
@@ -150,7 +157,9 @@ public final class NavigationBenchGameTest {
         NavInvoker invoker = NavInvoker.following(() -> centre, 40, 64, () -> level.getGameTime() < deadline);
         system.addInvoker(invoker);
         NavPathQuery query = NavPathQuery.of(NavAgent.HUMANOID, from.x, from.y, from.z, to.x, to.y, to.z)
-                .withFilter(NavQueryFilter.defaults().toBuilder().maxSearchNodes(1 << 16).build());
+                .withFilter(NavQueryFilter.defaults().toBuilder()
+                        .maxSearchNodes(1 << 16)
+                        .build());
         int[] answered = new int[2];
         int[] askedTick = new int[1];
         long[] askedBefore = new long[1];
@@ -176,8 +185,9 @@ public final class NavigationBenchGameTest {
                 .thenExecute(() -> {
                     NavPath maze = search(helper, system, query, "a maze doubling back nine times");
                     // a maze that let the search through a gap it should not have would report a number about nothing
-                    helper.assertTrue(maze.explored() > 400 && maze.size() >= 10, "the maze is a maze: "
-                            + maze.explored() + " nodes, " + maze.size() + " points");
+                    helper.assertTrue(
+                            maze.explored() > 400 && maze.size() >= 10,
+                            "the maze is a maze: " + maze.explored() + " nodes, " + maze.size() + " points");
                     askedTick[0] = level.getServer().getTickCount();
                     askedBefore[0] = system.stats().queries();
                     for (int i = 0; i < NavigationSystem.TIMINGS; i++) {
@@ -189,22 +199,28 @@ public final class NavigationBenchGameTest {
                         });
                     }
                 })
-                .thenWaitUntil(() -> helper.assertTrue(answered[0] == NavigationSystem.TIMINGS,
-                        "waiting for the workers: " + answered[0]))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        answered[0] == NavigationSystem.TIMINGS, "waiting for the workers: " + answered[0]))
                 .thenExecute(() -> {
-                    helper.assertTrue(answered[1] == NavigationSystem.TIMINGS, "every one found the way: "
-                            + answered[1] + " of " + NavigationSystem.TIMINGS);
+                    helper.assertTrue(
+                            answered[1] == NavigationSystem.TIMINGS,
+                            "every one found the way: " + answered[1] + " of " + NavigationSystem.TIMINGS);
                     NavigationSystem.Stats stats = system.stats();
-                    helper.assertTrue(stats.queries() - askedBefore[0] == NavigationSystem.TIMINGS,
+                    helper.assertTrue(
+                            stats.queries() - askedBefore[0] == NavigationSystem.TIMINGS,
                             "nothing but these answered meanwhile: " + (stats.queries() - askedBefore[0]));
                     // timed on the workers, query by query — a wall clock across ticks measures how far behind the
                     // server happens to be after the searches above, not the searches; and as many as the level's
                     // stats keep, so their percentiles are these searches' alone, not the level's latest whosever
                     // (maze review T4)
-                    EntityStudio.LOGGER.info("[es] nav bench: the maze search {} times at once on {} worker(s) — one"
+                    EntityStudio.LOGGER.info(
+                            "[es] nav bench: the maze search {} times at once on {} worker(s) — one"
                                     + " query p50 {} µs, p99 {} µs on its worker; all answered {} tick(s) after asking",
-                            NavigationSystem.TIMINGS, NavWorkers.threads(), stats.queryP50Nanos() / 1000,
-                            stats.queryP99Nanos() / 1000, level.getServer().getTickCount() - askedTick[0]);
+                            NavigationSystem.TIMINGS,
+                            NavWorkers.threads(),
+                            stats.queryP50Nanos() / 1000,
+                            stats.queryP99Nanos() / 1000,
+                            level.getServer().getTickCount() - askedTick[0]);
                     system.removeInvoker(invoker);
                 })
                 .thenSucceed();
@@ -225,25 +241,34 @@ public final class NavigationBenchGameTest {
         long nanos = (System.nanoTime() - start) / runs;
         helper.assertTrue(result.status() == NavPathfinder.Status.SUCCESS, what + ": found " + result.status());
         NavPath path = result.path();
-        EntityStudio.LOGGER.info("[es] nav bench: search over {} — {} µs (straightened), {} nodes expanded"
-                        + " ({} k nodes/s), {} points after straightening, cost {} ticks", what,
-                String.format("%.1f", nanos / 1000.0), path.explored(),
-                String.format("%.0f", path.explored() / (nanos / 1.0E9) / 1000), path.size(),
+        EntityStudio.LOGGER.info(
+                "[es] nav bench: search over {} — {} µs (straightened), {} nodes expanded"
+                        + " ({} k nodes/s), {} points after straightening, cost {} ticks",
+                what,
+                String.format("%.1f", nanos / 1000.0),
+                path.explored(),
+                String.format("%.0f", path.explored() / (nanos / 1.0E9) / 1000),
+                path.size(),
                 String.format("%.1f", path.cost()));
         return path;
     }
 
-    private static void report(GameTestHelper helper, NavigationSystem system, String what, BlockPos at,
-                               boolean expectCells) {
+    private static void report(
+            GameTestHelper helper, NavigationSystem system, String what, BlockPos at, boolean expectCells) {
         int sx = at.getX() >> 4;
         int sy = at.getY() >> 4;
         int sz = at.getZ() >> 4;
-        system.measure(sx, sy, sz, ITERATIONS / 10);   // warm-up, for the JIT
+        system.measure(sx, sy, sz, ITERATIONS / 10); // warm-up, for the JIT
         NavigationSystem.Measured measured = system.measure(sx, sy, sz, ITERATIONS);
         NavSection section = measured.section();
         helper.assertTrue(!expectCells || section.size() > 0, what + ": the section has cells to build");
-        EntityStudio.LOGGER.info("[es] nav bench: {} — copy {} µs (all 27 sections, nothing shared), build {} µs;"
-                        + " {} cells, {} bytes", what, String.format("%.1f", measured.copyNanos() / 1000.0),
-                String.format("%.1f", measured.buildNanos() / 1000.0), section.size(), section.memoryBytes());
+        EntityStudio.LOGGER.info(
+                "[es] nav bench: {} — copy {} µs (all 27 sections, nothing shared), build {} µs;"
+                        + " {} cells, {} bytes",
+                what,
+                String.format("%.1f", measured.copyNanos() / 1000.0),
+                String.format("%.1f", measured.buildNanos() / 1000.0),
+                section.size(),
+                section.memoryBytes());
     }
 }

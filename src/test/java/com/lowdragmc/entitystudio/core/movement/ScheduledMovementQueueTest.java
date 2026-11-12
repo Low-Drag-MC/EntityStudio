@@ -1,20 +1,19 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Effects and moves waiting for a frame</b> — Unreal's scheduled queues, with the one thing
@@ -119,10 +118,10 @@ class ScheduledMovementQueueTest {
         for (int f = 1; f <= 6; f++) {
             effectsOn(queue, f);
         }
-        queue.schedule(1L, 4, effect());   // late, for a frame already run
-        queue.schedule(2L, 8, effect());   // on time, for one to come
+        queue.schedule(1L, 4, effect()); // late, for a frame already run
+        queue.schedule(2L, 8, effect()); // on time, for one to come
 
-        queue.ranThrough(5);   // a correction for the end of frame 5, replaying from 6
+        queue.ranThrough(5); // a correction for the end of frame 5, replaying from 6
 
         assertEquals(0, replayedOn(queue, 6), "the late one is in the corrected state");
         assertEquals(1, effectsOn(queue, 8), "the one for later still runs, once");
@@ -135,7 +134,7 @@ class ScheduledMovementQueueTest {
         for (int f = 1; f <= 6; f++) {
             effectsOn(queue, f);
         }
-        queue.schedule(1L, 4, effect());   // for a frame already run
+        queue.schedule(1L, 4, effect()); // for a frame already run
 
         assertEquals(0, replayedOn(queue, 3));
         assertEquals(1, replayedOn(queue, 4), "the replay runs it on its own frame");
@@ -205,7 +204,7 @@ class ScheduledMovementQueueTest {
             effectsOn(queue, f);
         }
 
-        queue.restart(5);   // frame 5 would have been next: entry 1 had six frames to go
+        queue.restart(5); // frame 5 would have been next: entry 1 had six frames to go
 
         assertFalse(queue.has(2L), "what ran is forgotten");
         for (int f = 0; f <= 4; f++) {

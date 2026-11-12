@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.core.physics;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.*;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>UE's acceleration mode switched</b> (doc 56 §21.11.2): the spring and damper constants the simulation gets are the same

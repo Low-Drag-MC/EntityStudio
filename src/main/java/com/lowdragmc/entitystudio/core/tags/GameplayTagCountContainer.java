@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.core.tags;
 
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Tags with reference counts — Unreal's {@code FGameplayTagCountContainer} ({@code GameplayEffectTypes.h:1096}), the
@@ -43,14 +42,14 @@ public final class GameplayTagCountContainer {
     }
 
     /** A registration, for removal. */
-    public record Registration(GameplayTag tag, EventType type, Listener listener) {
-    }
+    public record Registration(GameplayTag tag, EventType type, Listener listener) {}
 
     private final Object2IntOpenHashMap<GameplayTag> explicit = new Object2IntOpenHashMap<>();
     /** Every tag with a non-zero count once children are included. */
     private final Object2IntOpenHashMap<GameplayTag> hierarchical = new Object2IntOpenHashMap<>();
     /** Only tags something listens on have an entry; most never do. */
     private final Map<GameplayTag, List<Registration>> listeners = new HashMap<>();
+
     private final List<Registration> anyTagListeners = new ArrayList<>(0);
     /** The explicit tags as a container, kept in step so {@link #explicitTags} does not rebuild. */
     private final GameplayTagContainer explicitView = new GameplayTagContainer();

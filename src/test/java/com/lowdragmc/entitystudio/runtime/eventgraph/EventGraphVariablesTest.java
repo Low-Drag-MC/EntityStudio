@@ -1,5 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.eventgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.skeleton3;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBuilder;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
@@ -9,13 +16,6 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode;
 import com.lowdragmc.kilagraph.graph.exec.VariableStore;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.skeleton3;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
  * The bridge that makes the pose graph's parameter block and KilaGraph's variable store <b>one
@@ -111,8 +111,7 @@ class EventGraphVariablesTest {
         EventGraphVariables.refresh(instance, store, "Speed");
 
         assertEquals(6f, store.getFloat("Speed", -1f), "the named variable was republished");
-        assertEquals(0, store.getInt("Combo", -1),
-                "and nothing else was — the other write is still only in the block");
+        assertEquals(0, store.getInt("Combo", -1), "and nothing else was — the other write is still only in the block");
     }
 
     /** A name the graph does not declare is ignored rather than added to the store. */
@@ -136,7 +135,6 @@ class EventGraphVariablesTest {
         instance.setFloat(slot(instance, "Speed"), 2f);
         EventGraphVariables.seed(instance, store);
         assertEquals(2f, store.getFloat("Speed", -1f));
-        assertInstanceOf(Float.class, store.get("Speed"),
-                "and it still boxes as the width it was declared with");
+        assertInstanceOf(Float.class, store.get("Speed"), "and it still boxes as the width it was declared with");
     }
 }

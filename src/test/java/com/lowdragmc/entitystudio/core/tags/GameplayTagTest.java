@@ -1,10 +1,5 @@
 package com.lowdragmc.entitystudio.core.tags;
 
-import com.mojang.serialization.JsonOps;
-import com.google.gson.JsonPrimitive;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -12,6 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.google.gson.JsonPrimitive;
+import com.mojang.serialization.JsonOps;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /** {@link GameplayTag}: identity, folding, the hierarchy, and Unreal's matching rules. */
 class GameplayTagTest {
@@ -139,8 +139,15 @@ class GameplayTagTest {
         assertEquals(new JsonPrimitive("state.stunned"), encoded);
         assertSame(tag, GameplayTag.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow());
         // a file written when the field was a String reads as the tag, folded
-        assertSame(tag, GameplayTag.CODEC.parse(JsonOps.INSTANCE, new JsonPrimitive("State.Stunned")).getOrThrow());
-        assertTrue(GameplayTag.CODEC.parse(JsonOps.INSTANCE, new JsonPrimitive("bad..name")).isError(),
+        assertSame(
+                tag,
+                GameplayTag.CODEC
+                        .parse(JsonOps.INSTANCE, new JsonPrimitive("State.Stunned"))
+                        .getOrThrow());
+        assertTrue(
+                GameplayTag.CODEC
+                        .parse(JsonOps.INSTANCE, new JsonPrimitive("bad..name"))
+                        .isError(),
                 "a malformed name is a decode error, not NONE");
     }
 

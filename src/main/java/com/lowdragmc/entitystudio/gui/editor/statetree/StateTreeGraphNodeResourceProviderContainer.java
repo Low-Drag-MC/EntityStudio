@@ -12,12 +12,11 @@ import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.util.Tuple;
-
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.Tuple;
 
 /**
  * <b>The Resources panel's page of state tree nodes written as graphs</b>: Add asks which kind first — a task, a condition,
@@ -36,10 +35,12 @@ public class StateTreeGraphNodeResourceProviderContainer extends ResourceProvide
         super(provider);
         this.onDragProvider = path -> new DraggedAsset(provider.getResource(path), path);
         setAddDefault(() -> StateTreeGraphNodeDocument.newPayload(StateTreeNodeTypes.Kind.TASK));
-        setUiSupplier(path -> new UIElement().layout(layout -> {
-            layout.widthPercent(100);
-            layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(ESIcons.STATE_TREE_NODE_BG)));
+        setUiSupplier(path -> new UIElement()
+                .layout(layout -> {
+                    layout.widthPercent(100);
+                    layout.heightPercent(100);
+                })
+                .style(style -> style.backgroundTexture(ESIcons.STATE_TREE_NODE_BG)));
         setOnEdit(this::openForEdit);
     }
 
@@ -53,7 +54,9 @@ public class StateTreeGraphNodeResourceProviderContainer extends ResourceProvide
         }
         var menu = TreeBuilder.Menu.start();
         for (StateTreeNodeTypes.Kind kind : StateTreeNodeTypes.Kind.GRAPH_KINDS) {
-            menu.leaf(StateTreeNodeEditor.kindKey(kind), () -> addNewResource(StateTreeGraphNodeDocument.newPayload(kind)));
+            menu.leaf(
+                    StateTreeNodeEditor.kindKey(kind),
+                    () -> addNewResource(StateTreeGraphNodeDocument.newPayload(kind)));
         }
         editor.openMenu(ui.getLastMouseX(), ui.getLastMouseY(), menu);
     }

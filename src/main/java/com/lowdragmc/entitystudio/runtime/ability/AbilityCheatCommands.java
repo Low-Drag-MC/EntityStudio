@@ -20,6 +20,11 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.TreeSet;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -27,12 +32,6 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
-import java.util.Locale;
-import java.util.TreeSet;
 
 /**
  * The ability system's cheats — Unreal's {@code UAbilitySystemCheatManagerExtension}
@@ -49,13 +48,12 @@ import java.util.TreeSet;
  */
 public final class AbilityCheatCommands {
 
-    private AbilityCheatCommands() {
-    }
+    private AbilityCheatCommands() {}
 
-    private static final SuggestionProvider<CommandSourceStack> ABILITIES = (context, builder) ->
-            SharedSuggestionProvider.suggest(quoted(abilityIds()), builder);
-    private static final SuggestionProvider<CommandSourceStack> EFFECTS = (context, builder) ->
-            SharedSuggestionProvider.suggest(quoted(effectIds()), builder);
+    private static final SuggestionProvider<CommandSourceStack> ABILITIES =
+            (context, builder) -> SharedSuggestionProvider.suggest(quoted(abilityIds()), builder);
+    private static final SuggestionProvider<CommandSourceStack> EFFECTS =
+            (context, builder) -> SharedSuggestionProvider.suggest(quoted(effectIds()), builder);
 
     /** {@code /es ability …}. */
     public static LiteralArgumentBuilder<CommandSourceStack> ability() {
@@ -65,34 +63,41 @@ public final class AbilityCheatCommands {
                                 .executes(AbilityCheatCommands::abilityList)))
                 .then(Commands.literal("grant")
                         .then(Commands.argument("targets", EntityArgument.entities())
-                                .then(Commands.argument("ability", StringArgumentType.string()).suggests(ABILITIES)
+                                .then(Commands.argument("ability", StringArgumentType.string())
+                                        .suggests(ABILITIES)
                                         .executes(AbilityCheatCommands::abilityGrant))))
                 .then(Commands.literal("activate")
                         .then(Commands.argument("targets", EntityArgument.entities())
-                                .then(Commands.argument("ability", StringArgumentType.string()).suggests(ABILITIES)
+                                .then(Commands.argument("ability", StringArgumentType.string())
+                                        .suggests(ABILITIES)
                                         .executes(AbilityCheatCommands::abilityActivate))))
                 .then(Commands.literal("cancel")
                         .then(Commands.argument("targets", EntityArgument.entities())
-                                .then(Commands.argument("ability", StringArgumentType.string()).suggests(ABILITIES)
+                                .then(Commands.argument("ability", StringArgumentType.string())
+                                        .suggests(ABILITIES)
                                         .executes(AbilityCheatCommands::abilityCancel))))
                 .then(Commands.literal("ignorecooldowns")
                         .executes(context -> saySwitches(context.getSource()))
-                        .then(Commands.argument("enabled", BoolArgumentType.bool()).executes(context -> {
-                            AbilitySystemCheats.ignoreCooldowns = BoolArgumentType.getBool(context, "enabled");
-                            return switched(context.getSource());
-                        })))
+                        .then(Commands.argument("enabled", BoolArgumentType.bool())
+                                .executes(context -> {
+                                    AbilitySystemCheats.ignoreCooldowns = BoolArgumentType.getBool(context, "enabled");
+                                    return switched(context.getSource());
+                                })))
                 .then(Commands.literal("ignorecosts")
                         .executes(context -> saySwitches(context.getSource()))
-                        .then(Commands.argument("enabled", BoolArgumentType.bool()).executes(context -> {
-                            AbilitySystemCheats.ignoreCosts = BoolArgumentType.getBool(context, "enabled");
-                            return switched(context.getSource());
-                        })))
+                        .then(Commands.argument("enabled", BoolArgumentType.bool())
+                                .executes(context -> {
+                                    AbilitySystemCheats.ignoreCosts = BoolArgumentType.getBool(context, "enabled");
+                                    return switched(context.getSource());
+                                })))
                 .then(Commands.literal("globalscale")
                         .executes(context -> saySwitches(context.getSource()))
-                        .then(Commands.argument("scale", FloatArgumentType.floatArg(0f, 100f)).executes(context -> {
-                            AbilitySystemCheats.globalAbilityScale = FloatArgumentType.getFloat(context, "scale");
-                            return switched(context.getSource());
-                        })));
+                        .then(Commands.argument("scale", FloatArgumentType.floatArg(0f, 100f))
+                                .executes(context -> {
+                                    AbilitySystemCheats.globalAbilityScale =
+                                            FloatArgumentType.getFloat(context, "scale");
+                                    return switched(context.getSource());
+                                })));
     }
 
     /** {@code /es effect …}. */
@@ -103,14 +108,16 @@ public final class AbilityCheatCommands {
                                 .executes(AbilityCheatCommands::effectList)))
                 .then(Commands.literal("apply")
                         .then(Commands.argument("targets", EntityArgument.entities())
-                                .then(Commands.argument("effect", StringArgumentType.string()).suggests(EFFECTS)
+                                .then(Commands.argument("effect", StringArgumentType.string())
+                                        .suggests(EFFECTS)
                                         .executes(context -> effectApply(context, 1))
                                         .then(Commands.argument("level", IntegerArgumentType.integer(1))
-                                                .executes(context -> effectApply(context,
-                                                        IntegerArgumentType.getInteger(context, "level")))))))
+                                                .executes(context -> effectApply(
+                                                        context, IntegerArgumentType.getInteger(context, "level")))))))
                 .then(Commands.literal("remove")
                         .then(Commands.argument("targets", EntityArgument.entities())
-                                .then(Commands.argument("effect", StringArgumentType.string()).suggests(EFFECTS)
+                                .then(Commands.argument("effect", StringArgumentType.string())
+                                        .suggests(EFFECTS)
                                         .executes(AbilityCheatCommands::effectRemove))));
     }
 
@@ -146,7 +153,8 @@ public final class AbilityCheatCommands {
             List<String> lines = new ArrayList<>();
             lines.add("granted abilities of " + entity.getName().getString() + ":");
             for (AbilitySpec spec : system.abilities()) {
-                lines.add("   " + spec.def().id() + " (" + spec.def().settings().net().executionPolicy() + " - "
+                lines.add("   " + spec.def().id() + " ("
+                        + spec.def().settings().net().executionPolicy() + " - "
                         + spec.def().settings().net().securityPolicy() + ")" + (spec.isActive() ? " **ACTIVE**" : ""));
                 listed++;
             }
@@ -206,15 +214,18 @@ public final class AbilityCheatCommands {
                 GameplayTagContainer tags = GameplayTagContainer.of(tag);
                 List<AbilitySpec> carrying = system.activatableAbilitiesWithAllTags(tags, false);
                 if (carrying.isEmpty()) {
-                    source.sendFailure(Component.literal("the tag '" + tag.name() + "' matched no ability granted to "
-                            + who));
+                    source.sendFailure(
+                            Component.literal("the tag '" + tag.name() + "' matched no ability granted to " + who));
                     continue;
                 }
-                String names = String.join(", ", carrying.stream().map(spec -> spec.def().id()).toList());
+                String names = String.join(
+                        ", ", carrying.stream().map(spec -> spec.def().id()).toList());
                 if (system.tryActivateAbilitiesByTag(tags, true)) {
                     started++;
-                    source.sendSuccess(() -> Component.literal("the tag '" + tag.name() + "' started one of " + names
-                            + " on " + who), true);
+                    source.sendSuccess(
+                            () -> Component.literal(
+                                    "the tag '" + tag.name() + "' started one of " + names + " on " + who),
+                            true);
                 } else {
                     source.sendFailure(Component.literal("the tag '" + tag.name() + "' was to start one of " + names
                             + " on " + who + ", but their tag requirements are not met"));
@@ -225,8 +236,8 @@ public final class AbilityCheatCommands {
             AbilityDef def = id == null ? null : system.resolveAbility(id);
             if (def == null) {
                 // per body, as the grant's: what resolves is each body's library
-                source.sendFailure(Component.literal("could not find a gameplay ability by '" + search + "' for "
-                        + who));
+                source.sendFailure(
+                        Component.literal("could not find a gameplay ability by '" + search + "' for " + who));
                 continue;
             }
             AbilitySpec granted = system.abilityNamed(def.id());
@@ -236,8 +247,8 @@ public final class AbilityCheatCommands {
                     source.sendSuccess(() -> Component.literal("started '" + def.id() + "' on " + who), true);
                 } else {
                     String why = system.whyNotActivate(granted.handle());
-                    source.sendFailure(Component.literal("failed to start '" + def.id() + "' on " + who
-                            + (why == null ? "" : ": " + why)));
+                    source.sendFailure(Component.literal(
+                            "failed to start '" + def.id() + "' on " + who + (why == null ? "" : ": " + why)));
                 }
             } else if (system.grantAbilityAndActivateOnce(def, 1, AbilitySpec.NO_INPUT, null) != 0) {
                 // on no input, as Unreal's grant here is a bare spec of the class (INDEX_NONE)
@@ -261,7 +272,8 @@ public final class AbilityCheatCommands {
                 continue;
             }
             for (AbilitySpec spec : system.abilities()) {
-                if (!spec.isActive() || !spec.def().id().toLowerCase(Locale.ROOT).contains(search)) {
+                if (!spec.isActive()
+                        || !spec.def().id().toLowerCase(Locale.ROOT).contains(search)) {
                     continue;
                 }
                 for (AbilityActivation run : system.activations(spec.handle())) {
@@ -269,8 +281,11 @@ public final class AbilityCheatCommands {
                     run.cancelAbility();
                     if (run.hasEnded()) {
                         cancelled++;
-                        source.sendSuccess(() -> Component.literal("cancelled '" + spec.def().id() + "' on "
-                                + entity.getName().getString()), true);
+                        source.sendSuccess(
+                                () -> Component.literal(
+                                        "cancelled '" + spec.def().id() + "' on "
+                                                + entity.getName().getString()),
+                                true);
                     }
                 }
             }
@@ -307,7 +322,8 @@ public final class AbilityCheatCommands {
      * Unreal's {@code EffectApply} ({@code :446-486}): from the body itself — its instigator and causer, from where it
      * stands — at {@code level}.
      */
-    private static int effectApply(CommandContext<CommandSourceStack> context, int level) throws CommandSyntaxException {
+    private static int effectApply(CommandContext<CommandSourceStack> context, int level)
+            throws CommandSyntaxException {
         String search = StringArgumentType.getString(context, "effect");
         CommandSourceStack source = context.getSource();
         String id = fuzzyFind(search, effectIds());
@@ -318,8 +334,10 @@ public final class AbilityCheatCommands {
         int applied = 0;
         for (Entity entity : EntityArgument.getEntities(context, "targets")) {
             AbilitySystemComponent system = systemOf(source, entity);
-            EffectDef def = system == null || system.owner() == null || system.owner().tree() == null ? null
-                    : system.owner().tree().assets().get(ESAssetKinds.EFFECT, id);
+            EffectDef def =
+                    system == null || system.owner() == null || system.owner().tree() == null
+                            ? null
+                            : system.owner().tree().assets().get(ESAssetKinds.EFFECT, id);
             if (system == null) {
                 continue;
             }
@@ -332,8 +350,8 @@ public final class AbilityCheatCommands {
             int handle = system.applyEffect(system.makeOutgoingSpec(def, level, from), entity.getId());
             if (handle > 0) {
                 applied++;
-                source.sendSuccess(() -> Component.literal("applied '" + def.id() + "' to " + who + " [" + handle + "]"),
-                        true);
+                source.sendSuccess(
+                        () -> Component.literal("applied '" + def.id() + "' to " + who + " [" + handle + "]"), true);
             } else if (handle == 0) {
                 applied++;
                 source.sendSuccess(() -> Component.literal("executed (instant) '" + def.id() + "' on " + who), true);
@@ -369,12 +387,16 @@ public final class AbilityCheatCommands {
                 if (effect.isRemoved()) {
                     continue;
                 }
-                boolean match = handleWanted > 0 ? effect.handle() == handleWanted
+                boolean match = handleWanted > 0
+                        ? effect.handle() == handleWanted
                         : effect.def().id().toLowerCase(Locale.ROOT).contains(text);
                 if (match && system.removeActiveGameplayEffect(effect.handle())) {
                     removed++;
-                    source.sendSuccess(() -> Component.literal("removed [" + effect.handle() + "] " + effect.def().id()
-                            + " from " + entity.getName().getString()), true);
+                    source.sendSuccess(
+                            () -> Component.literal("removed [" + effect.handle() + "] "
+                                    + effect.def().id() + " from "
+                                    + entity.getName().getString()),
+                            true);
                 }
             }
         }
@@ -419,8 +441,9 @@ public final class AbilityCheatCommands {
         String best = null;
         for (String name : names) {
             if (name.toLowerCase(Locale.ROOT).contains(wanted)
-                    && (best == null || name.length() < best.length()
-                    || (name.length() == best.length() && name.compareTo(best) < 0))) {
+                    && (best == null
+                            || name.length() < best.length()
+                            || (name.length() == best.length() && name.compareTo(best) < 0))) {
                 best = name;
             }
         }

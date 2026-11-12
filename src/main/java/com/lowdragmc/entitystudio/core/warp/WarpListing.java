@@ -18,8 +18,7 @@ import java.util.Locale;
  */
 public final class WarpListing {
 
-    private WarpListing() {
-    }
+    private WarpListing() {}
 
     /** A target: {@code name@(x, y, z) yaw y}, what it follows, and any pause on it. */
     public static String target(WarpTarget target) {
@@ -39,7 +38,8 @@ public final class WarpListing {
         if (!target.isFollowing()) {
             return target(target);
         }
-        StringBuilder text = new StringBuilder(target.name()).append(" following #").append(target.entityId());
+        StringBuilder text =
+                new StringBuilder(target.name()).append(" following #").append(target.entityId());
         if (!target.bone().isEmpty()) {
             text.append('/').append(target.bone());
         }

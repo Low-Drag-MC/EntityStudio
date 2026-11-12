@@ -1,15 +1,14 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.List;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The order of an object's components is authored, and four things read it.</b>
@@ -35,7 +34,7 @@ class ComponentOrderTest {
 
     @BeforeAll
     static void registerTypes() {
-        HeadlessAccessors.registerAll();   // a save writes ESComponent.enabled
+        HeadlessAccessors.registerAll(); // a save writes ESComponent.enabled
 
         // same tickOrder on purpose: what is being measured is that the stable sort leaves them in
         // the order the object holds them
@@ -77,7 +76,8 @@ class ComponentOrderTest {
         assertTrue(object.setComponentIndex(first, 99), "clamped to the end, which is a move");
         assertEquals(List.of("order_b", "order_c", "order_a"), order(object));
 
-        assertFalse(object.setComponentIndex(new Ordered("order_a"), 0),
+        assertFalse(
+                object.setComponentIndex(new Ordered("order_a"), 0),
                 "a component this object does not hold cannot be moved on it");
     }
 
@@ -93,7 +93,9 @@ class ComponentOrderTest {
 
         object.setComponentIndex(last, 0);
 
-        assertSame(last, object.getComponent(Ordered.class),
+        assertSame(
+                last,
+                object.getComponent(Ordered.class),
                 "the lookup follows the order, which is the point of being able to change it");
     }
 
@@ -106,7 +108,9 @@ class ComponentOrderTest {
 
         object.setComponentIndex(object.components().get(2), 0);
 
-        assertEquals(List.of("order_c", "order_a", "order_b"), ticked(object),
+        assertEquals(
+                List.of("order_c", "order_a", "order_b"),
+                ticked(object),
                 "the flat list is rebuilt from the object's order");
     }
 
@@ -116,7 +120,9 @@ class ComponentOrderTest {
         ESObject object = withThree();
         object.addComponent(new Ordered("order_early"));
 
-        assertEquals(List.of("order_early", "order_a", "order_b", "order_c"), ticked(object),
+        assertEquals(
+                List.of("order_early", "order_a", "order_b", "order_c"),
+                ticked(object),
                 "declared MOVEMENT runs before three DEFAULTs whatever order they sit in");
     }
 
@@ -132,8 +138,7 @@ class ComponentOrderTest {
 
         object.setComponentIndex(object.components().get(2), 0);
 
-        assertTrue(object.structureEpoch() != before,
-                "the ticking list and the state slots rebuild from this");
+        assertTrue(object.structureEpoch() != before, "the ticking list and the state slots rebuild from this");
     }
 
     @Test
@@ -172,7 +177,6 @@ class ComponentOrderTest {
 
         /** Overridden so it takes part in the tick pass at all — see ESComponent.participatesInTick. */
         @Override
-        public void updateTick(float deltaSeconds) {
-        }
+        public void updateTick(float deltaSeconds) {}
     }
 }

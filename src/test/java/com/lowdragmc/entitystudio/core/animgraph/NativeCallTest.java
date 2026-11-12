@@ -1,21 +1,5 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
-import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
-import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
-import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
-import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunction;
-import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunctions;
-import com.lowdragmc.entitystudio.core.animgraph.expr.NativeMath;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
-import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import org.jetbrains.annotations.Nullable;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
-import java.util.Arrays;
-import java.util.function.BiConsumer;
-
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.GB;
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.clipBody;
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.compileOk;
@@ -26,6 +10,21 @@ import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.skeleton3;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
+import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
+import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
+import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunction;
+import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunctions;
+import com.lowdragmc.entitystudio.core.animgraph.expr.NativeMath;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import java.util.Arrays;
+import java.util.function.BiConsumer;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Calling native functions — how the node library grows without the instruction set growing.
@@ -91,7 +90,7 @@ class NativeCallTest {
 
         @Override
         public int[] argWidths() {
-            return new int[]{width};
+            return new int[] {width};
         }
 
         @Override
@@ -137,11 +136,14 @@ class NativeCallTest {
 
     /** {@code alpha ← probe(function(args))} — the probe records the call's whole result. */
     private static IRGraph probedCallHost(GB g, BiConsumer<GB, IRNode> wireArgs, String function) {
-        return callHost(g, (gb, probeCall) -> {
-            IRNode call = gb.add(NodeTypeIds.EXPR_CALL, opts("fn", function));
-            wireArgs.accept(gb, call);
-            gb.wire(call, "out", probeCall, "arg0");
-        }, Probe.NAME);
+        return callHost(
+                g,
+                (gb, probeCall) -> {
+                    IRNode call = gb.add(NodeTypeIds.EXPR_CALL, opts("fn", function));
+                    wireArgs.accept(gb, call);
+                    gb.wire(call, "out", probeCall, "arg0");
+                },
+                Probe.NAME);
     }
 
     /**
@@ -180,8 +182,8 @@ class NativeCallTest {
     }
 
     private static AnimGraphInstance instance(IRGraph ir) {
-        return AnimGraphBinding.bind(compileOk(ir), skeleton3(),
-                resolver(constX(CLIP, "spine", 1f, 1f, true))).newInstance();
+        return AnimGraphBinding.bind(compileOk(ir), skeleton3(), resolver(constX(CLIP, "spine", 1f, 1f, true)))
+                .newInstance();
     }
 
     private static void setVector(AnimGraphInstance inst, String name, float x, float y, float z) {
@@ -196,11 +198,14 @@ class NativeCallTest {
     @Test
     void scalarArgumentsAreGatheredInOrder() {
         Probe probe = probe(1);
-        IRGraph ir = probedCallHost(new GB(IRGraph.ANIMGRAPH), (g, call) -> {
-            g.wire(g.add(NodeTypeIds.EXPR_ADD, opts("pin.a", 10f, "pin.b", 0f)), "out", call, "arg0");
-            g.wire(g.add(NodeTypeIds.EXPR_ADD, opts("pin.a", 20f, "pin.b", 0f)), "out", call, "arg1");
-            g.wire(g.add(NodeTypeIds.EXPR_ADD, opts("pin.a", 0.5f, "pin.b", 0f)), "out", call, "arg2");
-        }, "es.lerp");
+        IRGraph ir = probedCallHost(
+                new GB(IRGraph.ANIMGRAPH),
+                (g, call) -> {
+                    g.wire(g.add(NodeTypeIds.EXPR_ADD, opts("pin.a", 10f, "pin.b", 0f)), "out", call, "arg0");
+                    g.wire(g.add(NodeTypeIds.EXPR_ADD, opts("pin.a", 20f, "pin.b", 0f)), "out", call, "arg1");
+                    g.wire(g.add(NodeTypeIds.EXPR_ADD, opts("pin.a", 0.5f, "pin.b", 0f)), "out", call, "arg2");
+                },
+                "es.lerp");
 
         instance(ir).update(0.05f);
         // 15 only if the three arrive in order: swapping any two gives 12.5, 15 the other way, or 10
@@ -214,10 +219,13 @@ class NativeCallTest {
         g.var("a", VarType.VECTOR, 0f);
         g.var("b", VarType.VECTOR, 0f);
         Probe probe = probe(1);
-        IRGraph ir = probedCallHost(g, (gb, call) -> {
-            gb.wire(gb.add(NodeTypeIds.VAR_GET, opts("var", "a")), "out", call, "arg0");
-            gb.wire(gb.add(NodeTypeIds.VAR_GET, opts("var", "b")), "out", call, "arg1");
-        }, "es.distance");
+        IRGraph ir = probedCallHost(
+                g,
+                (gb, call) -> {
+                    gb.wire(gb.add(NodeTypeIds.VAR_GET, opts("var", "a")), "out", call, "arg0");
+                    gb.wire(gb.add(NodeTypeIds.VAR_GET, opts("var", "b")), "out", call, "arg1");
+                },
+                "es.distance");
 
         AnimGraphInstance inst = instance(ir);
         // neither operand is the origin, and neither is zero anywhere: a gather that lays the
@@ -225,7 +233,7 @@ class NativeCallTest {
         setVector(inst, "a", 1f, 2f, 3f);
         setVector(inst, "b", 4f, 2f, 7f);
         inst.update(0.05f);
-        assertEquals(5f, probe.captured[0], EPS);   // (-3, 0, -4)
+        assertEquals(5f, probe.captured[0], EPS); // (-3, 0, -4)
     }
 
     /** A function may return a vector; all three components must survive the call. */
@@ -235,10 +243,13 @@ class NativeCallTest {
         g.var("a", VarType.VECTOR, 0f);
         g.var("b", VarType.VECTOR, 0f);
         Probe probe = probe(3);
-        IRGraph ir = probedCallHost(g, (gb, call) -> {
-            gb.wire(gb.add(NodeTypeIds.VAR_GET, opts("var", "a")), "out", call, "arg0");
-            gb.wire(gb.add(NodeTypeIds.VAR_GET, opts("var", "b")), "out", call, "arg1");
-        }, "es.cross");
+        IRGraph ir = probedCallHost(
+                g,
+                (gb, call) -> {
+                    gb.wire(gb.add(NodeTypeIds.VAR_GET, opts("var", "a")), "out", call, "arg0");
+                    gb.wire(gb.add(NodeTypeIds.VAR_GET, opts("var", "b")), "out", call, "arg1");
+                },
+                "es.cross");
 
         AnimGraphInstance inst = instance(ir);
         // NOT the textbook x cross y = z: that answers (0, 0, 1), and two of the three assertions
@@ -248,9 +259,9 @@ class NativeCallTest {
         setVector(inst, "b", 4f, 5f, 7f);
         inst.update(0.05f);
 
-        assertEquals(-1f, probe.captured[0], EPS);  // 2*7 - 3*5
-        assertEquals(5f, probe.captured[1], EPS);   // 3*4 - 1*7
-        assertEquals(-3f, probe.captured[2], EPS);  // 1*5 - 2*4
+        assertEquals(-1f, probe.captured[0], EPS); // 2*7 - 3*5
+        assertEquals(5f, probe.captured[1], EPS); // 3*4 - 1*7
+        assertEquals(-3f, probe.captured[2], EPS); // 1*5 - 2*4
     }
 
     // ---- the host seam ----
@@ -284,8 +295,7 @@ class NativeCallTest {
         });
 
         Probe probe = probe(1);
-        IRGraph ir = probedCallHost(new GB(IRGraph.ANIMGRAPH), (g, call) -> {
-        }, "test.host_value");
+        IRGraph ir = probedCallHost(new GB(IRGraph.ANIMGRAPH), (g, call) -> {}, "test.host_value");
 
         AnimGraphInstance inst = instance(ir);
 
@@ -302,8 +312,7 @@ class NativeCallTest {
 
     @Test
     void anUnknownFunctionIsACompileErrorThatNamesWhatExists() {
-        IRGraph ir = callHost(new GB(IRGraph.ANIMGRAPH), (g, call) -> {
-        }, "es.does_not_exist");
+        IRGraph ir = callHost(new GB(IRGraph.ANIMGRAPH), (g, call) -> {}, "es.does_not_exist");
 
         CompileResult result = AnimGraphCompiler.compile(ir);
         assertFalse(result.success());
@@ -348,12 +357,12 @@ class NativeCallTest {
             }
         });
 
-        IRGraph ir = callHost(new GB(IRGraph.ANIMGRAPH), (g, call) -> {
-        }, "test.impure");
+        IRGraph ir = callHost(new GB(IRGraph.ANIMGRAPH), (g, call) -> {}, "test.impure");
 
         CompileResult result = AnimGraphCompiler.compile(ir);
         assertFalse(result.success());
-        assertTrue(result.report().messages().toString().contains("side effects"),
+        assertTrue(
+                result.report().messages().toString().contains("side effects"),
                 result.report().messages().toString());
     }
 
@@ -364,14 +373,17 @@ class NativeCallTest {
         root.var("a", VarType.VECTOR, 0f);
         root.var("b", VarType.VECTOR, 0f);
         Probe probe = probe(1);
-        IRGraph ir = ruleHost(root, (g, call) -> {
-            g.wire(g.add(NodeTypeIds.VAR_GET, opts("var", "a")), "out", call, "arg0");
-            g.wire(g.add(NodeTypeIds.VAR_GET, opts("var", "b")), "out", call, "arg1");
-        }, "es.yaw_between");
+        IRGraph ir = ruleHost(
+                root,
+                (g, call) -> {
+                    g.wire(g.add(NodeTypeIds.VAR_GET, opts("var", "a")), "out", call, "arg0");
+                    g.wire(g.add(NodeTypeIds.VAR_GET, opts("var", "b")), "out", call, "arg1");
+                },
+                "es.yaw_between");
 
         AnimGraphInstance inst = instance(ir);
-        setVector(inst, "a", 0f, 0f, 1f);    // facing +Z
-        setVector(inst, "b", 1f, 0f, 0f);    // moving +X
+        setVector(inst, "a", 0f, 0f, 1f); // facing +Z
+        setVector(inst, "b", 1f, 0f, 0f); // moving +X
         inst.update(0.05f);
         assertEquals(-90f, probe.captured[0], 1e-3f);
     }
@@ -412,12 +424,14 @@ class NativeCallTest {
         });
 
         Probe probe = probe(1);
-        IRGraph ir = probedCallHost(new GB(IRGraph.ANIMGRAPH), (g, call) -> {
-        }, "test.explodes");
+        IRGraph ir = probedCallHost(new GB(IRGraph.ANIMGRAPH), (g, call) -> {}, "test.explodes");
 
         AnimGraphInstance inst = instance(ir);
-        inst.update(0.05f);   // must not throw
-        assertEquals(0f, probe.captured[0], EPS,
+        inst.update(0.05f); // must not throw
+        assertEquals(
+                0f,
+                probe.captured[0],
+                EPS,
                 "a failed call reads zero, not the half-written 7 it managed before throwing");
         assertTrue(NativeFunctions.isDisabled("test.explodes"));
 

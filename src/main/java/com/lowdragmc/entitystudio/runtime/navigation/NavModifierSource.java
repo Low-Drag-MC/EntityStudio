@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.navigation;
 
 import com.lowdragmc.entitystudio.core.navigation.NavModifier;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.function.BooleanSupplier;
-import java.util.function.Supplier;
 
 /**
  * <b>Something whose navigation modifier goes where it goes</b> (doc 60 §3.1) — a {@code nav_modifier} on a body, a

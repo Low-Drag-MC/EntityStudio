@@ -2,23 +2,6 @@ package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Vec3i;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.material.Fluid;
-import net.minecraft.world.level.material.Fluids;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.fluids.FluidStack;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -57,6 +40,22 @@ import java.util.concurrent.PriorityBlockingQueue;
 import java.util.function.BiPredicate;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.fluids.FluidStack;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Copying node data by value</b> — what Unreal's struct copy constructors do for instance data, parameters and bindings
@@ -71,9 +70,11 @@ public final class StateTreeStructs {
     private static final Map<Class<?>, List<Field>> FIELDS = new ConcurrentHashMap<>();
     /** {@link #registerCopier}'s copiers, tried before any other rule; the latest registered that fits wins. */
     private static final List<Map.Entry<Class<?>, UnaryOperator<Object>>> COPIERS = new CopyOnWriteArrayList<>();
+
     private static final Map<Class<?>, Optional<UnaryOperator<Object>>> COPIER_CACHE = new ConcurrentHashMap<>();
     /** {@link #registerIdentical}'s tests, tried before {@code equals}; the latest registered that fits wins. */
-    private static final List<Map.Entry<Class<?>, BiPredicate<Object, Object>>> IDENTICAL = new CopyOnWriteArrayList<>();
+    private static final List<Map.Entry<Class<?>, BiPredicate<Object, Object>>> IDENTICAL =
+            new CopyOnWriteArrayList<>();
     /** Classes a binding copies as references to objects — Unreal's object pointers ({@link #registerObjectType}). */
     private static final Set<Class<?>> OBJECT_TYPES = ConcurrentHashMap.newKeySet();
     /** JOML's copy constructors, by class. */
@@ -85,8 +86,7 @@ public final class StateTreeStructs {
         registerCopier(GameplayTagContainer.class, GameplayTagContainer::copy);
     }
 
-    private StateTreeStructs() {
-    }
+    private StateTreeStructs() {}
 
     /**
      * <b>Teaches the copy a value class</b> — a class (or interface) whose objects a state tree must copy rather than share,
@@ -111,14 +111,16 @@ public final class StateTreeStructs {
 
     @Nullable
     private static UnaryOperator<Object> copierFor(Class<?> type) {
-        return COPIER_CACHE.computeIfAbsent(type, t -> {
-            for (int i = COPIERS.size() - 1; i >= 0; i--) {
-                if (COPIERS.get(i).getKey().isAssignableFrom(t)) {
-                    return Optional.of(COPIERS.get(i).getValue());
-                }
-            }
-            return Optional.empty();
-        }).orElse(null);
+        return COPIER_CACHE
+                .computeIfAbsent(type, t -> {
+                    for (int i = COPIERS.size() - 1; i >= 0; i--) {
+                        if (COPIERS.get(i).getKey().isAssignableFrom(t)) {
+                            return Optional.of(COPIERS.get(i).getValue());
+                        }
+                    }
+                    return Optional.empty();
+                })
+                .orElse(null);
     }
 
     /**
@@ -152,7 +154,8 @@ public final class StateTreeStructs {
         if (type == null) {
             return false;
         }
-        return type.isAnnotationPresent(StateTreeStruct.class) || type == StateTreePropertyBag.class
+        return type.isAnnotationPresent(StateTreeStruct.class)
+                || type == StateTreePropertyBag.class
                 || jomlCopyConstructor(type) != null;
     }
 
@@ -167,15 +170,19 @@ public final class StateTreeStructs {
         if (type.isInterface() || !type.getPackageName().equals("org.joml")) {
             return null;
         }
-        return JOML_COPY.computeIfAbsent(type, t -> {
-            for (Constructor<?> constructor : t.getConstructors()) {
-                Class<?>[] parameters = constructor.getParameterTypes();
-                if (parameters.length == 1 && !parameters[0].isPrimitive() && parameters[0].isAssignableFrom(t)) {
-                    return Optional.of(constructor);
-                }
-            }
-            return Optional.empty();
-        }).orElse(null);
+        return JOML_COPY
+                .computeIfAbsent(type, t -> {
+                    for (Constructor<?> constructor : t.getConstructors()) {
+                        Class<?>[] parameters = constructor.getParameterTypes();
+                        if (parameters.length == 1
+                                && !parameters[0].isPrimitive()
+                                && parameters[0].isAssignableFrom(t)) {
+                            return Optional.of(constructor);
+                        }
+                    }
+                    return Optional.empty();
+                })
+                .orElse(null);
     }
 
     /** A new default object of an instance-data or struct class. */
@@ -185,7 +192,8 @@ public final class StateTreeStructs {
             constructor.setAccessible(true);
             return constructor.newInstance();
         } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("a state tree data class needs a no-argument constructor: " + type.getName(), e);
+            throw new IllegalStateException(
+                    "a state tree data class needs a no-argument constructor: " + type.getName(), e);
         }
     }
 
@@ -321,10 +329,14 @@ public final class StateTreeStructs {
             try {
                 field.set(copy, fieldCopy);
             } catch (IllegalAccessException | IllegalArgumentException e) {
-                throw new IllegalStateException("a state tree cannot copy field '" + field.getName() + "' of "
-                        + type.getName() + ": its " + field.getType().getName() + " came out as "
-                        + (fieldCopy == null ? "null" : "a " + fieldCopy.getClass().getName())
-                        + " — register a copier (StateTreeStructs.registerCopier)", e);
+                throw new IllegalStateException(
+                        "a state tree cannot copy field '" + field.getName() + "' of "
+                                + type.getName() + ": its " + field.getType().getName() + " came out as "
+                                + (fieldCopy == null
+                                        ? "null"
+                                        : "a " + fieldCopy.getClass().getName())
+                                + " — register a copier (StateTreeStructs.registerCopier)",
+                        e);
             }
         }
         return copy;
@@ -366,7 +378,8 @@ public final class StateTreeStructs {
         if (collection instanceof PriorityQueue<?> queue) {
             return new PriorityQueue<>((Comparator<Object>) queue.comparator());
         }
-        Supplier<Collection<Object>> fallback = collection instanceof List<?> ? ArrayList::new
+        Supplier<Collection<Object>> fallback = collection instanceof List<?>
+                ? ArrayList::new
                 : collection instanceof Set<?> ? LinkedHashSet::new : LinkedList::new;
         return newLike(collection, fallback);
     }
@@ -606,8 +619,13 @@ public final class StateTreeStructs {
     /** Unreal's {@code IsNumericType}: a bool or a number. */
     public static boolean isNumber(Class<?> type) {
         Class<?> boxed = box(type);
-        return boxed == Boolean.class || boxed == Byte.class || boxed == Short.class || boxed == Integer.class
-                || boxed == Long.class || boxed == Float.class || boxed == Double.class;
+        return boxed == Boolean.class
+                || boxed == Byte.class
+                || boxed == Short.class
+                || boxed == Integer.class
+                || boxed == Long.class
+                || boxed == Float.class
+                || boxed == Double.class;
     }
 
     /**
@@ -620,9 +638,11 @@ public final class StateTreeStructs {
             double d = value instanceof Boolean b ? (b ? 1 : 0) : ((Number) value).doubleValue();
             return target == Float.class ? (Object) (float) d : (Object) d;
         }
-        long l = value instanceof Boolean b ? (b ? 1 : 0)
-                : value instanceof Float || value instanceof Double ? (long) ((Number) value).doubleValue()
-                : ((Number) value).longValue();
+        long l = value instanceof Boolean b
+                ? (b ? 1 : 0)
+                : value instanceof Float || value instanceof Double
+                        ? (long) ((Number) value).doubleValue()
+                        : ((Number) value).longValue();
         if (target == Boolean.class) {
             return l != 0;
         }

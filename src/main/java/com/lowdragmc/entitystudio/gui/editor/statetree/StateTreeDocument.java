@@ -12,9 +12,6 @@ import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponentSchema;
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -22,6 +19,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>An {@code es_state_tree} while an author edits it</b> — the edited tree (Unreal's {@code UStateTreeEditorData}) with the
@@ -52,6 +51,7 @@ public final class StateTreeDocument {
     /** The asset's reference, null for a tree no asset holds. */
     @Nullable
     private String ref;
+
     private StateTreeEditorData data;
     private int version;
     private int compiledVersion = Integer.MIN_VALUE;
@@ -59,6 +59,7 @@ public final class StateTreeDocument {
     /** What the last compile made, null when it failed — Unreal's asset holds its last compiled data the same way. */
     @Nullable
     private StateTree compiled;
+
     private List<StateTreeCompilerLog.Message> messages = List.of();
     private final LinkedHashSet<UUID> selection = new LinkedHashSet<>();
     private final List<Runnable> changeListeners = new ArrayList<>();
@@ -190,7 +191,8 @@ public final class StateTreeDocument {
         StateTreeCompilerLog log = new StateTreeCompilerLog();
         StateTree tree;
         try {
-            // validated first, as Unreal's compile is (StateTreeCompilerManager.cpp:348) and the game's: a tree it links
+            // validated first, as Unreal's compile is (StateTreeCompilerManager.cpp:348) and the game's: a tree it
+            // links
             // saved a moment ago, not yet followed here, is read as it is now
             StateTreeEditorData compiling = read(toPayload());
             StateTreeEditorValidation.validate(compiling);

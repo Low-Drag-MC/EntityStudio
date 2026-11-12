@@ -35,6 +35,8 @@ public final class SkeletalControlAlpha extends AlphaSettings {
      * for every tier. See the class note for what a tier is here.
      */
     @Configurable(name = "es.skeletal_control.lod_threshold", tips = "es.skeletal_control.lod_threshold.tips")
-    @ConfigNumber(range = {-1, 8}, wheel = 1)
+    @ConfigNumber(
+            range = {-1, 8},
+            wheel = 1)
     public int lodThreshold = -1;
 }

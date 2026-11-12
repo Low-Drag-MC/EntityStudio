@@ -13,6 +13,7 @@ public final class StateTreeEditorColor {
     public static final UUID DEFAULT_ID = new UUID(0L, 0L);
     /** Unreal's default state colour, (31, 151, 167) ({@code StateTreeEditorData.cpp:81-96}). */
     public static final int DEFAULT_RGB = 0x1F97A7;
+
     public static final String DEFAULT_NAME = "Default Color";
 
     public UUID id;
@@ -33,7 +34,9 @@ public final class StateTreeEditorColor {
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof StateTreeEditorColor other && id.equals(other.id) && name.equals(other.name)
+        return o instanceof StateTreeEditorColor other
+                && id.equals(other.id)
+                && name.equals(other.name)
                 && rgb == other.rgb;
     }
 

@@ -7,14 +7,13 @@ import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShaderInstance;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
-
-import java.util.function.Consumer;
 
 /**
  * One render type's meshes kept on the GPU, each drawn under a model matrix of its own: the type's state and shader set up
@@ -33,7 +32,11 @@ public final class ModelPass {
         this.type = type;
         this.shader = shader;
         view = new Matrix4f(RenderSystem.getModelViewMatrix());
-        shader.setDefaultUniforms(type.mode(), view, RenderSystem.getProjectionMatrix(), Minecraft.getInstance().getWindow());
+        shader.setDefaultUniforms(
+                type.mode(),
+                view,
+                RenderSystem.getProjectionMatrix(),
+                Minecraft.getInstance().getWindow());
         shader.apply();
     }
 
@@ -55,8 +58,8 @@ public final class ModelPass {
         shader.MODEL_VIEW_MATRIX.set(modelView);
         shader.MODEL_VIEW_MATRIX.upload();
         if (shader.COLOR_MODULATOR != null) {
-            shader.COLOR_MODULATOR.set((argb >> 16 & 0xFF) / 255f, (argb >> 8 & 0xFF) / 255f, (argb & 0xFF) / 255f,
-                    (argb >>> 24) / 255f);
+            shader.COLOR_MODULATOR.set(
+                    (argb >> 16 & 0xFF) / 255f, (argb >> 8 & 0xFF) / 255f, (argb & 0xFF) / 255f, (argb >>> 24) / 255f);
             shader.COLOR_MODULATOR.upload();
         }
         mesh.bind();

@@ -1,14 +1,14 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>What counts as an impact, and which way it came from.</b>
@@ -38,8 +38,8 @@ class ImpactRecorderTest {
         return state;
     }
 
-    private static MovementImpact sweep(ImpactRecorder recorder, MoveExecutor world, MoveState state,
-                                        boolean grounded, Vector3f asked) {
+    private static MovementImpact sweep(
+            ImpactRecorder recorder, MoveExecutor world, MoveState state, boolean grounded, Vector3f asked) {
         MoveExecutor wrapped = recorder.begin(world, state, DT, grounded);
         wrapped.sweep(asked, new MoveExecutor.SweepResult());
         return recorder.hasImpact() ? recorder.impact() : null;
@@ -49,8 +49,8 @@ class ImpactRecorderTest {
     @Test
     void aWallReportsTheFaceThatStoppedIt() {
         ImpactRecorder recorder = new ImpactRecorder();
-        MovementImpact impact = sweep(recorder, allowing(new Vector3f(0f, 0f, 0f), true, false),
-                state(), true, new Vector3f(0.2f, 0f, 0f));
+        MovementImpact impact = sweep(
+                recorder, allowing(new Vector3f(0f, 0f, 0f), true, false), state(), true, new Vector3f(0.2f, 0f, 0f));
 
         assertTrue(impact != null, "running into a wall is an impact");
         assertEquals(-1f, impact.normal().x, 1e-4f, "the face points back at the body");
@@ -65,8 +65,8 @@ class ImpactRecorderTest {
     @Test
     void aCornerGivesTheDiagonal() {
         ImpactRecorder recorder = new ImpactRecorder();
-        MovementImpact impact = sweep(recorder, allowing(new Vector3f(), true, false),
-                state(), true, new Vector3f(0.2f, 0f, -0.2f));
+        MovementImpact impact =
+                sweep(recorder, allowing(new Vector3f(), true, false), state(), true, new Vector3f(0.2f, 0f, -0.2f));
 
         assertTrue(impact != null);
         assertEquals(-0.7071f, impact.normal().x, 1e-3f);
@@ -84,8 +84,8 @@ class ImpactRecorderTest {
     @Test
     void standingOnTheGroundIsNotAnImpact() {
         ImpactRecorder recorder = new ImpactRecorder();
-        MovementImpact impact = sweep(recorder, allowing(new Vector3f(), false, true),
-                state(), true, new Vector3f(0f, -0.08f, 0f));
+        MovementImpact impact =
+                sweep(recorder, allowing(new Vector3f(), false, true), state(), true, new Vector3f(0f, -0.08f, 0f));
 
         assertTrue(impact == null, "the floor a body is already standing on is not news");
     }
@@ -102,13 +102,15 @@ class ImpactRecorderTest {
     @Test
     void aGroundedBodyStillReportsAWall() {
         ImpactRecorder recorder = new ImpactRecorder();
-        MovementImpact impact = sweep(recorder,
-                allowing(new Vector3f(), true, true),
-                state(), true, new Vector3f(0.2f, -0.08f, 0f));
+        MovementImpact impact =
+                sweep(recorder, allowing(new Vector3f(), true, true), state(), true, new Vector3f(0.2f, -0.08f, 0f));
 
         assertTrue(impact != null);
         assertEquals(-1f, impact.normal().x, 1e-4f);
-        assertEquals(0f, impact.normal().y, 1e-4f,
+        assertEquals(
+                0f,
+                impact.normal().y,
+                1e-4f,
                 "and the floor it is standing on does not tilt the wall's normal upwards");
         assertEquals(0.2f / DT, impact.lostSpeed(), 1e-3f, "nor inflate what the wall cost");
     }
@@ -117,8 +119,12 @@ class ImpactRecorderTest {
     @Test
     void landingIsReportedAndSaysSo() {
         ImpactRecorder recorder = new ImpactRecorder();
-        MovementImpact impact = sweep(recorder, allowing(new Vector3f(0f, -0.1f, 0f), false, true),
-                state(), false, new Vector3f(0f, -1.2f, 0f));
+        MovementImpact impact = sweep(
+                recorder,
+                allowing(new Vector3f(0f, -0.1f, 0f), false, true),
+                state(),
+                false,
+                new Vector3f(0f, -1.2f, 0f));
 
         assertTrue(impact != null, "hitting the ground after a fall is an impact");
         assertTrue(impact.landing());
@@ -131,8 +137,12 @@ class ImpactRecorderTest {
     void aBrushIsBelowTheThreshold() {
         ImpactRecorder recorder = new ImpactRecorder();
         float brush = ImpactRecorder.MIN_LOST_SPEED * DT * 0.5f;
-        MovementImpact impact = sweep(recorder, allowing(new Vector3f(0.2f - brush, 0f, 0f), true, false),
-                state(), true, new Vector3f(0.2f, 0f, 0f));
+        MovementImpact impact = sweep(
+                recorder,
+                allowing(new Vector3f(0.2f - brush, 0f, 0f), true, false),
+                state(),
+                true,
+                new Vector3f(0.2f, 0f, 0f));
 
         assertTrue(impact == null, "a hair of travel lost to a corner is not a collision");
     }
@@ -141,8 +151,8 @@ class ImpactRecorderTest {
     @Test
     void aFlagWithNothingTakenIsNotAnImpact() {
         ImpactRecorder recorder = new ImpactRecorder();
-        MovementImpact impact = sweep(recorder, allowing(new Vector3f(0.2f, 0f, 0f), true, false),
-                state(), true, new Vector3f(0.2f, 0f, 0f));
+        MovementImpact impact = sweep(
+                recorder, allowing(new Vector3f(0.2f, 0f, 0f), true, false), state(), true, new Vector3f(0.2f, 0f, 0f));
 
         assertTrue(impact == null, "vanilla flags a touch that cost nothing; an author wants the cost");
     }
@@ -158,11 +168,14 @@ class ImpactRecorderTest {
         // one world that refuses everything, armed once: the two sweeps differ in what they ASK
         MoveExecutor wrapped = recorder.begin(allowing(new Vector3f(), true, false), state(), DT, true);
 
-        wrapped.sweep(new Vector3f(0.4f, 0f, 0f), out);    // ran into a wall
-        wrapped.sweep(new Vector3f(0.05f, 0f, 0f), out);   // and then leaned on it
+        wrapped.sweep(new Vector3f(0.4f, 0f, 0f), out); // ran into a wall
+        wrapped.sweep(new Vector3f(0.05f, 0f, 0f), out); // and then leaned on it
 
         assertTrue(recorder.hasImpact());
-        assertEquals(0.4f / DT, recorder.impact().lostSpeed(), 1e-3f,
+        assertEquals(
+                0.4f / DT,
+                recorder.impact().lostSpeed(),
+                1e-3f,
                 "the lesser bump does not overwrite the one that mattered");
     }
 

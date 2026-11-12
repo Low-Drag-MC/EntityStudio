@@ -18,8 +18,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class SimulationEvents {
 
-    private SimulationEvents() {
-    }
+    private SimulationEvents() {}
 
     @SubscribeEvent
     public static void onRespawnPosition(PlayerRespawnPositionEvent event) {
@@ -27,10 +26,16 @@ public final class SimulationEvents {
             return;
         }
         SimulationSnapshot snapshot = Simulations.snapshot(player);
-        if (snapshot != null && player.server.getLevel(snapshot.sandbox()) instanceof SandboxLevel sandbox
+        if (snapshot != null
+                && player.server.getLevel(snapshot.sandbox()) instanceof SandboxLevel sandbox
                 && !sandbox.isClosing()) {
-            event.setDimensionTransition(new DimensionTransition(sandbox, Simulations.respawnPoint(sandbox), Vec3.ZERO,
-                    sandbox.startYaw(), 0f, DimensionTransition.DO_NOTHING));
+            event.setDimensionTransition(new DimensionTransition(
+                    sandbox,
+                    Simulations.respawnPoint(sandbox),
+                    Vec3.ZERO,
+                    sandbox.startYaw(),
+                    0f,
+                    DimensionTransition.DO_NOTHING));
         }
     }
 

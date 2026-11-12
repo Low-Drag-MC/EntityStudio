@@ -8,6 +8,13 @@ import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.mojang.serialization.Codec;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Supplier;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -19,14 +26,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.function.Supplier;
 
 /**
  * The vanilla potion effects a body's gameplay effects hold — the other half of
@@ -53,8 +52,8 @@ public final class VanillaMobEffectHolds {
      */
     public record Given(Map<ResourceLocation, Integer> levels) {
         public static final Given NONE = new Given(Map.of());
-        public static final Codec<Given> CODEC = Codec.unboundedMap(ResourceLocation.CODEC, Codec.INT)
-                .xmap(Given::new, Given::levels);
+        public static final Codec<Given> CODEC =
+                Codec.unboundedMap(ResourceLocation.CODEC, Codec.INT).xmap(Given::new, Given::levels);
 
         public Given {
             levels = Map.copyOf(levels);
@@ -81,8 +80,7 @@ public final class VanillaMobEffectHolds {
     }
 
     /** One gameplay effect holding one vanilla effect, and what hears its clock move. */
-    private record Hold(ActiveEffect source, Holder<MobEffect> effect, int amplifier, Subscription clock) {
-    }
+    private record Hold(ActiveEffect source, Holder<MobEffect> effect, int amplifier, Subscription clock) {}
 
     private final Supplier<Entity> host;
     private final List<Hold> holds = new ArrayList<>(0);
@@ -103,20 +101,26 @@ public final class VanillaMobEffectHolds {
         }
         Holder<MobEffect> effect = resolve(effectId);
         if (effect == null) {
-            ESRpc.warnOnce("vanilla-mob-effect-missing:" + effectId,
-                    "an effect gives the vanilla effect '{}', which Minecraft has not got", effectId);
+            ESRpc.warnOnce(
+                    "vanilla-mob-effect-missing:" + effectId,
+                    "an effect gives the vanilla effect '{}', which Minecraft has not got",
+                    effectId);
             return;
         }
         if (source == null) {
             if (effect.value().isInstantenous()) {
                 effect.value().applyInstantenousEffect(null, null, living, amplifier, 1.0);
             } else {
-                ESRpc.warnOnce("vanilla-mob-effect-instant:" + effectId, "an instant effect gives the vanilla effect "
-                        + "'{}', which lasts — give it from an effect with a duration", effectId);
+                ESRpc.warnOnce(
+                        "vanilla-mob-effect-instant:" + effectId,
+                        "an instant effect gives the vanilla effect "
+                                + "'{}', which lasts — give it from an effect with a duration",
+                        effectId);
             }
             return;
         }
-        // given again whenever the effect's clock moves — a refresh, a stack's own clock — so vanilla's runs out with it
+        // given again whenever the effect's clock moves — a refresh, a stack's own clock — so vanilla's runs out with
+        // it
         Subscription clock = source.events().onTimeChanged.add(change -> give(effect));
         holds.add(new Hold(source, effect, amplifier, clock));
         give(effect);
@@ -129,7 +133,9 @@ public final class VanillaMobEffectHolds {
             return;
         }
         for (Hold hold : List.copyOf(holds)) {
-            if (hold.source() == source && hold.amplifier() == amplifier && hold.effect().equals(effect)) {
+            if (hold.source() == source
+                    && hold.amplifier() == amplifier
+                    && hold.effect().equals(effect)) {
                 hold.clock().close();
                 holds.remove(hold);
                 give(effect);
@@ -252,7 +258,8 @@ public final class VanillaMobEffectHolds {
             if (live != null && live.holds(entry.getKey())) {
                 continue;
             }
-            Holder<MobEffect> effect = BuiltInRegistries.MOB_EFFECT.getHolder(entry.getKey()).orElse(null);
+            Holder<MobEffect> effect =
+                    BuiltInRegistries.MOB_EFFECT.getHolder(entry.getKey()).orElse(null);
             MobEffectInstance current = effect == null ? null : entity.getEffect(effect);
             if (current != null && current.getAmplifier() == entry.getValue()) {
                 entity.removeEffect(effect);
@@ -264,7 +271,8 @@ public final class VanillaMobEffectHolds {
 
     @SubscribeEvent
     public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
-        if (event.getLevel().isClientSide() || !(event.getEntity() instanceof LivingEntity living)
+        if (event.getLevel().isClientSide()
+                || !(event.getEntity() instanceof LivingEntity living)
                 || !living.hasData(ESAttachments.GIVEN_MOB_EFFECTS)) {
             return;
         }

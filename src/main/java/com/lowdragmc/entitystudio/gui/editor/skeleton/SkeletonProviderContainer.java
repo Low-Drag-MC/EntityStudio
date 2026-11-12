@@ -16,11 +16,10 @@ import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.util.Tuple;
-
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.util.Tuple;
 
 /**
  * <b>Double-click a skeleton and it opens.</b> {@code ClipProviderContainer}'s shape, for exactly
@@ -47,17 +46,18 @@ public class SkeletonProviderContainer extends ResourceProviderContainer<Skeleto
      * its own container. A per-instance map would let one rig be opened twice, and two documents over
      * one asset means whichever is saved last silently discards the other.
      */
-    private static final Map<UUID, Tuple<IResourcePath, SkeletonEditorView>> OPEN_VIEWS =
-            Maps.newHashMap();
+    private static final Map<UUID, Tuple<IResourcePath, SkeletonEditorView>> OPEN_VIEWS = Maps.newHashMap();
 
     public SkeletonProviderContainer(IResourceProvider<Skeleton> provider) {
         super(provider);
         // dragging a tile carries its path, so a reference target records the path and not a copy
         this.onDragProvider = path -> new DraggedAsset(provider.getResource(path), path);
-        setUiSupplier(path -> new UIElement().layout(layout -> {
-            layout.widthPercent(100);
-            layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(ESIcons.SKELETON_BG)));
+        setUiSupplier(path -> new UIElement()
+                .layout(layout -> {
+                    layout.widthPercent(100);
+                    layout.heightPercent(100);
+                })
+                .style(style -> style.backgroundTexture(ESIcons.SKELETON_BG)));
         // ⚠️ canOpen, NOT canEdit. The cache provider refuses to be edited and that is right;
         // refusing to be looked at would leave every imported rig an icon with no way to find out
         // what is in it. LDLib2 splits the two predicates for exactly this.
@@ -114,8 +114,7 @@ public class SkeletonProviderContainer extends ResourceProviderContainer<Skeleto
         Editor editor = getEditor();
         if (skeleton == null || editor == null) {
             if (editor != null) {
-                EntityStudio.LOGGER.warn("skeleton editor: nothing to open at {}",
-                        path.getPathWithType());
+                EntityStudio.LOGGER.warn("skeleton editor: nothing to open at {}", path.getPathWithType());
             }
             return;
         }
@@ -137,8 +136,7 @@ public class SkeletonProviderContainer extends ResourceProviderContainer<Skeleto
         if (resourceProvider.hasResource(path)) {
             return resourceProvider;
         }
-        for (var candidate : SkeletonResource.INSTANCE.getResourceInstance()
-                .listWritableProviders()) {
+        for (var candidate : SkeletonResource.INSTANCE.getResourceInstance().listWritableProviders()) {
             if (candidate.hasResource(path)) {
                 return candidate;
             }
@@ -152,12 +150,13 @@ public class SkeletonProviderContainer extends ResourceProviderContainer<Skeleto
         // an imported rig never named one — derived from where it lives, and for a copy, from
         // whose bones it has. Quietly: not an edit.
         document.setPreviewSubjectIfUnset(PreviewSubjects.inferForSkeleton(path, skeleton));
-        SkeletonEditorState state = new SkeletonEditorState(
-                document, providerFor(path).canEdit(path));
+        SkeletonEditorState state =
+                new SkeletonEditorState(document, providerFor(path).canEdit(path));
 
         UUID uuid = UUID.randomUUID();
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
-        SkeletonEditorView view = new SkeletonEditorView(state,
+        SkeletonEditorView view = new SkeletonEditorView(
+                state,
                 saved -> {
                     var opened = OPEN_VIEWS.get(uuid);
                     IResourcePath realPath = opened == null ? pathCache.get() : opened.getA();
@@ -215,7 +214,7 @@ public class SkeletonProviderContainer extends ResourceProviderContainer<Skeleto
     private boolean save(IResourcePath path, SkeletonDocument document) {
         var provider = providerFor(path);
         if (!provider.hasResource(path) || !provider.canEdit(path)) {
-            return false;   // renamed, removed, or read-only after all
+            return false; // renamed, removed, or read-only after all
         }
         if (!provider.addResource(path, document.toAsset())) {
             return false;

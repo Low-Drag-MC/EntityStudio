@@ -4,22 +4,20 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.input.ActionInstance;
 import com.lowdragmc.entitystudio.runtime.input.ActionRuntime;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
-import com.lowdragmc.entitystudio.runtime.input.InputModifier;
-import com.lowdragmc.entitystudio.runtime.input.InputTrigger;
-import com.lowdragmc.entitystudio.runtime.input.TriggerContext;
-import com.lowdragmc.entitystudio.runtime.input.TriggerState;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
+import com.lowdragmc.entitystudio.runtime.input.InputModifier;
+import com.lowdragmc.entitystudio.runtime.input.InputTrigger;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
+import com.lowdragmc.entitystudio.runtime.input.TriggerContext;
+import com.lowdragmc.entitystudio.runtime.input.TriggerState;
 import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
 import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -31,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Which input contexts are active, and what every action they mention is worth this tick.</b>
@@ -80,8 +79,7 @@ public final class ESInputRuntime {
         return INSTANCE;
     }
 
-    private ESInputRuntime() {
-    }
+    private ESInputRuntime() {}
 
     /** Pushed contexts by asset reference, with how many times each was asked for. */
     private final Map<String, Pushed> pushed = new LinkedHashMap<>();
@@ -136,21 +134,16 @@ public final class ESInputRuntime {
      * <p>The definition is the identity {@link #refreshAssets} compares: the library hands back a
      * different object once the author has saved over the asset.
      */
-    private record Pushed(InputContextDef def, int count) {
-    }
+    private record Pushed(InputContextDef def, int count) {}
 
     /** An action being evaluated, and likewise the definition it came from. */
-    private record Bound(ActionRuntime runtime, InputActionDef def) {
-    }
+    private record Bound(ActionRuntime runtime, InputActionDef def) {}
 
     /** One binding, with chains this runtime owns rather than shares with the asset. */
-    private record Live(KeySpec key, String actionId, List<InputTrigger> triggers,
-                        List<InputModifier> modifiers) {
-    }
+    private record Live(KeySpec key, String actionId, List<InputTrigger> triggers, List<InputModifier> modifiers) {}
 
     /** Who took a key in a rebuild: the context, and the action of its first binding on it. */
-    private record Claim(String contextRef, String actionId) {
-    }
+    private record Claim(String contextRef, String actionId) {}
 
     // ---- contexts ----
 
@@ -179,8 +172,10 @@ public final class ESInputRuntime {
         }
         InputContextDef def = ESAssets.client().get(ESAssetKinds.INPUT_CONTEXT, ref);
         if (def == null) {
-            EntityStudio.LOGGER.warn("[es] an input context was pushed that this side cannot "
-                    + "resolve: {} — the actions it binds will never fire", ref);
+            EntityStudio.LOGGER.warn(
+                    "[es] an input context was pushed that this side cannot "
+                            + "resolve: {} — the actions it binds will never fire",
+                    ref);
             return false;
         }
         pushed.put(ref, new Pushed(def, 1));
@@ -371,8 +366,7 @@ public final class ESInputRuntime {
      *
      * @param live whether it is live in the perspective of that rebuild — see {@link InputContextDef#perspective}
      */
-    public record ContextView(String ref, int priority, PerspectiveFilter perspective, boolean live) {
-    }
+    public record ContextView(String ref, int priority, PerspectiveFilter perspective, boolean live) {}
 
     /**
      * <b>One binding of a pushed context, as the last rebuild decided it</b> — and, for a live one, a window onto
@@ -387,13 +381,20 @@ public final class ESInputRuntime {
         private final KeySpec key;
         private final String actionId;
         private final BindingStatus status;
+
         @Nullable
         private final Claim maskedBy;
+
         @Nullable
         private final Live live;
 
-        private BindingView(String contextRef, KeySpec key, String actionId, BindingStatus status,
-                            @Nullable Claim maskedBy, @Nullable Live live) {
+        private BindingView(
+                String contextRef,
+                KeySpec key,
+                String actionId,
+                BindingStatus status,
+                @Nullable Claim maskedBy,
+                @Nullable Live live) {
             this.contextRef = contextRef;
             this.key = key;
             this.actionId = actionId;
@@ -533,7 +534,7 @@ public final class ESInputRuntime {
             int releases = sample.releases();
             if (!heldOver.isEmpty() && heldOver.contains(binding)) {
                 if (releases == 0 && sample.value().isNonZero()) {
-                    continue;   // still the press it went live under
+                    continue; // still the press it went live under
                 }
                 // up at last — Unreal clears it on the release itself (EnhancedPlayerInput.cpp:309-324), and
                 // that release is not one this binding saw the press of
@@ -541,8 +542,7 @@ public final class ESInputRuntime {
                 releases = Math.max(0, releases - 1);
             }
             context.edges(sample.presses(), releases);
-            bound.runtime().feed(context, binding.triggers(), binding.modifiers(), sample.value(),
-                    deltaSeconds);
+            bound.runtime().feed(context, binding.triggers(), binding.modifiers(), sample.value(), deltaSeconds);
         }
         context.edges(0, 0);
         for (Bound bound : actions.values()) {
@@ -618,8 +618,9 @@ public final class ESInputRuntime {
         // an author can act on when the warning below names it
         List<Map.Entry<String, Pushed>> ordered = new ArrayList<>(pushed.entrySet());
         // highest priority first, so the first context to claim a key is the one that keeps it
-        ordered.sort(Comparator.comparingInt(
-                (Map.Entry<String, Pushed> entry) -> entry.getValue().def().priority()).reversed());
+        ordered.sort(Comparator.comparingInt((Map.Entry<String, Pushed> entry) ->
+                        entry.getValue().def().priority())
+                .reversed());
 
         // ⚠️ Keyed by the whole spec, not by its id. A key mapping named key.jump and a raw key
         // named key.jump are two different devices, and masking one with the other would have a
@@ -641,8 +642,8 @@ public final class ESInputRuntime {
             contextViews.add(new ContextView(entry.getKey(), context.priority(), context.perspective(), liveHere));
             if (!liveHere) {
                 for (InputBinding binding : context.bindings()) {
-                    bindingViews.add(new BindingView(entry.getKey(), binding.key(), binding.actionId(),
-                            BindingStatus.CONTEXT_OFF, null, null));
+                    bindingViews.add(new BindingView(
+                            entry.getKey(), binding.key(), binding.actionId(), BindingStatus.CONTEXT_OFF, null, null));
                 }
                 continue;
             }
@@ -653,17 +654,20 @@ public final class ESInputRuntime {
                 Claim owner = claimedKeys.get(key);
                 if (owner != null && !claimedHere.containsKey(key)) {
                     // a higher-priority context owns this key
-                    bindingViews.add(new BindingView(entry.getKey(), key, binding.actionId(),
-                            BindingStatus.MASKED, owner, null));
+                    bindingViews.add(new BindingView(
+                            entry.getKey(), key, binding.actionId(), BindingStatus.MASKED, owner, null));
                     continue;
                 }
                 claimedHere.putIfAbsent(key, new Claim(entry.getKey(), binding.actionId()));
                 InputActionDef action = actionDef(binding.actionId());
                 if (action == null) {
-                    EntityStudio.LOGGER.warn("[es] input context {} binds {} to an action this side "
-                            + "cannot resolve: {}", entry.getKey(), key, binding.actionId());
-                    bindingViews.add(new BindingView(entry.getKey(), key, binding.actionId(),
-                            BindingStatus.UNRESOLVED_ACTION, null, null));
+                    EntityStudio.LOGGER.warn(
+                            "[es] input context {} binds {} to an action this side " + "cannot resolve: {}",
+                            entry.getKey(),
+                            key,
+                            binding.actionId());
+                    bindingViews.add(new BindingView(
+                            entry.getKey(), key, binding.actionId(), BindingStatus.UNRESOLVED_ACTION, null, null));
                     continue;
                 }
                 wantedActions.add(binding.actionId());
@@ -673,14 +677,15 @@ public final class ESInputRuntime {
                     // answer for presses it never saw
                     kept = instantiate(binding);
                     liveByBinding.put(binding, kept);
-                    if (ignoreHeldOnRebuild && action.valueType() == InputValueType.BOOL
+                    if (ignoreHeldOnRebuild
+                            && action.valueType() == InputValueType.BOOL
                             && ClientKeys.sample(key).value().isNonZero()) {
                         heldOver.add(kept);
                     }
                 }
                 built.add(kept);
-                bindingViews.add(new BindingView(entry.getKey(), key, binding.actionId(), BindingStatus.LIVE,
-                        null, kept));
+                bindingViews.add(
+                        new BindingView(entry.getKey(), key, binding.actionId(), BindingStatus.LIVE, null, kept));
             }
             claimedKeys.putAll(claimedHere);
         }
@@ -708,16 +713,17 @@ public final class ESInputRuntime {
     }
 
     private static Live instantiate(InputBinding binding) {
-        List<InputTrigger> triggers = new ArrayList<>(binding.mapping().triggers().size());
+        List<InputTrigger> triggers =
+                new ArrayList<>(binding.mapping().triggers().size());
         for (InputTrigger trigger : binding.mapping().triggers()) {
             triggers.add(trigger.copy());
         }
-        List<InputModifier> modifiers = new ArrayList<>(binding.mapping().modifiers().size());
+        List<InputModifier> modifiers =
+                new ArrayList<>(binding.mapping().modifiers().size());
         for (InputModifier modifier : binding.mapping().modifiers()) {
             modifiers.add(modifier.copy());
         }
-        return new Live(binding.key(), binding.actionId(), List.copyOf(triggers),
-                List.copyOf(modifiers));
+        return new Live(binding.key(), binding.actionId(), List.copyOf(triggers), List.copyOf(modifiers));
     }
 
     /** The action's definition, loading and caching a runtime for it on first use. */

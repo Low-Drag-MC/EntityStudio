@@ -29,8 +29,7 @@ import org.lwjgl.opengl.GL20;
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
 public final class ESShaders {
 
-    private ESShaders() {
-    }
+    private ESShaders() {}
 
     @SubscribeEvent
     public static void onRegisterShaders(RegisterShadersEvent event) {
@@ -50,13 +49,16 @@ public final class ESShaders {
         ShaderPrograms.rebuild(event.getResourceProvider());
         physicsBody = null;
         try {
-            ShaderInstance body = new ShaderInstance(event.getResourceProvider(),
+            ShaderInstance body = new ShaderInstance(
+                    event.getResourceProvider(),
                     ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "es_physics_body"),
                     DefaultVertexFormat.POSITION_COLOR_NORMAL);
             if (GL20.glGetProgrami(body.getId(), GL20.GL_LINK_STATUS) != GL11.GL_TRUE
-                    || body.getUniform("BodyMat") == null || body.getUniform("NormalMat") == null
+                    || body.getUniform("BodyMat") == null
+                    || body.getUniform("NormalMat") == null
                     || body.getUniform("BodyColor") == null) {
-                EntityStudio.LOGGER.warn("[studio] the physics editor's body shader did not link: {}",
+                EntityStudio.LOGGER.warn(
+                        "[studio] the physics editor's body shader did not link: {}",
                         GL20.glGetProgramInfoLog(body.getId()));
                 body.close();
             } else {

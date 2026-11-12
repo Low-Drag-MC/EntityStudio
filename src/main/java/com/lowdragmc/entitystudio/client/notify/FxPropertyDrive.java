@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client.notify;
 
-import com.lowdragmc.entitystudio.client.fx.FxProperties;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
@@ -52,7 +51,7 @@ public record FxPropertyDrive(String object, String property, ClipCurve[] channe
 
     /** One key at the window's start: a constant, and the shape a curve grows from. */
     private static ClipCurve constant(float value, Interpolation interp) {
-        return new ClipCurve("", interp, new float[]{0f}, new float[]{value});
+        return new ClipCurve("", interp, new float[] {0f}, new float[] {value});
     }
 
     /**
@@ -127,7 +126,8 @@ public record FxPropertyDrive(String object, String property, ClipCurve[] channe
      */
     @Override
     public boolean push(FxHandle fx, float progress, float[] out) {
-        return isComplete() && out.length >= channels.length
+        return isComplete()
+                && out.length >= channels.length
                 && fx.drive(object, property, sample(progress, out), channels.length);
     }
 
@@ -154,5 +154,4 @@ public record FxPropertyDrive(String object, String property, ClipCurve[] channe
         }
         return new FxPropertyDrive(tag.getString("object"), tag.getString("property"), channels);
     }
-
 }

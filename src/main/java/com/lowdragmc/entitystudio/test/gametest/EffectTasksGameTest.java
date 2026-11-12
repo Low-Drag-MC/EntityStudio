@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
@@ -12,7 +14,6 @@ import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.EffectRemovalInfo;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
-import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptDelegate;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
@@ -20,6 +21,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEffectAppliedToSelfTask;
@@ -38,6 +40,8 @@ import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -47,11 +51,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
-
-import java.util.List;
-import java.util.function.Supplier;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>The effect tasks, placed as a script places them</b> (doc 33 §26) — Unreal's {@code WaitGameplayEffect*} ability
@@ -82,6 +81,7 @@ public class EffectTasksGameTest {
     private static final GameplayTag FIRE = GameplayTag.of("damage.task.fire");
     /** An instant effect the task below waits for, and a lasting one an On End takes off — told apart by asset tag. */
     private static final String ECHO_REF = "estest:task_echo";
+
     private static final String WARD_REF = "estest:task_ward_on";
     private static final GameplayTag ECHO = GameplayTag.of("effect.task.echo");
     private static final GameplayTag WARDED = GameplayTag.of("buff.task.warded");
@@ -89,12 +89,14 @@ public class EffectTasksGameTest {
     private static final String CASTING = "state.task.casting";
 
     static {
-        AttributeSets.define(AttributeSetDef.of(MARK_SET, AttributeDef.atLeast(HEARD, 0f, 0f),
-                AttributeDef.atLeast(OTHER, 0f, 0f), AttributeDef.atLeast(THEN, 0f, 0f)));
+        AttributeSets.define(AttributeSetDef.of(
+                MARK_SET,
+                AttributeDef.atLeast(HEARD, 0f, 0f),
+                AttributeDef.atLeast(OTHER, 0f, 0f),
+                AttributeDef.atLeast(THEN, 0f, 0f)));
     }
 
-    private EffectTasksGameTest() {
-    }
+    private EffectTasksGameTest() {}
 
     private static EffectDef effect(String ref) {
         return switch (ref) {
@@ -102,15 +104,24 @@ public class EffectTasksGameTest {
             case OTHER_REF -> EffectDef.instant(OTHER_REF, EffectModifier.of(OTHER, ModOp.ADD_BASE, 1f));
             case THEN_REF -> EffectDef.instant(THEN_REF, EffectModifier.of(THEN, ModOp.ADD_BASE, 1f));
             case BUFF_REF -> EffectDef.builder(BUFF_REF).lasting(30f).build();
-            case STACKING_REF -> EffectDef.builder(STACKING_REF).lasting(30f)
-                    .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5).build();
-            case INSTANT_REF -> EffectDef.instant(INSTANT_REF, EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE,
-                    -1f));
-            case ECHO_REF -> EffectDef.builder(ECHO_REF).duration(com.lowdragmc.entitystudio.core.effects.EffectDuration.INSTANT)
-                    .modifier(EffectModifier.of(THEN, ModOp.ADD_BASE, 1f))
-                    .component(new EffectComponents.AssetTags(GameplayTagContainer.of(ECHO))).build();
-            case WARD_REF -> EffectDef.builder(WARD_REF).lasting(30f)
-                    .component(new EffectComponents.AssetTags(GameplayTagContainer.of(WARDED))).build();
+            case STACKING_REF ->
+                EffectDef.builder(STACKING_REF)
+                        .lasting(30f)
+                        .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
+                        .build();
+            case INSTANT_REF ->
+                EffectDef.instant(INSTANT_REF, EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f));
+            case ECHO_REF ->
+                EffectDef.builder(ECHO_REF)
+                        .duration(com.lowdragmc.entitystudio.core.effects.EffectDuration.INSTANT)
+                        .modifier(EffectModifier.of(THEN, ModOp.ADD_BASE, 1f))
+                        .component(new EffectComponents.AssetTags(GameplayTagContainer.of(ECHO)))
+                        .build();
+            case WARD_REF ->
+                EffectDef.builder(WARD_REF)
+                        .lasting(30f)
+                        .component(new EffectComponents.AssetTags(GameplayTagContainer.of(WARDED)))
+                        .build();
             default -> null;
         };
     }
@@ -133,12 +144,21 @@ public class EffectTasksGameTest {
     private static Fixture fixture(GameTestHelper helper, CompoundTag graph, @Nullable String ownedWhileActive) {
         buildFloor(helper);
         var pig = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
-        AbilityDef def = ownedWhileActive == null ? AbilityDef.of(ABILITY, graph)
-                : AbilityDef.of(ABILITY, graph, com.lowdragmc.entitystudio.core.ability.AbilitySettings.of(
-                        GameplayTagContainer.EMPTY, new GameplayTagRequirements(),
-                        GameplayTagContainer.parse(ownedWhileActive), GameplayTagContainer.EMPTY,
-                        GameplayTagContainer.EMPTY, "", ""));
-        var assets = withAbilities(withEffects(clipLibrary(ref -> null, ref -> null), EffectTasksGameTest::effect),
+        AbilityDef def = ownedWhileActive == null
+                ? AbilityDef.of(ABILITY, graph)
+                : AbilityDef.of(
+                        ABILITY,
+                        graph,
+                        com.lowdragmc.entitystudio.core.ability.AbilitySettings.of(
+                                GameplayTagContainer.EMPTY,
+                                new GameplayTagRequirements(),
+                                GameplayTagContainer.parse(ownedWhileActive),
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.EMPTY,
+                                "",
+                                ""));
+        var assets = withAbilities(
+                withEffects(clipLibrary(ref -> null, ref -> null), EffectTasksGameTest::effect),
                 ref -> ABILITY.equals(ref) ? def : null);
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets, root -> {
             AbilitySystemComponent system = new AbilitySystemComponent();
@@ -175,33 +195,54 @@ public class EffectTasksGameTest {
     @PrefixGameTestTemplate(false)
     public static void aTaskFunctionIsATaskNodeOfferedWhereATaskCanBeHeld(GameTestHelper helper) {
         Supplier<List<String>> inAbility = () -> offered(EsAbilityGraph.class);
-        assertTrue(helper, "an ability's graph offers Wait For Gameplay Effect Removed: " + inAbility.get(),
+        assertTrue(
+                helper,
+                "an ability's graph offers Wait For Gameplay Effect Removed: " + inAbility.get(),
                 inAbility.get().contains("waitForGameplayEffectRemoved"));
-        assertTrue(helper, "a character script's does not", !offered(EsScriptGraph.class)
-                .contains("waitForGameplayEffectRemoved"));
+        assertTrue(
+                helper,
+                "a character script's does not",
+                !offered(EsScriptGraph.class).contains("waitForGameplayEffectRemoved"));
 
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel wait = addFunction(model, WaitGameplayEffectRemovedTask.class, "waitForGameplayEffectRemoved",
-                new Vector2f(0, 0));
-        assertTrue(helper, "placed as a task node", ((com.lowdragmc.lowdraglib2.nodegraphtookit.model.node
-                .ICustomNodeModel) wait).getNode() instanceof MemberNodes.CallTask);
-        for (String output : List.of("next", "onRemoved", "invalidHandle", MemberNodes.RESULT, "prematureRemoval",
-                "stackCount", "effectContext")) {
+        NodeModel wait = addFunction(
+                model, WaitGameplayEffectRemovedTask.class, "waitForGameplayEffectRemoved", new Vector2f(0, 0));
+        assertTrue(
+                helper,
+                "placed as a task node",
+                ((com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel) wait).getNode()
+                        instanceof MemberNodes.CallTask);
+        for (String output : List.of(
+                "next",
+                "onRemoved",
+                "invalidHandle",
+                MemberNodes.RESULT,
+                "prematureRemoval",
+                "stackCount",
+                "effectContext")) {
             assertTrue(helper, "it has " + output, wait.getOutputsById().containsKey(output));
         }
         assertTrue(helper, "and a pin for the handle", wait.getInputsById().containsKey("handle"));
-        assertTrue(helper, "but none for the ability it waits in", !wait.getInputsById().containsKey("owningAbility"));
+        assertTrue(
+                helper,
+                "but none for the ability it waits in",
+                !wait.getInputsById().containsKey("owningAbility"));
 
         MemberNodes.mirror(model);
         String saved = model.serializeNBT(Platform.getFrozenRegistry()).toString();
-        assertTrue(helper, "a save writes its delegates' outputs down, so a task that goes missing keeps its wires",
+        assertTrue(
+                helper,
+                "a save writes its delegates' outputs down, so a task that goes missing keeps its wires",
                 saved.contains("flow\tonRemoved") && saved.contains("flow\tinvalidHandle"));
         helper.succeed();
     }
 
     private static List<String> offered(Class<?> graphType) {
-        return ScriptMembers.byCategory(graphType).values().stream().flatMap(List::stream).map(Member::name).toList();
+        return ScriptMembers.byCategory(graphType).values().stream()
+                .flatMap(List::stream)
+                .map(Member::name)
+                .toList();
     }
 
     // ---- Wait For Gameplay Effect Removed ----
@@ -218,8 +259,8 @@ public class EffectTasksGameTest {
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel buff = apply(model, BUFF_REF, 200, 0);
         wire(model, activate, "next", buff, "trigger");
-        NodeModel wait = addFunction(model, WaitGameplayEffectRemovedTask.class, "waitForGameplayEffectRemoved",
-                new Vector2f(400, 0));
+        NodeModel wait = addFunction(
+                model, WaitGameplayEffectRemovedTask.class, "waitForGameplayEffectRemoved", new Vector2f(400, 0));
         wire(model, buff, "next", wait, "trigger");
         wire(model, buff, MemberNodes.RESULT, wait, "handle");
         NodeModel then = apply(model, THEN_REF, 600, -150);
@@ -261,8 +302,8 @@ public class EffectTasksGameTest {
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel hit = apply(model, INSTANT_REF, 200, 0);
         wire(model, activate, "next", hit, "trigger");
-        NodeModel wait = addFunction(model, WaitGameplayEffectRemovedTask.class, "waitForGameplayEffectRemoved",
-                new Vector2f(400, 0));
+        NodeModel wait = addFunction(
+                model, WaitGameplayEffectRemovedTask.class, "waitForGameplayEffectRemoved", new Vector2f(400, 0));
         wire(model, hit, "next", wait, "trigger");
         wire(model, hit, MemberNodes.RESULT, wait, "handle");
         NodeModel invalid = apply(model, OTHER_REF, 600, 0);
@@ -287,7 +328,10 @@ public class EffectTasksGameTest {
         Fixture f = fixture(helper, waitsForRemoval());
         f.system.tryActivateAbility(f.ability);
         var buff = f.system.effectNamed(BUFF_REF);
-        assertTrue(helper, "while it waits, it listens to the buff", !buff.events().onEffectRemoved.isEmpty());
+        assertTrue(
+                helper,
+                "while it waits, it listens to the buff",
+                !buff.events().onEffectRemoved.isEmpty());
         f.system.endAbility(f.ability, true);
         assertTrue(helper, "ended, it does not", buff.events().onEffectRemoved.isEmpty());
         f.system.removeEffect(buff.handle());
@@ -316,8 +360,11 @@ public class EffectTasksGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel wait = addFunction(model, WaitGameplayEffectAppliedToSelfTask.class,
-                "waitGameplayEffectAppliedToSelfQuery", new Vector2f(200, 0));
+        NodeModel wait = addFunction(
+                model,
+                WaitGameplayEffectAppliedToSelfTask.class,
+                "waitGameplayEffectAppliedToSelfQuery",
+                new Vector2f(200, 0));
         wire(model, activate, "next", wait, "trigger");
         setInputConstant(wait, "assetTagQuery", "any(" + ECHO.name() + ")");
         NodeModel first = apply(model, ECHO_REF, 400, 0);
@@ -352,16 +399,19 @@ public class EffectTasksGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel wait = addFunction(model, WaitGameplayEffectAppliedToSelfTask.class,
-                "waitGameplayEffectAppliedToSelfQuery", new Vector2f(200, 0));
+        NodeModel wait = addFunction(
+                model,
+                WaitGameplayEffectAppliedToSelfTask.class,
+                "waitGameplayEffectAppliedToSelfQuery",
+                new Vector2f(200, 0));
         wire(model, activate, "next", wait, "trigger");
         setInputConstant(wait, "assetTagQuery", "any(" + ECHO.name() + ")");
         setInputConstant(wait, "triggerOnce", true);
         NodeModel echo = apply(model, ECHO_REF, 400, 0);
         wire(model, wait, "next", echo, "trigger");
         wire(model, echo, "next", end(model, 600, 0), "trigger");
-        NodeModel casting = addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag",
-                new Vector2f(400, 350));
+        NodeModel casting =
+                addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag", new Vector2f(400, 350));
         setInputConstant(casting, "tagToCheck", CASTING);
         NodeModel whole = addNode(model, BranchNode.class, new Vector2f(600, 200));
         wire(model, wait, "onApplied", whole, "in");
@@ -394,14 +444,14 @@ public class EffectTasksGameTest {
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel ward = apply(model, WARD_REF, 200, 0);
         wire(model, activate, "next", ward, "trigger");
-        NodeModel wait = addFunction(model, WaitGameplayEffectRemovedTask.class, "waitForGameplayEffectRemoved",
-                new Vector2f(400, 0));
+        NodeModel wait = addFunction(
+                model, WaitGameplayEffectRemovedTask.class, "waitForGameplayEffectRemoved", new Vector2f(400, 0));
         wire(model, ward, "next", wait, "trigger");
         wire(model, ward, MemberNodes.RESULT, wait, "handle");
         wire(model, wait, "onRemoved", apply(model, HEARD_REF, 600, 0), "trigger");
         NodeModel ended = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 300));
-        NodeModel cure = addFunction(model, AbilitySystemComponent.class, "removeActiveEffectsMatchingQuery",
-                new Vector2f(200, 300));
+        NodeModel cure = addFunction(
+                model, AbilitySystemComponent.class, "removeActiveEffectsMatchingQuery", new Vector2f(200, 300));
         setInputConstant(cure, "query", "any(" + WARDED.name() + ")");
         wire(model, ended, "next", cure, "trigger");
         Fixture f = fixture(helper, model.serializeNBT(Platform.getFrozenRegistry()));
@@ -488,12 +538,18 @@ public class EffectTasksGameTest {
         NodeModel ping = addFunction(model, Ping.class, "waitForPing", new Vector2f(300, 0));
         wire(model, activate, "next", ping, "trigger");
         wire(model, ping, "onPing", apply(model, HEARD_REF, 600, 0), "trigger");
-        assertTrue(helper, "placed as a task node",
+        assertTrue(
+                helper,
+                "placed as a task node",
                 ((com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel) ping).getNode()
                         instanceof MemberNodes.CallTask);
-        java.util.Set<String> outputs = new java.util.HashSet<>(ping.getOutputsById().keySet());
-        assertEq(helper, "with Then, Async Task and On Ping, and nothing handed over",
-                java.util.Set.of(MemberNodes.NEXT, MemberNodes.RESULT, "onPing"), outputs);
+        java.util.Set<String> outputs =
+                new java.util.HashSet<>(ping.getOutputsById().keySet());
+        assertEq(
+                helper,
+                "with Then, Async Task and On Ping, and nothing handed over",
+                java.util.Set.of(MemberNodes.NEXT, MemberNodes.RESULT, "onPing"),
+                outputs);
         assertTrue(helper, "and no pin for its host", !ping.getInputsById().containsKey("host"));
         Fixture f = fixture(helper, model.serializeNBT(Platform.getFrozenRegistry()));
 
@@ -520,7 +576,9 @@ public class EffectTasksGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel again = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
+        NodeModel again = addNode(
+                model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
                 new Vector2f(0, 300));
         setOption(again, "name", "again");
         NodeModel ping = addFunction(model, Ping.class, "waitForPing", new Vector2f(300, 300));
@@ -563,8 +621,11 @@ public class EffectTasksGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel wait = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask.class,
-                "waitGameplayEvent", new Vector2f(300, 0));
+        NodeModel wait = addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask.class,
+                "waitGameplayEvent",
+                new Vector2f(300, 0));
         setInputConstant(wait, "eventTag", "test.tasks.ping");
         wire(model, activate, "next", wait, "trigger");
         NodeModel heard = apply(model, HEARD_REF, 600, 0);
@@ -575,11 +636,16 @@ public class EffectTasksGameTest {
         Fixture f = fixture(helper, model.serializeNBT(Platform.getFrozenRegistry()));
 
         assertTrue(helper, "it starts", f.system.tryActivateAbility(f.ability));
-        f.system.handleGameplayEvent(com.lowdragmc.entitystudio.core.ability.GameplayEventData.of(
-                GameplayTag.of("test.tasks.ping")));
-        assertEq(helper, "⭐ heard as deep as the limit, and no deeper", (float) MemberNodes.CallTask.RECURSE_LIMIT,
-                f.marks(HEARD), EPS);
-        assertTrue(helper, "and said so", com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("member-task-recursion:"));
+        f.system.handleGameplayEvent(
+                com.lowdragmc.entitystudio.core.ability.GameplayEventData.of(GameplayTag.of("test.tasks.ping")));
+        assertEq(
+                helper,
+                "⭐ heard as deep as the limit, and no deeper",
+                (float) MemberNodes.CallTask.RECURSE_LIMIT,
+                f.marks(HEARD),
+                EPS);
+        assertTrue(
+                helper, "and said so", com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("member-task-recursion:"));
         f.system.endAbility(f.ability, true);
         helper.succeed();
     }
@@ -599,9 +665,11 @@ public class EffectTasksGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel ended = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 300));
-        NodeModel wait = addFunction(model,
+        NodeModel wait = addFunction(
+                model,
                 com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagRemovedTask.class,
-                "waitGameplayTagRemove", new Vector2f(300, 300));
+                "waitGameplayTagRemove",
+                new Vector2f(300, 300));
         setInputConstant(wait, "tag", "test.tasks.absent");
         wire(model, ended, "next", wait, "trigger");
         wire(model, wait, "removed", apply(model, HEARD_REF, 600, 300), "trigger");
@@ -632,12 +700,15 @@ public class EffectTasksGameTest {
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel stack = apply(model, STACKING_REF, 200, 0);
         wire(model, activate, "next", stack, "trigger");
-        NodeModel wait = addFunction(model, WaitGameplayEffectStackChangeTask.class, "waitForGameplayEffectStackChange",
+        NodeModel wait = addFunction(
+                model,
+                WaitGameplayEffectStackChangeTask.class,
+                "waitForGameplayEffectStackChange",
                 new Vector2f(400, 0));
         wire(model, stack, "next", wait, "trigger");
         wire(model, stack, MemberNodes.RESULT, wait, "handle");
-        NodeModel three = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode.class,
-                new Vector2f(600, 100));
+        NodeModel three = addNode(
+                model, com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode.class, new Vector2f(600, 100));
         wire(model, wait, "newStackCount", three, "a");
         setInputConstant(three, "b", 3f);
         NodeModel enough = addNode(model, BranchNode.class, new Vector2f(800, 0));
@@ -677,11 +748,15 @@ public class EffectTasksGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel requirements = addFunction(model, GameplayTagRequirements.class, "makeGameplayTagRequirements",
-                new Vector2f(200, 200));
-        setInputConstant(requirements, "requireTags", GameplayTagContainer.of(MARKED).write());
-        NodeModel wait = addFunction(model, WaitGameplayEffectAppliedToSelfTask.class,
-                "waitGameplayEffectAppliedToSelf", new Vector2f(400, 0));
+        NodeModel requirements = addFunction(
+                model, GameplayTagRequirements.class, "makeGameplayTagRequirements", new Vector2f(200, 200));
+        setInputConstant(
+                requirements, "requireTags", GameplayTagContainer.of(MARKED).write());
+        NodeModel wait = addFunction(
+                model,
+                WaitGameplayEffectAppliedToSelfTask.class,
+                "waitGameplayEffectAppliedToSelf",
+                new Vector2f(400, 0));
         wire(model, activate, "next", wait, "trigger");
         wire(model, requirements, MemberNodes.RESULT, wait, "assetTagRequirements");
         setInputConstant(wait, "triggerOnce", true);
@@ -708,20 +783,31 @@ public class EffectTasksGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel wait = addFunction(model, WaitGameplayEffectBlockedImmunityTask.class,
-                "waitGameplayEffectBlockedByImmunity", new Vector2f(200, 0));
+        NodeModel wait = addFunction(
+                model,
+                WaitGameplayEffectBlockedImmunityTask.class,
+                "waitGameplayEffectBlockedByImmunity",
+                new Vector2f(200, 0));
         wire(model, activate, "next", wait, "trigger");
         NodeModel heard = apply(model, HEARD_REF, 400, 0);
         wire(model, wait, "blocked", heard, "trigger");
         wire(model, heard, "next", end(model, 600, 0), "trigger");
         Fixture f = fixture(helper, model.serializeNBT(Platform.getFrozenRegistry()));
-        f.system.applyEffect(EffectSpec.of(EffectDef.builder("estest:task_ward").infinite()
-                .component(new EffectComponents.Immunity(GameplayTagQuery.matchingAny(GameplayTagContainer.of(FIRE))))
-                .build()), 0);
+        f.system.applyEffect(
+                EffectSpec.of(EffectDef.builder("estest:task_ward")
+                        .infinite()
+                        .component(new EffectComponents.Immunity(
+                                GameplayTagQuery.matchingAny(GameplayTagContainer.of(FIRE))))
+                        .build()),
+                0);
 
         f.system.tryActivateAbility(f.ability);
-        int refused = f.system.applyEffect(EffectSpec.of(EffectDef.builder("estest:task_burn").lasting(3f)
-                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(FIRE))).build()), 0);
+        int refused = f.system.applyEffect(
+                EffectSpec.of(EffectDef.builder("estest:task_burn")
+                        .lasting(3f)
+                        .component(new EffectComponents.AssetTags(GameplayTagContainer.of(FIRE)))
+                        .build()),
+                0);
         assertEq(helper, "the burn was turned away", -1, refused);
         assertEq(helper, "and the ability heard it", 1f, f.marks(HEARD), EPS);
         assertTrue(helper, "and ended down it", !f.running());
@@ -732,7 +818,9 @@ public class EffectTasksGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aRemovalInfoIsAStructAScriptTakesApart(GameTestHelper helper) {
-        assertTrue(helper, "Effect Removal Info has a Break",
+        assertTrue(
+                helper,
+                "Effect Removal Info has a Break",
                 ScriptMembers.of(EffectRemovalInfo.class).struct() != null);
         helper.succeed();
     }

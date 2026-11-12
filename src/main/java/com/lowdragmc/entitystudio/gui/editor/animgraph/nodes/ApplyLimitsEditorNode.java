@@ -6,10 +6,9 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
-import net.minecraft.network.chat.Component;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
 
 /**
  * <b>Apply Limits</b> — Unreal's node of the same name: a <b>list of bones</b> with a range of
@@ -36,7 +35,8 @@ public class ApplyLimitsEditorNode extends SkeletalControlEditorNode {
     public Component getDisplayName() {
         List<AngularRangeLimit> rows = limits();
         return rows.size() == 1 && !rows.getFirst().bone.name().isEmpty()
-                ? Component.translatable("es.node.apply_limits.named", rows.getFirst().bone.name())
+                ? Component.translatable(
+                        "es.node.apply_limits.named", rows.getFirst().bone.name())
                 : Component.translatable("es.node.apply_limits");
     }
 
@@ -45,15 +45,27 @@ public class ApplyLimitsEditorNode extends SkeletalControlEditorNode {
         context.addOption("limits", TypeHandles.STRING)
                 .withDisplayName(Component.translatable("es.node.option.limits"))
                 .withDefaultValue("")
-                .showInInspectorOnly().withoutConfigurator().build();
+                .showInInspectorOnly()
+                .withoutConfigurator()
+                .build();
     }
 
     @Override
     protected void defineOwnCategories(IOptionDefinitionContext context) {
-        alphaRows.category(context, "limitsCategory", LIMITS_CATEGORY, () -> new RowListConfigurator<>(
-                LIMITS_CATEGORY, this::limits, this::setLimits, AngularRangeLimit::new,
-                AngularRangeLimit.class, "es.apply_limits.limit", limit -> limit.bone.name(),
-                this::previewSkeleton, "es_apply_limits_limit"));
+        alphaRows.category(
+                context,
+                "limitsCategory",
+                LIMITS_CATEGORY,
+                () -> new RowListConfigurator<>(
+                        LIMITS_CATEGORY,
+                        this::limits,
+                        this::setLimits,
+                        AngularRangeLimit::new,
+                        AngularRangeLimit.class,
+                        "es.apply_limits.limit",
+                        limit -> limit.bone.name(),
+                        this::previewSkeleton,
+                        "es_apply_limits_limit"));
     }
 
     @Override

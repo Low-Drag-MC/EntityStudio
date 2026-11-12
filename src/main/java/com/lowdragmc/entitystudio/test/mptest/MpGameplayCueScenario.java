@@ -25,15 +25,14 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Cues across the wire</b> (doc 33 §29) — the driver wears the GAS demo, a watcher stands beside; each process
@@ -54,7 +53,10 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>⚠️ Seeded: the GAS demo is written by {@code es_gas} into the library this run is copied from.
  */
-@LDLRegister(name = "es_mp_gameplay_cue", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_gameplay_cue",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpGameplayCueScenario implements MPScenario {
 
@@ -69,14 +71,17 @@ public class MpGameplayCueScenario implements MPScenario {
 
     /** Registered from Java, so every process resolves them by name — a client's copy is made from its own. */
     private static EffectDef glow() {
-        return GameplayEffects.define(EffectDef.builder("estest:mp_cue_glow").lasting(GLOW_SECONDS)
-                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 1).cue(EffectCue.of(GameplayTagContainer.of(GLOW)))
+        return GameplayEffects.define(EffectDef.builder("estest:mp_cue_glow")
+                .lasting(GLOW_SECONDS)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 1)
+                .cue(EffectCue.of(GameplayTagContainer.of(GLOW)))
                 .build());
     }
 
     private static EffectDef flash() {
         return GameplayEffects.define(EffectDef.builder("estest:mp_cue_flash")
-                .cue(EffectCue.of(GameplayTagContainer.of(FLASH))).build());
+                .cue(EffectCue.of(GameplayTagContainer.of(FLASH)))
+                .build());
     }
 
     /** What this process heard on the driver's body, by cue tag. */
@@ -130,8 +135,7 @@ public class MpGameplayCueScenario implements MPScenario {
                 }
 
                 @Override
-                public void end() {
-                }
+                public void end() {}
             };
         }
     }
@@ -194,8 +198,7 @@ public class MpGameplayCueScenario implements MPScenario {
             return system != null && arcane(system) != null;
         });
         for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
-            s.client(client, "listen for the driver's cues", b -> b
-                    .timeoutMs(25_000)
+            s.client(client, "listen for the driver's cues", b -> b.timeoutMs(25_000)
                     .waitUntil("the driver's body has arrived here", ctx -> driver(ctx) != null)
                     .step("listen", ctx -> listen()));
         }
@@ -209,9 +212,10 @@ public class MpGameplayCueScenario implements MPScenario {
         // ⚠️ Each client reads its whole log and never clears it mid-way: the clients' steps run one after the other,
         // and by the second one's turn the glow may already have moved on
         for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
-            s.client(client, "plays the glow going on and the flash once", b -> b
-                    .timeoutMs(10_000)
-                    .waitUntil("both arrived", ctx -> peek(GLOW).size() >= 2 && !peek(FLASH).isEmpty())
+            s.client(client, "plays the glow going on and the flash once", b -> b.timeoutMs(10_000)
+                    .waitUntil(
+                            "both arrived",
+                            ctx -> peek(GLOW).size() >= 2 && !peek(FLASH).isEmpty())
                     .settleMs(300)
                     .check("the glow went on in front of it", ctx -> {
                         ctx.log("glow " + peek(GLOW) + ", flash " + peek(FLASH));
@@ -219,62 +223,74 @@ public class MpGameplayCueScenario implements MPScenario {
                     })
                     .check("the flash once", ctx -> peek(FLASH).equals(List.of("EXECUTED"))));
         }
-        s.server("the glow given again", sc -> sc.check("it lands", serverSystem(sc).applyEffectToSelf(glow())));
+        s.server(
+                "the glow given again",
+                sc -> sc.check("it lands", serverSystem(sc).applyEffectToSelf(glow())));
         for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
-            s.client(client, "plays it again, and then it runs out", b -> b
-                    .timeoutMs((long) (GLOW_SECONDS * 1000) + 10_000)
+            s.client(client, "plays it again, and then it runs out", b -> b.timeoutMs(
+                            (long) (GLOW_SECONDS * 1000) + 10_000)
                     .waitUntil("it ran out", ctx -> peek(GLOW).contains("REMOVED"))
                     .settleMs(300)
                     .check("on, on again as it landed again, and off once", ctx -> {
                         ctx.log("glow " + peek(GLOW));
-                        return take(GLOW).equals(List.of("ON_ACTIVE", "WHILE_ACTIVE", "ON_ACTIVE", "WHILE_ACTIVE",
-                                "REMOVED"));
+                        return take(GLOW)
+                                .equals(List.of("ON_ACTIVE", "WHILE_ACTIVE", "ON_ACTIVE", "WHILE_ACTIVE", "REMOVED"));
                     })
-                    .check("its loop gone", ctx -> GameplayCueManager.runningOn(driver(ctx).owner()) == 0)
+                    .check(
+                            "its loop gone",
+                            ctx -> GameplayCueManager.runningOn(driver(ctx).owner()) == 0)
                     .check("the flash still once", ctx -> take(FLASH).equals(List.of("EXECUTED"))));
         }
         s.server("nothing played on the server", sc -> {
-            sc.check("not the glow, not the flash", peek(GLOW).isEmpty() && peek(FLASH).isEmpty());
+            sc.check(
+                    "not the glow, not the flash",
+                    peek(GLOW).isEmpty() && peek(FLASH).isEmpty());
         });
 
         // ---- 2: the bolt, predicted ----
-        s.client(EsMpStage.DRIVER, "the driver casts the bolt", b -> b
-                .timeoutMs(10_000)
+        s.client(EsMpStage.DRIVER, "the driver casts the bolt", b -> b.timeoutMs(10_000)
                 .waitUntil("its own copy has the bolt", ctx -> driver(ctx) != null && arcane(driver(ctx)) != null)
                 .step("press J", ctx -> EsMpClient.hold(ctx, GasExample.ARCANE_KEY))
                 .settleMs(120)
                 .step("let go", EsMpClient::release)
                 .timeoutMs(10_000)
-                .waitUntil("the spend and the cooldown played", ctx ->
-                        !peek(CAST).isEmpty() && peek(COOLING).size() >= 2)
+                .waitUntil(
+                        "the spend and the cooldown played",
+                        ctx -> !peek(CAST).isEmpty() && peek(COOLING).size() >= 2)
                 .timeoutMs(10_000)
-                .waitUntil("the server's answer is in: nothing predicted is left", ctx ->
-                        driver(ctx).active().stream().noneMatch(effect -> effect.isPredicted())
+                .waitUntil(
+                        "the server's answer is in: nothing predicted is left",
+                        ctx -> driver(ctx).active().stream().noneMatch(effect -> effect.isPredicted())
                                 && driver(ctx).hasTag(GameplayTag.of(GasExample.ARCANE_COOLDOWN_TAG)))
                 .settleMs(1_000)
                 .check("⭐ the spend played once, as predicted — the server's did not play it again", ctx -> {
                     ctx.log("cast " + peek(CAST) + ", cooling " + peek(COOLING));
                     return peek(CAST).equals(List.of("EXECUTED (predicted)"));
                 })
-                .check("⭐ the cooldown went on once, as predicted, and letting the prediction go took nothing off",
+                .check(
+                        "⭐ the cooldown went on once, as predicted, and letting the prediction go took nothing off",
                         ctx -> peek(COOLING).equals(List.of("ON_ACTIVE (predicted)", "WHILE_ACTIVE (predicted)"))));
-        s.client(EsMpStage.WATCHER, "the watcher plays each once, from the server", b -> b
-                .timeoutMs(10_000)
-                .waitUntil("both arrived", ctx -> !peek(CAST).isEmpty() && peek(COOLING).size() >= 2)
+        s.client(EsMpStage.WATCHER, "the watcher plays each once, from the server", b -> b.timeoutMs(10_000)
+                .waitUntil(
+                        "both arrived",
+                        ctx -> !peek(CAST).isEmpty() && peek(COOLING).size() >= 2)
                 .settleMs(500)
                 .check("the spend once", ctx -> {
                     ctx.log("cast " + peek(CAST) + ", cooling " + peek(COOLING));
                     return peek(CAST).equals(List.of("EXECUTED"));
                 })
-                .check("the cooldown going on once", ctx ->
-                        peek(COOLING).subList(0, 2).equals(List.of("ON_ACTIVE", "WHILE_ACTIVE"))
-                                && !peek(COOLING).subList(2, peek(COOLING).size()).contains("ON_ACTIVE")));
+                .check(
+                        "the cooldown going on once",
+                        ctx -> peek(COOLING).subList(0, 2).equals(List.of("ON_ACTIVE", "WHILE_ACTIVE"))
+                                && !peek(COOLING)
+                                        .subList(2, peek(COOLING).size())
+                                        .contains("ON_ACTIVE")));
         for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
             List<String> expected = client.equals(EsMpStage.DRIVER)
                     ? List.of("ON_ACTIVE (predicted)", "WHILE_ACTIVE (predicted)", "REMOVED")
                     : List.of("ON_ACTIVE", "WHILE_ACTIVE", "REMOVED");
-            s.client(client, "the cooldown comes off once", b -> b
-                    .timeoutMs((long) (GasExample.ARCANE_COOLDOWN_SECONDS * 1000) + 10_000)
+            s.client(client, "the cooldown comes off once", b -> b.timeoutMs(
+                            (long) (GasExample.ARCANE_COOLDOWN_SECONDS * 1000) + 10_000)
                     .waitUntil("it ran out", ctx -> peek(COOLING).size() >= 3)
                     .settleMs(300)
                     .check("off, once", ctx -> {
@@ -282,8 +298,11 @@ public class MpGameplayCueScenario implements MPScenario {
                         return peek(COOLING).equals(expected);
                     }));
         }
-        s.server("the server played none of the bolt either", sc ->
-                sc.check("not the spend, not the cooldown", peek(CAST).isEmpty() && peek(COOLING).isEmpty()));
+        s.server(
+                "the server played none of the bolt either",
+                sc -> sc.check(
+                        "not the spend, not the cooldown",
+                        peek(CAST).isEmpty() && peek(COOLING).isEmpty()));
 
         // ---- 3: a cue put on by itself ----
         s.server("an aura put on the driver by itself", sc -> {
@@ -291,8 +310,7 @@ public class MpGameplayCueScenario implements MPScenario {
             sc.check("the server holds it", serverSystem(sc).isGameplayCueActive(AURA));
         });
         for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
-            s.client(client, "plays the aura going on", b -> b
-                    .timeoutMs(10_000)
+            s.client(client, "plays the aura going on", b -> b.timeoutMs(10_000)
                     .waitUntil("it arrived", ctx -> peek(AURA).size() >= 2)
                     .settleMs(300)
                     // the multicast's On Active and the list's While Active cross separately, in either order
@@ -304,39 +322,47 @@ public class MpGameplayCueScenario implements MPScenario {
         }
         s.server("the aura taken off", sc -> serverSystem(sc).removeGameplayCue(AURA));
         for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
-            s.client(client, "plays it coming off", b -> b
-                    .timeoutMs(10_000)
+            s.client(client, "plays it coming off", b -> b.timeoutMs(10_000)
                     .waitUntil("it came off", ctx -> peek(AURA).contains("REMOVED"))
                     .settleMs(300)
                     .check("off, once", ctx -> {
                         ctx.log("aura " + peek(AURA));
                         return take(AURA).size() == 3;
                     })
-                    .check("tag and loop gone", ctx -> !driver(ctx).isGameplayCueActive(AURA)
-                            && GameplayCueManager.runningOn(driver(ctx).owner()) == 0));
+                    .check(
+                            "tag and loop gone",
+                            ctx -> !driver(ctx).isGameplayCueActive(AURA)
+                                    && GameplayCueManager.runningOn(driver(ctx).owner()) == 0));
         }
 
         // ---- 4: Mixed — the watcher is sent no effects, and sees their cues all the same ----
-        s.server("the driver's body goes Mixed", sc -> serverSystem(sc).setReplicationMode(EffectReplicationMode.MIXED));
+        s.server(
+                "the driver's body goes Mixed", sc -> serverSystem(sc).setReplicationMode(EffectReplicationMode.MIXED));
         for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
-            s.client(client, "and its copy here", b -> b.step("Mixed",
-                    ctx -> driver(ctx).setReplicationMode(EffectReplicationMode.MIXED)));
+            s.client(
+                    client,
+                    "and its copy here",
+                    b -> b.step("Mixed", ctx -> driver(ctx).setReplicationMode(EffectReplicationMode.MIXED)));
         }
-        s.server("the glow on the driver, under Mixed", sc ->
-                sc.check("it lands", serverSystem(sc).applyEffectToSelf(glow())));
-        s.client(EsMpStage.WATCHER, "⭐ the watcher, sent no effect, plays its cue from the minimal list", b -> b
-                .timeoutMs((long) (GLOW_SECONDS * 1000) + 10_000)
-                .waitUntil("it went on and ran out", ctx -> peek(GLOW).contains("REMOVED"))
-                .settleMs(300)
-                .check("sent no effect", ctx -> driver(ctx).active().isEmpty())
-                .check("on once each way, off once", ctx -> {
-                    ctx.log("glow " + peek(GLOW));
-                    List<String> glow = take(GLOW);
-                    return glow.size() == 3 && glow.subList(0, 2).containsAll(List.of("ON_ACTIVE", "WHILE_ACTIVE"))
-                            && glow.get(2).equals("REMOVED");
-                }));
-        s.client(EsMpStage.DRIVER, "the driver plays it from the effect it is sent, once", b -> b
-                .timeoutMs((long) (GLOW_SECONDS * 1000) + 10_000)
+        s.server(
+                "the glow on the driver, under Mixed",
+                sc -> sc.check("it lands", serverSystem(sc).applyEffectToSelf(glow())));
+        s.client(
+                EsMpStage.WATCHER,
+                "⭐ the watcher, sent no effect, plays its cue from the minimal list",
+                b -> b.timeoutMs((long) (GLOW_SECONDS * 1000) + 10_000)
+                        .waitUntil("it went on and ran out", ctx -> peek(GLOW).contains("REMOVED"))
+                        .settleMs(300)
+                        .check("sent no effect", ctx -> driver(ctx).active().isEmpty())
+                        .check("on once each way, off once", ctx -> {
+                            ctx.log("glow " + peek(GLOW));
+                            List<String> glow = take(GLOW);
+                            return glow.size() == 3
+                                    && glow.subList(0, 2).containsAll(List.of("ON_ACTIVE", "WHILE_ACTIVE"))
+                                    && glow.get(2).equals("REMOVED");
+                        }));
+        s.client(EsMpStage.DRIVER, "the driver plays it from the effect it is sent, once", b -> b.timeoutMs(
+                        (long) (GLOW_SECONDS * 1000) + 10_000)
                 .waitUntil("it ran out", ctx -> peek(GLOW).contains("REMOVED"))
                 .settleMs(300)
                 .check("on, off, and not again from the minimal list", ctx -> {
@@ -345,8 +371,10 @@ public class MpGameplayCueScenario implements MPScenario {
                 }));
         s.server("back to Full", sc -> serverSystem(sc).setReplicationMode(EffectReplicationMode.FULL));
         for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
-            s.client(client, "and here", b -> b.step("Full",
-                    ctx -> driver(ctx).setReplicationMode(EffectReplicationMode.FULL)));
+            s.client(
+                    client,
+                    "and here",
+                    b -> b.step("Full", ctx -> driver(ctx).setReplicationMode(EffectReplicationMode.FULL)));
         }
 
         // in teardown, so a run that failed half-way leaves no notify registered for the scenarios after it

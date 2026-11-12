@@ -8,7 +8,6 @@ import com.lowdragmc.entitystudio.core.navigation.NavQueryFilters;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
-
 import java.util.List;
 
 /**
@@ -24,14 +23,13 @@ import java.util.List;
 public final class NavigationPins {
 
     /** A query filter, by id — searched among the registered ones. */
-    public static final TypeHandle FILTER = TypeHandleHelpers.customType(String.class, "ES_NAV_FILTER",
-            "Navigation Filter");
+    public static final TypeHandle FILTER =
+            TypeHandleHelpers.customType(String.class, "ES_NAV_FILTER", "Navigation Filter");
     /** A capability, by id — searched among the registered ones. */
-    public static final TypeHandle CAPABILITY = TypeHandleHelpers.customType(String.class, "ES_NAV_CAPABILITY",
-            "Navigation Capability");
+    public static final TypeHandle CAPABILITY =
+            TypeHandleHelpers.customType(String.class, "ES_NAV_CAPABILITY", "Navigation Capability");
     /** A ground area, by id — searched among the registered ones; blank for none (doc 60 §3.1). */
-    public static final TypeHandle AREA = TypeHandleHelpers.customType(String.class, "ES_NAV_AREA",
-            "Navigation Area");
+    public static final TypeHandle AREA = TypeHandleHelpers.customType(String.class, "ES_NAV_AREA", "Navigation Area");
 
     static {
         for (TypeHandle handle : List.of(FILTER, CAPABILITY, AREA)) {
@@ -41,22 +39,29 @@ public final class NavigationPins {
         // Unlabelled, as every inline editor here is: the pin draws its own name beside it
         // blank first, named as the field's dropdown names it: the default where it is used, put back once a filter
         // was picked (G3c review M4)
-        TypeHandleHelpers.setCustomConfigurable(FILTER, (value, type) -> IConfigurable.create(group ->
-                group.addConfigurator(CollisionFilterPins.search(value, () -> List.copyOf(NavQueryFilters.ids()),
-                        "es.nav_filter.none"))));
-        TypeHandleHelpers.setCustomConfigurable(CAPABILITY, (value, type) -> IConfigurable.create(group ->
-                group.addConfigurator(CollisionFilterPins.search(value,
-                        () -> NavCapabilities.all().stream().map(NavCapability::id).toList()))));
-        TypeHandleHelpers.setCustomConfigurable(AREA, (value, type) -> IConfigurable.create(group ->
-                group.addConfigurator(CollisionFilterPins.search(value,
-                        () -> NavAreas.all().stream().filter(area -> !area.isMove()).map(NavArea::id).toList(),
+        TypeHandleHelpers.setCustomConfigurable(
+                FILTER,
+                (value, type) -> IConfigurable.create(group -> group.addConfigurator(CollisionFilterPins.search(
+                        value, () -> List.copyOf(NavQueryFilters.ids()), "es.nav_filter.none"))));
+        TypeHandleHelpers.setCustomConfigurable(
+                CAPABILITY,
+                (value, type) -> IConfigurable.create(group ->
+                        group.addConfigurator(CollisionFilterPins.search(value, () -> NavCapabilities.all().stream()
+                                .map(NavCapability::id)
+                                .toList()))));
+        TypeHandleHelpers.setCustomConfigurable(
+                AREA,
+                (value, type) -> IConfigurable.create(group -> group.addConfigurator(CollisionFilterPins.search(
+                        value,
+                        () -> NavAreas.all().stream()
+                                .filter(area -> !area.isMove())
+                                .map(NavArea::id)
+                                .toList(),
                         "es.nav_area.none"))));
     }
 
-    private NavigationPins() {
-    }
+    private NavigationPins() {}
 
     /** Forces the class to load, so the editors are registered before the first graph is drawn. */
-    public static void init() {
-    }
+    public static void init() {}
 }

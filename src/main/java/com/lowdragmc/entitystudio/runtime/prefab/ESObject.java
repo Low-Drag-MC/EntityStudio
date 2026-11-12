@@ -15,6 +15,15 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabLink;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -26,16 +35,6 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import java.util.function.Consumer;
-import java.util.function.Predicate;
 
 /**
  * The generic object of a prefab — Unity GameObject analog: a name, an {@link ESTransform}, a list
@@ -112,6 +111,7 @@ public class ESObject implements ESTarget, Destroyable {
 
     @Nullable
     private ESObject parent;
+
     private final List<ESObject> children = new ArrayList<>();
     private final List<ESComponent> components = new ArrayList<>();
     // views over the live lists, handed out instead of wrapping on every call: the render walk asks
@@ -327,8 +327,10 @@ public class ESObject implements ESTarget, Destroyable {
     public Matrix4f levelMatrix(Matrix4f dest, float partialTicks, double originX, double originY, double originZ) {
         Matrix4f local = transform.localToWorld();
         PrefabInstance owner = tree;
-        return owner == null ? dest.set(local)
-                : owner.hostToWorld(dest, partialTicks, originX, originY, originZ).mul(local);
+        return owner == null
+                ? dest.set(local)
+                : owner.hostToWorld(dest, partialTicks, originX, originY, originZ)
+                        .mul(local);
     }
 
     /** Where this object is in the level, in doubles — precise however far out the tree stands. */
@@ -347,7 +349,9 @@ public class ESObject implements ESTarget, Destroyable {
 
     /** How this object is turned in the level — a fresh quaternion. */
     public Quaternionf levelRotation(float partialTicks) {
-        return levelMatrix(new Matrix4f(), partialTicks).getUnnormalizedRotation(new Quaternionf()).normalize();
+        return levelMatrix(new Matrix4f(), partialTicks)
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
     }
 
     public Quaternionf levelRotation() {
@@ -561,22 +565,28 @@ public class ESObject implements ESTarget, Destroyable {
      */
     @Nullable
     @ScriptCallable(keywords = "spawn actor from class")
-    public static ESObject spawnPrefab(ScriptContext context,
-                                       @ScriptPin(name = "Class") PrefabClass<ESComponent> prefabClass,
-                                       Vector3f location, Vector3f rotation, boolean serverOnly,
-                                       @Nullable Entity instigator) {
+    public static ESObject spawnPrefab(
+            ScriptContext context,
+            @ScriptPin(name = "Class") PrefabClass<ESComponent> prefabClass,
+            Vector3f location,
+            Vector3f rotation,
+            boolean serverOnly,
+            @Nullable Entity instigator) {
         Level level = context.level();
         if (level == null || prefabClass == null) {
-            WarnOnce.warn("spawn-prefab-class:" + (prefabClass == null ? "" : prefabClass.prefab()), level == null
-                    ? "[es] Spawn Prefab ran with no level to spawn into — an editor's document"
-                    : "[es] Spawn Prefab has no class picked, so it spawned nothing");
+            WarnOnce.warn(
+                    "spawn-prefab-class:" + (prefabClass == null ? "" : prefabClass.prefab()),
+                    level == null
+                            ? "[es] Spawn Prefab ran with no level to spawn into — an editor's document"
+                            : "[es] Spawn Prefab has no class picked, so it spawned nothing");
             return null;
         }
         // built as Set World Rotation builds it, so a Get Transform's reading round-trips
-        Quaternionf inLevel = new Quaternionf().rotationYXZ((float) Math.toRadians(rotation.y),
-                (float) Math.toRadians(rotation.x), (float) Math.toRadians(rotation.z));
-        return spawnPrefab(level, prefabClass, new Vec3(location.x, location.y, location.z), inLevel, serverOnly,
-                instigator);
+        Quaternionf inLevel = new Quaternionf()
+                .rotationYXZ((float) Math.toRadians(rotation.y), (float) Math.toRadians(rotation.x), (float)
+                        Math.toRadians(rotation.z));
+        return spawnPrefab(
+                level, prefabClass, new Vec3(location.x, location.y, location.z), inLevel, serverOnly, instigator);
     }
 
     /**
@@ -586,16 +596,26 @@ public class ESObject implements ESTarget, Destroyable {
      * @return its root; nothing when the class could not be spawned here
      */
     @Nullable
-    public static ESObject spawnPrefab(Level level, PrefabClass<? extends ESComponent> prefabClass, Vec3 where,
-                                       Quaternionf inLevel, boolean serverOnly, @Nullable Entity instigator) {
+    public static ESObject spawnPrefab(
+            Level level,
+            PrefabClass<? extends ESComponent> prefabClass,
+            Vec3 where,
+            Quaternionf inLevel,
+            boolean serverOnly,
+            @Nullable Entity instigator) {
         Consumer<PrefabInstance> beforeBeginPlay = spawned -> {
             spawned.setInstigator(instigator);
             SpawnParameters.apply(spawned, prefabClass.parameters());
         };
         PrefabInstance made;
         if (level instanceof ServerLevel server) {
-            StudioEntity body = StudioEntities.spawn(server, prefabClass.prefab(), where, inLevel,
-                    StudioEntities.Options.DEFAULT.withServerOnly(serverOnly), beforeBeginPlay);
+            StudioEntity body = StudioEntities.spawn(
+                    server,
+                    prefabClass.prefab(),
+                    where,
+                    inLevel,
+                    StudioEntities.Options.DEFAULT.withServerOnly(serverOnly),
+                    beforeBeginPlay);
             made = body == null ? null : ESEntityRuntime.instance(body, ESMount.BODY);
         } else {
             made = LocalPrefabs.spawn(level, prefabClass.prefab(), where, inLevel, beforeBeginPlay);
@@ -621,9 +641,11 @@ public class ESObject implements ESTarget, Destroyable {
         if (owner.isPlaced()) {
             LocalPrefabs.destroy(owner);
         } else if (host != null && host.level().isClientSide()) {
-            WarnOnce.warn("destroy-prefab-client:" + owner.prefabRef(),
+            WarnOnce.warn(
+                    "destroy-prefab-client:" + owner.prefabRef(),
                     "[es] Destroy Prefab ran on a client for {}, which is the server's to take away — gate it on "
-                            + "Has Authority", owner.prefabRef());
+                            + "Has Authority",
+                    owner.prefabRef());
         } else if (host instanceof StudioEntity body && ESEntityRuntime.instance(body, ESMount.BODY) == owner) {
             body.discard();
         } else if (host != null) {
@@ -642,7 +664,8 @@ public class ESObject implements ESTarget, Destroyable {
      */
     public Matrix4f childSpace(Matrix4f dest) {
         for (int i = 0; i < components.size(); i++) {
-            if (components.get(i) instanceof IChildSpace provider && components.get(i).isActive()
+            if (components.get(i) instanceof IChildSpace provider
+                    && components.get(i).isActive()
                     && provider.childSpace(dest) != null) {
                 return dest;
             }
@@ -1012,7 +1035,9 @@ public class ESObject implements ESTarget, Destroyable {
         // the client's registry: without it the real component would be attached and enabled on the
         // server thread. The caller's component is left unattached, as a refused one is, and the
         // object gets the stand-in with its data.
-        if (!(component instanceof UnknownComponent) && component.componentType().isClientOnly() && onAServerTree()) {
+        if (!(component instanceof UnknownComponent)
+                && component.componentType().isClientOnly()
+                && onAServerTree()) {
             UnknownComponent standIn = new UnknownComponent(component.type());
             standIn.deserialize(component.serialize());
             // the stand-in IS that component as far as the server is concerned: a reference made on
@@ -1377,8 +1402,7 @@ public class ESObject implements ESTarget, Destroyable {
      */
     public interface CopyPlan {
 
-        CopyPlan SAME_IDS = new CopyPlan() {
-        };
+        CopyPlan SAME_IDS = new CopyPlan() {};
 
         default UUID idOf(ESObject original) {
             return original.uuid;
@@ -1407,8 +1431,7 @@ public class ESObject implements ESTarget, Destroyable {
         }
 
         /** Called once the copy of {@code original} is complete, children included. */
-        default void copied(ESObject original, ESObject copy) {
-        }
+        default void copied(ESObject original, ESObject copy) {}
     }
 
     /**
@@ -1584,8 +1607,7 @@ public class ESObject implements ESTarget, Destroyable {
      * {@code parent} and {@code nameIndex} (same-named siblings before it) only derive a stable uuid
      * for an object saved without one (doc 42 §2.1).
      */
-    public static ESObject deserialize(CompoundTag tag, @Nullable UUID parent, int nameIndex,
-                                       ChildReader children) {
+    public static ESObject deserialize(CompoundTag tag, @Nullable UUID parent, int nameIndex, ChildReader children) {
         ESObject object = new ESObject(tag.getString("name"));
         object.uuid = readUuid(tag, parent, nameIndex);
         object.readOwnProperties(tag);
@@ -1628,8 +1650,8 @@ public class ESObject implements ESTarget, Destroyable {
                 // damaged: fall through to the derived one rather than a random one
             }
         }
-        return UUID.nameUUIDFromBytes((parent + "|" + nameIndex + "|" + tag.getString("name"))
-                .getBytes(StandardCharsets.UTF_8));
+        return UUID.nameUUIDFromBytes(
+                (parent + "|" + nameIndex + "|" + tag.getString("name")).getBytes(StandardCharsets.UTF_8));
     }
 
     /** The saved id, or the derived {@link ESComponent#legacyId}. */

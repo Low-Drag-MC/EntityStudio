@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.rpc;
 
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.function.UnaryOperator;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A type a remote call's arguments may have.</b> Each one knows how to put a value of itself on
@@ -46,8 +45,14 @@ public final class RpcArgType {
     private final Writer writer;
     private final Reader reader;
 
-    RpcArgType(String id, Class<?> boxed, Object fallback, @Nullable UnaryOperator<Object> copy,
-               @Nullable UnaryOperator<Object> coerce, Writer writer, Reader reader) {
+    RpcArgType(
+            String id,
+            Class<?> boxed,
+            Object fallback,
+            @Nullable UnaryOperator<Object> copy,
+            @Nullable UnaryOperator<Object> coerce,
+            Writer writer,
+            Reader reader) {
         this.id = id;
         this.boxed = boxed;
         this.fallback = fallback;

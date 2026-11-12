@@ -4,6 +4,11 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.navigation.NavArea;
 import com.lowdragmc.entitystudio.core.navigation.NavAreas;
 import com.lowdragmc.entitystudio.core.navigation.NavIds;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.sounds.SoundSource;
@@ -15,12 +20,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.gameevent.GameEvent;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * The registry of {@link NavOpenable}s (doc 50 §5.10): the built-in doors and fence gates — every block of their
@@ -66,7 +65,9 @@ public final class NavOpenables {
 
         @Override
         public Direction.Axis axis(BlockState state) {
-            return state.getOptionalValue(DoorBlock.FACING).orElse(Direction.EAST).getAxis();
+            return state.getOptionalValue(DoorBlock.FACING)
+                    .orElse(Direction.EAST)
+                    .getAxis();
         }
 
         @Override
@@ -115,7 +116,9 @@ public final class NavOpenables {
 
         @Override
         public Direction.Axis axis(BlockState state) {
-            return state.getOptionalValue(FenceGateBlock.FACING).orElse(Direction.EAST).getAxis();
+            return state.getOptionalValue(FenceGateBlock.FACING)
+                    .orElse(Direction.EAST)
+                    .getAxis();
         }
 
         @Override
@@ -130,7 +133,12 @@ public final class NavOpenables {
                 state = state.setValue(FenceGateBlock.FACING, facing);
             }
             level.setBlock(pos, state.setValue(FenceGateBlock.OPEN, true), 10);
-            level.playSound(null, pos, ((FenceGateBlock) state.getBlock()).openSound, SoundSource.BLOCKS, 1f,
+            level.playSound(
+                    null,
+                    pos,
+                    ((FenceGateBlock) state.getBlock()).openSound,
+                    SoundSource.BLOCKS,
+                    1f,
                     level.getRandom().nextFloat() * 0.1f + 0.9f);
             level.gameEvent(opener, GameEvent.BLOCK_OPEN, pos);
             return true;
@@ -139,14 +147,18 @@ public final class NavOpenables {
         @Override
         public void close(Level level, BlockPos pos, BlockState state, Entity closer) {
             level.setBlock(pos, state.setValue(FenceGateBlock.OPEN, false), 10);
-            level.playSound(null, pos, ((FenceGateBlock) state.getBlock()).closeSound, SoundSource.BLOCKS, 1f,
+            level.playSound(
+                    null,
+                    pos,
+                    ((FenceGateBlock) state.getBlock()).closeSound,
+                    SoundSource.BLOCKS,
+                    1f,
                     level.getRandom().nextFloat() * 0.1f + 0.9f);
             level.gameEvent(closer, GameEvent.BLOCK_CLOSE, pos);
         }
     });
 
-    private NavOpenables() {
-    }
+    private NavOpenables() {}
 
     /**
      * Registers {@code openable} under {@code id}, or gives back the one already there. Match only your own blocks,
@@ -197,8 +209,12 @@ public final class NavOpenables {
                 }
             } catch (Exception | LinkageError e) {
                 if (FAILED.add(entry.id())) {
-                    EntityStudio.LOGGER.warn("[es] navigation openable '{}' could not say whether {} is one; taken"
-                            + " as not, and said no more", entry.id(), state, e);
+                    EntityStudio.LOGGER.warn(
+                            "[es] navigation openable '{}' could not say whether {} is one; taken"
+                                    + " as not, and said no more",
+                            entry.id(),
+                            state,
+                            e);
                 }
             }
         }
@@ -211,8 +227,7 @@ public final class NavOpenables {
     }
 
     /** An openable and the id it was registered under. */
-    record Registered(String id, NavOpenable openable) {
-    }
+    record Registered(String id, NavOpenable openable) {}
 
     @Nullable
     public static NavOpenable byId(String id) {

@@ -41,7 +41,9 @@ public final class FootPlacementLegDefinition {
 
     /** Unreal's {@code NumBonesInLimb}: bones above the foot that make the leg — 2 for a knee and a hip. */
     @Configurable(name = "es.foot_placement.num_bones_in_limb", tips = "es.foot_placement.num_bones_in_limb.tips")
-    @ConfigNumber(range = {1, 8}, wheel = 1)
+    @ConfigNumber(
+            range = {1, 8},
+            wheel = 1)
     public int numBonesInLimb = 2;
 
     /** Unreal's {@code SpeedCurveName}: the foot's speed, from the animation, in Manual speed mode. */
@@ -49,11 +51,15 @@ public final class FootPlacementLegDefinition {
     public String speedCurveName = "";
 
     /** Unreal's {@code DisableLockCurveName}: a curve that, at 1, keeps this foot from locking. */
-    @Configurable(name = "es.foot_placement.disable_lock_curve_name", tips = "es.foot_placement.disable_lock_curve_name.tips")
+    @Configurable(
+            name = "es.foot_placement.disable_lock_curve_name",
+            tips = "es.foot_placement.disable_lock_curve_name.tips")
     public String disableLockCurveName = "";
 
     /** Unreal's {@code DisableLegCurveName}: a curve that, at 1, leaves this leg as the animation has it. */
-    @Configurable(name = "es.foot_placement.disable_leg_curve_name", tips = "es.foot_placement.disable_leg_curve_name.tips")
+    @Configurable(
+            name = "es.foot_placement.disable_leg_curve_name",
+            tips = "es.foot_placement.disable_leg_curve_name.tips")
     public String disableLegCurveName = "";
 
     public static FootPlacementLegDefinition parse(String text) {

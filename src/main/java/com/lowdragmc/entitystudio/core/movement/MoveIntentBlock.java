@@ -59,8 +59,7 @@ public interface MoveIntentBlock {
      *
      * <p>Default empty, so a block of pure booleans need not say so.
      */
-    default void sanitise() {
-    }
+    default void sanitise() {}
 
     /**
      * <b>Whether it asks for something once</b> — a change on the tick it is sent, rather than what is held while it is

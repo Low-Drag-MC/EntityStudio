@@ -2,19 +2,18 @@ package com.lowdragmc.entitystudio.gui.editor.skeleton;
 
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.entitystudio.gui.editor.configurator.PanelConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
-import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
@@ -26,11 +25,10 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.network.chat.Component;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import net.minecraft.network.chat.Component;
 
 /**
  * Everything about this rig that is not a bone in a tree: which model to look at it on, the tables
@@ -106,6 +104,7 @@ public class SkeletonDetailsPanel extends UIElement {
     /** The two lists, which follow the document on their own — see {@link LiveRowList}. */
     @org.jetbrains.annotations.Nullable
     private LiveRowList profileList;
+
     @org.jetbrains.annotations.Nullable
     private LiveRowList entryList;
 
@@ -146,10 +145,10 @@ public class SkeletonDetailsPanel extends UIElement {
      */
     public void refresh() {
         if (signature().equals(builtSignature)) {
-            return;   // equals(null) is false, so the first call always builds
+            return; // equals(null) is false, so the first call always builds
         }
         if (isChildFocused()) {
-            return;   // retried next tick — builtSignature still disagrees, so nothing is lost
+            return; // retried next tick — builtSignature still disagrees, so nothing is lost
         }
         rebuild();
     }
@@ -176,16 +175,21 @@ public class SkeletonDetailsPanel extends UIElement {
      */
     private String signature() {
         StringBuilder out = new StringBuilder();
-        out.append(state.document.previewSubject()).append('|')
-                .append(preview.previewOnlyBones().size()).append('|')
-                .append(state.writable).append('|');
+        out.append(state.document.previewSubject())
+                .append('|')
+                .append(preview.previewOnlyBones().size())
+                .append('|')
+                .append(state.writable)
+                .append('|');
         String selected = state.selectedProfile();
         out.append(selected).append('|');
         if (selected != null) {
             var profile = state.document.profile(selected);
             // the mode decides the Scale field's range, so it is a rebuild and not just a label
-            out.append(profile == null ? null : profile.mode).append('|')
-                    .append(missingBones(selected).size()).append('|');
+            out.append(profile == null ? null : profile.mode)
+                    .append('|')
+                    .append(missingBones(selected).size())
+                    .append('|');
         }
         // ⚠️ The bone, but NOT what it is worth. A value belongs to a field that is live (see
         // below), not to the signature: putting it here makes typing in Scale — which bumps the
@@ -207,7 +211,10 @@ public class SkeletonDetailsPanel extends UIElement {
         for (SkeletonDocument.Entry entry : entries()) {
             out.append(entry.bone).append(entry.includeChildren ? "+;" : ";");
         }
-        return out.append('|').append(state.focusedBone()).append('|').append(state.writable)
+        return out.append('|')
+                .append(state.focusedBone())
+                .append('|')
+                .append(state.writable)
                 .toString();
     }
 
@@ -227,8 +234,8 @@ public class SkeletonDetailsPanel extends UIElement {
             // (USkeleton::PreviewSkeletalMesh, Skeleton.h:578, editor-only).
             // One subject, one row — see PreviewRows for why it was two.
             // Not through the undo bracket: a view setting the sidecar keeps, not an edit to the rig.
-            father.addConfigurator(PreviewRows.subjectRow("es.preview.subject",
-                    () -> state.document.previewSubject(), this::choosePreview));
+            father.addConfigurator(PreviewRows.subjectRow(
+                    "es.preview.subject", () -> state.document.previewSubject(), this::choosePreview));
             var foreign = preview.previewOnlyBones();
             if (!foreign.isEmpty()) {
                 father.addConfigurator(previewMismatchGroup(foreign));
@@ -272,7 +279,8 @@ public class SkeletonDetailsPanel extends UIElement {
     /** A square button that is only an icon — the × and the two arrows on every row here. */
     private static Button iconButton(IGuiTexture icon, String tip, Runnable onClick) {
         Button button = new Button();
-        button.noText().addPreIcon(icon)
+        button.noText()
+                .addPreIcon(icon)
                 .setOnClick(e -> {
                     // the row underneath is a click target too; a button press is not a row press
                     e.stopPropagation();
@@ -356,8 +364,10 @@ public class SkeletonDetailsPanel extends UIElement {
      */
     private ConfiguratorGroup profilesGroup() {
         ConfiguratorGroup group = new ConfiguratorGroup("es.skeleton.profiles", false);
-        bindTitle(group, () -> Component.translatable("es.skeleton.profiles",
-                state.document.profileNames().size()));
+        bindTitle(
+                group,
+                () -> Component.translatable(
+                        "es.skeleton.profiles", state.document.profileNames().size()));
 
         profileList = new LiveRowList(this::profilesSignature, list -> {
             var names = state.document.profileNames();
@@ -373,9 +383,10 @@ public class SkeletonDetailsPanel extends UIElement {
             Button add = new Button();
             add.setText("es.skeleton.profile.add")
                     .addPreIcon(Icons.ADD)
-                    .setOnClick(e -> editor.accept("es.skeleton.edit.add_profile",
-                            () -> state.setSelectedProfile(state.document.addProfile(
-                                    "Blend Mask", BlendProfileMode.BLEND_MASK))))
+                    .setOnClick(e -> editor.accept(
+                            "es.skeleton.edit.add_profile",
+                            () -> state.setSelectedProfile(
+                                    state.document.addProfile("Blend Mask", BlendProfileMode.BLEND_MASK))))
                     .setId("es_skeleton_add_profile")
                     .layout(l -> l.widthPercent(100));
             group.addConfigurator(new PanelConfigurator(add));
@@ -398,7 +409,8 @@ public class SkeletonDetailsPanel extends UIElement {
                             state.setSelectedProfile(value.trim());
                         }
                     }),
-                    state.selectedProfile(), false);
+                    state.selectedProfile(),
+                    false);
             name.textField.setId("es_skeleton_profile_name_field");
             group.addConfigurator(ConfiguratorLayouts.shrinkLabel(name));
             SelectorConfigurator<BlendProfileMode> mode = new SelectorConfigurator<>(
@@ -410,7 +422,8 @@ public class SkeletonDetailsPanel extends UIElement {
                             state.document.setMode(current, value);
                         }
                     }),
-                    BlendProfileMode.BLEND_MASK, false,
+                    BlendProfileMode.BLEND_MASK,
+                    false,
                     List.of(BlendProfileMode.values()),
                     value -> Component.translatable(value.translationKey()).getString());
             mode.selector.layout(l -> l.widthPercent(100));
@@ -420,7 +433,8 @@ public class SkeletonDetailsPanel extends UIElement {
             // other visible cause on screen.
             group.addConfigurator(new PanelConfigurator(boundNote(() -> {
                 BlendProfileMode current = selectedMode();
-                return Component.translatable("es.skeleton.profile.mode.default",
+                return Component.translatable(
+                        "es.skeleton.profile.mode.default",
                         Component.translatable(current.translationKey()),
                         format(current.defaultScale()));
             })));
@@ -498,9 +512,10 @@ public class SkeletonDetailsPanel extends UIElement {
         count.layout(l -> l.flexShrink(0).paddingHorizontal(2));
         row.addChild(count);
         if (state.writable) {
-            Button remove = iconButton(Icons.CLOSE, "es.skeleton.profile.remove",
-                    () -> editor.accept("es.skeleton.edit.remove_profile",
-                            () -> state.document.removeProfile(name)));
+            Button remove = iconButton(
+                    Icons.CLOSE,
+                    "es.skeleton.profile.remove",
+                    () -> editor.accept("es.skeleton.edit.remove_profile", () -> state.document.removeProfile(name)));
             remove.setId("es_skeleton_profile_remove_" + index);
             row.addChild(remove);
         }
@@ -524,21 +539,19 @@ public class SkeletonDetailsPanel extends UIElement {
         group.setId("es_skeleton_selected_bone");
         if (bone == null || bone.isEmpty()) {
             group.setLabel(Component.translatable("es.skeleton.selected.none"));
-            group.addConfigurator(new PanelConfigurator(
-                    note(Component.translatable("es.skeleton.selected.hint"))));
+            group.addConfigurator(new PanelConfigurator(note(Component.translatable("es.skeleton.selected.hint"))));
             return group;
         }
         group.setLabel(Component.translatable("es.skeleton.selected", bone));
         // ⚠️ Bound, and it must be: typing a value here CREATES the entry, so this sentence stops
         // being true under the author's fingers — while the pane's own rebuild is being held off
         // precisely because they are typing.
-        group.addConfigurator(new PanelConfigurator(boundNote(() ->
-                hasEntry(bone)
-                        ? Component.empty()
-                        : Component.translatable("es.skeleton.selected.absent",
-                                format(state.weightOf(bone))))));
+        group.addConfigurator(new PanelConfigurator(boundNote(() -> hasEntry(bone)
+                ? Component.empty()
+                : Component.translatable("es.skeleton.selected.absent", format(state.weightOf(bone))))));
         boolean isMask = selectedMode().isMask();
-        NumberConfigurator scale = new NumberConfigurator("es.skeleton.scale",
+        NumberConfigurator scale = new NumberConfigurator(
+                "es.skeleton.scale",
                 () -> scaleOf(bone),
                 value -> editor.accept("es.skeleton.edit.scale", () -> {
                     String current = state.selectedProfile();
@@ -553,7 +566,8 @@ public class SkeletonDetailsPanel extends UIElement {
                 // widening signature(): a rebuild must never be queued by an edit, which this pane's
                 // own scenario pins. Safe while typing because NumberConfigurator's passive update
                 // returns early when the value already equals what this field last committed.
-                scaleOf(bone), true);
+                scaleOf(bone),
+                true);
         // masks are alphas and cannot exceed 1; the two factors are multipliers and can, which is
         // exactly the case the viewport paints in its own colour
         scale.setRange(0f, isMask ? 1f : 4f).setWheel(0.05f);
@@ -569,7 +583,8 @@ public class SkeletonDetailsPanel extends UIElement {
         scale.textField.setId("es_skeleton_scale_field");
         group.addConfigurator(ConfiguratorLayouts.shrinkLabel(scale));
 
-        BooleanConfigurator children = new BooleanConfigurator("es.skeleton.include_children",
+        BooleanConfigurator children = new BooleanConfigurator(
+                "es.skeleton.include_children",
                 () -> {
                     var entry = entryFor(bone);
                     return entry != null && entry.includeChildren;
@@ -581,7 +596,8 @@ public class SkeletonDetailsPanel extends UIElement {
                     }
                 }),
                 // live for the same reason as Scale above
-                false, true);
+                false,
+                true);
         children.setId("es_skeleton_include_children");
         children.setTips(Component.translatable("es.skeleton.include_children.tip"));
         group.addConfigurator(ConfiguratorLayouts.shrinkLabel(children));
@@ -605,7 +621,9 @@ public class SkeletonDetailsPanel extends UIElement {
      */
     private ConfiguratorGroup entriesGroup() {
         ConfiguratorGroup group = new ConfiguratorGroup("es.skeleton.entries", false);
-        bindTitle(group, () -> Component.translatable("es.skeleton.entries", entries().size()));
+        bindTitle(
+                group,
+                () -> Component.translatable("es.skeleton.entries", entries().size()));
         entryList = new LiveRowList(this::entriesSignature, list -> {
             var entries = entries();
             for (int i = 0; i < entries.size(); i++) {
@@ -637,36 +655,43 @@ public class SkeletonDetailsPanel extends UIElement {
         // ⚠️ A "+" after the name rather than a checkbox widget. The flag is toggled in the Selected
         // Bone box above; a second control for it down here is how this list turned into a second
         // editor that could disagree with the first one.
-        row.addChild(rowName(entry.bone + (entry.includeChildren ? " +" : ""),
-                focused ? TEXT_STRONG : TEXT));
+        row.addChild(rowName(entry.bone + (entry.includeChildren ? " +" : ""), focused ? TEXT_STRONG : TEXT));
 
         // ⚠️ Bound, not read once. The value is edited above, and a label read at build time would go
         // on showing the old number until something forced a rebuild — and forcing one on every
         // keystroke is what used to destroy the field being typed into.
         Label value = new Label();
-        value.bindDataSource(SupplierDataSource.of(() ->
-                Component.literal(format(scaleOf(entry.bone)))));
+        value.bindDataSource(SupplierDataSource.of(() -> Component.literal(format(scaleOf(entry.bone)))));
         value.textStyle(style -> style.textColor(focused ? TEXT_STRONG : TEXT));
         value.layout(l -> l.width(VALUE_WIDTH).flexShrink(0));
         row.addChild(value);
 
         if (state.writable) {
-            Button earlier = iconButton(Icons.UP, "es.skeleton.entry.earlier",
-                    () -> editor.accept("es.skeleton.edit.reorder",
+            Button earlier = iconButton(
+                    Icons.UP,
+                    "es.skeleton.entry.earlier",
+                    () -> editor.accept(
+                            "es.skeleton.edit.reorder",
                             () -> onSelected(current -> state.document.moveEarlier(current, entry))));
             earlier.setId("es_skeleton_entry_up_" + index);
             earlier.setActive(index > 0);
             row.addChild(earlier);
 
-            Button later = iconButton(Icons.DOWN, "es.skeleton.entry.later",
-                    () -> editor.accept("es.skeleton.edit.reorder",
+            Button later = iconButton(
+                    Icons.DOWN,
+                    "es.skeleton.entry.later",
+                    () -> editor.accept(
+                            "es.skeleton.edit.reorder",
                             () -> onSelected(current -> state.document.moveLater(current, entry))));
             later.setId("es_skeleton_entry_down_" + index);
             later.setActive(index < count - 1);
             row.addChild(later);
 
-            Button remove = iconButton(Icons.CLOSE, "es.skeleton.entry.remove",
-                    () -> editor.accept("es.skeleton.edit.clear",
+            Button remove = iconButton(
+                    Icons.CLOSE,
+                    "es.skeleton.entry.remove",
+                    () -> editor.accept(
+                            "es.skeleton.edit.clear",
                             () -> onSelected(current -> state.document.remove(current, entry.bone))));
             remove.setId("es_skeleton_entry_remove_" + index);
             row.addChild(remove);
@@ -686,8 +711,7 @@ public class SkeletonDetailsPanel extends UIElement {
     private ConfiguratorGroup previewMismatchGroup(List<String> foreign) {
         ConfiguratorGroup group = new ConfiguratorGroup("es.skeleton.preview_mismatch", false);
         group.setLabel(Component.translatable("es.skeleton.preview_mismatch", foreign.size()));
-        group.addConfigurator(new PanelConfigurator(
-                note(Component.translatable("es.skeleton.preview_mismatch.tip"))));
+        group.addConfigurator(new PanelConfigurator(note(Component.translatable("es.skeleton.preview_mismatch.tip"))));
         return group;
     }
 
@@ -727,13 +751,15 @@ public class SkeletonDetailsPanel extends UIElement {
         for (String bone : missing) {
             UIElement row = row(false);
             row.addChild(rowName(bone, TEXT_DIM));
-            row.addChild(iconButton(Icons.CLOSE, "es.skeleton.missing.remove",
-                    () -> editor.accept("es.skeleton.edit.clear",
+            row.addChild(iconButton(
+                    Icons.CLOSE,
+                    "es.skeleton.missing.remove",
+                    () -> editor.accept(
+                            "es.skeleton.edit.clear",
                             () -> onSelected(current -> state.document.remove(current, bone)))));
             list.addChild(row);
         }
         group.addConfigurator(new PanelConfigurator(list));
         return group;
     }
-
 }

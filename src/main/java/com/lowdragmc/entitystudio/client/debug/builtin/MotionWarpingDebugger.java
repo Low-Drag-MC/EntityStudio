@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.client.debug.builtin;
 
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.BAD;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
+
 import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
 import com.lowdragmc.entitystudio.client.debug.DebugContext;
 import com.lowdragmc.entitystudio.client.debug.DebugLine;
@@ -14,17 +20,10 @@ import com.lowdragmc.entitystudio.core.warp.WarpTarget;
 import com.lowdragmc.entitystudio.runtime.debug.DebugText;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingReading;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.BAD;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Every motion warping component's section</b> — Unreal's {@code a.MotionWarping.Debug},
@@ -46,8 +45,7 @@ public final class MotionWarpingDebugger implements ComponentDebugger<MotionWarp
 
     public static final MotionWarpingDebugger INSTANCE = new MotionWarpingDebugger();
 
-    private MotionWarpingDebugger() {
-    }
+    private MotionWarpingDebugger() {}
 
     @Override
     public String titleKey() {
@@ -72,26 +70,27 @@ public final class MotionWarpingDebugger implements ComponentDebugger<MotionWarp
      * {@code 2 targets · warping #0 skew warp [0.10, 0.60) → lunge}, whether anything reads it when nothing does, and
      * {@code ≠ this client} when the client holds its targets differently.
      */
-    public static void brief(@Nullable MotionWarpingDebugSnapshot server, @Nullable List<WarpTarget> own,
-                             List<DebugLine> into) {
+    public static void brief(
+            @Nullable MotionWarpingDebugSnapshot server, @Nullable List<WarpTarget> own, List<DebugLine> into) {
         if (server == null) {
             if (own != null) {
-                into.add(new DebugLine("  " + targetCount(own.size()) + "  (this client's)",
-                        own.isEmpty() ? DIM : WHITE));
+                into.add(new DebugLine(
+                        "  " + targetCount(own.size()) + "  (this client's)", own.isEmpty() ? DIM : WHITE));
             }
             return;
         }
         StringBuilder text = new StringBuilder("  ");
         int colour = server.targets().isEmpty() ? DIM : WHITE;
         switch (server.use()) {
-            case READ -> {
-            }
+            case READ -> {}
             case SWITCHED_OFF -> {
                 text.append("switched off · ");
                 colour = DIM;
             }
             case ANOTHER_WINS -> {
-                text.append("never read — the body reads '").append(server.other()).append("' · ");
+                text.append("never read — the body reads '")
+                        .append(server.other())
+                        .append("' · ");
                 colour = BAD;
             }
             case NO_MOVER -> {
@@ -113,7 +112,8 @@ public final class MotionWarpingDebugger implements ComponentDebugger<MotionWarp
             colour = lost ? BAD : colour == BAD ? BAD : MODIFIED;
         }
         if (own != null && !agree(server.targets(), own)) {
-            text.append("  ≠ this client: ").append(targetCount(own.size()))
+            text.append("  ≠ this client: ")
+                    .append(targetCount(own.size()))
                     .append(own.size() == server.targets().size() ? ", held differently" : "");
             colour = colour == BAD ? BAD : MODIFIED;
         }
@@ -143,7 +143,8 @@ public final class MotionWarpingDebugger implements ComponentDebugger<MotionWarp
 
     /** Unreal's Disabled: inside the window with nothing to warp to, and it stays so until it passes. */
     private static boolean lostTarget(Window window, List<Target> targets) {
-        return window.phase() == RootMotionModifier.Phase.DISABLED && !window.target().isEmpty()
+        return window.phase() == RootMotionModifier.Phase.DISABLED
+                && !window.target().isEmpty()
                 && !named(targets, window.target());
     }
 
@@ -169,8 +170,8 @@ public final class MotionWarpingDebugger implements ComponentDebugger<MotionWarp
      *               targets are all there is
      * @param own    this client's copy of the targets, or null when it has no copy
      */
-    public static void lines(@Nullable MotionWarpingDebugSnapshot server, @Nullable List<WarpTarget> own,
-                             List<DebugLine> into) {
+    public static void lines(
+            @Nullable MotionWarpingDebugSnapshot server, @Nullable List<WarpTarget> own, List<DebugLine> into) {
         if (server == null) {
             if (own != null) {
                 into.add(new DebugLine("Targets  (this client's)", HEADING));
@@ -188,12 +189,12 @@ public final class MotionWarpingDebugger implements ComponentDebugger<MotionWarp
 
     private static void use(MotionWarpingDebugSnapshot server, List<DebugLine> into) {
         switch (server.use()) {
-            case READ -> {
-            }
+            case READ -> {}
             case SWITCHED_OFF -> into.add(new DebugLine("  switched off — nothing reads these targets", DIM));
             // the mover's own warning, where it can be seen: it samples one warping component and no other
-            case ANOTHER_WINS -> into.add(new DebugLine("  never read: the body's movement reads the motion warping on '"
-                    + server.other() + "'", BAD));
+            case ANOTHER_WINS ->
+                into.add(new DebugLine(
+                        "  never read: the body's movement reads the motion warping on '" + server.other() + "'", BAD));
             case NO_MOVER -> into.add(new DebugLine("  no mover drives this body — nothing warps toward these", DIM));
         }
     }
@@ -257,20 +258,22 @@ public final class MotionWarpingDebugger implements ComponentDebugger<MotionWarp
         }
         into.add(new DebugLine("Switch-off conditions", HEADING));
         for (Condition condition : conditions) {
-            String verdict = switch (condition.verdict()) {
-                case TRUE -> "true";
-                case FALSE -> "false";
-                case INVALID -> "measures nothing — skipped";
-                case NO_ANSWER -> "its entity was not found — skipped";
-                case NOT_JUDGED -> "not judged — no target of that name";
-            };
-            int colour = switch (condition.verdict()) {
-                // holding is the condition acting on its target right now
-                case TRUE -> MODIFIED;
-                case FALSE -> WHITE;
-                case INVALID, NO_ANSWER -> BAD;
-                case NOT_JUDGED -> DIM;
-            };
+            String verdict =
+                    switch (condition.verdict()) {
+                        case TRUE -> "true";
+                        case FALSE -> "false";
+                        case INVALID -> "measures nothing — skipped";
+                        case NO_ANSWER -> "its entity was not found — skipped";
+                        case NOT_JUDGED -> "not judged — no target of that name";
+                    };
+            int colour =
+                    switch (condition.verdict()) {
+                        // holding is the condition acting on its target right now
+                        case TRUE -> MODIFIED;
+                        case FALSE -> WHITE;
+                        case INVALID, NO_ANSWER -> BAD;
+                        case NOT_JUDGED -> DIM;
+                    };
             into.add(new DebugLine("  " + condition.target() + ": " + condition.text() + "  → " + verdict, colour));
         }
     }

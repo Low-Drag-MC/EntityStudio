@@ -5,7 +5,6 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.AISense;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIStimulus;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionListener;
 import com.lowdragmc.entitystudio.runtime.ai.perception.Teams;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -45,13 +44,18 @@ public final class TouchSense extends AISense {
             AIPerceptionComponent perception = AIPerceptionComponent.of(touch.touchReceiver());
             PerceptionListener listener = perception == null ? null : system.listener(perception);
             TouchSenseConfig config = listener == null ? null : listener.config(ID, TouchSenseConfig.class);
-            if (config == null || !listener.hasSense(ID) || touch.otherActor().isRemoved()
-                    || !Teams.detects(Teams.attitude(listener.body(), touch.otherActor()), config.detectEnemies,
-                    config.detectNeutrals, config.detectFriendlies)) {
+            if (config == null
+                    || !listener.hasSense(ID)
+                    || touch.otherActor().isRemoved()
+                    || !Teams.detects(
+                            Teams.attitude(listener.body(), touch.otherActor()),
+                            config.detectEnemies,
+                            config.detectNeutrals,
+                            config.detectFriendlies)) {
                 continue;
             }
-            system.registerStimulus(listener, touch.otherActor(), AIStimulus.sensed(this, 1f, touch.location(),
-                    touch.location(), ""));
+            system.registerStimulus(
+                    listener, touch.otherActor(), AIStimulus.sensed(this, 1f, touch.location(), touch.location(), ""));
         }
         return SUSPEND;
     }

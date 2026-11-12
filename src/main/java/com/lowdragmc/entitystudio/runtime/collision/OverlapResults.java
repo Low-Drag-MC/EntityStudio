@@ -3,9 +3,8 @@ package com.lowdragmc.entitystudio.runtime.collision;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
-import net.minecraft.world.entity.Entity;
-
 import java.util.List;
+import net.minecraft.world.entity.Entity;
 
 /**
  * <b>What an overlap found</b> — Unreal's {@code OutActors} and the {@code bool} its overlaps answer, with a row per
@@ -17,8 +16,8 @@ import java.util.List;
  */
 @ScriptStruct
 @ScriptClass(category = "es_collision", threadSafe = true)
-public record OverlapResults(@ScriptProperty List<Entity> actors, @ScriptProperty List<OverlapResult> results,
-                             @ScriptProperty boolean any) {
+public record OverlapResults(
+        @ScriptProperty List<Entity> actors, @ScriptProperty List<OverlapResult> results, @ScriptProperty boolean any) {
 
     /** The three answers out of an overlap's rows. */
     public static OverlapResults of(List<OverlapResult> results) {

@@ -22,8 +22,7 @@ public class CurveResource extends Resource<CurveFloat> {
 
     public static final CurveResource INSTANCE = new CurveResource();
 
-    protected CurveResource() {
-    }
+    protected CurveResource() {}
 
     /** The built-in shapes ({@link CurvePresets}), read-only: what a curve field copies in, or a copy of one is made from. */
     @Override
@@ -47,7 +46,8 @@ public class CurveResource extends Resource<CurveFloat> {
 
     /** Double-click opens the curve in its own tab — see {@link CurveAssetContainer}. */
     @Override
-    public ResourceProviderContainer<CurveFloat> createResourceProviderContainer(IResourceProvider<CurveFloat> provider) {
+    public ResourceProviderContainer<CurveFloat> createResourceProviderContainer(
+            IResourceProvider<CurveFloat> provider) {
         return new CurveAssetContainer(provider);
     }
 

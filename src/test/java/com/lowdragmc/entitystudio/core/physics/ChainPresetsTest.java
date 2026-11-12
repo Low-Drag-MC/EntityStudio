@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.core.physics;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.HashSet;
 import java.util.Set;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 /** <b>Chain presets</b> (doc 56 §17.14): each swinging from its root's angle to its tip's; loaded, a copy. */
 class ChainPresetsTest {
@@ -28,7 +27,9 @@ class ChainPresetsTest {
         assertTrue(chain.settingsEqual(preset));
         chain.swingAlong.updateOrAddKey(0.5f, 0.1f);
         assertFalse(chain.settingsEqual(preset), "a key added to the chain's curve is not the preset's");
-        assertNotSame(ChainPresets.byId("ribbon").settings().get(), ChainPresets.byId("ribbon").settings().get());
+        assertNotSame(
+                ChainPresets.byId("ribbon").settings().get(),
+                ChainPresets.byId("ribbon").settings().get());
     }
 
     @Test

@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.withPlayerHealth;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ai.perception.TeamAgent;
@@ -15,6 +21,7 @@ import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamageSource;
 import com.lowdragmc.entitystudio.runtime.combat.TeamDamageGate;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -33,14 +40,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.withPlayerHealth;
-
 /**
  * <b>Teams on any entity, who may hurt whom, and vanilla's targeting hearing it</b> (doc 52 §4.19.20–§4.19.21):
  * Unreal's {@code SetGenericTeamId} / {@code GetTeamAttitudeTowards} with a team named by a tag ({@link Teams}), the team
@@ -57,8 +56,7 @@ public final class TeamGameTest {
 
     private static final float EPS = 1e-3f;
 
-    private TeamGameTest() {
-    }
+    private TeamGameTest() {}
 
     private static GameplayTag team(String name) {
         return GameplayTag.of("team.test." + name);
@@ -95,9 +93,14 @@ public final class TeamGameTest {
         assertEq(helper, "⭐ and still on it, saved and loaded", team("save"), Teams.teamOf(loaded));
 
         Teams.setTeam(pig, GameplayTag.NONE);
-        assertTrue(helper, "⭐ put on none: on none, nothing kept", !Teams.hasTeam(pig)
-                && !pig.hasData(ESAttachments.TEAM));
-        assertEq(helper, "and neutral to its old teammate", TeamAttitude.NEUTRAL,
+        assertTrue(
+                helper,
+                "⭐ put on none: on none, nothing kept",
+                !Teams.hasTeam(pig) && !pig.hasData(ESAttachments.TEAM));
+        assertEq(
+                helper,
+                "and neutral to its old teammate",
+                TeamAttitude.NEUTRAL,
                 Teams.getTeamAttitudeTowards(pig, mate));
         helper.succeed();
     }
@@ -115,16 +118,27 @@ public final class TeamGameTest {
         GameplayTag villager = team("table_villager");
         TeamSettings table = new TeamSettings(
                 List.of(new TeamSettings.TeamDef(mercenary, true, "Mercenaries")),
-                List.of(new TeamSettings.AttitudeDef(mercenary, ares, TeamAttitude.FRIENDLY, true),
+                List.of(
+                        new TeamSettings.AttitudeDef(mercenary, ares, TeamAttitude.FRIENDLY, true),
                         new TeamSettings.AttitudeDef(villager, ares, TeamAttitude.NEUTRAL, false)));
-        assertEq(helper, "⭐ the table survives its codec", table, TeamSettingsCodec.read(TeamSettingsCodec.write(table)));
-        assertEq(helper, "before the table: another team is hostile", TeamAttitude.HOSTILE,
+        assertEq(
+                helper,
+                "⭐ the table survives its codec",
+                table,
+                TeamSettingsCodec.read(TeamSettingsCodec.write(table)));
+        assertEq(
+                helper,
+                "before the table: another team is hostile",
+                TeamAttitude.HOSTILE,
                 Teams.getAttitude(mercenary, ares));
         Teams.declare("test:teams", table);
         try {
             assertEq(helper, "⭐ a row both ways: friendly", TeamAttitude.FRIENDLY, Teams.getAttitude(mercenary, ares));
             assertEq(helper, "and the other way round", TeamAttitude.FRIENDLY, Teams.getAttitude(ares, mercenary));
-            assertEq(helper, "⭐ a row one way: neutral that way", TeamAttitude.NEUTRAL,
+            assertEq(
+                    helper,
+                    "⭐ a row one way: neutral that way",
+                    TeamAttitude.NEUTRAL,
                     Teams.getAttitude(villager, ares));
             assertEq(helper, "and the default the other", TeamAttitude.HOSTILE, Teams.getAttitude(ares, villager));
             assertTrue(helper, "⭐ the table's friendly fire", Teams.isFriendlyFire(mercenary));
@@ -138,12 +152,17 @@ public final class TeamGameTest {
             Teams.setTeam(hiredToo, mercenary);
             assertTrue(helper, "⭐ friends across the two teams: allies to vanilla", hired.isAlliedTo(queen));
             assertTrue(helper, "and her blow on him refused", !Teams.canCauseDamage(queen, hired));
-            assertTrue(helper, "⭐ two mercenaries may hurt each other (their friendly fire)",
+            assertTrue(
+                    helper,
+                    "⭐ two mercenaries may hurt each other (their friendly fire)",
                     Teams.canCauseDamage(hired, hiredToo));
 
             Teams.setTeamAttitude(mercenary, ares, TeamAttitude.HOSTILE, true);
             Teams.setFriendlyFire(mercenary, false);
-            assertEq(helper, "⭐ set while running: over the table", TeamAttitude.HOSTILE,
+            assertEq(
+                    helper,
+                    "⭐ set while running: over the table",
+                    TeamAttitude.HOSTILE,
                     Teams.getAttitude(ares, mercenary));
             assertTrue(helper, "friendly fire too", !Teams.isFriendlyFire(mercenary));
             assertTrue(helper, "and vanilla hears it", !hired.isAlliedTo(queen));
@@ -154,7 +173,10 @@ public final class TeamGameTest {
             Teams.clearTeamOverrides();
             Teams.removeSource("test:teams");
         }
-        assertEq(helper, "⭐ the table taken back: the default", TeamAttitude.HOSTILE,
+        assertEq(
+                helper,
+                "⭐ the table taken back: the default",
+                TeamAttitude.HOSTILE,
                 Teams.getAttitude(mercenary, ares));
         assertTrue(helper, "and no friendly fire", !Teams.isFriendlyFire(mercenary));
         helper.succeed();
@@ -196,7 +218,9 @@ public final class TeamGameTest {
             float before = mate.getHealth();
             mate.hurt(helper.getLevel().damageSources().mobAttack(golem), 2f);
             other.hurt(helper.getLevel().damageSources().mobAttack(golem), 2f);
-            assertTrue(helper, "the teammate's blow landed (friendly fire on): " + mate.getHealth(),
+            assertTrue(
+                    helper,
+                    "the teammate's blow landed (friendly fire on): " + mate.getHealth(),
                     mate.getHealth() < before && mate.getLastHurtByMob() == golem);
             assertTrue(helper, "⭐ and it does not turn on its teammate", !new HurtByTargetGoal(mate).canUse());
             assertTrue(helper, "where one of another team does", new HurtByTargetGoal(other).canUse());
@@ -261,7 +285,9 @@ public final class TeamGameTest {
         try {
             assertEq(helper, "⭐ ours on a teammate: nothing", 0f, EsDamage.apply(mate, 4f, pig, null, ""), EPS);
             assertEq(helper, "its health as it was", 20f, mate.getHealth(), EPS);
-            assertTrue(helper, "⭐ vanilla's on a teammate: refused",
+            assertTrue(
+                    helper,
+                    "⭐ vanilla's on a teammate: refused",
                     !mate.hurt(helper.getLevel().damageSources().mobAttack(pig), 4f));
             assertEq(helper, "its health as it was", 20f, mate.getHealth(), EPS);
             assertTrue(helper, "Can Cause Damage says so", !Teams.canCauseDamage(pig, mate));
@@ -285,20 +311,32 @@ public final class TeamGameTest {
             assertEq(helper, "and off again: nothing", 0f, EsDamage.apply(mate, 4f, pig, null, ""), EPS);
 
             var type = EsDamage.type(helper.getLevel(), pig, "");
-            EsDamageSource striking = EsDamageSource.builder(type).instigator(pig)
-                    .attack(new AttackInfo(pig, null, "Slash", 1, 0, new AttackActions(), true, true)).build();
-            assertTrue(helper, "⭐ the hit of an attack that strikes allies gets through",
+            EsDamageSource striking = EsDamageSource.builder(type)
+                    .instigator(pig)
+                    .attack(new AttackInfo(pig, null, "Slash", 1, 0, new AttackActions(), true, true))
+                    .build();
+            assertTrue(
+                    helper,
+                    "⭐ the hit of an attack that strikes allies gets through",
                     !TeamDamageGate.refuses(striking, mate));
-            EsDamageSource struck = EsDamageSource.builder(type).instigator(pig)
-                    .attack(new AttackInfo(pig, null, "Slash", 1, 0, new AttackActions(), true)).build();
+            EsDamageSource struck = EsDamageSource.builder(type)
+                    .instigator(pig)
+                    .attack(new AttackInfo(pig, null, "Slash", 1, 0, new AttackActions(), true))
+                    .build();
             assertTrue(helper, "one that does not is refused", TeamDamageGate.refuses(struck, mate));
-            EsDamageSource aimed = EsDamageSource.builder(type).instigator(pig)
-                    .attack(AttackInfo.vanilla(pig, pig)).build();
+            EsDamageSource aimed = EsDamageSource.builder(type)
+                    .instigator(pig)
+                    .attack(AttackInfo.vanilla(pig, pig))
+                    .build();
             assertTrue(helper, "and vanilla's aiming", TeamDamageGate.refuses(aimed, mate));
 
             mate.invulnerableTime = 0;
-            assertEq(helper, "⭐ an effect's damage from a teammate: nothing", 0f,
-                    EsDamage.deal(mate, 4f, EsDamage.effectSource(mate, null, pig)), EPS);
+            assertEq(
+                    helper,
+                    "⭐ an effect's damage from a teammate: nothing",
+                    0f,
+                    EsDamage.deal(mate, 4f, EsDamage.effectSource(mate, null, pig)),
+                    EPS);
         } finally {
             Teams.setFriendlyFire(side, false);
         }
@@ -324,8 +362,11 @@ public final class TeamGameTest {
                         heard[0]++;
                     }
                 };
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.HIGH, false,
-                net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent.class, ear);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                net.neoforged.bus.api.EventPriority.HIGH,
+                false,
+                net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent.class,
+                ear);
         try {
             EsDamage.apply(mate, 4f, pig, null, "");
             assertEq(helper, "⭐ the teammate's blow: not heard", 0, heard[0]);
@@ -362,7 +403,10 @@ public final class TeamGameTest {
             return;
         }
         assertEq(helper, "on no team", TeamAgent.NO_TEAM, Teams.teamOf(pig));
-        assertEq(helper, "⭐ friends to perception, as Unreal's two NoTeam agents", TeamAttitude.FRIENDLY,
+        assertEq(
+                helper,
+                "⭐ friends to perception, as Unreal's two NoTeam agents",
+                TeamAttitude.FRIENDLY,
                 Teams.attitude(pig, mate));
         assertTrue(helper, "⭐ not allies to vanilla", !pig.isAlliedTo(mate));
         EsDamage.apply(mate, 4f, pig, null, "");
@@ -371,7 +415,9 @@ public final class TeamGameTest {
         Teams.setTeam(pig, team("agents"));
         Teams.setTeam(mate, team("agents"));
         assertEq(helper, "put on a team: their controllers'", team("agents"), agent.team());
-        assertTrue(helper, "and marked to go to its clients",
+        assertTrue(
+                helper,
+                "and marked to go to its clients",
                 agent instanceof com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent controller
                         && controller.isStateDirty());
         assertTrue(helper, "⭐ allies now", pig.isAlliedTo(mate));
@@ -399,7 +445,9 @@ public final class TeamGameTest {
         try {
             assertTrue(helper, "⭐ a teammate left out", sweep.excludes(mate));
             assertTrue(helper, "another team's struck", !sweep.excludes(other));
-            assertTrue(helper, "an attack that hits allies strikes it",
+            assertTrue(
+                    helper,
+                    "an attack that hits allies strikes it",
                     !new AttackExclusion(pig, false, false, true).excludes(mate));
             Teams.setFriendlyFire(side, true);
             assertTrue(helper, "⭐ friendly fire on: struck", !sweep.excludes(mate));
@@ -429,15 +477,17 @@ public final class TeamGameTest {
         Teams.setTeam(mate, team("blast"));
         Teams.setTeam(other, team("blast_other"));
 
-        List<Entity> reached = EsDamage.applyRadial(helper.getLevel(), 4f, origin, 3f, "", List.of(), causer, causer,
-                true, "");
-        assertTrue(helper, "⭐ the teammate is not among those it reached: " + reached,
+        List<Entity> reached =
+                EsDamage.applyRadial(helper.getLevel(), 4f, origin, 3f, "", List.of(), causer, causer, true, "");
+        assertTrue(
+                helper,
+                "⭐ the teammate is not among those it reached: " + reached,
                 !reached.contains(mate) && reached.contains(other));
         assertEq(helper, "and unhurt", 20f, mate.getHealth(), EPS);
         assertEq(helper, "another team's hurt", 16f, other.getHealth(), EPS);
 
-        List<Entity> all = EsDamage.applyRadial(helper.getLevel(), 4f, origin, 3f, "", List.of(), causer, causer,
-                true, "", true);
+        List<Entity> all =
+                EsDamage.applyRadial(helper.getLevel(), 4f, origin, 3f, "", List.of(), causer, causer, true, "", true);
         assertTrue(helper, "⭐ with Hit Allies it is: " + all, all.contains(mate));
         assertEq(helper, "and hurt", 16f, mate.getHealth(), EPS);
         helper.succeed();

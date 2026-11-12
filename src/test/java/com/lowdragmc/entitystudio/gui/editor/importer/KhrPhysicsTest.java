@@ -1,5 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.physics.AngularDriveMode;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
@@ -10,11 +17,6 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.physics.PhysicsType;
 import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.core.physics.SwingShape;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -23,13 +25,10 @@ import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
 import java.util.function.UnaryOperator;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The physics a glTF file carries ({@code KHR_physics_rigid_bodies} + {@code KHR_implicit_shapes}) read into a physics asset
@@ -41,12 +40,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class KhrPhysicsTest {
 
     private static final float EPS = 1e-4f;
-    private static final ImportSettings ASKED = new ImportSettings(1f, false, true, false, 0f).withPhysicsAssetCreated(true);
+    private static final ImportSettings ASKED =
+            new ImportSettings(1f, false, true, false, 0f).withPhysicsAssetCreated(true);
 
     @TempDir
     Path folder;
 
-    private static final String NODES = """
+    private static final String NODES =
+            """
               "nodes": [
                 {"name": "Root", "children": [1, 4],
                  "extensions": {"KHR_physics_rigid_bodies": {"collider": {"geometry": {"shape": 2}}}}},
@@ -68,7 +69,8 @@ class KhrPhysicsTest {
               ],
             """;
 
-    private static final String EXTENSIONS = """
+    private static final String EXTENSIONS =
+            """
               "extensionsUsed": ["KHR_physics_rigid_bodies", "KHR_implicit_shapes"],
               "extensions": {
                 "KHR_implicit_shapes": {"shapes": [
@@ -97,7 +99,7 @@ class KhrPhysicsTest {
         buffer.putFloat(1).putFloat(0).putFloat(0);
         buffer.putFloat(0).putFloat(1).putFloat(0);
         // JOINTS_0 @36
-        buffer.put(new byte[]{0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0});
+        buffer.put(new byte[] {0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0});
         // WEIGHTS_0 @48
         for (int v = 0; v < 3; v++) {
             buffer.putFloat(1).putFloat(0).putFloat(0).putFloat(0);
@@ -116,7 +118,8 @@ class KhrPhysicsTest {
         buffer.putFloat(1).putFloat(0).putFloat(0);
         buffer.putFloat(0).putFloat(1).putFloat(0);
         buffer.putFloat(0).putFloat(0).putFloat(1);
-        String json = """
+        String json =
+                """
                 {
                   "asset": {"version": "2.0"},
                   "scene": 0,
@@ -146,8 +149,10 @@ class KhrPhysicsTest {
                   ],
                   "buffers": [{"byteLength": 344, "uri": "data:application/octet-stream;base64,$B64$"}]
                 }
-                """.replace("$NODES$", NODES).replace("$EXTENSIONS$", EXTENSIONS)
-                .replace("$B64$", Base64.getEncoder().encodeToString(buffer.array()));
+                """
+                        .replace("$NODES$", NODES)
+                        .replace("$EXTENSIONS$", EXTENSIONS)
+                        .replace("$B64$", Base64.getEncoder().encodeToString(buffer.array()));
         Path file = folder.resolve("physics.gltf");
         Files.writeString(file, edit.apply(json));
         return file;
@@ -179,7 +184,8 @@ class KhrPhysicsTest {
         ImportResult result = imported(new ImportSettings(1f, false, true, false, 0f));
         assertNull(result.physics());
         assertNull(ImportPhysics.withPhysics(result, ImportSettings.DEFAULT).physics());
-        assertTrue(result.issues().stream().noneMatch(issue -> issue.code().startsWith("physics_")),
+        assertTrue(
+                result.issues().stream().noneMatch(issue -> issue.code().startsWith("physics_")),
                 "nothing reported about physics not made: " + result.issues());
     }
 
@@ -189,7 +195,8 @@ class KhrPhysicsTest {
         assertNotNull(read.physics());
         ImportResult kept = ImportPhysics.withPhysics(read, ASKED);
         assertSame(read.physics(), kept.physics(), "the file's, not a fitted one");
-        assertTrue(reported(kept, "physics_from_file") && !reported(kept, "physics_fitted"), "said so: " + kept.issues());
+        assertTrue(
+                reported(kept, "physics_from_file") && !reported(kept, "physics_fitted"), "said so: " + kept.issues());
         assertNull(ImportPhysics.withPhysics(read, ImportSettings.DEFAULT).physics(), "dropped when not asked");
     }
 
@@ -198,14 +205,17 @@ class KhrPhysicsTest {
         // the same data under an extension nobody reads
         ImportResult plain = imported(ASKED, json -> mustReplace(json, "KHR_physics_rigid_bodies", "EXT_unread"));
         assertNull(plain.physics(), "left to the fit");
-        assertTrue(plain.issues().stream().noneMatch(issue -> issue.code().startsWith("physics_")), "" + plain.issues());
+        assertTrue(
+                plain.issues().stream().noneMatch(issue -> issue.code().startsWith("physics_")), "" + plain.issues());
     }
 
     @Test
     void bodiesAreItsMotionsAndAKinematicOneForColliders() throws IOException {
         PhysicsAsset asset = imported(ASKED).physics();
         assertNotNull(asset);
-        assertEquals(List.of("Upper", "Lower", "Root"), asset.bodies.stream().map(body -> body.bone).toList());
+        assertEquals(
+                List.of("Upper", "Lower", "Root"),
+                asset.bodies.stream().map(body -> body.bone).toList());
 
         PhysicsBody upper = asset.body("Upper");
         assertEquals(PhysicsType.DEFAULT, upper.physicsType, "simulated as the asset's other bodies are");
@@ -302,8 +312,10 @@ class KhrPhysicsTest {
     void onlyWhatAConstraintHoldsApproximatelyIsSaidToBe() throws IOException {
         assertFalse(reported(imported(ASKED), "physics_joint_approximated"), "the hinge and the slide are exact");
         // the slide's line becomes a cylinder of 0.1 around it: one distance cannot be both
-        ImportResult cylinder = imported(ASKED, json -> mustReplace(json, "{\"linearAxes\": [1, 2], \"max\": 0}",
-                "{\"linearAxes\": [1, 2], \"max\": 0.1}"));
+        ImportResult cylinder = imported(
+                ASKED,
+                json -> mustReplace(
+                        json, "{\"linearAxes\": [1, 2], \"max\": 0}", "{\"linearAxes\": [1, 2], \"max\": 0.1}"));
         assertTrue(reported(cylinder, "physics_joint_approximated"), "" + cylinder.issues());
         assertEquals(JointMotion.LIMITED, cylinder.physics().constraintBetween("Upper", "Root").profile.linearYMotion);
     }
@@ -320,14 +332,20 @@ class KhrPhysicsTest {
         PhysicsConstraint slider = asset.constraintBetween("Upper", "Root");
         assertEquals(0.2f, slider.profile.linearLimit, EPS);
         assertVector(new Vector3f(0.4f, 2, 0), slider.parentPosition, "anchor and its move both scaled");
-        assertEquals(50, slider.profile.linearLimitSettings.spring.stiffness, EPS, "N per metre is half that per block");
-        assertEquals(100, asset.constraintBetween("Lower", "Upper").profile.twistDrive.spring.stiffness, EPS,
+        assertEquals(
+                50, slider.profile.linearLimitSettings.spring.stiffness, EPS, "N per metre is half that per block");
+        assertEquals(
+                100,
+                asset.constraintBetween("Lower", "Upper").profile.twistDrive.spring.stiffness,
+                EPS,
                 "N·m twice as many N·blocks");
     }
 
     @Test
     void aLinearDriveAimsFromTheMovedAnchor() throws IOException {
-        UnaryOperator<String> driven = json -> mustReplace(json, "{\"linearAxes\": [1, 2], \"max\": 0}]}",
+        UnaryOperator<String> driven = json -> mustReplace(
+                json,
+                "{\"linearAxes\": [1, 2], \"max\": 0}]}",
                 "{\"linearAxes\": [1, 2], \"max\": 0}], \"drives\": [{\"type\": \"linear\", \"mode\": \"force\", "
                         + "\"axis\": 0, \"positionTarget\": 0.25, \"stiffness\": 10, \"maxForce\": 30}]}");
         ConstraintProfile p = imported(ASKED, driven).physics().constraintBetween("Upper", "Root").profile;
@@ -336,8 +354,11 @@ class KhrPhysicsTest {
         assertEquals(30, p.linearDriveX.maxForce, EPS);
         // 0.25 from RootPivot is 0.05 past the anchor, which sits at the range's middle
         assertEquals(0.05f, p.linearPositionTarget.x, EPS);
-        ConstraintProfile twice = imported(new ImportSettings(2f, false, true, false, 0f).withPhysicsAssetCreated(true),
-                driven).physics().constraintBetween("Upper", "Root").profile;
+        ConstraintProfile twice = imported(
+                        new ImportSettings(2f, false, true, false, 0f).withPhysicsAssetCreated(true), driven)
+                .physics()
+                .constraintBetween("Upper", "Root")
+                .profile;
         assertEquals(0.1f, twice.linearPositionTarget.x, EPS);
         assertEquals(5, twice.linearDriveX.spring.stiffness, EPS);
     }
@@ -345,9 +366,14 @@ class KhrPhysicsTest {
     @Test
     void aRangeWrittenOnTheChildIsTurnedAround() throws IOException {
         // UpperPivot sits 0.1 to 0.3 above Lower, so Lower's anchor is 0.1 to 0.3 below Upper's
-        PhysicsConstraint hinge = imported(ASKED, json -> mustReplace(json, "{\"linearAxes\": [0, 1, 2], \"max\": 0},",
-                "{\"linearAxes\": [1], \"min\": 0.1, \"max\": 0.3}, {\"linearAxes\": [0, 2], \"max\": 0},"))
-                .physics().constraintBetween("Lower", "Upper");
+        PhysicsConstraint hinge = imported(
+                        ASKED,
+                        json -> mustReplace(
+                                json,
+                                "{\"linearAxes\": [0, 1, 2], \"max\": 0},",
+                                "{\"linearAxes\": [1], \"min\": 0.1, \"max\": 0.3}, {\"linearAxes\": [0, 2], \"max\": 0},"))
+                .physics()
+                .constraintBetween("Lower", "Upper");
         ConstraintProfile p = hinge.profile;
         assertEquals(JointMotion.LIMITED, p.linearXMotion, "the twist axis is the file's Y");
         assertEquals(JointMotion.LOCKED, p.linearYMotion);
@@ -358,26 +384,42 @@ class KhrPhysicsTest {
 
     @Test
     void aMirroredColliderKeepsItsTurn() throws IOException {
-        PhysicsShape box = imported(ASKED, json -> mustReplace(json, "{\"name\": \"UpperShape\", \"translation\": [0, 0.5, 0],",
-                "{\"name\": \"UpperShape\", \"translation\": [0, 0.5, 0], \"rotation\": [0, 0, 0.38268343, 0.92387953], "
-                        + "\"scale\": [-1, 1, 1],")).physics().body("Upper").shapes.getFirst();
+        PhysicsShape box = imported(
+                        ASKED,
+                        json -> mustReplace(
+                                json,
+                                "{\"name\": \"UpperShape\", \"translation\": [0, 0.5, 0],",
+                                "{\"name\": \"UpperShape\", \"translation\": [0, 0.5, 0], \"rotation\": [0, 0, 0.38268343, 0.92387953], "
+                                        + "\"scale\": [-1, 1, 1],"))
+                .physics()
+                .body("Upper")
+                .shapes
+                .getFirst();
         assertTrue(new Quaternionf().rotationZ((float) Math.PI / 4).equals(box.rotation, EPS), "" + box.rotation);
         assertVector(new Vector3f(0.1f, 0.5f, 0.2f), box.halfExtents, "the scale's size, as the extension has it");
     }
 
     @Test
     void aColliderFlatAlongAnAxisIsLeftOut() throws IOException {
-        ImportResult result = imported(ASKED, json -> mustReplace(json,
-                "{\"name\": \"UpperShape\", \"translation\": [0, 0.5, 0],",
-                "{\"name\": \"UpperShape\", \"translation\": [0, 0.5, 0], \"scale\": [1, 0, 1],"));
+        ImportResult result = imported(
+                ASKED,
+                json -> mustReplace(
+                        json,
+                        "{\"name\": \"UpperShape\", \"translation\": [0, 0.5, 0],",
+                        "{\"name\": \"UpperShape\", \"translation\": [0, 0.5, 0], \"scale\": [1, 0, 1],"));
         assertTrue(reported(result, "physics_shape_flat"), "" + result.issues());
         assertNull(result.physics().body("Upper"), "its one shape gone, the body with it");
     }
 
     @Test
     void aNodeIndexOutOfRangeFallsBackToTheMesh() throws IOException {
-        PhysicsAsset asset = imported(ASKED, json -> mustReplace(json, "{\"node\": 8, \"convexHull\": true}",
-                "{\"node\": 99, \"mesh\": 1, \"convexHull\": true}")).physics();
+        PhysicsAsset asset = imported(
+                        ASKED,
+                        json -> mustReplace(
+                                json,
+                                "{\"node\": 8, \"convexHull\": true}",
+                                "{\"node\": 99, \"mesh\": 1, \"convexHull\": true}"))
+                .physics();
         PhysicsShape hull = asset.body("Lower").shapes.get(1);
         assertEquals(PhysicsShape.Kind.CONVEX, hull.kind, "the mesh by index, as Blender writes it");
         assertBounds(hull, new Vector3f(0, 0.2f, 0), new Vector3f(1, 1.2f, 1));
@@ -385,15 +427,20 @@ class KhrPhysicsTest {
 
     @Test
     void whatAJointCannotJoinIsLeftOutAndSaid() throws IOException {
-        ImportResult result = imported(ASKED, json -> mustReplace(mustReplace(mustReplace(json,
-                "{\"collider\": {\"geometry\": {\"shape\": 2}}}",
-                "{\"collider\": {\"geometry\": {\"shape\": 2}}, \"joint\": {\"connectedNode\": 1, \"joint\": 1}}"),
-                "{\"collider\": {\"geometry\": {\"shape\": 0}}}",
-                "{\"motion\": {\"mass\": 1}, \"collider\": {\"geometry\": {\"shape\": 0}}, "
-                        + "\"joint\": {\"connectedNode\": 8, \"joint\": 1}}"),
-                "{\"collider\": {\"geometry\": {\"node\": 8, \"convexHull\": true}}}",
-                "{\"collider\": {\"geometry\": {\"node\": 8, \"convexHull\": true}}, "
-                        + "\"joint\": {\"connectedNode\": 5, \"joint\": 1}}"));
+        ImportResult result = imported(
+                ASKED,
+                json -> mustReplace(
+                        mustReplace(
+                                mustReplace(
+                                        json,
+                                        "{\"collider\": {\"geometry\": {\"shape\": 2}}}",
+                                        "{\"collider\": {\"geometry\": {\"shape\": 2}}, \"joint\": {\"connectedNode\": 1, \"joint\": 1}}"),
+                                "{\"collider\": {\"geometry\": {\"shape\": 0}}}",
+                                "{\"motion\": {\"mass\": 1}, \"collider\": {\"geometry\": {\"shape\": 0}}, "
+                                        + "\"joint\": {\"connectedNode\": 8, \"joint\": 1}}"),
+                        "{\"collider\": {\"geometry\": {\"node\": 8, \"convexHull\": true}}}",
+                        "{\"collider\": {\"geometry\": {\"node\": 8, \"convexHull\": true}}, "
+                                + "\"joint\": {\"connectedNode\": 5, \"joint\": 1}}"));
         assertTrue(reported(result, "physics_bodies_merged"), "a second motion on Upper: " + result.issues());
         assertTrue(reported(result, "physics_joint_to_world"), "an end outside the skeleton");
         assertTrue(reported(result, "physics_joint_self"), "Lower to Lower");
@@ -404,15 +451,21 @@ class KhrPhysicsTest {
 
     @Test
     void whatAPhysicsAssetCannotHoldIsLeftOutAndSaid() throws IOException {
-        ImportResult result = imported(ASKED, json -> mustReplace(mustReplace(mustReplace(json,
-                "\"scenes\": [{\"nodes\": [0, 6]}]", "\"scenes\": [{\"nodes\": [0, 6, 9]}]"),
-                "{\"name\": \"UpperPivot\", \"translation\": [0, 1, 0]}",
-                "{\"name\": \"UpperPivot\", \"translation\": [0, 1, 0], \"extensions\": {\"KHR_physics_rigid_bodies\": "
-                        + "{\"collider\": {\"geometry\": {\"shape\": 4}}, \"trigger\": {\"geometry\": {\"shape\": 2}}}}}"),
-                "{\"name\": \"HullSource\", \"mesh\": 1}",
-                "{\"name\": \"HullSource\", \"mesh\": 1},\n"
-                        + "{\"name\": \"Ground\", \"extensions\": {\"KHR_physics_rigid_bodies\": "
-                        + "{\"collider\": {\"geometry\": {\"shape\": 0}}}}}"));
+        ImportResult result = imported(
+                ASKED,
+                json -> mustReplace(
+                        mustReplace(
+                                mustReplace(
+                                        json,
+                                        "\"scenes\": [{\"nodes\": [0, 6]}]",
+                                        "\"scenes\": [{\"nodes\": [0, 6, 9]}]"),
+                                "{\"name\": \"UpperPivot\", \"translation\": [0, 1, 0]}",
+                                "{\"name\": \"UpperPivot\", \"translation\": [0, 1, 0], \"extensions\": {\"KHR_physics_rigid_bodies\": "
+                                        + "{\"collider\": {\"geometry\": {\"shape\": 4}}, \"trigger\": {\"geometry\": {\"shape\": 2}}}}}"),
+                        "{\"name\": \"HullSource\", \"mesh\": 1}",
+                        "{\"name\": \"HullSource\", \"mesh\": 1},\n"
+                                + "{\"name\": \"Ground\", \"extensions\": {\"KHR_physics_rigid_bodies\": "
+                                + "{\"collider\": {\"geometry\": {\"shape\": 0}}}}}"));
         assertNotNull(result.physics(), "the rest is still read");
         assertTrue(reported(result, "physics_plane"), "a plane: " + result.issues());
         assertTrue(reported(result, "physics_trigger"), "a trigger");
@@ -428,7 +481,8 @@ class KhrPhysicsTest {
     private static void assertBounds(PhysicsShape hull, Vector3f min, Vector3f max) {
         Vector3f low = new Vector3f(Float.MAX_VALUE), high = new Vector3f(-Float.MAX_VALUE), v = new Vector3f();
         for (int i = 0; i + 2 < hull.convexPoints.length; i += 3) {
-            hull.rotation.transform(v.set(hull.convexPoints[i], hull.convexPoints[i + 1], hull.convexPoints[i + 2]))
+            hull.rotation
+                    .transform(v.set(hull.convexPoints[i], hull.convexPoints[i + 1], hull.convexPoints[i + 2]))
                     .add(hull.center);
             low.min(v);
             high.max(v);

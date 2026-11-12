@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /**
  * The two axes, the names a person types, and the two very different tolerances.
@@ -38,13 +37,15 @@ class ESMountFlagsTest {
     @Test
     void theAxesAreIndependent() {
         assertTrue(ESMountFlags.has(ESMountFlags.SKIN, ESMountFlags.HIDE_HOST_RENDER));
-        assertFalse(ESMountFlags.has(ESMountFlags.SKIN, ESMountFlags.CONTROL),
+        assertFalse(
+                ESMountFlags.has(ESMountFlags.SKIN, ESMountFlags.CONTROL),
                 "skin replaces the look and leaves the behaviour alone — the cell the old enum "
                         + "could not express at all");
 
         assertTrue(ESMountFlags.has(ESMountFlags.LOGIC, ESMountFlags.CONTROL));
         assertTrue(ESMountFlags.has(ESMountFlags.LOGIC, ESMountFlags.HIDE_SELF_RENDER));
-        assertFalse(ESMountFlags.has(ESMountFlags.LOGIC, ESMountFlags.HIDE_HOST_RENDER),
+        assertFalse(
+                ESMountFlags.has(ESMountFlags.LOGIC, ESMountFlags.HIDE_HOST_RENDER),
                 "logic drives the body from a prefab nobody sees, and the host keeps its own look");
 
         assertEquals(ESMountFlags.CONTROL | ESMountFlags.HIDE_HOST_RENDER, ESMountFlags.REPLACE);
@@ -81,8 +82,7 @@ class ESMountFlagsTest {
         assertEquals(-1, ESMountFlags.parse("replce"));
         assertEquals(-1, ESMountFlags.parse("control+nonsense"));
 
-        assertEquals(ESMountFlags.CONTROL,
-                ESMountFlags.fromNames(List.of("control", "from_a_later_version")));
+        assertEquals(ESMountFlags.CONTROL, ESMountFlags.fromNames(List.of("control", "from_a_later_version")));
     }
 
     /**
@@ -93,12 +93,16 @@ class ESMountFlagsTest {
      */
     @Test
     void theSavedFormIsBitsSoAddingAPresetCannotRewriteHistory() {
-        assertEquals(List.of("control", "hide_host_render"),
-                ESMountFlags.toNames(ESMountFlags.REPLACE));
+        assertEquals(List.of("control", "hide_host_render"), ESMountFlags.toNames(ESMountFlags.REPLACE));
         assertEquals(List.of(), ESMountFlags.toNames(ESMountFlags.ADDITIVE));
 
-        for (int flags : new int[]{ESMountFlags.ADDITIVE, ESMountFlags.CONTROL_ONLY,
-                ESMountFlags.SKIN, ESMountFlags.LOGIC, ESMountFlags.REPLACE}) {
+        for (int flags : new int[] {
+            ESMountFlags.ADDITIVE,
+            ESMountFlags.CONTROL_ONLY,
+            ESMountFlags.SKIN,
+            ESMountFlags.LOGIC,
+            ESMountFlags.REPLACE
+        }) {
             assertEquals(flags, ESMountFlags.fromNames(ESMountFlags.toNames(flags)));
         }
     }
@@ -117,7 +121,9 @@ class ESMountFlagsTest {
     void aThirdPartyBitDoesNotFitAByteWhichIsWhyTheWireIsAVarint() {
         int ours = ESMountFlags.CONTROL | ESMountFlags.HIDE_HOST_RENDER | ESMountFlags.HIDE_SELF_RENDER;
         assertTrue(ESMountFlags.CUSTOM_0 > ours, "third-party bits start above ours");
-        assertEquals(0, (byte) ESMountFlags.CUSTOM_0,
+        assertEquals(
+                0,
+                (byte) ESMountFlags.CUSTOM_0,
                 "CUSTOM_0 truncates to nothing in a byte — ESMount.STREAM_CODEC must stay a varint");
         assertTrue(ours < 128, "and everything we define still costs one varint byte");
     }

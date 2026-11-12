@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
@@ -33,17 +39,10 @@ import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector2f;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 /**
  * <b>A guard that parries</b> — the other half of doc 41 C3's gate: an hf_man NPC standing in guard
@@ -68,8 +67,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  */
 public final class GuardExample {
 
-    private GuardExample() {
-    }
+    private GuardExample() {}
 
     /** The asset suffix and section of the guard stance. */
     public static final String GUARD = "Guard";
@@ -77,6 +75,7 @@ public final class GuardExample {
     public static final String COUNTER = "Counter";
     /** The object the shield volume is on, and what the guard's Collision Window names. */
     public static final String SHIELD = "Shield";
+
     public static final String GUARD_CLIP = "防御IDLE";
     public static final String COUNTER_CLIP = "防反";
     /**
@@ -98,17 +97,22 @@ public final class GuardExample {
      * the blow aside, and hits nothing).
      */
     static final float THRUST_FROM = 0.85f;
+
     static final float THRUST_TO = 1.25f;
     /** What the counter is worth. */
     public static final float COUNTER_DAMAGE = 4f;
     /** Where the shield stands on the body, and its half size: a board in front of the chest. */
     static final float SHIELD_FORWARD = 0.45f;
+
     static final float SHIELD_HEIGHT = 1.1f;
 
     /** What {@link #install} produced. */
-    public record Installed(ResourceLocation prefabRef, String guardMontageRef, String counterMontageRef,
-                            String scriptRef, String damageEffectRef) {
-    }
+    public record Installed(
+            ResourceLocation prefabRef,
+            String guardMontageRef,
+            String counterMontageRef,
+            String scriptRef,
+            String damageEffectRef) {}
 
     /**
      * Builds the guard on {@code sourceName} — the hf_man model — using the sword character's blueprint.
@@ -117,13 +121,13 @@ public final class GuardExample {
      *              blueprint drives the body underneath the two montages, so its Armed set is what the
      *              guard stands in between them
      */
-    public static Installed install(String sourceName, SwordSet set, String name,
-                                    SwordCharacterExample.Installed sword) {
+    public static Installed install(
+            String sourceName, SwordSet set, String name, SwordCharacterExample.Installed sword) {
         SourceModel source = CharacterExample.findSource(sourceName);
         SwordCharacterExample.Clips clips = new SwordCharacterExample.Clips(source.uuid(), set);
 
-        String damageRef = writeAsset(EffectResource.INSTANCE, name + "CounterDamage",
-                SwordCharacterExample.swingDamage());
+        String damageRef =
+                writeAsset(EffectResource.INSTANCE, name + "CounterDamage", SwordCharacterExample.swingDamage());
         String guardRef = writeGuardMontage(name, clips.require(GUARD_CLIP, GUARD));
         String counterRef = writeCounterMontage(name, clips.require(COUNTER_CLIP, COUNTER), damageRef);
         String scriptRef = writeAsset(ScriptResource.INSTANCE, name + "Script", script(guardRef, counterRef));
@@ -144,15 +148,21 @@ public final class GuardExample {
         float cycle = durationOf(clipRef);
         float length = cycle * GUARD_LOOPS;
         CollisionWindowNotify shield = new CollisionWindowNotify(SHIELD);
-        Montage montage = new Montage(name + GUARD, Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
+        Montage montage = new Montage(
+                name + GUARD,
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(
+                        MontageSlotTrack.DEFAULT_SLOT,
                         List.of(new MontageSegment(clipRef, 0f, 0f, cycle, 1f, GUARD_LOOPS)))),
                 // the section's own link: when the minute is up the guard goes on rather than dropping
                 List.of(new MontageSection(GUARD, 0f, GUARD)),
                 new MontageBlend(0.2f, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(0.2f, AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0,
-                new NotifyEvent[]{NotifyEvent.state(1, GUARD_EDGE, length - 2f * GUARD_EDGE, 0, shield)});
+                -1f,
+                true,
+                "",
+                0,
+                new NotifyEvent[] {NotifyEvent.state(1, GUARD_EDGE, length - 2f * GUARD_EDGE, 0, shield)});
         return writeAsset(MontageResource.INSTANCE, name + GUARD, montage);
     }
 
@@ -162,16 +172,21 @@ public final class GuardExample {
         // the prefab's attack volumes — the blade on Tool_R — and the same formula every blow uses
         thrust.setSourceChannel(CollisionChannels.ATTACK_ID);
         thrust.actions().effect(damageRef).setByCaller(CharacterExample.DAMAGE_TAG, COUNTER_DAMAGE);
-        Montage montage = new Montage(name + COUNTER, Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
-                        List.of(new MontageSegment(clipRef, 0f, duration)))),
+        Montage montage = new Montage(
+                name + COUNTER,
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(
+                        MontageSlotTrack.DEFAULT_SLOT, List.of(new MontageSegment(clipRef, 0f, duration)))),
                 List.of(new MontageSection(COUNTER, 0f)),
                 // ⚠️ fast in: the counter IS the answer to the blow, and a guard that eases into it
                 // reads as one that did not see it coming
                 new MontageBlend(0.05f, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(0.25f, AlphaBlendOption.CUBIC, ""),
-                -1f, true, "", 0,
-                new NotifyEvent[]{NotifyEvent.state(1, THRUST_FROM, THRUST_TO - THRUST_FROM, 0, thrust)});
+                -1f,
+                true,
+                "",
+                0,
+                new NotifyEvent[] {NotifyEvent.state(1, THRUST_FROM, THRUST_TO - THRUST_FROM, 0, thrust)});
         return writeAsset(MontageResource.INSTANCE, name + COUNTER, montage);
     }
 
@@ -205,27 +220,25 @@ public final class GuardExample {
         NodeModel stand = InputExample.playMontage(model, guardRef, 800, 0);
         wire(model, armed, "next", stand, "trigger");
 
-        NodeModel struck = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(model,
-                com.lowdragmc.entitystudio.runtime.collision.Body.ON_TAKE_HIT, new Vector2f(0, 400));
+        NodeModel struck = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(
+                model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_TAKE_HIT, new Vector2f(0, 400));
         NodeModel blocked = addNode(model, BranchNode.class, new Vector2f(260, 400));
         wire(model, struck, "next", blocked, "in");
         wire(model, struck, "blocked", blocked, "cond");
         NodeModel side = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(520, 400));
         wire(model, blocked, "trueExec", side, "trigger");
-        NodeModel counter = InputExample.playMontage(model, counterRef,
-                800, 400);
+        NodeModel counter = InputExample.playMontage(model, counterRef, 800, 400);
         wire(model, side, "authority", counter, "trigger");
         // and back on guard as the counter lets go of the body — which lights the shield again
-        NodeModel again = InputExample.playMontage(model, guardRef,
-                1100, 400);
+        NodeModel again = InputExample.playMontage(model, guardRef, 1100, 400);
         wire(model, counter, "onBlendOut", again, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     // ---- the prefab ----
 
-    private static ESObject buildPrefab(String name, SourceModel source, SwordSet set,
-                                        SwordCharacterExample.Installed sword, String scriptRef) {
+    private static ESObject buildPrefab(
+            String name, SourceModel source, SwordSet set, SwordCharacterExample.Installed sword, String scriptRef) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
             throw new IllegalStateException("the importer produced nothing for " + source.fileName());

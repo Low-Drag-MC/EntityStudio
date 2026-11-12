@@ -45,6 +45,7 @@ public final class AnimPhysBody {
      * resized a body also had to re-tune its damping.
      */
     public float mass = 1f;
+
     public float inverseMass = 1f;
 
     /** The box's inverse inertia tensor <b>without</b> mass — diagonal, computed once from the extents. */
@@ -61,6 +62,7 @@ public final class AnimPhysBody {
 
     /** Where the integrator says the body is going, before {@link AnimPhys#updatePose} commits it. */
     public final Vector3f nextPosition = new Vector3f();
+
     public final Quaternionf nextOrientation = new Quaternionf();
 
     /**
@@ -70,6 +72,7 @@ public final class AnimPhysBody {
      * {@code AngularDamping}, are both {@code 0.7}.
      */
     public float linearDamping = 0.7f;
+
     public float angularDamping = 0.7f;
 
     /** How much of the simulation's gravity this body feels. */
@@ -134,6 +137,7 @@ public final class AnimPhysBody {
      * is fixed. Measured at 5.9 µs for a six-bone chain before this and 3.4 after.
      */
     private float dampingStep = -1f;
+
     private float linearKept;
     private float angularKept;
 
@@ -215,12 +219,18 @@ public final class AnimPhysBody {
 
     /** Whether this body's state is still a number — see {@link AnimPhys#physicsUpdate}. */
     public boolean isFinite() {
-        return Float.isFinite(position.x) && Float.isFinite(position.y) && Float.isFinite(position.z)
-                && Float.isFinite(orientation.x) && Float.isFinite(orientation.y)
-                && Float.isFinite(orientation.z) && Float.isFinite(orientation.w)
-                && Float.isFinite(linearMomentum.x) && Float.isFinite(linearMomentum.y)
+        return Float.isFinite(position.x)
+                && Float.isFinite(position.y)
+                && Float.isFinite(position.z)
+                && Float.isFinite(orientation.x)
+                && Float.isFinite(orientation.y)
+                && Float.isFinite(orientation.z)
+                && Float.isFinite(orientation.w)
+                && Float.isFinite(linearMomentum.x)
+                && Float.isFinite(linearMomentum.y)
                 && Float.isFinite(linearMomentum.z)
-                && Float.isFinite(angularMomentum.x) && Float.isFinite(angularMomentum.y)
+                && Float.isFinite(angularMomentum.x)
+                && Float.isFinite(angularMomentum.y)
                 && Float.isFinite(angularMomentum.z);
     }
 }

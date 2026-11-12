@@ -9,14 +9,13 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Function;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
-import java.util.UUID;
-import java.util.function.Function;
 
 /**
  * <b>What one tick did</b> — Unreal's frame events tree (ue-debugger.md §3.6): the rows {@link StateTreeFrameEventRow} makes
@@ -34,8 +33,10 @@ public final class StateTreeFrameEventsView extends UIElement {
     private final TreeList<StateTreeFrameEventRow> tree = new TreeList<>();
     /** What there is to say with no rows: that nothing is recorded yet, or that the tick did nothing. */
     private final Label empty = new Label();
+
     private String emptyKey = NOTHING_RECORDED;
     private List<Event> shown = List.of();
+
     @Nullable
     private StateTreeFrameEventRow root;
 
@@ -49,7 +50,9 @@ public final class StateTreeFrameEventsView extends UIElement {
         empty.setId("es_st_debugger_events_empty");
         empty.setText(Component.translatable(emptyKey));
         // a sentence: wrapped in the pane
-        empty.textStyle(style -> style.textColor(SUBDUED).adaptiveWidth(false).adaptiveHeight(true)
+        empty.textStyle(style -> style.textColor(SUBDUED)
+                .adaptiveWidth(false)
+                .adaptiveHeight(true)
                 .textWrap(TextWrap.WRAP));
         empty.layout(l -> l.paddingAll(3).widthPercent(100));
         scroller.layout(l -> {
@@ -124,7 +127,8 @@ public final class StateTreeFrameEventsView extends UIElement {
         }
         words.append(body);
         label.setText(words);
-        label.textStyle(style -> style.adaptiveWidth(true).textColor(row.subdued ? SUBDUED : TEXT)
+        label.textStyle(style -> style.adaptiveWidth(true)
+                .textColor(row.subdued ? SUBDUED : TEXT)
                 .textAlignVertical(Vertical.CENTER));
         label.layout(l -> l.heightPercent(100));
         label.style(style -> style.tooltips(row.tooltip));

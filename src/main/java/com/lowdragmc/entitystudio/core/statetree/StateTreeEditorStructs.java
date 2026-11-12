@@ -3,13 +3,12 @@ package com.lowdragmc.entitystudio.core.statetree;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeDataHandle.Source;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The structs an edited tree offers to bindings</b> — Unreal's {@code UStateTreeEditorData} visitors
@@ -21,18 +20,20 @@ import java.util.UUID;
  */
 public final class StateTreeEditorStructs {
 
-    private StateTreeEditorStructs() {
-    }
+    private StateTreeEditorStructs() {}
 
     /**
      * One struct: its id, what kind of data it is, the state and the transition it belongs to (null for global ones), and the
      * editor node it is the instance data of — or the node struct of, when {@code nodeStruct} — if it is a node's. A
      * property function belongs where the struct it is bound into does.
      */
-    public record Struct(UUID id, Source kind, @Nullable StateTreeEditorState state,
-                         @Nullable StateTreeEditorTransition transition, @Nullable StateTreeEditorNode<?> node,
-                         boolean nodeStruct) {
-    }
+    public record Struct(
+            UUID id,
+            Source kind,
+            @Nullable StateTreeEditorState state,
+            @Nullable StateTreeEditorTransition transition,
+            @Nullable StateTreeEditorNode<?> node,
+            boolean nodeStruct) {}
 
     /** The global structs in Unreal's order: root parameters, context, evaluators, global tasks. */
     public static List<Struct> global(StateTreeEditorData data) {
@@ -76,15 +77,34 @@ public final class StateTreeEditorStructs {
             out.add(new Struct(state.eventId(), Source.STATE_EVENT, state, null, null, false));
         }
         for (StateTreeEditorNode<?> node : state.enterConditions) {
-            addNode(out, data, node, node != null && node.getNode() instanceof StateTreeConditionBase, Source.CONDITION,
-                    state, null);
+            addNode(
+                    out,
+                    data,
+                    node,
+                    node != null && node.getNode() instanceof StateTreeConditionBase,
+                    Source.CONDITION,
+                    state,
+                    null);
         }
         for (StateTreeEditorNode<?> node : state.considerations) {
-            addNode(out, data, node, node != null && node.getNode() instanceof StateTreeConsiderationBase,
-                    Source.CONSIDERATION, state, null);
+            addNode(
+                    out,
+                    data,
+                    node,
+                    node != null && node.getNode() instanceof StateTreeConsiderationBase,
+                    Source.CONSIDERATION,
+                    state,
+                    null);
         }
         for (StateTreeEditorNode<?> node : state.tasks) {
-            addNode(out, data, node, node != null && node.getNode() instanceof StateTreeTaskBase, Source.TASK, state, null);
+            addNode(
+                    out,
+                    data,
+                    node,
+                    node != null && node.getNode() instanceof StateTreeTaskBase,
+                    Source.TASK,
+                    state,
+                    null);
         }
         if (state.singleTask != null && state.singleTask.getNode() instanceof StateTreeTaskBase) {
             addNode(out, data, state.singleTask, true, Source.TASK, state, null);
@@ -95,8 +115,14 @@ public final class StateTreeEditorStructs {
                 out.add(new Struct(transition.eventId(), Source.TRANSITION_EVENT, state, transition, null, false));
             }
             for (StateTreeEditorNode<?> node : transition.conditions) {
-                addNode(out, data, node, node != null && node.getNode() instanceof StateTreeConditionBase,
-                        Source.CONDITION, state, transition);
+                addNode(
+                        out,
+                        data,
+                        node,
+                        node != null && node.getNode() instanceof StateTreeConditionBase,
+                        Source.CONDITION,
+                        state,
+                        transition);
             }
         }
         return out;
@@ -117,7 +143,8 @@ public final class StateTreeEditorStructs {
             for (StateTreeEditorPropertyBinding binding : data.bindings) {
                 if (struct.id().equals(binding.targetPath().structId())
                         && (state.parametersId.equals(binding.sourcePath().structId())
-                        || state.parametersId.equals(binding.targetPath().structId()))) {
+                                || state.parametersId.equals(
+                                        binding.targetPath().structId()))) {
                     return true;
                 }
             }
@@ -126,9 +153,14 @@ public final class StateTreeEditorStructs {
     }
 
     /** The functions bound into {@code node}, then — when it is of the list's kind — the node itself. */
-    private static void addNode(List<Struct> out, StateTreeEditorData data, @Nullable StateTreeEditorNode<?> node,
-                                boolean ofKind, Source kind, StateTreeEditorState state,
-                                @Nullable StateTreeEditorTransition transition) {
+    private static void addNode(
+            List<Struct> out,
+            StateTreeEditorData data,
+            @Nullable StateTreeEditorNode<?> node,
+            boolean ofKind,
+            Source kind,
+            StateTreeEditorState state,
+            @Nullable StateTreeEditorTransition transition) {
         if (node == null) {
             return;
         }
@@ -144,14 +176,22 @@ public final class StateTreeEditorStructs {
      * {@code structId}, in order, each function's own bound functions, then its data and its node struct. A function bound
      * — by a file written by hand — into itself or one of its own is not gone into again.
      */
-    private static void addFunctions(List<Struct> out, StateTreeEditorData data, UUID structId,
-                                     @Nullable StateTreeEditorState state, @Nullable StateTreeEditorTransition transition) {
+    private static void addFunctions(
+            List<Struct> out,
+            StateTreeEditorData data,
+            UUID structId,
+            @Nullable StateTreeEditorState state,
+            @Nullable StateTreeEditorTransition transition) {
         addFunctions(out, data, structId, state, transition, new HashSet<>());
     }
 
-    private static void addFunctions(List<Struct> out, StateTreeEditorData data, UUID structId,
-                                     @Nullable StateTreeEditorState state, @Nullable StateTreeEditorTransition transition,
-                                     Set<UUID> inside) {
+    private static void addFunctions(
+            List<Struct> out,
+            StateTreeEditorData data,
+            UUID structId,
+            @Nullable StateTreeEditorState state,
+            @Nullable StateTreeEditorTransition transition,
+            Set<UUID> inside) {
         for (StateTreeEditorPropertyBinding binding : data.bindings) {
             StateTreeEditorNode<?> function = binding.function();
             if (function == null || !structId.equals(binding.targetPath().structId()) || !inside.add(function.id)) {
@@ -197,12 +237,16 @@ public final class StateTreeEditorStructs {
     public static StateTreePropertyAccess.Layout layoutOf(StateTreeEditorData data, Struct struct) {
         return switch (struct.kind()) {
             case GLOBAL_PARAMETER -> new StateTreePropertyAccess.BagLayout(data.rootParameters);
-            case STATE_PARAMETER -> struct.state() == null ? null
-                    : new StateTreePropertyAccess.BagLayout(struct.state().parameters);
-            case STATE_EVENT -> struct.state() == null ? null
-                    : new StateTreePropertyAccess.EventLayout(struct.state().requiredEventToEnter.payloadStruct);
-            case TRANSITION_EVENT -> struct.transition() == null ? null
-                    : new StateTreePropertyAccess.EventLayout(struct.transition().requiredEvent.payloadStruct);
+            case STATE_PARAMETER ->
+                struct.state() == null ? null : new StateTreePropertyAccess.BagLayout(struct.state().parameters);
+            case STATE_EVENT ->
+                struct.state() == null
+                        ? null
+                        : new StateTreePropertyAccess.EventLayout(struct.state().requiredEventToEnter.payloadStruct);
+            case TRANSITION_EVENT ->
+                struct.transition() == null
+                        ? null
+                        : new StateTreePropertyAccess.EventLayout(struct.transition().requiredEvent.payloadStruct);
             case CONTEXT -> {
                 if (data.schema == null) {
                     yield null;
@@ -269,8 +313,8 @@ public final class StateTreeEditorStructs {
                 switch (struct.kind()) {
                     case STATE_PARAMETER, STATE_EVENT, TASK -> collected.add(struct);
                     case TRANSITION_EVENT -> {
-                        if (state == last && owningTransition(data, state, targetId, targetIsFunction)
-                                == struct.transition()) {
+                        if (state == last
+                                && owningTransition(data, state, targetId, targetIsFunction) == struct.transition()) {
                             collected.add(struct);
                         }
                     }
@@ -279,8 +323,7 @@ public final class StateTreeEditorStructs {
                             collected.add(struct);
                         }
                     }
-                    default -> {
-                    }
+                    default -> {}
                 }
             }
         }
@@ -292,12 +335,13 @@ public final class StateTreeEditorStructs {
      * for a function, that the function belongs to ({@link #isPropertyFunctionOwnedByNode}) — or null.
      */
     @Nullable
-    private static StateTreeEditorTransition owningTransition(StateTreeEditorData data, StateTreeEditorState state,
-                                                              UUID targetId, boolean targetIsFunction) {
+    private static StateTreeEditorTransition owningTransition(
+            StateTreeEditorData data, StateTreeEditorState state, UUID targetId, boolean targetIsFunction) {
         for (StateTreeEditorTransition transition : state.transitions) {
             for (StateTreeEditorNode<?> condition : transition.conditions) {
-                if (condition != null && (condition.id.equals(targetId)
-                        || (targetIsFunction && isPropertyFunctionOwnedByNode(data, condition.id, targetId)))) {
+                if (condition != null
+                        && (condition.id.equals(targetId)
+                                || (targetIsFunction && isPropertyFunctionOwnedByNode(data, condition.id, targetId)))) {
                     return transition;
                 }
             }

@@ -43,8 +43,7 @@ public final class ESVertexFormats {
      */
     public static final VertexFormatElement JOINTS = VertexFormatElement.register(
             // register(id, index, type, usage, count) — UV index 3, four bytes a vertex
-            VertexFormatElement.findNextId(), 3, VertexFormatElement.Type.UBYTE,
-            VertexFormatElement.Usage.UV, 4);
+            VertexFormatElement.findNextId(), 3, VertexFormatElement.Type.UBYTE, VertexFormatElement.Usage.UV, 4);
 
     /**
      * Skin weights, four per vertex, quantised to bytes summing to 255 — the precision Unreal ships
@@ -57,8 +56,7 @@ public final class ESVertexFormats {
      * the pointer by hand to match, would have put a lie in the file that nothing checks.
      */
     public static final VertexFormatElement WEIGHTS = VertexFormatElement.register(
-            VertexFormatElement.findNextId(), 4, VertexFormatElement.Type.UBYTE,
-            VertexFormatElement.Usage.UV, 4);
+            VertexFormatElement.findNextId(), 4, VertexFormatElement.Type.UBYTE, VertexFormatElement.Usage.UV, 4);
 
     /**
      * Geometry and its surface: what a rigid mesh is drawn with — and what a deformed mesh is drawn
@@ -99,8 +97,7 @@ public final class ESVertexFormats {
             .add("Color", VertexFormatElement.COLOR)
             .build();
 
-    private ESVertexFormats() {
-    }
+    private ESVertexFormats() {}
 
     /**
      * The attribute index a shader built on {@code format} gave that name, or -1.
@@ -114,6 +111,5 @@ public final class ESVertexFormats {
     }
 
     /** Forces class initialisation, so the elements register before any shader is compiled. */
-    public static void init() {
-    }
+    public static void init() {}
 }

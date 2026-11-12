@@ -10,14 +10,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.client.shader.LDLibRenderTypes;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.Function;
 import net.minecraft.client.renderer.MultiBufferSource;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.Arrays;
-import java.util.List;
-import java.util.function.Function;
 
 /**
  * <b>Where each Motion Warping window would take the body, drawn in the montage preview.</b>
@@ -39,8 +38,7 @@ import java.util.function.Function;
  */
 public final class PreviewWarpPaths {
 
-    private PreviewWarpPaths() {
-    }
+    private PreviewWarpPaths() {}
 
     /** A window still to come: the blue of a warp target in the world. */
     static final int AHEAD = 0xFF3CC8FF;
@@ -48,6 +46,7 @@ public final class PreviewWarpPaths {
     static final int ACTIVE = 0xFFFF5CE1;
     /** Seconds of path per segment: the lunges these windows cover are tenths of a second long. */
     private static final float STEP = 0.02f;
+
     private static final float MARK = 0.06f;
 
     /**
@@ -55,14 +54,20 @@ public final class PreviewWarpPaths {
      * @param playhead the montage position the body currently stands for
      * @param host     the object the preview moves with root motion, or null before there is one
      */
-    public static void draw(PoseStack poseStack, MultiBufferSource buffers, Montage montage,
-                            Function<String, @Nullable Clip> clips, float playhead, @Nullable ESObject host) {
+    public static void draw(
+            PoseStack poseStack,
+            MultiBufferSource buffers,
+            Montage montage,
+            Function<String, @Nullable Clip> clips,
+            float playhead,
+            @Nullable ESObject host) {
         if (host == null || montage.slotTrackCount() == 0) {
             return;
         }
         List<MontageSegment> segments = montage.slotTrack(0).segments();
-        MontageRootMotion.SegmentClips lookup = index ->
-                index >= 0 && index < segments.size() ? clips.apply(segments.get(index).clipName()) : null;
+        MontageRootMotion.SegmentClips lookup = index -> index >= 0 && index < segments.size()
+                ? clips.apply(segments.get(index).clipName())
+                : null;
         List<WarpWindow> windows = MotionWarping.scan(montage, lookup);
         if (windows.isEmpty()) {
             return;
@@ -104,9 +109,17 @@ public final class PreviewWarpPaths {
      * ground than the animation holds, and a path drawn without it is a path the body then fails to
      * follow — the one mistake a line drawn beside a moving character cannot hide.
      */
-    private static void at(Montage montage, MontageRootMotion.SegmentClips clips, List<WarpWindow> windows,
-                           float playhead, float time,
-                           Vector3f origin, Quaternionf rotation, float[] travel, Vector3f scratch, Vector3f dest) {
+    private static void at(
+            Montage montage,
+            MontageRootMotion.SegmentClips clips,
+            List<WarpWindow> windows,
+            float playhead,
+            float time,
+            Vector3f origin,
+            Quaternionf rotation,
+            float[] travel,
+            Vector3f scratch,
+            Vector3f dest) {
         Arrays.fill(travel, 0f);
         if (time > playhead) {
             MotionWarping.travelScaled(montage, clips, playhead, time, windows, travel, scratch);
@@ -118,8 +131,9 @@ public final class PreviewWarpPaths {
         Vector3f up = new Vector3f(at.x, at.y + MARK, at.z);
         Vector3f down = new Vector3f(at.x, at.y - MARK, at.z);
         Vector3f[] ring = {
-                new Vector3f(at.x + MARK, at.y, at.z), new Vector3f(at.x, at.y, at.z + MARK),
-                new Vector3f(at.x - MARK, at.y, at.z), new Vector3f(at.x, at.y, at.z - MARK)};
+            new Vector3f(at.x + MARK, at.y, at.z), new Vector3f(at.x, at.y, at.z + MARK),
+            new Vector3f(at.x - MARK, at.y, at.z), new Vector3f(at.x, at.y, at.z - MARK)
+        };
         for (int i = 0; i < ring.length; i++) {
             PreviewSkeletonLines.segment(lines, pose, ring[i], ring[(i + 1) % ring.length], colour);
             PreviewSkeletonLines.segment(lines, pose, ring[i], up, colour);

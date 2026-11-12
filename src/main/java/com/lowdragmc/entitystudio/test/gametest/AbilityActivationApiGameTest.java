@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
@@ -34,6 +39,10 @@ import com.lowdragmc.entitystudio.test.gametest.AbilityCopies.Copy;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -41,16 +50,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Supplier;
-
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>The activation API</b> — doc 33 §35.28 (35b): whether an ability may start and why not, who hears it start, commit,
@@ -75,8 +74,7 @@ public final class AbilityActivationApiGameTest {
     private static final GameplayTag COOLING = GameplayTag.of("test.api.cooling");
     private static final GameplayTag COOLING_LONG = GameplayTag.of("test.api.cooling.long");
 
-    private AbilityActivationApiGameTest() {
-    }
+    private AbilityActivationApiGameTest() {}
 
     // ---- fixtures ----
 
@@ -94,8 +92,7 @@ public final class AbilityActivationApiGameTest {
 
     /** An ability that starts, and runs until something ends it. */
     private static AbilityDef idle(String name, AbilitySettings settings) {
-        return ability(name, settings, () -> run -> {
-        });
+        return ability(name, settings, () -> run -> {});
     }
 
     private static AbilitySettings tagged(String assetTags) {
@@ -109,7 +106,8 @@ public final class AbilityActivationApiGameTest {
     /** The cost (5 stamina) and the cooldown (2 s of {@link #COOLING} and {@link #COOLING_LONG}) these tests pay. */
     private static void costAndCooldown() {
         GameplayEffects.define(EffectDef.instant(COST, EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, -5f)));
-        GameplayEffects.define(EffectDef.builder(COOLDOWN).lasting(2f)
+        GameplayEffects.define(EffectDef.builder(COOLDOWN)
+                .lasting(2f)
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(COOLING, COOLING_LONG)))
                 .build());
     }
@@ -135,8 +133,11 @@ public final class AbilityActivationApiGameTest {
     }
 
     /** What {@code system} says stops {@code handle}, as tags. */
-    private static List<GameplayTag> why(AbilitySystemComponent system, int handle, @Nullable GameplayTagContainer source,
-                                         @Nullable GameplayTagContainer target) {
+    private static List<GameplayTag> why(
+            AbilitySystemComponent system,
+            int handle,
+            @Nullable GameplayTagContainer source,
+            @Nullable GameplayTagContainer target) {
         GameplayTagContainer why = new GameplayTagContainer();
         system.canActivateAbility(handle, source, target, why);
         return why.explicit();
@@ -166,7 +167,10 @@ public final class AbilityActivationApiGameTest {
         AbilitySystemComponent unset = body();
         int unsetHandle = unset.grantAbility(spell, 1);
         unset.addLooseTag(COOLING);
-        assertEq(helper, "nothing set: the cooldown tag held, and nothing else", tags(COOLING),
+        assertEq(
+                helper,
+                "nothing set: the cooldown tag held, and nothing else",
+                tags(COOLING),
                 why(unset, unsetHandle, null, null));
         unset.removeLooseTag(COOLING);
         unset.attributes().setBase(AttributeSets.STAMINA, 2f);
@@ -177,11 +181,17 @@ public final class AbilityActivationApiGameTest {
             int handle = system.grantAbility(spell, 1);
             assertEq(helper, "it may start, and nothing is said", tags(), why(system, handle, null, null));
             system.addLooseTag(COOLING_LONG);
-            assertEq(helper, "⭐ cooling down: its tag, then the cooldown tag held", tags(FAIL_COOLDOWN, COOLING_LONG),
+            assertEq(
+                    helper,
+                    "⭐ cooling down: its tag, then the cooldown tag held",
+                    tags(FAIL_COOLDOWN, COOLING_LONG),
                     why(system, handle, null, null));
             assertEq(helper, "on cooldown", "on cooldown", system.whyNotActivate(handle));
             system.attributes().setBase(AttributeSets.STAMINA, 2f);
-            assertEq(helper, "the cooldown is asked first, and stops there", tags(FAIL_COOLDOWN, COOLING_LONG),
+            assertEq(
+                    helper,
+                    "the cooldown is asked first, and stops there",
+                    tags(FAIL_COOLDOWN, COOLING_LONG),
                     why(system, handle, null, null));
             system.removeLooseTag(COOLING_LONG);
             assertEq(helper, "⭐ cannot pay: the cost's tag alone", tags(FAIL_COST), why(system, handle, null, null));
@@ -198,13 +208,23 @@ public final class AbilityActivationApiGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void everyTagCheckIsMadeBlockedFirstThenMissing(GameTestHelper helper) {
-        AbilitySettings settings = AbilitySettings.of(null, new GameplayTagRequirements(
-                        GameplayTagContainer.parse("test.api.ready, test.api.armed"),
-                        GameplayTagContainer.parse("test.api.stunned"), null), null, null, null, "", "")
-                .withSourceRequirements(new GameplayTagRequirements(GameplayTagContainer.parse("test.api.team"),
-                        GameplayTagContainer.parse("test.api.disguised"), null))
-                .withTargetRequirements(new GameplayTagRequirements(GameplayTagContainer.parse("test.api.exposed"),
-                        GameplayTagContainer.EMPTY, null));
+        AbilitySettings settings = AbilitySettings.of(
+                        null,
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.parse("test.api.ready, test.api.armed"),
+                                GameplayTagContainer.parse("test.api.stunned"),
+                                null),
+                        null,
+                        null,
+                        null,
+                        "",
+                        "")
+                .withSourceRequirements(new GameplayTagRequirements(
+                        GameplayTagContainer.parse("test.api.team"),
+                        GameplayTagContainer.parse("test.api.disguised"),
+                        null))
+                .withTargetRequirements(new GameplayTagRequirements(
+                        GameplayTagContainer.parse("test.api.exposed"), GameplayTagContainer.EMPTY, null));
         AbilityDef picky = idle("picky", settings);
         withFailTags(() -> {
             AbilitySystemComponent system = body();
@@ -213,19 +233,36 @@ public final class AbilityActivationApiGameTest {
             system.addLooseTag(tag("test.api.ready"));
             GameplayTagContainer source = GameplayTagContainer.parse("test.api.disguised");
             GameplayTagContainer target = GameplayTagContainer.EMPTY;
-            assertEq(helper, "⭐ the blocked first — each found under a blocked tag — then the missing",
-                    tags(FAIL_BLOCKED, tag("test.api.stunned.hard"), tag("test.api.disguised"), FAIL_MISSING,
-                            tag("test.api.armed"), tag("test.api.team"), tag("test.api.exposed")),
+            assertEq(
+                    helper,
+                    "⭐ the blocked first — each found under a blocked tag — then the missing",
+                    tags(
+                            FAIL_BLOCKED,
+                            tag("test.api.stunned.hard"),
+                            tag("test.api.disguised"),
+                            FAIL_MISSING,
+                            tag("test.api.armed"),
+                            tag("test.api.team"),
+                            tag("test.api.exposed")),
                     why(system, handle, source, target));
-            GameplayEventData event = new GameplayEventData(GameplayTag.of("test.api.ping"), null, null, 0f, source,
-                    target, null, null, null, null);
-            assertEq(helper, "and the first found is what it says", "tag requirements not met",
+            GameplayEventData event = new GameplayEventData(
+                    GameplayTag.of("test.api.ping"), null, null, 0f, source, target, null, null, null, null);
+            assertEq(
+                    helper,
+                    "and the first found is what it says",
+                    "tag requirements not met",
                     system.whyNotActivate(handle, event));
             system.removeLooseTag(tag("test.api.stunned.hard"));
-            assertEq(helper, "the instigator's block found first once the body's is gone",
-                    "the event's instigator does not meet its source tags", system.whyNotActivate(handle, event));
-            assertEq(helper, "by name, nothing of an event's is asked",
-                    tags(FAIL_MISSING, tag("test.api.armed")), why(system, handle, null, null));
+            assertEq(
+                    helper,
+                    "the instigator's block found first once the body's is gone",
+                    "the event's instigator does not meet its source tags",
+                    system.whyNotActivate(handle, event));
+            assertEq(
+                    helper,
+                    "by name, nothing of an event's is asked",
+                    tags(FAIL_MISSING, tag("test.api.armed")),
+                    why(system, handle, null, null));
         });
         helper.succeed();
     }
@@ -242,10 +279,13 @@ public final class AbilityActivationApiGameTest {
     public static void aBlockOnAParentTagStopsTheChildAndNotTheOtherWayRound(GameTestHelper helper) {
         AbilityDef heavy = idle("heavy", tagged("test.api.attack.heavy"));
         AbilityDef plain = idle("plain", tagged("test.api.attack"));
-        AbilityDef blocksParent = idle("blocks_parent", AbilitySettings.of(null, null, null, null,
-                GameplayTagContainer.parse("test.api.attack"), "", ""));
-        AbilityDef blocksChild = idle("blocks_child", AbilitySettings.of(null, null, null, null,
-                GameplayTagContainer.parse("test.api.attack.heavy"), "", ""));
+        AbilityDef blocksParent = idle(
+                "blocks_parent",
+                AbilitySettings.of(null, null, null, null, GameplayTagContainer.parse("test.api.attack"), "", ""));
+        AbilityDef blocksChild = idle(
+                "blocks_child",
+                AbilitySettings.of(
+                        null, null, null, null, GameplayTagContainer.parse("test.api.attack.heavy"), "", ""));
         withFailTags(() -> {
             AbilitySystemComponent system = body();
             int heavyHandle = system.grantAbility(heavy, 1);
@@ -254,7 +294,10 @@ public final class AbilityActivationApiGameTest {
             int child = system.grantAbility(blocksChild, 1);
 
             assertTrue(helper, "one that blocks the parent tag runs", system.tryActivateAbility(parent));
-            assertEq(helper, "⭐ the child is blocked, and named", tags(FAIL_BLOCKED, tag("test.api.attack.heavy")),
+            assertEq(
+                    helper,
+                    "⭐ the child is blocked, and named",
+                    tags(FAIL_BLOCKED, tag("test.api.attack.heavy")),
                     why(system, heavyHandle, null, null));
             assertEq(helper, "by another ability", "blocked by another ability", system.whyNotActivate(heavyHandle));
             assertTrue(helper, "and the parent itself", !system.canActivateAbility(plainHandle));
@@ -264,19 +307,31 @@ public final class AbilityActivationApiGameTest {
             assertTrue(helper, "the child is blocked", !system.canActivateAbility(heavyHandle));
             assertEq(helper, "⭐ the parent is not", null, system.whyNotActivate(plainHandle));
             system.activation(child).endAbility();
-            assertTrue(helper, "nothing is blocked once both ended", system.getBlockedAbilityTags().isEmpty());
+            assertTrue(
+                    helper,
+                    "nothing is blocked once both ended",
+                    system.getBlockedAbilityTags().isEmpty());
 
-            EffectDef blockParent = EffectDef.builder("estest:api_block_parent").infinite()
+            EffectDef blockParent = EffectDef.builder("estest:api_block_parent")
+                    .infinite()
                     .component(new EffectComponents.BlockAbilityTags(GameplayTagContainer.parse("test.api.attack")))
                     .build();
             int effect = system.applyEffect(system.makeOutgoingSpec(blockParent, 1, null), 0);
-            assertEq(helper, "an effect's block: the child is blocked", "blocked by an effect",
+            assertEq(
+                    helper,
+                    "an effect's block: the child is blocked",
+                    "blocked by an effect",
                     system.whyNotActivate(heavyHandle));
-            assertEq(helper, "and named", tags(FAIL_BLOCKED, tag("test.api.attack.heavy")),
+            assertEq(
+                    helper,
+                    "and named",
+                    tags(FAIL_BLOCKED, tag("test.api.attack.heavy")),
                     why(system, heavyHandle, null, null));
             system.removeEffect(effect);
-            EffectDef blockChild = EffectDef.builder("estest:api_block_child").infinite()
-                    .component(new EffectComponents.BlockAbilityTags(GameplayTagContainer.parse("test.api.attack.heavy")))
+            EffectDef blockChild = EffectDef.builder("estest:api_block_child")
+                    .infinite()
+                    .component(
+                            new EffectComponents.BlockAbilityTags(GameplayTagContainer.parse("test.api.attack.heavy")))
                     .build();
             system.applyEffect(system.makeOutgoingSpec(blockChild, 1, null), 0);
             assertTrue(helper, "an effect blocking the child stops the child", !system.canActivateAbility(heavyHandle));
@@ -290,8 +345,7 @@ public final class AbilityActivationApiGameTest {
     /** Says no to every event, yes to every start: the event half of a refusal. */
     private static final class TurnsEventsDown implements GameplayAbility {
         @Override
-        public void onActivate(AbilityActivation run) {
-        }
+        public void onActivate(AbilityActivation run) {}
 
         @Override
         public boolean shouldRespondToEvent(AbilityActivation run, GameplayEventData payload) {
@@ -305,8 +359,7 @@ public final class AbilityActivationApiGameTest {
         static boolean sayNo = true;
 
         @Override
-        public void onActivate(AbilityActivation run) {
-        }
+        public void onActivate(AbilityActivation run) {}
 
         @Override
         public boolean canActivateAbility(AbilityActivation source, GameplayTagContainer relevantTags) {
@@ -332,8 +385,10 @@ public final class AbilityActivationApiGameTest {
     public static void aRefusalIsToldWithWhyWhereUnrealTellsIt(GameTestHelper helper) {
         costAndCooldown();
         AbilityDef costly = idle("costly", AbilitySettings.of(null, null, null, null, null, COST, ""));
-        AbilityDef turnsDown = ability("turns_down", perActor(AbilitySettings.triggeredBy(
-                AbilityTrigger.onEvent("test.api.ping"))), TurnsEventsDown::new);
+        AbilityDef turnsDown = ability(
+                "turns_down",
+                perActor(AbilitySettings.triggeredBy(AbilityTrigger.onEvent("test.api.ping"))),
+                TurnsEventsDown::new);
         AbilityDef picky = ability("picky_java", AbilitySettings.NONE, Picky::new);
         withFailTags(() -> {
             AbilitySystemComponent system = body();
@@ -346,27 +401,46 @@ public final class AbilityActivationApiGameTest {
             system.attributes().setBase(AttributeSets.STAMINA, 2f);
             assertTrue(helper, "it cannot pay", !system.tryActivateAbility(costlyHandle));
             assertEq(helper, "told once", 1, told.size());
-            assertEq(helper, "⭐ with the cost's tag", tags(FAIL_COST), told.get(0).failureReason().explicit());
+            assertEq(
+                    helper,
+                    "⭐ with the cost's tag",
+                    tags(FAIL_COST),
+                    told.get(0).failureReason().explicit());
             assertTrue(helper, "of its grant", told.get(0).spec() == system.ability(costlyHandle));
-            assertEq(helper, "and kept as the last refusal's", tags(FAIL_COST),
+            assertEq(
+                    helper,
+                    "and kept as the last refusal's",
+                    tags(FAIL_COST),
                     system.internalTryActivateAbilityFailureTags().explicit());
 
             system.handleGameplayEvent(GameplayEventData.of(GameplayTag.of("test.api.ping")));
             assertEq(helper, "⭐ an event turned down is told", 2, told.size());
-            assertEq(helper, "with nothing to say why", tags(), told.get(1).failureReason().explicit());
-            assertTrue(helper, "handed the instance that answered — the grant's own",
+            assertEq(
+                    helper,
+                    "with nothing to say why",
+                    tags(),
+                    told.get(1).failureReason().explicit());
+            assertTrue(
+                    helper,
+                    "handed the instance that answered — the grant's own",
                     told.get(1).ability() == system.primaryInstance(turnsDownHandle));
 
             Picky.sayNo = true;
             Picky.ASKED.set(0);
             assertTrue(helper, "its own answer is no", !system.tryActivateAbility(pickyHandle));
-            assertEq(helper, "⭐ its Can Activate's tag, then its own", tags(FAIL_CAN_ACTIVATE, SAYS_NO),
+            assertEq(
+                    helper,
+                    "⭐ its Can Activate's tag, then its own",
+                    tags(FAIL_CAN_ACTIVATE, SAYS_NO),
                     told.get(2).failureReason().explicit());
             assertEq(helper, "it says so", "its Can Activate Ability said no", system.whyNotActivate(pickyHandle));
 
             system.setUserAbilityActivationInhibited(true);
             assertTrue(helper, "inhibited, nothing starts", !system.tryActivateAbility(pickyHandle));
-            assertEq(helper, "⭐ the stand-in tag, as nothing said why", tags(FAIL_CAN_ACTIVATE),
+            assertEq(
+                    helper,
+                    "⭐ the stand-in tag, as nothing said why",
+                    tags(FAIL_CAN_ACTIVATE),
                     told.get(3).failureReason().explicit());
             system.setUserAbilityActivationInhibited(false);
 
@@ -386,8 +460,10 @@ public final class AbilityActivationApiGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aCopyThatDoesNotRunItToldOnlyWithTheNetworkingTag(GameTestHelper helper) {
-        AbilityDef serverOnly = idle("server_only", AbilitySettings.NONE.withNet(
-                AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_ONLY)));
+        AbilityDef serverOnly = idle(
+                "server_only",
+                AbilitySettings.NONE.withNet(
+                        AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_ONLY)));
         AbilitySystemComponent server = body();
         int handle = server.grantAbility(serverOnly, 1);
         Copy owner = loaded(new Copy(true));
@@ -395,13 +471,19 @@ public final class AbilityActivationApiGameTest {
         List<AbilitySystemComponent.AbilityFailed> told = new ArrayList<>();
         owner.onAbilityFailed(told::add);
         assertTrue(helper, "the owner has the grant", owner.ability(handle) != null);
-        assertTrue(helper, "it is not the owner's to start",
+        assertTrue(
+                helper,
+                "it is not the owner's to start",
                 !owner.internalTryActivateAbility(handle, PredictionKey.NONE, null));
         assertEq(helper, "⭐ and with no networking tag nobody is told", 0, told.size());
         withFailTags(() -> {
             owner.internalTryActivateAbility(handle, PredictionKey.NONE, null);
             assertEq(helper, "⭐ with one, told", 1, told.size());
-            assertEq(helper, "with that tag alone", tags(FAIL_NETWORKING), told.get(0).failureReason().explicit());
+            assertEq(
+                    helper,
+                    "with that tag alone",
+                    tags(FAIL_NETWORKING),
+                    told.get(0).failureReason().explicit());
         });
         helper.succeed();
     }
@@ -415,8 +497,10 @@ public final class AbilityActivationApiGameTest {
     @PrefixGameTestTemplate(false)
     public static void aClientAsksTheGatesFirstAndIsToldWhyItSentNothing(GameTestHelper helper) {
         costAndCooldown();
-        AbilityDef serverInitiated = idle("server_initiated", AbilitySettings.of(null, null, null, null, null, "",
-                COOLDOWN).withNet(AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_INITIATED)));
+        AbilityDef serverInitiated = idle(
+                "server_initiated",
+                AbilitySettings.of(null, null, null, null, null, "", COOLDOWN)
+                        .withNet(AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_INITIATED)));
         AbilitySystemComponent server = body();
         int handle = server.grantAbility(serverInitiated, 1);
         AbilityCopies.Telling owner = loaded(new AbilityCopies.Telling());
@@ -427,13 +511,19 @@ public final class AbilityActivationApiGameTest {
             owner.addLooseTag(COOLING);
             assertTrue(helper, "cooling down here, it is refused here", !owner.tryActivateAbility(handle));
             assertEq(helper, "and nothing was sent", List.of(), owner.told);
-            assertEq(helper, "⭐ told with the gates' tags", tags(FAIL_COOLDOWN, COOLING),
+            assertEq(
+                    helper,
+                    "⭐ told with the gates' tags",
+                    tags(FAIL_COOLDOWN, COOLING),
                     told.get(0).failureReason().explicit());
             owner.removeLooseTag(COOLING);
             owner.setUserAbilityActivationInhibited(true);
             assertTrue(helper, "inhibited here, it is refused here", !owner.tryActivateAbility(handle));
-            assertEq(helper, "⭐ told with nothing — no stand-in for a gate that names nothing, unlike a start's",
-                    tags(), told.get(1).failureReason().explicit());
+            assertEq(
+                    helper,
+                    "⭐ told with nothing — no stand-in for a gate that names nothing, unlike a start's",
+                    tags(),
+                    told.get(1).failureReason().explicit());
             owner.setUserAbilityActivationInhibited(false);
             assertTrue(helper, "off cooldown, it is sent", owner.tryActivateAbility(handle));
             assertEq(helper, "as a request with no key", List.of("try 0"), owner.told);
@@ -462,7 +552,11 @@ public final class AbilityActivationApiGameTest {
             server.onAbilitySpecDirtied(changed::add);
             server.serverTryActivateAbility(handle, true, new PredictionKey(7, 0, false), null);
             assertEq(helper, "the client hears only that it failed", List.of("failed 7"), server.told);
-            assertEq(helper, "⭐ the server says why", tags(FAIL_COST), told.get(0).failureReason().explicit());
+            assertEq(
+                    helper,
+                    "⭐ the server says why",
+                    tags(FAIL_COST),
+                    told.get(0).failureReason().explicit());
             assertEq(helper, "and the grant is marked changed", List.of(server.ability(handle)), changed);
             assertTrue(helper, "its input let go of", !server.ability(handle).isInputPressed());
         });
@@ -479,7 +573,8 @@ public final class AbilityActivationApiGameTest {
     @PrefixGameTestTemplate(false)
     public static void inhibitingTheUserStopsEveryStartHereAndNothingElse(GameTestHelper helper) {
         AbilityDef swing = idle("inhibited_swing", tagged("test.api.inhibited"));
-        AbilityDef onPing = idle("inhibited_on_ping", AbilitySettings.triggeredBy(AbilityTrigger.onEvent("test.api.ping")));
+        AbilityDef onPing =
+                idle("inhibited_on_ping", AbilitySettings.triggeredBy(AbilityTrigger.onEvent("test.api.ping")));
         AbilitySystemComponent system = body();
         int handle = system.grantAbility(swing, 1);
         system.grantAbility(onPing, 1);
@@ -490,12 +585,18 @@ public final class AbilityActivationApiGameTest {
         assertTrue(helper, "inhibited", system.getUserAbilityActivationInhibited());
         assertEq(helper, "⭐ it says why", "the user's ability activation is inhibited", system.whyNotActivate(handle));
         assertTrue(helper, "not by name", !system.tryActivateAbility(handle));
-        assertTrue(helper, "not by tag", !system.tryActivateAbilitiesByTag(GameplayTagContainer.parse("test.api.inhibited"),
-                true));
-        assertEq(helper, "not by an event", 0, system.handleGameplayEvent(GameplayEventData.of(GameplayTag.of("test.api.ping"))));
+        assertTrue(
+                helper,
+                "not by tag",
+                !system.tryActivateAbilitiesByTag(GameplayTagContainer.parse("test.api.inhibited"), true));
+        assertEq(
+                helper,
+                "not by an event",
+                0,
+                system.handleGameplayEvent(GameplayEventData.of(GameplayTag.of("test.api.ping"))));
         assertTrue(helper, "⭐ what runs runs on", !running.hasEnded());
 
-        system.setUserAbilityActivationInhibited(true);   // said, not counted
+        system.setUserAbilityActivationInhibited(true); // said, not counted
         system.setUserAbilityActivationInhibited(false);
         assertTrue(helper, "⭐ one lift lets it start again", system.tryActivateAbility(handle));
 
@@ -556,7 +657,10 @@ public final class AbilityActivationApiGameTest {
         AbilityActivation run = system.activation(steadyHandle);
         assertTrue(helper, "it may not be cancelled", !run.canBeCanceled());
 
-        assertEq(helper, "⭐ a cancel by tag takes the other alone", 1,
+        assertEq(
+                helper,
+                "⭐ a cancel by tag takes the other alone",
+                1,
                 system.cancelAbilitiesWithTags(GameplayTagContainer.parse("test.api.steady")));
         assertEq(helper, "which heard it was cancelled", List.of("cancel_loose cancelled"), ENDS);
         assertEq(helper, "by grant: nothing", 0, system.cancelAbilityHandle(steadyHandle));
@@ -565,7 +669,10 @@ public final class AbilityActivationApiGameTest {
         system.clearOnDeath();
         assertTrue(helper, "nor the teardown of a death", !run.hasEnded());
         system.endAbility(steadyHandle);
-        assertEq(helper, "⭐ End Ability ends it, not cancelled", List.of("cancel_loose cancelled", "cancel_steady ended"),
+        assertEq(
+                helper,
+                "⭐ End Ability ends it, not cancelled",
+                List.of("cancel_loose cancelled", "cancel_steady ended"),
                 ENDS);
 
         system.tryActivateAbility(steadyHandle);
@@ -595,8 +702,11 @@ public final class AbilityActivationApiGameTest {
         assertEq(helper, "cancellable as it began, then not", List.of("true", "false"), changes);
         owner.remoteEndOrCancelAbility(handle, run.activationKey(), true);
         assertEq(helper, "⭐ the server's cancel ends it, cancelled", List.of("forced_steady cancelled"), ENDS);
-        assertEq(helper, "made cancellable to be cancelled, and no longer as it ended", List.of("true", "false", "true",
-                "false"), changes);
+        assertEq(
+                helper,
+                "made cancellable to be cancelled, and no longer as it ended",
+                List.of("true", "false", "true", "false"),
+                changes);
         assertEq(helper, "not told back", 1, owner.told.size());
         helper.succeed();
     }
@@ -617,9 +727,16 @@ public final class AbilityActivationApiGameTest {
         system.tryActivateAbility(steadyHandle);
         system.tryActivateAbility(looseHandle);
         system.setEnabled(false);
-        assertEq(helper, "⭐ the cancellable cancelled, the other ended", List.of("off_steady ended", "off_loose cancelled"),
+        assertEq(
+                helper,
+                "⭐ the cancellable cancelled, the other ended",
+                List.of("off_steady ended", "off_loose cancelled"),
                 ENDS.stream().sorted(java.util.Comparator.reverseOrder()).toList());
-        assertTrue(helper, "nothing runs", !system.ability(steadyHandle).isActive() && !system.ability(looseHandle).isActive());
+        assertTrue(
+                helper,
+                "nothing runs",
+                !system.ability(steadyHandle).isActive()
+                        && !system.ability(looseHandle).isActive());
         helper.succeed();
     }
 
@@ -645,9 +762,13 @@ public final class AbilityActivationApiGameTest {
         run.setCanBeCanceled(false);
         run.setCanBeCanceled(true);
         run.endAbility();
-        assertEq(helper, "⭐ begun, changed twice, ended — and not the change that was none",
-                List.of("test.api.cancellability true", "test.api.cancellability false",
-                        "test.api.cancellability true", "test.api.cancellability false"), changes);
+        assertEq(
+                helper,
+                "⭐ begun, changed twice, ended — and not the change that was none",
+                List.of(
+                        "test.api.cancellability true", "test.api.cancellability false",
+                        "test.api.cancellability true", "test.api.cancellability false"),
+                changes);
         assertTrue(helper, "each of the run, with its asset tags", told.stream().allMatch(ability -> ability == run));
         changes.clear();
         system.tryActivateAbility(handle);
@@ -676,21 +797,29 @@ public final class AbilityActivationApiGameTest {
         });
         AbilityDef old = ability("blocked_old", tagged("test.api.old"), () -> new GameplayAbility() {
             @Override
-            public void onActivate(AbilityActivation run) {
-            }
+            public void onActivate(AbilityActivation run) {}
 
             @Override
             public void onEnd(AbilityActivation run, boolean cancelled) {
-                run.system().tryActivateAbility(nextHandle);   // what an interrupted swing chains into
+                run.system().tryActivateAbility(nextHandle); // what an interrupted swing chains into
             }
         });
-        AbilityDef interrupter = idle("blocked_interrupter", AbilitySettings.of(null, null, null,
-                GameplayTagContainer.parse("test.api.old"), GameplayTagContainer.parse("test.api.next"), "", ""));
+        AbilityDef interrupter = idle(
+                "blocked_interrupter",
+                AbilitySettings.of(
+                        null,
+                        null,
+                        null,
+                        GameplayTagContainer.parse("test.api.old"),
+                        GameplayTagContainer.parse("test.api.next"),
+                        "",
+                        ""));
         int oldHandle = system.grantAbility(old, 1);
         int interrupterHandle = system.grantAbility(interrupter, 1);
         system.tryActivateAbility(oldHandle);
         assertTrue(helper, "the interrupter starts", system.tryActivateAbility(interrupterHandle));
-        assertTrue(helper, "and cancelled the old one", !system.ability(oldHandle).isActive());
+        assertTrue(
+                helper, "and cancelled the old one", !system.ability(oldHandle).isActive());
         assertEq(helper, "⭐ whose On End could not start what the interrupter blocks", 0, nextStarted.get());
         helper.succeed();
     }
@@ -703,8 +832,9 @@ public final class AbilityActivationApiGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void setShouldBlockOtherAbilitiesCountsARunsBlocks(GameTestHelper helper) {
-        AbilityDef blocker = idle("count_blocker", AbilitySettings.of(null, null, null, null,
-                GameplayTagContainer.parse("test.api.blocked"), "", ""));
+        AbilityDef blocker = idle(
+                "count_blocker",
+                AbilitySettings.of(null, null, null, null, GameplayTagContainer.parse("test.api.blocked"), "", ""));
         AbilityDef blocked = idle("count_blocked", tagged("test.api.blocked"));
         AbilitySystemComponent system = body();
         int blockerHandle = system.grantAbility(blocker, 1);
@@ -721,13 +851,21 @@ public final class AbilityActivationApiGameTest {
         runs.get(0).setShouldBlockOtherAbilities(true);
         assertTrue(helper, "one blocks again", !system.canActivateAbility(blockedHandle));
         runs.get(1).endAbility();
-        assertTrue(helper, "⭐ the one that had stopped ends: nothing taken off twice",
+        assertTrue(
+                helper,
+                "⭐ the one that had stopped ends: nothing taken off twice",
                 !system.canActivateAbility(blockedHandle));
         runs.get(0).endAbility();
-        assertTrue(helper, "and once the other ends, nothing is blocked", system.getBlockedAbilityTags().isEmpty());
+        assertTrue(
+                helper,
+                "and once the other ends, nothing is blocked",
+                system.getBlockedAbilityTags().isEmpty());
         runs.get(0).setShouldBlockOtherAbilities(false);
         runs.get(0).setShouldBlockOtherAbilities(true);
-        assertTrue(helper, "⭐ not while it does not run", system.getBlockedAbilityTags().isEmpty());
+        assertTrue(
+                helper,
+                "⭐ not while it does not run",
+                system.getBlockedAbilityTags().isEmpty());
         helper.succeed();
     }
 
@@ -739,8 +877,9 @@ public final class AbilityActivationApiGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void oneToldNotToBlockAsItStartsNeverBlocks(GameTestHelper helper) {
-        AbilityDef blocker = idle("early_blocker", AbilitySettings.of(null, null, null, null,
-                GameplayTagContainer.parse("test.api.early"), "", ""));
+        AbilityDef blocker = idle(
+                "early_blocker",
+                AbilitySettings.of(null, null, null, null, GameplayTagContainer.parse("test.api.early"), "", ""));
         AbilityDef blocked = idle("early_blocked", tagged("test.api.early"));
         AbilitySystemComponent system = body();
         int blockerHandle = system.grantAbility(blocker, 1);
@@ -753,7 +892,10 @@ public final class AbilityActivationApiGameTest {
         system.tryActivateAbility(blockerHandle);
         assertTrue(helper, "⭐ it does not block", system.canActivateAbility(blockedHandle));
         system.activation(blockerHandle).endAbility();
-        assertTrue(helper, "⭐ and nothing is left blocked, or owed", system.getBlockedAbilityTags().isEmpty());
+        assertTrue(
+                helper,
+                "⭐ and nothing is left blocked, or owed",
+                system.getBlockedAbilityTags().isEmpty());
         system.tryActivateAbility(blockedHandle);
         assertTrue(helper, "it starts", system.ability(blockedHandle).isActive());
         helper.succeed();
@@ -769,9 +911,17 @@ public final class AbilityActivationApiGameTest {
     @PrefixGameTestTemplate(false)
     public static void whoHearsStartsIsToldBetweenTheOwnedTagsAndTheBlocks(GameTestHelper helper) {
         AtomicInteger bodies = new AtomicInteger();
-        AbilityDef starting = ability("heard_start", AbilitySettings.of(null, null,
-                GameplayTagContainer.parse("test.api.casting"), null, GameplayTagContainer.parse("test.api.later"),
-                "", ""), () -> run -> bodies.incrementAndGet());
+        AbilityDef starting = ability(
+                "heard_start",
+                AbilitySettings.of(
+                        null,
+                        null,
+                        GameplayTagContainer.parse("test.api.casting"),
+                        null,
+                        GameplayTagContainer.parse("test.api.later"),
+                        "",
+                        ""),
+                () -> run -> bodies.incrementAndGet());
         AbilitySystemComponent system = body();
         int handle = system.grantAbility(starting, 1);
         List<String> seen = new ArrayList<>();
@@ -780,10 +930,15 @@ public final class AbilityActivationApiGameTest {
                 + ", counted " + run.spec().isActive() + ", ran " + bodies.get()
                 + ", the run " + (run.spec().handle() == handle && !run.hasEnded())));
         system.tryActivateAbility(handle);
-        assertEq(helper, "⭐ told between its tags and its blocks",
-                List.of("owned true, blocked false, counted false, ran 0, the run true"), seen);
-        assertTrue(helper, "which then went on", system.areAbilityTagsBlocked(GameplayTagContainer.parse("test.api.later"))
-                && bodies.get() == 1);
+        assertEq(
+                helper,
+                "⭐ told between its tags and its blocks",
+                List.of("owned true, blocked false, counted false, ran 0, the run true"),
+                seen);
+        assertTrue(
+                helper,
+                "which then went on",
+                system.areAbilityTagsBlocked(GameplayTagContainer.parse("test.api.later")) && bodies.get() == 1);
         helper.succeed();
     }
 
@@ -799,12 +954,11 @@ public final class AbilityActivationApiGameTest {
         AbilityDef plain = idle("heard_end", tagged("test.api.heard_end"));
         AbilityDef leaving = ability("heard_leaving", AbilitySettings.NONE, () -> new GameplayAbility() {
             @Override
-            public void onActivate(AbilityActivation run) {
-            }
+            public void onActivate(AbilityActivation run) {}
 
             @Override
             public void onEnd(AbilityActivation run, boolean cancelled) {
-                run.system().revokeAbility(run.spec().handle());   // takes itself away on its way out
+                run.system().revokeAbility(run.spec().handle()); // takes itself away on its way out
             }
         });
         AbilitySystemComponent system = body();
@@ -812,21 +966,37 @@ public final class AbilityActivationApiGameTest {
         int leavingHandle = system.grantAbility(leaving, 1);
         List<String> ended = new ArrayList<>();
         List<AbilitySystemComponent.AbilityEndedData> data = new ArrayList<>();
-        system.onAbilityEnded(run -> ended.add(run.spec().def().id() + " counted " + run.spec().isActive()));
+        system.onAbilityEnded(run ->
+                ended.add(run.spec().def().id() + " counted " + run.spec().isActive()));
         system.onAbilityEndedWithData(data::add);
         system.tryActivateAbility(handle);
         AbilityActivation first = system.activation(handle);
         first.endAbility();
         system.tryActivateAbility(handle);
         system.cancelAbilityHandle(handle);
-        assertEq(helper, "⭐ told twice, no longer counted",
-                List.of("estest:api_heard_end counted false", "estest:api_heard_end counted false"), ended);
-        assertTrue(helper, "handed the run that ended", data.get(0).abilityThatEnded() == first
-                && data.get(0).abilitySpecHandle() == handle);
-        assertEq(helper, "⭐ whether each was cancelled", List.of(false, true),
-                data.stream().map(AbilitySystemComponent.AbilityEndedData::wasCancelled).toList());
-        assertEq(helper, "and never that it was told to the other side — Unreal's NotifyAbilityEnded passes false",
-                List.of(false, false), data.stream().map(AbilitySystemComponent.AbilityEndedData::replicateEndAbility).toList());
+        assertEq(
+                helper,
+                "⭐ told twice, no longer counted",
+                List.of("estest:api_heard_end counted false", "estest:api_heard_end counted false"),
+                ended);
+        assertTrue(
+                helper,
+                "handed the run that ended",
+                data.get(0).abilityThatEnded() == first && data.get(0).abilitySpecHandle() == handle);
+        assertEq(
+                helper,
+                "⭐ whether each was cancelled",
+                List.of(false, true),
+                data.stream()
+                        .map(AbilitySystemComponent.AbilityEndedData::wasCancelled)
+                        .toList());
+        assertEq(
+                helper,
+                "and never that it was told to the other side — Unreal's NotifyAbilityEnded passes false",
+                List.of(false, false),
+                data.stream()
+                        .map(AbilitySystemComponent.AbilityEndedData::replicateEndAbility)
+                        .toList());
 
         system.tryActivateAbility(leavingHandle);
         system.activation(leavingHandle).endAbility();
@@ -850,9 +1020,15 @@ public final class AbilityActivationApiGameTest {
         system.tryActivateAbility(handle);
         system.activation(handle).endAbility();
         system.cancelAbilityHandle(handle);
-        assertEq(helper, "⭐ given, started, ended, cancelled by grant",
-                List.of("estest:api_dirtied idle", "estest:api_dirtied running", "estest:api_dirtied idle",
-                        "estest:api_dirtied idle"), changed);
+        assertEq(
+                helper,
+                "⭐ given, started, ended, cancelled by grant",
+                List.of(
+                        "estest:api_dirtied idle",
+                        "estest:api_dirtied running",
+                        "estest:api_dirtied idle",
+                        "estest:api_dirtied idle"),
+                changed);
 
         AbilityCopies.Telling owner = loaded(new AbilityCopies.Telling());
         List<AbilitySpec> heard = new ArrayList<>();
@@ -880,8 +1056,8 @@ public final class AbilityActivationApiGameTest {
         AbilityActivation instance = system.activation(handle);
         List<String> heard = new ArrayList<>();
         instance.onGameplayAbilityEnded.add(run -> heard.add("ended " + run.hasEnded()));
-        instance.onGameplayAbilityEndedWithData.add(data -> heard.add("data cancelled " + data.wasCancelled()
-                + " told " + data.replicateEndAbility()));
+        instance.onGameplayAbilityEndedWithData.add(
+                data -> heard.add("data cancelled " + data.wasCancelled() + " told " + data.replicateEndAbility()));
         instance.endAbility();
         assertEq(helper, "⭐ told once it ended", List.of("ended true", "data cancelled false told true"), heard);
         system.tryActivateAbility(handle);
@@ -889,8 +1065,8 @@ public final class AbilityActivationApiGameTest {
         instance.endAbility();
         assertEq(helper, "⭐ and the last run's listeners are not told of the next", 2, heard.size());
         system.tryActivateAbility(handle);
-        instance.onGameplayAbilityEndedWithData.add(data -> heard.add("data cancelled " + data.wasCancelled()
-                + " told " + data.replicateEndAbility()));
+        instance.onGameplayAbilityEndedWithData.add(
+                data -> heard.add("data cancelled " + data.wasCancelled() + " told " + data.replicateEndAbility()));
         instance.cancelAbility();
         assertEq(helper, "a cancel: not told as an end", "data cancelled true told false", heard.get(2));
         helper.succeed();
@@ -933,8 +1109,7 @@ public final class AbilityActivationApiGameTest {
         static boolean broke;
 
         @Override
-        public void onActivate(AbilityActivation run) {
-        }
+        public void onActivate(AbilityActivation run) {}
 
         @Override
         public GameplayTagContainer getCooldownTags(AbilityActivation instance) {
@@ -974,24 +1149,42 @@ public final class AbilityActivationApiGameTest {
             assertTrue(helper, "it starts", system.tryActivateAbility(handle));
             AbilityActivation run = system.activation(handle);
             assertTrue(helper, "and commits", run.commitAbility());
-            assertTrue(helper, "⭐ by its own cooldown and cost", system.hasTag(CHARGING) && system.hasTag(tag("test.api.paid")));
+            assertTrue(
+                    helper,
+                    "⭐ by its own cooldown and cost",
+                    system.hasTag(CHARGING) && system.hasTag(tag("test.api.paid")));
             run.endAbility();
-            assertEq(helper, "⭐ its own cooldown tag stops it, and is named", tags(FAIL_COOLDOWN, CHARGING),
+            assertEq(
+                    helper,
+                    "⭐ its own cooldown tag stops it, and is named",
+                    tags(FAIL_COOLDOWN, CHARGING),
                     why(system, handle, null, null));
             system.removeLooseTag(CHARGING);
             OwnEconomy.broke = true;
-            assertEq(helper, "⭐ its own cost check says no — with no tag, as it never asked the built-in, as in Unreal",
-                    tags(), why(system, handle, null, null));
+            assertEq(
+                    helper,
+                    "⭐ its own cost check says no — with no tag, as it never asked the built-in, as in Unreal",
+                    tags(),
+                    why(system, handle, null, null));
             assertEq(helper, "it says why", "cannot afford the cost", system.whyNotActivate(handle));
             assertTrue(helper, "and refuses", !system.tryActivateAbility(handle));
-            assertEq(helper, "a start told with the stand-in, nothing else having said why", tags(FAIL_CAN_ACTIVATE),
+            assertEq(
+                    helper,
+                    "a start told with the stand-in, nothing else having said why",
+                    tags(FAIL_CAN_ACTIVATE),
                     system.internalTryActivateAbilityFailureTags().explicit());
             OwnEconomy.broke = false;
-            EffectDef charge = EffectDef.builder("estest:api_charge").lasting(3f)
-                    .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(CHARGING))).build();
+            EffectDef charge = EffectDef.builder("estest:api_charge")
+                    .lasting(3f)
+                    .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(CHARGING)))
+                    .build();
             system.applyEffect(system.makeOutgoingSpec(charge, 1, null), 0);
-            assertEq(helper, "⭐ how long is left reads its own cooldown tags", 3f,
-                    system.cooldownTimeRemaining(handle).remaining(), 1e-4f);
+            assertEq(
+                    helper,
+                    "⭐ how long is left reads its own cooldown tags",
+                    3f,
+                    system.cooldownTimeRemaining(handle).remaining(),
+                    1e-4f);
         });
         OwnEconomy.broke = false;
         helper.succeed();
@@ -1006,8 +1199,8 @@ public final class AbilityActivationApiGameTest {
     @PrefixGameTestTemplate(false)
     public static void aJavaAbilitySaysLastWhetherItMayStart(GameTestHelper helper) {
         costAndCooldown();
-        AbilityDef picky = ability("picky_last", AbilitySettings.of(null, null, null, null, null, "", COOLDOWN),
-                Picky::new);
+        AbilityDef picky =
+                ability("picky_last", AbilitySettings.of(null, null, null, null, null, "", COOLDOWN), Picky::new);
         AbilitySystemComponent system = body();
         int handle = system.grantAbility(picky, 1);
         Picky.ASKED.set(0);
@@ -1032,15 +1225,17 @@ public final class AbilityActivationApiGameTest {
         static boolean refuse;
 
         @Override
-        public void onActivate(AbilityActivation run) {
-        }
+        public void onActivate(AbilityActivation run) {}
 
         @Override
-        public boolean doesAbilitySatisfyTagRequirements(AbilityActivation source, @Nullable GameplayTagContainer sourceTags,
-                                                         @Nullable GameplayTagContainer targetTags,
-                                                         @Nullable GameplayTagContainer optionalRelevantTags) {
-            return !refuse && GameplayAbility.super.doesAbilitySatisfyTagRequirements(source, sourceTags, targetTags,
-                    optionalRelevantTags);
+        public boolean doesAbilitySatisfyTagRequirements(
+                AbilityActivation source,
+                @Nullable GameplayTagContainer sourceTags,
+                @Nullable GameplayTagContainer targetTags,
+                @Nullable GameplayTagContainer optionalRelevantTags) {
+            return !refuse
+                    && GameplayAbility.super.doesAbilitySatisfyTagRequirements(
+                            source, sourceTags, targetTags, optionalRelevantTags);
         }
     }
 
@@ -1055,14 +1250,24 @@ public final class AbilityActivationApiGameTest {
         AbilitySystemComponent system = body();
         int handle = system.grantAbility(rules, 1);
         OwnRules.refuse = true;
-        assertEq(helper, "⭐ refused by its own rule, said as one", "its own tag requirements are not met",
+        assertEq(
+                helper,
+                "⭐ refused by its own rule, said as one",
+                "its own tag requirements are not met",
                 system.whyNotActivate(handle));
-        assertTrue(helper, "⭐ and not even tried by tag",
+        assertTrue(
+                helper,
+                "⭐ and not even tried by tag",
                 !system.tryActivateAbilitiesByTag(GameplayTagContainer.parse("test.api.ruled"), true));
-        assertEq(helper, "nor listed", List.of(), system.activatableAbilitiesWithAllTags(
-                GameplayTagContainer.parse("test.api.ruled"), true));
+        assertEq(
+                helper,
+                "nor listed",
+                List.of(),
+                system.activatableAbilitiesWithAllTags(GameplayTagContainer.parse("test.api.ruled"), true));
         OwnRules.refuse = false;
-        assertTrue(helper, "its rule lifted, it starts by tag",
+        assertTrue(
+                helper,
+                "its rule lifted, it starts by tag",
                 system.tryActivateAbilitiesByTag(GameplayTagContainer.parse("test.api.ruled"), true));
         helper.succeed();
     }
@@ -1070,13 +1275,14 @@ public final class AbilityActivationApiGameTest {
     /** A tag rule that breaks — a mod's bug. */
     private static final class BrokenRules implements GameplayAbility {
         @Override
-        public void onActivate(AbilityActivation run) {
-        }
+        public void onActivate(AbilityActivation run) {}
 
         @Override
-        public boolean doesAbilitySatisfyTagRequirements(AbilityActivation source, @Nullable GameplayTagContainer sourceTags,
-                                                         @Nullable GameplayTagContainer targetTags,
-                                                         @Nullable GameplayTagContainer optionalRelevantTags) {
+        public boolean doesAbilitySatisfyTagRequirements(
+                AbilityActivation source,
+                @Nullable GameplayTagContainer sourceTags,
+                @Nullable GameplayTagContainer targetTags,
+                @Nullable GameplayTagContainer optionalRelevantTags) {
             throw new IllegalStateException("a tag rule that breaks");
         }
     }
@@ -1095,10 +1301,17 @@ public final class AbilityActivationApiGameTest {
         int brokenHandle = system.grantAbility(broken, 1);
         int soundHandle = system.grantAbility(sound, 1);
         GameplayTagContainer shared = GameplayTagContainer.parse("test.api.shared_attack");
-        assertEq(helper, "⭐ the sound one is listed, the broken one left out", List.of(system.ability(soundHandle)),
+        assertEq(
+                helper,
+                "⭐ the sound one is listed, the broken one left out",
+                List.of(system.ability(soundHandle)),
                 system.activatableAbilitiesWithAllTags(shared, true));
-        assertTrue(helper, "⭐ and started by tag", system.tryActivateAbilitiesByTag(shared, true)
-                && system.ability(soundHandle).isActive() && !system.ability(brokenHandle).isActive());
+        assertTrue(
+                helper,
+                "⭐ and started by tag",
+                system.tryActivateAbilitiesByTag(shared, true)
+                        && system.ability(soundHandle).isActive()
+                        && !system.ability(brokenHandle).isActive());
         helper.succeed();
     }
 
@@ -1115,8 +1328,9 @@ public final class AbilityActivationApiGameTest {
         AbilityDef waiter = idle("waiter", AbilitySettings.NONE);
         AbilityDef fire = idle("wait_fire", tagged("test.api.spell.fire"));
         AbilityDef frost = idle("wait_frost", tagged("test.api.spell.frost"));
-        AbilityDef triggered = idle("wait_triggered", tagged("test.api.spell.fire")
-                .withTriggers(List.of(AbilityTrigger.onEvent("test.api.ping"))));
+        AbilityDef triggered = idle(
+                "wait_triggered",
+                tagged("test.api.spell.fire").withTriggers(List.of(AbilityTrigger.onEvent("test.api.ping"))));
         AbilitySystemComponent system = body();
         int waiterHandle = system.grantAbility(waiter, 1);
         int fireHandle = system.grantAbility(fire, 1);
@@ -1126,33 +1340,48 @@ public final class AbilityActivationApiGameTest {
         AbilityActivation run = system.activation(waiterHandle);
         List<String> heard = new ArrayList<>();
 
-        WaitAbilityActivateTask spells = WaitAbilityActivateTask.waitForAbilityActivate(run, tag("test.api.spell"),
-                tag("test.api.spell.frost"), false, false);
-        spells.onActivate.add(started -> heard.add("spells " + started.activatedAbility().spec().def().id()));
+        WaitAbilityActivateTask spells = WaitAbilityActivateTask.waitForAbilityActivate(
+                run, tag("test.api.spell"), tag("test.api.spell.frost"), false, false);
+        spells.onActivate.add(started ->
+                heard.add("spells " + started.activatedAbility().spec().def().id()));
         run.beginTask(spells);
         system.tryActivateAbility(frostHandle);
         system.tryActivateAbility(triggeredHandle);
         system.tryActivateAbility(fireHandle);
-        assertEq(helper, "⭐ a spell, not frost, not one with triggers though a key started it",
-                List.of("spells estest:api_wait_fire"), heard);
+        assertEq(
+                helper,
+                "⭐ a spell, not frost, not one with triggers though a key started it",
+                List.of("spells estest:api_wait_fire"),
+                heard);
 
-        WaitAbilityActivateTask once = WaitAbilityActivateTask.waitForAbilityActivateWithTagRequirements(run,
-                new GameplayTagRequirements(GameplayTagContainer.parse("test.api.spell.frost"), GameplayTagContainer.EMPTY,
-                        null), true, true);
-        once.onActivate.add(started -> heard.add("once " + started.activatedAbility().spec().def().id()));
+        WaitAbilityActivateTask once = WaitAbilityActivateTask.waitForAbilityActivateWithTagRequirements(
+                run,
+                new GameplayTagRequirements(
+                        GameplayTagContainer.parse("test.api.spell.frost"), GameplayTagContainer.EMPTY, null),
+                true,
+                true);
+        once.onActivate.add(started ->
+                heard.add("once " + started.activatedAbility().spec().def().id()));
         run.beginTask(once);
         system.tryActivateAbility(frostHandle);
         system.tryActivateAbility(frostHandle);
-        assertEq(helper, "⭐ the requirements in place of the tags, and once", List.of("spells estest:api_wait_fire",
-                "once estest:api_wait_frost"), heard);
+        assertEq(
+                helper,
+                "⭐ the requirements in place of the tags, and once",
+                List.of("spells estest:api_wait_fire", "once estest:api_wait_frost"),
+                heard);
         assertTrue(helper, "then it ended itself", !run.hasTask(once));
 
-        WaitAbilityActivateTask query = WaitAbilityActivateTask.waitForAbilityActivateQuery(run,
-                GameplayTagQuery.matchingAny(GameplayTagContainer.parse("test.api.spell.fire")), true, true);
-        query.onActivate.add(started -> heard.add("query " + started.activatedAbility().spec().def().id()));
+        WaitAbilityActivateTask query = WaitAbilityActivateTask.waitForAbilityActivateQuery(
+                run, GameplayTagQuery.matchingAny(GameplayTagContainer.parse("test.api.spell.fire")), true, true);
+        query.onActivate.add(started ->
+                heard.add("query " + started.activatedAbility().spec().def().id()));
         run.beginTask(query);
         system.handleGameplayEvent(GameplayEventData.of(tag("test.api.ping")));
-        assertEq(helper, "⭐ with triggered ones asked for, one an event started is heard", "query estest:api_wait_triggered",
+        assertEq(
+                helper,
+                "⭐ with triggered ones asked for, one an event started is heard",
+                "query estest:api_wait_triggered",
                 heard.get(heard.size() - 1));
 
         run.endAbility();
@@ -1169,8 +1398,9 @@ public final class AbilityActivationApiGameTest {
     @PrefixGameTestTemplate(false)
     public static void waitForNewAbilityCommitHearsAnotherCommit(GameTestHelper helper) {
         AbilityDef waiter = idle("commit_waiter", AbilitySettings.NONE);
-        AbilityDef fire = idle("commit_fire", tagged("test.api.spell.fire").withTriggers(
-                List.of(AbilityTrigger.onEvent("test.api.ping"))));
+        AbilityDef fire = idle(
+                "commit_fire",
+                tagged("test.api.spell.fire").withTriggers(List.of(AbilityTrigger.onEvent("test.api.ping"))));
         AbilityDef frost = idle("commit_frost", tagged("test.api.spell.frost"));
         AbilitySystemComponent system = body();
         int waiterHandle = system.grantAbility(waiter, 1);
@@ -1179,24 +1409,32 @@ public final class AbilityActivationApiGameTest {
         system.tryActivateAbility(waiterHandle);
         AbilityActivation run = system.activation(waiterHandle);
         List<String> heard = new ArrayList<>();
-        WaitAbilityCommitTask spells = WaitAbilityCommitTask.waitForAbilityCommit(run, tag("test.api.spell"),
-                tag("test.api.spell.frost"), false);
-        spells.onCommit.add(committed -> heard.add("spells " + committed.activatedAbility().spec().def().id()));
+        WaitAbilityCommitTask spells = WaitAbilityCommitTask.waitForAbilityCommit(
+                run, tag("test.api.spell"), tag("test.api.spell.frost"), false);
+        spells.onCommit.add(committed ->
+                heard.add("spells " + committed.activatedAbility().spec().def().id()));
         run.beginTask(spells);
         system.tryActivateAbility(frostHandle);
         system.activation(frostHandle).commitAbility();
         system.tryActivateAbility(fireHandle);
         system.activation(fireHandle).commitAbilityCooldown(true, false);
-        assertEq(helper, "⭐ not frost; a triggered one is heard; a partial commit that told",
-                List.of("spells estest:api_commit_fire"), heard);
+        assertEq(
+                helper,
+                "⭐ not frost; a triggered one is heard; a partial commit that told",
+                List.of("spells estest:api_commit_fire"),
+                heard);
 
-        WaitAbilityCommitTask once = WaitAbilityCommitTask.waitForAbilityCommitQuery(run,
-                GameplayTagQuery.matchingAny(GameplayTagContainer.parse("test.api.spell.frost")), true);
-        once.onCommit.add(committed -> heard.add("once " + committed.activatedAbility().spec().def().id()));
+        WaitAbilityCommitTask once = WaitAbilityCommitTask.waitForAbilityCommitQuery(
+                run, GameplayTagQuery.matchingAny(GameplayTagContainer.parse("test.api.spell.frost")), true);
+        once.onCommit.add(committed ->
+                heard.add("once " + committed.activatedAbility().spec().def().id()));
         run.beginTask(once);
         system.activation(frostHandle).commitAbility();
         system.activation(frostHandle).commitAbility();
-        assertEq(helper, "⭐ the query, once", List.of("spells estest:api_commit_fire", "once estest:api_commit_frost"),
+        assertEq(
+                helper,
+                "⭐ the query, once",
+                List.of("spells estest:api_commit_fire", "once estest:api_commit_frost"),
                 heard);
         helper.succeed();
     }
@@ -1206,25 +1444,43 @@ public final class AbilityActivationApiGameTest {
     @PrefixGameTestTemplate(false)
     public static void theWaitTaskNodesTakeUnrealsPins(GameTestHelper helper) {
         var model = new EsAbilityGraph().graphModel;
-        assertEq(helper, "Wait For Ability Activate",
+        assertEq(
+                helper,
+                "Wait For Ability Activate",
                 List.of("trigger", "withTag", "withoutTag", "includeTriggeredAbilities", "triggerOnce"),
-                ScriptMembersGameTest.inputs(GraphAuthoring.addFunction(model, WaitAbilityActivateTask.class,
-                        "waitForAbilityActivate", new Vector2f())));
-        assertEq(helper, "with tag requirements", List.of("trigger", "tagRequirements", "includeTriggeredAbilities",
-                        "triggerOnce"),
-                ScriptMembersGameTest.inputs(GraphAuthoring.addFunction(model, WaitAbilityActivateTask.class,
-                        "waitForAbilityActivateWithTagRequirements", new Vector2f())));
-        assertEq(helper, "with a query", List.of("trigger", "query", "includeTriggeredAbilities", "triggerOnce"),
-                ScriptMembersGameTest.inputs(GraphAuthoring.addFunction(model, WaitAbilityActivateTask.class,
-                        "waitForAbilityActivateQuery", new Vector2f())));
-        assertEq(helper, "Wait For New Ability Commit", List.of("trigger", "withTag", "withoutTag", "triggerOnce"),
-                ScriptMembersGameTest.inputs(GraphAuthoring.addFunction(model, WaitAbilityCommitTask.class,
-                        "waitForAbilityCommit", new Vector2f())));
-        assertEq(helper, "and its query", List.of("trigger", "query", "triggerOnce"),
-                ScriptMembersGameTest.inputs(GraphAuthoring.addFunction(model, WaitAbilityCommitTask.class,
-                        "waitForAbilityCommitQuery", new Vector2f())));
+                ScriptMembersGameTest.inputs(GraphAuthoring.addFunction(
+                        model, WaitAbilityActivateTask.class, "waitForAbilityActivate", new Vector2f())));
+        assertEq(
+                helper,
+                "with tag requirements",
+                List.of("trigger", "tagRequirements", "includeTriggeredAbilities", "triggerOnce"),
+                ScriptMembersGameTest.inputs(GraphAuthoring.addFunction(
+                        model,
+                        WaitAbilityActivateTask.class,
+                        "waitForAbilityActivateWithTagRequirements",
+                        new Vector2f())));
+        assertEq(
+                helper,
+                "with a query",
+                List.of("trigger", "query", "includeTriggeredAbilities", "triggerOnce"),
+                ScriptMembersGameTest.inputs(GraphAuthoring.addFunction(
+                        model, WaitAbilityActivateTask.class, "waitForAbilityActivateQuery", new Vector2f())));
+        assertEq(
+                helper,
+                "Wait For New Ability Commit",
+                List.of("trigger", "withTag", "withoutTag", "triggerOnce"),
+                ScriptMembersGameTest.inputs(GraphAuthoring.addFunction(
+                        model, WaitAbilityCommitTask.class, "waitForAbilityCommit", new Vector2f())));
+        assertEq(
+                helper,
+                "and its query",
+                List.of("trigger", "query", "triggerOnce"),
+                ScriptMembersGameTest.inputs(GraphAuthoring.addFunction(
+                        model, WaitAbilityCommitTask.class, "waitForAbilityCommitQuery", new Vector2f())));
         NodeModel answer = GraphAuthoring.addNode(model, EsAbilityGraphNodes.ReturnNode.class, new Vector2f());
-        assertEq(helper, "⭐ the Return Node takes the tags Can Activate Ability gives back",
+        assertEq(
+                helper,
+                "⭐ the Return Node takes the tags Can Activate Ability gives back",
                 List.of("trigger", "returnValue", EsAbilityGraphNodes.ReturnNode.RELEVANT_TAGS),
                 ScriptMembersGameTest.inputs(answer));
         helper.succeed();
@@ -1240,11 +1496,14 @@ public final class AbilityActivationApiGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         GraphAuthoring.addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel asked = GraphAuthoring.addNode(model, EsAbilityGraphNodes.CanActivateAbility.class, new Vector2f(0, 300));
+        NodeModel asked =
+                GraphAuthoring.addNode(model, EsAbilityGraphNodes.CanActivateAbility.class, new Vector2f(0, 300));
         if (answer != null) {
-            NodeModel returned = GraphAuthoring.addNode(model, EsAbilityGraphNodes.ReturnNode.class, new Vector2f(300, 300));
+            NodeModel returned =
+                    GraphAuthoring.addNode(model, EsAbilityGraphNodes.ReturnNode.class, new Vector2f(300, 300));
             GraphAuthoring.setInputConstant(returned, "returnValue", answer);
-            GraphAuthoring.setInputConstant(returned, EsAbilityGraphNodes.ReturnNode.RELEVANT_TAGS, "test.api.graph_says");
+            GraphAuthoring.setInputConstant(
+                    returned, EsAbilityGraphNodes.ReturnNode.RELEVANT_TAGS, "test.api.graph_says");
             GraphAuthoring.wire(model, asked, "next", returned, "trigger");
         }
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -1262,8 +1521,8 @@ public final class AbilityActivationApiGameTest {
         AbilityDef no = AbilityDef.of("estest:api_graph_no", canActivateGraph(false), AbilitySettings.NONE);
         AbilityDef silent = AbilityDef.of("estest:api_graph_silent", canActivateGraph(null), AbilitySettings.NONE);
         AbilityDef yes = AbilityDef.of("estest:api_graph_yes", canActivateGraph(true), AbilitySettings.NONE);
-        AbilityDef keptNo = AbilityDef.of("estest:api_graph_kept_no", canActivateGraph(false),
-                perActor(AbilitySettings.NONE));
+        AbilityDef keptNo =
+                AbilityDef.of("estest:api_graph_kept_no", canActivateGraph(false), perActor(AbilitySettings.NONE));
         withFailTags(() -> {
             AbilitySystemComponent system = body();
             int noHandle = system.grantAbility(no, 1);
@@ -1274,16 +1533,24 @@ public final class AbilityActivationApiGameTest {
             system.onAbilityFailed(told::add);
 
             assertTrue(helper, "its answer is no", !system.tryActivateAbility(noHandle));
-            assertEq(helper, "⭐ told with Can Activate's tag and the Return Node's", tags(FAIL_CAN_ACTIVATE,
-                    tag("test.api.graph_says")), told.get(0).failureReason().explicit());
-            assertTrue(helper, "asked on an instance kept for asking, not a run",
-                    told.get(0).ability() != null && system.activations(noHandle).isEmpty());
+            assertEq(
+                    helper,
+                    "⭐ told with Can Activate's tag and the Return Node's",
+                    tags(FAIL_CAN_ACTIVATE, tag("test.api.graph_says")),
+                    told.get(0).failureReason().explicit());
+            assertTrue(
+                    helper,
+                    "asked on an instance kept for asking, not a run",
+                    told.get(0).ability() != null
+                            && system.activations(noHandle).isEmpty());
             assertEq(helper, "it says so", "its Can Activate Ability said no", system.whyNotActivate(noHandle));
             assertTrue(helper, "⭐ a flow that answers nothing refuses", !system.tryActivateAbility(silentHandle));
             assertTrue(helper, "⭐ yes starts it", system.tryActivateAbility(yesHandle));
             assertTrue(helper, "a Per Actor one is refused too", !system.tryActivateAbility(keptNoHandle));
-            assertTrue(helper, "asked on its own instance", told.get(told.size() - 1).ability()
-                    == system.primaryInstance(keptNoHandle));
+            assertTrue(
+                    helper,
+                    "asked on its own instance",
+                    told.get(told.size() - 1).ability() == system.primaryInstance(keptNoHandle));
         });
         helper.succeed();
     }
@@ -1309,7 +1576,8 @@ public final class AbilityActivationApiGameTest {
 
         system.tryActivateAbility(waiterHandle);
         AbilityActivation instance = system.activation(waiterHandle);
-        WaitAbilityActivateTask first = WaitAbilityActivateTask.waitForAbilityActivate(instance, null, null, false, false);
+        WaitAbilityActivateTask first =
+                WaitAbilityActivateTask.waitForAbilityActivate(instance, null, null, false, false);
         first.onActivate.add(started -> heard.add("activate, first run"));
         instance.beginTask(first);
         WaitAbilityCommitTask commits = WaitAbilityCommitTask.waitForAbilityCommit(instance, null, null, false);
@@ -1324,12 +1592,17 @@ public final class AbilityActivationApiGameTest {
 
         // what a task let go of first sets off reaches one still listening: a start, as the run's tasks go
         instance.beginTask(() -> system.tryActivateAbility(fireHandle));
-        WaitAbilityActivateTask second = WaitAbilityActivateTask.waitForAbilityActivate(instance, null, null, false, false);
+        WaitAbilityActivateTask second =
+                WaitAbilityActivateTask.waitForAbilityActivate(instance, null, null, false, false);
         second.onActivate.add(started -> heard.add("activate, while letting go"));
         instance.beginTask(second);
         int fireRuns = system.activations(fireHandle).size();
         instance.endAbility();
-        assertEq(helper, "the start went through", fireRuns + 1, system.activations(fireHandle).size());
+        assertEq(
+                helper,
+                "the start went through",
+                fireRuns + 1,
+                system.activations(fireHandle).size());
         assertEq(helper, "⭐ and the wait still listening did not broadcast it", List.of(), heard);
         helper.succeed();
     }
@@ -1344,12 +1617,16 @@ public final class AbilityActivationApiGameTest {
     @PrefixGameTestTemplate(false)
     public static void everyCancelPassesAnUncancellableRunBy(GameTestHelper helper) {
         ENDS.clear();
-        AbilityDef steady = recorded("present_steady", tagged("test.api.steady2")
-                .withTriggers(List.of(AbilityTrigger.whileTagPresent("test.api.present"))));
-        AbilityDef instant = ability("present_instant", AbilitySettings.triggeredBy(
-                AbilityTrigger.whileTagPresent("test.api.present2")), () -> run -> run.endAbility());
-        AbilityDef canceller = idle("present_canceller", AbilitySettings.of(null, null, null,
-                GameplayTagContainer.parse("test.api.steady2"), null, "", ""));
+        AbilityDef steady = recorded(
+                "present_steady",
+                tagged("test.api.steady2").withTriggers(List.of(AbilityTrigger.whileTagPresent("test.api.present"))));
+        AbilityDef instant = ability(
+                "present_instant",
+                AbilitySettings.triggeredBy(AbilityTrigger.whileTagPresent("test.api.present2")),
+                () -> run -> run.endAbility());
+        AbilityDef canceller = idle(
+                "present_canceller",
+                AbilitySettings.of(null, null, null, GameplayTagContainer.parse("test.api.steady2"), null, "", ""));
         AbilitySystemComponent system = body();
         int steadyHandle = system.grantAbility(steady, 1);
         int instantHandle = system.grantAbility(instant, 1);
@@ -1360,7 +1637,8 @@ public final class AbilityActivationApiGameTest {
 
         system.tryActivateAbility(cancellerHandle);
         assertTrue(helper, "⭐ an ability's cancel set passes it by", !run.hasEnded());
-        EffectDef cancels = EffectDef.builder("estest:api_cancels_steady").infinite()
+        EffectDef cancels = EffectDef.builder("estest:api_cancels_steady")
+                .infinite()
                 .component(new EffectComponents.CancelAbilityTags(GameplayTagContainer.parse("test.api.steady2")))
                 .build();
         system.applyEffect(system.makeOutgoingSpec(cancels, 1, null), 0);
@@ -1373,10 +1651,16 @@ public final class AbilityActivationApiGameTest {
         assertEq(helper, "nothing ended", List.of(), ENDS);
 
         system.addLooseTag(tag("test.api.present2"));
-        assertTrue(helper, "one that ends itself at once is idle while its tag holds", !system.ability(instantHandle).isActive());
+        assertTrue(
+                helper,
+                "one that ends itself at once is idle while its tag holds",
+                !system.ability(instantHandle).isActive());
         changed.clear();
         system.removeLooseTag(tag("test.api.present2"));
-        assertEq(helper, "⭐ its tag going marks its grant changed all the same", List.of(system.ability(instantHandle)),
+        assertEq(
+                helper,
+                "⭐ its tag going marks its grant changed all the same",
+                List.of(system.ability(instantHandle)),
                 changed);
         helper.succeed();
     }
@@ -1400,8 +1684,11 @@ public final class AbilityActivationApiGameTest {
         system.activation(handle).end(true);
         system.tryActivateAbility(handle);
         system.tryActivateAbility(handle);
-        assertEq(helper, "⭐ ended as cancelled twice without being asked, then ended by its retrigger",
-                List.of("bypass_steady cancelled", "bypass_steady cancelled", "bypass_steady ended"), ENDS);
+        assertEq(
+                helper,
+                "⭐ ended as cancelled twice without being asked, then ended by its retrigger",
+                List.of("bypass_steady cancelled", "bypass_steady cancelled", "bypass_steady ended"),
+                ENDS);
         assertTrue(helper, "and running again", system.ability(handle).isActive());
         system.endAbility(handle);
 
@@ -1424,8 +1711,7 @@ public final class AbilityActivationApiGameTest {
     /** Switches its own ability system off as it ends — what a cancel set off by another's start can do. */
     private static final class SwitchesOffAsItEnds implements GameplayAbility {
         @Override
-        public void onActivate(AbilityActivation run) {
-        }
+        public void onActivate(AbilityActivation run) {}
 
         @Override
         public void onEnd(AbilityActivation run, boolean cancelled) {
@@ -1443,25 +1729,44 @@ public final class AbilityActivationApiGameTest {
     @PrefixGameTestTemplate(false)
     public static void aRunGivenUpAsItIsSetUpIsToldAndLetsGoOfItsBlocks(GameTestHelper helper) {
         TOLD.clear();
-        AbilityDef setUp = idle("given_up", perActor(AbilitySettings.of(null, null, null,
-                GameplayTagContainer.parse("test.api.switching"), GameplayTagContainer.parse("test.api.later_x"), "", "")));
+        AbilityDef setUp = idle(
+                "given_up",
+                perActor(AbilitySettings.of(
+                        null,
+                        null,
+                        null,
+                        GameplayTagContainer.parse("test.api.switching"),
+                        GameplayTagContainer.parse("test.api.later_x"),
+                        "",
+                        "")));
         AbilityDef switching = ability("switches_off", tagged("test.api.switching"), SwitchesOffAsItEnds::new);
         AbilitySystemComponent system = body();
         int handle = system.grantAbility(setUp, 1);
         int switchingHandle = system.grantAbility(switching, 1);
-        system.onAbilityActivated(run -> TOLD.add("activated " + run.spec().def().id()));
+        system.onAbilityActivated(
+                run -> TOLD.add("activated " + run.spec().def().id()));
         system.onAbilityEnded(run -> TOLD.add("ended " + run.spec().def().id()));
         AbilityActivation instance = system.primaryInstance(handle);
         instance.onGameplayAbilityEnded.add(run -> TOLD.add("its own end"));
-        instance.onGameplayAbilityEndedWithData.add(data -> TOLD.add("its own end, told " + data.replicateEndAbility()
-                + ", cancelled " + data.wasCancelled()));
+        instance.onGameplayAbilityEndedWithData.add(data ->
+                TOLD.add("its own end, told " + data.replicateEndAbility() + ", cancelled " + data.wasCancelled()));
         system.tryActivateAbility(switchingHandle);
         TOLD.clear();
         system.tryActivateAbility(handle);
-        assertEq(helper, "⭐ begun, given up on — each told once", List.of("activated estest:api_given_up",
-                        "ended estest:api_switches_off", "its own end", "its own end, told true, cancelled false",
-                        "ended estest:api_given_up"), TOLD);
-        assertTrue(helper, "⭐ nothing it blocked stays blocked", system.getBlockedAbilityTags().isEmpty());
+        assertEq(
+                helper,
+                "⭐ begun, given up on — each told once",
+                List.of(
+                        "activated estest:api_given_up",
+                        "ended estest:api_switches_off",
+                        "its own end",
+                        "its own end, told true, cancelled false",
+                        "ended estest:api_given_up"),
+                TOLD);
+        assertTrue(
+                helper,
+                "⭐ nothing it blocked stays blocked",
+                system.getBlockedAbilityTags().isEmpty());
         assertTrue(helper, "and it does not run", !system.ability(handle).isActive());
         helper.succeed();
     }
@@ -1474,13 +1779,15 @@ public final class AbilityActivationApiGameTest {
     @PrefixGameTestTemplate(false)
     public static void oneGivenUpBeforeItWasToldIsNotToldEnded(GameTestHelper helper) {
         TOLD.clear();
-        AbilityDef owning = idle("given_up_early", AbilitySettings.of(null, null,
-                GameplayTagContainer.parse("test.api.breaks_on"), null, null, "", ""));
+        AbilityDef owning = idle(
+                "given_up_early",
+                AbilitySettings.of(null, null, GameplayTagContainer.parse("test.api.breaks_on"), null, null, "", ""));
         AbilitySystemComponent system = body();
         int handle = system.grantAbility(owning, 1);
         system.onAbilityActivated(run -> TOLD.add("activated"));
         system.onAbilityEnded(run -> TOLD.add("ended"));
-        system.addTagListener(tag("test.api.breaks_on"),
+        system.addTagListener(
+                tag("test.api.breaks_on"),
                 com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
                 (changed, count, previous) -> {
                     if (count > 0) {
@@ -1503,8 +1810,7 @@ public final class AbilityActivationApiGameTest {
         static boolean broken = true;
 
         @Override
-        public void onActivate(AbilityActivation run) {
-        }
+        public void onActivate(AbilityActivation run) {}
 
         @Override
         public boolean canActivateAbility(AbilityActivation source, GameplayTagContainer relevantTags) {
@@ -1530,8 +1836,16 @@ public final class AbilityActivationApiGameTest {
             List<AbilitySystemComponent.AbilityFailed> told = new ArrayList<>();
             system.onAbilityFailed(told::add);
             assertTrue(helper, "⭐ a start is refused, not thrown out of", !system.tryActivateAbility(handle));
-            assertEq(helper, "told with the stand-in", tags(FAIL_CAN_ACTIVATE), told.get(0).failureReason().explicit());
-            assertEq(helper, "⭐ the debugger's reason says it threw", "what it asks threw", system.whyNotActivate(handle));
+            assertEq(
+                    helper,
+                    "told with the stand-in",
+                    tags(FAIL_CAN_ACTIVATE),
+                    told.get(0).failureReason().explicit());
+            assertEq(
+                    helper,
+                    "⭐ the debugger's reason says it threw",
+                    "what it asks threw",
+                    system.whyNotActivate(handle));
             boolean handed = false;
             try {
                 system.canActivateAbility(handle);
@@ -1553,9 +1867,19 @@ public final class AbilityActivationApiGameTest {
     @PrefixGameTestTemplate(false)
     public static void aLocallyRunAbilityAskedOfARemoteBodyAndAQueryNotMatched(GameTestHelper helper) {
         AbilityDef local = idle("remote_local", AbilitySettings.NONE);
-        AbilityDef queried = idle("queried", AbilitySettings.of(null, new GameplayTagRequirements(GameplayTagContainer.EMPTY,
-                GameplayTagContainer.EMPTY, GameplayTagQuery.matchingAny(GameplayTagContainer.parse("test.api.needed"))),
-                null, null, null, "", ""));
+        AbilityDef queried = idle(
+                "queried",
+                AbilitySettings.of(
+                        null,
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagQuery.matchingAny(GameplayTagContainer.parse("test.api.needed"))),
+                        null,
+                        null,
+                        null,
+                        "",
+                        ""));
         AbilityCopies.Answering server = loaded(new AbilityCopies.Answering());
         int handle = server.grantAbility(local, 1);
         List<AbilitySystemComponent.AbilityFailed> told = new ArrayList<>();
@@ -1564,12 +1888,19 @@ public final class AbilityActivationApiGameTest {
         assertEq(helper, "⭐ with no networking tag nobody is told", 0, told.size());
         withFailTags(() -> {
             server.internalTryActivateAbility(handle, PredictionKey.NONE, null);
-            assertEq(helper, "⭐ with one, told with it alone", tags(FAIL_NETWORKING), told.get(0).failureReason().explicit());
+            assertEq(
+                    helper,
+                    "⭐ with one, told with it alone",
+                    tags(FAIL_NETWORKING),
+                    told.get(0).failureReason().explicit());
             assertTrue(helper, "of the instance kept for its grant", told.get(0).ability() != null);
 
             AbilitySystemComponent system = body();
             int queriedHandle = system.grantAbility(queried, 1);
-            assertEq(helper, "⭐ a query not matched is missing, naming nothing", tags(FAIL_MISSING),
+            assertEq(
+                    helper,
+                    "⭐ a query not matched is missing, naming nothing",
+                    tags(FAIL_MISSING),
                     why(system, queriedHandle, null, null));
             assertEq(helper, "and says so", "tag requirements not met", system.whyNotActivate(queriedHandle));
             system.addLooseTag(tag("test.api.needed"));

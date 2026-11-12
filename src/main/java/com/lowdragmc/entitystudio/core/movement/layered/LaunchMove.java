@@ -21,8 +21,7 @@ import org.joml.Vector3f;
  */
 public final class LaunchMove extends LayeredMove {
 
-    public static final LayeredMoveType<LaunchMove> TYPE =
-            LayeredMoves.register("es:launch", LaunchMove::new);
+    public static final LayeredMoveType<LaunchMove> TYPE = LayeredMoves.register("es:launch", LaunchMove::new);
 
     /** Blocks per second, world space — Unreal's {@code LaunchVelocity}. */
     public final Vector3f launchVelocity = new Vector3f();
@@ -49,8 +48,8 @@ public final class LaunchMove extends LayeredMove {
     }
 
     @Override
-    public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                SharedSettings settings, ProposedMove out) {
+    public boolean generateMove(
+            MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
         out.velocity.set(launchVelocity);
         // proposed in the body's frame, as a move is asked inside the solver (doc 43)
         MovementUtils.worldToLocal(env.up, out.velocity);

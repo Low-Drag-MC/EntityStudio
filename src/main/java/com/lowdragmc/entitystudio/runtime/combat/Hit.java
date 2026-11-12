@@ -41,16 +41,27 @@ import org.joml.Vector3f;
  *                         not from the server's own sweep of the window (doc 32 §10) — the point, the normal and
  *                         the fraction are then the client's
  */
-public record Hit(HitResult result, AttackInfo attack, @Nullable ColliderComponent source, String sourceBone,
-                  float fraction, boolean firstHitOnTarget, boolean reported) {
+public record Hit(
+        HitResult result,
+        AttackInfo attack,
+        @Nullable ColliderComponent source,
+        String sourceBone,
+        float fraction,
+        boolean firstHitOnTarget,
+        boolean reported) {
 
     public Hit {
         sourceBone = sourceBone == null ? "" : sourceBone;
     }
 
     /** A hit found where it is dispatched — not {@link #reported}. */
-    public Hit(HitResult result, AttackInfo attack, @Nullable ColliderComponent source, String sourceBone,
-               float fraction, boolean firstHitOnTarget) {
+    public Hit(
+            HitResult result,
+            AttackInfo attack,
+            @Nullable ColliderComponent source,
+            String sourceBone,
+            float fraction,
+            boolean firstHitOnTarget) {
         this(result, attack, source, sourceBone, fraction, firstHitOnTarget, false);
     }
 
@@ -58,11 +69,30 @@ public record Hit(HitResult result, AttackInfo attack, @Nullable ColliderCompone
      * A hit on {@code target} made up by hand — what an ability or a test hands the pipeline when no
      * sweep found it: {@code part} the volume struck or null for its body.
      */
-    public static Hit on(@Nullable Entity target, @Nullable ColliderComponent part, Vec3 point, Vector3f normal,
-                         boolean blocked, AttackInfo attack) {
+    public static Hit on(
+            @Nullable Entity target,
+            @Nullable ColliderComponent part,
+            Vec3 point,
+            Vector3f normal,
+            boolean blocked,
+            AttackInfo attack) {
         String type = part != null ? part.objectType() : CollisionChannels.BODY_ID;
-        HitResult result = new HitResult(target, part, null, null, type, point, point, new Vector3f(normal),
-                0f, 0.0, point, point, blocked, true, null);
+        HitResult result = new HitResult(
+                target,
+                part,
+                null,
+                null,
+                type,
+                point,
+                point,
+                new Vector3f(normal),
+                0f,
+                0.0,
+                point,
+                point,
+                blocked,
+                true,
+                null);
         return new Hit(result, attack, null, "", 0f, true);
     }
 
@@ -194,8 +224,10 @@ public record Hit(HitResult result, AttackInfo attack, @Nullable ColliderCompone
     @Override
     public String toString() {
         Entity target = target();
-        return "Hit[" + window() + " on " + (target == null ? "nothing" : target.getName().getString())
+        return "Hit[" + window() + " on "
+                + (target == null ? "nothing" : target.getName().getString())
                 + (targetPart() == null ? " (plain)" : "/" + targetPartName()) + " at " + fraction
-                + (blocked() ? " blocked" : "") + (authority() ? "" : " (client)") + (reported ? " reported" : "") + "]";
+                + (blocked() ? " blocked" : "") + (authority() ? "" : " (client)") + (reported ? " reported" : "")
+                + "]";
     }
 }

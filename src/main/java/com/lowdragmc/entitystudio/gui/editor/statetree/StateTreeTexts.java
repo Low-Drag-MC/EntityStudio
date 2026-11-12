@@ -13,12 +13,11 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigge
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeUnknownNode;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import java.util.Locale;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Locale;
 
 /**
  * <b>What the editor writes about a tree</b> — Unreal's {@code StateTreeNodeDescriptionHelpers} and the views' texts
@@ -27,8 +26,7 @@ import java.util.Locale;
  */
 public final class StateTreeTexts {
 
-    private StateTreeTexts() {
-    }
+    private StateTreeTexts() {}
 
     /** A state's name; an unnamed one, as Unreal's {@code None}. */
     public static Component stateName(StateTreeEditorState state) {
@@ -42,17 +40,18 @@ public final class StateTreeTexts {
      * name, or one of the kinds in italics; a state that cannot be found, its last known name.
      */
     public static Component target(StateTreeEditorData data, StateTreeStateLink link) {
-        String key = switch (link.linkType) {
-            case NONE -> "es.state_tree.editor.target.none";
-            case SUCCEEDED -> "es.state_tree.editor.target.tree_succeeded";
-            case FAILED -> "es.state_tree.editor.target.tree_failed";
-            case NEXT_STATE -> "es.state_tree.editor.target.next_state";
-            case NEXT_SELECTABLE_STATE -> "es.state_tree.editor.target.next_selectable_state";
-            case PARENT -> "es.state_tree.editor.target.parent";
-            case NEXT_PARENT -> "es.state_tree.editor.target.next_parent";
-            case NEXT_SELECTABLE_PARENT -> "es.state_tree.editor.target.next_selectable_parent";
-            case GOTO_STATE -> null;
-        };
+        String key =
+                switch (link.linkType) {
+                    case NONE -> "es.state_tree.editor.target.none";
+                    case SUCCEEDED -> "es.state_tree.editor.target.tree_succeeded";
+                    case FAILED -> "es.state_tree.editor.target.tree_failed";
+                    case NEXT_STATE -> "es.state_tree.editor.target.next_state";
+                    case NEXT_SELECTABLE_STATE -> "es.state_tree.editor.target.next_selectable_state";
+                    case PARENT -> "es.state_tree.editor.target.parent";
+                    case NEXT_PARENT -> "es.state_tree.editor.target.next_parent";
+                    case NEXT_SELECTABLE_PARENT -> "es.state_tree.editor.target.next_selectable_parent";
+                    case GOTO_STATE -> null;
+                };
         if (key != null) {
             return Component.translatable(key).withStyle(ChatFormatting.ITALIC);
         }
@@ -69,12 +68,15 @@ public final class StateTreeTexts {
      * known, the tree's asset name; Unreal's {@code None} for nothing linked.
      */
     public static String linkedName(StateTreeEditorState state) {
-        String name = switch (state.type) {
-            case LINKED -> state.linkedSubtree.name;
-            case LINKED_ASSET -> AssetLookup.displayName(state.linkedAsset);
-            default -> "";
-        };
-        return name == null || name.isEmpty() ? Component.translatable("es.state_tree.editor.target.none").getString() : name;
+        String name =
+                switch (state.type) {
+                    case LINKED -> state.linkedSubtree.name;
+                    case LINKED_ASSET -> AssetLookup.displayName(state.linkedAsset);
+                    default -> "";
+                };
+        return name == null || name.isEmpty()
+                ? Component.translatable("es.state_tree.editor.target.none").getString()
+                : name;
     }
 
     /** Whether a link names a missing state — Unreal's picker shows it red ({@code StateTreeStateLinkDetails.cpp:81-88}). */
@@ -87,7 +89,8 @@ public final class StateTreeTexts {
         int trigger = transition.trigger;
         if (trigger == TransitionTrigger.ON_EVENT) {
             String tag = transition.requiredEvent.tag.isValid() ? transition.requiredEvent.tag.name() : "";
-            String payload = transition.requiredEvent.payloadStruct == null ? ""
+            String payload = transition.requiredEvent.payloadStruct == null
+                    ? ""
                     : transition.requiredEvent.payloadStruct.getSimpleName();
             if (tag.isEmpty() && payload.isEmpty()) {
                 return Component.translatable("es.state_tree.editor.trigger.event.invalid");
@@ -122,18 +125,25 @@ public final class StateTreeTexts {
      * {@link #transition}, for a group's header line ({@code onHeader}): emphasis and the subdued words by slant, not colour
      * — see {@link #headerText}.
      */
-    public static Component transition(StateTreeEditorData data, StateTreeEditorTransition transition, boolean onHeader) {
+    public static Component transition(
+            StateTreeEditorData data, StateTreeEditorTransition transition, boolean onHeader) {
         boolean ends = transition.state.linkType == TransitionType.SUCCEEDED
                 || transition.state.linkType == TransitionType.FAILED;
         // Unreal's trigger is bold: coloured instead, as text()'s bold parts are
-        MutableComponent text = Component.empty().append(emphasis(trigger(transition).copy(), onHeader))
+        MutableComponent text = Component.empty()
+                .append(emphasis(trigger(transition).copy(), onHeader))
                 .append(" ")
-                .append(subdued(Component.translatable(ends ? "es.state_tree.editor.transition.return"
-                        : "es.state_tree.editor.transition.go_to"), onHeader))
-                .append(" ").append(target(data, transition.state));
+                .append(subdued(
+                        Component.translatable(
+                                ends
+                                        ? "es.state_tree.editor.transition.return"
+                                        : "es.state_tree.editor.transition.go_to"),
+                        onHeader))
+                .append(" ")
+                .append(target(data, transition.state));
         if (transition.reactivateTargetState == ReactivateRule.FORCE_CHANGED) {
-            text.append(" ").append(subdued(Component.translatable("es.state_tree.editor.transition.reactivate"),
-                    onHeader));
+            text.append(" ")
+                    .append(subdued(Component.translatable("es.state_tree.editor.transition.reactivate"), onHeader));
         }
         return text;
     }
@@ -196,7 +206,8 @@ public final class StateTreeTexts {
     }
 
     /** {@link #nodeTitle}, for the node's header line ({@code onHeader}) — see {@link #headerText}. */
-    public static Component nodeTitle(StateTreeEditorData data, @Nullable StateTreeEditorNode<?> node, boolean onHeader) {
+    public static Component nodeTitle(
+            StateTreeEditorData data, @Nullable StateTreeEditorNode<?> node, boolean onHeader) {
         if (node == null || node.getNode() == null) {
             return Component.translatable("es.state_tree.editor.node.none");
         }

@@ -10,10 +10,9 @@ import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.joml.Matrix4f;
-
 import java.util.List;
 import java.util.function.Consumer;
+import org.joml.Matrix4f;
 
 /**
  * <b>A run of bones that swings</b> — a braid, a tail, a cape, a skirt — or one body on one bone.
@@ -48,10 +47,16 @@ public final class AnimDynamicsNode extends AnimNode {
     private volatile List<AnimPhysSphericalLimit> sphericalLimits;
     private volatile List<AnimPhysPlanarLimit> planarLimits;
 
-    public AnimDynamicsNode(AnimNode source, ValuePin alpha, String rootBone, String tipBone,
-                            AnimDynamicsSettings settings, List<AnimPhysBodyDefinition> bodies,
-                            List<AnimPhysSphericalLimit> sphericalLimits,
-                            List<AnimPhysPlanarLimit> planarLimits, int stateSlot) {
+    public AnimDynamicsNode(
+            AnimNode source,
+            ValuePin alpha,
+            String rootBone,
+            String tipBone,
+            AnimDynamicsSettings settings,
+            List<AnimPhysBodyDefinition> bodies,
+            List<AnimPhysSphericalLimit> sphericalLimits,
+            List<AnimPhysPlanarLimit> planarLimits,
+            int stateSlot) {
         super(stateSlot);
         this.source = source;
         this.alpha = alpha;
@@ -69,6 +74,7 @@ public final class AnimDynamicsNode extends AnimNode {
         final ModelPose model;
         /** What the last {@link #updateNode} read off the pin, and how long that frame was. */
         float alpha = 1f;
+
         float deltaSeconds;
 
         State(int jointCount) {
@@ -116,8 +122,17 @@ public final class AnimDynamicsNode extends AnimNode {
         if (animated != null) {
             animated.copyFrom(out);
         }
-        boolean applied = s.sim.apply(s.deltaSeconds, skeleton, s.model, out,
-                rootBone, tipBone, settings, bodies, sphericalLimits, planarLimits);
+        boolean applied = s.sim.apply(
+                s.deltaSeconds,
+                skeleton,
+                s.model,
+                out,
+                rootBone,
+                tipBone,
+                settings,
+                bodies,
+                sphericalLimits,
+                planarLimits);
         if (animated != null) {
             if (applied) {
                 // this pose is the simulated one; walk it back toward the animation by 1 − alpha,

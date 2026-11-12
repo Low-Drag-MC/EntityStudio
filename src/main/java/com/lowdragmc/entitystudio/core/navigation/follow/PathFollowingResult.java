@@ -52,13 +52,14 @@ public record PathFollowingResult(Code code, int flags) {
 
     /** {@code code}, with its own bit or-ed into {@code extraFlags}. */
     public static PathFollowingResult of(Code code, int extraFlags) {
-        int own = switch (code) {
-            case SUCCESS -> SUCCESS;
-            case BLOCKED -> BLOCKED;
-            case OFF_PATH -> OFF_PATH;
-            case ABORTED -> USER_ABORT;
-            case INVALID -> 0;
-        };
+        int own =
+                switch (code) {
+                    case SUCCESS -> SUCCESS;
+                    case BLOCKED -> BLOCKED;
+                    case OFF_PATH -> OFF_PATH;
+                    case ABORTED -> USER_ABORT;
+                    case INVALID -> 0;
+                };
         return new PathFollowingResult(code, extraFlags | own);
     }
 
@@ -80,8 +81,19 @@ public record PathFollowingResult(Code code, int flags) {
     }
 
     private static final String[] CODE_NAMES = {"Success", "Blocked", "OffPath", "Aborted", "Invalid"};
-    private static final String[] FLAG_NAMES = {"Success", "Blocked", "OffPath", "UserAbort", "OwnerFinished",
-            "InvalidPath", "MovementStop", "NewRequest", "ForcedScript", "AlreadyAtGoal", "PartialPath"};
+    private static final String[] FLAG_NAMES = {
+        "Success",
+        "Blocked",
+        "OffPath",
+        "UserAbort",
+        "OwnerFinished",
+        "InvalidPath",
+        "MovementStop",
+        "NewRequest",
+        "ForcedScript",
+        "AlreadyAtGoal",
+        "PartialPath"
+    };
 
     /** Unreal's {@code ToString}: the code and every flag — {@code Aborted[UserAbort NewRequest]}. */
     @Override

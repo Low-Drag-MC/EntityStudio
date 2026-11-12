@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.physics;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.minebox3d.physics.MassData;
+import java.util.List;
 import org.joml.Matrix3f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /** <b>UE's inertia conditioning</b>: Chaos's formula, worked by hand on the bodies it is for and the ones it leaves be. */
 class InertiaConditioningTest {
@@ -22,8 +21,9 @@ class InertiaConditioningTest {
 
         float[] sorted = {moments.x, moments.y, moments.z};
         java.util.Arrays.sort(sorted);
-        assertArrayEquals(new float[]{2, 5, 9}, sorted, 1e-4f);
-        Matrix3f back = new Matrix3f(axes).scale(moments.x, moments.y, moments.z).mul(new Matrix3f(axes).transpose());
+        assertArrayEquals(new float[] {2, 5, 9}, sorted, 1e-4f);
+        Matrix3f back =
+                new Matrix3f(axes).scale(moments.x, moments.y, moments.z).mul(new Matrix3f(axes).transpose());
         for (int c = 0; c < 3; c++) {
             for (int r = 0; r < 3; r++) {
                 assertEquals(tensor.get(c, r), back.get(c, r), 1e-4f, "rebuilt at " + c + ", " + r);
@@ -69,7 +69,9 @@ class InertiaConditioningTest {
         Vector3f along = turn.transform(new Vector3f(0, 1, 0));
         Vector3f min = new Vector3f(Float.MAX_VALUE), max = new Vector3f(-Float.MAX_VALUE);
         for (int corner = 0; corner < 8; corner++) {
-            Vector3f p = turn.transform(new Vector3f((corner & 1) == 0 ? -0.01f : 0.01f, (corner & 2) == 0 ? -0.06f : 0.06f,
+            Vector3f p = turn.transform(new Vector3f(
+                    (corner & 1) == 0 ? -0.01f : 0.01f,
+                    (corner & 2) == 0 ? -0.06f : 0.06f,
                     (corner & 4) == 0 ? -0.01f : 0.01f));
             min.min(p);
             max.max(p);

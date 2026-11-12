@@ -20,11 +20,6 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction.MemberParam;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction.MemberResult;
-import net.neoforged.fml.ModList;
-import net.neoforged.neoforgespi.language.ModFileScanData;
-import org.jetbrains.annotations.Nullable;
-import org.objectweb.asm.Type;
-
 import java.lang.reflect.AnnotatedElement;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -39,6 +34,10 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforgespi.language.ModFileScanData;
+import org.jetbrains.annotations.Nullable;
+import org.objectweb.asm.Type;
 
 /**
  * <b>Every class's script members</b> — the runtime's side of the tables the build writes (doc 47): Unreal's
@@ -58,8 +57,12 @@ public final class ScriptMembers {
      *
      * @param struct what a Break node takes apart, for a {@code @ScriptStruct}; else null
      */
-    public record ClassMembers(Class<?> owner, List<MemberFunction> functions, List<MemberProperty> properties,
-                               @Nullable MemberStruct struct, List<MemberDelegate> delegates) {
+    public record ClassMembers(
+            Class<?> owner,
+            List<MemberFunction> functions,
+            List<MemberProperty> properties,
+            @Nullable MemberStruct struct,
+            List<MemberDelegate> delegates) {
 
         static ClassMembers none(Class<?> owner) {
             return new ClassMembers(owner, List.of(), List.of(), null, List.of());
@@ -98,13 +101,13 @@ public final class ScriptMembers {
 
     private static final Map<Class<?>, ClassMembers> TABLES = new ConcurrentHashMap<>();
     private static final List<String> REJECTED = new CopyOnWriteArrayList<>();
+
     @Nullable
     private static volatile List<ClassMembers> everyTable;
     /** A moved class's old binary name, to the class — {@code @ScriptClass(formerNames)}. */
     private static final Map<String, Class<?>> FORMER_OWNERS = new ConcurrentHashMap<>();
 
-    private ScriptMembers() {
-    }
+    private ScriptMembers() {}
 
     /** The menu folder of a member whose class names none and which names none itself: the class's own. */
     public static String defaultCategory(Class<?> owner) {
@@ -128,29 +131,36 @@ public final class ScriptMembers {
      */
     @Nullable
     public static MemberFunction function(String ref) {
-        return FUNCTIONS.computeIfAbsent(ref, key -> {
-            Class<?> owner = ownerOf(key);
-            return Optional.ofNullable(owner == null ? null : of(owner).function(nameOf(key)));
-        }).orElse(null);
+        return FUNCTIONS
+                .computeIfAbsent(ref, key -> {
+                    Class<?> owner = ownerOf(key);
+                    return Optional.ofNullable(owner == null ? null : of(owner).function(nameOf(key)));
+                })
+                .orElse(null);
     }
 
     /** The property a saved node names, as {@link #function}. */
     @Nullable
     public static MemberProperty property(String ref) {
-        return PROPERTIES.computeIfAbsent(ref, key -> {
-            Class<?> owner = ownerOf(key);
-            return Optional.ofNullable(owner == null ? null : of(owner).property(nameOf(key)));
-        }).orElse(null);
+        return PROPERTIES
+                .computeIfAbsent(ref, key -> {
+                    Class<?> owner = ownerOf(key);
+                    return Optional.ofNullable(owner == null ? null : of(owner).property(nameOf(key)));
+                })
+                .orElse(null);
     }
 
     /** The struct a saved Break node names, as {@link #function}. */
     @Nullable
     public static MemberStruct struct(String ref) {
         return STRUCTS.computeIfAbsent(ref, key -> {
-            Class<?> owner = ownerOf(key);
-            return Optional.ofNullable(owner == null || !MemberStruct.BREAK.equals(nameOf(key)) ? null
-                    : of(owner).struct());
-        }).orElse(null);
+                    Class<?> owner = ownerOf(key);
+                    return Optional.ofNullable(
+                            owner == null || !MemberStruct.BREAK.equals(nameOf(key))
+                                    ? null
+                                    : of(owner).struct());
+                })
+                .orElse(null);
     }
 
     private static final Map<String, Optional<MemberFunction>> FUNCTIONS = new ConcurrentHashMap<>();
@@ -177,13 +187,16 @@ public final class ScriptMembers {
                 for (ModFileScanData data : ModList.get().getAllScanData()) {
                     for (ModFileScanData.AnnotationData annotation : data.getAnnotations()) {
                         Type type = annotation.annotationType();
-                        if (type.equals(tableMarker) && annotation.annotationData().get("value") instanceof Type owner) {
+                        if (type.equals(tableMarker)
+                                && annotation.annotationData().get("value") instanceof Type owner) {
                             tabled.add(owner.getClassName());
                             ClassMembers members = ofName(owner.getClassName());
                             if (members != null && !members.isEmpty()) {
                                 found.add(members);
                             }
-                        } else if (type.equals(callable) || type.equals(property) || type.equals(struct)
+                        } else if (type.equals(callable)
+                                || type.equals(property)
+                                || type.equals(struct)
                                 || type.equals(delegate)) {
                             annotated.add(annotation.clazz().getClassName());
                         }
@@ -212,8 +225,11 @@ public final class ScriptMembers {
         try {
             return of(Class.forName(owner, false, ScriptMembers.class.getClassLoader()));
         } catch (ClassNotFoundException | LinkageError e) {
-            WarnOnce.warn("script-table-owner:" + owner, "a script member table names {}, which cannot be loaded "
-                    + "here: {}", owner, e.toString());
+            WarnOnce.warn(
+                    "script-table-owner:" + owner,
+                    "a script member table names {}, which cannot be loaded " + "here: {}",
+                    owner,
+                    e.toString());
             return null;
         }
     }
@@ -228,7 +244,8 @@ public final class ScriptMembers {
         String tableName = ScriptMemberTable.nameFor(owner.getName());
         ScriptMemberTable table;
         try {
-            table = (ScriptMemberTable) Class.forName(tableName, true, loaderOf(owner)).getDeclaredConstructor()
+            table = (ScriptMemberTable) Class.forName(tableName, true, loaderOf(owner))
+                    .getDeclaredConstructor()
                     .newInstance();
         } catch (ClassNotFoundException e) {
             if (isAnnotated(owner)) {
@@ -236,15 +253,22 @@ public final class ScriptMembers {
             }
             return ClassMembers.none(owner);
         } catch (ReflectiveOperationException | ClassCastException | LinkageError e) {
-            WarnOnce.warn("script-table-load:" + tableName, "could not read the script member table {}: {}", tableName,
+            WarnOnce.warn(
+                    "script-table-load:" + tableName,
+                    "could not read the script member table {}: {}",
+                    tableName,
                     e.toString());
             return ClassMembers.none(owner);
         }
         if (table.owner() != owner) {
             // a nested A.B and a class A_B have one table name; the build refuses to write both, but a table of another
             // build can still be found by it
-            WarnOnce.warn("script-table-owner:" + tableName, "the script member table {} is {}'s, not {}'s — two "
-                    + "classes' tables share a name; rename one", tableName, table.owner().getName(), owner.getName());
+            WarnOnce.warn(
+                    "script-table-owner:" + tableName,
+                    "the script member table {} is {}'s, not {}'s — two " + "classes' tables share a name; rename one",
+                    tableName,
+                    table.owner().getName(),
+                    owner.getName());
             return ClassMembers.none(owner);
         }
         Sink sink = new Sink(owner, table.category());
@@ -254,21 +278,28 @@ public final class ScriptMembers {
                 FORMER_OWNERS.put(name, owner);
             }
         } catch (Exception | LinkageError e) {
-            WarnOnce.warn("script-table-load:" + tableName, "could not read the script member table {}: {}", tableName,
+            WarnOnce.warn(
+                    "script-table-load:" + tableName,
+                    "could not read the script member table {}: {}",
+                    tableName,
                     e.toString());
             return ClassMembers.none(owner);
         }
         MemberStruct struct = null;
         if (table.struct()) {
             try {
-                struct = new MemberStruct(owner, sink.categoryOf(""), table.doc(), pinOf(owner, "", null, "the struct"),
+                struct = new MemberStruct(
+                        owner,
+                        sink.categoryOf(""),
+                        table.doc(),
+                        pinOf(owner, "", null, "the struct"),
                         List.copyOf(sink.properties));
             } catch (IllegalArgumentException e) {
                 sink.reject(MemberStruct.BREAK, e.getMessage());
             }
         }
-        return new ClassMembers(owner, List.copyOf(sink.functions), List.copyOf(sink.properties), struct,
-                List.copyOf(sink.delegates));
+        return new ClassMembers(
+                owner, List.copyOf(sink.functions), List.copyOf(sink.properties), struct, List.copyOf(sink.delegates));
     }
 
     /**
@@ -344,15 +375,18 @@ public final class ScriptMembers {
     @Nullable
     public static String problemOf(MemberFunction function) {
         return PROBLEMS.computeIfAbsent(function, key -> {
-            String problem = findProblem(key);
-            if (problem != null) {
-                String line = key.owner().getName() + "#" + key.name() + ": " + problem;
-                REJECTED.add(line);
-                EntityStudio.LOGGER.error("[es] script member {} is left out: {}",
-                        key.owner().getName() + "#" + key.name(), problem);
-            }
-            return Optional.ofNullable(problem);
-        }).orElse(null);
+                    String problem = findProblem(key);
+                    if (problem != null) {
+                        String line = key.owner().getName() + "#" + key.name() + ": " + problem;
+                        REJECTED.add(line);
+                        EntityStudio.LOGGER.error(
+                                "[es] script member {} is left out: {}",
+                                key.owner().getName() + "#" + key.name(),
+                                problem);
+                    }
+                    return Optional.ofNullable(problem);
+                })
+                .orElse(null);
     }
 
     private static final Map<MemberFunction, Optional<String>> PROBLEMS = new ConcurrentHashMap<>();
@@ -361,13 +395,17 @@ public final class ScriptMembers {
     private static String findProblem(MemberFunction function) {
         for (MemberFunction.MemberParam param : function.params()) {
             if (param.hidden() && MemberTargets.ownRuleFor(param.type()).pin(param.type()) != null) {
-                return "its hidden parameter '" + param.name() + "' is a " + param.type().getSimpleName()
+                return "its hidden parameter '" + param.name() + "' is a "
+                        + param.type().getSimpleName()
                         + ", which no run hands over — only a class whose own-target rule gives it from the run "
                         + "(MemberTargets.fromRun) can be hidden";
             }
-            if (!param.runContext() && PinExpansions.of(param.type()) != null
-                    && (param.name().equals(MemberNodes.MEMBER_OPTION) || param.name().equals(MemberNodes.MIRROR_OPTION))) {
-                return "its parameter '" + param.name() + "' expands by an option of its own name, which its node keeps "
+            if (!param.runContext()
+                    && PinExpansions.of(param.type()) != null
+                    && (param.name().equals(MemberNodes.MEMBER_OPTION)
+                            || param.name().equals(MemberNodes.MIRROR_OPTION))) {
+                return "its parameter '" + param.name()
+                        + "' expands by an option of its own name, which its node keeps "
                         + "for itself — rename the parameter";
             }
         }
@@ -375,8 +413,8 @@ public final class ScriptMembers {
         if (result != null && result.split()) {
             MemberStruct struct = of(result.type()).struct();
             if (struct == null) {
-                return "its result is split into its properties' pins, and " + result.type().getSimpleName()
-                        + " is no @ScriptStruct to have any";
+                return "its result is split into its properties' pins, and "
+                        + result.type().getSimpleName() + " is no @ScriptStruct to have any";
             }
             if (returnsTask(function)) {
                 return "it starts a task, which its node hands over whole — a task's result is not split";
@@ -387,8 +425,10 @@ public final class ScriptMembers {
                             + "way on";
                 }
                 // a node's pins and options are one set of ids, in and out — pasting and wiring look one up by id alone
-                boolean taken = field.name().equals(MemberNodes.TRIGGER) || field.name().equals(ScriptTargets.PORT)
-                        || field.name().equals(MemberNodes.MEMBER_OPTION) || field.name().equals(MemberNodes.MIRROR_OPTION);
+                boolean taken = field.name().equals(MemberNodes.TRIGGER)
+                        || field.name().equals(ScriptTargets.PORT)
+                        || field.name().equals(MemberNodes.MEMBER_OPTION)
+                        || field.name().equals(MemberNodes.MIRROR_OPTION);
                 for (MemberParam param : function.params()) {
                     taken |= !param.runContext() && field.name().equals(param.name());
                 }
@@ -464,11 +504,11 @@ public final class ScriptMembers {
     private static boolean isAnnotated(Class<?> owner) {
         try {
             return owner.isAnnotationPresent(ScriptStruct.class)
-                    || Stream.<AnnotatedElement>concat(Arrays.stream(owner.getDeclaredMethods()),
-                            Arrays.stream(owner.getDeclaredFields()))
-                    .anyMatch(member -> member.isAnnotationPresent(ScriptCallable.class)
-                            || member.isAnnotationPresent(ScriptProperty.class)
-                            || member.isAnnotationPresent(ScriptDelegate.class));
+                    || Stream.<AnnotatedElement>concat(
+                                    Arrays.stream(owner.getDeclaredMethods()), Arrays.stream(owner.getDeclaredFields()))
+                            .anyMatch(member -> member.isAnnotationPresent(ScriptCallable.class)
+                                    || member.isAnnotationPresent(ScriptProperty.class)
+                                    || member.isAnnotationPresent(ScriptDelegate.class));
         } catch (LinkageError e) {
             return false;
         }
@@ -483,13 +523,19 @@ public final class ScriptMembers {
         int dollar = owner.lastIndexOf('$');
         if (dollar >= 0 && dollar + 1 < owner.length() && Character.isDigit(owner.charAt(dollar + 1))) {
             // Outer$1, Outer$1Local: javac hands a processor no member of a class with no name
-            WarnOnce.warn("script-table-missing:" + owner, "{} is a local or anonymous class, whose members no build "
-                    + "can make script members of — move them to a named class", owner);
+            WarnOnce.warn(
+                    "script-table-missing:" + owner,
+                    "{} is a local or anonymous class, whose members no build "
+                            + "can make script members of — move them to a named class",
+                    owner);
             return;
         }
-        WarnOnce.warn("script-table-missing:" + owner, "{} has @ScriptCallable / @ScriptProperty members but no "
-                + "member table, so scripts cannot see them — its mod has to be built with entitystudio's script "
-                + "processor as an annotation processor (doc 47)", owner);
+        WarnOnce.warn(
+                "script-table-missing:" + owner,
+                "{} has @ScriptCallable / @ScriptProperty members but no "
+                        + "member table, so scripts cannot see them — its mod has to be built with entitystudio's script "
+                        + "processor as an annotation processor (doc 47)",
+                owner);
     }
 
     // ---- refs ----
@@ -506,7 +552,7 @@ public final class ScriptMembers {
         } catch (ClassNotFoundException | LinkageError e) {
             Class<?> moved = FORMER_OWNERS.get(name);
             if (moved == null && everyTable == null) {
-                all();   // a moved class is only known once its table has been read
+                all(); // a moved class is only known once its table has been read
                 moved = FORMER_OWNERS.get(name);
             }
             return moved;
@@ -599,11 +645,15 @@ public final class ScriptMembers {
         private List<String> former = List.of();
         private String doc = "";
         private final List<ParamBuilder> params = new ArrayList<>();
+
         @Nullable
         private Class<?> returnType;
+
         private String returnGeneric = "";
+
         @Nullable
         private Class<?> returnElement;
+
         private String returnDoc = "";
         private String returnName = "";
         private String returnKind = "";
@@ -792,19 +842,48 @@ public final class ScriptMembers {
                         throw new IllegalArgumentException("parameter " + param.name + " defaults to self, but a "
                                 + param.type.getSimpleName() + " is nothing a script's self can be");
                     }
-                    if (param.type == ScriptContext.class && !(param.kind + param.label + param.defaultValue).isEmpty()) {
+                    if (param.type == ScriptContext.class
+                            && !(param.kind + param.label + param.defaultValue).isEmpty()) {
                         throw new IllegalArgumentException("parameter " + param.name + " is the run, which has no pin "
                                 + "for @ScriptPin to describe");
                     }
-                    built.add(new MemberParam(param.name, param.type, param.generic, param.doc, param.label,
+                    built.add(new MemberParam(
+                            param.name,
+                            param.type,
+                            param.generic,
+                            param.doc,
+                            param.label,
                             pinOf(param.type, param.kind, param.element, "parameter " + param.name),
-                            param.defaultValue, param.defaultToSelf, param.hidden, param.typeArgument));
+                            param.defaultValue,
+                            param.defaultToSelf,
+                            param.hidden,
+                            param.typeArgument));
                 }
-                MemberResult result = returnType == null ? null : new MemberResult(returnType, returnGeneric,
-                        returnDoc, returnName, pinOf(returnType, returnKind, returnElement, "its result"), returnSplit);
-                sink.functions.add(new MemberFunction(sink.owner, name, titleOf(name, displayName),
-                        sink.categoryOf(category), keywords, former, doc, isStatic, pure, each, side, List.copyOf(built),
-                        result, invoker, threadSafe));
+                MemberResult result = returnType == null
+                        ? null
+                        : new MemberResult(
+                                returnType,
+                                returnGeneric,
+                                returnDoc,
+                                returnName,
+                                pinOf(returnType, returnKind, returnElement, "its result"),
+                                returnSplit);
+                sink.functions.add(new MemberFunction(
+                        sink.owner,
+                        name,
+                        titleOf(name, displayName),
+                        sink.categoryOf(category),
+                        keywords,
+                        former,
+                        doc,
+                        isStatic,
+                        pure,
+                        each,
+                        side,
+                        List.copyOf(built),
+                        result,
+                        invoker,
+                        threadSafe));
             } catch (IllegalArgumentException e) {
                 sink.reject(name, e.getMessage());
             }
@@ -815,10 +894,13 @@ public final class ScriptMembers {
         final String name;
         final Class<?> type;
         String generic = "";
+
         @Nullable
         Class<?> element;
+
         @Nullable
         Class<?> typeArgument;
+
         String doc = "";
         String label = "";
         String kind = "";
@@ -837,8 +919,10 @@ public final class ScriptMembers {
         private final String name;
         private final Class<?> type;
         private String generic = "";
+
         @Nullable
         private Class<?> element;
+
         private boolean readOnly;
         private boolean threadSafe;
         private String category = "";
@@ -847,10 +931,13 @@ public final class ScriptMembers {
         private List<String> former = List.of();
         private String doc = "";
         private String kind = "";
+
         @Nullable
         private ScriptGetter getter;
+
         @Nullable
         private ScriptSetter setter;
+
         private boolean directWrite;
 
         PropertyBuilder(Sink sink, String name, Class<?> type) {
@@ -946,11 +1033,24 @@ public final class ScriptMembers {
                     throw new IllegalArgumentException("no way to read it");
                 }
                 PinType pin = pinOf(type, kind, element, "its value");
-                List<MemberParam> argument = List.of(new MemberParam(MemberNodes.VALUE, type, generic, doc, "", pin,
-                        "", false, false, null));
-                sink.properties.add(new MemberProperty(sink.owner, name, titleOf(name, displayName),
-                        sink.categoryOf(category), keywords, former, doc, type, generic, pin, getter,
-                        readOnly ? null : setter, directWrite, argument, threadSafe));
+                List<MemberParam> argument = List.of(
+                        new MemberParam(MemberNodes.VALUE, type, generic, doc, "", pin, "", false, false, null));
+                sink.properties.add(new MemberProperty(
+                        sink.owner,
+                        name,
+                        titleOf(name, displayName),
+                        sink.categoryOf(category),
+                        keywords,
+                        former,
+                        doc,
+                        type,
+                        generic,
+                        pin,
+                        getter,
+                        readOnly ? null : setter,
+                        directWrite,
+                        argument,
+                        threadSafe));
             } catch (IllegalArgumentException e) {
                 sink.reject(name, e.getMessage());
             }
@@ -966,7 +1066,8 @@ public final class ScriptMembers {
     private static PinType pinOf(Class<?> type, String kind, @Nullable Class<?> element, String what) {
         try {
             return element != null && kind.isEmpty() && PinTypes.isCollection(type)
-                    ? PinTypes.collectionOf(type, element) : PinTypes.resolve(type, kind);
+                    ? PinTypes.collectionOf(type, element)
+                    : PinTypes.resolve(type, kind);
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException(what + ": " + e.getMessage(), e);
         }
@@ -984,19 +1085,24 @@ public final class ScriptMembers {
         for (ClassMembers members : all()) {
             boolean reachable = MemberTargets.ruleFor(members.owner()).availableIn(graphType);
             for (MemberFunction function : members.functions()) {
-                if ((function.isStatic() || reachable) && handedOverIn(function, graphType)
-                        && (!returnsTask(function) || holdsTasks(graphType)) && problemOf(function) == null) {
-                    out.computeIfAbsent(function.category(), key -> new ArrayList<>()).add(function);
+                if ((function.isStatic() || reachable)
+                        && handedOverIn(function, graphType)
+                        && (!returnsTask(function) || holdsTasks(graphType))
+                        && problemOf(function) == null) {
+                    out.computeIfAbsent(function.category(), key -> new ArrayList<>())
+                            .add(function);
                 }
             }
             if (PinExpansions.expands(members.owner())) {
-                continue;   // its properties are the pins of the node that takes it — nothing hands one to a wire
+                continue; // its properties are the pins of the node that takes it — nothing hands one to a wire
             }
             if (members.struct() != null) {
-                out.computeIfAbsent(members.struct().category(), key -> new ArrayList<>()).add(members.struct());
+                out.computeIfAbsent(members.struct().category(), key -> new ArrayList<>())
+                        .add(members.struct());
             } else if (reachable) {
                 for (MemberProperty property : members.properties()) {
-                    out.computeIfAbsent(property.category(), key -> new ArrayList<>()).add(property);
+                    out.computeIfAbsent(property.category(), key -> new ArrayList<>())
+                            .add(property);
                 }
             }
         }

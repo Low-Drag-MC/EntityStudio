@@ -3,36 +3,36 @@ package com.lowdragmc.entitystudio.runtime.body;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.core.navigation.NavArea;
+import com.lowdragmc.entitystudio.core.navigation.NavAreaName;
+import com.lowdragmc.entitystudio.core.navigation.NavAreas;
+import com.lowdragmc.entitystudio.core.navigation.NavModifier;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.collision.CanBeCharacterBase;
+import com.lowdragmc.entitystudio.runtime.navigation.NavModifierSource;
+import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import com.lowdragmc.minebox3d.mc.entity.EntityShapes;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
-import com.lowdragmc.entitystudio.core.navigation.NavAreaName;
-import com.lowdragmc.entitystudio.core.navigation.NavAreas;
-import com.lowdragmc.entitystudio.core.navigation.NavModifier;
-import com.lowdragmc.entitystudio.runtime.navigation.NavModifierSource;
-import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.phys.AABB;
-import com.lowdragmc.entitystudio.core.script.ScriptCallable;
-import com.lowdragmc.entitystudio.core.script.ScriptPin;
-import com.lowdragmc.entitystudio.core.script.ScriptProperty;
-import com.lowdragmc.entitystudio.runtime.collision.CanBeCharacterBase;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
-import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
-import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-import com.lowdragmc.minebox3d.mc.entity.EntityShapes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -101,7 +101,9 @@ public class BodyShapeComponent extends ESComponent {
      * {@code MaxStepHeight}. Vanilla's player is 0.6.
      */
     @Configurable(name = "es.body.step_height", tips = "es.body.step_height.tips")
-    @ConfigNumber(range = {0, 4}, wheel = 0.1)
+    @ConfigNumber(
+            range = {0, 4},
+            wheel = 0.1)
     @ScriptProperty(setter = "setStepHeight", keywords = "max step height")
     protected float stepHeight = 0.6f;
 
@@ -142,7 +144,9 @@ public class BodyShapeComponent extends ESComponent {
     protected boolean dynamicObstacle = false;
 
     /** Whether the obstacle's area is the obstacle area — Unreal's {@code bUseSystemDefaultObstacleAreaClass}. */
-    @Configurable(name = "es.body.use_system_default_obstacle_area", tips = "es.body.use_system_default_obstacle_area.tips")
+    @Configurable(
+            name = "es.body.use_system_default_obstacle_area",
+            tips = "es.body.use_system_default_obstacle_area.tips")
     protected boolean useSystemDefaultObstacleArea = true;
 
     /** The obstacle's area when it is not the obstacle area, blank for none — Unreal's {@code AreaClassOverride}. */
@@ -151,6 +155,7 @@ public class BodyShapeComponent extends ESComponent {
 
     @Nullable
     private transient NavModifierSource obstacle;
+
     @Nullable
     private transient NavigationSystem obstacleSystem;
 
@@ -420,7 +425,9 @@ public class BodyShapeComponent extends ESComponent {
      *
      * @param tag which box: the row for this tag — none for the standing box
      */
-    @ScriptCallable(pure = true, keywords = {"capsule radius", "unscaled"})
+    @ScriptCallable(
+            pure = true,
+            keywords = {"capsule radius", "unscaled"})
     public float getBodyWidth(GameplayTag tag) {
         StanceShape box = boxNamed(tag);
         return box == null ? 0f : box.width;
@@ -432,7 +439,9 @@ public class BodyShapeComponent extends ESComponent {
      *
      * @param tag which box: the row for this tag — none for the standing box
      */
-    @ScriptCallable(pure = true, keywords = {"capsule half height", "unscaled"})
+    @ScriptCallable(
+            pure = true,
+            keywords = {"capsule half height", "unscaled"})
     public float getBodyHeight(GameplayTag tag) {
         StanceShape box = boxNamed(tag);
         return box == null ? 0f : box.height;
@@ -443,7 +452,9 @@ public class BodyShapeComponent extends ESComponent {
      *
      * @param tag which box: the row for this tag — none for the standing box
      */
-    @ScriptCallable(pure = true, keywords = {"base eye height", "crouched eye height"})
+    @ScriptCallable(
+            pure = true,
+            keywords = {"base eye height", "crouched eye height"})
     public float getEyeHeight(GameplayTag tag) {
         StanceShape box = boxNamed(tag);
         return box == null ? 0f : box.eyeHeight;
@@ -455,7 +466,9 @@ public class BodyShapeComponent extends ESComponent {
      *
      * @param tag which box: the row for this tag — none for the standing box
      */
-    @ScriptCallable(pure = true, keywords = {"capsule radius"})
+    @ScriptCallable(
+            pure = true,
+            keywords = {"capsule radius"})
     public float getScaledBodyWidth(GameplayTag tag) {
         return getBodyWidth(tag) * hostScale();
     }
@@ -466,7 +479,9 @@ public class BodyShapeComponent extends ESComponent {
      *
      * @param tag which box: the row for this tag — none for the standing box
      */
-    @ScriptCallable(pure = true, keywords = {"capsule half height"})
+    @ScriptCallable(
+            pure = true,
+            keywords = {"capsule half height"})
     public float getScaledBodyHeight(GameplayTag tag) {
         return getBodyHeight(tag) * hostScale();
     }
@@ -501,10 +516,11 @@ public class BodyShapeComponent extends ESComponent {
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
         super.buildConfigurator(father);
-        var rows = new ArrayConfiguratorGroup<TaggedShape>("es.body.shapes", true, () -> shapes, BodyShapeComponent::row,
-                true);
+        var rows = new ArrayConfiguratorGroup<TaggedShape>(
+                "es.body.shapes", true, () -> shapes, BodyShapeComponent::row, true);
         rows.setTips("es.body.shapes.tips");
-        rows.setAddDefault(() -> new TaggedShape(GameplayTag.NONE, standing.width, standing.height, standing.eyeHeight));
+        rows.setAddDefault(
+                () -> new TaggedShape(GameplayTag.NONE, standing.width, standing.height, standing.eyeHeight));
         rows.setCanAdd(true);
         rows.setCanRemove(true);
         rows.setCanReorder(true);

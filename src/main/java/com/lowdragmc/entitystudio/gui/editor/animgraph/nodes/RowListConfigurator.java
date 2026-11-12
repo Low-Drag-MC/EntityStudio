@@ -11,14 +11,13 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A list of settings rows</b> — Unreal's {@code TArray<FSomeStruct>} property, as the Inspector
@@ -46,9 +45,16 @@ public final class RowListConfigurator<T> extends ArrayConfiguratorGroup<T> {
      * @param rig      the previewed rig, for the bone fields' red state
      * @param buttonId the add/remove buttons' element ids, for the UI tests
      */
-    public RowListConfigurator(String title, Supplier<List<T>> source, Consumer<List<T>> sink, Supplier<T> fresh,
-                               Class<T> table, String rowTitle, Function<T, String> rowName,
-                               Supplier<Skeleton> rig, String buttonId) {
+    public RowListConfigurator(
+            String title,
+            Supplier<List<T>> source,
+            Consumer<List<T>> sink,
+            Supplier<T> fresh,
+            Class<T> table,
+            String rowTitle,
+            Function<T, String> rowName,
+            Supplier<Skeleton> rig,
+            String buttonId) {
         super(title, false, source, (get, set) -> row(get, set, table, rowTitle, rowName, rig), true);
         setAddDefault(fresh::get);
         setCanAdd(true);
@@ -59,8 +65,13 @@ public final class RowListConfigurator<T> extends ArrayConfiguratorGroup<T> {
         removeButton.setId(buttonId + "_remove");
     }
 
-    private static <T> Configurator row(Supplier<T> get, Consumer<T> set, Class<T> table, String rowTitle,
-                                        Function<T, String> rowName, Supplier<Skeleton> rig) {
+    private static <T> Configurator row(
+            Supplier<T> get,
+            Consumer<T> set,
+            Class<T> table,
+            String rowTitle,
+            Function<T, String> rowName,
+            Supplier<Skeleton> rig) {
         String name = rowName.apply(get.get());
         ConfiguratorGroup row = new ConfiguratorGroup(name.isEmpty() ? rowTitle : name, false);
         row.setTips(rowTitle + ".tips");
@@ -89,23 +100,33 @@ public final class RowListConfigurator<T> extends ArrayConfiguratorGroup<T> {
         };
         Configurator editor;
         if (type == BoneName.class) {
-            editor = new BoneNameConfigurator(configurable.name(),
-                    () -> getter.get() instanceof BoneName bone ? bone.name() : "",
-                    typed -> setter.accept(BoneName.of(typed)), configurable.forceUpdate())
+            editor = new BoneNameConfigurator(
+                            configurable.name(),
+                            () -> getter.get() instanceof BoneName bone ? bone.name() : "",
+                            typed -> setter.accept(BoneName.of(typed)),
+                            configurable.forceUpdate())
                     .checkAgainst(rig);
         } else if (type.isEnum()) {
             List<String> names = Arrays.stream(type.getEnumConstants())
-                    .map(constant -> ((Enum<?>) constant).name()).toList();
-            editor = new SelectorConfigurator<>(configurable.name(),
+                    .map(constant -> ((Enum<?>) constant).name())
+                    .toList();
+            editor = new SelectorConfigurator<>(
+                    configurable.name(),
                     () -> ((Enum<?>) getter.get()).name(),
                     chosen -> setter.accept(Enum.valueOf((Class<Enum>) type, chosen)),
-                    names.getFirst(), configurable.forceUpdate(), names,
+                    names.getFirst(),
+                    configurable.forceUpdate(),
+                    names,
                     choice -> EnumLabels.key(configurable.name(), Enum.valueOf((Class<Enum>) type, choice)));
         } else {
             IConfiguratorAccessor accessor = ConfiguratorAccessors.findByType(field.getGenericType());
-            editor = accessor.create(configurable.name(), getter,
+            editor = accessor.create(
+                    configurable.name(),
+                    getter,
                     value -> setter.accept(SettingsRows.coerce(field, value)),
-                    configurable.forceUpdate(), field, get.get());
+                    configurable.forceUpdate(),
+                    field,
+                    get.get());
         }
         return editor.setTips(configurable.tips());
     }

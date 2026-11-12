@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.core.ability;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;

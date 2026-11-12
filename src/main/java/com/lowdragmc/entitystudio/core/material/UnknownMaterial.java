@@ -17,8 +17,11 @@ public final class UnknownMaterial implements Material {
         this.name = name;
         this.typeId = typeId;
         this.settings = settings == null ? new CompoundTag() : settings.copy();
-        this.type = MaterialType.of(typeId, UnknownMaterial.class,
-                (n, s) -> new UnknownMaterial(n, typeId, s), material -> material.settings.copy());
+        this.type = MaterialType.of(
+                typeId,
+                UnknownMaterial.class,
+                (n, s) -> new UnknownMaterial(n, typeId, s),
+                material -> material.settings.copy());
     }
 
     @Override

@@ -1,16 +1,15 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
-import com.lowdragmc.entitystudio.core.clip.BlendSpace;
-import net.minecraft.nbt.CompoundTag;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import java.util.List;
+import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.Test;
 
 /** NBT round-trip for {@code .es_blendspace} assets (design doc 06 §5.7). */
 class BlendSpaceCodecTest {
@@ -18,12 +17,26 @@ class BlendSpaceCodecTest {
 
     @Test
     void twoDimensionalRoundTrip() {
-        BlendSpace space = new BlendSpace("Locomotion",
-                new BlendSpace.Axis("Speed", 0f, 600f, 6, true, false,
+        BlendSpace space = new BlendSpace(
+                "Locomotion",
+                new BlendSpace.Axis(
+                        "Speed",
+                        0f,
+                        600f,
+                        6,
+                        true,
+                        false,
                         BlendSpace.Smoothing.of(0.25f, BlendSpace.SmoothingType.LINEAR)),
-                new BlendSpace.Axis("Direction", -180f, 180f, 8, false, true,
+                new BlendSpace.Axis(
+                        "Direction",
+                        -180f,
+                        180f,
+                        8,
+                        false,
+                        true,
                         new BlendSpace.Smoothing(0.1f, BlendSpace.SmoothingType.SPRING_DAMPER, 0.6f, 90f)),
-                List.of(new BlendSpace.Sample("idle", 0f, 0f),
+                List.of(
+                        new BlendSpace.Sample("idle", 0f, 0f),
                         new BlendSpace.Sample("walk_fwd", 150f, 0f),
                         new BlendSpace.Sample("run_left", 600f, -90f)));
 
@@ -42,7 +55,9 @@ class BlendSpaceCodecTest {
         assertFalse(back.axisY().snapToGrid());
         assertFalse(back.axisX().wrapInput());
         assertTrue(back.axisY().wrapInput());
-        assertEquals(space.axisY().smoothing(), back.axisY().smoothing(),
+        assertEquals(
+                space.axisY().smoothing(),
+                back.axisY().smoothing(),
                 "type, damping ratio and speed limit all come back");
         assertEquals(3, back.sampleCount());
         assertEquals("run_left", back.sample(2).clipName());
@@ -71,16 +86,20 @@ class BlendSpaceCodecTest {
         assertFalse(read.wrapInput(), "nothing wrapped before there was a way to say so");
 
         axis.putFloat("smoothing", 0f);
-        assertEquals(BlendSpace.Smoothing.NONE, BlendSpaceCodec.read(tag).axisX().smoothing(),
+        assertEquals(
+                BlendSpace.Smoothing.NONE,
+                BlendSpaceCodec.read(tag).axisX().smoothing(),
                 "and no smoothing stays none");
     }
 
     /** A type this build does not know — a newer file — falls back to Unreal's default rather than failing. */
     @Test
     void anUnknownSmoothingTypeReadsAsTheDefault() {
-        CompoundTag tag = BlendSpaceCodec.write(new BlendSpace("Newer",
+        CompoundTag tag = BlendSpaceCodec.write(new BlendSpace(
+                "Newer",
                 new BlendSpace.Axis("Speed", 0f, 600f, BlendSpace.Smoothing.of(0.3f, BlendSpace.SmoothingType.CUBIC)),
-                null, List.of()));
+                null,
+                List.of()));
         tag.getCompound("axisX").putString("smoothingType", "SOMETHING_NEWER");
         BlendSpace.Smoothing read = BlendSpaceCodec.read(tag).axisX().smoothing();
         assertEquals(BlendSpace.SmoothingType.SPRING_DAMPER, read.type());
@@ -89,8 +108,10 @@ class BlendSpaceCodecTest {
 
     @Test
     void oneDimensionalKeepsMissingYAxis() {
-        BlendSpace space = new BlendSpace("Speed1D",
-                new BlendSpace.Axis("Speed", 0f, 600f), null,
+        BlendSpace space = new BlendSpace(
+                "Speed1D",
+                new BlendSpace.Axis("Speed", 0f, 600f),
+                null,
                 List.of(new BlendSpace.Sample("walk", 150f, 0f)));
 
         BlendSpace back = BlendSpaceCodec.read(BlendSpaceCodec.write(space));
@@ -133,11 +154,13 @@ class BlendSpaceCodecTest {
     void snapLandsOnGridLines() {
         BlendSpace.Axis axis = new BlendSpace.Axis("Speed", 0f, 600f, 4, true, false, BlendSpace.Smoothing.NONE);
         assertEquals(150f, axis.snap(160f), EPS);
-        assertEquals(600f, axis.snap(9999f), EPS);      // snapping still clamps
+        assertEquals(600f, axis.snap(9999f), EPS); // snapping still clamps
         assertEquals(0f, axis.snap(-5f), EPS);
         // with snapping off the value only clamps
-        assertEquals(160f, new BlendSpace.Axis("Speed", 0f, 600f, 4, false, false, BlendSpace.Smoothing.NONE)
-                .snap(160f), EPS);
+        assertEquals(
+                160f,
+                new BlendSpace.Axis("Speed", 0f, 600f, 4, false, false, BlendSpace.Smoothing.NONE).snap(160f),
+                EPS);
     }
 
     @Test

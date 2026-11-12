@@ -18,6 +18,7 @@ public final class AnimPhysAngularLimit {
 
     @Nullable
     AnimPhysBody bodyA;
+
     @Nullable
     AnimPhysBody bodyB;
 
@@ -30,8 +31,13 @@ public final class AnimPhysAngularLimit {
 
     private final Vector3f scratch = new Vector3f();
 
-    void set(@Nullable AnimPhysBody a, @Nullable AnimPhysBody b, Vector3f simSpaceAxis,
-             float spin, float minTorque, float maxTorque) {
+    void set(
+            @Nullable AnimPhysBody a,
+            @Nullable AnimPhysBody b,
+            Vector3f simSpaceAxis,
+            float spin,
+            float minTorque,
+            float maxTorque) {
         bodyA = a;
         bodyB = b;
         axis.set(simSpaceAxis);

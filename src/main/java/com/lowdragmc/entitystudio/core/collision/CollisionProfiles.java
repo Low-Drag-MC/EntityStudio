@@ -1,14 +1,5 @@
 package com.lowdragmc.entitystudio.core.collision;
 
-import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-
 import static com.lowdragmc.entitystudio.core.collision.ChannelResponse.BLOCK;
 import static com.lowdragmc.entitystudio.core.collision.ChannelResponse.IGNORE;
 import static com.lowdragmc.entitystudio.core.collision.ChannelResponse.OVERLAP;
@@ -20,6 +11,14 @@ import static com.lowdragmc.entitystudio.core.collision.CollisionChannels.TRIGGE
 import static com.lowdragmc.entitystudio.core.collision.CollisionChannels.VANILLA_AIM_ID;
 import static com.lowdragmc.entitystudio.core.collision.CollisionChannels.VISIBILITY_ID;
 import static com.lowdragmc.entitystudio.core.collision.CollisionChannels.WORLD_ID;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Every collision profile there is</b> — Unreal's {@code UCollisionProfile} (doc 41 §3.3, §3.6).
@@ -70,25 +69,23 @@ public final class CollisionProfiles {
      */
     public static final String RAGDOLL = "es:ragdoll";
 
-    private record Entry(CollisionProfile profile, String source) {
-    }
+    private record Entry(CollisionProfile profile, String source) {}
 
     /**
      * Per id, every source's registration, the latest last; per redirected name, every source's
      * redirect, the same way; and the redirects in effect, derived, because {@link #canonical} is asked
      * on every lookup.
      */
-    private record Snapshot(Map<String, List<Entry>> byId, Map<String, List<Redirection>> redirectsByName,
-                            Map<String, String> redirects) {
-    }
+    private record Snapshot(
+            Map<String, List<Entry>> byId,
+            Map<String, List<Redirection>> redirectsByName,
+            Map<String, String> redirects) {}
 
-    private record Redirection(String to, String source) {
-    }
+    private record Redirection(String to, String source) {}
 
     private static volatile Snapshot snapshot = new Snapshot(Map.of(), Map.of(), Map.of());
 
-    private CollisionProfiles() {
-    }
+    private CollisionProfiles() {}
 
     /** Registers a profile defined in Java. */
     public static void register(CollisionProfile profile) {
@@ -98,8 +95,8 @@ public final class CollisionProfiles {
     /** Registers a profile from {@code source}; the latest registration of an id is the one in effect. */
     public static synchronized void register(CollisionProfile profile, String source) {
         if (profile.id().isEmpty() || CUSTOM.equals(profile.id())) {
-            throw new IllegalArgumentException("a collision profile needs an id, and '" + CUSTOM
-                    + "' is reserved: " + profile);
+            throw new IllegalArgumentException(
+                    "a collision profile needs an id, and '" + CUSTOM + "' is reserved: " + profile);
         }
         Snapshot now = snapshot;
         Map<String, List<Entry>> byId = new LinkedHashMap<>(now.byId);
@@ -255,9 +252,15 @@ public final class CollisionProfiles {
     // ---- the shipped profiles (doc 41 §3.3) ----
 
     /** One row per shipped channel, so a shipped profile never leans on a channel's default. */
-    private static ResponseTable rows(ChannelResponse world, ChannelResponse body, ChannelResponse hurt,
-                                      ChannelResponse attack, ChannelResponse trigger, ChannelResponse physicsBody,
-                                      ChannelResponse visibility, ChannelResponse vanillaAim) {
+    private static ResponseTable rows(
+            ChannelResponse world,
+            ChannelResponse body,
+            ChannelResponse hurt,
+            ChannelResponse attack,
+            ChannelResponse trigger,
+            ChannelResponse physicsBody,
+            ChannelResponse visibility,
+            ChannelResponse vanillaAim) {
         Map<String, ChannelResponse> rows = new LinkedHashMap<>();
         rows.put(WORLD_ID, world);
         rows.put(BODY_ID, body);
@@ -276,35 +279,79 @@ public final class CollisionProfiles {
      */
     public static synchronized void bootstrap() {
         CollisionChannels.bootstrap();
-        register(new CollisionProfile(NO_COLLISION, CollisionEnabled.NO_COLLISION, WORLD_ID,
-                ResponseTable.all(IGNORE), "es.collision.preset.no_collision.tips"));
-        register(new CollisionProfile(OVERLAP_ALL, CollisionEnabled.QUERY_ONLY, TRIGGER_ID,
-                ResponseTable.all(OVERLAP), "es.collision.preset.overlap_all.tips"));
-        register(new CollisionProfile(BLOCK_ALL, CollisionEnabled.QUERY_AND_PHYSICS, WORLD_ID,
-                ResponseTable.all(BLOCK), "es.collision.preset.block_all.tips"));
-        register(new CollisionProfile(BODY, CollisionEnabled.QUERY_ONLY, BODY_ID,
-                rows(BLOCK, BLOCK, IGNORE, OVERLAP, OVERLAP, BLOCK, IGNORE, BLOCK), "es.collision.preset.body.tips"));
-        register(new CollisionProfile(VANILLA_BODY, CollisionEnabled.QUERY_ONLY, BODY_ID,
+        register(new CollisionProfile(
+                NO_COLLISION,
+                CollisionEnabled.NO_COLLISION,
+                WORLD_ID,
+                ResponseTable.all(IGNORE),
+                "es.collision.preset.no_collision.tips"));
+        register(new CollisionProfile(
+                OVERLAP_ALL,
+                CollisionEnabled.QUERY_ONLY,
+                TRIGGER_ID,
+                ResponseTable.all(OVERLAP),
+                "es.collision.preset.overlap_all.tips"));
+        register(new CollisionProfile(
+                BLOCK_ALL,
+                CollisionEnabled.QUERY_AND_PHYSICS,
+                WORLD_ID,
+                ResponseTable.all(BLOCK),
+                "es.collision.preset.block_all.tips"));
+        register(new CollisionProfile(
+                BODY,
+                CollisionEnabled.QUERY_ONLY,
+                BODY_ID,
+                rows(BLOCK, BLOCK, IGNORE, OVERLAP, OVERLAP, BLOCK, IGNORE, BLOCK),
+                "es.collision.preset.body.tips"));
+        register(new CollisionProfile(
+                VANILLA_BODY,
+                CollisionEnabled.QUERY_ONLY,
+                BODY_ID,
                 rows(BLOCK, BLOCK, IGNORE, OVERLAP, OVERLAP, BLOCK, IGNORE, BLOCK),
                 "es.collision.preset.vanilla_body.tips"));
-        register(new CollisionProfile(HURT_BOX, CollisionEnabled.QUERY_ONLY, HURT_ID,
+        register(new CollisionProfile(
+                HURT_BOX,
+                CollisionEnabled.QUERY_ONLY,
+                HURT_ID,
                 rows(IGNORE, IGNORE, IGNORE, OVERLAP, IGNORE, IGNORE, IGNORE, BLOCK),
                 "es.collision.preset.hurt_box.tips"));
-        register(new CollisionProfile(SHIELD, CollisionEnabled.QUERY_ONLY, HURT_ID,
-                rows(IGNORE, IGNORE, IGNORE, BLOCK, IGNORE, IGNORE, IGNORE, BLOCK), "es.collision.preset.shield.tips"));
+        register(new CollisionProfile(
+                SHIELD,
+                CollisionEnabled.QUERY_ONLY,
+                HURT_ID,
+                rows(IGNORE, IGNORE, IGNORE, BLOCK, IGNORE, IGNORE, IGNORE, BLOCK),
+                "es.collision.preset.shield.tips"));
         // a crate stops a blade swung as itself, as one met by the attack channel does (doc 56 §19.4 #2)
-        register(new CollisionProfile(ATTACK_VOLUME, CollisionEnabled.NO_COLLISION, ATTACK_ID,
+        register(new CollisionProfile(
+                ATTACK_VOLUME,
+                CollisionEnabled.NO_COLLISION,
+                ATTACK_ID,
                 rows(IGNORE, OVERLAP, OVERLAP, IGNORE, OVERLAP, BLOCK, IGNORE, IGNORE),
                 "es.collision.preset.attack_volume.tips"));
-        register(new CollisionProfile(TRIGGER, CollisionEnabled.QUERY_ONLY, TRIGGER_ID,
+        register(new CollisionProfile(
+                TRIGGER,
+                CollisionEnabled.QUERY_ONLY,
+                TRIGGER_ID,
                 rows(IGNORE, OVERLAP, IGNORE, OVERLAP, IGNORE, OVERLAP, IGNORE, IGNORE),
                 "es.collision.preset.trigger.tips"));
-        register(new CollisionProfile(WORLD, CollisionEnabled.QUERY_ONLY, WORLD_ID,
-                rows(BLOCK, BLOCK, IGNORE, BLOCK, IGNORE, BLOCK, BLOCK, BLOCK), "es.collision.preset.world.tips"));
-        register(new CollisionProfile(PHYSICS_ACTOR, CollisionEnabled.QUERY_AND_PHYSICS, PHYSICS_BODY_ID,
-                rows(BLOCK, BLOCK, BLOCK, BLOCK, BLOCK, BLOCK, BLOCK, IGNORE), "es.collision.preset.physics_actor.tips"));
+        register(new CollisionProfile(
+                WORLD,
+                CollisionEnabled.QUERY_ONLY,
+                WORLD_ID,
+                rows(BLOCK, BLOCK, IGNORE, BLOCK, IGNORE, BLOCK, BLOCK, BLOCK),
+                "es.collision.preset.world.tips"));
+        register(new CollisionProfile(
+                PHYSICS_ACTOR,
+                CollisionEnabled.QUERY_AND_PHYSICS,
+                PHYSICS_BODY_ID,
+                rows(BLOCK, BLOCK, BLOCK, BLOCK, BLOCK, BLOCK, BLOCK, IGNORE),
+                "es.collision.preset.physics_actor.tips"));
         // Unreal's Ragdoll: a Physics Actor that the bodies of pawns walk through and sight passes
-        register(new CollisionProfile(RAGDOLL, CollisionEnabled.QUERY_AND_PHYSICS, PHYSICS_BODY_ID,
-                rows(BLOCK, IGNORE, BLOCK, BLOCK, BLOCK, BLOCK, IGNORE, IGNORE), "es.collision.preset.ragdoll.tips"));
+        register(new CollisionProfile(
+                RAGDOLL,
+                CollisionEnabled.QUERY_AND_PHYSICS,
+                PHYSICS_BODY_ID,
+                rows(BLOCK, IGNORE, BLOCK, BLOCK, BLOCK, BLOCK, IGNORE, IGNORE),
+                "es.collision.preset.ragdoll.tips"));
     }
 }

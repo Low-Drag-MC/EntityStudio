@@ -3,6 +3,13 @@ package com.lowdragmc.entitystudio.runtime.navigation.bench;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
@@ -12,14 +19,6 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.AABB;
-
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.function.Supplier;
 
 /**
  * <b>Blocks changed round the crowd during a run</b>, for the bench's churn runs (doc 50 §5.16.10): what a world does to
@@ -37,20 +36,24 @@ import java.util.function.Supplier;
  */
 final class NavBenchChanges {
 
-    enum Kind { PISTON, DOOR, WATER, MASS }
-
-    private record Site(Kind kind, BlockPos at, List<BlockPos> blocks, int phase) {
+    enum Kind {
+        PISTON,
+        DOOR,
+        WATER,
+        MASS
     }
+
+    private record Site(Kind kind, BlockPos at, List<BlockPos> blocks, int phase) {}
 
     /** A probe's change, waiting for its section to be published at least as new as the change. */
-    private record Waiting(long key, long stamped, long since, boolean measured) {
-    }
+    private record Waiting(long key, long stamped, long since, boolean measured) {}
 
     private static final int PROBES = 16;
     private static final int PROBE_PERIOD = 40;
     private static final int PROBE_HELD = 20;
     /** How near a site a probe is not set, blocks: past the sections a site's changes touch. */
     private static final int PROBE_CLEAR = 32;
+
     private static final int GIVE_UP = 400;
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 
@@ -60,6 +63,7 @@ final class NavBenchChanges {
     private final Supplier<BlockPos> probeSpot;
     /** Everything changed, and what it was. */
     private final Map<BlockPos, BlockState> before = new LinkedHashMap<>();
+
     private final List<BlockPos> probesUp = new ArrayList<>();
     private final List<Waiting> waiting = new ArrayList<>();
     private final LongArrayList latencies = new LongArrayList();
@@ -220,7 +224,9 @@ final class NavBenchChanges {
             case DOOR -> {
                 if (t % 10 == 0) {
                     boolean open = (t / 10) % 2 == 1;
-                    BlockState lower = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER)
+                    BlockState lower = Blocks.OAK_DOOR
+                            .defaultBlockState()
+                            .setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER)
                             .setValue(DoorBlock.OPEN, open);
                     set(site.blocks.get(0), lower, FLAGS);
                     set(site.blocks.get(1), lower.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER), FLAGS);
@@ -259,6 +265,7 @@ final class NavBenchChanges {
         for (BlockPos pos : blocks) {
             box = box.minmax(new AABB(pos));
         }
-        return !level.getEntitiesOfClass(LivingEntity.class, box, LivingEntity::isAlive).isEmpty();
+        return !level.getEntitiesOfClass(LivingEntity.class, box, LivingEntity::isAlive)
+                .isEmpty();
     }
 }

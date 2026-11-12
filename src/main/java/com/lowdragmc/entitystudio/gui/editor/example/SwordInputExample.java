@@ -1,72 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
-import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
-import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
-import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
-import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
-import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
-import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
-import com.lowdragmc.entitystudio.runtime.input.InputBinding;
-import com.lowdragmc.entitystudio.runtime.input.InputCodecs;
-import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
-import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
-import com.lowdragmc.entitystudio.runtime.input.InputValueType;
-import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
-import com.lowdragmc.entitystudio.runtime.input.KeySpec;
-import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
-import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
-import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.script.EsAnimVariableNodes;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
-import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
-import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
-import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
-import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
-import com.lowdragmc.entitystudio.core.warp.DistanceCondition;
-import com.lowdragmc.entitystudio.core.warp.OffsetDirection;
-import com.lowdragmc.entitystudio.core.warp.SwitchOffEffect;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
-import com.lowdragmc.entitystudio.runtime.script.EventParams;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.convert.ParseNumberNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.convert.ToIntNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.convert.ToStringNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.SequenceNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoBlocks;
-import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.NearestEntityNode;
-import com.lowdragmc.kilagraph.graph.core.PortIds;
-import com.lowdragmc.kilagraph.blueprint.nodes.flow.SelectNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.logic.AndNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.logic.NotNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.logic.OrNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.math.MaxNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.math.SubtractNode;
-import com.lowdragmc.lowdraglib2.Platform;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-import org.joml.Vector3f;
-
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DAMAGE_WINDOW;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
 import static com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample.ARMED;
@@ -86,6 +19,73 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setFilter
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
+import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.warp.DistanceCondition;
+import com.lowdragmc.entitystudio.core.warp.OffsetDirection;
+import com.lowdragmc.entitystudio.core.warp.SwitchOffEffect;
+import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
+import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
+import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
+import com.lowdragmc.entitystudio.runtime.input.InputBinding;
+import com.lowdragmc.entitystudio.runtime.input.InputCodecs;
+import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
+import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
+import com.lowdragmc.entitystudio.runtime.input.InputValueType;
+import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
+import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
+import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.script.EsAnimVariableNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.EventParams;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
+import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.convert.ParseNumberNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.convert.ToIntNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.convert.ToStringNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SequenceNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.flow.SelectNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.logic.AndNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.logic.NotNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.logic.OrNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.MaxNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.SubtractNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoBlocks;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.NearestEntityNode;
+import com.lowdragmc.kilagraph.graph.core.PortIds;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 /**
  * <b>What the keys mean on a character with a sword</b> — {@link InputExample}'s shape, with the
@@ -178,8 +178,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  */
 public final class SwordInputExample {
 
-    private SwordInputExample() {
-    }
+    private SwordInputExample() {}
 
     /**
      * The montages the script plays, from {@link SwordCharacterExample#install}.
@@ -190,9 +189,15 @@ public final class SwordInputExample {
      *
      * @param finisherWindow seconds into the first light stage from which the finisher may start
      */
-    public record Montages(String draw, String sheathe, String light, int lightStages,
-                           @Nullable String heavy, boolean finisher, float finisherWindow, String dodge) {
-    }
+    public record Montages(
+            String draw,
+            String sheathe,
+            String light,
+            int lightStages,
+            @Nullable String heavy,
+            boolean finisher,
+            float finisherWindow,
+            String dodge) {}
 
     /**
      * What {@link #build} produced.
@@ -202,10 +207,14 @@ public final class SwordInputExample {
      * @param combatContextRef the mouse buttons and the combat keys, live in third person only —
      *                         see {@link #combat}
      */
-    public record Built(String contextRef, String combatContextRef, String scriptRef,
-                        String drawActionRef, String attackActionRef,
-                        @Nullable String heavyActionRef, String dodgeActionRef) {
-    }
+    public record Built(
+            String contextRef,
+            String combatContextRef,
+            String scriptRef,
+            String drawActionRef,
+            String attackActionRef,
+            @Nullable String heavyActionRef,
+            String dodgeActionRef) {}
 
     /**
      * Seconds the knock-up arc lasts.
@@ -236,6 +245,7 @@ public final class SwordInputExample {
     public static final String RPC_HEAVY = "heavy";
     /** The heavy's finisher <b>queued</b> on the montage already playing, rather than played anew. */
     public static final String RPC_HEAVY_NEXT = "heavy_next";
+
     public static final String RPC_DODGE = "dodge";
     static final String KEY = "key";
     static final String SECTION = "section";
@@ -254,6 +264,7 @@ public final class SwordInputExample {
      * script, not in the input layer (doc 24 §4.17).
      */
     public static final String ATTACK_BUFFER_VAR = "attackBuffer";
+
     public static final float ATTACK_BUFFER_SECONDS = 0.2f;
     /**
      * How long a cancelled montage takes to go away — the blend-out a <b>cut</b> uses, not the
@@ -295,12 +306,10 @@ public final class SwordInputExample {
         String attack = action(name + "Attack");
         String heavy = montages.heavy() == null ? null : action(name + "Heavy");
         String dodge = action(name + "Dodge");
-        String context = writeAsset(InputContextResource.INSTANCE, name + "Controls",
-                controls());
-        String combat = writeAsset(InputContextResource.INSTANCE, name + "Combat",
-                combat(draw, attack, heavy, dodge));
-        String script = writeAsset(ScriptResource.INSTANCE, name + "Input",
-                buildScript(draw, attack, heavy, dodge, montages));
+        String context = writeAsset(InputContextResource.INSTANCE, name + "Controls", controls());
+        String combat = writeAsset(InputContextResource.INSTANCE, name + "Combat", combat(draw, attack, heavy, dodge));
+        String script =
+                writeAsset(ScriptResource.INSTANCE, name + "Input", buildScript(draw, attack, heavy, dodge, montages));
         return new Built(context, combat, script, draw, attack, heavy, dodge);
     }
 
@@ -315,10 +324,11 @@ public final class SwordInputExample {
      * context, because they are only meaningful in one perspective — {@link #combat}.
      */
     private static InputContextDef controls() {
-        InputContextDef context = InputCodecs.readContext(InputCodecs.writeContext(
-                BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS)));
+        InputContextDef context = InputCodecs.readContext(
+                InputCodecs.writeContext(BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS)));
         context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_X), new InputMappingDef(BuiltinInputs.LOOK)));
-        context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_Y),
+        context.bind(new InputBinding(
+                KeySpec.axis(KeyCatalogue.MOUSE_Y),
                 new InputMappingDef(BuiltinInputs.LOOK).modifier(InputExample.swizzleForLook())));
         return context;
     }
@@ -354,9 +364,13 @@ public final class SwordInputExample {
                 .perspective(PerspectiveFilter.THIRD_PERSON)
                 // the left button is the light attack, the right one the heavy: everything vanilla
                 // would do with either has to go, including the empty swing and the arm with it
-                .suppressing(VanillaInteraction.BREAK_BLOCK, VanillaInteraction.ATTACK_ENTITY,
-                        VanillaInteraction.SWING_AT_NOTHING, VanillaInteraction.USE_BLOCK,
-                        VanillaInteraction.INTERACT_ENTITY, VanillaInteraction.USE_ITEM);
+                .suppressing(
+                        VanillaInteraction.BREAK_BLOCK,
+                        VanillaInteraction.ATTACK_ENTITY,
+                        VanillaInteraction.SWING_AT_NOTHING,
+                        VanillaInteraction.USE_BLOCK,
+                        VanillaInteraction.INTERACT_ENTITY,
+                        VanillaInteraction.USE_ITEM);
         // plain presses: the graph listens to Started, which a key raises once per press
         context.bind(new InputBinding(KeySpec.raw(DRAW_KEY), new InputMappingDef(draw)));
         context.bind(new InputBinding(KeySpec.raw(ATTACK_KEY), new InputMappingDef(attack)));
@@ -371,11 +385,10 @@ public final class SwordInputExample {
     // ---- the script ----
 
     /** The pure readers the combat blocks share: is a light stage playing, where the playhead is, and which stage. */
-    private record LightState(NodeModel playing, NodeModel position, NodeModel stage) {
-    }
+    private record LightState(NodeModel playing, NodeModel position, NodeModel stage) {}
 
-    private static CompoundTag buildScript(String draw, String attack, @Nullable String heavy, String dodge,
-                                           Montages montages) {
+    private static CompoundTag buildScript(
+            String draw, String attack, @Nullable String heavy, String dodge, Montages montages) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
@@ -402,15 +415,15 @@ public final class SwordInputExample {
         wire(model, recovering, "falseExec", setMove, "trigger");
         InputExample.inputEvent(model, BuiltinInputs.JUMP, 180, CharacterIntentBlock.JUMP);
         InputExample.inputEvent(model, BuiltinInputs.SPRINT, 360, CharacterIntentBlock.SPRINT);
-        InputExample.inputEvent(model, BuiltinInputs.SNEAK, 540, CharacterIntentBlock.CROUCH,
-                CharacterIntentBlock.DESCEND);
+        InputExample.inputEvent(
+                model, BuiltinInputs.SNEAK, 540, CharacterIntentBlock.CROUCH, CharacterIntentBlock.DESCEND);
         NodeModel look = InputExample.event(model, BuiltinInputs.LOOK, 720);
         NodeModel turn = addFunction(model, ControllerComponent.class, "addControlRotation", new Vector2f(320, 720));
         wire(model, look, "triggered", turn, "trigger");
         wire(model, look, "value", turn, "look");
 
-        var buffer = (VariableDeclarationModelBase) model.createVariable(ATTACK_BUFFER_VAR, Float.class, 0f,
-                VariableKind.LOCAL);
+        var buffer = (VariableDeclarationModelBase)
+                model.createVariable(ATTACK_BUFFER_VAR, Float.class, 0f, VariableKind.LOCAL);
 
         // ⚠️ Before any block that calls one — see declareRpcs
         Map<String, NodeModel> rpcs = declareRpcs(model, montages);
@@ -435,7 +448,9 @@ public final class SwordInputExample {
         // ⚠️ The knock-up is an ASSET the script names, not a node's pins: it is KnockUpExample's
         // drawing, shortened to the beat a combo needs — long enough to be one, short enough that
         // the victim is staggered rather than removed.
-        String knockUp = CharacterExample.writeAsset(MoveGraphResource.INSTANCE, "SwordKnockUp",
+        String knockUp = CharacterExample.writeAsset(
+                MoveGraphResource.INSTANCE,
+                "SwordKnockUp",
                 MoveGraphResource.INSTANCE.serializeGraphResource(
                         KnockUpExample.graph().duration(KNOCK_UP_SECONDS).graph()));
         notifyBlock(model, montages, light, buffer, knockUp, y);
@@ -446,20 +461,30 @@ public final class SwordInputExample {
 
     // ---- the four keys ----
 
-    private static void drawBlock(CustomGraphModelImpl model, String action, Montages montages,
-                                  NodeModel anyPlaying, NodeModel armed, float y) {
+    private static void drawBlock(
+            CustomGraphModelImpl model,
+            String action,
+            Montages montages,
+            NodeModel anyPlaying,
+            NodeModel armed,
+            float y) {
         NodeModel pressed = InputExample.event(model, action, y);
         // R sheathes out of a recovery too — see blockedGate
-        NodeModel busy = branch(model, pressed, "started",
-                blockedGate(model, anyPlaying, 0, y + 220), "out", 320, y);
+        NodeModel busy = branch(model, pressed, "started", blockedGate(model, anyPlaying, 0, y + 220), "out", 320, y);
         NodeModel isArmed = branch(model, busy, "falseExec", armed, "value", 560, y);
         sheatheChain(model, isArmed, "trueExec", montages, 820, y);
         drawChain(model, isArmed, "falseExec", montages, 820, y + 260);
     }
 
-    private static void attackBlock(CustomGraphModelImpl model, String action, Montages montages,
-                                    NodeModel anyPlaying, NodeModel armed, LightState light,
-                                    VariableDeclarationModelBase buffer, float y) {
+    private static void attackBlock(
+            CustomGraphModelImpl model,
+            String action,
+            Montages montages,
+            NodeModel anyPlaying,
+            NodeModel armed,
+            LightState light,
+            VariableDeclarationModelBase buffer,
+            float y) {
         NodeModel pressed = InputExample.event(model, action, y);
         // ⚠️⚠️ "Busy" is not "something is playing" any more: it is "something is playing that is not
         // willing to be cut short". A heavy past its swing, or a dodge past its travel, opens a
@@ -469,8 +494,7 @@ public final class SwordInputExample {
         // ⚠️ The light chain's stages deliberately have no such window (SwordCharacterExample), so a
         // press inside a stage still falls through to the combo path below rather than restarting the
         // chain — that distinction is the whole reason the window is named rather than a flag.
-        NodeModel busy = branch(model, pressed, "started",
-                blockedGate(model, anyPlaying, 0, y + 220), "out", 320, y);
+        NodeModel busy = branch(model, pressed, "started", blockedGate(model, anyPlaying, 0, y + 220), "out", 320, y);
         // nothing in the way: the first stage — aimed at whatever is near — or the draw
         NodeModel isArmed = branch(model, busy, "falseExec", armed, "value", 560, y);
         NodeModel aimed = aim(model, isArmed, "trueExec", 820, y);
@@ -554,22 +578,22 @@ public final class SwordInputExample {
         // 2: something is near — it is the target, followed, the lunge stopping short of it; and
         // let go of if it gets away
         NodeModel near = branch(model, sequence, PortIds.out(2), nearest, "found", x + 260, y + 130);
-        NodeModel add = addFunction(model, MotionWarpingComponent.class, "addOrUpdateWarpTargetFromEntity",
-                new Vector2f(x + 520, y + 130));
+        NodeModel add = addFunction(
+                model, MotionWarpingComponent.class, "addOrUpdateWarpTargetFromEntity", new Vector2f(x + 520, y + 130));
         setInputConstant(add, "name", WARP_TARGET);
         setInputConstant(add, "follow", true);
         setInputConstant(add, "direction", OffsetDirection.TARGET_TO_OWNER);
         setInputConstant(add, "offset", new Vector3f(LUNGE_STOP_SHORT, 0f, 0f));
         wire(model, nearest, "out", add, "entity");
         wire(model, near, "trueExec", add, "trigger");
-        NodeModel tooFar = addFunction(model, MotionWarpings.class, "createSwitchOffDistanceCondition",
-                new Vector2f(x + 520, y + 420));
+        NodeModel tooFar = addFunction(
+                model, MotionWarpings.class, "createSwitchOffDistanceCondition", new Vector2f(x + 520, y + 420));
         setInputConstant(tooFar, "effect", SwitchOffEffect.CANCEL_WARPING);
         setInputConstant(tooFar, "operator", DistanceCondition.Op.GREATER_THAN);
         setInputConstant(tooFar, "axes", DistanceCondition.Axes.IGNORE_VERTICAL);
         setInputConstant(tooFar, "distance", LUNGE_GIVE_UP);
-        NodeModel giveUp = addFunction(model, MotionWarpingComponent.class, "addSwitchOffCondition",
-                new Vector2f(x + 860, y + 130));
+        NodeModel giveUp = addFunction(
+                model, MotionWarpingComponent.class, "addSwitchOffCondition", new Vector2f(x + 860, y + 130));
         setInputConstant(giveUp, "targetName", WARP_TARGET);
         wire(model, tooFar, MemberNodes.RESULT, giveUp, "condition");
         wire(model, add, "next", giveUp, "trigger");
@@ -584,8 +608,14 @@ public final class SwordInputExample {
      * window that opens on a press already buffered. One subgraph, so the two cannot drift — the
      * second one is the whole reason a press slightly too early still reads as a combo.
      */
-    private static void advanceLightChain(CustomGraphModelImpl model, Montages montages, LightState light,
-                                          NodeModel from, String port, float x, float y) {
+    private static void advanceLightChain(
+            CustomGraphModelImpl model,
+            Montages montages,
+            LightState light,
+            NodeModel from,
+            String port,
+            float x,
+            float y) {
         // the next stage's name: the current section's number, plus one
         NodeModel plusOne = addNode(model, AddNode.class, new Vector2f(x - 580, y + 280));
         wire(model, light.stage(), "out", plusOne, "in1");
@@ -615,8 +645,8 @@ public final class SwordInputExample {
      * <p>⚠️ Through an {@code Add} of the number and zero: a {@code Set Variable}'s value port is
      * defined from the variable's own type and carries <b>no inline constant</b>.
      */
-    private static NodeModel setBuffer(CustomGraphModelImpl model, NodeModel from, String port, float seconds,
-                                       float x, float y) {
+    private static NodeModel setBuffer(
+            CustomGraphModelImpl model, NodeModel from, String port, float seconds, float x, float y) {
         NodeModel literal = addNode(model, AddNode.class, new Vector2f(x, y + 120));
         setInputConstant(literal, "in1", seconds);
         setInputConstant(literal, "in2", 0f);
@@ -649,8 +679,14 @@ public final class SwordInputExample {
         wire(model, tick, "next", set, "trigger");
     }
 
-    private static void heavyBlock(CustomGraphModelImpl model, String action, Montages montages,
-                                   NodeModel anyPlaying, NodeModel armed, LightState light, float y) {
+    private static void heavyBlock(
+            CustomGraphModelImpl model,
+            String action,
+            Montages montages,
+            NodeModel anyPlaying,
+            NodeModel armed,
+            LightState light,
+            float y) {
         NodeModel pressed = InputExample.event(model, action, y);
         // ⚠️⚠️ The heavy's gate is the shared one with ONE exception, and the exception has to be exactly
         // as narrow as the path it protects: while the HEAVY ITSELF is playing AND its combo window is
@@ -666,8 +702,8 @@ public final class SwordInputExample {
         // draw all cut in there. A set with no finisher had no queue path at all, so its heavy key was
         // inert for the whole window. Found in review, not in play, because "nothing happened" is what a
         // recovery looks like anyway.
-        NodeModel heavyRecovering = InputExample.montageFunction(model, "montageIsPlaying", montages.heavy(), 0,
-                y + 320);
+        NodeModel heavyRecovering =
+                InputExample.montageFunction(model, "montageIsPlaying", montages.heavy(), 0, y + 320);
         NodeModel notCancelable = addNode(model, NotNode.class, new Vector2f(160, y + 240));
         wire(model, cancelable(model, 0, y + 240), MemberNodes.RESULT, notCancelable, "in");
         NodeModel blocked = addNode(model, AndNode.class, new Vector2f(480, y + 220));
@@ -735,8 +771,8 @@ public final class SwordInputExample {
         // matched the two poses. Queueing also cancels the automatic blend-out — the montage re-reads
         // the link every sub-step — so the heavy that would have ended simply carries on.
         float qy = cy + 500;
-        NodeModel heavyPlaying = InputExample.montageFunction(model, "montageIsPlaying",
-                montages.heavy(), -320, qy + 80);
+        NodeModel heavyPlaying =
+                InputExample.montageFunction(model, "montageIsPlaying", montages.heavy(), -320, qy + 80);
         NodeModel canQueue = addNode(model, AndNode.class, new Vector2f(0, qy + 80));
         wire(model, heavyPlaying, MemberNodes.RESULT, canQueue, "in1");
         wire(model, comboWindowOpen(model, -320, qy + 200), MemberNodes.RESULT, canQueue, "in2");
@@ -754,12 +790,16 @@ public final class SwordInputExample {
         setInputConstant(askLink, EventParams.portId(0), FINISHER_SECTION);
     }
 
-    private static void dodgeBlock(CustomGraphModelImpl model, String action, Montages montages,
-                                   NodeModel anyPlaying, NodeModel armed, float y) {
+    private static void dodgeBlock(
+            CustomGraphModelImpl model,
+            String action,
+            Montages montages,
+            NodeModel anyPlaying,
+            NodeModel armed,
+            float y) {
         NodeModel pressed = InputExample.event(model, action, y);
         // and V rolls out of one, which is what a dodge is for — see blockedGate
-        NodeModel busy = branch(model, pressed, "started",
-                blockedGate(model, anyPlaying, 0, y + 220), "out", 320, y);
+        NodeModel busy = branch(model, pressed, "started", blockedGate(model, anyPlaying, 0, y + 220), "out", 320, y);
         NodeModel isArmed = branch(model, busy, "falseExec", armed, "value", 560, y);
         // forward while a direction is held, the back-flip standing still
         NodeModel moveValue = addNode(model, EsInputNodes.GetActionValue.class, new Vector2f(320, y + 200));
@@ -783,8 +823,8 @@ public final class SwordInputExample {
 
     // ---- the server ----
 
-    private static void serverBlock(CustomGraphModelImpl model, Map<String, NodeModel> entries, Montages montages,
-                                    float y) {
+    private static void serverBlock(
+            CustomGraphModelImpl model, Map<String, NodeModel> entries, Montages montages, float y) {
         // ⚠️ The entries were made by declareRpcs, before anything called them; this lays them out
         // and reads their declared pins — p0 the key, p1 the section, p2 (light only) the jump flag.
         // draw / sheathe: play under the client's key, and record the state the client predicted
@@ -811,7 +851,8 @@ public final class SwordInputExample {
         wire(model, lightRequest, EventParams.portId(1), jump, "sectionName");
         wire(model, which, "trueExec", jump, "trigger");
         // ⚠️ Aimed here too, by the server's own search: what the client's pick, riding its requests, is held to
-        // (MotionWarpingIntentBlock.hold) — the same thing goes the client's way, one too far from the server's goes the
+        // (MotionWarpingIntentBlock.hold) — the same thing goes the client's way, one too far from the server's goes
+        // the
         // server's, and one the server did not find is taken only on a body the server has where the client says.
         // The snow sword's moves look on the steering client alone instead (ComboGraphs.aimFunction, doc 54 §10).
         NodeModel aimed = aim(model, which, "falseExec", 760, y + 200);
@@ -834,8 +875,8 @@ public final class SwordInputExample {
                 // this entry declares the section alone.
                 y += 300;
                 NodeModel nextRequest = place(entries.get(RPC_HEAVY_NEXT), 0, y);
-                NodeModel serveLink = InputExample.montageFunction(model, "montageSetNextSection",
-                        montages.heavy(), 620, y);
+                NodeModel serveLink =
+                        InputExample.montageFunction(model, "montageSetNextSection", montages.heavy(), 620, y);
                 setInputConstant(serveLink, "sectionNameToChange", HEAVY_SECTION);
                 wire(model, nextRequest, EventParams.portId(0), serveLink, "nextSection");
                 wire(model, nextRequest, "next", serveLink, "trigger");
@@ -857,8 +898,13 @@ public final class SwordInputExample {
 
     // ---- what the montages say back, on every copy ----
 
-    private static void notifyBlock(CustomGraphModelImpl model, Montages montages, LightState light,
-                                    VariableDeclarationModelBase buffer, String knockUp, float y) {
+    private static void notifyBlock(
+            CustomGraphModelImpl model,
+            Montages montages,
+            LightState light,
+            VariableDeclarationModelBase buffer,
+            String knockUp,
+            float y) {
         // ---- the combo window opening spends a press that was too early ----
         //
         // On Tag Changed fires on the open AND the close (with `held` telling them apart), and on
@@ -882,8 +928,7 @@ public final class SwordInputExample {
         NodeModel cancelOpened = branch(model, cancelChanged, "next", cancelChanged, "held", 0, y + 1200);
         // only on the driving copy: a notify fires on every copy, and the server replays what the
         // request below asks for — see spendBuffer's note
-        NodeModel driving = addFunction(model, ScriptContext.class, "isLocallyControlled",
-                new Vector2f(320, y + 1400));
+        NodeModel driving = addFunction(model, ScriptContext.class, "isLocallyControlled", new Vector2f(320, y + 1400));
         NodeModel mine = branch(model, cancelOpened, "trueExec", driving, MemberNodes.RESULT, 560, y + 1200);
         var buffered = model.createVariableNode(buffer, new Vector2f(560, y + 1400), null, null);
         NodeModel waiting = addNode(model, GreaterThanNode.class, new Vector2f(800, y + 1400));
@@ -891,8 +936,7 @@ public final class SwordInputExample {
         setInputConstant(waiting, "b", 0f);
         NodeModel cutIn = branch(model, mine, "trueExec", waiting, "out", 1040, y + 1200);
         NodeModel spent = setBuffer(model, cutIn, "trueExec", 0f, 1280, y + 1200);
-        NodeModel firstStage = InputExample.playMontage(model,
-                montages.light(), 1560, y + 1200);
+        NodeModel firstStage = InputExample.playMontage(model, montages.light(), 1560, y + 1200);
         setInputConstant(firstStage, "startingSection", "1");
         wire(model, spent, "next", firstStage, "trigger");
         // the same request the first stage makes when a key starts it — the key it was predicted
@@ -940,22 +984,25 @@ public final class SwordInputExample {
         // ⚠️ The server's alone, with no branch for it: Queue Layered Move is authority-only here (stricter than
         // Unreal's, which any end may call), since a layered move a client started on its own is one the next
         // correction removes — a client hearing its own copy of the hit skips it, and the victim does not twitch.
-        NodeModel hit = addEvent(model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_HIT, new Vector2f(0, y + 800));
+        NodeModel hit =
+                addEvent(model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_HIT, new Vector2f(0, y + 800));
         setFilter(hit, "window", DAMAGE_WINDOW);
-        NodeModel height = addFunction(model, CombatLibrary.class, "getHitSetByCallerMagnitude",
-                new Vector2f(320, y + 1000));
+        NodeModel height =
+                addFunction(model, CombatLibrary.class, "getHitSetByCallerMagnitude", new Vector2f(320, y + 1000));
         setInputConstant(height, "dataTag", CharacterExample.LAUNCH_TAG.name());
         // ⚠️⚠️ And nothing is queued at all on a stage that carries no height. Letting the move run
         // and stay silent is NOT the same: a queued move drives the body for its duration, so every
         // mob a light swing touched would be taken away from vanilla — no knockback, no AI — for a
         // second, with nothing on screen to say why.
-        NodeModel launches = addNode(model,
+        NodeModel launches = addNode(
+                model,
                 com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode.class,
                 new Vector2f(500, y + 1000));
         wire(model, height, MemberNodes.RESULT, launches, "a");
         setInputConstant(launches, "b", 0f);
         NodeModel lifts = branch(model, hit, "next", launches, "out", 700, y + 800);
-        NodeModel throwUp = addFunction(model, MovementComponent.class, "queueLayeredMove", new Vector2f(1000, y + 800));
+        NodeModel throwUp =
+                addFunction(model, MovementComponent.class, "queueLayeredMove", new Vector2f(1000, y + 800));
         // ⚠️ The move first: naming it is what gives this node its height pin.
         setOption(throwUp, "move", knockUp);
         wire(model, lifts, "trueExec", throwUp, "trigger");
@@ -966,8 +1013,14 @@ public final class SwordInputExample {
     // ---- pieces ----
 
     /** A branch entered from {@code from.port}, deciding on {@code cond.condPort}. */
-    private static NodeModel branch(CustomGraphModelImpl model, NodeModel from, String port,
-                                    NodeModel cond, String condPort, float x, float y) {
+    private static NodeModel branch(
+            CustomGraphModelImpl model,
+            NodeModel from,
+            String port,
+            NodeModel cond,
+            String condPort,
+            float x,
+            float y) {
         NodeModel node = addNode(model, BranchNode.class, new Vector2f(x, y));
         wire(model, from, port, node, "in");
         wire(model, cond, condPort, node, "cond");
@@ -1010,8 +1063,7 @@ public final class SwordInputExample {
      * could guess. A window that says "cut me" says it to everyone; <i>what</i> may cut in is still the
      * graph's to decide, and the graph's answer here is "whatever the player pressed".
      */
-    private static NodeModel blockedGate(CustomGraphModelImpl model, NodeModel anyPlaying,
-                                         float x, float y) {
+    private static NodeModel blockedGate(CustomGraphModelImpl model, NodeModel anyPlaying, float x, float y) {
         NodeModel cancelable = cancelable(model, x, y + 200);
         NodeModel free = addNode(model, NotNode.class, new Vector2f(x + 160, y + 200));
         wire(model, cancelable, MemberNodes.RESULT, free, "in");
@@ -1030,8 +1082,8 @@ public final class SwordInputExample {
     }
 
     /** {@code Set Anim Variable(Armed = value)}, appended to the chain. */
-    private static NodeModel setArmed(CustomGraphModelImpl model, NodeModel from, String port, boolean value,
-                                      float x, float y) {
+    private static NodeModel setArmed(
+            CustomGraphModelImpl model, NodeModel from, String port, boolean value, float x, float y) {
         NodeModel node = addNode(model, EsAnimVariableNodes.SetAnimVariable.class, new Vector2f(x, y));
         setInputConstant(node, EsAnimVariableNodes.VAR_PIN, ARMED);
         setOption(node, EsAnimVariableNodes.TYPE_OPTION, EsAnimVariableNodes.VarKind.BOOL);
@@ -1044,8 +1096,8 @@ public final class SwordInputExample {
     private static LightState lightState(CustomGraphModelImpl model, Montages montages, float x, float y) {
         NodeModel playing = InputExample.montageFunction(model, "montageIsPlaying", montages.light(), x, y);
         NodeModel position = InputExample.montageFunction(model, "montageGetPosition", montages.light(), x, y + 80);
-        NodeModel section = InputExample.montageFunction(model, "montageGetCurrentSection", montages.light(), x,
-                y + 160);
+        NodeModel section =
+                InputExample.montageFunction(model, "montageGetCurrentSection", montages.light(), x, y + 160);
         NodeModel stage = addNode(model, ParseNumberNode.class, new Vector2f(x + 240, y + 80));
         wire(model, section, MemberNodes.RESULT, stage, "in");
         return new LightState(playing, position, stage);
@@ -1064,8 +1116,8 @@ public final class SwordInputExample {
     }
 
     /** Play the draw, note the state, tell the server — from a sheathed body. */
-    private static void drawChain(CustomGraphModelImpl model, NodeModel from, String port, Montages montages,
-                                  float x, float y) {
+    private static void drawChain(
+            CustomGraphModelImpl model, NodeModel from, String port, Montages montages, float x, float y) {
         NodeModel play = InputExample.playMontage(model, montages.draw(), x, y);
         wire(model, from, port, play, "trigger");
         NodeModel played = whenPlayed(model, play, x + 300, y);
@@ -1073,8 +1125,8 @@ public final class SwordInputExample {
         key(model, callServer(model, noted, "next", RPC_DRAW, x + 800, y), play);
     }
 
-    private static void sheatheChain(CustomGraphModelImpl model, NodeModel from, String port, Montages montages,
-                                     float x, float y) {
+    private static void sheatheChain(
+            CustomGraphModelImpl model, NodeModel from, String port, Montages montages, float x, float y) {
         NodeModel play = InputExample.playMontage(model, montages.sheathe(), x, y);
         wire(model, from, port, play, "trigger");
         NodeModel played = whenPlayed(model, play, x + 300, y);
@@ -1087,8 +1139,8 @@ public final class SwordInputExample {
      * declaration, mirrored, so the caller fills them in by position — {@link #key} for the
      * prediction key, a constant or a wire for the rest.
      */
-    private static NodeModel callServer(CustomGraphModelImpl model, NodeModel from, String port, String rpc,
-                                        float x, float y) {
+    private static NodeModel callServer(
+            CustomGraphModelImpl model, NodeModel from, String port, String rpc, float x, float y) {
         NodeModel ask = addNode(model, EsScriptNodes.CallServerRpc.class, new Vector2f(x, y));
         setOption(ask, "name", rpc);
         wire(model, from, port, ask, "trigger");
@@ -1120,8 +1172,8 @@ public final class SwordInputExample {
         Map<String, NodeModel> entries = new LinkedHashMap<>();
         entries.put(RPC_DRAW, entry(model, RPC_DRAW, key()));
         entries.put(RPC_SHEATHE, entry(model, RPC_SHEATHE, key()));
-        entries.put(RPC_LIGHT, entry(model, RPC_LIGHT, key(), section(),
-                new EventParams.Param(JUMP, TypeHandles.BOOL)));
+        entries.put(
+                RPC_LIGHT, entry(model, RPC_LIGHT, key(), section(), new EventParams.Param(JUMP, TypeHandles.BOOL)));
         // ⚠️ Under the same conditions serverBlock lays them out under. Declared unconditionally,
         // the two heavy entries were left at (0,0) on a character with no heavy montage — stacked on
         // top of whatever is there, invisible, and still in the rpc table.
@@ -1161,8 +1213,14 @@ public final class SwordInputExample {
      * would continue the chain <i>itself</i> as well, and a spectator's copy would jump a stage the
      * authority never sent.
      */
-    private static void spendBuffer(CustomGraphModelImpl model, Montages montages, LightState light,
-                                    VariableDeclarationModelBase buffer, NodeModel from, String port, float y) {
+    private static void spendBuffer(
+            CustomGraphModelImpl model,
+            Montages montages,
+            LightState light,
+            VariableDeclarationModelBase buffer,
+            NodeModel from,
+            String port,
+            float y) {
         NodeModel local = addFunction(model, ScriptContext.class, "isLocallyControlled", new Vector2f(320, y + 200));
         NodeModel mine = branch(model, from, port, local, MemberNodes.RESULT, 560, y);
         var left = model.createVariableNode(buffer, new Vector2f(320, y + 320), null, null);

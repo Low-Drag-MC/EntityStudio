@@ -9,14 +9,13 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The editable form of a {@link GameplayTagTable}</b> — what the tag table asset's tab edits:
@@ -44,6 +43,7 @@ public final class TagTableDocument implements IConfigurable, InputAssetContaine
     public static final class Row {
         /** The name, as authored — raw text, as Unreal's row holds an {@code FName}. */
         public String name = "";
+
         public String comment = "";
         /**
          * What {@link #name} was the last time this table was written — {@code ""} for a row that
@@ -80,8 +80,7 @@ public final class TagTableDocument implements IConfigurable, InputAssetContaine
     private final List<Row> rows = new ArrayList<>();
     private final List<RedirectRow> redirects = new ArrayList<>();
 
-    public TagTableDocument() {
-    }
+    public TagTableDocument() {}
 
     public static TagTableDocument of(GameplayTagTable table) {
         TagTableDocument document = new TagTableDocument();
@@ -239,8 +238,8 @@ public final class TagTableDocument implements IConfigurable, InputAssetContaine
 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        ArrayConfiguratorGroup<Row> entries = new ArrayConfiguratorGroup<>("es.tags.table.entries", false,
-                () -> rows, this::entryRow, true);
+        ArrayConfiguratorGroup<Row> entries =
+                new ArrayConfiguratorGroup<>("es.tags.table.entries", false, () -> rows, this::entryRow, true);
         entries.setAddDefault(Row::new);
         entries.setCanAdd(true);
         entries.setCanRemove(true);
@@ -254,8 +253,8 @@ public final class TagTableDocument implements IConfigurable, InputAssetContaine
         entries.removeButton.setId("es_tag_table_remove");
         father.addConfigurators(entries);
 
-        ArrayConfiguratorGroup<RedirectRow> moved = new ArrayConfiguratorGroup<>("es.tags.table.redirects", true,
-                () -> redirects, this::redirectRow, true);
+        ArrayConfiguratorGroup<RedirectRow> moved =
+                new ArrayConfiguratorGroup<>("es.tags.table.redirects", true, () -> redirects, this::redirectRow, true);
         moved.setAddDefault(RedirectRow::new);
         moved.setCanAdd(true);
         moved.setCanRemove(true);
@@ -271,37 +270,42 @@ public final class TagTableDocument implements IConfigurable, InputAssetContaine
 
     private Configurator entryRow(Supplier<Row> get, Consumer<Row> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
-        row.addConfigurators(nameField("es.tags.table.tag", "es.tags.table.tag.tip", NAME_FIELD_ID,
-                () -> get.get().name,
-                text -> {
+        row.addConfigurators(
+                nameField("es.tags.table.tag", "es.tags.table.tag.tip", NAME_FIELD_ID, () -> get.get().name, text -> {
                     get.get().name = text;
                     set.accept(get.get());
                 }));
-        row.addConfigurators(new StringConfigurator("es.tags.table.comment",
-                () -> get.get().comment,
-                text -> {
-                    get.get().comment = text == null ? "" : text;
-                    set.accept(get.get());
-                }, "", true).setTips("es.tags.table.comment.tip"));
+        row.addConfigurators(new StringConfigurator(
+                        "es.tags.table.comment",
+                        () -> get.get().comment,
+                        text -> {
+                            get.get().comment = text == null ? "" : text;
+                            set.accept(get.get());
+                        },
+                        "",
+                        true)
+                .setTips("es.tags.table.comment.tip"));
         return row;
     }
 
     private Configurator redirectRow(Supplier<RedirectRow> get, Consumer<RedirectRow> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
-        row.addConfigurators(nameField("es.tags.table.from", "es.tags.table.from.tip", "es_tag_redirect_from",
-                () -> get.get().from,
-                text -> {
+        row.addConfigurators(nameField(
+                "es.tags.table.from", "es.tags.table.from.tip", "es_tag_redirect_from", () -> get.get().from, text -> {
                     get.get().from = text;
                     set.accept(get.get());
                 }));
         // the only picker on this page: the only field naming a tag that must already exist
-        row.addConfigurators(new GameplayTagConfigurator("es.tags.table.to",
-                () -> get.get().to,
-                name -> {
-                    String spelled = spell(name);
-                    get.get().to = spelled == null ? "" : spelled;
-                    set.accept(get.get());
-                }, true).setTips("es.tags.table.to.tip"));
+        row.addConfigurators(new GameplayTagConfigurator(
+                        "es.tags.table.to",
+                        () -> get.get().to,
+                        name -> {
+                            String spelled = spell(name);
+                            get.get().to = spelled == null ? "" : spelled;
+                            set.accept(get.get());
+                        },
+                        true)
+                .setTips("es.tags.table.to.tip"));
         return row;
     }
 
@@ -309,10 +313,10 @@ public final class TagTableDocument implements IConfigurable, InputAssetContaine
      * A field a tag name is written into. The validator refuses a malformed name at the text field,
      * rather than the setter silently ignoring it.
      */
-    private static StringConfigurator nameField(String name, String tip, String id, Supplier<String> get,
-                                                Consumer<String> set) {
-        StringConfigurator field = new StringConfigurator(name, get,
-                text -> set.accept(text == null ? "" : text), "", true);
+    private static StringConfigurator nameField(
+            String name, String tip, String id, Supplier<String> get, Consumer<String> set) {
+        StringConfigurator field =
+                new StringConfigurator(name, get, text -> set.accept(text == null ? "" : text), "", true);
         field.setTextValidator(TagTableDocument::isTypeable);
         field.setTips(tip);
         // shared by every row of the group — a scenario walks the tree for them all

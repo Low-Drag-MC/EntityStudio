@@ -1,5 +1,13 @@
 package com.lowdragmc.entitystudio.client.debug.builtin;
 
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.BAD;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.lower;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.shortId;
+
 import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
 import com.lowdragmc.entitystudio.client.debug.DebugContext;
 import com.lowdragmc.entitystudio.client.debug.DebugLine;
@@ -16,22 +24,13 @@ import com.lowdragmc.entitystudio.runtime.input.MappingContexts;
 import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
-import net.minecraft.client.resources.language.I18n;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.BAD;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugText.lower;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugText.shortId;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>An input context component's section</b>: whether the context it names is pushed at all, and what each of its
@@ -58,8 +57,7 @@ public final class InputContextDebugger implements ComponentDebugger<InputContex
 
     public static final InputContextDebugger INSTANCE = new InputContextDebugger();
 
-    private InputContextDebugger() {
-    }
+    private InputContextDebugger() {}
 
     @Override
     public String titleKey() {
@@ -92,10 +90,17 @@ public final class InputContextDebugger implements ComponentDebugger<InputContex
      * @param fromGraphs     and by graphs; what is left was pushed by code
      * @param liveNow        whether it is live in the perspective the player looks through now
      */
-    public record Header(String ref, Standing standing, boolean resolved, String owner, int pushed,
-                         int fromComponents, int fromGraphs, int priority, PerspectiveFilter perspective,
-                         boolean liveNow) {
-    }
+    public record Header(
+            String ref,
+            Standing standing,
+            boolean resolved,
+            String owner,
+            int pushed,
+            int fromComponents,
+            int fromGraphs,
+            int priority,
+            PerspectiveFilter perspective,
+            boolean liveNow) {}
 
     /**
      * One binding.
@@ -104,9 +109,14 @@ public final class InputContextDebugger implements ComponentDebugger<InputContex
      *                 is then only what it would bind
      * @param triggers what its instanced triggers say, or empty
      */
-    public record BindingRow(String key, String action, @Nullable BindingStatus status, String maskedByContext,
-                             String maskedByAction, boolean heldOver, String triggers) {
-    }
+    public record BindingRow(
+            String key,
+            String action,
+            @Nullable BindingStatus status,
+            String maskedByContext,
+            String maskedByAction,
+            boolean heldOver,
+            String triggers) {}
 
     @Override
     public void describe(DebugContext<InputContextComponent> context, List<DebugLine> into) {
@@ -129,8 +139,14 @@ public final class InputContextDebugger implements ComponentDebugger<InputContex
             // in the stack — this component's claim or another's: what the runtime made of each binding
             for (ESInputRuntime.BindingView view : runtime.bindingsForDebug()) {
                 if (view.contextRef().equals(ref)) {
-                    rows.add(new BindingRow(key(view.key()), view.actionId(), view.status(),
-                            view.maskedByContext(), view.maskedByAction(), view.heldOver(), view.triggerDebugState()));
+                    rows.add(new BindingRow(
+                            key(view.key()),
+                            view.actionId(),
+                            view.status(),
+                            view.maskedByContext(),
+                            view.maskedByAction(),
+                            view.heldOver(),
+                            view.triggerDebugState()));
                 }
             }
         } else if (def != null) {
@@ -138,7 +154,9 @@ public final class InputContextDebugger implements ComponentDebugger<InputContex
                 rows.add(new BindingRow(key(binding.key()), binding.actionId(), null, "", "", false, ""));
             }
         }
-        lines(header(ref, standing, def, DebugNames.entity(body), pushed, fromComponents, fromGraphs, runtime), rows,
+        lines(
+                header(ref, standing, def, DebugNames.entity(body), pushed, fromComponents, fromGraphs, runtime),
+                rows,
                 into);
     }
 
@@ -207,10 +225,25 @@ public final class InputContextDebugger implements ComponentDebugger<InputContex
         return ESAssets.client().get(ESAssetKinds.INPUT_CONTEXT, ref);
     }
 
-    private static Header header(String ref, Standing standing, @Nullable InputContextDef def, String owner,
-                                 int pushed, int fromComponents, int fromGraphs, ESInputRuntime runtime) {
-        return new Header(ref, standing, def != null, owner, pushed, fromComponents, fromGraphs,
-                def == null ? 0 : def.priority(), def == null ? PerspectiveFilter.ANY : def.perspective(),
+    private static Header header(
+            String ref,
+            Standing standing,
+            @Nullable InputContextDef def,
+            String owner,
+            int pushed,
+            int fromComponents,
+            int fromGraphs,
+            ESInputRuntime runtime) {
+        return new Header(
+                ref,
+                standing,
+                def != null,
+                owner,
+                pushed,
+                fromComponents,
+                fromGraphs,
+                def == null ? 0 : def.priority(),
+                def == null ? PerspectiveFilter.ANY : def.perspective(),
                 def != null && def.liveIn(runtime.perspective()));
     }
 
@@ -235,8 +268,7 @@ public final class InputContextDebugger implements ComponentDebugger<InputContex
                 into.add(new DebugLine("  names no context — pushes nothing", BAD));
                 return;
             }
-            default -> {
-            }
+            default -> {}
         }
         into.add(new DebugLine(shortId(header.ref()), HEADING));
         if (!header.resolved()) {
@@ -244,29 +276,34 @@ public final class InputContextDebugger implements ComponentDebugger<InputContex
         }
         switch (header.standing()) {
             // ⚠️ switching this one off did not take the context away: another claim holds it, its bindings live
-            case SWITCHED_OFF -> into.add(header.pushed() > 0
-                    ? new DebugLine("  switched off — pushed ×" + header.pushed() + " by others", MODIFIED)
-                    : new DebugLine("  switched off — not pushed", DIM));
+            case SWITCHED_OFF ->
+                into.add(
+                        header.pushed() > 0
+                                ? new DebugLine("  switched off — pushed ×" + header.pushed() + " by others", MODIFIED)
+                                : new DebugLine("  switched off — not pushed", DIM));
             case NOT_PUSHED -> {
                 if (header.resolved()) {
                     // ⚠️ for a tick after it is put on, normally; for good when it was missing as it was asked
                     // for — ESClientInput.reconcileContexts asks again only when this body's contexts change
-                    into.add(new DebugLine("  not pushed — one missing when it was asked for is not asked for "
-                            + "again until this body's contexts change", MODIFIED));
+                    into.add(new DebugLine(
+                            "  not pushed — one missing when it was asked for is not asked for "
+                                    + "again until this body's contexts change",
+                            MODIFIED));
                 }
             }
             case PUSHED -> into.add(pushedLine(header));
-            default -> {
-            }
+            default -> {}
         }
         boolean inStack = inStack(header);
         if (header.resolved()) {
-            String filter = header.perspective() == PerspectiveFilter.ANY ? "any perspective"
+            String filter = header.perspective() == PerspectiveFilter.ANY
+                    ? "any perspective"
                     : lower(header.perspective()) + " only";
             // only said of a context in the stack — one that is not there binds nothing in any perspective
             boolean off = inStack && !header.liveNow();
-            into.add(new DebugLine("  priority " + header.priority() + " · " + filter
-                    + (off ? " · off in this perspective — binds nothing, masks nothing" : ""),
+            into.add(new DebugLine(
+                    "  priority " + header.priority() + " · " + filter
+                            + (off ? " · off in this perspective — binds nothing, masks nothing" : ""),
                     off ? MODIFIED : WHITE));
         }
         if (bindings.isEmpty()) {
@@ -303,7 +340,9 @@ public final class InputContextDebugger implements ComponentDebugger<InputContex
     }
 
     private static DebugLine binding(BindingRow row) {
-        StringBuilder line = new StringBuilder("  ").append(row.key()).append(" → ")
+        StringBuilder line = new StringBuilder("  ")
+                .append(row.key())
+                .append(" → ")
                 .append(row.action().isEmpty() ? "(no action)" : shortId(row.action()));
         if (row.status() == null) {
             return new DebugLine(line.toString(), DIM);
@@ -354,14 +393,19 @@ public final class InputContextDebugger implements ComponentDebugger<InputContex
     public static void brief(Header header, List<BindingStatus> bindings, List<DebugLine> into) {
         String name = "  " + shortId(header.ref());
         switch (header.standing()) {
-            case THEIR_CLIENT, INERT -> {
-            }
+            case THEIR_CLIENT, INERT -> {}
             case NAMES_NOTHING -> into.add(new DebugLine("  names no context", BAD));
-            case SWITCHED_OFF -> into.add(header.pushed() > 0
-                    ? new DebugLine(name + "  switched off — pushed ×" + header.pushed() + " by others", MODIFIED)
-                    : new DebugLine(name + "  switched off", DIM));
-            case NOT_PUSHED -> into.add(header.resolved() ? new DebugLine(name + "  not pushed yet", MODIFIED)
-                    : new DebugLine(name + "  missing", BAD));
+            case SWITCHED_OFF ->
+                into.add(
+                        header.pushed() > 0
+                                ? new DebugLine(
+                                        name + "  switched off — pushed ×" + header.pushed() + " by others", MODIFIED)
+                                : new DebugLine(name + "  switched off", DIM));
+            case NOT_PUSHED ->
+                into.add(
+                        header.resolved()
+                                ? new DebugLine(name + "  not pushed yet", MODIFIED)
+                                : new DebugLine(name + "  missing", BAD));
             case PUSHED -> into.add(pushedBrief(name, header, bindings));
         }
     }
@@ -379,8 +423,9 @@ public final class InputContextDebugger implements ComponentDebugger<InputContex
             live += status == BindingStatus.LIVE ? 1 : 0;
             unresolved |= status == BindingStatus.UNRESOLVED_ACTION;
         }
-        return new DebugLine(name + "  p=" + header.priority() + "  " + live + "/" + bindings.size()
-                + " bindings live" + (unresolved ? "  (an action is missing)" : ""),
+        return new DebugLine(
+                name + "  p=" + header.priority() + "  " + live + "/" + bindings.size() + " bindings live"
+                        + (unresolved ? "  (an action is missing)" : ""),
                 unresolved ? BAD : live < bindings.size() ? MODIFIED : WHITE);
     }
 
@@ -400,8 +445,8 @@ public final class InputContextDebugger implements ComponentDebugger<InputContex
      * for them. A walk of the body's trees: for a section that is showing, not for anything per tick.
      */
     static Map<String, Integer> componentClaims(Entity player) {
-        List<InputContextComponent> found = ESEntityRuntime.findAll(player, InputContextComponent.class,
-                new ArrayList<>());
+        List<InputContextComponent> found =
+                ESEntityRuntime.findAll(player, InputContextComponent.class, new ArrayList<>());
         Map<String, Integer> claims = new HashMap<>();
         for (InputContextComponent component : found) {
             if (!component.contextRef().isEmpty()) {

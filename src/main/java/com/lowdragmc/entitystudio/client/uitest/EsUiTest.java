@@ -4,20 +4,20 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
 import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
 import com.lowdragmc.entitystudio.client.debug.DebuggerWindow;
-import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
-import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
+import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -42,17 +42,16 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import dev.vfyjxf.taffy.style.TaffyPosition;
-import net.minecraft.client.Minecraft;
-import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
-
 import java.io.File;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * What every EntityStudio scenario needs: opening the editor, getting fixtures into the library,
@@ -105,8 +104,7 @@ public final class EsUiTest {
     // es_skeleton_editor went red on "and it followed back", where the step before types a profile
     // name into a field and the row below had not caught up yet. Leave it at 60.
 
-    private EsUiTest() {
-    }
+    private EsUiTest() {}
 
     /** The editor's settings as a scenario found them — see {@link #openEditor}. */
     private static final String EDITOR_PREFS = "es.editor_prefs";
@@ -134,18 +132,19 @@ public final class EsUiTest {
                 EditorPrefs.restore(saved);
             }
         });
-        s.openModularUI("the EntityStudio editor", ctx -> new ModularUI(UI.of(
-                        EditorWindow.open(ESEditor.WINDOW_ID, ESEditor::new).setId("es_editor")))
+        s.openModularUI("the EntityStudio editor", ctx -> new ModularUI(
+                                UI.of(EditorWindow.open(ESEditor.WINDOW_ID, ESEditor::new)
+                                        .setId("es_editor")))
                         .shouldCloseOnEsc(false)
                         .shouldCloseOnKeyInventory(false))
                 .awaitModularUI()
-                .waitUntil("the editor has laid out", ctx -> ESEditor.current() != null
-                        && ESEditor.current().getSizeWidth() > 0);
+                .waitUntil(
+                        "the editor has laid out",
+                        ctx -> ESEditor.current() != null && ESEditor.current().getSizeWidth() > 0);
     }
 
     public static void loadProject(ScenarioBuilder s) {
-        s.settleMs(400).step("open an empty prefab",
-                ctx -> editor(ctx).loadProject(new ESPrefabProject(), null));
+        s.settleMs(400).step("open an empty prefab", ctx -> editor(ctx).loadProject(new ESPrefabProject(), null));
     }
 
     /** Opens the editor on an empty prefab — how all but the smoke scenario start. */
@@ -163,8 +162,10 @@ public final class EsUiTest {
     public static void reimportSources(ScenarioBuilder s) {
         s.timeoutMs(60_000).step("re-import every source model", ctx -> {
             adoptUnregisteredSources();
-            AssetLookup.forEachEntry(SourceModelResource.INSTANCE, (name, source) ->
-                    ctx.log("re-imported " + name + " (" + SourceCache.ensureParsed(source).size() + " issues)"));
+            AssetLookup.forEachEntry(
+                    SourceModelResource.INSTANCE,
+                    (name, source) -> ctx.log("re-imported " + name + " ("
+                            + SourceCache.ensureParsed(source).size() + " issues)"));
         });
     }
 
@@ -203,8 +204,8 @@ public final class EsUiTest {
      * without going through the file dialog.
      */
     private static void adoptUnregisteredSources() {
-        File[] files = SourceCache.sourcesDir().listFiles((dir, name) ->
-                name.endsWith(".glb") || name.endsWith(".gltf"));
+        File[] files =
+                SourceCache.sourcesDir().listFiles((dir, name) -> name.endsWith(".glb") || name.endsWith(".gltf"));
         if (files == null) {
             return;
         }
@@ -220,13 +221,13 @@ public final class EsUiTest {
             }
             SourceModel source = SourceModel.create(file.getName());
             if (AUTHORED_FACING_FORWARD.contains(file.getName())) {
-                source = new SourceModel(source.fileName(), source.uuid(),
-                        source.settings().facingAuthoredForward());
+                source = new SourceModel(
+                        source.fileName(), source.uuid(), source.settings().facingAuthoredForward());
             }
             Float fitHeight = FIT_HEIGHTS.get(file.getName());
             if (fitHeight != null) {
-                source = new SourceModel(source.fileName(), source.uuid(),
-                        source.settings().withFitHeight(fitHeight));
+                source = new SourceModel(
+                        source.fileName(), source.uuid(), source.settings().withFitHeight(fitHeight));
             }
             SourceCache.ensureParsed(source);
             provider.addResource(provider.createSubPath(file.getName().replaceAll("\\.(gltf|glb)$", "")), source);
@@ -243,8 +244,7 @@ public final class EsUiTest {
         for (var entry : AssetLookup.listRefs(resource)) {
             // the name in the path, not the listed one: a name another source claimed first is
             // listed as "name (model)" here, and the preference would silently miss its asset
-            if (preferredName != null
-                    && AssetLookup.assetName(entry.getKey()).equalsIgnoreCase(preferredName)) {
+            if (preferredName != null && AssetLookup.assetName(entry.getKey()).equalsIgnoreCase(preferredName)) {
                 return entry.getKey();
             }
             if (fallback == null) {
@@ -271,8 +271,8 @@ public final class EsUiTest {
      * itself to the front, not just the type tab inside it.
      */
     @SuppressWarnings("unchecked")
-    public static <T> boolean openResourceType(TestContext ctx, Resource<T> resource,
-                                               @Nullable IResourceProvider<T> provider) {
+    public static <T> boolean openResourceType(
+            TestContext ctx, Resource<T> resource, @Nullable IResourceProvider<T> provider) {
         for (var view : editor(ctx).rootWindow.getAllViews()) {
             if (!(view instanceof ResourceView resourceView)) {
                 continue;
@@ -283,8 +283,7 @@ public final class EsUiTest {
                     bringToFront(resourceView);
                     resourceView.tabView.selectTab(entry.getKey());
                     if (provider != null) {
-                        ((ResourceContainer<T>) container)
-                                .selectProvider(provider);
+                        ((ResourceContainer<T>) container).selectProvider(provider);
                     }
                     return true;
                 }
@@ -314,7 +313,8 @@ public final class EsUiTest {
     @Nullable
     @SuppressWarnings("unchecked")
     public static <T> IResourceProvider<T> cacheProvider(Resource<T> resource) {
-        for (var providers : resource.getResourceInstance().getBuiltinProviders().values()) {
+        for (var providers :
+                resource.getResourceInstance().getBuiltinProviders().values()) {
             for (var candidate : providers) {
                 if (candidate instanceof com.lowdragmc.entitystudio.gui.editor.importer.CacheResourceProvider<?>) {
                     return (IResourceProvider<T>) candidate;
@@ -330,8 +330,8 @@ public final class EsUiTest {
      * the asset lives in; asked of the built-in provider's container they answer "cannot".
      */
     @Nullable
-    public static ResourceProviderContainer<?> providerContainer(TestContext ctx, Resource<?> resource,
-                                                                 @Nullable IResourceProvider<?> provider) {
+    public static ResourceProviderContainer<?> providerContainer(
+            TestContext ctx, Resource<?> resource, @Nullable IResourceProvider<?> provider) {
         for (var view : editor(ctx).rootWindow.getAllViews()) {
             if (!(view instanceof ResourceView resourceView)) {
                 continue;
@@ -506,16 +506,14 @@ public final class EsUiTest {
      * is broken rather than like the window is small. The Inspector is the one that bites: its
      * content grows with the object, and it shares a column with the Hierarchy.
      */
-    public static void collapseView(ScenarioBuilder s, String label,
-                                    Function<TestContext, View> collapse,
-                                    Function<TestContext, View> keep) {
+    public static void collapseView(
+            ScenarioBuilder s, String label, Function<TestContext, View> collapse, Function<TestContext, View> keep) {
         s.settleMs(400).step("collapse " + label, ctx -> {
             View keepView = keep.apply(ctx);
             View collapseView = collapse.apply(ctx);
             ctx.require("there is a view to keep", keepView != null);
             ctx.require("there is a view to collapse", collapseView != null);
-            ctx.check("collapsed " + label,
-                    separateAndCollapse(editor(ctx).rootWindow, collapseView, keepView));
+            ctx.check("collapsed " + label, separateAndCollapse(editor(ctx).rootWindow, collapseView, keepView));
         });
     }
 
@@ -655,9 +653,11 @@ public final class EsUiTest {
      * camera or the screenshots show an empty field.
      */
     public static ScenarioBuilder esCommand(ScenarioBuilder s, String command) {
-        return s.server("/es " + command, sc -> sc.server().getCommands().performPrefixedCommand(
-                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                "es " + command));
+        return s.server("/es " + command, sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es " + command));
     }
 
     /**
@@ -684,9 +684,10 @@ public final class EsUiTest {
      */
     public static ScenarioBuilder clearSubjects(ScenarioBuilder s) {
         esCommand(s, "clear");
-        return s.timeoutMs(20_000).waitUntil(
-                "the client's world holds no subject from anything that ran before",
-                ctx -> studioEntity(ctx) == null);
+        return s.timeoutMs(20_000)
+                .waitUntil(
+                        "the client's world holds no subject from anything that ran before",
+                        ctx -> studioEntity(ctx) == null);
     }
 
     /**
@@ -761,15 +762,22 @@ public final class EsUiTest {
      * step, so it is ordered against the other server steps rather than racing them.
      */
     public static ScenarioBuilder restorePlayerOnTeardown(ScenarioBuilder s) {
-        s.server("remember where the player was standing", sc ->
-                sc.put(PLAYER_HOME, sc.player().position()));
+        s.server(
+                "remember where the player was standing",
+                sc -> sc.put(PLAYER_HOME, sc.player().position()));
         return s.teardownServer("put the player back where this scenario found them", sc -> {
             net.minecraft.world.phys.Vec3 home = sc.get(PLAYER_HOME);
             if (home == null) {
                 return;
             }
-            sc.player().connection.teleport(home.x, home.y, home.z,
-                    sc.player().getYRot(), sc.player().getXRot());
+            sc.player()
+                    .connection
+                    .teleport(
+                            home.x,
+                            home.y,
+                            home.z,
+                            sc.player().getYRot(),
+                            sc.player().getXRot());
             sc.player().setDeltaMovement(0, 0, 0);
             // ⚠️ `state().remove`, never `put(key, null)` — the scratch map is a ConcurrentHashMap
             // and throws on a null value, which would make this teardown the thing that failed to
@@ -844,15 +852,15 @@ public final class EsUiTest {
      * @param atLeast how many controls the graph must have, so that a graph which failed to build
      *                its controls cannot pass by having none to object to
      */
-    public static boolean everyControlHandsTheLegsOver(TestContext ctx,
-                                                       @Nullable com.lowdragmc.entitystudio.core.animgraph
-                                                               .AnimGraphInstance instance, int atLeast) {
+    public static boolean everyControlHandsTheLegsOver(
+            TestContext ctx,
+            @Nullable com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance instance,
+            int atLeast) {
         if (instance == null) {
             ctx.log("no graph to read the controls of");
             return false;
         }
-        var controls = instance.nodesOf(
-                com.lowdragmc.entitystudio.core.animgraph.nodes.SkeletalControlNode.class);
+        var controls = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.SkeletalControlNode.class);
         if (controls.size() < atLeast) {
             ctx.log("expected at least " + atLeast + " skeletal controls, found " + controls.size());
             return false;
@@ -860,12 +868,12 @@ public final class EsUiTest {
         boolean all = true;
         for (var node : controls) {
             var alpha = node.alpha();
-            boolean inverted = alpha.alphaInputType
-                    == com.lowdragmc.entitystudio.core.animgraph.control.AlphaInputType.Curve
-                    && alpha.alphaCurveName.equals(
-                            com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample.DISABLE_FOOT_IK)
-                    && alpha.alphaScaleBiasClamp.scale == -1f
-                    && alpha.alphaScaleBiasClamp.bias == 1f;
+            boolean inverted =
+                    alpha.alphaInputType == com.lowdragmc.entitystudio.core.animgraph.control.AlphaInputType.Curve
+                            && alpha.alphaCurveName.equals(
+                                    com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample.DISABLE_FOOT_IK)
+                            && alpha.alphaScaleBiasClamp.scale == -1f
+                            && alpha.alphaScaleBiasClamp.bias == 1f;
             ctx.log((inverted ? "hands over: " : "STILL ON: ") + node.getClass().getSimpleName()
                     + " alpha " + alpha.alphaInputType + " curve '" + alpha.alphaCurveName
                     + "' scale " + alpha.alphaScaleBiasClamp.scale + " bias " + alpha.alphaScaleBiasClamp.bias);
@@ -878,8 +886,8 @@ public final class EsUiTest {
     public static StudioEntity studioEntity(TestContext ctx) {
         var all = studioEntities(ctx);
         for (var studio : all) {
-            var mounts = studio.getExistingDataOrNull(
-                    com.lowdragmc.entitystudio.runtime.entity.ESAttachments.MOUNTS.get());
+            var mounts =
+                    studio.getExistingDataOrNull(com.lowdragmc.entitystudio.runtime.entity.ESAttachments.MOUNTS.get());
             if (mounts != null && !mounts.isEmpty()) {
                 return studio;
             }
@@ -895,7 +903,8 @@ public final class EsUiTest {
         StudioEntity nearest = null;
         double best = Double.POSITIVE_INFINITY;
         for (var studio : studioEntities(ctx)) {
-            var mounts = studio.getExistingDataOrNull(com.lowdragmc.entitystudio.runtime.entity.ESAttachments.MOUNTS.get());
+            var mounts =
+                    studio.getExistingDataOrNull(com.lowdragmc.entitystudio.runtime.entity.ESAttachments.MOUNTS.get());
             double distance = studio.distanceToSqr(ctx.mc().player);
             if (mounts != null && !mounts.isEmpty() && distance < best) {
                 nearest = studio;
@@ -924,7 +933,8 @@ public final class EsUiTest {
     @Nullable
     public static com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance studioHandle(TestContext ctx) {
         StudioEntity entity = studioEntity(ctx);
-        return entity == null ? null
+        return entity == null
+                ? null
                 : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(
                         entity, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
     }
@@ -949,8 +959,7 @@ public final class EsUiTest {
         }
         var instance = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(
                 entity, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
-        return instance == null ? null
-                : instance.root().getComponentInChildren(AnimationBlueprintComponent.class);
+        return instance == null ? null : instance.root().getComponentInChildren(AnimationBlueprintComponent.class);
     }
 
     /**
@@ -970,7 +979,8 @@ public final class EsUiTest {
             return false;
         }
         if (instance.eventGraph() instanceof com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution run
-                && run.graph() != null && run.graph().unsafeNodeName() != null) {
+                && run.graph() != null
+                && run.graph().unsafeNodeName() != null) {
             ctx.log("kept on the render thread by " + run.graph().unsafeNodeName());
         }
         return instance.eventGraphsReadyForWorker();
@@ -982,7 +992,7 @@ public final class EsUiTest {
     public static Function<TestContext, float[]> at(String selector) {
         return ctx -> {
             var bounds = ctx.el(selector).bounds();
-            return new float[]{bounds.centerX(), bounds.centerY()};
+            return new float[] {bounds.centerX(), bounds.centerY()};
         };
     }
 
@@ -1036,8 +1046,8 @@ public final class EsUiTest {
      * same reason: a drag only begins when the source sees {@code MOUSE_LEAVE} with the button
      * held, so the press, the nudge inside the source and the move away each need their own frame.
      */
-    public static void drag(ScenarioBuilder s, String label,
-                            Function<TestContext, float[]> from, Function<TestContext, float[]> to) {
+    public static void drag(
+            ScenarioBuilder s, String label, Function<TestContext, float[]> from, Function<TestContext, float[]> to) {
         float[] start = new float[2];
         float[] end = new float[2];
         s.step(label + " :aim", ctx -> {
@@ -1049,16 +1059,15 @@ public final class EsUiTest {
         // still inside the source: this is what makes it the remembered hover, so the leave event
         // fires against it on the next move
         s.step(label + " :nudge", ctx -> ctx.input().dragTo(start[0] + 1, start[1] + 1, Keys.MOUSE_LEFT));
-        for (float t : new float[]{0.35f, 0.75f, 1f}) {
-            s.step(label + " :move " + t, ctx -> ctx.input().dragTo(
-                    Mth.lerp(t, start[0], end[0]), Mth.lerp(t, start[1], end[1]), Keys.MOUSE_LEFT));
+        for (float t : new float[] {0.35f, 0.75f, 1f}) {
+            s.step(label + " :move " + t, ctx -> ctx.input()
+                    .dragTo(Mth.lerp(t, start[0], end[0]), Mth.lerp(t, start[1], end[1]), Keys.MOUSE_LEFT));
         }
         // a jitter at the destination so the target sees a drag update while hovered, not only the
         // enter that arrived with it
         s.step(label + " :settle", ctx -> ctx.input().dragTo(end[0] + 1, end[1], Keys.MOUSE_LEFT));
         s.step(label + " :drop", ctx -> ctx.input().mouseUp(end[0], end[1], Keys.MOUSE_LEFT));
     }
-
 
     /**
      * The same for a plain file, carrying what the asset browser's own drag carries for one
@@ -1091,12 +1100,13 @@ public final class EsUiTest {
         UIElement source = new UIElement();
         source.setId(DRAG_SOURCE.substring(1));
         source.layout(layout -> {
-            layout.positionType(TaffyPosition.ABSOLUTE);
-            layout.left(window.getGuiScaledWidth() * 0.02f);
-            layout.top(window.getGuiScaledHeight() * 0.55f);
-            layout.width(24);
-            layout.height(24);
-        }).style(style -> style.backgroundTexture(new ColorRectTexture(0xFF3AA0FF)));
+                    layout.positionType(TaffyPosition.ABSOLUTE);
+                    layout.left(window.getGuiScaledWidth() * 0.02f);
+                    layout.top(window.getGuiScaledHeight() * 0.55f);
+                    layout.width(24);
+                    layout.height(24);
+                })
+                .style(style -> style.backgroundTexture(new ColorRectTexture(0xFF3AA0FF)));
 
         boolean[] pressed = {false};
         source.addEventListener(UIEvents.MOUSE_DOWN, event -> {
@@ -1104,12 +1114,15 @@ public final class EsUiTest {
             event.stopPropagation();
         });
         source.addEventListener(UIEvents.MOUSE_UP, event -> pressed[0] = false);
-        source.addEventListener(UIEvents.MOUSE_LEAVE, event -> {
-            if (pressed[0] && source.isMouseDown(0)) {
-                source.startDrag(payload, new TextTexture(label));
-            }
-            pressed[0] = false;
-        }, true);
+        source.addEventListener(
+                UIEvents.MOUSE_LEAVE,
+                event -> {
+                    if (pressed[0] && source.isMouseDown(0)) {
+                        source.startDrag(payload, new TextTexture(label));
+                    }
+                    pressed[0] = false;
+                },
+                true);
         ui.ui.rootElement.addChild(source);
     }
 
@@ -1180,11 +1193,12 @@ public final class EsUiTest {
                 int count = 0;
                 for (int y = 0; y < region.getHeight(); y++) {
                     for (int x = 0; x < region.getWidth(); x++) {
-                        int abgr = region.getPixelRGBA(x, y);   // NativeImage packs ABGR
+                        int abgr = region.getPixelRGBA(x, y); // NativeImage packs ABGR
                         int r = abgr & 0xFF;
                         int g = (abgr >> 8) & 0xFF;
                         int b = (abgr >> 16) & 0xFF;
-                        if (Math.abs(r - wantR) <= tolerance && Math.abs(g - wantG) <= tolerance
+                        if (Math.abs(r - wantR) <= tolerance
+                                && Math.abs(g - wantG) <= tolerance
                                 && Math.abs(b - wantB) <= tolerance) {
                             count++;
                         }
@@ -1256,11 +1270,12 @@ public final class EsUiTest {
             int count = 0;
             for (int y = 0; y < frame.getHeight(); y++) {
                 for (int x = 0; x < frame.getWidth(); x++) {
-                    int abgr = frame.getPixelRGBA(x, y);   // NativeImage packs ABGR
+                    int abgr = frame.getPixelRGBA(x, y); // NativeImage packs ABGR
                     int r = abgr & 0xFF;
                     int g = (abgr >> 8) & 0xFF;
                     int b = (abgr >> 16) & 0xFF;
-                    if (Math.abs(r - wantR) <= tolerance && Math.abs(g - wantG) <= tolerance
+                    if (Math.abs(r - wantR) <= tolerance
+                            && Math.abs(g - wantG) <= tolerance
                             && Math.abs(b - wantB) <= tolerance) {
                         count++;
                     }
@@ -1286,7 +1301,9 @@ public final class EsUiTest {
     /** What the editor's tab for {@code view} says, as drawn; empty when it has none. */
     public static String tabText(TestContext ctx, @Nullable View view) {
         var container = view == null ? null : view.getViewContainer();
-        var tab = container == null ? null : container.tabView.getTabContents().inverse().get(view);
+        var tab = container == null
+                ? null
+                : container.tabView.getTabContents().inverse().get(view);
         if (tab == null) {
             return "";
         }
@@ -1334,7 +1351,8 @@ public final class EsUiTest {
                 continue;
             }
             left.addAll(element.getChildren());
-            boolean oneLine = element instanceof TextElement text && text.getTextStyle().textWrap() != TextWrap.WRAP;
+            boolean oneLine =
+                    element instanceof TextElement text && text.getTextStyle().textWrap() != TextWrap.WRAP;
             if (!oneLine && !(element instanceof Button)) {
                 continue;
             }
@@ -1404,8 +1422,10 @@ public final class EsUiTest {
             ctx.log("branches say " + said);
             ctx.require("exactly one branch says '" + text + "'", hit.size() == 1);
             UIElement element = hit.get(0);
-            ctx.input().moveTo(element.getPositionX() + element.getSizeWidth() / 2f,
-                    element.getPositionY() + element.getSizeHeight() / 2f);
+            ctx.input()
+                    .moveTo(
+                            element.getPositionX() + element.getSizeWidth() / 2f,
+                            element.getPositionY() + element.getSizeHeight() / 2f);
         });
     }
 
@@ -1466,13 +1486,13 @@ public final class EsUiTest {
      * {@link #frameSubject} from a place the caller picks — for a subject that walks along its own
      * facing and would leave a head-on frame in a second.
      */
-    public static void frameSubject(ScenarioBuilder s, double dx, double dy, double dz,
-                                    float yaw, float pitch) {
+    public static void frameSubject(ScenarioBuilder s, double dx, double dy, double dz, float yaw, float pitch) {
         s.server("frame the subject", sc -> {
             for (var entity : sc.level().getEntities().getAll()) {
                 if (entity instanceof StudioEntity studio) {
-                    sc.player().connection.teleport(studio.getX() + dx, studio.getY() + dy,
-                            studio.getZ() + dz, yaw, pitch);
+                    sc.player()
+                            .connection
+                            .teleport(studio.getX() + dx, studio.getY() + dy, studio.getZ() + dz, yaw, pitch);
                     return;
                 }
             }
@@ -1497,9 +1517,7 @@ public final class EsUiTest {
     @Nullable
     public static com.lowdragmc.entitystudio.runtime.movement.MovementComponent playerMover(TestContext ctx) {
         var player = ctx.mc().player;
-        return player == null
-                ? null
-                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(player);
+        return player == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(player);
     }
 
     /** The integrated server's copy of the player's animation component — the other side of every key. */
@@ -1507,8 +1525,10 @@ public final class EsUiTest {
     public static AnimationBlueprintComponent serverBlueprint(TestContext ctx) {
         var server = ctx.mc().getSingleplayerServer();
         var local = ctx.mc().player;
-        var player = server == null || local == null ? null : server.getPlayerList().getPlayer(local.getUUID());
-        return player == null ? null
+        var player =
+                server == null || local == null ? null : server.getPlayerList().getPlayer(local.getUUID());
+        return player == null
+                ? null
                 : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.find(
                         player, AnimationBlueprintComponent.class);
     }

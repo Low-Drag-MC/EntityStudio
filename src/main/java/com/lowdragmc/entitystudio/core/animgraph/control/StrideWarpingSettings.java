@@ -47,25 +47,37 @@ public final class StrideWarpingSettings {
      * Unreal's {@code MinRootMotionSpeedThreshold}: under this much root motion speed the ratio is
      * meaningless (it divides by it), so the scale snaps back to 1.
      */
-    @Configurable(name = "es.stride_warping.min_root_motion_speed", tips = "es.stride_warping.min_root_motion_speed.tips")
-    @ConfigNumber(range = {0.0001, 10}, wheel = 0.01)
+    @Configurable(
+            name = "es.stride_warping.min_root_motion_speed",
+            tips = "es.stride_warping.min_root_motion_speed.tips")
+    @ConfigNumber(
+            range = {0.0001, 10},
+            wheel = 0.01)
     @PinHiddenByDefault
     public float minRootMotionSpeedThreshold = 0.1f;
 
     /** Unreal's {@code bDisableIfMissingRootMotion}: in Graph mode, do nothing at all rather than warp a clip that carries no root motion. */
-    @Configurable(name = "es.stride_warping.disable_if_missing_root_motion", tips = "es.stride_warping.disable_if_missing_root_motion.tips")
+    @Configurable(
+            name = "es.stride_warping.disable_if_missing_root_motion",
+            tips = "es.stride_warping.disable_if_missing_root_motion.tips")
     public boolean disableIfMissingRootMotion = true;
 
     /** Unreal's {@code bOrientStrideDirectionUsingFloorNormal}: lay the stride direction flat on the floor before scaling along it. */
-    @Configurable(name = "es.stride_warping.orient_using_floor_normal", tips = "es.stride_warping.orient_using_floor_normal.tips")
+    @Configurable(
+            name = "es.stride_warping.orient_using_floor_normal",
+            tips = "es.stride_warping.orient_using_floor_normal.tips")
     public boolean orientStrideDirectionUsingFloorNormal = true;
 
     /** Unreal's {@code bCompensateIKUsingFKThighRotation}: turn each thigh to follow its warped foot, so the leg keeps its shape. */
-    @Configurable(name = "es.stride_warping.compensate_using_thigh", tips = "es.stride_warping.compensate_using_thigh.tips")
+    @Configurable(
+            name = "es.stride_warping.compensate_using_thigh",
+            tips = "es.stride_warping.compensate_using_thigh.tips")
     public boolean compensateIkUsingFkThighRotation = true;
 
     /** Unreal's {@code bClampIKUsingFKLimits}: and do not let the warped foot reach further from the thigh than the animation's did. */
-    @Configurable(name = "es.stride_warping.clamp_using_fk_limits", tips = "es.stride_warping.clamp_using_fk_limits.tips")
+    @Configurable(
+            name = "es.stride_warping.clamp_using_fk_limits",
+            tips = "es.stride_warping.clamp_using_fk_limits.tips")
     public boolean clampIkUsingFkLimits = true;
 
     /** Unreal's {@code FloorNormalDirection}. */
@@ -77,7 +89,9 @@ public final class StrideWarpingSettings {
     public WarpingVector gravityDirection = new WarpingVector(WarpingVectorMode.WorldSpace, 0f, -1f, 0f);
 
     /** Unreal's {@code StrideScaleModifier}: the clamp and the interpolation applied to whatever scale came out. */
-    @Configurable(name = "es.stride_warping.stride_scale_modifier", tips = "es.stride_warping.stride_scale_modifier.tips")
+    @Configurable(
+            name = "es.stride_warping.stride_scale_modifier",
+            tips = "es.stride_warping.stride_scale_modifier.tips")
     public InputScaleBiasClamp strideScaleModifier = new InputScaleBiasClamp();
 
     /** Unreal's {@code PelvisIKFootSolver}. */

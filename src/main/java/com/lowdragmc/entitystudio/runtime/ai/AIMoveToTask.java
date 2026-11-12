@@ -50,8 +50,7 @@ public final class AIMoveToTask implements ScriptTask {
      * @param movementResult Success, or why not: Blocked, Off Path, Aborted, Invalid
      */
     @ScriptStruct
-    public record MoveResult(@ScriptProperty PathFollowingResult.Code movementResult) {
-    }
+    public record MoveResult(@ScriptProperty PathFollowingResult.Code movementResult) {}
 
     /** It got there. */
     @ScriptDelegate
@@ -65,28 +64,41 @@ public final class AIMoveToTask implements ScriptTask {
     private static final float SOON = 0.1f;
 
     private final ScriptTaskHost host;
+
     @Nullable
     private final ScriptContext context;
+
     @Nullable
     private final Entity pawn;
+
     private final Vector3f destination;
+
     @Nullable
     private final Entity targetActor;
+
     private final float acceptanceRadius;
     private final boolean stopOnOverlap;
+
     @Nullable
     private AIControllerComponent controller;
+
     private long requestId = PathFollower.INVALID_REQUEST;
     private boolean ended;
     private final PathFollower.Listener listener = this::onMoveCompleted;
     /** The timer an answer had at once waits on, and whose timers it is. */
     @Nullable
     private ESTimers timers;
+
     private ESTimers.Handle soon = ESTimers.Handle.NONE;
 
-    private AIMoveToTask(ScriptTaskHost host, @Nullable ScriptContext context, @Nullable Entity pawn,
-                         Vector3fc destination, @Nullable Entity targetActor, float acceptanceRadius,
-                         boolean stopOnOverlap) {
+    private AIMoveToTask(
+            ScriptTaskHost host,
+            @Nullable ScriptContext context,
+            @Nullable Entity pawn,
+            Vector3fc destination,
+            @Nullable Entity targetActor,
+            float acceptanceRadius,
+            boolean stopOnOverlap) {
         this.host = host;
         this.context = context;
         this.pawn = pawn;
@@ -108,13 +120,19 @@ public final class AIMoveToTask implements ScriptTask {
      * @param stopOnOverlap    count the body's own radius in, so touching is near enough
      * @return the task
      */
-    @ScriptCallable(name = "aiMoveTo", displayName = "AI MoveTo", side = ScriptSide.AUTHORITY_ONLY,
+    @ScriptCallable(
+            name = "aiMoveTo",
+            displayName = "AI MoveTo",
+            side = ScriptSide.AUTHORITY_ONLY,
             keywords = {"move", "go", "walk", "chase", "path"})
-    public static AIMoveToTask aiMoveTo(@ScriptPin(hidden = true) ScriptTaskHost host, ScriptContext context,
-                                        @ScriptPin(defaultToSelf = true) @Nullable Entity pawn, Vector3fc destination,
-                                        @Nullable Entity targetActor,
-                                        @ScriptPin(defaultValue = "-1") float acceptanceRadius,
-                                        @ScriptPin(defaultValue = "true") boolean stopOnOverlap) {
+    public static AIMoveToTask aiMoveTo(
+            @ScriptPin(hidden = true) ScriptTaskHost host,
+            ScriptContext context,
+            @ScriptPin(defaultToSelf = true) @Nullable Entity pawn,
+            Vector3fc destination,
+            @Nullable Entity targetActor,
+            @ScriptPin(defaultValue = "-1") float acceptanceRadius,
+            @ScriptPin(defaultValue = "true") boolean stopOnOverlap) {
         return new AIMoveToTask(host, context, pawn, destination, targetActor, acceptanceRadius, stopOnOverlap);
     }
 
@@ -134,7 +152,8 @@ public final class AIMoveToTask implements ScriptTask {
         // listening before asking: a move made and ended at once is heard by its id, which is only known after
         controller.addMoveCompletedListener(listener);
         MoveRequest request = AIHelperLibrary.requestFor(targetActor, destination)
-                .setAcceptanceRadius(acceptanceRadius).setReachTestIncludesAgentRadius(stopOnOverlap)
+                .setAcceptanceRadius(acceptanceRadius)
+                .setReachTestIncludesAgentRadius(stopOnOverlap)
                 .setCanStrafe(controller.allowStrafe());
         MoveRequestResult asked = controller.moveTo(request);
         switch (asked.code()) {

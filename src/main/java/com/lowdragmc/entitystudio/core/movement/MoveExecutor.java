@@ -47,8 +47,11 @@ public interface MoveExecutor {
      * block touched, no edge backed off from. The default sweeps as any move does, for an executor whose sweep never
      * meets a base.
      */
-    default void sweepCarry(Vector3f delta, org.joml.Vector3fc up, @org.jetbrains.annotations.Nullable MovementBase base,
-                            SweepResult out) {
+    default void sweepCarry(
+            Vector3f delta,
+            org.joml.Vector3fc up,
+            @org.jetbrains.annotations.Nullable MovementBase base,
+            SweepResult out) {
         sweep(delta, up, out);
     }
 

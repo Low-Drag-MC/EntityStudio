@@ -1,16 +1,15 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
-import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
-import com.lowdragmc.entitystudio.client.debug.DebugOverlay;
-import com.lowdragmc.entitystudio.client.debug.DebugOverlayLayout;
 import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
 import com.lowdragmc.entitystudio.client.debug.ComponentDebuggers;
 import com.lowdragmc.entitystudio.client.debug.DebugContext;
+import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
 import com.lowdragmc.entitystudio.client.debug.DebugLine;
 import com.lowdragmc.entitystudio.client.debug.DebugNames;
+import com.lowdragmc.entitystudio.client.debug.DebugOverlay;
+import com.lowdragmc.entitystudio.client.debug.DebugOverlayLayout;
 import com.lowdragmc.entitystudio.client.debug.DebugSection;
 import com.lowdragmc.entitystudio.client.debug.DebuggerWindow;
-import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.debug.AbilityDebugSnapshot;
@@ -25,31 +24,31 @@ import com.lowdragmc.entitystudio.gui.editor.example.GasExample;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemReading;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
-import com.lowdragmc.entitystudio.runtime.debug.DebugNetwork;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReport;
+import com.lowdragmc.entitystudio.runtime.debug.DebugNetwork;
 import com.lowdragmc.entitystudio.runtime.debug.DebugReceiver;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
-import com.lowdragmc.entitystudio.runtime.movement.MoverReading;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.entitystudio.runtime.movement.MoverReading;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>The debugger — {@code F3 + E} and its window — end to end</b>, on a body carrying <b>two of
@@ -71,7 +70,10 @@ import java.util.List;
  * the ones that would pass if the debugger quietly read one component for both: the {@code wings}
  * system's reading has no effect on it, the {@code wings} mover reads as only watching.
  */
-@LDLRegisterClient(name = "es_debugger", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_debugger",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class DebuggerScenario implements UIScenario {
 
@@ -96,7 +98,9 @@ public class DebuggerScenario implements UIScenario {
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "gameplay", "debug")
-                .guiScale(2).scenarioTimeoutMs(300_000).settleAfterAssertions(false);
+                .guiScale(2)
+                .scenarioTimeoutMs(300_000)
+                .settleAfterAssertions(false);
     }
 
     @Override
@@ -123,7 +127,8 @@ public class DebuggerScenario implements UIScenario {
         // and worn twice, two of each.
         s.server("wear it as the body, and again as wings", sc -> {
             var commands = sc.server().getCommands();
-            var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
+            var source =
+                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
             commands.performPrefixedCommand(source, "es mount @s " + BODY + " " + sc.get(PREFAB) + " replace");
             commands.performPrefixedCommand(source, "es mount @s " + WINGS + " " + sc.get(PREFAB));
         });
@@ -139,7 +144,10 @@ public class DebuggerScenario implements UIScenario {
                 if (players.isEmpty()) {
                     return;
                 }
-                var source = players.getFirst().createCommandSourceStack().withPermission(4).withSuppressedOutput();
+                var source = players.getFirst()
+                        .createCommandSourceStack()
+                        .withPermission(4)
+                        .withSuppressedOutput();
                 server.getCommands().performPrefixedCommand(source, "es unmount @s " + BODY);
                 server.getCommands().performPrefixedCommand(source, "es unmount @s " + WINGS);
                 server.getCommands().performPrefixedCommand(source, "kill @e[type=minecraft:pig]");
@@ -153,18 +161,22 @@ public class DebuggerScenario implements UIScenario {
             ctx.log("client: " + systems + " ability systems, " + movers + " movers");
             return systems == 2 && movers == 2;
         });
-        s.timeoutMs(30_000).waitUntil("and so has the server's copy",
-                ctx -> serverSystem(ctx, BODY) != null && serverSystem(ctx, WINGS) != null);
+        s.timeoutMs(30_000)
+                .waitUntil(
+                        "and so has the server's copy",
+                        ctx -> serverSystem(ctx, BODY) != null && serverSystem(ctx, WINGS) != null);
 
         // ⚠️ Applied on the SERVER, to the body's system only: a lasting effect, a modifier on an
         // attribute, and a tag in the local layer.
         s.server("put something on the body's ability system", sc -> {
             AbilitySystemComponent system = serverSystem(sc.player(), BODY);
-            system.applyEffect(EffectSpec.of(GameplayEffects.define(EffectDef.builder(BUFF).lasting(120f)
-                    .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 5f))
-                    .component(new EffectComponents.GrantTagsToTarget(
-                            GameplayTagContainer.parse(BURNING)))
-                    .build())), 0);
+            system.applyEffect(
+                    EffectSpec.of(GameplayEffects.define(EffectDef.builder(BUFF)
+                            .lasting(120f)
+                            .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 5f))
+                            .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(BURNING)))
+                            .build())),
+                    0);
         });
 
         // ---- F3 + E ------------------------------------------------------------------------------
@@ -179,7 +191,8 @@ public class DebuggerScenario implements UIScenario {
         // ⚠️ The subscription first, separately: "no reading arrived" has six causes and five of them
         // are upstream of the reading.
         s.timeoutMs(20_000).waitUntil("the overlay asks the server to watch all four components", ctx -> {
-            var watched = ctx.mc().getSingleplayerServer() == null ? List.<ComponentAddress>of()
+            var watched = ctx.mc().getSingleplayerServer() == null
+                    ? List.<ComponentAddress>of()
                     : DebugNetwork.watchedBy(ctx.mc().player.getUUID());
             ctx.log("watched " + watched.size() + ": " + watched);
             return watched.containsAll(addresses(ctx));
@@ -194,8 +207,9 @@ public class DebuggerScenario implements UIScenario {
             }
             return true;
         });
-        s.timeoutMs(10_000).waitUntil("with the effect on the body's reading",
-                ctx -> !abilities(ctx, BODY).effects().isEmpty());
+        s.timeoutMs(10_000).waitUntil("with the effect on the body's reading", ctx -> !abilities(ctx, BODY)
+                .effects()
+                .isEmpty());
         s.settleMs(300).screenshot("10_overlay_on");
 
         assertsSomethingTheClientCannotKnow(s);
@@ -211,17 +225,19 @@ public class DebuggerScenario implements UIScenario {
         s.step("press F3+E again", ctx -> DebugOverlay.setEnabled(false));
         // ⚠️ Waited for rather than settled past: the subscription is given up after half a second of
         // nobody looking, not on the first quiet tick — see DebugReceiver.drainWanted.
-        s.timeoutMs(20_000).waitUntil("the subscription is dropped when nothing is looking",
-                ctx -> DebugNetwork.watcherCount() == 0);
-        s.check("and the stale readings went with it",
-                ctx -> addresses(ctx).stream().allMatch(address -> DebugReceiver.latest(address) == null));
+        s.timeoutMs(20_000)
+                .waitUntil(
+                        "the subscription is dropped when nothing is looking", ctx -> DebugNetwork.watcherCount() == 0);
+        s.check("and the stale readings went with it", ctx -> addresses(ctx).stream()
+                .allMatch(address -> DebugReceiver.latest(address) == null));
         s.screenshot("20_overlay_off");
 
         theWindow(s);
 
         s.server("take both off", sc -> {
             var commands = sc.server().getCommands();
-            var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
+            var source =
+                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
             commands.performPrefixedCommand(source, "es unmount @s " + BODY);
             commands.performPrefixedCommand(source, "es unmount @s " + WINGS);
             commands.performPrefixedCommand(source, "kill @e[type=minecraft:pig]");
@@ -234,8 +250,11 @@ public class DebuggerScenario implements UIScenario {
             AbilityDebugSnapshot snapshot = abilities(ctx, BODY);
             AbilitySystemComponent own = clientSystem(ctx, BODY);
             ctx.log("effects in the reading: " + snapshot.effects().size() + "; this client's copy: "
-                    + (own == null ? "none" : own.active().size() + ", mirror="
-                    + (!own.active().isEmpty() && own.active().getFirst().isMirror())));
+                    + (own == null
+                            ? "none"
+                            : own.active().size() + ", mirror="
+                                    + (!own.active().isEmpty()
+                                            && own.active().getFirst().isMirror())));
             return snapshot.effects().stream().anyMatch(e -> e.id().equals(BUFF));
         });
         s.check("and the modifier that effect put on max health, naming it", ctx -> {
@@ -244,12 +263,13 @@ public class DebuggerScenario implements UIScenario {
                 if (!attribute.id().equals(AttributeSets.MAX_HEALTH)) {
                     continue;
                 }
-                ctx.log(attribute.id() + " base " + attribute.base() + " current " + attribute.current()
-                        + " terms " + attribute.modifiers().size());
+                ctx.log(attribute.id() + " base " + attribute.base() + " current " + attribute.current() + " terms "
+                        + attribute.modifiers().size());
                 if (attribute.modifiers().isEmpty()) {
                     return false;
                 }
-                AbilityDebugSnapshot.Effect from = snapshot.effectOf(attribute.modifiers().getFirst());
+                AbilityDebugSnapshot.Effect from =
+                        snapshot.effectOf(attribute.modifiers().getFirst());
                 return attribute.isModified() && from != null && from.id().equals(BUFF);
             }
             return false;
@@ -273,15 +293,19 @@ public class DebuggerScenario implements UIScenario {
         s.check("the body's mover reads as the server's copy, not this client's", ctx -> {
             MoverDebugSnapshot mover = movers(ctx, BODY);
             MovementComponent own = clientMover(ctx, BODY);
-            ctx.log("reading: role " + mover.header().role() + ", " + mover.header().driver()
+            ctx.log("reading: role " + mover.header().role() + ", "
+                    + mover.header().driver()
                     + ", mode " + mover.mode().current() + "; this client's copy: "
                     + (own == null ? "none" : own.role()));
-            return mover.header().role().equals("authority") && mover.header().driving()
-                    && own != null && own.role() != MovementRole.AUTHORITY;
+            return mover.header().role().equals("authority")
+                    && mover.header().driving()
+                    && own != null
+                    && own.role() != MovementRole.AUTHORITY;
         });
         s.check("and the wings' mover reads as only watching", ctx -> {
             MoverDebugSnapshot wings = movers(ctx, WINGS);
-            ctx.log("wings: driving=" + wings.header().driving() + ", " + wings.header().driver());
+            ctx.log("wings: driving=" + wings.header().driving() + ", "
+                    + wings.header().driver());
             return !wings.header().driving() && wings.header().driver().startsWith("observing");
         });
     }
@@ -302,9 +326,18 @@ public class DebuggerScenario implements UIScenario {
             DebugOverlayLayout.Placed right = null;
             for (int i = 0; i < cards.size(); i++) {
                 DebugOverlayLayout.Placed card = cards.get(i);
-                where.append("\n  ").append(card.side()).append(' ').append(card.boxLeft()).append("..")
-                        .append(card.boxRight()).append(" x ").append(card.boxTop()).append("..")
-                        .append(card.boxBottom()).append("  ").append(card.lines().getFirst().text());
+                where.append("\n  ")
+                        .append(card.side())
+                        .append(' ')
+                        .append(card.boxLeft())
+                        .append("..")
+                        .append(card.boxRight())
+                        .append(" x ")
+                        .append(card.boxTop())
+                        .append("..")
+                        .append(card.boxBottom())
+                        .append("  ")
+                        .append(card.lines().getFirst().text());
                 fine &= card.boxLeft() >= 0 && card.boxRight() <= width && card.boxBottom() <= height;
                 for (int j = i + 1; j < cards.size(); j++) {
                     fine &= !card.overlaps(cards.get(j));
@@ -314,10 +347,12 @@ public class DebuggerScenario implements UIScenario {
                         continue;
                     }
                     where.append("\n    ").append(line.text());
-                    if (card.side() == ComponentDebugger.Side.LEFT && line.text().contains("Ability System")) {
+                    if (card.side() == ComponentDebugger.Side.LEFT
+                            && line.text().contains("Ability System")) {
                         abilityBlocks++;
                     }
-                    if (card.side() == ComponentDebugger.Side.RIGHT && line.text().contains("Movement")) {
+                    if (card.side() == ComponentDebugger.Side.RIGHT
+                            && line.text().contains("Movement")) {
                         moverBlocks++;
                     }
                 }
@@ -326,7 +361,10 @@ public class DebuggerScenario implements UIScenario {
                 }
             }
             ctx.log(where.toString());
-            return fine && abilityBlocks == 2 && moverBlocks == 2 && right != null
+            return fine
+                    && abilityBlocks == 2
+                    && moverBlocks == 2
+                    && right != null
                     && right.x() + right.width() == width - DebugOverlayLayout.MARGIN
                     && right.lines().stream().anyMatch(line -> line.text().startsWith("Mode  "));
         });
@@ -350,23 +388,25 @@ public class DebuggerScenario implements UIScenario {
         });
         // ⚠️ the reading of the live game itself: the debuggers' own tests feed them made-up records, and a throw
         // in how one reads its component would show only here, as "could not describe this"
-        s.check("⭐ the other components the body carries — its scripts and its input — each say something, "
-                + "and none could not", ctx -> {
-            java.util.Set<String> kinds = new java.util.HashSet<>();
-            StringBuilder failed = new StringBuilder();
-            for (DebugOverlayLayout.Placed card : DebugOverlay.lastLayoutForTests()) {
-                for (var line : card.lines()) {
-                    if (line.colour() == DebugLine.COMPONENT) {
-                        kinds.add(line.text().split(" — ")[0]);
+        s.check(
+                "⭐ the other components the body carries — its scripts and its input — each say something, "
+                        + "and none could not",
+                ctx -> {
+                    java.util.Set<String> kinds = new java.util.HashSet<>();
+                    StringBuilder failed = new StringBuilder();
+                    for (DebugOverlayLayout.Placed card : DebugOverlay.lastLayoutForTests()) {
+                        for (var line : card.lines()) {
+                            if (line.colour() == DebugLine.COMPONENT) {
+                                kinds.add(line.text().split(" — ")[0]);
+                            }
+                            if (line.text().contains("could not describe")) {
+                                failed.append(line.text()).append('\n');
+                            }
+                        }
                     }
-                    if (line.text().contains("could not describe")) {
-                        failed.append(line.text()).append('\n');
-                    }
-                }
-            }
-            ctx.log("kinds " + kinds + (failed.isEmpty() ? "" : "\nfailed:\n" + failed));
-            return failed.isEmpty() && kinds.containsAll(List.of("Script", "Player Input", "Input Context"));
-        });
+                    ctx.log("kinds " + kinds + (failed.isEmpty() ? "" : "\nfailed:\n" + failed));
+                    return failed.isEmpty() && kinds.containsAll(List.of("Script", "Player Input", "Input Context"));
+                });
     }
 
     /**
@@ -385,7 +425,8 @@ public class DebuggerScenario implements UIScenario {
         s.settleMs(400);
         s.check("it opened", ctx -> {
             boolean opened = Boolean.TRUE.equals(ctx.get(WINDOW_OPENED));
-            ctx.log("opened=" + opened + " windows=" + DebuggerWindow.openDebuggers().size());
+            ctx.log("opened=" + opened + " windows="
+                    + DebuggerWindow.openDebuggers().size());
             return opened && DebuggerWindow.openDebuggers().size() == 1;
         });
         s.check("with a title bar carrying the pin, maximise and close", ctx -> {
@@ -406,12 +447,14 @@ public class DebuggerScenario implements UIScenario {
         // the moment the window opened
         s.timeoutMs(5_000).waitUntil("the Hierarchy draws a row for you", ctx -> {
             window().refreshForTests();
-            return window().showsRowForTests(DebugHierarchyNode.root().entity(ctx.mc().player.getId()));
+            return window().showsRowForTests(
+                            DebugHierarchyNode.root().entity(ctx.mc().player.getId()));
         });
         s.step("unfold your row", ctx -> window().hierarchyForTests()
                 .expandNode(DebugHierarchyNode.root().entity(ctx.mc().player.getId())));
         s.timeoutMs(5_000).waitUntil("with both mounts drawn under you", ctx -> {
-            DebugHierarchyNode you = DebugHierarchyNode.root().entity(ctx.mc().player.getId());
+            DebugHierarchyNode you =
+                    DebugHierarchyNode.root().entity(ctx.mc().player.getId());
             List<String> mounts = new ArrayList<>();
             for (DebugHierarchyNode mount : you.getChildren()) {
                 if (window().showsRowForTests(mount)) {
@@ -427,8 +470,10 @@ public class DebuggerScenario implements UIScenario {
         s.timeoutMs(20_000).waitUntil("its tab shows the effect, the modifier and the tag", ctx -> {
             window().refreshForTests();
             String text = window().tabTextForTests(at(ctx, BODY, AbilitySystemComponent.class));
-            return text.contains("debug_scenario_buff") && text.contains("es:max_health")
-                    && text.contains(BURNING) && text.contains("server reading");
+            return text.contains("debug_scenario_buff")
+                    && text.contains("es:max_health")
+                    && text.contains(BURNING)
+                    && text.contains("server reading");
         });
         s.timeoutMs(5_000).waitUntil("⭐ and the server is asked for that one component", ctx -> {
             var watched = DebugNetwork.watchedBy(ctx.mc().player.getUUID());
@@ -459,13 +504,15 @@ public class DebuggerScenario implements UIScenario {
             return titles.equals(List.of("es.debugger.section.mover", "es.debugger.section.character_mover"));
         });
         // ⚠️ asked of the server's own table: "only what shows costs" was claimed and never checked there
-        s.timeoutMs(5_000).waitUntil("⭐ only the mover is asked for now — the ability system's tab is behind it", ctx -> {
-            var watched = DebugNetwork.watchedBy(ctx.mc().player.getUUID());
-            ctx.log("watched " + watched);
-            return watched.equals(List.of(at(ctx, BODY, MovementComponent.class)));
-        });
+        s.timeoutMs(5_000)
+                .waitUntil("⭐ only the mover is asked for now — the ability system's tab is behind it", ctx -> {
+                    var watched = DebugNetwork.watchedBy(ctx.mc().player.getUUID());
+                    ctx.log("watched " + watched);
+                    return watched.equals(List.of(at(ctx, BODY, MovementComponent.class)));
+                });
         s.settleMs(300).screenshotSurface("41_window_character_mover", ctx -> window().surface());
-        s.check("⭐ the mover's foldout and then the character's, one under the other, neither drawn over the other",
+        s.check(
+                "⭐ the mover's foldout and then the character's, one under the other, neither drawn over the other",
                 ctx -> {
                     List<String> problems = window().layoutProblemsForTests(at(ctx, BODY, MovementComponent.class));
                     ctx.log("problems " + problems);
@@ -484,8 +531,10 @@ public class DebuggerScenario implements UIScenario {
         s.timeoutMs(20_000).waitUntil("the mover's tab says what it stands on, and where on it", ctx -> {
             window().refreshForTests();
             String text = window().tabTextForTests(at(ctx, BODY, MovementComponent.class));
-            return text.contains("entitystudio:entity") && text.contains("on it at")
-                    && text.contains("base captured") && text.contains("after the level");
+            return text.contains("entitystudio:entity")
+                    && text.contains("on it at")
+                    && text.contains("base captured")
+                    && text.contains("after the level");
         });
         s.settleMs(300).screenshotSurface("42_window_mover_on_a_boat", ctx -> window().surface());
         s.check("and its foldouts still lie one under the other", ctx -> {
@@ -494,7 +543,8 @@ public class DebuggerScenario implements UIScenario {
             return problems.isEmpty();
         });
         s.server("and off it again", sc -> {
-            var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
+            var source =
+                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
             sc.server().getCommands().performPrefixedCommand(source, "kill @e[type=minecraft:boat]");
         });
 
@@ -508,7 +558,9 @@ public class DebuggerScenario implements UIScenario {
         s.check("⭐ a third tab beside them, and the two ability systems' now say which mount each is on", ctx -> {
             List<String> tabs = window().tabsForTests();
             ctx.log("tabs " + tabs);
-            return tabs.equals(List.of("Ability System · " + BODY, DebugNames.component(clientMover(ctx, BODY)),
+            return tabs.equals(List.of(
+                    "Ability System · " + BODY,
+                    DebugNames.component(clientMover(ctx, BODY)),
                     "Ability System · " + WINGS));
         });
         s.timeoutMs(20_000).waitUntil("and it shows the wings' own reading — no effect on it", ctx -> {
@@ -522,7 +574,8 @@ public class DebuggerScenario implements UIScenario {
         // first would replace it there — and stay docked, never let go of — while the window's own count said 3
         s.check("⭐ double-clicking one already open brings it forward rather than opening it twice", ctx -> {
             ctx.log("tabs " + window().tabsForTests() + ", docked " + window().dockedTabsForTests());
-            return window().tabsForTests().size() == 3 && window().dockedTabsForTests() == 3
+            return window().tabsForTests().size() == 3
+                    && window().dockedTabsForTests() == 3
                     && !window().isShowingForTests(at(ctx, WINGS, AbilitySystemComponent.class));
         });
 
@@ -550,27 +603,39 @@ public class DebuggerScenario implements UIScenario {
         // ⚠️ waited for: a tab just opened on a component the server reads says nothing until its first reading
         // comes. Each poll brings every tab forward in turn, and what one tick asked for is one subscription, so
         // the server is asked for all of them
-        s.timeoutMs(20_000).waitUntil("⭐ every one, brought forward in turn, has sections that built and said "
-                + "something — and no two of their tabs say the same", ctx -> {
-            StringBuilder bad = new StringBuilder();
-            List<ESComponent> yours = DebugHierarchyNode.debuggableComponents(ctx.mc().player);
-            for (ESComponent component : yours) {
-                ComponentAddress at = ComponentAddress.of(component);
-                window().showForTests(at);
-                String text = window().tabTextForTests(at);
-                // its header is two lines — where and the server's state; anything said is below them
-                boolean said = text.strip().split("\n").length > 2;
-                String hidden = window().notShowingBecauseForTests(at);
-                if (!hidden.isEmpty() || !said || text.contains("failed to") || text.contains("could not")) {
-                    bad.append(component.getClass().getSimpleName()).append(hidden.isEmpty() ? "" : " (" + hidden + ")")
-                            .append(":\n").append(text).append('\n');
-                }
-            }
-            List<String> tabs = window().tabsForTests();
-            ctx.log(String.join("\n", tabs) + (bad.isEmpty() ? "" : "\nbad:\n" + bad));
-            return bad.isEmpty() && yours.size() >= 4 && tabs.size() == yours.size()
-                    && window().dockedTabsForTests() == yours.size() && tabs.stream().distinct().count() == tabs.size();
-        });
+        s.timeoutMs(20_000)
+                .waitUntil(
+                        "⭐ every one, brought forward in turn, has sections that built and said "
+                                + "something — and no two of their tabs say the same",
+                        ctx -> {
+                            StringBuilder bad = new StringBuilder();
+                            List<ESComponent> yours = DebugHierarchyNode.debuggableComponents(ctx.mc().player);
+                            for (ESComponent component : yours) {
+                                ComponentAddress at = ComponentAddress.of(component);
+                                window().showForTests(at);
+                                String text = window().tabTextForTests(at);
+                                // its header is two lines — where and the server's state; anything said is below them
+                                boolean said = text.strip().split("\n").length > 2;
+                                String hidden = window().notShowingBecauseForTests(at);
+                                if (!hidden.isEmpty()
+                                        || !said
+                                        || text.contains("failed to")
+                                        || text.contains("could not")) {
+                                    bad.append(component.getClass().getSimpleName())
+                                            .append(hidden.isEmpty() ? "" : " (" + hidden + ")")
+                                            .append(":\n")
+                                            .append(text)
+                                            .append('\n');
+                                }
+                            }
+                            List<String> tabs = window().tabsForTests();
+                            ctx.log(String.join("\n", tabs) + (bad.isEmpty() ? "" : "\nbad:\n" + bad));
+                            return bad.isEmpty()
+                                    && yours.size() >= 4
+                                    && tabs.size() == yours.size()
+                                    && window().dockedTabsForTests() == yours.size()
+                                    && tabs.stream().distinct().count() == tabs.size();
+                        });
 
         // ---- the prefab saved in the editor: every tree dropped, and built again on the next tick ----
         s.step("remember the body's ability system, its tab, that tab's sections and every tab open", ctx -> {
@@ -584,34 +649,40 @@ public class DebuggerScenario implements UIScenario {
         // ⚠️ and the window ticked in the gap, before the next game tick builds them: the first version of closing
         // a tab whose component is gone closed every tab on every save, and the Hierarchy, finding nothing under
         // the body, dropped its rows — and with them which were unfolded, so it folded shut on every save
-        s.step("⭐ reload this client's prefabs, as saving one in the editor does, and tick the window before "
-                + "they are built again", ctx -> {
-            DebugHierarchyNode row = DebugHierarchyNode.of(clientSystem(ctx, BODY));
-            ctx.put(ROW_BEFORE, row);
-            // a frame of the window as it is before the save, as there always is one in play
-            window().getModularUI().tick();
-            ctx.require("the body's ability system's row is drawn", window().showsRowForTests(row));
-            ESLevelRuntime.reloadPrefabs(ctx.mc().level);
-            ctx.require("the trees are down", clientSystem(ctx, BODY) == null);
-            // the window's own tick, a fresh read of the Hierarchy, and the titles rewritten — all inside the gap
-            DebugHierarchyNode.nextPeriodForTests();
-            window().getModularUI().tick();
-            window().relabelForTests();
-            ctx.log("tabs " + window().tabsForTests());
-            ctx.require("not one tab closed or renamed while they are",
-                    window().tabsForTests().equals(ctx.get(TABS_BEFORE)));
-            ctx.require("the Hierarchy says what is there: no rows under the body while it has no trees",
-                    !window().showsRowForTests(row));
-        });
-        s.timeoutMs(10_000).waitUntil("this client built the body again — a new ability system at the same place",
+        s.step(
+                "⭐ reload this client's prefabs, as saving one in the editor does, and tick the window before "
+                        + "they are built again",
                 ctx -> {
+                    DebugHierarchyNode row = DebugHierarchyNode.of(clientSystem(ctx, BODY));
+                    ctx.put(ROW_BEFORE, row);
+                    // a frame of the window as it is before the save, as there always is one in play
+                    window().getModularUI().tick();
+                    ctx.require("the body's ability system's row is drawn", window().showsRowForTests(row));
+                    ESLevelRuntime.reloadPrefabs(ctx.mc().level);
+                    ctx.require("the trees are down", clientSystem(ctx, BODY) == null);
+                    // the window's own tick, a fresh read of the Hierarchy, and the titles rewritten — all inside the
+                    // gap
+                    DebugHierarchyNode.nextPeriodForTests();
+                    window().getModularUI().tick();
+                    window().relabelForTests();
+                    ctx.log("tabs " + window().tabsForTests());
+                    ctx.require(
+                            "not one tab closed or renamed while they are",
+                            window().tabsForTests().equals(ctx.get(TABS_BEFORE)));
+                    ctx.require(
+                            "the Hierarchy says what is there: no rows under the body while it has no trees",
+                            !window().showsRowForTests(row));
+                });
+        s.timeoutMs(10_000)
+                .waitUntil("this client built the body again — a new ability system at the same place", ctx -> {
                     AbilitySystemComponent now = clientSystem(ctx, BODY);
                     return now != null && now != ctx.get(SYSTEM_BEFORE);
                 });
         s.timeoutMs(5_000).waitUntil("⭐ and the Hierarchy unfolded itself back down to its row, as it was", ctx -> {
             window().getModularUI().tick();
             DebugHierarchyNode row = ctx.get(ROW_BEFORE);
-            return window().showsRowForTests(row) && window().hierarchyForTests().isNodeExpanded(row.getParent());
+            return window().showsRowForTests(row)
+                    && window().hierarchyForTests().isNodeExpanded(row.getParent());
         });
         s.check("⭐ the same tab, still open, its sections built again against the new one", ctx -> {
             window().refreshForTests();
@@ -625,7 +696,8 @@ public class DebuggerScenario implements UIScenario {
             int tab = ctx.get(TAB_BEFORE);
             ctx.log("tab " + tab + " -> " + window().tabIdentityForTests(at) + ", sections " + before + " -> " + now
                     + ", tabs " + window().tabsForTests());
-            return tab == window().tabIdentityForTests(at) && allNew
+            return tab == window().tabIdentityForTests(at)
+                    && allNew
                     && window().tabsForTests().equals(ctx.get(TABS_BEFORE));
         });
         s.timeoutMs(20_000).waitUntil("and it reads the server's again", ctx -> {
@@ -647,18 +719,24 @@ public class DebuggerScenario implements UIScenario {
             ESLevelRuntime.reloadPrefabs(ctx.mc().level);
             DebugHierarchyNode.nextPeriodForTests();
             window().getModularUI().tick();
-            ctx.require("both rows went away meanwhile", !window().showsRowForTests(ctx.get(ROW_BEFORE))
-                    && !window().showsRowForTests(ctx.get(WINGS_ROW)));
+            ctx.require(
+                    "both rows went away meanwhile",
+                    !window().showsRowForTests(ctx.get(ROW_BEFORE)) && !window().showsRowForTests(ctx.get(WINGS_ROW)));
         });
-        s.timeoutMs(10_000).waitUntil("⭐ built again: the body's rows unfold themselves back, the wings' row folded by "
-                + "hand stays folded", ctx -> {
-            window().getModularUI().tick();
-            DebugHierarchyNode row = ctx.get(ROW_BEFORE);
-            DebugHierarchyNode wings = ctx.get(WINGS_ROW);
-            var tree = window().hierarchyForTests();
-            return window().showsRowForTests(row) && tree.isNodeExpanded(row.getParent())
-                    && window().showsRowForTests(wings) && !tree.isNodeExpanded(wings);
-        });
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "⭐ built again: the body's rows unfold themselves back, the wings' row folded by "
+                                + "hand stays folded",
+                        ctx -> {
+                            window().getModularUI().tick();
+                            DebugHierarchyNode row = ctx.get(ROW_BEFORE);
+                            DebugHierarchyNode wings = ctx.get(WINGS_ROW);
+                            var tree = window().hierarchyForTests();
+                            return window().showsRowForTests(row)
+                                    && tree.isNodeExpanded(row.getParent())
+                                    && window().showsRowForTests(wings)
+                                    && !tree.isNodeExpanded(wings);
+                        });
 
         // ---- another body of the same prefab -------------------------------------------------------
         s.server("put a pig wearing the same prefab in front of the player", sc -> {
@@ -667,19 +745,26 @@ public class DebuggerScenario implements UIScenario {
             pig.moveTo(player.getX() + 3, player.getY(), player.getZ() + 3, 0f, 0f);
             pig.setNoAi(true);
             sc.level().addFreshEntity(pig);
-            sc.server().getCommands().performPrefixedCommand(
-                    player.createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                    "es mount @e[type=minecraft:pig,limit=1,sort=nearest] " + BODY + " " + sc.get(PREFAB) + " replace");
+            sc.server()
+                    .getCommands()
+                    .performPrefixedCommand(
+                            player.createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                            "es mount @e[type=minecraft:pig,limit=1,sort=nearest] " + BODY + " " + sc.get(PREFAB)
+                                    + " replace");
         });
-        s.timeoutMs(20_000).waitUntil("this client has the pig's tree", ctx -> pig(ctx) != null
-                && DebugHierarchyNode.hasDebugger(pig(ctx)));
+        s.timeoutMs(20_000)
+                .waitUntil(
+                        "this client has the pig's tree",
+                        ctx -> pig(ctx) != null && DebugHierarchyNode.hasDebugger(pig(ctx)));
         // ⭐ a body that arrived after the window opened gets a row — the list is not a snapshot
         s.timeoutMs(5_000).waitUntil("⭐ and the open window's Hierarchy draws a row for it", ctx -> {
             window().refreshForTests();
             return window().showsRowForTests(DebugHierarchyNode.root().entity(pig(ctx).getId()));
         });
         EsUiTest.openInDebugger(s, "the pig's ability system", ctx -> onPig(ctx, AbilitySystemComponent.class));
-        s.step("remember which it is", ctx -> ctx.put(PIG_SYSTEM, ComponentAddress.of(onPig(ctx, AbilitySystemComponent.class))));
+        s.step(
+                "remember which it is",
+                ctx -> ctx.put(PIG_SYSTEM, ComponentAddress.of(onPig(ctx, AbilitySystemComponent.class))));
         s.check("⭐ tabs of two bodies side by side, and each ability system's says whose it is", ctx -> {
             List<String> tabs = window().tabsForTests();
             Entity pig = pig(ctx);
@@ -687,7 +772,8 @@ public class DebuggerScenario implements UIScenario {
             String yours = "Ability System · " + DebugNames.entity(you) + " #" + you.getId();
             ctx.log(String.join("\n", tabs));
             return tabs.contains("Ability System · " + DebugNames.entity(pig) + " #" + pig.getId())
-                    && tabs.contains(yours + " · " + BODY) && tabs.contains(yours + " · " + WINGS);
+                    && tabs.contains(yours + " · " + BODY)
+                    && tabs.contains(yours + " · " + WINGS);
         });
         s.timeoutMs(20_000).waitUntil("which reads the pig's system — not the player's buff", ctx -> {
             window().refreshForTests();
@@ -703,11 +789,16 @@ public class DebuggerScenario implements UIScenario {
 
         // ---- closing by themselves ------------------------------------------------------------------
         // a mount that will not build: still on the pig, so not gone at once — but not for ever either
-        s.server("point the pig's body at a prefab nobody has", sc -> sc.server().getCommands().performPrefixedCommand(
-                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                "es mount @e[type=minecraft:pig,limit=1,sort=nearest] " + BODY + " estest:no_such_prefab replace"));
-        s.timeoutMs(10_000).waitUntil("this client dropped the pig's tree, and has none to build in its place",
-                ctx -> pig(ctx) != null && ESEntityRuntime.instance(pig(ctx), BODY) == null);
+        s.server("point the pig's body at a prefab nobody has", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es mount @e[type=minecraft:pig,limit=1,sort=nearest] " + BODY
+                                + " estest:no_such_prefab replace"));
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "this client dropped the pig's tree, and has none to build in its place",
+                        ctx -> pig(ctx) != null && ESEntityRuntime.instance(pig(ctx), BODY) == null);
         s.step("note the pig's tick", ctx -> {
             window().refreshForTests();
             ctx.put(PIG_TICK, pig(ctx).tickCount);
@@ -717,8 +808,8 @@ public class DebuggerScenario implements UIScenario {
             ctx.log(text);
             return window().isOpenForTests(ctx.get(PIG_SYSTEM)) && text.contains("being built again");
         });
-        s.timeoutMs(20_000).waitUntil("⭐ and closes itself once the pig has ticked its hundred without it building",
-                ctx -> {
+        s.timeoutMs(20_000)
+                .waitUntil("⭐ and closes itself once the pig has ticked its hundred without it building", ctx -> {
                     window().refreshForTests();
                     return !window().isOpenForTests(ctx.get(PIG_SYSTEM));
                 });
@@ -728,15 +819,21 @@ public class DebuggerScenario implements UIScenario {
             ctx.log("closed after " + ticks + " of the pig's ticks");
             return ticks >= 90;
         });
-        s.server("and take the pig away", sc -> sc.server().getCommands().performPrefixedCommand(
-                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                "kill @e[type=minecraft:pig]"));
+        s.server("and take the pig away", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "kill @e[type=minecraft:pig]"));
         s.check("and every tab of yours stayed, no longer saying whose", ctx -> {
             List<String> tabs = window().tabsForTests();
             ctx.log(String.join("\n", tabs));
-            return tabs.size() == DebugHierarchyNode.debuggableComponents(ctx.mc().player).size()
+            return tabs.size()
+                            == DebugHierarchyNode.debuggableComponents(ctx.mc().player)
+                                    .size()
                     && tabs.contains("Ability System · " + BODY)
-                    && tabs.stream().noneMatch(tab -> tab.contains(" #" + ctx.mc().player.getId()));
+                    && tabs.stream()
+                            .noneMatch(
+                                    tab -> tab.contains(" #" + ctx.mc().player.getId()));
         });
         s.step("remember the tabs on the wings", ctx -> {
             List<ComponentAddress> wings = new ArrayList<>();
@@ -749,16 +846,20 @@ public class DebuggerScenario implements UIScenario {
             ctx.require("there are some", wings.size() >= 2 && wings.stream().allMatch(window()::isOpenForTests));
             ctx.put(WINGS_TABS, wings);
         });
-        s.server("take the wings off", sc -> sc.server().getCommands().performPrefixedCommand(
-                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                "es unmount @s " + WINGS));
-        s.timeoutMs(10_000).waitUntil("⭐ every tab on the wings closed itself once the mount came off — and only those",
-                ctx -> {
+        s.server("take the wings off", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es unmount @s " + WINGS));
+        s.timeoutMs(10_000)
+                .waitUntil("⭐ every tab on the wings closed itself once the mount came off — and only those", ctx -> {
                     window().refreshForTests();
                     List<ComponentAddress> wings = ctx.get(WINGS_TABS);
-                    int yours = DebugHierarchyNode.debuggableComponents(ctx.mc().player).size();
+                    int yours = DebugHierarchyNode.debuggableComponents(ctx.mc().player)
+                            .size();
                     ctx.log("tabs " + window().tabsForTests() + ", yours " + yours);
-                    return wings.stream().noneMatch(window()::isOpenForTests) && yours >= 2
+                    return wings.stream().noneMatch(window()::isOpenForTests)
+                            && yours >= 2
                             && window().tabsForTests().size() == yours;
                 });
 
@@ -769,12 +870,15 @@ public class DebuggerScenario implements UIScenario {
         s.settleMs(300);
         s.check("and it is gone", ctx -> DebuggerWindow.openDebuggers().isEmpty());
         // ⚠️ "no debugger open costs nothing": the window's half is that nothing it started outlives it
-        s.timeoutMs(20_000).waitUntil("⭐ and nothing of it is left running: no subscription on the server, nothing "
-                + "held for its Hierarchy", ctx -> {
-            ctx.log("watchers " + DebugNetwork.watcherCount() + ", rows remembered "
-                    + DebugHierarchyNode.rememberedForTests());
-            return DebugNetwork.watcherCount() == 0 && DebugHierarchyNode.rememberedForTests() == 0;
-        });
+        s.timeoutMs(20_000)
+                .waitUntil(
+                        "⭐ and nothing of it is left running: no subscription on the server, nothing "
+                                + "held for its Hierarchy",
+                        ctx -> {
+                            ctx.log("watchers " + DebugNetwork.watcherCount() + ", rows remembered "
+                                    + DebugHierarchyNode.rememberedForTests());
+                            return DebugNetwork.watcherCount() == 0 && DebugHierarchyNode.rememberedForTests() == 0;
+                        });
     }
 
     /**
@@ -785,9 +889,12 @@ public class DebuggerScenario implements UIScenario {
      * carries on.
      */
     private void aSectionThatThrows(ScenarioBuilder s) {
-        s.step("another mod adds a debugger to the ability system whose section throws on its first update",
+        s.step(
+                "another mod adds a debugger to the ability system whose section throws on its first update",
                 ctx -> ComponentDebuggers.register(AbilitySystemComponent.class, THROWING));
-        s.teardown("and takes it away again", ctx -> ComponentDebuggers.removeForTests(AbilitySystemComponent.class, THROWING));
+        s.teardown(
+                "and takes it away again",
+                ctx -> ComponentDebuggers.removeForTests(AbilitySystemComponent.class, THROWING));
         s.step("reopen the window, so the tabs are built with it", ctx -> {
             THROWING_STATE.clear();
             DebuggerWindow.closeAll();
@@ -799,8 +906,9 @@ public class DebuggerScenario implements UIScenario {
             ctx.log("calls " + THROWING_STATE);
             return THROWING_STATE.containsAll(List.of("shown", "threw", "hidden", "disposed"));
         });
-        s.check("⭐ told it went out of sight before it was disposed, once each", ctx ->
-                THROWING_STATE.equals(List.of("shown", "threw", "hidden", "disposed")));
+        s.check(
+                "⭐ told it went out of sight before it was disposed, once each",
+                ctx -> THROWING_STATE.equals(List.of("shown", "threw", "hidden", "disposed")));
         s.check("its place says why, and the shipped section above it carries on", ctx -> {
             String text = window().tabTextForTests(at(ctx, BODY, AbilitySystemComponent.class));
             ctx.log(text);
@@ -813,7 +921,8 @@ public class DebuggerScenario implements UIScenario {
         });
         s.check("⭐ the last tab gone, its pane says again how to open one", ctx -> {
             window().refreshForTests();
-            return window().tabsForTests().isEmpty() && window().dockedTabsForTests() == 0
+            return window().tabsForTests().isEmpty()
+                    && window().dockedTabsForTests() == 0
                     && window().showsHintForTests();
         });
     }
@@ -825,24 +934,30 @@ public class DebuggerScenario implements UIScenario {
      * TreeList.collapseNode}; fixed there).
      */
     private void aRowFoldedJustAsAChildLeft(ScenarioBuilder s) {
-        s.step("take the script off the body's root on this client, and fold the root's row before the window has "
-                + "ticked", ctx -> {
-            ScriptComponent script = scriptOnRoot(ctx);
-            ctx.require("the body's root has a script", script != null);
-            DebugHierarchyNode row = DebugHierarchyNode.of(script);
-            DebugHierarchyNode root = row.getParent();
-            ctx.require("its row is drawn", window().showsRowForTests(row));
-            ctx.put(SCRIPT_ROW, row);
-            script.owner().removeComponent(script);
-            // the model answers afresh: the script is gone from it, its row not yet from the tree
-            DebugHierarchyNode.nextPeriodForTests();
-            ctx.require("the root still has children to fold", !root.isLeaf());
-            // ⚠️ what its arrow does, called rather than clicked: a click is handled on the window's next frame,
-            // whose tick re-diffs the root first — and the fold has to land before that
-            window().hierarchyForTests().toggleNodeExpanded(root);
-            ctx.require("the root's row folded", !window().hierarchyForTests().isNodeExpanded(root));
-        });
-        s.check("⭐ and took every row it was showing with it — the script's, which had just left, too",
+        s.step(
+                "take the script off the body's root on this client, and fold the root's row before the window has "
+                        + "ticked",
+                ctx -> {
+                    ScriptComponent script = scriptOnRoot(ctx);
+                    ctx.require("the body's root has a script", script != null);
+                    DebugHierarchyNode row = DebugHierarchyNode.of(script);
+                    DebugHierarchyNode root = row.getParent();
+                    ctx.require("its row is drawn", window().showsRowForTests(row));
+                    ctx.put(SCRIPT_ROW, row);
+                    script.owner().removeComponent(script);
+                    // the model answers afresh: the script is gone from it, its row not yet from the tree
+                    DebugHierarchyNode.nextPeriodForTests();
+                    ctx.require("the root still has children to fold", !root.isLeaf());
+                    // ⚠️ what its arrow does, called rather than clicked: a click is handled on the window's next
+                    // frame,
+                    // whose tick re-diffs the root first — and the fold has to land before that
+                    window().hierarchyForTests().toggleNodeExpanded(root);
+                    ctx.require(
+                            "the root's row folded",
+                            !window().hierarchyForTests().isNodeExpanded(root));
+                });
+        s.check(
+                "⭐ and took every row it was showing with it — the script's, which had just left, too",
                 ctx -> !window().showsRowForTests(ctx.get(SCRIPT_ROW)));
         s.step("give the body its script back", ctx -> ESLevelRuntime.reloadPrefabs(ctx.mc().level));
         s.timeoutMs(10_000).waitUntil("it is back", ctx -> scriptOnRoot(ctx) != null);
@@ -865,6 +980,7 @@ public class DebuggerScenario implements UIScenario {
 
     /** What the throwing section was asked, in order. */
     private static final List<String> THROWING_STATE = new java.util.concurrent.CopyOnWriteArrayList<>();
+
     private static final ComponentDebugger<AbilitySystemComponent> THROWING = new ComponentDebugger<>() {
         @Override
         public String titleKey() {
@@ -872,8 +988,7 @@ public class DebuggerScenario implements UIScenario {
         }
 
         @Override
-        public void describe(DebugContext<AbilitySystemComponent> context, List<DebugLine> into) {
-        }
+        public void describe(DebugContext<AbilitySystemComponent> context, List<DebugLine> into) {}
 
         @Override
         public DebugSection createSection(DebugContext<AbilitySystemComponent> context) {
@@ -1000,14 +1115,14 @@ public class DebuggerScenario implements UIScenario {
     }
 
     private static AbilityDebugSnapshot abilities(TestContext ctx, String mount) {
-        ComponentReport readings = DebugReceiver.latest(ComponentAddress.of(clientOn(ctx, mount,
-                AbilitySystemComponent.class)));
+        ComponentReport readings =
+                DebugReceiver.latest(ComponentAddress.of(clientOn(ctx, mount, AbilitySystemComponent.class)));
         return readings.get(AbilitySystemReading.INSTANCE);
     }
 
     private static MoverDebugSnapshot movers(TestContext ctx, String mount) {
-        ComponentReport readings = DebugReceiver.latest(ComponentAddress.of(clientOn(ctx, mount,
-                MovementComponent.class)));
+        ComponentReport readings =
+                DebugReceiver.latest(ComponentAddress.of(clientOn(ctx, mount, MovementComponent.class)));
         return readings.get(MoverReading.INSTANCE);
     }
 

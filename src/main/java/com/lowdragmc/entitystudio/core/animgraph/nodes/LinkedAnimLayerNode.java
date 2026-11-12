@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.PosePool;
-
 import java.util.function.Consumer;
 
 /**
@@ -36,8 +35,8 @@ public final class LinkedAnimLayerNode extends AnimNode {
     private final AnimNode[] inputs;
     private final AnimNode selfRoot;
 
-    public LinkedAnimLayerNode(String layerName, String[] inputNames, AnimNode[] inputs,
-                               AnimNode selfRoot, int stateSlot) {
+    public LinkedAnimLayerNode(
+            String layerName, String[] inputNames, AnimNode[] inputs, AnimNode selfRoot, int stateSlot) {
         super(stateSlot);
         this.layerName = layerName;
         this.inputNames = inputNames.clone();
@@ -98,7 +97,7 @@ public final class LinkedAnimLayerNode extends AnimNode {
     protected void updateNode(AnimGraphInstance instance, float weight, float dt) {
         Link link = state(instance);
         if (link == null || link.busy) {
-            return;   // a layer that (transitively) calls itself: cut here, see evaluate
+            return; // a layer that (transitively) calls itself: cut here, see evaluate
         }
         for (AnimNode input : inputs) {
             input.update(instance, weight, dt);
@@ -169,6 +168,7 @@ public final class LinkedAnimLayerNode extends AnimNode {
     static final class Link {
         @org.jetbrains.annotations.Nullable
         AnimGraphInstance impl;
+
         boolean busy;
         final LocalPose[] slots;
 

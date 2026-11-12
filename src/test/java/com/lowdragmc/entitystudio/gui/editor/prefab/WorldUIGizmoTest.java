@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometry;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * <b>The outline is the rim of the surface, whatever the shape.</b>
@@ -28,18 +28,24 @@ class WorldUIGizmoTest {
 
     @Test
     void aPlaneIsFourEdges() {
-        assertEquals(4 + CROSS, WorldUIGizmo.edges(billboard(new WorldUIGeometry.Plane())).size());
+        assertEquals(
+                4 + CROSS,
+                WorldUIGizmo.edges(billboard(new WorldUIGeometry.Plane())).size());
     }
 
     /** Sixteen columns: two arcs of sixteen segments and the two ends — none of the fifteen seams. */
     @Test
     void aCylinderIsItsTwoArcsAndItsEnds() {
-        assertEquals(16 * 2 + 2 + CROSS, WorldUIGizmo.edges(billboard(new WorldUIGeometry.Cylinder(120f))).size());
+        assertEquals(
+                16 * 2 + 2 + CROSS,
+                WorldUIGizmo.edges(billboard(new WorldUIGeometry.Cylinder(120f)))
+                        .size());
     }
 
     @Test
     void noSurfaceIsNoOutline() {
-        assertEquals(CROSS, WorldUIGizmo.edges(billboard(new WorldUIGeometry.None())).size());
+        assertEquals(
+                CROSS, WorldUIGizmo.edges(billboard(new WorldUIGeometry.None())).size());
     }
 
     /** A panel facing along its object shows which way its front is. */

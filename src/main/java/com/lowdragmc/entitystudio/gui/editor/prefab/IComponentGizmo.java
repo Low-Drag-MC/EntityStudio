@@ -62,5 +62,4 @@ public interface IComponentGizmo<T extends ESComponent> {
     default VoxelShape pickShape(T component) {
         return Shapes.empty();
     }
-
 }

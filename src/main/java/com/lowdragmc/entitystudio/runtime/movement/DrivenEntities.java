@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
-import net.minecraft.world.entity.Entity;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import net.minecraft.world.entity.Entity;
 
 /**
  * <b>"Is an EntityStudio mover in charge of this body?"</b> — the one question vanilla suppression
@@ -28,8 +28,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
  */
 public final class DrivenEntities {
 
-    private DrivenEntities() {
-    }
+    private DrivenEntities() {}
 
     public static boolean isDriven(Entity entity) {
         return drivingMover(entity) != null;

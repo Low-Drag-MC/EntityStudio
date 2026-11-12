@@ -1,25 +1,23 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
-import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
-import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>A push, or a pull, on everything within a radius of it</b> — Unreal's {@code URadialForceComponent}
@@ -114,8 +112,7 @@ public class RadialForceComponent extends ESComponent {
     @ScriptProperty(getter = "affectsNonLiving", setter = "setAffectsNonLiving")
     private boolean affectsNonLiving = false;
 
-    public RadialForceComponent() {
-    }
+    public RadialForceComponent() {}
 
     @Override
     public String type() {
@@ -234,8 +231,13 @@ public class RadialForceComponent extends ESComponent {
             return List.of();
         }
         Vec3 middle = middle(tree);
-        AABB reach = new AABB(middle.x - radius, middle.y - radius, middle.z - radius,
-                middle.x + radius, middle.y + radius, middle.z + radius);
+        AABB reach = new AABB(
+                middle.x - radius,
+                middle.y - radius,
+                middle.z - radius,
+                middle.x + radius,
+                middle.y + radius,
+                middle.z + radius);
         Entity owning = hostEntity();
         Entity instigator = tree.instigator();
         List<Entity> reached = new ArrayList<>();
@@ -247,8 +249,8 @@ public class RadialForceComponent extends ESComponent {
             // its rigid bodies, each from where its centre is, living or not — Unreal's reaches every simulating
             // primitive in range; one its root body moves is moved by that alone
             com.lowdragmc.entitystudio.runtime.physics.RigidBodies.Pushed pushed =
-                    com.lowdragmc.entitystudio.runtime.physics.RigidBodies.pushRadially(body, middle.x, middle.y,
-                            middle.z, radius, innerRadius, change, falloff);
+                    com.lowdragmc.entitystudio.runtime.physics.RigidBodies.pushRadially(
+                            body, middle.x, middle.y, middle.z, radius, innerRadius, change, falloff);
             if (pushed.any()) {
                 reached.add(body);
             }
@@ -256,8 +258,8 @@ public class RadialForceComponent extends ESComponent {
                 continue;
             }
             // from the middle to where the body stands — its feet, which is where Minecraft says it is
-            toward.set((float) (body.getX() - middle.x), (float) (body.getY() - middle.y),
-                    (float) (body.getZ() - middle.z));
+            toward.set((float) (body.getX() - middle.x), (float) (body.getY() - middle.y), (float)
+                    (body.getZ() - middle.z));
             float distance = toward.length();
             if (distance > radius || distance < innerRadius || distance < 1e-4f) {
                 continue;

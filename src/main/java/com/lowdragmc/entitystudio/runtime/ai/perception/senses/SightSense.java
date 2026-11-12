@@ -8,13 +8,6 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.TeamAttitude;
 import com.lowdragmc.entitystudio.runtime.ai.perception.Teams;
 import com.lowdragmc.entitystudio.runtime.collision.LineOfSight;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -22,6 +15,12 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Sight</b> (doc 50 §6) — Unreal's {@code UAISense_Sight} ({@code AISense_Sight.cpp}): every listener with it looks,
@@ -83,8 +82,10 @@ public final class SightSense extends AISense {
         final Entity target;
         boolean allowed;
         boolean lastResult;
+
         @Nullable
         Vec3 lastSeenLocation;
+
         long lastLooked;
         long inBoxAt;
         float importance;
@@ -102,6 +103,7 @@ public final class SightSense extends AISense {
     private final Map<PerceptionListener, Map<Entity, Query>> queries = new IdentityHashMap<>();
     /** The listeners whose bodies round them have been gathered at least once. */
     private final Set<PerceptionListener> gathered = Collections.newSetFromMap(new IdentityHashMap<>());
+
     private long now;
     private int lastLooks;
     private int lastWaiting;
@@ -144,7 +146,10 @@ public final class SightSense extends AISense {
         for (Map.Entry<PerceptionListener, Map<Entity, Query>> each : queries.entrySet()) {
             PerceptionListener listener = each.getKey();
             SightSenseConfig config = listener.config(ID, SightSenseConfig.class);
-            if (config != null && listener.body() != null && listener.body() != source && gathered.contains(listener)
+            if (config != null
+                    && listener.body() != null
+                    && listener.body() != source
+                    && gathered.contains(listener)
                     && reach(listener, config).intersects(source.getBoundingBox())) {
                 Query query = each.getValue().computeIfAbsent(source, any -> {
                     Query made = new Query(listener, any);
@@ -173,7 +178,8 @@ public final class SightSense extends AISense {
         Entity body = listener.body();
         if (body != null) {
             for (Map.Entry<PerceptionListener, Map<Entity, Query>> each : queries.entrySet()) {
-                Query asTarget = each.getKey() == listener ? null : each.getValue().get(body);
+                Query asTarget =
+                        each.getKey() == listener ? null : each.getValue().get(body);
                 if (asTarget != null) {
                     SightSenseConfig theirs = each.getKey().config(ID, SightSenseConfig.class);
                     asTarget.allowed = theirs != null && affiliationAllows(each.getKey(), body, theirs);
@@ -228,8 +234,8 @@ public final class SightSense extends AISense {
             Query query = mine.remove(source);
             if (query != null && query.lastResult) {
                 Vec3 at = query.lastSeenLocation != null ? query.lastSeenLocation : targetLocation(source);
-                system.registerStimulus(query.listener, source, AIStimulus.failed(this, at,
-                        query.listener.location(), ""));
+                system.registerStimulus(
+                        query.listener, source, AIStimulus.failed(this, at, query.listener.location(), ""));
             }
         }
     }
@@ -287,8 +293,10 @@ public final class SightSense extends AISense {
                 double y = (bounds.minY + bounds.maxY) * 0.5;
                 double z = (bounds.minZ + bounds.maxZ) * 0.5;
                 Vec3 lastSeen = query.lastSeenLocation;
-                if (config.autoSuccessRangeFromLastSeenLocation >= 0f && lastSeen != null
-                        && lastSeen.distanceToSqr(x, y, z) <= Mth.square((double) config.autoSuccessRangeFromLastSeenLocation)) {
+                if (config.autoSuccessRangeFromLastSeenLocation >= 0f
+                        && lastSeen != null
+                        && lastSeen.distanceToSqr(x, y, z)
+                                <= Mth.square((double) config.autoSuccessRangeFromLastSeenLocation)) {
                     see(query, null, 1f);
                     continue;
                 }
@@ -316,8 +324,10 @@ public final class SightSense extends AISense {
             looked++;
             query.lastLooked = now;
             SightSenseConfig config = query.listener.config(ID, SightSenseConfig.class);
-            double radius = config == null ? 0 : (query.lastResult ? config.loseSightRadius : config.sightRadius)
-                    + config.pointOfViewBackwardOffset;
+            double radius = config == null
+                    ? 0
+                    : (query.lastResult ? config.loseSightRadius : config.sightRadius)
+                            + config.pointOfViewBackwardOffset;
             SightTarget.Result result = look(query, radius);
             traces += result.checks();
             if (result.visible()) {
@@ -332,18 +342,19 @@ public final class SightSense extends AISense {
     }
 
     private SightTarget.Result look(Query query, double radius) {
-        SightTarget.Context context = new SightTarget.Context(query.listener.location(), query.listener.body(),
-                query.lastResult);
+        SightTarget.Context context =
+                new SightTarget.Context(query.listener.location(), query.listener.body(), query.lastResult);
         SightTarget own = ESEntityRuntime.find(query.target, SightTarget.class);
         return own != null ? own.canBeSeenFrom(context) : defaultCanBeSeenFrom(query.target, context, radius);
     }
 
     /** Seen: told, and kept as seen — Unreal's {@code UpdateQueryVisibilityStatus} with {@code bIsVisible}. */
     private void see(Query query, @Nullable Vec3 seenLocation, float strength) {
-        Vec3 at = seenLocation != null ? seenLocation
+        Vec3 at = seenLocation != null
+                ? seenLocation
                 : query.lastSeenLocation != null ? query.lastSeenLocation : targetLocation(query.target);
-        system.registerStimulus(query.listener, query.target, AIStimulus.sensed(this, strength, at,
-                query.listener.location(), ""));
+        system.registerStimulus(
+                query.listener, query.target, AIStimulus.sensed(this, strength, at, query.listener.location(), ""));
         query.lastResult = true;
         if (seenLocation != null) {
             query.lastSeenLocation = seenLocation;
@@ -355,8 +366,8 @@ public final class SightSense extends AISense {
         if (!query.lastResult) {
             return;
         }
-        system.registerStimulus(query.listener, query.target, AIStimulus.failed(this, targetLocation,
-                query.listener.location(), ""));
+        system.registerStimulus(
+                query.listener, query.target, AIStimulus.failed(this, targetLocation, query.listener.location(), ""));
         query.lastResult = false;
         query.lastSeenLocation = null;
     }
@@ -376,8 +387,16 @@ public final class SightSense extends AISense {
      * ({@code AIHelpers.cpp:57-78}): from a point {@code backward offset} behind the eyes, no nearer than the near
      * clipping radius and no farther than {@code radius}, and strictly within the peripheral angle.
      */
-    private static boolean inSightCone(Vec3 eyes, Vec3 direction, double offset, double nearClipSq, double cos,
-                                       double radius, double targetX, double targetY, double targetZ) {
+    private static boolean inSightCone(
+            Vec3 eyes,
+            Vec3 direction,
+            double offset,
+            double nearClipSq,
+            double cos,
+            double radius,
+            double targetX,
+            double targetY,
+            double targetZ) {
         double toX = targetX - (eyes.x - direction.x * offset);
         double toY = targetY - (eyes.y - direction.y * offset);
         double toZ = targetZ - (eyes.z - direction.z * offset);
@@ -401,8 +420,8 @@ public final class SightSense extends AISense {
         if (distanceSq <= HIGH_IMPORTANCE_DISTANCE * HIGH_IMPORTANCE_DISTANCE) {
             return MAX_QUERY_IMPORTANCE;
         }
-        double importance = (SIGHT_LIMIT_QUERY_IMPORTANCE - MAX_QUERY_IMPORTANCE) / radiusSq * distanceSq
-                + MAX_QUERY_IMPORTANCE;
+        double importance =
+                (SIGHT_LIMIT_QUERY_IMPORTANCE - MAX_QUERY_IMPORTANCE) / radiusSq * distanceSq + MAX_QUERY_IMPORTANCE;
         return (float) Math.max(0, Math.min(MAX_QUERY_IMPORTANCE, importance));
     }
 

@@ -17,11 +17,10 @@ import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.Constant;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A member node's calls</b> — one per node (per node and executor, in a graph a crowd shares:
@@ -65,23 +64,29 @@ final class MemberCall implements ScriptCall {
     // the call being made
     @Nullable
     private ExecContext exec;
+
     @Nullable
     private EvalContext eval;
+
     @Nullable
     private ScriptContext context;
+
     @Nullable
     private Member member;
+
     private List<MemberParam> args = List.of();
 
     // what the last call handed back: its lane, and the value in it
     private byte lane;
     private long bits;
+
     @Nullable
     private Object value;
 
     // the member's target rule, and what the node's target pin is — asked once, see #rule
     @Nullable
     private MemberTargets.Rule rule;
+
     private byte targetPin;
     private static final byte NO_PIN = 1;
     private static final byte UNWIRED = 2;
@@ -97,6 +102,7 @@ final class MemberCall implements ScriptCall {
     private long expandingArgs;
     /** Each expanding argument's, by index — null where none expands. */
     private Expanded @Nullable [] expanded;
+
     private boolean wiredArgsKnown;
 
     /** Forgets what the node was defined for: its member's rule, and which of its pins are wired. */
@@ -145,8 +151,10 @@ final class MemberCall implements ScriptCall {
     private MemberTargets.Rule rule(Class<?> owner, @Nullable ExecContext exec, @Nullable EvalContext eval) {
         MemberTargets.Rule known = rule;
         if (known == null) {
-            known = MemberTargets.ruleFor(owner, MemberNodes.graphTypeOf(node(exec, eval).getGraphModel()));
-            targetPin = known.pin(owner) == null ? NO_PIN
+            known = MemberTargets.ruleFor(
+                    owner, MemberNodes.graphTypeOf(node(exec, eval).getGraphModel()));
+            targetPin = known.pin(owner) == null
+                    ? NO_PIN
                     : ScriptTargets.wired(node(exec, eval), ScriptTargets.PORT) ? WIRED : UNWIRED;
             rule = known;
         }
@@ -185,12 +193,14 @@ final class MemberCall implements ScriptCall {
                 wired |= 1L << i;
             }
             PortModel port = node == null ? null : node.getInputsById().get(name);
-            if (port != null && port.getEmbeddedValue() instanceof Constant constant && constant.isDeserializeFailed()) {
+            if (port != null
+                    && port.getEmbeddedValue() instanceof Constant constant
+                    && constant.isDeserializeFailed()) {
                 unread |= 1L << i;
             }
             // a function's parameters alone: a property's value is one pin, whatever its type
-            PinExpansion<?> expansion = member instanceof MemberFunction && !param.runContext()
-                    ? PinExpansions.of(param.type()) : null;
+            PinExpansion<?> expansion =
+                    member instanceof MemberFunction && !param.runContext() ? PinExpansions.of(param.type()) : null;
             if (expansion != null) {
                 expanding |= 1L << i;
                 if (made == null) {
@@ -216,9 +226,12 @@ final class MemberCall implements ScriptCall {
         private final String param;
         /** Each pin's id by its own name, made once rather than on every read. */
         private final Map<String, String> ids = new HashMap<>();
+
         @Nullable
         private Object choice;
+
         private boolean choiceKnown;
+
         @Nullable
         private Object memo;
 
@@ -230,7 +243,8 @@ final class MemberCall implements ScriptCall {
         @Nullable
         Object assemble() {
             if (!choiceKnown) {
-                choice = exec != null ? exec.getOption(param, Object.class, null)
+                choice = exec != null
+                        ? exec.getOption(param, Object.class, null)
                         : eval.getOption(param, Object.class, null);
                 choiceKnown = true;
             }
@@ -385,8 +399,11 @@ final class MemberCall implements ScriptCall {
     }
 
     /** {@link #callBound}, putting back the binding of a call on this node it was made inside — or none. */
-    private void call(MemberFunction function, @Nullable ExecContext exec, @Nullable EvalContext eval,
-                      @Nullable ScriptContext run) {
+    private void call(
+            MemberFunction function,
+            @Nullable ExecContext exec,
+            @Nullable EvalContext eval,
+            @Nullable ScriptContext run) {
         ExecContext outerExec = this.exec;
         EvalContext outerEval = this.eval;
         ScriptContext outerContext = this.context;
@@ -399,8 +416,11 @@ final class MemberCall implements ScriptCall {
         }
     }
 
-    private void callBound(MemberFunction function, @Nullable ExecContext exec, @Nullable EvalContext eval,
-                           @Nullable ScriptContext run) {
+    private void callBound(
+            MemberFunction function,
+            @Nullable ExecContext exec,
+            @Nullable EvalContext eval,
+            @Nullable ScriptContext run) {
         if (function.isStatic()) {
             bind(exec, eval, run, function, function.params());
             invoke(function, null);
@@ -490,8 +510,11 @@ final class MemberCall implements ScriptCall {
     }
 
     @Nullable
-    private Object propertyTarget(MemberProperty property, @Nullable ExecContext exec, @Nullable EvalContext eval,
-                                  @Nullable ScriptContext run) {
+    private Object propertyTarget(
+            MemberProperty property,
+            @Nullable ExecContext exec,
+            @Nullable EvalContext eval,
+            @Nullable ScriptContext run) {
         MemberTargets.Rule rule = rule(property.owner(), exec, eval);
         Object wiredTarget = wiredTarget(property, rule, exec, eval, run);
         if (wiredTarget == MISSING) {
@@ -522,7 +545,9 @@ final class MemberCall implements ScriptCall {
      */
     void split(MemberStruct struct, EvalContext ctx) {
         Object raw = ctx.getInputRaw(MemberNodes.STRUCT);
-        Object whole = raw == null || struct.owner().isInstance(raw) ? raw : struct.pin().java(raw);
+        Object whole = raw == null || struct.owner().isInstance(raw)
+                ? raw
+                : struct.pin().java(raw);
         for (MemberProperty field : struct.fields()) {
             lane = NO_RESULT;
             value = null;
@@ -581,8 +606,8 @@ final class MemberCall implements ScriptCall {
      * Each property of {@code struct} read off {@code whole} onto the output of its name — a task's payload, a split
      * result; every property's zero for nothing. Then holds none of what it read.
      */
-    private void publishFields(MemberStruct struct, @Nullable Object handed, @Nullable ExecContext exec,
-                               @Nullable EvalContext eval) {
+    private void publishFields(
+            MemberStruct struct, @Nullable Object handed, @Nullable ExecContext exec, @Nullable EvalContext eval) {
         Object whole = handed == null || struct.owner().isInstance(handed) ? handed : null;
         for (MemberProperty field : struct.fields()) {
             lane = NO_RESULT;
@@ -609,8 +634,12 @@ final class MemberCall implements ScriptCall {
      * {@link #MISSING} when it is wired and nothing came, which is said once and drops the call.
      */
     @Nullable
-    private Object wiredTarget(Member member, MemberTargets.Rule rule, @Nullable ExecContext exec,
-                               @Nullable EvalContext eval, @Nullable ScriptContext run) {
+    private Object wiredTarget(
+            Member member,
+            MemberTargets.Rule rule,
+            @Nullable ExecContext exec,
+            @Nullable EvalContext eval,
+            @Nullable ScriptContext run) {
         if (targetPin != WIRED) {
             return null;
         }
@@ -627,8 +656,12 @@ final class MemberCall implements ScriptCall {
     // ---- the arguments ----
 
     /** Binds a call for as long as it runs. ⚠️ A binding is put back, never left: see {@link #call}. */
-    private void bind(@Nullable ExecContext exec, @Nullable EvalContext eval, @Nullable ScriptContext run,
-                      @Nullable Member member, List<MemberParam> args) {
+    private void bind(
+            @Nullable ExecContext exec,
+            @Nullable EvalContext eval,
+            @Nullable ScriptContext run,
+            @Nullable Member member,
+            List<MemberParam> args) {
         this.exec = exec;
         this.eval = eval;
         this.context = run;
@@ -678,7 +711,8 @@ final class MemberCall implements ScriptCall {
             if (param.type() == LatentInfo.class) {
                 return latentInfo();
             }
-            // a hidden parameter is what its class's own-target rule gives from the run, as this kind of graph aims it —
+            // a hidden parameter is what its class's own-target rule gives from the run, as this kind of graph aims it
+            // —
             // the activation, in an ability's; ScriptMembers.problemOf refuses one whose rule would want a pin
             return MemberTargets.ownRuleFor(param.type())
                     .inGraph(MemberNodes.graphTypeOf(node(exec, eval).getGraphModel()))
@@ -897,8 +931,8 @@ final class MemberCall implements ScriptCall {
     }
 
     /** No target found: unwired with no self, or an object without the component — said as the rule says it. */
-    private static void warnNotFound(MemberTargets.Rule rule, Member member, @Nullable Object wired,
-                                     @Nullable ScriptContext context) {
+    private static void warnNotFound(
+            MemberTargets.Rule rule, Member member, @Nullable Object wired, @Nullable ScriptContext context) {
         if (!rule.quiet() && context != null) {
             rule.warnNone(wired, context, member.owner(), member.displayName());
         }
@@ -913,9 +947,14 @@ final class MemberCall implements ScriptCall {
             return;
         }
         String where = ScriptTargets.ownerName(context);
-        WarnOnce.warn("member-arg:" + member.ref() + ":" + param.name() + ":" + where, "{}'s {} on '{}' got a {} it "
-                        + "cannot use as a {} — the call was made with nothing for it", member.displayName(),
-                MemberDocs.words(param.name()), where, raw.getClass().getSimpleName(), param.type().getSimpleName());
+        WarnOnce.warn(
+                "member-arg:" + member.ref() + ":" + param.name() + ":" + where,
+                "{}'s {} on '{}' got a {} it " + "cannot use as a {} — the call was made with nothing for it",
+                member.displayName(),
+                MemberDocs.words(param.name()),
+                where,
+                raw.getClass().getSimpleName(),
+                param.type().getSimpleName());
     }
 
     /** A self pin — one that is the script's own when unwired — was wired, and nothing arrived on it. */
@@ -924,16 +963,23 @@ final class MemberCall implements ScriptCall {
             return;
         }
         String where = ScriptTargets.ownerName(context);
-        WarnOnce.warn("member-arg-null:" + member.ref() + ":" + param.name() + ":" + where, "{}'s {} on '{}' is wired "
-                        + "but nothing arrived on it — the call was made with nothing for it", member.displayName(),
-                MemberDocs.words(param.name()), where);
+        WarnOnce.warn(
+                "member-arg-null:" + member.ref() + ":" + param.name() + ":" + where,
+                "{}'s {} on '{}' is wired " + "but nothing arrived on it — the call was made with nothing for it",
+                member.displayName(),
+                MemberDocs.words(param.name()),
+                where);
     }
 
     private static void warnThrew(Member member, Throwable e) {
         String key = "member-threw:" + member.ref() + ":" + e.getClass().getName();
         boolean first = !WarnOnce.said(key);
-        WarnOnce.warn(key, "{} ({}) threw {} — this call was dropped, the script goes on",
-                member.displayName(), member.ref(), e.toString());
+        WarnOnce.warn(
+                key,
+                "{} ({}) threw {} — this call was dropped, the script goes on",
+                member.displayName(),
+                member.ref(),
+                e.toString());
         if (first) {
             // the one place the stack is worth having: the member's author reads it, not the script's
             EntityStudio.LOGGER.warn("[es] where {} threw", member.ref(), e);

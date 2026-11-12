@@ -2,10 +2,9 @@ package com.lowdragmc.entitystudio.gui.editor.configurator;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
-import net.minecraft.network.chat.Component;
-
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
 
 /**
  * <b>A tag query as its text</b>, validated as it is typed: the row refuses a string that does not
@@ -18,14 +17,19 @@ import java.util.function.Supplier;
  */
 public class GameplayTagQueryConfigurator extends StringConfigurator {
 
-    public GameplayTagQueryConfigurator(String name, Supplier<String> getter, Consumer<String> setter,
-                                        boolean forceUpdate) {
-        super(name, getter, text -> {
-            GameplayTagQuery query = GameplayTagQuery.tryParse(text);
-            if (query != null) {
-                setter.accept(query.write());
-            }
-        }, "", forceUpdate);
+    public GameplayTagQueryConfigurator(
+            String name, Supplier<String> getter, Consumer<String> setter, boolean forceUpdate) {
+        super(
+                name,
+                getter,
+                text -> {
+                    GameplayTagQuery query = GameplayTagQuery.tryParse(text);
+                    if (query != null) {
+                        setter.accept(query.write());
+                    }
+                },
+                "",
+                forceUpdate);
         setTextValidator(text -> GameplayTagQuery.problemWith(text) == null);
         setTips(Component.translatable("es.tags.query.grammar"));
     }

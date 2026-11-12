@@ -14,10 +14,6 @@ import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -26,6 +22,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The tag picker's popup</b> — Unreal's {@code SGameplayTagPicker}: every declared tag as a tree by its dotted
@@ -166,7 +165,8 @@ final class GameplayTagPicker extends ItemLibraryPanel<GameplayTagPicker.Item> {
     @Override
     protected void onRowBuilt(TreeList<TreeNode<Item, Void>> list, TreeNode<Item, Void> node, UIElement ui) {
         // addressable, so a UI test presses the actual row; the two trees hold the same tags while a search runs
-        ui.setId((list == searchTree ? "es_tag_found_" : "es_tag_pick_") + node.getKey().uiId());
+        ui.setId((list == searchTree ? "es_tag_found_" : "es_tag_pick_")
+                + node.getKey().uiId());
     }
 
     /** The name, what it is for, and who declared it. */
@@ -181,7 +181,8 @@ final class GameplayTagPicker extends ItemLibraryPanel<GameplayTagPicker.Item> {
             layout.gapAll(3);
         });
         if (item.name.isEmpty()) {
-            container.addChildren(text(Component.translatable("es.tag_picker.none").withStyle(ChatFormatting.BOLD)),
+            container.addChildren(
+                    text(Component.translatable("es.tag_picker.none").withStyle(ChatFormatting.BOLD)),
                     text(Component.translatable("es.tag_picker.none.description")));
             return container;
         }
@@ -191,19 +192,21 @@ final class GameplayTagPicker extends ItemLibraryPanel<GameplayTagPicker.Item> {
             container.addChild(text(Component.translatable("es.tag_picker.undeclared.description")));
             return container;
         }
-        container.addChild(text(tag.comment().isEmpty()
-                ? Component.translatable("es.tag_picker.no_comment").withStyle(ChatFormatting.GRAY)
-                : Component.literal(tag.comment())));
+        container.addChild(text(
+                tag.comment().isEmpty()
+                        ? Component.translatable("es.tag_picker.no_comment").withStyle(ChatFormatting.GRAY)
+                        : Component.literal(tag.comment())));
         if (!tag.source().isEmpty()) {
-            container.addChild(text(Component.translatable("es.tag_picker.source", tag.source())
-                    .withStyle(ChatFormatting.GRAY)));
+            container.addChild(text(
+                    Component.translatable("es.tag_picker.source", tag.source()).withStyle(ChatFormatting.GRAY)));
         }
         return container;
     }
 
     private static Label text(Component text) {
         return (Label) new Label()
-                .textStyle(style -> style.textWrap(TextWrap.WRAP).adaptiveHeight(true).fontSize(6))
+                .textStyle(style ->
+                        style.textWrap(TextWrap.WRAP).adaptiveHeight(true).fontSize(6))
                 .setText(text)
                 .layout(layout -> layout.widthPercent(100));
     }

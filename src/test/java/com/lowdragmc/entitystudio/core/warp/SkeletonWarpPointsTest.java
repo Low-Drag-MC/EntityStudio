@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.core.warp;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
@@ -12,10 +16,6 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 /** {@link SkeletonWarpPoints}: the root from the travel curve, a bone from the pose, and the one relative to the other. */
 class SkeletonWarpPointsTest {
 
@@ -25,7 +25,7 @@ class SkeletonWarpPointsTest {
     private static Skeleton skeleton() {
         LocalPose bind = new LocalPose(2);
         bind.setTranslation(1, 1f, 0f, 0f);
-        return new Skeleton(new Joint[]{new Joint("root", -1), new Joint("hand", 0)}, bind);
+        return new Skeleton(new Joint[] {new Joint("root", -1), new Joint("hand", 0)}, bind);
     }
 
     /**
@@ -33,17 +33,28 @@ class SkeletonWarpPointsTest {
      * neither is in the pose; the hand swings out to +x 2 and turns +90° about +y of its own.
      */
     private static Clip clip() {
-        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 4f, 0f, 0f});
+        Track travel =
+                new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                    0f, 0f, 0f, 4f, 0f, 0f
+                });
         float half = (float) Math.toRadians(45);
-        Track turn = new Track("root", TrackPath.ROTATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 1f, 0f, (float) Math.sin(half), 0f, (float) Math.cos(half)});
-        Track hand = new Track("hand", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{1f, 0f, 0f, 2f, 0f, 0f});
-        Track handTurn = new Track("hand", TrackPath.ROTATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 1f, 0f, (float) Math.sin(half), 0f, (float) Math.cos(half)});
-        return new Clip("reach", 1f, false, new Track[]{hand, handTurn}, Clip.NO_NOTIFIES,
-                new RootMotionTrack(travel, turn, 1f)).withRootMotionEnabled(true);
+        Track turn = new Track("root", TrackPath.ROTATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+            0f, 0f, 0f, 1f, 0f, (float) Math.sin(half), 0f, (float) Math.cos(half)
+        });
+        Track hand = new Track("hand", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+            1f, 0f, 0f, 2f, 0f, 0f
+        });
+        Track handTurn = new Track("hand", TrackPath.ROTATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+            0f, 0f, 0f, 1f, 0f, (float) Math.sin(half), 0f, (float) Math.cos(half)
+        });
+        return new Clip(
+                        "reach",
+                        1f,
+                        false,
+                        new Track[] {hand, handTurn},
+                        Clip.NO_NOTIFIES,
+                        new RootMotionTrack(travel, turn, 1f))
+                .withRootMotionEnabled(true);
     }
 
     @Test

@@ -3,11 +3,10 @@ package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorState;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The clip editor's timeline: {@link TimelineView} with the clip's rows — Notifies, Curves,
@@ -47,9 +46,11 @@ public class ClipTimelineView extends TimelineView {
             notifyLanes.add(new NotifyLane(lane, trackNames.get(lane), FxDriveTrack.rowsOf(document, lane)));
         }
         // the group's + adds a TRACK — Persona's "Add Notify Track"; a notify is added on a track
-        roots.add(new ClipTrack.Group("notifies",
+        roots.add(new ClipTrack.Group(
+                "notifies",
                 Component.translatable("es.clip.timeline.notifies"),
-                "es.clip.timeline.add_notify_track", 0,
+                "es.clip.timeline.add_notify_track",
+                0,
                 notifyLanes,
                 writable() ? () -> NotifyTrackEditor.INSTANCE.addTrack(this) : null));
 
@@ -57,18 +58,24 @@ public class ClipTimelineView extends TimelineView {
         for (var curve : document.curves()) {
             curveRows.add(new CurveTrack(curve));
         }
-        roots.add(new ClipTrack.Group("curves",
+        roots.add(new ClipTrack.Group(
+                "curves",
                 Component.translatable("es.clip.timeline.curves"),
-                "es.clip.timeline.add_curve", 0, curveRows,
+                "es.clip.timeline.add_curve",
+                0,
+                curveRows,
                 writable() ? () -> CurveTrackEditor.INSTANCE.addCurve(this) : null));
 
         List<ClipTrack> additiveRows = new ArrayList<>();
         for (String joint : document.additiveJoints()) {
             additiveRows.add(AdditiveTrack.Joint.of(document, joint));
         }
-        roots.add(new ClipTrack.Group("additive",
+        roots.add(new ClipTrack.Group(
+                "additive",
                 Component.translatable("es.clip.timeline.additive"),
-                "es.clip.timeline.add_additive", 0, additiveRows,
+                "es.clip.timeline.add_additive",
+                0,
+                additiveRows,
                 // A joint has to be picked first — from the Skeleton Tree, or by clicking a bone.
                 // There is no sensible default: "which bone" is the entire content of the request,
                 // and a picker listing sixty-five joints is a worse way to answer it than the tree
@@ -86,15 +93,19 @@ public class ClipTimelineView extends TimelineView {
         // and a clip using no sync markers should not have the three rows it does use pushed down by
         // two it does not. That is not hypothetical: inserted second, this pushed the correction row
         // past the bottom of the viewport and the authoring scenario stopped being able to click it.
-        roots.add(new ClipTrack.Group("sync_markers",
+        roots.add(new ClipTrack.Group(
+                "sync_markers",
                 Component.translatable("es.clip.timeline.sync_markers"),
-                "es.clip.timeline.add_marker", 0,
+                "es.clip.timeline.add_marker",
+                0,
                 List.of(new MarkerTrack()),
-                writable() ? () -> {
-                    ClipTrack lane = new MarkerTrack();
-                    MarkerTrackEditor.INSTANCE.addAt(this, lane, stateFor(lane),
-                            snapKeyTime(playhead(), false));
-                } : null));
+                writable()
+                        ? () -> {
+                            ClipTrack lane = new MarkerTrack();
+                            MarkerTrackEditor.INSTANCE.addAt(
+                                    this, lane, stateFor(lane), snapKeyTime(playhead(), false));
+                        }
+                        : null));
         return roots;
     }
 

@@ -3,15 +3,14 @@ package com.lowdragmc.entitystudio.gui.editor.statetree;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
-import org.jetbrains.annotations.Nullable;
-
-import javax.annotation.Nonnull;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import javax.annotation.Nonnull;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One row of the States tree: a state, by id. Value-equal over (parent chain, id), so the tree's selection and its open rows
@@ -25,6 +24,7 @@ final class StateTreeStateNode implements ITreeNode<UUID, StateTreeEditorState> 
 
     @Nullable
     private final StateTreeStateNode parent;
+
     private final int dimension;
     private final UUID key;
     private final Supplier<StateTreeEditorData> data;
@@ -40,8 +40,11 @@ final class StateTreeStateNode implements ITreeNode<UUID, StateTreeEditorState> 
         this(null, ROOT, data, shown);
     }
 
-    private StateTreeStateNode(@Nullable StateTreeStateNode parent, UUID key, Supplier<StateTreeEditorData> data,
-                               Supplier<Set<UUID>> shown) {
+    private StateTreeStateNode(
+            @Nullable StateTreeStateNode parent,
+            UUID key,
+            Supplier<StateTreeEditorData> data,
+            Supplier<Set<UUID>> shown) {
         this.parent = parent;
         this.dimension = parent == null ? 0 : parent.dimension + 1;
         this.key = key;
@@ -116,7 +119,9 @@ final class StateTreeStateNode implements ITreeNode<UUID, StateTreeEditorState> 
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof StateTreeStateNode other && dimension == other.dimension && key.equals(other.key)
+        return o instanceof StateTreeStateNode other
+                && dimension == other.dimension
+                && key.equals(other.key)
                 && Objects.equals(parent, other.parent);
     }
 

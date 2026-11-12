@@ -1,6 +1,11 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.SplittableRandom;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -9,12 +14,6 @@ import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.SlabType;
-
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.SplittableRandom;
 
 /**
  * <b>A maze for navigation to be tested, measured and shown in</b> (doc 50 §5.7) — made from a seed, the same every
@@ -43,20 +42,23 @@ public final class NavMaze {
 
     /** What a passage between two rooms of different heights is. */
     public static final byte LEVEL = 0;
+
     public static final byte STAIRS = 1;
     public static final byte SLAB = 2;
     /** Two blocks down to the other room: dropped down, never climbed. */
     public static final byte DROP = 3;
 
     /** The floor's colour by its height, so the ground's shape shows from above. */
-    private static final Block[] FLOORS = {Blocks.BLACK_CONCRETE, Blocks.BLUE_TERRACOTTA, Blocks.GREEN_TERRACOTTA,
-            Blocks.BROWN_TERRACOTTA};
+    private static final Block[] FLOORS = {
+        Blocks.BLACK_CONCRETE, Blocks.BLUE_TERRACOTTA, Blocks.GREEN_TERRACOTTA, Blocks.BROWN_TERRACOTTA
+    };
 
     public final int rooms;
     /** How wide a corridor is, in blocks. */
     public final int width;
     /** Blocks a side. */
     public final int size;
+
     private final boolean[] open;
     private final int[] height;
     private final byte[] passage;
@@ -113,7 +115,7 @@ public final class NavMaze {
             int next = order[random.nextInt(found)];
             visited[next] = true;
             if (hills) {
-                int step = random.nextInt(5) - 2;   // a block down two times in five, level one, a block up two
+                int step = random.nextInt(5) - 2; // a block down two times in five, level one, a block up two
                 roomHeight[next] = Math.clamp(roomHeight[room] + Integer.signum(step), 0, MAX_HEIGHT);
             }
             maze.fillRoom(next / rooms, next % rooms, roomHeight[next]);
@@ -131,7 +133,11 @@ public final class NavMaze {
             for (int side = 0; side < 4; side++) {
                 int ni = i + (side == 0 ? 1 : side == 1 ? -1 : 0);
                 int nj = j + (side == 2 ? 1 : side == 3 ? -1 : 0);
-                if (ni >= 0 && nj >= 0 && ni < rooms && nj < rooms && !maze.joined(room, ni * rooms + nj)
+                if (ni >= 0
+                        && nj >= 0
+                        && ni < rooms
+                        && nj < rooms
+                        && !maze.joined(room, ni * rooms + nj)
                         && Math.abs(roomHeight[room] - roomHeight[ni * rooms + nj]) <= 2) {
                     closed.add(ni * rooms + nj);
                 }
@@ -279,7 +285,7 @@ public final class NavMaze {
 
     /** The middle of room ({@code i}, {@code j})'s first column: x, then z. */
     public int[] room(int i, int j) {
-        return new int[]{roomStart(i), roomStart(j)};
+        return new int[] {roomStart(i), roomStart(j)};
     }
 
     // ---- the oracle ----
@@ -366,8 +372,9 @@ public final class NavMaze {
         }
         int[][] columns = new int[width][];
         for (int k = 0; k < width; k++) {
-            columns[k] = acrossLine ? new int[]{x, roomStart((z - 1) / pitch) + k}
-                    : new int[]{roomStart((x - 1) / pitch) + k, z};
+            columns[k] = acrossLine
+                    ? new int[] {x, roomStart((z - 1) / pitch) + k}
+                    : new int[] {roomStart((x - 1) / pitch) + k, z};
         }
         return columns;
     }
@@ -383,8 +390,16 @@ public final class NavMaze {
      * a wall changes nothing it would walk into, only the sections its path was found through, and a new path came
      * just the same (maze review T1).
      */
-    public int[][] passageOnPath(NavPath path, int from, double originX, double originZ, double bodyX, double bodyZ,
-                                 double ahead, int[] at, int[] goal) {
+    public int[][] passageOnPath(
+            NavPath path,
+            int from,
+            double originX,
+            double originZ,
+            double bodyX,
+            double bodyZ,
+            double ahead,
+            int[] at,
+            int[] goal) {
         double along = 0;
         int first = Math.max(1, from);
         for (int i = first; i < path.size(); i++) {
@@ -406,7 +421,9 @@ public final class NavMaze {
                 int z = (int) Math.floor(az + dz * t - originZ);
                 int[][] passage = passageAt(x, z);
                 // come into that far on, not merely still in it there
-                if (passage == null || !isOpen(x, z) || near(passage, bodyX - originX, bodyZ - originZ, 1.5)
+                if (passage == null
+                        || !isOpen(x, z)
+                        || near(passage, bodyX - originX, bodyZ - originZ, 1.5)
                         || enters(path, from, originX, originZ, bodyX, bodyZ, passage) < ahead) {
                     continue;
                 }
@@ -439,8 +456,8 @@ public final class NavMaze {
      * thick between two samples (maze review T2). The path and the body are the world's; the maze stands at
      * ({@code originX}, {@code originZ}) in it.
      */
-    public static double enters(NavPath path, int from, double originX, double originZ, double bodyX, double bodyZ,
-                                int[][] columns) {
+    public static double enters(
+            NavPath path, int from, double originX, double originZ, double bodyX, double bodyZ, int[][] columns) {
         double along = 0;
         int first = Math.max(1, from);
         for (int i = first; i < path.size(); i++) {
@@ -500,12 +517,12 @@ public final class NavMaze {
         for (int a = 0; a < rooms * rooms; a++) {
             int i = a / rooms;
             int j = a % rooms;
-            for (int b : new int[]{i + 1 < rooms ? a + rooms : -1, j + 1 < rooms ? a + 1 : -1}) {
+            for (int b : new int[] {i + 1 < rooms ? a + rooms : -1, j + 1 < rooms ? a + 1 : -1}) {
                 if (b >= 0 && !joined(a, b)) {
                     int[] columns = between(a, b);
                     int[][] each = new int[columns.length][];
                     for (int k = 0; k < columns.length; k++) {
-                        each[k] = new int[]{columns[k] % size, columns[k] / size};
+                        each[k] = new int[] {columns[k] % size, columns[k] / size};
                     }
                     shut.add(each);
                 }
@@ -565,18 +582,27 @@ public final class NavMaze {
                 }
                 int above = h + 1;
                 switch (passage[at]) {
-                    case STAIRS -> builder.set(x, above++, z, Blocks.STONE_BRICK_STAIRS.defaultBlockState()
-                            .setValue(StairBlock.FACING, climbs[at]));
-                    case SLAB -> builder.set(x, above++, z, Blocks.STONE_BRICK_SLAB.defaultBlockState()
-                            .setValue(SlabBlock.TYPE, SlabType.BOTTOM));
+                    case STAIRS ->
+                        builder.set(
+                                x,
+                                above++,
+                                z,
+                                Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, climbs[at]));
+                    case SLAB ->
+                        builder.set(
+                                x,
+                                above++,
+                                z,
+                                Blocks.STONE_BRICK_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM));
                     default -> {
-                        BlockState lying = switch (cover[at]) {
-                            case 1 -> Blocks.GRAY_CARPET.defaultBlockState();
-                            case 2 -> Blocks.MOSS_CARPET.defaultBlockState();
-                            case 3, 4, 5 -> Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS,
-                                    cover[at] - 2);
-                            default -> null;
-                        };
+                        BlockState lying =
+                                switch (cover[at]) {
+                                    case 1 -> Blocks.GRAY_CARPET.defaultBlockState();
+                                    case 2 -> Blocks.MOSS_CARPET.defaultBlockState();
+                                    case 3, 4, 5 ->
+                                        Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS, cover[at] - 2);
+                                    default -> null;
+                                };
                         if (lying != null) {
                             builder.set(x, above++, z, lying);
                         }

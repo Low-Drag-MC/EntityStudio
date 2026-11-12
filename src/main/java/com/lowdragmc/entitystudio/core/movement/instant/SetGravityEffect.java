@@ -35,8 +35,7 @@ public final class SetGravityEffect extends InstantMoveEffect {
     @ScriptProperty(name = "gravityAcceleration")
     public Vector3f gravity = new Vector3f();
 
-    public SetGravityEffect() {
-    }
+    public SetGravityEffect() {}
 
     /** Pulls toward {@code x, y, z}, blocks per second squared. */
     public static SetGravityEffect of(float x, float y, float z) {

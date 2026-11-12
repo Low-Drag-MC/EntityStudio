@@ -16,7 +16,6 @@ import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
-import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
@@ -38,7 +37,10 @@ import org.joml.Vector3f;
  * <p>⚠️ The settings are written on the <b>client's</b> copy of the tree, which is the honest thing
  * to do: none of them replicates, because none of them is anything but a drawing instruction.
  */
-@LDLRegisterClient(name = "es_world_ui_modes", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_world_ui_modes",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class WorldUIModesScenario implements UIScenario {
 
@@ -48,6 +50,7 @@ public class WorldUIModesScenario implements UIScenario {
     private static final String STEADY = "es.world_ui_modes.steady";
     /** Frames running the head-on reading has to hold before it is the one compared against. */
     private static final int STEADY_FRAMES = 5;
+
     private static final String BILLBOARD_FROM_ABOVE = "es.world_ui_modes.billboard_above";
     private static final String ONE_SIDED = "es.world_ui_modes.one_sided";
     private static final String BLEND_REFERENCE = "es.world_ui_modes.blend_reference";
@@ -68,11 +71,14 @@ public class WorldUIModesScenario implements UIScenario {
      * blocks off covers roughly the middle sixth by the middle tenth), clear of the crosshair.
      */
     private static final double SAMPLE_X = 0.54;
+
     private static final double SAMPLE_Y = 0.52;
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "world", "ui").guiScale(2).scenarioTimeoutMs(180_000)
+        options.tags("entitystudio", "world", "ui")
+                .guiScale(2)
+                .scenarioTimeoutMs(180_000)
                 .settleAfterAssertions(false);
     }
 
@@ -98,8 +104,7 @@ public class WorldUIModesScenario implements UIScenario {
                     ctx.put(STEADY, steady);
                     return steady >= STEADY_FRAMES;
                 })
-                .check("the bar is on screen to begin with",
-                        ctx -> ctx.<Integer>get(BASELINE) > 20);
+                .check("the bar is on screen to begin with", ctx -> ctx.<Integer>get(BASELINE) > 20);
 
         // ---- the redraw gate
         s.step("stop it redrawing", ctx -> {
@@ -116,8 +121,10 @@ public class WorldUIModesScenario implements UIScenario {
                 // move at all read 15 136 where 16 320 was frozen on screen, and the screenshot
                 // showed a perfectly correct, perfectly frozen "20 / 20". The stimulus this test
                 // wants is a health change, so it makes one and nothing else.
-                .server("change its health while it cannot redraw", sc -> WorldUIFixture.run(sc,
-                        "data merge entity @e[type=minecraft:villager,limit=1] {Health:10f}"))
+                .server(
+                        "change its health while it cannot redraw",
+                        sc -> WorldUIFixture.run(
+                                sc, "data merge entity @e[type=minecraft:villager,limit=1] {Health:10f}"))
                 .serverTicks(15)
                 .settleMs(800)
                 .screenshot("world_ui_modes_frozen")
@@ -156,8 +163,7 @@ public class WorldUIModesScenario implements UIScenario {
                         ui.setFacing(WorldUIFacing.COMPONENT);
                         // A quarter turn about the vertical axis: edge-on to a camera looking
                         // straight down +Z.
-                        ui.owner().transform().rotation(
-                                new Quaternionf().rotationY((float) (Math.PI / 2)));
+                        ui.owner().transform().rotation(new Quaternionf().rotationY((float) (Math.PI / 2)));
                     }
                 })
                 .settleMs(800)
@@ -235,9 +241,10 @@ public class WorldUIModesScenario implements UIScenario {
                     }
                 })
                 .settleMs(800)
-                .step("measure the default, transparent", ctx ->
-                        ctx.put(BLEND_REFERENCE, WorldUIPixels.countBarRed(ctx)));
-        for (WorldUIBlendMode mode : new WorldUIBlendMode[]{WorldUIBlendMode.MASKED, WorldUIBlendMode.OPAQUE}) {
+                .step(
+                        "measure the default, transparent",
+                        ctx -> ctx.put(BLEND_REFERENCE, WorldUIPixels.countBarRed(ctx)));
+        for (WorldUIBlendMode mode : new WorldUIBlendMode[] {WorldUIBlendMode.MASKED, WorldUIBlendMode.OPAQUE}) {
             s.step("switch to " + mode.getSerializedName(), ctx -> {
                         WorldUIComponent ui = WorldUIFixture.component(ctx);
                         if (ui != null) {
@@ -272,7 +279,9 @@ public class WorldUIModesScenario implements UIScenario {
                     WorldUIProviders.register(HALF_WHITE, component -> halfWhitePanel());
                     WorldUIComponent ui = WorldUIFixture.component(ctx);
                     if (ui != null) {
-                        ctx.put(ORIGINAL_POSITION, new Vector3f(ui.owner().transform().position()));
+                        ctx.put(
+                                ORIGINAL_POSITION,
+                                new Vector3f(ui.owner().transform().position()));
                         ui.setTemplate(AssetRef.of(HALF_WHITE.toString()));
                         ui.setPivot(0.5f, 0.5f);
                         ui.owner().transform().position(new Vector3f(0f, EYE_HEIGHT, 0f));
@@ -321,8 +330,10 @@ public class WorldUIModesScenario implements UIScenario {
         // length. Column height settles the second: the nearer a column, the taller, so a panel whose
         // middle recedes is shorter in the middle than at its ends.
         // Widened for this, so the depth difference is large enough to read in whole pixels.
-        s.server("heal the villager, so the bar is red end to end", sc -> WorldUIFixture.run(sc,
-                        "data merge entity @e[type=minecraft:villager,limit=1] {Health:20f}"))
+        s.server(
+                        "heal the villager, so the bar is red end to end",
+                        sc -> WorldUIFixture.run(
+                                sc, "data merge entity @e[type=minecraft:villager,limit=1] {Health:20f}"))
                 .serverTicks(5)
                 .step("widen the bar, still flat", ctx -> {
                     WorldUIComponent ui = WorldUIFixture.component(ctx);
@@ -379,7 +390,8 @@ public class WorldUIModesScenario implements UIScenario {
                     WorldUIFixture.run(sc, wall(at, "minecraft:stone"));
                 })
                 .serverTicks(5)
-                .step("draw it through walls", ctx -> WorldUIFixture.component(ctx).setDepthTest(false))
+                .step("draw it through walls", ctx -> WorldUIFixture.component(ctx)
+                        .setDepthTest(false))
                 .settleMs(800)
                 .step("let it draw", ctx -> {})
                 .screenshot("world_ui_modes_behind_a_wall")
@@ -388,7 +400,8 @@ public class WorldUIModesScenario implements UIScenario {
                     ctx.log("bar pixels behind a wall, through walls: " + red);
                     return red > 20;
                 })
-                .step("test it against the world", ctx -> WorldUIFixture.component(ctx).setDepthTest(true))
+                .step("test it against the world", ctx -> WorldUIFixture.component(ctx)
+                        .setDepthTest(true))
                 .settleMs(800)
                 .step("let it draw", ctx -> {})
                 .check("tested against the world, the wall hides it", ctx -> {
@@ -413,15 +426,16 @@ public class WorldUIModesScenario implements UIScenario {
         // the two answers cannot be confused.
         s.server("look steeply down on it from above", sc -> {
                     var player = sc.player();
-                    player.connection.teleport(player.getX(), player.getY() + 8, player.getZ(),
-                            0f, 60f);
+                    player.connection.teleport(player.getX(), player.getY() + 8, player.getZ(), 0f, 60f);
                 })
                 .serverTicks(5)
                 .settleMs(800)
                 .screenshot("world_ui_modes_billboard_from_above")
-                .step("measure BILLBOARD from above", ctx ->
-                        ctx.put(BILLBOARD_FROM_ABOVE, WorldUIPixels.countBarRed(ctx)))
-                .check("a full billboard still faces the camera when looked down on",
+                .step(
+                        "measure BILLBOARD from above",
+                        ctx -> ctx.put(BILLBOARD_FROM_ABOVE, WorldUIPixels.countBarRed(ctx)))
+                .check(
+                        "a full billboard still faces the camera when looked down on",
                         ctx -> ctx.<Integer>get(BILLBOARD_FROM_ABOVE) > 20);
 
         s.step("switch to the upright billboard", ctx -> {
@@ -449,9 +463,16 @@ public class WorldUIModesScenario implements UIScenario {
      * line to the bar over the villager's head four blocks out.
      */
     private static String wall(BlockPos camera, String block) {
-        return String.format(java.util.Locale.ROOT, "fill %d %d %d %d %d %d %s",
-                camera.getX() - 3, camera.getY(), camera.getZ() + 2,
-                camera.getX() + 3, camera.getY() + 4, camera.getZ() + 2, block);
+        return String.format(
+                java.util.Locale.ROOT,
+                "fill %d %d %d %d %d %d %s",
+                camera.getX() - 3,
+                camera.getY(),
+                camera.getZ() + 2,
+                camera.getX() + 3,
+                camera.getY() + 4,
+                camera.getZ() + 2,
+                block);
     }
 
     private static UI halfWhitePanel() {
@@ -476,7 +497,7 @@ public class WorldUIModesScenario implements UIScenario {
                 last = x;
             }
         }
-        return new int[]{first, last};
+        return new int[] {first, last};
     }
 
     /** How many columns the bar covers, first to last. */

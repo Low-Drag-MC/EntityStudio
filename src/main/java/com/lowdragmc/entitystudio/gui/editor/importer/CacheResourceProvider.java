@@ -9,11 +9,6 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceProviderType;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
-
 import java.io.File;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -22,7 +17,10 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Set;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The ONE read-only provider per resource type over the whole derived-resource cache: it
@@ -49,6 +47,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     private final File cacheRoot;
     /** Sub-folder inside each uuid folder holding this type: {@link ImportedKind#folder}. */
     private final String kind;
+
     private final String resourceSuffix;
 
     /**
@@ -66,6 +65,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
      * the screen tick.
      */
     private final Map<IResourcePath, T> contents = new java.util.concurrent.ConcurrentHashMap<>();
+
     private final Map<File, Long> resourcesLastModified = new LinkedHashMap<>();
     /**
      * Every file of this kind, in scan order — <b>what exists</b>, as opposed to what has been
@@ -217,8 +217,8 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
         }
         sourceNamesListedThisScan = true;
         try {
-            var instance = com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource.INSTANCE
-                    .getResourceInstance();
+            var instance =
+                    com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource.INSTANCE.getResourceInstance();
             for (var entry : instance.listAllResourceEntries()) {
                 var source = entry.getResource();
                 if (source != null) {
@@ -228,8 +228,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
         } catch (Exception e) {
             EntityStudio.LOGGER.debug("cannot resolve source model names for cache labels", e);
         }
-        return sourceNamesByUuid.computeIfAbsent(uuid,
-                key -> key.length() > 8 ? key.substring(0, 8) : key);
+        return sourceNamesByUuid.computeIfAbsent(uuid, key -> key.length() > 8 ? key.substring(0, 8) : key);
     }
 
     // ------------------------------ read-only surface ------------------------------
@@ -381,7 +380,8 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
         try {
             var nbt = NbtIo.read(file.toPath());
             if (nbt != null && nbt.getString("type").equals(resourceInstance.resource.getName())) {
-                var resource = resourceInstance.resource.deserializeResource(nbt.get("data"), Platform.getFrozenRegistry());
+                var resource =
+                        resourceInstance.resource.deserializeResource(nbt.get("data"), Platform.getFrozenRegistry());
                 if (resource != null) return resource;
             }
             EntityStudio.LOGGER.error("Failed to load cached {} resource from {}", kind, file);

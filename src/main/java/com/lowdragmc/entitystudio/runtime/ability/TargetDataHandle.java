@@ -2,14 +2,13 @@ package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 
 /**
  * Who an ability is aimed at, as a list — Unreal's {@code FGameplayAbilityTargetDataHandle}
@@ -110,8 +109,8 @@ public final class TargetDataHandle {
      * The same with where they were picked from — Unreal's
      * {@code FGameplayAbilityTargetingLocationInfo::MakeTargetDataHandleFromActors}.
      */
-    public static TargetDataHandle fromActors(@Nullable TargetingLocation source, List<Entity> actors,
-                                              boolean onePerEntry) {
+    public static TargetDataHandle fromActors(
+            @Nullable TargetingLocation source, List<Entity> actors, boolean onePerEntry) {
         if (!onePerEntry) {
             return of(new TargetData.ActorArray(source, actors));
         }

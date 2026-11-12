@@ -1,14 +1,22 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.navigation.NavFilterName;
 import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
 import com.lowdragmc.entitystudio.core.statetree.StateTree;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEvaluatorBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareInt;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.ComparisonOperator;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCompiler;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCompilerLog;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeDelayTask;
@@ -19,6 +27,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorPropertyBinding;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorValidation;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEvaluatorBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionContext;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeGameplayTagConditions;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeInstanceData;
@@ -53,6 +62,9 @@ import com.lowdragmc.entitystudio.runtime.statetree.StateTreeMoveToTask;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeObjectConditions;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.world.entity.Entity;
@@ -63,19 +75,6 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>An {@code es_state_tree} file says the whole tree</b> ({@link StateTreeCodec}): every field of every state, transition and
@@ -99,26 +98,35 @@ class StateTreeCodecTest {
     public static class EveryKind extends StateTreeTaskBase {
         @Configurable(name = "setting")
         public int setting = 3;
+
         public int notSaved = 9;
 
         public static class Data {
             @Configurable(name = "number")
             public int number = 1;
+
             @Configurable(name = "ratio")
             public float ratio = 0.5f;
+
             @Configurable(name = "text")
             public String text = "a";
+
             @Configurable(name = "tag")
             public GameplayTag tag = GameplayTag.NONE;
+
             @Configurable(name = "mode")
             public Mode mode = Mode.FIRST;
+
             @Configurable(name = "numbers")
             public List<Integer> numbers = new ArrayList<>();
+
             @Configurable(name = "inner", subConfigurable = true)
             public Inner inner = new Inner();
+
             @Configurable(name = "input")
             @StateTreeProperty(StateTreeProperty.Usage.INPUT)
             public int input;
+
             public int notSaved = 7;
         }
 
@@ -157,6 +165,7 @@ class StateTreeCodecTest {
     public static class BagTask extends StateTreeTaskBase {
         static final UUID COUNT = UUID.fromString("00000000-0000-0000-0000-0000000000c1");
         static final UUID NAME = UUID.fromString("00000000-0000-0000-0000-0000000000c2");
+
         @Nullable
         static StateTreePropertyBag layout = firstLayout();
 
@@ -178,8 +187,7 @@ class StateTreeCodecTest {
     }
 
     /** A schema whose owner is any object — to run a tree here, with no entity. */
-    public static class AnyOwnerSchema extends StateTreeSchema {
-    }
+    public static class AnyOwnerSchema extends StateTreeSchema {}
 
     /** An evaluator with a saved setting. */
     public static class Evaluator extends StateTreeEvaluatorBase {
@@ -257,14 +265,14 @@ class StateTreeCodecTest {
         root.requiredEventToEnter.payloadStruct = Inner.class;
         root.requiredEventToEnter.consumeEventOnSelect = false;
         root.weight = 2.0f;
-        StateTreeEditorNode<CompareInt> condition = root.addEnterCondition(new CompareInt(ComparisonOperator.GREATER,
-                true));
+        StateTreeEditorNode<CompareInt> condition =
+                root.addEnterCondition(new CompareInt(ComparisonOperator.GREATER, true));
         condition.expressionIndent = 2;
         condition.expressionOperand = ExpressionOperand.OR;
         condition.getNode().evaluationMode = ConditionEvaluationMode.FORCED_TRUE;
         condition.<CompareInt.Data>getInstanceData().right = 8;
-        StateTreeEditorNode<StateTreeCommonConsiderations.Constant> consideration = root.addConsideration(
-                new StateTreeCommonConsiderations.Constant());
+        StateTreeEditorNode<StateTreeCommonConsiderations.Constant> consideration =
+                root.addConsideration(new StateTreeCommonConsiderations.Constant());
         consideration.<StateTreeCommonConsiderations.Constant.Data>getInstanceData().constant = 0.75f;
         consideration.expressionIndent = 1;
         consideration.expressionOperand = ExpressionOperand.MULTIPLY;
@@ -287,8 +295,8 @@ class StateTreeCodecTest {
         c.parameters.add("Shared", int.class).set("Shared", 3);
         c.parameters.add("Followed", int.class);
         c.parameterOverrides.add(c.parameters.entry("Shared").id());
-        StateTreeEditorTransition transition = root.addTransition(TransitionTrigger.ON_EVENT,
-                GameplayTag.of("Test.StateTree.Codec.Go"), TransitionType.GOTO_STATE, b);
+        StateTreeEditorTransition transition = root.addTransition(
+                TransitionTrigger.ON_EVENT, GameplayTag.of("Test.StateTree.Codec.Go"), TransitionType.GOTO_STATE, b);
         transition.priority = TransitionPriority.HIGH;
         transition.delayTransition = true;
         transition.delayDuration = 1.5f;
@@ -299,10 +307,13 @@ class StateTreeCodecTest {
         transition.addCondition(new CompareInt());
         root.addTransition(TransitionTrigger.ON_STATE_FAILED, TransitionType.SUCCEEDED);
 
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Count"),
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Count"),
                 PropertyBindingPath.parse(global.id, "input"));
-        data.addPropertyBinding(new StateTreeEditorPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Count"),
-                PropertyBindingPath.parse(global.id, "numbers[1]"), true));
+        data.addPropertyBinding(new StateTreeEditorPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Count"),
+                PropertyBindingPath.parse(global.id, "numbers[1]"),
+                true));
         return data;
     }
 
@@ -394,7 +405,9 @@ class StateTreeCodecTest {
         StateTreeEditorState c = root.children.get(2);
         assertEquals(StateType.LINKED_ASSET, c.type);
         assertEquals("estest:codec/linked", c.linkedAsset, "the linked asset, by its reference");
-        assertEquals(List.of(originalRoot.children.get(2).parameters.entry("Shared").id()), c.parameterOverrides,
+        assertEquals(
+                List.of(originalRoot.children.get(2).parameters.entry("Shared").id()),
+                c.parameterOverrides,
                 "the parameters it sets itself, by their ids");
         assertEquals(List.of(c.parameters.entry("Shared").id()), c.parameterOverrides, "which are its parameters' ids");
         assertEquals(3, c.parameters.get("Shared"));
@@ -481,10 +494,10 @@ class StateTreeCodecTest {
         StateTreeEditorData data = new StateTreeEditorData();
         data.schema = new AnyOwnerSchema();
         data.rootParameters.add("Weights", float[].class);
-        data.rootParameters.set("Weights", new float[]{0.5f, 2f});
+        data.rootParameters.set("Weights", new float[] {0.5f, 2f});
         StateTreeEditorData read = StateTreeCodec.read(StateTreeCodec.write(data));
         assertEquals(StateTreePropertyType.of(float[].class), read.rootParameters.typeOf("Weights"));
-        assertArrayEquals(new float[]{0.5f, 2f}, (float[]) read.rootParameters.get("Weights"));
+        assertArrayEquals(new float[] {0.5f, 2f}, (float[]) read.rootParameters.get("Weights"));
     }
 
     /** A node of a type this build does not have, as a file says it. */
@@ -514,28 +527,39 @@ class StateTreeCodecTest {
     @Test
     void aTypeThisBuildDoesNotHaveIsKeptAsItWasAndDoesNotCompile() {
         StateTreeEditorData runnable = runnableTree();
-        runnable.subTrees.get(0).children.get(0).addTransition(TransitionTrigger.ON_STATE_COMPLETED,
-                TransitionType.SUCCEEDED);
+        runnable.subTrees
+                .get(0)
+                .children
+                .get(0)
+                .addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.SUCCEEDED);
         compile(StateTreeCodec.read(StateTreeCodec.write(runnable)));
         CompoundTag tag = StateTreeCodec.write(runnable);
         tag.put("evaluators", listOf(unknownNode("othermod:evaluator")));
         tag.put("globalTasks", listOf(unknownNode("othermod:global")));
-        CompoundTag first = tag.getList("states", 10).getCompound(0).getList("children", 10).getCompound(0);
+        CompoundTag first =
+                tag.getList("states", 10).getCompound(0).getList("children", 10).getCompound(0);
         first.put("tasks", listOf(unknownNode("othermod:task")));
         first.getList("enterConditions", 10).add(unknownNode("othermod:condition"));
         first.put("considerations", listOf(unknownNode("othermod:consideration")));
         first.getList("transitions", 10).getCompound(0).put("conditions", listOf(unknownNode("othermod:guard")));
 
         StateTreeEditorData read = StateTreeCodec.read(tag);
-        StateTreeUnknownNode node = assertInstanceOf(StateTreeUnknownNode.class,
+        StateTreeUnknownNode node = assertInstanceOf(
+                StateTreeUnknownNode.class,
                 read.subTrees.get(0).children.get(0).tasks.get(0).getNode());
         assertEquals("othermod:task", node.typeId());
         assertEquals(tag, StateTreeCodec.write(read), "written back as it was read");
         StateTreeCompilerLog nodeLog = new StateTreeCompilerLog();
         assertNull(new StateTreeCompiler(nodeLog).compile(read));
-        for (String id : List.of("othermod:evaluator", "othermod:global", "othermod:task", "othermod:condition",
-                "othermod:consideration", "othermod:guard")) {
-            assertTrue(nodeLog.toString().contains("The node type '" + id + "' is not registered (missing node)"),
+        for (String id : List.of(
+                "othermod:evaluator",
+                "othermod:global",
+                "othermod:task",
+                "othermod:condition",
+                "othermod:consideration",
+                "othermod:guard")) {
+            assertTrue(
+                    nodeLog.toString().contains("The node type '" + id + "' is not registered (missing node)"),
                     id + ": " + nodeLog);
         }
 
@@ -583,11 +607,12 @@ class StateTreeCodecTest {
         StateTreeEditorState first = root.addChildState("First");
         StateTreeEditorNode<CompareInt> never = first.addEnterCondition(new CompareInt(ComparisonOperator.LESS, false));
         never.<CompareInt.Data>getInstanceData().right = 10;
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Value"),
-                PropertyBindingPath.parse(never.id, "left"));
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Value"), PropertyBindingPath.parse(never.id, "left"));
         StateTreeEditorState second = root.addChildState("Second");
         StateTreeEditorNode<Reporter> reporter = second.addTask(new Reporter());
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Value"),
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Value"),
                 PropertyBindingPath.parse(reporter.id, "value"));
         return data;
     }
@@ -601,24 +626,45 @@ class StateTreeCodecTest {
         StateTreeEditorData data = runnableTree();
         data.rootParameters.add("Kind", Class.class);
         data.rootParameters.set("Kind", LivingEntity.class);
-        StateTreeEditorNode<StateTreeObjectConditions.ClassIs> classIs = data.subTrees.get(0).children.get(1)
-                .addEnterCondition(new StateTreeObjectConditions.ClassIs());
+        StateTreeEditorNode<StateTreeObjectConditions.ClassIs> classIs =
+                data.subTrees.get(0).children.get(1).addEnterCondition(new StateTreeObjectConditions.ClassIs());
         classIs.<StateTreeObjectConditions.ClassIs.Data>getInstanceData().type = LivingEntity.class;
         CompoundTag tag = StateTreeCodec.write(data);
         StateTreeEditorData read = StateTreeCodec.read(tag);
         assertSame(LivingEntity.class, read.rootParameters.get("Kind"), "a class parameter keeps its class");
-        assertSame(LivingEntity.class, read.subTrees.get(0).children.get(1).enterConditions.get(0)
-                .<StateTreeObjectConditions.ClassIs.Data>getInstanceData().type);
+        assertSame(
+                LivingEntity.class,
+                read.subTrees
+                        .get(0)
+                        .children
+                        .get(1)
+                        .enterConditions
+                        .get(0)
+                        .<StateTreeObjectConditions.ClassIs.Data>getInstanceData()
+                        .type);
 
         String saved = tag.toString();
         CompoundTag missing = StateTreeCodec.write(data);
         missing.getCompound("parameters").getList("entries", 10).getCompound(1).putString("value", "othermod.Gone");
-        missing.getList("states", 10).getCompound(0).getList("children", 10).getCompound(1)
-                .getList("enterConditions", 10).getCompound(0).getCompound("data").putString("type", "othermod.Gone");
+        missing.getList("states", 10)
+                .getCompound(0)
+                .getList("children", 10)
+                .getCompound(1)
+                .getList("enterConditions", 10)
+                .getCompound(0)
+                .getCompound("data")
+                .putString("type", "othermod.Gone");
         StateTreeEditorData readMissing = StateTreeCodec.read(missing);
         assertNull(readMissing.rootParameters.get("Kind"), "a class this build does not have is nothing: " + saved);
-        assertNull(readMissing.subTrees.get(0).children.get(1).enterConditions.get(0)
-                .<StateTreeObjectConditions.ClassIs.Data>getInstanceData().type);
+        assertNull(readMissing
+                .subTrees
+                .get(0)
+                .children
+                .get(1)
+                .enterConditions
+                .get(0)
+                .<StateTreeObjectConditions.ClassIs.Data>getInstanceData()
+                .type);
         assertEquals(17, readMissing.rootParameters.get("Value"), "and the rest of the tree is there");
     }
 
@@ -630,32 +676,46 @@ class StateTreeCodecTest {
     @Test
     void aFieldThatCannotBeReadIsLeftAtItsDefault() {
         StateTreeEditorData data = runnableTree();
-        StateTreeCommonConditions.CompareDistance condition = new StateTreeCommonConditions.CompareDistance(
-                ComparisonOperator.GREATER, true);
-        StateTreeEditorNode<StateTreeCommonConditions.CompareDistance> distance = data.subTrees.get(0).children.get(1)
-                .addEnterCondition(condition);
+        StateTreeCommonConditions.CompareDistance condition =
+                new StateTreeCommonConditions.CompareDistance(ComparisonOperator.GREATER, true);
+        StateTreeEditorNode<StateTreeCommonConditions.CompareDistance> distance =
+                data.subTrees.get(0).children.get(1).addEnterCondition(condition);
         distance.<StateTreeCommonConditions.CompareDistance.Data>getInstanceData().target = new Vec3(1, 2, 3);
         CompoundTag damaged = StateTreeCodec.write(data);
-        damaged.getList("states", 10).getCompound(0).getList("children", 10).getCompound(1)
-                .getList("enterConditions", 10).getCompound(0).getCompound("data").putString("target", "not a place");
+        damaged.getList("states", 10)
+                .getCompound(0)
+                .getList("children", 10)
+                .getCompound(1)
+                .getList("enterConditions", 10)
+                .getCompound(0)
+                .getCompound("data")
+                .putString("target", "not a place");
         StateTreeEditorData read = StateTreeCodec.read(damaged);
-        StateTreeEditorNode<?> readBack = read.subTrees.get(0).children.get(1).enterConditions.get(0);
-        assertEquals(Vec3.ZERO, readBack.<StateTreeCommonConditions.CompareDistance.Data>getInstanceData().target,
+        StateTreeEditorNode<?> readBack =
+                read.subTrees.get(0).children.get(1).enterConditions.get(0);
+        assertEquals(
+                Vec3.ZERO,
+                readBack.<StateTreeCommonConditions.CompareDistance.Data>getInstanceData().target,
                 "the place that could not be read is at its default");
         StateTreeCommonConditions.CompareDistance node = (StateTreeCommonConditions.CompareDistance) readBack.getNode();
         assertEquals(ComparisonOperator.GREATER, node.operator, "the node's own fields are read");
         assertTrue(node.invert);
         assertEquals(17, read.rootParameters.get("Value"), "and the rest of the tree is there");
-        assertEquals(List.of("First", "Second"), read.subTrees.get(0).children.stream().map(s -> s.name).toList());
+        assertEquals(
+                List.of("First", "Second"),
+                read.subTrees.get(0).children.stream().map(s -> s.name).toList());
     }
 
     @Test
     void aTreeReadBackRunsAsTheOneWritten() {
         StateTree tree = compile(StateTreeCodec.read(StateTreeCodec.write(runnableTree())));
         Reporter.SEEN.clear();
-        StateTreeExecutionContext context = new StateTreeExecutionContext(new Object(), tree, new StateTreeInstanceData());
+        StateTreeExecutionContext context =
+                new StateTreeExecutionContext(new Object(), tree, new StateTreeInstanceData());
         assertEquals(StateTreeRunStatus.RUNNING, context.start());
-        assertEquals(List.of("Root", "Second"), context.getActiveStateNames(),
+        assertEquals(
+                List.of("Root", "Second"),
+                context.getActiveStateNames(),
                 "17 is not less than 10: First's condition, bound to the parameter, still holds after reading");
         assertEquals(List.of(17), Reporter.SEEN, "the binding into the task still reaches it");
     }
@@ -699,9 +759,10 @@ class StateTreeCodecTest {
         move.reachTestIncludesGoalRadius = false;
 
         var compareEnum = root.addEnterCondition(new StateTreeCommonConditions.CompareEnum(true));
-        compareEnum.<StateTreeCommonConditions.CompareEnum.Data>getInstanceData().right = StateTreeAnyEnum.of(Mode.SECOND);
-        var distance = root.addEnterCondition(new StateTreeCommonConditions.CompareDistance(ComparisonOperator.GREATER,
-                true));
+        compareEnum.<StateTreeCommonConditions.CompareEnum.Data>getInstanceData().right =
+                StateTreeAnyEnum.of(Mode.SECOND);
+        var distance =
+                root.addEnterCondition(new StateTreeCommonConditions.CompareDistance(ComparisonOperator.GREATER, true));
         var distanceData = distance.<StateTreeCommonConditions.CompareDistance.Data>getInstanceData();
         distanceData.target = new Vec3(4, 5, 6);
         distanceData.distance = 7.5;
@@ -715,7 +776,8 @@ class StateTreeCodecTest {
         tags.<StateTreeGameplayTagConditions.HasTags.Data>getInstanceData().otherContainer = GameplayTagContainer.of(
                 GameplayTag.of("Test.StateTree.Codec.A"), GameplayTag.of("Test.StateTree.Codec.B"));
         var query = new StateTreeGameplayTagConditions.MatchesQuery();
-        query.tagQuery = GameplayTagQuery.matchingAll(GameplayTagContainer.of(GameplayTag.of("Test.StateTree.Codec.A")));
+        query.tagQuery =
+                GameplayTagQuery.matchingAll(GameplayTagContainer.of(GameplayTag.of("Test.StateTree.Codec.A")));
         query.invert = true;
         root.addEnterCondition(query);
         var classIs = root.addEnterCondition(new StateTreeObjectConditions.ClassIs());
@@ -738,18 +800,25 @@ class StateTreeCodecTest {
         equals.invert = true;
         root.addEnterCondition(equals);
         root.addEnterCondition(new StateTreeCommonConditions.Random())
-                .<StateTreeCommonConditions.Random.Data>getInstanceData().threshold = 0.25f;
+                .<StateTreeCommonConditions.Random.Data>getInstanceData()
+                .threshold = 0.25f;
         root.addEnterCondition(new StateTreeCommonConditions.CompareFloat(ComparisonOperator.LESS, true))
-                .<StateTreeCommonConditions.CompareFloat.Data>getInstanceData().right = 2.5;
+                .<StateTreeCommonConditions.CompareFloat.Data>getInstanceData()
+                .right = 2.5;
         root.addEnterCondition(new StateTreeCommonConditions.CompareBool(true))
-                .<StateTreeCommonConditions.CompareBool.Data>getInstanceData().right = true;
+                .<StateTreeCommonConditions.CompareBool.Data>getInstanceData()
+                .right = true;
 
         CompoundTag written = StateTreeCodec.write(data);
         StateTreeEditorData read = StateTreeCodec.read(written);
         assertEquals(written, StateTreeCodec.write(read), "written back the same");
-        CompoundTag textTag = written.getList("states", 10).getCompound(0).getList("tasks", 10).getCompound(1);
-        assertFalse(textTag.contains("completion"), "Debug Text's own not-for-completion is its default — not written: "
-                + textTag);
+        CompoundTag textTag = written.getList("states", 10)
+                .getCompound(0)
+                .getList("tasks", 10)
+                .getCompound(1);
+        assertFalse(
+                textTag.contains("completion"),
+                "Debug Text's own not-for-completion is its default — not written: " + textTag);
 
         StateTreeEditorState back = read.subTrees.get(0);
         var delayBack = back.tasks.get(0).<StateTreeDelayTask.Data>getInstanceData();
@@ -766,41 +835,58 @@ class StateTreeCodecTest {
         assertFalse(textDataBack.enabled);
         assertEquals("bound", textDataBack.bindableText);
         var moveBack = back.tasks.get(2).<StateTreeMoveToTask.Data>getInstanceData();
-        assertEquals(new Vec3(12_000_000.5, 70, -4_000_000.25), moveBack.destination,
+        assertEquals(
+                new Vec3(12_000_000.5, 70, -4_000_000.25),
+                moveBack.destination,
                 "a far place to the last bit — doubles");
         assertEquals(1.5f, moveBack.acceptableRadius);
         assertEquals(0.25f, moveBack.destinationMoveTolerance);
         assertEquals("estest:filter", moveBack.filter.id());
         assertTrue(moveBack.allowStrafe);
-        assertFalse(moveBack.allowPartialPath || moveBack.trackMovingGoal || moveBack.requireNavigableEndLocation
-                || moveBack.projectGoalLocation || moveBack.reachTestIncludesAgentRadius
+        assertFalse(moveBack.allowPartialPath
+                || moveBack.trackMovingGoal
+                || moveBack.requireNavigableEndLocation
+                || moveBack.projectGoalLocation
+                || moveBack.reachTestIncludesAgentRadius
                 || moveBack.reachTestIncludesGoalRadius);
         List<StateTreeEditorNode<?>> conditions = back.enterConditions;
-        assertEquals(Mode.SECOND, conditions.get(0).<StateTreeCommonConditions.CompareEnum.Data>getInstanceData()
-                .right.value);
+        assertEquals(
+                Mode.SECOND,
+                conditions.get(0).<StateTreeCommonConditions.CompareEnum.Data>getInstanceData().right.value);
         assertTrue(((StateTreeCommonConditions.CompareEnum) conditions.get(0).getNode()).invert);
         var distanceBack = conditions.get(1).<StateTreeCommonConditions.CompareDistance.Data>getInstanceData();
         assertEquals(new Vec3(4, 5, 6), distanceBack.target);
         assertEquals(7.5, distanceBack.distance);
-        var distanceNode = (StateTreeCommonConditions.CompareDistance) conditions.get(1).getNode();
+        var distanceNode =
+                (StateTreeCommonConditions.CompareDistance) conditions.get(1).getNode();
         assertEquals(ComparisonOperator.GREATER, distanceNode.operator);
         assertTrue(distanceNode.invert);
         assertEquals("Guard", conditions.get(2).<StateTreeCommonConditions.CompareName.Data>getInstanceData().right);
         assertTrue(((StateTreeCommonConditions.CompareName) conditions.get(2).getNode()).invert);
-        var tagsBack = (StateTreeGameplayTagConditions.HasTags) conditions.get(3).getNode();
+        var tagsBack =
+                (StateTreeGameplayTagConditions.HasTags) conditions.get(3).getNode();
         assertEquals(StateTreeGameplayTagConditions.ContainerMatchType.ALL, tagsBack.matchType);
         assertTrue(tagsBack.exactMatch && tagsBack.invert);
-        assertEquals(2, conditions.get(3).<StateTreeGameplayTagConditions.HasTags.Data>getInstanceData()
-                .otherContainer.size());
-        var queryBack = (StateTreeGameplayTagConditions.MatchesQuery) conditions.get(4).getNode();
+        assertEquals(
+                2,
+                conditions
+                        .get(3)
+                        .<StateTreeGameplayTagConditions.HasTags.Data>getInstanceData()
+                        .otherContainer
+                        .size());
+        var queryBack =
+                (StateTreeGameplayTagConditions.MatchesQuery) conditions.get(4).getNode();
         assertEquals(query.tagQuery, queryBack.tagQuery);
         assertTrue(queryBack.invert);
-        assertSame(LivingEntity.class, conditions.get(5).<StateTreeObjectConditions.ClassIs.Data>getInstanceData().type);
+        assertSame(
+                LivingEntity.class, conditions.get(5).<StateTreeObjectConditions.ClassIs.Data>getInstanceData().type);
         assertTrue(((StateTreeObjectConditions.ClassIs) conditions.get(5).getNode()).invert);
-        var matchesTagBack = (StateTreeGameplayTagConditions.MatchesTag) conditions.get(6).getNode();
+        var matchesTagBack =
+                (StateTreeGameplayTagConditions.MatchesTag) conditions.get(6).getNode();
         assertTrue(matchesTagBack.exactMatch && matchesTagBack.invert);
-        assertEquals(GameplayTag.of("Test.StateTree.Codec.B"), conditions.get(6)
-                .<StateTreeGameplayTagConditions.MatchesTag.Data>getInstanceData().right);
+        assertEquals(
+                GameplayTag.of("Test.StateTree.Codec.B"),
+                conditions.get(6).<StateTreeGameplayTagConditions.MatchesTag.Data>getInstanceData().right);
         assertTrue(((StateTreeGameplayTagConditions.HasTag) conditions.get(7).getNode()).exactMatch);
         var hasTagBack = conditions.get(7).<StateTreeGameplayTagConditions.HasTag.Data>getInstanceData();
         assertTrue(hasTagBack.tagContainer.hasTagExact(GameplayTag.of("Test.StateTree.Codec.C")));
@@ -808,7 +894,8 @@ class StateTreeCodecTest {
         assertTrue(((StateTreeObjectConditions.IsValid) conditions.get(8).getNode()).invert);
         assertTrue(((StateTreeObjectConditions.Equals) conditions.get(9).getNode()).invert);
         assertEquals(0.25f, conditions.get(10).<StateTreeCommonConditions.Random.Data>getInstanceData().threshold);
-        var floatNode = (StateTreeCommonConditions.CompareFloat) conditions.get(11).getNode();
+        var floatNode =
+                (StateTreeCommonConditions.CompareFloat) conditions.get(11).getNode();
         assertEquals(ComparisonOperator.LESS, floatNode.operator);
         assertTrue(floatNode.invert);
         assertEquals(2.5, conditions.get(11).<StateTreeCommonConditions.CompareFloat.Data>getInstanceData().right);
@@ -818,16 +905,34 @@ class StateTreeCodecTest {
 
     @Test
     void everyBuiltInTypeIsRegistered() {
-        for (String id : List.of("es:delay", "es:debug_text", "es:move_to", "es:compare_int", "es:compare_float",
-                "es:compare_bool", "es:compare_enum", "es:compare_distance", "es:compare_name", "es:random",
-                "es:matches_tag", "es:has_tag", "es:has_tags", "es:matches_tag_query", "es:object_is_valid",
-                "es:object_equals", "es:object_class_is", "es:constant")) {
+        for (String id : List.of(
+                "es:delay",
+                "es:debug_text",
+                "es:move_to",
+                "es:compare_int",
+                "es:compare_float",
+                "es:compare_bool",
+                "es:compare_enum",
+                "es:compare_distance",
+                "es:compare_name",
+                "es:random",
+                "es:matches_tag",
+                "es:has_tag",
+                "es:has_tags",
+                "es:matches_tag_query",
+                "es:object_is_valid",
+                "es:object_equals",
+                "es:object_class_is",
+                "es:constant")) {
             StateTreeNodeTypes.Type type = StateTreeNodeTypes.byId(id);
             assertNotNull(type, id);
             assertSame(type.nodeClass(), type.create().getClass(), id + " makes its own class");
         }
-        assertSame(StateTreeComponentSchema.class,
-                StateTreeSchemas.byId(StateTreeBuiltins.COMPONENT_SCHEMA).create().getClass());
+        assertSame(
+                StateTreeComponentSchema.class,
+                StateTreeSchemas.byId(StateTreeBuiltins.COMPONENT_SCHEMA)
+                        .create()
+                        .getClass());
     }
 
     // ---- a node whose properties are a bag ----
@@ -860,7 +965,9 @@ class StateTreeCodecTest {
         assertEquals(StateTreeProperty.Usage.INPUT, bag.entry("Count").usage(), "its usages are its layout's");
         StateTreeEditorPropertyBinding binding = read.bindings.get(0);
         assertEquals(BagTask.COUNT, binding.targetPath().segments().get(0).id());
-        assertEquals(data.rootParameters.entry("Value").id(), binding.sourcePath().segments().get(0).id());
+        assertEquals(
+                data.rootParameters.entry("Value").id(),
+                binding.sourcePath().segments().get(0).id());
         assertEquals(StateTreeCodec.write(data), StateTreeCodec.write(read), "and it writes back the same");
     }
 
@@ -870,10 +977,16 @@ class StateTreeCodecTest {
         // what it is made from changed while the tree was closed: Count renamed, Name gone, Extra added
         BagTask.layout = new StateTreePropertyBag()
                 .add(BagTask.COUNT, "Amount", StateTreePropertyType.of(int.class), StateTreeProperty.Usage.INPUT)
-                .add(UUID.randomUUID(), "Extra", StateTreePropertyType.of(float.class), StateTreeProperty.Usage.PARAMETER);
+                .add(
+                        UUID.randomUUID(),
+                        "Extra",
+                        StateTreePropertyType.of(float.class),
+                        StateTreeProperty.Usage.PARAMETER);
         StateTreeEditorData read = StateTreeCodec.read(written);
         StateTreePropertyBag bag = bagOf(read);
-        assertEquals(List.of("Amount", "Extra"), bag.entries().stream().map(StateTreePropertyBag.Entry::name).toList());
+        assertEquals(
+                List.of("Amount", "Extra"),
+                bag.entries().stream().map(StateTreePropertyBag.Entry::name).toList());
         assertEquals(7, bag.get("Amount"), "the value kept by its id");
         assertEquals(0.0f, bag.get("Extra"));
         StateTreeEditorValidation.validate(read);
@@ -885,11 +998,16 @@ class StateTreeCodecTest {
     void aStateLinkInABagIsSavedAndReadBack() {
         UUID next = UUID.randomUUID();
         BagTask.layout = BagTask.firstLayout()
-                .add(next, "Next", StateTreePropertyType.of(StateTreeStateLink.class), StateTreeProperty.Usage.PARAMETER);
+                .add(
+                        next,
+                        "Next",
+                        StateTreePropertyType.of(StateTreeStateLink.class),
+                        StateTreeProperty.Usage.PARAMETER);
         StateTreeEditorData data = bagTree();
         StateTreeEditorState root = data.subTrees.get(0);
         bagOf(data).set("Next", StateTreeStateLink.to(root));
-        StateTreeStateLink read = (StateTreeStateLink) bagOf(StateTreeCodec.read(StateTreeCodec.write(data))).get("Next");
+        StateTreeStateLink read = (StateTreeStateLink)
+                bagOf(StateTreeCodec.read(StateTreeCodec.write(data))).get("Next");
         assertEquals(TransitionType.GOTO_STATE, read.linkType);
         assertEquals(root.id, read.id);
         assertEquals("Root", read.name);
@@ -917,14 +1035,17 @@ class StateTreeCodecTest {
                 .add(position, "Pos", StateTreePropertyType.of(Vector3f.class), StateTreeProperty.Usage.PARAMETER);
         StateTreeEditorData data = bagTree();
         data.rootParameters.add("Height", float.class);
-        data.addPropertyBinding(data.rootParametersId, "Height", data.subTrees.get(0).tasks.get(0).id, "Pos.y");
+        data.addPropertyBinding(
+                data.rootParametersId, "Height", data.subTrees.get(0).tasks.get(0).id, "Pos.y");
         StateTreeEditorValidation.validate(data);
         CompoundTag written = StateTreeCodec.write(data);
         BagTask.layout = BagTask.firstLayout()
                 .add(position, "Position", StateTreePropertyType.of(Vector3f.class), StateTreeProperty.Usage.PARAMETER);
         StateTreeEditorData read = StateTreeCodec.read(written);
         StateTreeEditorValidation.validate(read);
-        assertTrue(read.bindings.stream().anyMatch(binding -> binding.targetPath().toString().equals("Position.y")),
+        assertTrue(
+                read.bindings.stream()
+                        .anyMatch(binding -> binding.targetPath().toString().equals("Position.y")),
                 "the binding into Pos.y follows: " + read.bindings);
     }
 

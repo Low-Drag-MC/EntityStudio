@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
@@ -12,9 +15,6 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * <b>The controller, on a real body.</b> Unreal's {@code AController}: where the view is aimed, and
  * the two locks.
@@ -26,8 +26,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class ControllerGameTest {
 
-    private ControllerGameTest() {
-    }
+    private ControllerGameTest() {}
 
     /**
      * ⭐ <b>The component is registered</b>, so a prefab carrying one loads and an author can add it.
@@ -42,9 +41,10 @@ public final class ControllerGameTest {
     @PrefixGameTestTemplate(false)
     public static void theControllerIsATypeBothSidesKnow(GameTestHelper helper) {
         var type = ESComponents.of(ControllerComponent.TYPE);
-        assertTrue(helper, "the controller type is registered on the side this runs on",
-                type != null);
-        assertTrue(helper, "and Player Input brings one, so a fresh prefab can turn its camera",
+        assertTrue(helper, "the controller type is registered on the side this runs on", type != null);
+        assertTrue(
+                helper,
+                "and Player Input brings one, so a fresh prefab can turn its camera",
                 ESComponents.of("player_input").companions().contains(ControllerComponent.TYPE));
         helper.succeed();
     }
@@ -69,13 +69,11 @@ public final class ControllerGameTest {
         assertEq(helper, "nothing has turned until it is spent", before, entity.getYRot(), 1e-4f);
 
         controller.updateRotation();
-        assertEq(helper, "and then by the sum, in vanilla's units", before + 100f * 0.15f,
-                entity.getYRot(), 1e-3f);
+        assertEq(helper, "and then by the sum, in vanilla's units", before + 100f * 0.15f, entity.getYRot(), 1e-3f);
 
         // ⚠️ and the accumulator is empty, or every frame would re-apply the last one
         controller.updateRotation();
-        assertEq(helper, "spending it twice turns nothing twice", before + 100f * 0.15f,
-                entity.getYRot(), 1e-3f);
+        assertEq(helper, "spending it twice turns nothing twice", before + 100f * 0.15f, entity.getYRot(), 1e-3f);
         helper.succeed();
     }
 
@@ -108,14 +106,12 @@ public final class ControllerGameTest {
 
         controller.setIgnoreLookInput(false);
         controller.updateRotation();
-        assertEq(helper, "and nothing was waiting for the lock to come off",
-                before, entity.getYRot(), 1e-4f);
+        assertEq(helper, "and nothing was waiting for the lock to come off", before, entity.getYRot(), 1e-4f);
 
         // and it turns again afterwards, or this would pass on a controller that never turns
         controller.addYawInput(100f);
         controller.updateRotation();
-        assertEq(helper, "it still works once released", before + 100f * 0.15f,
-                entity.getYRot(), 1e-3f);
+        assertEq(helper, "it still works once released", before + 100f * 0.15f, entity.getYRot(), 1e-3f);
         helper.succeed();
     }
 
@@ -157,11 +153,10 @@ public final class ControllerGameTest {
     @PrefixGameTestTemplate(false)
     public static void theLocksCanBeTakenOnTheMachineThatProducesTheInput(GameTestHelper helper) {
         var schema = new ControllerComponent().rpcSchema();
-        for (String call : new String[]{"ignore_move", "ignore_look", "reset_ignore"}) {
+        for (String call : new String[] {"ignore_move", "ignore_look", "reset_ignore"}) {
             var definition = schema.byName(call);
             assertTrue(helper, "the controller declares '" + call + "'", definition != null);
-            assertEq(helper, "'" + call + "' goes to the owning client",
-                    RpcKind.CLIENT, definition.kind());
+            assertEq(helper, "'" + call + "' goes to the owning client", RpcKind.CLIENT, definition.kind());
         }
         helper.succeed();
     }
@@ -201,8 +196,10 @@ public final class ControllerGameTest {
             ESGameTestHelpers.tick(control);
         }
 
-        assertTrue(helper, "the control walked, or this proves nothing: "
-                + (control.getZ() - controlFrom), control.getZ() - controlFrom > 1.0);
+        assertTrue(
+                helper,
+                "the control walked, or this proves nothing: " + (control.getZ() - controlFrom),
+                control.getZ() - controlFrom > 1.0);
         assertEq(helper, "and the locked one stayed put", lockedFrom, locked.getZ(), 1e-3f);
         helper.succeed();
     }

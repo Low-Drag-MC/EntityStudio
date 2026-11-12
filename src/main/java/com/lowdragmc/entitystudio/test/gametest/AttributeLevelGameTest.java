@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.Copy;
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
@@ -8,18 +14,11 @@ import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.Copy;
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>A body's attributes by level, and under ceilings that are attributes</b> (doc 33 §38c) — the bases an ability system
@@ -39,8 +38,7 @@ public final class AttributeLevelGameTest {
     /** A modifier's owner, as an effect would be. */
     private static final int PREDICTED = 9001;
 
-    private AttributeLevelGameTest() {
-    }
+    private AttributeLevelGameTest() {}
 
     /**
      * Max mana 20 a level, mana under it and starting full — 20 a level, set only as the body starts — and wisdom 5 a
@@ -48,13 +46,16 @@ public final class AttributeLevelGameTest {
      * deep. From level one to level five, linear.
      */
     private static String arcana() {
-        ClipCurve byLevel = new ClipCurve("level", Interpolation.LINEAR, new float[]{1f, 5f}, new float[]{1f, 5f});
-        AttributeSets.define(AttributeSetDef.of("estest:level_arcana",
+        ClipCurve byLevel = new ClipCurve("level", Interpolation.LINEAR, new float[] {1f, 5f}, new float[] {1f, 5f});
+        AttributeSets.define(AttributeSetDef.of(
+                "estest:level_arcana",
                 AttributeDef.atLeast(MAX_MANA, 20f, 0f).withBaseCurve(byLevel, false),
                 AttributeDef.atLeast(MANA, 20f, 0f).withMaxAttribute(MAX_MANA).withBaseCurve(byLevel, true),
                 AttributeDef.atLeast(WISDOM, 5f, 0f).withBaseCurve(byLevel, false),
                 AttributeDef.atLeast(FOCUS, 15f, 0f).withMaxAttribute(MAX_FOCUS).withBaseCurve(byLevel, false),
-                AttributeDef.atLeast(MAX_FOCUS, 20f, 0f).withMaxAttribute(FOCUS_CAP).withBaseCurve(byLevel, false),
+                AttributeDef.atLeast(MAX_FOCUS, 20f, 0f)
+                        .withMaxAttribute(FOCUS_CAP)
+                        .withBaseCurve(byLevel, false),
                 AttributeDef.atLeast(FOCUS_CAP, 30f, 0f).withBaseCurve(byLevel, false)));
         return "estest:level_arcana";
     }
@@ -95,18 +96,27 @@ public final class AttributeLevelGameTest {
         assertEq(helper, "the level", 4, system.attributeLevel());
         assertEq(helper, "⭐ max mana 80", 80f, system.attribute(MAX_MANA), EPS);
         assertEq(helper, "wisdom 20", 20f, system.attribute(WISDOM), EPS);
-        assertEq(helper, "⭐ mana, Initial Only, as it was — a level gained does not refill it", 25f,
-                system.attribute(MANA), EPS);
+        assertEq(
+                helper,
+                "⭐ mana, Initial Only, as it was — a level gained does not refill it",
+                25f,
+                system.attribute(MANA),
+                EPS);
         // the cap was 60 and max focus 40: either set before the one over it would be held under that one's old value
         assertEq(helper, "the cap 120", 120f, system.attribute(FOCUS_CAP), EPS);
         assertEq(helper, "⭐⭐ max focus 80, over the cap's old 60", 80f, system.attribute(MAX_FOCUS), EPS);
         assertEq(helper, "⭐⭐ focus 60, over max focus's old 40", 60f, system.attribute(FOCUS), EPS);
 
         system.initAttributeSetDefaults(1, false);
-        assertEq(helper, "⭐ down to level one: max mana 20, and mana pulled under it", 20f, system.attribute(MANA), EPS);
+        assertEq(
+                helper, "⭐ down to level one: max mana 20, and mana pulled under it", 20f, system.attribute(MANA), EPS);
         assertEq(helper, "base and all", 20f, system.attributes().base(MANA), EPS);
         system.initAttributeSetDefaults(4, false);
-        assertEq(helper, "⭐ back up: the mana the lower ceiling took is not given back", 20f, system.attribute(MANA),
+        assertEq(
+                helper,
+                "⭐ back up: the mana the lower ceiling took is not given back",
+                20f,
+                system.attribute(MANA),
                 EPS);
         helper.succeed();
     }
@@ -145,8 +155,12 @@ public final class AttributeLevelGameTest {
         assertEq(helper, "and the level as it was", 9, system.attributeLevel());
 
         AbilitySystemComponent spawned = at(new AbilitySystemComponent(), 7);
-        assertEq(helper, "⭐ a body starting past its curves starts as the set declares", 5f,
-                spawned.attribute(WISDOM), EPS);
+        assertEq(
+                helper,
+                "⭐ a body starting past its curves starts as the set declares",
+                5f,
+                spawned.attribute(WISDOM),
+                EPS);
         helper.succeed();
     }
 
@@ -169,7 +183,12 @@ public final class AttributeLevelGameTest {
         tell(server, client);
         assertEq(helper, "⭐ it is sent the server's", 100f, client.attribute(MAX_MANA), EPS);
         assertEq(helper, "and every one of them", 25f, client.attribute(WISDOM), EPS);
-        assertEq(helper, "⭐⭐ focus's base as the server has it", 75f, client.attributes().base(FOCUS), EPS);
+        assertEq(
+                helper,
+                "⭐⭐ focus's base as the server has it",
+                75f,
+                client.attributes().base(FOCUS),
+                EPS);
         assertEq(helper, "its current under the client's own max focus, as ever", 0f, client.attribute(FOCUS), EPS);
         client.attributes().removeSource(PREDICTED);
         assertEq(helper, "⭐ and the server's once that is gone", 75f, client.attribute(FOCUS), EPS);
@@ -194,7 +213,12 @@ public final class AttributeLevelGameTest {
         AbilitySystemComponent server = at(new AbilitySystemComponent(), 1);
         server.attributes().addModifier(PREDICTED, MAX_FOCUS, ModOp.ADD_BASE, -10f);
         server.attributes().removeSource(PREDICTED);
-        assertEq(helper, "⭐ the server's: what was above the lowered ceiling is gone", 10f, server.attribute(FOCUS), EPS);
+        assertEq(
+                helper,
+                "⭐ the server's: what was above the lowered ceiling is gone",
+                10f,
+                server.attribute(FOCUS),
+                EPS);
         helper.succeed();
     }
 }

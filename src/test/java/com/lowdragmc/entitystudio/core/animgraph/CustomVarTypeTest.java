@@ -1,21 +1,5 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
-import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
-import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
-import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
-import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunction;
-import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunctions;
-import com.lowdragmc.entitystudio.core.animgraph.expr.NativeMath;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
-import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import org.jetbrains.annotations.Nullable;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
-import java.util.Arrays;
-import java.util.function.BiConsumer;
-
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.GB;
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.compileOk;
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.opts;
@@ -25,6 +9,21 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
+import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
+import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
+import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunction;
+import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunctions;
+import com.lowdragmc.entitystudio.core.animgraph.expr.NativeMath;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import java.util.Arrays;
+import java.util.function.BiConsumer;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * A variable type the compiler has never heard of.
@@ -65,9 +64,13 @@ class CustomVarTypeTest {
      * across the lot, or reads only the first, produces a visibly wrong number rather than a
      * plausible one.
      */
-    private static final VarType VECTOR4 = new VarType("test:vector4", "Vector4",
-            VarType.Widget.CONTINUOUS, new String[]{"X", "Y", "Z", "W"},
-            new float[]{1f, 2f, 3f, 4f}, 0xFF00FFFF);
+    private static final VarType VECTOR4 = new VarType(
+            "test:vector4",
+            "Vector4",
+            VarType.Widget.CONTINUOUS,
+            new String[] {"X", "Y", "Z", "W"},
+            new float[] {1f, 2f, 3f, 4f},
+            0xFF00FFFF);
 
     @BeforeEach
     void registerFunctions() {
@@ -108,7 +111,7 @@ class CustomVarTypeTest {
 
         @Override
         public int[] argWidths() {
-            return new int[]{width};
+            return new int[] {width};
         }
 
         @Override
@@ -170,9 +173,15 @@ class CustomVarTypeTest {
 
     @Test
     void aTypeMustHaveOneDefaultPerComponent() {
-        assertThrows(IllegalArgumentException.class, () -> new VarType(
-                "test:mismatched", "Bad", VarType.Widget.CONTINUOUS,
-                new String[]{"X", "Y"}, new float[]{0f}, 0));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new VarType(
+                        "test:mismatched",
+                        "Bad",
+                        VarType.Widget.CONTINUOUS,
+                        new String[] {"X", "Y"},
+                        new float[] {0f},
+                        0));
     }
 
     // ---- through the compiler ----
@@ -221,7 +230,7 @@ class CustomVarTypeTest {
         inst.setFloat(slot, 2f);
         inst.setFloat(slot + 1, 2f);
         inst.setFloat(slot + 2, 4f);
-        inst.setFloat(slot + 3, 3f);   // sqrt(4+4+16+9) = 5.744...
+        inst.setFloat(slot + 3, 3f); // sqrt(4+4+16+9) = 5.744...
 
         inst.update(0.05f);
         assertEquals((float) Math.sqrt(33f), probe.captured[0], EPS);
@@ -330,8 +339,13 @@ class CustomVarTypeTest {
      */
     @Test
     void aTypeThisBuildCannotResolveKeepsItsIdentityAndItsWidth() {
-        VarType absent = new VarType("somemod:gone", "somemod:gone", VarType.Widget.CONTINUOUS,
-                new String[]{"X", "Y", "Z", "W"}, new float[4], 0xFF9E9E9E);
+        VarType absent = new VarType(
+                "somemod:gone",
+                "somemod:gone",
+                VarType.Widget.CONTINUOUS,
+                new String[] {"X", "Y", "Z", "W"},
+                new float[4],
+                0xFF9E9E9E);
         assertEquals("somemod:gone", absent.id());
         assertEquals(4, absent.width());
 
@@ -340,7 +354,10 @@ class CustomVarTypeTest {
         host.var("after", VarType.FLOAT, 7f);
         AnimGraphInstance inst = instance(host.build());
         assertEquals(4, inst.binding().graph().params().width(0));
-        assertEquals(7f, inst.getParam(inst.paramIndex("after")), EPS,
+        assertEquals(
+                7f,
+                inst.getParam(inst.paramIndex("after")),
+                EPS,
                 "the variable after it must still be at the slot the graph was compiled against");
     }
 }

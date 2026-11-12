@@ -8,13 +8,13 @@ import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
 import com.lowdragmc.entitystudio.runtime.ability.GenericReplicatedEvent;
 import com.lowdragmc.entitystudio.runtime.ability.ScopedPredictionWindow;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
-import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.target.GameplayAbilityTargetActor;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
@@ -22,15 +22,14 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
 import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>Waits for the player to pick a target</b> — Unreal's {@code UAbilityTask_WaitTargetData}
@@ -83,8 +82,7 @@ public final class WaitTargetDataTask implements AbilityTask {
      */
     @ScriptStruct
     @ScriptClass(category = "es_ability_task")
-    public record TargetData(@ScriptProperty TargetDataHandle data) {
-    }
+    public record TargetData(@ScriptProperty TargetDataHandle data) {}
 
     /** The target was confirmed — under {@code Custom Multi}, each time it is. */
     @ScriptDelegate
@@ -102,16 +100,21 @@ public final class WaitTargetDataTask implements AbilityTask {
     /** The class {@code Wait Target Data} spawns, and what to set on it; null for none picked. */
     @Nullable
     private final PrefabClass<GameplayAbilityTargetActor> targetClass;
+
     @Nullable
     private GameplayAbilityTargetActor targetActor;
+
     private final List<Runnable> unbind = new ArrayList<>(4);
     private boolean waitingOnPlayer;
     private boolean ended;
 
-    private WaitTargetDataTask(AbilityActivation run, @Nullable String instanceName,
-                               @Nullable ConfirmationType confirmationType, boolean spawns,
-                               @Nullable PrefabClass<GameplayAbilityTargetActor> targetClass,
-                               @Nullable GameplayAbilityTargetActor actor) {
+    private WaitTargetDataTask(
+            AbilityActivation run,
+            @Nullable String instanceName,
+            @Nullable ConfirmationType confirmationType,
+            boolean spawns,
+            @Nullable PrefabClass<GameplayAbilityTargetActor> targetClass,
+            @Nullable GameplayAbilityTargetActor actor) {
         this.run = run;
         this.instanceName = instanceName == null ? "" : instanceName;
         this.confirmationType = confirmationType == null ? ConfirmationType.INSTANT : confirmationType;
@@ -131,10 +134,11 @@ public final class WaitTargetDataTask implements AbilityTask {
      * @return the task
      */
     @ScriptCallable
-    public static WaitTargetDataTask waitTargetData(@ScriptPin(hidden = true) AbilityActivation owningAbility,
-                                                    String taskInstanceName, ConfirmationType confirmationType,
-                                                    @ScriptPin(name = "Class")
-                                                    PrefabClass<GameplayAbilityTargetActor> targetClass) {
+    public static WaitTargetDataTask waitTargetData(
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            String taskInstanceName,
+            ConfirmationType confirmationType,
+            @ScriptPin(name = "Class") PrefabClass<GameplayAbilityTargetActor> targetClass) {
         return new WaitTargetDataTask(owningAbility, taskInstanceName, confirmationType, true, targetClass, null);
     }
 
@@ -149,10 +153,11 @@ public final class WaitTargetDataTask implements AbilityTask {
      * @return the task
      */
     @ScriptCallable
-    public static WaitTargetDataTask waitTargetDataUsingActor(@ScriptPin(hidden = true) AbilityActivation owningAbility,
-                                                              String taskInstanceName,
-                                                              ConfirmationType confirmationType,
-                                                              @Nullable GameplayAbilityTargetActor targetActor) {
+    public static WaitTargetDataTask waitTargetDataUsingActor(
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            String taskInstanceName,
+            ConfirmationType confirmationType,
+            @Nullable GameplayAbilityTargetActor targetActor) {
         return new WaitTargetDataTask(owningAbility, taskInstanceName, confirmationType, false, null, targetActor);
     }
 
@@ -170,8 +175,9 @@ public final class WaitTargetDataTask implements AbilityTask {
     public void activate() {
         if (spawns && targetClass == null) {
             // Unreal ends the task quietly; an author who forgot the class hears it here
-            WarnOnce.warn("wait-target-data-no-class", "[es] Wait Target Data has no class picked, so it waits on "
-                    + "nothing");
+            WarnOnce.warn(
+                    "wait-target-data-no-class",
+                    "[es] Wait Target Data has no class picked, so it waits on " + "nothing");
             endTask();
             return;
         }
@@ -180,9 +186,11 @@ public final class WaitTargetDataTask implements AbilityTask {
             // on the player, are the class's to say — Unreal reads its CDO — so they are asked before any is made.
             GameplayAbilityTargetActor classDefaults = classDefaults(targetClass.prefab());
             if (classDefaults == null) {
-                WarnOnce.warn("wait-target-data-class:" + targetClass.prefab(),
+                WarnOnce.warn(
+                        "wait-target-data-class:" + targetClass.prefab(),
                         "[es] Wait Target Data's class '{}' is no target actor class here — no prefab of that id "
-                                + "with a target actor at its root — so it waits on nothing", targetClass.prefab());
+                                + "with a target actor at its root — so it waits on nothing",
+                        targetClass.prefab());
                 endTask();
                 return;
             }
@@ -199,8 +207,9 @@ public final class WaitTargetDataTask implements AbilityTask {
         }
         GameplayAbilityTargetActor given = targetActor;
         if (given == null) {
-            WarnOnce.warn("wait-target-data-no-actor", "[es] Wait Target Data Using Actor was handed no target actor, "
-                    + "so it waits on nothing");
+            WarnOnce.warn(
+                    "wait-target-data-no-actor",
+                    "[es] Wait Target Data Using Actor was handed no target actor, " + "so it waits on nothing");
             endTask();
             return;
         }
@@ -212,7 +221,8 @@ public final class WaitTargetDataTask implements AbilityTask {
             initializeTargetActor(given);
             finalizeTargetActor(given);
         } else {
-            // "We may need a better solution here. We don't know the target actor isn't needed till after it's already been spawned."
+            // "We may need a better solution here. We don't know the target actor isn't needed till after it's already
+            // been spawned."
             targetActor = null;
             given.destroy();
         }
@@ -222,8 +232,10 @@ public final class WaitTargetDataTask implements AbilityTask {
     @Nullable
     private GameplayAbilityTargetActor classDefaults(ResourceLocation prefabClass) {
         Entity avatar = run.system().hostEntity();
-        ESObject template = avatar == null ? null
-                : SpawnParameters.classTemplate(prefabClass, ESAssets.installed(avatar.level().isClientSide()));
+        ESObject template = avatar == null
+                ? null
+                : SpawnParameters.classTemplate(
+                        prefabClass, ESAssets.installed(avatar.level().isClientSide()));
         return template == null ? null : template.getComponent(GameplayAbilityTargetActor.class);
     }
 
@@ -291,7 +303,8 @@ public final class WaitTargetDataTask implements AbilityTask {
         }
         int handle = run.spec().handle();
         unbind.add(system.addTargetDataSetListener(handle, run.activationKey(), this::onTargetDataReplicatedCallback));
-        unbind.add(system.addTargetDataCancelledListener(handle, run.activationKey(), this::onTargetDataReplicatedCancelledCallback));
+        unbind.add(system.addTargetDataCancelledListener(
+                handle, run.activationKey(), this::onTargetDataReplicatedCancelledCallback));
         system.callReplicatedTargetDataDelegatesIfSet(handle, run.activationKey());
         if (!ended) {
             waitingOnPlayer = true;
@@ -310,7 +323,8 @@ public final class WaitTargetDataTask implements AbilityTask {
         run.system().consumeClientReplicatedTargetData(run.spec().handle(), run.activationKey());
         GameplayAbilityTargetActor actor = targetActor;
         boolean last = confirmationType != ConfirmationType.CUSTOM_MULTI;
-        // ⚠️ refused under CustomMulti, it is a cancel that does not end the wait — Unreal's; a check that throws refuses
+        // ⚠️ refused under CustomMulti, it is a cancel that does not end the wait — Unreal's; a check that throws
+        // refuses
         handOn(actor != null && !actor.acceptsReplicatedTargetData(data, run) ? cancelled : validData, data);
         if (last) {
             endTask();
@@ -341,11 +355,18 @@ public final class WaitTargetDataTask implements AbilityTask {
             if (run.isPredictingClient() && actor != null) {
                 if (!actor.shouldProduceTargetDataOnServer()) {
                     // "Fixme: where would this be useful?" — Unreal sends an empty application tag, and so do we
-                    system.sendServerSetReplicatedTargetData(run.spec().handle(), run.activationKey(), data,
-                            GameplayTag.NONE, system.scopedPredictionKey());
+                    system.sendServerSetReplicatedTargetData(
+                            run.spec().handle(),
+                            run.activationKey(),
+                            data,
+                            GameplayTag.NONE,
+                            system.scopedPredictionKey());
                 } else if (confirmationType == ConfirmationType.USER_CONFIRMED) {
-                    system.sendServerSetReplicatedEvent(GenericReplicatedEvent.GENERIC_CONFIRM, run.spec().handle(),
-                            run.activationKey(), system.scopedPredictionKey());
+                    system.sendServerSetReplicatedEvent(
+                            GenericReplicatedEvent.GENERIC_CONFIRM,
+                            run.spec().handle(),
+                            run.activationKey(),
+                            system.scopedPredictionKey());
                 }
             }
             boolean last = confirmationType != ConfirmationType.CUSTOM_MULTI;
@@ -366,11 +387,14 @@ public final class WaitTargetDataTask implements AbilityTask {
         try (ScopedPredictionWindow ignored = ScopedPredictionWindow.client(system, run.isPredictingClient())) {
             if (run.isPredictingClient() && actor != null) {
                 if (!actor.shouldProduceTargetDataOnServer()) {
-                    system.sendServerSetReplicatedTargetDataCancelled(run.spec().handle(), run.activationKey(),
-                            system.scopedPredictionKey());
+                    system.sendServerSetReplicatedTargetDataCancelled(
+                            run.spec().handle(), run.activationKey(), system.scopedPredictionKey());
                 } else {
-                    system.sendServerSetReplicatedEvent(GenericReplicatedEvent.GENERIC_CANCEL, run.spec().handle(),
-                            run.activationKey(), system.scopedPredictionKey());
+                    system.sendServerSetReplicatedEvent(
+                            GenericReplicatedEvent.GENERIC_CANCEL,
+                            run.spec().handle(),
+                            run.activationKey(),
+                            system.scopedPredictionKey());
                 }
             }
             handOn(cancelled, data);

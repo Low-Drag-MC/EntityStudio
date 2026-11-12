@@ -2,9 +2,8 @@ package com.lowdragmc.entitystudio.core.navigation;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Arrays;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Searches over a coarser level's groups</b> (doc 50 §5.12) — {@link NavRegionSearch}'s questions, asked of the cells of
@@ -18,10 +17,13 @@ import java.util.Arrays;
 public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
 
     private final NavRegionHierarchy.Scratch scratch = new NavRegionHierarchy.Scratch();
+
     @Nullable
     private NavSectionSource source;
+
     @Nullable
     private NavRegionHierarchy hierarchy;
+
     private int level;
     private int mapped;
     /** Until when ({@link System#nanoTime}) a cell this question meets not made is made on its own thread. */
@@ -42,8 +44,14 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
      * {@link #begin(NavSectionSource, int, NavAgent, long, long, int)} over {@code links} — the set the asking search
      * began with, not one made since (review M2): a link it crosses the graph must have.
      */
-    public void begin(NavSectionSource source, int level, NavAgent agent, long allowed, long makeUntil, int makeTo,
-                      NavLinkSet links) {
+    public void begin(
+            NavSectionSource source,
+            int level,
+            NavAgent agent,
+            long allowed,
+            long makeUntil,
+            int makeTo,
+            NavLinkSet links) {
         this.source = source;
         this.hierarchy = source.hierarchy();
         this.level = level;
@@ -111,6 +119,7 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
 
     /** Per question, by cell key: the steps whose end it leaves from may land under the cell, and those coming to it. */
     private final Long2ObjectOpenHashMap<int[]> stepsFrom = new Long2ObjectOpenHashMap<>();
+
     private final Long2ObjectOpenHashMap<int[]> stepsTo = new Long2ObjectOpenHashMap<>();
 
     /**
@@ -184,9 +193,14 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
      * from {@code source} with {@code scratch} until {@code makeUntil} ({@link NavRegionHierarchy#obtain}) — or, with no
      * source, asked for; one over {@code makeTo} gone by only if it is made.
      */
-    public static int levelOf(NavRegionHierarchy hierarchy, NavSection section, boolean complete, int makeTo,
-                              @Nullable NavSectionSource source, @Nullable NavRegionHierarchy.Scratch scratch,
-                              long makeUntil) {
+    public static int levelOf(
+            NavRegionHierarchy hierarchy,
+            NavSection section,
+            boolean complete,
+            int makeTo,
+            @Nullable NavSectionSource source,
+            @Nullable NavRegionHierarchy.Scratch scratch,
+            long makeUntil) {
         Object below = section;
         int x = section.x();
         int y = section.y();
@@ -197,9 +211,14 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
             x >>= 1;
             y >>= 1;
             z >>= 1;
-            NavRegionCell cell = k > makeTo ? hierarchy.peek(k, x, y, z) : source == null ? hierarchy.cell(k, x, y, z)
-                    : hierarchy.obtain(k, x, y, z, source, scratch, makeUntil);
-            if (cell == null || cell == NavRegionCell.PENDING || cell.child(index) != below
+            NavRegionCell cell = k > makeTo
+                    ? hierarchy.peek(k, x, y, z)
+                    : source == null
+                            ? hierarchy.cell(k, x, y, z)
+                            : hierarchy.obtain(k, x, y, z, source, scratch, makeUntil);
+            if (cell == null
+                    || cell == NavRegionCell.PENDING
+                    || cell.child(index) != below
                     || complete && !cell.isComplete()) {
                 break;
             }
@@ -359,8 +378,13 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
 
     @Override
     boolean nearUnknown(NavRegionCell cell, int group, NavRegionCell other) {
-        return other.nearUnknown(cell.minX(group), cell.maxX(group), cell.minFloor(group), cell.maxFloor(group),
-                cell.minZ(group), cell.maxZ(group));
+        return other.nearUnknown(
+                cell.minX(group),
+                cell.maxX(group),
+                cell.minFloor(group),
+                cell.maxFloor(group),
+                cell.minZ(group),
+                cell.maxZ(group));
     }
 
     @Override
@@ -370,8 +394,16 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
 
     @Override
     double distanceOf(NavRegionCell cell, int group, double x, double y, double z) {
-        return distance(cell.minX(group), cell.maxX(group) + 1, cell.minFloor(group) / 16.0,
-                cell.maxFloor(group) / 16.0, cell.minZ(group), cell.maxZ(group) + 1, x, y, z);
+        return distance(
+                cell.minX(group),
+                cell.maxX(group) + 1,
+                cell.minFloor(group) / 16.0,
+                cell.maxFloor(group) / 16.0,
+                cell.minZ(group),
+                cell.maxZ(group) + 1,
+                x,
+                y,
+                z);
     }
 
     @Override

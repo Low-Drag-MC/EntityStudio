@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.arch;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -10,8 +10,7 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Every {@code AssetRef} field an author edits has to say which library it picks from.</b>
@@ -51,16 +50,17 @@ class AssetRefAnnotationTest {
                 // this test reported green while the field it was written for had none.
                 String annotations = withoutComments(matcher.group(1));
                 if (!annotations.contains("@Configurable")) {
-                    continue;   // not an inspector row; nothing picks a library for it
+                    continue; // not an inspector row; nothing picks a library for it
                 }
                 if (!annotations.contains("@ESAssetRef")) {
                     offenders.add(file.getFileName() + "#" + matcher.group(2));
                 }
             }
         }
-        assertTrue(offenders.isEmpty(),
-                "@Configurable AssetRef fields with no @ESAssetRef — their picker silently browses "
-                        + "meshes: " + offenders);
+        assertTrue(
+                offenders.isEmpty(),
+                "@Configurable AssetRef fields with no @ESAssetRef — their picker silently browses " + "meshes: "
+                        + offenders);
     }
 
     /**

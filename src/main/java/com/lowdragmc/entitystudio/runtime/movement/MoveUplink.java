@@ -4,12 +4,11 @@ import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
-import net.minecraft.world.entity.Entity;
-import net.neoforged.neoforge.network.PacketDistributor;
-
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import net.minecraft.world.entity.Entity;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * The client half of "tell the server what I did" — one message a tick, carrying the last few.
@@ -51,9 +50,16 @@ final class MoveUplink {
         // and disagree by exactly one tick of travel, for ever. The state beside it is measured at
         // the same moment and for the same reason.
         MoveState state = mover.state();
-        MoveBatch batch = new MoveBatch(session, new ArrayList<>(recent),
-                entity.getX(), entity.getY(), entity.getZ(),
-                state.yaw, state.modeId, MoveBatch.trackOf(state), MoveBatch.modifiersOf(state),
+        MoveBatch batch = new MoveBatch(
+                session,
+                new ArrayList<>(recent),
+                entity.getX(),
+                entity.getY(),
+                entity.getZ(),
+                state.yaw,
+                state.modeId,
+                MoveBatch.trackOf(state),
+                MoveBatch.modifiersOf(state),
                 mover.baseClaim());
         // ⚠️ Logged HERE and not where the block was attached. A request is numbered twice — the
         // gather counts its own gathers, and what goes on the wire is the backend's tick — so a
@@ -63,8 +69,7 @@ final class MoveUplink {
         if (MoveDebug.logCorrections) {
             var block = move.peek(MontageMoveIntentBlock.TYPE);
             if (block != null && !block.isEmpty()) {
-                MoveDebug.montageEvent("client sent", move.seq(), block.op, block.montageRef,
-                        block.startPosition);
+                MoveDebug.montageEvent("client sent", move.seq(), block.op, block.montageRef, block.startPosition);
             }
         }
         buffer.clear();

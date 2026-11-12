@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.gui.editor.blendspace;
 
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -67,8 +66,7 @@ public class BlendSpaceDocument {
 
         /** The asset form. The range is repaired here so a half-typed axis cannot throw. */
         BlendSpace.Axis toAsset() {
-            return new BlendSpace.Axis(name, min, Math.max(max, min + 1e-3f), divisions, snap,
-                    wrapInput, smoothing());
+            return new BlendSpace.Axis(name, min, Math.max(max, min + 1e-3f), divisions, snap, wrapInput, smoothing());
         }
 
         /** The four smoothing numbers as the asset holds them — what the edit conditions ask. */
@@ -182,6 +180,7 @@ public class BlendSpaceDocument {
      * change — so choosing it does not dirty the document.
      */
     private PreviewSubject previewSubject = PreviewSubject.NONE;
+
     private boolean twoDimensional;
     private final Axis axisX = new Axis("X", 0f, 1f);
     private final Axis axisY = new Axis("Y", -1f, 1f);
@@ -211,8 +210,7 @@ public class BlendSpaceDocument {
         for (Sample sample : samples) {
             assetSamples.add(new BlendSpace.Sample(sample.clipRef, sample.x, sample.y));
         }
-        return new BlendSpace(name, axisX.toAsset(), twoDimensional ? axisY.toAsset() : null,
-                assetSamples);
+        return new BlendSpace(name, axisX.toAsset(), twoDimensional ? axisY.toAsset() : null, assetSamples);
     }
 
     public String name() {

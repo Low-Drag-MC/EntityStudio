@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement.instant;
 
 import com.lowdragmc.entitystudio.core.movement.MoveState;
-
 import java.util.ArrayList;
 import java.util.List;
 

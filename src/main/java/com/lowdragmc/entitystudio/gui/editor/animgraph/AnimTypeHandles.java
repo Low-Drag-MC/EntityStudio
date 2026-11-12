@@ -24,8 +24,7 @@ public final class AnimTypeHandles {
      * handles with the same identification string would be two incompatible pin types that look
      * identical, which is the worst possible failure shape.
      */
-    public static final TypeHandle VECTOR =
-            com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles.VECTOR;
+    public static final TypeHandle VECTOR = com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles.VECTOR;
     /** State-machine transition wires (entry→state, state→state). Structure only, no value. */
     public static final TypeHandle TRANSITION;
     /**
@@ -49,16 +48,12 @@ public final class AnimTypeHandles {
         TRANSITION = TypeHandleHelpers.customType(TransitionFlow.class, "ES_TRANSITION", "Transition");
         TypeHandleHelpers.setCustomColor(TRANSITION, 0xFFE8D44D);
 
-        BONE = TypeHandleHelpers.customType(
-                com.lowdragmc.entitystudio.core.skeleton.BoneName.class, "ES_BONE", "Bone");
-        TypeHandleHelpers.setCustomDefaultValue(BONE,
-                () -> com.lowdragmc.entitystudio.core.skeleton.BoneName.EMPTY);
+        BONE = TypeHandleHelpers.customType(com.lowdragmc.entitystudio.core.skeleton.BoneName.class, "ES_BONE", "Bone");
+        TypeHandleHelpers.setCustomDefaultValue(BONE, () -> com.lowdragmc.entitystudio.core.skeleton.BoneName.EMPTY);
     }
 
     /** Class-load trigger for the static registrations. */
-    public static void init() {
-    }
+    public static void init() {}
 
-    private AnimTypeHandles() {
-    }
+    private AnimTypeHandles() {}
 }

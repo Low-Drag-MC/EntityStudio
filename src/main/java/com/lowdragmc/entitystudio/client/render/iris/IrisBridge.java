@@ -124,6 +124,5 @@ public interface IrisBridge {
         return false;
     }
 
-    default void unlockDepthColorIfLocked() {
-    }
+    default void unlockDepthColorIfLocked() {}
 }

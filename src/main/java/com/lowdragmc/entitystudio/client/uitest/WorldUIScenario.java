@@ -7,16 +7,14 @@ import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
-import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.client.Minecraft;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL30C;
-
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * <b>A health bar over a mob's head</b> — the world-UI path end to end (doc 40).
@@ -49,7 +47,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  * height: on a pig it would float a block clear of it, which is a true picture of a real limitation
  * but a confusing thing for the reference screenshots to show.
  */
-@LDLRegisterClient(name = "es_world_ui", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_world_ui",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class WorldUIScenario implements UIScenario {
 
@@ -59,7 +60,9 @@ public class WorldUIScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "world", "ui").guiScale(2).scenarioTimeoutMs(180_000)
+        options.tags("entitystudio", "world", "ui")
+                .guiScale(2)
+                .scenarioTimeoutMs(180_000)
                 .settleAfterAssertions(false);
     }
 
@@ -68,6 +71,7 @@ public class WorldUIScenario implements UIScenario {
      * frame hook had run — watched from before the picture is made until after it is let go of.
      */
     private static final AtomicInteger FRAMES = new AtomicInteger();
+
     private static final AtomicInteger WRONG_TARGET = new AtomicInteger();
     private static volatile boolean watching;
     private static boolean listening;
@@ -101,8 +105,9 @@ public class WorldUIScenario implements UIScenario {
         WorldUIFixture.spawnSubject(s)
                 .check("the client stood up exactly one interface", ctx -> WorldUIs.liveCount() == 1)
                 .screenshot("world_ui_health_full")
-                .step("count the bar's red while the subject is unhurt", ctx ->
-                        ctx.put(RED_NEAR, WorldUIPixels.countBarRed(ctx)))
+                .step(
+                        "count the bar's red while the subject is unhurt",
+                        ctx -> ctx.put(RED_NEAR, WorldUIPixels.countBarRed(ctx)))
                 .check("the bar is actually on screen", ctx -> ctx.<Integer>get(RED_NEAR) > 20);
 
         // ---- the numbers follow the health
@@ -110,8 +115,9 @@ public class WorldUIScenario implements UIScenario {
         // about. ⚠️ Enough ticks afterwards for vanilla's ten-tick hurt flash to end — not because
         // the colour match would catch it, but so a screenshot of a failure shows the bar rather
         // than a scarlet villager.
-        s.server("hurt the villager for exactly half its health", sc ->
-                        WorldUIFixture.run(sc, "damage @e[type=minecraft:villager,limit=1] 10"))
+        s.server(
+                        "hurt the villager for exactly half its health",
+                        sc -> WorldUIFixture.run(sc, "damage @e[type=minecraft:villager,limit=1] 10"))
                 .serverTicks(15)
                 .settleMs(800)
                 .screenshot("world_ui_health_hurt")
@@ -120,8 +126,7 @@ public class WorldUIScenario implements UIScenario {
                     int before = ctx.get(RED_NEAR);
                     int after = ctx.get(RED_HURT);
                     double ratio = before == 0 ? 0 : (double) after / before;
-                    ctx.log("bar pixels: full=" + before + " hurt=" + after
-                            + " ratio=" + String.format("%.3f", ratio));
+                    ctx.log("bar pixels: full=" + before + " hurt=" + after + " ratio=" + String.format("%.3f", ratio));
                     // ⚠️ A ratio, not "smaller". "Smaller" passes on a bar that lost one pixel, and
                     // on a bar that vanished — and both of those are the bug this exists to catch.
                     return ratio > 0.40 && ratio < 0.60;
@@ -129,9 +134,10 @@ public class WorldUIScenario implements UIScenario {
 
         // ---- it is in the world: distance shrinks it
         s.server("back the camera away from the subject", sc -> {
-            var player = sc.player();
-            player.connection.teleport(player.getX(), player.getY(), player.getZ() - 12, 0f, 0f);
-        }).serverTicks(5)
+                    var player = sc.player();
+                    player.connection.teleport(player.getX(), player.getY(), player.getZ() - 12, 0f, 0f);
+                })
+                .serverTicks(5)
                 .settleMs(800)
                 .screenshot("world_ui_health_far")
                 .step("count the red from further off", ctx -> ctx.put(RED_FAR, WorldUIPixels.countBarRed(ctx)))
@@ -146,9 +152,10 @@ public class WorldUIScenario implements UIScenario {
 
         // ---- and it is not drawn behind the camera
         s.server("turn the camera around", sc -> {
-            var player = sc.player();
-            player.connection.teleport(player.getX(), player.getY(), player.getZ(), 180f, 0f);
-        }).serverTicks(5)
+                    var player = sc.player();
+                    player.connection.teleport(player.getX(), player.getY(), player.getZ(), 180f, 0f);
+                })
+                .serverTicks(5)
                 .settleMs(800)
                 .screenshot("world_ui_health_behind")
                 .check("nothing of it is left on screen", ctx -> {
@@ -169,10 +176,12 @@ public class WorldUIScenario implements UIScenario {
                 .server("remove the villager", sc -> WorldUIFixture.run(sc, "kill @e[type=minecraft:villager]"))
                 .timeoutMs(5_000)
                 .waitUntil("the interface is released with its entity", ctx -> WorldUIs.liveCount() == 0)
-                .check("the level went on into the main target on every frame, the two a picture came and went on too",
+                .check(
+                        "the level went on into the main target on every frame, the two a picture came and went on too",
                         ctx -> {
                             watching = false;
-                            ctx.log("frames watched: " + FRAMES.get() + ", left on another target: " + WRONG_TARGET.get());
+                            ctx.log("frames watched: " + FRAMES.get() + ", left on another target: "
+                                    + WRONG_TARGET.get());
                             return FRAMES.get() > 0 && WRONG_TARGET.get() == 0;
                         });
 

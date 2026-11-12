@@ -33,8 +33,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class DeformPolicy {
 
-    private DeformPolicy() {
-    }
+    private DeformPolicy() {}
 
     /** Overridden globally — what a scenario flips to exercise one path or the other. */
     @Nullable

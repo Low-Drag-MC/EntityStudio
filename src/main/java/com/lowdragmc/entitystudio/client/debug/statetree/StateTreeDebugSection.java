@@ -44,18 +44,17 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import net.minecraft.util.Unit;
-import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Unit;
+import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * <b>A state tree, debugged</b> (doc 55) — Unreal's StateTree debugger as one tab of the debugger window: the tree in the state
@@ -78,13 +77,14 @@ import java.util.UUID;
  * on closing) and kept on this side for scrubbing back. Its breakpoints are the server's, shared with any other debugger on the
  * run. The document is this section's own copy of the asset, read from the body's library; nothing here reaches the asset.
  */
-public final class StateTreeDebugSection extends UIElement implements DebugSection, StateTreeDebugSource,
-        StateTreeTimelineView.Host {
+public final class StateTreeDebugSection extends UIElement
+        implements DebugSection, StateTreeDebugSource, StateTreeTimelineView.Host {
 
     /** How often the recording is held on to while the tab is open, in client ticks; the server lets ten seconds go. */
     private static final int RECORD_EVERY_TICKS = 20;
     /** How long a breakpoint toggled here is shown as asked before the server's word on it is taken — a refusal's. */
     private static final long PENDING_MS = 2000;
+
     private static final String MAIN = "";
 
     private final DebugContext<StateTreeComponent> context;
@@ -93,9 +93,11 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
     private final StateTreeFrameEventsView events = new StateTreeFrameEventsView();
     /** The tick the events are of — hidden while there is none: the events say "nothing recorded" once, not twice. */
     private final Label eventsHeader = new Label();
+
     private final UIElement body = new UIElement();
     /** Unreal's Debugger tab: the timeline over the tick's events — docked under the States view, or alone without one. */
     private final UIElement debugger = new UIElement();
+
     private final View debuggerPane;
     private final Label message = new Label();
     private final Selector<String> treePicker = new Selector<>();
@@ -113,30 +115,37 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
      * shared by every debugger looking at the run — and this only bridges the reading or two before it says so.
      */
     private final Map<StateTreeTrace.Breakpoint, Pending> pending = new HashMap<>();
+
     private long lastHitSeq;
     private boolean wasStepped;
     /** The number of the last reading taken into the history. */
     private long lastReading;
 
-    private record Pending(boolean on, long askedMs) {
-    }
+    private record Pending(boolean on, long askedMs) {}
 
     /** The tree shown: {@link #MAIN} for the body's own, else a linked asset its run went into. */
     private String picked = MAIN;
+
     private List<String> pickable = List.of(MAIN);
     private int pickableVersion = -1;
+
     @Nullable
     private StateTreeEditorView editor;
+
     @Nullable
     private StateTreeDocument document;
+
     @Nullable
     private String openedRef;
+
     @Nullable
     private CompoundTag openedPayload;
+
     private boolean opened;
     private final Map<UUID, StateTreeEditorNode<?>> nodes = new HashMap<>();
     /** Each task's last word at the tick looked at, worked out once per history change and tick. */
     private Map<UUID, StateTreeRunStatus> taskStatuses = Map.of();
+
     private int statusesVersion = -1;
     private long statusesTick = Long.MIN_VALUE;
     private int eventsVersion = -1;
@@ -151,7 +160,9 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
         debugger.layout(l -> l.widthPercent(100).heightPercent(100).flexDirection(FlexDirection.COLUMN));
         timeline.layout(l -> l.height(timeline.preferredHeight()));
         // the pane's width — a line in the column — clipped there and rolling on hover
-        eventsHeader.textStyle(style -> style.textColor(0xFFB0B0B0).adaptiveWidth(false).textWrap(TextWrap.HOVER_ROLL)
+        eventsHeader.textStyle(style -> style.textColor(0xFFB0B0B0)
+                .adaptiveWidth(false)
+                .textWrap(TextWrap.HOVER_ROLL)
                 .textAlignVertical(Vertical.CENTER));
         eventsHeader.setOverflowVisible(false);
         eventsHeader.layout(l -> l.height(11).paddingHorizontal(3).widthPercent(100));
@@ -166,14 +177,18 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
         debuggerPane.addChild(debugger);
 
         // a sentence or two: wrapped in the pane
-        message.textStyle(style -> style.textColor(0xFF9A9A9A).adaptiveWidth(false).adaptiveHeight(true)
+        message.textStyle(style -> style.textColor(0xFF9A9A9A)
+                .adaptiveWidth(false)
+                .adaptiveHeight(true)
                 .textWrap(TextWrap.WRAP));
         message.layout(l -> l.paddingAll(3).widthPercent(100));
         addChildren(toolbar(), banner(), body);
-        // ⚠️ held from the tab's opening, in front or not, until it closes: a run stopped at a breakpoint stays stopped while
+        // ⚠️ held from the tab's opening, in front or not, until it closes: a run stopped at a breakpoint stays stopped
+        // while
         // another tab of the body is looked at — and from the section's building, so a tab building its sections again
         // hands its hold from the old to the new without letting go
-        recording = DebugClient.hold(context.address(), StateTreeDebugCommands.RECORD, context.id(), RECORD_EVERY_TICKS);
+        recording =
+                DebugClient.hold(context.address(), StateTreeDebugCommands.RECORD, context.id(), RECORD_EVERY_TICKS);
     }
 
     // ------------------------------------------------------------------------------------------------- toolbar
@@ -191,14 +206,26 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
         bar.addEventListener(UIEvents.KEY_DOWN, this::onKeyDown);
         // the editor's transport icons, as the clip and montage editors' (TransportBar) — not glyphs in the font
         bar.addChildren(
-                transport("es_st_debugger_previous_change", ESIcons.TRANSPORT_TO_START,
-                        "es.state_tree.debugger.previous_change.tips", () -> scrubTo(history.previousChange(scrubTick))),
-                transport("es_st_debugger_previous_frame", ESIcons.TRANSPORT_STEP_BACK,
-                        "es.state_tree.debugger.previous_frame.tips", () -> scrubTo(history.previousFrame(scrubTick))),
-                transport("es_st_debugger_next_frame", ESIcons.TRANSPORT_STEP_FORWARD,
-                        "es.state_tree.debugger.next_frame.tips", () -> scrubTo(history.nextFrame(scrubTick))),
-                transport("es_st_debugger_next_change", ESIcons.TRANSPORT_TO_END,
-                        "es.state_tree.debugger.next_change.tips", () -> scrubTo(history.nextChange(scrubTick))));
+                transport(
+                        "es_st_debugger_previous_change",
+                        ESIcons.TRANSPORT_TO_START,
+                        "es.state_tree.debugger.previous_change.tips",
+                        () -> scrubTo(history.previousChange(scrubTick))),
+                transport(
+                        "es_st_debugger_previous_frame",
+                        ESIcons.TRANSPORT_STEP_BACK,
+                        "es.state_tree.debugger.previous_frame.tips",
+                        () -> scrubTo(history.previousFrame(scrubTick))),
+                transport(
+                        "es_st_debugger_next_frame",
+                        ESIcons.TRANSPORT_STEP_FORWARD,
+                        "es.state_tree.debugger.next_frame.tips",
+                        () -> scrubTo(history.nextFrame(scrubTick))),
+                transport(
+                        "es_st_debugger_next_change",
+                        ESIcons.TRANSPORT_TO_END,
+                        "es.state_tree.debugger.next_change.tips",
+                        () -> scrubTo(history.nextChange(scrubTick))));
         Button follow = button("es_st_debugger_live", "", "es.state_tree.debugger.live.tips", () -> {
             live = !live;
             if (live) {
@@ -258,10 +285,16 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
         StateTreeWidgets.fit(bannerText);
         bannerText.textStyle(style -> style.textColor(0xFFFFFFFF).textAlignVertical(Vertical.CENTER));
         bannerText.layout(l -> l.heightPercent(100));
-        Button resume = button("es_st_debugger_resume", "", "es.state_tree.debugger.resume.tips",
+        Button resume = button(
+                "es_st_debugger_resume",
+                "",
+                "es.state_tree.debugger.resume.tips",
                 () -> DebugClient.command(context.address(), StateTreeDebugCommands.RESUME, Unit.INSTANCE));
         resume.setText(Component.translatable("es.state_tree.debugger.resume"));
-        Button frame = button("es_st_debugger_step", "", "es.state_tree.debugger.step.tips",
+        Button frame = button(
+                "es_st_debugger_step",
+                "",
+                "es.state_tree.debugger.step.tips",
                 () -> DebugClient.command(context.address(), StateTreeDebugCommands.STEP, Unit.INSTANCE));
         frame.setText(Component.translatable("es.state_tree.debugger.step"));
         banner.addChildren(bannerText, resume, frame);
@@ -271,7 +304,8 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
 
     /** The Live button's words: a red dot while it follows the run, a hollow one while somebody looks back. */
     private static Component liveText(boolean live) {
-        return Component.literal(live ? "● " : "○ ").withColor(live ? 0xFF4040 : 0x909090)
+        return Component.literal(live ? "● " : "○ ")
+                .withColor(live ? 0xFF4040 : 0x909090)
                 .append(Component.translatable("es.state_tree.debugger.live"));
     }
 
@@ -294,7 +328,8 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
 
     /** ⚠️ {@code null} too: the selector draws its value before one is chosen, while it is being set up. */
     private static Component treeLabel(@Nullable String ref) {
-        return ref == null || ref.isEmpty() ? Component.translatable("es.state_tree.debugger.main_tree")
+        return ref == null || ref.isEmpty()
+                ? Component.translatable("es.state_tree.debugger.main_tree")
                 : Component.literal(DebugText.shortId(ref));
     }
 
@@ -336,7 +371,9 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
             }
         }
         if (snapshot.since() < 0) {
-            text.append("   ").append(Component.translatable("es.state_tree.debugger.starting").getString());
+            text.append("   ")
+                    .append(Component.translatable("es.state_tree.debugger.starting")
+                            .getString());
         }
         return Component.literal(text.toString());
     }
@@ -344,7 +381,8 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
     /** The tick the events are of; read only while there is one — the header is hidden else ({@link #refreshEvents}). */
     private Component eventsHeaderText() {
         long tick = shownEventsTick();
-        return tick == Long.MIN_VALUE ? Component.empty()
+        return tick == Long.MIN_VALUE
+                ? Component.empty()
                 : Component.translatable("es.state_tree.debugger.events_at", tick, StateTreeDebugTexts.seconds(tick));
     }
 
@@ -384,7 +422,8 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
     public void update() {
         StateTreeComponent component = context.local();
         StateTreeDebugSnapshot snapshot = context.reading(StateTreeReading.INSTANCE);
-        // every reading that arrived, in order: after a frame this client did not draw there are several, and the history
+        // every reading that arrived, in order: after a frame this client did not draw there are several, and the
+        // history
         // given the newest alone would have a hole where the ones before it were
         boolean fresh = false;
         for (DebugReceiver.NumberedReport arrived : context.readingsAfter(lastReading)) {
@@ -397,8 +436,9 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
         }
         fresh &= snapshot != null;
         refreshPickable(snapshot);
-        String ref = picked.isEmpty() ? (snapshot != null ? snapshot.tree() : component == null ? null
-                : component.getStateTree()) : picked;
+        String ref = picked.isEmpty()
+                ? (snapshot != null ? snapshot.tree() : component == null ? null : component.getStateTree())
+                : picked;
         openTree(component, ref);
         if (fresh) {
             // after the tree is open, so a breakpoint's state can be selected in it
@@ -498,8 +538,10 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
     /** A breakpoint toggled here goes by the server's word once it has said it — or had long enough to (a refusal). */
     private void settlePending(StateTreeDebugSnapshot snapshot, long now) {
         if (!pending.isEmpty()) {
-            pending.entrySet().removeIf(entry -> snapshot.breakpoints().contains(entry.getKey()) == entry.getValue().on()
-                    || now - entry.getValue().askedMs() > PENDING_MS);
+            pending.entrySet()
+                    .removeIf(entry -> snapshot.breakpoints().contains(entry.getKey())
+                                    == entry.getValue().on()
+                            || now - entry.getValue().askedMs() > PENDING_MS);
         }
     }
 
@@ -559,8 +601,9 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
         closeEditor();
         if (payload == null) {
             // the run is still there to follow on the timeline, only no tree to light
-            message.setText(Component.translatable(ref == null || ref.isEmpty() ? "es.state_tree.debugger.no_tree"
-                    : "es.state_tree.debugger.no_asset", ref == null ? "" : DebugText.shortId(ref)));
+            message.setText(Component.translatable(
+                    ref == null || ref.isEmpty() ? "es.state_tree.debugger.no_tree" : "es.state_tree.debugger.no_asset",
+                    ref == null ? "" : DebugText.shortId(ref)));
             body.addChildren(message, debugger);
             return;
         }
@@ -641,7 +684,8 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
 
     @Override
     public void dispose() {
-        // let go on the next tick, not ten seconds on — breakpoints armed with no tab to show them would freeze the world for
+        // let go on the next tick, not ten seconds on — breakpoints armed with no tab to show them would freeze the
+        // world for
         // nobody — unless the tab is only building its sections again, and holds on at once
         ComponentAddress address = context.address();
         UUID tab = context.id();
@@ -649,7 +693,8 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
         closeEditor();
     }
 
-    // ------------------------------------------------------------------------------------------------- the editor's source
+    // ------------------------------------------------------------------------------------------------- the editor's
+    // source
 
     @Override
     public boolean isStateActive(UUID state) {
@@ -693,11 +738,14 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
         StateTreeTrace.Breakpoint breakpoint = new StateTreeTrace.Breakpoint(type, element);
         boolean on = !hasBreakpoint(element, type);
         pending.put(breakpoint, new Pending(on, System.currentTimeMillis()));
-        DebugClient.command(context.address(), StateTreeDebugCommands.BREAKPOINT,
+        DebugClient.command(
+                context.address(),
+                StateTreeDebugCommands.BREAKPOINT,
                 new StateTreeDebugCommands.Toggle(breakpoint, on));
     }
 
-    // ------------------------------------------------------------------------------------------------- the timeline's host
+    // ------------------------------------------------------------------------------------------------- the timeline's
+    // host
 
     @Override
     public StateTreeDebugHistory history() {

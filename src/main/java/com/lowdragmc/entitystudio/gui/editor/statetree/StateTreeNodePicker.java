@@ -12,9 +12,6 @@ import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -22,6 +19,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Which node to add</b> — Unreal's {@code SStateTreeNodeTypePicker} ({@code ue-editor.md} §7): the entries a list takes — a
@@ -34,8 +33,8 @@ final class StateTreeNodePicker extends ItemLibraryPanel<StateTreeNodePicker.Ite
 
     private final Category top = new Category(Component.empty());
 
-    private StateTreeNodePicker(UIElement host, List<StateTreeNodeTypes.Entry> entries,
-                                @Nullable StateTreeNodeTypes.Entry current) {
+    private StateTreeNodePicker(
+            UIElement host, List<StateTreeNodeTypes.Entry> entries, @Nullable StateTreeNodeTypes.Entry current) {
         super(host, Item::root);
         title.setText("es.state_tree.editor.picker.node");
         tailLabel.setText("es.state_tree.editor.picker.hint");
@@ -61,8 +60,8 @@ final class StateTreeNodePicker extends ItemLibraryPanel<StateTreeNodePicker.Ite
         }
     }
 
-    private static boolean select(TreeList<TreeNode<Item, Void>> tree, TreeNode<Item, Void> node,
-                                  StateTreeNodeTypes.Entry entry) {
+    private static boolean select(
+            TreeList<TreeNode<Item, Void>> tree, TreeNode<Item, Void> node, StateTreeNodeTypes.Entry entry) {
         if (node.getKey().entry != null && node.getKey().entry.id().equals(entry.id())) {
             tree.setSelected(List.of(node), false);
             return true;
@@ -76,8 +75,13 @@ final class StateTreeNodePicker extends ItemLibraryPanel<StateTreeNodePicker.Ite
     }
 
     /** Opens the picker at the cursor; {@code onPicked} is handed the entry chosen — nothing when it is dismissed. */
-    static void show(UIElement host, float x, float y, List<StateTreeNodeTypes.Entry> entries,
-                     @Nullable StateTreeNodeTypes.Entry current, Consumer<StateTreeNodeTypes.Entry> onPicked) {
+    static void show(
+            UIElement host,
+            float x,
+            float y,
+            List<StateTreeNodeTypes.Entry> entries,
+            @Nullable StateTreeNodeTypes.Entry current,
+            Consumer<StateTreeNodeTypes.Entry> onPicked) {
         new StateTreeNodePicker(host, entries, current).show(x, y, picked -> {
             if (picked != null && picked.entry != null) {
                 onPicked.accept(picked.entry);
@@ -88,7 +92,8 @@ final class StateTreeNodePicker extends ItemLibraryPanel<StateTreeNodePicker.Ite
     /** {@code category}'s levels then its entries — or, with {@code words}, only what they find. */
     private static void build(TreeBuilder<Item, Void> builder, Category category, @Nullable String words) {
         List<Map.Entry<String, Category>> children = new ArrayList<>(category.children.entrySet());
-        children.sort(Comparator.comparing(entry -> entry.getValue().name.getString().toLowerCase(Locale.ROOT)));
+        children.sort(
+                Comparator.comparing(entry -> entry.getValue().name.getString().toLowerCase(Locale.ROOT)));
         for (Map.Entry<String, Category> entry : children) {
             Category child = entry.getValue();
             boolean named = words != null && StateTreeEditorOps.searchMatches(words, child.name.getString());
@@ -99,7 +104,8 @@ final class StateTreeNodePicker extends ItemLibraryPanel<StateTreeNodePicker.Ite
         List<StateTreeNodeTypes.Entry> entries = new ArrayList<>(category.entries);
         entries.sort(Comparator.comparing(entry -> nameOf(entry).getString().toLowerCase(Locale.ROOT)));
         for (StateTreeNodeTypes.Entry entry : entries) {
-            if (words == null || StateTreeEditorOps.searchMatches(words, nameOf(entry).getString())) {
+            if (words == null
+                    || StateTreeEditorOps.searchMatches(words, nameOf(entry).getString())) {
                 builder.leaf(Item.of(entry), null);
             }
         }
@@ -174,6 +180,7 @@ final class StateTreeNodePicker extends ItemLibraryPanel<StateTreeNodePicker.Ite
     static final class Item implements ILibraryItem {
         @Nullable
         final StateTreeNodeTypes.Entry entry;
+
         private final IGuiTexture icon;
         private final Component name;
         final String uiId;
@@ -197,7 +204,10 @@ final class StateTreeNodePicker extends ItemLibraryPanel<StateTreeNodePicker.Ite
 
         /** Unreal's category row: bold, no icon ({@code SStateTreeNodeTypePicker.cpp:299, 353}). */
         static Item category(Component name, String key) {
-            return new Item(null, IGuiTexture.EMPTY, name.copy().withStyle(net.minecraft.ChatFormatting.BOLD),
+            return new Item(
+                    null,
+                    IGuiTexture.EMPTY,
+                    name.copy().withStyle(net.minecraft.ChatFormatting.BOLD),
                     "category_" + key.replace('.', '_').replace('|', '_'));
         }
 

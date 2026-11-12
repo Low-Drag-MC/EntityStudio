@@ -135,5 +135,4 @@ public final class MoveSnapshot {
         entity.flyDist = flyDist;
         entity.fallDistance = fallDistance;
     }
-
 }

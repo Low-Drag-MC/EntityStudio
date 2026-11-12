@@ -32,8 +32,7 @@ public class InputActionResource extends Resource<InputActionDef> {
 
     public static final InputActionResource INSTANCE = new InputActionResource();
 
-    protected InputActionResource() {
-    }
+    protected InputActionResource() {}
 
     @Override
     public IGuiTexture getIcon() {
@@ -49,7 +48,11 @@ public class InputActionResource extends Resource<InputActionDef> {
     @Override
     public ResourceProviderContainer<InputActionDef> createResourceProviderContainer(
             IResourceProvider<InputActionDef> provider) {
-        return new InputAssetContainer<>(provider, getIcon(), ESIcons.INPUT_ACTION_BG, InputActionDef::new,
+        return new InputAssetContainer<>(
+                provider,
+                getIcon(),
+                ESIcons.INPUT_ACTION_BG,
+                InputActionDef::new,
                 def -> InputCodecs.readAction(InputCodecs.writeAction(def)));
     }
 

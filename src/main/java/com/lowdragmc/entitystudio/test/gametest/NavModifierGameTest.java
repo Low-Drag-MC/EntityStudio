@@ -22,6 +22,8 @@ import com.lowdragmc.entitystudio.runtime.navigation.NavInvoker;
 import com.lowdragmc.entitystudio.runtime.navigation.NavModifierComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import java.util.Locale;
+import java.util.function.IntPredicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -33,9 +35,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Locale;
-import java.util.function.IntPredicate;
-
 /**
  * <b>Boxes that change the ground's area, in a level</b> (doc 60 §3.1): a {@code nav_modifier} on a body, moved, changed
  * and taken away; one from Java and the filters over it; a body that is a dynamic obstacle; a flyer and the air a box
@@ -45,11 +44,11 @@ import java.util.function.IntPredicate;
 public final class NavModifierGameTest {
 
     private static final String BATCH = "navigation_modifiers";
-    private static final NavAgent FLYER = NavAgent.of(0.6f, 0.6f, 0.5f, 0f, 3f, 4f, 2f, 2f, 2f,
-            NavCapabilities.bits(NavCapabilities.FLY)).withFlySpeed(6f);
+    private static final NavAgent FLYER = NavAgent.of(
+                    0.6f, 0.6f, 0.5f, 0f, 3f, 4f, 2f, 2f, 2f, NavCapabilities.bits(NavCapabilities.FLY))
+            .withFlySpeed(6f);
 
-    private NavModifierGameTest() {
-    }
+    private NavModifierGameTest() {}
 
     private static void field(GameTestHelper helper) {
         for (int x = 2; x <= 29; x++) {
@@ -81,16 +80,17 @@ public final class NavModifierGameTest {
         return found < 0 ? -1 : NavCell.area(section.cell(found));
     }
 
-    private static void assertArea(GameTestHelper helper, NavigationSystem system, int x, int z, NavArea area,
-                                   String why) {
+    private static void assertArea(
+            GameTestHelper helper, NavigationSystem system, int x, int z, NavArea area, String why) {
         int found = area(helper, system, x, 2, z);
-        helper.assertTrue(system.isSettled() && found == area.index(), why + ": " + (found < 0 ? "no cell"
-                : NavAreas.byIndex(found).id()));
+        helper.assertTrue(
+                system.isSettled() && found == area.index(),
+                why + ": " + (found < 0 ? "no cell" : NavAreas.byIndex(found).id()));
     }
 
     /** Across the field at z 16.5, west to east. */
-    private static NavPathfinder.Result across(GameTestHelper helper, NavigationSystem system,
-                                               @Nullable NavQueryFilter filter) {
+    private static NavPathfinder.Result across(
+            GameTestHelper helper, NavigationSystem system, @Nullable NavQueryFilter filter) {
         Vec3 west = at(helper, 6.5, 2, 16.5);
         Vec3 east = at(helper, 26.5, 2, 16.5);
         NavPathQuery query = NavPathQuery.of(NavAgent.HUMANOID, west.x, west.y, west.z, east.x, east.y, east.z);
@@ -101,7 +101,8 @@ public final class NavModifierGameTest {
      * Whether every place along {@code path} — sampled a tenth of a block apart — that is over columns x0..x1 of the
      * template is over a row {@code row} accepts, and at least one is.
      */
-    private static boolean crossesOnly(GameTestHelper helper, @Nullable NavPath path, int x0, int x1, IntPredicate row) {
+    private static boolean crossesOnly(
+            GameTestHelper helper, @Nullable NavPath path, int x0, int x1, IntPredicate row) {
         if (path == null) {
             return false;
         }
@@ -131,8 +132,8 @@ public final class NavModifierGameTest {
         }
         StringBuilder s = new StringBuilder();
         for (int i = 0; i < path.size(); i++) {
-            s.append(i == 0 ? "" : " → ").append(String.format(Locale.ROOT, "(%.1f, %.1f, %.1f)", path.x(i), path.y(i),
-                    path.z(i)));
+            s.append(i == 0 ? "" : " → ")
+                    .append(String.format(Locale.ROOT, "(%.1f, %.1f, %.1f)", path.x(i), path.y(i), path.z(i)));
         }
         return s.toString();
     }
@@ -165,31 +166,33 @@ public final class NavModifierGameTest {
                     assertArea(helper, system, 13, 2, NavAreas.DEFAULT, "its first row left open");
                     NavPathfinder.Result round = across(helper, system, null);
                     helper.assertTrue(round.status() == NavPathfinder.Status.SUCCESS, "across: " + round.status());
-                    helper.assertTrue(crossesOnly(helper, round.path(), 12, 14, z -> z == 2),
+                    helper.assertTrue(
+                            crossesOnly(helper, round.path(), 12, 14, z -> z == 2),
                             "over the wall only by the open row: " + describe(round.path()));
-                    marker.teleportTo(helper.absoluteVec(new Vec3(20.5, 2, 16.5)).x, marker.getY(),
-                            marker.getZ());
+                    marker.teleportTo(helper.absoluteVec(new Vec3(20.5, 2, 16.5)).x, marker.getY(), marker.getZ());
                 })
                 .thenWaitUntil(() -> assertArea(helper, system, 20, 16, NavAreas.NULL, "where it went"))
                 .thenExecute(() -> {
                     assertArea(helper, system, 13, 16, NavAreas.DEFAULT, "where it was");
                     NavPathfinder.Result round = across(helper, system, null);
-                    helper.assertTrue(crossesOnly(helper, round.path(), 19, 21, z -> z == 2),
+                    helper.assertTrue(
+                            crossesOnly(helper, round.path(), 19, 21, z -> z == 2),
                             "round it where it is now: " + describe(round.path()));
                     modifier.setAreaClass(NavAreaName.of(NavAreas.OBSTACLE));
                 })
                 .thenWaitUntil(() -> assertArea(helper, system, 20, 16, NavAreas.OBSTACLE, "made an obstacle"))
                 .thenExecute(() -> {
                     NavPathfinder.Result round = across(helper, system, null);
-                    helper.assertTrue(crossesOnly(helper, round.path(), 19, 21, z -> z == 2),
+                    helper.assertTrue(
+                            crossesOnly(helper, round.path(), 19, 21, z -> z == 2),
                             "gone round while there is a way round: " + describe(round.path()));
                     modifier.setAreaClassToReplace(NavAreaName.of(NavAreas.WATER));
                 })
-                .thenWaitUntil(() -> assertArea(helper, system, 20, 16, NavAreas.DEFAULT,
-                        "replacing only water, there being none"))
+                .thenWaitUntil(() ->
+                        assertArea(helper, system, 20, 16, NavAreas.DEFAULT, "replacing only water, there being none"))
                 .thenExecute(() -> modifier.setAreaClassToReplace(NavAreaName.NONE))
-                .thenWaitUntil(() -> assertArea(helper, system, 20, 16, NavAreas.OBSTACLE,
-                        "replacing nothing: every cell again"))
+                .thenWaitUntil(() ->
+                        assertArea(helper, system, 20, 16, NavAreas.OBSTACLE, "replacing nothing: every cell again"))
                 .thenExecute(() -> modifier.setAreaClass(NavAreaName.NONE))
                 .thenWaitUntil(() -> assertArea(helper, system, 20, 16, NavAreas.DEFAULT, "no area, no change"))
                 .thenExecute(() -> modifier.setAreaClass(NavAreaName.of(NavAreas.NULL)))
@@ -198,7 +201,8 @@ public final class NavModifierGameTest {
                 .thenWaitUntil(() -> assertArea(helper, system, 20, 16, NavAreas.DEFAULT, "gone with the body"))
                 .thenExecute(() -> {
                     NavPathfinder.Result straight = across(helper, system, null);
-                    helper.assertTrue(crossesOnly(helper, straight.path(), 19, 21, z -> z == 16),
+                    helper.assertTrue(
+                            crossesOnly(helper, straight.path(), 19, 21, z -> z == 16),
                             "straight across now: " + describe(straight.path()));
                 })
                 .thenSucceed();
@@ -220,25 +224,70 @@ public final class NavModifierGameTest {
         Object row = new Object();
         Object hole = new Object();
         Object puddle = new Object();
-        system.setModifier(wall, new NavModifier(o.getX() + 14, o.getY() + 1, o.getZ() + 3, o.getX() + 17,
-                o.getY() + 4, o.getZ() + 30, NavAreas.OBSTACLE, null, false));
-        NavQueryFilter cheap = NavQueryFilter.defaults().toBuilder().cost(NavAreas.OBSTACLE, 1f).build();
-        NavQueryFilter kept = NavQueryFilter.defaults().toBuilder().exclude(NavAreas.OBSTACLE).build();
+        system.setModifier(
+                wall,
+                new NavModifier(
+                        o.getX() + 14,
+                        o.getY() + 1,
+                        o.getZ() + 3,
+                        o.getX() + 17,
+                        o.getY() + 4,
+                        o.getZ() + 30,
+                        NavAreas.OBSTACLE,
+                        null,
+                        false));
+        NavQueryFilter cheap = NavQueryFilter.defaults().toBuilder()
+                .cost(NavAreas.OBSTACLE, 1f)
+                .build();
+        NavQueryFilter kept =
+                NavQueryFilter.defaults().toBuilder().exclude(NavAreas.OBSTACLE).build();
         helper.startSequence()
                 .thenWaitUntil(() -> assertArea(helper, system, 15, 16, NavAreas.OBSTACLE, "the wall"))
                 .thenExecute(() -> {
                     NavPathfinder.Result round = across(helper, system, null);
-                    helper.assertTrue(crossesOnly(helper, round.path(), 14, 16, z -> z == 2),
+                    helper.assertTrue(
+                            crossesOnly(helper, round.path(), 14, 16, z -> z == 2),
                             "round by the open row: " + describe(round.path()));
                     NavPathfinder.Result through = across(helper, system, cheap);
-                    helper.assertTrue(crossesOnly(helper, through.path(), 14, 16, z -> z == 16),
+                    helper.assertTrue(
+                            crossesOnly(helper, through.path(), 14, 16, z -> z == 16),
                             "straight through with a filter that makes it cheap: " + describe(through.path()));
-                    system.setModifier(row, new NavModifier(o.getX() + 14, o.getY() + 1, o.getZ() + 2,
-                            o.getX() + 17, o.getY() + 4, o.getZ() + 3, NavAreas.OBSTACLE, null, false));
-                    system.setModifier(hole, new NavModifier(o.getX() + 14, o.getY() + 1, o.getZ() + 16,
-                            o.getX() + 15, o.getY() + 4, o.getZ() + 17, NavAreas.NULL, NavAreas.OBSTACLE, false));
-                    system.setModifier(puddle, new NavModifier(o.getX() + 16, o.getY() + 1, o.getZ() + 16,
-                            o.getX() + 17, o.getY() + 4, o.getZ() + 17, NavAreas.WATER, null, false));
+                    system.setModifier(
+                            row,
+                            new NavModifier(
+                                    o.getX() + 14,
+                                    o.getY() + 1,
+                                    o.getZ() + 2,
+                                    o.getX() + 17,
+                                    o.getY() + 4,
+                                    o.getZ() + 3,
+                                    NavAreas.OBSTACLE,
+                                    null,
+                                    false));
+                    system.setModifier(
+                            hole,
+                            new NavModifier(
+                                    o.getX() + 14,
+                                    o.getY() + 1,
+                                    o.getZ() + 16,
+                                    o.getX() + 15,
+                                    o.getY() + 4,
+                                    o.getZ() + 17,
+                                    NavAreas.NULL,
+                                    NavAreas.OBSTACLE,
+                                    false));
+                    system.setModifier(
+                            puddle,
+                            new NavModifier(
+                                    o.getX() + 16,
+                                    o.getY() + 1,
+                                    o.getZ() + 16,
+                                    o.getX() + 17,
+                                    o.getY() + 4,
+                                    o.getZ() + 17,
+                                    NavAreas.WATER,
+                                    null,
+                                    false));
                 })
                 .thenWaitUntil(() -> assertArea(helper, system, 15, 2, NavAreas.OBSTACLE, "the row closed"))
                 .thenExecute(() -> {
@@ -246,10 +295,12 @@ public final class NavModifierGameTest {
                     assertArea(helper, system, 15, 16, NavAreas.OBSTACLE, "beside it, still the obstacle");
                     assertArea(helper, system, 16, 16, NavAreas.OBSTACLE, "a cheaper area given over it loses");
                     NavPathfinder.Result through = across(helper, system, null);
-                    helper.assertTrue(through.status() == NavPathfinder.Status.SUCCESS,
+                    helper.assertTrue(
+                            through.status() == NavPathfinder.Status.SUCCESS,
                             "with no way round, walked: " + through.status());
                     NavPathfinder.Result out = across(helper, system, kept);
-                    helper.assertTrue(out.status() == NavPathfinder.Status.PARTIAL,
+                    helper.assertTrue(
+                            out.status() == NavPathfinder.Status.PARTIAL,
                             "never, by a filter that excludes it: " + out.status());
                     system.removeModifier(wall);
                     system.removeModifier(row);
@@ -295,7 +346,8 @@ public final class NavModifierGameTest {
                     assertArea(helper, system, 15, 15, NavAreas.DEFAULT, "beside it");
                     assertArea(helper, system, 14, 16, NavAreas.DEFAULT, "behind it");
                     NavPathfinder.Result by = across(helper, system, null);
-                    helper.assertTrue(by.status() == NavPathfinder.Status.SUCCESS
+                    helper.assertTrue(
+                            by.status() == NavPathfinder.Status.SUCCESS
                                     && crossesOnly(helper, by.path(), 15, 15, z -> z != 16),
                             "down the corridor by it: " + describe(by.path()));
                     shape.setDynamicObstacle(false);
@@ -328,14 +380,22 @@ public final class NavModifierGameTest {
         // inside: x 3..28, y 5..13, z 7..15; the hole at y 9..10, z 10..11
         double x0 = o.getX() + 15;
         double x1 = o.getX() + 17;
-        system.setModifier("below", new NavModifier(x0, o.getY() + 5, o.getZ() + 7, x1, o.getY() + 9, o.getZ() + 16,
-                NavAreas.NULL, null, false));
-        system.setModifier("above", new NavModifier(x0, o.getY() + 11, o.getZ() + 7, x1, o.getY() + 14,
-                o.getZ() + 16, NavAreas.NULL, null, false));
-        system.setModifier("left", new NavModifier(x0, o.getY() + 9, o.getZ() + 7, x1, o.getY() + 11, o.getZ() + 10,
-                NavAreas.NULL, null, false));
-        system.setModifier("right", new NavModifier(x0, o.getY() + 9, o.getZ() + 12, x1, o.getY() + 11,
-                o.getZ() + 16, NavAreas.NULL, null, false));
+        system.setModifier(
+                "below",
+                new NavModifier(
+                        x0, o.getY() + 5, o.getZ() + 7, x1, o.getY() + 9, o.getZ() + 16, NavAreas.NULL, null, false));
+        system.setModifier(
+                "above",
+                new NavModifier(
+                        x0, o.getY() + 11, o.getZ() + 7, x1, o.getY() + 14, o.getZ() + 16, NavAreas.NULL, null, false));
+        system.setModifier(
+                "left",
+                new NavModifier(
+                        x0, o.getY() + 9, o.getZ() + 7, x1, o.getY() + 11, o.getZ() + 10, NavAreas.NULL, null, false));
+        system.setModifier(
+                "right",
+                new NavModifier(
+                        x0, o.getY() + 9, o.getZ() + 12, x1, o.getY() + 11, o.getZ() + 16, NavAreas.NULL, null, false));
         Vec3 inFrom = at(helper, 5.5, 7, 11.5);
         Vec3 inTo = at(helper, 26.5, 7, 11.5);
         Vec3 skyFrom = at(helper, 5.5, 18, 11.5);
@@ -344,28 +404,51 @@ public final class NavModifierGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "still building"))
                 .thenExecute(() -> {
-                    NavPathfinder.Result tube = system.findPathSync(NavPathQuery.of(FLYER, inFrom.x, inFrom.y,
-                            inFrom.z, inTo.x, inTo.y, inTo.z));
+                    NavPathfinder.Result tube = system.findPathSync(
+                            NavPathQuery.of(FLYER, inFrom.x, inFrom.y, inFrom.z, inTo.x, inTo.y, inTo.z));
                     helper.assertTrue(tube.status() == NavPathfinder.Status.SUCCESS, "down the tube: " + tube.status());
-                    helper.assertTrue(throughOnly(tube.path(), x0, x1, o.getY() + 9, o.getY() + 11, o.getZ() + 10,
-                            o.getZ() + 12), "through the wall only by its hole: " + describe(tube.path()));
-                    NavPathfinder.Result sky = system.findPathSync(NavPathQuery.of(FLYER, skyFrom.x, skyFrom.y,
-                            skyFrom.z, skyTo.x, skyTo.y, skyTo.z));
-                    helper.assertTrue(sky.status() == NavPathfinder.Status.SUCCESS && sky.path().size() == 2,
+                    helper.assertTrue(
+                            throughOnly(tube.path(), x0, x1, o.getY() + 9, o.getY() + 11, o.getZ() + 10, o.getZ() + 12),
+                            "through the wall only by its hole: " + describe(tube.path()));
+                    NavPathfinder.Result sky = system.findPathSync(
+                            NavPathQuery.of(FLYER, skyFrom.x, skyFrom.y, skyFrom.z, skyTo.x, skyTo.y, skyTo.z));
+                    helper.assertTrue(
+                            sky.status() == NavPathfinder.Status.SUCCESS
+                                    && sky.path().size() == 2,
                             "over the tube, one straight flight: " + describe(sky.path()));
                     straight[0] = sky.path();
-                    system.setModifier("sky", new NavModifier(x0, o.getY() + 16, o.getZ() + 2, x1, o.getY() + 21,
-                            o.getZ() + 30, NavAreas.NULL, null, false));
+                    system.setModifier(
+                            "sky",
+                            new NavModifier(
+                                    x0,
+                                    o.getY() + 16,
+                                    o.getZ() + 2,
+                                    x1,
+                                    o.getY() + 21,
+                                    o.getZ() + 30,
+                                    NavAreas.NULL,
+                                    null,
+                                    false));
                 })
-                .thenWaitUntil(() -> helper.assertTrue(system.isSettled() && !system.isUpToDate(straight[0]),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        system.isSettled() && !system.isUpToDate(straight[0]),
                         "a box of Null across it: that flight goes stale"))
                 .thenExecute(() -> {
-                    NavPathfinder.Result sky = system.findPathSync(NavPathQuery.of(FLYER, skyFrom.x, skyFrom.y,
-                            skyFrom.z, skyTo.x, skyTo.y, skyTo.z));
+                    NavPathfinder.Result sky = system.findPathSync(
+                            NavPathQuery.of(FLYER, skyFrom.x, skyFrom.y, skyFrom.z, skyTo.x, skyTo.y, skyTo.z));
                     helper.assertTrue(sky.status() == NavPathfinder.Status.SUCCESS, "still there: " + sky.status());
-                    helper.assertTrue(keepsOut(sky.path(), x0, x1, o.getY() + 16, o.getY() + 21, o.getZ() + 2,
-                            o.getZ() + 30, FLYER), "and out of the box: " + describe(sky.path()));
-                    for (String owner : new String[]{"below", "above", "left", "right", "sky"}) {
+                    helper.assertTrue(
+                            keepsOut(
+                                    sky.path(),
+                                    x0,
+                                    x1,
+                                    o.getY() + 16,
+                                    o.getY() + 21,
+                                    o.getZ() + 2,
+                                    o.getZ() + 30,
+                                    FLYER),
+                            "and out of the box: " + describe(sky.path()));
+                    for (String owner : new String[] {"below", "above", "left", "right", "sky"}) {
                         system.removeModifier(owner);
                     }
                 })
@@ -373,8 +456,8 @@ public final class NavModifierGameTest {
     }
 
     /** Whether every place along {@code path} with x in [x0, x1) has y in [y0, y1) and z in [z0, z1), and one does. */
-    private static boolean throughOnly(@Nullable NavPath path, double x0, double x1, double y0, double y1, double z0,
-                                       double z1) {
+    private static boolean throughOnly(
+            @Nullable NavPath path, double x0, double x1, double y0, double y1, double z0, double z1) {
         if (path == null) {
             return false;
         }
@@ -397,8 +480,8 @@ public final class NavModifierGameTest {
     }
 
     /** Whether a body of {@code agent}'s size flown along {@code path} is never inside the box. */
-    private static boolean keepsOut(@Nullable NavPath path, double x0, double x1, double y0, double y1, double z0,
-                                    double z1, NavAgent agent) {
+    private static boolean keepsOut(
+            @Nullable NavPath path, double x0, double x1, double y0, double y1, double z0, double z1, NavAgent agent) {
         if (path == null) {
             return false;
         }
@@ -423,9 +506,11 @@ public final class NavModifierGameTest {
     @PrefixGameTestTemplate(false)
     public static void aNavModifierIsSavedByAreaIds(GameTestHelper helper) {
         NavModifierComponent modifier = new NavModifierComponent();
-        helper.assertTrue(NavAreas.NULL.id().equals(modifier.areaClass().id()) && modifier.areaClassToReplace().isBlank()
-                        && modifier.includeAgentHeight(), "Unreal's defaults: Null, replacing nothing, the body's height"
-                + " included");
+        helper.assertTrue(
+                NavAreas.NULL.id().equals(modifier.areaClass().id())
+                        && modifier.areaClassToReplace().isBlank()
+                        && modifier.includeAgentHeight(),
+                "Unreal's defaults: Null, replacing nothing, the body's height" + " included");
         modifier.setAreaClass(NavAreaName.of(NavAreas.OBSTACLE));
         modifier.setAreaClassToReplace(NavAreaName.of("othermod:mud"));
         modifier.setFailsafeExtent(2, 3, 4);
@@ -433,10 +518,12 @@ public final class NavModifierGameTest {
         NavModifierComponent loaded = new NavModifierComponent();
         loaded.deserialize(saved);
         helper.assertTrue(NavAreas.OBSTACLE.id().equals(loaded.areaClass().id()), "its area: " + loaded.areaClass());
-        helper.assertTrue("othermod:mud".equals(loaded.areaClassToReplace().id()),
+        helper.assertTrue(
+                "othermod:mud".equals(loaded.areaClassToReplace().id()),
                 "an area nothing registered kept: " + loaded.areaClassToReplace());
-        helper.assertTrue(loaded.failsafeExtent().x == 2 && loaded.failsafeExtent().y == 3
-                && loaded.failsafeExtent().z == 4, "its failsafe box: " + loaded.failsafeExtent());
+        helper.assertTrue(
+                loaded.failsafeExtent().x == 2 && loaded.failsafeExtent().y == 3 && loaded.failsafeExtent().z == 4,
+                "its failsafe box: " + loaded.failsafeExtent());
         helper.assertTrue(loaded.modifier() == null, "on no body, nothing laid");
         helper.succeed();
     }

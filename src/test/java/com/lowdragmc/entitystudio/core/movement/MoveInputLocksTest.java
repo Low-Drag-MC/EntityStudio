@@ -1,15 +1,14 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import com.lowdragmc.entitystudio.core.state.ESStateSchema;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>A locked field is taken out of the request, whoever wrote it</b> — and only that field, only while locked, and a
@@ -29,7 +28,9 @@ class MoveInputLocksTest {
         locks.lock(CharacterIntentBlock.JUMP, true);
 
         MoveIntentBuilder out = gathered();
-        out.set(CharacterIntentBlock.JUMP, true).set(CharacterIntentBlock.SPRINT, true).move(1f, 0f);
+        out.set(CharacterIntentBlock.JUMP, true)
+                .set(CharacterIntentBlock.SPRINT, true)
+                .move(1f, 0f);
         locks.clearLockedIn(out);
 
         CharacterIntentBlock asked = CharacterIntentBlock.of(out.build(0));
@@ -116,10 +117,13 @@ class MoveInputLocksTest {
         held.set(CharacterIntentBlock.CROUCH, true);
         locks.clearLockedIn(held);
         assertTrue(CharacterIntentBlock.of(held.build(0)).has(MoveFlags.SNEAK));
-        assertTrue(CharacterIntentBlock.JUMP.waitsForRelease() && CharacterIntentBlock.TOGGLE_FLIGHT.waitsForRelease(),
+        assertTrue(
+                CharacterIntentBlock.JUMP.waitsForRelease() && CharacterIntentBlock.TOGGLE_FLIGHT.waitsForRelease(),
                 "the two the simulation acts on as they go down");
-        assertFalse(CharacterIntentBlock.SPRINT.waitsForRelease() || CharacterIntentBlock.DESCEND.waitsForRelease()
-                || CharacterIntentBlock.PRONE.waitsForRelease() || CharacterIntentBlock.MOVE.waitsForRelease());
+        assertFalse(CharacterIntentBlock.SPRINT.waitsForRelease()
+                || CharacterIntentBlock.DESCEND.waitsForRelease()
+                || CharacterIntentBlock.PRONE.waitsForRelease()
+                || CharacterIntentBlock.MOVE.waitsForRelease());
     }
 
     /** A walk is a level, not a press: it comes back the tick its lock goes, which is what walking out of a swing is. */
@@ -151,7 +155,8 @@ class MoveInputLocksTest {
         assertTrue(CharacterIntentBlock.SUGGESTED_MOVEMENT_MODE.lockable());
         assertFalse(CharacterIntentBlock.CONTROL_ROTATION.lockable(), "the view is the controller's look lock's");
         assertFalse(CharacterIntentBlock.ORIENTATION_INTENT.lockable(), "the facing is a turn window's");
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(
+                IllegalArgumentException.class,
                 () -> new MoveInputLocks().lock(CharacterIntentBlock.CONTROL_ROTATION, true),
                 "a lock that would take nothing out must not read as one that works");
     }
@@ -174,16 +179,24 @@ class MoveInputLocksTest {
 
     /** A third party's block, as a mod would write it. */
     static final class Dash implements MoveIntentBlock {
-        static final MoveIntentBlockType<Dash> TYPE = MoveIntentBlocks.register("test:locks_dash", Dash::new,
+        static final MoveIntentBlockType<Dash> TYPE = MoveIntentBlocks.register(
+                "test:locks_dash",
+                Dash::new,
                 ESStateSchema.<Dash>builder()
-                        .bool("pressed", com.lowdragmc.entitystudio.core.state.ESStateField.NET, d -> d.pressed,
+                        .bool(
+                                "pressed",
+                                com.lowdragmc.entitystudio.core.state.ESStateField.NET,
+                                d -> d.pressed,
                                 (d, v) -> d.pressed = v)
-                        .f32("power", com.lowdragmc.entitystudio.core.state.ESStateField.NET, d -> d.power,
+                        .f32(
+                                "power",
+                                com.lowdragmc.entitystudio.core.state.ESStateField.NET,
+                                d -> d.power,
                                 (d, v) -> d.power = v)
                         .build());
         static final MoveInputField DASH = MoveInputField.button(TYPE, "dash", d -> d.pressed, (d, v) -> d.pressed = v);
-        static final MoveInputField POWER = MoveInputField.value(TYPE, "power", MoveInputField.ValueType.FLOAT, 1f,
-                d -> d.power, (d, v) -> d.power = v);
+        static final MoveInputField POWER = MoveInputField.value(
+                TYPE, "power", MoveInputField.ValueType.FLOAT, 1f, d -> d.power, (d, v) -> d.power = v);
 
         boolean pressed;
         float power = 1f;

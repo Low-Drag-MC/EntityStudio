@@ -8,14 +8,13 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTraceEventType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.UpdatePhase;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeDebugSource;
 import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>One row of what a tick did</b> — an event, or one of its data rows — and how a tick's events become rows: Unreal's frame
@@ -30,14 +29,17 @@ public final class StateTreeFrameEventRow implements ITreeNode<Integer, StateTre
 
     /** Unreal's row colours ({@code StateTreeStyle.cpp:84-104}): its accents the debugger's own, and the plain foreground. */
     private static final int GREEN = StateTreeDebugSource.GREEN;
+
     private static final int RED = StateTreeDebugSource.RED;
     private static final int YELLOW = StateTreeDebugSource.YELLOW;
     private static final int FOREGROUND = 0xFFC0C0C0;
 
     @Nullable
     final Event event;
+
     @Nullable
     final StateTreeFrameEventRow parent;
+
     final Component text;
     final Component tooltip;
     final int key;
@@ -45,17 +47,27 @@ public final class StateTreeFrameEventRow implements ITreeNode<Integer, StateTre
     final boolean subdued;
     /** A data row or a node's own words: the row it is under starts folded (Unreal's rule). */
     final boolean folded;
+
     @Nullable
     final Component icon;
+
     final boolean bold;
     final List<StateTreeFrameEventRow> children = new ArrayList<>();
     /** The event that closed this row's scope, or 0. */
     long closedBy;
+
     private final int dimension;
 
-    StateTreeFrameEventRow(@Nullable Event event, @Nullable StateTreeFrameEventRow parent, Component text,
-                           Component tooltip, int key, boolean subdued, boolean folded, @Nullable Component icon,
-                           boolean bold) {
+    StateTreeFrameEventRow(
+            @Nullable Event event,
+            @Nullable StateTreeFrameEventRow parent,
+            Component text,
+            Component tooltip,
+            int key,
+            boolean subdued,
+            boolean folded,
+            @Nullable Component icon,
+            boolean bold) {
         this.event = event;
         this.parent = parent;
         this.text = text;
@@ -70,8 +82,8 @@ public final class StateTreeFrameEventRow implements ITreeNode<Integer, StateTre
 
     /** The rows of one tick's events, under a root row of no event. */
     public static StateTreeFrameEventRow build(List<Event> events, Function<UUID, @Nullable Component> description) {
-        StateTreeFrameEventRow root = new StateTreeFrameEventRow(null, null, Component.empty(), Component.empty(), 0, false,
-                false, null, false);
+        StateTreeFrameEventRow root = new StateTreeFrameEventRow(
+                null, null, Component.empty(), Component.empty(), 0, false, false, null, false);
         List<StateTreeFrameEventRow> stack = new ArrayList<>();
         int key = 1;
         for (Event event : events) {
@@ -85,28 +97,55 @@ public final class StateTreeFrameEventRow implements ITreeNode<Integer, StateTre
                 }
                 StateTreeFrameEventRow scope = stack.removeLast();
                 scope.closedBy = event.seq();
-                boolean enteredOrExited = scope.event != null && scope.event.kind() == Kind.STATE
+                boolean enteredOrExited = scope.event != null
+                        && scope.event.kind() == Kind.STATE
                         && (scope.event.type() == StateTreeTraceEventType.ON_ENTERING
-                        || scope.event.type() == StateTreeTraceEventType.ON_EXITING);
+                                || scope.event.type() == StateTreeTraceEventType.ON_EXITING);
                 if (scope.children.isEmpty() && !enteredOrExited && scope.parent != null) {
                     scope.parent.children.remove(scope);
                 }
                 continue;
             }
             boolean subdued = event.kind() == Kind.LOG && event.verbosity() == StateTreeTraceEvent.Verbosity.VERBOSE;
-            StateTreeFrameEventRow row = new StateTreeFrameEventRow(event, top, StateTreeDebugTexts.row(event, description),
-                    StateTreeDebugTexts.full(event), key++, subdued, subdued, icon(event), event.kind() == Kind.PHASE);
+            StateTreeFrameEventRow row = new StateTreeFrameEventRow(
+                    event,
+                    top,
+                    StateTreeDebugTexts.row(event, description),
+                    StateTreeDebugTexts.full(event),
+                    key++,
+                    subdued,
+                    subdued,
+                    icon(event),
+                    event.kind() == Kind.PHASE);
             top.children.add(row);
             for (StateTreeTraceEvent.Property property : event.data()) {
-                row.children.add(new StateTreeFrameEventRow(null, row, StateTreeDebugTexts.property(property),
-                        Component.translatable("es.state_tree.debugger.property", property.name() + " = "
-                                + property.value()), key++, true, true, null, false));
+                row.children.add(new StateTreeFrameEventRow(
+                        null,
+                        row,
+                        StateTreeDebugTexts.property(property),
+                        Component.translatable(
+                                "es.state_tree.debugger.property", property.name() + " = " + property.value()),
+                        key++,
+                        true,
+                        true,
+                        null,
+                        false));
             }
-            if (event.text() != null && (event.kind() == Kind.TASK || event.kind() == Kind.EVALUATOR
-                    || event.kind() == Kind.CONDITION)) {
+            if (event.text() != null
+                    && (event.kind() == Kind.TASK
+                            || event.kind() == Kind.EVALUATOR
+                            || event.kind() == Kind.CONDITION)) {
                 // the node's own words, as Unreal's Verbose log row under it (SStateTreeFrameEventsView.cpp:258-264)
-                row.children.add(new StateTreeFrameEventRow(null, row, Component.literal(event.text()),
-                        Component.literal(event.text()), key++, true, true, null, false));
+                row.children.add(new StateTreeFrameEventRow(
+                        null,
+                        row,
+                        Component.literal(event.text()),
+                        Component.literal(event.text()),
+                        key++,
+                        true,
+                        true,
+                        null,
+                        false));
             }
             if (StateTreeDebugTexts.opens(event)) {
                 stack.add(row);
@@ -119,14 +158,18 @@ public final class StateTreeFrameEventRow implements ITreeNode<Integer, StateTre
     @Nullable
     static Component icon(Event event) {
         return switch (event.kind()) {
-            case PHASE -> event.phase() == UpdatePhase.ENTER_STATES ? glyph("→", FOREGROUND)
-                    : event.phase() == UpdatePhase.EXIT_STATES ? glyph("←", FOREGROUND)
-                    : event.phase() == UpdatePhase.STATE_COMPLETED ? glyph("✔", GREEN) : null;
-            case LOG -> switch (event.verbosity()) {
-                case ERROR -> glyph("✖", RED);
-                case WARNING -> glyph("⚠", YELLOW);
-                default -> null;
-            };
+            case PHASE ->
+                event.phase() == UpdatePhase.ENTER_STATES
+                        ? glyph("→", FOREGROUND)
+                        : event.phase() == UpdatePhase.EXIT_STATES
+                                ? glyph("←", FOREGROUND)
+                                : event.phase() == UpdatePhase.STATE_COMPLETED ? glyph("✔", GREEN) : null;
+            case LOG ->
+                switch (event.verbosity()) {
+                    case ERROR -> glyph("✖", RED);
+                    case WARNING -> glyph("⚠", YELLOW);
+                    default -> null;
+                };
             case STATE -> event.type() == StateTreeTraceEventType.ON_STATE_SELECTED ? glyph("➜", YELLOW) : null;
             case TASK -> {
                 boolean result = event.type() == StateTreeTraceEventType.ON_ENTERED
@@ -137,11 +180,12 @@ public final class StateTreeFrameEventRow implements ITreeNode<Integer, StateTre
                 }
                 yield event.status() == StateTreeRunStatus.SUCCEEDED ? glyph("✔", GREEN) : glyph("✖", RED);
             }
-            case CONDITION -> switch (event.type()) {
-                case PASSED, FORCED_SUCCESS -> glyph("✔", GREEN);
-                case FAILED, FORCED_FAILURE, INTERNAL_FORCED_FAILURE -> glyph("✖", RED);
-                default -> null;
-            };
+            case CONDITION ->
+                switch (event.type()) {
+                    case PASSED, FORCED_SUCCESS -> glyph("✔", GREEN);
+                    case FAILED, FORCED_FAILURE, INTERNAL_FORCED_FAILURE -> glyph("✖", RED);
+                    default -> null;
+                };
             default -> null;
         };
     }

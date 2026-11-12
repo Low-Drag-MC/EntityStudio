@@ -2,9 +2,8 @@ package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.function.Function;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * An application being prepared — Unreal's {@code FGameplayEffectSpec} ({@code GameplayEffect.h:1035}): one use of the
@@ -101,8 +100,7 @@ public final class EffectSpec {
     private final com.lowdragmc.entitystudio.core.tags.GameplayTagContainer capturedTargetTags =
             new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
 
-    public EffectSpec(EffectDef def, int level, EffectContext context,
-                      @Nullable AttributeContainer source) {
+    public EffectSpec(EffectDef def, int level, EffectContext context, @Nullable AttributeContainer source) {
         this.def = def;
         this.level = Math.max(1, level);
         this.context = context == null ? EffectContext.NONE : context;
@@ -110,8 +108,12 @@ public final class EffectSpec {
         this.sourceSnapshot = source == null ? null : source.snapshot();
     }
 
-    private EffectSpec(EffectDef def, int level, EffectContext context, @Nullable AttributeContainer sourceSnapshot,
-                       @Nullable AttributeContainer liveSource) {
+    private EffectSpec(
+            EffectDef def,
+            int level,
+            EffectContext context,
+            @Nullable AttributeContainer sourceSnapshot,
+            @Nullable AttributeContainer liveSource) {
         this.def = def;
         this.level = level;
         this.context = context;
@@ -225,7 +227,8 @@ public final class EffectSpec {
     /** The tags the effect grants and this application's — Unreal's {@code GetAllGrantedTags}. */
     public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer allGrantedTags() {
         var all = new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
-        for (EffectComponents.GrantTagsToTarget granted : EffectComponents.of(def, EffectComponents.GrantTagsToTarget.class)) {
+        for (EffectComponents.GrantTagsToTarget granted :
+                EffectComponents.of(def, EffectComponents.GrantTagsToTarget.class)) {
             all.addAll(granted.tags());
         }
         all.addAll(dynamicGrantedTags);
@@ -362,8 +365,8 @@ public final class EffectSpec {
     }
 
     /** The same, and the formulas too — see {@link #calculations}. */
-    public EffectSpec fromLibrary(@Nullable Function<String, EffectDef> resolver,
-                                  @Nullable Function<String, Executions.Execution> formulas) {
+    public EffectSpec fromLibrary(
+            @Nullable Function<String, EffectDef> resolver, @Nullable Function<String, Executions.Execution> formulas) {
         this.library = resolver;
         this.calculations = formulas;
         return this;
@@ -395,7 +398,8 @@ public final class EffectSpec {
 
     /** The effect's duration in seconds for this spec — see {@link EffectDef#duration}; what {@link #setDuration} set. */
     public float durationSeconds(@Nullable AttributeContainer target) {
-        return Float.isNaN(duration) ? def.durationMagnitude().compute(level, sourceSnapshot, target, setByCaller)
+        return Float.isNaN(duration)
+                ? def.durationMagnitude().compute(level, sourceSnapshot, target, setByCaller)
                 : duration;
     }
 

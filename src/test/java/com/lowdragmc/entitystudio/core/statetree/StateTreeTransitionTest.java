@@ -1,5 +1,19 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG1;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG2;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertLog;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertNoLog;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.linkAsset;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.tryCompile;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareBool;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareInt;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.ComparisonOperator;
@@ -24,20 +38,6 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriori
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import org.junit.jupiter.api.Test;
-
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG1;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG2;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertLog;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertNoLog;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.linkAsset;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.tryCompile;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>Unreal's {@code StateTreeTransitionTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.2). ⏳ TR-15 needs transition
@@ -232,8 +232,8 @@ class StateTreeTransitionTest extends StateTreeTestBase {
         StateTreeEditorState stateA = root.addChildState("A");
         StateTreeEditorState stateB = root.addChildState("B");
         stateA.addTask(new Stand("Task0")).getNode().ticksToCompletion = 100;
-        StateTreeEditorTransition transition = stateA.addTransition(TransitionTrigger.ON_EVENT, TAG1,
-                TransitionType.GOTO_STATE, stateB);
+        StateTreeEditorTransition transition =
+                stateA.addTransition(TransitionTrigger.ON_EVENT, TAG1, TransitionType.GOTO_STATE, stateB);
         transition.delayTransition = true;
         transition.delayDuration = 0.15f;
         transition.delayRandomVariance = 0.0f;
@@ -274,8 +274,8 @@ class StateTreeTransitionTest extends StateTreeTestBase {
         StateTreeEditorTransition t1 = state0.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, root);
         StateTreeEditorNode<CompareInt> cond = t1.addCondition(new CompareInt(ComparisonOperator.EQUAL, false));
         cond.<CompareInt.Data>getInstanceData().right = 0;
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Int"),
-                PropertyBindingPath.parse(cond.id, "left"));
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Int"), PropertyBindingPath.parse(cond.id, "left"));
         t1.reactivateTargetState = ReactivateRule.FORCE_CHANGED;
         state0.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, root);
 
@@ -319,8 +319,8 @@ class StateTreeTransitionTest extends StateTreeTestBase {
         StateTreeEditorState stateA = root.addChildState("A");
         StateTreeEditorState stateB = root.addChildState("B");
         stateA.addTask(new Stand("Task0")).getNode().ticksToCompletion = 100;
-        StateTreeEditorTransition transition = stateA.addTransition(TransitionTrigger.ON_EVENT, TAG1,
-                TransitionType.GOTO_STATE, stateB);
+        StateTreeEditorTransition transition =
+                stateA.addTransition(TransitionTrigger.ON_EVENT, TAG1, TransitionType.GOTO_STATE, stateB);
         transition.delayTransition = true;
         transition.delayDuration = 0.0f;
         transition.delayRandomVariance = 0.0f;
@@ -350,7 +350,8 @@ class StateTreeTransitionTest extends StateTreeTestBase {
         stateA.hasRequiredEventToEnter = true;
         stateA.requiredEventToEnter.payloadStruct = PropertyStructA.class;
         stateA.addTask(new Stand("TaskA"));
-        StateTreeEditorNode<CompareInt> condA = stateA.addEnterCondition(new CompareInt(ComparisonOperator.EQUAL, false));
+        StateTreeEditorNode<CompareInt> condA =
+                stateA.addEnterCondition(new CompareInt(ComparisonOperator.EQUAL, false));
         condA.<CompareInt.Data>getInstanceData().right = 0;
         data.addPropertyBinding(stateA.eventId(), "payload.a", condA.id, "left");
 
@@ -360,22 +361,25 @@ class StateTreeTransitionTest extends StateTreeTestBase {
         StateTreeEditorNode<PrintValue> taskB = stateB.addTask(new PrintValue("TaskB"));
         taskB.<PrintValueData>getInstanceData().value = -1;
         data.addPropertyBinding(stateB.eventId(), "payload.a", taskB.id, "value");
-        StateTreeEditorNode<CompareInt> condB = stateB.addEnterCondition(new CompareInt(ComparisonOperator.EQUAL, false));
+        StateTreeEditorNode<CompareInt> condB =
+                stateB.addEnterCondition(new CompareInt(ComparisonOperator.EQUAL, false));
         condB.<CompareInt.Data>getInstanceData().right = 1;
         data.addPropertyBinding(stateB.eventId(), "payload.a", condB.id, "left");
 
         StateTreeEditorState initial = root.addChildState("Initial");
         initial.addTask(new Stand("TaskInitial"));
-        StateTreeEditorTransition transA = initial.addTransition(TransitionTrigger.ON_EVENT, TransitionType.GOTO_STATE,
-                stateA);
+        StateTreeEditorTransition transA =
+                initial.addTransition(TransitionTrigger.ON_EVENT, TransitionType.GOTO_STATE, stateA);
         transA.requiredEvent.payloadStruct = PropertyStructA.class;
-        StateTreeEditorNode<CompareInt> transCondA = transA.addCondition(new CompareInt(ComparisonOperator.EQUAL, false));
+        StateTreeEditorNode<CompareInt> transCondA =
+                transA.addCondition(new CompareInt(ComparisonOperator.EQUAL, false));
         transCondA.<CompareInt.Data>getInstanceData().right = 1;
         data.addPropertyBinding(transA.eventId(), "payload.a", transCondA.id, "left");
-        StateTreeEditorTransition transB = initial.addTransition(TransitionTrigger.ON_EVENT, TransitionType.GOTO_STATE,
-                stateB);
+        StateTreeEditorTransition transB =
+                initial.addTransition(TransitionTrigger.ON_EVENT, TransitionType.GOTO_STATE, stateB);
         transB.requiredEvent.payloadStruct = PropertyStructA.class;
-        StateTreeEditorNode<CompareInt> transCondB = transB.addCondition(new CompareInt(ComparisonOperator.EQUAL, false));
+        StateTreeEditorNode<CompareInt> transCondB =
+                transB.addCondition(new CompareInt(ComparisonOperator.EQUAL, false));
         transCondB.<CompareInt.Data>getInstanceData().right = 1;
         data.addPropertyBinding(transB.eventId(), "payload.a", transCondB.id, "left");
 
@@ -422,14 +426,18 @@ class StateTreeTransitionTest extends StateTreeTestBase {
         exec.stop();
     }
 
-    private static void followTransition(StateTreeEditorData data, StateTreeEditorState from, StateTreeEditorState to,
-                                         int right, TransitionPriority priority) {
+    private static void followTransition(
+            StateTreeEditorData data,
+            StateTreeEditorState from,
+            StateTreeEditorState to,
+            int right,
+            TransitionPriority priority) {
         StateTreeEditorTransition t = from.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, to);
         t.priority = priority;
         StateTreeEditorNode<CompareInt> cond = t.addCondition(new CompareInt(ComparisonOperator.EQUAL, false));
         cond.<CompareInt.Data>getInstanceData().right = right;
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Int"),
-                PropertyBindingPath.parse(cond.id, "left"));
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Int"), PropertyBindingPath.parse(cond.id, "left"));
     }
 
     /** TR-11 {@code System.StateTree.Transition.InfiniteLoop}. */
@@ -466,12 +474,14 @@ class StateTreeTransitionTest extends StateTreeTestBase {
         data.rootParameters.set("Value", -111);
         StateTreeEditorNode<PrintValue> globalTask = data.addGlobalTask(new PrintValue("GlobalTask"));
         globalTask.<PrintValueData>getInstanceData().value = -1;
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Value"),
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Value"),
                 PropertyBindingPath.parse(globalTask.id, "value"));
         StateTreeEditorState rootA = data.addSubTree("RootA");
         StateTreeEditorNode<PrintValue> taskA = rootA.addTask(new PrintValue("TaskA"));
         taskA.<PrintValueData>getInstanceData().value = -1;
-        data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, "Value"),
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Value"),
                 PropertyBindingPath.parse(taskA.id, "value"));
         StateTreeEditorState stateB = rootA.addChildState("StateB");
         stateB.addTask(new PrintValue("TaskB")).<PrintValueData>getInstanceData().value = 1;
@@ -487,7 +497,9 @@ class StateTreeTransitionTest extends StateTreeTestBase {
         TestContext exec = new TestContext(tree, new StateTreeInstanceData());
         StateTreePropertyBag parameters = tree.defaultParameters().copy();
         parameters.set("Value", 111);
-        assertEquals(RUNNING, exec.start(StateTreeExecutionContext.StartParameters.DEFAULT.withGlobalParameters(parameters)));
+        assertEquals(
+                RUNNING,
+                exec.start(StateTreeExecutionContext.StartParameters.DEFAULT.withGlobalParameters(parameters)));
         assertLog(exec, exec.expect("GlobalTask", "EnterState111"), "global from the start parameters");
         assertLog(exec, exec.expect("TaskA", "EnterState111"), "A");
         assertLog(exec, exec.expect("TaskB", "EnterState1"), "B");
@@ -572,7 +584,14 @@ class StateTreeTransitionTest extends StateTreeTestBase {
     // =====================================================================================================================
 
     private enum Mode {
-        NONE, D_TO_E, B_TO_I, B_TO_C, C_TO_B, B_TO_X, B_TO_B, B_TO_P
+        NONE,
+        D_TO_E,
+        B_TO_I,
+        B_TO_C,
+        C_TO_B,
+        B_TO_X,
+        B_TO_B,
+        B_TO_P
     }
 
     /** What the lambdas of TR-13 read, by reference as Unreal's capture does. */
@@ -632,8 +651,7 @@ class StateTreeTransitionTest extends StateTreeTestBase {
                 case B_TO_X -> context.requestTransition(control.x);
                 case B_TO_B -> context.requestTransition(control.b);
                 case B_TO_P -> context.requestTransition(control.p);
-                default -> {
-                }
+                default -> {}
             }
             if (control.finishB) {
                 context.finishTask(task, FinishTaskType.SUCCEEDED);
@@ -696,9 +714,14 @@ class StateTreeTransitionTest extends StateTreeTestBase {
             TestContext exec = new TestContext(tree, instanceData);
             assertEquals(RUNNING, exec.start(), what);
             assertActive(exec, abcd);
-            assertLog(exec, exec.expect("StateATask", EC).then("StateBTask", EC).then("StateCTask", EC)
-                    .then("StateDTask", EC), what + " S0 enter");
-            for (String task : new String[]{"StateATask", "StateBTask", "StateCTask", "StateDTask"}) {
+            assertLog(
+                    exec,
+                    exec.expect("StateATask", EC)
+                            .then("StateBTask", EC)
+                            .then("StateCTask", EC)
+                            .then("StateDTask", EC),
+                    what + " S0 enter");
+            for (String task : new String[] {"StateATask", "StateBTask", "StateCTask", "StateDTask"}) {
                 assertNoLog(exec, exec.expect(task, "Tick0"), what + " S0 no tick " + task);
                 assertNoLog(exec, exec.expect(task, "ExitState0"), what + " S0 no exit " + task);
             }
@@ -709,7 +732,7 @@ class StateTreeTransitionTest extends StateTreeTestBase {
             assertEquals(RUNNING, exec.tick(0.1f), what);
             assertActive(exec, abcd);
             assertLog(exec, ticked(exec), what + " S1 ticks");
-            for (String task : new String[]{"StateATask", "StateBTask", "StateCTask", "StateDTask"}) {
+            for (String task : new String[] {"StateATask", "StateBTask", "StateCTask", "StateDTask"}) {
                 assertNoLog(exec, exec.expect(task, "EnterState0"), what + " S1 no enter " + task);
                 assertNoLog(exec, exec.expect(task, "ExitState0"), what + " S1 no exit " + task);
             }
@@ -721,7 +744,7 @@ class StateTreeTransitionTest extends StateTreeTestBase {
             assertEquals(RUNNING, exec.tick(0.1f), what);
             assertActive(exec, "StateA", "StateB", "StateC", "StateD", "StateE", "StateF");
             assertLog(exec, ticked(exec).then("StateETask", EC).then("StateFTask", EC), what + " S2");
-            for (String task : new String[]{"StateATask", "StateBTask", "StateCTask", "StateDTask"}) {
+            for (String task : new String[] {"StateATask", "StateBTask", "StateCTask", "StateDTask"}) {
                 assertNoLog(exec, exec.expect(task, "EnterState0"), what + " S2 no enter " + task);
                 assertNoLog(exec, exec.expect(task, "ExitState0"), what + " S2 no exit " + task);
             }
@@ -740,7 +763,7 @@ class StateTreeTransitionTest extends StateTreeTestBase {
                 order = order.then("StateDTask", XC).then("StateDTask", EC);
             }
             assertLog(exec, order.then("StateETask", EC).then("StateFTask", EC), what + " S3");
-            for (String task : new String[]{"StateATask", "StateBTask", "StateCTask"}) {
+            for (String task : new String[] {"StateATask", "StateBTask", "StateCTask"}) {
                 assertNoLog(exec, exec.expect(task, "EnterState0"), what + " S3 no enter " + task);
                 assertNoLog(exec, exec.expect(task, "ExitState0"), what + " S3 no exit " + task);
             }
@@ -758,9 +781,15 @@ class StateTreeTransitionTest extends StateTreeTestBase {
                 assertActive(exec, abcd);
                 String enter = rsn ? EC : ES;
                 String exit = rsn ? XC : XS;
-                TestContext.LogOrder order = ticked(exec).then("StateDTask", XC).then("StateCTask", XC)
-                        .then("StateBTask", XC).then("StateATask", exit).then("StateATask", enter)
-                        .then("StateBTask", EC).then("StateCTask", EC).then("StateDTask", EC);
+                TestContext.LogOrder order = ticked(exec)
+                        .then("StateDTask", XC)
+                        .then("StateCTask", XC)
+                        .then("StateBTask", XC)
+                        .then("StateATask", exit)
+                        .then("StateATask", enter)
+                        .then("StateBTask", EC)
+                        .then("StateCTask", EC)
+                        .then("StateDTask", EC);
                 assertLog(exec, order, what + " S4 the request fails, the root is reselected");
                 assertNoLog(exec, order.then("StateBTask", "EnterState0"), what + " S4 only one transition");
                 assertNoLog(exec, exec.expect("StateETask", "EnterState0"), what + " S4 no E");
@@ -770,7 +799,7 @@ class StateTreeTransitionTest extends StateTreeTestBase {
             } else {
                 assertActive(exec, "StateA", "StateB", "StateC", "StateD", "StateE", "StateF");
                 assertLog(exec, ticked(exec).then("StateETask", EC).then("StateFTask", EC), what + " S4");
-                for (String task : new String[]{"StateATask", "StateBTask", "StateCTask"}) {
+                for (String task : new String[] {"StateATask", "StateBTask", "StateCTask"}) {
                     assertNoLog(exec, exec.expect(task, "EnterState0"), what + " S4 no enter " + task);
                     assertNoLog(exec, exec.expect(task, "ExitState0"), what + " S4 no exit " + task);
                 }
@@ -785,9 +814,15 @@ class StateTreeTransitionTest extends StateTreeTestBase {
             TestContext exec = new TestContext(tree, instanceData);
             assertEquals(RUNNING, exec.tick(0.1f), what);
             assertActive(exec, "StateA", "StateB", "StateI", "StateJ");
-            assertLog(exec, ticked(exec).then("StateDTask", XC).then("StateCTask", XC).then("StateITask", EC)
-                    .then("StateJTask", EC), what + " S5");
-            for (String task : new String[]{"StateATask", "StateBTask"}) {
+            assertLog(
+                    exec,
+                    ticked(exec)
+                            .then("StateDTask", XC)
+                            .then("StateCTask", XC)
+                            .then("StateITask", EC)
+                            .then("StateJTask", EC),
+                    what + " S5");
+            for (String task : new String[] {"StateATask", "StateBTask"}) {
                 assertNoLog(exec, exec.expect(task, "EnterState0"), what + " S5 no enter " + task);
                 assertNoLog(exec, exec.expect(task, "ExitState0"), what + " S5 no exit " + task);
             }
@@ -802,9 +837,15 @@ class StateTreeTransitionTest extends StateTreeTestBase {
             TestContext exec = new TestContext(tree, instanceData);
             assertEquals(RUNNING, exec.tick(0.1f), what);
             assertActive(exec, abcd);
-            assertLog(exec, ticked(exec).then("StateDTask", exit).then("StateCTask", exit).then("StateCTask", enter)
-                    .then("StateDTask", enter), what + " S6");
-            for (String task : new String[]{"StateATask", "StateBTask"}) {
+            assertLog(
+                    exec,
+                    ticked(exec)
+                            .then("StateDTask", exit)
+                            .then("StateCTask", exit)
+                            .then("StateCTask", enter)
+                            .then("StateDTask", enter),
+                    what + " S6");
+            for (String task : new String[] {"StateATask", "StateBTask"}) {
                 assertNoLog(exec, exec.expect(task, "EnterState0"), what + " S6 no enter " + task);
                 assertNoLog(exec, exec.expect(task, "ExitState0"), what + " S6 no exit " + task);
             }
@@ -820,9 +861,15 @@ class StateTreeTransitionTest extends StateTreeTestBase {
             TestContext exec = new TestContext(tree, instanceData);
             assertEquals(RUNNING, exec.tick(0.1f), what);
             assertActive(exec, abcd);
-            assertLog(exec, ticked(exec).then("StateDTask", exit).then("StateCTask", exit).then("StateCTask", enter)
-                    .then("StateDTask", enter), what + " S7");
-            for (String task : new String[]{"StateATask", "StateBTask"}) {
+            assertLog(
+                    exec,
+                    ticked(exec)
+                            .then("StateDTask", exit)
+                            .then("StateCTask", exit)
+                            .then("StateCTask", enter)
+                            .then("StateDTask", enter),
+                    what + " S7");
+            for (String task : new String[] {"StateATask", "StateBTask"}) {
                 assertNoLog(exec, exec.expect(task, "EnterState0"), what + " S7 no enter " + task);
                 assertNoLog(exec, exec.expect(task, "ExitState0"), what + " S7 no exit " + task);
             }
@@ -838,8 +885,16 @@ class StateTreeTransitionTest extends StateTreeTestBase {
             TestContext exec = new TestContext(tree, instanceData);
             assertEquals(RUNNING, exec.tick(0.1f), what);
             assertActive(exec, abcd);
-            assertLog(exec, ticked(exec).then("StateDTask", exit).then("StateCTask", exit).then("StateBTask", exit)
-                    .then("StateBTask", enter).then("StateCTask", enter).then("StateDTask", enter), what + " S8");
+            assertLog(
+                    exec,
+                    ticked(exec)
+                            .then("StateDTask", exit)
+                            .then("StateCTask", exit)
+                            .then("StateBTask", exit)
+                            .then("StateBTask", enter)
+                            .then("StateCTask", enter)
+                            .then("StateDTask", enter),
+                    what + " S8");
             assertNoLog(exec, exec.expect("StateATask", "EnterState0"), what + " S8 no A enter");
             assertNoLog(exec, exec.expect("StateATask", "ExitState0"), what + " S8 no A exit");
             control.mode = Mode.NONE;
@@ -854,9 +909,16 @@ class StateTreeTransitionTest extends StateTreeTestBase {
             TestContext exec = new TestContext(tree, instanceData);
             assertEquals(RUNNING, exec.tick(0.1f), what);
             assertActive(exec, abcd);
-            assertLog(exec, ticked(exec).then("StateDTask", exit).then("StateCTask", exit)
-                    .then("StateBTask", rsn ? XC : XS).then("StateBTask", rsn ? EC : ES).then("StateCTask", enter)
-                    .then("StateDTask", enter), what + " S9");
+            assertLog(
+                    exec,
+                    ticked(exec)
+                            .then("StateDTask", exit)
+                            .then("StateCTask", exit)
+                            .then("StateBTask", rsn ? XC : XS)
+                            .then("StateBTask", rsn ? EC : ES)
+                            .then("StateCTask", enter)
+                            .then("StateDTask", enter),
+                    what + " S9");
             assertNoLog(exec, exec.expect("StateATask", "EnterState0"), what + " S9 no A enter");
             assertNoLog(exec, exec.expect("StateATask", "ExitState0"), what + " S9 no A exit");
             control.mode = Mode.NONE;
@@ -869,8 +931,15 @@ class StateTreeTransitionTest extends StateTreeTestBase {
             TestContext exec = new TestContext(tree, instanceData);
             assertEquals(RUNNING, exec.tick(0.1f), what);
             assertActive(exec, "StateA", "StateX", "StateY");
-            assertLog(exec, ticked(exec).then("StateDTask", XC).then("StateCTask", XC).then("StateBTask", XC)
-                    .then("StateXTask", EC).then("StateYTask", EC), what + " S10");
+            assertLog(
+                    exec,
+                    ticked(exec)
+                            .then("StateDTask", XC)
+                            .then("StateCTask", XC)
+                            .then("StateBTask", XC)
+                            .then("StateXTask", EC)
+                            .then("StateYTask", EC),
+                    what + " S10");
             assertNoLog(exec, exec.expect("StateATask", "EnterState0"), what + " S10 no A enter");
             assertNoLog(exec, exec.expect("StateATask", "ExitState0"), what + " S10 no A exit");
             control.mode = Mode.NONE;
@@ -884,8 +953,16 @@ class StateTreeTransitionTest extends StateTreeTestBase {
             TestContext exec = new TestContext(tree, instanceData);
             assertEquals(RUNNING, exec.tick(0.1f), what);
             assertActive(exec, abcd);
-            assertLog(exec, ticked(exec).then("StateDTask", exit).then("StateCTask", exit).then("StateBTask", exit)
-                    .then("StateBTask", enter).then("StateCTask", enter).then("StateDTask", enter), what + " S11");
+            assertLog(
+                    exec,
+                    ticked(exec)
+                            .then("StateDTask", exit)
+                            .then("StateCTask", exit)
+                            .then("StateBTask", exit)
+                            .then("StateBTask", enter)
+                            .then("StateCTask", enter)
+                            .then("StateDTask", enter),
+                    what + " S11");
             assertNoLog(exec, exec.expect("StateATask", "EnterState0"), what + " S11 no A enter");
             assertNoLog(exec, exec.expect("StateATask", "ExitState0"), what + " S11 no A exit");
             control.mode = Mode.NONE;
@@ -897,15 +974,25 @@ class StateTreeTransitionTest extends StateTreeTestBase {
             TestContext exec = new TestContext(tree, instanceData);
             assertEquals(RUNNING, exec.tick(0.1f), what);
             assertActive(exec, "StateO", "StateP");
-            assertLog(exec, ticked(exec).then("StateDTask", XC).then("StateCTask", XC).then("StateBTask", XC)
-                    .then("StateATask", XC).then("StateOTask", EC).then("StatePTask", EC), what + " S12");
+            assertLog(
+                    exec,
+                    ticked(exec)
+                            .then("StateDTask", XC)
+                            .then("StateCTask", XC)
+                            .then("StateBTask", XC)
+                            .then("StateATask", XC)
+                            .then("StateOTask", EC)
+                            .then("StatePTask", EC),
+                    what + " S12");
             control.mode = Mode.NONE;
         }
         assertEquals(STOPPED, new TestContext(tree, instanceData).stop(), what + " should stop");
     }
 
     private static TestContext.LogOrder ticked(TestContext exec) {
-        return exec.expect("StateATask", "Tick0").then("StateBTask", "Tick0").then("StateCTask", "Tick0")
+        return exec.expect("StateATask", "Tick0")
+                .then("StateBTask", "Tick0")
+                .then("StateCTask", "Tick0")
                 .then("StateDTask", "Tick0");
     }
 
@@ -956,7 +1043,8 @@ class StateTreeTransitionTest extends StateTreeTestBase {
 
         StateTreeEditorState stateB1 = stateB.addChildState("StateB1");
         requireEvent(stateB1);
-        StateTreeEditorNode<CompareInt> condB1 = stateB1.addEnterCondition(new CompareInt(ComparisonOperator.LESS, false));
+        StateTreeEditorNode<CompareInt> condB1 =
+                stateB1.addEnterCondition(new CompareInt(ComparisonOperator.LESS, false));
         condB1.<CompareInt.Data>getInstanceData().right = 10;
         data.addPropertyBinding(stateB1.eventId(), "payload.a", condB1.id, "left");
         StateTreeEditorNode<PrintValue> taskB1 = stateB1.addTask(new PrintValue("TaskB1"));
@@ -965,16 +1053,17 @@ class StateTreeTransitionTest extends StateTreeTestBase {
 
         StateTreeEditorState stateB2 = stateB.addChildState("StateB2");
         requireEvent(stateB2);
-        StateTreeEditorNode<CompareInt> condB2 = stateB2.addEnterCondition(new CompareInt(
-                ComparisonOperator.GREATER_OR_EQUAL, false));
+        StateTreeEditorNode<CompareInt> condB2 =
+                stateB2.addEnterCondition(new CompareInt(ComparisonOperator.GREATER_OR_EQUAL, false));
         condB2.<CompareInt.Data>getInstanceData().right = 10;
         data.addPropertyBinding(stateB2.eventId(), "payload.a", condB2.id, "left");
         StateTreeEditorNode<PrintValue> taskB2 = stateB2.addTask(new PrintValue("TaskB2"));
         taskB2.<PrintValueData>getInstanceData().value = 22;
         data.addPropertyBinding(stateB.eventId(), "payload.a", taskB2.id, "value");
 
-        for (StateTreeEditorState from : new StateTreeEditorState[]{stateA, stateB1, stateB2}) {
-            StateTreeEditorTransition t = from.addTransition(TransitionTrigger.ON_EVENT, TransitionType.GOTO_STATE, stateB);
+        for (StateTreeEditorState from : new StateTreeEditorState[] {stateA, stateB1, stateB2}) {
+            StateTreeEditorTransition t =
+                    from.addTransition(TransitionTrigger.ON_EVENT, TransitionType.GOTO_STATE, stateB);
             t.requiredEvent.tag = TAG1;
             t.requiredEvent.payloadStruct = PropertyStructA.class;
         }
@@ -1050,20 +1139,31 @@ class StateTreeTransitionTest extends StateTreeTestBase {
         assertTrue(exec.isValid());
         exec.start();
         assertActive(exec, "Tree1Root1", "Tree1State1");
-        assertLog(exec, exec.expect("Tree1GlobalTask1", EC).then("Tree1GlobalTask2", EC).then("Tree1Root1Task1", EC)
-                .then("Tree1State1Task1", EC), "globals first, then the path");
+        assertLog(
+                exec,
+                exec.expect("Tree1GlobalTask1", EC)
+                        .then("Tree1GlobalTask2", EC)
+                        .then("Tree1Root1Task1", EC)
+                        .then("Tree1State1Task1", EC),
+                "globals first, then the path");
         exec.logClear();
 
         exec.tick(0.1f);
         assertActive(exec, "Tree1Root2", "Tree1State2");
-        assertLog(exec, exec.expect("Tree1State1Task1", XC).then("Tree1Root1Task1", XC).then("Tree1Root2Task1", EC)
-                .then("Tree1State2Task1", EC), "the old root's path out, the new one's in");
+        assertLog(
+                exec,
+                exec.expect("Tree1State1Task1", XC)
+                        .then("Tree1Root1Task1", XC)
+                        .then("Tree1Root2Task1", EC)
+                        .then("Tree1State2Task1", EC),
+                "the old root's path out, the new one's in");
         assertNoLog(exec, exec.expect("Tree1GlobalTask1", "ExitState"), "global 1 stays");
         assertNoLog(exec, exec.expect("Tree1GlobalTask2", "ExitState"), "global 2 stays");
         exec.logClear();
 
         exec.stop();
-        assertLog(exec, exec.expect("Tree1GlobalTask2", XC).then("Tree1GlobalTask1", XC), "globals stop last, reversed");
+        assertLog(
+                exec, exec.expect("Tree1GlobalTask2", XC).then("Tree1GlobalTask1", XC), "globals stop last, reversed");
     }
 
     // =====================================================================================================================
@@ -1309,19 +1409,29 @@ class StateTreeTransitionTest extends StateTreeTestBase {
             exec.start();
             assertActive(exec, "Tree1_Root1", "Tree1_State1");
             assertEquals(1, instanceData.executionState().activeFrames().size(), "Expected amount of frames.");
-            assertLog(exec, exec.expect("Tree1_State1_TaskPrint", "EnterState11")
-                    .then("Tree1_State1_TaskPrint", "EnterState=Changed").then("Tree1_State1_TaskStand", "EnterState")
-                    .then("Tree1_State1_TaskStand", "EnterState=Changed"), "Start enters in the correct order");
+            assertLog(
+                    exec,
+                    exec.expect("Tree1_State1_TaskPrint", "EnterState11")
+                            .then("Tree1_State1_TaskPrint", "EnterState=Changed")
+                            .then("Tree1_State1_TaskStand", "EnterState")
+                            .then("Tree1_State1_TaskStand", "EnterState=Changed"),
+                    "Start enters in the correct order");
             exec.logClear();
 
             exec = new TestContext(tree1, instanceData);
             exec.tick(0.0f);
             assertActive(exec, "Tree1_Root1", "Tree1_State1", "Tree1_State2", "Tree2_Root1", "Tree2_State1");
             assertEquals(2, instanceData.executionState().activeFrames().size(), "Expected amount of frames.");
-            assertLog(exec, exec.expect("Tree1_State1_TaskPrint", "Tick11").then("Tree1_State1_TaskStand", "Tick")
-                    .then("Tree1_State1_TaskStand", "StateCompleted").then("Tree1_State2_TaskPrint", "EnterState12")
-                    .then("Tree1_State2_TaskPrint", "EnterState=Changed").then("Tree2_State1_TaskPrint", "EnterState21")
-                    .then("Tree2_State1_TaskStand", "EnterState").then("Tree2_State1_TaskStand", "EnterState=Changed"),
+            assertLog(
+                    exec,
+                    exec.expect("Tree1_State1_TaskPrint", "Tick11")
+                            .then("Tree1_State1_TaskStand", "Tick")
+                            .then("Tree1_State1_TaskStand", "StateCompleted")
+                            .then("Tree1_State2_TaskPrint", "EnterState12")
+                            .then("Tree1_State2_TaskPrint", "EnterState=Changed")
+                            .then("Tree2_State1_TaskPrint", "EnterState21")
+                            .then("Tree2_State1_TaskStand", "EnterState")
+                            .then("Tree2_State1_TaskStand", "EnterState=Changed"),
                     "the linked asset entered under the completed State1");
             exec.logClear();
 
@@ -1339,9 +1449,12 @@ class StateTreeTransitionTest extends StateTreeTestBase {
                 order = order.then("Tree1_State1_TaskStand", "Tick");
                 assertLog(exec, order, "Tree1_State1_TaskStand ticked");
             }
-            order = order.then("Tree1_State2_TaskPrint", "Tick12").then("Tree2_State1_TaskPrint", "Tick21")
-                    .then("Tree2_State1_TaskStand", "Tick").then("Tree2_State1_TaskStand", "StateCompleted")
-                    .then("Tree1_State1_TaskStand", "StateCompleted").then("Tree2_State1_TaskStand", exit);
+            order = order.then("Tree1_State2_TaskPrint", "Tick12")
+                    .then("Tree2_State1_TaskPrint", "Tick21")
+                    .then("Tree2_State1_TaskStand", "Tick")
+                    .then("Tree2_State1_TaskStand", "StateCompleted")
+                    .then("Tree1_State1_TaskStand", "StateCompleted")
+                    .then("Tree2_State1_TaskStand", exit);
             assertLog(exec, order, "the completions, then State1 of Tree2 left (rules " + rules + ")");
             assertLog(exec, exec.expect("Tree2_State1_TaskPrint", "ExitState21"), "Exited State1 in Tree2");
             assertLog(exec, exec.expect("Tree2_State1_TaskPrint", exit), "Exited State1 in Tree2");
@@ -1352,12 +1465,18 @@ class StateTreeTransitionTest extends StateTreeTestBase {
                 assertLog(exec, order.then("Tree1_State1_TaskStand", exit), "Exited State1 in Tree1");
                 assertLog(exec, exec.expect("Tree1_State1_TaskPrint", "ExitState11"), "Exited State1 in Tree1");
                 assertLog(exec, exec.expect("Tree1_State1_TaskPrint", exit), "Exited State1 in Tree1");
-                assertLog(exec, exec.expect("Tree1_State1_TaskPrint", "EnterState11").then("Tree1_State1_TaskStand", enter),
+                assertLog(
+                        exec,
+                        exec.expect("Tree1_State1_TaskPrint", "EnterState11").then("Tree1_State1_TaskStand", enter),
                         "Entered State1 in Tree1");
             }
-            assertLog(exec, exec.expect("Tree1_State2_TaskPrint", "EnterState12").then("Tree1_State2_TaskPrint", enter),
+            assertLog(
+                    exec,
+                    exec.expect("Tree1_State2_TaskPrint", "EnterState12").then("Tree1_State2_TaskPrint", enter),
                     "Entered State2 in Tree1");
-            assertLog(exec, exec.expect("Tree2_State1_TaskPrint", "EnterState21").then("Tree2_State1_TaskStand", enter),
+            assertLog(
+                    exec,
+                    exec.expect("Tree2_State1_TaskPrint", "EnterState21").then("Tree2_State1_TaskStand", enter),
                     "Entered State1 in Tree2");
             exec.logClear();
             new TestContext(tree1, instanceData).stop();
@@ -1423,8 +1542,10 @@ class StateTreeTransitionTest extends StateTreeTestBase {
         StateTreeEditorState state1 = root.addChildState("Tree1State1");
         StateTreeEditorState state2 = root.addChildState("Tree1State2");
         StateTreeEditorState state3 = root.addChildState("Tree1State3");
-        state1.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, state2).priority = TransitionPriority.LOW;
-        state1.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, state3).priority = TransitionPriority.HIGH;
+        state1.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, state2).priority =
+                TransitionPriority.LOW;
+        state1.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, state3).priority =
+                TransitionPriority.HIGH;
         linkAsset(data1, state2, "tree2");
         StateTree tree1 = assets.compile("tree1", data1);
 
@@ -1434,10 +1555,15 @@ class StateTreeTransitionTest extends StateTreeTestBase {
         assertActive(exec, "Tree1Root", "Tree1State1");
         exec.logClear();
         exec.tick(0.1f);
-        TestContext.LogOrder order = exec.expect("Tree2Stand", "EnterState=Changed").then("Tree3Stand", "EnterState=Changed");
+        TestContext.LogOrder order =
+                exec.expect("Tree2Stand", "EnterState=Changed").then("Tree3Stand", "EnterState=Changed");
         assertLog(exec, order, "Enter Global tasks on temporary frames correctly");
-        assertLog(exec, order.then("Tree3Stand", "ExitStopped").then("Tree3Stand", "ExitState=Changed")
-                .then("Tree2Stand", "ExitStopped").then("Tree2Stand", "ExitState=Changed"),
+        assertLog(
+                exec,
+                order.then("Tree3Stand", "ExitStopped")
+                        .then("Tree3Stand", "ExitState=Changed")
+                        .then("Tree2Stand", "ExitStopped")
+                        .then("Tree2Stand", "ExitState=Changed"),
                 "Exit Global tasks on temporary frames correctly");
         assertActive(exec, "Tree1Root", "Tree1State3");
         exec.stop();
@@ -1466,8 +1592,10 @@ class StateTreeTransitionTest extends StateTreeTestBase {
         StateTreeEditorState state2 = root.addChildState("Tree1State2");
         StateTreeEditorState state3 = root.addChildState("Tree1State3");
         state3.addEnterCondition(new BoolCond("Never")).<BoolCond.Data>getInstanceData().success = false;
-        state1.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, state2).priority = TransitionPriority.LOW;
-        state1.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, state3).priority = TransitionPriority.HIGH;
+        state1.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, state2).priority =
+                TransitionPriority.LOW;
+        state1.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, state3).priority =
+                TransitionPriority.HIGH;
         linkAsset(data1, state2, "tree2");
         StateTree tree1 = assets.compile("tree1", data1);
 
@@ -1479,7 +1607,9 @@ class StateTreeTransitionTest extends StateTreeTestBase {
         exec.tick(0.1f);
         assertActive(exec, "Tree1Root", "Tree1State2", "Tree2Root", "Tree3Root");
         assertEquals(3, instanceData.executionState().activeFrames().size(), "Expected amount of frames.");
-        assertLog(exec, exec.expect("Tree2Stand", "EnterState=Changed").then("Tree3Stand", "EnterState=Changed"),
+        assertLog(
+                exec,
+                exec.expect("Tree2Stand", "EnterState=Changed").then("Tree3Stand", "EnterState=Changed"),
                 "Enter Global tasks on temporary frames correctly");
         assertNoLog(exec, exec.expect("Tree3Stand", "ExitState"), "the selection entered keeps what it started");
         assertNoLog(exec, exec.expect("Tree2Stand", "ExitState"), "the selection entered keeps what it started");

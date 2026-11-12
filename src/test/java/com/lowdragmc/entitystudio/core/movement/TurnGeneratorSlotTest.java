@@ -1,12 +1,12 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import com.lowdragmc.entitystudio.core.movement.turn.LinearTurnGenerator;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * <b>The slot, not the arithmetic</b> — that a movement mode's own {@link TurnGenerator} is asked,
@@ -38,10 +38,17 @@ class TurnGeneratorSlotTest {
         }
 
         @Override
-        public Vector3f getTurn(float targetYaw, float targetPitch, float targetRoll,
-                                MoveState state, MoveInput input, MoveEnv env,
-                                SharedSettings settings, float dt, ProposedMove proposed,
-                                Vector3f out) {
+        public Vector3f getTurn(
+                float targetYaw,
+                float targetPitch,
+                float targetRoll,
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                float dt,
+                ProposedMove proposed,
+                Vector3f out) {
             asked++;
             sawTargetYaw = targetYaw;
             return out.set(0f, ANSWER, 0f);
@@ -53,8 +60,7 @@ class TurnGeneratorSlotTest {
         }
 
         @Override
-        protected void readFields(String[] fields) {
-        }
+        protected void readFields(String[] fields) {}
 
         @Override
         public TurnGenerator copy() {
@@ -102,11 +108,20 @@ class TurnGeneratorSlotTest {
         ModeTable modes = new ModeTable().put(walking).starting(MovementModes.WALKING);
 
         MoveState state = standing();
-        MoveSolver.step(state, facing(90f), new MoveEnv(), SharedSettings.defaults(), modes, new Nowhere(),
+        MoveSolver.step(
+                state,
+                facing(90f),
+                new MoveEnv(),
+                SharedSettings.defaults(),
+                modes,
+                new Nowhere(),
                 new MoveSolver.Scratch());
 
         assertEquals(1, shouting.asked, "the solver must ask the mode's generator");
-        assertEquals(90f, shouting.sawTargetYaw, 1e-3f,
+        assertEquals(
+                90f,
+                shouting.sawTargetYaw,
+                1e-3f,
                 "and hand it where the body is being asked to face, not where it already is");
     }
 
@@ -124,11 +139,14 @@ class TurnGeneratorSlotTest {
 
         MoveState state = standing();
         SharedSettings settings = SharedSettings.defaults();
-        settings.characterMovement().turningRate = 30f;          // the default rule would produce this, and must not
+        settings.characterMovement().turningRate = 30f; // the default rule would produce this, and must not
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         MoveSolver.step(state, facing(90f), new MoveEnv(), settings, modes, new Nowhere(), scratch);
 
-        assertEquals(ShoutingTurnGenerator.ANSWER, scratch.proposed.angularYaw, 1e-3f,
+        assertEquals(
+                ShoutingTurnGenerator.ANSWER,
+                scratch.proposed.angularYaw,
+                1e-3f,
                 "the generator's answer, whole — not summed with the default, not clamped by it");
     }
 
@@ -146,7 +164,10 @@ class TurnGeneratorSlotTest {
 
         MoveSolver.step(state, facing(90f), new MoveEnv(), settings, modes, new Nowhere(), scratch);
 
-        assertEquals(30f, scratch.proposed.angularYaw, 1e-3f,
+        assertEquals(
+                30f,
+                scratch.proposed.angularYaw,
+                1e-3f,
                 "a mode with an empty slot turns by the settings' rate, as it always did");
     }
 
@@ -154,15 +175,14 @@ class TurnGeneratorSlotTest {
     void aBuiltInGeneratorCanBeDroppedIntoTheSlotAndChangesHowTheBodyTurns() {
         TurningWalk snapping = new TurningWalk();
         LinearTurnGenerator linear = new LinearTurnGenerator();
-        linear.headingRate = -1f;                    // Unreal's "snap" convention
+        linear.headingRate = -1f; // Unreal's "snap" convention
         snapping.generator = linear;
         ModeTable modes = new ModeTable().put(snapping).starting(MovementModes.WALKING);
 
         MoveState state = standing();
         SharedSettings settings = SharedSettings.defaults();
-        settings.characterMovement().turningRate = 30f;                     // slow, and deliberately ignored
-        MoveSolver.step(state, facing(90f), new MoveEnv(), settings, modes, new Nowhere(),
-                new MoveSolver.Scratch());
+        settings.characterMovement().turningRate = 30f; // slow, and deliberately ignored
+        MoveSolver.step(state, facing(90f), new MoveEnv(), settings, modes, new Nowhere(), new MoveSolver.Scratch());
 
         assertEquals(90f, state.yaw, 0.5f, "a snapping generator arrives inside one tick");
     }

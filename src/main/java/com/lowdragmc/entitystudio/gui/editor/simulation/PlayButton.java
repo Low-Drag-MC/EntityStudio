@@ -22,14 +22,18 @@ public final class PlayButton {
     public static final int SIZE = 14;
     /** The Runtime tab's play mark is this green too (tools/make_view_icons.py). */
     private static final IGuiTexture PLAY = ESIcons.TRANSPORT_PLAY.copy().setColor(0xFF2EAA46);
+
     private static final IGuiTexture STOP = ESIcons.TRANSPORT_STOP.copy().setColor(0xFFD83B3B);
 
-    private PlayButton() {
-    }
+    private PlayButton() {}
 
     public static Button create(ESEditor editor, String id) {
-        Button button = make(editor, id, DynamicTexture.of(() -> SimulationState.active() ? STOP : PLAY),
-                "entitystudio.simulation.play.tips", ESEditorActions.SIMULATION_PLAY);
+        Button button = make(
+                editor,
+                id,
+                DynamicTexture.of(() -> SimulationState.active() ? STOP : PLAY),
+                "entitystudio.simulation.play.tips",
+                ESEditorActions.SIMULATION_PLAY);
         button.setOnClick(e -> editor.simulation.playOrStop());
         return button;
     }

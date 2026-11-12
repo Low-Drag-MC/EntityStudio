@@ -6,6 +6,5 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph;
  * a value — transitions are structure; their rule/attrs live in the nested rule graph.
  */
 public final class TransitionFlow {
-    private TransitionFlow() {
-    }
+    private TransitionFlow() {}
 }

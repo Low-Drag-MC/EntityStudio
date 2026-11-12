@@ -1,21 +1,20 @@
 package com.lowdragmc.entitystudio.core.effects;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>What the effect layer tells</b> (doc 33 §26) — Unreal's effect delegates, each at the moment Unreal tells it and
@@ -73,8 +72,10 @@ class ActiveEffectEventsTest {
     }
 
     private static EffectDef buff(String id, float seconds) {
-        return EffectDef.builder(id).lasting(seconds)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 2f)).build();
+        return EffectDef.builder(id)
+                .lasting(seconds)
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 2f))
+                .build();
     }
 
     // ---- the body's ----------------------------------------------------------------------------
@@ -89,16 +90,24 @@ class ActiveEffectEventsTest {
         Body body = new Body();
         Log log = listen(body);
         EffectDef hit = EffectDef.instant("es:hit", EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f));
-        EffectDef stacking = EffectDef.builder("es:stacking").lasting(5f)
+        EffectDef stacking = EffectDef.builder("es:stacking")
+                .lasting(5f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 3)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f)).build();
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f))
+                .build();
 
         body.effects.apply(EffectSpec.of(hit), 0);
         body.effects.apply(EffectSpec.of(stacking), 0);
         body.effects.apply(EffectSpec.of(stacking), 0);
 
-        assertEquals(List.of("applied es:hit instant", "added es:stacking", "applied es:stacking active",
-                "applied es:stacking active"), log.lines, "the second stacking application is applied, not added");
+        assertEquals(
+                List.of(
+                        "applied es:hit instant",
+                        "added es:stacking",
+                        "applied es:stacking active",
+                        "applied es:stacking active"),
+                log.lines,
+                "the second stacking application is applied, not added");
     }
 
     /**
@@ -109,10 +118,13 @@ class ActiveEffectEventsTest {
     void anApplicationIsToldAfterWhatItBroughtWithIt() {
         Body body = new Body();
         Log log = listen(body);
-        body.library.put("es:scorch", EffectDef.instant("es:scorch",
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
-        EffectDef fire = EffectDef.builder("es:fire").lasting(3f)
-                .component(new EffectComponents.AdditionalEffects(List.of("es:scorch"), List.of())).build();
+        body.library.put(
+                "es:scorch",
+                EffectDef.instant("es:scorch", EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
+        EffectDef fire = EffectDef.builder("es:fire")
+                .lasting(3f)
+                .component(new EffectComponents.AdditionalEffects(List.of("es:scorch"), List.of()))
+                .build();
 
         body.effects.apply(EffectSpec.of(fire), 0);
 
@@ -123,8 +135,11 @@ class ActiveEffectEventsTest {
     @Test
     void eachPeriodicExecutionIsToldAndIsNotAnApplication() {
         Body body = new Body();
-        EffectDef poison = EffectDef.builder("es:poison").lasting(10f).every(1f, false)
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)).build();
+        EffectDef poison = EffectDef.builder("es:poison")
+                .lasting(10f)
+                .every(1f, false)
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
+                .build();
         body.effects.apply(EffectSpec.of(poison), 0);
         Log log = listen(body);
 
@@ -142,21 +157,26 @@ class ActiveEffectEventsTest {
     void aRemovalSaysWhetherItWasPrematureAndIsToldOnceTheEffectIsGone() {
         Body body = new Body();
         Log log = listen(body);
-        EffectDef stun = EffectDef.builder("es:stun").lasting(2f)
+        EffectDef stun = EffectDef.builder("es:stun")
+                .lasting(2f)
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(List.of(STUNNED))))
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 4f)).build();
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 4f))
+                .build();
 
         int cured = body.effects.apply(EffectSpec.of(stun), 0);
         ActiveEffect first = body.effects.byHandle(cured);
         List<String> seen = new ArrayList<>();
-        first.events().onEffectRemoved.add(info -> seen.add("own: stunned=" + body.tags.hasTag(STUNNED)
-                + " armour=" + body.armour()));
+        first.events()
+                .onEffectRemoved
+                .add(info -> seen.add("own: stunned=" + body.tags.hasTag(STUNNED) + " armour=" + body.armour()));
         assertTrue(body.effects.remove(cured));
 
         body.effects.apply(EffectSpec.of(stun), 0);
         body.effects.tick(2.1f);
 
-        assertEquals(List.of("own: stunned=false armour=0.0"), seen,
+        assertEquals(
+                List.of("own: stunned=false armour=0.0"),
+                seen,
                 "the effect's own listener heard it after its tag and its armour were gone");
         assertEquals(2, log.removals.size());
         assertTrue(log.removals.get(0).prematureRemoval(), "a removal by handle is premature");
@@ -170,11 +190,15 @@ class ActiveEffectEventsTest {
     void aCureAndARemovalRequirementArePremature() {
         Body body = new Body();
         Log log = listen(body);
-        EffectDef burn = EffectDef.builder("es:burn").lasting(10f)
-                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(List.of(FIRE)))).build();
-        EffectDef chill = EffectDef.builder("es:chill").lasting(10f)
-                .component(new EffectComponents.TargetTagRequirements(null, null,
-                        GameplayTagQuery.matchingAny(GameplayTagContainer.of(List.of(BURNING))))).build();
+        EffectDef burn = EffectDef.builder("es:burn")
+                .lasting(10f)
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(List.of(FIRE))))
+                .build();
+        EffectDef chill = EffectDef.builder("es:chill")
+                .lasting(10f)
+                .component(new EffectComponents.TargetTagRequirements(
+                        null, null, GameplayTagQuery.matchingAny(GameplayTagContainer.of(List.of(BURNING)))))
+                .build();
 
         body.effects.apply(EffectSpec.of(burn), 0);
         body.effects.apply(EffectSpec.of(chill), 0);
@@ -183,8 +207,11 @@ class ActiveEffectEventsTest {
         body.hold(BURNING);
         body.effects.tick(0.05f);
 
-        assertEquals(List.of("es:burn", "es:chill"),
-                log.removals.stream().map(info -> info.activeEffect().def().id()).toList());
+        assertEquals(
+                List.of("es:burn", "es:chill"),
+                log.removals.stream()
+                        .map(info -> info.activeEffect().def().id())
+                        .toList());
         assertTrue(log.removals.stream().allMatch(EffectRemovalInfo::prematureRemoval));
     }
 
@@ -193,11 +220,15 @@ class ActiveEffectEventsTest {
     void anImmunityThatTurnsAnEffectAwayIsTold() {
         Body body = new Body();
         Log log = listen(body);
-        EffectDef ward = EffectDef.builder("es:ward").infinite()
+        EffectDef ward = EffectDef.builder("es:ward")
+                .infinite()
                 .component(new EffectComponents.Immunity(
-                        GameplayTagQuery.matchingAny(GameplayTagContainer.of(List.of(FIRE))))).build();
-        EffectDef burn = EffectDef.builder("es:burn").lasting(3f)
-                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(List.of(FIRE)))).build();
+                        GameplayTagQuery.matchingAny(GameplayTagContainer.of(List.of(FIRE)))))
+                .build();
+        EffectDef burn = EffectDef.builder("es:burn")
+                .lasting(3f)
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(List.of(FIRE))))
+                .build();
 
         body.effects.apply(EffectSpec.of(ward), 0);
         log.lines.clear();
@@ -217,17 +248,26 @@ class ActiveEffectEventsTest {
     void wakingIsAddedAgainAndTheEffectHearsEachChange() {
         Body body = new Body();
         Log log = listen(body);
-        EffectDef regen = EffectDef.builder("es:regen").lasting(30f)
-                .component(new EffectComponents.TargetTagRequirements(null,
-                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
-                                GameplayTagContainer.of(List.of(STUNNED)), GameplayTagQuery.EMPTY), null))
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 3f)).build();
+        EffectDef regen = EffectDef.builder("es:regen")
+                .lasting(30f)
+                .component(new EffectComponents.TargetTagRequirements(
+                        null,
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.of(List.of(STUNNED)),
+                                GameplayTagQuery.EMPTY),
+                        null))
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 3f))
+                .build();
 
         body.hold(STUNNED);
         int handle = body.effects.apply(EffectSpec.of(regen), 0);
         List<String> own = new ArrayList<>();
-        body.effects.byHandle(handle).events().onInhibitionChanged.add(change -> own.add("inhibited="
-                + change.inhibited()));
+        body.effects
+                .byHandle(handle)
+                .events()
+                .onInhibitionChanged
+                .add(change -> own.add("inhibited=" + change.inhibited()));
         assertEquals(List.of("applied es:regen active"), log.lines, "it arrived asleep: applied, not added");
 
         body.drop(STUNNED);
@@ -254,19 +294,22 @@ class ActiveEffectEventsTest {
         Body body = new Body();
         long[] now = {100L};
         body.effects.setClock(() -> now[0]);
-        EffectDef stacking = EffectDef.builder("es:stacking").lasting(5f)
+        EffectDef stacking = EffectDef.builder("es:stacking")
+                .lasting(5f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 3)
-                .stackPolicies(Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION,
+                .stackPolicies(
+                        Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION,
                         Stacking.PeriodPolicy.NEVER_RESET,
                         Stacking.ExpirationPolicy.REMOVE_SINGLE_STACK_AND_REFRESH_DURATION)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f)).build();
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f))
+                .build();
         int handle = body.effects.apply(EffectSpec.of(stacking), 0);
         List<String> own = new ArrayList<>();
         var events = body.effects.byHandle(handle).events();
-        events.onTimeChanged.add(change -> own.add("time from " + change.startTick() + " for "
-                + change.durationSeconds()));
-        events.onStackChanged.add(change -> own.add("stacks " + change.previousStackCount() + "→"
-                + change.newStackCount()));
+        events.onTimeChanged.add(
+                change -> own.add("time from " + change.startTick() + " for " + change.durationSeconds()));
+        events.onStackChanged.add(
+                change -> own.add("stacks " + change.previousStackCount() + "→" + change.newStackCount()));
 
         now[0] = 120L;
         body.effects.apply(EffectSpec.of(stacking), 0);
@@ -281,11 +324,15 @@ class ActiveEffectEventsTest {
     void aStackTheLimitRefusesTellsNothing() {
         Body body = new Body();
         Log log = listen(body);
-        EffectDef capped = EffectDef.builder("es:capped").lasting(5f)
+        EffectDef capped = EffectDef.builder("es:capped")
+                .lasting(5f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 1)
-                .stackPolicies(Stacking.DurationPolicy.NEVER_REFRESH, Stacking.PeriodPolicy.NEVER_RESET,
+                .stackPolicies(
+                        Stacking.DurationPolicy.NEVER_REFRESH,
+                        Stacking.PeriodPolicy.NEVER_RESET,
                         Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK)
-                .overflow(List.of(), true).build();
+                .overflow(List.of(), true)
+                .build();
         int handle = body.effects.apply(EffectSpec.of(capped), 0);
         List<String> own = new ArrayList<>();
         body.effects.byHandle(handle).events().onStackChanged.add(change -> own.add("stacks"));
@@ -308,12 +355,12 @@ class ActiveEffectEventsTest {
         Body body = new Body();
         Log log = listen(body);
         EffectDef buff = buff("es:buff", 5f);
-        ActiveEffect copy = body.effects.addMirror(7, EffectSpec.of(buff), 0, 1, 5f, 100L, 0f, new float[]{2f});
+        ActiveEffect copy = body.effects.addMirror(7, EffectSpec.of(buff), 0, 1, 5f, 100L, 0f, new float[] {2f});
         List<String> own = new ArrayList<>();
         copy.events().onStackChanged.add(change -> own.add("stacks " + change.newStackCount()));
         copy.events().onTimeChanged.add(change -> own.add("time " + change.startTick()));
 
-        body.effects.updateMirror(copy, 2, 5f, 140L, 0f, new float[]{2f});
+        body.effects.updateMirror(copy, 2, 5f, 140L, 0f, new float[] {2f});
         body.effects.removeMirror(copy);
 
         assertEquals(List.of("added es:buff", "removed es:buff"), log.lines);
@@ -331,13 +378,19 @@ class ActiveEffectEventsTest {
     @Test
     void anApplicationsOwnGrantedTagsAreHeldWhileTheEffectIsOnAndAwake() {
         Body body = new Body();
-        EffectDef buff = EffectDef.builder("es:buff").lasting(30f)
-                .component(new EffectComponents.TargetTagRequirements(null,
-                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
-                                GameplayTagContainer.of(List.of(STUNNED)), GameplayTagQuery.EMPTY), null)).build();
+        EffectDef buff = EffectDef.builder("es:buff")
+                .lasting(30f)
+                .component(new EffectComponents.TargetTagRequirements(
+                        null,
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.of(List.of(STUNNED)),
+                                GameplayTagQuery.EMPTY),
+                        null))
+                .build();
 
-        int handle = body.effects.apply(EffectSpec.of(buff)
-                .addDynamicGrantedTags(GameplayTagContainer.of(List.of(TOTEM))), 0);
+        int handle = body.effects.apply(
+                EffectSpec.of(buff).addDynamicGrantedTags(GameplayTagContainer.of(List.of(TOTEM))), 0);
         assertTrue(body.tags.hasTag(TOTEM), "on with it");
         body.hold(STUNNED);
         body.effects.tick(0.05f);
@@ -357,8 +410,15 @@ class ActiveEffectEventsTest {
     @Test
     void aCopyHoldsTheApplicationsGrantedTags() {
         Body body = new Body();
-        ActiveEffect copy = body.effects.addMirror(3, EffectSpec.of(buff("es:buff", 5f))
-                .addDynamicGrantedTags(GameplayTagContainer.of(List.of(TOTEM))), 0, 1, 5f, 0L, 0f, new float[]{2f});
+        ActiveEffect copy = body.effects.addMirror(
+                3,
+                EffectSpec.of(buff("es:buff", 5f)).addDynamicGrantedTags(GameplayTagContainer.of(List.of(TOTEM))),
+                0,
+                1,
+                5f,
+                0L,
+                0f,
+                new float[] {2f});
         assertTrue(body.tags.hasTag(TOTEM));
         body.effects.removeMirror(copy);
         assertFalse(body.tags.hasTag(TOTEM));
@@ -367,8 +427,10 @@ class ActiveEffectEventsTest {
     /** All the tags an application grants — the asset's and its own — as a query asks them. */
     @Test
     void allGrantedTagsAreTheAssetsAndTheApplications() {
-        EffectDef stun = EffectDef.builder("es:stun").lasting(1f)
-                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(List.of(STUNNED)))).build();
+        EffectDef stun = EffectDef.builder("es:stun")
+                .lasting(1f)
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(List.of(STUNNED))))
+                .build();
         EffectSpec spec = EffectSpec.of(stun).addDynamicGrantedTags(GameplayTagContainer.of(List.of(TOTEM)));
         assertTrue(spec.allGrantedTags().hasTag(STUNNED));
         assertTrue(spec.allGrantedTags().hasTag(TOTEM));
@@ -385,8 +447,10 @@ class ActiveEffectEventsTest {
     void theReceiversTagsAreCapturedBeforeTheEffectsOwnGoOn() {
         Body body = new Body();
         body.hold(BURNING);
-        EffectDef stun = EffectDef.builder("es:stun").lasting(1f)
-                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(List.of(STUNNED)))).build();
+        EffectDef stun = EffectDef.builder("es:stun")
+                .lasting(1f)
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(List.of(STUNNED))))
+                .build();
         EffectSpec spec = EffectSpec.of(stun);
 
         body.effects.apply(spec, 0);
@@ -404,25 +468,30 @@ class ActiveEffectEventsTest {
     @Test
     void aSourceRequirementAsksTheAppliersCapturedTags() {
         GameplayTag enraged = GameplayTag.of("state.enraged");
-        EffectDef strike = EffectDef.builder("es:strike").lasting(5f)
-                .modifier(new EffectModifier(com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.ARMOR),
-                        ModOp.ADD_BASE, EffectMagnitude.constant(3f), GameplayTagContainer.of(List.of(enraged)),
-                        GameplayTagContainer.EMPTY)).build();
+        EffectDef strike = EffectDef.builder("es:strike")
+                .lasting(5f)
+                .modifier(new EffectModifier(
+                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.ARMOR),
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.constant(3f),
+                        GameplayTagContainer.of(List.of(enraged)),
+                        GameplayTagContainer.EMPTY))
+                .build();
         Body attacker = new Body();
         Body victim = new Body();
-        victim.hold(enraged);   // the receiver being enraged is not the question
+        victim.hold(enraged); // the receiver being enraged is not the question
 
-        victim.effects.apply(new EffectSpec(strike, 1, EffectContext.NONE, attacker.attributes)
-                .captureSourceTags(attacker.tags), 0);
+        victim.effects.apply(
+                new EffectSpec(strike, 1, EffectContext.NONE, attacker.attributes).captureSourceTags(attacker.tags), 0);
         assertEquals(0f, victim.armour(), EPS, "a calm applier's strike does not count, however the victim feels");
 
         attacker.hold(enraged);
-        victim.effects.apply(new EffectSpec(strike, 1, EffectContext.NONE, attacker.attributes)
-                .captureSourceTags(attacker.tags), 0);
+        victim.effects.apply(
+                new EffectSpec(strike, 1, EffectContext.NONE, attacker.attributes).captureSourceTags(attacker.tags), 0);
         assertEquals(3f, victim.armour(), EPS, "an enraged applier's does");
 
-        EffectSpec captured = new EffectSpec(strike, 1, EffectContext.NONE, attacker.attributes)
-                .captureSourceTags(attacker.tags);
+        EffectSpec captured =
+                new EffectSpec(strike, 1, EffectContext.NONE, attacker.attributes).captureSourceTags(attacker.tags);
         attacker.drop(enraged);
         assertTrue(captured.aggregatedSourceTags().hasTag(enraged), "captured, not read again later");
     }
@@ -430,9 +499,12 @@ class ActiveEffectEventsTest {
     /** What the spec says about itself counts as the source's too — its asset tags, the effect's and its own. */
     @Test
     void theAggregatedSourceTagsIncludeTheSpecsOwn() {
-        EffectDef burn = EffectDef.builder("es:burn").lasting(1f)
-                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(List.of(FIRE)))).build();
-        EffectSpec spec = EffectSpec.of(burn).captureSourceTags(GameplayTagContainer.of(List.of(BURNING)))
+        EffectDef burn = EffectDef.builder("es:burn")
+                .lasting(1f)
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(List.of(FIRE))))
+                .build();
+        EffectSpec spec = EffectSpec.of(burn)
+                .captureSourceTags(GameplayTagContainer.of(List.of(BURNING)))
                 .addDynamicAssetTags(GameplayTagContainer.of(List.of(TOTEM)));
         GameplayTagContainer aggregated = spec.aggregatedSourceTags();
         assertTrue(aggregated.hasTag(BURNING));

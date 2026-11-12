@@ -25,14 +25,13 @@ import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Consumer;
 
 /**
  * <b>What to bind a property to</b> — Unreal's binding menu ({@code SPropertyBinding::OnGenerateDelegateMenu},
@@ -48,9 +47,15 @@ final class StateTreeBindingPicker extends ItemLibraryPanel<StateTreeBindingPick
      * What a pick asks for: Remove Binding, a promotion into a parameters struct, or a source — with {@code function} a new
      * property function of that type, {@code source}'s segments the path in its data.
      */
-    record Pick(Kind kind, @Nullable PropertyBindingPath source, @Nullable StateTreeEditorBindings.Destination destination,
-                @Nullable StateTreeNodeTypes.Type function) {
-        Pick(Kind kind, @Nullable PropertyBindingPath source, @Nullable StateTreeEditorBindings.Destination destination) {
+    record Pick(
+            Kind kind,
+            @Nullable PropertyBindingPath source,
+            @Nullable StateTreeEditorBindings.Destination destination,
+            @Nullable StateTreeNodeTypes.Type function) {
+        Pick(
+                Kind kind,
+                @Nullable PropertyBindingPath source,
+                @Nullable StateTreeEditorBindings.Destination destination) {
             this(kind, source, destination, null);
         }
     }
@@ -90,14 +95,23 @@ final class StateTreeBindingPicker extends ItemLibraryPanel<StateTreeBindingPick
         tree.setFlattenRoot(true);
         TreeNode<Entry, Void> root = build(null);
         tree.setRoot(root);
-        // headings and Promote open, structs closed (Unreal's submenus) — the root first, or nothing under it is reached
-        tree.expandAllNodesIf(root, node -> node.getKey().kind == Kind.ROOT || node.getKey().kind == Kind.HEADING
-                || node.getKey().kind == Kind.PROMOTE);
+        // headings and Promote open, structs closed (Unreal's submenus) — the root first, or nothing under it is
+        // reached
+        tree.expandAllNodesIf(
+                root,
+                node -> node.getKey().kind == Kind.ROOT
+                        || node.getKey().kind == Kind.HEADING
+                        || node.getKey().kind == Kind.PROMOTE);
     }
 
     /** Opens the menu at the cursor; {@code onPicked} is handed what was picked — nothing when it is dismissed. */
-    static void show(UIElement host, float x, float y, StateTreeEditorData data, PropertyBindingPath target,
-                     Consumer<Pick> onPicked) {
+    static void show(
+            UIElement host,
+            float x,
+            float y,
+            StateTreeEditorData data,
+            PropertyBindingPath target,
+            Consumer<Pick> onPicked) {
         new StateTreeBindingPicker(host, data, target).show(x, y, picked -> {
             if (picked != null && picked.kind != Kind.ROOT && picked.kind != Kind.HEADING) {
                 onPicked.accept(picked.pick());
@@ -110,8 +124,11 @@ final class StateTreeBindingPicker extends ItemLibraryPanel<StateTreeBindingPick
     private TreeNode<Entry, Void> build(@Nullable String words) {
         var builder = TreeBuilder.<Entry, Void>start(Entry.root());
         if (bound) {
-            branchIfAny(builder, Entry.heading(Component.translatable("es.state_tree.binding.menu.bindings"), "bindings"),
-                    List.of(Entry.remove()), words);
+            branchIfAny(
+                    builder,
+                    Entry.heading(Component.translatable("es.state_tree.binding.menu.bindings"), "bindings"),
+                    List.of(Entry.remove()),
+                    words);
         }
         if (!destinations.isEmpty()) {
             if (promoteSubmenu) {
@@ -125,8 +142,14 @@ final class StateTreeBindingPicker extends ItemLibraryPanel<StateTreeBindingPick
                     builder.branch(promote, b -> {
                         for (Entry place : places) {
                             if (words == null || named || matches(words, place)) {
-                                b.branch(Entry.heading(Component.literal(place.destination.heading()),
-                                        "promote_" + place.destination.struct().id()), bb -> bb.leaf(place, null));
+                                b.branch(
+                                        Entry.heading(
+                                                Component.literal(place.destination.heading()),
+                                                "promote_"
+                                                        + place.destination
+                                                                .struct()
+                                                                .id()),
+                                        bb -> bb.leaf(place, null));
                             }
                         }
                     });
@@ -175,8 +198,10 @@ final class StateTreeBindingPicker extends ItemLibraryPanel<StateTreeBindingPick
         for (StateTreeEditorBindings.FunctionChoice choice : functions) {
             Entry entry = Entry.function(choice);
             // a folder the words name shows all it holds
-            boolean folderNamed = matching != null && choice.type().categoryPath().stream()
-                    .anyMatch(level -> StateTreeEditorOps.searchMatches(matching, Component.translatable(level).getString()));
+            boolean folderNamed = matching != null
+                    && choice.type().categoryPath().stream()
+                            .anyMatch(level -> StateTreeEditorOps.searchMatches(
+                                    matching, Component.translatable(level).getString()));
             if (matching != null && !folderNamed && !holdsMatch(entry, matching)) {
                 continue;
             }
@@ -202,8 +227,7 @@ final class StateTreeBindingPicker extends ItemLibraryPanel<StateTreeBindingPick
     }
 
     /** A function in its folder, and the words its rows are filtered by — none under a folder the words name. */
-    private record Placed(Entry entry, @Nullable String words) {
-    }
+    private record Placed(Entry entry, @Nullable String words) {}
 
     /** A category's level in the menu: its folders, then its functions. */
     private static final class CategoryFolder {
@@ -246,9 +270,12 @@ final class StateTreeBindingPicker extends ItemLibraryPanel<StateTreeBindingPick
         });
     }
 
-    private void branchIfAny(TreeBuilder<Entry, Void> builder, Entry heading, List<Entry> entries, @Nullable String words) {
+    private void branchIfAny(
+            TreeBuilder<Entry, Void> builder, Entry heading, List<Entry> entries, @Nullable String words) {
         boolean named = words != null && matches(words, heading);
-        List<Entry> shown = entries.stream().filter(entry -> words == null || named || matches(words, entry)).toList();
+        List<Entry> shown = entries.stream()
+                .filter(entry -> words == null || named || matches(words, entry))
+                .toList();
         if (!shown.isEmpty()) {
             builder.branch(heading, b -> shown.forEach(entry -> b.leaf(entry, null)));
         }
@@ -343,10 +370,13 @@ final class StateTreeBindingPicker extends ItemLibraryPanel<StateTreeBindingPick
         private final IGuiTexture icon;
         final String uiId;
         final boolean decidable;
+
         @Nullable
         final StateTreeEditorBindings.Destination destination;
+
         @Nullable
         final SourceStruct struct;
+
         @Nullable
         final Member member;
         /** For a member under an array's element: that element's row, whose index the path takes. */
@@ -358,10 +388,17 @@ final class StateTreeBindingPicker extends ItemLibraryPanel<StateTreeBindingPick
         /** An element row's index — its box. */
         int index;
 
-        private Entry(Kind kind, Component name, IGuiTexture icon, String uiId, boolean decidable,
-                      @Nullable StateTreeEditorBindings.Destination destination, @Nullable SourceStruct struct,
-                      @Nullable Member member, @Nullable Entry elementOwner,
-                      @Nullable StateTreeEditorBindings.FunctionChoice function) {
+        private Entry(
+                Kind kind,
+                Component name,
+                IGuiTexture icon,
+                String uiId,
+                boolean decidable,
+                @Nullable StateTreeEditorBindings.Destination destination,
+                @Nullable SourceStruct struct,
+                @Nullable Member member,
+                @Nullable Entry elementOwner,
+                @Nullable StateTreeEditorBindings.FunctionChoice function) {
             this.kind = kind;
             this.name = name;
             this.icon = icon;
@@ -375,59 +412,144 @@ final class StateTreeBindingPicker extends ItemLibraryPanel<StateTreeBindingPick
         }
 
         static Entry root() {
-            return new Entry(Kind.ROOT, Component.empty(), IGuiTexture.EMPTY, "root", false, null, null, null, null, null);
+            return new Entry(
+                    Kind.ROOT, Component.empty(), IGuiTexture.EMPTY, "root", false, null, null, null, null, null);
         }
 
         static Entry heading(Component name, String key) {
-            return new Entry(Kind.HEADING, name.copy().withStyle(ChatFormatting.GRAY), IGuiTexture.EMPTY, "heading_" + key,
-                    false, null, null, null, null, null);
+            return new Entry(
+                    Kind.HEADING,
+                    name.copy().withStyle(ChatFormatting.GRAY),
+                    IGuiTexture.EMPTY,
+                    "heading_" + key,
+                    false,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
         }
 
         /** A category's folder: its level's name — a lang key or words — and the levels above, its id. */
         static Entry category(String level, String path) {
-            return new Entry(Kind.CATEGORY, Component.translatable(level), IGuiTexture.EMPTY,
-                    "category_" + path.replaceAll("[^A-Za-z0-9_]", "_"), false, null, null, null, null, null);
+            return new Entry(
+                    Kind.CATEGORY,
+                    Component.translatable(level),
+                    IGuiTexture.EMPTY,
+                    "category_" + path.replaceAll("[^A-Za-z0-9_]", "_"),
+                    false,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
         }
 
         static Entry remove() {
-            return new Entry(Kind.REMOVE, Component.translatable("es.state_tree.binding.menu.remove"), Icons.REMOVE,
-                    "remove", true, null, null, null, null, null);
+            return new Entry(
+                    Kind.REMOVE,
+                    Component.translatable("es.state_tree.binding.menu.remove"),
+                    Icons.REMOVE,
+                    "remove",
+                    true,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
         }
 
         /** Promote to Parameter: the submenu ({@code only} null) or the single entry into {@code only}. */
         static Entry promote(@Nullable StateTreeEditorBindings.Destination only) {
-            return new Entry(Kind.PROMOTE, Component.translatable("es.state_tree.binding.menu.promote"),
-                    only == null ? IGuiTexture.EMPTY : Icons.ADD, "promote", only != null, only, null, null, null, null);
+            return new Entry(
+                    Kind.PROMOTE,
+                    Component.translatable("es.state_tree.binding.menu.promote"),
+                    only == null ? IGuiTexture.EMPTY : Icons.ADD,
+                    "promote",
+                    only != null,
+                    only,
+                    null,
+                    null,
+                    null,
+                    null);
         }
 
         static Entry destination(StateTreeEditorBindings.Destination destination) {
-            return new Entry(Kind.DESTINATION, Component.translatable("es.state_tree.struct.parameters"),
-                    IGuiTexture.EMPTY, "destination_" + destination.struct().id(), true, destination, null, null, null,
+            return new Entry(
+                    Kind.DESTINATION,
+                    Component.translatable("es.state_tree.struct.parameters"),
+                    IGuiTexture.EMPTY,
+                    "destination_" + destination.struct().id(),
+                    true,
+                    destination,
+                    null,
+                    null,
+                    null,
                     null);
         }
 
         static Entry struct(SourceStruct struct) {
-            return new Entry(Kind.STRUCT, StateTreeTexts.text(struct.name()), IGuiTexture.EMPTY,
-                    "struct_" + struct.struct().id(), struct.whole(), null, struct, null, null, null);
+            return new Entry(
+                    Kind.STRUCT,
+                    StateTreeTexts.text(struct.name()),
+                    IGuiTexture.EMPTY,
+                    "struct_" + struct.struct().id(),
+                    struct.whole(),
+                    null,
+                    struct,
+                    null,
+                    null,
+                    null);
         }
 
         /** A property function: its name and icon, picked whole when its one Output fits. */
         static Entry function(StateTreeEditorBindings.FunctionChoice choice) {
             StateTreeNodeBase node = choice.type().create();
-            return new Entry(Kind.FUNCTION, StateTreeTexts.typeName(choice.type()), StateTreeNodeIcons.texture(node),
-                    "function_" + choice.type().id().replace(':', '_'), choice.whole(), null, null, null, null, choice);
+            return new Entry(
+                    Kind.FUNCTION,
+                    StateTreeTexts.typeName(choice.type()),
+                    StateTreeNodeIcons.texture(node),
+                    "function_" + choice.type().id().replace(':', '_'),
+                    choice.whole(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    choice);
         }
 
-        static Entry member(Member member, @Nullable Entry elementOwner,
-                            @Nullable StateTreeEditorBindings.FunctionChoice function) {
-            return new Entry(Kind.MEMBER, Component.literal(member.label()), typeIcon(member.type()),
-                    "member_" + key(member.path()), member.fits(), null, null, member, elementOwner, function);
+        static Entry member(
+                Member member,
+                @Nullable Entry elementOwner,
+                @Nullable StateTreeEditorBindings.FunctionChoice function) {
+            return new Entry(
+                    Kind.MEMBER,
+                    Component.literal(member.label()),
+                    typeIcon(member.type()),
+                    "member_" + key(member.path()),
+                    member.fits(),
+                    null,
+                    null,
+                    member,
+                    elementOwner,
+                    function);
         }
 
-        static Entry element(Member member, @Nullable Entry elementOwner,
-                             @Nullable StateTreeEditorBindings.FunctionChoice function) {
-            return new Entry(Kind.ELEMENT, Component.literal(member.label()), typeIcon(member.type().element()),
-                    "element_" + key(member.path()), member.elementFits(), null, null, member, elementOwner, function);
+        static Entry element(
+                Member member,
+                @Nullable Entry elementOwner,
+                @Nullable StateTreeEditorBindings.FunctionChoice function) {
+            return new Entry(
+                    Kind.ELEMENT,
+                    Component.literal(member.label()),
+                    typeIcon(member.type().element()),
+                    "element_" + key(member.path()),
+                    member.elementFits(),
+                    null,
+                    null,
+                    member,
+                    elementOwner,
+                    function);
         }
 
         private static IGuiTexture typeIcon(StateTreePropertyType type) {
@@ -438,7 +560,8 @@ final class StateTreeBindingPicker extends ItemLibraryPanel<StateTreeBindingPick
 
         /** {@code struct_path}: a path as an id. */
         static String key(PropertyBindingPath path) {
-            return path.structId() + "_" + path.toString().replace('.', '_').replace('[', '_').replace(']', '_');
+            return path.structId() + "_"
+                    + path.toString().replace('.', '_').replace('[', '_').replace(']', '_');
         }
 
         /**
@@ -446,13 +569,14 @@ final class StateTreeBindingPicker extends ItemLibraryPanel<StateTreeBindingPick
          * element.
          */
         List<Entry> children() {
-            List<Member> members = switch (kind) {
-                case STRUCT -> struct.members();
-                case FUNCTION -> function.members();
-                case MEMBER -> member.members();
-                case ELEMENT -> member.elementMembers();
-                default -> List.of();
-            };
+            List<Member> members =
+                    switch (kind) {
+                        case STRUCT -> struct.members();
+                        case FUNCTION -> function.members();
+                        case MEMBER -> member.members();
+                        case ELEMENT -> member.elementMembers();
+                        default -> List.of();
+                    };
             Entry owner = kind == Kind.ELEMENT ? this : elementOwner;
             List<Entry> out = new ArrayList<>();
             for (Member child : members) {
@@ -470,7 +594,11 @@ final class StateTreeBindingPicker extends ItemLibraryPanel<StateTreeBindingPick
             return switch (kind) {
                 case REMOVE -> new Pick(Kind.REMOVE, null, null);
                 case PROMOTE, DESTINATION -> new Pick(Kind.PROMOTE, null, destination);
-                case STRUCT -> new Pick(Kind.STRUCT, PropertyBindingPath.empty(struct.struct().id()), null);
+                case STRUCT ->
+                    new Pick(
+                            Kind.STRUCT,
+                            PropertyBindingPath.empty(struct.struct().id()),
+                            null);
                 case FUNCTION -> new Pick(Kind.FUNCTION, function.wholePath(), null, type);
                 case ELEMENT -> new Pick(Kind.ELEMENT, indexed(member.elementPath(), this), null, type);
                 default -> new Pick(Kind.MEMBER, indexed(member.path(), elementOwner), null, type);
@@ -498,7 +626,8 @@ final class StateTreeBindingPicker extends ItemLibraryPanel<StateTreeBindingPick
 
         @Override
         public Component getDisplayName() {
-            return decidable || kind == Kind.HEADING || kind == Kind.ROOT || kind == Kind.CATEGORY ? name
+            return decidable || kind == Kind.HEADING || kind == Kind.ROOT || kind == Kind.CATEGORY
+                    ? name
                     : name.copy().withStyle(style -> style.withColor(ColorPattern.LIGHT_GRAY.color));
         }
 

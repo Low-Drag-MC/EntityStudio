@@ -2,9 +2,9 @@ package com.lowdragmc.entitystudio.runtime.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
-import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSelector;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
  * <b>A state tree node graph's class defaults</b> — what Unreal keeps on a Blueprint StateTree node's class and its Class
@@ -20,7 +20,8 @@ public class StateTreeNodeGraphSettings {
     public StateTreeNodeTypes.Kind base = StateTreeNodeTypes.Kind.TASK;
 
     /** The picker's name for it, blank for the asset's — Unreal's "Blueprint Display Name". */
-    @Configurable(name = "es.state_tree_node.settings.display_name",
+    @Configurable(
+            name = "es.state_tree_node.settings.display_name",
             tips = "es.state_tree_node.settings.display_name.tips")
     public String displayName = "";
 
@@ -37,7 +38,8 @@ public class StateTreeNodeGraphSettings {
     public boolean hidden;
 
     /** What a node of it says it does when it has no name of its own — Unreal's node base {@code Description}. */
-    @Configurable(name = "es.state_tree_node.settings.description",
+    @Configurable(
+            name = "es.state_tree_node.settings.description",
             tips = "es.state_tree_node.settings.description.tips")
     public String description = "";
 
@@ -51,30 +53,38 @@ public class StateTreeNodeGraphSettings {
     public int iconColor = StateTreeNodeBase.GREY;
 
     /** A task's: Enter and Exit State also on a re-selection that keeps it — Unreal's default, on. */
-    @Configurable(name = "es.state_tree_node.settings.state_change_on_reselect",
+    @Configurable(
+            name = "es.state_tree_node.settings.state_change_on_reselect",
             tips = "es.state_tree_node.settings.state_change_on_reselect.tips")
     public boolean shouldStateChangeOnReselect = true;
 
     /** A task's: ticked only when there are events — no effect once its graph has a Tick entry, as Unreal's. */
-    @Configurable(name = "es.state_tree_node.settings.tick_only_on_events",
+    @Configurable(
+            name = "es.state_tree_node.settings.tick_only_on_events",
             tips = "es.state_tree_node.settings.tick_only_on_events.tips")
     public boolean shouldCallTickOnlyOnEvents;
 
     /** A task's: its bindings copied before every Tick. */
-    @Configurable(name = "es.state_tree_node.settings.copy_on_tick", tips = "es.state_tree_node.settings.copy_on_tick.tips")
+    @Configurable(
+            name = "es.state_tree_node.settings.copy_on_tick",
+            tips = "es.state_tree_node.settings.copy_on_tick.tips")
     public boolean shouldCopyBoundPropertiesOnTick = true;
 
     /** A task's: its bindings copied before Exit State. */
-    @Configurable(name = "es.state_tree_node.settings.copy_on_exit", tips = "es.state_tree_node.settings.copy_on_exit.tips")
+    @Configurable(
+            name = "es.state_tree_node.settings.copy_on_exit",
+            tips = "es.state_tree_node.settings.copy_on_exit.tips")
     public boolean shouldCopyBoundPropertiesOnExitState = true;
 
     /** A task's: whether a node of it counts towards its state's completion, where its own switch has not been changed. */
-    @Configurable(name = "es.state_tree_node.settings.considered_for_completion",
+    @Configurable(
+            name = "es.state_tree_node.settings.considered_for_completion",
             tips = "es.state_tree_node.settings.considered_for_completion.tips")
     public boolean consideredForCompletion = true;
 
     /** A task's: whether a node of it may change that. */
-    @Configurable(name = "es.state_tree_node.settings.can_edit_completion",
+    @Configurable(
+            name = "es.state_tree_node.settings.can_edit_completion",
             tips = "es.state_tree_node.settings.can_edit_completion.tips")
     public boolean canEditConsideredForCompletion = true;
 }

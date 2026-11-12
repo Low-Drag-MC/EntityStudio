@@ -9,15 +9,14 @@ import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.IFieldValueConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A collision name, as a pin of its own type</b> — Unreal's filter pins: a channel ({@code ETraceTypeQuery},
@@ -32,17 +31,17 @@ import java.util.function.Supplier;
 public final class CollisionFilterPins {
 
     /** A channel, by id — searched among the channels, object types and the rest. */
-    public static final TypeHandle CHANNEL = TypeHandleHelpers.customType(String.class, "ES_COLLISION_CHANNEL",
-            "Collision Channel");
+    public static final TypeHandle CHANNEL =
+            TypeHandleHelpers.customType(String.class, "ES_COLLISION_CHANNEL", "Collision Channel");
     /** One object type, by id — searched among the object types. */
-    public static final TypeHandle OBJECT_TYPE = TypeHandleHelpers.customType(String.class, "ES_OBJECT_TYPE",
-            "Object Type");
+    public static final TypeHandle OBJECT_TYPE =
+            TypeHandleHelpers.customType(String.class, "ES_OBJECT_TYPE", "Object Type");
     /** Object types, by id, separated by commas — edited as a tick per object type. */
-    public static final TypeHandle OBJECT_TYPES = TypeHandleHelpers.customType(String.class, "ES_OBJECT_TYPES",
-            "Object Types");
+    public static final TypeHandle OBJECT_TYPES =
+            TypeHandleHelpers.customType(String.class, "ES_OBJECT_TYPES", "Object Types");
     /** A profile, by id — searched among the profiles. */
-    public static final TypeHandle PROFILE = TypeHandleHelpers.customType(String.class, "ES_COLLISION_PROFILE",
-            "Collision Profile");
+    public static final TypeHandle PROFILE =
+            TypeHandleHelpers.customType(String.class, "ES_COLLISION_PROFILE", "Collision Profile");
 
     static {
         for (TypeHandle handle : List.of(CHANNEL, OBJECT_TYPE, OBJECT_TYPES, PROFILE)) {
@@ -50,40 +49,50 @@ public final class CollisionFilterPins {
             TypeHandleHelpers.setCustomDefaultValue(handle, () -> "");
         }
         // Unlabelled, as every inline editor here is: the pin draws its own name beside it
-        TypeHandleHelpers.setCustomConfigurable(CHANNEL, (value, type) -> IConfigurable.create(group ->
-                group.addConfigurator(search(value, CollisionChannels::ids))));
-        TypeHandleHelpers.setCustomConfigurable(OBJECT_TYPE, (value, type) -> IConfigurable.create(group ->
-                group.addConfigurator(search(value, () -> CollisionChannels.ids(CollisionChannels.Kind.OBJECT)))));
-        TypeHandleHelpers.setCustomConfigurable(PROFILE, (value, type) -> IConfigurable.create(group ->
-                group.addConfigurator(search(value, CollisionProfiles::ids))));
-        TypeHandleHelpers.setCustomConfigurable(OBJECT_TYPES, (value, type) -> IConfigurable.create(group -> {
-            for (String id : CollisionChannels.ids(CollisionChannels.Kind.OBJECT)) {
-                group.addConfigurator(new BooleanConfigurator(id, () -> typesOf(value).contains(id), on -> {
-                    Set<String> types = typesOf(value);
-                    if (on) {
-                        types.add(id);
-                    } else {
-                        types.remove(id);
+        TypeHandleHelpers.setCustomConfigurable(
+                CHANNEL,
+                (value, type) ->
+                        IConfigurable.create(group -> group.addConfigurator(search(value, CollisionChannels::ids))));
+        TypeHandleHelpers.setCustomConfigurable(
+                OBJECT_TYPE,
+                (value, type) -> IConfigurable.create(group -> group.addConfigurator(
+                        search(value, () -> CollisionChannels.ids(CollisionChannels.Kind.OBJECT)))));
+        TypeHandleHelpers.setCustomConfigurable(
+                PROFILE,
+                (value, type) ->
+                        IConfigurable.create(group -> group.addConfigurator(search(value, CollisionProfiles::ids))));
+        TypeHandleHelpers.setCustomConfigurable(
+                OBJECT_TYPES,
+                (value, type) -> IConfigurable.create(group -> {
+                    for (String id : CollisionChannels.ids(CollisionChannels.Kind.OBJECT)) {
+                        group.addConfigurator(new BooleanConfigurator(
+                                id,
+                                () -> typesOf(value).contains(id),
+                                on -> {
+                                    Set<String> types = typesOf(value);
+                                    if (on) {
+                                        types.add(id);
+                                    } else {
+                                        types.remove(id);
+                                    }
+                                    value.setValue(String.join(",", types));
+                                },
+                                false,
+                                value.forceUpdate()));
                     }
-                    value.setValue(String.join(",", types));
-                }, false, value.forceUpdate()));
-            }
-        }));
+                }));
     }
 
-    private CollisionFilterPins() {
-    }
+    private CollisionFilterPins() {}
 
     /** Forces the class to load, so the editors are registered before the first graph is drawn. */
-    public static void init() {
-    }
+    public static void init() {}
 
     /**
      * The ids there are, searched by a word — and the value itself, when it names one nothing registers any more, so
      * it is not switched out from under the author. Every registry-named pin's editor ({@link NavigationPins} too).
      */
-    static SearchComponentConfigurator<String> search(IFieldValueConfigurable value,
-                                                              Supplier<List<String>> ids) {
+    static SearchComponentConfigurator<String> search(IFieldValueConfigurable value, Supplier<List<String>> ids) {
         return search(value, ids, null);
     }
 
@@ -91,30 +100,41 @@ public final class CollisionFilterPins {
      * {@link #search(IFieldValueConfigurable, Supplier)}, offering blank first as well when {@code blankKey} names it —
      * a pin whose blank means something, a navigation filter's default — so one picked can be put back.
      */
-    static SearchComponentConfigurator<String> search(IFieldValueConfigurable value, Supplier<List<String>> ids,
-                                                      @Nullable String blankKey) {
+    static SearchComponentConfigurator<String> search(
+            IFieldValueConfigurable value, Supplier<List<String>> ids, @Nullable String blankKey) {
         // asked here, on the render thread, before the search asks on a thread of its own
         List<String> known = List.copyOf(ids.get());
-        String blank = blankKey == null ? "---" : Component.translatable(blankKey).getString();
+        String blank =
+                blankKey == null ? "---" : Component.translatable(blankKey).getString();
         Consumer<String> set = value::setValue;
-        return new SearchComponentConfigurator<>("", () -> valueOf(value), set, "", value.forceUpdate(), (word, results) -> {
-            String needle = word == null ? "" : word.trim().toLowerCase(Locale.ROOT);
-            String current = valueOf(value);
-            if (blankKey != null && (needle.isEmpty() || blank.toLowerCase(Locale.ROOT).contains(needle))) {
-                results.accept("");
-            }
-            if (!current.isEmpty() && !known.contains(current) && current.contains(needle)) {
-                results.accept(current);
-            }
-            for (String id : known) {
-                if (Thread.currentThread().isInterrupted()) {
-                    return;
-                }
-                if (needle.isEmpty() || id.toLowerCase(Locale.ROOT).contains(needle)) {
-                    results.accept(id);
-                }
-            }
-        }, id -> id, UIElementProvider.text(id -> Component.literal(id == null || id.isEmpty() ? blank : id)));
+        return new SearchComponentConfigurator<>(
+                "",
+                () -> valueOf(value),
+                set,
+                "",
+                value.forceUpdate(),
+                (word, results) -> {
+                    String needle = word == null ? "" : word.trim().toLowerCase(Locale.ROOT);
+                    String current = valueOf(value);
+                    if (blankKey != null
+                            && (needle.isEmpty()
+                                    || blank.toLowerCase(Locale.ROOT).contains(needle))) {
+                        results.accept("");
+                    }
+                    if (!current.isEmpty() && !known.contains(current) && current.contains(needle)) {
+                        results.accept(current);
+                    }
+                    for (String id : known) {
+                        if (Thread.currentThread().isInterrupted()) {
+                            return;
+                        }
+                        if (needle.isEmpty() || id.toLowerCase(Locale.ROOT).contains(needle)) {
+                            results.accept(id);
+                        }
+                    }
+                },
+                id -> id,
+                UIElementProvider.text(id -> Component.literal(id == null || id.isEmpty() ? blank : id)));
     }
 
     private static Set<String> typesOf(IFieldValueConfigurable value) {

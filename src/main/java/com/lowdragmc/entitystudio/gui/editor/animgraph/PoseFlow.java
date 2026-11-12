@@ -6,6 +6,5 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph;
  * the edit-time graph; the wire type exists purely for connection validation and styling.
  */
 public final class PoseFlow {
-    private PoseFlow() {
-    }
+    private PoseFlow() {}
 }

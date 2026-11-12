@@ -2,12 +2,12 @@ package com.lowdragmc.entitystudio.client.runtime;
 
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
 
 /**
  * Draws a studio entity — which means walking the prefabs attached to it and letting every renderer
@@ -37,12 +37,17 @@ public class StudioEntityRenderer<T extends Entity & IESEntity> extends EntityRe
 
     @Override
     public ResourceLocation getTextureLocation(T entity) {
-        return MissingTextureAtlasSprite.getLocation();   // materials carry their own textures
+        return MissingTextureAtlasSprite.getLocation(); // materials carry their own textures
     }
 
     @Override
-    public void render(T entity, float entityYaw, float partialTicks, PoseStack poseStack,
-                       MultiBufferSource bufferSource, int packedLight) {
+    public void render(
+            T entity,
+            float entityYaw,
+            float partialTicks,
+            PoseStack poseStack,
+            MultiBufferSource bufferSource,
+            int packedLight) {
         poseStack.pushPose();
         // ⚠️⚠️ The correction offset used to be applied HERE, and that was the bug: it made a
         // smoothing mechanism that every driven body needs into something one entity type had. A

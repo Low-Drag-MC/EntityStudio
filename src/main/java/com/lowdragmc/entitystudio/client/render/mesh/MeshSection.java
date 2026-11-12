@@ -15,8 +15,14 @@ package com.lowdragmc.entitystudio.client.render.mesh;
  *                   rigged model routinely carries a prop submesh with no weights, and a pass that
  *                   assumed otherwise would move it by whatever happened to be in joint 0
  */
-public record MeshSection(int index, int materialSlot, int baseVertex, int vertexCount,
-                          int indexOffset, int indexCount, boolean skinned) {
+public record MeshSection(
+        int index,
+        int materialSlot,
+        int baseVertex,
+        int vertexCount,
+        int indexOffset,
+        int indexCount,
+        boolean skinned) {
 
     /** Where this section's indices start, in bytes — what {@code glDrawElements} wants. */
     public long indexByteOffset() {

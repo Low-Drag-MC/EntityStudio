@@ -45,8 +45,7 @@ public final class NavAreaGameTest {
     private static final String WADE_ID = "entitystudio:gametest_wade";
     private static final String MIRE_ID = "entitystudio:gametest_mire";
 
-    private NavAreaGameTest() {
-    }
+    private NavAreaGameTest() {}
 
     /** What a body needs to cross the mire. */
     private static NavCapability wade() {
@@ -55,7 +54,8 @@ public final class NavAreaGameTest {
 
     /** Five times the time to cross, for a body that wades at all. */
     private static NavArea mire() {
-        return NavAreas.register(NavArea.builder(MIRE_ID).cost(5f).priority(30).requires(wade()).color(0x8040A0));
+        return NavAreas.register(
+                NavArea.builder(MIRE_ID).cost(5f).priority(30).requires(wade()).color(0x8040A0));
     }
 
     private static Vec3 at(GameTestHelper helper, double x, double y, double z) {
@@ -91,8 +91,8 @@ public final class NavAreaGameTest {
         // a second run in the same game finds it registered, and the table already read its tag
         boolean late = NavAreas.byId(MIRE_ID) == null;
         NavArea mire = mire();
-        NavAgent wader = NavAgent.HUMANOID.withCapabilities(NavAgent.HUMANOID.capabilities()
-                | NavCapabilities.bits(wade()));
+        NavAgent wader =
+                NavAgent.HUMANOID.withCapabilities(NavAgent.HUMANOID.capabilities() | NavCapabilities.bits(wade()));
         NavigationSystem system = NavigationSystem.of(level);
         Vec3 centre = at(helper, 16, 4, 16);
         long deadline = level.getGameTime() + 880;
@@ -104,11 +104,16 @@ public final class NavAreaGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "still building"))
                 .thenExecute(() -> {
-                    helper.assertTrue(NavBlockTable.tagOf(mire).location().toString()
-                            .equals("entitystudio:nav_area/gametest_mire"), "the area's tag: " + NavBlockTable.tagOf(mire));
+                    helper.assertTrue(
+                            NavBlockTable.tagOf(mire)
+                                    .location()
+                                    .toString()
+                                    .equals("entitystudio:nav_area/gametest_mire"),
+                            "the area's tag: " + NavBlockTable.tagOf(mire));
                     if (late) {
                         long before = cell(helper, system, strip);
-                        helper.assertTrue(before != 0L && NavCell.area(before) == NavAreas.DEFAULT.index(),
+                        helper.assertTrue(
+                                before != 0L && NavCell.area(before) == NavAreas.DEFAULT.index(),
                                 "registered after the block table was built: its tag is not read yet");
                     }
                     NavBlockTable.rebuild();
@@ -116,38 +121,54 @@ public final class NavAreaGameTest {
                 .thenWaitUntil(() -> {
                     helper.assertTrue(system.isSettled(), "rebuilding after the block table");
                     long onMire = cell(helper, system, strip);
-                    helper.assertTrue(onMire != 0L && NavCell.area(onMire) == mire.index(),
-                            "standing on the tagged block is the mire, the table built again: " + (onMire == 0L
-                                    ? "no cell" : NavAreas.byIndex(NavCell.area(onMire)).id()));
+                    helper.assertTrue(
+                            onMire != 0L && NavCell.area(onMire) == mire.index(),
+                            "standing on the tagged block is the mire, the table built again: "
+                                    + (onMire == 0L
+                                            ? "no cell"
+                                            : NavAreas.byIndex(NavCell.area(onMire))
+                                                    .id()));
                 })
                 .thenExecute(() -> {
                     long beside = cell(helper, system, new BlockPos(14, 2, 16));
-                    helper.assertTrue(beside != 0L && NavCell.area(beside) == NavAreas.DEFAULT.index(),
+                    helper.assertTrue(
+                            beside != 0L && NavCell.area(beside) == NavAreas.DEFAULT.index(),
                             "the ground beside it is not: an area given to a block is where a body stands on it");
 
-                    NavQueryFilter free = NavQueryFilter.defaults().toBuilder().cost(mire, 1f).build();
-                    NavPathfinder.Result stuck = system.findPathSync(NavPathQuery.of(NavAgent.HUMANOID, west.x, west.y,
-                            west.z, east.x, east.y, east.z).withFilter(free));
-                    helper.assertTrue(stuck.status() == NavPathfinder.Status.PARTIAL,
+                    NavQueryFilter free =
+                            NavQueryFilter.defaults().toBuilder().cost(mire, 1f).build();
+                    NavPathfinder.Result stuck = system.findPathSync(
+                            NavPathQuery.of(NavAgent.HUMANOID, west.x, west.y, west.z, east.x, east.y, east.z)
+                                    .withFilter(free));
+                    helper.assertTrue(
+                            stuck.status() == NavPathfinder.Status.PARTIAL,
                             "a body that cannot wade stays this side, even with a filter that makes it free: "
                                     + stuck.status());
 
-                    NavPathfinder.Result waded = system.findPathSync(NavPathQuery.of(wader, west.x, west.y, west.z,
-                            east.x, east.y, east.z));
-                    helper.assertTrue(waded.status() == NavPathfinder.Status.SUCCESS,
+                    NavPathfinder.Result waded =
+                            system.findPathSync(NavPathQuery.of(wader, west.x, west.y, west.z, east.x, east.y, east.z));
+                    helper.assertTrue(
+                            waded.status() == NavPathfinder.Status.SUCCESS,
                             "a body that wades crosses: " + waded.status());
-                    NavPathfinder.Result cheap = system.findPathSync(NavPathQuery.of(wader, west.x, west.y, west.z,
-                            east.x, east.y, east.z).withFilter(free));
-                    helper.assertTrue(cheap.status() == NavPathfinder.Status.SUCCESS, "and with it free: " + cheap.status());
+                    NavPathfinder.Result cheap =
+                            system.findPathSync(NavPathQuery.of(wader, west.x, west.y, west.z, east.x, east.y, east.z)
+                                    .withFilter(free));
+                    helper.assertTrue(
+                            cheap.status() == NavPathfinder.Status.SUCCESS, "and with it free: " + cheap.status());
                     float block = 20f / wader.walkSpeed();
-                    helper.assertTrue(waded.path().cost() > cheap.path().cost() + 3.5f * block,
-                            "the mire's own cost is paid, four blocks' time more: " + waded.path().cost() + " against "
+                    helper.assertTrue(
+                            waded.path().cost() > cheap.path().cost() + 3.5f * block,
+                            "the mire's own cost is paid, four blocks' time more: "
+                                    + waded.path().cost() + " against "
                                     + cheap.path().cost());
 
-                    NavQueryFilter kept = NavQueryFilter.defaults().toBuilder().exclude(mire).build();
-                    NavPathfinder.Result out = system.findPathSync(NavPathQuery.of(wader, west.x, west.y, west.z,
-                            east.x, east.y, east.z).withFilter(kept));
-                    helper.assertTrue(out.status() == NavPathfinder.Status.PARTIAL,
+                    NavQueryFilter kept =
+                            NavQueryFilter.defaults().toBuilder().exclude(mire).build();
+                    NavPathfinder.Result out =
+                            system.findPathSync(NavPathQuery.of(wader, west.x, west.y, west.z, east.x, east.y, east.z)
+                                    .withFilter(kept));
+                    helper.assertTrue(
+                            out.status() == NavPathfinder.Status.PARTIAL,
                             "and a filter that excludes it keeps even a wader out: " + out.status());
                     system.removeInvoker(invoker);
                 })
@@ -163,29 +184,42 @@ public final class NavAreaGameTest {
     public static void aBodysCapabilitiesAreSavedById(GameTestHelper helper) {
         NavCapability wade = wade();
         NavMoverComponent mover = new NavMoverComponent();
-        helper.assertTrue(mover.hasCapability(NavCapabilities.PASS_DOORS) && mover.hasCapability(NavCapabilities.SWIM)
-                        && mover.hasCapability(NavCapabilities.CLIMB) && !mover.hasCapability(NavCapabilities.OPEN_DOORS)
+        helper.assertTrue(
+                mover.hasCapability(NavCapabilities.PASS_DOORS)
+                        && mover.hasCapability(NavCapabilities.SWIM)
+                        && mover.hasCapability(NavCapabilities.CLIMB)
+                        && !mover.hasCapability(NavCapabilities.OPEN_DOORS)
                         && !mover.hasCapability(wade),
                 "vanilla's ground navigation by default: passes doors, swims, climbs, opens nothing");
         mover.setCapability(wade, true);
         mover.setCapability(NavCapabilities.SWIM, false);
-        helper.assertTrue(mover.capabilities() == NavCapabilities.bits(NavCapabilities.PASS_DOORS,
-                NavCapabilities.CLIMB, wade), "its bits are what is ticked: " + Integer.toBinaryString(mover.capabilities()));
+        helper.assertTrue(
+                mover.capabilities() == NavCapabilities.bits(NavCapabilities.PASS_DOORS, NavCapabilities.CLIMB, wade),
+                "its bits are what is ticked: " + Integer.toBinaryString(mover.capabilities()));
 
         CompoundTag saved = mover.serialize();
         helper.assertTrue(saved.contains("capabilities", Tag.TAG_LIST), "saved as a list: " + saved);
         ListTag ids = saved.getList("capabilities", Tag.TAG_STRING);
-        helper.assertTrue(ids.contains(StringTag.valueOf(wade.id())) && !ids.contains(StringTag.valueOf(
-                NavCapabilities.SWIM.id())), "by id: " + ids);
+        helper.assertTrue(
+                ids.contains(StringTag.valueOf(wade.id()))
+                        && !ids.contains(StringTag.valueOf(NavCapabilities.SWIM.id())),
+                "by id: " + ids);
         ids.add(StringTag.valueOf("othermod:wings"));
         NavMoverComponent loaded = new NavMoverComponent();
         loaded.deserialize(saved);
-        helper.assertTrue(loaded.hasCapability(wade) && !loaded.hasCapability(NavCapabilities.SWIM)
-                && loaded.hasCapability(NavCapabilities.CLIMB), "read back as ticked");
-        helper.assertTrue(loaded.capabilities() == mover.capabilities(),
+        helper.assertTrue(
+                loaded.hasCapability(wade)
+                        && !loaded.hasCapability(NavCapabilities.SWIM)
+                        && loaded.hasCapability(NavCapabilities.CLIMB),
+                "read back as ticked");
+        helper.assertTrue(
+                loaded.capabilities() == mover.capabilities(),
                 "an id nothing registered gives nothing: " + Integer.toBinaryString(loaded.capabilities()));
-        helper.assertTrue(loaded.serialize().getList("capabilities", Tag.TAG_STRING)
-                .contains(StringTag.valueOf("othermod:wings")), "and is kept, not dropped");
+        helper.assertTrue(
+                loaded.serialize()
+                        .getList("capabilities", Tag.TAG_STRING)
+                        .contains(StringTag.valueOf("othermod:wings")),
+                "and is kept, not dropped");
 
         ESObject body = new ESObject("Body");
         body.addComponent(loaded);

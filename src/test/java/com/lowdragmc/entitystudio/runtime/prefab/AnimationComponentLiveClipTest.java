@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
@@ -11,11 +16,6 @@ import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
  * {@code AnimationComponent.setLiveClip} — how a clip that is being edited, and therefore has no
@@ -32,14 +32,21 @@ class AnimationComponentLiveClipTest {
     private static Skeleton oneJoint() {
         LocalPose bind = new LocalPose(1);
         bind.setTranslation(0, BIND_X, 0f, 0f);
-        return new Skeleton(new Joint[]{new Joint("Root", -1)}, bind);
+        return new Skeleton(new Joint[] {new Joint("Root", -1)}, bind);
     }
 
     private static Clip clipAt(float x) {
-        return new Clip("c", 1f, false,
-                new Track[]{new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                        new float[]{0f, 1f}, new float[]{x, 0, 0, x, 0, 0})},
-                Clip.NO_NOTIFIES, null);
+        return new Clip(
+                "c",
+                1f,
+                false,
+                new Track[] {
+                    new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                        x, 0, 0, x, 0, 0
+                    })
+                },
+                Clip.NO_NOTIFIES,
+                null);
     }
 
     /** Component wired into a one-object tree whose context resolves exactly one skeleton. */
@@ -87,7 +94,10 @@ class AnimationComponentLiveClipTest {
         doc.setKeyValue(channel, channel.key(0), 0, 4f);
         component.setTime(0f);
 
-        assertEquals(4f, posedX(component), EPS,
+        assertEquals(
+                4f,
+                posedX(component),
+                EPS,
                 "applyPose does not resolve; a document changes between two scrubs and an asset cannot");
     }
 
@@ -107,7 +117,10 @@ class AnimationComponentLiveClipTest {
         doc.removeChannel(doc.channel("Root", TrackPath.TRANSLATION));
         component.setTime(0f);
 
-        assertEquals(BIND_X, posedX(component), EPS,
+        assertEquals(
+                BIND_X,
+                posedX(component),
+                EPS,
                 "the joint must fall back to the bind pose, not freeze at the deleted channel's value");
     }
 
@@ -115,7 +128,7 @@ class AnimationComponentLiveClipTest {
     void aLiveClipOutranksTheAssetReference() {
         AnimationComponent component = mounted(clipAt(2f));
         component.setClipName("asset");
-        component.clip();   // the asset path is lazy; updateFrame is what asks in production
+        component.clip(); // the asset path is lazy; updateFrame is what asks in production
         component.setTime(0f);
         assertEquals(2f, posedX(component), EPS);
 

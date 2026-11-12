@@ -1,16 +1,15 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The Outliner's rules</b> ({@link StateTreeEditorOutline}) — Unreal's {@code SCompactTreeView} search
@@ -19,10 +18,16 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 class StateTreeEditorOutlineTest {
 
     /** Root ▸ Chase ▸ (Sprint, Walk), Idle ▸ Nap; Second ▸ Patrol. */
-    private record Tree(StateTreeEditorData data, StateTreeEditorState root, StateTreeEditorState chase,
-                        StateTreeEditorState sprint, StateTreeEditorState walk, StateTreeEditorState idle,
-                        StateTreeEditorState nap, StateTreeEditorState second, StateTreeEditorState patrol) {
-    }
+    private record Tree(
+            StateTreeEditorData data,
+            StateTreeEditorState root,
+            StateTreeEditorState chase,
+            StateTreeEditorState sprint,
+            StateTreeEditorState walk,
+            StateTreeEditorState idle,
+            StateTreeEditorState nap,
+            StateTreeEditorState second,
+            StateTreeEditorState patrol) {}
 
     private static Tree tree() {
         StateTreeEditorData data = new StateTreeEditorData();
@@ -49,10 +54,14 @@ class StateTreeEditorOutlineTest {
     void aSearchKeepsTheStatesWithAnyWordWithTheirSubtreesAndTheStatesAboveThem() {
         Tree t = tree();
         assertNull(StateTreeEditorOutline.search(t.data(), "   "), "no words: nothing filtered");
-        assertEquals(ids(t.root(), t.chase(), t.sprint(), t.walk()), StateTreeEditorOutline.search(t.data(), "CHASE"),
+        assertEquals(
+                ids(t.root(), t.chase(), t.sprint(), t.walk()),
+                StateTreeEditorOutline.search(t.data(), "CHASE"),
                 "case not minded; a match keeps all under it and all above it");
-        assertEquals(ids(t.root(), t.idle(), t.nap(), t.second(), t.patrol()),
-                StateTreeEditorOutline.search(t.data(), " nap   trol "), "any of the words, a part of a name");
+        assertEquals(
+                ids(t.root(), t.idle(), t.nap(), t.second(), t.patrol()),
+                StateTreeEditorOutline.search(t.data(), " nap   trol "),
+                "any of the words, a part of a name");
         assertEquals(Set.of(), StateTreeEditorOutline.search(t.data(), "zzz"));
     }
 
@@ -61,8 +70,8 @@ class StateTreeEditorOutlineTest {
         Tree t = tree();
         t.chase().addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, t.idle());
         t.chase().addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, t.chase());
-        StateTreeEditorTransition off = t.idle().addTransition(TransitionTrigger.ON_STATE_COMPLETED,
-                TransitionType.GOTO_STATE, t.chase());
+        StateTreeEditorTransition off =
+                t.idle().addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, t.chase());
         off.transitionEnabled = false;
         t.patrol().type = StateType.LINKED;
         t.patrol().linkedSubtree.id = t.chase().id;
@@ -72,7 +81,9 @@ class StateTreeEditorOutlineTest {
         t.nap().addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, t.chase());
 
         StateTreeEditorOutline.Links chase = StateTreeEditorOutline.links(t.data(), List.of(t.chase().id));
-        assertEquals(ids(t.idle(), t.patrol(), t.nap()), chase.in(),
+        assertEquals(
+                ids(t.idle(), t.patrol(), t.nap()),
+                chase.in(),
                 "a transition into it — a switched-off one too — or a linked state onto it; not its own");
         assertEquals(ids(t.idle(), t.chase()), chase.out(), "every transition's target, its own included");
 

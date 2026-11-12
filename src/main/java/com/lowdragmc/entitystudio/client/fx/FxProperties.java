@@ -29,13 +29,11 @@ public final class FxProperties {
     /** Its local scale — Photon's {@code ScalePropertyType}. */
     public static final String SCALE = TRANSFORM_PREFIX + "scale";
 
-    private FxProperties() {
-    }
+    private FxProperties() {}
 
     /** The slot path behind a {@code config.} property, or {@code ""} for anything else. */
     public static String slotPath(String property) {
-        return property != null && property.startsWith(CONFIG_PREFIX)
-                ? property.substring(CONFIG_PREFIX.length()) : "";
+        return property != null && property.startsWith(CONFIG_PREFIX) ? property.substring(CONFIG_PREFIX.length()) : "";
     }
 
     /**

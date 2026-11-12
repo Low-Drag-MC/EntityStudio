@@ -1,17 +1,16 @@
 package com.lowdragmc.entitystudio.core.physics;
 
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * <b>Left and right</b> (doc 56 §17.14, 2e-3): which bone is across the model from which, and a body, a joint or a part of one
@@ -30,18 +29,27 @@ import java.util.regex.Pattern;
  */
 public final class Mirror {
 
-    private Mirror() {
-    }
+    private Mirror() {}
 
     // ------------------------------------------------------------------ names: UE's table, in its order
 
     private static final String[][] PREFIXES = {{"r_", "l_"}, {"l_", "r_"}, {"R_", "L_"}, {"L_", "R_"}};
     private static final String[][] SUFFIXES = {{"_l", "_r"}, {"_r", "_l"}, {"_R", "_L"}, {"_L", "_R"}};
-    private static final String[][] WORDS = {{"right", "left"}, {"left", "right"}, {"Right", "Left"}, {"Left", "Right"}};
-    private static final String[][] INFIXES = {{"_l_", "_r_"}, {"_r_", "_l_"}, {"_L_", "_R_"}, {"_R_", "_L_"},
-            {"_left_", "_right_"}, {"_right_", "_left_"}, {"_Left_", "_Right_"}, {"_Right_", "_Left_"}};
+    private static final String[][] WORDS = {{"right", "left"}, {"left", "right"}, {"Right", "Left"}, {"Left", "Right"}
+    };
+    private static final String[][] INFIXES = {
+        {"_l_", "_r_"},
+        {"_r_", "_l_"},
+        {"_L_", "_R_"},
+        {"_R_", "_L_"},
+        {"_left_", "_right_"},
+        {"_right_", "_left_"},
+        {"_Left_", "_Right_"},
+        {"_Right_", "_Left_"}
+    };
     /** UE's last rule: these are their own other side */
-    private static final Pattern MIDDLE = Pattern.compile("^(?:[sS]pine|[rR]oot|[pP]elvis|[nN]eck|[hH]ead|ik_hand_gun)");
+    private static final Pattern MIDDLE =
+            Pattern.compile("^(?:[sS]pine|[rR]oot|[pP]elvis|[nN]eck|[hH]ead|ik_hand_gun)");
 
     /** The name across from {@code name} by UE's rules — itself for one of the middle — or null when no rule matches. */
     @Nullable
@@ -313,12 +321,15 @@ public final class Mirror {
 
     public static EnumSet<JointPart> changed(PhysicsConstraint before, PhysicsConstraint after) {
         EnumSet<JointPart> parts = EnumSet.noneOf(JointPart.class);
-        if (!before.parentBone.equals(after.parentBone) || !before.childPosition.equals(after.childPosition)
-                || !before.childRotation.equals(after.childRotation) || !before.parentPosition.equals(after.parentPosition)
+        if (!before.parentBone.equals(after.parentBone)
+                || !before.childPosition.equals(after.childPosition)
+                || !before.childRotation.equals(after.childRotation)
+                || !before.parentPosition.equals(after.parentPosition)
                 || !before.parentRotation.equals(after.parentRotation)) {
             parts.add(JointPart.FRAMES);
         }
-        if (!before.profile.equals(after.profile) || !before.profiles.equals(after.profiles)
+        if (!before.profile.equals(after.profile)
+                || !before.profiles.equals(after.profiles)
                 || before.scaleLinearLimits != after.scaleLinearLimits) {
             parts.add(JointPart.SETTINGS);
         }
@@ -397,8 +408,8 @@ public final class Mirror {
      * whichever its parent is — one way round or the other ({@link #turned}, asked before either part changes {@code to});
      * false when a bone is not in the rig. A generated joint keeps it as edited by hand.
      */
-    public static boolean across(JointPart part, PhysicsConstraint from, PhysicsConstraint to, Opposites opposites,
-                                 boolean turned) {
+    public static boolean across(
+            JointPart part, PhysicsConstraint from, PhysicsConstraint to, Opposites opposites, boolean turned) {
         PhysicsConstraint before = to.copy();
         if (part == JointPart.SETTINGS) {
             across(from.profile, to.profile, turned);
@@ -410,8 +421,10 @@ public final class Mirror {
                 to.profiles.put(name, made);
             });
         } else {
-            Matrix4f fromChild = opposites.modelFromBone(from.childBone), toChild = opposites.modelFromBone(to.childBone);
-            Matrix4f fromParent = opposites.modelFromBone(from.parentBone), toParent = opposites.modelFromBone(to.parentBone);
+            Matrix4f fromChild = opposites.modelFromBone(from.childBone),
+                    toChild = opposites.modelFromBone(to.childBone);
+            Matrix4f fromParent = opposites.modelFromBone(from.parentBone),
+                    toParent = opposites.modelFromBone(to.parentBone);
             if (fromChild == null || toChild == null || fromParent == null || toParent == null) {
                 return false;
             }

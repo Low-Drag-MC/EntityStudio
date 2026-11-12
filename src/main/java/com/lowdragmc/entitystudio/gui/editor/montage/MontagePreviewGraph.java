@@ -29,8 +29,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class MontagePreviewGraph {
 
-    private MontagePreviewGraph() {
-    }
+    private MontagePreviewGraph() {}
 
     /** A blueprint playing whatever the montage player puts into {@code slot}. */
     public static AnimBlueprintSource source(String slot) {

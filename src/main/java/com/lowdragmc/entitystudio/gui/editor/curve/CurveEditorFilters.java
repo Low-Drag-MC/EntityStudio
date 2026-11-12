@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -26,8 +25,7 @@ public final class CurveEditorFilters {
     /** Unreal's {@code FFrameTime::MaxSubframe}. */
     private static final float MAX_SUBFRAME = 0.99999994f;
 
-    private CurveEditorFilters() {
-    }
+    private CurveEditorFilters() {}
 
     /** Unreal's {@code UCurveEditorBakeFilter}'s settings, in seconds. */
     public static final class BakeSettings {
@@ -35,6 +33,7 @@ public final class CurveEditorFilters {
         public float bakeIntervalInSeconds = 0.1f;
         /** "When enabled, CustomRange will be used for the bake region. Otherwise the selected keys will be used." */
         public boolean customRangeOverride;
+
         public float customRangeMinInSeconds = 0.0f;
         public float customRangeMaxInSeconds = 1.0f;
     }
@@ -167,8 +166,8 @@ public final class CurveEditorFilters {
         double interval = settings.bakeIntervalInSeconds;
         int keyIndex = deleteFirstKey ? 0 : 1;
         int numKeysToAdd = roundToInt((sampleMaxKey - sampleMinKey) / interval) + 1;
-        CurveEditorModel.InterpolationMode modes = model.getInterpolationMode(minKey, RichCurveInterpMode.CUBIC,
-                RichCurveTangentMode.SMART_AUTO);
+        CurveEditorModel.InterpolationMode modes =
+                model.getInterpolationMode(minKey, RichCurveInterpMode.CUBIC, RichCurveTangentMode.SMART_AUTO);
         List<float[]> positions = new ArrayList<>();
         List<CurveEditorModel.KeyAttributes> attributes = new ArrayList<>();
         for (; keyIndex < numKeysToAdd; ++keyIndex) {
@@ -176,8 +175,10 @@ public final class CurveEditorFilters {
             if (newTime > sampleMaxKey) {
                 break;
             }
-            positions.add(new float[]{(float) newTime, curve.eval((float) newTime)});
-            attributes.add(new CurveEditorModel.KeyAttributes().interp(modes.interpMode()).tangentMode(modes.tangentMode()));
+            positions.add(new float[] {(float) newTime, curve.eval((float) newTime)});
+            attributes.add(new CurveEditorModel.KeyAttributes()
+                    .interp(modes.interpMode())
+                    .tangentMode(modes.tangentMode()));
         }
         List<RichCurveKey> out = new ArrayList<>();
         if (!deleteFirstKey && !inRange.isEmpty()) {
@@ -203,7 +204,8 @@ public final class CurveEditorFilters {
      * of it at its time — only among automatic keys — or, sampling at the sample rate, everywhere between them. The keys of
      * {@code keySet} still there are returned.
      */
-    public static List<RichCurveKey> simplify(CurveEditorModel model, List<RichCurveKey> keySet, SimplifySettings settings) {
+    public static List<RichCurveKey> simplify(
+            CurveEditorModel model, List<RichCurveKey> keySet, SimplifySettings settings) {
         RichCurve curve = model.curve();
         double minKey = Double.MAX_VALUE;
         double maxKey = -Double.MAX_VALUE;
@@ -236,7 +238,8 @@ public final class CurveEditorFilters {
                 double toRemoveKeyTime = test.time;
                 while (frame.lessOrEqual(end)) {
                     double sampleSeconds = asSeconds(frame, settings.sampleRate);
-                    float withoutKey = evalForTwoKeys(kept, keptAttributes, next, nextAttributes, (float) sampleSeconds);
+                    float withoutKey =
+                            evalForTwoKeys(kept, keptAttributes, next, nextAttributes, (float) sampleSeconds);
                     float withKey = sampleSeconds <= toRemoveKeyTime
                             ? evalForTwoKeys(kept, keptAttributes, test, testAttributes, (float) sampleSeconds)
                             : evalForTwoKeys(test, testAttributes, next, nextAttributes, (float) sampleSeconds);
@@ -248,7 +251,8 @@ public final class CurveEditorFilters {
                 }
             } else {
                 keepKey = true;
-                if (isNonUserTangentKey(keptAttributes) && isNonUserTangentKey(testAttributes)
+                if (isNonUserTangentKey(keptAttributes)
+                        && isNonUserTangentKey(testAttributes)
                         && isNonUserTangentKey(nextAttributes)) {
                     float withoutKey = evalForTwoKeys(kept, keptAttributes, next, nextAttributes, test.time);
                     keepKey = Math.abs(withoutKey - test.value) > settings.tolerance;
@@ -293,7 +297,7 @@ public final class CurveEditorFilters {
         for (Map.Entry<Integer, RichCurveKey> entry : closest.entrySet()) {
             float time = (float) (entry.getKey() / fps);
             moved.add(entry.getValue());
-            positions.add(new float[]{time, curve.eval(time)});
+            positions.add(new float[] {time, curve.eval(time)});
         }
         List<RichCurveKey> removed = new ArrayList<>();
         for (RichCurveKey key : keys) {
@@ -316,8 +320,8 @@ public final class CurveEditorFilters {
      * the range keeps its end (Unreal's sum can stop a sample short); a kept key in the last step, or in a range under two
      * steps, is kept (Unreal drops it); a range of one instant is left alone (Unreal reads past its one sample).
      */
-    public static List<RichCurveKey> smartReduce(CurveEditorModel model, List<RichCurveKey> keySet,
-                                                 SmartReduceSettings settings) {
+    public static List<RichCurveKey> smartReduce(
+            CurveEditorModel model, List<RichCurveKey> keySet, SmartReduceSettings settings) {
         RichCurve curve = model.curve();
         if (keySet.isEmpty() || !(settings.sampleRate > 0) || !Double.isFinite(settings.sampleRate)) {
             return List.of();
@@ -362,7 +366,8 @@ public final class CurveEditorFilters {
             sampledMax = Math.max(sampledMax, samples[i]);
         }
 
-        // the keys with tangents of their own, by time (one per time, the last read winning, as Unreal's sorted map keeps them)
+        // the keys with tangents of their own, by time (one per time, the last read winning, as Unreal's sorted map
+        // keeps them)
         TreeMap<Double, Integer> kept = new TreeMap<>();
         List<CurveEditorModel.KeyAttributes> keyAttributes = new ArrayList<>(keys.size());
         boolean keptFirstKey = false;
@@ -379,18 +384,19 @@ public final class CurveEditorFilters {
         List<float[]> keptPositions = new ArrayList<>(kept.size());
         List<CurveEditorModel.KeyAttributes> keptAttributes = new ArrayList<>(kept.size());
         for (int index : kept.values()) {
-            keptPositions.add(new float[]{keys.get(index).time, keys.get(index).value});
+            keptPositions.add(new float[] {keys.get(index).time, keys.get(index).value});
             keptAttributes.add(keyAttributes.get(index));
         }
 
         double[] velocities = difference(samples);
         model.removeKeys(keys, 0.0f);
         CurveEditorModel.KeyAttributes smartAuto = new CurveEditorModel.KeyAttributes()
-                .interp(RichCurveInterpMode.CUBIC).tangentMode(RichCurveTangentMode.SMART_AUTO);
+                .interp(RichCurveInterpMode.CUBIC)
+                .tangentMode(RichCurveTangentMode.SMART_AUTO);
         List<float[]> newPositions = new ArrayList<>();
         List<CurveEditorModel.KeyAttributes> newAttributes = new ArrayList<>();
         if (!keptFirstKey) {
-            newPositions.add(new float[]{(float) times[0], (float) samples[0]});
+            newPositions.add(new float[] {(float) times[0], (float) samples[0]});
             newAttributes.add(smartAuto);
         }
         int keptIndex = 0;
@@ -399,15 +405,18 @@ public final class CurveEditorFilters {
         int last = times.length - 1;
         for (int index = 1; index < last; ++index) {
             boolean keyWasAdded = false;
-            while (keptIndex < keptPositions.size() && keptPositions.get(keptIndex)[0] <= times[index] + DOUBLE_SMALL_NUMBER) {
+            while (keptIndex < keptPositions.size()
+                    && keptPositions.get(keptIndex)[0] <= times[index] + DOUBLE_SMALL_NUMBER) {
                 newPositions.add(keptPositions.get(keptIndex));
                 newAttributes.add(keptAttributes.get(keptIndex));
                 keyWasAdded |= Math.abs(keptPositions.get(keptIndex)[0] - times[index]) <= DOUBLE_SMALL_NUMBER;
                 ++keptIndex;
             }
             double sign = Math.signum(velocities[index]);
-            if (!keyWasAdded && sign != previousSign && Math.abs(samples[index] - previousSample) > DOUBLE_SMALL_NUMBER) {
-                newPositions.add(new float[]{(float) times[index], (float) samples[index]});
+            if (!keyWasAdded
+                    && sign != previousSign
+                    && Math.abs(samples[index] - previousSample) > DOUBLE_SMALL_NUMBER) {
+                newPositions.add(new float[] {(float) times[index], (float) samples[index]});
                 newAttributes.add(smartAuto);
             }
             previousSign = sign;
@@ -422,7 +431,7 @@ public final class CurveEditorFilters {
             newPositions.add(keptPositions.getLast());
             newAttributes.add(keptAttributes.getLast());
         } else {
-            newPositions.add(new float[]{(float) times[last], (float) samples[last]});
+            newPositions.add(new float[] {(float) times[last], (float) samples[last]});
             newAttributes.add(smartAuto);
         }
 
@@ -430,10 +439,18 @@ public final class CurveEditorFilters {
         addOnce(out, model.addKeys(newPositions, newAttributes));
         double tolerance = (float) (settings.tolerancePercentage / 100.0 * (sampledMax - sampledMin));
         for (int index = 0; index < newPositions.size() - 1; ++index) {
-            bisect(model, times, samples, tolerance, smartAuto, nearestSample(times, newPositions.get(index)[0]),
-                    nearestSample(times, newPositions.get(index + 1)[0]), out);
+            bisect(
+                    model,
+                    times,
+                    samples,
+                    tolerance,
+                    smartAuto,
+                    nearestSample(times, newPositions.get(index)[0]),
+                    nearestSample(times, newPositions.get(index + 1)[0]),
+                    out);
         }
-        if (settings.deleteStaticChannels && curve.numKeys() == 2
+        if (settings.deleteStaticChannels
+                && curve.numKeys() == 2
                 && Math.abs(curve.key(0).value - curve.key(1).value) <= KINDA_SMALL_NUMBER) {
             List<RichCurveKey> both = List.copyOf(curve.keys());
             model.removeKeys(both, both.getFirst().time);
@@ -444,12 +461,15 @@ public final class CurveEditorFilters {
 
     /** Unreal's {@code UE_KINDA_SMALL_NUMBER} and {@code UE_DOUBLE_SMALL_NUMBER}. */
     private static final float KINDA_SMALL_NUMBER = 1e-4f;
+
     private static final double DOUBLE_SMALL_NUMBER = 1e-8;
 
     /** Unreal's {@code IsUserSpecifiedTangentKey}: cubic, with a tangent mode that is not Auto or Smart Auto. */
     private static boolean isUserSpecifiedTangentKey(CurveEditorModel.KeyAttributes attributes) {
-        return attributes.tangentMode != null && attributes.interpMode == RichCurveInterpMode.CUBIC
-                && attributes.tangentMode != RichCurveTangentMode.AUTO && attributes.tangentMode != RichCurveTangentMode.SMART_AUTO;
+        return attributes.tangentMode != null
+                && attributes.interpMode == RichCurveInterpMode.CUBIC
+                && attributes.tangentMode != RichCurveTangentMode.AUTO
+                && attributes.tangentMode != RichCurveTangentMode.SMART_AUTO;
     }
 
     /** Unreal's {@code Difference}: each sample's step to the next, the last repeating the one before. */
@@ -482,14 +502,24 @@ public final class CurveEditorFilters {
      * Unreal's {@code Bisect}: the sample halfway between two, keyed at its sampled value when the curve as it now stands strays
      * from it by more than the tolerance; then each half the same.
      */
-    private static void bisect(CurveEditorModel model, double[] times, double[] samples, double tolerance,
-                               CurveEditorModel.KeyAttributes attributes, int start, int end, List<RichCurveKey> added) {
+    private static void bisect(
+            CurveEditorModel model,
+            double[] times,
+            double[] samples,
+            double tolerance,
+            CurveEditorModel.KeyAttributes attributes,
+            int start,
+            int end,
+            List<RichCurveKey> added) {
         if (end > start + 1) {
             int evalIndex = (int) ((double) (end + start) * 0.5);
             double curveValue = model.curve().eval((float) times[evalIndex]);
             if (Math.abs(curveValue - samples[evalIndex]) > tolerance) {
-                addOnce(added, model.addKeys(List.of(new float[]{(float) times[evalIndex], (float) samples[evalIndex]}),
-                        List.of(attributes)));
+                addOnce(
+                        added,
+                        model.addKeys(
+                                List.of(new float[] {(float) times[evalIndex], (float) samples[evalIndex]}),
+                                List.of(attributes)));
             }
             bisect(model, times, samples, tolerance, attributes, start, evalIndex, added);
             bisect(model, times, samples, tolerance, attributes, evalIndex, end, added);
@@ -507,15 +537,20 @@ public final class CurveEditorFilters {
 
     private static boolean isNonUserTangentKey(CurveEditorModel.KeyAttributes attributes) {
         return attributes.tangentMode == null
-                || (attributes.tangentMode != RichCurveTangentMode.USER && attributes.tangentMode != RichCurveTangentMode.BREAK);
+                || (attributes.tangentMode != RichCurveTangentMode.USER
+                        && attributes.tangentMode != RichCurveTangentMode.BREAK);
     }
 
     /**
      * The Simplify filter's own segment read ({@code CurveEditorReduceFilter.cpp:29-58}): from the keys' attributes, weights not
      * looked at; a tangent the attributes do not have is the end's value.
      */
-    private static float evalForTwoKeys(RichCurveKey key1, CurveEditorModel.KeyAttributes attributes1, RichCurveKey key2,
-                                        CurveEditorModel.KeyAttributes attributes2, float time) {
+    private static float evalForTwoKeys(
+            RichCurveKey key1,
+            CurveEditorModel.KeyAttributes attributes1,
+            RichCurveKey key2,
+            CurveEditorModel.KeyAttributes attributes2,
+            float time) {
         final float diff = key2.time - key1.time;
         if (diff > 0.f && attributes1.interpMode != null && attributes1.interpMode != RichCurveInterpMode.CONSTANT) {
             final float alpha = (time - key1.time) / diff;
@@ -526,7 +561,8 @@ public final class CurveEditorFilters {
             }
             final float oneThird = 1.0f / 3.0f;
             final float p1 = attributes1.leaveTangent != null ? p0 + (attributes1.leaveTangent * diff * oneThird) : p0;
-            final float p2 = attributes2.arriveTangent != null ? p3 - (attributes2.arriveTangent * diff * oneThird) : p3;
+            final float p2 =
+                    attributes2.arriveTangent != null ? p3 - (attributes2.arriveTangent * diff * oneThird) : p3;
             final float p01 = p0 + alpha * (p1 - p0);
             final float p12 = p1 + alpha * (p2 - p1);
             final float p23 = p2 + alpha * (p3 - p2);

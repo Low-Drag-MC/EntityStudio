@@ -1,18 +1,17 @@
 package com.lowdragmc.entitystudio.client;
 
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.TextColor;
-import net.minecraft.network.chat.contents.PlainTextContents;
-import net.minecraft.network.chat.contents.TranslatableContents;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TextColor;
+import net.minecraft.network.chat.contents.PlainTextContents;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import org.junit.jupiter.api.Test;
 
 /**
  * The example command's lines: each keyword is coloured, the rest is as written. A command's click is
@@ -34,15 +33,17 @@ class ChatMarkupTest {
     @Test
     void aCautionIsDrawnInItsColourAndItsKeywordsInTheirs() {
         Component caution = ChatMarkup.line("⚠ press {k:F5} back");
-        assertEquals(TextColor.fromLegacyFormat(ChatMarkup.CAUTION), caution.getStyle().getColor());
+        assertEquals(
+                TextColor.fromLegacyFormat(ChatMarkup.CAUTION),
+                caution.getStyle().getColor());
         assertEquals(TextColor.fromLegacyFormat(ChatMarkup.KEY), pieces(caution).get("F5"));
         assertNull(ChatMarkup.line("press {k:F5} back").getStyle().getColor());
     }
 
     @Test
     void whatIsNotMarkupIsLeftAsWritten() {
-        for (String text : List.of("reads [waiting] and {x:nothing}", "a {k:never closed", "{}", "{k:}", "{k", "}{n",
-                "{kk:F5}", "")) {
+        for (String text : List.of(
+                "reads [waiting] and {x:nothing}", "a {k:never closed", "{}", "{k:}", "{k", "}{n", "{kk:F5}", "")) {
             Component line = ChatMarkup.line(text);
             assertEquals(text, line.getString(), text);
             all(line).forEach(c -> assertNull(c.getStyle().getColor(), text));
@@ -52,7 +53,8 @@ class ChatMarkupTest {
     private static Map<String, TextColor> pieces(Component line) {
         Map<String, TextColor> pieces = new LinkedHashMap<>();
         for (Component c : all(line)) {
-            if (c.getContents() instanceof PlainTextContents plain && !plain.text().isEmpty()) {
+            if (c.getContents() instanceof PlainTextContents plain
+                    && !plain.text().isEmpty()) {
                 pieces.put(plain.text(), c.getStyle().getColor());
             }
         }

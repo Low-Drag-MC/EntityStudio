@@ -3,13 +3,12 @@ package com.lowdragmc.entitystudio.runtime.collision;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
 import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
+import java.util.List;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.List;
 
 /**
  * <b>A query drawing itself</b> (doc 41 §13.3), both of Unreal's ways:
@@ -38,6 +37,7 @@ public final class CollisionDebug {
 
     /** Unreal's scene-query colours ({@code CollisionDebugDrawing.cpp:15–22}). */
     static final int SCENE_TRACE = 0xFFFFFFFF;
+
     static final int SCENE_HIT = 0xFF9CB3D1;
     static final int SCENE_PENETRATING = 0xFF4040FF;
     static final int SCENE_BLOCK = 0xFFFF4040;
@@ -50,8 +50,7 @@ public final class CollisionDebug {
     private static volatile String traceTag = "";
     private static volatile boolean traceTagAll;
 
-    private CollisionDebug() {
-    }
+    private CollisionDebug() {}
 
     /** Unreal's {@code TraceTag <name>}: every query tagged {@code tag} draws itself; empty turns it off. */
     public static void setTraceTag(@Nullable String tag) {
@@ -85,9 +84,18 @@ public final class CollisionDebug {
      * @param hits  for a single answer, the hit or nothing; for a multi one, the list as answered —
      *              up to and including the first blocker, so the blocker is the last
      */
-    static void drawTrace(Level level, @Nullable EsShape shape, Quaternionf rotation, Vec3 start, Vec3 end,
-                          List<HitResult> hits, boolean multi, DrawDebugTrace type, float drawTime,
-                          int traceColor, int traceHitColor) {
+    static void drawTrace(
+            Level level,
+            @Nullable EsShape shape,
+            Quaternionf rotation,
+            Vec3 start,
+            Vec3 end,
+            List<HitResult> hits,
+            boolean multi,
+            DrawDebugTrace type,
+            float drawTime,
+            int traceColor,
+            int traceHitColor) {
         boolean persistent = type.persistent();
         float life = type.lifeTime(drawTime);
         HitResult last = hits.isEmpty() ? null : hits.get(hits.size() - 1);
@@ -121,8 +129,13 @@ public final class CollisionDebug {
         }
         if (multi) {
             for (HitResult hit : hits) {
-                DebugDraw.point(level, hit.impactPoint(), DebugDraw.IMPACT_POINT_SIZE,
-                        hit.blocking() ? traceColor : traceHitColor, persistent, life);
+                DebugDraw.point(
+                        level,
+                        hit.impactPoint(),
+                        DebugDraw.IMPACT_POINT_SIZE,
+                        hit.blocking() ? traceColor : traceHitColor,
+                        persistent,
+                        life);
             }
         } else if (blocker != null) {
             DebugDraw.point(level, blocker.impactPoint(), DebugDraw.IMPACT_POINT_SIZE, traceColor, persistent, life);
@@ -133,8 +146,15 @@ public final class CollisionDebug {
      * A sphere or a box, travelling: {@code DrawDebugSweptSphere} is one capsule along the way,
      * {@code DrawDebugSweptBox} the box at both ends with each corner's path between.
      */
-    private static void swept(Level level, EsShape shape, Quaternionf rotation, Vec3 from, Vec3 to, int colour,
-                              boolean persistent, float life) {
+    private static void swept(
+            Level level,
+            EsShape shape,
+            Quaternionf rotation,
+            Vec3 from,
+            Vec3 to,
+            int colour,
+            boolean persistent,
+            float life) {
         Vec3 way = to.subtract(from);
         double length = way.length();
         if (shape.kind == EsShape.Kind.SPHERE) {
@@ -143,10 +163,17 @@ public final class CollisionDebug {
                 return;
             }
             // our capsule's half height is the straight section alone, its caps on top: half the way
-            Quaternionf along = new Quaternionf().rotationTo(0f, 1f, 0f,
-                    (float) (way.x / length), (float) (way.y / length), (float) (way.z / length));
-            DebugDraw.shape(level, EsShape.capsule(shape.radius, (float) (length / 2)), along,
-                    from.add(way.scale(0.5)), colour, persistent, life);
+            Quaternionf along = new Quaternionf()
+                    .rotationTo(
+                            0f, 1f, 0f, (float) (way.x / length), (float) (way.y / length), (float) (way.z / length));
+            DebugDraw.shape(
+                    level,
+                    EsShape.capsule(shape.radius, (float) (length / 2)),
+                    along,
+                    from.add(way.scale(0.5)),
+                    colour,
+                    persistent,
+                    life);
             return;
         }
         DebugDraw.shape(level, shape, rotation, from, colour, persistent, life);
@@ -154,8 +181,8 @@ public final class CollisionDebug {
         for (int sx = -1; sx <= 1; sx += 2) {
             for (int sy = -1; sy <= 1; sy += 2) {
                 for (int sz = -1; sz <= 1; sz += 2) {
-                    rotation.transform(corner.set(sx * shape.halfExtents.x, sy * shape.halfExtents.y,
-                            sz * shape.halfExtents.z));
+                    rotation.transform(
+                            corner.set(sx * shape.halfExtents.x, sy * shape.halfExtents.y, sz * shape.halfExtents.z));
                     Vec3 at = from.add(corner.x, corner.y, corner.z);
                     DebugDraw.line(level, at, at.add(way), colour, persistent, life);
                 }
@@ -165,8 +192,16 @@ public final class CollisionDebug {
     }
 
     /** The overlap counterpart of {@link #drawTrace} — see the class note on why there is one. */
-    static void drawOverlap(Level level, EsShape shape, Quaternionf rotation, Vec3 at, List<OverlapResult> found,
-                            DrawDebugTrace type, float drawTime, int traceColor, int traceHitColor) {
+    static void drawOverlap(
+            Level level,
+            EsShape shape,
+            Quaternionf rotation,
+            Vec3 at,
+            List<OverlapResult> found,
+            DrawDebugTrace type,
+            float drawTime,
+            int traceColor,
+            int traceHitColor) {
         boolean persistent = type.persistent();
         float life = type.lifeTime(drawTime);
         DebugDraw.shape(level, shape, rotation, at, found.isEmpty() ? traceColor : traceHitColor, persistent, life);
@@ -178,11 +213,14 @@ public final class CollisionDebug {
     // ---- switched on by tag: CollisionDebugDrawing ----
 
     /** {@code DrawLineTraces} / {@code DrawGeomSweeps}. */
-    static void drawTaggedTrace(Level level, @Nullable EsShape shape, Quaternionf rotation, Vec3 start, Vec3 end,
-                                List<HitResult> hits) {
+    static void drawTaggedTrace(
+            Level level, @Nullable EsShape shape, Quaternionf rotation, Vec3 start, Vec3 end, List<HitResult> hits) {
         int colour = hits.isEmpty() ? SCENE_TRACE : SCENE_HIT;
-        if (shape != null && shape.kind == EsShape.Kind.CAPSULE && !hits.isEmpty() && hits.get(0).blocking()) {
-            colour = SCENE_PENETRATING;   // DrawCapsuleSweeps' own rule, and only its
+        if (shape != null
+                && shape.kind == EsShape.Kind.CAPSULE
+                && !hits.isEmpty()
+                && hits.get(0).blocking()) {
+            colour = SCENE_PENETRATING; // DrawCapsuleSweeps' own rule, and only its
         }
         DebugDraw.line(level, start, end, colour, false, SCENE_LIFETIME);
         if (shape != null) {
@@ -195,19 +233,38 @@ public final class CollisionDebug {
         for (HitResult hit : hits) {
             int arrow = hit.blocking() ? SCENE_BLOCK : SCENE_TOUCH;
             Vec3 normal = new Vec3(hit.normal().x, hit.normal().y, hit.normal().z).scale(NORMAL_LENGTH);
-            DebugDraw.arrow(level, hit.location(), hit.location().add(normal), DebugDraw.ARROW_SIZE, arrow, false,
+            DebugDraw.arrow(
+                    level,
+                    hit.location(),
+                    hit.location().add(normal),
+                    DebugDraw.ARROW_SIZE,
+                    arrow,
+                    false,
                     SCENE_LIFETIME);
-            DebugDraw.arrow(level, hit.impactPoint(), hit.impactPoint().add(normal), DebugDraw.ARROW_SIZE, arrow,
-                    false, SCENE_LIFETIME);
+            DebugDraw.arrow(
+                    level,
+                    hit.impactPoint(),
+                    hit.impactPoint().add(normal),
+                    DebugDraw.ARROW_SIZE,
+                    arrow,
+                    false,
+                    SCENE_LIFETIME);
         }
     }
 
     /** {@code DrawGeomOverlaps}: the shape, and an arrow to each thing found. */
-    static void drawTaggedOverlap(Level level, EsShape shape, Quaternionf rotation, Vec3 at, List<OverlapResult> found) {
+    static void drawTaggedOverlap(
+            Level level, EsShape shape, Quaternionf rotation, Vec3 at, List<OverlapResult> found) {
         DebugDraw.shape(level, shape, rotation, at, found.isEmpty() ? SCENE_TRACE : SCENE_HIT, false, SCENE_LIFETIME);
         for (OverlapResult each : found) {
-            DebugDraw.arrow(level, at, centre(each), DebugDraw.ARROW_SIZE, each.blocking() ? SCENE_BLOCK : SCENE_TOUCH,
-                    false, SCENE_LIFETIME);
+            DebugDraw.arrow(
+                    level,
+                    at,
+                    centre(each),
+                    DebugDraw.ARROW_SIZE,
+                    each.blocking() ? SCENE_BLOCK : SCENE_TOUCH,
+                    false,
+                    SCENE_LIFETIME);
         }
     }
 
@@ -228,8 +285,8 @@ public final class CollisionDebug {
                 for (int sx = -1; sx <= 1; sx += 2) {
                     for (int sy = -1; sy <= 1; sy += 2) {
                         for (int sz = -1; sz <= 1; sz += 2) {
-                            rotation.transform(corner.set(sx * shape.halfExtents.x, sy * shape.halfExtents.y,
-                                    sz * shape.halfExtents.z));
+                            rotation.transform(corner.set(
+                                    sx * shape.halfExtents.x, sy * shape.halfExtents.y, sz * shape.halfExtents.z));
                             corners.add(new Vec3(corner.x, corner.y, corner.z));
                         }
                     }

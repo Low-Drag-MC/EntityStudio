@@ -33,11 +33,15 @@ public final class TextureBinding {
     public static final TextureBinding WHITE = of(BuiltinTextureSources.WHITE.create());
 
     private final String ref;
+
     @Nullable
     private final TextureSource source;
+
     private final String sourceId;
+
     @Nullable
     private final CompoundTag config;
+
     private final int hash;
 
     private TextureBinding(String ref, @Nullable TextureSource source, String sourceId, @Nullable CompoundTag config) {

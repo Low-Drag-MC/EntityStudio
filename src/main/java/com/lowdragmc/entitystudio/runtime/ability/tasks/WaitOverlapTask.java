@@ -41,18 +41,20 @@ public final class WaitOverlapTask implements AbilityTask {
      */
     @ScriptStruct
     @ScriptClass(category = "es_ability_task")
-    public record Overlapped(@ScriptProperty TargetDataHandle targetData) {
-    }
+    public record Overlapped(@ScriptProperty TargetDataHandle targetData) {}
 
     /** An overlap began. */
     @ScriptDelegate
     public final MulticastDelegate<Overlapped> onOverlap = new MulticastDelegate<>();
 
     private final AbilityActivation run;
+
     @Nullable
     private final ColliderComponent volume;
+
     @Nullable
     private Subscription subscription;
+
     private boolean answered;
 
     private WaitOverlapTask(AbilityActivation run, @Nullable ColliderComponent volume) {
@@ -68,8 +70,8 @@ public final class WaitOverlapTask implements AbilityTask {
      * @return the task
      */
     @ScriptCallable
-    public static WaitOverlapTask waitForOverlap(@ScriptPin(hidden = true) AbilityActivation owningAbility,
-                                                 @Nullable ColliderComponent volume) {
+    public static WaitOverlapTask waitForOverlap(
+            @ScriptPin(hidden = true) AbilityActivation owningAbility, @Nullable ColliderComponent volume) {
         return new WaitOverlapTask(owningAbility, volume);
     }
 
@@ -85,7 +87,7 @@ public final class WaitOverlapTask implements AbilityTask {
 
     private void began(Overlap overlap) {
         if (answered) {
-            return;   // once: a chain that starts another overlap inside the broadcast is too late for this one
+            return; // once: a chain that starts another overlap inside the broadcast is too late for this one
         }
         answered = true;
         ColliderComponent mine = overlap.volume();

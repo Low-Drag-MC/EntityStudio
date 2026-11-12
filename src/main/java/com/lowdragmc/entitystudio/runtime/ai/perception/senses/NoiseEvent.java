@@ -15,6 +15,5 @@ import net.minecraft.world.phys.Vec3;
  *                   muffles it, and the body that made it does not hear it — its own steps are no news to it. A noise
  *                   reported on purpose is not one, and is heard as Unreal's are
  */
-public record NoiseEvent(Vec3 location, float loudness, Entity instigator, float maxRange, String tag,
-                         boolean vibration) {
-}
+public record NoiseEvent(
+        Vec3 location, float loudness, Entity instigator, float maxRange, String tag, boolean vibration) {}

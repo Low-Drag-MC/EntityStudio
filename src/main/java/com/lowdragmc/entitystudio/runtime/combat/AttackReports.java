@@ -3,16 +3,15 @@ package com.lowdragmc.entitystudio.runtime.combat;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataTypes;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.LongSupplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.BooleanSupplier;
-import java.util.function.LongSupplier;
 
 /**
  * <b>Where the hits of a reported attack window go up, and where they come in</b> (doc 32 §10) — one per montage
@@ -57,8 +56,7 @@ public final class AttackReports {
     static final int MAX_HELD = 32;
 
     /** A play both sides can name: the montage, and the key its steering client predicted it under. */
-    public record Play(String montage, int key) {
-    }
+    public record Play(String montage, int key) {}
 
     /** How the steering client sends a window's reports up — the montage player's server call. */
     @FunctionalInterface
@@ -75,8 +73,10 @@ public final class AttackReports {
 
     private final Plays plays;
     private final LongSupplier clock;
+
     @Nullable
     private final Uplink uplink;
+
     private final BooleanSupplier posed;
 
     /** The server's windows that take reports, oldest first. */
@@ -260,8 +260,12 @@ public final class AttackReports {
         early.removeIf(each -> {
             boolean stale = now - each.arrivedAt > GRACE_TICKS;
             if (stale) {
-                EntityStudio.LOGGER.debug("[es] {} hit report(s) for {} {}#{} found no window in time; dropped",
-                        each.reports.size(), each.play, each.source, each.event);
+                EntityStudio.LOGGER.debug(
+                        "[es] {} hit report(s) for {} {}#{} found no window in time; dropped",
+                        each.reports.size(),
+                        each.play,
+                        each.source,
+                        each.event);
             }
             return stale;
         });
@@ -308,8 +312,7 @@ public final class AttackReports {
         }
     }
 
-    private record Early(Play play, String source, int event, List<AttackWindow.Report> reports, long arrivedAt) {
-    }
+    private record Early(Play play, String source, int event, List<AttackWindow.Report> reports, long arrivedAt) {}
 
     // ---- the wire ----
 
@@ -342,8 +345,8 @@ public final class AttackReports {
                 continue;
             }
             float fraction = tag.getFloat("f");
-            out.add(new AttackWindow.Report(tag.getInt("s"), result,
-                    Float.isFinite(fraction) ? Math.max(0f, Math.min(1f, fraction)) : 0f));
+            out.add(new AttackWindow.Report(
+                    tag.getInt("s"), result, Float.isFinite(fraction) ? Math.max(0f, Math.min(1f, fraction)) : 0f));
         }
         return out;
     }

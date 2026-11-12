@@ -26,8 +26,7 @@ import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
  */
 public final class RootMotionPreview {
 
-    private RootMotionPreview() {
-    }
+    private RootMotionPreview() {}
 
     /**
      * Where the preview's root sits at this instant — the whole of what {@link Process} means, as a
@@ -47,9 +46,13 @@ public final class RootMotionPreview {
      *                    already is instead of jumping to wherever a stale total had reached.
      * @param dest        receives the offset to put on the root object
      */
-    public static org.joml.Vector3f offset(Process mode, @org.jetbrains.annotations.Nullable Clip clip,
-                                           float prevRawTime, float rawTime,
-                                           org.joml.Vector3f accumulated, org.joml.Vector3f dest) {
+    public static org.joml.Vector3f offset(
+            Process mode,
+            @org.jetbrains.annotations.Nullable Clip clip,
+            float prevRawTime,
+            float rawTime,
+            org.joml.Vector3f accumulated,
+            org.joml.Vector3f dest) {
         RootMotionTrack motion = clip == null ? null : clip.rootMotion();
         if (mode == Process.IGNORE || motion == null) {
             accumulated.set(0f);

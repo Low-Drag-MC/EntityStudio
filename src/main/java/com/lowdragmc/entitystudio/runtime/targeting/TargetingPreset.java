@@ -8,17 +8,16 @@ import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
 /**
  * <b>How to find targets</b> — Unreal's {@code UTargetingPreset} ({@code TargetingPreset.h}): an ordered list
@@ -34,8 +33,7 @@ public final class TargetingPreset implements IConfigurable {
 
     private List<TargetingTask> tasks = new ArrayList<>();
 
-    public TargetingPreset() {
-    }
+    public TargetingPreset() {}
 
     public static TargetingPreset of(TargetingTask... tasks) {
         TargetingPreset preset = new TargetingPreset();

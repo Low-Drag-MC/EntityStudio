@@ -5,8 +5,7 @@ package com.lowdragmc.entitystudio.core.io;
  * as IntArrayTag with {@link Float#floatToIntBits} packing (03 §4).
  */
 public final class FloatPacking {
-    private FloatPacking() {
-    }
+    private FloatPacking() {}
 
     public static int[] pack(float[] floats) {
         int[] ints = new int[floats.length];

@@ -19,13 +19,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.IntConsumer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * Unity's Overrides dropdown for one occurrence (doc 42 §6.3): each override with Revert and Apply, then
@@ -38,13 +37,13 @@ public final class PrefabOverridesPanel {
     /** Taller than this, the list scrolls. */
     private static final float MAX_LIST_HEIGHT = 240;
 
-    private PrefabOverridesPanel() {
-    }
+    private PrefabOverridesPanel() {}
 
     /** Opens the list for the occurrence whose top is {@code instanceRoot}; nothing for a stand-in. */
     public static void show(ESEditor editor, ESObject instanceRoot) {
         PrefabOverrides overrides = PrefabOverrides.of(instanceRoot);
-        if (overrides == null || !PrefabUtility.isOutermostInstanceRoot(instanceRoot)
+        if (overrides == null
+                || !PrefabUtility.isOutermostInstanceRoot(instanceRoot)
                 || !PrefabUtility.instanceOf(instanceRoot).isPlaced()) {
             return;
         }
@@ -73,13 +72,17 @@ public final class PrefabOverridesPanel {
         ResourceLocation document = ESPrefabProject.idOf(editor.getCurrentProjectFile());
         ESObject documentRoot = editor.prefabRoot();
         dialog.addContent(headerLine("entitystudio.prefab.overrides.on", PrefabLoader.displayName(prefab)));
-        dialog.addContent(headerLine("entitystudio.prefab.overrides.in", document != null ? PrefabLoader.displayName(document)
-                : documentRoot == null ? "?" : documentRoot.name()));
+        dialog.addContent(headerLine(
+                "entitystudio.prefab.overrides.in",
+                document != null
+                        ? PrefabLoader.displayName(document)
+                        : documentRoot == null ? "?" : documentRoot.name()));
 
         var list = new ScrollerView();
         // as wide as the widest row, the rest stretched to it; vertical only, or a sideways bar shown
         // before the width settles stays in the height as a blank row
-        list.scrollerStyle(style -> style.mode(ScrollerMode.VERTICAL).adaptiveWidth(true).adaptiveHeight(true));
+        list.scrollerStyle(
+                style -> style.mode(ScrollerMode.VERTICAL).adaptiveWidth(true).adaptiveHeight(true));
         list.layout(layout -> {
             layout.alignSelf(AlignItems.STRETCH);
             layout.minWidthPercent(100);
@@ -97,21 +100,28 @@ public final class PrefabOverridesPanel {
             if (object == null) {
                 continue;
             }
-            ESComponent component = modification.component() == null ? null : object.componentById(modification.component());
+            ESComponent component =
+                    modification.component() == null ? null : object.componentById(modification.component());
             if (modification.component() != null && component == null) {
                 continue;
             }
             List<String> path = modification.change().path();
-            Component what = Component.translatable("entitystudio.prefab.overrides.value", object.name(),
-                    component == null ? Component.translatable("entitystudio.prefab.overrides.own")
+            Component what = Component.translatable(
+                    "entitystudio.prefab.overrides.value",
+                    object.name(),
+                    component == null
+                            ? Component.translatable("entitystudio.prefab.overrides.own")
                             : Component.translatable(component.componentType().displayName()),
                     modification.change().describePath());
-            list.addScrollViewChild(row(editor,what,
+            list.addScrollViewChild(row(
+                    editor,
+                    what,
                     () -> {
                         nested.revertProperty(object, component, path);
                         after.run();
                     },
-                    PrefabUtility.applyTargets(object), level -> {
+                    PrefabUtility.applyTargets(object),
+                    level -> {
                         nested.applyProperty(object, component, path, level);
                         after.run();
                     }));
@@ -120,13 +130,19 @@ public final class PrefabOverridesPanel {
         for (ESObject object : membersOf(instanceRoot)) {
             for (ESComponent component : object.components()) {
                 if (overrides.isAdded(component)) {
-                    list.addScrollViewChild(row(editor,Component.translatable("entitystudio.prefab.overrides.added_component",
-                                    object.name(), Component.translatable(component.componentType().displayName())),
+                    list.addScrollViewChild(row(
+                            editor,
+                            Component.translatable(
+                                    "entitystudio.prefab.overrides.added_component",
+                                    object.name(),
+                                    Component.translatable(
+                                            component.componentType().displayName())),
                             () -> {
                                 nested.revertAddedComponent(component);
                                 after.run();
                             },
-                            PrefabUtility.applyTargets(object), level -> {
+                            PrefabUtility.applyTargets(object),
+                            level -> {
                                 nested.applyAddedComponent(component, level);
                                 after.run();
                             }));
@@ -138,13 +154,18 @@ public final class PrefabOverridesPanel {
                 if (source == null) {
                     continue;
                 }
-                list.addScrollViewChild(row(editor,Component.translatable("entitystudio.prefab.overrides.removed_component",
-                                object.name(), Component.translatable(source.componentType().displayName())),
+                list.addScrollViewChild(row(
+                        editor,
+                        Component.translatable(
+                                "entitystudio.prefab.overrides.removed_component",
+                                object.name(),
+                                Component.translatable(source.componentType().displayName())),
                         () -> {
                             nested.revertRemovedComponent(object, removed);
                             after.run();
                         },
-                        PrefabUtility.applyTargets(object), level -> {
+                        PrefabUtility.applyTargets(object),
+                        level -> {
                             nested.applyRemovedComponent(object, removed, level);
                             after.run();
                         }));
@@ -152,12 +173,15 @@ public final class PrefabOverridesPanel {
             }
         }
         for (ESObject added : overrides.addedObjects()) {
-            list.addScrollViewChild(row(editor,Component.translatable("entitystudio.prefab.overrides.added_object", added.name()),
+            list.addScrollViewChild(row(
+                    editor,
+                    Component.translatable("entitystudio.prefab.overrides.added_object", added.name()),
                     () -> {
                         nested.revertAddedObject(added);
                         after.run();
                     },
-                    PrefabUtility.applyTargets(added), level -> {
+                    PrefabUtility.applyTargets(added),
+                    level -> {
                         nested.applyAddedObject(added, level);
                         after.run();
                     }));
@@ -166,12 +190,15 @@ public final class PrefabOverridesPanel {
         for (UUID removed : overrides.removedObjects()) {
             ESObject source = overrides.sourceObject(removed);
             String name = source == null ? "?" : source.name();
-            list.addScrollViewChild(row(editor,Component.translatable("entitystudio.prefab.overrides.removed_object", name),
+            list.addScrollViewChild(row(
+                    editor,
+                    Component.translatable("entitystudio.prefab.overrides.removed_object", name),
                     () -> {
                         nested.revertRemovedObject(instanceRoot, removed);
                         after.run();
                     },
-                    levels, level -> {
+                    levels,
+                    level -> {
                         nested.applyRemovedObject(instanceRoot, removed, level);
                         after.run();
                     }));
@@ -181,7 +208,8 @@ public final class PrefabOverridesPanel {
             dialog.addContent(list);
         } else if (!overrides.hasUnused()) {
             // Unity says "No overrides" and nothing more — and with unused ones, only offers to remove them
-            dialog.addContent(new Label().setText("entitystudio.prefab.overrides.none")
+            dialog.addContent(new Label()
+                    .setText("entitystudio.prefab.overrides.none")
                     .textStyle(style -> style.adaptiveWidth(true)));
         }
 
@@ -207,8 +235,8 @@ public final class PrefabOverridesPanel {
             });
             var applyAll = new Button().setText("entitystudio.prefab.overrides.apply_all");
             applyAll.setId("es_overrides_apply_all");
-            applyAll.style(style -> style.tooltips(Component.translatable("entitystudio.prefab.overrides.apply_all.tip",
-                    PrefabLoader.displayName(prefab))));
+            applyAll.style(style -> style.tooltips(Component.translatable(
+                    "entitystudio.prefab.overrides.apply_all.tip", PrefabLoader.displayName(prefab))));
             applyAll.setOnClick(e -> {
                 nested.applyAll(instanceRoot);
                 dialog.close();
@@ -221,13 +249,12 @@ public final class PrefabOverridesPanel {
 
     /** One line of the header: "on" or "in", and a prefab's name. */
     private static UIElement headerLine(String key, String name) {
-        return new Label().setText(Component.translatable(key, name))
-                .textStyle(style -> style.adaptiveWidth(true));
+        return new Label().setText(Component.translatable(key, name)).textStyle(style -> style.adaptiveWidth(true));
     }
 
     /** One override: what it is, and putting it back or applying it to a level. */
-    private static UIElement row(ESEditor editor, Component what, Runnable revert, List<ResourceLocation> levels,
-                                 IntConsumer apply) {
+    private static UIElement row(
+            ESEditor editor, Component what, Runnable revert, List<ResourceLocation> levels, IntConsumer apply) {
         // at least as wide as the list; a wider one widens the list
         var row = new UIElement().layout(layout -> {
             layout.flexDirection(FlexDirection.ROW);
@@ -238,7 +265,8 @@ public final class PrefabOverridesPanel {
         });
         var label = new Label();
         label.textStyle(style -> style.textAlignVertical(Vertical.CENTER).adaptiveWidth(true))
-                .setText(what).layout(layout -> {
+                .setText(what)
+                .layout(layout -> {
                     layout.flexShrink(0);
                     layout.heightPercent(100);
                 });

@@ -1,12 +1,5 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.Stand;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContext;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TasksCompletion;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
-import org.junit.jupiter.api.Test;
-
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertLog;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertNoLog;
@@ -15,6 +8,13 @@ import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.new
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.Stand;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContext;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TasksCompletion;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Unreal's {@code StateTreeTaskStateTest.cpp}, ported</b> (TS-01..TS-17, {@code ue-test-suite.md} §3.3): how a state's
@@ -59,12 +59,17 @@ class StateTreeTaskStateTest extends StateTreeTestBase {
                 assertEquals(R, exec.tick(0.1f), "tick " + t);
                 assertActive(exec, "Tree1StateRoot", "Tree1StateA");
                 for (int i = 0; i < 32; i++) {
-                    boolean rootTicked = exec.expect("Tree1StateRootTask_" + i, "Tick").found();
+                    boolean rootTicked =
+                            exec.expect("Tree1StateRootTask_" + i, "Tick").found();
                     assertEquals(i >= t, rootTicked, "tick " + t + " root task " + i);
-                    boolean aTicked = exec.expect("Tree1StateATask_" + i, "Tick").found();
+                    boolean aTicked =
+                            exec.expect("Tree1StateATask_" + i, "Tick").found();
                     assertEquals(i >= t && i != 22, aTicked, "tick " + t + " A task " + i);
                 }
-                assertEquals(t == 31, exec.expect("Tree1StateRootTask_0", "StateCompleted").found(), "tick " + t);
+                assertEquals(
+                        t == 31,
+                        exec.expect("Tree1StateRootTask_0", "StateCompleted").found(),
+                        "tick " + t);
                 exec.logClear();
             }
             assertEquals(R, exec.tick(0.1f));
@@ -121,7 +126,10 @@ class StateTreeTaskStateTest extends StateTreeTestBase {
                 boolean expected = !(i < t || (t == bad && i > bad));
                 assertEquals(expected, ticked, "tick " + t + " task " + i);
             }
-            assertEquals(t == bad, exec.expect("Tree1StateRootTask_0", "StateCompleted").found(), "tick " + t);
+            assertEquals(
+                    t == bad,
+                    exec.expect("Tree1StateRootTask_0", "StateCompleted").found(),
+                    "tick " + t);
             exec.logClear();
         }
         assertEquals(R, exec.tick(0.1f));
@@ -146,8 +154,12 @@ class StateTreeTaskStateTest extends StateTreeTestBase {
             TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
             assertTrue(exec.isValid());
             assertEquals(StateTreeRunStatus.FAILED, exec.start());
-            assertLog(exec, exec.expect("Tree1GlobalTask1", "EnterState").then("Tree1GlobalTask1", "ExitFailed")
-                    .then("Tree1GlobalTask1", "ExitState"), "phase 1 order");
+            assertLog(
+                    exec,
+                    exec.expect("Tree1GlobalTask1", "EnterState")
+                            .then("Tree1GlobalTask1", "ExitFailed")
+                            .then("Tree1GlobalTask1", "ExitState"),
+                    "phase 1 order");
             assertNoLog(exec, exec.expect("Tree1GlobalTask2", "EnterState"), "phase 1 GT2 enter");
             assertNoLog(exec, exec.expect("Tree1GlobalTask3", "EnterState"), "phase 1 GT3 enter");
             assertNoLog(exec, exec.expect("Tree1GlobalTask2", "ExitState"), "phase 1 GT2 exit");
@@ -160,9 +172,14 @@ class StateTreeTaskStateTest extends StateTreeTestBase {
         {
             TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
             assertEquals(StateTreeRunStatus.FAILED, exec.start());
-            assertLog(exec, exec.expect("Tree1GlobalTask1", "EnterState").then("Tree1GlobalTask2", "EnterState")
-                    .then("Tree1GlobalTask2", "ExitFailed").then("Tree1GlobalTask2", "ExitState")
-                    .then("Tree1GlobalTask1", "ExitState"), "phase 2 order");
+            assertLog(
+                    exec,
+                    exec.expect("Tree1GlobalTask1", "EnterState")
+                            .then("Tree1GlobalTask2", "EnterState")
+                            .then("Tree1GlobalTask2", "ExitFailed")
+                            .then("Tree1GlobalTask2", "ExitState")
+                            .then("Tree1GlobalTask1", "ExitState"),
+                    "phase 2 order");
             assertNoLog(exec, exec.expect("Tree1GlobalTask3", "EnterState"), "phase 2 GT3 enter");
             assertNoLog(exec, exec.expect("Tree1GlobalTask3", "ExitState"), "phase 2 GT3 exit");
             exec.logClear();
@@ -173,10 +190,16 @@ class StateTreeTaskStateTest extends StateTreeTestBase {
         {
             TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
             assertEquals(StateTreeRunStatus.FAILED, exec.start());
-            assertLog(exec, exec.expect("Tree1GlobalTask1", "EnterState").then("Tree1GlobalTask2", "EnterState")
-                    .then("Tree1GlobalTask3", "EnterState").then("Tree1GlobalTask3", "ExitFailed")
-                    .then("Tree1GlobalTask3", "ExitState").then("Tree1GlobalTask2", "ExitState")
-                    .then("Tree1GlobalTask1", "ExitState"), "phase 3 order");
+            assertLog(
+                    exec,
+                    exec.expect("Tree1GlobalTask1", "EnterState")
+                            .then("Tree1GlobalTask2", "EnterState")
+                            .then("Tree1GlobalTask3", "EnterState")
+                            .then("Tree1GlobalTask3", "ExitFailed")
+                            .then("Tree1GlobalTask3", "ExitState")
+                            .then("Tree1GlobalTask2", "ExitState")
+                            .then("Tree1GlobalTask1", "ExitState"),
+                    "phase 3 order");
             exec.logClear();
             exec.stop();
         }
@@ -184,9 +207,15 @@ class StateTreeTaskStateTest extends StateTreeTestBase {
         {
             TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
             assertEquals(StateTreeRunStatus.SUCCEEDED, exec.start());
-            assertLog(exec, exec.expect("Tree1GlobalTask1", "EnterState").then("Tree1GlobalTask2", "EnterState")
-                    .then("Tree1GlobalTask3", "EnterState").then("Tree1GlobalTask3", "ExitSucceeded")
-                    .then("Tree1GlobalTask2", "ExitSucceeded").then("Tree1GlobalTask1", "ExitSucceeded"), "phase 4");
+            assertLog(
+                    exec,
+                    exec.expect("Tree1GlobalTask1", "EnterState")
+                            .then("Tree1GlobalTask2", "EnterState")
+                            .then("Tree1GlobalTask3", "EnterState")
+                            .then("Tree1GlobalTask3", "ExitSucceeded")
+                            .then("Tree1GlobalTask2", "ExitSucceeded")
+                            .then("Tree1GlobalTask1", "ExitSucceeded"),
+                    "phase 4");
             exec.logClear();
             exec.stop();
         }
@@ -197,8 +226,8 @@ class StateTreeTaskStateTest extends StateTreeTestBase {
     void ts04_tasksCompletionStatus() {
         StateTreeTasksStatus status = new StateTreeTasksStatus(1);
         int numberOfTasks = 4;
-        StateTreeTasksStatus.View ts = status.status(new StateTreeTasksStatus.Mask(((1 << numberOfTasks) - 1) << 3, 0, 3,
-                TasksCompletion.ALL));
+        StateTreeTasksStatus.View ts = status.status(
+                new StateTreeTasksStatus.Mask(((1 << numberOfTasks) - 1) << 3, 0, 3, TasksCompletion.ALL));
         int running = 0;
         int stopped = 1;
         int succeeded = 2;
@@ -310,7 +339,8 @@ class StateTreeTaskStateTest extends StateTreeTestBase {
         assertEquals(R, exec.tick(0.1f));
         assertActive(exec, "Root", "B", "B1", "B2");
         assertNoLog(exec, exec.expect("TaskB2", "Tick"), "entered by a transition, not ticked in that tick");
-        // ours: B's own task — added or the single task — was entered (a compiler dropping it would pass Unreal's checks)
+        // ours: B's own task — added or the single task — was entered (a compiler dropping it would pass Unreal's
+        // checks)
         assertLog(exec, exec.expect("TaskB_0", "EnterState"), "B's task entered");
         exec.logClear();
         assertEquals(R, exec.tick(0.1f));

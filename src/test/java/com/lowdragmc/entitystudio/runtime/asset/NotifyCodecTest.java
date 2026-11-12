@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
@@ -21,17 +25,12 @@ import com.lowdragmc.entitystudio.runtime.notify.NamedNotifyState;
 import com.lowdragmc.entitystudio.runtime.notify.RuntimeNotifyTypes;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.Set;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link NotifyCodec}: every field round-trips, defaults are omitted, a type this build lacks
@@ -47,8 +46,9 @@ class NotifyCodecTest {
 
     /** A type with one setting, registered the way a mod's would be. */
     public static final class Volume extends ConfiguredInstantNotify {
-        static final NotifyType<Volume> TYPE = NotifyTypes.register(
-                NotifyType.builder("es_test:volume", NotifyKind.INSTANT, Volume::new).build());
+        static final NotifyType<Volume> TYPE =
+                NotifyTypes.register(NotifyType.builder("es_test:volume", NotifyKind.INSTANT, Volume::new)
+                        .build());
 
         @Configurable(name = "speed")
         public float volume = 1f;
@@ -59,8 +59,7 @@ class NotifyCodecTest {
         }
 
         @Override
-        public void notify(NotifyContext ctx) {
-        }
+        public void notify(NotifyContext ctx) {}
     }
 
     @Test
@@ -152,8 +151,8 @@ class NotifyCodecTest {
         assertEquals(0f, back.duration(), 0f, "an instant whatever the file said");
         assertEquals(0, back.track(), "and a negative track is the first one");
         assertEquals(1f, back.triggerChance(), 0f, "a chance above one is certainty");
-        assertEquals(NotifyTickType.QUEUED, back.tickType(),
-                "and a tick type this build does not have is the safe reading");
+        assertEquals(
+                NotifyTickType.QUEUED, back.tickType(), "and a tick type this build does not have is the safe reading");
         assertEquals("hit", back.label(), "everything else about it survived");
         tag.putFloat("chance", -2f);
         assertEquals(0f, NotifyCodec.read(tag, NotifySource.CLIP).triggerChance(), 0f);
@@ -168,7 +167,12 @@ class NotifyCodecTest {
         list.add(NotifyCodec.write(NotifyEvent.instant(0, 0.3f, 0, new NamedNotify("c"))));
         NotifyEvent[] events = NotifyCodec.readAll(list, NotifySource.CLIP);
         assertEquals(3, events.length);
-        assertEquals(3, java.util.Arrays.stream(events).mapToInt(NotifyEvent::id).distinct().count());
+        assertEquals(
+                3,
+                java.util.Arrays.stream(events)
+                        .mapToInt(NotifyEvent::id)
+                        .distinct()
+                        .count());
         assertEquals(2, events[0].id(), "the first keeps its id");
         assertTrue(events[1].id() > 0 && events[2].id() > 0);
     }
@@ -194,12 +198,19 @@ class NotifyCodecTest {
     /** The clip codec carries the tracks, and fills in names for a clip that names fewer than it uses. */
     @Test
     void aClipCarriesItsNotifyTracks() {
-        Track track = new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0, 0, 0, 1, 0, 0});
-        Clip clip = new Clip("named", 1f, false, new Track[]{track},
-                new NotifyEvent[]{TestNotifies.point(0.5f, "a").withTrack(2)},
-                new NotifyTrack[]{new NotifyTrack("Feet")}, new com.lowdragmc.entitystudio.core.clip.ClipCurve[0],
-                new com.lowdragmc.entitystudio.core.clip.SyncMarker[0], null);
+        Track track = new Track(
+                "Root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {0, 0, 0, 1, 0, 0
+                });
+        Clip clip = new Clip(
+                "named",
+                1f,
+                false,
+                new Track[] {track},
+                new NotifyEvent[] {TestNotifies.point(0.5f, "a").withTrack(2)},
+                new NotifyTrack[] {new NotifyTrack("Feet")},
+                new com.lowdragmc.entitystudio.core.clip.ClipCurve[0],
+                new com.lowdragmc.entitystudio.core.clip.SyncMarker[0],
+                null);
         assertEquals(3, clip.notifyTrackCount(), "grown to cover track 2");
         assertEquals("Feet", clip.notifyTrack(0).name());
         assertEquals("3", clip.notifyTrack(2).name(), "Persona's default name is the one-based index");

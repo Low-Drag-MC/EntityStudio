@@ -1,15 +1,14 @@
 package com.lowdragmc.entitystudio.runtime.cue;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>A cue notify on disk</b> — {@code <name>.es_gameplay_cue.nbt}: each moment's FX and sounds. Enums by name, defaults
@@ -20,8 +19,7 @@ public final class GameplayCueNotifyCodec {
     /** The file type — what the library's file provider names the file after. */
     public static final String TYPE = "es_gameplay_cue";
 
-    private GameplayCueNotifyCodec() {
-    }
+    private GameplayCueNotifyCodec() {}
 
     public static CompoundTag write(GameplayCueNotifyDef notify) {
         CompoundTag tag = new CompoundTag();
@@ -40,15 +38,19 @@ public final class GameplayCueNotifyCodec {
 
     public static GameplayCueNotifyDef read(@Nullable CompoundTag tag) {
         if (tag == null) {
-            return new GameplayCueNotifyDef(GameplayTag.NONE, GameplayCueNotifyDef.Style.BURST, true, null, null, null,
-                    null, null);
+            return new GameplayCueNotifyDef(
+                    GameplayTag.NONE, GameplayCueNotifyDef.Style.BURST, true, null, null, null, null, null);
         }
         GameplayTag cueTag = GameplayTag.tryOf(tag.getString("tag"));
-        return new GameplayCueNotifyDef(cueTag == null ? GameplayTag.NONE : cueTag,
+        return new GameplayCueNotifyDef(
+                cueTag == null ? GameplayTag.NONE : cueTag,
                 byName(GameplayCueNotifyDef.Style.class, tag.getString("style"), GameplayCueNotifyDef.Style.BURST),
                 !tag.contains("override") || tag.getBoolean("override"),
-                effects(tag, "burst"), effects(tag, "application"), effects(tag, "looping"),
-                effects(tag, "recurring"), effects(tag, "removal"));
+                effects(tag, "burst"),
+                effects(tag, "application"),
+                effects(tag, "looping"),
+                effects(tag, "recurring"),
+                effects(tag, "removal"));
     }
 
     // ---- one moment ----
@@ -98,15 +100,22 @@ public final class GameplayCueNotifyCodec {
         putVector(each, "offset", particle.offset(), 0f);
         putVector(each, "rotation", particle.rotation(), 0f);
         putVector(each, "scale", particle.scale(), 1f);
-        putCondition(each, particle.chanceToPlay(), particle.locallyControlledSource(),
-                particle.locallyControlledPolicy());
+        putCondition(
+                each, particle.chanceToPlay(), particle.locallyControlledSource(), particle.locallyControlledPolicy());
         return each;
     }
 
     private static CueParticle readParticle(CompoundTag each) {
-        return new CueParticle(each.getString("fx"), each.getString("bone"), each.getBoolean("attached"),
-                vector(each, "offset", 0f), vector(each, "rotation", 0f), vector(each, "scale", 1f),
-                chance(each), source(each), policy(each));
+        return new CueParticle(
+                each.getString("fx"),
+                each.getString("bone"),
+                each.getBoolean("attached"),
+                vector(each, "offset", 0f),
+                vector(each, "rotation", 0f),
+                vector(each, "scale", 1f),
+                chance(each),
+                source(each),
+                policy(each));
     }
 
     // ---- a sound ----
@@ -137,17 +146,26 @@ public final class GameplayCueNotifyCodec {
     }
 
     private static CueSound readSound(CompoundTag each) {
-        return new CueSound(each.getString("sound"), each.getString("bone"), each.getBoolean("attached"),
+        return new CueSound(
+                each.getString("sound"),
+                each.getString("bone"),
+                each.getBoolean("attached"),
                 each.contains("volume") ? each.getFloat("volume") : 1f,
                 each.contains("pitch") ? each.getFloat("pitch") : 1f,
                 each.contains("fadeOut") ? each.getFloat("fadeOut") : CueSound.DEFAULT_FADE_OUT,
-                each.getFloat("fadeVolume"), chance(each), source(each), policy(each));
+                each.getFloat("fadeVolume"),
+                chance(each),
+                source(each),
+                policy(each));
     }
 
     // ---- shared ----
 
-    private static void putCondition(CompoundTag each, float chance, CueParticle.LocallyControlledSource source,
-                                     CueParticle.LocallyControlledPolicy policy) {
+    private static void putCondition(
+            CompoundTag each,
+            float chance,
+            CueParticle.LocallyControlledSource source,
+            CueParticle.LocallyControlledPolicy policy) {
         if (chance < 1f) {
             each.putFloat("chance", chance);
         }
@@ -164,12 +182,16 @@ public final class GameplayCueNotifyCodec {
     }
 
     private static CueParticle.LocallyControlledSource source(CompoundTag each) {
-        return byName(CueParticle.LocallyControlledSource.class, each.getString("controlledSource"),
+        return byName(
+                CueParticle.LocallyControlledSource.class,
+                each.getString("controlledSource"),
                 CueParticle.LocallyControlledSource.INSTIGATOR);
     }
 
     private static CueParticle.LocallyControlledPolicy policy(CompoundTag each) {
-        return byName(CueParticle.LocallyControlledPolicy.class, each.getString("controlledPolicy"),
+        return byName(
+                CueParticle.LocallyControlledPolicy.class,
+                each.getString("controlledPolicy"),
                 CueParticle.LocallyControlledPolicy.ALWAYS);
     }
 
@@ -186,7 +208,8 @@ public final class GameplayCueNotifyCodec {
 
     private static Vector3f vector(CompoundTag tag, String key, float unset) {
         ListTag list = tag.getList(key, Tag.TAG_FLOAT);
-        return list.size() == 3 ? new Vector3f(list.getFloat(0), list.getFloat(1), list.getFloat(2))
+        return list.size() == 3
+                ? new Vector3f(list.getFloat(0), list.getFloat(1), list.getFloat(2))
                 : new Vector3f(unset);
     }
 

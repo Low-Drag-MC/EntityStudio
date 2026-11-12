@@ -2,11 +2,10 @@ package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
+import org.joml.Vector3f;
 
 /**
  * What one run of an ability has been sent by the other side — Unreal's
@@ -45,6 +44,7 @@ public final class AbilityReplicatedDataCache {
     final ReplicatedEvent[] genericEvents = new ReplicatedEvent[GenericReplicatedEvent.values().length];
     /** The key the last of it was sent under — what a late replay installs as the window's. */
     PredictionKey predictionKey = PredictionKey.NONE;
+
     final List<BiConsumer<TargetDataHandle, GameplayTag>> targetSetListeners = new ArrayList<>(0);
     final List<Runnable> targetCancelledListeners = new ArrayList<>(0);
 

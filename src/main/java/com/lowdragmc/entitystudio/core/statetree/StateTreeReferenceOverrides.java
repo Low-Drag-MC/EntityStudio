@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -15,8 +14,7 @@ import java.util.Objects;
 public final class StateTreeReferenceOverrides {
 
     /** Unreal's {@code FStateTreeReferenceOverrideItem} ({@code :129-175}): a state tag and the reference its state runs. */
-    public record Item(GameplayTag stateTag, StateTreeReference stateTreeReference) {
-    }
+    public record Item(GameplayTag stateTag, StateTreeReference stateTreeReference) {}
 
     private final List<Item> overrideItems = new ArrayList<>();
 
@@ -58,7 +56,8 @@ public final class StateTreeReferenceOverrides {
      * Unreal's {@code RemoveOverride} on any list of rows by state tag ({@code StateTreeReference.h:224-238}): the row
      * for {@code stateTag} taken off, the last one moved into its place ({@code RemoveAtSwap}); false when none.
      */
-    public static <T> boolean remove(List<T> rows, GameplayTag stateTag, java.util.function.Function<T, GameplayTag> tagOf) {
+    public static <T> boolean remove(
+            List<T> rows, GameplayTag stateTag, java.util.function.Function<T, GameplayTag> tagOf) {
         for (int i = 0; i < rows.size(); i++) {
             if (Objects.equals(tagOf.apply(rows.get(i)), stateTag)) {
                 int last = rows.size() - 1;
@@ -79,7 +78,8 @@ public final class StateTreeReferenceOverrides {
     public StateTreeReferenceOverrides copy() {
         StateTreeReferenceOverrides copy = new StateTreeReferenceOverrides();
         for (Item item : overrideItems) {
-            copy.overrideItems.add(new Item(item.stateTag(), item.stateTreeReference().copy()));
+            copy.overrideItems.add(
+                    new Item(item.stateTag(), item.stateTreeReference().copy()));
         }
         return copy;
     }

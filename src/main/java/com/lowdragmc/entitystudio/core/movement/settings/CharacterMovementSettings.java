@@ -76,9 +76,8 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 @ScriptClass(category = "es.movement.settings.character_movement")
 public class CharacterMovementSettings implements MovementSettings {
 
-    public static final MovementSettingsType<CharacterMovementSettings> TYPE =
-            MovementSettingsTypes.register("es:character_movement",
-                    CharacterMovementSettings.class, CharacterMovementSettings::new);
+    public static final MovementSettingsType<CharacterMovementSettings> TYPE = MovementSettingsTypes.register(
+            "es:character_movement", CharacterMovementSettings.class, CharacterMovementSettings::new);
 
     // ---- general ----
 
@@ -97,8 +96,7 @@ public class CharacterMovementSettings implements MovementSettings {
      * is handed the levelled target and a mode that decides its own pitch — gliding does — is its
      * own business.
      */
-    @Configurable(name = "es.movement.should_remain_vertical",
-            tips = "es.movement.should_remain_vertical.tips")
+    @Configurable(name = "es.movement.should_remain_vertical", tips = "es.movement.should_remain_vertical.tips")
     @ScriptProperty
     public boolean shouldRemainVertical = true;
 
@@ -136,13 +134,17 @@ public class CharacterMovementSettings implements MovementSettings {
      * fix.
      */
     @Configurable(name = "es.movement.max_walk_speed", tips = "es.movement.max_walk_speed.tips")
-    @ConfigNumber(range = {0, 40}, wheel = 0.1)
+    @ConfigNumber(
+            range = {0, 40},
+            wheel = 0.1)
     @ScriptProperty
     public float maxSpeed = 4.317f;
 
     /** How hard the mover accelerates toward the intended velocity, blocks/s². */
     @Configurable(name = "es.movement.acceleration", tips = "es.movement.acceleration.tips")
-    @ConfigNumber(range = {1, 200}, wheel = 1)
+    @ConfigNumber(
+            range = {1, 200},
+            wheel = 1)
     @ScriptProperty
     public float acceleration = 55f;
 
@@ -155,14 +157,17 @@ public class CharacterMovementSettings implements MovementSettings {
      * Either way a body already going faster than asked is brought down to it at once — see
      * {@code MovementUtils.takesVelocityOutright}.
      */
-    @Configurable(name = "es.movement.accelerate_to_velocity_input",
+    @Configurable(
+            name = "es.movement.accelerate_to_velocity_input",
             tips = "es.movement.accelerate_to_velocity_input.tips")
     @ScriptProperty
     public boolean useAccelerationForVelocityMove = true;
 
     /** Deceleration applied when there is no intent, blocks/s² — Unreal's {@code Deceleration}. */
     @Configurable(name = "es.movement.braking", tips = "es.movement.braking.tips")
-    @ConfigNumber(range = {0, 200}, wheel = 1)
+    @ConfigNumber(
+            range = {0, 200},
+            wheel = 1)
     @ScriptProperty
     public float deceleration = 40f;
 
@@ -174,7 +179,9 @@ public class CharacterMovementSettings implements MovementSettings {
      * stops at an absolute {@code BrakingSubStepTime} boundary instead.
      */
     @Configurable(name = "es.movement.stop_threshold", tips = "es.movement.stop_threshold.tips")
-    @ConfigNumber(range = {0, 1}, wheel = 0.01)
+    @ConfigNumber(
+            range = {0, 1},
+            wheel = 0.01)
     @ScriptProperty
     public float stopThreshold = 0.05f;
 
@@ -186,7 +193,9 @@ public class CharacterMovementSettings implements MovementSettings {
      * air.
      */
     @Configurable(name = "es.movement.floor_sweep_distance", tips = "es.movement.floor_sweep_distance.tips")
-    @ConfigNumber(range = {0, 2}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 2},
+            wheel = 0.05)
     @ScriptProperty
     public float floorSweepDistance = 0.4f;
 
@@ -200,7 +209,9 @@ public class CharacterMovementSettings implements MovementSettings {
      * and how many of them is that move's.
      */
     @Configurable(name = "es.movement.jump_velocity", tips = "es.movement.jump_velocity.tips")
-    @ConfigNumber(range = {0, 40}, wheel = 0.1)
+    @ConfigNumber(
+            range = {0, 40},
+            wheel = 0.1)
     @ScriptProperty
     public float jumpUpwardsSpeed = 8.4f;
 
@@ -219,7 +230,9 @@ public class CharacterMovementSettings implements MovementSettings {
      * ({@code WalkingMode.cpp:116-119}).
      */
     @Configurable(name = "es.movement.turn_rate", tips = "es.movement.turn_rate.tips")
-    @ConfigNumber(range = {-1, 3600}, wheel = 10)
+    @ConfigNumber(
+            range = {-1, 3600},
+            wheel = 10)
     @ScriptProperty
     public float turningRate = 500f;
 
@@ -244,7 +257,8 @@ public class CharacterMovementSettings implements MovementSettings {
      * two can be compared. It reaches only turns that came out of an <i>animation</i>
      * ({@link ProposedMove#angularIsRootMotion}).
      */
-    @Configurable(name = "es.movement.allow_turn_during_root_motion",
+    @Configurable(
+            name = "es.movement.allow_turn_during_root_motion",
             tips = "es.movement.allow_turn_during_root_motion.tips")
     @ScriptProperty
     public boolean allowTurnDuringRootMotion = false;
@@ -258,8 +272,7 @@ public class CharacterMovementSettings implements MovementSettings {
      * applies the flag to the component's quaternion and to nothing else
      * ({@code BasedMovementUtils.cpp:331}).
      */
-    @Configurable(name = "es.movement.ignore_base_rotation",
-            tips = "es.movement.ignore_base_rotation.tips")
+    @Configurable(name = "es.movement.ignore_base_rotation", tips = "es.movement.ignore_base_rotation.tips")
     @ScriptProperty
     public boolean ignoreBaseRotation = false;
 

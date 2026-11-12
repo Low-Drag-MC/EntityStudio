@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.EventGraphRunner;
@@ -29,8 +31,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>What a script member costs in an Animation Blueprint's Event Graph</b> (doc 47 §12) — which runs every frame for
@@ -62,15 +62,13 @@ public final class AnimationBlueprintMembersBenchGameTest {
      */
     private static final double VECTOR_BYTES = 24.5;
 
-    private AnimationBlueprintMembersBenchGameTest() {
-    }
+    private AnimationBlueprintMembersBenchGameTest() {}
 
     /**
      * One chain: what it is called, the variable it sets, the node each Set pulls ({@code null}: a constant), and the
      * bytes a node of it may allocate.
      */
-    private record Chain(String label, String variable, Pull pull, double bytesAllowed) {
-    }
+    private record Chain(String label, String variable, Pull pull, double bytesAllowed) {}
 
     @FunctionalInterface
     private interface Pull {
@@ -80,50 +78,78 @@ public final class AnimationBlueprintMembersBenchGameTest {
     }
 
     /** A node to pull, and the port its value comes out of. */
-    private record Pulled(NodeModel node, String port) {
-    }
+    private record Pulled(NodeModel node, String port) {}
 
     private static final Chain[] CHAINS = {
-            new Chain("constant", "Speed", (model, mover, i) -> null, 0),
-            new Chain("Get Variable", "Speed", (model, mover, i) -> {
-                NodeModel get = addNode(model, EsEventNodes.GetVariable.class, new Vector2f(-400, i * 120));
-                setOption(get, "var", "Facing");
-                return new Pulled(get, "out");
-            }, 0.5),
-            new Chain("Get Ground Speed", "Speed", (model, mover, i) ->
-                    moverRead(model, mover, MovementComponent.class, "getGroundSpeed", i), 0.5),
-            new Chain("Is Falling", "Flag", (model, mover, i) ->
-                    moverRead(model, mover, CharacterMovementComponent.class, "isFalling", i), 0.5),
-            new Chain("Sin (Degrees)", "Speed", (model, mover, i) -> {
-                NodeModel sin = GraphAuthoring.addFunction(model, MathLibrary.class, "degSin",
-                        new Vector2f(-400, i * 120));
-                setInputConstant(sin, "degrees", 30f);
-                return new Pulled(sin, MemberNodes.RESULT);
-            }, 0.5),
-            new Chain("Calculate Direction", "Speed", (model, mover, i) -> {
-                NodeModel direction = GraphAuthoring.addFunction(model, AnimationLibrary.class, "calculateDirection",
-                        new Vector2f(-400, i * 120));
-                setInputConstant(direction, "velocity", new Vector3f(1f, 0f, 2f));
-                setInputConstant(direction, "facing", 30f);
-                return new Pulled(direction, MemberNodes.RESULT);
-            }, 0.5),
-            new Chain("Get Curve Value", "Speed", (model, mover, i) -> {
-                NodeModel curve = GraphAuthoring.addFunction(model, AnimationBlueprintRun.class, "getCurveValue",
-                        new Vector2f(-400, i * 120));
-                setInputConstant(curve, "curveName", "Lean");
-                return new Pulled(curve, MemberNodes.RESULT);
-            }, 0.5),
-            // the hand-written read of a vector — the reference a member's vector read is held to
-            new Chain("Get Variable (vector)", "Velocity", (model, mover, i) -> {
-                NodeModel get = addNode(model, EsEventNodes.GetVariable.class, new Vector2f(-400, i * 120));
-                setOption(get, "var", "Push");
-                return new Pulled(get, "out");
-            }, Double.MAX_VALUE),
-            new Chain("Get Velocity", "Velocity", (model, mover, i) ->
-                    moverRead(model, mover, MovementComponent.class, "getVelocity", i), VECTOR_BYTES)};
+        new Chain("constant", "Speed", (model, mover, i) -> null, 0),
+        new Chain(
+                "Get Variable",
+                "Speed",
+                (model, mover, i) -> {
+                    NodeModel get = addNode(model, EsEventNodes.GetVariable.class, new Vector2f(-400, i * 120));
+                    setOption(get, "var", "Facing");
+                    return new Pulled(get, "out");
+                },
+                0.5),
+        new Chain(
+                "Get Ground Speed",
+                "Speed",
+                (model, mover, i) -> moverRead(model, mover, MovementComponent.class, "getGroundSpeed", i),
+                0.5),
+        new Chain(
+                "Is Falling",
+                "Flag",
+                (model, mover, i) -> moverRead(model, mover, CharacterMovementComponent.class, "isFalling", i),
+                0.5),
+        new Chain(
+                "Sin (Degrees)",
+                "Speed",
+                (model, mover, i) -> {
+                    NodeModel sin =
+                            GraphAuthoring.addFunction(model, MathLibrary.class, "degSin", new Vector2f(-400, i * 120));
+                    setInputConstant(sin, "degrees", 30f);
+                    return new Pulled(sin, MemberNodes.RESULT);
+                },
+                0.5),
+        new Chain(
+                "Calculate Direction",
+                "Speed",
+                (model, mover, i) -> {
+                    NodeModel direction = GraphAuthoring.addFunction(
+                            model, AnimationLibrary.class, "calculateDirection", new Vector2f(-400, i * 120));
+                    setInputConstant(direction, "velocity", new Vector3f(1f, 0f, 2f));
+                    setInputConstant(direction, "facing", 30f);
+                    return new Pulled(direction, MemberNodes.RESULT);
+                },
+                0.5),
+        new Chain(
+                "Get Curve Value",
+                "Speed",
+                (model, mover, i) -> {
+                    NodeModel curve = GraphAuthoring.addFunction(
+                            model, AnimationBlueprintRun.class, "getCurveValue", new Vector2f(-400, i * 120));
+                    setInputConstant(curve, "curveName", "Lean");
+                    return new Pulled(curve, MemberNodes.RESULT);
+                },
+                0.5),
+        // the hand-written read of a vector — the reference a member's vector read is held to
+        new Chain(
+                "Get Variable (vector)",
+                "Velocity",
+                (model, mover, i) -> {
+                    NodeModel get = addNode(model, EsEventNodes.GetVariable.class, new Vector2f(-400, i * 120));
+                    setOption(get, "var", "Push");
+                    return new Pulled(get, "out");
+                },
+                Double.MAX_VALUE),
+        new Chain(
+                "Get Velocity",
+                "Velocity",
+                (model, mover, i) -> moverRead(model, mover, MovementComponent.class, "getVelocity", i),
+                VECTOR_BYTES)
+    };
 
-    private static Pulled moverRead(CustomGraphModelImpl model, NodeModel mover, Class<?> owner, String member,
-                                    int i) {
+    private static Pulled moverRead(CustomGraphModelImpl model, NodeModel mover, Class<?> owner, String member, int i) {
         NodeModel read = GraphAuthoring.addFunction(model, owner, member, new Vector2f(-400, i * 120));
         wire(model, mover, MemberNodes.RESULT, read, ScriptTargets.PORT);
         return new Pulled(read, MemberNodes.RESULT);
@@ -139,14 +165,14 @@ public final class AnimationBlueprintMembersBenchGameTest {
             ESObject root = new ESObject();
             CharacterMovementComponent mover = MovementNodesGameTest.moverAt(SPEED);
             root.addComponent(mover);
-            AnimationBlueprintComponent component = MovementNodesGameTest.installOnTree(root, chainBlueprint(chain),
-                    null);
+            AnimationBlueprintComponent component =
+                    MovementNodesGameTest.installOnTree(root, chainBlueprint(chain), null);
             // one frame the way the component runs it, which is what points the graph at the tree's mover
             component.advance(1f / 60f);
             AnimGraphInstance instance = component.instance();
             assertTrue(helper, chain.label() + "'s graph built", instance != null && instance.eventGraph() != null);
             // the curve table a character's clips make, so the name is looked for among others and found
-            for (String curve : new String[]{"FootL", "FootR", "Lean"}) {
+            for (String curve : new String[] {"FootL", "FootR", "Lean"}) {
                 instance.internCurve(curve);
             }
             EventGraphRunner runner = instance.eventGraph();
@@ -156,12 +182,16 @@ public final class AnimationBlueprintMembersBenchGameTest {
             float read = instance.getParam(instance.paramIndex(chain.variable()));
             switch (chain.label()) {
                 case "Get Ground Speed" -> assertEq(helper, "Get Ground Speed read the mover", SPEED, read, 1e-5f);
-                case "Is Falling" -> assertTrue(helper, "Is Falling read the mover, which is falling",
-                        mover.isFalling() && read == 1f);
-                case "Get Velocity" -> assertEq(helper, "Get Velocity read the mover", SPEED,
-                        instance.getParam(instance.paramIndex(chain.variable()) + 2), 1e-5f);
-                default -> {
-                }
+                case "Is Falling" ->
+                    assertTrue(helper, "Is Falling read the mover, which is falling", mover.isFalling() && read == 1f);
+                case "Get Velocity" ->
+                    assertEq(
+                            helper,
+                            "Get Velocity read the mover",
+                            SPEED,
+                            instance.getParam(instance.paramIndex(chain.variable()) + 2),
+                            1e-5f);
+                default -> {}
             }
             labels[c] = chain.label();
             bodies[c] = () -> runner.run(instance, 1f / 60f);
@@ -169,22 +199,29 @@ public final class AnimationBlueprintMembersBenchGameTest {
 
         Result[] results = ScriptMembersBenchGameTest.inTurns(labels, bodies, WARMUP_RUNS, TIMED_RUNS, ALLOC_RUNS);
         Result constant = results[0];
-        assertTrue(helper, "this JVM counts what a thread allocates, which is what the check below reads",
+        assertTrue(
+                helper,
+                "this JVM counts what a thread allocates, which is what the check below reads",
                 constant.bytesPerRun() >= 0);
-        EntityStudio.LOGGER.info("[es bench] ===== Animation Blueprint members, per node, a constant's cost taken off =====");
+        EntityStudio.LOGGER.info(
+                "[es bench] ===== Animation Blueprint members, per node, a constant's cost taken off =====");
         StringBuilder allocating = new StringBuilder();
         double vectorReference = 0;
         for (int i = 1; i < results.length; i++) {
             Result result = results[i];
             double ns = (result.nsPerRun() - constant.nsPerRun()) / CHAIN;
             double bytes = (result.bytesPerRun() - constant.bytesPerRun()) / CHAIN;
-            EntityStudio.LOGGER.info("[es bench] {}", String.format("%-20s %7.1f ns/node  %7.1f B/node   "
-                    + "(update: %.0f ns, %.0f B)", result.label(), ns, bytes, result.nsPerRun(), result.bytesPerRun()));
+            EntityStudio.LOGGER.info(
+                    "[es bench] {}",
+                    String.format(
+                            "%-20s %7.1f ns/node  %7.1f B/node   " + "(update: %.0f ns, %.0f B)",
+                            result.label(), ns, bytes, result.nsPerRun(), result.bytesPerRun()));
             if (CHAINS[i].label().equals("Get Variable (vector)")) {
                 vectorReference = bytes;
             }
             // a vector read is held to the hand-written one before it in the list; every other read to nothing
-            double allowed = CHAINS[i].bytesAllowed() == VECTOR_BYTES ? vectorReference + VECTOR_BYTES
+            double allowed = CHAINS[i].bytesAllowed() == VECTOR_BYTES
+                    ? vectorReference + VECTOR_BYTES
                     : CHAINS[i].bytesAllowed();
             if (bytes > allowed) {
                 allocating.append(' ').append(result.label()).append(String.format("=%.1fB", bytes));
@@ -212,8 +249,8 @@ public final class AnimationBlueprintMembersBenchGameTest {
         blueprint.refreshVariableTypedNodes();
 
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
-        NodeModel mover = GraphAuthoring.addFunction(event, AnimationBlueprintRun.class, "getOwningMovement",
-                new Vector2f(-800, 0));
+        NodeModel mover = GraphAuthoring.addFunction(
+                event, AnimationBlueprintRun.class, "getOwningMovement", new Vector2f(-800, 0));
         NodeModel last = blueprint.eventGraph().entryNode();
         for (int i = 0; i < CHAIN; i++) {
             NodeModel set = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(0, i * 120));

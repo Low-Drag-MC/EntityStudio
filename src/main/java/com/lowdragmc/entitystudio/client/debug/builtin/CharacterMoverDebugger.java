@@ -1,19 +1,18 @@
 package com.lowdragmc.entitystudio.client.debug.builtin;
 
-import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
-import com.lowdragmc.entitystudio.client.debug.DebugContext;
-import com.lowdragmc.entitystudio.client.debug.DebugLine;
-import com.lowdragmc.entitystudio.core.debug.CharacterMoverDebugSnapshot;
-import com.lowdragmc.entitystudio.runtime.movement.CharacterMoverReading;
-import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
-
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
+
+import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
+import com.lowdragmc.entitystudio.client.debug.DebugContext;
+import com.lowdragmc.entitystudio.client.debug.DebugLine;
+import com.lowdragmc.entitystudio.core.debug.CharacterMoverDebugSnapshot;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMoverReading;
+import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What a character mover adds</b> — shown under {@link MoverDebugger}'s section, which every
@@ -24,8 +23,7 @@ public final class CharacterMoverDebugger implements ComponentDebugger<Character
 
     public static final CharacterMoverDebugger INSTANCE = new CharacterMoverDebugger();
 
-    private CharacterMoverDebugger() {
-    }
+    private CharacterMoverDebugger() {}
 
     @Override
     public String titleKey() {
@@ -43,8 +41,7 @@ public final class CharacterMoverDebugger implements ComponentDebugger<Character
             return;
         }
         into.add(new DebugLine("Character", HEADING));
-        into.add(new DebugLine("  " + (reading.states().isEmpty() ? "—" : String.join(", ", reading.states())),
-                WHITE));
+        into.add(new DebugLine("  " + (reading.states().isEmpty() ? "—" : String.join(", ", reading.states())), WHITE));
         if (!reading.groundNormal().isZero()) {
             into.add(new DebugLine("  floor normal " + MoverDebugger.vec(reading.groundNormal()), DIM));
         }

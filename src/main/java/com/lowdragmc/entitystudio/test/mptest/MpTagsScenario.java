@@ -26,7 +26,10 @@ import org.jetbrains.annotations.Nullable;
  * declared nowhere and travels <b>by name</b>. Both must arrive — the second is the path a mod's
  * late tag takes, the first is the path everything else takes.
  */
-@LDLRegister(name = "es_mp_tags", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_tags",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpTagsScenario implements MPScenario {
 
@@ -45,23 +48,24 @@ public class MpTagsScenario implements MPScenario {
             EsMpFixtures.install();
             sc.check("the server's library has the tags prefab", EsMpFixtures.has(EsMpFixtures.TAGS));
         });
-        s.allClients("author the same fixture on each client, and hold the server's tag table", b -> b
-                .step("write them", ctx -> {
-                    EsMpFixtures.install();
-                    ctx.check("this client's library has the tags prefab", EsMpFixtures.has(EsMpFixtures.TAGS));
-                })
-                .check("the table arrived at login: the framework's tags have indices",
+        s.allClients("author the same fixture on each client, and hold the server's tag table", b -> b.step(
+                        "write them", ctx -> {
+                            EsMpFixtures.install();
+                            ctx.check("this client's library has the tags prefab", EsMpFixtures.has(EsMpFixtures.TAGS));
+                        })
+                .check(
+                        "the table arrived at login: the framework's tags have indices",
                         ctx -> EsGameplayTags.STATE_DEAD.netIndex() >= 0 && GameplayTags.netDigest() != 0)
                 .check("and a tag nobody declared has none", ctx -> PHASE2.netIndex() < 0));
-        s.server("stand the driver facing +Z, the watcher behind them",
-                sc -> EsMpStage.stand(sc, 0, -6, 0f));
+        s.server("stand the driver facing +Z, the watcher behind them", sc -> EsMpStage.stand(sc, 0, -6, 0f));
         s.serverSettle(20);
 
         s.server("mount the tagged prefab on the driver", sc -> {
             EsMpStage.resetDriver(sc);
             EsMpStage.mount(sc, EsMpFixtures.MOUNT, EsMpFixtures.TAGS, "control");
         });
-        s.serverWaitUntil("the server's copy of the script has ticked",
+        s.serverWaitUntil(
+                "the server's copy of the script has ticked",
                 sc -> variableOn(sc.player(EsMpStage.DRIVER), "dead") != null);
         s.server("the server holds two replicated tags on the driver", sc -> {
             AbilitySystemComponent system = AbilitySystems.of(sc.player(EsMpStage.DRIVER));
@@ -71,21 +75,23 @@ public class MpTagsScenario implements MPScenario {
                 sc.check("boss.phase2 ×2 taken", system.addReplicatedTag(PHASE2, 2));
             }
         });
-        s.serverWaitUntil("the server's own script reads them",
+        s.serverWaitUntil(
+                "the server's own script reads them",
                 sc -> Boolean.TRUE.equals(variableOn(sc.player(EsMpStage.DRIVER), "dead"))
                         && Boolean.TRUE.equals(variableOn(sc.player(EsMpStage.DRIVER), "phase")));
 
-        for (String role : new String[]{EsMpStage.DRIVER, EsMpStage.WATCHER}) {
-            s.client(role, "the " + role + " copy sees both tags", b -> b
-                    .timeoutMs(25_000)
-                    .waitUntil("the mount arrives and the script reads state.dead",
+        for (String role : new String[] {EsMpStage.DRIVER, EsMpStage.WATCHER}) {
+            s.client(role, "the " + role + " copy sees both tags", b -> b.timeoutMs(25_000)
+                    .waitUntil(
+                            "the mount arrives and the script reads state.dead",
                             ctx -> Boolean.TRUE.equals(EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "dead")))
-                    .check("and boss.phase2, which travelled by name",
+                    .check(
+                            "and boss.phase2, which travelled by name",
                             ctx -> Boolean.TRUE.equals(EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "phase")))
-                    .check("Get Tag Count(state) counts the replicated one",
-                            ctx -> Integer.valueOf(1).equals(EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "stateCount")))
-                    .check("Get Tag Count(boss.phase2) is the count the server holds it with",
-                            ctx -> Integer.valueOf(2).equals(EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "phaseCount")))
+                    .check("Get Tag Count(state) counts the replicated one", ctx -> Integer.valueOf(1)
+                            .equals(EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "stateCount")))
+                    .check("Get Tag Count(boss.phase2) is the count the server holds it with", ctx -> Integer.valueOf(2)
+                            .equals(EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "phaseCount")))
                     .check("On Tag Changed heard something arrive", ctx -> {
                         Object last = EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "last");
                         ctx.log("the last tag heard here was " + last);
@@ -94,8 +100,10 @@ public class MpTagsScenario implements MPScenario {
                     .check("the copy holds them in its replicated layer, not as loose tags", ctx -> {
                         ScriptComponent script = EsMpClient.scriptOf(ctx, EsMpStage.DRIVER_NAME);
                         AbilitySystemComponent system = script == null ? null : AbilitySystems.of(script);
-                        return system != null && system.replicatedTags().hasTagExact(EsGameplayTags.STATE_DEAD)
-                                && system.replicatedTags().hasTagExact(PHASE2) && system.localTags().isEmpty();
+                        return system != null
+                                && system.replicatedTags().hasTagExact(EsGameplayTags.STATE_DEAD)
+                                && system.replicatedTags().hasTagExact(PHASE2)
+                                && system.localTags().isEmpty();
                     }));
         }
 
@@ -103,12 +111,13 @@ public class MpTagsScenario implements MPScenario {
             AbilitySystemComponent system = AbilitySystems.of(sc.player(EsMpStage.DRIVER));
             sc.check("removed", system != null && system.removeReplicatedTag(EsGameplayTags.STATE_DEAD));
         });
-        for (String role : new String[]{EsMpStage.DRIVER, EsMpStage.WATCHER}) {
-            s.client(role, "the " + role + " copy sees it go, and keeps the other", b -> b
-                    .timeoutMs(20_000)
-                    .waitUntil("state.dead is gone",
+        for (String role : new String[] {EsMpStage.DRIVER, EsMpStage.WATCHER}) {
+            s.client(role, "the " + role + " copy sees it go, and keeps the other", b -> b.timeoutMs(20_000)
+                    .waitUntil(
+                            "state.dead is gone",
                             ctx -> Boolean.FALSE.equals(EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "dead")))
-                    .check("boss.phase2 is still held",
+                    .check(
+                            "boss.phase2 is still held",
                             ctx -> Boolean.TRUE.equals(EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "phase")))
                     // ⚠️ `state`, not `state.dead`: letting go of state.dead moves state.dead's count
                     // and then its parent's, and an entry with no filter hears both, in that order —
@@ -119,7 +128,8 @@ public class MpTagsScenario implements MPScenario {
                         Object last = EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "last");
                         ctx.log("the last tag heard here was " + last);
                         return "state".equals(last)
-                                && Boolean.FALSE.equals(EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "lastHeld"));
+                                && Boolean.FALSE.equals(
+                                        EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "lastHeld"));
                     }));
         }
 

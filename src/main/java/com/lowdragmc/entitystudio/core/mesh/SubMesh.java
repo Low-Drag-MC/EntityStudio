@@ -15,9 +15,9 @@ public final class SubMesh {
     private final float[] positions;
     private final float[] normals;
     private final float[] uv0;
-    private final byte[] colors;    // nullable
-    private final byte[] joints;    // nullable (static mesh)
-    private final float[] weights;  // nullable (static mesh)
+    private final byte[] colors; // nullable
+    private final byte[] joints; // nullable (static mesh)
+    private final float[] weights; // nullable (static mesh)
     private final int[] indices;
     /**
      * The shapes this submesh can be deformed towards — doc 31 §3.1. Empty for every mesh an
@@ -27,14 +27,28 @@ public final class SubMesh {
     private final MorphTarget[] morphTargets;
 
     /** Without morph targets — the shape every caller had before doc 31, and most still want. */
-    public SubMesh(int materialSlot, float[] positions, float[] normals, float[] uv0,
-                   byte[] colors, byte[] joints, float[] weights, int[] indices) {
+    public SubMesh(
+            int materialSlot,
+            float[] positions,
+            float[] normals,
+            float[] uv0,
+            byte[] colors,
+            byte[] joints,
+            float[] weights,
+            int[] indices) {
         this(materialSlot, positions, normals, uv0, colors, joints, weights, indices, NO_MORPH_TARGETS);
     }
 
-    public SubMesh(int materialSlot, float[] positions, float[] normals, float[] uv0,
-                   byte[] colors, byte[] joints, float[] weights, int[] indices,
-                   MorphTarget[] morphTargets) {
+    public SubMesh(
+            int materialSlot,
+            float[] positions,
+            float[] normals,
+            float[] uv0,
+            byte[] colors,
+            byte[] joints,
+            float[] weights,
+            int[] indices,
+            MorphTarget[] morphTargets) {
         if (positions.length % 3 != 0) throw new IllegalArgumentException("positions not a multiple of 3");
         this.vertexCount = positions.length / 3;
         check("normals", normals.length, vertexCount * 3);
@@ -56,8 +70,8 @@ public final class SubMesh {
         for (MorphTarget target : morphTargets) {
             for (int vertex : target.vertices()) {
                 if (vertex < 0 || vertex >= vertexCount) {
-                    throw new IllegalArgumentException("morph target '" + target.name() + "' moves vertex "
-                            + vertex + ", outside 0.." + (vertexCount - 1));
+                    throw new IllegalArgumentException("morph target '" + target.name() + "' moves vertex " + vertex
+                            + ", outside 0.." + (vertexCount - 1));
                 }
             }
         }
@@ -80,23 +94,58 @@ public final class SubMesh {
         }
     }
 
-    public int materialSlot() { return materialSlot; }
-    public int vertexCount() { return vertexCount; }
-    public float[] positions() { return positions; }
-    public float[] normals() { return normals; }
-    public float[] uv0() { return uv0; }
-    public byte[] colors() { return colors; }
-    public byte[] joints() { return joints; }
-    public float[] weights() { return weights; }
-    public int[] indices() { return indices; }
-    public boolean isSkinned() { return joints != null; }
+    public int materialSlot() {
+        return materialSlot;
+    }
+
+    public int vertexCount() {
+        return vertexCount;
+    }
+
+    public float[] positions() {
+        return positions;
+    }
+
+    public float[] normals() {
+        return normals;
+    }
+
+    public float[] uv0() {
+        return uv0;
+    }
+
+    public byte[] colors() {
+        return colors;
+    }
+
+    public byte[] joints() {
+        return joints;
+    }
+
+    public float[] weights() {
+        return weights;
+    }
+
+    public int[] indices() {
+        return indices;
+    }
+
+    public boolean isSkinned() {
+        return joints != null;
+    }
 
     /** The shapes this submesh can be deformed towards; empty when it has none. */
-    public MorphTarget[] morphTargets() { return morphTargets.length == 0 ? morphTargets : morphTargets.clone(); }
+    public MorphTarget[] morphTargets() {
+        return morphTargets.length == 0 ? morphTargets : morphTargets.clone();
+    }
 
-    public int morphTargetCount() { return morphTargets.length; }
+    public int morphTargetCount() {
+        return morphTargets.length;
+    }
 
-    public MorphTarget morphTarget(int index) { return morphTargets[index]; }
+    public MorphTarget morphTarget(int index) {
+        return morphTargets[index];
+    }
 
     /** The index of the target of that name, or {@code -1} — how a curve or a script finds one. */
     public int morphTargetIndexOf(String name) {

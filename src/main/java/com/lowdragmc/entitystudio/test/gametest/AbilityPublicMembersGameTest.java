@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
@@ -32,6 +34,7 @@ import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -41,10 +44,6 @@ import net.minecraft.network.chat.contents.TranslatableContents;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>An ability's functions, called on any ability from any graph</b> (doc 52 §4.18.7) — Unreal's {@code UGameplayAbility},
@@ -62,32 +61,39 @@ public class AbilityPublicMembersGameTest {
     private static final GameplayTag COOLING = GameplayTag.of("cooldown.estest.public");
     private static final float EPS = 1e-3f;
 
-    private record Fixture(net.minecraft.world.entity.Entity pig, ScriptComponent script,
-                           AbilitySystemComponent system) {
-    }
+    private record Fixture(
+            net.minecraft.world.entity.Entity pig, ScriptComponent script, AbilitySystemComponent system) {}
 
     /** A pig with an ability system and {@link #askingScript} — the graph that asks, a script's: not the ability's. */
     private static Fixture fixture(GameTestHelper helper) {
         buildFloor(helper);
         var pig = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
         CompoundTag script = askingScript();
-        var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"),
-                clipLibrary(ref -> null, ref -> SCRIPT_REF.equals(ref) ? script : null), root -> {
+        var component = giveBlueprintUnresolved(
+                pig,
+                montageSlotBlueprint("idle"),
+                clipLibrary(ref -> null, ref -> SCRIPT_REF.equals(ref) ? script : null),
+                root -> {
                     root.addComponent(new AbilitySystemComponent());
                     ScriptComponent scripted = new ScriptComponent();
                     scripted.setScriptRef(SCRIPT_REF);
                     root.addComponent(scripted);
                 });
         var root = component.owner();
-        return new Fixture(pig, root.getComponent(ScriptComponent.class), root.getComponent(AbilitySystemComponent.class));
+        return new Fixture(
+                pig, root.getComponent(ScriptComponent.class), root.getComponent(AbilitySystemComponent.class));
     }
 
     /** A two-second cooldown granting {@link #COOLING}, and an ability that commits it as it starts. */
     private static AbilityDef cooling(String name) {
-        GameplayEffects.define(EffectDef.builder(COOLDOWN).lasting(2f)
-                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(COOLING))).build());
-        return GameplayAbilities.define("estest:public_" + name,
-                AbilitySettings.of(null, null, null, null, null, "", COOLDOWN), () -> AbilityActivation::commitAbility);
+        GameplayEffects.define(EffectDef.builder(COOLDOWN)
+                .lasting(2f)
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(COOLING)))
+                .build());
+        return GameplayAbilities.define(
+                "estest:public_" + name,
+                AbilitySettings.of(null, null, null, null, null, "", COOLDOWN),
+                () -> AbilityActivation::commitAbility);
     }
 
     /**
@@ -101,17 +107,17 @@ public class AbilityPublicMembersGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel ask = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 0));
         setOption(ask, "name", ASK);
-        NodeModel system = addFunction(model, AbilitySystemLibrary.class, "getAbilitySystemComponent",
-                new Vector2f(0, 200));
-        NodeModel lookup = addFunction(model, AbilitySystemLibrary.class, "getGameplayAbilityFromSpecHandle",
-                new Vector2f(200, 200));
+        NodeModel system =
+                addFunction(model, AbilitySystemLibrary.class, "getAbilitySystemComponent", new Vector2f(0, 200));
+        NodeModel lookup = addFunction(
+                model, AbilitySystemLibrary.class, "getGameplayAbilityFromSpecHandle", new Vector2f(200, 200));
         wire(model, system, MemberNodes.RESULT, lookup, "abilitySystem");
         setInputConstant(lookup, "abilitySpecHandle", 1);
         NodeModel check = addFunction(model, AbilityActivation.class, "checkAbilityCooldown", new Vector2f(400, 0));
         wire(model, lookup, "ability", check, ScriptTargets.PORT);
         wire(model, ask, "next", check, "trigger");
-        NodeModel remaining = addFunction(model, AbilityActivation.class, "getCooldownTimeRemaining",
-                new Vector2f(400, 300));
+        NodeModel remaining =
+                addFunction(model, AbilityActivation.class, "getCooldownTimeRemaining", new Vector2f(400, 300));
         wire(model, lookup, "ability", remaining, ScriptTargets.PORT);
         NodeModel setRemaining = setFrom(model, "remaining", remaining, MemberNodes.RESULT, 600, 0);
         wire(model, check, "next", setRemaining, "trigger");
@@ -137,13 +143,17 @@ public class AbilityPublicMembersGameTest {
 
     /** What the key of a description is. */
     private static String key(Component text) {
-        return text.getContents() instanceof TranslatableContents translatable ? translatable.getKey() : text.getString();
+        return text.getContents() instanceof TranslatableContents translatable
+                ? translatable.getKey()
+                : text.getString();
     }
 
     private static List<String> offered(Class<?> graphType) {
-        return ScriptMembers.byCategory(graphType).values().stream().flatMap(List::stream)
+        return ScriptMembers.byCategory(graphType).values().stream()
+                .flatMap(List::stream)
                 .filter(member -> member.owner() == AbilityActivation.class || member.owner() == WaitDelayTask.class)
-                .map(Member::name).toList();
+                .map(Member::name)
+                .toList();
     }
 
     // ---- the menus ----
@@ -157,16 +167,28 @@ public class AbilityPublicMembersGameTest {
     @PrefixGameTestTemplate(false)
     public static void everyFunctionOfAnAbilityIsOfferedEverywhereAndItsTasksInItsGraph(GameTestHelper helper) {
         List<String> functions = ScriptMembers.of(AbilityActivation.class).functions().stream()
-                .map(MemberFunction::name).toList();
-        helper.assertTrue(functions.containsAll(List.of("getCooldownTimeRemaining", "checkAbilityCooldown",
-                "commitAbility", "endAbility", "sendGameplayEvent", "applyGameplayEffectToOwner", "montageStop")),
+                .map(MemberFunction::name)
+                .toList();
+        helper.assertTrue(
+                functions.containsAll(List.of(
+                        "getCooldownTimeRemaining",
+                        "checkAbilityCooldown",
+                        "commitAbility",
+                        "endAbility",
+                        "sendGameplayEvent",
+                        "applyGameplayEffectToOwner",
+                        "montageStop")),
                 "the functions this asks about are an ability's: " + functions);
         List<String> inAbility = offered(EsAbilityGraph.class);
-        helper.assertTrue(inAbility.containsAll(functions) && inAbility.contains("waitDelay"),
+        helper.assertTrue(
+                inAbility.containsAll(functions) && inAbility.contains("waitDelay"),
                 "an ability's graph offers all of them, and its tasks");
-        for (Class<?> graph : List.of(EsScriptGraph.class,
+        for (Class<?> graph : List.of(
+                EsScriptGraph.class,
                 EsStateTreeNodeGraph.factory(StateTreeNodeTypes.Kind.TASK).get().getClass(),
-                EsStateTreeNodeGraph.factory(StateTreeNodeTypes.Kind.EVALUATOR).get().getClass())) {
+                EsStateTreeNodeGraph.factory(StateTreeNodeTypes.Kind.EVALUATOR)
+                        .get()
+                        .getClass())) {
             List<String> offered = offered(graph);
             for (String name : functions) {
                 helper.assertTrue(offered.contains(name), "⭐ " + graph.getSimpleName() + " offers " + name);
@@ -187,31 +209,48 @@ public class AbilityPublicMembersGameTest {
         Fixture f = fixture(helper);
         int first = f.system.grantAbility(cooling("aim_first"), 1);
         int second = f.system.grantAbility(cooling("aim_second"), 1);
-        AbilityActivation running = AbilitySystemLibrary.getGameplayAbilityFromSpecHandle(f.system, first).ability();
-        AbilityActivation other = AbilitySystemLibrary.getGameplayAbilityFromSpecHandle(f.system, second).ability();
+        AbilityActivation running = AbilitySystemLibrary.getGameplayAbilityFromSpecHandle(f.system, first)
+                .ability();
+        AbilityActivation other = AbilitySystemLibrary.getGameplayAbilityFromSpecHandle(f.system, second)
+                .ability();
         ScriptContext run = ScriptContext.of(null, null, 0f, null, running);
         MemberTargets.TargetCache cache = new MemberTargets.TargetCache();
 
         MemberTargets.Rule inAbility = MemberTargets.ruleFor(AbilityActivation.class, EsAbilityGraph.class);
         assertTrue(helper, "a pin in an ability's graph", inAbility.pin(AbilityActivation.class) != null);
-        assertTrue(helper, "⭐ which, left alone, is the run's own", inAbility.ownWhenUnwired(AbilityActivation.class)
-                && inAbility.target(null, run, AbilityActivation.class, cache) == running);
-        assertEq(helper, "⭐ and says so", "es.node.member.target.own",
+        assertTrue(
+                helper,
+                "⭐ which, left alone, is the run's own",
+                inAbility.ownWhenUnwired(AbilityActivation.class)
+                        && inAbility.target(null, run, AbilityActivation.class, cache) == running);
+        assertEq(
+                helper,
+                "⭐ and says so",
+                "es.node.member.target.own",
                 key(inAbility.describe(AbilityActivation.class, false)));
-        assertTrue(helper, "⭐ wired, the ability wired in — not the run's own",
+        assertTrue(
+                helper,
+                "⭐ wired, the ability wired in — not the run's own",
                 inAbility.target(other, run, AbilityActivation.class, cache) == other);
         assertTrue(helper, "a target that is not there is said", !inAbility.quiet());
 
         MemberTargets.Rule inScript = MemberTargets.ruleFor(AbilityActivation.class, EsScriptGraph.class);
-        assertTrue(helper, "⭐ a script's pin means nothing unwired", inScript.pin(AbilityActivation.class) != null
-                && !inScript.ownWhenUnwired(AbilityActivation.class)
-                && inScript.target(null, run, AbilityActivation.class, cache) == null);
+        assertTrue(
+                helper,
+                "⭐ a script's pin means nothing unwired",
+                inScript.pin(AbilityActivation.class) != null
+                        && !inScript.ownWhenUnwired(AbilityActivation.class)
+                        && inScript.target(null, run, AbilityActivation.class, cache) == null);
 
         MemberTargets.Rule task = MemberTargets.ownRuleFor(AbilityActivation.class);
-        assertTrue(helper, "⭐ a task's owning ability: no pin, the run's own, in an ability's graph alone",
-                task.pin(AbilityActivation.class) == null && task.availableIn(EsAbilityGraph.class)
+        assertTrue(
+                helper,
+                "⭐ a task's owning ability: no pin, the run's own, in an ability's graph alone",
+                task.pin(AbilityActivation.class) == null
+                        && task.availableIn(EsAbilityGraph.class)
                         && !task.availableIn(EsScriptGraph.class)
-                        && task.inGraph(EsAbilityGraph.class).target(null, run, AbilityActivation.class, cache) == running);
+                        && task.inGraph(EsAbilityGraph.class).target(null, run, AbilityActivation.class, cache)
+                                == running);
         helper.succeed();
     }
 
@@ -225,13 +264,17 @@ public class AbilityPublicMembersGameTest {
     public static void aCallAimedAtAnAbilityActsAsThatAbility(GameTestHelper helper) {
         Fixture f = fixture(helper);
         int handle = f.system.grantAbility(cooling("acts_as"), 3);
-        AbilityActivation ability = AbilitySystemLibrary.getGameplayAbilityFromSpecHandle(f.system, handle).ability();
+        AbilityActivation ability = AbilitySystemLibrary.getGameplayAbilityFromSpecHandle(f.system, handle)
+                .ability();
         ScriptContext script = ScriptContext.of(f.script.owner(), f.script, 0f, null);
         assertTrue(helper, "a script's run is no ability's", !(script.latent() instanceof AbilityActivation));
 
         EffectSpec spec = ability.makeOutgoingGameplayEffectSpec(script, COOLDOWN, 1);
         assertTrue(helper, "a spec", spec != null);
-        assertEq(helper, "⭐ its context names the ability aimed at", "estest:public_acts_as",
+        assertEq(
+                helper,
+                "⭐ its context names the ability aimed at",
+                "estest:public_acts_as",
                 spec.context().abilityId());
         assertEq(helper, "⭐ at its level", 3, spec.context().abilityLevel());
         helper.succeed();
@@ -272,23 +315,33 @@ public class AbilityPublicMembersGameTest {
     @PrefixGameTestTemplate(false)
     public static void aScriptCancelsAndCommitsARunningAbilityThroughTheTargetPin(GameTestHelper helper) {
         Fixture f = fixture(helper);
-        GameplayEffects.define(EffectDef.builder(COOLDOWN).lasting(2f)
-                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(COOLING))).build());
-        int handle = f.system.grantAbility(GameplayAbilities.define("estest:public_running", perActor(
-                AbilitySettings.of(null, null, null, null, null, "", COOLDOWN)), () -> run -> {
-        }), 1);
+        GameplayEffects.define(EffectDef.builder(COOLDOWN)
+                .lasting(2f)
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(COOLING)))
+                .build());
+        int handle = f.system.grantAbility(
+                GameplayAbilities.define(
+                        "estest:public_running",
+                        perActor(AbilitySettings.of(null, null, null, null, null, "", COOLDOWN)),
+                        () -> run -> {}),
+                1);
         assertEq(helper, "its first grant, which the script names", 1, handle);
         frameThenTick(f.pig);
-        assertTrue(helper, "an instance of its own", AbilitySystemLibrary.getGameplayAbilityFromSpecHandle(f.system,
-                handle).isInstance());
+        assertTrue(
+                helper,
+                "an instance of its own",
+                AbilitySystemLibrary.getGameplayAbilityFromSpecHandle(f.system, handle)
+                        .isInstance());
 
         f.system.tryActivateAbility(handle);
         assertTrue(helper, "running", f.system.ability(handle).isActive());
         assertTrue(helper, "the script heard", f.script.callCustomScriptEvent(CANCEL));
-        assertTrue(helper, "⭐ cancelled through the pin", !f.system.ability(handle).isActive());
+        assertTrue(
+                helper, "⭐ cancelled through the pin", !f.system.ability(handle).isActive());
 
         f.system.tryActivateAbility(handle);
-        assertTrue(helper, "running again, not cooling", f.system.ability(handle).isActive() && !f.system.hasTag(COOLING));
+        assertTrue(
+                helper, "running again, not cooling", f.system.ability(handle).isActive() && !f.system.hasTag(COOLING));
         assertTrue(helper, "the script heard", f.script.callCustomScriptEvent(COMMIT));
         assertTrue(helper, "⭐ committed through the pin: cooling", f.system.hasTag(COOLING));
         helper.succeed();
@@ -309,13 +362,17 @@ public class AbilityPublicMembersGameTest {
         AbilityActivation asClass = lookup.ability();
 
         assertTrue(helper, "⭐ a commit on it is refused", !asClass.commitAbility());
-        assertTrue(helper, "⭐ so is the cost's — which, with no cost, would have gone through",
+        assertTrue(
+                helper,
+                "⭐ so is the cost's — which, with no cost, would have gone through",
                 !asClass.commitAbilityCost(false));
         assertTrue(helper, "⭐ and the cooldown's, forced", !asClass.commitAbilityCooldown(false, true));
         assertTrue(helper, "⭐ and nothing is on", !f.system.hasTag(COOLING));
         asClass.cancelAbility();
-        assertTrue(helper, "a cancel on it is said", WarnOnce.said("ability-class-call:Cancel Ability:"
-                + "estest:public_class"));
+        assertTrue(
+                helper,
+                "a cancel on it is said",
+                WarnOnce.said("ability-class-call:Cancel Ability:" + "estest:public_class"));
         boolean cancelable = asClass.canBeCanceled();
         asClass.setCanBeCanceled(!cancelable);
         assertEq(helper, "⭐ Set Can Be Canceled changes nothing on it", cancelable, asClass.canBeCanceled());
@@ -323,8 +380,10 @@ public class AbilityPublicMembersGameTest {
 
         f.system.tryActivateAbility(handle);
         assertTrue(helper, "a real run committed it", f.system.hasTag(COOLING));
-        assertTrue(helper, "⭐ which it answers", !asClass.checkAbilityCooldown()
-                && asClass.getCooldownTimeRemaining() > 1.5f);
+        assertTrue(
+                helper,
+                "⭐ which it answers",
+                !asClass.checkAbilityCooldown() && asClass.getCooldownTimeRemaining() > 1.5f);
         helper.succeed();
     }
 }

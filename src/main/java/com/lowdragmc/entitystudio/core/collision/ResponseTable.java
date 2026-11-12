@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.core.collision;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What a volume does about every channel</b> — Unreal's {@code FCollisionResponseContainer}
@@ -31,14 +30,14 @@ public final class ResponseTable {
     public static final String ALL_CHANNELS = "*";
 
     private final Map<String, ChannelResponse> rows;
+
     @Nullable
     private final ChannelResponse fallback;
 
     private transient volatile Masks masks;
 
     /** What this table works out per registry version: the masks, and the rows under the names they stand for now. */
-    private record Masks(int version, long any, long block, Map<String, ChannelResponse> resolved) {
-    }
+    private record Masks(int version, long any, long block, Map<String, ChannelResponse> resolved) {}
 
     private ResponseTable(Map<String, ChannelResponse> rows, @Nullable ChannelResponse fallback) {
         this.rows = rows;
@@ -171,8 +170,7 @@ public final class ResponseTable {
 
     @Override
     public boolean equals(Object other) {
-        return other instanceof ResponseTable table && table.rows.equals(rows)
-                && table.fallback == fallback;
+        return other instanceof ResponseTable table && table.rows.equals(rows) && table.fallback == fallback;
     }
 
     @Override

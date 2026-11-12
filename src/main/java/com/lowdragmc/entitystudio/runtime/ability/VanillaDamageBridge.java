@@ -54,15 +54,14 @@ import net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent;
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class VanillaDamageBridge {
 
-    private VanillaDamageBridge() {
-    }
+    private VanillaDamageBridge() {}
 
     /**
      * How much of {@code rule} a body has — its ability system's dial, on whichever side asks; Minecraft's whole for a
      * body with none. What the client's hurt sound is scaled by ({@link VanillaRule#HURT_SOUND}).
      */
-    public static float factor(@org.jetbrains.annotations.Nullable net.minecraft.world.entity.Entity body,
-                               VanillaRule rule) {
+    public static float factor(
+            @org.jetbrains.annotations.Nullable net.minecraft.world.entity.Entity body, VanillaRule rule) {
         AbilitySystemComponent system = AbilitySystems.of(body);
         return system == null ? rule.defaultValue() : Math.max(0f, system.vanillaFactor(rule));
     }
@@ -118,8 +117,11 @@ public final class VanillaDamageBridge {
         container.setNewDamage(system.incomingDamage(container.getSource().getEntity(), raw));
     }
 
-    private static void scale(DamageContainer container, DamageContainer.Reduction reduction,
-                              AbilitySystemComponent system, VanillaRule rule) {
+    private static void scale(
+            DamageContainer container,
+            DamageContainer.Reduction reduction,
+            AbilitySystemComponent system,
+            VanillaRule rule) {
         container.addModifier(reduction, (c, amount) -> amount * system.vanillaFactor(rule));
     }
 
@@ -176,8 +178,7 @@ public final class VanillaDamageBridge {
         if (system == null || !system.isAuthority() || system.isOwnComputedHeal()) {
             return;
         }
-        float healed = system.incomingHealing(
-                event.getAmount() * system.vanillaFactor(VanillaRule.HEALING));
+        float healed = system.incomingHealing(event.getAmount() * system.vanillaFactor(VanillaRule.HEALING));
         if (healed <= 0f) {
             event.setCanceled(true);
             return;

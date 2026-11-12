@@ -1,21 +1,18 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
-import com.lowdragmc.entitystudio.core.effects.Executions;
-import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.example.JavaGasExample;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>The whole gameplay layer, from registrations only</b> — doc 33 §25.
@@ -36,8 +33,7 @@ public class JavaGasExampleGameTest {
 
     private static final float EPS = 1e-4f;
 
-    private record Fixture(net.minecraft.world.entity.Entity pig, AbilitySystemComponent system) {
-    }
+    private record Fixture(net.minecraft.world.entity.Entity pig, AbilitySystemComponent system) {}
 
     /**
      * ⚠️ {@code clipLibrary(ref -> null, ref -> null)} and <b>nothing else</b> — no
@@ -59,11 +55,10 @@ public class JavaGasExampleGameTest {
 
         buildFloor(helper);
         var pig = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
-        var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"),
-                clipLibrary(ref -> null, ref -> null), root -> {
+        var component = giveBlueprintUnresolved(
+                pig, montageSlotBlueprint("idle"), clipLibrary(ref -> null, ref -> null), root -> {
                     AbilitySystemComponent system = new AbilitySystemComponent();
-                    system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT,
-                            JavaGasExample.SET));
+                    system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, JavaGasExample.SET));
                     system.setAbilityRefs(List.of(JavaGasExample.ABILITY));
                     root.addComponent(system);
                 });
@@ -83,8 +78,7 @@ public class JavaGasExampleGameTest {
         Fixture f = body(helper);
 
         // the attribute set: an attribute nothing built-in declares
-        assertEq(helper, "the Java-declared set was granted", 10f,
-                f.system.attribute(JavaGasExample.VIGOUR), EPS);
+        assertEq(helper, "the Java-declared set was granted", 10f, f.system.attribute(JavaGasExample.VIGOUR), EPS);
 
         var spec = f.system.abilityNamed(JavaGasExample.ABILITY);
         assertTrue(helper, "and the Java ability was granted by reference", spec != null);
@@ -99,12 +93,20 @@ public class JavaGasExampleGameTest {
         // had fallen back to any built-in formula would not produce this number by accident: the
         // shipped one reads the same two attributes, so the reading that separates them is the
         // CONDITIONAL below, not this.
-        assertEq(helper, "the Java formula's answer reached the health bar", 4f,
-                health - f.system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(
+                helper,
+                "the Java formula's answer reached the health bar",
+                4f,
+                health - f.system.attribute(AttributeSets.HEALTH),
+                EPS);
         // ⚠️⚠️ The cost. This is the line that could not have existed before GameplayEffects: an
         // ability's cost is a reference, and a reference could only be a file.
-        assertEq(helper, "and the cost — also only a registration — was spent",
-                10f - JavaGasExample.COST, f.system.attribute(JavaGasExample.VIGOUR), EPS);
+        assertEq(
+                helper,
+                "and the cost — also only a registration — was spent",
+                10f - JavaGasExample.COST,
+                f.system.attribute(JavaGasExample.VIGOUR),
+                EPS);
         helper.succeed();
     }
 
@@ -125,10 +127,11 @@ public class JavaGasExampleGameTest {
 
         assertTrue(helper, "it activates", f.system.tryActivateAbility(spec.handle()));
 
-        assertTrue(helper, "the burn it brought along is on the body",
+        assertTrue(
+                helper,
+                "the burn it brought along is on the body",
                 f.system.effectNamed(JavaGasExample.BURN_EFFECT) != null);
-        assertTrue(helper, "and its tag with it",
-                f.system.hasTag(GameplayTag.of(JavaGasExample.BURNING_TAG)));
+        assertTrue(helper, "and its tag with it", f.system.hasTag(GameplayTag.of(JavaGasExample.BURNING_TAG)));
         helper.succeed();
     }
 
@@ -158,8 +161,7 @@ public class JavaGasExampleGameTest {
         float second = between - f.system.attribute(AttributeSets.HEALTH);
 
         assertEq(helper, "the first took power minus armour", 4f, first, EPS);
-        assertEq(helper, "and the second took two more, because it was burning by then", 6f,
-                second, EPS);
+        assertEq(helper, "and the second took two more, because it was burning by then", 6f, second, EPS);
         helper.succeed();
     }
 }

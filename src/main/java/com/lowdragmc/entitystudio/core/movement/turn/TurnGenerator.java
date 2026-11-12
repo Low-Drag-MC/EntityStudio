@@ -2,9 +2,9 @@ package com.lowdragmc.entitystudio.core.movement.turn;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import org.joml.Vector3f;
 
 /**
@@ -81,10 +81,17 @@ public abstract class TurnGenerator {
      *                 there, and so the signature does not have to change if the ordering ever does.
      * @param out      written and returned, so a per-tick path allocates nothing
      */
-    public abstract Vector3f getTurn(float targetYaw, float targetPitch, float targetRoll,
-                                     MoveState state, MoveInput input, MoveEnv env,
-                                     SharedSettings settings, float dt, ProposedMove proposed,
-                                     Vector3f out);
+    public abstract Vector3f getTurn(
+            float targetYaw,
+            float targetPitch,
+            float targetRoll,
+            MoveState state,
+            MoveInput input,
+            MoveEnv env,
+            SharedSettings settings,
+            float dt,
+            ProposedMove proposed,
+            Vector3f out);
 
     /** An independent copy — a mover gets its own, so one body's dials are not every body's. */
     public abstract TurnGenerator copy();

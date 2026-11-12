@@ -1,5 +1,14 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.GB;
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.compileOk;
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.opts;
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.resolver;
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.skeleton3;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
@@ -10,15 +19,6 @@ import com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import org.joml.Quaternionf;
 import org.junit.jupiter.api.Test;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.GB;
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.compileOk;
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.opts;
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.resolver;
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.skeleton3;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * UE's pose snapshot (doc 56 §20): a pose drawn taken apart into each joint's transform relative to its parent, kept under a
@@ -51,12 +51,15 @@ class PoseSnapshotNodeTest {
         return pose;
     }
 
-    private static void assertSame(LocalPose expected, int expectedJoint, LocalPose actual, int actualJoint, String what) {
+    private static void assertSame(
+            LocalPose expected, int expectedJoint, LocalPose actual, int actualJoint, String what) {
         assertEquals(expected.tx(expectedJoint), actual.tx(actualJoint), EPS, what + " tx");
         assertEquals(expected.ty(expectedJoint), actual.ty(actualJoint), EPS, what + " ty");
         assertEquals(expected.tz(expectedJoint), actual.tz(actualJoint), EPS, what + " tz");
-        float dot = expected.rx(expectedJoint) * actual.rx(actualJoint) + expected.ry(expectedJoint) * actual.ry(actualJoint)
-                + expected.rz(expectedJoint) * actual.rz(actualJoint) + expected.rw(expectedJoint) * actual.rw(actualJoint);
+        float dot = expected.rx(expectedJoint) * actual.rx(actualJoint)
+                + expected.ry(expectedJoint) * actual.ry(actualJoint)
+                + expected.rz(expectedJoint) * actual.rz(actualJoint)
+                + expected.rw(expectedJoint) * actual.rw(actualJoint);
         assertEquals(1, Math.abs(dot), EPS, what + " turn");
     }
 
@@ -74,7 +77,10 @@ class PoseSnapshotNodeTest {
         drawn.computeFrom(skeleton, out);
         for (int i = 0; i < skeleton.jointCount(); i++) {
             for (int c = 0; c < 16; c++) {
-                assertEquals(taken.matrix(i).get(c / 4, c % 4), drawn.matrix(i).get(c / 4, c % 4), 1e-4f,
+                assertEquals(
+                        taken.matrix(i).get(c / 4, c % 4),
+                        drawn.matrix(i).get(c / 4, c % 4),
+                        1e-4f,
                         "joint " + i + " drawn where it was taken");
             }
         }
@@ -104,8 +110,9 @@ class PoseSnapshotNodeTest {
         Skeleton taken = skeleton3();
         PoseSnapshot snapshot = PoseSnapshot.of("Ragdoll", taken, bent(taken));
         // reordered, one renamed, one more
-        Skeleton other = new Skeleton(new Joint[]{new Joint("root", -1), new Joint("arm", 0), new Joint("tail", 0),
-                new Joint("spine", 0)}, new LocalPose(4));
+        Skeleton other = new Skeleton(
+                new Joint[] {new Joint("root", -1), new Joint("arm", 0), new Joint("tail", 0), new Joint("spine", 0)},
+                new LocalPose(4));
         LocalPose out = new LocalPose(other.jointCount());
         other.copyBindPoseTo(out);
         snapshot.applyTo(other, out);

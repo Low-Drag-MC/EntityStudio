@@ -52,8 +52,7 @@ public final class ChangeModeEffect extends InstantMoveEffect {
     @ScriptProperty(name = "shouldReenter")
     public boolean reenter;
 
-    public ChangeModeEffect() {
-    }
+    public ChangeModeEffect() {}
 
     public static ChangeModeEffect to(String modeId) {
         ChangeModeEffect effect = new ChangeModeEffect();
@@ -82,8 +81,11 @@ public final class ChangeModeEffect extends InstantMoveEffect {
             // from every tick. Reachable from the wire now that a request can suggest a mode, which makes it a
             // way for a client to stop its own body being simulated at all — and why the warning is one key,
             // not one per id a client could make up.
-            WarnOnce.warn(UNREGISTERED_MODE, "a body was asked into the movement mode '{}', which it does not "
-                    + "have — ignored. Only the first such mode is reported.", modeId);
+            WarnOnce.warn(
+                    UNREGISTERED_MODE,
+                    "a body was asked into the movement mode '{}', which it does not "
+                            + "have — ignored. Only the first such mode is reported.",
+                    modeId);
             return false;
         }
         // asked for rather than arrived at — see MoveState.modeRequested — and so even where the
@@ -93,7 +95,7 @@ public final class ChangeModeEffect extends InstantMoveEffect {
         state.modeRequested = true;
         boolean same = modeId.equals(state.modeId);
         if (same && !reenter) {
-            return false;   // nothing changed, and saying so spares the caller a mode re-read
+            return false; // nothing changed, and saying so spares the caller a mode re-read
         }
         if (same) {
             // ⚠️ The hooks are fired from a before/after comparison of the id, and a re-entry is

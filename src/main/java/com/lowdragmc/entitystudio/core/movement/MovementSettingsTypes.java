@@ -5,8 +5,6 @@ import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -15,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Every kind of {@link MovementSettings} anyone has declared.
@@ -33,8 +32,7 @@ public final class MovementSettingsTypes {
 
     private static List<MovementSettingsType<?>> sorted = List.of();
 
-    private MovementSettingsTypes() {
-    }
+    private MovementSettingsTypes() {}
 
     /**
      * Registers a kind of settings bundle.
@@ -58,16 +56,14 @@ public final class MovementSettingsTypes {
         }
         T sample = factory.get();
         if (sample.getClass() != javaClass) {
-            throw new IllegalStateException("movement settings type " + id + " says it makes "
-                    + javaClass.getName() + " but its factory made a " + sample.getClass().getName());
+            throw new IllegalStateException("movement settings type " + id + " says it makes " + javaClass.getName()
+                    + " but its factory made a " + sample.getClass().getName());
         }
         MovementSettingsType<?> parent = null;
-        for (Class<?> up = javaClass.getSuperclass(); up != null && parent == null;
-             up = up.getSuperclass()) {
+        for (Class<?> up = javaClass.getSuperclass(); up != null && parent == null; up = up.getSuperclass()) {
             parent = BY_CLASS.get(up);
         }
-        MovementSettingsType<T> type = new MovementSettingsType<>(id, javaClass, factory,
-                BY_INDEX.size(), parent);
+        MovementSettingsType<T> type = new MovementSettingsType<>(id, javaClass, factory, BY_INDEX.size(), parent);
         BY_ID.put(id, type);
         BY_CLASS.put(javaClass, type);
         BY_INDEX.add(type);
@@ -121,8 +117,8 @@ public final class MovementSettingsTypes {
 
     private static void touch(MovementSettingsType<?> type) {
         if (BY_ID.get(type.id()) != type) {
-            throw new IllegalStateException("a movement settings type was built without "
-                    + "registering: " + type.id());
+            throw new IllegalStateException(
+                    "a movement settings type was built without " + "registering: " + type.id());
         }
         BOOTSTRAPPED.add(type.id());
     }

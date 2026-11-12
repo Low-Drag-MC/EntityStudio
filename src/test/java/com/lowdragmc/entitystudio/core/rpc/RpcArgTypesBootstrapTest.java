@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.core.rpc;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -11,10 +13,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Every argument type must be registered before a packet can arrive, on both sides.</b>
@@ -34,8 +33,7 @@ class RpcArgTypesBootstrapTest {
 
     /** The classes {@code EntityStudio}'s common setup calls {@code bootstrap()} on. */
     private static final Set<String> BOOTSTRAPPED = Set.of(
-            "com.lowdragmc.entitystudio.core.rpc.RpcArgTypes",
-            "com.lowdragmc.entitystudio.runtime.rpc.EsRpcArgTypes");
+            "com.lowdragmc.entitystudio.core.rpc.RpcArgTypes", "com.lowdragmc.entitystudio.runtime.rpc.EsRpcArgTypes");
 
     @Test
     void bootstrapRegistersTheBuiltInsAndIsIdempotent() {
@@ -56,7 +54,9 @@ class RpcArgTypesBootstrapTest {
         for (RpcArgType type : RpcArgTypes.all()) {
             assertEquals(type, RpcArgTypes.byId(type.id()), type.id() + " must come back from its own id");
         }
-        assertEquals(null, RpcArgTypes.byId("nothing:at:all"),
+        assertEquals(
+                null,
+                RpcArgTypes.byId("nothing:at:all"),
                 "and an id nobody registered is null rather than an exception");
     }
 
@@ -73,21 +73,28 @@ class RpcArgTypesBootstrapTest {
      */
     @Test
     void everyClassDeclaringArgumentTypesIsBootstrapped() throws Exception {
-        Path classesRoot = Path.of(RpcArgType.class.getProtectionDomain()
-                .getCodeSource().getLocation().toURI());
+        Path classesRoot = Path.of(RpcArgType.class
+                .getProtectionDomain()
+                .getCodeSource()
+                .getLocation()
+                .toURI());
         Path packageDir = classesRoot.resolve("com/lowdragmc/entitystudio");
         assertTrue(Files.isDirectory(packageDir), "expected compiled classes at " + packageDir);
 
         Set<String> declaring = new LinkedHashSet<>();
         try (Stream<Path> files = Files.walk(packageDir)) {
             for (Path file : files.filter(p -> p.toString().endsWith(".class")).toList()) {
-                String name = classesRoot.relativize(file).toString()
-                        .replace('\\', '.').replace('/', '.').replaceAll("\\.class$", "");
+                String name = classesRoot
+                        .relativize(file)
+                        .toString()
+                        .replace('\\', '.')
+                        .replace('/', '.')
+                        .replaceAll("\\.class$", "");
                 Class<?> type;
                 try {
                     type = Class.forName(name, false, RpcArgType.class.getClassLoader());
                 } catch (Throwable notLoadable) {
-                    continue;   // a client-only class on a headless run; it declares none of these
+                    continue; // a client-only class on a headless run; it declares none of these
                 }
                 for (Field field : type.getDeclaredFields()) {
                     if (field.getType() == RpcArgType.class && Modifier.isStatic(field.getModifiers())) {
@@ -100,12 +107,14 @@ class RpcArgTypesBootstrapTest {
 
         List<String> forgotten = new ArrayList<>(declaring);
         forgotten.removeAll(BOOTSTRAPPED);
-        assertTrue(forgotten.isEmpty(),
+        assertTrue(
+                forgotten.isEmpty(),
                 "these classes declare rpc argument types but nothing bootstraps them, so a side that "
                         + "has not happened to load them computes a different schema digest and drops "
                         + "every remote call on the entity: " + forgotten
                         + " — add a bootstrap() call in EntityStudio's common setup and list it here");
-        assertTrue(declaring.containsAll(BOOTSTRAPPED),
+        assertTrue(
+                declaring.containsAll(BOOTSTRAPPED),
                 "this list names a class that no longer declares any: " + BOOTSTRAPPED + " vs " + declaring);
     }
 }

@@ -28,8 +28,7 @@ import java.util.List;
  */
 public final class BranchFilters {
 
-    private BranchFilters() {
-    }
+    private BranchFilters() {}
 
     /** {@code BlendDepth 0} — this bone and its whole subtree, at full weight straight away. */
     public static final int INCLUDE = 0;
@@ -119,5 +118,4 @@ public final class BranchFilters {
         }
         return out.toString();
     }
-
 }

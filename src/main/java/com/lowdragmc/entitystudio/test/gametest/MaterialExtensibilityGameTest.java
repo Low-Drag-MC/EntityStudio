@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.BuiltinTextureSources;
@@ -23,6 +26,7 @@ import com.lowdragmc.entitystudio.runtime.material.GameTextureSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
+import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -31,11 +35,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * The material system's registries (design doc 48): kinds of texture source, kinds of material, and
@@ -52,8 +51,7 @@ public final class MaterialExtensibilityGameTest {
 
     private static final String BATCH = "material_extensibility";
 
-    private MaterialExtensibilityGameTest() {
-    }
+    private MaterialExtensibilityGameTest() {}
 
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -62,8 +60,12 @@ public final class MaterialExtensibilityGameTest {
             assertTrue(helper, "texture source " + id + " is registered", TextureSourceTypes.byId(id) != null);
         }
         assertTrue(helper, "the shader kind is registered", MaterialTypes.byId("es:shader") == MaterialTypes.SHADER);
-        assertTrue(helper, "the armor kind is registered", MaterialTypes.byId("es:equipped_armor") == EquippedArmorMaterial.TYPE);
-        for (String id : List.of(BuiltinShaders.LIT_ID, BuiltinShaders.UNLIT_ID, BuiltinShaders.LIT_DECAL_ID, BuiltinShaders.GLINT_ID)) {
+        assertTrue(
+                helper,
+                "the armor kind is registered",
+                MaterialTypes.byId("es:equipped_armor") == EquippedArmorMaterial.TYPE);
+        for (String id : List.of(
+                BuiltinShaders.LIT_ID, BuiltinShaders.UNLIT_ID, BuiltinShaders.LIT_DECAL_ID, BuiltinShaders.GLINT_ID)) {
             assertTrue(helper, "shader " + id + " is registered", Shaders.byId(id) != null);
         }
         helper.succeed();
@@ -105,8 +107,9 @@ public final class MaterialExtensibilityGameTest {
         String path = "/assets/" + EntityStudio.MODID + "/lang/" + language + ".json";
         try (var in = MaterialExtensibilityGameTest.class.getResourceAsStream(path)) {
             assertTrue(helper, path + " is on the classpath", in != null);
-            return com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in,
-                    java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+            return com.google.gson.JsonParser.parseReader(
+                            new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8))
+                    .getAsJsonObject();
         } catch (java.io.IOException e) {
             throw new IllegalStateException(e);
         }
@@ -116,19 +119,38 @@ public final class MaterialExtensibilityGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aTakenIdIsRefusedToAnotherKind(GameTestHelper helper) {
-        assertTrue(helper, "the same source type again is the same",
+        assertTrue(
+                helper,
+                "the same source type again is the same",
                 TextureSourceTypes.register(GameTextureSource.TYPE) == GameTextureSource.TYPE);
-        assertTrue(helper, "the same material kind again is the same",
+        assertTrue(
+                helper,
+                "the same material kind again is the same",
                 MaterialTypes.register(EquippedArmorMaterial.TYPE) == EquippedArmorMaterial.TYPE);
-        assertTrue(helper, "the same shader again is the same", Shaders.register(BuiltinShaders.LIT) == BuiltinShaders.LIT);
-        assertThrows(helper, "another source type under es:game_texture",
+        assertTrue(
+                helper,
+                "the same shader again is the same",
+                Shaders.register(BuiltinShaders.LIT) == BuiltinShaders.LIT);
+        assertThrows(
+                helper,
+                "another source type under es:game_texture",
                 () -> TextureSourceTypes.register(TextureSourceType.of("es:game_texture", GameTextureSource::new)));
-        assertThrows(helper, "another material kind under es:equipped_armor", () -> MaterialTypes.register(
-                MaterialType.of("es:equipped_armor", MaterialData.class, (name, tag) -> MaterialData.defaultMaterial(name),
+        assertThrows(
+                helper,
+                "another material kind under es:equipped_armor",
+                () -> MaterialTypes.register(MaterialType.of(
+                        "es:equipped_armor",
+                        MaterialData.class,
+                        (name, tag) -> MaterialData.defaultMaterial(name),
                         material -> new CompoundTag())));
-        assertThrows(helper, "another shader under es:lit", () -> Shaders.register(new ShaderDescription(
-                BuiltinShaders.LIT_ID, List.of(), BuiltinShaders.LIT.defaults())));
-        assertTrue(helper, "and the registered ones are untouched",
+        assertThrows(
+                helper,
+                "another shader under es:lit",
+                () -> Shaders.register(
+                        new ShaderDescription(BuiltinShaders.LIT_ID, List.of(), BuiltinShaders.LIT.defaults())));
+        assertTrue(
+                helper,
+                "and the registered ones are untouched",
                 TextureSourceTypes.byId("es:game_texture") == GameTextureSource.TYPE
                         && Shaders.byId(BuiltinShaders.LIT_ID) == BuiltinShaders.LIT);
         helper.succeed();
@@ -144,10 +166,16 @@ public final class MaterialExtensibilityGameTest {
         TextureBinding sprite = TextureBinding.of(new AtlasSpriteSource(
                 ResourceLocation.withDefaultNamespace("textures/atlas/armor_trims.png"),
                 ResourceLocation.withDefaultNamespace("trims/models/armor/coast_iron")));
-        assertEq(helper, "two bindings of the same settings are equal", game,
+        assertEq(
+                helper,
+                "two bindings of the same settings are equal",
+                game,
                 TextureBinding.of(new GameTextureSource(diamond)));
-        assertTrue(helper, "and of another location are not", !game.equals(TextureBinding.of(new GameTextureSource(
-                ResourceLocation.withDefaultNamespace("textures/models/armor/iron_layer_1.png")))));
+        assertTrue(
+                helper,
+                "and of another location are not",
+                !game.equals(TextureBinding.of(new GameTextureSource(
+                        ResourceLocation.withDefaultNamespace("textures/models/armor/iron_layer_1.png")))));
         assertTrue(helper, "nor of another filter", !game.equals(blurred));
 
         MaterialData material = MaterialData.defaultMaterial("armor")
@@ -155,14 +183,21 @@ public final class MaterialExtensibilityGameTest {
                 .withParam(BuiltinShaders.EMISSION, MaterialValue.texture(sprite));
         MaterialData back = (MaterialData) MaterialCodec.read(MaterialCodec.write(material));
         assertEq(helper, "the material reads back equal", material, back);
-        assertTrue(helper, "as a game texture with its location and its filter",
-                back.baseColor().source() instanceof GameTextureSource source && source.location().equals(diamond)
+        assertTrue(
+                helper,
+                "as a game texture with its location and its filter",
+                back.baseColor().source() instanceof GameTextureSource source
+                        && source.location().equals(diamond)
                         && source.blur());
-        assertTrue(helper, "and an atlas sprite with its sprite",
+        assertTrue(
+                helper,
+                "and an atlas sprite with its sprite",
                 back.emission().source() instanceof AtlasSpriteSource source
                         && source.sprite().getPath().equals("trims/models/armor/coast_iron"));
-        assertTrue(helper, "a built-in with no settings is a source too", TextureBinding.PLAYER_SKIN.isSourceOf(
-                BuiltinTextureSources.PLAYER_SKIN));
+        assertTrue(
+                helper,
+                "a built-in with no settings is a source too",
+                TextureBinding.PLAYER_SKIN.isSourceOf(BuiltinTextureSources.PLAYER_SKIN));
         helper.succeed();
     }
 
@@ -173,13 +208,24 @@ public final class MaterialExtensibilityGameTest {
         CompoundTag config = new CompoundTag();
         config.putString("camera", "spy_cam");
         MaterialData material = MaterialData.defaultMaterial("screen")
-                .withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.source("othermod:camera_view", config)));
-        assertTrue(helper, "an unregistered source reads as unknown",
+                .withParam(
+                        BuiltinShaders.BASE_COLOR,
+                        MaterialValue.texture(TextureBinding.source("othermod:camera_view", config)));
+        assertTrue(
+                helper,
+                "an unregistered source reads as unknown",
                 material.baseColor().source() instanceof UnknownTextureSource);
         MaterialData back = (MaterialData) MaterialCodec.read(MaterialCodec.write(material));
-        assertEq(helper, "and writes back what it read", "spy_cam",
+        assertEq(
+                helper,
+                "and writes back what it read",
+                "spy_cam",
                 back.baseColor().sourceConfig().getString("camera"));
-        assertEq(helper, "under its own id", "othermod:camera_view", back.baseColor().sourceId());
+        assertEq(
+                helper,
+                "under its own id",
+                "othermod:camera_view",
+                back.baseColor().sourceId());
 
         CompoundTag settings = new CompoundTag();
         settings.putInt("frames", 12);
@@ -195,8 +241,11 @@ public final class MaterialExtensibilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void anArmorMaterialRoundTripsItsSettings(GameTestHelper helper) {
         ItemStack leggings = new ItemStack(Items.DIAMOND_LEGGINGS);
-        EquippedArmorMaterial armor = ((EquippedArmorMaterial) new EquippedArmorMaterial(ArmorSlot.LEGS)
-                .withName("my_legs")).withPreviewItem(leggings).withShowTrim(false).withShowGlint(false);
+        EquippedArmorMaterial armor = ((EquippedArmorMaterial)
+                        new EquippedArmorMaterial(ArmorSlot.LEGS).withName("my_legs"))
+                .withPreviewItem(leggings)
+                .withShowTrim(false)
+                .withShowGlint(false);
         CompoundTag file = MaterialCodec.write(armor);
         assertEq(helper, "it says its kind", "es:equipped_armor", file.getString("type"));
         Material read = MaterialCodec.read(file);
@@ -217,16 +266,20 @@ public final class MaterialExtensibilityGameTest {
         ESCommonComponents.register();
         MeshRendererComponent renderer = new MeshRendererComponent();
         renderer.setMeshName("file(helmet.es_mesh)");
-        renderer.setMaterials(new String[]{"es_armor_head", ""});
+        renderer.setMaterials(new String[] {"es_armor_head", ""});
         renderer.setOverlayMaterials(List.of("es_enchant_glint", "file(flash.es_material)"), false, 0);
         renderer.setOverlayMaterial("file(gold_glint.es_material)", true, 1);
         renderer.setOverlayMaterialMaxDrawDistance(48f);
 
         MeshRendererComponent reloaded = (MeshRendererComponent) ESComponents.create(renderer.type());
         reloaded.deserialize(renderer.serialize());
-        assertEq(helper, "the renderer's overlays, in order", List.of("es_enchant_glint", "file(flash.es_material)"),
+        assertEq(
+                helper,
+                "the renderer's overlays, in order",
+                List.of("es_enchant_glint", "file(flash.es_material)"),
                 reloaded.getOverlayMaterials(false, 0));
-        assertEq(helper, "slot 1's own", List.of("file(gold_glint.es_material)"), reloaded.getOverlayMaterials(true, 1));
+        assertEq(
+                helper, "slot 1's own", List.of("file(gold_glint.es_material)"), reloaded.getOverlayMaterials(true, 1));
         assertEq(helper, "slot 0 has none of its own", List.of(), reloaded.getOverlayMaterials(true, 0));
         assertEq(helper, "the draw distance", 48f, reloaded.getOverlayMaterialMaxDrawDistance());
         renderer.setOverlayMaterial("", false, 0);
@@ -247,14 +300,23 @@ public final class MaterialExtensibilityGameTest {
         MaterialData plain = MaterialData.defaultMaterial("plain");
         renderer.setTextureParameterValueOnMaterials(BuiltinShaders.BASE_COLOR, "minecraft:textures/block/stone.png");
         MaterialData drawn = renderer.withParameterValues(plain);
-        assertTrue(helper, "namespace:path.png is a game texture", drawn.baseColor().source() instanceof GameTextureSource source
-                && source.location().equals(ResourceLocation.withDefaultNamespace("textures/block/stone.png")));
+        assertTrue(
+                helper,
+                "namespace:path.png is a game texture",
+                drawn.baseColor().source() instanceof GameTextureSource source
+                        && source.location().equals(ResourceLocation.withDefaultNamespace("textures/block/stone.png")));
         assertTrue(helper, "the asset is untouched", plain.baseColor().isEmpty());
         renderer.setTextureParameterValueOnMaterials(BuiltinShaders.BASE_COLOR, "hf_murasama");
-        assertEq(helper, "a bare name is an imported texture", "hf_murasama",
+        assertEq(
+                helper,
+                "a bare name is an imported texture",
+                "hf_murasama",
                 renderer.withParameterValues(plain).baseColor().ref());
         renderer.setScalarParameterValueOnMaterials(BuiltinShaders.BASE_COLOR, 1f);
-        assertEq(helper, "a scalar does not land on a texture parameter", "hf_murasama",
+        assertEq(
+                helper,
+                "a scalar does not land on a texture parameter",
+                "hf_murasama",
                 renderer.withParameterValues(plain).baseColor().ref());
         helper.succeed();
     }

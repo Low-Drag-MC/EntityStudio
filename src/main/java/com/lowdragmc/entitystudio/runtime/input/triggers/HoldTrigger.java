@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.runtime.input.TriggerContext;
 import com.lowdragmc.entitystudio.runtime.input.TriggerState;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-
 import java.util.Locale;
 
 /**
@@ -22,7 +21,9 @@ public final class HoldTrigger extends TimedTrigger {
     public static final String ID = "es:hold";
 
     @Configurable(name = "es.input.hold_seconds", tips = "es.input.hold_seconds.tip")
-    @ConfigNumber(range = {0, 10}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 10},
+            wheel = 0.05)
     public float holdSeconds = 1f;
 
     /**

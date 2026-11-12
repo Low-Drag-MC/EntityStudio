@@ -26,13 +26,19 @@ public final class ClientSoundPlayback implements SoundPlayback {
 
     public static final ClientSoundPlayback INSTANCE = new ClientSoundPlayback();
 
-    private ClientSoundPlayback() {
-    }
+    private ClientSoundPlayback() {}
 
     @Nullable
     @Override
-    public SoundHandle play(ESObject body, String sound, float volume, float pitch, String bone, @Nullable Vec3 at,
-                            boolean follow, boolean looping) {
+    public SoundHandle play(
+            ESObject body,
+            String sound,
+            float volume,
+            float pitch,
+            String bone,
+            @Nullable Vec3 at,
+            boolean follow,
+            boolean looping) {
         PrefabInstance tree = body.tree();
         if (tree == null) {
             return null;
@@ -40,7 +46,9 @@ public final class ClientSoundPlayback implements SoundPlayback {
         // ⚠️ The tree's side first, as ClientFxPlayback asks: this playback is process-wide, and an integrated server's
         // tree must hear nothing
         Entity host = tree.host();
-        if (host != null ? !host.level().isClientSide() : tree.level() == null || !tree.level().isClientSide()) {
+        if (host != null
+                ? !host.level().isClientSide()
+                : tree.level() == null || !tree.level().isClientSide()) {
             return null;
         }
         ResourceLocation id = ResourceLocation.tryParse(sound == null ? "" : sound);
@@ -50,8 +58,8 @@ public final class ClientSoundPlayback implements SoundPlayback {
         }
         PoseSourceComponent source = body.getComponentInParent(PoseSourceComponent.class);
         BoneLocator bones = source == null ? BoneLocator.NONE : new PoseBoneLocator(source);
-        Playing playing = new Playing(event, volume, pitch, host, body, bones, bone == null ? "" : bone, at, follow,
-                looping);
+        Playing playing =
+                new Playing(event, volume, pitch, host, body, bones, bone == null ? "" : bone, at, follow, looping);
         Minecraft.getInstance().getSoundManager().play(playing);
         return playing;
     }
@@ -60,6 +68,7 @@ public final class ClientSoundPlayback implements SoundPlayback {
     private static final class Playing extends AbstractTickableSoundInstance implements SoundHandle {
         @Nullable
         private final Entity host;
+
         private final ESObject body;
         private final BoneLocator bones;
         private final String bone;
@@ -70,8 +79,17 @@ public final class ClientSoundPlayback implements SoundPlayback {
         private int fadeLeft = -1;
         private float fadeVolume;
 
-        Playing(SoundEvent event, float volume, float pitch, @Nullable Entity host, ESObject body, BoneLocator bones,
-                String bone, @Nullable Vec3 at, boolean follow, boolean looping) {
+        Playing(
+                SoundEvent event,
+                float volume,
+                float pitch,
+                @Nullable Entity host,
+                ESObject body,
+                BoneLocator bones,
+                String bone,
+                @Nullable Vec3 at,
+                boolean follow,
+                boolean looping) {
             super(event, SoundSource.NEUTRAL, SoundInstance.createUnseededRandom());
             this.volume = volume;
             this.fullVolume = volume;

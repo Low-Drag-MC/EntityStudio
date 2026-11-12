@@ -20,15 +20,14 @@ import com.lowdragmc.entitystudio.runtime.targeting.TargetingTask;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingTaskTypes;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>Selects everything in an area</b> — Unreal's {@code UTargetingSelectionTask_AOE}
@@ -51,35 +50,55 @@ public class AoeSelection extends TargetingTask {
 
     /** Unreal's {@code ETargetingAOEShape}. */
     public enum Shape {
-        BOX, CYLINDER, SPHERE, CAPSULE, SOURCE_COMPONENT
+        BOX,
+        CYLINDER,
+        SPHERE,
+        CAPSULE,
+        SOURCE_COMPONENT
     }
 
     @Configurable(name = "es.targeting.aoe.shape", tips = "es.targeting.aoe.shape.tips")
     public Shape shapeType = Shape.BOX;
+
     @Configurable(name = "es.targeting.channel", tips = "es.targeting.channel.tips")
     public ChannelName collisionChannel = ChannelName.of(CollisionChannels.ATTACK_ID);
+
     @Configurable(name = "es.targeting.profile", tips = "es.targeting.profile.tips")
     public ProfileName collisionProfile = ProfileName.of("");
+
     @Configurable(name = "es.targeting.object_types", tips = "es.targeting.object_types.tips")
     public List<ChannelName> collisionObjectTypes = new ArrayList<>();
+
     @Configurable(name = "es.targeting.source_offset", tips = "es.targeting.aoe.source_offset.tips")
     public Vector3f defaultSourceOffset = new Vector3f();
+
     @Configurable(name = "es.targeting.aoe.rotation_offset", tips = "es.targeting.aoe.rotation_offset.tips")
     public Vector3f defaultSourceRotationOffset = new Vector3f();
+
     @Configurable(name = "es.targeting.aoe.relative_offset", tips = "es.targeting.aoe.relative_offset.tips")
     public boolean useRelativeOffset = false;
+
     @Configurable(name = "es.targeting.ignore_source", tips = "es.targeting.ignore_source.tips")
     public boolean ignoreSourceActor = false;
+
     @Configurable(name = "es.targeting.ignore_instigator", tips = "es.targeting.ignore_instigator.tips")
     public boolean ignoreInstigatorActor = false;
+
     @Configurable(name = "es.targeting.aoe.half_extent", tips = "es.targeting.aoe.half_extent.tips")
     public Vector3f halfExtent = new Vector3f();
+
     @Configurable(name = "es.targeting.aoe.radius", tips = "es.targeting.aoe.radius.tips")
-    @ConfigNumber(range = {0, 256}, wheel = 0.1)
+    @ConfigNumber(
+            range = {0, 256},
+            wheel = 0.1)
     public float radius = 0f;
+
     @Configurable(name = "es.targeting.aoe.half_height", tips = "es.targeting.aoe.half_height.tips")
-    @ConfigNumber(range = {0, 256}, wheel = 0.1)
+    @ConfigNumber(
+            range = {0, 256},
+            wheel = 0.1)
     public float halfHeight = 0f;
+
     @Configurable(name = "es.targeting.aoe.component", tips = "es.targeting.aoe.component.tips")
     public String componentTag = "";
 
@@ -141,11 +160,17 @@ public class AoeSelection extends TargetingTask {
             }
         }
         if (volume == null) {
-            WarnOnce.warn("targeting-aoe-no-volume:" + componentTag, "[es] a targeting AOE asks for the source's "
-                    + "volume on '{}', which the source does not carry — it finds nothing", componentTag);
+            WarnOnce.warn(
+                    "targeting-aoe-no-volume:" + componentTag,
+                    "[es] a targeting AOE asks for the source's "
+                            + "volume on '{}', which the source does not carry — it finds nothing",
+                    componentTag);
             return;
         }
-        found(request, Collision.overlapVolume(volume).tag(Targeting.TRACE_TAG).multi(), volume.worldPositionAbsolute());
+        found(
+                request,
+                Collision.overlapVolume(volume).tag(Targeting.TRACE_TAG).multi(),
+                volume.worldPositionAbsolute());
     }
 
     /** Unreal's {@code ProcessOverlapResults}: bodies only, once each, a cylinder's corners cut. */
@@ -181,7 +206,8 @@ public class AoeSelection extends TargetingTask {
         Vec3 at = context.location();
         Entity source = context.sourceActor();
         if (useRelativeOffset && source != null) {
-            Vector3f local = IESEntity.of(source).esOrientation(1f, new Quaternionf())
+            Vector3f local = IESEntity.of(source)
+                    .esOrientation(1f, new Quaternionf())
                     .transform(new Vector3f(defaultSourceOffset));
             return at.add(local.x, local.y, local.z);
         }
@@ -195,7 +221,8 @@ public class AoeSelection extends TargetingTask {
     }
 
     static Quaternionf degrees(Vector3f euler) {
-        return new Quaternionf().rotateY((float) Math.toRadians(euler.y))
+        return new Quaternionf()
+                .rotateY((float) Math.toRadians(euler.y))
                 .rotateX((float) Math.toRadians(euler.x))
                 .rotateZ((float) Math.toRadians(euler.z));
     }

@@ -12,14 +12,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>The Anim Dynamics chains, drawn in the world under F3+B</b> — every body's box and the arm to the
@@ -60,12 +59,11 @@ public final class AnimDynamicsOutlines {
      */
     public static final int CHAIN = 0xFF3C7CFF;
 
-    private AnimDynamicsOutlines() {
-    }
+    private AnimDynamicsOutlines() {}
 
     /** Every chain on every tracked entity of the client's level, in level space. */
-    public static void draw(PoseStack poseStack, VertexConsumer buffer, Vec3 camera, Minecraft minecraft,
-                            float partialTicks) {
+    public static void draw(
+            PoseStack poseStack, VertexConsumer buffer, Vec3 camera, Minecraft minecraft, float partialTicks) {
         if (minecraft.level == null) {
             return;
         }
@@ -87,9 +85,14 @@ public final class AnimDynamicsOutlines {
         }
     }
 
-    private static void drawChains(Matrix4f pose, VertexConsumer buffer, Vec3 camera, PrefabInstance tree,
-                                   AnimationBlueprintComponent graph, Matrix4f modelToWorld,
-                                   float partialTicks) {
+    private static void drawChains(
+            Matrix4f pose,
+            VertexConsumer buffer,
+            Vec3 camera,
+            PrefabInstance tree,
+            AnimationBlueprintComponent graph,
+            Matrix4f modelToWorld,
+            float partialTicks) {
         AnimGraphInstance instance = graph.instance();
         if (instance == null || instance.animDynamicsNodes().isEmpty()) {
             return;
@@ -117,11 +120,12 @@ public final class AnimDynamicsOutlines {
             for (float[] line : ChainOutline.edges(chain, sim.simToModel())) {
                 modelToWorld.transformPosition(from.set(line[0], line[1], line[2]));
                 modelToWorld.transformPosition(to.set(line[3], line[4], line[5]));
-                ColliderOutlines.segment(buffer, pose,
-                        new Vector3f((float) (from.x - camera.x), (float) (from.y - camera.y),
-                                (float) (from.z - camera.z)),
-                        new Vector3f((float) (to.x - camera.x), (float) (to.y - camera.y),
-                                (float) (to.z - camera.z)),
+                ColliderOutlines.segment(
+                        buffer,
+                        pose,
+                        new Vector3f(
+                                (float) (from.x - camera.x), (float) (from.y - camera.y), (float) (from.z - camera.z)),
+                        new Vector3f((float) (to.x - camera.x), (float) (to.y - camera.y), (float) (to.z - camera.z)),
                         CHAIN);
             }
         }

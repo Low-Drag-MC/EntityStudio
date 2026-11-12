@@ -19,6 +19,7 @@ public final class AnimDynamicsColliders {
 
     /** Grown, never shrunk — the count of shapes a rig carries does not change from frame to frame. */
     private Vector3f[] centres = new Vector3f[8];
+
     private float[] radii = new float[8];
     private boolean[] inner = new boolean[8];
     private int sphereCount;
@@ -97,8 +98,7 @@ public final class AnimDynamicsColliders {
             }
         }
         for (int i = 0; i < planeCount; i++) {
-            if (body.position.sub(planePoints[i], scratch).dot(planeNormals[i])
-                    - body.collisionRadius < 0f) {
+            if (body.position.sub(planePoints[i], scratch).dot(planeNormals[i]) - body.collisionRadius < 0f) {
                 limits.planar(deltaTime, body, planePoints[i], planeNormals[i]);
             }
         }

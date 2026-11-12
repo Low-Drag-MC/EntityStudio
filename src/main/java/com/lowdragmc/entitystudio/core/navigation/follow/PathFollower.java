@@ -2,9 +2,8 @@ package com.lowdragmc.entitystudio.core.navigation.follow;
 
 import com.lowdragmc.entitystudio.core.navigation.NavLinkCustom;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.concurrent.atomic.AtomicLong;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Following a path</b> — Unreal's {@code UPathFollowingComponent}, the part of it that knows no world (doc 50 §5.4,
@@ -108,8 +107,14 @@ public final class PathFollower {
      *                                 0 otherwise
      * @param goalHalfHeight           the goal's half height, for a goal that is a body; 0 for a place
      */
-    public record Goal(double x, double y, double z, float acceptanceRadius, boolean reachIncludesAgentRadius,
-                       float goalRadius, float goalHalfHeight) {
+    public record Goal(
+            double x,
+            double y,
+            double z,
+            float acceptanceRadius,
+            boolean reachIncludesAgentRadius,
+            float goalRadius,
+            float goalHalfHeight) {
 
         /** A place, reached when the body stands within its radius × 1.1 of it — the defaults of every entry point. */
         public static Goal at(double x, double y, double z) {
@@ -126,10 +131,12 @@ public final class PathFollower {
     public static final class Body {
         /** Where its feet are: the middle of the bottom of its box. */
         public double x;
+
         public double y;
         public double z;
         /** Half its width, and half its height, in blocks. */
         public float radius;
+
         public float halfHeight;
         /** The highest rise it walks up. */
         public float stepHeight;
@@ -137,6 +144,7 @@ public final class PathFollower {
         public float speed;
         /** Falling or jumping: nothing is judged ({@code CanStopPathFollowing}), it is only steered. */
         public boolean airborne;
+
         public boolean swimming;
         public boolean climbing;
     }
@@ -149,6 +157,7 @@ public final class PathFollower {
         public boolean stop;
         /** The world velocity to ask for, blocks a second. */
         public double vx;
+
         public double vy;
         public double vz;
         /** Hold the jump: pressed at a take-off, held up a ladder. */
@@ -157,6 +166,7 @@ public final class PathFollower {
         public boolean descend;
         /** Which way across it is going, a unit vector; both zero when it is not going anywhere. */
         public double faceX;
+
         public double faceZ;
         /** The index of the point whose door is to be opened before the body goes on, or −1. */
         public int door = -1;
@@ -184,6 +194,7 @@ public final class PathFollower {
     public static final long INVALID_REQUEST = -1L;
     /** A tenth of the body's radius — Unreal's {@code UPathFollowingComponent::DefaultAcceptanceRadius}. */
     public static final float DEFAULT_ACCEPTANCE_RADIUS = -1f;
+
     private static final AtomicLong NEXT_REQUEST = new AtomicLong(1L);
 
     /** Unreal's {@code MinAgentRadiusPct}: the body's radius counts this much in the reach test. */
@@ -214,6 +225,7 @@ public final class PathFollower {
      * The path's own — straightening holds a line to the same.
      */
     private static final double OFF_PATH_BELOW = NavPath.BELOW_SEGMENT;
+
     private static final double OFF_PATH_ABOVE = NavPath.ABOVE_SEGMENT;
     /** Nearer a point than this across, which way it lies is noise: the facing is left as it is. */
     private static final double FACE_MIN = 0.1;
@@ -227,6 +239,7 @@ public final class PathFollower {
      * round its shore for ten minutes).
      */
     private static final double EXPLORE_FACTOR = 8.0;
+
     private static final double EXPLORE_MIN = 128.0;
     private static final double EXPLORE_DETOUR_MAX = 448.0;
     /** Farther than this across in a tick is no walk: a teleport, or a body knocked far away. */
@@ -256,10 +269,13 @@ public final class PathFollower {
     // ---- the request ----
     private PathFollowingStatus status = PathFollowingStatus.IDLE;
     private long requestId = INVALID_REQUEST;
+
     @Nullable
     private Listener listener;
+
     @Nullable
     private PointAdjuster adjuster;
+
     @Nullable
     private Goal goal;
     /** What the body is steered along: the request's path — or, while it waits for one, the request's it replaced. */
@@ -275,6 +291,7 @@ public final class PathFollower {
      * along it. Before that, a way that passes near the goal on the wrong side of a wall is not there yet.
      */
     private int preciseCheckFrom = UNKNOWN_INDEX;
+
     private float waited;
     private boolean pendingStop;
     private boolean lastMoveReachedGoal;
@@ -282,8 +299,10 @@ public final class PathFollower {
     private boolean repathPending;
     /** Standing at the end of a partial path, a new one asked for. */
     private boolean atPartialEnd;
+
     @Nullable
     private NavPath partialPath;
+
     private float partialWaited;
     /** A request replacing this one is being made: refuse requests from inside the notice. */
     private boolean superseding;
@@ -310,6 +329,7 @@ public final class PathFollower {
      */
     @Nullable
     private NavPath begunPath;
+
     private int begunSegment = -1;
     // ---- stuck ----
     private final double[] samples = new double[3 * MAX_SAMPLES];
@@ -320,6 +340,7 @@ public final class PathFollower {
     private final double[] scratch = new double[3];
     /** Where the body's feet are this tick, and whether it is in the air — for {@link #point}. */
     private double bodyY;
+
     private boolean bodyAirborne;
     // ---- going on through ground not built yet: since when, how far across it may walk, how far it has ----
     private boolean exploring;
@@ -378,7 +399,8 @@ public final class PathFollower {
      * counts, and 1.1 of the body's when that counts.
      */
     public static double reachRadius(Goal goal, double agentRadius) {
-        double radius = (goal.acceptanceRadius() < 0f ? agentRadius * 0.1 : goal.acceptanceRadius()) + goal.goalRadius();
+        double radius =
+                (goal.acceptanceRadius() < 0f ? agentRadius * 0.1 : goal.acceptanceRadius()) + goal.goalRadius();
         return goal.reachIncludesAgentRadius() ? radius + agentRadius * AGENT_RADIUS_PCT : radius;
     }
 
@@ -418,8 +440,12 @@ public final class PathFollower {
     public boolean isOnLink() {
         NavPath path = this.path;
         // not at the end of a partial path a link ends: the way on from there is what it waits for (review M2)
-        return status == PathFollowingStatus.MOVING && !bridging && !atPartialEnd && path != null
-                && segmentEnd < path.size() && path.kind(segmentEnd) == NavPath.LINK;
+        return status == PathFollowingStatus.MOVING
+                && !bridging
+                && !atPartialEnd
+                && path != null
+                && segmentEnd < path.size()
+                && path.kind(segmentEnd) == NavPath.LINK;
     }
 
     /** The smart link that has the body now, or null. */
@@ -449,8 +475,11 @@ public final class PathFollower {
                 link.onLinkMoveFinished(linkUser);
             } catch (RuntimeException e) {
                 // its own mistake: the body goes on all the same
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("nav-link-finished-" + link.getClass().getName(),
-                        "[es] navigation link {} threw on being told a body is done with it: {}", link, e.toString());
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                        "nav-link-finished-" + link.getClass().getName(),
+                        "[es] navigation link {} threw on being told a body is done with it: {}",
+                        link,
+                        e.toString());
             }
         }
     }
@@ -478,8 +507,10 @@ public final class PathFollower {
         try {
             moves = link.onLinkMoveStarted(linkUser, path.x(segmentEnd), path.y(segmentEnd), path.z(segmentEnd));
         } catch (RuntimeException e) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("nav-link-started-" + link.getClass().getName(),
-                    "[es] navigation link {} threw on a body coming to it; walked across as a simple one: {}", link,
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "nav-link-started-" + link.getClass().getName(),
+                    "[es] navigation link {} threw on a body coming to it; walked across as a simple one: {}",
+                    link,
                     e.toString());
             moves = false;
         }
@@ -506,7 +537,10 @@ public final class PathFollower {
         if (superseding || goal.acceptanceRadius() < 0f && goal.acceptanceRadius() != DEFAULT_ACCEPTANCE_RADIUS) {
             return INVALID_REQUEST;
         }
-        if (status == PathFollowingStatus.PAUSED && path != null && path == this.path && !bridging
+        if (status == PathFollowingStatus.PAUSED
+                && path != null
+                && path == this.path
+                && !bridging
                 && goal.equals(this.goal)) {
             // the same request again: resumed, keeping its id — the one case Unreal reuses one
             resumeMove(requestId);
@@ -523,7 +557,8 @@ public final class PathFollower {
             stopMovementOnFinish = false;
             superseding = true;
             try {
-                finish(PathFollowingResult.of(PathFollowingResult.Code.ABORTED,
+                finish(PathFollowingResult.of(
+                        PathFollowingResult.Code.ABORTED,
                         PathFollowingResult.NEW_REQUEST | replacedFlags & PathFollowingResult.USER_ABORT_FLAG_MASK));
             } finally {
                 superseding = false;
@@ -561,7 +596,8 @@ public final class PathFollower {
             stopMovementOnFinish = true;
             superseding = true;
             try {
-                finish(PathFollowingResult.of(PathFollowingResult.Code.ABORTED,
+                finish(PathFollowingResult.of(
+                        PathFollowingResult.Code.ABORTED,
                         PathFollowingResult.NEW_REQUEST | replacedFlags & PathFollowingResult.USER_ABORT_FLAG_MASK));
             } finally {
                 superseding = false;
@@ -629,7 +665,8 @@ public final class PathFollower {
             return;
         }
         boolean hadOwn = path != null && !bridging;
-        finish(PathFollowingResult.of(hadOwn ? PathFollowingResult.Code.ABORTED : PathFollowingResult.Code.INVALID,
+        finish(PathFollowingResult.of(
+                hadOwn ? PathFollowingResult.Code.ABORTED : PathFollowingResult.Code.INVALID,
                 PathFollowingResult.INVALID_PATH));
     }
 
@@ -650,7 +687,8 @@ public final class PathFollower {
         if (!atPartialEnd || !path.isPartial()) {
             return true;
         }
-        return partialPath != null && (partialPath.isFrontier() || path.isFrontier()) ? movedOn(path, partialPath)
+        return partialPath != null && (partialPath.isFrontier() || path.isFrontier())
+                ? movedOn(path, partialPath)
                 : nearer(path, partialPath);
     }
 
@@ -678,7 +716,8 @@ public final class PathFollower {
             return false;
         }
         stopMovementOnFinish = !keepVelocity;
-        finish(PathFollowingResult.of(PathFollowingResult.Code.ABORTED, flags & PathFollowingResult.USER_ABORT_FLAG_MASK));
+        finish(PathFollowingResult.of(
+                PathFollowingResult.Code.ABORTED, flags & PathFollowingResult.USER_ABORT_FLAG_MASK));
         return true;
     }
 
@@ -759,15 +798,15 @@ public final class PathFollower {
                 }
                 return;
             }
-            default -> {
-            }
+            default -> {}
         }
         NavPath path = this.path;
         if (path == null) {
             return;
         }
         if (currentLink != null) {
-            if (linkResolver == null || segmentEnd >= path.size()
+            if (linkResolver == null
+                    || segmentEnd >= path.size()
                     || linkResolver.custom(path.link(segmentEnd)) != currentLink) {
                 // the link that took the body is gone — its body removed, switched off: let go, walked on as a simple
                 // one, rather than held for good (review H1)
@@ -839,7 +878,8 @@ public final class PathFollower {
             }
             advancePast(body, path);
             if (this.path != path) {
-                // the move ended, or another took its place, from inside a smart link's notice: nothing more of this one
+                // the move ended, or another took its place, from inside a smart link's notice: nothing more of this
+                // one
                 if (consumeStop()) {
                     stopUnlessInTheAir(body, out);
                 }
@@ -939,9 +979,13 @@ public final class PathFollower {
             // a smart link that says itself when a body has come to it — Unreal's custom reach condition
             NavLinkCustom link = linkResolver.custom(path.link(index + 1));
             if (link != null && link.isLinkUsingCustomReachCondition(linkUser)) {
-                return link.hasReachedLinkStart(linkUser, body.x, body.y, body.z,
-                        new double[]{path.x(index), path.y(index), path.z(index)},
-                        new double[]{path.x(index + 1), path.y(index + 1), path.z(index + 1)});
+                return link.hasReachedLinkStart(
+                        linkUser,
+                        body.x,
+                        body.y,
+                        body.z,
+                        new double[] {path.x(index), path.y(index), path.z(index)},
+                        new double[] {path.x(index + 1), path.y(index + 1), path.z(index + 1)});
             }
         }
         double[] at = point(path, index);
@@ -997,7 +1041,8 @@ public final class PathFollower {
         double lx = path.x(segmentEnd) - ax;
         double lz = path.z(segmentEnd) - az;
         double length = lx * lx + lz * lz;
-        double t = length < 1.0E-9 ? 0.0
+        double t = length < 1.0E-9
+                ? 0.0
                 : Math.max(0.0, Math.min(1.0, ((body.x - ax) * lx + (body.z - az) * lz) / length));
         double cx = ax + lx * t - body.x;
         double cz = az + lz * t - body.z;
@@ -1022,8 +1067,9 @@ public final class PathFollower {
         double ly = path.y(segmentEnd) - ay;
         double lz = path.z(segmentEnd) - az;
         double length = lx * lx + ly * ly + lz * lz;
-        double t = length < 1.0E-9 ? 0.0 : Math.max(0.0, Math.min(1.0,
-                ((body.x - ax) * lx + (body.y - ay) * ly + (body.z - az) * lz) / length));
+        double t = length < 1.0E-9
+                ? 0.0
+                : Math.max(0.0, Math.min(1.0, ((body.x - ax) * lx + (body.y - ay) * ly + (body.z - az) * lz) / length));
         double cx = ax + lx * t - body.x;
         double cy = ay + ly * t - body.y;
         double cz = az + lz * t - body.z;
@@ -1072,7 +1118,8 @@ public final class PathFollower {
         // on it — so it walks on through, drops in, and is centred once the ladder has it
         double toward = dt <= 0f ? 0.0 : across / dt;
         boolean ontoLadderBelow = kind == NavPath.CLIMB && !body.climbing && dy < -CLIMB_HOLD;
-        boolean arrive = segmentEnd >= last || kind == NavPath.CLIMB && !ontoLadderBelow
+        boolean arrive = segmentEnd >= last
+                || kind == NavPath.CLIMB && !ontoLadderBelow
                 || segmentEnd < last && path.kind(segmentEnd + 1) == NavPath.DOOR;
         double horizontal = arrive ? toward : Math.max(toward, body.speed);
         if (across > 1.0E-6) {
@@ -1100,8 +1147,7 @@ public final class PathFollower {
                     out.descend = true;
                 }
             }
-            default -> {
-            }
+            default -> {}
         }
         jumpHeldLastTick = out.jump;
     }
@@ -1115,7 +1161,10 @@ public final class PathFollower {
             adjuster.adjust(path, index, scratch);
         }
         Goal goal = this.goal;
-        if (index >= path.size() - 1 && goal != null && !bridging && !path.isPartial()
+        if (index >= path.size() - 1
+                && goal != null
+                && !bridging
+                && !path.isPartial()
                 && NavPath.throughVolume(path.kind(index))) {
             // flown or dived to: the goal itself, its height too — no floor to be down on — when it is in the room of
             // the end's own cell. Not one the search moved the end off (in a block, or where the body has no room):
@@ -1130,7 +1179,11 @@ public final class PathFollower {
             }
             return scratch;
         }
-        if (index >= path.size() - 1 && goal != null && !bridging && !path.isPartial() && !bodyAirborne
+        if (index >= path.size() - 1
+                && goal != null
+                && !bridging
+                && !path.isPartial()
+                && !bodyAirborne
                 && Math.abs(bodyY - path.y(index)) <= STAND_HEIGHT) {
             // the last point of a whole path is the goal, wherever in its cell it is and wherever it has gone since —
             // once the body is down on its level: off a ledge or up a jump to a goal just past the edge, aimed at the
@@ -1251,7 +1304,8 @@ public final class PathFollower {
         if (path.isFrontier() && !exploring) {
             exploring = true;
             walked = 0;
-            exploreLimit = goal == null ? Double.MAX_VALUE : exploreLimit(Math.hypot(goal.x() - body.x, goal.z() - body.z));
+            exploreLimit =
+                    goal == null ? Double.MAX_VALUE : exploreLimit(Math.hypot(goal.x() - body.x, goal.z() - body.z));
         } else if (exploring) {
             double step = Math.hypot(body.x - lastX, body.z - lastZ);
             if (step < FLUNG) {

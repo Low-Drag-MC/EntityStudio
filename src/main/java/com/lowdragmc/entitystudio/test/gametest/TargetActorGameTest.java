@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -28,10 +33,14 @@ import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -42,16 +51,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 
 /**
  * <b>Target actors and the wait on them</b> — doc 41 §17.10 H, Unreal's {@code UAbilityTask_WaitTargetData} and its
@@ -72,46 +71,62 @@ public final class TargetActorGameTest {
 
     // the test's own classes, each a Blueprint subclass of a shipped one as far as the wait can tell
     private static final ResourceLocation GATE = ResourceLocation.fromNamespaceAndPath("estest", "gate_target_actor");
-    private static final ResourceLocation REFUSER = ResourceLocation.fromNamespaceAndPath("estest", "refuser_target_actor");
-    private static final ResourceLocation AIM_CHECKER = ResourceLocation.fromNamespaceAndPath("estest", "aim_checker_target_actor");
+    private static final ResourceLocation REFUSER =
+            ResourceLocation.fromNamespaceAndPath("estest", "refuser_target_actor");
+    private static final ResourceLocation AIM_CHECKER =
+            ResourceLocation.fromNamespaceAndPath("estest", "aim_checker_target_actor");
     /** An actor whose end of play breaks, and a gate beside a component that breaks as it is switched off. */
-    private static final ResourceLocation END_PLAY_BREAKS = ResourceLocation.fromNamespaceAndPath("estest", "end_play_breaks_target_actor");
-    private static final ResourceLocation BREAKS_BESIDE = ResourceLocation.fromNamespaceAndPath("estest", "breaks_beside_target_actor");
+    private static final ResourceLocation END_PLAY_BREAKS =
+            ResourceLocation.fromNamespaceAndPath("estest", "end_play_breaks_target_actor");
+
+    private static final ResourceLocation BREAKS_BESIDE =
+            ResourceLocation.fromNamespaceAndPath("estest", "breaks_beside_target_actor");
     /** One whose making of the data breaks beside a component that breaks as it goes, and one whose tick breaks. */
-    private static final ResourceLocation MAKES_NOTHING_BESIDE = ResourceLocation.fromNamespaceAndPath("estest", "makes_nothing_beside_target_actor");
-    private static final ResourceLocation TICK_BREAKS = ResourceLocation.fromNamespaceAndPath("estest", "tick_breaks_target_actor");
+    private static final ResourceLocation MAKES_NOTHING_BESIDE =
+            ResourceLocation.fromNamespaceAndPath("estest", "makes_nothing_beside_target_actor");
+
+    private static final ResourceLocation TICK_BREAKS =
+            ResourceLocation.fromNamespaceAndPath("estest", "tick_breaks_target_actor");
     /** One whose making of the data ends in an Error beside a component that breaks as it goes; one whose check breaks. */
-    private static final ResourceLocation ERRORS_BESIDE = ResourceLocation.fromNamespaceAndPath("estest", "errors_beside_target_actor");
-    private static final ResourceLocation PRODUCES_BREAKS = ResourceLocation.fromNamespaceAndPath("estest", "produces_breaks_target_actor");
+    private static final ResourceLocation ERRORS_BESIDE =
+            ResourceLocation.fromNamespaceAndPath("estest", "errors_beside_target_actor");
+
+    private static final ResourceLocation PRODUCES_BREAKS =
+            ResourceLocation.fromNamespaceAndPath("estest", "produces_breaks_target_actor");
     /** One whose making of the data throws a checked one sneakily beside a component that breaks as it goes. */
-    private static final ResourceLocation SNEAKS_BESIDE = ResourceLocation.fromNamespaceAndPath("estest", "sneaks_beside_target_actor");
+    private static final ResourceLocation SNEAKS_BESIDE =
+            ResourceLocation.fromNamespaceAndPath("estest", "sneaks_beside_target_actor");
+
     private static final ResourceLocation PROBE = ResourceLocation.fromNamespaceAndPath("estest", "probe_target_actor");
     /** A ground trace that does its work on the server — a class default, as Unreal's flag is. */
     private static final ResourceLocation SERVER_GROUND_TRACE =
             ResourceLocation.fromNamespaceAndPath("estest", "server_ground_trace");
     /** A radius whose class says three blocks. */
-    private static final ResourceLocation RADIUS_THREE = ResourceLocation.fromNamespaceAndPath("estest", "radius_three");
+    private static final ResourceLocation RADIUS_THREE =
+            ResourceLocation.fromNamespaceAndPath("estest", "radius_three");
 
     // what the next wait is made of, set by each test before it asks
     private static ResourceLocation targetClass = TargetActorClasses.GROUND_TRACE;
     private static Map<String, Object> values = Map.of();
+
     @Nullable
     private static GameplayAbilityTargetActor given;
+
     private static ConfirmationType confirmation = ConfirmationType.INSTANT;
+
     @Nullable
     private static WaitTargetDataTask task;
+
     private static final List<TargetDataHandle> VALID = new ArrayList<>();
     private static final List<TargetDataHandle> CANCELLED = new ArrayList<>();
     private static final AtomicInteger CANCELLED_ENDS = new AtomicInteger();
 
-    private TargetActorGameTest() {
-    }
+    private TargetActorGameTest() {}
 
     /** Waits for target data when told to — with the actor and the confirmation the test set. */
     private static final class Aimer implements GameplayAbility {
         @Override
-        public void onActivate(AbilityActivation run) {
-        }
+        public void onActivate(AbilityActivation run) {}
 
         @Override
         public boolean onCustomScriptEvent(AbilityActivation run, String name, Map<String, Object> args) {
@@ -140,6 +155,7 @@ public final class TargetActorGameTest {
     private static final class Gate extends GameplayAbilityTargetActor {
         static final String TYPE = "estest_gate_target_actor";
         boolean allowed;
+
         @Nullable
         java.util.function.Supplier<? extends RuntimeException> breaks;
 
@@ -222,7 +238,7 @@ public final class TargetActorGameTest {
         BuiltInPrefabs.register(END_PLAY_BREAKS, () -> classOf(new EndPlayBreaks()));
         BuiltInPrefabs.register(BREAKS_BESIDE, () -> {
             ESObject root = new ESObject("Target Actor");
-            root.addComponent(new BreaksAsItGoes());   // walked before the actor as the tree goes
+            root.addComponent(new BreaksAsItGoes()); // walked before the actor as the tree goes
             root.addComponent(new Gate());
             return root;
         });
@@ -350,8 +366,13 @@ public final class TargetActorGameTest {
     /** The shipped radius, given {@code radius} around {@code body} and keeping sheep only. */
     private static void sheepAround(Entity body, float radius) {
         targetClass = TargetActorClasses.RADIUS;
-        values = Map.of("radius", radius, "startLocation", TargetingLocation.of(body),
-                "filter", new TargetDataFilter(null, TargetDataFilter.Self.ANY, null, Sheep.class, false));
+        values = Map.of(
+                "radius",
+                radius,
+                "startLocation",
+                TargetingLocation.of(body),
+                "filter",
+                new TargetDataFilter(null, TargetDataFilter.Self.ANY, null, Sheep.class, false));
     }
 
     // ---- the server's copy of a player's run ----------------------------------------------------
@@ -373,8 +394,10 @@ public final class TargetActorGameTest {
             f.system().serverTryActivateAbility(f.handle(), false, key, null);
             int live = placed(helper);
             f.run().callCustomScriptEvent("aim", null);
-            assertTrue(helper, "nothing is put up on the server", f.system().spawnedTargetActors().isEmpty()
-                    && placed(helper) == live && task.targetActor() == null);
+            assertTrue(
+                    helper,
+                    "nothing is put up on the server",
+                    f.system().spawnedTargetActors().isEmpty() && placed(helper) == live && task.targetActor() == null);
             assertTrue(helper, "it waits on the player", task.isWaitingOnRemotePlayerData());
 
             TargetDataHandle data = TargetDataHandle.fromActors(List.of(f.body()), false);
@@ -382,9 +405,14 @@ public final class TargetActorGameTest {
             assertEq(helper, "what the player sent is the answer", List.of(data), VALID);
             assertTrue(helper, "not a cancel", CANCELLED.isEmpty());
             assertTrue(helper, "the aim's own key was acknowledged", f.system().isAcknowledged(2_101));
-            assertTrue(helper, "and used up", !f.system().replicatedData(f.handle(), key).targetConfirmed());
-            assertTrue(helper, "⭐ the wait ended itself and left the run's list", !f.run().hasTask(task)
-                    && !task.isWaitingOnRemotePlayerData());
+            assertTrue(
+                    helper,
+                    "and used up",
+                    !f.system().replicatedData(f.handle(), key).targetConfirmed());
+            assertTrue(
+                    helper,
+                    "⭐ the wait ended itself and left the run's list",
+                    !f.run().hasTask(task) && !task.isWaitingOnRemotePlayerData());
         } finally {
             cleanUp(helper, f);
         }
@@ -408,7 +436,10 @@ public final class TargetActorGameTest {
             f.system().serverSetReplicatedTargetData(f.handle(), key, data, GameplayTag.NONE, clientKey(2_201));
             f.run().callCustomScriptEvent("aim", null);
             assertEq(helper, "the wait heard it at once", List.of(data), VALID);
-            assertTrue(helper, "and waits on nobody", !task.isWaitingOnRemotePlayerData() && !f.run().hasTask(task));
+            assertTrue(
+                    helper,
+                    "and waits on nobody",
+                    !task.isWaitingOnRemotePlayerData() && !f.run().hasTask(task));
         } finally {
             cleanUp(helper, f);
         }
@@ -465,22 +496,31 @@ public final class TargetActorGameTest {
             f.system().serverTryActivateAbility(f.handle(), false, key, null);
             int live = placed(helper);
             f.run().callCustomScriptEvent("aim", null);
-            assertEq(helper, "put up on the server", 1, f.system().spawnedTargetActors().size());
+            assertEq(
+                    helper,
+                    "put up on the server",
+                    1,
+                    f.system().spawnedTargetActors().size());
             assertEq(helper, "standing in the level", live + 1, placed(helper));
-            assertTrue(helper, "listening for the player's confirm, not this machine's buttons",
+            assertTrue(
+                    helper,
+                    "listening for the player's confirm, not this machine's buttons",
                     !f.system().isGenericConfirmBound());
             assertTrue(helper, "nothing yet", VALID.isEmpty());
 
-            f.system().serverSetReplicatedEvent(GenericReplicatedEvent.GENERIC_CONFIRM, f.handle(), key,
-                    clientKey(2_401));
+            f.system()
+                    .serverSetReplicatedEvent(
+                            GenericReplicatedEvent.GENERIC_CONFIRM, f.handle(), key, clientKey(2_401));
             assertEq(helper, "the player's confirm is answered", 1, VALID.size());
             List<Entity> found = VALID.get(0).allActors();
             assertTrue(helper, "⭐ who was inside: " + found, found.contains(inside));
             assertTrue(helper, "⭐ and not who was outside", !found.contains(outside));
-            assertTrue(helper, "and only what the filter keeps — not the player riding inside it: " + found,
+            assertTrue(
+                    helper,
+                    "and only what the filter keeps — not the player riding inside it: " + found,
                     found.stream().allMatch(Sheep.class::isInstance));
-            assertTrue(helper, "and it went away", f.system().spawnedTargetActors().isEmpty()
-                    && placed(helper) == live);
+            assertTrue(
+                    helper, "and it went away", f.system().spawnedTargetActors().isEmpty() && placed(helper) == live);
         } finally {
             cleanUp(helper, f, inside, outside);
         }
@@ -500,8 +540,8 @@ public final class TargetActorGameTest {
         Fixture f = driven(helper);
         try {
             // spawned beforehand, as Unreal's Spawn Actor from Class would
-            PrefabInstance spawned = LocalPrefabs.spawn(helper.getLevel(), REFUSER, f.body().position(),
-                    new Quaternionf(), null);
+            PrefabInstance spawned =
+                    LocalPrefabs.spawn(helper.getLevel(), REFUSER, f.body().position(), new Quaternionf(), null);
             Refuser refuser = spawned.root().getComponent(Refuser.class);
             given = refuser;
             confirmation = ConfirmationType.USER_CONFIRMED;
@@ -512,8 +552,10 @@ public final class TargetActorGameTest {
             f.run().callCustomScriptEvent("aim", null);
             assertEq(helper, "the refused aim is a cancel", List.of(data), CANCELLED);
             assertTrue(helper, "not an answer", VALID.isEmpty());
-            assertTrue(helper, "and the actor was taken down", refuser.isDestroyed()
-                    && f.system().spawnedTargetActors().isEmpty());
+            assertTrue(
+                    helper,
+                    "and the actor was taken down",
+                    refuser.isDestroyed() && f.system().spawnedTargetActors().isEmpty());
         } finally {
             cleanUp(helper, f);
         }
@@ -532,8 +574,8 @@ public final class TargetActorGameTest {
         register();
         Fixture f = driven(helper);
         try {
-            PrefabInstance spawned = LocalPrefabs.spawn(helper.getLevel(), AIM_CHECKER, f.body().position(),
-                    new Quaternionf(), null);
+            PrefabInstance spawned =
+                    LocalPrefabs.spawn(helper.getLevel(), AIM_CHECKER, f.body().position(), new Quaternionf(), null);
             AimChecker checker = spawned.root().getComponent(AimChecker.class);
             given = checker;
             confirmation = ConfirmationType.USER_CONFIRMED;
@@ -544,8 +586,11 @@ public final class TargetActorGameTest {
             f.run().callCustomScriptEvent("aim", null);
             assertEq(helper, "⭐ the aim is a cancel", List.of(data), CANCELLED);
             assertTrue(helper, "not an answer, and the actor taken down", VALID.isEmpty() && checker.isDestroyed());
-            assertTrue(helper, "said by the side and the wait's ability", com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                    "target-actor-threw-server-" + AIMER + "-check of a player's aim#" + AimCheckBroke.class.getName()));
+            assertTrue(
+                    helper,
+                    "said by the side and the wait's ability",
+                    com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("target-actor-threw-server-" + AIMER
+                            + "-check of a player's aim#" + AimCheckBroke.class.getName()));
         } finally {
             cleanUp(helper, f);
         }
@@ -574,8 +619,11 @@ public final class TargetActorGameTest {
             f.system().inputConfirm();
             assertEq(helper, "⭐ the answer still reached the wait", 1, VALID.size());
             assertTrue(helper, "and the actor went", gate.isDestroyed());
-            assertTrue(helper, "⭐ said by the side and the ability", com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                    "target-actor-listener-threw-server-" + AIMER + "-data#" + OwnedListenerBroke.class.getName()));
+            assertTrue(
+                    helper,
+                    "⭐ said by the side and the ability",
+                    com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("target-actor-listener-threw-server-" + AIMER
+                            + "-data#" + OwnedListenerBroke.class.getName()));
         } finally {
             cleanUp(helper, f);
         }
@@ -610,7 +658,10 @@ public final class TargetActorGameTest {
             List<Entity> found = VALID.get(0).allActors();
             assertTrue(helper, "the sheep inside: " + found, found.contains(inside) && !found.contains(outside));
             assertTrue(helper, "⚠️ and the caster, as Unreal's", found.contains(f.body()));
-            assertTrue(helper, "and nothing is left up", f.system().spawnedTargetActors().isEmpty());
+            assertTrue(
+                    helper,
+                    "and nothing is left up",
+                    f.system().spawnedTargetActors().isEmpty());
         } finally {
             cleanUp(helper, f, inside, outside);
         }
@@ -642,9 +693,14 @@ public final class TargetActorGameTest {
             // looking 45° down along +z from the eyes: the ground is as far ahead as the eyes are high
             double ahead = eye.y - floor;
             assertTrue(helper, "on the ground: " + hit.location(), Math.abs(hit.location().y - floor) < 0.05);
-            assertTrue(helper, "where the look meets it: " + hit.location() + " from " + eye,
+            assertTrue(
+                    helper,
+                    "where the look meets it: " + hit.location() + " from " + eye,
                     Math.abs(hit.location().z - (eye.z + ahead)) < 0.1 && Math.abs(hit.location().x - eye.x) < 0.1);
-            assertTrue(helper, "measured from where the aim starts", hit.traceStart().distanceTo(eye) < 1e-6);
+            assertTrue(
+                    helper,
+                    "measured from where the aim starts",
+                    hit.traceStart().distanceTo(eye) < 1e-6);
         } finally {
             cleanUp(helper, f);
         }
@@ -666,31 +722,38 @@ public final class TargetActorGameTest {
             look(pig, 0f, 45f);
             Vec3 eye = pig.getEyePosition();
             targetClass = SERVER_GROUND_TRACE;
-            values = Map.of("startLocation", TargetingLocation.literal(eye), "maxRange", 20f,
-                    "collisionRadius", 0.25f);
+            values = Map.of("startLocation", TargetingLocation.literal(eye), "maxRange", 20f, "collisionRadius", 0.25f);
             confirmation = ConfirmationType.CUSTOM;
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
             f.run().callCustomScriptEvent("aim", null);
             GroundTraceTargetActor actor = (GroundTraceTargetActor) task.targetActor();
             actor.tick(0.05f);
-            assertTrue(helper, "⭐ a spot fits: " + actor.position(), actor.lastTraceWasGood()
-                    && actor.isConfirmTargetingAllowed());
+            assertTrue(
+                    helper,
+                    "⭐ a spot fits: " + actor.position(),
+                    actor.lastTraceWasGood() && actor.isConfirmTargetingAllowed());
             double floor = helper.absolutePos(new BlockPos(0, 2, 0)).getY();
             Vec3 at = actor.position();
             assertTrue(helper, "on the ground: " + at, Math.abs(at.y - floor) < 0.05);
             double ahead = eye.y - floor;
-            assertTrue(helper, "between the caster and where the aim landed: " + at,
+            assertTrue(
+                    helper,
+                    "between the caster and where the aim landed: " + at,
                     at.z > pig.getZ() + 0.25 - 1e-3 && at.z < eye.z + ahead + 1e-3);
 
-            look(pig, 0f, 85f);   // at its own feet: nearer than the shape is wide
+            look(pig, 0f, 85f); // at its own feet: nearer than the shape is wide
             actor.tick(0.05f);
-            assertTrue(helper, "too near to fit is refused", !actor.lastTraceWasGood()
-                    && !actor.isConfirmTargetingAllowed());
+            assertTrue(
+                    helper,
+                    "too near to fit is refused",
+                    !actor.lastTraceWasGood() && !actor.isConfirmTargetingAllowed());
             // Unreal's ExternalConfirm hands back what the actor has without asking whether it may
             f.run().confirmTaskByInstanceName(TASK_NAME, false);
             HitResult refused = VALID.get(VALID.size() - 1).hitResult(0);
-            assertTrue(helper, "⚠️ set down, not left floating by the shape's height (§17.10.4 #2): "
-                    + refused.location(), Math.abs(refused.location().y - floor) < 0.05);
+            assertTrue(
+                    helper,
+                    "⚠️ set down, not left floating by the shape's height (§17.10.4 #2): " + refused.location(),
+                    Math.abs(refused.location().y - floor) < 0.05);
         } finally {
             cleanUp(helper, f);
         }
@@ -708,10 +771,10 @@ public final class TargetActorGameTest {
         register();
         Fixture f = mob(helper);
         try {
-            look(f.body(), 0f, -5f);   // a little above level, over the flat world
+            look(f.body(), 0f, -5f); // a little above level, over the flat world
             targetClass = SERVER_GROUND_TRACE;
-            values = Map.of("startLocation", TargetingLocation.literal(f.body().getEyePosition()),
-                    "collisionRadius", 0.25f);
+            values = Map.of(
+                    "startLocation", TargetingLocation.literal(f.body().getEyePosition()), "collisionRadius", 0.25f);
             confirmation = ConfirmationType.CUSTOM;
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
             f.run().callCustomScriptEvent("aim", null);
@@ -773,9 +836,13 @@ public final class TargetActorGameTest {
             Vec3 to = new Vec3(sheepAt.x, floor + 3.0, sheepAt.z + 0.3);
             HitResult spot = probe.spotBetween(helper.getLevel(), from, to, f.body());
             assertTrue(helper, "a spot is found", spot != null);
-            assertTrue(helper, "⭐ on the ground, not on the sheep's back: " + spot.location() + " on " + spot.entity(),
+            assertTrue(
+                    helper,
+                    "⭐ on the ground, not on the sheep's back: " + spot.location() + " on " + spot.entity(),
                     spot.entity() == null && Math.abs(spot.location().y - (floor + 0.25)) < 0.05);
-            assertTrue(helper, "short of the sheep: " + spot.location() + " against " + sheepAt,
+            assertTrue(
+                    helper,
+                    "short of the sheep: " + spot.location() + " against " + sheepAt,
                     spot.location().z < sheepAt.z - 0.45 - 0.25 + 1e-3);
         } finally {
             cleanUp(helper, f, inTheWay);
@@ -814,10 +881,13 @@ public final class TargetActorGameTest {
         assertTrue(helper, "⭐ nothing came out", !threw);
         assertEq(helper, "⭐ the others were told", java.util.List.of("cancel heard", "data heard"), told);
         assertTrue(helper, "⭐ and both went away", cancelled.isDestroyed() && confirmed.isDestroyed());
-        assertTrue(helper, "each throw said", com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                "target-actor-listener-threw-server-?-cancel#" + CancelListenerBreaks.class.getName())
-                && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                "target-actor-listener-threw-server-?-data#" + DataListenerBreaks.class.getName()));
+        assertTrue(
+                helper,
+                "each throw said",
+                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                                "target-actor-listener-threw-server-?-cancel#" + CancelListenerBreaks.class.getName())
+                        && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                                "target-actor-listener-threw-server-?-data#" + DataListenerBreaks.class.getName()));
         helper.succeed();
     }
 
@@ -1010,7 +1080,8 @@ public final class TargetActorGameTest {
 
         @Override
         public void confirmTargetingAndContinue() {
-            throw TargetActorGameTest.<RuntimeException>sneaky(new java.io.IOException("a trace that throws a checked one"));
+            throw TargetActorGameTest.<RuntimeException>sneaky(
+                    new java.io.IOException("a trace that throws a checked one"));
         }
     }
 
@@ -1050,8 +1121,8 @@ public final class TargetActorGameTest {
     @PrefixGameTestTemplate(false)
     public static void aConfirmGoesWhateverItsMakingOfTheDataThrows(GameTestHelper helper) {
         register();
-        PrefabInstance spawned = LocalPrefabs.spawn(helper.getLevel(), ERRORS_BESIDE,
-                helper.absoluteVec(new Vec3(1, 2, 1)), new Quaternionf(), null);
+        PrefabInstance spawned = LocalPrefabs.spawn(
+                helper.getLevel(), ERRORS_BESIDE, helper.absoluteVec(new Vec3(1, 2, 1)), new Quaternionf(), null);
         ErrorsAsItMakes errs = spawned.root().getComponent(ErrorsAsItMakes.class);
         Throwable caught = null;
         try {
@@ -1059,8 +1130,12 @@ public final class TargetActorGameTest {
         } catch (Throwable t) {
             caught = t;
         }
-        assertTrue(helper, "⭐ the Error went on out, what its going threw under it", caught instanceof TraceErrored
-                && caught.getSuppressed().length == 1 && caught.getSuppressed()[0] instanceof BesideBroke);
+        assertTrue(
+                helper,
+                "⭐ the Error went on out, what its going threw under it",
+                caught instanceof TraceErrored
+                        && caught.getSuppressed().length == 1
+                        && caught.getSuppressed()[0] instanceof BesideBroke);
         assertTrue(helper, "⭐ and it went first", errs.isDestroyed());
         SneaksAsItMakes sneaks = new SneaksAsItMakes();
         caught = null;
@@ -1069,10 +1144,12 @@ public final class TargetActorGameTest {
         } catch (Throwable t) {
             caught = t;
         }
-        assertTrue(helper, "⭐ a checked one thrown sneakily went on out too, and it went",
+        assertTrue(
+                helper,
+                "⭐ a checked one thrown sneakily went on out too, and it went",
                 caught instanceof java.io.IOException && sneaks.isDestroyed());
-        PrefabInstance beside = LocalPrefabs.spawn(helper.getLevel(), SNEAKS_BESIDE,
-                helper.absoluteVec(new Vec3(2, 2, 1)), new Quaternionf(), null);
+        PrefabInstance beside = LocalPrefabs.spawn(
+                helper.getLevel(), SNEAKS_BESIDE, helper.absoluteVec(new Vec3(2, 2, 1)), new Quaternionf(), null);
         SneaksAsItMakes sneaksBeside = beside.root().getComponent(SneaksAsItMakes.class);
         caught = null;
         try {
@@ -1080,9 +1157,13 @@ public final class TargetActorGameTest {
         } catch (Throwable t) {
             caught = t;
         }
-        assertTrue(helper, "⭐ and what its going threw is kept under the sneaky one", caught instanceof java.io.IOException
-                && caught.getSuppressed().length == 1 && caught.getSuppressed()[0] instanceof BesideBroke
-                && sneaksBeside.isDestroyed());
+        assertTrue(
+                helper,
+                "⭐ and what its going threw is kept under the sneaky one",
+                caught instanceof java.io.IOException
+                        && caught.getSuppressed().length == 1
+                        && caught.getSuppressed()[0] instanceof BesideBroke
+                        && sneaksBeside.isDestroyed());
         helper.succeed();
     }
 
@@ -1103,8 +1184,10 @@ public final class TargetActorGameTest {
         } catch (Throwable t) {
             caught = t;
         }
-        assertTrue(helper, "⭐ the Error went on out, and the actor went", caught instanceof CancelErrored
-                && gate.isDestroyed());
+        assertTrue(
+                helper,
+                "⭐ the Error went on out, and the actor went",
+                caught instanceof CancelErrored && gate.isDestroyed());
         helper.succeed();
     }
 
@@ -1134,8 +1217,10 @@ public final class TargetActorGameTest {
             } catch (RuntimeException | Error unexpected) {
                 threw = true;
             }
-            assertTrue(helper, "⭐ nothing came out of the wait's start, and nothing was confirmed", !threw
-                    && VALID.isEmpty() && CANCELLED.isEmpty());
+            assertTrue(
+                    helper,
+                    "⭐ nothing came out of the wait's start, and nothing was confirmed",
+                    !threw && VALID.isEmpty() && CANCELLED.isEmpty());
             threw = false;
             try {
                 f.run().confirmTaskByInstanceName(TASK_NAME, false);
@@ -1143,9 +1228,11 @@ public final class TargetActorGameTest {
                 threw = true;
             }
             assertTrue(helper, "⭐ nor out of a confirm by name, which makes nothing either", !threw && VALID.isEmpty());
-            assertTrue(helper, "said by the side and the ability", com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                    "target-actor-threw-server-" + AIMER + "-check of whether it makes the data#"
-                            + ProduceCheckBroke.class.getName()));
+            assertTrue(
+                    helper,
+                    "said by the side and the ability",
+                    com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("target-actor-threw-server-" + AIMER
+                            + "-check of whether it makes the data#" + ProduceCheckBroke.class.getName()));
         } finally {
             cleanUp(helper, f);
         }
@@ -1162,8 +1249,12 @@ public final class TargetActorGameTest {
     public static void aConfirmWhoseDataAndGoingBothThrowHandsOnTheFirst(GameTestHelper helper) {
         register();
         AbilitySystemComponent system = AbilityCopies.loaded(new AbilitySystemComponent());
-        PrefabInstance spawned = LocalPrefabs.spawn(helper.getLevel(), MAKES_NOTHING_BESIDE,
-                helper.absoluteVec(new Vec3(1, 2, 1)), new Quaternionf(), null);
+        PrefabInstance spawned = LocalPrefabs.spawn(
+                helper.getLevel(),
+                MAKES_NOTHING_BESIDE,
+                helper.absoluteVec(new Vec3(1, 2, 1)),
+                new Quaternionf(),
+                null);
         MakesNothing actor = spawned.root().getComponent(MakesNothing.class);
         system.addSpawnedTargetActor(actor);
         Throwable caught = null;
@@ -1172,8 +1263,12 @@ public final class TargetActorGameTest {
         } catch (RuntimeException | Error e) {
             caught = e;
         }
-        assertTrue(helper, "⭐ the trace's throw handed on, its going's under it", caught instanceof MadeNothing
-                && caught.getSuppressed().length == 1 && caught.getSuppressed()[0] instanceof BesideBroke);
+        assertTrue(
+                helper,
+                "⭐ the trace's throw handed on, its going's under it",
+                caught instanceof MadeNothing
+                        && caught.getSuppressed().length == 1
+                        && caught.getSuppressed()[0] instanceof BesideBroke);
         assertTrue(helper, "and it went", actor.isDestroyed());
         helper.succeed();
     }
@@ -1198,14 +1293,19 @@ public final class TargetActorGameTest {
             try {
                 actor.updateTick(0.05f);
                 actor.updateTick(0.05f);
-                actor.updateFrame(0.05f);   // a client's frame, where a player's aim is followed
+                actor.updateFrame(0.05f); // a client's frame, where a player's aim is followed
             } catch (RuntimeException | Error unexpected) {
                 threw = true;
             }
-            assertTrue(helper, "⭐ nothing came out, and it was ticked each time — by the tick and by the frame",
+            assertTrue(
+                    helper,
+                    "⭐ nothing came out, and it was ticked each time — by the tick and by the frame",
                     !threw && actor.ticks == 3);
-            assertTrue(helper, "said by the side and the ability", com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                    "target-actor-threw-server-" + AIMER + "-tick#" + TickBroke.class.getName()));
+            assertTrue(
+                    helper,
+                    "said by the side and the ability",
+                    com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                            "target-actor-threw-server-" + AIMER + "-tick#" + TickBroke.class.getName()));
         } finally {
             cleanUp(helper, f);
         }
@@ -1229,11 +1329,21 @@ public final class TargetActorGameTest {
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
             f.run().callCustomScriptEvent("aim", null);
             GameplayAbilityTargetActor actor = task.targetActor();
-            assertTrue(helper, "its actor stands in the world", actor instanceof EndPlayBreaks && actor.owner() != null
-                    && actor.owner().tree() != null && actor.owner().tree().isPlaced());
+            assertTrue(
+                    helper,
+                    "its actor stands in the world",
+                    actor instanceof EndPlayBreaks
+                            && actor.owner() != null
+                            && actor.owner().tree() != null
+                            && actor.owner().tree().isPlaced());
             assertTrue(helper, "the run ends", f.system().endAbility(f.handle()));
-            assertTrue(helper, "⭐ the actor went", actor.isDestroyed() && f.system().spawnedTargetActors().isEmpty());
-            assertTrue(helper, "⭐ and its end of play was said by the side and the ability",
+            assertTrue(
+                    helper,
+                    "⭐ the actor went",
+                    actor.isDestroyed() && f.system().spawnedTargetActors().isEmpty());
+            assertTrue(
+                    helper,
+                    "⭐ and its end of play was said by the side and the ability",
                     com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
                             "target-actor-threw-server-" + AIMER + "-end of play#" + EndPlayBroke.class.getName()));
         } finally {
@@ -1259,12 +1369,22 @@ public final class TargetActorGameTest {
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
             f.run().callCustomScriptEvent("aim", null);
             GameplayAbilityTargetActor actor = task.targetActor();
-            assertTrue(helper, "its actor is up and listening", actor instanceof Gate
-                    && f.system().isGenericConfirmBound() && f.system().spawnedTargetActors().contains(actor));
+            assertTrue(
+                    helper,
+                    "its actor is up and listening",
+                    actor instanceof Gate
+                            && f.system().isGenericConfirmBound()
+                            && f.system().spawnedTargetActors().contains(actor));
             assertTrue(helper, "the run ends", f.system().endAbility(f.handle()));
-            assertTrue(helper, "⭐ the actor went, let go of the confirm and off the list", actor.isDestroyed()
-                    && !f.system().isGenericConfirmBound() && !f.system().spawnedTargetActors().contains(actor));
-            assertTrue(helper, "⭐ and what the tree threw went on — said by the run letting its wait go",
+            assertTrue(
+                    helper,
+                    "⭐ the actor went, let go of the confirm and off the list",
+                    actor.isDestroyed()
+                            && !f.system().isGenericConfirmBound()
+                            && !f.system().spawnedTargetActors().contains(actor));
+            assertTrue(
+                    helper,
+                    "⭐ and what the tree threw went on — said by the run letting its wait go",
                     com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
                             "ability-let-go-threw-server-" + AIMER + "#" + BesideBroke.class.getName()));
         } finally {
@@ -1348,13 +1468,25 @@ public final class TargetActorGameTest {
         } catch (RuntimeException | Error e) {
             caught = e;
         }
-        assertTrue(helper, "⭐ the first throw was handed on, the next under it", caught instanceof MadeNothing
-                && caught.getSuppressed().length == 1 && caught.getSuppressed()[0] instanceof EarlyConfirmBroke);
-        assertTrue(helper, "⭐ the one after them was confirmed and went", confirms.isDestroyed() && breaks.isDestroyed());
-        assertEq(helper, "⭐ the one whose check threw (a no), the one whose own confirm threw before it went, and the one "
-                + "not allowed are still listed", List.of(checkBreaks, early, waits), system.spawnedTargetActors());
-        assertTrue(helper, "the check that threw was said", com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                "target-actor-threw-server-?-confirm check#" + TargetConfirmCheckBroke.class.getName()));
+        assertTrue(
+                helper,
+                "⭐ the first throw was handed on, the next under it",
+                caught instanceof MadeNothing
+                        && caught.getSuppressed().length == 1
+                        && caught.getSuppressed()[0] instanceof EarlyConfirmBroke);
+        assertTrue(
+                helper, "⭐ the one after them was confirmed and went", confirms.isDestroyed() && breaks.isDestroyed());
+        assertEq(
+                helper,
+                "⭐ the one whose check threw (a no), the one whose own confirm threw before it went, and the one "
+                        + "not allowed are still listed",
+                List.of(checkBreaks, early, waits),
+                system.spawnedTargetActors());
+        assertTrue(
+                helper,
+                "the check that threw was said",
+                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                        "target-actor-threw-server-?-confirm check#" + TargetConfirmCheckBroke.class.getName()));
 
         EndPlayBreaks goesBadly = new EndPlayBreaks();
         CancelBreaksEarly cancelEarly = new CancelBreaksEarly();
@@ -1366,18 +1498,30 @@ public final class TargetActorGameTest {
         } catch (RuntimeException | Error e) {
             caught = e;
         }
-        assertTrue(helper, "⭐ only a cancel of its own was handed on", caught instanceof EarlyCancelBroke
-                && caught.getSuppressed().length == 0);
-        assertTrue(helper, "⭐ every other one was cancelled, the one whose going threw too", checkBreaks.isDestroyed()
-                && early.isDestroyed() && waits.isDestroyed() && goesBadly.isDestroyed());
-        assertEq(helper, "⭐ and the one whose own cancel threw before it went is still listed", List.of(cancelEarly),
+        assertTrue(
+                helper,
+                "⭐ only a cancel of its own was handed on",
+                caught instanceof EarlyCancelBroke && caught.getSuppressed().length == 0);
+        assertTrue(
+                helper,
+                "⭐ every other one was cancelled, the one whose going threw too",
+                checkBreaks.isDestroyed() && early.isDestroyed() && waits.isDestroyed() && goesBadly.isDestroyed());
+        assertEq(
+                helper,
+                "⭐ and the one whose own cancel threw before it went is still listed",
+                List.of(cancelEarly),
                 system.spawnedTargetActors());
-        assertTrue(helper, "the going that threw was said", com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                "target-actor-threw-server-?-end of play#" + EndPlayBroke.class.getName()));
+        assertTrue(
+                helper,
+                "the going that threw was said",
+                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                        "target-actor-threw-server-?-end of play#" + EndPlayBroke.class.getName()));
         cancelEarly.breaks = false;
         system.targetCancel();
-        assertTrue(helper, "⭐ which a later Target Cancel reaches", cancelEarly.isDestroyed()
-                && system.spawnedTargetActors().isEmpty());
+        assertTrue(
+                helper,
+                "⭐ which a later Target Cancel reaches",
+                cancelEarly.isDestroyed() && system.spawnedTargetActors().isEmpty());
         helper.succeed();
     }
 
@@ -1406,9 +1550,11 @@ public final class TargetActorGameTest {
             }
             assertTrue(helper, "⭐ nothing came out, and nothing was handed back", !threw && VALID.isEmpty());
             assertTrue(helper, "and the wait ended, its actor with it", !f.run().hasTask(task) && gate.isDestroyed());
-            assertTrue(helper, "the check said by the side and the ability",
-                    com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                            "target-actor-threw-server-" + AIMER + "-confirm check#" + ByNameCheckBroke.class.getName()));
+            assertTrue(
+                    helper,
+                    "the check said by the side and the ability",
+                    com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("target-actor-threw-server-" + AIMER
+                            + "-confirm check#" + ByNameCheckBroke.class.getName()));
         } finally {
             cleanUp(helper, f);
         }
@@ -1439,7 +1585,9 @@ public final class TargetActorGameTest {
             gate.allowed = true;
             f.system().inputConfirm();
             assertEq(helper, "⭐ the next confirm goes through", 1, VALID.size());
-            assertTrue(helper, "and the throw was said by the side and the ability",
+            assertTrue(
+                    helper,
+                    "and the throw was said by the side and the ability",
                     com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
                             "target-actor-threw-server-" + AIMER + "-confirm check#" + CheckBroke.class.getName()));
         } finally {
@@ -1470,8 +1618,12 @@ public final class TargetActorGameTest {
             gate.allowed = true;
             f.system().inputConfirm();
             assertEq(helper, "the next confirm goes through", 1, VALID.size());
-            assertTrue(helper, "and it went away with nothing left bound", gate.isDestroyed()
-                    && !f.system().isGenericConfirmBound() && !f.system().isGenericCancelBound());
+            assertTrue(
+                    helper,
+                    "and it went away with nothing left bound",
+                    gate.isDestroyed()
+                            && !f.system().isGenericConfirmBound()
+                            && !f.system().isGenericCancelBound());
         } finally {
             cleanUp(helper, f);
         }
@@ -1495,19 +1647,26 @@ public final class TargetActorGameTest {
             f.run().confirmTaskByInstanceName(TASK_NAME, false);
             f.run().confirmTaskByInstanceName(TASK_NAME, false);
             assertEq(helper, "two confirms, two answers", 2, VALID.size());
-            assertTrue(helper, "still waiting", f.run().hasTask(task) && !task.targetActor().isDestroyed());
+            assertTrue(
+                    helper,
+                    "still waiting",
+                    f.run().hasTask(task) && !task.targetActor().isDestroyed());
             f.run().cancelTaskByInstanceName(TASK_NAME);
             assertEq(helper, "a cancel by name waits for the next tick, as Unreal's", 0, CANCELLED.size());
             f.run().timers().tick(0.05f);
             assertEq(helper, "the cancel", 1, CANCELLED.size());
-            assertTrue(helper, "⭐ ended, and off the run's list", !f.run().hasTask(task)
-                    && task.targetActor().isDestroyed());
+            assertTrue(
+                    helper,
+                    "⭐ ended, and off the run's list",
+                    !f.run().hasTask(task) && task.targetActor().isDestroyed());
 
             // and the same for a wait that ends itself on its answer
             WaitConfirmCancelTask confirming = WaitConfirmCancelTask.waitConfirmCancel(f.run());
             f.run().beginTask(confirming);
             f.system().inputConfirm();
-            assertTrue(helper, "⭐ a confirm wait that answered is off the run's list too",
+            assertTrue(
+                    helper,
+                    "⭐ a confirm wait that answered is off the run's list too",
                     !f.run().hasTask(confirming));
         } finally {
             cleanUp(helper, f);
@@ -1531,12 +1690,14 @@ public final class TargetActorGameTest {
             f.system().targetConfirm();
             assertEq(helper, "Target Confirm confirms it", 1, VALID.size());
             assertTrue(helper, "with who was inside", VALID.get(0).allActors().contains(inside));
-            assertTrue(helper, "and it went away", f.system().spawnedTargetActors().isEmpty());
+            assertTrue(
+                    helper, "and it went away", f.system().spawnedTargetActors().isEmpty());
 
             f.run().callCustomScriptEvent("aim", null);
             f.system().targetCancel();
             assertEq(helper, "Target Cancel cancels it", 1, CANCELLED.size());
-            assertTrue(helper, "and it went away", f.system().spawnedTargetActors().isEmpty());
+            assertTrue(
+                    helper, "and it went away", f.system().spawnedTargetActors().isEmpty());
         } finally {
             cleanUp(helper, f, inside);
         }
@@ -1555,12 +1716,22 @@ public final class TargetActorGameTest {
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
             int live = placed(helper);
             f.run().callCustomScriptEvent("aim", null);
-            assertTrue(helper, "up and listening", placed(helper) == live + 1 && f.system().isGenericConfirmBound());
+            assertTrue(
+                    helper,
+                    "up and listening",
+                    placed(helper) == live + 1 && f.system().isGenericConfirmBound());
             GameplayAbilityTargetActor actor = task.targetActor();
             f.system().endAbility(f.handle(), true);
-            assertTrue(helper, "taken down", actor.isDestroyed() && placed(helper) == live
-                    && f.system().spawnedTargetActors().isEmpty());
-            assertTrue(helper, "and deaf", !f.system().isGenericConfirmBound() && !f.system().isGenericCancelBound());
+            assertTrue(
+                    helper,
+                    "taken down",
+                    actor.isDestroyed()
+                            && placed(helper) == live
+                            && f.system().spawnedTargetActors().isEmpty());
+            assertTrue(
+                    helper,
+                    "and deaf",
+                    !f.system().isGenericConfirmBound() && !f.system().isGenericCancelBound());
             assertTrue(helper, "having handed back nothing", VALID.isEmpty() && CANCELLED.isEmpty());
         } finally {
             cleanUp(helper, f);
@@ -1587,7 +1758,9 @@ public final class TargetActorGameTest {
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
             f.run().callCustomScriptEvent("aim", null);
             assertEq(helper, "answered", 1, VALID.size());
-            assertTrue(helper, "⭐ three blocks, as the class says: " + VALID.get(0).allActors(),
+            assertTrue(
+                    helper,
+                    "⭐ three blocks, as the class says: " + VALID.get(0).allActors(),
                     VALID.get(0).allActors().contains(beside));
             f.system().endAbility(f.handle(), false);
 
@@ -1595,7 +1768,9 @@ public final class TargetActorGameTest {
             assertTrue(helper, "it starts again", f.system().tryActivateAbility(f.handle()));
             f.run().callCustomScriptEvent("aim", null);
             assertEq(helper, "answered again", 2, VALID.size());
-            assertTrue(helper, "⭐ half a block, as the spawn said: " + VALID.get(1).allActors(),
+            assertTrue(
+                    helper,
+                    "⭐ half a block, as the spawn said: " + VALID.get(1).allActors(),
                     !VALID.get(1).allActors().contains(beside));
         } finally {
             cleanUp(helper, f, beside);
@@ -1613,10 +1788,17 @@ public final class TargetActorGameTest {
     public static void aClassSpawnParametersAreItsExposedFields(GameTestHelper helper) {
         register();
         var parameters = SpawnParameters.of(RADIUS_THREE, ESAssets.server());
-        List<String> names = parameters.stream().map(SpawnParameters.Parameter::name).toList();
-        assertEq(helper, "the base's, then the radius's own",
-                List.of("startLocation", "reticleClass", "reticleAoeScale", "filter", "debug", "radius"), names);
-        assertEq(helper, "⭐ with the class's value on the pin", 3f,
+        List<String> names =
+                parameters.stream().map(SpawnParameters.Parameter::name).toList();
+        assertEq(
+                helper,
+                "the base's, then the radius's own",
+                List.of("startLocation", "reticleClass", "reticleAoeScale", "filter", "debug", "radius"),
+                names);
+        assertEq(
+                helper,
+                "⭐ with the class's value on the pin",
+                3f,
                 parameters.get(names.indexOf("radius")).classDefault());
         assertTrue(helper, "a class default is not a pin", !names.contains("shouldProduceTargetDataOnServer"));
         helper.succeed();

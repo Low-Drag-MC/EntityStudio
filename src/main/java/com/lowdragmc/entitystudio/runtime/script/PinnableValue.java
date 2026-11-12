@@ -41,9 +41,9 @@ public record PinnableValue<T>(boolean pin, T value) {
     /** Wraps a value codec. One shape on disk — a pinnable setting is always this record. */
     public static <T> Codec<PinnableValue<T>> codec(Codec<T> value) {
         return RecordCodecBuilder.create(instance -> instance.group(
-                Codec.BOOL.fieldOf("pin").forGetter(PinnableValue::pin),
-                value.fieldOf("value").forGetter(PinnableValue::value)
-        ).apply(instance, PinnableValue::new));
+                        Codec.BOOL.fieldOf("pin").forGetter(PinnableValue::pin),
+                        value.fieldOf("value").forGetter(PinnableValue::value))
+                .apply(instance, PinnableValue::new));
     }
 
     /** The value inside, or {@code raw} itself when it is not one of these. */

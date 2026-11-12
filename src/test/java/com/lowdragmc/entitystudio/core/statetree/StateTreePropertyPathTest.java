@@ -1,15 +1,15 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.PropertyObjectHolder;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.PropertyObjectInstanced;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.PropertyObjectInstancedWithB;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.PropertyStruct;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>Unreal's {@code StateTreePropertyPathTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.8). Unreal checks the kind and the
@@ -18,8 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class StateTreePropertyPathTest extends StateTreeTestBase {
 
-    private static final StateTreePropertyAccess.Layout OBJECT = new StateTreePropertyAccess.ClassLayout(
-            PropertyObjectHolder.class);
+    private static final StateTreePropertyAccess.Layout OBJECT =
+            new StateTreePropertyAccess.ClassLayout(PropertyObjectHolder.class);
 
     /** PP-01 {@code System.StateTree.PropertyPath.Offset}. */
     @Test
@@ -51,7 +51,8 @@ class StateTreePropertyPathTest extends StateTreeTestBase {
     void parseAsUnrealDoes() {
         PropertyBindingPath trailing = PropertyBindingPath.parse(null, "A[1]B");
         assertNotNull(trailing, "what follows the ] is ignored");
-        assertEquals(new PropertyBindingPath.Segment("A", 1), trailing.segments().get(0));
+        assertEquals(
+                new PropertyBindingPath.Segment("A", 1), trailing.segments().get(0));
         PropertyBindingPath notNumber = PropertyBindingPath.parse(null, "A[x]");
         assertNotNull(notNumber, "an index that is no number reads as 0");
         assertEquals(0, notNumber.segments().get(0).arrayIndex());
@@ -61,7 +62,9 @@ class StateTreePropertyPathTest extends StateTreeTestBase {
         assertNull(PropertyBindingPath.parse(null, "A[-1]"), "negative");
         assertNull(PropertyBindingPath.parse(null, "[0]"), "no name");
         assertNull(PropertyBindingPath.parse(null, "A[]"), "no index");
-        assertEquals(new PropertyBindingPath.Segment("A", 12), PropertyBindingPath.parse(null, "A[12]").segments().get(0));
+        assertEquals(
+                new PropertyBindingPath.Segment("A", 12),
+                PropertyBindingPath.parse(null, "A[12]").segments().get(0));
     }
 
     /** PP-03 {@code System.StateTree.PropertyPath.OffsetFail}. */
@@ -71,8 +74,10 @@ class StateTreePropertyPathTest extends StateTreeTestBase {
         assertNotNull(path);
         assertEquals(2, path.segments().size());
         StringBuilder errors = new StringBuilder();
-        assertNull(StateTreePropertyAccess.resolve(new StateTreePropertyAccess.ClassLayout(PropertyStruct.class), path,
-                errors), "Resolve path should not succeeed");
+        assertNull(
+                StateTreePropertyAccess.resolve(
+                        new StateTreePropertyAccess.ClassLayout(PropertyStruct.class), path, errors),
+                "Resolve path should not succeeed");
         assertTrue(errors.length() > 0, "Should have errors");
     }
 
@@ -84,8 +89,8 @@ class StateTreePropertyPathTest extends StateTreeTestBase {
         assertEquals(2, path.segments().size());
         PropertyObjectHolder object = new PropertyObjectHolder();
         object.instancedObject = new PropertyObjectInstanced();
-        PropertyBindingPath updated = StateTreePropertyAccess.updateSegmentsFromValue(OBJECT, object, path,
-                new StringBuilder());
+        PropertyBindingPath updated =
+                StateTreePropertyAccess.updateSegmentsFromValue(OBJECT, object, path, new StringBuilder());
         assertNotNull(updated, "Update instance types should succeeed");
         assertEquals(PropertyObjectInstanced.class, updated.segments().get(0).instanceType());
         assertNull(updated.segments().get(1).instanceType());
@@ -101,17 +106,20 @@ class StateTreePropertyPathTest extends StateTreeTestBase {
 
         object.instancedObject = new PropertyObjectInstancedWithB();
         StringBuilder errors = new StringBuilder();
-        StateTreePropertyAccess.ResolvedPath resolved = StateTreePropertyAccess.resolveWithValue(OBJECT, object, path,
-                errors);
+        StateTreePropertyAccess.ResolvedPath resolved =
+                StateTreePropertyAccess.resolveWithValue(OBJECT, object, path, errors);
         assertNotNull(resolved, "Resolve path should succeeed: " + errors);
         assertEquals(2, resolved.steps().size());
-        assertEquals(PropertyObjectInstancedWithB.class, resolved.steps().get(1).field().getDeclaringClass(),
+        assertEquals(
+                PropertyObjectInstancedWithB.class,
+                resolved.steps().get(1).field().getDeclaringClass(),
                 "the field is found in the class of the object there");
         assertEquals(0, errors.length(), "Should not have error");
-        PropertyBindingPath updated = StateTreePropertyAccess.updateSegmentsFromValue(OBJECT, object, path,
-                new StringBuilder());
+        PropertyBindingPath updated =
+                StateTreePropertyAccess.updateSegmentsFromValue(OBJECT, object, path, new StringBuilder());
         assertNotNull(updated);
-        assertEquals(PropertyObjectInstancedWithB.class, updated.segments().get(0).instanceType());
+        assertEquals(
+                PropertyObjectInstancedWithB.class, updated.segments().get(0).instanceType());
 
         object.instancedObject = new PropertyObjectInstanced();
         errors = new StringBuilder();
@@ -131,8 +139,8 @@ class StateTreePropertyPathTest extends StateTreeTestBase {
         object.arrayOfInts.add(42);
         object.arrayOfInts.add(123);
         StringBuilder errors = new StringBuilder();
-        StateTreePropertyAccess.ResolvedPath resolved = StateTreePropertyAccess.resolveWithValue(OBJECT, object, path,
-                errors);
+        StateTreePropertyAccess.ResolvedPath resolved =
+                StateTreePropertyAccess.resolveWithValue(OBJECT, object, path, errors);
         assertNotNull(resolved, "Resolve path should succeeed");
         assertEquals(0, errors.length());
         assertEquals(1, resolved.steps().get(0).arrayIndex(), "an index into the list");
@@ -168,21 +176,21 @@ class StateTreePropertyPathTest extends StateTreeTestBase {
         object.arrayOfStruct.add(third);
 
         StringBuilder errors = new StringBuilder();
-        StateTreePropertyAccess.ResolvedPath resolved1 = StateTreePropertyAccess.resolveWithValue(OBJECT, object, path1,
-                errors);
+        StateTreePropertyAccess.ResolvedPath resolved1 =
+                StateTreePropertyAccess.resolveWithValue(OBJECT, object, path1, errors);
         assertNotNull(resolved1, "Resolve path1 should succeeed");
         assertEquals(0, errors.length());
         assertEquals(2, resolved1.steps().size());
         assertEquals(3, StateTreePropertyAccess.get(object, resolved1), "Value should be 3");
 
-        StateTreePropertyAccess.ResolvedPath resolved2 = StateTreePropertyAccess.resolveWithValue(OBJECT, object, path2,
-                errors);
+        StateTreePropertyAccess.ResolvedPath resolved2 =
+                StateTreePropertyAccess.resolveWithValue(OBJECT, object, path2, errors);
         assertNotNull(resolved2, "Resolve path2 should succeeed");
         assertEquals(0, errors.length());
         assertEquals(3, resolved2.steps().size());
         assertEquals(42, StateTreePropertyAccess.get(object, resolved2), "Value should be 42");
-        PropertyBindingPath updated = StateTreePropertyAccess.updateSegmentsFromValue(OBJECT, object, path2,
-                new StringBuilder());
+        PropertyBindingPath updated =
+                StateTreePropertyAccess.updateSegmentsFromValue(OBJECT, object, path2, new StringBuilder());
         assertNotNull(updated);
         for (PropertyBindingPath.Segment segment : updated.segments()) {
             assertNull(segment.instanceType(), "structs held by value give no instance class");
@@ -202,8 +210,8 @@ class StateTreePropertyPathTest extends StateTreeTestBase {
         // ours: before the classes are remembered, types alone cannot see into an Object
         assertNull(StateTreePropertyAccess.resolve(OBJECT, path, new StringBuilder()));
 
-        PropertyBindingPath updated = StateTreePropertyAccess.updateSegmentsFromValue(OBJECT, object, path,
-                new StringBuilder());
+        PropertyBindingPath updated =
+                StateTreePropertyAccess.updateSegmentsFromValue(OBJECT, object, path, new StringBuilder());
         assertNotNull(updated, "Update instance types should succeeed");
         assertEquals(2, updated.segments().size());
         assertEquals(PropertyStruct.class, updated.segments().get(0).instanceType());
@@ -214,8 +222,8 @@ class StateTreePropertyPathTest extends StateTreeTestBase {
         assertNotNull(typesOnly, "Resolve path should succeeed from the remembered class");
         assertEquals(0, errors.length());
 
-        StateTreePropertyAccess.ResolvedPath withValue = StateTreePropertyAccess.resolveWithValue(OBJECT, object, updated,
-                errors);
+        StateTreePropertyAccess.ResolvedPath withValue =
+                StateTreePropertyAccess.resolveWithValue(OBJECT, object, updated, errors);
         assertNotNull(withValue);
         assertEquals(0, errors.length());
         assertEquals(123, StateTreePropertyAccess.get(object, withValue), "Value should be 123");

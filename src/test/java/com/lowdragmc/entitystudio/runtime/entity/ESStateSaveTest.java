@@ -1,17 +1,16 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
-import com.lowdragmc.entitystudio.core.state.ESStateField;
-import com.lowdragmc.entitystudio.core.state.ESStateSchema;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import java.util.List;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import org.junit.jupiter.api.Test;
 
 /**
  * The disk form: <b>named, so it survives the build that wrote it.</b>
@@ -45,11 +44,17 @@ class ESStateSaveTest {
         @Override
         protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
             ESStateSchema.Builder<Grower> self = builder.as(Grower.class);
-            self.utf(renamed ? "renamed" : "first", ESStateField.NET | ESStateField.SAVE,
-                    grower -> grower.first, (grower, value) -> grower.first = value);
+            self.utf(
+                    renamed ? "renamed" : "first",
+                    ESStateField.NET | ESStateField.SAVE,
+                    grower -> grower.first,
+                    (grower, value) -> grower.first = value);
             if (extended) {
-                self.varInt("second", ESStateField.NET | ESStateField.SAVE,
-                        grower -> grower.second, (grower, value) -> grower.second = value);
+                self.varInt(
+                        "second",
+                        ESStateField.NET | ESStateField.SAVE,
+                        grower -> grower.second,
+                        (grower, value) -> grower.second = value);
             }
         }
     }
@@ -72,10 +77,12 @@ class ESStateSaveTest {
         @Override
         protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
             builder.as(Probe.class)
-                    .utf("value", ESStateField.NET | ESStateField.SAVE,
-                            probe -> probe.value, (probe, next) -> probe.value = next)
-                    .varInt("count", ESStateField.NET,
-                            probe -> probe.count, (probe, next) -> probe.count = next);
+                    .utf(
+                            "value",
+                            ESStateField.NET | ESStateField.SAVE,
+                            probe -> probe.value,
+                            (probe, next) -> probe.value = next)
+                    .varInt("count", ESStateField.NET, probe -> probe.count, (probe, next) -> probe.count = next);
         }
     }
 
@@ -162,7 +169,8 @@ class ESStateSaveTest {
         CompoundTag old = ESStateSync.capture(List.of(new Probe("boss", 1)));
 
         Grower other = new Grower("untouched", 0);
-        assertFalse(ESStateSync.restore(List.of(other), old),
+        assertFalse(
+                ESStateSync.restore(List.of(other), old),
                 "reported incomplete, so a caller restoring onto a half-built tree tries again");
         assertEquals("untouched", other.first);
     }
@@ -174,7 +182,8 @@ class ESStateSaveTest {
         Probe probe = new Probe("boss", 1);
         probe.clearStateDirty();
         ESStateSync.restore(List.of(probe), ESStateSync.capture(List.of(new Probe("other", 2))));
-        assertTrue(probe.isStateDirty(),
+        assertTrue(
+                probe.isStateDirty(),
                 "the saved half omits the fields that only replicate, so the next tick has to send");
     }
 
@@ -215,8 +224,7 @@ class ESStateSaveTest {
 
         @Override
         protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
-            builder.as(Facing.class).unitVec3("normal",
-                    ESStateField.NET | ESStateField.SAVE, facing -> facing.normal);
+            builder.as(Facing.class).unitVec3("normal", ESStateField.NET | ESStateField.SAVE, facing -> facing.normal);
         }
     }
 }

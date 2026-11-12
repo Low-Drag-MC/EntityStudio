@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.navigation;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import java.util.concurrent.TimeUnit;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -11,8 +12,6 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHooks;
-
-import java.util.concurrent.TimeUnit;
 
 /**
  * <b>Where the game tells navigation what happened</b>: a server level appearing, ticking, a chunk
@@ -28,8 +27,7 @@ import java.util.concurrent.TimeUnit;
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class NavigationEvents {
 
-    private NavigationEvents() {
-    }
+    private NavigationEvents() {}
 
     /**
      * Every server level has its navigation from the start, so that it has seen every chunk become
@@ -73,8 +71,9 @@ public final class NavigationEvents {
         try {
             if (!NavWorkers.awaitIdle(WORKER_WAIT_NANOS)) {
                 waitForWorkers = false;
-                EntityStudio.LOGGER.error("[es] navigation workers still busy after {} s — game test ticks no longer"
-                        + " wait for them", TimeUnit.NANOSECONDS.toSeconds(WORKER_WAIT_NANOS));
+                EntityStudio.LOGGER.error(
+                        "[es] navigation workers still busy after {} s — game test ticks no longer" + " wait for them",
+                        TimeUnit.NANOSECONDS.toSeconds(WORKER_WAIT_NANOS));
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -83,6 +82,7 @@ public final class NavigationEvents {
 
     /** Far longer than any tick's work: a build is a millisecond or two, the most searches any test asks at once a second. */
     private static final long WORKER_WAIT_NANOS = TimeUnit.SECONDS.toNanos(10);
+
     private static boolean waitForWorkers = true;
 
     @SubscribeEvent

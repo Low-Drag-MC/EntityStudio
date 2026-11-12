@@ -27,6 +27,9 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.IntPredicate;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.Rotations;
 import net.minecraft.core.component.DataComponents;
@@ -44,10 +47,6 @@ import net.minecraft.world.item.armortrim.TrimPatterns;
 import net.minecraft.world.item.component.DyedItemColor;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.IntPredicate;
 
 /**
  * <b>A mesh wearing the armor in the wearer's chest slot</b> — the built-in {@code es_armor_chest}
@@ -75,7 +74,10 @@ import java.util.function.IntPredicate;
  * In the world the wearer is a living studio body — armor slots, alive in a peaceful world, and drawn
  * through the instanced batch.
  */
-@LDLRegisterClient(name = "es_armor_material", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_armor_material",
+        group = EsUiTest.EDITOR_GROUP,
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class ArmorMaterialScenario implements UIScenario {
 
@@ -100,30 +102,34 @@ public class ArmorMaterialScenario implements UIScenario {
     private static final float TURN = 30f;
 
     private static final ResourceLocation LEATHER = vanilla("textures/models/armor/leather_layer_1.png");
-    private static final ResourceLocation LEATHER_OVERLAY = vanilla("textures/models/armor/leather_layer_1_overlay.png");
+    private static final ResourceLocation LEATHER_OVERLAY =
+            vanilla("textures/models/armor/leather_layer_1_overlay.png");
     private static final ResourceLocation IRON = vanilla("textures/models/armor/iron_layer_1.png");
     private static final ResourceLocation TRIMS = vanilla("textures/atlas/armor_trims.png");
     private static final ResourceLocation GLINT = vanilla("textures/misc/enchanted_glint_entity.png");
     private static final int RED_DYE = 0xFF0000;
 
     /** Strongly red: the dyed leather. */
-    private static final IntPredicate RED = abgr -> (abgr & 0xFF) > 90 && ((abgr >> 8) & 0xFF) < 50
-            && ((abgr >> 16) & 0xFF) < 50;
+    private static final IntPredicate RED =
+            abgr -> (abgr & 0xFF) > 90 && ((abgr >> 8) & 0xFF) < 50 && ((abgr >> 16) & 0xFF) < 50;
     /** Red of any shade, nothing else in it — a pure red material, lit or not. */
-    private static final IntPredicate REDDISH = abgr -> (abgr & 0xFF) > 40 && ((abgr >> 8) & 0xFF) < 12
-            && ((abgr >> 16) & 0xFF) < 12;
+    private static final IntPredicate REDDISH =
+            abgr -> (abgr & 0xFF) > 40 && ((abgr >> 8) & 0xFF) < 12 && ((abgr >> 16) & 0xFF) < 12;
     /** Red at full strength: the tint itself, which only an unlit face is everywhere. */
-    private static final IntPredicate EXACT_RED = abgr -> (abgr & 0xFF) >= 250 && ((abgr >> 8) & 0xFF) < 12
-            && ((abgr >> 16) & 0xFF) < 12;
+    private static final IntPredicate EXACT_RED =
+            abgr -> (abgr & 0xFF) >= 250 && ((abgr >> 8) & 0xFF) < 12 && ((abgr >> 16) & 0xFF) < 12;
     /** Red with full blue on top: the lit red with its emission. */
-    private static final IntPredicate GLOWING = abgr -> (abgr & 0xFF) > 40 && ((abgr >> 8) & 0xFF) < 12
-            && ((abgr >> 16) & 0xFF) >= 240;
+    private static final IntPredicate GLOWING =
+            abgr -> (abgr & 0xFF) > 40 && ((abgr >> 8) & 0xFF) < 12 && ((abgr >> 16) & 0xFF) >= 240;
+
     private static final String SHADER_MATERIALS = "es.armor_material.shader_materials";
     private static final String UNLIT_RED = "es.armor_material.unlit_red";
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "editor", "render").guiScale(2).scenarioTimeoutMs(240_000)
+        options.tags("entitystudio", "editor", "render")
+                .guiScale(2)
+                .scenarioTimeoutMs(240_000)
                 .settleAfterAssertions(false);
     }
 
@@ -132,9 +138,10 @@ public class ArmorMaterialScenario implements UIScenario {
         EsUiTest.restorePlayerOnTeardown(s);
         // ⚠️ Before the editor opens: single-player stops ticking its server behind a screen, so an
         // inventory written while the editor is up would never reach the client
-        s.server("dress the player in a red leather chestplate with a gold coast trim and a glint", sc ->
-                sc.player().setItemSlot(EquipmentSlot.CHEST, leatherChestplate(sc.level().registryAccess())));
-        s.teardownServer("take the chestplate back off", sc -> sc.player().setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY));
+        s.server("dress the player in a red leather chestplate with a gold coast trim and a glint", sc -> sc.player()
+                .setItemSlot(EquipmentSlot.CHEST, leatherChestplate(sc.level().registryAccess())));
+        s.teardownServer(
+                "take the chestplate back off", sc -> sc.player().setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY));
 
         editorSection(s);
         worldSection(s);
@@ -171,7 +178,8 @@ public class ArmorMaterialScenario implements UIScenario {
 
     private static void editorSection(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
-        s.settleMs(600).step("put a breastplate in the document, in the built-in chest armor material", ctx -> {
+        s.settleMs(600)
+                .step("put a breastplate in the document, in the built-in chest armor material", ctx -> {
                     var provider = EsUiTest.fileProvider(MeshResource.INSTANCE);
                     ctx.require("the library can take a mesh", provider != null);
                     IResourcePath mesh = provider.createSubPath("uitest_breastplate");
@@ -179,7 +187,8 @@ public class ArmorMaterialScenario implements UIScenario {
                     ctx.put(MESH_PATH, mesh);
                     ESObject root = EsUiTest.editor(ctx).prefabRoot();
                     ctx.require("the project has a root", root != null);
-                    ctx.require("the player is wearing it on this side",
+                    ctx.require(
+                            "the player is wearing it on this side",
                             ctx.mc().player.getItemBySlot(EquipmentSlot.CHEST).is(Items.LEATHER_CHESTPLATE));
                     ctx.put(CHEST, addMesh(root, "Chest", mesh, 0f, RuntimeMaterials.ARMOR.get(ArmorSlot.CHEST)));
                     MeshDrawing.recordTextures(true);
@@ -197,11 +206,14 @@ public class ArmorMaterialScenario implements UIScenario {
                     ctx.log("red pixels " + red);
                     return red > 200;
                 })
-                .check("the glint's program linked", ctx ->
-                        ShaderPrograms.get(Shaders.byId(BuiltinShaders.GLINT_ID), ShaderPrograms.Variant.RIGID) != null);
+                .check(
+                        "the glint's program linked",
+                        ctx -> ShaderPrograms.get(Shaders.byId(BuiltinShaders.GLINT_ID), ShaderPrograms.Variant.RIGID)
+                                != null);
 
-        s.step("an iron chestplate instead: one layer, no trim, no glint", ctx ->
-                        ctx.mc().player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE)))
+        s.step(
+                        "an iron chestplate instead: one layer, no trim, no glint",
+                        ctx -> ctx.mc().player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE)))
                 .settleMs(800)
                 .step("let it draw", ctx -> {})
                 .screenshot("armor_material_iron")
@@ -244,18 +256,21 @@ public class ArmorMaterialScenario implements UIScenario {
                     return passes != null && passes.size() == 2 && GLINT.equals(passes.get(1));
                 });
         s.step("slot 0's own overlay: the skin again", ctx -> ((ESObject) ctx.get(CLOAK))
-                        .getComponent(MeshRendererComponent.class).setOverlayMaterial(MaterialData.PLAYER, true, 0))
+                        .getComponent(MeshRendererComponent.class)
+                        .setOverlayMaterial(MaterialData.PLAYER, true, 0))
                 .settleMs(600)
                 .step("let it draw", ctx -> {})
                 .check("replaces the renderer's glint for that slot, rather than adding to it", ctx -> {
                     List<ResourceLocation> passes = MeshDrawing.recordedPassesForMaterial(MaterialData.PLAYER);
                     ctx.log("passes " + passes);
-                    return passes != null && passes.size() == 2 && !passes.contains(GLINT)
+                    return passes != null
+                            && passes.size() == 2
+                            && !passes.contains(GLINT)
                             && passes.get(0).equals(passes.get(1));
                 });
 
         s.step("take the meshes back out", ctx -> {
-            for (String key : new String[]{CHEST, CLOAK}) {
+            for (String key : new String[] {CHEST, CLOAK}) {
                 ESObject object = ctx.get(key);
                 if (object != null) {
                     object.setParent(null, false);
@@ -278,7 +293,9 @@ public class ArmorMaterialScenario implements UIScenario {
                     .withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.WHITE))
                     .withParam(BuiltinShaders.TINT, MaterialValue.color(1f, 0f, 0f, 1f));
             List<IResourcePath> paths = new ArrayList<>();
-            for (MaterialData material : List.of(lit.withName("UiTestUnlitRed").withShader(BuiltinShaders.UNLIT_ID), lit,
+            for (MaterialData material : List.of(
+                    lit.withName("UiTestUnlitRed").withShader(BuiltinShaders.UNLIT_ID),
+                    lit,
                     lit.withName("UiTestGlowingRed")
                             .withParam(BuiltinShaders.EMISSION, MaterialValue.texture(TextureBinding.WHITE))
                             .withParam(BuiltinShaders.EMISSION_COLOR, MaterialValue.color(0f, 0f, 1f, 1f)))) {
@@ -290,33 +307,42 @@ public class ArmorMaterialScenario implements UIScenario {
         });
         for (int i = 0; i < 3; i++) {
             int which = i;
-            s.step("the breastplate in " + List.of("the unlit", "the lit", "the glowing").get(i) + " red", ctx -> {
-                        List<IResourcePath> paths = ctx.get(SHADER_MATERIALS);
-                        ((ESObject) ctx.get(CHEST)).getComponent(MeshRendererComponent.class)
-                                .setMaterials(new String[]{paths.get(which).getPathWithType()});
-                    })
+            s.step(
+                            "the breastplate in "
+                                    + List.of("the unlit", "the lit", "the glowing")
+                                            .get(i) + " red",
+                            ctx -> {
+                                List<IResourcePath> paths = ctx.get(SHADER_MATERIALS);
+                                ((ESObject) ctx.get(CHEST))
+                                        .getComponent(MeshRendererComponent.class)
+                                        .setMaterials(
+                                                new String[] {paths.get(which).getPathWithType()});
+                            })
                     .settleMs(600)
                     .step("let it draw", ctx -> {});
             switch (which) {
-                case 0 -> s.check("unlit: every red face is the tint exactly", ctx -> {
-                    int red = previewPixels(ctx, REDDISH);
-                    int exact = previewPixels(ctx, EXACT_RED);
-                    ctx.log("red " + red + ", exactly the tint " + exact);
-                    ctx.put(UNLIT_RED, red);
-                    return red > 200 && exact > red * 0.95;
-                });
-                case 1 -> s.check("lit: the faces turned from the light are darker", ctx -> {
-                    int red = previewPixels(ctx, REDDISH);
-                    int exact = previewPixels(ctx, EXACT_RED);
-                    ctx.log("red " + red + ", exactly the tint " + exact);
-                    return red > 200 && exact < red * 0.8;
-                });
-                default -> s.check("emission: every face has the blue the light did not give it", ctx -> {
-                    int glowing = previewPixels(ctx, GLOWING);
-                    int red = ctx.<Integer>get(UNLIT_RED);
-                    ctx.log("red and blue " + glowing + " of the unlit red " + red);
-                    return glowing > red * 0.9;
-                });
+                case 0 ->
+                    s.check("unlit: every red face is the tint exactly", ctx -> {
+                        int red = previewPixels(ctx, REDDISH);
+                        int exact = previewPixels(ctx, EXACT_RED);
+                        ctx.log("red " + red + ", exactly the tint " + exact);
+                        ctx.put(UNLIT_RED, red);
+                        return red > 200 && exact > red * 0.95;
+                    });
+                case 1 ->
+                    s.check("lit: the faces turned from the light are darker", ctx -> {
+                        int red = previewPixels(ctx, REDDISH);
+                        int exact = previewPixels(ctx, EXACT_RED);
+                        ctx.log("red " + red + ", exactly the tint " + exact);
+                        return red > 200 && exact < red * 0.8;
+                    });
+                default ->
+                    s.check("emission: every face has the blue the light did not give it", ctx -> {
+                        int glowing = previewPixels(ctx, GLOWING);
+                        int red = ctx.<Integer>get(UNLIT_RED);
+                        ctx.log("red and blue " + glowing + " of the unlit red " + red);
+                        return glowing > red * 0.9;
+                    });
             }
         }
     }
@@ -349,13 +375,16 @@ public class ArmorMaterialScenario implements UIScenario {
                     wearer.setNoGravity(true);
                     wearer.setInvulnerable(true);
                     wearer.setSilent(true);
-                    wearer.setItemSlot(EquipmentSlot.CHEST, leatherChestplate(sc.level().registryAccess()));
+                    wearer.setItemSlot(
+                            EquipmentSlot.CHEST, leatherChestplate(sc.level().registryAccess()));
                     sc.level().addFreshEntity(wearer);
                     // after it is in the world: the prefab is a mount, a synced attachment (ESCommands.spawn)
                     wearer.setPrefabRef(sc.get(PREFAB));
-                }).timeoutMs(20_000)
-                .waitUntil("its tree reaches the client", ctx -> stand(ctx) != null
-                        && ESEntityRuntime.instance(stand(ctx), ESMount.BODY) != null)
+                })
+                .timeoutMs(20_000)
+                .waitUntil(
+                        "its tree reaches the client",
+                        ctx -> stand(ctx) != null && ESEntityRuntime.instance(stand(ctx), ESMount.BODY) != null)
                 // ⚠️ The glint scrolls with the wall clock (setupGlintTexturing), and how much of its bright
                 // streak lies on the chestplate swings with it — measured 2 to 34 of blue on average.
                 // Speed 0 holds it at one place, so the A/B below reads the same every run.
@@ -369,7 +398,8 @@ public class ArmorMaterialScenario implements UIScenario {
                 .screenshot("armor_material_world")
                 .check("the wearer's own passes: base, overlay, trim, glint", ctx -> {
                     Entity stand = stand(ctx);
-                    var sections = stand == null ? List.<List<ResourceLocation>>of()
+                    var sections = stand == null
+                            ? List.<List<ResourceLocation>>of()
                             : MeshDrawing.recordedPassesForEntity(stand.getId());
                     ctx.log("sections " + sections);
                     return sections.contains(List.of(LEATHER, LEATHER_OVERLAY, TRIMS, GLINT));
@@ -377,7 +407,8 @@ public class ArmorMaterialScenario implements UIScenario {
                 .step("take the glint off this client's copy of the chestplate", ctx -> {
                     Entity wearer = stand(ctx);
                     ctx.require("the wearer is on this side", wearer instanceof StudioLivingEntity);
-                    ((StudioLivingEntity) wearer).getItemBySlot(EquipmentSlot.CHEST)
+                    ((StudioLivingEntity) wearer)
+                            .getItemBySlot(EquipmentSlot.CHEST)
                             .set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, false);
                 })
                 .settleMs(800)
@@ -407,7 +438,8 @@ public class ArmorMaterialScenario implements UIScenario {
                     ctx.mc().options.glintSpeed().set(speed != null ? speed : 0.5);
                     Entity wearer = stand(ctx);
                     ctx.require("the wearer is on this side", wearer instanceof StudioLivingEntity);
-                    ((StudioLivingEntity) wearer).getItemBySlot(EquipmentSlot.CHEST)
+                    ((StudioLivingEntity) wearer)
+                            .getItemBySlot(EquipmentSlot.CHEST)
                             .set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
                 })
                 .server("vanilla's armor to the left: an invisible armor stand in the same chestplate", sc -> {
@@ -423,7 +455,8 @@ public class ArmorMaterialScenario implements UIScenario {
                     // arms straight down, as the breastplate's are: a stand's default pose holds them out
                     reference.setLeftArmPose(new Rotations(0f, 0f, 0f));
                     reference.setRightArmPose(new Rotations(0f, 0f, 0f));
-                    reference.setItemSlot(EquipmentSlot.CHEST, leatherChestplate(sc.level().registryAccess()));
+                    reference.setItemSlot(
+                            EquipmentSlot.CHEST, leatherChestplate(sc.level().registryAccess()));
                     reference.addTag(REFERENCE_TAG);
                     sc.level().addFreshEntity(reference);
                 })
@@ -446,14 +479,16 @@ public class ArmorMaterialScenario implements UIScenario {
                 .settleMs(400)
                 .step("let it draw", ctx -> {})
                 .check("the glint is not drawn, the armor still is", ctx -> {
-                    var sections = MeshDrawing.recordedPassesForEntity(stand(ctx).getId());
+                    var sections =
+                            MeshDrawing.recordedPassesForEntity(stand(ctx).getId());
                     ctx.log("sections " + sections);
                     return sections.contains(List.of(LEATHER, LEATHER_OVERLAY, TRIMS));
                 })
                 .step("back in reach", ctx -> wearerRenderer(ctx).setOverlayMaterialMaxDrawDistance(0f))
                 .settleMs(400)
                 .step("let it draw", ctx -> {})
-                .check("and the glint is back", ctx -> MeshDrawing.recordedPassesForEntity(stand(ctx).getId())
+                .check("and the glint is back", ctx -> MeshDrawing.recordedPassesForEntity(
+                                stand(ctx).getId())
                         .contains(List.of(LEATHER, LEATHER_OVERLAY, TRIMS, GLINT)));
 
         // ⚠️⚠️ The flush order needs two subjects to mean anything: one in iron and one in diamond, both with
@@ -462,13 +497,15 @@ public class ArmorMaterialScenario implements UIScenario {
         // glint goes out before the second base and is lost under it (doc 48 §5.4). By pass order, never.
         s.server("two bodies in the prefab instead: one in iron, one in diamond, both with a glint", sc -> {
                     for (var entity : sc.level().getEntities().getAll()) {
-                        if (entity instanceof StudioLivingEntity || entity.getTags().contains(REFERENCE_TAG)) {
+                        if (entity instanceof StudioLivingEntity
+                                || entity.getTags().contains(REFERENCE_TAG)) {
                             entity.discard();
                         }
                     }
                     var player = sc.player();
                     for (int i = 0; i < 2; i++) {
-                        StudioLivingEntity wearer = ESEntities.STUDIO_LIVING.get().create(sc.level());
+                        StudioLivingEntity wearer =
+                                ESEntities.STUDIO_LIVING.get().create(sc.level());
                         if (wearer == null) {
                             throw new IllegalStateException("could not create a studio_living");
                         }
@@ -483,11 +520,13 @@ public class ArmorMaterialScenario implements UIScenario {
                         sc.level().addFreshEntity(wearer);
                         wearer.setPrefabRef(sc.get(PREFAB));
                     }
-                }).timeoutMs(20_000)
+                })
+                .timeoutMs(20_000)
                 .waitUntil("both trees reach the client", ctx -> {
                     int up = 0;
                     for (var entity : ctx.level().entitiesForRendering()) {
-                        if (entity instanceof StudioLivingEntity && ESEntityRuntime.instance(entity, ESMount.BODY) != null) {
+                        if (entity instanceof StudioLivingEntity
+                                && ESEntityRuntime.instance(entity, ESMount.BODY) != null) {
                             up++;
                         }
                     }
@@ -539,9 +578,11 @@ public class ArmorMaterialScenario implements UIScenario {
     private static ItemStack leatherChestplate(RegistryAccess registries) {
         ItemStack chest = new ItemStack(Items.LEATHER_CHESTPLATE);
         chest.set(DataComponents.DYED_COLOR, new DyedItemColor(RED_DYE, true));
-        chest.set(DataComponents.TRIM, new ArmorTrim(
-                registries.registryOrThrow(Registries.TRIM_MATERIAL).getHolderOrThrow(TrimMaterials.GOLD),
-                registries.registryOrThrow(Registries.TRIM_PATTERN).getHolderOrThrow(TrimPatterns.COAST)));
+        chest.set(
+                DataComponents.TRIM,
+                new ArmorTrim(
+                        registries.registryOrThrow(Registries.TRIM_MATERIAL).getHolderOrThrow(TrimMaterials.GOLD),
+                        registries.registryOrThrow(Registries.TRIM_PATTERN).getHolderOrThrow(TrimPatterns.COAST)));
         chest.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
         return chest;
     }
@@ -579,7 +620,7 @@ public class ArmorMaterialScenario implements UIScenario {
         object.transform().localPosition().set(x, 0f, 0f);
         MeshRendererComponent renderer = new MeshRendererComponent();
         renderer.setMesh(AssetRef.of(mesh.getPathWithType()));
-        renderer.setMaterials(new String[]{material});
+        renderer.setMaterials(new String[] {material});
         object.addComponent(renderer);
         root.addChild(object);
         return object;

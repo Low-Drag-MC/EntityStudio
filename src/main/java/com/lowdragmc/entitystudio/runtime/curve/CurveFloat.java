@@ -19,8 +19,7 @@ public final class CurveFloat {
      */
     public boolean isEventCurve;
 
-    public CurveFloat() {
-    }
+    public CurveFloat() {}
 
     /** Another asset with copies of the keys. */
     public CurveFloat copy() {

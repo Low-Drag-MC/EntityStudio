@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.rpc;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What a component can be told to do from the other side of the wire</b>: its remote calls, by
@@ -38,9 +37,8 @@ public final class ESRpcSchema<T> {
     }
 
     /** One remote call. */
-    public record Definition<T>(String name, RpcKind kind, RpcArgs args, RpcHandler<T> handler,
-                                @Nullable RpcValidator<T> validator) {
-    }
+    public record Definition<T>(
+            String name, RpcKind kind, RpcArgs args, RpcHandler<T> handler, @Nullable RpcValidator<T> validator) {}
 
     private static final ESRpcSchema<Object> EMPTY = new ESRpcSchema<>(List.of());
 
@@ -112,8 +110,7 @@ public final class ESRpcSchema<T> {
 
         private final List<Definition<T>> definitions = new ArrayList<>();
 
-        Builder() {
-        }
+        Builder() {}
 
         /**
          * Narrows the target type for the handlers below, so a subclass declares against itself:
@@ -127,8 +124,8 @@ public final class ESRpcSchema<T> {
             return server(name, args, handler, null);
         }
 
-        public Builder<T> server(String name, RpcArgs args, RpcHandler<T> handler,
-                                 @Nullable RpcValidator<T> validator) {
+        public Builder<T> server(
+                String name, RpcArgs args, RpcHandler<T> handler, @Nullable RpcValidator<T> validator) {
             return add(new Definition<>(name, RpcKind.SERVER, args, handler, validator));
         }
 
@@ -144,8 +141,8 @@ public final class ESRpcSchema<T> {
          * A multicast with a validator: asked on the server before the call runs there or goes to
          * anyone — a refused multicast is not broadcast, a handler that threw still is.
          */
-        public Builder<T> multicast(String name, RpcArgs args, RpcHandler<T> handler,
-                                    @Nullable RpcValidator<T> validator) {
+        public Builder<T> multicast(
+                String name, RpcArgs args, RpcHandler<T> handler, @Nullable RpcValidator<T> validator) {
             return add(new Definition<>(name, RpcKind.MULTICAST, args, handler, validator));
         }
 
@@ -181,13 +178,13 @@ public final class ESRpcSchema<T> {
 
         @Override
         Builder<S> add(Definition<S> definition) {
-            RpcHandler<T> handler = (component, args, invocation) ->
-                    definition.handler().call(type.cast(component), args, invocation);
-            RpcValidator<T> validator = definition.validator() == null ? null
+            RpcHandler<T> handler =
+                    (component, args, invocation) -> definition.handler().call(type.cast(component), args, invocation);
+            RpcValidator<T> validator = definition.validator() == null
+                    ? null
                     : (component, args, invocation) ->
-                    definition.validator().validate(type.cast(component), args, invocation);
-            target.add(new Definition<>(definition.name(), definition.kind(), definition.args(),
-                    handler, validator));
+                            definition.validator().validate(type.cast(component), args, invocation);
+            target.add(new Definition<>(definition.name(), definition.kind(), definition.args(), handler, validator));
             return this;
         }
 

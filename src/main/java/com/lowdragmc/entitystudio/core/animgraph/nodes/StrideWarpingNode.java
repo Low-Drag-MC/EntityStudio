@@ -15,12 +15,11 @@ import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.List;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
-
-import java.util.List;
 
 /**
  * <b>Unreal's {@code FAnimNode_StrideWarping}</b> ({@code AnimNode_StrideWarping.cpp}), the
@@ -58,6 +57,7 @@ public final class StrideWarpingNode extends SkeletalControlNode<StrideWarpingNo
 
     /** The rig's own forward, for a stride direction that was authored as zero. */
     private static final Vector3fc FORWARD_CS = new Vector3f(0f, 0f, -1f);
+
     private static final Vector3fc UP_CS = new Vector3f(0f, 1f, 0f);
     private static final Vector3fc DOWN_CS = new Vector3f(0f, -1f, 0f);
     private static final float DELTA = 0.00001f;
@@ -68,9 +68,15 @@ public final class StrideWarpingNode extends SkeletalControlNode<StrideWarpingNo
     private final ValuePin strideScale;
     private final ValuePin locomotionSpeed;
 
-    public StrideWarpingNode(Links links, StrideWarpingSettings settings, SettingsPins pins,
-                             List<StrideWarpingFootDefinition> feet, VectorPin strideDirection,
-                             ValuePin strideScale, ValuePin locomotionSpeed, int stateSlot) {
+    public StrideWarpingNode(
+            Links links,
+            StrideWarpingSettings settings,
+            SettingsPins pins,
+            List<StrideWarpingFootDefinition> feet,
+            VectorPin strideDirection,
+            ValuePin strideScale,
+            ValuePin locomotionSpeed,
+            int stateSlot) {
         super(links, settings, pins, stateSlot);
         this.settings = settings;
         this.feet = List.copyOf(feet);
@@ -88,6 +94,7 @@ public final class StrideWarpingNode extends SkeletalControlNode<StrideWarpingNo
         boolean valid;
         /** The IK foot as the animation had it, then as this node warped it. */
         final Trs ikFootCS = new Trs();
+
         final Vector3f fkFootCS = new Vector3f();
         final Vector3f thighCS = new Vector3f();
         float fkDistanceToPelvis;
@@ -121,9 +128,11 @@ public final class StrideWarpingNode extends SkeletalControlNode<StrideWarpingNo
 
         /** Readouts, for the gizmo and the tests. */
         float actualStrideScale = 1f;
+
         final Vector3f strideDirectionCS = new Vector3f(FORWARD_CS);
         /** Last frame's {@link #strideDirectionCS} — Unreal's {@code PreviousStrideDirection}. */
         final Vector3f previousStrideDirectionCS = new Vector3f(FORWARD_CS);
+
         final Vector3f pelvisOffset = new Vector3f();
         boolean warped;
 
@@ -241,8 +250,13 @@ public final class StrideWarpingNode extends SkeletalControlNode<StrideWarpingNo
     }
 
     @Override
-    protected void evaluateSkeletalControl(AnimGraphInstance instance, Skeleton skeleton, Bound s,
-                                           ModelPose model, LocalPose local, BoneTransforms out) {
+    protected void evaluateSkeletalControl(
+            AnimGraphInstance instance,
+            Skeleton skeleton,
+            Bound s,
+            ModelPose model,
+            LocalPose local,
+            BoneTransforms out) {
         StrideWarpingSettings settings = settings(s);
         float dt = s.cachedDeltaTime;
         s.cachedDeltaTime = 0f;
@@ -253,10 +267,10 @@ public final class StrideWarpingNode extends SkeletalControlNode<StrideWarpingNo
         } else {
             s.ikRootCS.identity();
         }
-        settings.floorNormalDirection.asComponentSpaceDirection(s.componentToWorld, s.ikRootCS,
-                s.v0.set(UP_CS), s.floorNormalCS);
-        settings.gravityDirection.asComponentSpaceDirection(s.componentToWorld, s.ikRootCS,
-                s.v0.set(DOWN_CS), s.gravityCS);
+        settings.floorNormalDirection.asComponentSpaceDirection(
+                s.componentToWorld, s.ikRootCS, s.v0.set(UP_CS), s.floorNormalCS);
+        settings.gravityDirection.asComponentSpaceDirection(
+                s.componentToWorld, s.ikRootCS, s.v0.set(DOWN_CS), s.gravityCS);
 
         // the stride direction, laid flat on the floor: (n × dir) × n
         s.previousStrideDirectionCS.set(s.strideDirectionCS);
@@ -289,7 +303,7 @@ public final class StrideWarpingNode extends SkeletalControlNode<StrideWarpingNo
         float scale = strideScale.eval(instance);
         if (graphDriven) {
             if (travelled <= 0f && settings.disableIfMissingRootMotion) {
-                return;   // nothing under this node carries root motion; leave the pose alone
+                return; // nothing under this node carries root motion; leave the pose alone
             }
             // over the update the travel was added in, which is the last one (s.deltaSeconds), not
             // every update since the last evaluation
@@ -297,7 +311,8 @@ public final class StrideWarpingNode extends SkeletalControlNode<StrideWarpingNo
             // ⚠️ Divides by the animation's own speed, so below the threshold there is no ratio to
             // take and the scale goes back to 1 rather than to infinity
             scale = rootMotionSpeed <= settings.minRootMotionSpeedThreshold || rootMotionSpeed <= DELTA
-                    ? 1f : locomotionSpeed.eval(instance) / rootMotionSpeed;
+                    ? 1f
+                    : locomotionSpeed.eval(instance) / rootMotionSpeed;
         }
         s.actualStrideScale = settings.strideScaleModifier.applyTo(s.strideScaleState, scale, dt);
         if (!Float.isFinite(s.actualStrideScale)) {
@@ -309,7 +324,7 @@ public final class StrideWarpingNode extends SkeletalControlNode<StrideWarpingNo
         }
 
         s.pelvisCS.set(model.matrix(s.pelvis.index()));
-        s.v4.set(s.pelvisCS.translation);   // the pelvis as the animation had it
+        s.v4.set(s.pelvisCS.translation); // the pelvis as the animation had it
         for (Foot foot : s.feet) {
             foot.ikFootCS.set(model.matrix(foot.ikFoot.index()));
             model.matrix(foot.fkFoot.index()).getTranslation(foot.fkFootCS);

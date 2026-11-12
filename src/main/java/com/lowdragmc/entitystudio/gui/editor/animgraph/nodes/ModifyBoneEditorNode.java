@@ -8,11 +8,10 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
-import net.minecraft.network.chat.Component;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
+import org.joml.Vector3f;
 
 /**
  * <b>Modify Bone</b> — Unreal's node of the same name: three vector pins and, for each, a mode and
@@ -58,12 +57,17 @@ public class ModifyBoneEditorNode extends SkeletalControlEditorNode {
 
     @Override
     protected void defineOwnCategories(IOptionDefinitionContext context) {
-        rows.category(context, "translationCategory", TRANSLATION_CATEGORY,
+        rows.category(
+                context,
+                "translationCategory",
+                TRANSLATION_CATEGORY,
                 () -> rows.group(TRANSLATION_CATEGORY, false, TRANSLATION_FIELDS));
-        rows.category(context, "rotationCategory", ROTATION_CATEGORY,
+        rows.category(
+                context,
+                "rotationCategory",
+                ROTATION_CATEGORY,
                 () -> rows.group(ROTATION_CATEGORY, false, ROTATION_FIELDS));
-        rows.category(context, "scaleCategory", SCALE_CATEGORY,
-                () -> rows.group(SCALE_CATEGORY, false, SCALE_FIELDS));
+        rows.category(context, "scaleCategory", SCALE_CATEGORY, () -> rows.group(SCALE_CATEGORY, false, SCALE_FIELDS));
     }
 
     @Override
@@ -71,13 +75,16 @@ public class ModifyBoneEditorNode extends SkeletalControlEditorNode {
         // Unreal shows all three by default (PinShownByDefault); rotation is Euler degrees XYZ
         context.addInputPort("translation", AnimTypeHandles.VECTOR)
                 .withDisplayName(Component.translatable("es.node.port.translation"))
-                .withDefaultValue(new Vector3f()).build();
+                .withDefaultValue(new Vector3f())
+                .build();
         context.addInputPort("rotation", AnimTypeHandles.VECTOR)
                 .withDisplayName(Component.translatable("es.node.port.rotation"))
-                .withDefaultValue(new Vector3f()).build();
+                .withDefaultValue(new Vector3f())
+                .build();
         context.addInputPort("scale", AnimTypeHandles.VECTOR)
                 .withDisplayName(Component.translatable("es.node.port.scale"))
-                .withDefaultValue(new Vector3f(1f)).build();
+                .withDefaultValue(new Vector3f(1f))
+                .build();
     }
 
     @Override

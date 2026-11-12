@@ -1,29 +1,5 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
-import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.ClipCurve;
-import com.lowdragmc.entitystudio.core.clip.Interpolation;
-import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
-import com.lowdragmc.entitystudio.core.clip.Track;
-import com.lowdragmc.entitystudio.core.clip.TrackPath;
-import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.montage.Montage;
-import com.lowdragmc.entitystudio.core.montage.MontageBlend;
-import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
-import com.lowdragmc.entitystudio.core.montage.MontageSegment;
-import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
-import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.core.notify.NotifyFire;
-import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
-import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.GB;
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.compileOk;
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.constX;
@@ -35,6 +11,28 @@ import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.skeleton3;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageBlend;
+import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.montage.MontageSegment;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /** The Slot node reading a {@link MontagePlayer}'s snapshot (doc 24 §4.3, §4.9.2). */
 class SlotNodeTest {
@@ -50,7 +48,8 @@ class SlotNodeTest {
         IRNode seq = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", idle.name()));
         g.wire(seq, "pose", slotNode, "source");
         g.wire(slotNode, "pose", out, "result");
-        return AnimGraphBinding.bind(compileOk(g.build()), skeleton3(), resolver(idle)).newInstance();
+        return AnimGraphBinding.bind(compileOk(g.build()), skeleton3(), resolver(idle))
+                .newInstance();
     }
 
     /** {@code SequencePlayer(idle) → Slot(UpperBody) → Slot(DefaultSlot) → Output}: two slots in a chain. */
@@ -63,28 +62,53 @@ class SlotNodeTest {
         g.wire(seq, "pose", upper, "source");
         g.wire(upper, "pose", lower, "source");
         g.wire(lower, "pose", out, "result");
-        return AnimGraphBinding.bind(compileOk(g.build()), skeleton3(), resolver(idle)).newInstance();
+        return AnimGraphBinding.bind(compileOk(g.build()), skeleton3(), resolver(idle))
+                .newInstance();
     }
 
     static Montage montage(String slot, Clip clip, MontageBlend in, MontageBlend out, NotifyEvent... notifies) {
-        return new Montage("m", Montage.DEFAULT_GROUP,
+        return new Montage(
+                "m",
+                Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(slot, List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
-                Montage.defaultSections(), in, out, -1f, true, "", 0, notifies);
+                Montage.defaultSections(),
+                in,
+                out,
+                -1f,
+                true,
+                "",
+                0,
+                notifies);
     }
 
     /** One montage of its own name and group, one clip on {@code slot}, blending in over {@code blendIn}. */
     static Montage named(String name, String group, String slot, Clip clip, float blendIn) {
-        return new Montage(name, group,
+        return new Montage(
+                name,
+                group,
                 List.of(new MontageSlotTrack(slot, List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
-                Montage.defaultSections(), new MontageBlend(blendIn, AlphaBlendOption.LINEAR, ""), INSTANT,
-                -1f, false, "", 0, Clip.NO_NOTIFIES);
+                Montage.defaultSections(),
+                new MontageBlend(blendIn, AlphaBlendOption.LINEAR, ""),
+                INSTANT,
+                -1f,
+                false,
+                "",
+                0,
+                Clip.NO_NOTIFIES);
     }
 
     /** A clip holding the spine at {@code x} for a second, carrying one flat named curve. */
     static Clip spineAndCurve(String name, float x, String curve, float value) {
-        return new Clip(name, 1f, false, new Track[]{linearXTrack("spine", x, x, 1f)}, Clip.NO_NOTIFIES,
-                new ClipCurve[]{new ClipCurve(curve, Interpolation.LINEAR, new float[]{0f, 1f},
-                        new float[]{value, value})}, null);
+        return new Clip(
+                name,
+                1f,
+                false,
+                new Track[] {linearXTrack("spine", x, x, 1f)},
+                Clip.NO_NOTIFIES,
+                new ClipCurve[] {
+                    new ClipCurve(curve, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {value, value})
+                },
+                null);
     }
 
     static MontagePlayer attach(AnimGraphInstance instance, Clip... montageClips) {
@@ -125,10 +149,10 @@ class SlotNodeTest {
         Montage montage = montage("DefaultSlot", swing, new MontageBlend(0.5f, AlphaBlendOption.LINEAR, ""), INSTANT);
 
         player.play(montage);
-        frame(player, instance, 0.25f);                     // weight 0.5, position 0.25 → clip x 2.5
+        frame(player, instance, 0.25f); // weight 0.5, position 0.25 → clip x 2.5
         assertEquals(0.5f * 1f + 0.5f * 2.5f, spineX(instance), EPS);
 
-        frame(player, instance, 0.25f);                     // weight 1, position 0.5 → x 5
+        frame(player, instance, 0.25f); // weight 1, position 0.5 → x 5
         assertEquals(5f, spineX(instance), EPS);
     }
 
@@ -143,20 +167,31 @@ class SlotNodeTest {
     @Test
     void theSegmentUnderThePlayheadIsSampledInItsOwnClipTime() {
         Clip early = constX("early", "spine", -3f, 0.5f, false);
-        Clip late = linearX("late", "spine", 0f, 10f, 1f, false);   // x == 10 × clip seconds
+        Clip late = linearX("late", "spine", 0f, 10f, 1f, false); // x == 10 × clip seconds
         AnimGraphInstance instance = instance("DefaultSlot", constX("idle", "spine", 1f, 1f, true));
         MontagePlayer player = attach(instance, early, late);
-        Montage montage = new Montage("m", Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack("DefaultSlot", List.of(
-                        new MontageSegment("early", 0f, 0.5f),
-                        new MontageSegment("late", 0.5f, 0.25f, 0.75f, 2f, 1)))),
-                Montage.defaultSections(), INSTANT, INSTANT, -1f, false, "", 0, Clip.NO_NOTIFIES);
+        Montage montage = new Montage(
+                "m",
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(
+                        "DefaultSlot",
+                        List.of(
+                                new MontageSegment("early", 0f, 0.5f),
+                                new MontageSegment("late", 0.5f, 0.25f, 0.75f, 2f, 1)))),
+                Montage.defaultSections(),
+                INSTANT,
+                INSTANT,
+                -1f,
+                false,
+                "",
+                0,
+                Clip.NO_NOTIFIES);
 
         player.play(montage);
-        frame(player, instance, 0.25f);                     // track 0.25: the first segment
+        frame(player, instance, 0.25f); // track 0.25: the first segment
         assertEquals(-3f, spineX(instance), EPS);
 
-        frame(player, instance, 0.35f);                     // track 0.6: 0.1 into a segment played at ×2
+        frame(player, instance, 0.35f); // track 0.6: 0.1 into a segment played at ×2
         assertEquals(4.5f, spineX(instance), EPS, "clip time 0.25 + 0.1 × 2, not the track's 0.6");
     }
 
@@ -178,7 +213,7 @@ class SlotNodeTest {
         player.play(named("second_m", "GroupB", "DefaultSlot", second, 1f));
         assertEquals(2, player.instances().size());
 
-        frame(player, instance, 0.25f);                     // a quarter of a one-second blend each
+        frame(player, instance, 0.25f); // a quarter of a one-second blend each
 
         // source keeps 1 − 0.5; then 0.25/(0.5+0.25) and 0.25/(0.75+0.25)
         assertEquals(0.5f * 1f + 0.25f * 10f + 0.25f * -2f, spineX(instance), EPS);
@@ -201,9 +236,15 @@ class SlotNodeTest {
 
         frame(player, instance, 0.25f);
 
-        assertEquals(0.5f * 10f + 0.5f * -2f, spineX(instance), EPS,
+        assertEquals(
+                0.5f * 10f + 0.5f * -2f,
+                spineX(instance),
+                EPS,
                 "the idle is gone entirely, and the two split what is left evenly");
-        assertEquals(0.5f * 2f + 0.5f * 6f, instance.curveValue("Speed"), EPS,
+        assertEquals(
+                0.5f * 2f + 0.5f * 6f,
+                instance.curveValue("Speed"),
+                EPS,
                 "and the curves are scaled by 1/total rather than summed at 0.8 each");
     }
 
@@ -234,13 +275,30 @@ class SlotNodeTest {
         AnimGraphInstance instance = chained(constX("idle", "spine", 1f, 1f, true));
         MontagePlayer player = attach(instance, upperSwing, lowerSwing);
         // two groups, or the second play would stop the first
-        Montage upper = new Montage("upper_m", "Upper",
+        Montage upper = new Montage(
+                "upper_m",
+                "Upper",
                 List.of(new MontageSlotTrack("UpperBody", List.of(new MontageSegment("upper", 0f, 1f)))),
-                Montage.defaultSections(), INSTANT, INSTANT, -1f, true, "", 0, Clip.NO_NOTIFIES);
-        Montage lower = new Montage("lower_m", Montage.DEFAULT_GROUP,
+                Montage.defaultSections(),
+                INSTANT,
+                INSTANT,
+                -1f,
+                true,
+                "",
+                0,
+                Clip.NO_NOTIFIES);
+        Montage lower = new Montage(
+                "lower_m",
+                Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("lower", 0f, 1f)))),
-                Montage.defaultSections(), new MontageBlend(0.5f, AlphaBlendOption.LINEAR, ""), INSTANT,
-                -1f, true, "", 0, Clip.NO_NOTIFIES);
+                Montage.defaultSections(),
+                new MontageBlend(0.5f, AlphaBlendOption.LINEAR, ""),
+                INSTANT,
+                -1f,
+                true,
+                "",
+                0,
+                Clip.NO_NOTIFIES);
         player.play(upper);
         player.play(lower);
         assertEquals(2, player.instances().size());
@@ -274,11 +332,11 @@ class SlotNodeTest {
         player.play(montage("DefaultSlot", swing, INSTANT, INSTANT));
         frame(player, instance, 0.25f);
         frame(player, instance, 0.25f);
-        assertEquals(7f, spineX(instance), EPS);            // the montage, fully
+        assertEquals(7f, spineX(instance), EPS); // the montage, fully
 
         player.terminateAll();
         frame(player, instance, 0.25f);
-        assertEquals(0.5f, spineX(instance), EPS);          // the source only advanced when it had weight
+        assertEquals(0.5f, spineX(instance), EPS); // the source only advanced when it had weight
     }
 
     @Test
@@ -287,15 +345,20 @@ class SlotNodeTest {
         AnimGraphInstance instance = instance("DefaultSlot", constX("idle", "spine", 1f, 1f, true));
         MontagePlayer player = attach(instance, swing);
         List<String> seen = new ArrayList<>();
-        instance.addNotifyListener(fire -> seen.add(fire.phase() + ":" + fire.name() + "#" + fire.ref().montageInstanceId()));
-        Montage montage = montage("DefaultSlot", swing, INSTANT, INSTANT,
+        instance.addNotifyListener(fire ->
+                seen.add(fire.phase() + ":" + fire.name() + "#" + fire.ref().montageInstanceId()));
+        Montage montage = montage(
+                "DefaultSlot",
+                swing,
+                INSTANT,
+                INSTANT,
                 com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0.1f, "Queued"),
                 com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0.2f, "Branch")
                         .withTickType(NotifyTickType.BRANCHING_POINT));
 
         int id = player.play(montage);
         player.advance(0.25f);
-        assertEquals(List.of("POINT:Branch#" + id), seen);  // synchronous, before any dispatch
+        assertEquals(List.of("POINT:Branch#" + id), seen); // synchronous, before any dispatch
         assertEquals(1, player.notifyQueue().size());
 
         player.snapshotForEvaluation();
@@ -308,15 +371,25 @@ class SlotNodeTest {
 
     /** A montage of one clip on {@code slot}, carrying curves of its own. */
     static Montage withCurves(String slot, Clip clip, ClipCurve... curves) {
-        return new Montage("m", Montage.DEFAULT_GROUP,
+        return new Montage(
+                "m",
+                Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(slot, List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
-                Montage.defaultSections(), INSTANT, INSTANT, -1f, true, "", 0,
-                Clip.NO_NOTIFIES, new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0], curves);
+                Montage.defaultSections(),
+                INSTANT,
+                INSTANT,
+                -1f,
+                true,
+                "",
+                0,
+                Clip.NO_NOTIFIES,
+                new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0],
+                curves);
     }
 
     /** A flat curve of {@code value} for a second. */
     static ClipCurve flat(String name, float value) {
-        return new ClipCurve(name, Interpolation.LINEAR, new float[]{0f, 1f}, new float[]{value, value});
+        return new ClipCurve(name, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {value, value});
     }
 
     /**
@@ -328,7 +401,7 @@ class SlotNodeTest {
         Clip swing = new Clip("swing", 1f, false, new Track[0], Clip.NO_NOTIFIES, new ClipCurve[0], null);
         AnimGraphInstance instance = instance("DefaultSlot", constX("idle", "spine", 1f, 1f, true));
         MontagePlayer player = attach(instance, swing);
-        ClipCurve ramp = new ClipCurve("Hit", Interpolation.LINEAR, new float[]{0f, 1f}, new float[]{0f, 4f});
+        ClipCurve ramp = new ClipCurve("Hit", Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {0f, 4f});
         player.play(withCurves("DefaultSlot", swing, ramp));
 
         frame(player, instance, 0.25f);
@@ -367,16 +440,25 @@ class SlotNodeTest {
         AnimGraphInstance instance = instance("DefaultSlot", constX("idle", "spine", 1f, 1f, true));
         MontagePlayer player = attach(instance, swing);
         // 0 .. 0.5 animated, 0.5 .. 1.0 nothing, 1.0 .. 1.5 animated; the curve runs the whole way
-        Montage montage = new Montage("m", Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack("DefaultSlot", List.of(
-                        new MontageSegment("swing", 0f, 0.5f),
-                        new MontageSegment("swing", 1f, 0.5f)))),
-                Montage.defaultSections(), INSTANT, INSTANT, -1f, true, "", 0,
-                Clip.NO_NOTIFIES, new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0],
-                new ClipCurve[]{flat("Hit", 3f)});
+        Montage montage = new Montage(
+                "m",
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(
+                        "DefaultSlot",
+                        List.of(new MontageSegment("swing", 0f, 0.5f), new MontageSegment("swing", 1f, 0.5f)))),
+                Montage.defaultSections(),
+                INSTANT,
+                INSTANT,
+                -1f,
+                true,
+                "",
+                0,
+                Clip.NO_NOTIFIES,
+                new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0],
+                new ClipCurve[] {flat("Hit", 3f)});
         player.play(montage);
 
-        frame(player, instance, 0.75f);   // in the gap: no segment, and the curve still speaks
+        frame(player, instance, 0.75f); // in the gap: no segment, and the curve still speaks
 
         assertEquals(3f, instance.curveValue("Hit"), EPS);
     }
@@ -391,16 +473,25 @@ class SlotNodeTest {
         Clip swing = new Clip("swing", 1f, false, new Track[0], Clip.NO_NOTIFIES, new ClipCurve[0], null);
         AnimGraphInstance instance = instance("DefaultSlot", constX("idle", "spine", 1f, 1f, true));
         MontagePlayer player = attach(instance, swing);
-        Montage montage = new Montage("m", Montage.DEFAULT_GROUP,
+        Montage montage = new Montage(
+                "m",
+                Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("swing", 0f, 1f)))),
-                Montage.defaultSections(), new MontageBlend(0.5f, AlphaBlendOption.LINEAR, ""), INSTANT,
-                -1f, true, "", 0, Clip.NO_NOTIFIES,
-                new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0], new ClipCurve[]{flat("Hit", 2f)});
+                Montage.defaultSections(),
+                new MontageBlend(0.5f, AlphaBlendOption.LINEAR, ""),
+                INSTANT,
+                -1f,
+                true,
+                "",
+                0,
+                Clip.NO_NOTIFIES,
+                new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0],
+                new ClipCurve[] {flat("Hit", 2f)});
         player.play(montage);
 
-        frame(player, instance, 0.25f);                     // half blended in
+        frame(player, instance, 0.25f); // half blended in
         assertEquals(1f, instance.curveValue("Hit"), EPS);
-        frame(player, instance, 0.25f);                     // all the way in
+        frame(player, instance, 0.25f); // all the way in
         assertEquals(2f, instance.curveValue("Hit"), EPS);
     }
 
@@ -420,14 +511,14 @@ class SlotNodeTest {
 
     @Test
     void aMontageClipsCurvesFlowIntoTheGraphsCurveTableByWeight() {
-        ClipCurve speed = new ClipCurve("Speed", Interpolation.LINEAR, new float[]{0f, 1f}, new float[]{2f, 2f});
-        Clip swing = new Clip("swing", 1f, false, new Track[0], Clip.NO_NOTIFIES, new ClipCurve[]{speed}, null);
+        ClipCurve speed = new ClipCurve("Speed", Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {2f, 2f});
+        Clip swing = new Clip("swing", 1f, false, new Track[0], Clip.NO_NOTIFIES, new ClipCurve[] {speed}, null);
         AnimGraphInstance instance = instance("DefaultSlot", constX("idle", "spine", 1f, 1f, true));
         MontagePlayer player = attach(instance, swing);
         player.play(montage("DefaultSlot", swing, new MontageBlend(0.5f, AlphaBlendOption.LINEAR, ""), INSTANT));
-        frame(player, instance, 0.25f);                     // weight 0.5
+        frame(player, instance, 0.25f); // weight 0.5
         assertEquals(1f, instance.curveValue("Speed"), EPS);
-        frame(player, instance, 0.25f);                     // weight 1
+        frame(player, instance, 0.25f); // weight 1
         assertEquals(2f, instance.curveValue("Speed"), EPS);
     }
 
@@ -438,17 +529,29 @@ class SlotNodeTest {
      */
     @Test
     void aRootMotionClipOnASecondSlotKeepsItsTravelInThePose() {
-        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 4f, 0f, 0f});
+        Track travel =
+                new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                    0f, 0f, 0f, 4f, 0f, 0f
+                });
         Clip offered = new Clip("offered", 1f, false, new Track[0], Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f))
                 .withRootMotionEnabled(true);
         AnimGraphInstance instance = instance("UpperBody", constX("idle", "spine", 1f, 1f, true));
         MontagePlayer player = attach(instance, offered);
         // the montage's first slot is something else; the clip with root motion is on the second
-        Montage montage = new Montage("m", Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("idle", 0f, 1f))),
+        Montage montage = new Montage(
+                "m",
+                Montage.DEFAULT_GROUP,
+                List.of(
+                        new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("idle", 0f, 1f))),
                         new MontageSlotTrack("UpperBody", List.of(new MontageSegment("offered", 0f, 1f)))),
-                Montage.defaultSections(), INSTANT, INSTANT, -1f, true, "", 0, Clip.NO_NOTIFIES);
+                Montage.defaultSections(),
+                INSTANT,
+                INSTANT,
+                -1f,
+                true,
+                "",
+                0,
+                Clip.NO_NOTIFIES);
         player.play(montage);
         frame(player, instance, 0.5f);
 
@@ -461,8 +564,10 @@ class SlotNodeTest {
 
     @Test
     void aClipThatOffersItsRootMotionIsSampledInPlaceAndOneThatDoesNotKeepsTravelling() {
-        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 4f, 0f, 0f});
+        Track travel =
+                new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                    0f, 0f, 0f, 4f, 0f, 0f
+                });
         Clip offered = new Clip("offered", 1f, false, new Track[0], Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f))
                 .withRootMotionEnabled(true);
         Clip kept = new Clip("kept", 1f, false, new Track[0], Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f));
@@ -474,16 +579,16 @@ class SlotNodeTest {
         frame(player, moving, 0.5f);
         LocalPose pose = new LocalPose(3);
         moving.evaluate(pose);
-        assertEquals(0f, pose.tx(0), EPS);                  // stripped from the pose …
+        assertEquals(0f, pose.tx(0), EPS); // stripped from the pose …
         assertTrue(player.consumeRootMotion(delta));
-        assertEquals(2f, delta[0], EPS);                    // … and handed to the owner
+        assertEquals(2f, delta[0], EPS); // … and handed to the owner
 
         AnimGraphInstance still = instance("DefaultSlot", constX("idle", "spine", 1f, 1f, true));
         MontagePlayer keeper = attach(still, kept);
         keeper.play(montage("DefaultSlot", kept, INSTANT, INSTANT));
         frame(keeper, still, 0.5f);
         still.evaluate(pose);
-        assertEquals(2f, pose.tx(0), EPS);                  // travels inside the pose
+        assertEquals(2f, pose.tx(0), EPS); // travels inside the pose
         assertFalse(keeper.consumeRootMotion(delta));
     }
 
@@ -493,12 +598,16 @@ class SlotNodeTest {
      */
     @Test
     void aForceLockedClipThatDoesNotOfferItsRootMotionIsStillSampledInPlace() {
-        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 4f, 0f, 0f});
-        Track climb = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 0f, 2f, 0f});
-        Clip locked = new Clip("locked", 1f, false, new Track[]{climb}, Clip.NO_NOTIFIES,
-                new RootMotionTrack(travel, 1f)).withForceRootLock(true);
+        Track travel =
+                new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                    0f, 0f, 0f, 4f, 0f, 0f
+                });
+        Track climb = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+            0f, 0f, 0f, 0f, 2f, 0f
+        });
+        Clip locked = new Clip(
+                        "locked", 1f, false, new Track[] {climb}, Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f))
+                .withForceRootLock(true);
         AnimGraphInstance instance = instance("DefaultSlot", constX("idle", "spine", 1f, 1f, true));
         MontagePlayer player = attach(instance, locked);
         player.play(montage("DefaultSlot", locked, INSTANT, INSTANT));
@@ -516,12 +625,16 @@ class SlotNodeTest {
      */
     @Test
     void aForceLockedClipThatOffersItsRootMotionHoldsItsClimbAsWell() {
-        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 4f, 0f, 0f});
-        Track climb = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 0f, 2f, 0f});
-        Clip offered = new Clip("offered", 1f, false, new Track[]{climb}, Clip.NO_NOTIFIES,
-                new RootMotionTrack(travel, 1f)).withRootMotionEnabled(true);
+        Track travel =
+                new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                    0f, 0f, 0f, 4f, 0f, 0f
+                });
+        Track climb = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+            0f, 0f, 0f, 0f, 2f, 0f
+        });
+        Clip offered = new Clip(
+                        "offered", 1f, false, new Track[] {climb}, Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f))
+                .withRootMotionEnabled(true);
         LocalPose pose = new LocalPose(3);
         float[] delta = new float[4];
 

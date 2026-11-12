@@ -17,19 +17,22 @@ public final class SimulationNetwork {
     /** How far from the player a body may be put down: what the Game view shows of the sandbox, and more. */
     private static final double REACH = 128;
 
-    private SimulationNetwork() {
-    }
+    private SimulationNetwork() {}
 
     @SubscribeEvent
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar("1");
-        registrar.playToServer(SimulationPayloads.Request.TYPE, SimulationPayloads.Request.STREAM_CODEC,
-                SimulationNetwork::onRequest);
-        registrar.playToClient(SimulationPayloads.State.TYPE, SimulationPayloads.State.STREAM_CODEC,
+        registrar.playToServer(
+                SimulationPayloads.Request.TYPE, SimulationPayloads.Request.STREAM_CODEC, SimulationNetwork::onRequest);
+        registrar.playToClient(
+                SimulationPayloads.State.TYPE,
+                SimulationPayloads.State.STREAM_CODEC,
                 (state, context) -> SimulationState.receive(state));
-        registrar.playToServer(SimulationPayloads.Change.TYPE, SimulationPayloads.Change.STREAM_CODEC,
-                SimulationNetwork::onChange);
-        registrar.playToClient(SimulationPayloads.Placed.TYPE, SimulationPayloads.Placed.STREAM_CODEC,
+        registrar.playToServer(
+                SimulationPayloads.Change.TYPE, SimulationPayloads.Change.STREAM_CODEC, SimulationNetwork::onChange);
+        registrar.playToClient(
+                SimulationPayloads.Placed.TYPE,
+                SimulationPayloads.Placed.STREAM_CODEC,
                 (placed, context) -> SimulationState.placed(placed.entity()));
     }
 
@@ -43,8 +46,8 @@ public final class SimulationNetwork {
         switch (change.kind()) {
             case PLACE -> {
                 if (Simulations.canRead(change.prefab()) && change.position().distanceTo(player.position()) <= REACH) {
-                    Entity placed = Simulations.placeAt(sandbox, change.prefab(), change.position(),
-                            player.getEyePosition());
+                    Entity placed =
+                            Simulations.placeAt(sandbox, change.prefab(), change.position(), player.getEyePosition());
                     ESPackets.sendTo(player, new SimulationPayloads.Placed(placed.getId()));
                 }
             }
@@ -57,7 +60,8 @@ public final class SimulationNetwork {
             case MOVE -> {
                 Entity entity = sandbox.getEntity(change.entity());
                 // the player themselves too, never another
-                if (entity != null && (entity == player || !(entity instanceof Player))
+                if (entity != null
+                        && (entity == player || !(entity instanceof Player))
                         && change.position().distanceTo(player.position()) <= REACH) {
                     Simulations.moveTo(entity, change.position(), change.yaw(), change.pitch());
                 }
@@ -82,7 +86,10 @@ public final class SimulationNetwork {
         switch (request.action()) {
             case START -> {
                 if (!Simulations.canRead(request.prefab())) {
-                    refuse(player, "entitystudio.simulation.refused.prefab", request.prefab().toString());
+                    refuse(
+                            player,
+                            "entitystudio.simulation.refused.prefab",
+                            request.prefab().toString());
                 } else if (Simulations.start(player, request.prefab(), request.mode(), request.stage()) == null) {
                     refuse(player, "entitystudio.simulation.refused.travel", "");
                 }

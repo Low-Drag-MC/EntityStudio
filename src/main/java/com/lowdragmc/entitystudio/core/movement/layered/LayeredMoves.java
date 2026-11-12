@@ -22,8 +22,7 @@ public final class LayeredMoves {
     private static final Map<String, LayeredMoveType<?>> BY_ID = new LinkedHashMap<>();
     private static List<LayeredMoveType<?>> sorted = List.of();
 
-    private LayeredMoves() {
-    }
+    private LayeredMoves() {}
 
     /**
      * <b>Registers every built-in kind, so that both ends of a connection have the same list.</b>
@@ -69,8 +68,7 @@ public final class LayeredMoves {
     /** Forces a type's declaring class to initialise, which is what registers it. */
     private static void touch(LayeredMoveType<?> type) {
         if (BY_ID.get(type.id()) != type) {
-            throw new IllegalStateException("a layered move type was built without registering: "
-                    + type.id());
+            throw new IllegalStateException("a layered move type was built without registering: " + type.id());
         }
         bootstrapped.add(type.id());
     }
@@ -91,8 +89,7 @@ public final class LayeredMoves {
     private static final java.util.Set<String> bootstrapped = new java.util.LinkedHashSet<>();
 
     @SuppressWarnings("unchecked")
-    public static synchronized <T extends LayeredMove> LayeredMoveType<T> register(
-            String id, Supplier<T> factory) {
+    public static synchronized <T extends LayeredMove> LayeredMoveType<T> register(String id, Supplier<T> factory) {
         LayeredMoveType<?> existing = BY_ID.get(id);
         if (existing != null) {
             return (LayeredMoveType<T>) existing;

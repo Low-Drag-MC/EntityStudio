@@ -22,8 +22,12 @@ import org.joml.Quaternionf;
  * @param actor           the body, for {@link Kind#ACTOR}
  * @param object          the object, for {@link Kind#OBJECT} — Unreal's socket on a component
  */
-public record TargetingLocation(Kind kind, Vec3 literalPosition, Quaternionf literalRotation,
-                                @Nullable Entity actor, @Nullable ESObject object) {
+public record TargetingLocation(
+        Kind kind,
+        Vec3 literalPosition,
+        Quaternionf literalRotation,
+        @Nullable Entity actor,
+        @Nullable ESObject object) {
 
     /** Unreal's {@code EGameplayAbilityTargetingLocationType}. */
     public enum Kind {
@@ -80,8 +84,8 @@ public record TargetingLocation(Kind kind, Vec3 literalPosition, Quaternionf lit
     public Quaternionf rotation() {
         return switch (kind) {
             case LITERAL -> new Quaternionf(literalRotation);
-            case ACTOR -> actor == null ? new Quaternionf()
-                    : IESEntity.of(actor).esOrientation(1f, new Quaternionf());
+            case ACTOR ->
+                actor == null ? new Quaternionf() : IESEntity.of(actor).esOrientation(1f, new Quaternionf());
             case OBJECT -> objectRotation(object);
         };
     }

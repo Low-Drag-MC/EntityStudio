@@ -1,12 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Every object of a tree points at that tree, and nothing else does.</b>
@@ -30,9 +30,8 @@ class PrefabInstanceTreeTest {
 
     /** Asserts that {@code object} and every descendant name {@code expected} as their tree. */
     private static void assertWholeTree(ESObject object, @Nullable PrefabInstance expected) {
-        object.forEachInSubtree(node ->
-                assertSame(expected, node.tree(),
-                        "'" + node.name() + "' names the wrong tree"));
+        object.forEachInSubtree(
+                node -> assertSame(expected, node.tree(), "'" + node.name() + "' names the wrong tree"));
     }
 
     private static ESObject rig(String rootName) {
@@ -55,7 +54,7 @@ class PrefabInstanceTreeTest {
     @Test
     void adoptingATreeClaimsEveryObjectInIt() {
         ESObject root = rig("character");
-        assertWholeTree(root, null);   // built, not yet owned
+        assertWholeTree(root, null); // built, not yet owned
 
         PrefabInstance tree = adopt(root);
         assertWholeTree(root, tree);
@@ -97,7 +96,7 @@ class PrefabInstanceTreeTest {
         PrefabInstance to = adopt(toRoot);
 
         ESObject spine = fromRoot.findByName("spine");
-        ESObject hand = spine.childObjects().getFirst();   // held by reference: both rigs have one
+        ESObject hand = spine.childObjects().getFirst(); // held by reference: both rigs have one
         spine.setParent(toRoot, false);
 
         // the point of the whole class: the hand is a level below the object that was moved and was
@@ -123,12 +122,14 @@ class PrefabInstanceTreeTest {
     void instantiatingClaimsTheCopyRatherThanTheTemplate() {
         ESObject template = rig("character");
         ResourceLocation ref = ResourceLocation.fromNamespaceAndPath("estest", "character");
-        PrefabInstance tree = PrefabInstance.in(ESAssets.builder().put(ESAssetKinds.PREFAB, ref.toString(), template)
-                .build()).instantiate(ref);
+        PrefabInstance tree = PrefabInstance.in(ESAssets.builder()
+                        .put(ESAssetKinds.PREFAB, ref.toString(), template)
+                        .build())
+                .instantiate(ref);
 
         assertNotNull(tree);
         assertWholeTree(tree.root(), tree);
-        assertWholeTree(template, null);   // the library's copy is still nobody's
+        assertWholeTree(template, null); // the library's copy is still nobody's
     }
 
     /**
@@ -166,5 +167,4 @@ class PrefabInstanceTreeTest {
             return assets();
         }
     }
-
 }

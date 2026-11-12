@@ -5,11 +5,10 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Every kind of mover a prefab can carry, and what each one has</b> — the modes its class builds and the
@@ -36,15 +35,12 @@ public final class MoverClasses {
      * @param reads     the input blocks it reads — {@link MovementComponent#inputBlocksRead()}
      * @param modeIds   the modes it is built with — {@link MovementComponent#declaredModeIds()}
      */
-    public record MoverClass(String typeId, String labelKey, Set<MoveIntentBlockType<?>> reads,
-                             List<String> modeIds) {
-    }
+    public record MoverClass(String typeId, String labelKey, Set<MoveIntentBlockType<?>> reads, List<String> modeIds) {}
 
     private static volatile List<MoverClass> all = List.of();
     private static volatile int knownTypes = -1;
 
-    private MoverClasses() {
-    }
+    private MoverClasses() {}
 
     /** Every registered kind of mover, in registration order. */
     public static List<MoverClass> all() {
@@ -78,13 +74,16 @@ public final class MoverClasses {
             try {
                 ESComponent sample = ESComponents.create(type.id());
                 if (sample instanceof MovementComponent mover) {
-                    found.add(new MoverClass(type.id(), type.displayName(), mover.inputBlocksRead(),
-                            mover.declaredModeIds()));
+                    found.add(new MoverClass(
+                            type.id(), type.displayName(), mover.inputBlocksRead(), mover.declaredModeIds()));
                 }
             } catch (RuntimeException refused) {
-                WarnOnce.warn("mover-class-sample:" + type.id(),
+                WarnOnce.warn(
+                        "mover-class-sample:" + type.id(),
                         "The component type '{}' could not be made and asked what it is outside a tree ({}), so "
-                                + "it is not listed as a mover even if it is one.", type.id(), refused.toString());
+                                + "it is not listed as a mover even if it is one.",
+                        type.id(),
+                        refused.toString());
             }
         }
         all = List.copyOf(found);

@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
@@ -26,6 +28,7 @@ import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -33,10 +36,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>An effect reaching a body from a graph</b> — {@code Apply Effect} and {@code Get Attribute}
@@ -64,14 +63,17 @@ public class EffectNodesGameTest {
     private static final String POISON_REF = "estest:A_Poison";
     /** Names nothing in the library — a typo, or an asset renamed under a graph that still points at it. */
     private static final String MISSING_REF = "estest:no_such_effect";
+
     private static final String BY_ATTACK_REF = "estest:by_attack_power";
     /** An effect whose whole content is "run the built-in damage formula". */
     private static final String EXECUTION_REF = "estest:by_execution";
     /** The same, with an effect it brings along when the hit lands. */
     private static final String FIRE_STRIKE_REF = "estest:fire_strike";
+
     private static final String IGNITE_REF = "estest:ignite";
     /** An effect whose whole content is the healing scratchpad — the upward half of the bridge. */
     private static final String MEND_REF = "estest:mend";
+
     private static final String BURNING_TAG = "state.burning";
     private static final String STRIKE_EVENT = "strike";
     /** What a cure asks for, and what only the poison carries. */
@@ -81,13 +83,13 @@ public class EffectNodesGameTest {
 
     /** The author's first effect: one health, gone. */
     private static EffectDef damageOne() {
-        return EffectDef.instant(DAMAGE_REF,
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f));
+        return EffectDef.instant(DAMAGE_REF, EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f));
     }
 
     /** One that lasts, so "held rather than spent" is a thing the graph can observe. */
     private static EffectDef lastingBuff() {
-        return EffectDef.builder(BUFF_REF).lasting(5f)
+        return EffectDef.builder(BUFF_REF)
+                .lasting(5f)
                 .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 10f))
                 .build();
     }
@@ -98,10 +100,10 @@ public class EffectNodesGameTest {
      */
     private static EffectDef poison() {
         CustomMagnitudes.define(PER_LEVEL, (level, source, target, caller) -> -level);
-        return EffectDef.builder(POISON_REF).lasting(30f)
+        return EffectDef.builder(POISON_REF)
+                .lasting(30f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 2)
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_FINAL,
-                        EffectMagnitude.custom(PER_LEVEL)))
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_FINAL, EffectMagnitude.custom(PER_LEVEL)))
                 .component(new EffectComponents.AssetTags(
                         com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.ofNames(List.of(POISON_TAG))))
                 .build();
@@ -113,14 +115,21 @@ public class EffectNodesGameTest {
      * {@code ApplyGameplayEffectToTarget} from {@code ToSelf}.
      */
     private static EffectDef byAttackPower() {
-        return EffectDef.instant(BY_ATTACK_REF,
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE,
-                        EffectMagnitude.fromAttribute(-1f, new AttributeCapture(
+        return EffectDef.instant(
+                BY_ATTACK_REF,
+                EffectModifier.of(
+                        AttributeSets.HEALTH,
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.fromAttribute(
+                                -1f,
+                                new AttributeCapture(
                                         com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(
                                                 AttributeSets.ATTACK_POWER),
                                         AttributeCapture.Side.SOURCE,
-                                        AttributeCapture.Calculation.MAGNITUDE, true),
-                                0f, 0f)));
+                                        AttributeCapture.Calculation.MAGNITUDE,
+                                        true),
+                                0f,
+                                0f)));
     }
 
     /** The whole of M3a as an asset: one row naming the built-in formula, nothing else. */
@@ -131,28 +140,31 @@ public class EffectNodesGameTest {
     /** The same, plus an effect it brings with it when the hit lands. */
     private static EffectDef fireStrike() {
         return EffectDef.builder(FIRE_STRIKE_REF)
-                .execution(new ExecutionDef(DamageExecution.ID, GameplayTagContainer.EMPTY,
-                        java.util.List.of(), java.util.List.of(ConditionalEffect.of(IGNITE_REF))))
+                .execution(new ExecutionDef(
+                        DamageExecution.ID,
+                        GameplayTagContainer.EMPTY,
+                        java.util.List.of(),
+                        java.util.List.of(ConditionalEffect.of(IGNITE_REF))))
                 .build();
     }
 
     /** Four health, written to the healing scratchpad rather than to health. */
     private static EffectDef mend() {
-        return EffectDef.instant(MEND_REF,
-                EffectModifier.of(AttributeSets.HEALING, ModOp.ADD_BASE, 4f));
+        return EffectDef.instant(MEND_REF, EffectModifier.of(AttributeSets.HEALING, ModOp.ADD_BASE, 4f));
     }
 
     private static EffectDef ignite() {
-        return EffectDef.builder(IGNITE_REF).lasting(30f)
-                .component(new com.lowdragmc.entitystudio.core.effects.EffectComponents
-                        .GrantTagsToTarget(GameplayTagContainer.parse(BURNING_TAG)))
+        return EffectDef.builder(IGNITE_REF)
+                .lasting(30f)
+                .component(new com.lowdragmc.entitystudio.core.effects.EffectComponents.GrantTagsToTarget(
+                        GameplayTagContainer.parse(BURNING_TAG)))
                 .build();
     }
 
     /** Apply Gameplay Effect To Self({@code effect}), on this body's own ability system. */
     private static NodeModel applyToSelf(CustomGraphModelImpl model, String effect, float x, float y) {
-        NodeModel node = addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectToSelf",
-                new Vector2f(x, y));
+        NodeModel node =
+                addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectToSelf", new Vector2f(x, y));
         setInputConstant(node, "gameplayEffectClass", effect);
         return node;
     }
@@ -246,8 +258,8 @@ public class EffectNodesGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
-        NodeModel damaged = addEvent(model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_ANY_DAMAGE,
-                new Vector2f(0, 0));
+        NodeModel damaged =
+                addEvent(model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_ANY_DAMAGE, new Vector2f(0, 0));
         NodeModel amount = setFrom(model, "lastAmount", damaged, "amount", 300, 0);
         wire(model, damaged, "next", amount, "trigger");
         NodeModel origin = setFrom(model, "lastOrigin", damaged, "origin", 600, 0);
@@ -255,8 +267,8 @@ public class EffectNodesGameTest {
         NodeModel attacker = setFrom(model, "lastAttacker", damaged, "attacker", 900, 0);
         wire(model, origin, "next", attacker, "trigger");
 
-        NodeModel incoming = addEvent(model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_DAMAGE_INCOMING,
-                new Vector2f(0, 500));
+        NodeModel incoming = addEvent(
+                model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_DAMAGE_INCOMING, new Vector2f(0, 500));
         NodeModel offered = setFrom(model, "offered", incoming, "amount", 300, 500);
         wire(model, incoming, "next", offered, "trigger");
         if (guarding) {
@@ -283,14 +295,14 @@ public class EffectNodesGameTest {
 
         hurtBy(f, f.pig.level().damageSources().cactus(), 3f);
 
-        assertTrue(helper, "the graph heard it",
-                f.script.runner().variable("lastAmount") != null);
-        assertEq(helper, "and was told the world did it",
-                "VANILLA", f.script.runner().variable("lastOrigin"));
-        assertTrue(helper, "with nobody to blame",
-                f.script.runner().variable("lastAttacker") == null);
-        assertTrue(helper, "and the before-moment ran too",
-                f.script.runner().variable("offered") != null);
+        assertTrue(helper, "the graph heard it", f.script.runner().variable("lastAmount") != null);
+        assertEq(
+                helper,
+                "and was told the world did it",
+                "VANILLA",
+                f.script.runner().variable("lastOrigin"));
+        assertTrue(helper, "with nobody to blame", f.script.runner().variable("lastAttacker") == null);
+        assertTrue(helper, "and the before-moment ran too", f.script.runner().variable("offered") != null);
         helper.succeed();
     }
 
@@ -317,12 +329,19 @@ public class EffectNodesGameTest {
         hurtBy(f, cactus, 1f);
         assertEq(helper, "the world's", "VANILLA", f.script.runner().variable("lastOrigin"));
 
-        hurtBy(f, com.lowdragmc.entitystudio.runtime.combat.EsDamageSource.builder(cactus.typeHolder())
-                .origin(com.lowdragmc.entitystudio.runtime.combat.EsDamageSource.Origin.EFFECT).build(), 1f);
+        hurtBy(
+                f,
+                com.lowdragmc.entitystudio.runtime.combat.EsDamageSource.builder(cactus.typeHolder())
+                        .origin(com.lowdragmc.entitystudio.runtime.combat.EsDamageSource.Origin.EFFECT)
+                        .build(),
+                1f);
         assertEq(helper, "ours", "EFFECT", f.script.runner().variable("lastOrigin"));
 
         hurtBy(f, cactus, 1f);
-        assertEq(helper, "and the next one is the world's again", "VANILLA",
+        assertEq(
+                helper,
+                "and the next one is the world's again",
+                "VANILLA",
                 f.script.runner().variable("lastOrigin"));
         helper.succeed();
     }
@@ -346,15 +365,24 @@ public class EffectNodesGameTest {
         Fixture f = fixture(helper, damageScript(false));
         var generic = f.pig.level().damageSources().generic();
         var ours = com.lowdragmc.entitystudio.runtime.combat.EsDamageSource.builder(generic.typeHolder())
-                .origin(com.lowdragmc.entitystudio.runtime.combat.EsDamageSource.Origin.EFFECT).computed(true).build();
+                .origin(com.lowdragmc.entitystudio.runtime.combat.EsDamageSource.Origin.EFFECT)
+                .computed(true)
+                .build();
 
-        assertTrue(helper, "the hit we worked out is let through untouched",
+        assertTrue(
+                helper,
+                "the hit we worked out is let through untouched",
                 com.lowdragmc.entitystudio.runtime.combat.EsDamage.isComputed(ours));
-        assertTrue(helper, "⚠️ and the level's own generic() is not, though it is the same type",
+        assertTrue(
+                helper,
+                "⚠️ and the level's own generic() is not, though it is the same type",
                 !com.lowdragmc.entitystudio.runtime.combat.EsDamage.isComputed(generic));
-        assertTrue(helper, "nor a hit of ours nobody worked out — Apply Damage's raw number",
+        assertTrue(
+                helper,
+                "nor a hit of ours nobody worked out — Apply Damage's raw number",
                 !com.lowdragmc.entitystudio.runtime.combat.EsDamage.isComputed(
-                        com.lowdragmc.entitystudio.runtime.combat.EsDamageSource.builder(generic.typeHolder()).build()));
+                        com.lowdragmc.entitystudio.runtime.combat.EsDamageSource.builder(generic.typeHolder())
+                                .build()));
         helper.succeed();
     }
 
@@ -384,14 +412,24 @@ public class EffectNodesGameTest {
         hurtBy(guarded, guarded.pig.level().damageSources().cactus(), 3f);
 
         float openAfter = ((net.minecraft.world.entity.LivingEntity) open.pig).getHealth();
-        assertTrue(helper, "the unguarded one took it: " + openBefore + " -> " + openAfter,
+        assertTrue(
+                helper,
+                "the unguarded one took it: " + openBefore + " -> " + openAfter,
                 openAfter < openBefore - 0.01f);
-        assertEq(helper, "the guarded one did not", guardedBefore,
-                ((net.minecraft.world.entity.LivingEntity) guarded.pig).getHealth(), 0.001f);
+        assertEq(
+                helper,
+                "the guarded one did not",
+                guardedBefore,
+                ((net.minecraft.world.entity.LivingEntity) guarded.pig).getHealth(),
+                0.001f);
 
-        assertTrue(helper, "and its On Damaged never ran — the hit did not happen",
+        assertTrue(
+                helper,
+                "and its On Damaged never ran — the hit did not happen",
                 guarded.script.runner().variable("lastAmount") == null);
-        assertTrue(helper, "though its On Damage Incoming did, or nothing could have refused",
+        assertTrue(
+                helper,
+                "though its On Damage Incoming did, or nothing could have refused",
                 guarded.script.runner().variable("offered") != null);
         helper.succeed();
     }
@@ -410,15 +448,15 @@ public class EffectNodesGameTest {
         CustomGraphModelImpl model = graph.graphModel;
 
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel here = addFunction(model, CollisionLibrary.class, "sphereOverlapActorsByChannel",
-                new Vector2f(200, 0));
+        NodeModel here =
+                addFunction(model, CollisionLibrary.class, "sphereOverlapActorsByChannel", new Vector2f(200, 0));
         setInputConstant(here, "sphereRadius", radius);
         wire(model, begin, "next", here, "trigger");
         NodeModel setHere = setFrom(model, "here", here, "actors", 500, 0);
         wire(model, here, "next", setHere, "trigger");
 
-        NodeModel there = addFunction(model, CollisionLibrary.class, "sphereOverlapActorsByChannel",
-                new Vector2f(800, 0));
+        NodeModel there =
+                addFunction(model, CollisionLibrary.class, "sphereOverlapActorsByChannel", new Vector2f(800, 0));
         setInputConstant(there, "sphereRadius", radius);
         setInputConstant(there, "spherePos", new org.joml.Vector3f(away));
         wire(model, setHere, "next", there, "trigger");
@@ -444,8 +482,8 @@ public class EffectNodesGameTest {
         // something it must find and something it must not
         var beside = pig(helper, new BlockPos(2, 2, 1));
         var victim = pig(helper, new BlockPos(9, 2, 9));
-        org.joml.Vector3f away = new org.joml.Vector3f(
-                (float) victim.getX(), (float) victim.getY(), (float) victim.getZ());
+        org.joml.Vector3f away =
+                new org.joml.Vector3f((float) victim.getX(), (float) victim.getY(), (float) victim.getZ());
 
         Fixture f = fixture(helper, overlapScript(away, 2f));
         ticks(f.pig, 4);
@@ -505,11 +543,13 @@ public class EffectNodesGameTest {
         Fixture f = fixture(helper, stacksPinScript());
         ticks(f.pig, 4);
 
-        assertEq(helper, "two stacks from one application", 2,
+        assertEq(
+                helper,
+                "two stacks from one application",
+                2,
                 ((Number) f.script.runner().variable("stacks")).intValue());
         assertEq(helper, "as one active effect", 1, f.system.effects().list().size());
-        assertEq(helper, "worth both of them", 14f,
-                f.system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(helper, "worth both of them", 14f, f.system.attribute(AttributeSets.HEALTH), EPS);
         helper.succeed();
     }
 
@@ -543,8 +583,8 @@ public class EffectNodesGameTest {
         NodeModel setHandle = setFrom(model, "handle", poison, MemberNodes.RESULT, 700, -200);
         wire(model, poison, "next", setHandle, "trigger");
 
-        NodeModel remove = addFunction(model, AbilitySystemComponent.class, "removeActiveGameplayEffect",
-                new Vector2f(900, 0));
+        NodeModel remove =
+                addFunction(model, AbilitySystemComponent.class, "removeActiveGameplayEffect", new Vector2f(900, 0));
         // ⚠️ Wired, not typed: the handle is a number the graph was handed, and a test that typed a
         // literal 1 would pass for a node that ignored the pin and took off the first thing it found.
         wire(model, poison, MemberNodes.RESULT, remove, "handle");
@@ -552,8 +592,8 @@ public class EffectNodesGameTest {
         NodeModel setRemoved = setFrom(model, "removed", remove, MemberNodes.RESULT, 1100, -200);
         wire(model, remove, "next", setRemoved, "trigger");
 
-        NodeModel cure = addFunction(model, AbilitySystemComponent.class, "removeActiveEffectsMatchingQuery",
-                new Vector2f(1300, 0));
+        NodeModel cure = addFunction(
+                model, AbilitySystemComponent.class, "removeActiveEffectsMatchingQuery", new Vector2f(1300, 0));
         setInputConstant(cure, "query", "any(" + POISON_TAG + ")");
         wire(model, setRemoved, "next", cure, "trigger");
         NodeModel setCured = setFrom(model, "cured", cure, MemberNodes.RESULT, 1500, -200);
@@ -577,8 +617,8 @@ public class EffectNodesGameTest {
         NodeModel buff = applyToSelf(model, BUFF_REF, 500, 0);
         wire(model, poison, "next", buff, "trigger");
 
-        NodeModel cure = addFunction(model, AbilitySystemComponent.class, "removeActiveEffectsMatchingQuery",
-                new Vector2f(800, 0));
+        NodeModel cure = addFunction(
+                model, AbilitySystemComponent.class, "removeActiveEffectsMatchingQuery", new Vector2f(800, 0));
         setInputConstant(cure, "query", "any(" + POISON_TAG + ")");
         wire(model, buff, "next", cure, "trigger");
         NodeModel setCured = setFrom(model, "cured", cure, MemberNodes.RESULT, 1000, -200);
@@ -606,12 +646,16 @@ public class EffectNodesGameTest {
         setOption(event, "name", STRIKE_EVENT);
         // ⚠️ The declaration, not just the name: the event's output pins ARE its parameters, so an
         // event declared with none has nothing to wire the victim out of.
-        setOption(event, EventParams.OPTION, EventParams.write(List.of(new EventParams.Param("victim",
-                com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers
-                        .fromType(net.minecraft.world.entity.Entity.class)))));
+        setOption(
+                event,
+                EventParams.OPTION,
+                EventParams.write(List.of(new EventParams.Param(
+                        "victim",
+                        com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers.fromType(
+                                net.minecraft.world.entity.Entity.class)))));
 
-        NodeModel strike = addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectToTarget",
-                new Vector2f(300, 0));
+        NodeModel strike =
+                addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectToTarget", new Vector2f(300, 0));
         setInputConstant(strike, "gameplayEffectClass", effectRef);
         wire(model, event, EventParams.portId(0), strike, "targetEntity");
         wire(model, event, "next", strike, "trigger");
@@ -620,9 +664,8 @@ public class EffectNodesGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    private record Fixture(net.minecraft.world.entity.Entity pig, ScriptComponent script,
-                           AbilitySystemComponent system) {
-    }
+    private record Fixture(
+            net.minecraft.world.entity.Entity pig, ScriptComponent script, AbilitySystemComponent system) {}
 
     private static Fixture fixture(GameTestHelper helper) {
         return fixture(helper, script());
@@ -632,8 +675,7 @@ public class EffectNodesGameTest {
         buildFloor(helper);
         var pig = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
         var assets = withEffects(
-                clipLibrary(ref -> null, ref -> SCRIPT_REF.equals(ref) ? scriptTag : null),
-                ref -> switch (ref) {
+                clipLibrary(ref -> null, ref -> SCRIPT_REF.equals(ref) ? scriptTag : null), ref -> switch (ref) {
                     case DAMAGE_REF -> damageOne();
                     case BUFF_REF -> lastingBuff();
                     case POISON_REF -> poison();
@@ -651,14 +693,16 @@ public class EffectNodesGameTest {
             root.addComponent(scripted);
         });
         var root = component.owner();
-        return new Fixture(pig, root.getComponent(ScriptComponent.class),
-                root.getComponent(AbilitySystemComponent.class));
+        return new Fixture(
+                pig, root.getComponent(ScriptComponent.class), root.getComponent(AbilitySystemComponent.class));
     }
 
     /** A second body with an ability system and no script — something to be hit. */
     private static Fixture victim(GameTestHelper helper) {
         var pig = withPlayerHealth(pig(helper, new BlockPos(3, 2, 3)));
-        var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"),
+        var component = giveBlueprintUnresolved(
+                pig,
+                montageSlotBlueprint("idle"),
                 clipLibrary(ref -> null, ref -> null),
                 root -> root.addComponent(new AbilitySystemComponent()));
         var root = component.owner();
@@ -682,12 +726,14 @@ public class EffectNodesGameTest {
         Fixture f = fixture(helper);
         ticks(f.pig, 4);
 
-        assertTrue(helper, "Begin Play applied it",
-                applied(f.script.runner().variable("applied")));
-        assertEq(helper, "and the body lost a health", 19f,
-                f.system.attribute(AttributeSets.HEALTH), EPS);
-        assertEq(helper, "which Get Attribute reads back", 19f,
-                ((Number) f.script.runner().variable("health")).floatValue(), EPS);
+        assertTrue(helper, "Begin Play applied it", applied(f.script.runner().variable("applied")));
+        assertEq(helper, "and the body lost a health", 19f, f.system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(
+                helper,
+                "which Get Attribute reads back",
+                19f,
+                ((Number) f.script.runner().variable("health")).floatValue(),
+                EPS);
         helper.succeed();
     }
 
@@ -704,15 +750,15 @@ public class EffectNodesGameTest {
         Fixture f = fixture(helper);
         ticks(f.pig, 4);
 
-        assertTrue(helper, "the instant one applied",
-                applied(f.script.runner().variable("applied")));
-        assertTrue(helper, "and so did the lasting one",
-                applied(f.script.runner().variable("buffApplied")));
-        assertEq(helper, "which raised the ceiling", 30f,
-                f.system.attribute(AttributeSets.MAX_HEALTH), EPS);
-        assertEq(helper, "without touching its base", 20f,
-                f.system.attributes().base(AttributeSets.MAX_HEALTH), EPS);
-        assertEq(helper, "and it is on the body, as one active effect", 1,
+        assertTrue(helper, "the instant one applied", applied(f.script.runner().variable("applied")));
+        assertTrue(
+                helper, "and so did the lasting one", applied(f.script.runner().variable("buffApplied")));
+        assertEq(helper, "which raised the ceiling", 30f, f.system.attribute(AttributeSets.MAX_HEALTH), EPS);
+        assertEq(helper, "without touching its base", 20f, f.system.attributes().base(AttributeSets.MAX_HEALTH), EPS);
+        assertEq(
+                helper,
+                "and it is on the body, as one active effect",
+                1,
                 f.system.effects().list().size());
         helper.succeed();
     }
@@ -728,12 +774,17 @@ public class EffectNodesGameTest {
         Fixture f = fixture(helper);
         ticks(f.pig, 4);
 
-        assertTrue(helper, "the real one applied",
-                applied(f.script.runner().variable("applied")));
-        assertTrue(helper, "and the missing one did not",
+        assertTrue(helper, "the real one applied", applied(f.script.runner().variable("applied")));
+        assertTrue(
+                helper,
+                "and the missing one did not",
                 f.script.runner().variable("missingApplied") instanceof Number missing && missing.intValue() == -1);
-        assertEq(helper, "so only one health was lost in the whole graph", 19f,
-                f.system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(
+                helper,
+                "so only one health was lost in the whole graph",
+                19f,
+                f.system.attribute(AttributeSets.HEALTH),
+                EPS);
         helper.succeed();
     }
 
@@ -754,13 +805,15 @@ public class EffectNodesGameTest {
         Fixture f = fixture(helper, stackingScript());
         ticks(f.pig, 4);
 
-        assertEq(helper, "two stacks, not three", 2,
-                ((Number) f.script.runner().variable("stacks")).intValue());
+        assertEq(helper, "two stacks, not three", 2, ((Number) f.script.runner().variable("stacks")).intValue());
         assertEq(helper, "as one active effect", 1, f.system.effects().list().size());
-        assertEq(helper, "the level times the stacks came off the current", 14f,
-                f.system.attribute(AttributeSets.HEALTH), EPS);
-        assertEq(helper, "and the base never moved", 20f,
-                f.system.attributes().base(AttributeSets.HEALTH), EPS);
+        assertEq(
+                helper,
+                "the level times the stacks came off the current",
+                14f,
+                f.system.attribute(AttributeSets.HEALTH),
+                EPS);
+        assertEq(helper, "and the base never moved", 20f, f.system.attributes().base(AttributeSets.HEALTH), EPS);
         helper.succeed();
     }
 
@@ -777,19 +830,30 @@ public class EffectNodesGameTest {
         Fixture f = fixture(helper, removalScript());
         ticks(f.pig, 4);
 
-        assertTrue(helper, "the handle found something to take off",
+        assertTrue(
+                helper,
+                "the handle found something to take off",
                 Boolean.TRUE.equals(f.script.runner().variable("removed")));
-        assertEq(helper, "and nothing answers to the poison any more", 0,
+        assertEq(
+                helper,
+                "and nothing answers to the poison any more",
+                0,
                 ((Number) f.script.runner().variable("stacks")).intValue());
         // ⚠️ Zero, because the handle had already taken it off — a cure that reported 1 here would
         // be matching something other than the effect's own asset tags.
-        assertEq(helper, "so the cure after it found nothing left to cure", 0,
+        assertEq(
+                helper,
+                "so the cure after it found nothing left to cure",
+                0,
                 ((Number) f.script.runner().variable("cured")).intValue());
         assertEq(helper, "the buff is still on", 1, f.system.effects().list().size());
-        assertEq(helper, "still holding its ceiling up", 30f,
-                f.system.attribute(AttributeSets.MAX_HEALTH), EPS);
-        assertEq(helper, "and the health the poison was holding down came back", 20f,
-                f.system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(helper, "still holding its ceiling up", 30f, f.system.attribute(AttributeSets.MAX_HEALTH), EPS);
+        assertEq(
+                helper,
+                "and the health the poison was holding down came back",
+                20f,
+                f.system.attribute(AttributeSets.HEALTH),
+                EPS);
         helper.succeed();
     }
 
@@ -805,14 +869,23 @@ public class EffectNodesGameTest {
         Fixture f = fixture(helper, cureScript());
         ticks(f.pig, 4);
 
-        assertEq(helper, "one effect matched the query", 1,
+        assertEq(
+                helper,
+                "one effect matched the query",
+                1,
                 ((Number) f.script.runner().variable("cured")).intValue());
-        assertEq(helper, "and the buff, which carries no such tag, stayed", 1,
+        assertEq(
+                helper,
+                "and the buff, which carries no such tag, stayed",
+                1,
                 f.system.effects().list().size());
-        assertEq(helper, "with its ceiling still up", 30f,
-                f.system.attribute(AttributeSets.MAX_HEALTH), EPS);
-        assertEq(helper, "and the poison's modifier gone from the health", 20f,
-                f.system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(helper, "with its ceiling still up", 30f, f.system.attribute(AttributeSets.MAX_HEALTH), EPS);
+        assertEq(
+                helper,
+                "and the poison's modifier gone from the health",
+                20f,
+                f.system.attribute(AttributeSets.HEALTH),
+                EPS);
         helper.succeed();
     }
 
@@ -837,12 +910,22 @@ public class EffectNodesGameTest {
         ticks(attacker.pig, 2);
 
         assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
-        assertTrue(helper, "and the node says it applied",
+        assertTrue(
+                helper,
+                "and the node says it applied",
                 applied(attacker.script.runner().variable("applied")));
-        assertEq(helper, "the victim lost the ATTACKER's attack power", 13f,
-                victim.system.attribute(AttributeSets.HEALTH), EPS);
-        assertEq(helper, "and the attacker lost nothing at all", 20f,
-                attacker.system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(
+                helper,
+                "the victim lost the ATTACKER's attack power",
+                13f,
+                victim.system.attribute(AttributeSets.HEALTH),
+                EPS);
+        assertEq(
+                helper,
+                "and the attacker lost nothing at all",
+                20f,
+                attacker.system.attribute(AttributeSets.HEALTH),
+                EPS);
         helper.succeed();
     }
 
@@ -863,7 +946,7 @@ public class EffectNodesGameTest {
         Fixture attacker = fixture(helper, strikeScript(EXECUTION_REF));
         Fixture victim = victim(helper);
         attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 5f);
-        attacker.system.attributes().setBase(AttributeSets.ARMOR, 99f);   // the attacker's armour is irrelevant
+        attacker.system.attributes().setBase(AttributeSets.ARMOR, 99f); // the attacker's armour is irrelevant
         victim.system.attributes().setBase(AttributeSets.ARMOR, 2f);
         ticks(attacker.pig, 2);
         // ⚠️⚠️ Read off <b>Minecraft's</b> health, and that is the M3b claim: an execution's damage
@@ -878,10 +961,9 @@ public class EffectNodesGameTest {
         assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
         float victimHealth = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
         assertEq(helper, "the pig really lost power minus its own armour", 3f, before - victimHealth, EPS);
-        assertEq(helper, "and our reading mirrors it", victimHealth,
-                victim.system.attribute(AttributeSets.HEALTH), EPS);
-        assertEq(helper, "and the attacker is untouched", 20f,
-                attacker.system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(
+                helper, "and our reading mirrors it", victimHealth, victim.system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(helper, "and the attacker is untouched", 20f, attacker.system.attribute(AttributeSets.HEALTH), EPS);
         helper.succeed();
     }
 
@@ -903,8 +985,12 @@ public class EffectNodesGameTest {
         float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
 
         assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
-        assertEq(helper, "the pig is no better and no worse", before,
-                ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(), EPS);
+        assertEq(
+                helper,
+                "the pig is no better and no worse",
+                before,
+                ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(),
+                EPS);
         helper.succeed();
     }
 
@@ -923,11 +1009,16 @@ public class EffectNodesGameTest {
         float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
 
         assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
-        assertEq(helper, "the hit landed on the pig itself", 5f,
-                before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(), EPS);
-        assertTrue(helper, "and it set them alight",
-                victim.system.ownedTags().hasTag(
-                        com.lowdragmc.entitystudio.core.tags.GameplayTag.of(BURNING_TAG)));
+        assertEq(
+                helper,
+                "the hit landed on the pig itself",
+                5f,
+                before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(),
+                EPS);
+        assertTrue(
+                helper,
+                "and it set them alight",
+                victim.system.ownedTags().hasTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(BURNING_TAG)));
         helper.succeed();
     }
 
@@ -947,9 +1038,10 @@ public class EffectNodesGameTest {
 
         assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
         assertEq(helper, "nothing landed", 20f, victim.system.attribute(AttributeSets.HEALTH), EPS);
-        assertTrue(helper, "so nothing caught fire",
-                !victim.system.ownedTags().hasTag(
-                        com.lowdragmc.entitystudio.core.tags.GameplayTag.of(BURNING_TAG)));
+        assertTrue(
+                helper,
+                "so nothing caught fire",
+                !victim.system.ownedTags().hasTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(BURNING_TAG)));
         helper.succeed();
     }
 
@@ -968,10 +1060,18 @@ public class EffectNodesGameTest {
         float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
 
         assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
-        assertEq(helper, "the hit landed on the pig itself", 5f,
-                before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(), EPS);
-        assertEq(helper, "and the scratchpad is empty", 0f,
-                victim.system.attributes().base(AttributeSets.DAMAGE), EPS);
+        assertEq(
+                helper,
+                "the hit landed on the pig itself",
+                5f,
+                before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(),
+                EPS);
+        assertEq(
+                helper,
+                "and the scratchpad is empty",
+                0f,
+                victim.system.attributes().base(AttributeSets.DAMAGE),
+                EPS);
         helper.succeed();
     }
 
@@ -995,10 +1095,17 @@ public class EffectNodesGameTest {
         ticks(attacker.pig, 2);
         float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
 
-        assertTrue(helper, "the first strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
+        assertTrue(
+                helper,
+                "the first strike went through",
+                attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
         assertTrue(helper, "and so did the second", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
-        assertEq(helper, "both of them took three", 6f,
-                before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(), EPS);
+        assertEq(
+                helper,
+                "both of them took three",
+                6f,
+                before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(),
+                EPS);
         helper.succeed();
     }
 
@@ -1019,8 +1126,7 @@ public class EffectNodesGameTest {
         assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
         var source = ((net.minecraft.world.entity.LivingEntity) victim.pig).getLastDamageSource();
         assertTrue(helper, "the damage carried a source", source != null);
-        assertTrue(helper, "and the attacker is the one on it",
-                source != null && source.getEntity() == attacker.pig);
+        assertTrue(helper, "and the attacker is the one on it", source != null && source.getEntity() == attacker.pig);
         helper.succeed();
     }
 
@@ -1041,8 +1147,12 @@ public class EffectNodesGameTest {
         ticks(attacker.pig, 2);
 
         assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
-        assertEq(helper, "the ceiling is still the one we set", 99f,
-                victim.system.attribute(AttributeSets.MAX_HEALTH), EPS);
+        assertEq(
+                helper,
+                "the ceiling is still the one we set",
+                99f,
+                victim.system.attribute(AttributeSets.MAX_HEALTH),
+                EPS);
         helper.succeed();
     }
 
@@ -1065,10 +1175,13 @@ public class EffectNodesGameTest {
 
         assertTrue(helper, "the mend went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
         assertEq(helper, "the pig really got the health back", 8f, body.getHealth(), EPS);
-        assertEq(helper, "and our reading mirrors it", 8f,
-                victim.system.attribute(AttributeSets.HEALTH), EPS);
-        assertEq(helper, "and the scratchpad is empty", 0f,
-                victim.system.attributes().base(AttributeSets.HEALING), EPS);
+        assertEq(helper, "and our reading mirrors it", 8f, victim.system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(
+                helper,
+                "and the scratchpad is empty",
+                0f,
+                victim.system.attributes().base(AttributeSets.HEALING),
+                EPS);
         helper.succeed();
     }
 }

@@ -1,21 +1,20 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>What the world does to a body its own mover is driving</b> — on a real client, which is the only
@@ -36,12 +35,16 @@ import java.util.List;
  * assertions state what a player should feel, and whichever of them goes red says which story was
  * right.
  */
-@LDLRegisterClient(name = "es_push", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_push",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class WorldPushScenario implements UIScenario {
 
     /** Per-tick Y samples, collected by a listener installed for the length of one measurement. */
     private static final String SAMPLES = "y_samples";
+
     private static final String BUILT = "built_character";
     private static final String TIMES = "y_times";
     private static final String LAST_STATE = "last_state";
@@ -52,7 +55,8 @@ public class WorldPushScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "movement", "push").guiScale(2)
+        options.tags("entitystudio", "movement", "push")
+                .guiScale(2)
                 .scenarioTimeoutMs(300_000)
                 .defaultTimeoutMs(20_000)
                 .settleAfterAssertions(false);
@@ -72,27 +76,38 @@ public class WorldPushScenario implements UIScenario {
         // The same character es_character uses, mounted the same way. It has to be a real driven
         // body: a plain player is not driven at all, and the whole question is what the world can do
         // to one that is.
-        s.settleMs(1500).step("build the example character", ctx -> ctx.put(BUILT,
-                com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.install(
-                        "mc_man", com.lowdragmc.entitystudio.gui.editor.example.ClipSet.MC_MAN,
-                        "es_push_subject", true)));
-        s.server("mount it", sc -> sc.server().getCommands().performPrefixedCommand(
-                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                "es mount @s body " + sc.<com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.Installed>
-                        get(BUILT).prefabRef() + " replace"));
+        s.settleMs(1500)
+                .step(
+                        "build the example character",
+                        ctx -> ctx.put(
+                                BUILT,
+                                com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.install(
+                                        "mc_man",
+                                        com.lowdragmc.entitystudio.gui.editor.example.ClipSet.MC_MAN,
+                                        "es_push_subject",
+                                        true)));
+        s.server("mount it", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es mount @s body "
+                                + sc.<com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.Installed>get(
+                                                BUILT)
+                                        .prefabRef()
+                                + " replace"));
         // ⚠️ Third person, and not for the picture. A prefab tree is advanced by the render, and in
         // first person Minecraft draws no player model at all — so a first-person subject has a graph
         // that never resolves and a mover that never leaves its starting mode. The first version of
         // this scenario sat in first person and spent twenty seconds waiting for a flight that could
         // not happen.
         s.setGameMode(GameType.SURVIVAL);
-        s.step("look at the character", ctx ->
-                ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+        s.step(
+                "look at the character",
+                ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
         s.settleMs(1500).check("the player is driven by its own mover", ctx -> {
             var player = ctx.mc().player;
             return player != null
-                    && com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
-                            .drivingMover(player) != null;
+                    && com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(player) != null;
         });
 
         creativeFlightDescends(s);
@@ -102,8 +117,9 @@ public class WorldPushScenario implements UIScenario {
         // otherwise leave a listener registered on the global event bus, holding this run's context
         // alive and sampling into it for the rest of the session.
         s.teardown("stop sampling", WorldPushScenario::stopSampling);
-        s.teardown("back to first person", ctx ->
-                ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
+        s.teardown(
+                "back to first person",
+                ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
         s.teardown("give the keyboard back", ctx -> {
             LocalPlayer player = ctx.mc().player;
             if (player != null) {
@@ -118,8 +134,7 @@ public class WorldPushScenario implements UIScenario {
         // ⚠️ Idempotent, and it has to be: this runs after a clean pass as well as after an abort,
         // and on a clean pass the column is still standing — nothing above takes it down.
         s.teardownServer("put the world, the body and the player back", sc -> {
-            java.util.Map<BlockPos, net.minecraft.world.level.block.state.BlockState> saved =
-                    sc.get(COLUMN_SAVED);
+            java.util.Map<BlockPos, net.minecraft.world.level.block.state.BlockState> saved = sc.get(COLUMN_SAVED);
             // ⚠️ `state().remove`, never `put(key, null)`: the scenario's scratch map is a
             // ConcurrentHashMap, which throws on a null value — and a teardown that throws is a
             // teardown that did not clean up, which is the one failure mode this whole step exists to
@@ -137,12 +152,20 @@ public class WorldPushScenario implements UIScenario {
             // 32768 limit at 17 x 38 x 17.
             BlockPos base = sc.get(COLUMN_BASE);
             if (base != null) {
-                var source = sc.player().createCommandSourceStack()
-                        .withPermission(4).withSuppressedOutput();
-                sc.server().getCommands().performPrefixedCommand(source, String.format(
-                        "fill %d %d %d %d %d %d air replace water",
-                        base.getX() - 8, base.getY() - 25, base.getZ() - 8,
-                        base.getX() + 8, base.getY() + 12, base.getZ() + 8));
+                var source =
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
+                sc.server()
+                        .getCommands()
+                        .performPrefixedCommand(
+                                source,
+                                String.format(
+                                        "fill %d %d %d %d %d %d air replace water",
+                                        base.getX() - 8,
+                                        base.getY() - 25,
+                                        base.getZ() - 8,
+                                        base.getX() + 8,
+                                        base.getY() + 12,
+                                        base.getZ() + 8));
                 sc.state().remove(COLUMN_BASE);
             }
             if (saved != null) {
@@ -152,9 +175,14 @@ public class WorldPushScenario implements UIScenario {
             // ⚠️ `replace` on {@code @s} again — the player IS this character until somebody says
             // otherwise, and "otherwise" has to be here rather than a last step. See the same note in
             // SkirtPhysicsScenario.
-            sc.server().getCommands().performPrefixedCommand(
-                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                    "es unmount @s body");
+            sc.server()
+                    .getCommands()
+                    .performPrefixedCommand(
+                            sc.player()
+                                    .createCommandSourceStack()
+                                    .withPermission(4)
+                                    .withSuppressedOutput(),
+                            "es unmount @s body");
         });
     }
 
@@ -228,8 +256,9 @@ public class WorldPushScenario implements UIScenario {
             });
             // let the exponential approach settle before anything is measured — the first few ticks
             // are legitimately uneven, and calling that a stutter would be measuring the ramp
-            g.server("where the server thinks it is, before", sc ->
-                    sc.put("serverY0", sc.player().getY()));
+            g.server(
+                    "where the server thinks it is, before",
+                    sc -> sc.put("serverY0", sc.player().getY()));
             g.settleMs(600).step("start sampling", WorldPushScenario::startSampling);
             // ⚠️ by count, not by clock. `settleMs(2000)` produced eleven ticks' worth of samples,
             // not forty — whatever the harness's settle does, it is not "run the game for 2 s", and
@@ -240,8 +269,7 @@ public class WorldPushScenario implements UIScenario {
                 double was = sc.<Double>get("serverY0");
                 sc.log("server player fell " + String.format("%.3f", sc.player().getY() - was)
                         + " blocks; its mover is "
-                        + com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
-                                .drivingMover(sc.player()));
+                        + com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(sc.player()));
             });
 
             g.check("it descended at the flight rate, not by falling", ctx -> {
@@ -310,7 +338,8 @@ public class WorldPushScenario implements UIScenario {
                 var level = player.level();
                 // built at altitude on its own platform, so it needs no terrain and disturbs none:
                 // stone floor, soul sand on it, water above. Vanilla forms the column itself.
-                BlockPos base = player.blockPosition().atY(player.blockPosition().getY() + 20);
+                BlockPos base =
+                        player.blockPosition().atY(player.blockPosition().getY() + 20);
                 // ⚠️⚠️⚠️ Remembered, both of them, because "disturbs no terrain" is only true of the
                 // world BELOW — the platform and the ten blocks of water are still there after this
                 // scenario ends, twenty blocks over wherever the player was standing, and so is the
@@ -337,8 +366,7 @@ public class WorldPushScenario implements UIScenario {
                 }
                 player.getAbilities().flying = false;
                 player.onUpdateAbilities();
-                player.connection.teleport(base.getX() + 0.5, base.getY() + 2.0, base.getZ() + 0.5,
-                        0f, 0f);
+                player.connection.teleport(base.getX() + 0.5, base.getY() + 2.0, base.getZ() + 0.5, 0f, 0f);
                 player.setDeltaMovement(0, 0, 0);
             });
             // in the water and settled before anything is measured — a body still falling into the
@@ -354,8 +382,8 @@ public class WorldPushScenario implements UIScenario {
             g.check("the column carried it up", ctx -> {
                 List<Double> steps = steps(ctx);
                 double total = steps.stream().mapToDouble(Double::doubleValue).sum();
-                ctx.log("bubble column moved the player " + String.format("%.3f", total)
-                        + " blocks, " + corrections(ctx));
+                ctx.log("bubble column moved the player " + String.format("%.3f", total) + " blocks, "
+                        + corrections(ctx));
                 ctx.attach("bubbleSteps", steps.toString());
                 return total > 1.0;
             });
@@ -418,8 +446,8 @@ public class WorldPushScenario implements UIScenario {
     /** How much the server has disagreed — the one thing a stutter and a dead push have in common. */
     private static String corrections(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
-        var mover = player == null ? null
-                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(player);
+        var mover =
+                player == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(player);
         if (!(mover instanceof com.lowdragmc.entitystudio.runtime.movement.MovementComponent c)) {
             return "corrections <unknown>";
         }
@@ -431,8 +459,8 @@ public class WorldPushScenario implements UIScenario {
     /** What the mover says it is doing — the guard against measuring the wrong mode. */
     private static String modeOf(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
-        var mover = player == null ? null
-                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(player);
+        var mover =
+                player == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(player);
         return mover == null ? "<none>" : mover.modeId();
     }
 

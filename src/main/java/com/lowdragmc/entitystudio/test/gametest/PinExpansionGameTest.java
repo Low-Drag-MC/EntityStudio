@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ScriptMembersGameTest.constant;
+import static com.lowdragmc.entitystudio.test.gametest.ScriptMembersGameTest.inputs;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
@@ -17,6 +22,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeOption;
+import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -26,13 +32,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ScriptMembersGameTest.constant;
-import static com.lowdragmc.entitystudio.test.gametest.ScriptMembersGameTest.inputs;
-
 /**
  * <b>A parameter drawn as more than one pin</b> (doc 47 §13.3, {@link PinExpansion}) — through the member nodes every
  * function is placed as, on a type of this test's own, so what is asserted is the framework and nothing a gameplay type
@@ -41,12 +40,10 @@ import static com.lowdragmc.entitystudio.test.gametest.ScriptMembersGameTest.inp
 @GameTestHolder(EntityStudio.MODID)
 public final class PinExpansionGameTest {
 
-    private PinExpansionGameTest() {
-    }
+    private PinExpansionGameTest() {}
 
     /** What the test's expansion puts together: the choice and each pin's value, in words. */
-    public record Sized(String text) {
-    }
+    public record Sized(String text) {}
 
     /** Whether the expansion can read a choice here — off, as a class that has not loaded on this side. */
     private static volatile boolean readable = true;
@@ -86,7 +83,11 @@ public final class PinExpansionGameTest {
         public Sized assemble(@Nullable Object choice, Values values) {
             StringBuilder text = new StringBuilder(String.valueOf(choice));
             for (String name : namesOf(choice)) {
-                text.append(' ').append(name).append('=').append(values.get(name)).append(values.isWired(name) ? "*" : "");
+                text.append(' ')
+                        .append(name)
+                        .append('=')
+                        .append(values.get(name))
+                        .append(values.isWired(name) ? "*" : "");
             }
             return new Sized(text.toString());
         }
@@ -100,8 +101,7 @@ public final class PinExpansionGameTest {
     @ScriptClass(category = "es_test")
     public static final class Shapes {
 
-        private Shapes() {
-        }
+        private Shapes() {}
 
         /**
          * Its arguments, joined in order.
@@ -150,8 +150,11 @@ public final class PinExpansionGameTest {
         for (var port : node.getInputsByDisplayOrder()) {
             pins.add(port.getPortId());
         }
-        assertEq(helper, "the box's width, and the function's own height alone", List.of("trigger",
-                PinExpansions.pinId("shape", "width"), "height"), pins);
+        assertEq(
+                helper,
+                "the box's width, and the function's own height alone",
+                List.of("trigger", PinExpansions.pinId("shape", "width"), "height"),
+                pins);
         helper.succeed();
     }
 
@@ -172,7 +175,9 @@ public final class PinExpansionGameTest {
 
     @Nullable
     private static Object option(NodeModel node, String id) {
-        return node.getInputConstantsById().get(optionOf(node, id).portModel.getUniqueName()).getValue();
+        return node.getInputConstantsById()
+                .get(optionOf(node, id).portModel.getUniqueName())
+                .getValue();
     }
 
     /**
@@ -185,14 +190,25 @@ public final class PinExpansionGameTest {
     public static void anExpandingParameterIsDrawnWhereItStands(GameTestHelper helper) {
         NodeModel node = describe(new EsScriptGraph().graphModel);
         GraphAuthoring.setOption(node, "second", "ball");
-        assertEq(helper, "each expansion's pins where its parameter stands",
+        assertEq(
+                helper,
+                "each expansion's pins where its parameter stands",
                 List.of("trigger", "before", "first/width", "first/height", "middle", "second/radius", "after"),
                 inputs(node));
-        assertEq(helper, "the choice is an option named for the parameter, starting where the expansion says", "box",
+        assertEq(
+                helper,
+                "the choice is an option named for the parameter, starting where the expansion says",
+                "box",
                 option(node, "first"));
-        assertEq(helper, "labelled as the parameter is", "First",
+        assertEq(
+                helper,
+                "labelled as the parameter is",
+                "First",
                 optionOf(node, "first").portModel.getTitle().getString());
-        assertEq(helper, "a pin is labelled as the expansion says, without the parameter's name", "WIDTH",
+        assertEq(
+                helper,
+                "a pin is labelled as the expansion says, without the parameter's name",
+                "WIDTH",
                 GraphAuthoring.port(node, "first/width", true).getTitle().getString());
         assertEq(helper, "and starts where it says", 1f, constant(node, "first/width"));
         helper.succeed();
@@ -206,23 +222,31 @@ public final class PinExpansionGameTest {
         GraphAuthoring.setOption(node, "second", "ball");
         GraphAuthoring.setInputConstant(node, "second/radius", 2f);
         GraphAuthoring.setOption(node, "first", "ball");
-        assertEq(helper, "the first is a radius now",
-                List.of("trigger", "before", "first/radius", "middle", "second/radius", "after"), inputs(node));
+        assertEq(
+                helper,
+                "the first is a radius now",
+                List.of("trigger", "before", "first/radius", "middle", "second/radius", "after"),
+                inputs(node));
         assertEq(helper, "the second kept what was typed into it", 2f, constant(node, "second/radius"));
         GraphAuthoring.setOption(node, "first", "nothing");
-        assertEq(helper, "a choice with no pins leaves none", List.of("trigger", "before", "middle", "second/radius",
-                "after"), inputs(node));
+        assertEq(
+                helper,
+                "a choice with no pins leaves none",
+                List.of("trigger", "before", "middle", "second/radius", "after"),
+                inputs(node));
         helper.succeed();
     }
 
     /** A script that describes a box 4 wide and 3 high — the height wired — and a ball of radius 2, and keeps it. */
     private static CompoundTag describing() {
         return ScriptMembersGameTest.script(chain -> {
-            NodeModel node = chain.then(GraphAuthoring.addFunction(chain.model, Shapes.class, "describe", chain.next()));
+            NodeModel node =
+                    chain.then(GraphAuthoring.addFunction(chain.model, Shapes.class, "describe", chain.next()));
             GraphAuthoring.setOption(node, "second", "ball");
             GraphAuthoring.setInputConstant(node, "before", "a");
             GraphAuthoring.setInputConstant(node, "first/width", 4f);
-            GraphAuthoring.wire(chain.model, chain.pure(Shapes.class, "three"), MemberNodes.RESULT, node, "first/height");
+            GraphAuthoring.wire(
+                    chain.model, chain.pure(Shapes.class, "three"), MemberNodes.RESULT, node, "first/height");
             GraphAuthoring.setInputConstant(node, "middle", 7);
             GraphAuthoring.setInputConstant(node, "second/radius", 2f);
             GraphAuthoring.setInputConstant(node, "after", "z");
@@ -249,12 +273,22 @@ public final class PinExpansionGameTest {
         loaded.graphModel.deserializeNBT(Platform.getFrozenRegistry(), describing());
         NodeModel node = GraphAuthoring.require(loaded.graphModel, MemberNodes.CallFunction.class);
         assertEq(helper, "the choices", List.of("box", "ball"), List.of(option(node, "first"), option(node, "second")));
-        assertEq(helper, "the pins they gave",
+        assertEq(
+                helper,
+                "the pins they gave",
                 List.of("trigger", "before", "first/width", "first/height", "middle", "second/radius", "after"),
                 inputs(node));
-        assertEq(helper, "what was typed in", List.of(4f, 2f),
+        assertEq(
+                helper,
+                "what was typed in",
+                List.of(4f, 2f),
                 List.of(constant(node, "first/width"), constant(node, "second/radius")));
-        assertTrue(helper, "and the wire", !GraphAuthoring.port(node, "first/height", true).getConnectedWires().isEmpty());
+        assertTrue(
+                helper,
+                "and the wire",
+                !GraphAuthoring.port(node, "first/height", true)
+                        .getConnectedWires()
+                        .isEmpty());
         helper.succeed();
     }
 
@@ -271,16 +305,26 @@ public final class PinExpansionGameTest {
             EsScriptGraph loaded = new EsScriptGraph();
             loaded.graphModel.deserializeNBT(Platform.getFrozenRegistry(), script);
             NodeModel node = GraphAuthoring.require(loaded.graphModel, MemberNodes.CallFunction.class);
-            assertEq(helper, "the pins it was saved with",
+            assertEq(
+                    helper,
+                    "the pins it was saved with",
                     List.of("trigger", "before", "first/width", "first/height", "middle", "second/radius", "after"),
                     inputs(node));
             assertEq(helper, "with what was typed in", 4f, constant(node, "first/width"));
-            assertTrue(helper, "and the wire", !GraphAuthoring.port(node, "first/height", true).getConnectedWires().isEmpty());
+            assertTrue(
+                    helper,
+                    "and the wire",
+                    !GraphAuthoring.port(node, "first/height", true)
+                            .getConnectedWires()
+                            .isEmpty());
 
             EsScriptGraph again = new EsScriptGraph();
-            again.graphModel.deserializeNBT(Platform.getFrozenRegistry(),
-                    loaded.graphModel.serializeNBT(Platform.getFrozenRegistry()));
-            assertEq(helper, "saved again, they are written down again", inputs(node),
+            again.graphModel.deserializeNBT(
+                    Platform.getFrozenRegistry(), loaded.graphModel.serializeNBT(Platform.getFrozenRegistry()));
+            assertEq(
+                    helper,
+                    "saved again, they are written down again",
+                    inputs(node),
                     inputs(GraphAuthoring.require(again.graphModel, MemberNodes.CallFunction.class)));
 
             var run = ScriptMembersGameTest.run(helper, script);
@@ -300,15 +344,25 @@ public final class PinExpansionGameTest {
         EsScriptGraph loaded = new EsScriptGraph();
         loaded.graphModel.deserializeNBT(Platform.getFrozenRegistry(), script);
         NodeModel node = GraphAuthoring.require(loaded.graphModel, MemberNodes.CallFunction.class);
-        assertEq(helper, "its pins", List.of("trigger", "before", "first/width", "first/height", "middle",
-                "second/radius", "after"), inputs(node));
-        assertEq(helper, "and its choices", List.of("box", "ball"), List.of(option(node, "first"), option(node, "second")));
+        assertEq(
+                helper,
+                "its pins",
+                List.of("trigger", "before", "first/width", "first/height", "middle", "second/radius", "after"),
+                inputs(node));
+        assertEq(
+                helper,
+                "and its choices",
+                List.of("box", "ball"),
+                List.of(option(node, "first"), option(node, "second")));
 
         EsScriptGraph again = new EsScriptGraph();
-        again.graphModel.deserializeNBT(Platform.getFrozenRegistry(),
-                loaded.graphModel.serializeNBT(Platform.getFrozenRegistry()));
+        again.graphModel.deserializeNBT(
+                Platform.getFrozenRegistry(), loaded.graphModel.serializeNBT(Platform.getFrozenRegistry()));
         NodeModel reloaded = GraphAuthoring.require(again.graphModel, MemberNodes.CallFunction.class);
-        assertEq(helper, "saved again, still", List.of("box", "ball"),
+        assertEq(
+                helper,
+                "saved again, still",
+                List.of("box", "ball"),
                 List.of(option(reloaded, "first"), option(reloaded, "second")));
         helper.succeed();
     }

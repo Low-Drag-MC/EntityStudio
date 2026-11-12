@@ -1,5 +1,15 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertLog;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertNoLog;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.CondPrintValue;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.IntWrapper;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.OutputBindingsTask;
@@ -19,21 +29,10 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContex
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertLog;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertNoLog;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
-import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Unreal's {@code StateTreeBindingTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.4) — BD-03 with the property
@@ -50,16 +49,20 @@ class StateTreeBindingTest extends StateTreeTestBase {
     /** One struct the bindings compiler is told about — Unreal's {@code FStateTreeBindableStructDesc} built by hand. */
     private static StateTreeBindableStructDesc desc(String name, Class<?> type, int contextIndex) {
         StateTreeDataHandle handle = contextIndex >= 0
-                ? StateTreeDataHandle.of(StateTreeDataHandle.Source.CONTEXT, contextIndex) : StateTreeDataHandle.NONE;
-        return new StateTreeBindableStructDesc(name, new StateTreePropertyAccess.ClassLayout(type), handle,
-                UUID.randomUUID());
+                ? StateTreeDataHandle.of(StateTreeDataHandle.Source.CONTEXT, contextIndex)
+                : StateTreeDataHandle.NONE;
+        return new StateTreeBindableStructDesc(
+                name, new StateTreePropertyAccess.ClassLayout(type), handle, UUID.randomUUID());
     }
 
     /** Unreal's {@code MakeBinding}. */
-    private static StateTreeEditorPropertyBinding binding(StateTreeBindableStructDesc source, String sourcePath,
-                                                          StateTreeBindableStructDesc target, String targetPath) {
-        return StateTreeEditorPropertyBinding.of(PropertyBindingPath.parse(source.id(), sourcePath),
-                PropertyBindingPath.parse(target.id(), targetPath));
+    private static StateTreeEditorPropertyBinding binding(
+            StateTreeBindableStructDesc source,
+            String sourcePath,
+            StateTreeBindableStructDesc target,
+            String targetPath) {
+        return StateTreeEditorPropertyBinding.of(
+                PropertyBindingPath.parse(source.id(), sourcePath), PropertyBindingPath.parse(target.id(), targetPath));
     }
 
     /** The copy loop of the BD-H tests: every copy of the batch, its source picked by the index of its handle. */
@@ -164,7 +167,8 @@ class StateTreeBindingTest extends StateTreeTestBase {
 
         assertTrue(bindings.resetObjects(copyBatchIndex, target), "ResetObjects should succeed");
         assertEquals(0, target.array.size(), "Expect Target dynamic array to be empty");
-        assertEquals(fixedArraySize, target.fixedArray.size(), "Expect Target fixed size Array to not have changed size.");
+        assertEquals(
+                fixedArraySize, target.fixedArray.size(), "Expect Target fixed size Array to not have changed size.");
         // Unreal counts the destroyed elements here; what can be seen in Java is that they are back to their defaults
         for (PropertyStruct element : target.fixedArray) {
             assertEquals(0, element.a, "fixed array element reset");
@@ -175,9 +179,13 @@ class StateTreeBindingTest extends StateTreeTestBase {
         assertEquals(3, target.cArray.length, "the array keeps its length");
 
         assertTrue(copyBatch(bindings, copyBatchIndex2, sourceViews, target), "CopyTo should succeed");
-        assertEquals(List.of(1.0, 2.0, 3.0), target.arrayOfDouble,
+        assertEquals(
+                List.of(1.0, 2.0, 3.0),
+                target.arrayOfDouble,
                 "Expect Target.ArrayOfDouble copied from SourceA.ArrayOfFloat");
-        assertEquals(List.of(11.0f, 12.0f), target.arrayOfFloat,
+        assertEquals(
+                List.of(11.0f, 12.0f),
+                target.arrayOfFloat,
                 "Expect Target.ArrayOfFloat copied from SourceA.ArrayOfDouble");
     }
 
@@ -195,14 +203,18 @@ class StateTreeBindingTest extends StateTreeTestBase {
         StateTreeBindableStructDesc targetDesc = desc("Target", PropertyObjectRefs.class, -1);
         int sourceAIndex = compiler.addSourceStruct(sourceADesc);
 
-        int batch1 = compiler.compileBatch(targetDesc, List.of(
-                binding(sourceADesc, "a", targetDesc, "a"),
-                binding(sourceADesc, "a", targetDesc, "arrayA[1]")), false);
-        int batch2 = compiler.compileBatch(targetDesc, List.of(
-                binding(sourceADesc, "arrayA[2]", targetDesc, "a"),
-                binding(sourceADesc, "arrayA[2]", targetDesc, "arrayA[1]")), false);
-        int batch9 = compiler.compileBatch(targetDesc, List.of(
-                binding(sourceADesc, "arrayA", targetDesc, "arrayA")), false);
+        int batch1 = compiler.compileBatch(
+                targetDesc,
+                List.of(binding(sourceADesc, "a", targetDesc, "a"), binding(sourceADesc, "a", targetDesc, "arrayA[1]")),
+                false);
+        int batch2 = compiler.compileBatch(
+                targetDesc,
+                List.of(
+                        binding(sourceADesc, "arrayA[2]", targetDesc, "a"),
+                        binding(sourceADesc, "arrayA[2]", targetDesc, "arrayA[1]")),
+                false);
+        int batch9 =
+                compiler.compileBatch(targetDesc, List.of(binding(sourceADesc, "arrayA", targetDesc, "arrayA")), false);
         assertTrue(batch1 >= 0 && batch2 >= 0 && batch9 >= 0, "CompileBatch should succeed: " + log);
         assertTrue(bindings.resolvePaths(), "ResolvePaths should succeed");
 
@@ -351,14 +363,17 @@ class StateTreeBindingTest extends StateTreeTestBase {
         StateTreePropertyBag parameters = tree.defaultParameters().copy();
         parameters.set("Value", 11);
         parameters.set("ArrayValue", new ArrayList<>(List.of(911, 922)));
-        assertEquals(StateTreeRunStatus.RUNNING, exec.start(
-                StateTreeExecutionContext.StartParameters.DEFAULT.withGlobalParameters(parameters)));
-        assertLog(exec, exec.expect("Tree1GlobalTaskA", "EnterState11")
-                .then("Tree1GlobalTaskA", "EnterState:{911, 922}")
-                .then("Tree1StateATaskA", "EnterState11")
-                .then("Tree1StateATaskA", "EnterState:{-1, -2, -3, -4}")
-                .then("Tree1StateATaskB", "EnterState22")
-                .then("Tree1StateATaskB", "EnterState:{-1, -2, -3, 203}"),
+        assertEquals(
+                StateTreeRunStatus.RUNNING,
+                exec.start(StateTreeExecutionContext.StartParameters.DEFAULT.withGlobalParameters(parameters)));
+        assertLog(
+                exec,
+                exec.expect("Tree1GlobalTaskA", "EnterState11")
+                        .then("Tree1GlobalTaskA", "EnterState:{911, 922}")
+                        .then("Tree1StateATaskA", "EnterState11")
+                        .then("Tree1StateATaskA", "EnterState:{-1, -2, -3, -4}")
+                        .then("Tree1StateATaskB", "EnterState22")
+                        .then("Tree1StateATaskB", "EnterState:{-1, -2, -3, 203}"),
                 "the whole list copied, an element past the source's end skipped, a task reading the one before it");
         exec.logClear();
         exec.stop();
@@ -391,18 +406,22 @@ class StateTreeBindingTest extends StateTreeTestBase {
         assertTrue(exec.isValid());
         StateTreePropertyBag parameters = tree.defaultParameters().copy();
         parameters.set("Value", 99);
-        assertEquals(StateTreeRunStatus.RUNNING, exec.start(
-                StateTreeExecutionContext.StartParameters.DEFAULT.withGlobalParameters(parameters)));
+        assertEquals(
+                StateTreeRunStatus.RUNNING,
+                exec.start(StateTreeExecutionContext.StartParameters.DEFAULT.withGlobalParameters(parameters)));
         assertActive(exec, "Tree1StateRoot", "Tree1StateA");
-        assertLog(exec, exec.expect("Tree1GlobalTaskA", "EnterState99")
-                .then("Tree1GlobalTaskB", "EnterState99")
-                .then("Tree1GlobalTaskC", "EnterState99")
-                .then("Tree1StateRootTaskA", "EnterState99")
-                .then("Tree1StateRootTaskB", "EnterState99")
-                .then("Tree1StateRootTaskC", "EnterState99")
-                .then("Tree1StateATaskA", "EnterState99")
-                .then("Tree1StateATaskB", "EnterState99")
-                .then("Tree1StateATaskC", "EnterState99"), "Start should enter Global tasks");
+        assertLog(
+                exec,
+                exec.expect("Tree1GlobalTaskA", "EnterState99")
+                        .then("Tree1GlobalTaskB", "EnterState99")
+                        .then("Tree1GlobalTaskC", "EnterState99")
+                        .then("Tree1StateRootTaskA", "EnterState99")
+                        .then("Tree1StateRootTaskB", "EnterState99")
+                        .then("Tree1StateRootTaskC", "EnterState99")
+                        .then("Tree1StateATaskA", "EnterState99")
+                        .then("Tree1StateATaskB", "EnterState99")
+                        .then("Tree1StateATaskC", "EnterState99"),
+                "Start should enter Global tasks");
         exec.logClear();
 
         // Unreal's SetGlobalParameters on the running storage
@@ -412,20 +431,23 @@ class StateTreeBindingTest extends StateTreeTestBase {
 
         assertEquals(StateTreeRunStatus.RUNNING, exec.tick(1.0f));
         assertActive(exec, "Tree1StateRoot", "Tree1StateA");
-        assertLog(exec, exec.expect("Tree1GlobalTaskA", "Tick88")
-                .then("Tree1GlobalTaskB", "Tick88")
-                .then("Tree1StateRootTaskA", "Tick88")
-                .then("Tree1StateRootTaskB", "Tick88")
-                .then("Tree1StateATaskA", "Tick88")
-                .then("Tree1StateATaskB", "Tick88")
-                .then("Tree1StateATaskC", "TriggerTransitions88")
-                .then("Tree1StateATaskB", "TriggerTransitions88")
-                .then("Tree1StateRootTaskC", "TriggerTransitions88")
-                .then("Tree1StateRootTaskB", "TriggerTransitions88")
-                .then("Tree1GlobalTaskC", "TriggerTransitions88")
-                .then("Tree1GlobalTaskB", "TriggerTransitions88"), "2nd Tick should tick tasks");
+        assertLog(
+                exec,
+                exec.expect("Tree1GlobalTaskA", "Tick88")
+                        .then("Tree1GlobalTaskB", "Tick88")
+                        .then("Tree1StateRootTaskA", "Tick88")
+                        .then("Tree1StateRootTaskB", "Tick88")
+                        .then("Tree1StateATaskA", "Tick88")
+                        .then("Tree1StateATaskB", "Tick88")
+                        .then("Tree1StateATaskC", "TriggerTransitions88")
+                        .then("Tree1StateATaskB", "TriggerTransitions88")
+                        .then("Tree1StateRootTaskC", "TriggerTransitions88")
+                        .then("Tree1StateRootTaskB", "TriggerTransitions88")
+                        .then("Tree1GlobalTaskC", "TriggerTransitions88")
+                        .then("Tree1GlobalTaskB", "TriggerTransitions88"),
+                "2nd Tick should tick tasks");
         // ours: only tasks that affect transitions are asked (EC:5889, 5923)
-        for (String plain : new String[]{"Tree1GlobalTaskA", "Tree1StateRootTaskA", "Tree1StateATaskA"}) {
+        for (String plain : new String[] {"Tree1GlobalTaskA", "Tree1StateRootTaskA", "Tree1StateATaskA"}) {
             assertNoLog(exec, exec.expect(plain, "TriggerTransitions88"), plain + " does not affect transitions");
         }
         exec.logClear();
@@ -460,7 +482,7 @@ class StateTreeBindingTest extends StateTreeTestBase {
         state1.parameters.set("PlainEnum", TestEnum.C);
         state1.parameters.add("BodyEnum", TestBodyEnum.class);
         state1.parameters.set("BodyEnum", TestBodyEnum.C);
-        for (String name : new String[]{"StructWithEnum", "PlainEnum", "BodyEnum"}) {
+        for (String name : new String[] {"StructWithEnum", "PlainEnum", "BodyEnum"}) {
             assertTrue(data.addPropertyBinding(root.parametersId, name, state1.parametersId, name));
         }
 
@@ -473,10 +495,12 @@ class StateTreeBindingTest extends StateTreeTestBase {
         assertTrue(exec.isValid());
         assertEquals(StateTreeRunStatus.RUNNING, exec.start(), "Start should complete with Running");
         assertEquals(1, instanceData.executionState().activeFrames().size(), "A single frame");
-        StateTreeExecutionFrame frame = instanceData.executionState().activeFrames().get(0);
+        StateTreeExecutionFrame frame =
+                instanceData.executionState().activeFrames().get(0);
         int index = frame.activeStates().indexOfReverse(state1Handle);
         assertTrue(index >= 0, "State1 is active");
-        StateTreePropertyBag parameters = frame.stateData.get(frame.activeStates().stateId(index)).parameters;
+        StateTreePropertyBag parameters =
+                frame.stateData.get(frame.activeStates().stateId(index)).parameters;
         assertNotNull(parameters, "Valid data view");
 
         StructWithEnum struct = (StructWithEnum) parameters.get("StructWithEnum");
@@ -502,7 +526,8 @@ class StateTreeBindingTest extends StateTreeTestBase {
         taskAData.outputBool = true;
         taskAData.outputInt = 2;
         taskAData.outputIntWrapper = new IntWrapper(3);
-        taskAData.outputIntWrapperArray = new ArrayList<>(List.of(new IntWrapper(4), new IntWrapper(5), new IntWrapper(6)));
+        taskAData.outputIntWrapperArray =
+                new ArrayList<>(List.of(new IntWrapper(4), new IntWrapper(5), new IntWrapper(6)));
         outputBinding(data, data.rootParametersId, "Int1Param", taskA.id, "outputBool");
         outputBinding(data, data.rootParametersId, "Int2Param", taskA.id, "outputInt");
         outputBinding(data, data.rootParametersId, "IntWrapperParam", taskA.id, "outputIntWrapper");
@@ -519,14 +544,15 @@ class StateTreeBindingTest extends StateTreeTestBase {
         taskBData.outputBool = true;
         taskBData.outputInt = 8;
         taskBData.outputIntWrapper = new IntWrapper(9);
-        taskBData.outputIntWrapperArray = new ArrayList<>(List.of(new IntWrapper(10), new IntWrapper(11),
-                new IntWrapper(12)));
+        taskBData.outputIntWrapperArray =
+                new ArrayList<>(List.of(new IntWrapper(10), new IntWrapper(11), new IntWrapper(12)));
         outputBinding(data, root.parametersId, "IntParam", taskB.id, "outputIntWrapperArray[1].value");
         data.addPropertyBinding(root.parametersId, "IntParam", taskB.id, "inputIntA");
 
         StateTree tree = compile(data);
 
-        // the copies of each task's output batch, sorted by where they are on the task: Unreal checks its copy types here
+        // the copies of each task's output batch, sorted by where they are on the task: Unreal checks its copy types
+        // here
         StateTreeNodeBase compiledA = tree.node(tree.nodeIndexOf(taskA.id));
         List<StateTreePropertyBindings.Copy> copiesA = tree.bindings().batchCopies(compiledA.outputBindingsBatch);
         assertEquals(4, copiesA.size(), "TaskA should have 4 output bindings");
@@ -576,7 +602,7 @@ class StateTreeBindingTest extends StateTreeTestBase {
             exec.tick(0.1f);
             assertActive(exec, "Root", "B");
         }
-        for (boolean failTick : new boolean[]{true, false}) {
+        for (boolean failTick : new boolean[] {true, false}) {
             StateTreeEditorData data = failingOutputTree(failTick, 9);
             StateTreeInstanceData instanceData = new StateTreeInstanceData();
             TestContext exec = new TestContext(compile(data), instanceData);
@@ -605,8 +631,8 @@ class StateTreeBindingTest extends StateTreeTestBase {
         task.getNode().shouldFailTick = failTick;
         task.getNode().customTickFunc = d -> d.outputInt = 9;
         outputBinding(data, data.rootParametersId, "Int", task.id, "outputInt");
-        StateTreeEditorTransition t = a.addTransition(StateTreeTypes.TransitionTrigger.ON_STATE_FAILED,
-                TransitionType.GOTO_STATE, b);
+        StateTreeEditorTransition t =
+                a.addTransition(StateTreeTypes.TransitionTrigger.ON_STATE_FAILED, TransitionType.GOTO_STATE, b);
         StateTreeEditorNode<StateTreeCommonConditions.CompareInt> cond = t.addCondition(
                 new StateTreeCommonConditions.CompareInt(StateTreeCommonConditions.ComparisonOperator.EQUAL, false));
         cond.<StateTreeCommonConditions.CompareInt.Data>getInstanceData().right = right;
@@ -615,10 +641,12 @@ class StateTreeBindingTest extends StateTreeTestBase {
     }
 
     /** Unreal's {@code AddOutputBinding(SourcePath, TargetPath)}: the target is the node's Output property. */
-    private static void outputBinding(StateTreeEditorData data, UUID sourceId, String sourcePath, UUID targetId,
-                                      String targetPath) {
-        data.addPropertyBinding(new StateTreeEditorPropertyBinding(PropertyBindingPath.parse(sourceId, sourcePath),
-                PropertyBindingPath.parse(targetId, targetPath), true));
+    private static void outputBinding(
+            StateTreeEditorData data, UUID sourceId, String sourcePath, UUID targetId, String targetPath) {
+        data.addPropertyBinding(new StateTreeEditorPropertyBinding(
+                PropertyBindingPath.parse(sourceId, sourcePath),
+                PropertyBindingPath.parse(targetId, targetPath),
+                true));
     }
 
     // ---- Linked → Subtree (doc 52 §4.19) ----
@@ -654,7 +682,9 @@ class StateTreeBindingTest extends StateTreeTestBase {
         assertTrue(exec.isValid());
         assertEquals(StateTreeRunStatus.RUNNING, exec.start());
         assertActive(exec, "Root", "LinkedState", "SubtreeA");
-        assertLog(exec, exec.expect("ConditionA", "TestCondition30"),
+        assertLog(
+                exec,
+                exec.expect("ConditionA", "TestCondition30"),
                 "conditions read the Linked state's parameters from the selection's temporary data");
         assertLog(exec, exec.expect("TaskA", "EnterState30"), "tasks read them from the instance data");
         exec.logClear();
@@ -670,7 +700,8 @@ class StateTreeBindingTest extends StateTreeTestBase {
     @Test
     void aLinkedStateMadeAgainCopiesItsParameterBindingsAsItIsEntered() {
         StateTreeEditorData data = newEditorData();
-        ((StateTreeTestSupport.TestSchema) data.schema).rules = StateTreeTypes.SelectionRules.RESELECTED_STATE_CREATES_NEW_STATES;
+        ((StateTreeTestSupport.TestSchema) data.schema).rules =
+                StateTreeTypes.SelectionRules.RESELECTED_STATE_CREATES_NEW_STATES;
         data.rootParameters.add("Seven", int.class).set("Seven", 7);
         StateTreeEditorState root = data.addSubTree("Root");
         StateTreeEditorState subtree = data.addSubTree("Subtree", StateType.SUBTREE);
@@ -688,7 +719,9 @@ class StateTreeBindingTest extends StateTreeTestBase {
         exec.logClear();
         assertEquals(StateTreeRunStatus.RUNNING, exec.tick(0.1f));
         assertActive(exec, "Root", "Linked", "Subtree");
-        assertLog(exec, exec.expect("SubTask", "EnterState7"),
+        assertLog(
+                exec,
+                exec.expect("SubTask", "EnterState7"),
                 "made again: the selection's copy went to the old instance — entering copied the bindings again");
         exec.logClear();
         exec.stop();
@@ -740,8 +773,8 @@ class StateTreeBindingTest extends StateTreeTestBase {
         subtreeA.parameters.add("SubtreeAInt", int.class).set("SubtreeAInt", 10);
         StateTreeEditorState childA = subtreeA.addChildState("ChildA");
         for (StateTreeEditorState reader : List.of(subtreeA, childA)) {
-            StateTreeEditorNode<CondPrintValue> condition = reader.addEnterCondition(
-                    new CondPrintValue(reader.name + "Condition"));
+            StateTreeEditorNode<CondPrintValue> condition =
+                    reader.addEnterCondition(new CondPrintValue(reader.name + "Condition"));
             data.addPropertyBinding(subtreeA.parametersId, "SubtreeAInt", condition.id, "value");
             StateTreeEditorNode<PrintValue> task = reader.addTask(new PrintValue(reader.name + "Task"));
             data.addPropertyBinding(subtreeA.parametersId, "SubtreeAInt", task.id, "value");
@@ -754,7 +787,9 @@ class StateTreeBindingTest extends StateTreeTestBase {
         assertTrue(exec.isValid());
         assertEquals(StateTreeRunStatus.RUNNING, exec.start());
         assertActive(exec, "Root", "LinkedState", "SubtreeA", "ChildA");
-        assertLog(exec, exec.expect("SubtreeACondition", "TestCondition7").then("ChildACondition", "TestCondition7"),
+        assertLog(
+                exec,
+                exec.expect("SubtreeACondition", "TestCondition7").then("ChildACondition", "TestCondition7"),
                 "while selecting: the Linked state's parameters, its binding copied in");
         assertLog(exec, exec.expect("SubtreeATask", "EnterState7").then("ChildATask", "EnterState7"), "once entered");
         exec.logClear();
@@ -783,7 +818,9 @@ class StateTreeBindingTest extends StateTreeTestBase {
         assertTrue(exec.isValid());
         assertEquals(StateTreeRunStatus.RUNNING, exec.start());
         assertActive(exec, "Root", "LinkedStateA", "SubtreeA", "LinkedStateB", "SubtreeB");
-        assertLog(exec, exec.expect("ConditionA", "TestCondition10").then("ConditionB", "TestCondition10"),
+        assertLog(
+                exec,
+                exec.expect("ConditionA", "TestCondition10").then("ConditionB", "TestCondition10"),
                 "while selecting, the value bound in, not the global task's 0");
         assertLog(exec, exec.expect("TaskA", "EnterState10").then("TaskB", "EnterState10"), "once entered");
         exec.logClear();
@@ -800,12 +837,21 @@ class StateTreeBindingTest extends StateTreeTestBase {
         TestContext exec = new TestContext(bd16Tree(null), new StateTreeInstanceData());
         assertTrue(exec.isValid());
         assertEquals(StateTreeRunStatus.RUNNING, exec.start());
-        assertActive(exec, "RootA", "LinkedStateB", "SubtreeB", "LinkedAssetStateC", "RootC", "LinkedStateD", "SubtreeD");
-        assertLog(exec, exec.expect("ConditionA", "TestCondition10").then("ConditionB", "TestCondition10")
-                        .then("ConditionC", "TestCondition20").then("ConditionD", "TestCondition20"),
+        assertActive(
+                exec, "RootA", "LinkedStateB", "SubtreeB", "LinkedAssetStateC", "RootC", "LinkedStateD", "SubtreeD");
+        assertLog(
+                exec,
+                exec.expect("ConditionA", "TestCondition10")
+                        .then("ConditionB", "TestCondition10")
+                        .then("ConditionC", "TestCondition20")
+                        .then("ConditionD", "TestCondition20"),
                 "Conditions should correctly update bindings from temporary data");
-        assertLog(exec, exec.expect("TaskA", "EnterState10").then("TaskB", "EnterState10")
-                        .then("TaskC", "EnterState20").then("TaskD", "EnterState20"),
+        assertLog(
+                exec,
+                exec.expect("TaskA", "EnterState10")
+                        .then("TaskB", "EnterState10")
+                        .then("TaskC", "EnterState20")
+                        .then("TaskD", "EnterState20"),
                 "Tasks should correctly update bindings from instance data");
         exec.logClear();
         exec.stop();
@@ -819,8 +865,11 @@ class StateTreeBindingTest extends StateTreeTestBase {
     void aLinkedAssetStatesOwnParameterValueIsTheRootParameterOfEveryFrameOfTheAsset() {
         TestContext exec = new TestContext(bd16Tree(30), new StateTreeInstanceData());
         assertEquals(StateTreeRunStatus.RUNNING, exec.start());
-        assertActive(exec, "RootA", "LinkedStateB", "SubtreeB", "LinkedAssetStateC", "RootC", "LinkedStateD", "SubtreeD");
-        assertLog(exec, exec.expect("ConditionC", "TestCondition30").then("ConditionD", "TestCondition30"),
+        assertActive(
+                exec, "RootA", "LinkedStateB", "SubtreeB", "LinkedAssetStateC", "RootC", "LinkedStateD", "SubtreeD");
+        assertLog(
+                exec,
+                exec.expect("ConditionC", "TestCondition30").then("ConditionD", "TestCondition30"),
                 "while selecting: the Linked Asset state's value");
         assertLog(exec, exec.expect("TaskC", "EnterState30").then("TaskD", "EnterState30"), "once entered");
         exec.logClear();
@@ -849,8 +898,11 @@ class StateTreeBindingTest extends StateTreeTestBase {
         linkedAssetStateC.type = StateType.LINKED_ASSET;
         StateTreeEditorOps.setLinkedStateAsset(dataA, linkedAssetStateC, "tree_c");
         if (linkedAssetValue != null) {
-            StateTreeEditorOps.setParametersPropertyOverridden(dataA, linkedAssetStateC,
-                    dataC.rootParameters.entry("TreeCInt32").id(), true);
+            StateTreeEditorOps.setParametersPropertyOverridden(
+                    dataA,
+                    linkedAssetStateC,
+                    dataC.rootParameters.entry("TreeCInt32").id(),
+                    true);
             linkedAssetStateC.parameters.set("TreeCInt32", linkedAssetValue);
         }
         link(dataA, rootA.addChildState("LinkedStateB"), subtreeB);
@@ -858,8 +910,12 @@ class StateTreeBindingTest extends StateTreeTestBase {
     }
 
     /** BD-16's {@code AddStateConditionAndTask}: a condition and a task on {@code state}, both reading a root parameter. */
-    private static void rootParameterConditionAndTask(StateTreeEditorData data, StateTreeEditorState state,
-                                                      String conditionName, String taskName, String parameter) {
+    private static void rootParameterConditionAndTask(
+            StateTreeEditorData data,
+            StateTreeEditorState state,
+            String conditionName,
+            String taskName,
+            String parameter) {
         StateTreeEditorNode<CondPrintValue> condition = state.addEnterCondition(new CondPrintValue(conditionName));
         data.addPropertyBinding(data.rootParametersId, parameter, condition.id, "value");
         StateTreeEditorNode<PrintValue> task = state.addTask(new PrintValue(taskName));
@@ -867,8 +923,12 @@ class StateTreeBindingTest extends StateTreeTestBase {
     }
 
     /** Unreal's {@code AddStateConditionAndTask}: a condition and a task on {@code state}, both reading the global task's value. */
-    private static void conditionAndTask(StateTreeEditorData data, StateTreeEditorNode<PrintValue> globalTask,
-                                         StateTreeEditorState state, String conditionName, String taskName) {
+    private static void conditionAndTask(
+            StateTreeEditorData data,
+            StateTreeEditorNode<PrintValue> globalTask,
+            StateTreeEditorState state,
+            String conditionName,
+            String taskName) {
         StateTreeEditorNode<CondPrintValue> condition = state.addEnterCondition(new CondPrintValue(conditionName));
         data.addPropertyBinding(globalTask, "value", condition, "value");
         StateTreeEditorNode<PrintValue> task = state.addTask(new PrintValue(taskName));
@@ -897,10 +957,18 @@ class StateTreeBindingTest extends StateTreeTestBase {
         assertTrue(exec.isValid());
         assertEquals(StateTreeRunStatus.RUNNING, exec.start());
         assertActive(exec, "Root", "LinkedStateA", "SubtreeA", "LinkedStateB", "SubtreeB");
-        assertLog(exec, exec.expect("RootCondition", "TestCondition10").then("ConditionA", "TestCondition10")
-                .then("ConditionB", "TestCondition10"), "conditions read the global task's data while selecting");
-        assertLog(exec, exec.expect("RootTask", "EnterState10").then("TaskA", "EnterState10")
-                .then("TaskB", "EnterState10"), "tasks read it once entered");
+        assertLog(
+                exec,
+                exec.expect("RootCondition", "TestCondition10")
+                        .then("ConditionA", "TestCondition10")
+                        .then("ConditionB", "TestCondition10"),
+                "conditions read the global task's data while selecting");
+        assertLog(
+                exec,
+                exec.expect("RootTask", "EnterState10")
+                        .then("TaskA", "EnterState10")
+                        .then("TaskB", "EnterState10"),
+                "tasks read it once entered");
         exec.logClear();
         exec.stop();
     }

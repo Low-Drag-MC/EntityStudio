@@ -3,16 +3,15 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabWriter;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
-import org.jetbrains.annotations.Nullable;
-
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Reading and writing a {@code .esprefab} — a document whose whole content is one object tree
@@ -49,8 +48,7 @@ public record PrefabFile(File file) {
     /** Display name: the file name without the extension. */
     public String name() {
         String fileName = file.getName();
-        return fileName.endsWith(EXTENSION)
-                ? fileName.substring(0, fileName.length() - EXTENSION.length()) : fileName;
+        return fileName.endsWith(EXTENSION) ? fileName.substring(0, fileName.length() - EXTENSION.length()) : fileName;
     }
 
     /**
@@ -146,8 +144,7 @@ public record PrefabFile(File file) {
         if (version > VERSION) {
             // written by a newer build: refuse rather than silently loading a tree whose unknown
             // keys we would drop on the next save
-            EntityStudio.LOGGER.error("A prefab is version {} but this build understands {}",
-                    version, VERSION);
+            EntityStudio.LOGGER.error("A prefab is version {} but this build understands {}", version, VERSION);
             return null;
         }
         ESObject root = new PrefabBaker(templates).read(tag.getCompound(ROOT_KEY));
@@ -197,7 +194,7 @@ public record PrefabFile(File file) {
         }
         float unit = root.unitHeight();
         if (unit <= 1.0E-4f || Math.abs(unit - ESObject.AUTHORED_HEIGHT) < 1.0E-4f) {
-            return;   // never measured, or already in blocks
+            return; // never measured, or already in blocks
         }
         scaleDistances(root, ESObject.AUTHORED_HEIGHT / unit);
         root.setUnitHeight(ESObject.AUTHORED_HEIGHT);

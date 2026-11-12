@@ -10,22 +10,21 @@ import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import org.jetbrains.annotations.Nullable;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-
-import java.util.ArrayList;
-import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>F3+B draws the colliders too</b>, in the world, on a real body — and they are the shape and in
@@ -50,7 +49,10 @@ import java.util.List;
  * shape whose outline is hand-written trigonometry — two rings, four sides and four cap arcs — and a
  * box would have left all of it unrun while looking like coverage.
  */
-@LDLRegisterClient(name = "es_collider_outline", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_collider_outline",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class ColliderOutlineScenario implements UIScenario {
 
@@ -73,7 +75,9 @@ public class ColliderOutlineScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "world", "collision").guiScale(2).scenarioTimeoutMs(300_000)
+        options.tags("entitystudio", "world", "collision")
+                .guiScale(2)
+                .scenarioTimeoutMs(300_000)
                 .settleAfterAssertions(false);
     }
 
@@ -82,50 +86,62 @@ public class ColliderOutlineScenario implements UIScenario {
         EsUiTest.restorePlayerOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
-        s.settleMs(1200).step("author a body carrying a capsule collider", ctx ->
-                        ctx.log("prefab " + ctx.put(PREFAB, EsFixtures.createColliderPrefab())))
+        s.settleMs(1200)
+                .step(
+                        "author a body carrying a capsule collider",
+                        ctx -> ctx.log("prefab " + ctx.put(PREFAB, EsFixtures.createColliderPrefab())))
                 .step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         EsUiTest.clearSubjects(s);
         // ⚠️ Spectator and hitboxes off to begin with: the baseline has to be a frame with no
         // outline in it, or "there are green pixels" would be measuring the fox's own colours
-        s.setGameMode(GameType.SPECTATOR)
-                .step("hitboxes off to start", ctx ->
-                        ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false));
+        s.setGameMode(GameType.SPECTATOR).step("hitboxes off to start", ctx -> ctx.mc()
+                .getEntityRenderDispatcher()
+                .setRenderHitBoxes(false));
 
         s.server("spawn the subject and hold it still", sc -> {
-            ResourceLocation prefab = sc.get(PREFAB);
-            var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
-            sc.server().getCommands().performPrefixedCommand(source, "es spawn " + prefab);
-            sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
-        }).timeoutMs(20_000).waitUntil("the entity reaches the client",
-                ctx -> EsUiTest.studioEntity(ctx) != null);
+                    ResourceLocation prefab = sc.get(PREFAB);
+                    var source = sc.player()
+                            .createCommandSourceStack()
+                            .withPermission(4)
+                            .withSuppressedOutput();
+                    sc.server().getCommands().performPrefixedCommand(source, "es spawn " + prefab);
+                    sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
+                })
+                .timeoutMs(20_000)
+                .waitUntil("the entity reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null);
 
-        s.settleMs(400).server("stand the camera in front of it", sc -> {
-            var player = sc.player();
-            Entity subject = null;
-            for (Entity entity : sc.level().getAllEntities()) {
-                if (entity instanceof StudioEntity studio) {
-                    subject = studio;
-                }
-            }
-            if (subject != null) {
-                player.connection.teleport(subject.getX(), subject.getY() + 1.0,
-                        subject.getZ() + 4.0, 180f, 0f);
-            }
-        }).settleMs(800);
+        s.settleMs(400)
+                .server("stand the camera in front of it", sc -> {
+                    var player = sc.player();
+                    Entity subject = null;
+                    for (Entity entity : sc.level().getAllEntities()) {
+                        if (entity instanceof StudioEntity studio) {
+                            subject = studio;
+                        }
+                    }
+                    if (subject != null) {
+                        player.connection.teleport(
+                                subject.getX(), subject.getY() + 1.0, subject.getZ() + 4.0, 180f, 0f);
+                    }
+                })
+                .settleMs(800);
 
         s.group("the client's tree really carries all its shapes", g -> {
             g.check("a capsule, a box and two spheres, one of which hurts", ctx -> {
                 List<ColliderComponent> found = colliders(ctx);
-                ctx.log("colliders on the client = " + found.stream()
-                        .map(c -> c.shape().kind.name() + "/" + c.objectType()).toList());
+                ctx.log("colliders on the client = "
+                        + found.stream()
+                                .map(c -> c.shape().kind.name() + "/" + c.objectType())
+                                .toList());
                 return found.size() == 4
                         && found.stream().anyMatch(c -> c.shape().kind == EsShape.Kind.CAPSULE)
                         && found.stream().anyMatch(c -> c.shape().kind == EsShape.Kind.BOX)
                         && found.stream().anyMatch(c -> c.shape().kind == EsShape.Kind.SPHERE)
-                        && found.stream().filter(c -> CollisionChannels.ATTACK_ID.equals(c.objectType()))
-                                .count() == 1;
+                        && found.stream()
+                                        .filter(c -> CollisionChannels.ATTACK_ID.equals(c.objectType()))
+                                        .count()
+                                == 1;
             });
             // ⚠️ In the world, not merely constructed. A collider whose volume never reached the
             // collision world would draw an outline at the origin and this is what says so.
@@ -153,8 +169,8 @@ public class ColliderOutlineScenario implements UIScenario {
                 ctx.put(OFF, EsUiTest.countPixelsOnScreen(LIVE, 12));
                 ctx.put(AMBER_OFF, EsUiTest.countPixelsOnScreen(ATTACKING, 12));
                 ctx.put(RED_OFF, EsUiTest.countPixelsOnScreen(SWINGING, 12));
-                ctx.log("baseline green = " + ctx.get(OFF) + ", amber = " + ctx.get(AMBER_OFF)
-                        + ", swinging = " + ctx.get(RED_OFF));
+                ctx.log("baseline green = " + ctx.get(OFF) + ", amber = " + ctx.get(AMBER_OFF) + ", swinging = "
+                        + ctx.get(RED_OFF));
             });
             g.screenshot("20_hitboxes_off");
         });
@@ -163,8 +179,9 @@ public class ColliderOutlineScenario implements UIScenario {
         // own, and the drawing goes through RenderLevelStageEvent with the camera offset applied.
         // Neither of those exists in the editor's viewport.
         s.group("F3+B draws the capsule", g -> {
-            g.step("turn hitboxes on, as F3+B does", ctx ->
-                    ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(true));
+            g.step(
+                    "turn hitboxes on, as F3+B does",
+                    ctx -> ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(true));
             g.settleMs(800).check("the outline's colour appears on screen", ctx -> {
                 int on = EsUiTest.countPixelsOnScreen(LIVE, 12);
                 int before = ctx.get(OFF);
@@ -206,9 +223,11 @@ public class ColliderOutlineScenario implements UIScenario {
             });
             g.timeoutMs(10_000).waitUntil("the client has the wall", ctx -> {
                 Wall wall = ctx.get(WALL);
-                return wall != null && wall.at().stream().allMatch(p -> ctx.mc().level.getBlockState(p).is(Blocks.STONE));
+                return wall != null
+                        && wall.at().stream()
+                                .allMatch(p -> ctx.mc().level.getBlockState(p).is(Blocks.STONE));
             });
-            g.settleMs(400).step("let the wall be drawn", ctx -> { });
+            g.settleMs(400).step("let the wall be drawn", ctx -> {});
             g.check("the outlines are still on screen, through it", ctx -> {
                 int through = EsUiTest.countPixelsOnScreen(LIVE, 12);
                 ctx.log("green pixels behind the wall: " + through + " (in the open " + ctx.get(ON) + ")");
@@ -218,7 +237,9 @@ public class ColliderOutlineScenario implements UIScenario {
             g.server("take the wall down", ColliderOutlineScenario::takeDownWall);
             g.timeoutMs(10_000).waitUntil("the client has the wall gone", ctx -> {
                 Wall wall = ctx.get(WALL);
-                return wall == null || wall.at().stream().noneMatch(p -> ctx.mc().level.getBlockState(p).is(Blocks.STONE));
+                return wall == null
+                        || wall.at().stream()
+                                .noneMatch(p -> ctx.mc().level.getBlockState(p).is(Blocks.STONE));
             });
         });
         s.teardownServer("take the wall down, whatever happened above", ColliderOutlineScenario::takeDownWall);
@@ -242,9 +263,13 @@ public class ColliderOutlineScenario implements UIScenario {
                 var subject = EsUiTest.studioEntity(ctx);
                 ctx.require("the subject is on the client", subject != null);
                 var tree = blade.owner().tree();
-                AttackWindow window = Attacks.by(tree).named("Damage").activation(1, 0).authority(false)
+                AttackWindow window = Attacks.by(tree)
+                        .named("Damage")
+                        .activation(1, 0)
+                        .authority(false)
                         .rules(new AttackRules().onlyObjectTypes(CollisionChannels.HURT_ID))
-                        .volume(blade).open();
+                        .volume(blade)
+                        .open();
                 ctx.require("the window opened", window != null);
                 OpenAttackWindows.opened(window);
                 ctx.put(WINDOW, window);
@@ -295,8 +320,7 @@ public class ColliderOutlineScenario implements UIScenario {
         });
     }
 
-    private record Wall(List<BlockPos> at, List<BlockState> was) {
-    }
+    private record Wall(List<BlockPos> at, List<BlockState> was) {}
 
     /** Puts back what the wall stood on. Safe twice — the teardown runs it again whatever happened. */
     private static void takeDownWall(com.lowdragmc.lowdraglib2.uitest.ServerContext sc) {
@@ -313,7 +337,8 @@ public class ColliderOutlineScenario implements UIScenario {
     private static ColliderComponent capsule(TestContext ctx) {
         return colliders(ctx).stream()
                 .filter(c -> c.shape().kind == EsShape.Kind.CAPSULE)
-                .findFirst().orElseThrow();
+                .findFirst()
+                .orElseThrow();
     }
 
     /** The client's collider on that channel, or null — what the window fixture swings. */
@@ -321,7 +346,8 @@ public class ColliderOutlineScenario implements UIScenario {
     private static ColliderComponent channelled(TestContext ctx, String channel) {
         return colliders(ctx).stream()
                 .filter(c -> channel.equals(c.objectType()))
-                .findFirst().orElse(null);
+                .findFirst()
+                .orElse(null);
     }
 
     private static List<ColliderComponent> colliders(TestContext ctx) {

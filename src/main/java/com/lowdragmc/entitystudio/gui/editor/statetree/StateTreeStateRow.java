@@ -1,11 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTree;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeConditionBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTickMarks;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTickMarks;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
@@ -13,7 +14,6 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ConditionEvaluat
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeConditionBase;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
@@ -27,16 +27,15 @@ import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
 
 /**
  * <b>One state's row in the States view</b> — Unreal's {@code SStateTreeViewRow} ({@code ue-editor.md} §3.2): the state's box
@@ -65,10 +64,13 @@ final class StateTreeStateRow extends UIElement {
     private int builtVersion = Integer.MIN_VALUE;
     /** The view settings and the compile the row was made for: either changing makes it again (Unreal's RebuildList). */
     private int builtSettings = Integer.MIN_VALUE;
+
     @Nullable
     private StateTree builtCompiled;
+
     @Nullable
     private Label name;
+
     private boolean renaming;
 
     StateTreeStateRow(StateTreeStatesPanel panel, UUID id) {
@@ -84,24 +86,32 @@ final class StateTreeStateRow extends UIElement {
             l.gapAll(spacing);
         });
         addEventListener(UIEvents.TICK, e -> {
-            if (!renaming && (builtVersion != panel.document().version()
-                    || builtSettings != StateTreeEditorSettings.version()
-                    || builtCompiled != panel.document().compiled())) {
+            if (!renaming
+                    && (builtVersion != panel.document().version()
+                            || builtSettings != StateTreeEditorSettings.version()
+                            || builtCompiled != panel.document().compiled())) {
                 rebuild();
             }
         });
         // a node's chip dragged onto another state's row — onto it only (SStateTreeViewRow.cpp:2280-2352)
-        style(style -> style.overlayTexture(DynamicTexture.of(() -> panel.isNodeDropTarget(id) ? DROP : IGuiTexture.EMPTY)));
-        addEventListener(UIEvents.DRAG_ENTER, e -> {
-            if (panel.acceptsNodeDrop(e, id)) {
-                panel.setNodeDropTarget(id);
-            }
-        }, true);
-        addEventListener(UIEvents.DRAG_LEAVE, e -> {
-            if (e.relatedTarget != this && !isAncestorOf(e.relatedTarget)) {
-                panel.clearNodeDropTarget(id);
-            }
-        }, true);
+        style(style ->
+                style.overlayTexture(DynamicTexture.of(() -> panel.isNodeDropTarget(id) ? DROP : IGuiTexture.EMPTY)));
+        addEventListener(
+                UIEvents.DRAG_ENTER,
+                e -> {
+                    if (panel.acceptsNodeDrop(e, id)) {
+                        panel.setNodeDropTarget(id);
+                    }
+                },
+                true);
+        addEventListener(
+                UIEvents.DRAG_LEAVE,
+                e -> {
+                    if (e.relatedTarget != this && !isAncestorOf(e.relatedTarget)) {
+                        panel.clearNodeDropTarget(id);
+                    }
+                },
+                true);
         addEventListener(UIEvents.DRAG_PERFORM, e -> {
             if (panel.acceptsNodeDrop(e, id)) {
                 panel.dropNode(e, id);
@@ -135,7 +145,8 @@ final class StateTreeStateRow extends UIElement {
             return;
         }
         StateTreeEditorData data = panel.document().data();
-        // the transitions go under the box when the pane is too narrow for both, as the tasks line wraps — not cut off at the
+        // the transitions go under the box when the pane is too narrow for both, as the tasks line wraps — not cut off
+        // at the
         // pane's edge
         UIElement first = new UIElement().layout(l -> {
             l.flexDirection(FlexDirection.ROW);
@@ -184,20 +195,24 @@ final class StateTreeStateRow extends UIElement {
         int rgb = data.colorOf(state);
         int fill = 0xFF000000 | (top ? darken(rgb) : rgb);
         float height = StateTreeEditorSettings.stateHeight();
-        UIElement box = new UIElement().layout(l -> {
-            l.flexDirection(FlexDirection.ROW);
-            l.alignItems(AlignItems.CENTER);
-            l.height(height);
-            l.paddingHorizontal(3);
-            l.gapAll(2);
-        }).style(style -> style.backgroundTexture(new ColorRectTexture(state.enabled ? fill : 0xFF404040)));
+        UIElement box = new UIElement()
+                .layout(l -> {
+                    l.flexDirection(FlexDirection.ROW);
+                    l.alignItems(AlignItems.CENTER);
+                    l.height(height);
+                    l.paddingHorizontal(3);
+                    l.gapAll(2);
+                })
+                .style(style -> style.backgroundTexture(new ColorRectTexture(state.enabled ? fill : 0xFF404040)));
         StateTreeDebugSource debug = panel.host().debugSource();
         if (debug != null) {
             UUID stateId = state.id;
             box.setId("es_st_row_box_" + stateId);
             box.style(style -> style.overlayTexture((graphics, mouseX, mouseY, x, y, w, h, partialTicks) -> {
-                // Unreal's ring round an active state's box (SStateTreeViewRow.cpp:135-141, 1318-1333) — within the box, as
-                // Unreal's border is, and a pixel: drawn out past it, it ran into the rings of the lines above and below
+                // Unreal's ring round an active state's box (SStateTreeViewRow.cpp:135-141, 1318-1333) — within the
+                // box, as
+                // Unreal's border is, and a pixel: drawn out past it, it ran into the rings of the lines above and
+                // below
                 if (debug.isStateActive(stateId)) {
                     DrawerHelper.drawBorder(graphics, x, y, w, h, StateTreeDebugSource.ACTIVE, 1);
                 }
@@ -209,10 +224,12 @@ final class StateTreeStateRow extends UIElement {
         }
         if (top) {
             // Unreal's subtree marker: a light bar at the front of a top state's box
-            box.addChild(new UIElement().layout(l -> {
-                l.width(2);
-                l.heightPercent(100);
-            }).style(style -> style.backgroundTexture(new ColorRectTexture(0x40FFFFFF))));
+            box.addChild(new UIElement()
+                    .layout(l -> {
+                        l.width(2);
+                        l.heightPercent(100);
+                    })
+                    .style(style -> style.backgroundTexture(new ColorRectTexture(0x40FFFFFF))));
         }
         if (!state.enterConditions.isEmpty()) {
             box.addChild(glyph("◆", 0xFFEFD964, "es.state_tree.editor.row.enter_conditions.tips"));
@@ -227,8 +244,8 @@ final class StateTreeStateRow extends UIElement {
         // as wide as it is, up to NAME_WIDTH — past it clipped, rolling on hover
         name = StateTreeWidgets.capped(new Label(), NAME_WIDTH);
         name.setText(StateTreeTexts.stateName(state));
-        name.textStyle(style -> style.textColor(state.enabled ? 0xFFFFFFFF : 0xFF909090)
-                .textAlignVertical(Vertical.CENTER));
+        name.textStyle(style ->
+                style.textColor(state.enabled ? 0xFFFFFFFF : 0xFF909090).textAlignVertical(Vertical.CENTER));
         name.layout(l -> l.heightPercent(100));
         name.style(style -> style.tooltips(Component.translatable(StateTreeTexts.enumKey(state.type) + ".tips")));
         box.addChild(name);
@@ -238,15 +255,16 @@ final class StateTreeStateRow extends UIElement {
             box.addChild(described);
         }
         if (StateTreeEditorSettings.showsNode(StateTreeEditorSettings.FLAG)) {
-            Label mark = tickMark(StateTreeEditorTickMarks.stateMark(panel.document().compiled(), state.id));
+            Label mark =
+                    tickMark(StateTreeEditorTickMarks.stateMark(panel.document().compiled(), state.id));
             if (mark != null) {
                 mark.setId("es_st_row_tick_" + state.id);
                 box.addChild(mark);
             }
         }
         if (state.type == StateType.LINKED || state.type == StateType.LINKED_ASSET) {
-            Label linked = StateTreeWidgets.capped(glyph("↪ " + StateTreeTexts.linkedName(state), 0xFFE0E0E0, null),
-                    NAME_WIDTH);
+            Label linked = StateTreeWidgets.capped(
+                    glyph("↪ " + StateTreeTexts.linkedName(state), 0xFFE0E0E0, null), NAME_WIDTH);
             linked.setId("es_st_row_linked_" + state.id);
             box.addChild(linked);
         }
@@ -259,15 +277,16 @@ final class StateTreeStateRow extends UIElement {
      */
     @Nullable
     private static Label tickMark(StateTreeEditorTickMarks.StateMark mark) {
-        String tips = switch (mark) {
-            case NONE -> null;
-            case CUSTOM_TICK_RATE -> "es.state_tree.editor.row.tick.custom_tick_rate";
-            case TICKING_TASK -> "es.state_tree.editor.row.tick.ticking_task";
-            case TASK_TICKING_ON_EVENTS -> "es.state_tree.editor.row.tick.task_ticking_on_events";
-            case TRANSITION_TASK -> "es.state_tree.editor.row.tick.transition_task";
-            case TICKING_TRANSITION -> "es.state_tree.editor.row.tick.ticking_transition";
-            case EVENT_TRANSITION -> "es.state_tree.editor.row.tick.event_transition";
-        };
+        String tips =
+                switch (mark) {
+                    case NONE -> null;
+                    case CUSTOM_TICK_RATE -> "es.state_tree.editor.row.tick.custom_tick_rate";
+                    case TICKING_TASK -> "es.state_tree.editor.row.tick.ticking_task";
+                    case TASK_TICKING_ON_EVENTS -> "es.state_tree.editor.row.tick.task_ticking_on_events";
+                    case TRANSITION_TASK -> "es.state_tree.editor.row.tick.transition_task";
+                    case TICKING_TRANSITION -> "es.state_tree.editor.row.tick.ticking_transition";
+                    case EVENT_TRANSITION -> "es.state_tree.editor.row.tick.event_transition";
+                };
         if (tips == null) {
             return null;
         }
@@ -276,6 +295,7 @@ final class StateTreeStateRow extends UIElement {
 
     /** Unreal's {@code StateTreeEditor.Flags.Tick} and {@code .TickOnEvent} icons. */
     static final String TICK = "⟳";
+
     static final String TICK_ON_EVENT = "⟳⚡";
 
     /** Unreal's selection icon ({@code StateTreeEditorStyle.cpp:125-163}), its "converted" tooltip on a childless state. */
@@ -285,7 +305,8 @@ final class StateTreeStateRow extends UIElement {
         Label label = glyph(selectionGlyphText(state), 0xFFFFFFFF, null);
         Component tips = Component.translatable(StateTreeTexts.enumKey(behavior) + ".tips");
         if (converted) {
-            tips = Component.translatable("es.state_tree.editor.row.selection.converted",
+            tips = Component.translatable(
+                    "es.state_tree.editor.row.selection.converted",
                     Component.translatable(StateTreeTexts.enumKey(behavior)));
         }
         Component finalTips = tips;
@@ -307,10 +328,11 @@ final class StateTreeStateRow extends UIElement {
     /** A behaviour that selects children, on a state that has none to select (or is linked): it enters the state itself. */
     private static boolean convertsToEnter(StateTreeEditorState state) {
         SelectionBehavior behavior = state.selectionBehavior;
-        boolean selectsChildren = behavior != SelectionBehavior.NONE && behavior != SelectionBehavior.TRY_ENTER_STATE
+        boolean selectsChildren = behavior != SelectionBehavior.NONE
+                && behavior != SelectionBehavior.TRY_ENTER_STATE
                 && behavior != SelectionBehavior.TRY_FOLLOW_TRANSITIONS;
-        return selectsChildren && (state.children.isEmpty() || state.type == StateType.LINKED
-                || state.type == StateType.LINKED_ASSET);
+        return selectsChildren
+                && (state.children.isEmpty() || state.type == StateType.LINKED || state.type == StateType.LINKED_ASSET);
     }
 
     /**
@@ -322,7 +344,8 @@ final class StateTreeStateRow extends UIElement {
         if ((state.type == StateType.LINKED || state.type == StateType.LINKED_ASSET) && !state.children.isEmpty()) {
             return Component.translatable("es.state_tree.editor.row.warning.linked_children");
         }
-        if (!state.considerations.isEmpty() && (state.parent() == null || !usesUtility(state.parent().selectionBehavior))) {
+        if (!state.considerations.isEmpty()
+                && (state.parent() == null || !usesUtility(state.parent().selectionBehavior))) {
             return Component.translatable("es.state_tree.editor.row.warning.considerations");
         }
         return null;
@@ -348,12 +371,18 @@ final class StateTreeStateRow extends UIElement {
             l.alignItems(AlignItems.CENTER);
             l.gapAll(4);
         });
-        int[] groups = {TransitionTrigger.ON_STATE_COMPLETED, TransitionTrigger.ON_STATE_SUCCEEDED,
-                TransitionTrigger.ON_STATE_FAILED, TransitionTrigger.ON_TICK | TransitionTrigger.ON_EVENT
-                | TransitionTrigger.ON_DELEGATE};
+        int[] groups = {
+            TransitionTrigger.ON_STATE_COMPLETED,
+            TransitionTrigger.ON_STATE_SUCCEEDED,
+            TransitionTrigger.ON_STATE_FAILED,
+            TransitionTrigger.ON_TICK | TransitionTrigger.ON_EVENT | TransitionTrigger.ON_DELEGATE
+        };
         String[] prefixes = {"", "✓", "✗", "⚡"};
-        boolean leaf = state.children.isEmpty() && state.parent() != null
-                && (state.type == StateType.STATE || state.type == StateType.LINKED || state.type == StateType.LINKED_ASSET);
+        boolean leaf = state.children.isEmpty()
+                && state.parent() != null
+                && (state.type == StateType.STATE
+                        || state.type == StateType.LINKED
+                        || state.type == StateType.LINKED_ASSET);
         int enabledTriggers = 0;
         for (StateTreeEditorTransition transition : state.transitions) {
             if (transition.transitionEnabled) {
@@ -370,25 +399,30 @@ final class StateTreeStateRow extends UIElement {
                 }
                 boolean matches = completion ? transition.trigger == group : (transition.trigger & group) != 0;
                 if (matches) {
-                    MutableComponent target = StateTreeTexts.target(data, transition.state).copy();
+                    MutableComponent target =
+                            StateTreeTexts.target(data, transition.state).copy();
                     if (transition.reactivateTargetState
                             == com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ReactivateRule.FORCE_CHANGED) {
                         target.append(Component.translatable("es.state_tree.editor.transition.reactivate")
                                 .withStyle(ChatFormatting.GRAY));
                     }
                     // Unreal's tooltip: the state's path, then the sentence (SStateTreeViewRow.cpp:1844-1851)
-                    Component tooltip = Component.literal(state.path() + ": ").append(StateTreeTexts.transition(data,
-                            transition));
+                    Component tooltip =
+                            Component.literal(state.path() + ": ").append(StateTreeTexts.transition(data, transition));
                     Chip chip = new Chip(id, transition.id, true, false, target, 0, tooltip);
                     debugMarks(chip, transition.id, false);
                     chips.add(chip);
                 }
             }
-            if (chips.isEmpty() && completion && leaf
+            if (chips.isEmpty()
+                    && completion
+                    && leaf
                     && ((enabledTriggers ^ TransitionTrigger.ON_STATE_COMPLETED) == group)) {
                 Label implicit = new Label();
-                implicit.setText(Component.translatable(StateTreeEditorOps.parentHandles(state, group)
-                        ? "es.state_tree.editor.target.parent" : "es.state_tree.editor.target.root")
+                implicit.setText(Component.translatable(
+                                StateTreeEditorOps.parentHandles(state, group)
+                                        ? "es.state_tree.editor.target.parent"
+                                        : "es.state_tree.editor.target.root")
                         .withStyle(ChatFormatting.ITALIC, ChatFormatting.GRAY));
                 implicit.textStyle(style -> style.adaptiveWidth(true));
                 chips.add(implicit);
@@ -405,8 +439,8 @@ final class StateTreeStateRow extends UIElement {
             Label prefix = new Label();
             prefix.setText(Component.literal(prefixes[g].isEmpty() ? "→ " : prefixes[g] + "→ "));
             prefix.textStyle(style -> style.textColor(TRANSITION).adaptiveWidth(true));
-            prefix.style(style -> style.tooltips(Component.translatable(StateTreeTexts.triggerKey(
-                    completion ? group : TransitionTrigger.ON_TICK))));
+            prefix.style(style -> style.tooltips(
+                    Component.translatable(StateTreeTexts.triggerKey(completion ? group : TransitionTrigger.ON_TICK))));
             groupRow.addChild(prefix);
             for (int i = 0; i < chips.size(); i++) {
                 if (i > 0) {
@@ -434,11 +468,13 @@ final class StateTreeStateRow extends UIElement {
         float height = StateTreeEditorSettings.nodeHeight();
         if (state.hasRequiredEventToEnter) {
             String tag = state.requiredEventToEnter.tag.isValid() ? state.requiredEventToEnter.tag.name() : "";
-            String payload = state.requiredEventToEnter.payloadStruct == null ? ""
+            String payload = state.requiredEventToEnter.payloadStruct == null
+                    ? ""
                     : state.requiredEventToEnter.payloadStruct.getSimpleName();
             Label event = new Label();
             event.setText(Component.translatable("es.state_tree.editor.row.required_event", tag, payload));
-            event.textStyle(style -> style.adaptiveWidth(true).textColor(0xFFE0E0E0).textAlignVertical(Vertical.CENTER));
+            event.textStyle(
+                    style -> style.adaptiveWidth(true).textColor(0xFFE0E0E0).textAlignVertical(Vertical.CENTER));
             event.layout(l -> {
                 l.paddingHorizontal(3);
                 l.height(height);
@@ -453,23 +489,29 @@ final class StateTreeStateRow extends UIElement {
             if (node == null) {
                 continue;
             }
-            // the operand and brackets around the chip, the chip the icon and description (SStateTreeViewRow.cpp:1636-1722)
+            // the operand and brackets around the chip, the chip the icon and description
+            // (SStateTreeViewRow.cpp:1636-1722)
             int[] parens = StateTreeEditorOps.parentheses(conditions, i);
             UIElement item = new UIElement().layout(l -> {
                 l.flexDirection(FlexDirection.ROW);
                 l.alignItems(AlignItems.CENTER);
                 l.height(height);
             });
-            item.addChild(plain(Component.translatable(i == 0 ? "es.state_tree.editor.operand.if"
-                    : StateTreeTexts.enumKey(node.expressionOperand)).withStyle(ChatFormatting.GRAY).append(" ")
+            item.addChild(plain(Component.translatable(
+                            i == 0 ? "es.state_tree.editor.operand.if" : StateTreeTexts.enumKey(node.expressionOperand))
+                    .withStyle(ChatFormatting.GRAY)
+                    .append(" ")
                     .append(Component.literal("(".repeat(parens[0])).withStyle(ChatFormatting.WHITE))));
             MutableComponent text = Component.empty();
             appendIcon(text, node);
             text.append(StateTreeTexts.nodeTitle(data, node));
             if (node.getNode() instanceof StateTreeConditionBase condition
                     && condition.evaluationMode != ConditionEvaluationMode.EVALUATED) {
-                text.append(Component.literal(condition.evaluationMode == ConditionEvaluationMode.FORCED_TRUE
-                        ? " [TRUE]" : " [FALSE]").withStyle(ChatFormatting.GOLD));
+                text.append(Component.literal(
+                                condition.evaluationMode == ConditionEvaluationMode.FORCED_TRUE
+                                        ? " [TRUE]"
+                                        : " [FALSE]")
+                        .withStyle(ChatFormatting.GOLD));
             }
             withId(text, node.id);
             Chip chip = new Chip(id, node.id, false, true, text, CHIP, plainTooltip(text));
@@ -500,7 +542,8 @@ final class StateTreeStateRow extends UIElement {
             if (node == null) {
                 continue;
             }
-            boolean enabled = state.enabled && (!(node.getNode() instanceof StateTreeTaskBase task) || task.taskEnabled);
+            boolean enabled =
+                    state.enabled && (!(node.getNode() instanceof StateTreeTaskBase task) || task.taskEnabled);
             MutableComponent text = Component.empty();
             appendIcon(text, node);
             text.append(StateTreeTexts.nodeTitle(data, node));
@@ -532,12 +575,14 @@ final class StateTreeStateRow extends UIElement {
         chip.style(style -> style.overlayTexture((graphics, mouseX, mouseY, x, y, width, height, partialTicks) -> {
             if (task) {
                 StateTreeRunStatus status = debug.taskStatus(element);
-                int colour = status == null ? 0 : switch (status) {
-                    case RUNNING -> StateTreeDebugSource.YELLOW;
-                    case SUCCEEDED -> StateTreeDebugSource.GREEN;
-                    case FAILED -> StateTreeDebugSource.RED;
-                    default -> 0xFF909090;
-                };
+                int colour = status == null
+                        ? 0
+                        : switch (status) {
+                            case RUNNING -> StateTreeDebugSource.YELLOW;
+                            case SUCCEEDED -> StateTreeDebugSource.GREEN;
+                            case FAILED -> StateTreeDebugSource.RED;
+                            default -> 0xFF909090;
+                        };
                 if (colour != 0) {
                     DrawerHelper.drawBorder(graphics, x, y, width, height, colour, 1);
                     DrawerHelper.drawSolidRect(graphics, x, y, 2, height, colour);
@@ -563,8 +608,8 @@ final class StateTreeStateRow extends UIElement {
             long ticks = debug.ticksInState(state);
             return ticks < 0 ? Component.empty() : Component.literal(StateTreeDebugSource.inState(ticks));
         }));
-        label.textStyle(style -> style.adaptiveWidth(true).textColor(StateTreeDebugSource.ACTIVE)
-                .textAlignVertical(Vertical.CENTER));
+        label.textStyle(style ->
+                style.adaptiveWidth(true).textColor(StateTreeDebugSource.ACTIVE).textAlignVertical(Vertical.CENTER));
         return label;
     }
 
@@ -601,8 +646,14 @@ final class StateTreeStateRow extends UIElement {
         final boolean transition;
         private boolean pressed;
 
-        Chip(UUID stateId, UUID itemId, boolean transition, boolean draggable, Component text, int background,
-             Component tooltip) {
+        Chip(
+                UUID stateId,
+                UUID itemId,
+                boolean transition,
+                boolean draggable,
+                Component text,
+                int background,
+                Component tooltip) {
             this.stateId = stateId;
             this.itemId = itemId;
             this.transition = transition;
@@ -610,7 +661,8 @@ final class StateTreeStateRow extends UIElement {
             setText(text);
             // as wide as its words, up to CHIP_WIDTH — a long description past it clipped, rolling on hover
             StateTreeWidgets.capped(this, CHIP_WIDTH);
-            textStyle(style -> style.textColor(transition ? TRANSITION : 0xFFE0E0E0).textAlignVertical(Vertical.CENTER));
+            textStyle(style ->
+                    style.textColor(transition ? TRANSITION : 0xFFE0E0E0).textAlignVertical(Vertical.CENTER));
             if (background != 0) {
                 layout(l -> l.paddingHorizontal(3));
                 style(style -> style.backgroundTexture(new ColorRectTexture(background)));
@@ -624,13 +676,16 @@ final class StateTreeStateRow extends UIElement {
                 }
             });
             addEventListener(UIEvents.MOUSE_UP, e -> pressed = false);
-            addEventListener(UIEvents.MOUSE_LEAVE, e -> {
-                // leaving the pressed chip with the button held begins the drag (as TreeList's rows do)
-                if (pressed && isMouseDown(0)) {
-                    panel.startNodeDrag(this, e.isCtrlDown());
-                }
-                pressed = false;
-            }, true);
+            addEventListener(
+                    UIEvents.MOUSE_LEAVE,
+                    e -> {
+                        // leaving the pressed chip with the button held begins the drag (as TreeList's rows do)
+                        if (pressed && isMouseDown(0)) {
+                            panel.startNodeDrag(this, e.isCtrlDown());
+                        }
+                        pressed = false;
+                    },
+                    true);
             addEventListener(UIEvents.DRAG_END, e -> panel.clearNodeDropTarget(null), true);
             addEventListener(UIEvents.CLICK, e -> {
                 if (e.button != 0) {
@@ -676,7 +731,8 @@ final class StateTreeStateRow extends UIElement {
             l.width(RENAME_WIDTH);
             l.heightPercent(100);
         });
-        // the field sits in the name, emptied while it is typed in: the name keeps the field's room, so the field does not
+        // the field sits in the name, emptied while it is typed in: the name keeps the field's room, so the field does
+        // not
         // cover the marks after it (rebuilt as the rename ends)
         label.layout(l -> l.minWidth(RENAME_WIDTH));
         boolean[] cancelled = new boolean[1];

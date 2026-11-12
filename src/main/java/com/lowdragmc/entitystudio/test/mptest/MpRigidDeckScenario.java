@@ -35,7 +35,10 @@ import org.joml.Vector3d;
  * MineBox3D's base, and the same two-ends behaviour as on a boat — the claim compared on the deck, so no correction;
  * the watcher drawing the rider on the deck's replica as it has the replica; a jump on the deck uncorrected.
  */
-@LDLRegister(name = "es_mp_rigid_deck", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_rigid_deck",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpRigidDeckScenario implements MPScenario {
 
@@ -56,8 +59,7 @@ public class MpRigidDeckScenario implements MPScenario {
     @Override
     public void define(MPScenarioBuilder s) {
         s.server("author the fixture prefabs on the server", sc -> EsMpFixtures.install());
-        s.allClients("author them on each client too", b -> b
-                .step("write", ctx -> EsMpFixtures.install()));
+        s.allClients("author them on each client too", b -> b.step("write", ctx -> EsMpFixtures.install()));
         s.server("stand the driver, the watcher to the north", sc -> EsMpStage.stand(sc, 0, -7, 0f));
         s.serverSettle(20);
 
@@ -65,8 +67,10 @@ public class MpRigidDeckScenario implements MPScenario {
             ServerLevel level = sc.server().overworld();
             LevelPhysics physics = LevelPhysics.of(level);
             sc.check("MineBox3D runs on the server", physics != null);
-            Body body = physics.createBody(new BodyDef().type(BodyType.KINEMATIC)
-                    .position(EsMpStage.X, EsMpStage.Y + 0.25, EsMpStage.Z).name("es_deck"));
+            Body body = physics.createBody(new BodyDef()
+                    .type(BodyType.KINEMATIC)
+                    .position(EsMpStage.X, EsMpStage.Y + 0.25, EsMpStage.Z)
+                    .name("es_deck"));
             body.createShape(new ShapeDef(), Geometry.Box.of(2.0f, 0.25f, 2.0f));
             LevelBodies.setSynced(body, true);
             deck = body;
@@ -86,16 +90,20 @@ public class MpRigidDeckScenario implements MPScenario {
             sc.check("and MineBox3D keeps its base all the same", EntityBases.baseOf(driver) == deck);
         });
         s.fetch(DECK_ID, "the deck's network number", Integer.class, sc -> SyncedBodies.networkId(deck));
-        s.client(EsMpStage.DRIVER, "the driver predicts, standing on the deck", b -> b
-                .step("hands off", EsMpClient::release)
+        s.client(EsMpStage.DRIVER, "the driver predicts, standing on the deck", b -> b.step(
+                        "hands off", EsMpClient::release)
                 .timeoutMs(20_000)
                 .waitUntil("its copy is the one predicting, on the deck", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
-                    return mover != null && mover.role() == MovementRole.AUTONOMOUS && onDeck(mover)
+                    return mover != null
+                            && mover.role() == MovementRole.AUTONOMOUS
+                            && onDeck(mover)
                             && mover.state().movementBaseKey() == ctx.<Integer>get(DECK_ID);
                 })
                 .settleMs(500)
-                .step("note its corrections", ctx -> ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied())));
+                .step(
+                        "note its corrections",
+                        ctx -> ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied())));
 
         s.server("sail at three blocks a second", sc -> deck.setLinearVelocity(3, 0, 0));
         moving(s, "sailing straight");
@@ -106,9 +114,10 @@ public class MpRigidDeckScenario implements MPScenario {
             deck.setAngularVelocity(0, 0, 0);
             deck.setLinearVelocity(0.6f, 0, 0);
         });
-        s.client(EsMpStage.DRIVER, "a jump on the moving deck", b -> b
-                .settleMs(1000)
-                .step("note the corrections", ctx -> ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied()))
+        s.client(EsMpStage.DRIVER, "a jump on the moving deck", b -> b.settleMs(1000)
+                .step(
+                        "note the corrections",
+                        ctx -> ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied()))
                 .step("press space", EsMpClient::holdJump)
                 .settleMs(100)
                 .step("let go", EsMpClient::release)
@@ -116,7 +125,8 @@ public class MpRigidDeckScenario implements MPScenario {
                 .timeoutMs(5_000)
                 .waitUntil("down on the deck again", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
-                    return mover instanceof CharacterMovementComponent character && character.isGrounded()
+                    return mover instanceof CharacterMovementComponent character
+                            && character.isGrounded()
                             && onDeck(mover);
                 })
                 .settleMs(300)
@@ -150,8 +160,7 @@ public class MpRigidDeckScenario implements MPScenario {
 
     /** Three seconds of the deck going: not corrected, still on it, and drawn on it where the watcher has it. */
     private void moving(MPScenarioBuilder s, String what) {
-        s.client(EsMpStage.WATCHER, what + ": where the driver stands on the deck", b -> b
-                .timeoutMs(10_000)
+        s.client(EsMpStage.WATCHER, what + ": where the driver stands on the deck", b -> b.timeoutMs(10_000)
                 .waitUntil("the watcher has both", ctx -> deckOffset(ctx) != null)
                 .settleMs(1000)
                 .step("note it", ctx -> ctx.put(ON_DECK, deckOffset(ctx))));
@@ -165,8 +174,7 @@ public class MpRigidDeckScenario implements MPScenario {
                 });
             }
         });
-        s.client(EsMpStage.DRIVER, what + ": the driver", b -> b
-                .check("is still on the deck", ctx -> {
+        s.client(EsMpStage.DRIVER, what + ": the driver", b -> b.check("is still on the deck", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     return onDeck(mover) && mover.state().movementBaseKey() == ctx.<Integer>get(DECK_ID);
                 })

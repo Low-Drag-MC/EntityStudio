@@ -1,24 +1,23 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
 import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The mover's tag API</b> — Unreal's {@code UMoverComponent} tag functions and events (R10): what
@@ -63,14 +62,20 @@ class MoverGameplayTagsTest {
         List<String> heard = new ArrayList<>();
         mover.addGameplayTagListener(new MovementComponent.GameplayTagListener() {
             @Override
-            public void onGameplayTagAdded(MovementComponent m, GameplayTag tag,
-                                           MovementComponent.MoverEventContext context, boolean external) {
+            public void onGameplayTagAdded(
+                    MovementComponent m,
+                    GameplayTag tag,
+                    MovementComponent.MoverEventContext context,
+                    boolean external) {
                 heard.add("+" + tag.name() + (external ? " ext" : "") + (context.causedByRollback() ? " rb" : ""));
             }
 
             @Override
-            public void onGameplayTagRemoved(MovementComponent m, GameplayTag tag,
-                                             MovementComponent.MoverEventContext context, boolean external) {
+            public void onGameplayTagRemoved(
+                    MovementComponent m,
+                    GameplayTag tag,
+                    MovementComponent.MoverEventContext context,
+                    boolean external) {
                 heard.add("-" + tag.name() + (external ? " ext" : "") + (context.causedByRollback() ? " rb" : ""));
             }
         });
@@ -105,8 +110,13 @@ class MoverGameplayTagsTest {
         mover.solve(tick(), FLOOR);
         mover.dispatchTagChanges();
 
-        assertEquals(List.of("-mover.is_on_ground", "+mover.is_in_air", "+mover.is_falling",
-                "+mover.skip_vertical_anim_root_motion"), heard);
+        assertEquals(
+                List.of(
+                        "-mover.is_on_ground",
+                        "+mover.is_in_air",
+                        "+mover.is_falling",
+                        "+mover.skip_vertical_anim_root_motion"),
+                heard);
     }
 
     /** Nothing changes, nothing is said. */
@@ -130,10 +140,10 @@ class MoverGameplayTagsTest {
         List<String> heard = listen(mover);
 
         mover.addGameplayTag(DASH);
-        mover.addGameplayTag(DASH);   // not counted
-        mover.addGameplayTag(MoverTags.IS_ON_GROUND);   // walking already gives it
+        mover.addGameplayTag(DASH); // not counted
+        mover.addGameplayTag(MoverTags.IS_ON_GROUND); // walking already gives it
         mover.removeGameplayTag(DASH);
-        mover.removeGameplayTag(MoverTags.IS_ON_GROUND);   // and still gives it
+        mover.removeGameplayTag(MoverTags.IS_ON_GROUND); // and still gives it
 
         assertEquals(List.of("+test.dash ext", "-test.dash ext"), heard);
     }
@@ -163,8 +173,7 @@ class MoverGameplayTagsTest {
         heard.clear();
         mover.state().modeId = MovementModes.FALLING;
         mover.dispatchTagChanges();
-        assertTrue(heard.contains("-mover.is_on_ground") && heard.contains("+mover.is_falling"),
-                "heard " + heard);
+        assertTrue(heard.contains("-mover.is_on_ground") && heard.contains("+mover.is_falling"), "heard " + heard);
     }
 
     /**
@@ -202,16 +211,22 @@ class MoverGameplayTagsTest {
         List<String> heard = new ArrayList<>();
         MovementComponent.GameplayTagListener leaving = new MovementComponent.GameplayTagListener() {
             @Override
-            public void onGameplayTagAdded(MovementComponent m, GameplayTag tag,
-                                           MovementComponent.MoverEventContext context, boolean external) {
+            public void onGameplayTagAdded(
+                    MovementComponent m,
+                    GameplayTag tag,
+                    MovementComponent.MoverEventContext context,
+                    boolean external) {
                 m.removeGameplayTagListener(this);
             }
         };
         mover.addGameplayTagListener(leaving);
         mover.addGameplayTagListener(new MovementComponent.GameplayTagListener() {
             @Override
-            public void onGameplayTagAdded(MovementComponent m, GameplayTag tag,
-                                           MovementComponent.MoverEventContext context, boolean external) {
+            public void onGameplayTagAdded(
+                    MovementComponent m,
+                    GameplayTag tag,
+                    MovementComponent.MoverEventContext context,
+                    boolean external) {
                 heard.add(tag.name());
             }
         });
@@ -234,8 +249,11 @@ class MoverGameplayTagsTest {
         List<String> heard = listen(mover);
         mover.addGameplayTagListener(new MovementComponent.GameplayTagListener() {
             @Override
-            public void onGameplayTagRemoved(MovementComponent m, GameplayTag tag,
-                                             MovementComponent.MoverEventContext context, boolean external) {
+            public void onGameplayTagRemoved(
+                    MovementComponent m,
+                    GameplayTag tag,
+                    MovementComponent.MoverEventContext context,
+                    boolean external) {
                 if (!external && tag == MoverTags.IS_ON_GROUND) {
                     m.addGameplayTag(MoverTags.IS_ON_GROUND);
                 }
@@ -247,8 +265,15 @@ class MoverGameplayTagsTest {
         mover.dispatchTagChanges();
         mover.removeGameplayTag(MoverTags.IS_ON_GROUND);
 
-        assertEquals(List.of("-mover.is_on_ground", "+mover.is_on_ground ext", "+mover.is_in_air",
-                "+mover.is_falling", "+mover.skip_vertical_anim_root_motion", "-mover.is_on_ground ext"), heard);
+        assertEquals(
+                List.of(
+                        "-mover.is_on_ground",
+                        "+mover.is_on_ground ext",
+                        "+mover.is_in_air",
+                        "+mover.is_falling",
+                        "+mover.skip_vertical_anim_root_motion",
+                        "-mover.is_on_ground ext"),
+                heard);
     }
 
     /**
@@ -260,7 +285,8 @@ class MoverGameplayTagsTest {
         CharacterMovementComponent mover = standing();
         CharacterMovementComponent control = standing();
         for (CharacterMovementComponent body : List.of(mover, control)) {
-            assertTrue(body.scheduleLayeredMove(LinearVelocityMove.impulse(0f, 6f, 0f).tagged(DASH)));
+            assertTrue(body.scheduleLayeredMove(
+                    LinearVelocityMove.impulse(0f, 6f, 0f).tagged(DASH)));
         }
         assertTrue(mover.hasFeaturesWithTag(DASH, true), "waiting for its frame, it is found");
 
@@ -320,8 +346,11 @@ class MoverGameplayTagsTest {
     void aRunningFeatureIsGoneTheMomentItIsCancelled() {
         CharacterMovementComponent mover = standing();
         mover.queueModifier(ScaledSpeedModifier.of(0.5f, -1f).tagged(DASH));
-        mover.queueLayeredMove(LinearVelocityMove.push(new org.joml.Vector3f(1f, 0f, 0f), -1f,
-                com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.ADDITIVE_VELOCITY).tagged(DASH));
+        mover.queueLayeredMove(LinearVelocityMove.push(
+                        new org.joml.Vector3f(1f, 0f, 0f),
+                        -1f,
+                        com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.ADDITIVE_VELOCITY)
+                .tagged(DASH));
         mover.solve(tick(), FLOOR);
         assertTrue(mover.hasGameplayTag(DASH, true), "both running, so the body holds the tag");
 

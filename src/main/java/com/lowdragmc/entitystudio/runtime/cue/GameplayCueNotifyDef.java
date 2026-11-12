@@ -3,9 +3,8 @@ package com.lowdragmc.entitystudio.runtime.cue;
 import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A cue notify asset</b> — {@code .es_gameplay_cue.nbt}: the tag it answers and what it plays, as Unreal's two
@@ -23,9 +22,16 @@ import java.util.List;
  * @param recurring   {@link Style#LOOPING}: what each execution plays while it is on — {@code RecurringEffects}
  * @param removal     {@link Style#LOOPING}: what plays once as it comes off — {@code RemovalEffects}
  */
-public record GameplayCueNotifyDef(GameplayTag cueTag, Style style, boolean isOverride, CueEffects burst,
-                                   CueEffects application, CueEffects looping, CueEffects recurring,
-                                   CueEffects removal) implements GameplayCueNotify {
+public record GameplayCueNotifyDef(
+        GameplayTag cueTag,
+        Style style,
+        boolean isOverride,
+        CueEffects burst,
+        CueEffects application,
+        CueEffects looping,
+        CueEffects recurring,
+        CueEffects removal)
+        implements GameplayCueNotify {
 
     /** Unreal's two data-only notifies. */
     public enum Style {
@@ -107,7 +113,7 @@ public record GameplayCueNotifyDef(GameplayTag cueTag, Style style, boolean isOv
                 }
                 case EXECUTED -> {
                     recurring.burst(target, parameters);
-                    return !active;   // an execution of a cue that is not on leaves nothing to keep
+                    return !active; // an execution of a cue that is not on leaves nothing to keep
                 }
                 case REMOVED -> {
                     // FX let drain, as Unreal's Deactivate does (GameplayCueNotifyTypes.cpp:1095-1104), sounds faded

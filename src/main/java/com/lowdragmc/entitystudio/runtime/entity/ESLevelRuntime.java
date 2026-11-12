@@ -1,21 +1,19 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.Level;
-import org.jetbrains.annotations.Nullable;
-
+import com.lowdragmc.entitystudio.runtime.StudioProfiler;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
-
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Collection;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import com.lowdragmc.entitystudio.runtime.StudioProfiler;
-import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Everything EntityStudio is running in one level.</b> Unreal's {@code UWorldSubsystem} slot,
@@ -205,8 +203,8 @@ public final class ESLevelRuntime {
             runtime.entities.remove(entity.getId());
             return null;
         }
-        ESEntityRuntime forEntity = runtime.entities
-                .computeIfAbsent(entity.getId(), (int id) -> new ESEntityRuntime(entity));
+        ESEntityRuntime forEntity =
+                runtime.entities.computeIfAbsent(entity.getId(), (int id) -> new ESEntityRuntime(entity));
         boolean clientSide = entity.level().isClientSide;
         StudioProfiler.beginEntityTick(clientSide);
         int componentTicks = forEntity.sync(mounts);
@@ -229,8 +227,8 @@ public final class ESLevelRuntime {
         if (entity.isRemoved() || mounts == null || mounts.isEmpty()) {
             return null;
         }
-        ESEntityRuntime forEntity = of(entity.level()).entities
-                .computeIfAbsent(entity.getId(), (int id) -> new ESEntityRuntime(entity));
+        ESEntityRuntime forEntity =
+                of(entity.level()).entities.computeIfAbsent(entity.getId(), (int id) -> new ESEntityRuntime(entity));
         forEntity.buildForSpawn(mounts);
         return forEntity;
     }
@@ -243,8 +241,7 @@ public final class ESLevelRuntime {
         // ⚠️ int overload. Java picks it because an int argument needs no boxing, so this resolves to
         // Int2ObjectMap.computeIfAbsent(int, IntFunction) rather than Map's — declaring the lambda
         // parameter as Integer, or the map as Map<Integer,…>, would silently put the box back
-        return of(entity.level()).entities
-                .computeIfAbsent(entity.getId(), (int id) -> new ESEntityRuntime(entity));
+        return of(entity.level()).entities.computeIfAbsent(entity.getId(), (int id) -> new ESEntityRuntime(entity));
     }
 
     /**
@@ -275,7 +272,7 @@ public final class ESLevelRuntime {
     public static void forget(Level level, int entityId) {
         ESLevelRuntime runtime = existing(level);
         if (runtime == null) {
-            return;   // this level has never carried anything — every entity in the world hits this
+            return; // this level has never carried anything — every entity in the world hits this
         }
         ESEntityRuntime entityRuntime = runtime.entities.remove(entityId);
         if (entityRuntime != null) {

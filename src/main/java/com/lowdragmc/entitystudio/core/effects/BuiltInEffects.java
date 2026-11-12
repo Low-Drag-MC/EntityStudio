@@ -12,6 +12,7 @@ public final class BuiltInEffects {
 
     /** The ids the defaults answer to, so they are recognisable in a reading. */
     public static final String INCOMING_DAMAGE = "es:incoming_damage";
+
     public static final String INCOMING_HEALING = "es:incoming_healing";
 
     /**
@@ -20,6 +21,7 @@ public final class BuiltInEffects {
      * Applied with no filter finishes on a regeneration tick. These are what it filters them out by.
      */
     public static final GameplayTag VANILLA_DAMAGE = GameplayTag.of("effect.vanilla.damage");
+
     public static final GameplayTag VANILLA_HEALING = GameplayTag.of("effect.vanilla.healing");
 
     private static final EffectDef DAMAGE = EffectDef.builder(INCOMING_DAMAGE)
@@ -31,8 +33,7 @@ public final class BuiltInEffects {
             .component(new EffectComponents.AssetTags(GameplayTagContainer.of(VANILLA_HEALING)))
             .build();
 
-    private BuiltInEffects() {
-    }
+    private BuiltInEffects() {}
 
     /** Minecraft's number, routed through the effect system and otherwise unchanged. */
     public static EffectDef incomingDamage() {

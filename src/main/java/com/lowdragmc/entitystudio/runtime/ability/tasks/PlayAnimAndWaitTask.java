@@ -72,13 +72,20 @@ public final class PlayAnimAndWaitTask implements AbilityTask {
     /** The play itself — what tells it from another play of the same clip (see {@link #onMontageBlendingOut}). */
     @Nullable
     private MontageInstance play;
+
     @Nullable
     private MontageListener listener;
+
     @Nullable
     private Subscription cancelled;
 
-    private PlayAnimAndWaitTask(AbilityActivation run, @Nullable String instanceName, DynamicMontage recipe,
-                                float playRate, float startTimeSeconds, boolean stopWhenAbilityEnds) {
+    private PlayAnimAndWaitTask(
+            AbilityActivation run,
+            @Nullable String instanceName,
+            DynamicMontage recipe,
+            float playRate,
+            float startTimeSeconds,
+            boolean stopWhenAbilityEnds) {
         this.run = run;
         this.instanceName = instanceName == null ? "" : instanceName;
         this.recipe = recipe;
@@ -104,19 +111,24 @@ public final class PlayAnimAndWaitTask implements AbilityTask {
      * @return the task
      */
     @ScriptCallable
-    public static PlayAnimAndWaitTask playAnimAndWait(@ScriptPin(hidden = true) AbilityActivation owningAbility,
-                                                      String taskInstanceName,
-                                                      @ScriptPin(kind = "asset:" + ESAssetKinds.CLIP_ID)
-                                                      String animSequence, String slotName,
-                                                      @ScriptPin(defaultValue = "0.25") float blendInTime,
-                                                      @ScriptPin(defaultValue = "0.25") float blendOutTime,
-                                                      @ScriptPin(defaultValue = "1") float inPlayRate,
-                                                      float startTimeSeconds,
-                                                      @ScriptPin(defaultValue = "true") boolean stopWhenAbilityEnds,
-                                                      @ScriptPin(defaultValue = "1") float inPlayCount) {
-        return new PlayAnimAndWaitTask(owningAbility, taskInstanceName,
-                new DynamicMontage(animSequence, slotName, blendInTime, blendOutTime, inPlayCount), inPlayRate,
-                startTimeSeconds, stopWhenAbilityEnds);
+    public static PlayAnimAndWaitTask playAnimAndWait(
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            String taskInstanceName,
+            @ScriptPin(kind = "asset:" + ESAssetKinds.CLIP_ID) String animSequence,
+            String slotName,
+            @ScriptPin(defaultValue = "0.25") float blendInTime,
+            @ScriptPin(defaultValue = "0.25") float blendOutTime,
+            @ScriptPin(defaultValue = "1") float inPlayRate,
+            float startTimeSeconds,
+            @ScriptPin(defaultValue = "true") boolean stopWhenAbilityEnds,
+            @ScriptPin(defaultValue = "1") float inPlayCount) {
+        return new PlayAnimAndWaitTask(
+                owningAbility,
+                taskInstanceName,
+                new DynamicMontage(animSequence, slotName, blendInTime, blendOutTime, inPlayCount),
+                inPlayRate,
+                startTimeSeconds,
+                stopWhenAbilityEnds);
     }
 
     @Override
@@ -145,9 +157,12 @@ public final class PlayAnimAndWaitTask implements AbilityTask {
         play = player == null || !played.played() ? null : player.instance(played.instanceId());
         if (play == null) {
             // :167-174, the task left waiting as Unreal leaves it
-            WarnOnce.warn("play-anim-and-wait-failed:" + run.spec().def().id() + ":" + recipe.ref(),
+            WarnOnce.warn(
+                    "play-anim-and-wait-failed:" + run.spec().def().id() + ":" + recipe.ref(),
                     "[es] Play Anim And Wait in '{}' failed to play '{}' as a montage; task instance name '{}'",
-                    run.spec().def().id(), recipe.clip(), instanceName);
+                    run.spec().def().id(),
+                    recipe.clip(),
+                    instanceName);
             if (run.shouldBroadcastTaskDelegates()) {
                 onCancelled.broadcast(null);
             }
@@ -241,7 +256,8 @@ public final class PlayAnimAndWaitTask implements AbilityTask {
      */
     private boolean stopPlayingMontage() {
         AbilitySystemComponent system = run.system();
-        if (system.getAnimatingAbility() != run || !recipe.clip().equals(DynamicMontage.clipOf(system.getCurrentMontage()))) {
+        if (system.getAnimatingAbility() != run
+                || !recipe.clip().equals(DynamicMontage.clipOf(system.getCurrentMontage()))) {
             return false;
         }
         unlisten();

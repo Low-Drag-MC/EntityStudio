@@ -52,13 +52,13 @@ import org.joml.Vector3f;
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class GravityView {
 
-    private GravityView() {
-    }
+    private GravityView() {}
 
     private static final DrawnFrame frame = new DrawnFrame();
     /** Whose up {@link #frame} is following — a different camera entity starts over. */
     @Nullable
     private static Entity following;
+
     private static int clock;
 
     /** Half a second, a quarter turn — used when the body has no mover to say otherwise. */

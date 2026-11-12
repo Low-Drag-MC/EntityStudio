@@ -1,15 +1,14 @@
 package com.lowdragmc.entitystudio.core.montage;
 
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /** Segment and slot-track arithmetic against {@code FAnimSegment} / {@code FAnimTrack}. */
 class MontageSegmentTest {
@@ -45,19 +44,22 @@ class MontageSegmentTest {
     void bothSpellingsOfTheLengthAgreeWithTheArithmetic() {
         // animStart, animEnd, rate, laps, expected length
         float[][] cases = {
-                {0f, 2f, 1f, 1, 2f},
-                {0f, 2f, 2f, 1, 1f},
-                {0f, 2f, -2f, 1, 1f},              // backwards takes just as long
-                {0f, 2f, 1f, 3, 6f},
-                {0.5f, 2f, 1f, 1, 1.5f},
-                {0f, 2f, 0f, 1, 2f},               // a rate too small to divide by reads as one
-                {0.25f, 1.75f, -0.5f, 4, 12f},
+            {0f, 2f, 1f, 1, 2f},
+            {0f, 2f, 2f, 1, 1f},
+            {0f, 2f, -2f, 1, 1f}, // backwards takes just as long
+            {0f, 2f, 1f, 3, 6f},
+            {0.5f, 2f, 1f, 1, 1.5f},
+            {0f, 2f, 0f, 1, 2f}, // a rate too small to divide by reads as one
+            {0.25f, 1.75f, -0.5f, 4, 12f},
         };
         for (float[] c : cases) {
             String where = "animStart " + c[0] + " animEnd " + c[1] + " rate " + c[2] + " laps " + (int) c[3];
             MontageSegment segment = new MontageSegment("c", 0f, c[0], c[1], c[2], (int) c[3]);
             assertEquals(c[4], segment.length(), EPS, where);
-            assertEquals(c[4], MontageSegment.lengthOf(c[0], c[1], c[2], (int) c[3]), EPS,
+            assertEquals(
+                    c[4],
+                    MontageSegment.lengthOf(c[0], c[1], c[2], (int) c[3]),
+                    EPS,
                     "the bare-field spelling, " + where);
         }
     }
@@ -71,23 +73,23 @@ class MontageSegmentTest {
         assertEquals(1.0f, fast.animPositionAt(1.25f), EPS);
 
         MontageSegment backward = new MontageSegment("c", 1f, 0.5f, 1.5f, -1f, 1);
-        assertEquals(1.25f, backward.animPositionAt(1.25f), EPS);   // animEnd − 0.25
+        assertEquals(1.25f, backward.animPositionAt(1.25f), EPS); // animEnd − 0.25
 
         MontageSegment looping = new MontageSegment("c", 0f, 0f, 1f, 1f, 3);
         assertEquals(0.5f, looping.animPositionAt(2.5f), EPS);
-        assertEquals(0f, looping.animPositionAt(1f), EPS);          // Fmod lands on the lap start
+        assertEquals(0f, looping.animPositionAt(1f), EPS); // Fmod lands on the lap start
     }
 
     @Test
     void theUncheckedConversionCapsAtTheLastLapAndCountsBackwardsLapsDownFromTheEnd() {
         MontageSegment looping = new MontageSegment("c", 0f, 0f, 1f, 1f, 3);
         assertEquals(0.5f, looping.convertTrackPosToAnimPos(2.5f), EPS);
-        assertEquals(1f, looping.convertTrackPosToAnimPos(3f), EPS);        // lap capped at 2 → 1.0
-        assertEquals(1.5f, looping.convertTrackPosToAnimPos(3.5f), EPS);    // past the end: last lap, unclamped
+        assertEquals(1f, looping.convertTrackPosToAnimPos(3f), EPS); // lap capped at 2 → 1.0
+        assertEquals(1.5f, looping.convertTrackPosToAnimPos(3.5f), EPS); // past the end: last lap, unclamped
 
         MontageSegment backward = new MontageSegment("c", 0f, 0f, 1f, -1f, 2);
         assertEquals(0.75f, backward.convertTrackPosToAnimPos(0.25f), EPS);
-        assertEquals(0.5f, backward.convertTrackPosToAnimPos(1.5f), EPS);   // second lap, again from the end
+        assertEquals(0.5f, backward.convertTrackPosToAnimPos(1.5f), EPS); // second lap, again from the end
     }
 
     @Test
@@ -116,18 +118,18 @@ class MontageSegmentTest {
 
     @Test
     void aTrackIsAsLongAsItsFurthestSegmentEnd() {
-        MontageSlotTrack track = new MontageSlotTrack("DefaultSlot", List.of(
-                new MontageSegment("a", 0f, 0f, 1f, 1f, 1),
-                new MontageSegment("b", 1f, 0f, 0.5f, 1f, 1)));
+        MontageSlotTrack track = new MontageSlotTrack(
+                "DefaultSlot",
+                List.of(new MontageSegment("a", 0f, 0f, 1f, 1f, 1), new MontageSegment("b", 1f, 0f, 0.5f, 1f, 1)));
         assertEquals(1.5f, track.length(), EPS);
         assertEquals(0f, new MontageSlotTrack("empty").length(), 0f);
     }
 
     @Test
     void onTheSharedInstantTheLaterSegmentWins() {
-        MontageSlotTrack track = new MontageSlotTrack("DefaultSlot", List.of(
-                new MontageSegment("a", 0f, 0f, 1f, 1f, 1),
-                new MontageSegment("b", 1f, 0f, 1f, 1f, 1)));
+        MontageSlotTrack track = new MontageSlotTrack(
+                "DefaultSlot",
+                List.of(new MontageSegment("a", 0f, 0f, 1f, 1f, 1), new MontageSegment("b", 1f, 0f, 1f, 1f, 1)));
         assertEquals(0, track.segmentIndexAt(0.5f));
         assertEquals(1, track.segmentIndexAt(1f));
         assertEquals(1, track.segmentIndexAt(2f));

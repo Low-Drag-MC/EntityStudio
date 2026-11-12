@@ -32,13 +32,33 @@ public final class ClipCurve {
         this.values = values.clone();
     }
 
-    public String name() { return name; }
-    public Interpolation interp() { return interp; }
-    public int keyCount() { return times.length; }
-    public float startTime() { return times[0]; }
-    public float endTime() { return times[times.length - 1]; }
-    public float[] copyTimes() { return times.clone(); }
-    public float[] copyValues() { return values.clone(); }
+    public String name() {
+        return name;
+    }
+
+    public Interpolation interp() {
+        return interp;
+    }
+
+    public int keyCount() {
+        return times.length;
+    }
+
+    public float startTime() {
+        return times[0];
+    }
+
+    public float endTime() {
+        return times[times.length - 1];
+    }
+
+    public float[] copyTimes() {
+        return times.clone();
+    }
+
+    public float[] copyValues() {
+        return values.clone();
+    }
 
     /**
      * Samples into {@code out[0]}, holding the end keys outside the key range.
@@ -68,8 +88,12 @@ public final class ClipCurve {
      */
     @Override
     public boolean equals(Object o) {
-        return this == o || o instanceof ClipCurve other && name.equals(other.name) && interp == other.interp
-                && java.util.Arrays.equals(times, other.times) && java.util.Arrays.equals(values, other.values);
+        return this == o
+                || o instanceof ClipCurve other
+                        && name.equals(other.name)
+                        && interp == other.interp
+                        && java.util.Arrays.equals(times, other.times)
+                        && java.util.Arrays.equals(values, other.values);
     }
 
     @Override

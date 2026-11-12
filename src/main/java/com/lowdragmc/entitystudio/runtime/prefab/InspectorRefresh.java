@@ -58,8 +58,7 @@ public final class InspectorRefresh {
      */
     private static final ThreadLocal<int[]> LOADING = ThreadLocal.withInitial(() -> new int[1]);
 
-    private InspectorRefresh() {
-    }
+    private InspectorRefresh() {}
 
     public static void setHandler(Runnable h) {
         handler = h;

@@ -22,13 +22,12 @@ import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.List;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
-
-import java.util.List;
 
 /**
  * <b>Foot Placement</b> — Unreal's {@code FAnimNode_FootPlacement} ({@code AnimNode_FootPlacement.cpp},
@@ -90,11 +89,14 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
 
     /** Unreal's {@code EPlantType}. */
     public enum PlantType {
-        Unplanted, Planted, Replanted
+        Unplanted,
+        Planted,
+        Replanted
     }
 
     /** The approach direction in component space: straight down the rig's up axis (Unreal's {@code -FVector::UpVector}). */
     private static final Vector3fc APPROACH_CS = new Vector3f(0f, -1f, 0f);
+
     private static final Vector3fc UP_CS = new Vector3f(0f, 1f, 0f);
     private static final Vector3fc ZERO = new Vector3f();
     private static final Quaternionf IDENTITY = new Quaternionf();
@@ -103,7 +105,8 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
     private final FootPlacementSettings settings;
     private final List<FootPlacementLegDefinition> legs;
 
-    public FootPlacementNode(Links links, FootPlacementSettings settings, List<FootPlacementLegDefinition> legs, int stateSlot) {
+    public FootPlacementNode(
+            Links links, FootPlacementSettings settings, List<FootPlacementLegDefinition> legs, int stateSlot) {
         super(links, stateSlot);
         this.settings = settings;
         this.legs = List.copyOf(legs);
@@ -403,14 +406,23 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
             FootPlacementLegDefinition def = leg.definition;
             leg.ikFoot.initialize(skeleton, def.ikFootBone.name());
             leg.ball.initialize(skeleton, def.ballBone.name());
-            boolean resolved = leg.chain.resolve(skeleton, def.fkFootBone.name(), def.lowerBone.name(),
-                    Math.max(def.numBonesInLimb, 1), s.m0, s.m1, s.m2);
+            boolean resolved = leg.chain.resolve(
+                    skeleton,
+                    def.fkFootBone.name(),
+                    def.lowerBone.name(),
+                    Math.max(def.numBonesInLimb, 1),
+                    s.m0,
+                    s.m1,
+                    s.m2);
             leg.valid = resolved && leg.ikFoot.isValid();
             leg.hip = leg.valid ? leg.chain.joint(leg.chain.count - 1) : -1;
             leg.limbLength = leg.valid ? chainLength(skeleton, leg.chain, s.m0, s.v0) : 0f;
             // FootLength = |ball's bind translation| — the ball is a child of the foot
             leg.footLength = leg.ball.isValid()
-                    ? skeleton.bindTransform(leg.ball.index(), s.m0).getTranslation(s.v0).length() : 0f;
+                    ? skeleton.bindTransform(leg.ball.index(), s.m0)
+                            .getTranslation(s.v0)
+                            .length()
+                    : 0f;
         }
     }
 
@@ -422,7 +434,8 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
             if (joint < 0) {
                 length += chain.tailLocal.length();
             } else {
-                length += skeleton.bindTransform(joint, scratch).getTranslation(v).length();
+                length +=
+                        skeleton.bindTransform(joint, scratch).getTranslation(v).length();
             }
         }
         return length;
@@ -451,8 +464,13 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
     }
 
     @Override
-    protected void evaluateSkeletalControl(AnimGraphInstance instance, Skeleton skeleton, Bound s,
-                                           ModelPose model, LocalPose local, BoneTransforms out) {
+    protected void evaluateSkeletalControl(
+            AnimGraphInstance instance,
+            Skeleton skeleton,
+            Bound s,
+            ModelPose model,
+            LocalPose local,
+            BoneTransforms out) {
         float dt = s.cachedDeltaTime;
         s.cachedDeltaTime = 0f;
         // ---- the frame: Unreal's FEvaluationContext
@@ -516,6 +534,7 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
      * its centimetres, so the pelvis sits a hair below the leg that wants it highest. In model units.
      */
     private static final float PELVIS_NUDGE = 0.0005f;
+
     private static final float BIG = 3.4e38f;
 
     /**
@@ -566,7 +585,8 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
         // in cases like crouching this favours over-compressing to preserve the other leg's pose
         float divisor = minToAvg + minToMax;
         float pelvisOffsetZ = Math.abs(divisor) < IkMath.KINDA_SMALL
-                ? desiredOffsetMin : desiredOffsetMin + (minToAvg * minToMax) / divisor;
+                ? desiredOffsetMin
+                : desiredOffsetMin + (minToAvg * minToMax) / divisor;
         // The hips kept inside what every leg can take — Unreal's
         // FMath::Clamp(PelvisOffsetZ, MinOffsetMax, MaxOffsetMin) (:1974), spelled the way Unreal
         // spells it: Max(Min(X, MaxValue), MinValue) (UnrealMathUtility.h:594).
@@ -594,7 +614,8 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
      * the maximum reach (Johansen 7.4.2), after the target is pulled towards the FK foot by the
      * heel-lift share and kept within the horizontal limit.
      */
-    private void findPelvisOffsetRangeForLimb(Bound s, Leg leg, Vector3fc plantTargetIn, Trs pelvisTransform, float[] out) {
+    private void findPelvisOffsetRangeForLimb(
+            Bound s, Leg leg, Vector3fc plantTargetIn, Trs pelvisTransform, float[] out) {
         FootPlacementPelvisSettings pelvis = settings.pelvisSettings;
         Vector3f plantTarget = s.v0.set(plantTargetIn);
         Trs hipToPelvis = s.t4.relative(leg.hipCS, s.pelvisFKCS, s.t5);
@@ -622,11 +643,23 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
             float targetFootOffset = targetFootToHip.length();
             IkMath.safeNormalize(targetFootToHip);
             maxPlantTarget.set(plantTarget);
-            adjustByOrthogonalLimit(maxExtension, pelvis.maxOffsetHorizontal, maxPlantTarget,
-                    hipHeight, initialFootOffset, targetFootOffset, targetFootToHip);
+            adjustByOrthogonalLimit(
+                    maxExtension,
+                    pelvis.maxOffsetHorizontal,
+                    maxPlantTarget,
+                    hipHeight,
+                    initialFootOffset,
+                    targetFootOffset,
+                    targetFootToHip);
             desiredPlantTarget.set(plantTarget);
-            adjustByOrthogonalLimit(desiredExtension, pelvis.maxOffsetHorizontal, desiredPlantTarget,
-                    hipHeight, initialFootOffset, targetFootOffset, targetFootToHip);
+            adjustByOrthogonalLimit(
+                    desiredExtension,
+                    pelvis.maxOffsetHorizontal,
+                    desiredPlantTarget,
+                    hipHeight,
+                    initialFootOffset,
+                    targetFootOffset,
+                    targetFootToHip);
         }
         // the vertical line through the hip, started above it by the trace's reach, meets the spheres about the targets
         Vector3f lineOrigin = s.v4.set(hipLocation).fma(-settings.traceSettings.endOffset, APPROACH_CS);
@@ -646,9 +679,14 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
      * hip when it is further out than a leg of {@code legLength} could reach with the hip dropped
      * by no more than {@code maxHipOffset} — unless the input pose already had it further.
      */
-    private static void adjustByOrthogonalLimit(float legLength, float maxHipOffset, Vector3f inOutTarget,
-                                                float hipHeight, float initialFootOffset, float targetFootOffset,
-                                                Vector3fc targetFootToHipDir) {
+    private static void adjustByOrthogonalLimit(
+            float legLength,
+            float maxHipOffset,
+            Vector3f inOutTarget,
+            float hipHeight,
+            float initialFootOffset,
+            float targetFootOffset,
+            Vector3fc targetFootToHipDir) {
         float minHeight = hipHeight - maxHipOffset;
         float maxFootOffset = (float) Math.sqrt(Math.max(0f, legLength * legLength - minHeight * minHeight));
         float maxFootOffsetClamped = Math.max(initialFootOffset, maxFootOffset);
@@ -669,8 +707,15 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
             clampToMaxSize(desiredOffset, pelvis.maxOffset);
         }
         // the spring may hyper-extend or compress; FinalizeFootAlignment solves that
-        SpringInterp.interp(s.pelvisTranslationOffset, desiredOffset, s.pelvisTranslationSpring,
-                pelvis.linearStiffness, pelvis.linearDamping, dt, 1f, 0f);
+        SpringInterp.interp(
+                s.pelvisTranslationOffset,
+                desiredOffset,
+                s.pelvisTranslationSpring,
+                pelvis.linearStiffness,
+                pelvis.linearDamping,
+                dt,
+                1f,
+                0f);
         s.pelvisCS.translation.set(s.pelvisFKCS.translation).add(s.pelvisTranslationOffset);
     }
 
@@ -703,7 +748,7 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
         if (leg.ball.isValid()) {
             ballRaw.set(model.matrix(leg.ball.index()));
         } else {
-            ballRaw.set(leg.fkFootCS);   // no ball: the ball IS the foot
+            ballRaw.set(leg.fkFootCS); // no ball: the ball IS the foot
         }
         leg.footCS.set(model.matrix(leg.ikFoot.index()));
         leg.hipCS.set(model.matrix(leg.hip));
@@ -735,7 +780,9 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
                 // the foot on the ground counts as still while the animation slides it back under
                 // the body. Unreal's own answer for capsule-driven clips is a speed curve baked per
                 // clip, which cannot know the capsule's speed either. Doc 36 §4.
-                Vector3f bodyMoveCS = s.componentToWorld.inverseTransformDirection(s.v2.set(s.velocityWS)).mul(dt);
+                Vector3f bodyMoveCS = s.componentToWorld
+                        .inverseTransformDirection(s.v2.set(s.velocityWS))
+                        .mul(dt);
                 delta.add(bodyMoveCS);
             } else {
                 delta.add(s.rootMotion[0], s.rootMotion[1], s.rootMotion[2]);
@@ -796,26 +843,36 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
             if (pelvis.actorMovementCompensationMode == ActorMovementCompensationMode.SuddenMotionOnly) {
                 Vector3f floorNormal = s.probe.floorNormal(s.v2);
                 Quaternionf slopeDelta = IkMath.findBetweenNormals(s.smoothCapsuleGroundNormalWS, floorNormal, s.q0);
-                SpringInterp.interp(s.q1.identity(), slopeDelta, s.smoothNormalSpring,
-                        settings.interpolationSettings.floorAngularStiffness, 1f, dt, 1f, 0f);
+                SpringInterp.interp(
+                        s.q1.identity(),
+                        slopeDelta,
+                        s.smoothNormalSpring,
+                        settings.interpolationSettings.floorAngularStiffness,
+                        1f,
+                        dt,
+                        1f,
+                        0f);
                 s.q1.transform(s.smoothCapsuleGroundNormalWS);
                 IkMath.safeNormalize(s.smoothCapsuleGroundNormalWS);
                 // compensate for sudden capsule moves: last frame's location slid along the floor to under this one
                 if (Math.abs(s.approachDirWS.dot(s.smoothCapsuleGroundNormalWS)) > DELTA) {
-                    s.p0.set(lastLocation, s.smoothCapsuleGroundNormalWS).intersect(location, s.approachDirWS, adjustedLast);
+                    s.p0.set(lastLocation, s.smoothCapsuleGroundNormalWS)
+                            .intersect(location, s.approachDirWS, adjustedLast);
                 } else {
                     adjustedLast.set(location);
                 }
             } else {
-                adjustedLast.set(lastLocation);   // compensate for all moves
+                adjustedLast.set(lastLocation); // compensate for all moves
             }
             // only the vertical motion
             Vector3f move = s.v2.set(location).sub(adjustedLast);
             Vector3f capsuleMoveOffsetWS = s.v3.set(s.upWS).mul(move.dot(s.upWS));
             s.componentMoveDeltaWS.sub(capsuleMoveOffsetWS);
             if (capsuleMoveOffsetWS.lengthSquared() > IkMath.KINDA_SMALL * IkMath.KINDA_SMALL) {
-                Vector3f capsuleMoveOffsetCS = s.componentToWorld.inverseTransformDirection(s.v4.set(capsuleMoveOffsetWS));
-                // offsetting the interpolators lets them solve the sudden delta smoothly instead of following it and popping
+                Vector3f capsuleMoveOffsetCS =
+                        s.componentToWorld.inverseTransformDirection(s.v4.set(capsuleMoveOffsetWS));
+                // offsetting the interpolators lets them solve the sudden delta smoothly instead of following it and
+                // popping
                 s.pelvisTranslationOffset.sub(capsuleMoveOffsetCS);
                 Vector3f back = s.v5.set(capsuleMoveOffsetCS).negate();
                 for (Leg leg : s.legs) {
@@ -857,15 +914,14 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
         if (planted) {
             Trs currentPlantedWS = s.t3.identity();
             switch (plant.lockType) {
-                case Unlocked -> {
-                }
+                case Unlocked -> {}
                 case PivotAroundBall -> footPivotAroundBallWS(s, leg, lastUnalignedWS, currentPlantedWS);
                 case PivotAroundAnkle -> {
                     // the location only
                     currentPlantedWS.set(inputFootWS);
                     currentPlantedWS.translation.set(lastUnalignedWS.translation);
                 }
-                case LockRotation -> currentPlantedWS.set(lastUnalignedWS);   // roll and twist are adjusted dynamically
+                case LockRotation -> currentPlantedWS.set(lastUnalignedWS); // roll and twist are adjusted dynamically
             }
             Trs plantedCS = s.t4.mul(s.worldToComponent, currentPlantedWS);
             // the locked transform is aligned to the ground; conserve the input pose's ground alignment
@@ -927,10 +983,10 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
             // test for un-plant; the limits are not exceeded when the replant radius equals the unplant radius
             float horizontalSqrd = horizontalDistanceSqrd(s, currentWS.translation, fkWS.translation);
             boolean translationExceeded = plant.replantRadiusRatio < 1f && horizontalSqrd > s.unplantRadiusSqrd;
-            boolean rotationExceeded = plant.replantAngleRatio < 1f
-                    && Math.abs(leg.twistCorrection.w) < s.cosHalfUnplantAngle;
+            boolean rotationExceeded =
+                    plant.replantAngleRatio < 1f && Math.abs(leg.twistCorrection.w) < s.cosHalfUnplantAngle;
             if (!translationExceeded && !rotationExceeded) {
-                leg.plantType = leg.lastPlantType;   // carry over the last plant
+                leg.plantType = leg.lastPlantType; // carry over the last plant
             }
         } else if (!wantedToPlant) {
             // the FK foot was not planted last frame and is this one: planted
@@ -976,10 +1032,24 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
     /** {@code UpdatePlantOffsetInterpolation}: the offset from the animation sprung towards nothing. */
     private void updatePlantOffsetInterpolation(Leg leg, float dt) {
         FootPlacementInterpolationSettings interp = settings.interpolationSettings;
-        SpringInterp.interp(leg.unalignedFootOffset.translation, ZERO, leg.plantOffsetTranslationSpring,
-                interp.unplantLinearStiffness, interp.unplantLinearDamping, dt, 1f, 0f);
-        SpringInterp.interp(leg.unalignedFootOffset.rotation, IDENTITY, leg.plantOffsetRotationSpring,
-                interp.unplantAngularStiffness, interp.unplantAngularDamping, dt, 1f, 0f);
+        SpringInterp.interp(
+                leg.unalignedFootOffset.translation,
+                ZERO,
+                leg.plantOffsetTranslationSpring,
+                interp.unplantLinearStiffness,
+                interp.unplantLinearDamping,
+                dt,
+                1f,
+                0f);
+        SpringInterp.interp(
+                leg.unalignedFootOffset.rotation,
+                IDENTITY,
+                leg.plantOffsetRotationSpring,
+                interp.unplantAngularStiffness,
+                interp.unplantAngularDamping,
+                dt,
+                1f,
+                0f);
         leg.unalignedFootOffset.scale.set(1f, 1f, 1f);
     }
 
@@ -994,7 +1064,8 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
         IkMath.safeNormalize(planeNormal);
         Vector3f planeCenter = s.v2.set(s.footMidpointCS).fma(plant.separatingDistance, planeNormal);
         Plane3 separating = s.p0.set(planeCenter, planeNormal);
-        float distance = separating.distanceAlong(footUnalignedCS.translation, s.v3.set(planeNormal).negate());
+        float distance = separating.distanceAlong(
+                footUnalignedCS.translation, s.v3.set(planeNormal).negate());
         if (leg.plantType == PlantType.Unplanted) {
             Vector3f offset = s.v4.set(0f, 0f, 0f);
             if (distance < 0f) {
@@ -1002,8 +1073,15 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
             }
             if (interp.enableSeparationInterpolation) {
                 // ⚠️ the FLOOR stiffness and damping, as Unreal's code has it — not the separation ones it declares
-                SpringInterp.interp(leg.separatingPlaneOffset, offset, leg.separatingPlaneOffsetSpring,
-                        interp.floorLinearStiffness, interp.floorLinearDamping, dt, 1f, 0f);
+                SpringInterp.interp(
+                        leg.separatingPlaneOffset,
+                        offset,
+                        leg.separatingPlaneOffsetSpring,
+                        interp.floorLinearStiffness,
+                        interp.floorLinearDamping,
+                        dt,
+                        1f,
+                        0f);
             } else {
                 leg.separatingPlaneOffset.set(offset);
             }
@@ -1015,7 +1093,8 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
     }
 
     /** {@code UpdatePlantingPlaneInterpolation}: the ground probed, and the plant plane sprung towards what it found. */
-    private void updatePlantingPlaneInterpolation(Bound s, Leg leg, Trs footWS, Trs lastAlignedWS, Plane3 plane, float dt) {
+    private void updatePlantingPlaneInterpolation(
+            Bound s, Leg leg, Trs footWS, Trs lastAlignedWS, Plane3 plane, float dt) {
         FootPlacementInterpolationSettings interp = settings.interpolationSettings;
         FootPlacementTraceSettings trace = settings.traceSettings;
         Vector3fc traceDir = s.approachDirWS;
@@ -1037,7 +1116,8 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
         float currentHeight = current.dot(s.upWS);
         float lastDelta = last.dot(s.upWS) - currentHeight;
         float previousDelta = previous.dot(s.upWS) - currentHeight;
-        float adjustedPrevious = Math.abs(lastDelta) < Math.abs(previousDelta) ? last.dot(s.upWS) : previous.dot(s.upWS);
+        float adjustedPrevious =
+                Math.abs(lastDelta) < Math.abs(previousDelta) ? last.dot(s.upWS) : previous.dot(s.upWS);
         if (s.isOnGround) {
             // the plane is kept in the rig: apply the body's delta when it brings us closer to the ground —
             // smooth ground under the capsule is used; a jump is smoothed out in the world like the pelvis's
@@ -1049,8 +1129,15 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
                 adjustedPrevious += Math.max(-verticalMove, groundPlaneDelta);
             }
         }
-        float springHeight = SpringInterp.interp(adjustedPrevious, currentHeight, leg.groundHeightSpring,
-                interp.floorLinearStiffness, interp.floorLinearDamping, dt, 1f, 0f);
+        float springHeight = SpringInterp.interp(
+                adjustedPrevious,
+                currentHeight,
+                leg.groundHeightSpring,
+                interp.floorLinearStiffness,
+                interp.floorLinearDamping,
+                dt,
+                1f,
+                0f);
         current.fma(springHeight - currentHeight, s.upWS);
         if (trace.maxGroundPenetration >= 0f && found) {
             // keep the interpolation from sinking the foot too far into the ground
@@ -1062,8 +1149,15 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
             }
         }
         Quaternionf floorNormalRotation = IkMath.findBetweenNormals(lastPlane.normal, plane.normal, s.q0);
-        Quaternionf sprung = SpringInterp.interp(s.q1.identity(), floorNormalRotation, leg.groundRotationSpring,
-                interp.floorAngularStiffness, interp.floorAngularDamping, dt, 1f, 0f);
+        Quaternionf sprung = SpringInterp.interp(
+                s.q1.identity(),
+                floorNormalRotation,
+                leg.groundRotationSpring,
+                interp.floorAngularStiffness,
+                interp.floorAngularDamping,
+                dt,
+                1f,
+                0f);
         Vector3f springNormal = s.v4.set(lastPlane.normal);
         sprung.transform(springNormal);
         IkMath.safeNormalize(springNormal);
@@ -1106,18 +1200,24 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
         // ⚠️ Unreal's own TODO: one plant plane per animation, so a walk-upstairs animation does not fit
         Plane3 ikRootPlane = s.p3.set(ikRootWS.translation, rootUp);
         float targetDistance = ikRootPlane.distanceAlong(inputFootWS.translation, s.approachDirWS);
-        Vector3f correctedLocation = plantPlaneWS.intersect(footWS.translation, s.approachDirWS, s.v1)
+        Vector3f correctedLocation = plantPlaneWS
+                .intersect(footWS.translation, s.approachDirWS, s.v1)
                 .fma(-targetDistance, s.approachDirWS);
         // the relation between the IK reference and the IK root plane's normal is kept
         Quaternionf planeDelta = IkMath.findBetweenNormals(ikRootPlane.normal, plantPlaneWS.normal, s.q0);
-        Quaternionf inputAligned = s.q1.set(planeDelta).mul(inputFootWS.rotation).normalize();
-        // the rotation from the aligned input pose to the unaligned IK foot, and the twist in it about the plane's normal
-        Quaternionf unalignedToInput = s.q2.set(inputAligned).conjugate().mul(footWS.rotation).normalize();
+        Quaternionf inputAligned =
+                s.q1.set(planeDelta).mul(inputFootWS.rotation).normalize();
+        // the rotation from the aligned input pose to the unaligned IK foot, and the twist in it about the plane's
+        // normal
+        Quaternionf unalignedToInput =
+                s.q2.set(inputAligned).conjugate().mul(footWS.rotation).normalize();
         Vector3f referenceNormalFootSpace = inputAligned.transformInverse(s.v3.set(plantPlaneWS.normal));
         IkMath.toSwingTwist(unalignedToInput, referenceNormalFootSpace, s.q3, leg.twistCorrection);
-        Quaternionf alignedRotation = s.q4.set(inputAligned).mul(leg.twistCorrection).normalize();
+        Quaternionf alignedRotation =
+                s.q4.set(inputAligned).mul(leg.twistCorrection).normalize();
         // the ankle twist the alignment introduced, about the foot's own forward, reduced by the author's amount
-        Quaternionf alignedToUnaligned = s.q5.set(alignedRotation).conjugate().mul(footWS.rotation).normalize();
+        Quaternionf alignedToUnaligned =
+                s.q5.set(alignedRotation).conjugate().mul(footWS.rotation).normalize();
         Vector3f footToBallDir = s.v4.set(leg.footToBall.translation);
         IkMath.safeNormalize(footToBallDir);
         IkMath.toSwingTwist(alignedToUnaligned, footToBallDir, s.q3, s.q6);
@@ -1156,12 +1256,14 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
                 }
                 boolean recentlyUnplanted = !planted && leg.timeSinceFullyUnaligned == 0f;
                 // keep the tip on the spot while unplanting — not before the plant target was reached once
-                boolean canLiftHeel = recentlyUnplanted || (planted && leg.canReachTarget) || plant.adjustHeelBeforePlanting;
+                boolean canLiftHeel =
+                        recentlyUnplanted || (planted && leg.canReachTarget) || plant.adjustHeelBeforePlanting;
                 if (canLiftHeel) {
                     // scaled by the alignment alpha so it does not pop
                     float maxPullTowardsHip = Math.min(leg.footLength, remaining) * leg.alignmentAlpha;
                     remaining -= maxPullTowardsHip;
-                    Vector3f correctedLocation = s.v3.set(corrected.translation).fma(-maxPullTowardsHip, correctedHipToFootDir);
+                    Vector3f correctedLocation =
+                            s.v3.set(corrected.translation).fma(-maxPullTowardsHip, correctedHipToFootDir);
                     if (leg.footLength > 0f) {
                         // rotate the foot to keep the toe where it was
                         Vector3f initialFootToToe = s.v4.set(correctedBall).sub(corrected.translation);
@@ -1175,7 +1277,13 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
                 }
                 if (remaining > 0f) {
                     // the rest: the IK bone pulled towards the hip, onto the sphere of the reachable
-                    sphereDistToLine(finalHip.translation, maxExtension, corrected.translation, correctedHipToFootDir, s.v3, s.v4);
+                    sphereDistToLine(
+                            finalHip.translation,
+                            maxExtension,
+                            corrected.translation,
+                            correctedHipToFootDir,
+                            s.v3,
+                            s.v4);
                     corrected.translation.set(s.v3);
                 }
             } else {
@@ -1184,7 +1292,8 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
             }
         }
 
-        // no penetration of the plant plane: neither the foot nor the ball below it, beyond what the animation itself does
+        // no penetration of the plant plane: neither the foot nor the ball below it, beyond what the animation itself
+        // does
         float footDistance = leg.plantPlaneCS.distanceAlong(correctedBall, APPROACH_CS);
         float ballDistance = leg.plantPlaneCS.distanceAlong(corrected.translation, APPROACH_CS);
         float minDistance = Math.min(footDistance, ballDistance) - Math.min(0f, leg.distanceToPlant);
@@ -1222,8 +1331,13 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
     }
 
     /** {@code FMath::SphereDistToLine}: the point of the line nearest the sphere's surface, into {@code dest}. */
-    static void sphereDistToLine(Vector3fc sphereOrigin, float radius, Vector3fc lineOrigin, Vector3fc lineDir,
-                                 Vector3f dest, Vector3f scratch) {
+    static void sphereDistToLine(
+            Vector3fc sphereOrigin,
+            float radius,
+            Vector3fc lineOrigin,
+            Vector3fc lineDir,
+            Vector3f dest,
+            Vector3f scratch) {
         Vector3f toSphere = scratch.set(sphereOrigin).sub(lineOrigin);
         float b = -2f * lineDir.dot(toSphere);
         float c = toSphere.lengthSquared() - radius * radius;

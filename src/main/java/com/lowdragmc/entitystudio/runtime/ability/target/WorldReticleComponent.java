@@ -39,16 +39,13 @@ public class WorldReticleComponent extends ESComponent {
     public static final String TYPE = "world_reticle";
 
     /** Unreal's {@code FWorldReticleParameters}: how large the area it marks is. */
-    public record Parameters(Vector3f aoeScale) {
-    }
+    public record Parameters(Vector3f aoeScale) {}
 
     /** One of Unreal's {@code SetReticleMaterialParamFloat} calls. */
-    public record MaterialParamFloat(String name, float value) {
-    }
+    public record MaterialParamFloat(String name, float value) {}
 
     /** One of Unreal's {@code SetReticleMaterialParamVector} calls. */
-    public record MaterialParamVector(String name, Vector3f value) {
-    }
+    public record MaterialParamVector(String name, Vector3f value) {}
 
     /**
      * Turns to face the caster about the up axis only, every frame — Unreal's {@code bFaceOwnerFlat}, on by
@@ -63,13 +60,17 @@ public class WorldReticleComponent extends ESComponent {
      * which the target actors that aim at bodies read.
      */
     @ScriptProperty(getter = "snapToTargetedActor", setter = "setSnapToTargetedActor")
-    @Configurable(name = "es.world_reticle.snap_to_targeted_actor", tips = "es.world_reticle.snap_to_targeted_actor.tips")
+    @Configurable(
+            name = "es.world_reticle.snap_to_targeted_actor",
+            tips = "es.world_reticle.snap_to_targeted_actor.tips")
     private boolean snapToTargetedActor = false;
 
     @Nullable
     private GameplayAbilityTargetActor targetingActor;
+
     @Nullable
     private Player primaryPC;
+
     private final Vector3f aoeScale = new Vector3f();
     private boolean targetValid = true;
     private boolean targetAnActor;
@@ -83,20 +84,24 @@ public class WorldReticleComponent extends ESComponent {
     // ---- the events a reticle's script implements (ESEvent) — or a subclass, through the hooks below ----
 
     /** Unreal's {@code OnValidTargetChanged}: the aim became good, or stopped being. */
-    public static final ESEvent<WorldReticleComponent, Boolean> ON_VALID_TARGET_CHANGED = reticleEvent(ESEvent
-            .builder("entitystudio:world_reticle/valid_target_changed", "es.event.world_reticle.valid_target_changed",
-                    WorldReticleComponent.class, Boolean.class)
-            .docs("kg.node.es_on_reticle_valid_target_changed")
-            .delegate(reticle -> reticle.validTargetChanged))
+    public static final ESEvent<WorldReticleComponent, Boolean> ON_VALID_TARGET_CHANGED = reticleEvent(ESEvent.builder(
+                            "entitystudio:world_reticle/valid_target_changed",
+                            "es.event.world_reticle.valid_target_changed",
+                            WorldReticleComponent.class,
+                            Boolean.class)
+                    .docs("kg.node.es_on_reticle_valid_target_changed")
+                    .delegate(reticle -> reticle.validTargetChanged))
             .param("valid", Boolean.class, "es.event.param.valid", valid -> valid)
             .build();
 
     /** Unreal's {@code OnTargetingAnActor}: the aim went onto a body, or off one. */
-    public static final ESEvent<WorldReticleComponent, Boolean> ON_TARGETING_AN_ACTOR = reticleEvent(ESEvent
-            .builder("entitystudio:world_reticle/targeting_an_actor", "es.event.world_reticle.targeting_an_actor",
-                    WorldReticleComponent.class, Boolean.class)
-            .docs("kg.node.es_on_reticle_targeting_an_actor")
-            .delegate(reticle -> reticle.targetingAnActor))
+    public static final ESEvent<WorldReticleComponent, Boolean> ON_TARGETING_AN_ACTOR = reticleEvent(ESEvent.builder(
+                            "entitystudio:world_reticle/targeting_an_actor",
+                            "es.event.world_reticle.targeting_an_actor",
+                            WorldReticleComponent.class,
+                            Boolean.class)
+                    .docs("kg.node.es_on_reticle_targeting_an_actor")
+                    .delegate(reticle -> reticle.targetingAnActor))
             .param("targeting", Boolean.class, "es.event.param.targeting", targeting -> targeting)
             .build();
 
@@ -105,36 +110,50 @@ public class WorldReticleComponent extends ESComponent {
      * ⚠️ With them as pins: a Blueprint reads its {@code Parameters} property, and a script here has no node that
      * reads a component's field.
      */
-    public static final ESEvent<WorldReticleComponent, Parameters> ON_PARAMETERS_INITIALIZED = reticleEvent(ESEvent
-            .builder("entitystudio:world_reticle/parameters_initialized",
-                    "es.event.world_reticle.parameters_initialized", WorldReticleComponent.class, Parameters.class)
-            .docs("kg.node.es_on_reticle_parameters_initialized")
-            .delegate(reticle -> reticle.parametersInitialized))
-            .param("aoeScale", Vector3f.class, "es.event.param.aoe_scale", parameters -> new Vector3f(parameters.aoeScale()))
+    public static final ESEvent<WorldReticleComponent, Parameters> ON_PARAMETERS_INITIALIZED = reticleEvent(
+                    ESEvent.builder(
+                                    "entitystudio:world_reticle/parameters_initialized",
+                                    "es.event.world_reticle.parameters_initialized",
+                                    WorldReticleComponent.class,
+                                    Parameters.class)
+                            .docs("kg.node.es_on_reticle_parameters_initialized")
+                            .delegate(reticle -> reticle.parametersInitialized))
+            .param(
+                    "aoeScale",
+                    Vector3f.class,
+                    "es.event.param.aoe_scale",
+                    parameters -> new Vector3f(parameters.aoeScale()))
             .build();
 
     /** Unreal's {@code SetReticleMaterialParamFloat} — for whatever the reticle's look reads a number from. */
-    public static final ESEvent<WorldReticleComponent, MaterialParamFloat> ON_SET_MATERIAL_PARAM_FLOAT = reticleEvent(ESEvent
-            .builder("entitystudio:world_reticle/set_material_param_float",
-                    "es.event.world_reticle.set_material_param_float", WorldReticleComponent.class, MaterialParamFloat.class)
-            .docs("kg.node.es_on_reticle_material_param_float")
-            .delegate(reticle -> reticle.materialParamFloat))
+    public static final ESEvent<WorldReticleComponent, MaterialParamFloat> ON_SET_MATERIAL_PARAM_FLOAT = reticleEvent(
+                    ESEvent.builder(
+                                    "entitystudio:world_reticle/set_material_param_float",
+                                    "es.event.world_reticle.set_material_param_float",
+                                    WorldReticleComponent.class,
+                                    MaterialParamFloat.class)
+                            .docs("kg.node.es_on_reticle_material_param_float")
+                            .delegate(reticle -> reticle.materialParamFloat))
             .param("paramName", String.class, "es.event.param.param_name", MaterialParamFloat::name)
             .param("value", Float.class, "es.event.param.value", MaterialParamFloat::value)
             .build();
 
     /** Unreal's {@code SetReticleMaterialParamVector}. */
-    public static final ESEvent<WorldReticleComponent, MaterialParamVector> ON_SET_MATERIAL_PARAM_VECTOR = reticleEvent(ESEvent
-            .builder("entitystudio:world_reticle/set_material_param_vector",
-                    "es.event.world_reticle.set_material_param_vector", WorldReticleComponent.class, MaterialParamVector.class)
-            .docs("kg.node.es_on_reticle_material_param_vector")
-            .delegate(reticle -> reticle.materialParamVector))
+    public static final ESEvent<WorldReticleComponent, MaterialParamVector> ON_SET_MATERIAL_PARAM_VECTOR = reticleEvent(
+                    ESEvent.builder(
+                                    "entitystudio:world_reticle/set_material_param_vector",
+                                    "es.event.world_reticle.set_material_param_vector",
+                                    WorldReticleComponent.class,
+                                    MaterialParamVector.class)
+                            .docs("kg.node.es_on_reticle_material_param_vector")
+                            .delegate(reticle -> reticle.materialParamVector))
             .param("paramName", String.class, "es.event.param.param_name", MaterialParamVector::name)
             .param("value", Vector3f.class, "es.event.param.value", param -> new Vector3f(param.value()))
             .build();
 
     /** What every reticle event shares: heard on the reticle in the script's prefab, only where it is drawn. */
-    private static <P> ESEvent.Builder<WorldReticleComponent, P> reticleEvent(ESEvent.Builder<WorldReticleComponent, P> builder) {
+    private static <P> ESEvent.Builder<WorldReticleComponent, P> reticleEvent(
+            ESEvent.Builder<WorldReticleComponent, P> builder) {
         return builder.category("es.event.category.targeting")
                 .providedBy("es.event.provider.world_reticle")
                 .side(ESEvent.Side.LOCAL)
@@ -152,8 +171,8 @@ public class WorldReticleComponent extends ESComponent {
      * Unreal's {@code InitializeReticle}: whose aim it shows and its parameters — then
      * {@code OnParametersInitialized}.
      */
-    public void initializeReticle(@Nullable GameplayAbilityTargetActor targeting, @Nullable Player controller,
-                                  Vector3f scale) {
+    public void initializeReticle(
+            @Nullable GameplayAbilityTargetActor targeting, @Nullable Player controller, Vector3f scale) {
         this.targetingActor = targeting;
         this.primaryPC = controller;
         this.aoeScale.set(scale);
@@ -195,24 +214,19 @@ public class WorldReticleComponent extends ESComponent {
     // ---- the same five events for a reticle written in Java: override, before a script hears them ----
 
     /** {@link #ON_PARAMETERS_INITIALIZED}, for a subclass. */
-    protected void onParametersInitialized(Parameters parameters) {
-    }
+    protected void onParametersInitialized(Parameters parameters) {}
 
     /** {@link #ON_VALID_TARGET_CHANGED}, for a subclass. */
-    protected void onValidTargetChanged(boolean valid) {
-    }
+    protected void onValidTargetChanged(boolean valid) {}
 
     /** {@link #ON_TARGETING_AN_ACTOR}, for a subclass. */
-    protected void onTargetingAnActor(boolean targeting) {
-    }
+    protected void onTargetingAnActor(boolean targeting) {}
 
     /** {@link #ON_SET_MATERIAL_PARAM_FLOAT}, for a subclass. */
-    protected void onSetReticleMaterialParamFloat(String name, float value) {
-    }
+    protected void onSetReticleMaterialParamFloat(String name, float value) {}
 
     /** {@link #ON_SET_MATERIAL_PARAM_VECTOR}, for a subclass. */
-    protected void onSetReticleMaterialParamVector(String name, Vector3f value) {
-    }
+    protected void onSetReticleMaterialParamVector(String name, Vector3f value) {}
 
     /**
      * Turns the reticle towards the caster — Unreal's {@code FaceTowardSource} — or towards the target actor when it
@@ -235,7 +249,7 @@ public class WorldReticleComponent extends ESComponent {
             toward = new Vec3(toward.x, 0, toward.z);
         }
         if (toward.lengthSqr() < 1e-8) {
-            return;   // Unreal's zero vector: keep the way it faces
+            return; // Unreal's zero vector: keep the way it faces
         }
         toward = toward.normalize();
         float yaw = (float) (Mth.atan2(-toward.x, toward.z) * Mth.RAD_TO_DEG);

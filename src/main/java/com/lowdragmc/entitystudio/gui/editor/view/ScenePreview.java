@@ -6,13 +6,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Scene;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import com.mojang.blaze3d.vertex.PoseStack;
+import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.function.Supplier;
 
 /**
  * <b>A viewport's scene, looked at through somebody else's camera</b> — Unreal's picture in picture
@@ -59,7 +58,8 @@ public class ScenePreview extends Scene {
         }
         buildFloor(ground);
         createScene(ground).useCacheBuffer();
-        setRenderedCore(ground.getFilledBlocks().longStream().mapToObj(BlockPos::of).toList(), null, false);
+        setRenderedCore(
+                ground.getFilledBlocks().longStream().mapToObj(BlockPos::of).toList(), null, false);
         setAfterWorldRender(scene -> drawDocument());
     }
 

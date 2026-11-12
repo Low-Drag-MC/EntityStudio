@@ -81,7 +81,8 @@ public abstract class LocalPlayerMixin {
      * project's rule precisely because the extra thing it takes is never the one you were thinking
      * about.
      */
-    @WrapOperation(method = "aiStep",
+    @WrapOperation(
+            method = "aiStep",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;mayFly()Z"))
     private boolean entitystudio$flightIsToggledByAnAction(LocalPlayer self, Operation<Boolean> original) {
         return com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.drivingMover(self) == null
@@ -99,14 +100,17 @@ public abstract class LocalPlayerMixin {
      * in a second of walking along a wall, and a body that kept falling off it. The turned sweep
      * resolves its own overlaps ({@code OrientedMover}), as Unreal's does.
      */
-    @WrapOperation(method = "aiStep",
-            at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/client/player/LocalPlayer;moveTowardsClosestSpace(DD)V"))
-    private void entitystudio$notNudgedWhenTurned(LocalPlayer self, double x, double z,
-                                                  Operation<Void> original) {
+    @WrapOperation(
+            method = "aiStep",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lnet/minecraft/client/player/LocalPlayer;moveTowardsClosestSpace(DD)V"))
+    private void entitystudio$notNudgedWhenTurned(LocalPlayer self, double x, double z, Operation<Void> original) {
         var frame = com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(self).esBodyFrame();
-        if (frame != null && !com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(
-                frame.upDirection(new org.joml.Vector3f()))) {
+        if (frame != null
+                && !com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(
+                        frame.upDirection(new org.joml.Vector3f()))) {
             return;
         }
         original.call(self, x, z);
@@ -132,8 +136,7 @@ public abstract class LocalPlayerMixin {
         LocalPlayer self = (LocalPlayer) (Object) this;
         var mover = com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.drivingMover(self);
         if (mover != null) {
-            callback.setReturnValue(mover.stance()
-                    == com.lowdragmc.entitystudio.core.movement.Stance.CROUCHING);
+            callback.setReturnValue(mover.stance() == com.lowdragmc.entitystudio.core.movement.Stance.CROUCHING);
         }
     }
 
@@ -165,8 +168,7 @@ public abstract class LocalPlayerMixin {
     @Inject(method = "serverAiStep", at = @At("TAIL"))
     private void entitystudio$theFirstPersonHandStillFollowsTheCamera(CallbackInfo callback) {
         LocalPlayer self = (LocalPlayer) (Object) this;
-        if (!ESClientInput.isDrivingLocalPlayer()
-                || Minecraft.getInstance().getCameraEntity() != self) {
+        if (!ESClientInput.isDrivingLocalPlayer() || Minecraft.getInstance().getCameraEntity() != self) {
             return;
         }
         self.yBobO = self.yBob;

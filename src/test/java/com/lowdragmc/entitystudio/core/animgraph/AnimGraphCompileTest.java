@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileMessage;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
@@ -8,11 +11,7 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
 import org.junit.jupiter.api.Test;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.*;
 
 /** Compiler back-end: structure of the compiled product plus every validation path (hand-built IR). */
 public class AnimGraphCompileTest {
@@ -28,7 +27,8 @@ public class AnimGraphCompileTest {
 
     private static boolean hasWarning(CompileResult result, String fragment) {
         for (CompileMessage message : result.report().messages()) {
-            if (message.severity() == CompileMessage.Severity.WARNING && message.text().contains(fragment)) {
+            if (message.severity() == CompileMessage.Severity.WARNING
+                    && message.text().contains(fragment)) {
                 return true;
             }
         }

@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.HashMap;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The compiled parameter block layout: blueprint variable names resolved to integer slots.
@@ -46,6 +45,7 @@ public final class ParameterTable {
      * reference nobody gave one — the runtime-only kinds ({@code Entity}, {@code Level}) always are.
      */
     private final String[] refDefaults;
+
     private final int slotCount;
     private final int refCount;
     private final Map<String, Integer> slotByName;
@@ -66,8 +66,7 @@ public final class ParameterTable {
      *                          path an asset variable was declared with and {@code null} everywhere
      *                          else. May be {@code null} for a table with no such defaults.
      */
-    public ParameterTable(String[] names, VarType[] types, float[] defaults,
-                          String @Nullable [] referenceDefaults) {
+    public ParameterTable(String[] names, VarType[] types, float[] defaults, String @Nullable [] referenceDefaults) {
         if (names.length != types.length) {
             throw new IllegalArgumentException("parameter table arrays must have equal length");
         }
@@ -76,8 +75,8 @@ public final class ParameterTable {
         this.defaults = defaults.clone();
         String[] byVariable = new String[names.length];
         if (referenceDefaults != null) {
-            System.arraycopy(referenceDefaults, 0, byVariable, 0,
-                    Math.min(referenceDefaults.length, byVariable.length));
+            System.arraycopy(
+                    referenceDefaults, 0, byVariable, 0, Math.min(referenceDefaults.length, byVariable.length));
         }
         this.offsets = new int[names.length];
         this.refOffsets = new int[names.length];

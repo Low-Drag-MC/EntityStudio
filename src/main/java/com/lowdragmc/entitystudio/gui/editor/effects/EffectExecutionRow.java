@@ -21,7 +21,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -44,6 +43,7 @@ public class EffectExecutionRow {
      * not the effect or the body, so one effect can run one formula twice with different flavours.
      */
     public final GameplayTagContainer passedInTags = new GameplayTagContainer();
+
     public final List<ScopedRow> scoped = new ArrayList<>();
     public final List<ConditionalRow> conditionals = new ArrayList<>();
 
@@ -54,6 +54,7 @@ public class EffectExecutionRow {
          * transient is a named number the formula reads back.
          */
         public boolean isTransient;
+
         public String transientName = "";
         public AttributeRef attribute = AttributeRef.of("");
         /** Whose — the source's to begin with, as Unreal's captured attribute is (see {@link MagnitudeRow#captureSide}). */
@@ -65,12 +66,12 @@ public class EffectExecutionRow {
         public AttributeCapture.Calculation calculation = AttributeCapture.Calculation.MAGNITUDE;
         /** Whether the source side is read as it was when the spec was made — {@code EffectSpec.sourceFor}. */
         public boolean snapshot;
+
         public ModOp op = ModOp.ADD_BASE;
         /** By how much — the whole magnitude, see {@link MagnitudeRow}. */
         public MagnitudeRow magnitude = new MagnitudeRow();
 
-        public ScopedRow() {
-        }
+        public ScopedRow() {}
 
         public ScopedRow(ScopedModifier from) {
             this.isTransient = from.isTransient();
@@ -102,8 +103,7 @@ public class EffectExecutionRow {
                 ConditionalEffect.RemovalPolicy.GRANTED_EFFECT_CONTROLS_OWN_LIFETIME;
         public int stackCountToRemove = -1;
 
-        public ConditionalRow() {
-        }
+        public ConditionalRow() {}
 
         public ConditionalRow(ConditionalEffect from) {
             this.effect = from.effect();
@@ -113,8 +113,10 @@ public class EffectExecutionRow {
         }
 
         public ConditionalEffect toConditional() {
-            return new ConditionalEffect(effect,
-                    GameplayTagContainer.of(requiredSourceTags.explicit()).immutable(), removalPolicy,
+            return new ConditionalEffect(
+                    effect,
+                    GameplayTagContainer.of(requiredSourceTags.explicit()).immutable(),
+                    removalPolicy,
                     stackCountToRemove);
         }
     }
@@ -144,31 +146,39 @@ public class EffectExecutionRow {
             }
         }
         // a snapshot of the containers: the document goes on being edited
-        return new ExecutionDef(calculation,
-                GameplayTagContainer.of(passedInTags.explicit()).immutable(), modifiers, effects);
+        return new ExecutionDef(
+                calculation, GameplayTagContainer.of(passedInTags.explicit()).immutable(), modifiers, effects);
     }
 
     /** The inspector for one row. */
-    public static Configurator configurator(Supplier<EffectExecutionRow> get,
-                                            Consumer<EffectExecutionRow> set) {
+    public static Configurator configurator(Supplier<EffectExecutionRow> get, Consumer<EffectExecutionRow> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
         // a search picker: the formulas are the built-ins plus every es_calculation in the library
-        row.addConfigurators(new CalculationConfigurator("es.effect.execution_calculation",
-                () -> get.get().calculation,
-                id -> {
-                    get.get().calculation = id == null ? "" : id;
-                    set.accept(get.get());
-                }, true).setTips("es.effect.execution_calculation.tips"));
-        row.addConfigurators(GameplayTagContainerConfigurator.of("es.effect.execution_passed_in_tags",
-                () -> get.get().passedInTags, value -> set.accept(get.get()), true)
+        row.addConfigurators(new CalculationConfigurator(
+                        "es.effect.execution_calculation",
+                        () -> get.get().calculation,
+                        id -> {
+                            get.get().calculation = id == null ? "" : id;
+                            set.accept(get.get());
+                        },
+                        true)
+                .setTips("es.effect.execution_calculation.tips"));
+        row.addConfigurators(GameplayTagContainerConfigurator.of(
+                        "es.effect.execution_passed_in_tags",
+                        () -> get.get().passedInTags,
+                        value -> set.accept(get.get()),
+                        true)
                 .setTips("es.effect.execution_passed_in_tags.tips"));
 
         // the rows know which formula this execution names: it decides what may be scope-modified
         // (Unreal's InvalidScopedModifierAttributes) and which transient names exist
         // (ValidTransientAggregatorIdentifiers)
         ArrayConfiguratorGroup<ScopedRow> scoped = new ArrayConfiguratorGroup<>(
-                "es.effect.execution_scoped", true, () -> get.get().scoped,
-                (rowGet, rowSet) -> scopedRow(rowGet, rowSet, () -> get.get().calculation), true);
+                "es.effect.execution_scoped",
+                true,
+                () -> get.get().scoped,
+                (rowGet, rowSet) -> scopedRow(rowGet, rowSet, () -> get.get().calculation),
+                true);
         scoped.setAddDefault(ScopedRow::new);
         scoped.setCanAdd(true);
         scoped.setCanRemove(true);
@@ -182,8 +192,11 @@ public class EffectExecutionRow {
         row.addConfigurators(scoped);
 
         ArrayConfiguratorGroup<ConditionalRow> conditionals = new ArrayConfiguratorGroup<>(
-                "es.effect.execution_conditionals", true, () -> get.get().conditionals,
-                EffectExecutionRow::conditionalRow, true);
+                "es.effect.execution_conditionals",
+                true,
+                () -> get.get().conditionals,
+                EffectExecutionRow::conditionalRow,
+                true);
         conditionals.setAddDefault(ConditionalRow::new);
         conditionals.setCanAdd(true);
         conditionals.setCanRemove(true);
@@ -205,61 +218,91 @@ public class EffectExecutionRow {
      *                formula with these rows open, and the formula is what decides which of them
      *                are legal (doc 33 §24)
      */
-    private static Configurator scopedRow(Supplier<ScopedRow> get, Consumer<ScopedRow> set,
-                                          Supplier<String> formula) {
+    private static Configurator scopedRow(Supplier<ScopedRow> get, Consumer<ScopedRow> set, Supplier<String> formula) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
-        row.addConfigurators(new BooleanConfigurator("es.effect.scoped_is_transient",
-                () -> get.get().isTransient,
-                value -> {
-                    get.get().isTransient = Boolean.TRUE.equals(value);
-                    set.accept(get.get());
-                }, false, true).setTips("es.effect.scoped_is_transient.tips"));
+        row.addConfigurators(new BooleanConfigurator(
+                        "es.effect.scoped_is_transient",
+                        () -> get.get().isTransient,
+                        value -> {
+                            get.get().isTransient = Boolean.TRUE.equals(value);
+                            set.accept(get.get());
+                        },
+                        false,
+                        true)
+                .setTips("es.effect.scoped_is_transient.tips"));
         // a picker over the names the formula declares: a transient it never mentions silently does nothing
-        row.addConfigurators(TransientNameConfigurator.of("es.effect.scoped_transient_name",
-                () -> get.get().transientName,
-                value -> {
-                    get.get().transientName = value == null ? "" : value;
-                    set.accept(get.get());
-                }, formula).setTips("es.effect.scoped_transient_name.tips"));
-        row.addConfigurators(new AttributeConfigurator("es.effect.scoped_attribute",
-                () -> get.get().attribute.id(),
-                id -> {
-                    get.get().attribute = AttributeRef.of(id == null ? "" : id);
-                    set.accept(get.get());
-                }, true, false,
-                id -> com.lowdragmc.entitystudio.gui.editor.calculation.CalculationLookup
-                        .allowsScopedModifier(formula.get(), id)).setTips("es.effect.scoped_attribute.tips"));
-        row.addConfigurators(new SelectorConfigurator<>("es.effect.scoped_side",
-                () -> get.get().side,
-                value -> {
-                    get.get().side = value == null ? AttributeCapture.Side.SOURCE : value;
-                    set.accept(get.get());
-                }, AttributeCapture.Side.SOURCE, true,
-                List.of(AttributeCapture.Side.values()), EnumAccessor::getEnumDisplayKey)
+        row.addConfigurators(TransientNameConfigurator.of(
+                        "es.effect.scoped_transient_name",
+                        () -> get.get().transientName,
+                        value -> {
+                            get.get().transientName = value == null ? "" : value;
+                            set.accept(get.get());
+                        },
+                        formula)
+                .setTips("es.effect.scoped_transient_name.tips"));
+        row.addConfigurators(new AttributeConfigurator(
+                        "es.effect.scoped_attribute",
+                        () -> get.get().attribute.id(),
+                        id -> {
+                            get.get().attribute = AttributeRef.of(id == null ? "" : id);
+                            set.accept(get.get());
+                        },
+                        true,
+                        false,
+                        id -> com.lowdragmc.entitystudio.gui.editor.calculation.CalculationLookup.allowsScopedModifier(
+                                formula.get(), id))
+                .setTips("es.effect.scoped_attribute.tips"));
+        row.addConfigurators(new SelectorConfigurator<>(
+                        "es.effect.scoped_side",
+                        () -> get.get().side,
+                        value -> {
+                            get.get().side = value == null ? AttributeCapture.Side.SOURCE : value;
+                            set.accept(get.get());
+                        },
+                        AttributeCapture.Side.SOURCE,
+                        true,
+                        List.of(AttributeCapture.Side.values()),
+                        EnumAccessor::getEnumDisplayKey)
                 .setTips("es.effect.scoped_side.tips"));
-        row.addConfigurators(new SelectorConfigurator<>("es.effect.scoped_calculation",
-                () -> get.get().calculation,
-                value -> {
-                    get.get().calculation = value == null ? AttributeCapture.Calculation.MAGNITUDE : value;
-                    set.accept(get.get());
-                }, AttributeCapture.Calculation.MAGNITUDE, true,
-                List.of(AttributeCapture.Calculation.values()), EnumAccessor::getEnumDisplayKey)
+        row.addConfigurators(new SelectorConfigurator<>(
+                        "es.effect.scoped_calculation",
+                        () -> get.get().calculation,
+                        value -> {
+                            get.get().calculation = value == null ? AttributeCapture.Calculation.MAGNITUDE : value;
+                            set.accept(get.get());
+                        },
+                        AttributeCapture.Calculation.MAGNITUDE,
+                        true,
+                        List.of(AttributeCapture.Calculation.values()),
+                        EnumAccessor::getEnumDisplayKey)
                 .setTips("es.effect.scoped_calculation.tips"));
-        row.addConfigurators(new BooleanConfigurator("es.effect.snapshot",
-                () -> get.get().snapshot,
-                value -> {
-                    get.get().snapshot = Boolean.TRUE.equals(value);
-                    set.accept(get.get());
-                }, false, true).setTips("es.effect.snapshot.tips"));
-        row.addConfigurators(new SelectorConfigurator<>("es.effect.scoped_op",
-                () -> get.get().op,
-                value -> {
-                    get.get().op = value == null ? ModOp.ADD_BASE : value;
-                    set.accept(get.get());
-                }, ModOp.ADD_BASE, true, List.of(ModOp.values()), EnumAccessor::getEnumDisplayKey)
+        row.addConfigurators(new BooleanConfigurator(
+                        "es.effect.snapshot",
+                        () -> get.get().snapshot,
+                        value -> {
+                            get.get().snapshot = Boolean.TRUE.equals(value);
+                            set.accept(get.get());
+                        },
+                        false,
+                        true)
+                .setTips("es.effect.snapshot.tips"));
+        row.addConfigurators(new SelectorConfigurator<>(
+                        "es.effect.scoped_op",
+                        () -> get.get().op,
+                        value -> {
+                            get.get().op = value == null ? ModOp.ADD_BASE : value;
+                            set.accept(get.get());
+                        },
+                        ModOp.ADD_BASE,
+                        true,
+                        List.of(ModOp.values()),
+                        EnumAccessor::getEnumDisplayKey)
                 .setTips("es.effect.scoped_op.tips"));
-        row.addConfigurators(MagnitudeRow.configurator("es.effect.scoped_magnitude",
-                "es.effect.scoped_magnitude.tips", () -> get.get().magnitude, () -> set.accept(get.get()),
+        row.addConfigurators(MagnitudeRow.configurator(
+                "es.effect.scoped_magnitude",
+                "es.effect.scoped_magnitude.tips",
+                () -> get.get().magnitude,
+                () -> set.accept(get.get()),
                 "es_effect_scoped"));
         return row;
     }
@@ -273,18 +316,21 @@ public class EffectExecutionRow {
      * when it comes off at all (Unreal's {@code EditCondition}, {@code GameplayEffect.h:517}). An execution's are drawn
      * without it: Unreal reads the policy only for an Additional Effects component's ({@code :510-511}).
      */
-    static Configurator conditionalRow(Supplier<ConditionalRow> get, Consumer<ConditionalRow> set,
-                                       boolean withRemoval) {
+    static Configurator conditionalRow(
+            Supplier<ConditionalRow> get, Consumer<ConditionalRow> set, boolean withRemoval) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
         // a picker over the library, as every other reference row is (doc 33 §24.1)
-        row.addConfigurators(AssetPickers.row("es.effect.conditional_effect", ESAssetKinds.EFFECT,
-                () -> get.get().effect,
-                value -> {
-                    get.get().effect = value == null ? "" : value;
-                    set.accept(get.get());
-                }).setTips("es.effect.conditional_effect.tips"));
-        row.addConfigurators(GameplayTagContainerConfigurator.of("es.effect.conditional_required_source_tags",
-                () -> get.get().requiredSourceTags, value -> set.accept(get.get()), true)
+        row.addConfigurators(
+                AssetPickers.row("es.effect.conditional_effect", ESAssetKinds.EFFECT, () -> get.get().effect, value -> {
+                            get.get().effect = value == null ? "" : value;
+                            set.accept(get.get());
+                        })
+                        .setTips("es.effect.conditional_effect.tips"));
+        row.addConfigurators(GameplayTagContainerConfigurator.of(
+                        "es.effect.conditional_required_source_tags",
+                        () -> get.get().requiredSourceTags,
+                        value -> set.accept(get.get()),
+                        true)
                 .setTips("es.effect.conditional_required_source_tags.tips"));
         if (withRemoval) {
             var policy = new ConfiguratorSelectorConfigurator<ConditionalEffect.RemovalPolicy>(
@@ -292,19 +338,27 @@ public class EffectExecutionRow {
                     () -> get.get().removalPolicy,
                     chosen -> {
                         get.get().removalPolicy = chosen == null
-                                ? ConditionalEffect.RemovalPolicy.GRANTED_EFFECT_CONTROLS_OWN_LIFETIME : chosen;
+                                ? ConditionalEffect.RemovalPolicy.GRANTED_EFFECT_CONTROLS_OWN_LIFETIME
+                                : chosen;
                         set.accept(get.get());
-                    }, ConditionalEffect.RemovalPolicy.GRANTED_EFFECT_CONTROLS_OWN_LIFETIME, true,
-                    List.of(ConditionalEffect.RemovalPolicy.values()), EnumAccessor::getEnumDisplayKey,
+                    },
+                    ConditionalEffect.RemovalPolicy.GRANTED_EFFECT_CONTROLS_OWN_LIFETIME,
+                    true,
+                    List.of(ConditionalEffect.RemovalPolicy.values()),
+                    EnumAccessor::getEnumDisplayKey,
                     (chosen, rows) -> {
                         if (chosen == ConditionalEffect.RemovalPolicy.REMOVE_GRANTED_EFFECT_ON_END) {
-                            rows.addConfigurator(new NumberConfigurator("es.effect.conditional_stack_count_to_remove",
-                                    () -> get.get().stackCountToRemove,
-                                    value -> {
-                                        int count = value.intValue();
-                                        get.get().stackCountToRemove = count <= 0 ? -1 : count;
-                                        set.accept(get.get());
-                                    }, -1, true).setRange(-1, Integer.MAX_VALUE)
+                            rows.addConfigurator(new NumberConfigurator(
+                                            "es.effect.conditional_stack_count_to_remove",
+                                            () -> get.get().stackCountToRemove,
+                                            value -> {
+                                                int count = value.intValue();
+                                                get.get().stackCountToRemove = count <= 0 ? -1 : count;
+                                                set.accept(get.get());
+                                            },
+                                            -1,
+                                            true)
+                                    .setRange(-1, Integer.MAX_VALUE)
                                     .setTips("es.effect.conditional_stack_count_to_remove.tips"));
                         }
                     });

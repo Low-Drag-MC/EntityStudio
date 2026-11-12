@@ -19,8 +19,7 @@ public final class MpInputAssets {
 
     private static InputExample.Built built;
 
-    private MpInputAssets() {
-    }
+    private MpInputAssets() {}
 
     /**
      * The actions, context and script, built once per process.

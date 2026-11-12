@@ -1,17 +1,16 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Every kind of layered move must be registered before a packet can arrive, and the list that
@@ -47,11 +46,12 @@ class LayeredMovesBootstrapTest {
     void everyRegisteredKindRoundTripsThroughItsWireIndex() {
         LayeredMoves.bootstrap();
         for (LayeredMoveType<?> type : LayeredMoves.sorted()) {
-            assertSame(type, LayeredMoves.byIndex(type.index()),
-                    type.id() + " must come back from its own index");
+            assertSame(type, LayeredMoves.byIndex(type.index()), type.id() + " must come back from its own index");
             assertSame(type, LayeredMoves.byId(type.id()));
         }
-        assertEquals(null, LayeredMoves.byIndex(LayeredMoves.sorted().size()),
+        assertEquals(
+                null,
+                LayeredMoves.byIndex(LayeredMoves.sorted().size()),
                 "and an index past the end is null rather than an exception");
     }
 
@@ -69,16 +69,23 @@ class LayeredMovesBootstrapTest {
     void everyLayeredMoveInThisBuildIsRegisteredByBootstrap() throws Exception {
         LayeredMoves.bootstrap();
 
-        Path classesRoot = Path.of(LayeredMove.class.getProtectionDomain()
-                .getCodeSource().getLocation().toURI());
+        Path classesRoot = Path.of(LayeredMove.class
+                .getProtectionDomain()
+                .getCodeSource()
+                .getLocation()
+                .toURI());
         Path packageDir = classesRoot.resolve("com/lowdragmc/entitystudio/core/movement/layered");
         assertTrue(Files.isDirectory(packageDir), "expected compiled classes at " + packageDir);
 
         List<String> unregistered = new ArrayList<>();
         try (Stream<Path> files = Files.walk(packageDir)) {
             for (Path file : files.filter(p -> p.toString().endsWith(".class")).toList()) {
-                String name = classesRoot.relativize(file).toString()
-                        .replace('\\', '.').replace('/', '.').replaceAll("\\.class$", "");
+                String name = classesRoot
+                        .relativize(file)
+                        .toString()
+                        .replace('\\', '.')
+                        .replace('/', '.')
+                        .replaceAll("\\.class$", "");
                 Class<?> type = Class.forName(name, false, LayeredMove.class.getClassLoader());
                 if (!LayeredMove.class.isAssignableFrom(type)
                         || java.lang.reflect.Modifier.isAbstract(type.getModifiers())) {
@@ -96,7 +103,8 @@ class LayeredMovesBootstrapTest {
                 }
             }
         }
-        assertTrue(unregistered.isEmpty(),
+        assertTrue(
+                unregistered.isEmpty(),
                 "these layered moves exist but LayeredMoves.bootstrap() does not register them, so "
                         + "a client that has not happened to load them will silently discard every "
                         + "one the server sends: " + unregistered);

@@ -3,11 +3,10 @@ package com.lowdragmc.entitystudio.core.debug;
 import com.lowdragmc.entitystudio.core.warp.RootMotionModifier.Phase;
 import com.lowdragmc.entitystudio.core.warp.SwitchOffConditions;
 import io.netty.buffer.ByteBuf;
+import java.util.List;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 /**
  * <b>What the server reads off a motion warping component</b> — Unreal's three
@@ -27,8 +26,8 @@ import java.util.List;
  * @param conditions every switch-off condition, by target
  * @param plays      every montage move the body's mover is running, in its order
  */
-public record MotionWarpingDebugSnapshot(Use use, String other, List<Target> targets, List<Condition> conditions,
-                                         List<Play> plays) {
+public record MotionWarpingDebugSnapshot(
+        Use use, String other, List<Target> targets, List<Condition> conditions, List<Play> plays) {
 
     /** The most of any one list a reading carries. */
     public static final int LISTED = 32;
@@ -78,8 +77,7 @@ public record MotionWarpingDebugSnapshot(Use use, String other, List<Target> tar
      * @param text      {@code WarpListing.target}
      * @param agreement {@code WarpListing.agreement}: what a client's copy is compared on
      */
-    public record Target(String name, String text, String agreement) {
-    }
+    public record Target(String name, String text, String agreement) {}
 
     /**
      * One switch-off condition.
@@ -88,8 +86,7 @@ public record MotionWarpingDebugSnapshot(Use use, String other, List<Target> tar
      * @param text    {@code WarpListing.condition}
      * @param verdict what the server's last pass made of it
      */
-    public record Condition(String target, String text, SwitchOffConditions.Verdict verdict) {
-    }
+    public record Condition(String target, String text, SwitchOffConditions.Verdict verdict) {}
 
     /**
      * One montage move.
@@ -113,8 +110,7 @@ public record MotionWarpingDebugSnapshot(Use use, String other, List<Target> tar
      * @param phase  its phase while the playhead is inside it; null while it is outside
      * @param state  that activation's state, as {@code /es warp} writes it; empty while outside
      */
-    public record Window(String text, String target, @Nullable Phase phase, String state) {
-    }
+    public record Window(String text, String target, @Nullable Phase phase, String state) {}
 
     // ---------------------------------------------------------------------------------- the wire
 
@@ -122,44 +118,61 @@ public record MotionWarpingDebugSnapshot(Use use, String other, List<Target> tar
 
     /** A phase, or none while the playhead is outside the window: {@code 0} for none, else the ordinal + 1. */
     private static final StreamCodec<ByteBuf, Phase> PHASE = ByteBufCodecs.VAR_INT.map(
-            i -> i > 0 && i <= PHASES.length ? PHASES[i - 1] : null,
-            phase -> phase == null ? 0 : phase.ordinal() + 1);
+            i -> i > 0 && i <= PHASES.length ? PHASES[i - 1] : null, phase -> phase == null ? 0 : phase.ordinal() + 1);
 
-    private static final StreamCodec<ByteBuf, SwitchOffConditions.Verdict> VERDICT = ByteBufCodecs.VAR_INT.map(
-            SwitchOffConditions.Verdict::byOrdinal, Enum::ordinal);
+    private static final StreamCodec<ByteBuf, SwitchOffConditions.Verdict> VERDICT =
+            ByteBufCodecs.VAR_INT.map(SwitchOffConditions.Verdict::byOrdinal, Enum::ordinal);
 
     private static final StreamCodec<ByteBuf, Use> USE = ByteBufCodecs.VAR_INT.map(Use::byOrdinal, Enum::ordinal);
 
     private static final StreamCodec<ByteBuf, Target> TARGET = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8, Target::name,
-            ByteBufCodecs.STRING_UTF8, Target::text,
-            ByteBufCodecs.STRING_UTF8, Target::agreement,
+            ByteBufCodecs.STRING_UTF8,
+            Target::name,
+            ByteBufCodecs.STRING_UTF8,
+            Target::text,
+            ByteBufCodecs.STRING_UTF8,
+            Target::agreement,
             Target::new);
 
     private static final StreamCodec<ByteBuf, Condition> CONDITION = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8, Condition::target,
-            ByteBufCodecs.STRING_UTF8, Condition::text,
-            VERDICT, Condition::verdict,
+            ByteBufCodecs.STRING_UTF8,
+            Condition::target,
+            ByteBufCodecs.STRING_UTF8,
+            Condition::text,
+            VERDICT,
+            Condition::verdict,
             Condition::new);
 
     private static final StreamCodec<ByteBuf, Window> WINDOW = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8, Window::text,
-            ByteBufCodecs.STRING_UTF8, Window::target,
-            PHASE, Window::phase,
-            ByteBufCodecs.STRING_UTF8, Window::state,
+            ByteBufCodecs.STRING_UTF8,
+            Window::text,
+            ByteBufCodecs.STRING_UTF8,
+            Window::target,
+            PHASE,
+            Window::phase,
+            ByteBufCodecs.STRING_UTF8,
+            Window::state,
             Window::new);
 
     private static final StreamCodec<ByteBuf, Play> PLAY = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8, Play::montage,
-            ByteBufCodecs.FLOAT, Play::position,
-            WINDOW.apply(ByteBufCodecs.list(LISTED)), Play::windows,
+            ByteBufCodecs.STRING_UTF8,
+            Play::montage,
+            ByteBufCodecs.FLOAT,
+            Play::position,
+            WINDOW.apply(ByteBufCodecs.list(LISTED)),
+            Play::windows,
             Play::new);
 
     public static final StreamCodec<ByteBuf, MotionWarpingDebugSnapshot> STREAM_CODEC = StreamCodec.composite(
-            USE, MotionWarpingDebugSnapshot::use,
-            ByteBufCodecs.STRING_UTF8, MotionWarpingDebugSnapshot::other,
-            TARGET.apply(ByteBufCodecs.list(LISTED)), MotionWarpingDebugSnapshot::targets,
-            CONDITION.apply(ByteBufCodecs.list(LISTED)), MotionWarpingDebugSnapshot::conditions,
-            PLAY.apply(ByteBufCodecs.list(LISTED)), MotionWarpingDebugSnapshot::plays,
+            USE,
+            MotionWarpingDebugSnapshot::use,
+            ByteBufCodecs.STRING_UTF8,
+            MotionWarpingDebugSnapshot::other,
+            TARGET.apply(ByteBufCodecs.list(LISTED)),
+            MotionWarpingDebugSnapshot::targets,
+            CONDITION.apply(ByteBufCodecs.list(LISTED)),
+            MotionWarpingDebugSnapshot::conditions,
+            PLAY.apply(ByteBufCodecs.list(LISTED)),
+            MotionWarpingDebugSnapshot::plays,
             MotionWarpingDebugSnapshot::new);
 }

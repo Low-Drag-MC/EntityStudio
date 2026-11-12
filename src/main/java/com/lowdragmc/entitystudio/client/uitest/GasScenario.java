@@ -33,7 +33,10 @@ import org.jetbrains.annotations.Nullable;
  * exception, and it is there on purpose: it asserts that the number did arrive on the client, which
  * is the one thing the server-side readings cannot say.
  */
-@LDLRegisterClient(name = "es_gas", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_gas",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class GasScenario implements UIScenario {
 
@@ -41,12 +44,15 @@ public class GasScenario implements UIScenario {
     private static final String BUILT = "es.gas.built";
     /** What one press takes, and what every reading below is a multiple of. */
     private static final float DAMAGE = GasExample.DAMAGE;
+
     private static final float START = 20f;
 
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "gameplay")
-                .guiScale(2).scenarioTimeoutMs(300_000).settleAfterAssertions(false);
+                .guiScale(2)
+                .scenarioTimeoutMs(300_000)
+                .settleAfterAssertions(false);
     }
 
     @Override
@@ -57,8 +63,7 @@ public class GasScenario implements UIScenario {
         s.settleMs(800).step("build the gameplay example", ctx -> {
             var built = GasExample.install(NAME);
             ctx.put(BUILT, built);
-            ctx.log("prefab " + built.prefab() + ", effect " + built.effectRef()
-                    + ", ability " + built.abilityRef());
+            ctx.log("prefab " + built.prefab() + ", effect " + built.effectRef() + ", ability " + built.abilityRef());
         });
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
 
@@ -75,10 +80,14 @@ public class GasScenario implements UIScenario {
         // placeholder — the dial that replaces it is set once the body is worn, below
         // ⚠️ The prefab id is read on the client side and closed over: a ServerContext has no
         // handle on what the build step put in the scenario's bag.
-        s.step("remember what to wear", ctx -> ctx.put("es.gas.prefab", built(ctx).prefab().toString()));
-        s.server("wear it", sc -> sc.server().getCommands().performPrefixedCommand(
-                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                "es mount @s body " + sc.get("es.gas.prefab") + " replace"));
+        s.step(
+                "remember what to wear",
+                ctx -> ctx.put("es.gas.prefab", built(ctx).prefab().toString()));
+        s.server("wear it", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es mount @s body " + sc.get("es.gas.prefab") + " replace"));
 
         s.timeoutMs(30_000).waitUntil("the server's copy has the ability system and the grant", ctx -> {
             AbilitySystemComponent system = serverSystem(ctx);
@@ -95,11 +104,10 @@ public class GasScenario implements UIScenario {
         // property of the WORLD and this is a property of one body. It is also the thing the layer
         // is for, so the scenario exercises it rather than working around it.
         s.server("turn this body's healing dial off", sc -> {
-            AbilitySystemComponent system = com.lowdragmc.entitystudio.runtime.ability.AbilitySystems
-                    .of(sc.player());
+            AbilitySystemComponent system = com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(sc.player());
             if (system != null) {
-                system.attributes().setBase(
-                        com.lowdragmc.entitystudio.core.ability.VanillaRule.HEALING.attribute(), 0f);
+                system.attributes()
+                        .setBase(com.lowdragmc.entitystudio.core.ability.VanillaRule.HEALING.attribute(), 0f);
             }
         });
         s.check("full health to begin with", ctx -> {
@@ -146,10 +154,15 @@ public class GasScenario implements UIScenario {
         // body wearing this prefab, or a dead player
         s.teardownServer("take it off, and leave the player alive and whole", sc -> {
             var player = sc.player();
-            sc.server().getCommands().performPrefixedCommand(
-                    player.createCommandSourceStack().withPermission(4).withSuppressedOutput(), "es unmount @s body");
+            sc.server()
+                    .getCommands()
+                    .performPrefixedCommand(
+                            player.createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                            "es unmount @s body");
             if (player.isDeadOrDying()) {
-                sc.server().getPlayerList().respawn(player, false, net.minecraft.world.entity.Entity.RemovalReason.KILLED);
+                sc.server()
+                        .getPlayerList()
+                        .respawn(player, false, net.minecraft.world.entity.Entity.RemovalReason.KILLED);
             } else {
                 player.setHealth(player.getMaxHealth());
             }
@@ -215,27 +228,29 @@ public class GasScenario implements UIScenario {
         s.check("the ability is winding up, and nothing has landed", ctx -> {
             AbilitySystemComponent system = serverSystem(ctx);
             var built = built(ctx);
-            var spec = system == null || built == null ? null
-                    : system.abilityNamed(built.poisonAbilityRef());
+            var spec = system == null || built == null ? null : system.abilityNamed(built.poisonAbilityRef());
             var activation = spec == null ? null : system.activation(spec.handle());
             ctx.log("poison ability " + (spec == null ? "-" : spec.isActive() ? "running" : "ready")
                     + ", waiting " + (activation != null && activation.isWaiting())
                     + ", health " + health(ctx));
-            return spec != null && spec.isActive() && activation != null && activation.isWaiting()
+            return spec != null
+                    && spec.isActive()
+                    && activation != null
+                    && activation.isWaiting()
                     && Math.abs(health(ctx) - (START - 3 * DAMAGE)) < 1e-3f;
         });
 
         float afterFirstBite = START - 3 * DAMAGE - DAMAGE;
-        s.timeoutMs(10_000).waitUntil("the poison bit once on application",
-                ctx -> Math.abs(health(ctx) - afterFirstBite) < 1e-3f);
+        s.timeoutMs(10_000)
+                .waitUntil("the poison bit once on application", ctx -> Math.abs(health(ctx) - afterFirstBite) < 1e-3f);
         s.check("and it is ON the body, not spent", ctx -> {
             var effect = poisonOn(ctx);
             if (effect == null) {
                 ctx.log("nothing active; an instant effect would read exactly like this");
                 return false;
             }
-            ctx.log("active " + effect.def().id() + " x" + effect.stacks()
-                    + ", " + effect.remainingSeconds() + "s left");
+            ctx.log("active " + effect.def().id() + " x" + effect.stacks() + ", " + effect.remainingSeconds()
+                    + "s left");
             return effect.stacks() == 1 && effect.remainingSeconds() > 0f;
         });
         // ⚠️ The tag is the one thing here that no attribute reading can stand in for: a gate that
@@ -268,15 +283,13 @@ public class GasScenario implements UIScenario {
         // AttributeGameTest, where the dirty flag is a reading rather than a race.
         s.timeoutMs(10_000).waitUntil("and the client was told about every bite", ctx -> {
             AbilitySystemComponent system = AbilitySystems.of(ctx.mc().player);
-            return system != null
-                    && Math.abs(system.attribute(AttributeSets.HEALTH) - afterExpiry) < 1e-3f;
+            return system != null && Math.abs(system.attribute(AttributeSets.HEALTH) - afterExpiry) < 1e-3f;
         });
         s.check("the client agrees with the server", ctx -> {
             AbilitySystemComponent system = AbilitySystems.of(ctx.mc().player);
-            ctx.log("client " + (system == null ? "-" : system.attribute(AttributeSets.HEALTH))
-                    + ", server " + health(ctx));
-            return system != null
-                    && Math.abs(system.attribute(AttributeSets.HEALTH) - health(ctx)) < 1e-3f;
+            ctx.log("client " + (system == null ? "-" : system.attribute(AttributeSets.HEALTH)) + ", server "
+                    + health(ctx));
+            return system != null && Math.abs(system.attribute(AttributeSets.HEALTH) - health(ctx)) < 1e-3f;
         });
 
         // ---- and again, twice, for the stack ----
@@ -286,7 +299,8 @@ public class GasScenario implements UIScenario {
         // The next scenario in the shard then started on a death screen and timed out waiting for
         // entities that a dead player's client is never sent. What is asserted below is one bite's
         // size from a fresh reading, so where the health starts is not part of any claim.
-        s.server("top the body back up for the stacked run", sc -> sc.player().setHealth(sc.player().getMaxHealth()));
+        s.server("top the body back up for the stacked run", sc -> sc.player()
+                .setHealth(sc.player().getMaxHealth()));
         s.step("press H again", ctx -> HeldKeys.raw(GasExample.POISON_KEY))
                 .settleMs(120)
                 .step("let go of H again", ctx -> HeldKeys.release(ctx.mc().player))
@@ -297,15 +311,13 @@ public class GasScenario implements UIScenario {
                 .step("let go", ctx -> HeldKeys.release(ctx.mc().player))
                 .settleMs(400);
 
-        s.timeoutMs(10_000).waitUntil("the second press stacked rather than starting a second copy",
-                ctx -> {
-                    var effect = poisonOn(ctx);
-                    return effect != null && effect.stacks() == 2 && activeCount(ctx) == 1;
-                });
+        s.timeoutMs(10_000).waitUntil("the second press stacked rather than starting a second copy", ctx -> {
+            var effect = poisonOn(ctx);
+            return effect != null && effect.stacks() == 2 && activeCount(ctx) == 1;
+        });
         s.check("two stacks, one effect", ctx -> {
             var effect = poisonOn(ctx);
-            ctx.log("active " + activeCount(ctx) + " effect(s), stacks "
-                    + (effect == null ? "-" : effect.stacks()));
+            ctx.log("active " + activeCount(ctx) + " effect(s), stacks " + (effect == null ? "-" : effect.stacks()));
             return effect != null && effect.stacks() == 2 && activeCount(ctx) == 1;
         });
 
@@ -324,8 +336,11 @@ public class GasScenario implements UIScenario {
             return Math.abs((was - now) - 2 * DAMAGE) < 1e-3f;
         });
         s.timeoutMs(20_000).waitUntil("and it too ran out", ctx -> poisonOn(ctx) == null);
-        s.check("and the body lived through it", ctx -> ctx.mc().player != null && ctx.mc().player.isAlive()
-                && !(ctx.mc().screen instanceof net.minecraft.client.gui.screens.DeathScreen));
+        s.check(
+                "and the body lived through it",
+                ctx -> ctx.mc().player != null
+                        && ctx.mc().player.isAlive()
+                        && !(ctx.mc().screen instanceof net.minecraft.client.gui.screens.DeathScreen));
         s.screenshot("40_poison_gone");
     }
 
@@ -340,7 +355,8 @@ public class GasScenario implements UIScenario {
      * graph applies the poison and then ends — before the health is read.
      */
     private static void ward(ScenarioBuilder s) {
-        s.server("top the body back up for the ward", sc -> sc.player().setHealth(sc.player().getMaxHealth()));
+        s.server("top the body back up for the ward", sc -> sc.player()
+                .setHealth(sc.player().getMaxHealth()));
         s.step("press K", ctx -> HeldKeys.raw(GasExample.WARD_KEY))
                 .settleMs(120)
                 .step("let go of K", ctx -> HeldKeys.release(ctx.mc().player))
@@ -357,10 +373,15 @@ public class GasScenario implements UIScenario {
             ctx.log("warded " + warded + ", glowing " + glowing + ", cleanse " + cleanse
                     + (cleanse == null ? "" : " granted by #" + cleanse.gameplayEffectHandle()) + ", ward #"
                     + (ward == null ? "-" : ward.handle()));
-            return warded && glowing && cleanse != null && ward != null
+            return warded
+                    && glowing
+                    && cleanse != null
+                    && ward != null
                     && cleanse.gameplayEffectHandle() == ward.handle();
         });
-        s.check("and the ward ability is still running, waiting on it", ctx -> abilityActive(ctx, built(ctx).wardAbilityRef()));
+        s.check(
+                "and the ward ability is still running, waiting on it",
+                ctx -> abilityActive(ctx, built(ctx).wardAbilityRef()));
         s.screenshot("50_warded");
 
         s.step("note the health", ctx -> ctx.put("es.gas.warded", health(ctx)));
@@ -377,30 +398,34 @@ public class GasScenario implements UIScenario {
         s.step("press H while warded", ctx -> HeldKeys.raw(GasExample.POISON_KEY))
                 .settleMs(120)
                 .step("let go of H", ctx -> HeldKeys.release(ctx.mc().player));
-        s.timeoutMs(5_000).waitUntil("the envenom starts", ctx -> abilityActive(ctx, built(ctx).poisonAbilityRef()));
-        s.timeoutMs(5_000).waitUntil("and finishes — its graph applied the poison and ended",
-                ctx -> !abilityActive(ctx, built(ctx).poisonAbilityRef()));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "the envenom starts",
+                        ctx -> abilityActive(ctx, built(ctx).poisonAbilityRef()));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "and finishes — its graph applied the poison and ended",
+                        ctx -> !abilityActive(ctx, built(ctx).poisonAbilityRef()));
         s.settleMs(300);
         s.check("the poison was cleansed as it landed: not on, not held, and it never bit", ctx -> {
             AbilitySystemComponent system = serverSystem(ctx);
             float was = ctx.get("es.gas.warded") instanceof Float value ? value : Float.NaN;
             boolean poisoned = system.hasTag(GameplayTag.of(GasExample.POISONED_TAG));
-            ctx.log("poison " + poisonOn(ctx) + ", poisoned tag " + poisoned + ", health " + was + " → "
-                    + health(ctx));
+            ctx.log("poison " + poisonOn(ctx) + ", poisoned tag " + poisoned + ", health " + was + " → " + health(ctx));
             return poisonOn(ctx) == null && !poisoned && Math.abs(health(ctx) - was) < 1e-3f;
         });
 
         s.timeoutMs(15_000).waitUntil("the ward runs out", ctx -> wardOn(ctx) == null);
         s.settleMs(200);
-        s.check("its ability ended with it — the wait heard it come off",
+        s.check(
+                "its ability ended with it — the wait heard it come off",
                 ctx -> !abilityActive(ctx, built(ctx).wardAbilityRef()));
         s.check("and the cleanse and the glow went with it", ctx -> {
             var player = serverPlayer(ctx);
             var cleanse = serverSystem(ctx).abilityNamed(built(ctx).cleanseAbilityRef());
             boolean glowing = player != null && player.hasEffect(net.minecraft.world.effect.MobEffects.GLOWING);
             ctx.log("cleanse " + cleanse + ", glowing " + glowing);
-            return cleanse == null && !glowing
-                    && !serverSystem(ctx).hasTag(GameplayTag.of(GasExample.WARDED_TAG));
+            return cleanse == null && !glowing && !serverSystem(ctx).hasTag(GameplayTag.of(GasExample.WARDED_TAG));
         });
         s.step("note the health again", ctx -> ctx.put("es.gas.warded", health(ctx)));
         s.step("press G once more", ctx -> HeldKeys.raw(GasExample.SWING_KEY))
@@ -474,8 +499,10 @@ public class GasScenario implements UIScenario {
             return heard instanceof Number;
         });
         float expected = START - number * DAMAGE;
-        s.timeoutMs(10_000).waitUntil("press " + number + " took exactly one health",
-                ctx -> Math.abs(health(ctx) - expected) < 1e-3f);
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "press " + number + " took exactly one health",
+                        ctx -> Math.abs(health(ctx) - expected) < 1e-3f);
         s.check("and left it there", ctx -> {
             ctx.log("after press " + number + " the server says " + health(ctx));
             return Math.abs(health(ctx) - expected) < 1e-3f;
@@ -507,10 +534,9 @@ public class GasScenario implements UIScenario {
     @Nullable
     private static Object clientPressed(TestContext ctx) {
         var player = ctx.mc().player;
-        var runtime = player == null ? null
-                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(player);
-        var script = runtime == null ? null
-                : runtime.find(com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class);
+        var runtime = player == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(player);
+        var script =
+                runtime == null ? null : runtime.find(com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class);
         var runner = script == null ? null : script.runner();
         return runner == null ? null : runner.variable(GasExample.PRESSED_VAR);
     }

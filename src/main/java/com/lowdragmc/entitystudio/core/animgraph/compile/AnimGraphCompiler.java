@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph.compile;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBuilder;
-import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
-import org.jetbrains.annotations.Nullable;
 import com.lowdragmc.entitystudio.core.animgraph.BlendProfileSlot;
+import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
@@ -11,16 +10,16 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.BindPoseNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ApplyAdditiveNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.BindPoseNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.BlendNode;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.MakeDynamicAdditiveNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.CompiledState;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.CompiledStateMachine;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.CompiledTransition;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.LayeredBlendPerBoneNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.LoopMode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.MakeDynamicAdditiveNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.PhasedPlayer;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
@@ -36,7 +35,6 @@ import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.Notify;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -46,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The compiler back-end: {@link IRGraph} → {@link CompiledAnimGraph}. Owns all semantic
@@ -68,6 +67,7 @@ public final class AnimGraphCompiler {
      * and drift here is silent: a state slot issued twice is two nodes sharing one playhead.
      */
     private final AnimGraphBuilder builder;
+
     private final java.util.ArrayDeque<Integer> cacheCompiling = new java.util.ArrayDeque<>();
     private Map<String, Integer> currentBodyCaches = new HashMap<>();
     /** The table the builder holds, kept to hand to {@link ExprCompiler}. */
@@ -146,8 +146,10 @@ public final class AnimGraphCompiler {
                 continue;
             }
             if (CompiledAnimGraph.MAIN_ROOT.equals(name)) {
-                report.error(null, "'" + CompiledAnimGraph.MAIN_ROOT
-                        + "' is reserved for the Main Anim Graph and cannot be a layer name");
+                report.error(
+                        null,
+                        "'" + CompiledAnimGraph.MAIN_ROOT
+                                + "' is reserved for the Main Anim Graph and cannot be a layer name");
                 continue;
             }
             if (layerSignatures.putIfAbsent(name, layer) != null) {
@@ -168,12 +170,13 @@ public final class AnimGraphCompiler {
      * @param callSite the node that called it, for error attribution, or {@code null} for the
      *                 standalone linkable root
      */
-    private OutputPoseNode compileLayerBody(com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer layer,
-                                            @Nullable UUID callSite) {
+    private OutputPoseNode compileLayerBody(
+            com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer layer, @Nullable UUID callSite) {
         String name = layer.name();
         if (layerStack.contains(name)) {
-            report.error(callSite, "animation layer '" + name + "' calls itself (through "
-                    + String.join(" → ", layerStack) + ")");
+            report.error(
+                    callSite,
+                    "animation layer '" + name + "' calls itself (through " + String.join(" → ", layerStack) + ")");
             return new OutputPoseNode(new BindPoseNode(), -1);
         }
         IRGraph body = document.nested().get(IRGraph.layerKey(name));
@@ -182,8 +185,8 @@ public final class AnimGraphCompiler {
             return new OutputPoseNode(new BindPoseNode(), -1);
         }
         if (!IRGraph.LAYER.equals(body.graphType()) && !IRGraph.ANIMGRAPH.equals(body.graphType())) {
-            report.error(callSite, "animation layer '" + name + "' body must be a layer graph, got: "
-                    + body.graphType());
+            report.error(
+                    callSite, "animation layer '" + name + "' body must be a layer graph, got: " + body.graphType());
             return new OutputPoseNode(new BindPoseNode(), -1);
         }
         Set<UUID> previousCompiled = compiledPoseNodes;
@@ -228,8 +231,11 @@ public final class AnimGraphCompiler {
         for (int i = 0; i < defaultArray.length; i++) {
             defaultArray[i] = defaults.get(i);
         }
-        return new ParameterTable(names.toArray(new String[0]), types.toArray(new VarType[0]),
-                defaultArray, referenceDefaults.toArray(new String[0]));
+        return new ParameterTable(
+                names.toArray(new String[0]),
+                types.toArray(new VarType[0]),
+                defaultArray,
+                referenceDefaults.toArray(new String[0]));
     }
 
     // ---- ANIMGRAPH bodies (the root graph and every state's graph)
@@ -300,8 +306,13 @@ public final class AnimGraphCompiler {
      * ({@code warnUnconnected} controls the diagnostic — the root Output may legitimately
      * be empty while a graph is a draft).
      */
-    private AnimNode poseInput(GraphIndex index, IRNode node, String port, Set<UUID> visited,
-                               Set<UUID> building, boolean warnUnconnected) {
+    private AnimNode poseInput(
+            GraphIndex index,
+            IRNode node,
+            String port,
+            Set<UUID> visited,
+            Set<UUID> building,
+            boolean warnUnconnected) {
         IRWire wire = index.singleIncoming(node.id(), port, report);
         if (wire == null) {
             if (warnUnconnected) {
@@ -332,343 +343,456 @@ public final class AnimGraphCompiler {
         }
         if (!compiledPoseNodes.add(node.id())) {
             // the pose flow must stay a tree — a shared subtree would silently duplicate playback state
-            report.error(node.id(), "pose output feeds more than one input (pose wires are single-connection; "
-                    + "use Save/Use Cached Pose to share a pose)");
+            report.error(
+                    node.id(),
+                    "pose output feeds more than one input (pose wires are single-connection; "
+                            + "use Save/Use Cached Pose to share a pose)");
             return new BindPoseNode();
         }
         building.add(node.id());
         visited.add(node.id());
-        AnimNode result = switch (node.typeId()) {
-            case NodeTypeIds.SEQUENCE_PLAYER -> compileSequencePlayer(index, node, visited);
-            case NodeTypeIds.BLEND -> {
-                AnimNode a = poseInput(index, node, "a", visited, building, true);
-                AnimNode b = poseInput(index, node, "b", visited, building, true);
-                // Unreal's FAnimNode_TwoWayBlend: Alpha 0 and bAlphaBoolEnabled true by default
-                ValuePin alpha = valuePin(index, node, "alpha", 0f, visited);
-                ValuePin enabled = valuePin(index, node, "enabled", 1f, visited);
-                var settings = new com.lowdragmc.entitystudio.core.animgraph.TwoWayBlendSettings();
-                SettingsOptions.read(node, "", settings);
-                yield new BlendNode(a, b, settings, settingsPins(index, node, settings, visited), alpha, enabled,
-                        nextStateSlot());
-            }
-            case NodeTypeIds.APPLY_ADDITIVE, NodeTypeIds.APPLY_MESH_SPACE_ADDITIVE -> {
-                AnimNode base = poseInput(index, node, "base", visited, building, true);
-                AnimNode additive = poseInput(index, node, "additive", visited, building, true);
-                // 1 by default, unlike a blend's 0: an additive with nothing wired to its alpha is
-                // meant to be on, and the base pose is what comes out when it is off either way
-                ValuePin alpha = valuePin(index, node, "alpha", 1f, visited);
-                yield new ApplyAdditiveNode(base, additive, alpha,
-                        NodeTypeIds.APPLY_MESH_SPACE_ADDITIVE.equals(node.typeId()), nextStateSlot());
-            }
-            case NodeTypeIds.MAKE_DYNAMIC_ADDITIVE -> {
-                AnimNode base = poseInput(index, node, "base", visited, building, true);
-                AnimNode source = poseInput(index, node, "source", visited, building, true);
-                yield new MakeDynamicAdditiveNode(base, source, node.boolOption("meshSpace", false));
-            }
-            case NodeTypeIds.AIM_OFFSET -> {
-                int assetRef = assetReferenceLane(index, node, "blendSpace",
-                        "an Aim Offset's Blend Space pin", visited);
-                String asset = node.stringOption("blendSpace", "");
-                if (assetRef < 0 && asset.isEmpty()) {
-                    report.error(node.id(), "Aim Offset has no blend space assigned");
-                    yield new BindPoseNode();
-                }
-                AnimNode base = poseInput(index, node, "base", visited, building, true);
-                ValuePin xPin = valuePin(index, node, "x", 0f, visited);
-                ValuePin yPin = valuePin(index, node, "y", 0f, visited);
-                ValuePin alpha = valuePin(index, node, "alpha", 1f, visited);
-                // One authored node, the two runtime nodes it means. Unreal fuses them into
-                // FAnimNode_RotationOffsetBlendSpace, which IS a blend space player with a base
-                // pose pin (AnimNode_RotationOffsetBlendSpace.cpp:40-68); building it out of the
-                // pieces we already have keeps one implementation of each half.
-                // ⚠️ Rate 1 and no pin for it: an aim offset's samples are poses at angles rather
-                // than cycles, so "play it faster" has nothing to mean. Unreal's own node exposes
-                // no play rate either.
-                AnimNode samples = new BlendSpaceNode(asset, assetRef, xPin, yPin,
-                        ValuePin.constant(1f), syncGroupOf(node), syncRoleOf(node), nextStateSlot());
-                yield new ApplyAdditiveNode(base, samples, alpha, true, nextStateSlot());
-            }
-            case NodeTypeIds.BLEND_SPACE -> {
-                int assetRef = assetReferenceLane(index, node, "blendSpace",
-                        "a Blend Space Player's Blend Space pin", visited);
-                String asset = node.stringOption("blendSpace", "");
-                if (assetRef < 0 && asset.isEmpty()) {
-                    report.error(node.id(), "Blend Space has no asset assigned");
-                    yield new BindPoseNode();
-                }
-                // the asset itself is resolved at BIND time, not here: it is shared, and baking a
-                // copy of its samples into every graph that references it would mean re-saving them
-                // all after an edit (design doc 06 Q5, decided 2026-08-09)
-                ValuePin xPin = valuePin(index, node, "x", 0f, visited);
-                ValuePin yPin = valuePin(index, node, "y", 0f, visited);
-                ValuePin ratePin = valuePin(index, node, "playRate", 1f, visited);
-                yield new BlendSpaceNode(asset, assetRef, xPin, yPin, ratePin, syncGroupOf(node),
-                        syncRoleOf(node), nextStateSlot());
-            }
-            case NodeTypeIds.SLOT -> {
-                AnimNode source = poseInput(index, node, "source", visited, building, true);
-                String slotName = node.stringOption("slotName", "");
-                yield new SlotNode(
-                        slotName.isEmpty() ? MontageSlotTrack.DEFAULT_SLOT : slotName,
-                        source, nextStateSlot());
-            }
-            case NodeTypeIds.ANIM_DYNAMICS -> {
-                AnimNode source = poseInput(index, node, "source", visited, building, true);
-                ValuePin alphaPin = valuePin(index, node, "alpha", 1f, visited);
-                // the option ids are Unreal's property names — see AnimDynamicsSettings for the table
-                var settings = new com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSettings();
-                settings.chain = node.boolOption("chain", settings.chain);
-                settings.simulationSpace = enumOption(node, "simulationSpace",
-                        com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSimSpaceType.class, settings.simulationSpace);
-                settings.relativeSpaceBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(
-                        node.stringOption("relativeSpaceBone", ""));
-                settings.doUpdate = node.boolOption("doUpdate", settings.doUpdate);
-                settings.doEval = node.boolOption("doEval", settings.doEval);
-                settings.gravityScale = node.floatOption("gravityScale", settings.gravityScale);
-                settings.useGravityOverride = node.boolOption("useGravityOverride", settings.useGravityOverride);
-                vectorOption(node, "gravityOverride", settings.gravityOverride);
-                settings.gravityOverrideInSimSpace = node.boolOption("gravityOverrideInSimSpace", settings.gravityOverrideInSimSpace);
-                settings.angularSpringConstant = node.floatOption("angularSpringConstant", settings.angularSpringConstant);
-                settings.linearSpringConstant = node.floatOption("linearSpringConstant", settings.linearSpringConstant);
-                settings.linearDamping = node.floatOption("linearDamping", settings.linearDamping);
-                settings.angularDamping = node.floatOption("angularDamping", settings.angularDamping);
-                vectorOption(node, "externalForce", settings.externalForce);
-                settings.componentLinearAccScale = node.floatOption("componentLinearAccScale", settings.componentLinearAccScale);
-                settings.componentLinearVelScale = node.floatOption("componentLinearVelScale", settings.componentLinearVelScale);
-                settings.componentAppliedLinearAccClamp = node.floatOption("componentAppliedLinearAccClamp", settings.componentAppliedLinearAccClamp);
-                settings.simSpaceAngularAlpha = node.floatOption("simSpaceAngularAlpha", settings.simSpaceAngularAlpha);
-                vectorOption(node, "externalAngularVelocity", settings.externalAngularVelocity);
-                settings.maxAngularVelocity = node.floatOption("maxAngularVelocity", settings.maxAngularVelocity);
-                settings.maxAngularAcceleration = node.floatOption("maxAngularAcceleration", settings.maxAngularAcceleration);
-                settings.angularBiasOverride = node.floatOption("angularBiasOverride", settings.angularBiasOverride);
-                settings.resetDistance = node.floatOption("resetDistance", settings.resetDistance);
-                settings.numSolverIterationsPreUpdate = node.intOption("numSolverIterationsPreUpdate", settings.numSolverIterationsPreUpdate);
-                settings.numSolverIterationsPostUpdate = node.intOption("numSolverIterationsPostUpdate", settings.numSolverIterationsPostUpdate);
-                settings.substepHz = node.intOption("substepHz", settings.substepHz);
-                // each list is one string of rows separated by ';' — see AnimDynamicsEditorNode.ROW_SEPARATOR
-                var bodies = rowsOption(node, "bodies",
-                        com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition::parse);
-                var spheres = rowsOption(node, "sphericalLimits",
-                        com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit::parse);
-                var planes = rowsOption(node, "planarLimits",
-                        com.lowdragmc.entitystudio.core.animdynamics.AnimPhysPlanarLimit::parse);
-                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode(
-                        source, alphaPin,
-                        node.stringOption("rootBone", ""), node.stringOption("tipBone", ""),
-                        settings, bodies, spheres, planes, nextStateSlot());
-            }
-            case NodeTypeIds.OBSERVE_BONE -> {
-                var settings = new com.lowdragmc.entitystudio.core.animgraph.control.ObserveBoneSettings();
-                SettingsOptions.read(node, "", settings);
-                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.ObserveBoneNode(
-                        skeletalControlLinks(index, node, visited, building),
-                        node.stringOption("bone", ""), settings, nextStateSlot());
-            }
-            case NodeTypeIds.MODIFY_BONE -> {
-                var settings = new com.lowdragmc.entitystudio.core.animgraph.control.ModifyBoneSettings();
-                SettingsOptions.read(node, "", settings);
-                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.ModifyBoneNode(
-                        skeletalControlLinks(index, node, visited, building),
-                        node.stringOption("bone", ""), settings,
-                        vectorPin(index, node, "translation", 0f, 0f, 0f, visited),
-                        vectorPin(index, node, "rotation", 0f, 0f, 0f, visited),
-                        vectorPin(index, node, "scale", 1f, 1f, 1f, visited), nextStateSlot());
-            }
-            case NodeTypeIds.TWO_BONE_IK -> {
-                var settings = new com.lowdragmc.entitystudio.core.animgraph.control.TwoBoneIKSettings();
-                SettingsOptions.read(node, "", settings);
-                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.TwoBoneIKNode(
-                        skeletalControlLinks(index, node, visited, building),
-                        node.stringOption("ikBone", ""), node.stringOption("lowerBone", ""), settings,
-                        vectorPin(index, node, "effectorLocation", 0f, 0f, 0f, visited),
-                        vectorPin(index, node, "jointTargetLocation", 0f, 0f, 0f, visited), nextStateSlot());
-            }
-            case NodeTypeIds.FABRIK -> {
-                var settings = new com.lowdragmc.entitystudio.core.animgraph.control.FabrikSettings();
-                SettingsOptions.read(node, "", settings);
-                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.FabrikNode(
-                        skeletalControlLinks(index, node, visited, building),
-                        node.stringOption("tipBone", ""), node.stringOption("rootBone", ""), settings,
-                        vectorPin(index, node, "effectorLocation", 0f, 0f, 0f, visited), nextStateSlot());
-            }
-            case NodeTypeIds.CCDIK -> {
-                var settings = new com.lowdragmc.entitystudio.core.animgraph.control.CcdIkSettings();
-                SettingsOptions.read(node, "", settings);
-                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.CcdIkNode(
-                        skeletalControlLinks(index, node, visited, building),
-                        node.stringOption("tipBone", ""), node.stringOption("rootBone", ""), settings,
-                        vectorPin(index, node, "effectorLocation", 0f, 0f, 0f, visited), nextStateSlot());
-            }
-            case NodeTypeIds.APPLY_LIMITS -> {
-                var rows = rowsOption(node, "limits",
-                        com.lowdragmc.entitystudio.core.animgraph.control.AngularRangeLimit::parse);
-                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.ApplyLimitsNode(
-                        skeletalControlLinks(index, node, visited, building), rows, nextStateSlot());
-            }
-            case NodeTypeIds.SPLINE_IK -> {
-                var settings = new com.lowdragmc.entitystudio.core.animgraph.control.SplineIkSettings();
-                SettingsOptions.read(node, "", settings);
-                var points = rowsOption(node, "controlPoints",
-                        com.lowdragmc.entitystudio.core.animgraph.control.SplineControlPoint::parse);
-                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.SplineIkNode(
-                        skeletalControlLinks(index, node, visited, building),
-                        node.stringOption("startBone", ""), node.stringOption("endBone", ""), settings,
-                        settingsPins(index, node, settings, visited), points, nextStateSlot());
-            }
-            case NodeTypeIds.LEG_IK -> {
-                var settings = new com.lowdragmc.entitystudio.core.animgraph.control.LegIKSettings();
-                SettingsOptions.read(node, "", settings);
-                var legs = rowsOption(node, "legs",
-                        com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition::parse);
-                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.LegIKNode(
-                        skeletalControlLinks(index, node, visited, building), settings,
-                        settingsPins(index, node, settings, visited), legs, nextStateSlot());
-            }
-            case NodeTypeIds.FOOT_PLACEMENT -> {
-                var settings = new com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementSettings();
-                SettingsOptions.read(node, "", settings);
-                var legs = rowsOption(node, "legs",
-                        com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition::parse);
-                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.FootPlacementNode(
-                        skeletalControlLinks(index, node, visited, building), settings, legs, nextStateSlot());
-            }
-            case NodeTypeIds.STRIDE_WARPING -> {
-                var settings = new com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingSettings();
-                SettingsOptions.read(node, "", settings);
-                var warpFeet = rowsOption(node, "feet",
-                        com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingFootDefinition::parse);
-                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode(
-                        skeletalControlLinks(index, node, visited, building), settings,
-                        settingsPins(index, node, settings, visited), warpFeet,
-                        vectorPin(index, node, "strideDirection", 0f, 0f, -1f, visited),
-                        valuePin(index, node, "strideScale", 1f, visited),
-                        valuePin(index, node, "locomotionSpeed", 0f, visited), nextStateSlot());
-            }
-            case NodeTypeIds.ORIENTATION_WARPING -> {
-                var settings = new com.lowdragmc.entitystudio.core.animgraph.control.OrientationWarpingSettings();
-                SettingsOptions.read(node, "", settings);
-                // ⚠️ Optional, and -1 when unset rather than an error: the look-ahead is what the
-                // clip is FOR, and a node without one still warps — it just cannot see past this
-                // frame. Unreal treats its CurrentAnimAsset the same way (a null asset skips the
-                // prediction and nothing else).
-                // wired, the clip comes from a variable each frame, as a Sequence Player's does
-                int aheadLane = assetReferenceLane(index, node, "currentClip",
-                        "an Orientation Warping's Current Clip pin", visited);
-                String ahead = node.stringOption("currentClip", "");
-                int aheadSlot = aheadLane >= 0 || ahead.isEmpty() ? -1 : builder.clipSlot(ahead);
-                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.OrientationWarpingNode(
-                        skeletalControlLinks(index, node, visited, building), settings,
-                        settingsPins(index, node, settings, visited),
-                        valuePin(index, node, "orientationAngle", 0f, visited),
-                        valuePin(index, node, "locomotionAngle", 0f, visited),
-                        vectorPin(index, node, "locomotionDirection", 0f, 0f, 0f, visited),
-                        vectorPin(index, node, "manualRootMotionVelocity", 0f, 0f, 0f, visited),
-                        aheadSlot, aheadLane, valuePin(index, node, "clipTime", 0f, visited), nextStateSlot());
-            }
-            case NodeTypeIds.LOOK_AT -> {
-                var settings = new com.lowdragmc.entitystudio.core.animgraph.control.LookAtSettings();
-                SettingsOptions.read(node, "", settings);
-                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.LookAtNode(
-                        skeletalControlLinks(index, node, visited, building),
-                        node.stringOption("bone", ""), settings, settingsPins(index, node, settings, visited),
-                        vectorPin(index, node, "lookAtLocation", 1f, 0f, 0f, visited), nextStateSlot());
-            }
-            case NodeTypeIds.RIGID_BODY -> {
-                var settings = new com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySettings();
-                SettingsOptions.read(node, "", settings);
-                int overrideLane = assetReferenceLane(index, node, "overridePhysicsAsset",
-                        "a Rigid Body's Override Physics Asset pin", visited);
-                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode(
-                        skeletalControlLinks(index, node, visited, building), settings,
-                        settingsPins(index, node, settings, visited),
-                        overrideLane >= 0 ? "" : node.stringOption("overridePhysicsAsset", ""), overrideLane,
-                        nextStateSlot());
-            }
-            case NodeTypeIds.LAYERED_BLEND_PER_BONE -> compileLayeredBlend(index, node, visited, building);
-            case NodeTypeIds.STATE_MACHINE -> compileStateMachineNode(index, node, visited);
-            case NodeTypeIds.BLEND_BOOL -> {
-                AnimNode truePose = poseInput(index, node, "true", visited, building, true);
-                AnimNode falsePose = poseInput(index, node, "false", visited, building, true);
-                ValuePin active = valuePin(index, node, "active", 0f, visited);
-                int profile = blendListProfile(node, "blendProfile");
-                // Unreal's bUseSeperateBlendProfileForFalse: unticked, false fades with the same profile as true
-                int falseProfile = node.boolOption("useSeparateBlendProfileForFalse", false)
-                        ? blendListProfile(node, "blendProfileForFalse") : profile;
-                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.BlendPosesByBoolNode(
-                        truePose, falsePose, active,
-                        pinnableValuePin(index, node, "trueBlendTime", BLEND_LIST_TIME, visited),
-                        pinnableValuePin(index, node, "falseBlendTime", BLEND_LIST_TIME, visited),
-                        blendListSettings(node), profile, falseProfile, nextStateSlot());
-            }
-            case NodeTypeIds.BLEND_INT -> {
-                int count = Math.max(1, Math.min(16, node.intOption("count", 2)));
-                AnimNode[] poses = new AnimNode[count];
-                ValuePin[] blendTimes = new ValuePin[count];
-                for (int i = 0; i < count; i++) {
-                    poses[i] = poseInput(index, node, "pose" + i, visited, building, true);
-                    blendTimes[i] = pinnableValuePin(index, node, "blendTime" + i, BLEND_LIST_TIME, visited);
-                }
-                ValuePin indexPin = valuePin(index, node, "index", 0f, visited);
-                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.BlendPosesByIntNode(
-                        poses, indexPin, blendTimes, blendListSettings(node),
-                        blendListProfile(node, "blendProfile"), nextStateSlot());
-            }
-            case NodeTypeIds.USE_CACHED_POSE -> {
-                String name = node.stringOption("name", "");
-                Integer cacheIndex = currentBodyCaches.get(name);
-                if (cacheIndex == null) {
-                    report.error(node.id(), "unknown cached pose: '" + name + "'");
-                    yield new BindPoseNode();
-                }
-                if (cacheCompiling.contains(cacheIndex)) {
-                    report.error(node.id(), "cached pose cycle through '" + name + "'");
-                    yield new BindPoseNode();
-                }
-                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.UseCachedPoseNode(cacheIndex);
-            }
-            case NodeTypeIds.SAVE_CACHED_POSE -> {
-                report.error(node.id(), "Save Cached Pose has no pose output — read it with Use Cached Pose");
-                yield new BindPoseNode();
-            }
-            case NodeTypeIds.LINKED_ANIM_LAYER -> compileLinkedAnimLayer(index, node, visited, building);
-            case NodeTypeIds.LAYER_INPUT_POSE -> {
-                if (currentLayerInputs < 0) {
-                    report.error(node.id(), "Input Pose is only available inside an animation layer");
-                    yield new BindPoseNode();
-                }
-                if (cacheCompiling.size() > layerCacheDepth) {
-                    // A cache declared INSIDE this layer body is evaluated by the instance's own
-                    // cache pass, outside any layer call, so the input pose would not be published
-                    // yet — bind pose with no explanation.
-                    //
-                    // Depth, not emptiness: a cache the CALLER is inside is a different matter. The
-                    // call site is evaluated as part of that cache's subtree, which means the layer
-                    // publishes its inputs exactly as it would anywhere else. Rejecting that case
-                    // too was a false error on a graph that works.
-                    report.error(node.id(), "Input Pose cannot be read inside a Save Cached Pose subtree");
-                    yield new BindPoseNode();
-                }
-                int inputIndex = node.intOption("index", 0);
-                if (inputIndex < 0) {
-                    // the front-end could not resolve the input this node names against the
-                    // layer's current signature — it was renamed out from under it, or removed
-                    report.error(node.id(), "Input Pose reads an input this layer no longer declares");
-                    yield new BindPoseNode();
-                }
-                if (inputIndex >= currentLayerInputs) {
-                    report.error(node.id(), "Input Pose " + inputIndex + " is out of range: this layer declares "
-                            + currentLayerInputs + " input pose(s)");
-                    yield new BindPoseNode();
-                }
-                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.LayerInputPoseNode(inputIndex);
-            }
-            case NodeTypeIds.POSE_SNAPSHOT -> new com.lowdragmc.entitystudio.core.animgraph.nodes.PoseSnapshotNode(
-                    node.stringOption("snapshotName", ""));
-            default -> {
-                report.error(node.id(), "not a pose node: " + node.typeId());
-                yield new BindPoseNode();
-            }
-        };
+        AnimNode result =
+                switch (node.typeId()) {
+                    case NodeTypeIds.SEQUENCE_PLAYER -> compileSequencePlayer(index, node, visited);
+                    case NodeTypeIds.BLEND -> {
+                        AnimNode a = poseInput(index, node, "a", visited, building, true);
+                        AnimNode b = poseInput(index, node, "b", visited, building, true);
+                        // Unreal's FAnimNode_TwoWayBlend: Alpha 0 and bAlphaBoolEnabled true by default
+                        ValuePin alpha = valuePin(index, node, "alpha", 0f, visited);
+                        ValuePin enabled = valuePin(index, node, "enabled", 1f, visited);
+                        var settings = new com.lowdragmc.entitystudio.core.animgraph.TwoWayBlendSettings();
+                        SettingsOptions.read(node, "", settings);
+                        yield new BlendNode(
+                                a,
+                                b,
+                                settings,
+                                settingsPins(index, node, settings, visited),
+                                alpha,
+                                enabled,
+                                nextStateSlot());
+                    }
+                    case NodeTypeIds.APPLY_ADDITIVE, NodeTypeIds.APPLY_MESH_SPACE_ADDITIVE -> {
+                        AnimNode base = poseInput(index, node, "base", visited, building, true);
+                        AnimNode additive = poseInput(index, node, "additive", visited, building, true);
+                        // 1 by default, unlike a blend's 0: an additive with nothing wired to its alpha is
+                        // meant to be on, and the base pose is what comes out when it is off either way
+                        ValuePin alpha = valuePin(index, node, "alpha", 1f, visited);
+                        yield new ApplyAdditiveNode(
+                                base,
+                                additive,
+                                alpha,
+                                NodeTypeIds.APPLY_MESH_SPACE_ADDITIVE.equals(node.typeId()),
+                                nextStateSlot());
+                    }
+                    case NodeTypeIds.MAKE_DYNAMIC_ADDITIVE -> {
+                        AnimNode base = poseInput(index, node, "base", visited, building, true);
+                        AnimNode source = poseInput(index, node, "source", visited, building, true);
+                        yield new MakeDynamicAdditiveNode(base, source, node.boolOption("meshSpace", false));
+                    }
+                    case NodeTypeIds.AIM_OFFSET -> {
+                        int assetRef = assetReferenceLane(
+                                index, node, "blendSpace", "an Aim Offset's Blend Space pin", visited);
+                        String asset = node.stringOption("blendSpace", "");
+                        if (assetRef < 0 && asset.isEmpty()) {
+                            report.error(node.id(), "Aim Offset has no blend space assigned");
+                            yield new BindPoseNode();
+                        }
+                        AnimNode base = poseInput(index, node, "base", visited, building, true);
+                        ValuePin xPin = valuePin(index, node, "x", 0f, visited);
+                        ValuePin yPin = valuePin(index, node, "y", 0f, visited);
+                        ValuePin alpha = valuePin(index, node, "alpha", 1f, visited);
+                        // One authored node, the two runtime nodes it means. Unreal fuses them into
+                        // FAnimNode_RotationOffsetBlendSpace, which IS a blend space player with a base
+                        // pose pin (AnimNode_RotationOffsetBlendSpace.cpp:40-68); building it out of the
+                        // pieces we already have keeps one implementation of each half.
+                        // ⚠️ Rate 1 and no pin for it: an aim offset's samples are poses at angles rather
+                        // than cycles, so "play it faster" has nothing to mean. Unreal's own node exposes
+                        // no play rate either.
+                        AnimNode samples = new BlendSpaceNode(
+                                asset,
+                                assetRef,
+                                xPin,
+                                yPin,
+                                ValuePin.constant(1f),
+                                syncGroupOf(node),
+                                syncRoleOf(node),
+                                nextStateSlot());
+                        yield new ApplyAdditiveNode(base, samples, alpha, true, nextStateSlot());
+                    }
+                    case NodeTypeIds.BLEND_SPACE -> {
+                        int assetRef = assetReferenceLane(
+                                index, node, "blendSpace", "a Blend Space Player's Blend Space pin", visited);
+                        String asset = node.stringOption("blendSpace", "");
+                        if (assetRef < 0 && asset.isEmpty()) {
+                            report.error(node.id(), "Blend Space has no asset assigned");
+                            yield new BindPoseNode();
+                        }
+                        // the asset itself is resolved at BIND time, not here: it is shared, and baking a
+                        // copy of its samples into every graph that references it would mean re-saving them
+                        // all after an edit (design doc 06 Q5, decided 2026-08-09)
+                        ValuePin xPin = valuePin(index, node, "x", 0f, visited);
+                        ValuePin yPin = valuePin(index, node, "y", 0f, visited);
+                        ValuePin ratePin = valuePin(index, node, "playRate", 1f, visited);
+                        yield new BlendSpaceNode(
+                                asset,
+                                assetRef,
+                                xPin,
+                                yPin,
+                                ratePin,
+                                syncGroupOf(node),
+                                syncRoleOf(node),
+                                nextStateSlot());
+                    }
+                    case NodeTypeIds.SLOT -> {
+                        AnimNode source = poseInput(index, node, "source", visited, building, true);
+                        String slotName = node.stringOption("slotName", "");
+                        yield new SlotNode(
+                                slotName.isEmpty() ? MontageSlotTrack.DEFAULT_SLOT : slotName, source, nextStateSlot());
+                    }
+                    case NodeTypeIds.ANIM_DYNAMICS -> {
+                        AnimNode source = poseInput(index, node, "source", visited, building, true);
+                        ValuePin alphaPin = valuePin(index, node, "alpha", 1f, visited);
+                        // the option ids are Unreal's property names — see AnimDynamicsSettings for the table
+                        var settings = new com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSettings();
+                        settings.chain = node.boolOption("chain", settings.chain);
+                        settings.simulationSpace = enumOption(
+                                node,
+                                "simulationSpace",
+                                com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSimSpaceType.class,
+                                settings.simulationSpace);
+                        settings.relativeSpaceBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(
+                                node.stringOption("relativeSpaceBone", ""));
+                        settings.doUpdate = node.boolOption("doUpdate", settings.doUpdate);
+                        settings.doEval = node.boolOption("doEval", settings.doEval);
+                        settings.gravityScale = node.floatOption("gravityScale", settings.gravityScale);
+                        settings.useGravityOverride =
+                                node.boolOption("useGravityOverride", settings.useGravityOverride);
+                        vectorOption(node, "gravityOverride", settings.gravityOverride);
+                        settings.gravityOverrideInSimSpace =
+                                node.boolOption("gravityOverrideInSimSpace", settings.gravityOverrideInSimSpace);
+                        settings.angularSpringConstant =
+                                node.floatOption("angularSpringConstant", settings.angularSpringConstant);
+                        settings.linearSpringConstant =
+                                node.floatOption("linearSpringConstant", settings.linearSpringConstant);
+                        settings.linearDamping = node.floatOption("linearDamping", settings.linearDamping);
+                        settings.angularDamping = node.floatOption("angularDamping", settings.angularDamping);
+                        vectorOption(node, "externalForce", settings.externalForce);
+                        settings.componentLinearAccScale =
+                                node.floatOption("componentLinearAccScale", settings.componentLinearAccScale);
+                        settings.componentLinearVelScale =
+                                node.floatOption("componentLinearVelScale", settings.componentLinearVelScale);
+                        settings.componentAppliedLinearAccClamp = node.floatOption(
+                                "componentAppliedLinearAccClamp", settings.componentAppliedLinearAccClamp);
+                        settings.simSpaceAngularAlpha =
+                                node.floatOption("simSpaceAngularAlpha", settings.simSpaceAngularAlpha);
+                        vectorOption(node, "externalAngularVelocity", settings.externalAngularVelocity);
+                        settings.maxAngularVelocity =
+                                node.floatOption("maxAngularVelocity", settings.maxAngularVelocity);
+                        settings.maxAngularAcceleration =
+                                node.floatOption("maxAngularAcceleration", settings.maxAngularAcceleration);
+                        settings.angularBiasOverride =
+                                node.floatOption("angularBiasOverride", settings.angularBiasOverride);
+                        settings.resetDistance = node.floatOption("resetDistance", settings.resetDistance);
+                        settings.numSolverIterationsPreUpdate =
+                                node.intOption("numSolverIterationsPreUpdate", settings.numSolverIterationsPreUpdate);
+                        settings.numSolverIterationsPostUpdate =
+                                node.intOption("numSolverIterationsPostUpdate", settings.numSolverIterationsPostUpdate);
+                        settings.substepHz = node.intOption("substepHz", settings.substepHz);
+                        // each list is one string of rows separated by ';' — see AnimDynamicsEditorNode.ROW_SEPARATOR
+                        var bodies = rowsOption(
+                                node,
+                                "bodies",
+                                com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition::parse);
+                        var spheres = rowsOption(
+                                node,
+                                "sphericalLimits",
+                                com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit::parse);
+                        var planes = rowsOption(
+                                node,
+                                "planarLimits",
+                                com.lowdragmc.entitystudio.core.animdynamics.AnimPhysPlanarLimit::parse);
+                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode(
+                                source,
+                                alphaPin,
+                                node.stringOption("rootBone", ""),
+                                node.stringOption("tipBone", ""),
+                                settings,
+                                bodies,
+                                spheres,
+                                planes,
+                                nextStateSlot());
+                    }
+                    case NodeTypeIds.OBSERVE_BONE -> {
+                        var settings = new com.lowdragmc.entitystudio.core.animgraph.control.ObserveBoneSettings();
+                        SettingsOptions.read(node, "", settings);
+                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.ObserveBoneNode(
+                                skeletalControlLinks(index, node, visited, building),
+                                node.stringOption("bone", ""),
+                                settings,
+                                nextStateSlot());
+                    }
+                    case NodeTypeIds.MODIFY_BONE -> {
+                        var settings = new com.lowdragmc.entitystudio.core.animgraph.control.ModifyBoneSettings();
+                        SettingsOptions.read(node, "", settings);
+                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.ModifyBoneNode(
+                                skeletalControlLinks(index, node, visited, building),
+                                node.stringOption("bone", ""),
+                                settings,
+                                vectorPin(index, node, "translation", 0f, 0f, 0f, visited),
+                                vectorPin(index, node, "rotation", 0f, 0f, 0f, visited),
+                                vectorPin(index, node, "scale", 1f, 1f, 1f, visited),
+                                nextStateSlot());
+                    }
+                    case NodeTypeIds.TWO_BONE_IK -> {
+                        var settings = new com.lowdragmc.entitystudio.core.animgraph.control.TwoBoneIKSettings();
+                        SettingsOptions.read(node, "", settings);
+                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.TwoBoneIKNode(
+                                skeletalControlLinks(index, node, visited, building),
+                                node.stringOption("ikBone", ""),
+                                node.stringOption("lowerBone", ""),
+                                settings,
+                                vectorPin(index, node, "effectorLocation", 0f, 0f, 0f, visited),
+                                vectorPin(index, node, "jointTargetLocation", 0f, 0f, 0f, visited),
+                                nextStateSlot());
+                    }
+                    case NodeTypeIds.FABRIK -> {
+                        var settings = new com.lowdragmc.entitystudio.core.animgraph.control.FabrikSettings();
+                        SettingsOptions.read(node, "", settings);
+                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.FabrikNode(
+                                skeletalControlLinks(index, node, visited, building),
+                                node.stringOption("tipBone", ""),
+                                node.stringOption("rootBone", ""),
+                                settings,
+                                vectorPin(index, node, "effectorLocation", 0f, 0f, 0f, visited),
+                                nextStateSlot());
+                    }
+                    case NodeTypeIds.CCDIK -> {
+                        var settings = new com.lowdragmc.entitystudio.core.animgraph.control.CcdIkSettings();
+                        SettingsOptions.read(node, "", settings);
+                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.CcdIkNode(
+                                skeletalControlLinks(index, node, visited, building),
+                                node.stringOption("tipBone", ""),
+                                node.stringOption("rootBone", ""),
+                                settings,
+                                vectorPin(index, node, "effectorLocation", 0f, 0f, 0f, visited),
+                                nextStateSlot());
+                    }
+                    case NodeTypeIds.APPLY_LIMITS -> {
+                        var rows = rowsOption(
+                                node,
+                                "limits",
+                                com.lowdragmc.entitystudio.core.animgraph.control.AngularRangeLimit::parse);
+                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.ApplyLimitsNode(
+                                skeletalControlLinks(index, node, visited, building), rows, nextStateSlot());
+                    }
+                    case NodeTypeIds.SPLINE_IK -> {
+                        var settings = new com.lowdragmc.entitystudio.core.animgraph.control.SplineIkSettings();
+                        SettingsOptions.read(node, "", settings);
+                        var points = rowsOption(
+                                node,
+                                "controlPoints",
+                                com.lowdragmc.entitystudio.core.animgraph.control.SplineControlPoint::parse);
+                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.SplineIkNode(
+                                skeletalControlLinks(index, node, visited, building),
+                                node.stringOption("startBone", ""),
+                                node.stringOption("endBone", ""),
+                                settings,
+                                settingsPins(index, node, settings, visited),
+                                points,
+                                nextStateSlot());
+                    }
+                    case NodeTypeIds.LEG_IK -> {
+                        var settings = new com.lowdragmc.entitystudio.core.animgraph.control.LegIKSettings();
+                        SettingsOptions.read(node, "", settings);
+                        var legs = rowsOption(
+                                node, "legs", com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition::parse);
+                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.LegIKNode(
+                                skeletalControlLinks(index, node, visited, building),
+                                settings,
+                                settingsPins(index, node, settings, visited),
+                                legs,
+                                nextStateSlot());
+                    }
+                    case NodeTypeIds.FOOT_PLACEMENT -> {
+                        var settings = new com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementSettings();
+                        SettingsOptions.read(node, "", settings);
+                        var legs = rowsOption(
+                                node,
+                                "legs",
+                                com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition::parse);
+                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.FootPlacementNode(
+                                skeletalControlLinks(index, node, visited, building), settings, legs, nextStateSlot());
+                    }
+                    case NodeTypeIds.STRIDE_WARPING -> {
+                        var settings = new com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingSettings();
+                        SettingsOptions.read(node, "", settings);
+                        var warpFeet = rowsOption(
+                                node,
+                                "feet",
+                                com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingFootDefinition::parse);
+                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode(
+                                skeletalControlLinks(index, node, visited, building),
+                                settings,
+                                settingsPins(index, node, settings, visited),
+                                warpFeet,
+                                vectorPin(index, node, "strideDirection", 0f, 0f, -1f, visited),
+                                valuePin(index, node, "strideScale", 1f, visited),
+                                valuePin(index, node, "locomotionSpeed", 0f, visited),
+                                nextStateSlot());
+                    }
+                    case NodeTypeIds.ORIENTATION_WARPING -> {
+                        var settings =
+                                new com.lowdragmc.entitystudio.core.animgraph.control.OrientationWarpingSettings();
+                        SettingsOptions.read(node, "", settings);
+                        // ⚠️ Optional, and -1 when unset rather than an error: the look-ahead is what the
+                        // clip is FOR, and a node without one still warps — it just cannot see past this
+                        // frame. Unreal treats its CurrentAnimAsset the same way (a null asset skips the
+                        // prediction and nothing else).
+                        // wired, the clip comes from a variable each frame, as a Sequence Player's does
+                        int aheadLane = assetReferenceLane(
+                                index, node, "currentClip", "an Orientation Warping's Current Clip pin", visited);
+                        String ahead = node.stringOption("currentClip", "");
+                        int aheadSlot = aheadLane >= 0 || ahead.isEmpty() ? -1 : builder.clipSlot(ahead);
+                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.OrientationWarpingNode(
+                                skeletalControlLinks(index, node, visited, building),
+                                settings,
+                                settingsPins(index, node, settings, visited),
+                                valuePin(index, node, "orientationAngle", 0f, visited),
+                                valuePin(index, node, "locomotionAngle", 0f, visited),
+                                vectorPin(index, node, "locomotionDirection", 0f, 0f, 0f, visited),
+                                vectorPin(index, node, "manualRootMotionVelocity", 0f, 0f, 0f, visited),
+                                aheadSlot,
+                                aheadLane,
+                                valuePin(index, node, "clipTime", 0f, visited),
+                                nextStateSlot());
+                    }
+                    case NodeTypeIds.LOOK_AT -> {
+                        var settings = new com.lowdragmc.entitystudio.core.animgraph.control.LookAtSettings();
+                        SettingsOptions.read(node, "", settings);
+                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.LookAtNode(
+                                skeletalControlLinks(index, node, visited, building),
+                                node.stringOption("bone", ""),
+                                settings,
+                                settingsPins(index, node, settings, visited),
+                                vectorPin(index, node, "lookAtLocation", 1f, 0f, 0f, visited),
+                                nextStateSlot());
+                    }
+                    case NodeTypeIds.RIGID_BODY -> {
+                        var settings = new com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySettings();
+                        SettingsOptions.read(node, "", settings);
+                        int overrideLane = assetReferenceLane(
+                                index,
+                                node,
+                                "overridePhysicsAsset",
+                                "a Rigid Body's Override Physics Asset pin",
+                                visited);
+                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode(
+                                skeletalControlLinks(index, node, visited, building),
+                                settings,
+                                settingsPins(index, node, settings, visited),
+                                overrideLane >= 0 ? "" : node.stringOption("overridePhysicsAsset", ""),
+                                overrideLane,
+                                nextStateSlot());
+                    }
+                    case NodeTypeIds.LAYERED_BLEND_PER_BONE -> compileLayeredBlend(index, node, visited, building);
+                    case NodeTypeIds.STATE_MACHINE -> compileStateMachineNode(index, node, visited);
+                    case NodeTypeIds.BLEND_BOOL -> {
+                        AnimNode truePose = poseInput(index, node, "true", visited, building, true);
+                        AnimNode falsePose = poseInput(index, node, "false", visited, building, true);
+                        ValuePin active = valuePin(index, node, "active", 0f, visited);
+                        int profile = blendListProfile(node, "blendProfile");
+                        // Unreal's bUseSeperateBlendProfileForFalse: unticked, false fades with the same profile as
+                        // true
+                        int falseProfile = node.boolOption("useSeparateBlendProfileForFalse", false)
+                                ? blendListProfile(node, "blendProfileForFalse")
+                                : profile;
+                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.BlendPosesByBoolNode(
+                                truePose,
+                                falsePose,
+                                active,
+                                pinnableValuePin(index, node, "trueBlendTime", BLEND_LIST_TIME, visited),
+                                pinnableValuePin(index, node, "falseBlendTime", BLEND_LIST_TIME, visited),
+                                blendListSettings(node),
+                                profile,
+                                falseProfile,
+                                nextStateSlot());
+                    }
+                    case NodeTypeIds.BLEND_INT -> {
+                        int count = Math.max(1, Math.min(16, node.intOption("count", 2)));
+                        AnimNode[] poses = new AnimNode[count];
+                        ValuePin[] blendTimes = new ValuePin[count];
+                        for (int i = 0; i < count; i++) {
+                            poses[i] = poseInput(index, node, "pose" + i, visited, building, true);
+                            blendTimes[i] = pinnableValuePin(index, node, "blendTime" + i, BLEND_LIST_TIME, visited);
+                        }
+                        ValuePin indexPin = valuePin(index, node, "index", 0f, visited);
+                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.BlendPosesByIntNode(
+                                poses,
+                                indexPin,
+                                blendTimes,
+                                blendListSettings(node),
+                                blendListProfile(node, "blendProfile"),
+                                nextStateSlot());
+                    }
+                    case NodeTypeIds.USE_CACHED_POSE -> {
+                        String name = node.stringOption("name", "");
+                        Integer cacheIndex = currentBodyCaches.get(name);
+                        if (cacheIndex == null) {
+                            report.error(node.id(), "unknown cached pose: '" + name + "'");
+                            yield new BindPoseNode();
+                        }
+                        if (cacheCompiling.contains(cacheIndex)) {
+                            report.error(node.id(), "cached pose cycle through '" + name + "'");
+                            yield new BindPoseNode();
+                        }
+                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.UseCachedPoseNode(cacheIndex);
+                    }
+                    case NodeTypeIds.SAVE_CACHED_POSE -> {
+                        report.error(node.id(), "Save Cached Pose has no pose output — read it with Use Cached Pose");
+                        yield new BindPoseNode();
+                    }
+                    case NodeTypeIds.LINKED_ANIM_LAYER -> compileLinkedAnimLayer(index, node, visited, building);
+                    case NodeTypeIds.LAYER_INPUT_POSE -> {
+                        if (currentLayerInputs < 0) {
+                            report.error(node.id(), "Input Pose is only available inside an animation layer");
+                            yield new BindPoseNode();
+                        }
+                        if (cacheCompiling.size() > layerCacheDepth) {
+                            // A cache declared INSIDE this layer body is evaluated by the instance's own
+                            // cache pass, outside any layer call, so the input pose would not be published
+                            // yet — bind pose with no explanation.
+                            //
+                            // Depth, not emptiness: a cache the CALLER is inside is a different matter. The
+                            // call site is evaluated as part of that cache's subtree, which means the layer
+                            // publishes its inputs exactly as it would anywhere else. Rejecting that case
+                            // too was a false error on a graph that works.
+                            report.error(node.id(), "Input Pose cannot be read inside a Save Cached Pose subtree");
+                            yield new BindPoseNode();
+                        }
+                        int inputIndex = node.intOption("index", 0);
+                        if (inputIndex < 0) {
+                            // the front-end could not resolve the input this node names against the
+                            // layer's current signature — it was renamed out from under it, or removed
+                            report.error(node.id(), "Input Pose reads an input this layer no longer declares");
+                            yield new BindPoseNode();
+                        }
+                        if (inputIndex >= currentLayerInputs) {
+                            report.error(
+                                    node.id(),
+                                    "Input Pose " + inputIndex + " is out of range: this layer declares "
+                                            + currentLayerInputs + " input pose(s)");
+                            yield new BindPoseNode();
+                        }
+                        yield new com.lowdragmc.entitystudio.core.animgraph.nodes.LayerInputPoseNode(inputIndex);
+                    }
+                    case NodeTypeIds.POSE_SNAPSHOT ->
+                        new com.lowdragmc.entitystudio.core.animgraph.nodes.PoseSnapshotNode(
+                                node.stringOption("snapshotName", ""));
+                    default -> {
+                        report.error(node.id(), "not a pose node: " + node.typeId());
+                        yield new BindPoseNode();
+                    }
+                };
         building.remove(node.id());
         // the one place every pose node of every body (main graph, state bodies, cache subtrees)
         // passes through — so one call here covers the whole document
@@ -689,9 +813,12 @@ public final class AnimGraphCompiler {
         }
         com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer layer = layerSignatures.get(name);
         if (layer == null) {
-            report.error(node.id(), "unknown animation layer: '" + name + "'"
-                    + (layerSignatures.isEmpty() ? " (this blueprint declares none)"
-                    : " (declared: " + String.join(", ", layerSignatures.keySet()) + ")"));
+            report.error(
+                    node.id(),
+                    "unknown animation layer: '" + name + "'"
+                            + (layerSignatures.isEmpty()
+                                    ? " (this blueprint declares none)"
+                                    : " (declared: " + String.join(", ", layerSignatures.keySet()) + ")"));
             return new BindPoseNode();
         }
         List<String> inputNames = layer.inputs();
@@ -725,8 +852,16 @@ public final class AnimGraphCompiler {
         // precisely the bug the clip pin had. valuePin falls back to the port's own constant, and
         // that constant is seeded from the setting, so an unpinned node is unchanged.
         ValuePin startPosition = pinnableValuePin(index, node, "startPosition", 0f, visited);
-        return new SequencePlayerNode(slot, clipRef, playRate, loop, loopPin, startPosition,
-                syncGroupOf(node), syncRoleOf(node), nextStateSlot());
+        return new SequencePlayerNode(
+                slot,
+                clipRef,
+                playRate,
+                loop,
+                loopPin,
+                startPosition,
+                syncGroupOf(node),
+                syncRoleOf(node),
+                nextStateSlot());
     }
 
     /**
@@ -758,8 +893,7 @@ public final class AnimGraphCompiler {
      * caller's literal, which for a pinnable setting is the type's zero — so an unpinned node would
      * compile as if the author had never touched it.
      */
-    private ValuePin pinnableValuePin(GraphIndex index, IRNode node, String id, float fallback,
-                                      Set<UUID> visited) {
+    private ValuePin pinnableValuePin(GraphIndex index, IRNode node, String id, float fallback, Set<UUID> visited) {
         float authored = node.floatOption(id, fallback);
         if (index.singleIncoming(node.id(), id, report) == null) {
             return ValuePin.constant(authored);
@@ -778,18 +912,21 @@ public final class AnimGraphCompiler {
     private SettingsPins settingsPins(GraphIndex index, IRNode node, Object settings, Set<UUID> visited) {
         List<SettingsPins.Entry> entries = new ArrayList<>();
         for (java.lang.reflect.Field field : settings.getClass().getFields()) {
-            if (!SettingsOptions.isPinnable(field) || index.singleIncoming(node.id(), field.getName(), report) == null) {
+            if (!SettingsOptions.isPinnable(field)
+                    || index.singleIncoming(node.id(), field.getName(), report) == null) {
                 continue;
             }
             try {
                 if (field.getType() == org.joml.Vector3f.class) {
                     org.joml.Vector3f authored = (org.joml.Vector3f) field.get(settings);
                     entries.add(new SettingsPins.Entry(
-                            vectorPin(index, node, field.getName(), authored.x, authored.y, authored.z, visited), field));
+                            vectorPin(index, node, field.getName(), authored.x, authored.y, authored.z, visited),
+                            field));
                     continue;
                 }
                 float authored = field.getType() == boolean.class
-                        ? (field.getBoolean(settings) ? 1f : 0f) : field.getFloat(settings);
+                        ? (field.getBoolean(settings) ? 1f : 0f)
+                        : field.getFloat(settings);
                 entries.add(new SettingsPins.Entry(valuePin(index, node, field.getName(), authored, visited), field));
             } catch (IllegalAccessException e) {
                 throw new IllegalStateException("cannot read " + field.getName(), e);
@@ -814,8 +951,7 @@ public final class AnimGraphCompiler {
      *
      * @param what how to name this pin in an error, e.g. {@code "a Sequence Player's Clip pin"}
      */
-    private int assetReferenceLane(GraphIndex index, IRNode node, String port, String what,
-                                   Set<UUID> visited) {
+    private int assetReferenceLane(GraphIndex index, IRNode node, String port, String what, Set<UUID> visited) {
         IRWire wire = index.singleIncoming(node.id(), port, report);
         if (wire == null) {
             return -1;
@@ -826,9 +962,11 @@ public final class AnimGraphCompiler {
             return -1;
         }
         if (!"var.get".equals(source.typeId())) {
-            report.error(node.id(), what + " can only be driven by a variable of that asset type —"
-                    + " unwire it and set the asset in the Details panel, or drag the variable in"
-                    + " from the blackboard");
+            report.error(
+                    node.id(),
+                    what + " can only be driven by a variable of that asset type —"
+                            + " unwire it and set the asset in the Details panel, or drag the variable in"
+                            + " from the blackboard");
             return -1;
         }
         // ⚠️ Reached, and that has to be recorded here: every other pin marks its source inside the
@@ -842,8 +980,10 @@ public final class AnimGraphCompiler {
             return -1;
         }
         if (!params.type(variable).isReference()) {
-            report.error(node.id(), "'" + name + "' is a " + params.type(variable).displayName()
-                    + ", and " + what + " needs an asset variable");
+            report.error(
+                    node.id(),
+                    "'" + name + "' is a " + params.type(variable).displayName() + ", and " + what
+                            + " needs an asset variable");
             return -1;
         }
         int lane = params.refIndexOf(name);
@@ -897,7 +1037,8 @@ public final class AnimGraphCompiler {
     private com.lowdragmc.entitystudio.core.animgraph.BlendListSettings blendListSettings(IRNode node) {
         var settings = new com.lowdragmc.entitystudio.core.animgraph.BlendListSettings();
         SettingsOptions.read(node, "", settings);
-        String problem = settings.blendType == AlphaBlendOption.CUSTOM ? customCurveProblem(settings.customBlendCurve) : null;
+        String problem =
+                settings.blendType == AlphaBlendOption.CUSTOM ? customCurveProblem(settings.customBlendCurve) : null;
         if (problem != null) {
             report.warning(node.id(), "blend type is Custom but " + problem);
         }
@@ -916,8 +1057,11 @@ public final class AnimGraphCompiler {
             return "its curve was never drawn, so the blend is linear";
         }
         if (curve.firstKey().time == curve.lastKey().time) {
-            return String.format(java.util.Locale.ROOT, "its curve's keys are all at one time, so the blend holds at %.2f "
-                    + "the whole way instead of blending", AlphaBlendOption.CUSTOM.apply(0f, curve));
+            return String.format(
+                    java.util.Locale.ROOT,
+                    "its curve's keys are all at one time, so the blend holds at %.2f "
+                            + "the whole way instead of blending",
+                    AlphaBlendOption.CUSTOM.apply(0f, curve));
         }
         return null;
     }
@@ -925,7 +1069,8 @@ public final class AnimGraphCompiler {
     /** A blend list's blend profile slot, or −1 for none: a slot is registered only when one is named. */
     private int blendListProfile(IRNode node, String option) {
         String name = node.stringOption(option, "");
-        return name.isEmpty() ? -1
+        return name.isEmpty()
+                ? -1
                 : builder.profileSlot(BlendProfileSlot.named(name, BlendProfileSlot.Usage.TRANSITION));
     }
 
@@ -949,7 +1094,8 @@ public final class AnimGraphCompiler {
     private BlendProfileSlot branchFilterSlot(IRNode node, int layer) {
         Object bones = node.options().get("layer" + layer + ".bones");
         Object depths = node.options().get("layer" + layer + ".depths");
-        if (!(bones instanceof String[] boneArray) || !(depths instanceof int[] depthArray)
+        if (!(bones instanceof String[] boneArray)
+                || !(depths instanceof int[] depthArray)
                 || boneArray.length != depthArray.length) {
             report.warning(node.id(), "layer " + layer + " has no branch filter (layer has no effect)");
             return BlendProfileSlot.inline(new String[0], new int[0], BlendProfileSlot.Usage.MASK);
@@ -973,8 +1119,8 @@ public final class AnimGraphCompiler {
             report.error(node.id(), "nested graph of a state machine node must be a state_machine graph");
             return new BindPoseNode();
         }
-        CompiledStateMachine machine = compileStateMachine(nested, node.id(),
-                node.stringOption("name", "State Machine"));
+        CompiledStateMachine machine =
+                compileStateMachine(nested, node.id(), node.stringOption("name", "State Machine"));
         if (machine == null) {
             return new BindPoseNode();
         }
@@ -1094,14 +1240,18 @@ public final class AnimGraphCompiler {
                     players.add(player);
                 }
             });
-            states[i] = new CompiledState(name, poseRoot, transitions, players.toArray(new PhasedPlayer[0]),
-                    stateNode.id(), compileStateNotifies(stateNode));
+            states[i] = new CompiledState(
+                    name,
+                    poseRoot,
+                    transitions,
+                    players.toArray(new PhasedPlayer[0]),
+                    stateNode.id(),
+                    compileStateNotifies(stateNode));
         }
         return new CompiledStateMachine(states, entryTarget, machineName);
     }
 
-    private record TransitionDraft(int priority, CompiledTransition transition) {
-    }
+    private record TransitionDraft(int priority, CompiledTransition transition) {}
 
     private TransitionDraft compileTransition(IRGraph smGraph, IRWire wire, int target) {
         float duration = wire.floatAttr("duration", DEFAULT_TRANSITION_DURATION);
@@ -1129,11 +1279,12 @@ public final class AnimGraphCompiler {
         int profileIndex = -1;
         if (!profileRef.isEmpty()) {
             if (duration <= 0f) {
-                report.warning(wire.fromNode(), "transition has a blend profile but a duration of 0,"
-                        + " so it is a hard cut and the profile can change nothing");
+                report.warning(
+                        wire.fromNode(),
+                        "transition has a blend profile but a duration of 0,"
+                                + " so it is a hard cut and the profile can change nothing");
             }
-            profileIndex = builder.profileSlot(
-                    BlendProfileSlot.named(profileRef, BlendProfileSlot.Usage.TRANSITION));
+            profileIndex = builder.profileSlot(BlendProfileSlot.named(profileRef, BlendProfileSlot.Usage.TRANSITION));
         }
         // by name, and an unknown one falls back to Unreal's default rather than failing the
         // compile: a blend mode is a look, and a graph written by a newer build must still play
@@ -1151,8 +1302,14 @@ public final class AnimGraphCompiler {
         CompiledTransition transition = new CompiledTransition(
                 target,
                 rule == null ? null : rule.program(),
-                duration, hasExitTime, exitTime, profileIndex, blendMode, minTimeBeforeReentry,
-                blendCurve, compileTransitionNotifies(wire));
+                duration,
+                hasExitTime,
+                exitTime,
+                profileIndex,
+                blendMode,
+                minTimeBeforeReentry,
+                blendCurve,
+                compileTransitionNotifies(wire));
         if (rule != null) {
             builder.noteExprRegisters(rule.program().regCount());
         }
@@ -1171,7 +1328,8 @@ public final class AnimGraphCompiler {
         NotifyEvent start = transitionNotify(wire.stringAttr("startNotify", ""));
         NotifyEvent end = transitionNotify(wire.stringAttr("endNotify", ""));
         NotifyEvent interrupt = transitionNotify(wire.stringAttr("interruptNotify", ""));
-        return start == null && end == null && interrupt == null ? CompiledTransition.Notifies.NONE
+        return start == null && end == null && interrupt == null
+                ? CompiledTransition.Notifies.NONE
                 : new CompiledTransition.Notifies(start, end, interrupt);
     }
 
@@ -1180,7 +1338,8 @@ public final class AnimGraphCompiler {
         NotifyEvent entered = transitionNotify(state.stringOption("enteredNotify", ""));
         NotifyEvent left = transitionNotify(state.stringOption("leftNotify", ""));
         NotifyEvent fullyBlended = transitionNotify(state.stringOption("fullyBlendedNotify", ""));
-        return entered == null && left == null && fullyBlended == null ? CompiledState.Notifies.NONE
+        return entered == null && left == null && fullyBlended == null
+                ? CompiledState.Notifies.NONE
                 : new CompiledState.Notifies(entered, left, fullyBlended);
     }
 

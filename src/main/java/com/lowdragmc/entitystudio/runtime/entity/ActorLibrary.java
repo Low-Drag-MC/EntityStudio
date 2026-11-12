@@ -31,8 +31,7 @@ public final class ActorLibrary {
      */
     private static final double SMALL_NUMBER = 1.0E-12;
 
-    private ActorLibrary() {
-    }
+    private ActorLibrary() {}
 
     /**
      * The distance from one actor to another — Unreal's {@code GetDistanceTo}.
@@ -41,10 +40,13 @@ public final class ActorLibrary {
      * @param otherActor to whom
      * @return blocks; 0 with nobody on either end
      */
-    @ScriptCallable(pure = true, keywords = {"how far", "range"})
-    public static float getDistanceTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
-                                      @Nullable Entity otherActor) {
-        return actor == null ? nobody("Get Distance To")
+    @ScriptCallable(
+            pure = true,
+            keywords = {"how far", "range"})
+    public static float getDistanceTo(
+            @ScriptPin(defaultToSelf = true) @Nullable Entity actor, @Nullable Entity otherActor) {
+        return actor == null
+                ? nobody("Get Distance To")
                 : otherActor == null ? 0f : (float) Math.sqrt(squared(actor, otherActor));
     }
 
@@ -56,10 +58,13 @@ public final class ActorLibrary {
      * @param otherActor to whom
      * @return blocks squared; 0 with nobody on either end
      */
-    @ScriptCallable(pure = true, keywords = {"how far", "range"})
-    public static float getSquaredDistanceTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
-                                             @Nullable Entity otherActor) {
-        return actor == null ? nobody("Get Squared Distance To")
+    @ScriptCallable(
+            pure = true,
+            keywords = {"how far", "range"})
+    public static float getSquaredDistanceTo(
+            @ScriptPin(defaultToSelf = true) @Nullable Entity actor, @Nullable Entity otherActor) {
+        return actor == null
+                ? nobody("Get Squared Distance To")
                 : otherActor == null ? 0f : (float) squared(actor, otherActor);
     }
 
@@ -71,10 +76,13 @@ public final class ActorLibrary {
      * @param otherActor to whom
      * @return blocks; 0 with nobody on either end
      */
-    @ScriptCallable(pure = true, keywords = {"how far", "range", "flat"})
-    public static float getHorizontalDistanceTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
-                                                @Nullable Entity otherActor) {
-        return actor == null ? nobody("Get Horizontal Distance To")
+    @ScriptCallable(
+            pure = true,
+            keywords = {"how far", "range", "flat"})
+    public static float getHorizontalDistanceTo(
+            @ScriptPin(defaultToSelf = true) @Nullable Entity actor, @Nullable Entity otherActor) {
+        return actor == null
+                ? nobody("Get Horizontal Distance To")
                 : otherActor == null ? 0f : (float) Math.sqrt(squaredHorizontal(actor, otherActor));
     }
 
@@ -85,10 +93,13 @@ public final class ActorLibrary {
      * @param otherActor to whom
      * @return blocks squared; 0 with nobody on either end
      */
-    @ScriptCallable(pure = true, keywords = {"how far", "range", "flat"})
-    public static float getSquaredHorizontalDistanceTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
-                                                       @Nullable Entity otherActor) {
-        return actor == null ? nobody("Get Squared Horizontal Distance To")
+    @ScriptCallable(
+            pure = true,
+            keywords = {"how far", "range", "flat"})
+    public static float getSquaredHorizontalDistanceTo(
+            @ScriptPin(defaultToSelf = true) @Nullable Entity actor, @Nullable Entity otherActor) {
+        return actor == null
+                ? nobody("Get Squared Horizontal Distance To")
                 : otherActor == null ? 0f : (float) squaredHorizontal(actor, otherActor);
     }
 
@@ -99,10 +110,13 @@ public final class ActorLibrary {
      * @param otherActor to whom
      * @return blocks; 0 with nobody on either end
      */
-    @ScriptCallable(pure = true, keywords = {"how far", "height"})
-    public static float getVerticalDistanceTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
-                                              @Nullable Entity otherActor) {
-        return actor == null ? nobody("Get Vertical Distance To")
+    @ScriptCallable(
+            pure = true,
+            keywords = {"how far", "height"})
+    public static float getVerticalDistanceTo(
+            @ScriptPin(defaultToSelf = true) @Nullable Entity actor, @Nullable Entity otherActor) {
+        return actor == null
+                ? nobody("Get Vertical Distance To")
                 : otherActor == null ? 0f : (float) Math.abs(otherActor.getY() - actor.getY());
     }
 
@@ -116,9 +130,11 @@ public final class ActorLibrary {
      * @return -1 to 1; 0 for two actors in one place; -2 with no other actor, as Unreal's failure; 0 with no actor, as
      *         Unreal's call on None
      */
-    @ScriptCallable(pure = true, keywords = {"facing", "in front", "behind", "angle", "cone"})
-    public static float getDotProductTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
-                                        @Nullable Entity otherActor) {
+    @ScriptCallable(
+            pure = true,
+            keywords = {"facing", "in front", "behind", "angle", "cone"})
+    public static float getDotProductTo(
+            @ScriptPin(defaultToSelf = true) @Nullable Entity actor, @Nullable Entity otherActor) {
         return dotTo(actor, otherActor, false);
     }
 
@@ -135,9 +151,11 @@ public final class ActorLibrary {
      * @return -1 to 1; 0 for two actors standing one above the other; -2 with no other actor, as Unreal's failure; 0
      *         with no actor, as Unreal's call on None
      */
-    @ScriptCallable(pure = true, keywords = {"facing", "in front", "behind", "angle", "cone", "flat"})
-    public static float getHorizontalDotProductTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
-                                                  @Nullable Entity otherActor) {
+    @ScriptCallable(
+            pure = true,
+            keywords = {"facing", "in front", "behind", "angle", "cone", "flat"})
+    public static float getHorizontalDotProductTo(
+            @ScriptPin(defaultToSelf = true) @Nullable Entity actor, @Nullable Entity otherActor) {
         return dotTo(actor, otherActor, true);
     }
 
@@ -170,8 +188,11 @@ public final class ActorLibrary {
      * preview) reached here silently and read every answer as the actor standing at the other.
      */
     private static float nobody(String function) {
-        com.lowdragmc.entitystudio.core.util.WarnOnce.warn("actor-none:" + function, "[es] {} ran with no actor — its "
-                + "Actor pin is unwired in a graph that runs for no body, or wired to nothing — and answered 0", function);
+        com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                "actor-none:" + function,
+                "[es] {} ran with no actor — its "
+                        + "Actor pin is unwired in a graph that runs for no body, or wired to nothing — and answered 0",
+                function);
         return 0f;
     }
 

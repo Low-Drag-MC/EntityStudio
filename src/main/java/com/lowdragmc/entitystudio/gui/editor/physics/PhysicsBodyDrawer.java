@@ -8,21 +8,12 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
+import com.mojang.blaze3d.shaders.Uniform;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.shaders.Uniform;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.ShaderInstance;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix3f;
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -34,6 +25,14 @@ import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.ShaderInstance;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix3f;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 /**
  * <b>A physics asset's bodies in the editor viewport</b>: see-through solids lit so their shape reads, each body in a
@@ -51,15 +50,19 @@ final class PhysicsBodyDrawer {
 
     /** UE's selection orange, a little warmer */
     static final int SELECTION = 0xFFB040;
+
     private static final int HOVER_EDGE = 0xFFFFFF;
     /** A selected constraint's two bodies, UE's: the child orange, the parent teal */
     static final int CONSTRAINT_CHILD = 0xFFA600;
+
     static final int CONSTRAINT_PARENT = 0x009696;
     /** Ours (2e-3): with symmetry on, the bodies across from the selected — what an edit changes too */
     static final int FOLLOWING = 0x6FE0FF;
+
     private Supplier<Set<String>> following = Set::of;
     /** With a body selected, every other body: UE's colliding-with-selected orange, or its no-collision grey */
     static final int COLLIDES = 0xFF8C00;
+
     static final int NO_COLLISION = 0x808080;
 
     private static final float FILL_ALPHA = 0.36f;
@@ -81,6 +84,7 @@ final class PhysicsBodyDrawer {
      * that are gone.
      */
     private final Map<PhysicsShape, Cached> meshes = new IdentityHashMap<>();
+
     private int meshesVersion = -1;
 
     /** A shape's triangles and outline, and the same on the GPU once drawn there — in its bone's space, white */
@@ -101,12 +105,14 @@ final class PhysicsBodyDrawer {
             if (!solidBuilt) {
                 solidBuilt = true;
                 float[] positions = mesh.positions, normals = mesh.normals;
-                solid = ModelPass.upload(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR_NORMAL, out -> {
-                    for (int i = 0; i < positions.length; i += 3) {
-                        out.addVertex(positions[i], positions[i + 1], positions[i + 2]).setColor(-1)
-                                .setNormal(normals[i], normals[i + 1], normals[i + 2]);
-                    }
-                });
+                solid = ModelPass.upload(
+                        VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR_NORMAL, out -> {
+                            for (int i = 0; i < positions.length; i += 3) {
+                                out.addVertex(positions[i], positions[i + 1], positions[i + 2])
+                                        .setColor(-1)
+                                        .setNormal(normals[i], normals[i + 1], normals[i + 2]);
+                            }
+                        });
             }
             return solid;
         }
@@ -115,7 +121,8 @@ final class PhysicsBodyDrawer {
         VertexBuffer outline() {
             if (!outlineBuilt) {
                 outlineBuilt = true;
-                outline = ModelPass.upload(ESRenderTypes.gizmoLines(), out -> edges(out, mesh.edges, IDENTITY, 0xFFFFFFFF));
+                outline = ModelPass.upload(
+                        ESRenderTypes.gizmoLines(), out -> edges(out, mesh.edges, IDENTITY, 0xFFFFFFFF));
             }
             return outline;
         }
@@ -164,10 +171,19 @@ final class PhysicsBodyDrawer {
     }
 
     /** @param role a selected constraint's end this body is — its colour — or -1 */
-    private record Piece(PhysicsBody body, int index, Cached shape, Matrix4f world, Matrix3f normals,
-                         float distance, int rgb, float alpha, boolean selected, boolean bodySelected, boolean hovered,
-                         int role) {
-    }
+    private record Piece(
+            PhysicsBody body,
+            int index,
+            Cached shape,
+            Matrix4f world,
+            Matrix3f normals,
+            float distance,
+            int rgb,
+            float alpha,
+            boolean selected,
+            boolean bodySelected,
+            boolean hovered,
+            int role) {}
 
     /**
      * @param boneWorld a bone's matrix in the scene, or null where the previewed model has no such bone
@@ -199,9 +215,14 @@ final class PhysicsBodyDrawer {
                 fill(buffers.getBuffer(ESRenderTypes.physicsFill(true)), pieces, eye, 1);
             }
         }
-        // outlines through the mesh too, unless the author turned that off; the selection last, heavier, over everything:
+        // outlines through the mesh too, unless the author turned that off; the selection last, heavier, over
+        // everything:
         // it is what the author is working on
-        outlines(buffers, ESRenderTypes.thinLines(!xray), pieces, piece -> piece.selected ? 0 : outlineColor(piece, mode));
+        outlines(
+                buffers,
+                ESRenderTypes.thinLines(!xray),
+                pieces,
+                piece -> piece.selected ? 0 : outlineColor(piece, mode));
         outlines(buffers, ESRenderTypes.gizmoLines(), pieces, piece -> piece.selected ? outlineColor(piece, mode) : 0);
     }
 
@@ -230,7 +251,8 @@ final class PhysicsBodyDrawer {
      * Each shape's outline in the colour {@code color} gives it ({@code 0xAARRGGBB}; 0 = not drawn): from its mesh kept on the
      * GPU where the buffers can be drawn around, written out otherwise.
      */
-    private static void outlines(MultiBufferSource buffers, RenderType type, List<Piece> pieces, ToIntFunction<Piece> color) {
+    private static void outlines(
+            MultiBufferSource buffers, RenderType type, List<Piece> pieces, ToIntFunction<Piece> color) {
         if (buffers instanceof MultiBufferSource.BufferSource batched) {
             batched.endBatch();
             ModelPass pass = ModelPass.begin(type);
@@ -256,13 +278,22 @@ final class PhysicsBodyDrawer {
     }
 
     /** One body's outline over everything, whatever the view shows of bodies: what the hand would take. */
-    void drawTarget(MultiBufferSource buffers, Function<String, Matrix4f> boneWorld, Vector3f eye, String bone, int rgb) {
-        outlines(buffers, ESRenderTypes.gizmoLines(), pieces(boneWorld, eye, Set.of()),
+    void drawTarget(
+            MultiBufferSource buffers, Function<String, Matrix4f> boneWorld, Vector3f eye, String bone, int rgb) {
+        outlines(
+                buffers,
+                ESRenderTypes.gizmoLines(),
+                pieces(boneWorld, eye, Set.of()),
                 piece -> piece.body().bone.equals(bone) ? argb(rgb, 1) : 0);
     }
 
     /** Every body's outline, faint and in one colour, where {@code boneWorld} puts it — the animation's target while simulating. */
-    void drawGhost(MultiBufferSource buffers, Function<String, Matrix4f> boneWorld, Vector3f eye, Set<String> hidden, int rgb) {
+    void drawGhost(
+            MultiBufferSource buffers,
+            Function<String, Matrix4f> boneWorld,
+            Vector3f eye,
+            Set<String> hidden,
+            int rgb) {
         int argb = argb(rgb, 0.55f);
         outlines(buffers, ESRenderTypes.thinLines(false), pieces(boneWorld, eye, hidden), piece -> argb);
     }
@@ -307,7 +338,8 @@ final class PhysicsBodyDrawer {
             }
             if (collide != null && !bodySelected && role < 0) {
                 // UE's UpdateNoCollisionBodies: a body with collision off collides with nothing
-                boolean collides = against.collisionEnabled && body.collisionEnabled && collide.test(against.bone, body.bone);
+                boolean collides =
+                        against.collisionEnabled && body.collisionEnabled && collide.test(against.bone, body.bone);
                 rgb = mix(rgb, collides ? COLLIDES : NO_COLLISION, 0.7f);
             }
             for (int i = 0; i < body.shapes.size(); i++) {
@@ -316,13 +348,26 @@ final class PhysicsBodyDrawer {
                 PhysicsSelection.Shape key = new PhysicsSelection.Shape(body.bone, i);
                 boolean selected = state.isSelected(key);
                 boolean isHovered = key.equals(hovered);
-                float alpha = selected ? SHAPE_SELECTED_ALPHA : bodySelected || role >= 0 ? BODY_SELECTED_ALPHA
-                        : isHovered ? HOVER_ALPHA : FILL_ALPHA;
-                int tint = selected ? mix(rgb, SELECTION, 0.55f) : bodySelected ? mix(rgb, SELECTION, 0.25f)
-                        : role >= 0 ? mix(rgb, role, 0.6f) : rgb;
+                float alpha = selected
+                        ? SHAPE_SELECTED_ALPHA
+                        : bodySelected || role >= 0 ? BODY_SELECTED_ALPHA : isHovered ? HOVER_ALPHA : FILL_ALPHA;
+                int tint = selected
+                        ? mix(rgb, SELECTION, 0.55f)
+                        : bodySelected ? mix(rgb, SELECTION, 0.25f) : role >= 0 ? mix(rgb, role, 0.6f) : rgb;
                 world.transformPosition(shape.center, center);
-                pieces.add(new Piece(body, i, mesh, world, normals, center.distanceSquared(eye), tint, alpha, selected,
-                        bodySelected, isHovered, role));
+                pieces.add(new Piece(
+                        body,
+                        i,
+                        mesh,
+                        world,
+                        normals,
+                        center.distanceSquared(eye),
+                        tint,
+                        alpha,
+                        selected,
+                        bodySelected,
+                        isHovered,
+                        role));
             }
         }
         pieces.sort(Comparator.comparingDouble(Piece::distance).reversed());
@@ -340,14 +385,19 @@ final class PhysicsBodyDrawer {
     }
 
     /** {@link #fill} on the GPU: each shape's mesh kept there, lit by {@code es_physics_body} as {@link #fill} lights it. */
-    private static void fillOnGpu(ShaderInstance shader, List<Piece> pieces, Vector3f eye, boolean inFront, float alphaScale) {
+    private static void fillOnGpu(
+            ShaderInstance shader, List<Piece> pieces, Vector3f eye, boolean inFront, float alphaScale) {
         RenderType type = ESRenderTypes.physicsFill(inFront);
         type.setupRenderState();
-        shader.setDefaultUniforms(type.mode(), RenderSystem.getModelViewMatrix(), RenderSystem.getProjectionMatrix(),
+        shader.setDefaultUniforms(
+                type.mode(),
+                RenderSystem.getModelViewMatrix(),
+                RenderSystem.getProjectionMatrix(),
                 Minecraft.getInstance().getWindow());
         shader.safeGetUniform("EyePos").set(eye);
         // ESShaders gives out the shader only with all three
-        Uniform bodyMat = shader.getUniform("BodyMat"), normalMat = shader.getUniform("NormalMat"),
+        Uniform bodyMat = shader.getUniform("BodyMat"),
+                normalMat = shader.getUniform("NormalMat"),
                 bodyColor = shader.getUniform("BodyColor");
         shader.apply();
         for (Piece piece : pieces) {
@@ -359,7 +409,10 @@ final class PhysicsBodyDrawer {
             bodyMat.upload();
             normalMat.set(piece.normals);
             normalMat.upload();
-            bodyColor.set((piece.rgb >> 16 & 0xFF) / 255f, (piece.rgb >> 8 & 0xFF) / 255f, (piece.rgb & 0xFF) / 255f,
+            bodyColor.set(
+                    (piece.rgb >> 16 & 0xFF) / 255f,
+                    (piece.rgb >> 8 & 0xFF) / 255f,
+                    (piece.rgb & 0xFF) / 255f,
                     piece.alpha * alphaScale);
             bodyColor.upload();
             solid.bind();
@@ -374,17 +427,25 @@ final class PhysicsBodyDrawer {
         Vector3f p = new Vector3f(), n = new Vector3f(), view = new Vector3f();
         for (Piece piece : pieces) {
             float[] positions = piece.shape.mesh.positions, normals = piece.shape.mesh.normals;
-            float r = (piece.rgb >> 16 & 0xFF) / 255f, g = (piece.rgb >> 8 & 0xFF) / 255f, b = (piece.rgb & 0xFF) / 255f;
+            float r = (piece.rgb >> 16 & 0xFF) / 255f,
+                    g = (piece.rgb >> 8 & 0xFF) / 255f,
+                    b = (piece.rgb & 0xFF) / 255f;
             for (int i = 0; i < positions.length; i += 3) {
                 piece.world.transformPosition(positions[i], positions[i + 1], positions[i + 2], p);
-                piece.normals.transform(normals[i], normals[i + 1], normals[i + 2], n).normalize();
+                piece.normals
+                        .transform(normals[i], normals[i + 1], normals[i + 2], n)
+                        .normalize();
                 view.set(eye).sub(p).normalize();
                 float facing = Math.max(0, n.dot(view));
                 float light = 0.45f + 0.45f * facing + 0.12f * Math.max(0, n.y);
                 float rim = (1 - facing) * (1 - facing);
                 float alpha = piece.alpha * alphaScale * (0.6f + 0.4f * rim);
-                out.addVertex(p.x, p.y, p.z).setColor(channel(r * light + 0.2f * rim), channel(g * light + 0.2f * rim),
-                        channel(b * light + 0.2f * rim), channel(alpha));
+                out.addVertex(p.x, p.y, p.z)
+                        .setColor(
+                                channel(r * light + 0.2f * rim),
+                                channel(g * light + 0.2f * rim),
+                                channel(b * light + 0.2f * rim),
+                                channel(alpha));
             }
         }
     }
@@ -410,11 +471,12 @@ final class PhysicsBodyDrawer {
     static int color(PhysicsAsset asset, PhysicsBody body, PhysicsViewOptions.ColorBy colorBy, float heaviest) {
         return switch (colorBy) {
             case BODY -> bodyColor(body.bone);
-            case PHYSICS_TYPE -> switch (body.physicsType) {
-                case DEFAULT -> 0x9FB4D0;
-                case KINEMATIC -> 0x4FA8FF;
-                case SIMULATED -> 0xFF9F43;
-            };
+            case PHYSICS_TYPE ->
+                switch (body.physicsType) {
+                    case DEFAULT -> 0x9FB4D0;
+                    case KINEMATIC -> 0x4FA8FF;
+                    case SIMULATED -> 0xFF9F43;
+                };
             case COLLISION_GROUP -> {
                 CollisionGroup group = asset.groupOf(body.bone);
                 yield group == null ? 0xA0A0A0 : group.color & 0xFFFFFF;
@@ -452,12 +514,36 @@ final class PhysicsBodyDrawer {
         float p = value * (1 - saturation), q = value * (1 - saturation * f), t = value * (1 - saturation * (1 - f));
         float r, g, b;
         switch (sector) {
-            case 0 -> { r = value; g = t; b = p; }
-            case 1 -> { r = q; g = value; b = p; }
-            case 2 -> { r = p; g = value; b = t; }
-            case 3 -> { r = p; g = q; b = value; }
-            case 4 -> { r = t; g = p; b = value; }
-            default -> { r = value; g = p; b = q; }
+            case 0 -> {
+                r = value;
+                g = t;
+                b = p;
+            }
+            case 1 -> {
+                r = q;
+                g = value;
+                b = p;
+            }
+            case 2 -> {
+                r = p;
+                g = value;
+                b = t;
+            }
+            case 3 -> {
+                r = p;
+                g = q;
+                b = value;
+            }
+            case 4 -> {
+                r = t;
+                g = p;
+                b = value;
+            }
+            default -> {
+                r = value;
+                g = p;
+                b = q;
+            }
         }
         return channel(r) << 16 | channel(g) << 8 | channel(b);
     }
@@ -475,7 +561,8 @@ final class PhysicsBodyDrawer {
 
     /** The shape a ray from the eye meets first, or null — what a click or the cursor is on. */
     @Nullable
-    PhysicsSelection.Shape pick(Function<String, Matrix4f> boneWorld, Vector3f origin, Vector3f direction, Set<String> hidden) {
+    PhysicsSelection.Shape pick(
+            Function<String, Matrix4f> boneWorld, Vector3f origin, Vector3f direction, Set<String> hidden) {
         if (PhysicsViewOptions.bodies(state.isSimulating()) == PhysicsViewOptions.Bodies.HIDDEN) {
             return null;
         }
@@ -484,8 +571,7 @@ final class PhysicsBodyDrawer {
     }
 
     /** A shape a ray met, {@code t} along the ray in the units of its direction */
-    record Hit(PhysicsSelection.Shape shape, float t) {
-    }
+    record Hit(PhysicsSelection.Shape shape, float t) {}
 
     /** The shape a ray meets first however the bodies are drawn — what the hand's tools trace, as UE's trace the physics. */
     @Nullable

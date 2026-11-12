@@ -28,12 +28,16 @@ import org.jetbrains.annotations.Nullable;
  *       world UI replicates — the health does, as vanilla sends it, and the bar reads it there.</li>
  * </ul>
  */
-@LDLRegister(name = "es_mp_world_ui", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_world_ui",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpWorldUIScenario implements MPScenario {
 
     private static final String MOUNT = "hud";
-    private static final ResourceLocation HEALTH_BAR = ResourceLocation.fromNamespaceAndPath("entitystudio", "health_bar");
+    private static final ResourceLocation HEALTH_BAR =
+            ResourceLocation.fromNamespaceAndPath("entitystudio", "health_bar");
 
     private static final String SERVER_HAS_NO_WIDGET = "es.mp.world_ui.server_has_no_widget";
     private static final String RED_FULL = "es.mp.world_ui.red_full";
@@ -55,17 +59,21 @@ public class MpWorldUIScenario implements MPScenario {
             EsMpStage.mount(sc, MOUNT, HEALTH_BAR, "additive");
         });
         s.serverWaitUntil("the dedicated server builds the tree, World UI and all", sc -> serverWorldUi(sc) != null);
-        s.fetch(SERVER_HAS_NO_WIDGET, "whether the dedicated server has an interface to hand out", Boolean.class,
+        s.fetch(
+                SERVER_HAS_NO_WIDGET,
+                "whether the dedicated server has an interface to hand out",
+                Boolean.class,
                 sc -> {
                     WorldUIComponent ui = serverWorldUi(sc);
                     return ui != null && ui.userWidget() == null;
                 });
 
-        s.client(EsMpStage.WATCHER, "the watcher draws the driver's bar", b -> b
-                .check("the dedicated server built the component and had no interface to give",
+        s.client(EsMpStage.WATCHER, "the watcher draws the driver's bar", b -> b.check(
+                        "the dedicated server built the component and had no interface to give",
                         ctx -> Boolean.TRUE.equals(ctx.get(SERVER_HAS_NO_WIDGET)))
                 .timeoutMs(20_000)
-                .waitUntil("the driver's World UI reaches this client",
+                .waitUntil(
+                        "the driver's World UI reaches this client",
                         ctx -> EsMpClient.worldUiOf(ctx, EsMpStage.DRIVER_NAME, MOUNT) != null)
                 .step("look at the driver", ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME))
                 // ⚠️ The wait hangs off a step of its own: settleMs waits after the NEXT step, so
@@ -76,16 +84,18 @@ public class MpWorldUIScenario implements MPScenario {
                 .check("the bar is drawn over the driver", ctx -> {
                     int red = ctx.get(RED_FULL);
                     ctx.log("bar pixels at full health: " + red + ", the interface "
-                            + (EsMpClient.worldUiOf(ctx, EsMpStage.DRIVER_NAME, MOUNT).userWidget() != null
-                            ? "is built" : "is not built"));
+                            + (EsMpClient.worldUiOf(ctx, EsMpStage.DRIVER_NAME, MOUNT)
+                                                    .userWidget()
+                                            != null
+                                    ? "is built"
+                                    : "is not built"));
                     return red > 20;
                 }));
 
-        s.server("halve the driver's health", sc ->
-                sc.player(EsMpStage.DRIVER).setHealth(sc.player(EsMpStage.DRIVER).getMaxHealth() / 2f));
+        s.server("halve the driver's health", sc -> sc.player(EsMpStage.DRIVER)
+                .setHealth(sc.player(EsMpStage.DRIVER).getMaxHealth() / 2f));
 
-        s.client(EsMpStage.WATCHER, "the watcher sees it halve", b -> b
-                .timeoutMs(10_000)
+        s.client(EsMpStage.WATCHER, "the watcher sees it halve", b -> b.timeoutMs(10_000)
                 // no logging in here: the predicate runs every frame
                 .waitUntil("the fill halves on this screen", ctx -> {
                     double ratio = (double) EsMpClient.barRedOnScreen(ctx) / Math.max(1, ctx.<Integer>get(RED_FULL));

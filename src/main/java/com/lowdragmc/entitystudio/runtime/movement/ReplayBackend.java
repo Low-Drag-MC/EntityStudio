@@ -71,6 +71,7 @@ public final class ReplayBackend implements MoveBackend {
         int tick;
         /** A physics character's (doc 61 §3.9): the physics tick it went into, and what of its body it started from. */
         long physicsTick = Long.MIN_VALUE;
+
         final PhysicsMovementTarget.Memo memo = new PhysicsMovementTarget.Memo();
         /** {@link #before} is the server's state ({@link #serverStateAfter}), which a run of the physics again starts it from. */
         boolean fromServer;
@@ -138,8 +139,8 @@ public final class ReplayBackend implements MoveBackend {
      *
      * @return whether a frame went into that tick
      */
-    boolean rerunPhysicsTick(MovementComponent mover, Entity entity, PhysicsMovementTarget physical, long physicsTick,
-                             boolean first) {
+    boolean rerunPhysicsTick(
+            MovementComponent mover, Entity entity, PhysicsMovementTarget physical, long physicsTick, boolean first) {
         int index = -1;
         for (int i = 0; i < stored; i++) {
             int at = (oldest() + i) % frames.length;
@@ -177,7 +178,8 @@ public final class ReplayBackend implements MoveBackend {
      */
     long serverStateAfter(PhysicsMovementTarget physical, int tick, MoveSnapshot server) {
         int next = indexOf(tick + 1);
-        if (next < 0 || frames[next].physicsTick == Long.MIN_VALUE
+        if (next < 0
+                || frames[next].physicsTick == Long.MIN_VALUE
                 || !physical.physics().rewind().canResimulateFrom(frames[next].physicsTick)) {
             return Long.MIN_VALUE;
         }
@@ -193,8 +195,12 @@ public final class ReplayBackend implements MoveBackend {
      *
      * @return the physics tick to run again from, or {@link Long#MIN_VALUE} where it was taken now
      */
-    long correctPhysicsAfter(MovementComponent mover, Entity entity, PhysicsMovementTarget physical, int tick,
-                             MoveSnapshot authoritative) {
+    long correctPhysicsAfter(
+            MovementComponent mover,
+            Entity entity,
+            PhysicsMovementTarget physical,
+            int tick,
+            MoveSnapshot authoritative) {
         long from = serverStateAfter(physical, tick, authoritative);
         if (from != Long.MIN_VALUE) {
             return from;
@@ -275,8 +281,7 @@ public final class ReplayBackend implements MoveBackend {
      * @return false when the moves after {@code tick} are not all still held, in which case nothing
      *         was touched: replaying the ones that survive would silently skip the ones that did not
      */
-    public boolean correctAfter(MovementComponent mover, Entity entity, int tick,
-                                MoveSnapshot authoritative) {
+    public boolean correctAfter(MovementComponent mover, Entity entity, int tick, MoveSnapshot authoritative) {
         IMovementTarget target = mover.target();
         if (target == null || stored == 0) {
             return false;

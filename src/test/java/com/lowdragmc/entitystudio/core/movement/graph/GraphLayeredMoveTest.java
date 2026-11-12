@@ -1,20 +1,5 @@
 package com.lowdragmc.entitystudio.core.movement.graph;
 
-import com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram;
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.layered.FinishVelocity;
-import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveGroup;
-import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
-import com.lowdragmc.entitystudio.core.state.ESStateBytes;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram.OP_ADD;
 import static com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram.OP_LOAD_CONST;
 import static com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram.OP_LOAD_CTX;
@@ -24,6 +9,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram;
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
+import com.lowdragmc.entitystudio.core.movement.MoveInput;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.layered.FinishVelocity;
+import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveGroup;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>A layered move that somebody authored rather than wrote</b> — the runtime half, with the
@@ -71,17 +70,28 @@ class GraphLayeredMoveTest {
     private MoveMixMode generate(LayeredMoveGroup group, float dt) {
         input.dt = dt;
         out.reset();
-        return group.generate(state, input, env, settings,
-                new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out) ? out.mixMode : null;
+        return group.generate(
+                        state, input, env, settings, new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out)
+                ? out.mixMode
+                : null;
     }
 
-    private CompiledMoveGraph compile(String ref, ExprProgram generate, int stateCount,
-                                      int parameterCount) {
+    private CompiledMoveGraph compile(String ref, ExprProgram generate, int stateCount, int parameterCount) {
         // no named parameters: these graphs are hand-assembled programs, and naming the slots is
         // the compiler's job — what is under test here is the runtime contract above it
-        return library.add(new CompiledMoveGraph(ref, generate, null, null, new String[0],
-                new float[parameterCount], new float[stateCount],
-                MoveMixMode.OVERRIDE_VELOCITY, 0, 0.5f, new FinishVelocity(), List.of()));
+        return library.add(new CompiledMoveGraph(
+                ref,
+                generate,
+                null,
+                null,
+                new String[0],
+                new float[parameterCount],
+                new float[stateCount],
+                MoveMixMode.OVERRIDE_VELOCITY,
+                0,
+                0.5f,
+                new FinishVelocity(),
+                List.of()));
     }
 
     /**
@@ -89,16 +99,25 @@ class GraphLayeredMoveTest {
      * smallest graph that is a move at all.
      */
     private CompiledMoveGraph constantPush() {
-        return compile("es:test/push", new ExprProgram(new short[]{
-                OP_LOAD_CONST, 0, 0, 0,       // velocity.x = 0
-                OP_LOAD_PARAM, 0, 0, 1,       // velocity.y = the parameter
-                OP_LOAD_CONST, 0, 0, 2,       // velocity.z = 0
-                OP_LOAD_CONST, 0, 0, 3,       // no turn
-                OP_LOAD_CONST, 0, 0, 4,
-                OP_LOAD_CONST, 0, 0, 5,
-                OP_LOAD_CONST, 1, 0, 6,       // contributed
-                OP_LOAD_CONST, 2, 0, 7,       // and no mode is asked for
-        }, CONSTANTS, 8, 0, MoveGraphResult.SIZE), 0, 1);
+        return compile(
+                "es:test/push",
+                new ExprProgram(
+                        new short[] {
+                            OP_LOAD_CONST, 0, 0, 0, // velocity.x = 0
+                            OP_LOAD_PARAM, 0, 0, 1, // velocity.y = the parameter
+                            OP_LOAD_CONST, 0, 0, 2, // velocity.z = 0
+                            OP_LOAD_CONST, 0, 0, 3, // no turn
+                            OP_LOAD_CONST, 0, 0, 4,
+                            OP_LOAD_CONST, 0, 0, 5,
+                            OP_LOAD_CONST, 1, 0, 6, // contributed
+                            OP_LOAD_CONST, 2, 0, 7, // and no mode is asked for
+                        },
+                        CONSTANTS,
+                        8,
+                        0,
+                        MoveGraphResult.SIZE),
+                0,
+                1);
     }
 
     @Test
@@ -110,7 +129,9 @@ class GraphLayeredMoveTest {
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(move);
 
-        assertEquals(MoveMixMode.OVERRIDE_VELOCITY, generate(group, 0.05f),
+        assertEquals(
+                MoveMixMode.OVERRIDE_VELOCITY,
+                generate(group, 0.05f),
                 "the mix mode the graph was authored with reaches the mixer");
         assertEquals(9f, out.velocity.y, 1e-6f);
         assertEquals(0f, out.velocity.x, 1e-6f);
@@ -134,8 +155,7 @@ class GraphLayeredMoveTest {
 
         for (int tick = 0; tick < 5; tick++) {
             assertEquals(MoveMixMode.OVERRIDE_VELOCITY, generate(group, 0.05f), "tick " + tick);
-            assertEquals(tick, out.velocity.y, 1e-6f,
-                    "tick " + tick + " should propose what it had counted to");
+            assertEquals(tick, out.velocity.y, 1e-6f, "tick " + tick + " should propose what it had counted to");
         }
     }
 
@@ -148,19 +168,28 @@ class GraphLayeredMoveTest {
      * {@code GraphLayeredMove.withState}.
      */
     private CompiledMoveGraph counter() {
-        return compile("es:test/counter", new ExprProgram(new short[]{
-                OP_LOAD_PARAM, 0, 0, 9,       // r9 = the state coming in
-                OP_LOAD_CONST, 1, 0, 10,      // r10 = 1
-                OP_LOAD_CONST, 0, 0, 0,
-                OP_MOV, 9, 0, 1,              // velocity.y = the count so far
-                OP_LOAD_CONST, 0, 0, 2,
-                OP_LOAD_CONST, 0, 0, 3,
-                OP_LOAD_CONST, 0, 0, 4,
-                OP_LOAD_CONST, 0, 0, 5,
-                OP_LOAD_CONST, 1, 0, 6,
-                OP_LOAD_CONST, 2, 0, 7,
-                OP_ADD, 9, 10, 8,             // and the state going out is one more
-        }, CONSTANTS, 11, 0, MoveGraphResult.SIZE + 1), 1, 0);
+        return compile(
+                "es:test/counter",
+                new ExprProgram(
+                        new short[] {
+                            OP_LOAD_PARAM, 0, 0, 9, // r9 = the state coming in
+                            OP_LOAD_CONST, 1, 0, 10, // r10 = 1
+                            OP_LOAD_CONST, 0, 0, 0,
+                            OP_MOV, 9, 0, 1, // velocity.y = the count so far
+                            OP_LOAD_CONST, 0, 0, 2,
+                            OP_LOAD_CONST, 0, 0, 3,
+                            OP_LOAD_CONST, 0, 0, 4,
+                            OP_LOAD_CONST, 0, 0, 5,
+                            OP_LOAD_CONST, 1, 0, 6,
+                            OP_LOAD_CONST, 2, 0, 7,
+                            OP_ADD, 9, 10, 8, // and the state going out is one more
+                        },
+                        CONSTANTS,
+                        11,
+                        0,
+                        MoveGraphResult.SIZE + 1),
+                1,
+                0);
     }
 
     /**
@@ -194,7 +223,10 @@ class GraphLayeredMoveTest {
         replayed.copyFrom(snapshot);
         for (int tick = 0; tick < 4; tick++) {
             generate(replayed, 0.05f);
-            assertEquals(original.get(tick), out.velocity.y, 0f,
+            assertEquals(
+                    original.get(tick),
+                    out.velocity.y,
+                    0f,
                     "replayed tick " + tick + " must reach the same answer, exactly");
         }
 
@@ -209,16 +241,25 @@ class GraphLayeredMoveTest {
     @Test
     void theGraphCanReadTheMovementFrame() {
         env.moveGraphs = library;
-        compile("es:test/frame", new ExprProgram(new short[]{
-                OP_LOAD_CONST, 0, 0, 0,
-                OP_LOAD_CTX, MoveGraphContext.HORIZONTAL_SPEED, 0, 1,
-                OP_LOAD_CONST, 0, 0, 2,
-                OP_LOAD_CONST, 0, 0, 3,
-                OP_LOAD_CONST, 0, 0, 4,
-                OP_LOAD_CONST, 0, 0, 5,
-                OP_LOAD_CONST, 1, 0, 6,
-                OP_LOAD_CONST, 2, 0, 7,
-        }, CONSTANTS, 8, 0, MoveGraphResult.SIZE), 0, 0);
+        compile(
+                "es:test/frame",
+                new ExprProgram(
+                        new short[] {
+                            OP_LOAD_CONST, 0, 0, 0,
+                            OP_LOAD_CTX, MoveGraphContext.HORIZONTAL_SPEED, 0, 1,
+                            OP_LOAD_CONST, 0, 0, 2,
+                            OP_LOAD_CONST, 0, 0, 3,
+                            OP_LOAD_CONST, 0, 0, 4,
+                            OP_LOAD_CONST, 0, 0, 5,
+                            OP_LOAD_CONST, 1, 0, 6,
+                            OP_LOAD_CONST, 2, 0, 7,
+                        },
+                        CONSTANTS,
+                        8,
+                        0,
+                        MoveGraphResult.SIZE),
+                0,
+                0);
 
         state.velocity.set(3f, 99f, 4f);
         LayeredMoveGroup group = new LayeredMoveGroup();
@@ -239,7 +280,7 @@ class GraphLayeredMoveTest {
         env.moveGraphs = library;
         GraphLayeredMove move = new GraphLayeredMove();
         move.graphRef = "es:test/absent";
-        move.duration = -1f;   // would never expire on its own
+        move.duration = -1f; // would never expire on its own
 
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(move);

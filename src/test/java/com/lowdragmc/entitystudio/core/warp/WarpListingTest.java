@@ -1,16 +1,15 @@
 package com.lowdragmc.entitystudio.core.warp;
 
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.montage.Montage;
-import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import org.joml.Vector3d;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import java.util.List;
+import org.joml.Vector3d;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>How a warp is written</b> — {@link WarpListing}, which {@code /es warp} prints and the debugger's Motion
@@ -28,7 +27,7 @@ class WarpListingTest {
     void theCommandsLineIsWhatItAlwaysWas() {
         NotifyEvent window = WarpFixtures.window(0, 0f, 1f, new ScaleModifier(2f, 1f, 1f));
         Clip clip = WarpFixtures.travel("c", 1f, 4f, 0f, 0f);
-        Montage montage = WarpFixtures.montage(new NotifyEvent[]{window}, clip);
+        Montage montage = WarpFixtures.montage(new NotifyEvent[] {window}, clip);
         WarpFixtures.Body body = new WarpFixtures.Body(montage, clip);
         body.tick(0.1f);
         assertEquals(1, body.warping.activeCount(), "the playhead is inside the window");
@@ -38,11 +37,17 @@ class WarpListingTest {
         String bare = WarpListing.line(targets, conditions, List.of(body.warping));
         assertEquals("targets " + targets + " " + body.warping, bare, "no conditions, no conditions part");
 
-        conditions.add("a", new DistanceCondition(SwitchOffEffect.CANCEL_WARPING, DistanceCondition.Op.LESS_THAN,
-                DistanceCondition.Axes.ALL, 2f));
+        conditions.add(
+                "a",
+                new DistanceCondition(
+                        SwitchOffEffect.CANCEL_WARPING,
+                        DistanceCondition.Op.LESS_THAN,
+                        DistanceCondition.Axes.ALL,
+                        2f));
         String line = WarpListing.line(targets, conditions, List.of(body.warping, new MotionWarping()));
-        assertEquals("targets " + targets + " conditions " + conditions + " " + body.warping + " "
-                + new MotionWarping(), line);
+        assertEquals(
+                "targets " + targets + " conditions " + conditions + " " + body.warping + " " + new MotionWarping(),
+                line);
         assertTrue(line.contains("conditions {a=[distance < 2.0 -> CANCEL_WARPING]}"), line);
         assertTrue(line.contains("MotionWarping[1 window(s); #0 scale [0.00, 1.00) ACTIVE"), line);
         assertTrue(line.endsWith("MotionWarping[0 window(s)]"), "a move with no windows says so:\n" + line);
@@ -54,7 +59,8 @@ class WarpListingTest {
         WarpWindow scale = new WarpWindow(3, 0.25f, 0.5f, new ScaleModifier(1f, 1f, 2f), "clip");
         assertEquals("#3 scale [0.25, 0.50)", WarpListing.window(scale));
         assertEquals("", WarpListing.aim(scale.modifier()), "a scale lands on no target");
-        RootMotionModifier skew = SkewWarpModifier.builder().warpTargetName("ledge").build();
+        RootMotionModifier skew =
+                SkewWarpModifier.builder().warpTargetName("ledge").build();
         assertEquals("ledge", WarpListing.aim(skew));
         assertEquals("#0 skew warp [0.00, 1.00)", WarpListing.window(new WarpWindow(0, 0f, 1f, skew, "m")));
     }
@@ -63,7 +69,7 @@ class WarpListingTest {
     void theMoveSaysWhereItsPlayheadWas() {
         NotifyEvent window = WarpFixtures.window(0, 0.5f, 0.25f, new ScaleModifier(2f, 1f, 1f));
         Clip clip = WarpFixtures.travel("c", 1f, 4f, 0f, 0f);
-        Montage montage = WarpFixtures.montage(new NotifyEvent[]{window}, clip);
+        Montage montage = WarpFixtures.montage(new NotifyEvent[] {window}, clip);
         WarpFixtures.Body body = new WarpFixtures.Body(montage, clip);
         assertTrue(Float.isNaN(body.warping.lastPosition()), "nowhere before its first tick");
         body.tick(0.1f);
@@ -85,9 +91,12 @@ class WarpListingTest {
         assertNotEquals(WarpListing.target(server), WarpListing.target(client), "the text says where each is");
         assertEquals(WarpListing.agreement(server), WarpListing.agreement(client), "but they agree");
         assertEquals("t following #7/head", WarpListing.agreement(server));
-        assertNotEquals(WarpListing.agreement(server), WarpListing.agreement(server.withPaused(true, false)),
+        assertNotEquals(
+                WarpListing.agreement(server),
+                WarpListing.agreement(server.withPaused(true, false)),
                 "a pause is something to agree on");
-        assertNotEquals(WarpListing.agreement(server),
+        assertNotEquals(
+                WarpListing.agreement(server),
                 WarpListing.agreement(WarpTarget.following("t", 8, "head", true, OffsetDirection.WORLD, null, 0f)),
                 "and so is what it follows");
 
@@ -108,45 +117,80 @@ class WarpListingTest {
         targets.addOrUpdate(WarpTarget.at("near", 1f, 0f, 0f));
         targets.addOrUpdate(WarpTarget.at("far", 50f, 0f, 0f));
         SwitchOffConditions conditions = new SwitchOffConditions();
-        SwitchOffCondition close = new DistanceCondition(SwitchOffEffect.PAUSE_WARPING,
-                DistanceCondition.Op.LESS_THAN, DistanceCondition.Axes.ALL, 2f);
+        SwitchOffCondition close = new DistanceCondition(
+                SwitchOffEffect.PAUSE_WARPING, DistanceCondition.Op.LESS_THAN, DistanceCondition.Axes.ALL, 2f);
         conditions.add("near", close);
-        conditions.add("near", new DistanceCondition(SwitchOffEffect.PAUSE_WARPING, DistanceCondition.Op.LESS_THAN,
-                DistanceCondition.Axes.ALL, 2f, false, 0));   // measures nothing
-        conditions.add("near", new DistanceCondition(SwitchOffEffect.PAUSE_WARPING, DistanceCondition.Op.LESS_THAN,
-                DistanceCondition.Axes.ALL, 2f, false, 9));   // an entity nobody can find
+        conditions.add(
+                "near",
+                new DistanceCondition(
+                        SwitchOffEffect.PAUSE_WARPING,
+                        DistanceCondition.Op.LESS_THAN,
+                        DistanceCondition.Axes.ALL,
+                        2f,
+                        false,
+                        0)); // measures nothing
+        conditions.add(
+                "near",
+                new DistanceCondition(
+                        SwitchOffEffect.PAUSE_WARPING,
+                        DistanceCondition.Op.LESS_THAN,
+                        DistanceCondition.Axes.ALL,
+                        2f,
+                        false,
+                        9)); // an entity nobody can find
         conditions.add("far", close);
         conditions.add("later", close);
 
-        assertEquals(List.of(SwitchOffConditions.Verdict.NOT_JUDGED, SwitchOffConditions.Verdict.NOT_JUDGED,
-                SwitchOffConditions.Verdict.NOT_JUDGED, SwitchOffConditions.Verdict.NOT_JUDGED,
-                SwitchOffConditions.Verdict.NOT_JUDGED), verdicts(conditions), "nothing has judged them yet");
+        assertEquals(
+                List.of(
+                        SwitchOffConditions.Verdict.NOT_JUDGED,
+                        SwitchOffConditions.Verdict.NOT_JUDGED,
+                        SwitchOffConditions.Verdict.NOT_JUDGED,
+                        SwitchOffConditions.Verdict.NOT_JUDGED,
+                        SwitchOffConditions.Verdict.NOT_JUDGED),
+                verdicts(conditions),
+                "nothing has judged them yet");
 
         conditions.evaluate(targets, ORIGIN, 0f, EntityLocator.NONE, null);
         List<SwitchOffConditions.Judged> judged = conditions.judged();
         assertEquals("near", judged.get(0).target());
         assertEquals(close, judged.get(0).condition());
-        assertEquals(List.of(SwitchOffConditions.Verdict.TRUE, SwitchOffConditions.Verdict.INVALID,
-                SwitchOffConditions.Verdict.NO_ANSWER, SwitchOffConditions.Verdict.FALSE,
-                SwitchOffConditions.Verdict.NOT_JUDGED), verdicts(conditions),
+        assertEquals(
+                List.of(
+                        SwitchOffConditions.Verdict.TRUE,
+                        SwitchOffConditions.Verdict.INVALID,
+                        SwitchOffConditions.Verdict.NO_ANSWER,
+                        SwitchOffConditions.Verdict.FALSE,
+                        SwitchOffConditions.Verdict.NOT_JUDGED),
+                verdicts(conditions),
                 "a block away holds, fifty does not, and a name no target has is not reached");
 
         // a condition added after the pass has not been judged by it
         conditions.add("near", close);
-        assertEquals(SwitchOffConditions.Verdict.NOT_JUDGED, conditions.judged().get(3).verdict());
-        assertEquals(SwitchOffConditions.Verdict.TRUE, conditions.judged().get(0).verdict(), "the others keep theirs");
+        assertEquals(
+                SwitchOffConditions.Verdict.NOT_JUDGED,
+                conditions.judged().get(3).verdict());
+        assertEquals(
+                SwitchOffConditions.Verdict.TRUE, conditions.judged().get(0).verdict(), "the others keep theirs");
 
         // the target goes: its conditions are not reached by the next pass, and say so rather than what they said
         targets.remove("far");
         conditions.evaluate(targets, ORIGIN, 0f, EntityLocator.NONE, null);
-        assertEquals(SwitchOffConditions.Verdict.NOT_JUDGED, conditions.judged().get(4).verdict());
-        assertEquals(SwitchOffConditions.Verdict.TRUE, conditions.judged().get(3).verdict(),
+        assertEquals(
+                SwitchOffConditions.Verdict.NOT_JUDGED,
+                conditions.judged().get(4).verdict());
+        assertEquals(
+                SwitchOffConditions.Verdict.TRUE,
+                conditions.judged().get(3).verdict(),
                 "and the one added late is judged now");
-        assertTrue(conditions.toString().contains("near=[distance < 2.0 -> PAUSE_WARPING"),
+        assertTrue(
+                conditions.toString().contains("near=[distance < 2.0 -> PAUSE_WARPING"),
                 "the listing is the list it always was: " + conditions);
     }
 
     private static List<SwitchOffConditions.Verdict> verdicts(SwitchOffConditions conditions) {
-        return conditions.judged().stream().map(SwitchOffConditions.Judged::verdict).toList();
+        return conditions.judged().stream()
+                .map(SwitchOffConditions.Judged::verdict)
+                .toList();
     }
 }

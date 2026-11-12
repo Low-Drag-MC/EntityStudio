@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.HashMap;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Somewhere for the pieces of a mover to leave each other what they worked out</b> — Unreal's

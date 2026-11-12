@@ -17,15 +17,18 @@ public abstract class StateTreeTaskBase extends StateTreeNodeBase {
 
     /** Enter / Exit again when the state is re-selected and stays active ({@code StateTreeTaskBase.h:106-113}). */
     public boolean shouldStateChangeOnReselect = true;
+
     public boolean shouldCallTick = true;
     /** Tick only while events are queued. */
     public boolean shouldCallTickOnlyOnEvents = false;
+
     public boolean shouldCopyBoundPropertiesOnTick = true;
     public boolean shouldCopyBoundPropertiesOnExitState = true;
     /** {@link #triggerTransitions} is called each transition pass. */
     public boolean shouldAffectTransitions = false;
     /** Whether its ticking asks the tree to tick every frame. */
     public boolean consideredForScheduling = true;
+
     public boolean taskEnabled = true;
     /**
      * Whether its completion counts for its state's All / Any (editor-only in Unreal) — read through
@@ -72,27 +75,26 @@ public abstract class StateTreeTaskBase extends StateTreeNodeBase {
      * its archetype: what is left out, and what an author may not change, is {@link #defaultConsideredForCompletion}.
      */
     public void readConsideredForCompletion(@Nullable Boolean saved) {
-        consideredForCompletion = saved != null && canEditTaskConsideredForCompletion() ? saved
-                : defaultConsideredForCompletion();
+        consideredForCompletion =
+                saved != null && canEditTaskConsideredForCompletion() ? saved : defaultConsideredForCompletion();
     }
 
     public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
         return StateTreeRunStatus.RUNNING;
     }
 
-    public void exitState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
-    }
+    public void exitState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {}
 
-    public void stateCompleted(StateTreeExecutionContext context, StateTreeRunStatus completionStatus,
-                               StateTreeActiveStates completedActiveStates) {
-    }
+    public void stateCompleted(
+            StateTreeExecutionContext context,
+            StateTreeRunStatus completionStatus,
+            StateTreeActiveStates completedActiveStates) {}
 
     public StateTreeRunStatus tick(StateTreeExecutionContext context, float deltaTime) {
         return StateTreeRunStatus.RUNNING;
     }
 
-    public void triggerTransitions(StateTreeExecutionContext context) {
-    }
+    public void triggerTransitions(StateTreeExecutionContext context) {}
 
     /** Unreal's task base icon {@code Node.Task} ({@code StateTreeTaskBase.h:93-100}). */
     @Override

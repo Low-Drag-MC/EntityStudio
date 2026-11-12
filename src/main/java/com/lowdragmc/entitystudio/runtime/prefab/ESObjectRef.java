@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import java.util.UUID;
 import net.minecraft.nbt.StringTag;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.UUID;
 
 /**
  * A reference to another object of the same prefab, by its persisted uuid.
@@ -26,16 +25,13 @@ public final class ESObjectRef {
      * <p>Lenient on the way in for the same reason {@link #deserialize} is: a hand-edited or
      * truncated save should come back unset, not refuse to load the object it is attached to.
      */
-    public static final com.mojang.serialization.Codec<ESObjectRef> CODEC =
-            com.mojang.serialization.Codec.STRING.xmap(
-                    ESObjectRef::deserialize,
-                    ref -> ref.target == null ? "" : ref.target.toString());
+    public static final com.mojang.serialization.Codec<ESObjectRef> CODEC = com.mojang.serialization.Codec.STRING.xmap(
+            ESObjectRef::deserialize, ref -> ref.target == null ? "" : ref.target.toString());
 
     @Nullable
     private UUID target;
 
-    public ESObjectRef() {
-    }
+    public ESObjectRef() {}
 
     public ESObjectRef(@Nullable ESObject target) {
         this.target = target == null ? null : target.uuid();

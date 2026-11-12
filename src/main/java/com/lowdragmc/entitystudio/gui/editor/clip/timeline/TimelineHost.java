@@ -45,8 +45,7 @@ public interface TimelineHost {
             return 1f;
         }
 
-        default void setPlayRate(float rate) {
-        }
+        default void setPlayRate(float rate) {}
 
         /** Whether looping is this preview's to switch — the transport shows the loop button only then. */
         default boolean canLoop() {
@@ -57,8 +56,7 @@ public interface TimelineHost {
             return false;
         }
 
-        default void setLooping(boolean looping) {
-        }
+        default void setLooping(boolean looping) {}
 
         /** Where the previewed body's bones are, off its last evaluated pose; null with no driver. */
         @Nullable
@@ -84,8 +82,7 @@ public interface TimelineHost {
          * {@code drag} hears each gizmo drag begin and end while the target is on, so the timeline
          * can make one history step of it; see {@code GizmoDragBracket}.
          */
-        default void focusTransform(@Nullable ITransform target, @Nullable GizmoDrag drag) {
-        }
+        default void focusTransform(@Nullable ITransform target, @Nullable GizmoDrag drag) {}
     }
 
     /** The two ends of a gizmo drag, as a viewport reports them. */

@@ -2,9 +2,8 @@ package com.lowdragmc.entitystudio.core.combo;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>One way on from a move</b> — an arrow of a combo graph (doc 57 §11.3): pressed {@link #input} while its move's
@@ -18,8 +17,10 @@ import java.util.UUID;
 public final class ComboLink {
 
     private UUID id;
+
     @Nullable
     private UUID from;
+
     private UUID to;
     private GameplayTag input = GameplayTag.NONE;
     private String window = "";

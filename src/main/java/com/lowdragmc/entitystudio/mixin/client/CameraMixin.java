@@ -55,12 +55,20 @@ public abstract class CameraMixin {
      * <p>⚠️ <b>{@code ordinal = 0}</b>: {@code setup} contains exactly one call to this overload today,
      * and pinning it says so.
      */
-    @WrapOperation(method = "setup",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setPosition(DDD)V",
-                    ordinal = 0))
-    private void entitystudio$lens(Camera self, double x, double y, double z,
-                                   Operation<Void> original, BlockGetter level, Entity entity,
-                                   boolean detached, boolean thirdPersonReverse, float partialTick) {
+    @WrapOperation(
+            method = "setup",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setPosition(DDD)V", ordinal = 0))
+    private void entitystudio$lens(
+            Camera self,
+            double x,
+            double y,
+            double z,
+            Operation<Void> original,
+            BlockGetter level,
+            Entity entity,
+            boolean detached,
+            boolean thirdPersonReverse,
+            float partialTick) {
         ViewPoint pose = ESCameraDriver.viewPointFor(self);
         if (pose != null) {
             original.call(self, pose.x(), pose.y(), pose.z());
@@ -86,11 +94,10 @@ public abstract class CameraMixin {
      * <p>⚠️ {@code ordinal = 1}: the angles themselves are ordinal 0 ({@code :56}), and the bed's
      * {@code setRotation} ({@code :71}) is the two-argument overload, which is not this one.
      */
-    @WrapOperation(method = "setup",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FFF)V",
-                    ordinal = 1))
-    private void entitystudio$turnRound(Camera self, float yRot, float xRot, float roll,
-                                        Operation<Void> original) {
+    @WrapOperation(
+            method = "setup",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FFF)V", ordinal = 1))
+    private void entitystudio$turnRound(Camera self, float yRot, float xRot, float roll, Operation<Void> original) {
         if (!entitystudio$armPlaced(self)) {
             original.call(self, yRot, xRot, roll);
         }
@@ -102,19 +109,17 @@ public abstract class CameraMixin {
      * <p>⚠️ {@code ordinal = 0}: ordinal 1 is the bed's {@code move(0, 0.3, 0)} ({@code :72}), which a
      * sleeping body keeps.
      */
-    @WrapOperation(method = "setup",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;move(FFF)V",
-                    ordinal = 0))
-    private void entitystudio$pullBack(Camera self, float zoom, float dy, float dx,
-                                       Operation<Void> original) {
+    @WrapOperation(
+            method = "setup",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;move(FFF)V", ordinal = 0))
+    private void entitystudio$pullBack(Camera self, float zoom, float dy, float dx, Operation<Void> original) {
         if (!entitystudio$armPlaced(self)) {
             original.call(self, zoom, dy, dx);
         }
     }
 
     /** …and nothing is swept for a pull-back that is not happening: eight raycasts a frame, saved. */
-    @WrapOperation(method = "setup",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;getMaxZoom(F)F"))
+    @WrapOperation(method = "setup", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;getMaxZoom(F)F"))
     private float entitystudio$sweep(Camera self, float maxZoom, Operation<Float> original) {
         return entitystudio$armPlaced(self) ? 0f : original.call(self, maxZoom);
     }
@@ -138,16 +143,19 @@ public abstract class CameraMixin {
      *
      * <p>⚠️ NeoForge's three-argument overload — the two-argument one only forwards to it.
      */
-    @Inject(method = "setRotation(FFF)V",
-            at = @At(value = "INVOKE",
-                    target = "Lorg/joml/Quaternionf;rotationYXZ(FFF)Lorg/joml/Quaternionf;",
-                    shift = At.Shift.AFTER, remap = false))
+    @Inject(
+            method = "setRotation(FFF)V",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lorg/joml/Quaternionf;rotationYXZ(FFF)Lorg/joml/Quaternionf;",
+                            shift = At.Shift.AFTER,
+                            remap = false))
     private void entitystudio$turnWithTheBody(float yRot, float xRot, float roll, CallbackInfo callback) {
         if ((Object) this != Minecraft.getInstance().gameRenderer.getMainCamera()) {
             return;
         }
-        Quaternionf frame = GravityView.frame(((Camera) (Object) this).getPartialTickTime(),
-                new Quaternionf());
+        Quaternionf frame = GravityView.frame(((Camera) (Object) this).getPartialTickTime(), new Quaternionf());
         if (frame != null) {
             rotation.premul(frame);
         }

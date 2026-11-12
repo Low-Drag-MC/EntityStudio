@@ -1,17 +1,16 @@
 package com.lowdragmc.entitystudio.gui.editor.montage;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Where the montage editor's transport leaves the playhead when a run has nowhere left to go.</b>
@@ -38,12 +37,19 @@ class MontageTransportBoundsTest {
 
     /** Three one-second sections, none of them linked — the shape the report describes. */
     private static Montage threeUnlinkedSections() {
-        return new Montage("chain", Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
-                        List.of(new MontageSegment("clip", 0f, 3f)))),
-                List.of(new MontageSection("1", 0f), new MontageSection("2", 1f),
-                        new MontageSection("3", 2f)),
-                null, null, -1f, true, "", 0, new NotifyEvent[0]);
+        return new Montage(
+                "chain",
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(
+                        MontageSlotTrack.DEFAULT_SLOT, List.of(new MontageSegment("clip", 0f, 3f)))),
+                List.of(new MontageSection("1", 0f), new MontageSection("2", 1f), new MontageSection("3", 2f)),
+                null,
+                null,
+                -1f,
+                true,
+                "",
+                0,
+                new NotifyEvent[0]);
     }
 
     @Test
@@ -55,11 +61,12 @@ class MontageTransportBoundsTest {
             float parked = MontageTransportBounds.endOfSection(asset, section, duration);
             float end = asset.sectionEnd(section);
             assertTrue(parked < end, "section " + section + " parked on its own boundary: " + parked);
-            assertEquals(end - MontageInstance.KINDA_SMALL, parked, 1e-6f,
-                    "and not merely somewhere before it");
+            assertEquals(end - MontageInstance.KINDA_SMALL, parked, 1e-6f, "and not merely somewhere before it");
             // ⚠️ The point of "just inside": the position still belongs to the section that ran, so
             // playing from it plays that section rather than ending at once.
-            assertEquals(section, asset.sectionIndexFromPosition(parked),
+            assertEquals(
+                    section,
+                    asset.sectionIndexFromPosition(parked),
                     "parked in the next section, which is the whole bug");
         }
     }
@@ -68,8 +75,10 @@ class MontageTransportBoundsTest {
     void aLoopComesBackToTheStartOfTheSectionThatRan() {
         Montage asset = threeUnlinkedSections();
         for (int section = 0; section < 3; section++) {
-            assertEquals(asset.sectionStart(section),
-                    MontageTransportBounds.startOfSection(asset, section), 1e-6f,
+            assertEquals(
+                    asset.sectionStart(section),
+                    MontageTransportBounds.startOfSection(asset, section),
+                    1e-6f,
                     "looping section " + section + " restarted somewhere else");
         }
         // ⚠️ Not zero for every section — which is what it used to be, and why previewing the

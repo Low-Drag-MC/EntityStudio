@@ -35,8 +35,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class MarkerSync {
 
-    private MarkerSync() {
-    }
+    private MarkerSync() {}
 
     /**
      * Where a playhead sits, expressed in a way another clip can act on.
@@ -150,7 +149,7 @@ public final class MarkerSync {
                 float prevTime = clip.syncMarker(p).time();
                 float nextTime = nextMarker.time();
                 if (nextTime < prevTime) {
-                    nextTime += duration;   // the pair wraps the loop point
+                    nextTime += duration; // the pair wraps the loop point
                 }
                 float candidate = prevTime + position.alpha() * (nextTime - prevTime);
                 if (candidate >= duration) {
@@ -161,7 +160,7 @@ public final class MarkerSync {
                     bestDiff = diff;
                     best = candidate;
                 }
-                break;   // the first match after p is this p's pair; later ones belong to later p
+                break; // the first match after p is this p's pair; later ones belong to later p
             }
         }
         return best;

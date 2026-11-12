@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
-import com.lowdragmc.entitystudio.core.animgraph.control.BoneControlSpace;
 import com.lowdragmc.entitystudio.core.animgraph.control.BoneReference;
 import com.lowdragmc.entitystudio.core.animgraph.control.BoneSpaces;
 import com.lowdragmc.entitystudio.core.animgraph.control.BoneTransforms;
@@ -38,8 +37,13 @@ public final class CcdIkNode extends SkeletalControlNode<CcdIkNode.Bound> {
     private final CcdIkSettings settings;
     private final VectorPin effectorLocation;
 
-    public CcdIkNode(Links links, String tipBone, String rootBone, CcdIkSettings settings,
-                     VectorPin effectorLocation, int stateSlot) {
+    public CcdIkNode(
+            Links links,
+            String tipBone,
+            String rootBone,
+            CcdIkSettings settings,
+            VectorPin effectorLocation,
+            int stateSlot) {
         super(links, stateSlot);
         this.tipBone = tipBone;
         this.rootBone = rootBone;
@@ -52,6 +56,7 @@ public final class CcdIkNode extends SkeletalControlNode<CcdIkNode.Bound> {
         int boneCount;
         /** For each bone, the chain link it belongs to; a zero-length bone shares its parent's. */
         int[] linkOf = new int[0];
+
         Trs[] source = new Trs[0];
         Trs[] solved = new Trs[0];
 
@@ -128,7 +133,7 @@ public final class CcdIkNode extends SkeletalControlNode<CcdIkNode.Bound> {
         state.effectorBone.initialize(skeleton, settings.effectorTarget.name());
         int tip = tipBone.isEmpty() ? -1 : skeleton.indexOf(tipBone);
         int root = rootBone.isEmpty() ? -1 : skeleton.indexOf(rootBone);
-        int depth = skeleton.chainLength(tip, root);   // 0 if the tip is not below the root
+        int depth = skeleton.chainLength(tip, root); // 0 if the tip is not below the root
         if (depth == 0) {
             return;
         }
@@ -151,11 +156,22 @@ public final class CcdIkNode extends SkeletalControlNode<CcdIkNode.Bound> {
     }
 
     @Override
-    protected void evaluateSkeletalControl(AnimGraphInstance instance, Skeleton skeleton, Bound s,
-                                           ModelPose model, LocalPose local, BoneTransforms out) {
+    protected void evaluateSkeletalControl(
+            AnimGraphInstance instance,
+            Skeleton skeleton,
+            Bound s,
+            ModelPose model,
+            LocalPose local,
+            BoneTransforms out) {
         s.m.translation(s.effectorPin);
-        BoneSpaces.toComponentSpace(instance.rigToWorld(), skeleton, model, s.m,
-                s.effectorBone.index(), settings.effectorLocationSpace, s.m2);
+        BoneSpaces.toComponentSpace(
+                instance.rigToWorld(),
+                skeleton,
+                model,
+                s.m,
+                s.effectorBone.index(),
+                settings.effectorLocationSpace,
+                s.m2);
         s.m.getTranslation(s.effector);
 
         for (int i = 0; i < s.boneCount; i++) {
@@ -182,8 +198,15 @@ public final class CcdIkNode extends SkeletalControlNode<CcdIkNode.Bound> {
             }
         }
 
-        s.solvedThisFrame = CcdIk.solve(s.chain, s.effector, settings.precision, settings.maxIterations,
-                settings.startFromTail, settings.enableRotationLimit, s.limits, s.scratch);
+        s.solvedThisFrame = CcdIk.solve(
+                s.chain,
+                s.effector,
+                settings.precision,
+                settings.maxIterations,
+                settings.startFromTail,
+                settings.enableRotationLimit,
+                s.limits,
+                s.scratch);
         if (s.solvedThisFrame) {
             // ⚠️ the WHOLE transform, not the position: this solver produces rotations, and a
             // zero-length child takes its parent link's transform entire (Unreal assigns the same

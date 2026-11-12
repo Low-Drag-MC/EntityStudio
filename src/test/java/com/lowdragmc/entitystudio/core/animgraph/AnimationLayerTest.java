@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
@@ -9,9 +12,6 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import org.junit.jupiter.api.Test;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * S3 Animation Layers (design doc 06 §5.15): a named, reusable {@code input pose → processing →
@@ -58,10 +58,12 @@ public class AnimationLayerTest {
         GB g = new GB(IRGraph.LAYER);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
         IRNode in = g.add(NodeTypeIds.LAYER_INPUT_POSE, opts("index", 0));
-        IRNode layered = g.add(NodeTypeIds.LAYERED_BLEND_PER_BONE, opts(
-                "layers", 1,
-                "layer0.bones", new String[]{"spine"},
-                "layer0.depths", new int[]{0}));
+        IRNode layered = g.add(
+                NodeTypeIds.LAYERED_BLEND_PER_BONE,
+                opts(
+                        "layers", 1,
+                        "layer0.bones", new String[] {"spine"},
+                        "layer0.depths", new int[] {0}));
         IRNode player = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", clip));
         g.wire(in, "pose", layered, "base");
         g.wire(player, "pose", layered, "blend0");
@@ -92,7 +94,7 @@ public class AnimationLayerTest {
     /** A blueprint that only exists to implement {@code UpperBody} — the weapon overlay shape. */
     private static IRGraph implementationOnly(IRGraph body) {
         GB g = new GB(IRGraph.ANIMGRAPH);
-        g.add(NodeTypeIds.OUTPUT_POSE);   // its own Main is unused while it serves as a layer
+        g.add(NodeTypeIds.OUTPUT_POSE); // its own Main is unused while it serves as a layer
         g.layer("UpperBody", body, "Base");
         return g.build();
     }
@@ -112,20 +114,20 @@ public class AnimationLayerTest {
     void aLayerProcessesTheInputAndOutputsAPose() {
         GB g = callerGraph("walk");
         g.layer("UpperBody", upperBodyLayerBody("aim"), "Base");
-        AnimGraphInstance inst = instance(g.build(),
-                constX("walk", "root", 7f, 1f, true), constX("aim", "spine", 3f, 1f, true));
+        AnimGraphInstance inst =
+                instance(g.build(), constX("walk", "root", 7f, 1f, true), constX("aim", "spine", 3f, 1f, true));
         inst.update(0f);
         LocalPose pose = evaluated(inst);
-        assertEquals(7f, pose.tx(ROOT), EPS);    // below the mask: the caller's pose survives
-        assertEquals(3f, pose.tx(SPINE), EPS);   // above it: the layer's own animation
+        assertEquals(7f, pose.tx(ROOT), EPS); // below the mask: the caller's pose survives
+        assertEquals(3f, pose.tx(SPINE), EPS); // above it: the layer's own animation
     }
 
     @Test
     void aLayerMayIgnoreItsInput() {
         GB g = callerGraph("walk");
         g.layer("UpperBody", fullBodyLayerBody("override"), "Base");
-        AnimGraphInstance inst = instance(g.build(),
-                constX("walk", "root", 7f, 1f, true), constX("override", "root", 1f, 1f, true));
+        AnimGraphInstance inst =
+                instance(g.build(), constX("walk", "root", 7f, 1f, true), constX("override", "root", 1f, 1f, true));
         inst.update(0f);
         assertEquals(1f, evaluated(inst).tx(ROOT), EPS);
     }
@@ -164,7 +166,7 @@ public class AnimationLayerTest {
 
         AnimGraphInstance inst = instance(g.build(), linearX("ramp", "root", 0f, 10f, 10f, true));
         int slot = inst.paramIndex("alpha");
-        inst.setFloat(slot, 0f);        // only the LEFT call site is relevant
+        inst.setFloat(slot, 0f); // only the LEFT call site is relevant
         inst.update(1f);
         inst.update(1f);
         assertEquals(2f, evaluated(inst).tx(ROOT), EPS);
@@ -181,11 +183,10 @@ public class AnimationLayerTest {
     void linkingSwapsTheImplementationWithoutRestartingTheBase() {
         GB g = callerGraph("walk");
         g.layer("UpperBody", upperBodyLayerBody("aim"), "Base");
-        AnimGraphInstance base = instance(g.build(),
-                linearX("walk", "root", 0f, 10f, 10f, true),
-                constX("aim", "spine", 3f, 1f, true));
-        AnimGraphInstance sword = instance(implementationOnly(upperBodyLayerBody("swordIdle")),
-                constX("swordIdle", "spine", 8f, 1f, true));
+        AnimGraphInstance base =
+                instance(g.build(), linearX("walk", "root", 0f, 10f, 10f, true), constX("aim", "spine", 3f, 1f, true));
+        AnimGraphInstance sword = instance(
+                implementationOnly(upperBodyLayerBody("swordIdle")), constX("swordIdle", "spine", 8f, 1f, true));
 
         base.update(2f);
         LocalPose before = evaluated(base);
@@ -205,10 +206,10 @@ public class AnimationLayerTest {
     void unlinkingReturnsToTheBlueprintsOwnImplementation() {
         GB g = callerGraph("walk");
         g.layer("UpperBody", upperBodyLayerBody("aim"), "Base");
-        AnimGraphInstance base = instance(g.build(),
-                constX("walk", "root", 7f, 1f, true), constX("aim", "spine", 3f, 1f, true));
-        AnimGraphInstance sword = instance(implementationOnly(upperBodyLayerBody("swordIdle")),
-                constX("swordIdle", "spine", 8f, 1f, true));
+        AnimGraphInstance base =
+                instance(g.build(), constX("walk", "root", 7f, 1f, true), constX("aim", "spine", 3f, 1f, true));
+        AnimGraphInstance sword = instance(
+                implementationOnly(upperBodyLayerBody("swordIdle")), constX("swordIdle", "spine", 8f, 1f, true));
 
         base.linkLayers(sword);
         base.update(0f);
@@ -228,10 +229,10 @@ public class AnimationLayerTest {
     void aLinkedLayerIsAboutTheSameMoverAndComponentAsItsHost() {
         GB g = callerGraph("walk");
         g.layer("UpperBody", upperBodyLayerBody("aim"), "Base");
-        AnimGraphInstance base = instance(g.build(),
-                constX("walk", "root", 7f, 1f, true), constX("aim", "spine", 3f, 1f, true));
-        AnimGraphInstance sword = instance(implementationOnly(upperBodyLayerBody("swordIdle")),
-                constX("swordIdle", "spine", 8f, 1f, true));
+        AnimGraphInstance base =
+                instance(g.build(), constX("walk", "root", 7f, 1f, true), constX("aim", "spine", 3f, 1f, true));
+        AnimGraphInstance sword = instance(
+                implementationOnly(upperBodyLayerBody("swordIdle")), constX("swordIdle", "spine", 8f, 1f, true));
         Object mover = new Object();
         Object component = new Object();
         base.setMovementSource(mover);
@@ -258,12 +259,12 @@ public class AnimationLayerTest {
     void anImplementationMayItselfPassTheInputThrough() {
         GB g = callerGraph("walk");
         g.layer("UpperBody", fullBodyLayerBody("override"), "Base");
-        AnimGraphInstance base = instance(g.build(),
-                constX("walk", "root", 7f, 1f, true), constX("override", "root", 1f, 1f, true));
+        AnimGraphInstance base =
+                instance(g.build(), constX("walk", "root", 7f, 1f, true), constX("override", "root", 1f, 1f, true));
         AnimGraphInstance overlay = instance(implementationOnly(passthroughLayerBody()));
 
         base.update(0f);
-        assertEquals(1f, evaluated(base).tx(ROOT), EPS);   // our own body ignores the input
+        assertEquals(1f, evaluated(base).tx(ROOT), EPS); // our own body ignores the input
 
         base.linkLayers(overlay);
         base.update(0f);
@@ -278,7 +279,7 @@ public class AnimationLayerTest {
 
         GB other = new GB(IRGraph.ANIMGRAPH);
         other.add(NodeTypeIds.OUTPUT_POSE);
-        other.layer("UpperBody", passthroughLayerBody(), "Additive");   // same name, other input
+        other.layer("UpperBody", passthroughLayerBody(), "Additive"); // same name, other input
 
         AnimGraphInstance base = instance(g.build(), constX("walk", "root", 7f, 1f, true));
         AnimGraphInstance impl = instance(other.build());
@@ -306,11 +307,12 @@ public class AnimationLayerTest {
         AnimGraphInstance base = instance(g.build(), constX("walk", "root", 7f, 1f, true));
 
         Skeleton other = new Skeleton(
-                new com.lowdragmc.entitystudio.core.skeleton.Joint[]{
-                        new com.lowdragmc.entitystudio.core.skeleton.Joint("root", -1)},
+                new com.lowdragmc.entitystudio.core.skeleton.Joint[] {
+                    new com.lowdragmc.entitystudio.core.skeleton.Joint("root", -1)
+                },
                 new LocalPose(1));
-        AnimGraphInstance impl = AnimGraphBinding
-                .bind(compileOk(implementationOnly(passthroughLayerBody())), other, resolver())
+        AnimGraphInstance impl = AnimGraphBinding.bind(
+                        compileOk(implementationOnly(passthroughLayerBody())), other, resolver())
                 .newInstance();
         assertThrows(IllegalArgumentException.class, () -> base.linkLayers(impl));
     }
@@ -326,7 +328,8 @@ public class AnimationLayerTest {
         GB g = new GB(IRGraph.ANIMGRAPH);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
         IRNode call = g.add(NodeTypeIds.LINKED_ANIM_LAYER, opts("layer", "UpperBody"));
-        IRNode base = g.add(NodeTypeIds.SEQUENCE_PLAYER,
+        IRNode base = g.add(
+                NodeTypeIds.SEQUENCE_PLAYER,
                 opts("clip", "legs", "syncGroup", "Locomotion", "syncRole", "CAN_BE_LEADER"));
         g.wire(base, "pose", call, "in0");
         g.wire(call, "pose", out, "result");
@@ -338,11 +341,14 @@ public class AnimationLayerTest {
         GB body = new GB(IRGraph.LAYER);
         IRNode bodyOut = body.add(NodeTypeIds.OUTPUT_POSE);
         IRNode bodyIn = body.add(NodeTypeIds.LAYER_INPUT_POSE, opts("index", 0));
-        IRNode layered = body.add(NodeTypeIds.LAYERED_BLEND_PER_BONE, opts(
-                "layers", 1,
-                "layer0.bones", new String[]{"spine"},
-                "layer0.depths", new int[]{0}));
-        IRNode arms = body.add(NodeTypeIds.SEQUENCE_PLAYER,
+        IRNode layered = body.add(
+                NodeTypeIds.LAYERED_BLEND_PER_BONE,
+                opts(
+                        "layers", 1,
+                        "layer0.bones", new String[] {"spine"},
+                        "layer0.depths", new int[] {0}));
+        IRNode arms = body.add(
+                NodeTypeIds.SEQUENCE_PLAYER,
                 opts("clip", "arms", "syncGroup", "Locomotion", "syncRole", "ALWAYS_FOLLOWER"));
         body.wire(bodyIn, "pose", layered, "base");
         body.wire(arms, "pose", layered, "blend0");
@@ -354,7 +360,7 @@ public class AnimationLayerTest {
         AnimGraphInstance impl = instance(overlay.build(), linearX("arms", "spine", 0f, 8f, 1f, true));
         assertEquals(1, host.linkLayers(impl));
 
-        host.update(0f);   // first frame establishes the group's rate from the leader
+        host.update(0f); // first frame establishes the group's rate from the leader
         host.update(1f);
         LocalPose pose = evaluated(host);
         assertEquals(1f, pose.tx(ROOT), EPS);
@@ -377,8 +383,7 @@ public class AnimationLayerTest {
         IRGraph hostIr = withEverythingRootMotion(g.build());
         AnimGraphInstance host = instance(hostIr);
         AnimGraphInstance impl = AnimGraphBinding.bind(
-                        compileOk(withEverythingRootMotion(overlay.build())), SKELETON,
-                        resolver(travelClip()))
+                        compileOk(withEverythingRootMotion(overlay.build())), SKELETON, resolver(travelClip()))
                 .newInstance();
         assertEquals(1, host.linkLayers(impl));
 
@@ -397,18 +402,20 @@ public class AnimationLayerTest {
     void aLinkedLayersTravelGoesByTheLayersOwnMode() {
         float[] motion = new float[4];
 
-        AnimGraphInstance driving = linkedTravel(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
-                RootMotionMode.ROOT_MOTION_FROM_EVERYTHING);
+        AnimGraphInstance driving =
+                linkedTravel(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY, RootMotionMode.ROOT_MOTION_FROM_EVERYTHING);
         driving.update(1f);
-        assertTrue(driving.consumeRootMotion(motion), "a layer that drives the owner moves it under a host that does not");
+        assertTrue(
+                driving.consumeRootMotion(motion), "a layer that drives the owner moves it under a host that does not");
         assertEquals(2f, motion[0], EPS);
 
-        AnimGraphInstance keeping = linkedTravel(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
-                RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY);
+        AnimGraphInstance keeping =
+                linkedTravel(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY);
         keeping.update(1f);
         keeping.peekRootMotion(motion);
         assertEquals(2f, motion[0], EPS, "the graph has the layer's travel");
-        assertFalse(keeping.consumeRootMotion(motion), "but a layer keeping it in its pose does not move the owner too");
+        assertFalse(
+                keeping.consumeRootMotion(motion), "but a layer keeping it in its pose does not move the owner too");
     }
 
     /** A host set to {@code hostMode} linking a full-body layer of {@link #travelClip} set to {@code layerMode}. */
@@ -423,8 +430,11 @@ public class AnimationLayerTest {
         overlay.layer("UpperBody", fullBodyLayerBody("travel"), "Base");
         AnimGraphInstance host = instance(g.build().withRootMotionMode(hostMode));
         // root motion enabled, so a layer keeping it in its pose still hands it on (Unreal's HasRootMotion)
-        AnimGraphInstance impl = AnimGraphBinding.bind(compileOk(overlay.build().withRootMotionMode(layerMode)),
-                SKELETON, resolver(travelClip().withRootMotionEnabled(true))).newInstance();
+        AnimGraphInstance impl = AnimGraphBinding.bind(
+                        compileOk(overlay.build().withRootMotionMode(layerMode)),
+                        SKELETON,
+                        resolver(travelClip().withRootMotionEnabled(true)))
+                .newInstance();
         assertEquals(1, host.linkLayers(impl));
         return host;
     }
@@ -435,16 +445,23 @@ public class AnimationLayerTest {
 
     /** 2 units of travel per second along +X, in the shape the importer produces. */
     private static Clip travelClip() {
-        var inPlace = new com.lowdragmc.entitystudio.core.clip.Track("root",
+        var inPlace = new com.lowdragmc.entitystudio.core.clip.Track(
+                "root",
                 com.lowdragmc.entitystudio.core.clip.TrackPath.TRANSLATION,
                 com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                new float[]{0, 1}, new float[]{0, 0, 0, 0, 0, 0});
-        var travel = new com.lowdragmc.entitystudio.core.clip.Track("root",
+                new float[] {0, 1},
+                new float[] {0, 0, 0, 0, 0, 0});
+        var travel = new com.lowdragmc.entitystudio.core.clip.Track(
+                "root",
                 com.lowdragmc.entitystudio.core.clip.TrackPath.TRANSLATION,
                 com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                new float[]{0, 1}, new float[]{0, 0, 0, 2, 0, 0});
-        return new Clip("travel", 1f, true,
-                new com.lowdragmc.entitystudio.core.clip.Track[]{inPlace},
+                new float[] {0, 1},
+                new float[] {0, 0, 0, 2, 0, 0});
+        return new Clip(
+                "travel",
+                1f,
+                true,
+                new com.lowdragmc.entitystudio.core.clip.Track[] {inPlace},
                 com.lowdragmc.entitystudio.core.clip.Clip.NO_NOTIFIES,
                 new com.lowdragmc.entitystudio.core.clip.RootMotionTrack(travel, 1f));
     }
@@ -485,8 +502,8 @@ public class AnimationLayerTest {
         GB g = callerGraph("walk");
         g.layer("UpperBody", passthroughLayerBody(), "Base");
         AnimGraphInstance base = instance(g.build(), constX("walk", "root", 0f, 1f, true));
-        AnimGraphInstance overlay = instance(implementationOnly(fullBodyLayerBody("ramp")),
-                linearX("ramp", "root", 0f, 10f, 10f, true));
+        AnimGraphInstance overlay =
+                instance(implementationOnly(fullBodyLayerBody("ramp")), linearX("ramp", "root", 0f, 10f, 10f, true));
         assertEquals(1, base.linkLayers(overlay));
 
         base.update(2f);
@@ -582,12 +599,24 @@ public class AnimationLayerTest {
         body.wire(blend, "pose", out, "result");
         GB caller = callerGraph("walk");
         caller.layer("UpperBody", passthroughLayerBody(), "Base");
-        AnimGraphInstance host = instance(caller.build(), new Clip("walk", 1f, true,
-                new com.lowdragmc.entitystudio.core.clip.Track[]{linearXTrack("spine", 0f, 0f, 1f)}, Clip.NO_NOTIFIES,
-                new com.lowdragmc.entitystudio.core.clip.ClipCurve[]{new com.lowdragmc.entitystudio.core.clip.ClipCurve(
-                        "Raise", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[]{0f, 1f},
-                        new float[]{0.6f, 0.6f})}, null));
-        AnimGraphInstance overlay = instance(implementationOnly(body.build()), constX("raised", "spine", 10f, 1f, true));
+        AnimGraphInstance host = instance(
+                caller.build(),
+                new Clip(
+                        "walk",
+                        1f,
+                        true,
+                        new com.lowdragmc.entitystudio.core.clip.Track[] {linearXTrack("spine", 0f, 0f, 1f)},
+                        Clip.NO_NOTIFIES,
+                        new com.lowdragmc.entitystudio.core.clip.ClipCurve[] {
+                            new com.lowdragmc.entitystudio.core.clip.ClipCurve(
+                                    "Raise",
+                                    com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
+                                    new float[] {0f, 1f},
+                                    new float[] {0.6f, 0.6f})
+                        },
+                        null));
+        AnimGraphInstance overlay =
+                instance(implementationOnly(body.build()), constX("raised", "spine", 10f, 1f, true));
         assertEquals(1, host.linkLayers(overlay));
 
         host.update(0.1f);
@@ -654,7 +683,10 @@ public class AnimationLayerTest {
         long clipErrors = result.report().errors().stream()
                 .filter(m -> m.text().contains("Sequence Player has no clip"))
                 .count();
-        assertEquals(1, clipErrors, () -> "expected one report, got " + result.report().errors());
+        assertEquals(
+                1,
+                clipErrors,
+                () -> "expected one report, got " + result.report().errors());
     }
 
     @Test
@@ -693,8 +725,14 @@ public class AnimationLayerTest {
         g.layer("UpperBody", passthroughLayerBody(), "Base");
         // the nested key collides too, so only the signature can carry the duplicate
         IRGraph built = g.build();
-        IRGraph duplicated = new IRGraph(built.irVersion(), built.graphType(), built.nodes(),
-                built.wires(), built.variables(), built.nested(), built.rootMotionMode(),
+        IRGraph duplicated = new IRGraph(
+                built.irVersion(),
+                built.graphType(),
+                built.nodes(),
+                built.wires(),
+                built.variables(),
+                built.nested(),
+                built.rootMotionMode(),
                 java.util.List.of(
                         com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer.of("UpperBody", "Base"),
                         com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer.of("UpperBody", "Base")));
@@ -705,8 +743,14 @@ public class AnimationLayerTest {
     void aLayerWithNoBodyIsAnError() {
         GB g = callerGraph("walk");
         IRGraph built = g.build();
-        IRGraph noBody = new IRGraph(built.irVersion(), built.graphType(), built.nodes(),
-                built.wires(), built.variables(), built.nested(), built.rootMotionMode(),
+        IRGraph noBody = new IRGraph(
+                built.irVersion(),
+                built.graphType(),
+                built.nodes(),
+                built.wires(),
+                built.variables(),
+                built.nested(),
+                built.rootMotionMode(),
                 java.util.List.of(com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer.of("UpperBody", "Base")));
         assertTrue(errorsOf(noBody).contains("has no body graph"));
     }
@@ -722,8 +766,7 @@ public class AnimationLayerTest {
         body.wire(in, "pose", save, "pose");
         body.wire(use, "pose", out, "result");
         g.layer("UpperBody", body.build(), "Base");
-        assertTrue(errorsOf(g.build())
-                .contains("cannot be read inside a Save Cached Pose subtree"));
+        assertTrue(errorsOf(g.build()).contains("cannot be read inside a Save Cached Pose subtree"));
     }
 
     // ---- the compiled artifact
@@ -749,8 +792,8 @@ public class AnimationLayerTest {
     @Test
     void aClipUsedOnlyInsideALayerIsStillBound() {
         IRGraph ir = implementationOnly(fullBodyLayerBody("swordIdle"));
-        AnimGraphBinding binding = AnimGraphBinding.bind(compileOk(ir), SKELETON,
-                resolver(constX("swordIdle", "spine", 8f, 1f, true)));
+        AnimGraphBinding binding =
+                AnimGraphBinding.bind(compileOk(ir), SKELETON, resolver(constX("swordIdle", "spine", 8f, 1f, true)));
         assertTrue(binding.diagnostics().isEmpty(), () -> String.valueOf(binding.diagnostics()));
         assertEquals(1, binding.graph().clipCount());
         assertEquals("swordIdle", binding.graph().clipName(0));

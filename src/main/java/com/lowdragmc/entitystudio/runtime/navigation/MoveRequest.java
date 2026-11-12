@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.navigation;
 
-import com.lowdragmc.entitystudio.core.navigation.follow.PathFollower;
 import com.lowdragmc.entitystudio.core.navigation.NavQueryFilter;
+import com.lowdragmc.entitystudio.core.navigation.follow.PathFollower;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -21,8 +21,10 @@ public final class MoveRequest {
 
     @Nullable
     private Entity goalActor;
+
     @Nullable
     private Vec3 goalLocation;
+
     private float acceptanceRadius = PathFollower.DEFAULT_ACCEPTANCE_RADIUS;
     private boolean reachTestIncludesAgentRadius = true;
     private boolean reachTestIncludesGoalRadius = true;
@@ -31,12 +33,15 @@ public final class MoveRequest {
     private boolean projectGoalOnNavigation = true;
     private boolean requireNavigableEndLocation = true;
     private boolean canStrafe;
+
     @Nullable
     private NavQueryFilter filter;
+
     private boolean applyCostLimitFromHeuristic;
     private float costLimitFactor = Float.MAX_VALUE;
     private float minimumCostLimit;
     private boolean asyncPathfinding = true;
+
     @Nullable
     private Object userData;
 
@@ -77,7 +82,9 @@ public final class MoveRequest {
         if (goalActor != null) {
             return !goalActor.isRemoved();
         }
-        return goalLocation != null && Double.isFinite(goalLocation.x) && Double.isFinite(goalLocation.y)
+        return goalLocation != null
+                && Double.isFinite(goalLocation.x)
+                && Double.isFinite(goalLocation.y)
                 && Double.isFinite(goalLocation.z);
     }
 

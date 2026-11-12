@@ -1,22 +1,5 @@
 package com.lowdragmc.entitystudio.client.debug.builtin;
 
-import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
-import com.lowdragmc.entitystudio.client.camera.ViewPoint;
-import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
-import com.lowdragmc.entitystudio.client.debug.DebugContext;
-import com.lowdragmc.entitystudio.client.debug.DebugLine;
-import com.lowdragmc.entitystudio.client.debug.DebugNames;
-import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
-import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
-import net.minecraft.client.Camera;
-import net.minecraft.client.CameraType;
-import net.minecraft.client.Minecraft;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
-
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.BAD;
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
@@ -25,6 +8,22 @@ import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugText.degrees;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugText.fixed;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugText.number;
+
+import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
+import com.lowdragmc.entitystudio.client.camera.ViewPoint;
+import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
+import com.lowdragmc.entitystudio.client.debug.DebugContext;
+import com.lowdragmc.entitystudio.client.debug.DebugLine;
+import com.lowdragmc.entitystudio.client.debug.DebugNames;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
+import java.util.List;
+import net.minecraft.client.Camera;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Every camera's section</b> — Unreal's {@code APlayerCameraManager::DisplayDebug}
@@ -52,11 +51,10 @@ public final class CameraDebugger implements ComponentDebugger<CameraComponent> 
      * The one line the window gives a camera or an arm on a body this client is not looking through — both say it
      * in these words, and {@code F3 + E} says nothing.
      */
-    static final DebugLine NOT_LOOKED_THROUGH = new DebugLine("  not looked through here — only the client looking "
-            + "through it has a view", DIM);
+    static final DebugLine NOT_LOOKED_THROUGH =
+            new DebugLine("  not looked through here — only the client looking " + "through it has a view", DIM);
 
-    private CameraDebugger() {
-    }
+    private CameraDebugger() {}
 
     @Override
     public String titleKey() {
@@ -78,8 +76,7 @@ public final class CameraDebugger implements ComponentDebugger<CameraComponent> 
      * Where the frame was drawn from — the main camera after its setup, which is what was drawn: with no arm
      * of ours in third person, vanilla's own pull-back is in it.
      */
-    public record Pov(double x, double y, double z, float yaw, float pitch, float roll) {
-    }
+    public record Pov(double x, double y, double z, float yaw, float pitch, float roll) {}
 
     /**
      * What {@link #describe} reads off this client, as plain data.
@@ -99,14 +96,28 @@ public final class CameraDebugger implements ComponentDebugger<CameraComponent> 
      * @param armPlaced   whether an arm of ours reached back for the frame — else, in third person, vanilla's
      *                    own pulled the camera back
      */
-    public record Seen(Standing standing, String other, String viewTarget, boolean playersOwn, boolean firstPerson,
-                       boolean mirrored, @Nullable Pov pov, float fov, int playerFov, float roll, float viewPitch,
-                       float pitchMin, float pitchMax, boolean followView, @Nullable String arm, boolean armPlaced) {
+    public record Seen(
+            Standing standing,
+            String other,
+            String viewTarget,
+            boolean playersOwn,
+            boolean firstPerson,
+            boolean mirrored,
+            @Nullable Pov pov,
+            float fov,
+            int playerFov,
+            float roll,
+            float viewPitch,
+            float pitchMin,
+            float pitchMax,
+            boolean followView,
+            @Nullable String arm,
+            boolean armPlaced) {
 
         /** Only where it stands — all a camera that is not in charge says. */
         public static Seen only(Standing standing, String other) {
-            return new Seen(standing, other, "", false, false, false, null, 0f, 0, 0f, 0f, -90f, 90f, true, null,
-                    false);
+            return new Seen(
+                    standing, other, "", false, false, false, null, 0f, 0, 0f, 0f, -90f, 90f, true, null, false);
         }
     }
 
@@ -145,11 +156,22 @@ public final class CameraDebugger implements ComponentDebugger<CameraComponent> 
         CameraType type = minecraft.options.getCameraType();
         Vec3 at = main.getPosition();
         SpringArmComponent arm = camera.arm();
-        return new Seen(Standing.IN_CHARGE, "", DebugNames.entity(body), body == minecraft.player,
-                type.isFirstPerson(), type.isMirrored(),
+        return new Seen(
+                Standing.IN_CHARGE,
+                "",
+                DebugNames.entity(body),
+                body == minecraft.player,
+                type.isFirstPerson(),
+                type.isMirrored(),
                 new Pov(at.x, at.y, at.z, main.getYRot(), main.getXRot(), main.getRoll()),
-                camera.fov, minecraft.options.fov().get(), camera.roll, body.getXRot(), camera.pitchMin,
-                camera.pitchMax, camera.followViewRotation, arm == null ? null : DebugNames.path(arm),
+                camera.fov,
+                minecraft.options.fov().get(),
+                camera.roll,
+                body.getXRot(),
+                camera.pitchMin,
+                camera.pitchMax,
+                camera.followViewRotation,
+                arm == null ? null : DebugNames.path(arm),
                 point.armPlaced());
     }
 
@@ -159,13 +181,14 @@ public final class CameraDebugger implements ComponentDebugger<CameraComponent> 
      */
     public static void brief(Seen seen, List<DebugLine> into) {
         switch (seen.standing()) {
-            case NOT_LOOKED_THROUGH -> {
-            }
+            case NOT_LOOKED_THROUGH -> {}
             case ANOTHER_CAMERA, NOT_PLACED -> into.add(standing(seen));
-            case IN_CHARGE -> into.add(new DebugLine("  in charge  " + perspective(seen)
-                    + (seen.armPlaced() ? " on its arm" : "") + "  fov "
-                    + (seen.fov() > 0f ? number(seen.fov()) : "the player's " + seen.playerFov()),
-                    seen.fov() > 0f ? MODIFIED : WHITE));
+            case IN_CHARGE ->
+                into.add(new DebugLine(
+                        "  in charge  " + perspective(seen)
+                                + (seen.armPlaced() ? " on its arm" : "") + "  fov "
+                                + (seen.fov() > 0f ? number(seen.fov()) : "the player's " + seen.playerFov()),
+                        seen.fov() > 0f ? MODIFIED : WHITE));
         }
     }
 
@@ -174,8 +197,8 @@ public final class CameraDebugger implements ComponentDebugger<CameraComponent> 
         return switch (seen.standing()) {
             case NOT_LOOKED_THROUGH -> NOT_LOOKED_THROUGH;
             // ESCameraDriver takes the first camera on the body and nothing else says the second is ignored
-            case ANOTHER_CAMERA -> new DebugLine("  ignored: another camera on this body is in charge — "
-                    + seen.other(), BAD);
+            case ANOTHER_CAMERA ->
+                new DebugLine("  ignored: another camera on this body is in charge — " + seen.other(), BAD);
             case NOT_PLACED -> new DebugLine("  looked through, but no camera of ours placed this frame", DIM);
             case IN_CHARGE -> throw new IllegalStateException("the camera in charge says more than its standing");
         };
@@ -192,8 +215,10 @@ public final class CameraDebugger implements ComponentDebugger<CameraComponent> 
             return;
         }
         into.add(new DebugLine("View", HEADING));
-        into.add(new DebugLine("  in charge  view target " + seen.viewTarget()
-                + (seen.playersOwn() ? "" : "  (handed the view, or spectated)"), WHITE));
+        into.add(new DebugLine(
+                "  in charge  view target " + seen.viewTarget()
+                        + (seen.playersOwn() ? "" : "  (handed the view, or spectated)"),
+                WHITE));
         String perspective = perspective(seen);
         String rig;
         if (seen.armPlaced()) {
@@ -207,27 +232,34 @@ public final class CameraDebugger implements ComponentDebugger<CameraComponent> 
         if (pov != null) {
             into.add(new DebugLine("Point of view", HEADING));
             into.add(new DebugLine("  at " + fixed(pov.x()) + ", " + fixed(pov.y()) + ", " + fixed(pov.z()), WHITE));
-            into.add(new DebugLine("  yaw " + degrees(pov.yaw()) + "  pitch " + degrees(pov.pitch()) + "  roll "
-                    + degrees(pov.roll()), WHITE));
+            into.add(new DebugLine(
+                    "  yaw " + degrees(pov.yaw()) + "  pitch " + degrees(pov.pitch()) + "  roll " + degrees(pov.roll()),
+                    WHITE));
         }
         // ⚠️ 0 is "no opinion", not a value: the player's slider, which vanilla still widens and narrows
-        into.add(new DebugLine(seen.fov() > 0f ? "  fov " + number(seen.fov()) + "  (the camera's)"
-                : "  fov the player's (" + seen.playerFov() + ")", seen.fov() > 0f ? MODIFIED : WHITE));
+        into.add(new DebugLine(
+                seen.fov() > 0f
+                        ? "  fov " + number(seen.fov()) + "  (the camera's)"
+                        : "  fov the player's (" + seen.playerFov() + ")",
+                seen.fov() > 0f ? MODIFIED : WHITE));
 
         into.add(new DebugLine("Limits", HEADING));
         float pitch = seen.viewPitch();
         // held at a limit this camera set — at vanilla's own ±90 is just looking straight up or down
         boolean held = (seen.pitchMin() > -90f && pitch <= seen.pitchMin() + AT_LIMIT)
                 || (seen.pitchMax() < 90f && pitch >= seen.pitchMax() - AT_LIMIT);
-        into.add(new DebugLine("  view pitch " + degrees(pitch) + (held ? " held at " : " within ") + "["
-                + degrees(seen.pitchMin()) + ", " + degrees(seen.pitchMax()) + "]", held ? MODIFIED : WHITE));
+        into.add(new DebugLine(
+                "  view pitch " + degrees(pitch) + (held ? " held at " : " within ") + "[" + degrees(seen.pitchMin())
+                        + ", " + degrees(seen.pitchMax()) + "]",
+                held ? MODIFIED : WHITE));
         if (seen.roll() != 0f) {
             into.add(new DebugLine("  roll " + degrees(seen.roll()) + " on top of the aim", MODIFIED));
         }
         if (!seen.armPlaced()) {
             // on an arm the arm follows the view and this flag is not consulted (CameraComponent.followViewRotation)
-            into.add(new DebugLine(seen.followView() ? "  follows the view"
-                    : "  a fixed shot — looks down its object's -Z", seen.followView() ? DIM : MODIFIED));
+            into.add(new DebugLine(
+                    seen.followView() ? "  follows the view" : "  a fixed shot — looks down its object's -Z",
+                    seen.followView() ? DIM : MODIFIED));
         }
     }
 }

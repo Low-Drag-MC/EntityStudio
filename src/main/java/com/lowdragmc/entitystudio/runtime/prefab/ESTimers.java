@@ -3,11 +3,10 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The timers of one prefab tree — Unreal's {@code FTimerManager}, one per tree as Unreal keeps
@@ -63,6 +62,7 @@ public final class ESTimers {
         /** What the owner set it for — another timer set for the same replaces it; null for none. */
         @Nullable
         final Object key;
+
         final Runnable callback;
         final float rate;
         final boolean looping;
@@ -72,8 +72,15 @@ public final class ESTimers {
         boolean paused;
         boolean cleared;
 
-        Timer(int id, Object owner, @Nullable Object key, Runnable callback, float rate, boolean looping,
-              boolean maxOncePerTick, float firstDelay) {
+        Timer(
+                int id,
+                Object owner,
+                @Nullable Object key,
+                Runnable callback,
+                float rate,
+                boolean looping,
+                boolean maxOncePerTick,
+                float firstDelay) {
             this.id = id;
             this.owner = owner;
             this.key = key;
@@ -125,8 +132,14 @@ public final class ESTimers {
      *       either way, so it does not fall behind.</li>
      * </ul>
      */
-    public Handle set(Object owner, @Nullable Object key, float rate, boolean looping, boolean maxOncePerTick,
-                      float firstDelay, Runnable callback) {
+    public Handle set(
+            Object owner,
+            @Nullable Object key,
+            float rate,
+            boolean looping,
+            boolean maxOncePerTick,
+            float firstDelay,
+            Runnable callback) {
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(callback, "callback");
         if (key != null) {
@@ -141,8 +154,8 @@ public final class ESTimers {
         if (!(rate > 0f)) {
             return Handle.NONE;
         }
-        Timer timer = new Timer(nextId++, owner, key, callback, rate, looping, maxOncePerTick,
-                firstDelay >= 0f ? firstDelay : rate);
+        Timer timer = new Timer(
+                nextId++, owner, key, callback, rate, looping, maxOncePerTick, firstDelay >= 0f ? firstDelay : rate);
         timers.add(timer);
         return new Handle(timer.id);
     }
@@ -353,7 +366,7 @@ public final class ESTimers {
         for (int i = 0; i < due.size(); i++) {
             Timer timer = due.get(i);
             if (timer.cleared) {
-                continue;   // a callback earlier in this pass cleared it
+                continue; // a callback earlier in this pass cleared it
             }
             int calls = 1;
             if (timer.looping) {
@@ -376,8 +389,11 @@ public final class ESTimers {
                     // an exception, or a class the callback reaches that is not there (an optional mod missing) — that
                     // timer broken and nothing else, as a script member's call is kept (MemberCall); any other Error
                     // goes on out
-                    WarnOnce.warn("timer-threw:" + timer.owner.getClass().getName(),
-                            "a timer of {} threw and was cleared: {}", timer.owner, e.toString());
+                    WarnOnce.warn(
+                            "timer-threw:" + timer.owner.getClass().getName(),
+                            "a timer of {} threw and was cleared: {}",
+                            timer.owner,
+                            e.toString());
                     if (!timer.cleared) {
                         timer.cleared = true;
                         timers.remove(timer);

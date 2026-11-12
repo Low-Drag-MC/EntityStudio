@@ -19,8 +19,7 @@ import org.joml.Vector3f;
  */
 final class JointPlasticity {
 
-    private JointPlasticity() {
-    }
+    private JointPlasticity() {}
 
     /**
      * Whether {@code p} has plasticity to run and the joint is one the solver runs — Chaos moves targets only from a
@@ -61,9 +60,16 @@ final class JointPlasticity {
         if (moved) {
             Quaternionf orientation = new Quaternionf(p.orientationTarget).normalize();
             float toRadians = (float) Math.toRadians(1);
-            joint.setDriveTargets(p.linearPositionTarget.x, p.linearPositionTarget.y, p.linearPositionTarget.z,
-                    p.linearVelocityTarget.x, p.linearVelocityTarget.y, p.linearVelocityTarget.z, orientation,
-                    p.angularVelocityTarget.x * toRadians, p.angularVelocityTarget.y * toRadians,
+            joint.setDriveTargets(
+                    p.linearPositionTarget.x,
+                    p.linearPositionTarget.y,
+                    p.linearPositionTarget.z,
+                    p.linearVelocityTarget.x,
+                    p.linearVelocityTarget.y,
+                    p.linearVelocityTarget.z,
+                    orientation,
+                    p.angularVelocityTarget.x * toRadians,
+                    p.angularVelocityTarget.y * toRadians,
                     p.angularVelocityTarget.z * toRadians);
         }
         return moved;
@@ -87,12 +93,14 @@ final class JointPlasticity {
         if (at.distanceSquared(p.linearPositionTarget) <= limit * limit * arm) {
             return false;
         }
-        // Shrink and Grow: ours read as the child's anchor nearer to or further from the parent's than the target has it
-        boolean take = switch (p.linearPlasticityType) {
-            case FREE -> true;
-            case SHRINK -> at.lengthSquared() < p.linearPositionTarget.lengthSquared();
-            case GROW -> at.lengthSquared() > p.linearPositionTarget.lengthSquared();
-        };
+        // Shrink and Grow: ours read as the child's anchor nearer to or further from the parent's than the target has
+        // it
+        boolean take =
+                switch (p.linearPlasticityType) {
+                    case FREE -> true;
+                    case SHRINK -> at.lengthSquared() < p.linearPositionTarget.lengthSquared();
+                    case GROW -> at.lengthSquared() > p.linearPositionTarget.lengthSquared();
+                };
         if (take) {
             p.linearPositionTarget.set(at);
         }

@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.prefab.nesting;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import net.minecraft.resources.ResourceLocation;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * Where a nested prefab's object came from — Unity's {@code m_PrefabInstance} + {@code m_CorrespondingSourceObject}.
@@ -16,8 +15,7 @@ import java.util.UUID;
  */
 public final class PrefabLink {
 
-    public record Step(ResourceLocation prefab, UUID instance, UUID source) {
-    }
+    public record Step(ResourceLocation prefab, UUID instance, UUID source) {}
 
     private final PrefabInstanceHandle instance;
     private final UUID source;

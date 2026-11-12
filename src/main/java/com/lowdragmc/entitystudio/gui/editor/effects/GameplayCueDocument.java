@@ -19,14 +19,13 @@ import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import org.joml.Vector3f;
 
 /**
  * <b>An {@code es_gameplay_cue} while an author is editing it</b> — the mutable half of {@link GameplayCueNotifyDef},
@@ -41,26 +40,34 @@ public class GameplayCueDocument implements IConfigurable {
     /** One FX line. Its settings are its fields, as a notify's are; the FX itself is a search. */
     public static class ParticleRow implements IConfigurable {
         public String fx = "";
+
         @Configurable(name = "es.cue.bone", tips = "es.cue.bone.tips")
         public String bone = "";
+
         @Configurable(name = "es.cue.attached", tips = "es.cue.attached.tips")
         public boolean attached;
+
         @Configurable(name = "es.cue.offset", tips = "es.cue.offset.tips")
         public Vector3f offset = new Vector3f();
+
         @Configurable(name = "es.cue.rotation", tips = "es.cue.rotation.tips")
         public Vector3f rotation = new Vector3f();
+
         @Configurable(name = "es.cue.scale")
         public Vector3f scale = new Vector3f(1f);
+
         @Configurable(name = "es.cue.chance_to_play", tips = "es.cue.chance_to_play.tips")
         @ConfigNumber(range = {0, 1})
         public float chanceToPlay = 1f;
+
         @Configurable(name = "es.cue.locally_controlled_source", tips = "es.cue.locally_controlled_source.tips")
-        public CueParticle.LocallyControlledSource locallyControlledSource = CueParticle.LocallyControlledSource.INSTIGATOR;
+        public CueParticle.LocallyControlledSource locallyControlledSource =
+                CueParticle.LocallyControlledSource.INSTIGATOR;
+
         @Configurable(name = "es.cue.locally_controlled_policy", tips = "es.cue.locally_controlled_policy.tips")
         public CueParticle.LocallyControlledPolicy locallyControlledPolicy = CueParticle.LocallyControlledPolicy.ALWAYS;
 
-        public ParticleRow() {
-        }
+        public ParticleRow() {}
 
         public ParticleRow(CueParticle particle) {
             this.fx = particle.fx();
@@ -75,7 +82,15 @@ public class GameplayCueDocument implements IConfigurable {
         }
 
         public CueParticle toParticle() {
-            return new CueParticle(fx, bone, attached, offset, rotation, scale, chanceToPlay, locallyControlledSource,
+            return new CueParticle(
+                    fx,
+                    bone,
+                    attached,
+                    offset,
+                    rotation,
+                    scale,
+                    chanceToPlay,
+                    locallyControlledSource,
                     locallyControlledPolicy);
         }
 
@@ -92,32 +107,41 @@ public class GameplayCueDocument implements IConfigurable {
      */
     public static class SoundRow implements IConfigurable {
         public String sound = PlaySoundNotify.DEFAULT_SOUND;
+
         @Configurable(name = "es.cue.bone", tips = "es.cue.bone.tips")
         public String bone = "";
+
         @Configurable(name = "es.cue.sound_attached", tips = "es.cue.sound_attached.tips")
         public boolean attached;
+
         @Configurable(name = "es.cue.volume", tips = "es.cue.volume.tips")
         @ConfigNumber(range = {0, 4})
         public float volume = 1f;
+
         @Configurable(name = "es.cue.pitch")
         @ConfigNumber(range = {0.5, 2})
         public float pitch = 1f;
+
         @Configurable(name = "es.cue.looping_fade_out_duration", tips = "es.cue.looping_fade_out_duration.tips")
         @ConfigNumber(range = {0, 10})
         public float loopingFadeOutDuration = CueSound.DEFAULT_FADE_OUT;
+
         @Configurable(name = "es.cue.looping_fade_volume_level", tips = "es.cue.looping_fade_volume_level.tips")
         @ConfigNumber(range = {0, 1})
         public float loopingFadeVolumeLevel;
+
         @Configurable(name = "es.cue.chance_to_play", tips = "es.cue.chance_to_play.tips")
         @ConfigNumber(range = {0, 1})
         public float chanceToPlay = 1f;
+
         @Configurable(name = "es.cue.locally_controlled_source", tips = "es.cue.locally_controlled_source.tips")
-        public CueParticle.LocallyControlledSource locallyControlledSource = CueParticle.LocallyControlledSource.INSTIGATOR;
+        public CueParticle.LocallyControlledSource locallyControlledSource =
+                CueParticle.LocallyControlledSource.INSTIGATOR;
+
         @Configurable(name = "es.cue.locally_controlled_policy", tips = "es.cue.locally_controlled_policy.tips")
         public CueParticle.LocallyControlledPolicy locallyControlledPolicy = CueParticle.LocallyControlledPolicy.ALWAYS;
 
-        public SoundRow() {
-        }
+        public SoundRow() {}
 
         public SoundRow(CueSound sound) {
             this.sound = sound.sound();
@@ -133,17 +157,31 @@ public class GameplayCueDocument implements IConfigurable {
         }
 
         public CueSound toSound() {
-            return new CueSound(sound, bone, attached, volume, pitch, loopingFadeOutDuration, loopingFadeVolumeLevel,
-                    chanceToPlay, locallyControlledSource, locallyControlledPolicy);
+            return new CueSound(
+                    sound,
+                    bone,
+                    attached,
+                    volume,
+                    pitch,
+                    loopingFadeOutDuration,
+                    loopingFadeVolumeLevel,
+                    chanceToPlay,
+                    locallyControlledSource,
+                    locallyControlledPolicy);
         }
 
         @Override
         public void buildConfigurator(ConfiguratorGroup father) {
             // the Play button hears it flat, at the camera, at this row's volume and pitch
-            SoundPickers.addSoundPicker(father, "es.cue.sound", "es.cue.sound.tips", () -> sound,
+            SoundPickers.addSoundPicker(
+                    father,
+                    "es.cue.sound",
+                    "es.cue.sound.tips",
+                    () -> sound,
                     chosen -> sound = chosen == null ? "" : chosen,
-                    event -> Minecraft.getInstance().getSoundManager().play(
-                            SimpleSoundInstance.forUI(event, pitch, volume)));
+                    event -> Minecraft.getInstance()
+                            .getSoundManager()
+                            .play(SimpleSoundInstance.forUI(event, pitch, volume)));
             ConfiguratorParser.createConfigurators(father, this);
         }
     }
@@ -185,8 +223,7 @@ public class GameplayCueDocument implements IConfigurable {
     private final Moment recurring = new Moment();
     private final Moment removal = new Moment();
 
-    public GameplayCueDocument() {
-    }
+    public GameplayCueDocument() {}
 
     public static GameplayCueDocument of(GameplayCueNotifyDef def) {
         GameplayCueDocument document = new GameplayCueDocument();
@@ -235,8 +272,14 @@ public class GameplayCueDocument implements IConfigurable {
 
     public GameplayCueNotifyDef toDef() {
         GameplayTag cueTag = GameplayTag.tryOf(tag);
-        return new GameplayCueNotifyDef(cueTag == null ? GameplayTag.NONE : cueTag, style, isOverride,
-                burst.toEffects(), application.toEffects(), looping.toEffects(), recurring.toEffects(),
+        return new GameplayCueNotifyDef(
+                cueTag == null ? GameplayTag.NONE : cueTag,
+                style,
+                isOverride,
+                burst.toEffects(),
+                application.toEffects(),
+                looping.toEffects(),
+                recurring.toEffects(),
                 removal.toEffects());
     }
 
@@ -244,16 +287,23 @@ public class GameplayCueDocument implements IConfigurable {
 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        father.addConfigurators(new GameplayTagConfigurator("es.cue.tag", () -> tag, this::setTag, true)
-                .setTips("es.cue.tag.tips"));
-        father.addConfigurators(new SelectorConfigurator<>("es.cue.style", () -> style, this::setStyle,
-                GameplayCueNotifyDef.Style.BURST, true, List.of(GameplayCueNotifyDef.Style.values()),
-                EnumAccessor::getEnumDisplayKey).setTips("es.cue.style.tips"));
-        father.addConfigurators(new BooleanConfigurator("es.cue.override", () -> isOverride,
-                value -> isOverride = value, true, true).setTips("es.cue.override.tips"));
+        father.addConfigurators(
+                new GameplayTagConfigurator("es.cue.tag", () -> tag, this::setTag, true).setTips("es.cue.tag.tips"));
+        father.addConfigurators(new SelectorConfigurator<>(
+                        "es.cue.style",
+                        () -> style,
+                        this::setStyle,
+                        GameplayCueNotifyDef.Style.BURST,
+                        true,
+                        List.of(GameplayCueNotifyDef.Style.values()),
+                        EnumAccessor::getEnumDisplayKey)
+                .setTips("es.cue.style.tips"));
+        father.addConfigurators(
+                new BooleanConfigurator("es.cue.override", () -> isOverride, value -> isOverride = value, true, true)
+                        .setTips("es.cue.override.tips"));
         father.addConfigurators(moment("es.cue.burst", "es.cue.burst.tips", "es_cue_burst", burst));
-        father.addConfigurators(moment("es.cue.application", "es.cue.application.tips", "es_cue_application",
-                application));
+        father.addConfigurators(
+                moment("es.cue.application", "es.cue.application.tips", "es_cue_application", application));
         father.addConfigurators(moment("es.cue.looping", "es.cue.looping.tips", "es_cue_looping", looping));
         father.addConfigurators(moment("es.cue.recurring", "es.cue.recurring.tips", "es_cue_recurring", recurring));
         father.addConfigurators(moment("es.cue.removal", "es.cue.removal.tips", "es_cue_removal", removal));
@@ -273,10 +323,10 @@ public class GameplayCueDocument implements IConfigurable {
         return group;
     }
 
-    private static <T extends IConfigurable> Configurator list(String nameKey, String idPrefix, List<T> rows,
-                                                               Supplier<T> fresh) {
-        ArrayConfiguratorGroup<T> list = new ArrayConfiguratorGroup<>(nameKey, false, () -> rows,
-                GameplayCueDocument::row, true);
+    private static <T extends IConfigurable> Configurator list(
+            String nameKey, String idPrefix, List<T> rows, Supplier<T> fresh) {
+        ArrayConfiguratorGroup<T> list =
+                new ArrayConfiguratorGroup<>(nameKey, false, () -> rows, GameplayCueDocument::row, true);
         list.setAddDefault(fresh::get);
         list.setCanAdd(true);
         list.setCanRemove(true);

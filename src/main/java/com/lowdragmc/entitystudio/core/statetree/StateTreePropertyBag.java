@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A bag of named, typed values made in the editor</b> — Unreal's {@code FInstancedPropertyBag}: a tree's global parameters,
@@ -52,13 +51,20 @@ public final class StateTreePropertyBag {
         private final String name;
         private final StateTreePropertyType type;
         private final StateTreeProperty.Usage usage;
+
         @Nullable
         private Object value;
+
         @Nullable
         private final Object unread;
 
-        Entry(UUID id, String name, StateTreePropertyType type, StateTreeProperty.Usage usage, @Nullable Object value,
-              @Nullable Object unread) {
+        Entry(
+                UUID id,
+                String name,
+                StateTreePropertyType type,
+                StateTreeProperty.Usage usage,
+                @Nullable Object value,
+                @Nullable Object unread) {
             this.id = id;
             this.name = name;
             this.type = type;
@@ -123,8 +129,15 @@ public final class StateTreePropertyBag {
 
     /** A property a file has that this build cannot read: an {@code Object} with no value and its {@link Entry#unread}. */
     public StateTreePropertyBag addUnread(UUID id, String name, Object unread) {
-        properties.put(name, new Entry(id, name, StateTreePropertyType.of(Object.class), StateTreeProperty.Usage.PARAMETER,
-                null, unread));
+        properties.put(
+                name,
+                new Entry(
+                        id,
+                        name,
+                        StateTreePropertyType.of(Object.class),
+                        StateTreeProperty.Usage.PARAMETER,
+                        null,
+                        unread));
         return this;
     }
 
@@ -284,9 +297,12 @@ public final class StateTreePropertyBag {
      */
     private static Object carried(Entry had, StateTreePropertyType wanted) {
         StateTreePropertyType was = had.type;
-        if (was.container() == wanted.container() && compatible(was.container() == StateTreePropertyType.Container.NONE
-                ? was.type() : was.elementType(), wanted.container() == StateTreePropertyType.Container.NONE
-                ? wanted.type() : wanted.elementType())) {
+        if (was.container() == wanted.container()
+                && compatible(
+                        was.container() == StateTreePropertyType.Container.NONE ? was.type() : was.elementType(),
+                        wanted.container() == StateTreePropertyType.Container.NONE
+                                ? wanted.type()
+                                : wanted.elementType())) {
             return had.value;
         }
         if (was.isContainer() || wanted.isContainer()) {
@@ -306,7 +322,8 @@ public final class StateTreePropertyBag {
         if (StateTreeStructs.box(was) == StateTreeStructs.box(wanted)) {
             return true;
         }
-        return StateTreeStructs.isObjectReference(was) && StateTreeStructs.isObjectReference(wanted)
+        return StateTreeStructs.isObjectReference(was)
+                && StateTreeStructs.isObjectReference(wanted)
                 && wanted.isAssignableFrom(was);
     }
 
@@ -360,7 +377,8 @@ public final class StateTreePropertyBag {
                 Entry named = properties.get(wanted.name);
                 had = named != null && layout.entry(named.id) == null ? named : null;
             }
-            Object value = had != null && had.unread == null && had.type.equals(wanted.type) && !at(had, was) ? had.value
+            Object value = had != null && had.unread == null && had.type.equals(wanted.type) && !at(had, was)
+                    ? had.value
                     : StateTreeStructs.copyValue(wanted.value);
             made.put(wanted.name, new Entry(wanted.id, wanted.name, wanted.type, wanted.usage, value, null));
         }
@@ -414,8 +432,8 @@ public final class StateTreePropertyBag {
     public StateTreePropertyBag copy() {
         StateTreePropertyBag copy = new StateTreePropertyBag();
         for (Entry e : properties.values()) {
-            copy.properties.put(e.name, new Entry(e.id, e.name, e.type, e.usage, StateTreeStructs.copyValue(e.value),
-                    e.unread));
+            copy.properties.put(
+                    e.name, new Entry(e.id, e.name, e.type, e.usage, StateTreeStructs.copyValue(e.value), e.unread));
         }
         copy.archetype = archetype;
         return copy;

@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.montage;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
+import com.lowdragmc.entitystudio.client.notify.PreviewFxScrub;
+import com.lowdragmc.entitystudio.client.notify.PreviewPhotonFx;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
@@ -9,13 +11,11 @@ import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.montage.MontageRootMotion;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.warp.MotionWarping;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.RootMotionPreview;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
-import com.lowdragmc.entitystudio.core.warp.MotionWarping;
-import com.lowdragmc.entitystudio.core.warp.ScaleModifier;
-import com.lowdragmc.entitystudio.core.warp.WarpWindow;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRig;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewCamera;
@@ -27,16 +27,13 @@ import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.entitystudio.client.notify.PreviewPhotonFx;
-import com.lowdragmc.entitystudio.client.notify.PreviewFxScrub;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.List;
 
 /**
  * The montage editor's viewport (doc 24 §4.7, §4.9.4): the preview rig with an animation blueprint
@@ -65,20 +62,25 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     private final MontageEditorState state;
     private final com.lowdragmc.entitystudio.gui.editor.view.BoneObjects boneObjects =
             new com.lowdragmc.entitystudio.gui.editor.view.BoneObjects();
+
     @Nullable
     private final SceneEditor sceneEditor;
+
     @Nullable
     private final PrefabSceneAdapter adapter;
 
     @Nullable
     private ESObject previewRoot;
+
     @Nullable
     private PrefabInstance previewTree;
+
     @Nullable
     private AnimationBlueprintComponent driver;
     /** The preview's particle scene, for effect notifies; null on a headless server. */
     @Nullable
     private PreviewPhotonFx effects;
+
     private String builtFrom = NEVER_BUILT;
 
     /**
@@ -95,6 +97,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     /** The asset the live instance was played from — a different one means the document was edited. */
     @Nullable
     private Montage playingAsset;
+
     @Nullable
     private AnimGraphInstance listeningTo;
 
@@ -104,12 +107,14 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     /** What a timeline row last put the gizmo on, or null — a montage's gizmo exists only for that. */
     @Nullable
     private com.lowdragmc.lowdraglib2.math.ITransform gizmoTarget;
+
     @Nullable
     private com.lowdragmc.entitystudio.gui.editor.view.GizmoDragBracket gizmoBracket;
 
     /** The object the driver moves with root motion, and where it was put down — so Loop and Reset, a stop and a change of mode can put it back. */
     @Nullable
     private ESObject host;
+
     private final Vector3f hostHomePosition = new Vector3f();
     private final Quaternionf hostHomeRotation = new Quaternionf();
     /** The Process Root Motion mode the driver was last told; a change re-arms it and goes home. */
@@ -121,8 +126,8 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     public MontagePreviewPanel(MontageEditorState state) {
         this.state = state;
         addClass("es-clip-preview");
-        Style.defaultPipeline(getLayout(), l -> l.widthPercent(100).heightPercent(100)
-                .flexDirection(FlexDirection.COLUMN));
+        Style.defaultPipeline(
+                getLayout(), l -> l.widthPercent(100).heightPercent(100).flexDirection(FlexDirection.COLUMN));
 
         // headless guard: the GameTest server constructs views with no client
         if (Minecraft.getInstance() == null) {
@@ -159,7 +164,9 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         // ⚠️ One button, not three switches: their labels overlapped into a smear on a header that
         // already holds the projection and root-motion selectors — see PreviewOptionsMenu
         sceneEditor.topBar.addChild(com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu.button(
-                "es_montage_view_options", "es.preview.options", java.util.List.of(
+                "es_montage_view_options",
+                "es.preview.options",
+                java.util.List.of(
                         new com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu.Option(
                                 "es.preview.skeleton", state::showSkeleton, state::setShowSkeleton),
                         new com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu.Option(
@@ -168,7 +175,8 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
                                 "es.preview.fx_clear_on_loop", state::clearFxOnLoop, state::setClearFxOnLoop),
                         com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay.option())));
         com.lowdragmc.entitystudio.gui.editor.view.ViewAxes.attachTo(sceneEditor.scene);
-        com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay.attachTo(sceneEditor,
+        com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay.attachTo(
+                sceneEditor,
                 com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay.of(
                         adapter, this::previewRoot, this::previewedSkeleton, this::previewPhotonFx),
                 com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay::isShown);
@@ -180,13 +188,13 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
      * pane is on a bone and the top bar's Bones switch is on. Bone objects by joint index out of the
      * driver's baked {@code bones[]}, as the skeleton editor reads them.
      */
-    private void drawSkeleton(com.mojang.blaze3d.vertex.PoseStack poseStack,
-                              net.minecraft.client.renderer.MultiBufferSource buffers) {
+    private void drawSkeleton(
+            com.mojang.blaze3d.vertex.PoseStack poseStack, net.minecraft.client.renderer.MultiBufferSource buffers) {
         // ⚠️ Before the Bones switch is consulted: the selected Attack Window's volume and the warp
         // windows' paths are not part of the skeleton drawing and must not be hidden with it
         com.lowdragmc.entitystudio.gui.editor.view.PreviewAttackVolume.draw(poseStack, buffers, gizmoTarget);
-        com.lowdragmc.entitystudio.gui.editor.view.PreviewWarpPaths.draw(poseStack, buffers,
-                state.document.toAsset(), this::resolveClip, state.playhead(), host);
+        com.lowdragmc.entitystudio.gui.editor.view.PreviewWarpPaths.draw(
+                poseStack, buffers, state.document.toAsset(), this::resolveClip, state.playhead(), host);
         String focused = state.focusedBone();
         Skeleton rig = previewedSkeleton();
         AnimationBlueprintComponent current = driver;
@@ -195,7 +203,10 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
             return;
         }
         var bones = current.bones();
-        com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.draw(poseStack, buffers, rig,
+        com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.draw(
+                poseStack,
+                buffers,
+                rig,
                 joint -> boneObjects.get(bones, joint, root),
                 com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.focusing(focused),
                 com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.emphasising(focused));
@@ -208,13 +219,14 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
                 .setValue(state.rootMotionProcess(), false)
                 .setOnValueChanged(state::setRootMotionProcess)
                 .setCandidateUIProvider(candidate -> new com.lowdragmc.lowdraglib2.gui.ui.elements.Label()
-                        .textStyle(style -> style
-                                .textAlignHorizontal(com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal.LEFT)
+                        .textStyle(style -> style.textAlignHorizontal(
+                                        com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal.LEFT)
                                 .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER))
                         .setText(candidate == null ? "---" : candidate.translationKey()))
                 .setId("es_montage_root_motion_process")
                 .layout(l -> l.width(62).height(14))
-                .style(style -> style.tooltips(net.minecraft.network.chat.Component.translatable("es.clip.root_motion.process.tips")))
+                .style(style -> style.tooltips(
+                        net.minecraft.network.chat.Component.translatable("es.clip.root_motion.process.tips")))
                 .moveInlineAsDefault();
     }
 
@@ -310,8 +322,12 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         // ⚠️ After the transport, and after the tree's own frame — which is where the notify
         // dispatch spawned whatever the new playhead opened, with no age at all. The replay below
         // clears that along with everything else and puts back what the time actually calls for.
-        fxScrub.follow(state.scrubFx(), state.isPlaying(), state.playhead(),
-                state.document.version(), state.document.notifies());
+        fxScrub.follow(
+                state.scrubFx(),
+                state.isPlaying(),
+                state.playhead(),
+                state.document.version(),
+                state.document.notifies());
     }
 
     /** Holds the effects to the playhead while the viewport's FX Scrub option is on. */
@@ -342,7 +358,6 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         }
     });
 
-
     /**
      * Keeps the transport and the instance in step: the playhead follows a playing instance; a
      * paused instance follows a scrubbed playhead; an edited document restarts the instance.
@@ -352,7 +367,8 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         if (playingAsset != null && playingAsset != asset) {
             restartWith(montages, asset);
         }
-        MontageInstance instance = montages.instances().isEmpty() ? null : montages.instances().get(0);
+        MontageInstance instance =
+                montages.instances().isEmpty() ? null : montages.instances().get(0);
         if (state.isPlaying()) {
             if (instance == null) {
                 // ⚠️ Only when something WAS playing. A rebuilt preview (the author picked another
@@ -398,7 +414,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
             }
             lastInstancePosition = instance.position();
             lastInstanceSection = instance.currentSectionIndex();
-            lastPlacedPosition = instance.position();   // the driver carried the body here itself
+            lastPlacedPosition = instance.position(); // the driver carried the body here itself
             state.setPlayhead(instance.position());
         } else if (instance != null) {
             // ⚠️⚠️⚠️ A montage that has begun blending out is not something to scrub — it is on its
@@ -406,7 +422,8 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
             // at all. Dragging the playhead across the end of a chain leaves exactly that: an
             // instance still valid enough for setPosition to move, with a weight already on its way
             // to zero, so the number and the effects follow the drag (both are driven by the
-            // playhead) and the POSE stops answering. Reported as the pose freezing under a dragged playhead while the effects kept up.
+            // playhead) and the POSE stops answering. Reported as the pose freezing under a dragged playhead while the
+            // effects kept up.
             //
             // ⚠️ And it does not recover on its own: the blend finishes on elapsed time, a paused
             // preview hands it none, so the instance never terminates and the branch below that
@@ -447,7 +464,6 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         return MontageTransportBounds.startOfSection(asset, lastInstanceSection);
     }
 
-
     /**
      * Where a run that ran out of links leaves the playhead: <b>just inside</b> the end of the
      * section it was in.
@@ -463,7 +479,6 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     private float endOfRun(Montage asset) {
         return MontageTransportBounds.endOfSection(asset, lastInstanceSection, state.document.duration());
     }
-
 
     /**
      * Stands the body where root motion would have carried it by {@code position}: Ignore keeps it
@@ -513,15 +528,15 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         boolean backwards = to < from;
         float low = backwards ? to : from;
         float high = backwards ? from : to;
-        List<com.lowdragmc.entitystudio.core.montage.MontageSegment> segments = asset.slotTrack(0).segments();
-        MontageRootMotion.SegmentClips clips = i ->
-                i >= 0 && i < segments.size() ? resolveClip(segments.get(i).clipName()) : null;
+        List<com.lowdragmc.entitystudio.core.montage.MontageSegment> segments =
+                asset.slotTrack(0).segments();
+        MontageRootMotion.SegmentClips clips =
+                i -> i >= 0 && i < segments.size() ? resolveClip(segments.get(i).clipName()) : null;
 
         // ⚠️ The Root Motion Scale windows are applied, so the preview covers the ground the world
         // would — see MotionWarping.travelScaled for why a Skew Warp cannot be, and why this is the
         // one modifier a preview can honour.
-        MotionWarping.travelScaled(asset, clips, low, high,
-                MotionWarping.scan(asset, clips), out, new Vector3f());
+        MotionWarping.travelScaled(asset, clips, low, high, MotionWarping.scan(asset, clips), out, new Vector3f());
         if (backwards) {
             for (int i = 0; i < 4; i++) {
                 out[i] = -out[i];
@@ -539,7 +554,8 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
 
     /** Persona's {@code RestartPreview}: the new asset, at the position the old one had reached. */
     private void restartWith(MontagePlayer montages, Montage asset) {
-        MontageInstance old = montages.instances().isEmpty() ? null : montages.instances().get(0);
+        MontageInstance old =
+                montages.instances().isEmpty() ? null : montages.instances().get(0);
         float position = old == null ? state.playhead() : old.position();
         restartAt(montages, asset, position, !state.isPlaying());
     }
@@ -549,7 +565,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         montages.terminateAll();
         state.clearFiredNotifies();
         if (state.rootMotionProcess() != RootMotionPreview.Process.LOOP) {
-            placeHostAt(position);   // a restart is a fresh run; only Loop keeps what it walked
+            placeHostAt(position); // a restart is a fresh run; only Loop keeps what it walked
         } else {
             lastPlacedPosition = position;
         }
@@ -601,7 +617,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         MontagePlayer montages = current.montages();
         Montage asset = state.document.toAsset();
         if (asset.length() <= 0f || !asset.hasValidSlotSetup()) {
-            return;   // nothing on any slot: there is nothing to play, and Montage_Play says so too
+            return; // nothing on any slot: there is nothing to play, and Montage_Play says so too
         }
         followPreviewSlot(asset);
         // ⚠️ A scrub instance is replaced, not resumed: it was pinned to full weight so the
@@ -686,8 +702,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
 
     /** The document changed — the tick notices the new asset and restarts; nothing to do sooner. */
     @Override
-    public void refresh() {
-    }
+    public void refresh() {}
 
     /** Persona's playback speed: the adapter scales every frame it feeds the tree, montage included. */
     private float playRate = 1f;
@@ -725,8 +740,11 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         PreviewRig.Built built = PreviewRig.build(subject, skeletonRef, state::isPlaying);
         if (built == null) {
             if (!subject.isEmpty() || !skeletonRef.isEmpty()) {
-                EntityStudio.LOGGER.warn("montage preview: {} with skeleton '{}' resolves to nothing to show."
-                        + " Pick a model in Basic Settings.", subject, skeletonRef);
+                EntityStudio.LOGGER.warn(
+                        "montage preview: {} with skeleton '{}' resolves to nothing to show."
+                                + " Pick a model in Basic Settings.",
+                        subject,
+                        skeletonRef);
             }
             return;
         }
@@ -743,7 +761,8 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         hostHomePosition.set(host.transform().localPosition());
         hostHomeRotation.set(host.transform().localRotation());
         appliedProcess = state.rootMotionProcess();
-        component.setPreviewInPlace(appliedProcess == RootMotionPreview.Process.IGNORE);   // before the first compile: the mode is baked in
+        component.setPreviewInPlace(
+                appliedProcess == RootMotionPreview.Process.IGNORE); // before the first compile: the mode is baked in
         component.setUpdateRateOptimization(false);
         // ⚠️ Back to NEVER_BUILT so applyPreviewSlot installs one — a rebuilt driver is a fresh
         // component with no source, and remembering the slot from the previous one would leave it
@@ -875,8 +894,8 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         if (live.isEmpty()) {
             return null;
         }
-        return com.lowdragmc.entitystudio.client.notify.MontagePoseAt.of(live.get(0), seconds,
-                current.poseSkeleton(), current.poseRoot(), poseAtCache);
+        return com.lowdragmc.entitystudio.client.notify.MontagePoseAt.of(
+                live.get(0), seconds, current.poseSkeleton(), current.poseRoot(), poseAtCache);
     }
 
     /** The clip bindings and cursors {@link #bonesAt} samples through, kept across frames. */
@@ -914,8 +933,8 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
      * it off, bar and all.
      */
     @Override
-    public void focusTransform(@Nullable com.lowdragmc.lowdraglib2.math.ITransform target,
-                               @Nullable TimelineHost.GizmoDrag drag) {
+    public void focusTransform(
+            @Nullable com.lowdragmc.lowdraglib2.math.ITransform target, @Nullable TimelineHost.GizmoDrag drag) {
         if (sceneEditor == null) {
             return;
         }
@@ -955,8 +974,9 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
      * <p>⚠️ Only on a change, or the gizmo would be reset in the middle of a drag every frame.
      */
     private void reconcileGizmo() {
-        var wanted = com.lowdragmc.entitystudio.gui.editor.view.PreviewAttackVolume
-                .placementIsLive(gizmoTarget) ? gizmoTarget : null;
+        var wanted = com.lowdragmc.entitystudio.gui.editor.view.PreviewAttackVolume.placementIsLive(gizmoTarget)
+                ? gizmoTarget
+                : null;
         if (wanted != installedGizmo) {
             installGizmo(wanted);
         }

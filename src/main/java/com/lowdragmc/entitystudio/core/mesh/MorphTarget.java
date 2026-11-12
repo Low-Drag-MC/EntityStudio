@@ -30,12 +30,12 @@ public record MorphTarget(String name, int[] vertices, float[] positionDeltas, f
             throw new IllegalArgumentException("morph target '" + name + "' has no deltas");
         }
         if (positionDeltas.length != vertices.length * 3) {
-            throw new IllegalArgumentException("morph target '" + name + "' has " + vertices.length
-                    + " vertices but " + positionDeltas.length + " position floats");
+            throw new IllegalArgumentException("morph target '" + name + "' has " + vertices.length + " vertices but "
+                    + positionDeltas.length + " position floats");
         }
         if (normalDeltas != null && normalDeltas.length != vertices.length * 3) {
-            throw new IllegalArgumentException("morph target '" + name + "' has " + vertices.length
-                    + " vertices but " + normalDeltas.length + " normal floats");
+            throw new IllegalArgumentException("morph target '" + name + "' has " + vertices.length + " vertices but "
+                    + normalDeltas.length + " normal floats");
         }
     }
 

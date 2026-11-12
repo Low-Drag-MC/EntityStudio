@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.ability;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
+import java.util.List;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -14,8 +15,6 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-
-import java.util.List;
 
 /**
  * Our attributes, seen by Minecraft: for each pairing below one of our numbers drives one of Minecraft's, with no
@@ -51,8 +50,7 @@ public final class VanillaAttributeBridge {
      * @param scale ours × scale = Minecraft's. ⚠️ Only {@link AttributeSets#MOVE_SPEED} needs it: ours is blocks per
      *              second and Minecraft's blocks per tick.
      */
-    public record Link(String ours, Holder<Attribute> theirs, float scale) {
-    }
+    public record Link(String ours, Holder<Attribute> theirs, float scale) {}
 
     /**
      * ⚠️ Health is not here: in Minecraft it is a value on the entity, not an attribute — {@link #reconcileVitals} keeps
@@ -68,8 +66,7 @@ public final class VanillaAttributeBridge {
             new Link(AttributeSets.KNOCKBACK_RESISTANCE, Attributes.KNOCKBACK_RESISTANCE, 1f),
             new Link(AttributeSets.ATTACK_SPEED, Attributes.ATTACK_SPEED, 1f));
 
-    private VanillaAttributeBridge() {
-    }
+    private VanillaAttributeBridge() {}
 
     /**
      * Starts a body at its sets' health the first time ({@link #startVitals}), brings health and its ceiling in line
@@ -223,7 +220,8 @@ public final class VanillaAttributeBridge {
         if (instance == null) {
             return;
         }
-        float delta = system.attributes().current(link.ours()) - system.attributes().base(link.ours());
+        float delta =
+                system.attributes().current(link.ours()) - system.attributes().base(link.ours());
         if (delta == 0f) {
             // removed rather than pushed as zero: a modifier worth nothing still shows in the tooltip ("+0 Armor")
             instance.removeModifier(ID);
@@ -237,8 +235,7 @@ public final class VanillaAttributeBridge {
     @EventBusSubscriber(modid = EntityStudio.MODID)
     public static final class Events {
 
-        private Events() {
-        }
+        private Events() {}
 
         /**
          * A player respawned after a death keeps the mark that it started: Minecraft gives it the old one's attribute

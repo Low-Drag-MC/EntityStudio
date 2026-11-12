@@ -24,13 +24,12 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Where a state tree node graph is entered</b> — Unreal's Blueprint StateTree node events
@@ -43,12 +42,10 @@ public final class EsStateTreeNodes {
 
     public static final String GROUP = "es_state_tree_node_graph";
 
-    private EsStateTreeNodes() {
-    }
+    private EsStateTreeNodes() {}
 
     /** Class-load trigger — {@link EsStateTreeNodeGraph}'s constructor calls it. */
-    public static void init() {
-    }
+    public static void init() {}
 
     @Nullable
     static StateTreeGraphNodeRun.Call callOf(ExecContext ctx) {
@@ -77,6 +74,7 @@ public final class EsStateTreeNodes {
         /** The tree's last tick status when the transition was asked for. */
         @OutputPort
         public StateTreeRunStatus currentRunStatus;
+
         @OutputPort
         public TransitionPriority priority;
 
@@ -85,7 +83,8 @@ public final class EsStateTreeNodes {
             StateTreeGraphNodeRun.Call call = callOf(ctx);
             StateTreeTransitionResult transition = call == null ? null : call.transition;
             ctx.setOutput("changeType", transition == null ? StateChangeType.NONE : transition.changeType);
-            ctx.setOutput("currentRunStatus", transition == null ? StateTreeRunStatus.UNSET : transition.currentRunStatus);
+            ctx.setOutput(
+                    "currentRunStatus", transition == null ? StateTreeRunStatus.UNSET : transition.currentRunStatus);
             ctx.setOutput("priority", transition == null ? TransitionPriority.NONE : transition.priority);
             ctx.flow("next");
         }
@@ -98,30 +97,30 @@ public final class EsStateTreeNodes {
      * if the task asks for that). Waits may follow; the task runs until {@code Finish Task}.
      */
     @NodeAttribute(name = "es_st_enter_state", group = GROUP, graphTypes = EsStateTreeNodeGraph.Task.class)
-    public static class EnterState extends TransitionEntry {
-    }
+    public static class EnterState extends TransitionEntry {}
 
     /**
      * <b>Exit State</b> — Unreal's {@code ReceiveExitState}: the state is left. Its waits and timers go after this, and what
      * it bound (⚠️ not Unreal's, doc 52 §4.4.1 deviation 9).
      */
     @NodeAttribute(name = "es_st_exit_state", group = GROUP, graphTypes = EsStateTreeNodeGraph.Task.class)
-    public static class ExitState extends TransitionEntry {
-    }
+    public static class ExitState extends TransitionEntry {}
 
     /** <b>State Completed</b> — Unreal's {@code ReceiveStateCompleted}: the active states completed with this status. */
     @NodeAttribute(name = "es_st_state_completed", group = GROUP, graphTypes = EsStateTreeNodeGraph.Task.class)
     public static class StateCompleted extends AnnotatedNode {
         @ExecOutputPort
         public ExecutionFlow next;
+
         @OutputPort
         public StateTreeRunStatus completionStatus;
 
         @Override
         public void execute(ExecContext ctx) {
             StateTreeGraphNodeRun.Call call = callOf(ctx);
-            ctx.setOutput("completionStatus", call == null || call.completionStatus == null ? StateTreeRunStatus.UNSET
-                    : call.completionStatus);
+            ctx.setOutput(
+                    "completionStatus",
+                    call == null || call.completionStatus == null ? StateTreeRunStatus.UNSET : call.completionStatus);
             ctx.flow("next");
         }
     }
@@ -130,6 +129,7 @@ public final class EsStateTreeNodes {
     public abstract static class TickEntry extends AnnotatedNode {
         @ExecOutputPort
         public ExecutionFlow next;
+
         @OutputPort
         public float deltaTime;
 
@@ -146,28 +146,24 @@ public final class EsStateTreeNodes {
      * every time its tree is, whatever "tick only on events" says.
      */
     @NodeAttribute(name = "es_st_task_tick", group = GROUP, graphTypes = EsStateTreeNodeGraph.Task.class)
-    public static class TaskTick extends TickEntry {
-    }
+    public static class TaskTick extends TickEntry {}
 
     // ---- an evaluator's ----
 
     /** <b>Tree Start</b> — Unreal's evaluator {@code ReceiveTreeStart}: the tree started. */
     @NodeAttribute(name = "es_st_tree_start", group = GROUP, graphTypes = EsStateTreeNodeGraph.Evaluator.class)
-    public static class TreeStart extends PlainEntry {
-    }
+    public static class TreeStart extends PlainEntry {}
 
     /**
      * <b>Tree Stop</b> — Unreal's evaluator {@code ReceiveTreeStop}: the tree stopped. Its waits, timers and bindings go
      * after this (⚠️ not Unreal's, doc 52 §4.4.1 deviation 8).
      */
     @NodeAttribute(name = "es_st_tree_stop", group = GROUP, graphTypes = EsStateTreeNodeGraph.Evaluator.class)
-    public static class TreeStop extends PlainEntry {
-    }
+    public static class TreeStop extends PlainEntry {}
 
     /** <b>Tick</b> — Unreal's evaluator {@code ReceiveTick}. */
     @NodeAttribute(name = "es_st_evaluator_tick", group = GROUP, graphTypes = EsStateTreeNodeGraph.Evaluator.class)
-    public static class EvaluatorTick extends TickEntry {
-    }
+    public static class EvaluatorTick extends TickEntry {}
 
     // ---- the questions ----
 
@@ -176,14 +172,14 @@ public final class EsStateTreeNodes {
      * is false; nothing may wait here (a function, as Unreal's).
      */
     @NodeAttribute(name = "es_st_test_condition", group = GROUP, graphTypes = EsStateTreeNodeGraph.Condition.class)
-    public static class TestCondition extends PlainEntry {
-    }
+    public static class TestCondition extends PlainEntry {}
 
     /** <b>Return Node</b> — Test Condition's answer. The first one reached answers; the flow is not stopped there. */
     @NodeAttribute(name = "es_st_condition_return", group = GROUP, graphTypes = EsStateTreeNodeGraph.Condition.class)
     public static class ConditionReturn extends AnnotatedNode {
         @ExecInputPort
         public ExecutionFlow trigger;
+
         @InputPort(display = "es.node.member.return_value")
         public boolean returnValue;
 
@@ -191,8 +187,10 @@ public final class EsStateTreeNodes {
         public void execute(ExecContext ctx) {
             StateTreeGraphNodeRun.Call call = callOf(ctx);
             if (call == null) {
-                WarnOnce.warn("state-tree-condition-return-unasked", "a state tree condition's Return Node was reached"
-                        + " outside Test Condition — it answers nobody there");
+                WarnOnce.warn(
+                        "state-tree-condition-return-unasked",
+                        "a state tree condition's Return Node was reached"
+                                + " outside Test Condition — it answers nobody there");
                 return;
             }
             call.answerCondition(ctx.getBool("returnValue", false));
@@ -204,14 +202,14 @@ public final class EsStateTreeNodes {
      * 0–1. Reaching none is 0.
      */
     @NodeAttribute(name = "es_st_get_score", group = GROUP, graphTypes = EsStateTreeNodeGraph.Consideration.class)
-    public static class GetScore extends PlainEntry {
-    }
+    public static class GetScore extends PlainEntry {}
 
     /** <b>Return Node</b> — Get Score's answer. The first one reached answers. */
     @NodeAttribute(name = "es_st_score_return", group = GROUP, graphTypes = EsStateTreeNodeGraph.Consideration.class)
     public static class ScoreReturn extends AnnotatedNode {
         @ExecInputPort
         public ExecutionFlow trigger;
+
         @InputPort(display = "es.node.member.return_value")
         public float returnValue;
 
@@ -219,8 +217,10 @@ public final class EsStateTreeNodes {
         public void execute(ExecContext ctx) {
             StateTreeGraphNodeRun.Call call = callOf(ctx);
             if (call == null) {
-                WarnOnce.warn("state-tree-score-return-unasked", "a state tree consideration's Return Node was reached"
-                        + " outside Get Score — it answers nobody there");
+                WarnOnce.warn(
+                        "state-tree-score-return-unasked",
+                        "a state tree consideration's Return Node was reached"
+                                + " outside Get Score — it answers nobody there");
                 return;
             }
             call.answerScore(ctx.getFloat("returnValue", 0f));
@@ -235,9 +235,15 @@ public final class EsStateTreeNodes {
      * Asked in the editor alone, on the node's properties as edited; {@code Formatting} says whether the answer may be marked
      * up — always Rich Text in our editor, which draws every part in its style.
      */
-    @NodeAttribute(name = "es_st_get_description", group = GROUP, graphTypes = {EsStateTreeNodeGraph.Task.class,
-            EsStateTreeNodeGraph.Condition.class, EsStateTreeNodeGraph.Evaluator.class,
-            EsStateTreeNodeGraph.Consideration.class})
+    @NodeAttribute(
+            name = "es_st_get_description",
+            group = GROUP,
+            graphTypes = {
+                EsStateTreeNodeGraph.Task.class,
+                EsStateTreeNodeGraph.Condition.class,
+                EsStateTreeNodeGraph.Evaluator.class,
+                EsStateTreeNodeGraph.Consideration.class
+            })
     public static class GetDescription extends AnnotatedNode {
         @ExecOutputPort
         public ExecutionFlow next;
@@ -254,12 +260,19 @@ public final class EsStateTreeNodes {
     }
 
     /** <b>Return Node</b> — Get Description's answer. The first one reached answers. */
-    @NodeAttribute(name = "es_st_description_return", group = GROUP, graphTypes = {EsStateTreeNodeGraph.Task.class,
-            EsStateTreeNodeGraph.Condition.class, EsStateTreeNodeGraph.Evaluator.class,
-            EsStateTreeNodeGraph.Consideration.class})
+    @NodeAttribute(
+            name = "es_st_description_return",
+            group = GROUP,
+            graphTypes = {
+                EsStateTreeNodeGraph.Task.class,
+                EsStateTreeNodeGraph.Condition.class,
+                EsStateTreeNodeGraph.Evaluator.class,
+                EsStateTreeNodeGraph.Consideration.class
+            })
     public static class DescriptionReturn extends AnnotatedNode {
         @ExecInputPort
         public ExecutionFlow trigger;
+
         @InputPort(display = "es.node.member.return_value")
         public String returnValue;
 
@@ -267,8 +280,10 @@ public final class EsStateTreeNodes {
         public void execute(ExecContext ctx) {
             StateTreeGraphNodeRun.Call call = callOf(ctx);
             if (call == null) {
-                WarnOnce.warn("state-tree-description-return-unasked", "a state tree node graph's Return Node of Get"
-                        + " Description was reached outside Get Description — it answers nobody there");
+                WarnOnce.warn(
+                        "state-tree-description-return-unasked",
+                        "a state tree node graph's Return Node of Get"
+                                + " Description was reached outside Get Description — it answers nobody there");
                 return;
             }
             call.answerDescription(ctx.getInput("returnValue", String.class, ""));
@@ -283,9 +298,15 @@ public final class EsStateTreeNodes {
      * inside Get Description; nothing anywhere else ({@link StateTreeGraphNodeRun#getPropertyDescriptionByPropertyName}).
      * ⚠️ A variable that is not there gives nothing, where Unreal's Blueprint will not compile.
      */
-    @NodeAttribute(name = "es_st_get_property_description", group = GROUP, graphTypes = {EsStateTreeNodeGraph.Task.class,
-            EsStateTreeNodeGraph.Condition.class, EsStateTreeNodeGraph.Evaluator.class,
-            EsStateTreeNodeGraph.Consideration.class})
+    @NodeAttribute(
+            name = "es_st_get_property_description",
+            group = GROUP,
+            graphTypes = {
+                EsStateTreeNodeGraph.Task.class,
+                EsStateTreeNodeGraph.Condition.class,
+                EsStateTreeNodeGraph.Evaluator.class,
+                EsStateTreeNodeGraph.Consideration.class
+            })
     public static class GetPropertyDescription extends AnnotatedNode {
         @OutputPort(display = "es.node.member.return_value")
         public String returnValue;
@@ -305,14 +326,23 @@ public final class EsStateTreeNodes {
                         if (!current.isEmpty() && !names.contains(current)) {
                             names.add(current);
                         }
-                        group.addConfigurator(new SelectorConfigurator<>("es.node.st_get_property_description.variable",
-                                () -> current, name -> {
+                        group.addConfigurator(new SelectorConfigurator<>(
+                                "es.node.st_get_property_description.variable",
+                                () -> current,
+                                name -> {
                                     value.setValue(name == null ? "" : name);
                                     remember(name);
-                                }, "", false, names, Function.identity()));
+                                },
+                                "",
+                                false,
+                                names,
+                                Function.identity()));
                     }))
                     .build();
-            context.addOption(SetVarNode.UID_OPTION, TypeHandles.STRING).withDefaultValue("").withoutConfigurator().build();
+            context.addOption(SetVarNode.UID_OPTION, TypeHandles.STRING)
+                    .withDefaultValue("")
+                    .withoutConfigurator()
+                    .build();
         }
 
         @Override
@@ -324,9 +354,13 @@ public final class EsStateTreeNodes {
         @Override
         public Component getDisplayName() {
             VariableDeclarationModelBase declaration = declaration();
-            String name = declaration != null ? declaration.getName() : optionValue(SetVarNode.NAME_OPTION, String.class, "");
-            return Component.translatable("es.node.st_get_property_description.title", name.isEmpty()
-                    ? Component.translatable("es.node.st_get_property_description.none") : Component.literal(name));
+            String name =
+                    declaration != null ? declaration.getName() : optionValue(SetVarNode.NAME_OPTION, String.class, "");
+            return Component.translatable(
+                    "es.node.st_get_property_description.title",
+                    name.isEmpty()
+                            ? Component.translatable("es.node.st_get_property_description.none")
+                            : Component.literal(name));
         }
 
         @Override
@@ -335,7 +369,8 @@ public final class EsStateTreeNodes {
             String said = "";
             if (context != null && context.latent() instanceof StateTreeGraphNodeRun run) {
                 String uid = ctx.getOption(SetVarNode.UID_OPTION, String.class, "");
-                String property = run.propertyOf(uid.isEmpty() ? null : UUID.fromString(uid),
+                String property = run.propertyOf(
+                        uid.isEmpty() ? null : UUID.fromString(uid),
                         ctx.getOption(SetVarNode.NAME_OPTION, String.class, ""));
                 said = property == null ? "" : run.getPropertyDescriptionByPropertyName(property);
             }
@@ -344,7 +379,9 @@ public final class EsStateTreeNodes {
 
         private List<VariableDeclarationModelBase> declarations() {
             var model = getNodeModel();
-            return model == null || model.getGraphModel() == null ? List.of() : model.getGraphModel().getGraphVariableModels();
+            return model == null || model.getGraphModel() == null
+                    ? List.of()
+                    : model.getGraphModel().getGraphVariableModels();
         }
 
         /** The variable it points at: by its id, else by its name. */
@@ -373,8 +410,9 @@ public final class EsStateTreeNodes {
             for (VariableDeclarationModelBase declaration : declarations()) {
                 if (name.equals(declaration.getName())) {
                     for (var option : node.getNodeOptions()) {
-                        var constant = option.id.equals(SetVarNode.UID_OPTION) ? node.getInputConstantsById()
-                                .get(option.portModel.getUniqueName()) : null;
+                        var constant = option.id.equals(SetVarNode.UID_OPTION)
+                                ? node.getInputConstantsById().get(option.portModel.getUniqueName())
+                                : null;
                         if (constant != null) {
                             constant.setValue(declaration.getUid().toString());
                         }

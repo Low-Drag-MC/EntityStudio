@@ -11,10 +11,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Set;
+import net.minecraft.network.chat.Component;
 
 /**
  * Skeleton Tree — the left column's second tab, and Unreal's tab of the same name.
@@ -62,11 +60,9 @@ public class ClipSkeletonTreePanel extends UIElement {
                     boolean animated = animatedWhenBuilt.contains(joint);
                     label.textStyle(style -> style.textColor(rowColour(weighted, animated)));
                     if (!weighted) {
-                        label.style(style -> style.tooltips(
-                                Component.translatable("es.clip.skeleton.not_weighted")));
+                        label.style(style -> style.tooltips(Component.translatable("es.clip.skeleton.not_weighted")));
                     } else if (!animated) {
-                        label.style(style -> style.tooltips(
-                                Component.translatable("es.clip.skeleton.not_animated")));
+                        label.style(style -> style.tooltips(Component.translatable("es.clip.skeleton.not_animated")));
                     }
                 })
                 // ⚠️ An EMPTY selection is still a click on a bone — the tree removes a node that
@@ -130,7 +126,7 @@ public class ClipSkeletonTreePanel extends UIElement {
         Set<String> animated = state.document.animatedJoints();
         if (!animated.equals(animatedWhenBuilt)) {
             animatedWhenBuilt = animated;
-            tree.invalidateRows();   // the rows are rebuilt with the new colouring
+            tree.invalidateRows(); // the rows are rebuilt with the new colouring
         }
     }
 
@@ -181,9 +177,10 @@ public class ClipSkeletonTreePanel extends UIElement {
         menu.crossLine();
         // clears the CORRECTION, not the animation: the base curves are the imported animation and
         // deleting them from a tree menu would be an unrecoverable edit behind a two-word label
-        menu.leaf(Icons.REMOVE_FILE, "es.clip.joint.clear", () ->
-                view.edit("es.clip.edit.clear_joint",
-                        () -> state.document.removeAdditiveJoint(jointName)));
+        menu.leaf(
+                Icons.REMOVE_FILE,
+                "es.clip.joint.clear",
+                () -> view.edit("es.clip.edit.clear_joint", () -> state.document.removeAdditiveJoint(jointName)));
         editor.openMenu(this, x, y, menu);
     }
 }

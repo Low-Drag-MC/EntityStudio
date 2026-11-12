@@ -24,8 +24,7 @@ public final class SimulationPause {
     @Nullable
     private static Boolean frozenBefore;
 
-    private SimulationPause() {
-    }
+    private SimulationPause() {}
 
     public static void pause(MinecraftServer server) {
         ServerTickRateManager rates = server.tickRateManager();

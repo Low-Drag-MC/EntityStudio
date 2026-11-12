@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.curve;
 
-import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.runtime.curve.CurveFloat;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -18,11 +18,10 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.function.Predicate;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.function.Predicate;
 
 /**
  * <b>A curve asset's own tab</b> — Unreal's {@code FCurveAssetEditor} ({@code CurveAssetEditor.cpp}): the curve editor panel
@@ -36,6 +35,7 @@ public class CurveAssetEditorView extends View implements CurveEditor.Host {
 
     /** ⚠️ A detached copy: the library's object is what the game reads until a save puts this in its place. */
     private final CurveFloat working;
+
     private final boolean writable;
     private final Predicate<CurveFloat> onSave;
     private final Runnable onCreateCopy;
@@ -43,14 +43,17 @@ public class CurveAssetEditorView extends View implements CurveEditor.Host {
 
     /** Bumped by every edit, undo and redo; compared with {@link #savedVersion}. */
     private int version;
+
     private int savedVersion;
+
     @Nullable
     private IResourcePath assetPath;
     /** The curve as it was when the change being made began. */
     @Nullable
     private CompoundTag pendingBefore;
 
-    public CurveAssetEditorView(CurveFloat working, boolean writable, Predicate<CurveFloat> onSave, Runnable onCreateCopy) {
+    public CurveAssetEditorView(
+            CurveFloat working, boolean writable, Predicate<CurveFloat> onSave, Runnable onCreateCopy) {
         super(VIEW_NAME, Icons.CURVE);
         this.working = working;
         this.writable = writable;
@@ -99,7 +102,8 @@ public class CurveAssetEditorView extends View implements CurveEditor.Host {
         Editor editor = getEditor();
         if (editor != null) {
             // execute = false: the change already happened, this only records how to get back
-            editor.historyView.pushHistory(name, EditAction.of(() -> restore(after), () -> restore(before)), null, false);
+            editor.historyView.pushHistory(
+                    name, EditAction.of(() -> restore(after), () -> restore(before)), null, false);
         }
     }
 
@@ -124,22 +128,24 @@ public class CurveAssetEditorView extends View implements CurveEditor.Host {
         });
         Button save = new Button();
         save.setText("es.input.save").setOnClick(e -> save()).setId("es_curve_asset_save");
-        save.style(style -> style.tooltips(Component.translatable(
-                writable ? "es.input.save.tips" : "es.input.save.read_only")));
+        save.style(style ->
+                style.tooltips(Component.translatable(writable ? "es.input.save.tips" : "es.input.save.read_only")));
         row.addEventListener(UIEvents.TICK, e -> save.setActive(writable && isDirty()));
         Label status = new Label();
         status.setId("es_curve_asset_status");
-        status.bindDataSource(SupplierDataSource.of(() -> Component.translatable(writable
-                ? (isDirty() ? "es.input.status.unsaved" : "es.input.status.saved")
-                : "es.input.status.read_only")));
-        status.textStyle(style -> style
-                .textColor(writable ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
+        status.bindDataSource(SupplierDataSource.of(() -> Component.translatable(
+                writable
+                        ? (isDirty() ? "es.input.status.unsaved" : "es.input.status.saved")
+                        : "es.input.status.read_only")));
+        status.textStyle(style -> style.textColor(writable ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
                 .textAlignVertical(Vertical.CENTER));
         status.layout(layout -> layout.flex(1).heightPercent(100));
         row.addChild(save);
         if (!writable) {
             Button copy = new Button();
-            copy.setText("es.input.make_copy").setOnClick(e -> onCreateCopy.run()).setId("es_curve_asset_make_copy");
+            copy.setText("es.input.make_copy")
+                    .setOnClick(e -> onCreateCopy.run())
+                    .setId("es_curve_asset_make_copy");
             copy.style(style -> style.tooltips(Component.translatable("es.input.make_copy.tips")));
             row.addChild(copy);
         }
@@ -159,7 +165,8 @@ public class CurveAssetEditorView extends View implements CurveEditor.Host {
     }
 
     private Component tabName() {
-        String name = assetPath == null ? Component.translatable(VIEW_NAME).getString() : AssetLookup.displayName(assetPath);
+        String name =
+                assetPath == null ? Component.translatable(VIEW_NAME).getString() : AssetLookup.displayName(assetPath);
         if (!writable) {
             return Component.literal(name);
         }
@@ -174,7 +181,8 @@ public class CurveAssetEditorView extends View implements CurveEditor.Host {
         if (!onSave.test(working)) {
             Editor editor = getEditor();
             if (editor != null) {
-                Dialog.showNotification("es.input.save.failed", "es.input.save.write_error", null).show(editor);
+                Dialog.showNotification("es.input.save.failed", "es.input.save.write_error", null)
+                        .show(editor);
             }
             return false;
         }
@@ -189,12 +197,16 @@ public class CurveAssetEditorView extends View implements CurveEditor.Host {
             removeSelf();
             return;
         }
-        Dialog.showCancelableCheck("Dialog.notify", "view.save_before_close.info", shouldSave -> {
-            if (shouldSave && !save()) {
-                return;
-            }
-            removeSelf();
-        }, () -> {
-        }).show(this);
+        Dialog.showCancelableCheck(
+                        "Dialog.notify",
+                        "view.save_before_close.info",
+                        shouldSave -> {
+                            if (shouldSave && !save()) {
+                                return;
+                            }
+                            removeSelf();
+                        },
+                        () -> {})
+                .show(this);
     }
 }

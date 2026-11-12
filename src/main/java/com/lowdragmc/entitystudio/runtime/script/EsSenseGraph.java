@@ -3,11 +3,10 @@ package com.lowdragmc.entitystudio.runtime.script;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphNodeRegistry;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A sense as a graph</b> — Unreal's {@code UAISense_Blueprint} (doc 50 §6): a sense a game writes instead of a Java
@@ -22,8 +21,7 @@ import java.util.List;
 public class EsSenseGraph extends EsScriptGraph {
 
     public static final GraphNodeRegistry NODE_REGISTRY = GraphNodeRegistry.create(
-            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "sense_graph"),
-            EsSenseGraph.class);
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "sense_graph"), EsSenseGraph.class);
 
     public EsSenseGraph() {
         super();

@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
@@ -19,6 +21,9 @@ import com.lowdragmc.minebox3d.mc.CollisionCategories;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyType;
 import com.lowdragmc.minebox3d.physics.ConstraintJoint;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -31,12 +36,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Supplier;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * <b>What rigid bodies and constraints leave behind, and what they keep</b> (doc 56 §21.11.4): removed, their native
  * bodies and joints go; saved, a constraint comes back as it ran; on a living host a root body follows; and the collision
@@ -47,8 +46,7 @@ public final class PhysicsLifecycleGameTest {
 
     private static final String BATCH = "es_physics_lifecycle";
 
-    private PhysicsLifecycleGameTest() {
-    }
+    private PhysicsLifecycleGameTest() {}
 
     private static boolean available(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable() || LevelPhysicsScene.of(helper.getLevel()) == null) {
@@ -80,9 +78,13 @@ public final class PhysicsLifecycleGameTest {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
-        StudioEntity crate = carrying(helper, helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 3)),
+        StudioEntity crate = carrying(
+                helper,
+                helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 3)),
                 () -> PhysicsAssetExample.lidCrate("LidCrate"));
-        StudioEntity post = carrying(helper, helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(5, 2, 3)),
+        StudioEntity post = carrying(
+                helper,
+                helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(5, 2, 3)),
                 () -> PhysicsAssetExample.bentPost("Post", true));
         List<Body> bodies = new ArrayList<>();
         List<ConstraintJoint> joints = new ArrayList<>();
@@ -90,13 +92,19 @@ public final class PhysicsLifecycleGameTest {
             bodies.add(component(crate, null, RigidBodyComponent.class).currentBody());
             bodies.add(component(crate, "Lid", RigidBodyComponent.class).currentBody());
             bodies.add(component(post, null, RigidBodyComponent.class).currentBody());
-            joints.add(component(crate, "Hinge", PhysicsConstraintComponent.class).joint());
-            ConstraintJoint foot = component(post, "Foot", PhysicsConstraintComponent.class).joint();
+            joints.add(
+                    component(crate, "Hinge", PhysicsConstraintComponent.class).joint());
+            ConstraintJoint foot =
+                    component(post, "Foot", PhysicsConstraintComponent.class).joint();
             joints.add(foot);
             // the world's end: a static body made where the joint is
             bodies.add(foot == null ? null : foot.bodyA());
-            assertTrue(helper, "all made: " + bodies + " " + joints,
-                    !bodies.contains(null) && !joints.contains(null) && bodies.get(3).type() == BodyType.STATIC);
+            assertTrue(
+                    helper,
+                    "all made: " + bodies + " " + joints,
+                    !bodies.contains(null)
+                            && !joints.contains(null)
+                            && bodies.get(3).type() == BodyType.STATIC);
             crate.discard();
             post.discard();
         });
@@ -123,7 +131,9 @@ public final class PhysicsLifecycleGameTest {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
-        StudioEntity crate = carrying(helper, helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 3)),
+        StudioEntity crate = carrying(
+                helper,
+                helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 3)),
                 () -> PhysicsAssetExample.lidCrate("LidCrate"));
         ConstraintProfile[] ran = new ConstraintProfile[1];
         StudioEntity[] loaded = new StudioEntity[1];
@@ -162,18 +172,25 @@ public final class PhysicsLifecycleGameTest {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
-        Pig pig = carrying(helper, ESGameTestHelpers.pig(helper, new BlockPos(3, 2, 3)),
-                () -> PhysicsAssetExample.crate("Crate"));
+        Pig pig = carrying(
+                helper, ESGameTestHelpers.pig(helper, new BlockPos(3, 2, 3)), () -> PhysicsAssetExample.crate("Crate"));
         pig.setNoAi(true);
         helper.runAfterDelay(4, () -> {
             RigidBodyComponent body = component(pig, null, RigidBodyComponent.class);
-            assertTrue(helper, "kinematic on a pig, not moving it", body.currentBody() != null
-                    && body.currentBody().type() == BodyType.KINEMATIC && !body.drivesEntity());
+            assertTrue(
+                    helper,
+                    "kinematic on a pig, not moving it",
+                    body.currentBody() != null
+                            && body.currentBody().type() == BodyType.KINEMATIC
+                            && !body.drivesEntity());
             pig.setPos(pig.getX() + 2, pig.getY(), pig.getZ());
         });
         helper.runAfterDelay(8, () -> {
-            Vector3d at = component(pig, null, RigidBodyComponent.class).currentBody().position(new Vector3d());
-            assertTrue(helper, "it went where the pig was put: " + at + " / " + pig.position(),
+            Vector3d at =
+                    component(pig, null, RigidBodyComponent.class).currentBody().position(new Vector3d());
+            assertTrue(
+                    helper,
+                    "it went where the pig was put: " + at + " / " + pig.position(),
                     pig.position().distanceToSqr(at.x, at.y, at.z) < 0.01);
             helper.succeed();
         });

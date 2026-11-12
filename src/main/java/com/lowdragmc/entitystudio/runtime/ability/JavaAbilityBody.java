@@ -3,9 +3,8 @@ package com.lowdragmc.entitystudio.runtime.ability;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * An ability written in Java — Unreal's C++ route. Thin on purpose: the behaviour is on the {@link GameplayAbility};
@@ -51,9 +50,11 @@ public final class JavaAbilityBody implements AbilityBody {
     }
 
     @Override
-    public boolean doesAbilitySatisfyTagRequirements(AbilityActivation instance, @Nullable GameplayTagContainer sourceTags,
-                                                     @Nullable GameplayTagContainer targetTags,
-                                                     @Nullable GameplayTagContainer optionalRelevantTags) {
+    public boolean doesAbilitySatisfyTagRequirements(
+            AbilityActivation instance,
+            @Nullable GameplayTagContainer sourceTags,
+            @Nullable GameplayTagContainer targetTags,
+            @Nullable GameplayTagContainer optionalRelevantTags) {
         return ability.doesAbilitySatisfyTagRequirements(instance, sourceTags, targetTags, optionalRelevantTags);
     }
 
@@ -111,9 +112,10 @@ public final class JavaAbilityBody implements AbilityBody {
     }
 
     @Override
-    public void applyAbilityTagsToGameplayEffectSpec(AbilityActivation run,
-                                                     com.lowdragmc.entitystudio.core.effects.EffectSpec spec,
-                                                     @Nullable com.lowdragmc.entitystudio.core.ability.AbilitySpec grant) {
+    public void applyAbilityTagsToGameplayEffectSpec(
+            AbilityActivation run,
+            com.lowdragmc.entitystudio.core.effects.EffectSpec spec,
+            @Nullable com.lowdragmc.entitystudio.core.ability.AbilitySpec grant) {
         ability.applyAbilityTagsToGameplayEffectSpec(run, spec, grant);
     }
 

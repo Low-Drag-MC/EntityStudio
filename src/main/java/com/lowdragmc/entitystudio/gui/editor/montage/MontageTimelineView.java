@@ -5,11 +5,10 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.FxDriveTrack;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyLane;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineView;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The montage editor's timeline: {@link TimelineView} with the montage's rows, in Persona's order
@@ -37,22 +36,27 @@ public class MontageTimelineView extends TimelineView {
         for (MontageDocument.Slot slot : document.slots()) {
             montageRows.add(new SlotTrack(slot.name()));
         }
-        roots.add(new ClipTrack.Group("montage",
+        roots.add(new ClipTrack.Group(
+                "montage",
                 Component.translatable("es.montage.timeline.montage"),
-                "es.montage.timeline.add_slot", 0, montageRows,
+                "es.montage.timeline.add_slot",
+                0,
+                montageRows,
                 writable() ? () -> SlotTrackEditor.INSTANCE.addSlot(this) : null));
 
         List<ClipTrack> notifyLanes = new ArrayList<>();
         List<String> trackNames = document.notifyTrackNames();
         for (int lane = 0; lane < trackNames.size(); lane++) {
             // an FX notify's property animations hang under the track its notify is on — doc 27 §10
-            notifyLanes.add(new NotifyLane(lane, trackNames.get(lane),
-                    FxDriveTrack.rowsOf(document, lane)));
+            notifyLanes.add(new NotifyLane(lane, trackNames.get(lane), FxDriveTrack.rowsOf(document, lane)));
         }
         // the group's + adds a TRACK — Persona's "Add Notify Track"; a notify is added on a track
-        roots.add(new ClipTrack.Group("notifies",
+        roots.add(new ClipTrack.Group(
+                "notifies",
                 Component.translatable("es.clip.timeline.notifies"),
-                "es.clip.timeline.add_notify_track", 0, notifyLanes,
+                "es.clip.timeline.add_notify_track",
+                0,
+                notifyLanes,
                 writable() ? () -> NotifyTrackEditor.INSTANCE.addTrack(this) : null));
 
         // ⚠️ A montage has curves of its own — it inherits RawCurveData from UAnimSequenceBase, and
@@ -64,11 +68,16 @@ public class MontageTimelineView extends TimelineView {
         for (var curve : document.curves()) {
             curveRows.add(new com.lowdragmc.entitystudio.gui.editor.clip.timeline.CurveTrack(curve));
         }
-        roots.add(new ClipTrack.Group("curves",
+        roots.add(new ClipTrack.Group(
+                "curves",
                 Component.translatable("es.clip.timeline.curves"),
-                "es.clip.timeline.add_curve", 0, curveRows,
-                writable() ? () -> com.lowdragmc.entitystudio.gui.editor.clip.timeline.CurveTrackEditor.INSTANCE
-                        .addCurve(this) : null));
+                "es.clip.timeline.add_curve",
+                0,
+                curveRows,
+                writable()
+                        ? () -> com.lowdragmc.entitystudio.gui.editor.clip.timeline.CurveTrackEditor.INSTANCE.addCurve(
+                                this)
+                        : null));
         return roots;
     }
 

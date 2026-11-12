@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
+import static com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext.safeKey;
+
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
@@ -9,15 +11,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-
-import static com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext.safeKey;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Additive Layer Tracks — Unreal's third timeline column, and the only place this editor writes bone
@@ -41,8 +40,7 @@ public final class AdditiveTrackEditor {
     public static final Joint JOINT = new Joint();
     public static final Axis AXIS = new Axis();
 
-    private AdditiveTrackEditor() {
-    }
+    private AdditiveTrackEditor() {}
 
     private static final String[] AXIS_KEYS = {"x", "y", "z"};
     private static final String[] ROTATION_KEYS = {"roll", "pitch", "yaw"};
@@ -61,11 +59,12 @@ public final class AdditiveTrackEditor {
     private static Component componentLabel(ClipDocument.AdditivePath path, int component) {
         String[] keys = path == ClipDocument.AdditivePath.ROTATION ? ROTATION_KEYS : AXIS_KEYS;
         return Component.translatable("es.clip.additive." + path.name().toLowerCase(Locale.ROOT))
-                .append(".").append(Component.translatable("es.clip.axis." + keys[component]));
+                .append(".")
+                .append(Component.translatable("es.clip.axis." + keys[component]));
     }
 
-    private static List<CurveRowEditor.CurveRef> curvesFor(ClipDocument document, String jointName,
-                                                           @Nullable ClipDocument.AdditivePath only) {
+    private static List<CurveRowEditor.CurveRef> curvesFor(
+            ClipDocument document, String jointName, @Nullable ClipDocument.AdditivePath only) {
         List<CurveRowEditor.CurveRef> out = new ArrayList<>(9);
         for (ClipDocument.AdditivePath path : ClipDocument.AdditivePath.values()) {
             if (only != null && path != only) {
@@ -76,8 +75,8 @@ public final class AdditiveTrackEditor {
                 continue;
             }
             for (int c = 0; c < 3; c++) {
-                out.add(new CurveRowEditor.CurveRef(channel, c, componentLabel(path, c),
-                        CurveRowEditor.AXIS_COLORS[c]));
+                out.add(new CurveRowEditor.CurveRef(
+                        channel, c, componentLabel(path, c), CurveRowEditor.AXIS_COLORS[c]));
             }
         }
         return out;
@@ -94,12 +93,11 @@ public final class AdditiveTrackEditor {
      */
     public static final class Joint extends CurveRowEditor {
 
-        private Joint() {
-        }
+        private Joint() {}
 
         @Override
         public boolean isExpandable() {
-            return false;   // the three axis rows are the expansion; see the class comment
+            return false; // the three axis rows are the expansion; see the class comment
         }
 
         @Override
@@ -109,8 +107,11 @@ public final class AdditiveTrackEditor {
 
         @Override
         public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-            return labelHeader("es_clip_additive_header_" + safeKey(track), "es-clip-track-additive",
-                    track.displayName(), ColorPattern.LIGHT_GRAY.color);
+            return labelHeader(
+                    "es_clip_additive_header_" + safeKey(track),
+                    "es-clip-track-additive",
+                    track.displayName(),
+                    ColorPattern.LIGHT_GRAY.color);
         }
 
         /**
@@ -146,13 +147,14 @@ public final class AdditiveTrackEditor {
         }
 
         @Override
-        public void buildTrackMenu(TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track,
-                                   ClipTrackUIState state) {
+        public void buildTrackMenu(
+                TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
             if (!ctx.writable()) {
                 return;
             }
             menu.leaf("es.clip.key", () -> {
-                ((com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorState) ctx.state()).setFocusedJoint(jointOf(track));
+                ((com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorState) ctx.state())
+                        .setFocusedJoint(jointOf(track));
                 ctx.keyPosedBones();
             });
             menu.leaf("es.clip.additive.remove", () -> removeJoint(ctx, track));
@@ -161,7 +163,7 @@ public final class AdditiveTrackEditor {
         @Override
         @Nullable
         public IConfigurable trackConfigurator(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-            return null;   // a joint row is a container; the Details pane keeps showing the bone
+            return null; // a joint row is a container; the Details pane keeps showing the bone
         }
 
         // -------------------------------------------------------------- mutations
@@ -179,8 +181,10 @@ public final class AdditiveTrackEditor {
                 return;
             }
             CompoundTag after = document.editorSegment();
-            ctx.pushApplied("es.clip.edit.remove_additive",
-                    () -> applyLayer(ctx, document, after), () -> applyLayer(ctx, document, before));
+            ctx.pushApplied(
+                    "es.clip.edit.remove_additive",
+                    () -> applyLayer(ctx, document, after),
+                    () -> applyLayer(ctx, document, before));
             ctx.clearInspection();
             ctx.requestRebuild();
             ctx.refreshPreview();
@@ -192,21 +196,26 @@ public final class AdditiveTrackEditor {
     /** One axis set of one joint's correction — Unreal's {@code FAnimTimelineTrack_VectorCurve}. */
     public static final class Axis extends CurveRowEditor {
 
-        private Axis() {
-        }
+        private Axis() {}
 
         @Override
         protected List<CurveRef> curvesOf(ClipTimelineContext ctx, ClipTrack track) {
             if (track instanceof AdditiveTrack.Axis row) {
-                return curvesFor(ClipTimelineContext.clipDocument(ctx), row.channel().jointName(), row.channel().path());
+                return curvesFor(
+                        ClipTimelineContext.clipDocument(ctx),
+                        row.channel().jointName(),
+                        row.channel().path());
             }
             return List.of();
         }
 
         @Override
         public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-            return labelHeader("es_clip_additive_axis_" + safeKey(track), "es-clip-track-additive-axis",
-                    track.displayName(), ColorPattern.GRAY.color);
+            return labelHeader(
+                    "es_clip_additive_axis_" + safeKey(track),
+                    "es-clip-track-additive-axis",
+                    track.displayName(),
+                    ColorPattern.GRAY.color);
         }
 
         @Override
@@ -235,14 +244,15 @@ public final class AdditiveTrackEditor {
         }
         ClipDocument document = ClipTimelineContext.clipDocument(ctx);
         if (document.additiveChannel(jointName, ClipDocument.AdditivePath.TRANSLATION) != null) {
-            return;   // already has a row
+            return; // already has a row
         }
         CompoundTag before = document.editorSegment();
         for (ClipDocument.AdditivePath path : ClipDocument.AdditivePath.values()) {
             document.ensureAdditiveChannel(jointName, path);
         }
         CompoundTag after = document.editorSegment();
-        ctx.pushApplied("es.clip.edit.add_additive",
+        ctx.pushApplied(
+                "es.clip.edit.add_additive",
                 () -> {
                     document.applyEditorSegment(after);
                     ctx.requestRebuild();

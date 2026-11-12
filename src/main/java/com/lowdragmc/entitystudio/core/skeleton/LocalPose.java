@@ -19,9 +19,16 @@ public final class LocalPose {
 
     public LocalPose(int size) {
         this.size = size;
-        tx = new float[size]; ty = new float[size]; tz = new float[size];
-        rx = new float[size]; ry = new float[size]; rz = new float[size]; rw = new float[size];
-        sx = new float[size]; sy = new float[size]; sz = new float[size];
+        tx = new float[size];
+        ty = new float[size];
+        tz = new float[size];
+        rx = new float[size];
+        ry = new float[size];
+        rz = new float[size];
+        rw = new float[size];
+        sx = new float[size];
+        sy = new float[size];
+        sz = new float[size];
         identity();
     }
 
@@ -32,9 +39,16 @@ public final class LocalPose {
     /** Resets every joint to identity (no translation, identity rotation, unit scale). */
     public void identity() {
         for (int i = 0; i < size; i++) {
-            tx[i] = 0; ty[i] = 0; tz[i] = 0;
-            rx[i] = 0; ry[i] = 0; rz[i] = 0; rw[i] = 1;
-            sx[i] = 1; sy[i] = 1; sz[i] = 1;
+            tx[i] = 0;
+            ty[i] = 0;
+            tz[i] = 0;
+            rx[i] = 0;
+            ry[i] = 0;
+            rz[i] = 0;
+            rw[i] = 1;
+            sx[i] = 1;
+            sy[i] = 1;
+            sz[i] = 1;
         }
     }
 
@@ -50,19 +64,30 @@ public final class LocalPose {
      */
     public void additiveIdentity() {
         for (int i = 0; i < size; i++) {
-            tx[i] = 0; ty[i] = 0; tz[i] = 0;
-            rx[i] = 0; ry[i] = 0; rz[i] = 0; rw[i] = 1;
-            sx[i] = 0; sy[i] = 0; sz[i] = 0;
+            tx[i] = 0;
+            ty[i] = 0;
+            tz[i] = 0;
+            rx[i] = 0;
+            ry[i] = 0;
+            rz[i] = 0;
+            rw[i] = 1;
+            sx[i] = 0;
+            sy[i] = 0;
+            sz[i] = 0;
         }
     }
 
     public void copyFrom(LocalPose other) {
         if (other.size != size) throw new IllegalArgumentException("pose size mismatch: " + other.size + " != " + size);
-        System.arraycopy(other.tx, 0, tx, 0, size); System.arraycopy(other.ty, 0, ty, 0, size);
+        System.arraycopy(other.tx, 0, tx, 0, size);
+        System.arraycopy(other.ty, 0, ty, 0, size);
         System.arraycopy(other.tz, 0, tz, 0, size);
-        System.arraycopy(other.rx, 0, rx, 0, size); System.arraycopy(other.ry, 0, ry, 0, size);
-        System.arraycopy(other.rz, 0, rz, 0, size); System.arraycopy(other.rw, 0, rw, 0, size);
-        System.arraycopy(other.sx, 0, sx, 0, size); System.arraycopy(other.sy, 0, sy, 0, size);
+        System.arraycopy(other.rx, 0, rx, 0, size);
+        System.arraycopy(other.ry, 0, ry, 0, size);
+        System.arraycopy(other.rz, 0, rz, 0, size);
+        System.arraycopy(other.rw, 0, rw, 0, size);
+        System.arraycopy(other.sx, 0, sx, 0, size);
+        System.arraycopy(other.sy, 0, sy, 0, size);
         System.arraycopy(other.sz, 0, sz, 0, size);
     }
 
@@ -85,7 +110,8 @@ public final class LocalPose {
      */
     public void blendPerJoint(LocalPose other, float[] weights) {
         if (other.size != size) throw new IllegalArgumentException("pose size mismatch: " + other.size + " != " + size);
-        if (weights.length != size) throw new IllegalArgumentException("weights length " + weights.length + " != pose size " + size);
+        if (weights.length != size)
+            throw new IllegalArgumentException("weights length " + weights.length + " != pose size " + size);
         for (int i = 0; i < size; i++) {
             float w = weights[i];
             if (w > 0f) {
@@ -109,17 +135,29 @@ public final class LocalPose {
 
     /** Copies joint {@code from} of {@code other} into joint {@code joint} — a pose of another rig, matched by name. */
     public void copyJoint(int joint, LocalPose other, int from) {
-        tx[joint] = other.tx[from]; ty[joint] = other.ty[from]; tz[joint] = other.tz[from];
-        rx[joint] = other.rx[from]; ry[joint] = other.ry[from]; rz[joint] = other.rz[from]; rw[joint] = other.rw[from];
-        sx[joint] = other.sx[from]; sy[joint] = other.sy[from]; sz[joint] = other.sz[from];
+        tx[joint] = other.tx[from];
+        ty[joint] = other.ty[from];
+        tz[joint] = other.tz[from];
+        rx[joint] = other.rx[from];
+        ry[joint] = other.ry[from];
+        rz[joint] = other.rz[from];
+        rw[joint] = other.rw[from];
+        sx[joint] = other.sx[from];
+        sy[joint] = other.sy[from];
+        sz[joint] = other.sz[from];
     }
 
     private void blendJoint(LocalPose o, int i, float t) {
-        tx[i] += (o.tx[i] - tx[i]) * t; ty[i] += (o.ty[i] - ty[i]) * t; tz[i] += (o.tz[i] - tz[i]) * t;
+        tx[i] += (o.tx[i] - tx[i]) * t;
+        ty[i] += (o.ty[i] - ty[i]) * t;
+        tz[i] += (o.tz[i] - tz[i]) * t;
         float ox = o.rx[i], oy = o.ry[i], oz = o.rz[i], ow = o.rw[i];
         float dot = rx[i] * ox + ry[i] * oy + rz[i] * oz + rw[i] * ow;
         if (dot < 0f) {
-            ox = -ox; oy = -oy; oz = -oz; ow = -ow;
+            ox = -ox;
+            oy = -oy;
+            oz = -oz;
+            ow = -ow;
         }
         float qx = rx[i] + (ox - rx[i]) * t;
         float qy = ry[i] + (oy - ry[i]) * t;
@@ -127,13 +165,24 @@ public final class LocalPose {
         float qw = rw[i] + (ow - rw[i]) * t;
         float len2 = qx * qx + qy * qy + qz * qz + qw * qw;
         if (len2 < 1e-12f) {
-            qx = 0; qy = 0; qz = 0; qw = 1;
+            qx = 0;
+            qy = 0;
+            qz = 0;
+            qw = 1;
         } else {
             float inv = 1f / (float) Math.sqrt(len2);
-            qx *= inv; qy *= inv; qz *= inv; qw *= inv;
+            qx *= inv;
+            qy *= inv;
+            qz *= inv;
+            qw *= inv;
         }
-        rx[i] = qx; ry[i] = qy; rz[i] = qz; rw[i] = qw;
-        sx[i] += (o.sx[i] - sx[i]) * t; sy[i] += (o.sy[i] - sy[i]) * t; sz[i] += (o.sz[i] - sz[i]) * t;
+        rx[i] = qx;
+        ry[i] = qy;
+        rz[i] = qz;
+        rw[i] = qw;
+        sx[i] += (o.sx[i] - sx[i]) * t;
+        sy[i] += (o.sy[i] - sy[i]) * t;
+        sz[i] += (o.sz[i] - sz[i]) * t;
     }
 
     /**
@@ -184,7 +233,8 @@ public final class LocalPose {
      */
     public void accumulateAdditivePerJoint(LocalPose delta, float[] weights) {
         if (delta.size != size) throw new IllegalArgumentException("pose size mismatch: " + delta.size + " != " + size);
-        if (weights.length != size) throw new IllegalArgumentException("weights length " + weights.length + " != pose size " + size);
+        if (weights.length != size)
+            throw new IllegalArgumentException("weights length " + weights.length + " != pose size " + size);
         for (int i = 0; i < size; i++) {
             if (weights[i] > ADDITIVE_EPS) {
                 accumulateJoint(delta, i, weights[i]);
@@ -200,18 +250,34 @@ public final class LocalPose {
             // blend the delta down from the additive identity: nlerp on the shorter arc for the
             // rotation (the identity's dot with the delta is just its w), lerp from zero for the rest
             if (dqw < 0f) {
-                dqx = -dqx; dqy = -dqy; dqz = -dqz; dqw = -dqw;
+                dqx = -dqx;
+                dqy = -dqy;
+                dqz = -dqz;
+                dqw = -dqw;
             }
-            dqx *= w; dqy *= w; dqz *= w; dqw = 1f + (dqw - 1f) * w;
+            dqx *= w;
+            dqy *= w;
+            dqz *= w;
+            dqw = 1f + (dqw - 1f) * w;
             float len2 = dqx * dqx + dqy * dqy + dqz * dqz + dqw * dqw;
             if (len2 < 1e-12f) {
-                dqx = 0; dqy = 0; dqz = 0; dqw = 1;
+                dqx = 0;
+                dqy = 0;
+                dqz = 0;
+                dqw = 1;
             } else {
                 float inv = 1f / (float) Math.sqrt(len2);
-                dqx *= inv; dqy *= inv; dqz *= inv; dqw *= inv;
+                dqx *= inv;
+                dqy *= inv;
+                dqz *= inv;
+                dqw *= inv;
             }
-            dtx *= w; dty *= w; dtz *= w;
-            dsx *= w; dsy *= w; dsz *= w;
+            dtx *= w;
+            dty *= w;
+            dtz *= w;
+            dsx *= w;
+            dsy *= w;
+            dsz *= w;
         }
         float bx = rx[i], by = ry[i], bz = rz[i], bw = rw[i];
         float qw = dqw * bw - dqx * bx - dqy * by - dqz * bz;
@@ -222,13 +288,23 @@ public final class LocalPose {
         // doing it here is the same result without a second pass over the arrays
         float len2 = qx * qx + qy * qy + qz * qz + qw * qw;
         if (len2 < 1e-12f) {
-            rx[i] = 0; ry[i] = 0; rz[i] = 0; rw[i] = 1;
+            rx[i] = 0;
+            ry[i] = 0;
+            rz[i] = 0;
+            rw[i] = 1;
         } else {
             float inv = 1f / (float) Math.sqrt(len2);
-            rx[i] = qx * inv; ry[i] = qy * inv; rz[i] = qz * inv; rw[i] = qw * inv;
+            rx[i] = qx * inv;
+            ry[i] = qy * inv;
+            rz[i] = qz * inv;
+            rw[i] = qw * inv;
         }
-        tx[i] += dtx; ty[i] += dty; tz[i] += dtz;
-        sx[i] *= 1f + dsx; sy[i] *= 1f + dsy; sz[i] *= 1f + dsz;
+        tx[i] += dtx;
+        ty[i] += dty;
+        tz[i] += dtz;
+        sx[i] *= 1f + dsx;
+        sy[i] *= 1f + dsy;
+        sz[i] *= 1f + dsz;
     }
 
     /**
@@ -258,13 +334,22 @@ public final class LocalPose {
             float qz = aw * iz + ax * iy - ay * ix + az * iw;
             float len2 = qx * qx + qy * qy + qz * qz + qw * qw;
             if (len2 < 1e-12f) {
-                rx[i] = 0; ry[i] = 0; rz[i] = 0; rw[i] = 1;
+                rx[i] = 0;
+                ry[i] = 0;
+                rz[i] = 0;
+                rw[i] = 1;
             } else {
                 float inv = 1f / (float) Math.sqrt(len2);
-                rx[i] = qx * inv; ry[i] = qy * inv; rz[i] = qz * inv; rw[i] = qw * inv;
+                rx[i] = qx * inv;
+                ry[i] = qy * inv;
+                rz[i] = qz * inv;
+                rw[i] = qw * inv;
             }
-            tx[i] -= base.tx[i]; ty[i] -= base.ty[i]; tz[i] -= base.tz[i];
-            sx[i] = safeRatio(sx[i], base.sx[i]); sy[i] = safeRatio(sy[i], base.sy[i]);
+            tx[i] -= base.tx[i];
+            ty[i] -= base.ty[i];
+            tz[i] -= base.tz[i];
+            sx[i] = safeRatio(sx[i], base.sx[i]);
+            sy[i] = safeRatio(sy[i], base.sy[i]);
             sz[i] = safeRatio(sz[i], base.sz[i]);
         }
     }
@@ -328,22 +413,28 @@ public final class LocalPose {
 
     private void requireRig(Skeleton skeleton) {
         if (skeleton.jointCount() != size) {
-            throw new IllegalArgumentException("rig has " + skeleton.jointCount()
-                    + " joints, pose has " + size);
+            throw new IllegalArgumentException("rig has " + skeleton.jointCount() + " joints, pose has " + size);
         }
     }
 
     public void setTranslation(int joint, float x, float y, float z) {
-        tx[joint] = x; ty[joint] = y; tz[joint] = z;
+        tx[joint] = x;
+        ty[joint] = y;
+        tz[joint] = z;
     }
 
     /** Stores the rotation as-is; callers are responsible for passing normalized quaternions. */
     public void setRotation(int joint, float x, float y, float z, float w) {
-        rx[joint] = x; ry[joint] = y; rz[joint] = z; rw[joint] = w;
+        rx[joint] = x;
+        ry[joint] = y;
+        rz[joint] = z;
+        rw[joint] = w;
     }
 
     public void setScale(int joint, float x, float y, float z) {
-        sx[joint] = x; sy[joint] = y; sz[joint] = z;
+        sx[joint] = x;
+        sy[joint] = y;
+        sz[joint] = z;
     }
 
     public Vector3f getTranslation(int joint, Vector3f dest) {
@@ -359,14 +450,43 @@ public final class LocalPose {
     }
 
     // raw channel access for tight loops (ModelPose, blending)
-    public float tx(int i) { return tx[i]; }
-    public float ty(int i) { return ty[i]; }
-    public float tz(int i) { return tz[i]; }
-    public float rx(int i) { return rx[i]; }
-    public float ry(int i) { return ry[i]; }
-    public float rz(int i) { return rz[i]; }
-    public float rw(int i) { return rw[i]; }
-    public float sx(int i) { return sx[i]; }
-    public float sy(int i) { return sy[i]; }
-    public float sz(int i) { return sz[i]; }
+    public float tx(int i) {
+        return tx[i];
+    }
+
+    public float ty(int i) {
+        return ty[i];
+    }
+
+    public float tz(int i) {
+        return tz[i];
+    }
+
+    public float rx(int i) {
+        return rx[i];
+    }
+
+    public float ry(int i) {
+        return ry[i];
+    }
+
+    public float rz(int i) {
+        return rz[i];
+    }
+
+    public float rw(int i) {
+        return rw[i];
+    }
+
+    public float sx(int i) {
+        return sx[i];
+    }
+
+    public float sy(int i) {
+        return sy[i];
+    }
+
+    public float sz(int i) {
+        return sz[i];
+    }
 }

@@ -6,10 +6,9 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
-import org.joml.Matrix4f;
-
 import java.util.Map;
 import java.util.WeakHashMap;
+import org.joml.Matrix4f;
 
 /**
  * <b>Where a skinned mesh draws</b> ({@link SkinnedMeshDrawer#bounds}): Unreal's two answers for one, the physics asset's
@@ -18,14 +17,12 @@ import java.util.WeakHashMap;
 final class SkinBounds {
 
     /** Which of a mesh's joints each body of a physics asset hangs on, -1 for none: made again for another asset. */
-    private record Joints(PhysicsAsset asset, int bodies, int[] ofBody) {
-    }
+    private record Joints(PhysicsAsset asset, int bodies, int[] ofBody) {}
 
     private static final Map<Mesh, Joints> JOINTS = new WeakHashMap<>();
     private static final Matrix4f SHAPE = new Matrix4f();
 
-    private SkinBounds() {
-    }
+    private SkinBounds() {}
 
     /**
      * Unreal's {@code UPhysicsAsset::CalcAABB}: every body set to Consider for Bounds — every body, with {@code all}
@@ -45,11 +42,25 @@ final class SkinBounds {
                 SHAPE.set(bones[joint]).translate(shape.center).rotate(shape.rotation);
                 switch (shape.kind) {
                     case SPHERE -> out.addBall(SHAPE, 0, 0, 0, shape.radius);
-                    case BOX -> out.add(SHAPE, -shape.halfExtents.x, -shape.halfExtents.y, -shape.halfExtents.z,
-                            shape.halfExtents.x, shape.halfExtents.y, shape.halfExtents.z);
+                    case BOX ->
+                        out.add(
+                                SHAPE,
+                                -shape.halfExtents.x,
+                                -shape.halfExtents.y,
+                                -shape.halfExtents.z,
+                                shape.halfExtents.x,
+                                shape.halfExtents.y,
+                                shape.halfExtents.z);
                     // along its own Y (EsShape)
-                    case CAPSULE -> out.add(SHAPE, -shape.radius, -shape.halfHeight - shape.radius, -shape.radius,
-                            shape.radius, shape.halfHeight + shape.radius, shape.radius);
+                    case CAPSULE ->
+                        out.add(
+                                SHAPE,
+                                -shape.radius,
+                                -shape.halfHeight - shape.radius,
+                                -shape.radius,
+                                shape.radius,
+                                shape.halfHeight + shape.radius,
+                                shape.radius);
                     case CONVEX -> addPoints(shape.convexPoints, out);
                 }
                 any = true;
@@ -108,8 +119,10 @@ final class SkinBounds {
         float[] box = mesh.bounds();
         int joint = rootJoint(component, mesh);
         float cx = (box[0] + box[3]) / 2, cy = (box[1] + box[4]) / 2, cz = (box[2] + box[5]) / 2;
-        float radius = (float) Math.sqrt((box[3] - box[0]) * (box[3] - box[0]) + (box[4] - box[1]) * (box[4] - box[1])
-                + (box[5] - box[2]) * (box[5] - box[2])) / 2;
+        float radius = (float) Math.sqrt((box[3] - box[0]) * (box[3] - box[0])
+                        + (box[4] - box[1]) * (box[4] - box[1])
+                        + (box[5] - box[2]) * (box[5] - box[2]))
+                / 2;
         if (joint < bones.length && joint < mesh.skinJointCount()) {
             out.addBall(PALETTE.set(bones[joint]).mul(mesh.inverseBind(joint)), cx, cy, cz, radius);
         } else {
@@ -118,8 +131,7 @@ final class SkinBounds {
     }
 
     /** The joint a mesh's bind box is carried by, kept per mesh for the root it was asked with */
-    private record Root(String name, int joint) {
-    }
+    private record Root(String name, int joint) {}
 
     private static final Map<Mesh, Root> ROOTS = new WeakHashMap<>();
     private static final Matrix4f PALETTE = new Matrix4f();

@@ -1,18 +1,16 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabTemplates;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import com.lowdragmc.lowdraglib2.LDLib2;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Where a {@link ResourceLocation} naming a prefab lives.</b> One mapping, used by both sides and
@@ -64,8 +62,7 @@ public final class PrefabLoader {
     /** The folder inside a namespace, the way {@code models} or {@code textures} is. */
     public static final String FOLDER = "prefabs";
 
-    private PrefabLoader() {
-    }
+    private PrefabLoader() {}
 
     /** {@code <gamedir>/ldlib2/assets} — the root a namespace folder sits directly under. */
     public static File assetsRoot() {
@@ -98,8 +95,7 @@ public final class PrefabLoader {
         if (!path.startsWith(root + "/") || !path.endsWith(PrefabFile.EXTENSION)) {
             return null;
         }
-        String relative = path.substring(root.length() + 1,
-                path.length() - PrefabFile.EXTENSION.length());
+        String relative = path.substring(root.length() + 1, path.length() - PrefabFile.EXTENSION.length());
         int folder = relative.indexOf('/' + FOLDER + '/');
         if (folder < 0) {
             return null;
@@ -107,7 +103,8 @@ public final class PrefabLoader {
         String namespace = relative.substring(0, folder);
         String id = relative.substring(folder + FOLDER.length() + 2);
         return ResourceLocation.isValidNamespace(namespace) && ResourceLocation.isValidPath(id)
-                ? ResourceLocation.fromNamespaceAndPath(namespace, id) : null;
+                ? ResourceLocation.fromNamespaceAndPath(namespace, id)
+                : null;
     }
 
     /**
@@ -198,8 +195,7 @@ public final class PrefabLoader {
         return found;
     }
 
-    private static void collect(File dir, String namespace, String prefix,
-                                List<ResourceLocation> out) {
+    private static void collect(File dir, String namespace, String prefix, List<ResourceLocation> out) {
         File[] entries = dir.listFiles();
         if (entries == null) {
             return;
@@ -208,16 +204,18 @@ public final class PrefabLoader {
             if (entry.isDirectory()) {
                 collect(entry, namespace, prefix + entry.getName() + "/", out);
             } else if (entry.getName().endsWith(PrefabFile.EXTENSION)) {
-                String path = prefix + entry.getName()
-                        .substring(0, entry.getName().length() - PrefabFile.EXTENSION.length());
+                String path =
+                        prefix + entry.getName().substring(0, entry.getName().length() - PrefabFile.EXTENSION.length());
                 if (ResourceLocation.isValidPath(path)) {
                     out.add(ResourceLocation.fromNamespaceAndPath(namespace, path));
                 } else {
                     // a file somebody put there by hand, or written before the naming rule existed.
                     // Said once rather than silently skipped: "my prefab does not appear in the list"
                     // is otherwise a bug report with nothing to go on
-                    EntityStudio.LOGGER.warn("[es] {} cannot be named by a ResourceLocation, so it "
-                            + "is not loadable — {}", entry.getName(), NAMING_RULE);
+                    EntityStudio.LOGGER.warn(
+                            "[es] {} cannot be named by a ResourceLocation, so it " + "is not loadable — {}",
+                            entry.getName(),
+                            NAMING_RULE);
                 }
             }
         }

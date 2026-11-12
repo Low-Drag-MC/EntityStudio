@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.client.fx;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -7,9 +10,6 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** An effect hung on an anchor that is scaled — a Mixamo bone's 0.01, a body grown twice the size — turns as the anchor does. */
 class FxPlacementTest {
@@ -20,7 +20,8 @@ class FxPlacementTest {
         ESObject hand = new ESObject("Hand");
         root.addChild(hand);
         PrefabInstance.in(ESAssets.NONE).editor(true).adopt(root);
-        Quaternionf turned = new Quaternionf().rotationY((float) Math.toRadians(70)).rotateX((float) Math.toRadians(25));
+        Quaternionf turned =
+                new Quaternionf().rotationY((float) Math.toRadians(70)).rotateX((float) Math.toRadians(25));
         root.transform().localRotation(turned);
         root.transform().localScale(new Vector3f(2f));
         hand.transform().localPosition().set(0f, 1f, 0f);

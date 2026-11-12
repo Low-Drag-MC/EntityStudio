@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.runtime.ai.perception.senses;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AISense;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIStimulus;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionListener;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -45,12 +44,22 @@ public final class TeamSense extends AISense {
                 continue;
             }
             for (TeamStimulusEvent event : told) {
-                if (!listener.team().equals(event.team()) || event.enemy().isRemoved()
-                        || event.broadcastLocation().distanceToSqr(listener.location()) > event.range() * event.range()) {
+                if (!listener.team().equals(event.team())
+                        || event.enemy().isRemoved()
+                        || event.broadcastLocation().distanceToSqr(listener.location())
+                                > event.range() * event.range()) {
                     continue;
                 }
-                system.registerStimulus(listener, event.enemy(), AIStimulus.sensed(this, event.strength(),
-                        event.lastKnownLocation(), event.broadcastLocation(), "").withAge(event.informationAge()));
+                system.registerStimulus(
+                        listener,
+                        event.enemy(),
+                        AIStimulus.sensed(
+                                        this,
+                                        event.strength(),
+                                        event.lastKnownLocation(),
+                                        event.broadcastLocation(),
+                                        "")
+                                .withAge(event.informationAge()));
             }
         }
         return SUSPEND;

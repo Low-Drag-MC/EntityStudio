@@ -26,8 +26,7 @@ public final class ClientLookDelta {
     private static float pitch;
     private static boolean seeded;
 
-    private ClientLookDelta() {
-    }
+    private ClientLookDelta() {}
 
     /** Once per client tick, before the input evaluation that reads it. */
     public static void tick() {

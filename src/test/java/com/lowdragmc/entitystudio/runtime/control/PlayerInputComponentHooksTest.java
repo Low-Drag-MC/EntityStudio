@@ -1,21 +1,20 @@
 package com.lowdragmc.entitystudio.runtime.control;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>What a Java subclass of the player's input component can change, and what it cannot break.</b>
@@ -54,7 +53,7 @@ class PlayerInputComponentHooksTest {
                 out.orientToYaw(0f);
             }
         };
-        facesSouth.setOrientRotationToMovement(true);   // which the default would obey
+        facesSouth.setOrientRotationToMovement(true); // which the default would obey
         facesSouth.externalIntent().look(90f, 0f).move(0f, 1f);
 
         CharacterIntentBlock asked = produce(facesSouth, 0);
@@ -91,7 +90,7 @@ class PlayerInputComponentHooksTest {
     void theDefaultRuleIsTheFlags() {
         PlayerInputComponent plain = new PlayerInputComponent();
         plain.setOrientRotationToMovement(true);
-        plain.externalIntent().look(90f, 0f).move(0f, 1f);   // left of a look at 90 is 0
+        plain.externalIntent().look(90f, 0f).move(0f, 1f); // left of a look at 90 is 0
         assertEquals(0f, yawOf(produce(plain, 0).orientationIntent), 1e-3f);
 
         plain.setOrientRotationToMovement(false);
@@ -128,8 +127,7 @@ class PlayerInputComponentHooksTest {
         PlayerInputComponent plain = new PlayerInputComponent();
         plain.externalIntent().moveVelocity(1f, 0f, -2f).suggestMode("es:flying");
         CharacterIntentBlock asked = produce(plain, 0);
-        assertEquals(com.lowdragmc.entitystudio.core.movement.MoveInputType.VELOCITY,
-                asked.moveInputType);
+        assertEquals(com.lowdragmc.entitystudio.core.movement.MoveInputType.VELOCITY, asked.moveInputType);
         assertEquals(-2f, asked.velocity.z, 0f);
         assertEquals("es:flying", asked.suggestedMovementMode);
     }
@@ -166,9 +164,9 @@ class PlayerInputComponentHooksTest {
      */
     @Test
     void aSubclassThatAnswersTheBasesIdIsRefused() {
-        assertThrows(IllegalStateException.class, () -> PlayerInputComponent.declare(
-                "test:forgot_its_type", () -> new PlayerInputComponent() {
-                }));
+        assertThrows(
+                IllegalStateException.class,
+                () -> PlayerInputComponent.declare("test:forgot_its_type", () -> new PlayerInputComponent() {}));
     }
 
     /**
@@ -185,7 +183,7 @@ class PlayerInputComponentHooksTest {
             @Override
             protected void onProduceInput(int simTick, MoveIntentBuilder out) {
                 if (speaking[0]) {
-                    out.move(1f, 0f);   // no script, no super: all of it from Java
+                    out.move(1f, 0f); // no script, no super: all of it from Java
                 }
             }
 
@@ -201,13 +199,13 @@ class PlayerInputComponentHooksTest {
         assertEquals(List.of(0), interruptedBefore, "only the first tick starts steering");
 
         speaking[0] = false;
-        produce(fromJava, tick[0]++);   // tick 3: nothing said, which is the gap
+        produce(fromJava, tick[0]++); // tick 3: nothing said, which is the gap
         speaking[0] = true;
         for (; tick[0] < 6; tick[0]++) {
             produce(fromJava, tick[0]);
         }
-        assertEquals(List.of(0, 4), interruptedBefore,
-                "the first tick after the gap starts it again, and only that one");
+        assertEquals(
+                List.of(0, 4), interruptedBefore, "the first tick after the gap starts it again, and only that one");
 
         // ⚠️ and a LONG gap is still one interruption: the hook hears "steering stopped", not
         // "nothing this tick" twenty times a second
@@ -217,7 +215,9 @@ class PlayerInputComponentHooksTest {
         }
         speaking[0] = true;
         produce(fromJava, tick[0]++);
-        assertEquals(List.of(0, 4, 7), interruptedBefore,
+        assertEquals(
+                List.of(0, 4, 7),
+                interruptedBefore,
                 "four silent ticks, reported once — on the first tick that did not follow a spoken"
                         + " one, which is 7: 6 still followed 5");
     }
@@ -247,16 +247,18 @@ class PlayerInputComponentHooksTest {
             }
         };
         for (; tick[0] < 7; tick[0]++) {
-            speaking[0] = tick[0] != 4;   // silent on tick 4 only
+            speaking[0] = tick[0] != 4; // silent on tick 4 only
             MoveIntentBuilder out = new MoveIntentBuilder();
             out.reset(0f, 0f);
-            out.flag(0, true);   // somebody earlier in the tree said something first, every tick
+            out.flag(0, true); // somebody earlier in the tree said something first, every tick
             fromJava.produceInput(tick[0], out);
         }
         // ⚠️ The gap has to be SEEN, not merely the start: a builder that only knew "touched"
         // would count this component as never having spoken, report the start once and then
         // nothing — which a test that stopped after the first four ticks could not tell apart.
-        assertEquals(List.of(0, 5), interruptedBefore,
+        assertEquals(
+                List.of(0, 5),
+                interruptedBefore,
                 "started once, and the one silent tick among the earlier producer's is a gap");
     }
 }

@@ -12,11 +12,10 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.util.Tuple;
-
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.util.Tuple;
 
 /**
  * Resource panel behaviour for blend spaces — the {@code es_blendspace} counterpart of
@@ -33,16 +32,18 @@ public class BlendSpaceProviderContainer extends ResourceProviderContainer<Blend
         // dragging a tile carries its path, so a reference target records the path and not a copy
         this.onDragProvider = path -> new DraggedAsset(provider.getResource(path), path);
         setAddDefault(() -> BlendSpace.empty("Blend Space"));
-        setUiSupplier(path -> new UIElement().layout(layout -> {
-            layout.widthPercent(100);
-            layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(ESIcons.BLEND_SPACE_BG)));
+        setUiSupplier(path -> new UIElement()
+                .layout(layout -> {
+                    layout.widthPercent(100);
+                    layout.heightPercent(100);
+                })
+                .style(style -> style.backgroundTexture(ESIcons.BLEND_SPACE_BG)));
         setOnEdit(this::openForEdit);
     }
 
     protected void openForEdit(ResourceProviderContainer<BlendSpace> container, IResourcePath path) {
         if (OPENED_VIEWS.values().stream().map(Tuple::getA).anyMatch(path::equals)) {
-            return;   // already open: do not stack a second editor on one asset
+            return; // already open: do not stack a second editor on one asset
         }
         BlendSpace space = resourceProvider.getResource(path);
         var editor = container.getEditor();
@@ -74,7 +75,7 @@ public class BlendSpaceProviderContainer extends ResourceProviderContainer<Blend
         editor.placeView(view, () -> editor.centerWindow.getLeftTop());
         var host = view.getViewContainer();
         if (host != null) {
-            host.selectView(view);   // opening an asset should also bring it to the front
+            host.selectView(view); // opening an asset should also bring it to the front
         }
     }
 

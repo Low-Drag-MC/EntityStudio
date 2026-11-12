@@ -11,11 +11,10 @@ import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import java.util.Map;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-
-import java.util.Map;
 
 /**
  * The collision settings asset — {@code .es_collision_settings.nbt} files: a project's own channels,
@@ -37,8 +36,7 @@ public class CollisionSettingsResource extends Resource<CollisionSettingsDocumen
     /** The name the built-in table is listed under. */
     public static final String JAVA_TABLE = "java";
 
-    protected CollisionSettingsResource() {
-    }
+    protected CollisionSettingsResource() {}
 
     @Override
     public IGuiTexture getIcon() {
@@ -57,7 +55,9 @@ public class CollisionSettingsResource extends Resource<CollisionSettingsDocumen
     @Override
     public void buildBuiltin(ResourceInstance<CollisionSettingsDocument> instance) {
         super.buildBuiltin(instance);
-        instance.addBuiltinProvider(new RegistryBuiltinProvider<>("registered", instance,
+        instance.addBuiltinProvider(new RegistryBuiltinProvider<>(
+                "registered",
+                instance,
                 () -> Map.of(JAVA_TABLE, CollisionSettingsDocument.of(CollisionSettings.javaDefined())),
                 CollisionSettings::javaDefined));
     }
@@ -65,7 +65,10 @@ public class CollisionSettingsResource extends Resource<CollisionSettingsDocumen
     @Override
     public ResourceProviderContainer<CollisionSettingsDocument> createResourceProviderContainer(
             IResourceProvider<CollisionSettingsDocument> provider) {
-        return new InputAssetContainer<>(provider, getIcon(), ESIcons.COLLISION_SETTINGS_BG,
+        return new InputAssetContainer<>(
+                provider,
+                getIcon(),
+                ESIcons.COLLISION_SETTINGS_BG,
                 CollisionSettingsDocument::new,
                 CollisionSettingsDocument::copy);
     }

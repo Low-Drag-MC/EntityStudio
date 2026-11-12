@@ -27,19 +27,28 @@ public final class CompiledState {
      * starts in, on its first update ({@code :451}) — and fully blended as the crossfade into it completes
      * ({@code :556}).
      */
-    public record Notifies(@Nullable NotifyEvent entered, @Nullable NotifyEvent left,
-                           @Nullable NotifyEvent fullyBlended) {
+    public record Notifies(
+            @Nullable NotifyEvent entered, @Nullable NotifyEvent left, @Nullable NotifyEvent fullyBlended) {
 
         public static final Notifies NONE = new Notifies(null, null, null);
     }
 
-    public CompiledState(String name, AnimNode poseRoot, CompiledTransition[] transitions,
-                         PhasedPlayer[] players, @Nullable java.util.UUID uid) {
+    public CompiledState(
+            String name,
+            AnimNode poseRoot,
+            CompiledTransition[] transitions,
+            PhasedPlayer[] players,
+            @Nullable java.util.UUID uid) {
         this(name, poseRoot, transitions, players, uid, Notifies.NONE);
     }
 
-    public CompiledState(String name, AnimNode poseRoot, CompiledTransition[] transitions,
-                         PhasedPlayer[] players, @Nullable java.util.UUID uid, Notifies notifies) {
+    public CompiledState(
+            String name,
+            AnimNode poseRoot,
+            CompiledTransition[] transitions,
+            PhasedPlayer[] players,
+            @Nullable java.util.UUID uid,
+            Notifies notifies) {
         this.name = name;
         this.poseRoot = poseRoot;
         this.transitions = transitions.clone();

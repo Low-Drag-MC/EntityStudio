@@ -17,13 +17,13 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class ESReloadNetwork {
 
-    private ESReloadNetwork() {
-    }
+    private ESReloadNetwork() {}
 
     @SubscribeEvent
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("1").playToClient(ESReloadPrefabsPayload.TYPE,
-                ESReloadPrefabsPayload.STREAM_CODEC, ESReloadNetwork::reload);
+        event.registrar("1")
+                .playToClient(
+                        ESReloadPrefabsPayload.TYPE, ESReloadPrefabsPayload.STREAM_CODEC, ESReloadNetwork::reload);
     }
 
     /**

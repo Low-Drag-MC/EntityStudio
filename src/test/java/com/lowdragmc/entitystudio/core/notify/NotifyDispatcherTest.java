@@ -1,17 +1,16 @@
 package com.lowdragmc.entitystudio.core.notify;
 
-import net.minecraft.nbt.CompoundTag;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.Test;
 
 /**
  * {@link NotifyDispatcher}: Unreal's order, one table of windows, the state a window carries
@@ -62,7 +61,7 @@ class NotifyDispatcherTest {
         dispatcher.dispatch(queue, 0.1f);
         queue(queue, window, 0.6f, true);
         dispatcher.dispatch(queue, 0.2f);
-        dispatcher.dispatch(queue, 0.2f);   // not mentioned: gone
+        dispatcher.dispatch(queue, 0.2f); // not mentioned: gone
         assertEquals(List.of("BEGIN:w:0.2", "TICK:w:0.1", "TICK:w:0.2", "END:w:true:ticks=2"), w.calls);
         assertEquals(0, dispatcher.activeCount());
     }
@@ -74,7 +73,7 @@ class NotifyDispatcherTest {
         NotifyQueue queue = new NotifyQueue();
         queue(queue, TestNotifies.state(0.3f, 0.5f, w), 0.4f, false);
         dispatcher.dispatch(queue, 0.1f);
-        dispatcher.dispatch(queue, 0.1f);   // vanished without ever reaching its end
+        dispatcher.dispatch(queue, 0.1f); // vanished without ever reaching its end
         assertEquals("END:w:false:ticks=1", w.calls.get(w.calls.size() - 1));
     }
 
@@ -88,7 +87,7 @@ class NotifyDispatcherTest {
         queue(queue, first, 0.2f, false);
         dispatcher.dispatch(queue, 0.1f);
         seen.clear();
-        queue(queue, second, 0.35f, false);   // first is gone, second is new, in one update
+        queue(queue, second, 0.35f, false); // first is gone, second is new, in one update
         dispatcher.dispatch(queue, 0.15f);
         assertEquals(List.of("first:END", "second:BEGIN", "second:TICK"), seen);
     }
@@ -100,7 +99,7 @@ class NotifyDispatcherTest {
         NotifyEvent window = TestNotifies.state(0.3f, 0.2f, "w");
         NotifyQueue queue = new NotifyQueue();
         queue(queue, window, 0.4f, false);
-        queue(queue, window, 0.45f, false);   // a second player on the same clip
+        queue(queue, window, 0.45f, false); // a second player on the same clip
         dispatcher.dispatch(queue, 0.1f);
         assertEquals(List.of("w:BEGIN", "w:TICK"), seen);
         assertEquals(1, dispatcher.activeCount());
@@ -174,13 +173,12 @@ class NotifyDispatcherTest {
 
             @Override
             public Void begin(NotifyContext ctx) {
-                dispatcher.endAll();   // the animation stops from inside the begin
+                dispatcher.endAll(); // the animation stops from inside the begin
                 return null;
             }
 
             @Override
-            public void end(NotifyContext ctx, Void state) {
-            }
+            public void end(NotifyContext ctx, Void state) {}
 
             @Override
             public CompoundTag save() {
@@ -188,8 +186,7 @@ class NotifyDispatcherTest {
             }
 
             @Override
-            public void load(CompoundTag tag) {
-            }
+            public void load(CompoundTag tag) {}
         };
         NotifyQueue queue = new NotifyQueue();
         queue(queue, TestNotifies.state(0.1f, 0.5f, stopper), 0.2f, false);
@@ -254,8 +251,10 @@ class NotifyDispatcherTest {
         queue(queue, window, 7);
         tick.dispatch(queue, 0.1f);
         tick.dispatch(new NotifyQueue(), 0.1f);
-        assertEquals(List.of("BEGIN:held:0.5", "TICK:held:0.1", "TICK:held:0.1", "END:held:false:ticks=2"),
-                held.calls, "begun once on one side, ended once on the other, the same state throughout");
+        assertEquals(
+                List.of("BEGIN:held:0.5", "TICK:held:0.1", "TICK:held:0.1", "END:held:false:ticks=2"),
+                held.calls,
+                "begun once on one side, ended once on the other, the same state throughout");
         assertEquals(0, tick.activeCount());
     }
 
@@ -277,8 +276,10 @@ class NotifyDispatcherTest {
         queue(queue, TestNotifies.point(0.18f, calm), 0.18f, false);
         assertDoesNotThrow(() -> dispatcher.dispatch(queue, 0.1f));
         queue(queue, TestNotifies.point(0.25f, instant), 0.25f, false);
-        assertDoesNotThrow(() -> dispatcher.dispatch(queue, 0.1f));   // the window vanished: end
-        assertEquals(List.of("BEGIN:es_test:bomb", "TICK:es_test:bomb", "END:es_test:bomb:false"), bomb.calls,
+        assertDoesNotThrow(() -> dispatcher.dispatch(queue, 0.1f)); // the window vanished: end
+        assertEquals(
+                List.of("BEGIN:es_test:bomb", "TICK:es_test:bomb", "END:es_test:bomb:false"),
+                bomb.calls,
                 "every phase was attempted despite every phase throwing");
         assertEquals(2, instant.calls, "a throwing instant is still called next time");
         assertEquals(List.of("POINT:calm"), calm.calls, "and a type that behaves is untouched");
@@ -323,8 +324,7 @@ class NotifyDispatcherTest {
     void theContextCarriesWhatTheDispatcherWasGiven() {
         NotifyDispatcher dispatcher = new NotifyDispatcher();
         Object host = new Object();
-        NamedNotifyTarget target = ctx -> {
-        };
+        NamedNotifyTarget target = ctx -> {};
         dispatcher.setHost(host);
         dispatcher.setNamedTarget(target);
         TestNotifies.Recording recording = new TestNotifies.Recording("r");

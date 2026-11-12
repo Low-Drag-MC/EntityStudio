@@ -1,8 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
@@ -17,6 +14,9 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -60,13 +60,12 @@ public class AbpOutlinerPanel extends UIElement {
         // right-click anywhere (row or empty space): capture phase, ahead of the row handling
         scroller.addEventListener(UIEvents.MOUSE_DOWN, this::onMouseDown, true);
 
-        scroller.addScrollViewChild(treeList
-                .setFlattenRoot(true)
+        scroller.addScrollViewChild(treeList.setFlattenRoot(true)
                 .setDraggable(true)
                 // drag-out only: rows never reorder, the payload just travels to a graph canvas
                 .setReorderValidator(request -> false)
-                .setDragPayloadFactory(node -> node.variable() == null ? null
-                        : new AbpVariableNodes.DraggingAbpVariable(node.variable()))
+                .setDragPayloadFactory(node ->
+                        node.variable() == null ? null : new AbpVariableNodes.DraggingAbpVariable(node.variable()))
                 .setDoubleClickToExpand(false)
                 .setClickToExpand(true)
                 .setNodeUISupplier(this::createRow)
@@ -107,16 +106,19 @@ public class AbpOutlinerPanel extends UIElement {
             l.height(10);
             l.flex(1);
         });
-        UIElement icon = new UIElement().layout(l -> {
-            l.setAspectRatio(1);
-            l.heightPercent(100);
-        }).style(style -> style.backgroundTexture(switch (node.kind()) {
-            case MAIN_GRAPH, EVENT_GRAPH, LAYER -> Icons.NODE;
-            case BASIC_SETTINGS -> Icons.SETTINGS;
-            case PREVIEW_VALUES -> Icons.EDIT_FILE;
-            case VARIABLES, LAYERS -> Icons.SETTINGS;
-            default -> Icons.FILE;
-        }));
+        UIElement icon = new UIElement()
+                .layout(l -> {
+                    l.setAspectRatio(1);
+                    l.heightPercent(100);
+                })
+                .style(style -> style.backgroundTexture(
+                        switch (node.kind()) {
+                            case MAIN_GRAPH, EVENT_GRAPH, LAYER -> Icons.NODE;
+                            case BASIC_SETTINGS -> Icons.SETTINGS;
+                            case PREVIEW_VALUES -> Icons.EDIT_FILE;
+                            case VARIABLES, LAYERS -> Icons.SETTINGS;
+                            default -> Icons.FILE;
+                        }));
         VariableDeclarationModelBase variable = node.variable();
         if (variable != null) {
             return container.addChildren(icon, variableName(variable), spacer(), typeChip(variable));
@@ -179,8 +181,9 @@ public class AbpOutlinerPanel extends UIElement {
                 })
                 .style(style -> style.backgroundTexture(ColorPattern.T_GRAY.rectTexture()));
         // the type is editable in the inspector too, and a retype must show here without a rebuild
-        type.addEventListener(UIEvents.TICK, e ->
-                type.setText(Component.literal(variable.getDataTypeHandle().getFriendlyName())));
+        type.addEventListener(
+                UIEvents.TICK,
+                e -> type.setText(Component.literal(variable.getDataTypeHandle().getFriendlyName())));
         return type;
     }
 
@@ -193,8 +196,8 @@ public class AbpOutlinerPanel extends UIElement {
             // ⚠️ Still one string, because this is what the row is CALLED — searching, the tooltip
             // and the UI tests all read it. What the row LOOKS like is createRow's business, and it
             // draws the two halves separately so the types line up down the panel.
-            return Component.literal(variable.getName() + "  ("
-                    + variable.getDataTypeHandle().getFriendlyName() + ")");
+            return Component.literal(
+                    variable.getName() + "  (" + variable.getDataTypeHandle().getFriendlyName() + ")");
         }
         AbpLayer layer = node.layer();
         if (layer != null) {
@@ -246,8 +249,8 @@ public class AbpOutlinerPanel extends UIElement {
         // before an author could get a variable at all. A new variable is a Float called
         // NewVariable, uniquely numbered, selected in the Inspector; the type is a search box there,
         // which is the only control that scales with a list nobody can enumerate.
-        rowUI.addChild(addButton(event -> addVariable(TypeHandles.FLOAT))
-                .setId(addButtonId(AbpTreeNode.Kind.VARIABLES)));
+        rowUI.addChild(
+                addButton(event -> addVariable(TypeHandles.FLOAT)).setId(addButtonId(AbpTreeNode.Kind.VARIABLES)));
     }
 
     /**
@@ -262,7 +265,8 @@ public class AbpOutlinerPanel extends UIElement {
     }
 
     private UIElement addButton(java.util.function.Consumer<UIEvent> onClick) {
-        UIElement add = new Button().noText()
+        UIElement add = new Button()
+                .noText()
                 .setOnClick(onClick::accept)
                 .buttonStyle(style -> style.baseTexture(Icons.ADD))
                 .layout(l -> {
@@ -294,8 +298,7 @@ public class AbpOutlinerPanel extends UIElement {
             host.inspectBasicSettings();
         } else if (node.kind() == AbpTreeNode.Kind.PREVIEW_VALUES) {
             host.inspectPreviewValues();
-        } else if (node.kind() == AbpTreeNode.Kind.MAIN_GRAPH
-                || node.kind() == AbpTreeNode.Kind.EVENT_GRAPH) {
+        } else if (node.kind() == AbpTreeNode.Kind.MAIN_GRAPH || node.kind() == AbpTreeNode.Kind.EVENT_GRAPH) {
             // Selectable even though there is nothing to show yet. Falling through to
             // inspectNothing() below would clear the tree list's selection on the same click that
             // made it — the row flashed and went straight back to unselected.
@@ -376,9 +379,8 @@ public class AbpOutlinerPanel extends UIElement {
     }
 
     private void renameLayer(AbpLayer layer) {
-        Dialog.stringEditorDialog("es.abp.rename_layer", layer.name(),
-                        name -> blueprint.canRenameLayer(layer, name),
-                        name -> {
+        Dialog.stringEditorDialog(
+                        "es.abp.rename_layer", layer.name(), name -> blueprint.canRenameLayer(layer, name), name -> {
                             if (blueprint.renameLayer(layer, name)) {
                                 host.inspectLayer(layer);
                                 host.revalidate();
@@ -401,7 +403,9 @@ public class AbpOutlinerPanel extends UIElement {
     private void renameVariable(VariableDeclarationModelBase variable) {
         // the validator must reject duplicates too, otherwise confirm closes the dialog and the
         // rename silently no-ops; show() goes to the UI root, not this ~22%-wide pane
-        Dialog.stringEditorDialog("es.abp.rename_variable", variable.getName(),
+        Dialog.stringEditorDialog(
+                        "es.abp.rename_variable",
+                        variable.getName(),
                         name -> blueprint.canRename(variable, name),
                         name -> {
                             if (blueprint.renameVariable(variable, name)) {

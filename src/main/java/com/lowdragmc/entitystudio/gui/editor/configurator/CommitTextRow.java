@@ -3,10 +3,9 @@ package com.lowdragmc.entitystudio.gui.editor.configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import org.lwjgl.glfw.GLFW;
-
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * <b>A text row that is one edit when it is done</b> — Enter or leaving the field — not one per letter; Escape puts it back.
@@ -16,8 +15,7 @@ import java.util.function.Supplier;
  */
 public final class CommitTextRow {
 
-    private CommitTextRow() {
-    }
+    private CommitTextRow() {}
 
     public static Configurator row(String nameKey, Supplier<String> getter, Consumer<String> committer) {
         Configurator row = new Configurator(nameKey);

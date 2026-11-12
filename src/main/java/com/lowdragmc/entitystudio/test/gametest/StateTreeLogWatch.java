@@ -1,6 +1,11 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeLog;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.Entity;
@@ -12,12 +17,6 @@ import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.config.Configuration;
 import org.apache.logging.log4j.core.config.Property;
 
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
-import java.util.WeakHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
-
 /**
  * <b>A GameTest fails on a state tree error it did not expect</b> — as Unreal's automation tests fail on an Error nobody
  * declared, and as the JUnit ports do ({@code StateTreeTestBase}): a failure the tree recovers from — a task failing, the
@@ -28,7 +27,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 public final class StateTreeLogWatch {
 
-    // ⚠️ not LOGGER: inside an appender that name is AbstractLifeCycle's status logger, and a String is never equal to it
+    // ⚠️ not LOGGER: inside an appender that name is AbstractLifeCycle's status logger, and a String is never equal to
+    // it
     private static final String LOGGER_NAME = "EntityStudio/StateTree";
     private static final String PROBE = "StateTreeLogWatch probe";
     private static final List<String> ERRORS = new CopyOnWriteArrayList<>();
@@ -37,8 +37,7 @@ public final class StateTreeLogWatch {
     private static volatile long installedAt;
     private static volatile boolean probed;
 
-    private StateTreeLogWatch() {
-    }
+    private StateTreeLogWatch() {}
 
     /** From now, an ERROR the state tree log writes about {@code body} fails the test — unless {@link #expect expected}. */
     public static void watch(GameTestHelper helper, Entity body) {
@@ -77,20 +76,21 @@ public final class StateTreeLogWatch {
         if (installed) {
             return;
         }
-        AbstractAppender appender = new AbstractAppender("EsStateTreeLogWatch", null, null, true, Property.EMPTY_ARRAY) {
-            @Override
-            public void append(LogEvent event) {
-                if (!LOGGER_NAME.equals(event.getLoggerName())) {
-                    return;
-                }
-                String message = event.getMessage().getFormattedMessage();
-                if (event.getLevel().isMoreSpecificThan(Level.ERROR)) {
-                    ERRORS.add(message);
-                } else if (message.endsWith(PROBE)) {
-                    probed = true;
-                }
-            }
-        };
+        AbstractAppender appender =
+                new AbstractAppender("EsStateTreeLogWatch", null, null, true, Property.EMPTY_ARRAY) {
+                    @Override
+                    public void append(LogEvent event) {
+                        if (!LOGGER_NAME.equals(event.getLoggerName())) {
+                            return;
+                        }
+                        String message = event.getMessage().getFormattedMessage();
+                        if (event.getLevel().isMoreSpecificThan(Level.ERROR)) {
+                            ERRORS.add(message);
+                        } else if (message.endsWith(PROBE)) {
+                            probed = true;
+                        }
+                    }
+                };
         appender.start();
         LoggerContext context = (LoggerContext) LogManager.getContext(false);
         Configuration configuration = context.getConfiguration();

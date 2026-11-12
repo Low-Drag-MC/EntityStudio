@@ -26,12 +26,11 @@ import net.minecraft.resources.ResourceLocation;
  */
 public record ESStateResyncPayload(int entityId) implements CustomPacketPayload {
 
-    public static final Type<ESStateResyncPayload> TYPE = new Type<>(
-            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "state_resync"));
+    public static final Type<ESStateResyncPayload> TYPE =
+            new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "state_resync"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, ESStateResyncPayload> STREAM_CODEC =
-            StreamCodec.composite(ByteBufCodecs.VAR_INT, ESStateResyncPayload::entityId,
-                    ESStateResyncPayload::new);
+            StreamCodec.composite(ByteBufCodecs.VAR_INT, ESStateResyncPayload::entityId, ESStateResyncPayload::new);
 
     @Override
     public Type<? extends CustomPacketPayload> type() {

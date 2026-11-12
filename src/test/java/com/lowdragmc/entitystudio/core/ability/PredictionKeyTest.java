@@ -1,17 +1,16 @@
 package com.lowdragmc.entitystudio.core.ability;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /** {@link PredictionKey} and {@link PredictionKeyDelegates}: Unreal's rules, in the order a client meets them. */
 class PredictionKeyTest {
@@ -24,7 +23,9 @@ class PredictionKeyTest {
 
     @Test
     void aClientMakesKeysAndTheAuthorityDoesNot() {
-        assertSame(PredictionKey.NONE, PredictionKey.createNewPredictionKey(true),
+        assertSame(
+                PredictionKey.NONE,
+                PredictionKey.createNewPredictionKey(true),
                 "the authority never makes a prediction key");
         PredictionKey key = PredictionKey.createNewPredictionKey(false);
         assertTrue(key.isValidKey());
@@ -89,7 +90,8 @@ class PredictionKeyTest {
         List<String> heard = new ArrayList<>();
         PredictionKeyDelegates.newRejectedDelegate(key, () -> heard.add("rejected"));
         PredictionKeyDelegates.broadcastRejectedDelegate(key);
-        assertTrue(PredictionKeyDelegates.isPending(key), "a failed activation's broadcast leaves the key to be settled");
+        assertTrue(
+                PredictionKeyDelegates.isPending(key), "a failed activation's broadcast leaves the key to be settled");
         PredictionKeyDelegates.reject(key);
         PredictionKeyDelegates.reject(key);
         assertEquals(List.of("rejected", "rejected"), heard, "one broadcast, then one settling — not a third");
@@ -117,12 +119,16 @@ class PredictionKeyTest {
         PredictionKeyDelegates.broadcastRejectedDelegate(rejected);
         PredictionKeyDelegates.reject(rejected);
         PredictionKeyDelegates.catchUpTo(caughtUp);
-        assertEquals(List.of("rejected", "rejected", "caught up"), heard,
+        assertEquals(
+                List.of("rejected", "rejected", "caught up"),
+                heard,
                 "the broadcast, the rejection and the acknowledgement each reached the one after the one that threw");
-        assertTrue(com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                "prediction-callback-threw-" + RejectionBreaks.class.getName())
-                && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                "prediction-callback-threw-" + CatchUpBreaks.class.getName()), "and each throw was said");
+        assertTrue(
+                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                                "prediction-callback-threw-" + RejectionBreaks.class.getName())
+                        && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                                "prediction-callback-threw-" + CatchUpBreaks.class.getName()),
+                "and each throw was said");
     }
 
     /** What the callbacks above break with — this file's own, so what is said of them is theirs alone. */

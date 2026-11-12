@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.view;
 
 import com.lowdragmc.entitystudio.gui.editor.prefab.ComponentOverlays;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -16,17 +15,15 @@ import java.util.List;
  */
 public final class OverlayOptions {
 
-    private OverlayOptions() {
-    }
+    private OverlayOptions() {}
 
     /** ⚠️ Built after the overlays have registered: the entries ARE the registry. */
     public static List<PreviewOptionsMenu.Option> options() {
         List<String> kinds = ComponentOverlays.kinds();
         List<PreviewOptionsMenu.Option> options = new ArrayList<>(kinds.size());
         for (String kind : kinds) {
-            options.add(new PreviewOptionsMenu.Option(kind,
-                    () -> ComponentOverlays.shown(kind),
-                    on -> ComponentOverlays.setShown(kind, on)));
+            options.add(new PreviewOptionsMenu.Option(
+                    kind, () -> ComponentOverlays.shown(kind), on -> ComponentOverlays.setShown(kind, on)));
         }
         return options;
     }

@@ -1,8 +1,6 @@
 package com.lowdragmc.entitystudio.core.combo;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -12,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A character's combo graph</b> (doc 57 §11) — every move it has ({@link ComboMove}) and every way from one to the next
@@ -30,6 +29,7 @@ public final class ComboGraph {
     private final List<ComboLink> links = new ArrayList<>();
     /** Each move's {@link #selfLink}, made as asked — an asset is shared by both sides' threads. */
     private final Map<UUID, ComboLink> selfLinks = new ConcurrentHashMap<>();
+
     private float entryX;
     private float entryY;
 

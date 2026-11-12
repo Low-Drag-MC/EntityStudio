@@ -33,15 +33,14 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
 /**
  * The Unreal-style state machine canvas (design decision: option B) — the {@link BoxGraphCanvas} over a state machine's
@@ -56,6 +55,7 @@ import java.util.function.Function;
 public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireModel> {
 
     private final ESAnimGraphView host;
+
     @Nullable
     private AnimStateMachineGraph graph;
     /** True while this canvas is itself handing the inspector a new configurable (see {@link #inspect}). */
@@ -133,8 +133,11 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
             return out;
         }
         for (WireModel wire : model.getWireModels()) {
-            if (wire != null && wire.getFromPort() != null && wire.getToPort() != null
-                    && isBox(wire.getFromPort().getNodeModel()) && isBox(wire.getToPort().getNodeModel())) {
+            if (wire != null
+                    && wire.getFromPort() != null
+                    && wire.getToPort() != null
+                    && isBox(wire.getFromPort().getNodeModel())
+                    && isBox(wire.getToPort().getNodeModel())) {
                 out.add(wire);
             }
         }
@@ -183,28 +186,44 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
     @Override
     protected void showNode(AbstractNodeModel node) {
         IConfigurable named = RenameColorConfigurableHelper.build(node, host);
-        inspect(node instanceof StateNodeModel state ? IConfigurable.create(father -> {
-            named.buildConfigurator(father);
-            father.addConfigurator(stateNotifies(state));
-        }) : named);
+        inspect(
+                node instanceof StateNodeModel state
+                        ? IConfigurable.create(father -> {
+                            named.buildConfigurator(father);
+                            father.addConfigurator(stateNotifies(state));
+                        })
+                        : named);
     }
 
     /** Unreal's state node's Events: StateEntered, StateLeft, StateFullyBlended — a notify name each. */
     private ConfiguratorGroup stateNotifies(StateNodeModel state) {
-        return collapsed("es.state.notifies",
-                stateNotify(state, "es.state.entered_notify", StateNodeModel::enteredNotify,
+        return collapsed(
+                "es.state.notifies",
+                stateNotify(
+                        state,
+                        "es.state.entered_notify",
+                        StateNodeModel::enteredNotify,
                         StateNodeModel::setEnteredNotify),
-                stateNotify(state, "es.state.left_notify", StateNodeModel::leftNotify,
-                        StateNodeModel::setLeftNotify),
-                stateNotify(state, "es.state.fully_blended_notify", StateNodeModel::fullyBlendedNotify,
+                stateNotify(state, "es.state.left_notify", StateNodeModel::leftNotify, StateNodeModel::setLeftNotify),
+                stateNotify(
+                        state,
+                        "es.state.fully_blended_notify",
+                        StateNodeModel::fullyBlendedNotify,
                         StateNodeModel::setFullyBlendedNotify));
     }
 
-    private StringConfigurator stateNotify(StateNodeModel state, String key, Function<StateNodeModel, String> read,
-                                           BiConsumer<StateNodeModel, String> write) {
+    private StringConfigurator stateNotify(
+            StateNodeModel state,
+            String key,
+            Function<StateNodeModel, String> read,
+            BiConsumer<StateNodeModel, String> write) {
         UUID uid = state.getUid();
-        var row = new StringConfigurator(key, () -> read.apply(state),
-                name -> host.dispatchCommand(new SetStateNotifyCommand(uid, write, name)), "", false);
+        var row = new StringConfigurator(
+                key,
+                () -> read.apply(state),
+                name -> host.dispatchCommand(new SetStateNotifyCommand(uid, write, name)),
+                "",
+                false);
         row.textField.setId(key.replace('.', '_'));
         row.setTips(key + ".tips");
         return row;
@@ -292,18 +311,26 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
         String title = stateName(wire.getFromPort()) + " → " + stateName(wire.getToPort());
         return IConfigurable.create(father -> {
             ConfiguratorGroup group = new ConfiguratorGroup(title, false);
-            group.addConfigurator(new NumberConfigurator("es.transition.duration",
-                    () -> result.readFloatOption("duration", 0.2f),
-                    value -> AnimEditorNode.writeOption(resultModel, "duration", value.floatValue()),
-                    0.2f, false).setWheel(0.05f));
-            group.addConfigurator(new BooleanConfigurator("es.transition.has_exit_time",
+            group.addConfigurator(new NumberConfigurator(
+                            "es.transition.duration",
+                            () -> result.readFloatOption("duration", 0.2f),
+                            value -> AnimEditorNode.writeOption(resultModel, "duration", value.floatValue()),
+                            0.2f,
+                            false)
+                    .setWheel(0.05f));
+            group.addConfigurator(new BooleanConfigurator(
+                    "es.transition.has_exit_time",
                     () -> result.readBoolOption("hasExitTime", false),
                     value -> AnimEditorNode.writeOption(resultModel, "hasExitTime", value),
-                    false, false));
-            group.addConfigurator(new NumberConfigurator("es.transition.exit_time",
-                    () -> result.readFloatOption("exitTime", 0.9f),
-                    value -> AnimEditorNode.writeOption(resultModel, "exitTime", value.floatValue()),
-                    0.9f, false).setWheel(0.05f));
+                    false,
+                    false));
+            group.addConfigurator(new NumberConfigurator(
+                            "es.transition.exit_time",
+                            () -> result.readFloatOption("exitTime", 0.9f),
+                            value -> AnimEditorNode.writeOption(resultModel, "exitTime", value.floatValue()),
+                            0.9f,
+                            false)
+                    .setWheel(0.05f));
             // Unreal's BlendMode (AnimStateTransitionNode.h:45-46) — the shape of the crossfade.
             // ⚠️ Before this row existed every transition was linear, including the ones authored
             // expecting Unreal's default, which is HermiteCubic.
@@ -312,17 +339,22 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
             // every entry is drawn as its shape: see BlendOptionSelector.
             // Unreal's CustomBlendCurve slot (AnimStateTransitionNode.h:48-49), held as its text on
             // the Result node (doc 53)
-            HeldCurve blendCurve = HeldCurve.ofText(() -> result.readStringOption("curve", ""),
+            HeldCurve blendCurve = HeldCurve.ofText(
+                    () -> result.readStringOption("curve", ""),
                     text -> AnimEditorNode.writeOption(resultModel, "curve", text));
-            var blendMode = BlendOptionSelector.create("es.transition.blend_mode",
+            var blendMode = BlendOptionSelector.create(
+                    "es.transition.blend_mode",
                     () -> AlphaBlendOption.parse(
                             result.readStringOption("blendMode", AlphaBlendOption.DEFAULT.name()),
                             AlphaBlendOption.DEFAULT),
                     value -> AnimEditorNode.writeOption(resultModel, "blendMode", value.name()),
-                    AlphaBlendOption.DEFAULT, false, EnumAccessor::getEnumDisplayKey, blendCurve,
+                    AlphaBlendOption.DEFAULT,
+                    false,
+                    EnumAccessor::getEnumDisplayKey,
+                    blendCurve,
                     () -> {
-                        var editor = new CurveFieldConfigurator("es.transition.blend_curve",
-                                blendCurve::get, blendCurve::set);
+                        var editor = new CurveFieldConfigurator(
+                                "es.transition.blend_curve", blendCurve::get, blendCurve::set);
                         editor.setId("es_transition_blend_curve");
                         editor.setTips("es.transition.blend_curve.tips");
                         return editor;
@@ -332,56 +364,71 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
             group.addConfigurator(blendMode);
             // Unreal's per-bone transition (AnimNode_StateMachine.h:68). Blank = the ordinary
             // whole-skeleton crossfade, which is what every transition did before this existed.
-            var blendProfile = BlendProfileOptions.selector("es.transition.blend_profile", result,
-                            () -> result.readStringOption("blendProfile", ""),
-                            name -> AnimEditorNode.writeOption(resultModel, "blendProfile", name),
-                            BlendProfileMode.TIME_FACTOR);
+            var blendProfile = BlendProfileOptions.selector(
+                    "es.transition.blend_profile",
+                    result,
+                    () -> result.readStringOption("blendProfile", ""),
+                    name -> AnimEditorNode.writeOption(resultModel, "blendProfile", name),
+                    BlendProfileMode.TIME_FACTOR);
             blendProfile.selector.setId("es_transition_blend_profile");
             group.addConfigurator(blendProfile);
-            group.addConfigurator(new NumberConfigurator("es.transition.priority",
-                    () -> result.readIntOption("priority", 0),
-                    value -> AnimEditorNode.writeOption(resultModel, "priority", value.intValue()),
-                    0, false).setWheel(1));
+            group.addConfigurator(new NumberConfigurator(
+                            "es.transition.priority",
+                            () -> result.readIntOption("priority", 0),
+                            value -> AnimEditorNode.writeOption(resultModel, "priority", value.intValue()),
+                            0,
+                            false)
+                    .setWheel(1));
             // when this transition may fire at all
             // Unreal's bDisabled (AnimStateTransitionNode.h:103-104): not compiled at all
-            var disabled = new BooleanConfigurator("es.transition.disabled",
+            var disabled = new BooleanConfigurator(
+                    "es.transition.disabled",
                     () -> result.readBoolOption("disabled", false),
                     value -> AnimEditorNode.writeOption(resultModel, "disabled", value),
-                    false, false);
+                    false,
+                    false);
             disabled.toggle.setId("es_transition_disabled");
             disabled.setTips("es.transition.disabled.tips");
             // Unreal's MinTimeBeforeReentry (AnimStateTransitionNode.h:73-74): negative = off
-            var reentry = new NumberConfigurator("es.transition.min_time_before_reentry",
-                    () -> result.readFloatOption("minTimeBeforeReentry", -1f),
-                    value -> AnimEditorNode.writeOption(resultModel, "minTimeBeforeReentry",
-                            value.floatValue()),
-                    -1f, false).setWheel(0.05f);
+            var reentry = new NumberConfigurator(
+                            "es.transition.min_time_before_reentry",
+                            () -> result.readFloatOption("minTimeBeforeReentry", -1f),
+                            value ->
+                                    AnimEditorNode.writeOption(resultModel, "minTimeBeforeReentry", value.floatValue()),
+                            -1f,
+                            false)
+                    .setWheel(0.05f);
             reentry.textField.setId("es_transition_min_time_before_reentry");
             reentry.setTips("es.transition.min_time_before_reentry.tips");
             group.addConfigurator(collapsed("es.transition.rules", disabled, reentry));
             // Unreal's TransitionStart / TransitionEnd / TransitionInterrupt
             // (AnimStateTransitionNode.h:81-92): a notify name, delivered to the Event Graph's
             // On Anim Notify exactly as a clip's named notify
-            var startNotify = new StringConfigurator("es.transition.start_notify",
+            var startNotify = new StringConfigurator(
+                    "es.transition.start_notify",
                     () -> result.readStringOption("startNotify", ""),
                     value -> AnimEditorNode.writeOption(resultModel, "startNotify", value),
-                    "", false);
+                    "",
+                    false);
             startNotify.textField.setId("es_transition_start_notify");
             startNotify.setTips("es.transition.start_notify.tips");
-            var endNotify = new StringConfigurator("es.transition.end_notify",
+            var endNotify = new StringConfigurator(
+                    "es.transition.end_notify",
                     () -> result.readStringOption("endNotify", ""),
                     value -> AnimEditorNode.writeOption(resultModel, "endNotify", value),
-                    "", false);
+                    "",
+                    false);
             endNotify.textField.setId("es_transition_end_notify");
             endNotify.setTips("es.transition.end_notify.tips");
-            var interruptNotify = new StringConfigurator("es.transition.interrupt_notify",
+            var interruptNotify = new StringConfigurator(
+                    "es.transition.interrupt_notify",
                     () -> result.readStringOption("interruptNotify", ""),
                     value -> AnimEditorNode.writeOption(resultModel, "interruptNotify", value),
-                    "", false);
+                    "",
+                    false);
             interruptNotify.textField.setId("es_transition_interrupt_notify");
             interruptNotify.setTips("es.transition.interrupt_notify.tips");
-            group.addConfigurator(collapsed("es.transition.notifies", startNotify, endNotify,
-                    interruptNotify));
+            group.addConfigurator(collapsed("es.transition.notifies", startNotify, endNotify, interruptNotify));
             father.addConfigurator(group);
         });
     }
@@ -393,8 +440,8 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
      * pane usable, since it is a corner overlay rather than a full-height details panel. The
      * header's id is the group's, so a test can click it open.
      */
-    private static ConfiguratorGroup collapsed(String nameKey,
-                                               com.lowdragmc.lowdraglib2.configurator.ui.Configurator... rows) {
+    private static ConfiguratorGroup collapsed(
+            String nameKey, com.lowdragmc.lowdraglib2.configurator.ui.Configurator... rows) {
         ConfiguratorGroup group = new ConfiguratorGroup(nameKey, true);
         // ⚠️ the "_group" suffix, not the bare key: the row inside a one-row group is named after
         // the same thing, and two elements answering one selector is a query that picks either
@@ -406,7 +453,8 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
     @Nullable
     private static NodeModel findRuleResult(GraphModel rule) {
         for (AbstractNodeModel node : rule.getNodeModels()) {
-            if (node instanceof NodeModel nodeModel && node instanceof ICustomNodeModel custom
+            if (node instanceof NodeModel nodeModel
+                    && node instanceof ICustomNodeModel custom
                     && custom.getNode() instanceof RuleResultEditorNode) {
                 return nodeModel;
             }
@@ -462,8 +510,9 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
         // read-only still looks at a rule; it only offers nothing that would change one
         menu.leaf("es.menu.edit_rule", () -> host.diveIntoRule(target));
         if (!isReadOnly()) {
-            menu.leaf("es.menu.delete_transition", () ->
-                    host.dispatchCommand(new GraphCommands.DeleteElementsCommand(List.of(target))));
+            menu.leaf(
+                    "es.menu.delete_transition",
+                    () -> host.dispatchCommand(new GraphCommands.DeleteElementsCommand(List.of(target))));
         }
     }
 
@@ -478,16 +527,19 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
     @Override
     protected void fillNodeMenu(TreeBuilder.Menu menu, AbstractNodeModel node) {
         if (isReadOnly()) {
-            return;   // rename and delete, both of which a read-only graph refuses
+            return; // rename and delete, both of which a read-only graph refuses
         }
         menu.leaf("es.menu.rename_state", () -> renameState(node));
-        menu.leaf("es.menu.delete_state", () ->
-                host.dispatchCommand(new GraphCommands.DeleteElementsCommand(List.of(node))));
+        menu.leaf(
+                "es.menu.delete_state",
+                () -> host.dispatchCommand(new GraphCommands.DeleteElementsCommand(List.of(node))));
     }
 
     private void renameState(AbstractNodeModel node) {
         String current = node.getTitle() == null ? "State" : node.getTitle().getString();
-        Dialog.stringEditorDialog("es.menu.rename_state", current,
+        Dialog.stringEditorDialog(
+                        "es.menu.rename_state",
+                        current,
                         name -> name != null && !name.isBlank(),
                         name -> host.dispatchCommand(
                                 new ElementRenameColorCommands.RenameElementCommand(node, name.trim())))
@@ -510,7 +562,9 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
         if (model == null || ref == null) {
             return false;
         }
-        AnimAssetNodes.createStateForAsset(model, ref,
+        AnimAssetNodes.createStateForAsset(
+                model,
+                ref,
                 new Vector2f(world.x - BoxElement.STATE_W / 2, world.y - BoxElement.STATE_H / 2),
                 blendSpace);
         return true;

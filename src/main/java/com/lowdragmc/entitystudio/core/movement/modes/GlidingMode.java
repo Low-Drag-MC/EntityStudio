@@ -2,27 +2,26 @@ package com.lowdragmc.entitystudio.core.movement.modes;
 
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
-import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.CommonBlackboard;
-import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
+import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.MovementUtils;
-import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.transitions.LeaveGlideTransition;
-import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
-import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
+import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
+import com.lowdragmc.entitystudio.core.movement.transitions.LeaveGlideTransition;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-
 import java.util.List;
 
 /**
@@ -84,13 +83,16 @@ public class GlidingMode implements MovementMode {
 
     /** Vanilla's per-tick horizontal drag, 0.99, as a per-second rate. */
     @Configurable(name = "es.movement.glide_drag", tips = "es.movement.glide_drag.tips")
-    @ConfigNumber(range = {0, 20}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 20},
+            wheel = 0.05)
     protected float drag = 0.2f;
 
     /** Vanilla's per-tick vertical drag, 0.98, as a per-second rate. */
-    @Configurable(name = "es.movement.glide_vertical_drag",
-            tips = "es.movement.glide_vertical_drag.tips")
-    @ConfigNumber(range = {0, 20}, wheel = 0.05)
+    @Configurable(name = "es.movement.glide_vertical_drag", tips = "es.movement.glide_vertical_drag.tips")
+    @ConfigNumber(
+            range = {0, 20},
+            wheel = 0.05)
     protected float verticalDrag = 0.4f;
 
     /**
@@ -98,20 +100,24 @@ public class GlidingMode implements MovementMode {
      *
      * <p>The dive-accelerates term. Zero makes a glide a controlled fall and nothing more.
      */
-    @Configurable(name = "es.movement.glide_dive_conversion",
-            tips = "es.movement.glide_dive_conversion.tips")
-    @ConfigNumber(range = {0, 1}, wheel = 0.01)
+    @Configurable(name = "es.movement.glide_dive_conversion", tips = "es.movement.glide_dive_conversion.tips")
+    @ConfigNumber(
+            range = {0, 1},
+            wheel = 0.01)
     protected float diveConversion = 0.1f;
 
     /** How much speed a climb costs. Vanilla's 0.04 per tick, with 3.2× of it going upward. */
-    @Configurable(name = "es.movement.glide_climb_conversion",
-            tips = "es.movement.glide_climb_conversion.tips")
-    @ConfigNumber(range = {0, 1}, wheel = 0.005)
+    @Configurable(name = "es.movement.glide_climb_conversion", tips = "es.movement.glide_climb_conversion.tips")
+    @ConfigNumber(
+            range = {0, 1},
+            wheel = 0.005)
     protected float climbConversion = 0.04f;
 
     /** How fast the velocity swings toward where the body is looking. Vanilla's 0.1 per tick. */
     @Configurable(name = "es.movement.glide_steering", tips = "es.movement.glide_steering.tips")
-    @ConfigNumber(range = {0, 1}, wheel = 0.01)
+    @ConfigNumber(
+            range = {0, 1},
+            wheel = 0.01)
     protected float steering = 0.1f;
 
     /** It stands on floors and counts jumps — see {@link CharacterMoveBlock}. */
@@ -149,8 +155,8 @@ public class GlidingMode implements MovementMode {
      * a glide is a fall held in check.
      */
     @Configurable(name = "es.movement.mode.gameplay_tags", tips = "es.movement.mode.gameplay_tags.tips")
-    public GameplayTagContainer gameplayTags = new GameplayTagContainer(List.of(
-            MoverTags.IS_IN_AIR, MoverTags.IS_GLIDING, MoverTags.SKIP_VERTICAL_ANIM_ROOT_MOTION));
+    public GameplayTagContainer gameplayTags = new GameplayTagContainer(
+            List.of(MoverTags.IS_IN_AIR, MoverTags.IS_GLIDING, MoverTags.SKIP_VERTICAL_ANIM_ROOT_MOTION));
 
     @Override
     public GameplayTagContainer gameplayTags() {
@@ -193,8 +199,7 @@ public class GlidingMode implements MovementMode {
     }
 
     @Override
-    public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove out) {
+    public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
         // Vanilla's arithmetic is written per tick; ours is per second. `ticks` converts every
         // increment, and the two drags below convert the same way — 0.99 retained per tick is
         // 0.2 shed per second.
@@ -211,8 +216,7 @@ public class GlidingMode implements MovementMode {
         float lookFlat = (float) Math.sqrt(lookX * lookX + lookZ * lookZ);
 
         out.velocity.set(state.velocity);
-        float speedFlat = (float) Math.sqrt(
-                out.velocity.x * out.velocity.x + out.velocity.z * out.velocity.z);
+        float speedFlat = (float) Math.sqrt(out.velocity.x * out.velocity.x + out.velocity.z * out.velocity.z);
 
         // How level the wing is, 0..1. Vanilla's min(1, |look| / 0.4) is 1 for any real look vector,
         // so what is left is cos²(pitch): a quarter of gravity while level, all of it in a dive.
@@ -235,7 +239,8 @@ public class GlidingMode implements MovementMode {
             out.velocity.z += (lookZ / lookFlat * speedFlat - out.velocity.z) * steering * ticks;
         }
 
-        out.velocity.mul(Math.max(0f, 1f - drag * input.dt),
+        out.velocity.mul(
+                Math.max(0f, 1f - drag * input.dt),
                 Math.max(0f, 1f - verticalDrag * input.dt),
                 Math.max(0f, 1f - drag * input.dt));
 
@@ -244,19 +249,23 @@ public class GlidingMode implements MovementMode {
         // and the solver's own default already turns it toward where it is going.
         CharacterMovementSettings character = settings.characterMovement();
         if (input.hasLook() && character != null) {
-            out.angularYaw = MovementUtils.turnToward(state.yaw, input.controlYaw,
-                    character.turningRate, input.dt);
-            out.angularPitch = MovementUtils.turnToward(state.pitch, input.controlPitch,
-                    character.turningRate, input.dt);
+            out.angularYaw = MovementUtils.turnToward(state.yaw, input.controlYaw, character.turningRate, input.dt);
+            out.angularPitch =
+                    MovementUtils.turnToward(state.pitch, input.controlPitch, character.turningRate, input.dt);
         }
 
         out.delta.set(out.velocity).mul(input.dt);
     }
 
     @Override
-    public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                         ProposedMove proposed, MoveExecutor executor,
-                         MoveExecutor.SweepResult scratch) {
+    public void simulate(
+            MoveState state,
+            MoveInput input,
+            MoveEnv env,
+            SharedSettings settings,
+            ProposedMove proposed,
+            MoveExecutor executor,
+            MoveExecutor.SweepResult scratch) {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
         // airborne on a wing: no floor, as falling has none
         env.blackboard.invalidate(CommonBlackboard.LAST_FLOOR_RESULT);

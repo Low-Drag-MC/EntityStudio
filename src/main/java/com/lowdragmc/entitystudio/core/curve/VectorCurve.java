@@ -42,8 +42,8 @@ public final class VectorCurve {
         RichCurve.Range rx = x.timeRange();
         RichCurve.Range ry = y.timeRange();
         RichCurve.Range rz = z.timeRange();
-        return new RichCurve.Range(Math.min(rx.min(), Math.min(ry.min(), rz.min())),
-                Math.max(rx.max(), Math.max(ry.max(), rz.max())));
+        return new RichCurve.Range(
+                Math.min(rx.min(), Math.min(ry.min(), rz.min())), Math.max(rx.max(), Math.max(ry.max(), rz.max())));
     }
 
     public void set(VectorCurve other) {
@@ -78,7 +78,8 @@ public final class VectorCurve {
 
     @Override
     public boolean equals(Object o) {
-        return this == o || o instanceof VectorCurve other && x.equals(other.x) && y.equals(other.y) && z.equals(other.z);
+        return this == o
+                || o instanceof VectorCurve other && x.equals(other.x) && y.equals(other.y) && z.equals(other.z);
     }
 
     @Override

@@ -16,5 +16,4 @@ package com.lowdragmc.entitystudio.core.movement;
  *                     body a client drives, that client's request number, the same on the client and
  *                     on the server running its requests; for anything else, the game tick
  */
-public record ModeChangeRecord(String mode, String previousMode, int tick) {
-}
+public record ModeChangeRecord(String mode, String previousMode, int tick) {}

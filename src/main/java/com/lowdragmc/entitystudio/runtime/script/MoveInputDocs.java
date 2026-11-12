@@ -14,16 +14,15 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.utils.LocalizationUtils;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What an author reads about the movement inputs</b> — the list {@code Set Movement Input} picks a block from,
@@ -42,8 +41,7 @@ public final class MoveInputDocs {
     private static final float DIALOG_WIDTH = 260;
     private static final float DIALOG_MAX_HEIGHT = 280;
 
-    private MoveInputDocs() {
-    }
+    private MoveInputDocs() {}
 
     // ---- the block picker ----
 
@@ -66,13 +64,24 @@ public final class MoveInputDocs {
         for (MoverClasses.MoverClass kind : MoverClasses.all()) {
             movers.add(kind.typeId());
         }
-        SelectorConfigurator<String> filter = new SelectorConfigurator<>("es.move_input.picker.mover",
-                () -> mover[0], picked -> mover[0] = picked == null ? ALL_MOVERS : picked, ALL_MOVERS, false,
-                movers, MoveInputDocs::moverText);
+        SelectorConfigurator<String> filter = new SelectorConfigurator<>(
+                "es.move_input.picker.mover",
+                () -> mover[0],
+                picked -> mover[0] = picked == null ? ALL_MOVERS : picked,
+                ALL_MOVERS,
+                false,
+                movers,
+                MoveInputDocs::moverText);
         filter.setId("es_move_input_mover");
-        SearchComponentConfigurator<String> search = new SearchComponentConfigurator<>("es.move_input.picker.input",
-                current, set, "", true, (word, results) -> search(word, mover[0], results),
-                MoveInputDocs::blockText, MoveInputDocs::blockCandidate);
+        SearchComponentConfigurator<String> search = new SearchComponentConfigurator<>(
+                "es.move_input.picker.input",
+                current,
+                set,
+                "",
+                true,
+                (word, results) -> search(word, mover[0], results),
+                MoveInputDocs::blockText,
+                MoveInputDocs::blockCandidate);
         search.setId("es_move_input_block");
         search.setTips("es.move_input.picker.help");
         search.tip.setId("es_move_input_help");
@@ -104,8 +113,8 @@ public final class MoveInputDocs {
     }
 
     private static boolean matches(MoveIntentBlockType<?> type, String needle) {
-        if (type.id().toLowerCase(Locale.ROOT).contains(needle) || text(type.labelKey()).toLowerCase(Locale.ROOT)
-                .contains(needle)) {
+        if (type.id().toLowerCase(Locale.ROOT).contains(needle)
+                || text(type.labelKey()).toLowerCase(Locale.ROOT).contains(needle)) {
             return true;
         }
         for (MoveInputField field : type.fields()) {
@@ -158,8 +167,8 @@ public final class MoveInputDocs {
      *
      * @param fields what is ticked, as {@link MoveInputField#qualifiedIds} writes it
      */
-    public static Configurator fieldChecklist(Supplier<String> block, Supplier<String> fields,
-                                              Consumer<String> setFields) {
+    public static Configurator fieldChecklist(
+            Supplier<String> block, Supplier<String> fields, Consumer<String> setFields) {
         return new FieldChecklist(block, fields, setFields);
     }
 
@@ -167,6 +176,7 @@ public final class MoveInputDocs {
         private final Supplier<String> block;
         private final Supplier<String> fields;
         private final Consumer<String> setFields;
+
         @Nullable
         private String builtFor;
 
@@ -187,10 +197,12 @@ public final class MoveInputDocs {
                 return;
             }
             for (MoveInputField field : type.fields()) {
-                BooleanConfigurator row = new BooleanConfigurator(field.labelKey(),
+                BooleanConfigurator row = new BooleanConfigurator(
+                        field.labelKey(),
                         () -> type.fieldsNamed(fields.get()).contains(field),
                         on -> setFields.accept(toggle(type, fields.get(), field, Boolean.TRUE.equals(on))),
-                        false, true);
+                        false,
+                        true);
                 row.setId("es_move_input_field_" + field.id());
                 row.setTips(fieldTips(field));
                 addConfigurator(row);
@@ -230,10 +242,12 @@ public final class MoveInputDocs {
                 if (!field.lockable()) {
                     continue;
                 }
-                BooleanConfigurator row = new BooleanConfigurator(field.labelKey(),
+                BooleanConfigurator row = new BooleanConfigurator(
+                        field.labelKey(),
                         () -> lockedIn(fields.get()).contains(field),
                         on -> setFields.accept(toggleLocked(fields.get(), field, Boolean.TRUE.equals(on))),
-                        false, true);
+                        false,
+                        true);
                 row.setId("es_input_lock_field_" + type.id().replace(':', '_') + "_" + field.id());
                 row.setTips(fieldTips(field));
                 into.addConfigurator(row);
@@ -261,7 +275,8 @@ public final class MoveInputDocs {
         if (on) {
             picked.add(field);
         }
-        picked.sort((a, b) -> a.block() == b.block() ? Integer.compare(a.index(), b.index())
+        picked.sort((a, b) -> a.block() == b.block()
+                ? Integer.compare(a.index(), b.index())
                 : a.block().id().compareTo(b.block().id()));
         return MoveInputField.qualifiedIds(picked);
     }
@@ -281,8 +296,13 @@ public final class MoveInputDocs {
 
     /** The block's description in a window of its own, over the editor. */
     public static Dialog show(MoveIntentBlockType<?> type, UIElement from) {
-        return DeclarationDocs.show(type.labelKey(), "es_move_input_description", DIALOG_WIDTH, DIALOG_MAX_HEIGHT,
-                ui -> write(type, type.fields(), ui), from);
+        return DeclarationDocs.show(
+                type.labelKey(),
+                "es_move_input_description",
+                DIALOG_WIDTH,
+                DIALOG_MAX_HEIGHT,
+                ui -> write(type, type.fields(), ui),
+                from);
     }
 
     /**
@@ -316,8 +336,11 @@ public final class MoveInputDocs {
     /** One field in a line: its meaning, then how it combines. */
     private static Component fieldLine(MoveInputField field) {
         Component meaning = LocalizationUtils.exist(field.descriptionKey())
-                ? Component.translatable(field.descriptionKey()) : Component.empty();
-        return Component.empty().append(meaning).append(" ")
+                ? Component.translatable(field.descriptionKey())
+                : Component.empty();
+        return Component.empty()
+                .append(meaning)
+                .append(" ")
                 .append(Component.translatable(mergeKey(field.merge())).withStyle(ChatFormatting.GRAY));
     }
 
@@ -338,9 +361,12 @@ public final class MoveInputDocs {
     /** "Read by: Character Movement" — or that nothing registered here reads it. */
     private static net.minecraft.network.chat.MutableComponent readByLine(MoveIntentBlockType<?> type) {
         List<String> readers = readersOf(type);
-        return readers.isEmpty() ? Component.translatable("es.move_input.doc.nobody")
-                : Component.translatable("es.move_input.doc.read_by_line",
-                String.join(", ", readers.stream().map(MoveInputDocs::text).toList()));
+        return readers.isEmpty()
+                ? Component.translatable("es.move_input.doc.nobody")
+                : Component.translatable(
+                        "es.move_input.doc.read_by_line",
+                        String.join(
+                                ", ", readers.stream().map(MoveInputDocs::text).toList()));
     }
 
     /** The label keys of the kinds of mover that read {@code type}. */

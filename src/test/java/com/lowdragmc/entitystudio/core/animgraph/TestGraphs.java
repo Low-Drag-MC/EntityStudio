@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
@@ -9,14 +11,13 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -24,13 +25,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 /** Shared fixtures for animgraph tests: a tiny skeleton, hand-built clips and an IR builder. */
 public final class TestGraphs {
 
-    private TestGraphs() {
-    }
+    private TestGraphs() {}
 
     /** root → spine → arm, identity bind pose. */
     public static Skeleton skeleton3() {
@@ -39,14 +37,15 @@ public final class TestGraphs {
     }
 
     static Track linearXTrack(String joint, float from, float to, float duration) {
-        return new Track(joint, TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0, duration}, new float[]{from, 0, 0, to, 0, 0});
+        return new Track(joint, TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0, duration}, new float[] {
+            from, 0, 0, to, 0, 0
+        });
     }
 
     /** Linear translation-x curve on one joint over the whole clip. */
     static Clip linearX(String name, String joint, float from, float to, float duration, boolean loop) {
-        return new Clip(name, duration, loop, new Track[]{linearXTrack(joint, from, to, duration)},
-                Clip.NO_NOTIFIES, null);
+        return new Clip(
+                name, duration, loop, new Track[] {linearXTrack(joint, from, to, duration)}, Clip.NO_NOTIFIES, null);
     }
 
     /** Constant translation-x on one joint. */
@@ -55,7 +54,7 @@ public final class TestGraphs {
     }
 
     static Clip withNotifies(String name, String joint, float duration, boolean loop, NotifyEvent... notifies) {
-        return new Clip(name, duration, loop, new Track[]{linearXTrack(joint, 0, 10, duration)}, notifies, null);
+        return new Clip(name, duration, loop, new Track[] {linearXTrack(joint, 0, 10, duration)}, notifies, null);
     }
 
     public static ClipResolver resolver(Clip... clips) {
@@ -117,8 +116,7 @@ public final class TestGraphs {
             wires.add(new IRWire(from.id(), fromPort, to.id(), toPort));
         }
 
-        void wire(IRNode from, String fromPort, IRNode to, String toPort, Map<String, Object> attrs,
-                  String nestedKey) {
+        void wire(IRNode from, String fromPort, IRNode to, String toPort, Map<String, Object> attrs, String nestedKey) {
             wires.add(new IRWire(from.id(), fromPort, to.id(), toPort, attrs, nestedKey));
         }
 
@@ -152,8 +150,15 @@ public final class TestGraphs {
         }
 
         IRGraph build() {
-            return new IRGraph(IRGraph.CURRENT_VERSION, type, nodes, wires, vars, nested,
-                    com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.DEFAULT, layers);
+            return new IRGraph(
+                    IRGraph.CURRENT_VERSION,
+                    type,
+                    nodes,
+                    wires,
+                    vars,
+                    nested,
+                    com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.DEFAULT,
+                    layers);
         }
     }
 }

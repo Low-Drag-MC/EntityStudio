@@ -9,12 +9,6 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -24,6 +18,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A mesh tile's picture, loaded in the background and drawn a few at a time</b> — so opening a panel of seventy
@@ -54,7 +53,8 @@ public final class MeshThumbnails {
     private static final int MAX_PICTURES = 96;
 
     private static final ExecutorService READERS = Executors.newFixedThreadPool(
-            Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 1)), new java.util.concurrent.ThreadFactory() {
+            Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 1)),
+            new java.util.concurrent.ThreadFactory() {
                 private final AtomicInteger count = new AtomicInteger();
 
                 @Override
@@ -83,10 +83,10 @@ public final class MeshThumbnails {
     /** The client level the pictures were drawn while, so a new one — another world, another server — starts over. */
     @Nullable
     private static Object drawnIn;
+
     private static long spentThisFrame;
 
-    private MeshThumbnails() {
-    }
+    private MeshThumbnails() {}
 
     /** A new frame: the budget starts again. Called before the frame is drawn. */
     public static void onFrame() {
@@ -105,16 +105,20 @@ public final class MeshThumbnails {
      * The picture for the mesh at {@code path}: {@code decode} turns the file's data into the mesh, {@code frame} points
      * the camera at it, {@code draw} draws it. {@link Thumbnail#release} it with the tile.
      */
-    public static Thumbnail of(IResourceProvider<Mesh> provider, IResourcePath path,
-                               Function<CompoundTag, Mesh> decode,
-                               BiConsumer<FBOWorldSceneRenderer, Mesh> frame, Consumer<Mesh> draw) {
+    public static Thumbnail of(
+            IResourceProvider<Mesh> provider,
+            IResourcePath path,
+            Function<CompoundTag, Mesh> decode,
+            BiConsumer<FBOWorldSceneRenderer, Mesh> frame,
+            Consumer<Mesh> draw) {
         return new Thumbnail(provider, path, decode, frame, draw);
     }
 
     /** A picture's identity: the mesh's path, and for a file its last change, so an edited mesh is drawn again. */
     private record Key(IResourcePath path, long modified, long length) {
         static Key of(IResourcePath path) {
-            return path instanceof FilePath file ? new Key(path, file.file.lastModified(), file.file.length())
+            return path instanceof FilePath file
+                    ? new Key(path, file.file.lastModified(), file.file.length())
                     : new Key(path, 0L, 0L);
         }
     }
@@ -148,17 +152,25 @@ public final class MeshThumbnails {
         private final Function<CompoundTag, Mesh> decode;
         private final BiConsumer<FBOWorldSceneRenderer, Mesh> frame;
         private final Consumer<Mesh> draw;
+
         @Nullable
         private CompletableFuture<Read> loading;
+
         @Nullable
         private Picture picture;
+
         private volatile boolean released;
         /** When it was last drawn — what a queued read asks before it reads. */
         private volatile long lastDrawn;
+
         private boolean failed;
 
-        private Thumbnail(IResourceProvider<Mesh> provider, IResourcePath path, Function<CompoundTag, Mesh> decode,
-                          BiConsumer<FBOWorldSceneRenderer, Mesh> frame, Consumer<Mesh> draw) {
+        private Thumbnail(
+                IResourceProvider<Mesh> provider,
+                IResourcePath path,
+                Function<CompoundTag, Mesh> decode,
+                BiConsumer<FBOWorldSceneRenderer, Mesh> frame,
+                Consumer<Mesh> draw) {
             this.provider = provider;
             this.path = path;
             this.key = Key.of(path);
@@ -168,11 +180,18 @@ public final class MeshThumbnails {
         }
 
         @Override
-        public void draw(GuiGraphics graphics, float mouseX, float mouseY, float x, float y, float width, float height,
-                         float partialTicks) {
+        public void draw(
+                GuiGraphics graphics,
+                float mouseX,
+                float mouseY,
+                float x,
+                float y,
+                float width,
+                float height,
+                float partialTicks) {
             lastDrawn = System.nanoTime();
             if (picture != null && picture.released) {
-                picture = null;   // let go of by the cache: drawn again when there is room
+                picture = null; // let go of by the cache: drawn again when there is room
             }
             if (picture == null && !failed && !released) {
                 picture = PICTURES.get(key);
@@ -180,10 +199,10 @@ public final class MeshThumbnails {
                     prepare();
                 }
             } else if (picture != null) {
-                PICTURES.get(key);   // shown: the last the cache lets go of
+                PICTURES.get(key); // shown: the last the cache lets go of
             }
-            (picture == null ? Icons.MESH : picture.texture).draw(graphics, mouseX, mouseY, x, y, width, height,
-                    partialTicks);
+            (picture == null ? Icons.MESH : picture.texture)
+                    .draw(graphics, mouseX, mouseY, x, y, width, height, partialTicks);
         }
 
         /** Starts the read the first time it is drawn, and draws the picture once it is in and the frame has room. */
@@ -197,7 +216,7 @@ public final class MeshThumbnails {
             Read read = loading.getNow(Read.SKIPPED);
             loading = null;
             if (read.skipped()) {
-                return;   // asked again by the next draw
+                return; // asked again by the next draw
             }
             if (read.mesh() == null) {
                 failed = true;
@@ -213,7 +232,7 @@ public final class MeshThumbnails {
             renderer.setAfterWorldRender(scene -> draw.accept(read.mesh()));
             // into its target once, now, so it is counted against this frame; from then on the tile only shows it
             renderer.drawScene(0, 0, RESOLUTION, RESOLUTION, 0, 0);
-            renderer.setAfterWorldRender(scene -> { });
+            renderer.setAfterWorldRender(scene -> {});
             picture = new Picture(renderer);
             PICTURES.put(key, picture);
             spentThisFrame += System.nanoTime() - began;
@@ -229,22 +248,28 @@ public final class MeshThumbnails {
                 return CompletableFuture.completedFuture(new Read(provider.getResource(path), false));
             }
             String type = provider.getResourceInstance().resource.getName();
-            return CompletableFuture.supplyAsync(() -> {
-                if (gone()) {
-                    return Read.SKIPPED;
-                }
-                try {
-                    // the library's own wrapper: {type, data}, the type checked as the provider checks it
-                    CompoundTag nbt = NbtIo.read(file.file.toPath());
-                    Mesh mesh = nbt != null && type.equals(nbt.getString("type")) && nbt.get("data") instanceof CompoundTag data
-                            ? decode.apply(data) : null;
-                    // scrolled away while it was read: not kept for a draw that may never come
-                    return gone() ? Read.SKIPPED : new Read(mesh, false);
-                } catch (Exception e) {
-                    EntityStudio.LOGGER.warn("could not read the mesh at {} for its tile", path.getPathWithType(), e);
-                    return new Read(null, false);
-                }
-            }, READERS);
+            return CompletableFuture.supplyAsync(
+                    () -> {
+                        if (gone()) {
+                            return Read.SKIPPED;
+                        }
+                        try {
+                            // the library's own wrapper: {type, data}, the type checked as the provider checks it
+                            CompoundTag nbt = NbtIo.read(file.file.toPath());
+                            Mesh mesh = nbt != null
+                                            && type.equals(nbt.getString("type"))
+                                            && nbt.get("data") instanceof CompoundTag data
+                                    ? decode.apply(data)
+                                    : null;
+                            // scrolled away while it was read: not kept for a draw that may never come
+                            return gone() ? Read.SKIPPED : new Read(mesh, false);
+                        } catch (Exception e) {
+                            EntityStudio.LOGGER.warn(
+                                    "could not read the mesh at {} for its tile", path.getPathWithType(), e);
+                            return new Read(null, false);
+                        }
+                    },
+                    READERS);
         }
 
         /** Released with its tile, or not drawn for a while. */

@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.core.material;
 
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The registry of {@link MaterialType}s — every kind of material a slot can reference (design doc 48
@@ -21,11 +20,10 @@ public final class MaterialTypes {
     private static final List<MaterialType<?>> ORDERED = new CopyOnWriteArrayList<>();
 
     /** A shader with the parameters and render state it overrides — {@link MaterialData}. */
-    public static final MaterialType<MaterialData> SHADER = register(MaterialType.of("es:shader", MaterialData.class,
-            MaterialDataCodec::read, MaterialDataCodec::write));
+    public static final MaterialType<MaterialData> SHADER = register(
+            MaterialType.of("es:shader", MaterialData.class, MaterialDataCodec::read, MaterialDataCodec::write));
 
-    private MaterialTypes() {
-    }
+    private MaterialTypes() {}
 
     /**
      * Registers a kind. Registering the same one again is a no-op, so a type's own static initialiser and

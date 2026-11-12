@@ -12,8 +12,7 @@ import org.joml.Matrix4f;
 
 /** NBT codec for {@link Mesh} — the payload of an .esmesh asset (03 §4). */
 public final class MeshCodec {
-    private MeshCodec() {
-    }
+    private MeshCodec() {}
 
     public static CompoundTag write(Mesh mesh) {
         CompoundTag tag = new CompoundTag();
@@ -24,7 +23,7 @@ public final class MeshCodec {
         float[] matrix = new float[16];
         for (int i = 0; i < mesh.skinJointCount(); i++) {
             skinJoints.add(StringTag.valueOf(mesh.skinJointName(i)));
-            mesh.inverseBind(i).get(matrix);   // column-major
+            mesh.inverseBind(i).get(matrix); // column-major
             System.arraycopy(matrix, 0, invBind, i * 16, 16);
         }
         tag.put("skinJoints", skinJoints);
@@ -91,18 +90,20 @@ public final class MeshCodec {
             MorphTarget[] targets = new MorphTarget[targetsTag.size()];
             for (int m = 0; m < targets.length; m++) {
                 CompoundTag targetTag = targetsTag.getCompound(m);
-                targets[m] = new MorphTarget(targetTag.getString("name"),
+                targets[m] = new MorphTarget(
+                        targetTag.getString("name"),
                         targetTag.getIntArray("vertices"),
                         FloatPacking.unpack(targetTag.getIntArray("pos")),
-                        targetTag.contains("normal")
-                                ? FloatPacking.unpack(targetTag.getIntArray("normal")) : null);
+                        targetTag.contains("normal") ? FloatPacking.unpack(targetTag.getIntArray("normal")) : null);
             }
             submeshes[i] = new SubMesh(
                     subTag.getInt("material"),
                     FloatPacking.unpack(subTag.getIntArray("pos")),
                     FloatPacking.unpack(subTag.getIntArray("normal")),
                     FloatPacking.unpack(subTag.getIntArray("uv0")),
-                    colors, joints, weights,
+                    colors,
+                    joints,
+                    weights,
                     subTag.getIntArray("indices"),
                     targets);
         }

@@ -2,6 +2,10 @@ package com.lowdragmc.entitystudio.runtime.targeting;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
@@ -9,11 +13,6 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Consumer;
 
 /**
  * <b>Finding targets</b> — Unreal's {@code UTargetingSubsystem} ({@code TargetingSubsystem.cpp}), the
@@ -78,8 +77,7 @@ public final class Targeting {
     private static final Side SERVER = new Side();
     private static final Side CLIENT = new Side();
 
-    private Targeting() {
-    }
+    private Targeting() {}
 
     /**
      * <b>Runs a preset now</b> — Unreal's {@code ExecuteTargetingRequestWithHandle}. The answer is the finished
@@ -94,8 +92,10 @@ public final class Targeting {
      * The same, starting from {@code initialTargets} — Unreal's {@code PerformFilteringRequest}: a preset of
      * filters and sorts run over bodies found some other way.
      */
-    public static TargetingRequest execute(@Nullable TargetingPreset preset, TargetingSourceContext context,
-                                           List<net.minecraft.world.entity.Entity> initialTargets) {
+    public static TargetingRequest execute(
+            @Nullable TargetingPreset preset,
+            TargetingSourceContext context,
+            List<net.minecraft.world.entity.Entity> initialTargets) {
         TargetingRequest request = make(preset, context, initialTargets, null);
         if (preset != null) {
             for (TargetingTask task : preset.tasks()) {
@@ -110,9 +110,11 @@ public final class Targeting {
      * <b>Queues a preset</b> — Unreal's {@code StartAsyncTargetingRequestWithHandle}; {@code onComplete} is
      * called from the server tick that finishes it, with the finished request.
      */
-    public static TargetingRequest startAsync(@Nullable TargetingPreset preset, TargetingSourceContext context,
-                                              List<net.minecraft.world.entity.Entity> initialTargets,
-                                              @Nullable Consumer<TargetingRequest> onComplete) {
+    public static TargetingRequest startAsync(
+            @Nullable TargetingPreset preset,
+            TargetingSourceContext context,
+            List<net.minecraft.world.entity.Entity> initialTargets,
+            @Nullable Consumer<TargetingRequest> onComplete) {
         TargetingRequest request = make(preset, context, initialTargets, onComplete);
         request.async = true;
         // ⚠️ Unreal defers a start made during its own tick to after it, so the queue is not edited while
@@ -141,7 +143,7 @@ public final class Targeting {
         request.removed = true;
         Side side = sideOf(request);
         if (side.ticking) {
-            return true;   // the tick drops it
+            return true; // the tick drops it
         }
         return side.queue.remove(request) | side.pending.remove(request);
     }
@@ -151,15 +153,19 @@ public final class Targeting {
         return SERVER.queue.size() + SERVER.pending.size() + CLIENT.queue.size() + CLIENT.pending.size();
     }
 
-    private static TargetingRequest make(@Nullable TargetingPreset preset, TargetingSourceContext context,
-                                         List<net.minecraft.world.entity.Entity> initialTargets,
-                                         @Nullable Consumer<TargetingRequest> onComplete) {
+    private static TargetingRequest make(
+            @Nullable TargetingPreset preset,
+            TargetingSourceContext context,
+            List<net.minecraft.world.entity.Entity> initialTargets,
+            @Nullable Consumer<TargetingRequest> onComplete) {
         if (preset == null) {
             WarnOnce.warn("targeting-no-preset", "[es] a targeting request was made with no preset — it finds nothing");
         }
         if (context.level() == null) {
-            WarnOnce.warn("targeting-no-level", "[es] a targeting request has neither a source actor nor an "
-                    + "instigator, so there is no level to search — it finds nothing");
+            WarnOnce.warn(
+                    "targeting-no-level",
+                    "[es] a targeting request has neither a source actor nor an "
+                            + "instigator, so there is no level to search — it finds nothing");
         }
         TargetingRequest request = new TargetingRequest(NEXT_HANDLE.incrementAndGet(), preset, context, onComplete);
         seed(request, initialTargets);
@@ -174,7 +180,8 @@ public final class Targeting {
         var from = request.context().location();
         for (var actor : initialTargets) {
             if (actor != null) {
-                request.add(com.lowdragmc.entitystudio.runtime.collision.HitResult.found(actor, null, from, null, false));
+                request.add(
+                        com.lowdragmc.entitystudio.runtime.collision.HitResult.found(actor, null, from, null, false));
             }
         }
     }
@@ -245,7 +252,7 @@ public final class Targeting {
                 if (useTimeSlicing) {
                     budget -= System.nanoTime() - started;
                     if (budget <= 0) {
-                        break;   // the rest wait for the next tick, in the same order
+                        break; // the rest wait for the next tick, in the same order
                     }
                 }
             }
@@ -274,7 +281,8 @@ public final class Targeting {
 
     /** Runs a request's tasks from where it got to, within {@code budget}; at least one task a tick. */
     private static void step(TargetingRequest request, long budget) {
-        List<TargetingTask> tasks = request.preset() == null ? List.of() : request.preset().tasks();
+        List<TargetingTask> tasks =
+                request.preset() == null ? List.of() : request.preset().tasks();
         long started = System.nanoTime();
         while (request.taskIndex < tasks.size()) {
             run(tasks.get(request.taskIndex++), request);

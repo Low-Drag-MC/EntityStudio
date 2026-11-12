@@ -113,16 +113,14 @@ public abstract class ClipTrackEditor {
             l.height(ClipTimelineContext.ROW_HEIGHT);
         });
         lane.setOverflowVisible(false);
-        lane.style(style -> style
-                .backgroundTexture((graphics, mx, my, x, y, w, h, partialTick) -> {
+        lane.style(style -> style.backgroundTexture((graphics, mx, my, x, y, w, h, partialTick) -> {
                     DrawerHelper.drawSolidRect(graphics, x, y, w, h, ClipTimelineContext.LANE_BG);
                     if (ctx.isTrackSelected(track)) {
                         DrawerHelper.drawSolidRect(graphics, x, y, w, h, ClipTimelineContext.LANE_SELECTED);
                     }
                     content.draw(graphics, x, y, w, h);
                 })
-                .overlayTexture((graphics, mx, my, x, y, w, h, partialTick) ->
-                        ctx.drawPlayhead(graphics, x, y, w, h)));
+                .overlayTexture((graphics, mx, my, x, y, w, h, partialTick) -> ctx.drawPlayhead(graphics, x, y, w, h)));
         lane.addEventListener(UIEvents.MOUSE_WHEEL, ctx::zoom);
         return lane;
     }
@@ -201,14 +199,13 @@ public abstract class ClipTrackEditor {
      * @param additive keep what was selected (Shift / Ctrl held); otherwise start from nothing
      * @return true when the change needs a rebuild, as {@link #clearSubSelection}
      */
-    public boolean selectInRange(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state,
-                                 float x0, float x1, boolean additive) {
+    public boolean selectInRange(
+            ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state, float x0, float x1, boolean additive) {
         return false;
     }
 
     /** Pushes this row's one selected item into the Details pane; called only when it is the only one anywhere. */
-    public void inspectSubSelection(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-    }
+    public void inspectSubSelection(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {}
 
     /**
      * Whether this row's child elements no longer match the data.
@@ -251,14 +248,12 @@ public abstract class ClipTrackEditor {
     }
 
     /** Entries appended to this row's menu and its lane's right-click-on-empty menu. */
-    public void buildTrackMenu(TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track,
-                               ClipTrackUIState state) {
-    }
+    public void buildTrackMenu(
+            TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {}
 
     /** What the Inspector shows when the row itself is selected. Null leaves the Inspector alone. */
     @Nullable
     public IConfigurable trackConfigurator(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
         return null;
     }
-
 }

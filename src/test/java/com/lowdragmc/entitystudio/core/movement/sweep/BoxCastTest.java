@@ -1,15 +1,14 @@
 package com.lowdragmc.entitystudio.core.movement.sweep;
 
-import com.lowdragmc.entitystudio.core.movement.MovementUtils;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
-import java.util.Random;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import java.util.Random;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>A turned box swept against the blocks</b> (doc 43, R9.4) — where it first touches, which way
@@ -62,7 +61,7 @@ class BoxCastTest {
     @Test
     void touchingIsNotInsideWhicheverWayItMoves() {
         SweepHit hit = new SweepHit();
-        for (double sunk : new double[]{0.0, BoxCast.SKIN * 0.5}) {
+        for (double sunk : new double[] {0.0, BoxCast.SKIN * 0.5}) {
             OrientedBox box = upright().offset(0, -sunk, 0);
             assertFalse(BoxCast.cast(box, 0, 0.4, 0, -5, -1, -5, 5, 0, 5, hit), sunk + ": leaving");
             assertFalse(BoxCast.cast(box, 0.4, 0, 0.1, -5, -1, -5, 5, 0, 5, hit), sunk + ": sliding");
@@ -146,8 +145,8 @@ class BoxCastTest {
         int hits = 0;
         int starts = 0;
         for (int round = 0; round < 4000; round++) {
-            Vector3f up = new Vector3f(random.nextFloat() * 2 - 1, random.nextFloat() * 2 - 1,
-                    random.nextFloat() * 2 - 1);
+            Vector3f up =
+                    new Vector3f(random.nextFloat() * 2 - 1, random.nextFloat() * 2 - 1, random.nextFloat() * 2 - 1);
             if (up.lengthSquared() < 1e-3f) {
                 continue;
             }
@@ -186,12 +185,14 @@ class BoxCastTest {
             }
             hits++;
             assertFalse(hit.startPenetrating, "round " + round);
-            assertTrue(hit.time <= firstOverlap + 1e-9 && hit.time >= firstOverlap - 1.0 / 2000 - 1e-9,
+            assertTrue(
+                    hit.time <= firstOverlap + 1e-9 && hit.time >= firstOverlap - 1.0 / 2000 - 1e-9,
                     "round " + round + ": touched at " + hit.time + ", first overlap sampled at " + firstOverlap);
             // and a hair before the touch they are apart
             double before = Math.max(0, hit.time - 1e-6);
-            assertFalse(overlaps(box, before * dx, before * dy, before * dz, minX, minY, minZ, maxX, maxY,
-                    maxZ), "round " + round + ": apart just before the touch");
+            assertFalse(
+                    overlaps(box, before * dx, before * dy, before * dz, minX, minY, minZ, maxX, maxY, maxZ),
+                    "round " + round + ": apart just before the touch");
             // the normal points from the block toward the box, against the motion
             assertTrue(hit.nx * dx + hit.ny * dy + hit.nz * dz <= 1e-9, "round " + round + ": facing the motion");
         }
@@ -203,20 +204,28 @@ class BoxCastTest {
      * An independent static test: the fifteen axes again, written out without the time machinery,
      * with touching counted as apart.
      */
-    private static boolean overlaps(OrientedBox box, double ox, double oy, double oz,
-                                    double minX, double minY, double minZ,
-                                    double maxX, double maxY, double maxZ) {
+    private static boolean overlaps(
+            OrientedBox box,
+            double ox,
+            double oy,
+            double oz,
+            double minX,
+            double minY,
+            double minZ,
+            double maxX,
+            double maxY,
+            double maxZ) {
         double cx = (minX + maxX) / 2 - (box.x + ox);
         double cy = (minY + maxY) / 2 - (box.y + oy);
         double cz = (minZ + maxZ) / 2 - (box.z + oz);
         double[] h = {(maxX - minX) / 2, (maxY - minY) / 2, (maxZ - minZ) / 2};
         double[][] axes = new double[15][];
         double[] a = box.axes;
-        axes[0] = new double[]{1, 0, 0};
-        axes[1] = new double[]{0, 1, 0};
-        axes[2] = new double[]{0, 0, 1};
+        axes[0] = new double[] {1, 0, 0};
+        axes[1] = new double[] {0, 1, 0};
+        axes[2] = new double[] {0, 0, 1};
         for (int i = 0; i < 3; i++) {
-            axes[3 + i] = new double[]{a[i * 3], a[i * 3 + 1], a[i * 3 + 2]};
+            axes[3 + i] = new double[] {a[i * 3], a[i * 3 + 1], a[i * 3 + 2]};
         }
         int n = 6;
         for (int i = 0; i < 3; i++) {
@@ -226,7 +235,7 @@ class BoxCastTest {
                 double[] c = {f[1] * e[2] - f[2] * e[1], f[2] * e[0] - f[0] * e[2], f[0] * e[1] - f[1] * e[0]};
                 double length = Math.sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]);
                 if (length > 1e-6) {
-                    axes[n++] = new double[]{c[0] / length, c[1] / length, c[2] / length};
+                    axes[n++] = new double[] {c[0] / length, c[1] / length, c[2] / length};
                 }
             }
         }

@@ -10,14 +10,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>Foot Placement drawn on a body in the world, under F3+B</b> — the same picture the blueprint
@@ -47,12 +46,12 @@ public final class FootPlacementOutlines {
 
     /** The gizmo's colours, so one debug view can be learnt and read in both places. */
     public static final int FK = 0xFF5A8CFF;
+
     public static final int PLANTED = 0xFFFF5A5A;
     public static final int REPLANTED = 0xFFFFA040;
     public static final int UNPLANTED = 0xFF6AFF6A;
 
-    private FootPlacementOutlines() {
-    }
+    private FootPlacementOutlines() {}
 
     public static int colourOf(FootPlacementOutline.Part part) {
         return switch (part) {
@@ -64,8 +63,8 @@ public final class FootPlacementOutlines {
     }
 
     /** Every foot placement on every tracked entity of the client's level. */
-    public static void draw(PoseStack poseStack, VertexConsumer buffer, Vec3 camera, Minecraft minecraft,
-                            float partialTicks) {
+    public static void draw(
+            PoseStack poseStack, VertexConsumer buffer, Vec3 camera, Minecraft minecraft, float partialTicks) {
         if (minecraft.level == null) {
             return;
         }
@@ -87,9 +86,14 @@ public final class FootPlacementOutlines {
         }
     }
 
-    private static void drawGraph(Matrix4f pose, VertexConsumer buffer, Vec3 camera, PrefabInstance tree,
-                                  AnimationBlueprintComponent graph, Matrix4f modelToWorld,
-                                  float partialTicks) {
+    private static void drawGraph(
+            Matrix4f pose,
+            VertexConsumer buffer,
+            Vec3 camera,
+            PrefabInstance tree,
+            AnimationBlueprintComponent graph,
+            Matrix4f modelToWorld,
+            float partialTicks) {
         AnimGraphInstance instance = graph.instance();
         if (instance == null) {
             return;
@@ -127,13 +131,13 @@ public final class FootPlacementOutlines {
         }
     }
 
-    private static void segment(VertexConsumer buffer, Matrix4f pose, Vec3 camera, Vector3f from,
-                                Vector3f to, int colour) {
-        ColliderOutlines.segment(buffer, pose,
-                new Vector3f((float) (from.x - camera.x), (float) (from.y - camera.y),
-                        (float) (from.z - camera.z)),
-                new Vector3f((float) (to.x - camera.x), (float) (to.y - camera.y),
-                        (float) (to.z - camera.z)),
+    private static void segment(
+            VertexConsumer buffer, Matrix4f pose, Vec3 camera, Vector3f from, Vector3f to, int colour) {
+        ColliderOutlines.segment(
+                buffer,
+                pose,
+                new Vector3f((float) (from.x - camera.x), (float) (from.y - camera.y), (float) (from.z - camera.z)),
+                new Vector3f((float) (to.x - camera.x), (float) (to.y - camera.y), (float) (to.z - camera.z)),
                 colour);
     }
 }

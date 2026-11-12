@@ -1,87 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
-import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
-import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import com.lowdragmc.entitystudio.core.clip.BlendSpace;
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.material.MaterialData;
-import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
-import com.lowdragmc.entitystudio.core.collision.EsShape;
-import com.lowdragmc.entitystudio.core.montage.Montage;
-import com.lowdragmc.entitystudio.core.montage.MontageBlend;
-import com.lowdragmc.entitystudio.core.montage.MontageSection;
-import com.lowdragmc.entitystudio.core.montage.MontageSegment;
-import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
-import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
-import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraph;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraphModel;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineNodeModel;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.CachedPoseEditorNodes;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ExprEditorNodes;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
-import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
-import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
-import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
-import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
-import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
-import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
-import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
-import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.notify.TagWindowNotify;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
-import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
-import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
-import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
-import com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify;
-import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
-import com.lowdragmc.entitystudio.core.warp.WarpRotationType;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
-import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.math.ClampNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.math.MaxNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.math.MultiplyNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.CANCEL_WINDOW;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.CROUCHING;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DAMAGE_WINDOW;
@@ -102,6 +20,86 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.require;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageBlend;
+import com.lowdragmc.entitystudio.core.montage.MontageSection;
+import com.lowdragmc.entitystudio.core.montage.MontageSegment;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
+import com.lowdragmc.entitystudio.core.warp.WarpRotationType;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraphModel;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineNodeModel;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.CachedPoseEditorNodes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ExprEditorNodes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
+import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
+import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
+import com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify;
+import com.lowdragmc.entitystudio.runtime.notify.TagWindowNotify;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.ClampNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.MaxNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.MultiplyNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
 /**
  * <b>The second example: a character with a sword</b>, authored in code the way {@link CharacterExample}
@@ -162,8 +160,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  */
 public final class SwordCharacterExample {
 
-    private SwordCharacterExample() {
-    }
+    private SwordCharacterExample() {}
 
     // ---- variables the graph runs on, beyond CharacterExample's ----
 
@@ -252,12 +249,14 @@ public final class SwordCharacterExample {
      * of the next one.
      */
     public static final GameplayTag CANCEL_WINDOW = GameplayTag.of("state.cancelable");
+
     public static final String HEAVY_SECTION = "Heavy";
     public static final String FINISHER_SECTION = "Finisher";
     public static final String DODGE_F = "F";
     public static final String DODGE_B = "B";
     /** A damage window opens this long before the blade's fastest moment and lasts this long. */
     static final float HIT_LEAD = 0.1f;
+
     static final float HIT_LENGTH = 0.25f;
     /** The light chain's blend-out — and so the tail of every stage during which nothing can be jumped. */
     static final float LIGHT_BLEND_OUT = 0.2f;
@@ -278,6 +277,7 @@ public final class SwordCharacterExample {
      * thing the Animation Blueprint's Target Skeleton field tells an author to do by hand.
      */
     public static final String UPPER_BODY_PROFILE = "UpperBody";
+
     public static final float UPPER_BODY_BLEND_FACTOR = 0.4f;
     /** The heavy's blend in — long enough that {@value #UPPER_BODY_PROFILE} is visible on it. */
     static final float HEAVY_BLEND_IN = 0.3f;
@@ -291,20 +291,20 @@ public final class SwordCharacterExample {
     static final float QUEUE_GUARD = 0.06f;
 
     /** What {@link #install} produced, and what it could not. */
-    public record Installed(ResourceLocation prefabRef,
-                            String blueprintRef,
-                            String armedSpaceRef,
-                            String skinMaterialRef,
-                            String drawMontageRef,
-                            String sheatheMontageRef,
-                            String lightMontageRef,
-                            @Nullable String heavyMontageRef,
-                            String dodgeMontageRef,
-                            boolean jumpStates,
-                            boolean finisher,
-                            List<String> missingClips,
-                            SwordInputExample.Built input) {
-    }
+    public record Installed(
+            ResourceLocation prefabRef,
+            String blueprintRef,
+            String armedSpaceRef,
+            String skinMaterialRef,
+            String drawMontageRef,
+            String sheatheMontageRef,
+            String lightMontageRef,
+            @Nullable String heavyMontageRef,
+            String dodgeMontageRef,
+            boolean jumpStates,
+            boolean finisher,
+            List<String> missingClips,
+            SwordInputExample.Built input) {}
 
     /**
      * Builds the whole example on {@code sourceName} and writes it into the project.
@@ -320,8 +320,7 @@ public final class SwordCharacterExample {
      *                               clip (a jump, the heavy, the finisher) drops its state or montage
      *                               and is reported in {@link Installed#missingClips}
      */
-    public static Installed install(String sourceName, SwordSet set, String name,
-                                    boolean orientToMovement) {
+    public static Installed install(String sourceName, SwordSet set, String name, boolean orientToMovement) {
         return install(sourceName, set, name, orientToMovement, false);
     }
 
@@ -338,8 +337,8 @@ public final class SwordCharacterExample {
      * @param strafe Orientation Warping wired into the main graph — meant for a body that does not
      *               orient to its movement
      */
-    public static Installed install(String sourceName, SwordSet set, String name, boolean orientToMovement,
-                                    boolean strafe) {
+    public static Installed install(
+            String sourceName, SwordSet set, String name, boolean orientToMovement, boolean strafe) {
         SourceModel source = CharacterExample.findSource(sourceName);
         String sourceRef = CharacterExample.refOf(SourceModelResource.INSTANCE, sourceName);
         Clips clips = new Clips(source.uuid(), set);
@@ -351,22 +350,27 @@ public final class SwordCharacterExample {
         boolean jumpStates = set.hasJump() && clips.hasAll(set.jumpUp(), set.jumpDown());
 
         AnimationBlueprint blueprint = buildBlueprint(sourceRef, clips, armedSpaceRef, jumpStates, strafe);
-        String blueprintRef = writeAsset(AnimationBlueprintResource.INSTANCE, name + "Locomotion",
+        String blueprintRef = writeAsset(
+                AnimationBlueprintResource.INSTANCE,
+                name + "Locomotion",
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
         // The example's vocabulary, as a table in the library: what the picker offers for these two
         // tags, and what a pack shipping this character would carry. Declared here as well, so a
         // library that lists the file later does not decide when the names become known.
-        GameplayTagTable tags = new GameplayTagTable(List.of(
-                new GameplayTagTable.Entry(COMBO_WINDOW.name(),
-                        "The next light stage or the finisher may be started"),
-                new GameplayTagTable.Entry(CANCEL_WINDOW.name(),
-                        "The playing montage is willing to be cut short")), List.of());
+        GameplayTagTable tags = new GameplayTagTable(
+                List.of(
+                        new GameplayTagTable.Entry(
+                                COMBO_WINDOW.name(), "The next light stage or the finisher may be started"),
+                        new GameplayTagTable.Entry(
+                                CANCEL_WINDOW.name(), "The playing montage is willing to be cut short")),
+                List.of());
         writeAsset(TagTableResource.INSTANCE, name + "Tags", TagTableDocument.of(tags));
         tags.applyTo("example:" + name);
 
         String drawRef = writeSingleMontage(name + DRAW, clips.require(set.draw(), DRAW), UPPER_BODY_SLOT, 0.1f, 0.2f);
-        String sheatheRef = writeSingleMontage(name + SHEATHE, clips.require(set.sheathe(), SHEATHE), UPPER_BODY_SLOT, 0.1f, 0.2f);
+        String sheatheRef =
+                writeSingleMontage(name + SHEATHE, clips.require(set.sheathe(), SHEATHE), UPPER_BODY_SLOT, 0.1f, 0.2f);
         // ⚠️⚠️⚠️ <b>The swing's damage is an effect now, not a node in the script.</b> It used to be
         // eight nodes at the bottom of the input graph — On Hit, a Has Authority branch, a payload
         // read, an Apply Damage — and the amount was typed twice, once into the window's payload and
@@ -380,20 +384,49 @@ public final class SwordCharacterExample {
         String heavyRef = heavy ? writeHeavyMontage(name, set, clips, finisher, damageRef) : null;
         String dodgeRef = writeDodgeMontage(name, set, clips);
 
-        SwordInputExample.Built input = SwordInputExample.build(name, new SwordInputExample.Montages(
-                drawRef, sheatheRef, lightRef, set.lightCombo().size(), heavyRef, finisher,
-                set.finisherWindow(), dodgeRef));
+        SwordInputExample.Built input = SwordInputExample.build(
+                name,
+                new SwordInputExample.Montages(
+                        drawRef,
+                        sheatheRef,
+                        lightRef,
+                        set.lightCombo().size(),
+                        heavyRef,
+                        finisher,
+                        set.finisherWindow(),
+                        dodgeRef));
 
-        ResourceLocation prefabRef = CharacterExample.writePrefab(name,
-                buildPrefab(name, source, blueprintRef, orientToMovement, input, set.bodyMesh(), skinRef,
-                        set.upperBodyRoot(), set.bladeJoint()));
+        ResourceLocation prefabRef = CharacterExample.writePrefab(
+                name,
+                buildPrefab(
+                        name,
+                        source,
+                        blueprintRef,
+                        orientToMovement,
+                        input,
+                        set.bodyMesh(),
+                        skinRef,
+                        set.upperBodyRoot(),
+                        set.bladeJoint()));
 
         if (!clips.missing.isEmpty()) {
-            EntityStudio.LOGGER.warn("[es] the {} example was built without {} — what wanted them was left out",
-                    name, clips.missing);
+            EntityStudio.LOGGER.warn(
+                    "[es] the {} example was built without {} — what wanted them was left out", name, clips.missing);
         }
-        return new Installed(prefabRef, blueprintRef, armedSpaceRef, skinRef, drawRef, sheatheRef, lightRef,
-                heavyRef, dodgeRef, jumpStates, finisher, List.copyOf(clips.missing), input);
+        return new Installed(
+                prefabRef,
+                blueprintRef,
+                armedSpaceRef,
+                skinRef,
+                drawRef,
+                sheatheRef,
+                lightRef,
+                heavyRef,
+                dodgeRef,
+                jumpStates,
+                finisher,
+                List.copyOf(clips.missing),
+                input);
     }
 
     // ---- clips ----
@@ -473,11 +506,15 @@ public final class SwordCharacterExample {
         String idle = clips.require(clips.set.armedIdle(), "ArmedIdle");
         String walk = clips.require(clips.set.armedWalk(), "ArmedWalk");
         String run = clips.require(clips.set.armedRun(), "ArmedRun");
-        return new BlendSpace(name + "Armed", speed, null, List.of(
-                new BlendSpace.Sample(idle, 0f, 0f),
-                new BlendSpace.Sample(walk, WALK_SPEED, 0f),
-                new BlendSpace.Sample(run, RUN_SPEED, 0f),
-                new BlendSpace.Sample(run, SPRINT_SPEED, 0f)));
+        return new BlendSpace(
+                name + "Armed",
+                speed,
+                null,
+                List.of(
+                        new BlendSpace.Sample(idle, 0f, 0f),
+                        new BlendSpace.Sample(walk, WALK_SPEED, 0f),
+                        new BlendSpace.Sample(run, RUN_SPEED, 0f),
+                        new BlendSpace.Sample(run, SPRINT_SPEED, 0f)));
     }
 
     // ---- montages ----
@@ -568,15 +605,21 @@ public final class SwordCharacterExample {
      * One clip, one section, no notifies: the draw and the sheathe, on the {@link #UPPER_BODY_SLOT}
      * so the legs keep walking under them. Their travel stays in the pose.
      */
-    private static String writeSingleMontage(String assetName, String clipRef, String slot, float blendIn, float blendOut) {
+    private static String writeSingleMontage(
+            String assetName, String clipRef, String slot, float blendIn, float blendOut) {
         float duration = durationOf(clipRef);
-        Montage montage = new Montage(assetName, Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack(slot,
-                        List.of(new MontageSegment(clipRef, 0f, duration)))),
+        Montage montage = new Montage(
+                assetName,
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(slot, List.of(new MontageSegment(clipRef, 0f, duration)))),
                 List.of(new MontageSection("Default", 0f)),
                 new MontageBlend(blendIn, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(blendOut, AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0, new NotifyEvent[0]);
+                -1f,
+                true,
+                "",
+                0,
+                new NotifyEvent[0]);
         return writeAsset(MontageResource.INSTANCE, assetName, montage);
     }
 
@@ -600,9 +643,11 @@ public final class SwordCharacterExample {
             return ref;
         }
         Clip written = clip.rootMotion() != null ? clip.withRootMotionEnabled(true) : clip;
-        written = written.withCurve(new com.lowdragmc.entitystudio.core.clip.ClipCurve(DISABLE_FOOT_IK,
+        written = written.withCurve(new com.lowdragmc.entitystudio.core.clip.ClipCurve(
+                DISABLE_FOOT_IK,
                 com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                new float[]{0f, written.duration()}, new float[]{1f, 1f}));
+                new float[] {0f, written.duration()},
+                new float[] {1f, 1f}));
         return CharacterExample.writeAsset(ClipResource.INSTANCE, assetName, written);
     }
 
@@ -619,8 +664,7 @@ public final class SwordCharacterExample {
      * Warping window} from its start to that moment, so the lunge lands on whatever the script aimed
      * it at. Each clip is an editable copy with root motion offered, because a stage lunges.
      */
-    private static String writeLightMontage(String name, SwordSet set, Clips clips,
-                                            String damageRef) {
+    private static String writeLightMontage(String name, SwordSet set, Clips clips, String damageRef) {
         List<MontageSegment> segments = new ArrayList<>();
         List<MontageSection> sections = new ArrayList<>();
         List<NotifyEvent> notifies = new ArrayList<>();
@@ -647,12 +691,18 @@ public final class SwordCharacterExample {
             notifies.add(hitWindow(at, duration, set.lightHits().get(i), LIGHT_DAMAGE, damageRef, 0f));
             at += duration;
         }
-        Montage montage = new Montage(name + LIGHT, Montage.DEFAULT_GROUP,
+        Montage montage = new Montage(
+                name + LIGHT,
+                Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
                 sections,
                 new MontageBlend(0.1f, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(LIGHT_BLEND_OUT, AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0, numbered(notifies));
+                -1f,
+                true,
+                "",
+                0,
+                numbered(notifies));
         return writeAsset(MontageResource.INSTANCE, name + LIGHT, montage);
     }
 
@@ -671,8 +721,8 @@ public final class SwordCharacterExample {
      * {@value #DAMAGE_WINDOW} — the scenario's combo markers, a script's "the blade is live" — goes
      * on working.
      */
-    private static NotifyEvent hitWindow(float sectionStart, float duration, float hit, float damage,
-                                         String damageRef, float launch) {
+    private static NotifyEvent hitWindow(
+            float sectionStart, float duration, float hit, float damage, String damageRef, float launch) {
         float start = Math.max(0f, hit - HIT_LEAD);
         float length = Math.min(HIT_LENGTH, Math.max(0.05f, duration - start));
         AttackNotify attack = new AttackNotify(DAMAGE_WINDOW);
@@ -682,7 +732,8 @@ public final class SwordCharacterExample {
         // written even when the launch is zero, so that a window which forgot to say is
         // indistinguishable from one that said "no launch" — the graph's fallback is 0 either way,
         // and an author reading the notify sees the knob rather than its absence
-        attack.actions().effect(damageRef)
+        attack.actions()
+                .effect(damageRef)
                 .setByCaller(CharacterExample.DAMAGE_TAG, damage)
                 .setByCaller(CharacterExample.LAUNCH_TAG, launch);
         return NotifyEvent.state(0, sectionStart + start, length, 0, attack);
@@ -705,6 +756,7 @@ public final class SwordCharacterExample {
 
     /** What each swing is worth, on the notify — see {@link #hitWindow}. */
     private static final float LIGHT_DAMAGE = 3f;
+
     private static final float HEAVY_DAMAGE = 6f;
     private static final float FINISHER_DAMAGE = 8f;
 
@@ -725,15 +777,15 @@ public final class SwordCharacterExample {
      * after the heavy. What continues it is the script, and — unlike the light chain — it continues
      * it by <b>queueing the link</b> rather than by jumping: see {@link #COMBO_WINDOW} below.
      */
-    private static String writeHeavyMontage(String name, SwordSet set, Clips clips,
-                                            boolean finisher, String damageRef) {
+    private static String writeHeavyMontage(
+            String name, SwordSet set, Clips clips, boolean finisher, String damageRef) {
         List<MontageSegment> segments = new ArrayList<>();
         List<MontageSection> sections = new ArrayList<>();
         List<NotifyEvent> notifies = new ArrayList<>();
         String heavyRef = clips.get(set.heavy(), HEAVY);
         float heavyDuration = durationOf(heavyRef);
-        heavyRef = fullBodyMontageClip(name + HEAVY + "Clip", heavyRef,
-                AssetLookup.findByRef(ClipResource.INSTANCE, heavyRef));
+        heavyRef = fullBodyMontageClip(
+                name + HEAVY + "Clip", heavyRef, AssetLookup.findByRef(ClipResource.INSTANCE, heavyRef));
         segments.add(new MontageSegment(heavyRef, 0f, heavyDuration));
         sections.add(new MontageSection(HEAVY_SECTION, 0f));
         notifies.add(hitWindow(0f, heavyDuration, set.heavyHit(), HEAVY_DAMAGE, damageRef, 0f));
@@ -754,20 +806,23 @@ public final class SwordCharacterExample {
             notifies.add(tagWindow(open, Math.max(0.05f, deadline - open), COMBO_WINDOW));
             String finisherRef = clips.get(set.finisher(), FINISHER_SECTION);
             float finisherDuration = durationOf(finisherRef);
-            finisherRef = fullBodyMontageClip(name + FINISHER_SECTION + "Clip", finisherRef,
+            finisherRef = fullBodyMontageClip(
+                    name + FINISHER_SECTION + "Clip",
+                    finisherRef,
                     AssetLookup.findByRef(ClipResource.INSTANCE, finisherRef));
             segments.add(new MontageSegment(finisherRef, heavyDuration, finisherDuration));
             sections.add(new MontageSection(FINISHER_SECTION, heavyDuration));
-            notifies.add(hitWindow(heavyDuration, finisherDuration, set.finisherHit(),
-                    FINISHER_DAMAGE, damageRef, FINISHER_LAUNCH));
-            notifies.add(cancelWindow(heavyDuration + set.finisherHit(),
-                    heavyDuration + finisherDuration));
+            notifies.add(hitWindow(
+                    heavyDuration, finisherDuration, set.finisherHit(), FINISHER_DAMAGE, damageRef, FINISHER_LAUNCH));
+            notifies.add(cancelWindow(heavyDuration + set.finisherHit(), heavyDuration + finisherDuration));
         }
         // the heavy's own recovery: from the moment the blade has passed to the end of whatever this
         // montage turned out to be. ⚠️ The heavy's section alone when there is a finisher — a window
         // spanning the boundary would still be open on a finisher that has its own.
         notifies.add(cancelWindow(set.heavyHit(), heavyDuration));
-        Montage montage = new Montage(name + HEAVY, Montage.DEFAULT_GROUP,
+        Montage montage = new Montage(
+                name + HEAVY,
+                Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
                 sections,
                 // ⚠️ The one blend in this example that names a per-bone table, and the one that is
@@ -776,7 +831,11 @@ public final class SwordCharacterExample {
                 // 0.1 s, so the two sit side by side in one character.
                 new MontageBlend(HEAVY_BLEND_IN, AlphaBlendOption.LINEAR, UPPER_BODY_PROFILE),
                 new MontageBlend(HEAVY_BLEND_OUT, AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0, numbered(notifies));
+                -1f,
+                true,
+                "",
+                0,
+                numbered(notifies));
         return writeAsset(MontageResource.INSTANCE, name + HEAVY, montage);
     }
 
@@ -786,33 +845,39 @@ public final class SwordCharacterExample {
         String back = clips.require(set.dodgeBack(), DODGE + DODGE_B);
         float forwardDuration = durationOf(forward);
         float backDuration = durationOf(back);
-        forward = fullBodyMontageClip(name + DODGE + DODGE_F, forward,
-                AssetLookup.findByRef(ClipResource.INSTANCE, forward));
-        back = fullBodyMontageClip(name + DODGE + DODGE_B, back,
-                AssetLookup.findByRef(ClipResource.INSTANCE, back));
+        forward = fullBodyMontageClip(
+                name + DODGE + DODGE_F, forward, AssetLookup.findByRef(ClipResource.INSTANCE, forward));
+        back = fullBodyMontageClip(name + DODGE + DODGE_B, back, AssetLookup.findByRef(ClipResource.INSTANCE, back));
         // ⚠️ One window per section, not one across both: only one of the two sections ever plays (a
         // dodge starts at the one the script picked), and a window spanning the boundary would be open
         // through the whole of the other direction's clip.
         float blendOut = 0.15f;
         List<NotifyEvent> notifies = List.of(
                 cancelWindow(forwardDuration * DODGE_CANCEL_AFTER, forwardDuration),
-                cancelWindow(forwardDuration + backDuration * DODGE_CANCEL_AFTER,
-                        forwardDuration + backDuration));
-        Montage montage = new Montage(name + DODGE, Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, List.of(
-                        new MontageSegment(forward, 0f, forwardDuration),
-                        new MontageSegment(back, forwardDuration, backDuration)))),
+                cancelWindow(forwardDuration + backDuration * DODGE_CANCEL_AFTER, forwardDuration + backDuration));
+        Montage montage = new Montage(
+                name + DODGE,
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(
+                        MontageSlotTrack.DEFAULT_SLOT,
+                        List.of(
+                                new MontageSegment(forward, 0f, forwardDuration),
+                                new MontageSegment(back, forwardDuration, backDuration)))),
                 List.of(new MontageSection(DODGE_F, 0f), new MontageSection(DODGE_B, forwardDuration)),
                 new MontageBlend(0.05f, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(blendOut, AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0, numbered(notifies));
+                -1f,
+                true,
+                "",
+                0,
+                numbered(notifies));
         return writeAsset(MontageResource.INSTANCE, name + DODGE, montage);
     }
 
     // ---- the blueprint ----
 
-    private static AnimationBlueprint buildBlueprint(String sourceRef, Clips clips, String armedSpaceRef,
-                                                     boolean jumpStates, boolean strafe) {
+    private static AnimationBlueprint buildBlueprint(
+            String sourceRef, Clips clips, String armedSpaceRef, boolean jumpStates, boolean strafe) {
         AnimGraph main = new AnimGraph(true);
         AnimationBlueprint blueprint = new AnimationBlueprint(main);
         blueprint.setPreviewSource(sourceRef);
@@ -858,8 +923,8 @@ public final class SwordCharacterExample {
         wire(event, entry, "next", guard, "in");
 
         NodeModel velocity = CharacterExample.read(event, mover, MovementComponent.class, "getVelocity", -1100, -320);
-        NodeModel last = CharacterExample.set(event, guard, "trueExec", VELOCITY, velocity, MemberNodes.RESULT,
-                -820, -320);
+        NodeModel last =
+                CharacterExample.set(event, guard, "trueExec", VELOCITY, velocity, MemberNodes.RESULT, -820, -320);
         // ⚠️⚠️⚠️ <b>Speed leads the body by one acceleration ramp</b>, and it is the fix for the thing
         // that made walking out of a cancelled montage feel wrong: <i>"进入 cancel 区间…有一个很微妙
         // 短促的想站直的动画然后才接走路"</i>.
@@ -883,8 +948,8 @@ public final class SwordCharacterExample {
         // watching client poses this body the same way. Get Last Input Vector is the input itself, and
         // only the copy simulating the body has that.
         NodeModel speed = CharacterExample.read(event, mover, MovementComponent.class, "getGroundSpeed", -1100, -240);
-        NodeModel asked = CharacterExample.read(event, mover, MovementComponent.class, "getMovementIntent", -1100,
-                -300);
+        NodeModel asked =
+                CharacterExample.read(event, mover, MovementComponent.class, "getMovementIntent", -1100, -300);
         NodeModel amount = addNode(event, VectorNodes.Length.class, new Vector2f(-1030, -300));
         wire(event, asked, MemberNodes.RESULT, amount, "in");
         NodeModel askedSpeed = addNode(event, MultiplyNode.class, new Vector2f(-960, -300));
@@ -894,16 +959,15 @@ public final class SwordCharacterExample {
         wire(event, speed, MemberNodes.RESULT, leading, "in1");
         wire(event, askedSpeed, "out", leading, "in2");
         last = CharacterExample.set(event, last, "next", SPEED, leading, "out", -820, -240);
-        last = CharacterExample.setFrom(event, last, mover, CharacterMovementComponent.class, "isGrounded", GROUNDED,
-                -1100, -160);
-        last = CharacterExample.setFrom(event, last, mover, CharacterMovementComponent.class, "isFalling", FALLING,
-                -1100, -80);
-        last = CharacterExample.setFrom(event, last, mover, CharacterMovementComponent.class, "isCrouching",
-                CROUCHING, -1100, 0);
-        last = CharacterExample.setFrom(event, last, mover, CharacterMovementComponent.class, "isSprinting",
-                SPRINTING, -1100, 80);
-        last = CharacterExample.setFrom(event, last, mover, MovementComponent.class, "getActorYaw", FACING, -1100,
-                160);
+        last = CharacterExample.setFrom(
+                event, last, mover, CharacterMovementComponent.class, "isGrounded", GROUNDED, -1100, -160);
+        last = CharacterExample.setFrom(
+                event, last, mover, CharacterMovementComponent.class, "isFalling", FALLING, -1100, -80);
+        last = CharacterExample.setFrom(
+                event, last, mover, CharacterMovementComponent.class, "isCrouching", CROUCHING, -1100, 0);
+        last = CharacterExample.setFrom(
+                event, last, mover, CharacterMovementComponent.class, "isSprinting", SPRINTING, -1100, 80);
+        last = CharacterExample.setFrom(event, last, mover, MovementComponent.class, "getActorYaw", FACING, -1100, 160);
 
         NodeModel breakVelocity = addNode(event, VectorNodes.Break.class, new Vector2f(-820, 300));
         wire(event, velocity, MemberNodes.RESULT, breakVelocity, "in");
@@ -952,10 +1016,9 @@ public final class SwordCharacterExample {
         NodeModel getFacing = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-1020, 590));
         setOption(getFacing, "var", FACING);
         // about the body's up, as its facing is (doc 43) — Get Up Direction runs in the chain, as Unreal's does
-        NodeModel up = CharacterExample.call(event, last, mover, MovementComponent.class, "getUpDirection", -1020,
-                690);
-        NodeModel wrapped = CharacterExample.direction(event, velocity, MemberNodes.RESULT, getFacing, "out", up,
-                -620, 590);
+        NodeModel up = CharacterExample.call(event, last, mover, MovementComponent.class, "getUpDirection", -1020, 690);
+        NodeModel wrapped =
+                CharacterExample.direction(event, velocity, MemberNodes.RESULT, getFacing, "out", up, -620, 590);
         last = CharacterExample.set(event, up, "next", DIRECTION, wrapped, MemberNodes.RESULT, 60, 620);
         // ⚠️ The same number under a second name, off the SAME node: DIRECTION is what a strafe set
         // blends on and LOCOMOTION_ANGLE is what Orientation Warping turns the lower body by, so
@@ -969,8 +1032,8 @@ public final class SwordCharacterExample {
     }
 
     /** Two state machines picked by {@code Armed}, then the slot the montages play through. */
-    private static void buildMainGraph(AnimGraph main, Clips clips, String armedSpaceRef,
-                                       boolean jumpStates, boolean strafe) {
+    private static void buildMainGraph(
+            AnimGraph main, Clips clips, String armedSpaceRef, boolean jumpStates, boolean strafe) {
         CustomGraphModelImpl model = main.graphModel;
         Machine sheathed = machine(model, SHEATHED_MACHINE, new Vector2f(-560, -160));
         buildSheathedMachine(sheathed.graph(), clips);
@@ -984,7 +1047,9 @@ public final class SwordCharacterExample {
         setOption(pick, "falseBlendTime", 0.15f);
         // the set that was not picked stood still while the other ran; it comes back from its
         // entry rather than from whatever state it was frozen in (airborne, say)
-        setOption(pick, "childUpdateMode",
+        setOption(
+                pick,
+                "childUpdateMode",
                 com.lowdragmc.entitystudio.core.animgraph.BlendListChildUpdateMode.ResetChildOnActivate.name());
         wire(model, armed.node(), "pose", pick, "true");
         wire(model, sheathed.node(), "pose", pick, "false");
@@ -1011,10 +1076,13 @@ public final class SwordCharacterExample {
         setOption(upperBody, "slotName", UPPER_BODY_SLOT);
         wire(model, upperSource, "pose", upperBody, "source");
         NodeModel layered = addNode(model, LayeredBlendPerBoneEditorNode.class, new Vector2f(540, 160));
-        setOption(layered, "filters", BranchFilters.write(List.of(
-                new BranchFilters.Entry(clips.set.upperBodyRoot(), BranchFilters.INCLUDE))));
+        setOption(
+                layered,
+                "filters",
+                BranchFilters.write(
+                        List.of(new BranchFilters.Entry(clips.set.upperBodyRoot(), BranchFilters.INCLUDE))));
         wire(model, base, "pose", layered, "base");
-        wire(model, upperBody, "pose", layered, "blend0");   // weight0 stays at its default, 1
+        wire(model, upperBody, "pose", layered, "blend0"); // weight0 stays at its default, 1
 
         NodeModel slot = addNode(model, SlotEditorNode.class, new Vector2f(780, 160));
         wire(model, layered, "pose", slot, "source");
@@ -1051,8 +1119,10 @@ public final class SwordCharacterExample {
      * helper and report success (doc 36 §9.16).
      */
     private static NodeModel addOrientationWarping(CustomGraphModelImpl model, NodeModel source, SwordSet set) {
-        NodeModel warp = addNode(model, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
-                .OrientationWarpingEditorNode.class, new Vector2f(-310, 220));
+        NodeModel warp = addNode(
+                model,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OrientationWarpingEditorNode.class,
+                new Vector2f(-310, 220));
         setOption(warp, "rootBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of(set.pelvisBone()));
         setOption(warp, "ikFootRootBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of(set.pelvisBone()));
         // ⚠️ This one turns the pelvis, the spine and both IK markers — every bone a full-body
@@ -1099,7 +1169,9 @@ public final class SwordCharacterExample {
      * number measured off the clip ({@link SwordSet#walkStrideSpeed()}).
      */
     private static NodeModel addStrideWarping(CustomGraphModelImpl model, NodeModel source, SwordSet set) {
-        NodeModel warp = addNode(model, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.StrideWarpingEditorNode.class,
+        NodeModel warp = addNode(
+                model,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.StrideWarpingEditorNode.class,
                 new Vector2f(800, 320));
         setOption(warp, "pelvisBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of(set.pelvisBone()));
         // Unreal's own clamp on the scale: a body going faster than these assets can cover ends up
@@ -1141,7 +1213,9 @@ public final class SwordCharacterExample {
      * montage's 1 reads as 0 (off), with the montage's own blend doing the ramp at both ends.
      */
     private static void handOverTheLegsToFullBodyMontages(NodeModel control) {
-        setOption(control, "alphaInputType",
+        setOption(
+                control,
+                "alphaInputType",
                 com.lowdragmc.entitystudio.core.animgraph.control.AlphaInputType.Curve.name());
         setOption(control, "alphaCurveName", DISABLE_FOOT_IK);
         setOption(control, "alphaScaleBiasClamp/scale", -1f);
@@ -1163,10 +1237,15 @@ public final class SwordCharacterExample {
      * @return the Leg IK, whose pose is the graph's output
      */
     private static NodeModel addFootPlacement(CustomGraphModelImpl model, NodeModel source, SwordSet set) {
-        NodeModel feet = addNode(model, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.class,
+        NodeModel feet = addNode(
+                model,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.class,
                 new Vector2f(1020, 160));
         setOption(feet, "pelvisBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of(set.pelvisBone()));
-        setOption(feet, "plantSpeedMode", com.lowdragmc.entitystudio.core.animgraph.control.WarpingEvaluationMode.Graph.name());
+        setOption(
+                feet,
+                "plantSpeedMode",
+                com.lowdragmc.entitystudio.core.animgraph.control.WarpingEvaluationMode.Graph.name());
         handOverTheLegsToFullBodyMontages(feet);
         StringBuilder placed = new StringBuilder();
         StringBuilder bent = new StringBuilder();
@@ -1188,12 +1267,15 @@ public final class SwordCharacterExample {
                 placed.append(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RowListOption.SEPARATOR);
                 bent.append(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RowListOption.SEPARATOR);
             }
-            placed.append(com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition.write(placement));
+            placed.append(
+                    com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition.write(placement));
             bent.append(com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition.write(ik));
         }
         setOption(feet, "legs", placed.toString());
         wire(model, source, "pose", feet, "source");
-        NodeModel legs = addNode(model, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.class,
+        NodeModel legs = addNode(
+                model,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.class,
                 new Vector2f(1260, 160));
         setOption(legs, "legs", bent.toString());
         // ⚠️⚠️⚠️ Leg IK hands the legs over too, and it is the one that MATTERS. Stride Warping and
@@ -1210,14 +1292,18 @@ public final class SwordCharacterExample {
     }
 
     /** A state machine node in the main graph and the machine behind it. */
-    private record Machine(NodeModel node, AnimStateMachineGraphModel graph) {
-    }
+    private record Machine(NodeModel node, AnimStateMachineGraphModel graph) {}
 
     private static Machine machine(CustomGraphModelImpl model, String title, Vector2f position) {
         AnimStateMachineGraph machine = new AnimStateMachineGraph(true);
         model.addLocalSubgraph(machine.graphModel);
-        NodeModel node = model.createNodeWithType(StateMachineNodeModel.class, title, position, null,
-                n -> n.setLocalSubgraph(machine.graphModel), SpawnFlags.DEFAULT);
+        NodeModel node = model.createNodeWithType(
+                StateMachineNodeModel.class,
+                title,
+                position,
+                null,
+                n -> n.setLocalSubgraph(machine.graphModel),
+                SpawnFlags.DEFAULT);
         node.defineNode();
         return new Machine(node, (AnimStateMachineGraphModel) machine.graphModel);
     }
@@ -1227,10 +1313,10 @@ public final class SwordCharacterExample {
      * without the blade — see {@link SwordSet#HF_MAN}.
      */
     private static void buildSheathedMachine(AnimStateMachineGraphModel sm, Clips clips) {
-        NodeModel idle = CharacterExample.clipState(sm, SHEATHED_IDLE,
-                clips.require(clips.set.sheathedIdle(), SHEATHED_IDLE), true, -120, 0);
-        NodeModel walk = CharacterExample.clipState(sm, SHEATHED_WALK,
-                clips.require(clips.set.sheathedWalk(), SHEATHED_WALK), true, 240, 0, WALK_RATE);
+        NodeModel idle = CharacterExample.clipState(
+                sm, SHEATHED_IDLE, clips.require(clips.set.sheathedIdle(), SHEATHED_IDLE), true, -120, 0);
+        NodeModel walk = CharacterExample.clipState(
+                sm, SHEATHED_WALK, clips.require(clips.set.sheathedWalk(), SHEATHED_WALK), true, 240, 0, WALK_RATE);
         wire(sm, require(sm, EntryEditorNode.class), "out", idle, "in");
         floatRule(sm, idle, walk, SPEED, true, SHEATHED_WALK_SPEED, 0.15f);
         floatRule(sm, walk, idle, SPEED, false, SHEATHED_WALK_SPEED, 0.2f);
@@ -1255,17 +1341,17 @@ public final class SwordCharacterExample {
      * its "I am back on the ground" rule <b>first</b>: a one-block hop that touches down during the
      * rise must not have to finish rising, and a descent must not wait for anything at all.
      */
-    private static void buildArmedMachine(AnimStateMachineGraphModel sm, Clips clips, String armedSpaceRef,
-                                          boolean jumpStates) {
+    private static void buildArmedMachine(
+            AnimStateMachineGraphModel sm, Clips clips, String armedSpaceRef, boolean jumpStates) {
         NodeModel ground = CharacterExample.blendSpaceState(sm, ARMED_GROUND, armedSpaceRef, false, -120, 0);
         wire(sm, require(sm, EntryEditorNode.class), "out", ground, "in");
         if (!jumpStates) {
             return;
         }
-        NodeModel rising = CharacterExample.clipState(sm, ARMED_IN_AIR,
-                clips.get(clips.set.jumpUp(), ARMED_IN_AIR), false, 240, -200);
-        NodeModel falling = CharacterExample.clipState(sm, ARMED_FALL,
-                clips.get(clips.set.jumpDown(), ARMED_FALL), false, 240, 200);
+        NodeModel rising = CharacterExample.clipState(
+                sm, ARMED_IN_AIR, clips.get(clips.set.jumpUp(), ARMED_IN_AIR), false, 240, -200);
+        NodeModel falling = CharacterExample.clipState(
+                sm, ARMED_FALL, clips.get(clips.set.jumpDown(), ARMED_FALL), false, 240, 200);
 
         CharacterExample.boolRule(sm, ground, rising, GROUNDED, false, 0.15f);
 
@@ -1287,14 +1373,20 @@ public final class SwordCharacterExample {
     }
 
     /** {@code from → to} when {@code variable} is above (or below) {@code threshold}. */
-    static void floatRule(AnimStateMachineGraphModel sm, NodeModel from, NodeModel to, String variable,
-                          boolean above, float threshold, float duration) {
+    static void floatRule(
+            AnimStateMachineGraphModel sm,
+            NodeModel from,
+            NodeModel to,
+            String variable,
+            boolean above,
+            float threshold,
+            float duration) {
         CustomGraphModelImpl rule = CharacterExample.ruleFor(sm, from, to);
         NodeModel result = require(rule, RuleResultEditorNode.class);
         NodeModel value = addNode(rule, GetVariableEditorNodes.GetFloat.class, new Vector2f(-560, 0));
         setOption(value, "var", variable);
-        NodeModel compare = addNode(rule, above ? ExprEditorNodes.Gt.class : ExprEditorNodes.Lt.class,
-                new Vector2f(-360, 0));
+        NodeModel compare =
+                addNode(rule, above ? ExprEditorNodes.Gt.class : ExprEditorNodes.Lt.class, new Vector2f(-360, 0));
         wire(rule, value, "out", compare, "a");
         setInputConstant(compare, "b", threshold);
         wire(rule, compare, "out", result, "in");
@@ -1308,10 +1400,16 @@ public final class SwordCharacterExample {
      * playable — with one more step: the body mesh's material slot gets the skin material, so the
      * placeholder texture the file carries is never drawn.
      */
-    private static ESObject buildPrefab(String name, SourceModel source, String blueprintRef,
-                                        boolean orientToMovement, SwordInputExample.Built input,
-                                        String bodyMesh, String skinRef, String upperBodyRoot,
-                                        String bladeJoint) {
+    private static ESObject buildPrefab(
+            String name,
+            SourceModel source,
+            String blueprintRef,
+            boolean orientToMovement,
+            SwordInputExample.Built input,
+            String bodyMesh,
+            String skinRef,
+            String upperBodyRoot,
+            String bladeJoint) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
             throw new IllegalStateException("the importer produced nothing for " + source.fileName());
@@ -1350,7 +1448,8 @@ public final class SwordCharacterExample {
         com.lowdragmc.entitystudio.core.movement.turn.ExactDampedTurnGenerator easing =
                 new com.lowdragmc.entitystudio.core.movement.turn.ExactDampedTurnGenerator();
         easing.halfLifeSeconds = 0.12f;
-        var walking = mover.findMode(com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING,
+        var walking = mover.findMode(
+                com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING,
                 com.lowdragmc.entitystudio.core.movement.modes.WalkingMode.class);
         if (walking != null) {
             walking.setTurnGenerator(easing);
@@ -1360,8 +1459,7 @@ public final class SwordCharacterExample {
         playerInput.setOrientRotationToMovement(orientToMovement);
         root.addComponent(playerInput);
         // Unreal's AController: what a Look action turns, and what a cutscene locks.
-        root.addComponent(
-                new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
         // The gameplay funnel: what the tag windows on the montages hold, and what the script's
         // Has Tag reads. Without it every window opens on nothing and the script is never blocked.
         root.addComponent(new AbilitySystemComponent());
@@ -1390,12 +1488,12 @@ public final class SwordCharacterExample {
      */
     static void dress(ESObject root, SourceModel source, String bodyMesh, String skinRef) {
         boolean dressed = false;
-        for (SkinnedMeshRendererComponent renderer
-                : root.getComponentsInChildren(SkinnedMeshRendererComponent.class, new ArrayList<>())) {
+        for (SkinnedMeshRendererComponent renderer :
+                root.getComponentsInChildren(SkinnedMeshRendererComponent.class, new ArrayList<>())) {
             if (renderer.owner() != null && bodyMesh.equals(renderer.owner().name())) {
                 String[] materials = renderer.materials();
                 if (materials.length == 0) {
-                    materials = new String[]{""};
+                    materials = new String[] {""};
                 }
                 materials[0] = skinRef;
                 renderer.setMaterials(materials);
@@ -1403,8 +1501,8 @@ public final class SwordCharacterExample {
             }
         }
         if (!dressed) {
-            throw new IllegalStateException("no mesh called '" + bodyMesh + "' under " + source.fileName()
-                    + " to put the skin on");
+            throw new IllegalStateException(
+                    "no mesh called '" + bodyMesh + "' under " + source.fileName() + " to put the skin on");
         }
     }
 
@@ -1453,14 +1551,21 @@ public final class SwordCharacterExample {
     static String writeRig(String name, String importedRef, String upperBodyRoot) {
         Skeleton imported = AssetLookup.findByRef(SkeletonResource.INSTANCE, importedRef);
         if (imported == null) {
-            EntityStudio.LOGGER.warn("[es] {} could not read its imported rig ({}), so it carries no {} table",
-                    name, importedRef, UPPER_BODY_PROFILE);
+            EntityStudio.LOGGER.warn(
+                    "[es] {} could not read its imported rig ({}), so it carries no {} table",
+                    name,
+                    importedRef,
+                    UPPER_BODY_PROFILE);
             return importedRef;
         }
         Map<String, BlendProfile> profiles = new LinkedHashMap<>(imported.profiles());
-        profiles.put(UPPER_BODY_PROFILE, new BlendProfile(UPPER_BODY_PROFILE, BlendProfileMode.TIME_FACTOR,
-                // the root and everything under it: the whole upper body and both weapon joints
-                List.of(new BlendProfile.Entry(upperBodyRoot, UPPER_BODY_BLEND_FACTOR, true))));
+        profiles.put(
+                UPPER_BODY_PROFILE,
+                new BlendProfile(
+                        UPPER_BODY_PROFILE,
+                        BlendProfileMode.TIME_FACTOR,
+                        // the root and everything under it: the whole upper body and both weapon joints
+                        List.of(new BlendProfile.Entry(upperBodyRoot, UPPER_BODY_BLEND_FACTOR, true))));
         return writeAsset(SkeletonResource.INSTANCE, name + "Rig", imported.withProfiles(profiles));
     }
 }

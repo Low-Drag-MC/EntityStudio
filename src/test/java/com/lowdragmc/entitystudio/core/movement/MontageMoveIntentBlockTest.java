@@ -1,17 +1,17 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The montage move request as a block: it survives the wire as a block among blocks, it compares
@@ -73,8 +73,8 @@ class MontageMoveIntentBlockTest {
     @Test
     void aStartCarriesHowItsPlayMixesIn() {
         MoveIntent sent = new MoveIntent(9);
-        sent.block(MontageMoveIntentBlock.TYPE).start("m", 0f, 1f, 3,
-                new RootMotionMix(MoveMixMode.OVERRIDE_VELOCITY, RootMotionTurn.LOCKED));
+        sent.block(MontageMoveIntentBlock.TYPE)
+                .start("m", 0f, 1f, 3, new RootMotionMix(MoveMixMode.OVERRIDE_VELOCITY, RootMotionTurn.LOCKED));
         MontageMoveIntentBlock block = roundTrip(sent).peek(MontageMoveIntentBlock.TYPE);
         assertNotNull(block);
         assertEquals(MoveMixMode.OVERRIDE_VELOCITY, block.mixMode);
@@ -168,22 +168,29 @@ class MontageMoveIntentBlockTest {
         nameless.sanitise();
         assertTrue(nameless.isEmpty(), "a START naming no asset asks for nothing");
 
-        MontageMoveIntentBlock endless = new MontageMoveIntentBlock()
-                .start("x".repeat(MontageMoveIntentBlock.MAX_REF_LENGTH + 1), 0f, 1f, 1);
+        MontageMoveIntentBlock endless =
+                new MontageMoveIntentBlock().start("x".repeat(MontageMoveIntentBlock.MAX_REF_LENGTH + 1), 0f, 1f, 1);
         endless.sanitise();
         assertTrue(endless.isEmpty(), "and neither does one whose reference cannot be one");
 
         // a clip played as a montage is named by the clip's reference and its recipe (DynamicMontage.ref)
-        MontageMoveIntentBlock atTheCap = new MontageMoveIntentBlock()
-                .start("x".repeat(MontageMoveIntentBlock.MAX_REF_LENGTH), 0f, 1f, 1);
+        MontageMoveIntentBlock atTheCap =
+                new MontageMoveIntentBlock().start("x".repeat(MontageMoveIntentBlock.MAX_REF_LENGTH), 0f, 1f, 1);
         atTheCap.sanitise();
         assertTrue(atTheCap.isStart(), "one as long as a reference may be still asks");
         String longestClip = "file(./" + "x".repeat(256 - "file(./)".length()) + ")";
-        MontageMoveIntentBlock clipAsMontage = new MontageMoveIntentBlock().start(
-                new com.lowdragmc.entitystudio.core.montage.DynamicMontage(longestClip, "UpperBody", 0.25f, 0.25f, 2.5f)
-                        .ref(), 0f, 1f, 1);
+        MontageMoveIntentBlock clipAsMontage = new MontageMoveIntentBlock()
+                .start(
+                        new com.lowdragmc.entitystudio.core.montage.DynamicMontage(
+                                        longestClip, "UpperBody", 0.25f, 0.25f, 2.5f)
+                                .ref(),
+                        0f,
+                        1f,
+                        1);
         clipAsMontage.sanitise();
-        assertTrue(clipAsMontage.isStart(), "⭐ a clip with as long a reference as any had, played as a montage, still asks");
+        assertTrue(
+                clipAsMontage.isStart(),
+                "⭐ a clip with as long a reference as any had, played as a montage, still asks");
 
         MontageMoveIntentBlock cancel = new MontageMoveIntentBlock().cancel();
         cancel.sanitise();

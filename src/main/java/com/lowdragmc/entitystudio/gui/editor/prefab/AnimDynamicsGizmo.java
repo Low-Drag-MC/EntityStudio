@@ -1,27 +1,26 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
-import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsChain;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSettings;
-import com.lowdragmc.entitystudio.core.animdynamics.ChainOutline;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSim;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysPlanarLimit;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit;
-import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSim;
+import com.lowdragmc.entitystudio.core.animdynamics.ChainOutline;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.client.utils.RenderBufferUtils;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>What an Anim Dynamics chain looks like in the viewport</b>: every body as its own box, the arm
@@ -97,16 +96,22 @@ public class AnimDynamicsGizmo implements IComponentGizmo<AnimationBlueprintComp
             AnimDynamicsSim sim = node.sim(instance);
             AnimDynamicsChain chain = sim.chain();
             if (chain.isBuilt() && chain.bodyCount() > 0) {
-                RenderBufferUtils.drawEdges(context.poseStack(), buffer,
-                        chainEdges(chain, sim.simToModel()), context.selected() ? SELECTED : IDLE);
+                RenderBufferUtils.drawEdges(
+                        context.poseStack(),
+                        buffer,
+                        chainEdges(chain, sim.simToModel()),
+                        context.selected() ? SELECTED : IDLE);
             } else {
                 // ⚠️⚠️ No simulation has run, so draw the bodies the AUTHOR wrote instead. The prefab
                 // editor's document does not tick animation (PrefabInstance.forEditor), so this used
                 // to draw nothing and a chain's limit spheres hung in the air beside an invisible
                 // chain. Unreal has the two views as a switch (bPreviewLive); ours falls back rather
                 // than asking, because a viewport that cannot simulate has only one to offer.
-                RenderBufferUtils.drawEdges(context.poseStack(), buffer,
-                        authoredEdges(component, node, sim.modelUnitsPerBlock()), AUTHORED);
+                RenderBufferUtils.drawEdges(
+                        context.poseStack(),
+                        buffer,
+                        authoredEdges(component, node, sim.modelUnitsPerBlock()),
+                        AUTHORED);
             }
             List<Pair<Vector3f, Vector3f>> limits =
                     limitEdges(component, node.sphericalLimits(), sim.modelUnitsPerBlock());
@@ -174,7 +179,8 @@ public class AnimDynamicsGizmo implements IComponentGizmo<AnimationBlueprintComp
         List<float[]> segments = ChainOutline.edges(chain, simToModel);
         List<Pair<Vector3f, Vector3f>> lines = new ArrayList<>(segments.size());
         for (float[] segment : segments) {
-            lines.add(new Pair<>(new Vector3f(segment[0], segment[1], segment[2]),
+            lines.add(new Pair<>(
+                    new Vector3f(segment[0], segment[1], segment[2]),
                     new Vector3f(segment[3], segment[4], segment[5])));
         }
         return lines;
@@ -191,8 +197,8 @@ public class AnimDynamicsGizmo implements IComponentGizmo<AnimationBlueprintComp
      * pose — no stepping, no state. The scratch chain is reused for every node in turn, because the
      * edges are collected immediately and nothing outlives the call.
      */
-    public List<Pair<Vector3f, Vector3f>> authoredEdges(AnimationBlueprintComponent component,
-                                                         AnimDynamicsNode node, float unitsPerBlock) {
+    public List<Pair<Vector3f, Vector3f>> authoredEdges(
+            AnimationBlueprintComponent component, AnimDynamicsNode node, float unitsPerBlock) {
         Skeleton skeleton = component.poseSkeleton();
         ModelPose pose = component.modelPose();
         if (skeleton == null || pose == null || node.bodies().isEmpty()) {
@@ -203,8 +209,8 @@ public class AnimDynamicsGizmo implements IComponentGizmo<AnimationBlueprintComp
         for (var row : node.bodies()) {
             scratchRows.add(row.scaled(unitsPerBlock));
         }
-        if (!scratch.build(skeleton, pose, node.rootBone(), node.tipBone(), scratchSettings.chain,
-                scratchSettings, scratchRows)) {
+        if (!scratch.build(
+                skeleton, pose, node.rootBone(), node.tipBone(), scratchSettings.chain, scratchSettings, scratchRows)) {
             return List.of();
         }
         return chainEdges(scratch, IDENTITY);
@@ -222,9 +228,8 @@ public class AnimDynamicsGizmo implements IComponentGizmo<AnimationBlueprintComp
      * <p>Read out of the pose the same way the solver reads them, so a sphere drawn here is the sphere
      * the chain is being kept out of rather than a second description of it.
      */
-    private static List<Pair<Vector3f, Vector3f>> limitEdges(AnimationBlueprintComponent component,
-                                                             List<AnimPhysSphericalLimit> limits,
-                                                             float scale) {
+    private static List<Pair<Vector3f, Vector3f>> limitEdges(
+            AnimationBlueprintComponent component, List<AnimPhysSphericalLimit> limits, float scale) {
         List<Pair<Vector3f, Vector3f>> lines = new ArrayList<>();
         Skeleton skeleton = component.poseSkeleton();
         ModelPose pose = component.modelPose();
@@ -260,9 +265,8 @@ public class AnimDynamicsGizmo implements IComponentGizmo<AnimationBlueprintComp
      * The limit planes, where their bones currently have them: a square a block across, drawn in
      * the plane, with a short line along the normal so which side the chain is kept on can be seen.
      */
-    private static List<Pair<Vector3f, Vector3f>> planeEdges(AnimationBlueprintComponent component,
-                                                             List<AnimPhysPlanarLimit> planes,
-                                                             float scale) {
+    private static List<Pair<Vector3f, Vector3f>> planeEdges(
+            AnimationBlueprintComponent component, List<AnimPhysPlanarLimit> planes, float scale) {
         List<Pair<Vector3f, Vector3f>> lines = new ArrayList<>();
         Skeleton skeleton = component.poseSkeleton();
         ModelPose pose = component.modelPose();
@@ -303,8 +307,7 @@ public class AnimDynamicsGizmo implements IComponentGizmo<AnimationBlueprintComp
     }
 
     /** One great circle of {@code radius} about {@code at}, in the plane of two axes. */
-    private static void circle(List<Pair<Vector3f, Vector3f>> lines, float radius, Vector3f at,
-                               int axisA, int axisB) {
+    private static void circle(List<Pair<Vector3f, Vector3f>> lines, float radius, Vector3f at, int axisA, int axisB) {
         Vector3f previous = null;
         Vector3f first = null;
         for (int i = 0; i < SEGMENTS; i++) {

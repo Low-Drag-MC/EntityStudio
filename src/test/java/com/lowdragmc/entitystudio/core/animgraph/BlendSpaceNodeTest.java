@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
@@ -9,13 +12,9 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
 import java.util.Map;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 /**
  * Blend Space evaluation end to end (design doc 06 §5.7): IR → compile → bind → run. The headline
@@ -63,8 +62,8 @@ public class BlendSpaceNodeTest {
         for (Clip clip : clips) {
             byName.put(clip.name(), clip);
         }
-        AnimGraphBinding binding = AnimGraphBinding.bind(result.graph(), skeleton3(),
-                byName::get, name -> name.equals(space.name()) ? space : null);
+        AnimGraphBinding binding = AnimGraphBinding.bind(
+                result.graph(), skeleton3(), byName::get, name -> name.equals(space.name()) ? space : null);
         assertTrue(binding.diagnostics().isEmpty(), () -> "binding: " + binding.diagnostics());
         return binding.newInstance();
     }
@@ -83,8 +82,7 @@ public class BlendSpaceNodeTest {
 
     @Test
     void blendsBetweenSamplesByInput() {
-        AnimGraphInstance instance = instance(speedSpace(0f, 600f),
-                flat("clip0", 0f, 1f), flat("clip1", 10f, 1f));
+        AnimGraphInstance instance = instance(speedSpace(0f, 600f), flat("clip0", 0f, 1f), flat("clip1", 10f, 1f));
 
         setSpeed(instance, 0f);
         instance.update(0f);
@@ -103,8 +101,7 @@ public class BlendSpaceNodeTest {
     void unresolvedBlendSpaceDegradesToBindPose() {
         CompileResult result = AnimGraphCompiler.compile(graph());
         assertTrue(result.success());
-        AnimGraphBinding binding = AnimGraphBinding.bind(result.graph(), skeleton3(),
-                resolver(), name -> null);
+        AnimGraphBinding binding = AnimGraphBinding.bind(result.graph(), skeleton3(), resolver(), name -> null);
         assertFalse(binding.diagnostics().isEmpty(), "a missing blend space must be diagnosed");
         AnimGraphInstance instance = binding.newInstance();
         instance.update(0.1f);
@@ -129,7 +126,10 @@ public class BlendSpaceNodeTest {
 
         // a quarter of the blended 0.9s cycle
         instance.update(0.225f);
-        assertEquals(0.25f, player.playbackRatio(instance), EPS,
+        assertEquals(
+                0.25f,
+                player.playbackRatio(instance),
+                EPS,
                 "phase advances at the weighted duration, not either clip's own");
 
         instance.update(0.675f);
@@ -142,13 +142,13 @@ public class BlendSpaceNodeTest {
         AnimGraphInstance instance = instance(space, flat("clip0", 0f, 1f), flat("clip1", 10f, 0.5f));
         var player = playerOf(instance);
 
-        setSpeed(instance, 0f);          // pure walk: 1s cycle
+        setSpeed(instance, 0f); // pure walk: 1s cycle
         instance.update(0f);
         instance.update(0.5f);
         assertEquals(0.5f, player.playbackRatio(instance), EPS);
 
         instance.resetToInitial();
-        setSpeed(instance, 600f);        // pure run: 0.5s cycle, so the same dt is a whole lap
+        setSpeed(instance, 600f); // pure run: 0.5s cycle, so the same dt is a whole lap
         instance.update(0f);
         instance.update(0.5f);
         assertEquals(0f, player.playbackRatio(instance), 1e-2);
@@ -162,8 +162,10 @@ public class BlendSpaceNodeTest {
 
     @Test
     void axisSmoothingEasesTheInputInsteadOfSnapping() {
-        BlendSpace smoothed = new BlendSpace("locomotion",
-                new BlendSpace.Axis("Speed", 0f, 600f, HALF_SECOND), null,
+        BlendSpace smoothed = new BlendSpace(
+                "locomotion",
+                new BlendSpace.Axis("Speed", 0f, 600f, HALF_SECOND),
+                null,
                 List.of(new BlendSpace.Sample("clip0", 0f, 0f), new BlendSpace.Sample("clip1", 600f, 0f)));
         AnimGraphInstance instance = instance(smoothed, flat("clip0", 0f, 1f), flat("clip1", 10f, 1f));
 
@@ -175,8 +177,7 @@ public class BlendSpaceNodeTest {
         setSpeed(instance, 600f);
         instance.update(0.05f);
         float afterOneFrame = spineX(instance);
-        assertTrue(afterOneFrame > 0f && afterOneFrame < 3f,
-                "smoothing must ease in, got " + afterOneFrame);
+        assertTrue(afterOneFrame > 0f && afterOneFrame < 3f, "smoothing must ease in, got " + afterOneFrame);
 
         for (int i = 0; i < 200; i++) {
             instance.update(0.05f);
@@ -187,8 +188,10 @@ public class BlendSpaceNodeTest {
     /** Re-entering a state must not walk the blend across the space from a stale input. */
     @Test
     void smoothingSnapsOnReset() {
-        BlendSpace smoothed = new BlendSpace("locomotion",
-                new BlendSpace.Axis("Speed", 0f, 600f, HALF_SECOND), null,
+        BlendSpace smoothed = new BlendSpace(
+                "locomotion",
+                new BlendSpace.Axis("Speed", 0f, 600f, HALF_SECOND),
+                null,
                 List.of(new BlendSpace.Sample("clip0", 0f, 0f), new BlendSpace.Sample("clip1", 600f, 0f)));
         AnimGraphInstance instance = instance(smoothed, flat("clip0", 0f, 1f), flat("clip1", 10f, 1f));
         setSpeed(instance, 600f);
@@ -202,8 +205,10 @@ public class BlendSpaceNodeTest {
      */
     @Test
     void smoothingForgetsWhereItWasWhenThePlayerStartsAgain() {
-        BlendSpace smoothed = new BlendSpace("locomotion",
-                new BlendSpace.Axis("Speed", 0f, 600f, HALF_SECOND), null,
+        BlendSpace smoothed = new BlendSpace(
+                "locomotion",
+                new BlendSpace.Axis("Speed", 0f, 600f, HALF_SECOND),
+                null,
                 List.of(new BlendSpace.Sample("clip0", 0f, 0f), new BlendSpace.Sample("clip1", 600f, 0f)));
         AnimGraphInstance instance = instance(smoothed, flat("clip0", 0f, 1f), flat("clip1", 10f, 1f));
         setSpeed(instance, 0f);
@@ -224,12 +229,17 @@ public class BlendSpaceNodeTest {
      * it samples straight ahead, so how far it wandered is on the spine.
      */
     private static BlendSpace directionSpace(boolean wrap) {
-        BlendSpace.Axis direction = new BlendSpace.Axis("Direction", -180f, 180f,
-                BlendSpace.Smoothing.of(0.4f, BlendSpace.SmoothingType.EXPONENTIAL)).withWrapInput(wrap);
-        return new BlendSpace("locomotion", direction, null, List.of(
-                new BlendSpace.Sample("back", -180f, 0f),
-                new BlendSpace.Sample("forward", 0f, 0f),
-                new BlendSpace.Sample("back", 180f, 0f)));
+        BlendSpace.Axis direction = new BlendSpace.Axis(
+                        "Direction", -180f, 180f, BlendSpace.Smoothing.of(0.4f, BlendSpace.SmoothingType.EXPONENTIAL))
+                .withWrapInput(wrap);
+        return new BlendSpace(
+                "locomotion",
+                direction,
+                null,
+                List.of(
+                        new BlendSpace.Sample("back", -180f, 0f),
+                        new BlendSpace.Sample("forward", 0f, 0f),
+                        new BlendSpace.Sample("back", 180f, 0f)));
     }
 
     /**
@@ -284,10 +294,12 @@ public class BlendSpaceNodeTest {
     /** Withered's layout in miniature: idle down the speed-0 column, back at both ends of the walk row. */
     private static BlendSpace strafeSet(boolean wrap) {
         BlendSpace.Smoothing smoothing = BlendSpace.Smoothing.of(0.4f, BlendSpace.SmoothingType.EXPONENTIAL);
-        return new BlendSpace("locomotion",
+        return new BlendSpace(
+                "locomotion",
                 new BlendSpace.Axis("Speed", 0f, 4f, smoothing),
                 new BlendSpace.Axis("Direction", -180f, 180f, smoothing).withWrapInput(wrap),
-                List.of(new BlendSpace.Sample("idle", 0f, -180f),
+                List.of(
+                        new BlendSpace.Sample("idle", 0f, -180f),
                         new BlendSpace.Sample("idle", 0f, 0f),
                         new BlendSpace.Sample("idle", 0f, 180f),
                         new BlendSpace.Sample("back", 4f, -180f),
@@ -296,8 +308,8 @@ public class BlendSpaceNodeTest {
     }
 
     private static float leastBackwardsWalkingWhileTheSignFlips(BlendSpace space) {
-        AnimGraphInstance instance = instance(speedAndDirectionGraph(), space,
-                flat("idle", 5f, 1f), flat("back", 10f, 1f), flat("forward", 0f, 1f));
+        AnimGraphInstance instance = instance(
+                speedAndDirectionGraph(), space, flat("idle", 5f, 1f), flat("back", 10f, 1f), flat("forward", 0f, 1f));
         instance.setFloat(instance.paramIndex("Speed"), 4f);
         float least = Float.MAX_VALUE;
         for (int frame = 0; frame < 240; frame++) {
@@ -328,8 +340,7 @@ public class BlendSpaceNodeTest {
      */
     @Test
     void aTurnAcrossTheSeamGoesRoundThroughIt() {
-        AnimGraphInstance instance = instance(directionSpace(true), flat("back", 10f, 1f),
-                flat("forward", 0f, 1f));
+        AnimGraphInstance instance = instance(directionSpace(true), flat("back", 10f, 1f), flat("forward", 0f, 1f));
         setSpeed(instance, 170f);
         instance.update(1f / 60f);
         setSpeed(instance, -170f);
@@ -339,9 +350,11 @@ public class BlendSpaceNodeTest {
             least = Math.min(least, spineX(instance));
         }
         assertTrue(least > 9f, "never back through the forward clip, least backwards was " + least);
-        var node = (com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode)
-                instance.debugFindBlendSpaceNode();
-        assertEquals(-170f, node.debugFilteredPosition(instance)[0], 0.5f,
+        var node = (com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode) instance.debugFindBlendSpaceNode();
+        assertEquals(
+                -170f,
+                node.debugFilteredPosition(instance)[0],
+                0.5f,
                 "and it ends where it was sent, folded back onto the axis");
     }
 
@@ -369,8 +382,8 @@ public class BlendSpaceNodeTest {
         for (Clip clip : clips) {
             byName.put(clip.name(), clip);
         }
-        AnimGraphBinding binding = AnimGraphBinding.bind(result.graph(), skeleton3(),
-                byName::get, name -> name.equals(space.name()) ? space : null);
+        AnimGraphBinding binding = AnimGraphBinding.bind(
+                result.graph(), skeleton3(), byName::get, name -> name.equals(space.name()) ? space : null);
         assertTrue(binding.diagnostics().isEmpty(), () -> "binding: " + binding.diagnostics());
         return binding.newInstance();
     }
@@ -385,8 +398,7 @@ public class BlendSpaceNodeTest {
      */
     @Test
     void playRateScalesTheSharedPhase() {
-        AnimGraphInstance instance = ratedInstance(speedSpace(0f, 600f),
-                flat("clip0", 0f, 1f), flat("clip1", 10f, 1f));
+        AnimGraphInstance instance = ratedInstance(speedSpace(0f, 600f), flat("clip0", 0f, 1f), flat("clip1", 10f, 1f));
         var player = playerOf(instance);
         setSpeed(instance, 0f);
         setRate(instance, 2f);
@@ -394,7 +406,10 @@ public class BlendSpaceNodeTest {
         instance.update(0f);
         assertEquals(0f, player.playbackRatio(instance), EPS);
         instance.update(0.25f);
-        assertEquals(0.5f, player.playbackRatio(instance), EPS,
+        assertEquals(
+                0.5f,
+                player.playbackRatio(instance),
+                EPS,
                 "half a second at rate 2 is half of a one-second cycle... twice");
         instance.update(0.25f);
         assertEquals(0f, player.playbackRatio(instance), 1e-2, "and the lap wraps");
@@ -403,8 +418,7 @@ public class BlendSpaceNodeTest {
     /** Rate 1 leaves the blended duration exactly as it was — every space authored before the pin. */
     @Test
     void playRateOfOneChangesNothing() {
-        AnimGraphInstance instance = ratedInstance(speedSpace(0f, 600f),
-                flat("clip0", 0f, 1f), flat("clip1", 10f, 1f));
+        AnimGraphInstance instance = ratedInstance(speedSpace(0f, 600f), flat("clip0", 0f, 1f), flat("clip1", 10f, 1f));
         var player = playerOf(instance);
         setSpeed(instance, 0f);
         setRate(instance, 1f);
@@ -421,8 +435,7 @@ public class BlendSpaceNodeTest {
      */
     @Test
     void playRateScalesTheCycleASyncGroupWouldAdopt() {
-        AnimGraphInstance instance = ratedInstance(speedSpace(0f, 600f),
-                flat("clip0", 0f, 2f), flat("clip1", 10f, 2f));
+        AnimGraphInstance instance = ratedInstance(speedSpace(0f, 600f), flat("clip0", 0f, 2f), flat("clip1", 10f, 2f));
         var player = playerOf(instance);
         setSpeed(instance, 0f);
 
@@ -438,9 +451,9 @@ public class BlendSpaceNodeTest {
         // means "frozen", and a group cannot adopt a cycle of no length.
         setRate(instance, 0f);
         instance.update(0f);
-        assertTrue(player.naturalDuration(instance) > 0f,
-                "a frozen rate must not report a zero or negative cycle, got "
-                        + player.naturalDuration(instance));
+        assertTrue(
+                player.naturalDuration(instance) > 0f,
+                "a frozen rate must not report a zero or negative cycle, got " + player.naturalDuration(instance));
     }
 
     private static com.lowdragmc.entitystudio.core.animgraph.nodes.PhasedPlayer playerOf(AnimGraphInstance instance) {

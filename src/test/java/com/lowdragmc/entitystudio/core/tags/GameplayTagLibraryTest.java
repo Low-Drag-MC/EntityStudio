@@ -1,16 +1,15 @@
 package com.lowdragmc.entitystudio.core.tags;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static com.lowdragmc.entitystudio.core.tags.GameplayTagLibrary.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * {@link GameplayTagLibrary}: each function answering as Unreal's {@code UBlueprintGameplayTagLibrary} does
@@ -135,13 +134,17 @@ class GameplayTagLibraryTest {
     void containersAreMadeAndTakenApart() {
         GameplayTagContainer tags = held(ARMED, HEAVY);
         assertSame(tags, makeLiteralGameplayTagContainer(tags));
-        assertEquals(tags, makeGameplayTagContainerFromArray(List.of(ARMED, HEAVY, ARMED, GameplayTag.NONE)),
+        assertEquals(
+                tags,
+                makeGameplayTagContainerFromArray(List.of(ARMED, HEAVY, ARMED, GameplayTag.NONE)),
                 "each tag once and no empty one: a container here is a set, where Unreal's CreateFromArray appends "
                         + "the list as it is");
         assertEquals(held(ARMED), makeGameplayTagContainerFromTag(ARMED));
         assertEquals(held(), makeGameplayTagContainerFromTag(GameplayTag.NONE), "the empty tag makes an empty one");
         assertEquals(List.of(HEAVY, ARMED), breakGameplayTagContainer(held(HEAVY, ARMED)), "in the order they went in");
-        assertEquals("state.armed, ability.attack.heavy", getDebugStringFromGameplayTagContainer(tags),
+        assertEquals(
+                "state.armed, ability.attack.heavy",
+                getDebugStringFromGameplayTagContainer(tags),
                 "Unreal's ToStringSimple");
     }
 

@@ -2,19 +2,20 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
-import com.lowdragmc.entitystudio.gui.editor.example.SwordInputExample;
-import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.FootPlacementNode;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
-import com.lowdragmc.entitystudio.gui.editor.view.PreviewFloor;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
+import com.lowdragmc.entitystudio.gui.editor.example.SwordInputExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordSet;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ComponentGizmos;
 import com.lowdragmc.entitystudio.gui.editor.prefab.FootPlacementGizmo;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.entitystudio.gui.editor.view.PreviewFloor;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PoseBoneLocator;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -27,7 +28,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
-import com.lowdragmc.entitystudio.runtime.prefab.PoseBoneLocator;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -45,7 +45,10 @@ import org.joml.Vector3f;
  *
  * <p>Everything it writes stays, as the sword scenario's does.
  */
-@LDLRegisterClient(name = "es_foot_placement", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_foot_placement",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class FootPlacementScenario implements UIScenario {
 
@@ -56,6 +59,7 @@ public class FootPlacementScenario implements UIScenario {
     private static final String FEET_ON_FLOOR = "es.feet.feet_on_floor";
     /** Where the editor half lifts the preview floor to, so the feet have somewhere to follow it to. */
     private static final float RAISED_FLOOR_Y = 0.25f;
+
     private static final com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe RAISED_FLOOR =
             com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe.flat(RAISED_FLOOR_Y);
     private static final String GIZMO_WAS_ON = "es.feet.gizmo_was_on";
@@ -84,6 +88,7 @@ public class FootPlacementScenario implements UIScenario {
     private static final float STRETCH = System.getenv("ES_FEET_DEMO") == null ? 1f : 3f;
     /** The blocks the staircase climbs (two half-block steps each), and the landing after them. */
     private static final int STAIR_STEPS = 4;
+
     private static final int LANDING = 3;
 
     /**
@@ -104,9 +109,11 @@ public class FootPlacementScenario implements UIScenario {
          * ActorMovementCompensation), so those frames go in {@link #minOverAny} and the log only.
          */
         final float[] minOver = {Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY};
+
         final float[] minOverAny = {Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY};
         /** The frame each foot was deepest on, spelled out — for reading a red run. */
         final String[] deepest = new String[2];
+
         final int[] deepFrames = new int[2];
         final int[] plantedFrames = new int[2];
         final float[] bestPlantedError = {Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY};
@@ -125,6 +132,7 @@ public class FootPlacementScenario implements UIScenario {
          * reading because it says how far apart the two steps under the character were.
          */
         final float[] worstPlantedError = new float[2];
+
         private final float[] lastImpact = {Float.NaN, Float.NaN};
         private final int[] steadyGround = new int[2];
         /** How many frames went into {@link #worstPlantedError} — the gate that keeps it from being empty. */
@@ -133,11 +141,13 @@ public class FootPlacementScenario implements UIScenario {
         float pelvisMovedMax;
         /** What Stride Warping ahead of the placement settled on, and how often it ran at all. */
         float strideScaleMin = Float.POSITIVE_INFINITY;
+
         float strideScaleMax;
         int strideWarpedFrames;
         int strideFrames;
         /** The fastest the body went, to tell a sprint from a walk. */
         float bodySpeedMax;
+
         float mostApart;
         float pelvisDropWhenApart;
         double climbedWhenApart;
@@ -145,25 +155,32 @@ public class FootPlacementScenario implements UIScenario {
         float flatPelvisMin;
         /** Frames each knee bent the way a knee does (ahead of the hip-to-foot line) and the other way. */
         final int[] kneeForward = new int[2];
+
         final int[] kneeBack = new int[2];
         final java.util.List<String> backKnees = new java.util.ArrayList<>();
         int tornReads;
         /** Each foot's speed as the node measured it, and the body's own, blocks per second. */
         final float[] speedMin = {Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY};
+
         final float[] speedSum = new float[2];
         float bodySpeedSum;
         float thighMin = Float.POSITIVE_INFINITY;
         float thighMax;
         /** Frames the pelvis was past MaxOffset — a capsule jump being absorbed — and so left out of the sink reading. */
         int absorbingFrames;
+
         final java.util.ArrayDeque<String> trail = new java.util.ArrayDeque<>();
         float deepestPelvis;
         String pelvisTrail = "";
-        @Nullable Vector3f lastPosition;
+
+        @Nullable
+        Vector3f lastPosition;
+
         float rigForwardDot;
         private final Matrix4f matrix = new Matrix4f();
 
-        void sample(AnimationBlueprintComponent blueprint, FootPlacementNode.Bound bound, double climbed, Entity entity) {
+        void sample(
+                AnimationBlueprintComponent blueprint, FootPlacementNode.Bound bound, double climbed, Entity entity) {
             AnimGraphInstance instance = blueprint.instance();
             // ⚠️ Only frames the body stands on something. In the air the node hands the feet back to
             // the animation (Unreal: "bring the foot to the source pose"), so an airborne frame says
@@ -184,8 +201,8 @@ public class FootPlacementScenario implements UIScenario {
                 return;
             }
             frames++;
-            String body = " entityY " + entity.getY() + " rigOriginY " + worldY(instance, new Vector3f())
-                    + " onGround " + entity.onGround() + " states " + instance.activeStateNames();
+            String body = " entityY " + entity.getY() + " rigOriginY " + worldY(instance, new Vector3f()) + " onGround "
+                    + entity.onGround() + " states " + instance.activeStateNames();
             for (int i = 0; i < 2; i++) {
                 float speed = bound.leg(i).speed();
                 speedMin[i] = Math.min(speedMin[i], speed);
@@ -204,7 +221,8 @@ public class FootPlacementScenario implements UIScenario {
             float bodySpeed = (float) Math.hypot(motion.x, motion.z) * 20f;
             bodySpeedSum += bodySpeed;
             bodySpeedMax = Math.max(bodySpeedMax, bodySpeed);
-            float pelvisNow = worldY(instance, bound.pelvisOut(new Vector3f())) - worldY(instance, bound.pelvisIn(new Vector3f()));
+            float pelvisNow = worldY(instance, bound.pelvisOut(new Vector3f()))
+                    - worldY(instance, bound.pelvisIn(new Vector3f()));
             // ⚠️ Past MaxOffset the springs are absorbing a jump of the capsule — Unreal shifts the
             // pelvis and plant-plane interpolators by the jump and lets them settle, and while they
             // do, the hyper-compression clip may push even a planted foot into its step. Those
@@ -226,7 +244,8 @@ public class FootPlacementScenario implements UIScenario {
                             + " impact " + impactY[i] + " corrected " + correctedY
                             + " animated " + worldY(instance, leg.ikFootIn(new Vector3f()))
                             + " toPlant " + leg.distanceToPlant()
-                            + " pelvis " + (worldY(instance, bound.pelvisOut(new Vector3f()))
+                            + " pelvis "
+                            + (worldY(instance, bound.pelvisOut(new Vector3f()))
                                     - worldY(instance, bound.pelvisIn(new Vector3f())))
                             + body;
                 }
@@ -237,14 +256,16 @@ public class FootPlacementScenario implements UIScenario {
                     groundFoundFrames[i]++;
                 }
                 steadyGround[i] = Float.isNaN(lastImpact[i]) || Math.abs(impactY[i] - lastImpact[i]) > 1e-3f
-                        ? 0 : steadyGround[i] + 1;
+                        ? 0
+                        : steadyGround[i] + 1;
                 lastImpact[i] = impactY[i];
                 if (leg.plantType() != FootPlacementNode.PlantType.Unplanted) {
                     plantedFrames[i]++;
                     if (!absorbing) {
                         minOver[i] = Math.min(minOver[i], over);
                         if (steadyGround[i] >= SETTLED_FRAMES) {
-                            worstPlantedError[i] = Math.max(worstPlantedError[i], Math.abs(over - leg.distanceToPlant()));
+                            worstPlantedError[i] =
+                                    Math.max(worstPlantedError[i], Math.abs(over - leg.distanceToPlant()));
                             settledPlantedFrames[i]++;
                         }
                     }
@@ -256,7 +277,8 @@ public class FootPlacementScenario implements UIScenario {
             // the last few frames, for reading how the pelvis got where it got
             trail.add("f" + frames + " climbed " + climbed + " pelvis " + pelvis
                     + " offset " + bound.pelvisTranslationOffset(new Vector3f()).y
-                    + " impacts " + impactY[0] + "/" + impactY[1] + " " + bound.leg(0).plantType() + "/" + bound.leg(1).plantType()
+                    + " impacts " + impactY[0] + "/" + impactY[1] + " "
+                    + bound.leg(0).plantType() + "/" + bound.leg(1).plantType()
                     + " rigY " + worldY(instance, new Vector3f()) + " entityY " + entity.getY());
             if (trail.size() > 8) {
                 trail.removeFirst();
@@ -292,7 +314,10 @@ public class FootPlacementScenario implements UIScenario {
                 return;
             }
             forward.normalize();
-            rigForwardDot = instance.rigToWorld().transformDirection(new Vector3f(0f, 0f, -1f)).normalize().dot(forward);
+            rigForwardDot = instance.rigToWorld()
+                    .transformDirection(new Vector3f(0f, 0f, -1f))
+                    .normalize()
+                    .dot(forward);
             for (int i = 0; i < 2; i++) {
                 if (!bones.boneWorld(THIGHS[i], matrix)) {
                     continue;
@@ -305,7 +330,8 @@ public class FootPlacementScenario implements UIScenario {
                 // ⚠️ Two reads of a pose the worker writes in place: a hip that is not where it was a
                 // moment ago is a hip from one frame and a knee from the next, and such a pair once
                 // put both knees a quarter block "behind" with nothing else wrong.
-                if (!bones.boneWorld(THIGHS[i], matrix) || matrix.getTranslation(new Vector3f()).distance(hip) > 1e-4f) {
+                if (!bones.boneWorld(THIGHS[i], matrix)
+                        || matrix.getTranslation(new Vector3f()).distance(hip) > 1e-4f) {
                     tornReads++;
                     continue;
                 }
@@ -338,7 +364,8 @@ public class FootPlacementScenario implements UIScenario {
                                     + " tail " + instance.rigToWorld().transformPosition(ik.position(0, new Vector3f()))
                                     + " target " + instance.rigToWorld().transformPosition(ik.ikFoot(new Vector3f()));
                         }
-                        backKnees.add("leg " + i + " frame " + frames + " climbed " + climbed + " hip " + hip + " knee " + knee
+                        backKnees.add("leg " + i + " frame " + frames + " climbed " + climbed + " hip " + hip + " knee "
+                                + knee
                                 + " foot " + foot + " forward " + forward + " bend " + bend + " " + leg.plantType()
                                 + " speed " + leg.speed() + " alignment " + leg.alignmentAlpha()
                                 + " fkFoot " + fk + " ikIn " + in + " pelvis " + pelvis
@@ -363,12 +390,15 @@ public class FootPlacementScenario implements UIScenario {
                     + " pelvisMovedMax=" + pelvisMovedMax + " bodySpeedMax=" + bodySpeedMax
                     + " stride=" + strideScaleMin + ".." + strideScaleMax
                     + " (" + strideWarpedFrames + "/" + strideFrames + " warped)"
-                    + " mostApart=" + mostApart + " (climbed " + climbedWhenApart + ", pelvis " + pelvisDropWhenApart + ")"
+                    + " mostApart=" + mostApart + " (climbed " + climbedWhenApart + ", pelvis " + pelvisDropWhenApart
+                    + ")"
                     + " flatPelvisMin=" + flatPelvisMin
-                    + " kneeForward=" + java.util.Arrays.toString(kneeForward) + " kneeBack=" + java.util.Arrays.toString(kneeBack)
+                    + " kneeForward=" + java.util.Arrays.toString(kneeForward) + " kneeBack="
+                    + java.util.Arrays.toString(kneeBack)
                     + " rigForwardDot=" + rigForwardDot
                     + " footSpeedMin=" + java.util.Arrays.toString(speedMin)
-                    + " footSpeedMean=[" + speedSum[0] / Math.max(frames, 1) + ", " + speedSum[1] / Math.max(frames, 1) + "]"
+                    + " footSpeedMean=[" + speedSum[0] / Math.max(frames, 1) + ", " + speedSum[1] / Math.max(frames, 1)
+                    + "]"
                     + " bodySpeedMean=" + bodySpeedSum / Math.max(frames, 1)
                     + " tornReads=" + tornReads + " thigh=" + thighMin + ".." + thighMax
                     + " absorbing=" + absorbingFrames + " backKnees=" + backKnees
@@ -378,12 +408,15 @@ public class FootPlacementScenario implements UIScenario {
 
     /** hf_man's hips and shins, the knee being the shin's head — see {@link SwordSet#HF_MAN}. */
     private static final String[] THIGHS = {"Thigh_L", "Thigh_R"};
+
     private static final String[] SHINS = {"Leg_L", "Leg_R"};
 
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "animation", "ik")
-                .guiScale(2).scenarioTimeoutMs(600_000).settleAfterAssertions(false);
+                .guiScale(2)
+                .scenarioTimeoutMs(600_000)
+                .settleAfterAssertions(false);
     }
 
     @Override
@@ -395,7 +428,8 @@ public class FootPlacementScenario implements UIScenario {
         s.settleMs(1500).step("build the sword character, whose graph places its feet", ctx -> {
             SwordCharacterExample.Installed built = SwordCharacterExample.install(SOURCE, SwordSet.HF_MAN, NAME, true);
             ctx.put(BUILT, built);
-            ctx.log("prefab " + built.prefabRef() + ", blueprint " + built.blueprintRef() + ", missing " + built.missingClips());
+            ctx.log("prefab " + built.prefabRef() + ", blueprint " + built.blueprintRef() + ", missing "
+                    + built.missingClips());
         });
 
         // ---- the editor half: the Floor under the previewed feet ----
@@ -404,8 +438,13 @@ public class FootPlacementScenario implements UIScenario {
                 ctx.put(FLOOR_WAS_ON, EditorPrefs.flag(EditorPrefs.SHOW_FLOOR, true));
                 EditorPrefs.setFlag(EditorPrefs.SHOW_FLOOR, true);
             });
-            g.settleMs(600).step("open its blueprint", ctx -> EsUiTest.openByRef(ctx,
-                    AnimationBlueprintResource.INSTANCE, built(ctx).blueprintRef()));
+            g.settleMs(600)
+                    .step(
+                            "open its blueprint",
+                            ctx -> EsUiTest.openByRef(
+                                    ctx,
+                                    AnimationBlueprintResource.INSTANCE,
+                                    built(ctx).blueprintRef()));
             g.timeoutMs(30_000).waitUntil("its preview placed both feet on the floor", ctx -> {
                 FootPlacementNode.Bound bound = bound(EsUiTest.previewDriver(ctx));
                 String state = describe(bound);
@@ -420,9 +459,14 @@ public class FootPlacementScenario implements UIScenario {
             // that on both controls. Without it the character's legs are fought over by the IK and
             // whatever full-body montage is playing, which is what a light attack looked like.
             // Stride Warping, Foot Placement and Leg IK on this variant
-            g.check("every skeletal control hands the legs to a full-body montage", ctx ->
-                    EsUiTest.everyControlHandsTheLegsOver(ctx, EsUiTest.previewDriver(ctx) == null
-                            ? null : EsUiTest.previewDriver(ctx).instance(), 3));
+            g.check(
+                    "every skeletal control hands the legs to a full-body montage",
+                    ctx -> EsUiTest.everyControlHandsTheLegsOver(
+                            ctx,
+                            EsUiTest.previewDriver(ctx) == null
+                                    ? null
+                                    : EsUiTest.previewDriver(ctx).instance(),
+                            3));
             g.step("switch the Foot Placement gizmo on", ctx -> {
                 ctx.put(GIZMO_WAS_ON, ComponentGizmos.shown(FootPlacementGizmo.KIND));
                 ComponentGizmos.setShown(FootPlacementGizmo.KIND, true);
@@ -477,17 +521,19 @@ public class FootPlacementScenario implements UIScenario {
                 }
                 return ok;
             });
-            g.step("put the floor back down", ctx ->
-                    EsUiTest.previewDriver(ctx).setPreviewGround(PreviewFloor::probe));
+            g.step("put the floor back down", ctx -> EsUiTest.previewDriver(ctx).setPreviewGround(PreviewFloor::probe));
             g.timeoutMs(20_000).waitUntil("and the feet are back on the origin plane", ctx -> {
                 FootPlacementNode.Bound bound = bound(EsUiTest.previewDriver(ctx));
-                return bound != null && bothOnGround(bound)
+                return bound != null
+                        && bothOnGround(bound)
                         && Math.abs(bound.leg(0).impact(new Vector3f()).y) < 1e-3f;
             });
             g.step("switch the floor off", ctx -> EditorPrefs.setFlag(EditorPrefs.SHOW_FLOOR, false));
             g.timeoutMs(20_000).waitUntil("and the feet have no ground to find", ctx -> {
                 FootPlacementNode.Bound bound = bound(EsUiTest.previewDriver(ctx));
-                return bound != null && bound.legCount() > 0 && !bound.leg(0).groundFound()
+                return bound != null
+                        && bound.legCount() > 0
+                        && !bound.leg(0).groundFound()
                         && !bound.leg(bound.legCount() - 1).groundFound();
             });
             g.settleMs(400).screenshot("11_floor_off");
@@ -517,8 +563,14 @@ public class FootPlacementScenario implements UIScenario {
         EsUiTest.clearSubjects(s);
         s.setGameMode(GameType.SPECTATOR)
                 .server("spawn it", sc -> {
-                    var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
-                    sc.server().getCommands().performPrefixedCommand(source, "es spawn " + built(sc).prefabRef());
+                    var source = sc.player()
+                            .createCommandSourceStack()
+                            .withPermission(4)
+                            .withSuppressedOutput();
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(
+                                    source, "es spawn " + built(sc).prefabRef());
                 })
                 .timeoutMs(20_000)
                 .waitUntil("the entity reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null);
@@ -530,8 +582,12 @@ public class FootPlacementScenario implements UIScenario {
             for (var entity : sc.level().getAllEntities()) {
                 if (entity instanceof StudioEntity studio) {
                     appendMounts(said, studio)
-                            .append(" watchers=").append(sc.level().getChunkSource().chunkMap
-                                    .getPlayersWatching(studio).size());
+                            .append(" watchers=")
+                            .append(sc.level()
+                                    .getChunkSource()
+                                    .chunkMap
+                                    .getPlayersWatching(studio)
+                                    .size());
                 }
             }
             sc.log("server side: " + (said.isEmpty() ? "no StudioEntity at all" : said));
@@ -550,7 +606,7 @@ public class FootPlacementScenario implements UIScenario {
                 throw new IllegalStateException("no subject on the server");
             }
             BlockPos feet = subject.blockPosition();
-            int ground = feet.getY();   // the block the feet are in: the steps rise from its floor
+            int ground = feet.getY(); // the block the feet are in: the steps rise from its floor
             // ⚠️ Half a block per step, a block deep — slabs, not stair blocks. Two feet a whole
             // block apart in height ask the pelvis for more than its MaxOffset (0.5) allows, and
             // Unreal's answer is to clip the high foot into its step (the hyper-compression
@@ -626,7 +682,10 @@ public class FootPlacementScenario implements UIScenario {
             g.timeoutMs(30_000).waitUntil("the graph resolves, feet and all", ctx -> {
                 var blueprint = EsUiTest.studioBlueprint(ctx);
                 FootPlacementNode.Bound bound = bound(blueprint);
-                if (bound != null && bound.legCount() == 2 && bound.leg(0).isValid() && bound.leg(1).isValid()) {
+                if (bound != null
+                        && bound.legCount() == 2
+                        && bound.leg(0).isValid()
+                        && bound.leg(1).isValid()) {
                     return true;
                 }
                 Integer seen = ctx.get(RESOLVE_POLLS);
@@ -649,10 +708,14 @@ public class FootPlacementScenario implements UIScenario {
             // ⚠️ Read every frame on the way up, not once at the top: which foot is where on a
             // staircase changes with every stride, and a foot reaching for the next step up is
             // rightly short of it — MaxExtensionRatio pulls it back — until the body follows.
-            g.timeoutMs(20_000).waitUntil("it is half way up, the node read every frame so far", ctx -> sampleClimb(ctx) > 1.5);
+            g.timeoutMs(20_000)
+                    .waitUntil("it is half way up, the node read every frame so far", ctx -> sampleClimb(ctx) > 1.5);
             frameFromBehind(g, 2.6, 2.4, 2.0, 22f);
             g.screenshot("19_half_way_up");
-            g.timeoutMs(20_000).waitUntil("it climbs the four steps, the node read every frame on the way", ctx -> sampleClimb(ctx) > 3.2);
+            g.timeoutMs(20_000)
+                    .waitUntil(
+                            "it climbs the four steps, the node read every frame on the way",
+                            ctx -> sampleClimb(ctx) > 3.2);
             g.step("say what the climb looked like", ctx -> ctx.log(String.valueOf(ctx.<Stats>get(STATS))));
             frameFromBehind(g, 2.6, 2.4, 2.0, 22f);
             g.screenshot("20_climbing");
@@ -662,8 +725,11 @@ public class FootPlacementScenario implements UIScenario {
             });
             g.check("the knees bent forward, as knees do", ctx -> {
                 Stats stats = ctx.get(STATS);
-                return stats != null && stats.kneeForward[0] > 0 && stats.kneeForward[1] > 0
-                        && stats.kneeBack[0] * 10 <= stats.kneeForward[0] && stats.kneeBack[1] * 10 <= stats.kneeForward[1];
+                return stats != null
+                        && stats.kneeForward[0] > 0
+                        && stats.kneeForward[1] > 0
+                        && stats.kneeBack[0] * 10 <= stats.kneeForward[0]
+                        && stats.kneeBack[1] * 10 <= stats.kneeForward[1];
             });
             // ⚠️ The node asks the mover whether the body stands (Unreal's IsMovingOnGround), not
             // vanilla's onGround — which on a client's copy of a mover-driven body is false on nine
@@ -690,9 +756,13 @@ public class FootPlacementScenario implements UIScenario {
             // three below: nothing absorbed, nothing sunk, and the pelvis actually moving.
             g.check("a foot that planted on a step stood on it, the animation's height above it", ctx -> {
                 Stats stats = ctx.get(STATS);
-                return stats != null && stats.plantedFrames[0] > 0 && stats.plantedFrames[1] > 0
-                        && stats.settledPlantedFrames[0] > 10 && stats.settledPlantedFrames[1] > 10
-                        && stats.bestPlantedError[0] < 0.1f && stats.bestPlantedError[1] < 0.1f;
+                return stats != null
+                        && stats.plantedFrames[0] > 0
+                        && stats.plantedFrames[1] > 0
+                        && stats.settledPlantedFrames[0] > 10
+                        && stats.settledPlantedFrames[1] > 10
+                        && stats.bestPlantedError[0] < 0.1f
+                        && stats.bestPlantedError[1] < 0.1f;
             });
             // ⚠️ This is the check that has to stay honest, because the frames it reads are chosen by
             // the thing it is testing: a pelvis past MaxOffset is a capsule jump being absorbed, and
@@ -707,18 +777,22 @@ public class FootPlacementScenario implements UIScenario {
             });
             g.check("and no foot ever sank into its step past what the trace settings allow", ctx -> {
                 Stats stats = ctx.get(STATS);
-                return stats != null && stats.plantedFrames[0] > 0 && stats.plantedFrames[1] > 0
-                        && stats.minOver[0] >= -SINK_ALLOWED && stats.minOver[1] >= -SINK_ALLOWED;
+                return stats != null
+                        && stats.plantedFrames[0] > 0
+                        && stats.plantedFrames[1] > 0
+                        && stats.minOver[0] >= -SINK_ALLOWED
+                        && stats.minOver[1] >= -SINK_ALLOWED;
             });
             g.check("and the pelvis came down when the feet were furthest apart", ctx -> {
                 Stats stats = ctx.get(STATS);
-                return stats != null && stats.pelvisDropWhenApart < -0.05f
-                        && stats.pelvisMovedMax > 0.05f;
+                return stats != null && stats.pelvisDropWhenApart < -0.05f && stats.pelvisMovedMax > 0.05f;
             });
             EsUiTest.esCommand(g, "walk 0");
         });
-        s.server("clear the NPC", sc -> sc.server().getCommands().performPrefixedCommand(
-                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(), "es clear"));
+        s.server("clear the NPC", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(), "es clear"));
 
         // ---- worn by the player: the way a person tests it, W on flat ground ----
         s.server("stand the player on open ground, clear of the stairs, facing north", sc -> {
@@ -734,16 +808,21 @@ public class FootPlacementScenario implements UIScenario {
         });
         // ⚠️ Creative, not survival: the mode a person building a staircase to test on is in — and the
         // sword scenario already walks the worn character in survival
-        s.setGameMode(GameType.CREATIVE)
-                .server("wear the character", sc -> sc.server().getCommands().performPrefixedCommand(
+        s.setGameMode(GameType.CREATIVE).server("wear the character", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
                         sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                         "es mount @s body " + built(sc).prefabRef() + " replace"));
-        s.step("look at it from behind", ctx ->
-                ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+        s.step(
+                "look at it from behind",
+                ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
         s.group("worn and walking on flat ground", g -> {
             g.timeoutMs(20_000).waitUntil("the graph resolves on the player, feet and all", ctx -> {
                 FootPlacementNode.Bound bound = bound(EsUiTest.blueprintOf(ctx.mc().player));
-                return bound != null && bound.legCount() == 2 && bound.leg(0).isValid() && bound.leg(1).isValid();
+                return bound != null
+                        && bound.legCount() == 2
+                        && bound.leg(0).isValid()
+                        && bound.leg(1).isValid();
             });
             g.step("remember where it stands", ctx -> {
                 var player = ctx.mc().player;
@@ -752,7 +831,10 @@ public class FootPlacementScenario implements UIScenario {
                 ctx.put(STATS, new Stats());
             });
             g.step("hold W", ctx -> HeldKeys.forward(ctx.mc().player));
-            g.timeoutMs(15_000).waitUntil("it has walked three blocks, the node read every frame", ctx -> sampleWalk(ctx) > 3.0 * STRETCH);
+            g.timeoutMs(15_000)
+                    .waitUntil(
+                            "it has walked three blocks, the node read every frame",
+                            ctx -> sampleWalk(ctx) > 3.0 * STRETCH);
             g.screenshot("30_worn_walking");
             g.timeoutMs(15_000).waitUntil("and six", ctx -> sampleWalk(ctx) > 6.0 * STRETCH);
             g.step("let go of W", ctx -> HeldKeys.release(ctx.mc().player));
@@ -770,8 +852,11 @@ public class FootPlacementScenario implements UIScenario {
             // feet lock. A wrong stride speed in the set, or a broken pin, shows up here first.
             g.check("the sheathed walk's feet keep up with the ground, and lock to it", ctx -> {
                 Stats stats = ctx.get(STATS);
-                return stats != null && stats.plantedFrames[0] > 5 && stats.plantedFrames[1] > 5
-                        && stats.speedMin[0] < 0.4f && stats.speedMin[1] < 0.4f;
+                return stats != null
+                        && stats.plantedFrames[0] > 5
+                        && stats.plantedFrames[1] > 5
+                        && stats.speedMin[0] < 0.4f
+                        && stats.speedMin[1] < 0.4f;
             });
         });
         // ---- the way the report came in: blade out, W, then sprinting ----
@@ -780,12 +865,14 @@ public class FootPlacementScenario implements UIScenario {
             g.settleMs(150).step("let go of R", ctx -> HeldKeys.release(ctx.mc().player));
             g.timeoutMs(10_000).waitUntil("the blade is out and the draw is over", ctx -> {
                 AnimationBlueprintComponent blueprint = EsUiTest.blueprintOf(ctx.mc().player);
-                return blueprint != null && paramOf(blueprint, SwordCharacterExample.ARMED) > 0.5f
+                return blueprint != null
+                        && paramOf(blueprint, SwordCharacterExample.ARMED) > 0.5f
                         && blueprint.montages().instances().isEmpty();
             });
             g.step("remember where it stands", ctx -> rememberStart(ctx));
             g.step("hold W", ctx -> HeldKeys.forward(ctx.mc().player));
-            g.timeoutMs(15_000).waitUntil("it has walked three blocks, blade out", ctx -> sampleWalk(ctx) > 3.0 * STRETCH);
+            g.timeoutMs(15_000)
+                    .waitUntil("it has walked three blocks, blade out", ctx -> sampleWalk(ctx) > 3.0 * STRETCH);
             g.screenshot("40_armed_walking");
             g.timeoutMs(15_000).waitUntil("and six", ctx -> sampleWalk(ctx) > 6.0 * STRETCH);
             g.step("let go of W", ctx -> HeldKeys.release(ctx.mc().player));
@@ -812,7 +899,8 @@ public class FootPlacementScenario implements UIScenario {
             // a person does not walk in a straight line: A turns the body a quarter, W turns it back
             g.step("remember where it stands once more", ctx -> rememberStart(ctx));
             g.step("hold A", ctx -> HeldKeys.left(ctx.mc().player));
-            g.timeoutMs(15_000).waitUntil("it has gone three blocks to the left", ctx -> sampleWalk(ctx) > 3.0 * STRETCH);
+            g.timeoutMs(15_000)
+                    .waitUntil("it has gone three blocks to the left", ctx -> sampleWalk(ctx) > 3.0 * STRETCH);
             g.screenshot("42_armed_turning");
             // ⚠️ Let go of A first: pressing only adds an override, so W on top of A would leave the
             // two halves of the input disagreeing and the body going diagonally, not turning back.
@@ -839,8 +927,8 @@ public class FootPlacementScenario implements UIScenario {
                 int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
                 for (int dx = -1; dx <= 1; dx++) {
                     for (int dz = -1; dz <= 1; dz++) {
-                        sc.level().setBlock(new BlockPos(bx + dx, y, bz + dz),
-                                Blocks.STONE_SLAB.defaultBlockState(), 3);
+                        sc.level()
+                                .setBlock(new BlockPos(bx + dx, y, bz + dz), Blocks.STONE_SLAB.defaultBlockState(), 3);
                     }
                 }
                 player.connection.teleport(bx + 0.5, y + 0.5, bz + 0.5, 180f, 0f);
@@ -875,13 +963,20 @@ public class FootPlacementScenario implements UIScenario {
             // and the legs come back: the hand-over is a loan, not a switch left off
             g.timeoutMs(10_000).waitUntil("the feet find the slab again once the attack is over", ctx -> {
                 FootPlacementNode.Bound bound = bound(EsUiTest.blueprintOf(ctx.mc().player));
-                return bound != null && bound.legCount() == 2
-                        && bound.leg(0).groundFound() && bound.leg(1).groundFound();
+                return bound != null
+                        && bound.legCount() == 2
+                        && bound.leg(0).groundFound()
+                        && bound.leg(1).groundFound();
             });
         });
-        s.server("take the character off", sc -> sc.server().getCommands().performPrefixedCommand(
-                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(), "es unmount @s body"));
-        s.step("first person again", ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
+        s.server("take the character off", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es unmount @s body"));
+        s.step(
+                "first person again",
+                ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
     }
 
     /**
@@ -900,11 +995,17 @@ public class FootPlacementScenario implements UIScenario {
      * add what only they can see: watchers on the server, tick count and runtime on the client.
      */
     private static StringBuilder appendMounts(StringBuilder to, StudioEntity studio) {
-        var mounts = studio.getExistingDataOrNull(
-                com.lowdragmc.entitystudio.runtime.entity.ESAttachments.MOUNTS.get());
-        return to.append(to.isEmpty() ? "" : " | ").append("#").append(studio.getId())
-                .append(" mounts=").append(mounts == null ? "ABSENT"
-                        : mounts.isEmpty() ? "EMPTY" : String.valueOf(mounts.mounts().size()));
+        var mounts = studio.getExistingDataOrNull(com.lowdragmc.entitystudio.runtime.entity.ESAttachments.MOUNTS.get());
+        return to.append(to.isEmpty() ? "" : " | ")
+                .append("#")
+                .append(studio.getId())
+                .append(" mounts=")
+                .append(
+                        mounts == null
+                                ? "ABSENT"
+                                : mounts.isEmpty()
+                                        ? "EMPTY"
+                                        : String.valueOf(mounts.mounts().size()));
     }
 
     private static String describeSubject(TestContext ctx) {
@@ -922,9 +1023,10 @@ public class FootPlacementScenario implements UIScenario {
             for (var other : level.entitiesForRendering()) {
                 if (other instanceof StudioEntity studio) {
                     appendMounts(all, studio)
-                            .append(" tick=").append(studio.tickCount)
-                            .append(" runtime=").append(com.lowdragmc.entitystudio.runtime.entity
-                                    .ESEntityRuntime.of(studio) != null);
+                            .append(" tick=")
+                            .append(studio.tickCount)
+                            .append(" runtime=")
+                            .append(com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(studio) != null);
                 }
             }
         }
@@ -934,10 +1036,13 @@ public class FootPlacementScenario implements UIScenario {
             // runtime" is two different faults: the attachment never reached this side (a
             // replication fault), or it did and the entity is not ticking (a tracking fault).
             // tickCount tells them apart — a client entity that is not ticking never advances it.
-            var mounts = entity.getExistingDataOrNull(
-                    com.lowdragmc.entitystudio.runtime.entity.ESAttachments.MOUNTS.get());
+            var mounts =
+                    entity.getExistingDataOrNull(com.lowdragmc.entitystudio.runtime.entity.ESAttachments.MOUNTS.get());
             return "entity " + entity.getId() + " but no runtime"
-                    + "; mounts " + (mounts == null ? "ABSENT" : mounts.isEmpty() ? "EMPTY" : mounts.mounts().size())
+                    + "; mounts "
+                    + (mounts == null
+                            ? "ABSENT"
+                            : mounts.isEmpty() ? "EMPTY" : mounts.mounts().size())
                     + ", tickCount " + entity.tickCount
                     + ", removed " + entity.isRemoved()
                     + ", pos " + String.format("%.1f,%.1f,%.1f", entity.getX(), entity.getY(), entity.getZ())
@@ -956,12 +1061,13 @@ public class FootPlacementScenario implements UIScenario {
             components[0] += object.components().size();
             for (var component : object.components()) {
                 if (kinds.length() < 300) {
-                    kinds.append(kinds.isEmpty() ? "" : ",").append(component.getClass().getSimpleName());
+                    kinds.append(kinds.isEmpty() ? "" : ",")
+                            .append(component.getClass().getSimpleName());
                 }
             }
         });
-        return "entity " + entity.getId() + ", BODY tree of " + objects[0] + " objects / "
-                + components[0] + " components [" + kinds + "]";
+        return "entity " + entity.getId() + ", BODY tree of " + objects[0] + " objects / " + components[0]
+                + " components [" + kinds + "]";
     }
 
     /**
@@ -974,6 +1080,7 @@ public class FootPlacementScenario implements UIScenario {
         int frames;
         /** Frames where {@code DisableFootIK} was fully up, so no control had any business running. */
         int curveUpFrames;
+
         int conflictFrames;
         float curveMax;
         final java.util.LinkedHashSet<String> offenders = new java.util.LinkedHashSet<>();
@@ -1009,8 +1116,7 @@ public class FootPlacementScenario implements UIScenario {
         }
         stats.curveUpFrames++;
         boolean any = false;
-        for (var node : instance.nodesOf(
-                com.lowdragmc.entitystudio.core.animgraph.nodes.SkeletalControlNode.class)) {
+        for (var node : instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.SkeletalControlNode.class)) {
             if (node.hasEvaluated(instance)) {
                 stats.offenders.add(node.getClass().getSimpleName() + "(alpha "
                         + String.format("%.2f", node.actualAlpha(instance)) + ")");
@@ -1038,8 +1144,11 @@ public class FootPlacementScenario implements UIScenario {
     private static void checksForAWalkOnFlatGround(ScenarioBuilder g, String what) {
         g.check(what + ": the node saw the body standing, and both feet found the ground", ctx -> {
             Stats stats = ctx.get(STATS);
-            return stats != null && stats.frames > 0 && stats.frames > 3 * stats.airborneFrames
-                    && stats.groundFoundFrames[0] > 0 && stats.groundFoundFrames[1] > 0;
+            return stats != null
+                    && stats.frames > 0
+                    && stats.frames > 3 * stats.airborneFrames
+                    && stats.groundFoundFrames[0] > 0
+                    && stats.groundFoundFrames[1] > 0;
         });
         // both ways, not just downwards: flat ground is the one place the pelvis has nothing to do,
         // so anything it does here — up or down — is the solve going wrong
@@ -1049,8 +1158,10 @@ public class FootPlacementScenario implements UIScenario {
         });
         g.check(what + ": no foot sank into the ground", ctx -> {
             Stats stats = ctx.get(STATS);
-            return stats != null && stats.minOverAny[0] < Float.POSITIVE_INFINITY
-                    && stats.minOverAny[0] >= -SINK_ALLOWED && stats.minOverAny[1] >= -SINK_ALLOWED;
+            return stats != null
+                    && stats.minOverAny[0] < Float.POSITIVE_INFINITY
+                    && stats.minOverAny[0] >= -SINK_ALLOWED
+                    && stats.minOverAny[1] >= -SINK_ALLOWED;
         });
         g.check(what + ": Stride Warping ran on every frame the node read", ctx -> {
             Stats stats = ctx.get(STATS);
@@ -1058,8 +1169,11 @@ public class FootPlacementScenario implements UIScenario {
         });
         g.check(what + ": the knees bent forward, as knees do", ctx -> {
             Stats stats = ctx.get(STATS);
-            return stats != null && stats.kneeForward[0] > 0 && stats.kneeForward[1] > 0
-                    && stats.kneeBack[0] * 10 <= stats.kneeForward[0] && stats.kneeBack[1] * 10 <= stats.kneeForward[1];
+            return stats != null
+                    && stats.kneeForward[0] > 0
+                    && stats.kneeForward[1] > 0
+                    && stats.kneeBack[0] * 10 <= stats.kneeForward[0]
+                    && stats.kneeBack[1] * 10 <= stats.kneeForward[1];
         });
     }
 
@@ -1124,7 +1238,12 @@ public class FootPlacementScenario implements UIScenario {
         Double start = ctx.get(START_Y);
         Vector3f from = ctx.get(START_POS);
         Stats stats = ctx.get(STATS);
-        if (player == null || bound == null || blueprint.instance() == null || start == null || from == null || stats == null) {
+        if (player == null
+                || bound == null
+                || blueprint.instance() == null
+                || start == null
+                || from == null
+                || stats == null) {
             return -1;
         }
         stats.sample(blueprint, bound, player.getY() - start, player);
@@ -1197,8 +1316,15 @@ public class FootPlacementScenario implements UIScenario {
         StringBuilder text = new StringBuilder("legs=" + bound.legCount());
         for (int i = 0; i < bound.legCount(); i++) {
             FootPlacementNode.Leg leg = bound.leg(i);
-            text.append(" [").append(i).append(": valid=").append(leg.isValid()).append(" ground=").append(leg.groundFound())
-                    .append(" plant=").append(leg.plantType()).append(']');
+            text.append(" [")
+                    .append(i)
+                    .append(": valid=")
+                    .append(leg.isValid())
+                    .append(" ground=")
+                    .append(leg.groundFound())
+                    .append(" plant=")
+                    .append(leg.plantType())
+                    .append(']');
         }
         return text.toString();
     }
@@ -1221,5 +1347,4 @@ public class FootPlacementScenario implements UIScenario {
         }
         return out;
     }
-
 }

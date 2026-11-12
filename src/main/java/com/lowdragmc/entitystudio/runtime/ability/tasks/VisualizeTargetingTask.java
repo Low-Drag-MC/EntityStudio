@@ -44,18 +44,25 @@ public final class VisualizeTargetingTask implements AbilityTask {
     private final String instanceName;
     /** Whether it puts up an actor of a class, rather than one handed in. */
     private final boolean spawns;
+
     @Nullable
     private final PrefabClass<GameplayAbilityTargetActor> targetClass;
+
     private final float duration;
+
     @Nullable
     private GameplayAbilityTargetActor targetActor;
+
     @Nullable
     private ESTimers.Handle timer;
 
-    private VisualizeTargetingTask(AbilityActivation run, boolean spawns,
-                                   @Nullable PrefabClass<GameplayAbilityTargetActor> targetClass,
-                                   @Nullable GameplayAbilityTargetActor actor, @Nullable String instanceName,
-                                   float duration) {
+    private VisualizeTargetingTask(
+            AbilityActivation run,
+            boolean spawns,
+            @Nullable PrefabClass<GameplayAbilityTargetActor> targetClass,
+            @Nullable GameplayAbilityTargetActor actor,
+            @Nullable String instanceName,
+            float duration) {
         this.run = run;
         this.spawns = spawns;
         this.targetClass = targetClass;
@@ -74,11 +81,11 @@ public final class VisualizeTargetingTask implements AbilityTask {
      * @return the task
      */
     @ScriptCallable
-    public static VisualizeTargetingTask visualizeTargeting(@ScriptPin(hidden = true) AbilityActivation owningAbility,
-                                                            @ScriptPin(name = "Class")
-                                                            PrefabClass<GameplayAbilityTargetActor> targetClass,
-                                                            String taskInstanceName,
-                                                            @ScriptPin(defaultValue = "-1") float duration) {
+    public static VisualizeTargetingTask visualizeTargeting(
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            @ScriptPin(name = "Class") PrefabClass<GameplayAbilityTargetActor> targetClass,
+            String taskInstanceName,
+            @ScriptPin(defaultValue = "-1") float duration) {
         return new VisualizeTargetingTask(owningAbility, true, targetClass, null, taskInstanceName, duration);
     }
 
@@ -94,8 +101,10 @@ public final class VisualizeTargetingTask implements AbilityTask {
      */
     @ScriptCallable
     public static VisualizeTargetingTask visualizeTargetingUsingActor(
-            @ScriptPin(hidden = true) AbilityActivation owningAbility, @Nullable GameplayAbilityTargetActor targetActor,
-            String taskInstanceName, @ScriptPin(defaultValue = "-1") float duration) {
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            @Nullable GameplayAbilityTargetActor targetActor,
+            String taskInstanceName,
+            @ScriptPin(defaultValue = "-1") float duration) {
         return new VisualizeTargetingTask(owningAbility, false, null, targetActor, taskInstanceName, duration);
     }
 
@@ -119,15 +128,18 @@ public final class VisualizeTargetingTask implements AbilityTask {
         if (spawns) {
             // Unreal's BeginSpawningActor / FinishSpawningActor (:67-109); its check of the class is a crash
             if (targetClass == null) {
-                WarnOnce.warn("visualize-targeting-no-class", "[es] Visualize Targeting has no class picked, so it "
-                        + "shows nothing");
+                WarnOnce.warn(
+                        "visualize-targeting-no-class",
+                        "[es] Visualize Targeting has no class picked, so it " + "shows nothing");
                 run.endTask(this);
                 return;
             }
             if (classDefaults(targetClass.prefab()) == null) {
-                WarnOnce.warn("visualize-targeting-class:" + targetClass.prefab(),
+                WarnOnce.warn(
+                        "visualize-targeting-class:" + targetClass.prefab(),
                         "[es] Visualize Targeting's class '{}' is no target actor class here — no prefab of that id with "
-                                + "a target actor at its root — so it shows nothing", targetClass.prefab());
+                                + "a target actor at its root — so it shows nothing",
+                        targetClass.prefab());
                 run.endTask(this);
                 return;
             }
@@ -157,8 +169,10 @@ public final class VisualizeTargetingTask implements AbilityTask {
     @Nullable
     private GameplayAbilityTargetActor classDefaults(ResourceLocation prefabClass) {
         Entity avatar = run.system().hostEntity();
-        ESObject template = avatar == null ? null
-                : SpawnParameters.classTemplate(prefabClass, ESAssets.installed(avatar.level().isClientSide()));
+        ESObject template = avatar == null
+                ? null
+                : SpawnParameters.classTemplate(
+                        prefabClass, ESAssets.installed(avatar.level().isClientSide()));
         return template == null ? null : template.getComponent(GameplayAbilityTargetActor.class);
     }
 

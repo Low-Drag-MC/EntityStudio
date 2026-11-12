@@ -37,12 +37,16 @@ public final class LegIKDefinition {
 
     /** Unreal's {@code NumBonesInLimb}: bones above the foot — 2 for a hip and a knee. */
     @Configurable(name = "es.leg_ik.num_bones_in_limb", tips = "es.leg_ik.num_bones_in_limb.tips")
-    @ConfigNumber(range = {1, 8}, wheel = 1)
+    @ConfigNumber(
+            range = {1, 8},
+            wheel = 1)
     public int numBonesInLimb = 2;
 
     /** Unreal's {@code MinRotationAngle}: degrees the knee may never close past, with the limit on. */
     @Configurable(name = "es.leg_ik.min_rotation_angle", tips = "es.leg_ik.min_rotation_angle.tips")
-    @ConfigNumber(range = {0, 90}, wheel = 1)
+    @ConfigNumber(
+            range = {0, 90},
+            wheel = 1)
     public float minRotationAngle = 15f;
 
     /** Unreal's {@code FootBoneForwardAxis}: which of the foot's axes points forward, for the knee twist. */

@@ -1,20 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.core.skeleton.Joint;
-import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
-import java.util.Set;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -24,6 +9,20 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.skeleton.Joint;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
+import java.util.Set;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * The contract of a self-contained {@link ESObject} (design doc 17 D7): identity, transform
@@ -70,7 +69,8 @@ class ESObjectTest {
         root.addChild(child);
 
         assertEquals(6f, child.transform().worldPosition().y, 1e-5f);
-        Matrix4f identity = new Matrix4f(child.transform().localToWorld()).mul(child.transform().worldToLocal());
+        Matrix4f identity = new Matrix4f(child.transform().localToWorld())
+                .mul(child.transform().worldToLocal());
         assertTrue(identity.equals(new Matrix4f(), 1e-4f), "world x inverse should be identity");
     }
 
@@ -110,7 +110,7 @@ class ESObjectTest {
         root.transform().localPosition(10, 0, 0);
         ESObject child = new ESObject("child");
         child.transform().localPosition(1, 0, 0);
-        root.addChild(child);   // keepWorldTransform = false
+        root.addChild(child); // keepWorldTransform = false
 
         assertEquals(1f, child.transform().localPosition().x, 1e-5f);
         assertEquals(11f, child.transform().worldPosition().x, 1e-5f);
@@ -218,7 +218,8 @@ class ESObjectTest {
 
         Vector3f before = sword.transform().worldPosition();
         sword.setParent(hand, true);
-        assertTrue(before.equals(sword.transform().worldPosition(), 1e-4f),
+        assertTrue(
+                before.equals(sword.transform().worldPosition(), 1e-4f),
                 before + " != " + sword.transform().worldPosition());
         // and from now on it rides the hand
         pose.moveJoint(1, 0f, 9f, 0f);
@@ -227,7 +228,8 @@ class ESObjectTest {
 
     // ---- a nested prefab is no wall (doc 42 §7.1) ----
 
-    private static final ResourceLocation NESTED = ResourceLocation.fromNamespaceAndPath("estest", "object_search_nested");
+    private static final ResourceLocation NESTED =
+            ResourceLocation.fromNamespaceAndPath("estest", "object_search_nested");
 
     /**
      * Places {@code template} under {@code parent} the way reading a prefab does, every object of it
@@ -261,7 +263,9 @@ class ESObjectTest {
         ESObject bare = new ESObject("bare");
         bare.addChild(new ESObject("mesh"));
         ESObject placedBare = place(mount, bare);
-        assertSame(hostPose, placedBare.findByName("mesh").findPoseSource(),
+        assertSame(
+                hostPose,
+                placedBare.findByName("mesh").findPoseSource(),
                 "with no pose of its own, it follows the host's");
 
         ESObject animated = new ESObject("animated");
@@ -294,9 +298,12 @@ class ESObjectTest {
         sword.addChild(gem);
         ESObject placed = place(hand, sword);
 
-        assertSame(placed.getComponent(Marker.class), character.getComponentInChildren(Marker.class),
+        assertSame(
+                placed.getComponent(Marker.class),
+                character.getComponentInChildren(Marker.class),
                 "the character finds the sword's, the first one in document order");
-        assertSame(placed.findByName("gem").getComponent(Marker.class),
+        assertSame(
+                placed.findByName("gem").getComponent(Marker.class),
                 character.getComponentInChildren(Marker.class, marker -> marker.owner() != placed),
                 "and the one deeper inside it");
     }
@@ -315,8 +322,13 @@ class ESObjectTest {
 
         var found = character.getComponentsInChildren(Marker.class, new java.util.ArrayList<Marker>());
 
-        assertEquals(java.util.List.of(mine, placed.getComponent(Marker.class),
-                placed.findByName("gem").getComponent(Marker.class)), found, "all three, in document order");
+        assertEquals(
+                java.util.List.of(
+                        mine,
+                        placed.getComponent(Marker.class),
+                        placed.findByName("gem").getComponent(Marker.class)),
+                found,
+                "all three, in document order");
     }
 
     /**
@@ -334,14 +346,17 @@ class ESObjectTest {
         ESObject bare = new ESObject("sword");
         bare.addChild(new ESObject("gem"));
         ESObject placedBare = place(hand, bare);
-        assertSame(theCharacters, placedBare.findByName("gem").getComponentInParent(Marker.class),
+        assertSame(
+                theCharacters,
+                placedBare.findByName("gem").getComponentInParent(Marker.class),
                 "a sword that carries none finds the character's");
 
         ESObject carrying = new ESObject("sword");
         carrying.addComponent(new Marker());
         carrying.addChild(new ESObject("gem"));
         ESObject placedCarrying = place(hand, carrying);
-        assertSame(placedCarrying.getComponent(Marker.class),
+        assertSame(
+                placedCarrying.getComponent(Marker.class),
                 placedCarrying.findByName("gem").getComponentInParent(Marker.class),
                 "a sword that carries one is answered by its own");
     }
@@ -364,9 +379,10 @@ class ESObjectTest {
         Marker second = later.addComponent(new Marker());
         first.setEnabled(false);
 
-        assertSame(first, root.getComponentInChildren(Marker.class),
-                "unfiltered, document order still wins");
-        assertSame(second, root.getComponentInChildren(Marker.class, ESComponent::isEnabled),
+        assertSame(first, root.getComponentInChildren(Marker.class), "unfiltered, document order still wins");
+        assertSame(
+                second,
+                root.getComponentInChildren(Marker.class, ESComponent::isEnabled),
                 "filtered, it keeps looking rather than reporting none");
     }
 
@@ -389,8 +405,7 @@ class ESObjectTest {
         }
 
         @Override
-        public void deserialize(CompoundTag tag) {
-        }
+        public void deserialize(CompoundTag tag) {}
     }
 
     /**
@@ -417,7 +432,10 @@ class ESObjectTest {
         assertNotSame(root.childObjects().getFirst(), copy.childObjects().getFirst());
 
         copy.childObjects().getFirst().transform().localPosition(9, 9, 9);
-        assertEquals(1f, root.childObjects().getFirst().transform().localPosition().x, 1e-6f,
+        assertEquals(
+                1f,
+                root.childObjects().getFirst().transform().localPosition().x,
+                1e-6f,
                 "mutating the copy must not touch the original");
     }
 
@@ -481,12 +499,11 @@ class ESObjectTest {
         assertNull(second.owner(), "the refused component is handed back unattached");
     }
 
-
     // ---- fixtures ----
 
     private static Skeleton twoJointSkeleton() {
         LocalPose bind = new LocalPose(2);
-        return new Skeleton(new Joint[]{new Joint("root", -1), new Joint("hand", 0)}, bind);
+        return new Skeleton(new Joint[] {new Joint("root", -1), new Joint("hand", 0)}, bind);
     }
 
     /** A pose source under test control — no graph, no assets. */
@@ -537,8 +554,7 @@ class ESObjectTest {
         }
 
         @Override
-        public void deserialize(CompoundTag tag) {
-        }
+        public void deserialize(CompoundTag tag) {}
     }
 
     /** A second pose source of a different class — what the one-per-class rule does not catch. */

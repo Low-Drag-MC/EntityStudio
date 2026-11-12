@@ -16,8 +16,8 @@ package com.lowdragmc.entitystudio.core.animgraph.ir;
  * {@code Entity} and {@code Level}; an asset is picked in the blackboard beside every other default
  * and has to survive into the running graph. Without it a Clip variable posed the bind pose.
  */
-public record IRVariable(String name, VarType type, float[] defaults,
-                         @org.jetbrains.annotations.Nullable String referenceDefault) {
+public record IRVariable(
+        String name, VarType type, float[] defaults, @org.jetbrains.annotations.Nullable String referenceDefault) {
 
     public IRVariable {
         if (defaults.length != type.width()) {
@@ -45,20 +45,18 @@ public record IRVariable(String name, VarType type, float[] defaults,
     }
 
     /** A reference declaration with the asset the author picked, by library path. */
-    public static IRVariable reference(String name, VarType type,
-                                       @org.jetbrains.annotations.Nullable String assetRef) {
+    public static IRVariable reference(String name, VarType type, @org.jetbrains.annotations.Nullable String assetRef) {
         if (!type.isReference()) {
             throw new IllegalArgumentException(name + ": " + type + " is not a reference type");
         }
-        return new IRVariable(name, type, new float[0],
-                assetRef == null || assetRef.isEmpty() ? null : assetRef);
+        return new IRVariable(name, type, new float[0], assetRef == null || assetRef.isEmpty() ? null : assetRef);
     }
 
     private static float[] spread(VarType type, float value) {
         if (type.width() == 0) {
             return new float[0];
         }
-        return type == VarType.VECTOR ? new float[]{0f, 0f, 0f} : new float[]{value};
+        return type == VarType.VECTOR ? new float[] {0f, 0f, 0f} : new float[] {value};
     }
 
     /** First component — the whole value for a scalar, X for a vector, {@code 0} for a reference. */
@@ -94,8 +92,8 @@ public record IRVariable(String name, VarType type, float[] defaults,
 
     @Override
     public int hashCode() {
-        return 31 * (31 * (31 * name.hashCode() + type.hashCode())
-                + java.util.Arrays.hashCode(defaults)) + java.util.Objects.hashCode(referenceDefault);
+        return 31 * (31 * (31 * name.hashCode() + type.hashCode()) + java.util.Arrays.hashCode(defaults))
+                + java.util.Objects.hashCode(referenceDefault);
     }
 
     @Override

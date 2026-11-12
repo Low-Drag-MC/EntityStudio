@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A score for each value of an enum</b> — Unreal's {@code FStateTreeEnumValueScorePairs}
@@ -22,10 +21,10 @@ public final class StateTreeEnumValueScorePairs {
     public static final class Pair {
         /** Unreal's {@code EnumValue} (and its {@code EnumName}, which the constant carries). */
         public StateTreeAnyEnum enumValue = new StateTreeAnyEnum();
+
         public float score;
 
-        public Pair() {
-        }
+        public Pair() {}
 
         public Pair(StateTreeAnyEnum enumValue, float score) {
             this.enumValue = enumValue;
@@ -51,8 +50,7 @@ public final class StateTreeEnumValueScorePairs {
     /** Unreal's {@code Data}, shown as "EnumValueScorePairs". */
     public final List<Pair> data = new ArrayList<>();
 
-    public StateTreeEnumValueScorePairs() {
-    }
+    public StateTreeEnumValueScorePairs() {}
 
     /**
      * The pairs of the enum named {@code enumName} (a class name; none for empty) — as read from a file, so an enum this build

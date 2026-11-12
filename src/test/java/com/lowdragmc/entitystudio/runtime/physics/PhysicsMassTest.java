@@ -1,12 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.physics;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import org.joml.Matrix3f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /** <b>A body's mass and inertia as UE 5.8 makes them</b> ({@code BodyUtils::ApplyMassPropertiesModifiers}). */
 class PhysicsMassTest {
@@ -27,7 +27,8 @@ class PhysicsMassTest {
     @Test
     void anInertiaScaleStretchesTheBodyItReadsTheInertiaAs() {
         // a 1 kg box 0.2 × 1 × 0.2: about its length it turns easily
-        Matrix3f inertia = new Matrix3f().scaling(1 / 3f * (0.25f + 0.01f), 1 / 3f * (0.01f + 0.01f), 1 / 3f * (0.25f + 0.01f));
+        Matrix3f inertia =
+                new Matrix3f().scaling(1 / 3f * (0.25f + 0.01f), 1 / 3f * (0.01f + 0.01f), 1 / 3f * (0.25f + 0.01f));
         PhysicsAssetInstance.scaleInertia(inertia, new Vector3f(1, 2, 1));
         // as the box 0.2 × 2 × 0.2 of the same mass: harder about the other two axes, its own unchanged
         assertEquals(1 / 3f * (1 + 0.01f), inertia.m00, 1e-6f);

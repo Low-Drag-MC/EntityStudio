@@ -16,6 +16,7 @@ public final class ChainPreset implements IConfigurable, StructureChanging {
 
     /** Only its settings are read: a chain's bones, name and group mean nothing here */
     public final PhysicsChain settings;
+
     @Nullable
     private Runnable structureChanged;
     /** The test rope's obstacles and point, not saved: kept here so rows made again keep them */

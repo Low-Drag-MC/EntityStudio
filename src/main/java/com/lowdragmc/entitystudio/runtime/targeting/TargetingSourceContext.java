@@ -19,9 +19,12 @@ import org.jetbrains.annotations.Nullable;
  * @param sourceSocketName a name a custom task may read
  * @param sourceObject    anything else a custom task may read
  */
-public record TargetingSourceContext(@Nullable Entity sourceActor, @Nullable Entity instigatorActor,
-                                     @Nullable Vec3 sourceLocation, String sourceSocketName,
-                                     @Nullable Object sourceObject) {
+public record TargetingSourceContext(
+        @Nullable Entity sourceActor,
+        @Nullable Entity instigatorActor,
+        @Nullable Vec3 sourceLocation,
+        String sourceSocketName,
+        @Nullable Object sourceObject) {
 
     public TargetingSourceContext {
         sourceSocketName = sourceSocketName == null ? "" : sourceSocketName;

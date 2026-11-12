@@ -1,5 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.clip;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.client.fx.FxProperties;
 import com.lowdragmc.entitystudio.client.notify.FxPropertyDrive;
 import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
@@ -7,17 +14,9 @@ import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.gui.editor.montage.MontageDocument;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>The one place the notify's {@code 0..1} and the timeline's seconds agree</b> — what the drive
@@ -44,14 +43,14 @@ class FxDriveChannelTest {
 
         Fixture(ClipCurve authored) {
             notify = new TimedPhotonFxNotify("photon:test");
-            notify.setDrives(List.of(new FxPropertyDrive("trail", "config.size", new ClipCurve[]{authored})));
+            notify.setDrives(List.of(new FxPropertyDrive("trail", "config.size", new ClipCurve[] {authored})));
             item = document.addNotify(1f, 0, notify);
             document.setNotifyDuration(item, 2f);
         }
 
         FxDriveChannel channel() {
-            return document.externalChannel("drive:" + item.id() + ":0:0",
-                    () -> new FxDriveChannel(document, item.id(), 0, 0, "size"));
+            return document.externalChannel(
+                    "drive:" + item.id() + ":0:0", () -> new FxDriveChannel(document, item.id(), 0, 0, "size"));
         }
 
         ClipCurve authored() {
@@ -64,7 +63,7 @@ class FxDriveChannelTest {
     }
 
     private static ClipCurve ramp(float from, float to) {
-        return new ClipCurve("", Interpolation.LINEAR, new float[]{0f, 1f}, new float[]{from, to});
+        return new ClipCurve("", Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {from, to});
     }
 
     // ---- progress in, seconds out ----
@@ -85,8 +84,7 @@ class FxDriveChannelTest {
 
     @Test
     void aCurveOverPartOfTheWindowLandsInThatPartOfIt() {
-        Fixture f = new Fixture(new ClipCurve("", Interpolation.STEP,
-                new float[]{0.25f, 0.5f}, new float[]{4f, 8f}));
+        Fixture f = new Fixture(new ClipCurve("", Interpolation.STEP, new float[] {0.25f, 0.5f}, new float[] {4f, 8f}));
 
         FxDriveChannel channel = f.channel();
 
@@ -126,9 +124,9 @@ class FxDriveChannelTest {
         Fixture f = new Fixture(ramp(0f, 10f));
         FxDriveChannel channel = f.channel();
 
-        f.notify.setDrives(List.of(new FxPropertyDrive("trail", "config.size",
-                new ClipCurve[]{new ClipCurve("", Interpolation.LINEAR,
-                        new float[]{0f, 0.5f, 1f}, new float[]{1f, 2f, 3f})})));
+        f.notify.setDrives(List.of(new FxPropertyDrive("trail", "config.size", new ClipCurve[] {
+            new ClipCurve("", Interpolation.LINEAR, new float[] {0f, 0.5f, 1f}, new float[] {1f, 2f, 3f})
+        })));
         channel.sync();
 
         assertEquals(3, channel.keyCount(), "nothing polled a version: the curve object is the stamp");
@@ -167,7 +165,7 @@ class FxDriveChannelTest {
         Fixture f = new Fixture(ramp(0f, 10f));
         FxDriveChannel channel = f.channel();
 
-        f.document.insertKey(channel, 2f, new float[]{7f});
+        f.document.insertKey(channel, 2f, new float[] {7f});
 
         assertEquals(3, channel.keyCount());
         assertEquals(7f, f.authoredAt(0.5f), EPS);
@@ -194,11 +192,11 @@ class FxDriveChannelTest {
         f.document.moveKey(channel, channel.key(0), -5f);
         assertEquals(1f, channel.key(0).time(), EPS, "clamped to where the window opens");
 
-        assertNull(f.document.insertKey(channel, 99f, new float[]{3f}), "nowhere to put it");
+        assertNull(f.document.insertKey(channel, 99f, new float[] {3f}), "nowhere to put it");
         assertEquals(2, channel.keyCount());
         assertEquals(10f, f.authoredAt(1f), EPS, "and the key at the far end still holds its own value");
 
-        assertNull(f.document.insertKey(channel, -3f, new float[]{3f}), "nor before the window opens");
+        assertNull(f.document.insertKey(channel, -3f, new float[] {3f}), "nor before the window opens");
         assertEquals(2, channel.keyCount());
         assertEquals(0f, f.authoredAt(0f), EPS);
     }
@@ -222,8 +220,8 @@ class FxDriveChannelTest {
     /** A tangent is a slope, so it converts with the axis it is a slope along. */
     @Test
     void tangentsConvertWithTheTimeAxis() {
-        Fixture f = new Fixture(new ClipCurve("", Interpolation.CUBIC,
-                new float[]{0f, 1f}, new float[]{0f, 0f, 4f, 4f, 10f, 4f}));
+        Fixture f = new Fixture(
+                new ClipCurve("", Interpolation.CUBIC, new float[] {0f, 1f}, new float[] {0f, 0f, 4f, 4f, 10f, 4f}));
         FxDriveChannel channel = f.channel();
 
         // 4 per progress over a two-second window is 2 per second
@@ -264,8 +262,7 @@ class FxDriveChannelTest {
         assertEquals(7f, f.authoredAt(1f), EPS);
 
         // something else replaces the curve under it — an undo, or a row that was re-bound
-        f.notify.setDrives(List.of(new FxPropertyDrive("trail", "config.size",
-                new ClipCurve[]{ramp(100f, 200f)})));
+        f.notify.setDrives(List.of(new FxPropertyDrive("trail", "config.size", new ClipCurve[] {ramp(100f, 200f)})));
         f.document.setKeyValue(channel, channel.key(0), 0, -1f);
 
         assertEquals(100f, f.authoredAt(0f), EPS, "the newcomer is left alone");
@@ -283,7 +280,7 @@ class FxDriveChannelTest {
         FxDriveChannel channel = f.channel();
         f.document.removeNotify(f.item);
 
-        f.document.setKeyValue(channel, channel.key(0), 0, 5f);   // must not throw
+        f.document.setKeyValue(channel, channel.key(0), 0, 5f); // must not throw
 
         assertEquals(0f, f.authoredAt(0f), EPS, "the orphaned notify kept what it had");
     }
@@ -293,13 +290,13 @@ class FxDriveChannelTest {
     void aVectorPropertyIsOneChannelPerComponent() {
         MontageDocument document = MontageDocument.empty("Drive");
         TimedPhotonFxNotify notify = new TimedPhotonFxNotify("photon:test");
-        notify.setDrives(List.of(new FxPropertyDrive("trail", FxProperties.POSITION,
-                new ClipCurve[]{ramp(0f, 1f), ramp(0f, 2f), ramp(0f, 3f)})));
+        notify.setDrives(List.of(new FxPropertyDrive(
+                "trail", FxProperties.POSITION, new ClipCurve[] {ramp(0f, 1f), ramp(0f, 2f), ramp(0f, 3f)})));
         ClipDocument.NotifyItem item = document.addNotify(0f, 0, notify);
         document.setNotifyDuration(item, 1f);
 
-        FxDriveChannel y = document.externalChannel("y",
-                () -> new FxDriveChannel(document, item.id(), 0, 1, "position.y"));
+        FxDriveChannel y =
+                document.externalChannel("y", () -> new FxDriveChannel(document, item.id(), 0, 1, "position.y"));
         document.setKeyValue(y, y.key(1), 0, 9f);
 
         FxPropertyDrive drive = (FxPropertyDrive) notify.drives().get(0);

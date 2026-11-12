@@ -7,10 +7,9 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Timers that run a script's event</b> — Unreal's {@code Set Timer by Event} and {@code Set Timer by Function Name}
@@ -24,8 +23,7 @@ import java.util.concurrent.ThreadLocalRandom;
 @ScriptClass(category = "es_script")
 public final class TimerLibrary {
 
-    private TimerLibrary() {
-    }
+    private TimerLibrary() {}
 
     /**
      * Runs an event every Time seconds, or once after Time seconds — Unreal's Set Timer by Event. Setting a timer for
@@ -43,11 +41,17 @@ public final class TimerLibrary {
      * moved by a random amount within the variance; the event's existing timer is found and set again
      * ({@code K2_FindDynamicTimerHandle}). Time on the tick clock, as every timer here.
      */
-    @ScriptCallable(displayName = "Set Timer by Event", keywords = {"delegate", "repeat", "every"})
-    public static ESTimers.Handle setTimerByEvent(ScriptContext run, @Nullable ScriptEventRef event,
-                                                  @ScriptPin(defaultValue = "1") float time, boolean looping,
-                                                  boolean maxOncePerFrame, float initialStartDelay,
-                                                  float initialStartDelayVariance) {
+    @ScriptCallable(
+            displayName = "Set Timer by Event",
+            keywords = {"delegate", "repeat", "every"})
+    public static ESTimers.Handle setTimerByEvent(
+            ScriptContext run,
+            @Nullable ScriptEventRef event,
+            @ScriptPin(defaultValue = "1") float time,
+            boolean looping,
+            boolean maxOncePerFrame,
+            float initialStartDelay,
+            float initialStartDelayVariance) {
         ESTimers timers = timersOf(event, "Set Timer by Event");
         if (timers == null) {
             return ESTimers.Handle.NONE;
@@ -58,13 +62,17 @@ public final class TimerLibrary {
             startDelay += (float) ThreadLocalRandom.current().nextDouble(-variance, variance);
         }
         if (!(time > 0f) || time + startDelay < 0f) {
-            WarnOnce.warn("timer-bad-time:" + event.event(), "[es] Set Timer by Event for '{}' was given a time that "
-                    + "is not above zero ({} s, first firing in {} s) — the timer may not be set or may not fire",
-                    event.event(), time, time + startDelay);
+            WarnOnce.warn(
+                    "timer-bad-time:" + event.event(),
+                    "[es] Set Timer by Event for '{}' was given a time that "
+                            + "is not above zero ({} s, first firing in {} s) — the timer may not be set or may not fire",
+                    event.event(),
+                    time,
+                    time + startDelay);
         }
         ScriptEventRef ref = event;
-        return timers.set(event.host().timerOwner(), event.event(), time, looping, maxOncePerFrame,
-                time + startDelay, ref::call);
+        return timers.set(
+                event.host().timerOwner(), event.event(), time, looping, maxOncePerFrame, time + startDelay, ref::call);
     }
 
     /**
@@ -73,7 +81,9 @@ public final class TimerLibrary {
      * @param event the event to run — what Create Event makes, with the values it hands over
      * @return the timer, for the timer functions; none when nothing was set
      */
-    @ScriptCallable(displayName = "Set Timer for Next Tick by Event", keywords = {"delegate", "defer", "next frame"})
+    @ScriptCallable(
+            displayName = "Set Timer for Next Tick by Event",
+            keywords = {"delegate", "defer", "next frame"})
     public static ESTimers.Handle setTimerForNextTickByEvent(ScriptContext run, @Nullable ScriptEventRef event) {
         ESTimers timers = timersOf(event, "Set Timer for Next Tick by Event");
         if (timers == null) {
@@ -100,15 +110,23 @@ public final class TimerLibrary {
      * @implNote {@code KismetSystemLibrary.cpp:691-711}, which refuses a function with parameters. Unreal leaves the
      * variance out on its way to Set Timer by Event (its own bug); it is passed on here.
      */
-    @ScriptCallable(displayName = "Set Timer by Function Name", keywords = {"repeat", "every"})
-    public static ESTimers.Handle setTimerByFunctionName(ScriptContext run,
-                                                         @ScriptPin(defaultToSelf = true) @Nullable ESObject object,
-                                                         String functionName, @ScriptPin(defaultValue = "1") float time,
-                                                         boolean looping, boolean maxOncePerFrame,
-                                                         float initialStartDelay, float initialStartDelayVariance) {
+    @ScriptCallable(
+            displayName = "Set Timer by Function Name",
+            keywords = {"repeat", "every"})
+    public static ESTimers.Handle setTimerByFunctionName(
+            ScriptContext run,
+            @ScriptPin(defaultToSelf = true) @Nullable ESObject object,
+            String functionName,
+            @ScriptPin(defaultValue = "1") float time,
+            boolean looping,
+            boolean maxOncePerFrame,
+            float initialStartDelay,
+            float initialStartDelayVariance) {
         ScriptEventRef event = byName(object, functionName, "Set Timer by Function Name");
-        return event == null ? ESTimers.Handle.NONE : setTimerByEvent(run, event, time, looping, maxOncePerFrame,
-                initialStartDelay, initialStartDelayVariance);
+        return event == null
+                ? ESTimers.Handle.NONE
+                : setTimerByEvent(
+                        run, event, time, looping, maxOncePerFrame, initialStartDelay, initialStartDelayVariance);
     }
 
     /**
@@ -118,10 +136,11 @@ public final class TimerLibrary {
      * @param functionName the Custom Script Event's name
      * @return the timer, for the timer functions; none when nothing was set
      */
-    @ScriptCallable(displayName = "Set Timer for Next Tick by Function Name", keywords = {"defer", "next frame"})
-    public static ESTimers.Handle setTimerForNextTickByFunctionName(ScriptContext run,
-                                                                   @ScriptPin(defaultToSelf = true) @Nullable ESObject object,
-                                                                   String functionName) {
+    @ScriptCallable(
+            displayName = "Set Timer for Next Tick by Function Name",
+            keywords = {"defer", "next frame"})
+    public static ESTimers.Handle setTimerForNextTickByFunctionName(
+            ScriptContext run, @ScriptPin(defaultToSelf = true) @Nullable ESObject object, String functionName) {
         ScriptEventRef event = byName(object, functionName, "Set Timer for Next Tick by Function Name");
         return event == null ? ESTimers.Handle.NONE : setTimerForNextTickByEvent(run, event);
     }
@@ -130,14 +149,17 @@ public final class TimerLibrary {
     @Nullable
     private static ESTimers timersOf(@Nullable ScriptEventRef event, String what) {
         if (event == null || !event.isBound()) {
-            WarnOnce.warn("timer-unbound:" + what, "[es] {} was given no event — wire Create Event into its Event pin",
-                    what);
+            WarnOnce.warn(
+                    "timer-unbound:" + what, "[es] {} was given no event — wire Create Event into its Event pin", what);
             return null;
         }
         ESTimers timers = event.host().timers();
         if (timers == null) {
-            WarnOnce.warn("timer-no-clock:" + what, "[es] {} for '{}': its script is on no tree, so nothing would ever "
-                    + "count the timer", what, event.event());
+            WarnOnce.warn(
+                    "timer-no-clock:" + what,
+                    "[es] {} for '{}': its script is on no tree, so nothing would ever " + "count the timer",
+                    what,
+                    event.event());
         }
         return timers;
     }
@@ -150,18 +172,27 @@ public final class TimerLibrary {
         }
         String event = name.strip();
         for (ESComponent component : object.components()) {
-            if (component instanceof ScriptComponent script && !script.customScriptEventParams(event).isEmpty()) {
-                WarnOnce.warn("timer-params:" + event, "[es] {} was given '{}', which takes parameters — a timer runs "
-                        + "it with none, as Unreal refuses such a function; give it to Set Timer by Event through "
-                        + "Create Event instead", what, event);
+            if (component instanceof ScriptComponent script
+                    && !script.customScriptEventParams(event).isEmpty()) {
+                WarnOnce.warn(
+                        "timer-params:" + event,
+                        "[es] {} was given '{}', which takes parameters — a timer runs "
+                                + "it with none, as Unreal refuses such a function; give it to Set Timer by Event through "
+                                + "Create Event instead",
+                        what,
+                        event);
                 return null;
             }
             if (component instanceof ScriptComponent script && script.declaresCustomScriptEvent(event)) {
                 return new ScriptEventRef(script, event, Map.of());
             }
         }
-        WarnOnce.warn("timer-no-event:" + event, "[es] {}: no script of {} declares a Custom Script Event '{}'", what,
-                object, event);
+        WarnOnce.warn(
+                "timer-no-event:" + event,
+                "[es] {}: no script of {} declares a Custom Script Event '{}'",
+                what,
+                object,
+                event);
         return null;
     }
 }

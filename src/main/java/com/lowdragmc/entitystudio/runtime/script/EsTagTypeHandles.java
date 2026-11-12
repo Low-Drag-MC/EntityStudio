@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
-
 import java.util.List;
 
 /**
@@ -24,10 +23,10 @@ import java.util.List;
 public final class EsTagTypeHandles {
 
     public static final TypeHandle TAG = TypeHandleHelpers.customType(String.class, "ES_GAMEPLAY_TAG", "Gameplay Tag");
-    public static final TypeHandle TAG_CONTAINER = TypeHandleHelpers.customType(String.class,
-            "ES_GAMEPLAY_TAG_CONTAINER", "Tag Container");
-    public static final TypeHandle TAG_QUERY = TypeHandleHelpers.customType(String.class,
-            "ES_GAMEPLAY_TAG_QUERY", "Tag Query");
+    public static final TypeHandle TAG_CONTAINER =
+            TypeHandleHelpers.customType(String.class, "ES_GAMEPLAY_TAG_CONTAINER", "Tag Container");
+    public static final TypeHandle TAG_QUERY =
+            TypeHandleHelpers.customType(String.class, "ES_GAMEPLAY_TAG_QUERY", "Tag Query");
 
     static {
         TypeHandleHelpers.setCustomColor(TAG, 0xFF7ED6A8);
@@ -37,26 +36,24 @@ public final class EsTagTypeHandles {
         TypeHandleHelpers.setCustomDefaultValue(TAG_CONTAINER, () -> "");
         TypeHandleHelpers.setCustomDefaultValue(TAG_QUERY, () -> "");
         // Unlabelled, as every inline editor here is: the port draws its own name beside it.
-        TypeHandleHelpers.setCustomConfigurable(TAG, (value, type) -> IConfigurable.create(group ->
-                group.addConfigurator(InspectorFields.gameplayTag("",
-                        () -> value.getValue() instanceof String s ? s : "",
-                        value::setValue))));
-        TypeHandleHelpers.setCustomConfigurable(TAG_CONTAINER, (value, type) -> IConfigurable.create(group ->
-                group.addConfigurator(InspectorFields.tagContainer("",
-                        () -> value.getValue() instanceof String s ? s : "",
-                        value::setValue))));
-        TypeHandleHelpers.setCustomConfigurable(TAG_QUERY, (value, type) -> IConfigurable.create(group ->
-                group.addConfigurator(InspectorFields.tagQuery("",
-                        () -> value.getValue() instanceof String s ? s : "",
-                        value::setValue))));
+        TypeHandleHelpers.setCustomConfigurable(
+                TAG,
+                (value, type) -> IConfigurable.create(group -> group.addConfigurator(InspectorFields.gameplayTag(
+                        "", () -> value.getValue() instanceof String s ? s : "", value::setValue))));
+        TypeHandleHelpers.setCustomConfigurable(
+                TAG_CONTAINER,
+                (value, type) -> IConfigurable.create(group -> group.addConfigurator(InspectorFields.tagContainer(
+                        "", () -> value.getValue() instanceof String s ? s : "", value::setValue))));
+        TypeHandleHelpers.setCustomConfigurable(
+                TAG_QUERY,
+                (value, type) -> IConfigurable.create(group -> group.addConfigurator(InspectorFields.tagQuery(
+                        "", () -> value.getValue() instanceof String s ? s : "", value::setValue))));
     }
 
-    private EsTagTypeHandles() {
-    }
+    private EsTagTypeHandles() {}
 
     /** Forces the class to load, so the properties above are set before the first graph is drawn. */
-    public static void init() {
-    }
+    public static void init() {}
 
     /** The three, for the blackboard's list of variable types. */
     public static List<TypeHandle> all() {

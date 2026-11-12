@@ -39,8 +39,7 @@ public final class WaitGameplayTagCountChangedTask implements AbilityTask {
      */
     @ScriptStruct
     @ScriptClass(category = "es_ability_task")
-    public record Count(@ScriptProperty int tagCount) {
-    }
+    public record Count(@ScriptProperty int tagCount) {}
 
     /** The tag's count changed. */
     @ScriptDelegate
@@ -49,15 +48,18 @@ public final class WaitGameplayTagCountChangedTask implements AbilityTask {
     private final AbilityActivation run;
     private final GameplayTag tag;
     private final AbilitySystemComponent watched;
+
     @Nullable
     private AbilitySystemComponent.TagRegistration registration;
 
-    private WaitGameplayTagCountChangedTask(AbilityActivation run, @Nullable GameplayTag tag, @Nullable Entity external) {
+    private WaitGameplayTagCountChangedTask(
+            AbilityActivation run, @Nullable GameplayTag tag, @Nullable Entity external) {
         this.run = run;
         this.tag = tag == null ? GameplayTag.NONE : tag;
         AbilitySystemComponent theirs = external == null ? null : AbilitySystems.of(external);
         if (external != null && theirs == null) {
-            WarnOnce.warn("ability-task-tag-count-no-target",
+            WarnOnce.warn(
+                    "ability-task-tag-count-no-target",
                     "[es] Wait Gameplay Tag Count Change was given a body with no ability system to watch; it watches "
                             + "its own ability's instead");
         }
@@ -74,7 +76,8 @@ public final class WaitGameplayTagCountChangedTask implements AbilityTask {
      */
     @ScriptCallable
     public static WaitGameplayTagCountChangedTask waitGameplayTagCountChange(
-            @ScriptPin(hidden = true) AbilityActivation owningAbility, GameplayTag tag,
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            GameplayTag tag,
             @Nullable Entity inOptionalExternalTarget) {
         return new WaitGameplayTagCountChangedTask(owningAbility, tag, inOptionalExternalTarget);
     }

@@ -33,7 +33,10 @@ import org.joml.Vector3f;
  * <p>⚠️ Weightless and only turned, for the reason {@code es_gravity} gives: a body stood on a wall
  * is still swept by vanilla's world-up collision until doc 43 §4 is decided.
  */
-@LDLRegister(name = "es_mp_gravity", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_gravity",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpGravityScenario implements MPScenario {
 
@@ -65,8 +68,7 @@ public class MpGravityScenario implements MPScenario {
     @Override
     public void define(MPScenarioBuilder s) {
         s.server("author the fixture prefabs on the server", sc -> EsMpFixtures.install());
-        s.allClients("author them on each client too", b -> b
-                .step("write", ctx -> EsMpFixtures.install()));
+        s.allClients("author them on each client too", b -> b.step("write", ctx -> EsMpFixtures.install()));
 
         // ⚠️ Off to the side of +x, the way the driver's up will point: looking along it, a body lying
         // along +x is seen end-on and reads as a small figure standing up — the first screenshot of
@@ -74,12 +76,12 @@ public class MpGravityScenario implements MPScenario {
         s.server("stand the driver, the watcher six blocks south", sc -> EsMpStage.stand(sc, 0, 6, 180f));
         s.serverSettle(20);
 
-        s.server("give the driver a mover",
+        s.server(
+                "give the driver a mover",
                 sc -> EsMpStage.mount(sc, EsMpFixtures.MOUNT, EsMpFixtures.STRAFE_LOCKED, "control"));
         s.serverWaitUntil("the server has one", sc -> EsMpStage.driverMover(sc) != null);
 
-        s.client(EsMpStage.DRIVER, "the driver takes the controls", b -> b
-                .timeoutMs(20_000)
+        s.client(EsMpStage.DRIVER, "the driver takes the controls", b -> b.timeoutMs(20_000)
                 .waitUntil("the mount arrives", ctx -> EsMpClient.ownMover(ctx) != null)
                 .timeoutMs(15_000)
                 .waitUntil("and this copy is the one predicting", ctx -> {
@@ -87,19 +89,20 @@ public class MpGravityScenario implements MPScenario {
                     return mover != null && mover.role() == MovementRole.AUTONOMOUS;
                 })
                 .settleMs(1000)
-                .step("note the corrections so far", ctx ->
-                        ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied())));
+                .step(
+                        "note the corrections so far",
+                        ctx -> ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied())));
 
         s.server("schedule the flip, on the server only: weightless, and up is +x", sc -> {
             MovementComponent mover = EsMpStage.driverMover(sc);
             sc.check("gravity scheduled", mover.scheduleInstantEffectAsAuthority(SetGravityEffect.of(0f, 0f, 0f)));
-            sc.check("up scheduled", mover.scheduleInstantEffectAsAuthority(
-                    SetUpDirectionEffect.of(WALL.x, WALL.y, WALL.z)));
+            sc.check(
+                    "up scheduled",
+                    mover.scheduleInstantEffectAsAuthority(SetUpDirectionEffect.of(WALL.x, WALL.y, WALL.z)));
         });
         s.serverWaitUntil("the server's copy is on the wall", sc -> onTheWall(EsMpStage.driverMover(sc)));
 
-        s.client(EsMpStage.DRIVER, "the driver flipped with it", b -> b
-                .timeoutMs(10_000)
+        s.client(EsMpStage.DRIVER, "the driver flipped with it", b -> b.timeoutMs(10_000)
                 .waitUntil("its own copy is on the wall", ctx -> onTheWall(EsMpClient.ownMover(ctx)))
                 .settleMs(1000)
                 .check("on the same frame as the server — nothing was corrected", ctx -> {
@@ -110,11 +113,14 @@ public class MpGravityScenario implements MPScenario {
                 }));
 
         s.client(EsMpStage.WATCHER, "the watcher sees the driver on the wall", b -> {
-            b.timeoutMs(10_000).waitUntil("its copy of the driver is on the wall",
-                    ctx -> onTheWall(EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME)));
+            b.timeoutMs(10_000)
+                    .waitUntil(
+                            "its copy of the driver is on the wall",
+                            ctx -> onTheWall(EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME)));
             b.timeoutMs(5_000).waitUntil("and the driver's body says so, for the drawing", ctx -> {
                 Player driver = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
-                MovementView frame = driver == null ? null : IESEntity.of(driver).esBodyFrame();
+                MovementView frame =
+                        driver == null ? null : IESEntity.of(driver).esBodyFrame();
                 return frame != null && onTheWall(frame);
             });
             b.step("look at the driver", ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME));
@@ -128,8 +134,7 @@ public class MpGravityScenario implements MPScenario {
         });
         s.serverWaitUntil("the server's copy is upright", sc -> upright(EsMpStage.driverMover(sc)));
 
-        s.client(EsMpStage.DRIVER, "the driver came back with it", b -> b
-                .timeoutMs(10_000)
+        s.client(EsMpStage.DRIVER, "the driver came back with it", b -> b.timeoutMs(10_000)
                 .waitUntil("its own copy is upright", ctx -> upright(EsMpClient.ownMover(ctx)))
                 .settleMs(1000)
                 .check("and still nothing was corrected", ctx -> {
@@ -139,15 +144,13 @@ public class MpGravityScenario implements MPScenario {
                     return mover.correctionsApplied() == before;
                 }));
 
-        s.client(EsMpStage.WATCHER, "the watcher sees the driver upright again", b -> b
-                .timeoutMs(10_000)
+        s.client(EsMpStage.WATCHER, "the watcher sees the driver upright again", b -> b.timeoutMs(10_000)
                 .waitUntil("the driver's body has let go of its frame", ctx -> {
                     Player driver = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
                     return driver != null && IESEntity.of(driver).esBodyFrame() == null;
                 }));
 
-        s.teardownAllClients("give the keyboard back", b -> b
-                .step("release", EsMpClient::release)
+        s.teardownAllClients("give the keyboard back", b -> b.step("release", EsMpClient::release)
                 .step("first person", EsMpClient::firstPerson));
         s.teardownServer("unmount", sc -> {
             MovementComponent mover = EsMpStage.driverMover(sc);

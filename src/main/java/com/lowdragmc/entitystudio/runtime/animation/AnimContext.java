@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What gameplay decides and the graph cannot work out for itself</b>, by name.
@@ -57,7 +56,7 @@ public final class AnimContext {
     public record Value(VarType type, float[] numbers, @Nullable Object object) {
 
         public static Value of(VarType type, float value) {
-            return new Value(type, new float[]{value}, null);
+            return new Value(type, new float[] {value}, null);
         }
 
         /** A value that is an object rather than a bundle of numbers. */
@@ -188,6 +187,7 @@ public final class AnimContext {
 
     /** Type tags. Values are the contract; do not renumber. */
     private static final byte FLOAT = 0;
+
     private static final byte BOOL = 1;
     private static final byte INT = 2;
     /**
@@ -266,9 +266,14 @@ public final class AnimContext {
                     // ⚠️ The width comes from the WIRE, not from the type: a reader whose copy of
                     // the mod defines it differently must still consume exactly what was written,
                     // or every value after this one is read out of the middle of this one.
-                    set(name, new Value(type.width() == components.length ? type
-                            : EsVarTypes.recorded(type.id(), components.length),
-                            components, null));
+                    set(
+                            name,
+                            new Value(
+                                    type.width() == components.length
+                                            ? type
+                                            : EsVarTypes.recorded(type.id(), components.length),
+                                    components,
+                                    null));
                 }
                 case OPAQUE -> {
                     VarType type = EsVarTypes.recorded(buf.utf(), 0);
@@ -280,7 +285,7 @@ public final class AnimContext {
                     }
                 }
                 default -> {
-                    return;   // an unknown tag means the rest of this slot cannot be parsed
+                    return; // an unknown tag means the rest of this slot cannot be parsed
                 }
             }
         }

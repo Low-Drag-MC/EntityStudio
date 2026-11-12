@@ -3,9 +3,8 @@ package com.lowdragmc.entitystudio.runtime.movement;
 import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.function.Predicate;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The server's check on a montage's travel a client asked for</b> — kept by a server mover a
@@ -71,9 +70,14 @@ final class MontageClaims {
      * @param key    the prediction key the travel was claimed under
      * @param reason why it is taken back; null when it is not
      */
-    record Action(String ref, boolean takeBack, float position, float rate, int key, @Nullable Refusal reason,
-                  RootMotionMix mix) {
-    }
+    record Action(
+            String ref,
+            boolean takeBack,
+            float position,
+            float rate,
+            int key,
+            @Nullable Refusal reason,
+            RootMotionMix mix) {}
 
     /** What the server is playing under a key — what a claim is held to. */
     record Play(String ref, float position, float rate, RootMotionMix mix) {
@@ -92,12 +96,14 @@ final class MontageClaims {
 
     /** The claim whose travel is running — 0 when none is. */
     private int key;
+
     private String ref = "";
     private float position;
     private float rate;
     private RootMotionMix mix = RootMotionMix.DEFAULT;
     /** How the client's own START said it mixes in — what the play's is {@link #held} to. */
     private RootMotionMix claimed = RootMotionMix.DEFAULT;
+
     private boolean pending;
     private int age;
     private int orphaned;
@@ -107,6 +113,7 @@ final class MontageClaims {
     private int confirmed;
     private int rejected;
     private int cancelled;
+
     @Nullable
     private Refusal refusal;
 
@@ -214,7 +221,7 @@ final class MontageClaims {
             return null;
         }
         if (!running.test(ref)) {
-            key = 0;   // ran out, or ended by a request: nothing to hold to account
+            key = 0; // ran out, or ended by a request: nothing to hold to account
             return null;
         }
         Play play = server.find(key);

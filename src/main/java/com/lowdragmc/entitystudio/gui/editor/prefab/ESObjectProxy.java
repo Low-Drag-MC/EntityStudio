@@ -11,8 +11,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import org.joml.Matrix4f;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 
 /**
  * One LDLib2 scene object standing in for one {@link ESObject} — the editor side of design doc
@@ -71,8 +71,7 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering, IScen
         super.updateFrame(partialTicks);
         if (adapter != null && adapter.isRoot(this)) {
             // partialTicks is a position between ticks; the frame pass wants an amount of time
-            adapter.updateFrame(
-                    com.lowdragmc.entitystudio.client.runtime.ESFrameDriver.frameSeconds());
+            adapter.updateFrame(com.lowdragmc.entitystudio.client.runtime.ESFrameDriver.frameSeconds());
         }
     }
 
@@ -108,8 +107,7 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering, IScen
     }
 
     @Override
-    public void drawInternal(PoseStack poseStack, MultiBufferSource bufferSource, float partialTicks) {
-    }
+    public void drawInternal(PoseStack poseStack, MultiBufferSource bufferSource, float partialTicks) {}
 
     // ---- picking ----
 
@@ -132,9 +130,8 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering, IScen
      */
     @Override
     public VoxelShape getCollisionShape() {
-        if (EditorVisibility.isHidden(data)
-                || (adapter != null && adapter.isSelected(data))) {
-            return Shapes.empty();   // hidden means not there, for a click as much as for the eye
+        if (EditorVisibility.isHidden(data) || (adapter != null && adapter.isSelected(data))) {
+            return Shapes.empty(); // hidden means not there, for a click as much as for the eye
         }
         VoxelShape local = ComponentGizmos.pickShape(data, false);
         if (local.isEmpty()) {
@@ -151,8 +148,15 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering, IScen
         // everything between them that stole the clicks meant for it
         VoxelShape picked = Shapes.empty();
         for (var box : local.toAabbs()) {
-            picked = Shapes.or(picked, Shapes.create(box.minX * scale, box.minY * scale, box.minZ * scale,
-                    box.maxX * scale, box.maxY * scale, box.maxZ * scale));
+            picked = Shapes.or(
+                    picked,
+                    Shapes.create(
+                            box.minX * scale,
+                            box.minY * scale,
+                            box.minZ * scale,
+                            box.maxX * scale,
+                            box.maxY * scale,
+                            box.maxZ * scale));
         }
         return picked.move(world.m30(), world.m31(), world.m32());
     }

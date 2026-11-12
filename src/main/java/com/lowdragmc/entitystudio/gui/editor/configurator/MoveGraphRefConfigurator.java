@@ -8,14 +8,13 @@ import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector2f;
-
-import java.util.List;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * The Move Graph row: the asset library <b>plus</b> Unreal's shipped layered moves, which are Java
@@ -42,8 +41,7 @@ public class MoveGraphRefConfigurator extends AssetRefConfigurator<CompoundTag> 
             return;
         }
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
-        menu.leaf(Icons.NODE, Component.translatable("es.move_graph.browse"),
-                () -> super.showSelectorDialog(event));
+        menu.leaf(Icons.NODE, Component.translatable("es.move_graph.browse"), () -> super.showSelectorDialog(event));
         menu.crossLine();
         menu.branch(Component.translatable("es.move_graph.built_in"), branch -> {
             for (ResourceLocation id : builtIns) {

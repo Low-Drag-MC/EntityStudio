@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.curve;
 
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /**
  * The curve asset editor's grids and snapping (doc 52 research {@code ue-curve-editor.md} §1.6, §5.1): Unreal's
@@ -20,15 +19,16 @@ class CurveEditorGridTest {
     void timeSnapsToTheNearestFrameAHalfFrameUp() {
         assertEquals(0.3f, CurveEditorGrid.snapTime(0.26, 10), 1e-7f, "2.6 frames: 3");
         assertEquals(0.2f, CurveEditorGrid.snapTime(0.24, 10), 1e-7f, "2.4 frames: 2");
-        assertEquals(0.0f, CurveEditorGrid.snapTime(-0.04, 10), 1e-7f, "-0.4 frames: the frame below, -1, and 0.6 of it: 0");
+        assertEquals(
+                0.0f, CurveEditorGrid.snapTime(-0.04, 10), 1e-7f, "-0.4 frames: the frame below, -1, and 0.6 of it: 0");
         assertEquals(-0.1f, CurveEditorGrid.snapTime(-0.06, 10), 1e-7f, "-0.6 frames: -1 and 0.4 of it: -1");
         assertEquals(1.0f / 24, CurveEditorGrid.snapTime(0.05, 24), 1e-7f, "1.2 frames at 24: 1");
     }
 
     @Test
     void valueSnapsToTheNearestLineTheFirstFoundOfTwoAsNear() {
-        CurveEditorGrid.Lines lines = new CurveEditorGrid.Lines(List.of(0.0, 1.0), java.util.Arrays.asList("0", "1"),
-                List.of(0.25, 0.5, 0.75));
+        CurveEditorGrid.Lines lines = new CurveEditorGrid.Lines(
+                List.of(0.0, 1.0), java.util.Arrays.asList("0", "1"), List.of(0.25, 0.5, 0.75));
         assertEquals(0.5f, CurveEditorGrid.snapValue(0.6, lines));
         assertEquals(0.0f, CurveEditorGrid.snapValue(0.125, lines), "as near 0 as 0.25: the major line, found first");
         assertEquals(0.0f, CurveEditorGrid.snapValue(-5, lines), "beyond the lines: the nearest");
@@ -38,9 +38,13 @@ class CurveEditorGridTest {
 
     @Test
     void theAutomaticValueGridIsOneTwoOrFiveTimesAPowerOfTenNearAFifthOfTheHeight() {
-        // 100 pixels for 0 … 10: a fifth is 20 px = 2 units, order 1, scale 2 → base 2, 2^1 → a line every 2, four divisions
+        // 100 pixels for 0 … 10: a fifth is 20 px = 2 units, order 1, scale 2 → base 2, 2^1 → a line every 2, four
+        // divisions
         CurveEditorGrid.Lines lines = CurveEditorGrid.valueLines(0, 10, 100, 10);
-        assertEquals(List.of(0.0, 2.0, 4.0, 6.0, 8.0, 10.0), lines.major(), "from the line at or below to the one at or above");
+        assertEquals(
+                List.of(0.0, 2.0, 4.0, 6.0, 8.0, 10.0),
+                lines.major(),
+                "from the line at or below to the one at or above");
         assertEquals(List.of("0", "2", "4", "6", "8", "10"), lines.labels());
         assertEquals(18, lines.minor().size(), "three between each major line, past the last one too");
         assertEquals(0.5, lines.minor().get(0), EPS);
@@ -63,7 +67,9 @@ class CurveEditorGridTest {
         assertEquals(List.of(0.0, 2.0, 4.0, 6.0), sparse.major());
         assertEquals(java.util.Arrays.asList("0", null, null, "6"), sparse.labels());
         CurveEditorGrid.Lines refused = CurveEditorGrid.fixedValueLines(0, 3, 50, 0, 6);
-        assertTrue(refused.major().isEmpty() && refused.minor().isEmpty(), "a spacing of 0 draws nothing (Unreal never stops)");
+        assertTrue(
+                refused.major().isEmpty() && refused.minor().isEmpty(),
+                "a spacing of 0 draws nothing (Unreal never stops)");
     }
 
     @Test

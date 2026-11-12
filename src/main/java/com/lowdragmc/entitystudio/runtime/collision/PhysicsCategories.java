@@ -6,11 +6,10 @@ import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.ResponseTable;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.minebox3d.mc.CollisionCategories;
-import net.minecraft.resources.ResourceLocation;
-
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * <b>The object channels as the physics has them</b> (doc 56 §21.7 #4): what a solid shape is, and what it bumps into.
@@ -72,16 +71,13 @@ public final class PhysicsCategories {
     }
 
     /** Per object channel: what a shape of it is, and what blocking it meets. */
-    private record Channel(long category, long met) {
-    }
+    private record Channel(long category, long met) {}
 
-    private record Built(int version, Map<String, Channel> byChannel) {
-    }
+    private record Built(int version, Map<String, Channel> byChannel) {}
 
     private static volatile Built built = new Built(Integer.MIN_VALUE, Map.of());
 
-    private PhysicsCategories() {
-    }
+    private PhysicsCategories() {}
 
     /** What a solid shape of this object type is; 0 for a channel there is no category for. */
     public static long category(String objectType) {
@@ -118,11 +114,12 @@ public final class PhysicsCategories {
             if (category == 0L) {
                 continue;
             }
-            long met = category | switch (id) {
-                case CollisionChannels.WORLD_ID -> CollisionCategories.TERRAIN;
-                case CollisionChannels.BODY_ID -> CollisionCategories.ENTITY;
-                default -> 0L;
-            };
+            long met = category
+                    | switch (id) {
+                        case CollisionChannels.WORLD_ID -> CollisionCategories.TERRAIN;
+                        case CollisionChannels.BODY_ID -> CollisionCategories.ENTITY;
+                        default -> 0L;
+                    };
             byChannel.put(id, new Channel(category, met));
         }
         Built made = new Built(version, Map.copyOf(byChannel));
@@ -132,16 +129,21 @@ public final class PhysicsCategories {
 
     private static ResourceLocation physicsKey(String id) {
         ResourceLocation key = ResourceLocation.tryBuild(EntityStudio.MODID, "physics/" + id.replace(':', '/'));
-        return key != null ? key
-                : ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "physics/channel_" + Integer.toHexString(id.hashCode()));
+        return key != null
+                ? key
+                : ResourceLocation.fromNamespaceAndPath(
+                        EntityStudio.MODID, "physics/channel_" + Integer.toHexString(id.hashCode()));
     }
 
     private static long register(String id) {
         try {
             return CollisionCategories.register(physicsKey(id));
         } catch (IllegalStateException full) {
-            WarnOnce.warn("physics-category-" + id, "[es] MineBox3D has no collision category left for the "
-                    + "channel '{}' — no solid shape is one, and none bumps into one", id);
+            WarnOnce.warn(
+                    "physics-category-" + id,
+                    "[es] MineBox3D has no collision category left for the "
+                            + "channel '{}' — no solid shape is one, and none bumps into one",
+                    id);
             return 0L;
         }
     }

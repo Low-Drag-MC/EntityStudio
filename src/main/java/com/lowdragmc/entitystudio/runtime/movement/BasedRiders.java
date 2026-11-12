@@ -2,14 +2,13 @@ package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>A level's bodies standing on a base</b>, carried once more when the level has ticked

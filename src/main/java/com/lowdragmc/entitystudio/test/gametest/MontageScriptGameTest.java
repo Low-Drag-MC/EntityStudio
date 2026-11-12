@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.Montage;
@@ -7,32 +9,29 @@ import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.runtime.animation.MontageEvents;
 import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.animation.MontageEvents;
-import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * A script driving and hearing a montage on its own prefab (doc 24 §4.9.3): {@code Play Montage}
@@ -47,8 +46,7 @@ public final class MontageScriptGameTest {
     private static final String SCRIPT_REF = "file(./ldlib2/assets/entitystudio/scripts/attack.es_script.nbt)";
     private static final String MONTAGE_REF = "file(./ldlib2/assets/entitystudio/montages/attack.es_montage.nbt)";
 
-    private MontageScriptGameTest() {
-    }
+    private MontageScriptGameTest() {}
 
     // ---- the script ----
 
@@ -79,7 +77,12 @@ public final class MontageScriptGameTest {
         NodeModel windowEnd = addEvent(model, MontageEvents.NOTIFY_END, new Vector2f(0, 900));
         wire(model, windowEnd, "next", setFrom(model, "windowEnd", windowEnd, "instanceId", 300, 900), "trigger");
         NodeModel blendingOut = addEvent(model, MontageEvents.BLENDING_OUT, new Vector2f(0, 1050));
-        wire(model, blendingOut, "next", setFrom(model, "blendingOut", blendingOut, "interrupted", 300, 1050), "trigger");
+        wire(
+                model,
+                blendingOut,
+                "next",
+                setFrom(model, "blendingOut", blendingOut, "interrupted", 300, 1050),
+                "trigger");
         NodeModel ended = addEvent(model, MontageEvents.ENDED, new Vector2f(0, 1200));
         wire(model, ended, "next", setFrom(model, "ended", ended, "interrupted", 300, 1200), "trigger");
         // an entry filtered to a montage that never plays
@@ -89,29 +92,29 @@ public final class MontageScriptGameTest {
 
         // Tick -> playing = Montage Is Playing, position = Get Montage Position
         NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 1500));
-        NodeModel isPlaying = addFunction(model, AnimationBlueprintComponent.class, "montageIsPlaying",
-                new Vector2f(200, 1650));
+        NodeModel isPlaying =
+                addFunction(model, AnimationBlueprintComponent.class, "montageIsPlaying", new Vector2f(200, 1650));
         NodeModel setPlaying = setFrom(model, "playing", isPlaying, MemberNodes.RESULT, 300, 1500);
         wire(model, tick, "next", setPlaying, "trigger");
-        NodeModel position = addFunction(model, AnimationBlueprintComponent.class, "montageGetPosition",
-                new Vector2f(400, 1650));
+        NodeModel position =
+                addFunction(model, AnimationBlueprintComponent.class, "montageGetPosition", new Vector2f(400, 1650));
         NodeModel setPosition = setFrom(model, "position", position, MemberNodes.RESULT, 600, 1500);
         wire(model, setPlaying, "next", setPosition, "trigger");
-        NodeModel currentSection = addFunction(model, AnimationBlueprintComponent.class, "montageGetCurrentSection",
-                new Vector2f(600, 1650));
+        NodeModel currentSection = addFunction(
+                model, AnimationBlueprintComponent.class, "montageGetCurrentSection", new Vector2f(600, 1650));
         NodeModel setCurrent = setFrom(model, "current", currentSection, MemberNodes.RESULT, 800, 1500);
         wire(model, setPosition, "next", setCurrent, "trigger");
 
         // ⚠️ The pull beside the Begin/End entries above: "am I inside that window right now", which is
         // what an interruptible recovery is read with. Both a name that exists and one that does not,
         // because a node that answered yes to everything would satisfy the first on its own.
-        NodeModel inWindow = addFunction(model, AnimationBlueprintComponent.class, "isMontageWindowOpen",
-                new Vector2f(1000, 1650));
+        NodeModel inWindow =
+                addFunction(model, AnimationBlueprintComponent.class, "isMontageWindowOpen", new Vector2f(1000, 1650));
         setInputConstant(inWindow, "window", "DamageWindow");
         NodeModel setInWindow = setFrom(model, "inWindow", inWindow, MemberNodes.RESULT, 1000, 1500);
         wire(model, setCurrent, "next", setInWindow, "trigger");
-        NodeModel inNothing = addFunction(model, AnimationBlueprintComponent.class, "isMontageWindowOpen",
-                new Vector2f(1200, 1650));
+        NodeModel inNothing =
+                addFunction(model, AnimationBlueprintComponent.class, "isMontageWindowOpen", new Vector2f(1200, 1650));
         setInputConstant(inNothing, "window", "NotAWindow");
         NodeModel setNothing = setFrom(model, "inNothing", inNothing, MemberNodes.RESULT, 1200, 1500);
         wire(model, setInWindow, "next", setNothing, "trigger");
@@ -122,9 +125,13 @@ public final class MontageScriptGameTest {
 
     /** A 1 s montage: sections A@0 → B@0.5 (B has no next, so it blends out over its last 0.25 s). */
     private static Montage attack() {
-        return ESGameTestHelpers.montageOf("attack", "swing", 1f,
+        return ESGameTestHelpers.montageOf(
+                "attack",
+                "swing",
+                1f,
                 List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 0.5f)),
-                new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""), true,
+                new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""),
+                true,
                 NotifyEvent.state(1, 0.2f, 0.2f, 0, new MontageNotifyWindow("DamageWindow")));
     }
 
@@ -144,8 +151,12 @@ public final class MontageScriptGameTest {
      * condition nothing had been given the chance to make true. One call site was hand-adjusted
      * with {@code frames + 12} to work around it; the rest were quietly waiting for nothing.
      */
-    private static void until(GameTestHelper helper, net.minecraft.world.entity.Entity pig, String what,
-                              java.util.function.BooleanSupplier done, int limit) {
+    private static void until(
+            GameTestHelper helper,
+            net.minecraft.world.entity.Entity pig,
+            String what,
+            java.util.function.BooleanSupplier done,
+            int limit) {
         int deadline = frames + limit;
         while (!done.getAsBoolean() && frames < deadline) {
             frameThenTick(pig);
@@ -161,8 +172,12 @@ public final class MontageScriptGameTest {
         Montage montage = attack();
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
-        var component = giveBlueprint(pig, slotBlueprint(),
-                clipLibrary(ref -> "swing".equals(ref) ? constX("swing", "spine", 7f, 1f, false)
+        var component = giveBlueprint(
+                pig,
+                slotBlueprint(),
+                clipLibrary(
+                        ref -> "swing".equals(ref)
+                                ? constX("swing", "spine", 7f, 1f, false)
                                 : constX("idle", "spine", 1f, 1f, true),
                         ref -> SCRIPT_REF.equals(ref) ? script : null,
                         ref -> MONTAGE_REF.equals(ref) ? montage : null),
@@ -177,13 +192,19 @@ public final class MontageScriptGameTest {
         frames = 0;
 
         // Begin Play runs on the first tick; the frame after it advances what it played
-        until(helper, pig, "Begin Play played the montage", () -> scripted.runner() != null
-                && scripted.runner().variable("played") instanceof Integer id && id > 0, 3);
+        until(
+                helper,
+                pig,
+                "Begin Play played the montage",
+                () -> scripted.runner() != null && scripted.runner().variable("played") instanceof Integer id && id > 0,
+                3);
         EsScriptRunner runner = scripted.runner();
         assertEq(helper, "and was told its length", 1f, (Float) runner.variable("length"), 1e-3f);
         assertEq(helper, "started fired with the montage's name, at once", "attack", runner.variable("started"));
         assertTrue(helper, "an entry filtered to another montage stayed quiet", runner.variable("wrong") == null);
-        assertTrue(helper, "the component listens on the blueprint's player",
+        assertTrue(
+                helper,
+                "the component listens on the blueprint's player",
                 component.montages().isPlaying(montage));
 
         until(helper, pig, "the instant blend-in reported blended-in", () -> runner.variable("blendedIn") != null, 6);
@@ -191,7 +212,12 @@ public final class MontageScriptGameTest {
         // entity and its montages advance on the tick. They used to be 0.2 s × 60 and friends,
         // sized for the frame clock — 3.4× slack, enough for a montage running at half speed to
         // still arrive "on time".
-        until(helper, pig, "the damage window opened at 0.2 s", () -> "DamageWindow".equals(runner.variable("window")), 6);
+        until(
+                helper,
+                pig,
+                "the damage window opened at 0.2 s",
+                () -> "DamageWindow".equals(runner.variable("window")),
+                6);
         // A server entity: the montage advances a twentieth of a second per tick, so 0.2 s is four
         // advances. ⚠️ Three COUNTED ticks, because one of the four can happen before the count
         // starts: the fixture mounts the prefab with a tick of its own, and the component is on its
@@ -199,22 +225,37 @@ public final class MontageScriptGameTest {
         // is the position assertion below, which reads the montage's own clock instead of the test's.
         assertTrue(helper, "not before its instant: " + frames, frames >= 3);
         assertTrue(helper, "Tick reads the montage as playing", Boolean.TRUE.equals(runner.variable("playing")));
-        assertTrue(helper, "and its position, in section A: " + runner.variable("position") + " " + runner.variable("current"),
+        assertTrue(
+                helper,
+                "and its position, in section A: " + runner.variable("position") + " " + runner.variable("current"),
                 // the script's own Tick ran before the montage's on the tick the window opened,
                 // so what it read is one tick behind the window's 0.2 s
-                runner.variable("position") instanceof Float p && p >= 0.15f && p < 0.3f
+                runner.variable("position") instanceof Float p
+                        && p >= 0.15f
+                        && p < 0.3f
                         && "A".equals(runner.variable("current")));
 
         until(helper, pig, "Montage In Window says so too", () -> Boolean.TRUE.equals(runner.variable("inWindow")), 4);
         assertEq(helper, "and a window nothing opened is not open", false, runner.variable("inNothing"));
 
         until(helper, pig, "the window closed at 0.4 s", () -> runner.variable("windowEnd") != null, 10);
-        assertTrue(helper, "with the id the begin carried", runner.variable("windowEnd").equals(runner.variable("played")));
-        until(helper, pig, "and Montage In Window closes with it",
-                () -> Boolean.FALSE.equals(runner.variable("inWindow")), 4);
+        assertTrue(
+                helper,
+                "with the id the begin carried",
+                runner.variable("windowEnd").equals(runner.variable("played")));
+        until(
+                helper,
+                pig,
+                "and Montage In Window closes with it",
+                () -> Boolean.FALSE.equals(runner.variable("inWindow")),
+                4);
         until(helper, pig, "section B was entered at 0.5 s", () -> "B".equals(runner.variable("section")), 12);
-        until(helper, pig, "B has no next, so the montage blends out from 0.75 s",
-                () -> runner.variable("blendingOut") != null, 18);
+        until(
+                helper,
+                pig,
+                "B has no next, so the montage blends out from 0.75 s",
+                () -> runner.variable("blendingOut") != null,
+                18);
         assertEq(helper, "not interrupted", false, runner.variable("blendingOut"));
         until(helper, pig, "and ends at 1 s", () -> runner.variable("ended") != null, 24);
         assertEq(helper, "not interrupted either", false, runner.variable("ended"));
@@ -246,14 +287,22 @@ public final class MontageScriptGameTest {
         // ⚠️ A long window — 0.2 s to 0.8 s — and not {@link #attack}'s 0.2 s one, so that the close
         // asserted below cannot be the window simply running out on its own: the montage is stopped
         // around 0.25 s and the check is given four ticks, while this window's own end is eleven away.
-        Montage montage = ESGameTestHelpers.montageOf("attack", "swing", 1f,
+        Montage montage = ESGameTestHelpers.montageOf(
+                "attack",
+                "swing",
+                1f,
                 List.of(new MontageSection("A", 0f)),
-                new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""), true,
+                new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""),
+                true,
                 NotifyEvent.state(1, 0.2f, 0.6f, 0, new MontageNotifyWindow("DamageWindow")));
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
-        var component = giveBlueprint(pig, slotBlueprint(),
-                clipLibrary(ref -> "swing".equals(ref) ? constX("swing", "spine", 7f, 1f, false)
+        var component = giveBlueprint(
+                pig,
+                slotBlueprint(),
+                clipLibrary(
+                        ref -> "swing".equals(ref)
+                                ? constX("swing", "spine", 7f, 1f, false)
                                 : constX("idle", "spine", 1f, 1f, true),
                         ref -> SCRIPT_REF.equals(ref) ? script : null,
                         ref -> MONTAGE_REF.equals(ref) ? montage : null),
@@ -269,8 +318,12 @@ public final class MontageScriptGameTest {
             return;
         }
         frames = 0;
-        until(helper, pig, "Begin Play played the montage", () -> scripted.runner() != null
-                && scripted.runner().variable("played") instanceof Integer id && id > 0, 3);
+        until(
+                helper,
+                pig,
+                "Begin Play played the montage",
+                () -> scripted.runner() != null && scripted.runner().variable("played") instanceof Integer id && id > 0,
+                3);
         EsScriptRunner runner = scripted.runner();
         until(helper, pig, "the window is open", () -> component.montages().isWindowOpen("DamageWindow"), 8);
         until(helper, pig, "and the graph can see it", () -> Boolean.TRUE.equals(runner.variable("inWindow")), 4);
@@ -279,12 +332,23 @@ public final class MontageScriptGameTest {
         component.montages().stop(0f, montage);
         // ⚠️ Given a few ticks rather than asserted on the spot: a stop asks for a blend-out, and the
         // instance — and with it its windows — goes on the advance after the blend finishes.
-        until(helper, pig, "the window closed with the montage that owned it",
-                () -> !component.montages().isWindowOpen("DamageWindow"), 4);
-        assertEq(helper, "and the montage really is gone rather than still running", false,
+        until(
+                helper,
+                pig,
+                "the window closed with the montage that owned it",
+                () -> !component.montages().isWindowOpen("DamageWindow"),
+                4);
+        assertEq(
+                helper,
+                "and the montage really is gone rather than still running",
+                false,
                 component.montages().isPlaying(montage));
-        until(helper, pig, "and the graph stopped seeing it as well",
-                () -> Boolean.FALSE.equals(runner.variable("inWindow")), 4);
+        until(
+                helper,
+                pig,
+                "and the graph stopped seeing it as well",
+                () -> Boolean.FALSE.equals(runner.variable("inWindow")),
+                4);
         assertTrue(helper, "the script never gave up", !runner.hasFailed());
         helper.succeed();
     }
@@ -318,8 +382,11 @@ public final class MontageScriptGameTest {
         Montage montage = attack();
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
-        var component = giveBlueprint(pig, slotBlueprint(),
-                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true),
+        var component = giveBlueprint(
+                pig,
+                slotBlueprint(),
+                clipLibrary(
+                        ref -> constX("idle", "spine", 1f, 1f, true),
                         ref -> SCRIPT_REF.equals(ref) ? script : WEAPON_SCRIPT_REF.equals(ref) ? weaponScript : null,
                         ref -> MONTAGE_REF.equals(ref) ? montage : null),
                 root -> {
@@ -339,33 +406,68 @@ public final class MontageScriptGameTest {
         // ⚠️ the live one, not the one built above: giveBody instantiates the tree from what the
         // supplier returned, so the objects in it are copies — the helper fetches its own the same way
         ESObject weapon = component.owner().findByName("weapon");
-        AnimationBlueprintComponent weaponBlueprint = resolveLive(weapon.getComponent(AnimationBlueprintComponent.class));
+        AnimationBlueprintComponent weaponBlueprint =
+                resolveLive(weapon.getComponent(AnimationBlueprintComponent.class));
         ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
         ScriptComponent weaponScripted = weapon.getComponent(ScriptComponent.class);
         frames = 0;
-        until(helper, pig, "both Begin Plays ran", () -> scripted.runner() != null && weaponScripted.runner() != null
-                && scripted.runner().variable("missing") != null && weaponScripted.runner().variable("played") != null, 3);
+        until(
+                helper,
+                pig,
+                "both Begin Plays ran",
+                () -> scripted.runner() != null
+                        && weaponScripted.runner() != null
+                        && scripted.runner().variable("missing") != null
+                        && weaponScripted.runner().variable("played") != null,
+                3);
         EsScriptRunner runner = scripted.runner();
         EsScriptRunner weaponRunner = weaponScripted.runner();
-        assertTrue(helper, "the character's play aimed at the weapon happened: " + runner.variable("played"),
+        assertTrue(
+                helper,
+                "the character's play aimed at the weapon happened: " + runner.variable("played"),
                 runner.variable("played") instanceof Integer id && id > 0);
-        assertTrue(helper, "and the weapon's own, unwired, play too: " + weaponRunner.variable("played"),
+        assertTrue(
+                helper,
+                "and the weapon's own, unwired, play too: " + weaponRunner.variable("played"),
                 weaponRunner.variable("played") instanceof Integer id && id > 0);
-        assertTrue(helper, "the montage is playing on the weapon's blueprint", weaponBlueprint.montages().isPlaying(montage));
-        assertTrue(helper, "and on the character's — the tree's first — it is not", !component.montages().isPlaying(montage));
+        assertTrue(
+                helper,
+                "the montage is playing on the weapon's blueprint",
+                weaponBlueprint.montages().isPlaying(montage));
+        assertTrue(
+                helper,
+                "and on the character's — the tree's first — it is not",
+                !component.montages().isPlaying(montage));
         assertEq(helper, "a target wired to a missing object played nothing", -1, runner.variable("missing"));
-        assertEq(helper, "⭐ and said On Interrupted for it, as Unreal's proxy does when nothing plays", -1,
+        assertEq(
+                helper,
+                "⭐ and said On Interrupted for it, as Unreal's proxy does when nothing plays",
+                -1,
                 runner.variable("missInterrupted"));
         assertTrue(helper, "Get Object said so", Boolean.FALSE.equals(runner.variable("found")));
-        assertTrue(helper, "the weapon's script heard the plays on the weapon — the last was its own: "
+        assertTrue(
+                helper,
+                "the weapon's script heard the plays on the weapon — the last was its own: "
                         + weaponRunner.variable("heardId") + " vs " + weaponRunner.variable("played"),
-                weaponRunner.variable("heardId") instanceof Integer heard && heard.equals(weaponRunner.variable("played")));
+                weaponRunner.variable("heardId") instanceof Integer heard
+                        && heard.equals(weaponRunner.variable("played")));
 
-        until(helper, pig, "the character's Tick read through the targets", () -> runner.variable("weaponPlaying") != null, 3);
+        until(
+                helper,
+                pig,
+                "the character's Tick read through the targets",
+                () -> runner.variable("weaponPlaying") != null,
+                3);
         assertEq(helper, "Montage Is Playing aimed at the weapon says yes", true, runner.variable("weaponPlaying"));
         assertEq(helper, "and unwired — the character — says no", false, runner.variable("ownPlaying"));
-        assertEq(helper, "Get Component aimed at the weapon found its blueprint component", true, runner.variable("weaponHasBlueprint"));
-        assertTrue(helper, "the character's On Montage Started heard nothing of the weapon's plays",
+        assertEq(
+                helper,
+                "Get Component aimed at the weapon found its blueprint component",
+                true,
+                runner.variable("weaponHasBlueprint"));
+        assertTrue(
+                helper,
+                "the character's On Montage Started heard nothing of the weapon's plays",
                 runner.variable("started") == null);
 
         // now a montage on the character itself: its script hears it, the weapon's does not
@@ -398,8 +500,11 @@ public final class MontageScriptGameTest {
         Montage montage = attack();
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
-        var component = giveBlueprint(pig, slotBlueprint(),
-                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true),
+        var component = giveBlueprint(
+                pig,
+                slotBlueprint(),
+                clipLibrary(
+                        ref -> constX("idle", "spine", 1f, 1f, true),
                         ref -> SCRIPT_REF.equals(ref) ? script : null,
                         ref -> MONTAGE_REF.equals(ref) ? montage : null),
                 root -> {
@@ -414,19 +519,32 @@ public final class MontageScriptGameTest {
                 });
         component.setUpdateRateOptimization(false);
         ESObject weapon = component.owner().findByName("weapon");
-        AnimationBlueprintComponent weaponBlueprint = resolveLive(weapon.getComponent(AnimationBlueprintComponent.class));
+        AnimationBlueprintComponent weaponBlueprint =
+                resolveLive(weapon.getComponent(AnimationBlueprintComponent.class));
         ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
         frames = 0;
-        until(helper, pig, "Begin Play ran both plays",
-                () -> scripted.runner() != null && scripted.runner().variable("viaScript") != null, 3);
+        until(
+                helper,
+                pig,
+                "Begin Play ran both plays",
+                () -> scripted.runner() != null && scripted.runner().variable("viaScript") != null,
+                3);
         EsScriptRunner runner = scripted.runner();
-        assertTrue(helper, "the play aimed at the weapon's blueprint component happened: "
-                        + runner.variable("viaComponent"),
+        assertTrue(
+                helper,
+                "the play aimed at the weapon's blueprint component happened: " + runner.variable("viaComponent"),
                 runner.variable("viaComponent") instanceof Integer id && id > 0);
-        assertTrue(helper, "it landed on the weapon's player", weaponBlueprint.montages().isPlaying(montage));
-        assertTrue(helper, "the play aimed at a script component happened: " + runner.variable("viaScript"),
+        assertTrue(
+                helper,
+                "it landed on the weapon's player",
+                weaponBlueprint.montages().isPlaying(montage));
+        assertTrue(
+                helper,
+                "the play aimed at a script component happened: " + runner.variable("viaScript"),
                 runner.variable("viaScript") instanceof Integer id && id > 0);
-        assertTrue(helper, "and landed on the object that component sits on — the character's player",
+        assertTrue(
+                helper,
+                "and landed on the object that component sits on — the character's player",
                 component.montages().isPlaying(montage));
         helper.succeed();
     }
@@ -451,15 +569,26 @@ public final class MontageScriptGameTest {
     @PrefixGameTestTemplate(false)
     public static void anEntryHearsTheMontagesItsFilterNames(GameTestHelper helper) {
         // same name, same notify, different assets: one tagged, one not
-        Montage attack = taggedMontageOf("twin", "swing", 1f, List.of("Attack"),
+        Montage attack = taggedMontageOf(
+                "twin",
+                "swing",
+                1f,
+                List.of("Attack"),
                 NotifyEvent.state(1, 0.2f, 0.4f, 0, new MontageNotifyWindow("DamageWindow")));
-        Montage other = taggedMontageOf("twin", "swing", 1f, List.of(),
+        Montage other = taggedMontageOf(
+                "twin",
+                "swing",
+                1f,
+                List.of(),
                 NotifyEvent.state(1, 0.2f, 0.4f, 0, new MontageNotifyWindow("DamageWindow")));
         CompoundTag script = filteringScript();
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
-        var component = giveBlueprint(pig, slotBlueprint(),
-                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true),
+        var component = giveBlueprint(
+                pig,
+                slotBlueprint(),
+                clipLibrary(
+                        ref -> constX("idle", "spine", 1f, 1f, true),
                         ref -> SCRIPT_REF.equals(ref) ? script : null,
                         ref -> MONTAGE_REF.equals(ref) ? attack : OTHER_MONTAGE_REF.equals(ref) ? other : null),
                 root -> {
@@ -484,7 +613,10 @@ public final class MontageScriptGameTest {
         assertEq(helper, "the tag filter heard it", MONTAGE_REF, runner.variable("byTag"));
         assertEq(helper, "the name filter heard it", MONTAGE_REF, runner.variable("byName"));
         until(helper, pig, "its damage window opened", () -> runner.variable("window") != null, 8);
-        assertEq(helper, "the notify entry restricted to this montage heard it", "DamageWindow",
+        assertEq(
+                helper,
+                "the notify entry restricted to this montage heard it",
+                "DamageWindow",
                 runner.variable("window"));
 
         // the other asset: same name, no tag, different reference
@@ -494,16 +626,23 @@ public final class MontageScriptGameTest {
         runner.clearVariable("window");
         component.montages().play(other, OTHER_MONTAGE_REF, 1f, 0f, true, 0);
         until(helper, pig, "the other montage was heard by name", () -> runner.variable("byName") != null, 3);
-        assertEq(helper, "the name filter hears the twin too — names are not identities",
-                OTHER_MONTAGE_REF, runner.variable("byName"));
-        assertTrue(helper, "the reference filter did not: " + runner.variable("byRef"),
-                runner.variable("byRef") == null);
-        assertTrue(helper, "and neither did the tag filter: " + runner.variable("byTag"),
+        assertEq(
+                helper,
+                "the name filter hears the twin too — names are not identities",
+                OTHER_MONTAGE_REF,
+                runner.variable("byName"));
+        assertTrue(
+                helper, "the reference filter did not: " + runner.variable("byRef"), runner.variable("byRef") == null);
+        assertTrue(
+                helper,
+                "and neither did the tag filter: " + runner.variable("byTag"),
                 runner.variable("byTag") == null);
         // the twin's DamageWindow opens too, and the entry restricted to the other asset stays quiet
         int windowDeadline = frames + 8;
         until(helper, pig, "the twin played past its window", () -> frames >= windowDeadline, 8);
-        assertTrue(helper, "the notify entry did not hear the twin's window: " + runner.variable("window"),
+        assertTrue(
+                helper,
+                "the notify entry did not hear the twin's window: " + runner.variable("window"),
                 runner.variable("window") == null);
         helper.succeed();
     }
@@ -527,8 +666,7 @@ public final class MontageScriptGameTest {
         // which montage it came from. Writes the ref pin, which is the other half of that.
         NodeModel closed = addEvent(model, MontageEvents.NOTIFY_END, new Vector2f(0, 800));
         setFilter(closed, "notify", "DamageWindow");
-        setFilter(closed, "montage",
-                com.lowdragmc.entitystudio.runtime.script.MontageFilter.forTag("attack"));
+        setFilter(closed, "montage", com.lowdragmc.entitystudio.runtime.script.MontageFilter.forTag("attack"));
         wire(model, closed, "next", setFrom(model, "closed", closed, "montageRef", 300, 800), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -548,7 +686,9 @@ public final class MontageScriptGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theFilterRecognisesAReferenceTheWayLDLib2WritesOne(GameTestHelper helper) {
-        assertEq(helper, "MontageFilter's copy of the resource-path pattern has drifted from LDLib2's",
+        assertEq(
+                helper,
+                "MontageFilter's copy of the resource-path pattern has drifted from LDLib2's",
                 com.lowdragmc.lowdraglib2.editor.resource.IResourcePath.PATH_WITH_TYPE_PATTERN.pattern(),
                 com.lowdragmc.entitystudio.runtime.script.MontageFilter.referencePattern());
         helper.succeed();
@@ -573,13 +713,20 @@ public final class MontageScriptGameTest {
     public static void aWindowClosedByTheMontageEndingStillReachesItsEntry(GameTestHelper helper) {
         // the window OUTLASTS the montage, so its END is the leftover kind — closed because the play
         // ended under it rather than because the playhead reached its end
-        Montage attack = taggedMontageOf("twin", "swing", 1f, List.of("Attack"),
+        Montage attack = taggedMontageOf(
+                "twin",
+                "swing",
+                1f,
+                List.of("Attack"),
                 NotifyEvent.state(1, 0.5f, 5f, 0, new MontageNotifyWindow("DamageWindow")));
         CompoundTag script = filteringScript();
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
-        var component = giveBlueprint(pig, slotBlueprint(),
-                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true),
+        var component = giveBlueprint(
+                pig,
+                slotBlueprint(),
+                clipLibrary(
+                        ref -> constX("idle", "spine", 1f, 1f, true),
                         ref -> SCRIPT_REF.equals(ref) ? script : null,
                         ref -> MONTAGE_REF.equals(ref) ? attack : null),
                 root -> {
@@ -597,8 +744,12 @@ public final class MontageScriptGameTest {
 
         component.montages().play(attack, MONTAGE_REF, 1f, 0f, true, 0);
         until(helper, pig, "the damage window opened", () -> runner.variable("window") != null, 12);
-        until(helper, pig, "and closed, on the entry filtered by the montage's tag",
-                () -> runner.variable("closed") != null, 30);
+        until(
+                helper,
+                pig,
+                "and closed, on the entry filtered by the montage's tag",
+                () -> runner.variable("closed") != null,
+                30);
         assertEq(helper, "the END knew which montage it came from", MONTAGE_REF, runner.variable("closed"));
         helper.succeed();
     }
@@ -621,8 +772,8 @@ public final class MontageScriptGameTest {
         NodeModel weapon = GraphAuthoring.addFunction(model, ESObject.class, "findObject", new Vector2f(0, 150));
         setInputConstant(weapon, "path", "weapon");
         wire(model, owner, MemberNodes.RESULT, weapon, ScriptTargets.PORT);
-        NodeModel weaponBlueprint = GraphAuthoring.addFunction(model, ESObject.class, "getComponent",
-                new Vector2f(300, 150));
+        NodeModel weaponBlueprint =
+                GraphAuthoring.addFunction(model, ESObject.class, "getComponent", new Vector2f(300, 150));
         setInputConstant(weaponBlueprint, "type", "animation_blueprint");
         wire(model, weapon, MemberNodes.RESULT, weaponBlueprint, ScriptTargets.PORT);
         NodeModel play = playMontage(model, 600, 0);
@@ -655,7 +806,8 @@ public final class MontageScriptGameTest {
         Montage montage = attack();
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
-        var assets = clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true),
+        var assets = clipLibrary(
+                ref -> constX("idle", "spine", 1f, 1f, true),
                 ref -> SCRIPT_REF.equals(ref) ? script : null,
                 ref -> MONTAGE_REF.equals(ref) ? montage : null);
         var instance = MoverPrefabs.giveBody(pig, () -> {
@@ -671,15 +823,26 @@ public final class MontageScriptGameTest {
             return root;
         });
         com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.in(assets)
-                .host(pig).controlledBy(() -> true).adopt(instance.root());
-        AnimationBlueprintComponent below = resolveLive(
-                instance.root().findByName("mesh").getComponent(AnimationBlueprintComponent.class));
+                .host(pig)
+                .controlledBy(() -> true)
+                .adopt(instance.root());
+        AnimationBlueprintComponent below =
+                resolveLive(instance.root().findByName("mesh").getComponent(AnimationBlueprintComponent.class));
         ScriptComponent scripted = instance.root().getComponent(ScriptComponent.class);
-        assertTrue(helper, "the root itself carries no blueprint component",
+        assertTrue(
+                helper,
+                "the root itself carries no blueprint component",
                 instance.root().getComponent(AnimationBlueprintComponent.class) == null);
         frames = 0;
-        until(helper, pig, "Begin Play played", () -> scripted.runner() != null && scripted.runner().variable("played") != null, 3);
-        assertTrue(helper, "with an id: " + scripted.runner().variable("played"),
+        until(
+                helper,
+                pig,
+                "Begin Play played",
+                () -> scripted.runner() != null && scripted.runner().variable("played") != null,
+                3);
+        assertTrue(
+                helper,
+                "with an id: " + scripted.runner().variable("played"),
                 scripted.runner().variable("played") instanceof Integer id && id > 0);
         assertTrue(helper, "on the blueprint below the owner", below.montages().isPlaying(montage));
         helper.succeed();
@@ -741,17 +904,17 @@ public final class MontageScriptGameTest {
         wire(model, started, "next", setFrom(model, "started", started, "montage", 300, 400), "trigger");
         // Tick: the pure nodes, aimed and unaimed
         NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 600));
-        NodeModel weaponPlaying = addFunction(model, AnimationBlueprintComponent.class, "montageIsPlaying",
-                new Vector2f(200, 750));
+        NodeModel weaponPlaying =
+                addFunction(model, AnimationBlueprintComponent.class, "montageIsPlaying", new Vector2f(200, 750));
         wire(model, weapon, MemberNodes.RESULT, weaponPlaying, ScriptTargets.PORT);
         NodeModel setWeaponPlaying = setFrom(model, "weaponPlaying", weaponPlaying, MemberNodes.RESULT, 300, 600);
         wire(model, tick, "next", setWeaponPlaying, "trigger");
-        NodeModel ownPlaying = addFunction(model, AnimationBlueprintComponent.class, "montageIsPlaying",
-                new Vector2f(500, 750));
+        NodeModel ownPlaying =
+                addFunction(model, AnimationBlueprintComponent.class, "montageIsPlaying", new Vector2f(500, 750));
         NodeModel setOwnPlaying = setFrom(model, "ownPlaying", ownPlaying, MemberNodes.RESULT, 600, 600);
         wire(model, setWeaponPlaying, "next", setOwnPlaying, "trigger");
-        NodeModel weaponBlueprint = GraphAuthoring.addFunction(model, ESObject.class, "getComponent",
-                new Vector2f(800, 750));
+        NodeModel weaponBlueprint =
+                GraphAuthoring.addFunction(model, ESObject.class, "getComponent", new Vector2f(800, 750));
         setInputConstant(weaponBlueprint, "type", "animation_blueprint");
         wire(model, weapon, MemberNodes.RESULT, weaponBlueprint, ScriptTargets.PORT);
         NodeModel hasBlueprint = addNode(model, NotNullNode.class, new Vector2f(900, 750));
@@ -796,7 +959,8 @@ public final class MontageScriptGameTest {
         Montage montage = attack();
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
-        var assets = clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true),
+        var assets = clipLibrary(
+                ref -> constX("idle", "spine", 1f, 1f, true),
                 ref -> SCRIPT_REF.equals(ref) ? script : null,
                 ref -> MONTAGE_REF.equals(ref) ? montage : null);
         var instance = MoverPrefabs.giveBody(pig, () -> {
@@ -810,15 +974,28 @@ public final class MontageScriptGameTest {
             return root;
         });
         com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.in(assets)
-                .host(pig).controlledBy(() -> true).adopt(instance.root());
+                .host(pig)
+                .controlledBy(() -> true)
+                .adopt(instance.root());
         AnimationBlueprintComponent own = resolveLive(instance.root().getComponent(AnimationBlueprintComponent.class));
         ScriptComponent scripted = instance.root().getComponent(ScriptComponent.class);
         frames = 0;
-        until(helper, pig, "Begin Play played", () -> scripted.runner() != null
-                && scripted.runner().variable("duration") != null, 3);
-        assertEq(helper, "⭐ its duration at twice the rate is half its length", montage.length() / 2f,
-                (Float) scripted.runner().variable("duration"), 1e-3f);
-        assertTrue(helper, "and it plays on the script's own blueprint", own.montages().isPlaying(montage));
+        until(
+                helper,
+                pig,
+                "Begin Play played",
+                () -> scripted.runner() != null && scripted.runner().variable("duration") != null,
+                3);
+        assertEq(
+                helper,
+                "⭐ its duration at twice the rate is half its length",
+                montage.length() / 2f,
+                (Float) scripted.runner().variable("duration"),
+                1e-3f);
+        assertTrue(
+                helper,
+                "and it plays on the script's own blueprint",
+                own.montages().isPlaying(montage));
         helper.succeed();
     }
 
@@ -846,8 +1023,12 @@ public final class MontageScriptGameTest {
         Montage montage = attack();
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
-        var component = giveBlueprint(pig, slotBlueprint(),
-                clipLibrary(ref -> "swing".equals(ref) ? constX("swing", "spine", 7f, 1f, false)
+        var component = giveBlueprint(
+                pig,
+                slotBlueprint(),
+                clipLibrary(
+                        ref -> "swing".equals(ref)
+                                ? constX("swing", "spine", 7f, 1f, false)
                                 : constX("idle", "spine", 1f, 1f, true),
                         ref -> SCRIPT_REF.equals(ref) ? script : null,
                         ref -> MONTAGE_REF.equals(ref) ? montage : null),
@@ -859,28 +1040,49 @@ public final class MontageScriptGameTest {
         component.setUpdateRateOptimization(false);
         ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
         frames = 0;
-        until(helper, pig, "Begin Play played", () -> scripted.runner() != null
-                && scripted.runner().variable("played") instanceof Integer id && id > 0, 3);
+        until(
+                helper,
+                pig,
+                "Begin Play played",
+                () -> scripted.runner() != null && scripted.runner().variable("played") instanceof Integer id && id > 0,
+                3);
         EsScriptRunner runner = scripted.runner();
         Object played = runner.variable("played");
-        until(helper, pig, "the damage window opened, on the node's own pin",
-                () -> "DamageWindow".equals(runner.variable("notifyBegin")), 8);
+        until(
+                helper,
+                pig,
+                "the damage window opened, on the node's own pin",
+                () -> "DamageWindow".equals(runner.variable("notifyBegin")),
+                8);
         assertEq(helper, "with this play's id on Instance Id", played, runner.variable("windowId"));
-        assertTrue(helper, "nothing else fired yet", runner.variable("blendOut") == null
-                && runner.variable("completed") == null && runner.variable("interrupted") == null);
+        assertTrue(
+                helper,
+                "nothing else fired yet",
+                runner.variable("blendOut") == null
+                        && runner.variable("completed") == null
+                        && runner.variable("interrupted") == null);
         // while the play is pending, what an entry publishes is kept for the pins' chains (doc 24 §14.4)
         scripted.callCustomScriptEvent("tag", argsOf(7));
         assertTrue(helper, "a pending play keeps the entry's publication", runner.retainedExecOutputs() > 0);
         until(helper, pig, "and closed", () -> "DamageWindow".equals(runner.variable("notifyEnd")), 8);
-        until(helper, pig, "On Blend Out fired when the montage reached its blend-out",
-                () -> runner.variable("blendOut") != null, 40);
+        until(
+                helper,
+                pig,
+                "On Blend Out fired when the montage reached its blend-out",
+                () -> runner.variable("blendOut") != null,
+                40);
         assertEq(helper, "for this play", played, runner.variable("blendOut"));
         until(helper, pig, "and On Completed once it was over", () -> runner.variable("completed") != null, 40);
         assertEq(helper, "for this play too", played, runner.variable("completed"));
-        assertEq(helper, "and its chain read the arguments the Custom Script Event published while the play was pending",
-                7, argN(runner.variable("completedArgs")));
+        assertEq(
+                helper,
+                "and its chain read the arguments the Custom Script Event published while the play was pending",
+                7,
+                argN(runner.variable("completedArgs")));
         assertEq(helper, "which were released once the play was over", 0, runner.retainedExecOutputs());
-        assertTrue(helper, "On Interrupted never fired for a montage that played through",
+        assertTrue(
+                helper,
+                "On Interrupted never fired for a montage that played through",
                 runner.variable("interrupted") == null);
         assertTrue(helper, "the script never gave up", !runner.hasFailed());
         helper.succeed();
@@ -899,8 +1101,12 @@ public final class MontageScriptGameTest {
         Montage montage = attack();
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
-        var component = giveBlueprint(pig, slotBlueprint(),
-                clipLibrary(ref -> "swing".equals(ref) ? constX("swing", "spine", 7f, 1f, false)
+        var component = giveBlueprint(
+                pig,
+                slotBlueprint(),
+                clipLibrary(
+                        ref -> "swing".equals(ref)
+                                ? constX("swing", "spine", 7f, 1f, false)
                                 : constX("idle", "spine", 1f, 1f, true),
                         ref -> SCRIPT_REF.equals(ref) ? script : null,
                         ref -> MONTAGE_REF.equals(ref) ? montage : null),
@@ -912,18 +1118,35 @@ public final class MontageScriptGameTest {
         component.setUpdateRateOptimization(false);
         ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
         frames = 0;
-        until(helper, pig, "Begin Play played twice", () -> scripted.runner() != null
-                && scripted.runner().variable("playedB") instanceof Integer id && id > 0, 3);
+        until(
+                helper,
+                pig,
+                "Begin Play played twice",
+                () -> scripted.runner() != null
+                        && scripted.runner().variable("playedB") instanceof Integer id
+                        && id > 0,
+                3);
         EsScriptRunner runner = scripted.runner();
         var instances = component.montages().instances();
         assertEq(helper, "with Stop All Montages off on the second, both plays are alive", 2, instances.size());
-        assertEq(helper, "the first, asked for Starting Section B, is in B", "B", instances.get(0).currentSection());
-        assertTrue(helper, "half a second in: " + instances.get(0).position(), instances.get(0).position() >= 0.5f);
+        assertEq(
+                helper,
+                "the first, asked for Starting Section B, is in B",
+                "B",
+                instances.get(0).currentSection());
+        assertTrue(
+                helper,
+                "half a second in: " + instances.get(0).position(),
+                instances.get(0).position() >= 0.5f);
         assertEq(helper, "the second, not asked, is in A", "A", instances.get(1).currentSection());
 
         component.montages().stop(0f, null);
-        until(helper, pig, "both came back on On Interrupted", () -> runner.variable("interruptedA") != null
-                && runner.variable("interruptedB") != null, 6);
+        until(
+                helper,
+                pig,
+                "both came back on On Interrupted",
+                () -> runner.variable("interruptedA") != null && runner.variable("interruptedB") != null,
+                6);
         assertEq(helper, "each with its own id", runner.variable("playedA"), runner.variable("interruptedA"));
         assertEq(helper, "each with its own id (B)", runner.variable("playedB"), runner.variable("interruptedB"));
         // ⚠️ Waited on the player, not on the frame counter. This used to read
@@ -931,16 +1154,22 @@ public final class MontageScriptGameTest {
         // not fail, ran no matter what the montages did, and would have been just as green with
         // the stop removed. What makes "neither reported Completed" mean anything is that both
         // instances are gone — after which no callback of any kind can still arrive.
-        until(helper, pig, "the stopped montages left the player", () ->
-                component.montages().instances().isEmpty(), 12);
+        until(
+                helper,
+                pig,
+                "the stopped montages left the player",
+                () -> component.montages().instances().isEmpty(),
+                12);
         // two frames more: an end is queued and dispatched on the next one, so a Completed that
         // was going to fire has had its chance by the time the assertion below reads the runner
         for (int i = 0; i < 2; i++) {
             frameThenTick(pig);
             frames++;
         }
-        assertTrue(helper, "and neither on On Completed", runner.variable("completedA") == null
-                && runner.variable("completedB") == null);
+        assertTrue(
+                helper,
+                "and neither on On Completed",
+                runner.variable("completedA") == null && runner.variable("completedB") == null);
         helper.succeed();
     }
 
@@ -957,8 +1186,11 @@ public final class MontageScriptGameTest {
         Montage montage = attack();
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
-        var component = giveBlueprint(pig, slotBlueprint(),
-                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true),
+        var component = giveBlueprint(
+                pig,
+                slotBlueprint(),
+                clipLibrary(
+                        ref -> constX("idle", "spine", 1f, 1f, true),
                         ref -> SCRIPT_REF.equals(ref) ? script : null,
                         ref -> MONTAGE_REF.equals(ref) ? montage : null),
                 root -> {
@@ -969,17 +1201,37 @@ public final class MontageScriptGameTest {
         component.setUpdateRateOptimization(false);
         ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
         frames = 0;
-        until(helper, pig, "the first Tick ran", () -> scripted.runner() != null && scripted.runner().variable("played") != null, 3);
-        assertEq(helper, "with the variable unset, nothing played", -1, scripted.runner().variable("played"));
+        until(
+                helper,
+                pig,
+                "the first Tick ran",
+                () -> scripted.runner() != null && scripted.runner().variable("played") != null,
+                3);
+        assertEq(
+                helper,
+                "with the variable unset, nothing played",
+                -1,
+                scripted.runner().variable("played"));
         scripted.setVariable("attack", MONTAGE_REF);
         // the saved shape names the kind: an asset, which is what tells the Inspector to draw the
         // montage picker rather than a text box — a plain String constant would read back the same
         CompoundTag saved = (CompoundTag) scripted.serializeAdditionalNBT(Platform.getFrozenRegistry());
-        assertEq(helper, "and saves it as an asset, not a plain constant", "asset",
+        assertEq(
+                helper,
+                "and saves it as an asset, not a plain constant",
+                "asset",
                 saved.getCompound("attack").getString("kind"));
-        assertEq(helper, "with the path the Inspector was given", MONTAGE_REF,
+        assertEq(
+                helper,
+                "with the path the Inspector was given",
+                MONTAGE_REF,
                 saved.getCompound("attack").getString("value"));
-        until(helper, pig, "the next Tick played it", () -> scripted.runner().variable("played") instanceof Integer id && id > 0, 3);
+        until(
+                helper,
+                pig,
+                "the next Tick played it",
+                () -> scripted.runner().variable("played") instanceof Integer id && id > 0,
+                3);
         assertTrue(helper, "on the blueprint", component.montages().isPlaying(montage));
         helper.succeed();
     }
@@ -1000,8 +1252,11 @@ public final class MontageScriptGameTest {
         Montage montage = attack();
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
-        var component = giveBlueprint(pig, slotBlueprint(),
-                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true),
+        var component = giveBlueprint(
+                pig,
+                slotBlueprint(),
+                clipLibrary(
+                        ref -> constX("idle", "spine", 1f, 1f, true),
                         ref -> SCRIPT_REF.equals(ref) ? script : null,
                         ref -> MONTAGE_REF.equals(ref) ? montage : null),
                 root -> {
@@ -1012,8 +1267,12 @@ public final class MontageScriptGameTest {
         component.setUpdateRateOptimization(false);
         ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
         frames = 0;
-        until(helper, pig, "Begin Play played it and set the rate", () -> scripted.runner() != null
-                && scripted.runner().variable("afterRate") != null, 3);
+        until(
+                helper,
+                pig,
+                "Begin Play played it and set the rate",
+                () -> scripted.runner() != null && scripted.runner().variable("afterRate") != null,
+                3);
         EsScriptRunner runner = scripted.runner();
         assertEq(helper, "the rate Play Montage started it at", 2f, runner.variable("startRate"));
         assertEq(helper, "the rate the script set on it", 0.5f, runner.variable("afterRate"));
@@ -1028,8 +1287,10 @@ public final class MontageScriptGameTest {
             frames++;
         }
         float moved = instance.position() - before;
-        float full = 8f * 0.05f;   // eight frames of a twentieth of a second, at rate 1
-        assertTrue(helper, "moved " + moved + "s, which should be about half of " + full,
+        float full = 8f * 0.05f; // eight frames of a twentieth of a second, at rate 1
+        assertTrue(
+                helper,
+                "moved " + moved + "s, which should be about half of " + full,
                 moved > full * 0.3f && moved < full * 0.75f);
         helper.succeed();
     }
@@ -1047,16 +1308,16 @@ public final class MontageScriptGameTest {
         setInputConstant(play, "montageToPlay", MONTAGE_REF);
         setInputConstant(play, "playRate", 2f);
         wire(model, begin, "next", play, "trigger");
-        NodeModel readBefore = addFunction(model, AnimationBlueprintComponent.class, "montageGetPlayRate",
-                new Vector2f(600, 150));
+        NodeModel readBefore =
+                addFunction(model, AnimationBlueprintComponent.class, "montageGetPlayRate", new Vector2f(600, 150));
         NodeModel startRate = setFrom(model, "startRate", readBefore, MemberNodes.RESULT, 600, 0);
         wire(model, play, "next", startRate, "trigger");
-        NodeModel set = addFunction(model, AnimationBlueprintComponent.class, "montageSetPlayRate",
-                new Vector2f(900, 0));
+        NodeModel set =
+                addFunction(model, AnimationBlueprintComponent.class, "montageSetPlayRate", new Vector2f(900, 0));
         setInputConstant(set, "newPlayRate", 0.5f);
         wire(model, startRate, "next", set, "trigger");
-        NodeModel readAfter = addFunction(model, AnimationBlueprintComponent.class, "montageGetPlayRate",
-                new Vector2f(1200, 150));
+        NodeModel readAfter =
+                addFunction(model, AnimationBlueprintComponent.class, "montageGetPlayRate", new Vector2f(1200, 150));
         wire(model, set, "next", setFrom(model, "afterRate", readAfter, MemberNodes.RESULT, 1200, 0), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -1066,15 +1327,19 @@ public final class MontageScriptGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         var attackVar = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
-                model.createVariable("attack", String.class, "",
+                model.createVariable(
+                        "attack",
+                        String.class,
+                        "",
                         com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
         attackVar.setDataTypeHandle(com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
                 com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.MONTAGE));
         attackVar.setScope(com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope.EXPOSED);
         NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
-        NodeModel playing = addFunction(model, AnimationBlueprintComponent.class, "montageIsPlaying",
-                new Vector2f(0, 150));
-        NodeModel branch = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(300, 0));
+        NodeModel playing =
+                addFunction(model, AnimationBlueprintComponent.class, "montageIsPlaying", new Vector2f(0, 150));
+        NodeModel branch =
+                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(300, 0));
         wire(model, playing, MemberNodes.RESULT, branch, "cond");
         wire(model, tick, "next", branch, "in");
         var read = model.createVariableNode(attackVar, new Vector2f(300, 150), null, null);
@@ -1097,8 +1362,12 @@ public final class MontageScriptGameTest {
         Montage montage = attack();
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
-        var component = giveBlueprint(pig, slotBlueprint(),
-                clipLibrary(ref -> "swing".equals(ref) ? constX("swing", "spine", 7f, 1f, false)
+        var component = giveBlueprint(
+                pig,
+                slotBlueprint(),
+                clipLibrary(
+                        ref -> "swing".equals(ref)
+                                ? constX("swing", "spine", 7f, 1f, false)
                                 : constX("idle", "spine", 1f, 1f, true),
                         ref -> SCRIPT_REF.equals(ref) ? script : null,
                         ref -> MONTAGE_REF.equals(ref) ? montage : null),
@@ -1110,15 +1379,28 @@ public final class MontageScriptGameTest {
         component.setUpdateRateOptimization(false);
         ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
         frames = 0;
-        until(helper, pig, "Begin Play played", () -> scripted.runner() != null
-                && scripted.runner().variable("played") instanceof Integer id && id > 0, 3);
+        until(
+                helper,
+                pig,
+                "Begin Play played",
+                () -> scripted.runner() != null && scripted.runner().variable("played") instanceof Integer id && id > 0,
+                3);
         EsScriptRunner runner = scripted.runner();
         Object first = runner.variable("played");
         until(helper, pig, "the first play completed", () -> runner.variable("completed") != null, 60);
-        until(helper, pig, "and the pin led back into the node, which played again",
-                () -> !first.equals(runner.variable("played")), 3);
+        until(
+                helper,
+                pig,
+                "and the pin led back into the node, which played again",
+                () -> !first.equals(runner.variable("played")),
+                3);
         Object second = runner.variable("played");
-        until(helper, pig, "and that play completed in its turn", () -> second.equals(runner.variable("completed")), 60);
+        until(
+                helper,
+                pig,
+                "and that play completed in its turn",
+                () -> second.equals(runner.variable("completed")),
+                60);
         assertTrue(helper, "the script never gave up", !runner.hasFailed());
         pig.discard();
         helper.succeed();
@@ -1135,8 +1417,8 @@ public final class MontageScriptGameTest {
         wire(model, play, "next", setPlayed(model, "played", play, "instanceId", 600, 0), "trigger");
         NodeModel completed = setPlayed(model, "completed", play, "instanceId", 600, 300);
         wire(model, play, "onCompleted", completed, "trigger");
-        NodeModel once = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.DoOnceNode.class,
-                new Vector2f(900, 300));
+        NodeModel once =
+                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.DoOnceNode.class, new Vector2f(900, 300));
         wire(model, completed, "next", once, "in");
         wire(model, once, "out", play, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -1163,7 +1445,9 @@ public final class MontageScriptGameTest {
         wire(model, play, "onCompleted", completed, "trigger");
         wire(model, play, "onInterrupted", setPlayed(model, "interrupted", play, "instanceId", 600, 750), "trigger");
         // a Custom Script Event that only publishes its arguments; On Completed reads them long after
-        NodeModel tag = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
+        NodeModel tag = addNode(
+                model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
                 new Vector2f(0, 900));
         setOption(tag, "name", "tag");
         declareIntParam(tag);
@@ -1189,7 +1473,12 @@ public final class MontageScriptGameTest {
         wire(model, playB, "next", setPlayed(model, "playedB", playB, "instanceId", 1200, 0), "trigger");
         wire(model, playA, "onInterrupted", setPlayed(model, "interruptedA", playA, "instanceId", 600, 300), "trigger");
         wire(model, playA, "onCompleted", setPlayed(model, "completedA", playA, "instanceId", 600, 450), "trigger");
-        wire(model, playB, "onInterrupted", setPlayed(model, "interruptedB", playB, "instanceId", 1200, 300), "trigger");
+        wire(
+                model,
+                playB,
+                "onInterrupted",
+                setPlayed(model, "interruptedB", playB, "instanceId", 1200, 300),
+                "trigger");
         wire(model, playB, "onCompleted", setPlayed(model, "completedB", playB, "instanceId", 1200, 450), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

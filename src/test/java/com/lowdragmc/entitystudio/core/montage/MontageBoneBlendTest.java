@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.core.montage;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Track;
@@ -9,17 +15,10 @@ import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * What a montage's blend profile does to one bone (doc 24 §4.15) — Unreal's
@@ -43,8 +42,8 @@ class MontageBoneBlendTest {
     void aTimeFactorBoneFollowsACustomBlendsDrawnCurve() {
         var curve = drawn();
         // the montage a quarter of the way in: a bone taking half the time is halfway along the curve
-        float bone = MontageBoneBlend.boneWeight(BlendProfileMode.TIME_FACTOR, 0.5f, AlphaBlendOption.CUSTOM, curve,
-                0.25f, 1f, 0f, 0.4f);
+        float bone = MontageBoneBlend.boneWeight(
+                BlendProfileMode.TIME_FACTOR, 0.5f, AlphaBlendOption.CUSTOM, curve, 0.25f, 1f, 0f, 0.4f);
         assertEquals(0.8f, bone, EPS);
     }
 
@@ -98,10 +97,17 @@ class MontageBoneBlendTest {
         // alpha. The two are the same number for a blend that started from nothing, so this asserts
         // it on one that did not: a montage replayed mid-blend-out blends in from where it was, and
         // recomputing would drop the bone back to the alpha's own value.
-        assertEquals(0.625f, MontageBoneBlend.boneWeight(BlendProfileMode.TIME_FACTOR, 1f,
-                AlphaBlendOption.LINEAR, 0.25f, 1f, 0f, 0.625f), EPS, "a blend that began at 0.5");
-        assertEquals(0.625f, MontageBoneBlend.boneWeight(BlendProfileMode.TIME_FACTOR, 2f,
-                AlphaBlendOption.LINEAR, 0.25f, 1f, 0f, 0.625f), EPS);
+        assertEquals(
+                0.625f,
+                MontageBoneBlend.boneWeight(
+                        BlendProfileMode.TIME_FACTOR, 1f, AlphaBlendOption.LINEAR, 0.25f, 1f, 0f, 0.625f),
+                EPS,
+                "a blend that began at 0.5");
+        assertEquals(
+                0.625f,
+                MontageBoneBlend.boneWeight(
+                        BlendProfileMode.TIME_FACTOR, 2f, AlphaBlendOption.LINEAR, 0.25f, 1f, 0f, 0.625f),
+                EPS);
     }
 
     /**
@@ -114,14 +120,14 @@ class MontageBoneBlendTest {
      */
     @Test
     void aTimeFactorBoneAlsoLeavesEarly() {
-        float half = MontageBoneBlend.boneWeight(BlendProfileMode.TIME_FACTOR, 0.5f,
-                AlphaBlendOption.LINEAR, 0.5f, 0f, 1f, 0.5f);
+        float half = MontageBoneBlend.boneWeight(
+                BlendProfileMode.TIME_FACTOR, 0.5f, AlphaBlendOption.LINEAR, 0.5f, 0f, 1f, 0.5f);
         assertEquals(MontageBoneBlend.MIN_WEIGHT, half, 0f, "gone while the body is still at half");
-        float quarter = MontageBoneBlend.boneWeight(BlendProfileMode.TIME_FACTOR, 0.5f,
-                AlphaBlendOption.LINEAR, 0.25f, 0f, 1f, 0.75f);
+        float quarter = MontageBoneBlend.boneWeight(
+                BlendProfileMode.TIME_FACTOR, 0.5f, AlphaBlendOption.LINEAR, 0.25f, 0f, 1f, 0.75f);
         assertEquals(0.5f, quarter, EPS, "half way out when the montage is a quarter out");
-        float ignoringStart = MontageBoneBlend.boneWeight(BlendProfileMode.TIME_FACTOR, 0.5f,
-                AlphaBlendOption.LINEAR, 0.25f, 0f, 0f, 0.75f);
+        float ignoringStart = MontageBoneBlend.boneWeight(
+                BlendProfileMode.TIME_FACTOR, 0.5f, AlphaBlendOption.LINEAR, 0.25f, 0f, 0f, 0.75f);
         assertEquals(MontageBoneBlend.MIN_WEIGHT, ignoringStart, 0f, "what forgetting it looks like");
     }
 
@@ -132,8 +138,14 @@ class MontageBoneBlendTest {
      */
     @Test
     void theEasingRunsAgainAtTheBonesOwnAlpha() {
-        float bone = MontageBoneBlend.boneWeight(BlendProfileMode.TIME_FACTOR, 0.5f,
-                AlphaBlendOption.CUBIC, 0.25f, 1f, 0f, AlphaBlendOption.CUBIC.apply(0.25f));
+        float bone = MontageBoneBlend.boneWeight(
+                BlendProfileMode.TIME_FACTOR,
+                0.5f,
+                AlphaBlendOption.CUBIC,
+                0.25f,
+                1f,
+                0f,
+                AlphaBlendOption.CUBIC.apply(0.25f));
         assertEquals(AlphaBlendOption.CUBIC.apply(0.5f), bone, EPS);
         assertNotEquals(AlphaBlendOption.CUBIC.apply(0.25f) * 2f, bone, "not the eased weight, doubled");
     }
@@ -144,10 +156,10 @@ class MontageBoneBlendTest {
      */
     @Test
     void theAlphaTheBlendStartedFromIsPartOfTheAnswer() {
-        float fresh = MontageBoneBlend.boneWeight(BlendProfileMode.TIME_FACTOR, 0.5f,
-                AlphaBlendOption.LINEAR, 0.2f, 1f, 0f, 0.2f);
-        float reversed = MontageBoneBlend.boneWeight(BlendProfileMode.TIME_FACTOR, 0.5f,
-                AlphaBlendOption.LINEAR, 0.2f, 1f, 0.3f, 0.2f);
+        float fresh = MontageBoneBlend.boneWeight(
+                BlendProfileMode.TIME_FACTOR, 0.5f, AlphaBlendOption.LINEAR, 0.2f, 1f, 0f, 0.2f);
+        float reversed = MontageBoneBlend.boneWeight(
+                BlendProfileMode.TIME_FACTOR, 0.5f, AlphaBlendOption.LINEAR, 0.2f, 1f, 0.3f, 0.2f);
         assertEquals(0.4f, fresh, EPS);
         assertEquals(0.6f + 0.4f * 0.4f, reversed, EPS, "it starts from 0.3/0.5 rather than from 0");
     }
@@ -161,17 +173,17 @@ class MontageBoneBlendTest {
 
         MontageBoneBlend.seed(accumulated, totals, true);
 
-        assertArrayEquals(new float[]{0.75f, 0.25f}, accumulated, EPS);
+        assertArrayEquals(new float[] {0.75f, 0.25f}, accumulated, EPS);
     }
 
     /** ⚠️ Nothing underneath: the montages own the joint however little they weigh — Unreal's rule. */
     @Test
     void withNoPoseUnderneathTheFirstMontageTakesTheJointOutright() {
         float[] accumulated = new float[1];
-        MontageBoneBlend.seed(accumulated, new float[]{0.3f}, false);
+        MontageBoneBlend.seed(accumulated, new float[] {0.3f}, false);
         float[] alphas = new float[1];
 
-        MontageBoneBlend.step(alphas, accumulated, new float[]{0.3f});
+        MontageBoneBlend.step(alphas, accumulated, new float[] {0.3f});
 
         assertEquals(1f, alphas[0], EPS);
     }
@@ -183,16 +195,16 @@ class MontageBoneBlendTest {
     @Test
     void twoMontagesOverOneJointNormaliseThemselves() {
         float[] totals = new float[1];
-        MontageBoneBlend.accumulate(totals, new float[]{0.8f});
-        MontageBoneBlend.accumulate(totals, new float[]{0.8f});
+        MontageBoneBlend.accumulate(totals, new float[] {0.8f});
+        MontageBoneBlend.accumulate(totals, new float[] {0.8f});
         assertEquals(1.6f, totals[0], EPS);
         float[] accumulated = new float[1];
         MontageBoneBlend.seed(accumulated, totals, true);
         float[] alphas = new float[1];
 
-        MontageBoneBlend.step(alphas, accumulated, new float[]{0.8f});
+        MontageBoneBlend.step(alphas, accumulated, new float[] {0.8f});
         assertEquals(1f, alphas[0], EPS, "the first one has nothing to share with");
-        MontageBoneBlend.step(alphas, accumulated, new float[]{0.8f});
+        MontageBoneBlend.step(alphas, accumulated, new float[] {0.8f});
 
         assertEquals(0.5f, alphas[0], EPS, "and the second takes half of the result");
     }
@@ -204,7 +216,7 @@ class MontageBoneBlendTest {
 
         MontageBoneBlend.fill(weights, null, stateAt(0.4f));
 
-        assertArrayEquals(new float[]{0.4f, 0.4f, 0.4f}, weights, EPS);
+        assertArrayEquals(new float[] {0.4f, 0.4f, 0.4f}, weights, EPS);
     }
 
     /**
@@ -215,17 +227,24 @@ class MontageBoneBlendTest {
     @Test
     void aCustomBlendsCurveReachesTheBonesThroughTheSnapshot() {
         var curve = drawn();
-        Skeleton rig = rig(new BlendProfile("UpperBody", BlendProfileMode.TIME_FACTOR,
-                List.of(new BlendProfile.Entry("spine", 0.5f, true))));
+        Skeleton rig = rig(new BlendProfile(
+                "UpperBody", BlendProfileMode.TIME_FACTOR, List.of(new BlendProfile.Entry("spine", 0.5f, true))));
         Clip clip = new Clip("long", 10f, false, new Track[0], Clip.NO_NOTIFIES, null);
-        Montage montage = new Montage("m", Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
-                        List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
-                Montage.defaultSections(), new MontageBlend(1f, AlphaBlendOption.CUSTOM, curve, "UpperBody"),
-                new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""), -1f, false, "", 0,
+        Montage montage = new Montage(
+                "m",
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(
+                        MontageSlotTrack.DEFAULT_SLOT, List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
+                Montage.defaultSections(),
+                new MontageBlend(1f, AlphaBlendOption.CUSTOM, curve, "UpperBody"),
+                new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""),
+                -1f,
+                false,
+                "",
+                0,
                 new NotifyEvent[0]);
-        MontagePlayer player = MontagePlayerTest.player(
-                new MontagePlayerTest.Library().with(clip), new MontagePlayerTest.Recorder());
+        MontagePlayer player =
+                MontagePlayerTest.player(new MontagePlayerTest.Library().with(clip), new MontagePlayerTest.Recorder());
         player.play(montage, 1f, 0f, true);
         player.advance(0.25f);
         player.snapshotForEvaluation();
@@ -243,8 +262,8 @@ class MontageBoneBlendTest {
 
     @Test
     void aProfileIsExpandedOncePerName() {
-        Skeleton rig = rig(new BlendProfile("UpperBody", BlendProfileMode.TIME_FACTOR,
-                List.of(new BlendProfile.Entry("spine", 0.5f, true))));
+        Skeleton rig = rig(new BlendProfile(
+                "UpperBody", BlendProfileMode.TIME_FACTOR, List.of(new BlendProfile.Entry("spine", 0.5f, true))));
         MontageBoneBlend.Cache cache = new MontageBoneBlend.Cache();
 
         MontageBoneBlend.Profile first = cache.profile(rig, "UpperBody", null);
@@ -253,7 +272,7 @@ class MontageBoneBlendTest {
         assertTrue(first == again, "the same expansion, not a second one");
         assertEquals(BlendProfileMode.TIME_FACTOR, first.mode());
         // root untouched at 1, spine and its child at 0.5 — the subtree rule
-        assertArrayEquals(new float[]{1f, 0.5f, 0.5f}, first.scales(), EPS);
+        assertArrayEquals(new float[] {1f, 0.5f, 0.5f}, first.scales(), EPS);
     }
 
     @Test
@@ -274,8 +293,8 @@ class MontageBoneBlendTest {
      */
     @Test
     void aBlendMaskIsNotAMontageBlendProfile() {
-        Skeleton rig = rig(new BlendProfile("Mask", BlendProfileMode.BLEND_MASK,
-                List.of(new BlendProfile.Entry("arm", 1f, false))));
+        Skeleton rig = rig(new BlendProfile(
+                "Mask", BlendProfileMode.BLEND_MASK, List.of(new BlendProfile.Entry("arm", 1f, false))));
         List<String> said = new ArrayList<>();
 
         assertNull(new MontageBoneBlend.Cache().profile(rig, "Mask", said::add));
@@ -296,14 +315,21 @@ class MontageBoneBlendTest {
      */
     private static MontageEvalState stateAt(float weight) {
         Clip clip = new Clip("long", 10f, false, new Track[0], Clip.NO_NOTIFIES, null);
-        Montage montage = new Montage("m", Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
-                        List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
-                Montage.defaultSections(), new MontageBlend(1f, AlphaBlendOption.LINEAR, ""),
-                new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""), -1f, false, "", 0,
+        Montage montage = new Montage(
+                "m",
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(
+                        MontageSlotTrack.DEFAULT_SLOT, List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
+                Montage.defaultSections(),
+                new MontageBlend(1f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""),
+                -1f,
+                false,
+                "",
+                0,
                 new NotifyEvent[0]);
-        MontagePlayer player = MontagePlayerTest.player(
-                new MontagePlayerTest.Library().with(clip), new MontagePlayerTest.Recorder());
+        MontagePlayer player =
+                MontagePlayerTest.player(new MontagePlayerTest.Library().with(clip), new MontagePlayerTest.Recorder());
         player.play(montage, 1f, 0f, true);
         player.advance(weight);
         player.snapshotForEvaluation();

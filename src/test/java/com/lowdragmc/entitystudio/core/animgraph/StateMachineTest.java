@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
@@ -7,14 +10,10 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 /**
  * State machine semantics — the shelved doc-06 §4 scenario suite ported to the AnimGraph
@@ -30,10 +29,10 @@ public class StateMachineTest {
 
     /** Idle plays constX 1, Walk plays constX 2, Run plays constX 3 (looping 1s clips). */
     private static Clip[] stateClips() {
-        return new Clip[]{
-                constX("idle", "spine", 1f, 1f, true),
-                constX("walk", "spine", 2f, 1f, true),
-                constX("run", "spine", 3f, 1f, true),
+        return new Clip[] {
+            constX("idle", "spine", 1f, 1f, true),
+            constX("walk", "spine", 2f, 1f, true),
+            constX("run", "spine", 3f, 1f, true),
         };
     }
 
@@ -78,8 +77,7 @@ public class StateMachineTest {
     }
 
     /** One transition spec for the fixture builder. */
-    private record T(String from, String to, IRGraph rule, Map<String, Object> attrs) {
-    }
+    private record T(String from, String to, IRGraph rule, Map<String, Object> attrs) {}
 
     /**
      * Builds root graph → state machine with the given states (name → body clip) and
@@ -139,9 +137,9 @@ public class StateMachineTest {
     @Test
     void crossfadeWithLinearWeights() {
         IRGraph ir = machine(
-                new String[][]{{"Idle", "idle"}, {"Walk", "walk"}},
-                new T[]{new T("Idle", "Walk", gtRule("speed", 0.5f), opts("duration", 0.2f))},
-                new Object[][]{{"speed", VarType.FLOAT}});
+                new String[][] {{"Idle", "idle"}, {"Walk", "walk"}},
+                new T[] {new T("Idle", "Walk", gtRule("speed", 0.5f), opts("duration", 0.2f))},
+                new Object[][] {{"speed", VarType.FLOAT}});
         AnimGraphInstance inst = instance(ir, stateClips());
 
         inst.update(0.1f);
@@ -170,9 +168,9 @@ public class StateMachineTest {
     @Test
     void durationZeroHardCuts() {
         IRGraph ir = machine(
-                new String[][]{{"Idle", "idle"}, {"Walk", "walk"}},
-                new T[]{new T("Idle", "Walk", gtRule("speed", 0.5f), opts("duration", 0f))},
-                new Object[][]{{"speed", VarType.FLOAT}});
+                new String[][] {{"Idle", "idle"}, {"Walk", "walk"}},
+                new T[] {new T("Idle", "Walk", gtRule("speed", 0.5f), opts("duration", 0f))},
+                new Object[][] {{"speed", VarType.FLOAT}});
         AnimGraphInstance inst = instance(ir, stateClips());
 
         inst.setFloat(inst.paramIndex("speed"), 1f);
@@ -187,10 +185,9 @@ public class StateMachineTest {
     @Test
     void exitTimeCrossingWindow() {
         IRGraph ir = machine(
-                new String[][]{{"Idle", "idle"}, {"Walk", "walk"}},
-                new T[]{new T("Idle", "Walk", null,
-                        opts("duration", 0f, "hasExitTime", true, "exitTime", 0.9f))},
-                new Object[][]{});
+                new String[][] {{"Idle", "idle"}, {"Walk", "walk"}},
+                new T[] {new T("Idle", "Walk", null, opts("duration", 0f, "hasExitTime", true, "exitTime", 0.9f))},
+                new Object[][] {});
         AnimGraphInstance inst = instance(ir, stateClips());
 
         inst.update(0.4f); // raw 0 → 0.4
@@ -205,10 +202,9 @@ public class StateMachineTest {
     void exitTimeFiresOnLaterLapsToo() {
         // same setup but the crossing happens on the second lap (window at 1.9)
         IRGraph ir = machine(
-                new String[][]{{"Idle", "idle"}, {"Walk", "walk"}},
-                new T[]{new T("Idle", "Walk", null,
-                        opts("duration", 0f, "hasExitTime", true, "exitTime", 0.9f))},
-                new Object[][]{});
+                new String[][] {{"Idle", "idle"}, {"Walk", "walk"}},
+                new T[] {new T("Idle", "Walk", null, opts("duration", 0f, "hasExitTime", true, "exitTime", 0.9f))},
+                new Object[][] {});
         AnimGraphInstance inst = instance(ir, stateClips());
 
         inst.update(0.95f); // 0 → 0.95: crosses 0.9 → fires already; rebuild for lap-2 check
@@ -218,21 +214,21 @@ public class StateMachineTest {
         inst2.update(0.92f); // crosses 0.9 (fires); we only verify the window math via inst above
         assertEquals(2f, spineX(inst2), EPS);
         // pure crossing math for lap 2 is covered by SequencePlayerNode.crossedExit unit checks below
-        assertTrue(com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode
-                .crossedExit(0.95f, 1.95f, 0.9f, 1f, true));
-        assertFalse(com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode
-                .crossedExit(0.95f, 1.85f, 0.9f, 1f, true));
+        assertTrue(com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode.crossedExit(
+                0.95f, 1.95f, 0.9f, 1f, true));
+        assertFalse(com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode.crossedExit(
+                0.95f, 1.85f, 0.9f, 1f, true));
     }
 
     @Test
     void priorityOrderPicksLowestNumberFirst() {
         IRGraph ir = machine(
-                new String[][]{{"Idle", "idle"}, {"Walk", "walk"}, {"Run", "run"}},
-                new T[]{
-                        new T("Idle", "Walk", alwaysRule(), opts("duration", 0f, "priority", 1)),
-                        new T("Idle", "Run", alwaysRule(), opts("duration", 0f, "priority", 0)),
+                new String[][] {{"Idle", "idle"}, {"Walk", "walk"}, {"Run", "run"}},
+                new T[] {
+                    new T("Idle", "Walk", alwaysRule(), opts("duration", 0f, "priority", 1)),
+                    new T("Idle", "Run", alwaysRule(), opts("duration", 0f, "priority", 0)),
                 },
-                new Object[][]{});
+                new Object[][] {});
         AnimGraphInstance inst = instance(ir, stateClips());
         inst.update(0.1f);
         assertEquals(3f, spineX(inst), EPS); // Run wins: priority 0 checked before 1
@@ -247,12 +243,12 @@ public class StateMachineTest {
     @Test
     void aNewTransitionIsTakenWhileTheLastOneIsStillBlending() {
         IRGraph ir = machine(
-                new String[][]{{"Idle", "idle"}, {"Walk", "walk"}},
-                new T[]{
-                        new T("Idle", "Walk", gtRule("speed", 0.5f), opts("duration", 0.3f)),
-                        new T("Walk", "Idle", gtRule("back", 0.5f), opts("duration", 0f)),
+                new String[][] {{"Idle", "idle"}, {"Walk", "walk"}},
+                new T[] {
+                    new T("Idle", "Walk", gtRule("speed", 0.5f), opts("duration", 0.3f)),
+                    new T("Walk", "Idle", gtRule("back", 0.5f), opts("duration", 0f)),
                 },
-                new Object[][]{{"speed", VarType.FLOAT}, {"back", VarType.FLOAT}});
+                new Object[][] {{"speed", VarType.FLOAT}, {"back", VarType.FLOAT}});
         AnimGraphInstance inst = instance(ir, stateClips());
 
         inst.setFloat(inst.paramIndex("speed"), 1f);
@@ -265,7 +261,9 @@ public class StateMachineTest {
         List<GraphEvent> events = drain(inst);
         assertEquals(2, events.size(), () -> "events " + events);
         assertEquals(new GraphEvent(GraphEvent.Kind.STATE_ENTER, "Idle"), events.get(0));
-        assertEquals(new GraphEvent(GraphEvent.Kind.STATE_EXIT, "Walk"), events.get(1),
+        assertEquals(
+                new GraphEvent(GraphEvent.Kind.STATE_EXIT, "Walk"),
+                events.get(1),
                 "the cut drops the state it was blending into");
     }
 
@@ -277,14 +275,12 @@ public class StateMachineTest {
     @Test
     void turningBackHalfwayBlendsFromThePoseOnScreenAndOnlyForTheWayBack() {
         IRGraph ir = machine(
-                new String[][]{{"Idle", "idle"}, {"Walk", "walk"}},
-                new T[]{
-                        new T("Idle", "Walk", gtRule("speed", 0.5f),
-                                opts("duration", 0.4f, "blendMode", "LINEAR")),
-                        new T("Walk", "Idle", gtRule("back", 0.5f),
-                                opts("duration", 0.4f, "blendMode", "LINEAR")),
+                new String[][] {{"Idle", "idle"}, {"Walk", "walk"}},
+                new T[] {
+                    new T("Idle", "Walk", gtRule("speed", 0.5f), opts("duration", 0.4f, "blendMode", "LINEAR")),
+                    new T("Walk", "Idle", gtRule("back", 0.5f), opts("duration", 0.4f, "blendMode", "LINEAR")),
                 },
-                new Object[][]{{"speed", VarType.FLOAT}, {"back", VarType.FLOAT}});
+                new Object[][] {{"speed", VarType.FLOAT}, {"back", VarType.FLOAT}});
         AnimGraphInstance inst = instance(ir, stateClips());
 
         inst.setFloat(inst.paramIndex("speed"), 1f);
@@ -322,15 +318,14 @@ public class StateMachineTest {
     @Test
     void aStateTurnedBackToBeforeItFadedOutIsNotRestarted() {
         IRGraph ir = machine(
-                new String[][]{{"Idle", "ramp"}, {"Walk", "walk"}},
-                new T[]{
-                        new T("Idle", "Walk", gtRule("speed", 0.5f),
-                                opts("duration", 1f, "blendMode", "LINEAR")),
-                        new T("Walk", "Idle", gtRule("back", 0.5f), opts("duration", 0f)),
+                new String[][] {{"Idle", "ramp"}, {"Walk", "walk"}},
+                new T[] {
+                    new T("Idle", "Walk", gtRule("speed", 0.5f), opts("duration", 1f, "blendMode", "LINEAR")),
+                    new T("Walk", "Idle", gtRule("back", 0.5f), opts("duration", 0f)),
                 },
-                new Object[][]{{"speed", VarType.FLOAT}, {"back", VarType.FLOAT}});
-        AnimGraphInstance inst = instance(ir,
-                linearX("ramp", "spine", 0, 10, 10f, true), constX("walk", "spine", 100f, 1f, true));
+                new Object[][] {{"speed", VarType.FLOAT}, {"back", VarType.FLOAT}});
+        AnimGraphInstance inst =
+                instance(ir, linearX("ramp", "spine", 0, 10, 10f, true), constX("walk", "spine", 100f, 1f, true));
 
         inst.update(1f); // the ramp at 1 s
         inst.setFloat(inst.paramIndex("speed"), 1f);
@@ -348,16 +343,14 @@ public class StateMachineTest {
     @Test
     void aStateTwoCrossfadesHoldIsStillUpdatedOnceAFrame() {
         IRGraph ir = machine(
-                new String[][]{{"Idle", "ramp"}, {"Walk", "walk"}},
-                new T[]{
-                        new T("Idle", "Walk", gtRule("speed", 0.5f),
-                                opts("duration", 1f, "blendMode", "LINEAR")),
-                        new T("Walk", "Idle", gtRule("back", 0.5f),
-                                opts("duration", 1f, "blendMode", "LINEAR")),
+                new String[][] {{"Idle", "ramp"}, {"Walk", "walk"}},
+                new T[] {
+                    new T("Idle", "Walk", gtRule("speed", 0.5f), opts("duration", 1f, "blendMode", "LINEAR")),
+                    new T("Walk", "Idle", gtRule("back", 0.5f), opts("duration", 1f, "blendMode", "LINEAR")),
                 },
-                new Object[][]{{"speed", VarType.FLOAT}, {"back", VarType.FLOAT}});
-        AnimGraphInstance inst = instance(ir,
-                linearX("ramp", "spine", 0, 10, 10f, true), constX("walk", "spine", 100f, 1f, true));
+                new Object[][] {{"speed", VarType.FLOAT}, {"back", VarType.FLOAT}});
+        AnimGraphInstance inst =
+                instance(ir, linearX("ramp", "spine", 0, 10, 10f, true), constX("walk", "spine", 100f, 1f, true));
 
         inst.update(1f); // the ramp's playhead at 1 s, read back as spine x
         inst.setFloat(inst.paramIndex("speed"), 1f);
@@ -381,14 +374,12 @@ public class StateMachineTest {
     @Test
     void turningBackOnAHermiteCrossfadeTakesTheHermiteInverseOfTheWayBack() {
         IRGraph ir = machine(
-                new String[][]{{"Idle", "idle"}, {"Walk", "walk"}},
-                new T[]{
-                        new T("Idle", "Walk", gtRule("speed", 0.5f),
-                                opts("duration", 1f, "blendMode", "HERMITE_CUBIC")),
-                        new T("Walk", "Idle", gtRule("back", 0.5f),
-                                opts("duration", 1f, "blendMode", "HERMITE_CUBIC")),
+                new String[][] {{"Idle", "idle"}, {"Walk", "walk"}},
+                new T[] {
+                    new T("Idle", "Walk", gtRule("speed", 0.5f), opts("duration", 1f, "blendMode", "HERMITE_CUBIC")),
+                    new T("Walk", "Idle", gtRule("back", 0.5f), opts("duration", 1f, "blendMode", "HERMITE_CUBIC")),
                 },
-                new Object[][]{{"speed", VarType.FLOAT}, {"back", VarType.FLOAT}});
+                new Object[][] {{"speed", VarType.FLOAT}, {"back", VarType.FLOAT}});
         AnimGraphInstance inst = instance(ir, stateClips());
 
         inst.setFloat(inst.paramIndex("speed"), 1f);
@@ -415,16 +406,22 @@ public class StateMachineTest {
     @Test
     void aStateResumedPastItsExitTimeStillLeavesByIt() {
         IRGraph ir = machine(
-                new String[][]{{"Air", "idle"}, {"Land", "land"}, {"Ground", "run"}},
-                new T[]{
-                        new T("Air", "Land", varRule("grounded"), opts("duration", 0f)),
-                        new T("Land", "Ground", null, opts("hasExitTime", true, "exitTime", 0.7f,
-                                "duration", 0.5f, "blendMode", "LINEAR")),
-                        new T("Ground", "Air", varRule("air"), opts("duration", 0.2f, "blendMode", "LINEAR")),
+                new String[][] {{"Air", "idle"}, {"Land", "land"}, {"Ground", "run"}},
+                new T[] {
+                    new T("Air", "Land", varRule("grounded"), opts("duration", 0f)),
+                    new T(
+                            "Land",
+                            "Ground",
+                            null,
+                            opts("hasExitTime", true, "exitTime", 0.7f, "duration", 0.5f, "blendMode", "LINEAR")),
+                    new T("Ground", "Air", varRule("air"), opts("duration", 0.2f, "blendMode", "LINEAR")),
                 },
-                new Object[][]{{"grounded", VarType.BOOL}, {"air", VarType.BOOL}});
-        AnimGraphInstance inst = instance(ir, constX("idle", "spine", 1f, 1f, true),
-                linearX("land", "spine", 0, 10, 1f, false), constX("run", "spine", 3f, 1f, true));
+                new Object[][] {{"grounded", VarType.BOOL}, {"air", VarType.BOOL}});
+        AnimGraphInstance inst = instance(
+                ir,
+                constX("idle", "spine", 1f, 1f, true),
+                linearX("land", "spine", 0, 10, 1f, false),
+                constX("run", "spine", 3f, 1f, true));
 
         inst.setBool(inst.paramIndex("grounded"), true);
         inst.update(0.1f); // air→land
@@ -437,8 +434,9 @@ public class StateMachineTest {
         inst.setBool(inst.paramIndex("grounded"), true);
         inst.update(0.05f); // and down again: air→land while Land still has weight
         assertEquals("Land", inst.activeStateName());
-        assertTrue(drain(inst).stream().noneMatch(e -> e.equals(
-                new GraphEvent(GraphEvent.Kind.STATE_EXIT, "Land"))), "Land never faded out");
+        assertTrue(
+                drain(inst).stream().noneMatch(e -> e.equals(new GraphEvent(GraphEvent.Kind.STATE_EXIT, "Land"))),
+                "Land never faded out");
 
         inst.update(0.1f); // Land's clip is clamped at its end, past 0.7 — it leaves now
         assertEquals("Ground", inst.activeStateName());
@@ -451,9 +449,9 @@ public class StateMachineTest {
     @Test
     void aTransitionBackIntoTheSameStateIsNeverTaken() {
         IRGraph ir = machine(
-                new String[][]{{"Idle", "idle"}, {"Walk", "walk"}},
-                new T[]{new T("Idle", "Idle", alwaysRule(), opts("duration", 0f))},
-                new Object[][]{});
+                new String[][] {{"Idle", "idle"}, {"Walk", "walk"}},
+                new T[] {new T("Idle", "Idle", alwaysRule(), opts("duration", 0f))},
+                new Object[][] {});
         AnimGraphInstance inst = instance(ir, stateClips());
         for (int i = 0; i < 3; i++) {
             inst.update(0.1f);
@@ -470,12 +468,12 @@ public class StateMachineTest {
     @Test
     void aSecondTransitionTakenMidBlendChainsOnTheFirst() {
         IRGraph ir = machine(
-                new String[][]{{"Idle", "idle"}, {"Walk", "walk"}, {"Run", "run"}},
-                new T[]{
-                        new T("Idle", "Walk", varRule("walk"), opts("duration", 0.4f, "blendMode", "LINEAR")),
-                        new T("Walk", "Run", varRule("run"), opts("duration", 0.4f, "blendMode", "LINEAR")),
+                new String[][] {{"Idle", "idle"}, {"Walk", "walk"}, {"Run", "run"}},
+                new T[] {
+                    new T("Idle", "Walk", varRule("walk"), opts("duration", 0.4f, "blendMode", "LINEAR")),
+                    new T("Walk", "Run", varRule("run"), opts("duration", 0.4f, "blendMode", "LINEAR")),
                 },
-                new Object[][]{{"walk", VarType.BOOL}, {"run", VarType.BOOL}});
+                new Object[][] {{"walk", VarType.BOOL}, {"run", VarType.BOOL}});
         AnimGraphInstance inst = instance(ir, stateClips());
 
         inst.setBool(inst.paramIndex("walk"), true);
@@ -507,14 +505,14 @@ public class StateMachineTest {
     @Test
     void aHardCutMidBlendExitsEveryStateItDropsOnce() {
         IRGraph ir = machine(
-                new String[][]{{"Idle", "idle"}, {"Walk", "walk"}, {"Run", "run"}},
-                new T[]{
-                        new T("Idle", "Walk", varRule("walk"), opts("duration", 0.4f)),
-                        new T("Walk", "Run", varRule("run"), opts("duration", 0f, "priority", 1)),
-                        new T("Walk", "Idle", varRule("back"), opts("duration", 0.4f, "priority", 0)),
-                        new T("Idle", "Run", varRule("run"), opts("duration", 0f)),
+                new String[][] {{"Idle", "idle"}, {"Walk", "walk"}, {"Run", "run"}},
+                new T[] {
+                    new T("Idle", "Walk", varRule("walk"), opts("duration", 0.4f)),
+                    new T("Walk", "Run", varRule("run"), opts("duration", 0f, "priority", 1)),
+                    new T("Walk", "Idle", varRule("back"), opts("duration", 0.4f, "priority", 0)),
+                    new T("Idle", "Run", varRule("run"), opts("duration", 0f)),
                 },
-                new Object[][]{{"walk", VarType.BOOL}, {"run", VarType.BOOL}, {"back", VarType.BOOL}});
+                new Object[][] {{"walk", VarType.BOOL}, {"run", VarType.BOOL}, {"back", VarType.BOOL}});
         AnimGraphInstance inst = instance(ir, stateClips());
 
         inst.setBool(inst.paramIndex("walk"), true);
@@ -529,24 +527,26 @@ public class StateMachineTest {
         inst.update(0.05f); // idle→run, a cut
         assertEquals(3f, spineX(inst), EPS);
         List<GraphEvent> events = drain(inst);
-        assertEquals(List.of(
-                new GraphEvent(GraphEvent.Kind.STATE_ENTER, "Run"),
-                new GraphEvent(GraphEvent.Kind.STATE_EXIT, "Idle"),
-                new GraphEvent(GraphEvent.Kind.STATE_EXIT, "Walk")), events);
+        assertEquals(
+                List.of(
+                        new GraphEvent(GraphEvent.Kind.STATE_ENTER, "Run"),
+                        new GraphEvent(GraphEvent.Kind.STATE_EXIT, "Idle"),
+                        new GraphEvent(GraphEvent.Kind.STATE_EXIT, "Walk")),
+                events);
     }
 
     @Test
     void reentryResetsStatePlayback() {
         // walk state plays a 0→10 ramp; re-entering must restart it from 0
         IRGraph ir = machine(
-                new String[][]{{"Idle", "idle"}, {"Walk", "ramp"}},
-                new T[]{
-                        new T("Idle", "Walk", varRule("go"), opts("duration", 0f)),
-                        new T("Walk", "Idle", varRule("stop"), opts("duration", 0f)),
+                new String[][] {{"Idle", "idle"}, {"Walk", "ramp"}},
+                new T[] {
+                    new T("Idle", "Walk", varRule("go"), opts("duration", 0f)),
+                    new T("Walk", "Idle", varRule("stop"), opts("duration", 0f)),
                 },
-                new Object[][]{{"go", VarType.BOOL}, {"stop", VarType.BOOL}});
-        AnimGraphInstance inst = instance(ir,
-                constX("idle", "spine", 1f, 1f, true), linearX("ramp", "spine", 0, 10, 2f, true));
+                new Object[][] {{"go", VarType.BOOL}, {"stop", VarType.BOOL}});
+        AnimGraphInstance inst =
+                instance(ir, constX("idle", "spine", 1f, 1f, true), linearX("ramp", "spine", 0, 10, 2f, true));
         int go = inst.paramIndex("go");
         int stop = inst.paramIndex("stop");
 
@@ -571,9 +571,9 @@ public class StateMachineTest {
     @Test
     void stateTimeRuleFiresAfterThreshold() {
         IRGraph ir = machine(
-                new String[][]{{"Idle", "idle"}, {"Walk", "walk"}},
-                new T[]{new T("Idle", "Walk", stateTimeRule(0.3f), opts("duration", 0f))},
-                new Object[][]{});
+                new String[][] {{"Idle", "idle"}, {"Walk", "walk"}},
+                new T[] {new T("Idle", "Walk", stateTimeRule(0.3f), opts("duration", 0f))},
+                new Object[][] {});
         AnimGraphInstance inst = instance(ir, stateClips());
 
         inst.update(0.2f); // state time 0.2: no

@@ -4,11 +4,10 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.lowdraglib2.configurator.accessors.TypesAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Field;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Makes an {@link AttributeRef} field render as the attribute picker — the one an effect's modifier and a script's attribute
@@ -28,13 +27,21 @@ public class AttributeRefAccessor extends TypesAccessor<AttributeRef> {
     }
 
     @Override
-    public Configurator create(String name, Supplier<AttributeRef> supplier, Consumer<AttributeRef> consumer,
-                               boolean forceUpdate, @Nullable Field field, @Nullable Object owner) {
-        return new AttributeConfigurator(name,
+    public Configurator create(
+            String name,
+            Supplier<AttributeRef> supplier,
+            Consumer<AttributeRef> consumer,
+            boolean forceUpdate,
+            @Nullable Field field,
+            @Nullable Object owner) {
+        return new AttributeConfigurator(
+                name,
                 () -> {
                     AttributeRef value = supplier.get();
                     return value == null ? "" : value.id();
                 },
-                id -> consumer.accept(AttributeRef.of(id)), forceUpdate, true);
+                id -> consumer.accept(AttributeRef.of(id)),
+                forceUpdate,
+                true);
     }
 }

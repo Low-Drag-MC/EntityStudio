@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.movement.base;
 
 import com.lowdragmc.entitystudio.core.movement.MovementBase;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3fc;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>One body asking every kind what it stands on</b>, along its own down: the nearest offer wins. One per mover,
@@ -20,16 +19,20 @@ public final class BaseSearch {
 
     private Entity body;
     private Vector3fc up;
+
     @Nullable
     private MovementBase current;
+
     @Nullable
     private MovementBaseKind bestKind;
+
     private long bestKey;
     private int bestPart;
     private double bestGap;
 
     /** The world axis nearest the body's up, and which way along it up is: a box body stands along one of them. */
     private int axis;
+
     private boolean upPositive;
     private boolean worldUp;
     private AABB box;
@@ -131,7 +134,9 @@ public final class BaseSearch {
     }
 
     private boolean isCurrent(MovementBaseKind kind, long key, int part) {
-        return current != null && current.key() == key && current.part() == part
+        return current != null
+                && current.key() == key
+                && current.part() == part
                 && current.kind() == MovementBaseKinds.indexOf(kind);
     }
 

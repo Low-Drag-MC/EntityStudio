@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.layered.JumpToMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
@@ -18,9 +21,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * <b>A body with no mover can still be knocked about</b> — {@link TemporaryMovers}.
  *
@@ -35,8 +35,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class TemporaryMoverGameTest {
 
-    private TemporaryMoverGameTest() {
-    }
+    private TemporaryMoverGameTest() {}
 
     private static Pig spawnPig(GameTestHelper helper) {
         return ESGameTestHelpers.pig(helper, new BlockPos(1, 3, 1));
@@ -63,24 +62,24 @@ public final class TemporaryMoverGameTest {
     @PrefixGameTestTemplate(false)
     public static void aPigWithNoMoverIsLentOneAndGetsItBack(GameTestHelper helper) {
         Pig pig = spawnPig(helper);
-        assertTrue(helper, "a fresh pig is not driven by anything",
-                DrivenEntities.drivingMover(pig) == null);
+        assertTrue(helper, "a fresh pig is not driven by anything", DrivenEntities.drivingMover(pig) == null);
 
-        assertTrue(helper, "the launch is accepted",
-                TemporaryMovers.start(pig, JumpToMove.of(0f, 2f, 0.5f)));
+        assertTrue(helper, "the launch is accepted", TemporaryMovers.start(pig, JumpToMove.of(0f, 2f, 0.5f)));
         assertTrue(helper, "and the mount is on it straight away", TemporaryMovers.isLent(pig));
 
         tick(pig, 2);
         MovementComponent lent = DrivenEntities.drivingMover(pig);
         assertTrue(helper, "the lent mover is built and in charge", lent != null);
-        assertEq(helper, "and the move it was lent for is running", 1, lent.state().layered.size());
+        assertEq(
+                helper,
+                "and the move it was lent for is running",
+                1,
+                lent.state().layered.size());
 
         // 0.5s of arc, then the grace window before the passenger gives up on an empty group
         tick(pig, 15 + TemporaryMoverComponent.GRACE_TICKS + 5);
-        assertTrue(helper, "the mount is gone once nothing is pushing it any more",
-                !TemporaryMovers.isLent(pig));
-        assertTrue(helper, "so vanilla has the body back",
-                DrivenEntities.drivingMover(pig) == null);
+        assertTrue(helper, "the mount is gone once nothing is pushing it any more", !TemporaryMovers.isLent(pig));
+        assertTrue(helper, "so vanilla has the body back", DrivenEntities.drivingMover(pig) == null);
         helper.succeed();
     }
 
@@ -102,9 +101,13 @@ public final class TemporaryMoverGameTest {
         }
         MovementComponent lent = DrivenEntities.drivingMover(cart);
         assertTrue(helper, "the lent mover is in charge", lent != null);
-        assertTrue(helper, "it faces as the cart does, a body's way: " + lent.state().yaw,
+        assertTrue(
+                helper,
+                "it faces as the cart does, a body's way: " + lent.state().yaw,
                 Math.abs(net.minecraft.util.Mth.wrapDegrees(lent.state().yaw - (30f - 90f))) < 1e-3f);
-        assertTrue(helper, "⭐ and the cart's own facing is as it was: " + cart.getYRot(),
+        assertTrue(
+                helper,
+                "⭐ and the cart's own facing is as it was: " + cart.getYRot(),
                 Math.abs(net.minecraft.util.Mth.wrapDegrees(cart.getYRot() - 30f)) < 1e-3f);
         helper.succeed();
     }
@@ -119,21 +122,25 @@ public final class TemporaryMoverGameTest {
     public static void aBodyThatAlreadyHasAMoverIsNotLentAnother(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         var entity = helper.spawn(
-                com.lowdragmc.entitystudio.runtime.entity.ESEntities.STUDIO_ENTITY.get(),
-                new BlockPos(1, 3, 1));
+                com.lowdragmc.entitystudio.runtime.entity.ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 3, 1));
         MoverPrefabs.give(entity);
         MovementComponent own = entity.movement();
         assertTrue(helper, "the fixture has its own mover", own != null);
 
-        assertTrue(helper, "the push is accepted", TemporaryMovers.start(entity,
-                LinearVelocityMove.push(new Vector3f(0f, 0f, 4f), 0.5f,
-                        MoveMixMode.ADDITIVE_VELOCITY)));
+        assertTrue(
+                helper,
+                "the push is accepted",
+                TemporaryMovers.start(
+                        entity,
+                        LinearVelocityMove.push(new Vector3f(0f, 0f, 4f), 0.5f, MoveMixMode.ADDITIVE_VELOCITY)));
 
         assertTrue(helper, "nothing was mounted", !TemporaryMovers.isLent(entity));
-        assertEq(helper, "and the move went into the mover it already had",
-                1, own.state().layered.size());
-        assertTrue(helper, "which is still the one driving",
-                DrivenEntities.drivingMover(entity) == own);
+        assertEq(
+                helper,
+                "and the move went into the mover it already had",
+                1,
+                own.state().layered.size());
+        assertTrue(helper, "which is still the one driving", DrivenEntities.drivingMover(entity) == own);
         helper.succeed();
     }
 
@@ -149,12 +156,12 @@ public final class TemporaryMoverGameTest {
         Pig pig = spawnPig(helper);
         IESEntity studio = IESEntity.of(pig);
         studio.addESMount(new com.lowdragmc.entitystudio.runtime.entity.ESMount(
-                TemporaryMovers.MOUNT_ID, TemporaryMovers.PREFAB,
+                TemporaryMovers.MOUNT_ID,
+                TemporaryMovers.PREFAB,
                 com.lowdragmc.entitystudio.runtime.entity.ESMountFlags.LOGIC));
 
         tick(pig, TemporaryMoverComponent.GRACE_TICKS + 5);
-        assertTrue(helper, "a mount nothing ever queued a move on removes itself",
-                !TemporaryMovers.isLent(pig));
+        assertTrue(helper, "a mount nothing ever queued a move on removes itself", !TemporaryMovers.isLent(pig));
         helper.succeed();
     }
 
@@ -168,9 +175,10 @@ public final class TemporaryMoverGameTest {
         assertTrue(helper, "it is registered", BuiltInPrefabs.has(TemporaryMovers.PREFAB));
         var built = BuiltInPrefabs.instantiate(TemporaryMovers.PREFAB);
         assertTrue(helper, "and it builds a tree", built != null);
-        assertTrue(helper, "with a mover on it",
-                built.getComponent(MovementComponent.class) != null);
-        assertTrue(helper, "and the passenger that takes it away again",
+        assertTrue(helper, "with a mover on it", built.getComponent(MovementComponent.class) != null);
+        assertTrue(
+                helper,
+                "and the passenger that takes it away again",
                 built.getComponent(TemporaryMoverComponent.class) != null);
 
         var second = BuiltInPrefabs.instantiate(TemporaryMovers.PREFAB);

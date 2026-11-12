@@ -14,8 +14,7 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
  */
 public final class MontageAdditive {
 
-    private MontageAdditive() {
-    }
+    private MontageAdditive() {}
 
     /**
      * The kind the montage is contributing on {@code slotName} — {@code NONE} both for an ordinary

@@ -1,5 +1,15 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipBlueprint;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprint;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometry;
@@ -26,16 +36,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipBlueprint;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprint;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
-
 /**
  * The World UI nodes on a server, and the seam they go through.
  *
@@ -53,10 +53,10 @@ public final class WorldUINodesGameTest {
 
     /** The draw size the component is given — not a default, so a node that read another would show it. */
     private static final int WIDTH = 72;
+
     private static final int HEIGHT = 18;
 
-    private WorldUINodesGameTest() {
-    }
+    private WorldUINodesGameTest() {}
 
     /**
      * Begin Play: widget = whether Get User Widget Object answered; Request Render Update; visible = Is Widget Visible;
@@ -67,40 +67,41 @@ public final class WorldUINodesGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
 
-        NodeModel widget = GraphAuthoring.addFunction(model, WorldUIComponent.class, "getUserWidgetObject",
-                new Vector2f(300, 300));
+        NodeModel widget = GraphAuthoring.addFunction(
+                model, WorldUIComponent.class, "getUserWidgetObject", new Vector2f(300, 300));
         NodeModel answered = GraphAuthoring.addNode(model, NotNullNode.class, new Vector2f(300, 200));
         GraphAuthoring.wire(model, widget, MemberNodes.RESULT, answered, "in");
         NodeModel gotWidget = setFrom(model, "widget", answered, "out", 300, 0);
         GraphAuthoring.wire(model, begin, "next", gotWidget, "trigger");
 
-        NodeModel redraw = GraphAuthoring.addFunction(model, WorldUIComponent.class, "requestRenderUpdate",
-                new Vector2f(600, 0));
+        NodeModel redraw =
+                GraphAuthoring.addFunction(model, WorldUIComponent.class, "requestRenderUpdate", new Vector2f(600, 0));
         GraphAuthoring.wire(model, gotWidget, "next", redraw, "trigger");
 
-        NodeModel visible = GraphAuthoring.addFunction(model, WorldUIComponent.class, "isWidgetVisible",
-                new Vector2f(1200, 200));
+        NodeModel visible =
+                GraphAuthoring.addFunction(model, WorldUIComponent.class, "isWidgetVisible", new Vector2f(1200, 200));
         NodeModel setVisible = setFrom(model, "visible", visible, MemberNodes.RESULT, 1200, 0);
         GraphAuthoring.wire(model, redraw, "next", setVisible, "trigger");
 
-        NodeModel width = GraphAuthoring.addFunction(model, WorldUIComponent.class, "getCurrentDrawWidth",
-                new Vector2f(1500, 200));
+        NodeModel width = GraphAuthoring.addFunction(
+                model, WorldUIComponent.class, "getCurrentDrawWidth", new Vector2f(1500, 200));
         NodeModel setWidth = setFrom(model, "width", width, MemberNodes.RESULT, 1500, 0);
         GraphAuthoring.wire(model, setVisible, "next", setWidth, "trigger");
-        NodeModel height = GraphAuthoring.addFunction(model, WorldUIComponent.class, "getCurrentDrawHeight",
-                new Vector2f(1800, 200));
+        NodeModel height = GraphAuthoring.addFunction(
+                model, WorldUIComponent.class, "getCurrentDrawHeight", new Vector2f(1800, 200));
         NodeModel setHeight = setFrom(model, "height", height, MemberNodes.RESULT, 1800, 0);
         GraphAuthoring.wire(model, setWidth, "next", setHeight, "trigger");
 
-        NodeModel setWidget = GraphAuthoring.addFunction(model, WorldUIComponent.class, "setWidget", new Vector2f(2100, 0));
+        NodeModel setWidget =
+                GraphAuthoring.addFunction(model, WorldUIComponent.class, "setWidget", new Vector2f(2100, 0));
         GraphAuthoring.wire(model, setHeight, "next", setWidget, "trigger");
         NodeModel setWidgetOk = setFrom(model, "setWidget", setWidget, MemberNodes.RESULT, 2400, 0);
         GraphAuthoring.wire(model, setWidget, "next", setWidgetOk, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    private static NodeModel setFrom(CustomGraphModelImpl model, String var, NodeModel from, String port,
-                                     float x, float y) {
+    private static NodeModel setFrom(
+            CustomGraphModelImpl model, String var, NodeModel from, String port, float x, float y) {
         NodeModel set = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(x, y));
         GraphAuthoring.setOption(set, "varName", var);
         GraphAuthoring.wire(model, from, port, set, "value");
@@ -112,8 +113,11 @@ public final class WorldUINodesGameTest {
         CompoundTag script = script();
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
-        var component = giveBlueprint(pig, clipBlueprint("idle"),
-                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true), ref -> SCRIPT_REF.equals(ref) ? script : null),
+        var component = giveBlueprint(
+                pig,
+                clipBlueprint("idle"),
+                clipLibrary(
+                        ref -> constX("idle", "spine", 1f, 1f, true), ref -> SCRIPT_REF.equals(ref) ? script : null),
                 root -> {
                     WorldUIComponent ui = new WorldUIComponent();
                     ui.setDrawSize(WIDTH, HEIGHT);
@@ -142,15 +146,27 @@ public final class WorldUINodesGameTest {
             ScriptComponent scripted = runScript(helper);
             EsScriptRunner runner = scripted.runner();
             WorldUIComponent ui = scripted.owner().getComponent(WorldUIComponent.class);
-            assertEq(helper, "Get User Widget Object answers nothing: nothing is drawn here", false,
+            assertEq(
+                    helper,
+                    "Get User Widget Object answers nothing: nothing is drawn here",
+                    false,
                     runner.variable("widget"));
-            assertEq(helper, "Request Render Update reached the component and asked it for exactly one redraw", 1,
+            assertEq(
+                    helper,
+                    "Request Render Update reached the component and asked it for exactly one redraw",
+                    1,
                     ui.redrawRequests());
             assertEq(helper, "nothing is visible on a server", false, runner.variable("visible"));
-            assertEq(helper, "the current draw size is the draw size while nothing laid it out", WIDTH,
+            assertEq(
+                    helper,
+                    "the current draw size is the draw size while nothing laid it out",
+                    WIDTH,
                     runner.variable("width"));
             assertEq(helper, "in both directions", HEIGHT, runner.variable("height"));
-            assertEq(helper, "Set Widget is not ok: there is no interface here to replace", false,
+            assertEq(
+                    helper,
+                    "Set Widget is not ok: there is no interface here to replace",
+                    false,
                     runner.variable("setWidget"));
             assertTrue(helper, "and the script never gave up", !runner.hasFailed());
         } finally {
@@ -170,12 +186,16 @@ public final class WorldUINodesGameTest {
             ScriptComponent scripted = runScript(helper);
             EsScriptRunner runner = scripted.runner();
             WorldUIComponent ui = scripted.owner().getComponent(WorldUIComponent.class);
-            assertTrue(helper, "the widget was asked for the script's own World UI (" + access.askedFor + ")",
+            assertTrue(
+                    helper,
+                    "the widget was asked for the script's own World UI (" + access.askedFor + ")",
                     access.askedFor == ui);
             assertEq(helper, "and the stand-in's visibility came through", true, runner.variable("visible"));
             assertEq(helper, "and its measured size, not the draw size", 99, runner.variable("width"));
             assertEq(helper, "in both directions", 33, runner.variable("height"));
-            assertTrue(helper, "Set Widget handed it the script's own World UI (" + access.widgetFor + ")",
+            assertTrue(
+                    helper,
+                    "Set Widget handed it the script's own World UI (" + access.widgetFor + ")",
                     access.widgetFor == ui);
             assertEq(helper, "and passed its answer on", true, runner.variable("setWidget"));
             assertTrue(helper, "the script never gave up", !runner.hasFailed());
@@ -224,28 +244,84 @@ public final class WorldUINodesGameTest {
         GraphAuthoring.setInputConstant(tickMode, "value", WorldUITickMode.DISABLED);
 
         last = tickMode;
-        last = read(model, last, GraphAuthoring.addGetter(model, WorldUIComponent.class, "drawWidth",
-                new Vector2f(x[0], 200)), "value", "drawWidth", x);
-        last = read(model, last, GraphAuthoring.addGetter(model, WorldUIComponent.class, "drawHeight",
-                new Vector2f(x[0], 200)), "value", "drawHeight", x);
-        last = read(model, last, GraphAuthoring.addGetter(model, WorldUIComponent.class, "pivotX",
-                new Vector2f(x[0], 200)), "value", "pivotX", x);
-        last = read(model, last, GraphAuthoring.addGetter(model, WorldUIComponent.class, "pivotY",
-                new Vector2f(x[0], 200)), "value", "pivotY", x);
-        last = read(model, last, GraphAuthoring.addGetter(model, WorldUIComponent.class, "twoSided",
-                new Vector2f(x[0], 200)), "value", "twoSided", x);
-        last = read(model, last, GraphAuthoring.addGetter(model, WorldUIComponent.class, "manuallyRedraw",
-                new Vector2f(x[0], 200)), "value", "manual", x);
-        last = read(model, last, GraphAuthoring.addGetter(model, WorldUIComponent.class, "redrawTime",
-                new Vector2f(x[0], 200)), "value", "redraw", x);
-        last = read(model, last, GraphAuthoring.addGetter(model, WorldUIComponent.class, "drawAtDesiredSize",
-                new Vector2f(x[0], 200)), "value", "desired", x);
-        last = read(model, last, GraphAuthoring.addFunction(model, WorldUIComponent.class, "getGeometryMode",
-                new Vector2f(x[0], 200)), MemberNodes.RESULT, "geometry", x);
-        last = read(model, last, GraphAuthoring.addFunction(model, WorldUIComponent.class, "getCylinderArcAngle",
-                new Vector2f(x[0], 200)), MemberNodes.RESULT, "arc", x);
-        read(model, last, GraphAuthoring.addGetter(model, WorldUIComponent.class, "tintColorAndOpacity",
-                new Vector2f(x[0], 200)), "value", "tint", x);
+        last = read(
+                model,
+                last,
+                GraphAuthoring.addGetter(model, WorldUIComponent.class, "drawWidth", new Vector2f(x[0], 200)),
+                "value",
+                "drawWidth",
+                x);
+        last = read(
+                model,
+                last,
+                GraphAuthoring.addGetter(model, WorldUIComponent.class, "drawHeight", new Vector2f(x[0], 200)),
+                "value",
+                "drawHeight",
+                x);
+        last = read(
+                model,
+                last,
+                GraphAuthoring.addGetter(model, WorldUIComponent.class, "pivotX", new Vector2f(x[0], 200)),
+                "value",
+                "pivotX",
+                x);
+        last = read(
+                model,
+                last,
+                GraphAuthoring.addGetter(model, WorldUIComponent.class, "pivotY", new Vector2f(x[0], 200)),
+                "value",
+                "pivotY",
+                x);
+        last = read(
+                model,
+                last,
+                GraphAuthoring.addGetter(model, WorldUIComponent.class, "twoSided", new Vector2f(x[0], 200)),
+                "value",
+                "twoSided",
+                x);
+        last = read(
+                model,
+                last,
+                GraphAuthoring.addGetter(model, WorldUIComponent.class, "manuallyRedraw", new Vector2f(x[0], 200)),
+                "value",
+                "manual",
+                x);
+        last = read(
+                model,
+                last,
+                GraphAuthoring.addGetter(model, WorldUIComponent.class, "redrawTime", new Vector2f(x[0], 200)),
+                "value",
+                "redraw",
+                x);
+        last = read(
+                model,
+                last,
+                GraphAuthoring.addGetter(model, WorldUIComponent.class, "drawAtDesiredSize", new Vector2f(x[0], 200)),
+                "value",
+                "desired",
+                x);
+        last = read(
+                model,
+                last,
+                GraphAuthoring.addFunction(model, WorldUIComponent.class, "getGeometryMode", new Vector2f(x[0], 200)),
+                MemberNodes.RESULT,
+                "geometry",
+                x);
+        last = read(
+                model,
+                last,
+                GraphAuthoring.addFunction(
+                        model, WorldUIComponent.class, "getCylinderArcAngle", new Vector2f(x[0], 200)),
+                MemberNodes.RESULT,
+                "arc",
+                x);
+        read(
+                model,
+                last,
+                GraphAuthoring.addGetter(model, WorldUIComponent.class, "tintColorAndOpacity", new Vector2f(x[0], 200)),
+                "value",
+                "tint",
+                x);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -266,8 +342,8 @@ public final class WorldUINodesGameTest {
     }
 
     /** A Set Var after {@code after} that reads one output of {@code getter}. */
-    private static NodeModel read(CustomGraphModelImpl model, NodeModel after, NodeModel getter,
-                                  String port, String var, float[] x) {
+    private static NodeModel read(
+            CustomGraphModelImpl model, NodeModel after, NodeModel getter, String port, String var, float[] x) {
         NodeModel set = setFrom(model, var, getter, port, x[0], 0);
         x[0] += 300;
         GraphAuthoring.wire(model, after, "next", set, "trigger");
@@ -281,8 +357,11 @@ public final class WorldUINodesGameTest {
         CompoundTag script = settingsScript();
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
-        var blueprint = giveBlueprint(pig, clipBlueprint("idle"),
-                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true), ref -> SETTINGS_REF.equals(ref) ? script : null),
+        var blueprint = giveBlueprint(
+                pig,
+                clipBlueprint("idle"),
+                clipLibrary(
+                        ref -> constX("idle", "spine", 1f, 1f, true), ref -> SETTINGS_REF.equals(ref) ? script : null),
                 root -> {
                     root.addComponent(new WorldUIComponent());
                     ScriptComponent scripted = new ScriptComponent();
@@ -304,13 +383,22 @@ public final class WorldUINodesGameTest {
         assertEq(helper, "Set Manually Redraw", true, ui.manuallyRedraw());
         assertEq(helper, "Set Redraw Time", 0.5f, ui.redrawInterval());
         assertEq(helper, "Set Draw At Desired Size", true, ui.drawAtDesiredSize());
-        assertEq(helper, "Set Geometry Mode — a registered id through the graph's NBT", WorldUIGeometry.Cylinder.ID,
+        assertEq(
+                helper,
+                "Set Geometry Mode — a registered id through the graph's NBT",
+                WorldUIGeometry.Cylinder.ID,
                 ui.geometry().id());
         // ⚠️ After Set Geometry Mode, on the cylinder it made: the angle is the cylinder's own setting
         assertEq(helper, "Set Cylinder Arc Angle", 120f, ((WorldUIGeometry.Cylinder) ui.geometry()).arcAngle());
-        assertEq(helper, "Set Background Color — half-transparent red", new HDRColor(1f, 0f, 0f, 0.5f, 1f),
+        assertEq(
+                helper,
+                "Set Background Color — half-transparent red",
+                new HDRColor(1f, 0f, 0f, 0.5f, 1f),
                 ui.backgroundColor());
-        assertEq(helper, "Set Tint Color And Opacity — opaque green", new HDRColor(0f, 1f, 0f, 1f, 1f),
+        assertEq(
+                helper,
+                "Set Tint Color And Opacity — opaque green",
+                new HDRColor(0f, 1f, 0f, 1f, 1f),
                 ui.tintColorAndOpacity());
         assertEq(helper, "Set Tick Mode", WorldUITickMode.DISABLED, ui.tickMode());
 
@@ -324,7 +412,10 @@ public final class WorldUINodesGameTest {
         assertEq(helper, "Get Draw At Desired Size", true, runner.variable("desired"));
         assertEq(helper, "Get Geometry Mode", WorldUIGeometry.Cylinder.ID, runner.variable("geometry"));
         assertEq(helper, "Get Cylinder Arc Angle", 120f, runner.variable("arc"));
-        assertEq(helper, "Get Tint Color And Opacity reads the colour back", new HDRColor(0f, 1f, 0f, 1f, 1f),
+        assertEq(
+                helper,
+                "Get Tint Color And Opacity reads the colour back",
+                new HDRColor(0f, 1f, 0f, 1f, 1f),
                 runner.variable("tint"));
         helper.succeed();
     }
@@ -333,6 +424,7 @@ public final class WorldUINodesGameTest {
     private static final class Recording implements WorldUIWidgets.Access {
         @Nullable
         WorldUIComponent askedFor;
+
         @Nullable
         WorldUIComponent widgetFor;
 
@@ -356,7 +448,7 @@ public final class WorldUINodesGameTest {
 
         @Override
         public int @Nullable [] currentDrawSize(WorldUIComponent component) {
-            return new int[]{99, 33};
+            return new int[] {99, 33};
         }
 
         @Nullable

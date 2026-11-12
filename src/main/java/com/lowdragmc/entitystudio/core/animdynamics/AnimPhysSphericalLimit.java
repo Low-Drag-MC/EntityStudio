@@ -47,7 +47,9 @@ public final class AnimPhysSphericalLimit {
     public Vector3f offset = new Vector3f();
 
     @Configurable(name = "es.anim_dynamics.limit_radius", tips = "es.anim_dynamics.limit_radius.tips")
-    @ConfigNumber(range = {0.01, 8}, wheel = 0.02)
+    @ConfigNumber(
+            range = {0.01, 8},
+            wheel = 0.02)
     public float radius = 0.25f;
 
     /**
@@ -59,8 +61,7 @@ public final class AnimPhysSphericalLimit {
     @Configurable(name = "es.anim_dynamics.limit_inner", tips = "es.anim_dynamics.limit_inner.tips")
     public boolean inner = false;
 
-    public AnimPhysSphericalLimit() {
-    }
+    public AnimPhysSphericalLimit() {}
 
     public AnimPhysSphericalLimit(String boneName, float x, float y, float z, float radius, boolean inner) {
         this.bone = BoneName.of(boneName);
@@ -89,8 +90,8 @@ public final class AnimPhysSphericalLimit {
     }
 
     public static String write(AnimPhysSphericalLimit limit) {
-        return limit.bone.name() + "|" + limit.offset.x + "," + limit.offset.y + ","
-                + limit.offset.z + "|" + limit.radius + "|" + limit.inner;
+        return limit.bone.name() + "|" + limit.offset.x + "," + limit.offset.y + "," + limit.offset.z + "|"
+                + limit.radius + "|" + limit.inner;
     }
 
     /**

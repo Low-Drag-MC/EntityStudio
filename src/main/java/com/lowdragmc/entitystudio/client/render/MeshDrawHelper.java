@@ -20,30 +20,94 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
  */
 public final class MeshDrawHelper {
 
-    private MeshDrawHelper() {
-    }
+    private MeshDrawHelper() {}
 
     /**
      * @param texture what the mesh's 0..1 UVs are mapped onto — the whole texture, or an atlas sprite's
      *                rectangle, as vanilla's {@code SpriteCoordinateExpander} maps a model drawn with one
      */
-    public static void drawSubMesh(VertexConsumer consumer, PoseStack.Pose pose, SubMesh submesh,
-                                   float[] positions, float[] normals,
-                                   float tintR, float tintG, float tintB, float tintA, int packedLight,
-                                   ResolvedTexture texture) {
+    public static void drawSubMesh(
+            VertexConsumer consumer,
+            PoseStack.Pose pose,
+            SubMesh submesh,
+            float[] positions,
+            float[] normals,
+            float tintR,
+            float tintG,
+            float tintB,
+            float tintA,
+            int packedLight,
+            ResolvedTexture texture) {
         int[] indices = submesh.indices();
         for (int i = 0; i < indices.length; i += 3) {
-            emit(consumer, pose, submesh, positions, normals, indices[i], tintR, tintG, tintB, tintA, packedLight, texture);
-            emit(consumer, pose, submesh, positions, normals, indices[i + 1], tintR, tintG, tintB, tintA, packedLight, texture);
-            emit(consumer, pose, submesh, positions, normals, indices[i + 2], tintR, tintG, tintB, tintA, packedLight, texture);
-            emit(consumer, pose, submesh, positions, normals, indices[i + 2], tintR, tintG, tintB, tintA, packedLight, texture);
+            emit(
+                    consumer,
+                    pose,
+                    submesh,
+                    positions,
+                    normals,
+                    indices[i],
+                    tintR,
+                    tintG,
+                    tintB,
+                    tintA,
+                    packedLight,
+                    texture);
+            emit(
+                    consumer,
+                    pose,
+                    submesh,
+                    positions,
+                    normals,
+                    indices[i + 1],
+                    tintR,
+                    tintG,
+                    tintB,
+                    tintA,
+                    packedLight,
+                    texture);
+            emit(
+                    consumer,
+                    pose,
+                    submesh,
+                    positions,
+                    normals,
+                    indices[i + 2],
+                    tintR,
+                    tintG,
+                    tintB,
+                    tintA,
+                    packedLight,
+                    texture);
+            emit(
+                    consumer,
+                    pose,
+                    submesh,
+                    positions,
+                    normals,
+                    indices[i + 2],
+                    tintR,
+                    tintG,
+                    tintB,
+                    tintA,
+                    packedLight,
+                    texture);
         }
     }
 
-    private static void emit(VertexConsumer consumer, PoseStack.Pose pose, SubMesh submesh,
-                             float[] positions, float[] normals, int index,
-                             float tintR, float tintG, float tintB, float tintA, int packedLight,
-                             ResolvedTexture texture) {
+    private static void emit(
+            VertexConsumer consumer,
+            PoseStack.Pose pose,
+            SubMesh submesh,
+            float[] positions,
+            float[] normals,
+            int index,
+            float tintR,
+            float tintG,
+            float tintB,
+            float tintA,
+            int packedLight,
+            ResolvedTexture texture) {
         float[] uv0 = submesh.uv0();
         byte[] colors = submesh.colors();
         int p = index * 3;

@@ -6,13 +6,12 @@ import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>One graph type per kind of asset</b>: a {@code Montage} pin, a {@code Clip} variable, an
@@ -33,8 +32,7 @@ public final class EsAssetTypeHandles {
     private static final Map<ESAssetKind<?>, TypeHandle> HANDLES = new LinkedHashMap<>();
     private static final Map<TypeHandle, ESAssetKind<?>> KINDS = new LinkedHashMap<>();
 
-    private EsAssetTypeHandles() {
-    }
+    private EsAssetTypeHandles() {}
 
     /** Makes the built-in kinds' handles, so the graph editor's type lists have them from the start. */
     public static void init() {
@@ -54,8 +52,8 @@ public final class EsAssetTypeHandles {
         if (handle != null) {
             return handle;
         }
-        handle = TypeHandleHelpers.customType(String.class, ID_PREFIX + kind.id().toUpperCase(Locale.ROOT),
-                kind.displayName());
+        handle = TypeHandleHelpers.customType(
+                String.class, ID_PREFIX + kind.id().toUpperCase(Locale.ROOT), kind.displayName());
         TypeHandleHelpers.setCustomColor(handle, 0xFFD9A55B);
         TypeHandleHelpers.setCustomDefaultValue(handle, () -> "");
         // The library picker, on every pin and blackboard variable of this type.
@@ -66,10 +64,10 @@ public final class EsAssetTypeHandles {
         // says the same thing by construction: it creates the row with accessor.create("", …)
         // (IFieldConstantConfigurable#buildConfigurator), and NodeElement records the assumption in
         // as many words. Passing kind.nameKey() here drew the name twice on every montage pin.
-        TypeHandleHelpers.setCustomConfigurable(handle, (value, type) -> IConfigurable.create(group ->
-                group.addConfigurator(InspectorFields.assetRef("", kind,
-                        () -> value.getValue() instanceof String ref ? ref : "",
-                        value::setValue))));
+        TypeHandleHelpers.setCustomConfigurable(
+                handle,
+                (value, type) -> IConfigurable.create(group -> group.addConfigurator(InspectorFields.assetRef(
+                        "", kind, () -> value.getValue() instanceof String ref ? ref : "", value::setValue))));
         HANDLES.put(kind, handle);
         KINDS.put(handle, kind);
         return handle;

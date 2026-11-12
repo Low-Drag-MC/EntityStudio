@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagLibrary;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
@@ -15,18 +18,14 @@ import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>The gameplay tag library in a running script</b> — Unreal's {@code UBlueprintGameplayTagLibrary} as members
@@ -37,8 +36,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class GameplayTagLibraryGameTest {
 
-    private GameplayTagLibraryGameTest() {
-    }
+    private GameplayTagLibraryGameTest() {}
 
     /** Places {@code name} of the library, off the exec line. */
     private static NodeModel call(CustomGraphModelImpl model, String name, float x, float y) {
@@ -116,10 +114,16 @@ public final class GameplayTagLibraryGameTest {
 
         ScriptMembersGameTest.Run run = ScriptMembersGameTest.run(helper, script);
         assertEq(helper, "Matches Tag: state.armed is under state", true, run.read("matches"));
-        assertEq(helper, "a container crossed two wires and came apart into the tags' names, in order",
-                List.of("state.armed", "ability.attack.heavy"), run.read("list"));
+        assertEq(
+                helper,
+                "a container crossed two wires and came apart into the tags' names, in order",
+                List.of("state.armed", "ability.attack.heavy"),
+                run.read("list"));
         assertEq(helper, "the list of names crossed back and was made a container of both tags", 2, run.read("count"));
-        assertEq(helper, "a query made on one side of a wire held for the container remade on the other", true,
+        assertEq(
+                helper,
+                "a query made on one side of a wire held for the container remade on the other",
+                true,
                 run.read("queryOk"));
         assertEq(helper, "and one it does not satisfy did not", false, run.read("queryRefused"));
         assertEq(helper, "a tag nothing arrived for is the empty tag, named nothing", "", run.read("nothingName"));
@@ -128,8 +132,10 @@ public final class GameplayTagLibraryGameTest {
         // ⚠️ before the tag types had zeros, each of these was handed null and threw — and the first two still came
         // out right, as the zeros of a call not made: the warning is what tells the two apart
         for (String name : List.of("getTagName", "getNumGameplayTagsInContainer", "isTagQueryEmpty")) {
-            assertTrue(helper, name + " was handed a value and threw nothing", !WarnOnce.saidAny("member-threw:"
-                    + ScriptMembers.ref(GameplayTagLibrary.class, name) + ":"));
+            assertTrue(
+                    helper,
+                    name + " was handed a value and threw nothing",
+                    !WarnOnce.saidAny("member-threw:" + ScriptMembers.ref(GameplayTagLibrary.class, name) + ":"));
         }
         assertTrue(helper, "and the script never gave up", !run.runner().hasFailed());
         helper.succeed();
@@ -141,7 +147,8 @@ public final class GameplayTagLibraryGameTest {
     public static void theLibraryIsOfferedEverywhere(GameTestHelper helper) {
         Member matches = ScriptMembers.of(GameplayTagLibrary.class).function("matchesTag");
         for (Class<?> graphType : List.of(EsScriptGraph.class, EsAbilityGraph.class)) {
-            List<Member> tags = new ArrayList<>(ScriptMembers.byCategory(graphType).getOrDefault("es_tags", List.of()));
+            List<Member> tags =
+                    new ArrayList<>(ScriptMembers.byCategory(graphType).getOrDefault("es_tags", List.of()));
             assertTrue(helper, graphType.getSimpleName() + " offers Matches Tag under Tags", tags.contains(matches));
         }
         helper.succeed();

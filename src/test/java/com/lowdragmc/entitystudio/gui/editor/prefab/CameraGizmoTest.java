@@ -1,21 +1,20 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.List;
 import net.minecraft.world.entity.player.Player;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import oshi.util.tuples.Pair;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>The drawing has to say what the component says.</b>
@@ -56,8 +55,8 @@ class CameraGizmoTest {
     /** And it moves with the setting rather than being drawn once and left. */
     @Test
     void aNarrowerFieldOfViewIsANarrowerCone() {
-        assertTrue(nearHalfHeight(CameraGizmo.frustum(30f, 1f))
-                        < nearHalfHeight(CameraGizmo.frustum(110f, 1f)),
+        assertTrue(
+                nearHalfHeight(CameraGizmo.frustum(30f, 1f)) < nearHalfHeight(CameraGizmo.frustum(110f, 1f)),
                 "30 degrees has to draw narrower than 110");
     }
 
@@ -116,7 +115,9 @@ class CameraGizmoTest {
         float eyes = Player.DEFAULT_EYE_HEIGHT;
         assertClose(new Vector3f(), edges.get(0).getA(), "from the object");
         assertClose(new Vector3f(0f, eyes, 0f), edges.get(0).getB(), "up to the eyes");
-        assertClose(new Vector3f(0f, eyes, CameraComponent.VANILLA_ARM_LENGTH), edges.get(1).getB(),
+        assertClose(
+                new Vector3f(0f, eyes, CameraComponent.VANILLA_ARM_LENGTH),
+                edges.get(1).getB(),
                 "and back along vanilla's arm to the lens");
     }
 
@@ -145,7 +146,10 @@ class CameraGizmoTest {
         assertEquals(0.0, bounds.getCenter().x, 1e-4);
         assertEquals(eyes / 2f, bounds.getCenter().y, 1e-4);
         assertEquals(CameraComponent.VANILLA_ARM_LENGTH / 2f, bounds.getCenter().z, 1e-4);
-        assertEquals(CameraGizmo.MARKER, (float) (bounds.maxX - bounds.minX), 1e-4f,
+        assertEquals(
+                CameraGizmo.MARKER,
+                (float) (bounds.maxX - bounds.minX),
+                1e-4f,
                 "the marker's width, over the object's scale of two");
     }
 
@@ -177,7 +181,8 @@ class CameraGizmoTest {
             furthestForward = Math.min(furthestForward, Math.min(edge.getA().z, edge.getB().z));
         }
 
-        assertTrue(furthestForward < -CameraGizmo.MARKER,
+        assertTrue(
+                furthestForward < -CameraGizmo.MARKER,
                 "nothing reaches past the box along -Z, so there is no nose: " + furthestForward);
     }
 

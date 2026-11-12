@@ -26,8 +26,11 @@ import net.minecraft.world.phys.Vec3;
  */
 public class SortByDistance extends SortTask {
 
-    @Configurable(name = "es.targeting.sort_distance.nearest_collider", tips = "es.targeting.sort_distance.nearest_collider.tips")
+    @Configurable(
+            name = "es.targeting.sort_distance.nearest_collider",
+            tips = "es.targeting.sort_distance.nearest_collider.tips")
     public boolean useDistanceToNearestBlockingCollider = false;
+
     @Configurable(name = "es.targeting.channel", tips = "es.targeting.sort_distance.channel.tips")
     public ChannelName collisionChannel = ChannelName.of(CollisionChannels.VANILLA_AIM_ID);
 
@@ -61,12 +64,19 @@ public class SortByDistance extends SortTask {
                 continue;
             }
             Vec3 centre = volume.worldPositionAbsolute();
-            double d = Narrowphase.pointDistanceSqr(volume.worldShape(shape), volume.worldRotation(),
-                    centre.x, centre.y, centre.z, from.x, from.y, from.z);
+            double d = Narrowphase.pointDistanceSqr(
+                    volume.worldShape(shape),
+                    volume.worldRotation(),
+                    centre.x,
+                    centre.y,
+                    centre.z,
+                    from.x,
+                    from.y,
+                    from.z);
             if (best < 0 || d < best) {
                 best = d;
                 if (best == 0) {
-                    break;   // inside: Unreal stops there too
+                    break; // inside: Unreal stops there too
                 }
             }
         }

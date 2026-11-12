@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
+import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
@@ -9,23 +11,18 @@ import com.lowdragmc.kilagraph.graph.core.Option;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
-import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
-import net.minecraft.network.chat.Component;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -33,6 +30,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The nodes that call a script's own events — Unreal's {@code Custom Event}, its call, and {@code Create Event}, the
@@ -44,19 +43,16 @@ public final class EsLatentNodes {
 
     private static final String GROUP = "es_script";
 
-    private EsLatentNodes() {
-    }
+    private EsLatentNodes() {}
 
     /** Class-load trigger — {@code EsScriptGraph} calls it so the registry has seen these nodes. */
-    public static void init() {
-    }
+    public static void init() {}
 
     /**
      * The run's extra when a {@code Custom Script Event} entry is entered: which event, with what —
      * the arguments by parameter name ({@link EventParams}).
      */
-    public record CustomScriptEventCall(String name, Map<String, Object> args) {
-    }
+    public record CustomScriptEventCall(String name, Map<String, Object> args) {}
 
     /** What every {@code Custom Script Event} entry node answers, so a component can index them by name and mirror their pins. */
     public interface CustomScriptEventEntry {
@@ -97,6 +93,7 @@ public final class EsLatentNodes {
 
         @Option
         public String name = "";
+
         @ExecOutputPort
         public ExecutionFlow next;
 
@@ -120,11 +117,15 @@ public final class EsLatentNodes {
             ctx.addOption(EventParams.OPTION, TypeHandles.STRING)
                     .withDisplayName(Component.empty())
                     .withDefaultValue("")
-                    .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(
-                            EventParams.rows(this::params,
-                                    after -> EventParams.redeclare(graphOf(this),
+                    .withConfigurable(
+                            (value, type) -> IConfigurable.create(group -> group.addConfigurator(EventParams.rows(
+                                    this::params,
+                                    after -> EventParams.redeclare(
+                                            graphOf(this),
                                             getNodeModel() instanceof NodeModel self ? self : null,
-                                            eventName(), params(), after),
+                                            eventName(),
+                                            params(),
+                                            after),
                                     this::parameterTypes))))
                     .build();
         }
@@ -176,6 +177,7 @@ public final class EsLatentNodes {
          * on the owner or on another object running the same script.
          */
         public static final String SCRIPT_OPTION = "script";
+
         public static final String EVENT_OPTION = "event";
         /** Hidden: the declaration this caller mirrors, written before a save — see {@link EventParams#mirrorCallers}. */
         public static final String MIRROR_OPTION = "mirror";
@@ -188,8 +190,10 @@ public final class EsLatentNodes {
          */
         @InputPort
         public ESTarget target;
+
         @ExecOutputPort
         public ExecutionFlow next;
+
         @OutputPort
         public boolean ok;
 
@@ -225,14 +229,21 @@ public final class EsLatentNodes {
             String script = ctx.getOption(SCRIPT_OPTION, String.class, "");
             // unwired, a graph run by no object's script — a state tree node's, an ability's — calling an event of its
             // own declaration is its own self
-            boolean own = host != null && !(host instanceof ScriptComponent) && script.isEmpty() && ctx.getNode() != null
+            boolean own = host != null
+                    && !(host instanceof ScriptComponent)
+                    && script.isEmpty()
+                    && ctx.getNode() != null
                     && !ScriptTargets.wired(ctx.getNode());
             ESTarget aimed = own ? null : ScriptTargets.aimedAt(ctx, context, "Call Custom Script Event");
             String name = ctx.getOption(EVENT_OPTION, String.class, "");
-            Map<String, Object> args = readParameterInputs(ctx, paramsFor(script, graphOf(this), name,
-                    ctx.getOption(MIRROR_OPTION, String.class, "")));
-            ctx.setOutput("ok", !name.isEmpty() && (own ? host.callCustomScriptEvent(name, args)
-                    : ScriptComponent.callCustomScriptEvent(aimed, name, args)));
+            Map<String, Object> args = readParameterInputs(
+                    ctx, paramsFor(script, graphOf(this), name, ctx.getOption(MIRROR_OPTION, String.class, "")));
+            ctx.setOutput(
+                    "ok",
+                    !name.isEmpty()
+                            && (own
+                                    ? host.callCustomScriptEvent(name, args)
+                                    : ScriptComponent.callCustomScriptEvent(aimed, name, args)));
             ctx.flow("next");
         }
     }
@@ -250,14 +261,15 @@ public final class EsLatentNodes {
      * {@code scriptRef} is given, the script asset option before it. A name the declaration no
      * longer has stays visible in the dropdown rather than being switched out from under the author.
      */
-    static void defineEventOptions(IOptionDefinitionContext ctx, @Nullable Supplier<String> scriptRef,
-                                   Supplier<GraphModel> graph) {
+    static void defineEventOptions(
+            IOptionDefinitionContext ctx, @Nullable Supplier<String> scriptRef, Supplier<GraphModel> graph) {
         if (scriptRef != null) {
             ctx.addOption(CallCustomScriptEvent.SCRIPT_OPTION, TypeHandles.STRING)
                     .withDisplayName(Component.empty())
                     .withDefaultValue("")
-                    .withConfigurable((value, type) -> IConfigurable.create(group ->
-                            group.addConfigurator(InspectorFields.assetRef("es.node.option.script",
+                    .withConfigurable((value, type) ->
+                            IConfigurable.create(group -> group.addConfigurator(InspectorFields.assetRef(
+                                    "es.node.option.script",
                                     ESAssetKinds.SCRIPT,
                                     () -> value.getValue() instanceof String ref ? ref : "",
                                     value::setValue))))
@@ -267,17 +279,25 @@ public final class EsLatentNodes {
                 .withDisplayName(Component.empty())
                 .withDefaultValue("")
                 .withConfigurable((value, type) -> IConfigurable.create(group -> {
-                    List<String> names = new ArrayList<>(
-                            declaredEvents(scriptRef == null ? "" : scriptRef.get(), graph.get()).keySet());
+                    List<String> names =
+                            new ArrayList<>(declaredEvents(scriptRef == null ? "" : scriptRef.get(), graph.get())
+                                    .keySet());
                     Supplier<String> current = () -> value.getValue() instanceof String s ? s : "";
                     if (names.isEmpty()) {
-                        group.addConfigurator(new StringConfigurator("es.node.option.event", current, value::setValue, "", false));
+                        group.addConfigurator(
+                                new StringConfigurator("es.node.option.event", current, value::setValue, "", false));
                     } else {
                         if (!current.get().isEmpty() && !names.contains(current.get())) {
                             names.add(current.get());
                         }
-                        group.addConfigurator(new SelectorConfigurator<>("es.node.option.event", current, value::setValue,
-                                "", false, names, Function.identity()));
+                        group.addConfigurator(new SelectorConfigurator<>(
+                                "es.node.option.event",
+                                current,
+                                value::setValue,
+                                "",
+                                false,
+                                names,
+                                Function.identity()));
                     }
                 }))
                 .build();
@@ -295,7 +315,8 @@ public final class EsLatentNodes {
      * ({@link CustomScriptEventCaller#mirror}), so a graph loading in an order that builds the caller
      * first, or a script that cannot be read yet, costs no pins and nothing wired to them.
      */
-    static List<EventParams.Param> paramsFor(String scriptRef, @Nullable GraphModel graph, String event, String mirror) {
+    static List<EventParams.Param> paramsFor(
+            String scriptRef, @Nullable GraphModel graph, String event, String mirror) {
         List<EventParams.Param> declared = declaredEvents(scriptRef, graph).get(event);
         return declared != null ? declared : EventParams.parse(mirror);
     }
@@ -391,10 +412,14 @@ public final class EsLatentNodes {
                 ctx.setOutput("event", ScriptEventRef.NONE);
                 return;
             }
-            Map<String, Object> args = readParameterInputs(ctx, paramsFor("", graphOf(this), name,
-                    ctx.getOption(CallCustomScriptEvent.MIRROR_OPTION, String.class, "")));
+            Map<String, Object> args = readParameterInputs(
+                    ctx,
+                    paramsFor(
+                            "",
+                            graphOf(this),
+                            name,
+                            ctx.getOption(CallCustomScriptEvent.MIRROR_OPTION, String.class, "")));
             ctx.setOutput("event", new ScriptEventRef(host, name, args));
         }
     }
-
 }

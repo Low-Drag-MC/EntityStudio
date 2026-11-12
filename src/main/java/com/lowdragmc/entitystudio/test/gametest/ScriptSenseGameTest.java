@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AISense;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfig;
+import com.lowdragmc.entitystudio.runtime.ai.perception.AISenses;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIStimulus;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionLibrary;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionSystem;
@@ -11,7 +12,6 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.ScriptSense;
 import com.lowdragmc.entitystudio.runtime.ai.perception.ScriptSenseConfig;
 import com.lowdragmc.entitystudio.runtime.ai.perception.ScriptSenseSettings;
 import com.lowdragmc.entitystudio.runtime.ai.perception.SenseEvent;
-import com.lowdragmc.entitystudio.runtime.ai.perception.AISenses;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.HearingSenseConfig;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.TouchSenseConfig;
 import com.lowdragmc.entitystudio.runtime.asset.SenseCodec;
@@ -32,6 +32,10 @@ import com.lowdragmc.kilagraph.blueprint.nodes.exec.ForEachNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -45,11 +49,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
 /**
  * <b>A sense written as a graph</b> (doc 50 §6, Unreal's {@code UAISense_Blueprint}): an {@code es_sense} asset whose
  * {@code On Update} tells every listener of every event reported to it, and answers a second's wait; whose
@@ -62,8 +61,7 @@ public final class ScriptSenseGameTest {
     private static final String REF = "estest:echo_sense";
     private static final Pattern TURNS = Pattern.compile("(\\d+) turns");
 
-    private ScriptSenseGameTest() {
-    }
+    private ScriptSenseGameTest() {}
 
     /**
      * An event reported to the sense reaches its listener as a stimulus of the sense — from whom, where, how strong and
@@ -79,13 +77,15 @@ public final class ScriptSenseGameTest {
                 helper.setBlock(new BlockPos(x, DECK, z), Blocks.STONE.defaultBlockState());
             }
         }
-        CompoundTag payload = SenseCodec.write(graph(), new ScriptSenseSettings(AISense.NotifyType.ON_EVERY_PERCEPTION,
-                true, false));
+        CompoundTag payload =
+                SenseCodec.write(graph(), new ScriptSenseSettings(AISense.NotifyType.ON_EVERY_PERCEPTION, true, false));
         ScriptSenseSettings saved = SenseCodec.settingsOf(payload);
-        helper.assertTrue(saved.wantsNewPawnNotification() && !saved.autoRegistersAllPawnsAsSources(),
+        helper.assertTrue(
+                saved.wantsNewPawnNotification() && !saved.autoRegistersAllPawnsAsSources(),
                 "the settings kept: " + saved);
-        ESAssets assets = ESAssets.builder().source(AssetSource.of(ESAssetKinds.SENSE,
-                ref -> REF.equals(ref) ? payload : null)).build();
+        ESAssets assets = ESAssets.builder()
+                .source(AssetSource.of(ESAssetKinds.SENSE, ref -> REF.equals(ref) ? payload : null))
+                .build();
         ScriptSenseConfig echo = new ScriptSenseConfig();
         echo.implementation = AssetRef.of(REF);
         AIPerceptionComponent listener = perceiver(helper, 4, 16, assets, echo, new TouchSenseConfig());
@@ -106,42 +106,62 @@ public final class ScriptSenseGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> {
                     PerceptionSystem system = PerceptionSystem.existing(helper.getLevel());
-                    helper.assertTrue(system != null && system.existingSense(REF) instanceof ScriptSense
-                            && system.listener(listener) != null, "the sense made of the asset, listening: senses "
-                            + (system == null ? null : system.senses().stream().map(AISense::id).toList())
-                            + ", configs " + listener.senseConfigs().stream().map(c -> c.configType() + "/"
-                            + c.senseId()).toList() + ", on " + listener.enabledSenses());
+                    helper.assertTrue(
+                            system != null
+                                    && system.existingSense(REF) instanceof ScriptSense
+                                    && system.listener(listener) != null,
+                            "the sense made of the asset, listening: senses "
+                                    + (system == null
+                                            ? null
+                                            : system.senses().stream()
+                                                    .map(AISense::id)
+                                                    .toList())
+                                    + ", configs "
+                                    + listener.senseConfigs().stream()
+                                            .map(c -> c.configType() + "/" + c.senseId())
+                                            .toList()
+                                    + ", on " + listener.enabledSenses());
                 })
-                .thenExecute(() -> PerceptionLibrary.reportPerceptionEvent(helper.getLevel(),
-                        new SenseEvent(REF, pig, null, where, 0.7f, "ping")))
-                .thenWaitUntil(() -> helper.assertTrue(told.stream().anyMatch(s -> "ping".equals(s.tag())),
-                        "told of the event: " + told))
+                .thenExecute(() -> PerceptionLibrary.reportPerceptionEvent(
+                        helper.getLevel(), new SenseEvent(REF, pig, null, where, 0.7f, "ping")))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        told.stream().anyMatch(s -> "ping".equals(s.tag())), "told of the event: " + told))
                 .thenExecute(() -> {
-                    AIStimulus ping = told.stream().filter(s -> "ping".equals(s.tag())).findFirst().orElseThrow();
+                    AIStimulus ping = told.stream()
+                            .filter(s -> "ping".equals(s.tag()))
+                            .findFirst()
+                            .orElseThrow();
                     int at = told.indexOf(ping);
                     // ⚠️ a script's vectors are floats: a GameTest stands millions of blocks out, where a float's
                     // step is a block
                     double step = 2 * Math.ulp((float) Math.max(Math.abs(where.x), Math.abs(where.z)));
-                    helper.assertTrue(about.get(at) == pig && REF.equals(ping.sense()) && ping.strength() == 0.7f
-                                    && ping.stimulusLocation().distanceTo(where) <= step && ping.successfullySensed(),
+                    helper.assertTrue(
+                            about.get(at) == pig
+                                    && REF.equals(ping.sense())
+                                    && ping.strength() == 0.7f
+                                    && ping.stimulusLocation().distanceTo(where) <= step
+                                    && ping.successfullySensed(),
                             "of the pig, by the sense, as reported: " + ping + " vs " + where);
-                    helper.assertTrue(deafTold.isEmpty(), "a perception without the sense is none of its listeners: "
-                            + deafTold);
+                    helper.assertTrue(
+                            deafTold.isEmpty(), "a perception without the sense is none of its listeners: " + deafTold);
                     turnsAt[0] = turns(helper);
                 })
                 .thenIdle(40)
                 .thenExecute(() -> {
                     turnsAt[1] = turns(helper);
                     long taken = turnsAt[1] - turnsAt[0];
-                    helper.assertTrue(taken >= 1 && taken <= 3, "a turn a second, as answered: " + taken
-                            + " in two seconds");
+                    helper.assertTrue(
+                            taken >= 1 && taken <= 3, "a turn a second, as answered: " + taken + " in two seconds");
                     newcomer[0] = helper.spawn(EntityType.PIG, new BlockPos(24, DECK + 1, 20));
                     newcomer[0].setNoAi(true);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(about.contains(newcomer[0]) && told.get(about.indexOf(
-                        newcomer[0])).tag().equals("newcomer"), "told of the pig that came: " + told))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        about.contains(newcomer[0])
+                                && told.get(about.indexOf(newcomer[0])).tag().equals("newcomer"),
+                        "told of the pig that came: " + told))
                 // the graph reported a touch from the pig to each listener — a library call that needs the world
-                .thenWaitUntil(() -> helper.assertTrue(toldOf(told, about, AISenses.TOUCH, newcomer[0]),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        toldOf(told, about, AISenses.TOUCH, newcomer[0]),
                         "felt the pig, a touch the sense's graph reported in its world: " + told))
                 .thenSucceed();
     }
@@ -172,8 +192,9 @@ public final class ScriptSenseGameTest {
         String late = "estest:late_sense";
         CompoundTag payload = SenseCodec.write(graph(), ScriptSenseSettings.NONE);
         boolean[] saved = {false};
-        ESAssets assets = ESAssets.builder().source(AssetSource.of(ESAssetKinds.SENSE,
-                ref -> saved[0] && late.equals(ref) ? payload : null)).build();
+        ESAssets assets = ESAssets.builder()
+                .source(AssetSource.of(ESAssetKinds.SENSE, ref -> saved[0] && late.equals(ref) ? payload : null))
+                .build();
         ScriptSenseConfig config = new ScriptSenseConfig();
         config.implementation = AssetRef.of(late);
         AIPerceptionComponent listener = perceiver(helper, 4, 16, assets, config);
@@ -187,18 +208,21 @@ public final class ScriptSenseGameTest {
                     helper.assertTrue(system != null && system.listener(listener) != null, "listening");
                 })
                 .thenExecute(() -> {
-                    helper.assertTrue(PerceptionSystem.existing(helper.getLevel()).existingSense(late) == null,
+                    helper.assertTrue(
+                            PerceptionSystem.existing(helper.getLevel()).existingSense(late) == null,
                             "no sense while the asset is not there");
                     saved[0] = true;
                     listener.requestStimuliListenerUpdate();
                 })
                 .thenExecute(() -> {
-                    helper.assertTrue(PerceptionSystem.existing(helper.getLevel()).existingSense(late)
-                            instanceof ScriptSense, "made once it is");
-                    PerceptionLibrary.reportPerceptionEvent(helper.getLevel(),
-                            new SenseEvent(late, pig, null, pig.position(), 1f, "late"));
+                    helper.assertTrue(
+                            PerceptionSystem.existing(helper.getLevel()).existingSense(late) instanceof ScriptSense,
+                            "made once it is");
+                    PerceptionLibrary.reportPerceptionEvent(
+                            helper.getLevel(), new SenseEvent(late, pig, null, pig.position(), 1f, "late"));
                 })
-                .thenWaitUntil(() -> helper.assertTrue(told.stream().anyMatch(s -> "late".equals(s.tag())),
+                .thenWaitUntil(() -> helper.assertTrue(
+                        told.stream().anyMatch(s -> "late".equals(s.tag())),
                         "told: the perception is one of its listeners: " + told))
                 .thenSucceed();
     }
@@ -216,10 +240,11 @@ public final class ScriptSenseGameTest {
             }
         }
         String idle = "estest:idle_sense";
-        CompoundTag payload = SenseCodec.write(new EsSenseGraph().graphModel.serializeNBT(Platform.getFrozenRegistry()),
-                ScriptSenseSettings.NONE);
-        ESAssets assets = ESAssets.builder().source(AssetSource.of(ESAssetKinds.SENSE,
-                ref -> idle.equals(ref) ? payload : null)).build();
+        CompoundTag payload = SenseCodec.write(
+                new EsSenseGraph().graphModel.serializeNBT(Platform.getFrozenRegistry()), ScriptSenseSettings.NONE);
+        ESAssets assets = ESAssets.builder()
+                .source(AssetSource.of(ESAssetKinds.SENSE, ref -> idle.equals(ref) ? payload : null))
+                .build();
         ScriptSenseConfig config = new ScriptSenseConfig();
         config.implementation = AssetRef.of(idle);
         AIPerceptionComponent listener = perceiver(helper, 4, 8, assets, config);
@@ -227,8 +252,11 @@ public final class ScriptSenseGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> {
                     PerceptionSystem system = PerceptionSystem.existing(helper.getLevel());
-                    helper.assertTrue(system != null && system.existingSense(idle) instanceof ScriptSense
-                            && system.listener(listener) != null, "the sense made, listening");
+                    helper.assertTrue(
+                            system != null
+                                    && system.existingSense(idle) instanceof ScriptSense
+                                    && system.listener(listener) != null,
+                            "the sense made, listening");
                     // a new sense's first turn is at the next tick, as Unreal's: counted from after it
                     helper.assertTrue(turns(helper, idle) >= 1, "its first turn taken");
                 })
@@ -254,8 +282,8 @@ public final class ScriptSenseGameTest {
         return Long.parseLong(matcher.group(1));
     }
 
-    private static AIPerceptionComponent perceiver(GameTestHelper helper, int x, int z, ESAssets assets,
-                                                   AISenseConfig... configs) {
+    private static AIPerceptionComponent perceiver(
+            GameTestHelper helper, int x, int z, ESAssets assets, AISenseConfig... configs) {
         StudioLivingEntity body = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(x, DECK + 1, z));
         MoverPrefabs.giveBody(body, ESMountFlags.CONTROL_ONLY, assets, () -> {
             ESObject root = new ESObject("Perceiver");
@@ -285,13 +313,13 @@ public final class ScriptSenseGameTest {
         GraphAuthoring.wire(model, update, "eventsToProcess", eachEvent, "list");
         NodeModel event = GraphAuthoring.addBreak(model, SenseEvent.class, new Vector2f(500, 200));
         GraphAuthoring.wire(model, eachEvent, "item", event, MemberNodes.STRUCT);
-        NodeModel listeners = GraphAuthoring.addFunction(model, ScriptSense.class, "getAllListenerComponents",
-                new Vector2f(500, -200));
+        NodeModel listeners = GraphAuthoring.addFunction(
+                model, ScriptSense.class, "getAllListenerComponents", new Vector2f(500, -200));
         NodeModel eachListener = GraphAuthoring.addNode(model, ForEachNode.class, new Vector2f(750, 0));
         GraphAuthoring.wire(model, eachEvent, "body", eachListener, "in");
         GraphAuthoring.wire(model, listeners, MemberNodes.RESULT, eachListener, "list");
-        NodeModel tell = GraphAuthoring.addFunction(model, ScriptSense.class, "registerStimulus",
-                new Vector2f(1000, 0));
+        NodeModel tell =
+                GraphAuthoring.addFunction(model, ScriptSense.class, "registerStimulus", new Vector2f(1000, 0));
         GraphAuthoring.wire(model, eachListener, "body", tell, "trigger");
         GraphAuthoring.wire(model, eachListener, "item", tell, "listener");
         GraphAuthoring.wire(model, event, "instigator", tell, "source");
@@ -303,25 +331,25 @@ public final class ScriptSenseGameTest {
         GraphAuthoring.setInputConstant(answer, "returnValue", 1f);
 
         NodeModel pawn = GraphAuthoring.addNode(model, EsSenseNodes.OnNewPawn.class, new Vector2f(0, 700));
-        NodeModel everyone = GraphAuthoring.addFunction(model, ScriptSense.class, "getAllListenerComponents",
-                new Vector2f(250, 900));
+        NodeModel everyone = GraphAuthoring.addFunction(
+                model, ScriptSense.class, "getAllListenerComponents", new Vector2f(250, 900));
         NodeModel eachOne = GraphAuthoring.addNode(model, ForEachNode.class, new Vector2f(500, 700));
         GraphAuthoring.wire(model, pawn, "next", eachOne, "in");
         GraphAuthoring.wire(model, everyone, MemberNodes.RESULT, eachOne, "list");
-        NodeModel welcome = GraphAuthoring.addFunction(model, ScriptSense.class, "registerStimulus",
-                new Vector2f(750, 700));
+        NodeModel welcome =
+                GraphAuthoring.addFunction(model, ScriptSense.class, "registerStimulus", new Vector2f(750, 700));
         GraphAuthoring.wire(model, eachOne, "body", welcome, "trigger");
         GraphAuthoring.wire(model, eachOne, "item", welcome, "listener");
         GraphAuthoring.wire(model, pawn, "newPawn", welcome, "source");
         GraphAuthoring.setInputConstant(welcome, "tag", "newcomer");
         // then a touch from the newcomer to each listener's body: Report Touch Event finds the world through the run
-        NodeModel bodies = GraphAuthoring.addFunction(model, ScriptSense.class, "getAllListenerActors",
-                new Vector2f(750, 1000));
+        NodeModel bodies =
+                GraphAuthoring.addFunction(model, ScriptSense.class, "getAllListenerActors", new Vector2f(750, 1000));
         NodeModel eachBody = GraphAuthoring.addNode(model, ForEachNode.class, new Vector2f(1000, 900));
         GraphAuthoring.wire(model, eachOne, "completed", eachBody, "in");
         GraphAuthoring.wire(model, bodies, MemberNodes.RESULT, eachBody, "list");
-        NodeModel touch = GraphAuthoring.addFunction(model, PerceptionLibrary.class, "reportTouchEvent",
-                new Vector2f(1250, 900));
+        NodeModel touch =
+                GraphAuthoring.addFunction(model, PerceptionLibrary.class, "reportTouchEvent", new Vector2f(1250, 900));
         GraphAuthoring.wire(model, eachBody, "body", touch, "trigger");
         GraphAuthoring.wire(model, eachBody, "item", touch, "touchReceiver");
         GraphAuthoring.wire(model, pawn, "newPawn", touch, "otherActor");

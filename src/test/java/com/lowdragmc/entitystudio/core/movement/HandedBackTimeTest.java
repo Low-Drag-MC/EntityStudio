@@ -1,17 +1,16 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveType;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoves;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>A tick where the mode changes hands is still one tick long</b> — for the layered moves too.
@@ -30,14 +29,18 @@ class HandedBackTimeTest {
     /** A mode that spends {@code (1 - handedOn)} of the slice and hands the rest to {@code next}. */
     private record HandsOver(String id, String next, float handedOn) implements MovementMode {
         @Override
-        public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 SharedSettings settings, ProposedMove out) {
-        }
+        public void generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {}
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove proposed, MoveExecutor executor,
-                             MoveExecutor.SweepResult scratch) {
+        public void simulate(
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                ProposedMove proposed,
+                MoveExecutor executor,
+                MoveExecutor.SweepResult scratch) {
             proposed.requestMode(next, input.dt * handedOn);
         }
     }
@@ -45,21 +48,23 @@ class HandedBackTimeTest {
     /** A mode that spends whatever it is given. */
     private record Stays(String id) implements MovementMode {
         @Override
-        public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 SharedSettings settings, ProposedMove out) {
-        }
+        public void generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {}
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove proposed, MoveExecutor executor,
-                             MoveExecutor.SweepResult scratch) {
-        }
+        public void simulate(
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                ProposedMove proposed,
+                MoveExecutor executor,
+                MoveExecutor.SweepResult scratch) {}
     }
 
     /** Writes down the age it was asked at, and how often it was started. */
     private static final class Aging extends LayeredMove {
-        static final LayeredMoveType<Aging> TYPE =
-                LayeredMoves.register("es:test/aging_move", () -> new Aging(0f));
+        static final LayeredMoveType<Aging> TYPE = LayeredMoves.register("es:test/aging_move", () -> new Aging(0f));
 
         final List<Float> askedAt = new ArrayList<>();
         int starts;
@@ -80,8 +85,8 @@ class HandedBackTimeTest {
         }
 
         @Override
-        public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                    SharedSettings settings, ProposedMove out) {
+        public boolean generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
             askedAt.add(elapsed);
             return false;
         }
@@ -110,8 +115,8 @@ class HandedBackTimeTest {
     private static void step(MoveState state, ModeTable table) {
         MoveInput input = new MoveInput();
         input.dt = DT;
-        MoveSolver.step(state, input, new MoveEnv(), SharedSettings.defaults(), table, NOWHERE,
-                new MoveSolver.Scratch());
+        MoveSolver.step(
+                state, input, new MoveEnv(), SharedSettings.defaults(), table, NOWHERE, new MoveSolver.Scratch());
     }
 
     /**
@@ -130,7 +135,10 @@ class HandedBackTimeTest {
         assertEquals("b", state.modeId, "the tick changed hands");
         assertEquals(2, move.askedAt.size(), "asked on each slice");
         assertEquals(0f, move.askedAt.get(0), 1e-6f);
-        assertEquals(DT / 2f, move.askedAt.get(1), 1e-6f,
+        assertEquals(
+                DT / 2f,
+                move.askedAt.get(1),
+                1e-6f,
                 "the second slice starts where the first mode stopped, not a whole tick later");
         assertEquals(DT, move.elapsed, 1e-6f, "one tick long, not one and a half");
     }
@@ -200,7 +208,8 @@ class HandedBackTimeTest {
      */
     @Test
     void aModeHandingOnNaNTurnsAndAgesNothingByIt() {
-        ModeTable table = new ModeTable().put(new HandsOver("a", "b", Float.NaN)).put(new Stays("b"));
+        ModeTable table =
+                new ModeTable().put(new HandsOver("a", "b", Float.NaN)).put(new Stays("b"));
         MoveState state = new MoveState();
         state.modeId = "a";
         state.yaw = 30f;

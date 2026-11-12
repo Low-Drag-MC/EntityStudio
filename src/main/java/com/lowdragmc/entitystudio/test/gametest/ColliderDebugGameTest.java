@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
@@ -20,6 +23,8 @@ import com.lowdragmc.entitystudio.runtime.debug.DebugNetwork;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
 import io.netty.buffer.Unpooled;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -29,12 +34,6 @@ import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>The debugger's collider reading</b> — {@link ColliderReading}, taken off a volume on a real body in a real
@@ -52,8 +51,7 @@ public final class ColliderDebugGameTest {
 
     private static final String BATCH = "collider_debug";
 
-    private ColliderDebugGameTest() {
-    }
+    private ColliderDebugGameTest() {}
 
     private static void ticks(int n, Entity... entities) {
         for (int i = 0; i < n; i++) {
@@ -106,19 +104,20 @@ public final class ColliderDebugGameTest {
     public static void aReadingNamesTheProfileAndSaysItIsOn(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
-        ColliderComponent collider = ColliderGameTest.mounted(helper, pig, c -> {
-        });
+        ColliderComponent collider = ColliderGameTest.mounted(helper, pig, c -> {});
         ticks(2, pig);
 
         ColliderDebugSnapshot read = reading(collider);
         assertEq(helper, "its profile", CollisionProfiles.HURT_BOX, read.profile());
         assertEq(helper, "its type", CollisionChannels.HURT_ID, read.objectType());
-        assertTrue(helper, "its shape and size, as placed: " + read.shape(),
+        assertTrue(
+                helper,
+                "its shape and size, as placed: " + read.shape(),
                 read.shape().startsWith("sphere, radius "));
         assertTrue(helper, "on, by its own switch", read.on() && read.switchedOn() && !read.borrowed());
         assertEq(helper, "nothing borrows it", 0, read.leases());
-        assertTrue(helper, "a hurt box reports no overlaps, so notices none",
-                !read.overlapEvents() && !read.noticing());
+        assertTrue(
+                helper, "a hurt box reports no overlaps, so notices none", !read.overlapEvents() && !read.noticing());
         assertEq(helper, "and has never begun one", -1, read.beganAgo());
         if (!CollisionWorld.isAvailable()) {
             assertEq(helper, "no backend here, and it says so", OutOfWorld.NO_BACKEND.why(), read.outOfWorld());
@@ -140,8 +139,8 @@ public final class ColliderDebugGameTest {
     public static void aBorrowedBladeIsReadAsBorrowed(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
-        ColliderComponent blade = ColliderGameTest.mounted(helper, pig,
-                c -> c.setProfile(CollisionProfiles.ATTACK_VOLUME));
+        ColliderComponent blade =
+                ColliderGameTest.mounted(helper, pig, c -> c.setProfile(CollisionProfiles.ATTACK_VOLUME));
         ticks(2, pig);
 
         ColliderDebugSnapshot off = reading(blade);
@@ -159,7 +158,10 @@ public final class ColliderDebugGameTest {
             assertTrue(helper, "and on only because it is borrowed", lit.borrowed());
             assertEq(helper, "by one lease", 1, lit.leases());
             assertTrue(helper, "its switch untouched", !lit.switchedOn() && !lit.overridden());
-            assertEq(helper, "and still on its profile — borrowing writes nothing", CollisionProfiles.ATTACK_VOLUME,
+            assertEq(
+                    helper,
+                    "and still on its profile — borrowing writes nothing",
+                    CollisionProfiles.ATTACK_VOLUME,
                     lit.profile());
             if (CollisionWorld.isAvailable()) {
                 assertTrue(helper, "in the world while it is lit: " + lit.outOfWorld(), lit.inWorld());
@@ -167,9 +169,14 @@ public final class ColliderDebugGameTest {
 
             blade.setCollisionEnabled(false);
             ColliderDebugSnapshot overruled = reading(blade);
-            assertTrue(helper, "a write during the borrow overrules it",
+            assertTrue(
+                    helper,
+                    "a write during the borrow overrules it",
                     !overruled.on() && overruled.overridden() && overruled.leases() == 1);
-            assertEq(helper, "and takes it out at once, saying why", OutOfWorld.SWITCHED_OFF.why(),
+            assertEq(
+                    helper,
+                    "and takes it out at once, saying why",
+                    OutOfWorld.SWITCHED_OFF.why(),
                     overruled.outOfWorld());
         } finally {
             lease.close();
@@ -191,13 +198,15 @@ public final class ColliderDebugGameTest {
         ESGameTestHelpers.buildFloor(helper);
         Pig carrier = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         Pig walker = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
-        ColliderComponent watcher = ColliderGameTest.mounted(helper, carrier,
-                ColliderDebugGameTest::overlapsEverything);
-        ColliderComponent carried = ColliderGameTest.mounted(helper, walker,
-                ColliderDebugGameTest::overlapsEverything);
+        ColliderComponent watcher =
+                ColliderGameTest.mounted(helper, carrier, ColliderDebugGameTest::overlapsEverything);
+        ColliderComponent carried = ColliderGameTest.mounted(helper, walker, ColliderDebugGameTest::overlapsEverything);
         String part = ColliderComponent.nameOf(carried);
         ticks(3, carrier, walker);
-        assertTrue(helper, "apart, nothing of the walker's", of(reading(watcher).overlaps(), walker).isEmpty());
+        assertTrue(
+                helper,
+                "apart, nothing of the walker's",
+                of(reading(watcher).overlaps(), walker).isEmpty());
 
         walker.moveTo(carrier.getX(), carrier.getY(), carrier.getZ() + 0.5);
         ticks(3, carrier, walker);
@@ -205,15 +214,20 @@ public final class ColliderDebugGameTest {
         assertTrue(helper, "it is noticing", inside.noticing());
         List<Other> walkers = of(inside.overlaps(), walker);
         assertTrue(helper, "the walker's body is listed: " + inside.overlaps(), lists(walkers, walker, ""));
-        assertTrue(helper, "and its volume, by the object carrying it: " + inside.overlaps(),
+        assertTrue(
+                helper,
+                "and its volume, by the object carrying it: " + inside.overlaps(),
                 lists(walkers, walker, part));
-        assertTrue(helper, "each named: " + walkers, walkers.stream().noneMatch(other -> other.entity().isEmpty()));
+        assertTrue(helper, "each named: " + walkers, walkers.stream().noneMatch(other -> other.entity()
+                .isEmpty()));
         assertTrue(helper, "and all counted: " + inside.overlapCount(), inside.overlapCount() >= walkers.size());
         assertTrue(helper, "the begin was noted: " + inside.beganAgo(), inside.beganAgo() >= 0);
 
         watcher.ignoreWhenOverlapping(walker, true);
         ColliderDebugSnapshot ignoring = reading(watcher);
-        assertTrue(helper, "ignoring the walker ends its pairs at once: " + ignoring.overlaps(),
+        assertTrue(
+                helper,
+                "ignoring the walker ends its pairs at once: " + ignoring.overlaps(),
                 of(ignoring.overlaps(), walker).isEmpty());
         assertTrue(helper, "and lists it as ignored: " + ignoring.ignored(), lists(ignoring.ignored(), walker, ""));
         assertEq(helper, "the one thing ignored", 1, ignoring.ignoredCount());
@@ -234,16 +248,22 @@ public final class ColliderDebugGameTest {
         }
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
-        ColliderComponent collider = ColliderGameTest.mounted(helper, pig, c -> {
-        });
+        ColliderComponent collider = ColliderGameTest.mounted(helper, pig, c -> {});
         ticks(2, pig);
         assertEq(helper, "in the world to begin with", "", reading(collider).outOfWorld());
 
         collider.setCollisionEnabled(false);
-        assertEq(helper, "switched off, out at once — and why", OutOfWorld.SWITCHED_OFF.why(),
+        assertEq(
+                helper,
+                "switched off, out at once — and why",
+                OutOfWorld.SWITCHED_OFF.why(),
                 reading(collider).outOfWorld());
         ticks(1, pig);
-        assertEq(helper, "and still why a tick later", OutOfWorld.SWITCHED_OFF.why(), reading(collider).outOfWorld());
+        assertEq(
+                helper,
+                "and still why a tick later",
+                OutOfWorld.SWITCHED_OFF.why(),
+                reading(collider).outOfWorld());
         collider.setCollisionEnabled(true);
         ticks(1, pig);
         assertEq(helper, "on again, in again", "", reading(collider).outOfWorld());
@@ -266,7 +286,10 @@ public final class ColliderDebugGameTest {
         Body.of(pig).setCollisionEnabled(false);
         try {
             ticks(1, pig);
-            assertEq(helper, "its body taking no part: out, and why", OutOfWorld.BODY_OFF.why(),
+            assertEq(
+                    helper,
+                    "its body taking no part: out, and why",
+                    OutOfWorld.BODY_OFF.why(),
                     reading(collider).outOfWorld());
         } finally {
             Body.of(pig).setCollisionEnabled(true);
@@ -283,13 +306,15 @@ public final class ColliderDebugGameTest {
     @PrefixGameTestTemplate(false)
     public static void aReadingSurvivesTheWire(GameTestHelper helper) {
         // ⚠️ asked, not done here: registering it in the test passed with the bootstrap line gone
-        assertTrue(helper, "the common setup registers the collider's reading",
+        assertTrue(
+                helper,
+                "the common setup registers the collider's reading",
                 ComponentReadings.byId(ColliderReading.INSTANCE.id()) == ColliderReading.INSTANCE);
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         Pig ignored = ESGameTestHelpers.pig(helper, new BlockPos(6, 2, 4));
-        ColliderComponent blade = ColliderGameTest.mounted(helper, pig,
-                c -> c.setProfile(CollisionProfiles.ATTACK_VOLUME));
+        ColliderComponent blade =
+                ColliderGameTest.mounted(helper, pig, c -> c.setProfile(CollisionProfiles.ATTACK_VOLUME));
         CollisionLease lease = blade.lease();
         try {
             blade.ignoreWhenOverlapping(ignored, true);
@@ -298,13 +323,20 @@ public final class ColliderDebugGameTest {
             assertTrue(helper, "the blade has an address", address != null);
             List<ComponentReport> read = DebugNetwork.read(helper.getLevel(), List.of(address));
             ColliderDebugSnapshot sent = read.getFirst().get(ColliderReading.INSTANCE);
-            assertTrue(helper, "the address reads the collider: " + read.getFirst().readings().keySet(),
+            assertTrue(
+                    helper,
+                    "the address reads the collider: "
+                            + read.getFirst().readings().keySet(),
                     sent != null);
-            assertTrue(helper, "with something in its lists to carry", sent.leases() == 1
-                    && sent.ignored().size() == 1 && sent.ignored().getFirst().entityId() == ignored.getId());
+            assertTrue(
+                    helper,
+                    "with something in its lists to carry",
+                    sent.leases() == 1
+                            && sent.ignored().size() == 1
+                            && sent.ignored().getFirst().entityId() == ignored.getId());
 
-            RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),
-                    helper.getLevel().registryAccess());
+            RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(
+                    Unpooled.buffer(), helper.getLevel().registryAccess());
             ComponentReport.STREAM_CODEC.encode(buffer, read.getFirst());
             ComponentReport back = ComponentReport.STREAM_CODEC.decode(buffer);
             assertEq(helper, "the whole reading came back", sent, back.get(ColliderReading.INSTANCE));

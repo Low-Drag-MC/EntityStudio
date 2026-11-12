@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
@@ -19,9 +22,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * <b>The vanilla that measures from a body's feet or its eyes the world's way up, turned</b> (doc 43):
  * where its eyes are under water, which way what it shoots goes and where it leaves from, what it can
@@ -33,8 +33,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class TurnedBodyVanillaGameTest {
 
-    private TurnedBodyVanillaGameTest() {
-    }
+    private TurnedBodyVanillaGameTest() {}
 
     /** A pig pulled up to a ceiling whose underside is y = 7 over x 3..5, z 3..5, and standing on it. */
     private static Pig onTheCeiling(GameTestHelper helper) {
@@ -50,8 +49,12 @@ public final class TurnedBodyVanillaGameTest {
             ESGameTestHelpers.tick(pig);
         }
         assertEq(helper, "standing on the ceiling", MovementModes.WALKING, mover.state().modeId);
-        assertEq(helper, "feet on its underside", (double) helper.absolutePos(new BlockPos(0, 7, 0)).getY(),
-                pig.getY(), 1e-4);
+        assertEq(
+                helper,
+                "feet on its underside",
+                (double) helper.absolutePos(new BlockPos(0, 7, 0)).getY(),
+                pig.getY(),
+                1e-4);
         return pig;
     }
 
@@ -68,7 +71,7 @@ public final class TurnedBodyVanillaGameTest {
     public static void aBodyOnACeilingHasItsEyesInTheWaterAtThem(GameTestHelper helper) {
         Pig pig = onTheCeiling(helper);
         BlockPos head = new BlockPos(4, 6, 4);
-        for (BlockPos side : new BlockPos[]{head.below(), head.east(), head.west(), head.north(), head.south()}) {
+        for (BlockPos side : new BlockPos[] {head.below(), head.east(), head.west(), head.north(), head.south()}) {
             helper.setBlock(side, Blocks.STONE);
         }
         helper.setBlock(head, Blocks.WATER);
@@ -108,8 +111,8 @@ public final class TurnedBodyVanillaGameTest {
                 helper.setBlock(new BlockPos(0, y, z), Blocks.STONE);
             }
         }
-        var body = helper.spawn(com.lowdragmc.entitystudio.runtime.entity.ESEntities.STUDIO_ENTITY.get(),
-                new BlockPos(3, 4, 3));
+        var body = helper.spawn(
+                com.lowdragmc.entitystudio.runtime.entity.ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 4, 3));
         MovementComponent mover = MoverPrefabs.give(body);
         mover.setGravityOverride(true, new Vector3f(-MoveEnv.VANILLA_GRAVITY, 0f, 0f));
         for (int i = 0; i < 40; i++) {
@@ -118,11 +121,13 @@ public final class TurnedBodyVanillaGameTest {
         assertEq(helper, "standing on the wall", MovementModes.WALKING, mover.state().modeId);
         BlockPos head = BlockPos.containing(body.getEyePosition());
         BlockPos feet = body.blockPosition();
-        assertTrue(helper, "the eyes are a block out from the feet: " + helper.relativePos(head),
+        assertTrue(
+                helper,
+                "the eyes are a block out from the feet: " + helper.relativePos(head),
                 head.equals(feet.east()));
 
         // water flows sideways and down, never up — so nothing over the head, where the body is
-        for (BlockPos side : new BlockPos[]{head.below(), head.east(), head.north(), head.south(), feet.below()}) {
+        for (BlockPos side : new BlockPos[] {head.below(), head.east(), head.north(), head.south(), feet.below()}) {
             helper.getLevel().setBlockAndUpdate(side, Blocks.STONE.defaultBlockState());
         }
         helper.getLevel().setBlockAndUpdate(feet, Blocks.OAK_SIGN.defaultBlockState());
@@ -130,7 +135,10 @@ public final class TurnedBodyVanillaGameTest {
         int placed = body.tickCount;
         helper.succeedWhen(() -> {
             tickedSince(body, placed);
-            assertTrue(helper, "the block at its feet is still dry", helper.getLevel().getFluidState(feet).isEmpty());
+            assertTrue(
+                    helper,
+                    "the block at its feet is still dry",
+                    helper.getLevel().getFluidState(feet).isEmpty());
             assertTrue(helper, "and its eyes are in the water", body.isEyeInFluid(FluidTags.WATER));
             helper.getLevel().setBlockAndUpdate(head, Blocks.AIR.defaultBlockState());
         });
@@ -162,16 +170,22 @@ public final class TurnedBodyVanillaGameTest {
         Vec3 look = pig.getLookAngle();
 
         Snowball snowball = new Snowball(helper.getLevel(), pig);
-        assertEq(helper, "the snowball leaves from the eyes, a tenth down the body's down",
-                eye.x - 0.1, snowball.getX(), 1e-6);
+        assertEq(
+                helper,
+                "the snowball leaves from the eyes, a tenth down the body's down",
+                eye.x - 0.1,
+                snowball.getX(),
+                1e-6);
         assertEq(helper, "on the level of the eyes", eye.y, snowball.getY(), 1e-6);
         // moving along the wall and pushing off it: what a body on the ground lends a shot is its
         // motion across its up, and none of it along — vanilla's rule, about the body's up
         pig.setDeltaMovement(0.5, 0.0, 0.2);
         snowball.shootFromRotation(pig, pig.getXRot(), pig.getYRot(), 0f, 1.5f, 0f);
         Vec3 expected = look.scale(1.5).add(0.0, 0.0, 0.2);
-        assertTrue(helper, "and goes where the pig looks, carried along the wall: "
-                        + snowball.getDeltaMovement() + " against " + expected,
+        assertTrue(
+                helper,
+                "and goes where the pig looks, carried along the wall: " + snowball.getDeltaMovement() + " against "
+                        + expected,
                 snowball.getDeltaMovement().distanceTo(expected) < 1e-3);
 
         Arrow arrow = new Arrow(helper.getLevel(), pig, new ItemStack(Items.ARROW), null);
@@ -214,7 +228,9 @@ public final class TurnedBodyVanillaGameTest {
             assertEq(helper, "on the level of the eyes", eye.y, item.getY(), 1e-6);
             // vanilla's throw: 0.3 along the look, a tenth either way up and a pinch of noise
             double along = item.getDeltaMovement().dot(look);
-            assertTrue(helper, "thrown the way it looks: " + along + " of " + item.getDeltaMovement(),
+            assertTrue(
+                    helper,
+                    "thrown the way it looks: " + along + " of " + item.getDeltaMovement(),
                     along > 0.25 && along < 0.4);
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(player);
@@ -252,11 +268,15 @@ public final class TurnedBodyVanillaGameTest {
         assertTrue(helper, "seated up the mount's up, out from the wall: " + seat, seat.x > 0.5);
         assertEq(helper, "and not up the world", 0.0, seat.y, 1e-6);
         assertEq(helper, "nor along the wall", 0.0, seat.z, 1e-6);
-        assertTrue(helper, "in the mount's frame",
+        assertTrue(
+                helper,
+                "in the mount's frame",
                 com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(rider).esBodyFrame() == mover);
         Vec3 eyes = rider.getEyePosition().subtract(rider.position());
-        assertTrue(helper, "its eyes up the mount's up too, its own eye height out: " + eyes + " for "
-                + rider.getEyeHeight(), Math.abs(eyes.x - rider.getEyeHeight()) < 0.01 && Math.abs(eyes.y) < 0.01);
+        assertTrue(
+                helper,
+                "its eyes up the mount's up too, its own eye height out: " + eyes + " for " + rider.getEyeHeight(),
+                Math.abs(eyes.x - rider.getEyeHeight()) < 0.01 && Math.abs(eyes.y) < 0.01);
         helper.succeed();
     }
 

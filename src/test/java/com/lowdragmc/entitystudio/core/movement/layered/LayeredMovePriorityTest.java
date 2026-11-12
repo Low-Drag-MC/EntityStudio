@@ -1,14 +1,14 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * <b>Which of two moves that both want to <i>be</i> the answer gets to be it.</b>
@@ -31,13 +31,14 @@ class LayeredMovePriorityTest {
     private MoveMixMode generate(LayeredMoveGroup group) {
         input.dt = 0.05f;
         out.reset();
-        return group.generate(state, input, env, settings,
-                new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out) ? out.mixMode : null;
+        return group.generate(
+                        state, input, env, settings, new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out)
+                ? out.mixMode
+                : null;
     }
 
     private static LayeredMove override(float speed, int priority) {
-        LayeredMove move = LinearVelocityMove.push(new Vector3f(0f, 0f, speed), 10f,
-                MoveMixMode.OVERRIDE_VELOCITY);
+        LayeredMove move = LinearVelocityMove.push(new Vector3f(0f, 0f, speed), 10f, MoveMixMode.OVERRIDE_VELOCITY);
         move.priority = priority;
         return move;
     }
@@ -45,7 +46,7 @@ class LayeredMovePriorityTest {
     /** The plain case: a stronger move wins, whichever order the two were queued in. */
     @Test
     void higherPriorityWinsBetweenTwoOverrides() {
-        for (boolean strongFirst : new boolean[]{true, false}) {
+        for (boolean strongFirst : new boolean[] {true, false}) {
             LayeredMove strong = override(9f, 5);
             LayeredMove weak = override(3f, 1);
             LayeredMoveGroup group = new LayeredMoveGroup();
@@ -69,7 +70,7 @@ class LayeredMovePriorityTest {
      */
     @Test
     void atEqualPriorityTheOlderOverrideWins() {
-        for (boolean oldFirst : new boolean[]{true, false}) {
+        for (boolean oldFirst : new boolean[] {true, false}) {
             LayeredMove older = override(9f, 0);
             LayeredMove newer = override(3f, 0);
             // one tick of head start, which is what "already running" means to the group
@@ -80,7 +81,10 @@ class LayeredMovePriorityTest {
             group.add(oldFirst ? newer : older);
 
             generate(group);
-            assertEquals(9f, out.velocity.z, 1e-6f,
+            assertEquals(
+                    9f,
+                    out.velocity.z,
+                    1e-6f,
                     "the one that has been running longer wins, old queued first = " + oldFirst);
         }
     }
@@ -94,9 +98,8 @@ class LayeredMovePriorityTest {
      */
     @Test
     void priorityDoesNotRescueAnAdditiveFromAnOverride() {
-        for (boolean additiveFirst : new boolean[]{true, false}) {
-            LayeredMove shout = LinearVelocityMove.push(new Vector3f(0f, 0f, 100f), 10f,
-                    MoveMixMode.ADDITIVE_VELOCITY);
+        for (boolean additiveFirst : new boolean[] {true, false}) {
+            LayeredMove shout = LinearVelocityMove.push(new Vector3f(0f, 0f, 100f), 10f, MoveMixMode.ADDITIVE_VELOCITY);
             shout.priority = 200;
             LayeredMove quiet = override(4f, 0);
 
@@ -105,8 +108,7 @@ class LayeredMovePriorityTest {
             group.add(additiveFirst ? quiet : shout);
 
             assertEquals(MoveMixMode.OVERRIDE_VELOCITY, generate(group));
-            assertEquals(4f, out.velocity.z, 1e-6f,
-                    "additive queued first = " + additiveFirst);
+            assertEquals(4f, out.velocity.z, 1e-6f, "additive queued first = " + additiveFirst);
         }
     }
 
@@ -121,8 +123,7 @@ class LayeredMovePriorityTest {
     void aLosingOverrideLeavesNoTrace() {
         LayeredMoveGroup group = new LayeredMoveGroup();
         LayeredMove strong = override(9f, 5);
-        LayeredMove weak = LinearVelocityMove.push(new Vector3f(7f, 0f, 3f), 10f,
-                MoveMixMode.OVERRIDE_VELOCITY);
+        LayeredMove weak = LinearVelocityMove.push(new Vector3f(7f, 0f, 3f), 10f, MoveMixMode.OVERRIDE_VELOCITY);
         weak.priority = 1;
         group.add(weak);
         group.add(strong);
@@ -144,10 +145,9 @@ class LayeredMovePriorityTest {
         int[][] orders = {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
         for (int[] order : orders) {
             LayeredMove[] moves = {
-                    override(9f, 5),
-                    override(3f, 1),
-                    LinearVelocityMove.push(new Vector3f(0f, 0f, 50f), 10f,
-                            MoveMixMode.ADDITIVE_VELOCITY),
+                override(9f, 5),
+                override(3f, 1),
+                LinearVelocityMove.push(new Vector3f(0f, 0f, 50f), 10f, MoveMixMode.ADDITIVE_VELOCITY),
             };
             LayeredMoveGroup group = new LayeredMoveGroup();
             for (int index : order) {
@@ -155,8 +155,7 @@ class LayeredMovePriorityTest {
             }
 
             generate(group);
-            assertEquals(9f, out.velocity.z, 1e-6f,
-                    "order " + java.util.Arrays.toString(order));
+            assertEquals(9f, out.velocity.z, 1e-6f, "order " + java.util.Arrays.toString(order));
         }
     }
 

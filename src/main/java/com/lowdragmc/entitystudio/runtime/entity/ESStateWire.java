@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-
 import java.util.List;
 
 /**
@@ -64,11 +63,9 @@ public final class ESStateWire {
      * that no field writer may call back into {@link #write} — nothing does, and a custom field that
      * needed to would have to bring its own buffer.
      */
-    private static final ThreadLocal<ESStateBytes> BODY =
-            ThreadLocal.withInitial(() -> new ESStateBytes(32));
+    private static final ThreadLocal<ESStateBytes> BODY = ThreadLocal.withInitial(() -> new ESStateBytes(32));
 
-    private ESStateWire() {
-    }
+    private ESStateWire() {}
 
     /**
      * Writes every slot whose mask is non-zero.
@@ -140,8 +137,7 @@ public final class ESStateWire {
             int slotIndex = in.varInt();
             int length = in.varInt();
             int end = in.readerIndex() + length;
-            ESComponent component = slotIndex >= 0 && slotIndex < slots.size()
-                    ? slots.get(slotIndex) : null;
+            ESComponent component = slotIndex >= 0 && slotIndex < slots.size() ? slots.get(slotIndex) : null;
             if (component == null) {
                 complete = false;
             } else {
@@ -187,9 +183,13 @@ public final class ESStateWire {
                 // the writer described a different shape. Decoding anyway would put one field's
                 // bytes into another's, which is the one failure this format can still have and the
                 // one it must never have silently
-                EntityStudio.LOGGER.error("[es] slot {} ({}) was written with {} fields whose shape "
+                EntityStudio.LOGGER.error(
+                        "[es] slot {} ({}) was written with {} fields whose shape "
                                 + "this build does not share — skipping it rather than decoding it "
-                                + "into the wrong fields", slotIndex, component.type(), fieldCount);
+                                + "into the wrong fields",
+                        slotIndex,
+                        component.type(),
+                        fieldCount);
                 return false;
             }
         }

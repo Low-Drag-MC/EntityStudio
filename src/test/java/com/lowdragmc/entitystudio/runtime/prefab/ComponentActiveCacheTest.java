@@ -1,16 +1,15 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
-import net.minecraft.nbt.CompoundTag;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>{@link ESComponent#isActive()} is remembered, not worked out — so it is checked against the
@@ -58,8 +57,7 @@ class ComponentActiveCacheTest {
         }
 
         @Override
-        public void deserialize(CompoundTag tag) {
-        }
+        public void deserialize(CompoundTag tag) {}
     }
 
     /**
@@ -70,8 +68,7 @@ class ComponentActiveCacheTest {
     private static void assertAgrees(ESObject root, String after) {
         List<String> wrong = new ArrayList<>();
         collect(root, after, wrong);
-        assertTrue(wrong.isEmpty(), "the remembered answer disagrees with the walk:\n"
-                + String.join("\n", wrong));
+        assertTrue(wrong.isEmpty(), "the remembered answer disagrees with the walk:\n" + String.join("\n", wrong));
     }
 
     private static void collect(ESObject object, String after, List<String> wrong) {
@@ -279,7 +276,6 @@ class ComponentActiveCacheTest {
         assertAgrees(root, "after a component was removed");
         assertFalse(probes.getFirst().isActive());
         assertFalse(probes.getFirst().isActiveByWalk(), "it has no owner at all now");
-        assertEquals(2, probes.stream().filter(ESComponent::isActive).count(),
-                "and the other two are untouched");
+        assertEquals(2, probes.stream().filter(ESComponent::isActive).count(), "and the other two are untouched");
     }
 }

@@ -14,11 +14,10 @@ import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceImportContext;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import java.io.File;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-
-import java.io.File;
 
 /**
  * Project container for {@link Skeleton} assets.
@@ -50,7 +49,7 @@ public class SkeletonResource extends Resource<Skeleton> {
         if (tag instanceof CompoundTag compound) {
             return SkeletonCodec.read(compound);
         }
-        return new Skeleton(new Joint[]{new Joint("Root", -1)}, new LocalPose(1));
+        return new Skeleton(new Joint[] {new Joint("Root", -1)}, new LocalPose(1));
     }
 
     @Override

@@ -1,14 +1,14 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The mover's blackboard</b> — Unreal's {@code UMoverBlackboard}, and the two things its shipped
@@ -58,15 +58,16 @@ class BlackboardTest {
         assertSame(first, board.getOrAdd("f", FloorCheckResult.class, FloorCheckResult::new));
 
         board.invalidate("f");
-        assertFalse(first == board.getOrAdd("f", FloorCheckResult.class, FloorCheckResult::new),
+        assertFalse(
+                first == board.getOrAdd("f", FloorCheckResult.class, FloorCheckResult::new),
                 "and a new one once it was");
     }
 
     // ---- the floor: who writes it, who forgets it ----
 
     private static void step(MoveState state, MoveInput input, MoveEnv env, MoveExecutor world) {
-        MoveSolver.step(state, input, env, SharedSettings.defaults(), Worlds.characterTable(), world,
-                new MoveSolver.Scratch());
+        MoveSolver.step(
+                state, input, env, SharedSettings.defaults(), Worlds.characterTable(), world, new MoveSolver.Scratch());
     }
 
     private static MoveInput tick() {
@@ -134,8 +135,9 @@ class BlackboardTest {
     void fallingForgetsTheFloorAndLandingFindsOne() {
         MoveState state = Worlds.in(MovementModes.FALLING);
         MoveEnv env = new MoveEnv();
-        env.blackboard.getOrAdd(CommonBlackboard.LAST_FLOOR_RESULT, FloorCheckResult.class,
-                FloorCheckResult::new).standingOn(new Vector3f(0f, 1f, 0f), 0, 0, 0);
+        env.blackboard
+                .getOrAdd(CommonBlackboard.LAST_FLOOR_RESULT, FloorCheckResult.class, FloorCheckResult::new)
+                .standingOn(new Vector3f(0f, 1f, 0f), 0, 0, 0);
 
         step(state, tick(), env, Worlds.NOWHERE);
         assertNull(floorOn(env), "falling, so no floor");
@@ -147,8 +149,9 @@ class BlackboardTest {
     /** And every other mode off the ground forgets it: flying as Unreal's does, and the rest alike. */
     @Test
     void theModesOffTheGroundForgetTheFloor() {
-        for (String mode : new String[]{MovementModes.FLYING, MovementModes.SWIMMING,
-                MovementModes.CLIMBING, MovementModes.GLIDING}) {
+        for (String mode : new String[] {
+            MovementModes.FLYING, MovementModes.SWIMMING, MovementModes.CLIMBING, MovementModes.GLIDING
+        }) {
             MoveState state = Worlds.in(mode);
             state.block(CharacterMoveBlock.TYPE).flying = true;
             MoveEnv env = new MoveEnv();
@@ -156,11 +159,17 @@ class BlackboardTest {
             env.fluidHeight = 1.5f;
             env.climbable = true;
             env.gliding = true;
-            env.blackboard.getOrAdd(CommonBlackboard.LAST_FLOOR_RESULT, FloorCheckResult.class,
-                    FloorCheckResult::new).standingOn(new Vector3f(0f, 1f, 0f), 0, 0, 0);
+            env.blackboard
+                    .getOrAdd(CommonBlackboard.LAST_FLOOR_RESULT, FloorCheckResult.class, FloorCheckResult::new)
+                    .standingOn(new Vector3f(0f, 1f, 0f), 0, 0, 0);
 
-            MoveSolver.step(state, tick(), env, SharedSettings.defaults(),
-                    new ModeTable().put(Worlds.characterTable().get(mode)), Worlds.NOWHERE,
+            MoveSolver.step(
+                    state,
+                    tick(),
+                    env,
+                    SharedSettings.defaults(),
+                    new ModeTable().put(Worlds.characterTable().get(mode)),
+                    Worlds.NOWHERE,
                     new MoveSolver.Scratch());
 
             assertNull(floorOn(env), mode + " forgot it");
@@ -184,8 +193,8 @@ class BlackboardTest {
         step(state, input, env, Worlds.FLOOR);
         env.rollbackBlackboard.endSimulationFrame();
 
-        ModeChangeRecord record = env.rollbackBlackboard.tryGet(
-                CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
+        ModeChangeRecord record =
+                env.rollbackBlackboard.tryGet(CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
         assertNotNull(record);
         assertEquals(MovementModes.SWIMMING, record.mode());
         assertEquals(MovementModes.WALKING, record.previousMode());
@@ -214,8 +223,7 @@ class BlackboardTest {
         input.tick = 17;
 
         env.rollbackBlackboard.beginSimulationFrame(17);
-        MoveSolver.step(state, input, env, SharedSettings.defaults(), table, Worlds.FLOOR,
-                new MoveSolver.Scratch());
+        MoveSolver.step(state, input, env, SharedSettings.defaults(), table, Worlds.FLOOR, new MoveSolver.Scratch());
         env.rollbackBlackboard.endSimulationFrame();
 
         assertEquals(new ModeChangeRecord(MovementModes.SWIMMING, MovementModes.WALKING, 17), seen[0]);
@@ -237,11 +245,20 @@ class BlackboardTest {
         FloorCheckResult live = floorOn(env);
         assertNotNull(live);
 
-        MovePredictor.predict(state, tick(), env, SharedSettings.defaults(),
-                Worlds.characterTable(), DT, 10, new MovePredictor.Scratch(), new MoveTrajectory(16));
+        MovePredictor.predict(
+                state,
+                tick(),
+                env,
+                SharedSettings.defaults(),
+                Worlds.characterTable(),
+                DT,
+                10,
+                new MovePredictor.Scratch(),
+                new MoveTrajectory(16));
 
         assertSame(live, floorOn(env), "still there, untouched");
-        assertNull(env.rollbackBlackboard.tryGet(CommonBlackboard.LAST_MODE_CHANGE_RECORD,
-                ModeChangeRecord.class), "and the predicted fall changed no mode on it");
+        assertNull(
+                env.rollbackBlackboard.tryGet(CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class),
+                "and the predicted fall changed no mode on it");
     }
 }

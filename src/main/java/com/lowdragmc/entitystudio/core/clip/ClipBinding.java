@@ -3,12 +3,11 @@ package com.lowdragmc.entitystudio.core.clip;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.ArrayList;
+import java.util.List;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * The clip-to-skeleton binding product: track index → joint index of a concrete skeleton.
@@ -22,6 +21,7 @@ public final class ClipBinding {
     private final Matrix4f rootBasisInverse;
     /** The rotation half of {@link #rootBasis}, which is the frame the importer split the heading in. */
     private final Quaternionf rootBasisRotation;
+
     private final List<String> unresolved;
 
     private ClipBinding(int[] trackToJoint, int rootJoint, Matrix4f rootBasis, List<String> unresolved) {
@@ -96,8 +96,8 @@ public final class ClipBinding {
         if (rootJoint < 0 || rise == 0f) {
             return;
         }
-        Vector3f model = rootToModel(new Vector3f(pose.tx(rootJoint), pose.ty(rootJoint), pose.tz(rootJoint)),
-                new Vector3f());
+        Vector3f model =
+                rootToModel(new Vector3f(pose.tx(rootJoint), pose.ty(rootJoint), pose.tz(rootJoint)), new Vector3f());
         model.y += rise;
         rootToLocal(model, model);
         pose.setTranslation(rootJoint, model.x, model.y, model.z);
@@ -115,8 +115,8 @@ public final class ClipBinding {
         if (rootJoint < 0) {
             return;
         }
-        Vector3f model = rootToModel(new Vector3f(pose.tx(rootJoint), pose.ty(rootJoint), pose.tz(rootJoint)),
-                new Vector3f());
+        Vector3f model =
+                rootToModel(new Vector3f(pose.tx(rootJoint), pose.ty(rootJoint), pose.tz(rootJoint)), new Vector3f());
         model.y = motion.startHeight();
         rootToLocal(model, model);
         pose.setTranslation(rootJoint, model.x, model.y, model.z);

@@ -15,6 +15,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -22,9 +24,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>Combat's script library</b> — Unreal's damage functions ({@code UGameplayStatics}' "Game|Damage"), and what a
@@ -38,8 +37,7 @@ import java.util.List;
 @ScriptClass(category = "es_combat")
 public final class CombatLibrary {
 
-    private CombatLibrary() {
-    }
+    private CombatLibrary() {}
 
     // ---- the hit this run answers: On Hit, On Take Hit ----
 
@@ -55,10 +53,12 @@ public final class CombatLibrary {
      * @param defaultIfNotFound what it answers when the attack carries no such row
      */
     @ScriptCallable(pure = true, keywords = "set by caller")
-    public static float getHitSetByCallerMagnitude(ScriptContext context, GameplayTag dataTag, float defaultIfNotFound) {
+    public static float getHitSetByCallerMagnitude(
+            ScriptContext context, GameplayTag dataTag, float defaultIfNotFound) {
         Hit hit = context.extra(Hit.class);
         return hit != null && hit.actions().hasSetByCaller(dataTag)
-                ? hit.actions().setByCallerMagnitude(dataTag, defaultIfNotFound) : defaultIfNotFound;
+                ? hit.actions().setByCallerMagnitude(dataTag, defaultIfNotFound)
+                : defaultIfNotFound;
     }
 
     /**
@@ -120,10 +120,16 @@ public final class CombatLibrary {
      *         target, or a teammate, as Unreal's return value
      */
     @ScriptCallable(keywords = {"hurt", "attack", "health"})
-    public static float applyDamage(ScriptContext context, @Nullable Entity damagedActor,
-                                    @ScriptPin(defaultValue = "1") float baseDamage, @Nullable Entity eventInstigator,
-                                    @Nullable Entity damageCauser, String damageType, float knockback,
-                                    boolean bypassCooldown, boolean hitAllies) {
+    public static float applyDamage(
+            ScriptContext context,
+            @Nullable Entity damagedActor,
+            @ScriptPin(defaultValue = "1") float baseDamage,
+            @Nullable Entity eventInstigator,
+            @Nullable Entity damageCauser,
+            String damageType,
+            float knockback,
+            boolean bypassCooldown,
+            boolean hitAllies) {
         Hit hit = context.extra(Hit.class);
         Entity self = context.hostEntity();
         // answering a hit this body TOOK: the other side is the one who swung, and the blame is ours
@@ -143,8 +149,10 @@ public final class CombatLibrary {
             if (!AbilityActivation.isClientRun(context)) {
                 // ⚠️ said once, not swallowed: a graph that looks like it deals damage and does not is the hardest kind
                 // of nothing to debug
-                WarnOnce.warn("apply-damage-client", "[es] Apply Damage ran on a client and did nothing: health is "
-                        + "the server's. Gate the graph on Has Authority, or on the hit's own authority pin.");
+                WarnOnce.warn(
+                        "apply-damage-client",
+                        "[es] Apply Damage ran on a client and did nothing: health is "
+                                + "the server's. Gate the graph on Has Authority, or on the hit's own authority pin.");
             }
             return 0f;
         }
@@ -178,22 +186,30 @@ public final class CombatLibrary {
      * @return what got through
      */
     @ScriptCallable(keywords = {"hurt", "headshot"})
-    public static float applyPointDamage(ScriptContext context, @Nullable Entity damagedActor,
-                                         @ScriptPin(defaultValue = "1") float baseDamage,
-                                         @Nullable Vector3f hitFromDirection, @Nullable HitResult hitInfo,
-                                         @Nullable Entity eventInstigator, @Nullable Entity damageCauser,
-                                         String damageType, boolean hitAllies) {
+    public static float applyPointDamage(
+            ScriptContext context,
+            @Nullable Entity damagedActor,
+            @ScriptPin(defaultValue = "1") float baseDamage,
+            @Nullable Vector3f hitFromDirection,
+            @Nullable HitResult hitInfo,
+            @Nullable Entity eventInstigator,
+            @Nullable Entity damageCauser,
+            String damageType,
+            boolean hitAllies) {
         Entity victim = damagedActor != null ? damagedActor : hitInfo == null ? null : hitInfo.entity();
         if (victim == null || AbilityActivation.isClientRun(context)) {
-            return 0f;   // nobody, or an ability's client run: its server run deals it
+            return 0f; // nobody, or an ability's client run: its server run deals it
         }
         if (hitInfo == null) {
-            ESRpc.warnOnce("apply-point-damage-no-hit", "Apply Point Damage ran with no Hit Info and dealt nothing — "
-                    + "wire a trace's hit, or use Apply Damage");
+            ESRpc.warnOnce(
+                    "apply-point-damage-no-hit",
+                    "Apply Point Damage ran with no Hit Info and dealt nothing — "
+                            + "wire a trace's hit, or use Apply Damage");
             return 0f;
         }
         Entity blame = eventInstigator != null ? eventInstigator : context.hostEntity();
-        Vec3 from = hitFromDirection == null || hitFromDirection.lengthSquared() == 0f ? null
+        Vec3 from = hitFromDirection == null || hitFromDirection.lengthSquared() == 0f
+                ? null
                 : new Vec3(hitFromDirection.x, hitFromDirection.y, hitFromDirection.z).normalize();
         return EsDamage.applyPoint(victim, baseDamage, from, hitInfo, blame, damageCauser, damageType, hitAllies);
     }
@@ -223,24 +239,37 @@ public final class CombatLibrary {
      * @return the bodies it reached — Unreal answers only whether there were any
      */
     @ScriptCallable(keywords = {"explosion", "blast", "area"})
-    public static List<Entity> applyRadialDamage(ScriptContext context, @ScriptPin(defaultValue = "5") float baseDamage,
-                                                 @Nullable Vector3f origin, @ScriptPin(defaultValue = "4") float damageRadius,
-                                                 String damageType, @Nullable List<Entity> ignoreActors,
-                                                 @ScriptPin(defaultToSelf = true) @Nullable Entity damageCauser,
-                                                 @ScriptPin(defaultToSelf = true) @Nullable Entity instigatedBy,
-                                                 boolean doFullDamage,
-                                                 @ScriptPin(kind = "collision_channel",
-                                                         defaultValue = CollisionChannels.VISIBILITY_ID)
-                                                 String damagePreventionChannel, boolean hitAllies) {
+    public static List<Entity> applyRadialDamage(
+            ScriptContext context,
+            @ScriptPin(defaultValue = "5") float baseDamage,
+            @Nullable Vector3f origin,
+            @ScriptPin(defaultValue = "4") float damageRadius,
+            String damageType,
+            @Nullable List<Entity> ignoreActors,
+            @ScriptPin(defaultToSelf = true) @Nullable Entity damageCauser,
+            @ScriptPin(defaultToSelf = true) @Nullable Entity instigatedBy,
+            boolean doFullDamage,
+            @ScriptPin(kind = "collision_channel", defaultValue = CollisionChannels.VISIBILITY_ID)
+                    String damagePreventionChannel,
+            boolean hitAllies) {
         Vec3 at = epicentre(context, origin);
         Level level = damageCauser != null ? damageCauser.level() : context.level();
         // an ability's client run leaves it to its server run, without the "on a client" warning
         if (at == null || level == null || AbilityActivation.isClientRun(context)) {
             return List.of();
         }
-        return EsDamage.applyRadial(level, baseDamage, at, damageRadius, damageType,
-                ignoreActors == null ? List.of() : ignoreActors, damageCauser, instigatedBy, doFullDamage,
-                damagePreventionChannel, hitAllies);
+        return EsDamage.applyRadial(
+                level,
+                baseDamage,
+                at,
+                damageRadius,
+                damageType,
+                ignoreActors == null ? List.of() : ignoreActors,
+                damageCauser,
+                instigatedBy,
+                doFullDamage,
+                damagePreventionChannel,
+                hitAllies);
     }
 
     /**
@@ -264,26 +293,40 @@ public final class CombatLibrary {
      * @return the bodies it reached
      */
     @ScriptCallable(keywords = {"explosion", "blast", "area"})
-    public static List<Entity> applyRadialDamageWithFalloff(ScriptContext context,
-                                                            @ScriptPin(defaultValue = "5") float baseDamage,
-                                                            float minimumDamage, @Nullable Vector3f origin,
-                                                            @ScriptPin(defaultValue = "1") float damageInnerRadius,
-                                                            @ScriptPin(defaultValue = "4") float damageOuterRadius,
-                                                            @ScriptPin(defaultValue = "1") float damageFalloff,
-                                                            String damageType, @Nullable List<Entity> ignoreActors,
-                                                            @ScriptPin(defaultToSelf = true) @Nullable Entity damageCauser,
-                                                            @ScriptPin(defaultToSelf = true) @Nullable Entity instigatedBy,
-                                                            @ScriptPin(kind = "collision_channel",
-                                                                    defaultValue = CollisionChannels.VISIBILITY_ID)
-                                                            String damagePreventionChannel, boolean hitAllies) {
+    public static List<Entity> applyRadialDamageWithFalloff(
+            ScriptContext context,
+            @ScriptPin(defaultValue = "5") float baseDamage,
+            float minimumDamage,
+            @Nullable Vector3f origin,
+            @ScriptPin(defaultValue = "1") float damageInnerRadius,
+            @ScriptPin(defaultValue = "4") float damageOuterRadius,
+            @ScriptPin(defaultValue = "1") float damageFalloff,
+            String damageType,
+            @Nullable List<Entity> ignoreActors,
+            @ScriptPin(defaultToSelf = true) @Nullable Entity damageCauser,
+            @ScriptPin(defaultToSelf = true) @Nullable Entity instigatedBy,
+            @ScriptPin(kind = "collision_channel", defaultValue = CollisionChannels.VISIBILITY_ID)
+                    String damagePreventionChannel,
+            boolean hitAllies) {
         Vec3 at = epicentre(context, origin);
         Level level = damageCauser != null ? damageCauser.level() : context.level();
         if (at == null || level == null || AbilityActivation.isClientRun(context)) {
             return List.of();
         }
-        return EsDamage.applyRadialWithFalloff(level, baseDamage, minimumDamage, at, damageInnerRadius,
-                damageOuterRadius, damageFalloff, damageType, ignoreActors == null ? List.of() : ignoreActors,
-                damageCauser, instigatedBy, damagePreventionChannel, hitAllies);
+        return EsDamage.applyRadialWithFalloff(
+                level,
+                baseDamage,
+                minimumDamage,
+                at,
+                damageInnerRadius,
+                damageOuterRadius,
+                damageFalloff,
+                damageType,
+                ignoreActors == null ? List.of() : ignoreActors,
+                damageCauser,
+                instigatedBy,
+                damagePreventionChannel,
+                hitAllies);
     }
 
     /**
@@ -336,20 +379,45 @@ public final class CombatLibrary {
      * @return the hits, in the order met — Get Actors From Hits for who, its length for how many
      */
     @ScriptCallable(keywords = {"hitbox", "area", "stomp"})
-    public static List<HitResult> attackOverlap(ScriptContext context, @Nullable ColliderComponent collider,
-                                                @ScriptPin(kind = "collision_object_type",
-                                                        defaultValue = CollisionChannels.ATTACK_ID) String sourceChannel,
-                                                String window, int maxHits, boolean hitSelf, boolean hitOwnMount,
-                                                boolean hitAllies,
-                                                @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
-                                                @ScriptPin(defaultValue = "true") boolean lineOfSight,
-                                                @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String effect,
-                                                GameplayTag setByCaller, float setByCallerMagnitude,
-                                                @Nullable GameplayTagContainer attackTags, GameplayTag eventToInstigator,
-                                                GameplayTag eventToTarget, boolean whenBlocked) {
-        return attack(context, "Attack Overlap", null, null, collider, sourceChannel, window, maxHits, hitSelf,
-                hitOwnMount, hitAllies, onlyObjectTypes, lineOfSight, effect, setByCaller, setByCallerMagnitude,
-                attackTags, eventToInstigator, eventToTarget, whenBlocked);
+    public static List<HitResult> attackOverlap(
+            ScriptContext context,
+            @Nullable ColliderComponent collider,
+            @ScriptPin(kind = "collision_object_type", defaultValue = CollisionChannels.ATTACK_ID) String sourceChannel,
+            String window,
+            int maxHits,
+            boolean hitSelf,
+            boolean hitOwnMount,
+            boolean hitAllies,
+            @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
+            @ScriptPin(defaultValue = "true") boolean lineOfSight,
+            @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String effect,
+            GameplayTag setByCaller,
+            float setByCallerMagnitude,
+            @Nullable GameplayTagContainer attackTags,
+            GameplayTag eventToInstigator,
+            GameplayTag eventToTarget,
+            boolean whenBlocked) {
+        return attack(
+                context,
+                "Attack Overlap",
+                null,
+                null,
+                collider,
+                sourceChannel,
+                window,
+                maxHits,
+                hitSelf,
+                hitOwnMount,
+                hitAllies,
+                onlyObjectTypes,
+                lineOfSight,
+                effect,
+                setByCaller,
+                setByCallerMagnitude,
+                attackTags,
+                eventToInstigator,
+                eventToTarget,
+                whenBlocked);
     }
 
     /**
@@ -377,33 +445,73 @@ public final class CombatLibrary {
      * @return the hits, in the order met
      */
     @ScriptCallable(keywords = {"hitbox", "thrust", "dash"})
-    public static List<HitResult> attackSweep(ScriptContext context, @Nullable ColliderComponent collider,
-                                              @Nullable Vector3f from, @Nullable Vector3f to,
-                                              @ScriptPin(kind = "collision_object_type",
-                                                      defaultValue = CollisionChannels.ATTACK_ID) String sourceChannel,
-                                              String window, int maxHits, boolean hitSelf, boolean hitOwnMount,
-                                              boolean hitAllies,
-                                              @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
-                                              @ScriptPin(defaultValue = "true") boolean lineOfSight,
-                                              @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String effect,
-                                              GameplayTag setByCaller, float setByCallerMagnitude,
-                                              @Nullable GameplayTagContainer attackTags, GameplayTag eventToInstigator,
-                                              GameplayTag eventToTarget, boolean whenBlocked) {
+    public static List<HitResult> attackSweep(
+            ScriptContext context,
+            @Nullable ColliderComponent collider,
+            @Nullable Vector3f from,
+            @Nullable Vector3f to,
+            @ScriptPin(kind = "collision_object_type", defaultValue = CollisionChannels.ATTACK_ID) String sourceChannel,
+            String window,
+            int maxHits,
+            boolean hitSelf,
+            boolean hitOwnMount,
+            boolean hitAllies,
+            @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
+            @ScriptPin(defaultValue = "true") boolean lineOfSight,
+            @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String effect,
+            GameplayTag setByCaller,
+            float setByCallerMagnitude,
+            @Nullable GameplayTagContainer attackTags,
+            GameplayTag eventToInstigator,
+            GameplayTag eventToTarget,
+            boolean whenBlocked) {
         if (from == null || to == null) {
             return List.of();
         }
-        return attack(context, "Attack Sweep", new Vec3(from.x, from.y, from.z), new Vec3(to.x, to.y, to.z), collider,
-                sourceChannel, window, maxHits, hitSelf, hitOwnMount, hitAllies, onlyObjectTypes, lineOfSight, effect,
-                setByCaller, setByCallerMagnitude, attackTags, eventToInstigator, eventToTarget, whenBlocked);
+        return attack(
+                context,
+                "Attack Sweep",
+                new Vec3(from.x, from.y, from.z),
+                new Vec3(to.x, to.y, to.z),
+                collider,
+                sourceChannel,
+                window,
+                maxHits,
+                hitSelf,
+                hitOwnMount,
+                hitAllies,
+                onlyObjectTypes,
+                lineOfSight,
+                effect,
+                setByCaller,
+                setByCallerMagnitude,
+                attackTags,
+                eventToInstigator,
+                eventToTarget,
+                whenBlocked);
     }
 
-    private static List<HitResult> attack(ScriptContext context, String called, @Nullable Vec3 from, @Nullable Vec3 to,
-                                          @Nullable ColliderComponent collider, String sourceChannel, String window,
-                                          int maxHits, boolean hitSelf, boolean hitOwnMount, boolean hitAllies,
-                                          String onlyObjectTypes, boolean lineOfSight, String effect,
-                                          GameplayTag setByCaller, float setByCallerMagnitude,
-                                          @Nullable GameplayTagContainer attackTags, GameplayTag eventToInstigator,
-                                          GameplayTag eventToTarget, boolean whenBlocked) {
+    private static List<HitResult> attack(
+            ScriptContext context,
+            String called,
+            @Nullable Vec3 from,
+            @Nullable Vec3 to,
+            @Nullable ColliderComponent collider,
+            String sourceChannel,
+            String window,
+            int maxHits,
+            boolean hitSelf,
+            boolean hitOwnMount,
+            boolean hitAllies,
+            String onlyObjectTypes,
+            boolean lineOfSight,
+            String effect,
+            GameplayTag setByCaller,
+            float setByCallerMagnitude,
+            @Nullable GameplayTagContainer attackTags,
+            GameplayTag eventToInstigator,
+            GameplayTag eventToTarget,
+            boolean whenBlocked) {
         ESObject owner = context.owner();
         PrefabInstance tree = owner == null ? null : owner.tree();
         if (tree == null || tree.host() == null) {
@@ -429,13 +537,15 @@ public final class CombatLibrary {
         actions.eventToInstigator(eventToInstigator == null ? GameplayTag.NONE : eventToInstigator);
         actions.eventToTarget(eventToTarget == null ? GameplayTag.NONE : eventToTarget);
         actions.whenBlocked(whenBlocked);
-        Attacks.Attack attack = Attacks.by(tree).named(window == null || window.isEmpty() ? called : window)
-                .rules(rules).actions(actions);
+        Attacks.Attack attack = Attacks.by(tree)
+                .named(window == null || window.isEmpty() ? called : window)
+                .rules(rules)
+                .actions(actions);
         if (collider != null) {
             attack.volume(collider);
         } else {
-            attack.volumes(sourceChannel == null || sourceChannel.isEmpty() ? CollisionChannels.ATTACK_ID : sourceChannel,
-                    "");
+            attack.volumes(
+                    sourceChannel == null || sourceChannel.isEmpty() ? CollisionChannels.ATTACK_ID : sourceChannel, "");
         }
         List<Hit> hits = from != null && to != null ? attack.sweep(from, to) : attack.overlap();
         List<HitResult> out = new ArrayList<>(hits.size());
@@ -460,8 +570,8 @@ public final class CombatLibrary {
      */
     @Nullable
     @ScriptCallable(pure = true)
-    public static HitResult getHitFromDamageSource(ScriptContext context, @Nullable DamageSource damageSource,
-                                                   @Nullable Entity victim) {
+    public static HitResult getHitFromDamageSource(
+            ScriptContext context, @Nullable DamageSource damageSource, @Nullable Entity victim) {
         return EsDamage.hitOf(sourceOf(context, damageSource), victimOf(context, victim));
     }
 
@@ -472,8 +582,8 @@ public final class CombatLibrary {
      * @param victim       whose; unwired, the victim of the damage this run is answering, else this body
      */
     @ScriptCallable(pure = true)
-    public static Vector3f getDamageDirection(ScriptContext context, @Nullable DamageSource damageSource,
-                                              @Nullable Entity victim) {
+    public static Vector3f getDamageDirection(
+            ScriptContext context, @Nullable DamageSource damageSource, @Nullable Entity victim) {
         Vec3 direction = EsDamage.directionOf(sourceOf(context, damageSource), victimOf(context, victim));
         return new Vector3f((float) direction.x, (float) direction.y, (float) direction.z);
     }
@@ -495,9 +605,11 @@ public final class CombatLibrary {
      * @return degrees off straight ahead: 0 in front, ±180 behind, positive to the right — the sign Calculate Direction
      *         gives a walk; 0 when the damage does not say where it came from
      */
-    @ScriptCallable(pure = true, keywords = {"direction", "hit reaction"})
-    public static float getDamageAngle(ScriptContext context, @Nullable DamageSource damageSource,
-                                       @Nullable Entity victim) {
+    @ScriptCallable(
+            pure = true,
+            keywords = {"direction", "hit reaction"})
+    public static float getDamageAngle(
+            ScriptContext context, @Nullable DamageSource damageSource, @Nullable Entity victim) {
         float angle = EsDamage.angleFrom(sourceOf(context, damageSource), victimOf(context, victim));
         return Float.isNaN(angle) ? 0f : angle;
     }
@@ -509,8 +621,8 @@ public final class CombatLibrary {
      * @param victim       whose; unwired, the victim of the damage this run is answering, else this body
      */
     @ScriptCallable(pure = true)
-    public static boolean isDamageDirectionKnown(ScriptContext context, @Nullable DamageSource damageSource,
-                                                 @Nullable Entity victim) {
+    public static boolean isDamageDirectionKnown(
+            ScriptContext context, @Nullable DamageSource damageSource, @Nullable Entity victim) {
         return !Float.isNaN(EsDamage.angleFrom(sourceOf(context, damageSource), victimOf(context, victim)));
     }
 
@@ -522,8 +634,11 @@ public final class CombatLibrary {
      * @param halfAngle    how far either side of straight ahead still counts as in front — a raised shield's is 90
      */
     @ScriptCallable(pure = true)
-    public static boolean isDamageInFront(ScriptContext context, @Nullable DamageSource damageSource,
-                                          @Nullable Entity victim, @ScriptPin(defaultValue = "90") float halfAngle) {
+    public static boolean isDamageInFront(
+            ScriptContext context,
+            @Nullable DamageSource damageSource,
+            @Nullable Entity victim,
+            @ScriptPin(defaultValue = "90") float halfAngle) {
         float angle = EsDamage.angleFrom(sourceOf(context, damageSource), victimOf(context, victim));
         return !Float.isNaN(angle) && Math.abs(angle) < halfAngle;
     }
@@ -537,9 +652,11 @@ public final class CombatLibrary {
      * @param damageSource the damage; unwired, the one this run is answering
      * @param victim       whose; unwired, the victim of the damage this run is answering, else this body
      */
-    @ScriptCallable(pure = true, keywords = {"block", "shield", "parry"})
-    public static boolean isDamageGuardable(ScriptContext context, @Nullable DamageSource damageSource,
-                                            @Nullable Entity victim) {
+    @ScriptCallable(
+            pure = true,
+            keywords = {"block", "shield", "parry"})
+    public static boolean isDamageGuardable(
+            ScriptContext context, @Nullable DamageSource damageSource, @Nullable Entity victim) {
         DamageSource source = sourceOf(context, damageSource);
         return !Float.isNaN(EsDamage.angleFrom(source, victimOf(context, victim))) && !EsDamage.bypassesGuard(source);
     }
@@ -552,9 +669,14 @@ public final class CombatLibrary {
      * @param victim       whose facing; unwired, the victim of the damage this run is answering, else this body
      * @param halfAngle    how far either side of straight ahead the guard covers — a raised shield's is 90
      */
-    @ScriptCallable(pure = true, keywords = {"block", "shield", "parry"})
-    public static boolean isDamageBlockable(ScriptContext context, @Nullable DamageSource damageSource,
-                                            @Nullable Entity victim, @ScriptPin(defaultValue = "90") float halfAngle) {
+    @ScriptCallable(
+            pure = true,
+            keywords = {"block", "shield", "parry"})
+    public static boolean isDamageBlockable(
+            ScriptContext context,
+            @Nullable DamageSource damageSource,
+            @Nullable Entity victim,
+            @ScriptPin(defaultValue = "90") float halfAngle) {
         return EsDamage.isGuardable(sourceOf(context, damageSource), victimOf(context, victim), halfAngle);
     }
 
@@ -600,15 +722,23 @@ public final class CombatLibrary {
      * @return false for a body that is not living, on a client, or for a strength of nothing
      */
     @ScriptCallable(keywords = {"push", "knockback"})
-    public static boolean knockBack(ScriptContext context, @Nullable Entity actor,
-                                    @ScriptPin(defaultValue = "0.4") float strength, @Nullable Entity from) {
+    public static boolean knockBack(
+            ScriptContext context,
+            @Nullable Entity actor,
+            @ScriptPin(defaultValue = "0.4") float strength,
+            @Nullable Entity from) {
         Entity pusher = from != null ? from : context.hostEntity();
-        Vec3 source = pusher != null ? pusher.position()
-                : context.tree() != null && context.level() != null ? context.tree().levelOrigin(1f) : null;
+        Vec3 source = pusher != null
+                ? pusher.position()
+                : context.tree() != null && context.level() != null
+                        ? context.tree().levelOrigin(1f)
+                        : null;
         boolean pushed = EsDamage.knockBack(actor, strength, source);
         if (!pushed && actor != null && actor.level().isClientSide() && !AbilityActivation.isClientRun(context)) {
-            WarnOnce.warn("knock-back-client", "[es] Knock Back ran on a client and did nothing: a push is the "
-                    + "server's. Gate the graph on Has Authority.");
+            WarnOnce.warn(
+                    "knock-back-client",
+                    "[es] Knock Back ran on a client and did nothing: a push is the "
+                            + "server's. Gate the graph on Has Authority.");
         }
         return pushed;
     }
@@ -622,7 +752,9 @@ public final class CombatLibrary {
      * @param actor one of them
      * @param other the other
      */
-    @ScriptCallable(pure = true, keywords = {"team", "friend", "ally"})
+    @ScriptCallable(
+            pure = true,
+            keywords = {"team", "friend", "ally"})
     public static boolean isAllied(@ScriptPin(defaultToSelf = true) @Nullable Entity actor, @Nullable Entity other) {
         return actor != null && other != null && AttackExclusion.allied(actor, other);
     }

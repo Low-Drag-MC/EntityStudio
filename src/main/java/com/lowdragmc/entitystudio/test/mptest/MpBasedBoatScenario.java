@@ -10,6 +10,7 @@ import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
+import java.util.function.Consumer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -21,8 +22,6 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import org.joml.Vector3f;
 
-import java.util.function.Consumer;
-
 /**
  * <b>A predicting player standing on a boat the server sails and turns</b> (doc 58-2). The client sees the boat a
  * vanilla interpolation behind the server, so the same place on the deck is a different place in the world on the
@@ -32,7 +31,10 @@ import java.util.function.Consumer;
  * <p>The boat is moved at the end of the server's level tick, after the entities — a base moving after its rider,
  * which the carry after the level's tick ({@code BasedRiders}) catches.
  */
-@LDLRegister(name = "es_mp_based_boat", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_based_boat",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpBasedBoatScenario implements MPScenario {
 
@@ -42,6 +44,7 @@ public class MpBasedBoatScenario implements MPScenario {
 
     /** Blocks a tick along +X, and degrees a tick about up, the server sails the boat at. */
     private volatile double speed;
+
     private volatile float turnRate;
     /**
      * Speeding up and slowing down by turns: what tells a rider drawn on the boat as the watcher has it from one drawn
@@ -49,6 +52,7 @@ public class MpBasedBoatScenario implements MPScenario {
      * exactly like standing still on the deck.
      */
     private volatile boolean surging;
+
     private volatile int boatId = -1;
     private Consumer<LevelTickEvent.Post> sail;
 
@@ -62,8 +66,7 @@ public class MpBasedBoatScenario implements MPScenario {
     @Override
     public void define(MPScenarioBuilder s) {
         s.server("author the fixture prefabs on the server", sc -> EsMpFixtures.install());
-        s.allClients("author them on each client too", b -> b
-                .step("write", ctx -> EsMpFixtures.install()));
+        s.allClients("author them on each client too", b -> b.step("write", ctx -> EsMpFixtures.install()));
         s.server("stand the driver, the watcher to the north", sc -> EsMpStage.stand(sc, 0, -7, 0f));
         s.serverSettle(20);
 
@@ -91,20 +94,25 @@ public class MpBasedBoatScenario implements MPScenario {
         });
         s.serverWaitUntil("the server has the driver's mover on the boat", sc -> {
             MovementComponent mover = EsMpStage.driverMover(sc);
-            return mover != null && mover.state().hasMovementBase() && mover.state().movementBaseKey() == boatId;
+            return mover != null
+                    && mover.state().hasMovementBase()
+                    && mover.state().movementBaseKey() == boatId;
         });
         s.fetch(BOAT_ID, "which boat", Integer.class, sc -> boatId);
-        s.client(EsMpStage.DRIVER, "the driver predicts, standing on the boat", b -> b
-                .step("hands off", EsMpClient::release)
+        s.client(EsMpStage.DRIVER, "the driver predicts, standing on the boat", b -> b.step(
+                        "hands off", EsMpClient::release)
                 .timeoutMs(20_000)
                 .waitUntil("its copy is the one predicting, on the boat", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
-                    return mover != null && mover.role() == MovementRole.AUTONOMOUS
+                    return mover != null
+                            && mover.role() == MovementRole.AUTONOMOUS
                             && mover.state().hasMovementBase()
                             && mover.state().movementBaseKey() == ctx.<Integer>get(BOAT_ID);
                 })
                 .settleMs(500)
-                .step("note its corrections", ctx -> ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied())));
+                .step(
+                        "note its corrections",
+                        ctx -> ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied())));
 
         s.server("sail at two blocks a second", sc -> speed = 0.1);
         sailing(s, "sailing straight");
@@ -139,7 +147,9 @@ public class MpBasedBoatScenario implements MPScenario {
                 // position the server sends, so a speed just changed is a speed this end has not caught up with yet,
                 // and the jump would take off with a different one from the server's
                 .settleMs(2500)
-                .step("note the corrections", ctx -> ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied()))
+                .step(
+                        "note the corrections",
+                        ctx -> ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied()))
                 .step("press space", EsMpClient::holdJump)
                 .settleMs(100)
                 .step("let go", EsMpClient::release)
@@ -149,7 +159,8 @@ public class MpBasedBoatScenario implements MPScenario {
                 .waitUntil("down on the boat again", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     boolean standing = mover instanceof CharacterMovementComponent character && character.isGrounded();
-                    return standing && mover.state().isCarriedByBase()
+                    return standing
+                            && mover.state().isCarriedByBase()
                             && mover.state().movementBaseKey() == ctx.<Integer>get(BOAT_ID);
                 })
                 .settleMs(300)
@@ -179,8 +190,7 @@ public class MpBasedBoatScenario implements MPScenario {
 
     /** Three seconds of the boat going, then: not corrected, still on it, and drawn on it where the watcher has it. */
     private void sailing(MPScenarioBuilder s, String what) {
-        s.client(EsMpStage.WATCHER, what + ": where the driver stands on the deck", b -> b
-                .timeoutMs(10_000)
+        s.client(EsMpStage.WATCHER, what + ": where the driver stands on the deck", b -> b.timeoutMs(10_000)
                 .waitUntil("the watcher sees both", ctx -> deckOffset(ctx) != null)
                 .settleMs(1000)
                 .step("note it", ctx -> ctx.put(ON_DECK, deckOffset(ctx))));
@@ -194,8 +204,7 @@ public class MpBasedBoatScenario implements MPScenario {
                 });
             }
         });
-        s.client(EsMpStage.DRIVER, what + ": the driver", b -> b
-                .check("is still on the boat", ctx -> {
+        s.client(EsMpStage.DRIVER, what + ": the driver", b -> b.check("is still on the boat", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     return mover.state().hasMovementBase()
                             && mover.state().movementBaseKey() == ctx.<Integer>get(BOAT_ID);
@@ -216,8 +225,9 @@ public class MpBasedBoatScenario implements MPScenario {
         if (boat == null) {
             return null;
         }
-        Vector3f offset = new Vector3f((float) (driver.getX() - boat.getX()), (float) (driver.getY() - boat.getY()),
-                (float) (driver.getZ() - boat.getZ()));
+        Vector3f offset =
+                new Vector3f((float) (driver.getX() - boat.getX()), (float) (driver.getY() - boat.getY()), (float)
+                        (driver.getZ() - boat.getZ()));
         MovementUtils.rotateYaw(offset, -boat.getYRot());
         return offset;
     }

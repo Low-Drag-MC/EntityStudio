@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.client.render.mesh;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
-import org.joml.Matrix4f;
-import org.junit.jupiter.api.Test;
-
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.joml.Matrix4f;
+import org.junit.jupiter.api.Test;
 
 /**
  * The split of a mesh into three GPU streams — every byte of it, without a graphics context.
@@ -29,13 +28,13 @@ class MeshStreamsTest {
         float[] normals = {1, 0, 0, 0, -1, 0};
         float[] uv0 = {0.25f, 0.5f, 0.75f, 1f};
         byte[] colors = coloured
-                ? new byte[]{(byte) 10, (byte) 20, (byte) 30, (byte) 40,
-                             (byte) 50, (byte) 60, (byte) 70, (byte) 80}
+                ? new byte[] {
+                    (byte) 10, (byte) 20, (byte) 30, (byte) 40,
+                    (byte) 50, (byte) 60, (byte) 70, (byte) 80
+                }
                 : null;
-        byte[] joints = skinned ? new byte[]{1, 2, 3, 4, 5, 6, 7, 8} : null;
-        float[] weights = skinned
-                ? new float[]{0.25f, 0.25f, 0.25f, 0.25f, 1f, 0f, 0f, 0f}
-                : null;
+        byte[] joints = skinned ? new byte[] {1, 2, 3, 4, 5, 6, 7, 8} : null;
+        float[] weights = skinned ? new float[] {0.25f, 0.25f, 0.25f, 0.25f, 1f, 0f, 0f, 0f} : null;
         int[] indices = {0, 1, 0};
         return new SubMesh(materialSlot, positions, normals, uv0, colors, joints, weights, indices);
     }
@@ -45,8 +44,7 @@ class MeshStreamsTest {
         for (SubMesh submesh : submeshes) {
             skinned |= submesh.isSkinned();
         }
-        String[] joints = skinned ? new String[]{"a", "b", "c", "d", "e", "f", "g", "h", "i"}
-                : new String[0];
+        String[] joints = skinned ? new String[] {"a", "b", "c", "d", "e", "f", "g", "h", "i"} : new String[0];
         Matrix4f[] binds = new Matrix4f[joints.length];
         java.util.Arrays.setAll(binds, i -> new Matrix4f());
         return new Mesh("m", joints, binds, submeshes);
@@ -79,7 +77,8 @@ class MeshStreamsTest {
         MeshStreams streams = new MeshStreams(mesh(submesh(0, true, false), submesh(1, false, false)));
 
         assertTrue(streams.section(0).skinned());
-        assertFalse(streams.section(1).skinned(),
+        assertFalse(
+                streams.section(1).skinned(),
                 "a rigged model routinely carries an unweighted prop submesh, and a deformation "
                         + "pass that took the mesh's word for it would move that prop by joint 0");
         assertTrue(streams.isSkinned(), "while the mesh as a whole has a skin stream");
@@ -92,7 +91,9 @@ class MeshStreamsTest {
         MeshStreams streams = new MeshStreams(mesh(submesh(0, false, false)));
 
         assertFalse(streams.isSkinned());
-        assertEquals(0, streams.skinBytes(),
+        assertEquals(
+                0,
+                streams.skinBytes(),
                 "the single interleaved format this replaced made every static vertex carry a joint "
                         + "index and four weights, pinned to joint 0 — eight bytes a vertex to say "
                         + "it has no bones");
@@ -103,8 +104,9 @@ class MeshStreamsTest {
 
     @Test
     void theThreeStreamsAreSmallerThanTheOneTheyReplace() {
-        assertEquals(36, MeshStreams.GEOMETRY_STRIDE + MeshStreams.STATIC_STRIDE
-                        + MeshStreams.SKIN_STRIDE,
+        assertEquals(
+                36,
+                MeshStreams.GEOMETRY_STRIDE + MeshStreams.STATIC_STRIDE + MeshStreams.SKIN_STRIDE,
                 "44 bytes a vertex before — float weights were 16 of them. What matters more is "
                         + "that a deformed draw binds only the 12 static ones");
     }
@@ -136,8 +138,7 @@ class MeshStreamsTest {
     void deformedPositionsReplaceTheSubmeshsOwnPerSubmesh() {
         MeshStreams streams = new MeshStreams(mesh(submesh(0, false, false), submesh(1, false, false)));
         MeshStreams.Deformed[] deformed = new MeshStreams.Deformed[2];
-        deformed[0] = new MeshStreams.Deformed(new float[]{9, 9, 9, 9, 9, 9},
-                new float[]{0, 0, 1, 0, 0, 1});
+        deformed[0] = new MeshStreams.Deformed(new float[] {9, 9, 9, 9, 9, 9}, new float[] {0, 0, 1, 0, 0, 1});
 
         ByteBuffer out = buffer(streams.geometryBytes());
         streams.writeGeometry(out, deformed);
@@ -145,15 +146,20 @@ class MeshStreamsTest {
 
         assertEquals(9f, out.getFloat(), EPS, "the first submesh took its deformed copy");
         out.position(2 * MeshStreams.GEOMETRY_STRIDE);
-        assertEquals(1f, out.getFloat(), EPS,
+        assertEquals(
+                1f,
+                out.getFloat(),
+                EPS,
                 "and the second, whose entry is null, kept its own — a face with one shape driven "
                         + "must not drag the rest of the model with it");
     }
 
     @Test
     void normalsAreClampedBeforeTheyArePacked() {
-        assertEquals(127, MeshStreams.packNormal(1.5f), "a denormalised normal would wrap to a "
-                + "negative byte and light the face from behind");
+        assertEquals(
+                127,
+                MeshStreams.packNormal(1.5f),
+                "a denormalised normal would wrap to a " + "negative byte and light the face from behind");
         assertEquals(-127, MeshStreams.packNormal(-2f));
         assertEquals(0, MeshStreams.packNormal(0f));
         assertEquals(64, MeshStreams.packNormal(0.5f), "rounded, not truncated");
@@ -171,7 +177,9 @@ class MeshStreamsTest {
         assertEquals(0.25f, out.getFloat(), EPS);
         assertEquals(0.5f, out.getFloat(), EPS);
         for (int channel = 0; channel < 4; channel++) {
-            assertEquals(0xFF, out.get() & 0xFF,
+            assertEquals(
+                    0xFF,
+                    out.get() & 0xFF,
                     "white is the identity for the multiply the shader does, so a mesh with no "
                             + "colours costs the shader nothing to support");
         }
@@ -185,7 +193,9 @@ class MeshStreamsTest {
         out.flip();
         out.position(8);
 
-        assertEquals(10, out.get() & 0xFF,
+        assertEquals(
+                10,
+                out.get() & 0xFF,
                 "the interleaved format had no room for colour, so the CPU submission path applied "
                         + "it and the GPU path silently dropped it — one model, two appearances, "
                         + "decided by which path happened to draw it");
@@ -209,8 +219,11 @@ class MeshStreamsTest {
         for (int i = 0; i < 4; i++) {
             sum += out.get() & 0xFF;
         }
-        assertEquals(255, sum, "four weights of a quarter each round to 64 and sum to 256 — a "
-                + "vertex held harder than fully is pushed away from every bone that holds it");
+        assertEquals(
+                255,
+                sum,
+                "four weights of a quarter each round to 64 and sum to 256 — a "
+                        + "vertex held harder than fully is pushed away from every bone that holds it");
     }
 
     @Test
@@ -219,11 +232,13 @@ class MeshStreamsTest {
         ByteBuffer out = buffer(streams.skinBytes());
         streams.writeSkin(out);
         out.flip();
-        out.position(2 * MeshStreams.SKIN_STRIDE);   // past the skinned submesh's two vertices
+        out.position(2 * MeshStreams.SKIN_STRIDE); // past the skinned submesh's two vertices
 
         assertEquals(0, out.get());
         out.position(2 * MeshStreams.SKIN_STRIDE + 4);
-        assertEquals(255, out.get() & 0xFF,
+        assertEquals(
+                255,
+                out.get() & 0xFF,
                 "it has to write something — the stream is one array across the mesh — and zero "
                         + "weight everywhere would collapse it onto the rig's origin");
     }
@@ -232,16 +247,16 @@ class MeshStreamsTest {
     void quantisationSpreadsTheRemainderToWhoeverLostMost() {
         byte[] out = new byte[4];
 
-        MeshStreams.quantiseWeights(new float[]{0.25f, 0.25f, 0.25f, 0.25f}, 0, out);
-        assertArrayEquals(new byte[]{64, 64, 64, 63}, out);
+        MeshStreams.quantiseWeights(new float[] {0.25f, 0.25f, 0.25f, 0.25f}, 0, out);
+        assertArrayEquals(new byte[] {64, 64, 64, 63}, out);
 
-        MeshStreams.quantiseWeights(new float[]{1f, 0f, 0f, 0f}, 0, out);
-        assertArrayEquals(new byte[]{(byte) 255, 0, 0, 0}, out);
+        MeshStreams.quantiseWeights(new float[] {1f, 0f, 0f, 0f}, 0, out);
+        assertArrayEquals(new byte[] {(byte) 255, 0, 0, 0}, out);
 
-        MeshStreams.quantiseWeights(new float[]{0.5f, 0.5f, 0f, 0f}, 0, out);
-        assertArrayEquals(new byte[]{(byte) 128, 127, 0, 0}, out);
+        MeshStreams.quantiseWeights(new float[] {0.5f, 0.5f, 0f, 0f}, 0, out);
+        assertArrayEquals(new byte[] {(byte) 128, 127, 0, 0}, out);
 
-        MeshStreams.quantiseWeights(new float[]{0.1f, 0.2f, 0.3f, 0.4f}, 0, out);
+        MeshStreams.quantiseWeights(new float[] {0.1f, 0.2f, 0.3f, 0.4f}, 0, out);
         assertEquals(255, (out[0] & 0xFF) + (out[1] & 0xFF) + (out[2] & 0xFF) + (out[3] & 0xFF));
         assertEquals(102, out[3] & 0xFF, "the largest influence stays the largest");
     }
@@ -249,17 +264,21 @@ class MeshStreamsTest {
     @Test
     void weightsThatDoNotSumToOneAreNormalisedFirst() {
         byte[] out = new byte[4];
-        MeshStreams.quantiseWeights(new float[]{2f, 2f, 0f, 0f}, 0, out);
-        assertArrayEquals(new byte[]{(byte) 128, 127, 0, 0},
-                out, "an exporter is not obliged to normalise, and a sum of four would otherwise "
+        MeshStreams.quantiseWeights(new float[] {2f, 2f, 0f, 0f}, 0, out);
+        assertArrayEquals(
+                new byte[] {(byte) 128, 127, 0, 0},
+                out,
+                "an exporter is not obliged to normalise, and a sum of four would otherwise "
                         + "quantise to four times the influence");
     }
 
     @Test
     void aVertexWithNoInfluenceIsLeftWithNone() {
         byte[] out = {1, 2, 3, 4};
-        MeshStreams.quantiseWeights(new float[]{0f, 0f, 0f, 0f}, 0, out);
-        assertArrayEquals(new byte[]{0, 0, 0, 0}, out,
+        MeshStreams.quantiseWeights(new float[] {0f, 0f, 0f, 0f}, 0, out);
+        assertArrayEquals(
+                new byte[] {0, 0, 0, 0},
+                out,
                 "which collapses it onto the rig origin at draw — wrong, pre-existing, and the "
                         + "importer's to fix rather than the quantiser's");
     }
@@ -267,8 +286,10 @@ class MeshStreamsTest {
     @Test
     void weightsAreReadFromTheOffsetTheyWereGiven() {
         byte[] out = new byte[4];
-        MeshStreams.quantiseWeights(new float[]{9f, 9f, 9f, 9f, 1f, 0f, 0f, 0f}, 4, out);
-        assertArrayEquals(new byte[]{(byte) 255, 0, 0, 0}, out,
+        MeshStreams.quantiseWeights(new float[] {9f, 9f, 9f, 9f, 1f, 0f, 0f, 0f}, 4, out);
+        assertArrayEquals(
+                new byte[] {(byte) 255, 0, 0, 0},
+                out,
                 "the offset is a vertex stride into a flat array; ignoring it would skin every "
                         + "vertex like the first one");
     }
@@ -283,7 +304,9 @@ class MeshStreamsTest {
         out.flip();
         out.position(3 * Integer.BYTES);
 
-        assertEquals(0, out.getInt(),
+        assertEquals(
+                0,
+                out.getInt(),
                 "the second submesh's first index is still 0. The draw adds its base vertex, which "
                         + "GL also adds to gl_VertexID — bake the offset in and a shader that pulls "
                         + "a stream by vertex id disagrees with the one that fetches attributes");
@@ -297,15 +320,17 @@ class MeshStreamsTest {
         ByteBuffer wrong = ByteBuffer.allocate(streams.geometryBytes()).order(ByteOrder.BIG_ENDIAN);
 
         assertThrows(IllegalArgumentException.class, () -> streams.writeGeometry(wrong, null));
-        assertThrows(IllegalArgumentException.class,
-                () -> streams.writeStatic(ByteBuffer.allocate(streams.staticBytes())
-                        .order(ByteOrder.BIG_ENDIAN)));
-        assertThrows(IllegalArgumentException.class,
-                () -> streams.writeSkin(ByteBuffer.allocate(streams.skinBytes())
-                        .order(ByteOrder.BIG_ENDIAN)));
-        assertThrows(IllegalArgumentException.class,
-                () -> streams.writeIndices(ByteBuffer.allocate(streams.indexBytes())
-                        .order(ByteOrder.BIG_ENDIAN)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> streams.writeStatic(
+                        ByteBuffer.allocate(streams.staticBytes()).order(ByteOrder.BIG_ENDIAN)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> streams.writeSkin(ByteBuffer.allocate(streams.skinBytes()).order(ByteOrder.BIG_ENDIAN)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> streams.writeIndices(
+                        ByteBuffer.allocate(streams.indexBytes()).order(ByteOrder.BIG_ENDIAN)));
     }
 
     @Test
@@ -326,12 +351,12 @@ class MeshStreamsTest {
         // ⚠️ The layout a sort indexes into: one entry per triangle of the whole mesh, submeshes
         // concatenated in the order the sections are. A per-submesh array would need the caller to
         // know which is which, and that is exactly the bookkeeping the section offsets already do.
-        MeshStreams streams = new MeshStreams(
-                mesh(submesh(0, false, false), submesh(1, false, false)));
+        MeshStreams streams = new MeshStreams(mesh(submesh(0, false, false), submesh(1, false, false)));
 
         assertEquals(6, streams.centroids().length, "two triangles now");
         assertEquals(2, streams.indexCount() / 3);
-        assertArrayEquals(java.util.Arrays.copyOfRange(streams.centroids(), 0, 3),
+        assertArrayEquals(
+                java.util.Arrays.copyOfRange(streams.centroids(), 0, 3),
                 java.util.Arrays.copyOfRange(streams.centroids(), 3, 6),
                 "the two submeshes are identical, so their centroids must be too");
     }

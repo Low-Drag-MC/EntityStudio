@@ -1,17 +1,21 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
-import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -19,11 +23,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>What a mover's state marks {@code SAVE} comes back from a save</b> — through the entity's own save data, the
@@ -36,8 +35,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class MoverSaveGameTest {
 
-    private MoverSaveGameTest() {
-    }
+    private MoverSaveGameTest() {}
 
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -49,8 +47,11 @@ public final class MoverSaveGameTest {
         ESGameTestHelpers.tick(entity);
 
         // through the mover's own calls, which take a tick to land
-        assertTrue(helper, "slowed", mover.queueModifier(ScaledSpeedModifier.of(0.5f, 30f))
-                != com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier.NO_HANDLE);
+        assertTrue(
+                helper,
+                "slowed",
+                mover.queueModifier(ScaledSpeedModifier.of(0.5f, 30f))
+                        != com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier.NO_HANDLE);
         LinearVelocityMove dash = new LinearVelocityMove();
         dash.velocity.set(0.25f, 0f, 0f);
         dash.duration = 30f;
@@ -82,8 +83,8 @@ public final class MoverSaveGameTest {
 
         StudioEntity loaded = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
         loaded.load(saved);
-        ESLevelRuntime.tick(loaded);   // builds the tree the save is poured into
-        loaded.tick();                 // which is when it is
+        ESLevelRuntime.tick(loaded); // builds the tree the save is poured into
+        loaded.tick(); // which is when it is
         MovementComponent back = ESEntityRuntime.mover(loaded);
         assertTrue(helper, "the loaded body has a mover", back != null && back != mover);
         MoveState restored = back.state();
@@ -101,7 +102,11 @@ public final class MoverSaveGameTest {
         // onlyLayered: the montage's travel did not come back, the dash did
         LayeredMove move = onlyLayered(restored);
         assertTrue(helper, "the dash is the same kind, found by name: " + move, move instanceof LinearVelocityMove);
-        assertEq(helper, "its velocity", new Vector3f(0.25f, 0f, 0f), new Vector3f(((LinearVelocityMove) move).velocity));
+        assertEq(
+                helper,
+                "its velocity",
+                new Vector3f(0.25f, 0f, 0f),
+                new Vector3f(((LinearVelocityMove) move).velocity));
         assertEq(helper, "how long it lasts", 30f, move.duration, 1e-6f);
         assertEq(helper, "how far into it the body was", dashElapsed, move.elapsed, 1e-6f);
 

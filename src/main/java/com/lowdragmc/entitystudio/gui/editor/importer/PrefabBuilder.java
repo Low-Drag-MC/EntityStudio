@@ -1,11 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
-import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
-import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
@@ -13,8 +8,14 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
+import java.io.File;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
@@ -22,8 +23,6 @@ import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.io.File;
 
 /**
  * Instantiates a source model's cache into prefab objects — the "drag the model into the Hierarchy"
@@ -39,8 +38,7 @@ import java.io.File;
  * per frame beyond existing.
  */
 public final class PrefabBuilder {
-    private PrefabBuilder() {
-    }
+    private PrefabBuilder() {}
 
     /** @return the created model root (already parented under {@code parent}), or null when the cache is empty. */
     @Nullable
@@ -109,7 +107,8 @@ public final class PrefabBuilder {
                     // a material the source leaves out leaves its slot empty — not a name, which
                     // would go looking for some other model's material that happens to share it
                     materials[slot] = source.settings().selection().includes(ImportedKind.MATERIAL, material)
-                            ? materialRef(dir, material) : "";
+                            ? materialRef(dir, material)
+                            : "";
                 }
                 renderer.setMaterials(materials);
                 modelRoot.addChild(meshObject);
@@ -124,7 +123,8 @@ public final class PrefabBuilder {
         // "import a model" already produces something that moves, before any graph is authored
         File[] clipFiles = new File(dir, ImportedKind.ANIMATION.folder).listFiles((d, name) -> name.endsWith(".nbt"));
         File[] physicsFiles = withPhysics
-                ? new File(dir, ImportedKind.PHYSICS.folder).listFiles((d, name) -> name.endsWith(".nbt")) : null;
+                ? new File(dir, ImportedKind.PHYSICS.folder).listFiles((d, name) -> name.endsWith(".nbt"))
+                : null;
         boolean clips = clipFiles != null && clipFiles.length > 0;
         boolean physics = physicsFiles != null && physicsFiles.length > 0;
         if (clips || physics) {
@@ -245,8 +245,8 @@ public final class PrefabBuilder {
      *
      * @return how tall this model is <b>as drawn</b>, for {@code ESObject.setUnitHeight}
      */
-    private static float bindRenderer(SkinnedMeshRendererComponent renderer, String meshRef,
-                                      @Nullable Skeleton skeleton, ESObject[] bones) {
+    private static float bindRenderer(
+            SkinnedMeshRendererComponent renderer, String meshRef, @Nullable Skeleton skeleton, ESObject[] bones) {
         renderer.setRootBone(rootBoneOf(bones, skeleton));
         Mesh mesh = AssetLookup.findByRef(MeshResource.INSTANCE, meshRef);
         if (mesh != null && skeleton != null) {
@@ -364,7 +364,8 @@ public final class PrefabBuilder {
         if (materialName.isEmpty()) {
             return "";
         }
-        File file = new File(new File(cacheDir, ImportedKind.MATERIAL.folder),
+        File file = new File(
+                new File(cacheDir, ImportedKind.MATERIAL.folder),
                 materialName + MaterialResource.INSTANCE.getFileExtension());
         return file.isFile() ? refOf(file) : materialName;
     }

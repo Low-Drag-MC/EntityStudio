@@ -14,11 +14,9 @@ public class EntityStudio {
     public EntityStudio(IEventBus modEventBus, ModContainer modContainer) {
         // CLIENT type, so a dedicated server never reads it and it never travels to one: what is in
         // here is about this machine's video memory, not about the world.
-        modContainer.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT,
-                ESClientConfig.SPEC);
+        modContainer.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT, ESClientConfig.SPEC);
         // SERVER type: the world's own work (navigation's threads and budget), owned by its admin
-        modContainer.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER,
-                ESServerConfig.SPEC);
+        modContainer.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER, ESServerConfig.SPEC);
         // Before anything can deserialize a prefab: LDLib2 memoizes the accessor it finds for a
         // type on first lookup, so registering after the first component is read would leave that
         // type permanently resolved to the wrong (default) accessor.
@@ -26,7 +24,8 @@ public class EntityStudio {
         com.lowdragmc.entitystudio.runtime.entity.ESEntities.register(modEventBus);
         com.lowdragmc.entitystudio.runtime.entity.ESAttachments.register(modEventBus);
         modEventBus.addListener(com.lowdragmc.entitystudio.runtime.collision.BodyProfiles::register);
-        modEventBus.addListener(net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent.class,
+        modEventBus.addListener(
+                net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent.class,
                 event -> event.enqueueWork(() -> {
                     com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
                     if (com.lowdragmc.entitystudio.runtime.navigation.bench.NavBench.enabled()) {
@@ -123,8 +122,7 @@ public class EntityStudio {
                     // Before any level tracks anybody: ServerEntity copies the answer into a final
                     // field in its constructor, so a player tracked before this ran would keep the
                     // vanilla answer for the whole session.
-                    com.lowdragmc.entitystudio.runtime.entity.ESPlayerVelocity
-                            .broadcastPlayerVelocity();
+                    com.lowdragmc.entitystudio.runtime.entity.ESPlayerVelocity.broadcastPlayerVelocity();
                     // The server's own library, with nothing that exists to be looked at. Installed
                     // on both physical sides because a single-player world is one process holding
                     // an integrated server AND its client, and the two must not answer the same

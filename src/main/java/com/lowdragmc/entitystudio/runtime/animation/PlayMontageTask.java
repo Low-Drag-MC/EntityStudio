@@ -73,28 +73,43 @@ public final class PlayMontageTask implements ScriptTask {
     public final MulticastDelegate<MontageEvent> onNotifyEnd = new MulticastDelegate<>();
 
     private final ScriptTaskHost host;
+
     @Nullable
     private final ScriptContext context;
+
     @Nullable
     private final ESObject object;
+
     @Nullable
     private final String montage;
+
     private final float playRate;
     private final float startingPosition;
+
     @Nullable
     private final String startingSection;
+
     private final boolean stopAllMontages;
     private final int predictionKey;
     private final RootMotionMix mix;
     private MontagePlays.Played played = MontagePlays.Played.NONE;
+
     @Nullable
     private MontageListener listener;
+
     private boolean interruptedBeforeBlendingOut;
 
-    private PlayMontageTask(ScriptTaskHost host, @Nullable ScriptContext context, @Nullable ESObject object,
-                            @Nullable String montage, float playRate, float startingPosition,
-                            @Nullable String startingSection, boolean stopAllMontages, int predictionKey,
-                            RootMotionMix mix) {
+    private PlayMontageTask(
+            ScriptTaskHost host,
+            @Nullable ScriptContext context,
+            @Nullable ESObject object,
+            @Nullable String montage,
+            float playRate,
+            float startingPosition,
+            @Nullable String startingSection,
+            boolean stopAllMontages,
+            int predictionKey,
+            RootMotionMix mix) {
         this.host = host;
         this.context = context;
         this.object = object;
@@ -128,17 +143,29 @@ public final class PlayMontageTask implements ScriptTask {
      * @return the task
      */
     @ScriptCallable
-    public static PlayMontageTask playMontage(@ScriptPin(hidden = true) ScriptTaskHost host, ScriptContext context,
-                                              @ScriptPin(defaultToSelf = true) ESObject object,
-                                              @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montageToPlay,
-                                              @ScriptPin(defaultValue = "1") float playRate, float startingPosition,
-                                              String startingSection,
-                                              @ScriptPin(defaultValue = "true") boolean shouldStopAllMontages,
-                                              int predictionKey,
-                                              @ScriptPin(defaultValue = "OVERRIDE_ALL") MoveMixMode rootMotionMixMode,
-                                              RootMotionTurn turnDuringRootMotion) {
-        return new PlayMontageTask(host, context, object, montageToPlay, playRate, startingPosition, startingSection,
-                shouldStopAllMontages, predictionKey, new RootMotionMix(rootMotionMixMode, turnDuringRootMotion));
+    public static PlayMontageTask playMontage(
+            @ScriptPin(hidden = true) ScriptTaskHost host,
+            ScriptContext context,
+            @ScriptPin(defaultToSelf = true) ESObject object,
+            @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montageToPlay,
+            @ScriptPin(defaultValue = "1") float playRate,
+            float startingPosition,
+            String startingSection,
+            @ScriptPin(defaultValue = "true") boolean shouldStopAllMontages,
+            int predictionKey,
+            @ScriptPin(defaultValue = "OVERRIDE_ALL") MoveMixMode rootMotionMixMode,
+            RootMotionTurn turnDuringRootMotion) {
+        return new PlayMontageTask(
+                host,
+                context,
+                object,
+                montageToPlay,
+                playRate,
+                startingPosition,
+                startingSection,
+                shouldStopAllMontages,
+                predictionKey,
+                new RootMotionMix(rootMotionMixMode, turnDuringRootMotion));
     }
 
     /** This play — what the {@code On Montage} events name it by; -1 when nothing played. */
@@ -161,8 +188,17 @@ public final class PlayMontageTask implements ScriptTask {
 
     @Override
     public void activate() {
-        played = MontagePlays.play(context, MontagePlays.blueprintOf(object), montage, playRate, startingPosition,
-                startingSection, stopAllMontages, predictionKey, mix, "Play Montage");
+        played = MontagePlays.play(
+                context,
+                MontagePlays.blueprintOf(object),
+                montage,
+                playRate,
+                startingPosition,
+                startingSection,
+                stopAllMontages,
+                predictionKey,
+                mix,
+                "Play Montage");
         MontagePlayer player = played.player();
         if (!played.played() || player == null) {
             // "Called when Montage has been interrupted (or failed to play)" (PlayMontageCallbackProxy.cpp:74-77)

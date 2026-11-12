@@ -28,7 +28,8 @@ public interface GroundProbe {
      * @param normalOut the ground's normal there, when it was
      * @return whether anything walkable was hit; on {@code false} the outputs are untouched
      */
-    boolean sweep(Vector3fc start, Vector3fc direction, float length, float radius, Vector3f hitOut, Vector3f normalOut);
+    boolean sweep(
+            Vector3fc start, Vector3fc direction, float length, float radius, Vector3f hitOut, Vector3f normalOut);
 
     /** Unreal's {@code MovementMode == MOVE_Walking && CurrentFloor.bBlockingHit}: standing on something. */
     boolean isOnGround();
@@ -63,8 +64,8 @@ public interface GroundProbe {
      */
     GroundProbe NONE = new GroundProbe() {
         @Override
-        public boolean sweep(Vector3fc start, Vector3fc direction, float length, float radius,
-                             Vector3f hitOut, Vector3f normalOut) {
+        public boolean sweep(
+                Vector3fc start, Vector3fc direction, float length, float radius, Vector3f hitOut, Vector3f normalOut) {
             return false;
         }
 
@@ -96,8 +97,13 @@ public interface GroundProbe {
     static GroundProbe flat(float height) {
         return new GroundProbe() {
             @Override
-            public boolean sweep(Vector3fc start, Vector3fc direction, float length, float radius,
-                                 Vector3f hitOut, Vector3f normalOut) {
+            public boolean sweep(
+                    Vector3fc start,
+                    Vector3fc direction,
+                    float length,
+                    float radius,
+                    Vector3f hitOut,
+                    Vector3f normalOut) {
                 float endY = start.y() + direction.y() * length;
                 float top = Math.max(start.y(), endY);
                 float bottom = Math.min(start.y(), endY);

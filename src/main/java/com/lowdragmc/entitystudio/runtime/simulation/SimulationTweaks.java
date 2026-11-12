@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.simulation;
 
+import java.util.List;
+import java.util.Locale;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -8,9 +10,6 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.storage.ServerLevelData;
-
-import java.util.List;
-import java.util.Locale;
 
 /**
  * What the editor's runtime tools do to a simulation (doc 63 §11.20): the player in it, its sandbox, and what the whole
@@ -21,7 +20,10 @@ public final class SimulationTweaks {
 
     /** Vanilla's {@code /time set} names. */
     public enum TimeOfDay {
-        DAY(1000), NOON(6000), NIGHT(13000), MIDNIGHT(18000);
+        DAY(1000),
+        NOON(6000),
+        NIGHT(13000),
+        MIDNIGHT(18000);
 
         public final int time;
 
@@ -50,7 +52,9 @@ public final class SimulationTweaks {
     }
 
     public enum Weather {
-        CLEAR, RAIN, THUNDER;
+        CLEAR,
+        RAIN,
+        THUNDER;
 
         public String translationKey() {
             return "entitystudio.simulation.weather." + name().toLowerCase(Locale.ROOT);
@@ -61,14 +65,16 @@ public final class SimulationTweaks {
     public static final List<Float> SPEEDS = List.of(0.25f, 0.5f, 1f, 2f);
 
     /** The yes / no game rules the editor offers besides the day's and the weather's cycles. */
-    public static final List<GameRules.Key<GameRules.BooleanValue>> RULES = List.of(GameRules.RULE_DOMOBSPAWNING,
-            GameRules.RULE_KEEPINVENTORY, GameRules.RULE_MOBGRIEFING, GameRules.RULE_NATURAL_REGENERATION,
+    public static final List<GameRules.Key<GameRules.BooleanValue>> RULES = List.of(
+            GameRules.RULE_DOMOBSPAWNING,
+            GameRules.RULE_KEEPINVENTORY,
+            GameRules.RULE_MOBGRIEFING,
+            GameRules.RULE_NATURAL_REGENERATION,
             GameRules.RULE_FALL_DAMAGE);
 
     private static final int DAY_LENGTH = 24000;
 
-    private SimulationTweaks() {
-    }
+    private SimulationTweaks() {}
 
     // ---- the player
 

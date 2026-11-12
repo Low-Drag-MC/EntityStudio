@@ -1,22 +1,21 @@
 package com.lowdragmc.entitystudio.core.movement.graph;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlocks;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import java.util.Set;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.Set;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>The frame's layout is derived from the schemas, not written down.</b>
@@ -58,8 +57,8 @@ class MoveGraphContextTest {
 
     private float read(String reading) {
         int slot = MoveGraphContext.slotOf(reading);
-        assertNotEquals(-1, slot, () -> "no reading is called '" + reading + "'; there are "
-                + MoveGraphContext.readings());
+        assertNotEquals(
+                -1, slot, () -> "no reading is called '" + reading + "'; there are " + MoveGraphContext.readings());
         return frame()[slot];
     }
 
@@ -70,9 +69,19 @@ class MoveGraphContextTest {
     @Test
     void theCharacterBlocksFieldsAreAllReadable() {
         Set<String> readings = MoveGraphContext.readings();
-        for (String field : new String[]{"grounded", "groundNormal", "airTicks",
-                "jumpWasHeld", "crouching", "sprinting", "prone", "flying", "flyToggleWasHeld"}) {
-            assertTrue(readings.contains("es:character." + field),
+        for (String field : new String[] {
+            "grounded",
+            "groundNormal",
+            "airTicks",
+            "jumpWasHeld",
+            "crouching",
+            "sprinting",
+            "prone",
+            "flying",
+            "flyToggleWasHeld"
+        }) {
+            assertTrue(
+                    readings.contains("es:character." + field),
                     () -> "es:character." + field + " should be a reading; there are " + readings);
         }
     }
@@ -81,9 +90,11 @@ class MoveGraphContextTest {
     @Test
     void theCharacterIntentBlocksFieldsAreAllReadable() {
         Set<String> readings = MoveGraphContext.readings();
-        for (String field : new String[]{"forward", "strafe", "yaw", "pitch", "orientationX",
-                "orientationY", "orientationZ", "flags"}) {
-            assertTrue(readings.contains("intent.es:character." + field),
+        for (String field : new String[] {
+            "forward", "strafe", "yaw", "pitch", "orientationX", "orientationY", "orientationZ", "flags"
+        }) {
+            assertTrue(
+                    readings.contains("intent.es:character." + field),
                     () -> "intent.es:character." + field + " should be a reading; there are " + readings);
         }
     }
@@ -95,12 +106,14 @@ class MoveGraphContextTest {
      */
     @Test
     void aStateBlockAndAnIntentBlockOfTheSameIdDoNotCollide() {
-        assertNotEquals(MoveGraphContext.slotOf("es:character.grounded"),
+        assertNotEquals(
+                MoveGraphContext.slotOf("es:character.grounded"),
                 MoveGraphContext.slotOf("intent.es:character.forward"));
         for (String reading : MoveGraphContext.readings()) {
             int slot = MoveGraphContext.slotOf(reading);
-            assertTrue(slot >= 0 && slot + MoveGraphContext.widthOf(reading)
-                    <= MoveGraphContext.size(), () -> reading + " is outside the frame");
+            assertTrue(
+                    slot >= 0 && slot + MoveGraphContext.widthOf(reading) <= MoveGraphContext.size(),
+                    () -> reading + " is outside the frame");
         }
     }
 
@@ -140,8 +153,7 @@ class MoveGraphContextTest {
     void aMoverWithoutTheBlockReadsZeroAndIsNotGivenOne() {
         assertEquals(0f, read("es:character.grounded"));
         assertEquals(0f, read("es:character.airTicks"));
-        assertEquals(null, state.peek(CharacterMoveBlock.TYPE),
-                "reading the frame must not create the block");
+        assertEquals(null, state.peek(CharacterMoveBlock.TYPE), "reading the frame must not create the block");
     }
 
     /**
@@ -182,9 +194,9 @@ class MoveGraphContextTest {
      */
     @Test
     void withNobodysLookTheLookIsWhereTheBodyFacesNow() {
-        input.controlYaw = 118f;   // the facing when the held request was written
+        input.controlYaw = 118f; // the facing when the held request was written
         input.controlPitch = 5f;
-        state.yaw = 135f;          // turned since
+        state.yaw = 135f; // turned since
         state.pitch = 0f;
         assertEquals(135f, read("control_yaw"), "the body's facing now");
         assertEquals(0f, read("control_pitch"));

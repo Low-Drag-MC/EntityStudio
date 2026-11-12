@@ -1,16 +1,15 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Every move-intent block must be registered before a packet can arrive, and the list that does
@@ -58,7 +57,7 @@ class MoveIntentBlocksBootstrapTest {
             try {
                 type = Class.forName(className);
             } catch (ClassNotFoundException | ExceptionInInitializerError e) {
-                continue;   // not loadable outside a game; it cannot be a built-in either
+                continue; // not loadable outside a game; it cannot be a built-in either
             }
             for (var field : type.getDeclaredFields()) {
                 if (!MoveIntentBlockType.class.isAssignableFrom(field.getType())) {
@@ -74,7 +73,8 @@ class MoveIntentBlocksBootstrapTest {
                 try {
                     field.setAccessible(true);
                     MoveIntentBlockType<?> declared = (MoveIntentBlockType<?>) field.get(null);
-                    assertTrue(MoveIntentBlocks.bootstrapped().contains(declared.id()),
+                    assertTrue(
+                            MoveIntentBlocks.bootstrapped().contains(declared.id()),
                             declared.id() + " is declared by " + className + " but "
                                     + "MoveIntentBlocks.bootstrap() does not touch it — a server "
                                     + "would decode every request against a schema without it");
@@ -89,8 +89,11 @@ class MoveIntentBlocksBootstrapTest {
     private static List<String> declaringClasses() {
         Path root;
         try {
-            root = Path.of(MoveIntentBlocks.class.getProtectionDomain().getCodeSource()
-                    .getLocation().toURI());
+            root = Path.of(MoveIntentBlocks.class
+                    .getProtectionDomain()
+                    .getCodeSource()
+                    .getLocation()
+                    .toURI());
         } catch (Exception e) {
             return List.of();
         }
@@ -101,8 +104,10 @@ class MoveIntentBlocksBootstrapTest {
         List<String> names = new ArrayList<>();
         try (Stream<Path> files = Files.walk(movement)) {
             files.filter(path -> path.toString().endsWith(".class"))
-                    .forEach(path -> names.add(root.relativize(path).toString()
-                            .replace('\\', '.').replace('/', '.')
+                    .forEach(path -> names.add(root.relativize(path)
+                            .toString()
+                            .replace('\\', '.')
+                            .replace('/', '.')
                             .replaceAll("\\.class$", "")));
         } catch (Exception e) {
             return List.of();

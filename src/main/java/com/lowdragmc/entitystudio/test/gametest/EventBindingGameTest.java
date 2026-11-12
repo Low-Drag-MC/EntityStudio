@@ -1,47 +1,5 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
-import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
-import com.lowdragmc.entitystudio.runtime.event.ESEventBinding;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.script.BoundEvents;
-import com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
-import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
-import com.lowdragmc.entitystudio.runtime.script.EventParams;
-import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
-import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
-import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
-import com.lowdragmc.kilagraph.graph.core.PortIds;
-import com.lowdragmc.lowdraglib2.Platform;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
-import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
-import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.animal.Pig;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import org.joml.Vector2f;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.addNode;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
@@ -58,6 +16,47 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.setInpu
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.setOption;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.wire;
 
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.event.ESEventBinding;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.script.BoundEvents;
+import com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
+import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.EventParams;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
+import com.lowdragmc.kilagraph.graph.core.PortIds;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.animal.Pig;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector2f;
+
 /**
  * <b>Binding a declared event at run time, and hearing one from Java</b> — {@code Bind Event} going on at its own
  * {@code On Fired} with the event's values on its pins, {@code Unbind Event} by the binding it handed back, a filter
@@ -67,8 +66,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.wire;
 @GameTestHolder(EntityStudio.MODID)
 public final class EventBindingGameTest {
 
-    private EventBindingGameTest() {
-    }
+    private EventBindingGameTest() {}
 
     private static final String BATCH = "event_binding";
     private static final String SCRIPT_REF = "estest:event_binding";
@@ -104,7 +102,10 @@ public final class EventBindingGameTest {
 
         NodeModel arm = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 0));
         setOption(arm, "name", "arm");
-        setOption(arm, EventParams.OPTION, EventParams.write(List.of(new EventParams.Param("label", TypeHandles.STRING))));
+        setOption(
+                arm,
+                EventParams.OPTION,
+                EventParams.write(List.of(new EventParams.Param("label", TypeHandles.STRING))));
         NodeModel bind = bindTagChanged(model, BOUND, 300, 0);
         wire(model, arm, "next", bind, "trigger");
         wire(model, bind, "next", setFrom(model, "bound", bind, "bound", 600, 0), "trigger");
@@ -130,8 +131,8 @@ public final class EventBindingGameTest {
         wire(model, begin, "next", once, "trigger");
         NodeModel onceTag = setFrom(model, "onceTag", once, "tag", 600, 700);
         wire(model, once, EsDelegateNodes.ON_FIRED, onceTag, "trigger");
-        NodeModel unbindSelf = GraphAuthoring.addFunction(model, BoundEvents.class, "unbindEvent",
-                new Vector2f(800, 700));
+        NodeModel unbindSelf =
+                GraphAuthoring.addFunction(model, BoundEvents.class, "unbindEvent", new Vector2f(800, 700));
         wire(model, onceTag, "next", unbindSelf, "trigger");
         wire(model, once, EsDelegateNodes.BINDING_PIN, unbindSelf, EsDelegateNodes.BINDING_PIN);
 
@@ -149,7 +150,8 @@ public final class EventBindingGameTest {
         setOption(bindTo, "name", "bindTo");
         NodeModel multi = bindTagChanged(model, MULTI, 300, 1300);
         wire(model, bindTo, "next", multi, "trigger");
-        var who = (VariableDeclarationModelBase) model.createVariable("who", ESComponent.class, null, VariableKind.LOCAL);
+        var who =
+                (VariableDeclarationModelBase) model.createVariable("who", ESComponent.class, null, VariableKind.LOCAL);
         var readWho = model.createVariableNode(who, new Vector2f(100, 1450), null, null);
         model.createWire(GraphAuthoring.port(multi, "target", true), readWho.getOutputPort());
         NodeModel multiCount = increment(model, "multiFired", 600, 1350);
@@ -159,8 +161,8 @@ public final class EventBindingGameTest {
         wire(model, multi, EsDelegateNodes.BINDING_PIN, letGo, EsDelegateNodes.BINDING_PIN);
 
         // a firing the flow itself sets off: Bind Event on INSIDE, INSIDE added, then what On Fired set read at once
-        var insideFired = (VariableDeclarationModelBase) model.createVariable("insideFired", float.class, 0f,
-                VariableKind.LOCAL);
+        var insideFired =
+                (VariableDeclarationModelBase) model.createVariable("insideFired", float.class, 0f, VariableKind.LOCAL);
         NodeModel inside = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 2000));
         setOption(inside, "name", "inside");
         NodeModel bindInside = bindTagChanged(model, INSIDE, 300, 2000);
@@ -169,20 +171,24 @@ public final class EventBindingGameTest {
         setOption(fired, "varName", "insideFired");
         setInputConstant(fired, "value", 1f);
         wire(model, bindInside, EsDelegateNodes.ON_FIRED, fired, "trigger");
-        NodeModel add = GraphAuthoring.addFunction(model, AbilitySystemComponent.class, "addLooseGameplayTag",
-                new Vector2f(600, 2000));
+        NodeModel add = GraphAuthoring.addFunction(
+                model, AbilitySystemComponent.class, "addLooseGameplayTag", new Vector2f(600, 2000));
         setInputConstant(add, "gameplayTag", INSIDE.name());
         wire(model, bindInside, "next", add, "trigger");
         NodeModel after = addNode(model, SetVarNode.class, new Vector2f(900, 2000));
         setOption(after, "varName", "seenAfter");
-        model.createWire(GraphAuthoring.port(after, "value", true),
-                model.createVariableNode(insideFired, new Vector2f(800, 2100), null, null).getOutputPort());
+        model.createWire(
+                GraphAuthoring.port(after, "value", true),
+                model.createVariableNode(insideFired, new Vector2f(800, 2100), null, null)
+                        .getOutputPort());
         wire(model, add, MemberNodes.NEXT, after, "trigger");
 
-        // an event entry its own flow sets off: armSelf adds ARMED, which the On Tag Changed entry hears, then calls fire
-        var armedByEntry = (VariableDeclarationModelBase) model.createVariable("armedByEntry", float.class, 0f,
-                VariableKind.LOCAL);
-        NodeModel armedEntry = GraphAuthoring.addEvent(model, AbilitySystemComponent.ON_TAG_CHANGED, new Vector2f(0, 2400));
+        // an event entry its own flow sets off: armSelf adds ARMED, which the On Tag Changed entry hears, then calls
+        // fire
+        var armedByEntry = (VariableDeclarationModelBase)
+                model.createVariable("armedByEntry", float.class, 0f, VariableKind.LOCAL);
+        NodeModel armedEntry =
+                GraphAuthoring.addEvent(model, AbilitySystemComponent.ON_TAG_CHANGED, new Vector2f(0, 2400));
         setFilter(armedEntry, "tag", ARMED.name());
         NodeModel marked = addNode(model, SetVarNode.class, new Vector2f(300, 2400));
         setOption(marked, "varName", "armedByEntry");
@@ -190,14 +196,16 @@ public final class EventBindingGameTest {
         wire(model, armedEntry, "next", marked, "trigger");
         NodeModel armSelf = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 2600));
         setOption(armSelf, "name", "armSelf");
-        NodeModel addArmed = GraphAuthoring.addFunction(model, AbilitySystemComponent.class, "addLooseGameplayTag",
-                new Vector2f(300, 2600));
+        NodeModel addArmed = GraphAuthoring.addFunction(
+                model, AbilitySystemComponent.class, "addLooseGameplayTag", new Vector2f(300, 2600));
         setInputConstant(addArmed, "gameplayTag", ARMED.name());
         wire(model, armSelf, "next", addArmed, "trigger");
         NodeModel armedAfter = addNode(model, SetVarNode.class, new Vector2f(600, 2600));
         setOption(armedAfter, "varName", "armedRightAfter");
-        model.createWire(GraphAuthoring.port(armedAfter, "value", true),
-                model.createVariableNode(armedByEntry, new Vector2f(500, 2700), null, null).getOutputPort());
+        model.createWire(
+                GraphAuthoring.port(armedAfter, "value", true),
+                model.createVariableNode(armedByEntry, new Vector2f(500, 2700), null, null)
+                        .getOutputPort());
         wire(model, addArmed, MemberNodes.NEXT, armedAfter, "trigger");
         NodeModel callFire = addNode(model, EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(800, 2600));
         setOption(callFire, EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, "fire");
@@ -206,8 +214,10 @@ public final class EventBindingGameTest {
         setOption(fire, "name", "fire");
         NodeModel fireSaw = addNode(model, SetVarNode.class, new Vector2f(300, 2800));
         setOption(fireSaw, "varName", "fireSaw");
-        model.createWire(GraphAuthoring.port(fireSaw, "value", true),
-                model.createVariableNode(armedByEntry, new Vector2f(200, 2900), null, null).getOutputPort());
+        model.createWire(
+                GraphAuthoring.port(fireSaw, "value", true),
+                model.createVariableNode(armedByEntry, new Vector2f(200, 2900), null, null)
+                        .getOutputPort());
         wire(model, fire, "next", fireSaw, "trigger");
 
         // what End Play binds would outlive the graph
@@ -215,7 +225,8 @@ public final class EventBindingGameTest {
         wire(model, end, "next", bindTagChanged(model, LATE, 300, 1600), "trigger");
 
         // an entry whose filter is a variable, read when the firing arrives
-        var wanted = (VariableDeclarationModelBase) model.createVariable("wanted", String.class, "", VariableKind.LOCAL);
+        var wanted =
+                (VariableDeclarationModelBase) model.createVariable("wanted", String.class, "", VariableKind.LOCAL);
         wanted.setDataTypeHandle(EsTagTypeHandles.TAG);
         NodeModel entry = GraphAuthoring.addEvent(model, AbilitySystemComponent.ON_TAG_CHANGED, new Vector2f(0, 1000));
         var read = model.createVariableNode(wanted, new Vector2f(-300, 1100), null, null);
@@ -226,11 +237,15 @@ public final class EventBindingGameTest {
         // every binding to the event on this script's object, whichever node made it
         NodeModel stopAll = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 1800));
         setOption(stopAll, "name", "stopAll");
-        NodeModel unbindAll = GraphAuthoring.addFunction(model, BoundEvents.class, "unbindAllEvents",
-                new Vector2f(300, 1800));
+        NodeModel unbindAll =
+                GraphAuthoring.addFunction(model, BoundEvents.class, "unbindAllEvents", new Vector2f(300, 1800));
         setInputConstant(unbindAll, "event", AbilitySystemComponent.ON_TAG_CHANGED.id());
         wire(model, stopAll, "next", unbindAll, "trigger");
-        wire(model, unbindAll, "next", setFrom(model, "unboundAll", unbindAll, MemberNodes.RESULT, 600, 1800),
+        wire(
+                model,
+                unbindAll,
+                "next",
+                setFrom(model, "unboundAll", unbindAll, MemberNodes.RESULT, 600, 1800),
                 "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -262,7 +277,9 @@ public final class EventBindingGameTest {
         CompoundTag saved = script();
         buildFloor(helper);
         Pig pig = pig(helper, new BlockPos(1, 2, 1));
-        var blueprint = giveBlueprint(pig, clipBlueprint("idle"),
+        var blueprint = giveBlueprint(
+                pig,
+                clipBlueprint("idle"),
                 clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true), ref -> SCRIPT_REF.equals(ref) ? saved : null),
                 root -> {
                     root.addComponent(new AbilitySystemComponent());
@@ -295,7 +312,12 @@ public final class EventBindingGameTest {
         Fixture f = fixture(helper);
         f.script().callCustomScriptEvent("inside", Map.of());
         assertEq(helper, "On Fired ran", 1f, floatOf(f.runner().variable("insideFired")), 1e-4f);
-        assertEq(helper, "⭐ before the node after the Add read it", 1f, floatOf(f.runner().variable("seenAfter")), 1e-4f);
+        assertEq(
+                helper,
+                "⭐ before the node after the Add read it",
+                1f,
+                floatOf(f.runner().variable("seenAfter")),
+                1e-4f);
         helper.succeed();
     }
 
@@ -310,10 +332,18 @@ public final class EventBindingGameTest {
         Fixture f = fixture(helper);
         f.script().callCustomScriptEvent("armSelf", Map.of());
         assertEq(helper, "the entry ran", 1f, floatOf(f.runner().variable("armedByEntry")), 1e-4f);
-        assertEq(helper, "⭐ before the node after the Add read it", 1f,
-                floatOf(f.runner().variable("armedRightAfter")), 1e-4f);
-        assertEq(helper, "⭐ and before the custom event the flow called next", 1f,
-                floatOf(f.runner().variable("fireSaw")), 1e-4f);
+        assertEq(
+                helper,
+                "⭐ before the node after the Add read it",
+                1f,
+                floatOf(f.runner().variable("armedRightAfter")),
+                1e-4f);
+        assertEq(
+                helper,
+                "⭐ and before the custom event the flow called next",
+                1f,
+                floatOf(f.runner().variable("fireSaw")),
+                1e-4f);
         helper.succeed();
     }
 
@@ -327,14 +357,21 @@ public final class EventBindingGameTest {
         for (PortModel port : bind.getOutputsByDisplayOrder()) {
             outputs.add(port.getUniqueName());
         }
-        assertEq(helper, "its own outputs, then On Tag Changed's values",
+        assertEq(
+                helper,
+                "its own outputs, then On Tag Changed's values",
                 List.of("next", EsDelegateNodes.ON_FIRED, EsDelegateNodes.BINDING_PIN, "bound", "tag", "count", "held"),
                 outputs);
-        assertTrue(helper, "and the event's filter as a pin",
+        assertTrue(
+                helper,
+                "and the event's filter as a pin",
                 bind.getInputsById().containsKey(EsDelegateNodes.filterPin("tag")));
         // picked after the node was made, which is when the model took its name
-        assertEq(helper, "titled with the event, as Unreal's Bind Event to is",
-                Component.translatable("es.node.bind_event.title",
+        assertEq(
+                helper,
+                "titled with the event, as Unreal's Bind Event to is",
+                Component.translatable(
+                        "es.node.bind_event.title",
                         Component.translatable(AbilitySystemComponent.ON_TAG_CHANGED.label())),
                 bind.getTitle());
         helper.succeed();
@@ -383,7 +420,10 @@ public final class EventBindingGameTest {
         f.script.callCustomScriptEvent("arm", "first");
         assertEq(helper, "Bind Event bound", true, runner.variable("bound"));
         assertTrue(helper, "stopAll is declared", f.script.callCustomScriptEvent("stopAll", Map.of()));
-        assertEq(helper, "both bindings to On Tag Changed ended — the arm's and Begin Play's", 2,
+        assertEq(
+                helper,
+                "both bindings to On Tag Changed ended — the arm's and Begin Play's",
+                2,
                 runner.variable("unboundAll"));
         f.system.addLooseTag(BOUND);
         f.system.addLooseTag(ONCE);
@@ -451,7 +491,10 @@ public final class EventBindingGameTest {
         a.system.addLooseTag(MULTI);
         assertEq(helper, "the first target's firing ran On Fired", 1f, floatOf(runner.variable("multiFired")));
         b.system.addLooseTag(MULTI);
-        assertEq(helper, "and the second's too: its binding was not the one let go", 2f,
+        assertEq(
+                helper,
+                "and the second's too: its binding was not the one let go",
+                2f,
                 floatOf(runner.variable("multiFired")));
         a.system.addLooseTag(MULTI);
         b.system.addLooseTag(MULTI);
@@ -464,7 +507,10 @@ public final class EventBindingGameTest {
         frameThenTick(a.pig);
         runner.setVariable("who", a.system);
         a.script.callCustomScriptEvent("bindTo", Map.of());
-        assertEq(helper, "the binding on the body that went was let go as the next was made", held,
+        assertEq(
+                helper,
+                "the binding on the body that went was let go as the next was made",
+                held,
                 a.script.boundEvents().size());
         a.pig.discard();
         helper.succeed();
@@ -476,10 +522,16 @@ public final class EventBindingGameTest {
     public static void endPlayBindsNothing(GameTestHelper helper) {
         Fixture f = fixture(helper);
         f.script.setEnabled(false);
-        assertTrue(helper, "switched off, the graph let go of everything, End Play's binding too: "
-                + f.script.boundEvents().size(), f.script.boundEvents().isEmpty() && !f.script.boundEvents().isOpen());
+        assertTrue(
+                helper,
+                "switched off, the graph let go of everything, End Play's binding too: "
+                        + f.script.boundEvents().size(),
+                f.script.boundEvents().isEmpty() && !f.script.boundEvents().isOpen());
         f.script.setEnabled(true);
-        assertTrue(helper, "and it takes bindings again once it runs", f.script.boundEvents().isOpen());
+        assertTrue(
+                helper,
+                "and it takes bindings again once it runs",
+                f.script.boundEvents().isOpen());
         f.pig.discard();
         helper.succeed();
     }
@@ -498,7 +550,10 @@ public final class EventBindingGameTest {
 
         runner.setVariable("wanted", OTHER.name());
         f.system.addLooseTag(OTHER);
-        assertEq(helper, "and when the variable changes, the filter changes with it", OTHER.name(),
+        assertEq(
+                helper,
+                "and when the variable changes, the filter changes with it",
+                OTHER.name(),
                 runner.variable("entryTag"));
         f.pig.discard();
         helper.succeed();
@@ -510,9 +565,12 @@ public final class EventBindingGameTest {
     public static void javaBindsAnEvent(GameTestHelper helper) {
         Fixture f = fixture(helper);
         List<AbilitySystemComponent.TagCountChanged> heard = new ArrayList<>();
-        ESEventBinding<AbilitySystemComponent.TagCountChanged> binding = AbilitySystemComponent.ON_TAG_CHANGED
-                .bind(f.script.owner(), "", Map.of("tag", WANTED.name()), heard::add);
-        assertEq(helper, "it found the ability system the script's object reaches", List.of(f.system),
+        ESEventBinding<AbilitySystemComponent.TagCountChanged> binding = AbilitySystemComponent.ON_TAG_CHANGED.bind(
+                f.script.owner(), "", Map.of("tag", WANTED.name()), heard::add);
+        assertEq(
+                helper,
+                "it found the ability system the script's object reaches",
+                List.of(f.system),
                 binding.sources());
         f.system.addLooseTag(OTHER);
         assertTrue(helper, "the filter held: " + heard, heard.isEmpty());
@@ -551,8 +609,11 @@ public final class EventBindingGameTest {
         }));
         f.script.setScriptRef(ANOTHER_REF);
         f.script.runner();
-        assertTrue(helper, "⭐ the throw said by the script that went", com.lowdragmc.entitystudio.core.util.WarnOnce
-                .saidAny("script-let-go-threw-server-" + SCRIPT_REF + "#" + ReassignGoingBreaks.class.getName()));
+        assertTrue(
+                helper,
+                "⭐ the throw said by the script that went",
+                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                        "script-let-go-threw-server-" + SCRIPT_REF + "#" + ReassignGoingBreaks.class.getName()));
         f.script.setScriptRef(SCRIPT_REF);
         assertTrue(helper, "and back to its own", f.script.runner() != null);
 
@@ -574,12 +635,17 @@ public final class EventBindingGameTest {
             threw = true;
         }
         assertTrue(helper, "⭐ nothing came out of its going", !threw);
-        assertTrue(helper, "⭐ and every other one was let go of: " + told, told.size() == 2
-                && told.containsAll(List.of("the other task", "the other wait")));
-        assertTrue(helper, "each throw said by the script", com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                "script-let-go-threw-server-" + SCRIPT_REF + "#" + TaskGoingBreaks.class.getName())
-                && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
-                "script-let-go-threw-server-" + SCRIPT_REF + "#" + WaitGoingBreaks.class.getName()));
+        assertTrue(
+                helper,
+                "⭐ and every other one was let go of: " + told,
+                told.size() == 2 && told.containsAll(List.of("the other task", "the other wait")));
+        assertTrue(
+                helper,
+                "each throw said by the script",
+                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                                "script-let-go-threw-server-" + SCRIPT_REF + "#" + TaskGoingBreaks.class.getName())
+                        && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                                "script-let-go-threw-server-" + SCRIPT_REF + "#" + WaitGoingBreaks.class.getName()));
         f.pig.discard();
         helper.succeed();
     }
@@ -621,9 +687,11 @@ public final class EventBindingGameTest {
      * Its text is Tag Changed's, so the check that every declared event has its text holds with it registered.
      */
     private static final com.lowdragmc.entitystudio.runtime.event.ESEvent<AbilitySystemComponent, Object> CLOSE_STAYS =
-            com.lowdragmc.entitystudio.runtime.event.ESEvent
-                    .builder("estest:close_stays", AbilitySystemComponent.ON_TAG_CHANGED.label(),
-                            AbilitySystemComponent.class, Object.class)
+            com.lowdragmc.entitystudio.runtime.event.ESEvent.builder(
+                            "estest:close_stays",
+                            AbilitySystemComponent.ON_TAG_CHANGED.label(),
+                            AbilitySystemComponent.class,
+                            Object.class)
                     .docs(AbilitySystemComponent.ON_TAG_CHANGED.docs())
                     .category(AbilitySystemComponent.ON_TAG_CHANGED.category())
                     .providedBy(AbilitySystemComponent.ON_TAG_CHANGED.providedBy())
@@ -666,8 +734,11 @@ public final class EventBindingGameTest {
         CompoundTag saved = stayingScript();
         buildFloor(helper);
         Pig pig = pig(helper, new BlockPos(1, 2, 1));
-        var blueprint = giveBlueprint(pig, clipBlueprint("idle"),
-                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true), ref -> STAYING_REF.equals(ref) ? saved : null),
+        var blueprint = giveBlueprint(
+                pig,
+                clipBlueprint("idle"),
+                clipLibrary(
+                        ref -> constX("idle", "spine", 1f, 1f, true), ref -> STAYING_REF.equals(ref) ? saved : null),
                 root -> {
                     root.addComponent(new AbilitySystemComponent());
                     ScriptComponent script = new ScriptComponent();
@@ -747,10 +818,14 @@ public final class EventBindingGameTest {
         } catch (RuntimeException | Error e) {
             caught = e;
         }
-        assertTrue(helper, "⭐ Unbind All Events let go of the other, then handed on the throw",
+        assertTrue(
+                helper,
+                "⭐ Unbind All Events let go of the other, then handed on the throw",
                 caught instanceof UnbindAllBreaks && told.equals(List.of("the other of all")));
-        assertTrue(helper, "⭐ and the one that threw is no longer held", !held.get(0).getAsBoolean()
-                && !bound.isBound(event, "all", "breaks"));
+        assertTrue(
+                helper,
+                "⭐ and the one that threw is no longer held",
+                !held.get(0).getAsBoolean() && !bound.isBound(event, "all", "breaks"));
 
         // Unbind Event walks its handle's sources in order: the one that breaks first
         told.clear();
@@ -767,10 +842,17 @@ public final class EventBindingGameTest {
         } catch (RuntimeException | Error e) {
             caught = e;
         }
-        assertTrue(helper, "⭐ Unbind Event let go of every one its handle names, then handed on the throw",
-                caught instanceof HandleUnbindBreaks && told.equals(List.of("the other of the handle"))
-                        && !bound.isBound(event, "first", "node") && !bound.isBound(event, "second", "node"));
-        assertTrue(helper, "⭐ and the one of the handle that threw is no longer held", !held.get(1).getAsBoolean());
+        assertTrue(
+                helper,
+                "⭐ Unbind Event let go of every one its handle names, then handed on the throw",
+                caught instanceof HandleUnbindBreaks
+                        && told.equals(List.of("the other of the handle"))
+                        && !bound.isBound(event, "first", "node")
+                        && !bound.isBound(event, "second", "node"));
+        assertTrue(
+                helper,
+                "⭐ and the one of the handle that threw is no longer held",
+                !held.get(1).getAsBoolean());
 
         // a binding being made, past a gone source whose unsubscribe throws
         Pig gone = pig(helper, new BlockPos(3, 2, 3));
@@ -784,15 +866,22 @@ public final class EventBindingGameTest {
         boolean threw = false;
         boolean made = false;
         try {
-            made = bound.bind(event, "fresh", "node", h -> () -> {
-            });
+            made = bound.bind(event, "fresh", "node", h -> () -> {});
         } catch (RuntimeException | Error unexpected) {
             threw = true;
         }
-        assertTrue(helper, "⭐ the new binding was made, the gone one let go of", !threw && made
-                && !bound.isBound(event, gone, "gone") && !held.get(2).getAsBoolean());
-        assertTrue(helper, "and its throw said by the side and the event", com.lowdragmc.entitystudio.core.util.WarnOnce
-                .saidAny("bound-event-close-threw-server-" + event.id() + "#" + PruneBreaks.class.getName()));
+        assertTrue(
+                helper,
+                "⭐ the new binding was made, the gone one let go of",
+                !threw
+                        && made
+                        && !bound.isBound(event, gone, "gone")
+                        && !held.get(2).getAsBoolean());
+        assertTrue(
+                helper,
+                "and its throw said by the side and the event",
+                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                        "bound-event-close-threw-server-" + event.id() + "#" + PruneBreaks.class.getName()));
 
         // a subscribe that put a listener on and then threw: handed on, nothing bound, and what it put on runs nothing
         caught = null;
@@ -804,8 +893,11 @@ public final class EventBindingGameTest {
         } catch (RuntimeException | Error e) {
             caught = e;
         }
-        assertTrue(helper, "⭐ a subscribe that threw: handed on, nothing bound, what it put on no longer held",
-                caught instanceof SubscribeBreaks && !bound.isBound(event, "attached", "node")
+        assertTrue(
+                helper,
+                "⭐ a subscribe that threw: handed on, nothing bound, what it put on no longer held",
+                caught instanceof SubscribeBreaks
+                        && !bound.isBound(event, "attached", "node")
                         && !held.get(3).getAsBoolean());
 
         // and one that throws a checked one sneakily (Kotlin, a mod's sneaky throw): the same
@@ -818,8 +910,11 @@ public final class EventBindingGameTest {
         } catch (Throwable t) {
             caught = t;
         }
-        assertTrue(helper, "⭐ a subscribe that threw a checked one sneakily: handed on, what it put on no longer held",
-                caught instanceof java.io.IOException && !bound.isBound(event, "sneaks", "node")
+        assertTrue(
+                helper,
+                "⭐ a subscribe that threw a checked one sneakily: handed on, what it put on no longer held",
+                caught instanceof java.io.IOException
+                        && !bound.isBound(event, "sneaks", "node")
                         && !held.get(4).getAsBoolean());
         f.pig.discard();
         helper.succeed();
@@ -838,8 +933,7 @@ public final class EventBindingGameTest {
     }
 
     /** A source of {@link #TWO_SOURCES} — a class of its own, so the target a script names is never taken for one. */
-    private record Spot(String name) {
-    }
+    private record Spot(String name) {}
 
     private static final Spot SPOT_ONE = new Spot("one");
     private static final Spot SPOT_TWO = new Spot("two");
@@ -849,16 +943,21 @@ public final class EventBindingGameTest {
      * component an object holds two of. Bound here by hand, so its subscriber is never asked. Its text is Tag Changed's.
      */
     private static final com.lowdragmc.entitystudio.runtime.event.ESEvent<Spot, Object> TWO_SOURCES =
-            com.lowdragmc.entitystudio.runtime.event.ESEvent
-                    .builder("estest:two_sources", AbilitySystemComponent.ON_TAG_CHANGED.label(), Spot.class, Object.class)
+            com.lowdragmc.entitystudio.runtime.event.ESEvent.builder(
+                            "estest:two_sources",
+                            AbilitySystemComponent.ON_TAG_CHANGED.label(),
+                            Spot.class,
+                            Object.class)
                     .docs(AbilitySystemComponent.ON_TAG_CHANGED.docs())
                     .category(AbilitySystemComponent.ON_TAG_CHANGED.category())
                     .providedBy(AbilitySystemComponent.ON_TAG_CHANGED.providedBy())
                     .subscriber((spot, listener) -> com.lowdragmc.entitystudio.core.util.Subscription.NONE)
                     .locator(new com.lowdragmc.entitystudio.runtime.event.ESEvent.Locator<>() {
                         @Override
-                        public void locate(com.lowdragmc.entitystudio.runtime.prefab.ESObject listener, String objectName,
-                                           List<Spot> into) {
+                        public void locate(
+                                com.lowdragmc.entitystudio.runtime.prefab.ESObject listener,
+                                String objectName,
+                                List<Spot> into) {
                             into.add(SPOT_ONE);
                             into.add(SPOT_TWO);
                         }
@@ -892,16 +991,21 @@ public final class EventBindingGameTest {
         } catch (RuntimeException | Error e) {
             caught = e;
         }
-        assertTrue(helper, "⭐ the second source's let go of, then the throw handed on", caught instanceof SourceUnbindBreaks
-                && told.equals(List.of("the second source let go of")));
-        assertTrue(helper, "and neither is bound", !bound.isBound(TWO_SOURCES, SPOT_ONE, "node")
-                && !bound.isBound(TWO_SOURCES, SPOT_TWO, "node"));
+        assertTrue(
+                helper,
+                "⭐ the second source's let go of, then the throw handed on",
+                caught instanceof SourceUnbindBreaks && told.equals(List.of("the second source let go of")));
+        assertTrue(
+                helper,
+                "and neither is bound",
+                !bound.isBound(TWO_SOURCES, SPOT_ONE, "node") && !bound.isBound(TWO_SOURCES, SPOT_TWO, "node"));
         // and with nothing thrown, every source's are counted
-        bound.bind(TWO_SOURCES, SPOT_ONE, "node", h -> () -> {
-        });
-        bound.bind(TWO_SOURCES, SPOT_TWO, "node", h -> () -> {
-        });
-        assertEq(helper, "⭐ with nothing thrown, every source's counted", 2,
+        bound.bind(TWO_SOURCES, SPOT_ONE, "node", h -> () -> {});
+        bound.bind(TWO_SOURCES, SPOT_TWO, "node", h -> () -> {});
+        assertEq(
+                helper,
+                "⭐ with nothing thrown, every source's counted",
+                2,
                 bound.unbindAllEvents(TWO_SOURCES.id(), f.script, null));
         f.pig.discard();
         helper.succeed();
@@ -919,14 +1023,16 @@ public final class EventBindingGameTest {
 
     /** An event on a delegate of the test's own, heard on the script's own body's ability system. Text: Tag Changed's. */
     private static final com.lowdragmc.entitystudio.runtime.event.ESEvent<AbilitySystemComponent, Object> IN_PROGRESS =
-            com.lowdragmc.entitystudio.runtime.event.ESEvent
-                    .builder("estest:in_progress", AbilitySystemComponent.ON_TAG_CHANGED.label(),
-                            AbilitySystemComponent.class, Object.class)
+            com.lowdragmc.entitystudio.runtime.event.ESEvent.builder(
+                            "estest:in_progress",
+                            AbilitySystemComponent.ON_TAG_CHANGED.label(),
+                            AbilitySystemComponent.class,
+                            Object.class)
                     .docs(AbilitySystemComponent.ON_TAG_CHANGED.docs())
                     .category(AbilitySystemComponent.ON_TAG_CHANGED.category())
                     .providedBy(AbilitySystemComponent.ON_TAG_CHANGED.providedBy())
-                    .delegate(system -> IN_PROGRESS_ON.computeIfAbsent(system,
-                            s -> new com.lowdragmc.entitystudio.core.util.MulticastDelegate<>()))
+                    .delegate(system -> IN_PROGRESS_ON.computeIfAbsent(
+                            system, s -> new com.lowdragmc.entitystudio.core.util.MulticastDelegate<>()))
                     .locator(AbilitySystemComponent.ON_TAG_CHANGED.locator())
                     .build();
 
@@ -948,8 +1054,8 @@ public final class EventBindingGameTest {
         for (int i = 0; i < 2; i++) {
             NodeModel count = increment(model, counts[i], 300 + 300 * i, 200);
             wire(model, binds[i], EsDelegateNodes.ON_FIRED, count, "trigger");
-            NodeModel unbindAll = GraphAuthoring.addFunction(model, BoundEvents.class, "unbindAllEvents",
-                    new Vector2f(300 + 300 * i, 400));
+            NodeModel unbindAll = GraphAuthoring.addFunction(
+                    model, BoundEvents.class, "unbindAllEvents", new Vector2f(300 + 300 * i, 400));
             setInputConstant(unbindAll, "event", IN_PROGRESS.id());
             wire(model, count, "next", unbindAll, "trigger");
         }
@@ -971,8 +1077,12 @@ public final class EventBindingGameTest {
         CompoundTag saved = inProgressScript();
         buildFloor(helper);
         Pig pig = pig(helper, new BlockPos(1, 2, 1));
-        var blueprint = giveBlueprint(pig, clipBlueprint("idle"),
-                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true), ref -> IN_PROGRESS_REF.equals(ref) ? saved : null),
+        var blueprint = giveBlueprint(
+                pig,
+                clipBlueprint("idle"),
+                clipLibrary(
+                        ref -> constX("idle", "spine", 1f, 1f, true),
+                        ref -> IN_PROGRESS_REF.equals(ref) ? saved : null),
                 root -> {
                     root.addComponent(new AbilitySystemComponent());
                     ScriptComponent script = new ScriptComponent();
@@ -987,11 +1097,19 @@ public final class EventBindingGameTest {
         assertTrue(helper, "both bound", delegate != null && delegate.size() == 2);
         delegate.broadcast("once");
         assertEq(helper, "⭐ the first ran", 1f, floatOf(script.runner().variable("first")), 1e-6f);
-        assertEq(helper, "⭐ and the second too, unbound by the first as the broadcast went on", 1f,
-                floatOf(script.runner().variable("second")), 1e-6f);
+        assertEq(
+                helper,
+                "⭐ and the second too, unbound by the first as the broadcast went on",
+                1f,
+                floatOf(script.runner().variable("second")),
+                1e-6f);
         delegate.broadcast("again");
-        assertTrue(helper, "and the next broadcast runs neither", delegate.isEmpty()
-                && floatOf(script.runner().variable("first")) == 1f && floatOf(script.runner().variable("second")) == 1f);
+        assertTrue(
+                helper,
+                "and the next broadcast runs neither",
+                delegate.isEmpty()
+                        && floatOf(script.runner().variable("first")) == 1f
+                        && floatOf(script.runner().variable("second")) == 1f);
         pig.discard();
         helper.succeed();
     }

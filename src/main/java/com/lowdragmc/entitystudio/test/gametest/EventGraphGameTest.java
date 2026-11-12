@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
@@ -26,8 +28,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
-
 /**
  * The Event Graph <b>running</b> — a KilaGraph blueprint driving an EntityStudio animation.
  *
@@ -47,8 +47,7 @@ public final class EventGraphGameTest {
 
     private static final float EPS = 1e-3f;
 
-    private EventGraphGameTest() {
-    }
+    private EventGraphGameTest() {}
 
     /**
      * Editor document → saved asset → the {@code event} segment → shared graph → frozen executor →
@@ -66,8 +65,8 @@ public final class EventGraphGameTest {
         assertTrue(helper, "the asset carries an event segment", eventTag != null);
 
         CompiledAnimGraph compiled = compile(helper, blueprint, "saved event graph");
-        AnimGraphInstance instance = instantiate(compiled,
-                constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
+        AnimGraphInstance instance =
+                instantiate(compiled, constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
 
         EsEventGraph graph = SharedEventGraphs.get("test:saved", eventTag, compiled.params());
         assertTrue(helper, "the saved graph deserialized", graph != null);
@@ -81,8 +80,12 @@ public final class EventGraphGameTest {
         instance.setFloat(velocity + 2, 4f);
         instance.update(1f / 20f);
 
-        assertEq(helper, "a frozen executor off the saved asset computed length(3,0,4)",
-                5f, instance.getParam(instance.paramIndex("Speed")), EPS);
+        assertEq(
+                helper,
+                "a frozen executor off the saved asset computed length(3,0,4)",
+                5f,
+                instance.getParam(instance.paramIndex("Speed")),
+                EPS);
         helper.succeed();
     }
 
@@ -100,8 +103,8 @@ public final class EventGraphGameTest {
         AnimationBlueprint blueprint = blendBlueprint();
         wireLength(blueprint);
         CompiledAnimGraph compiled = compile(helper, blueprint, "pose driven by event graph");
-        AnimGraphInstance instance = instantiate(compiled,
-                constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
+        AnimGraphInstance instance =
+                instantiate(compiled, constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
         instance.setEventGraph(EventGraphExecution.create(
                 SharedEventGraphs.deserializeStandalone(serializedEvent(blueprint), compiled.params()), true));
 
@@ -114,8 +117,7 @@ public final class EventGraphGameTest {
 
         // and the very next update, with a different velocity, must move the pose too — not lag
         instance.setFloat(velocity, 0f);
-        assertEq(helper, "alpha 0 blends fully back to a, in the same update",
-                1f, spineX(instance, 1f / 20f), EPS);
+        assertEq(helper, "alpha 0 blends fully back to a, in the same update", 1f, spineX(instance, 1f / 20f), EPS);
         helper.succeed();
     }
 
@@ -138,10 +140,10 @@ public final class EventGraphGameTest {
         EsEventGraph again = SharedEventGraphs.get("test:shared", eventTag, compiled.params());
         assertTrue(helper, "the same asset yields the same graph object", shared == again);
 
-        AnimGraphInstance one = instantiate(compiled, constX("a", "spine", 1f, 1f, true),
-                constX("b", "spine", 3f, 1f, true));
-        AnimGraphInstance two = instantiate(compiled, constX("a", "spine", 1f, 1f, true),
-                constX("b", "spine", 3f, 1f, true));
+        AnimGraphInstance one =
+                instantiate(compiled, constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
+        AnimGraphInstance two =
+                instantiate(compiled, constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
         one.setEventGraph(EventGraphExecution.create(shared, true));
         two.setEventGraph(EventGraphExecution.create(shared, true));
 
@@ -184,8 +186,8 @@ public final class EventGraphGameTest {
 
         // statement 1: park the pre-write value somewhere — this pulls BOTH the Get and the Add
         // downstream of it
-        NodeModel echoPlusEcho = addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode.class,
-                new Vector2f(-450, -60));
+        NodeModel echoPlusEcho =
+                addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode.class, new Vector2f(-450, -60));
         wire(event, getEcho, "out", echoPlusEcho, "in1");
         wire(event, getEcho, "out", echoPlusEcho, "in2");
         NodeModel before = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-300, -120));
@@ -208,17 +210,25 @@ public final class EventGraphGameTest {
         wire(event, writeEcho, "next", copy, "trigger");
 
         CompiledAnimGraph compiled = compile(helper, blueprint, "ordered statements");
-        AnimGraphInstance instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true),
-                constX("b", "spine", 3f, 1f, true));
+        AnimGraphInstance instance =
+                instantiate(compiled, constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
         instance.setEventGraph(EventGraphExecution.create(
                 SharedEventGraphs.deserializeStandalone(serializedEvent(blueprint), compiled.params()), true));
 
         instance.update(1f / 20f);
-        assertEq(helper, "the statement before the write saw the OLD value",
-                0f, instance.getParam(instance.paramIndex("Target")), EPS);
+        assertEq(
+                helper,
+                "the statement before the write saw the OLD value",
+                0f,
+                instance.getParam(instance.paramIndex("Target")),
+                EPS);
         // 7 + 7, read back through the SAME Add that statement 1 already pulled
-        assertEq(helper, "a pure node downstream of the Get also saw the new value",
-                14f, instance.getParam(instance.paramIndex("Speed")), EPS);
+        assertEq(
+                helper,
+                "a pure node downstream of the Get also saw the new value",
+                14f,
+                instance.getParam(instance.paramIndex("Speed")),
+                EPS);
         helper.succeed();
     }
 
@@ -241,8 +251,8 @@ public final class EventGraphGameTest {
         // guards against a zero denominator and returns 0 — a detail worth knowing, because it
         // means the first version of this test could not fail. Pow has no such guard and float
         // overflows to infinity.
-        NodeModel pow = addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.math.PowNode.class,
-                new Vector2f(-800, 0));
+        NodeModel pow =
+                addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.math.PowNode.class, new Vector2f(-800, 0));
         setInputConstant(pow, "base", 10f);
         setInputConstant(pow, "exp", 40f);
         NodeModel interp = addNode(event, EsEventNodes.InterpTo.class, new Vector2f(-500, 0));
@@ -253,8 +263,8 @@ public final class EventGraphGameTest {
         wire(event, entry, "next", set, "trigger");
 
         CompiledAnimGraph compiled = compile(helper, blueprint, "non-finite");
-        AnimGraphInstance instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true),
-                constX("b", "spine", 3f, 1f, true));
+        AnimGraphInstance instance =
+                instantiate(compiled, constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
         instance.setEventGraph(EventGraphExecution.create(
                 SharedEventGraphs.deserializeStandalone(serializedEvent(blueprint), compiled.params()), true));
 
@@ -308,21 +318,24 @@ public final class EventGraphGameTest {
         wire(event, branch, "falseExec", onFalse, "trigger");
 
         CompiledAnimGraph compiled = compile(helper, blueprint, "kilagraph nodes");
-        AnimGraphInstance instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true),
-                constX("b", "spine", 3f, 1f, true));
+        AnimGraphInstance instance =
+                instantiate(compiled, constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
         instance.setEventGraph(EventGraphExecution.create(
                 SharedEventGraphs.deserializeStandalone(serializedEvent(blueprint), compiled.params()), true));
 
         instance.setFloat(instance.paramIndex("Target"), 2.5f);
         instance.setBool(instance.paramIndex("Grounded"), true);
         instance.update(1f / 20f);
-        assertEq(helper, "the true arm ran KilaGraph's Add on two ES-supplied values", 5f,
-                instance.getParam(instance.paramIndex("Speed")), EPS);
+        assertEq(
+                helper,
+                "the true arm ran KilaGraph's Add on two ES-supplied values",
+                5f,
+                instance.getParam(instance.paramIndex("Speed")),
+                EPS);
 
         instance.setBool(instance.paramIndex("Grounded"), false);
         instance.update(1f / 20f);
-        assertEq(helper, "the false arm ran instead", -1f,
-                instance.getParam(instance.paramIndex("Speed")), EPS);
+        assertEq(helper, "the false arm ran instead", -1f, instance.getParam(instance.paramIndex("Speed")), EPS);
         helper.succeed();
     }
 
@@ -348,7 +361,9 @@ public final class EventGraphGameTest {
         // exactly that and stayed green with the accumulation removed.
         float every = settle(compiled, eventTag, 1, 10);
         float sixth = settle(compiled, eventTag, 6, 10);
-        assertTrue(helper, "the sample is mid-flight, or this proves nothing (every=" + every + ")",
+        assertTrue(
+                helper,
+                "the sample is mid-flight, or this proves nothing (every=" + every + ")",
                 every > 1f && every < 9f);
         assertEq(helper, "one update in six walks the same curve as every update", every, sixth, 0.3f);
         helper.succeed();
@@ -373,8 +388,8 @@ public final class EventGraphGameTest {
         var event = blueprint.eventGraph().graphModel;
         NodeModel entry = blueprint.eventGraph().entryNode();
 
-        NodeModel trig = addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.math.TrigNode.class,
-                new Vector2f(-600, 0));
+        NodeModel trig =
+                addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.math.TrigNode.class, new Vector2f(-600, 0));
         // the CONSTANT, not its name — that is the whole point of this test
         setOption(trig, "op", com.lowdragmc.kilagraph.blueprint.nodes.math.TrigNode.Op.COS);
         setInputConstant(trig, "in", 0f);
@@ -389,15 +404,14 @@ public final class EventGraphGameTest {
         CompoundTag eventTag = asset.get(AnimationBlueprint.EVENT_TAG) instanceof CompoundTag tag ? tag : null;
         assertTrue(helper, "the asset carries an event segment", eventTag != null);
 
-        AnimGraphInstance instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true),
-                constX("b", "spine", 3f, 1f, true));
-        instance.setEventGraph(EventGraphExecution.create(
-                SharedEventGraphs.deserializeStandalone(eventTag, compiled.params()), true));
+        AnimGraphInstance instance =
+                instantiate(compiled, constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
+        instance.setEventGraph(
+                EventGraphExecution.create(SharedEventGraphs.deserializeStandalone(eventTag, compiled.params()), true));
         instance.update(1f / 20f);
 
         // cos(0) = 1. A Sin that lost its option would give 0 — a plausible-looking wrong answer.
-        assertEq(helper, "the reloaded node is still a Cos", 1f,
-                instance.getParam(instance.paramIndex("Speed")), EPS);
+        assertEq(helper, "the reloaded node is still a Cos", 1f, instance.getParam(instance.paramIndex("Speed")), EPS);
         helper.succeed();
     }
 
@@ -420,20 +434,26 @@ public final class EventGraphGameTest {
         CompiledAnimGraph compiled = compile(helper, blueprint, "first save");
 
         CompoundTag first = AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint);
-        assertTrue(helper, "the first save is seen as a change",
-                com.lowdragmc.entitystudio.runtime.animation.SharedBindings
-                        .invalidateIfChanged("test:resave", "fox", first));
-        assertTrue(helper, "and the same tag is not",
-                !com.lowdragmc.entitystudio.runtime.animation.SharedBindings
-                        .invalidateIfChanged("test:resave", "fox", first));
+        assertTrue(
+                helper,
+                "the first save is seen as a change",
+                com.lowdragmc.entitystudio.runtime.animation.SharedBindings.invalidateIfChanged(
+                        "test:resave", "fox", first));
+        assertTrue(
+                helper,
+                "and the same tag is not",
+                !com.lowdragmc.entitystudio.runtime.animation.SharedBindings.invalidateIfChanged(
+                        "test:resave", "fox", first));
 
         // an edit and a re-save: a NEW tag, which is what identity comparison keys on
         declare(blueprint, VarType.FLOAT, "Added");
         CompoundTag second = AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint);
         assertTrue(helper, "a re-save produces a different tag", first != second);
-        assertTrue(helper, "and the shared binding is dropped for it",
-                com.lowdragmc.entitystudio.runtime.animation.SharedBindings
-                        .invalidateIfChanged("test:resave", "fox", second));
+        assertTrue(
+                helper,
+                "and the shared binding is dropped for it",
+                com.lowdragmc.entitystudio.runtime.animation.SharedBindings.invalidateIfChanged(
+                        "test:resave", "fox", second));
 
         // the event graph cache keys the same way, and must also hand back a fresh graph
         EsEventGraph before = SharedEventGraphs.get("test:resave", eventOf(helper, first), compiled.params());
@@ -483,8 +503,8 @@ public final class EventGraphGameTest {
         wire(event, branch, "trueExec", set, "trigger");
 
         CompiledAnimGraph compiled = compile(helper, blueprint, "damped under a branch");
-        AnimGraphInstance instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true),
-                constX("b", "spine", 3f, 1f, true));
+        AnimGraphInstance instance =
+                instantiate(compiled, constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
         instance.setEventGraph(EventGraphExecution.create(
                 SharedEventGraphs.deserializeStandalone(serializedEvent(blueprint), compiled.params()), true));
 
@@ -493,8 +513,12 @@ public final class EventGraphGameTest {
         for (int i = 0; i < 30; i++) {
             instance.update(1f / 20f);
         }
-        assertEq(helper, "the arm was not taken, so nothing was written yet",
-                0f, instance.getParam(instance.paramIndex("Speed")), EPS);
+        assertEq(
+                helper,
+                "the arm was not taken, so nothing was written yet",
+                0f,
+                instance.getParam(instance.paramIndex("Speed")),
+                EPS);
 
         // now take it once: a node that had been tracking is already at the target, one that was
         // frozen starts from zero and lands near 5
@@ -529,24 +553,29 @@ public final class EventGraphGameTest {
         // is the same either way — what is being tested is whether the host reaches this far, not
         // how the pin was typed.
         var vOut = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
-                inner.createVariable("vOut", float.class, 0f,
+                inner.createVariable(
+                        "vOut",
+                        float.class,
+                        0f,
                         com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.OUTPUT);
         var vOutNode = inner.createVariableNode(vOut, new Vector2f(400, 0), null, null);
         // NOT ofOrphan: an orphan node is not in the model's node list, so it works in memory and
         // vanishes on save — which is exactly the shape this test exists to catch.
-        var innerData = new com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary
-                .GraphNodeCreationData(inner, new Vector2f(0, 0),
-                com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags.DEFAULT, null);
-        var innerGet = (NodeModel) com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph
-                .CustomGraphModelImpl.createNodeFromData(innerData, EsEventNodes.GetVariable.class);
-        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode
-                .writeOption(innerGet, "var", "Target");
+        var innerData = new com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData(
+                inner, new Vector2f(0, 0), com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags.DEFAULT, null);
+        var innerGet = (NodeModel)
+                com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl.createNodeFromData(
+                        innerData, EsEventNodes.GetVariable.class);
+        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode.writeOption(innerGet, "var", "Target");
         inner.createWire(vOutNode.getInputPort(), innerGet.getOutputsById().get("out"));
 
         // outer: the subgraph node, its mirrored output into Set(Speed)
         var subNode = outer.createNodeWithType(
-                com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel.class, "sub",
-                new Vector2f(-300, 0), null, n -> n.setLocalSubgraph(inner),
+                com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel.class,
+                "sub",
+                new Vector2f(-300, 0),
+                null,
+                n -> n.setLocalSubgraph(inner),
                 com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags.DEFAULT);
         subNode.defineNode();
         var mirrored = subNode.getOutputsById().get(vOut.getUid().toString());
@@ -557,21 +586,30 @@ public final class EventGraphGameTest {
         outer.createWire(set.getInputsById().get("value"), mirrored);
         wire(outer, entry, "next", set, "trigger");
 
-        assertEq(helper, "the live outer model owns the subgraph", 1,
-                outer.getLocalSubGraphs() == null ? 0 : outer.getLocalSubGraphs().size());
+        assertEq(
+                helper,
+                "the live outer model owns the subgraph",
+                1,
+                outer.getLocalSubGraphs() == null
+                        ? 0
+                        : outer.getLocalSubGraphs().size());
 
         CompiledAnimGraph compiled = compile(helper, blueprint, "subgraph");
 
         // Checked twice on purpose. The live document proves the host context reaches a node one
         // level down; the round trip proves the subgraph itself survives being saved. They fail for
         // completely different reasons, and a single assertion could not say which.
-        AnimGraphInstance live = instantiate(compiled, constX("a", "spine", 1f, 1f, true),
-                constX("b", "spine", 3f, 1f, true));
+        AnimGraphInstance live =
+                instantiate(compiled, constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
         live.setEventGraph(EventGraphExecution.create(blueprint.eventGraph(), false));
         live.setFloat(live.paramIndex("Target"), 7f);
         live.update(1f / 20f);
-        assertEq(helper, "live: the Get inside the function read the entity's Target",
-                7f, live.getParam(live.paramIndex("Speed")), EPS);
+        assertEq(
+                helper,
+                "live: the Get inside the function read the entity's Target",
+                7f,
+                live.getParam(live.paramIndex("Speed")),
+                EPS);
 
         // Structure first, value second. "The number is zero" cannot say whether the subgraph was
         // dropped, came back unbound, or came back fine and read the wrong thing.
@@ -579,12 +617,18 @@ public final class EventGraphGameTest {
         // LDLib2 puts a model's own extras under "_additional", not at the root — a graph's local
         // subgraphs are part of that section, not a top-level key.
         CompoundTag extras = saved.getCompound("_additional");
-        assertTrue(helper, "the saved tag carries local subgraphs, keys were " + saved.getAllKeys(),
+        assertTrue(
+                helper,
+                "the saved tag carries local subgraphs, keys were " + saved.getAllKeys(),
                 extras.contains("localSubGraphs"));
         EsEventGraph reloaded = SharedEventGraphs.deserializeStandalone(saved, compiled.params());
         assertTrue(helper, "it deserialized", reloaded != null);
-        assertEq(helper, "one local subgraph came back", 1,
-                reloaded.graphModel.getLocalSubGraphs() == null ? 0
+        assertEq(
+                helper,
+                "one local subgraph came back",
+                1,
+                reloaded.graphModel.getLocalSubGraphs() == null
+                        ? 0
                         : reloaded.graphModel.getLocalSubGraphs().size());
         com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel reloadedSub = null;
         for (var model : reloaded.graphModel.getNodeModels()) {
@@ -593,20 +637,29 @@ public final class EventGraphGameTest {
             }
         }
         assertTrue(helper, "the subgraph node came back", reloadedSub != null);
-        assertTrue(helper, "and it is still bound to its subgraph",
-                reloadedSub.isReferencingLocalSubgraph());
-        assertEq(helper, "and it still mirrors one output", 1, reloadedSub.getOutputsById().size());
+        assertTrue(helper, "and it is still bound to its subgraph", reloadedSub.isReferencingLocalSubgraph());
+        assertEq(
+                helper,
+                "and it still mirrors one output",
+                1,
+                reloadedSub.getOutputsById().size());
         var innerBack = reloaded.graphModel.getLocalSubGraphs().get(0);
         StringBuilder shape = new StringBuilder();
         for (var m : innerBack.getNodeModels()) {
             shape.append(m.getClass().getSimpleName());
             if (m instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel c) {
-                shape.append('<').append(c.getNode() == null ? "NULL" : c.getNode().getClass().getSimpleName())
+                shape.append('<')
+                        .append(
+                                c.getNode() == null
+                                        ? "NULL"
+                                        : c.getNode().getClass().getSimpleName())
                         .append('>');
             }
             shape.append(' ');
         }
-        assertTrue(helper, "inner nodes=[" + shape + "] wires=" + innerBack.getWireModels().size(),
+        assertTrue(
+                helper,
+                "inner nodes=[" + shape + "] wires=" + innerBack.getWireModels().size(),
                 innerBack.getWireModels().size() >= 1);
         // A subgraph is entered from its parent and has no start of its own. LDLib2 instantiates one
         // through the no-arg constructor, so a constructor that injects the fixed entry puts a
@@ -618,16 +671,19 @@ public final class EventGraphGameTest {
                 strayEntry = true;
             }
         }
-        assertTrue(helper, "the subgraph has no entry node of its own, nodes=[" + shape + "]",
-                !strayEntry);
+        assertTrue(helper, "the subgraph has no entry node of its own, nodes=[" + shape + "]", !strayEntry);
 
-        AnimGraphInstance loaded = instantiate(compiled, constX("a", "spine", 1f, 1f, true),
-                constX("b", "spine", 3f, 1f, true));
+        AnimGraphInstance loaded =
+                instantiate(compiled, constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
         loaded.setEventGraph(EventGraphExecution.create(reloaded, true));
         loaded.setFloat(loaded.paramIndex("Target"), 7f);
         loaded.update(1f / 20f);
-        assertEq(helper, "saved: the subgraph survived the asset round trip",
-                7f, loaded.getParam(loaded.paramIndex("Speed")), EPS);
+        assertEq(
+                helper,
+                "saved: the subgraph survived the asset round trip",
+                7f,
+                loaded.getParam(loaded.paramIndex("Speed")),
+                EPS);
         helper.succeed();
     }
 
@@ -651,19 +707,21 @@ public final class EventGraphGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void oneUnsafeNodeKeepsTheWholeEventGraphOnTheGameThread(GameTestHelper helper) {
-        EventGraphExecution.setWorkerExecutionAllowed(true);   // independent of test order
+        EventGraphExecution.setWorkerExecutionAllowed(true); // independent of test order
 
         AnimationBlueprint control = blendBlueprint();
         wireLength(control);
         CompiledAnimGraph controlCompiled = compile(helper, control, "worker control");
-        AnimGraphInstance controlInstance = instantiate(controlCompiled,
-                constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
+        AnimGraphInstance controlInstance =
+                instantiate(controlCompiled, constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
         EventGraphExecution controlRunner = EventGraphExecution.create(control.eventGraph(), true);
         assertTrue(helper, "control: a runner was built", controlRunner != null);
         controlInstance.setEventGraph(controlRunner);
-        assertTrue(helper, "control: nothing in it declares itself unsafe",
+        assertTrue(
+                helper,
+                "control: nothing in it declares itself unsafe",
                 control.eventGraph().unsafeNodeName() == null);
-        controlInstance.update(1f / 20f);   // warm up: there is nothing to seal until it has run
+        controlInstance.update(1f / 20f); // warm up: there is nothing to seal until it has run
         assertTrue(helper, "control: and it is allowed onto a worker", controlRunner.readyForWorker());
 
         AnimationBlueprint dirty = blendBlueprint();
@@ -671,15 +729,19 @@ public final class EventGraphGameTest {
         var dirtyModel = dirty.eventGraph().graphModel;
         addNode(dirtyModel, RunCommandNode.class, new Vector2f(200, 200));
         CompiledAnimGraph dirtyCompiled = compile(helper, dirty, "worker downgrade");
-        AnimGraphInstance dirtyInstance = instantiate(dirtyCompiled,
-                constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
+        AnimGraphInstance dirtyInstance =
+                instantiate(dirtyCompiled, constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
         EventGraphExecution dirtyRunner = EventGraphExecution.create(dirty.eventGraph(), true);
         assertTrue(helper, "a runner was built for the graph with an action node", dirtyRunner != null);
         dirtyInstance.setEventGraph(dirtyRunner);
 
         // Named, not merely refused: the warning has to say which node cost the blueprint a worker,
         // or an author is left with "it got slower" and nowhere to look.
-        assertEq(helper, "the scan names the node", "mc_run_command", dirty.eventGraph().unsafeNodeName());
+        assertEq(
+                helper,
+                "the scan names the node",
+                "mc_run_command",
+                dirty.eventGraph().unsafeNodeName());
         dirtyInstance.update(1f / 20f);
         assertTrue(helper, "and the graph stays on the game thread", !dirtyRunner.readyForWorker());
 
@@ -688,8 +750,12 @@ public final class EventGraphGameTest {
         dirtyInstance.setFloat(dirtyInstance.paramIndex("Velocity") + 1, 0f);
         dirtyInstance.setFloat(dirtyInstance.paramIndex("Velocity") + 2, 4f);
         dirtyInstance.update(1f / 20f);
-        assertEq(helper, "and it still runs, serially", 5f,
-                dirtyInstance.getParam(dirtyInstance.paramIndex("Speed")), EPS);
+        assertEq(
+                helper,
+                "and it still runs, serially",
+                5f,
+                dirtyInstance.getParam(dirtyInstance.paramIndex("Speed")),
+                EPS);
         helper.succeed();
     }
 
@@ -718,7 +784,8 @@ public final class EventGraphGameTest {
             // A root with no context resolves nothing at all, which is the honest answer for a tree
             // nobody has placed — this test used to lean on a global resolver for it.
             com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.in(fixedAssets())
-                    .editor(true).adopt(root);
+                    .editor(true)
+                    .adopt(root);
             var component = new com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent();
             component.setSkeletonRef("s");
             component.setLiveIr(() -> irTag);
@@ -767,44 +834,55 @@ public final class EventGraphGameTest {
 
         // The subgraph's OUTPUT is a VECTOR, so the vector itself crosses the boundary
         var vOut = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
-                inner.createVariable("outVec", org.joml.Vector3f.class, new org.joml.Vector3f(),
+                inner.createVariable(
+                        "outVec",
+                        org.joml.Vector3f.class,
+                        new org.joml.Vector3f(),
                         com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.OUTPUT);
         var vOutNode = inner.createVariableNode(vOut, new Vector2f(600, 0), null, null);
 
         // Get(Velocity) inside the function. Velocity is a VECTOR: if the pin types as Float only
         // x survives, and the length downstream is 3 instead of 5 — a plausible-looking wrong number.
-        var innerGet = (NodeModel) com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph
-                .CustomGraphModelImpl.createNodeFromData(
-                        new com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary
-                                .GraphNodeCreationData(inner, new Vector2f(0, 0),
-                                com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags.DEFAULT, null),
+        var innerGet = (NodeModel)
+                com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl.createNodeFromData(
+                        new com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData(
+                                inner,
+                                new Vector2f(0, 0),
+                                com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags.DEFAULT,
+                                null),
                         EsEventNodes.GetVariable.class);
-        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode
-                .writeOption(innerGet, "var", "Velocity");
-        assertTrue(helper, "the Get inside the function got a vector pin, not Float",
+        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode.writeOption(innerGet, "var", "Velocity");
+        assertTrue(
+                helper,
+                "the Get inside the function got a vector pin, not Float",
                 innerGet.getOutputsById().get("out").getDataTypeHandle()
                         == com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles.VECTOR);
         inner.createWire(vOutNode.getInputPort(), innerGet.getOutputsById().get("out"));
 
         var subNode = outer.createNodeWithType(
-                com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel.class, "sub",
-                new Vector2f(-300, 0), null, n -> n.setLocalSubgraph(inner),
+                com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel.class,
+                "sub",
+                new Vector2f(-300, 0),
+                null,
+                n -> n.setLocalSubgraph(inner),
                 com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags.DEFAULT);
         subNode.defineNode();
 
         // outer: length of whatever the function returned
-        NodeModel length = addNode(outer, com.lowdragmc.kilagraph.blueprint.nodes.vector
-                .VectorNodes.Length.class, new Vector2f(-50, 0));
-        outer.createWire(length.getInputsById().get("in"),
+        NodeModel length = addNode(
+                outer, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class, new Vector2f(-50, 0));
+        outer.createWire(
+                length.getInputsById().get("in"),
                 subNode.getOutputsById().get(vOut.getUid().toString()));
         NodeModel set = addNode(outer, EsEventNodes.SetVariable.class, new Vector2f(200, 0));
         setOption(set, "var", "Speed");
-        outer.createWire(set.getInputsById().get("value"), length.getOutputsById().get("out"));
+        outer.createWire(
+                set.getInputsById().get("value"), length.getOutputsById().get("out"));
         wire(outer, entry, "next", set, "trigger");
 
         CompiledAnimGraph compiled = compile(helper, blueprint, "vector in subgraph");
-        AnimGraphInstance instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true),
-                constX("b", "spine", 3f, 1f, true));
+        AnimGraphInstance instance =
+                instantiate(compiled, constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
         instance.setEventGraph(EventGraphExecution.create(
                 SharedEventGraphs.deserializeStandalone(serializedEvent(blueprint), compiled.params()), true));
 
@@ -815,14 +893,22 @@ public final class EventGraphGameTest {
         instance.update(1f / 20f);
         StringBuilder shape = new StringBuilder();
         for (var m : inner.getNodeModels()) {
-            shape.append(m instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel c
-                    ? (c.getNode() == null ? "NULL" : c.getNode().getClass().getSimpleName())
-                    : m.getClass().getSimpleName()).append(' ');
+            shape.append(
+                            m instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel c
+                                    ? (c.getNode() == null
+                                            ? "NULL"
+                                            : c.getNode().getClass().getSimpleName())
+                                    : m.getClass().getSimpleName())
+                    .append(' ');
         }
         // 5, not 3: a Float pin would have carried only x
-        assertEq(helper, "all three components crossed the function boundary [inner=" + shape
-                        + "wires=" + inner.getWireModels().size() + "]",
-                5f, instance.getParam(instance.paramIndex("Speed")), EPS);
+        assertEq(
+                helper,
+                "all three components crossed the function boundary [inner=" + shape + "wires="
+                        + inner.getWireModels().size() + "]",
+                5f,
+                instance.getParam(instance.paramIndex("Speed")),
+                EPS);
         helper.succeed();
     }
 
@@ -879,13 +965,13 @@ public final class EventGraphGameTest {
         wire(event, setSmoothed, "next", setSpeedAgain, "trigger");
 
         CompiledAnimGraph compiled = compile(helper, blueprint, "damped reader of a written variable");
-        AnimGraphInstance instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true),
-                constX("b", "spine", 3f, 1f, true));
+        AnimGraphInstance instance =
+                instantiate(compiled, constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
         instance.setEventGraph(EventGraphExecution.create(
                 SharedEventGraphs.deserializeStandalone(serializedEvent(blueprint), compiled.params()), true));
 
         instance.setFloat(instance.paramIndex("Target"), 10f);
-        instance.setFloat(instance.paramIndex("Rate"), 2f);   // alpha = 2 * 0.05 = 0.1 per step
+        instance.setFloat(instance.paramIndex("Rate"), 2f); // alpha = 2 * 0.05 = 0.1 per step
         for (int i = 0; i < 10; i++) {
             instance.update(1f / 20f);
         }
@@ -928,8 +1014,8 @@ public final class EventGraphGameTest {
         wire(event, setFirst, "next", setSecond, "trigger");
 
         CompiledAnimGraph compiled = compile(helper, blueprint, "previous value read twice");
-        AnimGraphInstance instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true),
-                constX("b", "spine", 3f, 1f, true));
+        AnimGraphInstance instance =
+                instantiate(compiled, constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
         instance.setEventGraph(EventGraphExecution.create(
                 SharedEventGraphs.deserializeStandalone(serializedEvent(blueprint), compiled.params()), true));
 
@@ -937,10 +1023,18 @@ public final class EventGraphGameTest {
         instance.update(1f / 20f);
         instance.setFloat(instance.paramIndex("Target"), 7f);
         instance.update(1f / 20f);
-        assertEq(helper, "the first statement reads the update before's value", 3f,
-                instance.getParam(instance.paramIndex("First")), EPS);
-        assertEq(helper, "and so does the second, in the same update", 3f,
-                instance.getParam(instance.paramIndex("Second")), EPS);
+        assertEq(
+                helper,
+                "the first statement reads the update before's value",
+                3f,
+                instance.getParam(instance.paramIndex("First")),
+                EPS);
+        assertEq(
+                helper,
+                "and so does the second, in the same update",
+                3f,
+                instance.getParam(instance.paramIndex("Second")),
+                EPS);
         // ...and the next update moves on by one — a memory that never stepped again after its first read would
         // still be answering 3
         instance.setFloat(instance.paramIndex("Target"), 11f);
@@ -959,10 +1053,10 @@ public final class EventGraphGameTest {
 
     /** Runs a graph at the given update interval for {@code updates} frames and returns the eased value. */
     private static float settle(CompiledAnimGraph compiled, CompoundTag eventTag, int interval, int updates) {
-        AnimGraphInstance instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true),
-                constX("b", "spine", 3f, 1f, true));
-        instance.setEventGraph(EventGraphExecution.create(
-                SharedEventGraphs.deserializeStandalone(eventTag, compiled.params()), true));
+        AnimGraphInstance instance =
+                instantiate(compiled, constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
+        instance.setEventGraph(
+                EventGraphExecution.create(SharedEventGraphs.deserializeStandalone(eventTag, compiled.params()), true));
         instance.setEventUpdateInterval(interval);
         instance.setFloat(instance.paramIndex("Target"), 10f);
         instance.setFloat(instance.paramIndex("Rate"), 2f);
@@ -973,8 +1067,7 @@ public final class EventGraphGameTest {
     }
 
     private static CompoundTag serializedEvent(AnimationBlueprint blueprint) {
-        return blueprint.eventGraph().graphModel.serializeNBT(
-                com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
+        return blueprint.eventGraph().graphModel.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
     }
 
     /** A blueprint whose pose is {@code Blend(a, b, alpha = Speed)} — so Speed is visible in the pose. */
@@ -998,8 +1091,7 @@ public final class EventGraphGameTest {
         declare(blueprint, VarType.VECTOR, "Velocity");
 
         NodeModel alpha = addNode(model, GetVariableEditorNodes.GetFloat.class, new Vector2f(-400, 200));
-        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode
-                .writeOption(alpha, "var", "Speed");
+        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode.writeOption(alpha, "var", "Speed");
         wire(model, alpha, "out", blend, "alpha");
         return blueprint;
     }
@@ -1010,7 +1102,8 @@ public final class EventGraphGameTest {
         NodeModel entry = blueprint.eventGraph().entryNode();
         NodeModel get = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-600, 0));
         setOption(get, "var", "Velocity");
-        NodeModel length = addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class, new Vector2f(-350, 0));
+        NodeModel length = addNode(
+                event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class, new Vector2f(-350, 0));
         wire(event, get, "out", length, "in");
         NodeModel set = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-100, 0));
         setOption(set, "var", "Speed");

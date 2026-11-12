@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.mixin;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import net.minecraft.world.entity.Entity;
@@ -11,7 +12,6 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 
 /**
  * Makes every entity an {@link IESEntity}, and gives every entity the proxy-smoothing path.
@@ -100,9 +100,9 @@ public abstract class EntityMixin implements IESEntity {
     @Inject(method = "checkInsideBlocks", at = @At("HEAD"))
     private void entitystudio$rememberBeforeBlocksTouch(CallbackInfo callback) {
         Entity self = (Entity) (Object) this;
-        entitystudio$beforeBlocksTouched =
-                com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.isDriven(self)
-                        ? self.getDeltaMovement() : null;
+        entitystudio$beforeBlocksTouched = com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.isDriven(self)
+                ? self.getDeltaMovement()
+                : null;
     }
 
     // ---- a body standing in a frame of its own (doc 43, R9.6) ----
@@ -136,19 +136,23 @@ public abstract class EntityMixin implements IESEntity {
      * same way — both are in the mount's frame when the mount stands in one, and are turned out of
      * it here, the way they were worked out.
      */
-    @Inject(method = "positionRider(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/entity/Entity$MoveFunction;)V",
-            at = @At("HEAD"), cancellable = true)
-    private void entitystudio$seatedAlongTheMountsUp(Entity passenger, Entity.MoveFunction place,
-                                                     CallbackInfo callback) {
+    @Inject(
+            method =
+                    "positionRider(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/entity/Entity$MoveFunction;)V",
+            at = @At("HEAD"),
+            cancellable = true)
+    private void entitystudio$seatedAlongTheMountsUp(
+            Entity passenger, Entity.MoveFunction place, CallbackInfo callback) {
         org.joml.Vector3f up = entitystudio$turnedUp();
         if (up == null) {
             return;
         }
         Entity self = (Entity) (Object) this;
-        net.minecraft.world.phys.Vec3 seat = self.getPassengerRidingPosition(passenger).subtract(self.position())
+        net.minecraft.world.phys.Vec3 seat = self.getPassengerRidingPosition(passenger)
+                .subtract(self.position())
                 .subtract(passenger.getVehicleAttachmentPoint(self));
-        org.joml.Vector3f offset = com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up,
-                new org.joml.Vector3f((float) seat.x, (float) seat.y, (float) seat.z));
+        org.joml.Vector3f offset = com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(
+                up, new org.joml.Vector3f((float) seat.x, (float) seat.y, (float) seat.z));
         place.accept(passenger, self.getX() + offset.x, self.getY() + offset.y, self.getZ() + offset.z);
         callback.cancel();
     }
@@ -181,22 +185,24 @@ public abstract class EntityMixin implements IESEntity {
      */
     @Inject(method = "getEyePosition()Lnet/minecraft/world/phys/Vec3;", at = @At("HEAD"), cancellable = true)
     private void entitystudio$eyesUpTheBodysUp(
-            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.phys.Vec3> callback) {
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.phys.Vec3>
+                    callback) {
         org.joml.Vector3f up = entitystudio$turnedUp();
         if (up == null) {
             return;
         }
         Entity self = (Entity) (Object) this;
         double eye = self.getEyeHeight();
-        callback.setReturnValue(new net.minecraft.world.phys.Vec3(self.getX() + up.x * eye,
-                self.getY() + up.y * eye, self.getZ() + up.z * eye));
+        callback.setReturnValue(new net.minecraft.world.phys.Vec3(
+                self.getX() + up.x * eye, self.getY() + up.y * eye, self.getZ() + up.z * eye));
     }
 
     /** {@link #entitystudio$eyesUpTheBodysUp}, part way between two ticks. */
     @Inject(method = "getEyePosition(F)Lnet/minecraft/world/phys/Vec3;", at = @At("HEAD"), cancellable = true)
     private void entitystudio$eyesUpTheBodysUpBetweenTicks(
             float partialTicks,
-            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.phys.Vec3> callback) {
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.phys.Vec3>
+                    callback) {
         org.joml.Vector3f up = entitystudio$turnedUp();
         if (up == null) {
             return;
@@ -221,15 +227,17 @@ public abstract class EntityMixin implements IESEntity {
      */
     @Inject(method = "calculateViewVector", at = @At("RETURN"), cancellable = true)
     private void entitystudio$lookOutOfTheBodysFrame(
-            float xRot, float yRot,
-            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.phys.Vec3> callback) {
+            float xRot,
+            float yRot,
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.phys.Vec3>
+                    callback) {
         org.joml.Vector3f up = entitystudio$turnedUp();
         if (up == null) {
             return;
         }
         net.minecraft.world.phys.Vec3 local = callback.getReturnValue();
-        org.joml.Vector3f world = com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up,
-                new org.joml.Vector3f((float) local.x, (float) local.y, (float) local.z));
+        org.joml.Vector3f world = com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(
+                up, new org.joml.Vector3f((float) local.x, (float) local.y, (float) local.z));
         callback.setReturnValue(new net.minecraft.world.phys.Vec3(world.x, world.y, world.z));
     }
 
@@ -246,19 +254,29 @@ public abstract class EntityMixin implements IESEntity {
      */
     @Inject(method = "makeBoundingBox", at = @At("RETURN"), cancellable = true)
     private void entitystudio$boxAlongTheBodysUp(
-            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.phys.AABB> callback) {
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.phys.AABB>
+                    callback) {
         org.joml.Vector3f up = entitystudio$turnedUp();
         if (up == null) {
             return;
         }
         Entity self = (Entity) (Object) this;
-        var box = new com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox().standing(
-                self.getX(), self.getY(), self.getZ(),
-                com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToGravity(up, new org.joml.Quaternionf()),
-                self.getBbWidth() * 0.5, self.getBbHeight() * 0.5);
+        var box = new com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox()
+                .standing(
+                        self.getX(),
+                        self.getY(),
+                        self.getZ(),
+                        com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToGravity(
+                                up, new org.joml.Quaternionf()),
+                        self.getBbWidth() * 0.5,
+                        self.getBbHeight() * 0.5);
         callback.setReturnValue(new net.minecraft.world.phys.AABB(
-                box.x - box.reach(0), box.y - box.reach(1), box.z - box.reach(2),
-                box.x + box.reach(0), box.y + box.reach(1), box.z + box.reach(2)));
+                box.x - box.reach(0),
+                box.y - box.reach(1),
+                box.z - box.reach(2),
+                box.x + box.reach(0),
+                box.y + box.reach(1),
+                box.z + box.reach(2)));
     }
 
     /**
@@ -268,17 +286,22 @@ public abstract class EntityMixin implements IESEntity {
      * inside the ceiling, on a wall a body's length along it. Its fluid is still measured the world's
      * way, as fluids are (see {@code MoveEnvSampler.sample}).
      */
-    @WrapOperation(method = "updateFluidOnEyes",
+    @WrapOperation(
+            method = "updateFluidOnEyes",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getEyeY()D"))
     private double entitystudio$theEyesHeight(Entity self, Operation<Double> original) {
         return entitystudio$turnedUp() == null ? original.call(self) : self.getEyePosition().y;
     }
 
     /** {@link #entitystudio$theEyesHeight}: and the block the eyes are in. */
-    @WrapOperation(method = "updateFluidOnEyes", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/core/BlockPos;containing(DDD)Lnet/minecraft/core/BlockPos;"))
-    private net.minecraft.core.BlockPos entitystudio$theBlockAtTheEyes(double x, double y, double z,
-                                                                      Operation<net.minecraft.core.BlockPos> original) {
+    @WrapOperation(
+            method = "updateFluidOnEyes",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lnet/minecraft/core/BlockPos;containing(DDD)Lnet/minecraft/core/BlockPos;"))
+    private net.minecraft.core.BlockPos entitystudio$theBlockAtTheEyes(
+            double x, double y, double z, Operation<net.minecraft.core.BlockPos> original) {
         if (entitystudio$turnedUp() == null) {
             return original.call(x, y, z);
         }
@@ -299,14 +322,15 @@ public abstract class EntityMixin implements IESEntity {
     @Inject(method = "getOnPos(F)Lnet/minecraft/core/BlockPos;", at = @At("HEAD"), cancellable = true)
     private void entitystudio$standsOnWhatIsUnderItsFeet(
             float below,
-            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.core.BlockPos> callback) {
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.core.BlockPos>
+                    callback) {
         org.joml.Vector3f up = entitystudio$turnedUp();
         if (up == null) {
             return;
         }
         Entity self = (Entity) (Object) this;
-        callback.setReturnValue(net.minecraft.core.BlockPos.containing(self.getX() - up.x * below,
-                self.getY() - up.y * below, self.getZ() - up.z * below));
+        callback.setReturnValue(net.minecraft.core.BlockPos.containing(
+                self.getX() - up.x * below, self.getY() - up.y * below, self.getZ() - up.z * below));
     }
 
     /**
@@ -318,16 +342,24 @@ public abstract class EntityMixin implements IESEntity {
      * before {@code checkInsideBlocks}, outside that bracket, so the bounce was recorded as the
      * mover's own velocity and written over on the next tick.
      */
-    @WrapOperation(method = "move", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/level/block/Block;updateEntityAfterFallOn(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/world/entity/Entity;)V"))
-    private void entitystudio$landingReachesTheMover(net.minecraft.world.level.block.Block block,
-                                                     net.minecraft.world.level.BlockGetter level,
-                                                     Entity entity, Operation<Void> original) {
+    @WrapOperation(
+            method = "move",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/level/block/Block;updateEntityAfterFallOn(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/world/entity/Entity;)V"))
+    private void entitystudio$landingReachesTheMover(
+            net.minecraft.world.level.block.Block block,
+            net.minecraft.world.level.BlockGetter level,
+            Entity entity,
+            Operation<Void> original) {
         if (!com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.isDriven(entity)) {
             original.call(block, level, entity);
             return;
         }
-        com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget.landOn(entity,
+        com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget.landOn(
+                entity,
                 com.lowdragmc.entitystudio.core.movement.MovementUtils.WORLD_UP,
                 () -> original.call(block, level, entity));
     }
@@ -348,7 +380,8 @@ public abstract class EntityMixin implements IESEntity {
     @Inject(method = "isAlliedTo(Lnet/minecraft/world/entity/Entity;)Z", at = @At("HEAD"), cancellable = true)
     private void entitystudio$teammatesAreAllies(
             Entity other, org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> callback) {
-        Boolean ours = com.lowdragmc.entitystudio.runtime.ai.perception.Teams.alliedByTeams((Entity) (Object) this, other);
+        Boolean ours =
+                com.lowdragmc.entitystudio.runtime.ai.perception.Teams.alliedByTeams((Entity) (Object) this, other);
         if (ours != null) {
             callback.setReturnValue(ours);
         }
@@ -360,12 +393,14 @@ public abstract class EntityMixin implements IESEntity {
      * holds the body still, and vanilla asks nothing else. Only the sprint term is replaced — water, lava, crouching and
      * being alive still decide as vanilla has them.
      */
-    @ModifyExpressionValue(method = "canSpawnSprintParticle",
+    @ModifyExpressionValue(
+            method = "canSpawnSprintParticle",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;isSprinting()Z"))
     private boolean entitystudio$runDustBySpeed(boolean sprinting) {
         MovementComponent mover = ESEntityRuntime.drivingMover((Entity) (Object) this);
         return mover instanceof com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent legs
-                ? legs.kicksUpRunParticles() : sprinting;
+                ? legs.kicksUpRunParticles()
+                : sprinting;
     }
 
     @Inject(method = "checkInsideBlocks", at = @At("TAIL"))

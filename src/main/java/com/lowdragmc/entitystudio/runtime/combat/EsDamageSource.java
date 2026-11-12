@@ -48,16 +48,22 @@ public class EsDamageSource extends DamageSource {
     }
 
     private final Origin origin;
+
     @Nullable
     private final HitResult hit;
+
     @Nullable
     private final Vec3 shotDirection;
+
     @Nullable
     private final AttackInfo attack;
+
     @Nullable
     private final EffectSpec spec;
+
     @Nullable
     private final RadialDamage radial;
+
     private final boolean computed;
     private final boolean shoveSaid;
     private final boolean hitsAllies;
@@ -174,24 +180,35 @@ public class EsDamageSource extends DamageSource {
     /** Everything a source can say, set once. */
     public static final class Builder {
         private final Holder<DamageType> type;
+
         @Nullable
         private Entity instigator;
+
         @Nullable
         private Entity causer;
+
         private boolean causerSet;
+
         @Nullable
         private Vec3 position;
+
         private Origin origin = Origin.SCRIPT;
+
         @Nullable
         private HitResult hit;
+
         @Nullable
         private Vec3 shotDirection;
+
         @Nullable
         private AttackInfo attack;
+
         @Nullable
         private EffectSpec spec;
+
         @Nullable
         private RadialDamage radial;
+
         private boolean computed;
         private boolean shoveSaid;
         private boolean hitsAllies;

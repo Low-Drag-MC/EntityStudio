@@ -18,14 +18,14 @@ import net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent;
  */
 public final class BodyProfiles {
 
-    public static final DataMapType<EntityType<?>, String> BODY_PROFILE = DataMapType
-            .builder(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "body_profile"),
-                    Registries.ENTITY_TYPE, Codec.STRING)
+    public static final DataMapType<EntityType<?>, String> BODY_PROFILE = DataMapType.builder(
+                    ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "body_profile"),
+                    Registries.ENTITY_TYPE,
+                    Codec.STRING)
             .synced(Codec.STRING, false)
             .build();
 
-    private BodyProfiles() {
-    }
+    private BodyProfiles() {}
 
     /** Mod bus. */
     public static void register(RegisterDataMapTypesEvent event) {

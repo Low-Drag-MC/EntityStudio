@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseBoneLocator;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -14,9 +16,6 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * The client's {@link FxPlayback}: what a script's FX nodes reach on the side that draws. Spawns
@@ -27,13 +26,18 @@ public final class ClientFxPlayback implements FxPlayback {
 
     public static final ClientFxPlayback INSTANCE = new ClientFxPlayback();
 
-    private ClientFxPlayback() {
-    }
+    private ClientFxPlayback() {}
 
     @Override
     @Nullable
-    public FxHandle spawnAt(ESObject object, String fx, boolean attached, Vector3f offset,
-                            Vector3f rotationDegrees, Vector3f scale, String tag) {
+    public FxHandle spawnAt(
+            ESObject object,
+            String fx,
+            boolean attached,
+            Vector3f offset,
+            Vector3f rotationDegrees,
+            Vector3f scale,
+            String tag) {
         PrefabInstance tree = object.tree();
         if (tree == null) {
             return null;
@@ -43,8 +47,15 @@ public final class ClientFxPlayback implements FxPlayback {
 
     @Override
     @Nullable
-    public FxHandle spawnAtBone(ESObject body, String bone, String fx, boolean attached, Vector3f offset,
-                                Vector3f rotationDegrees, Vector3f scale, String tag) {
+    public FxHandle spawnAtBone(
+            ESObject body,
+            String bone,
+            String fx,
+            boolean attached,
+            Vector3f offset,
+            Vector3f rotationDegrees,
+            Vector3f scale,
+            String tag) {
         PrefabInstance tree = body.tree();
         if (tree == null) {
             return null;
@@ -52,13 +63,27 @@ public final class ClientFxPlayback implements FxPlayback {
         // the pose the body is animated by — the same bone answers a notify on that body
         PoseSourceComponent source = body.getComponentInParent(PoseSourceComponent.class);
         BoneLocator bones = source == null ? BoneLocator.NONE : new PoseBoneLocator(source);
-        return spawn(tree, fx, new BoneAnchor(bones, bone, tree.host(), body), attached, offset, rotationDegrees,
-                scale, tag);
+        return spawn(
+                tree,
+                fx,
+                new BoneAnchor(bones, bone, tree.host(), body),
+                attached,
+                offset,
+                rotationDegrees,
+                scale,
+                tag);
     }
 
     @Nullable
-    private static FxHandle spawn(PrefabInstance tree, String fx, FxAnchor anchor, boolean attached,
-                                  Vector3f offset, Vector3f rotationDegrees, Vector3f scale, String tag) {
+    private static FxHandle spawn(
+            PrefabInstance tree,
+            String fx,
+            FxAnchor anchor,
+            boolean attached,
+            Vector3f offset,
+            Vector3f rotationDegrees,
+            Vector3f scale,
+            String tag) {
         // ⚠️ The tree's side FIRST, before anything else here is touched. This playback is installed
         // process-wide, so a script on the INTEGRATED server reaches it too; a server tree gets the
         // dedicated server's answer — nothing here draws — rather than an FX loaded on the server
@@ -73,18 +98,35 @@ public final class ClientFxPlayback implements FxPlayback {
         if (level == null || !level.isClientSide()) {
             return null;
         }
-        return FxSpawns.spawn(level, fx, anchor, attached, offset, rotationDegrees, scale,
-                new PhotonFxSource.Script(tag == null ? "" : tag), tree);
+        return FxSpawns.spawn(
+                level,
+                fx,
+                anchor,
+                attached,
+                offset,
+                rotationDegrees,
+                scale,
+                new PhotonFxSource.Script(tag == null ? "" : tag),
+                tree);
     }
 
     @Override
     @Nullable
-    public FxHandle spawnAtLocation(PrefabInstance tree, String fx, Vec3 position, Vector3f normal, Vector3f offset,
-                                    Vector3f rotationDegrees, Vector3f scale, String tag) {
+    public FxHandle spawnAtLocation(
+            PrefabInstance tree,
+            String fx,
+            Vec3 position,
+            Vector3f normal,
+            Vector3f offset,
+            Vector3f rotationDegrees,
+            Vector3f scale,
+            String tag) {
         // the FX's up turned out of the surface — Unreal's ImpactNormal.Rotation() turns its forward, which is ours up
         Quaternionf facing = normal.lengthSquared() > 1.0e-8f
-                ? new Quaternionf().rotationTo(0f, 1f, 0f, normal.x, normal.y, normal.z) : new Quaternionf();
-        Matrix4f place = new Matrix4f().translation((float) position.x, (float) position.y, (float) position.z)
+                ? new Quaternionf().rotationTo(0f, 1f, 0f, normal.x, normal.y, normal.z)
+                : new Quaternionf();
+        Matrix4f place = new Matrix4f()
+                .translation((float) position.x, (float) position.y, (float) position.z)
                 .rotate(facing);
         FxAnchor anchor = new FxAnchor() {
             @Override

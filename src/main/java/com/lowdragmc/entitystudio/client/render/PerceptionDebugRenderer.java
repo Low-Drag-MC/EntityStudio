@@ -6,13 +6,12 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionReading;
 import com.lowdragmc.entitystudio.runtime.debug.DebugReceiver;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.util.List;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
-
-import java.util.List;
 
 /**
  * <b>An AI perception, drawn where it is</b> (doc 50 §6) — Unreal's gameplay debugger "Perception" category
@@ -29,8 +28,7 @@ public final class PerceptionDebugRenderer {
     private static final int LOSE_SIGHT = 0xFFFF40C0;
     private static final float MARK = 0.25f;
 
-    private PerceptionDebugRenderer() {
-    }
+    private PerceptionDebugRenderer() {}
 
     public static void render(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Camera camera) {
         List<PerceptionDebugSnapshot> readings = DebugReceiver.latestOf(PerceptionReading.INSTANCE);
@@ -82,9 +80,17 @@ public final class PerceptionDebugRenderer {
     }
 
     /** A line from the eyes out along {@code yaw}, level. */
-    private static void ray(VertexConsumer lines, Matrix4f pose, float x, float y, float z, double yaw, float length,
-                            int color) {
-        line(lines, pose, x, y, z, x + (float) (Math.cos(yaw) * length), y, z + (float) (Math.sin(yaw) * length),
+    private static void ray(
+            VertexConsumer lines, Matrix4f pose, float x, float y, float z, double yaw, float length, int color) {
+        line(
+                lines,
+                pose,
+                x,
+                y,
+                z,
+                x + (float) (Math.cos(yaw) * length),
+                y,
+                z + (float) (Math.sin(yaw) * length),
                 color);
     }
 
@@ -96,13 +102,29 @@ public final class PerceptionDebugRenderer {
         for (int i = 0; i < RING_SEGMENTS; i++) {
             double a = Math.PI * 2 * i / RING_SEGMENTS;
             double b = Math.PI * 2 * (i + 1) / RING_SEGMENTS;
-            line(lines, pose, x + (float) (Math.cos(a) * radius), y, z + (float) (Math.sin(a) * radius),
-                    x + (float) (Math.cos(b) * radius), y, z + (float) (Math.sin(b) * radius), color);
+            line(
+                    lines,
+                    pose,
+                    x + (float) (Math.cos(a) * radius),
+                    y,
+                    z + (float) (Math.sin(a) * radius),
+                    x + (float) (Math.cos(b) * radius),
+                    y,
+                    z + (float) (Math.sin(b) * radius),
+                    color);
         }
     }
 
-    private static void line(VertexConsumer lines, Matrix4f pose, float x0, float y0, float z0, float x1, float y1,
-                             float z1, int color) {
+    private static void line(
+            VertexConsumer lines,
+            Matrix4f pose,
+            float x0,
+            float y0,
+            float z0,
+            float x1,
+            float y1,
+            float z1,
+            int color) {
         float dx = x1 - x0;
         float dy = y1 - y0;
         float dz = z1 - z0;

@@ -1,14 +1,14 @@
 package com.lowdragmc.entitystudio.runtime.script.member;
 
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.effects.EffectRemovalInfo;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>A task no node can place is said, not placed</b> (doc 33 §26.10) — what the build cannot refuse, because it spans
@@ -22,8 +22,7 @@ class TaskProblemsTest {
     /** A task with nothing to wait on. */
     public static final class Silent implements ScriptTask {
         @Override
-        public void cancel() {
-        }
+        public void cancel() {}
     }
 
     /** A task whose delegate hands over a removal… */
@@ -31,8 +30,7 @@ class TaskProblemsTest {
         public final MulticastDelegate<EffectRemovalInfo> onA = new MulticastDelegate<>();
 
         @Override
-        public void cancel() {
-        }
+        public void cancel() {}
     }
 
     /** …and whose subclass's hands over something else. */
@@ -45,21 +43,18 @@ class TaskProblemsTest {
         public final MulticastDelegate<EffectRemovalInfo> stackCount = new MulticastDelegate<>();
 
         @Override
-        public void cancel() {
-        }
+        public void cancel() {}
     }
 
     /** Results split into their properties' pins, once right and twice wrong. */
-    public static final class Splitting {
-    }
+    public static final class Splitting {}
 
     /** A well-formed task, and two ways of offering it wrong. */
     public static final class Quiet implements ScriptTask {
         public final MulticastDelegate<Void> onQuiet = new MulticastDelegate<>();
 
         @Override
-        public void cancel() {
-        }
+        public void cancel() {}
     }
 
     private static MemberFunction function(Class<?> owner, String name) {
@@ -72,7 +67,8 @@ class TaskProblemsTest {
         String problem = ScriptMembers.problemOf(function(owner, name));
         assertNotNull(problem, name + " is refused");
         assertTrue(problem.contains(because), name + ": " + problem);
-        assertTrue(ScriptMembers.rejected().stream().anyMatch(line -> line.endsWith("#" + name + ": " + problem)),
+        assertTrue(
+                ScriptMembers.rejected().stream().anyMatch(line -> line.endsWith("#" + name + ": " + problem)),
                 "and listed with the rest: " + ScriptMembers.rejected());
     }
 
@@ -116,7 +112,10 @@ class TaskProblemsTest {
 
     @Test
     void aSplitPropertyNamedLikeAnInputIsRefused() {
-        refused(Splitting.class, "splitOverAnInput", "a property called 'stackCount', which is one of its node's inputs");
+        refused(
+                Splitting.class,
+                "splitOverAnInput",
+                "a property called 'stackCount', which is one of its node's inputs");
         assertNull(ScriptMembers.problemOf(function(Splitting.class, "splitFine")), "named apart, the same is fine");
     }
 }

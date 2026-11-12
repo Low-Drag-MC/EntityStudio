@@ -16,11 +16,10 @@ import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import net.minecraft.nbt.CompoundTag;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import net.minecraft.nbt.CompoundTag;
 
 /**
  * <b>An {@code es_calculation}'s class defaults, while an author is editing them</b> — Unreal's
@@ -45,10 +44,10 @@ public class CalculationDocument implements IConfigurable {
     private final List<AttributeCapture> invalidScoped = new ArrayList<>();
     private final GameplayTagContainer transientNames = new GameplayTagContainer();
 
-    private Runnable onChanged = () -> { };
+    private Runnable onChanged = () -> {};
 
     public CalculationDocument setOnChanged(Runnable onChanged) {
-        this.onChanged = onChanged == null ? () -> { } : onChanged;
+        this.onChanged = onChanged == null ? () -> {} : onChanged;
         return this;
     }
 
@@ -92,8 +91,11 @@ public class CalculationDocument implements IConfigurable {
     }
 
     public CalculationSettings toSettings() {
-        return new CalculationSettings(List.copyOf(capture), requiresPassedInTags,
-                List.copyOf(invalidScoped), GameplayTagContainer.of(transientNames.explicit()));
+        return new CalculationSettings(
+                List.copyOf(capture),
+                requiresPassedInTags,
+                List.copyOf(invalidScoped),
+                GameplayTagContainer.of(transientNames.explicit()));
     }
 
     public EsCalculationGraph graph() {
@@ -102,8 +104,8 @@ public class CalculationDocument implements IConfigurable {
 
     /** The whole asset payload — what Save writes and the runtime reads. */
     public CompoundTag toPayload() {
-        return CalculationCodec.write(new CalculationDef("",
-                graph.graphModel.serializeNBT(Platform.getFrozenRegistry()), toSettings()));
+        return CalculationCodec.write(
+                new CalculationDef("", graph.graphModel.serializeNBT(Platform.getFrozenRegistry()), toSettings()));
     }
 
     public static CalculationDocument fromPayload(CompoundTag payload) {
@@ -121,9 +123,13 @@ public class CalculationDocument implements IConfigurable {
         attributes.addConfigurators(captureRows("es.calculation.capture", "es.calculation.capture.tips", capture));
         // ⚠️ Passed-in tags are OFF by default, which is Unreal's default too: a formula that never
         // asks about them should not make every effect that names it gather a container.
-        attributes.addConfigurators(new BooleanConfigurator("es.calculation.passed_in_tags",
-                () -> requiresPassedInTags, changed(value -> requiresPassedInTags = value),
-                false, true).setTips("es.calculation.passed_in_tags.tips"));
+        attributes.addConfigurators(new BooleanConfigurator(
+                        "es.calculation.passed_in_tags",
+                        () -> requiresPassedInTags,
+                        changed(value -> requiresPassedInTags = value),
+                        false,
+                        true)
+                .setTips("es.calculation.passed_in_tags.tips"));
         father.addConfigurators(attributes);
 
         ConfiguratorGroup scoped = new ConfiguratorGroup("es.calculation.group.scoped", false);
@@ -132,25 +138,24 @@ public class CalculationDocument implements IConfigurable {
         // scoped modifier on a row naming this formula. "Captured so the formula can read it, but
         // not something an effect may move" is a real distinction — an armour value a formula reads
         // is not necessarily one a debuff may reach into.
-        scoped.addConfigurators(captureRows("es.calculation.invalid_scoped", "es.calculation.invalid_scoped.tips", invalidScoped));
+        scoped.addConfigurators(
+                captureRows("es.calculation.invalid_scoped", "es.calculation.invalid_scoped.tips", invalidScoped));
         scoped.addConfigurators(GameplayTagContainerConfigurator.of(
-                        "es.calculation.transient_names", () -> transientNames,
-                        changed(edited -> { }), true)
+                        "es.calculation.transient_names", () -> transientNames, changed(edited -> {}), true)
                 .setTips("es.calculation.transient_names.tips"));
         father.addConfigurators(scoped);
     }
 
-    private ArrayConfiguratorGroup<AttributeCapture> captureRows(String name, String tipKey,
-                                                                 List<AttributeCapture> into) {
-        ArrayConfiguratorGroup<AttributeCapture> rows = new ArrayConfiguratorGroup<>(
-                name, false, () -> into, this::captureRow, true);
+    private ArrayConfiguratorGroup<AttributeCapture> captureRows(
+            String name, String tipKey, List<AttributeCapture> into) {
+        ArrayConfiguratorGroup<AttributeCapture> rows =
+                new ArrayConfiguratorGroup<>(name, false, () -> into, this::captureRow, true);
         rows.setTips(tipKey);
         // ⚠️ A legal placeholder, not an empty one. An ArrayConfiguratorGroup re-derives its rows
         // from the source, and a row the source cannot represent does not survive the frame — the
         // bug that made every tag field's Add button look broken (doc 33 §14).
         rows.setAddDefault(() -> AttributeCapture.of(
-                com.lowdragmc.entitystudio.core.attributes.AttributeSets.ARMOR,
-                AttributeCapture.Side.TARGET, true));
+                com.lowdragmc.entitystudio.core.attributes.AttributeSets.ARMOR, AttributeCapture.Side.TARGET, true));
         rows.setCanAdd(true);
         rows.setCanRemove(true);
         // ⚠️ Written back, as every list here must be: the rows are re-derived from {@code into} every frame
@@ -172,38 +177,59 @@ public class CalculationDocument implements IConfigurable {
      * <p>⚠️⚠️ {@link AttributeCapture} is an immutable record, so every row reads the current value
      * and writes a <b>new</b> one back through the setter the array handed it.
      */
-    private ConfiguratorGroup captureRow(java.util.function.Supplier<AttributeCapture> get,
-                                         Consumer<AttributeCapture> set) {
+    private ConfiguratorGroup captureRow(
+            java.util.function.Supplier<AttributeCapture> get, Consumer<AttributeCapture> set) {
         ConfiguratorGroup group = new ConfiguratorGroup("es.calculation.capture_row", false);
         // the list's own update marks the document changed
         Consumer<AttributeCapture> write = set;
-        group.addConfigurators(new AttributeConfigurator("es.effect.capture_attribute",
-                () -> get.get().attribute().id(),
-                id -> write.accept(new AttributeCapture(
-                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(id),
-                        get.get().side(), get.get().calculation(), get.get().snapshot())),
-                false, true).setTips("es.effect.capture_attribute.tips"));
+        group.addConfigurators(new AttributeConfigurator(
+                        "es.effect.capture_attribute",
+                        () -> get.get().attribute().id(),
+                        id -> write.accept(new AttributeCapture(
+                                com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(id),
+                                get.get().side(),
+                                get.get().calculation(),
+                                get.get().snapshot())),
+                        false,
+                        true)
+                .setTips("es.effect.capture_attribute.tips"));
         group.addConfigurators(new com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator<>(
-                "es.effect.capture_side", () -> get.get().side(),
-                side -> write.accept(new AttributeCapture(get.get().attribute(),
-                        side == null ? AttributeCapture.Side.TARGET : side,
-                        get.get().calculation(), get.get().snapshot())),
-                AttributeCapture.Side.TARGET, true,
-                List.of(AttributeCapture.Side.values()), EnumAccessor::getEnumDisplayKey)
+                        "es.effect.capture_side",
+                        () -> get.get().side(),
+                        side -> write.accept(new AttributeCapture(
+                                get.get().attribute(),
+                                side == null ? AttributeCapture.Side.TARGET : side,
+                                get.get().calculation(),
+                                get.get().snapshot())),
+                        AttributeCapture.Side.TARGET,
+                        true,
+                        List.of(AttributeCapture.Side.values()),
+                        EnumAccessor::getEnumDisplayKey)
                 .setTips("es.effect.capture_side.tips"));
         group.addConfigurators(new com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator<>(
-                "es.effect.capture_calculation", () -> get.get().calculation(),
-                value -> write.accept(new AttributeCapture(get.get().attribute(), get.get().side(),
-                        value == null ? AttributeCapture.Calculation.MAGNITUDE : value,
-                        get.get().snapshot())),
-                AttributeCapture.Calculation.MAGNITUDE, true,
-                List.of(AttributeCapture.Calculation.values()), EnumAccessor::getEnumDisplayKey)
+                        "es.effect.capture_calculation",
+                        () -> get.get().calculation(),
+                        value -> write.accept(new AttributeCapture(
+                                get.get().attribute(),
+                                get.get().side(),
+                                value == null ? AttributeCapture.Calculation.MAGNITUDE : value,
+                                get.get().snapshot())),
+                        AttributeCapture.Calculation.MAGNITUDE,
+                        true,
+                        List.of(AttributeCapture.Calculation.values()),
+                        EnumAccessor::getEnumDisplayKey)
                 .setTips("es.effect.capture_calculation.tips"));
-        group.addConfigurators(new BooleanConfigurator("es.effect.snapshot",
-                () -> get.get().snapshot(),
-                value -> write.accept(new AttributeCapture(get.get().attribute(), get.get().side(),
-                        get.get().calculation(), value)),
-                true, true).setTips("es.effect.snapshot.tips"));
+        group.addConfigurators(new BooleanConfigurator(
+                        "es.effect.snapshot",
+                        () -> get.get().snapshot(),
+                        value -> write.accept(new AttributeCapture(
+                                get.get().attribute(),
+                                get.get().side(),
+                                get.get().calculation(),
+                                value)),
+                        true,
+                        true)
+                .setTips("es.effect.snapshot.tips"));
         return group;
     }
 }

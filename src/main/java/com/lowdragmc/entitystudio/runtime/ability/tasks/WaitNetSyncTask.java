@@ -10,11 +10,10 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
 import com.lowdragmc.entitystudio.runtime.ability.GenericReplicatedEvent;
 import com.lowdragmc.entitystudio.runtime.ability.ScopedPredictionWindow;
-import net.minecraft.util.StringRepresentable;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.util.StringRepresentable;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Waits until the client's run and the server's have both reached this point</b> — Unreal's
@@ -57,8 +56,10 @@ public final class WaitNetSyncTask implements AbilityTask {
     private final AbilityActivation run;
     private final SyncType type;
     private final List<Runnable> unbind = new ArrayList<>(1);
+
     @Nullable
     private GenericReplicatedEvent listening;
+
     private boolean waitingOnPlayer;
     private boolean done;
 
@@ -76,8 +77,8 @@ public final class WaitNetSyncTask implements AbilityTask {
      * @return the task
      */
     @ScriptCallable
-    public static WaitNetSyncTask waitNetSync(@ScriptPin(hidden = true) AbilityActivation owningAbility,
-                                              SyncType syncType) {
+    public static WaitNetSyncTask waitNetSync(
+            @ScriptPin(hidden = true) AbilityActivation owningAbility, SyncType syncType) {
         return new WaitNetSyncTask(owningAbility, syncType);
     }
 
@@ -94,24 +95,27 @@ public final class WaitNetSyncTask implements AbilityTask {
                     listening = GenericReplicatedEvent.GENERIC_SIGNAL_FROM_SERVER;
                 }
                 if (type != SyncType.ONLY_CLIENT_WAIT) {
-                    system.sendServerSetReplicatedEvent(GenericReplicatedEvent.GENERIC_SIGNAL_FROM_CLIENT, handle,
-                            run.activationKey(), system.scopedPredictionKey());
+                    system.sendServerSetReplicatedEvent(
+                            GenericReplicatedEvent.GENERIC_SIGNAL_FROM_CLIENT,
+                            handle,
+                            run.activationKey(),
+                            system.scopedPredictionKey());
                 }
             } else if (run.isForRemoteClient()) {
                 if (type != SyncType.ONLY_CLIENT_WAIT) {
                     listening = GenericReplicatedEvent.GENERIC_SIGNAL_FROM_CLIENT;
                 }
                 if (type != SyncType.ONLY_SERVER_WAIT) {
-                    system.sendClientSetReplicatedEvent(GenericReplicatedEvent.GENERIC_SIGNAL_FROM_SERVER, handle,
-                            run.activationKey());
+                    system.sendClientSetReplicatedEvent(
+                            GenericReplicatedEvent.GENERIC_SIGNAL_FROM_SERVER, handle, run.activationKey());
                 }
             }
             if (listening == null) {
-                syncFinished();   // "We aren't waiting for a replicated event, so the sync is complete."
+                syncFinished(); // "We aren't waiting for a replicated event, so the sync is complete."
                 return;
             }
-            var registration = system.callOrAddReplicatedDelegate(listening, handle, run.activationKey(),
-                    this::onSignal);
+            var registration =
+                    system.callOrAddReplicatedDelegate(listening, handle, run.activationKey(), this::onSignal);
             if (!registration.calledNow()) {
                 unbind.add(registration.remove());
                 waitingOnPlayer = true;

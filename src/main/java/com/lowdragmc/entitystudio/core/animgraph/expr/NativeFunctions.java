@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.core.animgraph.expr;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The registry of callable functions — <b>empty until something fills it</b>, the same inversion
@@ -24,8 +23,7 @@ public final class NativeFunctions {
 
     private static final Map<String, NativeFunction> BY_NAME = new LinkedHashMap<>();
 
-    private NativeFunctions() {
-    }
+    private NativeFunctions() {}
 
     /**
      * Later registrations replace earlier ones, so a host can override a built-in.
@@ -102,9 +100,11 @@ public final class NativeFunctions {
             } catch (RuntimeException | StackOverflowError | AssertionError failure) {
                 disabled = true;
                 zeroResult(regs, dstBase);
-                LOGGER.log(System.Logger.Level.ERROR,
+                LOGGER.log(
+                        System.Logger.Level.ERROR,
                         "native function '" + delegate.name() + "' threw and is disabled for this "
-                                + "session; every graph calling it now reads zero", failure);
+                                + "session; every graph calling it now reads zero",
+                        failure);
             }
         }
 

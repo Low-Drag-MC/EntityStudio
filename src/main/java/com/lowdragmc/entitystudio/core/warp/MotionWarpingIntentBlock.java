@@ -48,14 +48,21 @@ public final class MotionWarpingIntentBlock implements MoveIntentBlock {
     /** All of it travels: a request has one channel and the server reproduces a simulation the client already ran. */
     public static final ESStateSchema<MotionWarpingIntentBlock> SCHEMA =
             ESStateSchema.<MotionWarpingIntentBlock>builder()
-                    .custom("targets", ESStateField.NET, MotionWarpingIntentBlock::writeTargets,
+                    .custom(
+                            "targets",
+                            ESStateField.NET,
+                            MotionWarpingIntentBlock::writeTargets,
                             MotionWarpingIntentBlock::readTargets)
-                    .custom("viewFrame", ESStateField.NET, (block, out) -> {
-                        out.bool(block.viewFrame != NO_FRAME);
-                        if (block.viewFrame != NO_FRAME) {
-                            out.varLong(block.viewFrame);
-                        }
-                    }, (block, in) -> block.viewFrame = in.bool() ? in.varLong() : NO_FRAME)
+                    .custom(
+                            "viewFrame",
+                            ESStateField.NET,
+                            (block, out) -> {
+                                out.bool(block.viewFrame != NO_FRAME);
+                                if (block.viewFrame != NO_FRAME) {
+                                    out.varLong(block.viewFrame);
+                                }
+                            },
+                            (block, in) -> block.viewFrame = in.bool() ? in.varLong() : NO_FRAME)
                     .build();
 
     public static final MoveIntentBlockType<MotionWarpingIntentBlock> TYPE =
@@ -87,15 +94,20 @@ public final class MotionWarpingIntentBlock implements MoveIntentBlock {
     /** What travels, compared: a target's name, transform, pause bits and entity, and the frame. */
     @Override
     public boolean matches(MoveIntentBlock other) {
-        if (!(other instanceof MotionWarpingIntentBlock them) || viewFrame != them.viewFrame
+        if (!(other instanceof MotionWarpingIntentBlock them)
+                || viewFrame != them.viewFrame
                 || targets.size() != them.targets.size()) {
             return false;
         }
         for (int i = 0; i < targets.size(); i++) {
             WarpTarget mine = targets.get(i);
             WarpTarget theirs = them.targets.get(i);
-            if (!mine.name().equals(theirs.name()) || mine.x() != theirs.x() || mine.y() != theirs.y()
-                    || mine.z() != theirs.z() || mine.yaw() != theirs.yaw() || mine.entityId() != theirs.entityId()
+            if (!mine.name().equals(theirs.name())
+                    || mine.x() != theirs.x()
+                    || mine.y() != theirs.y()
+                    || mine.z() != theirs.z()
+                    || mine.yaw() != theirs.yaw()
+                    || mine.entityId() != theirs.entityId()
                     || mine.warpingPaused() != theirs.warpingPaused()
                     || mine.rootMotionPaused() != theirs.rootMotionPaused()) {
                 return false;
@@ -113,8 +125,12 @@ public final class MotionWarpingIntentBlock implements MoveIntentBlock {
     /** A target whose transform is not a number is dropped: it would be a warp toward nowhere for ever. */
     @Override
     public void sanitise() {
-        targets.replaceAll(target -> Double.isFinite(target.x()) && Double.isFinite(target.y())
-                && Double.isFinite(target.z()) && Float.isFinite(target.yaw()) ? target : null);
+        targets.replaceAll(target -> Double.isFinite(target.x())
+                        && Double.isFinite(target.y())
+                        && Double.isFinite(target.z())
+                        && Float.isFinite(target.yaw())
+                ? target
+                : null);
     }
 
     // ---- what a server takes of it ----
@@ -186,7 +202,9 @@ public final class MotionWarpingIntentBlock implements MoveIntentBlock {
                 taken = judge.bounds(them.name()) ? them : null;
             } else {
                 taken = judge.locate(them.entityId(), at)
-                        && within(them, at[0], at[1], at[2], judge.margin(them.entityId()) + OFFSET_SLACK) ? them : null;
+                                && within(them, at[0], at[1], at[2], judge.margin(them.entityId()) + OFFSET_SLACK)
+                        ? them
+                        : null;
             }
             if (taken == them && judge.letsGo(them)) {
                 taken = own;
@@ -240,8 +258,21 @@ public final class MotionWarpingIntentBlock implements MoveIntentBlock {
             int entityId = Math.max(0, in.varInt());
             int paused = in.i8();
             if (i < WarpTargetSet.MAX) {
-                targets.addOrUpdate(new WarpTarget(name.isEmpty() ? "?" : name, x, y, z, yaw, false, entityId, "",
-                        OffsetDirection.TARGET_FORWARD, null, 0f, (paused & 1) != 0, (paused & 2) != 0, null));
+                targets.addOrUpdate(new WarpTarget(
+                        name.isEmpty() ? "?" : name,
+                        x,
+                        y,
+                        z,
+                        yaw,
+                        false,
+                        entityId,
+                        "",
+                        OffsetDirection.TARGET_FORWARD,
+                        null,
+                        0f,
+                        (paused & 1) != 0,
+                        (paused & 2) != 0,
+                        null));
             }
         }
     }

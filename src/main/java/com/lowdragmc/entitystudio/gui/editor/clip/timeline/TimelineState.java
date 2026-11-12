@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
 import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
-
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -30,6 +29,7 @@ public abstract class TimelineState {
     private boolean playing;
     /** Timeline snapping, and the denominator of the frame numbers on the ruler. */
     private int frameRate = 30;
+
     private boolean snapToFrames = true;
 
     protected TimelineState(boolean writable) {

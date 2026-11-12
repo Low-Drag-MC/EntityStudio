@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveTrajectory;
@@ -13,11 +18,6 @@ import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>The mover's mixer and its processing hook, reached the way a project reaches them</b> —
@@ -36,8 +36,7 @@ class MoverMixerTest {
     /** Refuses every additive layer. */
     private static final class IgnoresPushes extends MovementMixer {
         @Override
-        public void mixLayeredMove(LayeredMove activeMove, ProposedMove moveStep,
-                                   ProposedMove cumulative) {
+        public void mixLayeredMove(LayeredMove activeMove, ProposedMove moveStep, ProposedMove cumulative) {
             if (moveStep.mixMode != MoveMixMode.ADDITIVE_VELOCITY) {
                 super.mixLayeredMove(activeMove, moveStep, cumulative);
             }
@@ -54,8 +53,7 @@ class MoverMixerTest {
     /** A mover in the air with a sideways push on it, ticked {@code ticks} times. */
     private static float pushedSideways(MovementComponent mover, int ticks) {
         mover.state().modeId = MovementModes.FALLING;
-        mover.queueLayeredMove(LinearVelocityMove.push(new Vector3f(6f, 0f, 0f), 10f,
-                MoveMixMode.ADDITIVE_VELOCITY));
+        mover.queueLayeredMove(LinearVelocityMove.push(new Vector3f(6f, 0f, 0f), 10f, MoveMixMode.ADDITIVE_VELOCITY));
         moved.zero();
         for (int i = 0; i < ticks; i++) {
             MoveInput input = new MoveInput();
@@ -68,9 +66,10 @@ class MoverMixerTest {
     /** The default is Unreal's default. */
     @Test
     void aMoverStartsWithTheDefaultMixer() {
-        assertSame(MovementMixer.class, new CharacterMovementComponent().movementMixer().getClass());
-        assertTrue(pushedSideways(new CharacterMovementComponent(), 4) > 0.5f,
-                "which adds a push");
+        assertSame(
+                MovementMixer.class,
+                new CharacterMovementComponent().movementMixer().getClass());
+        assertTrue(pushedSideways(new CharacterMovementComponent(), 4) > 0.5f, "which adds a push");
     }
 
     /** ⭐ Set on a mover, it is the one the mover's ticks mix with. */
@@ -122,15 +121,14 @@ class MoverMixerTest {
             proposed.velocity.x = 0f;
             proposed.delta.x = 0f;
         });
-        for (CharacterMovementComponent mover : new CharacterMovementComponent[]{plain, custom,
-                processed}) {
+        for (CharacterMovementComponent mover : new CharacterMovementComponent[] {plain, custom, processed}) {
             mover.state().modeId = MovementModes.FALLING;
-            mover.queueLayeredMove(LinearVelocityMove.push(new Vector3f(6f, 0f, 0f), 10f,
-                    MoveMixMode.ADDITIVE_VELOCITY));
+            mover.queueLayeredMove(
+                    LinearVelocityMove.push(new Vector3f(6f, 0f, 0f), 10f, MoveMixMode.ADDITIVE_VELOCITY));
             moved.zero();
             MoveInput input = new MoveInput();
             input.dt = 0.05f;
-            mover.solve(input, NOWHERE);   // one lived tick, so the push is running
+            mover.solve(input, NOWHERE); // one lived tick, so the push is running
         }
 
         assertTrue(sidewaysAt(plain.predictTrajectory(0.05f, 4)) > 0.5f, "the default drifts");
@@ -152,23 +150,26 @@ class MoverMixerTest {
             }
 
             @Override
-            public void generateMove(com.lowdragmc.entitystudio.core.movement.MoveState state,
-                                     MoveInput input, com.lowdragmc.entitystudio.core.movement.MoveEnv env,
-                                     com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
-                                     ProposedMove out) {
-            }
+            public void generateMove(
+                    com.lowdragmc.entitystudio.core.movement.MoveState state,
+                    MoveInput input,
+                    com.lowdragmc.entitystudio.core.movement.MoveEnv env,
+                    com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
+                    ProposedMove out) {}
 
             @Override
-            public void simulate(com.lowdragmc.entitystudio.core.movement.MoveState state,
-                                 MoveInput input, com.lowdragmc.entitystudio.core.movement.MoveEnv env,
-                                 com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
-                                 ProposedMove proposed, MoveExecutor executor,
-                                 MoveExecutor.SweepResult scratch) {
-            }
+            public void simulate(
+                    com.lowdragmc.entitystudio.core.movement.MoveState state,
+                    MoveInput input,
+                    com.lowdragmc.entitystudio.core.movement.MoveEnv env,
+                    com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
+                    ProposedMove proposed,
+                    MoveExecutor executor,
+                    MoveExecutor.SweepResult scratch) {}
         });
         mover.state().modeId = MovementModes.WALKING;
         mover.queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.JumpToMove.of(
-                2f, 1f, 0.5f));   // prefers the air mode on its first tick
+                2f, 1f, 0.5f)); // prefers the air mode on its first tick
         mover.queueNextMode("test:hover");
 
         MoveInput input = new MoveInput();

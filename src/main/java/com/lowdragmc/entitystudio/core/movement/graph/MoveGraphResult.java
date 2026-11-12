@@ -28,11 +28,13 @@ public final class MoveGraphResult {
 
     /** Blocks per second, world space. What {@code ProposedMove.velocity} becomes. */
     public static final int VELOCITY_X = 0;
+
     public static final int VELOCITY_Y = 1;
     public static final int VELOCITY_Z = 2;
 
     /** Degrees per second — a rate, so that two sources that both want to turn can be added. */
     public static final int ANGULAR_YAW = 3;
+
     public static final int ANGULAR_PITCH = 4;
     public static final int ANGULAR_ROLL = 5;
 
@@ -58,8 +60,7 @@ public final class MoveGraphResult {
     /** How many floats the proposal is. The source's own state follows from here. */
     public static final int SIZE = 8;
 
-    private MoveGraphResult() {
-    }
+    private MoveGraphResult() {}
 
     /**
      * Folds the proposal into the solver's own object.
@@ -76,9 +77,7 @@ public final class MoveGraphResult {
         if (!(block[offset + CONTRIBUTED] > 0.5f)) {
             return false;
         }
-        out.velocity.set(block[offset + VELOCITY_X],
-                block[offset + VELOCITY_Y],
-                block[offset + VELOCITY_Z]);
+        out.velocity.set(block[offset + VELOCITY_X], block[offset + VELOCITY_Y], block[offset + VELOCITY_Z]);
         out.angularYaw = block[offset + ANGULAR_YAW];
         out.angularPitch = block[offset + ANGULAR_PITCH];
         out.angularRoll = block[offset + ANGULAR_ROLL];

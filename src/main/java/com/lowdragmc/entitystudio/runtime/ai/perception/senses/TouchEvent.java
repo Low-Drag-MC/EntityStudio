@@ -10,5 +10,4 @@ import net.minecraft.world.phys.Vec3;
  * @param otherActor    who touched it — the stimulus's source
  * @param location      where — the stimulus's place, and the receiver's
  */
-public record TouchEvent(Entity touchReceiver, Entity otherActor, Vec3 location) {
-}
+public record TouchEvent(Entity touchReceiver, Entity otherActor, Vec3 location) {}

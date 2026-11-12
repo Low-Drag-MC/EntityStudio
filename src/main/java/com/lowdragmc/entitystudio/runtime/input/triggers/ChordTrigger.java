@@ -41,8 +41,7 @@ public class ChordTrigger extends InputTrigger {
 
     @Override
     public TriggerState update(TriggerContext context, InputValue value, float deltaSeconds) {
-        return context.stateOf(chordAction) == TriggerState.TRIGGERED
-                ? TriggerState.TRIGGERED : TriggerState.NONE;
+        return context.stateOf(chordAction) == TriggerState.TRIGGERED ? TriggerState.TRIGGERED : TriggerState.NONE;
     }
 
     @Override

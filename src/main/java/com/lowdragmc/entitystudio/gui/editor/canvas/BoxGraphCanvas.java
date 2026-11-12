@@ -8,18 +8,17 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
 /**
  * <b>Boxes joined by arrows, Unreal's state machine graph</b> — the canvas the animation blueprint's state machines and
@@ -46,6 +45,7 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
     private static final int ARROW_COLOR = 0xFFB8B8B8;
     /** A crossfade running along the line — the boxes' live green, so the two read as one thing. */
     private static final int ACTIVE_COLOR = 0xFF50C878;
+
     private static final int PLAIN_ARROW_COLOR = 0xFF8A8A8A;
     protected static final int SELECTED_COLOR = 0xFFFF8800;
     /** An arrow that is switched off: dimmer than the plain arrow, which is already quiet. */
@@ -54,6 +54,7 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
     public static final int DISABLED_FILL = 0xFF6E6E6E;
     /** Marker: radius, distance from the shared line, spacing between siblings. */
     private static final float MARKER_RADIUS = 7;
+
     private static final float MARKER_OFFSET = 11;
     private static final float MARKER_SPACING = 19;
     private static final int MARKER_FILL = 0xFFDCDCDC;
@@ -64,6 +65,7 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
     private static final float LABEL_SCALE = 1f;
     /** Stroke width of the lines and arrowheads, in world units. */
     private static final float LINE_THICKNESS = 1.8f;
+
     private static final float GLYPH_THICKNESS = 1.6f;
     /** Padding around the content when framing the graph on open, in world units. */
     private static final float FIT_PADDING = 24;
@@ -72,15 +74,13 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
     /** Never frame above 1:1 — Unreal's Zoom to Fit stops there too ({@link #frameAll}). */
     private static final float FIT_MAX_SCALE = 1f;
 
-    private record LinkDrag(Object from) {
-    }
+    private record LinkDrag(Object from) {}
 
     /**
      * One marker: the arrow it stands for, where it sits, which way it travels and which side of its line it is on — where
      * its label goes.
      */
-    protected record Marker<L>(L link, Vector2f position, Vector2f direction, Vector2f outward) {
-    }
+    protected record Marker<L>(L link, Vector2f position, Vector2f direction, Vector2f outward) {}
 
     /** One box's place, in world units. */
     protected record BoxHit<N>(N node, float x, float y, float w, float h, boolean entry) {
@@ -96,12 +96,16 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
     private final SDFRectTexture markerTexture = new SDFRectTexture();
     private final Map<UUID, BoxElement<N>> boxes = new HashMap<>();
     private String topologySignature = "";
+
     @Nullable
     private UUID selectedLink;
+
     @Nullable
     private N selectedNode;
+
     @Nullable
     private LinkDrag activeLink;
+
     private float ghostWorldX, ghostWorldY;
     /** Frame the graph once, on the first tick after load where the boxes actually have a size. */
     private boolean pendingFit;
@@ -136,8 +140,7 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
     protected abstract void setPositionOf(N node, Vector2f position);
 
     /** A box let go of after a move — one step of an undo history, for a subclass that keeps one. */
-    protected void positionCommitted(N node) {
-    }
+    protected void positionCommitted(N node) {}
 
     protected abstract BoxElement<N> createBox(N node);
 
@@ -167,8 +170,7 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
     }
 
     /** Called once a frame before the arrows are drawn — what {@link #linkProgress} reads may be gathered here. */
-    protected void beginDrawingLinks() {
-    }
+    protected void beginDrawingLinks() {}
 
     /** How far a crossfade along the arrow has got, or {@code -1} when none runs. */
     protected float linkProgress(L link) {
@@ -191,8 +193,7 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
     protected abstract void createLink(N from, N to);
 
     /** A double-click on an arrow's marker. */
-    protected void openLink(L link) {
-    }
+    protected void openLink(L link) {}
 
     /** A double-click on a box; true when it was taken. */
     protected boolean openNode(N node) {
@@ -200,16 +201,13 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
     }
 
     /** What an arrow's right-click menu offers. */
-    protected void fillLinkMenu(TreeBuilder.Menu menu, L link) {
-    }
+    protected void fillLinkMenu(TreeBuilder.Menu menu, L link) {}
 
     /** What the empty canvas's right-click menu offers, at {@code world}. */
-    protected void fillCanvasMenu(TreeBuilder.Menu menu, Vector2f world) {
-    }
+    protected void fillCanvasMenu(TreeBuilder.Menu menu, Vector2f world) {}
 
     /** What a box's right-click menu offers. */
-    protected void fillNodeMenu(TreeBuilder.Menu menu, N node) {
-    }
+    protected void fillNodeMenu(TreeBuilder.Menu menu, N node) {}
 
     /** Something dropped on the canvas at {@code world}; true when it was taken. */
     protected boolean drop(Object payload, Vector2f world) {
@@ -264,8 +262,7 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
         }
         // the entry may sit off screen to the left of offset (0,0): frame the content once, but only after layout has
         // given the canvas and the boxes a real size, otherwise the fit collapses onto a zero-sized rect
-        if (pendingFit && !boxes.isEmpty()
-                && boxes.values().stream().anyMatch(box -> box.getSizeWidth() > 0)) {
+        if (pendingFit && !boxes.isEmpty() && boxes.values().stream().anyMatch(box -> box.getSizeWidth() > 0)) {
             pendingFit = false;
             frameAll();
         }
@@ -337,7 +334,8 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
             return;
         }
         showNode(node);
-        // set AFTER showing: a subclass handing an inspector a new configurable may run the PREVIOUS one's close, which is
+        // set AFTER showing: a subclass handing an inspector a new configurable may run the PREVIOUS one's close, which
+        // is
         // what drops the old selection (dropSelection)
         selectedNode = node;
         selectedLink = null;
@@ -365,7 +363,7 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
 
     public void beginLinkDrag(N from, UIEvent event) {
         if (isReadOnly()) {
-            return;   // the ghost line would promise an arrow the edit will never make
+            return; // the ghost line would promise an arrow the edit will never make
         }
         activeLink = new LinkDrag(from);
         Vector2f world = mouseToWorld(event);
@@ -441,7 +439,10 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
         }
         var mui = getModularUI();
         if (mui == null
-                || new Vector2f(event.x, event.y).sub(mui.getLastMouseDownX(), mui.getLastMouseDownY()).lengthSquared() >= 1f) {
+                || new Vector2f(event.x, event.y)
+                                .sub(mui.getLastMouseDownX(), mui.getLastMouseDownY())
+                                .lengthSquared()
+                        >= 1f) {
             return;
         }
         Vector2f world = mouseToWorld(event);
@@ -477,7 +478,8 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
                 .setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
                 .setOnNodeClicked(TreeBuilder.Menu::handle);
         contextMenu.addClass("__node-graph-view_context-menu__");
-        Style.importantPipeline(contextMenu.getLayout(), l -> l.left(layoutOffset.x).top(layoutOffset.y));
+        Style.importantPipeline(
+                contextMenu.getLayout(), l -> l.left(layoutOffset.x).top(layoutOffset.y));
         mui.ui.rootElement.addChild(contextMenu);
     }
 
@@ -562,7 +564,7 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
             dir.set(1, 0);
         }
         dir.normalize();
-        return new Vector2f[]{rectEdgePoint(from, dir), rectEdgePoint(to, new Vector2f(dir).negate())};
+        return new Vector2f[] {rectEdgePoint(from, dir), rectEdgePoint(to, new Vector2f(dir).negate())};
     }
 
     /** Marker placements for one pair: direction decides the side of the line, so opposing arrows never overlap. */
@@ -594,8 +596,8 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
         return markers;
     }
 
-    private static <L> void addDirection(List<Marker<L>> out, List<L> links, Vector2f mid, Vector2f dir, Vector2f perp,
-                                         float side) {
+    private static <L> void addDirection(
+            List<Marker<L>> out, List<L> links, Vector2f mid, Vector2f dir, Vector2f perp, float side) {
         for (int i = 0; i < links.size(); i++) {
             float along = (i - (links.size() - 1) / 2f) * MARKER_SPACING;
             Vector2f position = new Vector2f(mid)
@@ -667,7 +669,8 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
             return;
         }
         // ⚠️ The LINE only dims when every arrow on it is off, because the line belongs to the pair rather than to an
-        // arrow: with one of three disabled, the pair is still a way through, and the marker that is off says so itself.
+        // arrow: with one of three disabled, the pair is still a way through, and the marker that is off says so
+        // itself.
         boolean allDisabled = true;
         for (L link : pair) {
             allDisabled &= isLinkDisabled(link);
@@ -686,7 +689,8 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
         if (forwardCount < pair.size()) {
             drawArrowHead(graphics, line[0], new Vector2f(dir).negate(), lineColor);
         }
-        // over the neutral line, under the markers: a crossfade in flight is the line lit along its direction, with a dot
+        // over the neutral line, under the markers: a crossfade in flight is the line lit along its direction, with a
+        // dot
         // at how far it has got
         for (L link : pair) {
             float alpha = linkProgress(link);
@@ -765,7 +769,8 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
     /** The arrow's handle: a round chip carrying a small arrow that shows which way it goes — and its label beside it. */
     private void drawMarker(GuiGraphics graphics, Marker<L> marker) {
         boolean selected = idOfLink(marker.link()).equals(selectedLink);
-        // ⚠️ An arrow that is off is drawn greyed out for the same reason Unreal greys a disabled transition: the switch
+        // ⚠️ An arrow that is off is drawn greyed out for the same reason Unreal greys a disabled transition: the
+        // switch
         // is three groups down the details panel, and the graph is where you are looking.
         boolean off = isLinkDisabled(marker.link());
         float radius = MARKER_RADIUS * getScale();
@@ -774,17 +779,36 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
         if (selected) {
             drawCircle(graphics, cx, cy, radius + 2.5f * getScale(), SELECTED_COLOR, 0, 0);
         }
-        drawCircle(graphics, cx, cy, radius, off ? DISABLED_FILL : MARKER_FILL,
-                off ? DISABLED_COLOR : MARKER_BORDER, Math.max(1f, getScale()));
+        drawCircle(
+                graphics,
+                cx,
+                cy,
+                radius,
+                off ? DISABLED_FILL : MARKER_FILL,
+                off ? DISABLED_COLOR : MARKER_BORDER,
+                Math.max(1f, getScale()));
         // glyph, in world space so it scales with the canvas like everything else
         Vector2f dir = marker.direction();
         Vector2f perp = new Vector2f(-dir.y, dir.x);
         Vector2f tip = new Vector2f(marker.position()).add(dir.x * MARKER_RADIUS * 0.5f, dir.y * MARKER_RADIUS * 0.5f);
-        Vector2f tail = new Vector2f(marker.position()).sub(dir.x * MARKER_RADIUS * 0.35f, dir.y * MARKER_RADIUS * 0.35f);
-        drawLine(graphics, tip.x, tip.y, tail.x + perp.x * MARKER_RADIUS * 0.45f,
-                tail.y + perp.y * MARKER_RADIUS * 0.45f, MARKER_GLYPH, GLYPH_THICKNESS);
-        drawLine(graphics, tip.x, tip.y, tail.x - perp.x * MARKER_RADIUS * 0.45f,
-                tail.y - perp.y * MARKER_RADIUS * 0.45f, MARKER_GLYPH, GLYPH_THICKNESS);
+        Vector2f tail =
+                new Vector2f(marker.position()).sub(dir.x * MARKER_RADIUS * 0.35f, dir.y * MARKER_RADIUS * 0.35f);
+        drawLine(
+                graphics,
+                tip.x,
+                tip.y,
+                tail.x + perp.x * MARKER_RADIUS * 0.45f,
+                tail.y + perp.y * MARKER_RADIUS * 0.45f,
+                MARKER_GLYPH,
+                GLYPH_THICKNESS);
+        drawLine(
+                graphics,
+                tip.x,
+                tip.y,
+                tail.x - perp.x * MARKER_RADIUS * 0.45f,
+                tail.y - perp.y * MARKER_RADIUS * 0.45f,
+                MARKER_GLYPH,
+                GLYPH_THICKNESS);
         String label = linkLabel(marker.link());
         if (label != null && !label.isEmpty()) {
             drawLabel(graphics, marker, label, selected ? SELECTED_COLOR : LABEL_COLOR);
@@ -815,8 +839,8 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
         pose.popPose();
     }
 
-    private void drawCircle(GuiGraphics graphics, float centerX, float centerY, float radius,
-                            int fill, int border, float stroke) {
+    private void drawCircle(
+            GuiGraphics graphics, float centerX, float centerY, float radius, int fill, int border, float stroke) {
         markerTexture.rotate(0f);
         markerTexture.setColor(fill).setBorderColor(border).setStroke(stroke).setRadius(radius);
         markerTexture.draw(graphics, 0, 0, centerX - radius, centerY - radius, radius * 2, radius * 2, 0);
@@ -832,8 +856,14 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
      * anti-aliases the edge and rounds the caps, so strokes join cleanly and the arrowheads stop looking like two glued
      * rectangles.
      */
-    private void drawLine(GuiGraphics graphics, float worldX1, float worldY1, float worldX2, float worldY2,
-                          int color, float worldThickness) {
+    private void drawLine(
+            GuiGraphics graphics,
+            float worldX1,
+            float worldY1,
+            float worldX2,
+            float worldY2,
+            int color,
+            float worldThickness) {
         float x1 = viewX(worldX1), y1 = viewY(worldY1);
         float x2 = viewX(worldX2), y2 = viewY(worldY2);
         float dx = x2 - x1, dy = y2 - y1;
@@ -846,8 +876,8 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
         // centre), with the corner radius at half the thickness = round caps
         markerTexture.rotate((float) Math.toDegrees(Math.atan2(dy, dx)));
         markerTexture.setColor(color).setStroke(0f).setRadius(thickness / 2f);
-        markerTexture.draw(graphics, 0, 0,
-                (x1 + x2) / 2f - length / 2f, (y1 + y2) / 2f - thickness / 2f, length, thickness, 0);
+        markerTexture.draw(
+                graphics, 0, 0, (x1 + x2) / 2f - length / 2f, (y1 + y2) / 2f - thickness / 2f, length, thickness, 0);
         markerTexture.rotate(0f);
     }
 
@@ -885,8 +915,9 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
     @Nullable
     public Vector2f framePointOf(N node) {
         BoxHit<N> box = boxOf(node);
-        return box == null ? null : new Vector2f(viewX(box.x() + BoxElement.FRAME_INSET / 2f),
-                viewY(box.y() + box.h() / 2f));
+        return box == null
+                ? null
+                : new Vector2f(viewX(box.x() + BoxElement.FRAME_INSET / 2f), viewY(box.y() + box.h() / 2f));
     }
 
     /** A point inside the first box's body — where dragging moves the box. */

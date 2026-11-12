@@ -6,8 +6,6 @@ import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunction;
 import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunctions;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -15,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Compiles one expression island (the nodes feeding a value pin, or a transition-rule graph) into
@@ -33,7 +32,6 @@ import java.util.UUID;
  * output port the wire leaves from ({@code x}/{@code y}/{@code z}).
  */
 final class ExprCompiler {
-
 
     /** A compiled value: where it starts, and how many registers it occupies. */
     private record Val(int reg, int width) {
@@ -63,16 +61,24 @@ final class ExprCompiler {
     private int nextReg;
     private boolean failed;
 
-    record Result(ExprProgram program) {
-    }
+    record Result(ExprProgram program) {}
 
-    ExprCompiler(GraphIndex graph, ParameterTable params, CompileReport report, boolean ruleContextAllowed,
-                 Set<UUID> visitedSink) {
+    ExprCompiler(
+            GraphIndex graph,
+            ParameterTable params,
+            CompileReport report,
+            boolean ruleContextAllowed,
+            Set<UUID> visitedSink) {
         this(graph, params, report, ruleContextAllowed, false, visitedSink);
     }
 
-    ExprCompiler(GraphIndex graph, ParameterTable params, CompileReport report,
-                 boolean ruleContextAllowed, boolean moveContextAllowed, Set<UUID> visitedSink) {
+    ExprCompiler(
+            GraphIndex graph,
+            ParameterTable params,
+            CompileReport report,
+            boolean ruleContextAllowed,
+            boolean moveContextAllowed,
+            Set<UUID> visitedSink) {
         this.graph = graph;
         this.params = params;
         this.report = report;
@@ -108,8 +114,8 @@ final class ExprCompiler {
         for (int i = 0; i < constArray.length; i++) {
             constArray[i] = constants.get(i);
         }
-        return new Result(new ExprProgram(opArray, constArray, Math.max(1, nextReg),
-                reg, width, functions.toArray(new NativeFunction[0])));
+        return new Result(new ExprProgram(
+                opArray, constArray, Math.max(1, nextReg), reg, width, functions.toArray(new NativeFunction[0])));
     }
 
     /**
@@ -135,12 +141,16 @@ final class ExprCompiler {
      * @param fallback  what an unwired slot reads as, broadcast across its width
      * @param fallbacks per-component fallbacks, or null to broadcast {@code fallback}
      */
-    record BlockRoot(int slot, int width, @Nullable IRNode source, @Nullable String fromPort,
-                     float fallback, float @Nullable [] fallbacks) {
+    record BlockRoot(
+            int slot,
+            int width,
+            @Nullable IRNode source,
+            @Nullable String fromPort,
+            float fallback,
+            float @Nullable [] fallbacks) {
 
         /** A root whose unwired value is one number, broadcast — pins, and every scalar. */
-        BlockRoot(int slot, int width, @Nullable IRNode source, @Nullable String fromPort,
-                  float fallback) {
+        BlockRoot(int slot, int width, @Nullable IRNode source, @Nullable String fromPort, float fallback) {
             this(slot, width, source, fromPort, fallback, null);
         }
     }
@@ -163,15 +173,18 @@ final class ExprCompiler {
         List<Val> values = new ArrayList<>(roots.size());
         for (BlockRoot root : roots) {
             if (root.source() == null) {
-                values.add(root.fallbacks() == null
-                        ? constFill(root.fallback(), root.width())
-                        : constBlock(root.fallbacks(), root.width()));
+                values.add(
+                        root.fallbacks() == null
+                                ? constFill(root.fallback(), root.width())
+                                : constBlock(root.fallbacks(), root.width()));
                 continue;
             }
             Val value = select(compileNode(root.source()), root.fromPort());
             if (value.width() != root.width()) {
-                report.error(root.source().id(), "this slot wants " + describe(root.width())
-                        + " and the wire carries " + describe(value.width()));
+                report.error(
+                        root.source().id(),
+                        "this slot wants " + describe(root.width()) + " and the wire carries "
+                                + describe(value.width()));
                 failed = true;
                 value = constReg(root.fallback());
             }
@@ -202,66 +215,67 @@ final class ExprCompiler {
             return constReg(0f);
         }
         visitedSink.add(node.id());
-        Val value = switch (node.typeId()) {
-            case NodeTypeIds.VAR_GET -> compileVarGet(node);
-            case NodeTypeIds.STATE_TIME -> compileContext(node, 0);
-            case NodeTypeIds.PLAYBACK_RATIO -> compileContext(node, 1);
-            case NodeTypeIds.MOVE_CONTEXT -> compileMoveContext(node);
-            case NodeTypeIds.EXPR_ADD -> binary(node, ExprProgram.OP_ADD);
-            case NodeTypeIds.EXPR_SUB -> binary(node, ExprProgram.OP_SUB);
-            case NodeTypeIds.EXPR_MUL -> binary(node, ExprProgram.OP_MUL);
-            case NodeTypeIds.EXPR_DIV -> binary(node, ExprProgram.OP_DIV);
-            case NodeTypeIds.EXPR_GT -> binary(node, ExprProgram.OP_GT);
-            case NodeTypeIds.EXPR_LT -> binary(node, ExprProgram.OP_LT);
-            case NodeTypeIds.EXPR_GE -> binary(node, ExprProgram.OP_GE);
-            case NodeTypeIds.EXPR_LE -> binary(node, ExprProgram.OP_LE);
-            case NodeTypeIds.EXPR_EQ -> binary(node, ExprProgram.OP_EQ);
-            case NodeTypeIds.EXPR_NE -> binary(node, ExprProgram.OP_NE);
-            case NodeTypeIds.EXPR_AND -> binary(node, ExprProgram.OP_AND);
-            case NodeTypeIds.EXPR_OR -> binary(node, ExprProgram.OP_OR);
-            case NodeTypeIds.EXPR_ATAN2 -> binary(node, ExprProgram.OP_ATAN2);
-            case NodeTypeIds.EXPR_NOT -> unary(node, "in", 0f, ExprProgram.OP_NOT);
-            case NodeTypeIds.EXPR_SQRT -> unary(node, "in", 0f, ExprProgram.OP_SQRT);
-            case NodeTypeIds.EXPR_ABS -> unary(node, "in", 0f, ExprProgram.OP_ABS);
-            case NodeTypeIds.EXPR_SIN -> unary(node, "in", 0f, ExprProgram.OP_SIN);
-            case NodeTypeIds.EXPR_COS -> unary(node, "in", 0f, ExprProgram.OP_COS);
-            case NodeTypeIds.EXPR_WRAP_DEGREES -> unary(node, "in", 0f, ExprProgram.OP_WRAP_DEGREES);
-            case NodeTypeIds.EXPR_CLAMP -> {
-                int input = scalarInput(node, "value", 0f);
-                int lo = scalarInput(node, "min", 0f);
-                int hi = scalarInput(node, "max", 1f);
-                int t = emit(ExprProgram.OP_MAX, input, lo);
-                yield Val.scalar(emit(ExprProgram.OP_MIN, t, hi));
-            }
-            case NodeTypeIds.EXPR_SELECT -> {
-                int cond = scalarInput(node, "cond", 0f);
-                int tv = scalarInput(node, "true", 0f);
-                int fv = scalarInput(node, "false", 0f);
-                // ⚠️ A conditional move, not `cond*true + !cond*false`. That form was four
-                // instructions instead of two, and — the reason it was worth changing — it is not
-                // safe against a discarded branch: `0 * NaN` is NaN, so a side that was not chosen
-                // could still poison the answer. A native function is free to return one.
-                int result = emit(ExprProgram.OP_MOV, fv, 0);
-                emitRaw(ExprProgram.OP_SELECT, cond, tv, result);
-                yield Val.scalar(result);
-            }
-            // ---- vectors ----
-            case NodeTypeIds.EXPR_MAKE_VECTOR -> compileMakeVector(node);
-            // Break's value IS the vector; the reader's port decides the component (see select)
-            case NodeTypeIds.EXPR_BREAK_VECTOR -> vectorInput(node, "in");
-            case NodeTypeIds.EXPR_VEC_ADD -> componentWise(node, ExprProgram.OP_ADD);
-            case NodeTypeIds.EXPR_VEC_SUB -> componentWise(node, ExprProgram.OP_SUB);
-            case NodeTypeIds.EXPR_VEC_SCALE -> compileScale(node);
-            case NodeTypeIds.EXPR_DOT -> compileDot(node);
-            case NodeTypeIds.EXPR_LENGTH -> Val.scalar(length(vectorInput(node, "in")));
-            case NodeTypeIds.EXPR_NORMALIZE -> compileNormalize(node);
-            case NodeTypeIds.EXPR_CALL -> compileCall(node);
-            default -> {
-                report.error(node.id(), "not an expression node: " + node.typeId());
-                failed = true;
-                yield constReg(0f);
-            }
-        };
+        Val value =
+                switch (node.typeId()) {
+                    case NodeTypeIds.VAR_GET -> compileVarGet(node);
+                    case NodeTypeIds.STATE_TIME -> compileContext(node, 0);
+                    case NodeTypeIds.PLAYBACK_RATIO -> compileContext(node, 1);
+                    case NodeTypeIds.MOVE_CONTEXT -> compileMoveContext(node);
+                    case NodeTypeIds.EXPR_ADD -> binary(node, ExprProgram.OP_ADD);
+                    case NodeTypeIds.EXPR_SUB -> binary(node, ExprProgram.OP_SUB);
+                    case NodeTypeIds.EXPR_MUL -> binary(node, ExprProgram.OP_MUL);
+                    case NodeTypeIds.EXPR_DIV -> binary(node, ExprProgram.OP_DIV);
+                    case NodeTypeIds.EXPR_GT -> binary(node, ExprProgram.OP_GT);
+                    case NodeTypeIds.EXPR_LT -> binary(node, ExprProgram.OP_LT);
+                    case NodeTypeIds.EXPR_GE -> binary(node, ExprProgram.OP_GE);
+                    case NodeTypeIds.EXPR_LE -> binary(node, ExprProgram.OP_LE);
+                    case NodeTypeIds.EXPR_EQ -> binary(node, ExprProgram.OP_EQ);
+                    case NodeTypeIds.EXPR_NE -> binary(node, ExprProgram.OP_NE);
+                    case NodeTypeIds.EXPR_AND -> binary(node, ExprProgram.OP_AND);
+                    case NodeTypeIds.EXPR_OR -> binary(node, ExprProgram.OP_OR);
+                    case NodeTypeIds.EXPR_ATAN2 -> binary(node, ExprProgram.OP_ATAN2);
+                    case NodeTypeIds.EXPR_NOT -> unary(node, "in", 0f, ExprProgram.OP_NOT);
+                    case NodeTypeIds.EXPR_SQRT -> unary(node, "in", 0f, ExprProgram.OP_SQRT);
+                    case NodeTypeIds.EXPR_ABS -> unary(node, "in", 0f, ExprProgram.OP_ABS);
+                    case NodeTypeIds.EXPR_SIN -> unary(node, "in", 0f, ExprProgram.OP_SIN);
+                    case NodeTypeIds.EXPR_COS -> unary(node, "in", 0f, ExprProgram.OP_COS);
+                    case NodeTypeIds.EXPR_WRAP_DEGREES -> unary(node, "in", 0f, ExprProgram.OP_WRAP_DEGREES);
+                    case NodeTypeIds.EXPR_CLAMP -> {
+                        int input = scalarInput(node, "value", 0f);
+                        int lo = scalarInput(node, "min", 0f);
+                        int hi = scalarInput(node, "max", 1f);
+                        int t = emit(ExprProgram.OP_MAX, input, lo);
+                        yield Val.scalar(emit(ExprProgram.OP_MIN, t, hi));
+                    }
+                    case NodeTypeIds.EXPR_SELECT -> {
+                        int cond = scalarInput(node, "cond", 0f);
+                        int tv = scalarInput(node, "true", 0f);
+                        int fv = scalarInput(node, "false", 0f);
+                        // ⚠️ A conditional move, not `cond*true + !cond*false`. That form was four
+                        // instructions instead of two, and — the reason it was worth changing — it is not
+                        // safe against a discarded branch: `0 * NaN` is NaN, so a side that was not chosen
+                        // could still poison the answer. A native function is free to return one.
+                        int result = emit(ExprProgram.OP_MOV, fv, 0);
+                        emitRaw(ExprProgram.OP_SELECT, cond, tv, result);
+                        yield Val.scalar(result);
+                    }
+                    // ---- vectors ----
+                    case NodeTypeIds.EXPR_MAKE_VECTOR -> compileMakeVector(node);
+                    // Break's value IS the vector; the reader's port decides the component (see select)
+                    case NodeTypeIds.EXPR_BREAK_VECTOR -> vectorInput(node, "in");
+                    case NodeTypeIds.EXPR_VEC_ADD -> componentWise(node, ExprProgram.OP_ADD);
+                    case NodeTypeIds.EXPR_VEC_SUB -> componentWise(node, ExprProgram.OP_SUB);
+                    case NodeTypeIds.EXPR_VEC_SCALE -> compileScale(node);
+                    case NodeTypeIds.EXPR_DOT -> compileDot(node);
+                    case NodeTypeIds.EXPR_LENGTH -> Val.scalar(length(vectorInput(node, "in")));
+                    case NodeTypeIds.EXPR_NORMALIZE -> compileNormalize(node);
+                    case NodeTypeIds.EXPR_CALL -> compileCall(node);
+                    default -> {
+                        report.error(node.id(), "not an expression node: " + node.typeId());
+                        failed = true;
+                        yield constReg(0f);
+                    }
+                };
         visiting.remove(node.id());
         nodeResult.put(node.id(), value);
         return value;
@@ -357,8 +371,13 @@ final class ExprCompiler {
         String name = node.stringOption("fn", "");
         NativeFunction function = NativeFunctions.get(name);
         if (function == null) {
-            report.error(node.id(), "unknown function: '" + name + "'. Registered: "
-                    + NativeFunctions.all().stream().map(NativeFunction::name).sorted().toList());
+            report.error(
+                    node.id(),
+                    "unknown function: '" + name + "'. Registered: "
+                            + NativeFunctions.all().stream()
+                                    .map(NativeFunction::name)
+                                    .sorted()
+                                    .toList());
             failed = true;
             return constReg(0f);
         }
@@ -377,8 +396,10 @@ final class ExprCompiler {
         for (int i = 0; i < widths.length; i++) {
             Val arg = input(node, "arg" + i, 0f);
             if (arg.width() != widths[i]) {
-                report.error(node.id(), "'" + name + "' argument " + i + " takes "
-                        + describe(widths[i]) + " but " + describe(arg.width()) + " is wired into it");
+                report.error(
+                        node.id(),
+                        "'" + name + "' argument " + i + " takes " + describe(widths[i]) + " but "
+                                + describe(arg.width()) + " is wired into it");
                 failed = true;
                 return constReg(0f);
             }
@@ -408,9 +429,11 @@ final class ExprCompiler {
         // one person who needs it. See design doc 14 §7.4: this machine runs on floats, and it is
         // the reason a reference cannot appear here at all rather than merely being awkward.
         if (variable >= 0 && params.type(variable).isReference()) {
-            report.error(node.id(), "'" + name + "' is a " + params.type(variable).displayName()
-                    + " reference, and a pose graph expression or transition rule can only read numbers."
-                    + " Read it in the Event Graph and write what you derive into a numeric variable.");
+            report.error(
+                    node.id(),
+                    "'" + name + "' is a " + params.type(variable).displayName()
+                            + " reference, and a pose graph expression or transition rule can only read numbers."
+                            + " Read it in the Event Graph and write what you derive into a numeric variable.");
             failed = true;
             return constReg(0f);
         }
@@ -451,9 +474,15 @@ final class ExprCompiler {
         String reading = node.stringOption("reading", "");
         int slot = com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext.slotOf(reading);
         if (slot < 0) {
-            report.error(node.id(), "nothing about a moving body is called '" + reading
-                    + "'. It reads: " + String.join(", ", new java.util.TreeSet<>(
-                            com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext.readings())));
+            report.error(
+                    node.id(),
+                    "nothing about a moving body is called '" + reading
+                            + "'. It reads: "
+                            + String.join(
+                                    ", ",
+                                    new java.util.TreeSet<>(
+                                            com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext
+                                                    .readings())));
             failed = true;
             return constReg(0f);
         }
@@ -476,10 +505,6 @@ final class ExprCompiler {
         return Val.scalar(reg);
     }
 
-
-
-
-
     // ---- operands ----
 
     private Val binary(IRNode node, int op) {
@@ -496,8 +521,9 @@ final class ExprCompiler {
     private int scalarInput(IRNode node, String port, float fallback) {
         Val value = input(node, port, fallback);
         if (value.width() != 1) {
-            report.error(node.id(), "'" + port + "' takes a number but a vector is wired into it — "
-                    + "use Break Vector, or Length");
+            report.error(
+                    node.id(),
+                    "'" + port + "' takes a number but a vector is wired into it — " + "use Break Vector, or Length");
             failed = true;
             return constReg(0f).reg();
         }
@@ -515,8 +541,8 @@ final class ExprCompiler {
     private Val vectorInput(IRNode node, String port) {
         Val value = input(node, port, 0f);
         if (value.width() < 2) {
-            report.error(node.id(), "'" + port + "' takes a vector but a number is wired into it — "
-                    + "use Make Vector");
+            report.error(
+                    node.id(), "'" + port + "' takes a vector but a number is wired into it — " + "use Make Vector");
             failed = true;
             return Val.wide(allocBlock(3), 3);
         }
@@ -528,8 +554,7 @@ final class ExprCompiler {
         if (a.width() == b.width()) {
             return true;
         }
-        report.error(node.id(), "both sides must be the same width, but they are "
-                + a.width() + " and " + b.width());
+        report.error(node.id(), "both sides must be the same width, but they are " + a.width() + " and " + b.width());
         failed = true;
         return false;
     }

@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.statetree;
 
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorBindings;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorColor;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorBindings;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorDescriptions;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeBase;
@@ -19,10 +19,6 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
-import net.minecraft.client.resources.language.I18n;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -31,6 +27,9 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Find's search</b> — Unreal's {@code SFindInAsset} ({@code ue-editor-tabs.md} §3): the properties whose value, or whose
@@ -44,8 +43,7 @@ import java.util.function.Function;
  */
 final class StateTreeFindSearch {
 
-    private StateTreeFindSearch() {
-    }
+    private StateTreeFindSearch() {}
 
     enum Kind {
         ASSET,
@@ -61,22 +59,36 @@ final class StateTreeFindSearch {
     static final class Row implements ITreeNode<Integer, Row> {
         final Kind kind;
         final String text;
+
         @Nullable
         final String treeRef;
+
         @Nullable
         final UUID stateId;
+
         @Nullable
         final UUID nodeId;
         /** A node's icon and its colour, a state's selection glyph. */
         final String icon;
+
         final int iconColor;
+
         @Nullable
         private final Row parent;
+
         private final int key;
         private final List<Row> children = new ArrayList<>();
 
-        private Row(@Nullable Row parent, int key, Kind kind, String text, @Nullable String treeRef,
-                    @Nullable UUID stateId, @Nullable UUID nodeId, String icon, int iconColor) {
+        private Row(
+                @Nullable Row parent,
+                int key,
+                Kind kind,
+                String text,
+                @Nullable String treeRef,
+                @Nullable UUID stateId,
+                @Nullable UUID nodeId,
+                String icon,
+                int iconColor) {
             this.parent = parent;
             this.key = key;
             this.kind = kind;
@@ -135,8 +147,12 @@ final class StateTreeFindSearch {
      * one for each tree its Linked Asset states run and theirs, found by {@code linked}: a tree's line only when something was
      * found in it.
      */
-    static Row search(StateTreeEditorData data, String assetName, @Nullable String assetRef, String query,
-                      Function<String, StateTreeEditorData> linked) {
+    static Row search(
+            StateTreeEditorData data,
+            String assetName,
+            @Nullable String assetRef,
+            String query,
+            Function<String, StateTreeEditorData> linked) {
         Search search = new Search(query.toLowerCase(Locale.ROOT));
         Row root = search.row(null, Kind.ASSET, "", null, null);
         search.searchTree(root, data, assetName, null);
@@ -171,6 +187,7 @@ final class StateTreeFindSearch {
         private int keys;
         /** The tree being looked through, and its asset — null for the tree searched. */
         private StateTreeEditorData data;
+
         @Nullable
         private String treeRef;
 
@@ -218,33 +235,78 @@ final class StateTreeFindSearch {
         }
 
         void state(Row parent, StateTreeEditorState state) {
-            Row row = new Row(parent, keys++, Kind.STATE, StateTreeTexts.stateName(state).getString(), treeRef, state.id, null,
-                    StateTreeStateRow.selectionGlyphText(state), 0);
+            Row row = new Row(
+                    parent,
+                    keys++,
+                    Kind.STATE,
+                    StateTreeTexts.stateName(state).getString(),
+                    treeRef,
+                    state.id,
+                    null,
+                    StateTreeStateRow.selectionGlyphText(state),
+                    0);
             value(row, "es.state_tree.editor.details.name", state.name, state.id, null);
             value(row, "es.state_tree.editor.details.tag", state.tag.isValid() ? state.tag.name() : "", state.id, null);
             value(row, "es.state_tree.editor.details.color", colorName(state), state.id, null);
             value(row, "es.state_tree.editor.details.description", state.description, state.id, null);
             value(row, "es.state_tree.editor.details.type", text(state.type), state.id, null);
-            value(row, "es.state_tree.editor.details.selection_behavior", text(state.selectionBehavior), state.id, null);
+            value(
+                    row,
+                    "es.state_tree.editor.details.selection_behavior",
+                    text(state.selectionBehavior),
+                    state.id,
+                    null);
             if (state.type == StateType.LINKED) {
                 value(row, "es.state_tree.editor.details.linked_subtree", text(state.linkedSubtree), state.id, null);
             } else if (state.type == StateType.LINKED_ASSET) {
-                value(row, "es.state_tree.editor.details.linked_asset", StateTreeTexts.linkedName(state), state.id, null);
+                value(
+                        row,
+                        "es.state_tree.editor.details.linked_asset",
+                        StateTreeTexts.linkedName(state),
+                        state.id,
+                        null);
             }
-            value(row, "es.state_tree.editor.details.has_custom_tick_rate", text(state.hasCustomTickRate), state.id, null);
+            value(
+                    row,
+                    "es.state_tree.editor.details.has_custom_tick_rate",
+                    text(state.hasCustomTickRate),
+                    state.id,
+                    null);
             value(row, "es.state_tree.editor.details.custom_tick_rate", text(state.customTickRate), state.id, null);
             value(row, "es.state_tree.editor.details.tasks_completion", text(state.tasksCompletion), state.id, null);
             value(row, "es.state_tree.editor.details.weight", text(state.weight), state.id, null);
-            value(row, "es.state_tree.editor.details.required_event", text(state.hasRequiredEventToEnter), state.id, null);
+            value(
+                    row,
+                    "es.state_tree.editor.details.required_event",
+                    text(state.hasRequiredEventToEnter),
+                    state.id,
+                    null);
             if (state.hasRequiredEventToEnter) {
-                value(row, "es.state_tree.editor.details.event_tag", text(state.requiredEventToEnter.tag), state.id, null);
-                value(row, "es.state_tree.editor.details.consume_event",
-                        text(state.requiredEventToEnter.consumeEventOnSelect), state.id, null);
+                value(
+                        row,
+                        "es.state_tree.editor.details.event_tag",
+                        text(state.requiredEventToEnter.tag),
+                        state.id,
+                        null);
+                value(
+                        row,
+                        "es.state_tree.editor.details.consume_event",
+                        text(state.requiredEventToEnter.consumeEventOnSelect),
+                        state.id,
+                        null);
             }
-            value(row, "es.state_tree.editor.details.check_prerequisites",
-                    text(state.checkPrerequisitesWhenActivatingChildDirectly), state.id, null);
-            value(row, "es.state_tree.editor.details.copy_parameter_bindings_on_tick",
-                    text(state.copyParameterBindingsOnTick), state.id, null);
+            value(
+                    row,
+                    "es.state_tree.editor.details.check_prerequisites",
+                    text(state.checkPrerequisitesWhenActivatingChildDirectly),
+                    state.id,
+                    null);
+            value(
+                    row,
+                    "es.state_tree.editor.details.copy_parameter_bindings_on_tick",
+                    text(state.copyParameterBindingsOnTick),
+                    state.id,
+                    null);
             bag(row, state.parameters, state.id, null);
             for (StateTreeEditorNode<?> node : state.enterConditions) {
                 node(row, node, state.id);
@@ -260,18 +322,42 @@ final class StateTreeFindSearch {
             }
             // a transition is no line of its own (Unreal's: a struct, not a state or a node)
             for (StateTreeEditorTransition transition : state.transitions) {
-                value(row, "es.state_tree.editor.details.trigger", Component.translatable(
-                        StateTreeTexts.triggerKey(transition.trigger)).getString(), state.id, null);
+                value(
+                        row,
+                        "es.state_tree.editor.details.trigger",
+                        Component.translatable(StateTreeTexts.triggerKey(transition.trigger))
+                                .getString(),
+                        state.id,
+                        null);
                 if (transition.trigger == TransitionTrigger.ON_EVENT) {
-                    value(row, "es.state_tree.editor.details.event_tag", text(transition.requiredEvent.tag), state.id, null);
+                    value(
+                            row,
+                            "es.state_tree.editor.details.event_tag",
+                            text(transition.requiredEvent.tag),
+                            state.id,
+                            null);
                 }
                 value(row, "es.state_tree.editor.details.transition_to", text(transition.state), state.id, null);
                 value(row, "es.state_tree.editor.details.priority", text(transition.priority), state.id, null);
-                value(row, "es.state_tree.editor.details.delay_transition", text(transition.delayTransition), state.id, null);
+                value(
+                        row,
+                        "es.state_tree.editor.details.delay_transition",
+                        text(transition.delayTransition),
+                        state.id,
+                        null);
                 if (transition.delayTransition) {
-                    value(row, "es.state_tree.editor.details.delay_duration", text(transition.delayDuration), state.id, null);
-                    value(row, "es.state_tree.editor.details.delay_variance", text(transition.delayRandomVariance),
-                            state.id, null);
+                    value(
+                            row,
+                            "es.state_tree.editor.details.delay_duration",
+                            text(transition.delayDuration),
+                            state.id,
+                            null);
+                    value(
+                            row,
+                            "es.state_tree.editor.details.delay_variance",
+                            text(transition.delayRandomVariance),
+                            state.id,
+                            null);
                 }
                 for (StateTreeEditorNode<?> node : transition.conditions) {
                     node(row, node, state.id);
@@ -289,8 +375,16 @@ final class StateTreeFindSearch {
             if (node == null) {
                 return;
             }
-            String name = StateTreeTexts.text(StateTreeEditorDescriptions.nodeName(node)).getString();
-            Row row = new Row(parent, keys++, Kind.NODE, name, treeRef, stateId, node.id,
+            String name = StateTreeTexts.text(StateTreeEditorDescriptions.nodeName(node))
+                    .getString();
+            Row row = new Row(
+                    parent,
+                    keys++,
+                    Kind.NODE,
+                    name,
+                    treeRef,
+                    stateId,
+                    node.id,
                     node.getNode() == null ? "" : StateTreeNodeIcons.glyph(node.getNode()),
                     node.getNode() == null ? 0xFFFFFFFF : node.getNode().getIconColor());
             if (node.getNode() != null) {
@@ -310,8 +404,12 @@ final class StateTreeFindSearch {
          * A bag node's properties as Details shows them — those a value is shown for: its Parameters the node shows
          * ({@link StateTreeNodeBase#showsParameter}); its Contexts, Inputs and Outputs show their type.
          */
-        void parameters(Row parent, @Nullable StateTreeNodeBase owner, StateTreePropertyBag bag, @Nullable UUID stateId,
-                        UUID nodeId) {
+        void parameters(
+                Row parent,
+                @Nullable StateTreeNodeBase owner,
+                StateTreePropertyBag bag,
+                @Nullable UUID stateId,
+                UUID nodeId) {
             for (StateTreePropertyBag.Entry entry : bag.entries()) {
                 if (entry.usage() == StateTreeProperty.Usage.PARAMETER
                         && (owner == null || owner.showsParameter(entry.name()))) {
@@ -379,9 +477,10 @@ final class StateTreeFindSearch {
             if (value.isEmpty()) {
                 return;
             }
-            if (value.toLowerCase(Locale.ROOT).contains(query) || label.toLowerCase(Locale.ROOT).contains(query)) {
-                parent.children.add(new Row(parent, keys++, Kind.VALUE, label + " = " + value, treeRef, stateId, nodeId, "",
-                        0));
+            if (value.toLowerCase(Locale.ROOT).contains(query)
+                    || label.toLowerCase(Locale.ROOT).contains(query)) {
+                parent.children.add(
+                        new Row(parent, keys++, Kind.VALUE, label + " = " + value, treeRef, stateId, nodeId, "", 0));
             }
         }
 

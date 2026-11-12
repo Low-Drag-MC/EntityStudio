@@ -8,11 +8,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import java.util.function.Consumer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.function.Consumer;
 
 /**
  * Giving an entity a mover, the way the framework actually works: <b>attach a prefab that has one</b>.
@@ -30,13 +29,11 @@ import java.util.function.Consumer;
 public final class MoverPrefabs {
 
     /** The reference the mover prefab is served under. */
-    public static final ResourceLocation REF =
-            ResourceLocation.fromNamespaceAndPath("estest", "mover");
+    public static final ResourceLocation REF = ResourceLocation.fromNamespaceAndPath("estest", "mover");
     /** The mount id it is attached with. */
     public static final String MOUNT = "body";
 
-    private MoverPrefabs() {
-    }
+    private MoverPrefabs() {}
 
     /**
      * Attaches a prefab carrying a mover, and hands back the live component.
@@ -60,22 +57,22 @@ public final class MoverPrefabs {
      * what a mount test varies — and because {@code observe} below existed as a separate method only
      * to say "the same prefab, without CONTROL", which is a flag and not a different operation.
      */
-    public static CharacterMovementComponent give(Entity entity, int flags,
-                                                  Consumer<CharacterMovementComponent> tune) {
+    public static CharacterMovementComponent give(Entity entity, int flags, Consumer<CharacterMovementComponent> tune) {
         install(tune);
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, REF, flags));
         // the tree is built by the entity tick; a test that wants the mover in the same breath as
         // asking for it should not have to know that
         com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
         return com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(entity)
-                instanceof CharacterMovementComponent character ? character : null;
+                        instanceof CharacterMovementComponent character
+                ? character
+                : null;
     }
 
     /** The same at default settings. */
     @Nullable
     public static CharacterMovementComponent give(Entity entity) {
-        return give(entity, mover -> {
-        });
+        return give(entity, mover -> {});
     }
 
     /**
@@ -87,8 +84,7 @@ public final class MoverPrefabs {
      * them too.
      */
     @Nullable
-    public static com.lowdragmc.entitystudio.runtime.control.ControllerComponent controller(
-            Entity entity) {
+    public static com.lowdragmc.entitystudio.runtime.control.ControllerComponent controller(Entity entity) {
         return com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingController(entity);
     }
 
@@ -102,12 +98,13 @@ public final class MoverPrefabs {
      */
     @Nullable
     public static CharacterMovementComponent observe(Entity entity) {
-        install(mover -> {
-        });
+        install(mover -> {});
         IESEntity.of(entity).addESMount(new ESMount("wings", REF, ESMountFlags.ADDITIVE));
         com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
         return com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(entity)
-                instanceof CharacterMovementComponent character ? character : null;
+                        instanceof CharacterMovementComponent character
+                ? character
+                : null;
     }
 
     /**
@@ -118,8 +115,8 @@ public final class MoverPrefabs {
      * an entity class that turns it into intent itself.
      */
     public static void walk(Entity entity, float speed) {
-        var walker = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.find(entity,
-                com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent.class);
+        var walker = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.find(
+                entity, com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent.class);
         if (walker == null) {
             throw new IllegalStateException("this entity carries no walk_forward component");
         }
@@ -158,18 +155,18 @@ public final class MoverPrefabs {
      */
     @Nullable
     public static com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance giveBody(
-            Entity entity, int flags, ESAssets assets,
-            java.util.function.Supplier<ESObject> build) {
-        ESAssets.installServer(ESAssets.builder().source(onePrefab(ref -> build.get()))
-                .source(ESGameTestHelpers.asSource(assets)).build());
+            Entity entity, int flags, ESAssets assets, java.util.function.Supplier<ESObject> build) {
+        ESAssets.installServer(ESAssets.builder()
+                .source(onePrefab(ref -> build.get()))
+                .source(ESGameTestHelpers.asSource(assets))
+                .build());
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, REF, flags));
         com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
         return com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(entity, MOUNT);
     }
 
     /** The reference the nested prefab is served under. */
-    public static final ResourceLocation NESTED_REF =
-            ResourceLocation.fromNamespaceAndPath("estest", "nested");
+    public static final ResourceLocation NESTED_REF = ResourceLocation.fromNamespaceAndPath("estest", "nested");
 
     /**
      * Attaches a prefab that <b>contains another prefab</b>, each with a mover.
@@ -183,8 +180,8 @@ public final class MoverPrefabs {
         // afresh on every ask, each would have new ids, and nothing could look an instance's object up
         // in its own template — which is how a live tree finds which prefab an object was nested from.
         java.util.Map<String, ESObject> templates = new java.util.HashMap<>();
-        ESAssets.installServer(ESAssets.of(AssetSource.of(ESAssetKinds.PREFAB,
-                ref -> templates.computeIfAbsent(ref, MoverPrefabs::nesting))));
+        ESAssets.installServer(ESAssets.of(
+                AssetSource.of(ESAssetKinds.PREFAB, ref -> templates.computeIfAbsent(ref, MoverPrefabs::nesting))));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, REF, ESMountFlags.CONTROL_ONLY));
         com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
         return com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(entity, MOUNT);

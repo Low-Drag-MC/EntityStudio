@@ -17,8 +17,8 @@ package com.lowdragmc.entitystudio.core.collision;
  * @param responses   what it does about every channel
  * @param description one line an author sees next to the dropdown; a lang key or plain text
  */
-public record CollisionProfile(String id, CollisionEnabled enabled, String objectType,
-                               ResponseTable responses, String description) {
+public record CollisionProfile(
+        String id, CollisionEnabled enabled, String objectType, ResponseTable responses, String description) {
 
     public CollisionProfile {
         id = id == null ? "" : id;

@@ -26,15 +26,6 @@ import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
-import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.GameType;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -43,6 +34,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>F3+R shows the navigation: each press the next setting, said in the chat</b> (doc 50 §5.6) — the paths being
@@ -60,7 +59,10 @@ import java.util.Set;
  * in the teardown — a viewer is an invoker, and one left behind would have sections built round wherever the next
  * scenario puts the player.
  */
-@LDLRegisterClient(name = "es_nav_debug", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_nav_debug",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class NavDebugScenario implements UIScenario {
 
@@ -84,12 +86,13 @@ public class NavDebugScenario implements UIScenario {
     /** How far the cells are shown by the command at the end. */
     private static final int COMMAND_RADIUS = 24;
 
-    private record Platform(BlockPos centre, List<BlockPos> at, List<BlockState> was) {
-    }
+    private record Platform(BlockPos centre, List<BlockPos> at, List<BlockState> was) {}
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "world", "navigation").guiScale(2).scenarioTimeoutMs(150_000)
+        options.tags("entitystudio", "world", "navigation")
+                .guiScale(2)
+                .scenarioTimeoutMs(150_000)
                 .settleAfterAssertions(false);
     }
 
@@ -97,20 +100,22 @@ public class NavDebugScenario implements UIScenario {
     public void define(ScenarioBuilder s) {
         EsUiTest.restorePlayerOnTeardown(s);
         EsUiTest.clearSubjects(s);
-        s.step("author a walker: a mover, an AI controller, path following and a nav mover",
+        s.step(
+                "author a walker: a mover, an AI controller, path following and a nav mover",
                 ctx -> ctx.put(PREFAB, EsFixtures.writePrefab("NavDebugWalker", walker())));
         s.server("remember the game mode and where the player looks", sc -> {
             sc.put(MODE, sc.player().gameMode.getGameModeForPlayer());
-            sc.put(VIEW, new float[]{sc.player().getYRot(), sc.player().getXRot()});
+            sc.put(VIEW, new float[] {sc.player().getYRot(), sc.player().getXRot()});
         });
         s.setGameMode(GameType.SPECTATOR);
         s.server("build a black platform in the sky with a stone wall across it, and hang the player over it", sc -> {
             var player = sc.player();
             BlockPos above = player.blockPosition().above(LIFT);
-            // ⚠️ the platform across the border of two sections inside one cell of level 2, both ways — 16 into a cell of
+            // ⚠️ the platform across the border of two sections inside one cell of level 2, both ways — 16 into a cell
+            // of
             // 32 — so that level has the floor of four sections in one cell to join (review H3)
-            BlockPos centre = new BlockPos(Math.floorDiv(above.getX(), 32) * 32 + 16, above.getY(),
-                    Math.floorDiv(above.getZ(), 32) * 32 + 16);
+            BlockPos centre = new BlockPos(
+                    Math.floorDiv(above.getX(), 32) * 32 + 16, above.getY(), Math.floorDiv(above.getZ(), 32) * 32 + 16);
             List<BlockPos> at = new ArrayList<>();
             List<BlockState> was = new ArrayList<>();
             for (int dx = -HALF; dx <= HALF; dx++) {
@@ -119,9 +124,11 @@ public class NavDebugScenario implements UIScenario {
                         BlockPos pos = centre.offset(dx, dy, dz);
                         at.add(pos);
                         was.add(sc.level().getBlockState(pos));
-                        BlockState state = dy == 0 ? Blocks.BLACK_CONCRETE.defaultBlockState()
-                                : dx == 0 && dz <= WALL_END ? Blocks.STONE.defaultBlockState()
-                                : Blocks.AIR.defaultBlockState();
+                        BlockState state = dy == 0
+                                ? Blocks.BLACK_CONCRETE.defaultBlockState()
+                                : dx == 0 && dz <= WALL_END
+                                        ? Blocks.STONE.defaultBlockState()
+                                        : Blocks.AIR.defaultBlockState();
                         sc.level().setBlockAndUpdate(pos, state);
                     }
                 }
@@ -131,9 +138,12 @@ public class NavDebugScenario implements UIScenario {
         });
         s.timeoutMs(10_000).waitUntil("the client has the platform", ctx -> {
             Platform platform = ctx.get(PLATFORM);
-            return platform != null && ctx.mc().level.getBlockState(platform.centre().offset(HALF, 0, HALF))
-                    .is(Blocks.BLACK_CONCRETE) && ctx.mc().level.getBlockState(platform.centre().above())
-                    .is(Blocks.STONE);
+            return platform != null
+                    && ctx.mc()
+                            .level
+                            .getBlockState(platform.centre().offset(HALF, 0, HALF))
+                            .is(Blocks.BLACK_CONCRETE)
+                    && ctx.mc().level.getBlockState(platform.centre().above()).is(Blocks.STONE);
         });
         s.server("a walker in one corner, behind the wall", sc -> {
             Platform platform = sc.get(PLATFORM);
@@ -154,31 +164,42 @@ public class NavDebugScenario implements UIScenario {
             Entity walker = walker(sc);
             PathFollowingComponent following = following(sc);
             NavigationSystem system = NavigationSystem.of(sc.level());
-            return walker != null && walker.onGround() && following != null && system.isSettled()
-                    && system.section(walker.getBlockX() >> 4, walker.getBlockY() >> 4, walker.getBlockZ() >> 4) != null;
+            return walker != null
+                    && walker.onGround()
+                    && following != null
+                    && system.isSettled()
+                    && system.section(walker.getBlockX() >> 4, walker.getBlockY() >> 4, walker.getBlockZ() >> 4)
+                            != null;
         });
-        s.settleMs(800).step("photograph the platform with nothing drawn on it", ctx -> {
-            boolean[] inside = inside(EsUiTest.screenSnapshot(), ctx.mc().getWindow().getWidth());
-            ctx.put(BASELINE, inside);
-            int count = 0;
-            for (boolean each : inside) {
-                count += each ? 1 : 0;
-            }
-            ctx.log("black concrete, its edges left out: " + count + " of " + inside.length);
-        }).screenshot("00_nothing_drawn");
+        s.settleMs(800)
+                .step("photograph the platform with nothing drawn on it", ctx -> {
+                    boolean[] inside = inside(
+                            EsUiTest.screenSnapshot(), ctx.mc().getWindow().getWidth());
+                    ctx.put(BASELINE, inside);
+                    int count = 0;
+                    for (boolean each : inside) {
+                        count += each ? 1 : 0;
+                    }
+                    ctx.log("black concrete, its edges left out: " + count + " of " + inside.length);
+                })
+                .screenshot("00_nothing_drawn");
 
         // ---- the first press: the paths and the search ----
         press(s, "Navigation: paths and searches shown");
         s.check("and it asked for them", ctx -> NavDebugView.showingPaths() && NavDebugView.showingCells() == 0);
-        s.timeoutMs(10_000).waitUntilServer("the server shows them, and the walker keeps what its searches go through",
-                sc -> NavDebug.isViewingPaths(sc.player()) && following(sc) != null
-                        && following(sc).isRecordingSearches());
+        s.timeoutMs(10_000)
+                .waitUntilServer(
+                        "the server shows them, and the walker keeps what its searches go through",
+                        sc -> NavDebug.isViewingPaths(sc.player())
+                                && following(sc) != null
+                                && following(sc).isRecordingSearches());
         s.server("send the walker round the wall to the far corner", sc -> {
             Platform platform = sc.get(PLATFORM);
             BlockPos far = platform.centre().offset(6, 1, -6);
             AIControllerComponent ai = ESEntityRuntime.find(walker(sc), AIControllerComponent.class);
-            if (ai == null || !ai.moveToLocation(new Vec3(far.getX() + 0.5, far.getY(), far.getZ() + 0.5))
-                    .isSuccessful()) {
+            if (ai == null
+                    || !ai.moveToLocation(new Vec3(far.getX() + 0.5, far.getY(), far.getZ() + 0.5))
+                            .isSuccessful()) {
                 throw new IllegalStateException("the walker would not go");
             }
             sc.put(SET_OFF, walker(sc).position());
@@ -186,7 +207,8 @@ public class NavDebugScenario implements UIScenario {
         s.timeoutMs(15_000).waitUntilServer("it is three blocks on its way", sc -> {
             PathFollowingComponent following = following(sc);
             Vec3 from = sc.get(SET_OFF);
-            return following != null && following.status() == PathFollowingStatus.MOVING
+            return following != null
+                    && following.status() == PathFollowingStatus.MOVING
                     && walker(sc).position().distanceTo(from) > 3.0;
         });
         s.server("pause it there, its path kept", sc -> {
@@ -194,36 +216,49 @@ public class NavDebugScenario implements UIScenario {
                 throw new IllegalStateException("the walker would not pause");
             }
         });
-        s.timeoutMs(10_000).waitUntil("the client has its path, paused, and the search behind it", ctx -> {
-            NavDebugView.Body body = body(ctx);
-            NavDebugPayloads.Trace trace = NavDebugView.trace();
-            return body != null && body.path().status() == PathFollowingStatus.PAUSED.ordinal()
-                    && body.path().points().length >= 9 && trace != null
-                    && trace.entityId() == body.path().entityId() && trace.x().length > 20;
-        }).check("as the walker's own path, round the wall's end, with where it aims and its goal", ctx -> {
-            NavDebugPayloads.BodyPath body = body(ctx).path();
-            Platform platform = ctx.get(PLATFORM);
-            double[] points = body.points();
-            double furthest = Double.NEGATIVE_INFINITY;
-            for (int i = 2; i < points.length; i += 3) {
-                furthest = Math.max(furthest, points[i]);
-            }
-            ctx.log(body(ctx).status() + "; the path reaches z " + furthest);
-            return body.ownPath() && body.onSearchedPath() && body.aim().length == 3 && body.goal().length == 3
-                    && body.reach() > 0f && furthest > platform.centre().getZ() + WALL_END
-                    && body(ctx).status().startsWith("Paused (1..2/");
-        }).check("and its search went wider than its path, and found it", ctx -> {
-            NavDebugPayloads.Trace trace = NavDebugView.trace();
-            ctx.log(NavDebugView.traceSummary());
-            return trace.expanded() > body(ctx).path().pathSize() && trace.reached() == trace.x().length
-                    && NavDebugView.traceSummary().startsWith("search Success");
-        });
-        s.settleMs(500).step("let it draw", ctx -> ctx.put(WITH_PATHS, pixels(ctx.get(BASELINE))))
+        s.timeoutMs(10_000)
+                .waitUntil("the client has its path, paused, and the search behind it", ctx -> {
+                    NavDebugView.Body body = body(ctx);
+                    NavDebugPayloads.Trace trace = NavDebugView.trace();
+                    return body != null
+                            && body.path().status() == PathFollowingStatus.PAUSED.ordinal()
+                            && body.path().points().length >= 9
+                            && trace != null
+                            && trace.entityId() == body.path().entityId()
+                            && trace.x().length > 20;
+                })
+                .check("as the walker's own path, round the wall's end, with where it aims and its goal", ctx -> {
+                    NavDebugPayloads.BodyPath body = body(ctx).path();
+                    Platform platform = ctx.get(PLATFORM);
+                    double[] points = body.points();
+                    double furthest = Double.NEGATIVE_INFINITY;
+                    for (int i = 2; i < points.length; i += 3) {
+                        furthest = Math.max(furthest, points[i]);
+                    }
+                    ctx.log(body(ctx).status() + "; the path reaches z " + furthest);
+                    return body.ownPath()
+                            && body.onSearchedPath()
+                            && body.aim().length == 3
+                            && body.goal().length == 3
+                            && body.reach() > 0f
+                            && furthest > platform.centre().getZ() + WALL_END
+                            && body(ctx).status().startsWith("Paused (1..2/");
+                })
+                .check("and its search went wider than its path, and found it", ctx -> {
+                    NavDebugPayloads.Trace trace = NavDebugView.trace();
+                    ctx.log(NavDebugView.traceSummary());
+                    return trace.expanded() > body(ctx).path().pathSize()
+                            && trace.reached() == trace.x().length
+                            && NavDebugView.traceSummary().startsWith("search Success");
+                });
+        s.settleMs(500)
+                .step("let it draw", ctx -> ctx.put(WITH_PATHS, pixels(ctx.get(BASELINE))))
                 .check("the search's squares, the path, its points and the label are on the platform", ctx -> {
                     int[] now = ctx.get(WITH_PATHS);
-                    int total = ctx.mc().getWindow().getWidth() * ctx.mc().getWindow().getHeight();
-                    ctx.log("with the paths: " + now[0] + " lit, " + now[1] + " near white, " + now[2]
-                            + " green, of " + total);
+                    int total = ctx.mc().getWindow().getWidth()
+                            * ctx.mc().getWindow().getHeight();
+                    ctx.log("with the paths: " + now[0] + " lit, " + now[1] + " near white, " + now[2] + " green, of "
+                            + total);
                     // ⚠️ apart: the squares light up far more than the lines and the words, so a frame without the
                     // lines would still be lit enough. Near white is only the walked lines, the points and the label.
                     return now[0] > total / 200 && now[1] > total / 4000;
@@ -232,116 +267,158 @@ public class NavDebugScenario implements UIScenario {
 
         // ---- the second press: and the cells ----
         press(s, "Navigation: paths, searches and cells shown");
-        s.timeoutMs(20_000).waitUntil("the platform's cells have arrived",
+        s.timeoutMs(20_000)
+                .waitUntil(
+                        "the platform's cells have arrived",
                         ctx -> platformCells(ctx) >= SIZE * SIZE - (HALF + WALL_END + 1))
-                .settleMs(500).step("let them draw", ctx -> {
-                })
+                .settleMs(500)
+                .step("let them draw", ctx -> {})
                 .check("the cells are on screen under the path, which stays", ctx -> {
                     int[] now = pixels(ctx.get(BASELINE));
                     int[] paths = ctx.get(WITH_PATHS);
-                    int total = ctx.mc().getWindow().getWidth() * ctx.mc().getWindow().getHeight();
+                    int total = ctx.mc().getWindow().getWidth()
+                            * ctx.mc().getWindow().getHeight();
                     ctx.log("with the cells: " + now[2] + " green (" + paths[2] + " with the paths alone), " + now[1]
                             + " near white (" + paths[1] + ")");
-                    return now[2] - paths[2] > total / 10 && now[1] > paths[1] / 2 && NavDebugView.trace() != null
-                            && body(ctx) != null && NavDebugView.showingCells() == NavDebug.DEFAULT_RADIUS;
+                    return now[2] - paths[2] > total / 10
+                            && now[1] > paths[1] / 2
+                            && NavDebugView.trace() != null
+                            && body(ctx) != null
+                            && NavDebugView.showingCells() == NavDebug.DEFAULT_RADIUS;
                 })
                 .screenshot("02_with_cells");
 
         // ---- the third press: the cells by region ----
         press(s, "Navigation: paths, searches and regions shown");
-        s.timeoutMs(20_000).waitUntil("the platform's sections have come again, each cell's region with them",
+        s.timeoutMs(20_000)
+                .waitUntil(
+                        "the platform's sections have come again, each cell's region with them",
                         ctx -> NavDebugView.showingRegions() == 1 && platformRegions(ctx) >= 2)
-                .settleMs(500).step("let them draw", ctx -> {
-                })
+                .settleMs(500)
+                .step("let them draw", ctx -> {})
                 .check("the same cells, in the regions' colours — none of them ground's green", ctx -> {
                     int[] now = pixels(ctx.get(BASELINE));
                     int[] paths = ctx.get(WITH_PATHS);
-                    int total = ctx.mc().getWindow().getWidth() * ctx.mc().getWindow().getHeight();
+                    int total = ctx.mc().getWindow().getWidth()
+                            * ctx.mc().getWindow().getHeight();
                     ctx.log("by region: " + platformRegions(ctx) + " regions on the platform and its wall; " + now[0]
                             + " lit (" + paths[0] + " with the paths alone), " + now[2] + " green (" + paths[2] + ")");
-                    return now[0] - paths[0] > total / 10 && now[2] - paths[2] < total / 100
-                            && NavDebugView.showingCells() == NavDebug.DEFAULT_RADIUS && body(ctx) != null;
+                    return now[0] - paths[0] > total / 10
+                            && now[2] - paths[2] < total / 100
+                            && NavDebugView.showingCells() == NavDebug.DEFAULT_RADIUS
+                            && body(ctx) != null;
                 })
                 .screenshot("03_with_regions");
 
         // ---- the fourth press: nothing ----
         // ⚠️ not "forgotten at once" here: a reading the server sent before it heard the press may still be on its way
         press(s, "Navigation: hidden");
-        s.timeoutMs(10_000).waitUntilServer("the server stopped, and the walker keeps nothing of its searches",
-                sc -> !NavDebug.isViewing(sc.player()) && following(sc) != null
-                        && !following(sc).isRecordingSearches() && following(sc).lastSearch() == null);
-        s.settleMs(500).step("let a frame pass", ctx -> {
-                })
+        s.timeoutMs(10_000)
+                .waitUntilServer(
+                        "the server stopped, and the walker keeps nothing of its searches",
+                        sc -> !NavDebug.isViewing(sc.player())
+                                && following(sc) != null
+                                && !following(sc).isRecordingSearches()
+                                && following(sc).lastSearch() == null);
+        s.settleMs(500)
+                .step("let a frame pass", ctx -> {})
                 .check("and nothing is drawn any more", ctx -> {
                     int[] now = pixels(ctx.get(BASELINE));
-                    int total = ctx.mc().getWindow().getWidth() * ctx.mc().getWindow().getHeight();
+                    int total = ctx.mc().getWindow().getWidth()
+                            * ctx.mc().getWindow().getHeight();
                     ctx.log("hidden: " + now[0] + " lit, " + now[1] + " near white, " + now[2] + " green");
-                    return NavDebugView.isEmpty() && !NavDebugView.showingPaths() && now[0] <= total / 5000
+                    return NavDebugView.isEmpty()
+                            && !NavDebugView.showingPaths()
+                            && now[0] <= total / 5000
                             && now[2] <= total / 5000;
                 })
                 .screenshot("04_hidden");
 
         // ---- a command's cells, and F3+R on top of them ----
         EsUiTest.esCommand(s, "nav show " + COMMAND_RADIUS);
-        s.timeoutMs(10_000).waitUntil("the server says the cells are shown, and no paths",
-                ctx -> NavDebugView.showingCells() == COMMAND_RADIUS && !NavDebugView.showingPaths());
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "the server says the cells are shown, and no paths",
+                        ctx -> NavDebugView.showingCells() == COMMAND_RADIUS && !NavDebugView.showingPaths());
         press(s, "Navigation: paths, searches and cells shown");
-        s.timeoutMs(10_000).waitUntilServer("the paths go on top, the command's cells kept",
-                sc -> NavDebug.isViewingPaths(sc.player()))
-                .check("as the server says too", ctx -> NavDebugView.showingPaths()
-                        && NavDebugView.showingCells() == COMMAND_RADIUS && NavDebugView.showingRegions() == 0);
+        s.timeoutMs(10_000)
+                .waitUntilServer(
+                        "the paths go on top, the command's cells kept", sc -> NavDebug.isViewingPaths(sc.player()))
+                .check(
+                        "as the server says too",
+                        ctx -> NavDebugView.showingPaths()
+                                && NavDebugView.showingCells() == COMMAND_RADIUS
+                                && NavDebugView.showingRegions() == 0);
         press(s, "Navigation: paths, searches and regions shown");
-        s.timeoutMs(10_000).waitUntilServer("the command's cells, by region now",
-                        sc -> NavDebug.viewingRegions(sc.player()) == 1)
-                .check("as the server says too", ctx -> NavDebugView.showingRegions() == 1
-                        && NavDebugView.showingCells() == COMMAND_RADIUS);
+        s.timeoutMs(10_000)
+                .waitUntilServer("the command's cells, by region now", sc -> NavDebug.viewingRegions(sc.player()) == 1)
+                .check(
+                        "as the server says too",
+                        ctx -> NavDebugView.showingRegions() == 1 && NavDebugView.showingCells() == COMMAND_RADIUS);
         press(s, "Navigation: hidden");
         s.timeoutMs(10_000).waitUntilServer("and all of it goes", sc -> !NavDebug.isViewing(sc.player()));
 
         // ---- a command's regions, and F3+R on top of them ----
         EsUiTest.esCommand(s, "nav show " + COMMAND_RADIUS + " regions");
-        s.timeoutMs(10_000).waitUntil("the server says the cells are shown by region, and no paths",
-                ctx -> NavDebugView.showingRegions() == 1 && NavDebugView.showingCells() == COMMAND_RADIUS
-                        && !NavDebugView.showingPaths() && platformRegions(ctx) >= 2);
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "the server says the cells are shown by region, and no paths",
+                        ctx -> NavDebugView.showingRegions() == 1
+                                && NavDebugView.showingCells() == COMMAND_RADIUS
+                                && !NavDebugView.showingPaths()
+                                && platformRegions(ctx) >= 2);
         press(s, "Navigation: paths, searches and regions shown");
-        s.timeoutMs(10_000).waitUntilServer("the paths go on top, the regions kept",
-                sc -> NavDebug.isViewingPaths(sc.player()) && NavDebug.viewingRegions(sc.player()) == 1);
+        s.timeoutMs(10_000)
+                .waitUntilServer(
+                        "the paths go on top, the regions kept",
+                        sc -> NavDebug.isViewingPaths(sc.player()) && NavDebug.viewingRegions(sc.player()) == 1);
         press(s, "Navigation: hidden");
         s.timeoutMs(10_000).waitUntilServer("and all of it goes again", sc -> !NavDebug.isViewing(sc.player()));
 
         // ---- a coarser level: the platform's floor one group in each cell of 32 over it (doc 50 §5.12) ----
         EsUiTest.esCommand(s, "nav show " + COMMAND_RADIUS + " regions 2");
-        // ⚠️ waited for whole: the sections come 32 a message, and with their groups only once the cell over them is made —
+        // ⚠️ waited for whole: the sections come 32 a message, and with their groups only once the cell over them is
+        // made —
         // checked on fewer than the four, the floor of one section in one cell would be one group whatever level 2 did
-        s.timeoutMs(20_000).waitUntil("the platform's four sections have come by the groups of level 2, in one cell of it",
+        s.timeoutMs(20_000)
+                .waitUntil(
+                        "the platform's four sections have come by the groups of level 2, in one cell of it",
                         ctx -> NavDebugView.showingRegions() == 2 && floorSectionsInACell(ctx) == 4)
-                .check("every floor cell of the platform under that cell of level 2 is in one group there — four sections'"
-                        + " regions joined", ctx -> {
-                    ctx.log("level 2: " + floorGroups(ctx, 2) + " cells of 32 over the platform's floor, the floor of "
-                            + floorSectionsInACell(ctx) + " sections in one");
-                    return floorGroupsSplit(ctx) == 0;
-                })
-                .settleMs(500).step("let them draw", ctx -> {
-                })
+                .check(
+                        "every floor cell of the platform under that cell of level 2 is in one group there — four sections'"
+                                + " regions joined",
+                        ctx -> {
+                            ctx.log("level 2: " + floorGroups(ctx, 2)
+                                    + " cells of 32 over the platform's floor, the floor of "
+                                    + floorSectionsInACell(ctx) + " sections in one");
+                            return floorGroupsSplit(ctx) == 0;
+                        })
+                .settleMs(500)
+                .step("let them draw", ctx -> {})
                 .screenshot("05_level_2");
         // and F3+R on top keeps the level the command chose
         press(s, "Navigation: paths, searches and regions shown");
-        s.timeoutMs(10_000).waitUntilServer("the paths go on top, level 2 kept",
-                sc -> NavDebug.isViewingPaths(sc.player()) && NavDebug.viewingRegions(sc.player()) == 2);
+        s.timeoutMs(10_000)
+                .waitUntilServer(
+                        "the paths go on top, level 2 kept",
+                        sc -> NavDebug.isViewingPaths(sc.player()) && NavDebug.viewingRegions(sc.player()) == 2);
         press(s, "Navigation: hidden");
         s.timeoutMs(10_000).waitUntilServer("and all of it goes a third time", sc -> !NavDebug.isViewing(sc.player()));
 
         // ---- the air: where a body that flies meets what it cannot be in, by the pieces (doc 59 §10.3) ----
         EsUiTest.esCommand(s, "nav show " + COMMAND_RADIUS + " air");
-        s.timeoutMs(20_000).waitUntil("the air over the platform's floor has come, each block its piece",
+        s.timeoutMs(20_000)
+                .waitUntil(
+                        "the air over the platform's floor has come, each block its piece",
                         ctx -> NavDebugView.showingRegions() == 1 && airOverTheFloor(ctx) >= 2 * HALF + 1)
-                .check("the air's squares, not the ground's: a block of room each, in one piece over the open floor",
+                .check(
+                        "the air's squares, not the ground's: a block of room each, in one piece over the open floor",
                         ctx -> {
                             ctx.log("air over the floor: " + airOverTheFloor(ctx) + " blocks");
                             return airOverTheFloor(ctx) > 0;
                         })
-                .settleMs(500).step("let them draw", ctx -> {
-                })
+                .settleMs(500)
+                .step("let them draw", ctx -> {})
                 .screenshot("06_air");
         EsUiTest.esCommand(s, "nav hide");
         s.timeoutMs(10_000).waitUntilServer("and it goes", sc -> !NavDebug.isViewing(sc.player()));
@@ -355,7 +432,9 @@ public class NavDebugScenario implements UIScenario {
             Platform platform = sc.get(PLATFORM);
             if (platform != null) {
                 for (int i = 0; i < platform.at().size(); i++) {
-                    sc.level().setBlockAndUpdate(platform.at().get(i), platform.was().get(i));
+                    sc.level()
+                            .setBlockAndUpdate(
+                                    platform.at().get(i), platform.was().get(i));
                 }
                 sc.state().remove(PLATFORM);
             }
@@ -366,8 +445,14 @@ public class NavDebugScenario implements UIScenario {
             float[] view = sc.get(VIEW);
             if (view != null) {
                 // ⚠️ the next scenario would otherwise start looking straight down
-                sc.player().connection.teleport(sc.player().getX(), sc.player().getY(), sc.player().getZ(),
-                        view[0], view[1]);
+                sc.player()
+                        .connection
+                        .teleport(
+                                sc.player().getX(),
+                                sc.player().getY(),
+                                sc.player().getZ(),
+                                view[0],
+                                view[1]);
                 sc.state().remove(VIEW);
             }
         });
@@ -438,8 +523,10 @@ public class NavDebugScenario implements UIScenario {
                 int x = bx + NavCell.x(cell);
                 int y = by + NavCell.y(cell);
                 int z = bz + NavCell.z(cell);
-                if (y == floorY && Math.abs(x - platform.centre().getX()) <= HALF
-                        && Math.abs(z - platform.centre().getZ()) <= HALF && NavCell.floor(cell) == 0) {
+                if (y == floorY
+                        && Math.abs(x - platform.centre().getX()) <= HALF
+                        && Math.abs(z - platform.centre().getZ()) <= HALF
+                        && NavCell.floor(cell) == 0) {
                     count++;
                 }
             }
@@ -469,7 +556,9 @@ public class NavDebugScenario implements UIScenario {
                 int x = (NavSection.keyX(key) << 4) + NavCell.x(cell);
                 int y = (NavSection.keyY(key) << 4) + NavCell.y(cell);
                 int z = (NavSection.keyZ(key) << 4) + NavCell.z(cell);
-                if (y == floorY && NavCell.headroom(cell) == 16 && Math.abs(x - platform.centre().getX()) <= HALF
+                if (y == floorY
+                        && NavCell.headroom(cell) == 16
+                        && Math.abs(x - platform.centre().getX()) <= HALF
                         && Math.abs(z - platform.centre().getZ()) <= HALF) {
                     count++;
                 }
@@ -500,7 +589,9 @@ public class NavDebugScenario implements UIScenario {
                 int x = bx + NavCell.x(cells[i]);
                 int y = by + NavCell.y(cells[i]);
                 int z = bz + NavCell.z(cells[i]);
-                if (y < floorY || y > floorY + 3 || Math.abs(x - platform.centre().getX()) > HALF
+                if (y < floorY
+                        || y > floorY + 3
+                        || Math.abs(x - platform.centre().getX()) > HALF
                         || Math.abs(z - platform.centre().getZ()) > HALF) {
                     continue;
                 }
@@ -533,20 +624,22 @@ public class NavDebugScenario implements UIScenario {
             long[] cells = section.getValue();
             char[] groups = NavDebugView.regions(key);
             int shift = level - 1;
-            long cellKey = NavSection.key(NavSection.keyX(key) >> shift, NavSection.keyY(key) >> shift,
-                    NavSection.keyZ(key) >> shift);
+            long cellKey = NavSection.key(
+                    NavSection.keyX(key) >> shift, NavSection.keyY(key) >> shift, NavSection.keyZ(key) >> shift);
             for (int i = 0; i < cells.length; i++) {
                 int x = bx + NavCell.x(cells[i]);
                 int y = by + NavCell.y(cells[i]);
                 int z = bz + NavCell.z(cells[i]);
-                if (y != floorY || NavCell.floor(cells[i]) != 0 || Math.abs(x - platform.centre().getX()) > HALF
+                if (y != floorY
+                        || NavCell.floor(cells[i]) != 0
+                        || Math.abs(x - platform.centre().getX()) > HALF
                         || Math.abs(z - platform.centre().getZ()) > HALF) {
                     continue;
                 }
                 if (groups == null) {
                     return null;
                 }
-                byCell.computeIfAbsent(cellKey, any -> new ArrayList<>()).add(new int[]{x, z, groups[i]});
+                byCell.computeIfAbsent(cellKey, any -> new ArrayList<>()).add(new int[] {x, z, groups[i]});
             }
         }
         return byCell;
@@ -603,7 +696,7 @@ public class NavDebugScenario implements UIScenario {
                 piece[start] = pieces;
                 while (!open.isEmpty()) {
                     int[] at = floor.get(open.poll());
-                    for (int[] step : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                    for (int[] step : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
                         Integer next = index.get((long) (at[0] + step[0]) << 32 | (at[1] + step[1] & 0xFFFFFFFFL));
                         if (next != null && piece[next] < 0) {
                             piece[next] = pieces;
@@ -638,10 +731,15 @@ public class NavDebugScenario implements UIScenario {
         for (int y = margin; y < height - margin; y++) {
             for (int x = margin; x < width - margin; x++) {
                 int i = y * width + x;
-                inside[i] = dark(frame[i]) && dark(frame[i - margin]) && dark(frame[i + margin])
-                        && dark(frame[i - margin * width]) && dark(frame[i + margin * width])
-                        && dark(frame[i - margin * width - margin]) && dark(frame[i + margin * width + margin])
-                        && dark(frame[i - margin * width + margin]) && dark(frame[i + margin * width - margin]);
+                inside[i] = dark(frame[i])
+                        && dark(frame[i - margin])
+                        && dark(frame[i + margin])
+                        && dark(frame[i - margin * width])
+                        && dark(frame[i + margin * width])
+                        && dark(frame[i - margin * width - margin])
+                        && dark(frame[i + margin * width + margin])
+                        && dark(frame[i - margin * width + margin])
+                        && dark(frame[i + margin * width - margin]);
             }
         }
         return inside;
@@ -663,7 +761,7 @@ public class NavDebugScenario implements UIScenario {
             if (!inside[i]) {
                 continue;
             }
-            int abgr = frame[i];   // NativeImage packs ABGR
+            int abgr = frame[i]; // NativeImage packs ABGR
             int r = abgr & 0xFF;
             int g = (abgr >> 8) & 0xFF;
             int b = (abgr >> 16) & 0xFF;
@@ -677,7 +775,7 @@ public class NavDebugScenario implements UIScenario {
                 green++;
             }
         }
-        return new int[]{lit, white, green};
+        return new int[] {lit, white, green};
     }
 
     /** Black concrete, and nothing else on this screen: every channel under 40. */

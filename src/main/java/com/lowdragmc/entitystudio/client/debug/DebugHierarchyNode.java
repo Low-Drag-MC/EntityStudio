@@ -7,17 +7,16 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>One row of the debugger's Hierarchy</b>: a body, one of its mounts, an object of that mount's tree,
@@ -33,7 +32,11 @@ import java.util.UUID;
 public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarchyNode> {
 
     public enum Kind {
-        ROOT, ENTITY, MOUNT, OBJECT, COMPONENT
+        ROOT,
+        ENTITY,
+        MOUNT,
+        OBJECT,
+        COMPONENT
     }
 
     /** What a Hierarchy lists; every row of it holds its own. */
@@ -49,17 +52,27 @@ public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarch
 
     private final Kind kind;
     private final Listing listing;
+
     @Nullable
     private final DebugHierarchyNode parent;
+
     private final int entityId;
     private final String mountId;
+
     @Nullable
     private final UUID object;
+
     @Nullable
     private final UUID component;
 
-    private DebugHierarchyNode(Kind kind, Listing listing, @Nullable DebugHierarchyNode parent, int entityId,
-                               String mountId, @Nullable UUID object, @Nullable UUID component) {
+    private DebugHierarchyNode(
+            Kind kind,
+            Listing listing,
+            @Nullable DebugHierarchyNode parent,
+            int entityId,
+            String mountId,
+            @Nullable UUID object,
+            @Nullable UUID component) {
         this.kind = kind;
         this.listing = listing;
         this.parent = parent;
@@ -69,8 +82,8 @@ public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarch
         this.component = component;
     }
 
-    private DebugHierarchyNode(Kind kind, DebugHierarchyNode parent, String mountId, @Nullable UUID object,
-                               @Nullable UUID component) {
+    private DebugHierarchyNode(
+            Kind kind, DebugHierarchyNode parent, String mountId, @Nullable UUID object, @Nullable UUID component) {
         this(kind, parent.listing, parent, parent.entityId, mountId, object, component);
     }
 
@@ -101,8 +114,9 @@ public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarch
     public static DebugHierarchyNode of(ESComponent component, Listing listing) {
         ESObject owner = component.owner();
         DebugHierarchyNode node = owner == null ? null : of(owner, listing);
-        return node == null ? null : new DebugHierarchyNode(Kind.COMPONENT, node, node.mountId, owner.uuid(),
-                component.id());
+        return node == null
+                ? null
+                : new DebugHierarchyNode(Kind.COMPONENT, node, node.mountId, owner.uuid(), component.id());
     }
 
     /** Null for an object on no body. */
@@ -181,7 +195,8 @@ public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarch
         if (kind == Kind.ENTITY) {
             return !worn.isEmpty() && !lists(entity, listing);
         }
-        return resolveMount() == null && worn.stream().anyMatch(mount -> mount.id().equals(mountId));
+        return resolveMount() == null
+                && worn.stream().anyMatch(mount -> mount.id().equals(mountId));
     }
 
     // ------------------------------------------------------------------------------------ ITreeNode
@@ -220,6 +235,7 @@ public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarch
      * paused game still sees a mount appear.
      */
     private static final Map<DebugHierarchyNode, List<DebugHierarchyNode>> CHILDREN = new HashMap<>();
+
     private static long childrenTick = Long.MIN_VALUE;
     private static final long CHILDREN_PERIOD_NANOS = 50_000_000L;
 
@@ -415,8 +431,12 @@ public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarch
 
     @Override
     public boolean equals(Object other) {
-        return other instanceof DebugHierarchyNode node && kind == node.kind && listing == node.listing
-                && entityId == node.entityId && mountId.equals(node.mountId) && Objects.equals(object, node.object)
+        return other instanceof DebugHierarchyNode node
+                && kind == node.kind
+                && listing == node.listing
+                && entityId == node.entityId
+                && mountId.equals(node.mountId)
+                && Objects.equals(object, node.object)
                 && Objects.equals(component, node.component);
     }
 

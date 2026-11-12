@@ -65,8 +65,8 @@ public abstract class WorldUIGeometry {
      * One upright strip of the canvas, from {@code (x0, z0)} to {@code (x1, z1)} and showing
      * {@code u0..u1} of it, top to bottom — the quad both built-ins are made of.
      */
-    protected static void strip(Sink sink, float x0, float z0, float x1, float z1,
-                                float top, float bottom, float u0, float u1) {
+    protected static void strip(
+            Sink sink, float x0, float z0, float x1, float z1, float top, float bottom, float u0, float u1) {
         sink.vertex(x0, top, z0, u0, 0f);
         sink.vertex(x0, bottom, z0, u0, 1f);
         sink.vertex(x1, bottom, z1, u1, 1f);
@@ -102,11 +102,12 @@ public abstract class WorldUIGeometry {
 
         /** Degrees of arc — Unreal's {@code CylinderArcAngle}, clamped as Unreal clamps it. */
         @Configurable(name = "es.ui.cylinder_arc", tips = "es.ui.cylinder_arc.tips")
-        @ConfigNumber(range = {1, 180}, wheel = 1)
+        @ConfigNumber(
+                range = {1, 180},
+                wheel = 1)
         private float arcAngle = 45f;
 
-        public Cylinder() {
-        }
+        public Cylinder() {}
 
         public Cylinder(float arcAngle) {
             setArcAngle(arcAngle);
@@ -167,7 +168,6 @@ public abstract class WorldUIGeometry {
         }
 
         @Override
-        public void emit(Canvas canvas, Sink sink) {
-        }
+        public void emit(Canvas canvas, Sink sink) {}
     }
 }

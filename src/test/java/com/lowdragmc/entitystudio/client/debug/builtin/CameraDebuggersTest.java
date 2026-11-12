@@ -1,16 +1,15 @@
 package com.lowdragmc.entitystudio.client.debug.builtin;
 
-import com.lowdragmc.entitystudio.client.debug.DebugLine;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static com.lowdragmc.entitystudio.client.debug.builtin.DebugLinesForTests.line;
 import static com.lowdragmc.entitystudio.client.debug.builtin.DebugLinesForTests.text;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.client.debug.DebugLine;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>What the Camera and Spring Arm sections say</b>, from what they read off this client built by hand —
@@ -18,11 +17,32 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class CameraDebuggersTest {
 
-    private static CameraDebugger.Seen camera(boolean firstPerson, float fov, float pitch, float pitchMin,
-                                              float pitchMax, boolean followView, String arm, boolean playersOwn) {
-        return new CameraDebugger.Seen(CameraDebugger.Standing.IN_CHARGE, "", "Steve", playersOwn, firstPerson, false,
-                new CameraDebugger.Pov(10.5, 64.25, -3, 90f, 12.5f, 0f), fov, 70, 0f, pitch, pitchMin, pitchMax,
-                followView, arm, arm != null);
+    private static CameraDebugger.Seen camera(
+            boolean firstPerson,
+            float fov,
+            float pitch,
+            float pitchMin,
+            float pitchMax,
+            boolean followView,
+            String arm,
+            boolean playersOwn) {
+        return new CameraDebugger.Seen(
+                CameraDebugger.Standing.IN_CHARGE,
+                "",
+                "Steve",
+                playersOwn,
+                firstPerson,
+                false,
+                new CameraDebugger.Pov(10.5, 64.25, -3, 90f, 12.5f, 0f),
+                fov,
+                70,
+                0f,
+                pitch,
+                pitchMin,
+                pitchMax,
+                followView,
+                arm,
+                arm != null);
     }
 
     // ---------------------------------------------------------------------------------- camera
@@ -71,10 +91,12 @@ class CameraDebuggersTest {
     void aCameraNotInChargeSaysOnlyWhy() {
         // ⚠️ the second camera on a body is ignored without a word anywhere else
         List<DebugLine> lines = new ArrayList<>();
-        CameraDebugger.lines(CameraDebugger.Seen.only(CameraDebugger.Standing.ANOTHER_CAMERA, "body › Root › Eyes"),
+        CameraDebugger.lines(
+                CameraDebugger.Seen.only(CameraDebugger.Standing.ANOTHER_CAMERA, "body › Root › Eyes"), lines);
+        assertEquals(
+                List.of(new DebugLine(
+                        "  ignored: another camera on this body is in charge — body › Root › Eyes", DebugLine.BAD)),
                 lines);
-        assertEquals(List.of(new DebugLine("  ignored: another camera on this body is in charge — body › Root › Eyes",
-                DebugLine.BAD)), lines);
 
         lines.clear();
         CameraDebugger.lines(CameraDebugger.Seen.only(CameraDebugger.Standing.NOT_PLACED, ""), lines);
@@ -91,7 +113,9 @@ class CameraDebuggersTest {
         List<DebugLine> camera = new ArrayList<>();
         CameraDebugger.brief(camera(false, 0f, 12.5f, -90f, 90f, true, "body › Root › Boom", true), camera);
         assertEquals(1, camera.size(), text(camera));
-        assertEquals("  in charge  third person on its arm  fov the player's 70", camera.getFirst().text());
+        assertEquals(
+                "  in charge  third person on its arm  fov the player's 70",
+                camera.getFirst().text());
         camera.clear();
         CameraDebugger.brief(camera(true, 95f, 0f, -90f, 90f, true, null, true), camera);
         assertEquals("  in charge  first person  fov 95", camera.getFirst().text());
@@ -115,8 +139,11 @@ class CameraDebuggersTest {
     void notLookedThroughHereIsOneDimLineInTheWindowAndNothingOnTheOverlay() {
         List<DebugLine> camera = new ArrayList<>();
         CameraDebugger.lines(CameraDebugger.Seen.only(CameraDebugger.Standing.NOT_LOOKED_THROUGH, ""), camera);
-        assertEquals(List.of(new DebugLine("  not looked through here — only the client looking through it has a "
-                + "view", DebugLine.DIM)), camera);
+        assertEquals(
+                List.of(new DebugLine(
+                        "  not looked through here — only the client looking through it has a " + "view",
+                        DebugLine.DIM)),
+                camera);
         List<DebugLine> arm = new ArrayList<>();
         SpringArmDebugger.lines(SpringArmDebugger.Seen.only(SpringArmDebugger.Standing.NOT_LOOKED_THROUGH), arm);
         assertEquals(camera, arm, "the camera's words, not a second version of them");
@@ -129,10 +156,28 @@ class CameraDebuggersTest {
 
     // ---------------------------------------------------------------------------------- spring arm
 
-    private static SpringArmDebugger.Seen arm(boolean folded, float reach, float clear, float aimYaw, float armYaw,
-                                              double pivotLag, float positionLag, float lagMax) {
-        return new SpringArmDebugger.Seen(SpringArmDebugger.Standing.PLACED, folded, reach, clear, aimYaw, 10f,
-                armYaw, 10f, 8f, pivotLag, positionLag, lagMax);
+    private static SpringArmDebugger.Seen arm(
+            boolean folded,
+            float reach,
+            float clear,
+            float aimYaw,
+            float armYaw,
+            double pivotLag,
+            float positionLag,
+            float lagMax) {
+        return new SpringArmDebugger.Seen(
+                SpringArmDebugger.Standing.PLACED,
+                folded,
+                reach,
+                clear,
+                aimYaw,
+                10f,
+                armYaw,
+                10f,
+                8f,
+                pivotLag,
+                positionLag,
+                lagMax);
     }
 
     /** ⭐ Unreal's {@code IsCollisionFixApplied}: the end is where the level let it be, and how far that is. */
@@ -174,7 +219,8 @@ class CameraDebuggersTest {
         // Unreal's lag markers go red when the maximum distance is holding the pivot
         lines.clear();
         SpringArmDebugger.lines(arm(false, 4f, 4f, 0f, 0f, 0.5, 4f, 0.5f), lines);
-        assertEquals("  0.50 behind the body  held at the max 0.50  (position lag 4/s)",
+        assertEquals(
+                "  0.50 behind the body  held at the max 0.50  (position lag 4/s)",
                 line(lines, "behind the body").text());
 
         // and caught up on a turn the short way round is not "catching up"

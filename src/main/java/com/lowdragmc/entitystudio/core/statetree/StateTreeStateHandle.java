@@ -19,8 +19,7 @@ public final class StateTreeStateHandle {
     /** The main tree's root. */
     public static final int ROOT = 0;
 
-    private StateTreeStateHandle() {
-    }
+    private StateTreeStateHandle() {}
 
     public static boolean isValid(int handle) {
         return handle != INVALID;

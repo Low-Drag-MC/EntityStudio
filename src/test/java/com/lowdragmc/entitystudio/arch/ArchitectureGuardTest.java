@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.arch;
 
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
@@ -11,8 +11,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
-
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * Enforces the layer rules of 01 §3 without a Gradle module split: class files are scanned
@@ -48,10 +47,17 @@ class ArchitectureGuardTest {
     void theReplayedSimulationIsPure() throws Exception {
         List<String> violations = new ArrayList<>();
         for (String replayed : REPLAYED) {
-            violations.addAll(scan(replayed, ANNOTATIONS,
-                    "net/minecraft", "net/neoforged", "com/mojang",
-                    "com/lowdragmc/lowdraglib2", "com/lowdragmc/kilagraph", "com/lowdragmc/photon",
-                    "de/javagl", "kotlin/"));
+            violations.addAll(scan(
+                    replayed,
+                    ANNOTATIONS,
+                    "net/minecraft",
+                    "net/neoforged",
+                    "com/mojang",
+                    "com/lowdragmc/lowdraglib2",
+                    "com/lowdragmc/kilagraph",
+                    "com/lowdragmc/photon",
+                    "de/javagl",
+                    "kotlin/"));
         }
         assertTrue(violations.isEmpty(), "replay purity violations:" + String.join(" | ", violations));
     }
@@ -71,14 +77,13 @@ class ArchitectureGuardTest {
      * {@code @Persisted} and friends. Metadata only; neither package holds executable code.
      */
     private static final List<String> ANNOTATIONS = List.of(
-            "com/lowdragmc/lowdraglib2/configurator/annotation/",
-            "com/lowdragmc/lowdraglib2/syncdata/annotation/");
+            "com/lowdragmc/lowdraglib2/configurator/annotation/", "com/lowdragmc/lowdraglib2/syncdata/annotation/");
 
     /** runtime/** must not reach into client/** or gui/**. */
     @Test
     void runtimeDoesNotDependOnClientOrEditor() throws Exception {
-        List<String> violations = scan("runtime",
-                "com/lowdragmc/entitystudio/client", "com/lowdragmc/entitystudio/gui");
+        List<String> violations =
+                scan("runtime", "com/lowdragmc/entitystudio/client", "com/lowdragmc/entitystudio/gui");
         assertTrue(violations.isEmpty(), "runtime layer violations:\n" + String.join("\n", violations));
     }
 
@@ -103,9 +108,8 @@ class ArchitectureGuardTest {
      */
     @Test
     void runtimeDoesNotDependOnSceneEditorOrRendering() throws Exception {
-        List<String> violations = scan("runtime",
-                "com/lowdragmc/lowdraglib2/editor", "com/mojang/blaze3d",
-                "net/minecraft/client");
+        List<String> violations =
+                scan("runtime", "com/lowdragmc/lowdraglib2/editor", "com/mojang/blaze3d", "net/minecraft/client");
         assertTrue(violations.isEmpty(), "runtime layer violations:\n" + String.join("\n", violations));
     }
 
@@ -144,11 +148,15 @@ class ArchitectureGuardTest {
      */
     private static List<String> scan(String subPackage, List<String> allowed, String... forbidden)
             throws IOException, URISyntaxException {
-        Path classesRoot = Path.of(Skeleton.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        Path classesRoot = Path.of(Skeleton.class
+                .getProtectionDomain()
+                .getCodeSource()
+                .getLocation()
+                .toURI());
         Path packageDir = classesRoot.resolve("com/lowdragmc/entitystudio").resolve(subPackage);
         List<String> violations = new ArrayList<>();
         if (!Files.isDirectory(packageDir)) {
-            return violations;   // package not built yet -> nothing to check
+            return violations; // package not built yet -> nothing to check
         }
         try (Stream<Path> files = Files.walk(packageDir)) {
             for (Path file : files.filter(p -> p.toString().endsWith(".class")).toList()) {

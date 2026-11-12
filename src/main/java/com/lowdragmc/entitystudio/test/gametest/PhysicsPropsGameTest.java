@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
@@ -14,6 +16,9 @@ import com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -24,12 +29,6 @@ import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Supplier;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * <b>The physics example's props</b> (doc 56 §21.11.3): what each is for happens — the lamp post stays bent where it was
  * pushed, the turnstile turns at its motor's speed.
@@ -39,8 +38,7 @@ public final class PhysicsPropsGameTest {
 
     private static final String BATCH = "es_physics_props";
 
-    private PhysicsPropsGameTest() {
-    }
+    private PhysicsPropsGameTest() {}
 
     private static boolean available(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable() || LevelPhysicsScene.of(helper.getLevel()) == null) {
@@ -102,11 +100,12 @@ public final class PhysicsPropsGameTest {
         }
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity bends = carrying(helper, new BlockPos(2, 2, 3), () -> PhysicsAssetExample.bentPost("Post", true));
-        StudioEntity springs = carrying(helper, new BlockPos(6, 2, 3), () -> PhysicsAssetExample.bentPost("Post", false));
+        StudioEntity springs =
+                carrying(helper, new BlockPos(6, 2, 3), () -> PhysicsAssetExample.bentPost("Post", false));
         List<PhysicsConstraintComponent.PlasticDeformation> heard = new ArrayList<>();
         double[] rested = new double[1];
-        helper.runAfterDelay(3, () -> PhysicsConstraintComponent.ON_PLASTIC_DEFORMATION.listen(joint(bends, "Foot"),
-                heard::add));
+        helper.runAfterDelay(
+                3, () -> PhysicsConstraintComponent.ON_PLASTIC_DEFORMATION.listen(joint(bends, "Foot"), heard::add));
         helper.runAfterDelay(30, () -> {
             for (StudioEntity post : List.of(bends, springs)) {
                 assertTrue(helper, "it stands: " + lean(post) + "°", lean(post) < 3);
@@ -131,15 +130,19 @@ public final class PhysicsPropsGameTest {
             });
         }
         helper.runAfterDelay(47, () -> {
-            assertTrue(helper, "pushed over: " + lean(bends) + "°, " + lean(springs) + "°",
+            assertTrue(
+                    helper,
+                    "pushed over: " + lean(bends) + "°, " + lean(springs) + "°",
                     lean(bends) > 25 && lean(springs) > 25);
             pushers.forEach(StudioEntity::discard);
         });
         helper.runAfterDelay(80, () -> rested[0] = lean(bends));
         helper.runAfterDelay(110, () -> {
-            assertTrue(helper, "the plastic post stays leaning (" + rested[0] + "° → " + lean(bends) + "°), the other "
-                    + "stood up again (" + lean(springs) + "°)", rested[0] > 20 && Math.abs(lean(bends) - rested[0]) < 3
-                    && lean(springs) < 3);
+            assertTrue(
+                    helper,
+                    "the plastic post stays leaning (" + rested[0] + "° → " + lean(bends) + "°), the other "
+                            + "stood up again (" + lean(springs) + "°)",
+                    rested[0] > 20 && Math.abs(lean(bends) - rested[0]) < 3 && lean(springs) < 3);
             assertTrue(helper, "and said it was bent", !heard.isEmpty());
             helper.succeed();
         });
@@ -153,15 +156,19 @@ public final class PhysicsPropsGameTest {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
-        StudioEntity turnstile = carrying(helper, new BlockPos(4, 2, 4),
-                () -> PhysicsAssetExample.turnstile("Turnstile"));
+        StudioEntity turnstile =
+                carrying(helper, new BlockPos(4, 2, 4), () -> PhysicsAssetExample.turnstile("Turnstile"));
         Vector3d[] from = new Vector3d[1];
-        helper.runAfterDelay(5, () -> from[0] = body(turnstile, null).currentBody().position(new Vector3d()));
+        helper.runAfterDelay(
+                5, () -> from[0] = body(turnstile, null).currentBody().position(new Vector3d()));
         helper.runAfterDelay(45, () -> {
             RigidBodyComponent arms = body(turnstile, null);
             Vector3f spin = arms.getPhysicsAngularVelocityInDegrees();
-            assertTrue(helper, "a quarter turn a second about the upright: " + spin,
-                    Math.abs(Math.abs(spin.y) - PhysicsAssetExample.TURNSTILE_SPEED) < 9 && Math.abs(spin.x) < 2
+            assertTrue(
+                    helper,
+                    "a quarter turn a second about the upright: " + spin,
+                    Math.abs(Math.abs(spin.y) - PhysicsAssetExample.TURNSTILE_SPEED) < 9
+                            && Math.abs(spin.x) < 2
                             && Math.abs(spin.z) < 2);
             double moved = arms.currentBody().position(new Vector3d()).distance(from[0]);
             assertTrue(helper, "turning where it stands: moved " + moved, moved < 0.02);
@@ -183,8 +190,8 @@ public final class PhysicsPropsGameTest {
         // a corner its arms sweep through a few degrees on
         BlockPos post = new BlockPos(5, 3, 5);
         helper.setBlock(post, net.minecraft.world.level.block.Blocks.STONE);
-        StudioEntity turnstile = carrying(helper, new BlockPos(4, 2, 4),
-                () -> PhysicsAssetExample.turnstile("Turnstile"));
+        StudioEntity turnstile =
+                carrying(helper, new BlockPos(4, 2, 4), () -> PhysicsAssetExample.turnstile("Turnstile"));
         helper.runAfterDelay(40, () -> {
             float spin = body(turnstile, null).getPhysicsAngularVelocityInDegrees().y;
             helper.setBlock(post, net.minecraft.world.level.block.Blocks.AIR);
@@ -192,7 +199,10 @@ public final class PhysicsPropsGameTest {
         });
         helper.runAfterDelay(70, () -> {
             float spin = body(turnstile, null).getPhysicsAngularVelocityInDegrees().y;
-            assertTrue(helper, "turning again: " + spin, Math.abs(Math.abs(spin) - PhysicsAssetExample.TURNSTILE_SPEED) < 9);
+            assertTrue(
+                    helper,
+                    "turning again: " + spin,
+                    Math.abs(Math.abs(spin) - PhysicsAssetExample.TURNSTILE_SPEED) < 9);
             helper.succeed();
         });
     }
@@ -208,8 +218,8 @@ public final class PhysicsPropsGameTest {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
-        StudioEntity turnstile = carrying(helper, new BlockPos(4, 2, 4),
-                () -> PhysicsAssetExample.turnstile("Turnstile"));
+        StudioEntity turnstile =
+                carrying(helper, new BlockPos(4, 2, 4), () -> PhysicsAssetExample.turnstile("Turnstile"));
         StudioEntity pusher = carrying(helper, new BlockPos(0, 4, 0), PhysicsPropsGameTest::pusher);
         pusher.setNoGravity(true);
         // in its arms' sweep, at their height, off both of them as they start
@@ -226,7 +236,10 @@ public final class PhysicsPropsGameTest {
         helper.runAfterDelay(70, () -> {
             float spin = body(turnstile, null).getPhysicsAngularVelocityInDegrees().y;
             pusher.discard();
-            assertTrue(helper, "turning again: " + spin, Math.abs(Math.abs(spin) - PhysicsAssetExample.TURNSTILE_SPEED) < 9);
+            assertTrue(
+                    helper,
+                    "turning again: " + spin,
+                    Math.abs(Math.abs(spin) - PhysicsAssetExample.TURNSTILE_SPEED) < 9);
             helper.succeed();
         });
     }
@@ -261,15 +274,19 @@ public final class PhysicsPropsGameTest {
     private static StudioEntity standingOn(GameTestHelper helper, double z, boolean physicsBackend) {
         StudioEntity walker = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(5, 3, (int) z));
         walker.setPos(helper.absoluteVec(new Vec3(5.5, 3.0, z)));
-        MoverPrefabs.give(walker, mover -> mover.setRigidBodies(physicsBackend
-                ? com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.PHYSICS
-                : com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.WALLS));
+        MoverPrefabs.give(
+                walker,
+                mover -> mover.setRigidBodies(
+                        physicsBackend
+                                ? com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.PHYSICS
+                                : com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.WALLS));
         return walker;
     }
 
     /** How far up the board's east end points, in the world (its entity may face either way): the sine of its tip. */
     private static float eastEnd(StudioEntity seesaw) {
-        Vector3f along = body(seesaw, null).currentBody().rotation(new Quaternionf()).transform(new Vector3f(1, 0, 0));
+        Vector3f along =
+                body(seesaw, null).currentBody().rotation(new Quaternionf()).transform(new Vector3f(1, 0, 0));
         return along.x >= 0 ? along.y : -along.y;
     }
 }

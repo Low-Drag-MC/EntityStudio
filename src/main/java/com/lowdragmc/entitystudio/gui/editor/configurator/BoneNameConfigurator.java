@@ -4,10 +4,9 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A bone field</b>: a text box that also takes a bone dragged off any skeleton tree, and says
@@ -27,11 +26,17 @@ public class BoneNameConfigurator extends StringConfigurator {
 
     @Nullable
     private Supplier<Skeleton> rig;
+
     private boolean unknown;
 
-    public BoneNameConfigurator(String name, Supplier<String> supplier, Consumer<String> onUpdate, boolean forceUpdate) {
-        super(name, () -> supplier.get() == null ? "" : supplier.get(),
-                value -> onUpdate.accept(value == null ? "" : value), "", forceUpdate);
+    public BoneNameConfigurator(
+            String name, Supplier<String> supplier, Consumer<String> onUpdate, boolean forceUpdate) {
+        super(
+                name,
+                () -> supplier.get() == null ? "" : supplier.get(),
+                value -> onUpdate.accept(value == null ? "" : value),
+                "",
+                forceUpdate);
     }
 
     /** The rig the name is checked against every tick; null checks nothing. */

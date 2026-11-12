@@ -1,21 +1,20 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
-import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What a script asset declares, readable from a node while the graph is being edited.</b>
@@ -41,20 +40,16 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class ScriptAssets {
 
     /** One exposed variable of a script: its name and the type its value pin takes. */
-    public record Exposed(String name, TypeHandle type) {
-    }
+    public record Exposed(String name, TypeHandle type) {}
 
-    private record Parsed(CompoundTag tag, List<Exposed> exposed) {
-    }
+    private record Parsed(CompoundTag tag, List<Exposed> exposed) {}
 
-    private record ParsedEvents(CompoundTag tag, Map<String, List<EventParams.Param>> events) {
-    }
+    private record ParsedEvents(CompoundTag tag, Map<String, List<EventParams.Param>> events) {}
 
     private static final Map<String, Parsed> CACHE = new ConcurrentHashMap<>();
     private static final Map<String, ParsedEvents> EVENTS = new ConcurrentHashMap<>();
 
-    private ScriptAssets() {
-    }
+    private ScriptAssets() {}
 
     /** The script's exposed variables, in blackboard order; empty when no side can resolve the reference. */
     public static List<Exposed> exposedVariables(@Nullable String ref) {

@@ -20,12 +20,12 @@ public final class AttackExclusion {
 
     @Nullable
     private final Entity attacker;
+
     private final boolean hitSelf;
     private final boolean hitVehicle;
     private final boolean hitAllies;
 
-    public AttackExclusion(@Nullable Entity attacker, boolean hitSelf, boolean hitVehicle,
-                           boolean hitAllies) {
+    public AttackExclusion(@Nullable Entity attacker, boolean hitSelf, boolean hitVehicle, boolean hitAllies) {
         this.attacker = attacker;
         this.hitSelf = hitSelf;
         this.hitVehicle = hitVehicle;

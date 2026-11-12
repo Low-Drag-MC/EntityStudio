@@ -81,13 +81,12 @@ public final class KnockUpExample {
     /** Seconds. Long enough that the flat middle reads as hang rather than as a slow jump. */
     public static final float DURATION = 1.2f;
 
-    private KnockUpExample() {
-    }
+    private KnockUpExample() {}
 
     /** Writes the graph into the open project and hands back the reference to queue it under. */
     public static String install(String name) {
-        return CharacterExample.writeAsset(MoveGraphResource.INSTANCE, name,
-                MoveGraphResource.INSTANCE.serializeGraphResource(graph().graph()));
+        return CharacterExample.writeAsset(
+                MoveGraphResource.INSTANCE, name, MoveGraphResource.INSTANCE.serializeGraphResource(graph().graph()));
     }
 
     public static MoveGraphDocument graph() {
@@ -218,8 +217,7 @@ public final class KnockUpExample {
         return document;
     }
 
-    private static NodeModel reading(CustomGraphModelImpl model, Class<?> type, String reading,
-                                     float x, float y) {
+    private static NodeModel reading(CustomGraphModelImpl model, Class<?> type, String reading, float x, float y) {
         return MoveGraphs.reading(model, type, reading, x, y);
     }
 

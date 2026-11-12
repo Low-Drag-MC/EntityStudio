@@ -4,12 +4,11 @@ import com.lowdragmc.entitystudio.core.debug.CharacterMoverDebugSnapshot;
 import com.lowdragmc.entitystudio.core.debug.MoverDebugSnapshot.Vec;
 import com.lowdragmc.entitystudio.core.movement.layered.MultiJumpMove;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReading;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>What the server reads off a character mover</b>, on top of {@link MoverReading} — which still
@@ -21,8 +20,7 @@ public final class CharacterMoverReading
 
     public static final CharacterMoverReading INSTANCE = new CharacterMoverReading();
 
-    private CharacterMoverReading() {
-    }
+    private CharacterMoverReading() {}
 
     @Override
     public String id() {
@@ -82,7 +80,7 @@ public final class CharacterMoverReading
             left = mover.maximumInAirJumps() > 0 && mover.isAirborne() ? 0 : -1;
         }
         Vec normal = mover.isGrounded() ? Vec.of(mover.groundNormal(new Vector3f())) : new Vec(0f, 0f, 0f);
-        return new CharacterMoverDebugSnapshot(mover.handlesJump(), mover.canActorJump(),
-                mover.maximumInAirJumps(), left, states, normal);
+        return new CharacterMoverDebugSnapshot(
+                mover.handlesJump(), mover.canActorJump(), mover.maximumInAirJumps(), left, states, normal);
     }
 }

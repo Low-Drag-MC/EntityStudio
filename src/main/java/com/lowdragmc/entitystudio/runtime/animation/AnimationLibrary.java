@@ -13,8 +13,7 @@ import org.joml.Vector3fc;
 @ScriptClass(category = "es_anim", threadSafe = true)
 public final class AnimationLibrary {
 
-    private AnimationLibrary() {
-    }
+    private AnimationLibrary() {}
 
     /**
      * Which way a body moves relative to the way it faces, degrees — Unreal's {@code Calculate Direction}, what feeds a
@@ -34,9 +33,11 @@ public final class AnimationLibrary {
      * minus is Minecraft's, and hand-building this from four trig nodes got it mirrored twice ("面向 west 和 east
      * 就反了"), which is why it is one call.
      */
-    @ScriptCallable(pure = true, keywords = {"direction", "strafe angle", "locomotion angle"})
-    public static float calculateDirection(Vector3fc velocity, float facing,
-                                           @ScriptPin(defaultValue = "0.01") float deadZone, Vector3fc up) {
+    @ScriptCallable(
+            pure = true,
+            keywords = {"direction", "strafe angle", "locomotion angle"})
+    public static float calculateDirection(
+            Vector3fc velocity, float facing, @ScriptPin(defaultValue = "0.01") float deadZone, Vector3fc up) {
         return directionAbout(velocity == null ? ZERO : velocity, up == null ? ZERO : up, facing, deadZone);
     }
 

@@ -1,27 +1,26 @@
 package com.lowdragmc.entitystudio.runtime.body;
 
-import com.lowdragmc.entitystudio.core.movement.MoverTags;
-import com.lowdragmc.entitystudio.core.movement.Stance;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.entity.EntityDimensions;
-import net.minecraft.world.entity.Pose;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.Set;
-import java.util.function.Predicate;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
+import com.lowdragmc.entitystudio.core.movement.Stance;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Predicate;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.Pose;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 /** Which box a body wears for the tags its mover holds, and when it may grow into a bigger one (doc 62 §10). */
 class BodyShapesTest {
@@ -127,7 +126,10 @@ class BodyShapesTest {
         BodyShapeComponent shape = dragon();
         TaggedShape crouch = shape.rowOf(MoverTags.IS_CROUCHING);
         shape.shapes().remove(crouch);
-        assertEquals(1.5f, shape.dimensionsOf(crouch).height(), 1e-6f,
+        assertEquals(
+                1.5f,
+                shape.dimensionsOf(crouch).height(),
+                1e-6f,
                 "a body wearing it keeps it until its mover settles again and asks for room");
     }
 
@@ -140,7 +142,8 @@ class BodyShapesTest {
         BodyShapeComponent loaded = new BodyShapeComponent();
         loaded.deserialize(tag);
         assertEquals(2.4f, loaded.standing().height, 1e-6f);
-        assertEquals(1.5f, loaded.dimensionsOf(loaded.rowOf(MoverTags.IS_CROUCHING)).height(), 1e-6f);
+        assertEquals(
+                1.5f, loaded.dimensionsOf(loaded.rowOf(MoverTags.IS_CROUCHING)).height(), 1e-6f);
         assertEquals(0.5f, loaded.dimensionsOf(loaded.rowOf(MoverTags.IS_PRONE)).eyeHeight(), 1e-6f);
         TaggedShape hovering = loaded.rowOf(GameplayTag.of("estest.hovering"));
         assertNotNull(hovering);
@@ -193,7 +196,9 @@ class BodyShapesTest {
     @Test
     void standingUpUnderALowCeilingWaits() {
         BodyShapeComponent dragon = dragon();
-        assertEquals(crouched(dragon), BodyShapes.settle(standing(), crouched(dragon), dragon, ceilingAt(2f)),
+        assertEquals(
+                crouched(dragon),
+                BodyShapes.settle(standing(), crouched(dragon), dragon, ceilingAt(2f)),
                 "held at the smaller box — and pose — until there is room");
     }
 
@@ -209,7 +214,9 @@ class BodyShapesTest {
         BodyShapes.Settled held = crouched(dragon);
         Collections.reverse(dragon.shapes());
         dragon.shapes().remove(dragon.rowOf(MoverTags.IS_PRONE));
-        assertEquals(held, BodyShapes.settle(standing(), held, dragon, ceilingAt(2f)),
+        assertEquals(
+                held,
+                BodyShapes.settle(standing(), held, dragon, ceilingAt(2f)),
                 "still the crouch's box, not whichever row now sits where it was");
     }
 
@@ -217,7 +224,8 @@ class BodyShapesTest {
     void theFirstSettleUnderACeilingTakesTheLargestOfACrouchAndLyingFlatThatFits() {
         BodyShapeComponent dragon = dragon();
         assertEquals(crouched(dragon), BodyShapes.settle(standing(), null, dragon, ceilingAt(2f)));
-        assertEquals(new BodyShapes.Settled(Stance.PRONE, dragon.rowOf(MoverTags.IS_PRONE)),
+        assertEquals(
+                new BodyShapes.Settled(Stance.PRONE, dragon.rowOf(MoverTags.IS_PRONE)),
                 BodyShapes.settle(standing(), null, dragon, ceilingAt(1f)));
     }
 
@@ -230,7 +238,9 @@ class BodyShapesTest {
 
     @Test
     void whenNothingFitsTheRequestStandsAsVanillaWould() {
-        assertEquals(standing(), BodyShapes.settle(standing(), null, dragon(), ceilingAt(0.5f)),
+        assertEquals(
+                standing(),
+                BodyShapes.settle(standing(), null, dragon(), ceilingAt(0.5f)),
                 "stuck exactly as vanilla is, not a silent refusal to have a box at all");
     }
 

@@ -2,9 +2,9 @@ package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.core.ability.AbilitySystemCheats;
 import com.lowdragmc.entitystudio.core.ability.TagReplicationState;
+import com.lowdragmc.entitystudio.core.attributes.Aggregator;
 import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
-import com.lowdragmc.entitystudio.core.attributes.Aggregator;
 import com.lowdragmc.entitystudio.core.debug.AbilityDebugSnapshot;
 import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
@@ -14,11 +14,10 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReading;
 import com.lowdragmc.entitystudio.runtime.debug.DebugText;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
 
 /**
  * Takes the reading — one {@link AbilityDebugSnapshot} off a live body.
@@ -43,8 +42,7 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
 
     public static final AbilitySystemReading INSTANCE = new AbilitySystemReading();
 
-    private AbilitySystemReading() {
-    }
+    private AbilitySystemReading() {}
 
     @Override
     public String id() {
@@ -68,9 +66,16 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
 
     /** A reading of one ability system — the same thing {@link #read} takes, callable from a test. */
     public static AbilityDebugSnapshot of(AbilitySystemComponent system) {
-        return new AbilityDebugSnapshot(new AbilityDebugSnapshot.Cheats(AbilitySystemCheats.ignoreCooldowns,
-                AbilitySystemCheats.ignoreCosts, AbilitySystemCheats.globalAbilityScale),
-                attributes(system), effects(system), abilities(system), tags(system), blockedAbilityTags(system));
+        return new AbilityDebugSnapshot(
+                new AbilityDebugSnapshot.Cheats(
+                        AbilitySystemCheats.ignoreCooldowns,
+                        AbilitySystemCheats.ignoreCosts,
+                        AbilitySystemCheats.globalAbilityScale),
+                attributes(system),
+                effects(system),
+                abilities(system),
+                tags(system),
+                blockedAbilityTags(system));
     }
 
     private static List<AbilityDebugSnapshot.Attribute> attributes(AbilitySystemComponent system) {
@@ -83,8 +88,15 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
             if (def == null) {
                 continue;
             }
-            read.add(new AbilityDebugSnapshot.Attribute(id, container.base(id), container.current(id),
-                    def.min(), def.max(), def.meta(), def.replicate(), modifiers(container, id)));
+            read.add(new AbilityDebugSnapshot.Attribute(
+                    id,
+                    container.base(id),
+                    container.current(id),
+                    def.min(),
+                    def.max(),
+                    def.meta(),
+                    def.replicate(),
+                    modifiers(container, id)));
         }
         return read;
     }
@@ -116,13 +128,22 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
             }
             granted.sort(String::compareTo);
             // the clock the body runs on — a duration a Max Duration held shorter than the spec says included
-            float duration = effect.def().duration() == EffectDuration.HAS_DURATION ? effect.durationSeconds()
+            float duration = effect.def().duration() == EffectDuration.HAS_DURATION
+                    ? effect.durationSeconds()
                     : effect.spec().durationSeconds(system.attributes());
-            read.add(new AbilityDebugSnapshot.Effect(effect.handle(), effect.def().id(),
-                    effect.remainingSeconds(), duration,
+            read.add(new AbilityDebugSnapshot.Effect(
+                    effect.handle(),
+                    effect.def().id(),
+                    effect.remainingSeconds(),
+                    duration,
                     effect.spec().periodSeconds(system.attributes()),
-                    effect.untilNextTick(), effect.stacks(), effect.spec().level(),
-                    effect.isInhibited(), effect.sourceId(), granted, mods(system, effect)));
+                    effect.untilNextTick(),
+                    effect.stacks(),
+                    effect.spec().level(),
+                    effect.isInhibited(),
+                    effect.sourceId(),
+                    granted,
+                    mods(system, effect)));
         }
         return read;
     }
@@ -132,7 +153,9 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
         List<EffectModifier> modifiers = effect.def().modifiers();
         List<AbilityDebugSnapshot.EffectMod> read = new ArrayList<>(modifiers.size());
         for (EffectModifier modifier : modifiers) {
-            read.add(new AbilityDebugSnapshot.EffectMod(modifier.attribute().id(), modifier.op(),
+            read.add(new AbilityDebugSnapshot.EffectMod(
+                    modifier.attribute().id(),
+                    modifier.op(),
                     effect.spec().magnitudeOf(modifier, system.attributes())));
         }
         return read;
@@ -147,9 +170,17 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
             AbilitySystemComponent.EffectTime cooldown = cooldownOf(system, spec.handle());
             // an input of none is never blocked, as Unreal's index check says (AbilitySystemComponent.cpp:3009)
             boolean inputBlocked = spec.inputId() >= 0 && system.isAbilityInputBlocked(spec.inputId());
-            read.add(new AbilityDebugSnapshot.Ability(spec.def().id(), spec.level(), spec.activeCount(),
-                    why == null ? "" : why, spec.inputId(), spec.isInputPressed(), inputBlocked,
-                    cooldown.remaining(), cooldown.duration(), spec.gameplayEffectHandle(),
+            read.add(new AbilityDebugSnapshot.Ability(
+                    spec.def().id(),
+                    spec.level(),
+                    spec.activeCount(),
+                    why == null ? "" : why,
+                    spec.inputId(),
+                    spec.isInputPressed(),
+                    inputBlocked,
+                    cooldown.remaining(),
+                    cooldown.duration(),
+                    spec.gameplayEffectHandle(),
                     runs(system, spec.handle())));
         }
         return read;
@@ -196,14 +227,15 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
         } catch (Exception | LinkageError thrown) {
             said = task.getClass().getSimpleName() + " (could not describe itself: " + thrown + ")";
         }
-        return DebugText.capped(said == null ? task.getClass().getSimpleName() + " (says nothing)" : said,
+        return DebugText.capped(
+                said == null ? task.getClass().getSimpleName() + " (says nothing)" : said,
                 AbilityDebugSnapshot.TASK_TEXT_CAP);
     }
 
     /** What may not start, from both — what abilities running block, then what effects do. */
     private static List<AbilityDebugSnapshot.BlockedTag> blockedAbilityTags(AbilitySystemComponent system) {
         List<AbilityDebugSnapshot.BlockedTag> read = new ArrayList<>();
-        for (boolean byEffects : new boolean[]{false, true}) {
+        for (boolean byEffects : new boolean[] {false, true}) {
             GameplayTagCountContainer blocked = system.blockedAbilityTagsForDebug(byEffects);
             for (GameplayTag tag : blocked.explicitTags()) {
                 read.add(new AbilityDebugSnapshot.BlockedTag(tag.name(), blocked.count(tag), byEffects));

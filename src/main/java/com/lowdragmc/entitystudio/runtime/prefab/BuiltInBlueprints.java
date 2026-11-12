@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimBlueprintSource;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Animation Blueprints the mod itself builds in Java, addressed like any other</b> — the same
@@ -28,8 +27,7 @@ public final class BuiltInBlueprints {
 
     private static final Map<ResourceLocation, AnimBlueprintSource> BY_ID = new LinkedHashMap<>();
 
-    private BuiltInBlueprints() {
-    }
+    private BuiltInBlueprints() {}
 
     /**
      * <b>Every built-in this mod ships, so that both ends of a connection have the same set.</b>
@@ -45,8 +43,7 @@ public final class BuiltInBlueprints {
      * for the case that <i>is</i> reference-addressed: a mod writing a character's blueprint in
      * Java and naming it from a prefab, which was the reason for the Java path in the first place.
      */
-    public static synchronized void bootstrap() {
-    }
+    public static synchronized void bootstrap() {}
 
     /**
      * Declares a built-in.

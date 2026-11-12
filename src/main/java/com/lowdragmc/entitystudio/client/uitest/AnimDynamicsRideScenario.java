@@ -1,17 +1,15 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
-import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsChain;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSim;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.example.FoxExample;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import com.lowdragmc.entitystudio.gui.editor.prefab.ComponentGizmos;
 import com.lowdragmc.entitystudio.gui.editor.prefab.AnimDynamicsGizmo;
+import com.lowdragmc.entitystudio.gui.editor.prefab.ComponentGizmos;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
@@ -20,23 +18,24 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphInspector;
-import net.minecraft.network.chat.Component;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>An Anim Dynamics chain on the player</b> — the fox worn as a skin, walked and turned with the real
@@ -55,7 +54,10 @@ import java.util.List;
  * its tail. It needs the fox — a rig whose root bone carries the import's facing flip, which is the
  * very matrix that was being applied twice.
  */
-@LDLRegisterClient(name = "es_anim_dynamics_ride", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_anim_dynamics_ride",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class AnimDynamicsRideScenario implements UIScenario {
 
@@ -64,6 +66,7 @@ public class AnimDynamicsRideScenario implements UIScenario {
     private static final String STRETCH_AT = "es.physride.stretch_at";
     /** The tick the measurement as a whole started on — what the checks count from. */
     private static final String MEASURE_AT = "es.physride.measure_at";
+
     private static final String SAMPLES_AT = "es.physride.samples_at";
     private static final String PREVIOUS_TICK = "es.physride.previous_tick";
     private static final String PREVIOUS_POSITION = "es.physride.previous_position";
@@ -103,13 +106,18 @@ public class AnimDynamicsRideScenario implements UIScenario {
         EsUiTest.restoreCameraOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
-        s.settleMs(1200).step("author the fox", ctx ->
-                ctx.log("prefab " + ctx.put(PREFAB, EsFixtures.createAnimDynamicsFoxPrefab())));
+        s.settleMs(1200)
+                .step(
+                        "author the fox",
+                        ctx -> ctx.log("prefab " + ctx.put(PREFAB, EsFixtures.createAnimDynamicsFoxPrefab())));
 
         // ---- the editor half: the gizmo, drawn where the tail is ----
         s.group("the chain's gizmo is drawn on the tail", g -> {
-            g.settleMs(600).step("open the fox's blueprint", ctx -> EsUiTest.openByRef(ctx,
-                    AnimationBlueprintResource.INSTANCE, "TailSubjectLocomotion"));
+            g.settleMs(600)
+                    .step(
+                            "open the fox's blueprint",
+                            ctx -> EsUiTest.openByRef(
+                                    ctx, AnimationBlueprintResource.INSTANCE, "TailSubjectLocomotion"));
             g.timeoutMs(30_000).waitUntil("its preview built the chain", ctx -> {
                 AnimationBlueprintComponent driver = EsUiTest.previewDriver(ctx);
                 AnimDynamicsChain chain = chain(driver);
@@ -117,14 +125,23 @@ public class AnimDynamicsRideScenario implements UIScenario {
                 String state = "view=" + (EsUiTest.blueprintView(ctx) != null)
                         + " driver=" + (driver != null)
                         + " instance=" + (driver != null && driver.instance() != null)
-                        + " nodes=" + (driver == null || driver.instance() == null ? -1
+                        + " nodes="
+                        + (driver == null || driver.instance() == null
+                                ? -1
                                 : driver.instance().animDynamicsNodes().size())
-                        + " skeleton=" + (driver == null || driver.poseSkeleton() == null ? null
+                        + " skeleton="
+                        + (driver == null || driver.poseSkeleton() == null
+                                ? null
                                 : driver.poseSkeleton().jointCount())
                         + " chain=" + (chain == null ? null : chain.isBuilt() + "/" + chain.bodyCount())
-                        + " root=" + (node(driver) == null ? null : "'" + node(driver).rootBone() + "'@"
-                                + (driver.poseSkeleton() == null ? -2
-                                        : driver.poseSkeleton().indexOf(node(driver).rootBone())))
+                        + " root="
+                        + (node(driver) == null
+                                ? null
+                                : "'" + node(driver).rootBone() + "'@"
+                                        + (driver.poseSkeleton() == null
+                                                ? -2
+                                                : driver.poseSkeleton()
+                                                        .indexOf(node(driver).rootBone())))
                         + " evaluated=" + (sim(driver) != null && sim(driver).posesApplied() > 0);
                 if (!state.equals(ctx.get(PREVIEW_STATE))) {
                     ctx.put(PREVIEW_STATE, state);
@@ -146,8 +163,12 @@ public class AnimDynamicsRideScenario implements UIScenario {
                 AnimDynamicsChain chain = chain(driver);
                 ModelPose pose = driver == null ? null : driver.modelPose();
                 Skeleton skeleton = driver == null ? null : driver.poseSkeleton();
-                if (driver == null || chain == null || pose == null || skeleton == null
-                        || driver.owner() == null || !chain.isBuilt()) {
+                if (driver == null
+                        || chain == null
+                        || pose == null
+                        || skeleton == null
+                        || driver.owner() == null
+                        || !chain.isBuilt()) {
                     return false;
                 }
                 int tip = skeleton.indexOf(FoxExample.TAIL_TIP);
@@ -158,11 +179,12 @@ public class AnimDynamicsRideScenario implements UIScenario {
                 Vector3f drawn = AnimDynamicsGizmo.chainFrame(driver, owner)
                         .transformPosition(new Vector3f(chain.body(chain.bodyCount() - 1).position));
                 owner.transform().localToWorld().transformPosition(drawn);
-                Vector3f bone = owner.transform().localToWorld().transformPosition(
-                        pose.matrix(tip).getTranslation(new Vector3f()));
+                Vector3f bone = owner.transform()
+                        .localToWorld()
+                        .transformPosition(pose.matrix(tip).getTranslation(new Vector3f()));
                 float apart = drawn.distance(bone);
-                ctx.log("gizmo draws the last body at " + drawn + ", the tip bone is at " + bone
-                        + " = " + apart + " apart");
+                ctx.log("gizmo draws the last body at " + drawn + ", the tip bone is at " + bone + " = " + apart
+                        + " apart");
                 // the body sits half a bone below its joint by construction; a bone is 0.44
                 return apart < 0.4f;
             });
@@ -182,15 +204,15 @@ public class AnimDynamicsRideScenario implements UIScenario {
                 var extents = chain.body(0).halfExtents;
                 float longest = 0f;
                 float shortest = Float.MAX_VALUE;
-                for (int i = 0; i < 12; i++) {   // the first body's twelve box edges
+                for (int i = 0; i < 12; i++) { // the first body's twelve box edges
                     float length = edges.get(i).getA().distance(edges.get(i).getB());
                     longest = Math.max(longest, length);
                     shortest = Math.min(shortest, length);
                 }
                 float longestSide = 2f * Math.max(extents.x, Math.max(extents.y, extents.z));
                 float shortestSide = 2f * Math.min(extents.x, Math.min(extents.y, extents.z));
-                ctx.log(edges.size() + " lines for " + chain.bodyCount() + " bodies; the first box measures "
-                        + shortest + " to " + longest + ", its extents are " + extents);
+                ctx.log(edges.size() + " lines for " + chain.bodyCount() + " bodies; the first box measures " + shortest
+                        + " to " + longest + ", its extents are " + extents);
                 return edges.size() == chain.bodyCount() * AnimDynamicsGizmo.EDGES_PER_BODY
                         && Math.abs(longest - longestSide) < 1.0E-3f
                         && Math.abs(shortest - shortestSide) < 1.0E-3f
@@ -198,8 +220,9 @@ public class AnimDynamicsRideScenario implements UIScenario {
                         // draw — a fox's is 0.30 long and 0.10 thick
                         && longest > 2f * shortest;
             });
-            g.step("put the gizmo back", ctx ->
-                    ComponentGizmos.setShown(AnimDynamicsGizmo.KIND, ctx.<Boolean>get(GIZMO_WAS_ON)));
+            g.step(
+                    "put the gizmo back",
+                    ctx -> ComponentGizmos.setShown(AnimDynamicsGizmo.KIND, ctx.<Boolean>get(GIZMO_WAS_ON)));
         });
         // ---- the node's properties: in the Inspector, under Unreal's names, with real lists ----
         s.group("the node's properties are in the inspector", g -> {
@@ -215,8 +238,10 @@ public class AnimDynamicsRideScenario implements UIScenario {
             // ⚠️ The GRAPH's inspector — the floating panel on the canvas that every node's options
             // go to (ABPEditorView: node selection is the framework's, the dockable Inspector on the
             // right is the document's). Filled means the list editor is in it, buttons and all.
-            g.settleMs(600).check("and the graph's inspector shows the limit list",
-                    ctx -> ctx.query("#es_spherical_limit_add").count() > 0);
+            g.settleMs(600)
+                    .check(
+                            "and the graph's inspector shows the limit list",
+                            ctx -> ctx.query("#es_spherical_limit_add").count() > 0);
             // ⚠️⚠️ THE report: "there are three array groups under options and I have no idea what
             // they are for". The toolkit OVERWRITES each option row's label with the option's display
             // name, and the three lists were declared with an empty one — so their group titles were
@@ -224,7 +249,8 @@ public class AnimDynamicsRideScenario implements UIScenario {
             // in Unreal's order, because a titled panel is the whole of being able to configure this.
             g.check("every category in the inspector is titled, in Unreal's order", ctx -> {
                 List<String> expected = AnimDynamicsEditorNode.categoryLabels().stream()
-                        .map(key -> Component.translatable(key).getString()).toList();
+                        .map(key -> Component.translatable(key).getString())
+                        .toList();
                 List<String> found = new ArrayList<>();
                 StringBuilder panel = new StringBuilder();
                 for (ConfiguratorGroup group : inspectorGroups(ctx)) {
@@ -232,7 +258,10 @@ public class AnimDynamicsRideScenario implements UIScenario {
                     if (expected.contains(title)) {
                         found.add(title);
                         // the panel as text, which is what a failure here is actually about
-                        panel.append(title).append('(').append(group.getConfigurators().size()).append(") ");
+                        panel.append(title)
+                                .append('(')
+                                .append(group.getConfigurators().size())
+                                .append(") ");
                     }
                 }
                 ctx.log("the inspector reads: " + panel + "| expected " + expected);
@@ -244,7 +273,8 @@ public class AnimDynamicsRideScenario implements UIScenario {
             // @Configurable names. A property that ships without one fails here rather than in use.
             g.check("and everything under them says what it does", ctx -> {
                 List<String> expected = AnimDynamicsEditorNode.categoryLabels().stream()
-                        .map(key -> Component.translatable(key).getString()).toList();
+                        .map(key -> Component.translatable(key).getString())
+                        .toList();
                 List<String> silent = new ArrayList<>();
                 int rows = 0;
                 for (ConfiguratorGroup group : inspectorGroups(ctx)) {
@@ -277,12 +307,12 @@ public class AnimDynamicsRideScenario implements UIScenario {
             // altogether.
             g.check("the settings left the node body entirely", ctx -> {
                 List<String> labels = new ArrayList<>();
-                for (var container : ctx.query("*").withClass("__node-option-container__").list()) {
+                for (var container :
+                        ctx.query("*").withClass("__node-option-container__").list()) {
                     collectLabels(container.element(), labels);
                 }
                 ctx.log("labels still drawn on node bodies: " + labels);
-                return labels.stream().noneMatch(text -> text.equals("Bound Bone")
-                        || text.equals("Chain End"));
+                return labels.stream().noneMatch(text -> text.equals("Bound Bone") || text.equals("Chain End"));
             });
             g.check("and the inspector says each bone setting's name once, not twice", ctx -> {
                 List<String> labels = new ArrayList<>();
@@ -304,9 +334,10 @@ public class AnimDynamicsRideScenario implements UIScenario {
                 for (var body : bodies) {
                     bones.add(body.boundBone.name());
                 }
-                ctx.log("body rows drawn " + drawn + ", rows in the option " + bones
-                        + ", option = '" + editorNode(ctx).readStringOption("bodies", "") + "'");
-                return drawn == 3 && bodies.size() == 3
+                ctx.log("body rows drawn " + drawn + ", rows in the option " + bones + ", option = '"
+                        + editorNode(ctx).readStringOption("bodies", "") + "'");
+                return drawn == 3
+                        && bodies.size() == 3
                         && FoxExample.TAIL_ROOT.equals(bones.get(0))
                         && FoxExample.TAIL_TIP.equals(bones.get(2))
                         && Math.abs(bodies.get(1).coneAngle - FoxExample.TAIL_CONE_ANGLE) < 1e-3f
@@ -317,10 +348,14 @@ public class AnimDynamicsRideScenario implements UIScenario {
             // what an author presses, so it is what is pressed here — and the row it adds has to
             // land in the option the compiler reads, which is the whole point of the list writing
             // through. The list sits below the fold of a small panel, so it is scrolled to first.
-            g.step("note the spherical limits", ctx ->
-                    ctx.put(SPHERES_BEFORE, editorNode(ctx).sphericalLimits().size()));
-            g.timeoutMs(10_000).waitUntil("the + button is scrolled into view",
-                    ctx -> scrolledIntoView(ctx, "#es_spherical_limit_add"));
+            g.step(
+                    "note the spherical limits",
+                    ctx -> ctx.put(
+                            SPHERES_BEFORE, editorNode(ctx).sphericalLimits().size()));
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "the + button is scrolled into view",
+                            ctx -> scrolledIntoView(ctx, "#es_spherical_limit_add"));
             // ⚠️ Pressed at coordinates taken once, not through click(selector): the row is added
             // on the press, the panel lays itself out again, and the button is somewhere else by
             // the time the release comes looking for it under the same name.
@@ -337,8 +372,8 @@ public class AnimDynamicsRideScenario implements UIScenario {
             });
             g.settleMs(400).check("the + button added a row to the option the compiler reads", ctx -> {
                 int now = editorNode(ctx).sphericalLimits().size();
-                ctx.log("spherical limit rows " + ctx.<Integer>get(SPHERES_BEFORE) + " -> " + now
-                        + ", option = '" + editorNode(ctx).readStringOption("sphericalLimits", "") + "'");
+                ctx.log("spherical limit rows " + ctx.<Integer>get(SPHERES_BEFORE) + " -> " + now + ", option = '"
+                        + editorNode(ctx).readStringOption("sphericalLimits", "") + "'");
                 return now == ctx.<Integer>get(SPHERES_BEFORE) + 1;
             });
             g.screenshot("12_limit_row_added");
@@ -349,16 +384,19 @@ public class AnimDynamicsRideScenario implements UIScenario {
         EsUiTest.clearSubjects(s);
         s.server("wear the fox", sc -> {
             ResourceLocation prefab = sc.get(PREFAB);
-            var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
+            var source =
+                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
             sc.server().getCommands().performPrefixedCommand(source, "es mount @s body " + prefab + " skin");
         });
         // third person, and not for the screenshot: in first person Minecraft draws no player
         // model, and a body nothing draws has a tree whose frame pass never runs
         s.step("look at it", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
-        s.timeoutMs(20_000).waitUntil("the client wears it and the chain is built", ctx -> {
-            AnimDynamicsChain chain = chain(worn(ctx));
-            return chain != null && chain.isBuilt() && chain.bodyCount() == 3;
-        }).settleMs(1000);
+        s.timeoutMs(20_000)
+                .waitUntil("the client wears it and the chain is built", ctx -> {
+                    AnimDynamicsChain chain = chain(worn(ctx));
+                    return chain != null && chain.isBuilt() && chain.bodyCount() == 3;
+                })
+                .settleMs(1000);
 
         s.group("walking in a straight line", g -> {
             g.step("hold W", ctx -> {
@@ -397,8 +435,8 @@ public class AnimDynamicsRideScenario implements UIScenario {
                 g.step("how far apart they were, and back to 1", ctx -> {
                     Vector3f simulated = ctx.get(SIMULATED_TIP);
                     Vector3f animated = tipPosition(ctx);
-                    ctx.<List<Float>>get(APART).add(simulated == null || animated == null
-                            ? Float.NaN : simulated.distance(animated));
+                    ctx.<List<Float>>get(APART)
+                            .add(simulated == null || animated == null ? Float.NaN : simulated.distance(animated));
                     // a bone as the animation has it, which is what the tip was measured against
                     ctx.put(BONE, boneLength(ctx));
                     AnimDynamicsSim sim = sim(ctx);
@@ -411,7 +449,8 @@ public class AnimDynamicsRideScenario implements UIScenario {
             g.check("the simulation was moving the tail while the fox walked", ctx -> {
                 List<Float> apart = ctx.get(APART);
                 float bone = ctx.get(BONE);
-                ctx.log("while walking, the simulated tail tip was " + apart + " from the animated one; a bone is " + bone);
+                ctx.log("while walking, the simulated tail tip was " + apart + " from the animated one; a bone is "
+                        + bone);
                 float furthest = 0f;
                 for (float each : apart) {
                     if (!(each >= 0f)) {
@@ -465,8 +504,9 @@ public class AnimDynamicsRideScenario implements UIScenario {
         // ⚠️⚠️ The fox comes off, and from a teardown. `es mount @s` is a change to the PLAYER, who
         // outlives this scenario — every later one that spawns a subject and waits for it to reach
         // the client is then waiting in a world where the player is already wearing somebody.
-        s.teardownServer("take the fox off again", sc ->
-                sc.server().getCommands().performPrefixedCommand(
+        s.teardownServer("take the fox off again", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
                         sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                         "es unmount @s body"));
     }
@@ -493,9 +533,11 @@ public class AnimDynamicsRideScenario implements UIScenario {
             int ticks = tick(ctx) - measureAt;
             float interval = sim.lastSampleSeconds();
             float ticksCovered = interval / TICK_SECONDS;
-            ctx.log(samples + " motion samples over " + ticks + " ticks; the last covered "
-                    + interval + " s = " + ticksCovered + " ticks");
-            return ticks > 0 && samples > 0 && samples <= ticks + 1
+            ctx.log(samples + " motion samples over " + ticks + " ticks; the last covered " + interval + " s = "
+                    + ticksCovered + " ticks");
+            return ticks > 0
+                    && samples > 0
+                    && samples <= ticks + 1
                     && Math.abs(ticksCovered - Math.round(ticksCovered)) < 1.0E-3f;
         });
         g.check("and the solver was told no more acceleration than the body had", ctx -> {
@@ -508,8 +550,8 @@ public class AnimDynamicsRideScenario implements UIScenario {
             }
             float told = sim.peakExternalAcceleration();
             float allowed = truePeak * node.settings().componentLinearAccScale;
-            ctx.log("solver was told a peak of " + told + " blocks/s2; the body's own per-tick peak was "
-                    + truePeak + " (x travel response = " + allowed + ")");
+            ctx.log("solver was told a peak of " + told + " blocks/s2; the body's own per-tick peak was " + truePeak
+                    + " (x travel response = " + allowed + ")");
             // ⚠️ Within a factor of two, not equal. Both sides differentiate over the ticks a frame
             // spanned, but they are not read in the same place in the frame: under a loaded machine
             // one side can see a flick inside a one-tick window while the other saw it inside a
@@ -527,9 +569,9 @@ public class AnimDynamicsRideScenario implements UIScenario {
             }
             float told = sim.peakAngularVelocity();
             float allowed = truePeak * node.settings().simSpaceAngularAlpha;
-            ctx.log("solver was told a peak turn of " + told + " rad/s; the body's own per-tick peak was "
-                    + truePeak + " (x turn response = " + allowed + ")");
-            return told <= 2f * allowed + 0.5f;   // the same factor of two as above, same reason
+            ctx.log("solver was told a peak turn of " + told + " rad/s; the body's own per-tick peak was " + truePeak
+                    + " (x turn response = " + allowed + ")");
+            return told <= 2f * allowed + 0.5f; // the same factor of two as above, same reason
         });
     }
 
@@ -568,12 +610,15 @@ public class AnimDynamicsRideScenario implements UIScenario {
         if (now != previousTick) {
             float seconds = (now - previousTick) * TICK_SECONDS;
             Vector3f position = new Vector3f((float) player.getX(), (float) player.getY(), (float) player.getZ());
-            Vector3f velocity = new Vector3f(position).sub(ctx.<Vector3f>get(PREVIOUS_POSITION)).div(seconds);
+            Vector3f velocity = new Vector3f(position)
+                    .sub(ctx.<Vector3f>get(PREVIOUS_POSITION))
+                    .div(seconds);
             if (ctx.<Boolean>get(VELOCITY_KNOWN)) {
-                float acceleration = new Vector3f(velocity).sub(ctx.<Vector3f>get(PREVIOUS_VELOCITY))
-                        .div(seconds).length();
-                ctx.put(TRUE_PEAK_ACCELERATION,
-                        Math.max(ctx.<Float>get(TRUE_PEAK_ACCELERATION), acceleration));
+                float acceleration = new Vector3f(velocity)
+                        .sub(ctx.<Vector3f>get(PREVIOUS_VELOCITY))
+                        .div(seconds)
+                        .length();
+                ctx.put(TRUE_PEAK_ACCELERATION, Math.max(ctx.<Float>get(TRUE_PEAK_ACCELERATION), acceleration));
             }
             // ⚠️ The RIG's yaw, not the player's yBodyRot: what carries the fox is the mount, and a
             // mover on the prefab turns it towards the look on its own rule, faster than vanilla
@@ -581,7 +626,11 @@ public class AnimDynamicsRideScenario implements UIScenario {
             Quaternionf rotation = rigRotation(ctx);
             Quaternionf previousRotation = ctx.get(PREVIOUS_ROTATION);
             if (rotation != null && previousRotation != null) {
-                float turn = new Quaternionf(previousRotation).conjugate().mul(rotation).angle() / seconds;
+                float turn = new Quaternionf(previousRotation)
+                                .conjugate()
+                                .mul(rotation)
+                                .angle()
+                        / seconds;
                 ctx.put(TRUE_PEAK_TURN, Math.max(ctx.<Float>get(TRUE_PEAK_TURN), turn));
                 ctx.put(PREVIOUS_ROTATION, rotation);
             }
@@ -597,8 +646,10 @@ public class AnimDynamicsRideScenario implements UIScenario {
     @Nullable
     private static Quaternionf rigRotation(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
-        var tree = player == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
-                .instance(player, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
+        var tree = player == null
+                ? null
+                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(
+                        player, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
         if (tree == null) {
             return null;
         }
@@ -624,7 +675,8 @@ public class AnimDynamicsRideScenario implements UIScenario {
     private static AnimDynamicsNode node(@Nullable AnimationBlueprintComponent graph) {
         AnimGraphInstance instance = graph == null ? null : graph.instance();
         return instance == null || instance.animDynamicsNodes().isEmpty()
-                ? null : instance.animDynamicsNodes().get(0);
+                ? null
+                : instance.animDynamicsNodes().get(0);
     }
 
     @Nullable
@@ -662,7 +714,8 @@ public class AnimDynamicsRideScenario implements UIScenario {
         if (ctx.query(selector).count() == 0) {
             return false;
         }
-        com.lowdragmc.lowdraglib2.gui.ui.UIElement control = ctx.query(selector).one().element();
+        com.lowdragmc.lowdraglib2.gui.ui.UIElement control =
+                ctx.query(selector).one().element();
         com.lowdragmc.lowdraglib2.gui.ui.UIElement clip = null;
         for (var up = control.getParent(); up != null; up = up.getParent()) {
             if (!up.getStyle().overflowVisible()) {
@@ -680,9 +733,11 @@ public class AnimDynamicsRideScenario implements UIScenario {
         if (top >= viewTop && bottom <= viewBottom) {
             return true;
         }
-        ctx.input().scroll(clip.getContentX() + clip.getContentWidth() / 2f,
-                clip.getContentY() + clip.getContentHeight() / 2f,
-                bottom > viewBottom ? -1 : 1);
+        ctx.input()
+                .scroll(
+                        clip.getContentX() + clip.getContentWidth() / 2f,
+                        clip.getContentY() + clip.getContentHeight() / 2f,
+                        bottom > viewBottom ? -1 : 1);
         return false;
     }
 
@@ -751,7 +806,8 @@ public class AnimDynamicsRideScenario implements UIScenario {
     private static AnimDynamicsEditorNode editorNode(TestContext ctx) {
         var view = EsUiTest.blueprintView(ctx);
         var graphView = view == null ? null : view.graphEditor().getCurrentView();
-        NodeModel model = graphView == null ? null
+        NodeModel model = graphView == null
+                ? null
                 : EsFixtures.findNode(graphView.getGraph().graphModel, AnimDynamicsEditorNode.class);
         if (model instanceof ICustomNodeModel custom && custom.getNode() instanceof AnimDynamicsEditorNode node) {
             return node;
@@ -785,8 +841,10 @@ public class AnimDynamicsRideScenario implements UIScenario {
         if (root < 0 || tip < 0) {
             return 0f;
         }
-        return pose.matrix(root).getTranslation(new Vector3f())
-                .distance(pose.matrix(tip).getTranslation(new Vector3f())) / 2f;
+        return pose.matrix(root)
+                        .getTranslation(new Vector3f())
+                        .distance(pose.matrix(tip).getTranslation(new Vector3f()))
+                / 2f;
     }
 
     /** Drives the blueprint's {@code TailAlpha}, the way a graph or a script would. */

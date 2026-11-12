@@ -17,10 +17,13 @@ public final class StateTreeStrongExecutionContext {
 
     @Nullable
     private final Object owner;
+
     @Nullable
     private final StateTree tree;
+
     @Nullable
     private final StateTreeInstanceData storage;
+
     private final int frameId;
     private final int stateId;
     private final int nodeIndex;
@@ -46,8 +49,11 @@ public final class StateTreeStrongExecutionContext {
      * Where the handle points now — Unreal's {@code FActivePathInfo}: the frame and its parent (if any), the state's handle
      * (invalid for a global node) and the node. A null frame means "not active any more".
      */
-    public record ActivePathInfo(@Nullable StateTreeExecutionFrame frame, @Nullable StateTreeExecutionFrame parentFrame,
-                                 int stateHandle, int nodeIndex) {
+    public record ActivePathInfo(
+            @Nullable StateTreeExecutionFrame frame,
+            @Nullable StateTreeExecutionFrame parentFrame,
+            int stateHandle,
+            int nodeIndex) {
         static final ActivePathInfo INVALID = new ActivePathInfo(null, null, StateTreeStateHandle.INVALID, -1);
 
         public boolean isValid() {
@@ -197,8 +203,9 @@ public final class StateTreeStrongExecutionContext {
         if (!getActivePathInfo().isValid()) {
             return false;
         }
-        storage.addTransitionRequest(new StateTreeInstanceData.TransitionRequest(targetState, priority, fallback, frameId,
-                stateId), StateTreeLog.DEFAULT);
+        storage.addTransitionRequest(
+                new StateTreeInstanceData.TransitionRequest(targetState, priority, fallback, frameId, stateId),
+                StateTreeLog.DEFAULT);
         scheduleNextTick(StateTreeScheduledTick.Reason.TRANSITION_REQUEST);
         return true;
     }
@@ -217,7 +224,8 @@ public final class StateTreeStrongExecutionContext {
         StateTreeExecutionFrame frame = path.frame();
         StateTree frameTree = frame.tree;
         int index = path.nodeIndex();
-        int status = type == FinishTaskType.SUCCEEDED ? StateTreeRunStatus.SUCCEEDED.toTaskStatus()
+        int status = type == FinishTaskType.SUCCEEDED
+                ? StateTreeRunStatus.SUCCEEDED.toTaskStatus()
                 : StateTreeRunStatus.FAILED.toTaskStatus();
         boolean globalTask = index >= frameTree.globalTasksBegin && index < frameTree.globalTasksEnd();
         boolean completed;
@@ -286,7 +294,8 @@ public final class StateTreeStrongExecutionContext {
         StateTreePropertyBindings bindings = path.frame().tree.bindings;
         StateTreePropertyBindings.Batch compiled = bindings.batch(batch);
         if (compiled != null && compiled.hasFunctions()) {
-            // StateTreeAsyncExecutionContext.cpp:414-419: a property function runs on an execution context, which there is
+            // StateTreeAsyncExecutionContext.cpp:414-419: a property function runs on an execution context, which there
+            // is
             // none of here
             return false;
         }

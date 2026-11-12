@@ -22,6 +22,7 @@ public final class MoveFlags {
 
     /** Held, not pressed: the solver decides when a held jump becomes a jump. */
     public static final int JUMP = 1;
+
     public static final int SNEAK = 1 << 1;
     public static final int SPRINT = 1 << 2;
     /** Swim/fly downward — the vertical counterpart of {@link #JUMP}. */
@@ -87,8 +88,7 @@ public final class MoveFlags {
     /** Every bit that means something — what a request arriving from outside is masked to. */
     public static final int ALL = JUMP | SNEAK | SPRINT | DESCEND | PRONE | LOOK | TOGGLE_FLY | TAPPED;
 
-    private MoveFlags() {
-    }
+    private MoveFlags() {}
 
     public static boolean has(int flags, int flag) {
         return (flags & flag) != 0;

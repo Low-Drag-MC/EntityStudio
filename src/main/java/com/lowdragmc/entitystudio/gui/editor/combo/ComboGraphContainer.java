@@ -12,11 +12,10 @@ import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.util.Tuple;
-
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.util.Tuple;
 
 /**
  * <b>Combo graphs are made and opened here</b>: {@code +} in the panel makes an empty one, a double-click opens it in its own
@@ -35,10 +34,12 @@ public class ComboGraphContainer extends ResourceProviderContainer<ComboGraph> {
         super(provider);
         this.onDragProvider = path -> new DraggedAsset(provider.getResource(path), path);
         setAddDefault(ComboGraph::new);
-        setUiSupplier(path -> new UIElement().layout(layout -> {
-            layout.widthPercent(100);
-            layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(ESIcons.COMBO_GRAPH_BG)));
+        setUiSupplier(path -> new UIElement()
+                .layout(layout -> {
+                    layout.widthPercent(100);
+                    layout.heightPercent(100);
+                })
+                .style(style -> style.backgroundTexture(ESIcons.COMBO_GRAPH_BG)));
         // ⚠️ canOpen, not canEdit: a read-only graph is looked at even though it cannot be saved
         setCanOpen(path -> true);
         setOnEdit((container, path) -> openForEdit(path));
@@ -61,7 +62,9 @@ public class ComboGraphContainer extends ResourceProviderContainer<ComboGraph> {
         UUID uuid = UUID.randomUUID();
         // the path can change under the tab (a rename); the open entry is the live answer, this the last one known
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
-        ComboGraphEditorView view = new ComboGraphEditorView(ComboGraphResource.copyOf(asset), writable,
+        ComboGraphEditorView view = new ComboGraphEditorView(
+                ComboGraphResource.copyOf(asset),
+                writable,
                 saved -> save(pathOf(uuid, pathCache), saved),
                 () -> copyResource(pathOf(uuid, pathCache)));
         view.setAssetPath(path);

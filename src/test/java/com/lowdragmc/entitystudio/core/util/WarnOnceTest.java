@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.core.util;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The warning says the thing that is missing.</b>
@@ -40,19 +40,15 @@ class WarnOnceTest {
 
     @Test
     void bothPlaceholderStylesAreFilledIn() {
-        assertEqualsText("[es] no effect called 'estest:x'",
-                WarnOnce.render("no effect called '{}'", "estest:x"));
-        assertEqualsText("[es] no effect called 'estest:x'",
-                WarnOnce.render("no effect called '%s'", "estest:x"));
+        assertEqualsText("[es] no effect called 'estest:x'", WarnOnce.render("no effect called '{}'", "estest:x"));
+        assertEqualsText("[es] no effect called 'estest:x'", WarnOnce.render("no effect called '%s'", "estest:x"));
     }
 
     /** ⚠️ Several of the printf-style messages name two things, and both have to arrive. */
     @Test
     void severalArgumentsAllArrive() {
-        assertEqualsText("[es] the effect 'a' names 'b'",
-                WarnOnce.render("the effect '%s' names '%s'", "a", "b"));
-        assertEqualsText("[es] the effect 'a' names 'b'",
-                WarnOnce.render("the effect '{}' names '{}'", "a", "b"));
+        assertEqualsText("[es] the effect 'a' names 'b'", WarnOnce.render("the effect '%s' names '%s'", "a", "b"));
+        assertEqualsText("[es] the effect 'a' names 'b'", WarnOnce.render("the effect '{}' names '{}'", "a", "b"));
     }
 
     /**
@@ -62,8 +58,8 @@ class WarnOnceTest {
      */
     @Test
     void aMessageThatIsNotAFormatStringIsLeftAlone() {
-        assertEqualsText("[es] the dial is at 50% of Minecraft's",
-                WarnOnce.render("the dial is at 50% of Minecraft's"));
+        assertEqualsText(
+                "[es] the dial is at 50% of Minecraft's", WarnOnce.render("the dial is at 50% of Minecraft's"));
     }
 
     /**
@@ -74,7 +70,8 @@ class WarnOnceTest {
      */
     @Test
     void anExceptionGivenForAPlaceholderIsNamedInIt() {
-        assertEqualsText("[es] could not build 'abp': java.lang.IllegalStateException: no view",
+        assertEqualsText(
+                "[es] could not build 'abp': java.lang.IllegalStateException: no view",
                 WarnOnce.render("could not build '{}': {}", "abp", new IllegalStateException("no view")));
     }
 

@@ -80,8 +80,7 @@ public final class Fabrik {
         }
     }
 
-    private Fabrik() {
-    }
+    private Fabrik() {}
 
     /**
      * Solves the chain onto {@code target}, in place.

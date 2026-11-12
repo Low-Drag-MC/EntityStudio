@@ -5,15 +5,14 @@ import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimPreviewPanel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
-import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
 import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
@@ -22,16 +21,13 @@ import com.lowdragmc.entitystudio.gui.editor.view.GizmoDragBracket;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewCamera;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu;
 import com.lowdragmc.entitystudio.gui.editor.view.TransportBar;
-import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsHandle;
 import com.lowdragmc.entitystudio.runtime.physics.PreviewPhysicsScene;
-import com.lowdragmc.minebox3d.physics.Body;
-import com.lowdragmc.minebox3d.physics.ContactPoints;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.ISceneInteractable;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.SceneObject;
@@ -41,18 +37,13 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.math.Ray;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.minebox3d.physics.Body;
+import com.lowdragmc.minebox3d.physics.ContactPoints;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
-import org.joml.Vector3d;
-import org.joml.Vector3f;
-import org.lwjgl.glfw.GLFW;
-
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -61,6 +52,14 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * The physics asset editor's viewport: the preview model standing in its bind pose (the skeleton editor's subject), the
@@ -85,23 +84,29 @@ public class PhysicsPreviewPanel extends UIElement {
     private static final float INSIDE_BY = 0.005f;
 
     private final PhysicsAssetEditorState state;
+
     @Nullable
     private final AnimPreviewPanel preview;
+
     private final AnimationBlueprint previewBlueprint;
     private final CustomGraphModelImpl previewGraph;
     /** The preview blueprint's sequence player while it plays a clip, and the clip */
     @Nullable
     private NodeModel previewPlayer;
+
     private String playing = "";
     private final PhysicsSimulation simulation;
+
     @Nullable
     private final SimulationBar simulationBar;
+
     private final PhysicsBodyDrawer drawer;
     private final PhysicsConstraintDrawer constraintDrawer;
     private final ShapeHandle handle;
     private final ConstraintHandle constraintHandle;
     private final SizeHandles sizeHandles;
     private final LimitHandles limitHandles;
+
     @Nullable
     private LimitHandles.Handle hoveredLimit;
     /** Bodies the author has hidden, by bone — this tab's, not the asset's (UE keeps them per asset in its render settings) */
@@ -114,6 +119,7 @@ public class PhysicsPreviewPanel extends UIElement {
     /** The tree the mesh was hidden on, so showing it again reaches the same objects */
     @Nullable
     private ESObject meshHiddenOn;
+
     @Nullable
     private SizeHandles.Handle hoveredHandle;
     /** With Ctrl held while simulating: the body the hand would take, and the pin a Ctrl + Shift click would let go of */
@@ -122,13 +128,12 @@ public class PhysicsPreviewPanel extends UIElement {
     /** The gizmo's mode the author last chose — it is dropped every time the gizmo loses its target */
     private TransformGizmo.Mode gizmoMode = TransformGizmo.Mode.TRANSLATE;
     /** Opens and closes a drag's undo step — the view's; nothing until it is set */
-    private Runnable beginEdit = () -> {
-    };
-    private Consumer<Component> commitEdit = name -> {
-    };
+    private Runnable beginEdit = () -> {};
+
+    private Consumer<Component> commitEdit = name -> {};
     /** Opens the context menu for a right click that did not turn the camera */
-    private Consumer<float[]> onContextMenu = at -> {
-    };
+    private Consumer<float[]> onContextMenu = at -> {};
+
     private boolean resized;
     private boolean limited;
 
@@ -143,7 +148,8 @@ public class PhysicsPreviewPanel extends UIElement {
         this.limitHandles = new LimitHandles(state, this::boneWorld);
         this.limitHandles.setViewHalfHeight(this::viewHalfHeight);
         addClass("es-physics-preview");
-        Style.defaultPipeline(getLayout(), l -> l.widthPercent(100).heightPercent(100).flexDirection(FlexDirection.COLUMN));
+        Style.defaultPipeline(
+                getLayout(), l -> l.widthPercent(100).heightPercent(100).flexDirection(FlexDirection.COLUMN));
         AnimGraph graph = new AnimGraph(true);
         this.previewGraph = (CustomGraphModelImpl) graph.graphModel;
         this.previewBlueprint = new AnimationBlueprint(graph);
@@ -156,7 +162,9 @@ public class PhysicsPreviewPanel extends UIElement {
             return;
         }
         preview = new AnimPreviewPanel(previewBlueprint, false, "es_physics_view_options");
-        simulationBar = new SimulationBar(simulation, animationTransport(),
+        simulationBar = new SimulationBar(
+                simulation,
+                animationTransport(),
                 () -> !state.document.previewAnimation().isEmpty() && driver() != null);
         preview.layout(l -> l.widthPercent(100).flex(1));
         preview.setOverlayRenderer(this::drawBodies);
@@ -165,7 +173,8 @@ public class PhysicsPreviewPanel extends UIElement {
         preview.setOnDriverBuilt(driver -> addPicker());
         SceneEditor sceneEditor = preview.sceneEditor();
         if (sceneEditor != null) {
-            sceneEditor.topBar.addChild(PreviewOptionsMenu.groupedButton("es_physics_show", "es.physics.show", showMenu()));
+            sceneEditor.topBar.addChild(
+                    PreviewOptionsMenu.groupedButton("es_physics_show", "es.physics.show", showMenu()));
             Button help = new Button();
             help.setText("?").setOnClick(e -> toggleHelp()).setId("es_physics_help");
             help.style(style -> style.tooltips(Component.translatable("es.physics.help.tips")));
@@ -185,7 +194,9 @@ public class PhysicsPreviewPanel extends UIElement {
 
                 @Override
                 public void ended() {
-                    String name = limited ? "es.physics.edit.limit" : resized ? "es.physics.edit.resize" : "es.physics.edit.transform";
+                    String name = limited
+                            ? "es.physics.edit.limit"
+                            : resized ? "es.physics.edit.resize" : "es.physics.edit.transform";
                     handle.end();
                     constraintHandle.end();
                     sizeHandles.end();
@@ -194,15 +205,22 @@ public class PhysicsPreviewPanel extends UIElement {
                 }
             });
             watchRightClick(sceneEditor);
-            // ⚠️ a handle under the cursor takes the press before the transform gizmo: the scene asks the gizmo first, and its
-            // arrows and ring cross a joint's limit dots — the dot drawn hot, the press moving the joint. After the bracket's
+            // ⚠️ a handle under the cursor takes the press before the transform gizmo: the scene asks the gizmo first,
+            // and its
+            // arrows and ring cross a joint's limit dots — the dot drawn hot, the press moving the joint. After the
+            // bracket's
             // own capture listener, so the drag is still one undo step.
-            sceneEditor.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-                Ray ray = e.button == 0 && e.target == sceneEditor.scene ? sceneEditor.getMouseRay().orElse(null) : null;
-                if (ray != null && grabHandle(ray)) {
-                    e.stopPropagation();
-                }
-            }, true);
+            sceneEditor.addEventListener(
+                    UIEvents.MOUSE_DOWN,
+                    e -> {
+                        Ray ray = e.button == 0 && e.target == sceneEditor.scene
+                                ? sceneEditor.getMouseRay().orElse(null)
+                                : null;
+                        if (ray != null && grabHandle(ray)) {
+                            e.stopPropagation();
+                        }
+                    },
+                    true);
             listenForHand(sceneEditor);
         }
         addChild(preview);
@@ -304,7 +322,9 @@ public class PhysicsPreviewPanel extends UIElement {
             return;
         }
         TransformGizmo gizmo = sceneEditor.getTransformGizmo();
-        Object target = !state.writable ? null : handle.hasTarget() ? handle : constraintHandle.hasTarget() ? constraintHandle : null;
+        Object target = !state.writable
+                ? null
+                : handle.hasTarget() ? handle : constraintHandle.hasTarget() ? constraintHandle : null;
         Object current = gizmo.getTargetTransform();
         boolean ours = current == handle || current == constraintHandle;
         if (target != null && current != target) {
@@ -322,14 +342,17 @@ public class PhysicsPreviewPanel extends UIElement {
     }
 
     private TransformGizmo.Mode modeFor(Object target) {
-        return target == constraintHandle && gizmoMode == TransformGizmo.Mode.SCALE ? TransformGizmo.Mode.TRANSLATE : gizmoMode;
+        return target == constraintHandle && gizmoMode == TransformGizmo.Mode.SCALE
+                ? TransformGizmo.Mode.TRANSLATE
+                : gizmoMode;
     }
 
     /** W, E and R (UE's): move, turn, resize. */
     public void setGizmoMode(TransformGizmo.Mode mode) {
         gizmoMode = mode;
         SceneEditor sceneEditor = sceneEditor();
-        Object current = sceneEditor == null ? null : sceneEditor.getTransformGizmo().getTargetTransform();
+        Object current =
+                sceneEditor == null ? null : sceneEditor.getTransformGizmo().getTargetTransform();
         if (current == handle || current == constraintHandle) {
             sceneEditor.setTransformGizmoMode(modeFor(current));
         }
@@ -363,29 +386,43 @@ public class PhysicsPreviewPanel extends UIElement {
      * left pins a body where it is or lets it go (ours).
      */
     private void listenForHand(SceneEditor sceneEditor) {
-        sceneEditor.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-            if (e.target != sceneEditor.scene || !simulation.isRunning() || !e.isCtrlDown() || e.button > 1) {
-                return;
-            }
-            Ray ray = sceneEditor.getMouseRay().orElse(null);
-            if (ray != null) {
-                hand(ray, e.button, e.isShiftDown());
-            }
-            e.stopImmediatePropagation();
-        }, true);
-        sceneEditor.addEventListener(UIEvents.MOUSE_UP, e -> {
-            if (e.button == 1 && simulation.isGrabbing()) {
-                simulation.releaseGrab();
-                e.stopImmediatePropagation();
-            }
-        }, true);
-        sceneEditor.addEventListener(UIEvents.MOUSE_WHEEL, e -> {
-            Ray ray = simulation.isGrabbing() && e.deltaY != 0 ? sceneEditor.getMouseRay().orElse(null) : null;
-            if (ray != null) {
-                simulation.pushGrab(e.deltaY > 0 ? 1 : -1, ray.startPos(), direction(ray).normalize());
-                e.stopImmediatePropagation();
-            }
-        }, true);
+        sceneEditor.addEventListener(
+                UIEvents.MOUSE_DOWN,
+                e -> {
+                    if (e.target != sceneEditor.scene || !simulation.isRunning() || !e.isCtrlDown() || e.button > 1) {
+                        return;
+                    }
+                    Ray ray = sceneEditor.getMouseRay().orElse(null);
+                    if (ray != null) {
+                        hand(ray, e.button, e.isShiftDown());
+                    }
+                    e.stopImmediatePropagation();
+                },
+                true);
+        sceneEditor.addEventListener(
+                UIEvents.MOUSE_UP,
+                e -> {
+                    if (e.button == 1 && simulation.isGrabbing()) {
+                        simulation.releaseGrab();
+                        e.stopImmediatePropagation();
+                    }
+                },
+                true);
+        sceneEditor.addEventListener(
+                UIEvents.MOUSE_WHEEL,
+                e -> {
+                    Ray ray = simulation.isGrabbing() && e.deltaY != 0
+                            ? sceneEditor.getMouseRay().orElse(null)
+                            : null;
+                    if (ray != null) {
+                        simulation.pushGrab(
+                                e.deltaY > 0 ? 1 : -1,
+                                ray.startPos(),
+                                direction(ray).normalize());
+                        e.stopImmediatePropagation();
+                    }
+                },
+                true);
     }
 
     /** What the hand does with the body under the ray, if it is within reach — nothing while looking back: that is only a picture. */
@@ -424,14 +461,23 @@ public class PhysicsPreviewPanel extends UIElement {
     @Nullable
     private PhysicsBodyDrawer.Hit handHit(Ray ray, Vector3f direction) {
         PhysicsBodyDrawer.Hit hit = drawer.hit(this::boneWorld, ray.startPos(), direction, notSimulating());
-        return hit == null || fromEye(ray, direction, hit.t()) > PhysicsSimulation.OPTIONS.interactionDistance ? null : hit;
+        return hit == null || fromEye(ray, direction, hit.t()) > PhysicsSimulation.OPTIONS.interactionDistance
+                ? null
+                : hit;
     }
 
     /** ⚠️ How far from the eye, not from the ray's start: an orthographic ray starts 256 blocks back. */
     private float fromEye(Ray ray, Vector3f direction, float t) {
         SceneEditor sceneEditor = sceneEditor();
         var renderer = sceneEditor == null ? null : sceneEditor.scene.getRenderer();
-        return renderer == null ? t : t - Math.max(0, new Vector3f(renderer.getEyePos()).sub(ray.startPos()).dot(direction));
+        return renderer == null
+                ? t
+                : t
+                        - Math.max(
+                                0,
+                                new Vector3f(renderer.getEyePos())
+                                        .sub(ray.startPos())
+                                        .dot(direction));
     }
 
     /** The bodies following the animation now, by bone: the hand looks past them. */
@@ -473,7 +519,9 @@ public class PhysicsPreviewPanel extends UIElement {
             Vector3f to = new Vector3f(at).sub(origin);
             float along = to.dot(direction);
             // within the diamond drawn there and a little more, as much of the screen however far away
-            if (along > 0 && along < nearest && to.sub(new Vector3f(direction).mul(along)).length() <= sizeHandles.size(at) * 2) {
+            if (along > 0
+                    && along < nearest
+                    && to.sub(new Vector3f(direction).mul(along)).length() <= sizeHandles.size(at) * 2) {
                 nearest = along;
                 best = bone;
             }
@@ -487,96 +535,143 @@ public class PhysicsPreviewPanel extends UIElement {
      */
     private void watchRightClick(SceneEditor sceneEditor) {
         Vector3f[] pressed = new Vector3f[1];
-        sceneEditor.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-            var renderer = sceneEditor.scene.getRenderer();
-            pressed[0] = e.button == 1 && e.target == sceneEditor.scene && renderer != null
-                    ? new Vector3f(renderer.getLookAt()).sub(renderer.getEyePos()).normalize().add(renderer.getEyePos())
-                    : null;
-        }, true);
-        sceneEditor.addEventListener(UIEvents.MOUSE_UP, e -> {
-            var renderer = sceneEditor.scene.getRenderer();
-            Vector3f before = pressed[0];
-            pressed[0] = null;
-            if (e.button != 1 || before == null || renderer == null) {
-                return;
-            }
-            Vector3f now = new Vector3f(renderer.getLookAt()).sub(renderer.getEyePos()).normalize().add(renderer.getEyePos());
-            if (now.distance(before) < 1e-4f) {
-                Ray ray = sceneEditor.getMouseRay().orElse(null);
-                PhysicsSelection under = ray == null ? null : pickAt(ray);
-                if (under != null && !state.isSelected(under)) {
-                    state.select(under);
-                }
-                onContextMenu.accept(new float[]{e.x, e.y});
-            }
-        }, true);
+        sceneEditor.addEventListener(
+                UIEvents.MOUSE_DOWN,
+                e -> {
+                    var renderer = sceneEditor.scene.getRenderer();
+                    pressed[0] = e.button == 1 && e.target == sceneEditor.scene && renderer != null
+                            ? new Vector3f(renderer.getLookAt())
+                                    .sub(renderer.getEyePos())
+                                    .normalize()
+                                    .add(renderer.getEyePos())
+                            : null;
+                },
+                true);
+        sceneEditor.addEventListener(
+                UIEvents.MOUSE_UP,
+                e -> {
+                    var renderer = sceneEditor.scene.getRenderer();
+                    Vector3f before = pressed[0];
+                    pressed[0] = null;
+                    if (e.button != 1 || before == null || renderer == null) {
+                        return;
+                    }
+                    Vector3f now = new Vector3f(renderer.getLookAt())
+                            .sub(renderer.getEyePos())
+                            .normalize()
+                            .add(renderer.getEyePos());
+                    if (now.distance(before) < 1e-4f) {
+                        Ray ray = sceneEditor.getMouseRay().orElse(null);
+                        PhysicsSelection under = ray == null ? null : pickAt(ray);
+                        if (under != null && !state.isSelected(under)) {
+                            state.select(under);
+                        }
+                        onContextMenu.accept(new float[] {e.x, e.y});
+                    }
+                },
+                true);
     }
 
     /** The "Show" menu — UE's Physics Rendering: how bodies are drawn, the mesh, the x-ray, the colours. */
     private static List<PreviewOptionsMenu.Group> showMenu() {
         List<PreviewOptionsMenu.Option> bodies = new ArrayList<>();
         for (PhysicsViewOptions.Bodies mode : PhysicsViewOptions.Bodies.values()) {
-            bodies.add(new PreviewOptionsMenu.Option("es.physics.show.bodies." + mode.name().toLowerCase(Locale.ROOT),
-                    () -> PhysicsViewOptions.bodies() == mode, on -> PhysicsViewOptions.setBodies(mode)));
+            bodies.add(new PreviewOptionsMenu.Option(
+                    "es.physics.show.bodies." + mode.name().toLowerCase(Locale.ROOT),
+                    () -> PhysicsViewOptions.bodies() == mode,
+                    on -> PhysicsViewOptions.setBodies(mode)));
         }
-        bodies.add(new PreviewOptionsMenu.Option("es.physics.show.selection_path", PhysicsViewOptions::selectionPathOnly,
+        bodies.add(new PreviewOptionsMenu.Option(
+                "es.physics.show.selection_path",
+                PhysicsViewOptions::selectionPathOnly,
                 PhysicsViewOptions::setSelectionPathOnly));
         List<PreviewOptionsMenu.Option> colors = new ArrayList<>();
         for (PhysicsViewOptions.ColorBy colorBy : PhysicsViewOptions.ColorBy.values()) {
-            colors.add(new PreviewOptionsMenu.Option("es.physics.show.color." + colorBy.name().toLowerCase(Locale.ROOT),
-                    () -> PhysicsViewOptions.colorBy() == colorBy, on -> PhysicsViewOptions.setColorBy(colorBy)));
+            colors.add(new PreviewOptionsMenu.Option(
+                    "es.physics.show.color." + colorBy.name().toLowerCase(Locale.ROOT),
+                    () -> PhysicsViewOptions.colorBy() == colorBy,
+                    on -> PhysicsViewOptions.setColorBy(colorBy)));
         }
         List<PreviewOptionsMenu.Option> constraints = new ArrayList<>();
         for (PhysicsViewOptions.Constraints mode : PhysicsViewOptions.Constraints.values()) {
-            constraints.add(new PreviewOptionsMenu.Option("es.physics.show.constraints." + mode.name().toLowerCase(Locale.ROOT),
-                    () -> PhysicsViewOptions.constraints() == mode, on -> PhysicsViewOptions.setConstraints(mode)));
+            constraints.add(new PreviewOptionsMenu.Option(
+                    "es.physics.show.constraints." + mode.name().toLowerCase(Locale.ROOT),
+                    () -> PhysicsViewOptions.constraints() == mode,
+                    on -> PhysicsViewOptions.setConstraints(mode)));
         }
-        constraints.add(new PreviewOptionsMenu.Option("es.physics.show.constraints.selected_only",
-                PhysicsViewOptions::constraintsSelectedOnly, PhysicsViewOptions::setConstraintsSelectedOnly));
-        constraints.add(new PreviewOptionsMenu.Option("es.physics.show.constraints.as_points",
-                PhysicsViewOptions::constraintsAsPoints, PhysicsViewOptions::setConstraintsAsPoints));
-        constraints.add(new PreviewOptionsMenu.Option("es.physics.show.constraints.violated",
-                PhysicsViewOptions::violatedLimits, PhysicsViewOptions::setViolatedLimits));
+        constraints.add(new PreviewOptionsMenu.Option(
+                "es.physics.show.constraints.selected_only",
+                PhysicsViewOptions::constraintsSelectedOnly,
+                PhysicsViewOptions::setConstraintsSelectedOnly));
+        constraints.add(new PreviewOptionsMenu.Option(
+                "es.physics.show.constraints.as_points",
+                PhysicsViewOptions::constraintsAsPoints,
+                PhysicsViewOptions::setConstraintsAsPoints));
+        constraints.add(new PreviewOptionsMenu.Option(
+                "es.physics.show.constraints.violated",
+                PhysicsViewOptions::violatedLimits,
+                PhysicsViewOptions::setViolatedLimits));
         List<PreviewOptionsMenu.Option> scales = new ArrayList<>();
         for (float scale : PhysicsViewOptions.CONSTRAINT_SCALES) {
             String key = "es.physics.show.constraint_scale." + (scale < 1 ? "half" : Integer.toString((int) scale));
-            scales.add(new PreviewOptionsMenu.Option(key, () -> PhysicsViewOptions.constraintScale() == scale,
+            scales.add(new PreviewOptionsMenu.Option(
+                    key,
+                    () -> PhysicsViewOptions.constraintScale() == scale,
                     on -> PhysicsViewOptions.setConstraintScale(scale)));
         }
         List<PreviewOptionsMenu.Option> mesh = List.of(
-                new PreviewOptionsMenu.Option("es.physics.show.mesh", PhysicsViewOptions::meshShown,
-                        PhysicsViewOptions::setMeshShown),
-                new PreviewOptionsMenu.Option("es.physics.show.xray", PhysicsViewOptions::xray, PhysicsViewOptions::setXray),
-                new PreviewOptionsMenu.Option("es.physics.show.mass_labels", PhysicsViewOptions::massLabels,
+                new PreviewOptionsMenu.Option(
+                        "es.physics.show.mesh", PhysicsViewOptions::meshShown, PhysicsViewOptions::setMeshShown),
+                new PreviewOptionsMenu.Option(
+                        "es.physics.show.xray", PhysicsViewOptions::xray, PhysicsViewOptions::setXray),
+                new PreviewOptionsMenu.Option(
+                        "es.physics.show.mass_labels",
+                        PhysicsViewOptions::massLabels,
                         PhysicsViewOptions::setMassLabels),
-                new PreviewOptionsMenu.Option("es.physics.show.center_of_mass", PhysicsViewOptions::centerOfMass,
+                new PreviewOptionsMenu.Option(
+                        "es.physics.show.center_of_mass",
+                        PhysicsViewOptions::centerOfMass,
                         PhysicsViewOptions::setCenterOfMass),
-                new PreviewOptionsMenu.Option("es.physics.show.counts", PhysicsViewOptions::counts,
-                        PhysicsViewOptions::setCounts));
-        // UE keeps a second set of view modes for while it simulates (EditorOptions' Simulation*ViewMode); ours add what
+                new PreviewOptionsMenu.Option(
+                        "es.physics.show.counts", PhysicsViewOptions::counts, PhysicsViewOptions::setCounts));
+        // UE keeps a second set of view modes for while it simulates (EditorOptions' Simulation*ViewMode); ours add
+        // what
         // the simulation is doing
         List<PreviewOptionsMenu.Option> simulatingBodies = new ArrayList<>();
         for (PhysicsViewOptions.Bodies mode : PhysicsViewOptions.Bodies.values()) {
-            simulatingBodies.add(new PreviewOptionsMenu.Option("es.physics.show.bodies." + mode.name().toLowerCase(Locale.ROOT),
-                    () -> PhysicsViewOptions.bodies(true) == mode, on -> PhysicsViewOptions.setBodies(true, mode)));
+            simulatingBodies.add(new PreviewOptionsMenu.Option(
+                    "es.physics.show.bodies." + mode.name().toLowerCase(Locale.ROOT),
+                    () -> PhysicsViewOptions.bodies(true) == mode,
+                    on -> PhysicsViewOptions.setBodies(true, mode)));
         }
         List<PreviewOptionsMenu.Option> simulatingConstraints = new ArrayList<>();
         for (PhysicsViewOptions.Constraints mode : PhysicsViewOptions.Constraints.values()) {
-            simulatingConstraints.add(new PreviewOptionsMenu.Option("es.physics.show.constraints." + mode.name().toLowerCase(Locale.ROOT),
-                    () -> PhysicsViewOptions.constraints(true) == mode, on -> PhysicsViewOptions.setConstraints(true, mode)));
+            simulatingConstraints.add(new PreviewOptionsMenu.Option(
+                    "es.physics.show.constraints." + mode.name().toLowerCase(Locale.ROOT),
+                    () -> PhysicsViewOptions.constraints(true) == mode,
+                    on -> PhysicsViewOptions.setConstraints(true, mode)));
         }
         List<PreviewOptionsMenu.Option> simulating = List.of(
-                new PreviewOptionsMenu.Option("es.physics.show.mesh", () -> PhysicsViewOptions.meshShown(true),
+                new PreviewOptionsMenu.Option(
+                        "es.physics.show.mesh",
+                        () -> PhysicsViewOptions.meshShown(true),
                         on -> PhysicsViewOptions.setMeshShown(true, on)),
-                new PreviewOptionsMenu.Option("es.physics.show.center_of_mass", () -> PhysicsViewOptions.centerOfMass(true),
+                new PreviewOptionsMenu.Option(
+                        "es.physics.show.center_of_mass",
+                        () -> PhysicsViewOptions.centerOfMass(true),
                         on -> PhysicsViewOptions.setCenterOfMass(true, on)),
-                new PreviewOptionsMenu.Option("es.physics.show.contacts", PhysicsViewOptions::contacts,
-                        PhysicsViewOptions::setContacts),
-                new PreviewOptionsMenu.Option("es.physics.show.velocities", PhysicsViewOptions::velocities,
+                new PreviewOptionsMenu.Option(
+                        "es.physics.show.contacts", PhysicsViewOptions::contacts, PhysicsViewOptions::setContacts),
+                new PreviewOptionsMenu.Option(
+                        "es.physics.show.velocities",
+                        PhysicsViewOptions::velocities,
                         PhysicsViewOptions::setVelocities),
-                new PreviewOptionsMenu.Option("es.physics.show.animation_target", PhysicsViewOptions::animationTarget,
+                new PreviewOptionsMenu.Option(
+                        "es.physics.show.animation_target",
+                        PhysicsViewOptions::animationTarget,
                         PhysicsViewOptions::setAnimationTarget));
-        return List.of(new PreviewOptionsMenu.Group("es.physics.show.bodies", bodies),
+        return List.of(
+                new PreviewOptionsMenu.Group("es.physics.show.bodies", bodies),
                 new PreviewOptionsMenu.Group("es.physics.show.color", colors),
                 new PreviewOptionsMenu.Group("es.physics.show.constraints", constraints),
                 new PreviewOptionsMenu.Group("es.physics.show.constraint_scale", scales),
@@ -698,7 +793,11 @@ public class PhysicsPreviewPanel extends UIElement {
         previewPlayer = GraphAuthoring.addNode(previewGraph, SequencePlayerEditorNode.class);
         GraphAuthoring.setOption(previewPlayer, "clip", clipRef);
         GraphAuthoring.setOption(previewPlayer, "loop", SequencePlayerEditorNode.LOOP_FORCED);
-        GraphAuthoring.wire(previewGraph, previewPlayer, "pose", GraphAuthoring.require(previewGraph, OutputPoseEditorNode.class),
+        GraphAuthoring.wire(
+                previewGraph,
+                previewPlayer,
+                "pose",
+                GraphAuthoring.require(previewGraph, OutputPoseEditorNode.class),
                 "result");
     }
 
@@ -720,8 +819,8 @@ public class PhysicsPreviewPanel extends UIElement {
         // a joint as UE frames it: its position, with room for its drawing
         for (String name : joints) {
             var constraint = state.asset().constraint(name);
-            PhysicsConstraintDrawer.Frames frames = constraint == null ? null
-                    : PhysicsConstraintDrawer.frames(constraint, this::boneWorld);
+            PhysicsConstraintDrawer.Frames frames =
+                    constraint == null ? null : PhysicsConstraintDrawer.frames(constraint, this::boneWorld);
             if (frames != null) {
                 Vector3f joint = frames.joint();
                 float reach = PhysicsConstraintDrawer.size(true) * 2;
@@ -764,10 +863,14 @@ public class PhysicsPreviewPanel extends UIElement {
         }
         SizeHandles.Handle dragging = sizeHandles.dragging();
         SceneEditor sceneEditor = sceneEditor();
-        boolean scaling = sceneEditor != null && sceneEditor.getTransformGizmo().isDragging()
+        boolean scaling = sceneEditor != null
+                && sceneEditor.getTransformGizmo().isDragging()
                 && sceneEditor.getTransformGizmoMode() == TransformGizmo.Mode.SCALE;
-        PhysicsSelection.Shape key = dragging != null ? dragging.shape()
-                : scaling && !state.selectedShapes().isEmpty() ? state.selectedShapes().getLast() : null;
+        PhysicsSelection.Shape key = dragging != null
+                ? dragging.shape()
+                : scaling && !state.selectedShapes().isEmpty()
+                        ? state.selectedShapes().getLast()
+                        : null;
         PhysicsBody body = key == null ? null : state.asset().body(key.bone());
         if (body == null || key.index() >= body.shapes.size()) {
             return List.of();
@@ -775,16 +878,21 @@ public class PhysicsPreviewPanel extends UIElement {
         List<String> lines = new ArrayList<>();
         if (dragging != null) {
             PhysicsShape shape = body.shapes.get(key.index());
-            lines.add(switch (dragging.measure()) {
-                case RADIUS -> Component.translatable("es.physics.shape.radius").getString()
-                        + String.format(Locale.ROOT, " %.3f", shape.radius);
-                case LENGTH -> Component.translatable("es.physics.readout.length").getString()
-                        + String.format(Locale.ROOT, " %.3f", 2 * (shape.halfHeight + shape.radius));
-                case EXTENT -> Component.translatable("es.physics.readout.size").getString()
-                        + String.format(Locale.ROOT, " %.3f", 2 * shape.halfExtents.get(dragging.axis()));
-            });
+            lines.add(
+                    switch (dragging.measure()) {
+                        case RADIUS ->
+                            Component.translatable("es.physics.shape.radius").getString()
+                                    + String.format(Locale.ROOT, " %.3f", shape.radius);
+                        case LENGTH ->
+                            Component.translatable("es.physics.readout.length").getString()
+                                    + String.format(Locale.ROOT, " %.3f", 2 * (shape.halfHeight + shape.radius));
+                        case EXTENT ->
+                            Component.translatable("es.physics.readout.size").getString()
+                                    + String.format(Locale.ROOT, " %.3f", 2 * shape.halfExtents.get(dragging.axis()));
+                    });
         }
-        lines.add(Component.translatable("es.physics.readout.mass", PhysicsMasses.format(PhysicsMasses.of(body))).getString());
+        lines.add(Component.translatable("es.physics.readout.mass", PhysicsMasses.format(PhysicsMasses.of(body)))
+                .getString());
         return lines;
     }
 
@@ -800,18 +908,27 @@ public class PhysicsPreviewPanel extends UIElement {
                 return List.of();
             }
             var p = state.shownProfile(constraint);
-            return List.of(switch (dragging.kind()) {
-                case SWING1 -> Component.translatable("es.physics.readout.swing1", fmt(p.swing1Limit)).getString();
-                case SWING2 -> Component.translatable("es.physics.readout.swing2", fmt(p.swing2Limit)).getString();
-                case TWIST_LOWER, TWIST_UPPER -> Component.translatable("es.physics.readout.twist", fmt(p.lowerTwistLimit),
-                        fmt(p.upperTwistLimit)).getString();
-            });
+            return List.of(
+                    switch (dragging.kind()) {
+                        case SWING1 ->
+                            Component.translatable("es.physics.readout.swing1", fmt(p.swing1Limit))
+                                    .getString();
+                        case SWING2 ->
+                            Component.translatable("es.physics.readout.swing2", fmt(p.swing2Limit))
+                                    .getString();
+                        case TWIST_LOWER, TWIST_UPPER ->
+                            Component.translatable(
+                                            "es.physics.readout.twist", fmt(p.lowerTwistLimit), fmt(p.upperTwistLimit))
+                                    .getString();
+                    });
         }
         SceneEditor sceneEditor = sceneEditor();
-        if (sceneEditor != null && sceneEditor.getTransformGizmo().getTargetTransform() == constraintHandle
+        if (sceneEditor != null
+                && sceneEditor.getTransformGizmo().getTargetTransform() == constraintHandle
                 && sceneEditor.getTransformGizmo().getMode() != TransformGizmo.Mode.NONE) {
             return List.of(Component.translatable("es.physics.readout.joint_moves."
-                    + constraintHandle.moves().name().toLowerCase(Locale.ROOT)).getString());
+                            + constraintHandle.moves().name().toLowerCase(Locale.ROOT))
+                    .getString());
         }
         return List.of();
     }
@@ -831,19 +948,22 @@ public class PhysicsPreviewPanel extends UIElement {
         }
         List<String> lines = new ArrayList<>(statsLines);
         if (simulation.isRunning()) {
-            lines.add(Component.translatable("es.physics.stats.step_ms",
-                    String.format(Locale.ROOT, "%.2f", simulation.stepMillis())).getString());
+            lines.add(Component.translatable(
+                            "es.physics.stats.step_ms", String.format(Locale.ROOT, "%.2f", simulation.stepMillis()))
+                    .getString());
         }
         // the Physics Asset page lists them; seen here whatever is selected
         int warned = warnings().size();
         if (warned > 0) {
-            lines.add("§e" + PhysicsText.counted("es.physics.stats.warnings", warned).getString());
+            lines.add("§e"
+                    + PhysicsText.counted("es.physics.stats.warnings", warned).getString());
         }
         return lines;
     }
 
     private List<PhysicsWarnings.Warning> warnings = List.of();
     private int warningsVersion = -1;
+
     @Nullable
     private Skeleton warningsRig;
 
@@ -869,8 +989,12 @@ public class PhysicsPreviewPanel extends UIElement {
         List<String> lines = new ArrayList<>();
         // yellow (the font's colour code): what is on, or just happened
         if (PhysicsViewOptions.symmetry()) {
-            lines.add("§e" + Component.translatable(previewedSkeleton() != null ? "es.physics.symmetry.badge"
-                    : "es.physics.symmetry.badge_no_model").getString());
+            lines.add("§e"
+                    + Component.translatable(
+                                    previewedSkeleton() != null
+                                            ? "es.physics.symmetry.badge"
+                                            : "es.physics.symmetry.badge_no_model")
+                            .getString());
         }
         if (System.currentTimeMillis() < noticeUntil) {
             notice.forEach(line -> lines.add("§e" + line));
@@ -892,6 +1016,7 @@ public class PhysicsPreviewPanel extends UIElement {
     private long noticeUntil;
     /** Ours (2e-4): the editor's keys in the corner, F1 or the viewport's ? */
     private static final int HELP_LINES = 16;
+
     private boolean helpShown;
 
     public void toggleHelp() {
@@ -914,7 +1039,10 @@ public class PhysicsPreviewPanel extends UIElement {
     private float viewHalfHeight(Vector3f at) {
         SceneEditor sceneEditor = sceneEditor();
         var renderer = sceneEditor == null ? null : sceneEditor.scene.getRenderer();
-        return renderer == null ? 1f : Math.max(1e-4f, renderer.getViewHalfHeight(renderer.getEyePos().distance(at)));
+        return renderer == null
+                ? 1f
+                : Math.max(
+                        1e-4f, renderer.getViewHalfHeight(renderer.getEyePos().distance(at)));
     }
 
     private void drawBodies(PoseStack poseStack, MultiBufferSource buffers) {
@@ -923,7 +1051,8 @@ public class PhysicsPreviewPanel extends UIElement {
         if (renderer == null) {
             return;
         }
-        // ⚠️ An orthographic camera sits a tenth of a block from what it looks at: sorting and lighting from there would be
+        // ⚠️ An orthographic camera sits a tenth of a block from what it looks at: sorting and lighting from there
+        // would be
         // from inside the model. Every ray is parallel then, so a point far back along the view stands in for the eye.
         Vector3f eye = new Vector3f(renderer.getEyePos());
         if (renderer.isOrtho()) {
@@ -940,7 +1069,8 @@ public class PhysicsPreviewPanel extends UIElement {
         if (limitHandles.isDragging() && !isMouseDown(0)) {
             limitHandles.end();
         }
-        // ⚠️ A handle follows the cursor every frame, as the transform gizmo does: a drag event's ray is the frame before's,
+        // ⚠️ A handle follows the cursor every frame, as the transform gizmo does: a drag event's ray is the frame
+        // before's,
         // so a drag driven by the events alone lags a frame, and one that stops moving never catches up
         if (sizeHandles.isDragging() || limitHandles.isDragging()) {
             Ray ray = sceneEditor.getMouseRay().orElse(null);
@@ -969,8 +1099,11 @@ public class PhysicsPreviewPanel extends UIElement {
         handTarget = null;
         handPin = null;
         // Ctrl held while simulating: the hand's, and what it would take shown before the click
-        boolean hand = simulation.isRunning() && simulation.reviewing() == null && UIElement.isCtrlDown()
-                && sceneEditor.scene.isHover() && !simulation.isGrabbing();
+        boolean hand = simulation.isRunning()
+                && simulation.reviewing() == null
+                && UIElement.isCtrlDown()
+                && sceneEditor.scene.isHover()
+                && !simulation.isGrabbing();
         if (hand) {
             Ray ray = sceneEditor.getMouseRay().orElse(null);
             if (ray != null) {
@@ -979,16 +1112,21 @@ public class PhysicsPreviewPanel extends UIElement {
                 PhysicsBodyDrawer.Hit hit = handPin == null ? handHit(ray, direction) : null;
                 handTarget = hit == null ? null : hit.shape().bone();
             }
-        } else if (sceneEditor.scene.isHover() && !sceneEditor.getTransformGizmo().isDragging() && !sizeHandles.isDragging()
+        } else if (sceneEditor.scene.isHover()
+                && !sceneEditor.getTransformGizmo().isDragging()
+                && !sizeHandles.isDragging()
                 && !limitHandles.isDragging()) {
             Ray ray = sceneEditor.getMouseRay().orElse(null);
             if (ray != null) {
                 hoveredHandle = sizeHandles.hit(ray.startPos(), direction(ray));
                 hoveredLimit = hoveredHandle != null ? null : limitHandles.hit(ray.startPos(), direction(ray));
                 boolean onHandle = hoveredHandle != null || hoveredLimit != null;
-                hoveredJoint = onHandle ? null : constraintDrawer.pick(this::boneWorld, ray.startPos(), direction(ray),
-                        hiddenNow, path, this::jointReach);
-                hovered = onHandle || hoveredJoint != null ? null
+                hoveredJoint = onHandle
+                        ? null
+                        : constraintDrawer.pick(
+                                this::boneWorld, ray.startPos(), direction(ray), hiddenNow, path, this::jointReach);
+                hovered = onHandle || hoveredJoint != null
+                        ? null
                         : drawer.pick(this::boneWorld, ray.startPos(), direction(ray), hiddenNow);
             }
         }
@@ -1043,7 +1181,8 @@ public class PhysicsPreviewPanel extends UIElement {
             }
             boolean hot = each.equals(hoveredLimit) || each.equals(limitHandles.dragging());
             int rgb = each.kind() == LimitHandles.Kind.SWING1 || each.kind() == LimitHandles.Kind.SWING2
-                    ? PhysicsConstraintDrawer.SWING : PhysicsConstraintDrawer.TWIST;
+                    ? PhysicsConstraintDrawer.SWING
+                    : PhysicsConstraintDrawer.TWIST;
             diamond(lines, at, limitHandles.size(at) * (hot ? 1.3f : 1f), 0xFF000000 | (hot ? 0xFFFFFF : rgb));
         }
     }
@@ -1095,7 +1234,9 @@ public class PhysicsPreviewPanel extends UIElement {
      */
     private void drawSimulation(MultiBufferSource buffers, Vector3f eye) {
         AnimationBlueprintComponent driver = driver();
-        PhysicsAssetInstance running = driver == null || simulation.reviewing() != null ? null : driver.physics().instance();
+        PhysicsAssetInstance running = driver == null || simulation.reviewing() != null
+                ? null
+                : driver.physics().instance();
         if (running == null || !simulation.isRunning()) {
             return;
         }
@@ -1145,10 +1286,15 @@ public class PhysicsPreviewPanel extends UIElement {
                 ModelPose target = new ModelPose(skeleton.jointCount());
                 target.computeFrom(skeleton, local);
                 Matrix4f rootWorld = new Matrix4f(poseRoot.transform().localToWorld());
-                drawer.drawGhost(buffers, bone -> {
-                    int joint = skeleton.indexOf(bone);
-                    return joint < 0 ? null : new Matrix4f(rootWorld).mul(target.matrix(joint));
-                }, eye, hiddenNow, GHOST);
+                drawer.drawGhost(
+                        buffers,
+                        bone -> {
+                            int joint = skeleton.indexOf(bone);
+                            return joint < 0 ? null : new Matrix4f(rootWorld).mul(target.matrix(joint));
+                        },
+                        eye,
+                        hiddenNow,
+                        GHOST);
             }
         }
     }
@@ -1175,8 +1321,10 @@ public class PhysicsPreviewPanel extends UIElement {
         Vector3f along = new Vector3f(to).sub(from);
         float length = along.length();
         along.normalize();
-        Vector3f side = new Vector3f(along).cross(Math.abs(along.y) < 0.9f ? new Vector3f(0, 1, 0) : new Vector3f(1, 0, 0))
-                .normalize().mul(length * 0.08f);
+        Vector3f side = new Vector3f(along)
+                .cross(Math.abs(along.y) < 0.9f ? new Vector3f(0, 1, 0) : new Vector3f(1, 0, 0))
+                .normalize()
+                .mul(length * 0.08f);
         Vector3f back = new Vector3f(to).sub(new Vector3f(along).mul(length * 0.2f));
         line(out, to, new Vector3f(back).add(side), color);
         line(out, to, new Vector3f(back).sub(side), color);
@@ -1206,9 +1354,16 @@ public class PhysicsPreviewPanel extends UIElement {
     }
 
     private static void diamond(VertexConsumer out, Vector3f c, float r, int color) {
-        Vector3f[] tips = {new Vector3f(r, 0, 0), new Vector3f(-r, 0, 0), new Vector3f(0, r, 0), new Vector3f(0, -r, 0),
-                new Vector3f(0, 0, r), new Vector3f(0, 0, -r)};
-        int[][] edges = {{0, 2}, {0, 3}, {0, 4}, {0, 5}, {1, 2}, {1, 3}, {1, 4}, {1, 5}, {2, 4}, {4, 3}, {3, 5}, {5, 2}};
+        Vector3f[] tips = {
+            new Vector3f(r, 0, 0),
+            new Vector3f(-r, 0, 0),
+            new Vector3f(0, r, 0),
+            new Vector3f(0, -r, 0),
+            new Vector3f(0, 0, r),
+            new Vector3f(0, 0, -r)
+        };
+        int[][] edges = {{0, 2}, {0, 3}, {0, 4}, {0, 5}, {1, 2}, {1, 3}, {1, 4}, {1, 5}, {2, 4}, {4, 3}, {3, 5}, {5, 2}
+        };
         for (int[] edge : edges) {
             Vector3f a = new Vector3f(c).add(tips[edge[0]]), b = new Vector3f(c).add(tips[edge[1]]);
             Vector3f n = new Vector3f(b).sub(a).normalize();
@@ -1230,7 +1385,8 @@ public class PhysicsPreviewPanel extends UIElement {
     /** What a click at the ray would pick: a joint's marker first — it is drawn over the bodies — then the shape under it. */
     @Nullable
     private PhysicsSelection pickAt(Ray ray) {
-        String joint = constraintDrawer.pick(this::boneWorld, ray.startPos(), direction(ray), hiddenNow, path, this::jointReach);
+        String joint = constraintDrawer.pick(
+                this::boneWorld, ray.startPos(), direction(ray), hiddenNow, path, this::jointReach);
         if (joint != null) {
             return new PhysicsSelection.Constraint(joint);
         }
@@ -1274,25 +1430,27 @@ public class PhysicsPreviewPanel extends UIElement {
         if (skeleton == null || state.selection().isEmpty()) {
             return null;
         }
-        // a picked bone brings what is above and below it; a joint's parent body, which may be on another branch (Ctrl+Y
+        // a picked bone brings what is above and below it; a joint's parent body, which may be on another branch
+        // (Ctrl+Y
         // joins any two), only what is above it
         boolean[] picked = new boolean[skeleton.jointCount()];
         boolean[] above = new boolean[skeleton.jointCount()];
         boolean any = false;
         for (PhysicsSelection item : state.selection()) {
-            String bone = switch (item) {
-                case PhysicsSelection.Bone b -> b.bone();
-                case PhysicsSelection.Body b -> b.bone();
-                case PhysicsSelection.Shape s -> s.bone();
-                case PhysicsSelection.Constraint c -> {
-                    PhysicsConstraint constraint = state.asset().constraint(c.name());
-                    int parent = constraint == null ? -1 : skeleton.indexOf(constraint.parentBone);
-                    if (parent >= 0) {
-                        above[parent] = true;
-                    }
-                    yield constraint == null ? null : constraint.childBone;
-                }
-            };
+            String bone =
+                    switch (item) {
+                        case PhysicsSelection.Bone b -> b.bone();
+                        case PhysicsSelection.Body b -> b.bone();
+                        case PhysicsSelection.Shape s -> s.bone();
+                        case PhysicsSelection.Constraint c -> {
+                            PhysicsConstraint constraint = state.asset().constraint(c.name());
+                            int parent = constraint == null ? -1 : skeleton.indexOf(constraint.parentBone);
+                            if (parent >= 0) {
+                                above[parent] = true;
+                            }
+                            yield constraint == null ? null : constraint.childBone;
+                        }
+                    };
             int joint = bone == null ? -1 : skeleton.indexOf(bone);
             if (joint >= 0) {
                 picked[joint] = true;
@@ -1361,8 +1519,10 @@ public class PhysicsPreviewPanel extends UIElement {
         public void onMouseRelease(Ray mouseRay) {
             Vector3f pressed = pressedOnNothing;
             pressedOnNothing = null;
-            if (pressed != null && direction(mouseRay).normalize().dot(pressed) > 0.99999f
-                    && !UIElement.isCtrlDown() && !UIElement.isShiftDown()) {
+            if (pressed != null
+                    && direction(mouseRay).normalize().dot(pressed) > 0.99999f
+                    && !UIElement.isCtrlDown()
+                    && !UIElement.isShiftDown()) {
                 state.clearSelection();
             }
         }

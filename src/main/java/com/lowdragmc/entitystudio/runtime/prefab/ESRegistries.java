@@ -33,8 +33,7 @@ public final class ESRegistries {
      */
     private static volatile boolean platformUnavailable;
 
-    private ESRegistries() {
-    }
+    private ESRegistries() {}
 
     public static RegistryAccess lookup() {
         if (!platformUnavailable) {

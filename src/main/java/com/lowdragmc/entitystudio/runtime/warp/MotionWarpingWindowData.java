@@ -16,6 +16,5 @@ import com.lowdragmc.entitystudio.core.script.ScriptStruct;
  */
 @ScriptStruct
 @ScriptClass(threadSafe = true)
-public record MotionWarpingWindowData(@ScriptProperty float startTime, @ScriptProperty float endTime,
-                                      @ScriptProperty String warpTargetName) {
-}
+public record MotionWarpingWindowData(
+        @ScriptProperty float startTime, @ScriptProperty float endTime, @ScriptProperty String warpTargetName) {}

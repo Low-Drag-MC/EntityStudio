@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.runtime.simulation;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.nbt.ByteTag;
 import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.NumericTag;
@@ -11,9 +13,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.level.GameRules;
-
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * What the whole server shares and a simulation may change — the difficulty, the game's speed, game rules (doc 63
@@ -69,8 +68,7 @@ public final class ServerWideValues {
         registerGameRule(GameRules.RULE_WEATHER_CYCLE);
     }
 
-    private ServerWideValues() {
-    }
+    private ServerWideValues() {}
 
     public static void register(String key, Value value) {
         VALUES.put(key, value);

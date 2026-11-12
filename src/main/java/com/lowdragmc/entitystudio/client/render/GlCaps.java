@@ -35,8 +35,7 @@ public final class GlCaps {
     private static boolean shaderStorageBuffers;
     private static String description = "(not yet asked)";
 
-    private GlCaps() {
-    }
+    private GlCaps() {}
 
     /** Whether a compute shader can be dispatched. Needed by the deformation pipeline and nothing else. */
     public static boolean computeShaders() {
@@ -93,8 +92,8 @@ public final class GlCaps {
         // is not written as UTF-8 on every platform. The first version used an em dash and came
         // back as a replacement character.
         description = GL11.glGetString(GL11.GL_VERSION) + " on " + GL11.glGetString(GL11.GL_RENDERER);
-        EntityStudio.LOGGER.info("[studio] GL context: {} | compute={} ssbo={}",
-                description, computeShaders, shaderStorageBuffers);
+        EntityStudio.LOGGER.info(
+                "[studio] GL context: {} | compute={} ssbo={}", description, computeShaders, shaderStorageBuffers);
         if (!computeShaders) {
             // Loud, because the symptom is not an error but a number: characters still draw, they
             // just cost what they cost before.

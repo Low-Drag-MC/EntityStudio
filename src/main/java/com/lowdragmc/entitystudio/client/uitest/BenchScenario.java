@@ -34,7 +34,10 @@ import net.minecraft.world.phys.Vec3;
  * and a sweep is run to find out what broke, not to produce numbers nobody reads. Run it when the
  * numbers are the question: {@code gradlew runClient -PldTest=es_bench}.
  */
-@LDLRegisterClient(name = "es_bench", group = "entitystudio_tools", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_bench",
+        group = "entitystudio_tools",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class BenchScenario implements UIScenario {
 
@@ -71,11 +74,13 @@ public class BenchScenario implements UIScenario {
     private static final String CAMERA_HOME = "es.bench_camera_home";
     /** The frame cap and vsync setting this scenario took off, to put back. */
     private static final String FPS_LIMIT = "es.bench_fps_limit";
+
     private static final String VSYNC = "es.bench_vsync";
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "bench", "perf", "tool").guiScale(2)
+        options.tags("entitystudio", "bench", "perf", "tool")
+                .guiScale(2)
                 // three configurations per tier, twice each, plus a pool-size sweep at the top tier
                 // — which is the only way to get a before and an after off one machine on one day
                 .scenarioTimeoutMs(1_800_000)
@@ -88,10 +93,14 @@ public class BenchScenario implements UIScenario {
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
-        s.settleMs(1200).step("author the locomotion blueprint", ctx ->
-                        ctx.put(EsFixtures.LOCOMOTION_ABP, EsFixtures.createWalkRunBlueprint()))
-                .settleMs(1200).step("author the subject prefab", ctx ->
-                        ctx.put(EsFixtures.SUBJECT_PREFAB, EsFixtures.createSubjectPrefab()))
+        s.settleMs(1200)
+                .step(
+                        "author the locomotion blueprint",
+                        ctx -> ctx.put(EsFixtures.LOCOMOTION_ABP, EsFixtures.createWalkRunBlueprint()))
+                .settleMs(1200)
+                .step(
+                        "author the subject prefab",
+                        ctx -> ctx.put(EsFixtures.SUBJECT_PREFAB, EsFixtures.createSubjectPrefab()))
                 .step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         // What one subject is made of, so the per-entity numbers below mean something. Asked of the
@@ -99,8 +108,7 @@ public class BenchScenario implements UIScenario {
         // tree's owner, and a tree instantiated here for measurement is not on an entity, so
         // it has none and every mesh() came back null. This line reported "0 submeshes, 0 vertices"
         // for every run since contexts arrived — a benchmark whose subject is nothing.
-        s.step("report what one subject costs to draw",
-                ctx -> reportSubject(ctx, ctx.get(EsFixtures.SUBJECT_PREFAB)));
+        s.step("report what one subject costs to draw", ctx -> reportSubject(ctx, ctx.get(EsFixtures.SUBJECT_PREFAB)));
 
         // ⚠️⚠️⚠️ TAKE THE FRAME CAP OFF FIRST, or most of this measures the cap. Minecraft ships at
         // 120 fps with vsync on, and at that ceiling the first run of the render sweep reported
@@ -111,20 +119,18 @@ public class BenchScenario implements UIScenario {
             var options = ctx.mc().options;
             ctx.put(FPS_LIMIT, options.framerateLimit().get());
             ctx.put(VSYNC, options.enableVsync().get());
-            options.framerateLimit().set(260);   // 260 is vanilla's "unlimited"
+            options.framerateLimit().set(260); // 260 is vanilla's "unlimited"
             options.enableVsync().set(false);
-            ctx.log("frame cap: " + ctx.get(FPS_LIMIT) + " fps, vsync " + ctx.get(VSYNC)
-                    + " -> unlimited, vsync off");
+            ctx.log("frame cap: " + ctx.get(FPS_LIMIT) + " fps, vsync " + ctx.get(VSYNC) + " -> unlimited, vsync off");
         });
 
         // Spectator and airborne, exactly as the world scenario: the grid is spawned relative to the
         // caller, and a camera standing in it measures a different scene than one looking at it.
-        s.setGameMode(GameType.SPECTATOR)
-                .server("lift the camera off the ground", sc -> {
-                    var player = sc.player();
-                    sc.put(CAMERA_HOME, player.position());
-                    player.connection.teleport(player.getX(), player.getY() + 30, player.getZ(), 0f, 0f);
-                });
+        s.setGameMode(GameType.SPECTATOR).server("lift the camera off the ground", sc -> {
+            var player = sc.player();
+            sc.put(CAMERA_HOME, player.position());
+            player.connection.teleport(player.getX(), player.getY() + 30, player.getZ(), 0f, 0f);
+        });
 
         for (int count : TIERS) {
             benchTier(s, count);
@@ -146,10 +152,10 @@ public class BenchScenario implements UIScenario {
 
         // and the other end of the question: a few large characters rather than many small ones
         for (String model : DETAIL_MODELS) {
-            s.step("author the " + model + " prefab", ctx -> ctx.put(detailKey(model),
-                    EsFixtures.createDetailSubjectPrefab(model, "Detail" + model)));
-            s.step("report what one " + model + " costs to draw",
-                    ctx -> reportSubject(ctx, ctx.get(detailKey(model))));
+            s.step(
+                    "author the " + model + " prefab",
+                    ctx -> ctx.put(detailKey(model), EsFixtures.createDetailSubjectPrefab(model, "Detail" + model)));
+            s.step("report what one " + model + " costs to draw", ctx -> reportSubject(ctx, ctx.get(detailKey(model))));
             for (int count : DETAIL_TIERS) {
                 detailTier(s, model, count);
             }
@@ -160,11 +166,16 @@ public class BenchScenario implements UIScenario {
             return sample != null && sample.frames() > 0;
         });
 
-        s.teardownServer("clear the bench", sc -> sc.server().getCommands().performPrefixedCommand(
-                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                        "es clear"))
-                .teardownServer("put the player back in creative",
-                        sc -> sc.player().setGameMode(GameType.CREATIVE))
+        s.teardownServer("clear the bench", sc -> sc.server()
+                        .getCommands()
+                        .performPrefixedCommand(
+                                sc.player()
+                                        .createCommandSourceStack()
+                                        .withPermission(4)
+                                        .withSuppressedOutput(),
+                                "es clear"))
+                .teardownServer(
+                        "put the player back in creative", sc -> sc.player().setGameMode(GameType.CREATIVE))
                 // ⚠️ And back where they were standing. This scenario lifts the camera thirty
                 // blocks and nothing put it down, so every scenario after it in a full run began
                 // with its player in the air — and the ones that spawn their subject relative to the
@@ -202,8 +213,12 @@ public class BenchScenario implements UIScenario {
      * code, and this project has a scar from exactly that (a distance assertion that went red three
      * times for being run on a busy computer).
      */
-    private record Mode(String name, boolean updateRate, boolean parallel, int workers,
-                        @org.jetbrains.annotations.Nullable Boolean deform) {
+    private record Mode(
+            String name,
+            boolean updateRate,
+            boolean parallel,
+            int workers,
+            @org.jetbrains.annotations.Nullable Boolean deform) {
         Mode(String name, boolean updateRate, boolean parallel) {
             this(name, updateRate, parallel, 0, null);
         }
@@ -230,16 +245,14 @@ public class BenchScenario implements UIScenario {
      * {@code ForkJoinPool} that turned out to run eight slices on one thread.
      */
     private static final Mode[] WORKER_SWEEP = {
-            new Mode("workers=2", true, true, 2),
-            new Mode("workers=4", true, true, 4),
-            new Mode("workers=8", true, true, 8),
-            new Mode("workers=16", true, true, 16),
+        new Mode("workers=2", true, true, 2),
+        new Mode("workers=4", true, true, 4),
+        new Mode("workers=8", true, true, 8),
+        new Mode("workers=16", true, true, 16),
     };
 
     private static final Mode[] MODES = {
-            new Mode("baseline", false, false),
-            new Mode("uro", true, false),
-            new Mode("uro+parallel", true, true),
+        new Mode("baseline", false, false), new Mode("uro", true, false), new Mode("uro+parallel", true, true),
     };
 
     /**
@@ -262,8 +275,8 @@ public class BenchScenario implements UIScenario {
      * would be the shape of the answer mistaken for the answer.
      */
     private static final Mode[] RENDER_SWEEP = {
-            new Mode("render=vertex-skinned", true, true, 0, Boolean.FALSE),
-            new Mode("render=compute", true, true, 0, Boolean.TRUE),
+        new Mode("render=vertex-skinned", true, true, 0, Boolean.FALSE),
+        new Mode("render=compute", true, true, 0, Boolean.TRUE),
     };
 
     /** Where a detail model's prefab id is stashed — one key per model. */
@@ -329,9 +342,13 @@ public class BenchScenario implements UIScenario {
                     sc.player().connection.teleport(home.x, home.y + 2, home.z, 0f, 0f);
                 }
             });
-            g.server("spawn " + count + " " + model, sc -> sc.server().getCommands()
-                    .performPrefixedCommand(sc.player().createCommandSourceStack()
-                                    .withPermission(4).withSuppressedOutput(),
+            g.server("spawn " + count + " " + model, sc -> sc.server()
+                    .getCommands()
+                    .performPrefixedCommand(
+                            sc.player()
+                                    .createCommandSourceStack()
+                                    .withPermission(4)
+                                    .withSuppressedOutput(),
                             "es bench " + sc.get(detailKey(model)) + " \"\" " + count));
             // ⚠️⚠️ Then back far enough that the WHOLE grid is in front of the camera. The grid sits
             // four blocks ahead and up to six to either side, so a camera left at the spawn mark has
@@ -344,8 +361,7 @@ public class BenchScenario implements UIScenario {
                     sc.player().connection.teleport(home.x, home.y + 2, home.z - 10, 0f, 0f);
                 }
             });
-            g.settleMs(4000).step("warm up", ctx -> {
-            });
+            g.settleMs(4000).step("warm up", ctx -> {});
             // twice, and the second is the one to read — see benchTier
             for (int pass = 1; pass <= 2; pass++) {
                 for (Mode mode : RENDER_SWEEP) {
@@ -365,8 +381,8 @@ public class BenchScenario implements UIScenario {
             g.waitUntil(model + " was actually animating", ctx -> {
                 int deformed = DeformScheduler.dispatchedLastFrame();
                 if (deformed > 0) {
-                    ctx.log("    " + deformed + " deformed on this frame, "
-                            + DeformScheduler.skippedLastFrame() + " skipped as unmoved");
+                    ctx.log("    " + deformed + " deformed on this frame, " + DeformScheduler.skippedLastFrame()
+                            + " skipped as unmoved");
                 }
                 return deformed > 0;
             });
@@ -378,16 +394,20 @@ public class BenchScenario implements UIScenario {
     private static void benchTier(ScenarioBuilder s, int count) {
         s.group("N = " + count, g -> {
             EsUiTest.esCommand(g, "clear");
-            g.server("spawn " + count, sc -> sc.server().getCommands().performPrefixedCommand(
-                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                    "es bench " + sc.get(EsFixtures.SUBJECT_PREFAB) + " \""
-                            + sc.<String>get(EsFixtures.LOCOMOTION_ABP) + "\" " + count));
+            g.server("spawn " + count, sc -> sc.server()
+                    .getCommands()
+                    .performPrefixedCommand(
+                            sc.player()
+                                    .createCommandSourceStack()
+                                    .withPermission(4)
+                                    .withSuppressedOutput(),
+                            "es bench " + sc.get(EsFixtures.SUBJECT_PREFAB) + " \""
+                                    + sc.<String>get(EsFixtures.LOCOMOTION_ABP) + "\" " + count));
             // ⚠️ Long, and it has to be. Trees are built on the entity tick, so at two thousand
             // subjects the spawn is still resolving blueprints seconds later — and that cost lands
             // in whichever window is open. A 3.7 s warm-up reported the server tick at 280 ms
             // against 2.4 ms one tier down, which is a benchmark measuring its own setup.
-            g.settleMs(6000).step("warm up", ctx -> {
-            });
+            g.settleMs(6000).step("warm up", ctx -> {});
             // ⚠️ TWICE, and the second pass is the one to read. Modes run in sequence, and a
             // sequence measured once flatters whichever ran last: the frames counted in equal
             // windows climbed 69 → 96 → 109 → 122 across one tier's modes, which is the JIT warming
@@ -422,8 +442,7 @@ public class BenchScenario implements UIScenario {
         // turning update rates on are all forced full ones (nothing had been drawn at the new
         // setting), and counting those would report the baseline twice
         g.step("configure " + mode.name() + " #" + pass, ctx -> mode.apply());
-        g.settleMs(1200).step("start the profiler (" + mode.name() + " #" + pass + ")",
-                ctx -> StudioProfiler.start());
+        g.settleMs(1200).step("start the profiler (" + mode.name() + " #" + pass + ")", ctx -> StudioProfiler.start());
         g.settleMs(3000).step("read the window (" + mode.name() + " #" + pass + ")", ctx -> {
             StudioProfiler.Sample sample = ctx.put(LAST_SAMPLE, StudioProfiler.sampleAndReset());
             // ⚠️ BOTH sides of the tick clock, and the server's is the one that matters most:
@@ -467,5 +486,4 @@ public class BenchScenario implements UIScenario {
             ctx.attach("sample:" + mode.name() + "#" + pass, String.valueOf(sample));
         });
     }
-
 }

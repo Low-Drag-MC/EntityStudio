@@ -28,6 +28,7 @@ public class MontageSkeletonPanel extends UIElement {
     private final Label header = new Label();
     private final Label empty = new Label();
     private final ScrollerView scroller = new ScrollerView();
+
     @Nullable
     private Skeleton counted;
 
@@ -38,7 +39,9 @@ public class MontageSkeletonPanel extends UIElement {
 
         empty.setValue(Component.translatable("es.montage.skeleton.none"));
         empty.textStyle(style -> style.textColor(SkeletonTreePanel.TEXT_DIM)
-                .textWrap(TextWrap.WRAP).adaptiveWidth(false).adaptiveHeight(true));
+                .textWrap(TextWrap.WRAP)
+                .adaptiveWidth(false)
+                .adaptiveHeight(true));
         empty.layout(l -> l.widthPercent(100).paddingAll(4));
         addChild(empty);
 
@@ -62,7 +65,9 @@ public class MontageSkeletonPanel extends UIElement {
         Label hint = new Label();
         hint.setValue(Component.translatable("es.montage.skeleton.drag_hint"));
         hint.textStyle(style -> style.textColor(SkeletonTreePanel.TEXT_DIM)
-                .textWrap(TextWrap.WRAP).adaptiveWidth(false).adaptiveHeight(true));
+                .textWrap(TextWrap.WRAP)
+                .adaptiveWidth(false)
+                .adaptiveHeight(true));
         hint.layout(l -> l.widthPercent(100).paddingHorizontal(2).paddingVertical(1));
 
         UIElement body = new UIElement();

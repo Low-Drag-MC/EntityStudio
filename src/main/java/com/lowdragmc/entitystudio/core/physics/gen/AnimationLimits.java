@@ -14,11 +14,10 @@ import com.lowdragmc.entitystudio.core.physics.SwingShape;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.joml.Quaternionf;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
+import org.joml.Quaternionf;
 
 /**
  * Joint limits read off animations (doc 56 §17.5, Houdini's): each constraint's twist and swings as far as the clips take
@@ -33,11 +32,11 @@ public final class AnimationLimits {
     public float sampleRate = 30;
 
     /** What the clips showed: constraints given limits, and frames read. */
-    public record Result(int constraints, int frames) {
-    }
+    public record Result(int constraints, int frames) {}
 
     /** UE's widest: just short of the twist's and the swing's undefined half turns (MineBox3D's joint, the same) */
     private static final float MAX_TWIST = 178;
+
     private static final float MAX_SWING = 174;
     private static final float MIN_LIMIT = (float) Math.toDegrees(0.01);
 
@@ -71,8 +70,12 @@ public final class AnimationLimits {
                 clip.sample(Math.min(time, clip.duration() * 0.9999f), binding, pose, cursors);
                 model.computeFrom(skeleton, pose);
                 for (Reach reach : reaches) {
-                    model.matrix(reach.child).getUnnormalizedRotation(childFrame).mul(reach.constraint.childRotation);
-                    model.matrix(reach.parent).getUnnormalizedRotation(parentFrame).mul(reach.constraint.parentRotation);
+                    model.matrix(reach.child)
+                            .getUnnormalizedRotation(childFrame)
+                            .mul(reach.constraint.childRotation);
+                    model.matrix(reach.parent)
+                            .getUnnormalizedRotation(parentFrame)
+                            .mul(reach.constraint.parentRotation);
                     reach.add(angles.set(parentFrame, childFrame));
                 }
                 frames++;
@@ -131,7 +134,7 @@ public final class AnimationLimits {
             upperTwist = Math.max(upperTwist, twist);
             swing1 = Math.max(swing1, Math.abs(s1));
             swing2 = Math.max(swing2, Math.abs(s2));
-            swings.add(new float[]{s1, s2});
+            swings.add(new float[] {s1, s2});
         }
 
         void write(float margin) {
@@ -141,11 +144,13 @@ public final class AnimationLimits {
                 profile.lowerTwistLimit = Math.max(-MAX_TWIST, lowerTwist - margin);
                 profile.upperTwistLimit = Math.min(MAX_TWIST, upperTwist + margin);
             }
-            // no narrower than the joint's smallest limit (0.01 rad, UE's), which a margin of nothing on an unmoved axis would be
+            // no narrower than the joint's smallest limit (0.01 rad, UE's), which a margin of nothing on an unmoved
+            // axis would be
             float limit1 = Math.max(swing1 + margin, MIN_LIMIT);
             float limit2 = Math.max(swing2 + margin, MIN_LIMIT);
             if (profile.swingShape == SwingShape.ELLIPSE) {
-                // the ellipse through the farthest swing each way may still cut a diagonal one off: grow it to take them all
+                // the ellipse through the farthest swing each way may still cut a diagonal one off: grow it to take
+                // them all
                 float grow = 1;
                 for (float[] s : swings) {
                     float r = (float) Math.sqrt(sq(s[0] / limit1) + sq(s[1] / limit2));

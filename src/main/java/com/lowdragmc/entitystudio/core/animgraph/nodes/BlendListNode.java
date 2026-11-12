@@ -10,7 +10,6 @@ import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.montage.AlphaBlend;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-
 import java.util.function.Consumer;
 
 /**
@@ -46,6 +45,7 @@ public abstract class BlendListNode extends AnimNode {
     protected final AnimNode[] poses;
     /** One per pose: how long the fade into that pose takes. Pins, as Unreal shows them by default. */
     private final ValuePin[] blendTimes;
+
     private final AlphaBlendOption blendType;
     private final RichCurve customBlendCurve;
     private final BlendListChildUpdateMode childUpdateMode;
@@ -56,15 +56,19 @@ public abstract class BlendListNode extends AnimNode {
      * @param profileWhenPicked one per pose: the binding's blend profile slot the fade into that pose uses, or −1 for
      *                          a whole-skeleton fade
      */
-    protected BlendListNode(AnimNode[] poses, ValuePin[] blendTimes, BlendListSettings settings,
-                            int[] profileWhenPicked, int stateSlot) {
+    protected BlendListNode(
+            AnimNode[] poses,
+            ValuePin[] blendTimes,
+            BlendListSettings settings,
+            int[] profileWhenPicked,
+            int stateSlot) {
         super(stateSlot);
         if (poses.length == 0) {
             throw new IllegalArgumentException(getClass().getSimpleName() + " needs at least one pose");
         }
         if (blendTimes.length != poses.length || profileWhenPicked.length != poses.length) {
-            throw new IllegalArgumentException("one blend time and one profile per pose: " + blendTimes.length
-                    + " and " + profileWhenPicked.length + " for " + poses.length);
+            throw new IllegalArgumentException("one blend time and one profile per pose: " + blendTimes.length + " and "
+                    + profileWhenPicked.length + " for " + poses.length);
         }
         this.poses = poses.clone();
         this.blendTimes = blendTimes.clone();
@@ -89,11 +93,13 @@ public abstract class BlendListNode extends AnimNode {
         final float[] weights;
         /** Each blend's linear alpha when it was last pointed somewhere new — Unreal's {@code StartAlpha}. */
         final float[] startAlphas;
+
         int lastActive = -1;
         /** The profile slot the fade under way uses, or −1 — Unreal's {@code CurrentBlendProfile}. */
         int profile = -1;
         /** Per pose per joint, when any pick has a blend profile; null when none does. */
         float[][] boneWeights;
+
         float[] accumulated;
         float[] fractions;
 
@@ -236,8 +242,8 @@ public abstract class BlendListNode extends AnimNode {
             boolean inverse = mode == BlendProfileMode.WEIGHT_FACTOR && child != i;
             float[] perBone = s.boneWeights[i];
             for (int joint = 0; joint < perBone.length; joint++) {
-                perBone[joint] = BlendProfileWeights.calculateBoneWeight(factors[joint], mode, s.blends[i],
-                        s.startAlphas[i], s.weights[i], inverse);
+                perBone[joint] = BlendProfileWeights.calculateBoneWeight(
+                        factors[joint], mode, s.blends[i], s.startAlphas[i], s.weights[i], inverse);
                 sums[joint] += perBone[joint];
             }
         }

@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * {@link MontageFilter}: which of the four shapes an authored value is.
@@ -23,7 +23,9 @@ class MontageFilterTest {
         assertEquals(MontageFilter.Kind.MONTAGE, MontageFilter.kindOf("builtin(attack)"));
         assertEquals(MontageFilter.Kind.MONTAGE, MontageFilter.kindOf("pack(entitystudio:attack)"));
         assertEquals(MontageFilter.Kind.NAME, MontageFilter.kindOf("Attack"));
-        assertEquals(MontageFilter.Kind.NAME, MontageFilter.kindOf("attack (2)"),
+        assertEquals(
+                MontageFilter.Kind.NAME,
+                MontageFilter.kindOf("attack (2)"),
                 "a name with a bracket in the middle is still a name");
         assertEquals(MontageFilter.Kind.TAG, MontageFilter.kindOf("#attack"));
         assertEquals(MontageFilter.Kind.ANY, MontageFilter.kindOf(""));
@@ -50,16 +52,23 @@ class MontageFilterTest {
     }
 
     private static com.lowdragmc.entitystudio.core.montage.Montage tagged(String name, String tag) {
-        return new com.lowdragmc.entitystudio.core.montage.Montage(name,
+        return new com.lowdragmc.entitystudio.core.montage.Montage(
+                name,
                 com.lowdragmc.entitystudio.core.montage.Montage.DEFAULT_GROUP,
                 java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSlotTrack(
                         com.lowdragmc.entitystudio.core.montage.MontageSlotTrack.DEFAULT_SLOT,
-                        java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSegment("swing", 0f, 1f)))),
+                        java.util.List.of(
+                                new com.lowdragmc.entitystudio.core.montage.MontageSegment("swing", 0f, 1f)))),
                 com.lowdragmc.entitystudio.core.montage.Montage.defaultSections(),
                 com.lowdragmc.entitystudio.core.montage.MontageBlend.DEFAULT,
-                com.lowdragmc.entitystudio.core.montage.MontageBlend.DEFAULT, -1f, true, "", 0,
+                com.lowdragmc.entitystudio.core.montage.MontageBlend.DEFAULT,
+                -1f,
+                true,
+                "",
+                0,
                 new com.lowdragmc.entitystudio.core.notify.NotifyEvent[0],
                 new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0],
-                new com.lowdragmc.entitystudio.core.clip.ClipCurve[0], java.util.List.of(tag));
+                new com.lowdragmc.entitystudio.core.clip.ClipCurve[0],
+                java.util.List.of(tag));
     }
 }

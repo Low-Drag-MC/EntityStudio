@@ -13,11 +13,10 @@ import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import net.minecraft.nbt.CompoundTag;
-import org.joml.Vector2f;
-
 import java.util.List;
 import java.util.function.Consumer;
+import net.minecraft.nbt.CompoundTag;
+import org.joml.Vector2f;
 
 /**
  * <b>An {@code es_sense} while an author edits it</b> — Unreal's Details panel on an AI Sense Blueprint: the three
@@ -27,14 +26,15 @@ public class SenseDocument implements IConfigurable {
 
     /** The live graph the canvas is editing. */
     private EsSenseGraph graph = freshGraph();
+
     private AISense.NotifyType notifyType = AISense.NotifyType.ON_EVERY_PERCEPTION;
     private boolean wantsNewPawnNotification;
     private boolean autoRegistersAllPawnsAsSources;
 
-    private Runnable onChanged = () -> { };
+    private Runnable onChanged = () -> {};
 
     public SenseDocument setOnChanged(Runnable onChanged) {
-        this.onChanged = onChanged == null ? () -> { } : onChanged;
+        this.onChanged = onChanged == null ? () -> {} : onChanged;
         return this;
     }
 
@@ -52,8 +52,8 @@ public class SenseDocument implements IConfigurable {
     private static EsSenseGraph freshGraph() {
         EsSenseGraph graph = new EsSenseGraph();
         NodeModel update = GraphAuthoring.addNode(graph.graphModel, EsSenseNodes.OnUpdate.class, new Vector2f(0, 0));
-        NodeModel answer = GraphAuthoring.addNode(graph.graphModel, EsSenseNodes.ReturnNode.class,
-                new Vector2f(320, 0));
+        NodeModel answer =
+                GraphAuthoring.addNode(graph.graphModel, EsSenseNodes.ReturnNode.class, new Vector2f(320, 0));
         GraphAuthoring.wire(graph.graphModel, update, "next", answer, "trigger");
         return graph;
     }
@@ -89,17 +89,29 @@ public class SenseDocument implements IConfigurable {
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
         ConfiguratorGroup perception = new ConfiguratorGroup("es.sense.group.perception", false);
-        perception.addConfigurators(new SelectorConfigurator<>("es.sense.notify_type", () -> notifyType,
-                changed(value -> notifyType = value == null ? AISense.NotifyType.ON_EVERY_PERCEPTION : value),
-                AISense.NotifyType.ON_EVERY_PERCEPTION, true, List.of(AISense.NotifyType.values()),
-                EnumAccessor::getEnumDisplayKey).setTips("es.sense.notify_type.tips"));
-        BooleanConfigurator newPawns = new BooleanConfigurator("es.sense.wants_new_pawn_notification",
-                () -> wantsNewPawnNotification, changed(value -> wantsNewPawnNotification = value), false, true);
+        perception.addConfigurators(new SelectorConfigurator<>(
+                        "es.sense.notify_type",
+                        () -> notifyType,
+                        changed(value -> notifyType = value == null ? AISense.NotifyType.ON_EVERY_PERCEPTION : value),
+                        AISense.NotifyType.ON_EVERY_PERCEPTION,
+                        true,
+                        List.of(AISense.NotifyType.values()),
+                        EnumAccessor::getEnumDisplayKey)
+                .setTips("es.sense.notify_type.tips"));
+        BooleanConfigurator newPawns = new BooleanConfigurator(
+                "es.sense.wants_new_pawn_notification",
+                () -> wantsNewPawnNotification,
+                changed(value -> wantsNewPawnNotification = value),
+                false,
+                true);
         newPawns.setTips("es.sense.wants_new_pawn_notification.tips");
         perception.addConfigurators(newPawns);
-        BooleanConfigurator allPawns = new BooleanConfigurator("es.sense.auto_register_all_pawns",
-                () -> autoRegistersAllPawnsAsSources, changed(value -> autoRegistersAllPawnsAsSources = value),
-                false, true);
+        BooleanConfigurator allPawns = new BooleanConfigurator(
+                "es.sense.auto_register_all_pawns",
+                () -> autoRegistersAllPawnsAsSources,
+                changed(value -> autoRegistersAllPawnsAsSources = value),
+                false,
+                true);
         allPawns.setTips("es.sense.auto_register_all_pawns.tips");
         perception.addConfigurators(allPawns);
         father.addConfigurators(perception);

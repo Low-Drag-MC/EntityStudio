@@ -7,11 +7,10 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TextArea;
 import com.lowdragmc.lowdraglib2.gui.ui.event.CommandEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import java.util.List;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
-
-import java.util.List;
 
 /**
  * <b>The Statistics tab</b> — Unreal's text ({@code StateTreeEditorModeToolkit.cpp:166-179, 589-619}): a line a block,
@@ -25,6 +24,7 @@ final class StateTreeStatisticsPanel extends UIElement {
     /** The compile the text was written for. */
     @Nullable
     private StateTree shown;
+
     private boolean written;
 
     StateTreeStatisticsPanel(StateTreeEditorView host) {
@@ -50,8 +50,11 @@ final class StateTreeStatisticsPanel extends UIElement {
                 List<StateTreeEditorStatistics.Line> lines = StateTreeEditorStatistics.lines(compiled);
                 String[] out = new String[lines.size()];
                 for (int i = 0; i < lines.size(); i++) {
-                    out[i] = Component.translatable("es.state_tree.statistics.line", name(lines.get(i)),
-                            lines.get(i).nodes()).getString();
+                    out[i] = Component.translatable(
+                                    "es.state_tree.statistics.line",
+                                    name(lines.get(i)),
+                                    lines.get(i).nodes())
+                            .getString();
                 }
                 text.setValue(out, false);
             }
@@ -75,8 +78,7 @@ final class StateTreeStatisticsPanel extends UIElement {
     private static final class ReadOnlyText extends TextArea {
 
         @Override
-        protected void onCharTyped(UIEvent event) {
-        }
+        protected void onCharTyped(UIEvent event) {}
 
         @Override
         protected void onKeyDown(UIEvent event) {

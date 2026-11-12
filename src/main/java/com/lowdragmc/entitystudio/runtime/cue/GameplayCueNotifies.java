@@ -11,10 +11,10 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.notify.ConfiguredInstantNotify;
 import com.lowdragmc.entitystudio.runtime.notify.ConfiguredStateNotify;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -26,8 +26,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class GameplayCueNotifies {
 
-    private GameplayCueNotifies() {
-    }
+    private GameplayCueNotifies() {}
 
     /** Class-load trigger for the two types. */
     public static void bootstrap() {
@@ -66,14 +65,16 @@ public final class GameplayCueNotifies {
     public static final class Burst extends ConfiguredInstantNotify {
 
         public static final String ID = "es:gameplay_cue";
-        public static final NotifyType<Burst> TYPE = NotifyTypes.register(
-                NotifyType.builder(ID, NotifyKind.INSTANT, Burst::new).montageOnly().color(0xFF5FD3A0).build());
+        public static final NotifyType<Burst> TYPE =
+                NotifyTypes.register(NotifyType.builder(ID, NotifyKind.INSTANT, Burst::new)
+                        .montageOnly()
+                        .color(0xFF5FD3A0)
+                        .build());
 
         @Configurable(name = "es.notify.gameplay_cue", tips = "es.notify.gameplay_cue.tips")
         private GameplayTag gameplayCue = GameplayTag.NONE;
 
-        public Burst() {
-        }
+        public Burst() {}
 
         public Burst(GameplayTag gameplayCue) {
             this.gameplayCue = gameplayCue == null ? GameplayTag.NONE : gameplayCue;
@@ -110,18 +111,19 @@ public final class GameplayCueNotifies {
     public static final class Looping extends ConfiguredStateNotify<Looping.Held> {
 
         public static final String ID = "es:gameplay_cue_state";
-        public static final NotifyType<Looping> TYPE = NotifyTypes.register(
-                NotifyType.builder(ID, NotifyKind.STATE, Looping::new).montageOnly().color(0xFF5FD3A0).build());
+        public static final NotifyType<Looping> TYPE =
+                NotifyTypes.register(NotifyType.builder(ID, NotifyKind.STATE, Looping::new)
+                        .montageOnly()
+                        .color(0xFF5FD3A0)
+                        .build());
 
         /** What an open window took off again: the body and the tag it put on, and what it was told. */
-        public record Held(ESObject body, GameplayTag tag, GameplayCueParameters parameters) {
-        }
+        public record Held(ESObject body, GameplayTag tag, GameplayCueParameters parameters) {}
 
         @Configurable(name = "es.notify.gameplay_cue", tips = "es.notify.gameplay_cue.tips")
         private GameplayTag gameplayCue = GameplayTag.NONE;
 
-        public Looping() {
-        }
+        public Looping() {}
 
         public Looping(GameplayTag gameplayCue) {
             this.gameplayCue = gameplayCue == null ? GameplayTag.NONE : gameplayCue;

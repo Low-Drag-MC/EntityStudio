@@ -35,9 +35,10 @@ public final class ActiveEffectEvents {
      */
     @ScriptStruct
     @ScriptClass(threadSafe = true)
-    public record StackChange(@ScriptProperty int activeHandle, @ScriptProperty int newStackCount,
-                              @ScriptProperty int previousStackCount) {
-    }
+    public record StackChange(
+            @ScriptProperty int activeHandle,
+            @ScriptProperty int newStackCount,
+            @ScriptProperty int previousStackCount) {}
 
     /**
      * An effect's duration clock moved — Unreal's {@code FOnActiveGameplayEffectTimeChange}, whose start time is the
@@ -47,8 +48,7 @@ public final class ActiveEffectEvents {
      * @param startTick       the game tick its clock now counts from
      * @param durationSeconds how long it now lasts from there
      */
-    public record TimeChange(int activeHandle, long startTick, float durationSeconds) {
-    }
+    public record TimeChange(int activeHandle, long startTick, float durationSeconds) {}
 
     /**
      * An effect went dormant or woke — Unreal's {@code FOnActiveGameplayEffectInhibitionChanged}.
@@ -56,6 +56,5 @@ public final class ActiveEffectEvents {
      * @param activeHandle which effect
      * @param inhibited    whether it is dormant now
      */
-    public record InhibitionChange(int activeHandle, boolean inhibited) {
-    }
+    public record InhibitionChange(int activeHandle, boolean inhibited) {}
 }

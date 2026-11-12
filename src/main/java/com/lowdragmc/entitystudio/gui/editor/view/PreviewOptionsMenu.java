@@ -12,14 +12,13 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Tuple;
 import org.joml.Vector2f;
-
-import java.util.List;
-import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 
 /**
  * <b>The viewport's view options, behind one button</b> — Unreal's Snapping dropdown: a menu of
@@ -40,8 +39,7 @@ import java.util.function.Consumer;
  */
 public final class PreviewOptionsMenu {
 
-    private PreviewOptionsMenu() {
-    }
+    private PreviewOptionsMenu() {}
 
     /**
      * One entry: a label key, whether it is ticked now, and what to do when it is picked.
@@ -50,8 +48,7 @@ public final class PreviewOptionsMenu {
      * stays open across a click, so an entry that showed its state as of opening would tick nothing
      * when picked. It also means an option changed from anywhere else shows the truth.
      */
-    public record Option(String nameKey, BooleanSupplier on, Consumer<Boolean> set) {
-    }
+    public record Option(String nameKey, BooleanSupplier on, Consumer<Boolean> set) {}
 
     /**
      * Several options behind one row, as a submenu.
@@ -61,8 +58,7 @@ public final class PreviewOptionsMenu {
      * rows inside one are not in {@link Menu#getNodeUIs()} of the menu this opens and there is
      * nothing to hang a tooltip on. The sentence that explains a kind belongs to the kind anyway.
      */
-    public record Group(String nameKey, List<Option> options) {
-    }
+    public record Group(String nameKey, List<Option> options) {}
 
     /** The button that opens them. Give it an id so a UI test can press the real thing. */
     public static UIElement button(String id, String nameKey, List<Option> options) {
@@ -109,8 +105,7 @@ public final class PreviewOptionsMenu {
         // opens over the header hides the very switch it is about
         var at = root.worldToLocalLayoutOffset(
                 new Vector2f(button.getPositionX(), button.getPositionY() + button.getSizeHeight()));
-        Menu<Tuple<IGuiTexture, Component>, Runnable> opened =
-                new Menu<>(menu.build(), PreviewOptionsMenu::row);
+        Menu<Tuple<IGuiTexture, Component>, Runnable> opened = new Menu<>(menu.build(), PreviewOptionsMenu::row);
         opened.setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
                 .setOnNodeClicked(TreeBuilder.Menu::handle)
                 // ⚠️ Several ticks in one go, which is what a menu of switches is for — LDLib2's own
@@ -131,14 +126,20 @@ public final class PreviewOptionsMenu {
      */
     private record Tick(Option option) implements IGuiTexture {
         @Override
-        public void draw(GuiGraphics graphics, float mouseX, float mouseY, float x, float y, float width,
-                         float height, float partialTicks) {
-        }
+        public void draw(
+                GuiGraphics graphics,
+                float mouseX,
+                float mouseY,
+                float x,
+                float y,
+                float width,
+                float height,
+                float partialTicks) {}
     }
 
     private static void tick(TreeBuilder.Menu menu, Option option) {
-        menu.leaf(new Tick(option), Component.translatable(option.nameKey()),
-                () -> option.set().accept(!option.on().getAsBoolean()));
+        menu.leaf(new Tick(option), Component.translatable(option.nameKey()), () -> option.set()
+                .accept(!option.on().getAsBoolean()));
     }
 
     /**
@@ -169,19 +170,22 @@ public final class PreviewOptionsMenu {
             }
         });
         Label label = new Label();
-        label.textStyle(style -> style.textAlignVertical(Vertical.CENTER).textWrap(TextWrap.HOVER_ROLL)
+        label.textStyle(style -> style.textAlignVertical(Vertical.CENTER)
+                        .textWrap(TextWrap.HOVER_ROLL)
                         .adaptiveWidth(true))
                 .setText(node.getB())
                 .layout(l -> l.setFlexGrow(1))
                 .setOverflowVisible(false);
-        return new UIElement().layout(l -> {
-            l.height(12);
-            l.widthPercent(100);
-            l.gapAll(2);
-            l.flexDirection(FlexDirection.ROW);
-            l.alignItems(AlignItems.CENTER);
-            l.paddingLeft(2);
-        }).addChildren(toggle, label);
+        return new UIElement()
+                .layout(l -> {
+                    l.height(12);
+                    l.widthPercent(100);
+                    l.gapAll(2);
+                    l.flexDirection(FlexDirection.ROW);
+                    l.alignItems(AlignItems.CENTER);
+                    l.paddingLeft(2);
+                })
+                .addChildren(toggle, label);
     }
 
     /**

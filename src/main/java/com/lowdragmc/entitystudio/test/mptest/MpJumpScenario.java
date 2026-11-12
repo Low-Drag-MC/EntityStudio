@@ -24,7 +24,10 @@ import net.minecraft.world.entity.player.Player;
  * <p>The server's copy is watched through a pre-simulation hook of its own, which the server runs
  * once for every request it simulates — the hook the jump comes from, put to a second use.
  */
-@LDLRegister(name = "es_mp_jump", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_jump",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpJumpScenario implements MPScenario {
 
@@ -35,6 +38,7 @@ public class MpJumpScenario implements MPScenario {
 
     /** The server copy's highest point since {@link #watch} began — kept by the hook below. */
     private double serverPeak = Double.NEGATIVE_INFINITY;
+
     private final MovementComponent.PreSimulationListener tracker =
             (mover, input) -> serverPeak = Math.max(serverPeak, mover.state().locationY());
 
@@ -48,8 +52,7 @@ public class MpJumpScenario implements MPScenario {
     @Override
     public void define(MPScenarioBuilder s) {
         s.server("author the fixture prefabs on the server", sc -> EsMpFixtures.install());
-        s.allClients("author them on each client too", b -> b
-                .step("write", ctx -> EsMpFixtures.install()));
+        s.allClients("author them on each client too", b -> b.step("write", ctx -> EsMpFixtures.install()));
         s.server("stand the driver, the watcher behind", sc -> EsMpStage.stand(sc, 0, -6, 0f));
         s.serverSettle(20);
 
@@ -69,8 +72,8 @@ public class MpJumpScenario implements MPScenario {
         });
     }
 
-    private void jump(MPScenarioBuilder s, String what, ResourceLocation prefab, boolean twice,
-                      double lowest, double highest) {
+    private void jump(
+            MPScenarioBuilder s, String what, ResourceLocation prefab, boolean twice, double lowest, double highest) {
         s.server("give the driver " + prefab.getPath(), sc -> {
             MovementComponent old = EsMpStage.driverMover(sc);
             if (old != null) {
@@ -81,20 +84,25 @@ public class MpJumpScenario implements MPScenario {
             EsMpStage.mount(sc, EsMpFixtures.MOUNT, prefab, "replace");
         });
         s.serverWaitUntil("the server has its mover", sc -> EsMpStage.driverMover(sc) != null);
-        s.client(EsMpStage.DRIVER, "the driver predicts it, standing", b -> b
-                .step("hands off", EsMpClient::release)
+        s.client(EsMpStage.DRIVER, "the driver predicts it, standing", b -> b.step("hands off", EsMpClient::release)
                 .timeoutMs(20_000)
                 .waitUntil("its copy is the one predicting, on its feet", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     Player player = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
-                    return mover != null && mover.role() == MovementRole.AUTONOMOUS
-                            && player != null && player.onGround();
+                    return mover != null
+                            && mover.role() == MovementRole.AUTONOMOUS
+                            && player != null
+                            && player.onGround();
                 })
                 .settleMs(500)
                 .step("note where it stands and its corrections", ctx -> {
                     ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied());
-                    ctx.put(GROUND, EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME).getY());
-                    ctx.put(PEAK, EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME).getY());
+                    ctx.put(
+                            GROUND,
+                            EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME).getY());
+                    ctx.put(
+                            PEAK,
+                            EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME).getY());
                 }));
         s.server("watch the server's copy", sc -> {
             serverPeak = Double.NEGATIVE_INFINITY;
@@ -102,9 +110,7 @@ public class MpJumpScenario implements MPScenario {
         });
 
         s.client(EsMpStage.DRIVER, what, b -> {
-            b.step("press space", EsMpClient::holdJump)
-                    .settleMs(100)
-                    .step("let go", EsMpClient::release);
+            b.step("press space", EsMpClient::holdJump).settleMs(100).step("let go", EsMpClient::release);
             if (twice) {
                 // part way up the first, still rising: the second has somewhere to go from
                 b.settleMs(150)
@@ -133,10 +139,11 @@ public class MpJumpScenario implements MPScenario {
                 return now == before;
             });
         });
-        s.fetch(CLIENT_PEAK, "how high the server's copy went", Double.class,
-                sc -> serverPeak - EsMpStage.Y);
-        s.client(EsMpStage.DRIVER, "the server's copy went as high", b -> b
-                .check("the two ends jumped the same jump", ctx -> {
+        s.fetch(CLIENT_PEAK, "how high the server's copy went", Double.class, sc -> serverPeak - EsMpStage.Y);
+        s.client(
+                EsMpStage.DRIVER,
+                "the server's copy went as high",
+                b -> b.check("the two ends jumped the same jump", ctx -> {
                     double server = ctx.get(CLIENT_PEAK);
                     double client = ctx.<Double>get(PEAK) - ctx.<Double>get(GROUND);
                     ctx.log("the server's copy rose " + server + ", the client's " + client);

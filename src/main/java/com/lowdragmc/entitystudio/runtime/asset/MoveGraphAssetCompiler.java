@@ -8,13 +8,12 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>A movement graph asset, compiled</b> — how {@code ESAssetKinds.COMPILED_MOVE_GRAPH} is derived,
@@ -32,15 +31,16 @@ import java.util.List;
  */
 public final class MoveGraphAssetCompiler {
 
-    private MoveGraphAssetCompiler() {
-    }
+    private MoveGraphAssetCompiler() {}
 
     /** The compiled form of this asset, or null when it does not compile — said, with the reasons. */
     @Nullable
     public static CompiledMoveGraph compile(String ref, CompoundTag asset) {
         if (!(asset.get("ir") instanceof CompoundTag irTag)) {
-            EntityStudio.LOGGER.warn("[es] the movement graph '{}' has no compiled segment — it was "
-                    + "saved by an editor that could not translate it", ref);
+            EntityStudio.LOGGER.warn(
+                    "[es] the movement graph '{}' has no compiled segment — it was "
+                            + "saved by an editor that could not translate it",
+                    ref);
             return null;
         }
         IRGraph ir = AnimGraphIRCodec.read(irTag);
@@ -53,16 +53,14 @@ public final class MoveGraphAssetCompiler {
         for (int i = 0; i < flat.length; i++) {
             flat[i] = defaults.get(i);
         }
-        ParameterTable table = new ParameterTable(names.toArray(new String[0]),
-                types.toArray(new VarType[0]), flat);
+        ParameterTable table = new ParameterTable(names.toArray(new String[0]), types.toArray(new VarType[0]), flat);
 
         CompileReport report = new CompileReport();
         CompiledMoveGraph graph = MoveGraphCompiler.compile(ref, ir, table, stateVariables, report);
         if (graph == null) {
             // ⚠️ Said, and said with the reasons: a move that resolves to nothing is inert, and an
             // inert move is indistinguishable on screen from one that was never queued.
-            EntityStudio.LOGGER.warn("[es] the movement graph '{}' did not compile: {}", ref,
-                    report.errors());
+            EntityStudio.LOGGER.warn("[es] the movement graph '{}' did not compile: {}", ref, report.errors());
         }
         return graph;
     }
@@ -76,8 +74,7 @@ public final class MoveGraphAssetCompiler {
      *
      * @return how many of them are state
      */
-    private static int readVariables(CompoundTag asset, List<String> names, List<VarType> types,
-                                     List<Float> defaults) {
+    private static int readVariables(CompoundTag asset, List<String> names, List<VarType> types, List<Float> defaults) {
         ListTag declared = asset.getList("variables", Tag.TAG_COMPOUND);
         List<CompoundTag> parameters = new ArrayList<>();
         List<CompoundTag> state = new ArrayList<>();
@@ -95,11 +92,10 @@ public final class MoveGraphAssetCompiler {
         return names.size() - before;
     }
 
-    private static void read(CompoundTag variable, List<String> names, List<VarType> types,
-                             List<Float> defaults) {
+    private static void read(CompoundTag variable, List<String> names, List<VarType> types, List<Float> defaults) {
         VarType type = VarType.get(variable.getString("type"));
         if (type == null) {
-            return;   // a type this build does not have; the graph reading it names it as unknown
+            return; // a type this build does not have; the graph reading it names it as unknown
         }
         names.add(variable.getString("name"));
         types.add(type);
@@ -108,5 +104,4 @@ public final class MoveGraphAssetCompiler {
             defaults.add(c < values.size() ? values.getFloat(c) : 0f);
         }
     }
-
 }

@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.client.notify;
 
 import com.lowdragmc.entitystudio.client.fx.BoneAnchor;
-import com.lowdragmc.entitystudio.client.fx.PhotonFxSource;
-import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.client.fx.FxSpawns;
 import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxSource;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.notify.NotifyContext;
@@ -28,8 +28,7 @@ import org.jetbrains.annotations.Nullable;
  */
 final class PhotonFxNotifies {
 
-    private PhotonFxNotifies() {
-    }
+    private PhotonFxNotifies() {}
 
     /**
      * Plays {@code effect} for this delivery, or returns null when there is nowhere to play it: the
@@ -64,10 +63,17 @@ final class PhotonFxNotifies {
         // the seed is the editor's business only: in a world every playback should draw a little
         // differently, and an author who pinned one wants the same picture twice while scrubbing
         long seed = env.editorPreview() ? notify.editorSeed() : 0L;
-        PhotonFxInstance instance = FxSpawns.spawn(level, notify.fx(),
+        PhotonFxInstance instance = FxSpawns.spawn(
+                level,
+                notify.fx(),
                 new BoneAnchor(ctx.bones(), notify.bone(), tree == null ? null : tree.host(), body),
-                notify.attached(), notify.locationOffset(), notify.rotationOffset(), notify.scale(),
-                PhotonFxSource.notify(ctx), tree, seed);
+                notify.attached(),
+                notify.locationOffset(),
+                notify.rotationOffset(),
+                notify.scale(),
+                PhotonFxSource.notify(ctx),
+                tree,
+                seed);
         if (instance != null) {
             // at the spawn, as Unreal's SetCustomTimeDilation is; a window pushes it again per tick
             instance.setPlayRate(rateFor(ctx, notify));

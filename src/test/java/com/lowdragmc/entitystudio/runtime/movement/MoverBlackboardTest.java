@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.CommonBlackboard;
 import com.lowdragmc.entitystudio.core.movement.FloorCheckResult;
 import com.lowdragmc.entitystudio.core.movement.ModeChangeRecord;
@@ -13,18 +19,11 @@ import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.ArrayList;
+import java.util.List;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>The blackboards as the mover keeps them</b> — {@code simBlackboard()}, forgotten on a
@@ -77,8 +76,7 @@ class MoverBlackboardTest {
         }
 
         @Override
-        public void setLookRotation(float yaw, float pitch) {
-        }
+        public void setLookRotation(float yaw, float pitch) {}
 
         @Override
         public void teleportTo(double x, double y, double z) {
@@ -102,21 +100,26 @@ class MoverBlackboardTest {
         }
 
         @Override
-        public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 SharedSettings settings, ProposedMove out) {
+        public void generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
             sawFloor.add(env.blackboard.contains(CommonBlackboard.LAST_FLOOR_RESULT));
         }
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove proposed, MoveExecutor executor,
-                             MoveExecutor.SweepResult scratch) {
-        }
+        public void simulate(
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                ProposedMove proposed,
+                MoveExecutor executor,
+                MoveExecutor.SweepResult scratch) {}
     }
 
     private static void seedFloor(MovementComponent mover) {
-        mover.simBlackboard().getOrAdd(CommonBlackboard.LAST_FLOOR_RESULT, FloorCheckResult.class,
-                FloorCheckResult::new).standingOn(new Vector3f(0f, 1f, 0f), 1, 2, 3);
+        mover.simBlackboard()
+                .getOrAdd(CommonBlackboard.LAST_FLOOR_RESULT, FloorCheckResult.class, FloorCheckResult::new)
+                .standingOn(new Vector3f(0f, 1f, 0f), 1, 2, 3);
     }
 
     private static MoveInput tick(int number) {
@@ -171,8 +174,8 @@ class MoverBlackboardTest {
 
         mover.solve(tick(9), new Target());
 
-        ModeChangeRecord record = mover.rollbackBlackboard().tryGet(
-                CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
+        ModeChangeRecord record =
+                mover.rollbackBlackboard().tryGet(CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
         assertNotNull(record);
         assertEquals("test:reader", record.mode());
         assertEquals(MovementModes.FALLING, record.previousMode());
@@ -202,14 +205,14 @@ class MoverBlackboardTest {
         mover.solve(tick(5), target);
 
         mover.notifySimulationRollback(4);
-        ModeChangeRecord kept = mover.rollbackBlackboard().tryGet(
-                CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
+        ModeChangeRecord kept =
+                mover.rollbackBlackboard().tryGet(CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
         assertNotNull(kept, "the change on frame 3 was before the rewind");
         assertEquals(3, kept.tick());
 
         mover.notifySimulationRollback(3);
-        ModeChangeRecord before = mover.rollbackBlackboard().tryGet(
-                CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
+        ModeChangeRecord before =
+                mover.rollbackBlackboard().tryGet(CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
         assertNotNull(before);
         // frame 3 is being run again, so what it wrote is gone until it writes it again — and what
         // is left is the change before it: the body entering its starting mode on its first frame
@@ -228,14 +231,14 @@ class MoverBlackboardTest {
         mover.state().modeId = MovementModes.FALLING;
         mover.queueNextMode("test:reader");
         mover.solve(tick(5000), new Target());
-        assertNotNull(mover.rollbackBlackboard().tryGet(
-                CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class));
+        assertNotNull(
+                mover.rollbackBlackboard().tryGet(CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class));
 
         mover.setBackend(new ReplayBackend());
 
-        assertNull(mover.rollbackBlackboard().tryGet(
-                CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class));
-        assertTrue(mover.rollbackBlackboard().hasEntry(CommonBlackboard.LAST_MODE_CHANGE_RECORD),
+        assertNull(mover.rollbackBlackboard().tryGet(CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class));
+        assertTrue(
+                mover.rollbackBlackboard().hasEntry(CommonBlackboard.LAST_MODE_CHANGE_RECORD),
                 "the entry is still declared, so the next change can be recorded");
     }
 
@@ -251,8 +254,11 @@ class MoverBlackboardTest {
 
         @Override
         public void onRegistered(String modeId, MoveEnv env) {
-            events.add("registered, entry " + env.rollbackBlackboard.createEntry(KEY, Integer.class,
-                    com.lowdragmc.entitystudio.core.movement.RollbackBlackboard.EntrySettings.event(2)));
+            events.add("registered, entry "
+                    + env.rollbackBlackboard.createEntry(
+                            KEY,
+                            Integer.class,
+                            com.lowdragmc.entitystudio.core.movement.RollbackBlackboard.EntrySettings.event(2)));
         }
 
         @Override
@@ -272,14 +278,15 @@ class MoverBlackboardTest {
         CharacterMovementComponent mover = new CharacterMovementComponent();
         mover.addMovementMode(new Declares(events));
         assertTrue(mover.rollbackBlackboard().hasEntry(Declares.KEY));
-        assertFalse(new CharacterMovementComponent().rollbackBlackboard().hasEntry(Declares.KEY),
+        assertFalse(
+                new CharacterMovementComponent().rollbackBlackboard().hasEntry(Declares.KEY),
                 "another mover's board is its own");
 
         mover.removeMovementMode("test:reader");
         assertEquals(List.of("registered, entry true", "unregistered, entry still true"), events);
 
         DeclaringMover built = new DeclaringMover();
-        built.findMode("test:reader");   // the table is built, and its modes registered, on first use
+        built.findMode("test:reader"); // the table is built, and its modes registered, on first use
         assertTrue(built.rollbackBlackboard().hasEntry(Declares.KEY), "a mode the table was built with too");
     }
 
@@ -309,8 +316,8 @@ class MoverBlackboardTest {
         mover.addMovementMode(new Reader(new ArrayList<>()) {
             @Override
             public void onEnter(MoveState state, String from, MoveEnv env) {
-                seen[0] = env.rollbackBlackboard.tryGet(CommonBlackboard.LAST_MODE_CHANGE_RECORD,
-                        ModeChangeRecord.class);
+                seen[0] =
+                        env.rollbackBlackboard.tryGet(CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
             }
         });
         mover.state().modeId = MovementModes.FALLING;

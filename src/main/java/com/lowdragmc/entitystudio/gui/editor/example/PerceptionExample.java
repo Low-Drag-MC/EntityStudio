@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingStatus;
 import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
@@ -49,17 +54,11 @@ import com.lowdragmc.kilagraph.blueprint.nodes.string.MatchesNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import org.joml.Vector2f;
-
-import java.util.UUID;
-
-import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 /**
  * <b>A watcher</b> (doc 50 §6, doc 52 §3.10): an hf_man NPC with an AI perception — sight, hearing, damage and its team's
@@ -101,16 +100,14 @@ public final class PerceptionExample {
     /** A player no longer sensed — out of sight: the payload is the stimulus, where they were last. */
     public static final String LOST = "watcher.lost";
 
-    private PerceptionExample() {
-    }
+    private PerceptionExample() {}
 
     /** What {@link #install} produced. */
-    public record Installed(ResourceLocation prefabRef, String scriptRef, String treeRef) {
-    }
+    public record Installed(ResourceLocation prefabRef, String scriptRef, String treeRef) {}
 
     /** Builds the watcher on {@code sourceName} — the hf_man model — on the sword character's blueprint. */
-    public static Installed install(String sourceName, SwordSet set, String name,
-                                    SwordCharacterExample.Installed sword) {
+    public static Installed install(
+            String sourceName, SwordSet set, String name, SwordCharacterExample.Installed sword) {
         SourceModel source = CharacterExample.findSource(sourceName);
         String scriptRef = writeAsset(ScriptResource.INSTANCE, name + "Script", script());
         String treeRef = writeAsset(StateTreeResource.INSTANCE, name + "Tree", tree());
@@ -142,8 +139,8 @@ public final class PerceptionExample {
     public static void addBrain(ESObject root, String scriptRef, String treeRef) {
         root.addComponent(new CharacterMovementComponent());
         // declared, so the Inspector's picker offers it
-        com.lowdragmc.entitystudio.core.tags.GameplayTags.define(TEAM, "The watchers: friends to each other, and told "
-                + "each other's news", "example:watcher");
+        com.lowdragmc.entitystudio.core.tags.GameplayTags.define(
+                TEAM, "The watchers: friends to each other, and told " + "each other's news", "example:watcher");
         AIControllerComponent controller = new AIControllerComponent();
         controller.setTeam(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(TEAM));
         root.addComponent(controller);
@@ -180,8 +177,8 @@ public final class PerceptionExample {
     public static CompoundTag script() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel updated = GraphAuthoring.addEvent(model, AIPerceptionComponent.ON_TARGET_PERCEPTION_UPDATED,
-                new Vector2f(0, 0));
+        NodeModel updated =
+                GraphAuthoring.addEvent(model, AIPerceptionComponent.ON_TARGET_PERCEPTION_UPDATED, new Vector2f(0, 0));
         NodeModel asPlayer = addNode(model, EntityCastNodes.AsPlayer.class, new Vector2f(300, -200));
         wire(model, updated, "actor", asPlayer, "entity");
         NodeModel ifPlayer = addNode(model, BranchNode.class, new Vector2f(600, -200));
@@ -217,10 +214,9 @@ public final class PerceptionExample {
         NodeModel ifSaw = addNode(model, BranchNode.class, new Vector2f(1800, -200));
         wire(model, sendSeen, "next", ifSaw, "in");
         wire(model, saw, "out", ifSaw, "cond");
-        NodeModel self = GraphAuthoring.addFunction(model, ScriptContext.class, "getHostEntity",
-                new Vector2f(1800, 0));
-        NodeModel tell = GraphAuthoring.addFunction(model, PerceptionLibrary.class, "reportTeamEvent",
-                new Vector2f(2100, -200));
+        NodeModel self = GraphAuthoring.addFunction(model, ScriptContext.class, "getHostEntity", new Vector2f(1800, 0));
+        NodeModel tell =
+                GraphAuthoring.addFunction(model, PerceptionLibrary.class, "reportTeamEvent", new Vector2f(2100, -200));
         wire(model, ifSaw, "trueExec", tell, "trigger");
         wire(model, self, MemberNodes.RESULT, tell, "broadcaster");
         wire(model, updated, "actor", tell, "enemy");
@@ -245,8 +241,8 @@ public final class PerceptionExample {
      * </pre>
      */
     private static void lookAgain(CustomGraphModelImpl model) {
-        NodeModel completed = GraphAuthoring.addEvent(model, AIControllerComponent.ON_MOVE_COMPLETED,
-                new Vector2f(0, 900));
+        NodeModel completed =
+                GraphAuthoring.addEvent(model, AIControllerComponent.ON_MOVE_COMPLETED, new Vector2f(0, 900));
         // by name: a pin the result is wired to takes no enum constant of its own
         NodeModel resultName = addNode(model, ToStringNode.class, new Vector2f(300, 1100));
         wire(model, completed, "result", resultName, "in");
@@ -262,16 +258,16 @@ public final class PerceptionExample {
         NodeModel ifReached = addNode(model, BranchNode.class, new Vector2f(600, 900));
         wire(model, ifOver, "falseExec", ifReached, "in");
         wire(model, reached, "out", ifReached, "cond");
-        NodeModel shortWait = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay",
-                new Vector2f(900, 800));
+        NodeModel shortWait =
+                GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay", new Vector2f(900, 800));
         setInputConstant(shortWait, "duration", 0.5f);
         wire(model, ifReached, "trueExec", shortWait, "trigger");
-        NodeModel longWait = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay",
-                new Vector2f(900, 1000));
+        NodeModel longWait =
+                GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay", new Vector2f(900, 1000));
         setInputConstant(longWait, "duration", 2f);
         wire(model, ifReached, "falseExec", longWait, "trigger");
-        NodeModel status = GraphAuthoring.addFunction(model, AIControllerComponent.class, "getMoveStatus",
-                new Vector2f(1200, 1100));
+        NodeModel status = GraphAuthoring.addFunction(
+                model, AIControllerComponent.class, "getMoveStatus", new Vector2f(1200, 1100));
         NodeModel statusName = addNode(model, ToStringNode.class, new Vector2f(1200, 1250));
         wire(model, status, MemberNodes.RESULT, statusName, "in");
         NodeModel idle = addNode(model, MatchesNode.class, new Vector2f(1200, 1400));
@@ -281,8 +277,8 @@ public final class PerceptionExample {
         wire(model, shortWait, "completed", ifIdle, "in");
         wire(model, longWait, "completed", ifIdle, "in");
         wire(model, idle, "out", ifIdle, "cond");
-        NodeModel seen = GraphAuthoring.addFunction(model, AIPerceptionComponent.class, "getCurrentlyPerceivedActors",
-                new Vector2f(1500, 1100));
+        NodeModel seen = GraphAuthoring.addFunction(
+                model, AIPerceptionComponent.class, "getCurrentlyPerceivedActors", new Vector2f(1500, 1100));
         setInputConstant(seen, "sense", AISenses.SIGHT);
         NodeModel each = addNode(model, ForEachNode.class, new Vector2f(1500, 900));
         wire(model, ifIdle, "trueExec", each, "in");
@@ -354,6 +350,7 @@ public final class PerceptionExample {
     }
 
     private static void bind(StateTreeEditorData data, UUID source, String sourcePath, UUID target, String targetPath) {
-        data.addPropertyBinding(PropertyBindingPath.parse(source, sourcePath), PropertyBindingPath.parse(target, targetPath));
+        data.addPropertyBinding(
+                PropertyBindingPath.parse(source, sourcePath), PropertyBindingPath.parse(target, targetPath));
     }
 }

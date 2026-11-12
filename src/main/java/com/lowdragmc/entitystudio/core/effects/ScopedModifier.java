@@ -23,8 +23,7 @@ import com.lowdragmc.entitystudio.core.attributes.ModOp;
  * @param op            how it combines
  * @param magnitude     by how much
  */
-public record ScopedModifier(AttributeCapture capture, String transientName, ModOp op,
-                             EffectMagnitude magnitude) {
+public record ScopedModifier(AttributeCapture capture, String transientName, ModOp op, EffectMagnitude magnitude) {
 
     public ScopedModifier {
         capture = capture == null ? AttributeCapture.EMPTY : capture;

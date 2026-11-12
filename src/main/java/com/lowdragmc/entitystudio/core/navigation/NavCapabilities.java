@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The registry of {@link NavCapability}s (doc 50 §5.10): the built-in six — what a nav mover's ticks say, and the bits
@@ -42,8 +41,7 @@ public final class NavCapabilities {
     /** Dives: while its mover swims, its ways are through the water, up and down as much as along (doc 59 §11). */
     public static final NavCapability DIVE = register("entitystudio:dive");
 
-    private NavCapabilities() {
-    }
+    private NavCapabilities() {}
 
     /**
      * Registers a capability, or gives back the one already under {@code id}.

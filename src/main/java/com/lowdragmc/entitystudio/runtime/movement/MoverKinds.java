@@ -15,8 +15,7 @@ import com.lowdragmc.entitystudio.runtime.script.KindExpansion;
  */
 public final class MoverKinds {
 
-    private MoverKinds() {
-    }
+    private MoverKinds() {}
 
     /** From common setup, both sides. */
     public static void register() {

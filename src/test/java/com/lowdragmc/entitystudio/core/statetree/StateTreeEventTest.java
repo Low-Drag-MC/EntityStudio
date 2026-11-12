@@ -1,18 +1,5 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.PropertyStructA;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.StandNoTick;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.TestLog;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContext;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG1;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG2;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG3;
@@ -22,7 +9,18 @@ import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.com
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.PropertyStructA;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.StandNoTick;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.TestLog;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContext;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Events</b> — ours, written against Unreal's {@code FStateTreeEventQueue::SendEvent} / {@code ConsumeEvent}
@@ -45,10 +43,11 @@ class StateTreeEventTest extends StateTreeTestBase {
         a.addTask(new StandNoTick("TaskA"));
         x.addTask(new StandNoTick("TaskX"));
         y.addTask(new StandNoTick("TaskY"));
-        StateTreeEditorTransition fromA = a.addTransition(TransitionTrigger.ON_EVENT, TAG1, TransitionType.GOTO_STATE, x);
+        StateTreeEditorTransition fromA =
+                a.addTransition(TransitionTrigger.ON_EVENT, TAG1, TransitionType.GOTO_STATE, x);
         fromA.requiredEvent.consumeEventOnSelect = consumeOnSelect;
-        StateTreeEditorTransition fromRoot = root.addTransition(TransitionTrigger.ON_EVENT, TAG1, TransitionType.GOTO_STATE,
-                y);
+        StateTreeEditorTransition fromRoot =
+                root.addTransition(TransitionTrigger.ON_EVENT, TAG1, TransitionType.GOTO_STATE, y);
         fromRoot.priority = TransitionPriority.HIGH;
         TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
         exec.start();
@@ -75,7 +74,7 @@ class StateTreeEventTest extends StateTreeTestBase {
      */
     @Test
     void aRequiredEventNotConsumedOnSelectStaysForLaterTransitions() {
-        for (boolean consume : new boolean[]{true, false}) {
+        for (boolean consume : new boolean[] {true, false}) {
             StateTreeEditorData data = newEditorData();
             StateTreeEditorState root = data.addSubTree("Root");
             StateTreeEditorState a = root.addChildState("A");
@@ -124,7 +123,8 @@ class StateTreeEventTest extends StateTreeTestBase {
         public void triggerTransitions(StateTreeExecutionContext context) {
             for (StateTreeEvent.Shared event : context.getEventsToProcess()) {
                 if (event.get().tag().equals(TAG1)) {
-                    context.getExternalData(logHandle).log(name, "Consumed from " + event.get().origin());
+                    context.getExternalData(logHandle)
+                            .log(name, "Consumed from " + event.get().origin());
                     context.consumeEvent(event);
                     return;
                 }
@@ -134,7 +134,7 @@ class StateTreeEventTest extends StateTreeTestBase {
 
     @Test
     void aTaskCanConsumeAnEventBeforeItsStatesTransitions() {
-        for (boolean withConsumer : new boolean[]{false, true}) {
+        for (boolean withConsumer : new boolean[] {false, true}) {
             StateTreeEditorData data = newEditorData();
             StateTreeEditorState root = data.addSubTree("Root");
             StateTreeEditorState a = root.addChildState("A");
@@ -175,11 +175,18 @@ class StateTreeEventTest extends StateTreeTestBase {
             if (event.get().tag().equals(TAG3)) {
                 return StateTreeEventQueue.Visit.BREAK;
             }
-            return event.get().tag().equals(TAG1) ? StateTreeEventQueue.Visit.CONSUME : StateTreeEventQueue.Visit.CONTINUE;
+            return event.get().tag().equals(TAG1)
+                    ? StateTreeEventQueue.Visit.CONSUME
+                    : StateTreeEventQueue.Visit.CONTINUE;
         });
-        assertEquals(List.of("first", "second", "third", "fourth"), visited, "each once, in order, through the consumed");
-        assertEquals(List.of("second", "fourth"), exec.getEventsToProcess().stream().map(event -> event.get().origin())
-                .toList(), "the Tag1s taken away, the rest in order");
+        assertEquals(
+                List.of("first", "second", "third", "fourth"), visited, "each once, in order, through the consumed");
+        assertEquals(
+                List.of("second", "fourth"),
+                exec.getEventsToProcess().stream()
+                        .map(event -> event.get().origin())
+                        .toList(),
+                "the Tag1s taken away, the rest in order");
         exec.forEachEvent(event -> StateTreeEventQueue.Visit.BREAK);
         assertEquals(2, exec.getEventsToProcess().size(), "a break at once takes nothing");
     }
@@ -213,8 +220,10 @@ class StateTreeEventTest extends StateTreeTestBase {
         TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
         exec.start();
         // StateTreeEvents.cpp:41, word for word
-        expectError("SendEvent: An event with an invalid tag and payload has been sent to '" + exec.getOwner()
-                + "'. This is not allowed.", 1);
+        expectError(
+                "SendEvent: An event with an invalid tag and payload has been sent to '" + exec.getOwner()
+                        + "'. This is not allowed.",
+                1);
         exec.sendEvent(GameplayTag.NONE, null, "");
         assertEquals(0, exec.getEventsToProcess().size());
         assertEquals(1, exec.captured.errors.size());

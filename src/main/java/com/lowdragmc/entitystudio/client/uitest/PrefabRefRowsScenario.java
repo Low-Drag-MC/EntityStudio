@@ -32,12 +32,11 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import com.lowdragmc.lowdraglib2.uitest.target.Texts;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Object and component reference rows, as an author sets them</b>: the barrel with a lid's hinge — its Component 1
@@ -47,7 +46,10 @@ import java.util.function.Predicate;
  * again), and the jump button selecting the lid with its rigid body open in the Inspector; then a row taking any
  * component, the lid dropped on it, which asks which of its two.
  */
-@LDLRegisterClient(name = "es_prefab_ref_rows", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_prefab_ref_rows",
+        group = EsUiTest.EDITOR_GROUP,
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class PrefabRefRowsScenario implements UIScenario {
 
@@ -58,7 +60,10 @@ public class PrefabRefRowsScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "editor").guiScale(2).scenarioTimeoutMs(120_000).settleAfterAssertions(false);
+        options.tags("entitystudio", "editor")
+                .guiScale(2)
+                .scenarioTimeoutMs(120_000)
+                .settleAfterAssertions(false);
     }
 
     @Override
@@ -81,13 +86,14 @@ public class PrefabRefRowsScenario implements UIScenario {
             ctx.put(PREFAB, EsFixtures.writePrefab("uitest_prefab_ref_rows", root));
         });
         s.step("open the prefab", ctx -> {
-            var file = PrefabLoader.fileFor(ctx.get(PREFAB));
-            try {
-                EsUiTest.editor(ctx).loadProject(ESPrefabProject.TYPE.loadProjectFromFile(file), file);
-            } catch (Exception e) {
-                ctx.require("the prefab opened: " + e, false);
-            }
-        }).settleMs(300);
+                    var file = PrefabLoader.fileFor(ctx.get(PREFAB));
+                    try {
+                        EsUiTest.editor(ctx).loadProject(ESPrefabProject.TYPE.loadProjectFromFile(file), file);
+                    } catch (Exception e) {
+                        ctx.require("the prefab opened: " + e, false);
+                    }
+                })
+                .settleMs(300);
         // the project open asks whether to save it first — "no", answered when it is asked, however late it comes
         s.step("not saving the open project, until the prefab is in", ctx -> {
             for (var button : ctx.query().select(".__reject-button__").list()) {
@@ -99,8 +105,10 @@ public class PrefabRefRowsScenario implements UIScenario {
                 ctx.repeat("the prefab to come in");
             }
         });
-        s.waitUntil("the prefab in the editor", ctx -> object(ctx, "Hinge") != null
-                && ctx.query().type(Dialog.class).count() == 0);
+        s.waitUntil(
+                "the prefab in the editor",
+                ctx -> object(ctx, "Hinge") != null
+                        && ctx.query().type(Dialog.class).count() == 0);
         showComponent(s, "Hinge", PhysicsConstraintComponent.TYPE);
         s.check("Component 1 is the lid's rigid body", ctx -> end1(ctx) == body(ctx, "Lid"));
         s.screenshot("prefab_ref_rows_00_rows");
@@ -108,16 +116,21 @@ public class PrefabRefRowsScenario implements UIScenario {
         s.group("picked from the prefab's tree", g -> {
             EsUiTest.clickPoint(g, "open Component 1's picker", slot(0));
             g.awaitElement("#es_ref_search")
-                    .check("None, the two rigid bodies and the figure's pose source are offered", ctx ->
-                            ctx.exists("#es_ref_pick_none") && ctx.exists("#es_ref_pick_refrows_rigid_body")
+                    .check(
+                            "None, the two rigid bodies and the figure's pose source are offered",
+                            ctx -> ctx.exists("#es_ref_pick_none")
+                                    && ctx.exists("#es_ref_pick_refrows_rigid_body")
                                     && ctx.exists("#es_ref_pick_lid_rigid_body")
                                     && ctx.exists("#es_ref_pick_figure_animation"))
-                    .check("nothing with neither under it is", ctx -> !ctx.exists("#es_ref_pick_barrel")
-                            && !ctx.exists("#es_ref_pick_hinge"))
+                    .check(
+                            "nothing with neither under it is",
+                            ctx -> !ctx.exists("#es_ref_pick_barrel") && !ctx.exists("#es_ref_pick_hinge"))
                     .screenshot("prefab_ref_rows_01_picker")
                     .typeInto("#es_ref_search", "refrows")
-                    .waitUntil("the search keeps the barrel's body, and not the lid's", ctx ->
-                            ctx.exists("#es_ref_found_refrows_rigid_body") && !ctx.exists("#es_ref_found_lid_rigid_body"));
+                    .waitUntil(
+                            "the search keeps the barrel's body, and not the lid's",
+                            ctx -> ctx.exists("#es_ref_found_refrows_rigid_body")
+                                    && !ctx.exists("#es_ref_found_lid_rigid_body"));
             EsUiTest.doubleClick(g, "choose it", EsUiTest.at("#es_ref_found_refrows_rigid_body"));
             g.waitUntil("Component 1 is the barrel's rigid body", ctx -> end1(ctx) == body(ctx, ROOT));
             EsUiTest.clickPoint(g, "open the picker again", slot(0));
@@ -141,7 +154,8 @@ public class PrefabRefRowsScenario implements UIScenario {
                     .check("offering the root body and every bone its physics asset has a body for", ctx -> {
                         List<String> offered = boneRow(ctx).selector.getCandidates();
                         ctx.log("bones offered = " + offered);
-                        return offered.getFirst().isEmpty() && offered.containsAll(List.of("head", "rightArm", "leftLeg"));
+                        return offered.getFirst().isEmpty()
+                                && offered.containsAll(List.of("head", "rightArm", "leftLeg"));
                     });
             EsUiTest.clickPoint(g, "open the bone row", ctx -> centre(boneRow(ctx).selector));
             g.waitUntil("its list open", ctx -> boneRow(ctx).selector.isOpen() && candidate(ctx, "rightArm") != null)
@@ -151,56 +165,68 @@ public class PrefabRefRowsScenario implements UIScenario {
                 ctx.require("the right arm listed", arm != null);
                 return centre(arm);
             });
-            g.waitUntil("Constraint Bone 1 is the right arm", ctx -> "rightArm".equals(joint(ctx)
-                    .getConstrainedComponents().boneName1()))
+            g.waitUntil("Constraint Bone 1 is the right arm", ctx -> "rightArm"
+                            .equals(joint(ctx).getConstrainedComponents().boneName1()))
                     .waitUntil("its list closed", ctx -> !boneRow(ctx).selector.isOpen())
                     .screenshot("prefab_ref_rows_04_bone");
             EsUiTest.drag(g, "drop the lid's row on Component 1 again", EsUiTest.at("#es_hier_Lid"), slot(0));
-            g.waitUntil("a rigid body again: its bone gone, its row hidden", ctx -> end1(ctx) == body(ctx, "Lid")
-                    && joint(ctx).getConstrainedComponents().boneName1().isEmpty() && !boneRow(ctx).isDisplayed());
+            g.waitUntil(
+                    "a rigid body again: its bone gone, its row hidden",
+                    ctx -> end1(ctx) == body(ctx, "Lid")
+                            && joint(ctx).getConstrainedComponents().boneName1().isEmpty()
+                            && !boneRow(ctx).isDisplayed());
         });
 
         s.group("the jump button", g -> {
             EsUiTest.clickPoint(g, "press Component 1's jump button", ctx -> {
                 List<UIElement> buttons = ctx.query().select("#es_ref_reveal").list().stream()
-                        .map(ref -> ref.element()).filter(UIElement::isDisplayed).toList();
+                        .map(ref -> ref.element())
+                        .filter(UIElement::isDisplayed)
+                        .toList();
                 ctx.require("a jump button beside the set row", !buttons.isEmpty());
                 return centre(buttons.getFirst());
             });
             g.waitUntil("the lid is selected, its rigid body open and in view", ctx -> {
                 var editor = EsUiTest.editor(ctx);
                 if (editor.selectedObject() != object(ctx, "Lid")
-                        || !(editor.inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown)) {
+                        || !(editor.inspectorView.inspector.getInspectedConfigurable()
+                                instanceof ESObjectInspector shown)) {
                     return false;
                 }
                 var group = shown.groupOf(body(ctx, "Lid"));
                 var port = editor.inspectorView.inspector.scrollerView.viewPort;
-                return group != null && !group.isCollapse() && group.getSizeHeight() > 0
+                return group != null
+                        && !group.isCollapse()
+                        && group.getSizeHeight() > 0
                         && group.getPositionY() >= port.getPositionY() - 0.5f
                         && group.getPositionY() < port.getPositionY() + port.getSizeHeight();
             });
             g.screenshot("prefab_ref_rows_02_jumped");
         });
 
-        // ⚠️ the rows of this prefab's components each take a kind an object holds one of — a rigid body, a pose source —
+        // ⚠️ the rows of this prefab's components each take a kind an object holds one of — a rigid body, a pose source
+        // —
         // so the row a script's component variable is drawn with, which takes any, is put in the Inspector here
         s.group("an object with two of what the row takes", g -> {
             ESComponentRef any = new ESComponentRef();
             g.step("a row taking any component in the Inspector, as a script's component variable is drawn", ctx -> {
-                ESObject root = EsUiTest.editor(ctx).prefabRoot();
-                EsUiTest.editor(ctx).inspectorView.inspect(new IConfigurable() {
-                    @Override
-                    public void buildConfigurator(ConfiguratorGroup father) {
-                        father.addConfigurators(InspectorFields.componentRef("Any", () -> any, any::set, () -> root));
-                    }
-                });
-            }).awaitElement(SLOT);
+                        ESObject root = EsUiTest.editor(ctx).prefabRoot();
+                        EsUiTest.editor(ctx).inspectorView.inspect(new IConfigurable() {
+                            @Override
+                            public void buildConfigurator(ConfiguratorGroup father) {
+                                father.addConfigurators(
+                                        InspectorFields.componentRef("Any", () -> any, any::set, () -> root));
+                            }
+                        });
+                    })
+                    .awaitElement(SLOT);
             EsUiTest.drag(g, "drop the lid's row, a collider and a rigid body", EsUiTest.at("#es_hier_Lid"), slot(0));
             g.waitUntil("a menu asks which", ctx -> ctx.exists(".__menu_leaf-node__"));
             g.screenshot("prefab_ref_rows_05_which");
             EsUiTest.clickMenuLeaf(g, "pick the rigid body", "Rigid Body");
-            g.waitUntil("the row holds the lid's rigid body", ctx ->
-                    any.resolve(EsUiTest.editor(ctx).prefabRoot()) == body(ctx, "Lid"));
+            g.waitUntil(
+                    "the row holds the lid's rigid body",
+                    ctx -> any.resolve(EsUiTest.editor(ctx).prefabRoot()) == body(ctx, "Lid"));
         });
 
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
@@ -227,11 +253,14 @@ public class PrefabRefRowsScenario implements UIScenario {
         s.step("select " + name, ctx -> EsUiTest.editor(ctx).hierarchyView.select(object(ctx, name)))
                 .waitUntil(name + "'s " + type + " shown", ctx -> ctx.exists("#es_component_icon_" + type));
         // folded as it opens: its bar unfolds it (a settle waits after its own step)
-        s.settleMs(400).step("unfold it", ctx -> {
-            var bounds = ElementBounds.of(ctx.el("#es_component_icon_" + type).element());
-            ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
-            ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
-        }).waitUntil("its reference row shown", ctx -> ctx.exists(SLOT));
+        s.settleMs(400)
+                .step("unfold it", ctx -> {
+                    var bounds = ElementBounds.of(
+                            ctx.el("#es_component_icon_" + type).element());
+                    ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
+                    ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
+                })
+                .waitUntil("its reference row shown", ctx -> ctx.exists(SLOT));
     }
 
     private static Function<TestContext, float[]> slot(int index) {
@@ -244,7 +273,7 @@ public class PrefabRefRowsScenario implements UIScenario {
 
     private static float[] centre(UIElement element) {
         var bounds = ElementBounds.of(element);
-        return new float[]{bounds.centerX(), bounds.centerY()};
+        return new float[] {bounds.centerX(), bounds.centerY()};
     }
 
     @Nullable
@@ -285,7 +314,8 @@ public class PrefabRefRowsScenario implements UIScenario {
     /** A bone in the bone row's open list, by its name. */
     @Nullable
     private static UIElement candidate(TestContext ctx, String bone) {
-        return find(boneRow(ctx).selector.dialog, element -> element instanceof Label && bone.equals(Texts.of(element)));
+        return find(
+                boneRow(ctx).selector.dialog, element -> element instanceof Label && bone.equals(Texts.of(element)));
     }
 
     @Nullable
@@ -301,5 +331,4 @@ public class PrefabRefRowsScenario implements UIScenario {
         }
         return null;
     }
-
 }

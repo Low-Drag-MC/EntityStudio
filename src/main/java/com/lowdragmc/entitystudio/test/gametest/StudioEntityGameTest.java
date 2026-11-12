@@ -1,11 +1,16 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateReceiver;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateSync;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
@@ -14,11 +19,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 
 /**
  * The server half of the in-world runtime (design doc 16 §4).
@@ -31,17 +31,14 @@ import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 @GameTestHolder(EntityStudio.MODID)
 public final class StudioEntityGameTest {
 
-    private StudioEntityGameTest() {
-    }
+    private StudioEntityGameTest() {}
 
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void entityTypeIsRegistered(GameTestHelper helper) {
         var id = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "studio_entity");
-        assertTrue(helper, "studio_entity is in the entity registry",
-                BuiltInRegistries.ENTITY_TYPE.containsKey(id));
-        assertEq(helper, "and it is our type",
-                ESEntities.STUDIO_ENTITY.get(), BuiltInRegistries.ENTITY_TYPE.get(id));
+        assertTrue(helper, "studio_entity is in the entity registry", BuiltInRegistries.ENTITY_TYPE.containsKey(id));
+        assertEq(helper, "and it is our type", ESEntities.STUDIO_ENTITY.get(), BuiltInRegistries.ENTITY_TYPE.get(id));
         helper.succeed();
     }
 
@@ -52,8 +49,7 @@ public final class StudioEntityGameTest {
         entity.setPrefabRef(ResourceLocation.parse("estest:prefab_ref"));
         entity.setBlueprintOverride("abp-ref");
 
-        assertEq(helper, "prefab reference survived", ResourceLocation.parse("estest:prefab_ref"),
-                entity.prefabRef());
+        assertEq(helper, "prefab reference survived", ResourceLocation.parse("estest:prefab_ref"), entity.prefabRef());
         assertEq(helper, "blueprint override survived", "abp-ref", entity.blueprintOverride());
         helper.succeed();
     }
@@ -84,9 +80,10 @@ public final class StudioEntityGameTest {
             ESGameTestHelpers.tick(entity);
         }
 
-        assertTrue(helper, "the entity survived a second of ticking with unresolvable assets",
-                entity.isAlive());
-        assertTrue(helper, "and it moved, because movement is the server's job and animation is not",
+        assertTrue(helper, "the entity survived a second of ticking with unresolvable assets", entity.isAlive());
+        assertTrue(
+                helper,
+                "and it moved, because movement is the server's job and animation is not",
                 entity.getDeltaMovement().horizontalDistanceSqr() > 1e-6);
         helper.succeed();
     }
@@ -105,8 +102,7 @@ public final class StudioEntityGameTest {
     @PrefixGameTestTemplate(false)
     public static void componentStateSurvivesSaveAndLoad(GameTestHelper helper) {
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
-        AnimationBlueprintComponent blueprint = ESGameTestHelpers.giveBlueprintReading(
-                entity, "Charge", "IsRolling");
+        AnimationBlueprintComponent blueprint = ESGameTestHelpers.giveBlueprintReading(entity, "Charge", "IsRolling");
         blueprint.animContext().setFloat("Charge", 3.5f).setBool("IsRolling", true);
         ESGameTestHelpers.tick(entity);
 
@@ -116,14 +112,11 @@ public final class StudioEntityGameTest {
 
         StudioEntity loaded = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 1));
         loaded.load(saved);
-        AnimationBlueprintComponent restored = ESGameTestHelpers.giveBlueprintReading(
-                loaded, "Charge", "IsRolling");
+        AnimationBlueprintComponent restored = ESGameTestHelpers.giveBlueprintReading(loaded, "Charge", "IsRolling");
         ESGameTestHelpers.tick(loaded);
 
-        assertEq(helper, "the float came back", 3.5f,
-                restored.animContext().getFloat("Charge", -1f), 1e-6f);
-        assertTrue(helper, "and so did the bool",
-                restored.animContext().getBool("IsRolling", false));
+        assertEq(helper, "the float came back", 3.5f, restored.animContext().getFloat("Charge", -1f), 1e-6f);
+        assertTrue(helper, "and so did the bool", restored.animContext().getBool("IsRolling", false));
         helper.succeed();
     }
 
@@ -144,8 +137,7 @@ public final class StudioEntityGameTest {
     @PrefixGameTestTemplate(false)
     public static void changingOneValueSendsOneValue(GameTestHelper helper) {
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
-        AnimationBlueprintComponent blueprint = ESGameTestHelpers.giveBlueprintReading(
-                entity, "Charge");
+        AnimationBlueprintComponent blueprint = ESGameTestHelpers.giveBlueprintReading(entity, "Charge");
         // a second replicating component, so there is something for a lazy channel to sweep up.
         // Added to the tree that is already there rather than by mounting a second prefab: the
         // fixtures install their prefab into a process-wide resolver, and GameTests in one batch run
@@ -175,19 +167,27 @@ public final class StudioEntityGameTest {
         assertTrue(helper, "one variable moved, so something is queued", message != null);
         var in = com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(message);
         assertEq(helper, "addressed to this entity", entity.getId(), in.varInt());
-        assertEq(helper, "and stamped with the tree its slot numbers mean something against",
-                (int) ESEntityRuntime.of(entity).shapeHash(), (int) (short) in.i16());
+        assertEq(
+                helper,
+                "and stamped with the tree its slot numbers mean something against",
+                (int) ESEntityRuntime.of(entity).shapeHash(),
+                (int) (short) in.i16());
         int header = in.varInt();
         assertEq(helper, "exactly one component is in the message", 1, header >>> 1);
         assertEq(helper, "and it is sent as a difference, not a snapshot", 0, header & 1);
-        in.varInt();                                   // slot index
-        in.varInt();                                   // body length
+        in.varInt(); // slot index
+        in.varInt(); // body length
         long mask = in.varLong();
         assertEq(helper, "carrying one field of it", 1, Long.bitCount(mask));
-        assertEq(helper, "and that field is the variable table", "vars",
+        assertEq(
+                helper,
+                "and that field is the variable table",
+                "vars",
                 blueprint.stateSchema().field(Long.numberOfTrailingZeros(mask)).name());
-        assertTrue(helper, "which is a handful of bytes, not the whole component, got "
-                + message.length, message.length < 40);
+        assertTrue(
+                helper,
+                "which is a handful of bytes, not the whole component, got " + message.length,
+                message.length < 40);
         helper.succeed();
     }
 
@@ -207,8 +207,7 @@ public final class StudioEntityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aLateArrivalIsSentTheWholeState(GameTestHelper helper) {
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
-        AnimationBlueprintComponent blueprint = ESGameTestHelpers.giveBlueprintReading(
-                entity, "Charge");
+        AnimationBlueprintComponent blueprint = ESGameTestHelpers.giveBlueprintReading(entity, "Charge");
         blueprint.animContext().setFloat("Charge", 3.5f);
         for (int i = 0; i < 4; i++) {
             ESGameTestHelpers.tick(entity);
@@ -220,17 +219,25 @@ public final class StudioEntityGameTest {
         assertTrue(helper, "but a new watcher is still told the lot", message != null);
 
         var in = com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(message);
-        assertTrue(helper, "true at this frame, as every message is", in.varLong() == entity.level().getGameTime());
+        assertTrue(
+                helper,
+                "true at this frame, as every message is",
+                in.varLong() == entity.level().getGameTime());
         assertEq(helper, "one entity", 1, in.varInt());
         assertEq(helper, "this one", entity.getId(), in.varInt());
         int bodyAt = in.readerIndex();
-        assertEq(helper, "stamped with the tree", (int) ESEntityRuntime.of(entity).shapeHash(),
+        assertEq(
+                helper,
+                "stamped with the tree",
+                (int) ESEntityRuntime.of(entity).shapeHash(),
                 (int) (short) in.i16());
         int header = in.varInt();
-        assertEq(helper, "carrying every replicating component",
-                ESEntityRuntime.of(entity).replicating().size(), header >>> 1);
-        assertTrue(helper, "and marked as a snapshot, so it carries its shape fingerprints too",
-                (header & 1) != 0);
+        assertEq(
+                helper,
+                "carrying every replicating component",
+                ESEntityRuntime.of(entity).replicating().size(),
+                header >>> 1);
+        assertTrue(helper, "and marked as a snapshot, so it carries its shape fingerprints too", (header & 1) != 0);
 
         // and it really is the state, not an empty frame
         StudioEntity fresh = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 1));
@@ -239,8 +246,12 @@ public final class StudioEntityGameTest {
         var handle = ESLevelRuntime.forIncomingState(fresh);
         handle.receive(java.util.Arrays.copyOfRange(message, bodyAt, message.length));
         assertTrue(helper, "the snapshot applied", !ESStateReceiver.drain(handle));
-        assertEq(helper, "and the value that was decided long ago arrived", 3.5f,
-                copy.animContext().getFloat("Charge", -1f), 1e-6f);
+        assertEq(
+                helper,
+                "and the value that was decided long ago arrived",
+                3.5f,
+                copy.animContext().getFloat("Charge", -1f),
+                1e-6f);
         helper.succeed();
     }
 
@@ -267,8 +278,7 @@ public final class StudioEntityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aMessageForADifferentTreeIsHeldRatherThanDecoded(GameTestHelper helper) {
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
-        AnimationBlueprintComponent blueprint = ESGameTestHelpers.giveBlueprintReading(
-                entity, "Charge");
+        AnimationBlueprintComponent blueprint = ESGameTestHelpers.giveBlueprintReading(entity, "Charge");
         blueprint.animContext().setFloat("Charge", 3.5f);
         ESGameTestHelpers.tick(entity);
 
@@ -284,14 +294,12 @@ public final class StudioEntityGameTest {
         wrongShape[0] = (byte) (wrongShape[0] + 1);
         handle.receive(wrongShape);
         assertTrue(helper, "it says it is stuck rather than pretending", ESStateReceiver.drain(handle));
-        assertEq(helper, "and nothing was written", -1f,
-                copy.animContext().getFloat("Charge", -1f), 1e-6f);
+        assertEq(helper, "and nothing was written", -1f, copy.animContext().getFloat("Charge", -1f), 1e-6f);
 
         // the same message with the right stamp does apply, so the guard is the stamp and not luck
         handle.receive(body);
         assertTrue(helper, "the correctly stamped one applies", !ESStateReceiver.drain(handle));
-        assertEq(helper, "carrying the value", 3.5f,
-                copy.animContext().getFloat("Charge", -1f), 1e-6f);
+        assertEq(helper, "carrying the value", 3.5f, copy.animContext().getFloat("Charge", -1f), 1e-6f);
         helper.succeed();
     }
 
@@ -309,8 +317,7 @@ public final class StudioEntityGameTest {
     public static void aChangeNobodyDeclaredIsFoundAnyway(GameTestHelper helper) {
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
         var mover = MoverPrefabs.give(entity);
-        assertTrue(helper, "the entity declares a change every tick, which is the hard case",
-                mover != null);
+        assertTrue(helper, "the entity declares a change every tick, which is the hard case", mover != null);
         var probe = new PrefabInstanceGameTest.StateProbe();
         probe.value = "before";
         var extra = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("probe");
@@ -321,7 +328,9 @@ public final class StudioEntityGameTest {
             ESGameTestHelpers.tick(entity);
             ESStateSync.flush(entity.level());
         }
-        assertTrue(helper, "the probe took a slot",
+        assertTrue(
+                helper,
+                "the probe took a slot",
                 ESEntityRuntime.of(entity).replicating().contains(probe));
 
         // changed behind the framework's back: no markStateDirty, which is the bug being simulated
@@ -343,12 +352,17 @@ public final class StudioEntityGameTest {
             // capturing reports nothing new only if something already published it — and the one
             // thing that could have is the audit, because nobody declared this change
             var schema = probe.stateSchema();
-            long unpublished = schema.capture(probe, schema.netMask(), probe.stateShadow(schema),
+            long unpublished = schema.capture(
+                    probe,
+                    schema.netMask(),
+                    probe.stateShadow(schema),
                     new com.lowdragmc.entitystudio.core.state.ESStateBytes());
             // ⚠️ First, that there is still something to audit. A tree rebuilt under this test — by a
             // level-wide reload running beside it — leaves the probe behind in the old one, and that
             // read as "expected 0, got 1": a missed audit, which it never was.
-            assertTrue(helper, "the probe's tree was not rebuilt under it",
+            assertTrue(
+                    helper,
+                    "the probe's tree was not rebuilt under it",
                     ESEntityRuntime.instance(entity, MoverPrefabs.MOUNT) == tree);
             assertEq(helper, "the audit found and published it", 0L, unpublished);
         });
@@ -371,17 +385,29 @@ public final class StudioEntityGameTest {
     public static void aPlayerIsToldAboutTheirOwnPrefab(GameTestHelper helper) {
         var player = helper.makeMockServerPlayerInLevel();
         try {
-            assertTrue(helper, "nobody tracks themselves, which is the trap",
-                    !helper.getLevel().getChunkSource().chunkMap.getPlayersWatching(player)
+            assertTrue(
+                    helper,
+                    "nobody tracks themselves, which is the trap",
+                    !helper.getLevel()
+                            .getChunkSource()
+                            .chunkMap
+                            .getPlayersWatching(player)
                             .contains(player));
-            assertTrue(helper, "but they are told about their own prefab anyway",
+            assertTrue(
+                    helper,
+                    "but they are told about their own prefab anyway",
                     ESStateSync.isTold(helper.getLevel(), player, player));
 
             StudioEntity other = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
-            assertTrue(helper, "and a player is not told about somebody else they cannot see",
+            assertTrue(
+                    helper,
+                    "and a player is not told about somebody else they cannot see",
                     !ESStateSync.isTold(helper.getLevel(), other, player)
-                            || helper.getLevel().getChunkSource().chunkMap
-                            .getPlayersWatching(other).contains(player));
+                            || helper.getLevel()
+                                    .getChunkSource()
+                                    .chunkMap
+                                    .getPlayersWatching(other)
+                                    .contains(player));
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(player);
         }
@@ -406,13 +432,11 @@ public final class StudioEntityGameTest {
 
         ESEntityRuntime handle = ESEntityRuntime.of(entity);
         assertTrue(helper, "the first failure asks", handle.requestResync());
-        assertTrue(helper, "the next one does not — the reply is still in flight",
-                !handle.requestResync());
+        assertTrue(helper, "the next one does not — the reply is still in flight", !handle.requestResync());
         for (int i = 0; i < 40; i++) {
             ESGameTestHelpers.tick(entity);
         }
-        assertTrue(helper, "and it still does not, because the tree has not changed since",
-                !handle.requestResync());
+        assertTrue(helper, "and it still does not, because the tree has not changed since", !handle.requestResync());
         helper.succeed();
     }
 
@@ -437,8 +461,11 @@ public final class StudioEntityGameTest {
         ESGameTestHelpers.tick(entity);
 
         // two: the outer prefab's mover, and the one inside the prefab it nests
-        assertEq(helper, "the nested prefab's mover has a slot of its own",
-                2, handle.replicating().size());
+        assertEq(
+                helper,
+                "the nested prefab's mover has a slot of its own",
+                2,
+                handle.replicating().size());
         helper.succeed();
     }
 
@@ -458,21 +485,23 @@ public final class StudioEntityGameTest {
     @PrefixGameTestTemplate(false)
     public static void authoredSlotsReachTheGraph(GameTestHelper helper) {
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
-        AnimationBlueprintComponent blueprint = ESGameTestHelpers.giveBlueprintReading(
-                entity, "Charge", "IsRolling");
+        AnimationBlueprintComponent blueprint = ESGameTestHelpers.giveBlueprintReading(entity, "Charge", "IsRolling");
         assertTrue(helper, "the subject is playing a graph", blueprint.instance() != null);
 
-        assertTrue(helper, "the subject has variables to set",
-                entity.setAnimVar(ctx -> ctx.setFloat("Charge", 0.75f).setBool("IsRolling", true)));
+        assertTrue(helper, "the subject has variables to set", entity.setAnimVar(ctx -> ctx.setFloat("Charge", 0.75f)
+                .setBool("IsRolling", true)));
 
-        ESGameTestHelpers.tick(entity);      // the entity hands its tree what the server said
-        blueprint.advance(1f / 20f);         // and the animator writes the context into the graph
+        ESGameTestHelpers.tick(entity); // the entity hands its tree what the server said
+        blueprint.advance(1f / 20f); // and the animator writes the context into the graph
 
         var instance = blueprint.instance();
-        assertEq(helper, "the authored float reached the graph's own parameter", 0.75f,
-                instance.getParam(instance.paramIndex("Charge")), 1e-6f);
-        assertEq(helper, "and so did the bool", 1f,
-                instance.getParam(instance.paramIndex("IsRolling")), 1e-6f);
+        assertEq(
+                helper,
+                "the authored float reached the graph's own parameter",
+                0.75f,
+                instance.getParam(instance.paramIndex("Charge")),
+                1e-6f);
+        assertEq(helper, "and so did the bool", 1f, instance.getParam(instance.paramIndex("IsRolling")), 1e-6f);
         helper.succeed();
     }
 
@@ -487,7 +516,9 @@ public final class StudioEntityGameTest {
         for (int i = 0; i < 10; i++) {
             ESGameTestHelpers.tick(entity);
         }
-        assertTrue(helper, "it was actually walking before we stopped it",
+        assertTrue(
+                helper,
+                "it was actually walking before we stopped it",
                 entity.getDeltaMovement().horizontalDistanceSqr() > 1e-4);
 
         MoverPrefabs.walk(entity, 0f);
@@ -495,8 +526,9 @@ public final class StudioEntityGameTest {
             ESGameTestHelpers.tick(entity);
         }
 
-        assertTrue(helper, "horizontal motion stopped, got "
-                        + entity.getDeltaMovement().horizontalDistanceSqr(),
+        assertTrue(
+                helper,
+                "horizontal motion stopped, got " + entity.getDeltaMovement().horizontalDistanceSqr(),
                 entity.getDeltaMovement().horizontalDistanceSqr() < 1e-4);
         helper.succeed();
     }

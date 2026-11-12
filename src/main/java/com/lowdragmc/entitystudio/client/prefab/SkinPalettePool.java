@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
-
 import java.util.IdentityHashMap;
 import java.util.Map;
 
@@ -24,8 +23,7 @@ public final class SkinPalettePool {
 
     private static final Map<Mesh, SkinPalette> PALETTES = new IdentityHashMap<>();
 
-    private SkinPalettePool() {
-    }
+    private SkinPalettePool() {}
 
     static SkinPalette forMesh(Mesh mesh) {
         SkinPalette palette = PALETTES.get(mesh);

@@ -2,14 +2,13 @@ package com.lowdragmc.entitystudio.gui.editor.skeleton;
 
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
-import lombok.EqualsAndHashCode;
-import lombok.Getter;
-import org.jetbrains.annotations.Nullable;
-
-import javax.annotation.Nonnull;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import javax.annotation.Nonnull;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A bone of a rig, as a {@link com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList} node — with an
@@ -45,6 +44,7 @@ public final class BoneTreeNode implements ITreeNode<String, Void> {
 
     @EqualsAndHashCode.Exclude
     private final Skeleton skeleton;
+
     @EqualsAndHashCode.Exclude
     private final int index;
     /**
@@ -58,16 +58,18 @@ public final class BoneTreeNode implements ITreeNode<String, Void> {
     @EqualsAndHashCode.Exclude
     @Nullable
     private final boolean[] visible;
+
     @Nullable
     @Getter
     private final BoneTreeNode parent;
+
     @Getter
     private final int dimension;
+
     @Getter
     private final String key;
 
-    private BoneTreeNode(Skeleton skeleton, int index, @Nullable BoneTreeNode parent,
-                         @Nullable boolean[] visible) {
+    private BoneTreeNode(Skeleton skeleton, int index, @Nullable BoneTreeNode parent, @Nullable boolean[] visible) {
         this.skeleton = skeleton;
         this.index = index;
         this.parent = parent;

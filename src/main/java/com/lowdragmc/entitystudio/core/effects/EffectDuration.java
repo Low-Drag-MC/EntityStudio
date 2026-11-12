@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.core.effects;
 
-
 /**
  * How long an effect lasts — Unreal's {@code EGameplayEffectDurationType} ({@code GameplayEffect.h:686-694}).
  * {@link #INSTANT} changes the base value and then does not exist; the other two hold modifiers on the current value

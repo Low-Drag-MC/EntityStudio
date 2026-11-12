@@ -37,6 +37,11 @@ import com.lowdragmc.lowdraglib2.syncdata.SyncValueHolder;
 import com.lowdragmc.lowdraglib2.utils.PersistedParser;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.serialization.DynamicOps;
+import java.lang.reflect.Array;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
@@ -44,12 +49,6 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.TagParser;
 import org.jetbrains.annotations.Nullable;
-
-import java.lang.reflect.Array;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 
 /**
  * <b>An {@code es_state_tree} on disk</b> — a tree as edited (Unreal's {@code UStateTreeEditorData}, doc 52 §3.4), which the
@@ -95,8 +94,7 @@ public final class StateTreeCodec {
     /** The resource type's name, which is also the folder and the file suffix. */
     public static final String TYPE = "es_state_tree";
 
-    private StateTreeCodec() {
-    }
+    private StateTreeCodec() {}
 
     // =====================================================================================================================
     // write
@@ -161,7 +159,8 @@ public final class StateTreeCodec {
             PropertyBindingPath target = readPath(binding.getCompound("target"));
             if (source != null && target != null) {
                 StateTreeEditorNode<?> function = binding.contains("function", Tag.TAG_COMPOUND)
-                        ? readNode(binding.getCompound("function")) : null;
+                        ? readNode(binding.getCompound("function"))
+                        : null;
                 into.add(new StateTreeEditorPropertyBinding(source, target, binding.getBoolean("output"), function));
             }
         }
@@ -172,15 +171,15 @@ public final class StateTreeCodec {
     // =====================================================================================================================
 
     /** What a copy of states carries: the states as written, with everything under them, and the bindings into them. */
-    public record StatesFragment(List<StateTreeEditorState> states, List<StateTreeEditorPropertyBinding> bindings) {
-    }
+    public record StatesFragment(List<StateTreeEditorState> states, List<StateTreeEditorPropertyBinding> bindings) {}
 
     /**
      * States, each with its subtree, and the bindings that go with them — Unreal's state clipboard (the states' text and a
      * hidden {@code UStateTreeClipboardBindings}, {@code StateTreeViewModel.cpp:76-124}). Read back with
      * {@link #readStates}: the same ids, for the editor to give new ones.
      */
-    public static CompoundTag writeStates(List<StateTreeEditorState> states, List<StateTreeEditorPropertyBinding> bindings) {
+    public static CompoundTag writeStates(
+            List<StateTreeEditorState> states, List<StateTreeEditorPropertyBinding> bindings) {
         CompoundTag tag = new CompoundTag();
         tag.putString("kind", "states");
         ListTag list = new ListTag();
@@ -197,13 +196,16 @@ public final class StateTreeCodec {
      * ({@code StateTreeEditorDataClipboardHelpers.h:28-90}): the nodes, the transitions with their conditions, and the
      * bindings into them.
      */
-    public record EditorDataFragment(List<StateTreeEditorNode<?>> nodes, List<StateTreeEditorTransition> transitions,
-                                     List<StateTreeEditorPropertyBinding> bindings) {
-    }
+    public record EditorDataFragment(
+            List<StateTreeEditorNode<?>> nodes,
+            List<StateTreeEditorTransition> transitions,
+            List<StateTreeEditorPropertyBinding> bindings) {}
 
     /** Nodes and transitions and the bindings into them — what Unreal's node and transition menus copy. */
-    public static CompoundTag writeEditorData(List<StateTreeEditorNode<?>> nodes, List<StateTreeEditorTransition> transitions,
-                                              List<StateTreeEditorPropertyBinding> bindings) {
+    public static CompoundTag writeEditorData(
+            List<StateTreeEditorNode<?>> nodes,
+            List<StateTreeEditorTransition> transitions,
+            List<StateTreeEditorPropertyBinding> bindings) {
         CompoundTag tag = new CompoundTag();
         tag.putString("kind", "editor_data");
         ListTag nodeList = new ListTag();
@@ -560,7 +562,8 @@ public final class StateTreeCodec {
             ListTag ids = new ListTag();
             boolean any = false;
             for (PropertyBindingPath.Segment segment : path.segments()) {
-                ids.add(StringTag.valueOf(segment.id() == null ? "" : segment.id().toString()));
+                ids.add(StringTag.valueOf(
+                        segment.id() == null ? "" : segment.id().toString()));
                 any |= segment.id() != null;
             }
             if (any) {
@@ -680,8 +683,10 @@ public final class StateTreeCodec {
         Class<?> boxed = StateTreeStructs.box(type);
         if (AccessorRegistries.findByTypeOrNull(boxed) == null) {
             if (!StateTreeStructs.isObjectReference(boxed)) {
-                WarnOnce.warn("state-tree-unsaveable-" + boxed.getName(),
-                        "a state tree parameter of class {} cannot be saved: nothing serializes it", boxed.getName());
+                WarnOnce.warn(
+                        "state-tree-unsaveable-" + boxed.getName(),
+                        "a state tree parameter of class {} cannot be saved: nothing serializes it",
+                        boxed.getName());
             }
             return null;
         }
@@ -717,8 +722,8 @@ public final class StateTreeCodec {
             for (Tag c : tag.getList("colors", Tag.TAG_COMPOUND)) {
                 CompoundTag color = (CompoundTag) c;
                 if (color.hasUUID("id")) {
-                    data.colors.add(new StateTreeEditorColor(color.getUUID("id"), color.getString("name"),
-                            color.getInt("rgb")));
+                    data.colors.add(new StateTreeEditorColor(
+                            color.getUUID("id"), color.getString("name"), color.getInt("rgb")));
                 }
             }
         }
@@ -781,16 +786,18 @@ public final class StateTreeCodec {
             if (tag.contains("enabled", Tag.TAG_BYTE)) {
                 task.taskEnabled = tag.getBoolean("enabled");
             }
-            task.readConsideredForCompletion(tag.contains("completion", Tag.TAG_BYTE) ? tag.getBoolean("completion") : null);
+            task.readConsideredForCompletion(
+                    tag.contains("completion", Tag.TAG_BYTE) ? tag.getBoolean("completion") : null);
         }
         if (node instanceof StateTreeConditionBase condition) {
-            condition.evaluationMode = readEnum(tag, "evaluation", ConditionEvaluationMode.class,
-                    ConditionEvaluationMode.EVALUATED);
+            condition.evaluationMode =
+                    readEnum(tag, "evaluation", ConditionEvaluationMode.class, ConditionEvaluationMode.EVALUATED);
         }
         StateTreeEditorNode<?> editorNode = new StateTreeEditorNode<>(id, node);
         Object instance = editorNode.instanceData();
         if (instance instanceof StateTreePropertyBag) {
-            // the values as saved, then its node's layout as it is now, whose defaults those left out take — kept as saved
+            // the values as saved, then its node's layout as it is now, whose defaults those left out take — kept as
+            // saved
             // when that cannot be told
             StateTreePropertyBag saved = new StateTreePropertyBag();
             readBagEntries(tag.getCompound("data"), saved);
@@ -818,8 +825,8 @@ public final class StateTreeCodec {
         state.description = tag.getString("description");
         state.tag = readTag(tag, "tag");
         state.type = readEnum(tag, "type", StateType.class, StateType.STATE);
-        state.selectionBehavior = readEnum(tag, "selection", SelectionBehavior.class,
-                SelectionBehavior.TRY_SELECT_CHILDREN_IN_ORDER);
+        state.selectionBehavior =
+                readEnum(tag, "selection", SelectionBehavior.class, SelectionBehavior.TRY_SELECT_CHILDREN_IN_ORDER);
         state.tasksCompletion = readEnum(tag, "completion", TasksCompletion.class, TasksCompletion.ANY);
         state.linkedSubtree = readLink(tag.getCompound("subtree"));
         if (tag.contains("asset", Tag.TAG_STRING)) {
@@ -835,8 +842,8 @@ public final class StateTreeCodec {
                 state.parameterOverrides.add(override);
             }
         }
-        state.checkPrerequisitesWhenActivatingChildDirectly = !tag.contains("prerequisites", Tag.TAG_BYTE)
-                || tag.getBoolean("prerequisites");
+        state.checkPrerequisitesWhenActivatingChildDirectly =
+                !tag.contains("prerequisites", Tag.TAG_BYTE) || tag.getBoolean("prerequisites");
         state.hasRequiredEventToEnter = tag.getBoolean("hasRequiredEvent");
         readEvent(tag.getCompound("requiredEvent"), state.requiredEventToEnter);
         state.weight = tag.contains("weight", Tag.TAG_FLOAT) ? tag.getFloat("weight") : 1.0f;
@@ -865,8 +872,8 @@ public final class StateTreeCodec {
         if (tag.hasUUID("id")) {
             transition.id = tag.getUUID("id");
         }
-        transition.trigger = tag.contains("trigger", Tag.TAG_INT) ? tag.getInt("trigger")
-                : TransitionTrigger.ON_STATE_COMPLETED;
+        transition.trigger =
+                tag.contains("trigger", Tag.TAG_INT) ? tag.getInt("trigger") : TransitionTrigger.ON_STATE_COMPLETED;
         readEvent(tag.getCompound("event"), transition.requiredEvent);
         transition.state = readLink(tag.getCompound("to"));
         transition.priority = readEnum(tag, "priority", TransitionPriority.class, TransitionPriority.NORMAL);
@@ -880,7 +887,8 @@ public final class StateTreeCodec {
     }
 
     private static StateTreeStateLink readLink(CompoundTag tag) {
-        StateTreeStateLink link = new StateTreeStateLink(readEnum(tag, "type", TransitionType.class, TransitionType.NONE));
+        StateTreeStateLink link =
+                new StateTreeStateLink(readEnum(tag, "type", TransitionType.class, TransitionType.NONE));
         if (tag.hasUUID("id")) {
             link.id = tag.getUUID("id");
         }
@@ -930,21 +938,25 @@ public final class StateTreeCodec {
         UUID id = entry.hasUUID("id") ? entry.getUUID("id") : UUID.randomUUID();
         Class<?> valueClass = classNamed(entry.getString("type"));
         if (valueClass == null) {
-            WarnOnce.warn("state-tree-unknown-class-" + entry.getString("type"),
-                    "the state tree parameter '{}' is of a class this build does not have: {}", name,
+            WarnOnce.warn(
+                    "state-tree-unknown-class-" + entry.getString("type"),
+                    "the state tree parameter '{}' is of a class this build does not have: {}",
+                    name,
                     entry.getString("type"));
-            // kept as the file has it — its class and value — and written back so: a save in a build without the mod that
+            // kept as the file has it — its class and value — and written back so: a save in a build without the mod
+            // that
             // has the class does not lose it
             into.addUnread(id, name, entry.copy());
             return;
         }
-        StateTreePropertyType.Container container = readEnum(entry, "container", StateTreePropertyType.Container.class,
-                StateTreePropertyType.Container.NONE);
-        StateTreePropertyType type = switch (container) {
-            case NONE -> StateTreePropertyType.of(valueClass);
-            case ARRAY -> StateTreePropertyType.of(valueClass.arrayType());
-            case LIST, FIXED_LIST -> new StateTreePropertyType(List.class, valueClass, container);
-        };
+        StateTreePropertyType.Container container = readEnum(
+                entry, "container", StateTreePropertyType.Container.class, StateTreePropertyType.Container.NONE);
+        StateTreePropertyType type =
+                switch (container) {
+                    case NONE -> StateTreePropertyType.of(valueClass);
+                    case ARRAY -> StateTreePropertyType.of(valueClass.arrayType());
+                    case LIST, FIXED_LIST -> new StateTreePropertyType(List.class, valueClass, container);
+                };
         into.add(id, name, type);
         if (entry.contains("value")) {
             Object value = readValue(type, entry.get("value"));
@@ -995,8 +1007,11 @@ public final class StateTreeCodec {
         try {
             holder.ref.writePersisted(ops(), tag);
         } catch (RuntimeException e) {
-            WarnOnce.warn("state-tree-unreadable-" + boxed.getName(), e,
-                    "a state tree parameter of class {} could not be read; it is left at its default", boxed.getName());
+            WarnOnce.warn(
+                    "state-tree-unreadable-" + boxed.getName(),
+                    e,
+                    "a state tree parameter of class {} could not be read; it is left at its default",
+                    boxed.getName());
             return null;
         }
         return holder.getValue();
@@ -1010,8 +1025,11 @@ public final class StateTreeCodec {
         try {
             PersistedParser.deserializeNBT(tag, into, ESRegistries.lookup());
         } catch (RuntimeException e) {
-            WarnOnce.warn("state-tree-unreadable-" + what, e,
-                    "a state tree's {} could not be read in full; what could not is left at its default", what);
+            WarnOnce.warn(
+                    "state-tree-unreadable-" + what,
+                    e,
+                    "a state tree's {} could not be read in full; what could not is left at its default",
+                    what);
         }
     }
 
@@ -1036,8 +1054,22 @@ public final class StateTreeCodec {
 
     /** Primitive names as {@link Class#getName} writes them. */
     private static final Map<String, Class<?>> PRIMITIVES = Map.of(
-            "boolean", boolean.class, "byte", byte.class, "short", short.class, "char", char.class,
-            "int", int.class, "long", long.class, "float", float.class, "double", double.class);
+            "boolean",
+            boolean.class,
+            "byte",
+            byte.class,
+            "short",
+            short.class,
+            "char",
+            char.class,
+            "int",
+            int.class,
+            "long",
+            long.class,
+            "float",
+            float.class,
+            "double",
+            double.class);
 
     /** The class a file names, or null — loaded, not initialised. */
     @Nullable

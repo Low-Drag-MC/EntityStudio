@@ -21,7 +21,8 @@ public final class AbilitySystemSettings {
      */
     public static boolean predictTargetGameplayEffects = true;
 
-    // ---- why an activation failed: the tags its relevant tags are given (GameplayAbilitiesDeveloperSettings.h:78-100) ----
+    // ---- why an activation failed: the tags its relevant tags are given (GameplayAbilitiesDeveloperSettings.h:78-100)
+    // ----
     //
     // ⚠️ None by default, as in Unreal: the engine sets none of them, a project names them in its ini, and a tag left
     // unset is simply not added ({@code FGameplayTagContainer::AddTag} ignores an invalid one).
@@ -73,6 +74,5 @@ public final class AbilitySystemSettings {
      */
     public static float interruptWindowSlackSeconds = 0.25f;
 
-    private AbilitySystemSettings() {
-    }
+    private AbilitySystemSettings() {}
 }

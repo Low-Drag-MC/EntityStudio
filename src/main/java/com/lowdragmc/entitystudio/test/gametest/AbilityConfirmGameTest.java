@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -13,6 +18,10 @@ import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmCancelTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmTask;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -23,16 +32,6 @@ import net.minecraft.world.entity.vehicle.Boat;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 
 /**
  * <b>What a client sends about a run, and the waits that hear it</b> — doc 41 §17.10 G, Unreal's
@@ -59,14 +58,12 @@ public final class AbilityConfirmGameTest {
     private static final AtomicInteger WAITING_ENDED = new AtomicInteger();
     private static final AtomicInteger CANCELLED_ENDS = new AtomicInteger();
 
-    private AbilityConfirmGameTest() {
-    }
+    private AbilityConfirmGameTest() {}
 
     /** Waits for the player's confirm or cancel when told to — the wait starting after the ability did. */
     private static final class Confirmer implements GameplayAbility {
         @Override
-        public void onActivate(AbilityActivation run) {
-        }
+        public void onActivate(AbilityActivation run) {}
 
         @Override
         public boolean onCustomScriptEvent(AbilityActivation run, String name, Map<String, Object> args) {
@@ -114,8 +111,7 @@ public final class AbilityConfirmGameTest {
     /** Waits for a confirm when told to and does not end on one — so a second wait in the same run can be asked. */
     private static final class Rewaiter implements GameplayAbility {
         @Override
-        public void onActivate(AbilityActivation run) {
-        }
+        public void onActivate(AbilityActivation run) {}
 
         @Override
         public boolean onCustomScriptEvent(AbilityActivation run, String name, Map<String, Object> args) {
@@ -130,14 +126,13 @@ public final class AbilityConfirmGameTest {
     /** Runs until ended, doing nothing — a run for messages to be about. */
     private static final class Holder implements GameplayAbility {
         @Override
-        public void onActivate(AbilityActivation run) {
-        }
+        public void onActivate(AbilityActivation run) {}
     }
 
     private static void register() {
         GameplayAbilities.resetForTests();
-        for (AtomicInteger counter : List.of(CONFIRMS, CANCELS, CONFIRMED_BY_SERVER, WAITING_BEGUN, WAITING_ENDED,
-                CANCELLED_ENDS)) {
+        for (AtomicInteger counter :
+                List.of(CONFIRMS, CANCELS, CONFIRMED_BY_SERVER, WAITING_BEGUN, WAITING_ENDED, CANCELLED_ENDS)) {
             counter.set(0);
         }
         GameplayAbilities.define(CONFIRMER, Confirmer::new);
@@ -214,14 +209,23 @@ public final class AbilityConfirmGameTest {
         try {
             int handle = f.handle(CONFIRMER);
             f.system().serverTryActivateAbility(handle, false, clientKey(1_100), null);
-            f.system().serverSetReplicatedEvent(GenericReplicatedEvent.GENERIC_CONFIRM, handle, clientKey(1_100),
-                    clientKey(1_101));
-            assertTrue(helper, "it is kept for the run", f.system().replicatedData(handle, clientKey(1_100))
-                    .event(GenericReplicatedEvent.GENERIC_CONFIRM).triggered());
+            f.system()
+                    .serverSetReplicatedEvent(
+                            GenericReplicatedEvent.GENERIC_CONFIRM, handle, clientKey(1_100), clientKey(1_101));
+            assertTrue(
+                    helper,
+                    "it is kept for the run",
+                    f.system()
+                            .replicatedData(handle, clientKey(1_100))
+                            .event(GenericReplicatedEvent.GENERIC_CONFIRM)
+                            .triggered());
             f.system().activation(handle).callCustomScriptEvent("wait", null);
             assertEq(helper, "the wait heard it at once", 1, CONFIRMS.get());
             assertTrue(helper, "and the run went on to end", !f.running(CONFIRMER));
-            assertTrue(helper, "and the confirm's own key was acknowledged", f.system().isAcknowledged(1_101));
+            assertTrue(
+                    helper,
+                    "and the confirm's own key was acknowledged",
+                    f.system().isAcknowledged(1_101));
         } finally {
             cleanUp(helper, f);
         }
@@ -242,16 +246,20 @@ public final class AbilityConfirmGameTest {
             f.system().serverTryActivateAbility(handle, false, clientKey(1_200), null);
             f.system().activation(handle).callCustomScriptEvent("wait", null);
             assertEq(helper, "nothing yet", 0, CONFIRMS.get() + CANCELS.get());
-            assertTrue(helper, "and nothing the player's own buttons do here counts",
+            assertTrue(
+                    helper,
+                    "and nothing the player's own buttons do here counts",
                     !f.system().isGenericConfirmBound());
-            f.system().serverSetReplicatedEvent(GenericReplicatedEvent.GENERIC_CONFIRM, handle, clientKey(1_200),
-                    clientKey(1_201));
+            f.system()
+                    .serverSetReplicatedEvent(
+                            GenericReplicatedEvent.GENERIC_CONFIRM, handle, clientKey(1_200), clientKey(1_201));
             assertEq(helper, "the confirm is heard", 1, CONFIRMS.get());
 
             f.system().serverTryActivateAbility(handle, false, clientKey(1_210), null);
             f.system().activation(handle).callCustomScriptEvent("wait", null);
-            f.system().serverSetReplicatedEvent(GenericReplicatedEvent.GENERIC_CANCEL, handle, clientKey(1_210),
-                    clientKey(1_211));
+            f.system()
+                    .serverSetReplicatedEvent(
+                            GenericReplicatedEvent.GENERIC_CANCEL, handle, clientKey(1_210), clientKey(1_211));
             assertEq(helper, "and a cancel as a cancel", 1, CANCELS.get());
             assertEq(helper, "which cancelled the run", 1, CANCELLED_ENDS.get());
         } finally {
@@ -297,12 +305,15 @@ public final class AbilityConfirmGameTest {
             int handle = f.handle(CONFIRMER);
             assertTrue(helper, "it starts", f.system().tryActivateAbility(handle));
             f.system().activation(handle).callCustomScriptEvent("wait", null);
-            assertTrue(helper, "the player's confirm is listened for", f.system().isGenericConfirmBound());
+            assertTrue(
+                    helper, "the player's confirm is listened for", f.system().isGenericConfirmBound());
             assertEq(helper, "and the ability was told", 1, WAITING_BEGUN.get());
             f.system().inputConfirm();
             assertEq(helper, "the confirm is heard", 1, CONFIRMS.get());
-            assertTrue(helper, "once: nothing listens any more", !f.system().isGenericConfirmBound()
-                    && !f.system().isGenericCancelBound());
+            assertTrue(
+                    helper,
+                    "once: nothing listens any more",
+                    !f.system().isGenericConfirmBound() && !f.system().isGenericCancelBound());
             assertEq(helper, "and the ability was told it stopped", 1, WAITING_ENDED.get());
             f.system().inputConfirm();
             assertEq(helper, "a second confirm is nobody's", 1, CONFIRMS.get());
@@ -358,13 +369,16 @@ public final class AbilityConfirmGameTest {
             int handle = f.handle(REWAITER);
             f.system().serverTryActivateAbility(handle, false, clientKey(1_600), null);
             f.system().activation(handle).callCustomScriptEvent("wait", null);
-            f.system().serverSetReplicatedEvent(GenericReplicatedEvent.GENERIC_CONFIRM, handle, clientKey(1_600),
-                    clientKey(1_601));
+            f.system()
+                    .serverSetReplicatedEvent(
+                            GenericReplicatedEvent.GENERIC_CONFIRM, handle, clientKey(1_600), clientKey(1_601));
             assertEq(helper, "the first wait heard it", 1, CONFIRMS.get());
             f.system().activation(handle).callCustomScriptEvent("wait", null);
             assertEq(helper, "the second does not hear it again", 1, CONFIRMS.get());
-            assertTrue(helper, "it waits on the player instead", f.system().activation(handle) != null
-                    && f.running(REWAITER));
+            assertTrue(
+                    helper,
+                    "it waits on the player instead",
+                    f.system().activation(handle) != null && f.running(REWAITER));
         } finally {
             cleanUp(helper, f);
         }
@@ -411,7 +425,10 @@ public final class AbilityConfirmGameTest {
                 told.add(data);
                 under.add(f.system().scopedPredictionKey());
             });
-            assertTrue(helper, "a listener that came late is told", f.system().callReplicatedTargetDataDelegatesIfSet(handle, key));
+            assertTrue(
+                    helper,
+                    "a listener that came late is told",
+                    f.system().callReplicatedTargetDataDelegatesIfSet(handle, key));
             assertEq(helper, "the last aim sent", List.of(second), told);
             assertEq(helper, "under the key it was sent with", List.of(clientKey(1_402)), under);
 
@@ -420,11 +437,14 @@ public final class AbilityConfirmGameTest {
             f.system().serverSetReplicatedTargetDataCancelled(handle, key, clientKey(1_403));
             AbilityReplicatedDataCache cache = f.system().replicatedData(handle, key);
             assertEq(helper, "a cancel is told", 1, cancelled.get());
-            assertTrue(helper, "and clears what was sent", cache.targetData().isEmpty() && !cache.targetConfirmed()
-                    && cache.targetCancelled());
+            assertTrue(
+                    helper,
+                    "and clears what was sent",
+                    cache.targetData().isEmpty() && !cache.targetConfirmed() && cache.targetCancelled());
 
             f.system().endAbility(handle);
-            assertTrue(helper, "what was sent about a run goes with it", f.system().replicatedData(handle, key) == null);
+            assertTrue(
+                    helper, "what was sent about a run goes with it", f.system().replicatedData(handle, key) == null);
         } finally {
             cleanUp(helper, f);
         }
@@ -442,13 +462,23 @@ public final class AbilityConfirmGameTest {
         Fixture f = driven(helper);
         try {
             int handle = f.handle(HOLDER);
-            f.system().serverSetReplicatedTargetData(handle, clientKey(1_500),
-                    TargetDataHandle.fromActors(List.of(f.body()), false), GameplayTag.NONE, clientKey(1_501));
-            f.system().serverSetReplicatedEvent(GenericReplicatedEvent.GENERIC_CONFIRM, handle, clientKey(1_500),
-                    clientKey(1_502));
-            assertTrue(helper, "nothing kept for a run that never started",
+            f.system()
+                    .serverSetReplicatedTargetData(
+                            handle,
+                            clientKey(1_500),
+                            TargetDataHandle.fromActors(List.of(f.body()), false),
+                            GameplayTag.NONE,
+                            clientKey(1_501));
+            f.system()
+                    .serverSetReplicatedEvent(
+                            GenericReplicatedEvent.GENERIC_CONFIRM, handle, clientKey(1_500), clientKey(1_502));
+            assertTrue(
+                    helper,
+                    "nothing kept for a run that never started",
                     f.system().replicatedData(handle, clientKey(1_500)) == null);
-            assertTrue(helper, "and the client's keys are settled all the same",
+            assertTrue(
+                    helper,
+                    "and the client's keys are settled all the same",
                     f.system().isAcknowledged(1_501) && f.system().isAcknowledged(1_502));
         } finally {
             cleanUp(helper, f);

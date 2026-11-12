@@ -3,6 +3,13 @@ package com.lowdragmc.entitystudio.runtime.debug;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
@@ -13,14 +20,6 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * <b>The server half of the debugger</b>: who is watching which components, and the slow tick that
@@ -56,18 +55,15 @@ public final class DebugNetwork {
     /** Who has been told in chat that they may not debug here, so they are told once. */
     private static final Set<UUID> TOLD = new HashSet<>();
 
-    private DebugNetwork() {
-    }
+    private DebugNetwork() {}
 
     @SubscribeEvent
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar("2");
-        registrar.playToServer(DebugPayloads.Watch.TYPE,
-                DebugPayloads.Watch.STREAM_CODEC, DebugNetwork::watch);
-        registrar.playToClient(DebugPayloads.Readings.TYPE,
-                DebugPayloads.Readings.STREAM_CODEC, DebugReceiver::receive);
-        registrar.playToServer(DebugPayloads.Command.TYPE,
-                DebugPayloads.Command.STREAM_CODEC, DebugNetwork::command);
+        registrar.playToServer(DebugPayloads.Watch.TYPE, DebugPayloads.Watch.STREAM_CODEC, DebugNetwork::watch);
+        registrar.playToClient(
+                DebugPayloads.Readings.TYPE, DebugPayloads.Readings.STREAM_CODEC, DebugReceiver::receive);
+        registrar.playToServer(DebugPayloads.Command.TYPE, DebugPayloads.Command.STREAM_CODEC, DebugNetwork::command);
     }
 
     /**
@@ -132,8 +128,8 @@ public final class DebugNetwork {
      */
     private static DebugPayloads.Readings refuse(ServerPlayer asker) {
         if (TOLD.add(asker.getUUID())) {
-            asker.sendSystemMessage(Component.literal(
-                    "[es] the debugger needs a singleplayer world or operator permission"));
+            asker.sendSystemMessage(
+                    Component.literal("[es] the debugger needs a singleplayer world or operator permission"));
         }
         return DebugPayloads.Readings.refusal();
     }
@@ -195,9 +191,10 @@ public final class DebugNetwork {
         List<ComponentReport> readings = new ArrayList<>(watched.size());
         for (ComponentAddress address : watched) {
             ESComponent component = address.resolve(level);
-            readings.add(component == null
-                    ? ComponentReport.notFound(address)
-                    : ComponentReadings.collect(address, component));
+            readings.add(
+                    component == null
+                            ? ComponentReport.notFound(address)
+                            : ComponentReadings.collect(address, component));
         }
         return readings;
     }

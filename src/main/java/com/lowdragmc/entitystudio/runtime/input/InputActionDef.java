@@ -4,7 +4,6 @@ import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -113,8 +112,7 @@ public final class InputActionDef implements IConfigurable {
     // InputChains answers it once.
 
     private Configurator triggerRow(Supplier<InputTrigger> getter, Consumer<InputTrigger> setter) {
-        return InputChains.row(getter, setter, InputTriggers.ids(), InputTriggers::create,
-                InputTrigger::id);
+        return InputChains.row(getter, setter, InputTriggers.ids(), InputTriggers::create, InputTrigger::id);
     }
 
     private InputTrigger newTrigger() {
@@ -122,8 +120,7 @@ public final class InputActionDef implements IConfigurable {
     }
 
     private Configurator modifierRow(Supplier<InputModifier> getter, Consumer<InputModifier> setter) {
-        return InputChains.row(getter, setter, InputModifiers.ids(), InputModifiers::create,
-                InputModifier::id);
+        return InputChains.row(getter, setter, InputModifiers.ids(), InputModifiers::create, InputModifier::id);
     }
 
     private InputModifier newModifier() {

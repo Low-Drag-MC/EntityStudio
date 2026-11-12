@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.gui.editor.view;
 
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /**
  * What the Display Info corner <b>says</b> — the readout as text, which is the half of it that can
@@ -39,8 +38,7 @@ class PreviewStatsReadoutTest {
 
     @Test
     void itSaysTheFrameRateTheCostAndTheCounts() {
-        List<String> lines = PreviewStats.lines(60,
-                source(1.25f, new PreviewStats.Counts(120, 300, 2, 41), 7));
+        List<String> lines = PreviewStats.lines(60, source(1.25f, new PreviewStats.Counts(120, 300, 2, 41), 7));
         assertEquals(4, lines.size());
         assertEquals("60 fps  anim 1.25 ms", lines.get(0));
         assertEquals("120 tris  300 verts", lines.get(1));
@@ -100,10 +98,9 @@ class PreviewStatsReadoutTest {
 
     @Test
     void theShortenedFormIsNeverLongerThanTheNumber() {
-        for (int value : new int[]{0, 1, 999, 9999, 10_000, 123_456, 1_000_000, 12_345_678}) {
+        for (int value : new int[] {0, 1, 999, 9999, 10_000, 123_456, 1_000_000, 12_345_678}) {
             String shortened = PreviewStats.compact(value);
-            assertTrue(shortened.length() <= Math.max(4, Integer.toString(value).length()),
-                    value + " -> " + shortened);
+            assertTrue(shortened.length() <= Math.max(4, Integer.toString(value).length()), value + " -> " + shortened);
         }
     }
 

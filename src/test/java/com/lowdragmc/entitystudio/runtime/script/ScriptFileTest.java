@@ -1,18 +1,17 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
-import com.lowdragmc.entitystudio.testsupport.AssetsDir;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
-import java.io.File;
-import java.nio.file.Path;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.testsupport.AssetsDir;
+import java.io.File;
+import java.nio.file.Path;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * {@link ScriptFile}: the three facts the server's script loading rests on — the {@code file(…)}
@@ -82,7 +81,11 @@ class ScriptFileTest {
             String ref = "file(./ldlib2/assets/es/Attack" + ScriptFile.EXTENSION + ")";
             File named = ScriptFile.fileFor(ref);
             assertNotNull(named, "a well-formed reference names a file");
-            assertEquals(assets.resolve("es").resolve("Attack" + ScriptFile.EXTENSION).toFile().getAbsolutePath(),
+            assertEquals(
+                    assets.resolve("es")
+                            .resolve("Attack" + ScriptFile.EXTENSION)
+                            .toFile()
+                            .getAbsolutePath(),
                     named.getAbsolutePath());
             // and it is the file the graph actually goes to — which is what "names" has to mean
             assertTrue(ScriptFile.write(named, graph()));
@@ -96,11 +99,11 @@ class ScriptFileTest {
             assertNull(ScriptFile.fileFor("file(./somewhere/else/X.es_script.nbt)"));
             assertNull(ScriptFile.fileFor("file(./ldlib2/assets/../secrets.nbt)"), "no climbing out");
             assertNull(ScriptFile.fileFor("file(./ldlib2/assets/)"));
-            assertNull(ScriptFile.refFor(assets.getParent().resolve("outside.nbt").toFile()),
+            assertNull(
+                    ScriptFile.refFor(assets.getParent().resolve("outside.nbt").toFile()),
                     "and a file outside the assets folder has no reference");
         } finally {
             AssetsDir.restore();
         }
     }
-
 }

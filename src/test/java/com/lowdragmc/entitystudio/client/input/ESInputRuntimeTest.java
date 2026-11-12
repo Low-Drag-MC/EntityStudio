@@ -1,40 +1,38 @@
 package com.lowdragmc.entitystudio.client.input;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
-import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
-import com.lowdragmc.entitystudio.runtime.input.TriggerEvent;
-import com.lowdragmc.entitystudio.runtime.input.TriggerState;
-import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
-import com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
 import com.lowdragmc.entitystudio.runtime.input.InputCodecs;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
+import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
+import com.lowdragmc.entitystudio.runtime.input.InputValueType;
+import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
+import com.lowdragmc.entitystudio.runtime.input.TriggerEvent;
+import com.lowdragmc.entitystudio.runtime.input.TriggerState;
 import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
 import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
+import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
+import com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.client.CameraType;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
-import java.util.HashMap;
-import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import com.lowdragmc.entitystudio.runtime.input.ActionInstance;
-import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
-import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 
 /**
  * <b>The context stack: what is bound, what is masked, and what is not evaluated at all.</b>
@@ -120,11 +118,11 @@ class ESInputRuntimeTest {
     void theMouseIsOnlyTakenOverWhileSomethingBindsIt() {
         library.action(JUMP, new InputActionDef());
         library.action(WALK, new InputActionDef().valueType(InputValueType.AXIS2));
-        library.context(ON_FOOT, new InputContextDef()
-                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
-        library.context(MOUNTED, new InputContextDef()
-                .bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_X),
-                        new InputMappingDef(WALK))));
+        library.context(ON_FOOT, new InputContextDef().bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        library.context(
+                MOUNTED,
+                new InputContextDef()
+                        .bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_X), new InputMappingDef(WALK))));
 
         // ⚠️ Held at rest rather than left alone: an un-overridden key falls through to the real
         // device, which off a client thread is a null Minecraft. See ClientKeys#hold.
@@ -134,8 +132,7 @@ class ESInputRuntimeTest {
 
         runtime.push(ON_FOOT);
         runtime.advance(TICK);
-        assertFalse(runtime.consumesMouse(),
-                "a context that binds keys but not the mouse must leave the camera alone");
+        assertFalse(runtime.consumesMouse(), "a context that binds keys but not the mouse must leave the camera alone");
 
         runtime.push(MOUNTED);
         runtime.advance(TICK);
@@ -161,8 +158,7 @@ class ESInputRuntimeTest {
     @Test
     void aContextStaysBoundUntilTheLastHolderLetsGo() {
         library.action(JUMP, new InputActionDef());
-        library.context(ON_FOOT, new InputContextDef()
-                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        library.context(ON_FOOT, new InputContextDef().bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
         ClientKeys.hold(SPACE, 0f);
 
         assertTrue(runtime.push(ON_FOOT), "the asset resolves, so the push takes");
@@ -179,7 +175,9 @@ class ESInputRuntimeTest {
         assertTrue(runtime.isPushed(ON_FOOT), "one holder let go, the other has not");
         assertEquals(1, runtime.pushCount(ON_FOOT));
         runtime.advance(TICK);
-        assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state(),
+        assertEquals(
+                TriggerState.TRIGGERED,
+                runtime.state(JUMP).state(),
                 "and the key is still bound, which is the whole point of counting");
 
         runtime.pop(ON_FOOT);
@@ -187,7 +185,9 @@ class ESInputRuntimeTest {
         assertEquals(0, runtime.pushCount(ON_FOOT));
         runtime.advance(TICK);
         assertFalse(runtime.isActive(), "nothing is bound any more");
-        assertEquals(TriggerState.NONE, runtime.state(JUMP).state(),
+        assertEquals(
+                TriggerState.NONE,
+                runtime.state(JUMP).state(),
                 "and the action stops answering, with the key still physically held");
     }
 
@@ -209,8 +209,7 @@ class ESInputRuntimeTest {
     @Test
     void anUnresolvableContextIsRefusedWithoutDisturbingTheRest() {
         library.action(JUMP, new InputActionDef());
-        library.context(ON_FOOT, new InputContextDef()
-                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        library.context(ON_FOOT, new InputContextDef().bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
         ClientKeys.hold(SPACE, 0f);
         runtime.push(ON_FOOT);
         runtime.advance(TICK);
@@ -222,8 +221,7 @@ class ESInputRuntimeTest {
         assertEquals(0, runtime.pushCount("estest:not_in_this_library"));
 
         runtime.advance(TICK);
-        assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state(),
-                "and what was already bound is untouched");
+        assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state(), "and what was already bound is untouched");
     }
 
     // ---- no listener, no work ----
@@ -243,10 +241,10 @@ class ESInputRuntimeTest {
     void anActionNoPushedContextMentionsIsNotEvaluatedAtAll() {
         library.action(WALK, new InputActionDef());
         library.action(PRONE, new InputActionDef());
-        library.context(WALK_CTX, new InputContextDef()
-                .bind(new InputBinding(W, new InputMappingDef(WALK))));
-        library.context(PRONE_CTX, new InputContextDef()
-                .bind(new InputBinding(C, new InputMappingDef(PRONE).trigger(hold(0.22f)))));
+        library.context(WALK_CTX, new InputContextDef().bind(new InputBinding(W, new InputMappingDef(WALK))));
+        library.context(
+                PRONE_CTX,
+                new InputContextDef().bind(new InputBinding(C, new InputMappingDef(PRONE).trigger(hold(0.22f)))));
 
         ClientKeys.hold(W, 0f);
         ClientKeys.hold(C, 0f);
@@ -259,25 +257,26 @@ class ESInputRuntimeTest {
         }
         assertEquals(TriggerState.TRIGGERED, runtime.state(WALK).state(), "what was asked for runs");
         assertEquals(TriggerState.NONE, runtime.state(PRONE).state(), "what was not, does not");
-        assertEquals(0f, runtime.state(PRONE).elapsedSeconds(), 0f,
-                "and it was not being timed in the background either");
+        assertEquals(
+                0f, runtime.state(PRONE).elapsedSeconds(), 0f, "and it was not being timed in the background either");
 
         runtime.push(PRONE_CTX);
         runtime.advance(TICK);
-        assertEquals(TriggerState.NONE, runtime.state(PRONE).state(),
+        assertEquals(
+                TriggerState.NONE,
+                runtime.state(PRONE).state(),
                 "a second of held key before the context arrived counts for nothing — not even from "
                         + "the moment it arrived: it waits to be let go");
         ClientKeys.hold(C, 0f);
         runtime.advance(TICK);
         ClientKeys.hold(C, 1f);
         runtime.advance(TICK);
-        assertEquals(TriggerState.ONGOING, runtime.state(PRONE).state(),
-                "the hold starts with a press of its own");
+        assertEquals(TriggerState.ONGOING, runtime.state(PRONE).state(), "the hold starts with a press of its own");
         for (int i = 0; i < 4; i++) {
             runtime.advance(TICK);
         }
-        assertEquals(TriggerState.TRIGGERED, runtime.state(PRONE).state(),
-                "and completes 0.22 s after that, not before");
+        assertEquals(
+                TriggerState.TRIGGERED, runtime.state(PRONE).state(), "and completes 0.22 s after that, not before");
     }
 
     /**
@@ -312,10 +311,11 @@ class ESInputRuntimeTest {
     void aHigherPriorityContextTakesTheKeyFromALowerOne() {
         library.action(JUMP, new InputActionDef());
         library.action(DISMOUNT, new InputActionDef());
-        library.context(ON_FOOT, new InputContextDef().priority(0)
-                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
-        library.context(MOUNTED, new InputContextDef().priority(10)
-                .bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT))));
+        library.context(
+                ON_FOOT, new InputContextDef().priority(0).bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        library.context(
+                MOUNTED,
+                new InputContextDef().priority(10).bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT))));
         ClientKeys.hold(SPACE, 0f);
 
         // pushed in the "wrong" order on purpose: the answer is decided by the authored priority,
@@ -326,20 +326,17 @@ class ESInputRuntimeTest {
         ClientKeys.hold(SPACE, 1f);
         runtime.advance(TICK);
 
-        assertEquals(TriggerState.TRIGGERED, runtime.state(DISMOUNT).state(),
-                "the overlay owns the key");
-        assertEquals(TriggerState.NONE, runtime.state(JUMP).state(),
-                "and the context underneath does not see it at all");
+        assertEquals(TriggerState.TRIGGERED, runtime.state(DISMOUNT).state(), "the overlay owns the key");
+        assertEquals(
+                TriggerState.NONE, runtime.state(JUMP).state(), "and the context underneath does not see it at all");
 
         runtime.pop(MOUNTED);
         ClientKeys.hold(SPACE, 0f);
         runtime.advance(TICK);
         ClientKeys.hold(SPACE, 1f);
         runtime.advance(TICK);
-        assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state(),
-                "the key comes back when the overlay goes");
-        assertEquals(TriggerState.NONE, runtime.state(DISMOUNT).state(),
-                "and the overlay's action stops answering");
+        assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state(), "the key comes back when the overlay goes");
+        assertEquals(TriggerState.NONE, runtime.state(DISMOUNT).state(), "and the overlay's action stops answering");
     }
 
     // ---- a key already down as the bindings change ----
@@ -356,10 +353,14 @@ class ESInputRuntimeTest {
     void aKeyHeldOverTheChangeMeansNothingToWhatItNewlyBindsUntilLetGo() {
         library.action(JUMP, new InputActionDef());
         library.action(DISMOUNT, new InputActionDef());
-        library.context(ON_FOOT, new InputContextDef().priority(0)
-                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP).trigger(tap(0.3f)))));
-        library.context(MOUNTED, new InputContextDef().priority(10)
-                .bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT))));
+        library.context(
+                ON_FOOT,
+                new InputContextDef()
+                        .priority(0)
+                        .bind(new InputBinding(SPACE, new InputMappingDef(JUMP).trigger(tap(0.3f)))));
+        library.context(
+                MOUNTED,
+                new InputContextDef().priority(10).bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT))));
         ClientKeys.hold(SPACE, 0f);
         runtime.push(ON_FOOT);
         runtime.push(MOUNTED);
@@ -370,12 +371,16 @@ class ESInputRuntimeTest {
         assertEquals(TriggerState.TRIGGERED, runtime.state(DISMOUNT).state(), "the overlay's confirm");
         runtime.pop(MOUNTED);
         runtime.advance(TICK);
-        assertEquals(TriggerState.NONE, runtime.state(JUMP).state(),
+        assertEquals(
+                TriggerState.NONE,
+                runtime.state(JUMP).state(),
                 "held through the overlay going, the key means nothing to the binding under it");
 
         ClientKeys.hold(SPACE, 0f);
         runtime.advance(TICK);
-        assertEquals(TriggerState.NONE, runtime.state(JUMP).state(),
+        assertEquals(
+                TriggerState.NONE,
+                runtime.state(JUMP).state(),
                 "and letting it go well inside a tap is not a tap — the swing that followed every confirm");
 
         ClientKeys.hold(SPACE, 1f);
@@ -394,10 +399,8 @@ class ESInputRuntimeTest {
     void withTheOptionOffOrOnAnAxisAHeldKeyActsAtOnce() {
         library.action(JUMP, new InputActionDef());
         library.action(WALK, new InputActionDef().valueType(InputValueType.AXIS1));
-        library.context(ON_FOOT, new InputContextDef()
-                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
-        library.context(WALK_CTX, new InputContextDef()
-                .bind(new InputBinding(W, new InputMappingDef(WALK))));
+        library.context(ON_FOOT, new InputContextDef().bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        library.context(WALK_CTX, new InputContextDef().bind(new InputBinding(W, new InputMappingDef(WALK))));
         ClientKeys.hold(SPACE, 1f);
         ClientKeys.hold(W, 1f);
 
@@ -425,9 +428,11 @@ class ESInputRuntimeTest {
     void oneContextMayBindOneKeyToTwoActions() {
         library.action(JUMP, new InputActionDef());
         library.action(DISMOUNT, new InputActionDef());
-        library.context(ON_FOOT, new InputContextDef()
-                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP)))
-                .bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT))));
+        library.context(
+                ON_FOOT,
+                new InputContextDef()
+                        .bind(new InputBinding(SPACE, new InputMappingDef(JUMP)))
+                        .bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT))));
         ClientKeys.hold(SPACE, 0f);
 
         runtime.push(ON_FOOT);
@@ -458,38 +463,47 @@ class ESInputRuntimeTest {
     @Test
     void aContextIsOnlyLiveInThePerspectiveItWasFilteredTo() {
         library.action(DISMOUNT, new InputActionDef());
-        library.context(MOUNTED, new InputContextDef()
-                .perspective(PerspectiveFilter.THIRD_PERSON)
-                .bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT))));
+        library.context(
+                MOUNTED,
+                new InputContextDef()
+                        .perspective(PerspectiveFilter.THIRD_PERSON)
+                        .bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT))));
         ClientKeys.hold(SPACE, 1f);
 
         runtime.perspective(ViewPerspective.FIRST_PERSON);
         runtime.push(MOUNTED);
         runtime.advance(TICK);
-        assertEquals(TriggerState.NONE, runtime.state(DISMOUNT).state(),
+        assertEquals(
+                TriggerState.NONE,
+                runtime.state(DISMOUNT).state(),
                 "a third-person context binds nothing in first person");
         assertFalse(runtime.isActive(), "and has no live bindings at all, so nothing is evaluated");
 
         runtime.perspective(ViewPerspective.THIRD_PERSON_BACK);
         runtime.advance(TICK);
         assertTrue(runtime.isActive(), "the camera behind the body, it is live");
-        assertEquals(TriggerState.NONE, runtime.state(DISMOUNT).state(),
+        assertEquals(
+                TriggerState.NONE,
+                runtime.state(DISMOUNT).state(),
                 "and the key held through the switch waits to be let go");
         ClientKeys.hold(SPACE, 0f);
         runtime.advance(TICK);
         ClientKeys.hold(SPACE, 1f);
         runtime.advance(TICK);
-        assertEquals(TriggerState.TRIGGERED, runtime.state(DISMOUNT).state(),
-                "and pressed again, it fires");
+        assertEquals(TriggerState.TRIGGERED, runtime.state(DISMOUNT).state(), "and pressed again, it fires");
 
         runtime.perspective(ViewPerspective.THIRD_PERSON_FRONT);
         runtime.advance(TICK);
-        assertEquals(TriggerState.TRIGGERED, runtime.state(DISMOUNT).state(),
+        assertEquals(
+                TriggerState.TRIGGERED,
+                runtime.state(DISMOUNT).state(),
                 "the mirror view is a third-person one too — still the same binding, so still firing");
 
         runtime.perspective(ViewPerspective.FIRST_PERSON);
         runtime.advance(TICK);
-        assertEquals(TriggerState.NONE, runtime.state(DISMOUNT).state(),
+        assertEquals(
+                TriggerState.NONE,
+                runtime.state(DISMOUNT).state(),
                 "and going back inside the head gives the key up again");
     }
 
@@ -505,12 +519,18 @@ class ESInputRuntimeTest {
     void aContextThatIsNotLiveDoesNotClaimKeysFromOneThatIs() {
         library.action(JUMP, new InputActionDef());
         library.action(DISMOUNT, new InputActionDef());
-        library.context(ON_FOOT, new InputContextDef().priority(0)
-                .perspective(PerspectiveFilter.FIRST_PERSON)
-                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
-        library.context(MOUNTED, new InputContextDef().priority(10)
-                .perspective(PerspectiveFilter.THIRD_PERSON)
-                .bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT))));
+        library.context(
+                ON_FOOT,
+                new InputContextDef()
+                        .priority(0)
+                        .perspective(PerspectiveFilter.FIRST_PERSON)
+                        .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        library.context(
+                MOUNTED,
+                new InputContextDef()
+                        .priority(10)
+                        .perspective(PerspectiveFilter.THIRD_PERSON)
+                        .bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT))));
         ClientKeys.hold(SPACE, 0f);
 
         runtime.perspective(ViewPerspective.FIRST_PERSON);
@@ -519,19 +539,25 @@ class ESInputRuntimeTest {
         runtime.advance(TICK);
         ClientKeys.hold(SPACE, 1f);
         runtime.advance(TICK);
-        assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state(),
+        assertEquals(
+                TriggerState.TRIGGERED,
+                runtime.state(JUMP).state(),
                 "the low-priority context that IS live owns the key");
-        assertEquals(TriggerState.NONE, runtime.state(DISMOUNT).state(),
-                "and the higher-priority one is not there at all");
+        assertEquals(
+                TriggerState.NONE, runtime.state(DISMOUNT).state(), "and the higher-priority one is not there at all");
 
         runtime.perspective(ViewPerspective.THIRD_PERSON_BACK);
         ClientKeys.hold(SPACE, 0f);
         runtime.advance(TICK);
         ClientKeys.hold(SPACE, 1f);
         runtime.advance(TICK);
-        assertEquals(TriggerState.TRIGGERED, runtime.state(DISMOUNT).state(),
+        assertEquals(
+                TriggerState.TRIGGERED,
+                runtime.state(DISMOUNT).state(),
                 "in the other perspective the overlay is live and takes the key");
-        assertEquals(TriggerState.NONE, runtime.state(JUMP).state(),
+        assertEquals(
+                TriggerState.NONE,
+                runtime.state(JUMP).state(),
                 "and now it is the first-person context that is not there");
     }
 
@@ -548,28 +574,32 @@ class ESInputRuntimeTest {
     @Test
     void vanillaIsOnlySuppressedWhileALiveContextSaysSo() {
         library.action(JUMP, new InputActionDef());
-        library.context(ON_FOOT, new InputContextDef()
-                .perspective(PerspectiveFilter.THIRD_PERSON)
-                .suppressing(VanillaInteraction.BREAK_BLOCK, VanillaInteraction.ATTACK_ENTITY)
-                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        library.context(
+                ON_FOOT,
+                new InputContextDef()
+                        .perspective(PerspectiveFilter.THIRD_PERSON)
+                        .suppressing(VanillaInteraction.BREAK_BLOCK, VanillaInteraction.ATTACK_ENTITY)
+                        .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
         ClientKeys.hold(SPACE, 0f);
 
-        assertFalse(runtime.suppresses(VanillaInteraction.BREAK_BLOCK),
-                "nothing pushed, nothing suppressed");
+        assertFalse(runtime.suppresses(VanillaInteraction.BREAK_BLOCK), "nothing pushed, nothing suppressed");
 
         runtime.perspective(ViewPerspective.FIRST_PERSON);
         runtime.push(ON_FOOT);
-        assertFalse(runtime.suppresses(VanillaInteraction.BREAK_BLOCK),
+        assertFalse(
+                runtime.suppresses(VanillaInteraction.BREAK_BLOCK),
                 "pushed, but not live in this perspective, so vanilla keeps its click");
 
         runtime.perspective(ViewPerspective.THIRD_PERSON_BACK);
         assertTrue(runtime.suppresses(VanillaInteraction.BREAK_BLOCK));
         assertTrue(runtime.suppresses(VanillaInteraction.ATTACK_ENTITY));
-        assertFalse(runtime.suppresses(VanillaInteraction.USE_ITEM),
+        assertFalse(
+                runtime.suppresses(VanillaInteraction.USE_ITEM),
                 "and only what it named: everything else is still vanilla's");
 
         runtime.pop(ON_FOOT);
-        assertFalse(runtime.suppresses(VanillaInteraction.BREAK_BLOCK),
+        assertFalse(
+                runtime.suppresses(VanillaInteraction.BREAK_BLOCK),
                 "taking the prefab off gives vanilla its click back");
     }
 
@@ -585,12 +615,16 @@ class ESInputRuntimeTest {
     void twoContextsSuppressionsAddUp() {
         library.action(JUMP, new InputActionDef());
         library.action(DISMOUNT, new InputActionDef());
-        library.context(ON_FOOT, new InputContextDef()
-                .suppressing(VanillaInteraction.BREAK_BLOCK)
-                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
-        library.context(MOUNTED, new InputContextDef()
-                .suppressing(VanillaInteraction.USE_BLOCK)
-                .bind(new InputBinding(W, new InputMappingDef(DISMOUNT))));
+        library.context(
+                ON_FOOT,
+                new InputContextDef()
+                        .suppressing(VanillaInteraction.BREAK_BLOCK)
+                        .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        library.context(
+                MOUNTED,
+                new InputContextDef()
+                        .suppressing(VanillaInteraction.USE_BLOCK)
+                        .bind(new InputBinding(W, new InputMappingDef(DISMOUNT))));
         // at rest rather than left alone: a rebuild asks whether each new binding's key is down already
         ClientKeys.hold(SPACE, 0f);
         ClientKeys.hold(W, 0f);
@@ -598,12 +632,12 @@ class ESInputRuntimeTest {
         runtime.push(ON_FOOT);
         runtime.push(MOUNTED);
         assertTrue(runtime.suppresses(VanillaInteraction.BREAK_BLOCK));
-        assertTrue(runtime.suppresses(VanillaInteraction.USE_BLOCK),
+        assertTrue(
+                runtime.suppresses(VanillaInteraction.USE_BLOCK),
                 "a second context adds to the suppression rather than replacing it");
 
         runtime.pop(MOUNTED);
-        assertTrue(runtime.suppresses(VanillaInteraction.BREAK_BLOCK),
-                "and popping one leaves the other's");
+        assertTrue(runtime.suppresses(VanillaInteraction.BREAK_BLOCK), "and popping one leaves the other's");
         assertFalse(runtime.suppresses(VanillaInteraction.USE_BLOCK));
     }
 
@@ -611,9 +645,11 @@ class ESInputRuntimeTest {
     @Test
     void leavingAWorldGivesVanillaEverythingBack() {
         library.action(JUMP, new InputActionDef());
-        library.context(ON_FOOT, new InputContextDef()
-                .suppressing(VanillaInteraction.BREAK_BLOCK)
-                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        library.context(
+                ON_FOOT,
+                new InputContextDef()
+                        .suppressing(VanillaInteraction.BREAK_BLOCK)
+                        .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
         ClientKeys.hold(SPACE, 0f);
         runtime.perspective(ViewPerspective.THIRD_PERSON_BACK);
         runtime.push(ON_FOOT);
@@ -621,19 +657,18 @@ class ESInputRuntimeTest {
 
         runtime.clear();
         assertFalse(runtime.suppresses(VanillaInteraction.BREAK_BLOCK));
-        assertEquals(ViewPerspective.NONE, runtime.perspective(),
+        assertEquals(
+                ViewPerspective.NONE,
+                runtime.perspective(),
                 "and it has not been told where the next world's camera is yet");
     }
 
     /** Vanilla's three camera states are this framework's three, and not each other's. */
     @Test
     void everyVanillaCameraTypeHasItsOwnPerspective() {
-        assertEquals(ViewPerspective.FIRST_PERSON,
-                ESClientInput.perspectiveOf(CameraType.FIRST_PERSON));
-        assertEquals(ViewPerspective.THIRD_PERSON_BACK,
-                ESClientInput.perspectiveOf(CameraType.THIRD_PERSON_BACK));
-        assertEquals(ViewPerspective.THIRD_PERSON_FRONT,
-                ESClientInput.perspectiveOf(CameraType.THIRD_PERSON_FRONT));
+        assertEquals(ViewPerspective.FIRST_PERSON, ESClientInput.perspectiveOf(CameraType.FIRST_PERSON));
+        assertEquals(ViewPerspective.THIRD_PERSON_BACK, ESClientInput.perspectiveOf(CameraType.THIRD_PERSON_BACK));
+        assertEquals(ViewPerspective.THIRD_PERSON_FRONT, ESClientInput.perspectiveOf(CameraType.THIRD_PERSON_FRONT));
     }
 
     // ---- rebuilding ----
@@ -656,10 +691,10 @@ class ESInputRuntimeTest {
     void aRebuildDoesNotRestartAHoldInProgress() {
         library.action(PRONE, new InputActionDef());
         library.action(WALK, new InputActionDef());
-        library.context(PRONE_CTX, new InputContextDef()
-                .bind(new InputBinding(C, new InputMappingDef(PRONE).trigger(hold(0.22f)))));
-        library.context(WALK_CTX, new InputContextDef()
-                .bind(new InputBinding(W, new InputMappingDef(WALK))));
+        library.context(
+                PRONE_CTX,
+                new InputContextDef().bind(new InputBinding(C, new InputMappingDef(PRONE).trigger(hold(0.22f)))));
+        library.context(WALK_CTX, new InputContextDef().bind(new InputBinding(W, new InputMappingDef(WALK))));
 
         ClientKeys.hold(C, 0f);
         ClientKeys.hold(W, 0f);
@@ -668,10 +703,9 @@ class ESInputRuntimeTest {
         ClientKeys.hold(C, 1f);
         runtime.advance(TICK);
         runtime.advance(TICK);
-        assertEquals(TriggerState.ONGOING, runtime.state(PRONE).state(),
-                "0.10 s in, on the way to 0.22");
+        assertEquals(TriggerState.ONGOING, runtime.state(PRONE).state(), "0.10 s in, on the way to 0.22");
 
-        runtime.push(WALK_CTX);          // a second prefab arrives; the binding list is rebuilt
+        runtime.push(WALK_CTX); // a second prefab arrives; the binding list is rebuilt
         runtime.advance(TICK);
         // pressed after it arrived — one held through its arrival would wait to be let go
         ClientKeys.hold(W, 1f);
@@ -679,13 +713,19 @@ class ESInputRuntimeTest {
         // ⚠️ Without this the test would pass against a runtime that ignored the second push
         // entirely — there would be no rebuild to survive, and the assertion below would be
         // measuring nothing.
-        assertEquals(TriggerState.TRIGGERED, runtime.state(WALK).state(),
+        assertEquals(
+                TriggerState.TRIGGERED,
+                runtime.state(WALK).state(),
                 "the second context really was taken on, so a rebuild really happened");
-        assertEquals(TriggerState.ONGOING, runtime.state(PRONE).state(),
+        assertEquals(
+                TriggerState.ONGOING,
+                runtime.state(PRONE).state(),
                 "0.20 s in: still short of the hold, so it has not fired early either");
 
         runtime.advance(TICK);
-        assertEquals(TriggerState.TRIGGERED, runtime.state(PRONE).state(),
+        assertEquals(
+                TriggerState.TRIGGERED,
+                runtime.state(PRONE).state(),
                 "0.25 s: it fired at the moment it was always going to, so the rebuild did not "
                         + "put its timer back to zero");
     }
@@ -702,8 +742,7 @@ class ESInputRuntimeTest {
     @Test
     void anEditedAssetIsPickedUpWithoutRepushing() {
         library.action(JUMP, new InputActionDef());
-        library.context(ON_FOOT, new InputContextDef()
-                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        library.context(ON_FOOT, new InputContextDef().bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
         ClientKeys.hold(SPACE, 0f);
         ClientKeys.hold(C, 0f);
         runtime.push(ON_FOOT);
@@ -713,22 +752,22 @@ class ESInputRuntimeTest {
         assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state());
 
         // the author rebinds it onto C and saves; nothing pushes or pops
-        library.context(ON_FOOT, new InputContextDef()
-                .bind(new InputBinding(C, new InputMappingDef(JUMP))));
+        library.context(ON_FOOT, new InputContextDef().bind(new InputBinding(C, new InputMappingDef(JUMP))));
         runtime.advance(TICK);
-        assertEquals(TriggerState.NONE, runtime.state(JUMP).state(),
-                "the old key, still held, does nothing any more");
+        assertEquals(TriggerState.NONE, runtime.state(JUMP).state(), "the old key, still held, does nothing any more");
         ClientKeys.hold(C, 1f);
         runtime.advance(TICK);
-        assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state(),
-                "firing again, now from the key it was moved to");
+        assertEquals(
+                TriggerState.TRIGGERED, runtime.state(JUMP).state(), "firing again, now from the key it was moved to");
 
         // ⚠️ Held at zero rather than un-overridden. Removing the override hands the key back to a
         // device that does not exist here, and the NPE that produces says "Minecraft is null" —
         // which reads like a harness limitation rather than the test asking the wrong question.
         ClientKeys.hold(C, 0f);
         runtime.advance(TICK);
-        assertEquals(TriggerState.NONE, runtime.state(JUMP).state(),
+        assertEquals(
+                TriggerState.NONE,
+                runtime.state(JUMP).state(),
                 "and letting go of the NEW key stops it, which is what says the old binding is "
                         + "gone rather than merely joined");
     }
@@ -763,9 +802,11 @@ class ESInputRuntimeTest {
         library.action(PRONE, new InputActionDef());
         // the timer on the action: 0.45 s, nothing on the binding
         library.action(WALK, new InputActionDef().trigger(hold(0.45f)));
-        library.context(PRONE_CTX, new InputContextDef()
-                .bind(new InputBinding(C, new InputMappingDef(PRONE).trigger(hold(0.25f))))
-                .bind(new InputBinding(W, new InputMappingDef(WALK))));
+        library.context(
+                PRONE_CTX,
+                new InputContextDef()
+                        .bind(new InputBinding(C, new InputMappingDef(PRONE).trigger(hold(0.25f))))
+                        .bind(new InputBinding(W, new InputMappingDef(WALK))));
         ClientKeys.hold(C, 0f);
         ClientKeys.hold(W, 0f);
         runtime.push(PRONE_CTX);
@@ -779,15 +820,21 @@ class ESInputRuntimeTest {
         for (int i = 0; i < 8; i++) {
             runtime.advance(TICK);
         }
-        assertEquals(TriggerState.TRIGGERED, runtime.state(PRONE).state(),
+        assertEquals(
+                TriggerState.TRIGGERED,
+                runtime.state(PRONE).state(),
                 "the binding's 0.25 s hold completed and stayed completed — a context re-read "
                         + "would have thrown its instanced chain away and restarted it");
-        assertEquals(TriggerState.ONGOING, runtime.state(WALK).state(),
+        assertEquals(
+                TriggerState.ONGOING,
+                runtime.state(WALK).state(),
                 "and the action's 0.45 s hold is still on its way, not fired early");
 
         runtime.advance(TICK);
         runtime.advance(TICK);
-        assertEquals(TriggerState.TRIGGERED, runtime.state(WALK).state(),
+        assertEquals(
+                TriggerState.TRIGGERED,
+                runtime.state(WALK).state(),
                 "which fires at 0.50 s, the moment it was always going to — so an action nobody "
                         + "edited kept the runtime it had");
     }
@@ -796,8 +843,7 @@ class ESInputRuntimeTest {
     @Test
     void anEditedActionIsPickedUpToo() {
         library.action(PRONE, new InputActionDef());
-        library.context(PRONE_CTX, new InputContextDef()
-                .bind(new InputBinding(C, new InputMappingDef(PRONE))));
+        library.context(PRONE_CTX, new InputContextDef().bind(new InputBinding(C, new InputMappingDef(PRONE))));
         ClientKeys.hold(C, 0f);
         runtime.push(PRONE_CTX);
         runtime.advance(TICK);
@@ -808,7 +854,9 @@ class ESInputRuntimeTest {
         // the author decides it should need holding, and saves
         library.action(PRONE, new InputActionDef().trigger(hold(0.22f)));
         runtime.advance(TICK);
-        assertEquals(TriggerState.ONGOING, runtime.state(PRONE).state(),
+        assertEquals(
+                TriggerState.ONGOING,
+                runtime.state(PRONE).state(),
                 "the hold the author just typed is being counted, from now");
     }
 

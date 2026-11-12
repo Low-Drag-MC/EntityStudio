@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.core.animgraph.ir;
 
 import java.util.Arrays;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -59,12 +58,9 @@ public final class VarType {
         OPAQUE
     }
 
-    public static final VarType FLOAT = register(
-            scalar("float", "Float", Widget.CONTINUOUS, 0f, 0xFF8FD14F));
-    public static final VarType INT = register(
-            scalar("int", "Int", Widget.INTEGRAL, 0f, 0xFF4FD1C5));
-    public static final VarType BOOL = register(
-            scalar("bool", "Bool", Widget.BOOLEAN, 0f, 0xFFD14F4F));
+    public static final VarType FLOAT = register(scalar("float", "Float", Widget.CONTINUOUS, 0f, 0xFF8FD14F));
+    public static final VarType INT = register(scalar("int", "Int", Widget.INTEGRAL, 0f, 0xFF4FD1C5));
+    public static final VarType BOOL = register(scalar("bool", "Bool", Widget.BOOLEAN, 0f, 0xFFD14F4F));
     /**
      * Three floats — position, velocity, direction, axis.
      *
@@ -73,8 +69,12 @@ public final class VarType {
      * allocation, and the instruction set stays the size it is.
      */
     public static final VarType VECTOR = register(new VarType(
-            "vector3", "Vector3", Widget.CONTINUOUS,
-            new String[]{"X", "Y", "Z"}, new float[]{0f, 0f, 0f}, 0xFFF3C13A));
+            "vector3",
+            "Vector3",
+            Widget.CONTINUOUS,
+            new String[] {"X", "Y", "Z"},
+            new float[] {0f, 0f, 0f},
+            0xFFF3C13A));
 
     private final String id;
     private final String displayName;
@@ -82,6 +82,7 @@ public final class VarType {
     private final String[] componentNames;
     private final float[] defaults;
     private final int color;
+
     @org.jetbrains.annotations.Nullable
     private final Class<?> valueClass;
 
@@ -93,8 +94,7 @@ public final class VarType {
      *                       passes a single empty name.
      * @param defaults       one value per component, so a default facing can be {@code (0, 0, 1)}
      */
-    public VarType(String id, String displayName, Widget widget, String[] componentNames,
-                   float[] defaults, int color) {
+    public VarType(String id, String displayName, Widget widget, String[] componentNames, float[] defaults, int color) {
         this(id, displayName, widget, componentNames, defaults, color, null);
         if (componentNames.length == 0) {
             throw new IllegalArgumentException(id + ": a numeric type needs at least one component;"
@@ -102,12 +102,17 @@ public final class VarType {
         }
     }
 
-    private VarType(String id, String displayName, Widget widget,
-                    String[] componentNames, float[] defaults, int color,
-                    @org.jetbrains.annotations.Nullable Class<?> valueClass) {
+    private VarType(
+            String id,
+            String displayName,
+            Widget widget,
+            String[] componentNames,
+            float[] defaults,
+            int color,
+            @org.jetbrains.annotations.Nullable Class<?> valueClass) {
         if (componentNames.length != defaults.length) {
-            throw new IllegalArgumentException(id + ": " + componentNames.length
-                    + " component(s) but " + defaults.length + " default(s)");
+            throw new IllegalArgumentException(
+                    id + ": " + componentNames.length + " component(s) but " + defaults.length + " default(s)");
         }
         this.id = id;
         this.displayName = displayName;
@@ -120,7 +125,7 @@ public final class VarType {
 
     /** A one-component type — the common case. */
     public static VarType scalar(String id, String displayName, Widget widget, float defaultValue, int color) {
-        return new VarType(id, displayName, widget, new String[]{""}, new float[]{defaultValue}, color);
+        return new VarType(id, displayName, widget, new String[] {""}, new float[] {defaultValue}, color);
     }
 
     /**
@@ -135,8 +140,13 @@ public final class VarType {
      *                   reference types with different classes cannot be wired together.
      */
     public static VarType reference(String id, String displayName, Class<?> valueClass, int color) {
-        return new VarType(id, displayName, Widget.OPAQUE,
-                new String[0], new float[0], color,
+        return new VarType(
+                id,
+                displayName,
+                Widget.OPAQUE,
+                new String[0],
+                new float[0],
+                color,
                 java.util.Objects.requireNonNull(valueClass, "valueClass"));
     }
 

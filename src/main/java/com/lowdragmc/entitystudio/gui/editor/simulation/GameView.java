@@ -24,13 +24,13 @@ import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
-import com.lowdragmc.lowdraglib2.gui.ui.styletemplate.Sprites;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
+import com.lowdragmc.lowdraglib2.gui.ui.styletemplate.Sprites;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -39,6 +39,11 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
+import java.io.File;
+import java.util.EnumMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -50,12 +55,6 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
-
-import java.io.File;
-import java.util.EnumMap;
-import java.util.Locale;
-import java.util.Map;
-import java.util.function.Supplier;
 
 /**
  * The editor's Game view (doc 63 §11): the game, live, beside the Scene — watched, or played when clicked into. In
@@ -71,6 +70,7 @@ public final class GameView extends View {
     private static final int SELECT_PLACED_TICKS = 40;
     /** How long an object of the server's may keep a frame waiting to say where it is. */
     private static final long SERVER_READ_MS = 50;
+
     private static final Object GIZMO_DRAG = new Object();
     private static final Object CAMERA_DRAG = new Object();
 
@@ -122,6 +122,7 @@ public final class GameView extends View {
     private final GameGizmo gizmo = new GameGizmo();
     /** {@code u, v} of the picture, from its top left. */
     private double pointerU = -1;
+
     private double pointerV = -1;
     private boolean flying;
     /** What the input is handed to when the picture is clicked into. */
@@ -134,7 +135,10 @@ public final class GameView extends View {
         /** ⚠️ The view in front of its pane, and the editor on screen: a tab behind another hides the view, not the frame. */
         @Override
         public boolean takesInputBack() {
-            if (!SimulationState.active() || editMode.isOn() || !editor.isOnScreen() || editor.getWindow() == null
+            if (!SimulationState.active()
+                    || editMode.isOn()
+                    || !editor.isOnScreen()
+                    || editor.getWindow() == null
                     || editor.getWindow().isInOsWindow()) {
                 return false;
             }
@@ -148,6 +152,7 @@ public final class GameView extends View {
     };
     /** The body a drop put down, until it is selected or given up on. */
     private int placing = -1;
+
     private int placingTicks;
     private int shownFor = -1;
     private boolean shownCaptured;
@@ -155,6 +160,7 @@ public final class GameView extends View {
     private boolean shownFlying;
     private float shownSpeed;
     private boolean shownPaused;
+
     @Nullable
     private KeyChord shownRelease;
 
@@ -166,7 +172,10 @@ public final class GameView extends View {
         setFloatable(false);
         layout(l -> l.flexDirection(FlexDirection.COLUMN));
 
-        Button fullscreen = button("es_game_fullscreen", Icons.WINDOW_MAXIMIZE, "entitystudio.simulation.fullscreen.tips",
+        Button fullscreen = button(
+                "es_game_fullscreen",
+                Icons.WINDOW_MAXIMIZE,
+                "entitystudio.simulation.fullscreen.tips",
                 ESEditorActions.SIMULATION_FULLSCREEN);
         fullscreen.setOnClick(e -> ClientSimulation.playFullscreen(editor));
         // sized as LDLib2's own icon toggles are: the theme's height for a bar's buttons would make its button wider
@@ -195,11 +204,17 @@ public final class GameView extends View {
         ShortcutTips.keep(editMode, editor, "entitystudio.simulation.select.tips", ESEditorActions.SIMULATION_SELECT);
 
         // Unreal's Pause, then Resume and Frame Skip while paused (doc 63 §11.10): beside Stop, which keeps the middle
-        pause = button("es_game_pause", ESIcons.TRANSPORT_PAUSE, "entitystudio.simulation.pause.tips",
+        pause = button(
+                "es_game_pause",
+                ESIcons.TRANSPORT_PAUSE,
+                "entitystudio.simulation.pause.tips",
                 ESEditorActions.SIMULATION_PAUSE);
         pause.setOnClick(e -> ClientSimulation.togglePause());
         resume = PlayButton.resume(editor, "es_game_resume");
-        step = button("es_game_step", ESIcons.TRANSPORT_STEP_FORWARD, "entitystudio.simulation.step.tips",
+        step = button(
+                "es_game_step",
+                ESIcons.TRANSPORT_STEP_FORWARD,
+                "entitystudio.simulation.step.tips",
                 ESEditorActions.SIMULATION_STEP);
         step.setOnClick(e -> ClientSimulation.requestStep());
         pause.setDisplay(false);
@@ -213,7 +228,9 @@ public final class GameView extends View {
         quickTools.setDisplay(false);
         UIElement left = side(controls, quickTools);
         left.setId(ID + "_left");
-        UIElement bar = bar(left, PlayButton.create(editor, "es_game_play"),
+        UIElement bar = bar(
+                left,
+                PlayButton.create(editor, "es_game_play"),
                 side(pause, resume, step, space, editMode, fullscreen));
 
         frame = new UIElement() {
@@ -236,9 +253,11 @@ public final class GameView extends View {
         frame.setId(ID + "_frame");
         frame.setFocusable(true);
         frame.layout(l -> {
-            l.widthPercent(100);
-            l.flex(1);
-        }).style(style -> style.backgroundTexture(Sprites.RECT_SOLID)).moveInlineAsDefault()
+                    l.widthPercent(100);
+                    l.flex(1);
+                })
+                .style(style -> style.backgroundTexture(Sprites.RECT_SOLID))
+                .moveInlineAsDefault()
                 .addClass("__ui-editor-view_canvas__");
         // clicked into, it plays the game (GameViewInput); these carry the input handed to the screen directly
         frame.addEventListener(UIEvents.MOUSE_DOWN, e -> {
@@ -257,14 +276,18 @@ public final class GameView extends View {
                     flying = true;
                     FreeCamera.startFlying();
                     frame.startDrag(CAMERA_DRAG, null);
-                } else if (e.button == 0 && picture != null && pointer(picture, e.x, e.y)
+                } else if (e.button == 0
+                        && picture != null
+                        && pointer(picture, e.x, e.y)
                         && gizmo.press(pointerU, pointerV)) {
                     frame.startDrag(GIZMO_DRAG, null);
                 } else if (e.button == 0) {
                     pick(e.x, e.y);
                 }
                 e.stopPropagation();
-            } else if (SimulationState.active() && editor.getWindow() != null && !editor.getWindow().isInOsWindow()) {
+            } else if (SimulationState.active()
+                    && editor.getWindow() != null
+                    && !editor.getWindow().isInOsWindow()) {
                 GameViewInput.capture(frame, owner);
                 e.stopPropagation();
             }
@@ -321,7 +344,8 @@ public final class GameView extends View {
                 return;
             }
             float[] picture = picture();
-            Vec3 at = picture == null ? null
+            Vec3 at = picture == null
+                    ? null
                     : GameSelection.dropAt((e.x - picture[0]) / picture[2], (e.y - picture[1]) / picture[3]);
             if (at == null) {
                 return;
@@ -340,23 +364,30 @@ public final class GameView extends View {
         spaceTool = spaceToggle();
         toolBar = new UIElement();
         toolBar.layout(l -> {
-            l.positionType(TaffyPosition.ABSOLUTE);
-            l.top(18);
-            l.width(20);
-            l.paddingAll(3);
-            l.gapAll(1);
-        }).style(style -> style.backgroundTexture(Sprites.BORDER_RT0)).moveInlineAsDefault()
+                    l.positionType(TaffyPosition.ABSOLUTE);
+                    l.top(18);
+                    l.width(20);
+                    l.paddingAll(3);
+                    l.gapAll(1);
+                })
+                .style(style -> style.backgroundTexture(Sprites.BORDER_RT0))
+                .moveInlineAsDefault()
                 .addClass("__editor-gizmo-bar__");
         toolBar.setId(ID + "_tools");
-        toolBar.addChildren(toolToggle(tools, TransformGizmo.Mode.TRANSLATE, Icons.TRANSFORM_TRANSLATE),
-                toolToggle(tools, TransformGizmo.Mode.ROTATE, Icons.TRANSFORM_ROTATE), scaleTool, spaceTool);
+        toolBar.addChildren(
+                toolToggle(tools, TransformGizmo.Mode.TRANSLATE, Icons.TRANSFORM_TRANSLATE),
+                toolToggle(tools, TransformGizmo.Mode.ROTATE, Icons.TRANSFORM_ROTATE),
+                scaleTool,
+                spaceTool);
         toolBar.setDisplay(false);
 
         status.setId(ID + "_status");
-        status.textStyle(style -> style.textAlignVertical(Vertical.CENTER)).layout(l -> {
-            l.height(SIZE);
-            l.flex(1);
-        }).moveInlineAsDefault();
+        status.textStyle(style -> style.textAlignVertical(Vertical.CENTER))
+                .layout(l -> {
+                    l.height(SIZE);
+                    l.flex(1);
+                })
+                .moveInlineAsDefault();
         addChildren(bar, frame, bar(status), toolBar);
         addEventListener(UIEvents.TICK, e -> {
             refresh();
@@ -368,13 +399,15 @@ public final class GameView extends View {
     private static UIElement bar(UIElement... children) {
         UIElement bar = new UIElement();
         bar.layout(l -> {
-            l.flexDirection(FlexDirection.ROW);
-            l.alignItems(AlignItems.CENTER);
-            l.widthPercent(100);
-            l.height(16);
-            l.paddingAll(1);
-            l.gapAll(2);
-        }).style(style -> style.backgroundTexture(Sprites.RECT_SOLID)).moveInlineAsDefault()
+                    l.flexDirection(FlexDirection.ROW);
+                    l.alignItems(AlignItems.CENTER);
+                    l.widthPercent(100);
+                    l.height(16);
+                    l.paddingAll(1);
+                    l.gapAll(2);
+                })
+                .style(style -> style.backgroundTexture(Sprites.RECT_SOLID))
+                .moveInlineAsDefault()
                 .addClass("__ui-editor-view_header__");
         bar.setOverflowVisible(false);
         bar.addChildren(children);
@@ -447,8 +480,8 @@ public final class GameView extends View {
                     l.widthPercent(100);
                     l.heightPercent(100);
                 }))
-                .setOnToggleChanged(on -> tools().setSpace(on ? TransformGizmo.Space.GLOBAL
-                        : TransformGizmo.Space.LOCAL))
+                .setOnToggleChanged(
+                        on -> tools().setSpace(on ? TransformGizmo.Space.GLOBAL : TransformGizmo.Space.LOCAL))
                 .toggleStyle(style -> {
                     style.baseTexture(IGuiTexture.EMPTY);
                     style.hoverTexture(ColorPattern.T_BLUE.rectTexture());
@@ -530,7 +563,9 @@ public final class GameView extends View {
     /** Unreal's End — the player themselves too, not another, whom the server will not move. */
     public boolean dropSelectedToFloor() {
         Entity selected = editor.runtime.selectedEntity();
-        if (!SimulationState.active() || selected == null || !selected.isAlive()
+        if (!SimulationState.active()
+                || selected == null
+                || !selected.isAlive()
                 || selected instanceof Player && selected != Minecraft.getInstance().player) {
             return false;
         }
@@ -604,8 +639,12 @@ public final class GameView extends View {
             height = frame.getContentHeight();
             width = height * aspect;
         }
-        return new float[]{frame.getContentX() + (frame.getContentWidth() - width) / 2,
-                frame.getContentY() + (frame.getContentHeight() - height) / 2, width, height};
+        return new float[] {
+            frame.getContentX() + (frame.getContentWidth() - width) / 2,
+            frame.getContentY() + (frame.getContentHeight() - height) / 2,
+            width,
+            height
+        };
     }
 
     public GameGizmo gizmo() {
@@ -627,9 +666,13 @@ public final class GameView extends View {
             flying = false;
         }
         if (flying) {
-            FreeCamera.fly(UIElement.isKeyDown(GLFW.GLFW_KEY_W), UIElement.isKeyDown(GLFW.GLFW_KEY_S),
-                    UIElement.isKeyDown(GLFW.GLFW_KEY_A), UIElement.isKeyDown(GLFW.GLFW_KEY_D),
-                    UIElement.isKeyDown(GLFW.GLFW_KEY_E), UIElement.isKeyDown(GLFW.GLFW_KEY_Q),
+            FreeCamera.fly(
+                    UIElement.isKeyDown(GLFW.GLFW_KEY_W),
+                    UIElement.isKeyDown(GLFW.GLFW_KEY_S),
+                    UIElement.isKeyDown(GLFW.GLFW_KEY_A),
+                    UIElement.isKeyDown(GLFW.GLFW_KEY_D),
+                    UIElement.isKeyDown(GLFW.GLFW_KEY_E),
+                    UIElement.isKeyDown(GLFW.GLFW_KEY_Q),
                     UIElement.isShiftDown());
         }
         if (gizmo.isDragging() && !dragging(GIZMO_DRAG)) {
@@ -655,8 +698,12 @@ public final class GameView extends View {
             gizmo.aim(null);
         } else if (shown instanceof RuntimeEntityInspector body) {
             Entity here = body.row().resolveEntity();
-            gizmo.aim(here != null && here.isAlive()
-                    && (here == Minecraft.getInstance().player || !(here instanceof Player)) ? here : null);
+            gizmo.aim(
+                    here != null
+                                    && here.isAlive()
+                                    && (here == Minecraft.getInstance().player || !(here instanceof Player))
+                            ? here
+                            : null);
         } else if (shown instanceof RuntimeObjectInspector object) {
             gizmo.aim(object.object(), object.copy() == RuntimeCopy.SERVER ? SERVER : GameGizmo.Side.HERE);
         } else {
@@ -665,8 +712,8 @@ public final class GameView extends View {
     }
 
     /** Into the game's picture rather than over the view, so it stays on its target however the picture is laid out. */
-    public void drawGizmo(Matrix4f cameraTurn, Vec3 cameraAt, MultiBufferSource.BufferSource buffers,
-                          float partialTicks) {
+    public void drawGizmo(
+            Matrix4f cameraTurn, Vec3 cameraAt, MultiBufferSource.BufferSource buffers, float partialTicks) {
         if (editMode.isOn() && frame.isDisplayed() && isDisplayed()) {
             gizmo.draw(cameraTurn, cameraAt, buffers, partialTicks);
         }
@@ -675,8 +722,13 @@ public final class GameView extends View {
     private void drawReadout(GUIContext context) {
         String readout = gizmo.isDragging() ? gizmo.readout() : null;
         if (readout != null) {
-            context.graphics.drawString(Minecraft.getInstance().font, readout, (int) context.mouseX + 8,
-                    (int) context.mouseY - 12, 0xFFFFFF00, true);
+            context.graphics.drawString(
+                    Minecraft.getInstance().font,
+                    readout,
+                    (int) context.mouseX + 8,
+                    (int) context.mouseY - 12,
+                    0xFFFFFF00,
+                    true);
         }
     }
 
@@ -701,7 +753,7 @@ public final class GameView extends View {
         float dx = (float) ((further[0] - at[0]) * picture[2]);
         float dy = (float) ((further[1] - at[1]) * picture[3]);
         float length = (float) Math.hypot(dx, dy);
-        return length < 1e-3f ? null : new float[]{x, y, dx / length, dy / length};
+        return length < 1e-3f ? null : new float[] {x, y, dx / length, dy / length};
     }
 
     /** Screen {@code x, y} of a point in the gizmo's own units; null off screen. */
@@ -719,8 +771,9 @@ public final class GameView extends View {
     @Nullable
     private float[] onScreen(@Nullable double[] at) {
         float[] picture = picture();
-        return at == null || picture == null ? null
-                : new float[]{(float) (picture[0] + at[0] * picture[2]), (float) (picture[1] + at[1] * picture[3])};
+        return at == null || picture == null
+                ? null
+                : new float[] {(float) (picture[0] + at[0] * picture[2]), (float) (picture[1] + at[1] * picture[3])};
     }
 
     /** Once a tick, and once more on release. */
@@ -733,7 +786,9 @@ public final class GameView extends View {
     /** ⚠️ A drag the screen ended without telling this view would leave it following the pointer, no button down. */
     private boolean dragging(Object what) {
         ModularUI ui = frame.getModularUI();
-        return ui != null && ui.getDragHandler().isDragging() && ui.getDragHandler().getDraggingObject() == what;
+        return ui != null
+                && ui.getDragHandler().isDragging()
+                && ui.getDragHandler().getDraggingObject() == what;
     }
 
     /** The body a drop put down, selected once it has arrived and the Runtime pane can list it, as Unreal's is. */
@@ -760,8 +815,8 @@ public final class GameView extends View {
     /** What is under the click, selected in the Runtime pane and shown there; a click on nothing deselects. */
     private void pick(float x, float y) {
         float[] picture = picture();
-        var picked = picture == null ? null
-                : GameSelection.at((x - picture[0]) / picture[2], (y - picture[1]) / picture[3]);
+        var picked =
+                picture == null ? null : GameSelection.at((x - picture[0]) / picture[2], (y - picture[1]) / picture[3]);
         editor.runtime.select(picked);
         if (picked != null) {
             ESEditor.bringForward(editor.runtimeView);
@@ -777,7 +832,9 @@ public final class GameView extends View {
         boolean editing = editMode.isOn();
         boolean paused = ClientSimulation.paused();
         float speed = FreeCamera.speed();
-        KeyChord release = editor.getKeymap().bindingsOf(ESEditorActions.SIMULATION_RELEASE).primary();
+        KeyChord release = editor.getKeymap()
+                .bindingsOf(ESEditorActions.SIMULATION_RELEASE)
+                .primary();
         toolBar.setDisplay(editing);
         mirrorTools();
         boolean running = SimulationState.active();
@@ -790,8 +847,12 @@ public final class GameView extends View {
         } else {
             quickTools.letGo();
         }
-        if (shownFor == SimulationState.generation() && shownCaptured == captured && shownEditing == editing
-                && shownFlying == flying && shownSpeed == speed && shownPaused == paused
+        if (shownFor == SimulationState.generation()
+                && shownCaptured == captured
+                && shownEditing == editing
+                && shownFlying == flying
+                && shownSpeed == speed
+                && shownPaused == paused
                 && release.equals(shownRelease)) {
             return;
         }
@@ -808,14 +869,23 @@ public final class GameView extends View {
         step.setDisplay(paused);
         // Esc gives the input back whatever the keymap says, so it is never lost
         String releaseKey = release.isBound() ? release.toDisplayString() : "Esc";
-        status.setText(captured ? Component.translatable("entitystudio.simulation.game.captured", releaseKey)
-                : state.active() && editing && flying ? Component.translatable("entitystudio.simulation.game.flying",
-                        "%.1f".formatted(speed))
-                : state.active() && editing ? Component.translatable("entitystudio.simulation.game.selecting")
-                : paused ? Component.translatable("entitystudio.simulation.game.paused")
-                : state.active() ? Component.translatable("entitystudio.simulation.game.running",
-                        state.prefab().toString(), Component.translatable(state.mode().translationKey()),
-                        Component.translatable(state.stage().translationKey()))
-                : Component.translatable("entitystudio.simulation.game.idle"));
+        status.setText(
+                captured
+                        ? Component.translatable("entitystudio.simulation.game.captured", releaseKey)
+                        : state.active() && editing && flying
+                                ? Component.translatable("entitystudio.simulation.game.flying", "%.1f".formatted(speed))
+                                : state.active() && editing
+                                        ? Component.translatable("entitystudio.simulation.game.selecting")
+                                        : paused
+                                                ? Component.translatable("entitystudio.simulation.game.paused")
+                                                : state.active()
+                                                        ? Component.translatable(
+                                                                "entitystudio.simulation.game.running",
+                                                                state.prefab().toString(),
+                                                                Component.translatable(state.mode()
+                                                                        .translationKey()),
+                                                                Component.translatable(state.stage()
+                                                                        .translationKey()))
+                                                        : Component.translatable("entitystudio.simulation.game.idle"));
     }
 }

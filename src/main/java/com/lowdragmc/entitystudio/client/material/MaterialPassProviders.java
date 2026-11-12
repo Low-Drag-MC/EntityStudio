@@ -5,7 +5,6 @@ import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.material.MaterialType;
 import com.lowdragmc.entitystudio.core.material.UnknownMaterial;
-
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,8 +27,7 @@ public final class MaterialPassProviders {
     private static final Map<String, Provider<?>> BY_ID = new ConcurrentHashMap<>();
     private static final Set<String> UNDRAWABLE_REPORTED = ConcurrentHashMap.newKeySet();
 
-    private MaterialPassProviders() {
-    }
+    private MaterialPassProviders() {}
 
     public static <M extends Material> void register(MaterialType<M> type, Provider<M> provider) {
         BY_ID.put(type.id(), provider);
@@ -42,18 +40,22 @@ public final class MaterialPassProviders {
      * @return false for a kind this client cannot draw, which the caller draws as unassigned
      */
     @SuppressWarnings("unchecked")
-    public static boolean collect(Material material, MaterialDrawContext context, boolean overlay, List<MaterialPass> out) {
+    public static boolean collect(
+            Material material, MaterialDrawContext context, boolean overlay, List<MaterialPass> out) {
         if (material instanceof MaterialData data) {
             out.add(new MaterialPass(data, overlay, null));
             return true;
         }
         // a material read before its kind was registered stays the stand-in it was read as
-        Provider<Material> provider = material instanceof UnknownMaterial ? null
+        Provider<Material> provider = material instanceof UnknownMaterial
+                ? null
                 : (Provider<Material>) BY_ID.get(material.materialType().id());
         if (provider == null) {
             if (UNDRAWABLE_REPORTED.add(material.materialType().id())) {
-                EntityStudio.LOGGER.warn("[es] material '{}' is of the kind '{}', which this client cannot draw",
-                        material.name(), material.materialType().id());
+                EntityStudio.LOGGER.warn(
+                        "[es] material '{}' is of the kind '{}', which this client cannot draw",
+                        material.name(),
+                        material.materialType().id());
             }
             return false;
         }
@@ -64,8 +66,11 @@ public final class MaterialPassProviders {
             // an add-on's provider throwing is an unassigned slot and one log line, not a crashed client
             out.subList(before, out.size()).clear();
             if (UNDRAWABLE_REPORTED.add(material.materialType().id() + "#threw")) {
-                EntityStudio.LOGGER.warn("[es] material '{}' of the kind '{}' threw while deciding what to draw",
-                        material.name(), material.materialType().id(), e);
+                EntityStudio.LOGGER.warn(
+                        "[es] material '{}' of the kind '{}' threw while deciding what to draw",
+                        material.name(),
+                        material.materialType().id(),
+                        e);
             }
             return false;
         }

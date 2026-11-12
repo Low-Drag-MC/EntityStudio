@@ -1,15 +1,15 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>Instantiating a prefab must not touch the editor.</b>
@@ -102,8 +102,10 @@ class InspectorRefreshTest {
 
         new SkinnedMeshRendererComponent().deserializeNBT(ESRegistries.lookup(), tag);
 
-        assertTrue(refreshes[0] > 0, "if this is 0 the fixture reaches no refreshing setter, and "
-                + "everything below is measuring nothing");
+        assertTrue(
+                refreshes[0] > 0,
+                "if this is 0 the fixture reaches no refreshing setter, and "
+                        + "everything below is measuring nothing");
     }
 
     /**
@@ -120,11 +122,9 @@ class InspectorRefreshTest {
 
         ESObject copy = template.copy();
 
-        assertEquals(0, refreshes[0],
-                "instantiating a prefab must not rebuild the editor's inspector");
+        assertEquals(0, refreshes[0], "instantiating a prefab must not rebuild the editor's inspector");
         assertNotNull(rendererOf(copy), "and the component must actually have been copied");
-        assertEquals("estest:mesh", rendererOf(copy).meshName(),
-                "carrying its values, so the setters really did run");
+        assertEquals("estest:mesh", rendererOf(copy).meshName(), "carrying its values, so the setters really did run");
     }
 
     /** Reading a tree back off disk is the same kind of event, and was the same bug. */
@@ -185,16 +185,19 @@ class InspectorRefreshTest {
     void aLoadOnAnotherThreadDoesNotSilenceThisOne() throws Exception {
         var inScope = new java.util.concurrent.CountDownLatch(1);
         var release = new java.util.concurrent.CountDownLatch(1);
-        var other = new Thread(() -> {
-            try (var ignored = InspectorRefresh.whileLoading()) {
-                inScope.countDown();
-                release.await();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }, "es-test-loader");
+        var other = new Thread(
+                () -> {
+                    try (var ignored = InspectorRefresh.whileLoading()) {
+                        inScope.countDown();
+                        release.await();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                },
+                "es-test-loader");
         other.start();
-        assertTrue(inScope.await(5, java.util.concurrent.TimeUnit.SECONDS),
+        assertTrue(
+                inScope.await(5, java.util.concurrent.TimeUnit.SECONDS),
                 "the other thread never got into its load scope");
 
         assertFalse(InspectorRefresh.isLoading(), "the other thread's load is not this thread's");
@@ -202,8 +205,7 @@ class InspectorRefreshTest {
 
         release.countDown();
         other.join();
-        assertEquals(1, refreshes[0],
-                "an edit here is still an edit while another thread is reading NBT");
+        assertEquals(1, refreshes[0], "an edit here is still an edit while another thread is reading NBT");
     }
 
     /**

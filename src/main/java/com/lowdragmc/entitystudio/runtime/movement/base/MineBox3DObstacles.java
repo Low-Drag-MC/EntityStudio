@@ -29,28 +29,30 @@ public final class MineBox3DObstacles implements ObstacleSource {
 
     @Nullable
     private Level level;
+
     private double x0;
     private double y0;
     private double z0;
+
     @Nullable
     private Body ignored;
     /** Whose box is swept: the bodies that never meet it (its own ragdoll's, doc 56 §20.9) are passed through */
     @Nullable
     private Entity mover;
+
     private final BoxSweep sweep = new BoxSweep();
     private final Matrix3d axes = new Matrix3d();
     private final Quaternionf rotation = new Quaternionf();
     private final Vector3f normal = new Vector3f();
 
-    private MineBox3DObstacles() {
-    }
+    private MineBox3DObstacles() {}
 
     /**
      * This thread's, for {@code mover}'s move in {@code level} measured from {@code (x0, y0, z0)}; {@code ignoring}, the
      * base the body is being carried with (its rigid body is passed through), or null.
      */
-    public static MineBox3DObstacles at(Level level, double x0, double y0, double z0, @Nullable MovementBase ignoring,
-                                        @Nullable Entity mover) {
+    public static MineBox3DObstacles at(
+            Level level, double x0, double y0, double z0, @Nullable MovementBase ignoring, @Nullable Entity mover) {
         MineBox3DObstacles obstacles = PER_THREAD.get();
         obstacles.level = level;
         obstacles.x0 = x0;
@@ -76,8 +78,22 @@ public final class MineBox3DObstacles implements ObstacleSource {
         }
         rotationOf(box, axes, rotation);
         // a body of no size (one nothing has given a shape yet) is swept as a sliver, as the blocks sweep it
-        if (!EntityCollisions.sweepBox(level, x0 + box.x, y0 + box.y, z0 + box.z, rotation, extent(box.e0),
-                extent(box.e1), extent(box.e2), (float) dx, (float) dy, (float) dz, ignoreExits, ignored, mover, sweep)) {
+        if (!EntityCollisions.sweepBox(
+                level,
+                x0 + box.x,
+                y0 + box.y,
+                z0 + box.z,
+                rotation,
+                extent(box.e0),
+                extent(box.e1),
+                extent(box.e2),
+                (float) dx,
+                (float) dy,
+                (float) dz,
+                ignoreExits,
+                ignored,
+                mover,
+                sweep)) {
             return false;
         }
         sweep.normal(normal);

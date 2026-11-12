@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
@@ -37,21 +43,14 @@ import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
 
 /**
  * <b>A clip played as a montage</b> — doc 33 §37.9 (37a3): the montage a library makes of a clip, the ability system
@@ -87,15 +86,13 @@ public final class AbilityPlayAnimGameTest {
 
     private static final ESAssets LIBRARY = library();
 
-    private AbilityPlayAnimGameTest() {
-    }
+    private AbilityPlayAnimGameTest() {}
 
     /** What a test graph calls to write down what reached it. Read and cleared by one test at a time. */
     public static final class Probes {
         static final List<String> seen = new ArrayList<>();
 
-        private Probes() {
-        }
+        private Probes() {}
 
         /** Writes down {@code label}. */
         @ScriptCallable
@@ -107,22 +104,34 @@ public final class AbilityPlayAnimGameTest {
     // ---- fixtures ----
 
     private static Montage montage(String name, String group) {
-        return new Montage(name, group, List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment(SWING, 0f, 1f)))),
-                Montage.defaultSections(), ESGameTestHelpers.noBlend(),
-                new MontageBlend(0.2f, AlphaBlendOption.LINEAR, ""), -1f, true, "", 0, new NotifyEvent[0]);
+        return new Montage(
+                name,
+                group,
+                List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment(SWING, 0f, 1f)))),
+                Montage.defaultSections(),
+                ESGameTestHelpers.noBlend(),
+                new MontageBlend(0.2f, AlphaBlendOption.LINEAR, ""),
+                -1f,
+                true,
+                "",
+                0,
+                new NotifyEvent[0]);
     }
 
     /** A library of the two clips and the two montages — a side's own. */
     private static ESAssets library() {
-        return clipLibrary(ref -> switch (ref) {
-            case SWING -> SWING_CLIP;
-            case KICK -> KICK_CLIP;
-            default -> null;
-        }, ref -> null, ref -> switch (ref) {
-            case SWAP -> SWAP_MONTAGE;
-            case UPPER -> UPPER_MONTAGE;
-            default -> null;
-        });
+        return clipLibrary(
+                ref -> switch (ref) {
+                    case SWING -> SWING_CLIP;
+                    case KICK -> KICK_CLIP;
+                    default -> null;
+                },
+                ref -> null,
+                ref -> switch (ref) {
+                    case SWAP -> SWAP_MONTAGE;
+                    case UPPER -> UPPER_MONTAGE;
+                    default -> null;
+                });
     }
 
     /** {@code system} in a tree of its own over {@code library}, with an animation blueprint beside it. */
@@ -175,8 +184,7 @@ public final class AbilityPlayAnimGameTest {
 
     /** An ability that runs until something ends it — what the tests play for, from outside. */
     private static AbilityDef idle(String name) {
-        return GameplayAbilities.define("estest:anim_" + name, AbilitySettings.NONE, () -> run -> {
-        });
+        return GameplayAbilities.define("estest:anim_" + name, AbilitySettings.NONE, () -> run -> {});
     }
 
     private static AbilityActivation start(AbilitySystemComponent system, AbilityDef ability) {
@@ -188,17 +196,33 @@ public final class AbilityPlayAnimGameTest {
     }
 
     /** Play Anim And Wait begun on {@code run} as an ability's graph begins it, writing down what it says. */
-    private static PlayAnimAndWaitTask playAnimAndWait(AbilityActivation run, String name, String clip, String slot,
-                                                       float blendIn, float blendOut, boolean stopWhenAbilityEnds,
-                                                       float playCount, List<String> heard) {
+    private static PlayAnimAndWaitTask playAnimAndWait(
+            AbilityActivation run,
+            String name,
+            String clip,
+            String slot,
+            float blendIn,
+            float blendOut,
+            boolean stopWhenAbilityEnds,
+            float playCount,
+            List<String> heard) {
         return playAnimAndWait(run, name, clip, slot, blendIn, blendOut, 1f, 0f, stopWhenAbilityEnds, playCount, heard);
     }
 
-    private static PlayAnimAndWaitTask playAnimAndWait(AbilityActivation run, String name, String clip, String slot,
-                                                       float blendIn, float blendOut, float rate, float startTime,
-                                                       boolean stopWhenAbilityEnds, float playCount, List<String> heard) {
-        PlayAnimAndWaitTask task = PlayAnimAndWaitTask.playAnimAndWait(run, name, clip, slot, blendIn, blendOut, rate,
-                startTime, stopWhenAbilityEnds, playCount);
+    private static PlayAnimAndWaitTask playAnimAndWait(
+            AbilityActivation run,
+            String name,
+            String clip,
+            String slot,
+            float blendIn,
+            float blendOut,
+            float rate,
+            float startTime,
+            boolean stopWhenAbilityEnds,
+            float playCount,
+            List<String> heard) {
+        PlayAnimAndWaitTask task = PlayAnimAndWaitTask.playAnimAndWait(
+                run, name, clip, slot, blendIn, blendOut, rate, startTime, stopWhenAbilityEnds, playCount);
         task.onBlendIn.add(nothing -> heard.add("blendIn"));
         task.onBlendOut.add(nothing -> heard.add("blendOut"));
         task.onCompleted.add(nothing -> heard.add("completed"));
@@ -220,29 +244,47 @@ public final class AbilityPlayAnimGameTest {
     public static void aLibraryMakesTheMontageAClipPlayedAsOneNamesOnce(GameTestHelper helper) {
         DynamicMontage recipe = new DynamicMontage(SWING, SLOT, 0.1f, 0.2f, 1.5f);
         Montage made = LIBRARY.get(ESAssetKinds.MONTAGE, recipe.ref());
-        assertTrue(helper, "⭐ made of the clip: one and a half seconds on its slot", made != null
-                && Math.abs(made.length() - 1.5f) < EPS && made.slotTrack(0).slot().equals(SLOT));
+        assertTrue(
+                helper,
+                "⭐ made of the clip: one and a half seconds on its slot",
+                made != null
+                        && Math.abs(made.length() - 1.5f) < EPS
+                        && made.slotTrack(0).slot().equals(SLOT));
         assertTrue(helper, "⭐ the same one asked again", LIBRARY.get(ESAssetKinds.MONTAGE, recipe.ref()) == made);
         Montage theirs = library().get(ESAssetKinds.MONTAGE, recipe.ref());
-        assertTrue(helper, "⭐ another side's library makes its own of its own clip", theirs != null && theirs != made
-                && theirs.name().equals(made.name()) && Math.abs(theirs.length() - made.length()) < EPS);
+        assertTrue(
+                helper,
+                "⭐ another side's library makes its own of its own clip",
+                theirs != null
+                        && theirs != made
+                        && theirs.name().equals(made.name())
+                        && Math.abs(theirs.length() - made.length()) < EPS);
 
         Clip[] current = {SWING_CLIP};
         ESAssets changing = clipLibrary(ref -> SWING.equals(ref) ? current[0] : null, ref -> null, ref -> null);
         Montage before = changing.get(ESAssetKinds.MONTAGE, recipe.ref());
         current[0] = constX(SWING, "spine", 1f, 2f, false);
         Montage after = changing.get(ESAssetKinds.MONTAGE, recipe.ref());
-        assertTrue(helper, "⭐ the clip changed: made again of it", before != null && after != null && after != before
-                && Math.abs(after.length() - 3f) < EPS);
+        assertTrue(
+                helper,
+                "⭐ the clip changed: made again of it",
+                before != null && after != null && after != before && Math.abs(after.length() - 3f) < EPS);
 
-        assertTrue(helper, "no such clip, no montage", LIBRARY.get(ESAssetKinds.MONTAGE,
-                new DynamicMontage("estest:anim_nowhere", SLOT, 0f, 0f, 1f).ref()) == null);
-        assertTrue(helper, "a recipe nothing can be made of, none", LIBRARY.get(ESAssetKinds.MONTAGE,
-                new DynamicMontage(SWING, "", 0f, 0f, 1f).ref()) == null);
+        assertTrue(
+                helper,
+                "no such clip, no montage",
+                LIBRARY.get(ESAssetKinds.MONTAGE, new DynamicMontage("estest:anim_nowhere", SLOT, 0f, 0f, 1f).ref())
+                        == null);
+        assertTrue(
+                helper,
+                "a recipe nothing can be made of, none",
+                LIBRARY.get(ESAssetKinds.MONTAGE, new DynamicMontage(SWING, "", 0f, 0f, 1f).ref()) == null);
         assertTrue(helper, "a clip's own reference names no montage", LIBRARY.get(ESAssetKinds.MONTAGE, SWING) == null);
         assertTrue(helper, "a montage asset is still one", LIBRARY.get(ESAssetKinds.MONTAGE, SWAP) == SWAP_MONTAGE);
-        assertTrue(helper, "and a recipe spelled another way names nothing", LIBRARY.get(ESAssetKinds.MONTAGE,
-                recipe.ref().replace(";0.1;", ";0.10;")) == null);
+        assertTrue(
+                helper,
+                "and a recipe spelled another way names nothing",
+                LIBRARY.get(ESAssetKinds.MONTAGE, recipe.ref().replace(";0.1;", ";0.10;")) == null);
         helper.succeed();
     }
 
@@ -265,14 +307,24 @@ public final class AbilityPlayAnimGameTest {
         assertTrue(helper, "⭐ its ability the one animating", system.getAnimatingAbility() == run);
         assertEq(helper, "and the ability's own current montage", ref, run.getCurrentMontage());
         MontageInstance swing = run.currentMontagePlay();
-        assertTrue(helper, "⭐ the montage the library makes of the clip", swing != null
-                && swing.montage() == LIBRARY.get(ESAssetKinds.MONTAGE, ref));
+        assertTrue(
+                helper,
+                "⭐ the montage the library makes of the clip",
+                swing != null && swing.montage() == LIBRARY.get(ESAssetKinds.MONTAGE, ref));
 
-        String kickRef = system.playSlotAnimationAsDynamicMontageWithFractionalLoops(run, KICK, SLOT, 0f, 0f, 2f, 0.3f,
-                2.5f);
+        String kickRef =
+                system.playSlotAnimationAsDynamicMontageWithFractionalLoops(run, KICK, SLOT, 0f, 0f, 2f, 0.3f, 2.5f);
         MontageInstance kick = run.currentMontagePlay();
-        assertTrue(helper, "it plays", kickRef != null && kick != null && system.getCurrentMontage().equals(kickRef));
-        assertEq(helper, "⭐ two and a half plays of a half-second clip", 1.25f, kick.montage().length(), EPS);
+        assertTrue(
+                helper,
+                "it plays",
+                kickRef != null && kick != null && system.getCurrentMontage().equals(kickRef));
+        assertEq(
+                helper,
+                "⭐ two and a half plays of a half-second clip",
+                1.25f,
+                kick.montage().length(),
+                EPS);
         assertEq(helper, "from where it was told", 0.3f, kick.position(), EPS);
         assertEq(helper, "as fast as it was told", 2f, kick.playRate(), EPS);
         assertTrue(helper, "⭐ the first cut off: one montage at a time in the default group", swing.isStopped());
@@ -284,8 +336,10 @@ public final class AbilityPlayAnimGameTest {
 
         String again = system.playSlotAnimationAsDynamicMontage(run, SWING, SLOT, 0.1f, 0.2f, 1f, 0f);
         system.stopMontageIfCurrent(again, 0f);
-        assertTrue(helper, "Stop Montage If Current names it by its reference", run.currentMontagePlay() != null
-                && run.currentMontagePlay().isStopped());
+        assertTrue(
+                helper,
+                "Stop Montage If Current names it by its reference",
+                run.currentMontagePlay() != null && run.currentMontagePlay().isStopped());
         helper.succeed();
     }
 
@@ -300,20 +354,34 @@ public final class AbilityPlayAnimGameTest {
         WarnOnce.forget();
         AbilitySystemComponent system = server();
         AbilityActivation run = start(system, idle("nothing"));
-        assertTrue(helper, "⭐ no slot: nothing", system.playSlotAnimationAsDynamicMontage(run, SWING, "", 0f, 0f, 1f,
-                0f) == null);
-        assertTrue(helper, "said", WarnOnce.said("dynamic-montage-invalid:Play Slot Animation As Dynamic Montage:"
-                + new DynamicMontage(SWING, "", 0f, 0f, 1f).ref()));
-        assertTrue(helper, "no times: nothing", system.playSlotAnimationAsDynamicMontageWithFractionalLoops(run, SWING,
-                SLOT, 0f, 0f, 1f, 0f, 0f) == null);
-        assertTrue(helper, "⭐ said why, rather than that the clip is missing", WarnOnce.said(
-                "dynamic-montage-invalid:Play Slot Animation As Dynamic Montage:"
+        assertTrue(
+                helper,
+                "⭐ no slot: nothing",
+                system.playSlotAnimationAsDynamicMontage(run, SWING, "", 0f, 0f, 1f, 0f) == null);
+        assertTrue(
+                helper,
+                "said",
+                WarnOnce.said("dynamic-montage-invalid:Play Slot Animation As Dynamic Montage:"
+                        + new DynamicMontage(SWING, "", 0f, 0f, 1f).ref()));
+        assertTrue(
+                helper,
+                "no times: nothing",
+                system.playSlotAnimationAsDynamicMontageWithFractionalLoops(run, SWING, SLOT, 0f, 0f, 1f, 0f, 0f)
+                        == null);
+        assertTrue(
+                helper,
+                "⭐ said why, rather than that the clip is missing",
+                WarnOnce.said("dynamic-montage-invalid:Play Slot Animation As Dynamic Montage:"
                         + new DynamicMontage(SWING, SLOT, 0f, 0f, 0f).ref()));
-        assertTrue(helper, "no clip: nothing", system.playSlotAnimationAsDynamicMontage(run, "", SLOT, 0f, 0f, 1f,
-                0f) == null);
+        assertTrue(
+                helper,
+                "no clip: nothing",
+                system.playSlotAnimationAsDynamicMontage(run, "", SLOT, 0f, 0f, 1f, 0f) == null);
         String nowhere = new DynamicMontage("estest:anim_nowhere", SLOT, 0f, 0f, 1f).ref();
-        assertTrue(helper, "⭐ a clip this side has not got: nothing", system.playSlotAnimationAsDynamicMontage(run,
-                "estest:anim_nowhere", SLOT, 0f, 0f, 1f, 0f) == null);
+        assertTrue(
+                helper,
+                "⭐ a clip this side has not got: nothing",
+                system.playSlotAnimationAsDynamicMontage(run, "estest:anim_nowhere", SLOT, 0f, 0f, 1f, 0f) == null);
         assertTrue(helper, "said so in its own words", WarnOnce.said("play-montage-clip-missing:" + nowhere));
         assertEq(helper, "nothing current", "", system.getCurrentMontage());
         assertTrue(helper, "nobody animating", system.getAnimatingAbility() == null);
@@ -333,8 +401,8 @@ public final class AbilityPlayAnimGameTest {
     public static void everyCopyThatWatchesTheBodyMakesTheSameMontageOfItsOwnClip(GameTestHelper helper) {
         AbilitySystemComponent server = server();
         AbilityActivation run = start(server, idle("watched"));
-        String ref = server.playSlotAnimationAsDynamicMontageWithFractionalLoops(run, SWING, SLOT, 0f, 0.2f, 1f, 0f,
-                1.5f);
+        String ref =
+                server.playSlotAnimationAsDynamicMontageWithFractionalLoops(run, SWING, SLOT, 0f, 0.2f, 1f, 0f, 1.5f);
         advance(server, 0.2f);
 
         ESAssets theirs = library();
@@ -348,11 +416,15 @@ public final class AbilityPlayAnimGameTest {
             }
         }
         assertTrue(helper, "⭐ it plays there", there != null && there.isActive());
-        assertTrue(helper, "⭐ made by that side's library, of its own clip", there.montage() == theirs.get(
-                ESAssetKinds.MONTAGE, ref) && there.montage() != run.currentMontagePlay().montage());
+        assertTrue(
+                helper,
+                "⭐ made by that side's library, of its own clip",
+                there.montage() == theirs.get(ESAssetKinds.MONTAGE, ref)
+                        && there.montage() != run.currentMontagePlay().montage());
         assertEq(helper, "the same montage", 1.5f, there.montage().length(), EPS);
         assertEq(helper, "where the server's is", 0.2f, there.position(), 0.051f);
-        assertEq(helper, "⭐ its ability system answers for it as the current montage", ref, watcher.getCurrentMontage());
+        assertEq(
+                helper, "⭐ its ability system answers for it as the current montage", ref, watcher.getCurrentMontage());
         helper.succeed();
     }
 
@@ -369,25 +441,33 @@ public final class AbilityPlayAnimGameTest {
         AbilityActivation run = start(server, idle("served"));
         server.playSlotAnimationAsDynamicMontage(run, SWING, SLOT, 0f, 0f, 1f, 0f);
         MontageInstance swing = run.currentMontagePlay();
-        server.serverCurrentMontageSetPlayRate(new DynamicMontage(SWING, SLOT, 0.3f, 0.3f, 2f).ref(), 0.5f,
+        server.serverCurrentMontageSetPlayRate(
+                new DynamicMontage(SWING, SLOT, 0.3f, 0.3f, 2f).ref(),
+                0.5f,
                 PredictionKey.createNewPredictionKey(false));
         assertEq(helper, "⭐ another recipe of the same clip names it", 0.5f, swing.playRate(), EPS);
         server.serverCurrentMontageSetPlayRate(SWING, 0.75f, PredictionKey.createNewPredictionKey(false));
         assertEq(helper, "⭐ and so does the clip itself", 0.75f, swing.playRate(), EPS);
-        server.serverCurrentMontageSetPlayRate(new DynamicMontage(KICK, SLOT, 0f, 0f, 1f).ref(), 3f,
-                PredictionKey.createNewPredictionKey(false));
+        server.serverCurrentMontageSetPlayRate(
+                new DynamicMontage(KICK, SLOT, 0f, 0f, 1f).ref(), 3f, PredictionKey.createNewPredictionKey(false));
         server.serverCurrentMontageSetPlayRate(SWAP, 3f, PredictionKey.createNewPredictionKey(false));
         assertEq(helper, "another clip's does not, nor a montage asset's", 0.75f, swing.playRate(), EPS);
         advance(server, 0.4f);
-        server.serverCurrentMontageJumpToSectionName(new DynamicMontage(SWING, "Other", 0f, 0f, 1f).ref(),
-                Montage.DEFAULT_SECTION);
+        server.serverCurrentMontageJumpToSectionName(
+                new DynamicMontage(SWING, "Other", 0f, 0f, 1f).ref(), Montage.DEFAULT_SECTION);
         assertEq(helper, "⭐ the jump too: back to its one section's start", 0f, swing.position(), EPS);
-        server.serverCurrentMontageSetNextSectionName(new DynamicMontage(SWING, SLOT, 0f, 0f, 3f).ref(),
-                swing.position(), Montage.DEFAULT_SECTION, Montage.DEFAULT_SECTION,
+        server.serverCurrentMontageSetNextSectionName(
+                new DynamicMontage(SWING, SLOT, 0f, 0f, 3f).ref(),
+                swing.position(),
+                Montage.DEFAULT_SECTION,
+                Montage.DEFAULT_SECTION,
                 PredictionKey.createNewPredictionKey(false));
-        assertEq(helper, "⭐ and the relink: its one section now plays again after itself", 0, swing.nextSectionIndex(0));
+        assertEq(
+                helper, "⭐ and the relink: its one section now plays again after itself", 0, swing.nextSectionIndex(0));
 
-        AbilityDef plays = GameplayAbilities.define("estest:anim_owner_plays", AbilitySettings.NONE,
+        AbilityDef plays = GameplayAbilities.define(
+                "estest:anim_owner_plays",
+                AbilitySettings.NONE,
                 () -> owned -> owned.system().playSlotAnimationAsDynamicMontage(owned, SWING, SLOT, 0f, 0f, 1f, 0f));
         int handle = server.grantAbility(plays, 1);
         AbilityCopies.Telling owner = body(new AbilityCopies.Telling(), library());
@@ -395,8 +475,13 @@ public final class AbilityPlayAnimGameTest {
         assertTrue(helper, "it starts here, predicted", owner.tryActivateAbility(handle));
         owner.told.clear();
         owner.currentMontageSetPlayRate(2f);
-        assertTrue(helper, "⭐ the client asks with the montage it plays: " + owner.told, owner.told.size() == 1
-                && owner.told.getFirst().startsWith("rate " + new DynamicMontage(SWING, SLOT, 0f, 0f, 1f).ref() + " "));
+        assertTrue(
+                helper,
+                "⭐ the client asks with the montage it plays: " + owner.told,
+                owner.told.size() == 1
+                        && owner.told
+                                .getFirst()
+                                .startsWith("rate " + new DynamicMontage(SWING, SLOT, 0f, 0f, 1f).ref() + " "));
         helper.succeed();
     }
 
@@ -415,7 +500,10 @@ public final class AbilityPlayAnimGameTest {
         AbilityActivation run = start(system, idle("completes"));
         List<String> heard = new ArrayList<>();
         PlayAnimAndWaitTask task = playAnimAndWait(run, "anim", SWING, SLOT, 0.1f, 0.2f, true, 1f, heard);
-        assertEq(helper, "⭐ playing as the current montage", new DynamicMontage(SWING, SLOT, 0.1f, 0.2f, 1f).ref(),
+        assertEq(
+                helper,
+                "⭐ playing as the current montage",
+                new DynamicMontage(SWING, SLOT, 0.1f, 0.2f, 1f).ref(),
                 system.getCurrentMontage());
         assertTrue(helper, "its ability the one animating", system.getAnimatingAbility() == run);
         advance(system, 0.15f);
@@ -461,8 +549,10 @@ public final class AbilityPlayAnimGameTest {
         MontageInstance other = montages(system).instance(beside);
         assertTrue(helper, "the montage beside it has ended", other == null || !other.isActive());
         assertEq(helper, "⭐ only its own blend-in heard", List.of("blendIn"), heard);
-        assertTrue(helper, "⭐ still waiting, its ability still the one animating", run.hasTask(task)
-                && system.getAnimatingAbility() == run);
+        assertTrue(
+                helper,
+                "⭐ still waiting, its ability still the one animating",
+                run.hasTask(task) && system.getAnimatingAbility() == run);
         helper.succeed();
     }
 
@@ -483,7 +573,9 @@ public final class AbilityPlayAnimGameTest {
         MontageInstance upper = run.currentMontagePlay();
         advance(system, 0.7f);
         assertTrue(helper, "its montage began blending out: " + heard, heard.contains("blendOut"));
-        assertTrue(helper, "⭐ and the ability is still the one animating the montage it played after",
+        assertTrue(
+                helper,
+                "⭐ and the ability is still the one animating the montage it played after",
                 system.getAnimatingAbility() == run && run.currentMontagePlay() == upper && upper.isActive());
         helper.succeed();
     }
@@ -512,8 +604,11 @@ public final class AbilityPlayAnimGameTest {
         playAnimAndWait(run, "newer", SWING, SLOT, 0f, 0.2f, false, 1f, new ArrayList<>());
         MontageInstance newest = run.currentMontagePlay();
         run.end(false);
-        assertTrue(helper, "⭐ the older task's stop as its ability ends reaches the newer play of the same clip, which "
-                + "was told to play on", newest.isStopped());
+        assertTrue(
+                helper,
+                "⭐ the older task's stop as its ability ends reaches the newer play of the same clip, which "
+                        + "was told to play on",
+                newest.isStopped());
         helper.succeed();
     }
 
@@ -567,7 +662,9 @@ public final class AbilityPlayAnimGameTest {
         system.playMontage(overplayed, UPPER, 1f, "", 0f);
         MontageInstance upper = overplayed.currentMontagePlay();
         overplayed.cancelAbility();
-        assertTrue(helper, "⭐ the ability's current montage a montage asset: not its own to stop, nor said",
+        assertTrue(
+                helper,
+                "⭐ the ability's current montage a montage asset: not its own to stop, nor said",
                 upper.isActive() && heard.isEmpty());
         assertTrue(helper, "and its own play no longer the current one, it stays", kick.isActive());
 
@@ -625,11 +722,13 @@ public final class AbilityPlayAnimGameTest {
         AbilityActivation run = start(system, idle("cannot"));
         for (String why : List.of("no slot", "no clip", "no plays")) {
             List<String> heard = new ArrayList<>();
-            PlayAnimAndWaitTask task = switch (why) {
-                case "no slot" -> playAnimAndWait(run, why, SWING, "", 0f, 0f, true, 1f, heard);
-                case "no clip" -> playAnimAndWait(run, why, "estest:anim_nowhere", SLOT, 0f, 0f, true, 1f, heard);
-                default -> playAnimAndWait(run, why, SWING, SLOT, 0f, 0f, true, 0f, heard);
-            };
+            PlayAnimAndWaitTask task =
+                    switch (why) {
+                        case "no slot" -> playAnimAndWait(run, why, SWING, "", 0f, 0f, true, 1f, heard);
+                        case "no clip" ->
+                            playAnimAndWait(run, why, "estest:anim_nowhere", SLOT, 0f, 0f, true, 1f, heard);
+                        default -> playAnimAndWait(run, why, SWING, SLOT, 0f, 0f, true, 0f, heard);
+                    };
             assertEq(helper, "⭐ " + why + ": cancelled", List.of("cancelled"), heard);
             assertTrue(helper, why + ": the task waiting on, as Unreal's", run.hasTask(task));
         }
@@ -651,8 +750,8 @@ public final class AbilityPlayAnimGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = GraphAuthoring.addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel play = GraphAuthoring.addFunction(model, PlayAnimAndWaitTask.class, "playAnimAndWait",
-                new Vector2f(200, 0));
+        NodeModel play =
+                GraphAuthoring.addFunction(model, PlayAnimAndWaitTask.class, "playAnimAndWait", new Vector2f(200, 0));
         GraphAuthoring.setInputConstant(play, "animSequence", SWING);
         GraphAuthoring.setInputConstant(play, "slotName", SLOT);
         GraphAuthoring.wire(model, activate, "next", play, "trigger");
@@ -662,8 +761,11 @@ public final class AbilityPlayAnimGameTest {
         NodeModel completed = GraphAuthoring.addFunction(model, Probes.class, "see", new Vector2f(400, 100));
         GraphAuthoring.setInputConstant(completed, "label", "completed");
         GraphAuthoring.wire(model, play, "onCompleted", completed, "trigger");
-        NodeModel end = GraphAuthoring.addFunction(model, com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.class,
-                "endAbility", new Vector2f(600, 100));
+        NodeModel end = GraphAuthoring.addFunction(
+                model,
+                com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.class,
+                "endAbility",
+                new Vector2f(600, 100));
         GraphAuthoring.wire(model, completed, "next", end, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -679,14 +781,22 @@ public final class AbilityPlayAnimGameTest {
         int handle = system.grantAbility(AbilityDef.of("estest:anim_graph", playsGraph(), AbilitySettings.NONE), 1);
         Probes.seen.clear();
         assertTrue(helper, "it starts", system.tryActivateAbility(handle));
-        assertEq(helper, "⭐ the montage of the node's defaults", new DynamicMontage(SWING, SLOT, 0.25f, 0.25f, 1f).ref(),
+        assertEq(
+                helper,
+                "⭐ the montage of the node's defaults",
+                new DynamicMontage(SWING, SLOT, 0.25f, 0.25f, 1f).ref(),
                 system.getCurrentMontage());
         MontageInstance play = system.activation(handle).currentMontagePlay();
-        assertTrue(helper, "⭐ at its own rate, from its start", play != null && Math.abs(play.playRate() - 1f) < EPS
-                && Math.abs(play.position()) < EPS);
+        assertTrue(
+                helper,
+                "⭐ at its own rate, from its start",
+                play != null && Math.abs(play.playRate() - 1f) < EPS && Math.abs(play.position()) < EPS);
         advance(system, 1.5f);
         assertEq(helper, "⭐ heard through", List.of("blend out", "completed"), List.copyOf(Probes.seen));
-        assertTrue(helper, "and the ability ended itself", system.activations(handle).isEmpty());
+        assertTrue(
+                helper,
+                "and the ability ended itself",
+                system.activations(handle).isEmpty());
         helper.succeed();
     }
 
@@ -697,22 +807,43 @@ public final class AbilityPlayAnimGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void playAnimAndWaitIsATaskNodeOfAnAbilitysGraph(GameTestHelper helper) {
-        assertTrue(helper, "an ability's graph offers it", offered(EsAbilityGraph.class).contains("playAnimAndWait"));
-        assertTrue(helper, "a character script's does not", !offered(EsScriptGraph.class).contains("playAnimAndWait"));
-        NodeModel node = GraphAuthoring.addFunction(new EsAbilityGraph().graphModel, PlayAnimAndWaitTask.class,
-                "playAnimAndWait", new Vector2f(0, 0));
+        assertTrue(
+                helper,
+                "an ability's graph offers it",
+                offered(EsAbilityGraph.class).contains("playAnimAndWait"));
+        assertTrue(
+                helper,
+                "a character script's does not",
+                !offered(EsScriptGraph.class).contains("playAnimAndWait"));
+        NodeModel node = GraphAuthoring.addFunction(
+                new EsAbilityGraph().graphModel, PlayAnimAndWaitTask.class, "playAnimAndWait", new Vector2f(0, 0));
         assertTrue(helper, "a task node", ((ICustomNodeModel) node).getNode() instanceof MemberNodes.CallTask);
-        for (String output : List.of("onCompleted", "onBlendOut", "onBlendIn", "onInterrupted", "onCancelled", "next",
-                MemberNodes.RESULT)) {
+        for (String output : List.of(
+                "onCompleted", "onBlendOut", "onBlendIn", "onInterrupted", "onCancelled", "next", MemberNodes.RESULT)) {
             assertTrue(helper, "it has " + output, node.getOutputsById().containsKey(output));
         }
-        assertEq(helper, "Unreal's pins, in its order", List.of("trigger", "taskInstanceName", "animSequence",
-                        "slotName", "blendInTime", "blendOutTime", "inPlayRate", "startTimeSeconds", "stopWhenAbilityEnds",
-                        "inPlayCount"), ScriptMembersGameTest.inputs(node));
+        assertEq(
+                helper,
+                "Unreal's pins, in its order",
+                List.of(
+                        "trigger",
+                        "taskInstanceName",
+                        "animSequence",
+                        "slotName",
+                        "blendInTime",
+                        "blendOutTime",
+                        "inPlayRate",
+                        "startTimeSeconds",
+                        "stopWhenAbilityEnds",
+                        "inPlayCount"),
+                ScriptMembersGameTest.inputs(node));
         helper.succeed();
     }
 
     private static List<String> offered(Class<?> graphType) {
-        return ScriptMembers.byCategory(graphType).values().stream().flatMap(List::stream).map(Member::name).toList();
+        return ScriptMembers.byCategory(graphType).values().stream()
+                .flatMap(List::stream)
+                .map(Member::name)
+                .toList();
     }
 }

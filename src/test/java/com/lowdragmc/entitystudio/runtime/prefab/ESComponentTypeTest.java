@@ -1,13 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * A kind of component is an object, and the things that are true of every component of that kind are
@@ -66,8 +66,11 @@ class ESComponentTypeTest {
 
         ESComponentType again = ESComponents.register(ESComponentType.of("es_test_probe", Probe::new));
 
-        assertSame(first, again, "re-registering keeps the first, so the index cannot shift under a "
-                + "side table that was built against it");
+        assertSame(
+                first,
+                again,
+                "re-registering keeps the first, so the index cannot shift under a "
+                        + "side table that was built against it");
         assertEquals(first.localIndex(), again.localIndex());
         assertSame(first, ESComponents.of("es_test_probe"));
     }
@@ -146,7 +149,9 @@ class ESComponentTypeTest {
         // ⚠️ Not assertSame on two calls: ESComponents.of interns BOTH answers (TYPES.get, and
         // UNREGISTERED.computeIfAbsent), so identity holds with the component's own cache deleted.
         // What the cache is for is not asking the registry on every draw of every component.
-        assertSame(ESComponents.of("es_test_probe"), component.componentType(),
+        assertSame(
+                ESComponents.of("es_test_probe"),
+                component.componentType(),
                 "the component answers with the registered type, not a stand-in");
     }
 
@@ -170,11 +175,13 @@ class ESComponentTypeTest {
         ESComponentType registered = ESComponents.register(
                 ESComponentType.of(Unsettled.TYPE, Unsettled::new).category(ESComponentType.CONTROL));
 
-        assertSame(registered, component.componentType(),
+        assertSame(
+                registered,
+                component.componentType(),
                 "the component picks up the real type rather than keeping the stand-in");
         assertTrue(component.componentType().isRegistered());
-        assertEquals(ESComponentType.CONTROL, component.componentType().category(),
-                "and gets what it actually declares");
+        assertEquals(
+                ESComponentType.CONTROL, component.componentType().category(), "and gets what it actually declares");
     }
 
     /** Its id is registered by exactly one test, so "before it was declared" is reachable. */
@@ -277,15 +284,19 @@ class ESComponentTypeTest {
     @Test
     void aTypeThatSaysNothingBringsNothing() {
         assertTrue(ESComponentType.of("es_test_probe", Probe::new).companions().isEmpty());
-        assertTrue(ESComponents.of("es_test_nobody_declared_companions").companions().isEmpty());
+        assertTrue(ESComponents.of("es_test_nobody_declared_companions")
+                .companions()
+                .isEmpty());
     }
 
     @Test
     void aTypeCanNameWhatItCannotWorkWithout() {
-        ESComponentType type = ESComponentType.of("es_test_probe", Probe::new)
-                .companions("es_test_twin", "es_test_pair");
+        ESComponentType type =
+                ESComponentType.of("es_test_probe", Probe::new).companions("es_test_twin", "es_test_pair");
 
-        assertEquals(java.util.List.of("es_test_twin", "es_test_pair"), type.companions(),
+        assertEquals(
+                java.util.List.of("es_test_twin", "es_test_pair"),
+                type.companions(),
                 "in the order declared: the first one added is the first one an author sees");
     }
 
@@ -301,10 +312,11 @@ class ESComponentTypeTest {
     @Test
     void twoDeclarationsThatDifferOnlyInCompanionsAreNotTheSame() {
         ESComponentType plain = ESComponentType.of("es_test_probe", Probe::new);
-        ESComponentType withCompanion = ESComponentType.of("es_test_probe", Probe::new)
-                .companions("es_test_twin");
+        ESComponentType withCompanion =
+                ESComponentType.of("es_test_probe", Probe::new).companions("es_test_twin");
 
-        assertFalse(plain.declaresTheSameAs(withCompanion),
+        assertFalse(
+                plain.declaresTheSameAs(withCompanion),
                 "or a second registration could add a companion and have it quietly dropped");
         assertTrue(plain.declaresTheSameAs(ESComponentType.of("es_test_probe", Probe::new)));
     }
@@ -313,11 +325,13 @@ class ESComponentTypeTest {
     @Test
     void twoDeclarationsThatDifferOnlyInClientOnlyAreNotTheSame() {
         ESComponentType plain = ESComponentType.of("es_test_probe", Probe::new);
-        ESComponentType clientOnly = ESComponentType.of("es_test_probe", Probe::new).clientOnly();
+        ESComponentType clientOnly =
+                ESComponentType.of("es_test_probe", Probe::new).clientOnly();
 
         assertFalse(plain.isClientOnly());
         assertTrue(clientOnly.isClientOnly());
-        assertFalse(plain.declaresTheSameAs(clientOnly),
+        assertFalse(
+                plain.declaresTheSameAs(clientOnly),
                 "or a second registration could declare a kind client-only and have it quietly dropped");
     }
 
@@ -365,7 +379,8 @@ class ESComponentTypeTest {
         // component binds no key (the context is what says which keys exist) and holds no camera
         // (the controller is what turns it) — the two things an author most reasonably assumes
         // "Player Input" already does.
-        assertEquals(java.util.List.of("input_context", "controller"),
+        assertEquals(
+                java.util.List.of("input_context", "controller"),
                 ESComponents.of("player_input").companions());
     }
 }

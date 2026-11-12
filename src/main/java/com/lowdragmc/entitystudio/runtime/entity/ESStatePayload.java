@@ -38,8 +38,8 @@ import net.minecraft.resources.ResourceLocation;
  */
 public record ESStatePayload(byte[] message) implements CustomPacketPayload {
 
-    public static final Type<ESStatePayload> TYPE = new Type<>(
-            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "component_state"));
+    public static final Type<ESStatePayload> TYPE =
+            new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "component_state"));
 
     /**
      * A ceiling on one message, so a decoder cannot be told to allocate arbitrarily.
@@ -56,11 +56,12 @@ public record ESStatePayload(byte[] message) implements CustomPacketPayload {
      * is length-prefixed and read back as exactly that many bytes, so a malformed or truncated
      * packet cannot walk off the end into whatever follows it.
      */
-    public static final StreamCodec<RegistryFriendlyByteBuf, ESStatePayload> STREAM_CODEC =
-            StreamCodec.of((buf, payload) -> {
+    public static final StreamCodec<RegistryFriendlyByteBuf, ESStatePayload> STREAM_CODEC = StreamCodec.of(
+            (buf, payload) -> {
                 buf.writeVarInt(payload.message.length);
                 buf.writeBytes(payload.message);
-            }, buf -> {
+            },
+            buf -> {
                 int length = buf.readVarInt();
                 if (length < 0 || length > MAX_MESSAGE) {
                     throw new IllegalArgumentException("component state message of " + length

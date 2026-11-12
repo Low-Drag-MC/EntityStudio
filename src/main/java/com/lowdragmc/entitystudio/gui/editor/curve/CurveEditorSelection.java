@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.gui.editor.curve;
 
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -18,13 +17,13 @@ public final class CurveEditorSelection {
 
     /** Unreal's {@code ECurvePointType}. */
     public static final int KEY = 1;
+
     public static final int ARRIVE = 2;
     public static final int LEAVE = 4;
     public static final int TANGENTS = ARRIVE | LEAVE;
 
     /** One part of one key — Unreal's {@code FCurvePointHandle}: {@link #KEY}, {@link #ARRIVE} or {@link #LEAVE}. */
-    public record Handle(RichCurveKey key, int type) {
-    }
+    public record Handle(RichCurveKey key, int type) {}
 
     private final List<RichCurveKey> keys = new ArrayList<>();
     private final List<Integer> flags = new ArrayList<>();

@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.degrees;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.fixed;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.lower;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.number;
+
 import com.lowdragmc.entitystudio.core.debug.MoverDebugSnapshot;
 import com.lowdragmc.entitystudio.core.debug.MoverDebugSnapshot.Block;
 import com.lowdragmc.entitystudio.core.debug.MoverDebugSnapshot.Field;
@@ -19,6 +24,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveStateBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlocks;
 import com.lowdragmc.entitystudio.core.movement.MoveTransition;
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
@@ -26,9 +32,10 @@ import com.lowdragmc.entitystudio.core.state.ESStateValues;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReading;
-import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.movement.base.MovementBaseKind;
 import com.lowdragmc.entitystudio.runtime.movement.base.MovementBaseKinds;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.entity.Entity;
@@ -37,14 +44,6 @@ import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.runtime.debug.DebugText.degrees;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugText.fixed;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugText.lower;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugText.number;
 
 /**
  * <b>What the server reads off a mover for the debugger</b> — the collecting half of Unreal's
@@ -66,8 +65,7 @@ public final class MoverReading implements ComponentReading<MovementComponent, M
 
     public static final MoverReading INSTANCE = new MoverReading();
 
-    private MoverReading() {
-    }
+    private MoverReading() {}
 
     @Override
     public String id() {
@@ -93,9 +91,16 @@ public final class MoverReading implements ComponentReading<MovementComponent, M
             return null;
         }
         MoveState state = mover.state();
-        return new MoverDebugSnapshot(header(mover), mode(mover, state), motion(mover, state),
-                input(mover.consumedInput()), layered(state), modifiers(state),
-                names(mover.getGameplayTags()), stateBlocks(state), world(mover, state, body));
+        return new MoverDebugSnapshot(
+                header(mover),
+                mode(mover, state),
+                motion(mover, state),
+                input(mover.consumedInput()),
+                layered(state),
+                modifiers(state),
+                names(mover.getGameplayTags()),
+                stateBlocks(state),
+                world(mover, state, body));
     }
 
     private static MoverDebugSnapshot.Header header(MovementComponent mover) {
@@ -110,8 +115,8 @@ public final class MoverReading implements ComponentReading<MovementComponent, M
         } else {
             driver = "steered by client requests";
         }
-        return new MoverDebugSnapshot.Header(mover.ownsTarget(), lower(mover.role()), driver,
-                prediction == null ? 0 : prediction.backlog());
+        return new MoverDebugSnapshot.Header(
+                mover.ownsTarget(), lower(mover.role()), driver, prediction == null ? 0 : prediction.backlog());
     }
 
     private static MoverDebugSnapshot.Mode mode(MovementComponent mover, MoveState state) {
@@ -130,8 +135,8 @@ public final class MoverReading implements ComponentReading<MovementComponent, M
         // ⚠️ Only when the record is of THIS mode: a mode set around the state machine — a mode
         // removed from under the body, a correction — leaves the record describing a change that is
         // no longer the one the body is in, and "from X" would be a claim about the wrong entry.
-        ModeChangeRecord change = mover.rollbackBlackboard().tryGet(
-                CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
+        ModeChangeRecord change =
+                mover.rollbackBlackboard().tryGet(CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
         String previous = "";
         int ticksIn = -1;
         if (change != null && change.mode().equals(current)) {
@@ -139,14 +144,18 @@ public final class MoverReading implements ComponentReading<MovementComponent, M
             int since = mover.consumedInput().tick - change.tick();
             ticksIn = since < 0 ? -1 : since;
         }
-        return new MoverDebugSnapshot.Mode(current, state.modeRequested, previous, ticksIn, modes,
-                transitions);
+        return new MoverDebugSnapshot.Mode(current, state.modeRequested, previous, ticksIn, modes, transitions);
     }
 
     private static MoverDebugSnapshot.Motion motion(MovementComponent mover, MoveState state) {
-        return new MoverDebugSnapshot.Motion(Vec.of(state.velocity), mover.horizontalSpeed(),
-                mover.verticalSpeed(), mover.maxSpeed(), Vec.of(state.moveDirectionIntent),
-                new Vec(state.yaw, state.pitch, state.roll), Vec.of(state.angularVelocityDegrees));
+        return new MoverDebugSnapshot.Motion(
+                Vec.of(state.velocity),
+                mover.horizontalSpeed(),
+                mover.verticalSpeed(),
+                mover.maxSpeed(),
+                Vec.of(state.moveDirectionIntent),
+                new Vec(state.yaw, state.pitch, state.roll),
+                Vec.of(state.angularVelocityDegrees));
     }
 
     private static MoverDebugSnapshot.Input input(MoveInput input) {
@@ -161,9 +170,14 @@ public final class MoverReading implements ComponentReading<MovementComponent, M
                 }
             }
         }
-        return new MoverDebugSnapshot.Input(input.tick, lower(input.moveInputType), Vec.of(input.intent),
-                input.flags, input.suggestedMovementMode,
-                input.hasOrientationIntent() ? Vec.of(input.orientationIntent) : Vec.ZERO, blocks);
+        return new MoverDebugSnapshot.Input(
+                input.tick,
+                lower(input.moveInputType),
+                Vec.of(input.intent),
+                input.flags,
+                input.suggestedMovementMode,
+                input.hasOrientationIntent() ? Vec.of(input.orientationIntent) : Vec.ZERO,
+                blocks);
     }
 
     @Nullable
@@ -175,8 +189,14 @@ public final class MoverReading implements ComponentReading<MovementComponent, M
     private static List<MoverDebugSnapshot.Move> layered(MoveState state) {
         List<MoverDebugSnapshot.Move> moves = new ArrayList<>();
         for (LayeredMove move : state.layered.moves()) {
-            moves.add(new MoverDebugSnapshot.Move(move.type().id(), lower(move.mixMode), move.elapsed,
-                    move.duration, move.priority, finish(move), names(move.gameplayTags)));
+            moves.add(new MoverDebugSnapshot.Move(
+                    move.type().id(),
+                    lower(move.mixMode),
+                    move.elapsed,
+                    move.duration,
+                    move.priority,
+                    finish(move),
+                    names(move.gameplayTags)));
         }
         return moves;
     }
@@ -201,8 +221,13 @@ public final class MoverReading implements ComponentReading<MovementComponent, M
     }
 
     private static MoverDebugSnapshot.Modifier modifier(MovementModifier modifier, boolean queued) {
-        return new MoverDebugSnapshot.Modifier(modifier.type().id(), modifier.handle(), modifier.elapsed,
-                modifier.duration, queued, names(modifier.gameplayTags));
+        return new MoverDebugSnapshot.Modifier(
+                modifier.type().id(),
+                modifier.handle(),
+                modifier.elapsed,
+                modifier.duration,
+                queued,
+                names(modifier.gameplayTags));
     }
 
     /**
@@ -240,37 +265,45 @@ public final class MoverReading implements ComponentReading<MovementComponent, M
      */
     private static Block world(MovementComponent mover, MoveState state, Entity body) {
         List<Field> fields = new ArrayList<>();
-        fields.add(new Field("at", fixed(state.locationX()) + ", " + fixed(state.locationY()) + ", "
-                + fixed(state.locationZ())));
+        fields.add(new Field(
+                "at", fixed(state.locationX()) + ", " + fixed(state.locationY()) + ", " + fixed(state.locationZ())));
         fields.add(new Field("stance", lower(mover.stance())));
         var settled = mover.settled();
         if (mover.bodyShape() != null && settled != null) {
-            fields.add(new Field("box", settled.row() == null ? "standing" : settled.row().tag.name()));
+            fields.add(new Field(
+                    "box",
+                    settled.row() == null ? "standing" : settled.row().tag.name()));
         }
         if (state.hasMovementBase()) {
             base(mover, state, body, fields);
         }
-        FloorCheckResult floor = mover.simBlackboard().tryGet(CommonBlackboard.LAST_FLOOR_RESULT,
-                FloorCheckResult.class);
+        FloorCheckResult floor =
+                mover.simBlackboard().tryGet(CommonBlackboard.LAST_FLOOR_RESULT, FloorCheckResult.class);
         if (floor != null) {
-            fields.add(new Field("floor", (floor.walkableFloor ? "walkable" : floor.blockingHit
-                    ? "not walkable" : "none") + ", " + number(floor.floorDist) + " below, normal "
-                    + vec(floor.normal)));
+            fields.add(new Field(
+                    "floor",
+                    (floor.walkableFloor ? "walkable" : floor.blockingHit ? "not walkable" : "none") + ", "
+                            + number(floor.floorDist) + " below, normal "
+                            + vec(floor.normal)));
         }
         MoveEnv env = mover.env;
-        fields.add(new Field("gravity", vec(env.gravityAcceleration)
-                + (state.gravity.hasGravity() ? " (override)" : "")
-                + (env.descentGravity < env.gravity ? ", falling " + number(env.descentGravity) : "")));
+        fields.add(new Field(
+                "gravity",
+                vec(env.gravityAcceleration)
+                        + (state.gravity.hasGravity() ? " (override)" : "")
+                        + (env.descentGravity < env.gravity ? ", falling " + number(env.descentGravity) : "")));
         if (state.gravity.hasUp() || env.up.y() != 1f) {
             fields.add(new Field("up", vec(env.up) + (state.gravity.hasUp() ? " (override)" : "")));
         }
-        fields.add(new Field("speed", "×" + number(env.speedFactor) + "  block ×"
-                + number(env.blockSpeedFactor) + "  swim ×" + number(env.swimSpeedFactor)));
-        fields.add(new Field("ground", "friction " + number(env.groundFriction) + "  step "
-                + number(env.stepHeight)));
+        fields.add(new Field(
+                "speed",
+                "×" + number(env.speedFactor) + "  block ×" + number(env.blockSpeedFactor) + "  swim ×"
+                        + number(env.swimSpeedFactor)));
+        fields.add(new Field("ground", "friction " + number(env.groundFriction) + "  step " + number(env.stepHeight)));
         if (env.fluidHeight > 0f) {
-            fields.add(new Field("fluid", number(env.fluidHeight) + (env.inLava ? " of lava" : "")
-                    + (env.underWater ? ", eyes under" : "")));
+            fields.add(new Field(
+                    "fluid",
+                    number(env.fluidHeight) + (env.inLava ? " of lava" : "") + (env.underWater ? ", eyes under" : "")));
         }
         List<String> conditions = new ArrayList<>();
         if (env.climbable) {
@@ -306,22 +339,30 @@ public final class MoverReading implements ComponentReading<MovementComponent, M
      */
     private static void base(MovementComponent mover, MoveState state, Entity body, List<Field> fields) {
         MovementBaseKind kind = MovementBaseKinds.byIndex(state.movementBaseKind());
-        String name = MovementBaseKinds.describe(body.level(), state.movementBaseKind(), state.movementBaseKey(),
-                state.movementBasePart());
-        fields.add(new Field("base", (kind == null ? "" : kind.id() + "  ") + name
-                + (state.isCarriedByBase() ? "" : "  (in the air off it, not carried)")
-                + (state.liveMovementBase() == null ? "  (not found here)" : "")));
-        fields.add(new Field("on it at", fixed(state.relativeX()) + ", " + fixed(state.relativeY()) + ", "
-                + fixed(state.relativeZ())));
+        String name = MovementBaseKinds.describe(
+                body.level(), state.movementBaseKind(), state.movementBaseKey(), state.movementBasePart());
+        fields.add(new Field(
+                "base",
+                (kind == null ? "" : kind.id() + "  ")
+                        + name
+                        + (state.isCarriedByBase() ? "" : "  (in the air off it, not carried)")
+                        + (state.liveMovementBase() == null ? "  (not found here)" : "")));
+        fields.add(new Field(
+                "on it at",
+                fixed(state.relativeX()) + ", " + fixed(state.relativeY()) + ", " + fixed(state.relativeZ())));
         Vector3f turned = Orientation.yawPitchRollOf(
                 new Quaternionf(state.capturedBaseRotation(new Quaterniond())), new Vector3f());
-        fields.add(new Field("base captured", fixed(state.capturedBaseX()) + ", " + fixed(state.capturedBaseY()) + ", "
-                + fixed(state.capturedBaseZ()) + "  yaw " + angle(turned.x) + " pitch " + angle(turned.y)
-                + " roll " + angle(turned.z)));
+        fields.add(new Field(
+                "base captured",
+                fixed(state.capturedBaseX()) + ", " + fixed(state.capturedBaseY()) + ", "
+                        + fixed(state.capturedBaseZ()) + "  yaw " + angle(turned.x) + " pitch " + angle(turned.y)
+                        + " roll " + angle(turned.z)));
         if (state.isCarriedByBase()) {
-            fields.add(new Field("carried", "tick " + vec(mover.carriedInTick) + " turn " + angle(mover.turnedInTick)
-                    + "  ·  after the level " + vec(mover.carriedAfterTick) + " turn "
-                    + angle(mover.turnedAfterTick)));
+            fields.add(new Field(
+                    "carried",
+                    "tick " + vec(mover.carriedInTick) + " turn " + angle(mover.turnedInTick)
+                            + "  ·  after the level " + vec(mover.carriedAfterTick) + " turn "
+                            + angle(mover.turnedAfterTick)));
             fields.add(new Field("base speed", vec(mover.movementBaseVelocity(new Vector3f()))));
         }
         if (!mover.isSupportsBasedMovement()) {

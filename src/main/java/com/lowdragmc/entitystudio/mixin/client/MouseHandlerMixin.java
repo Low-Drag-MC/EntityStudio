@@ -47,7 +47,8 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(MouseHandler.class)
 public abstract class MouseHandlerMixin {
 
-    @WrapOperation(method = "turnPlayer",
+    @WrapOperation(
+            method = "turnPlayer",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;turn(DD)V"))
     private void entitystudio$theMouseIsAnInputBeforeItIsATurn(
             LocalPlayer player, double yRot, double xRot, Operation<Void> original) {
@@ -56,7 +57,7 @@ public abstract class MouseHandlerMixin {
         // player should get the number, not a zero that looks like a still mouse.
         ClientMouse.offer(yRot, xRot);
         if (ESInputRuntime.get().consumesMouse()) {
-            return;   // the prefab's own look handling will apply it
+            return; // the prefab's own look handling will apply it
         }
         // ⚠️ AFTER the offer, for the reason the offer's own note gives: a held camera is still a
         // moving mouse, and a script reading it should see the number. This is Unreal's check in

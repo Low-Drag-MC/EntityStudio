@@ -3,11 +3,10 @@ package com.lowdragmc.entitystudio.runtime.rpc;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
-import net.minecraft.world.level.Level;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.LinkedHashMap;
 import java.util.Map;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The argument types whose pin is not the thing they travel as</b>, and how the two are joined.
@@ -63,13 +62,11 @@ public final class RpcArgPins {
         Object resolve(Object carrier, Side side);
     }
 
-    private record Pin(RpcArgType type, TypeHandle handle, Arrival arrival) {
-    }
+    private record Pin(RpcArgType type, TypeHandle handle, Arrival arrival) {}
 
     private static final Map<RpcArgType, Pin> PINS = new LinkedHashMap<>();
 
-    private RpcArgPins() {
-    }
+    private RpcArgPins() {}
 
     /**
      * Says that this type's pin is {@code handle} rather than its carrier, and how one becomes the
@@ -80,8 +77,8 @@ public final class RpcArgPins {
     public static synchronized void declare(RpcArgType type, TypeHandle handle, Arrival arrival) {
         Pin existing = PINS.putIfAbsent(type, new Pin(type, handle, arrival));
         if (existing != null) {
-            throw new IllegalArgumentException("rpc argument type '" + type.id()
-                    + "' already declared a pin: " + existing.handle());
+            throw new IllegalArgumentException(
+                    "rpc argument type '" + type.id() + "' already declared a pin: " + existing.handle());
         }
     }
 

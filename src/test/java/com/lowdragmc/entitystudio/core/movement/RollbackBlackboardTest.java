@@ -1,15 +1,15 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import com.lowdragmc.entitystudio.core.movement.RollbackBlackboard.EntrySettings;
-import com.lowdragmc.entitystudio.core.movement.RollbackBlackboard.PersistencePolicy;
-import com.lowdragmc.entitystudio.core.movement.RollbackBlackboard.RollbackPolicy;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.movement.RollbackBlackboard.EntrySettings;
+import com.lowdragmc.entitystudio.core.movement.RollbackBlackboard.PersistencePolicy;
+import com.lowdragmc.entitystudio.core.movement.RollbackBlackboard.RollbackPolicy;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The rollback blackboard</b> — Unreal's {@code URollbackBlackboard}, rule by rule: entries are
@@ -59,8 +59,7 @@ class RollbackBlackboardTest {
     /** The first declaration's policies stand — Unreal logs and keeps them. */
     @Test
     void declaringAnEntryAgainKeepsTheFirst() {
-        RollbackBlackboard board = board(EntrySettings.defaults()
-                .persisting(PersistencePolicy.CURRENT_FRAME_ONLY));
+        RollbackBlackboard board = board(EntrySettings.defaults().persisting(PersistencePolicy.CURRENT_FRAME_ONLY));
         assertFalse(board.createEntry(KEY, Integer.class, EntrySettings.defaults()));
 
         frame(board, 1, 7);
@@ -70,13 +69,27 @@ class RollbackBlackboardTest {
     /** Unreal's three presets, policy for policy ({@code RollbackBlackboardLibrary.cpp:8-37}). */
     @Test
     void thePresetsAreUnreals() {
-        assertEquals(new EntrySettings(RollbackBlackboard.SizingPolicy.FIXED_DECLARED_SIZE, 6,
-                PersistencePolicy.FOREVER, RollbackPolicy.INVALIDATED_ON_ROLLBACK), EntrySettings.event(6));
-        assertEquals(new EntrySettings(RollbackBlackboard.SizingPolicy.SINGLE_ENTRY, 0,
-                PersistencePolicy.CURRENT_FRAME_ONLY, RollbackPolicy.INVALIDATED_ON_ROLLBACK),
+        assertEquals(
+                new EntrySettings(
+                        RollbackBlackboard.SizingPolicy.FIXED_DECLARED_SIZE,
+                        6,
+                        PersistencePolicy.FOREVER,
+                        RollbackPolicy.INVALIDATED_ON_ROLLBACK),
+                EntrySettings.event(6));
+        assertEquals(
+                new EntrySettings(
+                        RollbackBlackboard.SizingPolicy.SINGLE_ENTRY,
+                        0,
+                        PersistencePolicy.CURRENT_FRAME_ONLY,
+                        RollbackPolicy.INVALIDATED_ON_ROLLBACK),
                 EntrySettings.singleFrame());
-        assertEquals(new EntrySettings(RollbackBlackboard.SizingPolicy.FIXED_DECLARED_SIZE, 30,
-                PersistencePolicy.FOREVER, RollbackPolicy.INVALIDATED_ON_ROLLBACK), EntrySettings.rolling());
+        assertEquals(
+                new EntrySettings(
+                        RollbackBlackboard.SizingPolicy.FIXED_DECLARED_SIZE,
+                        30,
+                        PersistencePolicy.FOREVER,
+                        RollbackPolicy.INVALIDATED_ON_ROLLBACK),
+                EntrySettings.rolling());
     }
 
     /** Unreal's buffer sizes: never under two, rounded up to a power of two. */
@@ -130,8 +143,7 @@ class RollbackBlackboardTest {
 
     @Test
     void throughNextFrameLastsOneFrameMore() {
-        RollbackBlackboard board = board(EntrySettings.defaults()
-                .persisting(PersistencePolicy.THROUGH_NEXT_FRAME));
+        RollbackBlackboard board = board(EntrySettings.defaults().persisting(PersistencePolicy.THROUGH_NEXT_FRAME));
         frame(board, 5, 1);
         assertEquals(1, board.tryGet(KEY, Integer.class), "the frame it was set in");
         assertEquals(1, readIn(board, 6));
@@ -140,8 +152,7 @@ class RollbackBlackboardTest {
 
     @Test
     void currentFrameOnlyLastsTheFrame() {
-        RollbackBlackboard board = board(EntrySettings.defaults()
-                .persisting(PersistencePolicy.CURRENT_FRAME_ONLY));
+        RollbackBlackboard board = board(EntrySettings.defaults().persisting(PersistencePolicy.CURRENT_FRAME_ONLY));
         board.beginSimulationFrame(5);
         board.trySet(KEY, 1);
         assertEquals(1, board.tryGet(KEY, Integer.class));
@@ -167,7 +178,7 @@ class RollbackBlackboardTest {
         board.endRollback();
         assertEquals(20, board.tryGet(KEY, Integer.class), "frames 3 and 4 are gone; 2's stands");
 
-        frame(board, 3, 33);   // the replay writes frame 3 again
+        frame(board, 3, 33); // the replay writes frame 3 again
         assertEquals(33, board.tryGet(KEY, Integer.class));
         board.beginRollback(3);
         board.endRollback();
@@ -196,8 +207,7 @@ class RollbackBlackboardTest {
      */
     @Test
     void anEntryThatIgnoresRollbacksKeepsItsValue() {
-        RollbackBlackboard board = board(EntrySettings.defaults()
-                .onRollback(RollbackPolicy.IGNORE_ROLLBACK));
+        RollbackBlackboard board = board(EntrySettings.defaults().onRollback(RollbackPolicy.IGNORE_ROLLBACK));
         frame(board, 5, 9);
         board.beginRollback(3);
         board.endRollback();
@@ -220,7 +230,7 @@ class RollbackBlackboardTest {
         assertEquals(5, board.tryGet(KEY, Integer.class), "reads the live value");
         board.trySet(KEY, 6);
         assertEquals(6, board.tryGet(KEY, Integer.class), "then its own");
-        board.beginPredictionFrame();   // a second predicted step
+        board.beginPredictionFrame(); // a second predicted step
         assertEquals(6, board.tryGet(KEY, Integer.class));
         board.endPrediction();
 

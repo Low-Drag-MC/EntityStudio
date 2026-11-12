@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.client.prefab;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.mojang.blaze3d.vertex.PoseStack;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -14,9 +16,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.client.model.data.ModelData;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
-
-import java.util.LinkedHashSet;
-import java.util.Set;
 
 /**
  * Submits an item or a block through <b>Minecraft's own renderers</b> — the counterpart to
@@ -48,8 +47,7 @@ public final class VanillaDrawing {
     @Nullable
     private static Set<String> recorded;
 
-    private VanillaDrawing() {
-    }
+    private VanillaDrawing() {}
 
     /** Starts recording afresh, or stops. Off outside a scenario: it is a string built per draw. */
     public static void recordDraws(boolean on) {
@@ -84,9 +82,12 @@ public final class VanillaDrawing {
      * @param host the wearer, or null. Passed on to vanilla because an item model may depend on it —
      *             a bow bends as it is drawn, a compass points, a crossbow shows its bolt.
      */
-    public static void drawItem(PrefabRenderContext context, ItemStack stack,
-                                ItemDisplayContext displayContext, Matrix4f matrix,
-                                @Nullable Entity host) {
+    public static void drawItem(
+            PrefabRenderContext context,
+            ItemStack stack,
+            ItemDisplayContext displayContext,
+            Matrix4f matrix,
+            @Nullable Entity host) {
         if (stack.isEmpty()) {
             return;
         }
@@ -95,25 +96,31 @@ public final class VanillaDrawing {
         poseStack.mulPose(matrix);
         StudioProfiler.beginSubmit();
         Minecraft minecraft = Minecraft.getInstance();
-        minecraft.getItemRenderer().renderStatic(
-                host instanceof LivingEntity living ? living : null, stack, displayContext, false,
-                poseStack, context.bufferSource(),
-                host == null ? minecraft.level : host.level(),
-                context.packedLight(), OverlayTexture.NO_OVERLAY,
-                // vanilla's own seed for a held item — what decides which variant a randomised
-                // model picks; it only has to be stable per entity per context
-                (host == null ? 0 : host.getId()) + displayContext.ordinal());
+        minecraft
+                .getItemRenderer()
+                .renderStatic(
+                        host instanceof LivingEntity living ? living : null,
+                        stack,
+                        displayContext,
+                        false,
+                        poseStack,
+                        context.bufferSource(),
+                        host == null ? minecraft.level : host.level(),
+                        context.packedLight(),
+                        OverlayTexture.NO_OVERLAY,
+                        // vanilla's own seed for a held item — what decides which variant a randomised
+                        // model picks; it only has to be stable per entity per context
+                        (host == null ? 0 : host.getId()) + displayContext.ordinal());
         StudioProfiler.endSubmit();
         poseStack.popPose();
         if (recorded != null) {
-            recorded.add("item " + BuiltInRegistries.ITEM.getKey(stack.getItem())
-                    + " x" + stack.getCount() + " @" + displayContext.getSerializedName());
+            recorded.add("item " + BuiltInRegistries.ITEM.getKey(stack.getItem()) + " x" + stack.getCount() + " @"
+                    + displayContext.getSerializedName());
         }
     }
 
     /** Draws one block state at {@code matrix}, centred on the object's origin. */
-    public static void drawBlock(PrefabRenderContext context, @Nullable BlockState state,
-                                 Matrix4f matrix) {
+    public static void drawBlock(PrefabRenderContext context, @Nullable BlockState state, Matrix4f matrix) {
         if (state == null || state.isAir()) {
             return;
         }
@@ -125,9 +132,16 @@ public final class VanillaDrawing {
         // the seven-argument form; NeoForge deprecates the short one for leaving both implicit. No
         // model data — a state standing on its own has no neighbours to ask — and a null render type,
         // which is what picks the ENTITY variant of whatever the model declares.
-        Minecraft.getInstance().getBlockRenderer().renderSingleBlock(state, poseStack,
-                context.bufferSource(), context.packedLight(), OverlayTexture.NO_OVERLAY,
-                ModelData.EMPTY, null);
+        Minecraft.getInstance()
+                .getBlockRenderer()
+                .renderSingleBlock(
+                        state,
+                        poseStack,
+                        context.bufferSource(),
+                        context.packedLight(),
+                        OverlayTexture.NO_OVERLAY,
+                        ModelData.EMPTY,
+                        null);
         StudioProfiler.endSubmit();
         poseStack.popPose();
         if (recorded != null) {

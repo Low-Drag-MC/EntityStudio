@@ -25,7 +25,9 @@ public enum LimitWording {
         if (swingsLimited && p.swingShape == SwingShape.ELLIPSE && p.swing1Limit == p.swing2Limit) {
             return CONE;
         }
-        if (p.swing1Motion == JointMotion.LOCKED && p.swing2Motion == JointMotion.LOCKED && p.twistMotion == JointMotion.LIMITED) {
+        if (p.swing1Motion == JointMotion.LOCKED
+                && p.swing2Motion == JointMotion.LOCKED
+                && p.twistMotion == JointMotion.LIMITED) {
             return HINGE;
         }
         if (swingsLimited && p.swingShape == SwingShape.PYRAMID) {
@@ -60,8 +62,7 @@ public enum LimitWording {
                 p.swing2Motion = JointMotion.LIMITED;
                 p.swingShape = SwingShape.PYRAMID;
             }
-            case THREE_ANGLES -> {
-            }
+            case THREE_ANGLES -> {}
         }
     }
 

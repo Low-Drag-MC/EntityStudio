@@ -18,13 +18,11 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class ESRpcNetwork {
 
-    private ESRpcNetwork() {
-    }
+    private ESRpcNetwork() {}
 
     @SubscribeEvent
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("1").playBidirectional(ESRpcPayload.TYPE, ESRpcPayload.STREAM_CODEC,
-                ESRpcNetwork::receive);
+        event.registrar("1").playBidirectional(ESRpcPayload.TYPE, ESRpcPayload.STREAM_CODEC, ESRpcNetwork::receive);
     }
 
     private static void receive(ESRpcPayload payload, IPayloadContext context) {

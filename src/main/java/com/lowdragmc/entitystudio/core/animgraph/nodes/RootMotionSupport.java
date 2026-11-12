@@ -18,8 +18,7 @@ import org.joml.Vector3f;
  */
 public final class RootMotionSupport {
 
-    private RootMotionSupport() {
-    }
+    private RootMotionSupport() {}
 
     /**
      * Writes what was lifted back onto the root joint: the horizontal travel replaces the pose's,
@@ -31,8 +30,7 @@ public final class RootMotionSupport {
      * starts at +26°, and ran turned 26° to the left the whole way. Unreal plays a clip it does not
      * extract from with its root exactly as authored — rotation included.
      */
-    public static void applyToPose(ClipBinding binding, LocalPose out, Vector3f travelInPose,
-                                   float turnInPose) {
+    public static void applyToPose(ClipBinding binding, LocalPose out, Vector3f travelInPose, float turnInPose) {
         int joint = binding.rootJoint();
         if (joint < 0) {
             return;
@@ -40,8 +38,7 @@ public final class RootMotionSupport {
         // both halves meet in model space: the pose supplies the height it kept, the curve the
         // horizontal it took and whatever height it took on top, and the sum goes back onto the
         // joint in its own frame
-        Vector3f model = binding.rootToModel(
-                new Vector3f(out.tx(joint), out.ty(joint), out.tz(joint)), new Vector3f());
+        Vector3f model = binding.rootToModel(new Vector3f(out.tx(joint), out.ty(joint), out.tz(joint)), new Vector3f());
         model.set(travelInPose.x, model.y + travelInPose.y, travelInPose.z);
         binding.rootToLocal(model, model);
         out.setTranslation(joint, model.x, model.y, model.z);

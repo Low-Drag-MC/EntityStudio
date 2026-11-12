@@ -6,9 +6,8 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurato
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
-import net.minecraft.network.chat.Component;
-
 import java.util.List;
+import net.minecraft.network.chat.Component;
 
 /**
  * <b>The editor half of {@link AlphaSettings}</b> — the input type's selector with only the chosen recipe's rows
@@ -32,12 +31,11 @@ import java.util.List;
  */
 final class AlphaRows {
 
-    private AlphaRows() {
-    }
+    private AlphaRows() {}
 
     /** The fields of {@link AlphaSettings}, in Unreal's order — the options both nodes declare and export. */
-    static final List<String> FIELDS = List.of(
-            "alphaInputType", "alphaScaleBias", "alphaBoolBlend", "alphaCurveName", "alphaScaleBiasClamp");
+    static final List<String> FIELDS =
+            List.of("alphaInputType", "alphaScaleBias", "alphaBoolBlend", "alphaCurveName", "alphaScaleBiasClamp");
 
     /** The input type's selector, and under it the rows of whichever recipe is chosen. */
     static ConfiguratorSelectorConfigurator<AlphaInputType> selector(AnimEditorNode node, SettingsRows rows) {
@@ -50,8 +48,11 @@ final class AlphaRows {
                         AnimEditorNode.writeOption(model, "alphaInputType", type.name());
                     }
                 },
-                AlphaInputType.Float, false, List.of(AlphaInputType.values()),
-                type -> Component.translatable("es.skeletal_control.alpha_input_type." + type.name()).getString(),
+                AlphaInputType.Float,
+                false,
+                List.of(AlphaInputType.values()),
+                type -> Component.translatable("es.skeletal_control.alpha_input_type." + type.name())
+                        .getString(),
                 (type, container) -> {
                     switch (type) {
                         case Float -> {
@@ -87,14 +88,17 @@ final class AlphaRows {
      */
     static void definePin(IPortDefinitionContext context, AlphaInputType type, float alphaDefault) {
         switch (type) {
-            case Float -> context.addInputPort("alpha", TypeHandles.FLOAT)
-                    .withDisplayName(Component.translatable("es.node.port.alpha"))
-                    .withDefaultValue(alphaDefault).build();
-            case Bool -> context.addInputPort("enabled", TypeHandles.BOOL)
-                    .withDisplayName(Component.translatable("es.node.port.enabled"))
-                    .withDefaultValue(true).build();
-            case Curve -> {
-            }
+            case Float ->
+                context.addInputPort("alpha", TypeHandles.FLOAT)
+                        .withDisplayName(Component.translatable("es.node.port.alpha"))
+                        .withDefaultValue(alphaDefault)
+                        .build();
+            case Bool ->
+                context.addInputPort("enabled", TypeHandles.BOOL)
+                        .withDisplayName(Component.translatable("es.node.port.enabled"))
+                        .withDefaultValue(true)
+                        .build();
+            case Curve -> {}
         }
     }
 }

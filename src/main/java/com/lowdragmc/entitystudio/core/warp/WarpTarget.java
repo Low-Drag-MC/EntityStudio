@@ -4,9 +4,8 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
-import org.joml.Vector3f;
-
 import java.util.Objects;
+import org.joml.Vector3f;
 
 /**
  * <b>A point of alignment in the world</b> — Unreal's {@code FMotionWarpingTarget}
@@ -62,11 +61,21 @@ import java.util.Objects;
  *                         first resolution for {@link OffsetDirection#TARGET_TO_OWNER}; null until then
  */
 @ScriptClass(category = "es_motion_warping")
-public record WarpTarget(String name, double x, double y, double z, float yaw,
-                         boolean follow, int entityId, String bone,
-                         OffsetDirection offsetDirection, Vector3f locationOffset, float rotationOffset,
-                         boolean warpingPaused, boolean rootMotionPaused,
-                         CachedOffset cachedOffset) {
+public record WarpTarget(
+        String name,
+        double x,
+        double y,
+        double z,
+        float yaw,
+        boolean follow,
+        int entityId,
+        String bone,
+        OffsetDirection offsetDirection,
+        Vector3f locationOffset,
+        float rotationOffset,
+        boolean warpingPaused,
+        boolean rootMotionPaused,
+        CachedOffset cachedOffset) {
 
     /** Below this a side offset counts as none — Unreal's {@code SMALL_NUMBER} on the same test. */
     private static final float SMALL = 1e-8f;
@@ -87,8 +96,8 @@ public record WarpTarget(String name, double x, double y, double z, float yaw,
 
     /** A fixed place — Unreal's {@code AddOrUpdateWarpTargetFromLocationAndRotation}. */
     public static WarpTarget at(String name, double x, double y, double z, float yaw) {
-        return new WarpTarget(name, x, y, z, yaw, false, 0, "", OffsetDirection.TARGET_FORWARD, null, 0f,
-                false, false, null);
+        return new WarpTarget(
+                name, x, y, z, yaw, false, 0, "", OffsetDirection.TARGET_FORWARD, null, 0f, false, false, null);
     }
 
     /** A fixed place with no particular facing — Unreal's {@code AddOrUpdateWarpTargetFromLocation}. */
@@ -105,34 +114,79 @@ public record WarpTarget(String name, double x, double y, double z, float yaw,
      * @param follow whether to keep re-reading it; false takes the entity's transform once, at the
      *               first resolution, and stays there
      */
-    public static WarpTarget following(String name, int entityId, String bone, boolean follow,
-                                       OffsetDirection direction, Vector3f offset, float rotationOffset) {
+    public static WarpTarget following(
+            String name,
+            int entityId,
+            String bone,
+            boolean follow,
+            OffsetDirection direction,
+            Vector3f offset,
+            float rotationOffset) {
         if (entityId <= 0) {
             throw new IllegalArgumentException("warp target '" + name + "' needs an entity to follow");
         }
-        return new WarpTarget(name, 0d, 0d, 0d, 0f, follow, entityId, bone, direction, offset, rotationOffset,
-                false, false, null);
+        return new WarpTarget(
+                name, 0d, 0d, 0d, 0f, follow, entityId, bone, direction, offset, rotationOffset, false, false, null);
     }
 
     // ---- changing one ----
 
     public WarpTarget withTransform(double x, double y, double z, float yaw) {
-        return new WarpTarget(name, x, y, z, yaw, follow, entityId, bone, offsetDirection, locationOffset,
-                rotationOffset, warpingPaused, rootMotionPaused, cachedOffset);
+        return new WarpTarget(
+                name,
+                x,
+                y,
+                z,
+                yaw,
+                follow,
+                entityId,
+                bone,
+                offsetDirection,
+                locationOffset,
+                rotationOffset,
+                warpingPaused,
+                rootMotionPaused,
+                cachedOffset);
     }
 
     /** {@code CancelFollow}: stays where it was last resolved. */
     public WarpTarget withFollow(boolean follow) {
-        return new WarpTarget(name, x, y, z, yaw, follow, entityId, bone, offsetDirection, locationOffset,
-                rotationOffset, warpingPaused, rootMotionPaused, cachedOffset);
+        return new WarpTarget(
+                name,
+                x,
+                y,
+                z,
+                yaw,
+                follow,
+                entityId,
+                bone,
+                offsetDirection,
+                locationOffset,
+                rotationOffset,
+                warpingPaused,
+                rootMotionPaused,
+                cachedOffset);
     }
 
     public WarpTarget withPaused(boolean warpingPaused, boolean rootMotionPaused) {
         if (warpingPaused == this.warpingPaused && rootMotionPaused == this.rootMotionPaused) {
             return this;
         }
-        return new WarpTarget(name, x, y, z, yaw, follow, entityId, bone, offsetDirection, locationOffset,
-                rotationOffset, warpingPaused, rootMotionPaused, cachedOffset);
+        return new WarpTarget(
+                name,
+                x,
+                y,
+                z,
+                yaw,
+                follow,
+                entityId,
+                bone,
+                offsetDirection,
+                locationOffset,
+                rotationOffset,
+                warpingPaused,
+                rootMotionPaused,
+                cachedOffset);
     }
 
     /** Whether this target follows an entity, re-read every tick while the warp runs. */
@@ -167,21 +221,23 @@ public record WarpTarget(String name, double x, double y, double z, float yaw,
      * @param rawYaw   the entity's facing, body yaw degrees
      * @param ownerX   the body being warped, for {@link OffsetDirection#TARGET_TO_OWNER}
      */
-    public WarpTarget resolvedFrom(double rawX, double rawY, double rawZ, float rawYaw,
-                                   double ownerX, double ownerY, double ownerZ) {
+    public WarpTarget resolvedFrom(
+            double rawX, double rawY, double rawZ, float rawYaw, double ownerX, double ownerY, double ownerZ) {
         Vector3f offset = new Vector3f();
         CachedOffset cache = cachedOffset;
         switch (offsetDirection) {
             case TARGET_FORWARD -> {
                 Vector3f forward = WarpMath.forward(rawYaw, new Vector3f());
                 Vector3f right = WarpMath.right(rawYaw, new Vector3f());
-                offset.set(forward).mul(locationOffset.x)
+                offset.set(forward)
+                        .mul(locationOffset.x)
                         .add(0f, locationOffset.y, 0f)
                         .add(right.mul(locationOffset.z));
             }
             case TARGET_TO_OWNER -> {
                 // the difference is a few blocks: a float once the doubles have been subtracted
-                Vector3f context = new Vector3f((float) (ownerX - rawX), (float) (ownerY - rawY), (float) (ownerZ - rawZ));
+                Vector3f context =
+                        new Vector3f((float) (ownerX - rawX), (float) (ownerY - rawY), (float) (ownerZ - rawZ));
                 if (context.lengthSquared() < 1e-12f) {
                     context.set(0f, 0f, 1f);
                 } else {
@@ -194,8 +250,8 @@ public record WarpTarget(String name, double x, double y, double z, float yaw,
                     float sideYaw = WarpMath.facingYaw(0f, 0f, context.x, context.z);
                     Vector3f right = WarpMath.right(sideYaw, new Vector3f()).mul(locationOffset.z);
                     Vector3f up = new Vector3f(0f, locationOffset.y, 0f);
-                    boolean cacheForward = locationOffset.x > SMALL
-                            && (locationOffset.y > SMALL || locationOffset.z > SMALL);
+                    boolean cacheForward =
+                            locationOffset.x > SMALL && (locationOffset.y > SMALL || locationOffset.z > SMALL);
                     Vector3f lateral = right.add(up);
                     Vector3f forward = cacheForward ? new Vector3f(context).mul(locationOffset.x) : null;
                     cache = new CachedOffset(lateral, forward);
@@ -209,15 +265,29 @@ public record WarpTarget(String name, double x, double y, double z, float yaw,
             }
             case WORLD -> offset.set(locationOffset);
         }
-        return new WarpTarget(name, rawX + offset.x, rawY + offset.y, rawZ + offset.z,
-                WarpMath.wrapDeg(rawYaw + rotationOffset), follow, entityId, bone, offsetDirection,
-                locationOffset, rotationOffset, warpingPaused, rootMotionPaused, cache);
+        return new WarpTarget(
+                name,
+                rawX + offset.x,
+                rawY + offset.y,
+                rawZ + offset.z,
+                WarpMath.wrapDeg(rawYaw + rotationOffset),
+                follow,
+                entityId,
+                bone,
+                offsetDirection,
+                locationOffset,
+                rotationOffset,
+                warpingPaused,
+                rootMotionPaused,
+                cache);
     }
 
     /** Whether the resolved transform is the same place and facing — what a modifier re-anchors on. */
     public boolean sameTransform(WarpTarget other) {
         return other != null
-                && Math.abs(x - other.x) < 1e-4 && Math.abs(y - other.y) < 1e-4 && Math.abs(z - other.z) < 1e-4
+                && Math.abs(x - other.x) < 1e-4
+                && Math.abs(y - other.y) < 1e-4
+                && Math.abs(z - other.z) < 1e-4
                 && Math.abs(WarpMath.deltaAngleDeg(yaw, other.yaw)) < 1e-3f;
     }
 
@@ -260,8 +330,21 @@ public record WarpTarget(String name, double x, double y, double z, float yaw,
         boolean warpingPaused = in.bool();
         boolean rootMotionPaused = in.bool();
         CachedOffset cache = in.bool() ? CachedOffset.read(in) : null;
-        return new WarpTarget(name.isEmpty() ? "?" : name, x, y, z, yaw, follow, Math.max(0, entityId), bone,
-                direction, offset, rotationOffset, warpingPaused, rootMotionPaused, cache);
+        return new WarpTarget(
+                name.isEmpty() ? "?" : name,
+                x,
+                y,
+                z,
+                yaw,
+                follow,
+                Math.max(0, entityId),
+                bone,
+                direction,
+                offset,
+                rotationOffset,
+                warpingPaused,
+                rootMotionPaused,
+                cache);
     }
 
     @Override
@@ -269,22 +352,45 @@ public record WarpTarget(String name, double x, double y, double z, float yaw,
         if (!(obj instanceof WarpTarget other)) {
             return false;
         }
-        return name.equals(other.name) && x == other.x && y == other.y && z == other.z && yaw == other.yaw
-                && follow == other.follow && entityId == other.entityId && bone.equals(other.bone)
-                && offsetDirection == other.offsetDirection && locationOffset.equals(other.locationOffset)
-                && rotationOffset == other.rotationOffset && warpingPaused == other.warpingPaused
-                && rootMotionPaused == other.rootMotionPaused && Objects.equals(cachedOffset, other.cachedOffset);
+        return name.equals(other.name)
+                && x == other.x
+                && y == other.y
+                && z == other.z
+                && yaw == other.yaw
+                && follow == other.follow
+                && entityId == other.entityId
+                && bone.equals(other.bone)
+                && offsetDirection == other.offsetDirection
+                && locationOffset.equals(other.locationOffset)
+                && rotationOffset == other.rotationOffset
+                && warpingPaused == other.warpingPaused
+                && rootMotionPaused == other.rootMotionPaused
+                && Objects.equals(cachedOffset, other.cachedOffset);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(name, x, y, z, yaw, follow, entityId, bone, offsetDirection, locationOffset,
-                rotationOffset, warpingPaused, rootMotionPaused, cachedOffset);
+        return Objects.hash(
+                name,
+                x,
+                y,
+                z,
+                yaw,
+                follow,
+                entityId,
+                bone,
+                offsetDirection,
+                locationOffset,
+                rotationOffset,
+                warpingPaused,
+                rootMotionPaused,
+                cachedOffset);
     }
 
     @Override
     public String toString() {
-        StringBuilder text = new StringBuilder(name).append('@')
+        StringBuilder text = new StringBuilder(name)
+                .append('@')
                 // ⚠️ ROOT: this text is compared between a server and a client (the debugger), which need not
                 // share a locale — one with a decimal comma would disagree with every target
                 .append(String.format(java.util.Locale.ROOT, "(%.2f, %.2f, %.2f) yaw %.1f", x, y, z, yaw));

@@ -2,12 +2,11 @@ package com.lowdragmc.entitystudio.gui.editor.example;
 
 import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * <b>The Wither Queen's combo table</b> — every move she has, as data: which clip it plays, which
@@ -130,8 +129,7 @@ import java.util.Map;
  */
 public final class AresMoves {
 
-    private AresMoves() {
-    }
+    private AresMoves() {}
 
     // ---- the events the input context sends — one per way of pressing a key ----
 
@@ -168,6 +166,7 @@ public final class AresMoves {
      * dodge's, a parry's and a stagger's — one tag, so that each of them waits on one thing.
      */
     public static final String FIRM_COMMITTED = COMMITTED + ".firm";
+
     public static final String SKILL_COMMITTED = FIRM_COMMITTED + ".skill";
     public static final String DODGE_COMMITTED = FIRM_COMMITTED + ".dodge";
     /** The dodge's committed windows — the stretch of each direction its travel is spent over. */
@@ -193,6 +192,7 @@ public final class AresMoves {
     public static final String SKILL_ABILITY = "ability.ares.skill";
     /** The ultimate: the skill key held, aimed on the ground, its own ability. */
     public static final String ULTIMATE_ABILITY = SKILL_ABILITY + ".ultimate";
+
     public static final String DODGE_ABILITY = "ability.ares.dodge";
     public static final String BLOCK_ABILITY = "ability.ares.block";
 
@@ -289,27 +289,93 @@ public final class AresMoves {
      *                       {@link #GHOST_TRAIL_SECONDS} — or that long again, cast while it shows
      * @param cooldown       seconds it cools down for once committed — see {@link #cooling}; 0 for none
      */
-    public record Move(String name, String clip, Kind kind, String event, float committedUntil, float chainUntil,
-                       boolean flies, float blendIn, RootMotionTurn turning,
-                       float damage, List<Blow> blows, @Nullable Beam beam, List<Fx> fx, @Nullable Heal heal,
-                       @Nullable Aimed aimed, boolean trails, float cooldown, @Nullable Track track) {
+    public record Move(
+            String name,
+            String clip,
+            Kind kind,
+            String event,
+            float committedUntil,
+            float chainUntil,
+            boolean flies,
+            float blendIn,
+            RootMotionTurn turning,
+            float damage,
+            List<Blow> blows,
+            @Nullable Beam beam,
+            List<Fx> fx,
+            @Nullable Heal heal,
+            @Nullable Aimed aimed,
+            boolean trails,
+            float cooldown,
+            @Nullable Track track) {
 
         /** The same move, played with {@code turning}. */
         public Move turning(RootMotionTurn turning) {
-            return new Move(name, clip, kind, event, committedUntil, chainUntil, flies, blendIn, turning, damage, blows,
-                    beam, fx, heal, aimed, trails, cooldown, track);
+            return new Move(
+                    name,
+                    clip,
+                    kind,
+                    event,
+                    committedUntil,
+                    chainUntil,
+                    flies,
+                    blendIn,
+                    turning,
+                    damage,
+                    blows,
+                    beam,
+                    fx,
+                    heal,
+                    aimed,
+                    trails,
+                    cooldown,
+                    track);
         }
 
         /** The same move, aimed on the ground first — see {@link Aimed}. */
         public Move aimed(Aimed aimed) {
-            return new Move(name, clip, kind, event, committedUntil, chainUntil, flies, blendIn, turning, damage, blows,
-                    beam, fx, heal, aimed, trails, cooldown, track);
+            return new Move(
+                    name,
+                    clip,
+                    kind,
+                    event,
+                    committedUntil,
+                    chainUntil,
+                    flies,
+                    blendIn,
+                    turning,
+                    damage,
+                    blows,
+                    beam,
+                    fx,
+                    heal,
+                    aimed,
+                    trails,
+                    cooldown,
+                    track);
         }
 
         /** The same move, turning after its tracked target as it plays — see {@link Track}. */
         public Move tracking(Track track) {
-            return new Move(name, clip, kind, event, committedUntil, chainUntil, flies, blendIn, turning, damage, blows,
-                    beam, fx, heal, aimed, trails, cooldown, track);
+            return new Move(
+                    name,
+                    clip,
+                    kind,
+                    event,
+                    committedUntil,
+                    chainUntil,
+                    flies,
+                    blendIn,
+                    turning,
+                    damage,
+                    blows,
+                    beam,
+                    fx,
+                    heal,
+                    aimed,
+                    trails,
+                    cooldown,
+                    track);
         }
 
         /** The same move, its blade swinging over each {@code from, to} pair, each blow worth {@code damage}. */
@@ -318,34 +384,119 @@ public final class AresMoves {
             for (int i = 0; i + 1 < fromTo.length; i += 2) {
                 windows.add(new Blow(fromTo[i], fromTo[i + 1]));
             }
-            return new Move(name, clip, kind, event, committedUntil, chainUntil, flies, blendIn, turning, damage,
-                    List.copyOf(windows), beam, fx, heal, aimed, trails, cooldown, track);
+            return new Move(
+                    name,
+                    clip,
+                    kind,
+                    event,
+                    committedUntil,
+                    chainUntil,
+                    flies,
+                    blendIn,
+                    turning,
+                    damage,
+                    List.copyOf(windows),
+                    beam,
+                    fx,
+                    heal,
+                    aimed,
+                    trails,
+                    cooldown,
+                    track);
         }
 
         /** The same move, casting {@code beam}. */
         public Move beaming(Beam beam) {
-            return new Move(name, clip, kind, event, committedUntil, chainUntil, flies, blendIn, turning, damage, blows,
-                    beam, fx, heal, aimed, trails, cooldown, track);
+            return new Move(
+                    name,
+                    clip,
+                    kind,
+                    event,
+                    committedUntil,
+                    chainUntil,
+                    flies,
+                    blendIn,
+                    turning,
+                    damage,
+                    blows,
+                    beam,
+                    fx,
+                    heal,
+                    aimed,
+                    trails,
+                    cooldown,
+                    track);
         }
 
         /** The same move, showing {@code shown} as well. */
         public Move showing(Fx shown) {
             List<Fx> all = new ArrayList<>(fx);
             all.add(shown);
-            return new Move(name, clip, kind, event, committedUntil, chainUntil, flies, blendIn, turning, damage, blows,
-                    beam, List.copyOf(all), heal, aimed, trails, cooldown, track);
+            return new Move(
+                    name,
+                    clip,
+                    kind,
+                    event,
+                    committedUntil,
+                    chainUntil,
+                    flies,
+                    blendIn,
+                    turning,
+                    damage,
+                    blows,
+                    beam,
+                    List.copyOf(all),
+                    heal,
+                    aimed,
+                    trails,
+                    cooldown,
+                    track);
         }
 
         /** The same move, giving her {@code amount} of health back {@code at} seconds in. */
         public Move healing(float at, float amount) {
-            return new Move(name, clip, kind, event, committedUntil, chainUntil, flies, blendIn, turning, damage, blows,
-                    beam, fx, new Heal(at, amount), aimed, trails, cooldown, track);
+            return new Move(
+                    name,
+                    clip,
+                    kind,
+                    event,
+                    committedUntil,
+                    chainUntil,
+                    flies,
+                    blendIn,
+                    turning,
+                    damage,
+                    blows,
+                    beam,
+                    fx,
+                    new Heal(at, amount),
+                    aimed,
+                    trails,
+                    cooldown,
+                    track);
         }
 
         /** The same move, leaving the ghost trail behind her as it is cast. */
         public Move trailing() {
-            return new Move(name, clip, kind, event, committedUntil, chainUntil, flies, blendIn, turning, damage, blows,
-                    beam, fx, heal, aimed, true, cooldown, track);
+            return new Move(
+                    name,
+                    clip,
+                    kind,
+                    event,
+                    committedUntil,
+                    chainUntil,
+                    flies,
+                    blendIn,
+                    turning,
+                    damage,
+                    blows,
+                    beam,
+                    fx,
+                    heal,
+                    aimed,
+                    true,
+                    cooldown,
+                    track);
         }
 
         /**
@@ -353,8 +504,25 @@ public final class AresMoves {
          * {@link #cooldownTag()} for that long, under which no arrow goes to it (doc 52 §4.18.3 item 2).
          */
         public Move cooling(float seconds) {
-            return new Move(name, clip, kind, event, committedUntil, chainUntil, flies, blendIn, turning, damage, blows,
-                    beam, fx, heal, aimed, trails, seconds, track);
+            return new Move(
+                    name,
+                    clip,
+                    kind,
+                    event,
+                    committedUntil,
+                    chainUntil,
+                    flies,
+                    blendIn,
+                    turning,
+                    damage,
+                    blows,
+                    beam,
+                    fx,
+                    heal,
+                    aimed,
+                    trails,
+                    seconds,
+                    track);
         }
 
         /** The tag its cooldown holds — {@code cooldown.ares.<move>}. */
@@ -381,10 +549,34 @@ public final class AresMoves {
         }
     }
 
-    private static Move move(String name, String clip, Kind kind, String event, float committedUntil, float chainUntil,
-                             boolean flies, float blendIn) {
-        return new Move(name, clip, kind, event, committedUntil, chainUntil, flies, blendIn,
-                RootMotionTurn.MOVER_SETTING, 0f, List.of(), null, List.of(), null, null, false, 0f, null);
+    private static Move move(
+            String name,
+            String clip,
+            Kind kind,
+            String event,
+            float committedUntil,
+            float chainUntil,
+            boolean flies,
+            float blendIn) {
+        return new Move(
+                name,
+                clip,
+                kind,
+                event,
+                committedUntil,
+                chainUntil,
+                flies,
+                blendIn,
+                RootMotionTurn.MOVER_SETTING,
+                0f,
+                List.of(),
+                null,
+                List.of(),
+                null,
+                null,
+                false,
+                0f,
+                null);
     }
 
     // ---- the blows ----
@@ -400,6 +592,7 @@ public final class AresMoves {
     public static final String BLOW = "Blow";
     /** What a blow is worth, by what kind of press it took. */
     public static final float LIGHT_DAMAGE = 3f;
+
     public static final float HEAVY_DAMAGE = 6f;
     public static final float SKILL_DAMAGE = 5f;
 
@@ -423,8 +616,7 @@ public final class AresMoves {
      * <p>⭐ And where they were fitted by hand afterwards, the fitting wins: the scythe's flight is two
      * windows, out and back, and the catch none; the summon's swipe is not a blow at all.
      */
-    public record Blow(float from, float to) {
-    }
+    public record Blow(float from, float to) {}
 
     // ---- beams, what a move shows, and what it gives back ----
 
@@ -450,9 +642,7 @@ public final class AresMoves {
      * @param halfExtents half the box along her across, up and ahead
      * @param centre      where the box's middle is, from her feet, in her own frame
      */
-    public record Beam(float from, float to, Vector3f halfExtents, Vector3f centre, float reHitSeconds,
-                       float damage) {
-    }
+    public record Beam(float from, float to, Vector3f halfExtents, Vector3f centre, float reHitSeconds, float damage) {}
 
     /**
      * <b>A Photon FX a move shows</b>, placed in her space and following her: {@code offset} from her feet,
@@ -462,8 +652,16 @@ public final class AresMoves {
      *
      * @param length how long the stretch is; unused for one fired once
      */
-    public record Fx(String fx, float at, float length, boolean window, Vector3f offset, Vector3f rotation,
-                     float scale, float playRate, boolean destroyAtEnd) {
+    public record Fx(
+            String fx,
+            float at,
+            float length,
+            boolean window,
+            Vector3f offset,
+            Vector3f rotation,
+            float scale,
+            float playRate,
+            boolean destroyAtEnd) {
 
         /** Fired {@code at} seconds in, and left to play itself out. */
         public static Fx once(String fx, float at, Vector3f offset, Vector3f rotation, float scale, float playRate) {
@@ -471,8 +669,15 @@ public final class AresMoves {
         }
 
         /** Shown for {@code length} seconds from {@code at}; {@code destroyAtEnd} stops it as they end. */
-        public static Fx over(String fx, float at, float length, Vector3f offset, Vector3f rotation, float scale,
-                              float playRate, boolean destroyAtEnd) {
+        public static Fx over(
+                String fx,
+                float at,
+                float length,
+                Vector3f offset,
+                Vector3f rotation,
+                float scale,
+                float playRate,
+                boolean destroyAtEnd) {
             return new Fx(fx, at, length, true, offset, rotation, scale, playRate, destroyAtEnd);
         }
     }
@@ -486,8 +691,15 @@ public final class AresMoves {
 
     /** One of the scythe's cuts: where the scythe is at {@code at}, the ring stood on its edge and turned by {@code yaw}. */
     private static Fx scytheCut(float at, float x, float y, float z, float yaw) {
-        return Fx.over(SCYTHE_CUT_FX, at, SCYTHE_CUT_SECONDS, new Vector3f(x, y, z), new Vector3f(0f, yaw, 90f),
-                0.8f, 1f, false);
+        return Fx.over(
+                SCYTHE_CUT_FX,
+                at,
+                SCYTHE_CUT_SECONDS,
+                new Vector3f(x, y, z),
+                new Vector3f(0f, yaw, 90f),
+                0.8f,
+                1f,
+                false);
     }
 
     /**
@@ -499,6 +711,7 @@ public final class AresMoves {
     public static final String BLOCK_HIT_CUE = "gameplaycue.ares.block_hit";
     /** What it looks like: this FX, in front of her chest. */
     public static final String BLOCK_HIT_FX = "photon:ares_wither_queen/hit";
+
     public static final float BLOCK_HIT_FX_AT = 0.01f;
     /** In front of her chest, where the blade held across her body meets what strikes it. */
     public static final Vector3f BLOCK_HIT_FX_OFFSET = new Vector3f(0f, 1.1f, -0.7f);
@@ -514,8 +727,7 @@ public final class AresMoves {
     public static final float SUMMON_HEAL = 10f;
 
     /** <b>A heal</b> — {@code amount} of her own health back, {@code at} seconds into the move's clip. */
-    public record Heal(float at, float amount) {
-    }
+    public record Heal(float at, float amount) {}
 
     // ---- the ultimate: aimed, carried there, a vortex, a blast ----
 
@@ -530,8 +742,7 @@ public final class AresMoves {
      * aims for her where no player does, the boss's brain (doc 52 §4.19.10). Unreal's ability started by a gameplay
      * event with its payload.
      */
-    public record Aimed(float range, float radius, List<Warp> warps, Vortex vortex, String at) {
-    }
+    public record Aimed(float range, float radius, List<Warp> warps, Vortex vortex, String at) {}
 
     /** The ultimate, at the point its event's target data ends at: no circle — see {@link Aimed#at}. */
     public static final String ULTIMATE_AT = "event.ares.ultimate.at";
@@ -553,8 +764,7 @@ public final class AresMoves {
      * <p>⚠️ A turn toward the point is best done while she is far from it: facing a point is facing the line
      * from her to it, which has no direction once she is on top of it — Unreal's {@code Facing} snaps there too.
      */
-    public record Warp(float from, float to, boolean carries, boolean turns, boolean above) {
-    }
+    public record Warp(float from, float to, boolean carries, boolean turns, boolean above) {}
 
     /**
      * <b>A stretch over which she turns after a target as she plays</b> — a Motion Warping window that turns her and
@@ -563,8 +773,7 @@ public final class AresMoves {
      * target, every tick of her fight. Nobody keeping one, the window does nothing, as Unreal's does with no target.
      * She turns {@code rate} degrees a second and no faster: a target running round her can stay ahead of it.
      */
-    public record Track(float from, float to, float rate) {
-    }
+    public record Track(float from, float to, float rate) {}
 
     /** The warp target a tracking move turns after — see {@link Track}. */
     public static final String TRACK_TARGET = "Track";
@@ -590,9 +799,18 @@ public final class AresMoves {
      * outward; the pull stops, and the vortex goes {@code lifetime} seconds after it rose, as the burst's last
      * wave fades. Its own script does all of it — it is not her montage's: cut her short, and it bursts anyway.
      */
-    public record Vortex(float pullAt, float radius, float eye, float pull, float blastAfter, float blastRadius,
-                         float blastDamage, float blastImpulse, float blastHeight, float lifetime, String fx) {
-    }
+    public record Vortex(
+            float pullAt,
+            float radius,
+            float eye,
+            float pull,
+            float blastAfter,
+            float blastRadius,
+            float blastDamage,
+            float blastImpulse,
+            float blastHeight,
+            float lifetime,
+            String fx) {}
 
     /** How far from her the ultimate may be aimed, blocks. */
     public static final float ULTIMATE_RANGE = 16f;
@@ -654,29 +872,56 @@ public final class AresMoves {
             // (every stage's slash as it was fitted in the editor)
             move("Light1", "attacka1", Kind.ATTACK, ATTACK_TAP, 1.05f, 1.05f + CHAIN_GRACE, true, MOVE_BLEND_IN)
                     .striking(LIGHT_DAMAGE, 0.83f, 1.07f)
-                    .showing(Fx.once(SLASH_FX, 26f / 30f, new Vector3f(0f, 0.68371987f, 0f),
-                            new Vector3f(0f, 0f, -17.357306f), 0.7f, 1.5f)),
+                    .showing(Fx.once(
+                            SLASH_FX,
+                            26f / 30f,
+                            new Vector3f(0f, 0.68371987f, 0f),
+                            new Vector3f(0f, 0f, -17.357306f),
+                            0.7f,
+                            1.5f)),
             // the flurry: three blows in one stretch, a window each — see Blow
             move("Light2", "attacka2", Kind.ATTACK, ATTACK_TAP, 0.80f, 0.80f + CHAIN_GRACE, true, CHAIN_BLEND_IN)
                     .striking(LIGHT_DAMAGE, 0.16f, 0.35f, 0.36f, 0.52f, 0.53f, 0.80f)
-                    .showing(Fx.once(SLASH_FX, 5f / 30f, new Vector3f(-0.020131037f, 0.857561f, 1.4901161e-8f),
-                            new Vector3f(-15.775877f, -38.527245f, 152.01753f), 0.7f, 1.5f)),
+                    .showing(Fx.once(
+                            SLASH_FX,
+                            5f / 30f,
+                            new Vector3f(-0.020131037f, 0.857561f, 1.4901161e-8f),
+                            new Vector3f(-15.775877f, -38.527245f, 152.01753f),
+                            0.7f,
+                            1.5f)),
             // ⚠️ Open a hold's threshold longer than the others: a hold is only known to be one
             // AresWitherQueenInput.HOLD_SECONDS after the key went down, so without it a hold begun in
             // the last of the window would arrive after it and be the double slash instead of Normal
             // B's ending. A tap there gets the same grace
-            move("Light3", "attacka3", Kind.ATTACK, ATTACK_TAP, 0.75f,
-                    0.75f + CHAIN_GRACE + AresWitherQueenInput.HOLD_SECONDS, true, CHAIN_BLEND_IN)
+            move(
+                            "Light3",
+                            "attacka3",
+                            Kind.ATTACK,
+                            ATTACK_TAP,
+                            0.75f,
+                            0.75f + CHAIN_GRACE + AresWitherQueenInput.HOLD_SECONDS,
+                            true,
+                            CHAIN_BLEND_IN)
                     .striking(LIGHT_DAMAGE, 0.21f, 0.42f)
-                    .showing(Fx.once(SLASH_FX, 0.21f, new Vector3f(0f, 0.533872f, 0f),
-                            new Vector3f(0f, 66.111443f, 180f), 0.8f, 1.5f)),
+                    .showing(Fx.once(
+                            SLASH_FX,
+                            0.21f,
+                            new Vector3f(0f, 0.533872f, 0f),
+                            new Vector3f(0f, 66.111443f, 180f),
+                            0.8f,
+                            1.5f)),
             // Normal A's last blow. ⚠️ attacka4_b begins mid-swing — its first frame is its fastest —
             // from attacka3's pose a little after 0.75 (0.833 is the closest), so this one hands over
             // with a jolt of speed however it is timed; that is the clip, not the blend
             move("Light4B", "attacka4_b", Kind.ATTACK, ATTACK_TAP, 0.88f, NO_CHAIN, true, CHAIN_BLEND_IN)
                     .striking(LIGHT_DAMAGE, 0.70f, 0.90f)
-                    .showing(Fx.once(SLASH_FX, 20f / 30f, new Vector3f(0f, 0.81505924f, 0f),
-                            new Vector3f(180f, 54.796604f, 0f), 0.8f, 2f)),
+                    .showing(Fx.once(
+                            SLASH_FX,
+                            20f / 30f,
+                            new Vector3f(0f, 0.81505924f, 0f),
+                            new Vector3f(180f, 54.796604f, 0f),
+                            0.8f,
+                            2f)),
             // Normal B's: the same stage, held instead of tapped
             move("Light4A", "attacka4_a", Kind.ATTACK, ATTACK_HOLD, 7.73f, NO_CHAIN, true, CHAIN_BLEND_IN)
                     .striking(HEAVY_DAMAGE, 4.15f, 4.44f, 6.73f, 7.27f, 7.66f, 7.77f),
@@ -687,8 +932,15 @@ public final class AresMoves {
                     .striking(HEAVY_DAMAGE, 0.61f, 0.99f),
             move("Dash", "dash", Kind.ATTACK, SPRINT_ATTACK_TAP, 0.80f, NO_CHAIN, false, MOVE_BLEND_IN)
                     .striking(LIGHT_DAMAGE, 0.00f, 0.60f, 0.70f, 0.89f)
-                    .showing(Fx.over("photon:ares_wither_queen/slash_circle", 1f / 30f, 0.7f,
-                            new Vector3f(0f, 0.90096223f, 0f), new Vector3f(0f, 0f, 180f), 0.6f, 2f, false)),
+                    .showing(Fx.over(
+                            "photon:ares_wither_queen/slash_circle",
+                            1f / 30f,
+                            0.7f,
+                            new Vector3f(0f, 0.90096223f, 0f),
+                            new Vector3f(0f, 0f, 180f),
+                            0.6f,
+                            2f,
+                            false)),
             // the scythe flies at 0.70 and is caught at about 1.75 — a window for the way out and one for
             // the way back, so it can cut the same thing twice; the catch itself cuts nothing. And a cut
             // wherever it is along the way, out on its left and back on its right (all as fitted in the editor)
@@ -709,10 +961,22 @@ public final class AresMoves {
             // beam's end, at LASER_TRACK_RATE (the user, 10-26: 实时更新朝向着玩家…以一定速率移动过去)
             move("BigLaser", "skills2", Kind.ATTACK, CROUCH_ATTACK_HOLD, 5.72f, TO_THE_END, true, MOVE_BLEND_IN)
                     .tracking(new Track(0f, 123f / 30f, LASER_TRACK_RATE))
-                    .beaming(new Beam(49f / 30f, 123f / 30f, new Vector3f(0.5f, 0.5f, 6.342624f),
-                            new Vector3f(0f, 0.7865934f, -7.5775933f), BEAM_REHIT_SECONDS, BEAM_DAMAGE))
-                    .showing(Fx.over("photon:ares_wither_queen/laser", 49f / 30f, 123f / 30f - 49f / 30f,
-                            new Vector3f(0f, 0.787591f, -1.783398f), new Vector3f(0f, 180f, 0f), 1f, 1f, true))
+                    .beaming(new Beam(
+                            49f / 30f,
+                            123f / 30f,
+                            new Vector3f(0.5f, 0.5f, 6.342624f),
+                            new Vector3f(0f, 0.7865934f, -7.5775933f),
+                            BEAM_REHIT_SECONDS,
+                            BEAM_DAMAGE))
+                    .showing(Fx.over(
+                            "photon:ares_wither_queen/laser",
+                            49f / 30f,
+                            123f / 30f - 49f / 30f,
+                            new Vector3f(0f, 0.787591f, -1.783398f),
+                            new Vector3f(0f, 180f, 0f),
+                            1f,
+                            1f,
+                            true))
                     .cooling(12f),
 
             // ---- the skill key ----
@@ -737,20 +1001,35 @@ public final class AresMoves {
             // strikes nothing on the way (no window)
             move(ULTIMATE, "skillsx", Kind.SKILL, SKILL_HOLD, 8.70f, NO_CHAIN, true, MOVE_BLEND_IN)
                     .turning(RootMotionTurn.LOCKED)
-                    .aimed(new Aimed(ULTIMATE_RANGE, VORTEX_RADIUS,
+                    .aimed(new Aimed(
+                            ULTIMATE_RANGE,
+                            VORTEX_RADIUS,
                             // turned to it; carried up to over it by the top of her rise; held there
                             // through the hover and brought down onto it by the slam
-                            List.of(new Warp(1.25f, 1.55f, false, true, false),
+                            List.of(
+                                    new Warp(1.25f, 1.55f, false, true, false),
                                     new Warp(1.25f, 2.40f, true, false, true),
                                     new Warp(2.40f, 8.40f, true, false, false)),
-                            new Vortex(2.40f, VORTEX_RADIUS, VORTEX_EYE, VORTEX_PULL, VORTEX_BLAST_AFTER,
-                                    BLAST_RADIUS, BLAST_DAMAGE, BLAST_IMPULSE, BLAST_HEIGHT, VORTEX_LIFETIME,
-                                    VORTEX_FX), ULTIMATE_AT))
+                            new Vortex(
+                                    2.40f,
+                                    VORTEX_RADIUS,
+                                    VORTEX_EYE,
+                                    VORTEX_PULL,
+                                    VORTEX_BLAST_AFTER,
+                                    BLAST_RADIUS,
+                                    BLAST_DAMAGE,
+                                    BLAST_IMPULSE,
+                                    BLAST_HEIGHT,
+                                    VORTEX_LIFETIME,
+                                    VORTEX_FX),
+                            ULTIMATE_AT))
                     .cooling(30f));
 
     /** The moves of the {@code kind} key's combo graph, in the table's order — every one of its rows but the aimed. */
     public static List<Move> comboMoves(Kind kind) {
-        return MOVES.stream().filter(move -> move.kind() == kind && move.aimed() == null).toList();
+        return MOVES.stream()
+                .filter(move -> move.kind() == kind && move.aimed() == null)
+                .toList();
     }
 
     // ---- the ways on: the combo graphs' arrows ----
@@ -817,12 +1096,17 @@ public final class AresMoves {
      * their swing is spent start over — pressed while it swings, nothing (the user, 2026-10-31: 不算 / 回入口 / 自身).
      */
     public static final Map<String, ComboLatePress> LATE_PRESS = Map.ofEntries(
-            Map.entry("Light1", ComboLatePress.ENTRY), Map.entry("Light2", ComboLatePress.ENTRY),
+            Map.entry("Light1", ComboLatePress.ENTRY),
+            Map.entry("Light2", ComboLatePress.ENTRY),
             Map.entry("Light3", ComboLatePress.ENTRY),
-            Map.entry("Heavy", ComboLatePress.SELF), Map.entry("Scythe", ComboLatePress.SELF),
-            Map.entry("BigLaser", ComboLatePress.SELF), Map.entry("Dash", ComboLatePress.SELF),
-            Map.entry("SmallLaser", ComboLatePress.SELF), Map.entry("SkillA", ComboLatePress.SELF),
-            Map.entry("SkillB", ComboLatePress.SELF), Map.entry("SkillC", ComboLatePress.SELF));
+            Map.entry("Heavy", ComboLatePress.SELF),
+            Map.entry("Scythe", ComboLatePress.SELF),
+            Map.entry("BigLaser", ComboLatePress.SELF),
+            Map.entry("Dash", ComboLatePress.SELF),
+            Map.entry("SmallLaser", ComboLatePress.SELF),
+            Map.entry("SkillA", ComboLatePress.SELF),
+            Map.entry("SkillB", ComboLatePress.SELF),
+            Map.entry("SkillC", ComboLatePress.SELF));
 
     /** The ways of the {@code kind} key's combo graph, in {@link #WAYS}' order. */
     public static List<Way> comboWays(Kind kind) {
@@ -859,6 +1143,7 @@ public final class AresMoves {
      * side, counted as the dodge counts its ways: 2 left, 3 right.
      */
     public static final String PARRY_EVENT = "event.ares.parry";
+
     public static final String PARRY_ABILITY = "ability.ares.parry";
     /**
      * The parry's committed part — the whole swing. Firm, as a skill's is: the dodge and the block wait
@@ -873,6 +1158,7 @@ public final class AresMoves {
      * other clip's pose, so they blend out rather than hand over.
      */
     public static final List<String> PARRY_SECTIONS = List.of("L", "R");
+
     public static final List<String> PARRY_CLIPS = List.of("block_l", "block_r");
 
     // ---- struck: the guard, and what gets past it ----
@@ -899,6 +1185,7 @@ public final class AresMoves {
      * guard is whole in five.
      */
     public static final float GUARD_RECOVERY_PERIOD = 0.25f;
+
     public static final float GUARD_RECOVERY_STEP = 1f;
     /** The number a blocked blow costs the guard is read under — its damage, as it arrived. */
     public static final String GUARD_COST = "data.ares.guard_cost";
@@ -927,6 +1214,7 @@ public final class AresMoves {
     public static final String GHOST_TRAIL_CUE = "gameplaycue.ares.ghost_trail";
     /** Its look, as the author put it on her in the editor: this FX on each of these bones. */
     public static final String GHOST_TRAIL_FX = "photon:ares_wither_queen/ghost_trail";
+
     public static final List<String> GHOST_TRAIL_BONES = List.of("Bone091", "Bone093");
 
     /**
@@ -949,8 +1237,8 @@ public final class AresMoves {
      * the block, a parry, a reaction, and the boss's turn, break and death, as all of them always could. The dodge is not
      * here: it has a window of its own over the attack's recovery (the user, 2026-10-27: 收招段能闪，出伤段闪不出).
      */
-    public static final List<String> CUT_AN_ATTACK_ANY_TIME = List.of(BLOCK_ABILITY, PARRY_ABILITY,
-            REACTION_ABILITIES, BOSS_ABILITIES);
+    public static final List<String> CUT_AN_ATTACK_ANY_TIME =
+            List.of(BLOCK_ABILITY, PARRY_ABILITY, REACTION_ABILITIES, BOSS_ABILITIES);
     /** <b>And over its recovery</b>, from its cancel point: the dodge, and the skill key's combo. */
     public static final List<String> CUT_AN_ATTACK_RECOVERING = List.of(DODGE_ABILITY, SKILL_ABILITY);
     /**
@@ -963,15 +1251,16 @@ public final class AresMoves {
      * <b>And over its recovery</b>: the attack key's combo, the skill key's — the ultimate's recovery, its own — and a
      * reaction. A blow during a skill's committed part is refused by the stagger's own gates, as ever.
      */
-    public static final List<String> CUT_A_SKILL_RECOVERING = List.of(ATTACK_ABILITY, SKILL_ABILITY,
-            REACTION_ABILITIES);
+    public static final List<String> CUT_A_SKILL_RECOVERING =
+            List.of(ATTACK_ABILITY, SKILL_ABILITY, REACTION_ABILITIES);
     /**
      * <b>What may cut the dodge, a parry or a stagger short at any point of it</b>: the boss's — and over its recovery,
      * after its committed part, both combos and a reaction (a parry's swing is committed to its end: they wait it out).
      */
     public static final List<String> CUT_A_REACTION_ANY_TIME = List.of(BOSS_ABILITIES);
-    public static final List<String> CUT_A_REACTION_RECOVERING = List.of(ATTACK_ABILITY, SKILL_ABILITY,
-            REACTION_ABILITIES);
+
+    public static final List<String> CUT_A_REACTION_RECOVERING =
+            List.of(ATTACK_ABILITY, SKILL_ABILITY, REACTION_ABILITIES);
     /**
      * How long a dodge pressed while an attack's blade is still out waits for the attack's recovery to let it in,
      * seconds — later than that, the press is dropped.
@@ -988,6 +1277,7 @@ public final class AresMoves {
     public static final float HIT_STAGGER_SECONDS = 0.45f;
     /** The two clips, by their names in the file. */
     public static final String BLOCK_HIT_CLIP = "block_hit";
+
     public static final String HIT_CLIP = "stiffness";
 
     /**
@@ -1023,8 +1313,10 @@ public final class AresMoves {
         row.accept(FLYING, "A move that leaves the ground is playing; the last to let go of it lands her");
         row.accept(COMMITTED, "Something is in the part nothing may cut into; the ultimate waits for all of it");
         row.accept(ATTACK_COMMITTED, "An attack-key move's committed part: the dodge and the block cut it");
-        row.accept(FIRM_COMMITTED, "What the dodge, the block and a parry wait for instead of cutting: a skill, "
-                + "the dodge, a parry, a stagger");
+        row.accept(
+                FIRM_COMMITTED,
+                "What the dodge, the block and a parry wait for instead of cutting: a skill, "
+                        + "the dodge, a parry, a stagger");
         row.accept(SKILL_COMMITTED, "A skill's committed part");
         row.accept(DODGE_COMMITTED, "The dodge's committed part, or its start");
         row.accept(DODGE_TRAVEL, "The dodge's committed window: the stretch its travel is spent over");

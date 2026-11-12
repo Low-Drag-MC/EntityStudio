@@ -5,14 +5,13 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
-import lombok.EqualsAndHashCode;
-import lombok.Getter;
-import org.jetbrains.annotations.Nullable;
-
-import javax.annotation.Nonnull;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import javax.annotation.Nonnull;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A row of the physics asset editor's tree — UE's: a bone, the body on it, the body's shapes; bodies whose bone the
@@ -38,12 +37,10 @@ public final class PhysicsTreeNode implements ITreeNode<PhysicsTreeNode.Key, Voi
     }
 
     /** @param bone the bone, or for a {@link Kind#CONSTRAINT} the joint's name */
-    public record Key(Kind kind, String bone, int index) {
-    }
+    public record Key(Kind kind, String bone, int index) {}
 
     /** What every node of one tree reads: the rig, the asset, the filter. Not part of equality. */
-    record Model(@Nullable Skeleton skeleton, PhysicsAsset asset, String query, boolean onlyBodies) {
-    }
+    record Model(@Nullable Skeleton skeleton, PhysicsAsset asset, String query, boolean onlyBodies) {}
 
     @EqualsAndHashCode.Exclude
     private final Model model;
@@ -51,11 +48,14 @@ public final class PhysicsTreeNode implements ITreeNode<PhysicsTreeNode.Key, Voi
     @EqualsAndHashCode.Exclude
     @Nullable
     private final boolean[] visible;
+
     @Nullable
     @Getter
     private final PhysicsTreeNode parent;
+
     @Getter
     private final int dimension;
+
     @Getter
     private final Key key;
 
@@ -138,8 +138,7 @@ public final class PhysicsTreeNode implements ITreeNode<PhysicsTreeNode.Key, Voi
                     children.add(child(Kind.BODY, bone, 0));
                 }
             }
-            case SHAPE, CONSTRAINT -> {
-            }
+            case SHAPE, CONSTRAINT -> {}
         }
         return children;
     }

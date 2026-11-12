@@ -17,6 +17,7 @@ public record NavFilterName(String id) {
 
     /** No filter named: the default one where it is used. */
     public static final NavFilterName NONE = new NavFilterName("");
+
     public static final Codec<NavFilterName> CODEC = Codec.STRING.xmap(NavFilterName::of, NavFilterName::id);
 
     public NavFilterName {

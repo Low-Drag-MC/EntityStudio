@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.core.debug;
 
 import io.netty.buffer.ByteBuf;
+import java.util.List;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 /**
  * <b>One copy of a script, as a reading</b> — what the debugger's Script section draws: where the copy stands,
@@ -39,8 +38,15 @@ import java.util.List;
  * @param tasks         the tasks its graph started that still run — a {@code Play Montage}'s
  * @param boundEvents   the events it bound with {@code Bind Event}
  */
-public record ScriptDebugSnapshot(String script, Status status, boolean active, List<Variable> variables,
-                                  int variableCount, List<String> latent, int tasks, int boundEvents) {
+public record ScriptDebugSnapshot(
+        String script,
+        Status status,
+        boolean active,
+        List<Variable> variables,
+        int variableCount,
+        List<String> latent,
+        int tasks,
+        int boundEvents) {
 
     /** The most variables a server's reading carries; a client's own copy is not cut. */
     public static final int VARIABLE_CAP = 32;
@@ -85,9 +91,12 @@ public record ScriptDebugSnapshot(String script, Status status, boolean active, 
     public record Variable(String name, boolean exposed, String value) {
 
         public static final StreamCodec<ByteBuf, Variable> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.STRING_UTF8, Variable::name,
-                ByteBufCodecs.BOOL, Variable::exposed,
-                ByteBufCodecs.STRING_UTF8, Variable::value,
+                ByteBufCodecs.STRING_UTF8,
+                Variable::name,
+                ByteBufCodecs.BOOL,
+                Variable::exposed,
+                ByteBufCodecs.STRING_UTF8,
+                Variable::value,
                 Variable::new);
 
         static final StreamCodec<ByteBuf, List<Variable>> LIST_CODEC =
@@ -100,8 +109,7 @@ public record ScriptDebugSnapshot(String script, Status status, boolean active, 
         static final StreamCodec<ByteBuf, List<String>> LATENT =
                 ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list(LATENT_CAP));
 
-        private Codecs() {
-        }
+        private Codecs() {}
     }
 
     /**
@@ -119,10 +127,15 @@ public record ScriptDebugSnapshot(String script, Status status, boolean active, 
                 ByteBufCodecs.VAR_INT.encode(buffer, value.tasks());
                 ByteBufCodecs.VAR_INT.encode(buffer, value.boundEvents());
             },
-            buffer -> new ScriptDebugSnapshot(ByteBufCodecs.STRING_UTF8.decode(buffer),
-                    Status.STREAM_CODEC.decode(buffer), buffer.readBoolean(), Variable.LIST_CODEC.decode(buffer),
-                    ByteBufCodecs.VAR_INT.decode(buffer), Codecs.LATENT.decode(buffer),
-                    ByteBufCodecs.VAR_INT.decode(buffer), ByteBufCodecs.VAR_INT.decode(buffer)));
+            buffer -> new ScriptDebugSnapshot(
+                    ByteBufCodecs.STRING_UTF8.decode(buffer),
+                    Status.STREAM_CODEC.decode(buffer),
+                    buffer.readBoolean(),
+                    Variable.LIST_CODEC.decode(buffer),
+                    ByteBufCodecs.VAR_INT.decode(buffer),
+                    Codecs.LATENT.decode(buffer),
+                    ByteBufCodecs.VAR_INT.decode(buffer),
+                    ByteBufCodecs.VAR_INT.decode(buffer)));
 
     public ScriptDebugSnapshot {
         variables = List.copyOf(variables);

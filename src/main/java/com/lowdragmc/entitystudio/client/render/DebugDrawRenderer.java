@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -15,9 +17,6 @@ import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.server.level.ServerLevel;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>What {@link DebugDraw} holds, drawn</b> — this client's level's lines and, in a game it hosts,
@@ -33,8 +32,7 @@ public final class DebugDrawRenderer {
     /** What the strings are drawn into before they are flushed — theirs alone. */
     private static final ByteBufferBuilder TEXT_BYTES = new ByteBufferBuilder(1536);
 
-    private DebugDrawRenderer() {
-    }
+    private DebugDrawRenderer() {}
 
     public static void render(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Camera camera) {
         Minecraft minecraft = Minecraft.getInstance();
@@ -53,7 +51,8 @@ public final class DebugDrawRenderer {
             }
         }
         // how many blocks one pixel is at one block away: a point and a string are sized on screen, as Unreal's are
-        double pixelAtOne = 2.0 * Math.tan(Math.toRadians(minecraft.options.fov().get()) / 2.0)
+        double pixelAtOne = 2.0
+                * Math.tan(Math.toRadians(minecraft.options.fov().get()) / 2.0)
                 / Math.max(1, minecraft.getWindow().getHeight());
         if (!texts.isEmpty()) {
             renderTexts(poseStack, camera, texts, pixelAtOne);
@@ -100,7 +99,8 @@ public final class DebugDrawRenderer {
      * font's pixels the GUI's at {@code scale}, over the world rather than in it; one behind the camera is not drawn.
      */
     private static void renderTexts(PoseStack poseStack, Camera camera, List<DebugDraw.Text> texts, double pixelAtOne) {
-        // the strings' own buffers: flushing them flushes the strings alone, not the level's other batches still pending
+        // the strings' own buffers: flushing them flushes the strings alone, not the level's other batches still
+        // pending
         // (a translucent one drawn early would be drawn out of order)
         MultiBufferSource.BufferSource bufferSource = MultiBufferSource.immediate(TEXT_BYTES);
         Minecraft minecraft = Minecraft.getInstance();
@@ -122,8 +122,17 @@ public final class DebugDrawRenderer {
             poseStack.translate(dx, dy, dz);
             poseStack.mulPose(camera.rotation());
             poseStack.scale(scale, -scale, scale);
-            font.drawInBatch(text.text(), 0f, 0f, text.argb(), text.shadow(), poseStack.last().pose(), bufferSource,
-                    Font.DisplayMode.SEE_THROUGH, 0, LightTexture.FULL_BRIGHT);
+            font.drawInBatch(
+                    text.text(),
+                    0f,
+                    0f,
+                    text.argb(),
+                    text.shadow(),
+                    poseStack.last().pose(),
+                    bufferSource,
+                    Font.DisplayMode.SEE_THROUGH,
+                    0,
+                    LightTexture.FULL_BRIGHT);
             poseStack.popPose();
         }
         bufferSource.endBatch();

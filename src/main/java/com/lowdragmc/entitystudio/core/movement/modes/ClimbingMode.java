@@ -2,28 +2,27 @@ package com.lowdragmc.entitystudio.core.movement.modes;
 
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
-import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.CommonBlackboard;
-import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
+import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.MovementUtils;
-import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.transitions.LeaveClimbableTransition;
-import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
-import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
+import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
+import com.lowdragmc.entitystudio.core.movement.transitions.LeaveClimbableTransition;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-
 import java.util.List;
 
 /**
@@ -65,7 +64,9 @@ public class ClimbingMode implements MovementMode {
 
     /** Horizontal speed while on a climbable, blocks/s. Vanilla clamps to 0.15/tick. */
     @Configurable(name = "es.movement.climb_speed", tips = "es.movement.climb_speed.tips")
-    @ConfigNumber(range = {0, 20}, wheel = 0.1)
+    @ConfigNumber(
+            range = {0, 20},
+            wheel = 0.1)
     protected float climbSpeed = 3f;
 
     /**
@@ -74,13 +75,16 @@ public class ClimbingMode implements MovementMode {
      * <p>Not the speed a body actually climbs at — see the class note.
      */
     @Configurable(name = "es.movement.climb_up_speed", tips = "es.movement.climb_up_speed.tips")
-    @ConfigNumber(range = {0, 20}, wheel = 0.1)
+    @ConfigNumber(
+            range = {0, 20},
+            wheel = 0.1)
     protected float climbUpSpeed = 4f;
 
     /** Fastest a body may slide down, blocks/s. Vanilla's −0.15/tick floor. */
-    @Configurable(name = "es.movement.climb_slide_speed",
-            tips = "es.movement.climb_slide_speed.tips")
-    @ConfigNumber(range = {0, 20}, wheel = 0.1)
+    @Configurable(name = "es.movement.climb_slide_speed", tips = "es.movement.climb_slide_speed.tips")
+    @ConfigNumber(
+            range = {0, 20},
+            wheel = 0.1)
     protected float slideSpeed = 3f;
 
     /** The speed a press into the climbable, or a held jump, assigns — not the rate it climbs at, which loses gravity. */
@@ -152,8 +156,7 @@ public class ClimbingMode implements MovementMode {
     }
 
     @Override
-    public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove out) {
+    public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
         out.velocity.set(state.velocity);
 
         // Horizontal is a target rather than vanilla's clamp-what-you-had, which is the model every
@@ -161,21 +164,28 @@ public class ClimbingMode implements MovementMode {
         // ladder at a sprint sheds the excess over a few ticks instead of on one.
         CharacterMovementSettings character = settings.characterMovement();
         if (character == null) {
-            return;   // declared and not there: nothing shared says how this accelerates
+            return; // declared and not there: nothing shared says how this accelerates
         }
         float speed = climbSpeed * env.blockSpeedFactor;
         // out.delta is scratch until the last line — see WalkingMode.generateMove
         MovementUtils.directionIntent(input, speed, out.delta);
-        MovementUtils.proposeIntent(out.delta, out);   // the body's decision, as every mode here proposes one
-        out.delta.set(out.delta.x * speed, 0f, out.delta.z * speed);   // now the target velocity
-        if (MovementUtils.takesVelocityOutright(input, state.horizontalSpeed(),
+        MovementUtils.proposeIntent(out.delta, out); // the body's decision, as every mode here proposes one
+        out.delta.set(out.delta.x * speed, 0f, out.delta.z * speed); // now the target velocity
+        if (MovementUtils.takesVelocityOutright(
+                input,
+                state.horizontalSpeed(),
                 (float) Math.hypot(out.delta.x, out.delta.z),
                 character.useAccelerationForVelocityMove)) {
             out.velocity.x = out.delta.x;
             out.velocity.z = out.delta.z;
         } else {
-            MovementUtils.accelerateHorizontal(out.velocity, out.delta, character.acceleration,
-                    character.deceleration, character.stopThreshold, input.dt);
+            MovementUtils.accelerateHorizontal(
+                    out.velocity,
+                    out.delta,
+                    character.acceleration,
+                    character.deceleration,
+                    character.stopThreshold,
+                    input.dt);
         }
 
         // Gravity first, then the ladder's two clamps — vanilla's order, and the reason a climb
@@ -186,16 +196,21 @@ public class ClimbingMode implements MovementMode {
         }
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
         if (out.velocity.y < 0f && legs.crouching && !env.scaffolding) {
-            out.velocity.y = 0f;   // hold on. On a scaffold the same key lets go, which is the point
+            out.velocity.y = 0f; // hold on. On a scaffold the same key lets go, which is the point
         }
 
         out.delta.set(out.velocity).mul(input.dt);
     }
 
     @Override
-    public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                         ProposedMove proposed, MoveExecutor executor,
-                         MoveExecutor.SweepResult scratch) {
+    public void simulate(
+            MoveState state,
+            MoveInput input,
+            MoveEnv env,
+            SharedSettings settings,
+            ProposedMove proposed,
+            MoveExecutor executor,
+            MoveExecutor.SweepResult scratch) {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
         // a body on a ladder is held by it, not standing on a floor
         env.blackboard.invalidate(CommonBlackboard.LAST_FLOOR_RESULT);

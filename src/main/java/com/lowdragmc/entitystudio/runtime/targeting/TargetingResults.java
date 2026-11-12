@@ -5,9 +5,8 @@ import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
-import net.minecraft.world.entity.Entity;
-
 import java.util.List;
+import net.minecraft.world.entity.Entity;
 
 /**
  * <b>What a finished search found</b> — what the two {@code Perform Targeting} tasks hand over, where Unreal's hand the
@@ -20,8 +19,10 @@ import java.util.List;
  */
 @ScriptStruct
 @ScriptClass(category = "es_targeting")
-public record TargetingResults(@ScriptProperty List<Entity> targets, @ScriptProperty List<HitResult> hitResults,
-                               @ScriptProperty TargetDataHandle targetData) {
+public record TargetingResults(
+        @ScriptProperty List<Entity> targets,
+        @ScriptProperty List<HitResult> hitResults,
+        @ScriptProperty TargetDataHandle targetData) {
 
     /** Nothing found. */
     public static final TargetingResults NONE = new TargetingResults(List.of(), List.of(), TargetDataHandle.EMPTY);

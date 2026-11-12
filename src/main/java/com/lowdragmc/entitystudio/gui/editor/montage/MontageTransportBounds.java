@@ -13,8 +13,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageInstance;
  */
 final class MontageTransportBounds {
 
-    private MontageTransportBounds() {
-    }
+    private MontageTransportBounds() {}
 
     /**
      * Where a run that ran out of links began: the start of the section it was in.
@@ -45,8 +44,7 @@ final class MontageTransportBounds {
         if (section < 0 || section >= asset.sectionCount()) {
             return duration;
         }
-        float inside = Math.max(asset.sectionStart(section),
-                asset.sectionEnd(section) - MontageInstance.KINDA_SMALL);
+        float inside = Math.max(asset.sectionStart(section), asset.sectionEnd(section) - MontageInstance.KINDA_SMALL);
         return Math.min(inside, duration);
     }
 }

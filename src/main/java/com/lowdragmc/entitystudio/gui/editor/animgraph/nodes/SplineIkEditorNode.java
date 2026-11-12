@@ -7,10 +7,9 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
-import net.minecraft.network.chat.Component;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
 
 /**
  * <b>Spline IK</b> — Unreal's node of the same name: the chain's two ends, the curve's settings,
@@ -26,11 +25,10 @@ public class SplineIkEditorNode extends SkeletalControlEditorNode {
     public static final String CURVE_CATEGORY = "es.spline_ik.category.curve";
     public static final String TWIST_CATEGORY = "es.spline_ik.category.twist";
     public static final String POINTS_CATEGORY = "es.spline_ik.category.points";
-    static final List<String> CURVE_FIELDS = List.of("boneAxis", "autoCalculateSpline", "pointCount",
-            "stretch", "offset");
+    static final List<String> CURVE_FIELDS =
+            List.of("boneAxis", "autoCalculateSpline", "pointCount", "stretch", "offset");
     /** The twist blend's curve is drawn under its option's Custom ({@link SettingsRows}), not as a row of its own. */
-    static final List<String> TWIST_FIELDS = List.of("roll", "twistStart", "twistEnd", "twistBlend",
-            "twistBlendCurve");
+    static final List<String> TWIST_FIELDS = List.of("roll", "twistStart", "twistEnd", "twistBlend", "twistBlendCurve");
 
     private final SettingsRows rows = new SettingsRows(this, DEFAULTS);
     private final RowListOption<SplineControlPoint> points =
@@ -59,19 +57,29 @@ public class SplineIkEditorNode extends SkeletalControlEditorNode {
         context.addOption("controlPoints", TypeHandles.STRING)
                 .withDisplayName(Component.translatable("es.node.option.control_points"))
                 .withDefaultValue("")
-                .showInInspectorOnly().withoutConfigurator().build();
+                .showInInspectorOnly()
+                .withoutConfigurator()
+                .build();
     }
 
     @Override
     protected void defineOwnCategories(IOptionDefinitionContext context) {
-        rows.category(context, "curveCategory", CURVE_CATEGORY,
-                () -> rows.group(CURVE_CATEGORY, false, CURVE_FIELDS));
-        rows.category(context, "twistCategory", TWIST_CATEGORY,
-                () -> rows.group(TWIST_CATEGORY, false, TWIST_FIELDS));
-        rows.category(context, "pointsCategory", POINTS_CATEGORY, () -> new RowListConfigurator<>(
-                POINTS_CATEGORY, this::controlPoints, this::setControlPoints, SplineControlPoint::new,
-                SplineControlPoint.class, "es.spline_ik.point", point -> "", this::previewSkeleton,
-                "es_spline_ik_point"));
+        rows.category(context, "curveCategory", CURVE_CATEGORY, () -> rows.group(CURVE_CATEGORY, false, CURVE_FIELDS));
+        rows.category(context, "twistCategory", TWIST_CATEGORY, () -> rows.group(TWIST_CATEGORY, false, TWIST_FIELDS));
+        rows.category(
+                context,
+                "pointsCategory",
+                POINTS_CATEGORY,
+                () -> new RowListConfigurator<>(
+                        POINTS_CATEGORY,
+                        this::controlPoints,
+                        this::setControlPoints,
+                        SplineControlPoint::new,
+                        SplineControlPoint.class,
+                        "es.spline_ik.point",
+                        point -> "",
+                        this::previewSkeleton,
+                        "es_spline_ik_point"));
     }
 
     @Override
@@ -100,7 +108,8 @@ public class SplineIkEditorNode extends SkeletalControlEditorNode {
 
     @Override
     public List<BoneRef> boneReferences() {
-        return List.of(new BoneRef("startBone", "es.node.option.start_bone", startBone()),
+        return List.of(
+                new BoneRef("startBone", "es.node.option.start_bone", startBone()),
                 new BoneRef("endBone", "es.node.option.end_bone", boneOption("endBone")));
     }
 

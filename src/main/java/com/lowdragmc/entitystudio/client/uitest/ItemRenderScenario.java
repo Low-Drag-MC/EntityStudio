@@ -6,12 +6,12 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot;
 import com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ItemRendererBase;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -20,6 +20,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.Set;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -31,8 +32,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Set;
 
 /**
  * <b>The three renderers that draw the game's own geometry</b> — an item, a block state, and
@@ -49,7 +48,10 @@ import java.util.Set;
  * are all different so that a confusion between them cannot pass. The pixels are asserted too, but
  * only as "something appeared": the colours belong to whatever resource pack is loaded.
  */
-@LDLRegisterClient(name = "es_item_render", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_item_render",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class ItemRenderScenario implements UIScenario {
 
@@ -70,7 +72,9 @@ public class ItemRenderScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "render", "world").guiScale(2).scenarioTimeoutMs(300_000)
+        options.tags("entitystudio", "render", "world")
+                .guiScale(2)
+                .scenarioTimeoutMs(300_000)
                 .settleAfterAssertions(false);
     }
 
@@ -80,14 +84,16 @@ public class ItemRenderScenario implements UIScenario {
         // ⚠️ Before the editor opens, not after. Single-player stops ticking its server behind a
         // screen, so an inventory written while the editor is up would not reach the client — and
         // the editor section below is precisely about what the CLIENT's player is holding.
-        s.server("put something in the player's hand", sc ->
-                sc.player().getInventory().setItem(sc.player().getInventory().selected,
-                        new ItemStack(HELD)));
+        s.server(
+                "put something in the player's hand",
+                sc -> sc.player().getInventory().setItem(sc.player().getInventory().selected, new ItemStack(HELD)));
 
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
-        s.settleMs(1200).step("author a subject carrying one of each", ctx ->
-                ctx.log("prefab " + ctx.put(PREFAB, EsFixtures.createItemRendererPrefab())));
+        s.settleMs(1200)
+                .step(
+                        "author a subject carrying one of each",
+                        ctx -> ctx.log("prefab " + ctx.put(PREFAB, EsFixtures.createItemRendererPrefab())));
 
         editorSection(s);
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
@@ -99,20 +105,22 @@ public class ItemRenderScenario implements UIScenario {
 
     /** <b>The editor has no entity, so the local player stands in</b> — {@code VanillaDrawing.hostFor}. */
     private static void editorSection(ScenarioBuilder s) {
-        s.settleMs(600).step("hang an inventory renderer off the open document", ctx -> {
-            var editor = EsUiTest.editor(ctx);
-            ESObject root = editor.prefabRoot();
-            ctx.require("the project has a root", root != null);
-            ESObject hand = new ESObject("PreviewHand");
-            hand.transform().localPosition().set(0f, 1f, 0f);
-            var worn = new InventoryRendererComponent();
-            worn.setSlot(EntityItemSlot.MAIN_HAND);
-            hand.addComponent(worn);
-            root.addChild(hand);
-            ctx.put(PREVIEW_OBJECT, hand);
-            editor.onObjectSelected(hand);
-            VanillaDrawing.recordDraws(true);
-        }).settleMs(900);
+        s.settleMs(600)
+                .step("hang an inventory renderer off the open document", ctx -> {
+                    var editor = EsUiTest.editor(ctx);
+                    ESObject root = editor.prefabRoot();
+                    ctx.require("the project has a root", root != null);
+                    ESObject hand = new ESObject("PreviewHand");
+                    hand.transform().localPosition().set(0f, 1f, 0f);
+                    var worn = new InventoryRendererComponent();
+                    worn.setSlot(EntityItemSlot.MAIN_HAND);
+                    hand.addComponent(worn);
+                    root.addChild(hand);
+                    ctx.put(PREVIEW_OBJECT, hand);
+                    editor.onObjectSelected(hand);
+                    VanillaDrawing.recordDraws(true);
+                })
+                .settleMs(900);
 
         s.group("the preview draws what the person at the keyboard is holding", g -> g
                 // ⚠️ The whole record, not a substring: a drawer that ignored the author's display
@@ -176,57 +184,64 @@ public class ItemRenderScenario implements UIScenario {
                 .settleMs(600);
 
         s.server("spawn the subject and hold it in the air", sc -> {
-            ResourceLocation prefab = sc.get(PREFAB);
-            var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
-            sc.server().getCommands().performPrefixedCommand(source, "es spawn " + prefab);
-            sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
-        }).timeoutMs(20_000).waitUntil("the entity reaches the client",
-                ctx -> EsUiTest.studioEntity(ctx) != null);
+                    ResourceLocation prefab = sc.get(PREFAB);
+                    var source = sc.player()
+                            .createCommandSourceStack()
+                            .withPermission(4)
+                            .withSuppressedOutput();
+                    sc.server().getCommands().performPrefixedCommand(source, "es spawn " + prefab);
+                    sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
+                })
+                .timeoutMs(20_000)
+                .waitUntil("the entity reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null);
         // further back than the default 2.2 blocks: four unit-sized models plus a living host beside
         // them do not fit in it, and these screenshots are looked at
         EsUiTest.frameSubject(s, 4.0, 2.6, 4.0, 135f, 12f);
-        s.settleMs(900).step("start recording what is submitted", ctx -> VanillaDrawing.recordDraws(true))
+        s.settleMs(900)
+                .step("start recording what is submitted", ctx -> VanillaDrawing.recordDraws(true))
                 .settleMs(600);
 
         // ⚠️⚠️ A/B from ONE camera, by switching the renderers off. The obvious version — photograph
         // the empty sky, then spawn — measured the camera moving to frame the subject: 2.5M pixels
         // of 8M differed, and it would have passed with nothing drawn at all.
         s.step("photograph the subject, then switch its renderers off", ctx -> {
-            ctx.put(SUBJECT_ON, EsUiTest.screenSnapshot());
-            setRenderersEnabled(ctx, false);
-        }).settleMs(600);
-
-        s.group("the item and the block are on screen, and the empty hand is not", g -> g
-                .check("switching them off changes the picture", ctx -> {
-                    int[] on = ctx.get(SUBJECT_ON);
-                    int differing = EsUiTest.pixelsDiffering(on, EsUiTest.screenSnapshot(), 8);
-                    ctx.log("pixels differing with the renderers off: " + differing);
-                    return differing >= APPEARED_PIXELS;
+                    ctx.put(SUBJECT_ON, EsUiTest.screenSnapshot());
+                    setRenderersEnabled(ctx, false);
                 })
+                .settleMs(600);
+
+        s.group("the item and the block are on screen, and the empty hand is not", g -> g.check(
+                        "switching them off changes the picture", ctx -> {
+                            int[] on = ctx.get(SUBJECT_ON);
+                            int differing = EsUiTest.pixelsDiffering(on, EsUiTest.screenSnapshot(), 8);
+                            ctx.log("pixels differing with the renderers off: " + differing);
+                            return differing >= APPEARED_PIXELS;
+                        })
                 // ⚠️ Both contexts: the prefab carries the same item twice, and the pair is the only
                 // thing that tells "the author's choice was applied" from "some choice was".
                 .check("the author's item was submitted, in both of its display contexts", ctx -> {
                     Set<String> drawn = VanillaDrawing.recordedDraws();
                     ctx.log("submitted in the world: " + drawn);
                     return drawn.contains("item " + key(EsFixtures.FIXTURE_ITEM) + " x1 @none")
-                            && drawn.contains("item " + key(EsFixtures.FIXTURE_ITEM)
-                                    + " x1 @thirdperson_righthand");
+                            && drawn.contains("item " + key(EsFixtures.FIXTURE_ITEM) + " x1 @thirdperson_righthand");
                 })
                 .check("and the block state with it", ctx -> {
-                    String block = BuiltInRegistries.BLOCK.getKey(EsFixtures.FIXTURE_BLOCK).toString();
+                    String block = BuiltInRegistries.BLOCK
+                            .getKey(EsFixtures.FIXTURE_BLOCK)
+                            .toString();
                     return VanillaDrawing.recordedDraws().stream()
                             .anyMatch(entry -> entry.startsWith("block ") && entry.contains(block));
                 })
                 // ⚠️ The gate, not an incidental absence: a studio entity wears nothing, and the
                 // editor's stand-in must not have followed the prefab into the world.
-                .check("nothing was borrowed from the player's hand",
-                        ctx -> VanillaDrawing.recordedDraws().stream()
-                                .noneMatch(entry -> entry.contains(key(HELD))))
+                .check("nothing was borrowed from the player's hand", ctx -> VanillaDrawing.recordedDraws().stream()
+                        .noneMatch(entry -> entry.contains(key(HELD))))
                 // ⚠️ Named for what it shows: this is the OFF half of the A/B. It used to be called
                 // "61_item_render_world" and was a photograph of an empty field.
                 .screenshot("61_item_render_world_renderers_off"));
 
-        s.step("switch them back on", ctx -> setRenderersEnabled(ctx, true)).settleMs(600)
+        s.step("switch them back on", ctx -> setRenderersEnabled(ctx, true))
+                .settleMs(600)
                 .screenshot("62_item_render_world");
     }
 
@@ -264,49 +279,52 @@ public class ItemRenderScenario implements UIScenario {
      */
     private static void livingHostSection(ScenarioBuilder s) {
         s.server("an armour stand holding an axe, beside the subject, wearing the same prefab", sc -> {
-            ResourceLocation prefab = sc.get(PREFAB);
-            // ⚠️ Beside the studio entity the camera already frames, not at an offset from the
-            // player: an entity that is not drawn submits nothing, so being in shot is a
-            // precondition of the assertion rather than a detail of it.
-            Entity subject = null;
-            for (var entity : sc.level().getEntities().getAll()) {
-                if (entity instanceof StudioEntity) {
-                    subject = entity;
-                }
-            }
-            if (subject == null) {
-                throw new IllegalStateException("the subject is not on the server");
-            }
-            var stand = EntityType.ARMOR_STAND.create(sc.level());
-            if (stand == null) {
-                throw new IllegalStateException("could not create an armour stand");
-            }
-            stand.moveTo(subject.getX() + 2.0, subject.getY(), subject.getZ(), 0f, 0f);
-            stand.setNoGravity(true);
-            stand.setInvulnerable(true);
-            stand.setSilent(true);
-            stand.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(HOST_HELD));
-            sc.level().addFreshEntity(stand);
-            // the API rather than the command: a selector that matches nothing reports success
-            IESEntity.of(stand).addESMount(ESMount.body(prefab));
-            sc.log("host #" + stand.getId() + " at " + stand.blockPosition() + " wearing " + prefab);
-        }).timeoutMs(20_000).waitUntil("its tree reaches the client", ctx -> hostTree(ctx) != null)
+                    ResourceLocation prefab = sc.get(PREFAB);
+                    // ⚠️ Beside the studio entity the camera already frames, not at an offset from the
+                    // player: an entity that is not drawn submits nothing, so being in shot is a
+                    // precondition of the assertion rather than a detail of it.
+                    Entity subject = null;
+                    for (var entity : sc.level().getEntities().getAll()) {
+                        if (entity instanceof StudioEntity) {
+                            subject = entity;
+                        }
+                    }
+                    if (subject == null) {
+                        throw new IllegalStateException("the subject is not on the server");
+                    }
+                    var stand = EntityType.ARMOR_STAND.create(sc.level());
+                    if (stand == null) {
+                        throw new IllegalStateException("could not create an armour stand");
+                    }
+                    stand.moveTo(subject.getX() + 2.0, subject.getY(), subject.getZ(), 0f, 0f);
+                    stand.setNoGravity(true);
+                    stand.setInvulnerable(true);
+                    stand.setSilent(true);
+                    stand.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(HOST_HELD));
+                    sc.level().addFreshEntity(stand);
+                    // the API rather than the command: a selector that matches nothing reports success
+                    IESEntity.of(stand).addESMount(ESMount.body(prefab));
+                    sc.log("host #" + stand.getId() + " at " + stand.blockPosition() + " wearing " + prefab);
+                })
+                .timeoutMs(20_000)
+                .waitUntil("its tree reaches the client", ctx -> hostTree(ctx) != null)
                 .step("what the client made of it", ctx -> ctx.log(hostState(ctx)));
 
-        s.settleMs(900).step("record again, from nothing", ctx -> {
-            VanillaDrawing.recordDraws(false);
-            VanillaDrawing.recordDraws(true);
-        }).settleMs(900);
-
-        s.group("the inventory renderer reads the wearer's hand, not the viewer's", g -> g
-                .check("the host's axe was submitted", ctx -> {
-                    Set<String> drawn = VanillaDrawing.recordedDraws();
-                    ctx.log("submitted with a living host: " + drawn);
-                    return drawn.stream().anyMatch(entry -> entry.contains(key(HOST_HELD)));
+        s.settleMs(900)
+                .step("record again, from nothing", ctx -> {
+                    VanillaDrawing.recordDraws(false);
+                    VanillaDrawing.recordDraws(true);
                 })
-                .check("and the player's apple still was not",
-                        ctx -> VanillaDrawing.recordedDraws().stream()
-                                .noneMatch(entry -> entry.contains(key(HELD))))
+                .settleMs(900);
+
+        s.group("the inventory renderer reads the wearer's hand, not the viewer's", g -> g.check(
+                        "the host's axe was submitted", ctx -> {
+                            Set<String> drawn = VanillaDrawing.recordedDraws();
+                            ctx.log("submitted with a living host: " + drawn);
+                            return drawn.stream().anyMatch(entry -> entry.contains(key(HOST_HELD)));
+                        })
+                .check("and the player's apple still was not", ctx -> VanillaDrawing.recordedDraws().stream()
+                        .noneMatch(entry -> entry.contains(key(HELD))))
                 .screenshot("63_item_render_living_host"));
     }
 
@@ -340,10 +358,14 @@ public class ItemRenderScenario implements UIScenario {
                 continue;
             }
             var studio = IESEntity.of(stand);
-            out.append("host #").append(stand.getId())
-                    .append(" content=").append(studio.hasESContent())
-                    .append(" mounts=").append(studio.esMounts().size())
-                    .append(" mainhand=").append(stand.getItemBySlot(EquipmentSlot.MAINHAND))
+            out.append("host #")
+                    .append(stand.getId())
+                    .append(" content=")
+                    .append(studio.hasESContent())
+                    .append(" mounts=")
+                    .append(studio.esMounts().size())
+                    .append(" mainhand=")
+                    .append(stand.getItemBySlot(EquipmentSlot.MAINHAND))
                     .append("; ");
         }
         return out.isEmpty() ? "the client sees no armour stand" : out.toString();
@@ -363,17 +385,17 @@ public class ItemRenderScenario implements UIScenario {
 
     /** Everything this put in the world, taken back out — scenarios share one client. */
     private static void teardown(ScenarioBuilder s) {
-        s.step("stop recording", ctx -> VanillaDrawing.recordDraws(false))
-                .server("remove the living host", sc -> {
-                    for (var entity : sc.level().getEntities().getAll()) {
-                        if (entity instanceof ArmorStand stand) {
-                            stand.discard();
-                        }
-                    }
-                });
+        s.step("stop recording", ctx -> VanillaDrawing.recordDraws(false)).server("remove the living host", sc -> {
+            for (var entity : sc.level().getEntities().getAll()) {
+                if (entity instanceof ArmorStand stand) {
+                    stand.discard();
+                }
+            }
+        });
         EsUiTest.clearSubjects(s);
-        s.setGameMode(GameType.CREATIVE)
-                .server("give gravity back", sc -> sc.server().getCommands().performPrefixedCommand(
+        s.setGameMode(GameType.CREATIVE).server("give gravity back", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
                         sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                         "es gravity true"));
     }

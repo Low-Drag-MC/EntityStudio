@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * The elytra: the four terms of vanilla's flight model, each shown doing its own job.
@@ -35,16 +35,13 @@ class GlidingModeTest {
     @Test
     void aLevelGlideSinksFarMoreSlowlyThanAFall() {
         MoveState glider = Worlds.in(MovementModes.GLIDING);
-        Vector3f glided = Worlds.run(glider, looking(0f), gliding(), Worlds.characterTable(),
-                Worlds.NOWHERE, 40);
+        Vector3f glided = Worlds.run(glider, looking(0f), gliding(), Worlds.characterTable(), Worlds.NOWHERE, 40);
 
         MoveState faller = Worlds.in(MovementModes.FALLING);
-        Vector3f fell = Worlds.run(faller, new MoveInput(), new MoveEnv(), Worlds.characterTable(),
-                Worlds.NOWHERE, 40);
+        Vector3f fell = Worlds.run(faller, new MoveInput(), new MoveEnv(), Worlds.characterTable(), Worlds.NOWHERE, 40);
 
         assertTrue(glided.y < 0f, "a glide still descends, got " + glided.y);
-        assertTrue(glided.y > fell.y * 0.4f,
-                "gliding " + glided.y + " should be far shallower than falling " + fell.y);
+        assertTrue(glided.y > fell.y * 0.4f, "gliding " + glided.y + " should be far shallower than falling " + fell.y);
     }
 
     /** And the sink turns into forward speed — the term that makes a glide go anywhere at all. */
@@ -54,7 +51,8 @@ class GlidingModeTest {
 
         Worlds.run(state, looking(0f), gliding(), Worlds.characterTable(), Worlds.NOWHERE, 60);
 
-        assertTrue(state.velocity.z > 1f,
+        assertTrue(
+                state.velocity.z > 1f,
                 "three seconds of level glide should be moving forward, got " + state.velocity.z);
     }
 
@@ -67,7 +65,8 @@ class GlidingModeTest {
         MoveState diving = Worlds.in(MovementModes.GLIDING);
         Worlds.run(diving, looking(60f), gliding(), Worlds.characterTable(), Worlds.NOWHERE, 60);
 
-        assertTrue(diving.velocity.length() > level.velocity.length() * 1.5f,
+        assertTrue(
+                diving.velocity.length() > level.velocity.length() * 1.5f,
                 "diving " + diving.velocity.length() + " vs level " + level.velocity.length());
     }
 
@@ -87,8 +86,7 @@ class GlidingModeTest {
         Worlds.run(state, looking(-45f), gliding(), Worlds.characterTable(), Worlds.NOWHERE, 20);
 
         assertTrue(state.velocity.y > -20f, "should have pulled out, got " + state.velocity.y);
-        assertTrue(state.horizontalSpeed() < before,
-                "and paid for it: " + state.horizontalSpeed() + " from " + before);
+        assertTrue(state.horizontalSpeed() < before, "and paid for it: " + state.horizontalSpeed() + " from " + before);
     }
 
     /**
@@ -141,8 +139,7 @@ class GlidingModeTest {
         steep.velocity.set(0f, -30f, 0f);
 
         assertTrue(glide.clearsFallDistance(gentle));
-        assertFalse(glide.clearsFallDistance(steep),
-                "a dive into the ground is supposed to hurt");
+        assertFalse(glide.clearsFallDistance(steep), "a dive into the ground is supposed to hurt");
     }
 
     /**
@@ -158,12 +155,12 @@ class GlidingModeTest {
         MoveState state = Worlds.in(MovementModes.GLIDING);
         state.yaw = 90f;
         MoveInput drifting = new MoveInput();
-        drifting.intent.set(0f, 0f, 1f);   // asking to travel along +Z, which is yaw 0
-        drifting.orientationIntent.set(0f, 0f, 1f);   // and to face it — nothing turns unasked
+        drifting.intent.set(0f, 0f, 1f); // asking to travel along +Z, which is yaw 0
+        drifting.orientationIntent.set(0f, 0f, 1f); // and to face it — nothing turns unasked
 
         Worlds.run(state, drifting, gliding(), Worlds.characterTable(), Worlds.NOWHERE, 20);
 
-        assertEquals(0f, state.yaw, 1f,
-                "should have turned toward the direction it was asked to face, got " + state.yaw);
+        assertEquals(
+                0f, state.yaw, 1f, "should have turned toward the direction it was asked to face, got " + state.yaw);
     }
 }

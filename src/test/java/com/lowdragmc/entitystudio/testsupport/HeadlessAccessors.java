@@ -28,8 +28,7 @@ public final class HeadlessAccessors {
 
     private static boolean registered;
 
-    private HeadlessAccessors() {
-    }
+    private HeadlessAccessors() {}
 
     public static synchronized void registerAll() {
         if (registered) {

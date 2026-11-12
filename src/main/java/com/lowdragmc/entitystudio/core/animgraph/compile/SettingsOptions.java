@@ -7,10 +7,9 @@ import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-import org.joml.Vector3f;
-
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import org.joml.Vector3f;
 
 /**
  * <b>Fills a settings object from a node's options, field by field.</b>
@@ -38,8 +37,7 @@ public final class SettingsOptions {
      */
     public static final String NESTED = "/";
 
-    private SettingsOptions() {
-    }
+    private SettingsOptions() {}
 
     /** Reads every option under {@code prefix} into {@code settings}; {@code ""} for the top level. */
     public static void read(IRNode node, String prefix, Object settings) {
@@ -58,8 +56,12 @@ public final class SettingsOptions {
 
     /** Whether a field's type is a settings class of its own — walked as a group rather than read as a value. */
     public static boolean isNested(Class<?> type) {
-        if (type.isPrimitive() || type.isEnum() || type == String.class || type == BoneName.class
-                || type == Vector3f.class || type == RichCurve.class) {
+        if (type.isPrimitive()
+                || type.isEnum()
+                || type == String.class
+                || type == BoneName.class
+                || type == Vector3f.class
+                || type == RichCurve.class) {
             return false;
         }
         for (Field field : type.getFields()) {
@@ -76,7 +78,8 @@ public final class SettingsOptions {
      * one, which is Unreal's rule too.
      */
     public static boolean isPinnable(Field field) {
-        return field.isAnnotationPresent(PinHiddenByDefault.class) || field.isAnnotationPresent(PinShownByDefault.class);
+        return field.isAnnotationPresent(PinHiddenByDefault.class)
+                || field.isAnnotationPresent(PinShownByDefault.class);
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

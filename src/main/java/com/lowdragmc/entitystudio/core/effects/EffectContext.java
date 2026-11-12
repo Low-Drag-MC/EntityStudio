@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.util.Destroyable;
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-
-import java.lang.ref.WeakReference;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Where an effect came from — Unreal's {@code FGameplayEffectContext} ({@code GameplayEffectTypes.h:247–474}): who
@@ -35,10 +34,15 @@ import java.util.List;
  * @param sourceObjectRef what it came from — a weapon, a spell's item — held weakly, or null. Unreal's
  *                        {@code SourceObject}; read it through {@link #sourceObject()}
  */
-public record EffectContext(int instigatorId, int causerId, String abilityId, int abilityLevel,
-                            @Nullable com.lowdragmc.entitystudio.runtime.combat.KeptHit hit,
-                            @Nullable Vec3 origin, List<Integer> actorIds,
-                            @Nullable WeakReference<Object> sourceObjectRef) {
+public record EffectContext(
+        int instigatorId,
+        int causerId,
+        String abilityId,
+        int abilityLevel,
+        @Nullable com.lowdragmc.entitystudio.runtime.combat.KeptHit hit,
+        @Nullable Vec3 origin,
+        List<Integer> actorIds,
+        @Nullable WeakReference<Object> sourceObjectRef) {
 
     /** No context — a script that applied an effect to itself with nothing to say about why. */
     public static final EffectContext NONE = new EffectContext(0, 0, "", 1, null, null, List.of(), null);
@@ -50,8 +54,15 @@ public record EffectContext(int instigatorId, int causerId, String abilityId, in
 
     /** Ids rather than entities, because a context is stored on an active effect and outlives a frame. */
     public static EffectContext from(@Nullable Entity instigator, @Nullable Entity causer) {
-        return new EffectContext(instigator == null ? 0 : instigator.getId(),
-                causer == null ? 0 : causer.getId(), "", 1, null, null, List.of(), null);
+        return new EffectContext(
+                instigator == null ? 0 : instigator.getId(),
+                causer == null ? 0 : causer.getId(),
+                "",
+                1,
+                null,
+                null,
+                List.of(),
+                null);
     }
 
     public EffectContext withAbility(String id) {
@@ -68,13 +79,15 @@ public record EffectContext(int instigatorId, int causerId, String abilityId, in
      * the origin is reset with it and becomes the hit's trace start.
      */
     public EffectContext withHit(@Nullable com.lowdragmc.entitystudio.runtime.combat.Hit newHit) {
-        return newHit == null ? withKeptHit(null, true)
+        return newHit == null
+                ? withKeptHit(null, true)
                 : withKeptHit(com.lowdragmc.entitystudio.runtime.combat.KeptHit.of(newHit), true);
     }
 
     /** A trace's hit, the same way. */
     public EffectContext withHitResult(@Nullable com.lowdragmc.entitystudio.runtime.collision.HitResult result) {
-        return result == null ? withKeptHit(null, true)
+        return result == null
+                ? withKeptHit(null, true)
                 : withKeptHit(com.lowdragmc.entitystudio.runtime.combat.KeptHit.of(result), true);
     }
 
@@ -83,8 +96,8 @@ public record EffectContext(int instigatorId, int causerId, String abilityId, in
      * {@code reset} the old hit and origin go; without it a context that already has a hit keeps it —
      * where Unreal asserts — and the origin becomes the trace start only if there was none.
      */
-    public EffectContext withKeptHit(@Nullable com.lowdragmc.entitystudio.runtime.combat.KeptHit newHit,
-                                     boolean reset) {
+    public EffectContext withKeptHit(
+            @Nullable com.lowdragmc.entitystudio.runtime.combat.KeptHit newHit, boolean reset) {
         if (!reset && hit != null) {
             return this;
         }
@@ -92,14 +105,14 @@ public record EffectContext(int instigatorId, int causerId, String abilityId, in
         if (newHit != null && from == null) {
             from = newHit.traceStart();
         }
-        return new EffectContext(instigatorId, causerId, abilityId, abilityLevel, newHit, from, actorIds,
-                sourceObjectRef);
+        return new EffectContext(
+                instigatorId, causerId, abilityId, abilityLevel, newHit, from, actorIds, sourceObjectRef);
     }
 
     /** Unreal's {@code AddOrigin}. */
     public EffectContext withOrigin(@Nullable Vec3 newOrigin) {
-        return new EffectContext(instigatorId, causerId, abilityId, abilityLevel, hit, newOrigin, actorIds,
-                sourceObjectRef);
+        return new EffectContext(
+                instigatorId, causerId, abilityId, abilityLevel, hit, newOrigin, actorIds, sourceObjectRef);
     }
 
     /** Unreal's {@code AddActors(actors, bReset)}: appended, or in place of the old ones with {@code reset}. */
@@ -122,9 +135,15 @@ public record EffectContext(int instigatorId, int causerId, String abilityId, in
      * runs, and an item stack is no better: a slot hands out a new one on many of its changes.
      */
     public EffectContext withSourceObject(@Nullable Object source) {
-        return new EffectContext(instigatorId, causerId, abilityId, abilityLevel, hit, origin, actorIds,
+        return new EffectContext(
+                instigatorId,
+                causerId,
+                abilityId,
+                abilityLevel,
+                hit,
+                origin,
+                actorIds,
                 source == null ? null : new WeakReference<>(source));
-
     }
 
     /** Looked up rather than held: the entity may have died, unloaded or been replaced since — see the class note. */
@@ -169,7 +188,8 @@ public record EffectContext(int instigatorId, int causerId, String abilityId, in
     @Nullable
     public static Object liveSource(@Nullable WeakReference<Object> reference) {
         Object source = reference == null ? null : reference.get();
-        boolean gone = source instanceof Entity entity ? entity.isRemoved()
+        boolean gone = source instanceof Entity entity
+                ? entity.isRemoved()
                 : source instanceof Destroyable destroyable && destroyable.isDestroyed();
         return gone ? null : source;
     }

@@ -6,14 +6,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-
-import java.util.List;
 
 /**
  * <b>The client's two passes over the prefabs standing in its level by themselves</b> ({@link LocalPrefabs}):
@@ -25,8 +24,7 @@ import java.util.List;
  */
 public final class ClientLocalPrefabs {
 
-    private ClientLocalPrefabs() {
-    }
+    private ClientLocalPrefabs() {}
 
     /** A frame: each tree's frame pass — its worker halves inline, as an editor's document runs them — and its end. */
     public static void frame(float deltaSeconds) {

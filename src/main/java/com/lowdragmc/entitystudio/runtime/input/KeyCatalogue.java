@@ -43,8 +43,7 @@ public final class KeyCatalogue {
 
     private static Source current = NONE;
 
-    private KeyCatalogue() {
-    }
+    private KeyCatalogue() {}
 
     /** Installed once by the client at setup. Passing null uninstalls. */
     public static void install(Source source) {
@@ -74,6 +73,7 @@ public final class KeyCatalogue {
      * {@code MouseHandlerMixin} for how little is taken.
      */
     public static final String MOUSE_X = "mouse.x";
+
     public static final String MOUSE_Y = "mouse.y";
 
     /**
@@ -96,15 +96,14 @@ public final class KeyCatalogue {
      * report zero, because the view really did stop moving.
      */
     public static final String VIEW_TURNED_YAW = "view.turned_yaw";
+
     public static final String VIEW_TURNED_PITCH = "view.turned_pitch";
 
-    private static final List<String> AXES =
-            List.of(MOUSE_X, MOUSE_Y, VIEW_TURNED_YAW, VIEW_TURNED_PITCH);
+    private static final List<String> AXES = List.of(MOUSE_X, MOUSE_Y, VIEW_TURNED_YAW, VIEW_TURNED_PITCH);
 
     /** Whether this axis is one the mouse feeds, which is what decides who gets to turn the player. */
     public static boolean isMouseAxis(KeySpec key) {
-        return key.kind() == KeyKind.AXIS
-                && (MOUSE_X.equals(key.id()) || MOUSE_Y.equals(key.id()));
+        return key.kind() == KeyKind.AXIS && (MOUSE_X.equals(key.id()) || MOUSE_Y.equals(key.id()));
     }
 
     /**
@@ -116,7 +115,8 @@ public final class KeyCatalogue {
      */
     public static Function<String, String> labeller() {
         return value -> {
-            String translated = net.minecraft.network.chat.Component.translatable(value).getString();
+            String translated =
+                    net.minecraft.network.chat.Component.translatable(value).getString();
             return translated.equals(value) ? value : translated + "  (" + value + ")";
         };
     }

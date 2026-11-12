@@ -3,17 +3,15 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.control.BoneControlSpace;
 import com.lowdragmc.entitystudio.core.animgraph.control.FabrikSettings;
-import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
-import net.minecraft.network.chat.Component;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
+import org.joml.Vector3f;
 
 /**
  * <b>FABRIK</b> — Unreal's node of the same name: a chain between two bones pulled onto an
@@ -58,17 +56,21 @@ public class FabrikEditorNode extends SkeletalControlEditorNode {
 
     @Override
     protected void defineOwnCategories(IOptionDefinitionContext context) {
-        rows.category(context, "effectorCategory", EFFECTOR_CATEGORY,
+        rows.category(
+                context,
+                "effectorCategory",
+                EFFECTOR_CATEGORY,
                 () -> rows.group(EFFECTOR_CATEGORY, false, EFFECTOR_FIELDS));
-        rows.category(context, "solverCategory", SOLVER_CATEGORY,
-                () -> rows.group(SOLVER_CATEGORY, false, SOLVER_FIELDS));
+        rows.category(
+                context, "solverCategory", SOLVER_CATEGORY, () -> rows.group(SOLVER_CATEGORY, false, SOLVER_FIELDS));
     }
 
     @Override
     protected void defineOwnPorts(IPortDefinitionContext context) {
         context.addInputPort("effectorLocation", AnimTypeHandles.VECTOR)
                 .withDisplayName(Component.translatable("es.node.port.effector_location"))
-                .withDefaultValue(new Vector3f()).build();
+                .withDefaultValue(new Vector3f())
+                .build();
     }
 
     @Override
@@ -90,7 +92,8 @@ public class FabrikEditorNode extends SkeletalControlEditorNode {
         List<BoneRef> refs = new ArrayList<>();
         refs.add(new BoneRef("tipBone", "es.node.option.tip_bone", tipBone()));
         refs.add(new BoneRef("rootBone", "es.node.option.root_bone", boneOption("rootBone")));
-        if (BoneControlSpace.needsBone(readStringOption("effectorTransformSpace", DEFAULTS.effectorTransformSpace.name()))) {
+        if (BoneControlSpace.needsBone(
+                readStringOption("effectorTransformSpace", DEFAULTS.effectorTransformSpace.name()))) {
             refs.add(new BoneRef("effectorTarget", "es.fabrik.effector_target", boneOption("effectorTarget")));
         }
         return refs;

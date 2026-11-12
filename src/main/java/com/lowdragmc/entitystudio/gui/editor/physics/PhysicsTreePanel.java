@@ -1,12 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.physics;
 
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
-import com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
@@ -20,9 +20,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -31,6 +28,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The skeleton tree</b> of the physics asset editor — UE's: bones, the body on a bone, its shapes and the joint it hangs
@@ -53,8 +52,10 @@ public class PhysicsTreePanel extends UIElement {
     /** What the rows were built from: a rebuild loses expansion, so only these force one */
     @Nullable
     private Skeleton builtRig;
+
     @Nullable
     private String builtQuery;
+
     private boolean builtOnlyBodies;
     private boolean built;
     private int syncedSelection = -1;
@@ -84,7 +85,8 @@ public class PhysicsTreePanel extends UIElement {
         tree.setSelectableNodeFilter(node -> node.kind() != PhysicsTreeNode.Kind.MISSING);
         tree.setOnSelectedChanged(this::onTreeSelection);
         tree.setOnDoubleClickNode(node -> onFocus.run());
-        // a row carries its bone off, as the skeleton editor's do — into a chain's bone lists; never a reorder of the rig
+        // a row carries its bone off, as the skeleton editor's do — into a chain's bone lists; never a reorder of the
+        // rig
         tree.setDraggable(true)
                 .setReorderValidator(request -> false)
                 .setDragPayloadFactory(node -> switch (node.kind()) {
@@ -101,7 +103,7 @@ public class PhysicsTreePanel extends UIElement {
             if (item != null && !state.isSelected(item)) {
                 state.select(item);
             }
-            onContextMenu.accept(new float[]{e.x, e.y});
+            onContextMenu.accept(new float[] {e.x, e.y});
         });
 
         ScrollerView scroller = new ScrollerView();
@@ -113,10 +115,8 @@ public class PhysicsTreePanel extends UIElement {
         addEventListener(UIEvents.TICK, e -> tick());
     }
 
-    private Runnable onFocus = () -> {
-    };
-    private java.util.function.Consumer<float[]> onContextMenu = at -> {
-    };
+    private Runnable onFocus = () -> {};
+    private java.util.function.Consumer<float[]> onContextMenu = at -> {};
 
     /** What a double-click on a row does — the view frames the selection. */
     public PhysicsTreePanel setOnFocus(Runnable onFocus) {
@@ -138,7 +138,11 @@ public class PhysicsTreePanel extends UIElement {
         String query = search.getValue() == null ? "" : search.getValue();
         boolean filtered = Boolean.TRUE.equals(onlyBodies.getValue());
         List<String> top = topRows(skeleton);
-        if (!built || skeleton != builtRig || !query.equals(builtQuery) || filtered != builtOnlyBodies || !top.equals(builtTop)) {
+        if (!built
+                || skeleton != builtRig
+                || !query.equals(builtQuery)
+                || filtered != builtOnlyBodies
+                || !top.equals(builtTop)) {
             built = true;
             builtRig = skeleton;
             builtQuery = query;
@@ -149,8 +153,9 @@ public class PhysicsTreePanel extends UIElement {
                 PhysicsTreeNode root = PhysicsTreeNode.root(skeleton, state.asset(), query, filtered);
                 tree.setRoot(root);
                 // bones open, bodies closed: the rig reads at a glance, a body's shapes are one click away
-                tree.expandAllNodesIf(root, node -> node.kind() != PhysicsTreeNode.Kind.BODY
-                        && node.kind() != PhysicsTreeNode.Kind.SHAPE);
+                tree.expandAllNodesIf(
+                        root,
+                        node -> node.kind() != PhysicsTreeNode.Kind.BODY && node.kind() != PhysicsTreeNode.Kind.SHAPE);
             } finally {
                 syncing = false;
             }
@@ -172,6 +177,7 @@ public class PhysicsTreePanel extends UIElement {
 
     /** The bones that carry a body, as the rows were last brought up to date with */
     private Set<String> knownBodies = Set.of();
+
     private List<String> builtTop = List.of();
 
     /**
@@ -259,9 +265,10 @@ public class PhysicsTreePanel extends UIElement {
         return switch (item) {
             case PhysicsSelection.Bone bone -> new PhysicsTreeNode.Key(PhysicsTreeNode.Kind.BONE, bone.bone(), 0);
             case PhysicsSelection.Body body -> new PhysicsTreeNode.Key(PhysicsTreeNode.Kind.BODY, body.bone(), 0);
-            case PhysicsSelection.Shape shape -> new PhysicsTreeNode.Key(PhysicsTreeNode.Kind.SHAPE, shape.bone(), shape.index());
+            case PhysicsSelection.Shape shape ->
+                new PhysicsTreeNode.Key(PhysicsTreeNode.Kind.SHAPE, shape.bone(), shape.index());
             case PhysicsSelection.Constraint constraint ->
-                    new PhysicsTreeNode.Key(PhysicsTreeNode.Kind.CONSTRAINT, constraint.name(), 0);
+                new PhysicsTreeNode.Key(PhysicsTreeNode.Kind.CONSTRAINT, constraint.name(), 0);
         };
     }
 
@@ -297,11 +304,13 @@ public class PhysicsTreePanel extends UIElement {
     private UIElement row(PhysicsTreeNode node) {
         UIElement row = new UIElement();
         row.addClass("es-physics-tree-row");
-        row.layout(l -> l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(3));
+        row.layout(l ->
+                l.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(3));
         PhysicsTreeNode.Key key = node.getKey();
         switch (key.kind()) {
             case BONE -> {
-                row.addChild(label(Component.literal(key.bone()), () -> state.asset().body(key.bone()) != null ? TEXT : TEXT_DIM));
+                row.addChild(label(
+                        Component.literal(key.bone()), () -> state.asset().body(key.bone()) != null ? TEXT : TEXT_DIM));
                 // ⚠️ follows the asset: the row is not built again when a body is put on its bone
                 boolean[] shown = {state.asset().body(key.bone()) != null};
                 row.style(style -> style.tooltips(Component.translatable(boneTips(shown[0]))));
@@ -317,12 +326,14 @@ public class PhysicsTreePanel extends UIElement {
             case BODY -> {
                 row.addChild(swatch(key.bone()));
                 // UE dims a body the physical animation profile being edited does not have
-                row.addChild(label(Component.literal(key.bone()), () -> inAnimationProfile(key.bone()) ? TEXT : TEXT_DIM));
+                row.addChild(
+                        label(Component.literal(key.bone()), () -> inAnimationProfile(key.bone()) ? TEXT : TEXT_DIM));
                 row.addChild(boundLabel(() -> bodySummary(key.bone()), TEXT_DIM));
                 row.setId("es_physics_body_" + key.bone());
             }
             case SHAPE -> {
-                row.addChild(boundLabel(() -> shapeName(key.bone(), key.index()), TEXT).layout(l -> l.flexShrink(0)));
+                row.addChild(boundLabel(() -> shapeName(key.bone(), key.index()), TEXT)
+                        .layout(l -> l.flexShrink(0)));
                 row.addChild(boundLabel(() -> shapeSize(key.bone(), key.index()), TEXT_DIM));
                 row.setId("es_physics_shape_" + key.bone() + "_" + key.index());
             }
@@ -335,22 +346,26 @@ public class PhysicsTreePanel extends UIElement {
                 followColor(name, () -> inConstraintProfile(key.bone()) ? TEXT : TEXT_DIM);
                 row.addChild(name);
                 row.addChild(boundLabel(() -> constraintSummary(key.bone()), TEXT_DIM));
-                row.style(style -> style.tooltips(Component.translatable("es.physics.tree.constraint.tips", key.bone())));
+                row.style(
+                        style -> style.tooltips(Component.translatable("es.physics.tree.constraint.tips", key.bone())));
                 row.setId("es_physics_constraint_" + key.bone());
             }
             case MISSING -> {
-                row.addChild(label(Component.translatable("es.physics.tree.missing", node.missing().size()), () -> WARNING));
+                row.addChild(label(
+                        Component.translatable(
+                                "es.physics.tree.missing", node.missing().size()),
+                        () -> WARNING));
                 row.style(style -> style.tooltips(Component.translatable("es.physics.tree.missing.tips")));
             }
-            case ROOT -> {
-            }
+            case ROOT -> {}
         }
         return row;
     }
 
     private Component constraintName(String name) {
         PhysicsConstraint constraint = state.asset().constraint(name);
-        return constraint == null ? Component.empty()
+        return constraint == null
+                ? Component.empty()
                 : Component.translatable("es.physics.tree.constraint", constraint.parentBone, constraint.childBone);
     }
 
@@ -362,13 +377,17 @@ public class PhysicsTreePanel extends UIElement {
         }
         ConstraintProfile p = state.shownProfile(constraint);
         Component swing1 = angle(p.swing1Motion, p.swing1Limit), swing2 = angle(p.swing2Motion, p.swing2Limit);
-        Component swing = p.swing1Motion == p.swing2Motion && (p.swing1Motion != JointMotion.LIMITED
-                || p.swing1Limit == p.swing2Limit) ? swing1
+        Component swing = p.swing1Motion == p.swing2Motion
+                        && (p.swing1Motion != JointMotion.LIMITED || p.swing1Limit == p.swing2Limit)
+                ? swing1
                 : Component.translatable("es.physics.tree.constraint.two", swing1, swing2);
-        Component twist = switch (p.twistMotion) {
-            case LIMITED -> Component.literal(String.format(Locale.ROOT, "%.0f°…%.0f°", p.lowerTwistLimit, p.upperTwistLimit));
-            default -> angle(p.twistMotion, 0);
-        };
+        Component twist =
+                switch (p.twistMotion) {
+                    case LIMITED ->
+                        Component.literal(
+                                String.format(Locale.ROOT, "%.0f°…%.0f°", p.lowerTwistLimit, p.upperTwistLimit));
+                    default -> angle(p.twistMotion, 0);
+                };
         return Component.translatable("es.physics.tree.constraint.summary", swing, twist);
     }
 
@@ -441,7 +460,8 @@ public class PhysicsTreePanel extends UIElement {
     private UIElement swatch(String bone) {
         UIElement swatch = new UIElement();
         swatch.layout(l -> l.width(6).height(6).flexShrink(0));
-        swatch.style(style -> style.backgroundTexture(new ColorRectTexture(0xFF000000 | PhysicsBodyDrawer.bodyColor(bone))));
+        swatch.style(
+                style -> style.backgroundTexture(new ColorRectTexture(0xFF000000 | PhysicsBodyDrawer.bodyColor(bone))));
         return swatch;
     }
 
@@ -450,7 +470,9 @@ public class PhysicsTreePanel extends UIElement {
         if (body == null) {
             return Component.empty();
         }
-        return PhysicsText.counted("es.physics.tree.body.summary", body.shapes.size(),
+        return PhysicsText.counted(
+                "es.physics.tree.body.summary",
+                body.shapes.size(),
                 PhysicsMasses.format(PhysicsMasses.of(body)),
                 Component.translatable(EnumAccessor.getEnumDisplayKey(body.physicsType)));
     }
@@ -472,13 +494,23 @@ public class PhysicsTreePanel extends UIElement {
         if (shape == null) {
             return Component.empty();
         }
-        return Component.literal(switch (shape.kind) {
-            case SPHERE -> String.format(Locale.ROOT, "r %.2f", shape.radius);
-            case CAPSULE -> String.format(Locale.ROOT, "r %.2f · %.2f", shape.radius, 2 * shape.halfHeight + 2 * shape.radius);
-            case BOX -> String.format(Locale.ROOT, "%.2f × %.2f × %.2f", 2 * shape.halfExtents.x, 2 * shape.halfExtents.y,
-                    2 * shape.halfExtents.z);
-            case CONVEX -> Component.translatable("es.physics.shape.corners", shape.convexPoints.length / 3).getString();
-        });
+        return Component.literal(
+                switch (shape.kind) {
+                    case SPHERE -> String.format(Locale.ROOT, "r %.2f", shape.radius);
+                    case CAPSULE ->
+                        String.format(
+                                Locale.ROOT, "r %.2f · %.2f", shape.radius, 2 * shape.halfHeight + 2 * shape.radius);
+                    case BOX ->
+                        String.format(
+                                Locale.ROOT,
+                                "%.2f × %.2f × %.2f",
+                                2 * shape.halfExtents.x,
+                                2 * shape.halfExtents.y,
+                                2 * shape.halfExtents.z);
+                    case CONVEX ->
+                        Component.translatable("es.physics.shape.corners", shape.convexPoints.length / 3)
+                                .getString();
+                });
     }
 
     @Nullable

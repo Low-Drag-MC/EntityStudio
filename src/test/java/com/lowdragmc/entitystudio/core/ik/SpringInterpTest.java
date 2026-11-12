@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.core.ik;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /** Unreal's spring interpolators, checked against what a spring does: approach, settle, and (undamped) ring. */
 class SpringInterpTest {

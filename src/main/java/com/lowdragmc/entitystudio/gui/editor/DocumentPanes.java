@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor;
 
 import com.lowdragmc.lowdraglib2.editor.ui.View;
-
 import java.util.Collections;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -29,11 +28,9 @@ import java.util.WeakHashMap;
  */
 public final class DocumentPanes {
 
-    private static final Set<View> CONFINED =
-            Collections.newSetFromMap(new WeakHashMap<>());
+    private static final Set<View> CONFINED = Collections.newSetFromMap(new WeakHashMap<>());
 
-    private DocumentPanes() {
-    }
+    private DocumentPanes() {}
 
     /** Marks a pane as belonging to a document editor's window tree. */
     public static void confine(View pane) {

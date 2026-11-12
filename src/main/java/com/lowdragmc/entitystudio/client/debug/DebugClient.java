@@ -5,6 +5,8 @@ import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentCommand;
 import com.lowdragmc.entitystudio.runtime.debug.DebugPayloads;
 import com.lowdragmc.entitystudio.runtime.debug.DebugReceiver;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -13,9 +15,6 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>The client's side of the debug subscription</b>: tells the server what the open debug surfaces
@@ -29,8 +28,7 @@ import java.util.List;
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class DebugClient {
 
-    private DebugClient() {
-    }
+    private DebugClient() {}
 
     /**
      * Drains what the surfaces asked for, once a tick.
@@ -74,8 +72,7 @@ public final class DebugClient {
      * Asks the server to do {@code command} with the component at {@code address} — a debugger's control (doc 55: a state
      * tree's breakpoints, Resume, Step). Nothing while there is no connection.
      */
-    public static <A> void command(ComponentAddress address,
-                                   ComponentCommand<?, A> command, A args) {
+    public static <A> void command(ComponentAddress address, ComponentCommand<?, A> command, A args) {
         if (Minecraft.getInstance().getConnection() == null) {
             return;
         }
@@ -95,6 +92,7 @@ public final class DebugClient {
         private final Runnable send;
         private final int everyTicks;
         private int dueIn;
+
         @Nullable
         private Runnable letGo;
 
@@ -129,11 +127,11 @@ public final class DebugClient {
      * hold alive for as long as something here wants it, whether or not it is drawn (doc 55: a state tree's recording, held
      * while its tab is open). ⚠️ Released with everything else on leaving the world.
      */
-    public static <A> Held hold(ComponentAddress address, ComponentCommand<?, A> command,
-                                A args, int everyTicks) {
+    public static <A> Held hold(ComponentAddress address, ComponentCommand<?, A> command, A args, int everyTicks) {
         // the same let go of this tick and held again: a hand-over, and the letting go never happens
         LETTING_GO.removeIf(held -> held.same(address, command.id(), args));
-        Held held = new Held(address, command.id(), args, () -> command(address, command, args), Math.max(1, everyTicks));
+        Held held =
+                new Held(address, command.id(), args, () -> command(address, command, args), Math.max(1, everyTicks));
         HELD.add(held);
         held.send.run();
         return held;

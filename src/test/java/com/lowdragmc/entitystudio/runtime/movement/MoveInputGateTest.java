@@ -1,13 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * ⭐⭐⭐ <b>The mover asks its controller</b> — Unreal's {@code APawn::IsMoveInputIgnored}, which is
@@ -50,8 +50,12 @@ class MoveInputGateTest {
 
         controller.setIgnoreMoveInput(false);
         mover.addInputVector(0f, 0f, 1f);
-        assertEquals(1f, pushed(), 1e-4f, "and taken again once the lock came off — without this "
-                + "the test would pass on a mover that refuses everything");
+        assertEquals(
+                1f,
+                pushed(),
+                1e-4f,
+                "and taken again once the lock came off — without this "
+                        + "the test would pass on a mover that refuses everything");
     }
 
     /**
@@ -137,7 +141,10 @@ class MoveInputGateTest {
         assertEquals(1f, forwardOf(asked), 1e-4f, "unlocked, the producer asks for a full walk");
 
         controller.setIgnoreMoveInput(true);
-        assertEquals(0f, forwardOf(mover.gatherInput()), 1e-4f,
+        assertEquals(
+                0f,
+                forwardOf(mover.gatherInput()),
+                1e-4f,
                 "and locked, the request that would go on the wire asks for nothing");
     }
 
@@ -153,15 +160,19 @@ class MoveInputGateTest {
         controller.setIgnoreMoveInput(true);
         mover.setVelocityInput(new Vector3f(2f, 0f, 0f));
         var refused = mover.consumeInput();
-        assertEquals(com.lowdragmc.entitystudio.core.movement.MoveInputType.DIRECTIONAL_INTENT,
-                refused.moveInputType, "refused");
+        assertEquals(
+                com.lowdragmc.entitystudio.core.movement.MoveInputType.DIRECTIONAL_INTENT,
+                refused.moveInputType,
+                "refused");
         assertEquals(0f, refused.intent.length(), 0f);
 
         controller.setIgnoreMoveInput(false);
         mover.setVelocityInput(new Vector3f(2f, 0f, 0f));
         var taken = mover.consumeInput();
-        assertEquals(com.lowdragmc.entitystudio.core.movement.MoveInputType.VELOCITY,
-                taken.moveInputType, "and taken once the lock came off");
+        assertEquals(
+                com.lowdragmc.entitystudio.core.movement.MoveInputType.VELOCITY,
+                taken.moveInputType,
+                "and taken once the lock came off");
         assertEquals(2f, taken.intent.x, 0f);
     }
 
@@ -178,10 +189,9 @@ class MoveInputGateTest {
 
         controller.setIgnoreMoveInput(true);
         input.externalIntent().moveVelocity(3f, 0f, 0f);
-        var character = mover.gatherInput().peek(
-                com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.TYPE);
-        assertEquals(com.lowdragmc.entitystudio.core.movement.MoveInputType.DIRECTIONAL_INTENT,
-                character.moveInputType);
+        var character = mover.gatherInput().peek(com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.TYPE);
+        assertEquals(
+                com.lowdragmc.entitystudio.core.movement.MoveInputType.DIRECTIONAL_INTENT, character.moveInputType);
         assertEquals(0f, character.velocity.length(), 0f);
     }
 
@@ -196,20 +206,20 @@ class MoveInputGateTest {
         mover.setVelocityInput(new Vector3f(2f, 0f, 0f));
         mover.setSuggestedMovementMode("es:flying");
         var first = mover.consumeInput();
-        assertEquals(com.lowdragmc.entitystudio.core.movement.MoveInputType.VELOCITY,
-                first.moveInputType);
+        assertEquals(com.lowdragmc.entitystudio.core.movement.MoveInputType.VELOCITY, first.moveInputType);
         assertEquals("es:flying", first.suggestedMovementMode);
 
         var second = mover.consumeInput();
-        assertEquals(com.lowdragmc.entitystudio.core.movement.MoveInputType.DIRECTIONAL_INTENT,
-                second.moveInputType, "the velocity was not asked for again");
+        assertEquals(
+                com.lowdragmc.entitystudio.core.movement.MoveInputType.DIRECTIONAL_INTENT,
+                second.moveInputType,
+                "the velocity was not asked for again");
         assertEquals(0f, second.intent.length(), 0f);
         assertEquals("", second.suggestedMovementMode, "nor the mode");
     }
 
     private static float forwardOf(com.lowdragmc.entitystudio.core.movement.MoveIntent intent) {
-        var character = intent.peek(
-                com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.TYPE);
+        var character = intent.peek(com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.TYPE);
         return character == null ? 0f : character.forward;
     }
 
@@ -228,19 +238,26 @@ class MoveInputGateTest {
         body.addComponent(controller);
         controller.setIgnoreMoveInput(true);
 
-        mover.state().layered.add(com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove
-                .push(new Vector3f(0f, 0f, 8f), 1f,
+        mover.state()
+                .layered
+                .add(com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove.push(
+                        new Vector3f(0f, 0f, 8f),
+                        1f,
                         com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_VELOCITY));
         var proposed = new com.lowdragmc.entitystudio.core.movement.ProposedMove();
         var input = new com.lowdragmc.entitystudio.core.movement.MoveInput();
         input.dt = 0.05f;
-        mover.state().layered.generate(mover.state(), input,
-                new com.lowdragmc.entitystudio.core.movement.MoveEnv(),
-                new com.lowdragmc.entitystudio.core.movement.SharedSettings(),
-                new com.lowdragmc.entitystudio.core.movement.MovementMixer(), proposed);
+        mover.state()
+                .layered
+                .generate(
+                        mover.state(),
+                        input,
+                        new com.lowdragmc.entitystudio.core.movement.MoveEnv(),
+                        new com.lowdragmc.entitystudio.core.movement.SharedSettings(),
+                        new com.lowdragmc.entitystudio.core.movement.MovementMixer(),
+                        proposed);
 
-        assertEquals(8f, proposed.velocity.z, 1e-4f,
-                "the shove is a layered move and the lock never sees it");
+        assertEquals(8f, proposed.velocity.z, 1e-4f, "the shove is a layered move and the lock never sees it");
         mover.addInputVector(0f, 0f, 1f);
         assertEquals(0f, pushed(), 1e-4f, "while the walk it does see is still refused");
     }

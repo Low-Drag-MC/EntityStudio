@@ -1,5 +1,12 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -7,19 +14,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeBuiltins;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponentSchema;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>A tree compiled again when a tree it links changes what it reads of it</b> (doc 52 §4.19.6, 2c-3): a compiled tree keeps
@@ -34,8 +33,7 @@ class StateTreeAssetDependencyTest {
     private static final String PARENT = "estest:parent";
 
     /** A kind of tree other than the component's, for a linked tree that changes kind. */
-    public static final class OtherKindSchema extends StateTreeSchema {
-    }
+    public static final class OtherKindSchema extends StateTreeSchema {}
 
     @BeforeAll
     static void setUp() {
@@ -61,7 +59,9 @@ class StateTreeAssetDependencyTest {
 
         child.subTrees.getFirst().addChildState("Extra");
         childPayload[0] = StateTreeCodec.write(child);
-        assertSame(first, library.get(ESAssetKinds.COMPILED_STATE_TREE, PARENT),
+        assertSame(
+                first,
+                library.get(ESAssetKinds.COMPILED_STATE_TREE, PARENT),
                 "the linked tree saved with another state: what was read of it is the same — not compiled again");
 
         child.rootParameters.set("P", 9);
@@ -111,8 +111,10 @@ class StateTreeAssetDependencyTest {
 
         child.schema = new OtherKindSchema();
         childPayload[0] = StateTreeCodec.write(child);
-        assertNotNull(library.get(ESAssetKinds.COMPILED_STATE_TREE, CHILD), "the linked tree compiles, of its new kind");
-        assertNull(library.get(ESAssetKinds.COMPILED_STATE_TREE, PARENT),
+        assertNotNull(
+                library.get(ESAssetKinds.COMPILED_STATE_TREE, CHILD), "the linked tree compiles, of its new kind");
+        assertNull(
+                library.get(ESAssetKinds.COMPILED_STATE_TREE, PARENT),
                 "and the tree linking it no longer does: compiled again, refused by the schema check");
     }
 
@@ -124,7 +126,7 @@ class StateTreeAssetDependencyTest {
     @Test
     void anArrayParameterReadsTheSameWhileItsElementsDo() {
         StateTreeEditorData child = tree();
-        child.rootParameters.add("Steps", int[].class).set("Steps", new int[]{1, 2});
+        child.rootParameters.add("Steps", int[].class).set("Steps", new int[] {1, 2});
         child.addSubTree("ChildRoot");
         CompoundTag[] childPayload = {StateTreeCodec.write(child)};
         StateTreeEditorData parent = tree();
@@ -136,12 +138,15 @@ class StateTreeAssetDependencyTest {
         child.subTrees.getFirst().addChildState("Extra");
         childPayload[0] = StateTreeCodec.write(child);
         assertNotNull(library.get(ESAssetKinds.COMPILED_STATE_TREE, CHILD));
-        assertSame(first, library.get(ESAssetKinds.COMPILED_STATE_TREE, PARENT),
+        assertSame(
+                first,
+                library.get(ESAssetKinds.COMPILED_STATE_TREE, PARENT),
                 "the array made anew with the same elements: read the same, not compiled again");
 
-        child.rootParameters.set("Steps", new int[]{1, 3});
+        child.rootParameters.set("Steps", new int[] {1, 3});
         childPayload[0] = StateTreeCodec.write(child);
-        assertNotSame(first, library.get(ESAssetKinds.COMPILED_STATE_TREE, PARENT), "an element changed: compiled again");
+        assertNotSame(
+                first, library.get(ESAssetKinds.COMPILED_STATE_TREE, PARENT), "an element changed: compiled again");
     }
 
     /**
@@ -154,11 +159,11 @@ class StateTreeAssetDependencyTest {
     void treesLinkingEachOtherFollowEachOtherAndSettle() {
         StateTreeEditorData a = tree();
         a.rootParameters.add("P", int.class).set("P", 4);
-        a.rootParameters.add("Steps", int[].class).set("Steps", new int[]{1});
+        a.rootParameters.add("Steps", int[].class).set("Steps", new int[] {1});
         StateTreeEditorState useB = linking(a, "ARoot", "UseB", "estest:b");
         StateTreeEditorData b = tree();
         b.rootParameters.add("Q", int.class).set("Q", 6);
-        b.rootParameters.add("Steps", int[].class).set("Steps", new int[]{2});
+        b.rootParameters.add("Steps", int[].class).set("Steps", new int[] {2});
         StateTreeEditorState useA = linking(b, "BRoot", "UseA", "estest:a");
         CompoundTag[] aPayload = {StateTreeCodec.write(a)};
         CompoundTag bPayload = StateTreeCodec.write(b);

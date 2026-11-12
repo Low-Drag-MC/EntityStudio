@@ -1,21 +1,21 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.BlendNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.LoopMode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
+import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import org.junit.jupiter.api.Test;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Assembling a compiled graph from Java, with no blueprint, no IR and no compiler.
@@ -74,18 +74,30 @@ class AnimGraphBuilderTest {
 
         AnimGraphBuilder builder = new AnimGraphBuilder();
         int alpha = builder.declareVariable("Alpha", VarType.FLOAT);
-        builder.mainRoot(new OutputPoseNode(new BlendNode(
-                new SequencePlayerNode(builder.clipSlot("idle"),
-                        ValuePin.constant(1f), LoopMode.USE_CLIP, 0f, builder.nextStateSlot()),
-                new SequencePlayerNode(builder.clipSlot("walk"),
-                        ValuePin.constant(1f), LoopMode.USE_CLIP, 0f, builder.nextStateSlot()),
-                ValuePin.param(alpha), builder.nextStateSlot()), builder.nextStateSlot()));
+        builder.mainRoot(new OutputPoseNode(
+                new BlendNode(
+                        new SequencePlayerNode(
+                                builder.clipSlot("idle"),
+                                ValuePin.constant(1f),
+                                LoopMode.USE_CLIP,
+                                0f,
+                                builder.nextStateSlot()),
+                        new SequencePlayerNode(
+                                builder.clipSlot("walk"),
+                                ValuePin.constant(1f),
+                                LoopMode.USE_CLIP,
+                                0f,
+                                builder.nextStateSlot()),
+                        ValuePin.param(alpha),
+                        builder.nextStateSlot()),
+                builder.nextStateSlot()));
         CompiledAnimGraph fromJava = builder.build();
 
-        AnimGraphInstance blueprintSide = AnimGraphBinding
-                .bind(fromBlueprint, skeleton3(), resolver(idleClip, walkClip)).newInstance();
-        AnimGraphInstance javaSide = AnimGraphBinding
-                .bind(fromJava, skeleton3(), resolver(idleClip, walkClip)).newInstance();
+        AnimGraphInstance blueprintSide = AnimGraphBinding.bind(
+                        fromBlueprint, skeleton3(), resolver(idleClip, walkClip))
+                .newInstance();
+        AnimGraphInstance javaSide = AnimGraphBinding.bind(fromJava, skeleton3(), resolver(idleClip, walkClip))
+                .newInstance();
 
         int joints = skeleton3().jointCount();
         LocalPose blueprintPose = new LocalPose(joints);
@@ -128,21 +140,22 @@ class AnimGraphBuilderTest {
         AnimGraphBuilder builder = new AnimGraphBuilder();
         int alpha = builder.declareVariable("Alpha", VarType.FLOAT);
 
-        SequencePlayerNode idle = new SequencePlayerNode(builder.clipSlot("idle"),
-                ValuePin.constant(1f), LoopMode.LOOP, 0f, builder.nextStateSlot());
-        SequencePlayerNode walk = new SequencePlayerNode(builder.clipSlot("walk"),
-                ValuePin.constant(1f), LoopMode.LOOP, 0f, builder.nextStateSlot());
+        SequencePlayerNode idle = new SequencePlayerNode(
+                builder.clipSlot("idle"), ValuePin.constant(1f), LoopMode.LOOP, 0f, builder.nextStateSlot());
+        SequencePlayerNode walk = new SequencePlayerNode(
+                builder.clipSlot("walk"), ValuePin.constant(1f), LoopMode.LOOP, 0f, builder.nextStateSlot());
         builder.mainRoot(new OutputPoseNode(
-                new BlendNode(idle, walk, ValuePin.param(alpha), builder.nextStateSlot()),
-                builder.nextStateSlot()));
+                new BlendNode(idle, walk, ValuePin.param(alpha), builder.nextStateSlot()), builder.nextStateSlot()));
 
         CompiledAnimGraph graph = builder.build();
         // the binding resolves clip slots by the names the builder interned, so this is also the
         // assertion that clipSlot() and clipName() agree
         assertEquals(2, graph.clipCount());
-        AnimGraphInstance instance = AnimGraphBinding.bind(graph, skeleton3(),
-                resolver(constX("idle", "spine", 1f, 1f, true),
-                        constX("walk", "spine", 3f, 1f, true))).newInstance();
+        AnimGraphInstance instance = AnimGraphBinding.bind(
+                        graph,
+                        skeleton3(),
+                        resolver(constX("idle", "spine", 1f, 1f, true), constX("walk", "spine", 3f, 1f, true)))
+                .newInstance();
 
         instance.setFloat(instance.paramIndex("Alpha"), 0f);
         assertEquals(1f, spineX(instance, 1f / 20f), EPS, "alpha 0 is all idle");
@@ -176,8 +189,7 @@ class AnimGraphBuilderTest {
     @Test
     void buildRefusesASlotItNeverIssued() {
         AnimGraphBuilder builder = new AnimGraphBuilder();
-        builder.mainRoot(new SequencePlayerNode(builder.clipSlot("idle"),
-                ValuePin.constant(1f), LoopMode.LOOP, 0f, 7));
+        builder.mainRoot(new SequencePlayerNode(builder.clipSlot("idle"), ValuePin.constant(1f), LoopMode.LOOP, 0f, 7));
 
         IllegalStateException thrown = assertThrows(IllegalStateException.class, builder::build);
         assertTrue(thrown.getMessage().contains("never issued"), thrown.getMessage());
@@ -188,7 +200,9 @@ class AnimGraphBuilderTest {
         AnimGraphBuilder builder = new AnimGraphBuilder();
         assertEquals(0, builder.declareVariable("Speed", VarType.FLOAT));
         assertEquals(1, builder.declareVariable("Facing", VarType.VECTOR));
-        assertEquals(4, builder.declareVariable("Grounded", VarType.BOOL),
+        assertEquals(
+                4,
+                builder.declareVariable("Grounded", VarType.BOOL),
                 "a vector pushes three slots, so the next variable starts at 4");
         assertThrows(IllegalArgumentException.class, () -> builder.declareVariable("Speed", VarType.FLOAT));
     }
@@ -205,7 +219,9 @@ class AnimGraphBuilderTest {
         AnimGraphBuilder builder = new AnimGraphBuilder();
         assertEquals(0, builder.declareVariable("Speed", VarType.FLOAT));
         assertEquals(-1, builder.declareVariable("Target", movement));
-        assertEquals(1, builder.declareVariable("Alpha", VarType.FLOAT),
+        assertEquals(
+                1,
+                builder.declareVariable("Alpha", VarType.FLOAT),
                 "and it consumed no slot, so the next float still gets 1");
 
         ParameterTable table = builder.parameterTable();
@@ -222,22 +238,22 @@ class AnimGraphBuilderTest {
      */
     @Test
     void onlyASingleScalarParameterLoadIsAFastPath() {
-        ExprProgram justAParam = new ExprProgram(
-                new short[]{ExprProgram.OP_LOAD_PARAM, 5, 0, 0}, new float[0], 1, 0, 1);
+        ExprProgram justAParam =
+                new ExprProgram(new short[] {ExprProgram.OP_LOAD_PARAM, 5, 0, 0}, new float[0], 1, 0, 1);
         assertEquals(5, justAParam.singleParamSlot());
 
         ExprProgram twoInstructions = new ExprProgram(
-                new short[]{ExprProgram.OP_LOAD_PARAM, 5, 0, 0, ExprProgram.OP_ABS, 0, 0, 0},
-                new float[0], 1, 0, 1);
+                new short[] {ExprProgram.OP_LOAD_PARAM, 5, 0, 0, ExprProgram.OP_ABS, 0, 0, 0}, new float[0], 1, 0, 1);
         assertEquals(-1, twoInstructions.singleParamSlot(), "an expression is not a parameter read");
 
-        ExprProgram constantOnly = new ExprProgram(
-                new short[]{ExprProgram.OP_LOAD_CONST, 0, 0, 0}, new float[]{2f}, 1, 0, 1);
+        ExprProgram constantOnly =
+                new ExprProgram(new short[] {ExprProgram.OP_LOAD_CONST, 0, 0, 0}, new float[] {2f}, 1, 0, 1);
         assertEquals(-1, constantOnly.singleParamSlot());
 
-        ExprProgram wide = new ExprProgram(
-                new short[]{ExprProgram.OP_LOAD_PARAM, 5, 0, 0}, new float[0], 1, 0, 3);
-        assertEquals(-1, wide.singleParamSlot(),
+        ExprProgram wide = new ExprProgram(new short[] {ExprProgram.OP_LOAD_PARAM, 5, 0, 0}, new float[0], 1, 0, 3);
+        assertEquals(
+                -1,
+                wide.singleParamSlot(),
                 "a vector read hands back a span of registers, not the one value a scalar pin wants");
     }
 
@@ -262,8 +278,17 @@ class AnimGraphBuilderTest {
         assertEquals(2f, ValuePin.constant(2f).eval(instance), EPS);
         assertEquals(4f, ValuePin.param(speed).eval(instance), EPS);
         assertEquals(8f, ValuePin.dynamic(i -> i.getParam(speed) * 2f).eval(instance), EPS);
-        assertEquals(4f, ValuePin.expression(new ExprProgram(
-                new short[]{ExprProgram.OP_LOAD_PARAM, (short) speed, 0, 0}, new float[0], 1, 0, 1), 0f)
-                .eval(instance), EPS);
+        assertEquals(
+                4f,
+                ValuePin.expression(
+                                new ExprProgram(
+                                        new short[] {ExprProgram.OP_LOAD_PARAM, (short) speed, 0, 0},
+                                        new float[0],
+                                        1,
+                                        0,
+                                        1),
+                                0f)
+                        .eval(instance),
+                EPS);
     }
 }

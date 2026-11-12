@@ -11,13 +11,12 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataFilter;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Waits until an effect is applied — Unreal's {@code UAbilityTask_WaitGameplayEffectApplied}
@@ -36,8 +35,10 @@ import java.util.Set;
 public abstract class WaitGameplayEffectAppliedTask implements AbilityTask {
 
     private final AbilityActivation run;
+
     @Nullable
     private final TargetDataFilter filter;
+
     private final GameplayTagRequirements sourceRequirements;
     private final GameplayTagRequirements targetRequirements;
     private final GameplayTagRequirements assetRequirements;
@@ -47,8 +48,10 @@ public abstract class WaitGameplayEffectAppliedTask implements AbilityTask {
     private final GameplayTagQuery assetQuery;
     private final GameplayTagQuery grantedQuery;
     private final boolean triggerOnce;
+
     @Nullable
     private final Entity externalOwner;
+
     protected final boolean listenForPeriodicEffects;
     private final List<Subscription> bound = new ArrayList<>(2);
     /**
@@ -57,15 +60,20 @@ public abstract class WaitGameplayEffectAppliedTask implements AbilityTask {
      */
     private final Set<String> telling = new HashSet<>(1);
 
-    protected WaitGameplayEffectAppliedTask(AbilityActivation run, @Nullable TargetDataFilter filter,
-                                            @Nullable GameplayTagRequirements sourceRequirements,
-                                            @Nullable GameplayTagRequirements targetRequirements,
-                                            @Nullable GameplayTagRequirements assetRequirements,
-                                            @Nullable GameplayTagRequirements grantedRequirements,
-                                            @Nullable GameplayTagQuery sourceQuery, @Nullable GameplayTagQuery targetQuery,
-                                            @Nullable GameplayTagQuery assetQuery, @Nullable GameplayTagQuery grantedQuery,
-                                            boolean triggerOnce, @Nullable Entity externalOwner,
-                                            boolean listenForPeriodicEffects) {
+    protected WaitGameplayEffectAppliedTask(
+            AbilityActivation run,
+            @Nullable TargetDataFilter filter,
+            @Nullable GameplayTagRequirements sourceRequirements,
+            @Nullable GameplayTagRequirements targetRequirements,
+            @Nullable GameplayTagRequirements assetRequirements,
+            @Nullable GameplayTagRequirements grantedRequirements,
+            @Nullable GameplayTagQuery sourceQuery,
+            @Nullable GameplayTagQuery targetQuery,
+            @Nullable GameplayTagQuery assetQuery,
+            @Nullable GameplayTagQuery grantedQuery,
+            boolean triggerOnce,
+            @Nullable Entity externalOwner,
+            boolean listenForPeriodicEffects) {
         this.run = run;
         this.filter = filter;
         this.sourceRequirements = orNone(sourceRequirements);
@@ -113,19 +121,24 @@ public abstract class WaitGameplayEffectAppliedTask implements AbilityTask {
         GameplayTagContainer target = spec.capturedTargetTags();
         GameplayTagContainer asset = spec.allAssetTags();
         GameplayTagContainer granted = spec.allGrantedTags();
-        if (!sourceRequirements.met(source) || !targetRequirements.met(target) || !assetRequirements.met(asset)
+        if (!sourceRequirements.met(source)
+                || !targetRequirements.met(target)
+                || !assetRequirements.met(asset)
                 || !grantedRequirements.met(granted)) {
             return;
         }
-        if (!sourceQuery.isEmpty() && !sourceQuery.matches(source) || !targetQuery.isEmpty() && !targetQuery.matches(target)
+        if (!sourceQuery.isEmpty() && !sourceQuery.matches(source)
+                || !targetQuery.isEmpty() && !targetQuery.matches(target)
                 || !assetQuery.isEmpty() && !assetQuery.matches(asset)
                 || !grantedQuery.isEmpty() && !grantedQuery.matches(granted)) {
             return;
         }
         String id = spec.def().id();
         if (!telling.add(id)) {
-            EntityStudio.LOGGER.error("[es] '{}' was applied again from inside its own Wait Gameplay Effect Applied; "
-                    + "the inner one is not told, or it would be for ever", id);
+            EntityStudio.LOGGER.error(
+                    "[es] '{}' was applied again from inside its own Wait Gameplay Effect Applied; "
+                            + "the inner one is not told, or it would be for ever",
+                    id);
             return;
         }
         try {

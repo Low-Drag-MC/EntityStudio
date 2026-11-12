@@ -1,9 +1,9 @@
 package com.lowdragmc.entitystudio.core.ik;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /** The leg chain — Unreal's {@code FIKChain} — link by link. */
 class IKChainTest {
@@ -14,7 +14,7 @@ class IKChainTest {
 
     /** foot, knee, hip — a leg hanging straight down from (0,1,0), the knee pushed forward by {@code bend}. */
     private static Vector3f[] leg(float bend) {
-        return new Vector3f[]{new Vector3f(0f, 0f, 0f), new Vector3f(0f, 0.5f, bend), new Vector3f(0f, 1f, 0f)};
+        return new Vector3f[] {new Vector3f(0f, 0f, 0f), new Vector3f(0f, 0.5f, bend), new Vector3f(0f, 1f, 0f)};
     }
 
     private static float lengthsOf(IKChain chain) {
@@ -65,14 +65,17 @@ class IKChainTest {
         forgetful.reachTarget(new Vector3f(0f, 0.2f, 0f), 1e-3f, 12, 1f, 1f);
         forgetful.initialize(leg(0f), 3, NO_HINGE, false, 15f);
         forgetful.reachTarget(new Vector3f(0f, 0.2f, 0f), 1e-3f, 12, 1f, 1f);
-        assertEquals(0f, Math.abs(forgetful.location(1).z) + Math.abs(forgetful.location(1).x), EPS,
+        assertEquals(
+                0f,
+                Math.abs(forgetful.location(1).z) + Math.abs(forgetful.location(1).x),
+                EPS,
                 "the knee stays on the line");
     }
 
     @Test
     void twoLinksOrAGoalOutOfReachLieStraightTowardsIt() {
         IKChain two = new IKChain();
-        two.initialize(new Vector3f[]{new Vector3f(0f, 0f, 0f), new Vector3f(0f, 1f, 0f)}, 2, NO_HINGE, false, 15f);
+        two.initialize(new Vector3f[] {new Vector3f(0f, 0f, 0f), new Vector3f(0f, 1f, 0f)}, 2, NO_HINGE, false, 15f);
         two.reachTarget(new Vector3f(1f, 1f, 0f), 1e-3f, 12, 1f, 1f);
         assertVector(1f, 1f, 0f, two.location(0), "two links: the whole length along the goal's direction");
 
@@ -87,7 +90,7 @@ class IKChainTest {
     void softIKStopsShortOfFullExtension() {
         IKChain chain = new IKChain();
         chain.initialize(leg(0.1f), 3, NO_HINGE, false, 15f);
-        chain.reachTarget(new Vector3f(0f, 0f, 0f), 1e-3f, 12, 0.9f, 1f);   // a goal at exactly full reach
+        chain.reachTarget(new Vector3f(0f, 0f, 0f), 1e-3f, 12, 0.9f, 1f); // a goal at exactly full reach
         float reach = chain.location(0).distance(chain.location(2));
         assertTrue(reach < 1f && reach > 0.9f, "the foot stops in the soft zone: " + reach);
         assertTrue(chain.location(1).z > 0.01f, "so the knee keeps a bend: " + chain.location(1));
@@ -95,8 +98,12 @@ class IKChainTest {
 
     @Test
     void fourLinksReachByFabrikAndKeepTheirLengths() {
-        Vector3f[] links = {new Vector3f(0f, 0f, 0f), new Vector3f(0f, 0.3f, 0.02f),
-                new Vector3f(0f, 0.6f, 0.04f), new Vector3f(0f, 1f, 0f)};
+        Vector3f[] links = {
+            new Vector3f(0f, 0f, 0f),
+            new Vector3f(0f, 0.3f, 0.02f),
+            new Vector3f(0f, 0.6f, 0.04f),
+            new Vector3f(0f, 1f, 0f)
+        };
         IKChain chain = new IKChain();
         chain.initialize(links, 4, NO_HINGE, false, 15f);
         float lengths = lengthsOf(chain);
@@ -119,7 +126,8 @@ class IKChainTest {
         IKChain limited = new IKChain();
         limited.initialize(zigzag(), 4, NO_HINGE, true, 80f);
         limited.reachTarget(goal, 1e-3f, 24, 1f, 1f);
-        assertTrue(smallestAngle(limited) >= 79f, "every joint stays at least 80° open: " + smallestAngle(limited) + "°");
+        assertTrue(
+                smallestAngle(limited) >= 79f, "every joint stays at least 80° open: " + smallestAngle(limited) + "°");
         assertTrue(limited.location(0).distance(goal) > 0.05f, "and so the foot cannot reach: " + limited.location(0));
 
         IKChain free = new IKChain();
@@ -130,16 +138,22 @@ class IKChainTest {
     }
 
     private static Vector3f[] zigzag() {
-        return new Vector3f[]{new Vector3f(0f, 0f, 0f), new Vector3f(0f, 0.3f, 0.02f),
-                new Vector3f(0f, 0.6f, 0.04f), new Vector3f(0f, 1f, 0f)};
+        return new Vector3f[] {
+            new Vector3f(0f, 0f, 0f),
+            new Vector3f(0f, 0.3f, 0.02f),
+            new Vector3f(0f, 0.6f, 0.04f),
+            new Vector3f(0f, 1f, 0f)
+        };
     }
 
     /** The smallest angle between a link's two neighbours, in degrees: 180 is straight, 0 is folded flat. */
     private static float smallestAngle(IKChain chain) {
         float smallest = 180f;
         for (int i = 1; i < chain.numLinks() - 1; i++) {
-            Vector3f toChild = new Vector3f(chain.location(i - 1)).sub(chain.location(i)).normalize();
-            Vector3f toParent = new Vector3f(chain.location(i + 1)).sub(chain.location(i)).normalize();
+            Vector3f toChild =
+                    new Vector3f(chain.location(i - 1)).sub(chain.location(i)).normalize();
+            Vector3f toParent =
+                    new Vector3f(chain.location(i + 1)).sub(chain.location(i)).normalize();
             float angle = (float) Math.toDegrees(Math.acos(Math.max(-1f, Math.min(1f, toChild.dot(toParent)))));
             smallest = Math.min(smallest, angle);
         }

@@ -1,8 +1,10 @@
 package com.lowdragmc.entitystudio.client.debug;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -14,9 +16,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>{@code F3 + E}: the gameplay state of you and of whatever you are looking at.</b>
@@ -44,8 +43,7 @@ public final class DebugOverlay {
     /** What the last frame drew, and where — so a scenario can check the layout it cannot read. */
     private static List<DebugOverlayLayout.Placed> lastLayout = List.of();
 
-    private DebugOverlay() {
-    }
+    private DebugOverlay() {}
 
     /** Called by {@code KeyboardHandlerMixin} — {@code F3 + E}. */
     public static void toggle() {
@@ -94,8 +92,8 @@ public final class DebugOverlay {
 
         GuiGraphics graphics = event.getGuiGraphics();
         Font font = minecraft.font;
-        List<DebugOverlayLayout.Placed> placed = DebugOverlayLayout.layout(left, right,
-                graphics.guiWidth(), graphics.guiHeight(), font::width);
+        List<DebugOverlayLayout.Placed> placed =
+                DebugOverlayLayout.layout(left, right, graphics.guiWidth(), graphics.guiHeight(), font::width);
         for (DebugOverlayLayout.Placed card : placed) {
             draw(graphics, font, card);
         }
@@ -106,8 +104,7 @@ public final class DebugOverlay {
      * One body's cards: everything it carries on the left in one, on the right in the other. Yours go
      * first — against the screen's edge — and then what you are looking at.
      */
-    private static void addCards(String role, Entity entity, List<List<DebugLine>> left,
-                                 List<List<DebugLine>> right) {
+    private static void addCards(String role, Entity entity, List<List<DebugLine>> left, List<List<DebugLine>> right) {
         List<DebugLine> leftCard = new ArrayList<>();
         List<DebugLine> rightCard = new ArrayList<>();
         for (ESComponent component : DebugHierarchyNode.debuggableComponents(entity)) {
@@ -155,15 +152,14 @@ public final class DebugOverlay {
      * it has not given one ({@link DebugContext#serverStateLine}) — the window's tab says the same in its
      * header.
      */
-    static void describe(DebugContext<ESComponent> context, List<ComponentDebuggers.Entry> chain,
-                         List<DebugLine> into) {
+    static void describe(
+            DebugContext<ESComponent> context, List<ComponentDebuggers.Entry> chain, List<DebugLine> into) {
         switch (context.serverState()) {
             case WAITING, NOT_FOUND, REFUSED -> {
                 DebugLine state = context.serverStateLine();
                 into.add(new DebugLine("  " + state.text(), state.colour()));
             }
-            default -> {
-            }
+            default -> {}
         }
         for (ComponentDebuggers.Entry entry : chain) {
             ComponentDebuggers.describeBrief(entry.debugger(), context, into);

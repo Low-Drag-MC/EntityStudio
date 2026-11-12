@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
@@ -10,6 +13,8 @@ import com.lowdragmc.entitystudio.runtime.entity.ESStateSync;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -22,12 +27,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * <b>Owner-only state</b> ({@code ESStateField.OWNER}, Unreal's {@code COND_OwnerOnly}): what the
  * owning player's client is told and nobody else is — an ability list, which predictions the server
@@ -38,8 +37,7 @@ public final class OwnerStateGameTest {
 
     private static final String BATCH = "owner_state";
 
-    private OwnerStateGameTest() {
-    }
+    private OwnerStateGameTest() {}
 
     /** One field every watcher is told and one only the owner is. */
     public static final class OwnerProbe extends ESComponent {
@@ -97,12 +95,12 @@ public final class OwnerStateGameTest {
         int slot = ESEntityRuntime.of(entity).replicating().indexOf(component);
         ESStateBytes in = ESStateBytes.reading(message);
         if (counted) {
-            in.varLong();   // the frame a whole message is true at
+            in.varLong(); // the frame a whole message is true at
         }
         int records = counted ? in.varInt() : 1;
         for (int r = 0; r < records; r++) {
-            in.varInt();   // the entity id
-            in.i16();      // the shape hash
+            in.varInt(); // the entity id
+            in.i16(); // the shape hash
             int header = in.varInt();
             boolean full = (header & 1) != 0;
             long found = 0L;
@@ -262,7 +260,11 @@ public final class OwnerStateGameTest {
 
             wolf.setOwnerUUID(second.getUUID());
             publish(wolf);
-            assertEq(helper, "the next owner is told the same value again", bit(probe, "secret"), ownerMask(wolf, probe));
+            assertEq(
+                    helper,
+                    "the next owner is told the same value again",
+                    bit(probe, "secret"),
+                    ownerMask(wolf, probe));
         } finally {
             ESStateSync.flush(wolf.level());
             wolf.discard();

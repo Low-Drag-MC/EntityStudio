@@ -1,27 +1,27 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
-import org.joml.Vector3f;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
-import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
+import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MovementForNavigation;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
+import com.lowdragmc.entitystudio.core.movement.layered.MultiJumpMove;
 import com.lowdragmc.entitystudio.core.movement.modes.ClimbingMode;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
-import net.minecraft.world.entity.Entity;
-import com.lowdragmc.entitystudio.core.movement.MoverTags;
-import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
-import com.lowdragmc.entitystudio.core.movement.layered.MultiJumpMove;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import net.minecraft.world.entity.Entity;
+import org.joml.Vector3f;
 
 /**
  * <b>Something with legs, a floor, and modes.</b> The level a walking creature is.
@@ -85,8 +85,7 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
      * next frame. What {@code Player.attack}'s sprinting hit does to a driven body.
      */
     public boolean setSprinting(boolean sprinting) {
-        return queueInstantEffect(
-                com.lowdragmc.entitystudio.core.movement.instant.SetSprintingEffect.of(sprinting));
+        return queueInstantEffect(com.lowdragmc.entitystudio.core.movement.instant.SetSprintingEffect.of(sprinting));
     }
 
     public void setSneaking(boolean sneaking) {
@@ -114,7 +113,9 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
      * {@code CheckDoubleJumpTransfer} gives them ({@link #onMovementModeChanged}).
      */
     @Configurable(name = "es.movement.air_jumps", tips = "es.movement.air_jumps.tips")
-    @ConfigNumber(range = {0, 8}, type = ConfigNumber.Type.INTEGER)
+    @ConfigNumber(
+            range = {0, 8},
+            type = ConfigNumber.Type.INTEGER)
     protected int maximumInAirJumps;
 
     public boolean handlesJump() {
@@ -149,7 +150,9 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
      * move carries it on kicks the dust up, a walk does not.
      */
     @Configurable(name = "es.movement.run_particle_speed", tips = "es.movement.run_particle_speed.tips")
-    @ConfigNumber(range = {0, 2}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 2},
+            wheel = 0.05)
     protected float runParticleSpeed = 0.9f;
 
     public boolean runParticles() {
@@ -262,8 +265,10 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
         }
         var from = modes().get(previous);
         var to = modes().get(next);
-        if (from == null || !from.hasGameplayTag(MoverTags.IS_ON_GROUND, true)
-                || to == null || !to.hasGameplayTag(MoverTags.IS_FALLING, true)
+        if (from == null
+                || !from.hasGameplayTag(MoverTags.IS_ON_GROUND, true)
+                || to == null
+                || !to.hasGameplayTag(MoverTags.IS_FALLING, true)
                 || state.layered.findActive(MultiJumpMove.class) != null) {
             return;
         }
@@ -319,7 +324,10 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
      * {@code IsMovingOnGround}; its Mover asks the tag ({@link #isOnGround}).
      */
     @Override
-    @ScriptCallable(pure = true, threadSafe = true, keywords = {"feet on ground", "is moving on ground", "contact"})
+    @ScriptCallable(
+            pure = true,
+            threadSafe = true,
+            keywords = {"feet on ground", "is moving on ground", "contact"})
     public boolean isGrounded() {
         var legs = state.peek(CharacterMoveBlock.TYPE);
         return legs != null && legs.grounded;
@@ -342,7 +350,10 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
      *
      * @implNote {@link MoverTags#IS_IN_AIR} exactly ({@code CharacterMoverComponent.cpp:89-92}).
      */
-    @ScriptCallable(pure = true, threadSafe = true, keywords = {"in air", "airborne"})
+    @ScriptCallable(
+            pure = true,
+            threadSafe = true,
+            keywords = {"in air", "airborne"})
     public boolean isAirborne() {
         return hasGameplayTag(MoverTags.IS_IN_AIR, true);
     }
@@ -444,9 +455,10 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
      *         teleport, and wherever nothing has simulated
      */
     public boolean tryGetFloorCheckHitResult(com.lowdragmc.entitystudio.core.movement.FloorCheckResult out) {
-        var found = simBlackboard().tryGet(
-                com.lowdragmc.entitystudio.core.movement.CommonBlackboard.LAST_FLOOR_RESULT,
-                com.lowdragmc.entitystudio.core.movement.FloorCheckResult.class);
+        var found = simBlackboard()
+                .tryGet(
+                        com.lowdragmc.entitystudio.core.movement.CommonBlackboard.LAST_FLOOR_RESULT,
+                        com.lowdragmc.entitystudio.core.movement.FloorCheckResult.class);
         if (found == null) {
             return false;
         }
@@ -478,7 +490,10 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
      * Every floor a body stands on is a block's top, so on the ground it is the body's up: the world's, or a wall's
      * for a body turned onto one. Unreal's floor result's {@code ImpactNormal}.
      */
-    @ScriptCallable(pure = true, threadSafe = true, keywords = {"floor normal", "slope"})
+    @ScriptCallable(
+            pure = true,
+            threadSafe = true,
+            keywords = {"floor normal", "slope"})
     public Vector3f getGroundNormal() {
         return groundNormal(new Vector3f());
     }
@@ -489,6 +504,7 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     private static final float TICK = 0.05f;
     /** A climb's speeds, for a climbing mode that is not a {@link ClimbingMode} to ask. */
     private static final float CLIMB_UP = 2.4f;
+
     private static final float CLIMB_DOWN = 3f;
 
     /**
@@ -522,9 +538,14 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
         }
         FlightSettings flight = settings.get(FlightSettings.TYPE);
         float fly = flight != null && findMode(MovementModes.FLYING) != null ? flight.flySpeed : 0f;
-        return new MovementForNavigation(character.maxSpeed, jump, swims ? water.swimSpeed : 0f,
+        return new MovementForNavigation(
+                character.maxSpeed,
+                jump,
+                swims ? water.swimSpeed : 0f,
                 swims ? climbOutHeight(water.outOfWaterSpeed, env.gravity) : MovementForNavigation.NO_CLIMB_OUT,
-                climbUp, climbDown, fly);
+                climbUp,
+                climbDown,
+                fly);
     }
 
     /**

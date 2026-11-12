@@ -1,12 +1,12 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>A prediction is the real simulation on a copy</b> — not a second one somebody keeps in step.
@@ -60,8 +60,7 @@ class MovePredictorTest {
         ModeTable table = modes();
 
         MoveTrajectory predicted = new MoveTrajectory(8);
-        MovePredictor.predict(falling(), input, env, settings, modes(), DT, 8,
-                new MovePredictor.Scratch(), predicted);
+        MovePredictor.predict(falling(), input, env, settings, modes(), DT, 8, new MovePredictor.Scratch(), predicted);
         assertEquals(8, predicted.count());
 
         Vector3f travelled = new Vector3f();
@@ -89,8 +88,16 @@ class MovePredictorTest {
         MoveState before = new MoveState();
         before.copyFrom(state);
 
-        MovePredictor.predict(state, new MoveInput(), new MoveEnv(), SharedSettings.defaults(), modes(),
-                DT, 8, new MovePredictor.Scratch(), new MoveTrajectory(8));
+        MovePredictor.predict(
+                state,
+                new MoveInput(),
+                new MoveEnv(),
+                SharedSettings.defaults(),
+                modes(),
+                DT,
+                8,
+                new MovePredictor.Scratch(),
+                new MoveTrajectory(8));
 
         assertTrue(state.matches(before), "the state asked about is exactly as it was");
     }
@@ -102,10 +109,10 @@ class MovePredictorTest {
         MoveTrajectory first = new MoveTrajectory(4);
         MoveTrajectory second = new MoveTrajectory(4);
 
-        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), SharedSettings.defaults(),
-                modes(), DT, 4, scratch, first);
-        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), SharedSettings.defaults(),
-                modes(), DT, 4, scratch, second);
+        MovePredictor.predict(
+                falling(), new MoveInput(), new MoveEnv(), SharedSettings.defaults(), modes(), DT, 4, scratch, first);
+        MovePredictor.predict(
+                falling(), new MoveInput(), new MoveEnv(), SharedSettings.defaults(), modes(), DT, 4, scratch, second);
 
         for (int i = 0; i < 4; i++) {
             assertEquals(first.offsetAt(i).y, second.offsetAt(i).y, 1e-6f, "sample " + i);
@@ -130,21 +137,20 @@ class MovePredictorTest {
         MoveState free = new MoveState();
         free.modeId = MovementModes.WALKING;
         MoveTrajectory freeWay = new MoveTrajectory(8);
-        MovePredictor.predict(free, input, env, settings, modes(), DT, 8,
-                new MovePredictor.Scratch(), freeWay);
+        MovePredictor.predict(free, input, env, settings, modes(), DT, 8, new MovePredictor.Scratch(), freeWay);
 
         MoveState slowed = new MoveState();
         slowed.modeId = MovementModes.WALKING;
-        slowed.modifiers.queue(ScaledSpeedModifier.of(0.25f, -1f).tagged(
-                com.lowdragmc.entitystudio.core.tags.GameplayTag.of("mud")));
+        slowed.modifiers.queue(
+                ScaledSpeedModifier.of(0.25f, -1f).tagged(com.lowdragmc.entitystudio.core.tags.GameplayTag.of("mud")));
         slowed.modifiers.flush(DT, () -> slowed);
         MoveTrajectory slowWay = new MoveTrajectory(8);
-        MovePredictor.predict(slowed, input, env, settings, modes(), DT, 8,
-                new MovePredictor.Scratch(), slowWay);
+        MovePredictor.predict(slowed, input, env, settings, modes(), DT, 8, new MovePredictor.Scratch(), slowWay);
 
-        assertTrue(slowWay.offsetAt(7).z < freeWay.offsetAt(7).z * 0.5f,
-                "the slowed body is predicted to get less far: " + slowWay.offsetAt(7).z
-                        + " against " + freeWay.offsetAt(7).z);
+        assertTrue(
+                slowWay.offsetAt(7).z < freeWay.offsetAt(7).z * 0.5f,
+                "the slowed body is predicted to get less far: " + slowWay.offsetAt(7).z + " against "
+                        + freeWay.offsetAt(7).z);
     }
 
     /**
@@ -157,13 +163,29 @@ class MovePredictorTest {
     @Test
     void aFullTrajectoryKeepsTheStepsItHadRoomFor() {
         MoveTrajectory small = new MoveTrajectory(3);
-        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), SharedSettings.defaults(),
-                modes(), DT, 50, new MovePredictor.Scratch(), small);
+        MovePredictor.predict(
+                falling(),
+                new MoveInput(),
+                new MoveEnv(),
+                SharedSettings.defaults(),
+                modes(),
+                DT,
+                50,
+                new MovePredictor.Scratch(),
+                small);
         assertEquals(3, small.count());
 
         MoveTrajectory roomy = new MoveTrajectory(8);
-        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), SharedSettings.defaults(),
-                modes(), DT, 8, new MovePredictor.Scratch(), roomy);
+        MovePredictor.predict(
+                falling(),
+                new MoveInput(),
+                new MoveEnv(),
+                SharedSettings.defaults(),
+                modes(),
+                DT,
+                8,
+                new MovePredictor.Scratch(),
+                roomy);
         for (int i = 0; i < 3; i++) {
             assertEquals(roomy.offsetAt(i).y, small.offsetAt(i).y, 1e-6f, "sample " + i);
             assertEquals(roomy.timeAt(i), small.timeAt(i), 1e-6f, "time at " + i);
@@ -174,12 +196,28 @@ class MovePredictorTest {
     @Test
     void nothingToPredictIsEmpty() {
         MoveTrajectory out = new MoveTrajectory(4);
-        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), SharedSettings.defaults(),
-                modes(), 0f, 4, new MovePredictor.Scratch(), out);
+        MovePredictor.predict(
+                falling(),
+                new MoveInput(),
+                new MoveEnv(),
+                SharedSettings.defaults(),
+                modes(),
+                0f,
+                4,
+                new MovePredictor.Scratch(),
+                out);
         assertEquals(0, out.count());
 
-        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), SharedSettings.defaults(),
-                modes(), DT, 0, new MovePredictor.Scratch(), out);
+        MovePredictor.predict(
+                falling(),
+                new MoveInput(),
+                new MoveEnv(),
+                SharedSettings.defaults(),
+                modes(),
+                DT,
+                0,
+                new MovePredictor.Scratch(),
+                out);
         assertEquals(0, out.count());
     }
 
@@ -188,12 +226,19 @@ class MovePredictorTest {
     @Test
     void aTimeBetweenSamplesIsInterpolated() {
         MoveTrajectory out = new MoveTrajectory(8);
-        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), SharedSettings.defaults(),
-                modes(), DT, 8, new MovePredictor.Scratch(), out);
+        MovePredictor.predict(
+                falling(),
+                new MoveInput(),
+                new MoveEnv(),
+                SharedSettings.defaults(),
+                modes(),
+                DT,
+                8,
+                new MovePredictor.Scratch(),
+                out);
 
         Vector3f mid = out.offsetAt(DT * 1.5f, new Vector3f());
-        assertTrue(mid.x > out.offsetAt(0).x && mid.x < out.offsetAt(1).x,
-                "half way between the first two samples");
+        assertTrue(mid.x > out.offsetAt(0).x && mid.x < out.offsetAt(1).x, "half way between the first two samples");
     }
 
     /**
@@ -203,8 +248,16 @@ class MovePredictorTest {
     @Test
     void pastTheEndIsTheLastSampleRatherThanAGuess() {
         MoveTrajectory out = new MoveTrajectory(4);
-        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), SharedSettings.defaults(),
-                modes(), DT, 4, new MovePredictor.Scratch(), out);
+        MovePredictor.predict(
+                falling(),
+                new MoveInput(),
+                new MoveEnv(),
+                SharedSettings.defaults(),
+                modes(),
+                DT,
+                4,
+                new MovePredictor.Scratch(),
+                out);
 
         Vector3f far = out.offsetAt(100f, new Vector3f());
         assertEquals(out.offsetAt(3).x, far.x, 1e-6f);
@@ -234,12 +287,12 @@ class MovePredictorTest {
         MoveInput input = new MoveInput();
         input.dt = DT;
         MoveEnv env = new MoveEnv();
-        env.baseCarry.set(0.3f, 0f, 0f);   // six blocks a second, one tick's worth
-        env.baseCarryYaw = 9f;             // and 180° a second
+        env.baseCarry.set(0.3f, 0f, 0f); // six blocks a second, one tick's worth
+        env.baseCarryYaw = 9f; // and 180° a second
 
         MoveTrajectory out = new MoveTrajectory(2);
-        MovePredictor.predict(rider, input, env, SharedSettings.defaults(), modes(), DT * 2, 2,
-                new MovePredictor.Scratch(), out);
+        MovePredictor.predict(
+                rider, input, env, SharedSettings.defaults(), modes(), DT * 2, 2, new MovePredictor.Scratch(), out);
 
         assertEquals(1.2f, out.offsetAt(1).x, 1e-4f, "two steps of two ticks, carried six a second");
         assertEquals(36f, out.yawAt(1), 1e-3f, "and turned 180° a second");

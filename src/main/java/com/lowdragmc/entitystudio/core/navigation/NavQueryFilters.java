@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The registry of named {@link NavQueryFilter}s (doc 50 §5.10) — what a node, a script or a prefab names a filter by,
@@ -21,8 +20,7 @@ public final class NavQueryFilters {
 
     public static final String DEFAULT = register("entitystudio:default", NavQueryFilter.defaults());
 
-    private NavQueryFilters() {
-    }
+    private NavQueryFilters() {}
 
     /**
      * Registers {@code filter} under {@code id}, and gives back the id.

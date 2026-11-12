@@ -2,17 +2,16 @@ package com.lowdragmc.entitystudio.client.input;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.mojang.blaze3d.platform.InputConstants;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.InputEvent;
 import org.lwjgl.glfw.GLFW;
-
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Set;
 
 /**
  * <b>How many times each key went down and up during the tick.</b>
@@ -52,8 +51,7 @@ public final class ClientKeyEdges {
     /** Whether the game had the input at the last {@link #track()}, so the moment it loses it is seen. */
     private static boolean hadInput = true;
 
-    private ClientKeyEdges() {
-    }
+    private ClientKeyEdges() {}
 
     /**
      * <b>Whether the game has the keyboard and mouse</b>: no screen and no overlay has them. Vanilla's
@@ -63,9 +61,11 @@ public final class ClientKeyEdges {
     public static boolean gameHasInput() {
         Minecraft minecraft = Minecraft.getInstance();
         // no game at all — a unit test driving the runtime through overrides: no screen can have it
-        return minecraft == null || minecraft.getOverlay() == null && (minecraft.screen == null
-                // the editor's screen is up, and the game is played inside its Game view (doc 63 §11)
-                || com.lowdragmc.entitystudio.client.simulation.GameViewInput.captured());
+        return minecraft == null
+                || minecraft.getOverlay() == null
+                        && (minecraft.screen == null
+                                // the editor's screen is up, and the game is played inside its Game view (doc 63 §11)
+                                || com.lowdragmc.entitystudio.client.simulation.GameViewInput.captured());
     }
 
     /** Whether {@code key} is down on a screen's account — see the class note. It reads as up. */
@@ -95,7 +95,7 @@ public final class ClientKeyEdges {
         return switch (key.getType()) {
             case KEYSYM -> InputConstants.isKeyDown(window, key.getValue());
             case MOUSE -> GLFW.glfwGetMouseButton(window, key.getValue()) == GLFW.GLFW_PRESS;
-            case SCANCODE -> false;   // no way to poll one
+            case SCANCODE -> false; // no way to poll one
         };
     }
 
@@ -145,7 +145,7 @@ public final class ClientKeyEdges {
         boolean hasInput = gameHasInput();
         if (action == GLFW.GLFW_PRESS) {
             if (!hasInput) {
-                HELD_ELSEWHERE.add(key);   // the screen's press, and its release whenever it comes
+                HELD_ELSEWHERE.add(key); // the screen's press, and its release whenever it comes
                 return;
             }
             // a press is a transition from up, so whatever held it elsewhere has let it go — even if
@@ -154,7 +154,7 @@ public final class ClientKeyEdges {
             counts[0]++;
         } else if (action == GLFW.GLFW_RELEASE) {
             if (HELD_ELSEWHERE.remove(key) || !hasInput) {
-                return;   // coming up from a press the game never had
+                return; // coming up from a press the game never had
             }
             counts[1]++;
         }

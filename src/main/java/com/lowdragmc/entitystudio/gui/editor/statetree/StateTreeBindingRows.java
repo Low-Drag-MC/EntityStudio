@@ -16,16 +16,15 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.client.Minecraft;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The binding column of a row</b> — Unreal's binding extension in Details ({@code 52-research/ue-binding-ui.md} §1, §7, §8,
@@ -39,6 +38,7 @@ final class StateTreeBindingRows {
 
     /** The error mark's colour, and the colour of a mark nothing is bound to. */
     private static final int ERROR = 0xFFE04848;
+
     private static final int UNBOUND = 0xFF8A8A8A;
     /** The bound mark's blue — mid-dark, so that it reads on a light button face (ore's) as on a dark one. */
     private static final int BOUND = 0xFF3F86DA;
@@ -52,6 +52,7 @@ final class StateTreeBindingRows {
     private final StateTreeEditorView host;
     private final UIElement owner;
     private final Runnable rebuild;
+
     @Nullable
     private FunctionRows functionRows;
     /** The functions whose rows are being made, one inside another. */
@@ -123,10 +124,12 @@ final class StateTreeBindingRows {
             // Unreal's value box folds while the exact path is bound; the button takes the row, its path clipped there
             // and rolling on hover — unbound, it is as wide as its mark
             button.layout(l -> l.setFlexGrow(bound ? 1 : 0));
-            button.textStyle(style -> style.adaptiveWidth(!bound).textWrap(bound ? TextWrap.HOVER_ROLL : TextWrap.NONE));
+            button.textStyle(
+                    style -> style.adaptiveWidth(!bound).textWrap(bound ? TextWrap.HOVER_ROLL : TextWrap.NONE));
             fold(row, bound);
-            reset.setDisplay(writable && (StateTreeEditorBindings.boundAtOrUnder(data(), path)
-                    || StateTreeEditorBindings.differsFromDefault(data(), path)));
+            reset.setDisplay(writable
+                    && (StateTreeEditorBindings.boundAtOrUnder(data(), path)
+                            || StateTreeEditorBindings.differsFromDefault(data(), path)));
         };
         show.run();
         button.addEventListener(UIEvents.TICK, e -> show.run());
@@ -141,11 +144,14 @@ final class StateTreeBindingRows {
         button.addEventListener(UIEvents.CLICK, UIEvent::stopPropagation);
         button.setActive(writable);
         int at = row.lineContainer.getChildren().indexOf(row.tip);
-        row.lineContainer.addChildAt(reset, at < 0 ? row.lineContainer.getChildren().size() : at);
-        row.lineContainer.addChildAt(button, at < 0 ? row.lineContainer.getChildren().size() - 1 : at);
+        row.lineContainer.addChildAt(
+                reset, at < 0 ? row.lineContainer.getChildren().size() : at);
+        row.lineContainer.addChildAt(
+                button, at < 0 ? row.lineContainer.getChildren().size() - 1 : at);
         StateTreeEditorPropertyBinding exactly = StateTreeEditorBindings.at(data(), path);
         if (exactly != null) {
-            // while bound the row's own Copy and Paste are off (Unreal disables them, StateTreeBindingExtension.cpp:991-1006)
+            // while bound the row's own Copy and Paste are off (Unreal disables them,
+            // StateTreeBindingExtension.cpp:991-1006)
             row.setCopiable((Supplier<Supplier<?>>) null);
             row.setPastable((Predicate<Class<?>>) null, null);
             if (exactly.function() != null) {
@@ -154,20 +160,24 @@ final class StateTreeBindingRows {
         }
         row.addMenuContributor((clicked, menu) -> {
             // an element's row is its "=" and its value's own row: Unreal's element row is one row
-            if (clicked != row && !(row instanceof ArrayConfiguratorGroup<?>.ItemConfigurator item && clicked == item.inner)) {
+            if (clicked != row
+                    && !(row instanceof ArrayConfiguratorGroup<?>.ItemConfigurator item && clicked == item.inner)) {
                 return;
             }
             menu.crossLine();
             StateTreeEditorPropertyBinding binding = StateTreeEditorBindings.at(data(), path);
             if (binding != null) {
-                menu.leaf(Icons.COPY, Component.translatable("es.state_tree.binding.copy"),
+                menu.leaf(
+                        Icons.COPY,
+                        Component.translatable("es.state_tree.binding.copy"),
                         () -> copy(StateTreeEditorBindings.copied(data(), binding)));
             } else {
                 menu.disabledLeaf(Icons.COPY, Component.translatable("es.state_tree.binding.copy"));
             }
             List<StateTreeEditorPropertyBinding> copied = clipboardBinding();
             if (copied != null && writable) {
-                menu.leaf(Icons.PASTE, Component.translatable("es.state_tree.binding.paste"), () -> paste(copied, path));
+                menu.leaf(
+                        Icons.PASTE, Component.translatable("es.state_tree.binding.paste"), () -> paste(copied, path));
             } else {
                 menu.disabledLeaf(Icons.PASTE, Component.translatable("es.state_tree.binding.paste"));
             }
@@ -181,7 +191,8 @@ final class StateTreeBindingRows {
      * no rows of its own.
      */
     private void addFunctionRows(Configurator row, StateTreeEditorNode<?> function) {
-        // a function bound — by a file written by hand — into itself or one of its own gets its rows once (Unreal has no
+        // a function bound — by a file written by hand — into itself or one of its own gets its rows once (Unreal has
+        // no
         // guard: StateTreeBindingExtension.cpp:950, "@todo: detect cyclic reference")
         if (functionRows == null || function.instanceData() == null || !buildingFunctions.add(function.id)) {
             return;
@@ -265,7 +276,8 @@ final class StateTreeBindingRows {
 
     private void attachElement(Configurator item, PropertyBindingPath path, boolean editable) {
         attach(item, path, editable);
-        if (item instanceof ArrayConfiguratorGroup<?>.ItemConfigurator element && element.inner instanceof ConfiguratorGroup group
+        if (item instanceof ArrayConfiguratorGroup<?>.ItemConfigurator element
+                && element.inner instanceof ConfiguratorGroup group
                 && !(group instanceof ArrayConfiguratorGroup<?>)) {
             attachMembers(group, path, editable);
         }
@@ -273,14 +285,17 @@ final class StateTreeBindingRows {
 
     private static PropertyBindingPath elementPath(PropertyBindingPath listPath, int index) {
         List<PropertyBindingPath.Segment> segments = new ArrayList<>(listPath.segments());
-        segments.set(segments.size() - 1, new PropertyBindingPath.Segment(segments.getLast().name(), index));
+        segments.set(
+                segments.size() - 1,
+                new PropertyBindingPath.Segment(segments.getLast().name(), index));
         return listPath.withSegments(segments);
     }
 
     /** A list row's element rows, in order. */
     private static List<Configurator> items(ArrayConfiguratorGroup<?> list) {
         return list.getConfigurators().stream()
-                .filter(row -> row instanceof ArrayConfiguratorGroup<?>.ItemConfigurator).toList();
+                .filter(row -> row instanceof ArrayConfiguratorGroup<?>.ItemConfigurator)
+                .toList();
     }
 
     /**
@@ -294,7 +309,8 @@ final class StateTreeBindingRows {
             return label(shown);
         }
         int color = function.getNode().getIconColor();
-        return Component.literal(glyph + " ").withStyle(style -> style.withColor(color & 0xFFFFFF))
+        return Component.literal(glyph + " ")
+                .withStyle(style -> style.withColor(color & 0xFFFFFF))
                 .append(StateTreeTexts.text(shown.text()));
     }
 
@@ -306,10 +322,14 @@ final class StateTreeBindingRows {
     private static Component label(StateTreeEditorBindings.Shown shown) {
         return switch (shown.look()) {
             case UNBOUND -> Component.literal("◆").withStyle(style -> style.withColor(UNBOUND & 0xFFFFFF));
-            case BOUND -> Component.literal("◆ ").withStyle(style -> style.withColor(BOUND & 0xFFFFFF))
-                    .append(StateTreeTexts.text(shown.text()));
-            case MISMATCH, MISSING_SOURCE -> Component.literal("⚠ ").withStyle(style -> style.withColor(ERROR & 0xFFFFFF))
-                    .append(StateTreeTexts.text(shown.text()));
+            case BOUND ->
+                Component.literal("◆ ")
+                        .withStyle(style -> style.withColor(BOUND & 0xFFFFFF))
+                        .append(StateTreeTexts.text(shown.text()));
+            case MISMATCH, MISSING_SOURCE ->
+                Component.literal("⚠ ")
+                        .withStyle(style -> style.withColor(ERROR & 0xFFFFFF))
+                        .append(StateTreeTexts.text(shown.text()));
         };
     }
 
@@ -335,20 +355,26 @@ final class StateTreeBindingRows {
     private void openMenu(UIEvent event, PropertyBindingPath path) {
         StateTreeBindingPicker.show(owner, event.x, event.y, data(), path, pick -> {
             switch (pick.kind()) {
-                case REMOVE -> edit("es.state_tree.editor.undo.remove_binding",
-                        () -> StateTreeEditorBindings.unbind(data(), path));
+                case REMOVE ->
+                    edit(
+                            "es.state_tree.editor.undo.remove_binding",
+                            () -> StateTreeEditorBindings.unbind(data(), path));
                 case PROMOTE -> {
                     if (pick.destination() != null) {
-                        edit("es.state_tree.editor.undo.promote_to_parameter",
+                        edit(
+                                "es.state_tree.editor.undo.promote_to_parameter",
                                 () -> StateTreeEditorBindings.promote(data(), pick.destination(), path));
                     }
                 }
                 default -> {
                     if (pick.source() != null && pick.function() != null) {
-                        edit("es.state_tree.editor.undo.set_binding", () -> StateTreeEditorBindings.bindFunction(data(),
-                                pick.function(), pick.source().segments(), path));
+                        edit(
+                                "es.state_tree.editor.undo.set_binding",
+                                () -> StateTreeEditorBindings.bindFunction(
+                                        data(), pick.function(), pick.source().segments(), path));
                     } else if (pick.source() != null) {
-                        edit("es.state_tree.editor.undo.set_binding",
+                        edit(
+                                "es.state_tree.editor.undo.set_binding",
                                 () -> StateTreeEditorBindings.bind(data(), pick.source(), path));
                     }
                 }
@@ -363,10 +389,13 @@ final class StateTreeBindingRows {
      */
     private void resetRow(PropertyBindingPath path) {
         if (StateTreeEditorBindings.boundAtOrUnder(data(), path)) {
-            host.edit("es.state_tree.editor.undo.remove_binding", () -> StateTreeEditorBindings.unbindUnder(data(), path));
+            host.edit(
+                    "es.state_tree.editor.undo.remove_binding",
+                    () -> StateTreeEditorBindings.unbindUnder(data(), path));
         }
         if (StateTreeEditorBindings.differsFromDefault(data(), path)) {
-            host.edit("es.state_tree.editor.undo.reset_to_default",
+            host.edit(
+                    "es.state_tree.editor.undo.reset_to_default",
                     () -> StateTreeEditorBindings.resetToDefault(data(), path));
         }
         rebuild.run();
@@ -379,8 +408,10 @@ final class StateTreeBindingRows {
      * — onto the clipboard as an editor-data fragment holding them alone.
      */
     private static void copy(List<StateTreeEditorPropertyBinding> bindings) {
-        Minecraft.getInstance().keyboardHandler.setClipboard(
-                StateTreeCodec.writeEditorData(List.of(), List.of(), bindings).toString());
+        Minecraft.getInstance()
+                .keyboardHandler
+                .setClipboard(StateTreeCodec.writeEditorData(List.of(), List.of(), bindings)
+                        .toString());
     }
 
     /**
@@ -392,7 +423,9 @@ final class StateTreeBindingRows {
     private static List<StateTreeEditorPropertyBinding> clipboardBinding() {
         StateTreeCodec.EditorDataFragment fragment = StateTreeCodec.readEditorDataText(
                 Minecraft.getInstance().keyboardHandler.getClipboard());
-        if (fragment == null || !fragment.nodes().isEmpty() || !fragment.transitions().isEmpty()
+        if (fragment == null
+                || !fragment.nodes().isEmpty()
+                || !fragment.transitions().isEmpty()
                 || fragment.bindings().isEmpty()) {
             return null;
         }
@@ -406,7 +439,8 @@ final class StateTreeBindingRows {
         for (StateTreeEditorPropertyBinding binding : fragment.bindings()) {
             java.util.UUID into = binding.targetPath().structId();
             boolean intoFunction = binding != first && first.function() != null && functions.contains(into);
-            if (!intoFunction && !java.util.Objects.equals(into, first.targetPath().structId())) {
+            if (!intoFunction
+                    && !java.util.Objects.equals(into, first.targetPath().structId())) {
                 return null;
             }
         }
@@ -420,13 +454,20 @@ final class StateTreeBindingRows {
             edit("es.state_tree.editor.undo.paste_binding", () -> StateTreeEditorBindings.paste(data(), copied, path));
             return;
         }
-        MutableComponent message = switch (check.refusal()) {
-            case NOT_ACCESSIBLE -> Component.translatable("es.state_tree.binding.paste.not_accessible",
-                    StateTreeTexts.text(check.source()), StateTreeTexts.text(check.target()));
-            case NOT_COMPATIBLE -> Component.translatable("es.state_tree.binding.paste.not_compatible",
-                    StateTreeTexts.text(check.source()), StateTreeTexts.text(check.target()));
-            case SILENT -> null;
-        };
+        MutableComponent message =
+                switch (check.refusal()) {
+                    case NOT_ACCESSIBLE ->
+                        Component.translatable(
+                                "es.state_tree.binding.paste.not_accessible",
+                                StateTreeTexts.text(check.source()),
+                                StateTreeTexts.text(check.target()));
+                    case NOT_COMPATIBLE ->
+                        Component.translatable(
+                                "es.state_tree.binding.paste.not_compatible",
+                                StateTreeTexts.text(check.source()),
+                                StateTreeTexts.text(check.target()));
+                    case SILENT -> null;
+                };
         Editor editor = host.getEditor();
         if (message != null && editor != null) {
             StateTreeNodeEditor.showRefusal(editor, message);

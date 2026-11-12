@@ -27,9 +27,14 @@ import org.joml.Vector3f;
  * @param landing   whether this was the body meeting the ground after being airborne, rather than
  *                  running into something
  */
-public record MovementImpact(@Nullable Entity entity, String modeId, Vector3f normal,
-                             Vector3f attempted, Vector3f achieved, float lostSpeed,
-                             boolean landing) {
+public record MovementImpact(
+        @Nullable Entity entity,
+        String modeId,
+        Vector3f normal,
+        Vector3f attempted,
+        Vector3f achieved,
+        float lostSpeed,
+        boolean landing) {
 
     /** The same impact, aimed at whoever it happened to. */
     public MovementImpact on(@Nullable Entity who) {

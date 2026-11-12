@@ -1,20 +1,18 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 /**
  * Two-phase evaluation on compiled graphs: sequence playback, blending, relevancy pruning
@@ -79,8 +77,8 @@ public class AnimGraphInstanceTest {
         g.wire(get, "out", blend, "alpha");
         g.var("alpha", VarType.FLOAT, 0f);
 
-        AnimGraphInstance inst = instance(g.build(),
-                constX("low", "spine", 0f, 1f, true), constX("high", "spine", 10f, 1f, true));
+        AnimGraphInstance inst =
+                instance(g.build(), constX("low", "spine", 0f, 1f, true), constX("high", "spine", 10f, 1f, true));
         inst.update(0f);
         assertEquals(0f, spineX(inst), EPS);
 
@@ -108,8 +106,8 @@ public class AnimGraphInstanceTest {
         g.var("alpha", VarType.FLOAT, 0f);
 
         // b: 20 → 30 over 2s; frozen at t=0 while alpha=0
-        AnimGraphInstance inst = instance(g.build(),
-                linearX("a", "spine", 0, 10, 2f, true), linearX("b", "spine", 20, 30, 2f, true));
+        AnimGraphInstance inst =
+                instance(g.build(), linearX("a", "spine", 0, 10, 2f, true), linearX("b", "spine", 20, 30, 2f, true));
         inst.update(0.5f);
         inst.update(0.5f); // a advanced 1s; b never updated
         inst.setFloat(inst.paramIndex("alpha"), 1f);
@@ -128,7 +126,11 @@ public class AnimGraphInstanceTest {
         g.wire(get, "out", seq, "playRate");
         g.var("rate", VarType.FLOAT, 1f);
 
-        Clip clip = withNotifies("walk", "spine", 1f, true,
+        Clip clip = withNotifies(
+                "walk",
+                "spine",
+                1f,
+                true,
                 com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0f, "start"),
                 com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0.5f, "half"));
         AnimGraphInstance inst = instance(g.build(), clip);
@@ -162,10 +164,12 @@ public class AnimGraphInstanceTest {
     void layeredBlendPerBoneMasksByBranchFilter() {
         GB g = new GB(IRGraph.ANIMGRAPH);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
-        IRNode layered = g.add(NodeTypeIds.LAYERED_BLEND_PER_BONE, opts(
-                "layers", 1,
-                "layer0.bones", new String[]{"arm"},
-                "layer0.depths", new int[]{0}));
+        IRNode layered = g.add(
+                NodeTypeIds.LAYERED_BLEND_PER_BONE,
+                opts(
+                        "layers", 1,
+                        "layer0.bones", new String[] {"arm"},
+                        "layer0.depths", new int[] {0}));
         IRNode base = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "base"));
         IRNode wave = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "wave"));
         g.wire(layered, "pose", out, "result");
@@ -173,20 +177,32 @@ public class AnimGraphInstanceTest {
         g.wire(wave, "pose", layered, "blend0");
 
         // base animates spine and arm; the layer animates both too but only the arm branch may win
-        Clip baseClip = new Clip("base", 1f, true, new com.lowdragmc.entitystudio.core.clip.Track[]{
-                linearXTrack("spine", 5, 5, 1f), linearXTrack("arm", 1, 1, 1f)},
-                Clip.NO_NOTIFIES, null);
-        Clip waveClip = new Clip("wave", 1f, true, new com.lowdragmc.entitystudio.core.clip.Track[]{
-                linearXTrack("spine", 99, 99, 1f), linearXTrack("arm", 7, 7, 1f)},
-                Clip.NO_NOTIFIES, null);
+        Clip baseClip = new Clip(
+                "base",
+                1f,
+                true,
+                new com.lowdragmc.entitystudio.core.clip.Track[] {
+                    linearXTrack("spine", 5, 5, 1f), linearXTrack("arm", 1, 1, 1f)
+                },
+                Clip.NO_NOTIFIES,
+                null);
+        Clip waveClip = new Clip(
+                "wave",
+                1f,
+                true,
+                new com.lowdragmc.entitystudio.core.clip.Track[] {
+                    linearXTrack("spine", 99, 99, 1f), linearXTrack("arm", 7, 7, 1f)
+                },
+                Clip.NO_NOTIFIES,
+                null);
 
         AnimGraphInstance inst = instance(g.build(), baseClip, waveClip);
         inst.update(0f);
         LocalPose pose = new LocalPose(3);
         inst.evaluate(pose);
         assertEquals(5f, pose.tx(SPINE), EPS); // spine excluded from the layer
-        assertEquals(7f, pose.tx(ARM), EPS);   // arm branch overridden by the layer
-        assertEquals(0f, pose.tx(0), EPS);     // root untouched (bind pose)
+        assertEquals(7f, pose.tx(ARM), EPS); // arm branch overridden by the layer
+        assertEquals(0f, pose.tx(0), EPS); // root untouched (bind pose)
     }
 
     @Test

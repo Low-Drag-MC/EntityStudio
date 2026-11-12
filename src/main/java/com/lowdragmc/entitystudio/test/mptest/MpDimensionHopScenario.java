@@ -21,7 +21,10 @@ import net.minecraft.world.level.Level;
  * run before the hop, 71 after it, from zero. That is what this keeps true; the case where the
  * server's copy is <i>not</i> rebuilt is {@link MpMoverToggleScenario}'s.
  */
-@LDLRegister(name = "es_mp_dimension_hop", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_dimension_hop",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpDimensionHopScenario implements MPScenario {
 
@@ -37,27 +40,27 @@ public class MpDimensionHopScenario implements MPScenario {
     @Override
     public void define(MPScenarioBuilder s) {
         s.server("author the fixture prefabs on the server", sc -> EsMpFixtures.install());
-        s.allClients("author them on each client too", b -> b
-                .step("write", ctx -> EsMpFixtures.install()));
+        s.allClients("author them on each client too", b -> b.step("write", ctx -> EsMpFixtures.install()));
 
         s.server("stand the driver, the watcher to the south", sc -> EsMpStage.stand(sc, 0, -6, 0f));
         s.serverSettle(20);
-        s.server("give the driver a mover",
+        s.server(
+                "give the driver a mover",
                 sc -> EsMpStage.mount(sc, EsMpFixtures.MOUNT, EsMpFixtures.STRAFE_LOCKED, "control"));
         s.serverWaitUntil("the server has one", sc -> EsMpStage.driverMover(sc) != null);
 
         // ⚠️ Walking, not standing: a copy with nothing to ask for sends nothing, and three seconds
         // of standing numbered four requests — too few for a session starting over to trip on
-        s.client(EsMpStage.DRIVER, "the driver predicts, and walks its requests well past zero", b -> b
-                .timeoutMs(20_000)
-                .waitUntil("and this copy is the one predicting", ctx -> {
-                    MovementComponent mover = EsMpClient.ownMover(ctx);
-                    return mover != null && mover.role() == MovementRole.AUTONOMOUS;
-                })
-                .step("hold W", EsMpClient::holdForward)
-                .settleMs(5000)
-                .step("let go", EsMpClient::release)
-                .settleMs(500));
+        s.client(
+                EsMpStage.DRIVER, "the driver predicts, and walks its requests well past zero", b -> b.timeoutMs(20_000)
+                        .waitUntil("and this copy is the one predicting", ctx -> {
+                            MovementComponent mover = EsMpClient.ownMover(ctx);
+                            return mover != null && mover.role() == MovementRole.AUTONOMOUS;
+                        })
+                        .step("hold W", EsMpClient::holdForward)
+                        .settleMs(5000)
+                        .step("let go", EsMpClient::release)
+                        .settleMs(500));
 
         s.server("to the nether, on its roof, and remember how far the requests had got", sc -> {
             ServerPrediction prediction = EsMpStage.driverMover(sc).peekPrediction();
@@ -72,8 +75,7 @@ public class MpDimensionHopScenario implements MPScenario {
         s.server("and back to where it started", sc -> EsMpStage.resetDriver(sc));
         s.serverSettle(20);
 
-        s.client(EsMpStage.DRIVER, "back, the new player predicts again and walks", b -> b
-                .timeoutMs(20_000)
+        s.client(EsMpStage.DRIVER, "back, the new player predicts again and walks", b -> b.timeoutMs(20_000)
                 .waitUntil("the character on the new player, predicting", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     return mover != null && mover.role() == MovementRole.AUTONOMOUS;
@@ -84,18 +86,16 @@ public class MpDimensionHopScenario implements MPScenario {
                 .step("let go", EsMpClient::release)
                 .settleMs(1000));
 
-        s.server("the server walked it: its requests were run, not taken for ones it had already run",
-                sc -> {
-                    double went = sc.player(EsMpStage.DRIVER).getZ() - EsMpStage.Z;
-                    ServerPrediction prediction = EsMpStage.driverMover(sc).peekPrediction();
-                    sc.log("walked " + went + " on the server; requests run up to "
-                            + (prediction == null ? "none" : prediction.lastAppliedSeq()) + ", " + sc.get(SEQ_BEFORE)
-                            + " before the hop");
-                    sc.check("walked on the server", went > 2.0);
-                });
+        s.server("the server walked it: its requests were run, not taken for ones it had already run", sc -> {
+            double went = sc.player(EsMpStage.DRIVER).getZ() - EsMpStage.Z;
+            ServerPrediction prediction = EsMpStage.driverMover(sc).peekPrediction();
+            sc.log("walked " + went + " on the server; requests run up to "
+                    + (prediction == null ? "none" : prediction.lastAppliedSeq()) + ", " + sc.get(SEQ_BEFORE)
+                    + " before the hop");
+            sc.check("walked on the server", went > 2.0);
+        });
 
-        s.teardownAllClients("give the keyboard back", b -> b
-                .step("release", EsMpClient::release));
+        s.teardownAllClients("give the keyboard back", b -> b.step("release", EsMpClient::release));
         s.teardownServer("unmount", sc -> {
             EsMpStage.unmount(sc, EsMpFixtures.MOUNT);
             EsMpStage.resetDriver(sc);

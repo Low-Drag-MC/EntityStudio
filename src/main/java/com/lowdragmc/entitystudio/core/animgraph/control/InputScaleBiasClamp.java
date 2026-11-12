@@ -30,49 +30,73 @@ public final class InputScaleBiasClamp {
     public boolean mapRange = false;
 
     @Configurable(name = "es.skeletal_control.in_range_min", tips = "es.skeletal_control.in_range_min.tips")
-    @ConfigNumber(range = {-1000, 1000}, wheel = 0.1)
+    @ConfigNumber(
+            range = {-1000, 1000},
+            wheel = 0.1)
     public float inRangeMin = 0f;
 
     @Configurable(name = "es.skeletal_control.in_range_max", tips = "es.skeletal_control.in_range_max.tips")
-    @ConfigNumber(range = {-1000, 1000}, wheel = 0.1)
+    @ConfigNumber(
+            range = {-1000, 1000},
+            wheel = 0.1)
     public float inRangeMax = 1f;
 
     @Configurable(name = "es.skeletal_control.out_range_min", tips = "es.skeletal_control.out_range_min.tips")
-    @ConfigNumber(range = {-1000, 1000}, wheel = 0.1)
+    @ConfigNumber(
+            range = {-1000, 1000},
+            wheel = 0.1)
     public float outRangeMin = 0f;
 
     @Configurable(name = "es.skeletal_control.out_range_max", tips = "es.skeletal_control.out_range_max.tips")
-    @ConfigNumber(range = {-1000, 1000}, wheel = 0.1)
+    @ConfigNumber(
+            range = {-1000, 1000},
+            wheel = 0.1)
     public float outRangeMax = 1f;
 
     @Configurable(name = "es.skeletal_control.scale", tips = "es.skeletal_control.clamp_scale.tips")
-    @ConfigNumber(range = {-10, 10}, wheel = 0.1)
+    @ConfigNumber(
+            range = {-10, 10},
+            wheel = 0.1)
     public float scale = 1f;
 
     @Configurable(name = "es.skeletal_control.bias", tips = "es.skeletal_control.clamp_bias.tips")
-    @ConfigNumber(range = {-10, 10}, wheel = 0.1)
+    @ConfigNumber(
+            range = {-10, 10},
+            wheel = 0.1)
     public float bias = 0f;
 
     @Configurable(name = "es.skeletal_control.clamp_result", tips = "es.skeletal_control.clamp_result.tips")
     public boolean clampResult = false;
 
     @Configurable(name = "es.skeletal_control.clamp_min", tips = "es.skeletal_control.clamp_min.tips")
-    @ConfigNumber(range = {-10, 10}, wheel = 0.1)
+    @ConfigNumber(
+            range = {-10, 10},
+            wheel = 0.1)
     public float clampMin = 0f;
 
     @Configurable(name = "es.skeletal_control.clamp_max", tips = "es.skeletal_control.clamp_max.tips")
-    @ConfigNumber(range = {-10, 10}, wheel = 0.1)
+    @ConfigNumber(
+            range = {-10, 10},
+            wheel = 0.1)
     public float clampMax = 1f;
 
     @Configurable(name = "es.skeletal_control.interp_result", tips = "es.skeletal_control.interp_result.tips")
     public boolean interpResult = false;
 
-    @Configurable(name = "es.skeletal_control.interp_speed_increasing", tips = "es.skeletal_control.interp_speed_increasing.tips")
-    @ConfigNumber(range = {0, 100}, wheel = 1)
+    @Configurable(
+            name = "es.skeletal_control.interp_speed_increasing",
+            tips = "es.skeletal_control.interp_speed_increasing.tips")
+    @ConfigNumber(
+            range = {0, 100},
+            wheel = 1)
     public float interpSpeedIncreasing = 10f;
 
-    @Configurable(name = "es.skeletal_control.interp_speed_decreasing", tips = "es.skeletal_control.interp_speed_decreasing.tips")
-    @ConfigNumber(range = {0, 100}, wheel = 1)
+    @Configurable(
+            name = "es.skeletal_control.interp_speed_decreasing",
+            tips = "es.skeletal_control.interp_speed_decreasing.tips")
+    @ConfigNumber(
+            range = {0, 100},
+            wheel = 1)
     public float interpSpeedDecreasing = 10f;
 
     /** The easing's memory, one per graph instance — Unreal's {@code FInputScaleBiasClampState}. */

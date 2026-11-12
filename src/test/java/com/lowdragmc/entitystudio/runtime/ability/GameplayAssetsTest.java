@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
@@ -9,14 +14,8 @@ import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
+import org.junit.jupiter.api.Test;
 
 /**
  * {@link GameplayAssets#REGISTRIES}: the Java registries as the source every library asks first.
@@ -29,8 +28,8 @@ class GameplayAssetsTest {
     private static final String REGISTERED = "estest:assets_damage";
 
     private static EffectDef registerOne() {
-        return GameplayEffects.define(EffectDef.instant(REGISTERED,
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
+        return GameplayEffects.define(
+                EffectDef.instant(REGISTERED, EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
     }
 
     @Test
@@ -58,7 +57,8 @@ class GameplayAssetsTest {
     /** ⚠️ And an ordinary file reference is not mangled on the way past. */
     @Test
     void aFileReferenceIsLeftAlone() {
-        assertNull(ESAssets.NONE.get(ESAssetKinds.EFFECT, "file(./ldlib2/whatever.es_effect.nbt)"),
+        assertNull(
+                ESAssets.NONE.get(ESAssetKinds.EFFECT, "file(./ldlib2/whatever.es_effect.nbt)"),
                 "no library, so nothing — but it must not have been read as a built-in either");
     }
 
@@ -68,9 +68,11 @@ class GameplayAssetsTest {
      */
     @Test
     void theBuiltInAttributeSetsResolveByEitherSpelling() {
-        assertEquals(AttributeSets.get(AttributeSets.VITALS),
+        assertEquals(
+                AttributeSets.get(AttributeSets.VITALS),
                 ESAssets.NONE.get(ESAssetKinds.ATTRIBUTE_SET, AttributeSets.VITALS));
-        assertEquals(AttributeSets.get(AttributeSets.VITALS),
+        assertEquals(
+                AttributeSets.get(AttributeSets.VITALS),
                 ESAssets.NONE.get(ESAssetKinds.ATTRIBUTE_SET, "built-in(" + AttributeSets.VITALS + ")"));
     }
 
@@ -79,7 +81,8 @@ class GameplayAssetsTest {
     void aLibraryEntryOfTheSameNameDoesNotShadowTheRegistry() {
         AttributeSetDef impostor = new AttributeSetDef(AttributeSets.VITALS, List.of());
         ESAssets library = ESAssets.of(AssetSource.of(ESAssetKinds.ATTRIBUTE_SET, ref -> impostor));
-        assertSame(AttributeSets.get(AttributeSets.VITALS), library.get(ESAssetKinds.ATTRIBUTE_SET, AttributeSets.VITALS));
+        assertSame(
+                AttributeSets.get(AttributeSets.VITALS), library.get(ESAssetKinds.ATTRIBUTE_SET, AttributeSets.VITALS));
     }
 
     @Test

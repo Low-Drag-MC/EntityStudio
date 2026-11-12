@@ -4,14 +4,13 @@ import com.lowdragmc.entitystudio.runtime.combat.KeptHit;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * <b>Where and whether one cue effect plays</b> — Unreal's {@code FGameplayCueNotify_SpawnContext} with its placement
@@ -69,8 +68,10 @@ record CueSpawnContext(ESObject body, PrefabInstance tree, GameplayCueParameters
     }
 
     /** Unreal's {@code FGameplayCueNotify_SpawnCondition::ShouldSpawn} ({@code :150-205}). */
-    boolean shouldSpawn(float chanceToPlay, CueParticle.LocallyControlledSource source,
-                        CueParticle.LocallyControlledPolicy policy) {
+    boolean shouldSpawn(
+            float chanceToPlay,
+            CueParticle.LocallyControlledSource source,
+            CueParticle.LocallyControlledPolicy policy) {
         if (policy != CueParticle.LocallyControlledPolicy.ALWAYS) {
             boolean local = isLocallyControlled(sourceOf(source));
             if (local != (policy == CueParticle.LocallyControlledPolicy.LOCAL_ONLY)) {

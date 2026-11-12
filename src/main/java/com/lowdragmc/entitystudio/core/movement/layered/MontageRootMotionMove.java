@@ -7,24 +7,23 @@ import com.lowdragmc.entitystudio.core.montage.MontageRootMotion;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.warp.MotionWarping;
 import com.lowdragmc.entitystudio.core.warp.RootMotionExtractor;
 import com.lowdragmc.entitystudio.core.warp.SkeletonWarpPoints;
 import com.lowdragmc.entitystudio.core.warp.WarpContext;
 import com.lowdragmc.entitystudio.core.warp.WarpMath;
 import com.lowdragmc.entitystudio.core.warp.WarpPointResolver;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.List;
 
 /**
  * A montage's root motion as a layered move — Unreal Mover 2.0's {@code FLayeredMove_AnimRootMotion}
@@ -201,6 +200,7 @@ public final class MontageRootMotionMove extends LayeredMove {
      * the fault this whole class was rewritten to remove.
      */
     public float fadeFrom = -1f;
+
     public float fadeSeconds;
 
     /**
@@ -212,10 +212,13 @@ public final class MontageRootMotionMove extends LayeredMove {
     // the asset, re-resolved whenever the reference or the library changes; never on the wire
     @Nullable
     private transient Montage montage;
+
     @Nullable
     private transient Clip[] clips;
+
     @Nullable
     private transient MontageAssets boundTo;
+
     private transient String boundRef = "";
     private final transient float[] travel = new float[4];
     private final transient Vector3f scratch = new Vector3f();
@@ -223,10 +226,13 @@ public final class MontageRootMotionMove extends LayeredMove {
     // the warping: its state is the move's, its scratch is not
     private final MotionWarping warping = new MotionWarping();
     private final transient WarpContext warpContext = new WarpContext();
+
     @Nullable
     private transient SkeletonWarpPoints warpPoints;
+
     @Nullable
     private transient Skeleton warpPointsSkeleton;
+
     private final transient RootMotionExtractor extractor = (from, to, out) -> {
         if (montage != null) {
             // this.segmentClips: declared below, which a simple name may not reach from here
@@ -268,8 +274,8 @@ public final class MontageRootMotionMove extends LayeredMove {
      * @param montage the asset, asked for its length and for the section {@code startPosition}
      *                falls in
      */
-    public static MontageRootMotionMove of(String montageRef, float startPosition, float playRate,
-                                           Montage montage, float modelScale) {
+    public static MontageRootMotionMove of(
+            String montageRef, float startPosition, float playRate, Montage montage, float modelScale) {
         return of(montageRef, startPosition, playRate, montage, modelScale, RootMotionMix.DEFAULT);
     }
 
@@ -278,8 +284,13 @@ public final class MontageRootMotionMove extends LayeredMove {
      * {@code AnimRootMotionMove->MixMode = MixMode} ({@code PlayMoverMontageCallbackProxy.cpp:111}),
      * and whether the mode may still turn the body under it.
      */
-    public static MontageRootMotionMove of(String montageRef, float startPosition, float playRate,
-                                           Montage montage, float modelScale, RootMotionMix mix) {
+    public static MontageRootMotionMove of(
+            String montageRef,
+            float startPosition,
+            float playRate,
+            Montage montage,
+            float modelScale,
+            RootMotionMix mix) {
         MontageRootMotionMove move = new MontageRootMotionMove();
         move.mixMode = mix.mixMode();
         move.turn = mix.turn();
@@ -292,7 +303,7 @@ public final class MontageRootMotionMove extends LayeredMove {
         } else if (playRate < 0f) {
             move.duration = Math.max(0f, startPosition / -playRate);
         } else {
-            move.duration = -1f;   // parked: until the montage is stopped
+            move.duration = -1f; // parked: until the montage is stopped
         }
         return move;
     }
@@ -334,8 +345,8 @@ public final class MontageRootMotionMove extends LayeredMove {
     }
 
     @Override
-    public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                SharedSettings settings, ProposedMove out) {
+    public boolean generateMove(
+            MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
         float dt = input.dt;
         if (dt <= 0f || !bind(env.assets)) {
             return false;
@@ -384,7 +395,8 @@ public final class MontageRootMotionMove extends LayeredMove {
         // backwards instead of 1.7 blocks forward and never reached what it was swung at
         // (Unreal: the extraction is relative, AnimSequence.cpp:1653, and ConvertLocalRootMotionToWorld
         // turns it by the actor's current facing, AnimRootMotionLayeredMove.cpp:90-102).
-        out.velocity.set(travel[0], travel[1], travel[2])
+        out.velocity
+                .set(travel[0], travel[1], travel[2])
                 .mul(modelScale * fadeWeight(dt))
                 .rotateY((float) Math.toRadians(MontageRootMotion.MODEL_HALF_TURN - state.yaw))
                 .div(dt);
@@ -484,6 +496,7 @@ public final class MontageRootMotionMove extends LayeredMove {
      * asset, which is what the wire already carries.
      */
     private transient float sectionStart;
+
     private transient float sectionEnd = Float.MAX_VALUE;
     /** The anchored section is where the montage ends — see {@link #blendingOut}. Derived, like the bounds. */
     private transient boolean blendsOutAtSectionEnd;
@@ -520,7 +533,7 @@ public final class MontageRootMotionMove extends LayeredMove {
      */
     public void cutAfter(float seconds) {
         if (fadeFrom >= 0f) {
-            return;   // already fading; the first cut is the one that happened
+            return; // already fading; the first cut is the one that happened
         }
         fadeFrom = elapsed;
         fadeSeconds = Math.max(0f, seconds);
@@ -591,8 +604,10 @@ public final class MontageRootMotionMove extends LayeredMove {
         // where the montage blends itself out: only past a section nothing follows, as
         // MontageInstance's auto blend-out asks — see blendingOut
         blendsOutAtSectionEnd = montage.enableAutoBlendOut()
-                && (section < 0 || (playRate >= 0f ? montage.nextSectionIndex(section) < 0
-                : previousSection(montage, section) < 0));
+                && (section < 0
+                        || (playRate >= 0f
+                                ? montage.nextSectionIndex(section) < 0
+                                : previousSection(montage, section) < 0));
         return true;
     }
 
@@ -626,11 +641,14 @@ public final class MontageRootMotionMove extends LayeredMove {
      * custom Blend Out Trigger Time is honoured (Unreal's simulation reads the blend time alone).
      */
     private boolean blendingOut(float to) {
-        if (!blendsOutAtSectionEnd || montage == null || Math.abs(playRate) <= 1e-6f
+        if (!blendsOutAtSectionEnd
+                || montage == null
+                || Math.abs(playRate) <= 1e-6f
                 || montage.blendOut().time() <= 0f) {
             return false;
         }
-        float trigger = montage.blendOutTriggerTime() >= 0f ? montage.blendOutTriggerTime()
+        float trigger = montage.blendOutTriggerTime() >= 0f
+                ? montage.blendOutTriggerTime()
                 : montage.blendOut().time();
         float timeToEnd = (playRate > 0f ? sectionEnd - to : to - sectionStart) / Math.abs(playRate);
         return timeToEnd <= Math.max(trigger, 1e-4f);

@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.gui.editor.view;
 
 import com.lowdragmc.entitystudio.gui.editor.prefab.ComponentGizmos;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -30,8 +29,7 @@ public final class GizmoOptions {
     /** The id a UI test presses. */
     public static final String BUTTON_ID = "gizmo_options";
 
-    private GizmoOptions() {
-    }
+    private GizmoOptions() {}
 
     /**
      * The button, or null when nothing has registered a gizmo at all.
@@ -47,13 +45,15 @@ public final class GizmoOptions {
         }
         List<PreviewOptionsMenu.Group> groups = new ArrayList<>(kinds.size());
         for (String kind : kinds) {
-            groups.add(new PreviewOptionsMenu.Group(kind, List.of(
-                    new PreviewOptionsMenu.Option(SHOW,
-                            () -> ComponentGizmos.shown(kind),
-                            on -> ComponentGizmos.setShown(kind, on)),
-                    new PreviewOptionsMenu.Option(SHOW_ALL,
-                            () -> ComponentGizmos.showAll(kind),
-                            on -> ComponentGizmos.setShowAll(kind, on)))));
+            groups.add(new PreviewOptionsMenu.Group(
+                    kind,
+                    List.of(
+                            new PreviewOptionsMenu.Option(
+                                    SHOW, () -> ComponentGizmos.shown(kind), on -> ComponentGizmos.setShown(kind, on)),
+                            new PreviewOptionsMenu.Option(
+                                    SHOW_ALL,
+                                    () -> ComponentGizmos.showAll(kind),
+                                    on -> ComponentGizmos.setShowAll(kind, on)))));
         }
         return PreviewOptionsMenu.groupedButton(BUTTON_ID, "es.view.gizmos", groups);
     }

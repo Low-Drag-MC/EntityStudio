@@ -29,8 +29,7 @@ package com.lowdragmc.entitystudio.core.navigation;
  */
 public final class NavCell {
 
-    private NavCell() {
-    }
+    private NavCell() {}
 
     private static final int FLOOR_SHIFT = 12;
     private static final int HEADROOM_SHIFT = 16;
@@ -60,8 +59,8 @@ public final class NavCell {
     /** Something next to this cell was in a chunk that was not loaded; it is rebuilt when that loads. */
     public static final long EDGE_UNKNOWN = 1L << 62;
 
-    public static long of(int index, int floor16, int headroom16, int area, int profile, int water8,
-                          int slow, long flags) {
+    public static long of(
+            int index, int floor16, int headroom16, int area, int profile, int water8, int slow, long flags) {
         return (index & 0xFFFL)
                 | ((long) (floor16 & 15) << FLOOR_SHIFT)
                 | ((long) Math.min(Math.max(headroom16, 0), 255) << HEADROOM_SHIFT)

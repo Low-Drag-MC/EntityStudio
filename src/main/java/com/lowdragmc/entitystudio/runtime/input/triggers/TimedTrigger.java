@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.runtime.input.InputTrigger;
 import com.lowdragmc.entitystudio.runtime.input.InputValue;
 import com.lowdragmc.entitystudio.runtime.input.TriggerContext;
 import com.lowdragmc.entitystudio.runtime.input.TriggerState;
-
 import java.util.Locale;
 
 /**

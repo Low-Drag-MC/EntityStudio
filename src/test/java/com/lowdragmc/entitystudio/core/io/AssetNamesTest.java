@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.core.io;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * A name out of a model file survives becoming a file name, unless a filesystem really refuses it.
@@ -40,8 +40,7 @@ class AssetNamesTest {
     /** The nine Windows reserves, and the control range. Mixamo's pipe is one of them. */
     @Test
     void charactersAFilesystemRefusesAreReplaced() {
-        assertEquals("Armature_mixamo.com_Layer0",
-                AssetNames.fileSafe("Armature|mixamo.com|Layer0"));
+        assertEquals("Armature_mixamo.com_Layer0", AssetNames.fileSafe("Armature|mixamo.com|Layer0"));
         assertEquals("a_b_c_d_e_f_g_h_i", AssetNames.fileSafe("a<b>c:d\"e/f\\g|h?i"));
         assertEquals("tab_here", AssetNames.fileSafe("tab\there"));
         assertEquals("nul_here", AssetNames.fileSafe("nul" + (char) 0 + "here"));
@@ -93,11 +92,10 @@ class AssetNamesTest {
      */
     @Test
     void sanitisingIsIdempotent() {
-        for (String name : new String[]{"Merlin", "走路", "Armature|mixamo.com|Layer0", "CON",
-                "Idle.", "a<b>c", "already_safe"}) {
+        for (String name :
+                new String[] {"Merlin", "走路", "Armature|mixamo.com|Layer0", "CON", "Idle.", "a<b>c", "already_safe"}) {
             String once = AssetNames.fileSafe(name);
-            assertEquals(once, AssetNames.fileSafe(once),
-                    "'" + name + "' does not survive a second pass");
+            assertEquals(once, AssetNames.fileSafe(once), "'" + name + "' does not survive a second pass");
         }
     }
 
@@ -127,14 +125,18 @@ class AssetNamesTest {
     @Test
     void theCurrentNameIsAskedForFirstAndTheOldOnesStillWork() {
         assertEquals("大黑蜘蛛", AssetNames.fileCandidates("大黑蜘蛛").getFirst());
-        assertTrue(AssetNames.fileCandidates("大黑蜘蛛").contains("____"),
+        assertTrue(
+                AssetNames.fileCandidates("大黑蜘蛛").contains("____"),
                 "a cache written by the old ASCII rule must still be found");
 
         assertEquals("Merlin", AssetNames.fileCandidates("Merlin").getFirst());
-        assertTrue(AssetNames.fileCandidates("Merlin").contains("merlin"),
+        assertTrue(
+                AssetNames.fileCandidates("Merlin").contains("merlin"),
                 "and the lowercased one it used to be written as");
 
-        assertEquals(java.util.List.of("skin_a"), AssetNames.fileCandidates("skin_a"),
+        assertEquals(
+                java.util.List.of("skin_a"),
+                AssetNames.fileCandidates("skin_a"),
                 "a name the rules agree on is asked for once");
     }
 
@@ -151,10 +153,15 @@ class AssetNamesTest {
         String one = AssetNames.asciiPath("大黑蜘蛛.png", "/cache/aaaa/textures/大黑蜘蛛.png");
         String two = AssetNames.asciiPath("小白蜘蛛.png", "/cache/bbbb/textures/小白蜘蛛.png");
         assertNotEquals(one, two);
-        for (String path : new String[]{one, two}) {
+        for (String path : new String[] {one, two}) {
             for (char c : path.toCharArray()) {
-                assertTrue((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'
-                                || c == '.' || c == '-' || c == '/',
+                assertTrue(
+                        (c >= 'a' && c <= 'z')
+                                || (c >= '0' && c <= '9')
+                                || c == '_'
+                                || c == '.'
+                                || c == '-'
+                                || c == '/',
                         "'" + path + "' is not a legal ResourceLocation path");
             }
         }
@@ -163,14 +170,17 @@ class AssetNamesTest {
     /** Nothing comes back containing something a filesystem would refuse. */
     @Test
     void theResultIsAlwaysUsable() {
-        for (String hostile : new String[]{"", "...", "   ", "??", "a/b", "" + (char) 1 + (char) 2,
-                "走路|跑步", "CON.", "x".repeat(200)}) {
+        for (String hostile :
+                new String[] {"", "...", "   ", "??", "a/b", "" + (char) 1 + (char) 2, "走路|跑步", "CON.", "x".repeat(200)
+                }) {
             String safe = AssetNames.fileSafe(hostile);
             for (char c : safe.toCharArray()) {
-                assertTrue(c >= 0x20 && c != 0x7F && "<>:\"/\\|?*".indexOf(c) < 0,
+                assertTrue(
+                        c >= 0x20 && c != 0x7F && "<>:\"/\\|?*".indexOf(c) < 0,
                         "'" + hostile + "' produced an illegal character in '" + safe + "'");
             }
-            assertTrue(safe.isEmpty() || (!safe.endsWith(".") && !safe.endsWith(" ")),
+            assertTrue(
+                    safe.isEmpty() || (!safe.endsWith(".") && !safe.endsWith(" ")),
                     "'" + hostile + "' produced a name Windows would rewrite: '" + safe + "'");
         }
     }

@@ -1,19 +1,18 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.MorphTarget;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Importing glTF morph targets — design doc 31 §2.2/§3.2 — on a hand-built file, so what is under
@@ -54,7 +53,8 @@ class MorphImportTest {
         buffer.putShort((short) 0).putShort((short) 1).putShort((short) 2);
 
         String b64 = Base64.getEncoder().encodeToString(buffer.array());
-        String json = """
+        String json =
+                """
                 {
                   "asset": {"version": "2.0"},
                   "scene": 0,
@@ -86,7 +86,8 @@ class MorphImportTest {
                   ],
                   "buffers": [{"byteLength": 114, "uri": "data:application/octet-stream;base64,$B64$"}]
                 }
-                """.replace("$B64$", b64);
+                """
+                        .replace("$B64$", b64);
         Path file = tempDir.resolve("face.gltf");
         Files.writeString(file, json);
         return file;
@@ -96,8 +97,8 @@ class MorphImportTest {
     private ImportResult importWith(float scale, boolean rotate) throws IOException {
         // ⚠️ fitHeight 0: this test measures the bake that `scale` asks for, and a fit height would
         // compute a scale of its own from the model's size instead (ImportSettings.fitHeight)
-        ImportResult result = new GltfImporter().importModel(writeMorphGltf().toFile(),
-                new ImportSettings(scale, rotate, false, false, 0f));
+        ImportResult result = new GltfImporter()
+                .importModel(writeMorphGltf().toFile(), new ImportSettings(scale, rotate, false, false, 0f));
         assertTrue(result.success(), "issues: " + result.issues());
         return result;
     }
@@ -113,11 +114,11 @@ class MorphImportTest {
     void theShapesComeInWithTheirNamesAndOnlyTheVerticesTheyMove() throws IOException {
         SubMesh submesh = only(importWith(1f, false));
 
-        assertEquals(1, submesh.morphTargetCount(),
-                "two targets in the file, and the one that moves nothing is dropped");
+        assertEquals(
+                1, submesh.morphTargetCount(), "two targets in the file, and the one that moves nothing is dropped");
         MorphTarget smile = submesh.morphTarget(0);
         assertEquals("Smile", smile.name(), "the name comes from extras.targetNames");
-        assertArrayEquals(new int[]{1}, smile.vertices(), "one of three vertices moved");
+        assertArrayEquals(new int[] {1}, smile.vertices(), "one of three vertices moved");
         assertEquals(1f, smile.positionDeltas()[0], EPS);
         assertFalse(smile.hasNormals(), "the file gave no NORMAL target");
     }
@@ -125,8 +126,8 @@ class MorphImportTest {
     @Test
     void theShapeThatMovesNothingIsReportedRatherThanSilentlyDropped() throws IOException {
         ImportResult result = importWith(1f, false);
-        assertTrue(result.issues().stream().anyMatch(i -> i.message().contains("Flat")),
-                "issues were " + result.issues());
+        assertTrue(
+                result.issues().stream().anyMatch(i -> i.message().contains("Flat")), "issues were " + result.issues());
     }
 
     /**
@@ -161,8 +162,9 @@ class MorphImportTest {
     void theShapesSurviveTheAssetTheImporterWrites() throws IOException {
         SubMesh submesh = only(importWith(1f, false));
         var tag = com.lowdragmc.entitystudio.runtime.asset.MeshCodec.write(
-                new Mesh("face", new String[0], new org.joml.Matrix4f[0], new SubMesh[]{submesh}));
-        SubMesh back = com.lowdragmc.entitystudio.runtime.asset.MeshCodec.read(tag).submesh(0);
+                new Mesh("face", new String[0], new org.joml.Matrix4f[0], new SubMesh[] {submesh}));
+        SubMesh back =
+                com.lowdragmc.entitystudio.runtime.asset.MeshCodec.read(tag).submesh(0);
         assertEquals("Smile", back.morphTarget(0).name());
         assertEquals(1f, back.morphTarget(0).positionDeltas()[0], EPS);
     }

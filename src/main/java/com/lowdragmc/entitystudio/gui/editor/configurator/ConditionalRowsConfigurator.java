@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.configurator;
 
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 

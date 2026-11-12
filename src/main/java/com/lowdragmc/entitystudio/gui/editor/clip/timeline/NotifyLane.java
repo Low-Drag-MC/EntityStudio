@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
-import net.minecraft.network.chat.Component;
-
 import java.util.List;
+import net.minecraft.network.chat.Component;
 
 /**
  * One notify track as a timeline row — Unreal's {@code FAnimNotifyTrack} on screen.

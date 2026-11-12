@@ -32,11 +32,11 @@ public final class RenderPaths {
 
     /** Draw calls issued since the last reset, and in the frame that finished most recently. */
     private static int drawCallTotal;
+
     private static int drawCallsLastFrame;
     private static int drawCallsThisFrame;
 
-    private RenderPaths() {
-    }
+    private RenderPaths() {}
 
     /**
      * Records one submesh draw.
@@ -107,8 +107,7 @@ public final class RenderPaths {
             if (!out.isEmpty()) {
                 out.append(", ");
             }
-            out.append(path.name().toLowerCase(Locale.ROOT)).append('=')
-                    .append(TOTALS[path.ordinal()]);
+            out.append(path.name().toLowerCase(Locale.ROOT)).append('=').append(TOTALS[path.ordinal()]);
         }
         return out.isEmpty() ? "nothing drawn" : out.toString();
     }

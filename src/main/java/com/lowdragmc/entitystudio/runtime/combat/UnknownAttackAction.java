@@ -25,9 +25,12 @@ public final class UnknownAttackAction extends AttackAction {
 
     @Override
     public void run(Hit hit) {
-        WarnOnce.warn("attack-action-unknown-" + type.id(),
+        WarnOnce.warn(
+                "attack-action-unknown-" + type.id(),
                 "[es] the attack '{}' has an action of the kind '{}', which nothing registered here — "
-                        + "the hit landed and that action did nothing", hit.window(), type.id());
+                        + "the hit landed and that action did nothing",
+                hit.window(),
+                type.id());
     }
 
     @Override

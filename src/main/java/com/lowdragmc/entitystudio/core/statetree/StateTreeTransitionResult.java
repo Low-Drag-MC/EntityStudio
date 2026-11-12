@@ -17,6 +17,7 @@ public final class StateTreeTransitionResult {
     public int currentState = StateTreeStateHandle.INVALID;
     /** The tree's last tick status when the transition was asked for. */
     public StateTreeRunStatus currentRunStatus = StateTreeRunStatus.UNSET;
+
     public StateChangeType changeType = StateChangeType.CHANGED;
     public TransitionPriority priority = TransitionPriority.NONE;
 

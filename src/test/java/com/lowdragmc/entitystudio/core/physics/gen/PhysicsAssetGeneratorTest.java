@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.physics.gen;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
@@ -17,15 +19,12 @@ import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.test.gametest.PhysicsTestModels;
+import java.util.List;
+import java.util.Random;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.Random;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * <b>Generating a physics asset</b> (doc 56 §17.5): the hull, the fitted shapes, the humanoid's names and joints, the
@@ -54,7 +53,9 @@ class PhysicsAssetGeneratorTest {
         assertNotNull(hull);
         assertEquals(8, hull.vertexCount());
         assertEquals(1, QuickHull.volume(hull), 1e-5);
-        assertNull(QuickHull.build(new float[]{0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0}, 4, 128), "four points in a plane span nothing");
+        assertNull(
+                QuickHull.build(new float[] {0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0}, 4, 128),
+                "four points in a plane span nothing");
     }
 
     @Test
@@ -62,7 +63,8 @@ class PhysicsAssetGeneratorTest {
         Random random = new Random(2);
         float[] points = new float[3 * 300];
         for (int i = 0; i < 300; i++) {
-            Vector3f p = new Vector3f(random.nextFloat() - 0.5f, random.nextFloat() - 0.5f, random.nextFloat() - 0.5f).normalize();
+            Vector3f p = new Vector3f(random.nextFloat() - 0.5f, random.nextFloat() - 0.5f, random.nextFloat() - 0.5f)
+                    .normalize();
             points[3 * i] = p.x;
             points[3 * i + 1] = p.y * 0.5f;
             points[3 * i + 2] = p.z;
@@ -73,8 +75,9 @@ class PhysicsAssetGeneratorTest {
         assertNotNull(full);
         assertNotNull(cut);
         assertTrue(cut.vertexCount() <= 16, "at most the budget: " + cut.vertexCount());
-        assertTrue(QuickHull.volume(cut) > 0.6 * QuickHull.volume(full), "most of the volume: " + QuickHull.volume(cut)
-                + " of " + QuickHull.volume(full));
+        assertTrue(
+                QuickHull.volume(cut) > 0.6 * QuickHull.volume(full),
+                "most of the volume: " + QuickHull.volume(cut) + " of " + QuickHull.volume(full));
         assertTrue(QuickHull.volume(cut) <= QuickHull.volume(full) + 1e-6);
         // every point is on or inside every face of the full hull
         float[] v = full.vertices();
@@ -83,7 +86,8 @@ class PhysicsAssetGeneratorTest {
             Vector3f a = new Vector3f(v[3 * t[f]], v[3 * t[f] + 1], v[3 * t[f] + 2]);
             Vector3f b = new Vector3f(v[3 * t[f + 1]], v[3 * t[f + 1] + 1], v[3 * t[f + 1] + 2]);
             Vector3f c = new Vector3f(v[3 * t[f + 2]], v[3 * t[f + 2] + 1], v[3 * t[f + 2] + 2]);
-            Vector3f n = b.sub(a, new Vector3f()).cross(c.sub(a, new Vector3f())).normalize();
+            Vector3f n =
+                    b.sub(a, new Vector3f()).cross(c.sub(a, new Vector3f())).normalize();
             for (int i = 0; i < 300; i++) {
                 float d = n.dot(points[3 * i] - a.x, points[3 * i + 1] - a.y, points[3 * i + 2] - a.z);
                 assertTrue(d < 1e-4f, "point " + i + " outside a face by " + d);
@@ -97,17 +101,21 @@ class PhysicsAssetGeneratorTest {
     private static float[][] turnedBox(float hx, float hy, float hz, Quaternionf q, Vector3f c) {
         float[] points = new float[24];
         for (int i = 0; i < 8; i++) {
-            Vector3f p = q.transform(new Vector3f((i & 1) == 0 ? -hx : hx, (i & 2) == 0 ? -hy : hy, (i & 4) == 0 ? -hz : hz)).add(c);
+            Vector3f p = q.transform(
+                            new Vector3f((i & 1) == 0 ? -hx : hx, (i & 2) == 0 ? -hy : hy, (i & 4) == 0 ? -hz : hz))
+                    .add(c);
             points[3 * i] = p.x;
             points[3 * i + 1] = p.y;
             points[3 * i + 2] = p.z;
         }
-        int[] faces = {0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3};
+        int[] faces = {
+            0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3
+        };
         float[] triangles = new float[faces.length];
         for (int i = 0; i < faces.length; i++) {
             triangles[i] = faces[i];
         }
-        return new float[][]{points, triangles};
+        return new float[][] {points, triangles};
     }
 
     private static int[] ints(float[] values) {
@@ -120,7 +128,8 @@ class PhysicsAssetGeneratorTest {
 
     @Test
     void aTurnedLimbWithASquareSectionIsBoxedExactlyByItsTriangles() {
-        // a block limb 4×12×4 turned 30° about its own long axis: its principal axes cannot tell which way round the square
+        // a block limb 4×12×4 turned 30° about its own long axis: its principal axes cannot tell which way round the
+        // square
         // section is, its faces can
         Quaternionf q = new Quaternionf().rotateY((float) Math.toRadians(30)).rotateZ((float) Math.toRadians(10));
         float[][] box = turnedBox(0.125f, 0.375f, 0.125f, q, new Vector3f(0.1f, -0.3f, 0.05f));
@@ -146,14 +155,20 @@ class PhysicsAssetGeneratorTest {
     @Test
     void aCapsuleRunsAlongTheLongestSideAndEndsWhereTheBoxDoes() {
         float[][] box = turnedBox(0.125f, 0.375f, 0.125f, new Quaternionf(), new Vector3f());
-        PhysicsShape capsule = ShapeFitter.primitive(GeneratorSettings.ShapeType.CAPSULE, ShapeFitter.box(box[0], 8, null, true));
+        PhysicsShape capsule =
+                ShapeFitter.primitive(GeneratorSettings.ShapeType.CAPSULE, ShapeFitter.box(box[0], 8, null, true));
         assertEquals(PhysicsShape.Kind.CAPSULE, capsule.kind);
         assertEquals(0.125f * 1.01f, capsule.radius, 1e-5f);
-        assertEquals(0.375f * 1.01f, capsule.halfHeight + capsule.radius, 1e-5f, "its tips at the box's ends (UE's stop short)");
+        assertEquals(
+                0.375f * 1.01f,
+                capsule.halfHeight + capsule.radius,
+                1e-5f,
+                "its tips at the box's ends (UE's stop short)");
         Vector3f along = capsule.rotation.transform(new Vector3f(0, 1, 0));
         assertEquals(1, Math.abs(along.y), 1e-5f, "along the long side: " + along);
 
-        PhysicsShape sphere = ShapeFitter.primitive(GeneratorSettings.ShapeType.SPHERE, ShapeFitter.box(box[0], 8, null, true));
+        PhysicsShape sphere =
+                ShapeFitter.primitive(GeneratorSettings.ShapeType.SPHERE, ShapeFitter.box(box[0], 8, null, true));
         assertEquals(0.375f * 1.01f, sphere.radius, 1e-5f, "UE: the largest half extent");
     }
 
@@ -178,7 +193,8 @@ class PhysicsAssetGeneratorTest {
             total += shape.volume();
         }
         assertTrue(two.size() >= 2, "cut: " + two.size());
-        assertTrue(total < 0.8f * one.volume(), "the halves leave the corner out: " + total + " against " + one.volume());
+        assertTrue(
+                total < 0.8f * one.volume(), "the halves leave the corner out: " + total + " against " + one.volume());
     }
 
     // ---- the humanoid's names -------------------------------------------------------------------------------------
@@ -215,11 +231,29 @@ class PhysicsAssetGeneratorTest {
 
     @Test
     void mixamosLegIsTheShinBelowItsUpLegAndRigifysSecondSegmentIsRigid() {
-        String[] names = {"mixamorig:Hips", "mixamorig:Spine", "mixamorig:Head", "mixamorig:LeftUpLeg", "mixamorig:LeftLeg",
-                "mixamorig:RightUpLeg", "mixamorig:RightLeg", "DEF-upper_arm.L", "DEF-upper_arm.L.001"};
+        String[] names = {
+            "mixamorig:Hips",
+            "mixamorig:Spine",
+            "mixamorig:Head",
+            "mixamorig:LeftUpLeg",
+            "mixamorig:LeftLeg",
+            "mixamorig:RightUpLeg",
+            "mixamorig:RightLeg",
+            "DEF-upper_arm.L",
+            "DEF-upper_arm.L.001"
+        };
         int[] parents = {-1, 0, 1, 0, 3, 0, 5, 1, 7};
-        float[][] at = {{0, 1, 0}, {0, 1.2f, 0}, {0, 1.6f, 0}, {0.1f, 0.95f, 0}, {0.1f, 0.5f, 0}, {-0.1f, 0.95f, 0},
-                {-0.1f, 0.5f, 0}, {0.2f, 1.4f, 0}, {0.3f, 1.4f, 0}};
+        float[][] at = {
+            {0, 1, 0},
+            {0, 1.2f, 0},
+            {0, 1.6f, 0},
+            {0.1f, 0.95f, 0},
+            {0.1f, 0.5f, 0},
+            {-0.1f, 0.95f, 0},
+            {-0.1f, 0.5f, 0},
+            {0.2f, 1.4f, 0},
+            {0.3f, 1.4f, 0}
+        };
         HumanoidRig rig = HumanoidRig.recognise(skeleton(names, parents, at));
         assertNotNull(rig);
         assertEquals(HumanoidRig.Part.LOWER_LEG, rig.slot(4).part());
@@ -247,29 +281,53 @@ class PhysicsAssetGeneratorTest {
     @Test
     void bothArmsBendForwardAndBothKneesBackWhereUnitysWouldBendOneElbowTheWrongWay() {
         // T-pose arms (out sideways) and I-pose legs: the twist turns the bone forward from its rest, left as right
-        String[] names = {"hips", "spine", "head", "upperarm_l", "lowerarm_l", "upperarm_r", "lowerarm_r", "thigh_l", "calf_l",
-                "thigh_r", "calf_r"};
+        String[] names = {
+            "hips",
+            "spine",
+            "head",
+            "upperarm_l",
+            "lowerarm_l",
+            "upperarm_r",
+            "lowerarm_r",
+            "thigh_l",
+            "calf_l",
+            "thigh_r",
+            "calf_r"
+        };
         int[] parents = {-1, 0, 1, 1, 3, 1, 5, 0, 7, 0, 9};
-        float[][] at = {{0, 1, 0}, {0, 1.3f, 0}, {0, 1.6f, 0}, {0.2f, 1.45f, 0}, {0.5f, 1.45f, 0}, {-0.2f, 1.45f, 0},
-                {-0.5f, 1.45f, 0}, {0.1f, 0.95f, 0}, {0.1f, 0.5f, 0}, {-0.1f, 0.95f, 0}, {-0.1f, 0.5f, 0}};
+        float[][] at = {
+            {0, 1, 0},
+            {0, 1.3f, 0},
+            {0, 1.6f, 0},
+            {0.2f, 1.45f, 0},
+            {0.5f, 1.45f, 0},
+            {-0.2f, 1.45f, 0},
+            {-0.5f, 1.45f, 0},
+            {0.1f, 0.95f, 0},
+            {0.1f, 0.5f, 0},
+            {-0.1f, 0.95f, 0},
+            {-0.1f, 0.5f, 0}
+        };
         HumanoidRig rig = HumanoidRig.recognise(skeleton(names, parents, at));
         assertNotNull(rig);
         Vector3f forward = new Vector3f(0, 0, 1);
-        for (int elbow : new int[]{4, 6}) {
+        for (int elbow : new int[] {4, 6}) {
             Vector3f along = new Vector3f(at[elbow][0] - at[elbow - 1][0], 0, 0);
             HumanoidRig.JointSpec spec = rig.joint(elbow, along, 1, false);
             assertNotNull(spec);
             assertEquals(0, spec.lowerTwist(), "the elbow bends one way");
             assertEquals(90, spec.upperTwist());
-            Vector3f bent = new Quaternionf().fromAxisAngleDeg(spec.twistAxis(), 45).transform(new Vector3f(along).normalize());
+            Vector3f bent =
+                    new Quaternionf().fromAxisAngleDeg(spec.twistAxis(), 45).transform(new Vector3f(along).normalize());
             assertTrue(bent.dot(forward) > 0.5f, names[elbow] + " bends forward: " + bent);
         }
-        for (int knee : new int[]{8, 10}) {
+        for (int knee : new int[] {8, 10}) {
             HumanoidRig.JointSpec spec = rig.joint(knee, new Vector3f(0, -1, 0), 1, false);
             assertNotNull(spec);
             assertEquals(-80, spec.lowerTwist());
             assertEquals(0, spec.upperTwist());
-            Vector3f bent = new Quaternionf().fromAxisAngleDeg(spec.twistAxis(), -45).transform(new Vector3f(0, -1, 0));
+            Vector3f bent =
+                    new Quaternionf().fromAxisAngleDeg(spec.twistAxis(), -45).transform(new Vector3f(0, -1, 0));
             assertTrue(bent.dot(forward) < -0.5f, names[knee] + " bends back: " + bent);
             assertEquals(JointMotion.LOCKED, spec.swing1());
         }
@@ -284,8 +342,10 @@ class PhysicsAssetGeneratorTest {
         settings.shapeType = GeneratorSettings.ShapeType.BLOCK_PARTS;
         PhysicsAsset asset = PhysicsAssetGenerator.generate(model.skeleton(), model.meshes(), settings);
 
-        assertEquals(List.of("body", "head", "rightArm", "leftArm", "rightLeg", "leftLeg"),
-                asset.bodies.stream().map(body -> body.bone).toList(), "no body on the bare root (UE would make a tiny one)");
+        assertEquals(
+                List.of("body", "head", "rightArm", "leftArm", "rightLeg", "leftLeg"),
+                asset.bodies.stream().map(body -> body.bone).toList(),
+                "no body on the bare root (UE would make a tiny one)");
         PhysicsBody arm = asset.body("rightArm");
         assertNotNull(arm);
         assertEquals(1, arm.shapes.size());
@@ -320,8 +380,10 @@ class PhysicsAssetGeneratorTest {
 
     /** At the bind pose the two frames coincide: every angle nothing. */
     private static void assertAtRest(Skeleton skeleton, PhysicsConstraint constraint) {
-        Matrix4f child = skeleton.bindComponentTransform(skeleton.indexOf(constraint.childBone), new Matrix4f(), new Matrix4f());
-        Matrix4f parent = skeleton.bindComponentTransform(skeleton.indexOf(constraint.parentBone), new Matrix4f(), new Matrix4f());
+        Matrix4f child =
+                skeleton.bindComponentTransform(skeleton.indexOf(constraint.childBone), new Matrix4f(), new Matrix4f());
+        Matrix4f parent = skeleton.bindComponentTransform(
+                skeleton.indexOf(constraint.parentBone), new Matrix4f(), new Matrix4f());
         Quaternionf a = parent.getNormalizedRotation(new Quaternionf()).mul(constraint.parentRotation);
         Quaternionf b = child.getNormalizedRotation(new Quaternionf()).mul(constraint.childRotation);
         JointAngles angles = new JointAngles().set(a, b);
@@ -340,7 +402,8 @@ class PhysicsAssetGeneratorTest {
         PhysicsAsset asset = PhysicsAssetGenerator.generate(model.skeleton(), model.meshes(), settings);
         assertTrue(asset.bodies.stream().allMatch(body -> body.shapes.get(0).kind == PhysicsShape.Kind.CAPSULE));
         assertTrue(asset.collisionGroups.isEmpty());
-        // the legs are flush side by side: UE's last pass keeps the overlapping pair apart; the head is far from the legs
+        // the legs are flush side by side: UE's last pass keeps the overlapping pair apart; the head is far from the
+        // legs
         assertFalse(asset.collides("leftLeg", "rightLeg", null), "the legs overlap in the bind pose");
         assertTrue(asset.collides("head", "leftLeg", null), "the head and a leg do not");
     }
@@ -359,16 +422,20 @@ class PhysicsAssetGeneratorTest {
             assertEquals(i == 1 ? "head" : "braid_" + (i - 1), link.parentBone);
             assertEquals(JointMotion.LIMITED, link.profile.swing1Motion, "not a humanoid part: UE's 45° all round");
             assertEquals(45, link.profile.swing1Limit);
-            Matrix4f bone = model.skeleton().bindComponentTransform(model.skeleton().indexOf(link.childBone), new Matrix4f(),
-                    new Matrix4f());
-            Vector3f twist = bone.getNormalizedRotation(new Quaternionf()).mul(link.childRotation).transform(new Vector3f(1, 0, 0));
+            Matrix4f bone = model.skeleton()
+                    .bindComponentTransform(model.skeleton().indexOf(link.childBone), new Matrix4f(), new Matrix4f());
+            Vector3f twist = bone.getNormalizedRotation(new Quaternionf())
+                    .mul(link.childRotation)
+                    .transform(new Vector3f(1, 0, 0));
             assertTrue(twist.y < -0.9f, "the twist axis runs down the segment: " + twist);
             assertAtRest(model.skeleton(), link);
         }
 
         GeneratorSettings coarse = new GeneratorSettings();
         PhysicsAsset merged = PhysicsAssetGenerator.generate(model.skeleton(), model.meshes(), coarse);
-        assertTrue(merged.bodies.size() < 6, "at UE's 20 cm the small segments merge into their parents: " + merged.bodies.size());
+        assertTrue(
+                merged.bodies.size() < 6,
+                "at UE's 20 cm the small segments merge into their parents: " + merged.bodies.size());
     }
 
     @Test
@@ -423,7 +490,8 @@ class PhysicsAssetGeneratorTest {
         PhysicsAsset again = PhysicsAssetGenerator.regenerate(asset, model.skeleton(), model.meshes(), settings);
         assertEquals("Legs", again.groupOf("leftLeg").name, "a body moved to a group of the author's stays there");
         assertEquals(0x112233, again.groupOf("head").color, "the generator's group keeps its edits");
-        assertEquals(PhysicsAssetGenerator.GROUP, again.groupOf("rightArm").name, "a body made again joins the generator's");
+        assertEquals(
+                PhysicsAssetGenerator.GROUP, again.groupOf("rightArm").name, "a body made again joins the generator's");
         assertEquals(2, again.collisionGroups.size());
     }
 
@@ -439,7 +507,8 @@ class PhysicsAssetGeneratorTest {
         tip.provenance.override(Provenance.SHAPES);
 
         // at UE's 20 cm the tip merges into braid_4 and the generator makes no body for it
-        PhysicsAsset again = PhysicsAssetGenerator.regenerate(asset, model.skeleton(), model.meshes(), new GeneratorSettings());
+        PhysicsAsset again =
+                PhysicsAssetGenerator.regenerate(asset, model.skeleton(), model.meshes(), new GeneratorSettings());
         assertNotNull(again.body("braid_5"), "kept for its edits");
         PhysicsConstraint joint = again.constraint("braid_5");
         assertNotNull(joint, "and so is its joint, or it would fall off");
@@ -453,14 +522,16 @@ class PhysicsAssetGeneratorTest {
         for (String leg : List.of("leftLeg", "rightLeg")) {
             PhysicsConstraint hip = asset.constraint(leg);
             assertNotNull(hip);
-            Matrix4f bone = model.skeleton().bindComponentTransform(model.skeleton().indexOf(leg), new Matrix4f(), new Matrix4f());
+            Matrix4f bone = model.skeleton()
+                    .bindComponentTransform(model.skeleton().indexOf(leg), new Matrix4f(), new Matrix4f());
             Quaternionf frame = bone.getNormalizedRotation(new Quaternionf()).mul(hip.childRotation);
             Vector3f twist = frame.transform(new Vector3f(1, 0, 0));
             assertEquals(1, Math.abs(twist.x), 1e-4f, leg + "'s twist is the side axis, the bend's: " + twist);
             // the humanoid faces +Z: a positive twist swings the leg forward
             Vector3f swung = new Quaternionf().fromAxisAngleDeg(twist, 30).transform(new Vector3f(0, -1, 0));
             assertTrue(swung.z > 0.4f, leg + " swings forward on a positive twist: " + swung);
-            assertTrue(hip.profile.upperTwistLimit > -hip.profile.lowerTwistLimit, "and goes further forward than back");
+            assertTrue(
+                    hip.profile.upperTwistLimit > -hip.profile.lowerTwistLimit, "and goes further forward than back");
         }
     }
 
@@ -470,10 +541,13 @@ class PhysicsAssetGeneratorTest {
         PhysicsAsset asset = PhysicsAssetGenerator.generate(model.skeleton(), model.meshes(), new GeneratorSettings());
         AnimationLimits limits = new AnimationLimits();
         limits.margin = 0;
-        limits.apply(asset, model.skeleton(), List.of(new Clip("still", 1f, true, new Track[]{swing("leftLeg", 0, 0)},
-                Clip.NO_NOTIFIES, null)));
+        limits.apply(
+                asset,
+                model.skeleton(),
+                List.of(new Clip("still", 1f, true, new Track[] {swing("leftLeg", 0, 0)}, Clip.NO_NOTIFIES, null)));
         for (PhysicsConstraint constraint : asset.constraints) {
-            assertTrue(Float.isFinite(constraint.profile.swing1Limit) && Float.isFinite(constraint.profile.swing2Limit),
+            assertTrue(
+                    Float.isFinite(constraint.profile.swing1Limit) && Float.isFinite(constraint.profile.swing2Limit),
                     constraint.name + ": " + constraint.profile.swing1Limit + ", " + constraint.profile.swing2Limit);
             assertTrue(constraint.profile.swing1Limit > 0);
         }
@@ -486,7 +560,7 @@ class PhysicsAssetGeneratorTest {
         settings.angularLimits = GeneratorSettings.AngularLimits.LIMITED;
         PhysicsAsset asset = PhysicsAssetGenerator.generate(model.skeleton(), model.meshes(), settings);
         // the left leg swings forward and back about the side axis, out to 50° forward and 30° back
-        Clip walk = new Clip("walk", 1f, true, new Track[]{swing("leftLeg", 50, -30)}, Clip.NO_NOTIFIES, null);
+        Clip walk = new Clip("walk", 1f, true, new Track[] {swing("leftLeg", 50, -30)}, Clip.NO_NOTIFIES, null);
         AnimationLimits limits = new AnimationLimits();
         AnimationLimits.Result result = limits.apply(asset, model.skeleton(), List.of(walk));
         assertEquals(5, result.constraints());
@@ -497,7 +571,8 @@ class PhysicsAssetGeneratorTest {
         // the leg's frame twists about the leg itself, so a swing forward and back is swing, not twist
         float reach = Math.max(hip.profile.swing1Limit, hip.profile.swing2Limit);
         assertEquals(60, reach, 1.5f, "the farthest swing, 50°, and 10° margin");
-        assertEquals(10, Math.min(hip.profile.swing1Limit, hip.profile.swing2Limit), 1.5f, "the other way only the margin");
+        assertEquals(
+                10, Math.min(hip.profile.swing1Limit, hip.profile.swing2Limit), 1.5f, "the other way only the margin");
         assertEquals(-10, hip.profile.lowerTwistLimit, 0.5f);
         assertEquals(10, hip.profile.upperTwistLimit, 0.5f);
         PhysicsConstraint arm = asset.constraint("rightArm");
@@ -520,14 +595,17 @@ class PhysicsAssetGeneratorTest {
         return new Track(joint, TrackPath.ROTATION, Interpolation.LINEAR, times, values);
     }
 
-    // ---- overlap -----------------------------------------------------------------------------------------------------
+    // ---- overlap
+    // -----------------------------------------------------------------------------------------------------
 
     @Test
     void shapesOverlapExactlyAsTheirKindsAre() {
         Matrix4f origin = new Matrix4f();
         PhysicsShape ball = PhysicsShape.sphere(0.5f);
-        assertTrue(ShapeOverlap.overlaps(ball, origin, PhysicsShape.sphere(0.5f), new Matrix4f().translation(0.99f, 0, 0)));
-        assertFalse(ShapeOverlap.overlaps(ball, origin, PhysicsShape.sphere(0.5f), new Matrix4f().translation(1.01f, 0, 0)));
+        assertTrue(ShapeOverlap.overlaps(
+                ball, origin, PhysicsShape.sphere(0.5f), new Matrix4f().translation(0.99f, 0, 0)));
+        assertFalse(ShapeOverlap.overlaps(
+                ball, origin, PhysicsShape.sphere(0.5f), new Matrix4f().translation(1.01f, 0, 0)));
         // a box turned 45° reaches √2/2 along x
         PhysicsShape turned = PhysicsShape.box(0.5f, 0.5f, 0.5f).turned(new Quaternionf().rotateY((float) Math.PI / 4));
         assertTrue(ShapeOverlap.overlaps(turned, origin, ball, new Matrix4f().translation(1.2f, 0, 0)));
@@ -551,12 +629,14 @@ class PhysicsAssetGeneratorTest {
         com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits.deleteBody(asset, skeleton, "braid_3");
         assertNotNull(asset.constraintBetween("braid_4", "braid_2"), "deleting joined braid_4 on to braid_2");
 
-        PhysicsAsset added = PhysicsAssetGenerator.generateBones(asset, skeleton, model.meshes(), settings, List.of("braid_3"));
+        PhysicsAsset added =
+                PhysicsAssetGenerator.generateBones(asset, skeleton, model.meshes(), settings, List.of("braid_3"));
 
         PhysicsBody body = added.body("braid_3");
         assertNotNull(body);
         assertFalse(body.shapes.isEmpty());
-        assertEquals(Provenance.BONE, body.provenance.source, "the author's choice of bone, not the whole asset's pass");
+        assertEquals(
+                Provenance.BONE, body.provenance.source, "the author's choice of bone, not the whole asset's pass");
         PhysicsConstraint above = added.constraintBetween("braid_3", "braid_2");
         assertNotNull(above, "joined to the body above");
         assertAtRest(skeleton, above);
@@ -565,8 +645,10 @@ class PhysicsAssetGeneratorTest {
         assertNull(added.constraintBetween("braid_4", "braid_2"));
         assertAtRest(skeleton, below);
         assertEquals(Provenance.BONE, below.provenance.source);
-        assertEquals(List.of("head", "braid_1", "braid_2", "braid_3", "braid_4", "braid_5"),
-                added.bodies.stream().map(b -> b.bone).toList(), "in the rig's order");
+        assertEquals(
+                List.of("head", "braid_1", "braid_2", "braid_3", "braid_4", "braid_5"),
+                added.bodies.stream().map(b -> b.bone).toList(),
+                "in the rig's order");
         assertNotSame(asset, added);
         assertNull(asset.body("braid_3"), "what it was given is left alone");
     }
@@ -582,8 +664,8 @@ class PhysicsAssetGeneratorTest {
         braid.shapes.getFirst().radius *= 3;
         braid.provenance.override(Provenance.SHAPES);
 
-        PhysicsAsset again = PhysicsAssetGenerator.generateBones(edited, model.skeleton(), model.meshes(), settings,
-                List.of("braid_2"));
+        PhysicsAsset again = PhysicsAssetGenerator.generateBones(
+                edited, model.skeleton(), model.meshes(), settings, List.of("braid_2"));
 
         assertEquals(fresh.body("braid_2").shapes, again.body("braid_2").shapes, "fitted as the generator fits it");
         assertFalse(again.body("braid_2").provenance.isOverridden(Provenance.SHAPES), "the generator's again");
@@ -602,7 +684,8 @@ class PhysicsAssetGeneratorTest {
         }
         assertNotNull(bare, "at UE's 20 cm a segment merges into its parent");
 
-        PhysicsAsset added = PhysicsAssetGenerator.generateBones(asset, skeleton, model.meshes(), coarse, List.of(bare));
+        PhysicsAsset added =
+                PhysicsAssetGenerator.generateBones(asset, skeleton, model.meshes(), coarse, List.of(bare));
         assertNotNull(added.body(bare), "asked for by name, however small");
         assertNotNull(added.constraint(bare));
 
@@ -646,13 +729,16 @@ class PhysicsAssetGeneratorTest {
         Skeleton skeleton = model.skeleton();
         GeneratorSettings settings = new GeneratorSettings();
         PhysicsAsset asset = PhysicsAssetGenerator.generate(skeleton, model.meshes(), settings);
-        PhysicsAsset none = PhysicsAssetGenerator.generateBones(asset, skeleton, model.meshes(), settings, List.of("root"));
+        PhysicsAsset none =
+                PhysicsAssetGenerator.generateBones(asset, skeleton, model.meshes(), settings, List.of("root"));
         assertNull(none.body("root"), "the bare root has no vertices of its own (UE makes no body)");
         assertEquals(asset.constraints.size(), none.constraints.size());
 
-        com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits.addShape(asset, "root", PhysicsShape.Kind.SPHERE, true);
+        com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits.addShape(
+                asset, "root", PhysicsShape.Kind.SPHERE, true);
         List<PhysicsShape> shapes = List.of(asset.body("root").shapes.getFirst().copy());
-        PhysicsAsset kept = PhysicsAssetGenerator.generateBones(asset, skeleton, model.meshes(), settings, List.of("root"));
+        PhysicsAsset kept =
+                PhysicsAssetGenerator.generateBones(asset, skeleton, model.meshes(), settings, List.of("root"));
         assertEquals(shapes, kept.body("root").shapes, "nothing to fit: the shapes it had stay (UE)");
     }
 
@@ -666,11 +752,15 @@ class PhysicsAssetGeneratorTest {
         com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits.deleteBody(asset, skeleton, "head");
         assertNull(asset.constraint("head"));
 
-        PhysicsAsset added = PhysicsAssetGenerator.generateBones(asset, skeleton, model.meshes(), settings, List.of("head"));
+        PhysicsAsset added =
+                PhysicsAssetGenerator.generateBones(asset, skeleton, model.meshes(), settings, List.of("head"));
         PhysicsConstraint neck = added.constraint("head");
         assertNotNull(neck, "the head's bone has the bare root above it: it hangs from the torso, the hub");
         assertEquals("body", neck.parentBone);
-        assertEquals(fresh.constraint("head").profile, neck.profile, "the humanoid's neck, as generating everything makes it");
+        assertEquals(
+                fresh.constraint("head").profile,
+                neck.profile,
+                "the humanoid's neck, as generating everything makes it");
         assertAtRest(skeleton, neck);
     }
 
@@ -686,7 +776,8 @@ class PhysicsAssetGeneratorTest {
         com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits.deleteBody(asset, skeleton, "braid_3");
         assertNull(asset.constraint("braid_4"));
 
-        PhysicsAsset added = PhysicsAssetGenerator.generateBones(asset, skeleton, model.meshes(), settings, List.of("braid_3"));
+        PhysicsAsset added =
+                PhysicsAssetGenerator.generateBones(asset, skeleton, model.meshes(), settings, List.of("braid_3"));
         PhysicsConstraint below = added.constraintBetween("braid_4", "braid_3");
         assertNotNull(below, "UE's MakeNewBody: the body below whose nearest body above it now is gets joined to it");
         assertEquals(Provenance.BONE, below.provenance.source);

@@ -7,8 +7,6 @@ import com.lowdragmc.entitystudio.core.debug.StateTreeDebugSnapshot.Frame;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTraceEvent.Kind;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTraceEventType;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -16,6 +14,7 @@ import java.util.Map;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.ToLongFunction;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What the debugger has seen a state tree do</b> (doc 55) — Unreal's per-instance event collection
@@ -33,12 +32,10 @@ public final class StateTreeDebugHistory {
     static final int MAX_EVENTS = 200_000;
 
     /** The events of one tick. */
-    public record Span(long tick, int first, int end) {
-    }
+    public record Span(long tick, int first, int end) {}
 
     /** The active states a tick left — the last of its active-states events, as Unreal keeps (§2.2). */
-    public record Change(long tick, int execution, List<Frame> frames, String path) {
-    }
+    public record Change(long tick, int execution, List<Frame> frames, String path) {}
 
     /**
      * One window of the timeline: a run of ticks with the same active states, Unreal's bar ({@code StateTreeDebuggerTrack.cpp
@@ -46,12 +43,10 @@ public final class StateTreeDebugHistory {
      *
      * @param end the tick it ends before; for the last window, the server's now
      */
-    public record Window(long start, long end, int execution, String path, List<Frame> frames) {
-    }
+    public record Window(long start, long end, int execution, String path, List<Frame> frames) {}
 
     /** A stretch nothing was recorded in: the debugger was not looking, or a reading was cut short. */
-    public record Gap(long from, long to) {
-    }
+    public record Gap(long from, long to) {}
 
     private final List<Event> events = new ArrayList<>();
     private final List<Span> spans = new ArrayList<>();
@@ -59,19 +54,23 @@ public final class StateTreeDebugHistory {
     private final List<Gap> gaps = new ArrayList<>();
     /** The log events, kept as they come — the timeline draws them every frame. */
     private final List<Event> logs = new ArrayList<>();
+
     private final List<Integer> executions = new ArrayList<>();
     private List<Window> windows = List.of();
     private int windowsVersion = -1;
     private long windowsNow = Long.MIN_VALUE;
     /** state id → the ticks it was entered in, for how long it has been in. */
     private final Map<UUID, TreeSet<Long>> entered = new HashMap<>();
+
     private long since = Long.MIN_VALUE;
     private long lastSeq;
     private long lastTick = Long.MIN_VALUE;
     /** Whether the active states as of the last event are known — not before the first change, nor after a gap. */
     private boolean known;
+
     @Nullable
     private StateTreeDebugSnapshot latest;
+
     private int version;
 
     /**
@@ -130,7 +129,8 @@ public final class StateTreeDebugHistory {
             lastSeq = snapshot.seq();
         }
         if (!known) {
-            // nothing has said what is active since the history lost track, and no change since: what the reading says is
+            // nothing has said what is active since the history lost track, and no change since: what the reading says
+            // is
             // active was, all along — the timeline goes on from there rather than blank until the next change
             long from = resumed != Long.MIN_VALUE ? resumed : snapshot.gameTime();
             List<Frame> active = snapshot.active();
@@ -165,8 +165,11 @@ public final class StateTreeDebugHistory {
     }
 
     private static boolean sameState(StateTreeDebugSnapshot a, StateTreeDebugSnapshot b) {
-        return a.gameTime() == b.gameTime() && a.hitSeq() == b.hitSeq() && a.frozen() == b.frozen()
-                && a.runStatus() == b.runStatus() && a.breakpoints().equals(b.breakpoints());
+        return a.gameTime() == b.gameTime()
+                && a.hitSeq() == b.hitSeq()
+                && a.frozen() == b.frozen()
+                && a.runStatus() == b.runStatus()
+                && a.breakpoints().equals(b.breakpoints());
     }
 
     private void append(Event event) {
@@ -174,7 +177,9 @@ public final class StateTreeDebugHistory {
         if (event.kind() == Kind.ACTIVE_STATES) {
             putChange(new Change(event.tick(), event.execution(), event.frames(), path(event.frames())));
         }
-        if (event.kind() == Kind.STATE && event.type() == StateTreeTraceEventType.ON_ENTERED && event.element() != null
+        if (event.kind() == Kind.STATE
+                && event.type() == StateTreeTraceEventType.ON_ENTERED
+                && event.element() != null
                 && event.element().id() != null) {
             entered.computeIfAbsent(event.element().id(), id -> new TreeSet<>()).add(event.tick());
         }
@@ -444,11 +449,14 @@ public final class StateTreeDebugHistory {
             if (event.tick() < from) {
                 break;
             }
-            if (event.kind() != Kind.TASK || event.element() == null || event.element().id() == null) {
+            if (event.kind() != Kind.TASK
+                    || event.element() == null
+                    || event.element().id() == null) {
                 continue;
             }
             StateTreeTraceEventType type = event.type();
-            if (type == StateTreeTraceEventType.ON_ENTERED || type == StateTreeTraceEventType.ON_TICKED
+            if (type == StateTreeTraceEventType.ON_ENTERED
+                    || type == StateTreeTraceEventType.ON_TICKED
                     || type == StateTreeTraceEventType.ON_TASK_COMPLETED) {
                 statuses.putIfAbsent(event.element().id(), event.status());
             }

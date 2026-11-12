@@ -25,6 +25,7 @@ public final class NavLink {
 
     /** Unreal's defaults ({@code FNavigationLinkBase}): 30 cm across, 50 cm up and down, a right end projected 10 m down. */
     public static final float SNAP_RADIUS = 0.3f;
+
     public static final float SNAP_HEIGHT = 0.5f;
     public static final float MAX_FALL_DOWN = 10f;
 
@@ -42,6 +43,7 @@ public final class NavLink {
     private final float maxFallDownLength;
     private final boolean snapToCheapestArea;
     private final int area;
+
     @Nullable
     private final NavLinkCustom custom;
 
@@ -64,7 +66,8 @@ public final class NavLink {
     }
 
     /** A link from ({@code leftX}, …) to ({@code rightX}, …), both ways, with Unreal's defaults. */
-    public static Builder between(double leftX, double leftY, double leftZ, double rightX, double rightY, double rightZ) {
+    public static Builder between(
+            double leftX, double leftY, double leftZ, double rightX, double rightY, double rightZ) {
         return new Builder(leftX, leftY, leftZ, rightX, rightY, rightZ);
     }
 
@@ -152,13 +155,22 @@ public final class NavLink {
      * mover — a link moved within its blocks changes no way a search finds, and is not worth building anything again for.
      */
     public boolean sameAs(@Nullable NavLink other) {
-        return other != null && block(leftX) == block(other.leftX) && block(leftY) == block(other.leftY)
-                && block(leftZ) == block(other.leftZ) && block(rightX) == block(other.rightX)
-                && block(rightY) == block(other.rightY) && block(rightZ) == block(other.rightZ)
-                && direction == other.direction && snapRadius == other.snapRadius && snapHeight == other.snapHeight
-                && useSnapHeight == other.useSnapHeight && leftProjectHeight == other.leftProjectHeight
-                && maxFallDownLength == other.maxFallDownLength && snapToCheapestArea == other.snapToCheapestArea
-                && area == other.area && custom == other.custom;
+        return other != null
+                && block(leftX) == block(other.leftX)
+                && block(leftY) == block(other.leftY)
+                && block(leftZ) == block(other.leftZ)
+                && block(rightX) == block(other.rightX)
+                && block(rightY) == block(other.rightY)
+                && block(rightZ) == block(other.rightZ)
+                && direction == other.direction
+                && snapRadius == other.snapRadius
+                && snapHeight == other.snapHeight
+                && useSnapHeight == other.useSnapHeight
+                && leftProjectHeight == other.leftProjectHeight
+                && maxFallDownLength == other.maxFallDownLength
+                && snapToCheapestArea == other.snapToCheapestArea
+                && area == other.area
+                && custom == other.custom;
     }
 
     private static long block(double v) {
@@ -167,8 +179,9 @@ public final class NavLink {
 
     @Override
     public String toString() {
-        return "NavLink[" + leftX + ", " + leftY + ", " + leftZ + (direction == Direction.BOTH_WAYS ? " ↔ "
-                : direction == Direction.LEFT_TO_RIGHT ? " → " : " ← ") + rightX + ", " + rightY + ", " + rightZ + " "
+        return "NavLink[" + leftX + ", " + leftY + ", " + leftZ
+                + (direction == Direction.BOTH_WAYS ? " ↔ " : direction == Direction.LEFT_TO_RIGHT ? " → " : " ← ")
+                + rightX + ", " + rightY + ", " + rightZ + " "
                 + NavAreas.byIndex(area) + (custom != null ? " smart" : "") + "]";
     }
 
@@ -187,6 +200,7 @@ public final class NavLink {
         private float maxFallDownLength = MAX_FALL_DOWN;
         private boolean snapToCheapestArea = true;
         private int area = NavAreas.DEFAULT.index();
+
         @Nullable
         private NavLinkCustom custom;
 

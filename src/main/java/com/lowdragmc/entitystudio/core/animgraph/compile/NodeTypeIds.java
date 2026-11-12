@@ -212,6 +212,7 @@ public final class NodeTypeIds {
     public static final String EXPR_MAKE_VECTOR = "expr.make_vector";
     /** Splits a vector; which component a reader gets is decided by the output port it wires from. */
     public static final String EXPR_BREAK_VECTOR = "expr.break_vector";
+
     public static final String EXPR_VEC_ADD = "expr.vec_add";
     public static final String EXPR_VEC_SUB = "expr.vec_sub";
     public static final String EXPR_VEC_SCALE = "expr.vec_scale";
@@ -225,6 +226,5 @@ public final class NodeTypeIds {
      */
     public static final String EXPR_CALL = "expr.call";
 
-    private NodeTypeIds() {
-    }
+    private NodeTypeIds() {}
 }

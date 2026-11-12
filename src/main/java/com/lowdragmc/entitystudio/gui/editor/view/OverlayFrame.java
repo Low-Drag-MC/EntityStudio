@@ -19,13 +19,12 @@ import com.lowdragmc.lowdraglib2.gui.util.WindowDragHelper.ResizeHandle;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
+import java.util.EnumSet;
+import java.util.Set;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.NotNull;
 import org.joml.Vector2f;
 import org.joml.Vector4f;
-
-import java.util.EnumSet;
-import java.util.Set;
 
 /**
  * <b>The frame an overlay sits in</b> — Photon's scene panel ({@code FloatView}): a title bar to drag
@@ -60,11 +59,13 @@ final class OverlayFrame extends UIElement {
     boolean collapsed;
     /** Which corner it keeps to, and how far from it as a share of the viewport — Photon's anchor. */
     boolean anchorLeft;
+
     boolean anchorTop;
     float fracX;
     float fracY;
     /** How big it is unfolded — what the author sized it to, before the viewport has its say. */
     float width;
+
     float height;
     final Vector2f minSize = new Vector2f();
     final Vector2f maxSize = new Vector2f(Float.MAX_VALUE, Float.MAX_VALUE);
@@ -73,11 +74,11 @@ final class OverlayFrame extends UIElement {
     boolean dragging;
     /** An edge is being dragged. */
     boolean resizing;
+
     private final Set<ResizeHandle> handles = EnumSet.allOf(ResizeHandle.class);
 
     /** What a title drag carries: which frame, and where it was when the drag began. */
-    record DragFrame(OverlayFrame frame, float startLeft, float startTop) {
-    }
+    record DragFrame(OverlayFrame frame, float startLeft, float startTop) {}
 
     OverlayFrame(ViewportOverlays host, UIElement content) {
         this.host = host;
@@ -111,7 +112,9 @@ final class OverlayFrame extends UIElement {
             l.heightPercent(100);
         });
 
-        pin.noText().addPreIcon(ESIcons.OVERLAY_PIN).setOnClick(e -> pinned = !pinned)
+        pin.noText()
+                .addPreIcon(ESIcons.OVERLAY_PIN)
+                .setOnClick(e -> pinned = !pinned)
                 .layout(l -> {
                     l.width(ICON);
                     l.height(ICON);
@@ -121,8 +124,8 @@ final class OverlayFrame extends UIElement {
         pin.setId(ViewportOverlays.PIN_ID);
         // lit while pinned, the way the transport's loop button shows it is latched
         pin.style(s -> s.tooltips(Component.translatable("es.overlay.pin.tips"))
-                .overlayTexture(DynamicTexture.of(() -> pinned
-                        ? ColorPattern.T_GREEN.rectTexture() : IGuiTexture.EMPTY)));
+                .overlayTexture(
+                        DynamicTexture.of(() -> pinned ? ColorPattern.T_GREEN.rectTexture() : IGuiTexture.EMPTY)));
 
         titleBar.addClass("preview_bg");
         titleBar.layout(l -> {
@@ -189,8 +192,10 @@ final class OverlayFrame extends UIElement {
 
     /** Puts it at a place and a size, touching the layout only when something moved. */
     void place(float x, float y, float w, float h) {
-        if (Math.abs(getLayoutX() - x) > 0.25f || Math.abs(getLayoutY() - y) > 0.25f
-                || Math.abs(getSizeWidth() - w) > 0.25f || Math.abs(getSizeHeight() - h) > 0.25f) {
+        if (Math.abs(getLayoutX() - x) > 0.25f
+                || Math.abs(getLayoutY() - y) > 0.25f
+                || Math.abs(getSizeWidth() - w) > 0.25f
+                || Math.abs(getSizeHeight() - h) > 0.25f) {
             layout(l -> {
                 l.left(x);
                 l.top(y);
@@ -238,10 +243,15 @@ final class OverlayFrame extends UIElement {
         if (handle == null) {
             return;
         }
-        startDrag(new WindowDragHelper.DragResize(getLayoutX(), getLayoutY(), getSizeWidth(), getSizeHeight(),
-                handle), handle.icon)
-                .setDragTexture(-handle.icon.spriteSize.width / 2f, -handle.icon.spriteSize.height / 2f,
-                        handle.icon.spriteSize.width, handle.icon.spriteSize.height);
+        startDrag(
+                        new WindowDragHelper.DragResize(
+                                getLayoutX(), getLayoutY(), getSizeWidth(), getSizeHeight(), handle),
+                        handle.icon)
+                .setDragTexture(
+                        -handle.icon.spriteSize.width / 2f,
+                        -handle.icon.spriteSize.height / 2f,
+                        handle.icon.spriteSize.width,
+                        handle.icon.spriteSize.height);
         resizing = true;
         e.stopPropagation();
     }

@@ -6,8 +6,8 @@ import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
-import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
@@ -32,13 +32,14 @@ final class CurveEditorFilterDialog {
     private static final float HEIGHT = 220;
 
     private final CurveEditorPanel panel;
+
     @Nullable
     private Dialog dialog;
+
     private CurveEditor.Filter filter = CurveEditor.Filter.BAKE;
     private final UIElement details = new UIElement();
     /** Which rows the chosen filter's edit conditions turn on — run from {@link #details}, which is never turned off. */
-    private Runnable editConditions = () -> {
-    };
+    private Runnable editConditions = () -> {};
 
     CurveEditorFilterDialog(CurveEditorPanel panel) {
         this.panel = panel;
@@ -134,7 +135,8 @@ final class CurveEditorFilterDialog {
             boolean chosen = filter == each;
             if (chosen != shown[0]) {
                 shown[0] = chosen;
-                button.textStyle(style -> style.textColor(chosen ? ColorPattern.YELLOW.color : ColorPattern.WHITE.color));
+                button.textStyle(
+                        style -> style.textColor(chosen ? ColorPattern.YELLOW.color : ColorPattern.WHITE.color));
             }
         });
         return button;
@@ -143,15 +145,16 @@ final class CurveEditorFilterDialog {
     /** The chosen filter's settings: Unreal's Details view over its default object. */
     private void rebuildDetails() {
         details.clearAllChildren();
-        editConditions = () -> {
-        };
+        editConditions = () -> {};
         if (filter == CurveEditor.Filter.SMART_SNAP) {
             // Unreal's has no settings: it snaps to the frame rate the editor has
             Label about = new Label();
             about.setId("es_curve_filter_smart_snap_about");
-            about.bindDataSource(SupplierDataSource.of(() -> Component.translatable("es.curve_editor.filter.smart_snap.tips",
+            about.bindDataSource(SupplierDataSource.of(() -> Component.translatable(
+                    "es.curve_editor.filter.smart_snap.tips",
                     CurveEditorGrid.asNumber(panel.editor.timeSnapRate(), 3))));
-            about.textStyle(style -> style.adaptiveWidth(false).adaptiveHeight(true).textWrap(TextWrap.WRAP));
+            about.textStyle(
+                    style -> style.adaptiveWidth(false).adaptiveHeight(true).textWrap(TextWrap.WRAP));
             about.layout(layout -> layout.widthPercent(100));
             details.addChild(about);
             return;
@@ -160,21 +163,34 @@ final class CurveEditorFilterDialog {
         group.setCanCollapse(false);
         if (filter == CurveEditor.Filter.BAKE) {
             CurveEditorFilters.BakeSettings settings = CurveEditor.BAKE_SETTINGS;
-            NumberConfigurator interval = new NumberConfigurator("es.curve_editor.filter.bake_interval",
-                    () -> settings.bakeIntervalInSeconds, value -> settings.bakeIntervalInSeconds = value.floatValue(),
-                    0.1f, true);
+            NumberConfigurator interval = new NumberConfigurator(
+                    "es.curve_editor.filter.bake_interval",
+                    () -> settings.bakeIntervalInSeconds,
+                    value -> settings.bakeIntervalInSeconds = value.floatValue(),
+                    0.1f,
+                    true);
             interval.setRange(0f, Float.MAX_VALUE);
             interval.setTips("es.curve_editor.filter.bake_interval.tips");
-            BooleanConfigurator override = new BooleanConfigurator("es.curve_editor.filter.custom_range_override",
-                    () -> settings.customRangeOverride, value -> settings.customRangeOverride = value, false, true);
+            BooleanConfigurator override = new BooleanConfigurator(
+                    "es.curve_editor.filter.custom_range_override",
+                    () -> settings.customRangeOverride,
+                    value -> settings.customRangeOverride = value,
+                    false,
+                    true);
             override.setTips("es.curve_editor.filter.custom_range_override.tips");
-            NumberConfigurator min = new NumberConfigurator("es.curve_editor.filter.custom_range_min",
-                    () -> settings.customRangeMinInSeconds, value -> settings.customRangeMinInSeconds = value.floatValue(),
-                    0f, true);
+            NumberConfigurator min = new NumberConfigurator(
+                    "es.curve_editor.filter.custom_range_min",
+                    () -> settings.customRangeMinInSeconds,
+                    value -> settings.customRangeMinInSeconds = value.floatValue(),
+                    0f,
+                    true);
             min.setTips("es.curve_editor.filter.custom_range.tips");
-            NumberConfigurator max = new NumberConfigurator("es.curve_editor.filter.custom_range_max",
-                    () -> settings.customRangeMaxInSeconds, value -> settings.customRangeMaxInSeconds = value.floatValue(),
-                    1f, true);
+            NumberConfigurator max = new NumberConfigurator(
+                    "es.curve_editor.filter.custom_range_max",
+                    () -> settings.customRangeMaxInSeconds,
+                    value -> settings.customRangeMaxInSeconds = value.floatValue(),
+                    1f,
+                    true);
             max.setTips("es.curve_editor.filter.custom_range.tips");
             // Unreal's edit condition: the range only with the override on
             editConditions = () -> {
@@ -184,32 +200,59 @@ final class CurveEditorFilterDialog {
             group.addConfigurators(interval, override, min, max);
         } else if (filter == CurveEditor.Filter.SMART_REDUCE) {
             CurveEditorFilters.SmartReduceSettings settings = CurveEditor.SMART_REDUCE_SETTINGS;
-            NumberConfigurator tolerance = new NumberConfigurator("es.curve_editor.filter.tolerance_percentage",
-                    () -> settings.tolerancePercentage, value -> settings.tolerancePercentage = value.floatValue(), 5f, true);
+            NumberConfigurator tolerance = new NumberConfigurator(
+                    "es.curve_editor.filter.tolerance_percentage",
+                    () -> settings.tolerancePercentage,
+                    value -> settings.tolerancePercentage = value.floatValue(),
+                    5f,
+                    true);
             tolerance.setRange(0f, 100f);
             tolerance.setTips("es.curve_editor.filter.tolerance_percentage.tips");
-            NumberConfigurator rate = new NumberConfigurator("es.curve_editor.filter.sample_rate",
-                    () -> settings.sampleRate, value -> settings.sampleRate = value.doubleValue(), 30.0, true);
+            NumberConfigurator rate = new NumberConfigurator(
+                    "es.curve_editor.filter.sample_rate",
+                    () -> settings.sampleRate,
+                    value -> settings.sampleRate = value.doubleValue(),
+                    30.0,
+                    true);
             rate.setRange(1.0, Double.MAX_VALUE);
             rate.setTips("es.curve_editor.filter.sample_rate.tips");
-            BooleanConfigurator deleteStatic = new BooleanConfigurator("es.curve_editor.filter.delete_static_channels",
-                    () -> settings.deleteStaticChannels, value -> settings.deleteStaticChannels = value, false, true);
+            BooleanConfigurator deleteStatic = new BooleanConfigurator(
+                    "es.curve_editor.filter.delete_static_channels",
+                    () -> settings.deleteStaticChannels,
+                    value -> settings.deleteStaticChannels = value,
+                    false,
+                    true);
             deleteStatic.setTips("es.curve_editor.filter.delete_static_channels.tips");
-            BooleanConfigurator onlyStatic = new BooleanConfigurator("es.curve_editor.filter.only_reduce_static_channels",
-                    () -> settings.onlyReduceStaticChannels, value -> settings.onlyReduceStaticChannels = value, false, true);
+            BooleanConfigurator onlyStatic = new BooleanConfigurator(
+                    "es.curve_editor.filter.only_reduce_static_channels",
+                    () -> settings.onlyReduceStaticChannels,
+                    value -> settings.onlyReduceStaticChannels = value,
+                    false,
+                    true);
             onlyStatic.setTips("es.curve_editor.filter.only_reduce_static_channels.tips");
             group.addConfigurators(tolerance, rate, deleteStatic, onlyStatic);
         } else {
             CurveEditorFilters.SimplifySettings settings = CurveEditor.SIMPLIFY_SETTINGS;
-            NumberConfigurator tolerance = new NumberConfigurator("es.curve_editor.filter.tolerance",
-                    () -> settings.tolerance, value -> settings.tolerance = value.floatValue(), 0.1f, true);
+            NumberConfigurator tolerance = new NumberConfigurator(
+                    "es.curve_editor.filter.tolerance",
+                    () -> settings.tolerance,
+                    value -> settings.tolerance = value.floatValue(),
+                    0.1f,
+                    true);
             tolerance.setTips("es.curve_editor.filter.tolerance.tips");
-            BooleanConfigurator tryRemove = new BooleanConfigurator("es.curve_editor.filter.try_remove_user_tangents",
-                    () -> settings.tryRemoveUserSetTangentKeys, value -> settings.tryRemoveUserSetTangentKeys = value,
-                    false, true);
+            BooleanConfigurator tryRemove = new BooleanConfigurator(
+                    "es.curve_editor.filter.try_remove_user_tangents",
+                    () -> settings.tryRemoveUserSetTangentKeys,
+                    value -> settings.tryRemoveUserSetTangentKeys = value,
+                    false,
+                    true);
             tryRemove.setTips("es.curve_editor.filter.try_remove_user_tangents.tips");
-            NumberConfigurator rate = new NumberConfigurator("es.curve_editor.filter.sample_rate",
-                    () -> settings.sampleRate, value -> settings.sampleRate = value.doubleValue(), 120.0, true);
+            NumberConfigurator rate = new NumberConfigurator(
+                    "es.curve_editor.filter.sample_rate",
+                    () -> settings.sampleRate,
+                    value -> settings.sampleRate = value.doubleValue(),
+                    120.0,
+                    true);
             rate.setRange(0.0, Double.MAX_VALUE);
             rate.setTips("es.curve_editor.filter.sample_rate.tips");
             editConditions = () -> rate.setActive(settings.tryRemoveUserSetTangentKeys);

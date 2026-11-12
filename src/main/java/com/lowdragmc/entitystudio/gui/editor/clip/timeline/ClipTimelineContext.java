@@ -36,6 +36,7 @@ public interface ClipTimelineContext {
     float KEY_HIT_PX = 4f;
     /** A collapsed lane's background, and the tint laid over it while its row is selected. */
     int LANE_BG = 0xFF1A1A1A;
+
     int LANE_SELECTED = 0x22FFFFFF;
 
     // ------------------------------------------------------------------ the document
@@ -60,7 +61,8 @@ public interface ClipTimelineContext {
      * does, and Persona edits them in the same widget. One curve box, two kinds of asset.
      */
     static com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument curveDocument(ClipTimelineContext ctx) {
-        return (com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument) ctx.state().timelineDocument();
+        return (com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument)
+                ctx.state().timelineDocument();
     }
 
     /** False for a clip that lives where nothing can write — every editor must honour it. */
@@ -174,8 +176,8 @@ public interface ClipTimelineContext {
      * see {@link TimelineHost.Preview#focusTransform}. Cleared by the timeline itself whenever the
      * inspection changes, so a row only ever has to set it.
      */
-    void focusTransform(@Nullable com.lowdragmc.lowdraglib2.math.ITransform target,
-                        @Nullable TimelineHost.GizmoDrag drag);
+    void focusTransform(
+            @Nullable com.lowdragmc.lowdraglib2.math.ITransform target, @Nullable TimelineHost.GizmoDrag drag);
 
     /**
      * Pause playback for the length of a drag, remembering whether it was playing.
@@ -210,8 +212,7 @@ public interface ClipTimelineContext {
      *
      * <p>Registered elements are dropped on every rebuild.
      */
-    record LaneItem(UIElement element, Runnable reposition) {
-    }
+    record LaneItem(UIElement element, Runnable reposition) {}
 
     /**
      * Registers an absolutely-positioned lane child with its reposition callback.

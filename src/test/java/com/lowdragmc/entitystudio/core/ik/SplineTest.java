@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.core.ik;
 
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * The spline under Spline IK, against the rules Unreal's {@code FInterpCurveVector} follows.
@@ -29,8 +29,8 @@ class SplineTest {
     /** The curve passes through every control point it was given. */
     @Test
     void theCurvePassesThroughItsPoints() {
-        Spline spline = through(new Vector3f(0f, 0f, 0f), new Vector3f(1f, 1f, 0f),
-                new Vector3f(2f, 0f, 0f), new Vector3f(3f, 1f, 0f));
+        Spline spline = through(
+                new Vector3f(0f, 0f, 0f), new Vector3f(1f, 1f, 0f), new Vector3f(2f, 0f, 0f), new Vector3f(3f, 1f, 0f));
 
         for (int i = 0; i < spline.count(); i++) {
             Vector3f at = spline.eval(i, new Vector3f());
@@ -46,21 +46,21 @@ class SplineTest {
      */
     @Test
     void theEndsLeaveWithZeroTangent() {
-        Spline spline = through(new Vector3f(0f, 0f, 0f), new Vector3f(1f, 0f, 0f),
-                new Vector3f(2f, 0f, 0f));
+        Spline spline = through(new Vector3f(0f, 0f, 0f), new Vector3f(1f, 0f, 0f), new Vector3f(2f, 0f, 0f));
 
         Vector3f justAfterStart = spline.eval(0.1f, new Vector3f());
         // a Hermite segment with a zero start tangent moves as t², so a tenth of the way along the
         // parameter it has covered far less than a tenth of the segment
-        assertTrue(justAfterStart.x < 0.05f,
+        assertTrue(
+                justAfterStart.x < 0.05f,
                 "a zero start tangent creeps away from the first point, got " + justAfterStart);
     }
 
     /** A straight run of points has the length of the line through them. */
     @Test
     void aStraightCurveIsAsLongAsItLooks() {
-        Spline spline = through(new Vector3f(0f, 0f, 0f), new Vector3f(1f, 0f, 0f),
-                new Vector3f(2f, 0f, 0f), new Vector3f(3f, 0f, 0f));
+        Spline spline = through(
+                new Vector3f(0f, 0f, 0f), new Vector3f(1f, 0f, 0f), new Vector3f(2f, 0f, 0f), new Vector3f(3f, 0f, 0f));
 
         assertEquals(3f, spline.length(), 0.02f);
     }
@@ -68,8 +68,7 @@ class SplineTest {
     /** A curved one is longer than the straight line between its ends. */
     @Test
     void aBentCurveIsLongerThanItsChord() {
-        Spline spline = through(new Vector3f(0f, 0f, 0f), new Vector3f(1f, 1f, 0f),
-                new Vector3f(2f, 0f, 0f));
+        Spline spline = through(new Vector3f(0f, 0f, 0f), new Vector3f(1f, 1f, 0f), new Vector3f(2f, 0f, 0f));
 
         assertTrue(spline.length() > 2.2f, "a curve through a bend is longer than 2, got " + spline.length());
     }
@@ -83,8 +82,11 @@ class SplineTest {
      */
     @Test
     void steppingBySphereIntersectionKeepsTheDistance() {
-        Spline spline = through(new Vector3f(0f, 0f, 0f), new Vector3f(1f, 1.5f, 0f),
-                new Vector3f(2f, 0f, 0f), new Vector3f(3f, 1.5f, 0f));
+        Spline spline = through(
+                new Vector3f(0f, 0f, 0f),
+                new Vector3f(1f, 1.5f, 0f),
+                new Vector3f(2f, 0f, 0f),
+                new Vector3f(3f, 1.5f, 0f));
 
         int[] cursor = {0};
         Vector3f previous = spline.eval(0f, new Vector3f());

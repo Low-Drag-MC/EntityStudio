@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
@@ -7,6 +10,9 @@ import com.lowdragmc.entitystudio.runtime.collision.CollisionBackend;
 import com.lowdragmc.entitystudio.runtime.collision.MineBox3DBackend;
 import com.lowdragmc.minebox3d.physics.PhysicsWorld;
 import com.lowdragmc.minebox3d.physics.WorldDef;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -14,13 +20,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Consumer;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>The native query layer, end to end</b> — doc 28 §6, on MineBox3D since doc 56 §19.
@@ -39,8 +38,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class CollisionBackendGameTest {
 
-    private CollisionBackendGameTest() {
-    }
+    private CollisionBackendGameTest() {}
 
     private static final Quaternionf UPRIGHT = new Quaternionf();
 
@@ -59,13 +57,20 @@ public final class CollisionBackendGameTest {
     }
 
     /** One volume a cast met. */
-    private record Met(Object owner, Vector3d point, float fraction) {
-    }
+    private record Met(Object owner, Vector3d point, float fraction) {}
 
     /** The nearest volume a ray meets, or null. */
     @Nullable
-    private static Met ray(CollisionBackend.World world, double ox, double oy, double oz, float tx, float ty, float tz,
-                           long channel, long target) {
+    private static Met ray(
+            CollisionBackend.World world,
+            double ox,
+            double oy,
+            double oz,
+            float tx,
+            float ty,
+            float tz,
+            long channel,
+            long target) {
         Met[] found = {null};
         world.castAll(null, ox, oy, oz, UPRIGHT, tx, ty, tz, channel, target, (owner, point, normal, fraction) -> {
             found[0] = new Met(owner, new Vector3d(point), fraction);
@@ -83,11 +88,11 @@ public final class CollisionBackendGameTest {
     /** {@code test} on a query world over a physics world of its own; skipped where the natives are absent. */
     private static void inWorld(GameTestHelper helper, Consumer<CollisionBackend.World> test) {
         if (!new MineBox3DBackend().isAvailable()) {
-            helper.succeed();   // see the class note: no natives is a supported state
+            helper.succeed(); // see the class note: no natives is a supported state
             return;
         }
         try (PhysicsWorld physics = PhysicsWorld.create(new WorldDef());
-             CollisionBackend.World world = MineBox3DBackend.over(physics)) {
+                CollisionBackend.World world = MineBox3DBackend.over(physics)) {
             test.accept(world);
         }
         helper.succeed();
@@ -169,9 +174,13 @@ public final class CollisionBackendGameTest {
             // kinds of query may find it, which is what a collider's response table writes
             CollisionBackend.Body picky = world.add(EsShape.sphere(0.5f), hurt, trigger, "answers-triggers-only");
             picky.setTransform(0, 3, 0, UPRIGHT);
-            assertTrue(helper, "a trigger-flavoured query finds a volume that answers triggers",
+            assertTrue(
+                    helper,
+                    "a trigger-flavoured query finds a volume that answers triggers",
                     ray(world, -5, 3, 0, 10, 0, 0, trigger, hurt) != null);
-            assertTrue(helper, "and an attack-flavoured one does not",
+            assertTrue(
+                    helper,
+                    "and an attack-flavoured one does not",
                     ray(world, -5, 3, 0, 10, 0, 0, CollisionChannels.bit(CollisionChannels.ATTACK_ID), hurt) == null);
             picky.close();
             body.close();
@@ -196,12 +205,16 @@ public final class CollisionBackendGameTest {
 
             assertTrue(helper, "upright, the ray at y=0.9 hits it", alongX(world, 0.9, 0, hurt()) != null);
             // ...and one at x = 0.9 along +Z misses, because the capsule is thin across
-            assertTrue(helper, "upright, a ray 0.9 to the side misses",
+            assertTrue(
+                    helper,
+                    "upright, a ray 0.9 to the side misses",
                     ray(world, 0.9, 0, -5, 0, 0, 10, ANY, hurt()) == null);
 
             // now lie it down about Z: its length runs along X
             body.setTransform(0, 0, 0, new Quaternionf().rotateZ((float) Math.toRadians(90)));
-            assertTrue(helper, "on its side, the ray 0.9 to the side now hits",
+            assertTrue(
+                    helper,
+                    "on its side, the ray 0.9 to the side now hits",
                     ray(world, 0.9, 0, -5, 0, 0, 10, ANY, hurt()) != null);
             body.close();
         });
@@ -226,16 +239,21 @@ public final class CollisionBackendGameTest {
 
             // a thin stick 3 blocks long down its own local Y, overlapped at the origin
             EsShape stick = EsShape.box(0.05f, 1.5f, 0.05f);
-            assertTrue(helper, "upright, the stick does not reach 1.2 blocks to the side",
+            assertTrue(
+                    helper,
+                    "upright, the stick does not reach 1.2 blocks to the side",
                     world.overlap(stick, 0, 0, 0, UPRIGHT, ANY, hurt()).isEmpty());
             Quaternionf onItsSide = new Quaternionf().rotateZ((float) Math.toRadians(90));
-            assertEq(helper, "turned flat, its length now lies across the target",
-                    List.of("head"), world.overlap(stick, 0, 0, 0, onItsSide, ANY, hurt()));
+            assertEq(
+                    helper,
+                    "turned flat, its length now lies across the target",
+                    List.of("head"),
+                    world.overlap(stick, 0, 0, 0, onItsSide, ANY, hurt()));
 
             // the swept form of the same question: the sweep starts clear and moves onto the target
             Object[] swept = {null};
-            world.castAll(EsShape.sphere(0.1f), -1, 0, 0, UPRIGHT, 4, 0, 0, ANY, hurt(),
-                    (owner, point, normal, fraction) -> {
+            world.castAll(
+                    EsShape.sphere(0.1f), -1, 0, 0, UPRIGHT, 4, 0, 0, ANY, hurt(), (owner, point, normal, fraction) -> {
                         swept[0] = owner;
                         return true;
                     });
@@ -256,14 +274,17 @@ public final class CollisionBackendGameTest {
             for (int i = 2; i >= 0; i--) {
                 world.add(EsShape.sphere(0.3f), hurt(), hurt(), "v" + i).setTransform(1 + 2 * i, 0, 0, UPRIGHT);
             }
-            for (EsShape shape : new EsShape[]{null, EsShape.box(0.1f, 0.1f, 0.1f)}) {
+            for (EsShape shape : new EsShape[] {null, EsShape.box(0.1f, 0.1f, 0.1f)}) {
                 List<Object> all = new ArrayList<>();
                 world.castAll(shape, -1, 0, 0, UPRIGHT, 10, 0, 0, ANY, hurt(), (owner, point, normal, fraction) -> {
                     all.add(owner);
                     return false;
                 });
-                assertEq(helper, "all three, nearest first, " + (shape == null ? "a ray" : "a box"),
-                        List.of("v0", "v1", "v2"), all);
+                assertEq(
+                        helper,
+                        "all three, nearest first, " + (shape == null ? "a ray" : "a box"),
+                        List.of("v0", "v1", "v2"),
+                        all);
                 List<Object> stopped = new ArrayList<>();
                 world.castAll(shape, -1, 0, 0, UPRIGHT, 10, 0, 0, ANY, hurt(), (owner, point, normal, fraction) -> {
                     stopped.add(owner);
@@ -289,7 +310,9 @@ public final class CollisionBackendGameTest {
             assertTrue(helper, "a ray straight down onto it finds it", hit != null);
             assertEq(helper, "on its top", 64.05, hit.point().y, 1.0E-3);
             assertEq(helper, "where it is across", x, hit.point().x, 1.0E-3);
-            assertTrue(helper, "and one a tenth of a block aside misses",
+            assertTrue(
+                    helper,
+                    "and one a tenth of a block aside misses",
                     ray(world, x + 0.1, 70, z, 0, -10, 0, ANY, hurt()) == null);
         });
     }
@@ -326,9 +349,14 @@ public final class CollisionBackendGameTest {
             physics.close();
             sphere.setTransform(1, 0, 0, UPRIGHT);
             sphere.setEnabled(false);
-            assertTrue(helper, "with the physics gone first, the world answers nothing",
+            assertTrue(
+                    helper,
+                    "with the physics gone first, the world answers nothing",
                     alongX(world, 0, 0, hurt()) == null);
-            assertTrue(helper, "and holds nothing new", !world.add(EsShape.sphere(0.5f), hurt(), hurt(), "c").isEnabled());
+            assertTrue(
+                    helper,
+                    "and holds nothing new",
+                    !world.add(EsShape.sphere(0.5f), hurt(), hurt(), "c").isEnabled());
             sphere.close();
             world.close();
         }

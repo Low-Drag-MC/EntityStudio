@@ -1,15 +1,15 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
-import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
-import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
+import com.lowdragmc.entitystudio.core.movement.MoveInput;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>The two mixing rules that were wrong, each stated as the thing a player would have seen.</b>
@@ -34,8 +34,10 @@ class LayeredMoveMixingTest {
     private MoveMixMode generate(LayeredMoveGroup group) {
         input.dt = 0.05f;
         out.reset();
-        return group.generate(state, input, env, settings,
-                new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out) ? out.mixMode : null;
+        return group.generate(
+                        state, input, env, settings, new com.lowdragmc.entitystudio.core.movement.MovementMixer(), out)
+                ? out.mixMode
+                : null;
     }
 
     private static LayeredMove pushing(float speed, MoveMixMode mix) {
@@ -60,15 +62,13 @@ class LayeredMoveMixingTest {
         group.add(pushing(3f, MoveMixMode.ADDITIVE_VELOCITY));
 
         generate(group);
-        assertEquals(7f, out.velocity.z, 1e-5f,
-                "the additive layer has to reach a body that a montage is carrying");
+        assertEquals(7f, out.velocity.z, 1e-5f, "the additive layer has to reach a body that a montage is carrying");
     }
 
     /** But a full override still swallows it, which is what "override" means. */
     @Test
     void aFullOverrideStillSwallowsAnAdditivePush() {
-        for (MoveMixMode full : new MoveMixMode[]{
-                MoveMixMode.OVERRIDE_VELOCITY, MoveMixMode.OVERRIDE_ALL}) {
+        for (MoveMixMode full : new MoveMixMode[] {MoveMixMode.OVERRIDE_VELOCITY, MoveMixMode.OVERRIDE_ALL}) {
             LayeredMoveGroup group = new LayeredMoveGroup();
             group.add(pushing(4f, full));
             group.add(pushing(3f, MoveMixMode.ADDITIVE_VELOCITY));
@@ -90,16 +90,14 @@ class LayeredMoveMixingTest {
      */
     @Test
     void anOverrideThatIsNotOverrideAllStillTurnsTheBody() {
-        for (MoveMixMode override : new MoveMixMode[]{
-                MoveMixMode.OVERRIDE_VELOCITY,
-                MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY,
-                MoveMixMode.OVERRIDE_ALL}) {
+        for (MoveMixMode override : new MoveMixMode[] {
+            MoveMixMode.OVERRIDE_VELOCITY, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, MoveMixMode.OVERRIDE_ALL
+        }) {
             LayeredMoveGroup group = new LayeredMoveGroup();
             group.add(new TurningMove(override, 90f));
 
             generate(group);
-            assertEquals(90f, out.angularYaw, 1e-5f,
-                    override + " has to carry the turn it proposed");
+            assertEquals(90f, out.angularYaw, 1e-5f, override + " has to carry the turn it proposed");
         }
     }
 
@@ -117,8 +115,7 @@ class LayeredMoveMixingTest {
     /** A move whose whole contribution is a turn — the shape no shipped move currently has. */
     private static final class TurningMove extends LayeredMove {
         static final LayeredMoveType<TurningMove> TYPE =
-                LayeredMoves.register("es:test/turning",
-                        () -> new TurningMove(MoveMixMode.ADDITIVE_VELOCITY, 0f));
+                LayeredMoves.register("es:test/turning", () -> new TurningMove(MoveMixMode.ADDITIVE_VELOCITY, 0f));
 
         private final float degreesPerSecond;
 
@@ -134,20 +131,18 @@ class LayeredMoveMixingTest {
         }
 
         @Override
-        public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                    SharedSettings settings, ProposedMove out) {
+        public boolean generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
             out.angularYaw = degreesPerSecond;
-            out.hasAngularVelocity = true;   // it really does have an opinion about turning
+            out.hasAngularVelocity = true; // it really does have an opinion about turning
             return true;
         }
 
         @Override
-        public void write(com.lowdragmc.entitystudio.core.state.ESStateOut out) {
-        }
+        public void write(com.lowdragmc.entitystudio.core.state.ESStateOut out) {}
 
         @Override
-        public void read(com.lowdragmc.entitystudio.core.state.ESStateIn in) {
-        }
+        public void read(com.lowdragmc.entitystudio.core.state.ESStateIn in) {}
 
         @Override
         public LayeredMove copy() {

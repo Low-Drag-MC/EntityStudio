@@ -9,11 +9,10 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
-import net.minecraft.network.chat.Component;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
+import org.joml.Vector3f;
 
 /**
  * <b>Stride Warping</b> — Unreal's node of the same name: the feet made to cover the ground the body
@@ -32,15 +31,15 @@ public class StrideWarpingEditorNode extends SkeletalControlEditorNode {
     public static final String FEET_CATEGORY = "es.stride_warping.category.feet";
     public static final String ADVANCED_CATEGORY = "es.stride_warping.category.advanced";
     public static final String PELVIS_CATEGORY = "es.stride_warping.category.pelvis";
-    static final List<String> SETTINGS_FIELDS =
-            List.of("mode", "pelvisBone", "ikFootRootBone", "minRootMotionSpeedThreshold", "disableIfMissingRootMotion");
-    static final List<String> ADVANCED_FIELDS =
-            List.of("orientStrideDirectionUsingFloorNormal", "compensateIkUsingFkThighRotation", "clampIkUsingFkLimits");
+    static final List<String> SETTINGS_FIELDS = List.of(
+            "mode", "pelvisBone", "ikFootRootBone", "minRootMotionSpeedThreshold", "disableIfMissingRootMotion");
+    static final List<String> ADVANCED_FIELDS = List.of(
+            "orientStrideDirectionUsingFloorNormal", "compensateIkUsingFkThighRotation", "clampIkUsingFkLimits");
     static final List<String> TABLE_FIELDS =
             List.of("floorNormalDirection", "gravityDirection", "strideScaleModifier", "pelvisSolver");
     private final SettingsRows rows = new SettingsRows(this, DEFAULTS);
-    private final RowListOption<StrideWarpingFootDefinition> footRows = new RowListOption<>(
-            this, "feet", StrideWarpingFootDefinition::parse, StrideWarpingFootDefinition::write);
+    private final RowListOption<StrideWarpingFootDefinition> footRows =
+            new RowListOption<>(this, "feet", StrideWarpingFootDefinition::parse, StrideWarpingFootDefinition::write);
 
     @Override
     public String irTypeId() {
@@ -52,13 +51,16 @@ public class StrideWarpingEditorNode extends SkeletalControlEditorNode {
         // the rig's own forward, which is -Z for every model this project imports
         context.addInputPort("strideDirection", AnimTypeHandles.VECTOR)
                 .withDisplayName(Component.translatable("es.node.port.stride_direction"))
-                .withDefaultValue(new Vector3f(0f, 0f, -1f)).build();
+                .withDefaultValue(new Vector3f(0f, 0f, -1f))
+                .build();
         context.addInputPort("strideScale", TypeHandles.FLOAT)
                 .withDisplayName(Component.translatable("es.node.port.stride_scale"))
-                .withDefaultValue(1f).build();
+                .withDefaultValue(1f)
+                .build();
         context.addInputPort("locomotionSpeed", TypeHandles.FLOAT)
                 .withDisplayName(Component.translatable("es.node.port.locomotion_speed"))
-                .withDefaultValue(0f).build();
+                .withDefaultValue(0f)
+                .build();
     }
 
     @Override
@@ -75,26 +77,56 @@ public class StrideWarpingEditorNode extends SkeletalControlEditorNode {
         context.addOption("feet", TypeHandles.STRING)
                 .withDisplayName(Component.translatable("es.node.option.feet"))
                 .withDefaultValue("")
-                .showInInspectorOnly().withoutConfigurator().build();
+                .showInInspectorOnly()
+                .withoutConfigurator()
+                .build();
     }
 
     @Override
     protected void defineOwnCategories(IOptionDefinitionContext context) {
-        rows.category(context, "settingsCategory", SETTINGS_CATEGORY,
+        rows.category(
+                context,
+                "settingsCategory",
+                SETTINGS_CATEGORY,
                 () -> rows.group(SETTINGS_CATEGORY, false, SETTINGS_FIELDS));
-        rows.category(context, "feetCategory", FEET_CATEGORY, () -> new RowListConfigurator<>(
-                FEET_CATEGORY, this::feet, this::setFeet, StrideWarpingFootDefinition::new,
-                StrideWarpingFootDefinition.class, "es.stride_warping.foot",
-                foot -> foot.ikFootBone.name(), this::previewSkeleton, "es_stride_warping_foot"));
-        rows.category(context, "advancedCategory", ADVANCED_CATEGORY,
+        rows.category(
+                context,
+                "feetCategory",
+                FEET_CATEGORY,
+                () -> new RowListConfigurator<>(
+                        FEET_CATEGORY,
+                        this::feet,
+                        this::setFeet,
+                        StrideWarpingFootDefinition::new,
+                        StrideWarpingFootDefinition.class,
+                        "es.stride_warping.foot",
+                        foot -> foot.ikFootBone.name(),
+                        this::previewSkeleton,
+                        "es_stride_warping_foot"));
+        rows.category(
+                context,
+                "advancedCategory",
+                ADVANCED_CATEGORY,
                 () -> rows.group(ADVANCED_CATEGORY, true, ADVANCED_FIELDS));
-        rows.category(context, "floorCategory", "es.stride_warping.floor_normal",
+        rows.category(
+                context,
+                "floorCategory",
+                "es.stride_warping.floor_normal",
                 () -> rows.nestedGroup("es.stride_warping.floor_normal", true, "floorNormalDirection"));
-        rows.category(context, "gravityCategory", "es.stride_warping.gravity",
+        rows.category(
+                context,
+                "gravityCategory",
+                "es.stride_warping.gravity",
                 () -> rows.nestedGroup("es.stride_warping.gravity", true, "gravityDirection"));
-        rows.category(context, "scaleModifierCategory", "es.stride_warping.stride_scale_modifier",
+        rows.category(
+                context,
+                "scaleModifierCategory",
+                "es.stride_warping.stride_scale_modifier",
                 () -> rows.nestedGroup("es.stride_warping.stride_scale_modifier", true, "strideScaleModifier"));
-        rows.category(context, "pelvisCategory", PELVIS_CATEGORY,
+        rows.category(
+                context,
+                "pelvisCategory",
+                PELVIS_CATEGORY,
                 () -> rows.nestedGroup(PELVIS_CATEGORY, true, "pelvisSolver"));
     }
 

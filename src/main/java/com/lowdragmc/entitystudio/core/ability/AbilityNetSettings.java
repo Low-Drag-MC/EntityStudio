@@ -18,17 +18,24 @@ package com.lowdragmc.entitystudio.core.ability;
  *                                               {@code Wait Input Release} send what they wait for themselves
  * @param instancingPolicy                       what it runs on — see {@link InstancingPolicy}
  */
-public record AbilityNetSettings(NetExecutionPolicy executionPolicy, NetSecurityPolicy securityPolicy,
-                                 boolean serverRespectsRemoteAbilityCancellation,
-                                 boolean retriggerInstancedAbility, boolean replicateInputDirectly,
-                                 InstancingPolicy instancingPolicy) {
+public record AbilityNetSettings(
+        NetExecutionPolicy executionPolicy,
+        NetSecurityPolicy securityPolicy,
+        boolean serverRespectsRemoteAbilityCancellation,
+        boolean retriggerInstancedAbility,
+        boolean replicateInputDirectly,
+        InstancingPolicy instancingPolicy) {
 
     /**
      * Unreal's: predicted locally, nothing refused, the server's run ends with the client's, no retrigger, and a new
      * instance for every activation ({@code GameplayAbility.cpp:102}).
      */
     public static final AbilityNetSettings DEFAULT = new AbilityNetSettings(
-            NetExecutionPolicy.LOCAL_PREDICTED, NetSecurityPolicy.CLIENT_OR_SERVER, true, false, false,
+            NetExecutionPolicy.LOCAL_PREDICTED,
+            NetSecurityPolicy.CLIENT_OR_SERVER,
+            true,
+            false,
+            false,
             InstancingPolicy.INSTANCED_PER_EXECUTION);
 
     public AbilityNetSettings {
@@ -39,26 +46,46 @@ public record AbilityNetSettings(NetExecutionPolicy executionPolicy, NetSecurity
 
     /** These settings, running where {@code policy} says. */
     public AbilityNetSettings withExecutionPolicy(NetExecutionPolicy policy) {
-        return new AbilityNetSettings(policy, securityPolicy, serverRespectsRemoteAbilityCancellation,
-                retriggerInstancedAbility, replicateInputDirectly, instancingPolicy);
+        return new AbilityNetSettings(
+                policy,
+                securityPolicy,
+                serverRespectsRemoteAbilityCancellation,
+                retriggerInstancedAbility,
+                replicateInputDirectly,
+                instancingPolicy);
     }
 
     /** These settings, telling the server of every press and release as {@code replicate} says. */
     public AbilityNetSettings withReplicateInputDirectly(boolean replicate) {
-        return new AbilityNetSettings(executionPolicy, securityPolicy, serverRespectsRemoteAbilityCancellation,
-                retriggerInstancedAbility, replicate, instancingPolicy);
+        return new AbilityNetSettings(
+                executionPolicy,
+                securityPolicy,
+                serverRespectsRemoteAbilityCancellation,
+                retriggerInstancedAbility,
+                replicate,
+                instancingPolicy);
     }
 
     /** These settings, running on what {@code policy} says. */
     public AbilityNetSettings withInstancingPolicy(InstancingPolicy policy) {
-        return new AbilityNetSettings(executionPolicy, securityPolicy, serverRespectsRemoteAbilityCancellation,
-                retriggerInstancedAbility, replicateInputDirectly, policy);
+        return new AbilityNetSettings(
+                executionPolicy,
+                securityPolicy,
+                serverRespectsRemoteAbilityCancellation,
+                retriggerInstancedAbility,
+                replicateInputDirectly,
+                policy);
     }
 
     /** These settings, restarting a run already going when started again — only a Per Actor ability reads it. */
     public AbilityNetSettings withRetriggerInstancedAbility(boolean retrigger) {
-        return new AbilityNetSettings(executionPolicy, securityPolicy, serverRespectsRemoteAbilityCancellation,
-                retrigger, replicateInputDirectly, instancingPolicy);
+        return new AbilityNetSettings(
+                executionPolicy,
+                securityPolicy,
+                serverRespectsRemoteAbilityCancellation,
+                retrigger,
+                replicateInputDirectly,
+                instancingPolicy);
     }
 
     /** Whether the grant keeps one instance for every activation — {@link InstancingPolicy#INSTANCED_PER_ACTOR}. */

@@ -14,14 +14,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A tree's parameters as a State Tree component sets them</b> — Unreal's {@code FStateTreeReference} parameters with their
@@ -37,6 +36,7 @@ final class StateTreeComponentParameters {
     private final Supplier<StateTree> tree;
     /** What the tree is called in a message: its asset's reference. */
     private final Supplier<String> treeName;
+
     private final StateTreePropertyBag overrides = new StateTreePropertyBag();
 
     StateTreeComponentParameters(StateTreeComponent owner, Supplier<StateTree> tree, Supplier<String> treeName) {
@@ -58,20 +58,26 @@ final class StateTreeComponentParameters {
         if (current != null) {
             StateTreePropertyBag.Entry parameter = current.defaultParameters().entry(name);
             if (parameter == null) {
-                owner.log().warning(caller + ": The State Tree '" + treeName.get() + "' has no parameter '" + name + "'.");
+                owner.log()
+                        .warning(caller + ": The State Tree '" + treeName.get() + "' has no parameter '" + name + "'.");
                 return false;
             }
             if (!fits(parameter.type(), value)) {
-                owner.log().warning(caller + ": '" + name + "' is a " + parameter.type().type().getSimpleName() + ", not "
-                        + (value == null ? "nothing" : "a " + value.getClass().getSimpleName()) + ".");
+                owner.log()
+                        .warning(caller + ": '" + name + "' is a "
+                                + parameter.type().type().getSimpleName() + ", not "
+                                + (value == null
+                                        ? "nothing"
+                                        : "a " + value.getClass().getSimpleName()) + ".");
                 return false;
             }
             set(parameter, value);
             return true;
         }
         if (value == null || value instanceof List<?> || value.getClass().isArray()) {
-            owner.log().warning(caller + ": '" + name + "' needs the tree to say its type — set it once the component is in "
-                    + "the world.");
+            owner.log()
+                    .warning(caller + ": '" + name
+                            + "' needs the tree to say its type — set it once the component is in " + "the world.");
             return false;
         }
         // no asset to ask yet: kept by its name, which the tree's first start matches (sync)
@@ -102,7 +108,8 @@ final class StateTreeComponentParameters {
     /** Lets the asset's value of a parameter through again — the one called {@code name} in the asset, or here. */
     void clear(String name) {
         StateTree current = tree.get();
-        StateTreePropertyBag.Entry parameter = current == null ? null : current.defaultParameters().entry(name);
+        StateTreePropertyBag.Entry parameter =
+                current == null ? null : current.defaultParameters().entry(name);
         StateTreePropertyBag.Entry override = parameter == null ? null : overrides.entry(parameter.id());
         overrides.remove(override != null ? override.name() : name);
     }
@@ -119,7 +126,9 @@ final class StateTreeComponentParameters {
      */
     private static boolean fits(StateTreePropertyType type, @Nullable Object value) {
         if (StateTreeComponent.isPrefabReference(type)) {
-            return value == null || type.type().isInstance(value) || storedType(type).type().isInstance(value);
+            return value == null
+                    || type.type().isInstance(value)
+                    || storedType(type).type().isInstance(value);
         }
         if (value == null) {
             return !type.isContainer() && !type.type().isPrimitive();
@@ -150,14 +159,16 @@ final class StateTreeComponentParameters {
      */
     void sync(StateTree tree) {
         StateTreePropertyBag defaults = tree.defaultParameters();
-        // made again by id, not renamed in place: two parameters that swapped names would each find the other's name taken
+        // made again by id, not renamed in place: two parameters that swapped names would each find the other's name
+        // taken
         List<StateTreePropertyBag.Entry> kept = overrides.entries();
         overrides.clear();
         for (StateTreePropertyBag.Entry override : kept) {
             StateTreePropertyBag.Entry parameter = defaults.entry(override.id());
             if (parameter == null && override.id().equals(byNameId(override.name()))) {
                 StateTreePropertyBag.Entry byName = defaults.entry(override.name());
-                boolean taken = byName != null && kept.stream().anyMatch(other -> other.id().equals(byName.id()));
+                boolean taken = byName != null
+                        && kept.stream().anyMatch(other -> other.id().equals(byName.id()));
                 parameter = taken ? null : byName;
             }
             if (parameter == null || overrides.entry(parameter.id()) != null) {
@@ -168,8 +179,10 @@ final class StateTreeComponentParameters {
                 overrides.addUnread(parameter.id(), parameter.name(), override.unread());
                 continue;
             }
-            // laid out as the asset's parameter is now (Unreal re-lays the stored bag out at sync): a new type takes the
-            // value as Unreal's CopyMatchingValues does — so what the Inspector shows and the file saves is of that type
+            // laid out as the asset's parameter is now (Unreal re-lays the stored bag out at sync): a new type takes
+            // the
+            // value as Unreal's CopyMatchingValues does — so what the Inspector shows and the file saves is of that
+            // type
             Object value = migrated(override, parameter);
             StateTreePropertyType type = keptType(parameter.type(), value);
             overrides.add(parameter.id(), parameter.name(), type);
@@ -202,9 +215,12 @@ final class StateTreeComponentParameters {
         if (StateTreeComponent.isPrefabReference(parameter.type())) {
             return parameter.type().type().isInstance(override.value()) ? override.value() : stored(kept, null);
         }
-        if (!override.type().isContainer() && !parameter.type().isContainer() && override.value() != null
+        if (!override.type().isContainer()
+                && !parameter.type().isContainer()
+                && override.value() != null
                 && (StateTreeStructs.isNumber(override.type().type())
-                && StateTreeStructs.isNumber(parameter.type().type()) || fits(parameter.type(), override.value()))) {
+                                && StateTreeStructs.isNumber(parameter.type().type())
+                        || fits(parameter.type(), override.value()))) {
             return StateTreeEditorOps.migrateValue(override.value(), override.type(), parameter.type());
         }
         return StateTreeStructs.copyValue(parameter.value());
@@ -233,7 +249,8 @@ final class StateTreeComponentParameters {
      * way to name it.
      */
     private StateTreePropertyType keptType(StateTreePropertyType type, @Nullable Object value) {
-        ESObject object = value instanceof ESComponent component ? component.owner()
+        ESObject object = value instanceof ESComponent component
+                ? component.owner()
                 : value instanceof ESObject found ? found : null;
         ESObject root = owner.root();
         boolean elsewhere = (value instanceof ESObject || value instanceof ESComponent)
@@ -249,8 +266,8 @@ final class StateTreeComponentParameters {
         if (!StateTreeComponent.isPrefabReference(type)) {
             return type;
         }
-        return StateTreePropertyType.of(ESObject.class.isAssignableFrom(type.type()) ? ESObjectRef.class
-                : ESComponentRef.class);
+        return StateTreePropertyType.of(
+                ESObject.class.isAssignableFrom(type.type()) ? ESObjectRef.class : ESComponentRef.class);
     }
 
     /** {@code value} as an override kept as {@code kept} holds it: an object or a component as a reference to it. */
@@ -271,12 +288,16 @@ final class StateTreeComponentParameters {
      */
     @Nullable
     private Object found(StateTreePropertyBag.Entry parameter, @Nullable Object stored) {
-        Object value = stored instanceof ESObjectRef ref ? ref.resolve(owner.root())
+        Object value = stored instanceof ESObjectRef ref
+                ? ref.resolve(owner.root())
                 : stored instanceof ESComponentRef ref ? ref.resolve(owner.root()) : stored;
-        if (value != null && StateTreeComponent.isPrefabReference(parameter.type())
+        if (value != null
+                && StateTreeComponent.isPrefabReference(parameter.type())
                 && !parameter.type().type().isInstance(value)) {
-            owner.log().warning("StartTree: The parameter '" + parameter.name() + "' is a "
-                    + parameter.type().type().getSimpleName() + ", and what it is set to here is not; it is left empty.");
+            owner.log()
+                    .warning("StartTree: The parameter '" + parameter.name() + "' is a "
+                            + parameter.type().type().getSimpleName()
+                            + ", and what it is set to here is not; it is left empty.");
             return null;
         }
         return value;
@@ -319,15 +340,20 @@ final class StateTreeComponentParameters {
 
     private Configurator overrideRow(StateTreePropertyBag.Entry parameter, String idPart) {
         UUID id = parameter.id();
-        Configurator row = StateTreeComponent.isPrefabReference(parameter.type()) ? referenceRow(parameter)
-                : valueRow(parameter);
+        Configurator row =
+                StateTreeComponent.isPrefabReference(parameter.type()) ? referenceRow(parameter) : valueRow(parameter);
         row.setId("es_st_override_" + idPart + parameter.name());
         // a row of its own, so switching is a change of its own (Unreal's override toggle is one transaction, the value
         // another) — an editor merging a row's run of changes would make the two one step
-        StateTreeParameterRows.addOverrideSwitch(row, "es_st_override_switch_" + idPart + parameter.name(),
-                Component.translatable("es.state_tree.component.override.tips"), () -> overrides.entry(id) != null, on -> {
+        StateTreeParameterRows.addOverrideSwitch(
+                row,
+                "es_st_override_switch_" + idPart + parameter.name(),
+                Component.translatable("es.state_tree.component.override.tips"),
+                () -> overrides.entry(id) != null,
+                on -> {
                     StateTree current = tree.get();
-                    StateTreePropertyBag.Entry asset = current == null ? null : current.defaultParameters().entry(id);
+                    StateTreePropertyBag.Entry asset =
+                            current == null ? null : current.defaultParameters().entry(id);
                     if (asset == null) {
                         return;
                     }
@@ -341,11 +367,15 @@ final class StateTreeComponentParameters {
                         }
                     }
                 });
-        StateTreeParameterRows.addResetArrow(row, "es_st_override_reset_" + idPart + parameter.name(),
-                Component.translatable("es.state_tree.component.override.reset"), () -> differsFromAsset(id),
+        StateTreeParameterRows.addResetArrow(
+                row,
+                "es_st_override_reset_" + idPart + parameter.name(),
+                Component.translatable("es.state_tree.component.override.reset"),
+                () -> differsFromAsset(id),
                 () -> {
                     StateTree current = tree.get();
-                    StateTreePropertyBag.Entry asset = current == null ? null : current.defaultParameters().entry(id);
+                    StateTreePropertyBag.Entry asset =
+                            current == null ? null : current.defaultParameters().entry(id);
                     StateTreePropertyBag.Entry override = overrides.entry(id);
                     if (asset != null && override != null) {
                         overrides.set(override.name(), stored(override.type(), asset.value()));
@@ -370,7 +400,8 @@ final class StateTreeComponentParameters {
     private boolean differsFromAsset(UUID id) {
         StateTreePropertyBag.Entry override = overrides.entry(id);
         StateTree current = tree.get();
-        StateTreePropertyBag.Entry asset = current == null ? null : current.defaultParameters().entry(id);
+        StateTreePropertyBag.Entry asset =
+                current == null ? null : current.defaultParameters().entry(id);
         if (override == null || asset == null) {
             return false;
         }
@@ -387,22 +418,28 @@ final class StateTreeComponentParameters {
         UUID id = parameter.id();
         StateTreePropertyType type = parameter.type();
         Object fallback = type.defaultValue();
-        // the row is for the type the parameter had when it was made: one the asset has given another type since shows its
+        // the row is for the type the parameter had when it was made: one the asset has given another type since shows
+        // its
         // type's default and writes nothing — LDLib2's list row throws on a value not a list
-        return StateTreeParameterRows.valueRow(parameter.name(), type, () -> {
-            StateTreePropertyBag.Entry override = overrides.entry(id);
-            if (override != null) {
-                return override.type().equals(type) ? override.value() : fallback;
-            }
-            StateTree current = tree.get();
-            StateTreePropertyBag.Entry asset = current == null ? null : current.defaultParameters().entry(id);
-            return asset == null || !asset.type().equals(type) ? fallback : asset.value();
-        }, value -> {
-            StateTreePropertyBag.Entry override = overrides.entry(id);
-            if (override != null && override.type().equals(type)) {
-                overrides.set(override.name(), value);
-            }
-        });
+        return StateTreeParameterRows.valueRow(
+                parameter.name(),
+                type,
+                () -> {
+                    StateTreePropertyBag.Entry override = overrides.entry(id);
+                    if (override != null) {
+                        return override.type().equals(type) ? override.value() : fallback;
+                    }
+                    StateTree current = tree.get();
+                    StateTreePropertyBag.Entry asset =
+                            current == null ? null : current.defaultParameters().entry(id);
+                    return asset == null || !asset.type().equals(type) ? fallback : asset.value();
+                },
+                value -> {
+                    StateTreePropertyBag.Entry override = overrides.entry(id);
+                    if (override != null && override.type().equals(type)) {
+                        overrides.set(override.name(), value);
+                    }
+                });
     }
 
     /**
@@ -414,13 +451,18 @@ final class StateTreeComponentParameters {
         UUID id = parameter.id();
         Class<?> wanted = parameter.type().type();
         if (ESObject.class.isAssignableFrom(wanted)) {
-            return InspectorFields.objectRef(parameter.name(),
+            return InspectorFields.objectRef(
+                    parameter.name(),
                     () -> overrideValue(id) instanceof ESObjectRef ref ? ref : new ESObjectRef(),
-                    object -> pointAt(id, new ESObjectRef(wanted.isInstance(object) ? object : null)), owner::root);
+                    object -> pointAt(id, new ESObjectRef(wanted.isInstance(object) ? object : null)),
+                    owner::root);
         }
-        return InspectorFields.componentRef(parameter.name(), List.of(wanted.asSubclass(ESComponent.class)),
+        return InspectorFields.componentRef(
+                parameter.name(),
+                List.of(wanted.asSubclass(ESComponent.class)),
                 () -> overrideValue(id) instanceof ESComponentRef ref ? ref : new ESComponentRef(),
-                component -> pointAt(id, new ESComponentRef(component)), owner::root);
+                component -> pointAt(id, new ESComponentRef(component)),
+                owner::root);
     }
 
     @Nullable

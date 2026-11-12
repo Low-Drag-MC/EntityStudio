@@ -25,8 +25,7 @@ public interface TeamAgent {
     GameplayTag team();
 
     /** Moves it to {@code team} — Unreal's {@code SetGenericTeamId}, which does nothing unless an agent says. */
-    default void setTeam(GameplayTag team) {
-    }
+    default void setTeam(GameplayTag team) {}
 
     /**
      * How it takes {@code other} — Unreal's {@code GetTeamAttitudeTowards}: by {@link Teams#solve} between the two teams

@@ -2,16 +2,15 @@ package com.lowdragmc.entitystudio.core.physics.gen;
 
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 /**
  * A humanoid's bones recognised by name — Mixamo, Rigify, UE's mannequin, VRM, Biped and the plain names Blockbench models
@@ -47,24 +46,76 @@ public final class HumanoidRig {
         RIGHT
     }
 
-    public record Slot(Part part, Side side) {
-    }
+    public record Slot(Part part, Side side) {}
 
     /**
      * A ragdoll joint in model space at the bind pose: the twist axis (frame x) and swing 1's (frame z); degrees, the twist's
      * range positive toward bending forward.
      */
-    public record JointSpec(Vector3f twistAxis, Vector3f swing1Axis, JointMotion twist, float lowerTwist, float upperTwist,
-                            JointMotion swing1, float swing1Limit, JointMotion swing2, float swing2Limit) {
-    }
+    public record JointSpec(
+            Vector3f twistAxis,
+            Vector3f swing1Axis,
+            JointMotion twist,
+            float lowerTwist,
+            float upperTwist,
+            JointMotion swing1,
+            float swing1Limit,
+            JointMotion swing2,
+            float swing2Limit) {}
 
     private static final Set<String> LEFT = Set.of("left", "l", "lt", "lft");
     private static final Set<String> RIGHT = Set.of("right", "r", "rt", "rgt");
-    private static final Set<String> NOISE = Set.of("mixamorig", "def", "org", "mch", "j", "jnt", "joint", "bip", "bip01",
-            "bip001", "c", "b", "bone", "bn", "sk", "skel", "cc", "base", "rig");
-    private static final Set<String> HELPERS = Set.of("end", "nub", "tip", "top", "twist", "roll", "ik", "fk", "target", "pole",
-            "ctrl", "control", "helper", "dummy", "aux", "jiggle", "socket", "prop", "weapon", "eye", "jaw", "ear", "hair",
-            "tail", "breast", "cloth", "skirt", "cape", "necklace", "handle");
+    private static final Set<String> NOISE = Set.of(
+            "mixamorig",
+            "def",
+            "org",
+            "mch",
+            "j",
+            "jnt",
+            "joint",
+            "bip",
+            "bip01",
+            "bip001",
+            "c",
+            "b",
+            "bone",
+            "bn",
+            "sk",
+            "skel",
+            "cc",
+            "base",
+            "rig");
+    private static final Set<String> HELPERS = Set.of(
+            "end",
+            "nub",
+            "tip",
+            "top",
+            "twist",
+            "roll",
+            "ik",
+            "fk",
+            "target",
+            "pole",
+            "ctrl",
+            "control",
+            "helper",
+            "dummy",
+            "aux",
+            "jiggle",
+            "socket",
+            "prop",
+            "weapon",
+            "eye",
+            "jaw",
+            "ear",
+            "hair",
+            "tail",
+            "breast",
+            "cloth",
+            "skirt",
+            "cape",
+            "necklace",
+            "handle");
 
     private final Map<Integer, Slot> slots;
     /** Model space, the bind pose: hips to head */
@@ -95,8 +146,10 @@ public final class HumanoidRig {
             named[j] = read(skeleton.joint(j).name());
         }
 
-        // a plain "arm" or "leg" is the upper one (Mixamo's LeftArm, a block model's whole leg) unless an upper one is above
-        // it (Mixamo's LeftLeg); a part below itself or below what comes after it is a second segment of it (Rigify's .001)
+        // a plain "arm" or "leg" is the upper one (Mixamo's LeftArm, a block model's whole leg) unless an upper one is
+        // above
+        // it (Mixamo's LeftLeg); a part below itself or below what comes after it is a second segment of it (Rigify's
+        // .001)
         Map<Integer, Slot> slots = new HashMap<>();
         for (int j = 0; j < count; j++) {
             Slot slot = named[j];
@@ -119,18 +172,24 @@ public final class HumanoidRig {
         }
 
         int head = find(slots, Part.HEAD, Side.CENTER);
-        Vector3f[] legs = {origin(skeleton, find(slots, Part.UPPER_LEG, Side.LEFT)),
-                origin(skeleton, find(slots, Part.UPPER_LEG, Side.RIGHT))};
-        Vector3f[] arms = {origin(skeleton, find(slots, Part.UPPER_ARM, Side.LEFT)),
-                origin(skeleton, find(slots, Part.UPPER_ARM, Side.RIGHT))};
+        Vector3f[] legs = {
+            origin(skeleton, find(slots, Part.UPPER_LEG, Side.LEFT)),
+            origin(skeleton, find(slots, Part.UPPER_LEG, Side.RIGHT))
+        };
+        Vector3f[] arms = {
+            origin(skeleton, find(slots, Part.UPPER_ARM, Side.LEFT)),
+            origin(skeleton, find(slots, Part.UPPER_ARM, Side.RIGHT))
+        };
         Vector3f[] pair = legs[0] != null && legs[1] != null ? legs : arms[0] != null && arms[1] != null ? arms : null;
         if (head < 0 || pair == null) {
             return null;
         }
         int hips = find(slots, Part.HIPS, Side.CENTER);
-        Vector3f bottom = hips >= 0 ? origin(skeleton, hips)
-                : legs[0] != null && legs[1] != null ? legs[0].add(legs[1], new Vector3f()).mul(0.5f)
-                : origin(skeleton, find(slots, Part.SPINE, Side.CENTER));
+        Vector3f bottom = hips >= 0
+                ? origin(skeleton, hips)
+                : legs[0] != null && legs[1] != null
+                        ? legs[0].add(legs[1], new Vector3f()).mul(0.5f)
+                        : origin(skeleton, find(slots, Part.SPINE, Side.CENTER));
         if (bottom == null) {
             return null;
         }
@@ -172,8 +231,17 @@ public final class HumanoidRig {
         return switch (slot.part()) {
             case UPPER_LEG -> new JointSpec(bend, side, limited, -20, 70, limited, 30, locked, 0);
             case LOWER_LEG -> new JointSpec(bend, side, limited, -80, 0, locked, 0, locked, 0);
-            case SPINE -> new JointSpec(bend, side, limited, -Math.max(5, 20 * spine), Math.max(5, 20 * spine), limited,
-                    Math.max(5, 10 * spine), locked, 0);
+            case SPINE ->
+                new JointSpec(
+                        bend,
+                        side,
+                        limited,
+                        -Math.max(5, 20 * spine),
+                        Math.max(5, 20 * spine),
+                        limited,
+                        Math.max(5, 10 * spine),
+                        locked,
+                        0);
             case NECK, HEAD -> new JointSpec(bend, side, limited, -25 * neck, 40 * neck, limited, 25 * neck, locked, 0);
             case UPPER_ARM -> new JointSpec(bend, side, limited, -10, 70, limited, 50, locked, 0);
             case LOWER_ARM -> new JointSpec(bend, side, limited, 0, 90, locked, 0, locked, 0);
@@ -270,7 +338,9 @@ public final class HumanoidRig {
     private static boolean isAmbiguous(String name, String limb) {
         List<String> rest = new ArrayList<>();
         for (String word : words(name)) {
-            if (!NOISE.contains(word) && !LEFT.contains(word) && !RIGHT.contains(word)
+            if (!NOISE.contains(word)
+                    && !LEFT.contains(word)
+                    && !RIGHT.contains(word)
                     && !word.chars().allMatch(Character::isDigit)) {
                 rest.add(word);
             }
@@ -333,7 +403,9 @@ public final class HumanoidRig {
     /** The nearest ancestor's part on the same side, as named, or null. */
     @Nullable
     private static Part limbAbove(Skeleton skeleton, Slot[] named, int joint, Side side) {
-        for (int at = skeleton.joint(joint).parent(); at >= 0; at = skeleton.joint(at).parent()) {
+        for (int at = skeleton.joint(joint).parent();
+                at >= 0;
+                at = skeleton.joint(at).parent()) {
             Slot slot = named[at];
             if (slot != null && slot.side() == side) {
                 return slot.part();
@@ -356,7 +428,8 @@ public final class HumanoidRig {
     private static int find(Map<Integer, Slot> slots, Part part, Side side) {
         int best = -1;
         for (Map.Entry<Integer, Slot> entry : slots.entrySet()) {
-            if (entry.getValue().part() == part && entry.getValue().side() == side
+            if (entry.getValue().part() == part
+                    && entry.getValue().side() == side
                     && (best < 0 || entry.getKey() < best)) {
                 best = entry.getKey();
             }

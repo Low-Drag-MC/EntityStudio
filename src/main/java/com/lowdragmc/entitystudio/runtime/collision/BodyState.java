@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.collision;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * What an entity carries as a body — the attachment behind {@link Body}. Made on first write only;
@@ -28,6 +27,7 @@ public final class BodyState {
 
     /** Per live volume: its object type bit and the channels it answers, side by side. */
     long[] volumeTypes = new long[0];
+
     long[] volumeAnswers = new long[0];
     /** The live volumes themselves, in the same order — see {@link Body#liveVolumes}. */
     List<ColliderComponent> volumes = List.of();

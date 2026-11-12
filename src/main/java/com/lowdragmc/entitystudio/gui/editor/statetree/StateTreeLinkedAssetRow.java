@@ -8,12 +8,11 @@ import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A Linked Asset state's tree</b> — Unreal's Linked Asset row ({@code StateTreeStateDetails.cpp:245-285}): the asset row
@@ -31,16 +30,22 @@ final class StateTreeLinkedAssetRow extends AssetRefConfigurator<CompoundTag> {
     private String editFor;
 
     StateTreeLinkedAssetRow(StateTreeEditorView host, Supplier<String> getter, Consumer<String> setter) {
-        super("es.state_tree.editor.details.linked_asset", getter, setter, StateTreeResource.INSTANCE, CompoundTag.class,
+        super(
+                "es.state_tree.editor.details.linked_asset",
+                getter,
+                setter,
+                StateTreeResource.INSTANCE,
+                CompoundTag.class,
                 ref -> StateTreeResource.INSTANCE.getIcon());
         this.host = host;
         setTips("es.state_tree.editor.details.linked_asset.tips");
-        setCanDropPredicate(object -> object instanceof DraggedAsset dragged && dragged.value() instanceof CompoundTag payload
+        setCanDropPredicate(object -> object instanceof DraggedAsset dragged
+                && dragged.value() instanceof CompoundTag payload
                 && StateTreeResource.INSTANCE.getResourceInstance().getResource(dragged.path()) != null
                 && ofThisKind(payload));
         // its icon recoloured by the theme, on a face of its own
-        edit = StateTreeWidgets.iconButton(Icons.EDIT_FILE, "es.state_tree.editor.details.linked_asset.edit", 14,
-                e -> host.openTree(getValue()));
+        edit = StateTreeWidgets.iconButton(
+                Icons.EDIT_FILE, "es.state_tree.editor.details.linked_asset.edit", 14, e -> host.openTree(getValue()));
         edit.setId("es_st_linked_asset_edit");
         edit.setDisplay(false);
         inlineContainer.addChild(edit);
@@ -82,8 +87,8 @@ final class StateTreeLinkedAssetRow extends AssetRefConfigurator<CompoundTag> {
     /** A tree pasted is taken only when it is of this tree's kind; None always. */
     @Override
     protected void onPaste(String pasted) {
-        CompoundTag payload = pasted == null || pasted.isEmpty() ? null
-                : AssetLookup.findByRef(StateTreeResource.INSTANCE, pasted);
+        CompoundTag payload =
+                pasted == null || pasted.isEmpty() ? null : AssetLookup.findByRef(StateTreeResource.INSTANCE, pasted);
         if (pasted == null || pasted.isEmpty() || payload != null && ofThisKind(payload)) {
             super.onPaste(pasted);
         }

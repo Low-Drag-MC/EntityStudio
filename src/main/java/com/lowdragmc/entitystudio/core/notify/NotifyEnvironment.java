@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.notify;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.HashMap;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * What is true of the place a dispatcher delivers into, as opposed to what is true of one

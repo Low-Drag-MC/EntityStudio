@@ -70,7 +70,7 @@ public class TemporaryMoverComponent extends ESComponent {
             return;
         }
         if (!sawAMove && waited++ < GRACE_TICKS) {
-            return;   // the move it was mounted for has not been queued yet
+            return; // the move it was mounted for has not been queued yet
         }
         release(host);
     }

@@ -6,11 +6,6 @@ import com.lowdragmc.entitystudio.core.material.MaterialParamType;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.core.material.TextureBinding;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
-
 import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumMap;
@@ -20,6 +15,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 
 /**
  * Which of a model's assets an import writes — Unity's <i>Import Animation</i> and
@@ -44,8 +43,7 @@ public record ImportSelection(Set<ImportedKind> skipped, Map<ImportedKind, Set<S
     public static final ImportSelection ALL = new ImportSelection(Set.of(), Map.of());
 
     public ImportSelection {
-        EnumSet<ImportedKind> off = skipped.isEmpty()
-                ? EnumSet.noneOf(ImportedKind.class) : EnumSet.copyOf(skipped);
+        EnumSet<ImportedKind> off = skipped.isEmpty() ? EnumSet.noneOf(ImportedKind.class) : EnumSet.copyOf(skipped);
         Map<ImportedKind, Set<String>> out = new EnumMap<>(ImportedKind.class);
         for (var entry : excluded.entrySet()) {
             if (!entry.getValue().isEmpty() && !off.contains(entry.getKey())) {
@@ -133,18 +131,29 @@ public record ImportSelection(Set<ImportedKind> skipped, Map<ImportedKind, Set<S
     public ImportResult apply(ImportResult result, String baseName) {
         boolean skeleton = result.skeleton() != null && includes(ImportedKind.SKELETON, baseName);
         List<Mesh> meshes = result.meshes().stream()
-                .filter(mesh -> includes(ImportedKind.MESH, mesh.name())).toList();
+                .filter(mesh -> includes(ImportedKind.MESH, mesh.name()))
+                .toList();
         List<MaterialData> materials = result.materials().stream()
-                .filter(material -> includes(ImportedKind.MATERIAL, material.name())).toList();
+                .filter(material -> includes(ImportedKind.MATERIAL, material.name()))
+                .toList();
         List<Clip> clips = result.clips().stream()
-                .filter(clip -> includes(ImportedKind.ANIMATION, clip.name())).toList();
+                .filter(clip -> includes(ImportedKind.ANIMATION, clip.name()))
+                .toList();
         Set<String> used = texturesUsedBy(materials);
         Map<String, List<String>> slots = new LinkedHashMap<>();
         meshes.forEach(mesh -> slots.put(mesh.name(), result.meshMaterials().getOrDefault(mesh.name(), List.of())));
         boolean physics = result.physics() != null && includes(ImportedKind.PHYSICS, baseName);
-        return new ImportResult(skeleton ? result.skeleton() : null, meshes, materials,
-                result.textures().stream().filter(texture -> used.contains(texture.name())).toList(),
-                clips, slots, result.issues(), physics ? result.physics() : null);
+        return new ImportResult(
+                skeleton ? result.skeleton() : null,
+                meshes,
+                materials,
+                result.textures().stream()
+                        .filter(texture -> used.contains(texture.name()))
+                        .toList(),
+                clips,
+                slots,
+                result.issues(),
+                physics ? result.physics() : null);
     }
 
     /** The texture names {@code materials} bind — files, not the sources the game supplies. */

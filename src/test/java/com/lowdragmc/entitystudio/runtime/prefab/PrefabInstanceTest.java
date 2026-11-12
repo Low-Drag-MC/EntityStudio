@@ -1,18 +1,17 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
-import java.util.HashMap;
-import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Instantiating a prefab: a copy that shares its assets, shares nothing mutable, and keeps its ids.
@@ -84,10 +83,7 @@ class PrefabInstanceTest {
         assertNull(home.instantiate(id("nothing_here")));
     }
 
-
     // ---- helpers ----
-
-
 
     /** A component that opts into replication, so instantiation has something stateful to copy. */
     static final class StateProbe extends ESComponent {
@@ -99,13 +95,15 @@ class PrefabInstanceTest {
         }
 
         @Override
-        protected void defineState(
-                com.lowdragmc.entitystudio.core.state.ESStateSchema.Builder<ESComponent> builder) {
+        protected void defineState(com.lowdragmc.entitystudio.core.state.ESStateSchema.Builder<ESComponent> builder) {
             super.defineState(builder);
-            builder.as(StateProbe.class).utf("value",
-                    com.lowdragmc.entitystudio.core.state.ESStateField.NET
-                            | com.lowdragmc.entitystudio.core.state.ESStateField.SAVE,
-                    probe -> probe.value, (probe, next) -> probe.value = next);
+            builder.as(StateProbe.class)
+                    .utf(
+                            "value",
+                            com.lowdragmc.entitystudio.core.state.ESStateField.NET
+                                    | com.lowdragmc.entitystudio.core.state.ESStateField.SAVE,
+                            probe -> probe.value,
+                            (probe, next) -> probe.value = next);
         }
 
         @Override

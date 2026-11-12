@@ -10,14 +10,13 @@ import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.util.Tuple;
-
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
+import net.minecraft.util.Tuple;
 
 /**
  * <b>Double-click an input asset and it opens in its own editor tab.</b>
@@ -57,8 +56,7 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
      * and each builds its own container. A per-instance map would let one asset be opened twice, and
      * two documents over one asset means whichever is saved last silently discards the other.
      */
-    private static final Map<UUID, Tuple<IResourcePath, InputAssetEditorView<?>>> OPEN_VIEWS =
-            Maps.newHashMap();
+    private static final Map<UUID, Tuple<IResourcePath, InputAssetEditorView<?>>> OPEN_VIEWS = Maps.newHashMap();
 
     private final IGuiTexture icon;
     private final UnaryOperator<T> copy;
@@ -69,17 +67,23 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
      * @param newAsset what the Add Resource menu entry creates
      * @param copy     a detached duplicate — what the tab edits, and what a save puts back
      */
-    public InputAssetContainer(IResourceProvider<T> provider, IGuiTexture icon, IGuiTexture cellIcon,
-                               Supplier<T> newAsset, UnaryOperator<T> copy) {
+    public InputAssetContainer(
+            IResourceProvider<T> provider,
+            IGuiTexture icon,
+            IGuiTexture cellIcon,
+            Supplier<T> newAsset,
+            UnaryOperator<T> copy) {
         super(provider);
         this.icon = icon;
         this.copy = copy;
 
         setAddDefault(newAsset::get);
-        setUiSupplier(path -> new UIElement().layout(layout -> {
-            layout.widthPercent(100);
-            layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(cellIcon)));
+        setUiSupplier(path -> new UIElement()
+                .layout(layout -> {
+                    layout.widthPercent(100);
+                    layout.heightPercent(100);
+                })
+                .style(style -> style.backgroundTexture(cellIcon)));
 
         // ⚠️ canOpen, NOT canEdit. A built-in refuses to be edited and that is right; refusing to
         // be looked at would leave the actions every project uses as icons with no way to find out
@@ -107,8 +111,7 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
             // headless (the uitest fixtures build the library with no panel), or a path this
             // container does not own
             if (editor != null) {
-                EntityStudio.LOGGER.warn("input editor: nothing to open at {}",
-                        path.getPathWithType());
+                EntityStudio.LOGGER.warn("input editor: nothing to open at {}", path.getPathWithType());
             }
             return;
         }
@@ -122,7 +125,10 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
         UUID uuid = UUID.randomUUID();
         // the path can change under the tab (a rename); the open entry is the live answer, this the last one known
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
-        InputAssetEditorView<T> view = new InputAssetEditorView<>(working, writable, icon,
+        InputAssetEditorView<T> view = new InputAssetEditorView<>(
+                working,
+                writable,
+                icon,
                 saved -> save(pathOf(uuid, pathCache), saved),
                 () -> copyResource(pathOf(uuid, pathCache)));
         view.setAssetPath(path);
@@ -149,7 +155,7 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
      */
     private boolean save(IResourcePath path, T edited) {
         if (!resourceProvider.hasResource(path) || !resourceProvider.canEdit(path)) {
-            return false;   // renamed, removed, or read-only after all
+            return false; // renamed, removed, or read-only after all
         }
         if (!resourceProvider.addResource(path, copy.apply(edited))) {
             return false;

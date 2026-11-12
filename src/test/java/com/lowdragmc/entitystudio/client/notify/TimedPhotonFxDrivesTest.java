@@ -1,19 +1,18 @@
 package com.lowdragmc.entitystudio.client.notify;
 
-import com.lowdragmc.entitystudio.client.fx.FxProperties;
-import com.lowdragmc.entitystudio.core.clip.ClipCurve;
-import com.lowdragmc.entitystudio.core.clip.Interpolation;
-import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
-import net.minecraft.nbt.CompoundTag;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.client.fx.FxProperties;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.List;
+import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 /**
  * What a {@link TimedPhotonFxNotify} animates on its FX: the list of {@link FxPropertyDrive}s, where
@@ -31,7 +30,7 @@ class TimedPhotonFxDrivesTest {
     }
 
     private static ClipCurve ramp(float from, float to) {
-        return new ClipCurve("", Interpolation.LINEAR, new float[]{0f, 1f}, new float[]{from, to});
+        return new ClipCurve("", Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {from, to});
     }
 
     @Test
@@ -40,7 +39,10 @@ class TimedPhotonFxDrivesTest {
         assertEquals(0.5f, TimedPhotonFxNotify.progressAt(1f, 2f), 1e-6f, "half a second of a two-second window");
         assertEquals(1f, TimedPhotonFxNotify.progressAt(3f, 1f), 1e-6f, "past the end is the end");
         assertEquals(0f, TimedPhotonFxNotify.progressAt(-1f, 1f), 1e-6f);
-        assertEquals(1f, TimedPhotonFxNotify.progressAt(0.1f, 0f), 1e-6f,
+        assertEquals(
+                1f,
+                TimedPhotonFxNotify.progressAt(0.1f, 0f),
+                1e-6f,
                 "a window of no length is over at once, not a division by zero");
     }
 
@@ -48,15 +50,16 @@ class TimedPhotonFxDrivesTest {
     void everyDriveIsPushedAtTheWindowsProgress() {
         TimedPhotonFxNotify notify = new TimedPhotonFxNotify("photon:test");
         notify.setDrives(List.of(
-                new FxPropertyDrive("trail", "config.size", new ClipCurve[]{ramp(1f, 3f)}),
-                new FxPropertyDrive("trail", FxProperties.POSITION,
-                        new ClipCurve[]{ramp(0f, 10f), ramp(0f, 20f), ramp(0f, 30f)})));
+                new FxPropertyDrive("trail", "config.size", new ClipCurve[] {ramp(1f, 3f)}),
+                new FxPropertyDrive(
+                        "trail", FxProperties.POSITION, new ClipCurve[] {ramp(0f, 10f), ramp(0f, 20f), ramp(0f, 30f)
+                        })));
         RecordingFx fx = new RecordingFx();
 
         notify.pushDrives(fx, 0.5f);
 
         assertEquals(2f, fx.value("trail", "config.size"), 1e-5f);
-        assertArrayEquals(new float[]{5f, 10f, 15f}, fx.values("trail", FxProperties.POSITION), 1e-5f);
+        assertArrayEquals(new float[] {5f, 10f, 15f}, fx.values("trail", FxProperties.POSITION), 1e-5f);
     }
 
     /**
@@ -68,16 +71,16 @@ class TimedPhotonFxDrivesTest {
     void aNarrowDriveAfterAWideOneDoesNotInheritItsChannels() {
         TimedPhotonFxNotify notify = new TimedPhotonFxNotify("photon:test");
         notify.setDrives(List.of(
-                new FxPropertyDrive("trail", FxProperties.SCALE,
-                        new ClipCurve[]{ramp(7f, 7f), ramp(8f, 8f), ramp(9f, 9f)}),
-                new FxPropertyDrive("trail", "config.size", new ClipCurve[]{ramp(1f, 1f)})));
+                new FxPropertyDrive(
+                        "trail", FxProperties.SCALE, new ClipCurve[] {ramp(7f, 7f), ramp(8f, 8f), ramp(9f, 9f)}),
+                new FxPropertyDrive("trail", "config.size", new ClipCurve[] {ramp(1f, 1f)})));
         RecordingFx fx = new RecordingFx();
 
         notify.pushDrives(fx, 1f);
 
         assertEquals(1, fx.channels("trail", "config.size"));
         assertEquals(1f, fx.value("trail", "config.size"), 1e-5f);
-        assertArrayEquals(new float[]{7f, 8f, 9f}, fx.values("trail", FxProperties.SCALE), 1e-5f);
+        assertArrayEquals(new float[] {7f, 8f, 9f}, fx.values("trail", FxProperties.SCALE), 1e-5f);
     }
 
     /**
@@ -91,15 +94,15 @@ class TimedPhotonFxDrivesTest {
     @Test
     void aDriveWiderThanAVectorIsPushedWhole() {
         TimedPhotonFxNotify notify = new TimedPhotonFxNotify("photon:test");
-        notify.setDrives(List.of(new FxPropertyDrive("trail", "config.wide", new ClipCurve[]{
-                ramp(0f, 1f), ramp(0.25f, 0.25f), ramp(0.5f, 0.5f), ramp(1f, 1f), ramp(1f, 3f)})));
+        notify.setDrives(List.of(new FxPropertyDrive("trail", "config.wide", new ClipCurve[] {
+            ramp(0f, 1f), ramp(0.25f, 0.25f), ramp(0.5f, 0.5f), ramp(1f, 1f), ramp(1f, 3f)
+        })));
         RecordingFx fx = new RecordingFx();
 
         notify.pushDrives(fx, 0.5f);
 
         assertEquals(5, fx.channels("trail", "config.wide"));
-        assertArrayEquals(new float[]{0.5f, 0.25f, 0.5f, 1f, 2f},
-                fx.values("trail", "config.wide"), 1e-5f);
+        assertArrayEquals(new float[] {0.5f, 0.25f, 0.5f, 1f, 2f}, fx.values("trail", "config.wide"), 1e-5f);
     }
 
     @Test
@@ -125,8 +128,8 @@ class TimedPhotonFxDrivesTest {
     void aDriveTheFxCannotAnswerForDoesNotStopTheRest() {
         TimedPhotonFxNotify notify = new TimedPhotonFxNotify("photon:test");
         notify.setDrives(List.of(
-                new FxPropertyDrive("gone", "config.size", new ClipCurve[]{ramp(1f, 2f)}),
-                new FxPropertyDrive("trail", "config.size", new ClipCurve[]{ramp(4f, 4f)})));
+                new FxPropertyDrive("gone", "config.size", new ClipCurve[] {ramp(1f, 2f)}),
+                new FxPropertyDrive("trail", "config.size", new ClipCurve[] {ramp(4f, 4f)})));
         RecordingFx fx = new RecordingFx();
         fx.refuses = "gone";
 
@@ -140,17 +143,17 @@ class TimedPhotonFxDrivesTest {
     void oneRowCanBeReplacedWithoutDisturbingTheRest() {
         TimedPhotonFxNotify notify = new TimedPhotonFxNotify("photon:test");
         notify.setDrives(List.of(
-                new FxPropertyDrive("a", "config.size", new ClipCurve[]{ramp(1f, 1f)}),
-                new FxPropertyDrive("b", "config.size", new ClipCurve[]{ramp(2f, 2f)})));
+                new FxPropertyDrive("a", "config.size", new ClipCurve[] {ramp(1f, 1f)}),
+                new FxPropertyDrive("b", "config.size", new ClipCurve[] {ramp(2f, 2f)})));
 
-        notify.setDrive(1, new FxPropertyDrive("c", "config.rate", new ClipCurve[]{ramp(3f, 3f)}));
+        notify.setDrive(1, new FxPropertyDrive("c", "config.rate", new ClipCurve[] {ramp(3f, 3f)}));
 
         assertEquals("a", notify.drives().get(0).object());
         assertEquals("c", notify.drives().get(1).object());
         assertEquals("config.rate", notify.drives().get(1).property());
 
-        notify.setDrive(7, new FxPropertyDrive("z", "config.size", new ClipCurve[]{ramp(9f, 9f)}));
-        notify.setDrive(-1, new FxPropertyDrive("z", "config.size", new ClipCurve[]{ramp(9f, 9f)}));
+        notify.setDrive(7, new FxPropertyDrive("z", "config.size", new ClipCurve[] {ramp(9f, 9f)}));
+        notify.setDrive(-1, new FxPropertyDrive("z", "config.size", new ClipCurve[] {ramp(9f, 9f)}));
         assertEquals(2, notify.drives().size(), "a row that is not there is not added");
     }
 
@@ -158,9 +161,9 @@ class TimedPhotonFxDrivesTest {
     void theDrivesSurviveTheFile() {
         TimedPhotonFxNotify notify = new TimedPhotonFxNotify("photon:test");
         notify.setDrives(List.of(
-                new FxPropertyDrive("trail", "config.size", new ClipCurve[]{ramp(1f, 3f)}),
-                new FxPropertyDrive("sparks", FxProperties.ROTATION,
-                        new ClipCurve[]{ramp(0f, 90f), ramp(0f, 0f), ramp(0f, 0f)})));
+                new FxPropertyDrive("trail", "config.size", new ClipCurve[] {ramp(1f, 3f)}),
+                new FxPropertyDrive(
+                        "sparks", FxProperties.ROTATION, new ClipCurve[] {ramp(0f, 90f), ramp(0f, 0f), ramp(0f, 0f)})));
         CompoundTag tag = notify.save();
 
         TimedPhotonFxNotify back = new TimedPhotonFxNotify();
@@ -171,7 +174,7 @@ class TimedPhotonFxDrivesTest {
         RecordingFx fx = new RecordingFx();
         back.pushDrives(fx, 1f);
         assertEquals(3f, fx.value("trail", "config.size"), 1e-5f);
-        assertArrayEquals(new float[]{90f, 0f, 0f}, fx.values("sparks", FxProperties.ROTATION), 1e-5f);
+        assertArrayEquals(new float[] {90f, 0f, 0f}, fx.values("sparks", FxProperties.ROTATION), 1e-5f);
     }
 
     /**
@@ -183,7 +186,7 @@ class TimedPhotonFxDrivesTest {
         assertFalse(new TimedPhotonFxNotify("photon:test").save().contains("drives"));
 
         TimedPhotonFxNotify notify = new TimedPhotonFxNotify("photon:test");
-        notify.setDrives(List.of(new FxPropertyDrive("trail", "config.size", new ClipCurve[]{ramp(1f, 3f)})));
+        notify.setDrives(List.of(new FxPropertyDrive("trail", "config.size", new ClipCurve[] {ramp(1f, 3f)})));
         CompoundTag tag = notify.save();
         notify.load(tag);
         notify.load(tag);

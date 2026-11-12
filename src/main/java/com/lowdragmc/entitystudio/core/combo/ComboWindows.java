@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.core.combo;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -33,8 +32,7 @@ public final class ComboWindows {
     }
 
     /** One cancel point marker: what a move picks it by — empty for none — and where it is, seconds. */
-    public record CancelPoint(String name, float at) {
-    }
+    public record CancelPoint(String name, float at) {}
 
     private static final Map<Montage, ComboWindows> BY_MONTAGE = Collections.synchronizedMap(new WeakHashMap<>());
 

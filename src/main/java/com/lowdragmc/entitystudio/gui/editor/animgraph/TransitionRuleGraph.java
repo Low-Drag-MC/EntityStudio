@@ -11,11 +11,9 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreati
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector2f;
-
-import java.util.List;
 
 /**
  * A transition-rule graph (TRANSITION_RULE, design doc 06 §6.2): a boolean expression island
@@ -74,8 +72,8 @@ public class TransitionRuleGraph extends Graph {
     /** The fixed Result node is spawn/delete-protected like AnimGraph's Output Pose. */
     private void ensureFixedResult() {
         boolean present = graphModel.getNodeModels().stream()
-                .anyMatch(model -> model instanceof ICustomNodeModel custom
-                        && custom.getNode() instanceof RuleResultEditorNode);
+                .anyMatch(model ->
+                        model instanceof ICustomNodeModel custom && custom.getNode() instanceof RuleResultEditorNode);
         if (!present) {
             var data = new GraphNodeCreationData(graphModel, new Vector2f(260, 0), SpawnFlags.DEFAULT, null);
             CustomGraphModelImpl.createNodeFromData(data, RuleResultEditorNode.class);
@@ -92,7 +90,9 @@ public class TransitionRuleGraph extends Graph {
     /** Type-matched, not reference-matched — see {@link AnimGraph#canExecuteCommand}. */
     @Override
     public boolean canExecuteCommand(com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.IGraphCommand command) {
-        if (command instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.GraphCommands.DeleteElementsCommand delete) {
+        if (command
+                instanceof
+                com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.GraphCommands.DeleteElementsCommand delete) {
             return delete.elementsToDelete.stream().noneMatch(TransitionRuleGraph::isFixedNode);
         }
         return super.canExecuteCommand(command);

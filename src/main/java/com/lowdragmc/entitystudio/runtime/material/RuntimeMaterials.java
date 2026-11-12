@@ -13,10 +13,9 @@ import com.lowdragmc.entitystudio.core.material.RenderStateOverrides;
 import com.lowdragmc.entitystudio.core.material.ShaderDescription;
 import com.lowdragmc.entitystudio.core.material.Shaders;
 import com.lowdragmc.entitystudio.core.material.TextureBinding;
-import net.minecraft.resources.ResourceLocation;
-
 import java.util.List;
 import java.util.Map;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * The built-in kinds of texture source and of material, the shaders that need them, and the built-in
@@ -27,8 +26,7 @@ import java.util.Map;
  */
 public final class RuntimeMaterials {
 
-    private RuntimeMaterials() {
-    }
+    private RuntimeMaterials() {}
 
     /** Vanilla's {@code ItemRenderer.ENCHANTED_GLINT_ENTITY}, named here because that class is a client one. */
     public static final ResourceLocation ENCHANTED_GLINT_ENTITY =
@@ -46,13 +44,23 @@ public final class RuntimeMaterials {
      * passes' depths to agree to the last bit, which is what {@code invariant gl_Position} in every one of
      * our vertex stages is for.
      */
-    public static final ShaderDescription GLINT = Shaders.register(new ShaderDescription(BuiltinShaders.GLINT_ID,
-            List.of(new MaterialParam(BuiltinShaders.BASE_COLOR, MaterialParamType.TEXTURE,
-                            // blurred, as every vanilla glint render type asks of it (TextureStateShard(..., true, false))
-                            MaterialValue.texture(TextureBinding.of(new GameTextureSource(ENCHANTED_GLINT_ENTITY, true))),
-                            0f, 0f, MaterialParam.UnboundTexture.WHITE),
+    public static final ShaderDescription GLINT = Shaders.register(new ShaderDescription(
+            BuiltinShaders.GLINT_ID,
+            List.of(
+                    new MaterialParam(
+                            BuiltinShaders.BASE_COLOR,
+                            MaterialParamType.TEXTURE,
+                            // blurred, as every vanilla glint render type asks of it (TextureStateShard(..., true,
+                            // false))
+                            MaterialValue.texture(
+                                    TextureBinding.of(new GameTextureSource(ENCHANTED_GLINT_ENTITY, true))),
+                            0f,
+                            0f,
+                            MaterialParam.UnboundTexture.WHITE),
                     MaterialParam.color(BuiltinShaders.TINT, 1f, 1f, 1f, 1f)),
-            new RenderState(BlendMode.ADDITIVE, true, 0.1f), ShaderDescription.DepthTest.EQUAL, false,
+            new RenderState(BlendMode.ADDITIVE, true, 0.1f),
+            ShaderDescription.DepthTest.EQUAL,
+            false,
             BuiltinShaders.TINT));
 
     /** The built-in glint material — what an armor piece with a glint draws over itself, and any mesh can as an overlay. */
@@ -79,6 +87,5 @@ public final class RuntimeMaterials {
         touch(GameTextureSource.TYPE, AtlasSpriteSource.TYPE, GLINT, MaterialTypes.SHADER, EquippedArmorMaterial.TYPE);
     }
 
-    private static void touch(Object... registered) {
-    }
+    private static void touch(Object... registered) {}
 }

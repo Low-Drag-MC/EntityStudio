@@ -38,8 +38,7 @@ public final class WaitAttributeChangeThresholdTask implements AbilityTask {
      */
     @ScriptStruct
     @ScriptClass(category = "es_ability_task")
-    public record Change(@ScriptProperty boolean matchesComparison, @ScriptProperty float currentValue) {
-    }
+    public record Change(@ScriptProperty boolean matchesComparison, @ScriptProperty float currentValue) {}
 
     /** The value as it starts, and each time whether it passes flips. */
     @ScriptDelegate
@@ -51,14 +50,19 @@ public final class WaitAttributeChangeThresholdTask implements AbilityTask {
     private final float comparisonValue;
     private final boolean triggerOnce;
     private final AbilitySystemComponent watched;
+
     @Nullable
     private AttributeContainer.Listener listener;
+
     private boolean matchedLast;
 
-    private WaitAttributeChangeThresholdTask(AbilityActivation run, @Nullable AttributeRef attribute,
-                                             @Nullable WaitAttributeChangeTask.Comparison comparison,
-                                             float comparisonValue, boolean triggerOnce,
-                                             @Nullable Entity externalOwner) {
+    private WaitAttributeChangeThresholdTask(
+            AbilityActivation run,
+            @Nullable AttributeRef attribute,
+            @Nullable WaitAttributeChangeTask.Comparison comparison,
+            float comparisonValue,
+            boolean triggerOnce,
+            @Nullable Entity externalOwner) {
         this.run = run;
         this.attribute = attribute == null ? AttributeRef.EMPTY : attribute;
         this.comparison = comparison == null ? WaitAttributeChangeTask.Comparison.NONE : comparison;
@@ -82,19 +86,24 @@ public final class WaitAttributeChangeThresholdTask implements AbilityTask {
      */
     @ScriptCallable
     public static WaitAttributeChangeThresholdTask waitForAttributeChangeThreshold(
-            @ScriptPin(hidden = true) AbilityActivation owningAbility, AttributeRef attribute,
-            WaitAttributeChangeTask.Comparison comparisonType, float comparisonValue, boolean triggerOnce,
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            AttributeRef attribute,
+            WaitAttributeChangeTask.Comparison comparisonType,
+            float comparisonValue,
+            boolean triggerOnce,
             @Nullable Entity optionalExternalOwner) {
-        return new WaitAttributeChangeThresholdTask(owningAbility, attribute, comparisonType, comparisonValue,
-                triggerOnce, optionalExternalOwner);
+        return new WaitAttributeChangeThresholdTask(
+                owningAbility, attribute, comparisonType, comparisonValue, triggerOnce, optionalExternalOwner);
     }
 
     @Override
     public void activate() {
         if (attribute.isEmpty()) {
             // Unreal reads nothing as 0 and answers that once (AbilitySystemComponent.cpp:483-496); said here too
-            WarnOnce.warn("ability-task-no-attribute-threshold", "[es] Wait For Attribute Change Threshold was given no "
-                    + "attribute, so it answers once, for 0, and watches nothing");
+            WarnOnce.warn(
+                    "ability-task-no-attribute-threshold",
+                    "[es] Wait For Attribute Change Threshold was given no "
+                            + "attribute, so it answers once, for 0, and watches nothing");
         }
         float current = watched.attributes().current(attribute);
         matchedLast = comparison.passes(current, comparisonValue);

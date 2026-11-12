@@ -6,8 +6,7 @@ import org.joml.Vector3fc;
 /** The arithmetic walking and falling both need, in one place so it cannot drift apart. */
 public final class MovementUtils {
 
-    private MovementUtils() {
-    }
+    private MovementUtils() {}
 
     /**
      * The intent as a direction with magnitude in 0..1.
@@ -44,8 +43,7 @@ public final class MovementUtils {
      * only part of it, the horizontal of a velocity whose vertical it reads separately.
      * {@code dest} may be {@code intent}.
      */
-    public static Vector3f directionIntent(Vector3fc intent, MoveInputType type, float maxSpeed,
-                                           Vector3f dest) {
+    public static Vector3f directionIntent(Vector3fc intent, MoveInputType type, float maxSpeed, Vector3f dest) {
         if (type != MoveInputType.VELOCITY) {
             clampIntent(dest.set(intent), dest);
             return dest;
@@ -90,11 +88,10 @@ public final class MovementUtils {
      * @param currentSpeed how fast the body is going in the plane the mode steers in
      * @param targetSpeed  the speed of the velocity the mode will aim for, after its own cap
      */
-    public static boolean takesVelocityOutright(MoveInput input, float currentSpeed,
-                                                float targetSpeed, boolean accelerate) {
+    public static boolean takesVelocityOutright(
+            MoveInput input, float currentSpeed, float targetSpeed, boolean accelerate) {
         return input.moveInputType == MoveInputType.VELOCITY
-                && (!accelerate
-                || currentSpeed >= targetSpeed * VELOCITY_INPUT_NO_ACCELERATION_DIFFERENCE);
+                && (!accelerate || currentSpeed >= targetSpeed * VELOCITY_INPUT_NO_ACCELERATION_DIFFERENCE);
     }
 
     /**
@@ -108,8 +105,8 @@ public final class MovementUtils {
      * @param accel   blocks/s² toward the target
      * @param braking blocks/s² applied when there is no target
      */
-    public static void accelerateHorizontal(Vector3f velocity, Vector3f target, float accel,
-                                            float braking, float stopThreshold, float dt) {
+    public static void accelerateHorizontal(
+            Vector3f velocity, Vector3f target, float accel, float braking, float stopThreshold, float dt) {
         float dx = target.x - velocity.x;
         float dz = target.z - velocity.z;
         boolean wanted = target.x != 0f || target.z != 0f;
@@ -217,14 +214,16 @@ public final class MovementUtils {
      * which is Unreal's {@code ApplyGravityToOrientationIntent} taking it into gravity space before
      * levelling it. With the world's up there is nothing to turn.
      */
-    public static Vector3f intendedOrientation(MoveState state, MoveInput input,
-                                               SharedSettings settings, Vector3fc up, Vector3f dest) {
+    public static Vector3f intendedOrientation(
+            MoveState state, MoveInput input, SharedSettings settings, Vector3fc up, Vector3f dest) {
         if (input.hasOrientationIntent()) {
             // any length: a request's is unit already, a hand-set one need not be, and the yaw
             // does not care while the pitch does
             Vector3f direction = worldToLocal(up, SCRATCH_V.get().set(input.orientationIntent));
-            dest.set(Orientation.pitchOf(direction.y / direction.length()),
-                    Orientation.yawOf(direction.x, direction.z), 0f);
+            dest.set(
+                    Orientation.pitchOf(direction.y / direction.length()),
+                    Orientation.yawOf(direction.x, direction.z),
+                    0f);
         } else {
             dest.set(state.pitch, state.yaw, state.roll);
         }
@@ -252,13 +251,16 @@ public final class MovementUtils {
      * rate that brings each angle to its target is the one that has to come out. For the only turn
      * anybody makes on the ground — heading alone — the two are the same number.
      */
-    public static Vector3f angularVelocityToward(MoveState state, Vector3fc target, float rate,
-                                                 float dt, Vector3f dest) {
+    public static Vector3f angularVelocityToward(
+            MoveState state, Vector3fc target, float rate, float dt, Vector3f dest) {
         if (dt <= 0f) {
             return dest.zero();
         }
-        dest.set(wrapDegrees(target.x() - state.pitch), wrapDegrees(target.y() - state.yaw),
-                wrapDegrees(target.z() - state.roll)).div(dt);
+        dest.set(
+                        wrapDegrees(target.x() - state.pitch),
+                        wrapDegrees(target.y() - state.yaw),
+                        wrapDegrees(target.z() - state.roll))
+                .div(dt);
         if (rate >= 0f) {
             float length = dest.length();
             if (length > rate) {
@@ -286,7 +288,7 @@ public final class MovementUtils {
             return 0f;
         }
         if (rate < 0f || Math.abs(delta) <= rate * dt) {
-            return delta / dt;   // arrive exactly, this slice
+            return delta / dt; // arrive exactly, this slice
         }
         return delta < 0f ? -rate : rate;
     }
@@ -375,7 +377,9 @@ public final class MovementUtils {
      * measured in ({@code MoveState.worldToGravity}). In place.
      */
     public static Vector3f worldToLocal(Vector3fc up, Vector3f v) {
-        return isWorldUp(up) ? v : worldToGravity(up, SCRATCH_Q.get()).conjugate().transform(v);
+        return isWorldUp(up)
+                ? v
+                : worldToGravity(up, SCRATCH_Q.get()).conjugate().transform(v);
     }
 
     /** The other way: a direction in the body's frame, as the world sees it. In place. */
@@ -386,6 +390,7 @@ public final class MovementUtils {
     /** Per thread, for the helpers above — the solver runs on whichever thread ticks the entity. */
     private static final ThreadLocal<org.joml.Quaternionf> SCRATCH_Q =
             ThreadLocal.withInitial(org.joml.Quaternionf::new);
+
     private static final ThreadLocal<Vector3f> SCRATCH_V = ThreadLocal.withInitial(Vector3f::new);
 
     /**
@@ -398,7 +403,7 @@ public final class MovementUtils {
         // about 1.8e19, and a huge gravity then came out as the zero vector — an up of no direction
         float largest = Math.max(Math.abs(gravity.x()), Math.max(Math.abs(gravity.y()), Math.abs(gravity.z())));
         if (!(largest > 1e-6f) || largest == Float.POSITIVE_INFINITY) {
-            return dest.set(0f, 1f, 0f);   // none, NaN or infinite: no direction to take
+            return dest.set(0f, 1f, 0f); // none, NaN or infinite: no direction to take
         }
         float x = gravity.x() / largest;
         float y = gravity.y() / largest;
@@ -428,7 +433,7 @@ public final class MovementUtils {
         double axisZ = -up.x();
         double sin = StrictMath.sqrt(axisX * axisX + axisZ * axisZ);
         if (sin < 1e-7) {
-            return up.y() >= 0f ? dest.identity() : dest.set(1f, 0f, 0f, 0f);   // a half turn about x
+            return up.y() >= 0f ? dest.identity() : dest.set(1f, 0f, 0f, 0f); // a half turn about x
         }
         double half = StrictMath.atan2(sin, up.y()) * 0.5;
         double scale = StrictMath.sin(half) / sin;
@@ -453,12 +458,17 @@ public final class MovementUtils {
      */
     public static float twistDegrees(Vector3fc from, Vector3fc to, float yaw) {
         org.joml.Quaternionf fromFrame = worldToGravity(from, new org.joml.Quaternionf());
-        org.joml.Quaternionf arc = shortestArc(from, to,
-                fromFrame.transform(Orientation.forward(yaw, 0f, new Vector3f())), new org.joml.Quaternionf());
+        org.joml.Quaternionf arc = shortestArc(
+                from,
+                to,
+                fromFrame.transform(Orientation.forward(yaw, 0f, new Vector3f())),
+                new org.joml.Quaternionf());
         // what is left of the arc once both frames are taken out: a turn about +y by θ, which is
         // (0, sin θ/2, 0, cos θ/2) — and a yaw of −θ, yaw being a left-handed turn (Orientation)
-        org.joml.Quaternionf twist = worldToGravity(to, new org.joml.Quaternionf()).conjugate()
-                .mul(arc).mul(fromFrame);
+        org.joml.Quaternionf twist = worldToGravity(to, new org.joml.Quaternionf())
+                .conjugate()
+                .mul(arc)
+                .mul(fromFrame);
         double theta = 2.0 * StrictMath.atan2(twist.y, twist.w);
         return wrapDegrees((float) -StrictMath.toDegrees(theta));
     }
@@ -468,8 +478,8 @@ public final class MovementUtils {
      * opposite, the half turn about {@code axisIfOpposite} (which must be at right angles to
      * {@code from}). In doubles, through {@link StrictMath}, for {@link #worldToGravity}'s reasons.
      */
-    public static org.joml.Quaternionf shortestArc(Vector3fc from, Vector3fc to, Vector3fc axisIfOpposite,
-                                                   org.joml.Quaternionf dest) {
+    public static org.joml.Quaternionf shortestArc(
+            Vector3fc from, Vector3fc to, Vector3fc axisIfOpposite, org.joml.Quaternionf dest) {
         double ax = (double) from.y() * to.z() - (double) from.z() * to.y();
         double ay = (double) from.z() * to.x() - (double) from.x() * to.z();
         double az = (double) from.x() * to.y() - (double) from.y() * to.x();
@@ -482,13 +492,15 @@ public final class MovementUtils {
             double length = StrictMath.sqrt((double) axisIfOpposite.x() * axisIfOpposite.x()
                     + (double) axisIfOpposite.y() * axisIfOpposite.y()
                     + (double) axisIfOpposite.z() * axisIfOpposite.z());
-            return dest.set((float) (axisIfOpposite.x() / length), (float) (axisIfOpposite.y() / length),
-                    (float) (axisIfOpposite.z() / length), 0f);
+            return dest.set(
+                    (float) (axisIfOpposite.x() / length),
+                    (float) (axisIfOpposite.y() / length),
+                    (float) (axisIfOpposite.z() / length),
+                    0f);
         }
         double half = StrictMath.atan2(sin, cos) * 0.5;
         double scale = StrictMath.sin(half) / sin;
-        return dest.set((float) (ax * scale), (float) (ay * scale), (float) (az * scale),
-                (float) StrictMath.cos(half));
+        return dest.set((float) (ax * scale), (float) (ay * scale), (float) (az * scale), (float) StrictMath.cos(half));
     }
 
     /**

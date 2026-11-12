@@ -10,10 +10,6 @@ import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
-import org.jetbrains.annotations.Nullable;
-
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -27,6 +23,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Bringing a model file into the project</b> — the Java API the import dialog is a face on.
@@ -46,8 +45,7 @@ import java.util.function.Function;
  */
 public final class ModelImport {
 
-    private ModelImport() {
-    }
+    private ModelImport() {}
 
     /** What happens when something is written where an asset of that kind and name already is. */
     public enum OnConflict {
@@ -90,7 +88,8 @@ public final class ModelImport {
     public static Scan scan(File file, ImportSettings settings) {
         ModelImporter importer = ModelImporter.forFile(file);
         ImportResult result = importer == null
-                ? ImportResult.failure(List.of(ImportIssue.error("source_format", "Nothing can import " + file.getName() + ".")))
+                ? ImportResult.failure(
+                        List.of(ImportIssue.error("source_format", "Nothing can import " + file.getName() + ".")))
                 : ImportPhysics.withPhysics(importer.importModel(file, settings), settings);
         return new Scan(file, settings, result, ModelImporter.baseName(file.getName()));
     }
@@ -103,8 +102,7 @@ public final class ModelImport {
      * @param kind     the asset's kind, or null for a texture written beside a material
      * @param replaced whether a file was there before and was written over
      */
-    public record Written(@Nullable ImportedKind kind, String name, File file, boolean replaced) {
-    }
+    public record Written(@Nullable ImportedKind kind, String name, File file, boolean replaced) {}
 
     /**
      * The file an asset of {@code kind} called {@code name} is written as in {@code folder} — the
@@ -132,12 +130,20 @@ public final class ModelImport {
      * @param issues what went wrong on the way is added here
      * @return what was written, in the order it was
      */
-    public static List<Written> intoFolder(Scan scan, ImportSelection selection, File folder,
-                                           OnConflict onConflict, boolean listFolder, List<ImportIssue> issues) {
-        List<Written> written = writeAssets(scan, selection, folder, onConflict,
-                file -> new FilePath(file).getPathWithType(), issues);
+    public static List<Written> intoFolder(
+            Scan scan,
+            ImportSelection selection,
+            File folder,
+            OnConflict onConflict,
+            boolean listFolder,
+            List<ImportIssue> issues) {
+        List<Written> written =
+                writeAssets(scan, selection, folder, onConflict, file -> new FilePath(file).getPathWithType(), issues);
         if (listFolder) {
-            written.stream().map(Written::kind).filter(java.util.Objects::nonNull).distinct()
+            written.stream()
+                    .map(Written::kind)
+                    .filter(java.util.Objects::nonNull)
+                    .distinct()
                     .forEach(kind -> ResourceFolders.at(kind.resource(), folder));
         }
         // the libraries answer from what they last read: a file written under a known path, or one
@@ -159,8 +165,13 @@ public final class ModelImport {
      * @param textureRef how a material names a texture file it was written with — a path reference,
      *                   which only exists inside a running game
      */
-    static List<Written> writeAssets(Scan scan, ImportSelection selection, File folder, OnConflict onConflict,
-                                     Function<File, String> textureRef, List<ImportIssue> issues) {
+    static List<Written> writeAssets(
+            Scan scan,
+            ImportSelection selection,
+            File folder,
+            OnConflict onConflict,
+            Function<File, String> textureRef,
+            List<ImportIssue> issues) {
         ImportResult result = selection.apply(scan.result(), scan.baseName());
         List<Written> written = new ArrayList<>();
         Map<String, String> textureRefs = new HashMap<>();
@@ -180,14 +191,15 @@ public final class ModelImport {
                 textureRefs.put(texture.name(), textureRef.apply(file));
             } catch (IOException e) {
                 EntityStudio.LOGGER.error("Failed to write texture {} into {}", texture.name(), folder, e);
-                issues.add(ImportIssue.error("texture_write_failed",
-                        "Cannot write texture '" + texture.name() + "': " + e.getMessage()));
+                issues.add(ImportIssue.error(
+                        "texture_write_failed", "Cannot write texture '" + texture.name() + "': " + e.getMessage()));
             }
         }
         for (ImportedKind kind : ImportedKind.values()) {
             for (var asset : kind.assets(result, scan.baseName())) {
                 Object value = asset.getValue() instanceof MaterialData material
-                        ? bindTextures(material, textureRefs) : asset.getValue();
+                        ? bindTextures(material, textureRefs)
+                        : asset.getValue();
                 File file = target(folder, kind, asset.getKey(), onConflict);
                 boolean replaced = file.exists();
                 try {
@@ -195,7 +207,8 @@ public final class ModelImport {
                     written.add(new Written(kind, asset.getKey(), file, replaced));
                 } catch (IOException e) {
                     EntityStudio.LOGGER.error("Failed to write {} {} into {}", kind.folder, asset.getKey(), folder, e);
-                    issues.add(ImportIssue.error("asset_write_failed",
+                    issues.add(ImportIssue.error(
+                            "asset_write_failed",
                             "Cannot write " + kind.folder + " '" + asset.getKey() + "': " + e.getMessage()));
                 }
             }
@@ -240,8 +253,8 @@ public final class ModelImport {
      * @param replaced the library entry that was written over, or null when the source is new and the
      *                 caller still has to add it
      */
-    public record SourceImport(SourceModel source, String name, @Nullable IResourcePath replaced,
-                               List<ImportIssue> issues) {
+    public record SourceImport(
+            SourceModel source, String name, @Nullable IResourcePath replaced, List<ImportIssue> issues) {
 
         public boolean failed() {
             return issues.stream().anyMatch(issue -> issue.severity() == ImportIssue.Severity.ERROR);
@@ -292,8 +305,8 @@ public final class ModelImport {
             SourceModel source = new SourceModel(old.fileName(), old.uuid(), settings);
             writeEntry((FilePath) existing.getKey(), source);
             List<ImportIssue> issues = SourceCache.ensureParsed(source);
-            return new SourceImport(source, AssetLookup.assetName(existing.getKey().getPathWithType()),
-                    existing.getKey(), issues);
+            return new SourceImport(
+                    source, AssetLookup.assetName(existing.getKey().getPathWithType()), existing.getKey(), issues);
         }
         // managed copy: rename-safe, machine-portable, packagable (Unity Assets/ analog)
         String managed = managedName(picked);
@@ -308,7 +321,7 @@ public final class ModelImport {
         List<ImportIssue> issues = SourceCache.ensureParsed(source);
         SourceImport outcome = new SourceImport(source, ModelImporter.baseName(target.getName()), null, issues);
         if (outcome.failed()) {
-            SourceCache.remove(source);   // roll back the managed copy + partial cache
+            SourceCache.remove(source); // roll back the managed copy + partial cache
         }
         return outcome;
     }

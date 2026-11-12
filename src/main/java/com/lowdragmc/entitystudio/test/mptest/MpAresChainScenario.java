@@ -15,14 +15,13 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.player.Player;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The Wither Queen's chain, watched from the other machine.</b>
@@ -40,7 +39,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *
  * <p>⚠️ Seeded: the prefab is written by {@code es_ares_wither_queen} into a library this run copies.
  */
-@LDLRegister(name = "es_mp_ares_chain", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_ares_chain",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpAresChainScenario implements MPScenario {
 
@@ -98,8 +100,8 @@ public class MpAresChainScenario implements MPScenario {
                 }));
 
         // third person: her controls are third person only
-        s.client(EsMpStage.DRIVER, "the driver takes the controls", b -> b
-                .step("behind the shoulder", EsMpClient::thirdPerson)
+        s.client(EsMpStage.DRIVER, "the driver takes the controls", b -> b.step(
+                        "behind the shoulder", EsMpClient::thirdPerson)
                 .settleMs(400)
                 .timeoutMs(25_000)
                 .waitUntil("its mover is the one predicting", ctx -> EsMpClient.ownMover(ctx) != null));
@@ -115,8 +117,8 @@ public class MpAresChainScenario implements MPScenario {
         tap(s, "tap", AresWitherQueenInput.ATTACK_KEY);
         awaitOnWatcher(s, "Light4B");
 
-        s.client(EsMpStage.WATCHER, "the watcher saw the chain as the driver played it", b -> b
-                .screenshot("90_ares_chain")
+        s.client(EsMpStage.WATCHER, "the watcher saw the chain as the driver played it", b -> b.screenshot(
+                        "90_ares_chain")
                 .timeoutMs(15_000)
                 .waitUntil("and it plays out", MpAresChainScenario::nothingOn)
                 .check("four stages, in order", ctx -> {
@@ -129,21 +131,22 @@ public class MpAresChainScenario implements MPScenario {
 
         tap(s, "tap the skill key", AresWitherQueenInput.SKILL_KEY);
         awaitOnWatcher(s, "SkillA");
-        s.client(EsMpStage.WATCHER, "skill A plays out", b -> b
-                .timeoutMs(15_000)
+        s.client(EsMpStage.WATCHER, "skill A plays out", b -> b.timeoutMs(15_000)
                 .waitUntil("and ends", MpAresChainScenario::nothingOn));
 
-        s.client(EsMpStage.DRIVER, "raise the block", b -> b
-                .step("press right click", ctx -> EsMpClient.hold(ctx, AresWitherQueenInput.BLOCK_KEY)));
-        s.client(EsMpStage.WATCHER, "the watcher sees the block held up", b -> b
-                .timeoutMs(15_000)
-                .waitUntil("the block is in its loop",
+        s.client(
+                EsMpStage.DRIVER,
+                "raise the block",
+                b -> b.step("press right click", ctx -> EsMpClient.hold(ctx, AresWitherQueenInput.BLOCK_KEY)));
+        s.client(EsMpStage.WATCHER, "the watcher sees the block held up", b -> b.timeoutMs(15_000)
+                .waitUntil(
+                        "the block is in its loop",
                         ctx -> AresMoves.BLOCK_LOOP.equals(sectionOn(ctx, AresWitherQueenExample.BLOCK)))
                 .screenshot("91_ares_block"));
         s.client(EsMpStage.DRIVER, "lower it", b -> b.step("let go", EsMpClient::release));
-        s.client(EsMpStage.WATCHER, "and lowered, because the server heard the key go up", b -> b
-                .timeoutMs(15_000)
-                .waitUntil("the block plays its end",
+        s.client(EsMpStage.WATCHER, "and lowered, because the server heard the key go up", b -> b.timeoutMs(15_000)
+                .waitUntil(
+                        "the block plays its end",
                         ctx -> AresMoves.BLOCK_END.equals(sectionOn(ctx, AresWitherQueenExample.BLOCK)))
                 .timeoutMs(15_000)
                 .waitUntil("and is over", MpAresChainScenario::nothingOn));
@@ -164,8 +167,14 @@ public class MpAresChainScenario implements MPScenario {
                 .check("everything she played, in order", ctx -> {
                     List<String> starts = ctx.get(STARTS);
                     ctx.log("the watcher saw " + starts);
-                    return starts.equals(List.of("Light1", "Light2", "Light3", "Light4B",
-                            "SkillA", AresWitherQueenExample.BLOCK, AresWitherQueenExample.DODGE));
+                    return starts.equals(List.of(
+                            "Light1",
+                            "Light2",
+                            "Light3",
+                            "Light4B",
+                            "SkillA",
+                            AresWitherQueenExample.BLOCK,
+                            AresWitherQueenExample.DODGE));
                 }));
 
         // four stages, a skill, a block and a dodge, each a montage that owns her travel
@@ -177,8 +186,7 @@ public class MpAresChainScenario implements MPScenario {
 
     /** One press and release on the driver: well inside the tap's window, so a tap and never a hold. */
     private static void tap(MPScenarioBuilder s, String what, String key) {
-        s.client(EsMpStage.DRIVER, what, b -> b
-                .step("press", ctx -> EsMpClient.hold(ctx, key))
+        s.client(EsMpStage.DRIVER, what, b -> b.step("press", ctx -> EsMpClient.hold(ctx, key))
                 .settleMs(60)
                 .step("let go", EsMpClient::release));
     }
@@ -190,9 +198,9 @@ public class MpAresChainScenario implements MPScenario {
      * already over by the time this looks still counts.
      */
     private static void awaitOnWatcher(MPScenarioBuilder s, String move) {
-        s.client(EsMpStage.WATCHER, "the watcher sees " + move, b -> b
-                .timeoutMs(20_000)
-                .waitUntil(move + " has started on this copy", ctx -> ctx.<List<String>>get(STARTS).contains(move)));
+        s.client(EsMpStage.WATCHER, "the watcher sees " + move, b -> b.timeoutMs(20_000)
+                .waitUntil(move + " has started on this copy", ctx -> ctx.<List<String>>get(STARTS)
+                        .contains(move)));
     }
 
     /** The driver's animation component as this client has it — the proxy it draws. */

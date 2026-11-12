@@ -12,7 +12,6 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
 import com.lowdragmc.entitystudio.runtime.ability.GenericReplicatedEvent;
 import com.lowdragmc.entitystudio.runtime.ability.ScopedPredictionWindow;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -35,8 +34,7 @@ public final class WaitInputPressTask implements AbilityTask {
      */
     @ScriptStruct
     @ScriptClass(category = "es_ability_task")
-    public record Pressed(@ScriptProperty float timeWaited) {
-    }
+    public record Pressed(@ScriptProperty float timeWaited) {}
 
     /** The input went down. */
     @ScriptDelegate
@@ -63,8 +61,8 @@ public final class WaitInputPressTask implements AbilityTask {
      * @return the task
      */
     @ScriptCallable
-    public static WaitInputPressTask waitInputPress(@ScriptPin(hidden = true) AbilityActivation owningAbility,
-                                                    boolean testAlreadyPressed) {
+    public static WaitInputPressTask waitInputPress(
+            @ScriptPin(hidden = true) AbilityActivation owningAbility, boolean testAlreadyPressed) {
         return new WaitInputPressTask(owningAbility, testAlreadyPressed);
     }
 
@@ -76,10 +74,11 @@ public final class WaitInputPressTask implements AbilityTask {
             onPressCallback();
             return;
         }
-        unbind.add(system.addReplicatedEventListener(GenericReplicatedEvent.INPUT_PRESSED, run.spec().handle(),
-                run.activationKey(), this::onPressCallback));
-        if (run.isForRemoteClient() && !system.callReplicatedEventDelegateIfSet(GenericReplicatedEvent.INPUT_PRESSED,
-                run.spec().handle(), run.activationKey())) {
+        unbind.add(system.addReplicatedEventListener(
+                GenericReplicatedEvent.INPUT_PRESSED, run.spec().handle(), run.activationKey(), this::onPressCallback));
+        if (run.isForRemoteClient()
+                && !system.callReplicatedEventDelegateIfSet(
+                        GenericReplicatedEvent.INPUT_PRESSED, run.spec().handle(), run.activationKey())) {
             waitingOnPlayer = true;
             run.notifyTaskWaitingOnPlayerData();
         }
@@ -96,11 +95,14 @@ public final class WaitInputPressTask implements AbilityTask {
         boolean predicting = run.isPredictingClient();
         try (ScopedPredictionWindow ignored = ScopedPredictionWindow.client(system, predicting)) {
             if (predicting) {
-                system.sendServerSetReplicatedEvent(GenericReplicatedEvent.INPUT_PRESSED, run.spec().handle(),
-                        run.activationKey(), system.scopedPredictionKey());
+                system.sendServerSetReplicatedEvent(
+                        GenericReplicatedEvent.INPUT_PRESSED,
+                        run.spec().handle(),
+                        run.activationKey(),
+                        system.scopedPredictionKey());
             } else {
-                system.consumeGenericReplicatedEvent(GenericReplicatedEvent.INPUT_PRESSED, run.spec().handle(),
-                        run.activationKey());
+                system.consumeGenericReplicatedEvent(
+                        GenericReplicatedEvent.INPUT_PRESSED, run.spec().handle(), run.activationKey());
             }
             if (run.shouldBroadcastTaskDelegates()) {
                 onPress.broadcast(new Pressed((float) waited));

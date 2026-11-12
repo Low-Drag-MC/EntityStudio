@@ -40,8 +40,13 @@ public final class LookAtNode extends SkeletalControlNode<LookAtNode.Bound> {
     private final LookAtSettings settings;
     private final VectorPin lookAtLocation;
 
-    public LookAtNode(Links links, String boneToModify, LookAtSettings settings, SettingsPins pins,
-                      VectorPin lookAtLocation, int stateSlot) {
+    public LookAtNode(
+            Links links,
+            String boneToModify,
+            LookAtSettings settings,
+            SettingsPins pins,
+            VectorPin lookAtLocation,
+            int stateSlot) {
         super(links, settings, pins, stateSlot);
         this.boneToModify = boneToModify;
         this.settings = settings;
@@ -141,13 +146,18 @@ public final class LookAtNode extends SkeletalControlNode<LookAtNode.Bound> {
     protected void updateInternal(AnimGraphInstance instance, Bound s, float dt) {
         LookAtSettings settings = settings(s);
         lookAtLocation.eval(instance, s.location);
-        s.accumulatedInterpolationTime = Math.max(0f,
-                Math.min(s.accumulatedInterpolationTime + dt, settings.interpolationTime));
+        s.accumulatedInterpolationTime =
+                Math.max(0f, Math.min(s.accumulatedInterpolationTime + dt, settings.interpolationTime));
     }
 
     @Override
-    protected void evaluateSkeletalControl(AnimGraphInstance instance, Skeleton skeleton, Bound s,
-                                           ModelPose model, LocalPose local, BoneTransforms out) {
+    protected void evaluateSkeletalControl(
+            AnimGraphInstance instance,
+            Skeleton skeleton,
+            Bound s,
+            ModelPose model,
+            LocalPose local,
+            BoneTransforms out) {
         LookAtSettings settings = settings(s);
         int joint = s.bone.index();
         Matrix4f bone = model.matrix(joint);
@@ -165,7 +175,7 @@ public final class LookAtNode extends SkeletalControlNode<LookAtNode.Bound> {
         float threshold = settings.interpolationTriggerThreshold;
         if (target.distanceSquared(s.currentTargetLocation) > threshold * threshold) {
             if (s.accumulatedInterpolationTime >= settings.interpolationTime) {
-                s.accumulatedInterpolationTime = 0f;   // starting to move
+                s.accumulatedInterpolationTime = 0f; // starting to move
             }
             s.previousTargetLocation.set(s.currentTargetLocation);
             s.currentTargetLocation.set(target);
@@ -187,8 +197,16 @@ public final class LookAtNode extends SkeletalControlNode<LookAtNode.Bound> {
         // the bone's axes in component space, and the turn that points the look-at one at the point
         Vector3f aim = settings.lookAtAxis.transformedAxis(bone, DEFAULT_LOOK_AT, s.aim);
         Vector3f up = settings.lookUpAxis.transformedAxis(bone, DEFAULT_LOOK_UP, s.up);
-        IkMath.solveAim(s.boneLocation, s.currentLookAtLocation, aim, settings.useLookUpAxis, up,
-                settings.lookAtClamp, s.delta, s.a, s.b);
+        IkMath.solveAim(
+                s.boneLocation,
+                s.currentLookAtLocation,
+                aim,
+                settings.useLookUpAxis,
+                up,
+                settings.lookAtClamp,
+                s.delta,
+                s.a,
+                s.b);
 
         // ModifyPoseFromDeltaRotation: the delta in front of the bone's rotation
         bone.getTranslation(s.boneTranslation);

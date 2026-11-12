@@ -1,15 +1,14 @@
 package com.lowdragmc.entitystudio.core.tags;
 
-import com.lowdragmc.entitystudio.core.state.ESStateBytes;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /** {@link TagWire}: by index when the table has it, by name when it does not. */
 class TagWireTest {
@@ -85,7 +84,7 @@ class TagWireTest {
     @Test
     void anIndexBeyondTheTableIsAnError() {
         ESStateBytes bytes = new ESStateBytes();
-        bytes.varInt(7);   // "table entry 6" of an empty table
+        bytes.varInt(7); // "table entry 6" of an empty table
         assertThrows(IllegalStateException.class, () -> TagWire.read(ESStateBytes.reading(bytes.toByteArray())));
     }
 
@@ -93,7 +92,8 @@ class TagWireTest {
     void aContainerRoundTrips() {
         GameplayTags.define("state.stunned");
         GameplayTags.buildNetTable();
-        GameplayTagContainer tags = GameplayTagContainer.of(GameplayTag.of("state.stunned"), GameplayTag.of("not.in.table"));
+        GameplayTagContainer tags =
+                GameplayTagContainer.of(GameplayTag.of("state.stunned"), GameplayTag.of("not.in.table"));
         ESStateBytes bytes = new ESStateBytes();
         TagWire.write(bytes, tags);
         GameplayTagContainer read = GameplayTagContainer.of(GameplayTag.of("stale"));

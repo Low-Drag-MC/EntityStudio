@@ -5,12 +5,13 @@ package com.lowdragmc.entitystudio.runtime.prefab.nesting;
  *
  * @param recordPropertyOverridesOfMatches keep differing values as overrides; the top's placement is kept either way
  */
-public record ConvertToPrefabInstanceSettings(ObjectMatchMode objectMatchMode,
-                                              boolean componentsNotMatchedBecomesOverride,
-                                              boolean objectsNotMatchedBecomesOverride,
-                                              boolean recordPropertyOverridesOfMatches,
-                                              boolean changeRootNameToAssetName,
-                                              boolean logInfo) {
+public record ConvertToPrefabInstanceSettings(
+        ObjectMatchMode objectMatchMode,
+        boolean componentsNotMatchedBecomesOverride,
+        boolean objectsNotMatchedBecomesOverride,
+        boolean recordPropertyOverridesOfMatches,
+        boolean changeRootNameToAssetName,
+        boolean logInfo) {
 
     /** Unity's defaults, also its "Replace…" ({@code GetConvertToPrefabInstanceSettingsForUI(false)}). */
     public static final ConvertToPrefabInstanceSettings DEFAULT =
@@ -21,17 +22,32 @@ public record ConvertToPrefabInstanceSettings(ObjectMatchMode objectMatchMode,
             new ConvertToPrefabInstanceSettings(ObjectMatchMode.BY_HIERARCHY, true, true, true, true, false);
 
     public ConvertToPrefabInstanceSettings withObjectMatchMode(ObjectMatchMode mode) {
-        return new ConvertToPrefabInstanceSettings(mode, componentsNotMatchedBecomesOverride, objectsNotMatchedBecomesOverride,
-                recordPropertyOverridesOfMatches, changeRootNameToAssetName, logInfo);
+        return new ConvertToPrefabInstanceSettings(
+                mode,
+                componentsNotMatchedBecomesOverride,
+                objectsNotMatchedBecomesOverride,
+                recordPropertyOverridesOfMatches,
+                changeRootNameToAssetName,
+                logInfo);
     }
 
     public ConvertToPrefabInstanceSettings withChangeRootNameToAssetName(boolean change) {
-        return new ConvertToPrefabInstanceSettings(objectMatchMode, componentsNotMatchedBecomesOverride, objectsNotMatchedBecomesOverride,
-                recordPropertyOverridesOfMatches, change, logInfo);
+        return new ConvertToPrefabInstanceSettings(
+                objectMatchMode,
+                componentsNotMatchedBecomesOverride,
+                objectsNotMatchedBecomesOverride,
+                recordPropertyOverridesOfMatches,
+                change,
+                logInfo);
     }
 
     public ConvertToPrefabInstanceSettings withLogInfo(boolean log) {
-        return new ConvertToPrefabInstanceSettings(objectMatchMode, componentsNotMatchedBecomesOverride, objectsNotMatchedBecomesOverride,
-                recordPropertyOverridesOfMatches, changeRootNameToAssetName, log);
+        return new ConvertToPrefabInstanceSettings(
+                objectMatchMode,
+                componentsNotMatchedBecomesOverride,
+                objectsNotMatchedBecomesOverride,
+                recordPropertyOverridesOfMatches,
+                changeRootNameToAssetName,
+                log);
     }
 }

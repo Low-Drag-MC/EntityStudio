@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
@@ -13,14 +16,10 @@ import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.junit.jupiter.api.Test;
-
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>What {@code includeChildren} and entry order mean once the skeleton is actually posed</b>, on a
@@ -56,8 +55,10 @@ class BlendProfileSubtreeGraphTest {
      *                       └─ arm_r ─ forearm_r ─ hand_r
      * </pre>
      */
-    private static final String[] BONES = {"root", "spine", "chest",
-            "arm_l", "forearm_l", "hand_l", "arm_r", "forearm_r", "hand_r"};
+    private static final String[] BONES = {
+        "root", "spine", "chest", "arm_l", "forearm_l", "hand_l", "arm_r", "forearm_r", "hand_r"
+    };
+
     private static final int[] PARENTS = {-1, 0, 1, 2, 3, 4, 2, 6, 7};
 
     private static Skeleton rig(BlendProfile... all) {
@@ -76,8 +77,10 @@ class BlendProfileSubtreeGraphTest {
     private static Clip everyBone(String name, float value) {
         Track[] tracks = new Track[BONES.length];
         for (int i = 0; i < BONES.length; i++) {
-            tracks[i] = new Track(BONES[i], TrackPath.TRANSLATION, Interpolation.LINEAR,
-                    new float[]{0f, 1f}, new float[]{value, 0, 0, value, 0, 0});
+            tracks[i] =
+                    new Track(BONES[i], TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                        value, 0, 0, value, 0, 0
+                    });
         }
         return new Clip(name, 1f, true, tracks, Clip.NO_NOTIFIES, null);
     }
@@ -99,7 +102,8 @@ class BlendProfileSubtreeGraphTest {
     private static IRGraph masked(String maskRef) {
         GB g = new GB(IRGraph.ANIMGRAPH);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
-        IRNode layered = g.add(NodeTypeIds.LAYERED_BLEND_PER_BONE,
+        IRNode layered = g.add(
+                NodeTypeIds.LAYERED_BLEND_PER_BONE,
                 opts("layers", 1, "blendMode", "BlendMask", "layer0.mask", maskRef));
         IRNode base = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "base"));
         IRNode layer = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "layer"));
@@ -112,16 +116,19 @@ class BlendProfileSubtreeGraphTest {
     private static AnimGraphInstance layerOver(BlendProfile mask) {
         // ⚠️ 2 and 8, not 0 and 1: with a base of 0 a mask weight of anything times the layer looks
         // the same as "the layer replaced it", and several wrong blends land on 0 or 1 by accident.
-        AnimGraphInstance instance = AnimGraphBinding.bind(compileOk(masked(mask.name())), rig(mask),
-                resolver(everyBone("base", 2f), everyBone("layer", 8f))).newInstance();
+        AnimGraphInstance instance = AnimGraphBinding.bind(
+                        compileOk(masked(mask.name())),
+                        rig(mask),
+                        resolver(everyBone("base", 2f), everyBone("layer", 8f)))
+                .newInstance();
         instance.update(0f);
         return instance;
     }
 
     @Test
     void includeChildrenReachesADescendantOnceItIsPosed() {
-        BlendProfile mask = new BlendProfile("upper", BlendProfileMode.BLEND_MASK,
-                List.of(new BlendProfile.Entry("arm_l", 1f, true)));
+        BlendProfile mask = new BlendProfile(
+                "upper", BlendProfileMode.BLEND_MASK, List.of(new BlendProfile.Entry("arm_l", 1f, true)));
         AnimGraphInstance instance = layerOver(mask);
         assertEquals(8f, posed(instance, "arm_l"), EPS, "the bone the mask names");
         assertEquals(8f, posed(instance, "forearm_l"), EPS, "its child");
@@ -134,8 +141,8 @@ class BlendProfileSubtreeGraphTest {
     void withoutTheFlagOnlyTheNamedBoneMoves() {
         // the mirror of the test above with one boolean changed — the pair is what pins the flag,
         // because on a chain rig both of them pass whatever the flag does
-        BlendProfile mask = new BlendProfile("upper", BlendProfileMode.BLEND_MASK,
-                List.of(new BlendProfile.Entry("arm_l", 1f, false)));
+        BlendProfile mask = new BlendProfile(
+                "upper", BlendProfileMode.BLEND_MASK, List.of(new BlendProfile.Entry("arm_l", 1f, false)));
         AnimGraphInstance instance = layerOver(mask);
         assertEquals(8f, posed(instance, "arm_l"), EPS, "the bone the mask names");
         assertEquals(2f, posed(instance, "forearm_l"), EPS, "its child is NOT in it");
@@ -147,9 +154,10 @@ class BlendProfileSubtreeGraphTest {
         // ⚠️ The shape the whole ordered-entry design exists for, and the one an author reaches for
         // first. Nothing else in the suite poses it: order is tested against expand(), and the graph
         // tests have no rig deep enough to have an "except" on.
-        BlendProfile mask = new BlendProfile("armNoHand", BlendProfileMode.BLEND_MASK,
-                List.of(new BlendProfile.Entry("arm_l", 1f, true),
-                        new BlendProfile.Entry("hand_l", 0f, true)));
+        BlendProfile mask = new BlendProfile(
+                "armNoHand",
+                BlendProfileMode.BLEND_MASK,
+                List.of(new BlendProfile.Entry("arm_l", 1f, true), new BlendProfile.Entry("hand_l", 0f, true)));
         AnimGraphInstance instance = layerOver(mask);
         assertEquals(8f, posed(instance, "arm_l"), EPS);
         assertEquals(8f, posed(instance, "forearm_l"), EPS);
@@ -159,17 +167,18 @@ class BlendProfileSubtreeGraphTest {
     @Test
     void theSameTwoEntriesInTheOtherOrderKeepTheHand() {
         // the control: if order were not being honoured, this would agree with the test above
-        BlendProfile mask = new BlendProfile("armNoHand", BlendProfileMode.BLEND_MASK,
-                List.of(new BlendProfile.Entry("hand_l", 0f, true),
-                        new BlendProfile.Entry("arm_l", 1f, true)));
+        BlendProfile mask = new BlendProfile(
+                "armNoHand",
+                BlendProfileMode.BLEND_MASK,
+                List.of(new BlendProfile.Entry("hand_l", 0f, true), new BlendProfile.Entry("arm_l", 1f, true)));
         AnimGraphInstance instance = layerOver(mask);
         assertEquals(8f, posed(instance, "hand_l"), EPS, "the whole-arm entry came later and won");
     }
 
     @Test
     void aGradedSubtreeGivesEveryBoneInItTheSameShare() {
-        BlendProfile mask = new BlendProfile("half", BlendProfileMode.BLEND_MASK,
-                List.of(new BlendProfile.Entry("arm_l", 0.25f, true)));
+        BlendProfile mask = new BlendProfile(
+                "half", BlendProfileMode.BLEND_MASK, List.of(new BlendProfile.Entry("arm_l", 0.25f, true)));
         AnimGraphInstance instance = layerOver(mask);
         // 2 + 0.25 * (8 - 2) = 3.5, which no on/off implementation can produce
         assertEquals(3.5f, posed(instance, "arm_l"), EPS);
@@ -195,9 +204,24 @@ class BlendProfileSubtreeGraphTest {
         rule.wire(get, "out", result, "in");
         sm.nest("rule-ab", rule.build());
         // LINEAR on purpose, as in BlendProfileGraphTest: these are factor numbers, not curve readings
-        sm.wire(a, "out", b, "in",
-                opts("duration", 1f, "hasExitTime", false, "exitTime", 1f,
-                        "priority", 0, "blendProfile", profileRef, "blendMode", "LINEAR"),
+        sm.wire(
+                a,
+                "out",
+                b,
+                "in",
+                opts(
+                        "duration",
+                        1f,
+                        "hasExitTime",
+                        false,
+                        "exitTime",
+                        1f,
+                        "priority",
+                        0,
+                        "blendProfile",
+                        profileRef,
+                        "blendMode",
+                        "LINEAR"),
                 "rule-ab");
 
         GB g = new GB(IRGraph.ANIMGRAPH);
@@ -210,19 +234,22 @@ class BlendProfileSubtreeGraphTest {
     }
 
     private static AnimGraphInstance crossing(BlendProfile profile) {
-        AnimGraphInstance instance = AnimGraphBinding.bind(compileOk(machine(profile.name())),
-                rig(profile), resolver(everyBone("a", 0f), everyBone("b", 10f))).newInstance();
+        AnimGraphInstance instance = AnimGraphBinding.bind(
+                        compileOk(machine(profile.name())),
+                        rig(profile),
+                        resolver(everyBone("a", 0f), everyBone("b", 10f)))
+                .newInstance();
         instance.update(0f);
         instance.setBool(instance.paramIndex("go"), true);
-        instance.update(0f);   // fires the transition without advancing it
+        instance.update(0f); // fires the transition without advancing it
         return instance;
     }
 
     @Test
     void aTimeFactorSubtreeArrivesEarlyAllTheWayDownTheLimb() {
         // the left arm takes half the transition's time; everything else takes all of it
-        BlendProfile fast = new BlendProfile("fastArm", BlendProfileMode.TIME_FACTOR,
-                List.of(new BlendProfile.Entry("arm_l", 0.5f, true)));
+        BlendProfile fast = new BlendProfile(
+                "fastArm", BlendProfileMode.TIME_FACTOR, List.of(new BlendProfile.Entry("arm_l", 0.5f, true)));
         AnimGraphInstance instance = crossing(fast);
         instance.update(0.5f);
         assertEquals(10f, posed(instance, "arm_l"), EPS, "there at half time");
@@ -236,9 +263,10 @@ class BlendProfileSubtreeGraphTest {
     void aTimeFactorSubtreeCanHaveAnExceptionToo() {
         // "the arm arrives early, but the hand keeps the ordinary timing" — order in a transition,
         // which nothing else poses
-        BlendProfile fast = new BlendProfile("fastArmSlowHand", BlendProfileMode.TIME_FACTOR,
-                List.of(new BlendProfile.Entry("arm_l", 0.5f, true),
-                        new BlendProfile.Entry("hand_l", 1f, true)));
+        BlendProfile fast = new BlendProfile(
+                "fastArmSlowHand",
+                BlendProfileMode.TIME_FACTOR,
+                List.of(new BlendProfile.Entry("arm_l", 0.5f, true), new BlendProfile.Entry("hand_l", 1f, true)));
         AnimGraphInstance instance = crossing(fast);
         instance.update(0.5f);
         assertEquals(10f, posed(instance, "forearm_l"), EPS, "still early");
@@ -247,8 +275,8 @@ class BlendProfileSubtreeGraphTest {
 
     @Test
     void aWeightFactorSubtreeScalesEveryBoneInIt() {
-        BlendProfile heavy = new BlendProfile("heavyArm", BlendProfileMode.WEIGHT_FACTOR,
-                List.of(new BlendProfile.Entry("arm_l", 2f, true)));
+        BlendProfile heavy = new BlendProfile(
+                "heavyArm", BlendProfileMode.WEIGHT_FACTOR, List.of(new BlendProfile.Entry("arm_l", 2f, true)));
         AnimGraphInstance instance = crossing(heavy);
         instance.update(0.25f);
         assertEquals(5f, posed(instance, "arm_l"), EPS, "twice the transition's own weight");
@@ -258,8 +286,8 @@ class BlendProfileSubtreeGraphTest {
 
     @Test
     void withoutTheFlagATransitionProfileMovesOneBoneAlone() {
-        BlendProfile fast = new BlendProfile("fastArm", BlendProfileMode.TIME_FACTOR,
-                List.of(new BlendProfile.Entry("arm_l", 0.5f, false)));
+        BlendProfile fast = new BlendProfile(
+                "fastArm", BlendProfileMode.TIME_FACTOR, List.of(new BlendProfile.Entry("arm_l", 0.5f, false)));
         AnimGraphInstance instance = crossing(fast);
         instance.update(0.5f);
         assertEquals(10f, posed(instance, "arm_l"), EPS);

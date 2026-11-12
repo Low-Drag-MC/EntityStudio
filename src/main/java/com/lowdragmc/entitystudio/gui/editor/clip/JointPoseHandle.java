@@ -102,7 +102,9 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
      * so the numbers on screen did not change meaning.
      */
     @Configurable(name = "transform.rotation", tips = "transform.rotation.tips")
-    @ConfigNumber(range = {-Float.MAX_VALUE, Float.MAX_VALUE}, wheel = 1)
+    @ConfigNumber(
+            range = {-Float.MAX_VALUE, Float.MAX_VALUE},
+            wheel = 1)
     private final Vector3f rotationDegrees = new Vector3f();
 
     @Configurable(name = "transform.scale", tips = "transform.scale.tips")
@@ -125,6 +127,7 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
      * frame; after that the rig is the truth again, so a write that never lands cannot pin a lie.
      */
     private static final int TYPED_GRACE_TICKS = 10;
+
     private int typedGraceLeft;
 
     JointPoseHandle(ClipEditorState state, ClipRecorder recorder, String jointName) {
@@ -161,9 +164,10 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
         // equivalent canonical triple and displays THAT. This is Unreal's `bManipulating` guard
         // ({@code BoneProxy.cpp:54}) without needing a mode — "it already says this" is a question
         // the values can answer on their own.
-        if (sameRotation(AdditiveBake.eulerToQuaternion(
-                new float[]{rotationDegrees.x, rotationDegrees.y, rotationDegrees.z}), localRotation)) {
-            typedGraceLeft = 0;   // the rig shows what the row says; nothing is owed
+        if (sameRotation(
+                AdditiveBake.eulerToQuaternion(new float[] {rotationDegrees.x, rotationDegrees.y, rotationDegrees.z}),
+                localRotation)) {
+            typedGraceLeft = 0; // the rig shows what the row says; nothing is owed
             return;
         }
         if (typedGraceLeft > 0) {
@@ -201,8 +205,7 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
         }
         recorder.poseUndoable("es.clip.edit.pose_bone", jointName, () -> {
             read();
-            recorder.pose(jointName, value, localRotation, localScale,
-                    ClipDocument.AdditivePath.TRANSLATION);
+            recorder.pose(jointName, value, localRotation, localScale, ClipDocument.AdditivePath.TRANSLATION);
         });
     }
 
@@ -214,8 +217,11 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
         recorder.poseUndoable("es.clip.edit.pose_bone", jointName, () -> {
             read();
             rotationDegrees.set(degrees);
-            recorder.pose(jointName, localPosition, AdditiveBake.eulerToQuaternion(
-                            new float[]{degrees.x, degrees.y, degrees.z}), localScale,
+            recorder.pose(
+                    jointName,
+                    localPosition,
+                    AdditiveBake.eulerToQuaternion(new float[] {degrees.x, degrees.y, degrees.z}),
+                    localScale,
                     ClipDocument.AdditivePath.ROTATION);
         });
         typedGraceLeft = TYPED_GRACE_TICKS;
@@ -228,8 +234,7 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
         }
         recorder.poseUndoable("es.clip.edit.pose_bone", jointName, () -> {
             read();
-            recorder.pose(jointName, localPosition, localRotation, value,
-                    ClipDocument.AdditivePath.SCALE);
+            recorder.pose(jointName, localPosition, localRotation, value, ClipDocument.AdditivePath.SCALE);
         });
     }
 
@@ -260,7 +265,8 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
     @Override
     public Quaternionf rotation() {
         Matrix4f world = recorder.jointWorld(jointName, new Matrix4f());
-        return world == null ? new Quaternionf()
+        return world == null
+                ? new Quaternionf()
                 : world.getUnnormalizedRotation(new Quaternionf()).normalize();
     }
 
@@ -277,8 +283,7 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
             return;
         }
         read();
-        recorder.pose(jointName, value, localRotation, localScale,
-                ClipDocument.AdditivePath.TRANSLATION);
+        recorder.pose(jointName, value, localRotation, localScale, ClipDocument.AdditivePath.TRANSLATION);
     }
 
     @Override
@@ -287,8 +292,7 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
             return;
         }
         read();
-        recorder.pose(jointName, localPosition, value, localScale,
-                ClipDocument.AdditivePath.ROTATION);
+        recorder.pose(jointName, localPosition, value, localScale, ClipDocument.AdditivePath.ROTATION);
     }
 
     @Override
@@ -297,8 +301,7 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
             return;
         }
         read();
-        recorder.pose(jointName, localPosition, localRotation, value,
-                ClipDocument.AdditivePath.SCALE);
+        recorder.pose(jointName, localPosition, localRotation, value, ClipDocument.AdditivePath.SCALE);
     }
 
     @Override
@@ -311,8 +314,7 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
             return;
         }
         Vector3f local = parent.invert().transformPosition(new Vector3f(worldPosition));
-        recorder.pose(jointName, local, localRotation, localScale,
-                ClipDocument.AdditivePath.TRANSLATION);
+        recorder.pose(jointName, local, localRotation, localScale, ClipDocument.AdditivePath.TRANSLATION);
     }
 
     @Override
@@ -324,10 +326,10 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
         if (parent == null || !read()) {
             return;
         }
-        Quaternionf parentRotation = parent.getUnnormalizedRotation(new Quaternionf()).normalize();
+        Quaternionf parentRotation =
+                parent.getUnnormalizedRotation(new Quaternionf()).normalize();
         Quaternionf local = parentRotation.invert().mul(worldRotation, new Quaternionf());
-        recorder.pose(jointName, localPosition, local, localScale,
-                ClipDocument.AdditivePath.ROTATION);
+        recorder.pose(jointName, localPosition, local, localScale, ClipDocument.AdditivePath.ROTATION);
     }
 
     private boolean writable() {

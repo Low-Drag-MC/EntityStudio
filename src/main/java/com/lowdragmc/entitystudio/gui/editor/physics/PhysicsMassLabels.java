@@ -5,6 +5,8 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import java.util.Set;
+import java.util.function.Function;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.LightTexture;
@@ -12,9 +14,6 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.Set;
-import java.util.function.Function;
 
 /**
  * UE's Mass Values: each body's mass written at its centre of mass, facing the camera, readable through the mesh. Sized
@@ -25,15 +24,21 @@ final class PhysicsMassLabels {
     /** World units a text pixel takes, per block of the view's half height where the label is */
     private static final float SCALE = 0.0024f;
 
-    private PhysicsMassLabels() {
-    }
+    private PhysicsMassLabels() {}
 
     /** @param viewHalfHeight the view's half height in blocks at a point, under either projection */
-    static void draw(PoseStack poseStack, MultiBufferSource buffers, PhysicsAsset asset,
-                     Function<String, Matrix4f> boneWorld, Function<Vector3f, Float> viewHalfHeight, Set<String> hidden) {
+    static void draw(
+            PoseStack poseStack,
+            MultiBufferSource buffers,
+            PhysicsAsset asset,
+            Function<String, Matrix4f> boneWorld,
+            Function<Vector3f, Float> viewHalfHeight,
+            Set<String> hidden) {
         Font font = Minecraft.getInstance().font;
         // the view's turn undone: text in the camera's plane
-        Quaternionf facing = RenderSystem.getModelViewMatrix().getNormalizedRotation(new Quaternionf()).conjugate();
+        Quaternionf facing = RenderSystem.getModelViewMatrix()
+                .getNormalizedRotation(new Quaternionf())
+                .conjugate();
         for (PhysicsBody body : asset.bodies) {
             Matrix4f world = hidden.contains(body.bone) ? null : boneWorld.apply(body.bone);
             if (world == null || body.shapes.isEmpty()) {
@@ -46,8 +51,17 @@ final class PhysicsMassLabels {
             poseStack.translate(at.x, at.y, at.z);
             poseStack.mulPose(facing);
             poseStack.scale(scale, -scale, scale);
-            font.drawInBatch(text, -font.width(text) / 2f, -font.lineHeight / 2f, 0xFFFFFFFF, false, poseStack.last().pose(),
-                    buffers, Font.DisplayMode.SEE_THROUGH, 0x80000000, LightTexture.FULL_BRIGHT);
+            font.drawInBatch(
+                    text,
+                    -font.width(text) / 2f,
+                    -font.lineHeight / 2f,
+                    0xFFFFFFFF,
+                    false,
+                    poseStack.last().pose(),
+                    buffers,
+                    Font.DisplayMode.SEE_THROUGH,
+                    0x80000000,
+                    LightTexture.FULL_BRIGHT);
             poseStack.popPose();
         }
     }

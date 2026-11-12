@@ -2,11 +2,10 @@ package com.lowdragmc.entitystudio.gui.editor.skeleton;
 
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Everything the skeleton editor's three panes have to agree on that is <b>not</b> part of the
@@ -35,6 +34,7 @@ public final class SkeletonEditorState {
     /** The table the bone tree is colouring and the details pane is editing. */
     @Nullable
     private String selectedProfile;
+
     @Nullable
     private String focusedBone;
 
@@ -131,6 +131,7 @@ public final class SkeletonEditorState {
 
     /** Cached expansion, keyed by document version and selected table; see {@link #weights()}. */
     private float[] weights = new float[0];
+
     private int weightsVersion = -1;
     /**
      * ⚠️ Written as an <b>escape</b>, not as the character. A raw NUL compiles and runs and behaves
@@ -169,7 +170,8 @@ public final class SkeletonEditorState {
         BlendProfile profile = document.profileAsset(selected);
         // no table selected: every bone reads 0 rather than the mode's default, because "nothing is
         // selected" is not the same claim as "this mask excludes everything"
-        weights = profile == null ? new float[rig.jointCount()]
+        weights = profile == null
+                ? new float[rig.jointCount()]
                 // diagnostics discarded on purpose: a bone the rig does not have is reported where
                 // it can be acted on (the details pane lists it), and expanding runs per frame
                 : profile.expand(rig, null);

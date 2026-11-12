@@ -4,10 +4,9 @@ import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
-import net.minecraft.network.chat.Component;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
 
 /**
  * The Sync Markers lane — Unreal's {@code FAnimSyncMarker}.
@@ -29,8 +28,7 @@ public class MarkerTrackEditor extends PointLaneEditor<ClipDocument.Marker> {
     /** Blue rather than the notify lane's green, so the two lanes are not the same picture. */
     private static final int MARKER = 0xFF5AA9E6;
 
-    private MarkerTrackEditor() {
-    }
+    private MarkerTrackEditor() {}
 
     @Override
     protected List<ClipDocument.Marker> points(ClipTimelineContext ctx, ClipTrack track) {
@@ -106,20 +104,26 @@ public class MarkerTrackEditor extends PointLaneEditor<ClipDocument.Marker> {
     }
 
     @Override
-    protected void inspectOne(ClipTimelineContext ctx, ClipTrack track, ClipDocument.Marker marker,
-                              ConfiguratorGroup group) {
+    protected void inspectOne(
+            ClipTimelineContext ctx, ClipTrack track, ClipDocument.Marker marker, ConfiguratorGroup group) {
         ClipDocument document = ClipTimelineContext.clipDocument(ctx);
         // ⚠️ The 5th argument is forceUpdate, not read-only — it used to be handed the read-only
         // flag, which made the rows LIVE only on a clip nobody could edit. Read-only is the
         // setters' business; live is what a marker dragged on the lane needs of its Time row.
-        StringConfigurator name = new StringConfigurator("es.clip.marker.name",
-                marker::name, value -> edit(ctx, "es.clip.edit.marker", () -> document.setMarkerName(marker, value)),
-                marker.name(), false);
+        StringConfigurator name = new StringConfigurator(
+                "es.clip.marker.name",
+                marker::name,
+                value -> edit(ctx, "es.clip.edit.marker", () -> document.setMarkerName(marker, value)),
+                marker.name(),
+                false);
         name.setTips(Component.translatable("es.clip.marker.name.tips"));
         group.addConfigurator(name);
-        NumberConfigurator at = new NumberConfigurator("es.clip.marker.time",
-                marker::time, value -> edit(ctx, "es.clip.edit.move_marker", () -> document.moveMarker(marker, value.floatValue())),
-                marker.time(), true);
+        NumberConfigurator at = new NumberConfigurator(
+                "es.clip.marker.time",
+                marker::time,
+                value -> edit(ctx, "es.clip.edit.move_marker", () -> document.moveMarker(marker, value.floatValue())),
+                marker.time(),
+                true);
         at.setRange(0f, Float.MAX_VALUE);
         group.addConfigurator(at);
     }
@@ -132,8 +136,7 @@ public class MarkerTrackEditor extends PointLaneEditor<ClipDocument.Marker> {
 
     // ---- undo snapshot -------------------------------------------------------------------------
 
-    private record MarkerSnapshot(List<Float> times, List<String> names) {
-    }
+    private record MarkerSnapshot(List<Float> times, List<String> names) {}
 
     @Override
     protected Object snapshot(TimelineDocument timelineDocument) {

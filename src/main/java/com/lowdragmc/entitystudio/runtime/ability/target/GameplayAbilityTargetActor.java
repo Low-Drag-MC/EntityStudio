@@ -15,6 +15,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.ExposeOnSpawn;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -22,10 +25,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Consumer;
 
 /**
  * What an ability aims with — Unreal's {@code AGameplayAbilityTargetActor} ({@code GameplayAbilityTargetActor.cpp}):
@@ -46,7 +45,8 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
      * The server does the targeting, the aiming player only confirms — Unreal's
      * {@code ShouldProduceTargetDataOnServer}: a class default, read off the class before one is spawned.
      */
-    @Configurable(name = "es.target_actor.should_produce_target_data_on_server",
+    @Configurable(
+            name = "es.target_actor.should_produce_target_data_on_server",
             tips = "es.target_actor.should_produce_target_data_on_server.tips")
     protected boolean shouldProduceTargetDataOnServer;
 
@@ -79,6 +79,7 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
 
     @Nullable
     protected AbilityActivation owningAbility;
+
     @Nullable
     protected Entity sourceActor;
     /** Unreal's {@code PrimaryPC}: the player steering the ability's body, or null for a body nobody steers. */
@@ -88,10 +89,13 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
     private final List<Consumer<TargetDataHandle>> targetDataReady = new ArrayList<>(1);
     private final List<Consumer<TargetDataHandle>> canceled = new ArrayList<>(1);
     private final List<Runnable> localBindings = new ArrayList<>(2);
+
     @Nullable
     private Runnable replicatedConfirmBinding;
+
     @Nullable
     private Runnable replicatedCancelBinding;
+
     private boolean boundLocally;
     private boolean boundRemotely;
     private boolean destroyed;
@@ -223,9 +227,10 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
             try {
                 confirmTargetingAndContinue();
             } catch (Throwable e) {
-                thrown = e;   // whatever it is, handed on once the actor has gone
+                thrown = e; // whatever it is, handed on once the actor has gone
             }
-            // ⚠️ gone whatever making the data threw: the confirm list it was bound on is already emptied, so nothing but
+            // ⚠️ gone whatever making the data threw: the confirm list it was bound on is already emptied, so nothing
+            // but
             // a cancel or its ability's end would take it down. What its going throws is kept under the trace's throw,
             // as a try-with-resources keeps what closing threw
             if (destroyOnConfirmation) {
@@ -247,8 +252,11 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
         if (boundLocally) {
             localBindings.add(system.addGenericLocalConfirmCallback(this::confirmTargeting));
         } else if (boundRemotely) {
-            replicatedConfirmBinding = system.addReplicatedEventListener(GenericReplicatedEvent.GENERIC_CONFIRM,
-                    ability.spec().handle(), ability.activationKey(), this::confirmTargeting);
+            replicatedConfirmBinding = system.addReplicatedEventListener(
+                    GenericReplicatedEvent.GENERIC_CONFIRM,
+                    ability.spec().handle(),
+                    ability.activationKey(),
+                    this::confirmTargeting);
         }
     }
 
@@ -286,9 +294,13 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
         Level level = level();
         boolean server = ability != null ? ability.system().isAuthority() : level == null || !level.isClientSide();
         String named = ability == null ? "?" : ability.spec().def().id();
-        com.lowdragmc.entitystudio.core.util.WarnOnce.warn("target-actor-threw-" + (server ? "server" : "client") + "-"
-                        + named + "-" + what + "#" + e.getClass().getName() + "@" + (at.length == 0 ? "?" : at[0].toString()),
-                e, "the {} of a target actor of '{}' threw; it goes on all the same", what, named);
+        com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                "target-actor-threw-" + (server ? "server" : "client") + "-" + named + "-" + what + "#"
+                        + e.getClass().getName() + "@" + (at.length == 0 ? "?" : at[0].toString()),
+                e,
+                "the {} of a target actor of '{}' threw; it goes on all the same",
+                what,
+                named);
     }
 
     /**
@@ -355,11 +367,12 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
         }
         boundRemotely = true;
         int handle = ability.spec().handle();
-        replicatedConfirmBinding = system.addReplicatedEventListener(GenericReplicatedEvent.GENERIC_CONFIRM, handle,
-                ability.activationKey(), this::confirmTargeting);
-        replicatedCancelBinding = system.addReplicatedEventListener(GenericReplicatedEvent.GENERIC_CANCEL, handle,
-                ability.activationKey(), this::cancelTargeting);
-        if (system.callReplicatedEventDelegateIfSet(GenericReplicatedEvent.GENERIC_CONFIRM, handle, ability.activationKey())) {
+        replicatedConfirmBinding = system.addReplicatedEventListener(
+                GenericReplicatedEvent.GENERIC_CONFIRM, handle, ability.activationKey(), this::confirmTargeting);
+        replicatedCancelBinding = system.addReplicatedEventListener(
+                GenericReplicatedEvent.GENERIC_CANCEL, handle, ability.activationKey(), this::cancelTargeting);
+        if (system.callReplicatedEventDelegateIfSet(
+                GenericReplicatedEvent.GENERIC_CONFIRM, handle, ability.activationKey())) {
             return;
         }
         system.callReplicatedEventDelegateIfSet(GenericReplicatedEvent.GENERIC_CANCEL, handle, ability.activationKey());
@@ -378,8 +391,7 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
      * Unreal's actor {@code Tick}: every frame on a client, where the aim is followed (a tick is a twentieth of
      * a second too slow for a reticle), every tick on the server.
      */
-    public void tick(float deltaSeconds) {
-    }
+    public void tick(float deltaSeconds) {}
 
     /** Final, as {@link #updateFrame} is: a subclass ticks in {@link #tick}, which this asks as the level runs it. */
     @Override
@@ -443,13 +455,17 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
                 StackTraceElement[] at = e.getStackTrace();
                 AbilityActivation ability = owningAbility;
                 Level level = level();
-                boolean server = ability != null ? ability.system().isAuthority() : level == null || !level.isClientSide();
+                boolean server =
+                        ability != null ? ability.system().isAuthority() : level == null || !level.isClientSide();
                 String named = ability == null ? "?" : ability.spec().def().id();
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("target-actor-listener-threw-" + (server ? "server" : "client")
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                        "target-actor-listener-threw-" + (server ? "server" : "client")
                                 + "-" + named + "-" + what + "#" + e.getClass().getName() + "@"
-                                + (at.length == 0 ? "?" : at[0].toString()), e,
+                                + (at.length == 0 ? "?" : at[0].toString()),
+                        e,
                         "something listening for the {} of a target actor of '{}' threw; the others are told all the same",
-                        what, named);
+                        what,
+                        named);
             }
         }
     }
@@ -479,7 +495,7 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
                 LocalPrefabs.destroy(tree);
             }
         } finally {
-            endPlay();   // once: a no-op when the tree's going already reached it
+            endPlay(); // once: a no-op when the tree's going already reached it
         }
     }
 
@@ -521,8 +537,7 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
     }
 
     /** What a subclass takes down with it — a reticle. */
-    protected void onEndPlay() {
-    }
+    protected void onEndPlay() {}
 
     public final boolean isDestroyed() {
         return destroyed;

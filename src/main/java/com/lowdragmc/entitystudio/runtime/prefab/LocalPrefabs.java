@@ -2,14 +2,13 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
-
-import java.util.List;
-import java.util.function.Consumer;
 
 /**
  * <b>A prefab standing in the world by itself, on one side, with no entity under it</b> — what Unreal gets
@@ -29,30 +28,40 @@ import java.util.function.Consumer;
  */
 public final class LocalPrefabs {
 
-    private LocalPrefabs() {
-    }
+    private LocalPrefabs() {}
 
     /** Puts a fresh copy of {@code prefab} into {@code level}; null for a prefab this side has not got. */
     @Nullable
-    public static PrefabInstance spawn(Level level, ResourceLocation prefab, Vec3 position, Quaternionf rotation,
-                                       @Nullable Consumer<PrefabInstance> beforeBeginPlay) {
-        PrefabInstance instance = PrefabInstance.placedIn(level, position, rotation).instantiate(prefab);
+    public static PrefabInstance spawn(
+            Level level,
+            ResourceLocation prefab,
+            Vec3 position,
+            Quaternionf rotation,
+            @Nullable Consumer<PrefabInstance> beforeBeginPlay) {
+        PrefabInstance instance =
+                PrefabInstance.placedIn(level, position, rotation).instantiate(prefab);
         if (instance == null) {
-            WarnOnce.warn("local-prefab-missing:" + level.isClientSide() + ":" + prefab,
-                    "No prefab '{}' on this side, so nothing stands where it would", prefab);
+            WarnOnce.warn(
+                    "local-prefab-missing:" + level.isClientSide() + ":" + prefab,
+                    "No prefab '{}' on this side, so nothing stands where it would",
+                    prefab);
             return null;
         }
         return start(level, instance, beforeBeginPlay);
     }
 
     /** Puts a tree built in code into {@code level} — a class with no prefab behind it. */
-    public static PrefabInstance spawn(Level level, ESObject tree, Vec3 position, Quaternionf rotation,
-                                       @Nullable Consumer<PrefabInstance> beforeBeginPlay) {
+    public static PrefabInstance spawn(
+            Level level,
+            ESObject tree,
+            Vec3 position,
+            Quaternionf rotation,
+            @Nullable Consumer<PrefabInstance> beforeBeginPlay) {
         return start(level, PrefabInstance.placedIn(level, position, rotation).adopt(tree), beforeBeginPlay);
     }
 
-    private static PrefabInstance start(Level level, PrefabInstance instance,
-                                        @Nullable Consumer<PrefabInstance> beforeBeginPlay) {
+    private static PrefabInstance start(
+            Level level, PrefabInstance instance, @Nullable Consumer<PrefabInstance> beforeBeginPlay) {
         ESLevelRuntime.of(level).addPlaced(instance);
         if (beforeBeginPlay != null) {
             beforeBeginPlay.accept(instance);

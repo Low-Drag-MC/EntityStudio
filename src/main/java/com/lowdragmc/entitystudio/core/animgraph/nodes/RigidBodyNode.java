@@ -11,13 +11,12 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.util.List;
+import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4fc;
 import org.joml.Vector3dc;
 import org.joml.Vector3fc;
-
-import java.util.List;
-import java.util.Map;
 
 /**
  * <b>Hair, clothes and charms swung by physics</b> — Unreal's {@code FAnimNode_RigidBody} (RBAN, {@code AnimNode_RigidBody.cpp}),
@@ -37,8 +36,13 @@ public final class RigidBodyNode extends SkeletalControlNode<RigidBodyNode.State
     /** The reference variable a wired Override Physics Asset pin reads, or -1 */
     private final int overrideLane;
 
-    public RigidBodyNode(Links links, RigidBodySettings settings, SettingsPins pins, String overrideAsset, int overrideLane,
-                         int stateSlot) {
+    public RigidBodyNode(
+            Links links,
+            RigidBodySettings settings,
+            SettingsPins pins,
+            String overrideAsset,
+            int overrideLane,
+            int stateSlot) {
         super(links, settings, pins, stateSlot);
         this.settings = settings;
         this.overrideAsset = overrideAsset;
@@ -47,8 +51,10 @@ public final class RigidBodyNode extends SkeletalControlNode<RigidBodyNode.State
 
     public static final class State extends SkeletalControlNode.State {
         final RigidBodySolver.Feed feed = new RigidBodySolver.Feed();
+
         @Nullable
         RigidBodySolver solver;
+
         boolean solverAsked;
         int baseBone = -1;
         /** Unreal's {@code AccumulatedDeltaTime} */
@@ -60,10 +66,12 @@ public final class RigidBodyNode extends SkeletalControlNode<RigidBodyNode.State
         /** Unreal's {@code CapturedFrozenPose} */
         @Nullable
         LocalPose frozen;
+
         boolean frozenHeld;
         /** Unreal's {@code CapturedBoneVelocityPose} */
         @Nullable
         ModelPose velocityPose;
+
         boolean velocityPoseHeld;
 
         State(int jointCount) {
@@ -139,8 +147,13 @@ public final class RigidBodyNode extends SkeletalControlNode<RigidBodyNode.State
     }
 
     @Override
-    protected void evaluateSkeletalControl(AnimGraphInstance instance, Skeleton skeleton, State state, ModelPose model,
-                                           LocalPose local, BoneTransforms out) {
+    protected void evaluateSkeletalControl(
+            AnimGraphInstance instance,
+            Skeleton skeleton,
+            State state,
+            ModelPose model,
+            LocalPose local,
+            BoneTransforms out) {
         float dt = state.accumulated;
         state.accumulated = 0f;
         // never told where it is (a server's pose, a graph nobody feeds): the pose passes through, nothing is made
@@ -148,11 +161,18 @@ public final class RigidBodyNode extends SkeletalControlNode<RigidBodyNode.State
         if (solver == null) {
             return;
         }
-        solver.evaluate(settings(state), skeleton, state.baseBone, model, dt, state.feed,
-                state.velocityPoseHeld ? state.velocityPose : null, out);
+        solver.evaluate(
+                settings(state),
+                skeleton,
+                state.baseBone,
+                model,
+                dt,
+                state.feed,
+                state.velocityPoseHeld ? state.velocityPose : null,
+                out);
         state.resetAsked = false;
         if (state.started) {
-            state.velocityPoseHeld = false;   // Unreal empties it once the simulation has had it
+            state.velocityPoseHeld = false; // Unreal empties it once the simulation has had it
         }
     }
 
@@ -172,8 +192,14 @@ public final class RigidBodyNode extends SkeletalControlNode<RigidBodyNode.State
      * node is reached: the asset (Unreal makes the simulation again when it changes), where the rig is, gravity and the
      * clock.
      */
-    public void preUpdate(AnimGraphInstance instance, @Nullable PhysicsAsset asset, Map<String, PhysicalMaterial> materials,
-                          Vector3dc anchor, Matrix4fc rigToAnchor, Vector3fc gravity, double time) {
+    public void preUpdate(
+            AnimGraphInstance instance,
+            @Nullable PhysicsAsset asset,
+            Map<String, PhysicalMaterial> materials,
+            Vector3dc anchor,
+            Matrix4fc rigToAnchor,
+            Vector3fc gravity,
+            double time) {
         State state = state(instance);
         RigidBodySolver.Feed feed = state.feed;
         if (feed.asset != asset) {
@@ -192,8 +218,12 @@ public final class RigidBodyNode extends SkeletalControlNode<RigidBodyNode.State
      * The world around, last in the game-thread half: what it is gathered from — the level and the host, opaque here — and
      * gathered now when the node is set to meet it (Enable World Geometry).
      */
-    public void gatherWorld(AnimGraphInstance instance, @Nullable Object level, @Nullable Object host, float partialTick,
-                            float frameSeconds) {
+    public void gatherWorld(
+            AnimGraphInstance instance,
+            @Nullable Object level,
+            @Nullable Object host,
+            float partialTick,
+            float frameSeconds) {
         State state = state(instance);
         RigidBodySolver.Feed feed = state.feed;
         feed.level = level;

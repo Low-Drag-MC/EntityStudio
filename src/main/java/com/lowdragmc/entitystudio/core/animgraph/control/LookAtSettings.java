@@ -44,19 +44,27 @@ public final class LookAtSettings {
 
     /** Unreal's {@code LookAtClamp}: the most the axis may turn from where the animation has it, in degrees. 0 is no limit. */
     @Configurable(name = "es.look_at.look_at_clamp", tips = "es.look_at.look_at_clamp.tips")
-    @ConfigNumber(range = {0, 180}, wheel = 1)
+    @ConfigNumber(
+            range = {0, 180},
+            wheel = 1)
     @PinHiddenByDefault
     public float lookAtClamp = 0f;
 
     /** Unreal's {@code InterpolationTime}: seconds the look takes to swing to a new target. 0 snaps. */
     @Configurable(name = "es.look_at.interpolation_time", tips = "es.look_at.interpolation_time.tips")
-    @ConfigNumber(range = {0, 10}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 10},
+            wheel = 0.05)
     @PinHiddenByDefault
     public float interpolationTime = 0f;
 
     /** Unreal's {@code InterpolationTriggerThreashold}: how far the target must move to count as a new one. */
-    @Configurable(name = "es.look_at.interpolation_trigger_threshold", tips = "es.look_at.interpolation_trigger_threshold.tips")
-    @ConfigNumber(range = {0, 10}, wheel = 0.01)
+    @Configurable(
+            name = "es.look_at.interpolation_trigger_threshold",
+            tips = "es.look_at.interpolation_trigger_threshold.tips")
+    @ConfigNumber(
+            range = {0, 10},
+            wheel = 0.01)
     @PinHiddenByDefault
     public float interpolationTriggerThreshold = 0f;
 }

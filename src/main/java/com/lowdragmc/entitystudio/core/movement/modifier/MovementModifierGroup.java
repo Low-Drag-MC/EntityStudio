@@ -1,17 +1,16 @@
 package com.lowdragmc.entitystudio.core.movement.modifier;
 
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.TagWire;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The modifiers on one body — Unreal's {@code FMovementModifierGroup}.
@@ -77,7 +76,7 @@ public final class MovementModifierGroup {
         }
         int handle = nextHandle++;
         if (nextHandle == MovementModifier.NO_HANDLE) {
-            nextHandle = 1;   // wrapped; 0 is reserved
+            nextHandle = 1; // wrapped; 0 is reserved
         }
         modifier.assignHandle(handle);
         queued.add(modifier);
@@ -230,11 +229,11 @@ public final class MovementModifierGroup {
      * Every active modifier's {@link MovementModifier#onPreMovement} — Unreal's, per sub-step. The
      * ones it reaches are the ones {@link #postMovement} reaches for the same slice.
      */
-    public void preMovement(MovementModifier.Context context,
-                            com.lowdragmc.entitystudio.core.movement.MoveInput slice) {
+    public void preMovement(
+            MovementModifier.Context context, com.lowdragmc.entitystudio.core.movement.MoveInput slice) {
         hooking.clear();
         hooking.addAll(active);
-        for (int i = 0; i < hooking.size(); i++) {   // indexed: no iterator, every slice
+        for (int i = 0; i < hooking.size(); i++) { // indexed: no iterator, every slice
             hooking.get(i).onPreMovement(context, slice);
         }
     }
@@ -248,8 +247,8 @@ public final class MovementModifierGroup {
      * by its own hook or another's, still closes the slice it opened. Taken again here, it had its
      * pre hook and never the post, which {@link MovementModifier#onPostMovement} promises it.
      */
-    public void postMovement(MovementModifier.Context context,
-                             com.lowdragmc.entitystudio.core.movement.MoveInput slice) {
+    public void postMovement(
+            MovementModifier.Context context, com.lowdragmc.entitystudio.core.movement.MoveInput slice) {
         for (int i = 0; i < hooking.size(); i++) {
             hooking.get(i).onPostMovement(context, slice);
         }
@@ -316,9 +315,7 @@ public final class MovementModifierGroup {
      * them would report every modifier as a mismatch on every tick.
      */
     public boolean matches(MovementModifierGroup other) {
-        return other != null
-                && sameList(active, other.active)
-                && sameList(queued, other.queued);
+        return other != null && sameList(active, other.active) && sameList(queued, other.queued);
     }
 
     private boolean sameList(List<MovementModifier> ours, List<MovementModifier> theirs) {
@@ -328,7 +325,9 @@ public final class MovementModifierGroup {
         for (int i = 0; i < ours.size(); i++) {
             MovementModifier a = ours.get(i);
             MovementModifier b = theirs.get(i);
-            if (a.type() != b.type() || a.duration != b.duration || a.elapsed != b.elapsed
+            if (a.type() != b.type()
+                    || a.duration != b.duration
+                    || a.elapsed != b.elapsed
                     || !a.gameplayTags.equals(b.gameplayTags)) {
                 return false;
             }
@@ -485,8 +484,8 @@ public final class MovementModifierGroup {
     private void readList(List<MovementModifier> list, ESStateIn in, int count, boolean named) {
         list.clear();
         for (int i = 0; i < count; i++) {
-            MovementModifierType<?> type = named
-                    ? MovementModifiers.byId(in.utf()) : MovementModifiers.byIndex(in.varInt());
+            MovementModifierType<?> type =
+                    named ? MovementModifiers.byId(in.utf()) : MovementModifiers.byIndex(in.varInt());
             float duration = in.f32();
             float elapsed = in.f32();
             GameplayTagContainer tags = new GameplayTagContainer();

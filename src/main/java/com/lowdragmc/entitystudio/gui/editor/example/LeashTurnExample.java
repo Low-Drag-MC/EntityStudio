@@ -59,13 +59,12 @@ public final class LeashTurnExample {
     /** Degrees per second toward the target, before the leash. */
     public static final String HEADING_RATE = "heading_rate";
 
-    private LeashTurnExample() {
-    }
+    private LeashTurnExample() {}
 
     /** Writes the graph into the open project and hands back the reference to point a mode at. */
     public static String install(String name) {
-        return CharacterExample.writeAsset(MoveGraphResource.INSTANCE, name,
-                MoveGraphResource.INSTANCE.serializeGraphResource(graph().graph()));
+        return CharacterExample.writeAsset(
+                MoveGraphResource.INSTANCE, name, MoveGraphResource.INSTANCE.serializeGraphResource(graph().graph()));
     }
 
     public static MoveGraphDocument graph() {

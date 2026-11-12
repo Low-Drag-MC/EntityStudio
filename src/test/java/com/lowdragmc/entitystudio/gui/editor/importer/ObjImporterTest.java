@@ -1,17 +1,15 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.material.BlendMode;
-import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * An {@code .obj} on disk becoming assets — the whole importer, on real files.
@@ -26,8 +24,7 @@ class ObjImporterTest {
 
     private static final float EPS = 1e-5f;
 
-    private static final ImportSettings PLAIN =
-            new ImportSettings(1f, false, false, false, 0f);
+    private static final ImportSettings PLAIN = new ImportSettings(1f, false, false, false, 0f);
 
     private static Path write(Path dir, String name, String content) throws IOException {
         Path file = dir.resolve(name);
@@ -35,7 +32,8 @@ class ObjImporterTest {
         return file;
     }
 
-    private static final String CUBE_FACE = """
+    private static final String CUBE_FACE =
+            """
             mtllib thing.mtl
             v 0 0 0
             v 2 0 0
@@ -51,7 +49,8 @@ class ObjImporterTest {
             f 1/1 4/4 3/3
             """;
 
-    private static final String MTL = """
+    private static final String MTL =
+            """
             newmtl body
             Kd 1 0.5 0.25
             map_Kd skin.png
@@ -65,18 +64,21 @@ class ObjImporterTest {
     void anObjBecomesOneMeshWithNoSkeletonAtAll(@TempDir Path dir) throws IOException {
         Path obj = write(dir, "prop.obj", CUBE_FACE);
         write(dir, "thing.mtl", MTL);
-        Files.write(dir.resolve("skin.png"), new byte[]{(byte) 0x89, 'P', 'N', 'G'});
+        Files.write(dir.resolve("skin.png"), new byte[] {(byte) 0x89, 'P', 'N', 'G'});
 
         ImportResult result = new ObjImporter().importModel(obj.toFile(), PLAIN);
 
         assertTrue(result.success(), result.issues().toString());
-        assertNull(result.skeleton(), "OBJ has no rig, and inventing one is what the importer used "
-                + "to do by handing every model a skinned renderer");
+        assertNull(
+                result.skeleton(),
+                "OBJ has no rig, and inventing one is what the importer used "
+                        + "to do by handing every model a skinned renderer");
         assertTrue(result.clips().isEmpty());
         assertEquals(1, result.meshes().size());
         Mesh mesh = result.meshes().get(0);
         assertEquals("prop", mesh.name());
-        assertFalse(mesh.isSkinned(),
+        assertFalse(
+                mesh.isSkinned(),
                 "no joint table — which is what PrefabBuilder reads to pick MeshRendererComponent, "
                         + "and what MeshStreams reads to allocate no skin stream at all");
         assertEquals(0, mesh.skinJointCount());
@@ -86,7 +88,7 @@ class ObjImporterTest {
     void eachMaterialIsItsOwnSlot(@TempDir Path dir) throws IOException {
         Path obj = write(dir, "prop.obj", CUBE_FACE);
         write(dir, "thing.mtl", MTL);
-        Files.write(dir.resolve("skin.png"), new byte[]{(byte) 0x89, 'P', 'N', 'G'});
+        Files.write(dir.resolve("skin.png"), new byte[] {(byte) 0x89, 'P', 'N', 'G'});
 
         ImportResult result = new ObjImporter().importModel(obj.toFile(), PLAIN);
         Mesh mesh = result.meshes().get(0);
@@ -95,7 +97,9 @@ class ObjImporterTest {
         assertEquals(2, mesh.materialSlotCount());
         assertEquals(0, mesh.submesh(0).materialSlot());
         assertEquals(1, mesh.submesh(1).materialSlot());
-        assertEquals(java.util.List.of("body", "trim"), result.meshMaterials().get("prop"),
+        assertEquals(
+                java.util.List.of("body", "trim"),
+                result.meshMaterials().get("prop"),
                 "slot order is the order the file first used each material, which is what the "
                         + "renderer's material rows are generated against");
     }
@@ -104,19 +108,25 @@ class ObjImporterTest {
     void theMaterialLibraryFillsInColourTextureAndTransparency(@TempDir Path dir) throws IOException {
         Path obj = write(dir, "prop.obj", CUBE_FACE);
         write(dir, "thing.mtl", MTL);
-        Files.write(dir.resolve("skin.png"), new byte[]{(byte) 0x89, 'P', 'N', 'G'});
+        Files.write(dir.resolve("skin.png"), new byte[] {(byte) 0x89, 'P', 'N', 'G'});
 
         ImportResult result = new ObjImporter().importModel(obj.toFile(), PLAIN);
 
         MaterialData body = result.materials().stream()
-                .filter(m -> m.name().equals("body")).findFirst().orElseThrow();
+                .filter(m -> m.name().equals("body"))
+                .findFirst()
+                .orElseThrow();
         assertEquals("skin", body.baseColor().ref());
-        assertArrayEquals(new float[]{1f, 0.5f, 0.25f, 1f}, body.tint(), EPS);
+        assertArrayEquals(new float[] {1f, 0.5f, 0.25f, 1f}, body.tint(), EPS);
         assertEquals(BlendMode.CUTOUT, body.blend(), "an opaque Kd leaves the shader's own default");
 
         MaterialData trim = result.materials().stream()
-                .filter(m -> m.name().equals("trim")).findFirst().orElseThrow();
-        assertEquals(BlendMode.TRANSLUCENT, trim.blend(),
+                .filter(m -> m.name().equals("trim"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                BlendMode.TRANSLUCENT,
+                trim.blend(),
                 "d 0.5 means half transparent, and OBJ has no way to say 'cut out' — guessing a "
                         + "threshold would turn a soft edge jagged with nothing to show why");
         assertEquals(0.5f, trim.tint()[3], EPS);
@@ -126,7 +136,7 @@ class ObjImporterTest {
     void theTextureComesAcrossBesideTheModel(@TempDir Path dir) throws IOException {
         Path obj = write(dir, "prop.obj", CUBE_FACE);
         write(dir, "thing.mtl", MTL);
-        Files.write(dir.resolve("skin.png"), new byte[]{(byte) 0x89, 'P', 'N', 'G'});
+        Files.write(dir.resolve("skin.png"), new byte[] {(byte) 0x89, 'P', 'N', 'G'});
 
         ImportResult result = new ObjImporter().importModel(obj.toFile(), PLAIN);
 
@@ -142,7 +152,8 @@ class ObjImporterTest {
         ImportResult result = new ObjImporter().importModel(obj.toFile(), PLAIN);
 
         assertTrue(result.success(), "the geometry is still perfectly good");
-        assertTrue(result.issues().stream().anyMatch(i -> i.code().equals("mtl_missing")),
+        assertTrue(
+                result.issues().stream().anyMatch(i -> i.code().equals("mtl_missing")),
                 "a model that silently imports white is a model somebody spends an hour on before "
                         + "finding out the mtl was never copied");
     }
@@ -156,8 +167,11 @@ class ObjImporterTest {
 
         assertTrue(result.issues().stream().anyMatch(i -> i.code().equals("texture_missing")));
         MaterialData body = result.materials().stream()
-                .filter(m -> m.name().equals("body")).findFirst().orElseThrow();
-        assertTrue(body.baseColor().isEmpty(),
+                .filter(m -> m.name().equals("body"))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(
+                body.baseColor().isEmpty(),
                 "and the material is left with no texture rather than one that resolves to nothing");
     }
 
@@ -166,11 +180,14 @@ class ObjImporterTest {
         Path obj = write(dir, "prop.obj", CUBE_FACE);
         write(dir, "thing.mtl", MTL);
 
-        ImportResult result = new ObjImporter().importModel(obj.toFile(),
-                new ImportSettings(0.5f, false, false, false, 0f));
+        ImportResult result =
+                new ObjImporter().importModel(obj.toFile(), new ImportSettings(0.5f, false, false, false, 0f));
 
         float[] positions = result.meshes().get(0).submesh(0).positions();
-        assertEquals(1f, positions[3], EPS,
+        assertEquals(
+                1f,
+                positions[3],
+                EPS,
                 "⚠️ into the VERTICES. A rigged import puts the factor on the root joint's bind "
                         + "scale because there is a joint to hold it; a static mesh has none, and "
                         + "writing it onto a prefab's root transform instead was tried and rejected");
@@ -182,8 +199,8 @@ class ObjImporterTest {
         write(dir, "thing.mtl", MTL);
 
         // the model is four units tall; asked to be two blocks, every Y halves
-        ImportResult result = new ObjImporter().importModel(obj.toFile(),
-                new ImportSettings(10f, false, false, false, 2f));
+        ImportResult result =
+                new ObjImporter().importModel(obj.toFile(), new ImportSettings(10f, false, false, false, 2f));
 
         float[] positions = result.meshes().get(0).submesh(0).positions();
         float highest = 0f;
@@ -195,7 +212,10 @@ class ObjImporterTest {
 
     @Test
     void facingIsBakedTooAndTakesTheNormalsWithIt(@TempDir Path dir) throws IOException {
-        Path obj = write(dir, "prop.obj", """
+        Path obj = write(
+                dir,
+                "prop.obj",
+                """
                 v 1 0 0
                 v 2 0 0
                 v 1 1 0
@@ -203,12 +223,15 @@ class ObjImporterTest {
                 f 1//1 2//1 3//1
                 """);
 
-        ImportResult result = new ObjImporter().importModel(obj.toFile(),
-                new ImportSettings(1f, true, false, false, 0f));
+        ImportResult result =
+                new ObjImporter().importModel(obj.toFile(), new ImportSettings(1f, true, false, false, 0f));
 
         var submesh = result.meshes().get(0).submesh(0);
         assertEquals(-1f, submesh.positions()[0], EPS, "turned about Y");
-        assertEquals(-1f, submesh.normals()[2], EPS,
+        assertEquals(
+                -1f,
+                submesh.normals()[2],
+                EPS,
                 "⚠️ and so is the normal — a rotation that moved the vertices and left the normals "
                         + "alone lights the model from the direction it used to face");
     }
@@ -231,7 +254,9 @@ class ObjImporterTest {
 
         assertEquals("prop", ModelImporter.baseName("prop.obj"));
         assertEquals("hero", ModelImporter.baseName("hero.GLB"));
-        assertEquals("notes.txt", ModelImporter.baseName("notes.txt"),
+        assertEquals(
+                "notes.txt",
+                ModelImporter.baseName("notes.txt"),
                 "⚠️ One place. Three call sites matched the extensions independently, so adding a "
                         + "format meant finding all three — and missing one names a cache folder "
                         + "'prop.obj' while the prefab looks for 'prop'");

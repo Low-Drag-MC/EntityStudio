@@ -1,18 +1,17 @@
 package com.lowdragmc.entitystudio.client.debug.builtin;
 
-import com.lowdragmc.entitystudio.client.debug.DebugLine;
-import com.lowdragmc.entitystudio.core.debug.ColliderDebugSnapshot;
-import com.lowdragmc.entitystudio.core.debug.ColliderDebugSnapshot.Other;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static com.lowdragmc.entitystudio.client.debug.builtin.DebugLinesForTests.count;
 import static com.lowdragmc.entitystudio.client.debug.builtin.DebugLinesForTests.line;
 import static com.lowdragmc.entitystudio.client.debug.builtin.DebugLinesForTests.text;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.client.debug.DebugLine;
+import com.lowdragmc.entitystudio.core.debug.ColliderDebugSnapshot;
+import com.lowdragmc.entitystudio.core.debug.ColliderDebugSnapshot.Other;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>What the collider debugger says</b> — the window's lines and {@code F3 + E}'s one, from readings built by
@@ -25,8 +24,22 @@ class ColliderDebuggerTest {
 
     /** A hurt box on its profile, on, in the world, reporting overlaps, holding {@code overlaps}. */
     private static ColliderDebugSnapshot hurtBox(String outOfWorld, List<Other> overlaps) {
-        return new ColliderDebugSnapshot("es:hurt_box", "es:hurt", "hand_r", "sphere, radius 0.50", true, 0, false,
-                outOfWorld, true, outOfWorld.isEmpty(), overlaps.size(), overlaps, 0, List.of(), 3);
+        return new ColliderDebugSnapshot(
+                "es:hurt_box",
+                "es:hurt",
+                "hand_r",
+                "sphere, radius 0.50",
+                true,
+                0,
+                false,
+                outOfWorld,
+                true,
+                outOfWorld.isEmpty(),
+                overlaps.size(),
+                overlaps,
+                0,
+                List.of(),
+                3);
     }
 
     /**
@@ -34,15 +47,43 @@ class ColliderDebuggerTest {
      * this client's copy as {@code F3 + E} reads it.
      */
     private static ColliderDebugSnapshot hurtBoxBrief(String outOfWorld, int overlapCount) {
-        return new ColliderDebugSnapshot("es:hurt_box", "es:hurt", "hand_r", "", true, 0, false, outOfWorld, true,
-                outOfWorld.isEmpty(), overlapCount, List.of(), 0, List.of(), -1);
+        return new ColliderDebugSnapshot(
+                "es:hurt_box",
+                "es:hurt",
+                "hand_r",
+                "",
+                true,
+                0,
+                false,
+                outOfWorld,
+                true,
+                outOfWorld.isEmpty(),
+                overlapCount,
+                List.of(),
+                0,
+                List.of(),
+                -1);
     }
 
     /** A blade on the attack-volume profile: switch off, {@code leases} windows borrowing it. */
     private static ColliderDebugSnapshot blade(int leases, boolean overridden) {
         boolean on = leases > 0 && !overridden;
-        return new ColliderDebugSnapshot("es:attack_volume", "es:attack", "", "capsule, radius 0.10, half height 0.60",
-                false, leases, overridden, on ? "" : "switched off", true, on, 0, List.of(), 0, List.of(), -1);
+        return new ColliderDebugSnapshot(
+                "es:attack_volume",
+                "es:attack",
+                "",
+                "capsule, radius 0.10, half height 0.60",
+                false,
+                leases,
+                overridden,
+                on ? "" : "switched off",
+                true,
+                on,
+                0,
+                List.of(),
+                0,
+                List.of(),
+                -1);
     }
 
     private static List<Other> pigs(int count) {
@@ -58,10 +99,13 @@ class ColliderDebuggerTest {
     @Test
     void aColliderSaysItsProfileThatItIsOnAndWhatItOverlaps() {
         List<DebugLine> lines = new ArrayList<>();
-        ColliderDebugger.lines(hurtBox("", List.of(new Other(12, "Zombie", ""), new Other(40, "rex", "blade"))),
-                null, lines);
+        ColliderDebugger.lines(
+                hurtBox("", List.of(new Other(12, "Zombie", ""), new Other(40, "rex", "blade"))), null, lines);
         String text = text(lines);
-        assertEquals("Profile  es:hurt_box  type es:hurt  bone hand_r", lines.getFirst().text(), text);
+        assertEquals(
+                "Profile  es:hurt_box  type es:hurt  bone hand_r",
+                lines.getFirst().text(),
+                text);
         assertEquals(DebugLine.HEADING, lines.getFirst().colour());
         assertEquals("  sphere, radius 0.50", lines.get(1).text(), "its size, under its profile:\n" + text);
         assertTrue(text.contains("  collision on\n"), text);
@@ -82,8 +126,8 @@ class ColliderDebuggerTest {
 
         List<DebugLine> brief = new ArrayList<>();
         ColliderDebugger.brief(blade(1, false), null, brief);
-        assertEquals(List.of(new DebugLine("  es:attack_volume · borrowed ×1 · 0 overlaps", DebugLine.MODIFIED)),
-                brief);
+        assertEquals(
+                List.of(new DebugLine("  es:attack_volume · borrowed ×1 · 0 overlaps", DebugLine.MODIFIED)), brief);
     }
 
     /** ⚠️ Off although borrowed — a write during the window wins over it — is said, not left to be guessed. */
@@ -99,7 +143,9 @@ class ColliderDebuggerTest {
 
         List<DebugLine> brief = new ArrayList<>();
         ColliderDebugger.brief(blade(2, true), null, brief);
-        assertEquals("  es:attack_volume · off (borrowed ×2, overruled)", brief.getFirst().text());
+        assertEquals(
+                "  es:attack_volume · off (borrowed ×2, overruled)",
+                brief.getFirst().text());
     }
 
     /** On and out of the world is the bad one, with its reason; off and out is just off. */
@@ -141,12 +187,16 @@ class ColliderDebuggerTest {
         assertEquals("  out of world: " + NO_POSE, servers.text(), "the server's, as it is said alone");
         assertEquals(DebugLine.BAD, servers.colour(), "in the colour it has alone");
         DebugLine clients = lines.get(lines.indexOf(servers) + 1);
-        assertEquals(new DebugLine("    ≠ this client: in world", DebugLine.MODIFIED), clients,
+        assertEquals(
+                new DebugLine("    ≠ this client: in world", DebugLine.MODIFIED),
+                clients,
                 "this client's right under it, a step in:\n" + text);
 
         // a fact of several lines: this client's all a step in
-        assertTrue(text.contains("  overlap events on, noticing nothing: it is out of the world\n"
-                + "    ≠ this client: overlapping 1\n      Zombie #12\n"), text);
+        assertTrue(
+                text.contains("  overlap events on, noticing nothing: it is out of the world\n"
+                        + "    ≠ this client: overlapping 1\n      Zombie #12\n"),
+                text);
         assertEquals(DebugLine.MODIFIED, line(lines, "      Zombie #12").colour());
         // and what both say is said once, unmarked
         assertEquals(1, count(lines, "collision on"), text);
@@ -156,8 +206,12 @@ class ColliderDebuggerTest {
         List<DebugLine> brief = new ArrayList<>();
         ColliderDebugger.brief(server, hurtBoxBrief("", 1), brief);
         assertEquals(1, brief.size(), "one line, whatever differs");
-        assertEquals(new DebugLine("  es:hurt_box · on, out of world: " + NO_POSE + "  ≠ this client: on · 1 overlap",
-                DebugLine.BAD), brief.getFirst(), "bad stays bad when the copies disagree as well");
+        assertEquals(
+                new DebugLine(
+                        "  es:hurt_box · on, out of world: " + NO_POSE + "  ≠ this client: on · 1 overlap",
+                        DebugLine.BAD),
+                brief.getFirst(),
+                "bad stays bad when the copies disagree as well");
     }
 
     /** A disagreement on a line that is otherwise fine is worth the colour every disagreement has. */
@@ -165,8 +219,10 @@ class ColliderDebuggerTest {
     void onTheOverlayADisagreementIsMarked() {
         List<DebugLine> brief = new ArrayList<>();
         ColliderDebugger.brief(hurtBox("", List.of()), hurtBoxBrief("", 1), brief);
-        assertEquals(List.of(new DebugLine("  es:hurt_box · on · 0 overlaps  ≠ this client: on · 1 overlap",
-                DebugLine.MODIFIED)), brief);
+        assertEquals(
+                List.of(new DebugLine(
+                        "  es:hurt_box · on · 0 overlaps  ≠ this client: on · 1 overlap", DebugLine.MODIFIED)),
+                brief);
     }
 
     /**
@@ -185,8 +241,22 @@ class ColliderDebuggerTest {
     @Test
     void aFactOnlyOneCopyHasIsSetAgainstNothing() {
         ColliderDebugSnapshot server = hurtBox("", List.of());
-        ColliderDebugSnapshot client = new ColliderDebugSnapshot("es:hurt_box", "es:hurt", "hand_r",
-                "sphere, radius 0.50", true, 0, false, "", true, true, 0, List.of(), 1, pigs(1), 3);
+        ColliderDebugSnapshot client = new ColliderDebugSnapshot(
+                "es:hurt_box",
+                "es:hurt",
+                "hand_r",
+                "sphere, radius 0.50",
+                true,
+                0,
+                false,
+                "",
+                true,
+                true,
+                0,
+                List.of(),
+                1,
+                pigs(1),
+                3);
         List<DebugLine> lines = new ArrayList<>();
         ColliderDebugger.lines(server, client, lines);
         assertTrue(text(lines).contains("  ignoring nothing\n    ≠ this client: ignoring Pig #100\n"), text(lines));
@@ -244,8 +314,22 @@ class ColliderDebuggerTest {
     @Test
     void longListsAreCappedAndCounted() {
         List<Other> crowd = pigs(20);
-        ColliderDebugSnapshot snapshot = new ColliderDebugSnapshot("es:trigger", "es:trigger", "",
-                "sphere, radius 1.50", true, 0, false, "", true, true, crowd.size(), crowd, crowd.size(), crowd, -1);
+        ColliderDebugSnapshot snapshot = new ColliderDebugSnapshot(
+                "es:trigger",
+                "es:trigger",
+                "",
+                "sphere, radius 1.50",
+                true,
+                0,
+                false,
+                "",
+                true,
+                true,
+                crowd.size(),
+                crowd,
+                crowd.size(),
+                crowd,
+                -1);
         assertEquals(ColliderDebugSnapshot.LISTED, snapshot.overlaps().size(), "the reading keeps sixteen");
         assertEquals(ColliderDebugSnapshot.LISTED, snapshot.ignored().size());
         assertEquals(20, snapshot.overlapCount(), "and the whole count");

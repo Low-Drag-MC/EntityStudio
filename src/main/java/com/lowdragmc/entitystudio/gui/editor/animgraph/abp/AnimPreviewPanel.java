@@ -1,12 +1,13 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
 import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
+import com.lowdragmc.entitystudio.client.notify.PreviewPhotonFx;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.clip.RootMotionPreview;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRig;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewCamera;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewGrid;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu;
@@ -22,10 +23,13 @@ import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.entitystudio.client.notify.PreviewPhotonFx;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.nbt.CompoundTag;
@@ -33,11 +37,6 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.List;
-import java.util.function.BiConsumer;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * The blueprint's own preview viewport — Unreal Persona's Preview Scene, one per open document.
@@ -81,14 +80,17 @@ public class AnimPreviewPanel extends UIElement {
     private static final String NEVER_BUILT = "\0";
 
     private final AnimationBlueprint blueprint;
+
     @Nullable
     private final SceneEditor sceneEditor;
+
     @Nullable
     private final PrefabSceneAdapter adapter;
 
     /** This viewport's private object tree; null until a preview subject resolves. */
     @Nullable
     private PrefabInstance previewTree;
+
     @Nullable
     private AnimationBlueprintComponent driver;
     /** The preview's particle scene, for effect notifies; null on a headless server. */
@@ -102,21 +104,25 @@ public class AnimPreviewPanel extends UIElement {
     private int lastObjectCount = -1;
 
     private RootMotionPreview.Process rootMotionProcess = RootMotionPreview.Process.LOOP_AND_RESET;
+
     @Nullable
     private RootMotionPreview.Process appliedProcess;
     /** The object the driver moves with root motion, and where it was put down. */
     @Nullable
     private ESObject host;
+
     private final Vector3f hostHomePosition = new Vector3f();
     private final Quaternionf hostHomeRotation = new Quaternionf();
     /** What the owner says the animation's phase is, if it has one; a drop is a loop. */
     @Nullable
     private Supplier<Float> loopPhase;
+
     private float lastPhase = -1f;
     private float playRate = 1f;
 
     @Nullable
     private Consumer<AnimationBlueprintComponent> onDriverBuilt;
+
     @Nullable
     private BiConsumer<PoseStack, MultiBufferSource> overlay;
 
@@ -141,8 +147,8 @@ public class AnimPreviewPanel extends UIElement {
     public AnimPreviewPanel(AnimationBlueprint blueprint, boolean withTransport, String viewOptionsId) {
         this.blueprint = blueprint;
         addClass("es-abp-preview");
-        Style.defaultPipeline(getLayout(), l -> l.widthPercent(100).heightPercent(100)
-                .flexDirection(FlexDirection.COLUMN));
+        Style.defaultPipeline(
+                getLayout(), l -> l.widthPercent(100).heightPercent(100).flexDirection(FlexDirection.COLUMN));
 
         // headless guard (GameTest server constructs views without a client)
         if (Minecraft.getInstance() == null) {
@@ -177,8 +183,12 @@ public class AnimPreviewPanel extends UIElement {
         // and the skeleton editor — the one built without a transport — is a viewport an author opens
         // precisely to look at a body. The clip and montage editors carry the same entry.
         // and Persona's Floor: the ground the grid draws and a Foot Placement stands on
-        sceneEditor.topBar.addChild(PreviewOptionsMenu.button(viewOptionsId, "es.preview.options",
-                List.of(com.lowdragmc.entitystudio.gui.editor.view.PreviewFloor.option(), PreviewStatsOverlay.option())));
+        sceneEditor.topBar.addChild(PreviewOptionsMenu.button(
+                viewOptionsId,
+                "es.preview.options",
+                List.of(
+                        com.lowdragmc.entitystudio.gui.editor.view.PreviewFloor.option(),
+                        PreviewStatsOverlay.option())));
         ViewAxes.attachTo(sceneEditor.scene);
         // ⚠️ The same menu the prefab viewport has, because this is the viewport a physics chain is
         // actually tuned in: a gizmo an author cannot switch on where they are looking is one they
@@ -188,7 +198,8 @@ public class AnimPreviewPanel extends UIElement {
             sceneEditor.topBar.addChild(gizmos);
         }
         adapter = new PrefabSceneAdapter(sceneEditor);
-        PreviewStatsOverlay.attachTo(sceneEditor,
+        PreviewStatsOverlay.attachTo(
+                sceneEditor,
                 PreviewStatsOverlay.of(adapter, this::previewRoot, this::previewedSkeleton, this::previewPhotonFx),
                 PreviewStatsOverlay::isShown);
         // no Hierarchy here, so nothing is ever the selected object — draw the gizmos that are
@@ -215,8 +226,8 @@ public class AnimPreviewPanel extends UIElement {
                 .setValue(rootMotionProcess, false)
                 .setOnValueChanged(this::setRootMotionProcess)
                 .setCandidateUIProvider(candidate -> new Label()
-                        .textStyle(style -> style
-                                .textAlignHorizontal(com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal.LEFT)
+                        .textStyle(style -> style.textAlignHorizontal(
+                                        com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal.LEFT)
                                 .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER))
                         .setText(candidate == null ? "---" : candidate.translationKey()))
                 .setId("es_abp_root_motion_process")
@@ -351,7 +362,9 @@ public class AnimPreviewPanel extends UIElement {
 
     /** Loop and Reset: the owner's phase dropped — the cycle came round — so the body goes home. */
     private void watchLoop(AnimationBlueprintComponent current) {
-        if (loopPhase == null || rootMotionProcess != RootMotionPreview.Process.LOOP_AND_RESET || !current.isPlaying()) {
+        if (loopPhase == null
+                || rootMotionProcess != RootMotionPreview.Process.LOOP_AND_RESET
+                || !current.isPlaying()) {
             lastPhase = -1f;
             return;
         }
@@ -403,9 +416,11 @@ public class AnimPreviewPanel extends UIElement {
         // ITS PLACE, and its rig with it — re-bound by name when the Target Skeleton is another rig.
         AnimationBlueprintComponent component = PreviewRig.takeOver(built, new AnimationBlueprintComponent());
         if (component.physicsAssetRef().isEmpty() && subject.kind() == PreviewSubject.Kind.SOURCE_MODEL) {
-            // UE's preview mesh brings its physics asset, so a Rigid Body node simulates the moment it is placed; a model
+            // UE's preview mesh brings its physics asset, so a Rigid Body node simulates the moment it is placed; a
+            // model
             // has no field for one here, so it is the asset made to preview this model (its editor's record), if any
-            component.setPhysicsAssetRef(com.lowdragmc.entitystudio.runtime.prefab.AssetRef.of(physicsAssetOf(subject)));
+            component.setPhysicsAssetRef(
+                    com.lowdragmc.entitystudio.runtime.prefab.AssetRef.of(physicsAssetOf(subject)));
         }
         component.putNotifyService(PreviewPhotonFx.class, effects);
         if (effects != null) {
@@ -415,7 +430,8 @@ public class AnimPreviewPanel extends UIElement {
         hostHomePosition.set(host.transform().localPosition());
         hostHomeRotation.set(host.transform().localRotation());
         appliedProcess = rootMotionProcess;
-        component.setPreviewInPlace(appliedProcess == RootMotionPreview.Process.IGNORE);   // before the first compile: the mode is baked in
+        component.setPreviewInPlace(
+                appliedProcess == RootMotionPreview.Process.IGNORE); // before the first compile: the mode is baked in
         component.setLiveIr(this::translateLive);
         // the Event Graph is not in the IR — without this the preview would follow pose-graph
         // edits instantly and Event Graph edits never
@@ -487,8 +503,10 @@ public class AnimPreviewPanel extends UIElement {
     @Nullable
     private CompoundTag serializeLiveEventGraph() {
         try {
-            return blueprint.eventGraph().graphModel.serializeNBT(
-                    com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
+            return blueprint
+                    .eventGraph()
+                    .graphModel
+                    .serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
         } catch (Exception e) {
             return null;
         }

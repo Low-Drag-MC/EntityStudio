@@ -54,7 +54,7 @@ public final class GravityOverrides {
      */
     public boolean setGravity(boolean override, Vector3fc accel) {
         if (!accel.isFinite()) {
-            return false;   // off a packet, possibly: a NaN here is a NaN in every position after it
+            return false; // off a packet, possibly: a NaN here is a NaN in every position after it
         }
         if (!override) {
             boolean changed = hasGravity;
@@ -133,8 +133,10 @@ public final class GravityOverrides {
     }
 
     public boolean matches(GravityOverrides other) {
-        return hasGravity == other.hasGravity && gravity.equals(other.gravity)
-                && hasUp == other.hasUp && up.equals(other.up);
+        return hasGravity == other.hasGravity
+                && gravity.equals(other.gravity)
+                && hasUp == other.hasUp
+                && up.equals(other.up);
     }
 
     public void reset() {

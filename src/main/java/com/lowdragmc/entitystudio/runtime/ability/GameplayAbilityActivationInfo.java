@@ -14,5 +14,4 @@ import com.lowdragmc.entitystudio.core.script.ScriptStruct;
  */
 @ScriptStruct
 @ScriptClass(category = "es_ability_graph")
-public record GameplayAbilityActivationInfo(@ScriptProperty AbilityActivation.ActivationMode activationMode) {
-}
+public record GameplayAbilityActivationInfo(@ScriptProperty AbilityActivation.ActivationMode activationMode) {}

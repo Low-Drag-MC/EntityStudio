@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.BaseRef;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
@@ -21,6 +24,7 @@ import com.lowdragmc.entitystudio.runtime.movement.ReplayBackend;
 import com.lowdragmc.entitystudio.runtime.movement.ServerPrediction;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.test.gametest.TestPlatforms.Platform;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -28,11 +32,6 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>How a body on a base is carried</b> (doc 58-2): the base settled at the end of the tick along the body's down,
@@ -43,8 +42,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class BaseCarryGameTest {
 
-    private BaseCarryGameTest() {
-    }
+    private BaseCarryGameTest() {}
 
     private static final TestPlatforms PLATFORMS = TestPlatforms.KIND;
 
@@ -72,7 +70,11 @@ public final class BaseCarryGameTest {
             lift.setPos(lift.getX(), lift.getY() - 0.25, lift.getZ());
             ESGameTestHelpers.tick(rider);
             assertEq(helper, "standing on its top, tick " + i, lift.getBoundingBox().maxY, rider.getY(), 1e-3);
-            assertEq(helper, "and still on it, tick " + i, (long) lift.getId(), mover.state().movementBaseKey());
+            assertEq(
+                    helper,
+                    "and still on it, tick " + i,
+                    (long) lift.getId(),
+                    mover.state().movementBaseKey());
         }
         helper.succeed();
     }
@@ -140,7 +142,10 @@ public final class BaseCarryGameTest {
             EntityStudio.LOGGER.info("[es] jumped off a deck the kind says goes {} b/s: {}", deck, kept);
             assertTrue(helper, "in the air", !mover.isGrounded());
             // less a tick of the air's braking, 0.4 b/s here, and not a fraction of it
-            assertTrue(helper, "with the deck's speed: " + kept + " of " + deck, kept > deck - 0.45f && kept <= deck + 1e-3f);
+            assertTrue(
+                    helper,
+                    "with the deck's speed: " + kept + " of " + deck,
+                    kept > deck - 0.45f && kept <= deck + 1e-3f);
         } finally {
             PLATFORMS.forget(body);
         }
@@ -172,15 +177,17 @@ public final class BaseCarryGameTest {
             ESGameTestHelpers.tick(rider);
             sail(boat, helper);
         }
-        sail(boat, helper);   // a tick the body runs no frame in
+        sail(boat, helper); // a tick the body runs no frame in
         assertTrue(helper, "it can jump", mover.jump());
         ESGameTestHelpers.tick(rider);
         float boatSpeed = 0.2f * helper.getLevel().tickRateManager().tickrate();
         float kept = mover.state().velocity.x;
         EntityStudio.LOGGER.info("[es] jumped off a boat going {} b/s after a skipped frame: {}", boatSpeed, kept);
-        assertTrue(helper, "the boat's speed, once: " + kept + " of " + boatSpeed,
+        assertTrue(
+                helper,
+                "the boat's speed, once: " + kept + " of " + boatSpeed,
                 kept > boatSpeed - 0.45f && kept <= boatSpeed + 1e-3f);
-        ESGameTestHelpers.tick(rider);   // the second frame of the tick
+        ESGameTestHelpers.tick(rider); // the second frame of the tick
         assertTrue(helper, "still in the air", !mover.isGrounded());
         helper.succeed();
     }
@@ -215,7 +222,9 @@ public final class BaseCarryGameTest {
         float boatSpeed = 0.2f * helper.getLevel().tickRateManager().tickrate();
         float kept = mover.state().velocity.x;
         EntityStudio.LOGGER.info("[es] jumped off a boat moved outside its tick, going {} b/s: {}", boatSpeed, kept);
-        assertTrue(helper, "the boat's speed: " + kept + " of " + boatSpeed,
+        assertTrue(
+                helper,
+                "the boat's speed: " + kept + " of " + boatSpeed,
                 kept > boatSpeed - 0.45f && kept <= boatSpeed + 1e-3f);
         helper.succeed();
     }
@@ -233,12 +242,17 @@ public final class BaseCarryGameTest {
         try {
             PLATFORMS.standOn(body, body.getX() - 20.0, body.getY(), body.getZ(), 0.0);
             ESGameTestHelpers.tick(body);
-            assertTrue(helper, "on the deck, twenty blocks from its middle", mover.state().isCarriedByBase());
+            assertTrue(
+                    helper,
+                    "on the deck, twenty blocks from its middle",
+                    mover.state().isCarriedByBase());
             assertTrue(helper, "it can jump", mover.jump());
             ESGameTestHelpers.tick(body);
             ESGameTestHelpers.tick(body);
             assertTrue(helper, "in the air", !mover.isGrounded());
-            assertTrue(helper, "and still measured against the deck it left",
+            assertTrue(
+                    helper,
+                    "and still measured against the deck it left",
                     mover.state().hasMovementBase() && !mover.state().isCarriedByBase());
         } finally {
             PLATFORMS.forget(body);
@@ -261,12 +275,14 @@ public final class BaseCarryGameTest {
             ESGameTestHelpers.tick(body);
             BasedRiders.carryRiders(helper.getLevel());
             double x = body.getX();
-            platform.generation++;   // made again: the handle held is no longer it
+            platform.generation++; // made again: the handle held is no longer it
             platform.x += 0.3;
             ESGameTestHelpers.tick(body);
             assertEq(helper, "carried by it all the same", x + 0.3, body.getX(), 1e-6);
-            assertTrue(helper, "and still on it", mover.state().isCarriedByBase()
-                    && mover.state().movementBaseKey() == platform.key);
+            assertTrue(
+                    helper,
+                    "and still on it",
+                    mover.state().isCarriedByBase() && mover.state().movementBaseKey() == platform.key);
             platform.generation++;
             platform.x += 0.2;
             BasedRiders.carryRiders(helper.getLevel());
@@ -305,7 +321,7 @@ public final class BaseCarryGameTest {
 
         double toX = boat.getX() + 2.0;
         double toZ = boat.getZ() + 1.5;
-        rider.setPos(toX, helper.absolutePos(new BlockPos(0, 2, 0)).getY(), toZ);   // on the floor, beside the boat
+        rider.setPos(toX, helper.absolutePos(new BlockPos(0, 2, 0)).getY(), toZ); // on the floor, beside the boat
         boat.setYRot(boat.getYRot() + 10f);
         BasedRiders.carryRiders(helper.getLevel());
         assertEq(helper, "not swung: x", toX, rider.getX(), 1e-9);
@@ -350,9 +366,16 @@ public final class BaseCarryGameTest {
         // this side's boat, since: clear of where the body stood, so nothing is under it there
         boat.setPos(boat.getX() + 1.5, boat.getY(), boat.getZ());
 
-        assertTrue(helper, "the correction applies", backend.correctAfter(mover, rider, backend.latestTick(), authoritative));
+        assertTrue(
+                helper,
+                "the correction applies",
+                backend.correctAfter(mover, rider, backend.latestTick(), authoritative));
         ESGameTestHelpers.tick(rider);
-        assertEq(helper, "carried to the boat, not fallen off it", (long) boat.getId(), mover.state().movementBaseKey());
+        assertEq(
+                helper,
+                "carried to the boat, not fallen off it",
+                (long) boat.getId(),
+                mover.state().movementBaseKey());
         assertEq(helper, "where it stood on it", boat.getX() + onDeck, rider.getX(), 1e-6);
         assertEq(helper, "standing on it", boat.getBoundingBox().maxY, rider.getY(), 1e-3);
         helper.succeed();
@@ -389,13 +412,13 @@ public final class BaseCarryGameTest {
             ESGameTestHelpers.tick(body);
             assertEq(helper, "on the deck", platform.key, mover.state().movementBaseKey());
 
-            input.externalIntent().look(0f, 0f).move(1f, 0f);   // forward, along +Z while the deck faces 0
+            input.externalIntent().look(0f, 0f).move(1f, 0f); // forward, along +Z while the deck faces 0
             ESGameTestHelpers.tick(body);
             int mark = backend.latestTick();
             float alongZ = mover.state().velocity.z;
             assertTrue(helper, "it pushed along +Z: " + mover.state().velocity, alongZ > 0.1f);
 
-            MovementUtils.yawRotation(90f, platform.rotation);   // the deck turns a quarter
+            MovementUtils.yawRotation(90f, platform.rotation); // the deck turns a quarter
             assertTrue(helper, "replayed", backend.replayFrom(mover, body, mark));
             // Minecraft's yaw: +Z turned by 90° points along −X
             assertEq(helper, "the deck's forward now: x", -alongZ, mover.state().velocity.x, 1e-3f);
@@ -433,7 +456,10 @@ public final class BaseCarryGameTest {
             ESStateBytes wire = new ESStateBytes(128);
             schema.write(authoritative.state(), schema.allMask(), wire);
             schema.read(authoritative.state(), schema.allMask(), ESStateBytes.reading(wire.toByteArray()));
-            assertTrue(helper, "a decoded state holds no base", authoritative.state().liveMovementBase() == null);
+            assertTrue(
+                    helper,
+                    "a decoded state holds no base",
+                    authoritative.state().liveMovementBase() == null);
 
             for (int i = 0; i < 3; i++) {
                 platform.x += 0.1;
@@ -484,26 +510,64 @@ public final class BaseCarryGameTest {
 
             // five blocks off in the world, exactly right on the deck
             MoveState state = deckMover.state();
-            deckMover.prediction().receive(batch(onDeck, 7, 5.0, new MoveBatch.BaseClaim(state.movementBaseKind(),
-                    deck.key, BaseRef.NO_PART, state.relativeX(), state.relativeY(), state.relativeZ())));
+            deckMover
+                    .prediction()
+                    .receive(batch(
+                            onDeck,
+                            7,
+                            5.0,
+                            new MoveBatch.BaseClaim(
+                                    state.movementBaseKind(),
+                                    deck.key,
+                                    BaseRef.NO_PART,
+                                    state.relativeX(),
+                                    state.relativeY(),
+                                    state.relativeZ())));
             ESGameTestHelpers.tick(onDeck);
-            assertTrue(helper, "right on the deck is right",
+            assertTrue(
+                    helper,
+                    "right on the deck is right",
                     deckMover.prediction().correctionFor(deckMover, onDeck) == null);
 
             // and a block off on the deck, right in the world
-            deckMover.prediction().receive(batch(onDeck, 8, 0, new MoveBatch.BaseClaim(state.movementBaseKind(),
-                    deck.key, BaseRef.NO_PART, state.relativeX() + 1.0, state.relativeY(), state.relativeZ())));
+            deckMover
+                    .prediction()
+                    .receive(batch(
+                            onDeck,
+                            8,
+                            0,
+                            new MoveBatch.BaseClaim(
+                                    state.movementBaseKind(),
+                                    deck.key,
+                                    BaseRef.NO_PART,
+                                    state.relativeX() + 1.0,
+                                    state.relativeY(),
+                                    state.relativeZ())));
             ESGameTestHelpers.tick(onDeck);
-            assertTrue(helper, "a block off on the deck is corrected",
+            assertTrue(
+                    helper,
+                    "a block off on the deck is corrected",
                     deckMover.prediction().correctionFor(deckMover, onDeck) != null);
 
             // on another base than the server's: compared in the world, where it is five blocks off
             MoveState otherState = otherMover.state();
-            otherMover.prediction().receive(batch(elsewhere, 7, 5.0, new MoveBatch.BaseClaim(
-                    otherState.movementBaseKind(), other.key + 1000, BaseRef.NO_PART, otherState.relativeX(),
-                    otherState.relativeY(), otherState.relativeZ())));
+            otherMover
+                    .prediction()
+                    .receive(batch(
+                            elsewhere,
+                            7,
+                            5.0,
+                            new MoveBatch.BaseClaim(
+                                    otherState.movementBaseKind(),
+                                    other.key + 1000,
+                                    BaseRef.NO_PART,
+                                    otherState.relativeX(),
+                                    otherState.relativeY(),
+                                    otherState.relativeZ())));
             ESGameTestHelpers.tick(elsewhere);
-            assertTrue(helper, "a claim on another base is compared in the world",
+            assertTrue(
+                    helper,
+                    "a claim on another base is compared in the world",
                     otherMover.prediction().correctionFor(otherMover, elsewhere) != null);
         } finally {
             PLATFORMS.forget(onDeck);
@@ -530,32 +594,60 @@ public final class BaseCarryGameTest {
             assertTrue(helper, "it can jump", mover.jump());
             ESGameTestHelpers.tick(body);
             assertTrue(helper, "in the air", !mover.isGrounded());
-            assertTrue(helper, "measured against the deck it left, not carried by it",
+            assertTrue(
+                    helper,
+                    "measured against the deck it left, not carried by it",
                     mover.state().hasMovementBase() && !mover.state().isCarriedByBase());
             MoveBatch.BaseClaim claim = mover.baseClaim();
             assertEq(helper, "claiming on the deck it left", platform.key, claim.key());
 
-            ServerPrediction.Claim fiveOff = new ServerPrediction.Claim(body.getX() + 5.0, body.getY(), body.getZ(), 0f,
-                    "", MoveBatch.NO_TRACK, 0, claim);
-            assertEq(helper, "five off in the world, right on the deck", 0.0, fiveOff.distanceSquared(mover, body), 1e-9);
+            ServerPrediction.Claim fiveOff = new ServerPrediction.Claim(
+                    body.getX() + 5.0, body.getY(), body.getZ(), 0f, "", MoveBatch.NO_TRACK, 0, claim);
+            assertEq(
+                    helper,
+                    "five off in the world, right on the deck",
+                    0.0,
+                    fiveOff.distanceSquared(mover, body),
+                    1e-9);
 
             double x = body.getX();
-            platform.x += 0.3;   // the deck goes on under a body in the air
+            platform.x += 0.3; // the deck goes on under a body in the air
             ESGameTestHelpers.tick(body);
             assertEq(helper, "which is not carried", x, body.getX(), 1e-9);
-            assertEq(helper, "and so is elsewhere on the deck", claim.x() - 0.3, mover.state().relativeX(), 1e-9);
+            assertEq(
+                    helper,
+                    "and so is elsewhere on the deck",
+                    claim.x() - 0.3,
+                    mover.state().relativeX(),
+                    1e-9);
 
-            ServerPrediction.Claim elsewhere = new ServerPrediction.Claim(body.getX() + 5.0, body.getY(), body.getZ(),
-                    0f, "", MoveBatch.NO_TRACK, 0, new MoveBatch.BaseClaim(claim.kind(), claim.key() + 1000,
-                    BaseRef.NO_PART, claim.x(), claim.y(), claim.z()));
-            assertEq(helper, "on a base it did not leave: in the world", 25.0, elsewhere.distanceSquared(mover, body), 1e-6);
+            ServerPrediction.Claim elsewhere = new ServerPrediction.Claim(
+                    body.getX() + 5.0,
+                    body.getY(),
+                    body.getZ(),
+                    0f,
+                    "",
+                    MoveBatch.NO_TRACK,
+                    0,
+                    new MoveBatch.BaseClaim(
+                            claim.kind(), claim.key() + 1000, BaseRef.NO_PART, claim.x(), claim.y(), claim.z()));
+            assertEq(
+                    helper,
+                    "on a base it did not leave: in the world",
+                    25.0,
+                    elsewhere.distanceSquared(mover, body),
+                    1e-6);
 
             for (int i = 0; i < 40 && !mover.isGrounded(); i++) {
                 ESGameTestHelpers.tick(body);
             }
             assertTrue(helper, "down again", mover.isGrounded());
             assertTrue(helper, "carried by the deck again", mover.state().isCarriedByBase());
-            assertEq(helper, "and claiming on it", platform.key, mover.baseClaim().key());
+            assertEq(
+                    helper,
+                    "and claiming on it",
+                    platform.key,
+                    mover.baseClaim().key());
         } finally {
             PLATFORMS.forget(body);
         }
@@ -576,11 +668,17 @@ public final class BaseCarryGameTest {
             ESGameTestHelpers.tick(body);
             assertTrue(helper, "it can jump", mover.jump());
             ESGameTestHelpers.tick(body);
-            assertTrue(helper, "in the air off the deck", mover.state().hasMovementBase() && !mover.state().isCarriedByBase());
+            assertTrue(
+                    helper,
+                    "in the air off the deck",
+                    mover.state().hasMovementBase() && !mover.state().isCarriedByBase());
 
-            platform.x += 20.0;   // the deck sails away under it
+            platform.x += 20.0; // the deck sails away under it
             ESGameTestHelpers.tick(body);
-            assertTrue(helper, "too far from it to be measured against it", !mover.state().hasMovementBase());
+            assertTrue(
+                    helper,
+                    "too far from it to be measured against it",
+                    !mover.state().hasMovementBase());
             assertTrue(helper, "and claimed in the world", mover.baseClaim().isNone());
         } finally {
             PLATFORMS.forget(body);
@@ -605,7 +703,10 @@ public final class BaseCarryGameTest {
             ESGameTestHelpers.tick(body);
             assertTrue(helper, "it can jump", mover.jump());
             ESGameTestHelpers.tick(body);
-            assertTrue(helper, "in the air off the deck", mover.state().hasMovementBase() && !mover.state().isCarriedByBase());
+            assertTrue(
+                    helper,
+                    "in the air off the deck",
+                    mover.state().hasMovementBase() && !mover.state().isCarriedByBase());
             double x = body.getX();
 
             // the server's state of the same frame, measured against its deck — which it has half a block further on
@@ -622,7 +723,10 @@ public final class BaseCarryGameTest {
             schema.write(authoritative.state(), schema.allMask(), wire);
             schema.read(authoritative.state(), schema.allMask(), ESStateBytes.reading(wire.toByteArray()));
 
-            assertTrue(helper, "the correction applies", backend.correctAfter(mover, body, backend.latestTick(), authoritative));
+            assertTrue(
+                    helper,
+                    "the correction applies",
+                    backend.correctAfter(mover, body, backend.latestTick(), authoritative));
             assertEq(helper, "off this end's deck, where it was", x, body.getX(), 1e-9);
         } finally {
             PLATFORMS.forget(body);
@@ -657,7 +761,7 @@ public final class BaseCarryGameTest {
                     said.setMovementBase(PLATFORMS.resolve(body.level(), platform.key, BaseRef.NO_PART));
                 });
             }
-            platform.x = serverX + 2.0;   // where this client sees it
+            platform.x = serverX + 2.0; // where this client sees it
             for (int i = 0; i < 5; i++) {
                 timeline.advance();
                 ESGameTestHelpers.tick(body);
@@ -665,7 +769,7 @@ public final class BaseCarryGameTest {
             assertEq(helper, "on the deck as this side sees it", platform.x + 1.0, body.getX(), 1e-6);
             assertEq(helper, "on it", platform.key, mover.state().movementBaseKey());
 
-            platform.x += 0.5;   // the base moving after the watched body's tick: drawn with it all the same
+            platform.x += 0.5; // the base moving after the watched body's tick: drawn with it all the same
             BasedRiders.carryRiders(helper.getLevel());
             assertEq(helper, "put back on it after the level's tick", platform.x + 1.0, body.getX(), 1e-6);
         } finally {
@@ -690,8 +794,16 @@ public final class BaseCarryGameTest {
     /** "Nothing asked", numbered, claiming the body is where it is ({@code worldOff} further east) and on {@code base}. */
     private static MoveBatch batch(StudioEntity entity, int seq, double worldOff, MoveBatch.BaseClaim base) {
         MoveState state = entity.movement().state();
-        return new MoveBatch(1, List.of(MoveIntent.NONE.withSeq(seq)), entity.getX() + worldOff, entity.getY(),
-                entity.getZ(), state.yaw, state.modeId, MoveBatch.trackOf(state), MoveBatch.modifiersOf(state),
+        return new MoveBatch(
+                1,
+                List.of(MoveIntent.NONE.withSeq(seq)),
+                entity.getX() + worldOff,
+                entity.getY(),
+                entity.getZ(),
+                state.yaw,
+                state.modeId,
+                MoveBatch.trackOf(state),
+                MoveBatch.modifiersOf(state),
                 base == null ? entity.movement().baseClaim() : base);
     }
 }

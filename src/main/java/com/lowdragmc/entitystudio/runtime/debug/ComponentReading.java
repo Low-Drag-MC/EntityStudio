@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.debug;
 
+import java.util.Objects;
+import java.util.function.Function;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Objects;
-import java.util.function.Function;
 
 /**
  * <b>One kind of thing the server reads off a component for the debugger</b> — the half of Unreal's
@@ -50,9 +49,11 @@ public interface ComponentReading<C, R> {
     R read(C component);
 
     /** A reading from a function, for the ones that need no state of their own. */
-    static <C, R> ComponentReading<C, R> of(String id, Class<C> target,
-                                                              StreamCodec<? super RegistryFriendlyByteBuf, R> codec,
-                                                              Function<? super C, ? extends R> reader) {
+    static <C, R> ComponentReading<C, R> of(
+            String id,
+            Class<C> target,
+            StreamCodec<? super RegistryFriendlyByteBuf, R> codec,
+            Function<? super C, ? extends R> reader) {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(codec, "codec");

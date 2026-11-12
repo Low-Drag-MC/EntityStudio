@@ -28,17 +28,23 @@ public final class TwoBoneIKSettings {
     public BoneName effectorTarget = BoneName.EMPTY;
 
     /** Unreal's {@code bTakeRotationFromEffectorSpace}: the end bone takes the effector's rotation (bone spaces only). */
-    @Configurable(name = "es.two_bone_ik.take_rotation_from_effector_space", tips = "es.two_bone_ik.take_rotation_from_effector_space.tips")
+    @Configurable(
+            name = "es.two_bone_ik.take_rotation_from_effector_space",
+            tips = "es.two_bone_ik.take_rotation_from_effector_space.tips")
     public boolean takeRotationFromEffectorSpace = false;
 
     /** Unreal's {@code bMaintainEffectorRelRot}: the end bone keeps its local rotation under the moved lower bone. */
-    @Configurable(name = "es.two_bone_ik.maintain_effector_rel_rot", tips = "es.two_bone_ik.maintain_effector_rel_rot.tips")
+    @Configurable(
+            name = "es.two_bone_ik.maintain_effector_rel_rot",
+            tips = "es.two_bone_ik.maintain_effector_rel_rot.tips")
     public boolean maintainEffectorRelRot = false;
 
     // ---- Joint Target ----
 
     /** Unreal's {@code JointTargetLocationSpace}. */
-    @Configurable(name = "es.two_bone_ik.joint_target_location_space", tips = "es.two_bone_ik.joint_target_location_space.tips")
+    @Configurable(
+            name = "es.two_bone_ik.joint_target_location_space",
+            tips = "es.two_bone_ik.joint_target_location_space.tips")
     public BoneControlSpace jointTargetLocationSpace = BoneControlSpace.ComponentSpace;
 
     /** Unreal's {@code JointTarget}: the bone the joint target is relative to, for the two bone spaces. */
@@ -53,12 +59,16 @@ public final class TwoBoneIKSettings {
 
     /** Unreal's {@code StartStretchRatio}: the reach, as a fraction of the limb, past which it stretches. */
     @Configurable(name = "es.two_bone_ik.start_stretch_ratio", tips = "es.two_bone_ik.start_stretch_ratio.tips")
-    @ConfigNumber(range = {0, 2}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 2},
+            wheel = 0.05)
     public float startStretchRatio = 1f;
 
     /** Unreal's {@code MaxStretchScale}: how long the limb may become, as a factor. */
     @Configurable(name = "es.two_bone_ik.max_stretch_scale", tips = "es.two_bone_ik.max_stretch_scale.tips")
-    @ConfigNumber(range = {1, 3}, wheel = 0.05)
+    @ConfigNumber(
+            range = {1, 3},
+            wheel = 0.05)
     public float maxStretchScale = 1.2f;
 
     /** Unreal's {@code bAllowTwist}: off, the twist about {@link #twistAxis} is taken from the animation instead. */

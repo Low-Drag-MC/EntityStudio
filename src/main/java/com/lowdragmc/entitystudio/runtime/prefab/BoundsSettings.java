@@ -16,15 +16,21 @@ public final class BoundsSettings {
     public boolean useCustomBounds;
 
     @Configurable(name = "es.bounds.custom_center", tips = "es.bounds.custom_center.tips")
-    @ConfigNumber(range = {-256, 256}, wheel = 0.1)
+    @ConfigNumber(
+            range = {-256, 256},
+            wheel = 0.1)
     public final Vector3f customCenter = new Vector3f();
 
     @Configurable(name = "es.bounds.custom_size", tips = "es.bounds.custom_size.tips")
-    @ConfigNumber(range = {0, 512}, wheel = 0.1)
+    @ConfigNumber(
+            range = {0, 512},
+            wheel = 0.1)
     public final Vector3f customSize = new Vector3f(1, 1, 1);
 
     @Configurable(name = "es.bounds.scale", tips = "es.bounds.scale.tips")
-    @ConfigNumber(range = {0, 100}, wheel = 0.1)
+    @ConfigNumber(
+            range = {0, 100},
+            wheel = 0.1)
     public float boundsScale = 1f;
 
     @Configurable(name = "es.bounds.never_culled", tips = "es.bounds.never_culled.tips")
@@ -35,16 +41,19 @@ public final class BoundsSettings {
 
     /** Blocks; 0 for none. */
     @Configurable(name = "es.bounds.max_draw_distance", tips = "es.bounds.max_draw_distance.tips")
-    @ConfigNumber(range = {0, 1024}, wheel = 1)
+    @ConfigNumber(
+            range = {0, 1024},
+            wheel = 1)
     public float maxDrawDistance;
 
     /** Blocks; 0 for none. */
     @Configurable(name = "es.bounds.min_draw_distance", tips = "es.bounds.min_draw_distance.tips")
-    @ConfigNumber(range = {0, 1024}, wheel = 1)
+    @ConfigNumber(
+            range = {0, 1024},
+            wheel = 1)
     public float minDrawDistance;
 
-    public BoundsSettings() {
-    }
+    public BoundsSettings() {}
 
     public BoundsSettings(float maxDrawDistance) {
         this.maxDrawDistance = maxDrawDistance;

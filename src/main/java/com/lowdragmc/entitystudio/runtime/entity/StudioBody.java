@@ -4,12 +4,11 @@ import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.function.Consumer;
 
 /**
  * <b>Everything "a studio entity" is, that is not a superclass</b> — held by the entity rather than
@@ -55,7 +54,9 @@ public final class StudioBody {
     @Nullable
     public ResourceLocation prefabRef() {
         ESMount body = IESEntity.of(entity).esMounts().stream()
-                .filter(mount -> ESMount.BODY.equals(mount.id())).findFirst().orElse(null);
+                .filter(mount -> ESMount.BODY.equals(mount.id()))
+                .findFirst()
+                .orElse(null);
         return body == null ? null : body.prefab();
     }
 
@@ -75,8 +76,7 @@ public final class StudioBody {
      */
     @Nullable
     public CharacterMovementComponent movement() {
-        return ESEntityRuntime.mover(entity) instanceof CharacterMovementComponent character
-                ? character : null;
+        return ESEntityRuntime.mover(entity) instanceof CharacterMovementComponent character ? character : null;
     }
 
     /** Whose copy this is, as the mover sees it. */
@@ -95,16 +95,14 @@ public final class StudioBody {
      */
     public void applyPendingToTree() {
         if (pendingBlueprint != null) {
-            AnimationBlueprintComponent blueprint = ESEntityRuntime.find(
-                    entity, AnimationBlueprintComponent.class);
+            AnimationBlueprintComponent blueprint = ESEntityRuntime.find(entity, AnimationBlueprintComponent.class);
             if (blueprint != null) {
                 blueprint.setBlueprintRef(pendingBlueprint);
                 pendingBlueprint = null;
             }
         }
         ESEntityRuntime handle = ESEntityRuntime.of(entity);
-        if (!savedState.isEmpty() && handle != null
-                && ESStateSync.restore(handle.replicating(), savedState)) {
+        if (!savedState.isEmpty() && handle != null && ESStateSync.restore(handle.replicating(), savedState)) {
             savedState = new CompoundTag();
         }
     }
@@ -123,8 +121,7 @@ public final class StudioBody {
 
     public void write(CompoundTag tag) {
         ESEntityRuntime handle = ESEntityRuntime.of(entity);
-        CompoundTag saved = handle == null ? new CompoundTag()
-                : ESStateSync.capture(handle.replicating());
+        CompoundTag saved = handle == null ? new CompoundTag() : ESStateSync.capture(handle.replicating());
         if (!saved.isEmpty()) {
             tag.put("state", saved);
         }
@@ -140,8 +137,7 @@ public final class StudioBody {
         if (blueprintRef == null || blueprintRef.isEmpty()) {
             return;
         }
-        AnimationBlueprintComponent blueprint = ESEntityRuntime.find(
-                entity, AnimationBlueprintComponent.class);
+        AnimationBlueprintComponent blueprint = ESEntityRuntime.find(entity, AnimationBlueprintComponent.class);
         if (blueprint != null) {
             blueprint.setBlueprintRef(blueprintRef);
         } else {
@@ -151,8 +147,7 @@ public final class StudioBody {
 
     /** Which blueprint the body is playing, or empty. */
     public String blueprintOverride() {
-        AnimationBlueprintComponent blueprint = ESEntityRuntime.find(
-                entity, AnimationBlueprintComponent.class);
+        AnimationBlueprintComponent blueprint = ESEntityRuntime.find(entity, AnimationBlueprintComponent.class);
         if (blueprint != null && !blueprint.blueprintRef().isEmpty()) {
             return blueprint.blueprintRef();
         }
@@ -165,8 +160,7 @@ public final class StudioBody {
      * @return false when this entity has no animation blueprint component, so a command can say so
      */
     public boolean setAnimVar(Consumer<AnimContext> edit) {
-        AnimationBlueprintComponent blueprint = ESEntityRuntime.find(
-                entity, AnimationBlueprintComponent.class);
+        AnimationBlueprintComponent blueprint = ESEntityRuntime.find(entity, AnimationBlueprintComponent.class);
         if (blueprint == null) {
             return false;
         }

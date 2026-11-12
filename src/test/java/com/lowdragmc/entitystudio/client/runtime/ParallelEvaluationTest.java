@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.client.runtime;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.ClipResolver;
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
@@ -20,21 +25,15 @@ import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.animation.EntityAnimator;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Assumptions;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
-
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Evaluating a crowd on several threads produces exactly what evaluating it on one does.</b>
@@ -62,8 +61,9 @@ class ParallelEvaluationTest {
     // ---- fixture: one binding, many animators ----
 
     private static Skeleton skeleton() {
-        return new Skeleton(new Joint[]{
-                new Joint("root", -1), new Joint("spine", 0), new Joint("head", 1)}, new LocalPose(JOINTS));
+        return new Skeleton(
+                new Joint[] {new Joint("root", -1), new Joint("spine", 0), new Joint("head", 1)},
+                new LocalPose(JOINTS));
     }
 
     /** Two clips and a blend, so each animator's own parameter decides its own pose. */
@@ -73,13 +73,17 @@ class ParallelEvaluationTest {
         IRNode slow = new IRNode(UUID.randomUUID(), NodeTypeIds.SEQUENCE_PLAYER, Map.of("clip", "a"));
         IRNode fast = new IRNode(UUID.randomUUID(), NodeTypeIds.SEQUENCE_PLAYER, Map.of("clip", "b"));
         IRNode speed = new IRNode(UUID.randomUUID(), NodeTypeIds.VAR_GET, Map.of("var", "Speed"));
-        IRGraph ir = new IRGraph(IRGraph.CURRENT_VERSION, IRGraph.ANIMGRAPH,
+        IRGraph ir = new IRGraph(
+                IRGraph.CURRENT_VERSION,
+                IRGraph.ANIMGRAPH,
                 List.of(output, blend, slow, fast, speed),
-                List.of(new IRWire(slow.id(), "pose", blend.id(), "a"),
+                List.of(
+                        new IRWire(slow.id(), "pose", blend.id(), "a"),
                         new IRWire(fast.id(), "pose", blend.id(), "b"),
                         new IRWire(speed.id(), "out", blend.id(), "alpha"),
                         new IRWire(blend.id(), "pose", output.id(), "result")),
-                List.of(new IRVariable("Speed", VarType.FLOAT, 0f)), Map.of());
+                List.of(new IRVariable("Speed", VarType.FLOAT, 0f)),
+                Map.of());
         CompileResult result = AnimGraphCompiler.compile(ir);
         assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
         ClipResolver clips = name -> switch (name) {
@@ -91,9 +95,11 @@ class ParallelEvaluationTest {
     }
 
     private static Clip ramp(String name, float to) {
-        Track track = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0, 0, 0, to, to * 0.5f, 0});
-        return new Clip(name, 1f, true, new Track[]{track}, Clip.NO_NOTIFIES, null);
+        Track track =
+                new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                    0, 0, 0, to, to * 0.5f, 0
+                });
+        return new Clip(name, 1f, true, new Track[] {track}, Clip.NO_NOTIFIES, null);
     }
 
     /** One entity's worth of animation, split the way the real component is. */
@@ -173,7 +179,9 @@ class ParallelEvaluationTest {
         AnimGraphBinding shared = binding();
         List<Subject> serial = crowd(shared);
         List<Subject> parallel = crowd(shared);
-        assertSame(serial.get(0).animator.skeleton(), parallel.get(9).animator.skeleton(),
+        assertSame(
+                serial.get(0).animator.skeleton(),
+                parallel.get(9).animator.skeleton(),
                 "the point of the exercise: one binding behind all of them");
 
         for (int round = 0; round < 12; round++) {
@@ -183,8 +191,8 @@ class ParallelEvaluationTest {
             frame(parallel, 1f / 60f);
 
             for (int i = 0; i < CROWD; i++) {
-                assertArrayEquals(serial.get(i).pose(), parallel.get(i).pose(),
-                        "subject " + i + " diverged on round " + round);
+                assertArrayEquals(
+                        serial.get(i).pose(), parallel.get(i).pose(), "subject " + i + " diverged on round " + round);
             }
         }
     }
@@ -199,8 +207,8 @@ class ParallelEvaluationTest {
      */
     @Test
     void theWorkIsActuallySpreadOverThreads() {
-        Assumptions.assumeTrue(Runtime.getRuntime().availableProcessors() > 2,
-                "one core: there is nothing to spread over");
+        Assumptions.assumeTrue(
+                Runtime.getRuntime().availableProcessors() > 2, "one core: there is nothing to spread over");
         THREADS.clear();
         ESAnimParallel.setEnabled(true);
         List<Subject> subjects = crowd(binding());
@@ -213,11 +221,14 @@ class ParallelEvaluationTest {
             frame(subjects, 1f / 60f);
         }
 
-        assertTrue(THREADS.stream().anyMatch(name -> name.startsWith("es-anim-")),
+        assertTrue(
+                THREADS.stream().anyMatch(name -> name.startsWith("es-anim-")),
                 "the pool never got any of it: " + THREADS);
-        assertTrue(THREADS.size() > 1, "everything ran on " + THREADS + " (cpus="
-                + Runtime.getRuntime().availableProcessors() + " pool="
-                + ESAnimParallel.workerCount() + ")");
+        assertTrue(
+                THREADS.size() > 1,
+                "everything ran on " + THREADS + " (cpus="
+                        + Runtime.getRuntime().availableProcessors() + " pool="
+                        + ESAnimParallel.workerCount() + ")");
     }
 
     @Test

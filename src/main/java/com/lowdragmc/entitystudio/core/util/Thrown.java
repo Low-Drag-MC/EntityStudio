@@ -9,8 +9,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class Thrown {
 
-    private Thrown() {
-    }
+    private Thrown() {}
 
     /**
      * What was caught so far, {@code next} added: the first, the later ones kept under it — but never itself. ⚠️ An

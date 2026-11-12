@@ -7,17 +7,16 @@ import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.IOptionBuilder;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A prefab to spawn, and what to set on it first</b> — Unreal's {@code TSubclassOf<T>} pin with the class's
@@ -93,16 +92,19 @@ public record PrefabClass<T extends ESComponent>(ResourceLocation prefab, Map<St
         @Override
         public void defineOption(IOptionBuilder<?> option, MemberParam param, Component label) {
             Class<?> bound = param.typeArgument();
-            Predicate<ESObject> accepts = bound == null || bound == ESComponent.class ? null
+            Predicate<ESObject> accepts = bound == null || bound == ESComponent.class
+                    ? null
                     : template -> template.getComponent(bound.asSubclass(ESComponent.class)) != null;
             String name = label.getString();
             // the picker carries the label, as Spawn Prefab's class row always has
             option.withDisplayName(Component.empty())
                     .withDefaultValue("")
-                    .withConfigurable((value, type) -> IConfigurable.create(group ->
-                            group.addConfigurator(InspectorFields.prefabClass(name,
+                    .withConfigurable((value, type) ->
+                            IConfigurable.create(group -> group.addConfigurator(InspectorFields.prefabClass(
+                                    name,
                                     accepts == null ? template -> true : accepts,
-                                    () -> value.getValue() instanceof String ref ? ref : "", value::setValue))));
+                                    () -> value.getValue() instanceof String ref ? ref : "",
+                                    value::setValue))));
         }
 
         @Override
@@ -118,8 +120,12 @@ public record PrefabClass<T extends ESComponent>(ResourceLocation prefab, Map<St
             }
             List<Pin> pins = new ArrayList<>();
             for (SpawnParameters.Parameter parameter : SpawnParameters.of(prefabClass, assets)) {
-                pins.add(new Pin(parameter.name(), parameter.type(), Component.translatable(parameter.label()),
-                        tooltipOf(parameter), parameter.classDefault()));
+                pins.add(new Pin(
+                        parameter.name(),
+                        parameter.type(),
+                        Component.translatable(parameter.label()),
+                        tooltipOf(parameter),
+                        parameter.classDefault()));
             }
             return pins;
         }
@@ -129,7 +135,9 @@ public record PrefabClass<T extends ESComponent>(ResourceLocation prefab, Map<St
         private static Component tooltipOf(SpawnParameters.Parameter parameter) {
             MutableComponent text = null;
             for (String key : parameter.tips()) {
-                text = text == null ? Component.translatable(key) : text.append("\n").append(Component.translatable(key));
+                text = text == null
+                        ? Component.translatable(key)
+                        : text.append("\n").append(Component.translatable(key));
             }
             return text;
         }
@@ -150,8 +158,8 @@ public record PrefabClass<T extends ESComponent>(ResourceLocation prefab, Map<St
             PrefabInstance tree = values.run() == null ? null : values.run().tree();
             ESAssets assets = tree != null ? tree.assets() : libraryWith(prefabClass);
             Map<String, Object> set = new LinkedHashMap<>();
-            for (SpawnParameters.Parameter parameter : assets == null ? List.<SpawnParameters.Parameter>of()
-                    : SpawnParameters.of(prefabClass, assets)) {
+            for (SpawnParameters.Parameter parameter :
+                    assets == null ? List.<SpawnParameters.Parameter>of() : SpawnParameters.of(prefabClass, assets)) {
                 String name = parameter.name();
                 if (!values.has(name)) {
                     continue;

@@ -1,7 +1,5 @@
 package com.lowdragmc.entitystudio.core.skeleton;
 
-
-import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -43,8 +41,7 @@ public record BlendProfile(String name, BlendProfileMode mode, List<Entry> entri
      *                       Stored rather than expanded at authoring time so that "the whole arm"
      *                       still means the whole arm on a rig with more finger joints.
      */
-    public record Entry(String bone, float scale, boolean includeChildren) {
-    }
+    public record Entry(String bone, float scale, boolean includeChildren) {}
 
     public BlendProfile {
         name = name == null ? "" : name;
@@ -119,5 +116,4 @@ public record BlendProfile(String name, BlendProfileMode mode, List<Entry> entri
         }
         return value;
     }
-
 }

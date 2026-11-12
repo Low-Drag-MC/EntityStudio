@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.combat.KeptHit;
 import com.lowdragmc.entitystudio.runtime.rpc.NetObjects;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -14,9 +16,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * A gameplay event as it crosses the wire — what Unreal's
@@ -30,8 +29,7 @@ import java.util.List;
  */
 public final class GameplayEventWire {
 
-    private GameplayEventWire() {
-    }
+    private GameplayEventWire() {}
 
     public static CompoundTag write(GameplayEventData event, @Nullable Level level) {
         CompoundTag out = new CompoundTag();
@@ -66,12 +64,19 @@ public final class GameplayEventWire {
     }
 
     public static GameplayEventData read(CompoundTag in, Level level) {
-        return new GameplayEventData(tag(in.getString("tag")), entity(in, "instigator", level),
-                entity(in, "target", level), in.getFloat("magnitude"), tags(in.getList("instigatorTags", Tag.TAG_STRING)),
-                tags(in.getList("targetTags", Tag.TAG_STRING)), readContext(in.getCompound("context"), level),
+        return new GameplayEventData(
+                tag(in.getString("tag")),
+                entity(in, "instigator", level),
+                entity(in, "target", level),
+                in.getFloat("magnitude"),
+                tags(in.getList("instigatorTags", Tag.TAG_STRING)),
+                tags(in.getList("targetTags", Tag.TAG_STRING)),
+                readContext(in.getCompound("context"), level),
                 in.contains("targetData", Tag.TAG_COMPOUND)
-                        ? TargetDataTypes.read(in.getCompound("targetData"), level) : TargetDataHandle.EMPTY,
-                object(in, "optional", level), object(in, "optional2", level));
+                        ? TargetDataTypes.read(in.getCompound("targetData"), level)
+                        : TargetDataHandle.EMPTY,
+                object(in, "optional", level),
+                object(in, "optional2", level));
     }
 
     /**
@@ -94,7 +99,9 @@ public final class GameplayEventWire {
             out.putDouble("originY", context.origin().y);
             out.putDouble("originZ", context.origin().z);
         }
-        out.putIntArray("actors", context.actorIds().stream().mapToInt(Integer::intValue).toArray());
+        out.putIntArray(
+                "actors",
+                context.actorIds().stream().mapToInt(Integer::intValue).toArray());
         CompoundTag source = NetObjects.write(context.sourceObject());
         if (source != null) {
             out.put("source", source);
@@ -104,16 +111,25 @@ public final class GameplayEventWire {
 
     public static EffectContext readContext(CompoundTag in, Level level) {
         KeptHit hit = in.contains("hit", Tag.TAG_COMPOUND)
-                ? KeptHit.of(TargetDataTypes.readHit(in.getCompound("hit"), level)) : null;
+                ? KeptHit.of(TargetDataTypes.readHit(in.getCompound("hit"), level))
+                : null;
         Vec3 origin = in.contains("originX", Tag.TAG_DOUBLE)
-                ? new Vec3(in.getDouble("originX"), in.getDouble("originY"), in.getDouble("originZ")) : null;
+                ? new Vec3(in.getDouble("originX"), in.getDouble("originY"), in.getDouble("originZ"))
+                : null;
         List<Integer> actors = new ArrayList<>();
         for (int id : in.getIntArray("actors")) {
             actors.add(id);
         }
-        Object source = in.contains("source", Tag.TAG_COMPOUND) ? NetObjects.read(in.getCompound("source"), level) : null;
-        return new EffectContext(in.getInt("instigator"), in.getInt("causer"), in.getString("ability"),
-                Math.max(1, in.getInt("level")), hit, origin, actors,
+        Object source =
+                in.contains("source", Tag.TAG_COMPOUND) ? NetObjects.read(in.getCompound("source"), level) : null;
+        return new EffectContext(
+                in.getInt("instigator"),
+                in.getInt("causer"),
+                in.getString("ability"),
+                Math.max(1, in.getInt("level")),
+                hit,
+                origin,
+                actors,
                 source == null ? null : new java.lang.ref.WeakReference<>(source));
     }
 

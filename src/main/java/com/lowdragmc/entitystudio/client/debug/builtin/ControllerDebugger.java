@@ -1,5 +1,13 @@
 package com.lowdragmc.entitystudio.client.debug.builtin;
 
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.BAD;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.SERVER_ONLY;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.degrees;
+
 import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
 import com.lowdragmc.entitystudio.client.debug.DebugContext;
 import com.lowdragmc.entitystudio.client.debug.DebugLine;
@@ -8,18 +16,9 @@ import com.lowdragmc.entitystudio.core.debug.ControllerDebugSnapshot;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.ControllerReading;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.BAD;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.SERVER_ONLY;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugText.degrees;
 
 /**
  * <b>A controller's section</b>: where it aims, whether it is the one steering the body, and its two locks —
@@ -38,8 +37,7 @@ public final class ControllerDebugger implements ComponentDebugger<ControllerCom
 
     public static final ControllerDebugger INSTANCE = new ControllerDebugger();
 
-    private ControllerDebugger() {
-    }
+    private ControllerDebugger() {}
 
     @Override
     public String titleKey() {
@@ -63,9 +61,16 @@ public final class ControllerDebugger implements ComponentDebugger<ControllerCom
             return;
         }
         Entity body = context.entity();
-        lines(InputMadeOn.of(body), DebugNames.entity(body), steering(controller, body), controller.controlYaw(),
-                controller.controlPitch(), controller.ignoreMoveInputCount(), controller.ignoreLookInputCount(),
-                context.reading(ControllerReading.INSTANCE), into);
+        lines(
+                InputMadeOn.of(body),
+                DebugNames.entity(body),
+                steering(controller, body),
+                controller.controlYaw(),
+                controller.controlPitch(),
+                controller.ignoreMoveInputCount(),
+                controller.ignoreLookInputCount(),
+                context.reading(ControllerReading.INSTANCE),
+                into);
     }
 
     /** One line, and the faults: a body wearing two prefabs can carry two controllers. */
@@ -76,9 +81,15 @@ public final class ControllerDebugger implements ComponentDebugger<ControllerCom
             return;
         }
         Entity body = context.entity();
-        brief(InputMadeOn.of(body), steering(controller, body), controller.controlYaw(), controller.controlPitch(),
-                controller.ignoreMoveInputCount(), controller.ignoreLookInputCount(),
-                context.reading(ControllerReading.INSTANCE), into);
+        brief(
+                InputMadeOn.of(body),
+                steering(controller, body),
+                controller.controlYaw(),
+                controller.controlPitch(),
+                controller.ignoreMoveInputCount(),
+                controller.ignoreLookInputCount(),
+                context.reading(ControllerReading.INSTANCE),
+                into);
     }
 
     private static Steering steering(ControllerComponent controller, Entity body) {
@@ -90,14 +101,22 @@ public final class ControllerDebugger implements ComponentDebugger<ControllerCom
      * {@code F3 + E}'s lines, from plain data — what {@link #describeBrief} says: the aim and the locks that count in
      * one line, then the same faults the window gives. Nothing of another player's locks, which are on their client.
      */
-    public static void brief(InputMadeOn madeOn, Steering steering, float yaw, float pitch, int move, int look,
-                             @Nullable ControllerDebugSnapshot server, List<DebugLine> into) {
-        StringBuilder line = new StringBuilder("  aim ").append(degrees(yaw)).append(", ").append(degrees(pitch));
+    public static void brief(
+            InputMadeOn madeOn,
+            Steering steering,
+            float yaw,
+            float pitch,
+            int move,
+            int look,
+            @Nullable ControllerDebugSnapshot server,
+            List<DebugLine> into) {
+        StringBuilder line =
+                new StringBuilder("  aim ").append(degrees(yaw)).append(", ").append(degrees(pitch));
         // the locks of the side the input is made on — none for another player's, which this client cannot read
-        int countedMove = madeOn.onThisClient() ? move
-                : madeOn == InputMadeOn.SERVER && server != null ? server.ignoreMove() : 0;
-        int countedLook = madeOn.onThisClient() ? look
-                : madeOn == InputMadeOn.SERVER && server != null ? server.ignoreLook() : 0;
+        int countedMove =
+                madeOn.onThisClient() ? move : madeOn == InputMadeOn.SERVER && server != null ? server.ignoreMove() : 0;
+        int countedLook =
+                madeOn.onThisClient() ? look : madeOn == InputMadeOn.SERVER && server != null ? server.ignoreLook() : 0;
         if (countedMove > 0) {
             line.append(" · move locked ×").append(countedMove);
         }
@@ -124,16 +143,28 @@ public final class ControllerDebugger implements ComponentDebugger<ControllerCom
      * @param look   locks on the view on this client's copy
      * @param server the server's copy, or null while none has arrived
      */
-    public static void lines(InputMadeOn madeOn, String owner, Steering steering, float yaw, float pitch,
-                             int move, int look, @Nullable ControllerDebugSnapshot server, List<DebugLine> into) {
+    public static void lines(
+            InputMadeOn madeOn,
+            String owner,
+            Steering steering,
+            float yaw,
+            float pitch,
+            int move,
+            int look,
+            @Nullable ControllerDebugSnapshot server,
+            List<DebugLine> into) {
         into.add(new DebugLine("Control", HEADING));
         into.add(new DebugLine("  yaw " + degrees(yaw) + "  pitch " + degrees(pitch), WHITE));
-        into.add(switch (steering) {
-            case THIS_ONE -> new DebugLine("  steers this body", DIM);
-            case ANOTHER -> new DebugLine("  another mount's controller steers this body — this one's view lock "
-                    + "holds no camera", MODIFIED);
-            case NONE -> new DebugLine("  nothing steers this body — no mount controls it", DIM);
-        });
+        into.add(
+                switch (steering) {
+                    case THIS_ONE -> new DebugLine("  steers this body", DIM);
+                    case ANOTHER ->
+                        new DebugLine(
+                                "  another mount's controller steers this body — this one's view lock "
+                                        + "holds no camera",
+                                MODIFIED);
+                    case NONE -> new DebugLine("  nothing steers this body — no mount controls it", DIM);
+                });
 
         switch (madeOn) {
             case THIS_CLIENT, NOT_STEERED -> {
@@ -165,8 +196,10 @@ public final class ControllerDebugger implements ComponentDebugger<ControllerCom
     /** A client script taking a lock on its own copy of a body whose input is made on the server: nothing reads it. */
     private static void clientLocksStopNothing(int move, int look, List<DebugLine> into) {
         if (move > 0 || look > 0) {
-            into.add(new DebugLine("  this client's copy holds " + counts(move, look) + " — a lock here "
-                    + "stops nothing: this body's input is made on the server", BAD));
+            into.add(new DebugLine(
+                    "  this client's copy holds " + counts(move, look) + " — a lock here "
+                            + "stops nothing: this body's input is made on the server",
+                    BAD));
         }
     }
 
@@ -178,13 +211,16 @@ public final class ControllerDebugger implements ComponentDebugger<ControllerCom
         if (server == null || (server.ignoreMove() == 0 && server.ignoreLook() == 0)) {
             return;
         }
-        into.add(new DebugLine("  the server's copy holds " + counts(server.ignoreMove(), server.ignoreLook())
-                + " — a lock there stops nothing for a player: Client Ignore Move / Look Input takes it on "
-                + "their client", BAD));
+        into.add(new DebugLine(
+                "  the server's copy holds " + counts(server.ignoreMove(), server.ignoreLook())
+                        + " — a lock there stops nothing for a player: Client Ignore Move / Look Input takes it on "
+                        + "their client",
+                BAD));
     }
 
     private static DebugLine lock(String what, int count, int lockedColour) {
-        return count == 0 ? new DebugLine("  " + what + " free", DIM)
+        return count == 0
+                ? new DebugLine("  " + what + " free", DIM)
                 : new DebugLine("  " + what + " locked ×" + count, lockedColour);
     }
 

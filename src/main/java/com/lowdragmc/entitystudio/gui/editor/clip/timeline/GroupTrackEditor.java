@@ -17,8 +17,7 @@ public class GroupTrackEditor extends ClipTrackEditor {
 
     public static final GroupTrackEditor INSTANCE = new GroupTrackEditor();
 
-    private GroupTrackEditor() {
-    }
+    private GroupTrackEditor() {}
 
     /**
      * Open on arrival — Unreal shows all three of its root rows expanded.
@@ -36,8 +35,8 @@ public class GroupTrackEditor extends ClipTrackEditor {
 
     @Override
     public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-        UIElement row = labelHeader("es.clip.timeline.groupHeader", "es-clip-track-group",
-                track.displayName(), ColorPattern.WHITE.color);
+        UIElement row = labelHeader(
+                "es.clip.timeline.groupHeader", "es-clip-track-group", track.displayName(), ColorPattern.WHITE.color);
         if (track instanceof ClipTrack.Group group && group.onAdd() != null && ctx.writable()) {
             Button add = new Button();
             add.setText("+")

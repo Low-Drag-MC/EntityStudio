@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.function.Function;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Somewhere assets of some kinds come from: the editor's library, the asset files, code.

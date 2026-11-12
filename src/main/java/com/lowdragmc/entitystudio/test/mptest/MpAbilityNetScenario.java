@@ -20,10 +20,9 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>An ability runs where its policy says, and the two copies agree about it</b> — doc 41 §17.10, the
@@ -44,7 +43,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   <li>and a server that switches its ability system off ends the owner's run too.</li>
  * </ul>
  */
-@LDLRegister(name = "es_mp_ability_net", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_ability_net",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpAbilityNetScenario implements MPScenario {
 
@@ -58,17 +60,19 @@ public class MpAbilityNetScenario implements MPScenario {
     /** Server-initiated; its owner's copy throws as it starts. */
     public static final String BREAKS_ON_OWNER = "esmp:net_breaks_on_owner";
     /** What {@link EsMpFixtures#ABILITY_NET} grants. */
-    public static final List<String> ABILITIES = List.of(PREDICTED, SERVER_INITIATED, GATED, CONFIRMER, RESTARTER,
-            BREAKS_ON_OWNER);
+    public static final List<String> ABILITIES =
+            List.of(PREDICTED, SERVER_INITIATED, GATED, CONFIRMER, RESTARTER, BREAKS_ON_OWNER);
     /** Held only on the server's copy (a loose tag is never sent), so only the server refuses {@link #GATED}. */
     private static final String STUNNED = "state.stunned";
 
     /** This process's readings — each side reads its own. */
     private static final AtomicInteger ENDS = new AtomicInteger();
+
     private static final AtomicInteger CANCELLED_ENDS = new AtomicInteger();
     private static final AtomicInteger CONFIRMS = new AtomicInteger();
     /** How many runs of {@link #RESTARTER} this process began. */
     private static final AtomicInteger RESTARTER_STARTS = new AtomicInteger();
+
     private static volatile String lastEndMode = "";
     /** This process's ability system as it was switched off — one switched off is not found by looking for it. */
     @Nullable
@@ -134,8 +138,7 @@ public class MpAbilityNetScenario implements MPScenario {
     /** One that runs until something ends it, and remembers how its last run stood when it did. */
     private static final class Waiting implements GameplayAbility {
         @Override
-        public void onActivate(AbilityActivation run) {
-        }
+        public void onActivate(AbilityActivation run) {}
 
         @Override
         public void onEnd(AbilityActivation run, boolean cancelled) {
@@ -150,17 +153,34 @@ public class MpAbilityNetScenario implements MPScenario {
     /** On every process, before any tree resolves the grants. ⚠️ Defined, not reset: other scenarios share the registry. */
     static void register() {
         GameplayAbilities.define(PREDICTED, Waiting::new);
-        GameplayAbilities.define(SERVER_INITIATED, AbilitySettings.NONE.withNet(
-                AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_INITIATED)), Waiting::new);
-        GameplayAbilities.define(GATED, AbilitySettings.of(null,
-                new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.parse(STUNNED), null),
-                null, null, null, "", ""), Waiting::new);
+        GameplayAbilities.define(
+                SERVER_INITIATED,
+                AbilitySettings.NONE.withNet(
+                        AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_INITIATED)),
+                Waiting::new);
+        GameplayAbilities.define(
+                GATED,
+                AbilitySettings.of(
+                        null,
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY, GameplayTagContainer.parse(STUNNED), null),
+                        null,
+                        null,
+                        null,
+                        "",
+                        ""),
+                Waiting::new);
         GameplayAbilities.define(CONFIRMER, Confirmer::new);
-        GameplayAbilities.define(RESTARTER, AbilitySettings.NONE.withNet(AbilityNetSettings.DEFAULT
-                .withInstancingPolicy(com.lowdragmc.entitystudio.core.ability.InstancingPolicy.INSTANCED_PER_ACTOR)),
+        GameplayAbilities.define(
+                RESTARTER,
+                AbilitySettings.NONE.withNet(AbilityNetSettings.DEFAULT.withInstancingPolicy(
+                        com.lowdragmc.entitystudio.core.ability.InstancingPolicy.INSTANCED_PER_ACTOR)),
                 RestartsOnCancel::new);
-        GameplayAbilities.define(BREAKS_ON_OWNER, AbilitySettings.NONE.withNet(
-                AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_INITIATED)), BreaksOnOwner::new);
+        GameplayAbilities.define(
+                BREAKS_ON_OWNER,
+                AbilitySettings.NONE.withNet(
+                        AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_INITIATED)),
+                BreaksOnOwner::new);
     }
 
     @Override
@@ -177,11 +197,14 @@ public class MpAbilityNetScenario implements MPScenario {
             EsMpFixtures.install();
             sc.check("the server's library has the ability prefab", EsMpFixtures.has(EsMpFixtures.ABILITY_NET));
         });
-        s.allClients("the same on each client", b -> b.step("write and register", ctx -> {
-            register();
-            EsMpFixtures.install();
-            ctx.check("this client's library has the ability prefab", EsMpFixtures.has(EsMpFixtures.ABILITY_NET));
-        }));
+        s.allClients(
+                "the same on each client",
+                b -> b.step("write and register", ctx -> {
+                    register();
+                    EsMpFixtures.install();
+                    ctx.check(
+                            "this client's library has the ability prefab", EsMpFixtures.has(EsMpFixtures.ABILITY_NET));
+                }));
         s.server("stand the driver, the watcher nearby", sc -> EsMpStage.stand(sc, 0, -6, 0f));
         s.serverSettle(20);
         s.server("mount the ability body on the driver", sc -> {
@@ -194,28 +217,31 @@ public class MpAbilityNetScenario implements MPScenario {
         });
 
         // ---- the grants are the owner's alone ----
-        s.client(EsMpStage.DRIVER, "the owner is told the grants", b -> b
-                .timeoutMs(25_000)
+        s.client(EsMpStage.DRIVER, "the owner is told the grants", b -> b.timeoutMs(25_000)
                 .waitUntil("every one arrives", ctx -> {
                     AbilitySystemComponent system = ownSystem(ctx);
                     return system != null && ABILITIES.stream().allMatch(id -> system.abilityNamed(id) != null);
                 })
                 .check("and this copy is the steered one", ctx -> ownSystem(ctx).isLocallyControlled()));
-        s.client(EsMpStage.WATCHER, "a watcher is not", b -> b
-                .timeoutMs(25_000)
+        s.client(EsMpStage.WATCHER, "a watcher is not", b -> b.timeoutMs(25_000)
                 .waitUntil("the driver's body has its ability system here", ctx -> driverSystemSeenBy(ctx) != null)
-                .check("with no grants on it", ctx -> driverSystemSeenBy(ctx).abilities().isEmpty())
-                .check("and it is nobody's to steer here", ctx -> !driverSystemSeenBy(ctx).isLocallyControlled()));
+                .check(
+                        "with no grants on it",
+                        ctx -> driverSystemSeenBy(ctx).abilities().isEmpty())
+                .check("and it is nobody's to steer here", ctx -> !driverSystemSeenBy(ctx)
+                        .isLocallyControlled()));
 
         // ---- predicted: runs at once, runs on the server under the same key, is confirmed ----
-        s.client(EsMpStage.DRIVER, "the owner starts the predicted one", b -> b
-                .step("press", ctx -> ctx.check("it started", ownSystem(ctx).tryActivateAbility(handle(ctx, PREDICTED))))
+        s.client(EsMpStage.DRIVER, "the owner starts the predicted one", b -> b.step(
+                        "press",
+                        ctx -> ctx.check("it started", ownSystem(ctx).tryActivateAbility(handle(ctx, PREDICTED))))
                 .check("running here at once, as predicting", ctx -> {
                     AbilityActivation run = ownSystem(ctx).activation(handle(ctx, PREDICTED));
                     ctx.log("the owner's run: " + (run == null ? "-" : run.mode() + " " + run.activationKey()));
-                    return run != null && run.activationKey().isLocalClientKey()
+                    return run != null
+                            && run.activationKey().isLocalClientKey()
                             && (run.mode() == AbilityActivation.ActivationMode.PREDICTING
-                            || run.mode() == AbilityActivation.ActivationMode.CONFIRMED);
+                                    || run.mode() == AbilityActivation.ActivationMode.CONFIRMED);
                 })
                 .timeoutMs(10_000)
                 .waitUntil("and the server confirms it", ctx -> {
@@ -224,51 +250,70 @@ public class MpAbilityNetScenario implements MPScenario {
                 }));
         s.serverWaitUntil("the server runs it under the client's key", sc -> {
             AbilityActivation run = serverRun(sc, PREDICTED);
-            return run != null && run.activationKey().isLocalClientKey()
+            return run != null
+                    && run.activationKey().isLocalClientKey()
                     && run.mode() == AbilityActivation.ActivationMode.AUTHORITY;
         });
         s.server("remember the server's ends", sc -> ENDS.set(0));
-        s.client(EsMpStage.DRIVER, "the owner ends it", b -> b
-                .step("end", ctx -> ownSystem(ctx).activation(handle(ctx, PREDICTED)).end(false))
-                .check("ended here", ctx -> !ownSystem(ctx).abilityNamed(PREDICTED).isActive()));
-        s.serverWaitUntil("and the server's run ends with it", sc -> !serverSpec(sc, PREDICTED).isActive());
-        s.server("as an end, not a cancellation", sc -> sc.check("ended once, not cancelled",
-                ENDS.get() == 1 && CANCELLED_ENDS.get() == 0));
+        s.client(EsMpStage.DRIVER, "the owner ends it", b -> b.step(
+                        "end",
+                        ctx -> ownSystem(ctx).activation(handle(ctx, PREDICTED)).end(false))
+                .check(
+                        "ended here",
+                        ctx -> !ownSystem(ctx).abilityNamed(PREDICTED).isActive()));
+        s.serverWaitUntil("and the server's run ends with it", sc -> !serverSpec(sc, PREDICTED)
+                .isActive());
+        s.server(
+                "as an end, not a cancellation",
+                sc -> sc.check("ended once, not cancelled", ENDS.get() == 1 && CANCELLED_ENDS.get() == 0));
 
         // ---- server-initiated: the server starts it, the owner follows; the server's cancel reaches it ----
-        s.client(EsMpStage.DRIVER, "clear the owner's readings", b -> b.step("reset", ctx -> {
-            ENDS.set(0);
-            CANCELLED_ENDS.set(0);
-        }));
+        s.client(
+                EsMpStage.DRIVER,
+                "clear the owner's readings",
+                b -> b.step("reset", ctx -> {
+                    ENDS.set(0);
+                    CANCELLED_ENDS.set(0);
+                }));
         s.server("the server starts the server-initiated one", sc -> {
             AbilitySystemComponent system = serverSystem(sc);
-            sc.check("started", system.tryActivateAbility(serverSpec(sc, SERVER_INITIATED).handle()));
+            sc.check(
+                    "started",
+                    system.tryActivateAbility(serverSpec(sc, SERVER_INITIATED).handle()));
             AbilityActivation run = serverRun(sc, SERVER_INITIATED);
-            sc.check("under the server's own key", run != null && run.activationKey().isServerInitiated());
+            sc.check(
+                    "under the server's own key",
+                    run != null && run.activationKey().isServerInitiated());
         });
-        s.client(EsMpStage.DRIVER, "the owner runs it too", b -> b
-                .timeoutMs(10_000)
+        s.client(EsMpStage.DRIVER, "the owner runs it too", b -> b.timeoutMs(10_000)
                 .waitUntil("confirmed, under the server's key", ctx -> {
                     AbilityActivation run = ownSystem(ctx).activation(handle(ctx, SERVER_INITIATED));
-                    return run != null && run.mode() == AbilityActivation.ActivationMode.CONFIRMED
+                    return run != null
+                            && run.mode() == AbilityActivation.ActivationMode.CONFIRMED
                             && run.activationKey().isServerInitiated();
                 }));
-        s.server("the server cancels it", sc -> sc.check("cancelled",
-                serverSystem(sc).endAbility(serverSpec(sc, SERVER_INITIATED).handle(), true)));
-        s.client(EsMpStage.DRIVER, "and the owner's run is cancelled", b -> b
-                .timeoutMs(10_000)
-                .waitUntil("it stops", ctx -> !ownSystem(ctx).abilityNamed(SERVER_INITIATED).isActive())
+        s.server(
+                "the server cancels it",
+                sc -> sc.check(
+                        "cancelled",
+                        serverSystem(sc)
+                                .endAbility(serverSpec(sc, SERVER_INITIATED).handle(), true)));
+        s.client(EsMpStage.DRIVER, "and the owner's run is cancelled", b -> b.timeoutMs(10_000)
+                .waitUntil(
+                        "it stops",
+                        ctx -> !ownSystem(ctx).abilityNamed(SERVER_INITIATED).isActive())
                 .check("as a cancellation", ctx -> CANCELLED_ENDS.get() == 1));
 
         // ---- rejected: the owner predicts, the server says no ----
         s.server("stun the server's copy alone", sc -> serverSystem(sc).addLooseTag(GameplayTag.of(STUNNED)));
-        s.client(EsMpStage.DRIVER, "the owner predicts one the server will refuse", b -> b
-                .step("press", ctx -> {
+        s.client(EsMpStage.DRIVER, "the owner predicts one the server will refuse", b -> b.step("press", ctx -> {
                     lastEndMode = "";
                     ctx.check("this copy lets it start", ownSystem(ctx).tryActivateAbility(handle(ctx, GATED)));
                 })
                 .timeoutMs(10_000)
-                .waitUntil("and it is undone", ctx -> !ownSystem(ctx).abilityNamed(GATED).isActive())
+                .waitUntil(
+                        "and it is undone",
+                        ctx -> !ownSystem(ctx).abilityNamed(GATED).isActive())
                 .check("as a rejected run", ctx -> {
                     ctx.log("it ended as " + lastEndMode);
                     return AbilityActivation.ActivationMode.REJECTED.name().equals(lastEndMode);
@@ -279,100 +324,147 @@ public class MpAbilityNetScenario implements MPScenario {
         });
 
         // ---- asked for on the server: handed to the owner, which runs it and asks back ----
-        s.server("the server asks for the predicted one", sc -> sc.check("sent to the owner",
-                serverSystem(sc).tryActivateAbility(serverSpec(sc, PREDICTED).handle())
-                        && !serverSpec(sc, PREDICTED).isActive()));
-        s.client(EsMpStage.DRIVER, "the owner runs it", b -> b
-                .timeoutMs(10_000)
-                .waitUntil("confirmed", ctx -> {
-                    AbilityActivation run = ownSystem(ctx).activation(handle(ctx, PREDICTED));
-                    return run != null && run.mode() == AbilityActivation.ActivationMode.CONFIRMED;
-                }));
+        s.server(
+                "the server asks for the predicted one",
+                sc -> sc.check(
+                        "sent to the owner",
+                        serverSystem(sc)
+                                        .tryActivateAbility(
+                                                serverSpec(sc, PREDICTED).handle())
+                                && !serverSpec(sc, PREDICTED).isActive()));
+        s.client(EsMpStage.DRIVER, "the owner runs it", b -> b.timeoutMs(10_000).waitUntil("confirmed", ctx -> {
+            AbilityActivation run = ownSystem(ctx).activation(handle(ctx, PREDICTED));
+            return run != null && run.mode() == AbilityActivation.ActivationMode.CONFIRMED;
+        }));
         s.serverWaitUntil("and the server runs it under the owner's key", sc -> {
             AbilityActivation run = serverRun(sc, PREDICTED);
             return run != null && run.activationKey().isLocalClientKey();
         });
-        s.server("the server ends it", sc -> sc.check("ended", serverSystem(sc).endAbility(serverSpec(sc, PREDICTED).handle())));
-        s.client(EsMpStage.DRIVER, "and the owner's run ends", b -> b
-                .timeoutMs(10_000)
-                .waitUntil("it stops", ctx -> !ownSystem(ctx).abilityNamed(PREDICTED).isActive()));
+        s.server(
+                "the server ends it",
+                sc -> sc.check(
+                        "ended",
+                        serverSystem(sc).endAbility(serverSpec(sc, PREDICTED).handle())));
+        s.client(EsMpStage.DRIVER, "and the owner's run ends", b -> b.timeoutMs(10_000)
+                .waitUntil(
+                        "it stops",
+                        ctx -> !ownSystem(ctx).abilityNamed(PREDICTED).isActive()));
 
         // ---- the player's confirm reaches the server's wait ----
         s.server("clear the server's confirms", sc -> CONFIRMS.set(0));
-        s.client(EsMpStage.DRIVER, "the owner starts one that waits for a confirm", b -> b
-                .step("press", ctx -> {
+        s.client(EsMpStage.DRIVER, "the owner starts one that waits for a confirm", b -> b.step("press", ctx -> {
                     CONFIRMS.set(0);
                     ctx.check("it started", ownSystem(ctx).tryActivateAbility(handle(ctx, CONFIRMER)));
                 })
-                .check("and waits on the player's confirm", ctx -> ownSystem(ctx).isGenericConfirmBound()));
+                .check("and waits on the player's confirm", ctx -> ownSystem(ctx)
+                        .isGenericConfirmBound()));
         s.serverWaitUntil("the server's run waits for the player", sc -> {
             AbilityActivation run = serverRun(sc, CONFIRMER);
             return run != null && serverSpec(sc, CONFIRMER).isActive();
         });
-        s.client(EsMpStage.DRIVER, "the player confirms", b -> b
-                .step("confirm", ctx -> ownSystem(ctx).inputConfirm())
-                .check("heard here, and the run ended", ctx -> CONFIRMS.get() == 1
-                        && !ownSystem(ctx).abilityNamed(CONFIRMER).isActive()));
-        s.serverWaitUntil("the server's wait heard it and its run ended", sc ->
-                CONFIRMS.get() == 1 && !serverSpec(sc, CONFIRMER).isActive());
+        s.client(EsMpStage.DRIVER, "the player confirms", b -> b.step(
+                        "confirm", ctx -> ownSystem(ctx).inputConfirm())
+                .check(
+                        "heard here, and the run ended",
+                        ctx -> CONFIRMS.get() == 1
+                                && !ownSystem(ctx).abilityNamed(CONFIRMER).isActive()));
+        s.serverWaitUntil(
+                "the server's wait heard it and its run ended",
+                sc -> CONFIRMS.get() == 1 && !serverSpec(sc, CONFIRMER).isActive());
 
         // ---- a cancel the server sent, whose listener on the owner starts the run again: Unreal's EndAbility after
         //      the broadcast cancels that run too, and the server is told — its run under the new key ends with it
         //      (doc 33 §35.8 P3, §35.9 D1) ----
         s.server("count the server's runs of the restarting one", sc -> RESTARTER_STARTS.set(0));
-        s.client(EsMpStage.DRIVER, "the owner starts the one that restarts on a cancel", b -> b
-                .step("press", ctx -> ctx.check("it started", ownSystem(ctx).tryActivateAbility(handle(ctx, RESTARTER)))));
-        s.serverWaitUntil("the server runs it", sc ->
-                serverSpec(sc, RESTARTER).isActive() && RESTARTER_STARTS.get() == 1);
-        s.server("the server cancels it", sc -> sc.check("cancelled",
-                serverSystem(sc).endAbility(serverSpec(sc, RESTARTER).handle(), true)));
-        s.client(EsMpStage.DRIVER, "on the owner, its listener started it again, and that run was cancelled too", b -> b
-                .timeoutMs(10_000)
-                .waitUntil("nothing of it runs here", ctx -> !ownSystem(ctx).abilityNamed(RESTARTER).isActive()));
-        s.serverWaitUntil("the server ran the owner's second run and ended it as it was told", sc ->
-                RESTARTER_STARTS.get() == 2 && !serverSpec(sc, RESTARTER).isActive());
+        s.client(
+                EsMpStage.DRIVER,
+                "the owner starts the one that restarts on a cancel",
+                b -> b.step(
+                        "press",
+                        ctx -> ctx.check("it started", ownSystem(ctx).tryActivateAbility(handle(ctx, RESTARTER)))));
+        s.serverWaitUntil(
+                "the server runs it", sc -> serverSpec(sc, RESTARTER).isActive() && RESTARTER_STARTS.get() == 1);
+        s.server(
+                "the server cancels it",
+                sc -> sc.check(
+                        "cancelled",
+                        serverSystem(sc).endAbility(serverSpec(sc, RESTARTER).handle(), true)));
+        s.client(
+                EsMpStage.DRIVER,
+                "on the owner, its listener started it again, and that run was cancelled too",
+                b -> b.timeoutMs(10_000).waitUntil("nothing of it runs here", ctx -> !ownSystem(ctx)
+                        .abilityNamed(RESTARTER)
+                        .isActive()));
+        s.serverWaitUntil(
+                "the server ran the owner's second run and ended it as it was told",
+                sc -> RESTARTER_STARTS.get() == 2 && !serverSpec(sc, RESTARTER).isActive());
 
         // ---- an owner that switched its ability system off leaves the server's runs alone (§35.9 D2) ----
-        s.client(EsMpStage.DRIVER, "the owner switches its ability system off", b -> b
-                .step("off", ctx -> {
+        s.client(
+                EsMpStage.DRIVER,
+                "the owner switches its ability system off",
+                b -> b.step("off", ctx -> {
                     switchedOff = ownSystem(ctx);
                     switchedOff.setEnabled(false);
                 }));
-        s.server("the server starts the server-initiated one", sc -> sc.check("started",
-                serverSystem(sc).tryActivateAbility(serverSpec(sc, SERVER_INITIATED).handle())));
+        s.server(
+                "the server starts the server-initiated one",
+                sc -> sc.check(
+                        "started",
+                        serverSystem(sc)
+                                .tryActivateAbility(
+                                        serverSpec(sc, SERVER_INITIATED).handle())));
         s.serverSettle(40);
-        s.server("its run goes on: the switched-off owner did not end it", sc -> sc.check("still running",
-                serverSpec(sc, SERVER_INITIATED).isActive()));
-        s.client(EsMpStage.DRIVER, "the owner ran nothing of it, and switches back on", b -> b
-                .check("nothing of it runs here", ctx -> !switchedOff.abilityNamed(SERVER_INITIATED).isActive())
+        s.server(
+                "its run goes on: the switched-off owner did not end it",
+                sc -> sc.check("still running", serverSpec(sc, SERVER_INITIATED).isActive()));
+        s.client(EsMpStage.DRIVER, "the owner ran nothing of it, and switches back on", b -> b.check(
+                        "nothing of it runs here",
+                        ctx -> !switchedOff.abilityNamed(SERVER_INITIATED).isActive())
                 .step("on", ctx -> switchedOff.setEnabled(true)));
-        s.server("the server ends it", sc -> sc.check("ended",
-                serverSystem(sc).endAbility(serverSpec(sc, SERVER_INITIATED).handle())));
+        s.server(
+                "the server ends it",
+                sc -> sc.check(
+                        "ended",
+                        serverSystem(sc)
+                                .endAbility(serverSpec(sc, SERVER_INITIATED).handle())));
 
         // ---- an owner whose copy of a server-started run threw as it started tells the server, whose run ends: an
         //      ended copy says so, as Unreal's does (§35.10) ----
         s.server("the server starts the one that breaks on its owner", sc -> {
-            sc.check("started", serverSystem(sc).tryActivateAbility(serverSpec(sc, BREAKS_ON_OWNER).handle()));
+            sc.check(
+                    "started",
+                    serverSystem(sc)
+                            .tryActivateAbility(serverSpec(sc, BREAKS_ON_OWNER).handle()));
             sc.check("and runs here", serverSpec(sc, BREAKS_ON_OWNER).isActive());
         });
-        s.serverWaitUntil("the owner's copy threw, said so, and the server's run ended", sc ->
-                !serverSpec(sc, BREAKS_ON_OWNER).isActive());
+        s.serverWaitUntil(
+                "the owner's copy threw, said so, and the server's run ended",
+                sc -> !serverSpec(sc, BREAKS_ON_OWNER).isActive());
 
         // ---- a server that switches its ability system off ends the owner's run too: the switch is not sent, and the
         //      owner's copy is only ended by being told (§35.12 D1) ----
-        s.server("the server starts the server-initiated one once more", sc -> sc.check("started",
-                serverSystem(sc).tryActivateAbility(serverSpec(sc, SERVER_INITIATED).handle())));
-        s.client(EsMpStage.DRIVER, "the owner runs it too", b -> b
-                .timeoutMs(10_000)
-                .waitUntil("running here", ctx -> ownSystem(ctx).abilityNamed(SERVER_INITIATED).isActive()));
+        s.server(
+                "the server starts the server-initiated one once more",
+                sc -> sc.check(
+                        "started",
+                        serverSystem(sc)
+                                .tryActivateAbility(
+                                        serverSpec(sc, SERVER_INITIATED).handle())));
+        s.client(EsMpStage.DRIVER, "the owner runs it too", b -> b.timeoutMs(10_000)
+                .waitUntil(
+                        "running here",
+                        ctx -> ownSystem(ctx).abilityNamed(SERVER_INITIATED).isActive()));
         s.server("the server switches its ability system off", sc -> {
             switchedOff = serverSystem(sc);
             switchedOff.setEnabled(false);
-            sc.check("its run ended", !switchedOff.abilityNamed(SERVER_INITIATED).isActive());
+            sc.check(
+                    "its run ended", !switchedOff.abilityNamed(SERVER_INITIATED).isActive());
         });
-        s.client(EsMpStage.DRIVER, "and the owner's run is over", b -> b
-                .timeoutMs(10_000)
-                .waitUntil("it stops", ctx -> !ownSystem(ctx).abilityNamed(SERVER_INITIATED).isActive()));
+        s.client(EsMpStage.DRIVER, "and the owner's run is over", b -> b.timeoutMs(10_000)
+                .waitUntil(
+                        "it stops",
+                        ctx -> !ownSystem(ctx).abilityNamed(SERVER_INITIATED).isActive()));
         s.server("the server switches back on", sc -> switchedOff.setEnabled(true));
 
         s.teardownServer("unmount", sc -> EsMpStage.unmount(sc, EsMpFixtures.MOUNT));

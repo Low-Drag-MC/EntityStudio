@@ -16,12 +16,11 @@ import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.util.Tuple;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.util.Tuple;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Physics assets are made and opened here</b>: {@code +} makes an empty one, a double-click opens it in its own tab
@@ -37,10 +36,12 @@ public class PhysicsAssetContainer extends ResourceProviderContainer<PhysicsAsse
         super(provider);
         this.onDragProvider = path -> new DraggedAsset(provider.getResource(path), path);
         setAddDefault(PhysicsAsset::new);
-        setUiSupplier(path -> new UIElement().layout(layout -> {
-            layout.widthPercent(100);
-            layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(ESIcons.PHYSICS_ASSET_BG)));
+        setUiSupplier(path -> new UIElement()
+                .layout(layout -> {
+                    layout.widthPercent(100);
+                    layout.heightPercent(100);
+                })
+                .style(style -> style.backgroundTexture(ESIcons.PHYSICS_ASSET_BG)));
         // ⚠️ canOpen, not canEdit: a built-in is looked at even though it cannot be saved
         setCanOpen(path -> true);
         setOnEdit((container, path) -> openForEdit(path));
@@ -69,8 +70,8 @@ public class PhysicsAssetContainer extends ResourceProviderContainer<PhysicsAsse
         UUID uuid = UUID.randomUUID();
         // the path can change under the tab (a rename); the open entry is the live answer, this the last one known
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
-        PhysicsAssetEditorView view = new PhysicsAssetEditorView(state, saved -> save(pathOf(uuid, pathCache), saved),
-                () -> copyResource(pathOf(uuid, pathCache)));
+        PhysicsAssetEditorView view = new PhysicsAssetEditorView(
+                state, saved -> save(pathOf(uuid, pathCache), saved), () -> copyResource(pathOf(uuid, pathCache)));
         view.setAssetPath(path);
         view.addEventListener(UIEvents.ADDED, e -> OPEN_VIEWS.put(uuid, new Tuple<>(pathCache.get(), view)));
         view.addEventListener(UIEvents.REMOVED, e -> {

@@ -22,8 +22,7 @@ public final class SenseCodec {
     public static final String GRAPH = "graph";
     private static final String SETTINGS = "settings";
 
-    private SenseCodec() {
-    }
+    private SenseCodec() {}
 
     public static CompoundTag write(CompoundTag graph, ScriptSenseSettings settings) {
         CompoundTag tag = new CompoundTag();

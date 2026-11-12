@@ -24,8 +24,7 @@ import org.joml.Vector3f;
  */
 public final class SplineIk {
 
-    private SplineIk() {
-    }
+    private SplineIk() {}
 
     /** The twist at a point along the curve, 0..1 — Unreal's {@code FFloatMapping}. */
     public interface Twist {
@@ -44,15 +43,28 @@ public final class SplineIk {
      * @param offsetRotations the bind-pose correction per bone (see the node)
      * @param out             filled with the solved component-space transforms
      */
-    public static void solve(Quaternionf[] sourceRotation, Spline position, Quaternionf[] rotationKeys,
-                             Vector3f[] scaleKeys, Twist twist, float roll, float stretch, float offset,
-                             BoneAxis boneAxis, Quaternionf[] offsetRotations, float[] boneLengths,
-                             float originalSplineLength, int boneCount, Trs[] out, Scratch s) {
+    public static void solve(
+            Quaternionf[] sourceRotation,
+            Spline position,
+            Quaternionf[] rotationKeys,
+            Vector3f[] scaleKeys,
+            Twist twist,
+            float roll,
+            float stretch,
+            float offset,
+            BoneAxis boneAxis,
+            Quaternionf[] offsetRotations,
+            float[] boneLengths,
+            float originalSplineLength,
+            int boneCount,
+            Trs[] out,
+            Scratch s) {
         float totalLength = position.length();
         float totalAlpha = position.totalParam();
         // Unreal's TotalStretchRatio: at stretch 0 the bones keep their authored lengths and the
         // chain simply does not reach the end of a longer curve; at 1 they are scaled so it does
-        float stretchRatio = originalSplineLength <= 1e-6f ? 1f
+        float stretchRatio = originalSplineLength <= 1e-6f
+                ? 1f
                 : (originalSplineLength + (totalLength - originalSplineLength) * stretch) / originalSplineLength;
 
         s.cursor[0] = 0;
@@ -107,7 +119,11 @@ public final class SplineIk {
                 }
                 s.offsetRotation.set(offsetRotations[i + 1]);
             }
-            out[i].rotation.set(s.rollRotation).mul(s.direction).mul(s.offsetRotation).mul(s.splineRotation)
+            out[i].rotation
+                    .set(s.rollRotation)
+                    .mul(s.direction)
+                    .mul(s.offsetRotation)
+                    .mul(s.splineRotation)
                     .normalize();
         }
     }

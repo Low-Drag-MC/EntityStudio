@@ -7,14 +7,13 @@ import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.ResponseTable;
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
 import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Predicate;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Predicate;
 
 /**
  * <b>What every query shares</b>: how it filters and what it leaves out — Unreal's three filters
@@ -42,11 +41,13 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
     protected String channel = CollisionChannels.VISIBILITY_ID;
     /** What this query answers back to each object type — Unreal's {@code FCollisionResponseParams}, all Block by default. */
     protected ResponseTable queryResponses = ResponseTable.all(ChannelResponse.BLOCK);
+
     protected long objectMask;
     /** For a channel or profile query: the only object types it may meet, or 0 for any. */
     protected long typeLimit;
     /** Whether {@link #onlyObjectTypes} named any — a limit of 0 then is "none registered", not "any". */
     protected boolean typeLimited;
+
     protected final List<Entity> ignoredEntities = new ArrayList<>(1);
     protected final List<ColliderComponent> ignoredVolumes = new ArrayList<>(1);
     protected boolean ignoreBlocks;
@@ -58,12 +59,15 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
     protected boolean physicsBodies = true;
     protected boolean physicsBodiesBlock = true;
     protected boolean preciseFirst = true;
+
     @Nullable
     protected Predicate<Entity> filter;
+
     protected DrawDebugTrace debugType = DrawDebugTrace.NONE;
     protected float drawTime = DEFAULT_DRAW_TIME;
     protected int traceColor = DebugDraw.RED;
     protected int traceHitColor = DebugDraw.GREEN;
+
     @Nullable
     protected String traceTag;
 
@@ -288,15 +292,15 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
     protected ChannelResponse agree(String objectType, ResponseTable responses) {
         ChannelResponse result;
         if (mode == Mode.OBJECT_TYPES) {
-            result = (CollisionChannels.bit(objectType) & objectMask) != 0L ? ChannelResponse.BLOCK
+            result = (CollisionChannels.bit(objectType) & objectMask) != 0L
+                    ? ChannelResponse.BLOCK
                     : ChannelResponse.IGNORE;
         } else if (typeLimit != 0L && (CollisionChannels.bit(objectType) & typeLimit) == 0L) {
             result = ChannelResponse.IGNORE;
         } else {
             result = ChannelResponse.min(responses.get(channel), queryResponses.get(objectType));
         }
-        if (result == ChannelResponse.BLOCK && ignoreBlocks
-                || result == ChannelResponse.OVERLAP && ignoreTouches) {
+        if (result == ChannelResponse.BLOCK && ignoreBlocks || result == ChannelResponse.OVERLAP && ignoreTouches) {
             return ChannelResponse.IGNORE;
         }
         return result;
@@ -359,7 +363,8 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
         List<ColliderComponent> live = Body.liveVolumes(entity);
         for (int i = 0; i < live.size(); i++) {
             ColliderComponent volume = live.get(i);
-            if (volume != asker() && !ignoredVolumes.contains(volume)
+            if (volume != asker()
+                    && !ignoredVolumes.contains(volume)
                     && agree(volume.objectType(), volume.responses()) != ChannelResponse.IGNORE) {
                 return true;
             }
@@ -419,7 +424,8 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
             return ChannelResponse.IGNORE;
         }
         CollisionProfile actor = CollisionProfiles.get(CollisionProfiles.PHYSICS_ACTOR);
-        ChannelResponse response = actor == null || !actor.enabled().hasQuery() ? ChannelResponse.IGNORE
+        ChannelResponse response = actor == null || !actor.enabled().hasQuery()
+                ? ChannelResponse.IGNORE
                 : agree(CollisionChannels.PHYSICS_BODY_ID, actor.responses());
         if (response == ChannelResponse.BLOCK && !physicsBodiesBlock) {
             return ignoreTouches ? ChannelResponse.IGNORE : ChannelResponse.OVERLAP;

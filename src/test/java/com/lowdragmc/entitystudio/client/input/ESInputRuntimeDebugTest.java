@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.client.input;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.client.input.ESInputRuntime.BindingStatus;
 import com.lowdragmc.entitystudio.client.input.ESInputRuntime.BindingView;
 import com.lowdragmc.entitystudio.client.input.ESInputRuntime.ContextView;
@@ -17,20 +21,15 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>What the input runtime keeps for the debugger</b> — the answer its rebuild ran on, which it used to throw
@@ -107,18 +106,27 @@ class ESInputRuntimeDebugTest {
         library.action(DISMOUNT, new InputActionDef());
         library.action(PRONE, new InputActionDef());
         library.action(WALK, new InputActionDef());
-        library.context(ON_FOOT, new InputContextDef().priority(0)
-                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP)))
-                .bind(new InputBinding(C, new InputMappingDef(PRONE)))
-                .bind(new InputBinding(W, new InputMappingDef(WALK))));
-        library.context(MOUNTED, new InputContextDef().priority(10)
-                .suppressing(VanillaInteraction.BREAK_BLOCK)
-                .bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT)))
-                .bind(new InputBinding(C, new InputMappingDef(NOWHERE))));
-        library.context(AIMING, new InputContextDef().priority(20)
-                .perspective(PerspectiveFilter.THIRD_PERSON)
-                .suppressing(VanillaInteraction.ATTACK_ENTITY)
-                .bind(new InputBinding(W, new InputMappingDef(JUMP))));
+        library.context(
+                ON_FOOT,
+                new InputContextDef()
+                        .priority(0)
+                        .bind(new InputBinding(SPACE, new InputMappingDef(JUMP)))
+                        .bind(new InputBinding(C, new InputMappingDef(PRONE)))
+                        .bind(new InputBinding(W, new InputMappingDef(WALK))));
+        library.context(
+                MOUNTED,
+                new InputContextDef()
+                        .priority(10)
+                        .suppressing(VanillaInteraction.BREAK_BLOCK)
+                        .bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT)))
+                        .bind(new InputBinding(C, new InputMappingDef(NOWHERE))));
+        library.context(
+                AIMING,
+                new InputContextDef()
+                        .priority(20)
+                        .perspective(PerspectiveFilter.THIRD_PERSON)
+                        .suppressing(VanillaInteraction.ATTACK_ENTITY)
+                        .bind(new InputBinding(W, new InputMappingDef(JUMP))));
 
         runtime.perspective(ViewPerspective.FIRST_PERSON);
         runtime.push(ON_FOOT);
@@ -126,11 +134,13 @@ class ESInputRuntimeDebugTest {
         runtime.push(AIMING);
         runtime.advance(TICK);
 
-        assertEquals(List.of(
+        assertEquals(
+                List.of(
                         new ContextView(AIMING, 20, PerspectiveFilter.THIRD_PERSON, false),
                         new ContextView(MOUNTED, 10, PerspectiveFilter.ANY, true),
                         new ContextView(ON_FOOT, 0, PerspectiveFilter.ANY, true)),
-                runtime.contextsForDebug(), "highest priority first, the off one among them");
+                runtime.contextsForDebug(),
+                "highest priority first, the off one among them");
 
         assertEquals(BindingStatus.CONTEXT_OFF, binding(AIMING, W).status());
         assertEquals(BindingStatus.LIVE, binding(MOUNTED, SPACE).status());
@@ -142,7 +152,9 @@ class ESInputRuntimeDebugTest {
         assertEquals(DISMOUNT, jump.maskedByAction(), "and its dismount");
 
         BindingView prone = binding(ON_FOOT, C);
-        assertEquals(BindingStatus.MASKED, prone.status(),
+        assertEquals(
+                BindingStatus.MASKED,
+                prone.status(),
                 "⚠️ an action that is not there still takes its key from the context below");
         assertEquals(NOWHERE, prone.maskedByAction());
 
@@ -150,9 +162,13 @@ class ESInputRuntimeDebugTest {
         assertEquals(BindingStatus.LIVE, walk.status(), "the off context took nothing — W is still the foot's");
         assertEquals("", walk.maskedByContext(), "and a live binding is masked by nobody");
 
-        assertEquals(List.of(DISMOUNT, WALK), runtime.actionsForDebug(),
+        assertEquals(
+                List.of(DISMOUNT, WALK),
+                runtime.actionsForDebug(),
                 "only what a live binding feeds is evaluated, sorted as Unreal sorts them");
-        assertEquals(Set.of(VanillaInteraction.BREAK_BLOCK), runtime.suppressedForDebug(),
+        assertEquals(
+                Set.of(VanillaInteraction.BREAK_BLOCK),
+                runtime.suppressedForDebug(),
                 "what the live contexts turn off — the off one turns nothing off");
     }
 
@@ -165,10 +181,11 @@ class ESInputRuntimeDebugTest {
     void aBindingLiveUnderAHeldKeySaysItIsHeldOverUntilTheKeyComesUp() {
         library.action(JUMP, new InputActionDef());
         library.action(DISMOUNT, new InputActionDef());
-        library.context(ON_FOOT, new InputContextDef().priority(0)
-                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
-        library.context(MOUNTED, new InputContextDef().priority(10)
-                .bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT))));
+        library.context(
+                ON_FOOT, new InputContextDef().priority(0).bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        library.context(
+                MOUNTED,
+                new InputContextDef().priority(10).bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT))));
         runtime.push(ON_FOOT);
         runtime.push(MOUNTED);
         runtime.advance(TICK);
@@ -195,8 +212,9 @@ class ESInputRuntimeDebugTest {
         HoldTrigger keyHold = new HoldTrigger();
         keyHold.holdSeconds = 0.4f;
         library.action(JUMP, new InputActionDef().trigger(actionHold));
-        library.context(ON_FOOT, new InputContextDef()
-                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP).trigger(keyHold))));
+        library.context(
+                ON_FOOT,
+                new InputContextDef().bind(new InputBinding(SPACE, new InputMappingDef(JUMP).trigger(keyHold))));
         runtime.push(ON_FOOT);
         runtime.advance(TICK);
         assertEquals("", binding(ON_FOOT, SPACE).triggerDebugState(), "nothing held, nothing to say");
@@ -204,7 +222,9 @@ class ESInputRuntimeDebugTest {
         ClientKeys.hold(SPACE, 1f);
         runtime.advance(TICK);
         runtime.advance(TICK);
-        assertEquals("Hold:0.10/0.40", binding(ON_FOOT, SPACE).triggerDebugState(),
+        assertEquals(
+                "Hold:0.10/0.40",
+                binding(ON_FOOT, SPACE).triggerDebugState(),
                 "the binding's own copy, which holds the timer — not the asset's, which never runs");
         assertEquals("Hold:0.10/1.00", runtime.actionTriggerDebugState(JUMP));
         assertEquals("", keyHold.debugState(), "the asset's trigger is untouched");
@@ -214,8 +234,7 @@ class ESInputRuntimeDebugTest {
     @Test
     void clearingForgetsWhatTheDebuggerWasShown() {
         library.action(JUMP, new InputActionDef());
-        library.context(ON_FOOT, new InputContextDef()
-                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        library.context(ON_FOOT, new InputContextDef().bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
         runtime.push(ON_FOOT);
         runtime.advance(TICK);
         assertFalse(runtime.bindingsForDebug().isEmpty());

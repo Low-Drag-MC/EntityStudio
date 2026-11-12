@@ -51,15 +51,18 @@ public final class Skeleton {
     public Skeleton(Joint[] joints, LocalPose bindPose, Map<String, BlendProfile> profiles) {
         if (joints.length == 0) throw new IllegalArgumentException("skeleton must have at least one joint");
         if (bindPose.size() != joints.length) {
-            throw new IllegalArgumentException("bind pose size " + bindPose.size() + " != joint count " + joints.length);
+            throw new IllegalArgumentException(
+                    "bind pose size " + bindPose.size() + " != joint count " + joints.length);
         }
         this.byName = new HashMap<>(joints.length * 2);
         for (int i = 0; i < joints.length; i++) {
             Joint j = joints[i];
             if (j.parent() >= i) {
-                throw new IllegalArgumentException("joint " + j.name() + " (" + i + ") is not in topological order, parent=" + j.parent());
+                throw new IllegalArgumentException(
+                        "joint " + j.name() + " (" + i + ") is not in topological order, parent=" + j.parent());
             }
-            if (j.parent() < -1) throw new IllegalArgumentException("joint " + j.name() + " has invalid parent " + j.parent());
+            if (j.parent() < -1)
+                throw new IllegalArgumentException("joint " + j.name() + " has invalid parent " + j.parent());
             if (byName.put(j.name(), i) != null) {
                 throw new IllegalArgumentException("duplicate joint name: " + j.name());
             }
@@ -149,9 +152,16 @@ public final class Skeleton {
      */
     public org.joml.Matrix4f bindTransform(int joint, org.joml.Matrix4f dest) {
         return dest.translationRotateScale(
-                bindPose.tx(joint), bindPose.ty(joint), bindPose.tz(joint),
-                bindPose.rx(joint), bindPose.ry(joint), bindPose.rz(joint), bindPose.rw(joint),
-                bindPose.sx(joint), bindPose.sy(joint), bindPose.sz(joint));
+                bindPose.tx(joint),
+                bindPose.ty(joint),
+                bindPose.tz(joint),
+                bindPose.rx(joint),
+                bindPose.ry(joint),
+                bindPose.rz(joint),
+                bindPose.rw(joint),
+                bindPose.sx(joint),
+                bindPose.sy(joint),
+                bindPose.sz(joint));
     }
 
     /**

@@ -2,11 +2,10 @@ package com.lowdragmc.entitystudio.gui.editor.curve;
 
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A curve a row edits that is not an object of its own where it is kept</b> (doc 53) — kept as text in an animation graph
@@ -19,10 +18,13 @@ public final class HeldCurve {
     private final Supplier<Object> stamp;
     private final Supplier<RichCurve> read;
     private final Consumer<RichCurve> write;
+
     @Nullable
     private Object seen;
+
     @Nullable
     private RichCurve working;
+
     @Nullable
     private Supplier<RichCurve> shownWhenEmpty;
 
@@ -35,9 +37,8 @@ public final class HeldCurve {
     /** A curve kept as its text ({@link RichCurveCodec#toText}): read again when the text is another. */
     public static HeldCurve ofText(Supplier<String> text, Consumer<String> writeText) {
         HeldCurve[] self = new HeldCurve[1];
-        self[0] = new HeldCurve(() -> Objects.requireNonNullElse(text.get(), ""),
-                () -> RichCurveCodec.fromText(text.get()),
-                curve -> {
+        self[0] = new HeldCurve(
+                () -> Objects.requireNonNullElse(text.get(), ""), () -> RichCurveCodec.fromText(text.get()), curve -> {
                     String written = RichCurveCodec.toText(curve);
                     self[0].seen = written;
                     writeText.accept(written);
@@ -51,7 +52,8 @@ public final class HeldCurve {
      */
     public static HeldCurve ofCopy(Supplier<RichCurve> kept, Consumer<RichCurve> keep) {
         HeldCurve[] self = new HeldCurve[1];
-        self[0] = new HeldCurve(kept::get,
+        self[0] = new HeldCurve(
+                kept::get,
                 () -> {
                     RichCurve now = kept.get();
                     return now == null ? new RichCurve() : now.copy();
@@ -61,7 +63,8 @@ public final class HeldCurve {
                     // before keeping it: what keeping it sets off may read this again
                     self[0].seen = stored;
                     keep.accept(stored);
-                    // ⚠️ A host that keeps nothing when nothing changed — a montage's blend — still holds the equal curve it
+                    // ⚠️ A host that keeps nothing when nothing changed — a montage's blend — still holds the equal
+                    // curve it
                     // had: that is what this wrote. Taken for another, the next read gave a new working curve, and the
                     // curve editor window, still on the old one, went on editing a curve nobody kept.
                     RichCurve now = kept.get();

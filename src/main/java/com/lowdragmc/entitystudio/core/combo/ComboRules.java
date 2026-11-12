@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.core.combo;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.function.Predicate;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What a press does to a combo</b> (doc 57 §11.3) — worked out from the graph, the move playing and where its montage
@@ -32,8 +31,7 @@ import java.util.function.Predicate;
  */
 public final class ComboRules {
 
-    private ComboRules() {
-    }
+    private ComboRules() {}
 
     /** What the press does: nothing, go on now, or go on at the playing move's cancel point. */
     public enum Kind {
@@ -61,8 +59,14 @@ public final class ComboRules {
      * @param slack    how far outside a window a press still counts — a server's allowance for a client whose playhead
      *                 runs ahead of its own; 0 where the press was made
      */
-    public static Decision decide(ComboGraph graph, @Nullable ComboMove current, float position, ComboWindows windows,
-                                  GameplayTag input, Predicate<ComboLink> takeable, float slack) {
+    public static Decision decide(
+            ComboGraph graph,
+            @Nullable ComboMove current,
+            float position,
+            ComboWindows windows,
+            GameplayTag input,
+            Predicate<ComboLink> takeable,
+            float slack) {
         if (input == null || input.isNone()) {
             return Decision.NONE;
         }
@@ -71,7 +75,8 @@ public final class ComboRules {
             return entry == null ? Decision.NONE : new Decision(Kind.NOW, entry);
         }
         float cancel = windows.cancelPoint(current.cancelPointName());
-        // its own links for the press: one that may be taken, its window open, goes on; it is past them once the last of
+        // its own links for the press: one that may be taken, its window open, goes on; it is past them once the last
+        // of
         // their windows has closed, and never before its cancel point
         boolean own = false;
         float pastFrom = cancel;
@@ -84,11 +89,12 @@ public final class ComboRules {
                 return at(cancel, position, link);
             }
             if (link.window().isEmpty()) {
-                continue;   // over the whole move: no window to be past
+                continue; // over the whole move: no window to be past
             }
             List<ComboWindows.Window> named = windows.named(link.window());
             if (named.isEmpty()) {
-                // ⚠️ a window the montage has not got (yet, or any more): one that never closes — a way drawn before its
+                // ⚠️ a window the montage has not got (yet, or any more): one that never closes — a way drawn before
+                // its
                 // window was would otherwise act on every press
                 pastFrom = Float.MAX_VALUE;
             }
@@ -104,7 +110,8 @@ public final class ComboRules {
             ComboLink entry = firstTakeable(graph.linksFrom(null), input, takeable);
             return entry == null ? Decision.NONE : at(cancel, position, entry);
         }
-        // its own key, no link of its own taking it now: before its windows have all closed, or its cancel point, nothing
+        // its own key, no link of its own taking it now: before its windows have all closed, or its cancel point,
+        // nothing
         if (position + slack < pastFrom) {
             return Decision.NONE;
         }

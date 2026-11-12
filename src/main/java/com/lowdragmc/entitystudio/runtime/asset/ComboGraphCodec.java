@@ -7,14 +7,13 @@ import com.lowdragmc.entitystudio.core.combo.ComboMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>A combo graph on disk</b> — {@code <name>.es_combo_graph.nbt} (doc 57 §11): its moves and its links, each by its id,
@@ -27,8 +26,7 @@ public final class ComboGraphCodec {
     /** The file type — what the library's file provider names the file after. */
     public static final String TYPE = "es_combo_graph";
 
-    private ComboGraphCodec() {
-    }
+    private ComboGraphCodec() {}
 
     public static CompoundTag write(@Nullable ComboGraph graph) {
         CompoundTag tag = new CompoundTag();
@@ -145,8 +143,8 @@ public final class ComboGraphCodec {
     }
 
     private static ComboLink readLink(CompoundTag tag) {
-        ComboLink link = new ComboLink(tag.getUUID("id"), tag.hasUUID("from") ? tag.getUUID("from") : null,
-                tag.getUUID("to"));
+        ComboLink link =
+                new ComboLink(tag.getUUID("id"), tag.hasUUID("from") ? tag.getUUID("from") : null, tag.getUUID("to"));
         GameplayTag input = GameplayTag.tryOf(tag.getString("input"));
         link.setInput(input == null ? GameplayTag.NONE : input)
                 .setWindow(tag.getString("window"))

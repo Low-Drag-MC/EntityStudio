@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.core.debug;
 
 import io.netty.buffer.ByteBuf;
+import java.util.List;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
-
-import java.util.List;
 
 /**
  * <b>One collider, as a reading</b> — what the debugger's Collider section draws.
@@ -43,10 +42,22 @@ import java.util.List;
  * @param ignored       which, in id order, the first {@link #LISTED}
  * @param beganAgo      ticks since it last began an overlap, or {@code -1} when it never has
  */
-public record ColliderDebugSnapshot(String profile, String objectType, String bone, String shape,
-                                    boolean switchedOn, int leases, boolean overridden, String outOfWorld,
-                                    boolean overlapEvents, boolean noticing, int overlapCount, List<Other> overlaps,
-                                    int ignoredCount, List<Other> ignored, int beganAgo) {
+public record ColliderDebugSnapshot(
+        String profile,
+        String objectType,
+        String bone,
+        String shape,
+        boolean switchedOn,
+        int leases,
+        boolean overridden,
+        String outOfWorld,
+        boolean overlapEvents,
+        boolean noticing,
+        int overlapCount,
+        List<Other> overlaps,
+        int ignoredCount,
+        List<Other> ignored,
+        int beganAgo) {
 
     /**
      * How many of each list travel. A trigger in a crowd holds a pair per mob, and a panel of a hundred names
@@ -65,9 +76,12 @@ public record ColliderDebugSnapshot(String profile, String objectType, String bo
     public record Other(int entityId, String entity, String part) {
 
         public static final StreamCodec<ByteBuf, Other> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.VAR_INT, Other::entityId,
-                ByteBufCodecs.STRING_UTF8, Other::entity,
-                ByteBufCodecs.STRING_UTF8, Other::part,
+                ByteBufCodecs.VAR_INT,
+                Other::entityId,
+                ByteBufCodecs.STRING_UTF8,
+                Other::entity,
+                ByteBufCodecs.STRING_UTF8,
+                Other::part,
                 Other::new);
 
         /**
@@ -91,8 +105,8 @@ public record ColliderDebugSnapshot(String profile, String objectType, String bo
      * ⚠️ By hand, because {@code StreamCodec.composite} stops at six fields and this has fifteen — the order below
      * is the contract between the two halves, and {@code ColliderDebugGameTest}'s round trip is what checks it.
      */
-    public static final StreamCodec<RegistryFriendlyByteBuf, ColliderDebugSnapshot> STREAM_CODEC =
-            StreamCodec.of((buffer, value) -> {
+    public static final StreamCodec<RegistryFriendlyByteBuf, ColliderDebugSnapshot> STREAM_CODEC = StreamCodec.of(
+            (buffer, value) -> {
                 buffer.writeUtf(value.profile());
                 buffer.writeUtf(value.objectType());
                 buffer.writeUtf(value.bone());
@@ -108,10 +122,23 @@ public record ColliderDebugSnapshot(String profile, String objectType, String bo
                 buffer.writeVarInt(value.ignoredCount());
                 Other.LIST_CODEC.encode(buffer, value.ignored());
                 buffer.writeVarInt(value.beganAgo());
-            }, buffer -> new ColliderDebugSnapshot(buffer.readUtf(), buffer.readUtf(), buffer.readUtf(),
-                    buffer.readUtf(), buffer.readBoolean(), buffer.readVarInt(), buffer.readBoolean(), buffer.readUtf(),
-                    buffer.readBoolean(), buffer.readBoolean(), buffer.readVarInt(), Other.LIST_CODEC.decode(buffer),
-                    buffer.readVarInt(), Other.LIST_CODEC.decode(buffer), buffer.readVarInt()));
+            },
+            buffer -> new ColliderDebugSnapshot(
+                    buffer.readUtf(),
+                    buffer.readUtf(),
+                    buffer.readUtf(),
+                    buffer.readUtf(),
+                    buffer.readBoolean(),
+                    buffer.readVarInt(),
+                    buffer.readBoolean(),
+                    buffer.readUtf(),
+                    buffer.readBoolean(),
+                    buffer.readBoolean(),
+                    buffer.readVarInt(),
+                    Other.LIST_CODEC.decode(buffer),
+                    buffer.readVarInt(),
+                    Other.LIST_CODEC.decode(buffer),
+                    buffer.readVarInt()));
 
     public ColliderDebugSnapshot {
         overlaps = listed(overlaps);

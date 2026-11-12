@@ -98,7 +98,8 @@ public abstract class AnimEditorNode extends Node {
         var graphModel = model == null ? null : model.getGraphModel();
         while (graphModel != null) {
             if (graphModel instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl custom
-                    && custom.getGraph() instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.BlueprintOwned owned) {
+                    && custom.getGraph()
+                            instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.BlueprintOwned owned) {
                 var blueprint = owned.blueprint();
                 if (blueprint != null) {
                     return blueprint;
@@ -120,15 +121,16 @@ public abstract class AnimEditorNode extends Node {
             return null;
         }
         var variable = blueprint.variable(readStringOption("var", ""));
-        return variable == null ? null
-                : com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint
-                        .typeOf(variable);
+        return variable == null
+                ? null
+                : com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint.typeOf(variable);
     }
 
     @Override
     public Component getDisplayName() {
         var attribute = getClass().getAnnotation(NodeAttribute.class);
-        return attribute == null ? Component.literal(getClass().getSimpleName())
+        return attribute == null
+                ? Component.literal(getClass().getSimpleName())
                 : Component.translatable(attribute.name());
     }
 
@@ -172,7 +174,8 @@ public abstract class AnimEditorNode extends Node {
     @org.jetbrains.annotations.Nullable
     protected com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance previewInstance() {
         var blueprint = blueprint();
-        var debugged = blueprint == null ? null
+        var debugged = blueprint == null
+                ? null
                 : com.lowdragmc.entitystudio.gui.editor.animgraph.AnimDebugSource.forBlueprint(blueprint);
         if (debugged != null) {
             // which instance, not just which component: a debugger can be on a linked layer's
@@ -214,8 +217,7 @@ public abstract class AnimEditorNode extends Node {
      * A bone this node names: the option it is written in, the option's label, and the name — what
      * the rig check ({@code RigValidation}) reads to say "this rig has no such bone" on the node.
      */
-    public record BoneRef(String optionId, String label, String bone) {
-    }
+    public record BoneRef(String optionId, String label, String bone) {}
 
     /** Every bone this node names, blanks included (the check skips them). Empty for a node naming none. */
     public java.util.List<BoneRef> boneReferences() {
@@ -235,8 +237,7 @@ public abstract class AnimEditorNode extends Node {
      * identical three-line body, and a tenth would have made it ten.
      */
     public String boneOption(String optionId) {
-        return rawOption(optionId) instanceof com.lowdragmc.entitystudio.core.skeleton.BoneName bone
-                ? bone.name() : "";
+        return rawOption(optionId) instanceof com.lowdragmc.entitystudio.core.skeleton.BoneName bone ? bone.name() : "";
     }
 
     public String readStringOption(String optionId, String fallback) {
@@ -327,5 +328,4 @@ public abstract class AnimEditorNode extends Node {
             constant.setValue(entry.getValue());
         }
     }
-
 }

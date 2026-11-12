@@ -26,8 +26,7 @@ public class BlockRendererComponent extends ESComponent implements BoundedRender
     // Null until an author picks one, which is also what a freshly added component draws: nothing. ⚠️ Null rather than
     // Blocks.AIR.defaultBlockState() — see ESComponent's note on field initialisers.
     @Nullable
-    @Configurable(name = "entitystudio.renderer.block_state",
-            tips = "entitystudio.renderer.block_state.tips")
+    @Configurable(name = "entitystudio.renderer.block_state", tips = "entitystudio.renderer.block_state.tips")
     @ScriptProperty(getter = "blockState", setter = "setBlockState", category = "es_rendering")
     private BlockState blockState;
 

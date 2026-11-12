@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
@@ -11,14 +14,10 @@ import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-import org.joml.Quaternionf;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
 import java.util.Map;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.*;
+import org.joml.Quaternionf;
+import org.junit.jupiter.api.Test;
 
 /**
  * Aim Offset and Make Dynamic Additive — design doc 30 §3.3, Unreal's
@@ -35,8 +34,9 @@ class AimOffsetGraphTest {
 
     private static Track turn(String joint, float degrees, float ax, float ay, float az) {
         Quaternionf q = new Quaternionf().fromAxisAngleDeg(ax, ay, az, degrees);
-        return new Track(joint, TrackPath.ROTATION, Interpolation.LINEAR, new float[]{0f, 1f},
-                new float[]{q.x, q.y, q.z, q.w, q.x, q.y, q.z, q.w});
+        return new Track(joint, TrackPath.ROTATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+            q.x, q.y, q.z, q.w, q.x, q.y, q.z, q.w
+        });
     }
 
     private static float degrees(Quaternionf q) {
@@ -45,13 +45,15 @@ class AimOffsetGraphTest {
 
     /** Two samples: aim at -1 turns the arm 40° one way, at +1 the other way. */
     private static BlendSpace aimSpace() {
-        return new BlendSpace("aim", new BlendSpace.Axis("Aim", -1f, 1f), null,
-                List.of(new BlendSpace.Sample("aim_left", -1f, 0f),
-                        new BlendSpace.Sample("aim_right", 1f, 0f)));
+        return new BlendSpace(
+                "aim",
+                new BlendSpace.Axis("Aim", -1f, 1f),
+                null,
+                List.of(new BlendSpace.Sample("aim_left", -1f, 0f), new BlendSpace.Sample("aim_right", 1f, 0f)));
     }
 
     private static Clip aimSample(String name, float degrees) {
-        return new Clip(name, 1f, true, new Track[]{turn("arm", degrees, 0, 1, 0)}, Clip.NO_NOTIFIES, null)
+        return new Clip(name, 1f, true, new Track[] {turn("arm", degrees, 0, 1, 0)}, Clip.NO_NOTIFIES, null)
                 .withAdditive(AdditiveSettings.rotationOffsetAgainstRefPose());
     }
 
@@ -73,7 +75,10 @@ class AimOffsetGraphTest {
         for (Clip clip : clips) {
             byName.put(clip.name(), clip);
         }
-        return AnimGraphBinding.bind(compileOk(ir), skeleton3(), byName::get,
+        return AnimGraphBinding.bind(
+                compileOk(ir),
+                skeleton3(),
+                byName::get,
                 name -> space != null && name.equals(space.name()) ? space : null);
     }
 
@@ -91,8 +96,8 @@ class AimOffsetGraphTest {
     @Test
     void anAimOffsetTurnsTheJointByWhicheverSampleTheAimAsksFor() {
         Clip stand = constX("stand", "spine", 0f, 1f, true);
-        AnimGraphBinding binding = bind(aimGraph("aim"), aimSpace(), stand,
-                aimSample("aim_left", -40f), aimSample("aim_right", 40f));
+        AnimGraphBinding binding =
+                bind(aimGraph("aim"), aimSpace(), stand, aimSample("aim_left", -40f), aimSample("aim_right", 40f));
         assertTrue(binding.diagnostics().isEmpty(), () -> "binding: " + binding.diagnostics());
 
         Quaternionf left = armAt(binding, -1f);
@@ -130,11 +135,15 @@ class AimOffsetGraphTest {
         g.wire(which, "out", aim, "blendSpace");
         g.wire(aim, "pose", out, "result");
 
-        BlendSpace wide = new BlendSpace("wide", new BlendSpace.Axis("Aim", -1f, 1f), null,
-                List.of(new BlendSpace.Sample("wide_left", -1f, 0f),
-                        new BlendSpace.Sample("wide_right", 1f, 0f)));
+        BlendSpace wide = new BlendSpace(
+                "wide",
+                new BlendSpace.Axis("Aim", -1f, 1f),
+                null,
+                List.of(new BlendSpace.Sample("wide_left", -1f, 0f), new BlendSpace.Sample("wide_right", 1f, 0f)));
         Map<String, BlendSpace> spaces = Map.of("wide", wide, "aim", aimSpace());
-        AnimGraphBinding binding = AnimGraphBinding.bind(compileOk(g.build()), skeleton3(),
+        AnimGraphBinding binding = AnimGraphBinding.bind(
+                compileOk(g.build()),
+                skeleton3(),
                 name -> switch (name) {
                     case "stand" -> constX("stand", "spine", 0f, 1f, true);
                     case "wide_left" -> aimSample("wide_left", -70f);
@@ -142,10 +151,14 @@ class AimOffsetGraphTest {
                     case "aim_left" -> aimSample("aim_left", -40f);
                     case "aim_right" -> aimSample("aim_right", 40f);
                     default -> null;
-                }, spaces::get);
+                },
+                spaces::get);
         assertTrue(binding.diagnostics().isEmpty(), () -> "binding: " + binding.diagnostics());
 
-        assertEquals(70f, degrees(armAt(binding, 1f)), 0.1f,
+        assertEquals(
+                70f,
+                degrees(armAt(binding, 1f)),
+                0.1f,
                 "the variable's own default picked the wide space, not the node's setting");
 
         // and moving the variable moves the arm, without rebuilding anything
@@ -155,22 +168,28 @@ class AimOffsetGraphTest {
         instance.update(0.1f);
         LocalPose pose = new LocalPose(3);
         instance.evaluate(pose);
-        assertEquals(40f, degrees(pose.getRotation(ARM, new Quaternionf())), 0.1f,
+        assertEquals(
+                40f,
+                degrees(pose.getRotation(ARM, new Quaternionf())),
+                0.1f,
                 "pointing it at the other space turns the arm by that space's amount");
     }
 
     /** A blend space reference, the way an asset variable is declared (doc 39 §4.1). */
-    private static final VarType SPACE =
-            VarType.reference("test:blend_space", "Blend Space", String.class, 0xFFD9A55B);
+    private static final VarType SPACE = VarType.reference("test:blend_space", "Blend Space", String.class, 0xFFD9A55B);
 
     /** ⚠️ The base pose has to survive: an aim offset adds to the animation, it does not replace it. */
     @Test
     void theBasePoseIsStillThereUnderTheOffset() {
-        Clip stand = new Clip("stand", 1f, true,
-                new Track[]{turn("spine", 25f, 1, 0, 0), linearXTrack("spine", 3f, 3f, 1f)},
-                Clip.NO_NOTIFIES, null);
-        AnimGraphBinding binding = bind(aimGraph("aim"), aimSpace(), stand,
-                aimSample("aim_left", -40f), aimSample("aim_right", 40f));
+        Clip stand = new Clip(
+                "stand",
+                1f,
+                true,
+                new Track[] {turn("spine", 25f, 1, 0, 0), linearXTrack("spine", 3f, 3f, 1f)},
+                Clip.NO_NOTIFIES,
+                null);
+        AnimGraphBinding binding =
+                bind(aimGraph("aim"), aimSpace(), stand, aimSample("aim_left", -40f), aimSample("aim_right", 40f));
 
         AnimGraphInstance instance = binding.newInstance();
         instance.setFloat(instance.paramIndex("Aim"), 1f);
@@ -179,7 +198,10 @@ class AimOffsetGraphTest {
         instance.evaluate(pose);
 
         assertEquals(3f, pose.tx(SPINE), 1e-4f, "the base pose's own translation is untouched");
-        assertEquals(25f, degrees(pose.getRotation(SPINE, new Quaternionf())), 0.1f,
+        assertEquals(
+                25f,
+                degrees(pose.getRotation(SPINE, new Quaternionf())),
+                0.1f,
                 "and so is its rotation — the offset was asked for on the arm");
     }
 
@@ -192,12 +214,12 @@ class AimOffsetGraphTest {
     @Test
     void aBlendSpaceOfOrdinaryClipsUnderAnAimOffsetIsReported() {
         Clip stand = constX("stand", "spine", 0f, 1f, true);
-        Clip plainLeft = new Clip("aim_left", 1f, true, new Track[]{turn("arm", -40f, 0, 1, 0)},
-                Clip.NO_NOTIFIES, null);
-        AnimGraphBinding binding = bind(aimGraph("aim"), aimSpace(), stand, plainLeft,
-                aimSample("aim_right", 40f));
+        Clip plainLeft =
+                new Clip("aim_left", 1f, true, new Track[] {turn("arm", -40f, 0, 1, 0)}, Clip.NO_NOTIFIES, null);
+        AnimGraphBinding binding = bind(aimGraph("aim"), aimSpace(), stand, plainLeft, aimSample("aim_right", 40f));
 
-        assertTrue(binding.diagnostics().stream()
+        assertTrue(
+                binding.diagnostics().stream()
                         .anyMatch(d -> d.contains("aim_left") && d.contains("not marked additive")),
                 "diagnostics were " + binding.diagnostics());
     }
@@ -205,13 +227,13 @@ class AimOffsetGraphTest {
     @Test
     void aLocalSpaceAdditiveUnderAMeshSpaceNodeIsReported() {
         Clip stand = constX("stand", "spine", 0f, 1f, true);
-        Clip wrongKind = new Clip("aim_left", 1f, true, new Track[]{turn("arm", -40f, 0, 1, 0)},
-                Clip.NO_NOTIFIES, null).withAdditive(AdditiveSettings.againstRefPose());
-        AnimGraphBinding binding = bind(aimGraph("aim"), aimSpace(), stand, wrongKind,
-                aimSample("aim_right", 40f));
+        Clip wrongKind = new Clip(
+                        "aim_left", 1f, true, new Track[] {turn("arm", -40f, 0, 1, 0)}, Clip.NO_NOTIFIES, null)
+                .withAdditive(AdditiveSettings.againstRefPose());
+        AnimGraphBinding binding = bind(aimGraph("aim"), aimSpace(), stand, wrongKind, aimSample("aim_right", 40f));
 
-        assertTrue(binding.diagnostics().stream()
-                        .anyMatch(d -> d.contains("aim_left") && d.contains("local-space")),
+        assertTrue(
+                binding.diagnostics().stream().anyMatch(d -> d.contains("aim_left") && d.contains("local-space")),
                 "diagnostics were " + binding.diagnostics());
     }
 
@@ -226,7 +248,8 @@ class AimOffsetGraphTest {
 
         var result = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler.compile(g.build());
         assertFalse(result.success());
-        assertTrue(result.report().messages().stream().anyMatch(m -> m.text().contains("Aim Offset")),
+        assertTrue(
+                result.report().messages().stream().anyMatch(m -> m.text().contains("Aim Offset")),
                 "report was " + result.report().messages());
     }
 
@@ -251,8 +274,8 @@ class AimOffsetGraphTest {
         g.wire(make, "pose", apply, "additive");
         g.wire(apply, "pose", out, "result");
 
-        AnimGraphBinding binding = bind(g.build(), null,
-                constX("idle", "spine", 2f, 1f, true), constX("react", "spine", 5f, 1f, true));
+        AnimGraphBinding binding =
+                bind(g.build(), null, constX("idle", "spine", 2f, 1f, true), constX("react", "spine", 5f, 1f, true));
         assertTrue(binding.diagnostics().isEmpty(), () -> "binding: " + binding.diagnostics());
 
         AnimGraphInstance instance = binding.newInstance();
@@ -260,7 +283,10 @@ class AimOffsetGraphTest {
         LocalPose pose = new LocalPose(3);
         instance.evaluate(pose);
 
-        assertEquals(5f, pose.tx(SPINE), 1e-4f,
+        assertEquals(
+                5f,
+                pose.tx(SPINE),
+                1e-4f,
                 "idle + (react - idle) is react — and it is 5, not 7, only if the subtraction happened");
     }
 
@@ -280,10 +306,11 @@ class AimOffsetGraphTest {
         g.wire(make, "pose", apply, "additive");
         g.wire(apply, "pose", out, "result");
 
-        AnimGraphBinding binding = bind(g.build(), null,
-                constX("idle", "spine", 2f, 1f, true), constX("react", "spine", 5f, 1f, true));
+        AnimGraphBinding binding =
+                bind(g.build(), null, constX("idle", "spine", 2f, 1f, true), constX("react", "spine", 5f, 1f, true));
 
-        assertTrue(binding.diagnostics().isEmpty(),
+        assertTrue(
+                binding.diagnostics().isEmpty(),
                 "a dynamic additive's inputs are meant to be ordinary: " + binding.diagnostics());
     }
 
@@ -302,10 +329,11 @@ class AimOffsetGraphTest {
         g.wire(make, "pose", apply, "additive");
         g.wire(apply, "pose", out, "result");
 
-        AnimGraphBinding binding = bind(g.build(), null,
-                constX("idle", "spine", 2f, 1f, true), constX("react", "spine", 5f, 1f, true));
+        AnimGraphBinding binding =
+                bind(g.build(), null, constX("idle", "spine", 2f, 1f, true), constX("react", "spine", 5f, 1f, true));
 
-        assertTrue(binding.diagnostics().stream().anyMatch(d -> d.contains("Make Dynamic Additive")),
+        assertTrue(
+                binding.diagnostics().stream().anyMatch(d -> d.contains("Make Dynamic Additive")),
                 "diagnostics were " + binding.diagnostics());
     }
 }

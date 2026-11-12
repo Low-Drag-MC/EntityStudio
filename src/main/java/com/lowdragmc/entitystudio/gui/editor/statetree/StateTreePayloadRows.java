@@ -13,13 +13,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>An event's payload class, and what of it a binding can read</b> — Unreal's {@code FStateTreeEventDescDetails}
@@ -28,28 +27,35 @@ import java.util.function.Supplier;
  */
 final class StateTreePayloadRows {
 
-    private StateTreePayloadRows() {
-    }
+    private StateTreePayloadRows() {}
 
     /**
      * The Payload Struct row: {@code getter} reads the class, {@code setter} is handed the one picked — boxed, as an event's
      * payload is an object — or null for None.
      */
-    static ConfiguratorGroup payloadRow(UIElement owner, boolean writable, Supplier<Class<?>> getter,
-                                        Consumer<Class<?>> setter, String idPart) {
+    static ConfiguratorGroup payloadRow(
+            UIElement owner, boolean writable, Supplier<Class<?>> getter, Consumer<Class<?>> setter, String idPart) {
         Class<?> payload = getter.get();
-        ConfiguratorGroup row = new FieldsGroup("es.state_tree.editor.details.payload_struct", payload, new ArrayList<>());
+        ConfiguratorGroup row =
+                new FieldsGroup("es.state_tree.editor.details.payload_struct", payload, new ArrayList<>());
         row.setId("es_st_payload_" + idPart);
         row.setTips("es.state_tree.editor.details.payload_struct.tips");
         // a type name: as wide as the header lets it, rolling on hover
         Button pick = StateTreeWidgets.fit(new Button());
-        pick.setText(payload == null ? Component.translatable("es.state_tree.editor.type.none")
-                : StateTreeTypeCatalog.nameOf(StateTreePropertyType.of(payload)));
+        pick.setText(
+                payload == null
+                        ? Component.translatable("es.state_tree.editor.type.none")
+                        : StateTreeTypeCatalog.nameOf(StateTreePropertyType.of(payload)));
         pick.setId("es_st_payload_pick_" + idPart);
         pick.layout(l -> l.height(14));
         pick.setOnClick(e -> {
             if (writable) {
-                StateTreeTypePicker.show(owner, e.x, e.y, getter.get(), true,
+                StateTreeTypePicker.show(
+                        owner,
+                        e.x,
+                        e.y,
+                        getter.get(),
+                        true,
                         picked -> setter.accept(picked == null ? null : StateTreeStructs.box(picked)));
             }
         });
@@ -69,13 +75,18 @@ final class StateTreePayloadRows {
     private static final class FieldsGroup extends ConfiguratorGroup {
         @Nullable
         private Class<?> type;
+
         private final List<Class<?>> visited;
 
         FieldsGroup(String name, @Nullable Class<?> type, List<Class<?>> visited) {
             super(name, true);
             this.visited = new ArrayList<>(visited);
-            this.type = type != null && !this.visited.contains(type)
-                    && !StateTreeEditorBindings.payloadFields(type, this.visited).isEmpty() ? type : null;
+            this.type = type != null
+                            && !this.visited.contains(type)
+                            && !StateTreeEditorBindings.payloadFields(type, this.visited)
+                                    .isEmpty()
+                    ? type
+                    : null;
             if (this.type != null) {
                 this.visited.add(this.type);
             } else {
@@ -90,7 +101,8 @@ final class StateTreePayloadRows {
             if (!collapse && type != null) {
                 Class<?> filling = type;
                 type = null;
-                for (StateTreeEditorBindings.PayloadField field : StateTreeEditorBindings.payloadFields(filling, visited)) {
+                for (StateTreeEditorBindings.PayloadField field :
+                        StateTreeEditorBindings.payloadFields(filling, visited)) {
                     addConfigurators(fieldRow(field, visited));
                 }
             }
@@ -102,8 +114,10 @@ final class StateTreePayloadRows {
     private static Configurator fieldRow(StateTreeEditorBindings.PayloadField field, List<Class<?>> visited) {
         StateTreePropertyType type = field.type();
         Configurator row = field.opens() == null ? new Configurator() : new FieldsGroup("", field.opens(), visited);
-        row.setLabel(Component.literal(StateTreeNodeEditor.humanize(field.field().getName())));
-        Label out = StateTreeWidgets.pill(StateTreeProperty.Usage.OUTPUT,
+        row.setLabel(
+                Component.literal(StateTreeNodeEditor.humanize(field.field().getName())));
+        Label out = StateTreeWidgets.pill(
+                StateTreeProperty.Usage.OUTPUT,
                 Component.translatable("es.state_tree.editor.pill.out"),
                 Component.translatable("es.state_tree.editor.pill.out.tips"));
         // the type at the end of the row, as the ABP's variable list — on a field that opens, on a group's header line

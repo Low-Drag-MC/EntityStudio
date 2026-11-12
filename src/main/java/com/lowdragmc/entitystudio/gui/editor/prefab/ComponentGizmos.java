@@ -5,17 +5,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import net.minecraft.world.phys.shapes.Shapes;
-import net.minecraft.world.phys.shapes.VoxelShape;
-import org.joml.Matrix4f;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * <b>What the viewport draws on top of the scene, and which of it the author wants to see.</b>
@@ -62,8 +58,7 @@ import java.util.Set;
 public final class ComponentGizmos {
 
     /** One registration: what to draw, and the switch it hangs off. */
-    private record Entry(String kindKey, IComponentGizmo<?> gizmo) {
-    }
+    private record Entry(String kindKey, IComponentGizmo<?> gizmo) {}
 
     /** Indexed by component type, several per type. */
     private static List<Entry>[] byIndex = newTable(0);
@@ -71,8 +66,7 @@ public final class ComponentGizmos {
     /** Every kind that has ever been registered, in registration order — the menu's order. */
     private static final Set<String> KINDS = new LinkedHashSet<>();
 
-    private ComponentGizmos() {
-    }
+    private ComponentGizmos() {}
 
     @SuppressWarnings("unchecked")
     private static List<Entry>[] newTable(int size) {
@@ -85,13 +79,12 @@ public final class ComponentGizmos {
      * @param kindKey a lang key, shown in the viewport's gizmo menu and used as the switch's
      *                identity. Share it between types to share the switch.
      */
-    public static <T extends ESComponent> void register(ESComponentType type, String kindKey,
-                                                        IComponentGizmo<T> gizmo) {
+    public static <T extends ESComponent> void register(
+            ESComponentType type, String kindKey, IComponentGizmo<T> gizmo) {
         int index = type.localIndex();
         if (index < 0) {
-            throw new IllegalArgumentException(
-                    "a gizmo was registered against the unregistered type '" + type.id()
-                            + "' — register the type with ESComponents first, or it can never be drawn");
+            throw new IllegalArgumentException("a gizmo was registered against the unregistered type '" + type.id()
+                    + "' — register the type with ESComponents first, or it can never be drawn");
         }
         if (index >= byIndex.length) {
             byIndex = Arrays.copyOf(byIndex, Math.max(index + 1, ESComponents.count()));
@@ -161,7 +154,7 @@ public final class ComponentGizmos {
     public static void draw(ESObject object, GizmoContext context) {
         for (ESComponent component : object.components()) {
             if (!component.isActive()) {
-                continue;   // see the class javadoc: a component that is not running has no picture
+                continue; // see the class javadoc: a component that is not running has no picture
             }
             for (Entry entry : entriesFor(component)) {
                 if (!draws(entry.kindKey(), context.selected())) {
@@ -197,8 +190,7 @@ public final class ComponentGizmos {
             }
             for (Entry entry : entriesFor(component)) {
                 if (draws(entry.kindKey(), selected)) {
-                    shape = Shapes.or(shape,
-                            ((IComponentGizmo<ESComponent>) entry.gizmo()).pickShape(component));
+                    shape = Shapes.or(shape, ((IComponentGizmo<ESComponent>) entry.gizmo()).pickShape(component));
                 }
             }
         }

@@ -1,13 +1,13 @@
 package com.lowdragmc.entitystudio.core.effects;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** {@link EffectApplication}: the instant path, which is the whole of M1's effect layer. */
 class EffectApplicationTest {
@@ -27,8 +27,8 @@ class EffectApplicationTest {
     void threeApplicationsOfAMinusOneEffectTakeThreeHealth() {
         AttributeContainer target = owner();
         target.setBase(AttributeSets.HEALTH, 3f);
-        EffectDef damage = EffectDef.instant("es:damage_one",
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f));
+        EffectDef damage =
+                EffectDef.instant("es:damage_one", EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f));
 
         assertTrue(EffectApplication.apply(target, damage));
         assertEquals(2f, target.current(AttributeSets.HEALTH), EPS);
@@ -44,8 +44,8 @@ class EffectApplicationTest {
     @Test
     void anInstantEffectMovesTheBaseAndLeavesNoModifierBehind() {
         AttributeContainer target = owner();
-        EffectApplication.apply(target, EffectDef.instant("es:hurt",
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -5f)));
+        EffectApplication.apply(
+                target, EffectDef.instant("es:hurt", EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -5f)));
         assertEquals(15f, target.base(AttributeSets.HEALTH), EPS);
         assertEquals(0, target.modifiers(AttributeSets.HEALTH).size());
     }
@@ -77,18 +77,21 @@ class EffectApplicationTest {
     @Test
     void aLineNamingAnAttributeTheTargetHasNotIsSkipped() {
         AttributeContainer target = owner();
-        assertTrue(EffectApplication.apply(target, EffectDef.instant("es:mixed",
-                EffectModifier.of("es:no_such_attribute", ModOp.ADD_BASE, -5f),
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -5f))));
-        assertEquals(15f, target.current(AttributeSets.HEALTH), EPS,
-                "the line it could apply still applied");
+        assertTrue(EffectApplication.apply(
+                target,
+                EffectDef.instant(
+                        "es:mixed",
+                        EffectModifier.of("es:no_such_attribute", ModOp.ADD_BASE, -5f),
+                        EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -5f))));
+        assertEquals(15f, target.current(AttributeSets.HEALTH), EPS, "the line it could apply still applied");
     }
 
     /** ⚠️ Refused out loud: a ten-second buff that silently became permanent looks like balance. */
     @Test
     void aLastingEffectIsRefusedRatherThanAppliedAsInstant() {
         AttributeContainer target = owner();
-        EffectDef buff = EffectDef.builder("es:buff").lasting(5f)
+        EffectDef buff = EffectDef.builder("es:buff")
+                .lasting(5f)
                 .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 10f))
                 .build();
         assertFalse(EffectApplication.apply(target, buff));
@@ -98,7 +101,8 @@ class EffectApplicationTest {
     /** Blank rows an editor leaves behind never reach the runtime. */
     @Test
     void anEmptyRowIsDroppedWhenTheEffectIsBuilt() {
-        EffectDef def = EffectDef.instant("es:half_filled",
+        EffectDef def = EffectDef.instant(
+                "es:half_filled",
                 EffectModifier.of("", ModOp.ADD_BASE, -5f),
                 EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f));
         assertEquals(1, def.modifiers().size());

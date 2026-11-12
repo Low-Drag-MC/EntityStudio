@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One row of the timeline.
@@ -69,8 +68,8 @@ public interface ClipTrack {
         return out;
     }
 
-    private static void collect(ClipTrack track, java.util.function.Predicate<ClipTrack> expanded,
-                                List<ClipTrack> out) {
+    private static void collect(
+            ClipTrack track, java.util.function.Predicate<ClipTrack> expanded, List<ClipTrack> out) {
         out.add(track);
         if (!expanded.test(track)) {
             return;
@@ -81,8 +80,14 @@ public interface ClipTrack {
     }
 
     /** A grouping row with a fixed name and a list of children — Unreal's three root rows. */
-    record Group(String key, net.minecraft.network.chat.Component displayName, String addLabelKey,
-                 int depth, List<ClipTrack> children, @Nullable Runnable onAdd) implements ClipTrack {
+    record Group(
+            String key,
+            net.minecraft.network.chat.Component displayName,
+            String addLabelKey,
+            int depth,
+            List<ClipTrack> children,
+            @Nullable Runnable onAdd)
+            implements ClipTrack {
         @Override
         public ClipTrackEditor editor() {
             return GroupTrackEditor.INSTANCE;

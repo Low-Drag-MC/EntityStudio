@@ -2,13 +2,13 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
@@ -20,13 +20,12 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
+import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
-
-import java.util.List;
 
 /**
  * <b>A script graph accepts the wires KilaGraph's own nodes are built to accept.</b>
@@ -58,8 +57,7 @@ import java.util.List;
 @GameTestHolder(EntityStudio.MODID)
 public final class ScriptGraphWiringGameTest {
 
-    private ScriptGraphWiringGameTest() {
-    }
+    private ScriptGraphWiringGameTest() {}
 
     /**
      * The reported one: a 2D vector into the any-width pin of Break Vector.
@@ -79,10 +77,8 @@ public final class ScriptGraphWiringGameTest {
         NodeModel break3 = GraphAuthoring.addNode(model, VectorNodes.Break.class, new Vector2f(300, 0));
 
         PortModel target = GraphAuthoring.port(break3, "in", true);
-        assertAccepts(helper, model, target, GraphAuthoring.port(make2, "out", false),
-                "a Vector2 into Break Vector");
-        assertAccepts(helper, model, target, GraphAuthoring.port(make3, "out", false),
-                "a Vector3 into Break Vector");
+        assertAccepts(helper, model, target, GraphAuthoring.port(make2, "out", false), "a Vector2 into Break Vector");
+        assertAccepts(helper, model, target, GraphAuthoring.port(make3, "out", false), "a Vector3 into Break Vector");
 
         // and the wire really forms, not merely "the editor would have allowed it"
         GraphAuthoring.wire(model, make2, "out", break3, "in");
@@ -106,8 +102,12 @@ public final class ScriptGraphWiringGameTest {
         NodeModel counter = GraphAuthoring.addNode(model, RandomIntNode.class, new Vector2f(0, 0));
         NodeModel scale = GraphAuthoring.addNode(model, VectorNodes.Scale.class, new Vector2f(300, 0));
 
-        assertAccepts(helper, model, GraphAuthoring.port(scale, "scale", true),
-                GraphAuthoring.port(counter, "out", false), "a number into a float pin");
+        assertAccepts(
+                helper,
+                model,
+                GraphAuthoring.port(scale, "scale", true),
+                GraphAuthoring.port(counter, "out", false),
+                "a number into a float pin");
         helper.succeed();
     }
 
@@ -137,30 +137,60 @@ public final class ScriptGraphWiringGameTest {
         if (!EsScriptTypeHandles.TARGET.equals(target.getDataTypeHandle())) {
             helper.fail("the target pin is not typed ES Target but " + target.getDataTypeHandle());
         }
-        if (!EsScriptTypeHandles.COMPONENT.equals(GraphAuthoring.port(component, MemberNodes.RESULT, false)
-                .getDataTypeHandle())) {
+        if (!EsScriptTypeHandles.COMPONENT.equals(
+                GraphAuthoring.port(component, MemberNodes.RESULT, false).getDataTypeHandle())) {
             helper.fail("Get Component's output is not typed Component");
         }
         PortModel ownerOut = GraphAuthoring.port(owner, MemberNodes.RESULT, false);
         assertAccepts(helper, model, target, ownerOut, "Get Owner into a target pin");
-        assertAccepts(helper, model, target, GraphAuthoring.port(object, MemberNodes.RESULT, false),
+        assertAccepts(
+                helper,
+                model,
+                target,
+                GraphAuthoring.port(object, MemberNodes.RESULT, false),
                 "Find Object into a target pin");
-        assertAccepts(helper, model, target, GraphAuthoring.port(component, MemberNodes.RESULT, false),
+        assertAccepts(
+                helper,
+                model,
+                target,
+                GraphAuthoring.port(component, MemberNodes.RESULT, false),
                 "Get Component into a target pin");
-        assertAccepts(helper, model, GraphAuthoring.port(object, ScriptTargets.PORT, true), ownerOut,
+        assertAccepts(
+                helper,
+                model,
+                GraphAuthoring.port(object, ScriptTargets.PORT, true),
+                ownerOut,
                 "Get Owner into Find Object's target");
-        assertAccepts(helper, model, GraphAuthoring.port(object, ScriptTargets.PORT, true),
-                GraphAuthoring.port(component, MemberNodes.RESULT, false), "Get Component into Find Object's target");
-        assertAccepts(helper, model, GraphAuthoring.port(component, ScriptTargets.PORT, true),
-                GraphAuthoring.port(object, MemberNodes.RESULT, false), "Find Object into Get Component's target");
-        assertRefuses(helper, model, target, GraphAuthoring.port(host, MemberNodes.RESULT, false),
+        assertAccepts(
+                helper,
+                model,
+                GraphAuthoring.port(object, ScriptTargets.PORT, true),
+                GraphAuthoring.port(component, MemberNodes.RESULT, false),
+                "Get Component into Find Object's target");
+        assertAccepts(
+                helper,
+                model,
+                GraphAuthoring.port(component, ScriptTargets.PORT, true),
+                GraphAuthoring.port(object, MemberNodes.RESULT, false),
+                "Find Object into Get Component's target");
+        assertRefuses(
+                helper,
+                model,
+                target,
+                GraphAuthoring.port(host, MemberNodes.RESULT, false),
                 "an entity into a target pin");
         // and the other direction still refuses: a target is not narrow enough to BE a component — not even on a
         // member node, whose component pins take an object for the kind they name, since ESComponent names none
-        assertRefuses(helper, model, GraphAuthoring.port(
-                        GraphAuthoring.addFunction(model, ESComponent.class, "isComponentEnabled", new Vector2f(300, 240)),
-                        ScriptTargets.PORT, true),
-                ownerOut, "an object into an ESComponent pin");
+        assertRefuses(
+                helper,
+                model,
+                GraphAuthoring.port(
+                        GraphAuthoring.addFunction(
+                                model, ESComponent.class, "isComponentEnabled", new Vector2f(300, 240)),
+                        ScriptTargets.PORT,
+                        true),
+                ownerOut,
+                "an object into an ESComponent pin");
         GraphAuthoring.wire(model, owner, MemberNodes.RESULT, play, ScriptTargets.PORT);
         helper.succeed();
     }
@@ -258,20 +288,22 @@ public final class ScriptGraphWiringGameTest {
 
         NodeModel entry = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, 0));
         GraphAuthoring.setOption(entry, "name", "hit");
-        GraphAuthoring.setOption(entry, EventParams.OPTION, EventParams.write(List.of(
-                new EventParams.Param("damage", TypeHandles.INT))));
+        GraphAuthoring.setOption(
+                entry,
+                EventParams.OPTION,
+                EventParams.write(List.of(new EventParams.Param("damage", TypeHandles.INT))));
         NodeModel call = GraphAuthoring.addNode(model, EsScriptNodes.CallServerRpc.class, new Vector2f(300, 0));
         GraphAuthoring.setOption(call, "name", "hit");
 
-        assertBefore(helper, entry.getOutputsByDisplayOrder(), "next", EventParams.portId(0),
-                "the entry's exec output");
-        assertBefore(helper, call.getInputsByDisplayOrder(), "trigger", EventParams.portId(0),
-                "the call node's exec input");
+        assertBefore(
+                helper, entry.getOutputsByDisplayOrder(), "next", EventParams.portId(0), "the entry's exec output");
+        assertBefore(
+                helper, call.getInputsByDisplayOrder(), "trigger", EventParams.portId(0), "the call node's exec input");
         helper.succeed();
     }
 
-    private static void assertBefore(GameTestHelper helper, List<PortModel> ports,
-                                     String first, String second, String what) {
+    private static void assertBefore(
+            GameTestHelper helper, List<PortModel> ports, String first, String second, String what) {
         List<String> ids = ports.stream().map(PortModel::getPortId).toList();
         int a = ids.indexOf(first);
         int b = ids.indexOf(second);
@@ -283,16 +315,16 @@ public final class ScriptGraphWiringGameTest {
         }
     }
 
-    private static void assertRefuses(GameTestHelper helper, CustomGraphModelImpl model,
-                                      PortModel destination, PortModel source, String what) {
+    private static void assertRefuses(
+            GameTestHelper helper, CustomGraphModelImpl model, PortModel destination, PortModel source, String what) {
         if (model.canAssignTo(destination, source)) {
-            helper.fail(what + " was accepted (" + source.getDataTypeHandle() + " -> "
-                    + destination.getDataTypeHandle() + ")");
+            helper.fail(what + " was accepted (" + source.getDataTypeHandle() + " -> " + destination.getDataTypeHandle()
+                    + ")");
         }
     }
 
-    private static void assertAccepts(GameTestHelper helper, CustomGraphModelImpl model,
-                                      PortModel destination, PortModel source, String what) {
+    private static void assertAccepts(
+            GameTestHelper helper, CustomGraphModelImpl model, PortModel destination, PortModel source, String what) {
         if (!model.canAssignTo(destination, source)) {
             helper.fail(what + " was refused — the script graph is not using KilaGraph's wire rules "
                     + "(" + source.getDataTypeHandle() + " -> " + destination.getDataTypeHandle()

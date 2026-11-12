@@ -22,12 +22,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(AbstractArrow.class)
 public abstract class AbstractArrowMixin {
 
-    @Inject(method = "<init>(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/entity/LivingEntity;"
-            + "Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)V",
+    @Inject(
+            method =
+                    "<init>(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/entity/LivingEntity;"
+                            + "Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)V",
             at = @At("TAIL"))
-    private void entitystudio$fromATurnedBodysEyes(EntityType<? extends AbstractArrow> type, LivingEntity owner,
-                                                   Level level, ItemStack pickup, @Nullable ItemStack weapon,
-                                                   CallbackInfo callback) {
+    private void entitystudio$fromATurnedBodysEyes(
+            EntityType<? extends AbstractArrow> type,
+            LivingEntity owner,
+            Level level,
+            ItemStack pickup,
+            @Nullable ItemStack weapon,
+            CallbackInfo callback) {
         Vector3f up = IESEntity.of(owner).esTurnedUp();
         if (up != null) {
             Vec3 eye = owner.getEyePosition();

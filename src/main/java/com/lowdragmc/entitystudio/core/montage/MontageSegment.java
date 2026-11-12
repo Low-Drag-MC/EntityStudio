@@ -20,8 +20,8 @@ import java.util.Objects;
  * @param playRate  clip seconds per track second; negative plays backwards; ~0 reads as 1
  * @param loopCount laps; at least 1
  */
-public record MontageSegment(String clipName, float startPos, float animStart, float animEnd,
-                             float playRate, int loopCount) {
+public record MontageSegment(
+        String clipName, float startPos, float animStart, float animEnd, float playRate, int loopCount) {
 
     /** Below this a play rate is treated as 1 — {@code GetValidPlayRate}'s {@code IsNearlyZero}. */
     public static final float MIN_RATE = 1e-6f;
@@ -32,8 +32,8 @@ public record MontageSegment(String clipName, float startPos, float animStart, f
             throw new IllegalArgumentException("segment '" + clipName + "' starts at " + startPos);
         }
         if (Float.isNaN(animStart) || Float.isNaN(animEnd) || animStart < 0f || animEnd < animStart) {
-            throw new IllegalArgumentException("segment '" + clipName + "' uses clip range ["
-                    + animStart + ", " + animEnd + "]");
+            throw new IllegalArgumentException(
+                    "segment '" + clipName + "' uses clip range [" + animStart + ", " + animEnd + "]");
         }
         if (Float.isNaN(playRate)) {
             throw new IllegalArgumentException("segment '" + clipName + "' has NaN play rate");
@@ -124,8 +124,8 @@ public record MontageSegment(String clipName, float startPos, float animStart, f
     }
 
     public MontageSegment withStartPos(float startPos) {
-        return startPos == this.startPos ? this
+        return startPos == this.startPos
+                ? this
                 : new MontageSegment(clipName, startPos, animStart, animEnd, playRate, loopCount);
     }
-
 }

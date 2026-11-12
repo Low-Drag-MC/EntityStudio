@@ -9,12 +9,11 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.util.Tuple;
-
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.Tuple;
 
 /**
  * Resource panel behaviour for Animation Blueprints — the ABP counterpart of LDLib2's
@@ -34,10 +33,12 @@ public class AbpResourceProviderContainer extends ResourceProviderContainer<Comp
         this.onDragProvider = path -> new DraggedAsset(provider.getResource(path), path);
 
         setAddDefault(() -> AnimationBlueprintResource.INSTANCE.serializeBlueprint(new AnimationBlueprint()));
-        setUiSupplier(path -> new UIElement().layout(layout -> {
-            layout.widthPercent(100);
-            layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(ESIcons.ABP_BG)));
+        setUiSupplier(path -> new UIElement()
+                .layout(layout -> {
+                    layout.widthPercent(100);
+                    layout.heightPercent(100);
+                })
+                .style(style -> style.backgroundTexture(ESIcons.ABP_BG)));
         setOnEdit(this::openBlueprintForEdit);
     }
 

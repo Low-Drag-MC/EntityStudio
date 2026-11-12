@@ -4,13 +4,13 @@ import com.lowdragmc.entitystudio.core.clip.AdditiveBasePose;
 import com.lowdragmc.entitystudio.core.clip.AdditiveType;
 import com.lowdragmc.entitystudio.gui.editor.DetailsRows;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -92,29 +92,37 @@ public class ClipBasicSettingsPanel extends UIElement {
             // that looks like a control is a worse answer than not showing one — the read-only
             // summary below says what the clip is, which is all a cache asset can honestly offer.
             if (state.writable) {
-                group.addConfigurator(new StringConfigurator("es.clip.name",
+                group.addConfigurator(new StringConfigurator(
+                        "es.clip.name",
                         document::name,
                         value -> view.editRow("es.clip.edit.rename", () -> document.setName(value)),
-                        document.name(), false));
+                        document.name(),
+                        false));
 
-                BooleanConfigurator loop = new BooleanConfigurator("es.clip.loop",
+                BooleanConfigurator loop = new BooleanConfigurator(
+                        "es.clip.loop",
                         document::loop,
                         value -> view.editRow("es.clip.edit.loop", () -> document.setLoop(value)),
-                        document.loop(), false);
+                        document.loop(),
+                        false);
                 loop.setTips(Component.translatable("es.clip.loop.tips"));
                 group.addConfigurator(loop);
 
-                BooleanConfigurator rootMotion = new BooleanConfigurator("es.clip.root_motion",
+                BooleanConfigurator rootMotion = new BooleanConfigurator(
+                        "es.clip.root_motion",
                         document::enableRootMotion,
                         value -> view.editRow("es.clip.edit.root_motion", () -> document.setEnableRootMotion(value)),
-                        document.enableRootMotion(), false);
+                        document.enableRootMotion(),
+                        false);
                 rootMotion.setTips(Component.translatable("es.clip.root_motion.tips"));
                 group.addConfigurator(rootMotion);
 
-                BooleanConfigurator rootLock = new BooleanConfigurator("es.clip.force_root_lock",
+                BooleanConfigurator rootLock = new BooleanConfigurator(
+                        "es.clip.force_root_lock",
                         document::forceRootLock,
                         value -> view.editRow("es.clip.edit.force_root_lock", () -> document.setForceRootLock(value)),
-                        document.forceRootLock(), false);
+                        document.forceRootLock(),
+                        false);
                 rootLock.setTips(Component.translatable("es.clip.force_root_lock.tips"));
                 group.addConfigurator(rootLock);
 
@@ -123,24 +131,25 @@ public class ClipBasicSettingsPanel extends UIElement {
                 // Reads the EFFECTIVE duration and writes the authored floor. Typing a value below
                 // the content is not refused, it simply does not take: the row snaps back on the
                 // next rebuild, which is the honest way to show "the keys decide this".
-                NumberConfigurator duration = new NumberConfigurator("es.clip.duration",
+                NumberConfigurator duration = new NumberConfigurator(
+                        "es.clip.duration",
                         document::duration,
-                        value -> view.editRow("es.clip.edit.duration",
-                                () -> document.setAuthoredDuration(value.floatValue())),
-                        document.duration(), false);
+                        value -> view.editRow(
+                                "es.clip.edit.duration", () -> document.setAuthoredDuration(value.floatValue())),
+                        document.duration(),
+                        false);
                 duration.setRange(ClipDocument.MIN_DURATION, Float.MAX_VALUE);
                 duration.setTips(Component.translatable("es.clip.duration.tips"));
                 group.addConfigurator(duration);
             } else {
                 group.addConfigurator(DetailsRows.readOnlyRow("es.clip.name", document::name));
-                group.addConfigurator(DetailsRows.readOnlyRow("es.clip.duration",
-                        () -> String.format(java.util.Locale.ROOT, "%.3fs", document.duration())));
-                group.addConfigurator(DetailsRows.readOnlyRow("es.clip.loop",
-                        () -> String.valueOf(document.loop())));
-                group.addConfigurator(DetailsRows.readOnlyRow("es.clip.root_motion",
-                        () -> String.valueOf(document.enableRootMotion())));
-                group.addConfigurator(DetailsRows.readOnlyRow("es.clip.force_root_lock",
-                        () -> String.valueOf(document.forceRootLock())));
+                group.addConfigurator(DetailsRows.readOnlyRow(
+                        "es.clip.duration", () -> String.format(java.util.Locale.ROOT, "%.3fs", document.duration())));
+                group.addConfigurator(DetailsRows.readOnlyRow("es.clip.loop", () -> String.valueOf(document.loop())));
+                group.addConfigurator(DetailsRows.readOnlyRow(
+                        "es.clip.root_motion", () -> String.valueOf(document.enableRootMotion())));
+                group.addConfigurator(DetailsRows.readOnlyRow(
+                        "es.clip.force_root_lock", () -> String.valueOf(document.forceRootLock())));
             }
             group.addConfigurator(DetailsRows.readOnlyRow("es.clip.summary", this::summary));
 
@@ -149,25 +158,28 @@ public class ClipBasicSettingsPanel extends UIElement {
             // ⚠️ ONE subject — a Source Model, whole as imported, or a Prefab, the character as
             // assembled — and, apart from it, the skeleton the clip is authored for when that is
             // not the subject's own. Unreal's PreviewSkeletalMesh beside the asset's Skeleton.
-            group.addConfigurator(PreviewRows.subjectRow("es.preview.subject",
-                    state::previewSubject, state::setPreviewSubject));
-            group.addConfigurator(PreviewRows.skeletonRow("es.clip.preview_skeleton",
-                    state::previewSkeletonRef, state::setPreviewSkeletonRef));
+            group.addConfigurator(
+                    PreviewRows.subjectRow("es.preview.subject", state::previewSubject, state::setPreviewSubject));
+            group.addConfigurator(PreviewRows.skeletonRow(
+                    "es.clip.preview_skeleton", state::previewSkeletonRef, state::setPreviewSkeletonRef));
 
             // ⚠️ Kept, and renamed to say what it does. The panel infers the subject on its own
             // when the tab opens; once it has been set by hand there is otherwise no way back to
             // that answer, and "Detect / Auto" said nothing about which direction it went.
-            ButtonConfigurator autoDetect = new ButtonConfigurator("es.clip.preview_auto",
+            ButtonConfigurator autoDetect = new ButtonConfigurator(
+                    "es.clip.preview_auto",
                     "es.clip.preview_auto.button",
                     button -> state.setPreview(
                             PreviewSubjects.infer(view.assetPath(), document.toAsset(), null, ""), ""));
             autoDetect.setTips(Component.translatable("es.clip.preview_auto.tips"));
             group.addConfigurator(autoDetect);
 
-            NumberConfigurator frameRate = new NumberConfigurator("es.clip.frame_rate",
+            NumberConfigurator frameRate = new NumberConfigurator(
+                    "es.clip.frame_rate",
                     state::frameRate,
                     value -> state.setFrameRate(value.intValue()),
-                    state.frameRate(), false);
+                    state.frameRate(),
+                    false);
             frameRate.setRange(1, 240);
             frameRate.setTips(Component.translatable("es.clip.frame_rate.tips"));
             group.addConfigurator(frameRate);
@@ -178,12 +190,10 @@ public class ClipBasicSettingsPanel extends UIElement {
             // opened while the timeline's toggle says the opposite. The rows above are deliberately
             // not force-updated because they are typed into, and re-reading a text field mid-word
             // destroys what is being typed; a checkbox has nothing to lose.
-            BooleanConfigurator snap = new BooleanConfigurator("es.clip.snap",
-                    state::snapToFrames,
-                    state::setSnapToFrames,
-                    state.snapToFrames(), true);
+            BooleanConfigurator snap = new BooleanConfigurator(
+                    "es.clip.snap", state::snapToFrames, state::setSnapToFrames, state.snapToFrames(), true);
             snap.setTips(Component.translatable("es.clip.snap.tips"));
-            snap.setId("es_clip_snap_setting");   // so a test can read what this row is showing
+            snap.setId("es_clip_snap_setting"); // so a test can read what this row is showing
             group.addConfigurator(snap);
 
             // ⚠️ No record checkbox here any more. It used to be the ONLY way into record mode,
@@ -208,50 +218,59 @@ public class ClipBasicSettingsPanel extends UIElement {
      * a correction baked into this clip's own tracks ({@link AdditiveBake}). This says the finished
      * clip is a delta from something else.
      */
-    private static void addAdditiveRows(com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup group,
-                                        ClipDocument document, ClipEditorView view) {
-        SelectorConfigurator<AdditiveType> type = new SelectorConfigurator<>("es.clip.additive",
+    private static void addAdditiveRows(
+            com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup group,
+            ClipDocument document,
+            ClipEditorView view) {
+        SelectorConfigurator<AdditiveType> type = new SelectorConfigurator<>(
+                "es.clip.additive",
                 () -> document.additive().type(),
                 value -> view.editRow("es.clip.edit.additive", () -> document.setAdditiveType(value)),
-                AdditiveType.NONE, false,
-                java.util.List.of(AdditiveType.values()), ClipBasicSettingsPanel::additiveName);
+                AdditiveType.NONE,
+                false,
+                java.util.List.of(AdditiveType.values()),
+                ClipBasicSettingsPanel::additiveName);
         type.setTips(Component.translatable("es.clip.additive.tips"));
         group.addConfigurator(type);
-        SelectorConfigurator<AdditiveBasePose> basePose = new SelectorConfigurator<>("es.clip.additive.base",
+        SelectorConfigurator<AdditiveBasePose> basePose = new SelectorConfigurator<>(
+                "es.clip.additive.base",
                 () -> document.additive().basePose(),
                 value -> view.editRow("es.clip.edit.additive_base", () -> document.setAdditiveBasePose(value)),
-                AdditiveBasePose.REF_POSE, false,
-                java.util.List.of(AdditiveBasePose.values()), ClipBasicSettingsPanel::basePoseName);
+                AdditiveBasePose.REF_POSE,
+                false,
+                java.util.List.of(AdditiveBasePose.values()),
+                ClipBasicSettingsPanel::basePoseName);
         basePose.setTips(Component.translatable("es.clip.additive.base.tips"));
         group.addConfigurator(basePose);
         AssetRefConfigurator<com.lowdragmc.entitystudio.core.clip.Clip> baseClip = new AssetRefConfigurator<>(
                 "es.clip.additive.base_clip",
                 () -> document.additive().baseClipRef(),
-                value -> view.editRow("es.clip.edit.additive_base_clip",
-                        () -> document.setAdditiveBaseClip(value)),
+                value -> view.editRow("es.clip.edit.additive_base_clip", () -> document.setAdditiveBaseClip(value)),
                 com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE,
                 com.lowdragmc.entitystudio.core.clip.Clip.class,
                 ref -> Icons.NODE);
         baseClip.setTips(Component.translatable("es.clip.additive.base_clip.tips"));
         group.addConfigurator(baseClip);
-        NumberConfigurator frame = new NumberConfigurator("es.clip.additive.base_frame",
+        NumberConfigurator frame = new NumberConfigurator(
+                "es.clip.additive.base_frame",
                 () -> document.additive().baseFrame(),
-                value -> view.editRow("es.clip.edit.additive_base_frame",
-                        () -> document.setAdditiveBaseFrame(value.intValue())),
-                document.additive().baseFrame(), false);
+                value -> view.editRow(
+                        "es.clip.edit.additive_base_frame", () -> document.setAdditiveBaseFrame(value.intValue())),
+                document.additive().baseFrame(),
+                false);
         frame.setRange(0, Integer.MAX_VALUE);
         frame.setTips(Component.translatable("es.clip.additive.base_frame.tips"));
         group.addConfigurator(frame);
     }
 
     private static String additiveName(AdditiveType type) {
-        return Component.translatable("es.clip.additive."
-                + type.name().toLowerCase(java.util.Locale.ROOT)).getString();
+        return Component.translatable("es.clip.additive." + type.name().toLowerCase(java.util.Locale.ROOT))
+                .getString();
     }
 
     private static String basePoseName(AdditiveBasePose basePose) {
-        return Component.translatable("es.clip.additive.base."
-                + basePose.name().toLowerCase(java.util.Locale.ROOT)).getString();
+        return Component.translatable("es.clip.additive.base." + basePose.name().toLowerCase(java.util.Locale.ROOT))
+                .getString();
     }
 
     /** "25 joints, 74 keys" — what the read-only view is mostly for. */

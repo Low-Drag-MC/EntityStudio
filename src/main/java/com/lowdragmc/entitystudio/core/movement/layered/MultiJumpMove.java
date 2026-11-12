@@ -71,10 +71,9 @@ public final class MultiJumpMove extends LayeredMove {
     }
 
     @Override
-    public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                SharedSettings settings, ProposedMove out) {
-        FloorCheckResult floor = env.blackboard.tryGet(CommonBlackboard.LAST_FLOOR_RESULT,
-                FloorCheckResult.class);
+    public boolean generateMove(
+            MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
+        FloorCheckResult floor = env.blackboard.tryGet(CommonBlackboard.LAST_FLOOR_RESULT, FloorCheckResult.class);
         // ⚠️ With nothing on the board, what the legs say — which is ours, not Unreal's: a correction
         // forgets the board, so the first tick it replays found no floor where the tick it replays
         // had one, took a jump off the ground for one in the air, and was corrected again for it.
@@ -114,8 +113,8 @@ public final class MultiJumpMove extends LayeredMove {
         return jumped;
     }
 
-    private boolean performJump(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                                ProposedMove out) {
+    private boolean performJump(
+            MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
         lastJumpFrame = input.tick;
         out.requestMode(settings.airMode(), 0f);
         // in the body's frame, as a move is asked inside the solver (doc 43): up is +y
@@ -131,8 +130,8 @@ public final class MultiJumpMove extends LayeredMove {
                 }
             }
             default -> {
-                WarnOnce.warn("multi-jump-mix-mode",
-                        "a Multi Jump layered move was queued as {} and did nothing", mixMode);
+                WarnOnce.warn(
+                        "multi-jump-mix-mode", "a Multi Jump layered move was queued as {} and did nothing", mixMode);
                 return false;
             }
         }

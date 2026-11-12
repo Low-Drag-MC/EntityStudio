@@ -17,10 +17,9 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.function.Predicate;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.function.Predicate;
 
 /**
  * <b>A document editor for one input asset.</b> Double-click opens it, edits are yours until you
@@ -85,13 +84,14 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
 
     /** Bumped by the Inspector's change listener; compared against {@link #savedVersion}. */
     private int version;
+
     private int savedVersion;
 
     @Nullable
     private IResourcePath assetPath;
 
-    public InputAssetEditorView(T working, boolean writable, IGuiTexture icon,
-                                Predicate<T> onSave, Runnable onCreateCopy) {
+    public InputAssetEditorView(
+            T working, boolean writable, IGuiTexture icon, Predicate<T> onSave, Runnable onCreateCopy) {
         super(VIEW_NAME, icon);
         this.working = working;
         this.writable = writable;
@@ -146,7 +146,8 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
      * subtree, so it still takes the wheel and a long document can still be read.
      */
     private static void refuseClicks(UIElement element) {
-        // a part that changes nothing in the asset — a chain preset's test rope — is there to be tried on a built-in too
+        // a part that changes nothing in the asset — a chain preset's test rope — is there to be tried on a built-in
+        // too
         if (element.hasClass(LIVE_WHEN_READ_ONLY)) {
             return;
         }
@@ -171,22 +172,20 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
         });
 
         Button save = new Button();
-        save.setText("es.input.save")
-                .setOnClick(e -> save())
-                .setId("es_input_save");
-        save.style(style -> style.tooltips(Component.translatable(
-                writable ? "es.input.save.tips" : "es.input.save.read_only")));
+        save.setText("es.input.save").setOnClick(e -> save()).setId("es_input_save");
+        save.style(style ->
+                style.tooltips(Component.translatable(writable ? "es.input.save.tips" : "es.input.save.read_only")));
         // ⚠️ Follows the dirty flag on the row's tick rather than being set once at build time — a
         // saved document offering a live Save button reads as "my save did nothing".
         row.addEventListener(UIEvents.TICK, e -> save.setActive(writable && isDirty()));
 
         Label status = new Label();
         status.setId("es_input_status");
-        status.bindDataSource(SupplierDataSource.of(() -> Component.translatable(writable
-                ? (isDirty() ? "es.input.status.unsaved" : "es.input.status.saved")
-                : "es.input.status.read_only")));
-        status.textStyle(style -> style
-                .textColor(writable ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
+        status.bindDataSource(SupplierDataSource.of(() -> Component.translatable(
+                writable
+                        ? (isDirty() ? "es.input.status.unsaved" : "es.input.status.saved")
+                        : "es.input.status.read_only")));
+        status.textStyle(style -> style.textColor(writable ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
                 .textAlignVertical(Vertical.CENTER));
         status.layout(layout -> layout.flex(1).heightPercent(100));
 
@@ -227,8 +226,8 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
     }
 
     private Component tabName() {
-        String name = assetPath == null ? Component.translatable(VIEW_NAME).getString()
-                : AssetLookup.displayName(assetPath);
+        String name =
+                assetPath == null ? Component.translatable(VIEW_NAME).getString() : AssetLookup.displayName(assetPath);
         if (!writable) {
             return Component.literal(name);
         }
@@ -261,13 +260,16 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
             removeSelf();
             return;
         }
-        Dialog.showCancelableCheck("Dialog.notify", "view.save_before_close.info",
-                shouldSave -> {
-                    if (shouldSave && !save()) {
-                        return;   // the write failed and said so; keep the document open
-                    }
-                    removeSelf();
-                }, () -> {
-                }).show(this);
+        Dialog.showCancelableCheck(
+                        "Dialog.notify",
+                        "view.save_before_close.info",
+                        shouldSave -> {
+                            if (shouldSave && !save()) {
+                                return; // the write failed and said so; keep the document open
+                            }
+                            removeSelf();
+                        },
+                        () -> {})
+                .show(this);
     }
 }

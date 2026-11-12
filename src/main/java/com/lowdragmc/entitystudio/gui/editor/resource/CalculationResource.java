@@ -34,8 +34,7 @@ public class CalculationResource extends Resource<CompoundTag> {
 
     public static final CalculationResource INSTANCE = new CalculationResource();
 
-    protected CalculationResource() {
-    }
+    protected CalculationResource() {}
 
     @Override
     public IGuiTexture getIcon() {

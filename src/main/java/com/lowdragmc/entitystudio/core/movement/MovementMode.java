@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-
 import java.util.List;
 
 /**
@@ -127,8 +126,7 @@ public interface MovementMode {
      * <p>Nothing here may touch the world: that is the half of the tick that has to be replayable,
      * and the executor is deliberately not a parameter.
      */
-    void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                      ProposedMove out);
+    void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out);
 
     /**
      * Apply the proposed move through the world and update the state from what actually happened.
@@ -137,8 +135,14 @@ public interface MovementMode {
      * the right mode — by calling {@link ProposedMove#requestMode} on {@code proposed} — because
      * whether you have walked off a ledge is only knowable after trying to walk.
      */
-    void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                  ProposedMove proposed, MoveExecutor executor, MoveExecutor.SweepResult scratch);
+    void simulate(
+            MoveState state,
+            MoveInput input,
+            MoveEnv env,
+            SharedSettings settings,
+            ProposedMove proposed,
+            MoveExecutor executor,
+            MoveExecutor.SweepResult scratch);
 
     // ---- what other systems ask about a mode, so nobody has to compare id strings ----
 
@@ -199,15 +203,13 @@ public interface MovementMode {
      * rollback blackboard ({@link CommonBlackboard#LAST_MODE_CHANGE_RECORD}), as Unreal writes it
      * between the old mode's {@code Deactivate} and this one's {@code Activate}.
      */
-    default void onEnter(MoveState state, String from, MoveEnv env) {
-    }
+    default void onEnter(MoveState state, String from, MoveEnv env) {}
 
     /**
      * Leaving this mode — Unreal's {@code Deactivate}. Replayed, with the same restriction as
      * {@link #onEnter}.
      */
-    default void onExit(MoveState state, String to, MoveEnv env) {
-    }
+    default void onExit(MoveState state, String to, MoveEnv env) {}
 
     /**
      * <b>The rules that belong to this mode</b>, asked only while it runs and before the mover's
@@ -235,10 +237,8 @@ public interface MovementMode {
      * mode derives and must forget on a correction goes on {@link MoveEnv#blackboard}, which a
      * correction clears; what it must wind back goes on {@link MoveEnv#rollbackBlackboard}.
      */
-    default void onRegistered(String modeId, MoveEnv env) {
-    }
+    default void onRegistered(String modeId, MoveEnv env) {}
 
     /** This mode was taken off a mover — Unreal's {@code OnUnregistered(SimContext)}. */
-    default void onUnregistered(MoveEnv env) {
-    }
+    default void onUnregistered(MoveEnv env) {}
 }

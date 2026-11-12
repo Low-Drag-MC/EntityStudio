@@ -3,9 +3,8 @@ package com.lowdragmc.entitystudio.runtime.script.member;
 import com.lowdragmc.entitystudio.core.script.ScriptGetter;
 import com.lowdragmc.entitystudio.core.script.ScriptSetter;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction.MemberParam;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A {@code @ScriptProperty} field — what the {@code Get} and {@code Set} nodes read and write.
@@ -17,11 +16,23 @@ import java.util.List;
  *                 rather than building it
  * @param threadSafe its Get can run off the game thread — {@code ScriptProperty.threadSafe}
  */
-public record MemberProperty(Class<?> owner, String name, String displayName, String category, List<String> keywords,
-                             List<String> formerNames, String doc,
-                             Class<?> type, String generic, PinType pin, ScriptGetter getter,
-                             @Nullable ScriptSetter setter, boolean directWrite,
-                             List<MemberParam> argument, boolean threadSafe) implements Member {
+public record MemberProperty(
+        Class<?> owner,
+        String name,
+        String displayName,
+        String category,
+        List<String> keywords,
+        List<String> formerNames,
+        String doc,
+        Class<?> type,
+        String generic,
+        PinType pin,
+        ScriptGetter getter,
+        @Nullable ScriptSetter setter,
+        boolean directWrite,
+        List<MemberParam> argument,
+        boolean threadSafe)
+        implements Member {
 
     public boolean readOnly() {
         return setter == null;

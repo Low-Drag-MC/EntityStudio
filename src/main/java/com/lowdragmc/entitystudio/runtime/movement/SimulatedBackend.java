@@ -39,8 +39,7 @@ public final class SimulatedBackend implements MoveBackend {
     /** Vanilla's displacement is per tick; everything in {@code core/movement} is per second. */
     private static final float TICKS_PER_SECOND = 20f;
 
-    private SimulatedBackend() {
-    }
+    private SimulatedBackend() {}
 
     @Override
     public String id() {
@@ -68,9 +67,8 @@ public final class SimulatedBackend implements MoveBackend {
         MoveState state = mover.state();
 
         Vec3 replicated = entity.getDeltaMovement();
-        state.velocity.set((float) (replicated.x * TICKS_PER_SECOND),
-                (float) (replicated.y * TICKS_PER_SECOND),
-                (float) (replicated.z * TICKS_PER_SECOND));
+        state.velocity.set((float) (replicated.x * TICKS_PER_SECOND), (float) (replicated.y * TICKS_PER_SECOND), (float)
+                (replicated.z * TICKS_PER_SECOND));
 
         IMovementTarget target = mover.target();
         if (target != null && !mover.ownsTarget()) {
@@ -102,7 +100,7 @@ public final class SimulatedBackend implements MoveBackend {
     private static void observeContact(MovementComponent mover, Entity entity) {
         CharacterMovementSettings character = mover.settings().characterMovement();
         if (character == null) {
-            return;   // not a legged mover: nothing here describes standing
+            return; // not a legged mover: nothing here describes standing
         }
         // block, not peek: a mover that has never simulated has never been given legs
         CharacterMoveBlock legs = mover.state().block(CharacterMoveBlock.TYPE);
@@ -112,7 +110,8 @@ public final class SimulatedBackend implements MoveBackend {
             legs.grounded = false;
             legs.groundNormal.zero();
         }
-        String mode = entity.isInWater() ? character.swimmingMovementMode
+        String mode = entity.isInWater()
+                ? character.swimmingMovementMode
                 : legs.grounded ? character.groundMovementMode : character.airMovementMode;
         if (mover.findMode(mode) != null) {
             mover.state().modeId = mode;

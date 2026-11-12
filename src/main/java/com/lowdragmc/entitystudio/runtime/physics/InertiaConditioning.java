@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.physics;
 
 import com.lowdragmc.minebox3d.physics.MassData;
+import java.util.List;
 import org.joml.Matrix3f;
 import org.joml.Matrix3fc;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
-
-import java.util.List;
 
 /**
  * <b>UE's inertia conditioning</b> ({@code FBodyInstance::bInertiaConditioning}, on by default; Chaos
@@ -24,12 +23,12 @@ final class InertiaConditioning {
     static final float MAX_ROTATION_RATIO = 2.5f;
     /** UE's tolerances in our units: 1e-4 per kg·cm² is 1 per kg·m² — a body turning harder than that is left alone */
     private static final float INV_MASS_TOLERANCE = 1e-20f;
+
     private static final float INV_INERTIA_TOLERANCE = 1f;
     private static final float EXTENT_TOLERANCE = 1e-10f;
     private static final int SWEEPS = 16;
 
-    private InertiaConditioning() {
-    }
+    private InertiaConditioning() {}
 
     /**
      * UE's {@code CalculateInertiaConditioning}: each principal axis's inverse inertia scale, at most 1. {@code extents} is
@@ -38,16 +37,20 @@ final class InertiaConditioning {
      */
     static Vector3f inverseInertiaScale(float invMass, Vector3fc invInertia, Vector3fc extents) {
         Vector3f scale = new Vector3f(1);
-        if (invMass <= INV_MASS_TOLERANCE || least(invInertia) <= INV_INERTIA_TOLERANCE || least(extents) <= EXTENT_TOLERANCE) {
+        if (invMass <= INV_MASS_TOLERANCE
+                || least(invInertia) <= INV_INERTIA_TOLERANCE
+                || least(extents) <= EXTENT_TOLERANCE) {
             return scale;
         }
-        // how much of a correction across an arm along one axis comes from turning about another, the worst arm for each
+        // how much of a correction across an arm along one axis comes from turning about another, the worst arm for
+        // each
         float x2 = extents.x() * extents.x(), y2 = extents.y() * extents.y(), z2 = extents.z() * extents.z();
         float rx = invInertia.x() / invMass, ry = invInertia.y() / invMass, rz = invInertia.z() / invMass;
         Vector3f rotationRatio = new Vector3f(Math.max(y2, z2) * rx, Math.max(x2, z2) * ry, Math.max(x2, y2) * rz);
         float largest = Math.max(extents.x(), Math.max(extents.y(), extents.z()));
         float allowed = MAX_ROTATION_RATIO * Math.min(largest / MAX_DISTANCE, 1);
-        return scale.set(allowed / rotationRatio.x, allowed / rotationRatio.y, allowed / rotationRatio.z).min(new Vector3f(1));
+        return scale.set(allowed / rotationRatio.x, allowed / rotationRatio.y, allowed / rotationRatio.z)
+                .min(new Vector3f(1));
     }
 
     private static float least(Vector3fc v) {
@@ -72,8 +75,11 @@ final class InertiaConditioning {
         Vector3f center = new Vector3f(data.centerX, data.centerY, data.centerZ);
         Vector3f lo = new Vector3f(Float.MAX_VALUE), hi = new Vector3f(-Float.MAX_VALUE), p = new Vector3f();
         for (int corner = 0; corner < 8; corner++) {
-            p.set((corner & 1) == 0 ? boundsMin.x() : boundsMax.x(), (corner & 2) == 0 ? boundsMin.y() : boundsMax.y(),
-                    (corner & 4) == 0 ? boundsMin.z() : boundsMax.z()).sub(center);
+            p.set(
+                            (corner & 1) == 0 ? boundsMin.x() : boundsMax.x(),
+                            (corner & 2) == 0 ? boundsMin.y() : boundsMax.y(),
+                            (corner & 4) == 0 ? boundsMin.z() : boundsMax.z())
+                    .sub(center);
             axes.transformTranspose(p);
             lo.min(p);
             hi.max(p);
@@ -89,7 +95,8 @@ final class InertiaConditioning {
             return;
         }
         // A · diag(I / s) · Aᵀ: each principal moment over its scale, the axes kept
-        Matrix3f conditioned = new Matrix3f(axes).scale(moments.x / scale.x, moments.y / scale.y, moments.z / scale.z)
+        Matrix3f conditioned = new Matrix3f(axes)
+                .scale(moments.x / scale.x, moments.y / scale.y, moments.z / scale.z)
                 .mul(new Matrix3f(axes).transpose());
         data.inertia.set(conditioned);
     }

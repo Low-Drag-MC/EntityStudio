@@ -7,12 +7,11 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.TypeConstant;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>The blueprint's exposed variables, as the component needs to see them</b> — design doc 39 §6.
@@ -48,6 +47,7 @@ public final class ExposedVariables {
      * server</b> has to read the segment and cannot load the editor's resource classes at all.
      */
     public static final String SEGMENT = "exposed";
+
     public static final String ASSET_TYPE = "es_abp";
 
     private static final String NAME = "name";
@@ -58,8 +58,7 @@ public final class ExposedVariables {
     /** Whether the author ticked "Replicate" (design doc 39 §7). Absent means no. */
     private static final String REPLICATED = "replicated";
 
-    private ExposedVariables() {
-    }
+    private ExposedVariables() {}
 
     /**
      * The names an author asked to replicate — empty when nobody asked, which is the default.
@@ -117,9 +116,9 @@ public final class ExposedVariables {
             // Always written, never inferred on the way out: the absent-key fallback above is for
             // assets that predate the tick, and writing it only when true would make an author's
             // deliberate untick indistinguishable from one of those.
-            tag.putBoolean(REPLICATED,
-                    com.lowdragmc.entitystudio.runtime.eventgraph.EsVariableDeclarationModel
-                            .isReplicated(declaration)
+            tag.putBoolean(
+                    REPLICATED,
+                    com.lowdragmc.entitystudio.runtime.eventgraph.EsVariableDeclarationModel.isReplicated(declaration)
                             && EsVarTypes.canReplicate(declaration.getDataTypeHandle()));
             Constant initial = declaration.getInitializationModel();
             if (initial != null) {

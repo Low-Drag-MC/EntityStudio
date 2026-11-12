@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Which animation plays which part of a sword character</b>, by name, for one source model —
@@ -85,8 +84,7 @@ public record SwordSet(
      * The thigh is what Stride Warping scales that foot's stride about — each leg about its own hip,
      * not about the body's centre.
      */
-    public record LegBones(String marker, String shin, String thigh) {
-    }
+    public record LegBones(String marker, String shin, String thigh) {}
 
     public SwordSet {
         if (lightCombo.isEmpty()) {
@@ -129,17 +127,26 @@ public record SwordSet(
             // Root → Torso → Chest → shoulders → hands → Tool_L / Tool_R: the whole upper body and
             // both weapon joints; the thighs hang from Root beside it
             "Torso",
-            "Tool_R",   // the blade; Tool_L is the scabbard
-            "收刀待机", "收刀走路",
-            "持刀待机", "持刀走路", "持刀跑步(无切换待机)",
-            "待机过渡持刀", "收刀待机过渡",
-            "跳持刀上40", "跳持刀下40",
+            "Tool_R", // the blade; Tool_L is the scabbard
+            "收刀待机",
+            "收刀走路",
+            "持刀待机",
+            "持刀走路",
+            "持刀跑步(无切换待机)",
+            "待机过渡持刀",
+            "收刀待机过渡",
+            "跳持刀上40",
+            "跳持刀下40",
             List.of("X", "XX", "XXX", "XXXX"),
             List.of(0.383f, 0.433f, 0.367f, 0f),
             List.of(0.35f, 0.30f, 0.20f, 0.70f),
-            "Y", 0.90f,
-            "XY拆", 0.50f, 0.85f,
-            "闪避前", "闪避",
+            "Y",
+            0.90f,
+            "XY拆",
+            0.50f,
+            0.85f,
+            "闪避前",
+            "闪避",
             // Root is the pelvis (the thighs hang from it); each leg is Thigh → Leg (a leaf at the
             // knee) with the Blender IK marker Leg_ik at the shin's tail — see doc 36 §7 Q3
             "Root",

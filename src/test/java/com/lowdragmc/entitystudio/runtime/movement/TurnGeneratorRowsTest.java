@@ -1,13 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import com.lowdragmc.entitystudio.core.movement.turn.ExactDampedTurnGenerator;
 import com.lowdragmc.entitystudio.core.movement.turn.LinearTurnGenerator;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * <b>The Inspector's side of the turn generator slot</b> — that an author can reach it at all.
@@ -34,8 +34,7 @@ class TurnGeneratorRowsTest {
         assertInstanceOf(LinearTurnGenerator.class, mode.turnGenerator());
 
         TurnGeneratorRows.choose(mode, ExactDampedTurnGenerator.ID);
-        assertInstanceOf(ExactDampedTurnGenerator.class, mode.turnGenerator(),
-                "and choosing another replaces it");
+        assertInstanceOf(ExactDampedTurnGenerator.class, mode.turnGenerator(), "and choosing another replaces it");
     }
 
     @Test
@@ -43,8 +42,7 @@ class TurnGeneratorRowsTest {
         WalkingMode mode = walking();
         TurnGeneratorRows.choose(mode, LinearTurnGenerator.ID);
         TurnGeneratorRows.choose(mode, "");
-        assertNull(mode.turnGenerator(),
-                "empty is the mover's own turn rate — Unreal's \"pass in none\"");
+        assertNull(mode.turnGenerator(), "empty is the mover's own turn rate — Unreal's \"pass in none\"");
     }
 
     /**
@@ -59,9 +57,12 @@ class TurnGeneratorRowsTest {
         TurnGeneratorRows.choose(mode, LinearTurnGenerator.ID);
         ((LinearTurnGenerator) mode.turnGenerator()).headingRate = 42f;
 
-        TurnGeneratorRows.choose(mode, LinearTurnGenerator.ID);   // the rebuild
+        TurnGeneratorRows.choose(mode, LinearTurnGenerator.ID); // the rebuild
 
-        assertEquals(42f, ((LinearTurnGenerator) mode.turnGenerator()).headingRate, 1e-4f,
+        assertEquals(
+                42f,
+                ((LinearTurnGenerator) mode.turnGenerator()).headingRate,
+                1e-4f,
                 "the same kind chosen again must not replace the object being edited");
     }
 
@@ -88,12 +89,14 @@ class TurnGeneratorRowsTest {
         WalkingMode found = mover.findMode(MovementModes.WALKING, WalkingMode.class);
         assertNotNull(found, "walking is one of the modes a character movement component builds");
         found.setTurnGenerator(new LinearTurnGenerator());
-        assertInstanceOf(LinearTurnGenerator.class,
+        assertInstanceOf(
+                LinearTurnGenerator.class,
                 mover.findMode(MovementModes.WALKING, WalkingMode.class).turnGenerator(),
                 "and what was set is what the next lookup finds — the same object, not a copy");
 
         assertNull(mover.findMode("nosuchmod:whatever"), "a mode this body does not have is null");
-        assertNull(mover.findMode(MovementModes.WALKING, FallingMode.class),
+        assertNull(
+                mover.findMode(MovementModes.WALKING, FallingMode.class),
                 "and so is one that is there but is not the type the caller asked for");
     }
 
@@ -119,7 +122,8 @@ class TurnGeneratorRowsTest {
                 unnamed.add(id + " wants " + key);
             }
         }
-        assertTrue(lang.contains("\"" + TurnGeneratorRows.label("") + "\""),
+        assertTrue(
+                lang.contains("\"" + TurnGeneratorRows.label("") + "\""),
                 "and the empty choice, which is the default rule rather than a kind");
         assertTrue(unnamed.isEmpty(), "turn generator(s) with no label: " + unnamed);
     }

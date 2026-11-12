@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The events waiting for a tree's next transitions</b> — Unreal's {@code FStateTreeEventQueue}
@@ -33,8 +32,8 @@ public final class StateTreeEventQueue {
     }
 
     /** Unreal's {@code SendEvent} ({@code StateTreeEvents.cpp:37-58}); false when refused. {@code owner} is for the message. */
-    public boolean sendEvent(@Nullable Object owner, GameplayTag tag, @Nullable Object payload, String origin,
-                             StateTreeLog log) {
+    public boolean sendEvent(
+            @Nullable Object owner, GameplayTag tag, @Nullable Object payload, String origin, StateTreeLog log) {
         // GetNameSafe / FGameplayTag::ToString print None for nothing
         String ownerName = owner == null ? "None" : owner.toString();
         if ((tag == null || !tag.isValid()) && payload == null) {

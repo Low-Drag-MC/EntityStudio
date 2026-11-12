@@ -9,7 +9,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.IFieldValueConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
-
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -31,22 +30,20 @@ import java.util.function.Supplier;
  */
 public final class MontageFilterPin {
 
-    public static final TypeHandle TYPE = TypeHandleHelpers.customType(String.class, "ES_MONTAGE_FILTER",
-            "Montage Filter");
+    public static final TypeHandle TYPE =
+            TypeHandleHelpers.customType(String.class, "ES_MONTAGE_FILTER", "Montage Filter");
 
     static {
         TypeHandleHelpers.setCustomColor(TYPE, 0xFFD9A55B);
         TypeHandleHelpers.setCustomDefaultValue(TYPE, () -> "");
-        TypeHandleHelpers.setCustomConfigurable(TYPE, (value, type) -> IConfigurable.create(group ->
-                group.addConfigurator(editor(value))));
+        TypeHandleHelpers.setCustomConfigurable(
+                TYPE, (value, type) -> IConfigurable.create(group -> group.addConfigurator(editor(value))));
     }
 
-    private MontageFilterPin() {
-    }
+    private MontageFilterPin() {}
 
     /** Forces the class to load, so the editor is registered before the first graph is drawn. */
-    public static void init() {
-    }
+    public static void init() {}
 
     /**
      * The way picked for a pin whose value is still empty, by the pin — kept past the editor, which is rebuilt
@@ -65,15 +62,23 @@ public final class MontageFilterPin {
             MontageFilter.Kind chosen = CHOSEN.get(value);
             return current.isEmpty() && chosen != null ? chosen : MontageFilter.kindOf(current);
         };
-        return new ConfiguratorSelectorConfigurator<>("", live, picked -> {
-            CHOSEN.put(value, picked);
-            // only when the shape changes: switching Tag → Name on "#attack" would otherwise keep a value the new
-            // way reads as a name of "#attack"
-            String current = valueOf(value);
-            if (!current.isEmpty() && MontageFilter.kindOf(current) != picked) {
-                value.setValue("");
-            }
-        }, MontageFilter.Kind.ANY, true, List.of(MontageFilter.Kind.values()), MontageFilterPin::nameOf,
+        return new ConfiguratorSelectorConfigurator<>(
+                "",
+                live,
+                picked -> {
+                    CHOSEN.put(value, picked);
+                    // only when the shape changes: switching Tag → Name on "#attack" would otherwise keep a value the
+                    // new
+                    // way reads as a name of "#attack"
+                    String current = valueOf(value);
+                    if (!current.isEmpty() && MontageFilter.kindOf(current) != picked) {
+                        value.setValue("");
+                    }
+                },
+                MontageFilter.Kind.ANY,
+                true,
+                List.of(MontageFilter.Kind.values()),
+                MontageFilterPin::nameOf,
                 (picked, rows) -> buildRow(picked, rows, value));
     }
 
@@ -82,14 +87,18 @@ public final class MontageFilterPin {
             case ANY -> {
                 // nothing to fill in, which is the whole of what "any" means
             }
-            case MONTAGE -> rows.addConfigurator(InspectorFields.assetRef("", ESAssetKinds.MONTAGE,
-                    () -> valueOf(value), ref -> value.setValue(ref == null ? "" : ref)));
+            case MONTAGE ->
+                rows.addConfigurator(InspectorFields.assetRef(
+                        "", ESAssetKinds.MONTAGE, () -> valueOf(value), ref -> value.setValue(ref == null ? "" : ref)));
             // hierarchical: "#ability.attack" is a choice of the parent, and the picker offers parents
-            case TAG -> rows.addConfigurator(InspectorFields.gameplayTag("",
-                    () -> MontageFilter.tagOf(valueOf(value)),
-                    tag -> value.setValue(tag == null || tag.isBlank() ? "" : MontageFilter.forTag(tag))));
-            case NAME -> rows.addConfigurator(new StringConfigurator("", () -> valueOf(value),
-                    name -> value.setValue(name == null ? "" : name), "", false));
+            case TAG ->
+                rows.addConfigurator(InspectorFields.gameplayTag(
+                        "",
+                        () -> MontageFilter.tagOf(valueOf(value)),
+                        tag -> value.setValue(tag == null || tag.isBlank() ? "" : MontageFilter.forTag(tag))));
+            case NAME ->
+                rows.addConfigurator(new StringConfigurator(
+                        "", () -> valueOf(value), name -> value.setValue(name == null ? "" : name), "", false));
         }
     }
 

@@ -33,6 +33,7 @@ public final class WaitVelocityChangeTask implements AbilityTask {
     private final AbilityActivation run;
     private final Vector3f direction;
     private final float minimumMagnitude;
+
     @Nullable
     private MovementComponent mover;
 
@@ -53,8 +54,8 @@ public final class WaitVelocityChangeTask implements AbilityTask {
      * @return the task
      */
     @ScriptCallable(displayName = "Wait Velocity Change")
-    public static WaitVelocityChangeTask createWaitVelocityChange(@ScriptPin(hidden = true) AbilityActivation owningAbility,
-                                                                  Vector3f direction, float minimumMagnitude) {
+    public static WaitVelocityChangeTask createWaitVelocityChange(
+            @ScriptPin(hidden = true) AbilityActivation owningAbility, Vector3f direction, float minimumMagnitude) {
         return new WaitVelocityChangeTask(owningAbility, direction, minimumMagnitude);
     }
 
@@ -72,8 +73,10 @@ public final class WaitVelocityChangeTask implements AbilityTask {
     @Override
     public void tickTask(float deltaSeconds) {
         if (mover == null) {
-            WarnOnce.warn("ability-task-velocity-no-mover", "[es] Wait Velocity Change ticked on a body with no mover; "
-                    + "it has ended without telling anyone");
+            WarnOnce.warn(
+                    "ability-task-velocity-no-mover",
+                    "[es] Wait Velocity Change ticked on a body with no mover; "
+                            + "it has ended without telling anyone");
             run.endTask(this);
             return;
         }

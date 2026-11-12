@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgType;
@@ -15,25 +18,23 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EventParams;
-import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.entitystudio.runtime.rpc.EsRpcArgTypes;
 import com.lowdragmc.entitystudio.runtime.rpc.RpcArgHandles;
 import com.lowdragmc.entitystudio.runtime.rpc.RpcArgPins;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
@@ -44,10 +45,14 @@ import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.RandomIntNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -61,12 +66,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>Remote calls, on the one side a GameTest has</b> (doc 24 §6): a Java component's declared
@@ -108,8 +107,7 @@ public final class RpcGameTest {
     private static final String MOUNT = "body";
     private static final String SCRIPT_REF = "estest:rpc_script";
 
-    private RpcGameTest() {
-    }
+    private RpcGameTest() {}
 
     // ---- a Java component with three calls ----
 
@@ -131,12 +129,15 @@ public final class RpcGameTest {
         @Override
         protected void defineRpcs(ESRpcSchema.Builder<ESComponent> builder) {
             builder.as(PingComponent.class)
-                    .server("ping", RpcArgs.of(RpcArgTypes.INT), (self, args, call) -> {
-                        self.lastInt = (Integer) args[0];
-                        CALLS.add("ping:" + args[0] + ":" + (call.local() ? "local" : "remote"));
-                    }, (self, args, call) -> self.allow)
-                    .client("pong", RpcArgs.of(RpcArgTypes.STRING),
-                            (self, args, call) -> CALLS.add("pong:" + args[0]))
+                    .server(
+                            "ping",
+                            RpcArgs.of(RpcArgTypes.INT),
+                            (self, args, call) -> {
+                                self.lastInt = (Integer) args[0];
+                                CALLS.add("ping:" + args[0] + ":" + (call.local() ? "local" : "remote"));
+                            },
+                            (self, args, call) -> self.allow)
+                    .client("pong", RpcArgs.of(RpcArgTypes.STRING), (self, args, call) -> CALLS.add("pong:" + args[0]))
                     // ⚠️ The switch makes the handler itself blow up, which is a different outcome
                     // from a validator saying no: one leaves the server having decided the event
                     // happened, the other leaves it having decided nothing.
@@ -144,8 +145,8 @@ public final class RpcGameTest {
                         if (self.shoutThrows) {
                             throw new IllegalStateException("the shout handler blew up");
                         }
-                        CALLS.add("shout:" + args[0] + ":" + ((Vector3f) args[1]).x
-                                + ":" + (call.local() ? "local" : "remote"));
+                        CALLS.add("shout:" + args[0] + ":" + ((Vector3f) args[1]).x + ":"
+                                + (call.local() ? "local" : "remote"));
                     });
         }
     }
@@ -239,10 +240,14 @@ public final class RpcGameTest {
 
         ping.shoutThrows = true;
         PingComponent.CALLS.clear();
-        assertTrue(helper, "a handler that threw is still a broadcast: the server has decided the "
-                + "event happened", ping.rpc("shout", "again", new Vector3f(1, 2, 3)));
-        assertTrue(helper, "and nothing was recorded here, because it is this handler that failed: "
-                + PingComponent.CALLS, PingComponent.CALLS.isEmpty());
+        assertTrue(
+                helper,
+                "a handler that threw is still a broadcast: the server has decided the " + "event happened",
+                ping.rpc("shout", "again", new Vector3f(1, 2, 3)));
+        assertTrue(
+                helper,
+                "and nothing was recorded here, because it is this handler that failed: " + PingComponent.CALLS,
+                PingComponent.CALLS.isEmpty());
 
         // The contrast, so "true" above is not simply what this method always returns. ⚠️ It is
         // drawn on the SERVER kind, because it cannot be drawn on this one: ESRpcSchema.Builder
@@ -252,8 +257,7 @@ public final class RpcGameTest {
         // out — and it is uncovered because there is no way to declare the validator it guards.
         ping.shoutThrows = false;
         ping.allow = false;
-        assertTrue(helper, "while a server call the validator refused reports itself not sent",
-                !ping.rpc("ping", 1));
+        assertTrue(helper, "while a server call the validator refused reports itself not sent", !ping.rpc("ping", 1));
         helper.succeed();
     }
 
@@ -263,12 +267,16 @@ public final class RpcGameTest {
     public static void aMulticastsMessageDecodesToTheSameCallOnAReceiver(GameTestHelper helper) {
         StudioEntity entity = mounted(helper, null);
         PingComponent ping = pingOf(helper, entity);
-        byte[] message = ESRpc.encode(ping, ping.rpcSchema().indexOf("shout"), new Object[]{"hi", new Vector3f(1, 2, 3)});
+        byte[] message =
+                ESRpc.encode(ping, ping.rpcSchema().indexOf("shout"), new Object[] {"hi", new Vector3f(1, 2, 3)});
         assertTrue(helper, "the call encodes", message != null);
         assertTrue(helper, "and encoding it ran nothing: " + PingComponent.CALLS, PingComponent.CALLS.isEmpty());
         ESRpc.receiveOnClient(message, helper.getLevel());
-        assertEq(helper, "a receiver runs the same handler with the same arguments, as remote",
-                List.of("shout:hi:1.0:remote"), PingComponent.CALLS);
+        assertEq(
+                helper,
+                "a receiver runs the same handler with the same arguments, as remote",
+                List.of("shout:hi:1.0:remote"),
+                PingComponent.CALLS);
         helper.succeed();
     }
 
@@ -301,13 +309,15 @@ public final class RpcGameTest {
         StudioEntity entity = mounted(helper, null);
         PingComponent ping = pingOf(helper, entity);
         ESEntityRuntime runtime = ESEntityRuntime.of(entity);
-        byte[] message = ESRpc.encode(ping, ping.rpcSchema().indexOf("ping"), new Object[]{3});
+        byte[] message = ESRpc.encode(ping, ping.rpcSchema().indexOf("ping"), new Object[] {3});
         var stranger = helper.makeMockServerPlayerInLevel();
         var victim = helper.makeMockServerPlayerInLevel();
         try {
             ESRpc.receiveOnServer(message, stranger);
-            assertTrue(helper, "a call for an entity that is not the sender ran nothing: "
-                    + PingComponent.CALLS, PingComponent.CALLS.isEmpty());
+            assertTrue(
+                    helper,
+                    "a call for an entity that is not the sender ran nothing: " + PingComponent.CALLS,
+                    PingComponent.CALLS.isEmpty());
             assertEq(helper, "and the argument never landed", 0, ping.lastInt);
 
             // the same call, re-addressed to a second player: still not the sender, still refused,
@@ -317,9 +327,11 @@ public final class RpcGameTest {
             out.i16(runtime.rpcShapeHash());
             out.varInt(runtime.rpcSlotOf(ping));
             out.varInt(ping.rpcSchema().indexOf("ping"));
-            ping.rpcSchema().byName("ping").args().write(out, new Object[]{5});
+            ping.rpcSchema().byName("ping").args().write(out, new Object[] {5});
             ESRpc.receiveOnServer(out.toByteArray(), stranger);
-            assertTrue(helper, "nor did one player's call on ANOTHER player's body: " + PingComponent.CALLS,
+            assertTrue(
+                    helper,
+                    "nor did one player's call on ANOTHER player's body: " + PingComponent.CALLS,
                     PingComponent.CALLS.isEmpty());
             assertEq(helper, "and that argument never landed either", 0, ping.lastInt);
         } finally {
@@ -362,12 +374,15 @@ public final class RpcGameTest {
             PingComponent ping = ESEntityRuntime.find(boat, PingComponent.class);
             assertTrue(helper, "the tree built on the boat", ping != null);
 
-            byte[] message = ESRpc.encode(ping, ping.rpcSchema().indexOf("ping"), new Object[]{9});
+            byte[] message = ESRpc.encode(ping, ping.rpcSchema().indexOf("ping"), new Object[] {9});
             assertTrue(helper, "the call encodes", message != null);
             ESRpc.receiveOnServer(message, driver);
 
-            assertEq(helper, "and a call for what they drive is accepted, as remote",
-                    List.of("ping:9:remote"), PingComponent.CALLS);
+            assertEq(
+                    helper,
+                    "and a call for what they drive is accepted, as remote",
+                    List.of("ping:9:remote"),
+                    PingComponent.CALLS);
         } finally {
             // as in the drop test above: the mock player and anything held for these ids go with it
             ESRpc.clearPending(false);
@@ -405,13 +420,17 @@ public final class RpcGameTest {
         out.i16(shape);
         out.varInt(slot);
         out.varInt(index);
-        ping.rpcSchema().byName("shout").args().write(out, new Object[]{"waited", new Vector3f()});
+        ping.rpcSchema().byName("shout").args().write(out, new Object[] {"waited", new Vector3f()});
         ESRpc.receiveOnClient(out.toByteArray(), helper.getLevel());
-        assertTrue(helper, "nothing ran yet, and nothing was lost either: " + PingComponent.CALLS,
+        assertTrue(
+                helper,
+                "nothing ran yet, and nothing was lost either: " + PingComponent.CALLS,
                 PingComponent.CALLS.isEmpty());
 
         ESLevelRuntime.tick(fresh);
-        assertTrue(helper, "the tick built the tree and the call ran on it: " + PingComponent.CALLS,
+        assertTrue(
+                helper,
+                "the tick built the tree and the call ran on it: " + PingComponent.CALLS,
                 PingComponent.CALLS.stream().anyMatch(line -> line.startsWith("shout:waited")));
         helper.succeed();
     }
@@ -434,7 +453,7 @@ public final class RpcGameTest {
         out.i16(runtime.rpcShapeHash());
         out.varInt(runtime.rpcSlotOf(ping));
         out.varInt(ping.rpcSchema().indexOf("shout"));
-        ping.rpcSchema().byName("shout").args().write(out, new Object[]{"kept", new Vector3f()});
+        ping.rpcSchema().byName("shout").args().write(out, new Object[] {"kept", new Vector3f()});
         ESRpc.receiveOnClient(out.toByteArray(), helper.getLevel());
 
         var owner = helper.makeMockServerPlayerInLevel();
@@ -444,14 +463,16 @@ public final class RpcGameTest {
             // what the sandbox's LevelEvent.Unload runs
             ESLevelRuntime.unload(sandbox);
             ESLevelRuntime.tick(fresh);
-            assertTrue(helper, "the call held here survived and ran: " + PingComponent.CALLS,
+            assertTrue(
+                    helper,
+                    "the call held here survived and ran: " + PingComponent.CALLS,
                     PingComponent.CALLS.stream().anyMatch(line -> line.startsWith("shout:kept")));
         } finally {
             Sandboxes.close(sandbox);
             helper.getLevel().getServer().getPlayerList().remove(owner);
         }
-        helper.succeedWhen(() -> assertTrue(helper, "the sandbox is gone",
-                helper.getLevel().getServer().getLevel(sandbox.dimension()) == null));
+        helper.succeedWhen(() -> assertTrue(
+                helper, "the sandbox is gone", helper.getLevel().getServer().getLevel(sandbox.dimension()) == null));
     }
 
     /** A message from a copy whose rpc shape differs is dropped, not delivered to whatever is at that slot. */
@@ -466,7 +487,7 @@ public final class RpcGameTest {
         out.i16(runtime.rpcShapeHash() + 1);
         out.varInt(runtime.rpcSlotOf(ping));
         out.varInt(ping.rpcSchema().indexOf("shout"));
-        ping.rpcSchema().byName("shout").args().write(out, new Object[]{"x", new Vector3f()});
+        ping.rpcSchema().byName("shout").args().write(out, new Object[] {"x", new Vector3f()});
         ESRpc.receiveOnClient(out.toByteArray(), helper.getLevel());
         assertTrue(helper, "nothing ran: " + PingComponent.CALLS, PingComponent.CALLS.isEmpty());
         helper.succeed();
@@ -516,7 +537,10 @@ public final class RpcGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         var localVar = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
-                model.createVariable("local", Boolean.class, false,
+                model.createVariable(
+                        "local",
+                        Boolean.class,
+                        false,
                         com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
         NodeModel call = GraphAuthoring.addNode(model, EsScriptNodes.CallServerRpc.class, new Vector2f(300, 0));
@@ -526,17 +550,20 @@ public final class RpcGameTest {
         GraphAuthoring.wire(model, call, "next", sent, "trigger");
         // ⚠️ AFTER the call: the call ran the rpc entry on this same runner, and the nodes that
         // follow must still see the run's context — a nested run used to wipe it, so `ok` read false
-        NodeModel hostAfter = GraphAuthoring.addFunction(model, ScriptContext.class, "getHostEntity",
-                new Vector2f(800, 100));
+        NodeModel hostAfter =
+                GraphAuthoring.addFunction(model, ScriptContext.class, "getHostEntity", new Vector2f(800, 100));
         NodeModel hostOk = GraphAuthoring.addNode(model, NotNullNode.class, new Vector2f(850, 200));
         GraphAuthoring.wire(model, hostAfter, MemberNodes.RESULT, hostOk, "in");
         NodeModel after = setFrom(model, "after", hostOk, "out", 900, 0);
         GraphAuthoring.wire(model, sent, "next", after, "trigger");
-        // what the entry set, read after the call: a call run on this machine is a plain call, as Unreal's (doc 52 §4.17)
+        // what the entry set, read after the call: a call run on this machine is a plain call, as Unreal's (doc 52
+        // §4.17)
         NodeModel rightAfter = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(1100, 0));
         GraphAuthoring.setOption(rightAfter, "varName", "localRightAfter");
-        model.createWire(GraphAuthoring.port(rightAfter, "value", true),
-                model.createVariableNode(localVar, new Vector2f(1000, 100), null, null).getOutputPort());
+        model.createWire(
+                GraphAuthoring.port(rightAfter, "value", true),
+                model.createVariableNode(localVar, new Vector2f(1000, 100), null, null)
+                        .getOutputPort());
         GraphAuthoring.wire(model, after, "next", rightAfter, "trigger");
 
         NodeModel entry = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, 300));
@@ -546,8 +573,10 @@ public final class RpcGameTest {
 
         NodeModel shout = GraphAuthoring.addNode(model, EsScriptNodes.MulticastRpc.class, new Vector2f(0, 600));
         GraphAuthoring.setOption(shout, "name", "shout");
-        GraphAuthoring.setOption(shout, EventParams.OPTION, EventParams.write(List.of(
-                new EventParams.Param("who", TypeHandles.STRING))));
+        GraphAuthoring.setOption(
+                shout,
+                EventParams.OPTION,
+                EventParams.write(List.of(new EventParams.Param("who", TypeHandles.STRING))));
         NodeModel shouted = setFrom(model, "shouted", shout, EventParams.portId(0), 300, 600);
         GraphAuthoring.wire(model, shout, "next", shouted, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -578,7 +607,11 @@ public final class RpcGameTest {
         assertTrue(helper, "the entry is declared", definition != null);
         assertEq(helper, "with two parameters", 2, definition.args().size());
         assertEq(helper, "an int", RpcArgTypes.INT, definition.args().types().get(0));
-        assertEq(helper, "and a vec3", RpcArgTypes.VEC3, definition.args().types().get(1));
+        assertEq(
+                helper,
+                "and a vec3",
+                RpcArgTypes.VEC3,
+                definition.args().types().get(1));
 
         // and the values arrived, through the codec, on the entry's own pins
         assertEq(helper, "the call node reported it ran", true, runner.variable("sent"));
@@ -596,9 +629,12 @@ public final class RpcGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel entry = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, 300));
         GraphAuthoring.setOption(entry, "name", "hit");
-        GraphAuthoring.setOption(entry, EventParams.OPTION, EventParams.write(List.of(
-                new EventParams.Param("damage", TypeHandles.INT),
-                new EventParams.Param("point", KGTypeHandles.VEC3))));
+        GraphAuthoring.setOption(
+                entry,
+                EventParams.OPTION,
+                EventParams.write(List.of(
+                        new EventParams.Param("damage", TypeHandles.INT),
+                        new EventParams.Param("point", KGTypeHandles.VEC3))));
         NodeModel gotDamage = setFrom(model, "damage", entry, EventParams.portId(0), 300, 300);
         GraphAuthoring.wire(model, entry, "next", gotDamage, "trigger");
         NodeModel gotPoint = setFrom(model, "point", entry, EventParams.portId(1), 600, 300);
@@ -636,8 +672,8 @@ public final class RpcGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         GraphAuthoring.addNode(graph.graphModel, EsScriptNodes.CallServerRpc.class, new Vector2f());
         CompoundTag saved = graph.graphModel.serializeNBT(Platform.getFrozenRegistry());
-        net.minecraft.nbt.ListTag nodes = saved.getCompound("_additional")
-                .getList("nodes", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        net.minecraft.nbt.ListTag nodes =
+                saved.getCompound("_additional").getList("nodes", net.minecraft.nbt.Tag.TAG_COMPOUND);
         assertEq(helper, "the saved graph's one node", 1, nodes.size());
         CompoundTag node = nodes.getCompound(0).getCompound("_additional");
         CompoundTag constants = node.getCompound("inputConstants");
@@ -676,30 +712,35 @@ public final class RpcGameTest {
             var wolf = helper.spawn(EntityType.WOLF, new BlockPos(2, 2, 2));
             wolf.setOwnerUUID(owner.getUUID());
             wolf.setTame(true, false);
-            assertTrue(helper, "a tamed animal's owner is found: " + ESEntityRuntime.owningPlayer(wolf),
+            assertTrue(
+                    helper,
+                    "a tamed animal's owner is found: " + ESEntityRuntime.owningPlayer(wolf),
                     ESEntityRuntime.owningPlayer(wolf) == owner);
 
             // 2. a projectile, and one thrown by the animal — so the walk really is a walk
             var thrown = helper.spawn(EntityType.SNOWBALL, new BlockPos(3, 2, 2));
             thrown.setOwner(owner);
-            assertTrue(helper, "a projectile's thrower is found",
-                    ESEntityRuntime.owningPlayer(thrown) == owner);
+            assertTrue(helper, "a projectile's thrower is found", ESEntityRuntime.owningPlayer(thrown) == owner);
             var second = helper.spawn(EntityType.SNOWBALL, new BlockPos(4, 2, 2));
             second.setOwner(wolf);
-            assertTrue(helper, "and one thrown by something the player owns, two hops up",
+            assertTrue(
+                    helper,
+                    "and one thrown by something the player owns, two hops up",
                     ESEntityRuntime.owningPlayer(second) == owner);
 
             // 3. nobody's: the answer is null, not the nearest entity
             var stray = helper.spawn(EntityType.SNOWBALL, new BlockPos(5, 2, 2));
-            assertTrue(helper, "an unowned projectile belongs to no player",
-                    ESEntityRuntime.owningPlayer(stray) == null);
+            assertTrue(
+                    helper, "an unowned projectile belongs to no player", ESEntityRuntime.owningPlayer(stray) == null);
 
             // 4. a cycle: answers, rather than spinning
             var a = helper.spawn(EntityType.SNOWBALL, new BlockPos(6, 2, 2));
             var b = helper.spawn(EntityType.SNOWBALL, new BlockPos(7, 2, 2));
             a.setOwner(b);
             b.setOwner(a);
-            assertTrue(helper, "a cycle gives up rather than hanging the packet thread",
+            assertTrue(
+                    helper,
+                    "a cycle gives up rather than hanging the packet thread",
                     ESEntityRuntime.owningPlayer(a) == null);
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(owner);
@@ -752,8 +793,11 @@ public final class RpcGameTest {
             }
         }
         assertTrue(helper, "every type's pin maps back to it: " + broken, broken.isEmpty());
-        assertEq(helper, "and the picker offers exactly one pin per type",
-                RpcArgTypes.count(), RpcArgHandles.pickable().size());
+        assertEq(
+                helper,
+                "and the picker offers exactly one pin per type",
+                RpcArgTypes.count(),
+                RpcArgHandles.pickable().size());
 
         // ⚠️ And the conversion a unit test cannot make: a LIVE entity handed to the pin, coerced to
         // the id it travels as. The unit test can only start from an EntityRef, which skips the
@@ -761,15 +805,18 @@ public final class RpcGameTest {
         var pig = helper.spawn(EntityType.PIG, new BlockPos(2, 2, 2));
         RpcArgs one = RpcArgs.of(EsRpcArgTypes.ENTITY);
         ESStateBytes out = new ESStateBytes();
-        one.write(out, new Object[]{pig});
+        one.write(out, new Object[] {pig});
         Object back = one.read(ESStateBytes.reading(out.toByteArray()))[0];
-        assertTrue(helper, "an entity travels as a reference: " + back,
-                back instanceof EsRpcArgTypes.EntityRef);
-        assertTrue(helper, "which resolves to the same entity in the receiver's level",
+        assertTrue(helper, "an entity travels as a reference: " + back, back instanceof EsRpcArgTypes.EntityRef);
+        assertTrue(
+                helper,
+                "which resolves to the same entity in the receiver's level",
                 ((EsRpcArgTypes.EntityRef) back).resolve(helper.getLevel()) == pig);
         // and back out through the table an entry actually uses, rather than by resolving it here:
         // this is the step that hands the graph the live thing instead of the address
-        assertTrue(helper, "and arrives at the entry as the entity itself",
+        assertTrue(
+                helper,
+                "and arrives at the entry as the entity itself",
                 RpcArgPins.arrive(back, new RpcArgPins.Side(helper.getLevel(), null)) == pig);
         helper.succeed();
     }
@@ -798,9 +845,12 @@ public final class RpcGameTest {
         NodeModel call = GraphAuthoring.addNode(model, EsScriptNodes.CallServerRpc.class, new Vector2f(0, 0));
         NodeModel entry = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, 300));
         GraphAuthoring.setOption(entry, "name", "hit");
-        GraphAuthoring.setOption(entry, EventParams.OPTION, EventParams.write(List.of(
-                new EventParams.Param("damage", TypeHandles.INT),
-                new EventParams.Param("label", TypeHandles.STRING))));
+        GraphAuthoring.setOption(
+                entry,
+                EventParams.OPTION,
+                EventParams.write(List.of(
+                        new EventParams.Param("damage", TypeHandles.INT),
+                        new EventParams.Param("label", TypeHandles.STRING))));
         GraphAuthoring.setOption(call, "name", "hit");
         NodeModel source = GraphAuthoring.addNode(model, RandomIntNode.class, new Vector2f(-200, 0));
         GraphAuthoring.wire(model, source, "out", call, EventParams.portId(0));
@@ -812,16 +862,23 @@ public final class RpcGameTest {
         loaded.graphModel.deserializeNBT(Platform.getFrozenRegistry(), saved);
         NodeModel callAgain = null;
         for (var node : loaded.graphModel.getNodeModels()) {
-            if (node instanceof ICustomNodeModel custom && node instanceof NodeModel nodeModel
+            if (node instanceof ICustomNodeModel custom
+                    && node instanceof NodeModel nodeModel
                     && custom.getNode() instanceof EsScriptNodes.CallServerRpc) {
                 callAgain = nodeModel;
             }
         }
         assertTrue(helper, "the call loaded", callAgain != null);
-        assertTrue(helper, "its pins are back: " + callAgain.getInputsById().keySet(),
+        assertTrue(
+                helper,
+                "its pins are back: " + callAgain.getInputsById().keySet(),
                 callAgain.getInputsById().containsKey(EventParams.portId(0))
                         && callAgain.getInputsById().containsKey(EventParams.portId(1)));
-        assertEq(helper, "no wire was lost on the way", wires, loaded.graphModel.getWireModels().size());
+        assertEq(
+                helper,
+                "no wire was lost on the way",
+                wires,
+                loaded.graphModel.getWireModels().size());
         var constant = callAgain.getInputsById().get(EventParams.portId(1)).getEmbeddedValue();
         assertEq(helper, "and the constant is back", "x", constant == null ? null : constant.getValue());
         helper.succeed();
@@ -858,19 +915,21 @@ public final class RpcGameTest {
         ESRpcSchema.Definition<ESComponent> definition = script.rpcSchema().byName("aim");
         assertTrue(helper, "the entry is declared", definition != null);
         assertEq(helper, "as one object reference", 1, definition.args().size());
-        assertEq(helper, "which is the registered object_ref", EsRpcArgTypes.OBJECT_REF,
+        assertEq(
+                helper,
+                "which is the registered object_ref",
+                EsRpcArgTypes.OBJECT_REF,
                 definition.args().types().get(0));
 
         ESObject root = script.owner().root();
         ESObject child = new ESObject("Elbow");
         root.addChild(child);
 
-        byte[] message = ESRpc.encode(script, script.rpcSchema().indexOf("aim"), new Object[]{child});
+        byte[] message = ESRpc.encode(script, script.rpcSchema().indexOf("aim"), new Object[] {child});
         assertTrue(helper, "the call encodes with an object in it", message != null);
         ESRpc.receiveOnClient(message, helper.getLevel());
 
-        assertEq(helper, "the entry was handed this tree's own object, by name", "Elbow",
-                runner.variable("aimedAt"));
+        assertEq(helper, "the entry was handed this tree's own object, by name", "Elbow", runner.variable("aimedAt"));
         helper.succeed();
     }
 
@@ -880,8 +939,10 @@ public final class RpcGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel entry = GraphAuthoring.addNode(model, EsScriptNodes.MulticastRpc.class, new Vector2f(0, 0));
         GraphAuthoring.setOption(entry, "name", "aim");
-        GraphAuthoring.setOption(entry, EventParams.OPTION, EventParams.write(List.of(
-                new EventParams.Param("who", EsScriptTypeHandles.OBJECT))));
+        GraphAuthoring.setOption(
+                entry,
+                EventParams.OPTION,
+                EventParams.write(List.of(new EventParams.Param("who", EsScriptTypeHandles.OBJECT))));
         NodeModel info = GraphAuthoring.addFunction(model, ESObject.class, "getObjectName", new Vector2f(300, 150));
         GraphAuthoring.wire(model, entry, EventParams.portId(0), info, ScriptTargets.PORT);
         NodeModel aimedAt = setFrom(model, "aimedAt", info, MemberNodes.RESULT, 600, 0);
@@ -889,8 +950,8 @@ public final class RpcGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    private static NodeModel setFrom(CustomGraphModelImpl model, String var, NodeModel from, String port,
-                                     float x, float y) {
+    private static NodeModel setFrom(
+            CustomGraphModelImpl model, String var, NodeModel from, String port, float x, float y) {
         NodeModel set = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(x, y));
         GraphAuthoring.setOption(set, "varName", var);
         GraphAuthoring.wire(model, from, port, set, "value");
@@ -914,25 +975,33 @@ public final class RpcGameTest {
         assertEq(helper, "a multicast", RpcKind.MULTICAST, table.get(1).kind());
 
         ESEntityRuntime runtime = ESEntityRuntime.of(entity);
-        assertTrue(helper, "the script has an rpc slot after the ping component: " + runtime.rpcSlots(),
+        assertTrue(
+                helper,
+                "the script has an rpc slot after the ping component: " + runtime.rpcSlots(),
                 runtime.rpcSlotOf(script) == 1);
 
         // Begin Play ran on enable, called "hello" on the server — which runs at once — and the
         // entry recorded what it was given
         assertEq(helper, "the call node reported it ran", true, runner.variable("sent"));
         assertEq(helper, "as a local call", true, runner.variable("local"));
-        assertEq(helper, "and the nodes after the call node still saw the run's context",
-                true, runner.variable("after"));
-        assertEq(helper, "⭐ the entry had run before the nodes after the call: what it set was there to read",
-                true, runner.variable("localRightAfter"));
+        assertEq(
+                helper,
+                "and the nodes after the call node still saw the run's context",
+                true,
+                runner.variable("after"));
+        assertEq(
+                helper,
+                "⭐ the entry had run before the nodes after the call: what it set was there to read",
+                true,
+                runner.variable("localRightAfter"));
 
-        assertTrue(helper, "a multicast from Java on the script's table runs its entry",
+        assertTrue(
+                helper,
+                "a multicast from Java on the script's table runs its entry",
                 script.callRpc("shout", RpcKind.MULTICAST, "test"));
         assertEq(helper, "with the argument it declared", "test", runner.variable("shouted"));
-        assertTrue(helper, "and a call of the wrong kind is refused",
-                !script.callRpc("shout", RpcKind.SERVER, "test"));
-        assertTrue(helper, "as is a name the script does not declare",
-                !script.callRpc("nope", RpcKind.SERVER, "test"));
+        assertTrue(helper, "and a call of the wrong kind is refused", !script.callRpc("shout", RpcKind.SERVER, "test"));
+        assertTrue(helper, "as is a name the script does not declare", !script.callRpc("nope", RpcKind.SERVER, "test"));
 
         // a switched-off script keeps its slot (the table is the graph's) but its entries are silent
         script.setEnabled(false);
@@ -962,8 +1031,7 @@ public final class RpcGameTest {
         @Override
         protected void defineRpcs(ESRpcSchema.Builder<ESComponent> builder) {
             builder.as(FirstTickComponent.class)
-                    .multicast("hello", RpcArgs.of(RpcArgTypes.STRING), (self, args, call) -> {
-                    });
+                    .multicast("hello", RpcArgs.of(RpcArgTypes.STRING), (self, args, call) -> {});
         }
 
         @Override
@@ -1005,8 +1073,11 @@ public final class RpcGameTest {
         ESLevelRuntime.tick(entity);
         FirstTickComponent component = ESEntityRuntime.find(entity, FirstTickComponent.class);
         assertTrue(helper, "the tree built the component", component != null);
-        assertEq(helper, "and its first tick's multicast was sent, not stopped for want of a slot",
-                Boolean.TRUE, component.sentOnFirstTick);
+        assertEq(
+                helper,
+                "and its first tick's multicast was sent, not stopped for want of a slot",
+                Boolean.TRUE,
+                component.sentOnFirstTick);
         helper.succeed();
     }
 }

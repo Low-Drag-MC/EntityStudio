@@ -1,19 +1,18 @@
 package com.lowdragmc.entitystudio.client.notify;
 
 import com.lowdragmc.entitystudio.client.fx.BoneAnchor;
+import com.lowdragmc.entitystudio.client.fx.FxSpawns;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxSource;
-import com.lowdragmc.entitystudio.client.fx.FxSpawns;
 import com.lowdragmc.entitystudio.core.notify.BoneLocator;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.photon.client.PhotonParticleManager;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Holds a preview's effects to its playhead</b> — the viewport half of {@link PreviewFxTimeline},
@@ -77,6 +76,7 @@ public final class PreviewFxScrub {
     private final Scene scene;
     /** The playhead and document the scene currently stands for; -1 means "nothing yet". */
     private float simTime;
+
     private int simVersion = -1;
     private boolean paused;
 
@@ -89,8 +89,12 @@ public final class PreviewFxScrub {
      * spawned whatever the new playhead opened, aged zero. A replay clears that along with
      * everything else and puts back what the moment actually calls for.
      */
-    public void follow(boolean enabled, boolean playing, float playhead, int documentVersion,
-                       List<ClipDocument.NotifyItem> notifies) {
+    public void follow(
+            boolean enabled,
+            boolean playing,
+            float playhead,
+            int documentVersion,
+            List<ClipDocument.NotifyItem> notifies) {
         PreviewPhotonFx fx = scene.effects();
         if (fx == null) {
             return;
@@ -186,10 +190,17 @@ public final class PreviewFxScrub {
                 // re-placed every frame from the live pose by its own executor, so handing it a
                 // pose from the past would be overwritten on the next frame anyway.
                 BoneLocator at = plays.attached() ? bones : scene.bonesAt(spawn.at());
-                PhotonFxInstance replayed = FxSpawns.spawn(fx.level(), plays.fx(),
+                PhotonFxInstance replayed = FxSpawns.spawn(
+                        fx.level(),
+                        plays.fx(),
                         new BoneAnchor(at == null ? bones : at, plays.bone(), null, scene.body()),
-                        plays.attached(), plays.locationOffset(), plays.rotationOffset(), plays.scale(),
-                        new PhotonFxSource.Script(SCRUB_TAG), scene.tree(), PreviewFxTimeline.seedOf(spawn));
+                        plays.attached(),
+                        plays.locationOffset(),
+                        plays.rotationOffset(),
+                        plays.scale(),
+                        new PhotonFxSource.Script(SCRUB_TAG),
+                        scene.tree(),
+                        PreviewFxTimeline.seedOf(spawn));
                 if (replayed != null) {
                     // ⚠️ The replay has to carry the Play Rate as well, or a paused preview shows the
                     // FX at full speed while the same frame in a world shows it slowed — the scrub

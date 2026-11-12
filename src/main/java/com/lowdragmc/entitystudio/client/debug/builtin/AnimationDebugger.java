@@ -1,15 +1,5 @@
 package com.lowdragmc.entitystudio.client.debug.builtin;
 
-import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
-import com.lowdragmc.entitystudio.client.debug.DebugContext;
-import com.lowdragmc.entitystudio.client.debug.DebugLine;
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.BAD;
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
@@ -18,6 +8,15 @@ import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugText.fixed;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugText.number;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugText.shortId;
+
+import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
+import com.lowdragmc.entitystudio.client.debug.DebugContext;
+import com.lowdragmc.entitystudio.client.debug.DebugLine;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * <b>A single clip player's section</b> — the animation component, below the Pose Source section every pose source
@@ -37,8 +36,7 @@ public final class AnimationDebugger implements ComponentDebugger<AnimationCompo
 
     public static final AnimationDebugger INSTANCE = new AnimationDebugger();
 
-    private AnimationDebugger() {
-    }
+    private AnimationDebugger() {}
 
     /**
      * What the section says, as plain data — what {@link #describe} reads off the component, and what a test
@@ -58,9 +56,20 @@ public final class AnimationDebugger implements ComponentDebugger<AnimationCompo
      * @param boundTracks   how many of them found a joint of the skeleton by name
      * @param open          the notify states whose window is open
      */
-    public record Playback(String clip, String skeleton, boolean attempted, boolean clipFound, boolean skeletonFound,
-                           boolean playing, float time, float length, float rate, boolean loop, int tracks,
-                           int boundTracks, List<OpenState> open) {
+    public record Playback(
+            String clip,
+            String skeleton,
+            boolean attempted,
+            boolean clipFound,
+            boolean skeletonFound,
+            boolean playing,
+            float time,
+            float length,
+            float rate,
+            boolean loop,
+            int tracks,
+            int boundTracks,
+            List<OpenState> open) {
 
         public Playback {
             open = List.copyOf(open);
@@ -74,8 +83,7 @@ public final class AnimationDebugger implements ComponentDebugger<AnimationCompo
      * @param type     its type's id
      * @param duration how long its window is, seconds
      */
-    public record OpenState(String label, String type, float duration) {
-    }
+    public record OpenState(String label, String type, float duration) {}
 
     @Override
     public String titleKey() {
@@ -116,10 +124,20 @@ public final class AnimationDebugger implements ComponentDebugger<AnimationCompo
                 }
             }
         }
-        return new Playback(component.clipName(), component.skeletonRef(), component.resolveAttempted(),
-                clip != null, component.poseSkeleton() != null, component.isPlaying(), component.getTime(),
-                clip == null ? 0f : clip.duration(), component.playRate(), clip != null && clip.loop(),
-                clip == null ? 0 : clip.trackCount(), component.boundTrackCount(), open);
+        return new Playback(
+                component.clipName(),
+                component.skeletonRef(),
+                component.resolveAttempted(),
+                clip != null,
+                component.poseSkeleton() != null,
+                component.isPlaying(),
+                component.getTime(),
+                clip == null ? 0f : clip.duration(),
+                component.playRate(),
+                clip != null && clip.loop(),
+                clip == null ? 0 : clip.trackCount(),
+                component.boundTrackCount(),
+                open);
     }
 
     /**
@@ -160,7 +178,8 @@ public final class AnimationDebugger implements ComponentDebugger<AnimationCompo
         }
         // ⚠️ "missing" and not "not loaded": the lookup is retried, backing off (AssetRetry), so a library that
         // indexes late still gets there — and one that never will is worth the colour
-        into.add(new DebugLine("Clip  " + name + (playback.clipFound() ? "" : "  missing (retrying)"),
+        into.add(new DebugLine(
+                "Clip  " + name + (playback.clipFound() ? "" : "  missing (retrying)"),
                 playback.clipFound() ? HEADING : BAD));
         if (!playback.clipFound()) {
             into.add(new DebugLine("  not in this client's library", BAD));
@@ -177,14 +196,17 @@ public final class AnimationDebugger implements ComponentDebugger<AnimationCompo
         into.add(new DebugLine("  " + playhead(playback), playheadColour(playback)));
         // ⚠️ a track naming a joint this rig does not have is skipped, not an error (Unity's late binding) —
         // often a helper joint nothing hangs off, sometimes a rename that broke the clip
-        into.add(new DebugLine("  " + playback.boundTracks() + " of " + playback.tracks() + " tracks bound to "
-                + shortId(playback.skeleton()) + "'s joints",
+        into.add(new DebugLine(
+                "  " + playback.boundTracks() + " of " + playback.tracks() + " tracks bound to "
+                        + shortId(playback.skeleton()) + "'s joints",
                 playback.boundTracks() < playback.tracks() ? MODIFIED : DIM));
         if (!playback.open().isEmpty()) {
             into.add(new DebugLine("Notify states open: " + playback.open().size(), HEADING));
             for (OpenState state : playback.open()) {
-                into.add(new DebugLine("  " + state.label() + (state.label().equals(state.type()) ? "" : "  "
-                        + state.type()) + "  " + fixed(state.duration()) + "s", WHITE));
+                into.add(new DebugLine(
+                        "  " + state.label() + (state.label().equals(state.type()) ? "" : "  " + state.type()) + "  "
+                                + fixed(state.duration()) + "s",
+                        WHITE));
             }
         }
     }

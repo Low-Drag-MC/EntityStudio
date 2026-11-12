@@ -3,32 +3,30 @@ package com.lowdragmc.entitystudio.core.movement.modes;
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.CommonBlackboard;
-import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.FloorCheckResult;
-import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
+import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
-import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import com.lowdragmc.entitystudio.core.movement.transitions.LeaveGroundTransition;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
+import com.lowdragmc.entitystudio.core.movement.transitions.LeaveGroundTransition;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator;
-import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
-import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * On the ground and under its own power.
@@ -159,13 +157,12 @@ public class WalkingMode implements MovementMode {
     protected float stanceMultiplier(MoveState state, SharedSettings settings) {
         StanceSettings stances = settings.get(StanceSettings.TYPE);
         if (stances == null) {
-            return 1f;   // a mover whose author took the stance numbers away has one speed
+            return 1f; // a mover whose author took the stance numbers away has one speed
         }
         CharacterMoveBlock stance = state.block(CharacterMoveBlock.TYPE);
         // ⚠️ Multiplied, as vanilla's are: the sprint is ×1.3 on the speed attribute and a crouch is
         // a third of the push, and a sprint does not end when the body crouches (CharacterMoveBlock)
-        float lowered = stance.prone ? stances.proneMultiplier
-                : stance.crouching ? stances.crouchMultiplier : 1f;
+        float lowered = stance.prone ? stances.proneMultiplier : stance.crouching ? stances.crouchMultiplier : 1f;
         return stance.sprinting ? lowered * stances.sprintMultiplier : lowered;
     }
 
@@ -176,8 +173,7 @@ public class WalkingMode implements MovementMode {
     }
 
     @Override
-    public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove out) {
+    public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
         // The stance, not the keys. CharacterMoveBlock.observeInput has already turned the request
         // into "is it crouching / is it sprinting", and reading that rather than the flags means
         // there is one definition of each: the number this scales by and the boolean a watcher is
@@ -206,7 +202,7 @@ public class WalkingMode implements MovementMode {
         out.hasDirectionIntent = true;
 
         if (character == null) {
-            return;   // declared above and not there: nothing shared says how fast this walks
+            return; // declared above and not there: nothing shared says how fast this walks
         }
 
         // Friction scales how hard the mover can push against the ground, which is what makes ice
@@ -220,21 +216,27 @@ public class WalkingMode implements MovementMode {
         // looks fine until you stand on ice.
         float grip = 1f;
         if (env.groundFriction > 1e-4f) {
-            float ratio = 0.6f / env.groundFriction;   // 1 on ordinary ground, ~0.61 on ice
-            grip = ratio * ratio * ratio;              // ~0.23 on ice, matching vanilla's cube
+            float ratio = 0.6f / env.groundFriction; // 1 on ordinary ground, ~0.61 on ice
+            grip = ratio * ratio * ratio; // ~0.23 on ice, matching vanilla's cube
         }
 
         out.velocity.set(state.velocity);
-        out.delta.set(out.delta.x * speed, 0f, out.delta.z * speed);   // now the target velocity
-        if (MovementUtils.takesVelocityOutright(input, state.horizontalSpeed(),
+        out.delta.set(out.delta.x * speed, 0f, out.delta.z * speed); // now the target velocity
+        if (MovementUtils.takesVelocityOutright(
+                input,
+                state.horizontalSpeed(),
                 (float) Math.hypot(out.delta.x, out.delta.z),
                 character.useAccelerationForVelocityMove)) {
             out.velocity.x = out.delta.x;
             out.velocity.z = out.delta.z;
         } else {
-            MovementUtils.accelerateHorizontal(out.velocity, out.delta,
-                    character.acceleration * grip, character.deceleration * grip,
-                    character.stopThreshold, input.dt);
+            MovementUtils.accelerateHorizontal(
+                    out.velocity,
+                    out.delta,
+                    character.acceleration * grip,
+                    character.deceleration * grip,
+                    character.stopThreshold,
+                    input.dt);
         }
 
         // ⚠️ No jump here, as there is none in Unreal's WalkingMode: a jump is an instant effect that
@@ -248,9 +250,14 @@ public class WalkingMode implements MovementMode {
     }
 
     @Override
-    public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                         ProposedMove proposed, MoveExecutor executor,
-                         MoveExecutor.SweepResult scratch) {
+    public void simulate(
+            MoveState state,
+            MoveInput input,
+            MoveEnv env,
+            SharedSettings settings,
+            ProposedMove proposed,
+            MoveExecutor executor,
+            MoveExecutor.SweepResult scratch) {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
 
         scratch.reset();
@@ -273,9 +280,9 @@ public class WalkingMode implements MovementMode {
             state.velocity.y = 0f;
             // Unreal's walking leaves what its floor check found on the blackboard
             // (WalkingMode.cpp:423) — in place, since it does so every tick it walks
-            env.blackboard.getOrAdd(CommonBlackboard.LAST_FLOOR_RESULT, FloorCheckResult.class,
-                    FloorCheckResult::new).standingOn(legs.groundNormal, state.locationX(),
-                    state.locationY(), state.locationZ());
+            env.blackboard
+                    .getOrAdd(CommonBlackboard.LAST_FLOOR_RESULT, FloorCheckResult.class, FloorCheckResult::new)
+                    .standingOn(legs.groundNormal, state.locationX(), state.locationY(), state.locationZ());
             return;
         }
 
@@ -304,8 +311,8 @@ public class WalkingMode implements MovementMode {
      * animation, is what keeps a walking body on the ground there — and at a step down no deeper than
      * the sweep distance, which the body is put down onto rather than falling.
      */
-    private static void putBackOnTheFloor(SharedSettings settings, MoveExecutor executor,
-                                          MoveExecutor.SweepResult scratch) {
+    private static void putBackOnTheFloor(
+            SharedSettings settings, MoveExecutor executor, MoveExecutor.SweepResult scratch) {
         CharacterMovementSettings character = settings.characterMovement();
         if (character == null || character.floorSweepDistance <= 0f) {
             return;

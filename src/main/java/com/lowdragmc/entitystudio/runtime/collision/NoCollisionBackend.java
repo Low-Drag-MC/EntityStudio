@@ -2,11 +2,10 @@ package com.lowdragmc.entitystudio.runtime.collision;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import java.util.List;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
-
-import java.util.List;
 
 /**
  * <b>What a machine with no natives gets</b> — every query answers "nothing", once with a warning.
@@ -56,8 +55,10 @@ public final class NoCollisionBackend implements CollisionBackend {
      */
     @Override
     public World createWorld(Level level) {
-        EntityStudio.LOGGER.warn("[es] collision queries are off ({}): bodies keep their body_shape "
-                + "box and colliders are not hittable", reason);
+        EntityStudio.LOGGER.warn(
+                "[es] collision queries are off ({}): bodies keep their body_shape "
+                        + "box and colliders are not hittable",
+                reason);
         return new EmptyWorld();
     }
 
@@ -70,31 +71,37 @@ public final class NoCollisionBackend implements CollisionBackend {
         }
 
         @Override
-        public List<Object> overlap(EsShape shape, double x, double y, double z, Quaternionf rotation,
-                                    long queryChannel, long targetMask) {
+        public List<Object> overlap(
+                EsShape shape, double x, double y, double z, Quaternionf rotation, long queryChannel, long targetMask) {
             return List.of();
         }
 
         @Override
-        public void castAll(@Nullable EsShape shape, double ox, double oy, double oz, Quaternionf rotation,
-                            float tx, float ty, float tz, long queryChannel, long targetMask, CastSink sink) {
-        }
+        public void castAll(
+                @Nullable EsShape shape,
+                double ox,
+                double oy,
+                double oz,
+                Quaternionf rotation,
+                float tx,
+                float ty,
+                float tz,
+                long queryChannel,
+                long targetMask,
+                CastSink sink) {}
 
         @Override
-        public void close() {
-        }
+        public void close() {}
     }
 
     /** A handle that accepts every write and holds nothing — see {@link EmptyWorld}. */
     static final Body DEAD_BODY = new Body() {
 
         @Override
-        public void setTransform(double x, double y, double z, Quaternionf rotation) {
-        }
+        public void setTransform(double x, double y, double z, Quaternionf rotation) {}
 
         @Override
-        public void setEnabled(boolean enabled) {
-        }
+        public void setEnabled(boolean enabled) {}
 
         @Override
         public boolean isEnabled() {
@@ -102,7 +109,6 @@ public final class NoCollisionBackend implements CollisionBackend {
         }
 
         @Override
-        public void close() {
-        }
+        public void close() {}
     };
 }

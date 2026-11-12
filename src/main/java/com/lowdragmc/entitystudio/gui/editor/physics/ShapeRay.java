@@ -13,15 +13,17 @@ import org.joml.Vector3f;
  */
 public final class ShapeRay {
 
-    private ShapeRay() {
-    }
+    private ShapeRay() {}
 
     /**
      * The ray parameter at which {@code origin + t · direction} enters the shape placed by {@code boneWorld}, or NaN.
      * {@code t} is in the units of {@code direction}, which need not be unit length, so hits on different shapes compare.
      */
     public static float hit(PhysicsShape shape, Matrix4f boneWorld, Vector3f origin, Vector3f direction) {
-        Matrix4f toShape = new Matrix4f(boneWorld).translate(shape.center).rotate(shape.rotation).invert();
+        Matrix4f toShape = new Matrix4f(boneWorld)
+                .translate(shape.center)
+                .rotate(shape.rotation)
+                .invert();
         Vector3f o = toShape.transformPosition(origin, new Vector3f());
         Vector3f d = toShape.transformDirection(direction, new Vector3f());
         return hitLocal(shape, o, d);

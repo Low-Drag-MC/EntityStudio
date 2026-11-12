@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
 import com.lowdragmc.entitystudio.core.combo.ComboLink;
@@ -9,16 +13,11 @@ import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import java.util.List;
+import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** <b>A combo graph on disk</b> — every field back as it was written, and no link left pointing at nothing. */
 class ComboGraphCodecTest {
@@ -26,18 +25,32 @@ class ComboGraphCodecTest {
     @Test
     void aGraphComesBackAsItWasWritten() {
         ComboGraph graph = new ComboGraph();
-        ComboMove a = graph.addMove(new ComboMove().setName("A").setMontage("ns:a").setPlayRate(1.5f)
-                .setCancelPointName("late").setLatePress(ComboLatePress.SELF).setCooldownEffect("ns:cd").setStartEffects(List.of("ns:buff"))
+        ComboMove a = graph.addMove(new ComboMove()
+                .setName("A")
+                .setMontage("ns:a")
+                .setPlayRate(1.5f)
+                .setCancelPointName("late")
+                .setLatePress(ComboLatePress.SELF)
+                .setCooldownEffect("ns:cd")
+                .setStartEffects(List.of("ns:buff"))
                 .setCancelAbilitiesWithTag(GameplayTagContainer.ofNames(List.of("es_test.codec.cut")))
                 .setOwnedTags(GameplayTagContainer.ofNames(List.of("es_test.codec.held")))
-                .setCommittedTags(GameplayTagContainer.ofNames(List.of("es_test.codec.committed"))).setFinisher(true)
-                .setMixMode(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY).setTurn(RootMotionTurn.LOCKED)
+                .setCommittedTags(GameplayTagContainer.ofNames(List.of("es_test.codec.committed")))
+                .setFinisher(true)
+                .setMixMode(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY)
+                .setTurn(RootMotionTurn.LOCKED)
                 .setPosition(10f, 20f));
         ComboMove b = graph.addMove(new ComboMove().setName("B").setMontage("ns:b"));
-        graph.addLink(new ComboLink(null, a.id()).setInput(GameplayTag.of("es_test.codec.press")).setImmediate(true));
-        graph.addLink(new ComboLink(a.id(), b.id()).setInput(GameplayTag.of("es_test.codec.press")).setWindow("next")
-                .setRequirements(new GameplayTagRequirements(GameplayTagContainer.ofNames(List.of("es_test.codec.hot")),
-                        GameplayTagContainer.ofNames(List.of("es_test.codec.cold")), null)));
+        graph.addLink(new ComboLink(null, a.id())
+                .setInput(GameplayTag.of("es_test.codec.press"))
+                .setImmediate(true));
+        graph.addLink(new ComboLink(a.id(), b.id())
+                .setInput(GameplayTag.of("es_test.codec.press"))
+                .setWindow("next")
+                .setRequirements(new GameplayTagRequirements(
+                        GameplayTagContainer.ofNames(List.of("es_test.codec.hot")),
+                        GameplayTagContainer.ofNames(List.of("es_test.codec.cold")),
+                        null)));
         graph.setEntryPosition(-5f, 3f);
 
         ComboGraph back = ComboGraphCodec.read(ComboGraphCodec.write(graph));
@@ -50,7 +63,9 @@ class ComboGraphCodecTest {
         assertEquals("", back.move(b.id()).cancelPointName(), "unset: the earliest");
         assertEquals(ComboLatePress.SELF, readA.latePress());
         assertEquals(ComboLatePress.NOTHING, back.move(b.id()).latePress(), "unset: nothing");
-        assertEquals(graph.selfLink(a.id()).id(), back.selfLink(a.id()).id(),
+        assertEquals(
+                graph.selfLink(a.id()).id(),
+                back.selfLink(a.id()).id(),
                 "a move's way over again is named alike by every copy of the graph");
         assertEquals(a.id(), back.link(graph.selfLink(a.id()).id()).to());
         assertEquals("ns:cd", readA.cooldownEffect());

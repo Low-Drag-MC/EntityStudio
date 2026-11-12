@@ -24,13 +24,13 @@ import net.minecraft.network.chat.Component;
  */
 public final class VectorEditorNodes {
 
-    private VectorEditorNodes() {
-    }
+    private VectorEditorNodes() {}
 
-    private abstract static class Expr extends AnimEditorNode {
-    }
+    private abstract static class Expr extends AnimEditorNode {}
 
-    @NodeAttribute(name = "es.node.vec.make", group = "vector",
+    @NodeAttribute(
+            name = "es.node.vec.make",
+            group = "vector",
             graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Make extends Expr {
         @Override
@@ -40,18 +40,21 @@ public final class VectorEditorNodes {
 
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
-            for (String axis : new String[]{"x", "y", "z"}) {
+            for (String axis : new String[] {"x", "y", "z"}) {
                 context.addInputPort(axis, TypeHandles.FLOAT)
                         .withDisplayName(Component.literal(axis.toUpperCase()))
                         .build();
             }
             context.addOutputPort("out", AnimTypeHandles.VECTOR)
-                    .withDisplayName(Component.translatable("es.node.port.value")).build();
+                    .withDisplayName(Component.translatable("es.node.port.value"))
+                    .build();
         }
     }
 
     /** Three output pins over one value: which component a reader gets is the pin it wires from. */
-    @NodeAttribute(name = "es.node.vec.break", group = "vector",
+    @NodeAttribute(
+            name = "es.node.vec.break",
+            group = "vector",
             graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Break extends Expr {
         @Override
@@ -62,8 +65,9 @@ public final class VectorEditorNodes {
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
             context.addInputPort("in", AnimTypeHandles.VECTOR)
-                    .withDisplayName(Component.translatable("es.node.port.value")).build();
-            for (String axis : new String[]{"x", "y", "z"}) {
+                    .withDisplayName(Component.translatable("es.node.port.value"))
+                    .build();
+            for (String axis : new String[] {"x", "y", "z"}) {
                 context.addOutputPort(axis, TypeHandles.FLOAT)
                         .withDisplayName(Component.literal(axis.toUpperCase()))
                         .build();
@@ -74,10 +78,15 @@ public final class VectorEditorNodes {
     private abstract static class VectorBinary extends Expr {
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
-            context.addInputPort("a", AnimTypeHandles.VECTOR).withDisplayName(Component.literal("A")).build();
-            context.addInputPort("b", AnimTypeHandles.VECTOR).withDisplayName(Component.literal("B")).build();
+            context.addInputPort("a", AnimTypeHandles.VECTOR)
+                    .withDisplayName(Component.literal("A"))
+                    .build();
+            context.addInputPort("b", AnimTypeHandles.VECTOR)
+                    .withDisplayName(Component.literal("B"))
+                    .build();
             context.addOutputPort("out", outputType())
-                    .withDisplayName(Component.translatable("es.node.port.value")).build();
+                    .withDisplayName(Component.translatable("es.node.port.value"))
+                    .build();
         }
 
         TypeHandle outputType() {
@@ -85,7 +94,9 @@ public final class VectorEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.vec.add", group = "vector",
+    @NodeAttribute(
+            name = "es.node.vec.add",
+            group = "vector",
             graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Add extends VectorBinary {
         @Override
@@ -94,7 +105,9 @@ public final class VectorEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.vec.sub", group = "vector",
+    @NodeAttribute(
+            name = "es.node.vec.sub",
+            group = "vector",
             graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Sub extends VectorBinary {
         @Override
@@ -103,7 +116,9 @@ public final class VectorEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.vec.dot", group = "vector",
+    @NodeAttribute(
+            name = "es.node.vec.dot",
+            group = "vector",
             graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Dot extends VectorBinary {
         @Override
@@ -117,7 +132,9 @@ public final class VectorEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.vec.scale", group = "vector",
+    @NodeAttribute(
+            name = "es.node.vec.scale",
+            group = "vector",
             graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Scale extends Expr {
         @Override
@@ -128,12 +145,15 @@ public final class VectorEditorNodes {
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
             context.addInputPort("vector", AnimTypeHandles.VECTOR)
-                    .withDisplayName(Component.translatable("es.node.port.value")).build();
+                    .withDisplayName(Component.translatable("es.node.port.value"))
+                    .build();
             context.addInputPort("scale", TypeHandles.FLOAT)
                     .withDisplayName(Component.translatable("es.node.port.scale"))
-                    .withDefaultValue(1f).build();
+                    .withDefaultValue(1f)
+                    .build();
             context.addOutputPort("out", AnimTypeHandles.VECTOR)
-                    .withDisplayName(Component.translatable("es.node.port.value")).build();
+                    .withDisplayName(Component.translatable("es.node.port.value"))
+                    .build();
         }
     }
 
@@ -141,9 +161,11 @@ public final class VectorEditorNodes {
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
             context.addInputPort("in", AnimTypeHandles.VECTOR)
-                    .withDisplayName(Component.translatable("es.node.port.value")).build();
+                    .withDisplayName(Component.translatable("es.node.port.value"))
+                    .build();
             context.addOutputPort("out", outputType())
-                    .withDisplayName(Component.translatable("es.node.port.value")).build();
+                    .withDisplayName(Component.translatable("es.node.port.value"))
+                    .build();
         }
 
         TypeHandle outputType() {
@@ -151,7 +173,9 @@ public final class VectorEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.vec.length", group = "vector",
+    @NodeAttribute(
+            name = "es.node.vec.length",
+            group = "vector",
             graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Length extends VectorUnary {
         @Override
@@ -165,7 +189,9 @@ public final class VectorEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.vec.normalize", group = "vector",
+    @NodeAttribute(
+            name = "es.node.vec.normalize",
+            group = "vector",
             graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Normalize extends VectorUnary {
         @Override
@@ -178,7 +204,9 @@ public final class VectorEditorNodes {
      * Calls a registered {@link NativeFunction}. Its pins come from the function's own signature,
      * so a mod that registers a function gets a working node with no editor code at all.
      */
-    @NodeAttribute(name = "es.node.call", group = "function",
+    @NodeAttribute(
+            name = "es.node.call",
+            group = "function",
             graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Call extends Expr {
         @Override
@@ -188,17 +216,18 @@ public final class VectorEditorNodes {
 
         @Override
         public void onDefineOptions(IOptionDefinitionContext context) {
-            context.addOption("fn", TypeHandles.STRING).withDefaultValue("")
+            context.addOption("fn", TypeHandles.STRING)
+                    .withDefaultValue("")
                     .withDisplayName(Component.translatable("es.node.option.fn"))
-                    .showInInspectorOnly().build();
+                    .showInInspectorOnly()
+                    .build();
         }
 
         /** Which function, in the title — the setting that says so is a Details row now. */
         @Override
         public Component getDisplayName() {
             String fn = readStringOption("fn", "");
-            return fn.isEmpty() ? super.getDisplayName()
-                    : Component.translatable("es.node.call.named", fn);
+            return fn.isEmpty() ? super.getDisplayName() : Component.translatable("es.node.call.named", fn);
         }
 
         @Override
@@ -226,8 +255,7 @@ public final class VectorEditorNodes {
                         .withDisplayName(Component.literal("arg" + i))
                         .build();
             }
-            context.addOutputPort("out",
-                            function.resultWidth() == 3 ? AnimTypeHandles.VECTOR : TypeHandles.FLOAT)
+            context.addOutputPort("out", function.resultWidth() == 3 ? AnimTypeHandles.VECTOR : TypeHandles.FLOAT)
                     .withDisplayName(Component.translatable("es.node.port.value"))
                     .build();
         }

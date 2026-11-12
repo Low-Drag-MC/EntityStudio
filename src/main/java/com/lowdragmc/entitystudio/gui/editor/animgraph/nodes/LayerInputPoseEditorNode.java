@@ -9,10 +9,9 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
+import java.util.List;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 /**
  * The pose this layer's caller passed in (Unreal's {@code Input Pose}) — the "input Pose →" half
@@ -41,7 +40,8 @@ public class LayerInputPoseEditorNode extends AnimEditorNode {
      */
     @Override
     public void onDefineOptions(IOptionDefinitionContext context) {
-        context.addOption(OPTION_INPUT, TypeHandles.STRING).withDefaultValue("")
+        context.addOption(OPTION_INPUT, TypeHandles.STRING)
+                .withDefaultValue("")
                 .withDisplayName(Component.translatable("es.node.option.input"))
                 .withConfigurable((value, type) -> ChoiceOptions.build(value, () -> {
                     AbpLayer layer = layer();
@@ -65,7 +65,9 @@ public class LayerInputPoseEditorNode extends AnimEditorNode {
             return chosen;
         }
         AbpLayer layer = layer();
-        return layer == null || layer.inputs().isEmpty() ? "In Pose" : layer.inputs().getFirst();
+        return layer == null || layer.inputs().isEmpty()
+                ? "In Pose"
+                : layer.inputs().getFirst();
     }
 
     /**
@@ -82,7 +84,7 @@ public class LayerInputPoseEditorNode extends AnimEditorNode {
             return 0;
         }
         if (readStringOption(OPTION_INPUT, "").isEmpty()) {
-            return 0;   // never chosen: the first input is the sane default, and inputName() agrees
+            return 0; // never chosen: the first input is the sane default, and inputName() agrees
         }
         return layer.inputs().indexOf(inputName());
     }

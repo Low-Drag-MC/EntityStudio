@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
@@ -17,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.combat.AttackActions;
 import com.lowdragmc.entitystudio.runtime.combat.AttackInfo;
+import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamageSource;
@@ -24,7 +27,6 @@ import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
@@ -33,6 +35,10 @@ import com.lowdragmc.kilagraph.blueprint.nodes.string.MatchesNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Stack;
+import java.util.function.Consumer;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -56,13 +62,6 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Stack;
-import java.util.function.Consumer;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
-
 /**
  * <b>Damage, and where it came from</b> — doc 41 §8 (C4).
  *
@@ -78,8 +77,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 @GameTestHolder(EntityStudio.MODID)
 public final class DamageGameTest {
 
-    private DamageGameTest() {
-    }
+    private DamageGameTest() {}
 
     private static final String BATCH = "damage";
     private static final String SCRIPT_REF = "estest:headshot";
@@ -232,15 +230,19 @@ public final class DamageGameTest {
     }
 
     /** A body with an ability system whose library strikes with the shipped formula. */
-    private record Attacker(Pig pig, PrefabInstance tree) {
-    }
+    private record Attacker(Pig pig, PrefabInstance tree) {}
 
     private static Attacker attacker(GameTestHelper helper, BlockPos at) {
         Pig pig = withPlayerHealth(pig(helper, at));
-        var assets = withEffects(clipLibrary(ref -> null, ref -> null),
-                ref -> STRIKE.equals(ref) ? EffectDef.builder(STRIKE).execution(DamageExecution.ID).build() : null);
-        var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets,
-                root -> root.addComponent(new AbilitySystemComponent()));
+        var assets = withEffects(
+                clipLibrary(ref -> null, ref -> null),
+                ref -> STRIKE.equals(ref)
+                        ? EffectDef.builder(STRIKE)
+                                .execution(DamageExecution.ID)
+                                .build()
+                        : null);
+        var component = giveBlueprintUnresolved(
+                pig, montageSlotBlueprint("idle"), assets, root -> root.addComponent(new AbilitySystemComponent()));
         return new Attacker(pig, component.owner().tree());
     }
 
@@ -253,7 +255,12 @@ public final class DamageGameTest {
     private static float strike(Attacker attacker, Pig victim, ColliderComponent part, boolean hitsAllies) {
         float before = victim.getHealth();
         AttackActions actions = new AttackActions().effect(STRIKE).setByCaller(DAMAGE, 3f);
-        HitEvents.dispatch(Hit.on(victim, part, part.worldPositionAbsolute(), new Vector3f(0f, 0f, -1f), false,
+        HitEvents.dispatch(Hit.on(
+                victim,
+                part,
+                part.worldPositionAbsolute(),
+                new Vector3f(0f, 0f, -1f),
+                false,
                 new AttackInfo(attacker.pig(), attacker.tree(), "Slash", 1, 0, actions, true, hitsAllies)));
         return before - victim.getHealth();
     }
@@ -280,23 +287,48 @@ public final class DamageGameTest {
         com.lowdragmc.entitystudio.runtime.ai.perception.Teams.setTeam(attacker.pig(), team);
         com.lowdragmc.entitystudio.runtime.ai.perception.Teams.setTeam(mate.pig(), team);
 
-        assertEq(helper, "⭐ an attack that does not strike allies: its effect does nothing to a teammate", 0f,
-                strike(attacker, mate.pig(), mate.chest(), false), EPS);
+        assertEq(
+                helper,
+                "⭐ an attack that does not strike allies: its effect does nothing to a teammate",
+                0f,
+                strike(attacker, mate.pig(), mate.chest(), false),
+                EPS);
         mate.pig().invulnerableTime = 0;
-        assertEq(helper, "⭐ one that does: the attack's three", 3f, strike(attacker, mate.pig(), mate.chest(), true),
+        assertEq(
+                helper,
+                "⭐ one that does: the attack's three",
+                3f,
+                strike(attacker, mate.pig(), mate.chest(), true),
                 EPS);
 
-        Hit byTheWave = Hit.on(mate.pig(), mate.chest(), mate.chest().worldPositionAbsolute(),
-                new Vector3f(0f, 0f, -1f), false, new AttackInfo(wave, null, "Wave", 1, 0, new AttackActions(), true));
+        Hit byTheWave = Hit.on(
+                mate.pig(),
+                mate.chest(),
+                mate.chest().worldPositionAbsolute(),
+                new Vector3f(0f, 0f, -1f),
+                false,
+                new AttackInfo(wave, null, "Wave", 1, 0, new AttackActions(), true));
         mate.pig().invulnerableTime = 0;
-        assertEq(helper, "⭐ a teamless wave's hit, blamed on the teammate: refused", 0f,
-                EsDamage.applyPoint(byTheWave, 4f, attacker.pig(), null, ""), EPS);
+        assertEq(
+                helper,
+                "⭐ a teamless wave's hit, blamed on the teammate: refused",
+                0f,
+                EsDamage.applyPoint(byTheWave, 4f, attacker.pig(), null, ""),
+                EPS);
         mate.pig().invulnerableTime = 0;
-        assertEq(helper, "and through when the damage hurts allies (Apply Damage's Hit Allies)", 4f,
-                EsDamage.applyPoint(byTheWave, 4f, attacker.pig(), null, "", true), EPS);
+        assertEq(
+                helper,
+                "and through when the damage hurts allies (Apply Damage's Hit Allies)",
+                4f,
+                EsDamage.applyPoint(byTheWave, 4f, attacker.pig(), null, "", true),
+                EPS);
         mate.pig().invulnerableTime = 0;
-        assertEq(helper, "blamed on the wave itself, which is on no team: through", 4f,
-                EsDamage.applyPoint(byTheWave, 4f, null, null, ""), EPS);
+        assertEq(
+                helper,
+                "blamed on the wave itself, which is on no team: through",
+                4f,
+                EsDamage.applyPoint(byTheWave, 4f, null, null, ""),
+                EPS);
         helper.succeed();
     }
 
@@ -329,7 +361,9 @@ public final class DamageGameTest {
         assertEq(helper, "and took it doubled", 6f, head, EPS);
         assertEq(helper, "and the attack is named too", "Slash", headshot.heard("lastWindow"));
         var source = headshot.pig().getLastDamageSource();
-        assertTrue(helper, "the source is ours and says it came from an effect: " + source,
+        assertTrue(
+                helper,
+                "the source is ours and says it came from an effect: " + source,
                 source instanceof EsDamageSource ours && ours.origin() == EsDamageSource.Origin.EFFECT);
         helper.succeed();
     }
@@ -356,8 +390,13 @@ public final class DamageGameTest {
         }
         assertEq(helper, "one hit", 1, taken.size());
         Hit hit = taken.get(0);
-        assertTrue(helper, "vanilla's, on the head, struck by an arrow: " + hit, hit.vanilla()
-                && "Head".equals(hit.targetPartName()) && hit.causer() instanceof Arrow && hit.authority());
+        assertTrue(
+                helper,
+                "vanilla's, on the head, struck by an arrow: " + hit,
+                hit.vanilla()
+                        && "Head".equals(hit.targetPartName())
+                        && hit.causer() instanceof Arrow
+                        && hit.authority());
         // ⚠️ Its query blocks at every part — that is how an arrow stops at the first — so "blocked" has to
         // be asked of what the part does to a blade: a head is no shield
         assertTrue(helper, "and not blocked, a head being no shield", !hit.blocked());
@@ -389,14 +428,20 @@ public final class DamageGameTest {
             toldPlayer.close();
         }
         assertEq(helper, "one hit taken", 1, taken.size());
-        assertTrue(helper, "vanilla's, on the chest, struck by the player: " + taken.get(0), taken.get(0).vanilla()
-                && "Chest".equals(taken.get(0).targetPartName()) && taken.get(0).causer() == player);
+        assertTrue(
+                helper,
+                "vanilla's, on the chest, struck by the player: " + taken.get(0),
+                taken.get(0).vanilla()
+                        && "Chest".equals(taken.get(0).targetPartName())
+                        && taken.get(0).causer() == player);
         assertTrue(helper, "not blocked", !taken.get(0).blocked());
         assertEq(helper, "and the player's side heard it too", 1, dealt.size());
 
         // and a part that stops a blade is a shield to a fist too
-        victim.chest().setResponse(com.lowdragmc.entitystudio.core.collision.CollisionChannels.ATTACK_ID,
-                com.lowdragmc.entitystudio.core.collision.ChannelResponse.BLOCK);
+        victim.chest()
+                .setResponse(
+                        com.lowdragmc.entitystudio.core.collision.CollisionChannels.ATTACK_ID,
+                        com.lowdragmc.entitystudio.core.collision.ChannelResponse.BLOCK);
         taken.clear();
         var again = Body.of(pig).onTakeHit(taken::add);
         try {
@@ -404,7 +449,9 @@ public final class DamageGameTest {
         } finally {
             again.close();
         }
-        assertTrue(helper, "a chest that blocks blades blocks the swing: " + taken,
+        assertTrue(
+                helper,
+                "a chest that blocks blades blocks the swing: " + taken,
                 taken.size() == 1 && taken.get(0).blocked());
         helper.succeed();
     }
@@ -434,10 +481,15 @@ public final class DamageGameTest {
         List<Hit> taken = new ArrayList<>();
         var told = Body.of(victim.pig()).onTakeHit(taken::add);
         try {
-            assertEq(helper, "⭐ a teammate's arrow: nothing lost", 0f, shoot(shooter, victim.pig(), victim.chest()), EPS);
+            assertEq(
+                    helper,
+                    "⭐ a teammate's arrow: nothing lost",
+                    0f,
+                    shoot(shooter, victim.pig(), victim.chest()),
+                    EPS);
             assertEq(helper, "and no hit taken", 0, taken.size());
-            com.lowdragmc.entitystudio.runtime.ai.perception.Teams.setTeam(victim.pig(),
-                    GameplayTag.of("team.test.arrow_other"));
+            com.lowdragmc.entitystudio.runtime.ai.perception.Teams.setTeam(
+                    victim.pig(), GameplayTag.of("team.test.arrow_other"));
             victim.pig().invulnerableTime = 0;
             assertTrue(helper, "another team's: hurt", shoot(shooter, victim.pig(), victim.chest()) > 0f);
             assertEq(helper, "and a hit", 1, taken.size());
@@ -502,7 +554,8 @@ public final class DamageGameTest {
         List<String> parts = new ArrayList<>();
         var told = Body.of(pig).onDamageIncoming(in -> parts.add(in.info().partName()));
         List<String> bystanderParts = new ArrayList<>();
-        var toldBystander = Body.of(bystander).onDamageIncoming(in -> bystanderParts.add(in.info().partName()));
+        var toldBystander = Body.of(bystander)
+                .onDamageIncoming(in -> bystanderParts.add(in.info().partName()));
         var player = helper.makeMockServerPlayerInLevel();
         player.moveTo(pig.getX(), pig.getY(), pig.getZ() - 2.0, 0f, 0f);
         player.lookAt(EntityAnchorArgument.Anchor.EYES, victim.head().worldPositionAbsolute());
@@ -544,8 +597,11 @@ public final class DamageGameTest {
         setInputConstant(apply, "baseDamage", 3f);
         wire(model, onHit, "next", apply, "trigger");
         CompoundTag swing = model.serializeNBT(Platform.getFrozenRegistry());
-        var component = giveBlueprintUnresolved(attacker, montageSlotBlueprint("idle"),
-                clipLibrary(ref -> null, ref -> SCRIPT_REF.equals(ref) ? swing : null), root -> {
+        var component = giveBlueprintUnresolved(
+                attacker,
+                montageSlotBlueprint("idle"),
+                clipLibrary(ref -> null, ref -> SCRIPT_REF.equals(ref) ? swing : null),
+                root -> {
                     ScriptComponent scripted = new ScriptComponent();
                     scripted.setScriptRef(SCRIPT_REF);
                     root.addComponent(scripted);
@@ -569,7 +625,12 @@ public final class DamageGameTest {
     /** A hit with no actions, delivered as an attack delivers it — whatever it does is the graph's. */
     private static float land(Attacker attacker, Pig victim, ColliderComponent part) {
         float before = victim.getHealth();
-        HitEvents.dispatch(Hit.on(victim, part, part.worldPositionAbsolute(), new Vector3f(0f, 0f, -1f), false,
+        HitEvents.dispatch(Hit.on(
+                victim,
+                part,
+                part.worldPositionAbsolute(),
+                new Vector3f(0f, 0f, -1f),
+                false,
                 new AttackInfo(attacker.pig(), attacker.tree(), "Slash", 1, 0, new AttackActions(), true)));
         return before - victim.getHealth();
     }
@@ -590,21 +651,34 @@ public final class DamageGameTest {
         buildFloor(helper);
         Victim defender = victim(helper, new BlockPos(1, 2, 2), null);
         Pig attacker = withPlayerHealth(pig(helper, new BlockPos(5, 2, 2)));
-        Hit struck = Hit.on(defender.pig(), defender.head(), defender.head().worldPositionAbsolute(),
-                new Vector3f(0f, 0f, -1f), false, new AttackInfo(attacker, null, "Slash", 1, 0,
-                        new AttackActions(), true));
+        Hit struck = Hit.on(
+                defender.pig(),
+                defender.head(),
+                defender.head().worldPositionAbsolute(),
+                new Vector3f(0f, 0f, -1f),
+                false,
+                new AttackInfo(attacker, null, "Slash", 1, 0, new AttackActions(), true));
         var context = EffectContext.from(defender.pig(), defender.pig()).withHit(struck);
-        var spec = new EffectSpec(EffectDef.builder(STRIKE).execution(DamageExecution.ID).build(), 1, context,
-                new AttributeContainer());
+        var spec = new EffectSpec(
+                EffectDef.builder(STRIKE).execution(DamageExecution.ID).build(), 1, context, new AttributeContainer());
 
         EsDamageSource onTheStruck = EsDamage.effectSource(defender.pig(), spec, null);
         EsDamageSource onTheOther = EsDamage.effectSource(attacker, spec, null);
 
-        assertEq(helper, "damage to the body the hit struck names it", "Head",
+        assertEq(
+                helper,
+                "damage to the body the hit struck names it",
+                "Head",
                 onTheStruck.hit() == null ? "" : onTheStruck.hit().partName());
-        assertEq(helper, "and the attack", "Slash", onTheStruck.attack() == null ? "" : onTheStruck.attack().name());
-        assertTrue(helper, "damage to anybody else is a new blow", onTheOther.hit() == null
-                && onTheOther.attack() == null);
+        assertEq(
+                helper,
+                "and the attack",
+                "Slash",
+                onTheStruck.attack() == null ? "" : onTheStruck.attack().name());
+        assertTrue(
+                helper,
+                "damage to anybody else is a new blow",
+                onTheOther.hit() == null && onTheOther.attack() == null);
         assertEq(helper, "both blamed on whoever applied the effect", defender.pig(), onTheOther.getEntity());
         helper.succeed();
     }
@@ -626,8 +700,14 @@ public final class DamageGameTest {
         Victim victim = victim(helper, new BlockPos(3, 2, 3), null);
         Pig attacker = pig(helper, new BlockPos(3, 2, 6));
         Pig pig = victim.pig();
-        HitResult hit = Hit.on(pig, victim.head(), victim.head().worldPositionAbsolute(), new Vector3f(0f, 0f, -1f),
-                false, new AttackInfo(attacker, null, "", 0, 0, new AttackActions(), true)).result();
+        HitResult hit = Hit.on(
+                        pig,
+                        victim.head(),
+                        victim.head().worldPositionAbsolute(),
+                        new Vector3f(0f, 0f, -1f),
+                        false,
+                        new AttackInfo(attacker, null, "", 0, 0, new AttackActions(), true))
+                .result();
         List<HitResult> incoming = new ArrayList<>();
         List<HitResult> landed = new ArrayList<>();
         Consumer<LivingIncomingDamageEvent> before = event -> {
@@ -679,24 +759,50 @@ public final class DamageGameTest {
         Pig pig = victim.pig();
         List<String> heard = new ArrayList<>();
         Body body = Body.of(pig);
-        var subscriptions = List.of(body.onPointDamage(info -> heard.add("point")),
-                body.onRadialDamage(info -> heard.add("radial")), body.onAnyDamage(info -> heard.add("any")));
+        var subscriptions = List.of(
+                body.onPointDamage(info -> heard.add("point")),
+                body.onRadialDamage(info -> heard.add("radial")),
+                body.onAnyDamage(info -> heard.add("any")));
         try {
             EsDamage.apply(pig, 1f, null, null, "");
             heard.add("|");
             pig.invulnerableTime = 0;
-            EsDamage.applyPoint(pig, 1f, null, Hit.on(pig, victim.chest(), victim.chest().worldPositionAbsolute(),
-                    new Vector3f(0f, 1f, 0f), false, new AttackInfo(null, null, "", 0, 0, new AttackActions(), true))
-                    .result(), null, null, "");
+            EsDamage.applyPoint(
+                    pig,
+                    1f,
+                    null,
+                    Hit.on(
+                                    pig,
+                                    victim.chest(),
+                                    victim.chest().worldPositionAbsolute(),
+                                    new Vector3f(0f, 1f, 0f),
+                                    false,
+                                    new AttackInfo(null, null, "", 0, 0, new AttackActions(), true))
+                            .result(),
+                    null,
+                    null,
+                    "");
             heard.add("|");
             pig.invulnerableTime = 0;
-            EsDamage.applyRadial(pig.level(), 4f, pig.getBoundingBox().getCenter().add(0, 0, -1.5), 3f, "", List.of(),
-                    null, null, true, CollisionChannels.VISIBILITY_ID);
+            EsDamage.applyRadial(
+                    pig.level(),
+                    4f,
+                    pig.getBoundingBox().getCenter().add(0, 0, -1.5),
+                    3f,
+                    "",
+                    List.of(),
+                    null,
+                    null,
+                    true,
+                    CollisionChannels.VISIBILITY_ID);
         } finally {
             subscriptions.forEach(Subscription::close);
         }
-        assertEq(helper, "plain, then point, then radial",
-                List.of("any", "|", "point", "any", "|", "radial", "any"), heard);
+        assertEq(
+                helper,
+                "plain, then point, then radial",
+                List.of("any", "|", "point", "any", "|", "radial", "any"),
+                heard);
         helper.succeed();
     }
 
@@ -738,8 +844,19 @@ public final class DamageGameTest {
         Pig edge = standing(helper, new BlockPos(6, 2, 3), origin.add(5.3, 0, 0));
         Pig ignored = standing(helper, new BlockPos(1, 2, 5), origin.add(0, 0, 2.0));
 
-        List<Entity> victims = EsDamage.applyRadialWithFalloff(helper.getLevel(), 8f, 2f,
-                origin, 1f, 5f, 2f, "", List.of(ignored), causer, null, CollisionChannels.VISIBILITY_ID);
+        List<Entity> victims = EsDamage.applyRadialWithFalloff(
+                helper.getLevel(),
+                8f,
+                2f,
+                origin,
+                1f,
+                5f,
+                2f,
+                "",
+                List.of(ignored),
+                causer,
+                null,
+                CollisionChannels.VISIBILITY_ID);
 
         assertEq(helper, "inside the inner radius, all of it", 12f, near.getHealth(), EPS);
         assertEq(helper, "halfway through the falloff, a quarter of the difference", 16.5f, far.getHealth(), EPS);
@@ -747,15 +864,27 @@ public final class DamageGameTest {
         assertEq(helper, "the causer is not hurt by its own blast", 20f, causer.getHealth(), EPS);
         assertEq(helper, "nor is a body it was told to leave out", 20f, ignored.getHealth(), EPS);
         // ⚠️ Membership, not a count: a finished test's pigs stay in the level, a few blocks away
-        assertTrue(helper, "and those three are who it reached", victims.containsAll(List.of(near, far, edge))
-                && !victims.contains(causer) && !victims.contains(ignored));
+        assertTrue(
+                helper,
+                "and those three are who it reached",
+                victims.containsAll(List.of(near, far, edge))
+                        && !victims.contains(causer)
+                        && !victims.contains(ignored));
         var source = near.getLastDamageSource();
-        assertTrue(helper, "a radial source, with the epicentre on it",
-                EsDamage.radialOf(source) != null && EsDamage.radialOf(source).origin().equals(origin));
+        assertTrue(
+                helper,
+                "a radial source, with the epicentre on it",
+                EsDamage.radialOf(source) != null
+                        && EsDamage.radialOf(source).origin().equals(origin));
         HitResult reached = EsDamage.hitOf(source, near);
-        assertTrue(helper, "and where it reached the body — its middle, nothing being in the way: " + reached,
-                reached != null && reached.entity() == near
-                        && reached.impactPoint().distanceTo(near.getBoundingBox().getCenter()) < 1e-6);
+        assertTrue(
+                helper,
+                "and where it reached the body — its middle, nothing being in the way: " + reached,
+                reached != null
+                        && reached.entity() == near
+                        && reached.impactPoint()
+                                        .distanceTo(near.getBoundingBox().getCenter())
+                                < 1e-6);
         helper.succeed();
     }
 
@@ -777,7 +906,18 @@ public final class DamageGameTest {
         float before = pig.getHealth();
         Vec3 origin = victim.head().worldPositionAbsolute().add(0, 1.5, 0);
 
-        EsDamage.applyRadialWithFalloff(helper.getLevel(), 8f, 2f, origin, 1f, 5f, 1f, "", List.of(), null, null,
+        EsDamage.applyRadialWithFalloff(
+                helper.getLevel(),
+                8f,
+                2f,
+                origin,
+                1f,
+                5f,
+                1f,
+                "",
+                List.of(),
+                null,
+                null,
                 CollisionChannels.VISIBILITY_ID);
 
         assertEq(helper, "measured to the head", 7.25f, before - pig.getHealth(), EPS);
@@ -807,8 +947,8 @@ public final class DamageGameTest {
         Pig walled = standing(helper, new BlockPos(2, 2, 5), origin.add(0, 0, 2.5));
         helper.setBlock(new BlockPos(2, 2, 3), Blocks.STONE);
 
-        var reached = EsDamage.applyRadial(helper.getLevel(), 8f, origin, 4f, "", List.of(), null, null, false,
-                CollisionChannels.VISIBILITY_ID);
+        var reached = EsDamage.applyRadial(
+                helper.getLevel(), 8f, origin, 4f, "", List.of(), null, null, false, CollisionChannels.VISIBILITY_ID);
         assertEq(helper, "the one in the open took 8 × (1 − 2.5 / 4)", 17f, open.getHealth(), EPS);
         assertEq(helper, "the one behind the wall took nothing", 20f, walled.getHealth(), EPS);
         // ⚠️ Membership, not the whole list: a finished test's pigs stay in the level, a few blocks away
@@ -839,7 +979,11 @@ public final class DamageGameTest {
             refuse.close();
         }
         assertEq(helper, "every hit was refused", 20f, pig.getHealth(), EPS);
-        assertEq(helper, "and none of them left its container", 0, containers(pig).size());
+        assertEq(
+                helper,
+                "and none of them left its container",
+                0,
+                containers(pig).size());
         helper.succeed();
     }
 
@@ -859,8 +1003,8 @@ public final class DamageGameTest {
         var level = helper.getLevel();
         var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(
                 new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "test-real-player"), false);
-        var player = new net.minecraft.server.level.ServerPlayer(level.getServer(), level, cookie.gameProfile(),
-                cookie.clientInformation());
+        var player = new net.minecraft.server.level.ServerPlayer(
+                level.getServer(), level, cookie.gameProfile(), cookie.clientInformation());
         var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
         new io.netty.channel.embedded.EmbeddedChannel(connection);
         level.getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
@@ -877,9 +1021,16 @@ public final class DamageGameTest {
         buildFloor(helper);
         var player = realPlayer(helper);
         player.moveTo(helper.absoluteVec(new Vec3(3.5, 2.0, 3.5)));
-        java.util.function.Supplier<Boolean> met = () -> com.lowdragmc.entitystudio.runtime.collision.Collision
-                .overlap(player.level(), EsShape.sphere(0.5f), new org.joml.Quaternionf(), player.getBoundingBox().getCenter())
-                .byChannel(CollisionChannels.ATTACK_ID).world(false).filter(e -> e == player).multi().stream()
+        java.util.function.Supplier<Boolean> met = () -> com.lowdragmc.entitystudio.runtime.collision.Collision.overlap(
+                        player.level(),
+                        EsShape.sphere(0.5f),
+                        new org.joml.Quaternionf(),
+                        player.getBoundingBox().getCenter())
+                .byChannel(CollisionChannels.ATTACK_ID)
+                .world(false)
+                .filter(e -> e == player)
+                .multi()
+                .stream()
                 .anyMatch(found -> found.entity() == player);
         assertTrue(helper, "a player in survival is met", met.get());
         player.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
@@ -912,13 +1063,17 @@ public final class DamageGameTest {
         Pig shooter = pig(helper, new BlockPos(6, 2, 4));
         Vec3 inChest = victim.chest().worldPositionAbsolute();
         Vec3 up = inChest.add(0.0, 2.0, 0.0);
-        HitResult thrown = com.lowdragmc.entitystudio.runtime.collision.VanillaHits.nearest(shooter, inChest, up,
-                e -> true, true);
-        assertTrue(helper, "thrown from inside the chest, it meets the head: " + thrown,
+        HitResult thrown =
+                com.lowdragmc.entitystudio.runtime.collision.VanillaHits.nearest(shooter, inChest, up, e -> true, true);
+        assertTrue(
+                helper,
+                "thrown from inside the chest, it meets the head: " + thrown,
                 thrown != null && thrown.volume() == victim.head());
-        HitResult picked = com.lowdragmc.entitystudio.runtime.collision.VanillaHits.nearest(shooter, inChest, up,
-                e -> true, false);
-        assertTrue(helper, "looked at from inside it, the chest is what is picked: " + picked,
+        HitResult picked = com.lowdragmc.entitystudio.runtime.collision.VanillaHits.nearest(
+                shooter, inChest, up, e -> true, false);
+        assertTrue(
+                helper,
+                "looked at from inside it, the chest is what is picked: " + picked,
                 picked != null && picked.volume() == victim.chest());
         helper.succeed();
     }
@@ -942,13 +1097,19 @@ public final class DamageGameTest {
         Vec3 head = mount.head().worldPositionAbsolute();
         Vec3 above = head.add(0.0, 1.5, 0.0);
         Vec3 below = head.add(0.0, -0.2, 0.0);
-        assertTrue(helper, "somebody else looking down at it picks its head",
-                com.lowdragmc.entitystudio.runtime.collision.VanillaHits.nearest(onlooker, above, below, e -> true, false)
+        assertTrue(
+                helper,
+                "somebody else looking down at it picks its head",
+                com.lowdragmc.entitystudio.runtime.collision.VanillaHits.nearest(
+                                onlooker, above, below, e -> true, false)
                         != null);
         assertTrue(helper, "the rider mounted", rider.startRiding(mount.pig(), true));
         try {
-            assertTrue(helper, "its rider looks past it",
-                    com.lowdragmc.entitystudio.runtime.collision.VanillaHits.nearest(rider, above, below, e -> true, false)
+            assertTrue(
+                    helper,
+                    "its rider looks past it",
+                    com.lowdragmc.entitystudio.runtime.collision.VanillaHits.nearest(
+                                    rider, above, below, e -> true, false)
                             == null);
         } finally {
             rider.stopRiding();
@@ -981,10 +1142,14 @@ public final class DamageGameTest {
         double padding = 1.0;
         double reach = player.entityInteractionRange() + padding;
         player.moveTo(centre.x + reach + 1.0, centre.y - player.getEyeHeight(), centre.z);
-        assertTrue(helper, "a stride past reach from its side, it is out of reach",
+        assertTrue(
+                helper,
+                "a stride past reach from its side, it is out of reach",
                 !com.lowdragmc.entitystudio.runtime.collision.VanillaHits.anyColliderWithinReach(player, pig, padding));
         player.moveTo(centre.x + reach - 0.5, centre.y - player.getEyeHeight(), centre.z);
-        assertTrue(helper, "and half a block inside it, within",
+        assertTrue(
+                helper,
+                "and half a block inside it, within",
                 com.lowdragmc.entitystudio.runtime.collision.VanillaHits.anyColliderWithinReach(player, pig, padding));
         helper.succeed();
     }
@@ -1004,12 +1169,29 @@ public final class DamageGameTest {
         Victim victim = victim(helper, new BlockPos(3, 2, 4), null);
         var player = helper.makeMockServerPlayerInLevel();
         Vec3 at = victim.head().worldPositionAbsolute();
-        HitResult onHead = new HitResult(victim.pig(), victim.head(), null, null, CollisionChannels.HURT_ID, at, at,
-                new Vector3f(0f, 1f, 0f), 0f, 0.0, at, at, true, false, null);
+        HitResult onHead = new HitResult(
+                victim.pig(),
+                victim.head(),
+                null,
+                null,
+                CollisionChannels.HURT_ID,
+                at,
+                at,
+                new Vector3f(0f, 1f, 0f),
+                0f,
+                0.0,
+                at,
+                at,
+                true,
+                false,
+                null);
         com.lowdragmc.entitystudio.runtime.collision.VanillaHits.aimed(player, onHead);
         var sources = helper.getLevel().damageSources();
-        assertEq(helper, "the swing names the head", onHead, EsDamage.hitOf(sources.playerAttack(player), victim.pig()));
-        assertTrue(helper, "thorns from the same player, the same tick, name nothing",
+        assertEq(
+                helper, "the swing names the head", onHead, EsDamage.hitOf(sources.playerAttack(player), victim.pig()));
+        assertTrue(
+                helper,
+                "thorns from the same player, the same tick, name nothing",
                 EsDamage.hitOf(sources.thorns(player), victim.pig()) == null);
         helper.succeed();
     }
@@ -1028,18 +1210,52 @@ public final class DamageGameTest {
         var neck = dragon.getSubEntities()[1];
         Pig aimer = pig(helper, new BlockPos(3, 2, 3));
         Vec3 at = aimer.position();
-        HitResult onHead = new HitResult(head, null, null, null, CollisionChannels.BODY_ID, at, at,
-                new Vector3f(0f, 1f, 0f), 0f, 0.0, at, at, true, false, null);
-        HitResult onNeck = new HitResult(neck, null, null, null, CollisionChannels.BODY_ID, at, at,
-                new Vector3f(0f, 1f, 0f), 0f, 0.0, at, at, true, false, null);
+        HitResult onHead = new HitResult(
+                head,
+                null,
+                null,
+                null,
+                CollisionChannels.BODY_ID,
+                at,
+                at,
+                new Vector3f(0f, 1f, 0f),
+                0f,
+                0.0,
+                at,
+                at,
+                true,
+                false,
+                null);
+        HitResult onNeck = new HitResult(
+                neck,
+                null,
+                null,
+                null,
+                CollisionChannels.BODY_ID,
+                at,
+                at,
+                new Vector3f(0f, 1f, 0f),
+                0f,
+                0.0,
+                at,
+                at,
+                true,
+                false,
+                null);
         com.lowdragmc.entitystudio.runtime.collision.VanillaHits.aimed(aimer, onHead);
-        assertEq(helper, "the aim at its head is the dragon's damage's", onHead,
+        assertEq(
+                helper,
+                "the aim at its head is the dragon's damage's",
+                onHead,
                 com.lowdragmc.entitystudio.runtime.collision.VanillaHits.aimedHit(aimer, dragon));
 
         List<Hit> hits = new ArrayList<>();
-        var window = new com.lowdragmc.entitystudio.runtime.combat.AttackWindow(List.of(new StillSource(at)),
-                scripted(List.of(onHead, onNeck)), hits::add, new AttackInfo(null, null, "Sweep", 1, 1,
-                new AttackActions(), true), new com.lowdragmc.entitystudio.runtime.combat.AttackRules());
+        var window = new com.lowdragmc.entitystudio.runtime.combat.AttackWindow(
+                List.of(new StillSource(at)),
+                scripted(List.of(onHead, onNeck)),
+                hits::add,
+                new AttackInfo(null, null, "Sweep", 1, 1, new AttackActions(), true),
+                new com.lowdragmc.entitystudio.runtime.combat.AttackRules());
         window.begin();
         window.close();
         assertEq(helper, "two of its parts at once are one hit on it", 1, hits.size());
@@ -1059,19 +1275,53 @@ public final class DamageGameTest {
         buildFloor(helper);
         Victim victim = victim(helper, new BlockPos(3, 2, 4), null);
         Vec3 at = victim.chest().worldPositionAbsolute();
-        HitResult chest = new HitResult(victim.pig(), victim.chest(), null, null, CollisionChannels.HURT_ID, at, at,
-                new Vector3f(0f, 1f, 0f), 0f, 0.0, at, at, false, true, null);
-        HitResult shield = new HitResult(victim.pig(), victim.head(), null, null, CollisionChannels.HURT_ID, at, at,
-                new Vector3f(0f, 1f, 0f), 0f, 0.0, at, at, true, true, null);
+        HitResult chest = new HitResult(
+                victim.pig(),
+                victim.chest(),
+                null,
+                null,
+                CollisionChannels.HURT_ID,
+                at,
+                at,
+                new Vector3f(0f, 1f, 0f),
+                0f,
+                0.0,
+                at,
+                at,
+                false,
+                true,
+                null);
+        HitResult shield = new HitResult(
+                victim.pig(),
+                victim.head(),
+                null,
+                null,
+                CollisionChannels.HURT_ID,
+                at,
+                at,
+                new Vector3f(0f, 1f, 0f),
+                0f,
+                0.0,
+                at,
+                at,
+                true,
+                true,
+                null);
         for (List<HitResult> order : List.of(List.of(chest, shield), List.of(shield, chest))) {
             List<Hit> hits = new ArrayList<>();
-            var window = new com.lowdragmc.entitystudio.runtime.combat.AttackWindow(List.of(new StillSource(at)),
-                    scripted(order), hits::add, new AttackInfo(null, null, "Cut", 1, 1, new AttackActions(), true),
+            var window = new com.lowdragmc.entitystudio.runtime.combat.AttackWindow(
+                    List.of(new StillSource(at)),
+                    scripted(order),
+                    hits::add,
+                    new AttackInfo(null, null, "Cut", 1, 1, new AttackActions(), true),
                     new com.lowdragmc.entitystudio.runtime.combat.AttackRules());
             window.begin();
             window.close();
-            assertTrue(helper, "one hit, and blocked, answered in the order " + order.stream()
-                    .map(HitResult::blocking).toList() + ": " + hits, hits.size() == 1 && hits.get(0).blocked());
+            assertTrue(
+                    helper,
+                    "one hit, and blocked, answered in the order "
+                            + order.stream().map(HitResult::blocking).toList() + ": " + hits,
+                    hits.size() == 1 && hits.get(0).blocked());
         }
         helper.succeed();
     }
@@ -1103,8 +1353,15 @@ public final class DamageGameTest {
     private static com.lowdragmc.entitystudio.runtime.combat.AttackWindow.Query scripted(List<HitResult> results) {
         return new com.lowdragmc.entitystudio.runtime.combat.AttackWindow.Query() {
             @Override
-            public List<HitResult> cast(EsShape shape, double fromX, double fromY, double fromZ,
-                                        org.joml.Quaternionf rotation, double toX, double toY, double toZ) {
+            public List<HitResult> cast(
+                    EsShape shape,
+                    double fromX,
+                    double fromY,
+                    double fromZ,
+                    org.joml.Quaternionf rotation,
+                    double toX,
+                    double toY,
+                    double toZ) {
                 return new ArrayList<>(results);
             }
 
@@ -1169,7 +1426,9 @@ public final class DamageGameTest {
         }
         buildFloor(helper);
         Pig attacker = pig(helper, new BlockPos(3, 2, 3));
-        ColliderComponent blade = ColliderGameTest.mounted(helper, attacker,
+        ColliderComponent blade = ColliderGameTest.mounted(
+                helper,
+                attacker,
                 c -> c.setProfile(com.lowdragmc.entitystudio.core.collision.CollisionProfiles.ATTACK_VOLUME));
         ticks(attacker, 2);
         var broken = new com.lowdragmc.entitystudio.runtime.combat.AttackWindow.Source() {
@@ -1190,7 +1449,10 @@ public final class DamageGameTest {
         };
         boolean threw = false;
         try {
-            com.lowdragmc.entitystudio.runtime.combat.Attacks.by(attacker).volume(blade).source(broken).open();
+            com.lowdragmc.entitystudio.runtime.combat.Attacks.by(attacker)
+                    .volume(blade)
+                    .source(broken)
+                    .open();
         } catch (IllegalStateException expected) {
             threw = true;
         }
@@ -1213,18 +1475,35 @@ public final class DamageGameTest {
         buildFloor(helper);
         Victim victim = victim(helper, new BlockPos(3, 2, 4), null);
         Vec3 at = victim.chest().worldPositionAbsolute();
-        HitResult onChest = new HitResult(victim.pig(), victim.chest(), null, null, CollisionChannels.HURT_ID, at, at,
-                new Vector3f(0f, 1f, 0f), 0f, 0.0, at, at, false, true, null);
+        HitResult onChest = new HitResult(
+                victim.pig(),
+                victim.chest(),
+                null,
+                null,
+                CollisionChannels.HURT_ID,
+                at,
+                at,
+                new Vector3f(0f, 1f, 0f),
+                0f,
+                0.0,
+                at,
+                at,
+                false,
+                true,
+                null);
         int[] sampled = new int[2];
-        List<com.lowdragmc.entitystudio.runtime.combat.AttackWindow.Source> sources = List.of(
-                new CountedSource(at, sampled, 0), new CountedSource(at, sampled, 1));
+        List<com.lowdragmc.entitystudio.runtime.combat.AttackWindow.Source> sources =
+                List.of(new CountedSource(at, sampled, 0), new CountedSource(at, sampled, 1));
         List<Hit> hits = new ArrayList<>();
         var holder = new com.lowdragmc.entitystudio.runtime.combat.AttackWindow[1];
-        holder[0] = new com.lowdragmc.entitystudio.runtime.combat.AttackWindow(sources, scripted(List.of(onChest)),
+        holder[0] = new com.lowdragmc.entitystudio.runtime.combat.AttackWindow(
+                sources,
+                scripted(List.of(onChest)),
                 hit -> {
                     hits.add(hit);
                     holder[0].close();
-                }, new AttackInfo(null, null, "Recoil", 1, 1, new AttackActions(), true),
+                },
+                new AttackInfo(null, null, "Recoil", 1, 1, new AttackActions(), true),
                 new com.lowdragmc.entitystudio.runtime.combat.AttackRules().reHitSeconds(0.05f));
         holder[0].begin();
         assertEq(helper, "the first source's hit closed it", 1, hits.size());
@@ -1269,20 +1548,29 @@ public final class DamageGameTest {
         Victim attacker = victim(helper, new BlockPos(3, 2, 4), null);
         PrefabInstance tree = attacker.head().tree();
         ColliderComponent.Placement overHead = (dest, partialTicks, ox, oy, oz) -> {
-            dest.translation((float) (attacker.pig().getX() - ox), (float) (attacker.pig().getY() + 2.5 - oy),
+            dest.translation(
+                    (float) (attacker.pig().getX() - ox),
+                    (float) (attacker.pig().getY() + 2.5 - oy),
                     (float) (attacker.pig().getZ() - oz));
             return true;
         };
-        ColliderComponent shape = ColliderComponent.carried(tree,
-                com.lowdragmc.entitystudio.core.collision.CollisionProfiles.ATTACK_VOLUME, EsShape.sphere(0.3f),
-                new Vector3f(), new Vector3f(), overHead);
-        var lit = shape.lease();   // what the window swinging it does
+        ColliderComponent shape = ColliderComponent.carried(
+                tree,
+                com.lowdragmc.entitystudio.core.collision.CollisionProfiles.ATTACK_VOLUME,
+                EsShape.sphere(0.3f),
+                new Vector3f(),
+                new Vector3f(),
+                overHead);
+        var lit = shape.lease(); // what the window swinging it does
         shape.updateTick(0.05f);
         assertTrue(helper, "carried and lit, it is in the world", shape.isInWorld());
         int volumes = CollisionWorld.existing(helper.getLevel()).census().volumes();
 
-        var window = new com.lowdragmc.entitystudio.runtime.combat.AttackWindow(List.of(), scripted(List.of()), hit -> {
-        }, new AttackInfo(attacker.pig(), tree, "Shape", 1, 1, new AttackActions(), true),
+        var window = new com.lowdragmc.entitystudio.runtime.combat.AttackWindow(
+                List.of(),
+                scripted(List.of()),
+                hit -> {},
+                new AttackInfo(attacker.pig(), tree, "Shape", 1, 1, new AttackActions(), true),
                 new com.lowdragmc.entitystudio.runtime.combat.AttackRules());
         window.own(shape);
         com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows.opened(window);
@@ -1298,7 +1586,10 @@ public final class DamageGameTest {
         assertTrue(helper, "closed, the window discarded it", !shape.isInWorld());
         shape.syncNow();
         assertTrue(helper, "and asked where it is, it stays out", !shape.isInWorld());
-        assertEq(helper, "with no volume left in the world for it", volumes - 1,
+        assertEq(
+                helper,
+                "with no volume left in the world for it",
+                volumes - 1,
                 CollisionWorld.existing(helper.getLevel()).census().volumes());
         lit.close();
         helper.succeed();
@@ -1327,11 +1618,20 @@ public final class DamageGameTest {
         Pig behind = pig(helper, new BlockPos(3, 2, 6));
         Vec3 inShield = shield.worldPositionAbsolute();
         Vec3 through = new Vec3(behind.getX(), inShield.y, behind.getZ() + 1.0);
-        var query = new com.lowdragmc.entitystudio.runtime.combat.LevelSweepQuery(helper.getLevel(),
-                CollisionChannels.ATTACK_ID, List.of(), null);
-        List<HitResult> met = query.cast(EsShape.sphere(0.1f), inShield.x, inShield.y, inShield.z,
-                new org.joml.Quaternionf(), through.x, through.y, through.z);
-        assertTrue(helper, "the shield it starts in is met, blocking: " + met,
+        var query = new com.lowdragmc.entitystudio.runtime.combat.LevelSweepQuery(
+                helper.getLevel(), CollisionChannels.ATTACK_ID, List.of(), null);
+        List<HitResult> met = query.cast(
+                EsShape.sphere(0.1f),
+                inShield.x,
+                inShield.y,
+                inShield.z,
+                new org.joml.Quaternionf(),
+                through.x,
+                through.y,
+                through.z);
+        assertTrue(
+                helper,
+                "the shield it starts in is met, blocking: " + met,
                 met.stream().anyMatch(hit -> hit.volume() == shield && hit.blocking()));
         assertTrue(helper, "and the body behind it is not", met.stream().noneMatch(hit -> hit.entity() == behind));
         helper.succeed();

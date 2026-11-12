@@ -1,12 +1,10 @@
 package com.lowdragmc.entitystudio.core.effects;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Effects registered from Java, by name — so that whatever refers to an effect by name resolves one written in Java:
@@ -26,8 +24,7 @@ public final class GameplayEffects {
 
     private static final Map<String, EffectDef> REGISTERED = new ConcurrentHashMap<>();
 
-    private GameplayEffects() {
-    }
+    private GameplayEffects() {}
 
     /**
      * Registers one, replacing any earlier registration of the same name.

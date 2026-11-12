@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.gui.editor.configurator;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -58,12 +57,15 @@ public class GameplayTagContainerConfigurator extends ArrayConfiguratorGroup<Str
      * mutable and something else may be holding the same object — a {@code GameplayTagRequirements}
      * hands out its own two.
      */
-    public static GameplayTagContainerConfigurator of(String name, Supplier<GameplayTagContainer> getter,
-                                                      Consumer<GameplayTagContainer> setter,
-                                                      boolean forceUpdate) {
+    public static GameplayTagContainerConfigurator of(
+            String name,
+            Supplier<GameplayTagContainer> getter,
+            Consumer<GameplayTagContainer> setter,
+            boolean forceUpdate) {
         // ⚠️ A factory, not a second constructor: Supplier<String> and Supplier<GameplayTagContainer>
         // erase to the same signature, so the two forms cannot be overloads.
-        return new GameplayTagContainerConfigurator(name,
+        return new GameplayTagContainerConfigurator(
+                name,
                 () -> {
                     GameplayTagContainer container = getter.get();
                     return container == null ? "" : container.write();
@@ -90,10 +92,14 @@ public class GameplayTagContainerConfigurator extends ArrayConfiguratorGroup<Str
      * The text form — for a <b>graph pin or a node option</b>, where the stored value really is a
      * string ({@code EsTagTypeHandles.TAG_CONTAINER} is a custom type over {@code String}).
      */
-    public GameplayTagContainerConfigurator(String name, Supplier<String> getter, Consumer<String> setter,
-                                            boolean forceUpdate) {
-        super(name, false, () -> names(getter.get()),
-                (get, set) -> new GameplayTagConfigurator("", get, set, forceUpdate), forceUpdate);
+    public GameplayTagContainerConfigurator(
+            String name, Supplier<String> getter, Consumer<String> setter, boolean forceUpdate) {
+        super(
+                name,
+                false,
+                () -> names(getter.get()),
+                (get, set) -> new GameplayTagConfigurator("", get, set, forceUpdate),
+                forceUpdate);
         this.getter = getter;
         this.setter = setter;
         // ⚠️ Unique, because the container is a SET: a second Add while the first placeholder is

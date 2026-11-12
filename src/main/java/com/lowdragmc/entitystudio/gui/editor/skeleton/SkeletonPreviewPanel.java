@@ -12,12 +12,10 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.client.renderer.MultiBufferSource;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.renderer.MultiBufferSource;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The skeleton editor's viewport: the rig, with every bone drawn in the colour of the weight the
@@ -77,18 +75,20 @@ public class SkeletonPreviewPanel extends UIElement {
     private static final int FOREIGN_COLOR = 0xFFC05A72;
 
     private final SkeletonEditorState state;
+
     @Nullable
     private final AnimPreviewPanel preview;
+
     private final AnimationBlueprint previewBlueprint;
 
     public SkeletonPreviewPanel(SkeletonEditorState state) {
         this.state = state;
         addClass("es-skeleton-preview");
-        Style.defaultPipeline(getLayout(), l -> l.widthPercent(100).heightPercent(100)
-                .flexDirection(FlexDirection.COLUMN));
+        Style.defaultPipeline(
+                getLayout(), l -> l.widthPercent(100).heightPercent(100).flexDirection(FlexDirection.COLUMN));
 
-        this.previewBlueprint = new AnimationBlueprint(
-                new com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph(true));
+        this.previewBlueprint =
+                new AnimationBlueprint(new com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph(true));
         this.previewBlueprint.setPreviewSubject(state.document.previewSubject());
 
         // headless guard: the GameTest server constructs views with no client
@@ -110,7 +110,7 @@ public class SkeletonPreviewPanel extends UIElement {
     private void tick() {
         PreviewSubject subject = state.document.previewSubject();
         if (!subject.equals(previewBlueprint.previewSubject())) {
-            previewBlueprint.setPreviewSubject(subject);   // AnimPreviewPanel polls this
+            previewBlueprint.setPreviewSubject(subject); // AnimPreviewPanel polls this
         }
     }
 
@@ -150,6 +150,7 @@ public class SkeletonPreviewPanel extends UIElement {
     /** The previewed rig the foreign-bone list below was computed for; see {@link #previewOnlyBones}. */
     @Nullable
     private Skeleton foreignFor;
+
     private List<String> foreign = List.of();
 
     /**
@@ -216,7 +217,10 @@ public class SkeletonPreviewPanel extends UIElement {
         // PrefabSceneAdapter.drawOverlay, which is where the second such fox came from.
         // Unreal's skeleton view is x-ray for the same reason. It is also 3px rather than hairline,
         // which is what makes a weight colour readable at all.
-        PreviewSkeletonLines.draw(poseStack, buffers, shown,
+        PreviewSkeletonLines.draw(
+                poseStack,
+                buffers,
+                shown,
                 joint -> boneObjects.get(bones, joint, root),
                 (joint, name) -> {
                     if (edited.indexOf(name) < 0) {
@@ -250,5 +254,4 @@ public class SkeletonPreviewPanel extends UIElement {
         int b = (hot >>> shift) & 0xFF;
         return Math.round(a + (b - a) * t);
     }
-
 }

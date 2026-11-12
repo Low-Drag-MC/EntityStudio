@@ -5,10 +5,9 @@ import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What a movement graph declares, readable from a node while the script is being edited.</b>
@@ -26,8 +25,7 @@ import java.util.List;
  */
 public final class MoveGraphAssets {
 
-    private MoveGraphAssets() {
-    }
+    private MoveGraphAssets() {}
 
     /**
      * The compiled move, from whichever side has the library.
@@ -73,8 +71,8 @@ public final class MoveGraphAssets {
         float[] defaults = graph.newParameters();
         List<EventParams.Param> params = new ArrayList<>(graph.parameters().size());
         for (CompiledMoveGraph.Parameter parameter : graph.parameters()) {
-            params.add(new EventParams.Param(parameter.name(), handleOf(parameter.type()),
-                    defaultOf(parameter, defaults)));
+            params.add(new EventParams.Param(
+                    parameter.name(), handleOf(parameter.type()), defaultOf(parameter, defaults)));
         }
         return params;
     }
@@ -107,8 +105,7 @@ public final class MoveGraphAssets {
             case 1 -> defaults[slot];
             case 2 -> new org.joml.Vector2f(defaults[slot], defaults[slot + 1]);
             case 3 -> new org.joml.Vector3f(defaults[slot], defaults[slot + 1], defaults[slot + 2]);
-            case 4 -> new org.joml.Vector4f(defaults[slot], defaults[slot + 1],
-                    defaults[slot + 2], defaults[slot + 3]);
+            case 4 -> new org.joml.Vector4f(defaults[slot], defaults[slot + 1], defaults[slot + 2], defaults[slot + 3]);
             default -> null;
         };
     }

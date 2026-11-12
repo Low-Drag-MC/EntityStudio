@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.core.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
-
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * <b>The settings fields an author wired, written into the instance's own copy each update</b> —

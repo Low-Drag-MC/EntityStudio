@@ -13,7 +13,8 @@ public final class TaskProblemsTest_Loud_ScriptMembers implements ScriptMemberTa
 
     @Override
     public void declare(ScriptMemberSink sink) {
-        sink.delegate("onA", EffectRemovalInfo.class).doc("A.")
+        sink.delegate("onA", EffectRemovalInfo.class)
+                .doc("A.")
                 .binder((self, listener) -> ((TaskProblemsTest.Loud) self).onA.add(listener));
     }
 }

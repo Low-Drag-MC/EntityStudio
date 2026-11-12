@@ -29,8 +29,7 @@ public abstract class LooseTagWindowNotify extends ConfiguredStateNotify<Ability
     @ConfigNumber(range = {1, 64})
     private int count = 1;
 
-    protected LooseTagWindowNotify() {
-    }
+    protected LooseTagWindowNotify() {}
 
     protected LooseTagWindowNotify(@Nullable GameplayTag tag) {
         this.tag = tag == null ? GameplayTag.NONE : tag;
@@ -82,9 +81,13 @@ public abstract class LooseTagWindowNotify extends ConfiguredStateNotify<Ability
         }
         AbilitySystemComponent system = AbilitySystems.of(ctx.host());
         if (system == null) {
-            ESRpc.warnOnce("tag-window-no-asc:" + ctx.sourceName(),
+            ESRpc.warnOnce(
+                    "tag-window-no-asc:" + ctx.sourceName(),
                     "a {} on '{}' opened on a body with no Ability System component, so '{}' "
-                            + "is held by nothing — add the component to the prefab", type().id(), ctx.sourceName(), tag);
+                            + "is held by nothing — add the component to the prefab",
+                    type().id(),
+                    ctx.sourceName(),
+                    tag);
             return null;
         }
         system.addLooseTag(tag, count);

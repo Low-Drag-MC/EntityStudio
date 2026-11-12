@@ -41,14 +41,6 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
-import net.minecraft.client.CameraType;
-import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.GameRules;
-import net.minecraft.world.level.GameType;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +49,13 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * <b>The snow-parting blade, worn and played</b> — every row of its combo table pressed through the real keyboard
@@ -68,7 +67,10 @@ import java.util.function.Predicate;
  * walk, the run and the jump are checked for keeping the hips over the body (Force Root Lock); and the jump for
  * clearing two blocks.
  */
-@LDLRegisterClient(name = "es_snow_sword", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_snow_sword",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class SnowSwordScenario implements UIScenario {
 
@@ -89,9 +91,11 @@ public class SnowSwordScenario implements UIScenario {
     private static final String DIFFICULTY = "es.snow.difficulty";
     /** Where the body faced when the group started recording, and how far it has turned from that since. */
     private static final String FACING_FROM = "es.snow.facing_from";
+
     private static final String FACING_DRIFT = "es.snow.facing_drift";
     /** A walk's {@link Slip}, by what was held. */
     private static final String SLIP = "es.snow.slip.";
+
     private static final String SPAWNING = "es.snow.spawning";
     private static final String PIG = "es.snow.pig";
     private static final String PIG_HEALTH = "es.snow.pig_health";
@@ -124,7 +128,9 @@ public class SnowSwordScenario implements UIScenario {
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "animation", "abilities")
-                .guiScale(2).scenarioTimeoutMs(900_000).settleAfterAssertions(false);
+                .guiScale(2)
+                .scenarioTimeoutMs(900_000)
+                .settleAfterAssertions(false);
     }
 
     @Override
@@ -150,20 +156,28 @@ public class SnowSwordScenario implements UIScenario {
                     int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
                     // ⚠️ the chunk first: an unloaded chunk's heightmap answers the world's floor
                     sc.level().getChunk(bx >> 4, bz >> 4);
-                    int y = sc.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                    int y = sc.level()
+                            .getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
                     player.connection.teleport(x, y, z, 0f, 0f);
                     player.setDeltaMovement(0, 0, 0);
                 })
-                .server("wear it", sc -> sc.server().getCommands().performPrefixedCommand(
-                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                        "es mount @s " + MOUNT + " " + ((SnowSwordExample.Installed) sc.get(BUILT)).prefabRef()
-                                + " replace"));
+                .server("wear it", sc -> sc.server()
+                        .getCommands()
+                        .performPrefixedCommand(
+                                sc.player()
+                                        .createCommandSourceStack()
+                                        .withPermission(4)
+                                        .withSuppressedOutput(),
+                                "es mount @s " + MOUNT + " " + ((SnowSwordExample.Installed) sc.get(BUILT)).prefabRef()
+                                        + " replace"));
         s.step("behind the shoulder", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
 
         s.group("it is worn and steered", g -> {
-            g.timeoutMs(20_000).waitUntil("the client is steering its own body",
-                    ctx -> EsUiTest.playerMover(ctx) != null
-                            && EsUiTest.playerMover(ctx).role() == MovementRole.AUTONOMOUS);
+            g.timeoutMs(20_000)
+                    .waitUntil(
+                            "the client is steering its own body",
+                            ctx -> EsUiTest.playerMover(ctx) != null
+                                    && EsUiTest.playerMover(ctx).role() == MovementRole.AUTONOMOUS);
             g.timeoutMs(20_000).waitUntil("its blueprint resolves", ctx -> {
                 var blueprint = blueprint(ctx);
                 return blueprint != null && blueprint.instance() != null;
@@ -174,21 +188,27 @@ public class SnowSwordScenario implements UIScenario {
             });
             g.check("and the block pressed and the block held are the ones bound to their inputs", ctx -> {
                 AbilitySystemComponent system = clientSystem(ctx);
-                return system != null && system.findAllAbilitySpecsFromInputID(SnowSwordMoves.BLOCK_INPUT).size() == 1
-                        && system.findAllAbilitySpecsFromInputID(SnowSwordMoves.BLOCK_HELD_INPUT).size() == 1;
+                return system != null
+                        && system.findAllAbilitySpecsFromInputID(SnowSwordMoves.BLOCK_INPUT)
+                                        .size()
+                                == 1
+                        && system.findAllAbilitySpecsFromInputID(SnowSwordMoves.BLOCK_HELD_INPUT)
+                                        .size()
+                                == 1;
             });
             // ⭐ struck, its camera does not tilt and the sound plays (the user, 10-27) — on the client that draws it
             g.check("⭐ struck, its camera does not tilt, and it sounds as it is", ctx -> {
                 var self = ctx.mc().player;
                 float tilt = com.lowdragmc.entitystudio.runtime.camera.CameraComponent.hurtTiltOf(self);
-                float sound = com.lowdragmc.entitystudio.runtime.ability.VanillaDamageBridge.factor(self,
-                        com.lowdragmc.entitystudio.core.ability.VanillaRule.HURT_SOUND);
+                float sound = com.lowdragmc.entitystudio.runtime.ability.VanillaDamageBridge.factor(
+                        self, com.lowdragmc.entitystudio.core.ability.VanillaRule.HURT_SOUND);
                 ctx.log("its hurt tilt " + tilt + ", its hurt sound " + sound);
                 return tilt == 0f && sound == 1f;
             });
             g.timeoutMs(20_000).waitUntil("standing", ctx -> SnowSwordExample.IDLE.equals(activeState(ctx)));
-            g.step("write down what its client plays", ctx -> ctx.put(CLIENT, Recorder.on("client",
-                    blueprint(ctx), clientSystem(ctx))));
+            g.step(
+                    "write down what its client plays",
+                    ctx -> ctx.put(CLIENT, Recorder.on("client", blueprint(ctx), clientSystem(ctx))));
             g.screenshot("70_snow_idle");
         });
         s.server("and what the server plays, on the server's thread", sc -> {
@@ -221,9 +241,11 @@ public class SnowSwordScenario implements UIScenario {
         s.teardown("close any menu", ctx -> ctx.mc().setScreen(null));
         s.teardown("give the keyboard back", ctx -> release(ctx));
         s.teardown("back to first person", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
-        s.teardownServer("take it off", sc -> sc.server().getCommands().performPrefixedCommand(
-                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                "es unmount @s " + MOUNT));
+        s.teardownServer("take it off", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es unmount @s " + MOUNT));
         s.teardownServer("the difficulty and the spawning back", SnowSwordScenario::worldBack);
         s.teardownServer("the aiming's pigs away", SnowSwordScenario::pigsAway);
         s.teardownServer("stop writing down the server's ticks", SnowSwordScenario::stopProbe);
@@ -232,12 +254,14 @@ public class SnowSwordScenario implements UIScenario {
     // ---- what it built ----
 
     private static void built(ScenarioBuilder s) {
-        s.group("it built what the table says", g -> g
-                .check("a montage and an ability for every move, the blocks and the reactions", ctx -> {
-                    ctx.log(built(ctx).montages().size() + " montages, " + built(ctx).abilities().size()
-                            + " abilities, wanted " + MONTAGES + " and " + ABILITIES);
-                    return built(ctx).montages().size() == MONTAGES && built(ctx).abilities().size() == ABILITIES;
-                })
+        s.group("it built what the table says", g -> g.check(
+                        "a montage and an ability for every move, the blocks and the reactions", ctx -> {
+                            ctx.log(built(ctx).montages().size() + " montages, "
+                                    + built(ctx).abilities().size() + " abilities, wanted " + MONTAGES + " and "
+                                    + ABILITIES);
+                            return built(ctx).montages().size() == MONTAGES
+                                    && built(ctx).abilities().size() == ABILITIES;
+                        })
                 // ⚠️ The rule the whole character is built under: two windows that overlap are on two tracks
                 .check("no track of any montage holds two notify states that overlap", ctx -> {
                     List<String> clashes = new ArrayList<>();
@@ -256,8 +280,8 @@ public class SnowSwordScenario implements UIScenario {
                     List<String> wrong = new ArrayList<>();
                     int windows = 0;
                     for (SnowSwordMoves.Move move : SnowSwordMoves.MOVES) {
-                        Montage montage = AssetLookup.findByRef(MontageResource.INSTANCE,
-                                built(ctx).montages().get(move.name()));
+                        Montage montage = AssetLookup.findByRef(
+                                MontageResource.INSTANCE, built(ctx).montages().get(move.name()));
                         if (montage == null) {
                             wrong.add(move.name() + ": not in the library");
                             continue;
@@ -277,7 +301,8 @@ public class SnowSwordScenario implements UIScenario {
                             }
                         }
                         if (found != move.blows().size()) {
-                            wrong.add(move.name() + ": " + found + " windows for " + move.blows().size() + " blows");
+                            wrong.add(move.name() + ": " + found + " windows for "
+                                    + move.blows().size() + " blows");
                         }
                         windows += found;
                     }
@@ -287,23 +312,38 @@ public class SnowSwordScenario implements UIScenario {
                 .check("every asset of it is in its own folder, listed for each of their types", ctx -> {
                     SnowSwordExample.Installed built = built(ctx);
                     String marker = "/ldlib2/resources/" + built.folder() + "/";
-                    List<String> refs = new ArrayList<>(List.of(built.blueprintRef(), built.walkSpaceRef(),
-                            built.abilitySetRef(), built.tagTableRef(), built.input().contextRef(),
-                            built.input().scriptRef(), built.input().blockAction(), built.guardScriptRef(),
+                    List<String> refs = new ArrayList<>(List.of(
+                            built.blueprintRef(),
+                            built.walkSpaceRef(),
+                            built.abilitySetRef(),
+                            built.tagTableRef(),
+                            built.input().contextRef(),
+                            built.input().scriptRef(),
+                            built.input().blockAction(),
+                            built.guardScriptRef(),
                             built.comboGraphRef()));
                     refs.addAll(built.montages().values());
                     refs.addAll(built.abilities().values());
                     refs.addAll(built.effects().values());
                     refs.addAll(built.input().actions().values());
                     refs.addAll(built.lockedClips());
-                    List<String> outside = refs.stream().filter(ref -> !ref.replace('\\', '/').contains(marker)).toList();
+                    List<String> outside = refs.stream()
+                            .filter(ref -> !ref.replace('\\', '/').contains(marker))
+                            .toList();
                     List<String> unlisted = new ArrayList<>();
                     for (var type : List.<com.lowdragmc.lowdraglib2.editor.resource.Resource<?>>of(
-                            MontageResource.INSTANCE, ClipResource.INSTANCE, BlendSpaceResource.INSTANCE,
-                            AnimationBlueprintResource.INSTANCE, AbilityResource.INSTANCE, AbilitySetResource.INSTANCE,
-                            InputActionResource.INSTANCE, InputContextResource.INSTANCE, ScriptResource.INSTANCE,
+                            MontageResource.INSTANCE,
+                            ClipResource.INSTANCE,
+                            BlendSpaceResource.INSTANCE,
+                            AnimationBlueprintResource.INSTANCE,
+                            AbilityResource.INSTANCE,
+                            AbilitySetResource.INSTANCE,
+                            InputActionResource.INSTANCE,
+                            InputContextResource.INSTANCE,
+                            ScriptResource.INSTANCE,
                             com.lowdragmc.entitystudio.gui.editor.resource.ComboGraphResource.INSTANCE,
-                            TagTableResource.INSTANCE, EffectResource.INSTANCE)) {
+                            TagTableResource.INSTANCE,
+                            EffectResource.INSTANCE)) {
                         boolean listed = type.getResourceInstance().getCustomProviders().values().stream()
                                 .flatMap(List::stream)
                                 .anyMatch(provider -> provider instanceof FileResourceProvider<?> files
@@ -312,7 +352,8 @@ public class SnowSwordScenario implements UIScenario {
                             unlisted.add(type.getName());
                         }
                     }
-                    ctx.log(refs.size() + " assets; outside its folder " + outside + "; types not listing it " + unlisted);
+                    ctx.log(refs.size() + " assets; outside its folder " + outside + "; types not listing it "
+                            + unlisted);
                     return outside.isEmpty() && unlisted.isEmpty();
                 })
                 .check("and none of it is left in the library's own folder", ctx -> {
@@ -329,10 +370,13 @@ public class SnowSwordScenario implements UIScenario {
                             undeclared.add(entry.name());
                         }
                     }
-                    var table = AssetLookup.findByRef(TagTableResource.INSTANCE, built(ctx).tagTableRef());
+                    var table = AssetLookup.findByRef(
+                            TagTableResource.INSTANCE, built(ctx).tagTableRef());
                     ctx.log(SnowSwordMoves.tagTable().size() + " tags; undeclared " + undeclared);
-                    return undeclared.isEmpty() && table != null
-                            && table.toTable().entries().size() == SnowSwordMoves.tagTable().size();
+                    return undeclared.isEmpty()
+                            && table != null
+                            && table.toTable().entries().size()
+                                    == SnowSwordMoves.tagTable().size();
                 })
                 .check("the file's leftover takes were left out of the import", ctx -> {
                     List<String> imported = new ArrayList<>();
@@ -355,7 +399,8 @@ public class SnowSwordScenario implements UIScenario {
                             wrong.add(ref + (clip == null ? " missing" : " lock " + clip.forceRootLock()));
                         }
                     }
-                    Clip land = AssetLookup.findByRef(ClipResource.INSTANCE, built(ctx).landRef());
+                    Clip land = AssetLookup.findByRef(
+                            ClipResource.INSTANCE, built(ctx).landRef());
                     if (land == null || land.forceRootLock()) {
                         wrong.add("the landing " + (land == null ? "missing" : "locked"));
                     }
@@ -401,7 +446,9 @@ public class SnowSwordScenario implements UIScenario {
                     }
                     for (String ref : refs) {
                         Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, ref);
-                        if (clip != null && clip.rootMotion() != null && clip.rootMotion().rotation() != null) {
+                        if (clip != null
+                                && clip.rootMotion() != null
+                                && clip.rootMotion().rotation() != null) {
                             turning.add(clip.name());
                         }
                     }
@@ -431,15 +478,21 @@ public class SnowSwordScenario implements UIScenario {
             g.check("the hips stayed over the body", ctx -> {
                 float far = ctx.get(HIPS);
                 int readings = ctx.get(HIP_READINGS);
-                ctx.log("the hips were at most " + far + " off the body along the ground, over " + readings + " frames");
+                ctx.log("the hips were at most " + far + " off the body along the ground, over " + readings
+                        + " frames");
                 return readings > 20 && far < HIPS_STAY;
             });
             g.step("hold A", ctx -> HeldKeys.left(ctx.mc().player));
             g.timeoutMs(10_000).waitUntil("it walks sideways", ctx -> reached(ctx, SnowSwordExample.WALK));
             g.settleMs(600).step("let go", ctx -> release(ctx));
             g.timeoutMs(10_000).waitUntil("and stands", ctx -> reached(ctx, SnowSwordExample.IDLE));
-            g.check("in that order", ctx -> moving(ctx).equals(List.of(SnowSwordExample.WALK, SnowSwordExample.RUN,
-                    SnowSwordExample.IDLE, SnowSwordExample.WALK, SnowSwordExample.IDLE)));
+            g.check("in that order", ctx -> moving(ctx)
+                    .equals(List.of(
+                            SnowSwordExample.WALK,
+                            SnowSwordExample.RUN,
+                            SnowSwordExample.IDLE,
+                            SnowSwordExample.WALK,
+                            SnowSwordExample.IDLE)));
         });
     }
 
@@ -515,13 +568,15 @@ public class SnowSwordScenario implements UIScenario {
         LocalPlayer player = ctx.mc().player;
         MovementComponent mover = player == null ? null : ESEntityRuntime.drivingMover(player);
         if (mover == null) {
-            return new float[]{Float.NaN, Float.NaN};
+            return new float[] {Float.NaN, Float.NaN};
         }
         Vector3f velocity = mover.getVelocity();
         float travel = (float) Math.toDegrees(Math.atan2(-velocity.x, velocity.z));
         float body = bodyYaw();
-        return new float[]{net.minecraft.util.Mth.wrapDegrees(body - player.getYRot()),
-                net.minecraft.util.Mth.wrapDegrees(body - travel)};
+        return new float[] {
+            net.minecraft.util.Mth.wrapDegrees(body - player.getYRot()),
+            net.minecraft.util.Mth.wrapDegrees(body - travel)
+        };
     }
 
     /**
@@ -538,7 +593,11 @@ public class SnowSwordScenario implements UIScenario {
         });
     }
 
-    private enum Switch { ACROSS, APART, BOTH }
+    private enum Switch {
+        ACROSS,
+        APART,
+        BOTH
+    }
 
     private static final String SWITCH = "es.snow.switch.";
     /** How soon after a swing is let go the body should be walking: vanilla's take-off is two ticks. */
@@ -559,8 +618,9 @@ public class SnowSwordScenario implements UIScenario {
             ctx.put(SWITCH + label + ".stood", false);
             HeldKeys.left(ctx.mc().player);
         });
-        g.timeoutMs(10_000).settleMs(800).waitUntil("it walks left, " + label,
-                ctx -> reached(ctx, SnowSwordExample.WALK));
+        g.timeoutMs(10_000)
+                .settleMs(800)
+                .waitUntil("it walks left, " + label, ctx -> reached(ctx, SnowSwordExample.WALK));
         g.step("switch to D, " + label, ctx -> {
             ctx.put(PRESSED_AT, System.nanoTime());
             switch (how) {
@@ -588,7 +648,8 @@ public class SnowSwordScenario implements UIScenario {
             MovementComponent mover = ESEntityRuntime.drivingMover(ctx.mc().player);
             if (instance != null && mover != null) {
                 float scale = Float.NaN;
-                for (var node : instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode.class)) {
+                for (var node :
+                        instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode.class)) {
                     scale = node.bound(instance).strideScale();
                 }
                 String state = instance.activeStateName();
@@ -598,11 +659,16 @@ public class SnowSwordScenario implements UIScenario {
                 if (SnowSwordExample.WALK.equals(state) && scale == scale) {
                     ctx.put(SWITCH + label + ".min", Math.min(ctx.<Float>get(SWITCH + label + ".min"), scale));
                 }
-                ctx.<List<String>>get(SWITCH + label).add(String.format("%4d %-5s moving %.0f dir %6.1f speed %.2f stride %.2f",
-                        since, instance.activeStateName(), instance.getParam(instance.paramIndex(SnowSwordExample.MOVING)),
-                        instance.getParam(instance.paramIndex(
-                                com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DIRECTION)),
-                        mover.getGroundSpeed(), scale));
+                ctx.<List<String>>get(SWITCH + label)
+                        .add(String.format(
+                                "%4d %-5s moving %.0f dir %6.1f speed %.2f stride %.2f",
+                                since,
+                                instance.activeStateName(),
+                                instance.getParam(instance.paramIndex(SnowSwordExample.MOVING)),
+                                instance.getParam(instance.paramIndex(
+                                        com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DIRECTION)),
+                                mover.getGroundSpeed(),
+                                scale));
             }
             return since >= 1200;
         });
@@ -657,6 +723,7 @@ public class SnowSwordScenario implements UIScenario {
         static final float GROUNDED = 0.05f;
         /** Per frame: both ankles in the rig, the body's travel since the last frame in the rig, and that time. */
         private final List<float[]> frames = new ArrayList<>();
+
         private long last;
         float slid;
         float time;
@@ -673,7 +740,12 @@ public class SnowSwordScenario implements UIScenario {
             var pose = blueprint == null ? null : blueprint.modelPose();
             var instance = blueprint == null ? null : blueprint.instance();
             MovementComponent mover = ESEntityRuntime.drivingMover(ctx.mc().player);
-            if (skeleton == null || pose == null || instance == null || mover == null || dt <= 0f || dt > 0.1f
+            if (skeleton == null
+                    || pose == null
+                    || instance == null
+                    || mover == null
+                    || dt <= 0f
+                    || dt > 0.1f
                     || !SnowSwordExample.WALK.equals(activeState(ctx))) {
                 // ⚠️ a break, not a skip: the body went on moving over this gap and the feet with it, and a stretch
                 // joined across it would count the body's travel without the frame it happened in
@@ -686,11 +758,12 @@ public class SnowSwordScenario implements UIScenario {
                 feet[i] = pose.matrix(joint).getTranslation(new Vector3f());
             }
             // the body's velocity in the rig's own space, where the feet are
-            Vector3f velocity = new org.joml.Matrix4f(instance.rigToWorld()).invert()
-                    .transformDirection(mover.getVelocity());
+            Vector3f velocity =
+                    new org.joml.Matrix4f(instance.rigToWorld()).invert().transformDirection(mover.getVelocity());
             velocity.y = 0f;
-            frames.add(new float[]{feet[0].x, feet[0].y, feet[0].z, feet[1].x, feet[1].y, feet[1].z,
-                    velocity.x * dt, velocity.z * dt, dt});
+            frames.add(new float[] {
+                feet[0].x, feet[0].y, feet[0].z, feet[1].x, feet[1].y, feet[1].z, velocity.x * dt, velocity.z * dt, dt
+            });
             bodySpeed = Math.max(bodySpeed, velocity.length());
             for (var node : instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode.class)) {
                 scales += node.bound(instance).strideScale();
@@ -715,8 +788,8 @@ public class SnowSwordScenario implements UIScenario {
                 float dz = 0f;
                 float span = 0f;
                 for (int k = 0; k <= frames.size(); k++) {
-                    boolean down = k < frames.size() && frames.get(k) != null
-                            && frames.get(k)[at + 1] < ground + GROUNDED;
+                    boolean down =
+                            k < frames.size() && frames.get(k) != null && frames.get(k)[at + 1] < ground + GROUNDED;
                     if (down && start >= 0) {
                         dx += frames.get(k)[6];
                         dz += frames.get(k)[7];
@@ -747,8 +820,10 @@ public class SnowSwordScenario implements UIScenario {
 
         @Override
         public String toString() {
-            return String.format("a foot on the ground slid %.2f a second over %.2f s on the ground, the body going"
-                    + " %.2f; stride scale %.2f over %d frames", speed(), time, bodySpeed, meanScale(), readings);
+            return String.format(
+                    "a foot on the ground slid %.2f a second over %.2f s on the ground, the body going"
+                            + " %.2f; stride scale %.2f over %d frames",
+                    speed(), time, bodySpeed, meanScale(), readings);
         }
     }
 
@@ -802,8 +877,10 @@ public class SnowSwordScenario implements UIScenario {
             });
             g.check("the take-off, the landing, and standing", ctx -> {
                 List<String> seen = moving(ctx);
-                return seen.size() >= 3 && seen.getFirst().equals(SnowSwordExample.JUMP)
-                        && seen.contains(SnowSwordExample.LAND) && seen.getLast().equals(SnowSwordExample.IDLE);
+                return seen.size() >= 3
+                        && seen.getFirst().equals(SnowSwordExample.JUMP)
+                        && seen.contains(SnowSwordExample.LAND)
+                        && seen.getLast().equals(SnowSwordExample.IDLE);
             });
         });
     }
@@ -824,10 +901,14 @@ public class SnowSwordScenario implements UIScenario {
             watch(g, "and the fourth", ctx -> position(ctx, "Light4") > 0f);
             g.screenshot("72_snow_light4");
             settle(g);
-            g.check("four stages in order, on both sides", ctx ->
-                    started(ctx, List.of("Light1", "Light2", "Light3", "Light4")));
-            g.check("each queued to its stage's hand-over frame", ctx -> handedOver(ctx, "Light2", 0.817f)
-                    && handedOver(ctx, "Light3", 0.667f) && handedOver(ctx, "Light4", 1.33f));
+            g.check(
+                    "four stages in order, on both sides",
+                    ctx -> started(ctx, List.of("Light1", "Light2", "Light3", "Light4")));
+            g.check(
+                    "each queued to its stage's hand-over frame",
+                    ctx -> handedOver(ctx, "Light2", 0.817f)
+                            && handedOver(ctx, "Light3", 0.667f)
+                            && handedOver(ctx, "Light4", 1.33f));
             // the combo's own invariant, on both sides: a stage comes in no earlier than the one before's cancel point
             g.check("each came in once the one before had reached its cancel point, on both sides", ctx -> {
                 boolean ok = true;
@@ -860,10 +941,14 @@ public class SnowSwordScenario implements UIScenario {
             tap(g, "R", HEAVY);
             watch(g, "and the fourth", ctx -> position(ctx, "Heavy4") > 0f);
             settle(g);
-            g.check("four stages in order, on both sides", ctx ->
-                    started(ctx, List.of("Heavy1", "Heavy2", "Heavy3", "Heavy4")));
-            g.check("each queued to its stage's hand-over frame", ctx -> handedOver(ctx, "Heavy2", 0.783f)
-                    && handedOver(ctx, "Heavy3", 0.833f) && handedOver(ctx, "Heavy4", 0.600f));
+            g.check(
+                    "four stages in order, on both sides",
+                    ctx -> started(ctx, List.of("Heavy1", "Heavy2", "Heavy3", "Heavy4")));
+            g.check(
+                    "each queued to its stage's hand-over frame",
+                    ctx -> handedOver(ctx, "Heavy2", 0.783f)
+                            && handedOver(ctx, "Heavy3", 0.833f)
+                            && handedOver(ctx, "Heavy4", 0.600f));
             g.check("and the body kept its facing through all four", SnowSwordScenario::facingHeld);
         });
     }
@@ -886,7 +971,9 @@ public class SnowSwordScenario implements UIScenario {
             watch(g, "the slash", ctx -> position(ctx, "FrostNight") > 0f);
             g.screenshot("73_snow_frost_night");
             settle(g, 15_000);
-            g.check("the charge, then the slash — no heavy stage", ctx -> started(ctx, List.of("Charge", "FrostNight")));
+            g.check(
+                    "the charge, then the slash — no heavy stage",
+                    ctx -> started(ctx, List.of("Charge", "FrostNight")));
             g.check("which cut it in its wind-up", ctx -> cutBefore(ctx, "FrostNight", SnowSwordMoves.CHARGING_LENGTH));
             g.check("and the body kept its facing", SnowSwordScenario::facingHeld);
         });
@@ -910,7 +997,8 @@ public class SnowSwordScenario implements UIScenario {
             startRecording(g);
             hold(g, "hold", SKILL);
             watch(g, "the special plays", ctx -> position(ctx, "Special") > 0.5f);
-            g.timeoutMs(5_000).waitUntilServer("hot blood on the server", sc -> serverHas(sc, SnowSwordMoves.HOT_BLOOD));
+            g.timeoutMs(5_000)
+                    .waitUntilServer("hot blood on the server", sc -> serverHas(sc, SnowSwordMoves.HOT_BLOOD));
             g.timeoutMs(5_000).waitUntil("and on its client", ctx -> hasTag(ctx, SnowSwordMoves.HOT_BLOOD));
             g.screenshot("74_snow_special");
             settle(g, 15_000);
@@ -958,8 +1046,7 @@ public class SnowSwordScenario implements UIScenario {
             startRecording(g);
             if (forwardFirst) {
                 g.step("hold W", ctx -> HeldKeys.forward(ctx.mc().player));
-                g.settleMs(AIM_KEY_AHEAD_MS).step("and go on", ctx -> {
-                });
+                g.settleMs(AIM_KEY_AHEAD_MS).step("and go on", ctx -> {});
             }
             tap(g, "tap", key);
             watch(g, move + " plays", ctx -> position(ctx, move) > 0.3f);
@@ -997,10 +1084,10 @@ public class SnowSwordScenario implements UIScenario {
     private static float[] facings(TestContext ctx) {
         var player = ctx.mc().player;
         var server = ctx.mc().getSingleplayerServer();
-        Entity serverPlayer = server == null || player == null ? null
-                : server.getPlayerList().getPlayer(player.getUUID());
+        Entity serverPlayer =
+                server == null || player == null ? null : server.getPlayerList().getPlayer(player.getUUID());
         MovementComponent serverMover = serverPlayer == null ? null : ESEntityRuntime.drivingMover(serverPlayer);
-        return new float[]{bodyYaw(), serverMover == null ? Float.NaN : serverMover.yaw()};
+        return new float[] {bodyYaw(), serverMover == null ? Float.NaN : serverMover.yaw()};
     }
 
     // ---- the blade ----
@@ -1018,8 +1105,12 @@ public class SnowSwordScenario implements UIScenario {
                     throw new IllegalStateException("no pig");
                 }
                 pig.goalSelector.removeAllGoals(goal -> true);
-                pig.moveTo(player.getX() - Math.sin(radians) * PIG_AHEAD, player.getY(),
-                        player.getZ() + Math.cos(radians) * PIG_AHEAD, yaw + 180f, 0f);
+                pig.moveTo(
+                        player.getX() - Math.sin(radians) * PIG_AHEAD,
+                        player.getY(),
+                        player.getZ() + Math.cos(radians) * PIG_AHEAD,
+                        yaw + 180f,
+                        0f);
                 sc.level().addFreshEntity(pig);
                 sc.put(PIG, pig.getId());
                 sc.put(PIG_HEALTH, pig.getHealth());
@@ -1066,10 +1157,13 @@ public class SnowSwordScenario implements UIScenario {
                 var physics = com.lowdragmc.minebox3d.mc.LevelPhysics.of(sc.level());
                 var crate = physics.createBody(new com.lowdragmc.minebox3d.physics.BodyDef()
                         .type(com.lowdragmc.minebox3d.physics.BodyType.DYNAMIC)
-                        .position(player.getX() - Math.sin(radians) * PIG_AHEAD, player.getY() + 0.5,
+                        .position(
+                                player.getX() - Math.sin(radians) * PIG_AHEAD,
+                                player.getY() + 0.5,
                                 player.getZ() + Math.cos(radians) * PIG_AHEAD)
                         .name("es_test:crate"));
-                crate.createShape(new com.lowdragmc.minebox3d.physics.ShapeDef().density(200),
+                crate.createShape(
+                        new com.lowdragmc.minebox3d.physics.ShapeDef().density(200),
                         com.lowdragmc.minebox3d.physics.Geometry.Box.of(0.5f, 0.5f, 0.5f));
                 com.lowdragmc.minebox3d.mc.LevelBodies.setSynced(crate, true);
                 // only the Shove moves it: a body walking into it would push it off as well
@@ -1090,7 +1184,8 @@ public class SnowSwordScenario implements UIScenario {
                     return false;
                 }
                 org.joml.Vector3d from = ctx.get(CRATE_FROM);
-                org.joml.Vector3d now = server.submit(() -> crate.position(new org.joml.Vector3d())).join();
+                org.joml.Vector3d now = server.submit(() -> crate.position(new org.joml.Vector3d()))
+                        .join();
                 double away = Math.hypot(now.x - player.getX(), now.z - player.getZ())
                         - Math.hypot(from.x - player.getX(), from.z - player.getZ());
                 ctx.log("the crate went " + String.format("%.2f", away) + " further off");
@@ -1122,25 +1217,67 @@ public class SnowSwordScenario implements UIScenario {
      */
     private static void aiming(ScenarioBuilder s) {
         // a light swing steps half a block: a pig off to the side, three blocks out, is near where it lands
-        aimed(s, "a light swing turns to a pig off to the side and closes on it", LIGHT, "Light1", 0.5f,
-                new double[][]{{2.4, 1.6}}, 0, null, 2.2);
+        aimed(
+                s,
+                "a light swing turns to a pig off to the side and closes on it",
+                LIGHT,
+                "Light1",
+                0.5f,
+                new double[][] {{2.4, 1.6}},
+                0,
+                null,
+                2.2);
         // ⚠️ one nearer than the stop: faced, not turned from — the stopped-short point is behind the body — and struck
         // where the body stands, not backed away from (SnowSwordMoves.AIM_FACE)
-        aimed(s, "a pig already in reach is turned to, not backed away from", LIGHT, "Light1", 0.5f,
-                new double[][]{{0.9, 0.6}}, 0, null, 1.25);
+        aimed(
+                s,
+                "a pig already in reach is turned to, not backed away from",
+                LIGHT,
+                "Light1",
+                0.5f,
+                new double[][] {{0.9, 0.6}},
+                0,
+                null,
+                1.25);
         // the side button's war art flies six blocks: a pig near there is the one; one at the body's feet is not
-        aimed(s, "the side button's dash lands at a pig near where it would fly, not at one at its feet", SKILL,
-                "Skill1", 0.85f, new double[][]{{5.0, 1.8}, {1.6, 0.0}}, 0, null, 2.2);
+        aimed(
+                s,
+                "the side button's dash lands at a pig near where it would fly, not at one at its feet",
+                SKILL,
+                "Skill1",
+                0.85f,
+                new double[][] {{5.0, 1.8}, {1.6, 0.0}},
+                0,
+                null,
+                2.2);
         // the key decides which way it looks: the same two pigs, one ahead and one to the right, at the dash's reach
-        aimed(s, "with D held, the dash looks right and lands at the pig there", SKILL, "Skill1", 0.85f,
-                new double[][]{{6.0, 0.0}, {0.0, 6.0}}, 1, HeldKeys::right, 2.2);
-        aimed(s, "and with nothing held, at the one ahead", SKILL, "Skill1", 0.85f,
-                new double[][]{{6.0, 0.0}, {0.0, 6.0}}, 0, null, 2.2);
+        aimed(
+                s,
+                "with D held, the dash looks right and lands at the pig there",
+                SKILL,
+                "Skill1",
+                0.85f,
+                new double[][] {{6.0, 0.0}, {0.0, 6.0}},
+                1,
+                HeldKeys::right,
+                2.2);
+        aimed(
+                s,
+                "and with nothing held, at the one ahead",
+                SKILL,
+                "Skill1",
+                0.85f,
+                new double[][] {{6.0, 0.0}, {0.0, 6.0}},
+                0,
+                null,
+                2.2);
         // and with nothing there, the key is still the way it goes
         s.group("with A held and nothing near, the dash goes left", g -> {
             startRecording(g);
             g.step("note where it stands, and hold A", ctx -> {
-                ctx.put(AIM_FROM, new double[]{ctx.mc().player.getX(), ctx.mc().player.getZ(), bodyYaw()});
+                ctx.put(
+                        AIM_FROM,
+                        new double[] {ctx.mc().player.getX(), ctx.mc().player.getZ(), bodyYaw()});
                 HeldKeys.left(ctx.mc().player);
             });
             // ⚠️ the key a moment ahead of the press, as a player's comes: the press reads the key the body is already
@@ -1148,12 +1285,25 @@ public class SnowSwordScenario implements UIScenario {
             g.settleMs(AIM_KEY_AHEAD_MS).step("tap the side button", ctx -> ClientKeys.hold(SKILL, 1f));
             g.settleMs(100).step("let go of everything", ctx -> release(ctx));
             watch(g, "the dash is through", ctx -> position(ctx, "Skill1") > 0.85f);
-            g.check("it went left, the way the key asked, and faces that way", ctx -> wentLeft(ctx.get(AIM_FROM),
-                    ctx.mc().player.getX(), ctx.mc().player.getZ(), bodyYaw(), ctx, "client"));
+            g.check(
+                    "it went left, the way the key asked, and faces that way",
+                    ctx -> wentLeft(
+                            ctx.get(AIM_FROM),
+                            ctx.mc().player.getX(),
+                            ctx.mc().player.getZ(),
+                            bodyYaw(),
+                            ctx,
+                            "client"));
             g.checkServer("and on the server", sc -> {
                 MovementComponent mover = ESEntityRuntime.drivingMover(sc.player());
-                return mover != null && wentLeft(sc.get(AIM_FROM), sc.player().getX(), sc.player().getZ(),
-                        mover.yaw(), null, "server");
+                return mover != null
+                        && wentLeft(
+                                sc.get(AIM_FROM),
+                                sc.player().getX(),
+                                sc.player().getZ(),
+                                mover.yaw(),
+                                null,
+                                "server");
             });
             settle(g, 15_000);
             g.step("a step forward", ctx -> HeldKeys.forward(ctx.mc().player));
@@ -1167,9 +1317,16 @@ public class SnowSwordScenario implements UIScenario {
      * once the move's blade is done: it faces pig {@code expected}, and stands short of it — no further than
      * {@code farthest}.
      */
-    private static void aimed(ScenarioBuilder s, String title, KeySpec press, String move, float doneBy,
-                              double[][] pigs, int expected, @Nullable java.util.function.Consumer<LocalPlayer> key,
-                              double farthest) {
+    private static void aimed(
+            ScenarioBuilder s,
+            String title,
+            KeySpec press,
+            String move,
+            float doneBy,
+            double[][] pigs,
+            int expected,
+            @Nullable java.util.function.Consumer<LocalPlayer> key,
+            double farthest) {
         s.group(title, g -> {
             startRecording(g);
             g.server("put the pigs down", sc -> {
@@ -1214,15 +1371,32 @@ public class SnowSwordScenario implements UIScenario {
             g.check("facing the pig, and stopped short of it, on this client", ctx -> {
                 int id = ctx.<List<Integer>>get(AIM_PIGS).get(expected);
                 Entity pig = ctx.mc().level.getEntity(id);
-                return pig != null && aimedAt(ctx, ctx.mc().player.getX(), ctx.mc().player.getZ(), bodyYaw(),
-                        pig.getX(), pig.getZ(), farthest, "client");
+                return pig != null
+                        && aimedAt(
+                                ctx,
+                                ctx.mc().player.getX(),
+                                ctx.mc().player.getZ(),
+                                bodyYaw(),
+                                pig.getX(),
+                                pig.getZ(),
+                                farthest,
+                                "client");
             });
             g.checkServer("and on the server", sc -> {
                 int id = sc.<List<Integer>>get(AIM_PIGS).get(expected);
                 Entity pig = sc.level().getEntity(id);
                 MovementComponent mover = ESEntityRuntime.drivingMover(sc.player());
-                return pig != null && mover != null && aimedAt(null, sc.player().getX(), sc.player().getZ(),
-                        mover.yaw(), pig.getX(), pig.getZ(), farthest, "server");
+                return pig != null
+                        && mover != null
+                        && aimedAt(
+                                null,
+                                sc.player().getX(),
+                                sc.player().getZ(),
+                                mover.yaw(),
+                                pig.getX(),
+                                pig.getZ(),
+                                farthest,
+                                "server");
             });
             settle(g, 15_000);
             g.server("take the pigs away", SnowSwordScenario::pigsAway);
@@ -1237,8 +1411,8 @@ public class SnowSwordScenario implements UIScenario {
      * Whether a body that stood at {@code from} ({@code x, z, yaw}) and is now at {@code (x, z)} facing {@code yaw} went
      * more than three blocks to its left, more left than ahead or back, and faces left within 20°.
      */
-    private static boolean wentLeft(double[] from, double x, double z, float yaw, @Nullable TestContext ctx,
-                                    String side) {
+    private static boolean wentLeft(
+            double[] from, double x, double z, float yaw, @Nullable TestContext ctx, String side) {
         double radians = Math.toRadians(from[2]);
         double dx = x - from[0];
         double dz = z - from[1];
@@ -1271,8 +1445,15 @@ public class SnowSwordScenario implements UIScenario {
     }
 
     /** Whether a body at {@code (x, z)} facing {@code yaw} faces the pig within 20° and stands 0.8–{@code farthest} from it. */
-    private static boolean aimedAt(@Nullable TestContext ctx, double x, double z, float yaw, double pigX, double pigZ,
-                                   double farthest, String side) {
+    private static boolean aimedAt(
+            @Nullable TestContext ctx,
+            double x,
+            double z,
+            float yaw,
+            double pigX,
+            double pigZ,
+            double farthest,
+            String side) {
         double dx = pigX - x;
         double dz = pigZ - z;
         double distance = Math.hypot(dx, dz);
@@ -1314,8 +1495,16 @@ public class SnowSwordScenario implements UIScenario {
         blowLands(s, "a heavy one's too", HEAVY, "Heavy1", man, 2.5, -0.5, false);
         // ⭐ first person: the body is not drawn, so not posed — nothing is reported, and the server's own sweep lands
         // the blow as it did before reports (doc 32 §10.5)
-        blowLands(s, "in first person the war art's blow lands by the server's own sweep, nothing reported", SKILL,
-                "Skill1", man, 3.0, 0.0, false, true);
+        blowLands(
+                s,
+                "in first person the war art's blow lands by the server's own sweep, nothing reported",
+                SKILL,
+                "Skill1",
+                man,
+                3.0,
+                0.0,
+                false,
+                true);
         // ⭐ two war arts chained at one man: s1's blow, then both of s2's — s2 dashes on 2.6 blocks after its first,
         // and a warp window for each blow keeps him in reach of the second (SnowSwordMoves.Contact)
         s.group("the first two war arts chained at someone: all three blows land", g -> {
@@ -1327,10 +1516,13 @@ public class SnowSwordScenario implements UIScenario {
             tap(g, "tap again", SKILL);
             watch(g, "the second's blows are done", ctx -> position(ctx, "Skill2") > 0.95f, 15_000);
             g.settleMs(500).checkServer("three blows' worth off him", sc -> {
-                var target = sc.level().getEntity(sc.<List<Integer>>get(AIM_PIGS).getFirst());
+                var target =
+                        sc.level().getEntity(sc.<List<Integer>>get(AIM_PIGS).getFirst());
                 float lost = target instanceof net.minecraft.world.entity.LivingEntity living
-                        ? 200f - living.getHealth() : -1f;
-                com.lowdragmc.entitystudio.EntityStudio.LOGGER.info("[es_snow_sword] Skill1 then Skill2: lost {}", lost);
+                        ? 200f - living.getHealth()
+                        : -1f;
+                com.lowdragmc.entitystudio.EntityStudio.LOGGER.info(
+                        "[es_snow_sword] Skill1 then Skill2: lost {}", lost);
                 return Math.abs(lost - 3 * SnowSwordMoves.SKILL_DAMAGE) < 0.01f;
             });
             settle(g, 15_000);
@@ -1342,9 +1534,11 @@ public class SnowSwordScenario implements UIScenario {
     }
 
     /** A still, two-hundred-health {@code kind} at {@code (ahead, right)} of the body, on both sides. */
-    private static void putDown(ScenarioBuilder g,
-                                net.minecraft.world.entity.EntityType<? extends net.minecraft.world.entity.Mob> kind,
-                                double ahead, double right) {
+    private static void putDown(
+            ScenarioBuilder g,
+            net.minecraft.world.entity.EntityType<? extends net.minecraft.world.entity.Mob> kind,
+            double ahead,
+            double right) {
         g.server("put him down", sc -> {
             pigsAway(sc);
             net.minecraft.server.level.ServerPlayer player = sc.player();
@@ -1360,8 +1554,12 @@ public class SnowSwordScenario implements UIScenario {
                 health.setBaseValue(200);
             }
             target.setHealth(200f);
-            target.moveTo(player.getX() - Math.sin(radians) * ahead - Math.cos(radians) * right, player.getY(),
-                    player.getZ() + Math.cos(radians) * ahead - Math.sin(radians) * right, 0f, 0f);
+            target.moveTo(
+                    player.getX() - Math.sin(radians) * ahead - Math.cos(radians) * right,
+                    player.getY(),
+                    player.getZ() + Math.cos(radians) * ahead - Math.sin(radians) * right,
+                    0f,
+                    0f);
             sc.level().addFreshEntity(target);
             sc.put(AIM_PIGS, List.of(target.getId()));
         });
@@ -1371,9 +1569,15 @@ public class SnowSwordScenario implements UIScenario {
         });
     }
 
-    private static void blowLands(ScenarioBuilder s, String title, KeySpec press, String move,
-                                  net.minecraft.world.entity.EntityType<? extends net.minecraft.world.entity.Mob> kind,
-                                  double ahead, double right, boolean hold) {
+    private static void blowLands(
+            ScenarioBuilder s,
+            String title,
+            KeySpec press,
+            String move,
+            net.minecraft.world.entity.EntityType<? extends net.minecraft.world.entity.Mob> kind,
+            double ahead,
+            double right,
+            boolean hold) {
         blowLands(s, title, press, move, kind, ahead, right, hold, false);
     }
 
@@ -1382,10 +1586,19 @@ public class SnowSwordScenario implements UIScenario {
      *                    reports nothing (its blade is where the last drawn frame left it), and the blow lands by the
      *                    server's own sweep, as every blow did before reports (doc 32 §10.5)
      */
-    private static void blowLands(ScenarioBuilder s, String title, KeySpec press, String move,
-                                  net.minecraft.world.entity.EntityType<? extends net.minecraft.world.entity.Mob> kind,
-                                  double ahead, double right, boolean hold, boolean firstPerson) {
-        SnowSwordMoves.Move played = SnowSwordMoves.MOVES.stream().filter(m -> m.name().equals(move)).findFirst()
+    private static void blowLands(
+            ScenarioBuilder s,
+            String title,
+            KeySpec press,
+            String move,
+            net.minecraft.world.entity.EntityType<? extends net.minecraft.world.entity.Mob> kind,
+            double ahead,
+            double right,
+            boolean hold,
+            boolean firstPerson) {
+        SnowSwordMoves.Move played = SnowSwordMoves.MOVES.stream()
+                .filter(m -> m.name().equals(move))
+                .findFirst()
                 .orElseThrow();
         float doneBy = played.lastBlowEnd() + 0.15f;
         s.group(title, g -> {
@@ -1419,8 +1632,8 @@ public class SnowSwordScenario implements UIScenario {
                 int[] tick = {0};
                 java.util.function.Consumer<net.neoforged.neoforge.event.tick.ServerTickEvent.Post> watcher = e -> {
                     tick[0]++;
-                    String row = probeRow(player, EsUiTest.blueprintOf(player), level.getEntity(id), move,
-                            "t" + tick[0]);
+                    String row =
+                            probeRow(player, EsUiTest.blueprintOf(player), level.getEntity(id), move, "t" + tick[0]);
                     if (row != null) {
                         rows.add(row);
                     }
@@ -1432,7 +1645,9 @@ public class SnowSwordScenario implements UIScenario {
                 // ⭐ and every hit this client's blade reported on him that the server bore out (doc 32 §10)
                 List<Boolean> reported = new CopyOnWriteArrayList<>();
                 java.util.function.Consumer<com.lowdragmc.entitystudio.runtime.combat.AttackReportEvent> heard = e -> {
-                    if (e.hit().attacker() == player && e.hit().target() != null && e.hit().target().getId() == id) {
+                    if (e.hit().attacker() == player
+                            && e.hit().target() != null
+                            && e.hit().target().getId() == id) {
                         reported.add(e.hit().firstHitOnTarget());
                     }
                 };
@@ -1466,13 +1681,20 @@ public class SnowSwordScenario implements UIScenario {
                 });
                 g.check("before the blade's window opens — so it is swung unposed", ctx -> {
                     float at = ctx.<Float>get(STOPPED_DRAWING_AT);
-                    ctx.log("no longer drawn at " + at + "; the first blow from " + played.blows().getFirst().from());
+                    ctx.log("no longer drawn at " + at + "; the first blow from "
+                            + played.blows().getFirst().from());
                     return at >= 0f && at < played.blows().getFirst().from();
                 });
             }
             watch(g, move + "'s blows are done", ctx -> {
-                Entity pig = ctx.mc().level.getEntity(ctx.<List<Integer>>get(AIM_PIGS).getFirst());
-                String row = probeRow(ctx.mc().player, blueprint(ctx), pig, move,
+                Entity pig = ctx.mc()
+                        .level
+                        .getEntity(ctx.<List<Integer>>get(AIM_PIGS).getFirst());
+                String row = probeRow(
+                        ctx.mc().player,
+                        blueprint(ctx),
+                        pig,
+                        move,
                         String.format("f%.3f", System.nanoTime() / 1e9 % 1000));
                 if (row != null) {
                     ctx.<List<String>>get(PROBE + ".client").add(row);
@@ -1482,11 +1704,18 @@ public class SnowSwordScenario implements UIScenario {
             g.settleMs(500).checkServer("the target took the blow", sc -> {
                 List<String> rows = sc.get(PROBE + ".rows");
                 stopProbe(sc);
-                var target = sc.level().getEntity(sc.<List<Integer>>get(AIM_PIGS).getFirst());
+                var target =
+                        sc.level().getEntity(sc.<List<Integer>>get(AIM_PIGS).getFirst());
                 float lost = target instanceof net.minecraft.world.entity.LivingEntity living
-                        ? 200f - living.getHealth() : -1f;
-                com.lowdragmc.entitystudio.EntityStudio.LOGGER.info("[es_snow_sword] {} on {} at ({}, {}): lost {}",
-                        move, kind.toShortString(), ahead, right, lost);
+                        ? 200f - living.getHealth()
+                        : -1f;
+                com.lowdragmc.entitystudio.EntityStudio.LOGGER.info(
+                        "[es_snow_sword] {} on {} at ({}, {}): lost {}",
+                        move,
+                        kind.toShortString(),
+                        ahead,
+                        right,
+                        lost);
                 // what the server's swing was, tick by tick, for a blow that missed: where the blade and the body were
                 if (lost <= 0f) {
                     for (String row : rows) {
@@ -1498,29 +1727,44 @@ public class SnowSwordScenario implements UIScenario {
             // ⭐⭐ What this client saw land went up and was borne out (doc 32 §10) — the report of the blow is heard
             // whether or not the server's own sweep struck him first; and the two together are still one blow each,
             // never a blow and its report
-            g.checkServer(firstPerson ? "in first person this client reported nothing, and the server's own sweep landed it once"
-                    : "this client reported the blow, the server bore it out, and it landed once", sc -> {
-                List<Boolean> heard = sc.get(REPORTS + ".heard");
-                stopReports(sc);
-                var target = sc.level().getEntity(sc.<List<Integer>>get(AIM_PIGS).getFirst());
-                float lost = target instanceof net.minecraft.world.entity.LivingEntity living
-                        ? 200f - living.getHealth() : -1f;
-                float most = played.blows().size() * played.damage();
-                com.lowdragmc.entitystudio.EntityStudio.LOGGER.info(
-                        "[es_snow_sword] {}{}: {} report(s) borne out (first on him: {}), lost {} of at most {}", move,
-                        firstPerson ? " in first person" : "", heard.size(), heard, lost, most);
-                return (firstPerson ? heard.isEmpty() : !heard.isEmpty()) && lost <= most + 0.01f;
-            });
+            g.checkServer(
+                    firstPerson
+                            ? "in first person this client reported nothing, and the server's own sweep landed it once"
+                            : "this client reported the blow, the server bore it out, and it landed once",
+                    sc -> {
+                        List<Boolean> heard = sc.get(REPORTS + ".heard");
+                        stopReports(sc);
+                        var target = sc.level()
+                                .getEntity(sc.<List<Integer>>get(AIM_PIGS).getFirst());
+                        float lost = target instanceof net.minecraft.world.entity.LivingEntity living
+                                ? 200f - living.getHealth()
+                                : -1f;
+                        float most = played.blows().size() * played.damage();
+                        com.lowdragmc.entitystudio.EntityStudio.LOGGER.info(
+                                "[es_snow_sword] {}{}: {} report(s) borne out (first on him: {}), lost {} of at most {}",
+                                move,
+                                firstPerson ? " in first person" : "",
+                                heard.size(),
+                                heard,
+                                lost,
+                                most);
+                        return (firstPerson ? heard.isEmpty() : !heard.isEmpty()) && lost <= most + 0.01f;
+                    });
             if (firstPerson) {
                 g.step("back behind the shoulder", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
             }
             // ⭐ what it struck wears a bar with its health over its head, here too (user's ask, 2026-10-03: "给被攻击的对象
             // 挂上生命值的 worldui和ares witehred一样")
             g.timeoutMs(5_000).waitUntil("a health bar hangs over the struck one's head, here too", ctx -> {
-                Entity target = ctx.mc().level.getEntity(ctx.<List<Integer>>get(AIM_PIGS).getFirst());
-                var bar = target == null ? null : ESEntityRuntime.instance(target,
-                        com.lowdragmc.entitystudio.gui.editor.example.TargetHealthBars.MOUNT);
-                var ui = bar == null ? null
+                Entity target = ctx.mc()
+                        .level
+                        .getEntity(ctx.<List<Integer>>get(AIM_PIGS).getFirst());
+                var bar = target == null
+                        ? null
+                        : ESEntityRuntime.instance(
+                                target, com.lowdragmc.entitystudio.gui.editor.example.TargetHealthBars.MOUNT);
+                var ui = bar == null
+                        ? null
                         : bar.root().getComponent(com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent.class);
                 if (ui == null) {
                     return false;
@@ -1528,8 +1772,11 @@ public class SnowSwordScenario implements UIScenario {
                 float over = bar.root().transform().localPosition().y();
                 float head = target.getType().getDimensions().height();
                 ctx.log("the bar " + over + " up, the one struck " + head + " tall");
-                return ui.isActive() && Math.abs(over - head
-                        - com.lowdragmc.entitystudio.gui.editor.example.TargetHealthBars.CLEARANCE) < 1e-3f;
+                return ui.isActive()
+                        && Math.abs(over
+                                        - head
+                                        - com.lowdragmc.entitystudio.gui.editor.example.TargetHealthBars.CLEARANCE)
+                                < 1e-3f;
             });
             g.check("(this client's frames while a window was open)", ctx -> {
                 for (String row : ctx.<List<String>>get(PROBE + ".client")) {
@@ -1571,8 +1818,12 @@ public class SnowSwordScenario implements UIScenario {
      * attack windows the body has open, and the pig's health. Null while the move is not playing.
      */
     @Nullable
-    private static String probeRow(Entity body, @Nullable AnimationBlueprintComponent blueprint, @Nullable Entity pig,
-                                   String move, String when) {
+    private static String probeRow(
+            Entity body,
+            @Nullable AnimationBlueprintComponent blueprint,
+            @Nullable Entity pig,
+            String move,
+            String when) {
         if (blueprint == null) {
             return null;
         }
@@ -1586,7 +1837,8 @@ public class SnowSwordScenario implements UIScenario {
             return null;
         }
         var blade = blueprint.owner().root().findByName(SnowSwordExample.WEAPON_COLLIDER);
-        var collider = blade == null ? null
+        var collider = blade == null
+                ? null
                 : blade.getComponent(com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.class);
         String bladeText = "no blade";
         double gap = Double.NaN;
@@ -1630,9 +1882,19 @@ public class SnowSwordScenario implements UIScenario {
                 }
             }
         }
-        return String.format("%s pos %.3f mover %.3f body (%.2f %.2f %.2f) %s gap %.2f open %d pig (%.2f %.2f) hp %.0f",
-                when, playing.position(), carried, body.getX(), body.getY(), body.getZ(), bladeText, gap, open,
-                pig == null ? Double.NaN : pig.getX(), pig == null ? Double.NaN : pig.getZ(),
+        return String.format(
+                "%s pos %.3f mover %.3f body (%.2f %.2f %.2f) %s gap %.2f open %d pig (%.2f %.2f) hp %.0f",
+                when,
+                playing.position(),
+                carried,
+                body.getX(),
+                body.getY(),
+                body.getZ(),
+                bladeText,
+                gap,
+                open,
+                pig == null ? Double.NaN : pig.getX(),
+                pig == null ? Double.NaN : pig.getZ(),
                 pig instanceof net.minecraft.world.entity.LivingEntity living ? living.getHealth() : Float.NaN);
     }
 
@@ -1648,15 +1910,17 @@ public class SnowSwordScenario implements UIScenario {
             startRecording(g);
             mash(g, "mash left for four seconds", LIGHT, 4_000);
             settle(g, 15_000);
-            g.check("the four, in order, on both sides", ctx ->
-                    started(ctx, List.of("Light1", "Light2", "Light3", "Light4")));
+            g.check(
+                    "the four, in order, on both sides",
+                    ctx -> started(ctx, List.of("Light1", "Light2", "Light3", "Light4")));
         });
         s.group("mashing the side button: all three war arts, once each", g -> {
             startRecording(g);
             mash(g, "mash the side button for three seconds", SKILL, 3_000);
             settle(g, 15_000);
-            g.check("the three, in order, on both sides", ctx ->
-                    started(ctx, List.of("Skill1", "Skill2", "Skill3"))
+            g.check(
+                    "the three, in order, on both sides",
+                    ctx -> started(ctx, List.of("Skill1", "Skill2", "Skill3"))
                             || started(ctx, List.of("Skill1", "Skill2", "Skill3S")));
         });
         // ⚠️ on the war art, whose window opens at 0.45: a tap fires as its key comes up, a few frames after the press,
@@ -1668,7 +1932,8 @@ public class SnowSwordScenario implements UIScenario {
             tap(g, "tap too early", SKILL);
             g.check("(it was let go well before its blade lands)", ctx -> {
                 float at = position(ctx, "Skill1");
-                ctx.log("let go at " + at + ", its window opening at " + row("Skill1").chainOpens());
+                ctx.log("let go at " + at + ", its window opening at "
+                        + row("Skill1").chainOpens());
                 return at >= 0f && at < row("Skill1").chainOpens();
             });
             settle(g, 15_000);
@@ -1684,11 +1949,15 @@ public class SnowSwordScenario implements UIScenario {
             tapIntoWindow(g, "tap as the third's last blade lands", LIGHT, "Light3");
             watch(g, "the fourth swings", ctx -> position(ctx, "Light4") > 1.0f);
             tap(g, "tap during it", LIGHT);
-            watch(g, "it is past its committed part", ctx ->
-                    position(ctx, "Light4") > row("Light4").committedUntil() + 0.3f);
+            watch(
+                    g,
+                    "it is past its committed part",
+                    ctx -> position(ctx, "Light4") > row("Light4").committedUntil() + 0.3f);
             tap(g, "tap in its recovery", LIGHT);
-            g.settleMs(400).check("no new chain started, on both sides", ctx ->
-                    started(ctx, List.of("Light1", "Light2", "Light3", "Light4")));
+            g.settleMs(400)
+                    .check(
+                            "no new chain started, on both sides",
+                            ctx -> started(ctx, List.of("Light1", "Light2", "Light3", "Light4")));
             g.step("walk out of it", ctx -> HeldKeys.forward(ctx.mc().player));
             watch(g, "it is walked out of", ctx -> position(ctx, "Light4") < 0f);
             // cut, not played out: walking ended it
@@ -1698,8 +1967,9 @@ public class SnowSwordScenario implements UIScenario {
             tap(g, "tap", LIGHT);
             watch(g, "a new chain starts", ctx -> position(ctx, "Light1") > 0.1f);
             settle(g, 15_000);
-            g.check("the four, and a new first, on both sides", ctx ->
-                    started(ctx, List.of("Light1", "Light2", "Light3", "Light4", "Light1")));
+            g.check(
+                    "the four, and a new first, on both sides",
+                    ctx -> started(ctx, List.of("Light1", "Light2", "Light3", "Light4", "Light1")));
         });
     }
 
@@ -1711,10 +1981,16 @@ public class SnowSwordScenario implements UIScenario {
     private static void block(ScenarioBuilder s) {
         // ⭐⭐ The way the player did it (user report, 2026-10-03: "按住走路，右键格挡然后松开右键，根本就没感受到无缝连接走路，
         // 还是会等一段后摇…走路动画都走出来了，人物还没动"): walking all along, the block raised and let go under it
-        walkingBlock(s, "walking, raise the block, let it go in its loop: the body walks on at once, on both sides",
-                -1, false);
-        walkingBlock(s, "walking, tap the block — let go in its opening: the body walks on at once, on both sides",
-                150, false);
+        walkingBlock(
+                s,
+                "walking, raise the block, let it go in its loop: the body walks on at once, on both sides",
+                -1,
+                false);
+        walkingBlock(
+                s,
+                "walking, tap the block — let go in its opening: the body walks on at once, on both sides",
+                150,
+                false);
         walkingBlock(s, "running, raise the block and let it go: the body runs on at once, on both sides", -1, true);
         // the guard keeps the key's intent with OverrideVelocity on the ground — and in the air takes Unreal's
         // OverrideAll, the one a fall keeps its gravity under: raised mid-jump, it must still come down
@@ -1747,8 +2023,11 @@ public class SnowSwordScenario implements UIScenario {
             g.step("let go, and walk", ctx -> {
                 ClientKeys.hold(BLOCK, 0f);
                 HeldKeys.forward(ctx.mc().player);
-                ctx.put(BLOCK_LET_GO, new double[]{System.nanoTime() / 1e9, ctx.mc().player.getX(),
-                        ctx.mc().player.getZ()});
+                ctx.put(BLOCK_LET_GO, new double[] {
+                    System.nanoTime() / 1e9,
+                    ctx.mc().player.getX(),
+                    ctx.mc().player.getZ()
+                });
                 ctx.put(BLOCK_LET_GO + ".path", new ArrayList<double[]>());
             });
             watch(g, "the block's montage is gone", ctx -> {
@@ -1771,14 +2050,15 @@ public class SnowSwordScenario implements UIScenario {
                 for (Recorder side : sides(ctx)) {
                     ctx.log(side.side + ": " + side.log);
                     ok &= side.log.stream().anyMatch(line -> line.startsWith(SnowSwordExample.BLOCK + " cut at"))
-                            && side.log.stream().noneMatch(line ->
-                            line.startsWith(SnowSwordExample.BLOCK + " blends out"));
+                            && side.log.stream()
+                                    .noneMatch(line -> line.startsWith(SnowSwordExample.BLOCK + " blends out"));
                 }
                 return ok;
             });
             g.check("and the body walked away", ctx -> {
                 double[] at = ctx.get(BLOCK_LET_GO);
-                double gone = Math.hypot(ctx.mc().player.getX() - at[1], ctx.mc().player.getZ() - at[2]);
+                double gone = Math.hypot(
+                        ctx.mc().player.getX() - at[1], ctx.mc().player.getZ() - at[2]);
                 ctx.log(String.format("%.2f blocks", gone));
                 return gone > 0.8;
             });
@@ -1831,8 +2111,10 @@ public class SnowSwordScenario implements UIScenario {
             watch(g, "the block comes up", ctx -> position(ctx, SnowSwordExample.BLOCK) > 0f);
             g.step("let go", ctx -> release(ctx));
             settle(g);
-            g.check("the swing, cut by the block — and no second stage", ctx -> started(ctx,
-                    List.of("Light1", SnowSwordExample.BLOCK)) && cutBefore(ctx, SnowSwordExample.BLOCK, 0.817f));
+            g.check(
+                    "the swing, cut by the block — and no second stage",
+                    ctx -> started(ctx, List.of("Light1", SnowSwordExample.BLOCK))
+                            && cutBefore(ctx, SnowSwordExample.BLOCK, 0.817f));
         });
         s.group("the block waits for a war art, and comes up after its committed part", g -> {
             startRecording(g);
@@ -1842,8 +2124,10 @@ public class SnowSwordScenario implements UIScenario {
             watch(g, "the block comes up", ctx -> position(ctx, SnowSwordExample.BLOCK) > 0f, 15_000);
             g.step("let go", ctx -> release(ctx));
             settle(g, 15_000);
-            g.check("the war art, then the block once it was over", ctx -> started(ctx,
-                    List.of("Skill1", SnowSwordExample.BLOCK)) && waitedFor(ctx, SnowSwordExample.BLOCK, 0.92f));
+            g.check(
+                    "the war art, then the block once it was over",
+                    ctx -> started(ctx, List.of("Skill1", SnowSwordExample.BLOCK))
+                            && waitedFor(ctx, SnowSwordExample.BLOCK, 0.92f));
         });
     }
 
@@ -1855,25 +2139,36 @@ public class SnowSwordScenario implements UIScenario {
             sc.level().getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, sc.server());
         });
 
-        s.group("a blow on the raised block is blocked: nothing lost, the block reels, the striker is pushed back", g -> {
-            startRecording(g);
-            heal(g);
-            raiseTheBlock(g);
-            strike(g, "a pig in front strikes it", BLOW);
-            g.check("none of it reached its health", ctx -> Math.abs(ctx.<Struck>get(STRUCK).health()) < 1e-3f);
-            g.check("and the pig was pushed away as a raised shield pushes", ctx -> {
-                double pushed = ctx.<Struck>get(STRUCK).pushed();
-                ctx.log("pushed away at " + pushed + " a tick");
-                return pushed > 0.3 && pushed < 0.8;
-            });
-            watch(g, "the block reels, on its client", ctx -> SnowSwordMoves.BLOCK_HIT.equals(section(ctx, SnowSwordExample.BLOCK)));
-            watch(g, "and on the server", ctx -> ctx.<Recorder>get(SERVER).entered.contains(
-                    SnowSwordExample.BLOCK + "/" + SnowSwordMoves.BLOCK_HIT));
-            watch(g, "and holds again after it", ctx -> SnowSwordMoves.BLOCK_LOOP.equals(section(ctx, SnowSwordExample.BLOCK)));
-            g.step("let go", ctx -> release(ctx));
-            settle(g);
-            g.check("the block, and nothing else", ctx -> started(ctx, List.of(SnowSwordExample.BLOCK)));
-        });
+        s.group(
+                "a blow on the raised block is blocked: nothing lost, the block reels, the striker is pushed back",
+                g -> {
+                    startRecording(g);
+                    heal(g);
+                    raiseTheBlock(g);
+                    strike(g, "a pig in front strikes it", BLOW);
+                    g.check(
+                            "none of it reached its health",
+                            ctx -> Math.abs(ctx.<Struck>get(STRUCK).health()) < 1e-3f);
+                    g.check("and the pig was pushed away as a raised shield pushes", ctx -> {
+                        double pushed = ctx.<Struck>get(STRUCK).pushed();
+                        ctx.log("pushed away at " + pushed + " a tick");
+                        return pushed > 0.3 && pushed < 0.8;
+                    });
+                    watch(
+                            g,
+                            "the block reels, on its client",
+                            ctx -> SnowSwordMoves.BLOCK_HIT.equals(section(ctx, SnowSwordExample.BLOCK)));
+                    watch(g, "and on the server", ctx -> ctx.<Recorder>get(SERVER)
+                            .entered
+                            .contains(SnowSwordExample.BLOCK + "/" + SnowSwordMoves.BLOCK_HIT));
+                    watch(
+                            g,
+                            "and holds again after it",
+                            ctx -> SnowSwordMoves.BLOCK_LOOP.equals(section(ctx, SnowSwordExample.BLOCK)));
+                    g.step("let go", ctx -> release(ctx));
+                    settle(g);
+                    g.check("the block, and nothing else", ctx -> started(ctx, List.of(SnowSwordExample.BLOCK)));
+                });
 
         s.group("a blow in the block's opening is parried — the first parry", g -> {
             startRecording(g);
@@ -1881,15 +2176,20 @@ public class SnowSwordScenario implements UIScenario {
             g.step("press right click", ctx -> ClientKeys.hold(BLOCK, 1f));
             strikeInTheOpening(g, "a pig in front strikes it in the opening", BLOW);
             g.check("nothing lost", ctx -> Math.abs(ctx.<Struck>get(STRUCK).health()) < 1e-3f);
-            g.check("and the pig thrown back twice as far as a block throws it", ctx -> ctx.<Struck>get(STRUCK).pushed() > 0.8);
+            g.check(
+                    "and the pig thrown back twice as far as a block throws it",
+                    ctx -> ctx.<Struck>get(STRUCK).pushed() > 0.8);
             watch(g, "the parry plays, on its client", ctx -> position(ctx, SnowSwordExample.PARRY) > 0f);
             // ⚠️ at once, before the screenshot stalls a frame: still held past the deflection, the block comes back
             g.step("let go", ctx -> release(ctx));
             g.screenshot("77_snow_parry");
             settle(g);
-            g.check("the block, then the parry", ctx -> started(ctx, List.of(SnowSwordExample.BLOCK, SnowSwordExample.PARRY)));
-            g.check("its first section, on both sides", ctx -> sections(ctx, SnowSwordExample.PARRY,
-                    SnowSwordMoves.PARRY_SECTIONS.get(0)));
+            g.check(
+                    "the block, then the parry",
+                    ctx -> started(ctx, List.of(SnowSwordExample.BLOCK, SnowSwordExample.PARRY)));
+            g.check(
+                    "its first section, on both sides",
+                    ctx -> sections(ctx, SnowSwordExample.PARRY, SnowSwordMoves.PARRY_SECTIONS.get(0)));
             g.check("and the body kept its facing", SnowSwordScenario::facingHeld);
         });
 
@@ -1905,19 +2205,24 @@ public class SnowSwordScenario implements UIScenario {
             tap(g, "R", HEAVY);
             watch(g, "the slash follows", ctx -> position(ctx, "FrostNight") > 0f);
             settle(g, 15_000);
-            g.check("the block, the parry, the slash", ctx -> started(ctx, List.of(SnowSwordExample.BLOCK,
-                    SnowSwordExample.PARRY, "FrostNight")));
-            g.check("the second section, on both sides", ctx -> sections(ctx, SnowSwordExample.PARRY,
-                    SnowSwordMoves.PARRY_SECTIONS.get(1)));
+            g.check(
+                    "the block, the parry, the slash",
+                    ctx -> started(ctx, List.of(SnowSwordExample.BLOCK, SnowSwordExample.PARRY, "FrostNight")));
+            g.check(
+                    "the second section, on both sides",
+                    ctx -> sections(ctx, SnowSwordExample.PARRY, SnowSwordMoves.PARRY_SECTIONS.get(1)));
             // ⚠️ In the second section's own time: it starts where the first ends, so any position in it is past the
             // first's deflection
-            g.check("the slash as the parry's deflection is over", ctx -> handedOver(ctx, "FrostNight",
-                    SnowSwordMoves.PARRY_ENDS.get(0) + SnowSwordMoves.PARRY_SLIDE));
+            g.check(
+                    "the slash as the parry's deflection is over",
+                    ctx -> handedOver(
+                            ctx, "FrostNight", SnowSwordMoves.PARRY_ENDS.get(0) + SnowSwordMoves.PARRY_SLIDE));
             g.check("and the body kept its facing", SnowSwordScenario::facingHeld);
         });
 
         // ⭐ The key still down through the parry raises the block again behind the slide, where R pressed in the
-        // deflection waits too: the slash, let in first, cancels the block waiting — which rising a moment later would have
+        // deflection waits too: the slash, let in first, cancels the block waiting — which rising a moment later would
+        // have
         // cut it. And R mashed on as it swings is dropped while R is still the slash: one slash (the slash's own way to
         // the heavy chain, which the body cannot take then — SnowSwordMoves.WAYS, doc 57 §11.16)
         s.group("held through a parry, R mashed in the deflection is one slash", g -> {
@@ -1932,8 +2237,9 @@ public class SnowSwordScenario implements UIScenario {
             tap(g, "R again, as it swings", HEAVY);
             g.step("let go of the block", ctx -> ClientKeys.hold(BLOCK, 0f));
             settle(g, 15_000);
-            g.check("the block, the parry, one slash", ctx -> started(ctx, List.of(SnowSwordExample.BLOCK,
-                    SnowSwordExample.PARRY, "FrostNight")));
+            g.check(
+                    "the block, the parry, one slash",
+                    ctx -> started(ctx, List.of(SnowSwordExample.BLOCK, SnowSwordExample.PARRY, "FrostNight")));
         });
 
         // ⭐ Held through a parry, the block comes back as the deflection ends — straight into its loop: no parry
@@ -1944,20 +2250,28 @@ public class SnowSwordScenario implements UIScenario {
             g.step("press right click, and keep it down", ctx -> ClientKeys.hold(BLOCK, 1f));
             strikeInTheOpening(g, "a pig in front strikes it in the opening", BLOW);
             watch(g, "the parry plays", ctx -> position(ctx, SnowSwordExample.PARRY) > 0f);
-            watch(g, "and the block is up again", ctx -> hasTag(ctx, SnowSwordMoves.BLOCKING)
-                    && position(ctx, SnowSwordExample.BLOCK) > 0f);
+            watch(
+                    g,
+                    "and the block is up again",
+                    ctx -> hasTag(ctx, SnowSwordMoves.BLOCKING) && position(ctx, SnowSwordExample.BLOCK) > 0f);
             g.timeoutMs(5_000).waitUntilServer("on the server too, in its loop and with no opening", sc -> {
                 MontageInstance block = serverInstance(sc, SnowSwordExample.BLOCK);
-                return block != null && SnowSwordMoves.BLOCK_LOOP.equals(block.currentSection())
-                        && serverHas(sc, SnowSwordMoves.BLOCKING) && !serverHas(sc, SnowSwordMoves.PARRY_WINDOW);
+                return block != null
+                        && SnowSwordMoves.BLOCK_LOOP.equals(block.currentSection())
+                        && serverHas(sc, SnowSwordMoves.BLOCKING)
+                        && !serverHas(sc, SnowSwordMoves.PARRY_WINDOW);
             });
             strike(g, "a pig in front strikes it again", BLOW);
-            g.check("none of that reached its health either", ctx -> Math.abs(ctx.<Struck>get(STRUCK).health()) < 1e-3f);
+            g.check(
+                    "none of that reached its health either",
+                    ctx -> Math.abs(ctx.<Struck>get(STRUCK).health()) < 1e-3f);
             watch(g, "the block reels", ctx -> SnowSwordMoves.BLOCK_HIT.equals(section(ctx, SnowSwordExample.BLOCK)));
             g.step("let go", ctx -> release(ctx));
             settle(g);
-            g.check("the block, the parry, the block again — no second parry", ctx -> started(ctx, List.of(
-                    SnowSwordExample.BLOCK, SnowSwordExample.PARRY, SnowSwordExample.BLOCK)));
+            g.check(
+                    "the block, the parry, the block again — no second parry",
+                    ctx -> started(
+                            ctx, List.of(SnowSwordExample.BLOCK, SnowSwordExample.PARRY, SnowSwordExample.BLOCK)));
             // ⚠️ the section it STARTED in: the blow above can land inside its blend-in, and move it on to the hit
             g.check("which started at its loop, on both sides", ctx -> {
                 boolean ok = true;
@@ -1985,8 +2299,9 @@ public class SnowSwordScenario implements UIScenario {
             tap(g, "R", HEAVY);
             watch(g, "the slash", ctx -> position(ctx, "FrostNight") > 0f);
             settle(g, 15_000);
-            g.check("the block, the parry, the slash — no heavy stage", ctx -> started(ctx, List.of(
-                    SnowSwordExample.BLOCK, SnowSwordExample.PARRY, "FrostNight")));
+            g.check(
+                    "the block, the parry, the slash — no heavy stage",
+                    ctx -> started(ctx, List.of(SnowSwordExample.BLOCK, SnowSwordExample.PARRY, "FrostNight")));
         });
 
         s.group("a heavy blow on the raised block throws it back, and is blocked all the same", g -> {
@@ -1997,7 +2312,9 @@ public class SnowSwordScenario implements UIScenario {
             strike(g, "a pig in front strikes it hard", HEAVY_BLOW);
             // let go, so the block does not come back over the knock back as its slide ends
             g.step("let go", ctx -> release(ctx));
-            g.check("none of it reached its health", ctx -> Math.abs(ctx.<Struck>get(STRUCK).health()) < 1e-3f);
+            g.check(
+                    "none of it reached its health",
+                    ctx -> Math.abs(ctx.<Struck>get(STRUCK).health()) < 1e-3f);
             watch(g, "it is thrown back", ctx -> position(ctx, SnowSwordExample.KNOCKED) > 0.8f);
             g.check("a long way back", ctx -> {
                 double moved = moved(ctx);
@@ -2006,8 +2323,9 @@ public class SnowSwordScenario implements UIScenario {
             });
             g.screenshot("78_snow_knocked");
             settle(g);
-            g.check("the block, then the knock back", ctx -> started(ctx, List.of(SnowSwordExample.BLOCK,
-                    SnowSwordExample.KNOCKED)));
+            g.check(
+                    "the block, then the knock back",
+                    ctx -> started(ctx, List.of(SnowSwordExample.BLOCK, SnowSwordExample.KNOCKED)));
             g.check("and the body kept its facing", SnowSwordScenario::facingHeld);
         });
 
@@ -2022,16 +2340,21 @@ public class SnowSwordScenario implements UIScenario {
             g.step("let go", ctx -> ClientKeys.hold(BLOCK, 0f));
             watch(g, "it comes down", ctx -> SnowSwordMoves.BLOCK_END.equals(section(ctx, SnowSwordExample.BLOCK)));
             g.step("press right click again", ctx -> ClientKeys.hold(BLOCK, 1f));
-            watch(g, "it goes up from its opening", ctx ->
-                    SnowSwordMoves.BLOCK_START.equals(section(ctx, SnowSwordExample.BLOCK)));
+            watch(
+                    g,
+                    "it goes up from its opening",
+                    ctx -> SnowSwordMoves.BLOCK_START.equals(section(ctx, SnowSwordExample.BLOCK)));
             strikeInTheOpening(g, "a pig in front strikes it in the opening", BLOW);
-            g.check("parried: nothing lost, the pig thrown back as a parry throws it", ctx ->
-                    Math.abs(ctx.<Struck>get(STRUCK).health()) < 1e-3f && ctx.<Struck>get(STRUCK).pushed() > 0.8);
+            g.check(
+                    "parried: nothing lost, the pig thrown back as a parry throws it",
+                    ctx -> Math.abs(ctx.<Struck>get(STRUCK).health()) < 1e-3f
+                            && ctx.<Struck>get(STRUCK).pushed() > 0.8);
             watch(g, "the parry plays", ctx -> position(ctx, SnowSwordExample.PARRY) > 0f);
             g.step("let go", ctx -> release(ctx));
             settle(g);
-            g.check("one block, then the parry — on both sides", ctx -> started(ctx,
-                    List.of(SnowSwordExample.BLOCK, SnowSwordExample.PARRY)));
+            g.check(
+                    "one block, then the parry — on both sides",
+                    ctx -> started(ctx, List.of(SnowSwordExample.BLOCK, SnowSwordExample.PARRY)));
         });
 
         s.server("the world back as it was, and it healed", sc -> {
@@ -2077,20 +2400,41 @@ public class SnowSwordScenario implements UIScenario {
     private static void inputContextWindow(ScenarioBuilder s) {
         s.group("an input context window adds its context to the player's for its span", g -> {
             g.step("play a montage with only the window, here", ctx -> {
-                Montage light = AssetLookup.findByRef(MontageResource.INSTANCE, built(ctx).montages().get("Light1"));
-                Montage windowed = new Montage("SnowWindowContext", Montage.DEFAULT_GROUP,
-                        List.of(light.slotTrack(0)), Montage.defaultSections(), light.blendIn(), light.blendOut(),
-                        -1f, true, "", 0, new com.lowdragmc.entitystudio.core.notify.NotifyEvent[]{
-                        com.lowdragmc.entitystudio.core.notify.NotifyEvent.state(1, 0.2f, 0.4f, 0,
-                                new com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify(WINDOW_CONTEXT))});
-                ctx.require("not asked for before",
+                Montage light = AssetLookup.findByRef(
+                        MontageResource.INSTANCE, built(ctx).montages().get("Light1"));
+                Montage windowed = new Montage(
+                        "SnowWindowContext",
+                        Montage.DEFAULT_GROUP,
+                        List.of(light.slotTrack(0)),
+                        Montage.defaultSections(),
+                        light.blendIn(),
+                        light.blendOut(),
+                        -1f,
+                        true,
+                        "",
+                        0,
+                        new com.lowdragmc.entitystudio.core.notify.NotifyEvent[] {
+                            com.lowdragmc.entitystudio.core.notify.NotifyEvent.state(
+                                    1,
+                                    0.2f,
+                                    0.4f,
+                                    0,
+                                    new com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify(
+                                            WINDOW_CONTEXT))
+                        });
+                ctx.require(
+                        "not asked for before",
                         !com.lowdragmc.entitystudio.runtime.input.MappingContexts.isAdded(WINDOW_CONTEXT));
                 blueprint(ctx).montages().play(windowed, "", 1f, 0f, true);
             });
-            g.timeoutMs(5_000).waitUntil("⭐ asked for inside the window",
-                    ctx -> com.lowdragmc.entitystudio.runtime.input.MappingContexts.isAdded(WINDOW_CONTEXT));
-            g.timeoutMs(5_000).waitUntil("⭐ and given back once it closes",
-                    ctx -> !com.lowdragmc.entitystudio.runtime.input.MappingContexts.isAdded(WINDOW_CONTEXT));
+            g.timeoutMs(5_000)
+                    .waitUntil(
+                            "⭐ asked for inside the window",
+                            ctx -> com.lowdragmc.entitystudio.runtime.input.MappingContexts.isAdded(WINDOW_CONTEXT));
+            g.timeoutMs(5_000)
+                    .waitUntil(
+                            "⭐ and given back once it closes",
+                            ctx -> !com.lowdragmc.entitystudio.runtime.input.MappingContexts.isAdded(WINDOW_CONTEXT));
             g.step("stop it", ctx -> blueprint(ctx).montages().stop(0f, null));
         });
     }
@@ -2107,9 +2451,11 @@ public class SnowSwordScenario implements UIScenario {
             watch(g, "the swing lets go", ctx -> {
                 MontageInstance swing = null;
                 var blueprint = blueprint(ctx);
-                for (MontageInstance each : blueprint == null ? List.<MontageInstance>of()
+                for (MontageInstance each : blueprint == null
+                        ? List.<MontageInstance>of()
                         : blueprint.montages().instances()) {
-                    if ((SnowSwordExample.PREFIX + "Light1").equals(each.montage().name())) {
+                    if ((SnowSwordExample.PREFIX + "Light1")
+                            .equals(each.montage().name())) {
                         swing = each;
                     }
                 }
@@ -2132,13 +2478,16 @@ public class SnowSwordScenario implements UIScenario {
                 MovementComponent mover = ESEntityRuntime.drivingMover(ctx.mc().player);
                 var blueprint = blueprint(ctx);
                 float weight = 0f;
-                for (MontageInstance each : blueprint == null ? List.<MontageInstance>of()
+                for (MontageInstance each : blueprint == null
+                        ? List.<MontageInstance>of()
                         : blueprint.montages().instances()) {
                     weight = Math.max(weight, each.weight());
                 }
                 if (mover != null) {
-                    ctx.<List<String>>get(SWITCH + "walkout").add(String.format("%4d montage %.2f speed %.2f state %s",
-                            since, weight, mover.getGroundSpeed(), activeState(ctx)));
+                    ctx.<List<String>>get(SWITCH + "walkout")
+                            .add(String.format(
+                                    "%4d montage %.2f speed %.2f state %s",
+                                    since, weight, mover.getGroundSpeed(), activeState(ctx)));
                     if (since >= WALKING_BY_MS && ctx.get(SWITCH + "walkout.speed") == null) {
                         ctx.put(SWITCH + "walkout.speed", mover.getGroundSpeed());
                     }
@@ -2165,8 +2514,7 @@ public class SnowSwordScenario implements UIScenario {
     // ---- struck ----
 
     /** What a blow did: the health lost, and how fast the striker was sent away along the ground, blocks a tick. */
-    private record Struck(float health, double pushed) {
-    }
+    private record Struck(float health, double pushed) {}
 
     private static void worldBack(ServerContext sc) {
         net.minecraft.world.Difficulty was = sc.get(DIFFICULTY);
@@ -2185,7 +2533,8 @@ public class SnowSwordScenario implements UIScenario {
         watch(g, "the block holds", ctx -> SnowSwordMoves.BLOCK_LOOP.equals(section(ctx, SnowSwordExample.BLOCK)));
         g.timeoutMs(5_000).waitUntilServer("on the server too", sc -> {
             MontageInstance block = serverInstance(sc, SnowSwordExample.BLOCK);
-            return block != null && SnowSwordMoves.BLOCK_LOOP.equals(block.currentSection())
+            return block != null
+                    && SnowSwordMoves.BLOCK_LOOP.equals(block.currentSection())
                     && !serverHas(sc, SnowSwordMoves.PARRY_WINDOW);
         });
     }
@@ -2274,6 +2623,7 @@ public class SnowSwordScenario implements UIScenario {
         final Map<String, String> sections = new ConcurrentHashMap<>();
         /** And the one it started in — what a blow landing during the blend-in cannot have moved it from. */
         final Map<String, String> startedIn = new ConcurrentHashMap<>();
+
         final List<String> entered = new CopyOnWriteArrayList<>();
         final List<String> log = new CopyOnWriteArrayList<>();
         final AtomicInteger playing = new AtomicInteger();
@@ -2281,6 +2631,7 @@ public class SnowSwordScenario implements UIScenario {
         /** The side's ability system, read on the side's own thread as a montage starts. */
         @Nullable
         private AbilitySystemComponent system;
+
         @Nullable
         private MontageInstance latest;
 
@@ -2425,17 +2776,19 @@ public class SnowSwordScenario implements UIScenario {
                     ClientKeys.hold(SPRINT, 1f);
                 }
             });
-            g.settleMs(600).step("press right click, still " + (run ? "running" : "walking"),
-                    ctx -> ClientKeys.hold(BLOCK, 1f));
+            g.settleMs(600)
+                    .step(
+                            "press right click, still " + (run ? "running" : "walking"),
+                            ctx -> ClientKeys.hold(BLOCK, 1f));
             if (holdMs < 0) {
-                watch(g, "the block holds",
+                watch(
+                        g,
+                        "the block holds",
                         ctx -> SnowSwordMoves.BLOCK_LOOP.equals(section(ctx, SnowSwordExample.BLOCK)));
-                g.settleMs(500).step("hold it a moment", ctx -> {
-                });
+                g.settleMs(500).step("hold it a moment", ctx -> {});
             } else {
                 watch(g, "the block comes up", ctx -> position(ctx, SnowSwordExample.BLOCK) > 0f);
-                g.settleMs(holdMs).step("hold it a moment", ctx -> {
-                });
+                g.settleMs(holdMs).step("hold it a moment", ctx -> {});
             }
             g.step("let go of right click only", ctx -> {
                 ctx.log("just before: " + poseLine(ctx));
@@ -2445,8 +2798,9 @@ public class SnowSwordScenario implements UIScenario {
                 ClientKeys.hold(BLOCK, 0f);
                 var player = ctx.mc().player;
                 var sp = ctx.mc().getSingleplayerServer().getPlayerList().getPlayer(player.getUUID());
-                ctx.put(BLOCK_LET_GO, new double[]{player.tickCount, player.getX(), player.getZ(), sp.tickCount,
-                        sp.getX(), sp.getZ()});
+                ctx.put(BLOCK_LET_GO, new double[] {
+                    player.tickCount, player.getX(), player.getZ(), sp.tickCount, sp.getX(), sp.getZ()
+                });
                 ctx.put(BLOCK_LET_GO + ".path", new ArrayList<double[]>());
                 ctx.put(BLOCK_LET_GO + ".poses", new ArrayList<String>());
             });
@@ -2456,9 +2810,16 @@ public class SnowSwordScenario implements UIScenario {
                 var player = ctx.mc().player;
                 var sp = ctx.mc().getSingleplayerServer().getPlayerList().getPlayer(player.getUUID());
                 MovementComponent mover = ESEntityRuntime.drivingMover(player);
-                ctx.<List<double[]>>get(BLOCK_LET_GO + ".path").add(new double[]{player.tickCount - at[0],
-                        player.getX(), player.getZ(), mover == null ? 0 : mover.state().horizontalSpeed(),
-                        position(ctx, SnowSwordExample.BLOCK), sp.tickCount - at[3], sp.getX(), sp.getZ()});
+                ctx.<List<double[]>>get(BLOCK_LET_GO + ".path").add(new double[] {
+                    player.tickCount - at[0],
+                    player.getX(),
+                    player.getZ(),
+                    mover == null ? 0 : mover.state().horizontalSpeed(),
+                    position(ctx, SnowSwordExample.BLOCK),
+                    sp.tickCount - at[3],
+                    sp.getX(),
+                    sp.getZ()
+                });
                 ctx.<List<String>>get(BLOCK_LET_GO + ".poses").add((player.tickCount - at[0]) + ": " + poseLine(ctx));
                 ctx.<List<String>>get(BLOCK_LET_GO + ".states").add(locomotionState(ctx));
                 return player.tickCount - at[0] >= 20 && sp.tickCount - at[3] >= 20;
@@ -2483,32 +2844,41 @@ public class SnowSwordScenario implements UIScenario {
                 ctx.log("locomotion states from just before the key went up: " + states);
                 return states.stream().allMatch(moving::equals);
             });
-            g.check("its montage gone at once, the body going, the server's body too — and neither carried back", ctx -> {
-                double[] at = ctx.get(BLOCK_LET_GO);
-                List<double[]> path = ctx.get(BLOCK_LET_GO + ".path");
-                double[] last = path.getLast();
-                double dx = last[1] - at[1], dz = last[2] - at[2];
-                double length = Math.max(1e-6, Math.hypot(dx, dz));
-                double gone = -1, going = -1, serverGoing = -1, back = 0;
-                for (double[] p : path) {
-                    if (gone < 0 && p[4] < 0) {
-                        gone = p[0];
-                    }
-                    if (going < 0 && p[3] > 2.0) {
-                        going = p[0];
-                    }
-                    double serverAlong = ((p[6] - at[4]) * dx + (p[7] - at[5]) * dz) / length;
-                    if (serverGoing < 0 && serverAlong > 0.1) {
-                        serverGoing = p[5];
-                    }
-                    back = Math.min(back, Math.min(((p[1] - at[1]) * dx + (p[2] - at[2]) * dz) / length, serverAlong));
-                }
-                ctx.log(String.format("ticks after the key went up — montage gone here %.0f, going here %.0f, "
-                        + "the server's body going %.0f; at most %.3f back; %.2f blocks in a second",
-                        gone, going, serverGoing, -back, length));
-                return gone >= 0 && gone <= 2 && going >= 0 && going <= 4 && serverGoing >= 0 && serverGoing <= 6
-                        && back > -0.03;
-            });
+            g.check(
+                    "its montage gone at once, the body going, the server's body too — and neither carried back",
+                    ctx -> {
+                        double[] at = ctx.get(BLOCK_LET_GO);
+                        List<double[]> path = ctx.get(BLOCK_LET_GO + ".path");
+                        double[] last = path.getLast();
+                        double dx = last[1] - at[1], dz = last[2] - at[2];
+                        double length = Math.max(1e-6, Math.hypot(dx, dz));
+                        double gone = -1, going = -1, serverGoing = -1, back = 0;
+                        for (double[] p : path) {
+                            if (gone < 0 && p[4] < 0) {
+                                gone = p[0];
+                            }
+                            if (going < 0 && p[3] > 2.0) {
+                                going = p[0];
+                            }
+                            double serverAlong = ((p[6] - at[4]) * dx + (p[7] - at[5]) * dz) / length;
+                            if (serverGoing < 0 && serverAlong > 0.1) {
+                                serverGoing = p[5];
+                            }
+                            back = Math.min(
+                                    back, Math.min(((p[1] - at[1]) * dx + (p[2] - at[2]) * dz) / length, serverAlong));
+                        }
+                        ctx.log(String.format(
+                                "ticks after the key went up — montage gone here %.0f, going here %.0f, "
+                                        + "the server's body going %.0f; at most %.3f back; %.2f blocks in a second",
+                                gone, going, serverGoing, -back, length));
+                        return gone >= 0
+                                && gone <= 2
+                                && going >= 0
+                                && going <= 4
+                                && serverGoing >= 0
+                                && serverGoing <= 6
+                                && back > -0.03;
+                    });
             g.step("stop", ctx -> release(ctx));
             settle(g);
         });
@@ -2534,15 +2904,24 @@ public class SnowSwordScenario implements UIScenario {
         // blending out too: that is the window this is for
         MontageInstance block = null;
         for (MontageInstance each : blueprint.montages().instances()) {
-            if ((SnowSwordExample.PREFIX + SnowSwordExample.BLOCK).equals(each.montage().name())) {
+            if ((SnowSwordExample.PREFIX + SnowSwordExample.BLOCK)
+                    .equals(each.montage().name())) {
                 block = each;
             }
         }
         MovementComponent mover = ESEntityRuntime.drivingMover(ctx.mc().player);
-        return String.format(java.util.Locale.ROOT, "state %s | block %s | Moving %.0f LocomotionSpeed %.2f | speed %.2f",
+        return String.format(
+                java.util.Locale.ROOT,
+                "state %s | block %s | Moving %.0f LocomotionSpeed %.2f | speed %.2f",
                 animation.activeStateName(),
-                block == null ? "-" : String.format(java.util.Locale.ROOT, "w %.2f %s @ %.2f", block.weight(),
-                        block.currentSection(), block.position()),
+                block == null
+                        ? "-"
+                        : String.format(
+                                java.util.Locale.ROOT,
+                                "w %.2f %s @ %.2f",
+                                block.weight(),
+                                block.currentSection(),
+                                block.position()),
                 animation.getParam(animation.paramIndex(SnowSwordExample.MOVING)),
                 animation.getParam(animation.paramIndex(SnowSwordExample.LOCOMOTION_SPEED)),
                 mover == null ? 0f : mover.state().horizontalSpeed());
@@ -2551,8 +2930,8 @@ public class SnowSwordScenario implements UIScenario {
     /** Where the body is this frame, since the block's key went up — see the block's walk-out group. */
     private static void walkedOutPath(TestContext ctx) {
         var player = ctx.mc().player;
-        ctx.<List<double[]>>get(BLOCK_LET_GO + ".path").add(new double[]{System.nanoTime() / 1e9, player.getX(),
-                player.getZ()});
+        ctx.<List<double[]>>get(BLOCK_LET_GO + ".path")
+                .add(new double[] {System.nanoTime() / 1e9, player.getX(), player.getZ()});
     }
 
     /**
@@ -2571,8 +2950,14 @@ public class SnowSwordScenario implements UIScenario {
         return List.of(ctx.get(CLIENT), ctx.get(SERVER));
     }
 
-    private static final List<String> TRACED = List.of(SnowSwordMoves.ACTING, SnowSwordMoves.COMMITTED, SnowSwordMoves.REACTION_WAITING, SnowSwordMoves.R1_READY,
-            SnowSwordMoves.BLOCKING, SnowSwordMoves.PARRY_WINDOW, SnowSwordMoves.HOT_BLOOD);
+    private static final List<String> TRACED = List.of(
+            SnowSwordMoves.ACTING,
+            SnowSwordMoves.COMMITTED,
+            SnowSwordMoves.REACTION_WAITING,
+            SnowSwordMoves.R1_READY,
+            SnowSwordMoves.BLOCKING,
+            SnowSwordMoves.PARRY_WINDOW,
+            SnowSwordMoves.HOT_BLOOD);
 
     /** One line per change in what the client holds and plays, so a chain that stops says where. */
     private static void trace(TestContext ctx) {
@@ -2585,7 +2970,10 @@ public class SnowSwordScenario implements UIScenario {
         for (String tag : TRACED) {
             int count = system.tagCount(GameplayTag.of(tag));
             if (count > 0) {
-                state.append(' ').append(tag.substring("state.snow.".length())).append('=').append(count);
+                state.append(' ')
+                        .append(tag.substring("state.snow.".length()))
+                        .append('=')
+                        .append(count);
             }
         }
         state.append(" | playing");
@@ -2622,8 +3010,13 @@ public class SnowSwordScenario implements UIScenario {
     /** Everything played out, nothing held, no move running — on both sides, so the next group starts from rest. */
     private static void settle(ScenarioBuilder g, int timeoutMs) {
         g.step("let go of every key", ctx -> release(ctx));
-        watch(g, "and it is at rest", ctx -> nothingPlaying(ctx) && !hasTag(ctx, SnowSwordMoves.ACTING)
-                && ctx.<Recorder>get(SERVER).atRest(), timeoutMs);
+        watch(
+                g,
+                "and it is at rest",
+                ctx -> nothingPlaying(ctx)
+                        && !hasTag(ctx, SnowSwordMoves.ACTING)
+                        && ctx.<Recorder>get(SERVER).atRest(),
+                timeoutMs);
     }
 
     private static boolean started(TestContext ctx, List<String> wanted) {
@@ -2807,7 +3200,10 @@ public class SnowSwordScenario implements UIScenario {
     }
 
     private static SnowSwordMoves.Move row(String move) {
-        return SnowSwordMoves.MOVES.stream().filter(m -> m.name().equals(move)).findFirst().orElseThrow();
+        return SnowSwordMoves.MOVES.stream()
+                .filter(m -> m.name().equals(move))
+                .findFirst()
+                .orElseThrow();
     }
 
     /** Whether the client's combo has a move waiting for the playing one's cancel point. */
@@ -2887,8 +3283,9 @@ public class SnowSwordScenario implements UIScenario {
 
     private static void remember(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
-        ctx.put(FROM_XZ, player == null ? new double[]{Double.NaN, Double.NaN}
-                : new double[]{player.getX(), player.getZ()});
+        ctx.put(
+                FROM_XZ,
+                player == null ? new double[] {Double.NaN, Double.NaN} : new double[] {player.getX(), player.getZ()});
     }
 
     private static double moved(TestContext ctx) {
@@ -2900,7 +3297,8 @@ public class SnowSwordScenario implements UIScenario {
     @Nullable
     private static net.minecraft.world.entity.LivingEntity pig(TestContext ctx) {
         Integer id = ctx.get(PIG);
-        Entity entity = id == null || ctx.mc().level == null ? null : ctx.mc().level.getEntity(id);
+        Entity entity =
+                id == null || ctx.mc().level == null ? null : ctx.mc().level.getEntity(id);
         return entity instanceof net.minecraft.world.entity.LivingEntity living ? living : null;
     }
 

@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.core.tags;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /** {@link GameplayTagCountContainer}: counts up the hierarchy, and the two event flavours. */
 class GameplayTagCountContainerTest {
@@ -85,7 +84,9 @@ class GameplayTagCountContainerTest {
     void newOrRemovedFiresOnlyAtZeroCrossings() {
         GameplayTagCountContainer counts = new GameplayTagCountContainer();
         List<String> heard = new ArrayList<>();
-        counts.addListener(STUNNED, GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
+        counts.addListener(
+                STUNNED,
+                GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
                 (tag, count, was) -> heard.add(tag.name() + "=" + count));
         counts.updateCount(STUNNED, 1);
         counts.updateCount(STUNNED, 1);
@@ -98,12 +99,12 @@ class GameplayTagCountContainerTest {
     void anyCountChangeFiresOnEveryChange() {
         GameplayTagCountContainer counts = new GameplayTagCountContainer();
         List<Integer> heard = new ArrayList<>();
-        counts.addListener(STUNNED, GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE,
-                (tag, count, was) -> heard.add(count));
+        counts.addListener(
+                STUNNED, GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE, (tag, count, was) -> heard.add(count));
         counts.updateCount(STUNNED, 1);
         counts.updateCount(STUNNED, 1);
         counts.updateCount(STUNNED, -2);
-        counts.updateCount(STUNNED, -1);   // no change: nothing to hear
+        counts.updateCount(STUNNED, -1); // no change: nothing to hear
         assertEquals(List.of(1, 2, 0), heard);
     }
 
@@ -111,7 +112,9 @@ class GameplayTagCountContainerTest {
     void aListenerOnTheParentHearsTheChildAndGetsTheParentsCount() {
         GameplayTagCountContainer counts = new GameplayTagCountContainer();
         List<String> heard = new ArrayList<>();
-        counts.addListener(STATE, GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE,
+        counts.addListener(
+                STATE,
+                GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE,
                 (tag, count, was) -> heard.add(tag.name() + "=" + count));
         counts.updateCount(STUNNED, 1);
         counts.updateCount(DEAD, 1);
@@ -123,12 +126,14 @@ class GameplayTagCountContainerTest {
     void aParentListenerOnNewOrRemovedHearsOnlyTheParentsOwnCrossings() {
         GameplayTagCountContainer counts = new GameplayTagCountContainer();
         List<String> heard = new ArrayList<>();
-        counts.addListener(STATE, GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
+        counts.addListener(
+                STATE,
+                GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
                 (tag, count, was) -> heard.add(tag.name() + "=" + count));
-        counts.updateCount(STUNNED, 1);   // state 0→1: significant
-        counts.updateCount(DEAD, 1);      // state 1→2: not
-        counts.updateCount(STUNNED, -1);  // state 2→1: not
-        counts.updateCount(DEAD, -1);     // state 1→0: significant
+        counts.updateCount(STUNNED, 1); // state 0→1: significant
+        counts.updateCount(DEAD, 1); // state 1→2: not
+        counts.updateCount(STUNNED, -1); // state 2→1: not
+        counts.updateCount(DEAD, -1); // state 1→0: significant
         assertEquals(List.of("state=1", "state=0"), heard);
     }
 
@@ -136,8 +141,8 @@ class GameplayTagCountContainerTest {
     void theGenericListenerHearsEveryTagInTheChain() {
         GameplayTagCountContainer counts = new GameplayTagCountContainer();
         List<String> heard = new ArrayList<>();
-        counts.addListener(GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
-                (tag, count, was) -> heard.add(tag.name()));
+        counts.addListener(
+                GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (tag, count, was) -> heard.add(tag.name()));
         counts.updateCount(HEAVY, 1);
         assertEquals(List.of("ability.attack.heavy", "ability.attack", "ability"), heard);
     }
@@ -146,7 +151,9 @@ class GameplayTagCountContainerTest {
     void aListenerIsToldTheCountBeforeAsWell() {
         GameplayTagCountContainer counts = new GameplayTagCountContainer();
         List<String> heard = new ArrayList<>();
-        counts.addListener(STATE, GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE,
+        counts.addListener(
+                STATE,
+                GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE,
                 (tag, count, was) -> heard.add(was + "->" + count));
         counts.updateCount(STUNNED, 2);
         counts.updateCount(DEAD, 1);
@@ -158,7 +165,9 @@ class GameplayTagCountContainerTest {
     void aListenerSeesTheWholeChangeApplied() {
         GameplayTagCountContainer counts = new GameplayTagCountContainer();
         List<Integer> parentCountWhenChildFired = new ArrayList<>();
-        counts.addListener(STUNNED, GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE,
+        counts.addListener(
+                STUNNED,
+                GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE,
                 (tag, count, was) -> parentCountWhenChildFired.add(counts.count(STATE)));
         counts.updateCount(STUNNED, 1);
         assertEquals(List.of(1), parentCountWhenChildFired, "the parent was already updated when the child fired");
@@ -169,8 +178,8 @@ class GameplayTagCountContainerTest {
         GameplayTagCountContainer counts = new GameplayTagCountContainer();
         List<Integer> heard = new ArrayList<>();
         GameplayTagCountContainer.Registration[] self = new GameplayTagCountContainer.Registration[1];
-        self[0] = counts.addListener(STUNNED, GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE,
-                (tag, count, was) -> {
+        self[0] =
+                counts.addListener(STUNNED, GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE, (tag, count, was) -> {
                     heard.add(count);
                     counts.removeListener(self[0]);
                 });
@@ -184,10 +193,10 @@ class GameplayTagCountContainerTest {
     void removingAListener() {
         GameplayTagCountContainer counts = new GameplayTagCountContainer();
         List<Integer> heard = new ArrayList<>();
-        var registration = counts.addListener(STUNNED, GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE,
-                (tag, count, was) -> heard.add(count));
-        var generic = counts.addListener(GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE,
-                (tag, count, was) -> heard.add(-count));
+        var registration = counts.addListener(
+                STUNNED, GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE, (tag, count, was) -> heard.add(count));
+        var generic = counts.addListener(
+                GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE, (tag, count, was) -> heard.add(-count));
         counts.removeListener(registration);
         counts.removeListener(generic);
         counts.removeListener(null);
@@ -201,7 +210,8 @@ class GameplayTagCountContainerTest {
         counts.updateCount(STUNNED, 2);
         counts.updateCount(HEAVY, 1);
         List<String> heard = new ArrayList<>();
-        counts.addListener(GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
+        counts.addListener(
+                GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
                 (tag, count, was) -> heard.add(tag.name() + "=" + count));
         counts.clear();
         assertTrue(counts.isEmpty());
@@ -209,7 +219,7 @@ class GameplayTagCountContainerTest {
         assertTrue(heard.contains("state.stunned=0"));
         assertTrue(heard.contains("state=0"));
         assertTrue(heard.contains("ability=0"));
-        counts.clear();   // nothing held: nothing said
+        counts.clear(); // nothing held: nothing said
     }
 
     @Test

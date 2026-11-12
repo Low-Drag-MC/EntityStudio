@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.gui.editor.skeleton;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.FlexDirection;
-
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -49,7 +48,7 @@ public class LiveRowList extends UIElement {
     public void refresh() {
         String now = signature.get();
         if (now.equals(built)) {
-            return;   // equals(null) is false, so the first call always builds
+            return; // equals(null) is false, so the first call always builds
         }
         built = now;
         clearAllChildren();

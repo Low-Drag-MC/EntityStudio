@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A box that changes the ground's area</b> — Unreal's {@code FAreaNavModifier} (doc 60 §3.1): every cell whose floor
@@ -28,8 +27,7 @@ public final class NavModifier {
     /** No modifiers. */
     public static final NavModifier[] NONE = new NavModifier[0];
     /** Unreal's {@code SortAreasForGenerator}, with the area number last. */
-    public static final Comparator<NavModifier> ORDER = Comparator
-            .comparing((NavModifier m) -> m.replace >= 0)
+    public static final Comparator<NavModifier> ORDER = Comparator.comparing((NavModifier m) -> m.replace >= 0)
             .thenComparing((a, b) -> compareAreas(a.area, b.area))
             .thenComparingInt(m -> m.replace);
 
@@ -60,11 +58,19 @@ public final class NavModifier {
      *                            {@code bIncludeAgentHeight}
      * @throws IllegalArgumentException for a move ({@link NavArea#isMove}): a cell's area is ground
      */
-    public NavModifier(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, NavArea area,
-                       @Nullable NavArea replace, boolean includesAgentHeight) {
+    public NavModifier(
+            double minX,
+            double minY,
+            double minZ,
+            double maxX,
+            double maxY,
+            double maxZ,
+            NavArea area,
+            @Nullable NavArea replace,
+            boolean includesAgentHeight) {
         if (area.isMove() || replace != null && replace.isMove()) {
-            throw new IllegalArgumentException("a navigation modifier gives ground, not a move: " + area + " / "
-                    + replace);
+            throw new IllegalArgumentException(
+                    "a navigation modifier gives ground, not a move: " + area + " / " + replace);
         }
         this.minX = Math.min(minX, maxX);
         this.minY = Math.min(minY, maxY);
@@ -176,8 +182,12 @@ public final class NavModifier {
 
     /** Whether anything it covers is in section ({@code sx}, {@code sy}, {@code sz}). */
     public boolean touches(int sx, int sy, int sz) {
-        return x0 >> 4 <= sx && x1 >> 4 >= sx && z0 >> 4 <= sz && z1 >> 4 >= sz
-                && lowestY() >> 4 <= sy && highestY() >> 4 >= sy;
+        return x0 >> 4 <= sx
+                && x1 >> 4 >= sx
+                && z0 >> 4 <= sz
+                && z1 >> 4 >= sz
+                && lowestY() >> 4 <= sy
+                && highestY() >> 4 >= sy;
     }
 
     /**
@@ -185,9 +195,17 @@ public final class NavModifier {
      * that moved within its blocks changes nothing built.
      */
     public boolean sameCells(NavModifier other) {
-        return other != null && x0 == other.x0 && x1 == other.x1 && z0 == other.z0 && z1 == other.z1
-                && y0 == other.y0 && y1 == other.y1 && floor0 == other.floor0 && floor1 == other.floor1
-                && area == other.area && replace == other.replace;
+        return other != null
+                && x0 == other.x0
+                && x1 == other.x1
+                && z0 == other.z0
+                && z1 == other.z1
+                && y0 == other.y0
+                && y1 == other.y1
+                && floor0 == other.floor0
+                && floor1 == other.floor1
+                && area == other.area
+                && replace == other.replace;
     }
 
     /** {@code modifiers} in {@link #ORDER}, as an array. */
@@ -214,7 +232,8 @@ public final class NavModifier {
             if (!modifier.coversFloor(x, floor16, z)) {
                 continue;
             }
-            if (modifier.replace >= 0 ? modifier.replace == area
+            if (modifier.replace >= 0
+                    ? modifier.replace == area
                     : area == plain || compareAreas(modifier.area, area) >= 0) {
                 area = modifier.area;
             }

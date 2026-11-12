@@ -1,17 +1,16 @@
 package com.lowdragmc.entitystudio.runtime.debug;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
 /** {@link DebugReceiver}: which readings the client keeps, and what it tells the server. */
 class DebugReceiverTest {
@@ -174,7 +173,9 @@ class DebugReceiverTest {
         DebugReceiver.accept(first);
         DebugReceiver.accept(second);
         List<DebugReceiver.NumberedReport> taken = DebugReceiver.since(mover, 0);
-        assertEquals(List.of(first, second), taken.stream().map(DebugReceiver.NumberedReport::report).toList());
+        assertEquals(
+                List.of(first, second),
+                taken.stream().map(DebugReceiver.NumberedReport::report).toList());
         long last = taken.getLast().number();
         assertEquals(List.of(), DebugReceiver.since(mover, last), "nothing new since the last taken");
 

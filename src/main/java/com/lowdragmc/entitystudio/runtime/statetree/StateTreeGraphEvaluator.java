@@ -11,11 +11,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodes;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>An evaluator written as a graph</b> — Unreal's {@code FStateTreeBlueprintEvaluatorWrapper}
@@ -31,6 +30,7 @@ public class StateTreeGraphEvaluator extends StateTreeEvaluatorBase implements S
 
     @Nullable
     private transient CompoundTag payload;
+
     private transient Map<UUID, StateTreeLinker.Handle<?>> components = Map.of();
 
     /** A new node of {@code graph}. */
@@ -85,7 +85,8 @@ public class StateTreeGraphEvaluator extends StateTreeEvaluatorBase implements S
 
     @Override
     public ValidationResult compile(CompileContext context) {
-        return StateTreeGraphNodes.compile(this, StateTreeNodeTypes.Kind.EVALUATOR, context) ? ValidationResult.VALID
+        return StateTreeGraphNodes.compile(this, StateTreeNodeTypes.Kind.EVALUATOR, context)
+                ? ValidationResult.VALID
                 : ValidationResult.INVALID;
     }
 
@@ -102,7 +103,8 @@ public class StateTreeGraphEvaluator extends StateTreeEvaluatorBase implements S
     public void tick(StateTreeExecutionContext context, float deltaTime) {
         StateTreeGraphNodeRun run = runOf(context, false);
         if (run != null) {
-            run.run(run.entries(EsStateTreeNodes.EvaluatorTick.class),
+            run.run(
+                    run.entries(EsStateTreeNodes.EvaluatorTick.class),
                     new StateTreeGraphNodeRun.Call(null, deltaTime, null));
         }
     }

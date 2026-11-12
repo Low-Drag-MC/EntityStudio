@@ -9,15 +9,14 @@ import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
 import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3fc;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>Traces and overlaps from a script</b> — Unreal's Kismet traces and overlaps
@@ -51,10 +50,10 @@ public final class CollisionLibrary {
 
     /** Unreal's Trace Color and Trace Hit Color, as pin defaults. */
     private static final String RED = DebugDraw.RED_PIN;
+
     private static final String GREEN = DebugDraw.GREEN_PIN;
 
-    private CollisionLibrary() {
-    }
+    private CollisionLibrary() {}
 
     // ---- line ----
 
@@ -83,15 +82,32 @@ public final class CollisionLibrary {
     @ScriptCallable(keywords = {"line trace single", "multi line trace", "raycast", "raytrace"})
     @ScriptPin(split = true)
     public static TraceResults lineTraceByChannel(
-            ScriptContext run, Vector3fc start, Vector3fc end,
+            ScriptContext run,
+            Vector3fc start,
+            Vector3fc end,
             @ScriptPin(kind = "collision_channel", defaultValue = CollisionChannels.VISIBILITY_ID) String traceChannel,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
-            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
-            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
+            @Nullable List<Entity> actorsToIgnore,
+            @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            DrawDebugTrace drawDebugType,
+            @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
             @ScriptPin(kind = "color", defaultValue = GREEN) int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
-        return trace(run, "lineTraceByChannel", null, Collision.NO_TURN, start, end, CollisionQuery.Mode.CHANNEL,
-                traceChannel, onlyObjectTypes, actorsToIgnore, ignoreSelf, drawDebugType, traceColor, traceHitColor,
+        return trace(
+                run,
+                "lineTraceByChannel",
+                null,
+                Collision.NO_TURN,
+                start,
+                end,
+                CollisionQuery.Mode.CHANNEL,
+                traceChannel,
+                onlyObjectTypes,
+                actorsToIgnore,
+                ignoreSelf,
+                drawDebugType,
+                traceColor,
+                traceHitColor,
                 drawTime);
     }
 
@@ -115,14 +131,32 @@ public final class CollisionLibrary {
     @ScriptCallable(keywords = {"line trace single for objects", "multi line trace for objects", "raycast"})
     @ScriptPin(split = true)
     public static TraceResults lineTraceForObjects(
-            ScriptContext run, Vector3fc start, Vector3fc end,
+            ScriptContext run,
+            Vector3fc start,
+            Vector3fc end,
             @ScriptPin(kind = "collision_object_types") String objectTypes,
-            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
-            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
+            @Nullable List<Entity> actorsToIgnore,
+            @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            DrawDebugTrace drawDebugType,
+            @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
             @ScriptPin(kind = "color", defaultValue = GREEN) int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
-        return trace(run, "lineTraceForObjects", null, Collision.NO_TURN, start, end, CollisionQuery.Mode.OBJECT_TYPES,
-                objectTypes, "", actorsToIgnore, ignoreSelf, drawDebugType, traceColor, traceHitColor, drawTime);
+        return trace(
+                run,
+                "lineTraceForObjects",
+                null,
+                Collision.NO_TURN,
+                start,
+                end,
+                CollisionQuery.Mode.OBJECT_TYPES,
+                objectTypes,
+                "",
+                actorsToIgnore,
+                ignoreSelf,
+                drawDebugType,
+                traceColor,
+                traceHitColor,
+                drawTime);
     }
 
     /**
@@ -148,15 +182,32 @@ public final class CollisionLibrary {
     @ScriptCallable(keywords = {"line trace single by profile", "multi line trace by profile", "raycast"})
     @ScriptPin(split = true)
     public static TraceResults lineTraceByProfile(
-            ScriptContext run, Vector3fc start, Vector3fc end,
+            ScriptContext run,
+            Vector3fc start,
+            Vector3fc end,
             @ScriptPin(kind = "collision_profile") String profileName,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
-            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
-            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
+            @Nullable List<Entity> actorsToIgnore,
+            @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            DrawDebugTrace drawDebugType,
+            @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
             @ScriptPin(kind = "color", defaultValue = GREEN) int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
-        return trace(run, "lineTraceByProfile", null, Collision.NO_TURN, start, end, CollisionQuery.Mode.PROFILE,
-                profileName, onlyObjectTypes, actorsToIgnore, ignoreSelf, drawDebugType, traceColor, traceHitColor,
+        return trace(
+                run,
+                "lineTraceByProfile",
+                null,
+                Collision.NO_TURN,
+                start,
+                end,
+                CollisionQuery.Mode.PROFILE,
+                profileName,
+                onlyObjectTypes,
+                actorsToIgnore,
+                ignoreSelf,
+                drawDebugType,
+                traceColor,
+                traceHitColor,
                 drawTime);
     }
 
@@ -183,16 +234,34 @@ public final class CollisionLibrary {
     @ScriptCallable(keywords = {"sphere trace single", "multi sphere trace", "sweep"})
     @ScriptPin(split = true)
     public static TraceResults sphereTraceByChannel(
-            ScriptContext run, Vector3fc start, Vector3fc end, @ScriptPin(defaultValue = "0.5") float radius,
+            ScriptContext run,
+            Vector3fc start,
+            Vector3fc end,
+            @ScriptPin(defaultValue = "0.5") float radius,
             @ScriptPin(kind = "collision_channel", defaultValue = CollisionChannels.VISIBILITY_ID) String traceChannel,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
-            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
-            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
+            @Nullable List<Entity> actorsToIgnore,
+            @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            DrawDebugTrace drawDebugType,
+            @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
             @ScriptPin(kind = "color", defaultValue = GREEN) int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
-        return trace(run, "sphereTraceByChannel", EsShape.sphere(radius), Collision.NO_TURN, start, end,
-                CollisionQuery.Mode.CHANNEL, traceChannel, onlyObjectTypes, actorsToIgnore, ignoreSelf, drawDebugType,
-                traceColor, traceHitColor, drawTime);
+        return trace(
+                run,
+                "sphereTraceByChannel",
+                EsShape.sphere(radius),
+                Collision.NO_TURN,
+                start,
+                end,
+                CollisionQuery.Mode.CHANNEL,
+                traceChannel,
+                onlyObjectTypes,
+                actorsToIgnore,
+                ignoreSelf,
+                drawDebugType,
+                traceColor,
+                traceHitColor,
+                drawTime);
     }
 
     /**
@@ -215,15 +284,33 @@ public final class CollisionLibrary {
     @ScriptCallable(keywords = {"sphere trace single for objects", "multi sphere trace for objects", "sweep"})
     @ScriptPin(split = true)
     public static TraceResults sphereTraceForObjects(
-            ScriptContext run, Vector3fc start, Vector3fc end, @ScriptPin(defaultValue = "0.5") float radius,
+            ScriptContext run,
+            Vector3fc start,
+            Vector3fc end,
+            @ScriptPin(defaultValue = "0.5") float radius,
             @ScriptPin(kind = "collision_object_types") String objectTypes,
-            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
-            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
+            @Nullable List<Entity> actorsToIgnore,
+            @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            DrawDebugTrace drawDebugType,
+            @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
             @ScriptPin(kind = "color", defaultValue = GREEN) int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
-        return trace(run, "sphereTraceForObjects", EsShape.sphere(radius), Collision.NO_TURN, start, end,
-                CollisionQuery.Mode.OBJECT_TYPES, objectTypes, "", actorsToIgnore, ignoreSelf, drawDebugType,
-                traceColor, traceHitColor, drawTime);
+        return trace(
+                run,
+                "sphereTraceForObjects",
+                EsShape.sphere(radius),
+                Collision.NO_TURN,
+                start,
+                end,
+                CollisionQuery.Mode.OBJECT_TYPES,
+                objectTypes,
+                "",
+                actorsToIgnore,
+                ignoreSelf,
+                drawDebugType,
+                traceColor,
+                traceHitColor,
+                drawTime);
     }
 
     /**
@@ -247,16 +334,34 @@ public final class CollisionLibrary {
     @ScriptCallable(keywords = {"sphere trace single by profile", "multi sphere trace by profile", "sweep"})
     @ScriptPin(split = true)
     public static TraceResults sphereTraceByProfile(
-            ScriptContext run, Vector3fc start, Vector3fc end, @ScriptPin(defaultValue = "0.5") float radius,
+            ScriptContext run,
+            Vector3fc start,
+            Vector3fc end,
+            @ScriptPin(defaultValue = "0.5") float radius,
             @ScriptPin(kind = "collision_profile") String profileName,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
-            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
-            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
+            @Nullable List<Entity> actorsToIgnore,
+            @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            DrawDebugTrace drawDebugType,
+            @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
             @ScriptPin(kind = "color", defaultValue = GREEN) int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
-        return trace(run, "sphereTraceByProfile", EsShape.sphere(radius), Collision.NO_TURN, start, end,
-                CollisionQuery.Mode.PROFILE, profileName, onlyObjectTypes, actorsToIgnore, ignoreSelf, drawDebugType,
-                traceColor, traceHitColor, drawTime);
+        return trace(
+                run,
+                "sphereTraceByProfile",
+                EsShape.sphere(radius),
+                Collision.NO_TURN,
+                start,
+                end,
+                CollisionQuery.Mode.PROFILE,
+                profileName,
+                onlyObjectTypes,
+                actorsToIgnore,
+                ignoreSelf,
+                drawDebugType,
+                traceColor,
+                traceHitColor,
+                drawTime);
     }
 
     // ---- box ----
@@ -283,17 +388,35 @@ public final class CollisionLibrary {
     @ScriptCallable(keywords = {"box trace single", "multi box trace", "sweep"})
     @ScriptPin(split = true)
     public static TraceResults boxTraceByChannel(
-            ScriptContext run, Vector3fc start, Vector3fc end,
-            @ScriptPin(defaultValue = "0.5, 0.5, 0.5") Vector3fc halfSize, Vector3fc orientation,
+            ScriptContext run,
+            Vector3fc start,
+            Vector3fc end,
+            @ScriptPin(defaultValue = "0.5, 0.5, 0.5") Vector3fc halfSize,
+            Vector3fc orientation,
             @ScriptPin(kind = "collision_channel", defaultValue = CollisionChannels.VISIBILITY_ID) String traceChannel,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
-            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
-            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
+            @Nullable List<Entity> actorsToIgnore,
+            @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            DrawDebugTrace drawDebugType,
+            @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
             @ScriptPin(kind = "color", defaultValue = GREEN) int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
-        return trace(run, "boxTraceByChannel", box(halfSize), turn(orientation), start, end,
-                CollisionQuery.Mode.CHANNEL, traceChannel, onlyObjectTypes, actorsToIgnore, ignoreSelf, drawDebugType,
-                traceColor, traceHitColor, drawTime);
+        return trace(
+                run,
+                "boxTraceByChannel",
+                box(halfSize),
+                turn(orientation),
+                start,
+                end,
+                CollisionQuery.Mode.CHANNEL,
+                traceChannel,
+                onlyObjectTypes,
+                actorsToIgnore,
+                ignoreSelf,
+                drawDebugType,
+                traceColor,
+                traceHitColor,
+                drawTime);
     }
 
     /**
@@ -317,16 +440,34 @@ public final class CollisionLibrary {
     @ScriptCallable(keywords = {"box trace single for objects", "multi box trace for objects", "sweep"})
     @ScriptPin(split = true)
     public static TraceResults boxTraceForObjects(
-            ScriptContext run, Vector3fc start, Vector3fc end,
-            @ScriptPin(defaultValue = "0.5, 0.5, 0.5") Vector3fc halfSize, Vector3fc orientation,
+            ScriptContext run,
+            Vector3fc start,
+            Vector3fc end,
+            @ScriptPin(defaultValue = "0.5, 0.5, 0.5") Vector3fc halfSize,
+            Vector3fc orientation,
             @ScriptPin(kind = "collision_object_types") String objectTypes,
-            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
-            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
+            @Nullable List<Entity> actorsToIgnore,
+            @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            DrawDebugTrace drawDebugType,
+            @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
             @ScriptPin(kind = "color", defaultValue = GREEN) int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
-        return trace(run, "boxTraceForObjects", box(halfSize), turn(orientation), start, end,
-                CollisionQuery.Mode.OBJECT_TYPES, objectTypes, "", actorsToIgnore, ignoreSelf, drawDebugType,
-                traceColor, traceHitColor, drawTime);
+        return trace(
+                run,
+                "boxTraceForObjects",
+                box(halfSize),
+                turn(orientation),
+                start,
+                end,
+                CollisionQuery.Mode.OBJECT_TYPES,
+                objectTypes,
+                "",
+                actorsToIgnore,
+                ignoreSelf,
+                drawDebugType,
+                traceColor,
+                traceHitColor,
+                drawTime);
     }
 
     /**
@@ -351,17 +492,35 @@ public final class CollisionLibrary {
     @ScriptCallable(keywords = {"box trace single by profile", "multi box trace by profile", "sweep"})
     @ScriptPin(split = true)
     public static TraceResults boxTraceByProfile(
-            ScriptContext run, Vector3fc start, Vector3fc end,
-            @ScriptPin(defaultValue = "0.5, 0.5, 0.5") Vector3fc halfSize, Vector3fc orientation,
+            ScriptContext run,
+            Vector3fc start,
+            Vector3fc end,
+            @ScriptPin(defaultValue = "0.5, 0.5, 0.5") Vector3fc halfSize,
+            Vector3fc orientation,
             @ScriptPin(kind = "collision_profile") String profileName,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
-            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
-            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
+            @Nullable List<Entity> actorsToIgnore,
+            @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            DrawDebugTrace drawDebugType,
+            @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
             @ScriptPin(kind = "color", defaultValue = GREEN) int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
-        return trace(run, "boxTraceByProfile", box(halfSize), turn(orientation), start, end,
-                CollisionQuery.Mode.PROFILE, profileName, onlyObjectTypes, actorsToIgnore, ignoreSelf, drawDebugType,
-                traceColor, traceHitColor, drawTime);
+        return trace(
+                run,
+                "boxTraceByProfile",
+                box(halfSize),
+                turn(orientation),
+                start,
+                end,
+                CollisionQuery.Mode.PROFILE,
+                profileName,
+                onlyObjectTypes,
+                actorsToIgnore,
+                ignoreSelf,
+                drawDebugType,
+                traceColor,
+                traceHitColor,
+                drawTime);
     }
 
     // ---- capsule ----
@@ -389,17 +548,36 @@ public final class CollisionLibrary {
     @ScriptCallable(keywords = {"capsule trace single", "multi capsule trace", "sweep"})
     @ScriptPin(split = true)
     public static TraceResults capsuleTraceByChannel(
-            ScriptContext run, Vector3fc start, Vector3fc end, @ScriptPin(defaultValue = "0.3") float radius,
-            @ScriptPin(defaultValue = "0.5") float halfHeight, Vector3fc orientation,
+            ScriptContext run,
+            Vector3fc start,
+            Vector3fc end,
+            @ScriptPin(defaultValue = "0.3") float radius,
+            @ScriptPin(defaultValue = "0.5") float halfHeight,
+            Vector3fc orientation,
             @ScriptPin(kind = "collision_channel", defaultValue = CollisionChannels.VISIBILITY_ID) String traceChannel,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
-            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
-            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
+            @Nullable List<Entity> actorsToIgnore,
+            @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            DrawDebugTrace drawDebugType,
+            @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
             @ScriptPin(kind = "color", defaultValue = GREEN) int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
-        return trace(run, "capsuleTraceByChannel", EsShape.capsule(radius, halfHeight), turn(orientation), start, end,
-                CollisionQuery.Mode.CHANNEL, traceChannel, onlyObjectTypes, actorsToIgnore, ignoreSelf, drawDebugType,
-                traceColor, traceHitColor, drawTime);
+        return trace(
+                run,
+                "capsuleTraceByChannel",
+                EsShape.capsule(radius, halfHeight),
+                turn(orientation),
+                start,
+                end,
+                CollisionQuery.Mode.CHANNEL,
+                traceChannel,
+                onlyObjectTypes,
+                actorsToIgnore,
+                ignoreSelf,
+                drawDebugType,
+                traceColor,
+                traceHitColor,
+                drawTime);
     }
 
     /**
@@ -424,16 +602,35 @@ public final class CollisionLibrary {
     @ScriptCallable(keywords = {"capsule trace single for objects", "multi capsule trace for objects", "sweep"})
     @ScriptPin(split = true)
     public static TraceResults capsuleTraceForObjects(
-            ScriptContext run, Vector3fc start, Vector3fc end, @ScriptPin(defaultValue = "0.3") float radius,
-            @ScriptPin(defaultValue = "0.5") float halfHeight, Vector3fc orientation,
+            ScriptContext run,
+            Vector3fc start,
+            Vector3fc end,
+            @ScriptPin(defaultValue = "0.3") float radius,
+            @ScriptPin(defaultValue = "0.5") float halfHeight,
+            Vector3fc orientation,
             @ScriptPin(kind = "collision_object_types") String objectTypes,
-            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
-            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
+            @Nullable List<Entity> actorsToIgnore,
+            @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            DrawDebugTrace drawDebugType,
+            @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
             @ScriptPin(kind = "color", defaultValue = GREEN) int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
-        return trace(run, "capsuleTraceForObjects", EsShape.capsule(radius, halfHeight), turn(orientation), start, end,
-                CollisionQuery.Mode.OBJECT_TYPES, objectTypes, "", actorsToIgnore, ignoreSelf, drawDebugType,
-                traceColor, traceHitColor, drawTime);
+        return trace(
+                run,
+                "capsuleTraceForObjects",
+                EsShape.capsule(radius, halfHeight),
+                turn(orientation),
+                start,
+                end,
+                CollisionQuery.Mode.OBJECT_TYPES,
+                objectTypes,
+                "",
+                actorsToIgnore,
+                ignoreSelf,
+                drawDebugType,
+                traceColor,
+                traceHitColor,
+                drawTime);
     }
 
     /**
@@ -459,17 +656,36 @@ public final class CollisionLibrary {
     @ScriptCallable(keywords = {"capsule trace single by profile", "multi capsule trace by profile", "sweep"})
     @ScriptPin(split = true)
     public static TraceResults capsuleTraceByProfile(
-            ScriptContext run, Vector3fc start, Vector3fc end, @ScriptPin(defaultValue = "0.3") float radius,
-            @ScriptPin(defaultValue = "0.5") float halfHeight, Vector3fc orientation,
+            ScriptContext run,
+            Vector3fc start,
+            Vector3fc end,
+            @ScriptPin(defaultValue = "0.3") float radius,
+            @ScriptPin(defaultValue = "0.5") float halfHeight,
+            Vector3fc orientation,
             @ScriptPin(kind = "collision_profile") String profileName,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
-            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
-            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
+            @Nullable List<Entity> actorsToIgnore,
+            @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            DrawDebugTrace drawDebugType,
+            @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
             @ScriptPin(kind = "color", defaultValue = GREEN) int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
-        return trace(run, "capsuleTraceByProfile", EsShape.capsule(radius, halfHeight), turn(orientation), start, end,
-                CollisionQuery.Mode.PROFILE, profileName, onlyObjectTypes, actorsToIgnore, ignoreSelf, drawDebugType,
-                traceColor, traceHitColor, drawTime);
+        return trace(
+                run,
+                "capsuleTraceByProfile",
+                EsShape.capsule(radius, halfHeight),
+                turn(orientation),
+                start,
+                end,
+                CollisionQuery.Mode.PROFILE,
+                profileName,
+                onlyObjectTypes,
+                actorsToIgnore,
+                ignoreSelf,
+                drawDebugType,
+                traceColor,
+                traceHitColor,
+                drawTime);
     }
 
     // ---- sphere overlaps ----
@@ -495,16 +711,33 @@ public final class CollisionLibrary {
     @ScriptCallable(keywords = {"area", "radius"})
     @ScriptPin(split = true)
     public static OverlapResults sphereOverlapActors(
-            ScriptContext run, @ScriptPin(defaultToSelf = true) @Nullable ESObject around, Vector3fc spherePos,
+            ScriptContext run,
+            @ScriptPin(defaultToSelf = true) @Nullable ESObject around,
+            Vector3fc spherePos,
             @ScriptPin(defaultValue = "3") float sphereRadius,
             @ScriptPin(kind = "collision_object_types") String objectTypes,
-            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
-            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
+            @Nullable List<Entity> actorsToIgnore,
+            @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            DrawDebugTrace drawDebugType,
+            @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
             @ScriptPin(kind = "color", defaultValue = GREEN) int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
-        return overlap(run, "sphereOverlapActors", sphere(sphereRadius), Collision.NO_TURN, around, spherePos,
-                CollisionQuery.Mode.OBJECT_TYPES, objectTypes, "", actorsToIgnore, ignoreSelf, drawDebugType,
-                traceColor, traceHitColor, drawTime);
+        return overlap(
+                run,
+                "sphereOverlapActors",
+                sphere(sphereRadius),
+                Collision.NO_TURN,
+                around,
+                spherePos,
+                CollisionQuery.Mode.OBJECT_TYPES,
+                objectTypes,
+                "",
+                actorsToIgnore,
+                ignoreSelf,
+                drawDebugType,
+                traceColor,
+                traceHitColor,
+                drawTime);
     }
 
     /**
@@ -530,17 +763,34 @@ public final class CollisionLibrary {
     @ScriptCallable(keywords = {"area", "radius"})
     @ScriptPin(split = true)
     public static OverlapResults sphereOverlapActorsByChannel(
-            ScriptContext run, @ScriptPin(defaultToSelf = true) @Nullable ESObject around, Vector3fc spherePos,
+            ScriptContext run,
+            @ScriptPin(defaultToSelf = true) @Nullable ESObject around,
+            Vector3fc spherePos,
             @ScriptPin(defaultValue = "3") float sphereRadius,
             @ScriptPin(kind = "collision_channel", defaultValue = CollisionChannels.ATTACK_ID) String channel,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
-            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
-            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
+            @Nullable List<Entity> actorsToIgnore,
+            @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            DrawDebugTrace drawDebugType,
+            @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
             @ScriptPin(kind = "color", defaultValue = GREEN) int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
-        return overlap(run, "sphereOverlapActorsByChannel", sphere(sphereRadius), Collision.NO_TURN, around, spherePos,
-                CollisionQuery.Mode.CHANNEL, channel, onlyObjectTypes, actorsToIgnore, ignoreSelf, drawDebugType,
-                traceColor, traceHitColor, drawTime);
+        return overlap(
+                run,
+                "sphereOverlapActorsByChannel",
+                sphere(sphereRadius),
+                Collision.NO_TURN,
+                around,
+                spherePos,
+                CollisionQuery.Mode.CHANNEL,
+                channel,
+                onlyObjectTypes,
+                actorsToIgnore,
+                ignoreSelf,
+                drawDebugType,
+                traceColor,
+                traceHitColor,
+                drawTime);
     }
 
     /**
@@ -566,17 +816,34 @@ public final class CollisionLibrary {
     @ScriptCallable(keywords = {"area", "radius"})
     @ScriptPin(split = true)
     public static OverlapResults sphereOverlapActorsByProfile(
-            ScriptContext run, @ScriptPin(defaultToSelf = true) @Nullable ESObject around, Vector3fc spherePos,
+            ScriptContext run,
+            @ScriptPin(defaultToSelf = true) @Nullable ESObject around,
+            Vector3fc spherePos,
             @ScriptPin(defaultValue = "3") float sphereRadius,
             @ScriptPin(kind = "collision_profile") String profileName,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
-            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
-            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
+            @Nullable List<Entity> actorsToIgnore,
+            @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            DrawDebugTrace drawDebugType,
+            @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
             @ScriptPin(kind = "color", defaultValue = GREEN) int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
-        return overlap(run, "sphereOverlapActorsByProfile", sphere(sphereRadius), Collision.NO_TURN, around, spherePos,
-                CollisionQuery.Mode.PROFILE, profileName, onlyObjectTypes, actorsToIgnore, ignoreSelf, drawDebugType,
-                traceColor, traceHitColor, drawTime);
+        return overlap(
+                run,
+                "sphereOverlapActorsByProfile",
+                sphere(sphereRadius),
+                Collision.NO_TURN,
+                around,
+                spherePos,
+                CollisionQuery.Mode.PROFILE,
+                profileName,
+                onlyObjectTypes,
+                actorsToIgnore,
+                ignoreSelf,
+                drawDebugType,
+                traceColor,
+                traceHitColor,
+                drawTime);
     }
 
     // ---- box overlaps ----
@@ -600,16 +867,34 @@ public final class CollisionLibrary {
     @ScriptCallable(keywords = {"area", "box overlap actors with orientation"})
     @ScriptPin(split = true)
     public static OverlapResults boxOverlapActors(
-            ScriptContext run, @ScriptPin(defaultToSelf = true) @Nullable ESObject around, Vector3fc boxPos,
-            @ScriptPin(defaultValue = "1, 1, 1") Vector3fc boxExtent, Vector3fc orientation,
+            ScriptContext run,
+            @ScriptPin(defaultToSelf = true) @Nullable ESObject around,
+            Vector3fc boxPos,
+            @ScriptPin(defaultValue = "1, 1, 1") Vector3fc boxExtent,
+            Vector3fc orientation,
             @ScriptPin(kind = "collision_object_types") String objectTypes,
-            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
-            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
+            @Nullable List<Entity> actorsToIgnore,
+            @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            DrawDebugTrace drawDebugType,
+            @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
             @ScriptPin(kind = "color", defaultValue = GREEN) int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
-        return overlap(run, "boxOverlapActors", box(boxExtent), turn(orientation), around, boxPos,
-                CollisionQuery.Mode.OBJECT_TYPES, objectTypes, "", actorsToIgnore, ignoreSelf, drawDebugType,
-                traceColor, traceHitColor, drawTime);
+        return overlap(
+                run,
+                "boxOverlapActors",
+                box(boxExtent),
+                turn(orientation),
+                around,
+                boxPos,
+                CollisionQuery.Mode.OBJECT_TYPES,
+                objectTypes,
+                "",
+                actorsToIgnore,
+                ignoreSelf,
+                drawDebugType,
+                traceColor,
+                traceHitColor,
+                drawTime);
     }
 
     /**
@@ -632,17 +917,35 @@ public final class CollisionLibrary {
     @ScriptCallable(keywords = {"area", "box overlap actors with orientation"})
     @ScriptPin(split = true)
     public static OverlapResults boxOverlapActorsByChannel(
-            ScriptContext run, @ScriptPin(defaultToSelf = true) @Nullable ESObject around, Vector3fc boxPos,
-            @ScriptPin(defaultValue = "1, 1, 1") Vector3fc boxExtent, Vector3fc orientation,
+            ScriptContext run,
+            @ScriptPin(defaultToSelf = true) @Nullable ESObject around,
+            Vector3fc boxPos,
+            @ScriptPin(defaultValue = "1, 1, 1") Vector3fc boxExtent,
+            Vector3fc orientation,
             @ScriptPin(kind = "collision_channel", defaultValue = CollisionChannels.ATTACK_ID) String channel,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
-            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
-            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
+            @Nullable List<Entity> actorsToIgnore,
+            @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            DrawDebugTrace drawDebugType,
+            @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
             @ScriptPin(kind = "color", defaultValue = GREEN) int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
-        return overlap(run, "boxOverlapActorsByChannel", box(boxExtent), turn(orientation), around, boxPos,
-                CollisionQuery.Mode.CHANNEL, channel, onlyObjectTypes, actorsToIgnore, ignoreSelf, drawDebugType,
-                traceColor, traceHitColor, drawTime);
+        return overlap(
+                run,
+                "boxOverlapActorsByChannel",
+                box(boxExtent),
+                turn(orientation),
+                around,
+                boxPos,
+                CollisionQuery.Mode.CHANNEL,
+                channel,
+                onlyObjectTypes,
+                actorsToIgnore,
+                ignoreSelf,
+                drawDebugType,
+                traceColor,
+                traceHitColor,
+                drawTime);
     }
 
     /**
@@ -665,17 +968,35 @@ public final class CollisionLibrary {
     @ScriptCallable(keywords = {"area", "box overlap actors with orientation"})
     @ScriptPin(split = true)
     public static OverlapResults boxOverlapActorsByProfile(
-            ScriptContext run, @ScriptPin(defaultToSelf = true) @Nullable ESObject around, Vector3fc boxPos,
-            @ScriptPin(defaultValue = "1, 1, 1") Vector3fc boxExtent, Vector3fc orientation,
+            ScriptContext run,
+            @ScriptPin(defaultToSelf = true) @Nullable ESObject around,
+            Vector3fc boxPos,
+            @ScriptPin(defaultValue = "1, 1, 1") Vector3fc boxExtent,
+            Vector3fc orientation,
             @ScriptPin(kind = "collision_profile") String profileName,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
-            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
-            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
+            @Nullable List<Entity> actorsToIgnore,
+            @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            DrawDebugTrace drawDebugType,
+            @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
             @ScriptPin(kind = "color", defaultValue = GREEN) int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
-        return overlap(run, "boxOverlapActorsByProfile", box(boxExtent), turn(orientation), around, boxPos,
-                CollisionQuery.Mode.PROFILE, profileName, onlyObjectTypes, actorsToIgnore, ignoreSelf, drawDebugType,
-                traceColor, traceHitColor, drawTime);
+        return overlap(
+                run,
+                "boxOverlapActorsByProfile",
+                box(boxExtent),
+                turn(orientation),
+                around,
+                boxPos,
+                CollisionQuery.Mode.PROFILE,
+                profileName,
+                onlyObjectTypes,
+                actorsToIgnore,
+                ignoreSelf,
+                drawDebugType,
+                traceColor,
+                traceHitColor,
+                drawTime);
     }
 
     // ---- capsule overlaps ----
@@ -701,16 +1022,35 @@ public final class CollisionLibrary {
     @ScriptCallable(keywords = {"area", "capsule overlap actors with orientation"})
     @ScriptPin(split = true)
     public static OverlapResults capsuleOverlapActors(
-            ScriptContext run, @ScriptPin(defaultToSelf = true) @Nullable ESObject around, Vector3fc capsulePos,
-            @ScriptPin(defaultValue = "0.5") float radius, @ScriptPin(defaultValue = "1") float halfHeight,
-            Vector3fc orientation, @ScriptPin(kind = "collision_object_types") String objectTypes,
-            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
-            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
+            ScriptContext run,
+            @ScriptPin(defaultToSelf = true) @Nullable ESObject around,
+            Vector3fc capsulePos,
+            @ScriptPin(defaultValue = "0.5") float radius,
+            @ScriptPin(defaultValue = "1") float halfHeight,
+            Vector3fc orientation,
+            @ScriptPin(kind = "collision_object_types") String objectTypes,
+            @Nullable List<Entity> actorsToIgnore,
+            @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            DrawDebugTrace drawDebugType,
+            @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
             @ScriptPin(kind = "color", defaultValue = GREEN) int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
-        return overlap(run, "capsuleOverlapActors", EsShape.capsule(radius, halfHeight), turn(orientation), around,
-                capsulePos, CollisionQuery.Mode.OBJECT_TYPES, objectTypes, "", actorsToIgnore, ignoreSelf,
-                drawDebugType, traceColor, traceHitColor, drawTime);
+        return overlap(
+                run,
+                "capsuleOverlapActors",
+                EsShape.capsule(radius, halfHeight),
+                turn(orientation),
+                around,
+                capsulePos,
+                CollisionQuery.Mode.OBJECT_TYPES,
+                objectTypes,
+                "",
+                actorsToIgnore,
+                ignoreSelf,
+                drawDebugType,
+                traceColor,
+                traceHitColor,
+                drawTime);
     }
 
     /**
@@ -735,18 +1075,36 @@ public final class CollisionLibrary {
     @ScriptCallable(keywords = {"area", "capsule overlap actors with orientation"})
     @ScriptPin(split = true)
     public static OverlapResults capsuleOverlapActorsByChannel(
-            ScriptContext run, @ScriptPin(defaultToSelf = true) @Nullable ESObject around, Vector3fc capsulePos,
-            @ScriptPin(defaultValue = "0.5") float radius, @ScriptPin(defaultValue = "1") float halfHeight,
+            ScriptContext run,
+            @ScriptPin(defaultToSelf = true) @Nullable ESObject around,
+            Vector3fc capsulePos,
+            @ScriptPin(defaultValue = "0.5") float radius,
+            @ScriptPin(defaultValue = "1") float halfHeight,
             Vector3fc orientation,
             @ScriptPin(kind = "collision_channel", defaultValue = CollisionChannels.ATTACK_ID) String channel,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
-            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
-            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
+            @Nullable List<Entity> actorsToIgnore,
+            @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            DrawDebugTrace drawDebugType,
+            @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
             @ScriptPin(kind = "color", defaultValue = GREEN) int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
-        return overlap(run, "capsuleOverlapActorsByChannel", EsShape.capsule(radius, halfHeight), turn(orientation),
-                around, capsulePos, CollisionQuery.Mode.CHANNEL, channel, onlyObjectTypes, actorsToIgnore, ignoreSelf,
-                drawDebugType, traceColor, traceHitColor, drawTime);
+        return overlap(
+                run,
+                "capsuleOverlapActorsByChannel",
+                EsShape.capsule(radius, halfHeight),
+                turn(orientation),
+                around,
+                capsulePos,
+                CollisionQuery.Mode.CHANNEL,
+                channel,
+                onlyObjectTypes,
+                actorsToIgnore,
+                ignoreSelf,
+                drawDebugType,
+                traceColor,
+                traceHitColor,
+                drawTime);
     }
 
     /**
@@ -771,54 +1129,118 @@ public final class CollisionLibrary {
     @ScriptCallable(keywords = {"area", "capsule overlap actors with orientation"})
     @ScriptPin(split = true)
     public static OverlapResults capsuleOverlapActorsByProfile(
-            ScriptContext run, @ScriptPin(defaultToSelf = true) @Nullable ESObject around, Vector3fc capsulePos,
-            @ScriptPin(defaultValue = "0.5") float radius, @ScriptPin(defaultValue = "1") float halfHeight,
-            Vector3fc orientation, @ScriptPin(kind = "collision_profile") String profileName,
+            ScriptContext run,
+            @ScriptPin(defaultToSelf = true) @Nullable ESObject around,
+            Vector3fc capsulePos,
+            @ScriptPin(defaultValue = "0.5") float radius,
+            @ScriptPin(defaultValue = "1") float halfHeight,
+            Vector3fc orientation,
+            @ScriptPin(kind = "collision_profile") String profileName,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
-            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
-            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
+            @Nullable List<Entity> actorsToIgnore,
+            @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            DrawDebugTrace drawDebugType,
+            @ScriptPin(kind = "color", defaultValue = RED) int traceColor,
             @ScriptPin(kind = "color", defaultValue = GREEN) int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
-        return overlap(run, "capsuleOverlapActorsByProfile", EsShape.capsule(radius, halfHeight), turn(orientation),
-                around, capsulePos, CollisionQuery.Mode.PROFILE, profileName, onlyObjectTypes, actorsToIgnore,
-                ignoreSelf, drawDebugType, traceColor, traceHitColor, drawTime);
+        return overlap(
+                run,
+                "capsuleOverlapActorsByProfile",
+                EsShape.capsule(radius, halfHeight),
+                turn(orientation),
+                around,
+                capsulePos,
+                CollisionQuery.Mode.PROFILE,
+                profileName,
+                onlyObjectTypes,
+                actorsToIgnore,
+                ignoreSelf,
+                drawDebugType,
+                traceColor,
+                traceHitColor,
+                drawTime);
     }
 
     // ---- shared ----
 
-    private static TraceResults trace(ScriptContext run, String tag, @Nullable EsShape shape, Quaternionf rotation,
-                                      @Nullable Vector3fc start, @Nullable Vector3fc end, CollisionQuery.Mode mode,
-                                      @Nullable String filter, @Nullable String onlyObjectTypes,
-                                      @Nullable List<Entity> actorsToIgnore, boolean ignoreSelf,
-                                      @Nullable DrawDebugTrace drawDebugType, int traceColor, int traceHitColor,
-                                      float drawTime) {
+    private static TraceResults trace(
+            ScriptContext run,
+            String tag,
+            @Nullable EsShape shape,
+            Quaternionf rotation,
+            @Nullable Vector3fc start,
+            @Nullable Vector3fc end,
+            CollisionQuery.Mode mode,
+            @Nullable String filter,
+            @Nullable String onlyObjectTypes,
+            @Nullable List<Entity> actorsToIgnore,
+            boolean ignoreSelf,
+            @Nullable DrawDebugTrace drawDebugType,
+            int traceColor,
+            int traceHitColor,
+            float drawTime) {
         Level level = run.level();
         List<HitResult> hits = new ArrayList<>(2);
         if (level != null) {
             Vec3 from = vec(start);
             Vec3 to = vec(end);
-            TraceQuery query = shape == null ? Collision.trace(level, from, to)
+            TraceQuery query = shape == null
+                    ? Collision.trace(level, from, to)
                     : Collision.sweep(level, shape, rotation, from, to);
-            asked(query, run, tag, mode, filter, onlyObjectTypes, actorsToIgnore, ignoreSelf, drawDebugType, traceColor,
-                    traceHitColor, drawTime).multi(hits);
+            asked(
+                            query,
+                            run,
+                            tag,
+                            mode,
+                            filter,
+                            onlyObjectTypes,
+                            actorsToIgnore,
+                            ignoreSelf,
+                            drawDebugType,
+                            traceColor,
+                            traceHitColor,
+                            drawTime)
+                    .multi(hits);
         }
         return TraceResults.of(hits);
     }
 
     /** The {@code ...Overlap Actors} functions: entities only, as the name says — blocks are not actors. */
-    private static OverlapResults overlap(ScriptContext run, String tag, EsShape shape, Quaternionf rotation,
-                                          @Nullable ESObject around, @Nullable Vector3fc at, CollisionQuery.Mode mode,
-                                          @Nullable String filter, @Nullable String onlyObjectTypes,
-                                          @Nullable List<Entity> actorsToIgnore, boolean ignoreSelf,
-                                          @Nullable DrawDebugTrace drawDebugType, int traceColor, int traceHitColor,
-                                          float drawTime) {
+    private static OverlapResults overlap(
+            ScriptContext run,
+            String tag,
+            EsShape shape,
+            Quaternionf rotation,
+            @Nullable ESObject around,
+            @Nullable Vector3fc at,
+            CollisionQuery.Mode mode,
+            @Nullable String filter,
+            @Nullable String onlyObjectTypes,
+            @Nullable List<Entity> actorsToIgnore,
+            boolean ignoreSelf,
+            @Nullable DrawDebugTrace drawDebugType,
+            int traceColor,
+            int traceHitColor,
+            float drawTime) {
         Level level = run.level();
         Vec3 centre = centre(around, at);
         List<OverlapResult> found = new ArrayList<>(2);
         if (level != null && centre != null) {
-            asked(Collision.overlap(level, shape, rotation, centre), run, tag, mode, filter, onlyObjectTypes,
-                    actorsToIgnore, ignoreSelf, drawDebugType, traceColor, traceHitColor, drawTime)
-                    .world(false).multi(found);
+            asked(
+                            Collision.overlap(level, shape, rotation, centre),
+                            run,
+                            tag,
+                            mode,
+                            filter,
+                            onlyObjectTypes,
+                            actorsToIgnore,
+                            ignoreSelf,
+                            drawDebugType,
+                            traceColor,
+                            traceHitColor,
+                            drawTime)
+                    .world(false)
+                    .multi(found);
         }
         return OverlapResults.of(found);
     }
@@ -840,12 +1262,19 @@ public final class CollisionLibrary {
         return tree == null || tree.level() == null ? null : around.levelPosition(1f);
     }
 
-    private static <Q extends CollisionQuery<Q>> Q asked(Q query, ScriptContext run, String tag,
-                                                        CollisionQuery.Mode mode, @Nullable String filter,
-                                                        @Nullable String onlyObjectTypes,
-                                                        @Nullable List<Entity> actorsToIgnore, boolean ignoreSelf,
-                                                        @Nullable DrawDebugTrace drawDebugType, int traceColor,
-                                                        int traceHitColor, float drawTime) {
+    private static <Q extends CollisionQuery<Q>> Q asked(
+            Q query,
+            ScriptContext run,
+            String tag,
+            CollisionQuery.Mode mode,
+            @Nullable String filter,
+            @Nullable String onlyObjectTypes,
+            @Nullable List<Entity> actorsToIgnore,
+            boolean ignoreSelf,
+            @Nullable DrawDebugTrace drawDebugType,
+            int traceColor,
+            int traceHitColor,
+            float drawTime) {
         String value = filter == null ? "" : filter.trim();
         switch (mode) {
             case OBJECT_TYPES -> query.byObjectTypes(types(value));
@@ -855,15 +1284,27 @@ public final class CollisionLibrary {
         if (mode != CollisionQuery.Mode.OBJECT_TYPES && onlyObjectTypes != null && !onlyObjectTypes.isBlank()) {
             query.onlyObjectTypes(types(onlyObjectTypes.trim()));
         }
-        return common(query, tag, ignoreSelf ? run.hostEntity() : null, actorsToIgnore, drawDebugType, traceColor,
-                traceHitColor, drawTime);
+        return common(
+                query,
+                tag,
+                ignoreSelf ? run.hostEntity() : null,
+                actorsToIgnore,
+                drawDebugType,
+                traceColor,
+                traceHitColor,
+                drawTime);
     }
 
     /** What every query function ends with: who is left out, how it is drawn, and its tag. */
-    static <Q extends CollisionQuery<Q>> Q common(Q query, String tag, @Nullable Entity self,
-                                                 @Nullable List<Entity> actorsToIgnore,
-                                                 @Nullable DrawDebugTrace drawDebugType, int traceColor,
-                                                 int traceHitColor, float drawTime) {
+    static <Q extends CollisionQuery<Q>> Q common(
+            Q query,
+            String tag,
+            @Nullable Entity self,
+            @Nullable List<Entity> actorsToIgnore,
+            @Nullable DrawDebugTrace drawDebugType,
+            int traceColor,
+            int traceHitColor,
+            float drawTime) {
         if (self != null) {
             query.ignore(self);
         }
@@ -874,8 +1315,12 @@ public final class CollisionLibrary {
                 }
             }
         }
-        return query.debug(drawDebugType == null ? DrawDebugTrace.NONE : drawDebugType, drawTime, traceColor,
-                traceHitColor).tag(tag);
+        return query.debug(
+                        drawDebugType == null ? DrawDebugTrace.NONE : drawDebugType,
+                        drawTime,
+                        traceColor,
+                        traceHitColor)
+                .tag(tag);
     }
 
     /** Object types separated by commas, as the object types pin holds them. */
@@ -902,7 +1347,8 @@ public final class CollisionLibrary {
         if (degrees == null || degrees.lengthSquared() == 0f) {
             return Collision.NO_TURN;
         }
-        return new Quaternionf().rotateY((float) Math.toRadians(degrees.y()))
+        return new Quaternionf()
+                .rotateY((float) Math.toRadians(degrees.y()))
                 .rotateX((float) Math.toRadians(degrees.x()))
                 .rotateZ((float) Math.toRadians(degrees.z()));
     }

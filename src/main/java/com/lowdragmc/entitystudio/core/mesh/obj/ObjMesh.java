@@ -20,8 +20,7 @@ import java.util.List;
 public record ObjMesh(List<ObjGroup> groups, String mtlLib) {
 
     /** One material's worth of triangles. */
-    public record ObjGroup(String material, float[] positions, float[] normals, float[] uv0,
-                           int[] indices) {
+    public record ObjGroup(String material, float[] positions, float[] normals, float[] uv0, int[] indices) {
 
         public int vertexCount() {
             return positions.length / 3;

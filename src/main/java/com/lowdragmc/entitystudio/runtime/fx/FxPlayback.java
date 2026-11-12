@@ -2,10 +2,9 @@ package com.lowdragmc.entitystudio.runtime.fx;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.List;
 
 /**
  * <b>What a side that draws offers scripts about FX</b> — spawning one, finding the ones a body is
@@ -23,24 +22,44 @@ public interface FxPlayback {
      * Null when the FX does not exist or the tree has no level to play into.
      */
     @Nullable
-    FxHandle spawnAt(ESObject object, String fx, boolean attached, Vector3f offset,
-                     Vector3f rotationDegrees, Vector3f scale, String tag);
+    FxHandle spawnAt(
+            ESObject object,
+            String fx,
+            boolean attached,
+            Vector3f offset,
+            Vector3f rotationDegrees,
+            Vector3f scale,
+            String tag);
 
     /**
      * Plays {@code fx} at a bone of the body an animated object belongs to — the pose's bone by
      * name, the body when it has none. Null as above.
      */
     @Nullable
-    FxHandle spawnAtBone(ESObject body, String bone, String fx, boolean attached, Vector3f offset,
-                         Vector3f rotationDegrees, Vector3f scale, String tag);
+    FxHandle spawnAtBone(
+            ESObject body,
+            String bone,
+            String fx,
+            boolean attached,
+            Vector3f offset,
+            Vector3f rotationDegrees,
+            Vector3f scale,
+            String tag);
 
     /**
      * Plays {@code fx} at a place in the tree's world, for the tree — Unreal's {@code SpawnSystemAtLocation}: it stays
      * there. {@code normal} turns the FX's up out of a surface; zero leaves it upright. Null as above.
      */
     @Nullable
-    FxHandle spawnAtLocation(PrefabInstance tree, String fx, net.minecraft.world.phys.Vec3 position, Vector3f normal,
-                             Vector3f offset, Vector3f rotationDegrees, Vector3f scale, String tag);
+    FxHandle spawnAtLocation(
+            PrefabInstance tree,
+            String fx,
+            net.minecraft.world.phys.Vec3 position,
+            Vector3f normal,
+            Vector3f offset,
+            Vector3f rotationDegrees,
+            Vector3f scale,
+            String tag);
 
     /** The effects a notify with this label started on the tree and still playing. */
     List<FxHandle> ofNotify(PrefabInstance tree, String label);

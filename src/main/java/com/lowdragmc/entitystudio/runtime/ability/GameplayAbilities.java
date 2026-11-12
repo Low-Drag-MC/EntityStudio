@@ -2,14 +2,13 @@ package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The abilities a mod wrote in Java — the registry {@link GameplayAbility} implementations live in, and the Java half
@@ -27,13 +26,11 @@ import java.util.function.Supplier;
  */
 public final class GameplayAbilities {
 
-    private record Registered(AbilityDef def, Supplier<GameplayAbility> factory) {
-    }
+    private record Registered(AbilityDef def, Supplier<GameplayAbility> factory) {}
 
     private static final Map<String, Registered> REGISTERED = new ConcurrentHashMap<>();
 
-    private GameplayAbilities() {
-    }
+    private GameplayAbilities() {}
 
     /**
      * Registers one, replacing any earlier registration of the same name.
@@ -46,8 +43,7 @@ public final class GameplayAbilities {
      *                return the same object every time.
      * @return the definition, so that a caller granting it directly does not have to look it up
      */
-    public static AbilityDef define(String id, AbilitySettings settings,
-                                    Supplier<GameplayAbility> factory) {
+    public static AbilityDef define(String id, AbilitySettings settings, Supplier<GameplayAbility> factory) {
         if (id == null || id.isEmpty() || factory == null) {
             throw new IllegalArgumentException("a Java ability needs a name and a factory");
         }

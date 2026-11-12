@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.core.navigation;
 
 import it.unimi.dsi.fastutil.HashCommon;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
-
 import java.util.Arrays;
 
 /**
@@ -46,6 +45,7 @@ public final class NavRegionLinks {
     static final int MAX_UNITS = 1 << 20;
     /** How many labels one table holds; past it the last says only what all of those merged into it say. */
     private static final int MAX_TABLE = 1 << 16;
+
     private static final int LABEL_SHIFT = 20;
     private static final int PORTAL_SHIFT = 36;
 
@@ -138,7 +138,9 @@ public final class NavRegionLinks {
      * whose children are {@code childBlocks} a side.
      */
     static int carriedUp(int portal, int index, int childBlocks) {
-        return portal(portalX(portal) + (index & 1) * childBlocks, portalZ(portal) + (index >> 2 & 1) * childBlocks,
+        return portal(
+                portalX(portal) + (index & 1) * childBlocks,
+                portalZ(portal) + (index >> 2 & 1) * childBlocks,
                 portalFloor(portal) + (index >> 1 & 1) * childBlocks * 16);
     }
 
@@ -154,7 +156,9 @@ public final class NavRegionLinks {
         if (this == NONE) {
             return 0;
         }
-        return 24 + NavSection.arrayBytes(start.length, 4) + NavSection.arrayBytes(edges.length, 8)
+        return 24
+                + NavSection.arrayBytes(start.length, 4)
+                + NavSection.arrayBytes(edges.length, 8)
                 + NavSection.arrayBytes(labels.length, 8);
     }
 
@@ -169,8 +173,11 @@ public final class NavRegionLinks {
      * such a label out.
      */
     public static long need(int step, int jump, int down, int swimExit, int maxHeight, boolean narrow) {
-        return (long) clamp(step) << STEP_SHIFT | (long) clamp(jump) << JUMP_SHIFT | (long) clamp(down) << DOWN_SHIFT
-                | (long) clamp(swimExit) << SWIM_EXIT_SHIFT | (long) clamp(maxHeight) << HEIGHT_SHIFT
+        return (long) clamp(step) << STEP_SHIFT
+                | (long) clamp(jump) << JUMP_SHIFT
+                | (long) clamp(down) << DOWN_SHIFT
+                | (long) clamp(swimExit) << SWIM_EXIT_SHIFT
+                | (long) clamp(maxHeight) << HEIGHT_SHIFT
                 | (narrow ? NARROW : 0L);
     }
 
@@ -204,19 +211,26 @@ public final class NavRegionLinks {
      * search, a bit per number.
      */
     public static boolean passes(long need, long all, long any, NavAgent agent, long allowed) {
-        return agent.step16() >= step(need) && agent.jump16() >= jump(need)
+        return agent.step16() >= step(need)
+                && agent.jump16() >= jump(need)
                 && Math.max(agent.drop16(), agent.step16()) >= down(need)
-                && agent.swimExit16() >= swimExit(need) && agent.height16() <= maxHeight(need)
+                && agent.swimExit16() >= swimExit(need)
+                && agent.height16() <= maxHeight(need)
                 && ((need & NARROW) == 0 || agent.width16() <= NavPathfinder.DOORWAY)
-                && (allowed & all) == all && (any == 0L || (allowed & any) != 0L);
+                && (allowed & all) == all
+                && (any == 0L || (allowed & any) != 0L);
     }
 
     /** Whether everybody who passes label b passes label a — a says no more than b. */
     static boolean covers(long needA, long allA, long anyA, long needB, long allB, long anyB) {
-        return step(needA) <= step(needB) && jump(needA) <= jump(needB) && down(needA) <= down(needB)
-                && swimExit(needA) <= swimExit(needB) && maxHeight(needA) >= maxHeight(needB)
+        return step(needA) <= step(needB)
+                && jump(needA) <= jump(needB)
+                && down(needA) <= down(needB)
+                && swimExit(needA) <= swimExit(needB)
+                && maxHeight(needA) >= maxHeight(needB)
                 && ((needA & NARROW) == 0 || (needB & NARROW) != 0)
-                && (allA & ~allB) == 0 && (anyA == 0L || anyB != 0L && (anyB & ~anyA) == 0);
+                && (allA & ~allB) == 0
+                && (anyA == 0L || anyB != 0L && (anyB & ~anyA) == 0);
     }
 
     // ---- building ----
@@ -231,11 +245,13 @@ public final class NavRegionLinks {
         private int[] pairTo = new int[64];
         /** Per pair, its labels: {@link #MAX_LABELS} slots each. */
         private long[] needs = new long[64 * MAX_LABELS];
+
         private long[] alls = new long[64 * MAX_LABELS];
         private long[] anys = new long[64 * MAX_LABELS];
         private int[] labelCount = new int[64];
         /** Per pair: its steps' leaving places summed, and how many — the {@link #portal} is their average. */
         private int[] sumX = new int[64];
+
         private int[] sumZ = new int[64];
         private int[] sumFloor = new int[64];
         private int[] steps = new int[64];
@@ -358,7 +374,9 @@ public final class NavRegionLinks {
                 }
                 int base = p * MAX_LABELS;
                 int n = steps[p];
-                long at = portal(Math.round((float) sumX[p] / n), Math.round((float) sumZ[p] / n),
+                long at = portal(
+                        Math.round((float) sumX[p] / n),
+                        Math.round((float) sumZ[p] / n),
                         Math.round((float) sumFloor[p] / n));
                 for (int i = 0; i < labelCount[p]; i++) {
                     long label = intern(needs[base + i], alls[base + i], anys[base + i]);
@@ -370,6 +388,7 @@ public final class NavRegionLinks {
 
         /** The labels of the links being built, each once, by where they are in it. */
         private long[] table = new long[3 * 64];
+
         private int tableCount;
         /** Open-addressed over a label's three numbers: its place in the table and one, or 0 for none. */
         private int[] slots = new int[128];
@@ -405,8 +424,12 @@ public final class NavRegionLinks {
 
         /** The numbers both labels let through: the smaller need of each, the larger room. */
         private static long loosest(long a, long b) {
-            return need(Math.min(step(a), step(b)), Math.min(jump(a), jump(b)), Math.min(down(a), down(b)),
-                    Math.min(swimExit(a), swimExit(b)), Math.max(maxHeight(a), maxHeight(b)),
+            return need(
+                    Math.min(step(a), step(b)),
+                    Math.min(jump(a), jump(b)),
+                    Math.min(down(a), down(b)),
+                    Math.min(swimExit(a), swimExit(b)),
+                    Math.max(maxHeight(a), maxHeight(b)),
                     (a & NARROW) != 0 && (b & NARROW) != 0);
         }
     }

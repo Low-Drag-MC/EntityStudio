@@ -18,8 +18,7 @@ import org.joml.Matrix4f;
  */
 public final class BoneSpaces {
 
-    private BoneSpaces() {
-    }
+    private BoneSpaces() {}
 
     /**
      * Rewrites {@code inOut}, a component-space matrix of {@code joint}, into {@code space}.
@@ -27,12 +26,17 @@ public final class BoneSpaces {
      * @param rigToWorld the rig's matrix into the level, read only for {@link BoneControlSpace#WorldSpace}
      * @param model      the pose the bone's parent (and the bone itself) is read from
      */
-    public static void toBoneSpace(Matrix4f rigToWorld, Skeleton skeleton, ModelPose model, Matrix4f inOut,
-                                   int joint, BoneControlSpace space, Matrix4f scratch) {
+    public static void toBoneSpace(
+            Matrix4f rigToWorld,
+            Skeleton skeleton,
+            ModelPose model,
+            Matrix4f inOut,
+            int joint,
+            BoneControlSpace space,
+            Matrix4f scratch) {
         switch (space) {
             case WorldSpace -> rigToWorld.mulAffine(inOut, inOut);
-            case ComponentSpace -> {
-            }
+            case ComponentSpace -> {}
             case ParentBoneSpace -> {
                 int parent = skeleton.joint(joint).parent();
                 if (parent >= 0) {
@@ -44,12 +48,17 @@ public final class BoneSpaces {
     }
 
     /** The inverse of {@link #toBoneSpace}: a matrix given in {@code space} becomes component space. */
-    public static void toComponentSpace(Matrix4f rigToWorld, Skeleton skeleton, ModelPose model, Matrix4f inOut,
-                                        int joint, BoneControlSpace space, Matrix4f scratch) {
+    public static void toComponentSpace(
+            Matrix4f rigToWorld,
+            Skeleton skeleton,
+            ModelPose model,
+            Matrix4f inOut,
+            int joint,
+            BoneControlSpace space,
+            Matrix4f scratch) {
         switch (space) {
             case WorldSpace -> rigToWorld.invertAffine(scratch).mulAffine(inOut, inOut);
-            case ComponentSpace -> {
-            }
+            case ComponentSpace -> {}
             case ParentBoneSpace -> {
                 int parent = skeleton.joint(joint).parent();
                 if (parent >= 0) {

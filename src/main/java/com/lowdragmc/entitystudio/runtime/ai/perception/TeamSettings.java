@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.ai.perception;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-
 import java.util.List;
 
 /**

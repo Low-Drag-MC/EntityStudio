@@ -1,21 +1,20 @@
 package com.lowdragmc.entitystudio.client.notify;
 
-import com.lowdragmc.entitystudio.client.fx.FxProperties;
-import com.lowdragmc.entitystudio.core.clip.ClipCurve;
-import com.lowdragmc.entitystudio.core.clip.Interpolation;
-import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
-import net.minecraft.nbt.ListTag;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.client.fx.FxProperties;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.List;
+import net.minecraft.nbt.ListTag;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 /**
  * {@link FxPropertyDrive} on its own: what one row of "animate this property over the window" reads
@@ -30,18 +29,18 @@ class FxPropertyDriveTest {
 
     /** A two-key ramp over the whole window — the shape most drives are. */
     private static ClipCurve ramp(float from, float to) {
-        return new ClipCurve("", Interpolation.LINEAR, new float[]{0f, 1f}, new float[]{from, to});
+        return new ClipCurve("", Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {from, to});
     }
 
     @Test
     void channelsAreSampledAtTheWindowsOwnProgress() {
-        FxPropertyDrive drive = new FxPropertyDrive("trail", FxProperties.POSITION,
-                new ClipCurve[]{ramp(0f, 10f), ramp(1f, 1f), ramp(-2f, 2f)});
+        FxPropertyDrive drive = new FxPropertyDrive(
+                "trail", FxProperties.POSITION, new ClipCurve[] {ramp(0f, 10f), ramp(1f, 1f), ramp(-2f, 2f)});
         float[] out = new float[3];
 
-        assertArrayEquals(new float[]{0f, 1f, -2f}, drive.sample(0f, out), 1e-5f, "as the window opens");
-        assertArrayEquals(new float[]{5f, 1f, 0f}, drive.sample(0.5f, out), 1e-5f, "halfway through it");
-        assertArrayEquals(new float[]{10f, 1f, 2f}, drive.sample(1f, out), 1e-5f, "as it closes");
+        assertArrayEquals(new float[] {0f, 1f, -2f}, drive.sample(0f, out), 1e-5f, "as the window opens");
+        assertArrayEquals(new float[] {5f, 1f, 0f}, drive.sample(0.5f, out), 1e-5f, "halfway through it");
+        assertArrayEquals(new float[] {10f, 1f, 2f}, drive.sample(1f, out), 1e-5f, "as it closes");
     }
 
     /**
@@ -50,8 +49,9 @@ class FxPropertyDriveTest {
      */
     @Test
     void aCurveOverPartOfTheWindowHoldsEitherSide() {
-        FxPropertyDrive drive = new FxPropertyDrive("trail", "config.size", new ClipCurve[]{
-                new ClipCurve("", Interpolation.LINEAR, new float[]{0.25f, 0.75f}, new float[]{4f, 8f})});
+        FxPropertyDrive drive = new FxPropertyDrive("trail", "config.size", new ClipCurve[] {
+            new ClipCurve("", Interpolation.LINEAR, new float[] {0.25f, 0.75f}, new float[] {4f, 8f})
+        });
         float[] out = new float[1];
 
         assertEquals(4f, drive.sample(0f, out)[0], 1e-5f);
@@ -63,12 +63,15 @@ class FxPropertyDriveTest {
     void aRowThatNamesNothingYetIsSkippedRatherThanGuessedAt() {
         RecordingFx fx = new RecordingFx();
 
-        assertFalse(new FxPropertyDrive("", "config.size", new ClipCurve[]{ramp(0f, 1f)})
-                .push(fx, 0.5f, new float[1]), "no object picked");
-        assertFalse(new FxPropertyDrive("trail", "", new ClipCurve[]{ramp(0f, 1f)})
-                .push(fx, 0.5f, new float[1]), "no property picked");
-        assertFalse(new FxPropertyDrive("trail", "config.size", null)
-                .push(fx, 0.5f, new float[1]), "nothing authored to push");
+        assertFalse(
+                new FxPropertyDrive("", "config.size", new ClipCurve[] {ramp(0f, 1f)}).push(fx, 0.5f, new float[1]),
+                "no object picked");
+        assertFalse(
+                new FxPropertyDrive("trail", "", new ClipCurve[] {ramp(0f, 1f)}).push(fx, 0.5f, new float[1]),
+                "no property picked");
+        assertFalse(
+                new FxPropertyDrive("trail", "config.size", null).push(fx, 0.5f, new float[1]),
+                "nothing authored to push");
         assertTrue(fx.written.isEmpty());
     }
 
@@ -79,8 +82,8 @@ class FxPropertyDriveTest {
      */
     @Test
     void aDriveIsNotWrittenThroughAScratchTooSmallForIt() {
-        FxPropertyDrive drive = new FxPropertyDrive("trail", FxProperties.SCALE,
-                new ClipCurve[]{ramp(1f, 2f), ramp(1f, 2f), ramp(1f, 2f)});
+        FxPropertyDrive drive = new FxPropertyDrive(
+                "trail", FxProperties.SCALE, new ClipCurve[] {ramp(1f, 2f), ramp(1f, 2f), ramp(1f, 2f)});
         RecordingFx fx = new RecordingFx();
 
         assertFalse(drive.push(fx, 1f, new float[2]));
@@ -91,21 +94,24 @@ class FxPropertyDriveTest {
 
     @Test
     void whatIsPushedIsTheChannelsAndHowManyOfThemThereAre() {
-        FxPropertyDrive drive = new FxPropertyDrive("trail", "config.maxParticles",
-                new ClipCurve[]{ramp(2f, 20f)});
+        FxPropertyDrive drive = new FxPropertyDrive("trail", "config.maxParticles", new ClipCurve[] {ramp(2f, 20f)});
         RecordingFx fx = new RecordingFx();
 
         assertTrue(drive.push(fx, 0.5f, new float[3]));
         assertEquals(11f, fx.value("trail", "config.maxParticles"), 1e-5f);
-        assertEquals(1, fx.channels("trail", "config.maxParticles"),
+        assertEquals(
+                1,
+                fx.channels("trail", "config.maxParticles"),
                 "one channel, whatever the scratch it was sampled into is long");
     }
 
     @Test
     void aDriveSurvivesTheFile() {
-        FxPropertyDrive drive = new FxPropertyDrive("trail", FxProperties.ROTATION,
-                new ClipCurve[]{ramp(0f, 90f), new ClipCurve("", Interpolation.STEP,
-                        new float[]{0f, 0.5f}, new float[]{0f, 180f}), ramp(0f, 0f)});
+        FxPropertyDrive drive = new FxPropertyDrive("trail", FxProperties.ROTATION, new ClipCurve[] {
+            ramp(0f, 90f),
+            new ClipCurve("", Interpolation.STEP, new float[] {0f, 0.5f}, new float[] {0f, 180f}),
+            ramp(0f, 0f)
+        });
 
         FxPropertyDrive back = FxPropertyDrive.load(drive.save());
 
@@ -113,10 +119,13 @@ class FxPropertyDriveTest {
         assertEquals(FxProperties.ROTATION, back.property());
         assertEquals(3, back.channelCount());
         float[] out = new float[3];
-        assertArrayEquals(new float[]{36f, 0f, 0f}, back.sample(0.4f, out), 1e-4f,
+        assertArrayEquals(
+                new float[] {36f, 0f, 0f},
+                back.sample(0.4f, out),
+                1e-4f,
                 "⚠️ the step channel is still stepping: it holds 0 short of its second key rather than sliding");
-        assertArrayEquals(new float[]{45f, 180f, 0f}, back.sample(0.5f, out), 1e-4f, "and jumps on reaching it");
-        assertArrayEquals(new float[]{90f, 180f, 0f}, back.sample(1f, out), 1e-4f);
+        assertArrayEquals(new float[] {45f, 180f, 0f}, back.sample(0.5f, out), 1e-4f, "and jumps on reaching it");
+        assertArrayEquals(new float[] {90f, 180f, 0f}, back.sample(1f, out), 1e-4f);
     }
 
     /**
@@ -127,9 +136,9 @@ class FxPropertyDriveTest {
     @Test
     void aListOfDrivesSurvivesTheFileInOrder() {
         List<FxDrive> drives = List.of(
-                new FxPropertyDrive("trail", "config.size", new ClipCurve[]{ramp(1f, 0f)}),
-                new FxPropertyDrive("sparks", FxProperties.POSITION,
-                        new ClipCurve[]{ramp(0f, 1f), ramp(0f, 2f), ramp(0f, 3f)}));
+                new FxPropertyDrive("trail", "config.size", new ClipCurve[] {ramp(1f, 0f)}),
+                new FxPropertyDrive(
+                        "sparks", FxProperties.POSITION, new ClipCurve[] {ramp(0f, 1f), ramp(0f, 2f), ramp(0f, 3f)}));
 
         ListTag tag = FxDrive.saveAll(drives);
         List<FxDrive> back = FxDrive.loadAll(tag);
@@ -145,26 +154,26 @@ class FxPropertyDriveTest {
     /** A freshly bound row holds the FX's own value flat, so adding it changes nothing on screen. */
     @Test
     void aSeededDriveHoldsWhatItWasSeededWith() {
-        FxPropertyDrive drive = FxPropertyDrive.seeded("trail", FxProperties.SCALE,
-                new float[]{1f, 2f, 3f}, Interpolation.LINEAR);
+        FxPropertyDrive drive =
+                FxPropertyDrive.seeded("trail", FxProperties.SCALE, new float[] {1f, 2f, 3f}, Interpolation.LINEAR);
         float[] out = new float[3];
 
         assertTrue(drive.isComplete());
         assertEquals(3, drive.channelCount());
-        assertArrayEquals(new float[]{1f, 2f, 3f}, drive.sample(0f, out), 1e-5f);
-        assertArrayEquals(new float[]{1f, 2f, 3f}, drive.sample(1f, out), 1e-5f, "flat across the window");
+        assertArrayEquals(new float[] {1f, 2f, 3f}, drive.sample(0f, out), 1e-5f);
+        assertArrayEquals(new float[] {1f, 2f, 3f}, drive.sample(1f, out), 1e-5f, "flat across the window");
     }
 
     @Test
     void aRetargetedDriveKeepsItsCurves() {
-        FxPropertyDrive drive = new FxPropertyDrive("trail", FxProperties.POSITION,
-                new ClipCurve[]{ramp(0f, 1f), ramp(0f, 2f), ramp(0f, 3f)});
+        FxPropertyDrive drive = new FxPropertyDrive(
+                "trail", FxProperties.POSITION, new ClipCurve[] {ramp(0f, 1f), ramp(0f, 2f), ramp(0f, 3f)});
 
         FxPropertyDrive moved = drive.retargeted("sparks", FxProperties.SCALE);
 
         assertEquals("sparks", moved.object());
         assertEquals(FxProperties.SCALE, moved.property());
-        assertArrayEquals(new float[]{1f, 2f, 3f}, moved.sample(1f, new float[3]), 1e-5f);
+        assertArrayEquals(new float[] {1f, 2f, 3f}, moved.sample(1f, new float[3]), 1e-5f);
     }
 
     /** What a property is called: Photon's own {@code path()}, and the two halves it splits into. */

@@ -49,8 +49,7 @@ public final class BlendProfileWeights {
      */
     private static final float ZERO_ANIMWEIGHT_THRESH = 1e-5f;
 
-    private BlendProfileWeights() {
-    }
+    private BlendProfileWeights() {}
 
     /**
      * @param mode   how to read {@code factor}
@@ -71,8 +70,8 @@ public final class BlendProfileWeights {
      * while a <b>Weight Factor</b> scales the <i>eased</i> weight. Easing first and then dividing
      * would give a bone that arrives early on a curve nobody authored.
      */
-    public static float boneAlpha(BlendProfileMode mode, float factor, float alpha,
-                                  AlphaBlendOption easing, @Nullable RichCurve curve) {
+    public static float boneAlpha(
+            BlendProfileMode mode, float factor, float alpha, AlphaBlendOption easing, @Nullable RichCurve curve) {
         AlphaBlendOption option = easing == null ? AlphaBlendOption.LINEAR : easing;
         return switch (mode) {
             case TIME_FACTOR -> timeFactorWeight(factor, alpha, option, curve);
@@ -104,8 +103,8 @@ public final class BlendProfileWeights {
      * first key is above the floor. Dropping the term would leave such a curve starting from 0 on
      * the profiled bones and from its first key everywhere else.
      */
-    private static float timeFactorWeight(float factor, float alpha, AlphaBlendOption option,
-                                          @Nullable RichCurve curve) {
+    private static float timeFactorWeight(
+            float factor, float alpha, AlphaBlendOption option, @Nullable RichCurve curve) {
         if (factor >= 1f - ZERO_ANIMWEIGHT_THRESH) {
             return option.apply(clamp01(alpha), curve);
         }
@@ -118,7 +117,7 @@ public final class BlendProfileWeights {
     private static float timeFactor(float factor, float alpha) {
         float clampedFactor = clamp01(factor);
         if (clampedFactor <= ZERO_ANIMWEIGHT_THRESH) {
-            return 1f;   // no time at all: this bone is already there
+            return 1f; // no time at all: this bone is already there
         }
         return clamp01(alpha / clampedFactor);
     }
@@ -150,8 +149,13 @@ public final class BlendProfileWeights {
      * @param mainWeight  the pose's whole-skeleton weight
      * @param inverse     a Weight Factor's for every pose but the one being shown
      */
-    public static float calculateBoneWeight(float factor, BlendProfileMode mode, AlphaBlend blend, float startAlpha,
-                                            float mainWeight, boolean inverse) {
+    public static float calculateBoneWeight(
+            float factor,
+            BlendProfileMode mode,
+            AlphaBlend blend,
+            float startAlpha,
+            float mainWeight,
+            boolean inverse) {
         switch (mode) {
             case TIME_FACTOR -> {
                 // most bones have a factor of 1: they follow the main weight
@@ -164,8 +168,8 @@ public final class BlendProfileWeights {
                 float realBegin = blend.option().apply(begin, blend.customCurve());
                 float linear = clampedFactor > ZERO_ANIMWEIGHT_THRESH ? clamp01(blend.alpha() / clampedFactor) : 1f;
                 float realAlpha = blend.option().apply(linear, blend.customCurve());
-                float boneWeight = clamp(realBegin + realAlpha * (blend.desiredValue() - realBegin),
-                        ZERO_ANIMWEIGHT_THRESH, 1f);
+                float boneWeight =
+                        clamp(realBegin + realAlpha * (blend.desiredValue() - realBegin), ZERO_ANIMWEIGHT_THRESH, 1f);
                 return !inverse ? boneWeight : 1f - boneWeight;
             }
             case WEIGHT_FACTOR -> {

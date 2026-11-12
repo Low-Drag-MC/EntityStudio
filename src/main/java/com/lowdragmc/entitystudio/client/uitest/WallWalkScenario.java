@@ -13,6 +13,8 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -24,9 +26,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
-
 /**
  * <b>A player walking on a wall</b> (doc 43, R9.4) — pulled at a wall of stone, lands on it, and
  * walks along it with the keyboard, the view turned over with the body.
@@ -36,7 +35,10 @@ import java.util.Map;
  * upright push out of blocks did, every tick), and what it looks like. That the client's prediction
  * and the server agree is {@code es_mp_wall_walk}'s, across a real connection.
  */
-@LDLRegisterClient(name = "es_wall_walk", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_wall_walk",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class WallWalkScenario implements UIScenario {
 
@@ -53,14 +55,18 @@ public class WallWalkScenario implements UIScenario {
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "movement")
-                .guiScale(2).scenarioTimeoutMs(180_000).settleAfterAssertions(false);
+                .guiScale(2)
+                .scenarioTimeoutMs(180_000)
+                .settleAfterAssertions(false);
     }
 
     @Override
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
-        s.settleMs(600).step("author the prefab that drives a player", ctx ->
-                        ctx.log("prefab " + ctx.put(EsFixtures.PLAYER_PREFAB, EsFixtures.createPlayerPrefab())))
+        s.settleMs(600)
+                .step(
+                        "author the prefab that drives a player",
+                        ctx -> ctx.log("prefab " + ctx.put(EsFixtures.PLAYER_PREFAB, EsFixtures.createPlayerPrefab())))
                 .step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         s.setGameMode(GameType.SURVIVAL)
@@ -72,9 +78,10 @@ public class WallWalkScenario implements UIScenario {
                     // along +x for good ("timed out waiting for: standing on the wall")
                     player.getAbilities().flying = false;
                     player.onUpdateAbilities();
-                    var ground = sc.level().getHeightmapPos(
-                            net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-                            player.blockPosition());
+                    var ground = sc.level()
+                            .getHeightmapPos(
+                                    net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                                    player.blockPosition());
                     player.connection.teleport(player.getX(), ground.getY(), player.getZ(), 0f, 0f);
                     player.setDeltaMovement(0, 0, 0);
                     BlockPos feet = BlockPos.containing(player.getX(), ground.getY(), player.getZ());
@@ -93,24 +100,35 @@ public class WallWalkScenario implements UIScenario {
 
         s.server("mount the prefab on the player", sc -> {
             ResourceLocation prefab = sc.get(EsFixtures.PLAYER_PREFAB);
-            sc.server().getCommands().performPrefixedCommand(
-                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                    "es mount @s " + MOUNT + " " + prefab + " control");
+            sc.server()
+                    .getCommands()
+                    .performPrefixedCommand(
+                            sc.player()
+                                    .createCommandSourceStack()
+                                    .withPermission(4)
+                                    .withSuppressedOutput(),
+                            "es mount @s " + MOUNT + " " + prefab + " control");
         });
-        s.group("the client takes the controls", g -> g
-                .timeoutMs(15_000)
-                .waitUntil("and predicts the body", ctx -> clientMover(ctx) != null
-                        && clientMover(ctx).role() == MovementRole.AUTONOMOUS)
+        s.group("the client takes the controls", g -> g.timeoutMs(15_000)
+                .waitUntil(
+                        "and predicts the body",
+                        ctx -> clientMover(ctx) != null && clientMover(ctx).role() == MovementRole.AUTONOMOUS)
                 .settleMs(600));
 
         s.group("pulled at the wall, the player lands on it", g -> {
             // the server's to decide, and scheduled as the authority so the client runs it on the
             // same frame — a client cannot turn its own gravity for the server
-            g.server("gravity toward +x", sc -> sc.check("scheduled", serverMover(sc)
-                    .scheduleInstantEffectAsAuthority(SetGravityEffect.of(MoveEnv.VANILLA_GRAVITY, 0f, 0f))));
+            g.server(
+                    "gravity toward +x",
+                    sc -> sc.check(
+                            "scheduled",
+                            serverMover(sc)
+                                    .scheduleInstantEffectAsAuthority(
+                                            SetGravityEffect.of(MoveEnv.VANILLA_GRAVITY, 0f, 0f))));
             g.timeoutMs(10_000).waitUntil("standing on the wall", ctx -> {
                 MovementComponent mover = clientMover(ctx);
-                ctx.log("mode " + mover.state().modeId + " at x " + ctx.mc().player.getX());
+                ctx.log("mode " + mover.state().modeId + " at x "
+                        + ctx.mc().player.getX());
                 return MovementModes.WALKING.equals(mover.state().modeId)
                         && mover.upDirection(new Vector3f()).x < -0.999f;
             });
@@ -142,7 +160,8 @@ public class WallWalkScenario implements UIScenario {
             g.check("and is still standing on it", ctx -> {
                 MovementComponent mover = clientMover(ctx);
                 double wall = ctx.get(WALL_X);
-                ctx.log("mode " + mover.state().modeId + ", feet at x " + ctx.mc().player.getX());
+                ctx.log("mode " + mover.state().modeId + ", feet at x "
+                        + ctx.mc().player.getX());
                 return MovementModes.WALKING.equals(mover.state().modeId)
                         && Math.abs(ctx.mc().player.getX() - wall) < 1e-3;
             });
@@ -222,7 +241,8 @@ public class WallWalkScenario implements UIScenario {
             if (mover != null) {
                 mover.setGravityOverride(false, new Vector3f());
             }
-            var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
+            var source =
+                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
             sc.server().getCommands().performPrefixedCommand(source, "es unmount @s " + MOUNT);
             Map<BlockPos, BlockState> saved = sc.get(SAVED);
             if (saved != null) {
@@ -247,8 +267,8 @@ public class WallWalkScenario implements UIScenario {
     private static String cameraPose(TestContext ctx) {
         var camera = ctx.mc().gameRenderer.getMainCamera();
         var rotation = camera.rotation();
-        return camera.getPosition().x + "," + camera.getPosition().y + "," + camera.getPosition().z + " "
-                + rotation.x + "," + rotation.y + "," + rotation.z + "," + rotation.w;
+        return camera.getPosition().x + "," + camera.getPosition().y + "," + camera.getPosition().z + " " + rotation.x
+                + "," + rotation.y + "," + rotation.z + "," + rotation.w;
     }
 
     /**

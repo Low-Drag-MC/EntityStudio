@@ -47,8 +47,10 @@ public final class ImpactRecorder implements MoveExecutor {
 
     @Nullable
     private MoveExecutor delegate;
+
     @Nullable
     private MoveState state;
+
     private float dt = 1f / 20f;
     private boolean startedGrounded;
 
@@ -69,8 +71,7 @@ public final class ImpactRecorder implements MoveExecutor {
      * @param startedGrounded whether the body was standing on something when the tick began — see
      *                        the class note
      */
-    public MoveExecutor begin(MoveExecutor delegate, MoveState state, float dt,
-                              boolean startedGrounded) {
+    public MoveExecutor begin(MoveExecutor delegate, MoveState state, float dt, boolean startedGrounded) {
         this.delegate = delegate;
         this.state = state;
         this.dt = dt > 1e-6f ? dt : 1f / 20f;
@@ -94,8 +95,14 @@ public final class ImpactRecorder implements MoveExecutor {
      * react to. The accumulation above allocates nothing, which is the part that runs every tick.
      */
     public MovementImpact impact() {
-        return new MovementImpact(null, modeId, new Vector3f(normal), new Vector3f(attempted),
-                new Vector3f(achieved), lostSpeed, landing);
+        return new MovementImpact(
+                null,
+                modeId,
+                new Vector3f(normal),
+                new Vector3f(attempted),
+                new Vector3f(achieved),
+                lostSpeed,
+                landing);
     }
 
     @Override
@@ -127,8 +134,11 @@ public final class ImpactRecorder implements MoveExecutor {
 
     /** The carry, recorded as any sweep is: a platform carrying the body into a wall stops it as walking into one does. */
     @Override
-    public void sweepCarry(Vector3f delta, org.joml.Vector3fc up,
-                           @Nullable com.lowdragmc.entitystudio.core.movement.MovementBase base, SweepResult out) {
+    public void sweepCarry(
+            Vector3f delta,
+            org.joml.Vector3fc up,
+            @Nullable com.lowdragmc.entitystudio.core.movement.MovementBase base,
+            SweepResult out) {
         if (delegate == null) {
             out.reset();
             return;
@@ -142,10 +152,10 @@ public final class ImpactRecorder implements MoveExecutor {
             record(delta, out.moved, out);
             return;
         }
-        Vector3f localDelta = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(up,
-                new Vector3f(delta));
-        Vector3f localMoved = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(up,
-                new Vector3f(out.moved));
+        Vector3f localDelta =
+                com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(up, new Vector3f(delta));
+        Vector3f localMoved =
+                com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(up, new Vector3f(out.moved));
         if (record(localDelta, localMoved, out)) {
             com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up, normal);
             attempted.set(delta);
@@ -203,7 +213,7 @@ public final class ImpactRecorder implements MoveExecutor {
         }
         float speed = lost.length() / dt;
         if (speed < MIN_LOST_SPEED || speed <= lostSpeed) {
-            return false;   // nothing worth saying, or a lesser bump than one already recorded this tick
+            return false; // nothing worth saying, or a lesser bump than one already recorded this tick
         }
         hit = true;
         lostSpeed = speed;
@@ -214,13 +224,11 @@ public final class ImpactRecorder implements MoveExecutor {
         // ⚠️ The vertical axis is left out for a grounded body for the same reason its loss was:
         // otherwise every wall a walking body touches would report a normal tilted upwards by the
         // floor it is standing on.
-        normal.set(pushBack(delta.x, moved.x),
-                grounded ? 0f : pushBack(delta.y, moved.y),
-                pushBack(delta.z, moved.z));
+        normal.set(pushBack(delta.x, moved.x), grounded ? 0f : pushBack(delta.y, moved.y), pushBack(delta.z, moved.z));
         if (normal.lengthSquared() > 1e-8f) {
             normal.normalize();
         } else {
-            normal.set(0f, 1f, 0f);   // flagged but axis-less: the least wrong answer is "upward"
+            normal.set(0f, 1f, 0f); // flagged but axis-less: the least wrong answer is "upward"
         }
         return true;
     }

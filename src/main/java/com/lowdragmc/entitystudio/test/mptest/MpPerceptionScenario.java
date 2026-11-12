@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.test.mptest;
 
+import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.core.debug.PerceptionDebugSnapshot;
 import com.lowdragmc.entitystudio.gui.editor.example.PerceptionExample;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
@@ -14,7 +15,6 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
-import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
@@ -46,7 +46,10 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>⚠️ Everything goes back in the teardown: the body, the operator, the driver's place and game mode.
  */
-@LDLRegister(name = "es_mp_perception", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_perception",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpPerceptionScenario implements MPScenario {
 
@@ -54,6 +57,7 @@ public class MpPerceptionScenario implements MPScenario {
     private static final String ARRIVED = "es.mp.perception.arrived";
     /** Where the watcher stands, from the stage's origin: east, and how far it is to the driver either side. */
     private static final double ALONG = 12.0;
+
     private static final double APART = 8.0;
     /** Near enough: a move to a body ends within about a block and a half. */
     private static final double NEAR = 3.0;
@@ -68,8 +72,7 @@ public class MpPerceptionScenario implements MPScenario {
     @Override
     public void define(MPScenarioBuilder s) {
         s.server("author the fixture prefabs on the server", sc -> EsMpFixtures.install());
-        s.allClients("author them on each client too", b -> b
-                .step("write", ctx -> EsMpFixtures.install()));
+        s.allClients("author them on each client too", b -> b.step("write", ctx -> EsMpFixtures.install()));
 
         s.server("the driver behind where the watcher will stand, the watching player off to its side", sc -> {
             ServerLevel level = sc.server().overworld();
@@ -96,47 +99,70 @@ public class MpPerceptionScenario implements MPScenario {
             AIPerceptionComponent perception = serverPerception(sc);
             PerceptionSystem system = PerceptionSystem.existing(sc.server().overworld());
             NavigationSystem navigation = NavigationSystem.of(sc.server().overworld());
-            return body != null && body.onGround() && perception != null && system != null
-                    && system.listener(perception) != null && navigation.isSettled()
+            return body != null
+                    && body.onGround()
+                    && perception != null
+                    && system != null
+                    && system.listener(perception) != null
+                    && navigation.isSettled()
                     && navigation.section(body.getBlockX() >> 4, body.getBlockY() >> 4, body.getBlockZ() >> 4) != null;
         });
         // ⚠️ the driver, not "nothing": it sees 200 blocks, and a cow of the superflat's in its cone is seen too — its
         // script lets it be, but its perception has it
         s.server("behind it, the driver is not seen", sc -> {
             AIPerceptionComponent perception = serverPerception(sc);
-            sc.check("the driver not seen yet: " + perception.getCurrentlyPerceivedActors(AISenses.SIGHT),
+            sc.check(
+                    "the driver not seen yet: " + perception.getCurrentlyPerceivedActors(AISenses.SIGHT),
                     !perception.getCurrentlyPerceivedActors(AISenses.SIGHT).contains(sc.player(EsMpStage.DRIVER)));
         });
 
-        s.client(EsMpStage.WATCHER, "the watching player's copy, and the debugger's reading of the server's", b -> b
-                .timeoutMs(20_000)
-                .waitUntil("its copy of the watcher", ctx -> clientPerception(ctx) != null)
-                .check("its copy knows nothing — perception is the server's", ctx ->
-                        clientPerception(ctx).perceptualData().isEmpty())
-                .timeoutMs(20_000)
-                .waitUntil("the server's reading, its four senses", ctx -> {
-                    PerceptionDebugSnapshot reading = reading(ctx);
-                    return reading != null && reading.senses().size() == 4;
-                })
-                .check("sight 200 / 256 / 60°, hearing 16, damage, team; listening; the level's senses; the driver "
-                        + "not known", ctx -> {
-                    PerceptionDebugSnapshot reading = reading(ctx);
-                    PerceptionDebugSnapshot.Sense sight = reading.senses().get(0);
-                    Player driver = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
-                    ctx.log("the reading: " + reading);
-                    return sight.id().equals(AISenses.SIGHT) && sight.radius() == PerceptionExample.SIGHT_RADIUS
-                            && sight.loseRadius() == PerceptionExample.LOSE_SIGHT_RADIUS
-                            && sight.halfAngle() == 60f && reading.senses().get(1).radius() == 16f
-                            && reading.senses().get(2).id().equals(AISenses.DAMAGE)
-                            && reading.senses().get(3).id().equals(AISenses.TEAM) && reading.levelListeners() >= 1
-                            && reading.levelSenses().stream().anyMatch(line -> line.startsWith(AISenses.SIGHT))
-                            && driver != null && reading.known().stream()
-                            .noneMatch(known -> known.entityId() == driver.getId());
-                }));
+        s.client(
+                EsMpStage.WATCHER,
+                "the watching player's copy, and the debugger's reading of the server's",
+                b -> b.timeoutMs(20_000)
+                        .waitUntil("its copy of the watcher", ctx -> clientPerception(ctx) != null)
+                        .check(
+                                "its copy knows nothing — perception is the server's",
+                                ctx -> clientPerception(ctx).perceptualData().isEmpty())
+                        .timeoutMs(20_000)
+                        .waitUntil("the server's reading, its four senses", ctx -> {
+                            PerceptionDebugSnapshot reading = reading(ctx);
+                            return reading != null && reading.senses().size() == 4;
+                        })
+                        .check(
+                                "sight 200 / 256 / 60°, hearing 16, damage, team; listening; the level's senses; the driver "
+                                        + "not known",
+                                ctx -> {
+                                    PerceptionDebugSnapshot reading = reading(ctx);
+                                    PerceptionDebugSnapshot.Sense sight =
+                                            reading.senses().get(0);
+                                    Player driver = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
+                                    ctx.log("the reading: " + reading);
+                                    return sight.id().equals(AISenses.SIGHT)
+                                            && sight.radius() == PerceptionExample.SIGHT_RADIUS
+                                            && sight.loseRadius() == PerceptionExample.LOSE_SIGHT_RADIUS
+                                            && sight.halfAngle() == 60f
+                                            && reading.senses().get(1).radius() == 16f
+                                            && reading.senses().get(2).id().equals(AISenses.DAMAGE)
+                                            && reading.senses().get(3).id().equals(AISenses.TEAM)
+                                            && reading.levelListeners() >= 1
+                                            && reading.levelSenses().stream()
+                                                    .anyMatch(line -> line.startsWith(AISenses.SIGHT))
+                                            && driver != null
+                                            && reading.known().stream()
+                                                    .noneMatch(known -> known.entityId() == driver.getId());
+                                }));
 
-        s.server("the driver in front of it", sc -> EsMpStage.place(sc.player(EsMpStage.DRIVER),
-                sc.server().overworld(), EsMpStage.X + ALONG, EsMpStage.Z + APART, 180f));
-        s.serverWaitUntil("seen", sc -> serverPerception(sc).getCurrentlyPerceivedActors(AISenses.SIGHT)
+        s.server(
+                "the driver in front of it",
+                sc -> EsMpStage.place(
+                        sc.player(EsMpStage.DRIVER),
+                        sc.server().overworld(),
+                        EsMpStage.X + ALONG,
+                        EsMpStage.Z + APART,
+                        180f));
+        s.serverWaitUntil("seen", sc -> serverPerception(sc)
+                .getCurrentlyPerceivedActors(AISenses.SIGHT)
                 .contains(sc.player(EsMpStage.DRIVER)));
         s.serverWaitUntil("told by its script, its state tree Hunts them", sc -> {
             StateTreeComponent tree = ESEntityRuntime.find(body(sc), StateTreeComponent.class);
@@ -144,8 +170,8 @@ public class MpPerceptionScenario implements MPScenario {
         });
         s.serverWaitUntil("and gone to", sc -> body(sc).distanceTo(sc.player(EsMpStage.DRIVER)) < NEAR);
 
-        s.client(EsMpStage.WATCHER, "the reading has the driver, seen; the copy still knows nothing", b -> b
-                .timeoutMs(20_000)
+        s.client(EsMpStage.WATCHER, "the reading has the driver, seen; the copy still knows nothing", b -> b.timeoutMs(
+                        20_000)
                 .waitUntil("the driver known by sight", ctx -> {
                     PerceptionDebugSnapshot reading = reading(ctx);
                     Player driver = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
@@ -153,18 +179,24 @@ public class MpPerceptionScenario implements MPScenario {
                         return false;
                     }
                     for (PerceptionDebugSnapshot.Known known : reading.known()) {
-                        if (known.entityId() == driver.getId() && known.stimuli().stream().anyMatch(stimulus ->
-                                stimulus.sense().equals(AISenses.SIGHT) && stimulus.sensed())) {
+                        if (known.entityId() == driver.getId()
+                                && known.stimuli().stream()
+                                        .anyMatch(stimulus ->
+                                                stimulus.sense().equals(AISenses.SIGHT) && stimulus.sensed())) {
                             ctx.log("known: " + known);
                             return true;
                         }
                     }
                     return false;
                 })
-                .check("its copy still knows nothing", ctx -> clientPerception(ctx).perceptualData().isEmpty())
+                .check(
+                        "its copy still knows nothing",
+                        ctx -> clientPerception(ctx).perceptualData().isEmpty())
                 .check("and its copy's state tree does not run — the server's does", ctx -> {
                     StateTreeComponent tree = clientTree(ctx);
-                    return tree != null && !tree.isRunning() && tree.getActiveStateNames().isEmpty();
+                    return tree != null
+                            && !tree.isRunning()
+                            && tree.getActiveStateNames().isEmpty();
                 }));
 
         s.teardownServer("take the watcher away, the operator back, the driver home", sc -> {
@@ -176,8 +208,7 @@ public class MpPerceptionScenario implements MPScenario {
             EsMpStage.resetDriver(sc);
             EsMpStage.creative(sc);
         });
-        s.teardownAllClients("let go of the reading", b -> b
-                .step("reset", ctx -> DebugReceiver.reset()));
+        s.teardownAllClients("let go of the reading", b -> b.step("reset", ctx -> DebugReceiver.reset()));
     }
 
     @Nullable
@@ -235,8 +266,13 @@ public class MpPerceptionScenario implements MPScenario {
         DebugReceiver.want(address);
         ComponentReport report = DebugReceiver.latest(address);
         // what has arrived, said when it changes: a reading that never comes says nothing else
-        String arrived = DebugReceiver.refused() ? "refused" : report == null ? "nothing for " + address
-                : !report.found() ? "not found" : "readings " + report.readings().keySet();
+        String arrived = DebugReceiver.refused()
+                ? "refused"
+                : report == null
+                        ? "nothing for " + address
+                        : !report.found()
+                                ? "not found"
+                                : "readings " + report.readings().keySet();
         if (!arrived.equals(ctx.get(ARRIVED))) {
             ctx.put(ARRIVED, arrived);
             ctx.log("the debugger: " + arrived);

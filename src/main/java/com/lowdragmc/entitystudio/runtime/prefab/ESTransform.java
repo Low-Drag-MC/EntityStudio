@@ -4,13 +4,13 @@ import com.lowdragmc.entitystudio.core.io.FloatPacking;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.math.ITransform;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Quaternionfc;
@@ -70,15 +70,20 @@ public final class ESTransform implements ITransform, IConfigurable {
     @Configurable(name = "transform.position", tips = "transform.position.tips")
     @ConfigNumber(range = {-Float.MAX_VALUE, Float.MAX_VALUE})
     private final Vector3f localPosition = new Vector3f();
+
     @Configurable(name = "transform.rotation", tips = "transform.rotation.tips")
-    @ConfigNumber(range = {-Float.MAX_VALUE, Float.MAX_VALUE}, wheel = 1)
+    @ConfigNumber(
+            range = {-Float.MAX_VALUE, Float.MAX_VALUE},
+            wheel = 1)
     private final Quaternionf localRotation = new Quaternionf();
+
     @Configurable(name = "transform.scale", tips = "transform.scale.tips")
     @ConfigNumber(range = {-Float.MAX_VALUE, Float.MAX_VALUE})
     private final Vector3f localScale = new Vector3f(1, 1, 1);
 
     /** Scratch, rewritten by every call to the matrix accessors. Valid until the next one. */
     private final Matrix4f localMatrix = new Matrix4f();
+
     private final Matrix4f worldMatrix = new Matrix4f();
 
     /**
@@ -92,6 +97,7 @@ public final class ESTransform implements ITransform, IConfigurable {
      */
     @Nullable
     private IPoseSource jointSource;
+
     private int jointIndex = -1;
 
     ESTransform(ESObject owner) {
@@ -217,7 +223,9 @@ public final class ESTransform implements ITransform, IConfigurable {
     /** The level's space undone as far as the tree's — what a level write is brought into the tree by. */
     private Matrix4f levelToTree() {
         PrefabInstance tree = owner.tree();
-        return tree == null ? new Matrix4f() : tree.hostToWorld(new Matrix4f(), 1f).invert();
+        return tree == null
+                ? new Matrix4f()
+                : tree.hostToWorld(new Matrix4f(), 1f).invert();
     }
 
     /**
@@ -226,7 +234,10 @@ public final class ESTransform implements ITransform, IConfigurable {
      * <p>⚠️ Only as fresh as the last frame that drew the entity: a bone's matrix comes from the pose the animation
      * computed. On a server there is no pose, so a driven bone answers its bind position.
      */
-    @ScriptCallable(name = "getWorldPosition", pure = true, keywords = {"world location", "position"})
+    @ScriptCallable(
+            name = "getWorldPosition",
+            pure = true,
+            keywords = {"world location", "position"})
     public Vector3f levelPosition() {
         return levelMatrix().getTranslation(new Vector3f());
     }
@@ -268,7 +279,8 @@ public final class ESTransform implements ITransform, IConfigurable {
     public Vector3f levelRight() {
         Matrix4f level = levelMatrix();
         Vector3f forward = level.transformDirection(new Vector3f(0f, 0f, 1f)).normalize();
-        return forward.cross(level.transformDirection(new Vector3f(0f, 1f, 0f)).normalize()).normalize();
+        return forward.cross(level.transformDirection(new Vector3f(0f, 1f, 0f)).normalize())
+                .normalize();
     }
 
     /**
@@ -283,7 +295,9 @@ public final class ESTransform implements ITransform, IConfigurable {
      * @param position where, in the level
      * @return whether it was written — false on a driven bone
      */
-    @ScriptCallable(name = "setWorldPosition", keywords = {"world location", "position"})
+    @ScriptCallable(
+            name = "setWorldPosition",
+            keywords = {"world location", "position"})
     public boolean setLevelPosition(Vector3f position) {
         if (isDrivenByPose()) {
             return false;
@@ -305,7 +319,9 @@ public final class ESTransform implements ITransform, IConfigurable {
         if (isDrivenByPose()) {
             return false;
         }
-        Quaternionf inTree = levelToTree().getUnnormalizedRotation(new Quaternionf()).normalize()
+        Quaternionf inTree = levelToTree()
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize()
                 .mul(fromDegrees(rotation));
         rotation(inTree);
         return true;
@@ -321,14 +337,15 @@ public final class ESTransform implements ITransform, IConfigurable {
      */
     public static Vector3f degrees(Quaternionfc rotation) {
         Vector3f radians = new Quaternionf(rotation).normalize().getEulerAnglesYXZ(new Vector3f());
-        return new Vector3f((float) Math.toDegrees(radians.x), (float) Math.toDegrees(radians.y),
-                (float) Math.toDegrees(radians.z));
+        return new Vector3f((float) Math.toDegrees(radians.x), (float) Math.toDegrees(radians.y), (float)
+                Math.toDegrees(radians.z));
     }
 
     /** Yaw, pitch and roll degrees ({@link #degrees}' layout) as a rotation: around Y, then X, then Z. */
     public static Quaternionf fromDegrees(Vector3fc degrees) {
-        return new Quaternionf().rotationYXZ((float) Math.toRadians(degrees.y()), (float) Math.toRadians(degrees.x()),
-                (float) Math.toRadians(degrees.z()));
+        return new Quaternionf()
+                .rotationYXZ((float) Math.toRadians(degrees.y()), (float) Math.toRadians(degrees.x()), (float)
+                        Math.toRadians(degrees.z()));
     }
 
     // ---- joint binding ----
@@ -389,9 +406,16 @@ public final class ESTransform implements ITransform, IConfigurable {
     /** This object's own TRS as a matrix. Valid until the next call on this transform. */
     public Matrix4f localMatrix() {
         return localMatrix.translationRotateScale(
-                localPosition.x, localPosition.y, localPosition.z,
-                localRotation.x, localRotation.y, localRotation.z, localRotation.w,
-                localScale.x, localScale.y, localScale.z);
+                localPosition.x,
+                localPosition.y,
+                localPosition.z,
+                localRotation.x,
+                localRotation.y,
+                localRotation.z,
+                localRotation.w,
+                localScale.x,
+                localScale.y,
+                localScale.z);
     }
 
     /**
@@ -462,8 +486,7 @@ public final class ESTransform implements ITransform, IConfigurable {
      * the two costs.
      */
     public void setWorldPosition(float x, float y, float z) {
-        Vector3f local = new Matrix4f(parentSpace(new Matrix4f())).invert()
-                .transformPosition(new Vector3f(x, y, z));
+        Vector3f local = new Matrix4f(parentSpace(new Matrix4f())).invert().transformPosition(new Vector3f(x, y, z));
         localPosition.set(local);
     }
 
@@ -510,7 +533,8 @@ public final class ESTransform implements ITransform, IConfigurable {
             return;
         }
         Quaternionf parent = parentSpace(new Matrix4f())
-                .getUnnormalizedRotation(new Quaternionf()).normalize();
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
         localRotation.set(parent.invert().mul(rotation));
     }
 
@@ -531,9 +555,11 @@ public final class ESTransform implements ITransform, IConfigurable {
      * {@code PrefabNbtContractTest} be the safety net for this refactor rather than a casualty of it.
      */
     void writeInto(CompoundTag tag) {
-        tag.putIntArray("t", FloatPacking.pack(new float[]{localPosition.x, localPosition.y, localPosition.z}));
-        tag.putIntArray("r", FloatPacking.pack(new float[]{localRotation.x, localRotation.y, localRotation.z, localRotation.w}));
-        tag.putIntArray("s", FloatPacking.pack(new float[]{localScale.x, localScale.y, localScale.z}));
+        tag.putIntArray("t", FloatPacking.pack(new float[] {localPosition.x, localPosition.y, localPosition.z}));
+        tag.putIntArray(
+                "r",
+                FloatPacking.pack(new float[] {localRotation.x, localRotation.y, localRotation.z, localRotation.w}));
+        tag.putIntArray("s", FloatPacking.pack(new float[] {localScale.x, localScale.y, localScale.z}));
     }
 
     void readFrom(CompoundTag tag) {
@@ -553,7 +579,7 @@ public final class ESTransform implements ITransform, IConfigurable {
 
     @Override
     public String toString() {
-        return "ESTransform(" + owner.name() + " @ " + localPosition.x + ", "
-                + localPosition.y + ", " + localPosition.z + ")";
+        return "ESTransform(" + owner.name() + " @ " + localPosition.x + ", " + localPosition.y + ", " + localPosition.z
+                + ")";
     }
 }

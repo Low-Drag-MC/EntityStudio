@@ -9,15 +9,14 @@ import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>One thing a trace, a sweep or an overlap met</b> — Unreal's {@code FHitResult} (doc 41 §5.2).
@@ -54,32 +53,97 @@ import java.util.List;
  */
 @ScriptStruct
 @ScriptClass(category = "es_collision", threadSafe = true)
-public record HitResult(@ScriptProperty(name = "actor") @Nullable Entity entity,
-                        @ScriptProperty(name = "component") @Nullable ColliderComponent volume,
-                        @ScriptProperty @Nullable BlockPos blockPos, @Nullable Direction face,
-                        @ScriptProperty String objectType,
-                        Vec3 location, Vec3 impactPoint, @ScriptProperty Vector3f normal,
-                        @ScriptProperty Vector3f impactNormal,
-                        @ScriptProperty float time, double distance, Vec3 traceStart, Vec3 traceEnd,
-                        @ScriptProperty boolean blocking, @ScriptProperty boolean startPenetrating,
-                        @Nullable ColliderComponent myVolume, @ScriptProperty @Nullable PhysicsBody physicsBody) {
+public record HitResult(
+        @ScriptProperty(name = "actor") @Nullable Entity entity,
+        @ScriptProperty(name = "component") @Nullable ColliderComponent volume,
+        @ScriptProperty @Nullable BlockPos blockPos,
+        @Nullable Direction face,
+        @ScriptProperty String objectType,
+        Vec3 location,
+        Vec3 impactPoint,
+        @ScriptProperty Vector3f normal,
+        @ScriptProperty Vector3f impactNormal,
+        @ScriptProperty float time,
+        double distance,
+        Vec3 traceStart,
+        Vec3 traceEnd,
+        @ScriptProperty boolean blocking,
+        @ScriptProperty boolean startPenetrating,
+        @Nullable ColliderComponent myVolume,
+        @ScriptProperty @Nullable PhysicsBody physicsBody) {
 
     /** A meeting with anything but a rigid body. */
-    public HitResult(@Nullable Entity entity, @Nullable ColliderComponent volume, @Nullable BlockPos blockPos,
-                     @Nullable Direction face, String objectType, Vec3 location, Vec3 impactPoint, Vector3f normal,
-                     Vector3f impactNormal, float time, double distance, Vec3 traceStart, Vec3 traceEnd, boolean blocking,
-                     boolean startPenetrating, @Nullable ColliderComponent myVolume) {
-        this(entity, volume, blockPos, face, objectType, location, impactPoint, normal, impactNormal, time, distance,
-                traceStart, traceEnd, blocking, startPenetrating, myVolume, null);
+    public HitResult(
+            @Nullable Entity entity,
+            @Nullable ColliderComponent volume,
+            @Nullable BlockPos blockPos,
+            @Nullable Direction face,
+            String objectType,
+            Vec3 location,
+            Vec3 impactPoint,
+            Vector3f normal,
+            Vector3f impactNormal,
+            float time,
+            double distance,
+            Vec3 traceStart,
+            Vec3 traceEnd,
+            boolean blocking,
+            boolean startPenetrating,
+            @Nullable ColliderComponent myVolume) {
+        this(
+                entity,
+                volume,
+                blockPos,
+                face,
+                objectType,
+                location,
+                impactPoint,
+                normal,
+                impactNormal,
+                time,
+                distance,
+                traceStart,
+                traceEnd,
+                blocking,
+                startPenetrating,
+                myVolume,
+                null);
     }
 
     /** A meeting with no travelling shape — a ray, an overlap: the two normals are one. */
-    public HitResult(@Nullable Entity entity, @Nullable ColliderComponent volume, @Nullable BlockPos blockPos,
-                     @Nullable Direction face, String objectType, Vec3 location, Vec3 impactPoint, Vector3f normal,
-                     float time, double distance, Vec3 traceStart, Vec3 traceEnd, boolean blocking,
-                     boolean startPenetrating, @Nullable ColliderComponent myVolume) {
-        this(entity, volume, blockPos, face, objectType, location, impactPoint, normal, new Vector3f(normal), time,
-                distance, traceStart, traceEnd, blocking, startPenetrating, myVolume);
+    public HitResult(
+            @Nullable Entity entity,
+            @Nullable ColliderComponent volume,
+            @Nullable BlockPos blockPos,
+            @Nullable Direction face,
+            String objectType,
+            Vec3 location,
+            Vec3 impactPoint,
+            Vector3f normal,
+            float time,
+            double distance,
+            Vec3 traceStart,
+            Vec3 traceEnd,
+            boolean blocking,
+            boolean startPenetrating,
+            @Nullable ColliderComponent myVolume) {
+        this(
+                entity,
+                volume,
+                blockPos,
+                face,
+                objectType,
+                location,
+                impactPoint,
+                normal,
+                new Vector3f(normal),
+                time,
+                distance,
+                traceStart,
+                traceEnd,
+                blocking,
+                startPenetrating,
+                myVolume);
     }
 
     /**
@@ -91,19 +155,53 @@ public record HitResult(@ScriptProperty(name = "actor") @Nullable Entity entity,
      * <p>⚠️ The trace <b>ends at the body</b>, where Unreal's is left at the level's zero — so a target
      * datum made of it faces the body rather than the world's centre.
      */
-    public static HitResult found(Entity entity, @Nullable ColliderComponent volume, Vec3 from,
-                                  @Nullable ColliderComponent myVolume, boolean blocking) {
+    public static HitResult found(
+            Entity entity,
+            @Nullable ColliderComponent volume,
+            Vec3 from,
+            @Nullable ColliderComponent myVolume,
+            boolean blocking) {
         Vec3 at = entity.position();
         String type = volume != null ? volume.objectType() : CollisionChannels.BODY_ID;
-        return new HitResult(entity, volume, null, null, type, at, at, new Vector3f(), 1f, at.distanceTo(from),
-                from, at, blocking, false, myVolume);
+        return new HitResult(
+                entity,
+                volume,
+                null,
+                null,
+                type,
+                at,
+                at,
+                new Vector3f(),
+                1f,
+                at.distanceTo(from),
+                from,
+                at,
+                blocking,
+                false,
+                myVolume);
     }
 
     /** The same, for a rigid body of the level's physics found where it is. */
     public static HitResult found(PhysicsBody body, Vec3 from, boolean blocking) {
         Vec3 at = body.position();
-        return new HitResult(null, null, null, null, CollisionChannels.PHYSICS_BODY_ID, at, at, new Vector3f(),
-                new Vector3f(), 1f, at.distanceTo(from), from, at, blocking, false, null, body);
+        return new HitResult(
+                null,
+                null,
+                null,
+                null,
+                CollisionChannels.PHYSICS_BODY_ID,
+                at,
+                at,
+                new Vector3f(),
+                new Vector3f(),
+                1f,
+                at.distanceTo(from),
+                from,
+                at,
+                blocking,
+                false,
+                null,
+                body);
     }
 
     /**
@@ -130,21 +228,47 @@ public record HitResult(@ScriptProperty(name = "actor") @Nullable Entity entity,
      * @param physicsBody      the rigid body met; none otherwise
      */
     @ScriptCallable(name = "makeHitResult", pure = true)
-    public static HitResult make(boolean blocking, boolean startPenetrating, float time, float distance,
-                                 Vector3f location, Vector3f impactPoint,
-                                 @ScriptPin(defaultValue = "0, 1, 0") Vector3f normal,
-                                 @ScriptPin(defaultValue = "0, 1, 0") Vector3f impactNormal, @Nullable Entity actor,
-                                 @Nullable ColliderComponent component, @Nullable BlockPos blockPos,
-                                 Vector3f traceStart, Vector3f traceEnd, @Nullable PhysicsBody physicsBody) {
+    public static HitResult make(
+            boolean blocking,
+            boolean startPenetrating,
+            float time,
+            float distance,
+            Vector3f location,
+            Vector3f impactPoint,
+            @ScriptPin(defaultValue = "0, 1, 0") Vector3f normal,
+            @ScriptPin(defaultValue = "0, 1, 0") Vector3f impactNormal,
+            @Nullable Entity actor,
+            @Nullable ColliderComponent component,
+            @Nullable BlockPos blockPos,
+            Vector3f traceStart,
+            Vector3f traceEnd,
+            @Nullable PhysicsBody physicsBody) {
         Entity met = actor != null ? actor : component != null ? component.host() : null;
-        String type = component != null ? component.objectType()
-                : met != null ? Body.profileOf(met).objectType()
-                : blockPos != null ? CollisionChannels.WORLD_ID
-                : physicsBody != null ? CollisionChannels.PHYSICS_BODY_ID : "";
+        String type = component != null
+                ? component.objectType()
+                : met != null
+                        ? Body.profileOf(met).objectType()
+                        : blockPos != null
+                                ? CollisionChannels.WORLD_ID
+                                : physicsBody != null ? CollisionChannels.PHYSICS_BODY_ID : "";
         Direction face = blockPos == null ? null : Direction.getNearest(impactNormal.x, impactNormal.y, impactNormal.z);
-        return new HitResult(met, component, blockPos == null ? null : blockPos.immutable(), face, type,
-                place(location), place(impactPoint), new Vector3f(normal), new Vector3f(impactNormal), time, distance,
-                place(traceStart), place(traceEnd), blocking, startPenetrating, null,
+        return new HitResult(
+                met,
+                component,
+                blockPos == null ? null : blockPos.immutable(),
+                face,
+                type,
+                place(location),
+                place(impactPoint),
+                new Vector3f(normal),
+                new Vector3f(impactNormal),
+                time,
+                distance,
+                place(traceStart),
+                place(traceEnd),
+                blocking,
+                startPenetrating,
+                null,
                 met == null && component == null && blockPos == null ? physicsBody : null);
     }
 
@@ -233,9 +357,24 @@ public record HitResult(@ScriptProperty(name = "actor") @Nullable Entity entity,
      * the other way and the two volumes swap places.
      */
     public HitResult reversed() {
-        return new HitResult(entity, myVolume, blockPos, face, objectType, location, impactPoint,
-                new Vector3f(normal).negate(), new Vector3f(impactNormal).negate(), time, distance, traceStart,
-                traceEnd, blocking, startPenetrating, volume, physicsBody);
+        return new HitResult(
+                entity,
+                myVolume,
+                blockPos,
+                face,
+                objectType,
+                location,
+                impactPoint,
+                new Vector3f(normal).negate(),
+                new Vector3f(impactNormal).negate(),
+                time,
+                distance,
+                traceStart,
+                traceEnd,
+                blocking,
+                startPenetrating,
+                volume,
+                physicsBody);
     }
 
     // ---- reading a multi answer ----
@@ -292,10 +431,13 @@ public record HitResult(@ScriptProperty(name = "actor") @Nullable Entity entity,
 
     @Override
     public String toString() {
-        String what = blockPos != null ? "block " + blockPos.toShortString()
-                : physicsBody != null ? physicsBody.toString()
-                : entity == null ? "nothing"
-                : entity.getName().getString() + (volume == null ? " (body)" : "/" + partName());
+        String what = blockPos != null
+                ? "block " + blockPos.toShortString()
+                : physicsBody != null
+                        ? physicsBody.toString()
+                        : entity == null
+                                ? "nothing"
+                                : entity.getName().getString() + (volume == null ? " (body)" : "/" + partName());
         return "HitResult[" + what + " at " + time + (blocking ? " blocking" : "")
                 + (startPenetrating ? " initial" : "") + "]";
     }

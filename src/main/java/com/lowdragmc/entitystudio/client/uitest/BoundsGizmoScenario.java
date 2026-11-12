@@ -34,7 +34,10 @@ import org.jetbrains.annotations.Nullable;
  * the same wherever the body's object is moved and turned to, the box being the entity's; the culling box's blue sits
  * where the block's own pixels are.
  */
-@LDLRegisterClient(name = "es_bounds_gizmos", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_bounds_gizmos",
+        group = EsUiTest.EDITOR_GROUP,
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class BoundsGizmoScenario implements UIScenario {
 
@@ -50,6 +53,7 @@ public class BoundsGizmoScenario implements UIScenario {
 
     /** The gizmos' colours: the eye height's red, the culling box's blue, the far draw distance's orange */
     private static final int RED = 0xFFFF4040;
+
     private static final int BLUE = 0xFF4FD3FF;
     private static final int ORANGE = 0xFFFF9F3F;
 
@@ -107,12 +111,15 @@ public class BoundsGizmoScenario implements UIScenario {
             }
             double[] red = rows(ctx, RED);
             ctx.log("eye height now at row " + red[0] + ", column " + red[2]);
-            return red[1] >= 20 && Math.abs(red[0] - ctx.<Double>get(EYES)) < 2
+            return red[1] >= 20
+                    && Math.abs(red[0] - ctx.<Double>get(EYES)) < 2
                     && Math.abs(red[2] - ctx.<Double>get(EYES_X)) < 2;
         });
         // the boxes by tag: the row clicked into is the box drawn
-        s.check("Boxes by Tag shut, as it starts", ctx -> field(ctx, BODY, BodyShapeComponent.class, "shapes").isCollapse());
-        EsUiTest.clickPoint(s, "open Boxes by Tag", ctx -> centre(field(ctx, BODY, BodyShapeComponent.class, "shapes")));
+        s.check("Boxes by Tag shut, as it starts", ctx -> field(ctx, BODY, BodyShapeComponent.class, "shapes")
+                .isCollapse());
+        EsUiTest.clickPoint(
+                s, "open Boxes by Tag", ctx -> centre(field(ctx, BODY, BodyShapeComponent.class, "shapes")));
         s.timeoutMs(5_000).waitUntil("its rows shown", ctx -> crouchRow(ctx).isDisplayed());
         s.step("count the frames from here", ctx -> ctx.put(FRAMES, 0));
         s.timeoutMs(5_000).waitUntil("ten frames on", ctx -> frames(ctx) >= 10);
@@ -133,12 +140,13 @@ public class BoundsGizmoScenario implements UIScenario {
         // the row dragged to the top of the list is still the one drawn, not the one now where it was clicked
         EsUiTest.drag(s, "drag the crouching row to the top", ctx -> centre(crouchRow(ctx).label), ctx -> {
             var first = ElementBounds.of(rowsOf(ctx).getFirst());
-            return new float[]{ElementBounds.of(crouchRow(ctx).label).centerX(), first.y() + 2};
+            return new float[] {ElementBounds.of(crouchRow(ctx).label).centerX(), first.y() + 2};
         });
         s.timeoutMs(5_000).waitUntil("the crouching row on top, and still its box drawn", ctx -> {
             var shape = ctx.<ESObject>get(BODY).getComponent(BodyShapeComponent.class);
             double[] red = rows(ctx, RED);
-            return shape.shapes().indexOf(shape.rowOf(MoverTags.IS_CROUCHING)) == 0 && red[1] >= 20
+            return shape.shapes().indexOf(shape.rowOf(MoverTags.IS_CROUCHING)) == 0
+                    && red[1] >= 20
                     && Math.abs(red[0] - ctx.<Double>get(CROUCH_EYES)) < 2;
         });
         // the Inspector built anew (a refresh, an undo): the row is picked again and still the one drawn
@@ -152,10 +160,13 @@ public class BoundsGizmoScenario implements UIScenario {
             }
             var list = (ArrayConfiguratorGroup<?>) field(ctx, BODY, BodyShapeComponent.class, "shapes");
             double[] red = rows(ctx, RED);
-            return !list.isCollapse() && list.getSelected() == crouchRow(ctx) && red[1] >= 20
+            return !list.isCollapse()
+                    && list.getSelected() == crouchRow(ctx)
+                    && red[1] >= 20
                     && Math.abs(red[0] - ctx.<Double>get(CROUCH_EYES)) < 2;
         });
-        EsUiTest.clickPoint(s, "shut Boxes by Tag", ctx -> centre(field(ctx, BODY, BodyShapeComponent.class, "shapes")));
+        EsUiTest.clickPoint(
+                s, "shut Boxes by Tag", ctx -> centre(field(ctx, BODY, BodyShapeComponent.class, "shapes")));
         s.timeoutMs(5_000).waitUntil("the standing eye height again", ctx -> {
             double[] red = rows(ctx, RED);
             return red[1] >= 20 && Math.abs(red[0] - ctx.<Double>get(EYES)) < 2;
@@ -168,7 +179,8 @@ public class BoundsGizmoScenario implements UIScenario {
         });
         s.timeoutMs(5_000).waitUntil("ten frames on", ctx -> frames(ctx) >= 10);
         s.check("no culling box while its Bounds & Culling is shut", ctx -> rows(ctx, BLUE)[1] == 0);
-        EsUiTest.clickPoint(s, "open Bounds & Culling", ctx -> centre(field(ctx, BLOCK, BlockRendererComponent.class, "bounds")));
+        EsUiTest.clickPoint(
+                s, "open Bounds & Culling", ctx -> centre(field(ctx, BLOCK, BlockRendererComponent.class, "bounds")));
         s.timeoutMs(5_000).waitUntil("the culling box drawn", ctx -> rows(ctx, BLUE)[1] >= 20);
         // round the block: the frame with it and the frame without differ where it is drawn
         s.step("the frame with the block", ctx -> {
@@ -210,8 +222,8 @@ public class BoundsGizmoScenario implements UIScenario {
             renderer(ctx).boundsSettings().maxDrawDistance = 0f;
             VanillaDrawing.recordDraws(true);
         });
-        s.timeoutMs(5_000).waitUntil("the block drawn again, and no sphere", ctx ->
-                drewStone() && rows(ctx, ORANGE)[1] == 0);
+        s.timeoutMs(5_000)
+                .waitUntil("the block drawn again, and no sphere", ctx -> drewStone() && rows(ctx, ORANGE)[1] == 0);
 
         s.teardown("stop recording", ctx -> VanillaDrawing.recordDraws(false));
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
@@ -240,7 +252,8 @@ public class BoundsGizmoScenario implements UIScenario {
         for (int y = 0; y < pixels.length; y++) {
             for (int x = 0; x < pixels[y].length; x++) {
                 int abgr = pixels[y][x];
-                if (Math.abs((abgr & 0xFF) - wantR) <= 30 && Math.abs(((abgr >> 8) & 0xFF) - wantG) <= 30
+                if (Math.abs((abgr & 0xFF) - wantR) <= 30
+                        && Math.abs(((abgr >> 8) & 0xFF) - wantG) <= 30
                         && Math.abs(((abgr >> 16) & 0xFF) - wantB) <= 30) {
                     sumY += y;
                     sumX += x;
@@ -248,8 +261,9 @@ public class BoundsGizmoScenario implements UIScenario {
                 }
             }
         }
-        return count == 0 ? new double[]{-1, 0, -1}
-                : new double[]{(double) sumY / count, count, (double) sumX / count};
+        return count == 0
+                ? new double[] {-1, 0, -1}
+                : new double[] {(double) sumY / count, count, (double) sumX / count};
     }
 
     /** Where two frames differ: the mean row, how many pixels, the mean column. */
@@ -259,7 +273,8 @@ public class BoundsGizmoScenario implements UIScenario {
         for (int y = 0; y < Math.min(a.length, b.length); y++) {
             for (int x = 0; x < Math.min(a[y].length, b[y].length); x++) {
                 int p = a[y][x], q = b[y][x];
-                if (Math.abs((p & 0xFF) - (q & 0xFF)) > 30 || Math.abs(((p >> 8) & 0xFF) - ((q >> 8) & 0xFF)) > 30
+                if (Math.abs((p & 0xFF) - (q & 0xFF)) > 30
+                        || Math.abs(((p >> 8) & 0xFF) - ((q >> 8) & 0xFF)) > 30
                         || Math.abs(((p >> 16) & 0xFF) - ((q >> 16) & 0xFF)) > 30) {
                     sumY += y;
                     sumX += x;
@@ -267,12 +282,14 @@ public class BoundsGizmoScenario implements UIScenario {
                 }
             }
         }
-        return count == 0 ? new double[]{-1, 0, -1}
-                : new double[]{(double) sumY / count, count, (double) sumX / count};
+        return count == 0
+                ? new double[] {-1, 0, -1}
+                : new double[] {(double) sumY / count, count, (double) sumX / count};
     }
 
     /** The Inspector's group for one field of a component on the object put under {@code key}. */
-    private static ConfiguratorGroup field(TestContext ctx, String key, Class<? extends ESComponent> type, String name) {
+    private static ConfiguratorGroup field(
+            TestContext ctx, String key, Class<? extends ESComponent> type, String name) {
         var shown = EsUiTest.editor(ctx).inspectorView.inspector.getInspectedConfigurable();
         ctx.require("the Inspector shows the object", shown instanceof ESObjectInspector);
         ESComponent component = ctx.<ESObject>get(key).getComponent(type);
@@ -288,7 +305,8 @@ public class BoundsGizmoScenario implements UIScenario {
         }
         for (Configurator child : group.getConfigurators()) {
             if (child instanceof ConfiguratorGroup sub) {
-                if (sub.getSourceField() != null && sub.getSourceField().getName().equals(name)) {
+                if (sub.getSourceField() != null
+                        && sub.getSourceField().getName().equals(name)) {
                     return sub;
                 }
                 ConfiguratorGroup deeper = find(sub, name);
@@ -312,7 +330,8 @@ public class BoundsGizmoScenario implements UIScenario {
     private static java.util.List<ArrayConfiguratorGroup<?>.ItemConfigurator> rowsOf(TestContext ctx) {
         return field(ctx, BODY, BodyShapeComponent.class, "shapes").getConfigurators().stream()
                 .filter(ArrayConfiguratorGroup.ItemConfigurator.class::isInstance)
-                .<ArrayConfiguratorGroup<?>.ItemConfigurator>map(item -> (ArrayConfiguratorGroup<?>.ItemConfigurator) item)
+                .<ArrayConfiguratorGroup<?>.ItemConfigurator>map(
+                        item -> (ArrayConfiguratorGroup<?>.ItemConfigurator) item)
                 .toList();
     }
 
@@ -320,7 +339,8 @@ public class BoundsGizmoScenario implements UIScenario {
     private static UIElement heightIn(ArrayConfiguratorGroup<?>.ItemConfigurator row) {
         if (row.inner instanceof ConfiguratorGroup box) {
             for (Configurator child : box.getConfigurators()) {
-                if (child.getSourceField() != null && child.getSourceField().getName().equals("height")) {
+                if (child.getSourceField() != null
+                        && child.getSourceField().getName().equals("height")) {
                     return child.label;
                 }
             }
@@ -334,6 +354,6 @@ public class BoundsGizmoScenario implements UIScenario {
 
     private static float[] centre(UIElement element) {
         var bounds = ElementBounds.of(element);
-        return new float[]{bounds.centerX(), bounds.centerY()};
+        return new float[] {bounds.centerX(), bounds.centerY()};
     }
 }

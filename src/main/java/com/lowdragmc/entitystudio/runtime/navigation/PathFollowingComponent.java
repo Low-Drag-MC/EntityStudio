@@ -20,6 +20,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -29,11 +33,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-
-import java.lang.ref.WeakReference;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
 
 /**
  * <b>Follows a path</b> — Unreal's {@code UPathFollowingComponent} (doc 50 §5.4, §5.5), around the world-free
@@ -84,6 +83,7 @@ public class PathFollowingComponent extends ESComponent {
     private static final long NO_KEY = Long.MIN_VALUE;
     /** How far across, and up or down, ground is looked for at a goal — Unreal's default query extent, near enough. */
     public static final double PROJECT_ACROSS = 0.5;
+
     public static final double PROJECT_UP_DOWN = 2.5;
 
     // ---- authored: Unreal's names and defaults ----
@@ -91,34 +91,47 @@ public class PathFollowingComponent extends ESComponent {
     @Configurable(name = "es.path_following.use_block_detection", tips = "es.path_following.use_block_detection.tips")
     private boolean useBlockDetection = true;
 
-    @Configurable(name = "es.path_following.block_detection_distance",
+    @Configurable(
+            name = "es.path_following.block_detection_distance",
             tips = "es.path_following.block_detection_distance.tips")
-    @ConfigNumber(range = {0f, 4f}, wheel = 0.05f)
+    @ConfigNumber(
+            range = {0f, 4f},
+            wheel = 0.05f)
     private float blockDetectionDistance = 0.1f;
 
-    @Configurable(name = "es.path_following.block_detection_interval",
+    @Configurable(
+            name = "es.path_following.block_detection_interval",
             tips = "es.path_following.block_detection_interval.tips")
-    @ConfigNumber(range = {0.05f, 10f}, wheel = 0.05f)
+    @ConfigNumber(
+            range = {0.05f, 10f},
+            wheel = 0.05f)
     private float blockDetectionInterval = 0.5f;
 
-    @Configurable(name = "es.path_following.block_detection_sample_count",
+    @Configurable(
+            name = "es.path_following.block_detection_sample_count",
             tips = "es.path_following.block_detection_sample_count.tips")
     @ConfigNumber(range = {1, 64})
     private int blockDetectionSampleCount = 10;
 
     @Configurable(name = "es.path_following.waiting_timeout", tips = "es.path_following.waiting_timeout.tips")
-    @ConfigNumber(range = {0.05f, 30f}, wheel = 0.5f)
+    @ConfigNumber(
+            range = {0.05f, 30f},
+            wheel = 0.5f)
     private float waitingTimeout = 1f;
 
     @Configurable(name = "es.path_following.close_doors", tips = "es.path_following.close_doors.tips")
     private boolean closeDoorsBehind = true;
 
     @Configurable(name = "es.path_following.generation_radius", tips = "es.path_following.generation_radius.tips")
-    @ConfigNumber(range = {0f, 256f}, wheel = 8f)
+    @ConfigNumber(
+            range = {0f, 256f},
+            wheel = 8f)
     private float generationRadius = 32f;
 
     @Configurable(name = "es.path_following.removal_radius", tips = "es.path_following.removal_radius.tips")
-    @ConfigNumber(range = {0f, 256f}, wheel = 8f)
+    @ConfigNumber(
+            range = {0f, 256f},
+            wheel = 8f)
     private float removalRadius = 48f;
 
     // ---- running ----
@@ -129,13 +142,17 @@ public class PathFollowingComponent extends ESComponent {
     /** The move under way, as it was asked for — a copy, never handed out. */
     @Nullable
     private MoveRequest request;
+
     @Nullable
     private NavAgent agent;
+
     private NavQueryFilter filter = NavQueryFilter.defaults();
     /** The search out for this move, or {@link NavigationSystem#INVALID_QUERY}; what it asked, and for which body. */
     private long queryId = NavigationSystem.INVALID_QUERY;
+
     @Nullable
     private NavPathQuery queryAsked;
+
     @Nullable
     private Entity queryGoalActor;
     /** Another search wanted while one was out: asked for when it answers. */
@@ -144,6 +161,7 @@ public class PathFollowingComponent extends ESComponent {
     private int startRetries;
     /** A request is replacing the move under way: the notice that ends that one leaves the search out alone. */
     private boolean replacing;
+
     private int observeCountdown = OBSERVE_TICKS;
     /** Ticks since the nav mover last carried the move on. */
     private int ticksUnfollowed;
@@ -187,17 +205,21 @@ public class PathFollowingComponent extends ESComponent {
     /** The agent this tick — worked out once a tick, however many times it is asked for. */
     @Nullable
     private NavAgent agentNow;
+
     private long agentTick = Long.MIN_VALUE;
     /** Doors this body opened or went through, to close behind it. */
     private final List<BlockPos> doorsToClose = new ArrayList<>();
     /** The path whose doorways {@link #doorAt} marks. */
     @Nullable
     private NavPath doorsOf;
+
     private boolean[] doorAt = new boolean[0];
     /** The path whose ladder points {@link #ladderAt} holds the clear middles of, two per point; NaN not yet known. */
     @Nullable
     private NavPath laddersOf;
+
     private double[] ladderAt = new double[0];
+
     @Nullable
     private NavInvoker invoker;
     /** The navigation the invoker was added to — the body may be in another level by the time it goes. */
@@ -206,10 +228,13 @@ public class PathFollowingComponent extends ESComponent {
     // ---- for the debug view (doc 50 §5.6) ----
     /** Somebody's F3+R is on this body: its searches keep what they went through. */
     private boolean recordSearches;
+
     @Nullable
     private SearchRecord lastSearch;
+
     @Nullable
     private PathFollowingResult lastResult;
+
     private long lastResultTick;
     // ---- the move's path, as Get Current Path's paths hear of it (doc 50 §5.11) ----
     /** Told how the move's path changes — held weakly, as Unreal's observers are; the move's, let go when it ends. */
@@ -243,9 +268,8 @@ public class PathFollowingComponent extends ESComponent {
      * @param from where it was asked from, the body's feet then
      * @param to   where to
      */
-    public record SearchRecord(NavSearchTrace explored, NavPathfinder.Status status, @Nullable NavPath path,
-                               Vec3 from, Vec3 to) {
-    }
+    public record SearchRecord(
+            NavSearchTrace explored, NavPathfinder.Status status, @Nullable NavPath path, Vec3 from, Vec3 to) {}
 
     public PathFollowingComponent() {
         follower.setListener(this::onFinished);
@@ -338,7 +362,10 @@ public class PathFollowingComponent extends ESComponent {
      */
     private void startInvoking() {
         Entity host = hostEntity();
-        if (invoker != null || host == null || !(host.level() instanceof ServerLevel server) || generationRadius <= 0f) {
+        if (invoker != null
+                || host == null
+                || !(host.level() instanceof ServerLevel server)
+                || generationRadius <= 0f) {
             return;
         }
         invoker = new NavInvoker() {
@@ -488,9 +515,13 @@ public class PathFollowingComponent extends ESComponent {
      */
     public void noteSearch(NavPathQuery query, NavPathfinder.Result result) {
         if (recordSearches && query.recordExplored()) {
-            NavSearchTrace explored = result.explored() != null ? result.explored()
+            NavSearchTrace explored = result.explored() != null
+                    ? result.explored()
                     : NavSearchTrace.empty(query.agent().footprint());
-            lastSearch = new SearchRecord(explored, result.status(), result.path(),
+            lastSearch = new SearchRecord(
+                    explored,
+                    result.status(),
+                    result.path(),
                     new Vec3(query.startX(), query.startY(), query.startZ()),
                     new Vec3(query.goalX(), query.goalY(), query.goalZ()));
         }
@@ -665,8 +696,11 @@ public class PathFollowingComponent extends ESComponent {
      *         or asked from inside the notice of a move being replaced
      */
     public long requestMove(MoveRequest request, @Nullable NavPath path, int replacedFlags) {
-        if (!canFollow() || hostEntity() == null || !request.isValid() || request.acceptanceRadius() < 0f
-                && request.acceptanceRadius() != PathFollower.DEFAULT_ACCEPTANCE_RADIUS) {
+        if (!canFollow()
+                || hostEntity() == null
+                || !request.isValid()
+                || request.acceptanceRadius() < 0f
+                        && request.acceptanceRadius() != PathFollower.DEFAULT_ACCEPTANCE_RADIUS) {
             return PathFollower.INVALID_REQUEST;
         }
         NavAgent agent = agentNow();
@@ -676,8 +710,11 @@ public class PathFollowingComponent extends ESComponent {
         MoveRequest asked = request.copy();
         NavQueryFilter filter = asked.filter() != null ? asked.filter() : NavQueryFilter.defaults();
         NavigationSystem system = level() instanceof ServerLevel server ? NavigationSystem.of(server) : null;
-        boolean awaitsGround = asked.goalActor() == null && asked.projectGoalOnNavigation() && asked.usePathfinding()
-                && system != null && !goalGroundBuilt(system, asked.goalLocation(), agent);
+        boolean awaitsGround = asked.goalActor() == null
+                && asked.projectGoalOnNavigation()
+                && asked.usePathfinding()
+                && system != null
+                && !goalGroundBuilt(system, asked.goalLocation(), agent);
         Vec3 raw = awaitsGround ? asked.goalLocation() : null;
         if (raw != null) {
             // on what is built of its ground, for now: a goal off the ground is never reached, and all of it may never
@@ -734,9 +771,14 @@ public class PathFollowingComponent extends ESComponent {
      */
     private boolean takesOver(MoveRequest asked, NavAgent agent, NavQueryFilter filter, boolean awaitsGround) {
         NavPathQuery out = queryAsked;
-        if (queryId == NavigationSystem.INVALID_QUERY || out == null || !asked.usePathfinding()
-                || !asked.asyncPathfinding() || asked.applyCostLimitFromHeuristic()
-                || out.costLimit() != Float.MAX_VALUE || !out.agent().equals(agent) || out.filter() != filter
+        if (queryId == NavigationSystem.INVALID_QUERY
+                || out == null
+                || !asked.usePathfinding()
+                || !asked.asyncPathfinding()
+                || asked.applyCostLimitFromHeuristic()
+                || out.costLimit() != Float.MAX_VALUE
+                || !out.agent().equals(agent)
+                || out.filter() != filter
                 || out.allowPartialPaths() != asked.allowPartialPath()
                 || out.requireNavigableEndLocation() != (asked.requireNavigableEndLocation() && !awaitsGround)) {
             return false;
@@ -811,12 +853,15 @@ public class PathFollowingComponent extends ESComponent {
             return null;
         }
         if (agent.throughVolume() && on.cell() < 0) {
-            // a place in the air or water, not on the ground (doc 59 §5.4): the goal, moved no further than keeps the body's box
+            // a place in the air or water, not on the ground (doc 59 §5.4): the goal, moved no further than keeps the
+            // body's box
             // inside the room found — the search's cells are whole blocks, the body a little less
             double slack = Math.max(0.0, (agent.footprint() - agent.width16() / 16.0) / 2.0);
             double headroom = Math.max(0.0, Math.ceil(agent.height16() / 16.0) - agent.height16() / 16.0);
-            return new Vec3(Mth.clamp(goal.x, on.x() - slack, on.x() + slack),
-                    Mth.clamp(goal.y, on.y(), on.y() + headroom), Mth.clamp(goal.z, on.z() - slack, on.z() + slack));
+            return new Vec3(
+                    Mth.clamp(goal.x, on.x() - slack, on.x() + slack),
+                    Mth.clamp(goal.y, on.y(), on.y() + headroom),
+                    Mth.clamp(goal.z, on.z() - slack, on.z() + slack));
         }
         double half = agent.footprint() / 2.0;
         boolean within = Math.abs(goal.x - on.x()) <= half && Math.abs(goal.z - on.z()) <= half;
@@ -829,8 +874,8 @@ public class PathFollowingComponent extends ESComponent {
      * knows yet (doc 50 §5.8).
      */
     public static boolean goalGroundBuilt(NavigationSystem system, Vec3 goal, NavAgent agent) {
-        return system.hasCompleteDataInRadius(goal, Math.max(PROJECT_ACROSS + 1.0 + agent.footprint(),
-                PROJECT_UP_DOWN + 1.0));
+        return system.hasCompleteDataInRadius(
+                goal, Math.max(PROJECT_ACROSS + 1.0 + agent.footprint(), PROJECT_UP_DOWN + 1.0));
     }
 
     /** A straight path from {@code from} to {@code to}: a move with no pathfinding (Unreal's {@code bUsePathfinding} off). */
@@ -840,8 +885,14 @@ public class PathFollowingComponent extends ESComponent {
 
     /** {@link #straightPath(Vec3, Vec3)} moved as {@code kind} — flown or dived, up and down as much as along. */
     public static NavPath straightPath(Vec3 from, Vec3 to, byte kind) {
-        return new NavPath(new double[]{from.x, from.y, from.z, to.x, to.y, to.z},
-                new byte[]{NavPath.START, kind}, new float[]{0f, 0f}, false, 0, new long[0], new long[0]);
+        return new NavPath(
+                new double[] {from.x, from.y, from.z, to.x, to.y, to.z},
+                new byte[] {NavPath.START, kind},
+                new float[] {0f, 0f},
+                false,
+                0,
+                new long[0],
+                new long[0]);
     }
 
     /** How {@code agent} moves along a way, as the kind of a path's point: flown, dived, or walked. */
@@ -858,12 +909,18 @@ public class PathFollowingComponent extends ESComponent {
         Entity actor = request.goalActor();
         if (actor != null) {
             float radius = request.reachTestIncludesGoalRadius() ? actor.getBbWidth() / 2f : 0f;
-            return new PathFollower.Goal(actor.getX(), actor.getY(), actor.getZ(), request.acceptanceRadius(),
-                    request.reachTestIncludesAgentRadius(), radius, 0f);
+            return new PathFollower.Goal(
+                    actor.getX(),
+                    actor.getY(),
+                    actor.getZ(),
+                    request.acceptanceRadius(),
+                    request.reachTestIncludesAgentRadius(),
+                    radius,
+                    0f);
         }
         Vec3 at = request.goalLocation();
-        return new PathFollower.Goal(at.x, at.y, at.z, request.acceptanceRadius(),
-                request.reachTestIncludesAgentRadius(), 0f, 0f);
+        return new PathFollower.Goal(
+                at.x, at.y, at.z, request.acceptanceRadius(), request.reachTestIncludesAgentRadius(), 0f, 0f);
     }
 
     // ---- each tick, from the nav mover ----
@@ -920,16 +977,21 @@ public class PathFollowingComponent extends ESComponent {
      * review R6).
      */
     private void observe() {
-        if (follower.status() != PathFollowingStatus.MOVING || !follower.followingOwnPath() || request == null
+        if (follower.status() != PathFollowingStatus.MOVING
+                || !follower.followingOwnPath()
+                || request == null
                 || !(level() instanceof ServerLevel server)) {
             return;
         }
         if (follower.isOnLink()) {
-            // Unreal's ShouldPostponePathUpdates: nothing found again while the body is on a link — looked at once off it
+            // Unreal's ShouldPostponePathUpdates: nothing found again while the body is on a link — looked at once off
+            // it
             return;
         }
         Entity actor = request.goalActor();
-        if (actor != null && !actor.isRemoved() && goalWhenFound != null
+        if (actor != null
+                && !actor.isRemoved()
+                && goalWhenFound != null
                 && actor.position().distanceToSqr(goalWhenFound) > GOAL_TETHER * GOAL_TETHER) {
             repath(NavPathEvent.UPDATED_DUE_TO_GOAL_MOVED);
             return;
@@ -938,7 +1000,9 @@ public class PathFollowingComponent extends ESComponent {
         NavAgent now = agentNow();
         byte along = followed == null || followed.size() < 2 ? NavPath.START : followed.kind(1);
         NavMoverComponent mover = navMover();
-        if (now != null && along != NavPath.START && (mover == null || mover.canStopPathFollowing())
+        if (now != null
+                && along != NavPath.START
+                && (mover == null || mover.canStopPathFollowing())
                 && (NavPath.throughVolume(along) ? along != moveKind(now) : now.flies())) {
             // taken off, landed, out of the water — the game's doing or the world's: a way for how it moves now, as
             // Unreal's navigation goes by the body as it is (doc 59 §11). Not while it falls — nothing under it to
@@ -948,7 +1012,8 @@ public class PathFollowingComponent extends ESComponent {
         }
         NavigationSystem system = NavigationSystem.of(server);
         if (goalAwaitsGround && agent != null && rawGoal != null && goalGroundBuilt(system, rawGoal, agent)) {
-            // the goal's ground is all built now: a search, which puts it on the ground for good (doc 50 §5.8 review C1)
+            // the goal's ground is all built now: a search, which puts it on the ground for good (doc 50 §5.8 review
+            // C1)
             repath(NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED);
             return;
         }
@@ -969,7 +1034,7 @@ public class PathFollowingComponent extends ESComponent {
                 sayPath(NavPathEvent.INVALIDATED, path);
             }
             if (follower.requestId() != id) {
-                return;   // a move asked for by whoever heard it
+                return; // a move asked for by whoever heard it
             }
             if (!recalculateOnInvalidation) {
                 follower.abortMove(PathFollowingResult.INVALID_PATH, id);
@@ -1118,8 +1183,10 @@ public class PathFollowingComponent extends ESComponent {
      * taken — a move asked for again every tick never has its looks (review).
      */
     private void buildAhead() {
-        if (!(level() instanceof ServerLevel server) || generationRadius <= 0f
-                || !ESServerConfig.navigationBuildAhead() || request == null) {
+        if (!(level() instanceof ServerLevel server)
+                || generationRadius <= 0f
+                || !ESServerConfig.navigationBuildAhead()
+                || request == null) {
             stopBuildingAhead();
             return;
         }
@@ -1136,7 +1203,9 @@ public class PathFollowingComponent extends ESComponent {
         long now = server.getGameTime();
         NavPath path = follower.path();
         PathFollower.Goal goal = follower.goal();
-        if (path == null || goal == null || !path.isFrontier() && routeIn == null
+        if (path == null
+                || goal == null
+                || !path.isFrontier() && routeIn == null
                 || routeIn == system && now - routeAt < OBSERVE_TICKS) {
             return;
         }
@@ -1155,8 +1224,10 @@ public class PathFollowingComponent extends ESComponent {
     private static final double ROUTE_REACH = 256.0;
     /** Ten of the half seconds it is asked for again in. */
     private static final long ROUTE_KEPT_TICKS = 100;
+
     @Nullable
     private NavigationSystem routeIn;
+
     private long routeAt;
 
     /**
@@ -1177,7 +1248,9 @@ public class PathFollowingComponent extends ESComponent {
 
     /** Whether section {@code key} is built now; never {@link #NO_KEY}. */
     private boolean built(long key) {
-        return key != NO_KEY && level() instanceof ServerLevel server && NavigationSystem.of(server).section(key) != null;
+        return key != NO_KEY
+                && level() instanceof ServerLevel server
+                && NavigationSystem.of(server).section(key) != null;
     }
 
     /** Asks a worker for a path from where the body stands to where the goal is now. */
@@ -1220,7 +1293,8 @@ public class PathFollowingComponent extends ESComponent {
         long awaiting = follower.isAtPartialEnd() && !heldKeys.isEmpty() ? awaitedKey : frontierKey(follower.path());
         askedAwaiting = built(awaiting) ? NO_KEY : awaiting;
         // asked by the body: whom a smart link is asked whether it may be planned across for (doc 60 §3.2)
-        NavPathQuery asked = queryFor(request, fresh, filter, host.position(), goal).withQuerier(host);
+        NavPathQuery asked =
+                queryFor(request, fresh, filter, host.position(), goal).withQuerier(host);
         if (goalAwaitsGround) {
             // its ground not all built: no ground found at the goal is not ground known to be missing — the ground for
             // it may be in what is not built yet (review C1, D1)
@@ -1243,8 +1317,8 @@ public class PathFollowingComponent extends ESComponent {
      * the radii the search does not know; partial paths as the request allows, also when finding a path again
      * (Unreal's re-finding takes partial paths regardless, §5.4 ⑨③).
      */
-    public static NavPathQuery queryFor(MoveRequest request, NavAgent agent, NavQueryFilter filter, Vec3 from,
-                                        Vec3 goal) {
+    public static NavPathQuery queryFor(
+            MoveRequest request, NavAgent agent, NavQueryFilter filter, Vec3 from, Vec3 goal) {
         NavPathQuery query = NavPathQuery.of(agent, from.x, from.y, from.z, goal.x, goal.y, goal.z)
                 .withFilter(filter)
                 .withAcceptRadius(0)
@@ -1254,14 +1328,15 @@ public class PathFollowingComponent extends ESComponent {
             // Unreal's ComputeCostLimitFromHeuristic: the straight estimate's cost, scaled, and never under the least
             double speed = agent.throughVolume() ? NavVolumeSearch.speedOf(agent) : agent.walkSpeed();
             double estimate = from.distanceTo(goal) * 20.0 / Math.max(0.01, speed);
-            query = query.withCostLimit((float) Math.max(estimate * request.costLimitFactor(), request.minimumCostLimit()));
+            query = query.withCostLimit(
+                    (float) Math.max(estimate * request.costLimitFactor(), request.minimumCostLimit()));
         }
         return query;
     }
 
     private void onPathFound(long id, NavPathfinder.Result result) {
         if (id != queryId) {
-            return;   // asked for a move since replaced, or withdrawn
+            return; // asked for a move since replaced, or withdrawn
         }
         if (queryAsked != null) {
             noteSearch(queryAsked, result);
@@ -1292,7 +1367,8 @@ public class PathFollowingComponent extends ESComponent {
                 } else if (holdFor(path) || groundWait > 0 || holdFor(follower.path())) {
                     // an answer that gets no further, the ground on from this end still to come — where the answer goes
                     // on into, first, even with a wait on for another (F3), or the path followed did: waited for, and
-                    // searched for again when it comes, rather than end the move (review C4, E1); looked at meanwhile in
+                    // searched for again when it comes, rather than end the move (review C4, E1); looked at meanwhile
+                    // in
                     // the answer's stead (F1)
                     waitedPast = path;
                 } else {
@@ -1359,7 +1435,8 @@ public class PathFollowingComponent extends ESComponent {
 
     /** A listener that threw, said once per listener class and exception, with where it threw. */
     public static void warnListenerThrew(String what, Object listener, RuntimeException e) {
-        String key = "listener-" + what + "-" + listener.getClass().getName() + "-" + e.getClass().getName();
+        String key = "listener-" + what + "-" + listener.getClass().getName() + "-"
+                + e.getClass().getName();
         if (!WarnOnce.said(key)) {
             WarnOnce.warn(key, "[es] a {} listener threw; the other listeners were still told", what);
             EntityStudio.LOGGER.warn("[es] where it threw", e);
@@ -1413,7 +1490,8 @@ public class PathFollowingComponent extends ESComponent {
         AABB box = host.getBoundingBox();
         for (int i = doorsToClose.size() - 1; i >= 0; i--) {
             BlockPos pos = doorsToClose.get(i);
-            if (!closeDoorsBehind || !NavDoors.isDoorway(level.getBlockState(pos))
+            if (!closeDoorsBehind
+                    || !NavDoors.isDoorway(level.getBlockState(pos))
                     || !pos.getCenter().closerThan(host.position(), DOOR_FORGET_DISTANCE)) {
                 doorsToClose.remove(i);
                 continue;
@@ -1489,7 +1567,7 @@ public class PathFollowingComponent extends ESComponent {
         double dz = path.z(door) - az;
         Direction.Axis along = Math.abs(dx) >= Math.abs(dz) ? Direction.Axis.X : Direction.Axis.Z;
         if (index != door && (along == Direction.Axis.X ? Math.abs(dz) : Math.abs(dx)) > 1.0E-6) {
-            return;   // the approach is not straight along the doorway's axis: leave it be
+            return; // the approach is not straight along the doorway's axis: leave it be
         }
         double offset = NavDoors.gapOffset(level, blockAt(path, door), host, along);
         if (along == Direction.Axis.X) {

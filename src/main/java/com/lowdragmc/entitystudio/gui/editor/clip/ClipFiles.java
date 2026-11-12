@@ -8,11 +8,10 @@ import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
+import java.io.File;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
 import org.jetbrains.annotations.Nullable;
-
-import java.io.File;
 
 /**
  * Reading and writing {@code .es_animation.nbt} files — the one place the clip editor touches disk.
@@ -29,8 +28,7 @@ public final class ClipFiles {
     /** {@code .es_animation.nbt}, derived from the resource name rather than written out. */
     public static final String EXTENSION = ClipResource.INSTANCE.getFileExtension();
 
-    private ClipFiles() {
-    }
+    private ClipFiles() {}
 
     /** {@code <gamedir>/ldlib2/assets} — everything the library can address lives under here. */
     public static File libraryRoot() {
@@ -77,14 +75,16 @@ public final class ClipFiles {
 
     /** Whether {@code file} is {@code root} or anywhere under it — path arithmetic, no disk. */
     static boolean isInside(@Nullable File file, File root) {
-        return file != null && file.getAbsoluteFile().toPath().normalize()
-                .startsWith(root.getAbsoluteFile().toPath().normalize());
+        return file != null
+                && file.getAbsoluteFile()
+                        .toPath()
+                        .normalize()
+                        .startsWith(root.getAbsoluteFile().toPath().normalize());
     }
 
     /** Appends the resource extension unless the name already carries it. */
     public static File withExtension(File file) {
-        return file.getName().endsWith(EXTENSION) ? file
-                : new File(file.getParentFile(), file.getName() + EXTENSION);
+        return file.getName().endsWith(EXTENSION) ? file : new File(file.getParentFile(), file.getName() + EXTENSION);
     }
 
     /** {@code Walk.es_animation.nbt -> Walk} — the name to suggest when copying. */

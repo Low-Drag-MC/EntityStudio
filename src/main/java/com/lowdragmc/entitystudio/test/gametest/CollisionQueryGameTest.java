@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
@@ -12,6 +15,7 @@ import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
 import com.lowdragmc.entitystudio.runtime.collision.TraceQuery;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -23,11 +27,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>The questions gameplay asks</b> — {@link Collision}, against real bodies in a real level
@@ -52,8 +51,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class CollisionQueryGameTest {
 
-    private CollisionQueryGameTest() {
-    }
+    private CollisionQueryGameTest() {}
 
     private static final String BATCH = "collider";
     private static final Quaternionf UPRIGHT = new Quaternionf();
@@ -69,8 +67,7 @@ public final class CollisionQueryGameTest {
      * pig six blocks along. Nothing is ever above a scene, so a vertical cast can only meet what
      * this test put there.
      */
-    private record Stack(Pig body, ColliderComponent high, ColliderComponent low) {
-    }
+    private record Stack(Pig body, ColliderComponent high, ColliderComponent low) {}
 
     private static Stack stacked(GameTestHelper helper) {
         CollisionProfiles.bootstrap();
@@ -102,8 +99,11 @@ public final class CollisionQueryGameTest {
 
     /** A ray straight down the body's axis, asking as an attack — blocks and all, unless told otherwise. */
     private static TraceQuery down(Entity body, double fromY, double toY) {
-        return Collision.trace(body.level(), new Vec3(body.getX(), body.getY() + fromY, body.getZ()),
-                new Vec3(body.getX(), body.getY() + toY, body.getZ())).byChannel(CollisionChannels.ATTACK_ID);
+        return Collision.trace(
+                        body.level(),
+                        new Vec3(body.getX(), body.getY() + fromY, body.getZ()),
+                        new Vec3(body.getX(), body.getY() + toY, body.getZ()))
+                .byChannel(CollisionChannels.ATTACK_ID);
     }
 
     /** A ray straight down through both volumes — the high one first. */
@@ -138,9 +138,17 @@ public final class CollisionQueryGameTest {
         assertEq(helper, "both volumes were met", 2, hits.size());
         assertEq(helper, "the high one first", stack.high(), hits.get(0).volume());
         assertEq(helper, "then the low one", stack.low(), hits.get(1).volume());
-        assertTrue(helper, "and neither stopped the cast", !hits.get(0).blocking() && !hits.get(1).blocking());
-        assertTrue(helper, "the times are in order", hits.get(0).time() < hits.get(1).time());
-        assertTrue(helper, "and single(), which only answers blockers, finds nothing",
+        assertTrue(
+                helper,
+                "and neither stopped the cast",
+                !hits.get(0).blocking() && !hits.get(1).blocking());
+        assertTrue(
+                helper,
+                "the times are in order",
+                hits.get(0).time() < hits.get(1).time());
+        assertTrue(
+                helper,
+                "and single(), which only answers blockers, finds nothing",
                 down(stack.body(), 5.0, 0.2).world(false).single() == null);
         helper.succeed();
     }
@@ -170,7 +178,10 @@ public final class CollisionQueryGameTest {
         assertTrue(helper, "reported as blocking", hits.get(0).blocking());
         HitResult single = down(stack.body(), 5.0, 0.2).world(false).single();
         assertEq(helper, "which is what single() answers", stack.high(), single == null ? null : single.volume());
-        assertTrue(helper, "and what test() says yes to", down(stack.body(), 5.0, 0.2).world(false).test());
+        assertTrue(
+                helper,
+                "and what test() says yes to",
+                down(stack.body(), 5.0, 0.2).world(false).test());
         helper.succeed();
     }
 
@@ -195,8 +206,11 @@ public final class CollisionQueryGameTest {
         assertEq(helper, "both were met", 2, hits.size());
         assertTrue(helper, "the high one did not stop it", !hits.get(0).blocking());
         assertTrue(helper, "the low one did", hits.get(1).blocking());
-        assertEq(helper, "and the first thing met is still the nearest, not the blocker",
-                stack.high(), hits.get(0).volume());
+        assertEq(
+                helper,
+                "and the first thing met is still the nearest, not the blocker",
+                stack.high(),
+                hits.get(0).volume());
         helper.succeed();
     }
 
@@ -258,7 +272,10 @@ public final class CollisionQueryGameTest {
         // ---- the cast itself: all four, nearest first, however the tree walked them ----
         List<ColliderComponent> reported = new java.util.ArrayList<>();
         CollisionWorld world = CollisionWorld.existing(body.level());
-        world.castAll(null, new Vec3(body.getX(), body.getY() + 9.0, body.getZ()), UPRIGHT,
+        world.castAll(
+                null,
+                new Vec3(body.getX(), body.getY() + 9.0, body.getZ()),
+                UPRIGHT,
                 new Vec3(body.getX(), body.getY() + 0.1, body.getZ()),
                 CollisionChannels.bit(CollisionChannels.ATTACK_ID),
                 CollisionChannels.bit(CollisionChannels.HURT_ID),
@@ -268,7 +285,11 @@ public final class CollisionQueryGameTest {
                 });
         assertEq(helper, "the cast reports the four nearest first", fan, reported);
 
-        assertEq(helper, "with nothing blocking, all four are met", 4, throughTheFan(body).size());
+        assertEq(
+                helper,
+                "with nothing blocking, all four are met",
+                4,
+                throughTheFan(body).size());
 
         // ---- (a) the blocker is the nearest: nothing behind it survives ----
         fan.get(0).setResponse(CollisionChannels.ATTACK_ID, ChannelResponse.BLOCK);
@@ -276,8 +297,7 @@ public final class CollisionQueryGameTest {
 
         List<HitResult> hits = throughTheFan(body);
 
-        assertEq(helper, "the nearest volume blocks, so it is the only thing in the answer",
-                1, hits.size());
+        assertEq(helper, "the nearest volume blocks, so it is the only thing in the answer", 1, hits.size());
         assertEq(helper, "and it is that volume", fan.get(0), hits.get(0).volume());
         assertTrue(helper, "reported as blocking", hits.get(0).blocking());
 
@@ -291,9 +311,16 @@ public final class CollisionQueryGameTest {
 
         List<HitResult> behind = throughTheFan(body);
 
-        assertEq(helper, "the overlap in front of the blocker is still met, and the two behind "
-                        + "are not", 2, behind.size());
-        assertEq(helper, "nearest first, and it is the overlap", fan.get(0), behind.get(0).volume());
+        assertEq(
+                helper,
+                "the overlap in front of the blocker is still met, and the two behind " + "are not",
+                2,
+                behind.size());
+        assertEq(
+                helper,
+                "nearest first, and it is the overlap",
+                fan.get(0),
+                behind.get(0).volume());
         assertTrue(helper, "which did not stop the cast", !behind.get(0).blocking());
         assertEq(helper, "then the blocker", fan.get(1), behind.get(1).volume());
         assertTrue(helper, "which did", behind.get(1).blocking());
@@ -314,7 +341,11 @@ public final class CollisionQueryGameTest {
             return;
         }
         Stack stack = stacked(helper);
-        assertEq(helper, "without an exclusion both are met", 2, fromAbove(stack, null).size());
+        assertEq(
+                helper,
+                "without an exclusion both are met",
+                2,
+                fromAbove(stack, null).size());
 
         List<HitResult> hits = fromAbove(stack, stack.body());
 
@@ -325,8 +356,15 @@ public final class CollisionQueryGameTest {
         // by dropping the hit and still ending the cast, and a swing would stop dead on itself.
         stack.high().setResponse(CollisionChannels.ATTACK_ID, ChannelResponse.BLOCK);
         ESGameTestHelpers.tick(stack.body());
-        assertTrue(helper, "even when its volume blocks", fromAbove(stack, stack.body()).isEmpty());
-        assertEq(helper, "while an outsider still sees it stop the cast", 1, fromAbove(stack, null).size());
+        assertTrue(
+                helper,
+                "even when its volume blocks",
+                fromAbove(stack, stack.body()).isEmpty());
+        assertEq(
+                helper,
+                "while an outsider still sees it stop the cast",
+                1,
+                fromAbove(stack, null).size());
         helper.succeed();
     }
 
@@ -368,16 +406,33 @@ public final class CollisionQueryGameTest {
         Vec3 at = new Vec3(target.getX(), target.getY() + 1.1, target.getZ());
 
         List<OverlapResult> found = Collision.overlap(target.level(), window, UPRIGHT, at)
-                .byChannel(CollisionChannels.ATTACK_ID).world(false).filter(entity -> entity == target).multi();
+                .byChannel(CollisionChannels.ATTACK_ID)
+                .world(false)
+                .filter(entity -> entity == target)
+                .multi();
         assertEq(helper, "each volume is an answer: " + found, 2, found.size());
-        assertTrue(helper, "both naming the one body, and neither is its box — precise first",
+        assertTrue(
+                helper,
+                "both naming the one body, and neither is its box — precise first",
                 found.stream().allMatch(r -> r.entity() == target && !r.isBody()));
-        assertTrue(helper, "and they are its two volumes", found.stream().map(OverlapResult::volume)
-                .collect(java.util.stream.Collectors.toSet()).equals(new java.util.HashSet<>(onIt)));
+        assertTrue(
+                helper,
+                "and they are its two volumes",
+                found.stream()
+                        .map(OverlapResult::volume)
+                        .collect(java.util.stream.Collectors.toSet())
+                        .equals(new java.util.HashSet<>(onIt)));
 
-        assertTrue(helper, "and excluding it leaves nothing", Collision.overlap(target.level(), window, UPRIGHT, at)
-                .byChannel(CollisionChannels.ATTACK_ID).world(false).filter(entity -> entity == target)
-                .ignore(target).multi().isEmpty());
+        assertTrue(
+                helper,
+                "and excluding it leaves nothing",
+                Collision.overlap(target.level(), window, UPRIGHT, at)
+                        .byChannel(CollisionChannels.ATTACK_ID)
+                        .world(false)
+                        .filter(entity -> entity == target)
+                        .ignore(target)
+                        .multi()
+                        .isEmpty());
         helper.succeed();
     }
 
@@ -396,19 +451,32 @@ public final class CollisionQueryGameTest {
         carrier.addComponent(collider);
         root.addChild(carrier);
         Vec3 at = helper.absoluteVec(new Vec3(2.5, 2, 2.5));
-        var tree = com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs.spawn(helper.getLevel(), root, at,
-                new Quaternionf(), null);
+        var tree = com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs.spawn(
+                helper.getLevel(), root, at, new Quaternionf(), null);
         try {
             tree.updateTick();
-            List<OverlapResult> found = Collision.overlap(helper.getLevel(), EsShape.sphere(0.3f), UPRIGHT,
-                    at.add(0, 1, 0)).byChannel(CollisionChannels.ATTACK_ID).world(false).multi();
-            assertTrue(helper, "⭐ a query where it stands finds the volume: " + found,
+            List<OverlapResult> found = Collision.overlap(
+                            helper.getLevel(), EsShape.sphere(0.3f), UPRIGHT, at.add(0, 1, 0))
+                    .byChannel(CollisionChannels.ATTACK_ID)
+                    .world(false)
+                    .multi();
+            assertTrue(
+                    helper,
+                    "⭐ a query where it stands finds the volume: " + found,
                     found.stream().anyMatch(r -> r.volume() == collider));
-            assertTrue(helper, "one with no entity behind it",
+            assertTrue(
+                    helper,
+                    "one with no entity behind it",
                     found.stream().filter(r -> r.volume() == collider).allMatch(r -> r.entity() == null));
-            assertTrue(helper, "and none a block and a half away does", Collision.overlap(helper.getLevel(),
-                    EsShape.sphere(0.3f), UPRIGHT, at.add(0, 2.5, 0)).byChannel(CollisionChannels.ATTACK_ID)
-                    .world(false).multi().stream().noneMatch(r -> r.volume() == collider));
+            assertTrue(
+                    helper,
+                    "and none a block and a half away does",
+                    Collision.overlap(helper.getLevel(), EsShape.sphere(0.3f), UPRIGHT, at.add(0, 2.5, 0))
+                            .byChannel(CollisionChannels.ATTACK_ID)
+                            .world(false)
+                            .multi()
+                            .stream()
+                            .noneMatch(r -> r.volume() == collider));
         } finally {
             com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs.destroy(tree);
         }
@@ -433,14 +501,22 @@ public final class CollisionQueryGameTest {
         List<HitResult> hits = fromAbove(stack, null);
 
         assertEq(helper, "the ignoring volume is not met", 1, hits.size());
-        assertEq(helper, "the cast carried on to the low one", stack.low(), hits.get(0).volume());
+        assertEq(
+                helper,
+                "the cast carried on to the low one",
+                stack.low(),
+                hits.get(0).volume());
 
         // ⚠️ And back again, which is the half that proves the filter is REBUILT rather than only
         // read: the volume was already in the world when the table changed, and its native filter
         // is fixed at creation. Editing the table and seeing nothing happen is what this catches.
         stack.high().setResponse(CollisionChannels.ATTACK_ID, ChannelResponse.OVERLAP);
         ESGameTestHelpers.tick(stack.body());
-        assertEq(helper, "putting it back puts it back in the world", 2, fromAbove(stack, null).size());
+        assertEq(
+                helper,
+                "putting it back puts it back in the world",
+                2,
+                fromAbove(stack, null).size());
         helper.succeed();
     }
 
@@ -491,23 +567,31 @@ public final class CollisionQueryGameTest {
         // a quarter of a block outside a sphere of 0.4, and a quarter inside one of 0.8
         Vec3 justOutside = new Vec3(body.getX() + 0.6, body.getY() + 1.0, body.getZ());
         EsShape probe = EsShape.sphere(0.05f);
-        assertTrue(helper, "nothing is there at the authored radius of 0.4",
+        assertTrue(
+                helper,
+                "nothing is there at the authored radius of 0.4",
                 volumesAt(body, probe, justOutside).isEmpty());
 
         // ⚠️ Two ticks: the volume is rebuilt at its new size on the tick after the scale changed.
         ball.owner().transform().localScale(2f, 2f, 2f);
         ESGameTestHelpers.tick(body);
         ESGameTestHelpers.tick(body);
-        assertTrue(helper, "the component knows what it is scaled by",
+        assertTrue(
+                helper,
+                "the component knows what it is scaled by",
                 ball.worldScale(new Vector3f()).distance(2f, 2f, 2f) < 1e-3f);
-        assertTrue(helper, "and the volume now reaches out there",
+        assertTrue(
+                helper,
+                "and the volume now reaches out there",
                 volumesAt(body, probe, justOutside).stream().anyMatch(r -> r.volume() == ball));
 
         // …and back, so the scene leaves nothing behind for the next test in this batch
         ball.owner().transform().localScale(1f, 1f, 1f);
         ESGameTestHelpers.tick(body);
         ESGameTestHelpers.tick(body);
-        assertTrue(helper, "and shrinks again when the object does",
+        assertTrue(
+                helper,
+                "and shrinks again when the object does",
                 volumesAt(body, probe, justOutside).isEmpty());
         helper.succeed();
     }
@@ -553,21 +637,37 @@ public final class CollisionQueryGameTest {
         List<ColliderComponent> on = new java.util.ArrayList<>();
         tree.root().getComponentsInChildren(ColliderComponent.class, on);
         assertEq(helper, "two volumes are on it", 2, on.size());
-        ColliderComponent blade = on.stream().filter(c -> c.owner().name().equals("Blade")).findFirst().orElseThrow();
-        ColliderComponent ball = on.stream().filter(c -> c.owner().name().equals("Ball")).findFirst().orElseThrow();
+        ColliderComponent blade = on.stream()
+                .filter(c -> c.owner().name().equals("Blade"))
+                .findFirst()
+                .orElseThrow();
+        ColliderComponent ball = on.stream()
+                .filter(c -> c.owner().name().equals("Ball"))
+                .findFirst()
+                .orElseThrow();
         ESGameTestHelpers.tick(body);
         ESGameTestHelpers.tick(body);
-        assertTrue(helper, "the blade knows it is three times as long as it is wide: " + blade.worldScale(new Vector3f()),
+        assertTrue(
+                helper,
+                "the blade knows it is three times as long as it is wide: " + blade.worldScale(new Vector3f()),
                 blade.worldScale(new Vector3f()).distance(1f, 3f, 1f) < 1e-3f);
 
         EsShape probe = EsShape.sphere(0.05f);
-        assertTrue(helper, "the blade reaches 0.6 along its length (0.75 there)",
+        assertTrue(
+                helper,
+                "the blade reaches 0.6 along its length (0.75 there)",
                 volumesAt(body, probe, along(blade, 0f, 0.6f, 0f)).stream().anyMatch(r -> r.volume() == blade));
-        assertTrue(helper, "and not 0.6 across it (0.25 there) — the largest axis made it a cube that did",
+        assertTrue(
+                helper,
+                "and not 0.6 across it (0.25 there) — the largest axis made it a cube that did",
                 volumesAt(body, probe, along(blade, 0.6f, 0f, 0f)).stream().noneMatch(r -> r.volume() == blade));
-        assertTrue(helper, "the ball is where it is",
+        assertTrue(
+                helper,
+                "the ball is where it is",
                 volumesAt(body, probe, along(ball, 0f, 0.15f, 0f)).stream().anyMatch(r -> r.volume() == ball));
-        assertTrue(helper, "and still a ball of its smallest axis: not 0.6 along the long one",
+        assertTrue(
+                helper,
+                "and still a ball of its smallest axis: not 0.6 along the long one",
                 volumesAt(body, probe, along(ball, 0f, 0.6f, 0f)).stream().noneMatch(r -> r.volume() == ball));
         helper.succeed();
     }
@@ -609,19 +709,28 @@ public final class CollisionQueryGameTest {
         ESGameTestHelpers.tick(body);
         Vec3 justOutside = new Vec3(body.getX() + 0.6, body.getY() + 1.0, body.getZ());
         EsShape probe = EsShape.sphere(0.05f);
-        assertTrue(helper, "nothing is there at a radius of 0.4", volumesAt(body, probe, justOutside).isEmpty());
+        assertTrue(
+                helper,
+                "nothing is there at a radius of 0.4",
+                volumesAt(body, probe, justOutside).isEmpty());
 
         ball.shape().radius = 0.8f;
         ESGameTestHelpers.tick(body);
-        assertTrue(helper, "edited to 0.8, the volume reaches out there",
+        assertTrue(
+                helper,
+                "edited to 0.8, the volume reaches out there",
                 volumesAt(body, probe, justOutside).stream().anyMatch(r -> r.volume() == ball));
         helper.succeed();
     }
 
     /** Volumes only: this is about the volume's size, and the pig's own box is not the question. */
     private static List<OverlapResult> volumesAt(Entity body, EsShape probe, Vec3 at) {
-        return Collision.overlap(body.level(), probe, UPRIGHT, at).byChannel(CollisionChannels.ATTACK_ID)
-                .world(false).bodies(false).filter(entity -> entity == body).multi();
+        return Collision.overlap(body.level(), probe, UPRIGHT, at)
+                .byChannel(CollisionChannels.ATTACK_ID)
+                .world(false)
+                .bodies(false)
+                .filter(entity -> entity == body)
+                .multi();
     }
 
     // ---- one set of rules for volumes, bodies and blocks (doc 41 §3.4, §5) ----
@@ -645,29 +754,43 @@ public final class CollisionQueryGameTest {
         Stack stack = stacked(helper);
         Pig body = stack.body();
         double aside = body.getBbWidth() * 0.5 - 0.02;
-        assertTrue(helper, "the line runs inside the box and clear of both spheres, at " + aside,
-                aside > 0.4 + 0.02);
-        TraceQuery beside = Collision.trace(body.level(), new Vec3(body.getX() + aside, body.getY() + 5.0,
-                body.getZ()), new Vec3(body.getX() + aside, body.getY() + 0.2, body.getZ()))
-                .byChannel(CollisionChannels.ATTACK_ID).world(false).filter(entity -> entity == body);
+        assertTrue(helper, "the line runs inside the box and clear of both spheres, at " + aside, aside > 0.4 + 0.02);
+        TraceQuery beside = Collision.trace(
+                        body.level(),
+                        new Vec3(body.getX() + aside, body.getY() + 5.0, body.getZ()),
+                        new Vec3(body.getX() + aside, body.getY() + 0.2, body.getZ()))
+                .byChannel(CollisionChannels.ATTACK_ID)
+                .world(false)
+                .filter(entity -> entity == body);
 
-        assertTrue(helper, "with live hurt boxes, the box is not met where the volumes are not",
+        assertTrue(
+                helper,
+                "with live hurt boxes, the box is not met where the volumes are not",
                 beside.multi().isEmpty());
 
         stack.high().setCollisionEnabled(false);
         stack.low().setCollisionEnabled(false);
         List<HitResult> hits = beside.multi();
-        assertEq(helper, "with its volumes switched off, the entity is met once — at once, not next tick",
-                1, hits.size());
+        assertEq(
+                helper,
+                "with its volumes switched off, the entity is met once — at once, not next tick",
+                1,
+                hits.size());
         assertTrue(helper, "as its own box", hits.get(0).isBody());
         assertEq(helper, "of type body", CollisionChannels.BODY_ID, hits.get(0).objectType());
         assertEq(helper, "and it is the pig", body, hits.get(0).entity());
-        assertTrue(helper, "an attack overlaps a body rather than stopping at it", !hits.get(0).blocking());
+        assertTrue(
+                helper,
+                "an attack overlaps a body rather than stopping at it",
+                !hits.get(0).blocking());
 
         // and back: one volume on again is enough for the box to step aside
         stack.low().setCollisionEnabled(true);
         ESGameTestHelpers.tick(body);
-        assertTrue(helper, "one live volume is enough to take the box out again", beside.multi().isEmpty());
+        assertTrue(
+                helper,
+                "one live volume is enough to take the box out again",
+                beside.multi().isEmpty());
         helper.succeed();
     }
 
@@ -681,22 +804,37 @@ public final class CollisionQueryGameTest {
         CollisionProfiles.bootstrap();
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
-        assertEq(helper, "a vanilla entity one can aim at is on the vanilla body profile",
-                CollisionProfiles.VANILLA_BODY, Body.profileOf(pig).id());
+        assertEq(
+                helper,
+                "a vanilla entity one can aim at is on the vanilla body profile",
+                CollisionProfiles.VANILLA_BODY,
+                Body.profileOf(pig).id());
 
         List<HitResult> hits = down(pig, 5.0, 0.2).world(false).multi();
         assertEq(helper, "it is met once", 1, hits.size());
         assertTrue(helper, "as its box", hits.get(0).isBody());
         assertEq(helper, "and it is the pig", pig, hits.get(0).entity());
-        assertTrue(helper, "which an attack overlaps rather than stopping at", !hits.get(0).blocking());
+        assertTrue(
+                helper,
+                "which an attack overlaps rather than stopping at",
+                !hits.get(0).blocking());
 
-        assertTrue(helper, "a line of sight passes straight through it", Collision.trace(pig.level(),
-                        new Vec3(pig.getX(), pig.getY() + 5.0, pig.getZ()),
-                        new Vec3(pig.getX(), pig.getY() + 0.2, pig.getZ()))
-                .byChannel(CollisionChannels.VISIBILITY_ID).world(false).multi().isEmpty());
+        assertTrue(
+                helper,
+                "a line of sight passes straight through it",
+                Collision.trace(
+                                pig.level(),
+                                new Vec3(pig.getX(), pig.getY() + 5.0, pig.getZ()),
+                                new Vec3(pig.getX(), pig.getY() + 0.2, pig.getZ()))
+                        .byChannel(CollisionChannels.VISIBILITY_ID)
+                        .world(false)
+                        .multi()
+                        .isEmpty());
 
         Body.of(pig).setCollisionEnabled(false);
-        assertTrue(helper, "and an entity switched off is not there at all",
+        assertTrue(
+                helper,
+                "and an entity switched off is not there at all",
                 down(pig, 5.0, 0.2).world(false).multi().isEmpty());
         helper.succeed();
     }
@@ -718,7 +856,11 @@ public final class CollisionQueryGameTest {
         assertEq(helper, "the stone is the only thing met", 1, hits.size());
         assertTrue(helper, "it is a block", hits.get(0).isBlock());
         assertTrue(helper, "which stops an attack", hits.get(0).blocking());
-        assertEq(helper, "and it is that stone", helper.absolutePos(stone), hits.get(0).blockPos());
+        assertEq(
+                helper,
+                "and it is that stone",
+                helper.absolutePos(stone),
+                hits.get(0).blockPos());
 
         List<HitResult> through = down(pig, 5.0, 0.2).world(false).multi();
         assertEq(helper, "without blocks, the pig below is met", 1, through.size());
@@ -744,12 +886,22 @@ public final class CollisionQueryGameTest {
         ESGameTestHelpers.tick(stack.body());
         Pig body = stack.body();
 
-        assertTrue(helper, "an attack sees neither", fromAbove(stack, null).stream().noneMatch(h -> h.volume() != null));
-        List<HitResult> byType = Collision.trace(body.level(), new Vec3(body.getX(), body.getY() + 5.0, body.getZ()),
-                new Vec3(body.getX(), body.getY() + 0.2, body.getZ())).byObjectTypes(CollisionChannels.HURT_ID)
-                .world(false).multi();
+        assertTrue(
+                helper,
+                "an attack sees neither",
+                fromAbove(stack, null).stream().noneMatch(h -> h.volume() != null));
+        List<HitResult> byType = Collision.trace(
+                        body.level(),
+                        new Vec3(body.getX(), body.getY() + 5.0, body.getZ()),
+                        new Vec3(body.getX(), body.getY() + 0.2, body.getZ()))
+                .byObjectTypes(CollisionChannels.HURT_ID)
+                .world(false)
+                .multi();
         assertEq(helper, "both are found as hurt volumes", 2, byType.size());
-        assertTrue(helper, "and every object-type hit counts as blocking", byType.stream().allMatch(HitResult::blocking));
+        assertTrue(
+                helper,
+                "and every object-type hit counts as blocking",
+                byType.stream().allMatch(HitResult::blocking));
         helper.succeed();
     }
 
@@ -775,7 +927,10 @@ public final class CollisionQueryGameTest {
         Pig body = stack.body();
         Vec3 at = new Vec3(body.getX(), body.getY() + 1.0, body.getZ());
         List<OverlapResult> found = Collision.overlap(body.level(), EsShape.sphere(2f), UPRIGHT, at)
-                .byProfile(CollisionProfiles.TRIGGER).world(false).filter(entity -> entity == body).multi();
+                .byProfile(CollisionProfiles.TRIGGER)
+                .world(false)
+                .filter(entity -> entity == body)
+                .multi();
         assertEq(helper, "one thing is found: " + found, 1, found.size());
         assertTrue(helper, "and it is the body, not a part", found.get(0).isBody());
         assertEq(helper, "of the pig", body, found.get(0).entity());
@@ -783,9 +938,15 @@ public final class CollisionQueryGameTest {
         stack.low().setResponse(CollisionChannels.TRIGGER_ID, ChannelResponse.OVERLAP);
         ESGameTestHelpers.tick(body);
         List<OverlapResult> again = Collision.overlap(body.level(), EsShape.sphere(2f), UPRIGHT, at)
-                .byProfile(CollisionProfiles.TRIGGER).world(false).filter(entity -> entity == body).multi();
-        assertEq(helper, "a hurt box answering triggers is still not met, because the trigger ignores it",
-                1, again.size());
+                .byProfile(CollisionProfiles.TRIGGER)
+                .world(false)
+                .filter(entity -> entity == body)
+                .multi();
+        assertEq(
+                helper,
+                "a hurt box answering triggers is still not met, because the trigger ignores it",
+                1,
+                again.size());
         assertTrue(helper, "and the body still is", again.get(0).isBody());
         helper.succeed();
     }
@@ -800,9 +961,19 @@ public final class CollisionQueryGameTest {
         CollisionProfiles.bootstrap();
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
-        assertEq(helper, "unlimited, the pig's box is met", 1, down(pig, 5.0, 0.2).world(false).multi().size());
-        assertTrue(helper, "limited to hurt boxes, it is not",
-                down(pig, 5.0, 0.2).world(false).onlyObjectTypes(CollisionChannels.HURT_ID).multi().isEmpty());
+        assertEq(
+                helper,
+                "unlimited, the pig's box is met",
+                1,
+                down(pig, 5.0, 0.2).world(false).multi().size());
+        assertTrue(
+                helper,
+                "limited to hurt boxes, it is not",
+                down(pig, 5.0, 0.2)
+                        .world(false)
+                        .onlyObjectTypes(CollisionChannels.HURT_ID)
+                        .multi()
+                        .isEmpty());
         helper.succeed();
     }
 
@@ -829,19 +1000,36 @@ public final class CollisionQueryGameTest {
         HitResult first = hits.get(0);
         assertEq(helper, "first, the one it starts inside", stack.high(), first.volume());
         assertTrue(helper, "at time zero, starting penetrating", first.time() == 0f && first.startPenetrating());
-        assertTrue(helper, "met where the ray starts: " + first.impactPoint(), first.impactPoint().distanceTo(from) < 1.0E-6);
+        assertTrue(
+                helper,
+                "met where the ray starts: " + first.impactPoint(),
+                first.impactPoint().distanceTo(from) < 1.0E-6);
         assertTrue(helper, "facing back up the ray: " + first.normal(), first.normal().y > 0.99f);
         assertEq(helper, "then the low one", stack.low(), hits.get(1).volume());
-        assertEq(helper, "and a ray told not to find initial overlaps still finds it", stack.high(),
-                down(body, 3.0, 0.2).world(false).findInitialOverlaps(false).multi().get(0).volume());
+        assertEq(
+                helper,
+                "and a ray told not to find initial overlaps still finds it",
+                stack.high(),
+                down(body, 3.0, 0.2)
+                        .world(false)
+                        .findInitialOverlaps(false)
+                        .multi()
+                        .get(0)
+                        .volume());
 
         // and slanting, so "back along the ray" is not also "straight up"
         Vec3 aside = from.add(1.0, -1.0, 0.0);
-        HitResult slanted = Collision.trace(body.level(), from, aside).byChannel(CollisionChannels.ATTACK_ID)
-                .world(false).multi().get(0);
+        HitResult slanted = Collision.trace(body.level(), from, aside)
+                .byChannel(CollisionChannels.ATTACK_ID)
+                .world(false)
+                .multi()
+                .get(0);
         Vector3f back = new Vector3f(-1f, 1f, 0f).normalize();
         assertEq(helper, "a slanting ray meets it too", stack.high(), slanted.volume());
-        assertTrue(helper, "facing back along itself: " + slanted.normal(), slanted.normal().dot(back) > 0.999f);
+        assertTrue(
+                helper,
+                "facing back along itself: " + slanted.normal(),
+                slanted.normal().dot(back) > 0.999f);
         helper.succeed();
     }
 
@@ -864,27 +1052,53 @@ public final class CollisionQueryGameTest {
         EsShape bead = EsShape.sphere(0.1f);
 
         List<HitResult> by = Collision.sweep(body.level(), bead, UPRIGHT, from, to)
-                .byChannel(CollisionChannels.ATTACK_ID).world(false).multi();
-        assertEq(helper, "by default the volume it starts in is met first: " + by, stack.high(), by.get(0).volume());
+                .byChannel(CollisionChannels.ATTACK_ID)
+                .world(false)
+                .multi();
+        assertEq(
+                helper,
+                "by default the volume it starts in is met first: " + by,
+                stack.high(),
+                by.get(0).volume());
         assertTrue(helper, "at time zero", by.get(0).time() == 0f && by.get(0).startPenetrating());
 
         List<HitResult> without = Collision.sweep(body.level(), bead, UPRIGHT, from, to)
-                .byChannel(CollisionChannels.ATTACK_ID).world(false).findInitialOverlaps(false).multi();
-        assertTrue(helper, "told not to, it is left out: " + without,
+                .byChannel(CollisionChannels.ATTACK_ID)
+                .world(false)
+                .findInitialOverlaps(false)
+                .multi();
+        assertTrue(
+                helper,
+                "told not to, it is left out: " + without,
                 without.stream().noneMatch(hit -> hit.volume() == stack.high()));
-        assertTrue(helper, "and the one it travels into is still met: " + without,
+        assertTrue(
+                helper,
+                "and the one it travels into is still met: " + without,
                 without.stream().anyMatch(hit -> hit.volume() == stack.low()));
 
         Pig plain = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         Vec3 inside = plain.getBoundingBox().getCenter();
         Vec3 below = inside.add(0.0, -0.3, 0.0);
-        assertTrue(helper, "a sweep starting inside a body meets it at time zero",
-                Collision.sweep(plain.level(), bead, UPRIGHT, inside, below).byChannel(CollisionChannels.ATTACK_ID)
-                        .world(false).filter(entity -> entity == plain).multi().stream()
+        assertTrue(
+                helper,
+                "a sweep starting inside a body meets it at time zero",
+                Collision.sweep(plain.level(), bead, UPRIGHT, inside, below)
+                        .byChannel(CollisionChannels.ATTACK_ID)
+                        .world(false)
+                        .filter(entity -> entity == plain)
+                        .multi()
+                        .stream()
                         .anyMatch(hit -> hit.entity() == plain && hit.isBody() && hit.time() == 0f));
-        assertTrue(helper, "and told not to find initial overlaps, it does not",
-                Collision.sweep(plain.level(), bead, UPRIGHT, inside, below).byChannel(CollisionChannels.ATTACK_ID)
-                        .world(false).filter(entity -> entity == plain).findInitialOverlaps(false).multi().isEmpty());
+        assertTrue(
+                helper,
+                "and told not to find initial overlaps, it does not",
+                Collision.sweep(plain.level(), bead, UPRIGHT, inside, below)
+                        .byChannel(CollisionChannels.ATTACK_ID)
+                        .world(false)
+                        .filter(entity -> entity == plain)
+                        .findInitialOverlaps(false)
+                        .multi()
+                        .isEmpty());
         helper.succeed();
     }
 
@@ -911,31 +1125,48 @@ public final class CollisionQueryGameTest {
 
             Vec3 above = helper.absoluteVec(new Vec3(2.5, 3.0, 3.5));
             HitResult landed = Collision.sweep(level, ball, UPRIGHT, above, above.subtract(0.0, 2.0, 0.0))
-                    .byProfile(CollisionProfiles.BLOCK_ALL).single();
-            assertTrue(helper, "a dropped sphere lands on the floor", landed != null && landed.isBlock()
-                    && !landed.startPenetrating());
-            assertTrue(helper, "⭐ with its middle a radius above it: " + landed.location(),
+                    .byProfile(CollisionProfiles.BLOCK_ALL)
+                    .single();
+            assertTrue(
+                    helper,
+                    "a dropped sphere lands on the floor",
+                    landed != null && landed.isBlock() && !landed.startPenetrating());
+            assertTrue(
+                    helper,
+                    "⭐ with its middle a radius above it: " + landed.location(),
                     Math.abs(landed.location().y - (floor + 0.25)) < 1e-3);
-            assertTrue(helper, "touching it at its bottom: " + landed.impactPoint(),
+            assertTrue(
+                    helper,
+                    "touching it at its bottom: " + landed.impactPoint(),
                     Math.abs(landed.impactPoint().y - floor) < 1e-3);
 
             // clear of the floor, level with the middle of the wall block's row
             Vec3 ahead = helper.absoluteVec(new Vec3(2.5, 2.5, 3.5));
             HitResult walled = Collision.sweep(level, ball, UPRIGHT, ahead, ahead.add(3.0, 0.0, 0.0))
-                    .byProfile(CollisionProfiles.BLOCK_ALL).single();
+                    .byProfile(CollisionProfiles.BLOCK_ALL)
+                    .single();
             double face = helper.absolutePos(wall).getX();
-            assertTrue(helper, "⭐ runs into the wall a radius short of its face: "
-                    + (walled == null ? null : walled.location()), walled != null && walled.isBlock()
-                    && Math.abs(walled.location().x - (face - 0.25)) < 1e-3);
+            assertTrue(
+                    helper,
+                    "⭐ runs into the wall a radius short of its face: " + (walled == null ? null : walled.location()),
+                    walled != null && walled.isBlock() && Math.abs(walled.location().x - (face - 0.25)) < 1e-3);
 
             Vec3 skimming = helper.absoluteVec(new Vec3(1.5, 2.1, 1.5));
             List<HitResult> skim = Collision.sweep(level, ball, UPRIGHT, skimming, skimming.add(2.0, 0.0, 0.0))
-                    .byProfile(CollisionProfiles.BLOCK_ALL).multi();
-            assertTrue(helper, "⭐ skimming the floor meets it where it starts, and no more of it: " + skim,
+                    .byProfile(CollisionProfiles.BLOCK_ALL)
+                    .multi();
+            assertTrue(
+                    helper,
+                    "⭐ skimming the floor meets it where it starts, and no more of it: " + skim,
                     skim.size() == 1 && skim.get(0).isBlock() && skim.get(0).startPenetrating());
-            assertTrue(helper, "and told not to find what it starts in, nothing",
+            assertTrue(
+                    helper,
+                    "and told not to find what it starts in, nothing",
                     Collision.sweep(level, ball, UPRIGHT, skimming, skimming.add(2.0, 0.0, 0.0))
-                            .byProfile(CollisionProfiles.BLOCK_ALL).findInitialOverlaps(false).multi().isEmpty());
+                            .byProfile(CollisionProfiles.BLOCK_ALL)
+                            .findInitialOverlaps(false)
+                            .multi()
+                            .isEmpty());
         } finally {
             helper.setBlock(wall, net.minecraft.world.level.block.Blocks.AIR);
         }
@@ -960,12 +1191,17 @@ public final class CollisionQueryGameTest {
         Vec3 to = new Vec3(box.maxX + 1.0, y, (box.minZ + box.maxZ) / 2);
 
         List<HitResult> hits = Collision.sweep(pig.level(), EsShape.sphere(0.1f), UPRIGHT, from, to)
-                .byChannel(CollisionChannels.ATTACK_ID).world(false).filter(entity -> entity == pig).multi();
+                .byChannel(CollisionChannels.ATTACK_ID)
+                .world(false)
+                .filter(entity -> entity == pig)
+                .multi();
 
         assertEq(helper, "the pig's box was met: " + hits, 1, hits.size());
         HitResult hit = hits.get(0);
         assertTrue(helper, "facing the side it ran into: " + hit.impactNormal(), hit.impactNormal().x < -0.99f);
-        assertTrue(helper, "while its Normal leans up and back, towards the sphere: " + hit.normal(),
+        assertTrue(
+                helper,
+                "while its Normal leans up and back, towards the sphere: " + hit.normal(),
                 hit.normal().x < -0.5f && hit.normal().y > 0.2f);
         helper.succeed();
     }
@@ -992,17 +1228,31 @@ public final class CollisionQueryGameTest {
         Vector3f start = turn.transform(new Vector3f(-1f, half + 0.03f, 0f));
         Vector3f end = turn.transform(new Vector3f(1f, half + 0.03f, 0f));
 
-        List<HitResult> hits = Collision.sweep(pig.level(), EsShape.sphere(0.05f), UPRIGHT,
-                        centre.add(start.x, start.y, start.z), centre.add(end.x, end.y, end.z))
-                .byChannel(CollisionChannels.ATTACK_ID).world(false).bodies(false).multi();
+        List<HitResult> hits = Collision.sweep(
+                        pig.level(),
+                        EsShape.sphere(0.05f),
+                        UPRIGHT,
+                        centre.add(start.x, start.y, start.z),
+                        centre.add(end.x, end.y, end.z))
+                .byChannel(CollisionChannels.ATTACK_ID)
+                .world(false)
+                .bodies(false)
+                .multi();
 
-        assertTrue(helper, "the crate was met first: " + hits, !hits.isEmpty() && hits.get(0).volume() == crate);
+        assertTrue(
+                helper,
+                "the crate was met first: " + hits,
+                !hits.isEmpty() && hits.get(0).volume() == crate);
         HitResult hit = hits.get(0);
         Vector3f side = turn.transform(new Vector3f(-1f, 0f, 0f));
         Vector3f up = turn.transform(new Vector3f(0f, 1f, 0f));
-        assertTrue(helper, "facing the side it ran into: " + hit.impactNormal() + " vs " + side,
+        assertTrue(
+                helper,
+                "facing the side it ran into: " + hit.impactNormal() + " vs " + side,
                 hit.impactNormal().dot(side) > 0.99f);
-        assertTrue(helper, "while its Normal leans up and back, towards the sphere: " + hit.normal(),
+        assertTrue(
+                helper,
+                "while its Normal leans up and back, towards the sphere: " + hit.normal(),
                 hit.normal().dot(side) > 0.5f && hit.normal().dot(up) > 0.2f);
         helper.succeed();
     }
@@ -1031,21 +1281,37 @@ public final class CollisionQueryGameTest {
         Vec3 above = new Vec3(target.getX(), target.getY() + 3.0, target.getZ());
         Vec3 through = new Vec3(target.getX(), target.getY() + 0.3, target.getZ());
 
-        assertTrue(helper, "the knife's sweep meets the target",
+        assertTrue(
+                helper,
+                "the knife's sweep meets the target",
                 Collision.sweepVolume(knife, above, through).multi().stream().anyMatch(h -> h.entity() == target));
-        assertTrue(helper, "and so does an attack swinging it",
-                com.lowdragmc.entitystudio.runtime.combat.Attacks.by(thrower).volume(knife).sweep(above, through)
-                        .stream().anyMatch(h -> h.target() == target));
+        assertTrue(
+                helper,
+                "and so does an attack swinging it",
+                com.lowdragmc.entitystudio.runtime.combat.Attacks.by(thrower)
+                        .volume(knife)
+                        .sweep(above, through)
+                        .stream()
+                        .anyMatch(h -> h.target() == target));
 
         knife.ignoreWhenOverlapping(target, true);
-        assertTrue(helper, "told to ignore it, its sweep does not",
+        assertTrue(
+                helper,
+                "told to ignore it, its sweep does not",
                 Collision.sweepVolume(knife, above, through).multi().stream().noneMatch(h -> h.entity() == target));
-        assertTrue(helper, "nor does the attack",
-                com.lowdragmc.entitystudio.runtime.combat.Attacks.by(thrower).volume(knife).sweep(above, through)
-                        .stream().noneMatch(h -> h.target() == target));
+        assertTrue(
+                helper,
+                "nor does the attack",
+                com.lowdragmc.entitystudio.runtime.combat.Attacks.by(thrower)
+                        .volume(knife)
+                        .sweep(above, through)
+                        .stream()
+                        .noneMatch(h -> h.target() == target));
 
         knife.ignoreWhenOverlapping(target, false);
-        assertTrue(helper, "and told to see it again, it does",
+        assertTrue(
+                helper,
+                "and told to see it again, it does",
                 Collision.sweepVolume(knife, above, through).multi().stream().anyMatch(h -> h.entity() == target));
         helper.succeed();
     }
@@ -1072,8 +1338,7 @@ public final class CollisionQueryGameTest {
         assertEq(helper, "the high sphere is met first", stack.high(), hit.volume());
         assertTrue(helper, "facing straight up, off its top: " + hit.normal(), hit.normal().y > 0.9999f);
         assertTrue(helper, "the normal is the impact normal", hit.normal().distance(hit.impactNormal()) < 1.0E-6f);
-        assertTrue(helper, "and the location the impact point",
-                hit.location().distanceTo(hit.impactPoint()) < 1.0E-9);
+        assertTrue(helper, "and the location the impact point", hit.location().distanceTo(hit.impactPoint()) < 1.0E-9);
         helper.succeed();
     }
 
@@ -1097,29 +1362,55 @@ public final class CollisionQueryGameTest {
         Vec3 inside = new Vec3(body.getX(), body.getY() + 3.0, body.getZ());
         Vec3 below = new Vec3(body.getX(), body.getY() + 0.2, body.getZ());
         EsShape bead = EsShape.sphere(0.1f);
-        java.util.function.Supplier<TraceQuery> sweep = () -> Collision.sweep(body.level(), bead, UPRIGHT, inside, below)
-                .byChannel(CollisionChannels.ATTACK_ID).world(false).filter(entity -> entity == body);
+        java.util.function.Supplier<TraceQuery> sweep =
+                () -> Collision.sweep(body.level(), bead, UPRIGHT, inside, below)
+                        .byChannel(CollisionChannels.ATTACK_ID)
+                        .world(false)
+                        .filter(entity -> entity == body);
 
         List<HitResult> multi = sweep.get().multi();
         assertEq(helper, "a sweep's multi reports the blocker it starts in, and goes on: " + multi, 2, multi.size());
-        assertTrue(helper, "the first, blocking and starting penetrating",
-                multi.get(0).volume() == stack.high() && multi.get(0).blocking() && multi.get(0).startPenetrating());
+        assertTrue(
+                helper,
+                "the first, blocking and starting penetrating",
+                multi.get(0).volume() == stack.high()
+                        && multi.get(0).blocking()
+                        && multi.get(0).startPenetrating());
         assertEq(helper, "then the one below", stack.low(), multi.get(1).volume());
-        assertTrue(helper, "its test does not count what it starts in", !sweep.get().test());
+        assertTrue(
+                helper,
+                "its test does not count what it starts in",
+                !sweep.get().test());
         assertEq(helper, "its single does", stack.high(), sweep.get().single().volume());
-        assertEq(helper, "even told not to find initial overlaps — Unreal's single never asks",
-                stack.high(), sweep.get().findInitialOverlaps(false).single().volume());
-        assertTrue(helper, "while its multi, told so, leaves it out",
+        assertEq(
+                helper,
+                "even told not to find initial overlaps — Unreal's single never asks",
+                stack.high(),
+                sweep.get().findInitialOverlaps(false).single().volume());
+        assertTrue(
+                helper,
+                "while its multi, told so, leaves it out",
                 sweep.get().findInitialOverlaps(false).multi().stream().noneMatch(hit -> hit.volume() == stack.high()));
 
         stack.low().setResponse(CollisionChannels.ATTACK_ID, ChannelResponse.BLOCK);
         ESGameTestHelpers.tick(body);
-        assertTrue(helper, "a blocker it travels into is a test's answer", sweep.get().test());
+        assertTrue(
+                helper,
+                "a blocker it travels into is a test's answer",
+                sweep.get().test());
 
-        List<HitResult> ray = down(body, 3.0, 0.2).world(false).filter(entity -> entity == body).multi();
+        List<HitResult> ray = down(body, 3.0, 0.2)
+                .world(false)
+                .filter(entity -> entity == body)
+                .multi();
         assertEq(helper, "a ray stops at the blocker it starts in: " + ray, 1, ray.size());
-        assertTrue(helper, "and its test counts it",
-                down(body, 3.0, 0.2).world(false).filter(entity -> entity == body).test());
+        assertTrue(
+                helper,
+                "and its test counts it",
+                down(body, 3.0, 0.2)
+                        .world(false)
+                        .filter(entity -> entity == body)
+                        .test());
         helper.succeed();
     }
 
@@ -1141,19 +1432,33 @@ public final class CollisionQueryGameTest {
         double z = (box.minZ + box.maxZ) / 2;
         Vec3 beside = new Vec3(box.maxX + 0.5, y, z);
         EsShape capsule = EsShape.capsule(0.1f, 0.8f);
-        java.util.function.BiFunction<Vec3, Vec3, TraceQuery> sweep = (from, to) -> Collision.sweep(pig.level(), capsule,
-                UPRIGHT, from, to).byChannel(CollisionChannels.ATTACK_ID).world(false).filter(entity -> entity == pig);
+        java.util.function.BiFunction<Vec3, Vec3, TraceQuery> sweep =
+                (from, to) -> Collision.sweep(pig.level(), capsule, UPRIGHT, from, to)
+                        .byChannel(CollisionChannels.ATTACK_ID)
+                        .world(false)
+                        .filter(entity -> entity == pig);
 
-        assertTrue(helper, "moving away, it meets nothing",
+        assertTrue(
+                helper,
+                "moving away, it meets nothing",
                 sweep.apply(beside, beside.add(2.0, 0.0, 0.0)).multi().isEmpty());
-        List<HitResult> through = sweep.apply(beside, beside.add(-3.0, 0.0, 0.0)).multi();
+        List<HitResult> through =
+                sweep.apply(beside, beside.add(-3.0, 0.0, 0.0)).multi();
         assertEq(helper, "moving through, it meets the pig: " + through, 1, through.size());
         HitResult hit = through.get(0);
-        assertTrue(helper, "not at the start, and not as starting inside: " + hit.time(),
+        assertTrue(
+                helper,
+                "not at the start, and not as starting inside: " + hit.time(),
                 hit.time() > 0.05f && !hit.startPenetrating());
         assertEq(helper, "where the capsule's side reaches the box", box.maxX + 0.1, hit.location().x, 0.02);
-        assertEq(helper, "and told not to find initial overlaps, it still meets it", 1,
-                sweep.apply(beside, beside.add(-3.0, 0.0, 0.0)).findInitialOverlaps(false).multi().size());
+        assertEq(
+                helper,
+                "and told not to find initial overlaps, it still meets it",
+                1,
+                sweep.apply(beside, beside.add(-3.0, 0.0, 0.0))
+                        .findInitialOverlaps(false)
+                        .multi()
+                        .size());
         helper.succeed();
     }
 
@@ -1172,12 +1477,19 @@ public final class CollisionQueryGameTest {
         }
         Stack stack = stacked(helper);
         Pig body = stack.body();
-        List<HitResult> hits = down(body, 5.0, 0.2).world(false).filter(entity -> {
-            Collision.trace(body.level(), new Vec3(body.getX(), body.getY() + 6.0, body.getZ()),
-                    new Vec3(body.getX(), body.getY() + 0.1, body.getZ())).byChannel(CollisionChannels.ATTACK_ID)
-                    .world(false).multi();
-            return entity == body;
-        }).multi();
+        List<HitResult> hits = down(body, 5.0, 0.2)
+                .world(false)
+                .filter(entity -> {
+                    Collision.trace(
+                                    body.level(),
+                                    new Vec3(body.getX(), body.getY() + 6.0, body.getZ()),
+                                    new Vec3(body.getX(), body.getY() + 0.1, body.getZ()))
+                            .byChannel(CollisionChannels.ATTACK_ID)
+                            .world(false)
+                            .multi();
+                    return entity == body;
+                })
+                .multi();
         assertEq(helper, "both volumes, as without the filter's question: " + hits, 2, hits.size());
         helper.succeed();
     }
@@ -1196,22 +1508,38 @@ public final class CollisionQueryGameTest {
         }
         Stack stack = stacked(helper);
         Pig body = stack.body();
-        assertTrue(helper, "asked with volumes, the body steps aside",
+        assertTrue(
+                helper,
+                "asked with volumes, the body steps aside",
                 fromAbove(stack, null).stream().noneMatch(HitResult::isBody));
-        List<HitResult> noVolumes = down(body, 5.0, 0.2).world(false).volumes(false).filter(e -> e == body).multi();
-        assertTrue(helper, "leaving volumes out, the body is met: " + noVolumes,
+        List<HitResult> noVolumes = down(body, 5.0, 0.2)
+                .world(false)
+                .volumes(false)
+                .filter(e -> e == body)
+                .multi();
+        assertTrue(
+                helper,
+                "leaving volumes out, the body is met: " + noVolumes,
                 noVolumes.size() == 1 && noVolumes.get(0).isBody());
-        List<HitResult> ignored = down(body, 5.0, 0.2).world(false).ignoreVolumes(stack.high(), stack.low())
-                .filter(e -> e == body).multi();
-        assertTrue(helper, "ignoring both volumes, the body is met: " + ignored,
+        List<HitResult> ignored = down(body, 5.0, 0.2)
+                .world(false)
+                .ignoreVolumes(stack.high(), stack.low())
+                .filter(e -> e == body)
+                .multi();
+        assertTrue(
+                helper,
+                "ignoring both volumes, the body is met: " + ignored,
                 ignored.size() == 1 && ignored.get(0).isBody());
 
         ESGameTestHelpers.buildFloor(helper);
         Pig lone = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
-        ColliderComponent only = ColliderGameTest.mounted(helper, lone, c -> c.setProfile(CollisionProfiles.OVERLAP_ALL));
+        ColliderComponent only =
+                ColliderGameTest.mounted(helper, lone, c -> c.setProfile(CollisionProfiles.OVERLAP_ALL));
         ESGameTestHelpers.tick(lone);
         ESGameTestHelpers.tick(lone);
-        assertTrue(helper, "a volume asking about its own body finds it — it is its body's only volume",
+        assertTrue(
+                helper,
+                "a volume asking about its own body finds it — it is its body's only volume",
                 Collision.overlapVolume(only).world(false).filter(e -> e == lone).multi().stream()
                         .anyMatch(found -> found.isBody() && found.entity() == lone));
         helper.succeed();
@@ -1231,17 +1559,32 @@ public final class CollisionQueryGameTest {
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         var level = pig.level();
         Vec3 here = pig.getBoundingBox().getCenter();
-        assertTrue(helper, "an overlap at not-a-number meets nothing",
-                Collision.overlap(level, EsShape.sphere(1f), UPRIGHT, new Vec3(Double.NaN, here.y, here.z)).multi().isEmpty());
-        assertTrue(helper, "nor does a trace to infinity",
-                Collision.trace(level, here, new Vec3(Double.POSITIVE_INFINITY, here.y, here.z)).multi().isEmpty());
+        assertTrue(
+                helper,
+                "an overlap at not-a-number meets nothing",
+                Collision.overlap(level, EsShape.sphere(1f), UPRIGHT, new Vec3(Double.NaN, here.y, here.z))
+                        .multi()
+                        .isEmpty());
+        assertTrue(
+                helper,
+                "nor does a trace to infinity",
+                Collision.trace(level, here, new Vec3(Double.POSITIVE_INFINITY, here.y, here.z))
+                        .multi()
+                        .isEmpty());
         CollisionWorld.of(level);
         Quaternionf none = new Quaternionf(0f, 0f, 0f, 0f);
-        Collision.overlap(level, EsShape.sphere(0f), none, here).world(false).bodies(false).multi();
+        Collision.overlap(level, EsShape.sphere(0f), none, here)
+                .world(false)
+                .bodies(false)
+                .multi();
         Collision.sweep(level, EsShape.box(Float.NaN, 0.1f, 0.1f), none, here, here.add(1.0, 0.0, 0.0))
-                .world(false).bodies(false).multi();
+                .world(false)
+                .bodies(false)
+                .multi();
         Collision.sweep(level, EsShape.capsule(-1f, Float.POSITIVE_INFINITY), UPRIGHT, here, here.add(0.0, 1.0, 0.0))
-                .world(false).bodies(false).multi();
+                .world(false)
+                .bodies(false)
+                .multi();
         helper.succeed();
     }
 
@@ -1263,15 +1606,32 @@ public final class CollisionQueryGameTest {
         Vec3 far = here.add(2000.0, 0.0, 0.0);
         int farX = net.minecraft.core.SectionPos.blockToSectionCoord(far.x);
         int farZ = net.minecraft.core.SectionPos.blockToSectionCoord(far.z);
-        assertTrue(helper, "the far chunk is not loaded to begin with",
+        assertTrue(
+                helper,
+                "the far chunk is not loaded to begin with",
                 !level.getChunkSource().hasChunk(farX, farZ));
-        Collision.trace(level, here, far).byChannel(CollisionChannels.VISIBILITY_ID).bodies(false).volumes(false).multi();
-        assertTrue(helper, "and a trace out to it has not loaded it", !level.getChunkSource().hasChunk(farX, farZ));
+        Collision.trace(level, here, far)
+                .byChannel(CollisionChannels.VISIBILITY_ID)
+                .bodies(false)
+                .volumes(false)
+                .multi();
+        assertTrue(
+                helper,
+                "and a trace out to it has not loaded it",
+                !level.getChunkSource().hasChunk(farX, farZ));
 
-        assertTrue(helper, "an overlap three billion blocks up answers, and meets nothing",
-                Collision.overlap(level, EsShape.sphere(1f), UPRIGHT, new Vec3(here.x, 3.0E9, here.z)).multi().isEmpty());
-        assertTrue(helper, "nor three billion blocks out",
-                Collision.overlap(level, EsShape.sphere(1f), UPRIGHT, new Vec3(3.0E9, here.y, here.z)).multi().isEmpty());
+        assertTrue(
+                helper,
+                "an overlap three billion blocks up answers, and meets nothing",
+                Collision.overlap(level, EsShape.sphere(1f), UPRIGHT, new Vec3(here.x, 3.0E9, here.z))
+                        .multi()
+                        .isEmpty());
+        assertTrue(
+                helper,
+                "nor three billion blocks out",
+                Collision.overlap(level, EsShape.sphere(1f), UPRIGHT, new Vec3(3.0E9, here.y, here.z))
+                        .multi()
+                        .isEmpty());
         helper.succeed();
     }
 
@@ -1289,14 +1649,32 @@ public final class CollisionQueryGameTest {
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         Body.of(pig).setProfile(CollisionProfiles.OVERLAP_ALL);
         try {
-            assertTrue(helper, "a known channel meets the pig — on " + Body.profileOf(pig).id() + ", alive "
+            assertTrue(
+                    helper,
+                    "a known channel meets the pig — on " + Body.profileOf(pig).id() + ", alive "
                             + pig.isAlive() + ", at " + pig.position() + ", the ray meeting "
                             + down(pig, 5.0, 0.2).world(false).multi(),
-                    !down(pig, 5.0, 0.2).world(false).filter(e -> e == pig).multi().isEmpty());
-            assertTrue(helper, "an unknown channel does not",
-                    down(pig, 5.0, 0.2).byChannel("es:no_such_channel").filter(e -> e == pig).multi().isEmpty());
-            assertTrue(helper, "nor an unknown profile",
-                    down(pig, 5.0, 0.2).byProfile("es:no_such_profile").filter(e -> e == pig).multi().isEmpty());
+                    !down(pig, 5.0, 0.2)
+                            .world(false)
+                            .filter(e -> e == pig)
+                            .multi()
+                            .isEmpty());
+            assertTrue(
+                    helper,
+                    "an unknown channel does not",
+                    down(pig, 5.0, 0.2)
+                            .byChannel("es:no_such_channel")
+                            .filter(e -> e == pig)
+                            .multi()
+                            .isEmpty());
+            assertTrue(
+                    helper,
+                    "nor an unknown profile",
+                    down(pig, 5.0, 0.2)
+                            .byProfile("es:no_such_profile")
+                            .filter(e -> e == pig)
+                            .multi()
+                            .isEmpty());
         } finally {
             Body.of(pig).setProfile(null);
         }
@@ -1320,12 +1698,20 @@ public final class CollisionQueryGameTest {
         stack.high().setResponseToAll(ChannelResponse.IGNORE);
         ESGameTestHelpers.tick(stack.body());
         Pig body = stack.body();
-        List<HitResult> byType = Collision.trace(body.level(), new Vec3(body.getX(), body.getY() + 5.0, body.getZ()),
-                new Vec3(body.getX(), body.getY() + 0.2, body.getZ())).byObjectTypes(CollisionChannels.HURT_ID)
-                .world(false).multi();
-        assertTrue(helper, "the volume answering nothing is found as what it is: " + byType,
+        List<HitResult> byType = Collision.trace(
+                        body.level(),
+                        new Vec3(body.getX(), body.getY() + 5.0, body.getZ()),
+                        new Vec3(body.getX(), body.getY() + 0.2, body.getZ()))
+                .byObjectTypes(CollisionChannels.HURT_ID)
+                .world(false)
+                .multi();
+        assertTrue(
+                helper,
+                "the volume answering nothing is found as what it is: " + byType,
                 byType.stream().anyMatch(hit -> hit.volume() == stack.high()));
-        assertTrue(helper, "while a channel query passes it by",
+        assertTrue(
+                helper,
+                "while a channel query passes it by",
                 fromAbove(stack, null).stream().noneMatch(hit -> hit.volume() == stack.high()));
         helper.succeed();
     }
@@ -1338,9 +1724,15 @@ public final class CollisionQueryGameTest {
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         Vec3 centre = pig.getBoundingBox().getCenter();
-        assertTrue(helper, "a box of -0.5 on every side overlaps the pig it is centred on",
+        assertTrue(
+                helper,
+                "a box of -0.5 on every side overlaps the pig it is centred on",
                 Collision.overlap(pig.level(), EsShape.box(-0.5f, -0.5f, -0.5f), UPRIGHT, centre)
-                        .byChannel(CollisionChannels.ATTACK_ID).world(false).filter(e -> e == pig).multi().stream()
+                        .byChannel(CollisionChannels.ATTACK_ID)
+                        .world(false)
+                        .filter(e -> e == pig)
+                        .multi()
+                        .stream()
                         .anyMatch(found -> found.entity() == pig));
         helper.succeed();
     }
@@ -1359,15 +1751,23 @@ public final class CollisionQueryGameTest {
         helper.setBlock(stone, Blocks.STONE);
         Vec3 inside = Vec3.atCenterOf(helper.absolutePos(stone));
         Vec3 out = inside.add(0.0, 3.0, 0.0);
-        List<HitResult> hits = Collision.trace(helper.getLevel(), inside, out).byChannel(CollisionChannels.ATTACK_ID)
-                .bodies(false).volumes(false).multi();
+        List<HitResult> hits = Collision.trace(helper.getLevel(), inside, out)
+                .byChannel(CollisionChannels.ATTACK_ID)
+                .bodies(false)
+                .volumes(false)
+                .multi();
         assertEq(helper, "the stone is met: " + hits, 1, hits.size());
         HitResult hit = hits.get(0);
         assertTrue(helper, "at time zero, starting inside it", hit.time() == 0f && hit.startPenetrating());
         assertTrue(helper, "where the ray starts", hit.location().distanceTo(inside) < 1.0E-9);
         assertTrue(helper, "facing back down the ray: " + hit.normal(), hit.normal().y < -0.999f);
-        assertTrue(helper, "a ray of no length meets nothing, the block it stands in included",
-                Collision.trace(helper.getLevel(), inside, inside).byChannel(CollisionChannels.ATTACK_ID).multi().isEmpty());
+        assertTrue(
+                helper,
+                "a ray of no length meets nothing, the block it stands in included",
+                Collision.trace(helper.getLevel(), inside, inside)
+                        .byChannel(CollisionChannels.ATTACK_ID)
+                        .multi()
+                        .isEmpty());
         helper.succeed();
     }
 
@@ -1386,7 +1786,8 @@ public final class CollisionQueryGameTest {
         }
         Stack stack = stacked(helper);
         Pig body = stack.body();
-        assertEq(helper, "alive, both volumes are met", 2, fromAbove(stack, null).size());
+        assertEq(
+                helper, "alive, both volumes are met", 2, fromAbove(stack, null).size());
         float health = body.getHealth();
         body.setHealth(0f);
         try {

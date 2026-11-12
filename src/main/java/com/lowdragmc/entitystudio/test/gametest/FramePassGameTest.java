@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -10,9 +13,6 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>The frame pass advances an entity's trees once per frame, however many times it is asked.</b>
@@ -34,8 +34,7 @@ public final class FramePassGameTest {
 
     private static final String TYPE = "es_test_frame_counter";
 
-    private FramePassGameTest() {
-    }
+    private FramePassGameTest() {}
 
     /** Counts the frame calls it is given, and takes no part in the tick. */
     public static final class FrameCounter extends ESComponent {
@@ -55,10 +54,8 @@ public final class FramePassGameTest {
     }
 
     private static FrameCounter give(Pig pig) {
-        ESComponents.register(com.lowdragmc.entitystudio.runtime.prefab.ESComponentType
-                .of(TYPE, FrameCounter::new)
-                .frameVisibility(com.lowdragmc.entitystudio.runtime.prefab.ESComponentType
-                        .FrameVisibility.ALWAYS));
+        ESComponents.register(com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.of(TYPE, FrameCounter::new)
+                .frameVisibility(com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.FrameVisibility.ALWAYS));
         var mover = MoverPrefabs.give(pig);
         var owner = mover.owner();
         if (owner == null) {
@@ -124,8 +121,8 @@ public final class FramePassGameTest {
 
         // … while the default does not. The mover's tree carries one of each by then.
         var owner = always.owner();
-        ESComponents.register(com.lowdragmc.entitystudio.runtime.prefab.ESComponentType
-                .of("es_test_frame_when_drawn", WhenDrawn::new));
+        ESComponents.register(com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.of(
+                "es_test_frame_when_drawn", WhenDrawn::new));
         WhenDrawn shy = owner.addComponent(new WhenDrawn());
 
         handle.updateFrame(2, 0.1f, false);
@@ -159,17 +156,26 @@ public final class FramePassGameTest {
         // the first frame something is seen on is always a full one, whatever it measured
         handle.noteDrawn(0.01f);
         handle.updateFrame(1, 0.016f, true);
-        assertEq(helper, "the frame it comes into view is full", 1,
+        assertEq(
+                helper,
+                "the frame it comes into view is full",
+                1,
                 handle.updateRate().evaluationRate());
 
         handle.noteDrawn(0.01f);
         handle.updateFrame(2, 0.016f, true);
-        assertEq(helper, "a distant subject evaluates one frame in three", 3,
+        assertEq(
+                helper,
+                "a distant subject evaluates one frame in three",
+                3,
                 handle.updateRate().evaluationRate());
 
         handle.noteDrawn(0.9f);
         handle.updateFrame(3, 0.016f, true);
-        assertEq(helper, "and one filling the screen, every frame", 1,
+        assertEq(
+                helper,
+                "and one filling the screen, every frame",
+                1,
                 handle.updateRate().evaluationRate());
         helper.succeed();
     }
@@ -191,10 +197,8 @@ public final class FramePassGameTest {
         handle.noteDrawn(0.1f);
         handle.noteDrawn(0.4f);
         handle.noteDrawn(0.2f);
-        assertTrue(helper, "the largest of the three",
-                Math.abs(handle.takeScreenRadiusSquared() - 0.4f) < 1e-6f);
-        assertTrue(helper, "and nothing is left behind for the next frame",
-                handle.takeScreenRadiusSquared() == 0f);
+        assertTrue(helper, "the largest of the three", Math.abs(handle.takeScreenRadiusSquared() - 0.4f) < 1e-6f);
+        assertTrue(helper, "and nothing is left behind for the next frame", handle.takeScreenRadiusSquared() == 0f);
         helper.succeed();
     }
 
@@ -212,7 +216,9 @@ public final class FramePassGameTest {
         ESEntityRuntime handle = ESEntityRuntime.of(pig);
         var tree = handle.instance(MoverPrefabs.MOUNT);
 
-        assertTrue(helper, "the tree reads the entity's rate, not one of its own",
+        assertTrue(
+                helper,
+                "the tree reads the entity's rate, not one of its own",
                 tree != null && tree.updateRate() == handle.updateRate());
         helper.succeed();
     }
@@ -277,8 +283,10 @@ public final class FramePassGameTest {
             abp.updateFrame(0.016f);
             abp.evaluateFrame();
         }
-        assertTrue(helper, "obeying the rate: it did not re-pose on all four frames (got "
-                + (abp.poseVersion() - before) + ")", abp.poseVersion() - before < 4);
+        assertTrue(
+                helper,
+                "obeying the rate: it did not re-pose on all four frames (got " + (abp.poseVersion() - before) + ")",
+                abp.poseVersion() - before < 4);
 
         abp.setUpdateRateOptimization(false);
         before = abp.poseVersion();
@@ -287,8 +295,7 @@ public final class FramePassGameTest {
             abp.updateFrame(0.016f);
             abp.evaluateFrame();
         }
-        assertEq(helper, "opted out: it re-poses on every frame regardless of the tier",
-                before + 4, abp.poseVersion());
+        assertEq(helper, "opted out: it re-poses on every frame regardless of the tier", before + 4, abp.poseVersion());
         helper.succeed();
     }
 

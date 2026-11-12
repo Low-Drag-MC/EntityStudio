@@ -30,8 +30,7 @@ public final class BoxCast {
     /** Below this an axis is not moving along, or a cross product is no axis at all. */
     private static final double EPSILON = 1.0E-12;
 
-    private BoxCast() {
-    }
+    private BoxCast() {}
 
     /**
      * Sweeps {@code box} by {@code (dx, dy, dz)} against the box {@code [min, max]}.
@@ -39,9 +38,18 @@ public final class BoxCast {
      * @return whether it touches it anywhere along the sweep; when it does, {@code out} says where —
      *         or, when it was inside it before moving, which way is out and how far
      */
-    public static boolean cast(OrientedBox box, double dx, double dy, double dz,
-                               double minX, double minY, double minZ,
-                               double maxX, double maxY, double maxZ, SweepHit out) {
+    public static boolean cast(
+            OrientedBox box,
+            double dx,
+            double dy,
+            double dz,
+            double minX,
+            double minY,
+            double minZ,
+            double maxX,
+            double maxY,
+            double maxZ,
+            SweepHit out) {
         Axes state = AXES.get();
         state.begin(box, dx, dy, dz, minX, minY, minZ, maxX, maxY, maxZ);
         double[] a = box.axes;
@@ -61,8 +69,7 @@ public final class BoxCast {
             double ay = a[i * 3 + 1];
             double az = a[i * 3 + 2];
             // × x = (0, az, -ay); × y = (-az, 0, ax); × z = (ay, -ax, 0)
-            if (!state.testCross(0.0, az, -ay) || !state.testCross(-az, 0.0, ax)
-                    || !state.testCross(ay, -ax, 0.0)) {
+            if (!state.testCross(0.0, az, -ay) || !state.testCross(-az, 0.0, ax) || !state.testCross(ay, -ax, 0.0)) {
                 return false;
             }
         }
@@ -80,6 +87,7 @@ public final class BoxCast {
         private double dz;
         /** The static box's centre, relative to the moving one's, and its half extents. */
         private double cx;
+
         private double cy;
         private double cz;
         private double hx;
@@ -96,8 +104,17 @@ public final class BoxCast {
         private double outNy;
         private double outNz;
 
-        void begin(OrientedBox box, double dx, double dy, double dz,
-                   double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        void begin(
+                OrientedBox box,
+                double dx,
+                double dy,
+                double dz,
+                double minX,
+                double minY,
+                double minZ,
+                double maxX,
+                double maxY,
+                double maxZ) {
             this.box = box;
             this.dx = dx;
             this.dy = dy;
@@ -122,7 +139,7 @@ public final class BoxCast {
         boolean testCross(double lx, double ly, double lz) {
             double lengthSq = lx * lx + ly * ly + lz * lz;
             if (lengthSq < EPSILON) {
-                return true;   // parallel edges: the faces already said everything this could
+                return true; // parallel edges: the faces already said everything this could
             }
             double inverse = 1.0 / Math.sqrt(lengthSq);
             return test(lx * inverse, ly * inverse, lz * inverse);
@@ -166,7 +183,7 @@ public final class BoxCast {
                 return false;
             }
             if (Math.abs(v) < EPSILON) {
-                return true;   // deeper than touching, and staying so
+                return true; // deeper than touching, and staying so
             }
             double t1 = (s - reach) / v;
             double t2 = (s + reach) / v;

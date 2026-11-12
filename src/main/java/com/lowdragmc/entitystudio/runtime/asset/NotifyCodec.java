@@ -10,12 +10,11 @@ import com.lowdragmc.entitystudio.core.notify.NotifyType;
 import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
 import com.lowdragmc.entitystudio.core.notify.UnknownNotify;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import java.util.HashSet;
+import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * {@link NotifyEvent}s and {@link NotifyTrack}s to and from NBT — shared by the clip codec and the
@@ -40,8 +39,7 @@ import java.util.Set;
  */
 public final class NotifyCodec {
 
-    private NotifyCodec() {
-    }
+    private NotifyCodec() {}
 
     public static CompoundTag write(NotifyEvent notify) {
         CompoundTag tag = new CompoundTag();
@@ -88,11 +86,17 @@ public final class NotifyCodec {
      */
     public static NotifyEvent read(CompoundTag tag, NotifySource source) {
         float duration = tag.contains("duration", Tag.TAG_FLOAT) ? Math.max(0f, tag.getFloat("duration")) : 0f;
-        Notify notify = readNotify(tag.getString("type"),
+        Notify notify = readNotify(
+                tag.getString("type"),
                 tag.contains("data", Tag.TAG_COMPOUND) ? tag.getCompound("data") : new CompoundTag(),
-                duration, source);
-        NotifyEvent event = NotifyEvent.of(Math.max(0, tag.getInt("id")), Math.max(0f, tag.getFloat("time")),
-                duration, Math.max(0, tag.getInt("track")), notify);
+                duration,
+                source);
+        NotifyEvent event = NotifyEvent.of(
+                Math.max(0, tag.getInt("id")),
+                Math.max(0f, tag.getFloat("time")),
+                duration,
+                Math.max(0, tag.getInt("track")),
+                notify);
         if (tag.contains("weightThreshold", Tag.TAG_FLOAT)) {
             event = event.withTriggerWeightThreshold(tag.getFloat("weightThreshold"));
         }
@@ -152,15 +156,21 @@ public final class NotifyCodec {
         if (type == null) {
             // one line per id per session: a server reading a montage full of effect notifies
             // says so once, not once per notify per load
-            WarnOnce.warn("notify-type:" + typeId, "notify type '{}' is not registered on this side; "
-                    + "notifies of that type are kept but never fire", typeId);
+            WarnOnce.warn(
+                    "notify-type:" + typeId,
+                    "notify type '{}' is not registered on this side; "
+                            + "notifies of that type are kept but never fire",
+                    typeId);
             UnknownNotify unknown = new UnknownNotify(typeId, kindByDuration);
             unknown.load(data);
             return unknown;
         }
         if (!type.canBePlaced(source)) {
-            WarnOnce.warn("notify-placement:" + typeId + ":" + source, "notify type '{}' cannot be placed on a {}; "
-                    + "it loads but has nothing to reach", typeId, source);
+            WarnOnce.warn(
+                    "notify-placement:" + typeId + ":" + source,
+                    "notify type '{}' cannot be placed on a {}; " + "it loads but has nothing to reach",
+                    typeId,
+                    source);
         }
         Notify notify = type.create();
         notify.load(data);

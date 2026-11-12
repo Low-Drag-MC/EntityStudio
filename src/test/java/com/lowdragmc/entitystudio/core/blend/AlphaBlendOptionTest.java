@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.core.blend;
 
-import com.lowdragmc.entitystudio.core.curve.RichCurve;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import org.junit.jupiter.api.Test;
 
 /**
  * {@code Custom} reading its curve as Unreal's {@code FAlphaBlend::AlphaToBlendOption} does ({@code AlphaBlend.cpp:256-266}):
@@ -39,7 +39,10 @@ class AlphaBlendOptionTest {
     void customWithACurveReadsTheCurve() {
         RichCurve drawn = curve(0f, 0f, 0.5f, 0.1f, 1f, 1f);
         assertEquals(drawn.eval(0.3f), AlphaBlendOption.CUSTOM.apply(0.3f, drawn), EPS);
-        assertNotEquals(0.3f, AlphaBlendOption.CUSTOM.apply(0.3f, drawn), 1e-2f,
+        assertNotEquals(
+                0.3f,
+                AlphaBlendOption.CUSTOM.apply(0.3f, drawn),
+                1e-2f,
                 "and that is a different number from linear, or this proves nothing");
     }
 

@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-
 import java.util.List;
 
 /**
@@ -34,8 +33,7 @@ import java.util.List;
  */
 public final class PrefabRenderWalk {
 
-    private PrefabRenderWalk() {
-    }
+    private PrefabRenderWalk() {}
 
     public static void render(ESObject object, PrefabRenderContext context) {
         // a rig is mostly bones, and a bone carries nothing to draw: skipping the branch is one
@@ -50,8 +48,11 @@ public final class PrefabRenderWalk {
         for (int i = 0; i < components.size(); i++) {
             ESComponent component = components.get(i);
             // the world culls as its entity was culled, an editor's view by the draw distances alone, a doll not at all
-            if (component.isEnabled() && (context.cull() != null ? RenderBounds.drawn(component, context.cull())
-                    : context.hiddenInEditor() == null || RenderBounds.drawnInEditor(component, context.poseStack()))) {
+            if (component.isEnabled()
+                    && (context.cull() != null
+                            ? RenderBounds.drawn(component, context.cull())
+                            : context.hiddenInEditor() == null
+                                    || RenderBounds.drawnInEditor(component, context.poseStack()))) {
                 ComponentDrawers.draw(component, context);
             }
         }

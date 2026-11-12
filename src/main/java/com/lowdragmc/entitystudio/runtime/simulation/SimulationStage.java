@@ -2,6 +2,9 @@ package com.lowdragmc.entitystudio.runtime.simulation;
 
 import com.mojang.serialization.Codec;
 import io.netty.buffer.ByteBuf;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -18,10 +21,6 @@ import net.minecraft.world.level.levelgen.flat.FlatLayerInfo;
 import net.minecraft.world.level.levelgen.flat.FlatLevelGeneratorSettings;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.List;
-import java.util.Locale;
-import java.util.Optional;
-
 /** Where a sandbox's ground comes from (doc 63 §5.4). */
 public enum SimulationStage implements StringRepresentable {
 
@@ -30,17 +29,27 @@ public enum SimulationStage implements StringRepresentable {
         @Override
         SandboxSetup setUp(ServerPlayer player) {
             MinecraftServer server = player.server;
-            var plains = server.registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(Biomes.PLAINS);
+            var plains =
+                    server.registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(Biomes.PLAINS);
             var settings = new FlatLevelGeneratorSettings(Optional.of(HolderSet.direct(List.of())), plains, List.of());
             settings.getLayersInfo().add(new FlatLayerInfo(1, Blocks.BEDROCK));
             settings.getLayersInfo().add(new FlatLayerInfo(2, Blocks.DIRT));
             settings.getLayersInfo().add(new FlatLayerInfo(1, Blocks.GRASS_BLOCK));
             settings.updateLayers();
-            var overworldType = server.registryAccess().registryOrThrow(Registries.DIMENSION_TYPE)
+            var overworldType = server.registryAccess()
+                    .registryOrThrow(Registries.DIMENSION_TYPE)
                     .getHolderOrThrow(BuiltinDimensionTypes.OVERWORLD);
             // the overworld type's floor is -64, and four layers stand on it
-            return new SandboxSetup(this, overworldType, new FlatLevelSource(settings), null, true,
-                    new Vec3(0.5, -60, 0.5), 0f, 0f, 6000);
+            return new SandboxSetup(
+                    this,
+                    overworldType,
+                    new FlatLevelSource(settings),
+                    null,
+                    true,
+                    new Vec3(0.5, -60, 0.5),
+                    0f,
+                    0f,
+                    6000);
         }
     },
 
@@ -55,8 +64,16 @@ public enum SimulationStage implements StringRepresentable {
             if (source instanceof SandboxLevel) {
                 throw new IllegalStateException("a copy of the world is made from outside the sandboxes");
             }
-            return new SandboxSetup(this, source.dimensionTypeRegistration(), source.getChunkSource().getGenerator(),
-                    source, source.isFlat(), player.position(), player.getYRot(), player.getXRot(), source.getDayTime());
+            return new SandboxSetup(
+                    this,
+                    source.dimensionTypeRegistration(),
+                    source.getChunkSource().getGenerator(),
+                    source,
+                    source.isFlat(),
+                    player.position(),
+                    player.getYRot(),
+                    player.getXRot(),
+                    source.getDayTime());
         }
     };
 

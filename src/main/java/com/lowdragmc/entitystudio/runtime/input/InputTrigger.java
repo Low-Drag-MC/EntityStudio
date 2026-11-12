@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.runtime.input;
 
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-
 import java.util.List;
 
 /**
@@ -36,7 +35,9 @@ public abstract class InputTrigger {
      * against its dead zone must not read as held.
      */
     @Configurable(name = "es.input.actuation_threshold", tips = "es.input.actuation_threshold.tip")
-    @ConfigNumber(range = {0, 1}, wheel = 0.05)
+    @ConfigNumber(
+            range = {0, 1},
+            wheel = 0.05)
     public float actuationThreshold = 0.5f;
 
     /**

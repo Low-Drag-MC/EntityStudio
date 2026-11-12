@@ -15,15 +15,14 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import org.appliedenergistics.yoga.YogaEdge;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
 import java.util.function.Predicate;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import org.appliedenergistics.yoga.YogaEdge;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The animation clip editor — Unreal Persona's Animation asset editor, in this project's docking
@@ -52,14 +51,14 @@ import java.util.function.Predicate;
  * how an undo stack comes to disagree with the document it is undoing. The pair also lets one drag
  * be one history entry rather than one per mouse-move frame.
  */
-public class ClipEditorView extends View
-        implements com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost {
+public class ClipEditorView extends View implements com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost {
 
     private static final String VIEW_NAME = "es.clip.view";
 
     private final ClipEditorState state;
     /** @return true when the clip reached disk — a failed save must not clear the dirty flag. */
     private final Predicate<ClipDocument> onSave;
+
     private final Runnable onCreateCopy;
 
     private final ClipPreviewPanel preview;
@@ -67,6 +66,7 @@ public class ClipEditorView extends View
     private final ClipBasicSettingsPanel basicSettings;
     private final ClipSkeletonTreePanel skeletonTree;
     private final ClipDetailsPanel details;
+
     @Nullable
     private final ClipRecorder recorder;
 
@@ -101,12 +101,11 @@ public class ClipEditorView extends View
         // a notify that borrows the gizmo hands it back to the focused bone
         preview.setGizmoFallback(recorder::handle);
         // the viewport's Key / Reset, wired once the recorder exists
-        preview.setPoseActions(this::keyPosedBones,
-                () -> {
-                    if (recorder != null) {
-                        recorder.resetPosed();
-                    }
-                });
+        preview.setPoseActions(this::keyPosedBones, () -> {
+            if (recorder != null) {
+                recorder.resetPosed();
+            }
+        });
 
         addChild(buildToolbar());
 
@@ -127,7 +126,8 @@ public class ClipEditorView extends View
                 .splitStyle(style -> style.percentage(20).minPercentage(10).maxPercentage(50))
                 .splitNew(YogaEdge.LEFT);
         SplittableWindow leftColumn = columns.getFirst().setImmortal(true);
-        var mainArea = columns.getSecond().setImmortal(true)
+        var mainArea = columns.getSecond()
+                .setImmortal(true)
                 .splitStyle(style -> style.percentage(76).minPercentage(35).maxPercentage(95))
                 .splitNew(YogaEdge.LEFT);
         SplittableWindow centreColumn = mainArea.getFirst().setImmortal(true);
@@ -159,8 +159,7 @@ public class ClipEditorView extends View
         // Belt and braces on top of the viewFilter: a drop no inner window claims (over a tab
         // header, say) keeps bubbling, and the shell's centre window would happily take our pane.
         addEventListener(UIEvents.DRAG_PERFORM, e -> {
-            if (e.dragHandler != null && e.dragHandler.draggingObject instanceof View view
-                    && panes.contains(view)) {
+            if (e.dragHandler != null && e.dragHandler.draggingObject instanceof View view && panes.contains(view)) {
                 e.stopPropagation();
             }
         });
@@ -185,7 +184,7 @@ public class ClipEditorView extends View
         if (container != null) {
             container.addView(view);
             panes.add(view);
-            DocumentPanes.confine(view);   // and tell the shell to refuse it, so it holds both ways
+            DocumentPanes.confine(view); // and tell the shell to refuse it, so it holds both ways
         }
     }
 
@@ -206,31 +205,28 @@ public class ClipEditorView extends View
         // label". Every width/height this editor used to pass was fighting that, which is what made
         // the text sit cramped against the edges.
         Button save = new Button();
-        save.setText("es.clip.save")
-                .setOnClick(e -> saveDocument())
-                .setId("es_clip_save");
-        save.style(style -> style.tooltips(Component.translatable(
-                state.writable ? "es.clip.save.tips" : "es.clip.save.read_only")));
+        save.setText("es.clip.save").setOnClick(e -> saveDocument()).setId("es_clip_save");
+        save.style(style -> style.tooltips(
+                Component.translatable(state.writable ? "es.clip.save.tips" : "es.clip.save.read_only")));
         // ⚠️ Follows the dirty flag, on the ROW's tick. It used to be set once at build time, so a
         // saved document still offered a live Save button — which reads as "it is still dirty, my
         // save did nothing". The row is always present; the button is not always active.
         row.addEventListener(UIEvents.TICK, e -> save.setActive(state.writable && isDirty()));
 
         Button copy = new Button();
-        copy.setText("es.clip.make_copy")
-                .setOnClick(e -> onCreateCopy.run())
-                .setId("es_clip_make_copy");
+        copy.setText("es.clip.make_copy").setOnClick(e -> onCreateCopy.run()).setId("es_clip_make_copy");
         copy.style(style -> style.tooltips(Component.translatable("es.clip.make_copy.tips")));
 
         Label status = new Label();
         status.setId("es_clip_status");
-        status.bindDataSource(com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource.of(
-                () -> Component.translatable(state.writable
-                        ? (isDirty() ? "es.clip.status.unsaved" : "es.clip.status.saved")
-                        : "es.clip.status.read_only")));
-        status.textStyle(style -> style.textColor(state.writable
-                ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
-                .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER));
+        status.bindDataSource(
+                com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource.of(() -> Component.translatable(
+                        state.writable
+                                ? (isDirty() ? "es.clip.status.unsaved" : "es.clip.status.saved")
+                                : "es.clip.status.read_only")));
+        status.textStyle(
+                style -> style.textColor(state.writable ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
+                        .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER));
         status.layout(l -> l.flex(1).heightPercent(100));
 
         row.addChildren(save, copy, status);
@@ -258,7 +254,8 @@ public class ClipEditorView extends View
     }
 
     private Component tabName() {
-        String name = assetPath == null ? Component.translatable(VIEW_NAME).getString()
+        String name = assetPath == null
+                ? Component.translatable(VIEW_NAME).getString()
                 : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(assetPath);
         if (!state.writable) {
             return Component.literal(name);
@@ -274,7 +271,8 @@ public class ClipEditorView extends View
         if (!onSave.test(state.document)) {
             Editor editor = getEditor();
             if (editor != null) {
-                Dialog.showNotification("es.clip.save.failed", "es.clip.save.write_error", null).show(editor);
+                Dialog.showNotification("es.clip.save.failed", "es.clip.save.write_error", null)
+                        .show(editor);
             }
             return false;
         }
@@ -319,13 +317,16 @@ public class ClipEditorView extends View
         }
         CompoundTag after = state.document.snapshot();
         if (before.equals(after)) {
-            return;   // a drag that ended where it started is not an edit
+            return; // a drag that ended where it started is not an edit
         }
         Editor editor = getEditor();
         if (editor != null) {
             // execute = false: the mutation already happened, this only records how to get back
-            editor.historyView.pushHistory(Component.translatable(nameKey),
-                    EditAction.of(() -> applySnapshot(after), () -> applySnapshot(before)), null, false);
+            editor.historyView.pushHistory(
+                    Component.translatable(nameKey),
+                    EditAction.of(() -> applySnapshot(after), () -> applySnapshot(before)),
+                    null,
+                    false);
         }
         state.notifyChanged();
     }
@@ -380,9 +381,11 @@ public class ClipEditorView extends View
         if (editor == null) {
             return;
         }
-        editor.historyView.pushHistory(Component.translatable(nameKey),
+        editor.historyView.pushHistory(
+                Component.translatable(nameKey),
                 EditAction.of(() -> applyPose(joint, after), () -> applyPose(joint, before)),
-                null, false);   // execute = false: the pose already happened
+                null,
+                false); // execute = false: the pose already happened
     }
 
     private void applyPose(String joint, BonePose value) {
@@ -412,15 +415,18 @@ public class ClipEditorView extends View
             removeSelf();
             return;
         }
-        Dialog.showCancelableCheck("Dialog.notify", "view.save_before_close.info",
-                save -> {
-                    if (save && !saveDocument()) {
-                        return;   // the write failed and said so; keep the document open
-                    }
-                    detach();
-                    removeSelf();
-                }, () -> {
-                }).show(this);
+        Dialog.showCancelableCheck(
+                        "Dialog.notify",
+                        "view.save_before_close.info",
+                        save -> {
+                            if (save && !saveDocument()) {
+                                return; // the write failed and said so; keep the document open
+                            }
+                            detach();
+                            removeSelf();
+                        },
+                        () -> {})
+                .show(this);
     }
 
     /**

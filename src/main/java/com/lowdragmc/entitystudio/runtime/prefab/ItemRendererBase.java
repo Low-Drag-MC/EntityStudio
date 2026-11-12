@@ -27,8 +27,7 @@ public abstract class ItemRendererBase extends ESComponent implements BoundedRen
      * context this is not. {@code thirdperson_righthand} is the one worth knowing about: it is what
      * a held item looks like in the world.
      */
-    @Configurable(name = "entitystudio.renderer.display_context",
-            tips = "entitystudio.renderer.display_context.tips")
+    @Configurable(name = "entitystudio.renderer.display_context", tips = "entitystudio.renderer.display_context.tips")
     @ScriptProperty(getter = "displayContext", setter = "setDisplayContext", category = "es_rendering")
     private ItemDisplayContext displayContext = ItemDisplayContext.NONE;
 

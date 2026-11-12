@@ -1,19 +1,18 @@
 package com.lowdragmc.entitystudio.core.tags;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonPrimitive;
-import com.mojang.serialization.JsonOps;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonPrimitive;
+import com.mojang.serialization.JsonOps;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /** {@link GameplayTagContainer}: the closure, the four has-methods, and the empty-argument rules. */
 class GameplayTagContainerTest {
@@ -108,7 +107,8 @@ class GameplayTagContainerTest {
     @Test
     void equalityIgnoresOrder() {
         assertEquals(GameplayTagContainer.of(STUNNED, DEAD), GameplayTagContainer.of(DEAD, STUNNED));
-        assertEquals(GameplayTagContainer.of(STUNNED, DEAD).hashCode(),
+        assertEquals(
+                GameplayTagContainer.of(STUNNED, DEAD).hashCode(),
                 GameplayTagContainer.of(DEAD, STUNNED).hashCode());
         assertNotEquals(GameplayTagContainer.of(STUNNED), GameplayTagContainer.of(STATE));
         assertNotEquals(GameplayTagContainer.of(STUNNED), GameplayTagContainer.of(STUNNED, DEAD));
@@ -141,16 +141,20 @@ class GameplayTagContainerTest {
     @Test
     void codecIsAListOfNamesAsTheMontageWroteThem() {
         GameplayTagContainer tags = GameplayTagContainer.of(STUNNED, HEAVY);
-        var encoded = GameplayTagContainer.CODEC.encodeStart(JsonOps.INSTANCE, tags).getOrThrow();
+        var encoded =
+                GameplayTagContainer.CODEC.encodeStart(JsonOps.INSTANCE, tags).getOrThrow();
         JsonArray expected = new JsonArray();
         expected.add(new JsonPrimitive("state.stunned"));
         expected.add(new JsonPrimitive("ability.attack.heavy"));
         assertEquals(expected, encoded);
-        assertEquals(tags, GameplayTagContainer.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow());
+        assertEquals(
+                tags,
+                GameplayTagContainer.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow());
         // the pre-tag montage file: a list of arbitrary-case strings
         JsonArray old = new JsonArray();
         old.add(new JsonPrimitive("Attack"));
-        assertEquals(GameplayTagContainer.of(GameplayTag.of("attack")),
+        assertEquals(
+                GameplayTagContainer.of(GameplayTag.of("attack")),
                 GameplayTagContainer.CODEC.parse(JsonOps.INSTANCE, old).getOrThrow());
     }
 
@@ -196,7 +200,8 @@ class GameplayTagContainerTest {
 
     @Test
     void ofNames() {
-        assertEquals(GameplayTagContainer.of(STUNNED, DEAD),
+        assertEquals(
+                GameplayTagContainer.of(STUNNED, DEAD),
                 GameplayTagContainer.ofNames(List.of("State.Stunned", "state.dead", "")));
     }
 }

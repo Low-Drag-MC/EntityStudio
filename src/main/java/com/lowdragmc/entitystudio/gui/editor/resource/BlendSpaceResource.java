@@ -24,8 +24,7 @@ import net.minecraft.nbt.Tag;
 public class BlendSpaceResource extends Resource<BlendSpace> {
     public static final BlendSpaceResource INSTANCE = new BlendSpaceResource();
 
-    protected BlendSpaceResource() {
-    }
+    protected BlendSpaceResource() {}
 
     @Override
     public IGuiTexture getIcon() {
@@ -48,7 +47,8 @@ public class BlendSpaceResource extends Resource<BlendSpace> {
     }
 
     @Override
-    public ResourceProviderContainer<BlendSpace> createResourceProviderContainer(IResourceProvider<BlendSpace> provider) {
+    public ResourceProviderContainer<BlendSpace> createResourceProviderContainer(
+            IResourceProvider<BlendSpace> provider) {
         return new BlendSpaceProviderContainer(provider);
     }
 }

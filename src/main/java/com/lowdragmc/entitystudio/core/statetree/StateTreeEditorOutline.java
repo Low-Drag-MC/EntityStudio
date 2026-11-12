@@ -1,8 +1,6 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -10,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The Outliner's rules</b> — Unreal's compact state tree ({@code SCompactTreeView}, {@code SCompactTreeEditorView}): which
@@ -17,8 +16,7 @@ import java.util.UUID;
  */
 public final class StateTreeEditorOutline {
 
-    private StateTreeEditorOutline() {
-    }
+    private StateTreeEditorOutline() {}
 
     /**
      * The states a search keeps — Unreal's {@code SCompactTreeView} filter ({@code SCompactTreeView.cpp:268-362}): the text
@@ -73,8 +71,7 @@ public final class StateTreeEditorOutline {
     }
 
     /** The states linking into a selection (Unreal's yellow) and those it links to (green). */
-    public record Links(Set<UUID> in, Set<UUID> out) {
-    }
+    public record Links(Set<UUID> in, Set<UUID> out) {}
 
     /**
      * Unreal's {@code GetLinkStates} for each selected state ({@code StateTreeViewModel.cpp:870-913}), joined: in = every

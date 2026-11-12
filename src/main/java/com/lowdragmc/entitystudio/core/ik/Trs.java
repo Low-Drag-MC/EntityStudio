@@ -24,6 +24,7 @@ public final class Trs {
 
     /** Unreal's {@code ZERO_ANIMWEIGHT_THRESH}: an alpha this close to 0 or 1 is a copy. */
     public static final float ZERO_ANIMWEIGHT_THRESH = 0.00001f;
+
     private static final float SMALL = 1e-8f;
 
     public final Vector3f translation = new Vector3f();

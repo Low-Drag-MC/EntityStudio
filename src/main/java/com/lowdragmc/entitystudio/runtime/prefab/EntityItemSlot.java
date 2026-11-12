@@ -24,7 +24,6 @@ import org.jetbrains.annotations.Nullable;
  * this renderer.
  */
 public enum EntityItemSlot implements StringRepresentable {
-
     MAIN_HAND("mainhand", EquipmentSlot.MAINHAND),
     OFF_HAND("offhand", EquipmentSlot.OFFHAND),
     HEAD("head", EquipmentSlot.HEAD),
@@ -37,6 +36,7 @@ public enum EntityItemSlot implements StringRepresentable {
     CONTAINER("container", null);
 
     private final String id;
+
     @Nullable
     private final EquipmentSlot equipment;
 

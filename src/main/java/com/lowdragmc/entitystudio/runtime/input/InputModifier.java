@@ -32,8 +32,7 @@ public abstract class InputModifier {
     public abstract InputValue modify(InputValue value, float deltaSeconds);
 
     /** Forgets anything accumulated. */
-    public void reset() {
-    }
+    public void reset() {}
 
     /** An independent instance with the same authored numbers — see {@link InputTrigger#copy()}. */
     public abstract InputModifier copy();

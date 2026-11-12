@@ -3,12 +3,11 @@ package com.lowdragmc.entitystudio.runtime.event;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.List;
+import java.util.function.Function;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
-import java.util.function.Function;
 
 /**
  * <b>Where a script finds what it listens to</b> — the {@link ESEvent.Locator}s the events share.
@@ -20,11 +19,9 @@ import java.util.function.Function;
 public final class ESEventLocators {
 
     /** What most answers depend on: the tree's shape, the entity it rides and that entity's other mounts. */
-    public record TreeMemo(int treeShape, @Nullable Entity host, int hostShape) {
-    }
+    public record TreeMemo(int treeShape, @Nullable Entity host, int hostShape) {}
 
-    private ESEventLocators() {
-    }
+    private ESEventLocators() {}
 
     public static TreeMemo treeMemo(ESObject listener) {
         PrefabInstance tree = listener.tree();
@@ -107,10 +104,12 @@ public final class ESEventLocators {
      * components or mounts it came through.
      */
     public static ESEvent.Locator<Entity> hostEntity() {
-        return single(listener -> {
-            PrefabInstance tree = listener.tree();
-            return tree == null ? null : tree.host();
-        }, "es.event.locator.host_entity");
+        return single(
+                listener -> {
+                    PrefabInstance tree = listener.tree();
+                    return tree == null ? null : tree.host();
+                },
+                "es.event.locator.host_entity");
     }
 
     /**

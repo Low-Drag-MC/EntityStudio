@@ -1,7 +1,5 @@
 package com.lowdragmc.entitystudio.core.notify;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -9,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The registry of {@link NotifyType}s — the set of classes Unreal's notify class picker would list
@@ -41,8 +40,7 @@ public final class NotifyTypes {
     private static final Map<String, NotifyType<?>> BY_ID = new ConcurrentHashMap<>();
     private static final List<NotifyType<?>> ORDERED = new CopyOnWriteArrayList<>();
 
-    private NotifyTypes() {
-    }
+    private NotifyTypes() {}
 
     /**
      * A named instant notify — what {@code core} has instead of naming {@code NamedNotify}.

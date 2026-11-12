@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What the Hierarchy's eye is hiding right now.</b> Not part of the asset, and that is the point.
@@ -31,11 +30,9 @@ import java.util.Set;
  */
 public final class EditorVisibility {
 
-    private static final Set<ESObject> HIDDEN =
-            Collections.newSetFromMap(new IdentityHashMap<>());
+    private static final Set<ESObject> HIDDEN = Collections.newSetFromMap(new IdentityHashMap<>());
 
-    private EditorVisibility() {
-    }
+    private EditorVisibility() {}
 
     /** Whether the eye is off for this object — its own state, ignoring its ancestors. */
     public static boolean isHidden(ESObject object) {

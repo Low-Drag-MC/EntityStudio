@@ -12,6 +12,5 @@ public interface Subscription extends AutoCloseable {
     void close();
 
     /** A subscription to nothing, for a caller that had nothing to subscribe to. */
-    Subscription NONE = () -> {
-    };
+    Subscription NONE = () -> {};
 }

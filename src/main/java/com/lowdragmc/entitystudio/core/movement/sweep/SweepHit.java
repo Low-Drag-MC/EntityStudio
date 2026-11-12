@@ -12,6 +12,7 @@ public final class SweepHit {
     public double time;
     /** Unit normal of what was touched, pointing out of it — toward the box. */
     public double nx;
+
     public double ny;
     public double nz;
     /** Unreal's {@code bStartPenetrating}: the box overlapped it before moving at all. */

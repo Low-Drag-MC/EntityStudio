@@ -16,15 +16,14 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import org.appliedenergistics.yoga.YogaEdge;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
 import java.util.function.Predicate;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import org.appliedenergistics.yoga.YogaEdge;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The <b>Skeleton</b> editor — Unreal's, and the per-bone blend profile authoring it does inside it.
@@ -60,6 +59,7 @@ public class SkeletonEditorView extends View {
     private final SkeletonEditorState state;
     /** @return true when the profile reached disk — a failed save must not clear the dirty flag. */
     private final Predicate<SkeletonDocument> onSave;
+
     private final Runnable onCreateCopy;
 
     private final SkeletonPreviewPanel preview;
@@ -77,8 +77,7 @@ public class SkeletonEditorView extends View {
     @Nullable
     private CompoundTag pendingBefore;
 
-    public SkeletonEditorView(SkeletonEditorState state,
-                                  Predicate<SkeletonDocument> onSave, Runnable onCreateCopy) {
+    public SkeletonEditorView(SkeletonEditorState state, Predicate<SkeletonDocument> onSave, Runnable onCreateCopy) {
         super(VIEW_NAME, Icons.FILE);
         this.state = state;
         this.onSave = onSave;
@@ -107,7 +106,8 @@ public class SkeletonEditorView extends View {
                 .splitStyle(style -> style.percentage(24).minPercentage(12).maxPercentage(50))
                 .splitNew(YogaEdge.LEFT);
         SplittableWindow treeWindow = columns.getFirst().setImmortal(true);
-        var mainArea = columns.getSecond().setImmortal(true)
+        var mainArea = columns.getSecond()
+                .setImmortal(true)
                 .splitStyle(style -> style.percentage(68).minPercentage(30).maxPercentage(90))
                 .splitNew(YogaEdge.LEFT);
         SplittableWindow previewWindow = mainArea.getFirst().setImmortal(true);
@@ -121,8 +121,7 @@ public class SkeletonEditorView extends View {
         // belt and braces on top of the viewFilter: a drop no inner window claims keeps bubbling,
         // and the shell's centre window would happily take our pane
         addEventListener(UIEvents.DRAG_PERFORM, e -> {
-            if (e.dragHandler != null && e.dragHandler.draggingObject instanceof View view
-                    && panes.contains(view)) {
+            if (e.dragHandler != null && e.dragHandler.draggingObject instanceof View view && panes.contains(view)) {
                 e.stopPropagation();
             }
         });
@@ -145,7 +144,7 @@ public class SkeletonEditorView extends View {
         if (container != null) {
             container.addView(view);
             panes.add(view);
-            DocumentPanes.confine(view);   // and tell the shell to refuse it, so it holds both ways
+            DocumentPanes.confine(view); // and tell the shell to refuse it, so it holds both ways
         }
     }
 
@@ -173,11 +172,9 @@ public class SkeletonEditorView extends View {
 
         // ⚠️ No layout override on any button. Button's constructor already sets height 14, padding
         // 2 and adaptiveWidth on its text, so a bare Button is "14 tall, as wide as its label".
-        saveButton.setText("es.skeleton.save")
-                .setOnClick(e -> saveDocument())
-                .setId("es_skeleton_save");
-        saveButton.style(style -> style.tooltips(Component.translatable(
-                state.writable ? "es.skeleton.save.tips" : "es.skeleton.save.read_only")));
+        saveButton.setText("es.skeleton.save").setOnClick(e -> saveDocument()).setId("es_skeleton_save");
+        saveButton.style(style -> style.tooltips(
+                Component.translatable(state.writable ? "es.skeleton.save.tips" : "es.skeleton.save.read_only")));
         // follows the dirty flag on the ROW's tick: a saved document offering a live Save button
         // reads as "it is still dirty, my save did nothing"
         row.addEventListener(UIEvents.TICK, e -> saveButton.setActive(state.writable && isDirty()));
@@ -190,13 +187,13 @@ public class SkeletonEditorView extends View {
 
         Label status = new Label();
         status.setId("es_skeleton_status");
-        status.bindDataSource(SupplierDataSource.of(
-                () -> Component.translatable(state.writable
+        status.bindDataSource(SupplierDataSource.of(() -> Component.translatable(
+                state.writable
                         ? (isDirty() ? "es.skeleton.status.unsaved" : "es.skeleton.status.saved")
                         : "es.skeleton.status.read_only")));
-        status.textStyle(style -> style.textColor(state.writable
-                        ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
-                .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER));
+        status.textStyle(
+                style -> style.textColor(state.writable ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
+                        .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER));
         status.layout(l -> l.flex(1).heightPercent(100));
 
         row.addChildren(saveButton, copy, status);
@@ -258,8 +255,8 @@ public class SkeletonEditorView extends View {
         if (!onSave.test(state.document)) {
             Editor editor = getEditor();
             if (editor != null) {
-                Dialog.showNotification("es.skeleton.save.failed",
-                        "es.skeleton.save.write_error", null).show(editor);
+                Dialog.showNotification("es.skeleton.save.failed", "es.skeleton.save.write_error", null)
+                        .show(editor);
             }
             return false;
         }
@@ -296,13 +293,16 @@ public class SkeletonEditorView extends View {
         }
         CompoundTag after = state.document.snapshot();
         if (before.equals(after)) {
-            return;   // an edit that ended where it started is not an edit
+            return; // an edit that ended where it started is not an edit
         }
         Editor editor = getEditor();
         if (editor != null) {
             // execute = false: the mutation already happened, this only records how to get back
-            editor.historyView.pushHistory(Component.translatable(nameKey),
-                    EditAction.of(() -> applySnapshot(after), () -> applySnapshot(before)), null, false);
+            editor.historyView.pushHistory(
+                    Component.translatable(nameKey),
+                    EditAction.of(() -> applySnapshot(after), () -> applySnapshot(before)),
+                    null,
+                    false);
         }
         state.notifyChanged();
     }
@@ -331,15 +331,17 @@ public class SkeletonEditorView extends View {
             closeImmediately();
             return;
         }
-        Dialog.showCancelableCheck("Dialog.notify", "view.save_before_close.info",
-                save -> {
-                    if (save && !saveDocument()) {
-                        return;   // the write failed and said so; keep the document open
-                    }
-                    releasePanes();
-                    closeImmediately();
-                }, () -> {
-                }).show(this);
+        Dialog.showCancelableCheck(
+                        "Dialog.notify",
+                        "view.save_before_close.info",
+                        save -> {
+                            if (save && !saveDocument()) {
+                                return; // the write failed and said so; keep the document open
+                            }
+                            releasePanes();
+                            closeImmediately();
+                        },
+                        () -> {})
+                .show(this);
     }
-
 }

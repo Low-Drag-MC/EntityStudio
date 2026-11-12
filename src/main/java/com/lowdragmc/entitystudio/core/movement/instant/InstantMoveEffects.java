@@ -33,8 +33,7 @@ public final class InstantMoveEffects {
     private static final Set<String> bootstrapped = new LinkedHashSet<>();
     private static List<InstantMoveEffectType<?>> sorted = List.of();
 
-    private InstantMoveEffects() {
-    }
+    private InstantMoveEffects() {}
 
     /**
      * Registers every built-in kind, so both ends of a connection have the same list.
@@ -55,8 +54,7 @@ public final class InstantMoveEffects {
 
     private static void touch(InstantMoveEffectType<?> type) {
         if (BY_ID.get(type.id()) != type) {
-            throw new IllegalStateException("an instant effect type was built without registering: "
-                    + type.id());
+            throw new IllegalStateException("an instant effect type was built without registering: " + type.id());
         }
         bootstrapped.add(type.id());
     }

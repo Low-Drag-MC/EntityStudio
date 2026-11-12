@@ -1,20 +1,27 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
-import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
-import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
+import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writePrefab;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.InstancingPolicy;
 import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
 import com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy;
+import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
-import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectComponentRow;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
@@ -27,11 +34,12 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEffectRemovedTask;
-import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
+import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
+import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
 import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
@@ -60,20 +68,11 @@ import com.lowdragmc.lowdraglib2.gui.ui.UITemplate;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector2f;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
-import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writePrefab;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 /**
  * <b>The sixty minutes, as a prefab you can wear</b> — doc 33 §6.1b, M1.
@@ -143,6 +142,7 @@ public final class GasExample {
     public static final String CASTING_TAG = "state.casting";
     /** What each ability <b>is</b> — nothing gates on these; they are what a cancel would match. */
     public static final String SWING_TAG = "ability.swing";
+
     public static final String POISON_ABILITY_TAG = "ability.envenom";
     /** The tag the poison holds while it is on, so {@code /es attr} and any gate can see it. */
     public static final String POISONED_TAG = "state.poisoned";
@@ -157,6 +157,7 @@ public final class GasExample {
      * Half a second of daylight makes "six" a fact rather than a coin toss.
      */
     public static final float POISON_SECONDS = 5.5f;
+
     public static final float POISON_PERIOD = 1f;
     /** What one press of H costs in the end: the bite on application plus one a second for five. */
     public static final int POISON_BITES = 6;
@@ -167,9 +168,11 @@ public final class GasExample {
      * replaces them without spending twice, and a press while it cools down is refused right there.
      */
     public static final String ARCANE_KEY = "key.keyboard.j";
+
     public static final String ARCANE_VAR = "Channelled";
     /** The example's own attribute, in its own set — what the arcane bolt costs. */
     public static final String MANA = "demo:mana";
+
     public static final float MAX_MANA = 20f;
     public static final float MANA_PER_CAST = 5f;
     /** Long enough to press into it and see the refusal; short enough that a person does not wait long. */
@@ -183,9 +186,11 @@ public final class GasExample {
      * for as long as it lasts.
      */
     public static final String ARCANE_CAST_CUE = "gameplaycue.arcane.cast";
+
     public static final String ARCANE_COOLING_CUE = "gameplaycue.arcane.cooling";
     /** Held while the bolt winds up: an activation-owned tag, which other players are told of. */
     public static final String CHANNELING_TAG = "state.channeling";
+
     public static final String ARCANE_TAG = "ability.arcane";
     /** The id of the mana readout's label in its World UI. */
     public static final String MANA_LABEL = "mana";
@@ -198,6 +203,7 @@ public final class GasExample {
      * ({@code Wait For Gameplay Effect Removed}) and ends with it.
      */
     public static final String WARD_KEY = "key.keyboard.k";
+
     public static final String WARD_VAR = "Warded";
     public static final float WARD_SECONDS = 6f;
     public static final String WARDED_TAG = "state.warded";
@@ -205,19 +211,31 @@ public final class GasExample {
     public static final String CLEANSE_TAG = "ability.cleanse";
     /** What the poison IS — what the cleanse asks for, rather than naming the asset. */
     public static final String POISON_EFFECT_TAG = "effect.poison";
+
     public static final String WARD_GLOW = "minecraft:glowing";
 
     /** What {@link #install} wrote, so a scenario and a command can name the same things. */
-    public record Built(ResourceLocation prefab, String effectRef, String abilityRef,
-                        String actionRef, String contextRef, String scriptRef,
-                        String poisonEffectRef, String poisonAbilityRef, String poisonActionRef,
-                        String manaSetRef, String arcaneCostRef, String arcaneCooldownRef,
-                        String arcaneAbilityRef, String arcaneActionRef,
-                        String wardEffectRef, String wardAbilityRef, String wardActionRef, String cleanseAbilityRef) {
-    }
+    public record Built(
+            ResourceLocation prefab,
+            String effectRef,
+            String abilityRef,
+            String actionRef,
+            String contextRef,
+            String scriptRef,
+            String poisonEffectRef,
+            String poisonAbilityRef,
+            String poisonActionRef,
+            String manaSetRef,
+            String arcaneCostRef,
+            String arcaneCooldownRef,
+            String arcaneAbilityRef,
+            String arcaneActionRef,
+            String wardEffectRef,
+            String wardAbilityRef,
+            String wardActionRef,
+            String cleanseAbilityRef) {}
 
-    private GasExample() {
-    }
+    private GasExample() {}
 
     /**
      * Writes the effect, the ability, the input action and context, the script and the prefab.
@@ -230,37 +248,57 @@ public final class GasExample {
         // ⚠️ Through AbilityCodec, not the bare graph: an es_ability's stored payload WRAPS its graph
         // (so the gates can sit beside it), and writing the model straight in produces a file the
         // editor opens as an empty ability and the server activates to nothing.
-        String abilityRef = writeAsset(AbilityResource.INSTANCE, name + "Swing",
+        String abilityRef = writeAsset(
+                AbilityResource.INSTANCE,
+                name + "Swing",
                 AbilityCodec.write(AbilityDef.of("", abilityGraph(effectRef, 0f), swingGates(costRef))));
-        String actionRef = writeAsset(InputActionResource.INSTANCE, name + "Swing",
-                new InputActionDef().valueType(InputValueType.BOOL));
+        String actionRef = writeAsset(
+                InputActionResource.INSTANCE, name + "Swing", new InputActionDef().valueType(InputValueType.BOOL));
         String poisonEffectRef = writeAsset(EffectResource.INSTANCE, name + "Poison", poison());
-        String poisonAbilityRef = writeAsset(AbilityResource.INSTANCE, name + "Envenom",
-                AbilityCodec.write(AbilityDef.of("", abilityGraph(poisonEffectRef, CAST_SECONDS),
-                        poisonGates())));
-        String poisonActionRef = writeAsset(InputActionResource.INSTANCE, name + "Envenom",
-                new InputActionDef().valueType(InputValueType.BOOL));
+        String poisonAbilityRef = writeAsset(
+                AbilityResource.INSTANCE,
+                name + "Envenom",
+                AbilityCodec.write(AbilityDef.of("", abilityGraph(poisonEffectRef, CAST_SECONDS), poisonGates())));
+        String poisonActionRef = writeAsset(
+                InputActionResource.INSTANCE, name + "Envenom", new InputActionDef().valueType(InputValueType.BOOL));
         String manaSetRef = writeAsset(AttributeSetResource.INSTANCE, name + "Arcana", arcana());
         String arcaneCostRef = writeAsset(EffectResource.INSTANCE, name + "ArcaneCost", arcaneCost());
         String arcaneCooldownRef = writeAsset(EffectResource.INSTANCE, name + "ArcaneCooldown", arcaneCooldown());
-        String arcaneAbilityRef = writeAsset(AbilityResource.INSTANCE, name + "Arcane",
-                AbilityCodec.write(AbilityDef.of("", abilityGraph(effectRef, CHANNEL_SECONDS),
-                        arcaneGates(arcaneCostRef, arcaneCooldownRef))));
-        String arcaneActionRef = writeAsset(InputActionResource.INSTANCE, name + "Arcane",
-                new InputActionDef().valueType(InputValueType.BOOL));
+        String arcaneAbilityRef = writeAsset(
+                AbilityResource.INSTANCE,
+                name + "Arcane",
+                AbilityCodec.write(AbilityDef.of(
+                        "", abilityGraph(effectRef, CHANNEL_SECONDS), arcaneGates(arcaneCostRef, arcaneCooldownRef))));
+        String arcaneActionRef = writeAsset(
+                InputActionResource.INSTANCE, name + "Arcane", new InputActionDef().valueType(InputValueType.BOOL));
         // ⚠️ The cleanse is on no list of the body's: the ward grants it, and takes it back once it is not running
-        String cleanseAbilityRef = writeAsset(AbilityResource.INSTANCE, name + "Cleanse",
+        String cleanseAbilityRef = writeAsset(
+                AbilityResource.INSTANCE,
+                name + "Cleanse",
                 AbilityCodec.write(AbilityDef.of("", cleanseGraph(), cleanseGates())));
         String wardEffectRef = writeAsset(EffectResource.INSTANCE, name + "Ward", ward(cleanseAbilityRef));
-        String wardAbilityRef = writeAsset(AbilityResource.INSTANCE, name + "Ward",
+        String wardAbilityRef = writeAsset(
+                AbilityResource.INSTANCE,
+                name + "Ward",
                 AbilityCodec.write(AbilityDef.of("", wardGraph(wardEffectRef), wardGates())));
-        String wardActionRef = writeAsset(InputActionResource.INSTANCE, name + "Ward",
-                new InputActionDef().valueType(InputValueType.BOOL));
-        String contextRef = writeAsset(InputContextResource.INSTANCE, name + "Keys",
+        String wardActionRef = writeAsset(
+                InputActionResource.INSTANCE, name + "Ward", new InputActionDef().valueType(InputValueType.BOOL));
+        String contextRef = writeAsset(
+                InputContextResource.INSTANCE,
+                name + "Keys",
                 keys(actionRef, poisonActionRef, arcaneActionRef, wardActionRef));
-        String scriptRef = writeAsset(ScriptResource.INSTANCE, name + "Script",
-                script(actionRef, abilityRef, poisonActionRef, poisonAbilityRef, arcaneActionRef, arcaneAbilityRef,
-                        wardActionRef, wardAbilityRef));
+        String scriptRef = writeAsset(
+                ScriptResource.INSTANCE,
+                name + "Script",
+                script(
+                        actionRef,
+                        abilityRef,
+                        poisonActionRef,
+                        poisonAbilityRef,
+                        arcaneActionRef,
+                        arcaneAbilityRef,
+                        wardActionRef,
+                        wardAbilityRef));
 
         ESObject root = new ESObject(name);
         AbilitySystemComponent system = new AbilitySystemComponent();
@@ -269,8 +307,7 @@ public final class GasExample {
         // set changes nothing on its own — what it buys is that the demo (and anyone reading it) can
         // turn one: es:vanilla_healing to zero stops a fed player healing the demo's damage back
         // faster than they can press the key, without a gamerule that changes the whole world.
-        system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA,
-                manaSetRef));
+        system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA, manaSetRef));
         system.setAbilityRefs(List.of(abilityRef, poisonAbilityRef, arcaneAbilityRef, wardAbilityRef));
         root.addComponent(system);
         root.addChild(manaReadout(name));
@@ -292,9 +329,25 @@ public final class GasExample {
         controls.setContextRef(contextRef);
         root.addComponent(controls);
 
-        return new Built(writePrefab(name, root), effectRef, abilityRef, actionRef, contextRef, scriptRef,
-                poisonEffectRef, poisonAbilityRef, poisonActionRef, manaSetRef, arcaneCostRef, arcaneCooldownRef,
-                arcaneAbilityRef, arcaneActionRef, wardEffectRef, wardAbilityRef, wardActionRef, cleanseAbilityRef);
+        return new Built(
+                writePrefab(name, root),
+                effectRef,
+                abilityRef,
+                actionRef,
+                contextRef,
+                scriptRef,
+                poisonEffectRef,
+                poisonAbilityRef,
+                poisonActionRef,
+                manaSetRef,
+                arcaneCostRef,
+                arcaneCooldownRef,
+                arcaneAbilityRef,
+                arcaneActionRef,
+                wardEffectRef,
+                wardAbilityRef,
+                wardActionRef,
+                cleanseAbilityRef);
     }
 
     /**
@@ -308,16 +361,23 @@ public final class GasExample {
         EffectDocument document = new EffectDocument();
         document.setDuration(EffectDuration.HAS_DURATION);
         document.setDurationSeconds(WARD_SECONDS);
-        document.componentRows().add(EffectComponentRow.of(
-                new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(WARDED_TAG))));
-        document.componentRows().add(EffectComponentRow.of(
-                new EffectComponents.BlockAbilityTags(GameplayTagContainer.parse(SWING_TAG))));
-        document.componentRows().add(EffectComponentRow.of(new EffectComponents.GrantAbilities(List.of(
-                new EffectComponents.GrantAbilities.AbilityGrant(cleanseAbilityRef, null, -1,
-                        EffectComponents.GrantAbilities.RemovalPolicy.REMOVE_ABILITY_ON_END)))));
+        document.componentRows()
+                .add(EffectComponentRow.of(
+                        new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(WARDED_TAG))));
+        document.componentRows()
+                .add(EffectComponentRow.of(
+                        new EffectComponents.BlockAbilityTags(GameplayTagContainer.parse(SWING_TAG))));
+        document.componentRows()
+                .add(EffectComponentRow.of(
+                        new EffectComponents.GrantAbilities(List.of(new EffectComponents.GrantAbilities.AbilityGrant(
+                                cleanseAbilityRef,
+                                null,
+                                -1,
+                                EffectComponents.GrantAbilities.RemovalPolicy.REMOVE_ABILITY_ON_END)))));
         document.componentRows().add(EffectComponentRow.of(new EffectComponents.ApplyVanillaMobEffect(WARD_GLOW, 0)));
-        document.componentRows().add(EffectComponentRow.of(new EffectComponents.UIData(
-                "es.example.gas.ward", "es.example.gas.ward.desc", "")));
+        document.componentRows()
+                .add(EffectComponentRow.of(
+                        new EffectComponents.UIData("es.example.gas.ward", "es.example.gas.ward.desc", "")));
         return document;
     }
 
@@ -332,9 +392,16 @@ public final class GasExample {
      * would start a second beside it.
      */
     private static AbilitySettings wardGates() {
-        return AbilitySettings.of(GameplayTagContainer.parse(WARD_TAG), new GameplayTagRequirements(),
-                        new GameplayTagContainer(), new GameplayTagContainer(), new GameplayTagContainer(), "", "")
-                .withNet(AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_ONLY)
+        return AbilitySettings.of(
+                        GameplayTagContainer.parse(WARD_TAG),
+                        new GameplayTagRequirements(),
+                        new GameplayTagContainer(),
+                        new GameplayTagContainer(),
+                        new GameplayTagContainer(),
+                        "",
+                        "")
+                .withNet(AbilityNetSettings.DEFAULT
+                        .withExecutionPolicy(NetExecutionPolicy.SERVER_ONLY)
                         .withInstancingPolicy(InstancingPolicy.INSTANCED_PER_ACTOR));
     }
 
@@ -354,19 +421,19 @@ public final class GasExample {
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility", new Vector2f(340, 0));
         wire(model, activate, "next", commit, "trigger");
-        NodeModel paid = addNode(model,
-                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(680, 0));
+        NodeModel paid =
+                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(680, 0));
         wire(model, commit, MemberNodes.RESULT, paid, "cond");
         wire(model, commit, "next", paid, "in");
 
-        NodeModel apply = addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectToSelf",
-                new Vector2f(1020, 0));
+        NodeModel apply =
+                addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectToSelf", new Vector2f(1020, 0));
         setInputConstant(apply, "gameplayEffectClass", wardEffectRef);
         wire(model, activate, "level", apply, "level");
         wire(model, paid, "trueExec", apply, "trigger");
 
-        NodeModel wait = addFunction(model, WaitGameplayEffectRemovedTask.class, "waitForGameplayEffectRemoved",
-                new Vector2f(1360, 0));
+        NodeModel wait = addFunction(
+                model, WaitGameplayEffectRemovedTask.class, "waitForGameplayEffectRemoved", new Vector2f(1360, 0));
         wire(model, apply, "next", wait, "trigger");
         wire(model, apply, MemberNodes.RESULT, wait, "handle");
 
@@ -383,8 +450,14 @@ public final class GasExample {
      * trigger — and on the server, where the poison lands.
      */
     private static AbilitySettings cleanseGates() {
-        return AbilitySettings.of(GameplayTagContainer.parse(CLEANSE_TAG), new GameplayTagRequirements(),
-                        new GameplayTagContainer(), new GameplayTagContainer(), new GameplayTagContainer(), "", "")
+        return AbilitySettings.of(
+                        GameplayTagContainer.parse(CLEANSE_TAG),
+                        new GameplayTagRequirements(),
+                        new GameplayTagContainer(),
+                        new GameplayTagContainer(),
+                        new GameplayTagContainer(),
+                        "",
+                        "")
                 .withTriggers(List.of(com.lowdragmc.entitystudio.core.ability.AbilityTrigger.onTagAdded(POISONED_TAG)))
                 .withNet(AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_ONLY));
     }
@@ -401,8 +474,8 @@ public final class GasExample {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel cure = addFunction(model, AbilitySystemComponent.class, "removeActiveEffectsMatchingQuery",
-                new Vector2f(340, 0));
+        NodeModel cure = addFunction(
+                model, AbilitySystemComponent.class, "removeActiveEffectsMatchingQuery", new Vector2f(340, 0));
         setInputConstant(cure, "query", "any(" + POISON_EFFECT_TAG + ")");
         wire(model, activate, "next", cure, "trigger");
         NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(680, 0));
@@ -465,12 +538,20 @@ public final class GasExample {
      */
     private static AbilitySettings arcaneGates(String costRef, String cooldownRef) {
         return AbilitySettings.of(
-                GameplayTagContainer.parse(ARCANE_TAG),
-                new GameplayTagRequirements(),
-                GameplayTagContainer.parse(CHANNELING_TAG),
-                new GameplayTagContainer(), new GameplayTagContainer(), costRef, cooldownRef)
-                .withNet(new AbilityNetSettings(NetExecutionPolicy.LOCAL_PREDICTED, NetSecurityPolicy.CLIENT_OR_SERVER,
-                        false, false, false, InstancingPolicy.INSTANCED_PER_ACTOR));
+                        GameplayTagContainer.parse(ARCANE_TAG),
+                        new GameplayTagRequirements(),
+                        GameplayTagContainer.parse(CHANNELING_TAG),
+                        new GameplayTagContainer(),
+                        new GameplayTagContainer(),
+                        costRef,
+                        cooldownRef)
+                .withNet(new AbilityNetSettings(
+                        NetExecutionPolicy.LOCAL_PREDICTED,
+                        NetSecurityPolicy.CLIENT_OR_SERVER,
+                        false,
+                        false,
+                        false,
+                        InstancingPolicy.INSTANCED_PER_ACTOR));
     }
 
     /**
@@ -576,8 +657,9 @@ public final class GasExample {
         granted.tags.set(GameplayTagContainer.parse(POISONED_TAG));
         document.componentRows().add(granted);
         // what it IS, which is what a cure asks for — the ward's cleanse names no asset
-        document.componentRows().add(EffectComponentRow.of(
-                new EffectComponents.AssetTags(GameplayTagContainer.parse(POISON_EFFECT_TAG))));
+        document.componentRows()
+                .add(EffectComponentRow.of(
+                        new EffectComponents.AssetTags(GameplayTagContainer.parse(POISON_EFFECT_TAG))));
         return document;
     }
 
@@ -605,10 +687,12 @@ public final class GasExample {
     private static AbilitySettings swingGates(String costRef) {
         return AbilitySettings.of(
                 GameplayTagContainer.parse(SWING_TAG), // what it IS, for anything that cancels it
-                new GameplayTagRequirements(new GameplayTagContainer(),
-                        GameplayTagContainer.parse(CASTING_TAG), null),
-                new GameplayTagContainer(), new GameplayTagContainer(), new GameplayTagContainer(),
-                costRef, "");
+                new GameplayTagRequirements(new GameplayTagContainer(), GameplayTagContainer.parse(CASTING_TAG), null),
+                new GameplayTagContainer(),
+                new GameplayTagContainer(),
+                new GameplayTagContainer(),
+                costRef,
+                "");
     }
 
     /**
@@ -624,12 +708,20 @@ public final class GasExample {
      */
     private static AbilitySettings poisonGates() {
         return AbilitySettings.of(
-                GameplayTagContainer.parse(POISON_ABILITY_TAG),
-                new GameplayTagRequirements(),
-                GameplayTagContainer.parse(CASTING_TAG),
-                new GameplayTagContainer(), new GameplayTagContainer(), "", "")
-                .withNet(new AbilityNetSettings(NetExecutionPolicy.LOCAL_PREDICTED, NetSecurityPolicy.CLIENT_OR_SERVER,
-                        false, false, false, InstancingPolicy.INSTANCED_PER_ACTOR));
+                        GameplayTagContainer.parse(POISON_ABILITY_TAG),
+                        new GameplayTagRequirements(),
+                        GameplayTagContainer.parse(CASTING_TAG),
+                        new GameplayTagContainer(),
+                        new GameplayTagContainer(),
+                        "",
+                        "")
+                .withNet(new AbilityNetSettings(
+                        NetExecutionPolicy.LOCAL_PREDICTED,
+                        NetSecurityPolicy.CLIENT_OR_SERVER,
+                        false,
+                        false,
+                        false,
+                        InstancingPolicy.INSTANCED_PER_ACTOR));
     }
 
     /**
@@ -664,8 +756,8 @@ public final class GasExample {
         // pin is one that does its whole job for free on the tick it could not afford it.
         NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility", new Vector2f(340, 0));
         wire(model, activate, "next", commit, "trigger");
-        NodeModel paid = addNode(model,
-                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(680, 0));
+        NodeModel paid =
+                addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(680, 0));
         wire(model, commit, MemberNodes.RESULT, paid, "cond");
         wire(model, commit, "next", paid, "in");
 
@@ -679,8 +771,8 @@ public final class GasExample {
             applyPin = "completed";
         }
 
-        NodeModel apply = addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectToSelf",
-                new Vector2f(1360, 0));
+        NodeModel apply =
+                addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectToSelf", new Vector2f(1360, 0));
         setInputConstant(apply, "gameplayEffectClass", effectRef);
         // ⚠️ The level the effect is applied at is the ability's, wired from the entry — Unreal's
         // MakeOutgoingSpec(class, GetAbilityLevel(), context). Wired rather than left at 1 because
@@ -703,8 +795,8 @@ public final class GasExample {
      * uses, so there is no fight over them, and an example about the gameplay layer should not also
      * be a lesson in input suppression.
      */
-    private static InputContextDef keys(String actionRef, String poisonActionRef, String arcaneActionRef,
-                                        String wardActionRef) {
+    private static InputContextDef keys(
+            String actionRef, String poisonActionRef, String arcaneActionRef, String wardActionRef) {
         InputContextDef context = new InputContextDef();
         context.bind(new InputBinding(KeySpec.raw(SWING_KEY), new InputMappingDef(actionRef)));
         context.bind(new InputBinding(KeySpec.raw(POISON_KEY), new InputMappingDef(poisonActionRef)));
@@ -739,10 +831,15 @@ public final class GasExample {
      * cooldown, a tag that blocks it) lands on the ability rather than in every graph that presses a
      * key.
      */
-    private static CompoundTag script(String actionRef, String abilityRef,
-                                      String poisonActionRef, String poisonAbilityRef,
-                                      String arcaneActionRef, String arcaneAbilityRef,
-                                      String wardActionRef, String wardAbilityRef) {
+    private static CompoundTag script(
+            String actionRef,
+            String abilityRef,
+            String poisonActionRef,
+            String poisonAbilityRef,
+            String arcaneActionRef,
+            String arcaneAbilityRef,
+            String wardActionRef,
+            String wardAbilityRef) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         chain(model, actionRef, abilityRef, PRESSED_VAR, 0f);
@@ -758,22 +855,22 @@ public final class GasExample {
     }
 
     /** One key → one ability, laid out below {@code y}. */
-    private static void chain(CustomGraphModelImpl model, String actionRef, String abilityRef,
-                              String pressedVar, float y) {
+    private static void chain(
+            CustomGraphModelImpl model, String actionRef, String abilityRef, String pressedVar, float y) {
         NodeModel key = addNode(model, EsInputNodes.InputActionEvent.class, new Vector2f(0, y));
         setOption(key, EsInputNodes.ACTION_OPTION, actionRef);
         // ⚠️ A variable that records the press on the side the press happened. It is here for the
         // reason a demo of a seven-link chain needs it: every way the chain can break shows up as
         // nothing happening, and this is the one reading that separates "the key never arrived" from
         // "the key arrived and the server said no".
-        NodeModel pressed = addNode(model,
-                com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode.class, new Vector2f(340, y - 180));
+        NodeModel pressed = addNode(
+                model, com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode.class, new Vector2f(340, y - 180));
         setOption(pressed, "varName", pressedVar);
         wire(model, key, "elapsedSeconds", pressed, "value");
         wire(model, key, "started", pressed, "trigger");
 
-        NodeModel activate = addFunction(model, AbilitySystemComponent.class, "tryActivateAbilityByClass",
-                new Vector2f(680, y));
+        NodeModel activate =
+                addFunction(model, AbilitySystemComponent.class, "tryActivateAbilityByClass", new Vector2f(680, y));
         setInputConstant(activate, "abilityToActivate", abilityRef);
         wire(model, pressed, "next", activate, "trigger");
     }

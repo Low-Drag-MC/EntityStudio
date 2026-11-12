@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.client.debug.builtin;
 
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.BAD;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
+
 import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
 import com.lowdragmc.entitystudio.client.debug.DebugContext;
 import com.lowdragmc.entitystudio.client.debug.DebugLine;
@@ -7,18 +13,11 @@ import com.lowdragmc.entitystudio.core.debug.ColliderDebugSnapshot;
 import com.lowdragmc.entitystudio.core.debug.ColliderDebugSnapshot.Other;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderReading;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
-
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.BAD;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
-import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Every collider's section</b> — the drawing half of Unreal's {@code showdebug collision}
@@ -54,8 +53,7 @@ public final class ColliderDebugger implements ComponentDebugger<ColliderCompone
     /** How many of a list are named in the window before the rest is a count. */
     static final int NAMED = 8;
 
-    private ColliderDebugger() {
-    }
+    private ColliderDebugger() {}
 
     @Override
     public String titleKey() {
@@ -84,8 +82,8 @@ public final class ColliderDebugger implements ComponentDebugger<ColliderCompone
      * a context. Either may be missing: no server reading yet (the surface says it is waiting) shows this client's
      * alone, unmarked.
      */
-    public static void lines(@Nullable ColliderDebugSnapshot server, @Nullable ColliderDebugSnapshot client,
-                             List<DebugLine> into) {
+    public static void lines(
+            @Nullable ColliderDebugSnapshot server, @Nullable ColliderDebugSnapshot client, List<DebugLine> into) {
         ColliderDebugSnapshot shown = server != null ? server : client;
         if (shown == null) {
             return;
@@ -100,8 +98,9 @@ public final class ColliderDebugger implements ComponentDebugger<ColliderCompone
         fact(shown, other, ColliderDebugger::ignoring, ColliderDebugger::sameIgnoring, "ignoring nothing", into);
         // ⚠️ the server's alone, never compared: two clocks a tick or two apart would mark it every time
         if (shown.beganAgo() >= 0) {
-            into.add(new DebugLine("  last overlap began " + shown.beganAgo()
-                    + (shown.beganAgo() == 1 ? " tick" : " ticks") + " ago", DIM));
+            into.add(new DebugLine(
+                    "  last overlap began " + shown.beganAgo() + (shown.beganAgo() == 1 ? " tick" : " ticks") + " ago",
+                    DIM));
         }
     }
 
@@ -112,10 +111,13 @@ public final class ColliderDebugger implements ComponentDebugger<ColliderCompone
      * @param same how to tell they agree; null for "they say the same text"
      * @param none what a side that says nothing of the fact says when it has to be set beside the other
      */
-    private static void fact(ColliderDebugSnapshot server, @Nullable ColliderDebugSnapshot client,
-                             Function<ColliderDebugSnapshot, List<DebugLine>> say,
-                             @Nullable BiPredicate<ColliderDebugSnapshot, ColliderDebugSnapshot> same, String none,
-                             List<DebugLine> into) {
+    private static void fact(
+            ColliderDebugSnapshot server,
+            @Nullable ColliderDebugSnapshot client,
+            Function<ColliderDebugSnapshot, List<DebugLine>> say,
+            @Nullable BiPredicate<ColliderDebugSnapshot, ColliderDebugSnapshot> same,
+            String none,
+            List<DebugLine> into) {
         List<DebugLine> servers = say.apply(server);
         if (client == null) {
             into.addAll(servers);
@@ -136,7 +138,8 @@ public final class ColliderDebugger implements ComponentDebugger<ColliderCompone
             into.add(new DebugLine(under + "≠ this client: " + none, MODIFIED));
             return;
         }
-        into.add(new DebugLine(under + "≠ this client: " + clients.getFirst().text().strip(), MODIFIED));
+        into.add(new DebugLine(
+                under + "≠ this client: " + clients.getFirst().text().strip(), MODIFIED));
         for (int i = 1; i < clients.size(); i++) {
             into.add(new DebugLine("  " + clients.get(i).text(), MODIFIED));
         }
@@ -205,8 +208,10 @@ public final class ColliderDebugger implements ComponentDebugger<ColliderCompone
     private static List<DebugLine> world(ColliderDebugSnapshot s) {
         if (s.inWorld()) {
             // the last lease returned leaves it in until its next placement, not at once (returnLease)
-            return List.of(s.on() ? new DebugLine("  in world", WHITE)
-                    : new DebugLine("  in world until its next placement", DIM));
+            return List.of(
+                    s.on()
+                            ? new DebugLine("  in world", WHITE)
+                            : new DebugLine("  in world until its next placement", DIM));
         }
         return List.of(new DebugLine("  out of world: " + s.outOfWorld(), s.on() ? BAD : DIM));
     }
@@ -251,8 +256,10 @@ public final class ColliderDebugger implements ComponentDebugger<ColliderCompone
 
     /** ⚠️ By what was met, never by name: a dedicated server names a vanilla mob in its language, not ours. */
     private static boolean sameOverlaps(ColliderDebugSnapshot a, ColliderDebugSnapshot b) {
-        return a.overlapEvents() == b.overlapEvents() && a.noticing() == b.noticing()
-                && a.overlapCount() == b.overlapCount() && same(a.overlaps(), b.overlaps());
+        return a.overlapEvents() == b.overlapEvents()
+                && a.noticing() == b.noticing()
+                && a.overlapCount() == b.overlapCount()
+                && same(a.overlaps(), b.overlaps());
     }
 
     private static boolean sameIgnoring(ColliderDebugSnapshot a, ColliderDebugSnapshot b) {
@@ -280,8 +287,8 @@ public final class ColliderDebugger implements ComponentDebugger<ColliderCompone
      *
      * @param client this client's copy — a {@link ColliderReading#brief} is enough: only the counts are read
      */
-    public static void brief(@Nullable ColliderDebugSnapshot server, @Nullable ColliderDebugSnapshot client,
-                             List<DebugLine> into) {
+    public static void brief(
+            @Nullable ColliderDebugSnapshot server, @Nullable ColliderDebugSnapshot client, List<DebugLine> into) {
         ColliderDebugSnapshot shown = server != null ? server : client;
         if (shown == null) {
             return;

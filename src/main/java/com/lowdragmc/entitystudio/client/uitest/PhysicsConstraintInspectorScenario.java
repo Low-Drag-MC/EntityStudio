@@ -19,19 +19,21 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>A physics constraint's drives in the Inspector</b> (doc 56 §21.11.2): the example lid's hinge — its SLERP drive's
  * Position Drive ticked turns the drive on; its spring switched to physical units shows the stiffness row in place of the
  * frequency, and the spring is physical.
  */
-@LDLRegisterClient(name = "es_physics_constraint_inspector", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_physics_constraint_inspector",
+        group = EsUiTest.EDITOR_GROUP,
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class PhysicsConstraintInspectorScenario implements UIScenario {
 
@@ -40,24 +42,31 @@ public class PhysicsConstraintInspectorScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "editor", "physics").guiScale(2).scenarioTimeoutMs(120_000)
+        options.tags("entitystudio", "editor", "physics")
+                .guiScale(2)
+                .scenarioTimeoutMs(120_000)
                 .settleAfterAssertions(false);
     }
 
     @Override
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
-        s.step("write the example's barrel with a lid", ctx -> ctx.put(PREFAB,
-                EsFixtures.writePrefab("uitest_physics_constraint_inspector",
-                        PhysicsAssetExample.lidCrate("ConstraintInspector"))));
+        s.step(
+                "write the example's barrel with a lid",
+                ctx -> ctx.put(
+                        PREFAB,
+                        EsFixtures.writePrefab(
+                                "uitest_physics_constraint_inspector",
+                                PhysicsAssetExample.lidCrate("ConstraintInspector"))));
         s.step("open the prefab", ctx -> {
-            var file = PrefabLoader.fileFor(ctx.get(PREFAB));
-            try {
-                EsUiTest.editor(ctx).loadProject(ESPrefabProject.TYPE.loadProjectFromFile(file), file);
-            } catch (Exception e) {
-                ctx.require("the prefab opened: " + e, false);
-            }
-        }).settleMs(300);
+                    var file = PrefabLoader.fileFor(ctx.get(PREFAB));
+                    try {
+                        EsUiTest.editor(ctx).loadProject(ESPrefabProject.TYPE.loadProjectFromFile(file), file);
+                    } catch (Exception e) {
+                        ctx.require("the prefab opened: " + e, false);
+                    }
+                })
+                .settleMs(300);
         // the project open asks whether to save it first — "no", answered when it is asked, however late it comes
         s.step("not saving the open project, until the prefab is in", ctx -> {
             for (var button : ctx.query().select(".__reject-button__").list()) {
@@ -69,12 +78,19 @@ public class PhysicsConstraintInspectorScenario implements UIScenario {
                 ctx.repeat("the prefab to come in");
             }
         });
-        s.waitUntil("the prefab in the editor", ctx -> hinge(ctx) != null && ctx.query().type(Dialog.class).count() == 0)
-                .step("select the hinge", ctx -> EsUiTest.editor(ctx).hierarchyView.select(hinge(ctx).owner()))
-                .waitUntil("its constraint shown", ctx -> ctx.exists("#es_component_icon_"
-                        + PhysicsConstraintComponent.TYPE))
+        s.waitUntil(
+                        "the prefab in the editor",
+                        ctx -> hinge(ctx) != null
+                                && ctx.query().type(Dialog.class).count() == 0)
+                .step("select the hinge", ctx -> EsUiTest.editor(ctx)
+                        .hierarchyView
+                        .select(hinge(ctx).owner()))
+                .waitUntil(
+                        "its constraint shown",
+                        ctx -> ctx.exists("#es_component_icon_" + PhysicsConstraintComponent.TYPE))
                 // folded as it opens: its bar unfolds it (a settle waits after its own step)
-                .settleMs(400).step("unfold it", ctx -> {
+                .settleMs(400)
+                .step("unfold it", ctx -> {
                     var bounds = ElementBounds.of(ctx.el("#es_component_icon_" + PhysicsConstraintComponent.TYPE)
                             .element());
                     ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
@@ -83,7 +99,8 @@ public class PhysicsConstraintInspectorScenario implements UIScenario {
                 .waitUntil("the drives' groups in it", ctx -> ctx.exists(SLERP))
                 .check("the SLERP drive is off, its spring in Hz", ctx -> {
                     var drive = hinge(ctx).profile().slerpDrive;
-                    return !drive.positionDrive && drive.spring.mode == SpringSetting.Mode.FREQUENCY
+                    return !drive.positionDrive
+                            && drive.spring.mode == SpringSetting.Mode.FREQUENCY
                             && rowNamed(ctx, NumberConfigurator.class, "es.physics.spring.frequency") != null;
                 })
                 .step("tick the SLERP drive's Position Drive", ctx -> {
@@ -99,11 +116,13 @@ public class PhysicsConstraintInspectorScenario implements UIScenario {
                     var selector = ((ConfiguratorSelectorConfigurator<SpringSetting.Mode>) mode).selector;
                     selector.setSelected(SpringSetting.Mode.PHYSICAL, true);
                 })
-                .waitUntil("the stiffness row in place of the frequency", ctx ->
-                        rowNamed(ctx, NumberConfigurator.class, "es.physics.spring.stiffness") != null
+                .waitUntil(
+                        "the stiffness row in place of the frequency",
+                        ctx -> rowNamed(ctx, NumberConfigurator.class, "es.physics.spring.stiffness") != null
                                 && rowNamed(ctx, NumberConfigurator.class, "es.physics.spring.frequency") == null)
-                .check("and the spring is physical", ctx ->
-                        hinge(ctx).profile().slerpDrive.spring.mode == SpringSetting.Mode.PHYSICAL);
+                .check(
+                        "and the spring is physical",
+                        ctx -> hinge(ctx).profile().slerpDrive.spring.mode == SpringSetting.Mode.PHYSICAL);
 
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
         s.teardown("delete the prefab this wrote", ctx -> {
@@ -130,7 +149,8 @@ public class PhysicsConstraintInspectorScenario implements UIScenario {
         String label = Component.translatable(key).getString();
         for (T row : rows(ctx, type)) {
             if (row instanceof com.lowdragmc.lowdraglib2.configurator.ui.Configurator configurator
-                    && configurator.getLabel() != null && label.equals(configurator.getLabel().getString())) {
+                    && configurator.getLabel() != null
+                    && label.equals(configurator.getLabel().getString())) {
                 return row;
             }
         }

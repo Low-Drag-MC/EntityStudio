@@ -20,8 +20,8 @@ import java.util.Arrays;
  */
 public final class NavQueryFilter {
 
-    private static final NavQueryFilter DEFAULTS = new NavQueryFilter(new float[NavAreas.MAX],
-            new float[NavAreas.MAX], 0L, -1, 0, 4096, 1f);
+    private static final NavQueryFilter DEFAULTS =
+            new NavQueryFilter(new float[NavAreas.MAX], new float[NavAreas.MAX], 0L, -1, 0, 4096, 1f);
 
     static {
         Arrays.fill(DEFAULTS.cost, Float.NaN);
@@ -34,13 +34,20 @@ public final class NavQueryFilter {
     private final float[] entering;
     /** Bit per area number: excluded. */
     private final long excluded;
+
     private final int includeFlags;
     private final int excludeFlags;
     private final int maxSearchNodes;
     private final float heuristicScale;
 
-    private NavQueryFilter(float[] cost, float[] entering, long excluded, int includeFlags, int excludeFlags,
-                           int maxSearchNodes, float heuristicScale) {
+    private NavQueryFilter(
+            float[] cost,
+            float[] entering,
+            long excluded,
+            int includeFlags,
+            int excludeFlags,
+            int maxSearchNodes,
+            float heuristicScale) {
         this.cost = cost;
         this.entering = entering;
         this.excluded = excluded;
@@ -145,8 +152,8 @@ public final class NavQueryFilter {
     }
 
     public Builder toBuilder() {
-        return new Builder(cost.clone(), entering.clone(), excluded, includeFlags, excludeFlags, maxSearchNodes,
-                heuristicScale);
+        return new Builder(
+                cost.clone(), entering.clone(), excluded, includeFlags, excludeFlags, maxSearchNodes, heuristicScale);
     }
 
     public static final class Builder {
@@ -158,8 +165,14 @@ public final class NavQueryFilter {
         private int maxSearchNodes;
         private float heuristicScale;
 
-        private Builder(float[] cost, float[] entering, long excluded, int includeFlags, int excludeFlags,
-                        int maxSearchNodes, float heuristicScale) {
+        private Builder(
+                float[] cost,
+                float[] entering,
+                long excluded,
+                int includeFlags,
+                int excludeFlags,
+                int maxSearchNodes,
+                float heuristicScale) {
             this.cost = cost;
             this.entering = entering;
             this.excluded = excluded;
@@ -212,8 +225,14 @@ public final class NavQueryFilter {
         }
 
         public NavQueryFilter build() {
-            return new NavQueryFilter(cost.clone(), entering.clone(), excluded, includeFlags, excludeFlags,
-                    maxSearchNodes, heuristicScale);
+            return new NavQueryFilter(
+                    cost.clone(),
+                    entering.clone(),
+                    excluded,
+                    includeFlags,
+                    excludeFlags,
+                    maxSearchNodes,
+                    heuristicScale);
         }
     }
 }

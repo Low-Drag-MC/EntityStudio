@@ -1,33 +1,32 @@
 package com.lowdragmc.entitystudio.runtime.control;
 
-import com.lowdragmc.entitystudio.core.script.ScriptCallable;
-import com.lowdragmc.entitystudio.core.script.ScriptPin;
-import com.lowdragmc.entitystudio.core.script.ScriptProperty;
-import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
-import com.lowdragmc.entitystudio.runtime.event.ESEvent;
-import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
-import com.lowdragmc.entitystudio.runtime.input.ActionInstance;
-import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
-import com.lowdragmc.entitystudio.runtime.input.TriggerEvent;
-import java.util.Set;
-import java.util.function.Supplier;
 import com.lowdragmc.entitystudio.core.movement.IntentFrames;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.OrientationPolicy;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.event.ESEvent;
+import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
+import com.lowdragmc.entitystudio.runtime.input.ActionInstance;
 import com.lowdragmc.entitystudio.runtime.input.ActionSource;
+import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.input.ScriptInputHost;
+import com.lowdragmc.entitystudio.runtime.input.TriggerEvent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
-import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.Set;
+import java.util.function.Supplier;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
-
 
 /**
  * <b>A person's controls, as a component — and the script that says what they mean.</b>
@@ -142,15 +141,19 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * also runs on the server and answers to montages and hits, none of which is input. This component is only
      * the binding.
      */
-    public static final ESEvent<PlayerInputComponent, PlayerInputComponent> ON_INPUT_ACTION = ESEvent
-            .builder("entitystudio:player_input/input_action", "es.event.player_input.input_action",
-                    PlayerInputComponent.class, PlayerInputComponent.class)
+    public static final ESEvent<PlayerInputComponent, PlayerInputComponent> ON_INPUT_ACTION = ESEvent.builder(
+                    "entitystudio:player_input/input_action",
+                    "es.event.player_input.input_action",
+                    PlayerInputComponent.class,
+                    PlayerInputComponent.class)
             .category("es.event.category.input")
             .providedBy("es.event.provider.player_input")
             .side(ESEvent.Side.LOCAL)
             .delegate(input -> input.steeredFrame)
             .locator(ESEventLocators.inTree(PlayerInputComponent.class))
-            .filter(EsInputNodes.ACTION_OPTION, "es.node.option.action",
+            .filter(
+                    EsInputNodes.ACTION_OPTION,
+                    "es.node.option.action",
                     EsAssetTypeHandles.of(ESAssetKinds.INPUT_ACTION),
                     (action, input) -> input.action(action).event() != TriggerEvent.NONE)
             .build();
@@ -158,7 +161,6 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     private final transient MulticastDelegate<PlayerInputComponent> steeredFrame = new MulticastDelegate<>();
     /** The frame being run — what the handlers' run reports as its delta. */
     private float frameDeltaSeconds;
-
 
     @Override
     public String type() {
@@ -321,7 +323,8 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     @Nullable
     private MovementComponent steeredMover() {
         Entity host = hostEntity();
-        return host != null ? ESEntityRuntime.drivingMover(host)
+        return host != null
+                ? ESEntityRuntime.drivingMover(host)
                 : owner() == null ? null : owner().getComponentInParent(MovementComponent.class);
     }
 
@@ -418,10 +421,12 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * <p>⚠️ Read where the input is made — the controlling player's own copy, as Unreal's is read in
      * {@code ProduceInput}: a script that turns it off to strafe while aiming sets it there.
      */
-    @Configurable(name = "es.player_input.orient_to_movement",
-            tips = "es.player_input.orient_to_movement.tips")
-    @ScriptProperty(name = "orientToMovement", getter = "orientRotationToMovement",
-            setter = "setOrientRotationToMovement", category = "es_input",
+    @Configurable(name = "es.player_input.orient_to_movement", tips = "es.player_input.orient_to_movement.tips")
+    @ScriptProperty(
+            name = "orientToMovement",
+            getter = "orientRotationToMovement",
+            setter = "setOrientRotationToMovement",
+            category = "es_input",
             keywords = {"orient rotation to movement", "strafe", "aim"})
     private boolean orientRotationToMovement = true;
 
@@ -433,10 +438,14 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * way through a turn when the key came up stops half way round — reads as an animation fault at
      * Minecraft's turn rates, and was the behaviour every prefab here was authored against.
      */
-    @Configurable(name = "es.player_input.maintain_last_orientation",
+    @Configurable(
+            name = "es.player_input.maintain_last_orientation",
             tips = "es.player_input.maintain_last_orientation.tips")
-    @ScriptProperty(name = "finishTurns", getter = "maintainLastInputOrientation",
-            setter = "setMaintainLastInputOrientation", category = "es_input",
+    @ScriptProperty(
+            name = "finishTurns",
+            getter = "maintainLastInputOrientation",
+            setter = "setMaintainLastInputOrientation",
+            category = "es_input",
             keywords = "maintain last input orientation")
     private boolean maintainLastInputOrientation = true;
 
@@ -450,10 +459,13 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * way" off at an angle. Relative to the platform it means the same thing whenever it is run.
      * Off, requests stay in world space whatever the body stands on.
      */
-    @Configurable(name = "es.player_input.base_relative_movement",
-            tips = "es.player_input.base_relative_movement.tips")
-    @ScriptProperty(name = "baseRelativeMovement", getter = "useBaseRelativeMovement",
-            setter = "setUseBaseRelativeMovement", category = "es_input", keywords = "use base relative movement")
+    @Configurable(name = "es.player_input.base_relative_movement", tips = "es.player_input.base_relative_movement.tips")
+    @ScriptProperty(
+            name = "baseRelativeMovement",
+            getter = "useBaseRelativeMovement",
+            setter = "setUseBaseRelativeMovement",
+            category = "es_input",
+            keywords = "use base relative movement")
     private boolean useBaseRelativeMovement = true;
 
     public boolean useBaseRelativeMovement() {

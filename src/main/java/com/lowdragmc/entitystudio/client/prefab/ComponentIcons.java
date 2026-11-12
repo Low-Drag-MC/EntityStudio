@@ -5,9 +5,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Arrays;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * What a kind of component <b>looks like</b> in a list — the third client-only half of the component
@@ -33,15 +32,13 @@ public final class ComponentIcons {
 
     private static IGuiTexture[] byIndex = new IGuiTexture[0];
 
-    private ComponentIcons() {
-    }
+    private ComponentIcons() {}
 
     public static void register(ESComponentType type, IGuiTexture icon) {
         int index = type.localIndex();
         if (index < 0) {
-            throw new IllegalArgumentException(
-                    "an icon was registered against the unregistered type '" + type.id()
-                            + "' — register the type with ESComponents first");
+            throw new IllegalArgumentException("an icon was registered against the unregistered type '" + type.id()
+                    + "' — register the type with ESComponents first");
         }
         if (index >= byIndex.length) {
             byIndex = Arrays.copyOf(byIndex, Math.max(index + 1, ESComponents.count()));
@@ -65,8 +62,7 @@ public final class ComponentIcons {
      * method answers for them with a list of special cases.
      */
     @Nullable
-    public static IGuiTexture ofFirstComponent(
-            com.lowdragmc.entitystudio.runtime.prefab.ESObject object) {
+    public static IGuiTexture ofFirstComponent(com.lowdragmc.entitystudio.runtime.prefab.ESObject object) {
         for (ESComponent component : object.components()) {
             return of(component.componentType());
         }

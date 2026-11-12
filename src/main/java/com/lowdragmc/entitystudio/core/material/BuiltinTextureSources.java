@@ -10,8 +10,7 @@ import net.minecraft.nbt.CompoundTag;
  */
 public final class BuiltinTextureSources {
 
-    private BuiltinTextureSources() {
-    }
+    private BuiltinTextureSources() {}
 
     /**
      * The skin of whoever is wearing the mesh — a player's own on a player, the local player's on
@@ -32,8 +31,7 @@ public final class BuiltinTextureSources {
     public static final TextureSourceType<Fixed> WHITE = fixed("es:white");
 
     /** Touches this class, so the three are registered before anything reads an asset. */
-    public static void bootstrap() {
-    }
+    public static void bootstrap() {}
 
     private static TextureSourceType<Fixed> fixed(String id) {
         return TextureSourceTypes.register(TextureSourceType.of(id, () -> new Fixed(id)));
@@ -60,7 +58,6 @@ public final class BuiltinTextureSources {
         }
 
         @Override
-        public void load(CompoundTag tag) {
-        }
+        public void load(CompoundTag tag) {}
     }
 }

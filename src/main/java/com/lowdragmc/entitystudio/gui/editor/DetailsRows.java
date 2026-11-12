@@ -5,15 +5,13 @@ import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-import net.minecraft.network.chat.Component;
-
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
 
 /** Inspector rows the editors' Details and Basic Settings panes share. */
 public final class DetailsRows {
 
-    private DetailsRows() {
-    }
+    private DetailsRows() {}
 
     /**
      * A labelled row that only reports — no control, so nothing looks editable that is not.

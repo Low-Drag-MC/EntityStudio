@@ -28,8 +28,7 @@ import org.joml.Vector3f;
  */
 public final class WarpMath {
 
-    private WarpMath() {
-    }
+    private WarpMath() {}
 
     /** Into [−180, 180). */
     public static float wrapDeg(float degrees) {

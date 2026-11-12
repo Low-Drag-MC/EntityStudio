@@ -7,11 +7,11 @@ import com.lowdragmc.entitystudio.core.navigation.NavModifier;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.server.level.ServerLevel;
-import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
@@ -43,7 +43,9 @@ public class NavModifierComponent extends ESComponent {
 
     /** Half the box, blocks, round where the body is when it has no box of its own — Unreal's {@code FailsafeExtent}. */
     @Configurable(name = "es.nav_modifier.failsafe_extent", tips = "es.nav_modifier.failsafe_extent.tips")
-    @ConfigNumber(range = {0f, 256f}, wheel = 0.5f)
+    @ConfigNumber(
+            range = {0f, 256f},
+            wheel = 0.5f)
     private final Vector3f failsafeExtent = new Vector3f(1f, 1f, 1f);
 
     /** Whether the ground a body's height under the box is in it too — Unreal's {@code bIncludeAgentHeight}. */
@@ -52,6 +54,7 @@ public class NavModifierComponent extends ESComponent {
 
     @Nullable
     private NavModifierSource source;
+
     @Nullable
     private NavigationSystem sourceSystem;
 
@@ -128,8 +131,8 @@ public class NavModifierComponent extends ESComponent {
             return null;
         }
         AABB box = boxOf(host, failsafeExtent);
-        return new NavModifier(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, area, replace,
-                includeAgentHeight);
+        return new NavModifier(
+                box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, area, replace, includeAgentHeight);
     }
 
     /**
@@ -146,8 +149,13 @@ public class NavModifierComponent extends ESComponent {
             return own;
         }
         Vec3 middle = hasBox ? own.getCenter() : host.position();
-        return new AABB(middle.x - extent.x, middle.y - extent.y, middle.z - extent.z,
-                middle.x + extent.x, middle.y + extent.y, middle.z + extent.z);
+        return new AABB(
+                middle.x - extent.x,
+                middle.y - extent.y,
+                middle.z - extent.z,
+                middle.x + extent.x,
+                middle.y + extent.y,
+                middle.z + extent.z);
     }
 
     private void start() {

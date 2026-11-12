@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The process-wide {@link AnimBindingCache} — one binding per (blueprint, skeleton) pair, shared by
@@ -20,12 +19,11 @@ public final class SharedBindings {
     /** The IR each cached pair was built from, so a re-save is noticed once rather than N times. */
     private static final java.util.Map<String, Object> BUILT_FROM = new java.util.HashMap<>();
 
-    private SharedBindings() {
-    }
+    private SharedBindings() {}
 
     @Nullable
-    public static AnimGraphBinding get(String blueprintRef, String skeletonRef,
-                                       Supplier<@Nullable AnimGraphBinding> builder) {
+    public static AnimGraphBinding get(
+            String blueprintRef, String skeletonRef, Supplier<@Nullable AnimGraphBinding> builder) {
         return CACHE.get(blueprintRef, skeletonRef, builder);
     }
 

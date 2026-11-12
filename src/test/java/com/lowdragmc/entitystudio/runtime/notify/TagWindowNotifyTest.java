@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.notify;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyEnvironment;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
@@ -17,12 +23,6 @@ import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link TagWindowNotify}: registered as a window, its tag and count round-trip through the
@@ -46,8 +46,8 @@ class TagWindowNotifyTest {
     private static NotifyContext deliveryOn(Object host, NotifyEvent event, NotifyPhase phase) {
         NotifyEnvironment env = new NotifyEnvironment();
         NotifyRef ref = new NotifyRef(event, "montage", "Heavy", 1f, event.time(), false, 3);
-        return new NotifyContext(new NotifyFire(ref, phase, event.duration(), 0f, phase == NotifyPhase.END, 7),
-                host, null, null, env);
+        return new NotifyContext(
+                new NotifyFire(ref, phase, event.duration(), 0f, phase == NotifyPhase.END, 7), host, null, null, env);
     }
 
     @Test
@@ -56,15 +56,16 @@ class TagWindowNotifyTest {
         assertTrue(TagWindowNotify.TYPE.create() instanceof TagWindowNotify);
         assertTrue(TagWindowNotify.TYPE.canBePlaced(NotifySource.CLIP));
         assertTrue(TagWindowNotify.TYPE.canBePlaced(NotifySource.MONTAGE));
-        assertTrue(NotifyEvent.state(1, 0f, 0.3f, 0, new TagWindowNotify(UNCANCELABLE)).isState());
+        assertTrue(NotifyEvent.state(1, 0f, 0.3f, 0, new TagWindowNotify(UNCANCELABLE))
+                .isState());
     }
 
     @Test
     void theTagAndCountRoundTripThroughTheCodec() {
         TagWindowNotify notify = new TagWindowNotify(UNCANCELABLE);
         notify.setCount(3);
-        NotifyEvent back = NotifyCodec.read(NotifyCodec.write(NotifyEvent.state(2, 0.1f, 0.4f, 1, notify)),
-                NotifySource.MONTAGE);
+        NotifyEvent back =
+                NotifyCodec.read(NotifyCodec.write(NotifyEvent.state(2, 0.1f, 0.4f, 1, notify)), NotifySource.MONTAGE);
         assertEquals(TagWindowNotify.TYPE, back.type());
         TagWindowNotify read = (TagWindowNotify) back.instance();
         assertSame(UNCANCELABLE, read.tag());

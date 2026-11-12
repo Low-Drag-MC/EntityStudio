@@ -5,6 +5,10 @@ import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.rpc.NetObjects;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -17,11 +21,6 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * How target data crosses the wire — Unreal's table of every {@code FGameplayAbilityTargetData}
@@ -53,14 +52,13 @@ public final class TargetDataTypes {
     }
 
     /** One registered kind. */
-    public record Type<T extends TargetData>(String id, Class<T> dataClass, Codec<T> codec) {
-    }
+    public record Type<T extends TargetData>(String id, Class<T> dataClass, Codec<T> codec) {}
 
     private static final Map<String, Type<?>> BY_ID = new ConcurrentHashMap<>();
     private static final Map<Class<?>, Type<?>> BY_CLASS = new ConcurrentHashMap<>();
 
-    public static final Type<TargetData.SingleTargetHit> SINGLE_TARGET_HIT = register("es:single_target_hit",
-            TargetData.SingleTargetHit.class, new Codec<>() {
+    public static final Type<TargetData.SingleTargetHit> SINGLE_TARGET_HIT =
+            register("es:single_target_hit", TargetData.SingleTargetHit.class, new Codec<>() {
                 @Override
                 public void write(TargetData.SingleTargetHit data, CompoundTag out) {
                     writeHit(data.result(), out);
@@ -72,8 +70,8 @@ public final class TargetDataTypes {
                 }
             });
 
-    public static final Type<TargetData.ActorArray> ACTOR_ARRAY = register("es:actor_array",
-            TargetData.ActorArray.class, new Codec<>() {
+    public static final Type<TargetData.ActorArray> ACTOR_ARRAY =
+            register("es:actor_array", TargetData.ActorArray.class, new Codec<>() {
                 @Override
                 public void write(TargetData.ActorArray data, CompoundTag out) {
                     if (data.source() != null) {
@@ -91,7 +89,8 @@ public final class TargetDataTypes {
                 @Override
                 public TargetData.ActorArray read(CompoundTag in, Level level) {
                     TargetingLocation source = in.contains("source", Tag.TAG_COMPOUND)
-                            ? readLocation(in.getCompound("source"), level) : null;
+                            ? readLocation(in.getCompound("source"), level)
+                            : null;
                     List<Entity> bodies = new ArrayList<>();
                     for (int id : in.getIntArray("bodies")) {
                         Entity body = level.getEntity(id);
@@ -103,8 +102,8 @@ public final class TargetDataTypes {
                 }
             });
 
-    public static final Type<TargetData.LocationInfo> LOCATION_INFO = register("es:location_info",
-            TargetData.LocationInfo.class, new Codec<>() {
+    public static final Type<TargetData.LocationInfo> LOCATION_INFO =
+            register("es:location_info", TargetData.LocationInfo.class, new Codec<>() {
                 @Override
                 public void write(TargetData.LocationInfo data, CompoundTag out) {
                     CompoundTag source = new CompoundTag();
@@ -117,13 +116,13 @@ public final class TargetDataTypes {
 
                 @Override
                 public TargetData.LocationInfo read(CompoundTag in, Level level) {
-                    return new TargetData.LocationInfo(readLocation(in.getCompound("source"), level),
+                    return new TargetData.LocationInfo(
+                            readLocation(in.getCompound("source"), level),
                             readLocation(in.getCompound("target"), level));
                 }
             });
 
-    private TargetDataTypes() {
-    }
+    private TargetDataTypes() {}
 
     /**
      * Adds a kind of target datum that can travel. Both sides must register it, and before the first
@@ -146,9 +145,11 @@ public final class TargetDataTypes {
         for (TargetData data : handle.entries()) {
             Type<?> type = BY_CLASS.get(data.getClass());
             if (type == null) {
-                WarnOnce.warn("target-data-type-" + data.getClass().getName(),
+                WarnOnce.warn(
+                        "target-data-type-" + data.getClass().getName(),
                         "target data of kind {} has no registered wire form, so it cannot travel — "
-                                + "register it with TargetDataTypes.register", data.getClass().getName());
+                                + "register it with TargetDataTypes.register",
+                        data.getClass().getName());
                 continue;
             }
             CompoundTag entry = new CompoundTag();
@@ -168,8 +169,10 @@ public final class TargetDataTypes {
             CompoundTag entry = entries.getCompound(i);
             Type<?> type = BY_ID.get(entry.getString("type"));
             if (type == null) {
-                WarnOnce.warn("target-data-id-" + entry.getString("type"),
-                        "target data of kind '{}' arrived, and this side has not registered it", entry.getString("type"));
+                WarnOnce.warn(
+                        "target-data-id-" + entry.getString("type"),
+                        "target data of kind '{}' arrived, and this side has not registered it",
+                        entry.getString("type"));
                 continue;
             }
             TargetData data = type.codec().read(entry, level);
@@ -225,17 +228,31 @@ public final class TargetDataTypes {
 
     public static HitResult readHit(CompoundTag in, Level level) {
         Entity entity = in.contains("entity", Tag.TAG_INT) ? level.getEntity(in.getInt("entity")) : null;
-        ColliderComponent volume = entity != null && in.contains("volume", Tag.TAG_COMPOUND)
-                && NetObjects.read(in.getCompound("volume"), level) instanceof ColliderComponent found ? found : null;
-        return new HitResult(entity, volume,
+        ColliderComponent volume = entity != null
+                        && in.contains("volume", Tag.TAG_COMPOUND)
+                        && NetObjects.read(in.getCompound("volume"), level) instanceof ColliderComponent found
+                ? found
+                : null;
+        return new HitResult(
+                entity,
+                volume,
                 in.contains("block", Tag.TAG_LONG) ? BlockPos.of(in.getLong("block")) : null,
                 in.contains("face", Tag.TAG_BYTE) ? Direction.from3DDataValue(in.getByte("face")) : null,
-                in.getString("objectType"), readVec(in, "location"), readVec(in, "impactPoint"),
-                readVecf(in, "normal"), readVecf(in, "impactNormal"), in.getFloat("time"),
-                in.getDouble("distance"), readVec(in, "traceStart"), readVec(in, "traceEnd"),
-                in.getBoolean("blocking"), in.getBoolean("startPenetrating"), null,
+                in.getString("objectType"),
+                readVec(in, "location"),
+                readVec(in, "impactPoint"),
+                readVecf(in, "normal"),
+                readVecf(in, "impactNormal"),
+                in.getFloat("time"),
+                in.getDouble("distance"),
+                readVec(in, "traceStart"),
+                readVec(in, "traceEnd"),
+                in.getBoolean("blocking"),
+                in.getBoolean("startPenetrating"),
+                null,
                 in.contains("physicsBody", Tag.TAG_INT)
-                        ? com.lowdragmc.entitystudio.runtime.physics.PhysicsBody.byNetworkId(level, in.getInt("physicsBody"))
+                        ? com.lowdragmc.entitystudio.runtime.physics.PhysicsBody.byNetworkId(
+                                level, in.getInt("physicsBody"))
                         : null);
     }
 
@@ -244,8 +261,10 @@ public final class TargetDataTypes {
      * only what its kind reads, and so evaluated again on the receiver against its own copy of the body.
      */
     public static void writeLocation(TargetingLocation location, CompoundTag out) {
-        if (location.kind() == TargetingLocation.Kind.OBJECT && location.object() != null
-                && location.object().tree() != null && location.object().tree().host() == null) {
+        if (location.kind() == TargetingLocation.Kind.OBJECT
+                && location.object() != null
+                && location.object().tree() != null
+                && location.object().tree().host() == null) {
             // an object of a tree with no entity under it has nothing the receiver could find it by: the place it
             // is now, as a literal one
             location = TargetingLocation.literal(location.location(), location.rotation());
@@ -255,11 +274,17 @@ public final class TargetDataTypes {
             case LITERAL -> {
                 writeVec(out, "position", location.literalPosition());
                 Quaternionf rotation = location.literalRotation();
-                out.put("rotation", new IntArrayTag(new int[]{Float.floatToIntBits(rotation.x),
-                        Float.floatToIntBits(rotation.y), Float.floatToIntBits(rotation.z),
-                        Float.floatToIntBits(rotation.w)}));
+                out.put("rotation", new IntArrayTag(new int[] {
+                    Float.floatToIntBits(rotation.x),
+                    Float.floatToIntBits(rotation.y),
+                    Float.floatToIntBits(rotation.z),
+                    Float.floatToIntBits(rotation.w)
+                }));
             }
-            case ACTOR -> out.putInt("entity", location.actor() == null ? 0 : location.actor().getId());
+            case ACTOR ->
+                out.putInt(
+                        "entity",
+                        location.actor() == null ? 0 : location.actor().getId());
             case OBJECT -> {
                 // the mount as well as the id: one prefab mounted twice has the same ids in both
                 CompoundTag object = NetObjects.write(location.object());
@@ -273,13 +298,17 @@ public final class TargetDataTypes {
     public static TargetingLocation readLocation(CompoundTag in, Level level) {
         TargetingLocation.Kind[] kinds = TargetingLocation.Kind.values();
         int ordinal = in.getByte("kind");
-        TargetingLocation.Kind kind = ordinal >= 0 && ordinal < kinds.length ? kinds[ordinal] : TargetingLocation.Kind.LITERAL;
+        TargetingLocation.Kind kind =
+                ordinal >= 0 && ordinal < kinds.length ? kinds[ordinal] : TargetingLocation.Kind.LITERAL;
         return switch (kind) {
             case LITERAL -> {
                 int[] bits = in.getIntArray("rotation");
                 Quaternionf rotation = bits.length == 4
-                        ? new Quaternionf(Float.intBitsToFloat(bits[0]), Float.intBitsToFloat(bits[1]),
-                        Float.intBitsToFloat(bits[2]), Float.intBitsToFloat(bits[3]))
+                        ? new Quaternionf(
+                                Float.intBitsToFloat(bits[0]),
+                                Float.intBitsToFloat(bits[1]),
+                                Float.intBitsToFloat(bits[2]),
+                                Float.intBitsToFloat(bits[3]))
                         : new Quaternionf();
                 yield TargetingLocation.literal(readVec(in, "position"), rotation);
             }
@@ -289,7 +318,9 @@ public final class TargetDataTypes {
             }
             case OBJECT -> {
                 ESObject object = in.contains("object", Tag.TAG_COMPOUND)
-                        && NetObjects.read(in.getCompound("object"), level) instanceof ESObject found ? found : null;
+                                && NetObjects.read(in.getCompound("object"), level) instanceof ESObject found
+                        ? found
+                        : null;
                 yield object == null ? TargetingLocation.literal(Vec3.ZERO) : TargetingLocation.of(object);
             }
         };

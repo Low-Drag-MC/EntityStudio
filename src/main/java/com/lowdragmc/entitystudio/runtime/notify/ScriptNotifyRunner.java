@@ -10,16 +10,14 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.Level;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.WeakHashMap;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The part of a script notify that runs the script — shared by {@link ScriptNotify} and
@@ -66,8 +64,10 @@ public final class ScriptNotifyRunner {
     private static final class Side {
         @Nullable
         CompoundTag tag;
+
         @Nullable
         EsScriptRunner runner;
+
         List<NodeModel> point = List.of();
         List<NodeModel> begin = List.of();
         List<NodeModel> tick = List.of();

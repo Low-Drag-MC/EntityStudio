@@ -11,7 +11,8 @@ package com.lowdragmc.entitystudio.core.statetree;
  */
 public record StateTreeDataHandle(Source source, int index, int stateHandle) {
 
-    public static final StateTreeDataHandle NONE = new StateTreeDataHandle(Source.NONE, -1, StateTreeStateHandle.INVALID);
+    public static final StateTreeDataHandle NONE =
+            new StateTreeDataHandle(Source.NONE, -1, StateTreeStateHandle.INVALID);
 
     public enum Source {
         NONE,

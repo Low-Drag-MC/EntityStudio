@@ -69,8 +69,7 @@ public final class CameraView {
      * vanilla method itself.
      */
     public static Quaternionf lensRotation(float yaw, float pitch, float roll, Quaternionf dest) {
-        return dest.rotationYXZ((float) Math.PI - yaw * DEG_TO_RAD, -pitch * DEG_TO_RAD,
-                -roll * DEG_TO_RAD);
+        return dest.rotationYXZ((float) Math.PI - yaw * DEG_TO_RAD, -pitch * DEG_TO_RAD, -roll * DEG_TO_RAD);
     }
 
     /**
@@ -92,6 +91,7 @@ public final class CameraView {
      * frame itself.
      */
     public static Vector3f lensAngles(Quaternionfc lens, @Nullable Quaternionfc frame, Vector3f dest) {
-        return lensAngles(frame == null ? lens : new Quaternionf(frame).conjugate().mul(lens), dest);
+        return lensAngles(
+                frame == null ? lens : new Quaternionf(frame).conjugate().mul(lens), dest);
     }
 }

@@ -8,10 +8,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -20,6 +16,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Keeps an LDLib2 scene graph mirroring a prefab tree (design doc 17 §3'.4).
@@ -47,6 +46,7 @@ public class PrefabSceneAdapter {
      */
     @Nullable
     private PrefabInstance tree;
+
     @Nullable
     private ESObjectProxy rootProxy;
     /**
@@ -216,7 +216,7 @@ public class PrefabSceneAdapter {
             for (ESObject object : gone) {
                 ESObjectProxy proxy = proxies.remove(object);
                 if (proxy != null) {
-                    proxy.destroy();   // unregisters this proxy and everything under it
+                    proxy.destroy(); // unregisters this proxy and everything under it
                 }
             }
         }
@@ -286,6 +286,7 @@ public class PrefabSceneAdapter {
 
     @Nullable
     private Runnable afterFrame;
+
     @Nullable
     private BiConsumer<PoseStack, MultiBufferSource> overlay;
 
@@ -320,8 +321,10 @@ public class PrefabSceneAdapter {
     public void drawContent(PoseStack poseStack, MultiBufferSource buffers) {
         ESObject root = root();
         if (root != null) {
-            PrefabRenderWalk.render(root, new PrefabRenderContext(poseStack, buffers,
-                    LightTexture.FULL_BRIGHT, false, EditorVisibility::isHidden));
+            PrefabRenderWalk.render(
+                    root,
+                    new PrefabRenderContext(
+                            poseStack, buffers, LightTexture.FULL_BRIGHT, false, EditorVisibility::isHidden));
         }
     }
 
@@ -345,7 +348,7 @@ public class PrefabSceneAdapter {
             overlay.accept(poseStack, buffers);
             return;
         }
-        source.endBatch();   // the meshes go out first, under the pass's own state
+        source.endBatch(); // the meshes go out first, under the pass's own state
         // ⚠️ The test goes off AROUND the overlay, not only around the flush at the end. A buffer
         // source has one builder: the moment an overlay asks for a second render type — which the
         // skeleton lines now do, one width for the rig and a heavier one for the selected bone — the
@@ -395,16 +398,20 @@ public class PrefabSceneAdapter {
     }
 
     /** ⚠️ Prunes on the eye, subtree and all — the same point {@code PrefabRenderWalk} prunes at. */
-    private void gizmos(ESObject object, PoseStack poseStack, MultiBufferSource buffers,
-                        float partialTicks) {
+    private void gizmos(ESObject object, PoseStack poseStack, MultiBufferSource buffers, float partialTicks) {
         if (EditorVisibility.isHidden(object)) {
             return;
         }
         // the object's transform is pushed inside ComponentGizmos, around each gizmo
-        ComponentGizmos.draw(object,
-                new GizmoContext(poseStack, buffers, partialTicks,
+        ComponentGizmos.draw(
+                object,
+                new GizmoContext(
+                        poseStack,
+                        buffers,
+                        partialTicks,
                         !selectionDriven || isSelected(object),
-                        chainFocus == null ? null : chainFocus.get(), inspectorFocus));
+                        chainFocus == null ? null : chainFocus.get(),
+                        inspectorFocus));
         List<ESObject> children = object.childObjects();
         for (int i = 0; i < children.size(); i++) {
             gizmos(children.get(i), poseStack, buffers, partialTicks);

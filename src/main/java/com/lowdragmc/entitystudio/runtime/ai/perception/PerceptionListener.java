@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.ai.perception;
 
+import java.util.HashSet;
+import java.util.Set;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * <b>A listener as the perception system keeps it</b> — Unreal's {@code FPerceptionListener}

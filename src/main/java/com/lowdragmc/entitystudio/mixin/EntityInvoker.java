@@ -41,8 +41,8 @@ public interface EntityInvoker {
     boolean entitystudio$isStateClimbable(BlockState state);
 
     @Invoker("vibrationAndSoundEffectsFromBlock")
-    boolean entitystudio$vibrationAndSoundEffectsFromBlock(BlockPos pos, BlockState state, boolean playStepSound,
-                                                          boolean broadcastGameEvent, Vec3 entityPos);
+    boolean entitystudio$vibrationAndSoundEffectsFromBlock(
+            BlockPos pos, BlockState state, boolean playStepSound, boolean broadcastGameEvent, Vec3 entityPos);
 
     /** Where the next step falls, as walked distance — the method, which works it out from here. */
     @Invoker("nextStep")

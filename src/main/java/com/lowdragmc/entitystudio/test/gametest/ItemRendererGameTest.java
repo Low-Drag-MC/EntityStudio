@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot;
 import com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent;
@@ -11,9 +14,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>Where an inventory renderer's stack comes from</b> — the half of the feature that is not a
@@ -29,8 +29,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class ItemRendererGameTest {
 
-    private ItemRendererGameTest() {
-    }
+    private ItemRendererGameTest() {}
 
     private static InventoryRendererComponent reading(EntityItemSlot slot, int containerSlot) {
         InventoryRendererComponent renderer = new InventoryRendererComponent();
@@ -56,18 +55,30 @@ public final class ItemRendererGameTest {
         zombie.setItemSlot(EquipmentSlot.MAINHAND, sword);
         zombie.setItemSlot(EquipmentSlot.HEAD, helmet);
 
-        assertTrue(helper, "the main hand is the sword",
+        assertTrue(
+                helper,
+                "the main hand is the sword",
                 ItemStack.matches(sword, reading(EntityItemSlot.MAIN_HAND, 0).stackFor(zombie)));
-        assertTrue(helper, "the head is the helmet",
+        assertTrue(
+                helper,
+                "the head is the helmet",
                 ItemStack.matches(helmet, reading(EntityItemSlot.HEAD, 0).stackFor(zombie)));
-        assertTrue(helper, "and an empty slot is empty",
+        assertTrue(
+                helper,
+                "and an empty slot is empty",
                 reading(EntityItemSlot.OFF_HAND, 0).stackFor(zombie).isEmpty());
 
-        assertTrue(helper, "a mob's container slot 0 is its main hand",
+        assertTrue(
+                helper,
+                "a mob's container slot 0 is its main hand",
                 ItemStack.matches(sword, reading(EntityItemSlot.CONTAINER, 0).stackFor(zombie)));
-        assertTrue(helper, "and slot 5 its head — six slots, not forty-one",
+        assertTrue(
+                helper,
+                "and slot 5 its head — six slots, not forty-one",
                 ItemStack.matches(helmet, reading(EntityItemSlot.CONTAINER, 5).stackFor(zombie)));
-        assertTrue(helper, "past which there is nothing",
+        assertTrue(
+                helper,
+                "past which there is nothing",
                 reading(EntityItemSlot.CONTAINER, 6).stackFor(zombie).isEmpty());
         helper.succeed();
     }
@@ -89,22 +100,34 @@ public final class ItemRendererGameTest {
         player.getInventory().setItem(5, backpack);
         player.getInventory().offhand.set(0, offhand);
 
-        assertTrue(helper, "slot 5 is the backpack stack",
+        assertTrue(
+                helper,
+                "slot 5 is the backpack stack",
                 ItemStack.matches(backpack, reading(EntityItemSlot.CONTAINER, 5).stackFor(player)));
-        assertTrue(helper, "slot 40 is the off hand",
+        assertTrue(
+                helper,
+                "slot 40 is the off hand",
                 ItemStack.matches(offhand, reading(EntityItemSlot.CONTAINER, 40).stackFor(player)));
-        assertTrue(helper, "and the off-hand equipment slot agrees with it",
+        assertTrue(
+                helper,
+                "and the off-hand equipment slot agrees with it",
                 ItemStack.matches(offhand, reading(EntityItemSlot.OFF_HAND, 0).stackFor(player)));
-        assertTrue(helper, "an empty slot is empty",
+        assertTrue(
+                helper,
+                "an empty slot is empty",
                 reading(EntityItemSlot.CONTAINER, 6).stackFor(player).isEmpty());
-        assertTrue(helper, "and an index nothing has is empty too",
+        assertTrue(
+                helper,
+                "and an index nothing has is empty too",
                 reading(EntityItemSlot.CONTAINER, 999).stackFor(player).isEmpty());
         // ⚠️ Clamped on the way IN, not merely tolerated on the way out: both draw nothing, so the
         // clamp is invisible from the picture, but it is what keeps a typo out of the saved prefab.
         InventoryRendererComponent clamped = reading(EntityItemSlot.CONTAINER, -3);
         assertEq(helper, "a negative index is clamped when it is set", 0, clamped.containerSlot());
         assertTrue(helper, "and reads empty", clamped.stackFor(player).isEmpty());
-        assertTrue(helper, "the slot itself refuses a negative index",
+        assertTrue(
+                helper,
+                "the slot itself refuses a negative index",
                 EntityItemSlot.CONTAINER.from(player, -1).isEmpty());
         helper.succeed();
     }
@@ -124,11 +147,17 @@ public final class ItemRendererGameTest {
         ItemStack stored = new ItemStack(Items.GOLDEN_APPLE, 7);
         minecart.setItem(3, stored);
 
-        assertTrue(helper, "slot 3 is what was put there",
+        assertTrue(
+                helper,
+                "slot 3 is what was put there",
                 ItemStack.matches(stored, reading(EntityItemSlot.CONTAINER, 3).stackFor(minecart)));
-        assertTrue(helper, "and an index past its twenty-seven is empty, not a crash",
+        assertTrue(
+                helper,
+                "and an index past its twenty-seven is empty, not a crash",
                 reading(EntityItemSlot.CONTAINER, 999).stackFor(minecart).isEmpty());
-        assertTrue(helper, "a minecart wears nothing either",
+        assertTrue(
+                helper,
+                "a minecart wears nothing either",
                 reading(EntityItemSlot.HEAD, 0).stackFor(minecart).isEmpty());
         helper.succeed();
     }
@@ -138,14 +167,20 @@ public final class ItemRendererGameTest {
     @PrefixGameTestTemplate(false)
     public static void withoutAHostEverySlotIsEmpty(GameTestHelper helper) {
         for (EntityItemSlot slot : EntityItemSlot.values()) {
-            assertTrue(helper, slot.getSerializedName() + " is empty with no host",
+            assertTrue(
+                    helper,
+                    slot.getSerializedName() + " is empty with no host",
                     reading(slot, 0).stackFor(null).isEmpty());
         }
         // an entity that is not a living one cannot wear anything, and has no inventory either
         var arrow = helper.spawn(EntityType.ARROW, 1, 2, 1);
-        assertTrue(helper, "an arrow wears nothing",
+        assertTrue(
+                helper,
+                "an arrow wears nothing",
                 reading(EntityItemSlot.MAIN_HAND, 0).stackFor(arrow).isEmpty());
-        assertTrue(helper, "and holds nothing",
+        assertTrue(
+                helper,
+                "and holds nothing",
                 reading(EntityItemSlot.CONTAINER, 0).stackFor(arrow).isEmpty());
         helper.succeed();
     }
@@ -166,8 +201,7 @@ public final class ItemRendererGameTest {
         assertEq(helper, "legs", EquipmentSlot.LEGS, EntityItemSlot.LEGS.equipment());
         assertEq(helper, "feet", EquipmentSlot.FEET, EntityItemSlot.FEET.equipment());
         assertEq(helper, "body", EquipmentSlot.BODY, EntityItemSlot.BODY.equipment());
-        assertTrue(helper, "container maps to no vanilla slot",
-                EntityItemSlot.CONTAINER.equipment() == null);
+        assertTrue(helper, "container maps to no vanilla slot", EntityItemSlot.CONTAINER.equipment() == null);
         helper.succeed();
     }
 }

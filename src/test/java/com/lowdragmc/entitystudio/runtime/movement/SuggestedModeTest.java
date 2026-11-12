@@ -1,19 +1,18 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>A request's suggested mode is taken only where the mode's own rules would let the body be.</b>
@@ -85,7 +84,10 @@ class SuggestedModeTest {
         suggesting.solve(tick(MovementModes.FLYING, true), FLOOR);
 
         assertTrue(plain.state().velocity.y > 0f, "the jump happened at all");
-        assertEquals(plain.state().velocity.y, suggesting.state().velocity.y, 1e-6f,
+        assertEquals(
+                plain.state().velocity.y,
+                suggesting.state().velocity.y,
+                1e-6f,
                 "the same take-off, suggestion or none");
         assertEquals(plain.state().locationY(), suggesting.state().locationY(), 1e-9);
     }

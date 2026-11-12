@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
@@ -11,16 +16,10 @@ import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.jetbrains.annotations.Nullable;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.Test;
 
 /**
  * Notifies delivered by the single-clip player — what lights the marker in the clip editor's
@@ -33,14 +32,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AnimationComponentEventTest {
 
     private static Skeleton oneJoint() {
-        return new Skeleton(new Joint[]{new Joint("Root", -1)}, new LocalPose(1));
+        return new Skeleton(new Joint[] {new Joint("Root", -1)}, new LocalPose(1));
     }
 
     private static Clip clipWith(boolean loop, NotifyEvent... notifies) {
-        return new Clip("c", 1f, loop,
-                new Track[]{new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                        new float[]{0f, 1f}, new float[]{0, 0, 0, 0, 0, 0})},
-                notifies, null);
+        return new Clip(
+                "c",
+                1f,
+                loop,
+                new Track[] {
+                    new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                        0, 0, 0, 0, 0, 0
+                    })
+                },
+                notifies,
+                null);
     }
 
     /**
@@ -93,8 +99,8 @@ class AnimationComponentEventTest {
 
     private static List<String> listen(AnimationComponent component) {
         List<String> fired = new ArrayList<>();
-        component.setNotifyListener(fire -> fired.add(fire.phase() == NotifyPhase.POINT ? fire.name()
-                : fire.name() + ":" + fire.phase()));
+        component.setNotifyListener(
+                fire -> fired.add(fire.phase() == NotifyPhase.POINT ? fire.name() : fire.name() + ":" + fire.phase()));
         return fired;
     }
 
@@ -168,7 +174,7 @@ class AnimationComponentEventTest {
         component.play();
 
         for (int i = 0; i < 30; i++) {
-            component.advance(0.1f);   // 3 seconds of a 1s loop
+            component.advance(0.1f); // 3 seconds of a 1s loop
         }
 
         assertEquals(3, fired.size(), "three laps, three footsteps");
@@ -183,12 +189,12 @@ class AnimationComponentEventTest {
         component.setTime(0f);
         component.play();
 
-        component.advance(0.2f);   // 0.2
+        component.advance(0.2f); // 0.2
         assertTrue(fired.isEmpty());
-        component.advance(0.2f);   // 0.4
+        component.advance(0.2f); // 0.4
         assertEquals(List.of("window:BEGIN", "window:TICK"), fired);
-        component.advance(0.2f);   // 0.6
-        component.advance(0.2f);   // 0.8
+        component.advance(0.2f); // 0.6
+        component.advance(0.2f); // 0.8
         assertEquals(List.of("window:BEGIN", "window:TICK", "window:TICK", "window:END"), fired);
     }
 
@@ -258,8 +264,8 @@ class AnimationComponentEventTest {
     @Test
     void aPreviewSkipsAnEventThatSaysNotInTheEditorAndTheWorldRunsIt() {
         TestNotifies.Recording shy = new TestNotifies.Recording("hit");
-        AnimationComponent editorTree = playing(true,
-                clipWith(false, TestNotifies.point(0.5f, shy).withFireInEditor(false)));
+        AnimationComponent editorTree =
+                playing(true, clipWith(false, TestNotifies.point(0.5f, shy).withFireInEditor(false)));
         editorTree.advance(0.6f);
         assertEquals(0, shy.calls.size(), "an editor tree is a preview");
 
@@ -270,8 +276,8 @@ class AnimationComponentEventTest {
         document.advance(0.6f);
         assertEquals(0, shy.calls.size(), "and so is a live clip");
 
-        AnimationComponent world = playing(false,
-                clipWith(false, TestNotifies.point(0.5f, shy).withFireInEditor(false)));
+        AnimationComponent world =
+                playing(false, clipWith(false, TestNotifies.point(0.5f, shy).withFireInEditor(false)));
         world.advance(0.6f);
         assertEquals(1, shy.calls.size(), "in the world it runs");
     }
@@ -286,26 +292,32 @@ class AnimationComponentEventTest {
         TestNotifies.Bomb bomb = new TestNotifies.Bomb();
         TestNotifies.InstantBomb instant = new TestNotifies.InstantBomb();
         TestNotifies.Recording other = new TestNotifies.Recording("calm");
-        AnimationComponent world = playing(false, clipWith(false,
-                TestNotifies.state(0.1f, 0.3f, bomb),
-                TestNotifies.point(0.2f, instant),
-                TestNotifies.point(0.6f, instant),
-                TestNotifies.point(0.8f, other)));
+        AnimationComponent world = playing(
+                false,
+                clipWith(
+                        false,
+                        TestNotifies.state(0.1f, 0.3f, bomb),
+                        TestNotifies.point(0.2f, instant),
+                        TestNotifies.point(0.6f, instant),
+                        TestNotifies.point(0.8f, other)));
         List<String> fired = listen(world);
 
         assertDoesNotThrow(() -> {
-            world.advance(0.15f);   // w begins and ticks
-            world.advance(0.15f);   // the instant throws
+            world.advance(0.15f); // w begins and ticks
+            world.advance(0.15f); // the instant throws
             world.advance(0.2f);
-            world.advance(0.2f);    // w's window is behind the playhead, and the instant is crossed again
-            world.advance(0.2f);    // "calm" is crossed
+            world.advance(0.2f); // w's window is behind the playhead, and the instant is crossed again
+            world.advance(0.2f); // "calm" is crossed
         });
 
-        assertEquals("END:es_test:bomb:true", bomb.calls.get(bomb.calls.size() - 1),
+        assertEquals(
+                "END:es_test:bomb:true",
+                bomb.calls.get(bomb.calls.size() - 1),
                 "the window it had open was ended: " + bomb.calls);
         assertEquals(2, instant.calls, "a throwing instant is still called next time");
         assertEquals(List.of("POINT:calm"), other.calls, "and an unrelated type on the same component is untouched");
-        assertTrue(fired.contains("es_test:instant_bomb") && fired.contains("calm"),
+        assertTrue(
+                fired.contains("es_test:instant_bomb") && fired.contains("calm"),
                 "while every delivery still reached the listener: " + fired);
         assertTrue(fired.contains("es_test:bomb:END"));
     }

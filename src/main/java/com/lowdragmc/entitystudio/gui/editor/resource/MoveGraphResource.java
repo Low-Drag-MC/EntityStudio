@@ -13,20 +13,19 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.IVariable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphEditorView;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphResource;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.IGraphReferenceResolver;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.IVariable;
+import java.lang.reflect.Type;
+import java.util.HashSet;
+import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.ListTag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.lang.reflect.Type;
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * <b>An authored layered move</b> — the library's shelf for a movement graph.
@@ -64,8 +63,7 @@ public class MoveGraphResource extends GraphResource<MoveGraph> {
     public static final String IR_TAG = "ir";
     public static final String VARIABLES_TAG = "variables";
 
-    protected MoveGraphResource() {
-    }
+    protected MoveGraphResource() {}
 
     @Override
     public IGuiTexture getIcon() {
@@ -109,10 +107,12 @@ public class MoveGraphResource extends GraphResource<MoveGraph> {
                     }
                 };
             }
-        }.setUiSupplier(path -> new UIElement().layout(layout -> {
-            layout.widthPercent(100);
-            layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(ESIcons.MOVE_GRAPH_BG)));
+        }.setUiSupplier(path -> new UIElement()
+                .layout(layout -> {
+                    layout.widthPercent(100);
+                    layout.heightPercent(100);
+                })
+                .style(style -> style.backgroundTexture(ESIcons.MOVE_GRAPH_BG)));
     }
 
     @Override
@@ -205,8 +205,8 @@ public class MoveGraphResource extends GraphResource<MoveGraph> {
             defaults.add(FloatTag.valueOf(vector.z));
             return defaults;
         }
-        float scalar = value instanceof Number number ? number.floatValue()
-                : value instanceof Boolean flag && flag ? 1f : 0f;
+        float scalar =
+                value instanceof Number number ? number.floatValue() : value instanceof Boolean flag && flag ? 1f : 0f;
         defaults.add(FloatTag.valueOf(scalar));
         return defaults;
     }

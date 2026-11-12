@@ -14,12 +14,11 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 
 /**
  * <b>Tools</b> — UE's Tools tab: how bodies are generated from the preview model, and one button that does what the
@@ -33,9 +32,21 @@ public class PhysicsToolsPanel extends UIElement {
     static final GeneratorSettings SETTINGS = load();
 
     private static final String PREF = "physics.generator";
-    private static final String[] ROWS = {"shapeType", "minBoneSize", "vertexWeighting", "useTriangles", "orientToVertices",
-            "includeChildBones", "bodyForAll", "createConstraints", "angularLimits", "defaultLimit",
-            "disableCollisionsByDefault", "maxHullVertices", "hullCount"};
+    private static final String[] ROWS = {
+        "shapeType",
+        "minBoneSize",
+        "vertexWeighting",
+        "useTriangles",
+        "orientToVertices",
+        "includeChildBones",
+        "bodyForAll",
+        "createConstraints",
+        "angularLimits",
+        "defaultLimit",
+        "disableCollisionsByDefault",
+        "maxHullVertices",
+        "hullCount"
+    };
 
     /** What the button does for the selection as it is */
     public enum Mode {
@@ -72,13 +83,14 @@ public class PhysicsToolsPanel extends UIElement {
             // UE's simulation options (its viewport's Physics menu), kept for the next session as UE keeps them
             ConfiguratorGroup simulation = new ConfiguratorGroup("es.physics.tools.simulation", false);
             for (String row : SimulationOptions.ROWS) {
-                simulation.addConfigurator(FieldRows.row(SimulationOptions.class, row, () -> List.of(PhysicsSimulation.OPTIONS),
-                        simulating));
+                simulation.addConfigurator(FieldRows.row(
+                        SimulationOptions.class, row, () -> List.of(PhysicsSimulation.OPTIONS), simulating));
             }
             father.addConfigurator(simulation);
             ConfiguratorGroup generation = new ConfiguratorGroup("es.physics.tools.generation", false);
             for (String row : ROWS) {
-                generation.addConfigurator(FieldRows.row(GeneratorSettings.class, row, () -> List.of(SETTINGS), remembered));
+                generation.addConfigurator(
+                        FieldRows.row(GeneratorSettings.class, row, () -> List.of(SETTINGS), remembered));
             }
             father.addConfigurator(generation);
         }));
@@ -132,24 +144,29 @@ public class PhysicsToolsPanel extends UIElement {
     public void generate() {
         Skeleton skeleton = preview.previewedSkeleton();
         if (skeleton == null) {
-            Dialog.showNotification(label(Mode.GENERATE_ALL), "es.physics.asset.no_preview", null).show(this);
+            Dialog.showNotification(label(Mode.GENERATE_ALL), "es.physics.asset.no_preview", null)
+                    .show(this);
             return;
         }
         List<Mesh> meshes = preview.previewedMeshes();
         Mode mode = mode();
-        List<String> bones = switch (mode) {
-            case REGENERATE_BODIES -> new ArrayList<>(state.selectedBodies());
-            case ADD_BODIES -> selectedBones();
-            case GENERATE_ALL -> List.of();
-        };
+        List<String> bones =
+                switch (mode) {
+                    case REGENERATE_BODIES -> new ArrayList<>(state.selectedBodies());
+                    case ADD_BODIES -> selectedBones();
+                    case GENERATE_ALL -> List.of();
+                };
         edits.edit(Component.translatable("es.physics.edit.generate"), new Object(), () -> {
             PhysicsAsset asset = state.asset();
-            PhysicsAsset result = switch (mode) {
-                case GENERATE_ALL -> asset.bodies.isEmpty()
-                        ? PhysicsAssetGenerator.generate(skeleton, meshes, SETTINGS)
-                        : PhysicsAssetGenerator.regenerate(asset, skeleton, meshes, SETTINGS);
-                case ADD_BODIES, REGENERATE_BODIES -> PhysicsAssetGenerator.generateBones(asset, skeleton, meshes, SETTINGS, bones);
-            };
+            PhysicsAsset result =
+                    switch (mode) {
+                        case GENERATE_ALL ->
+                            asset.bodies.isEmpty()
+                                    ? PhysicsAssetGenerator.generate(skeleton, meshes, SETTINGS)
+                                    : PhysicsAssetGenerator.regenerate(asset, skeleton, meshes, SETTINGS);
+                        case ADD_BODIES, REGENERATE_BODIES ->
+                            PhysicsAssetGenerator.generateBones(asset, skeleton, meshes, SETTINGS, bones);
+                    };
             asset.set(result);
         });
         if (mode != Mode.GENERATE_ALL) {

@@ -18,8 +18,7 @@ import org.jetbrains.annotations.Nullable;
 @ScriptClass(category = "es_gameplay_cue")
 public final class GameplayCueLibrary {
 
-    private GameplayCueLibrary() {
-    }
+    private GameplayCueLibrary() {}
 
     /**
      * Plays a cue once on a body — Unreal's {@code Execute GameplayCue On Actor (Burst)}.
@@ -29,9 +28,10 @@ public final class GameplayCueLibrary {
      * @param parameters     what it is told
      */
     @ScriptCallable(displayName = "Execute GameplayCue On Actor (Burst)")
-    public static void executeGameplayCueOnActor(@ScriptPin(name = "Target", defaultToSelf = true) @Nullable ESObject actor,
-                                                 GameplayTag gameplayCueTag,
-                                                 @Nullable GameplayCueParameters parameters) {
+    public static void executeGameplayCueOnActor(
+            @ScriptPin(name = "Target", defaultToSelf = true) @Nullable ESObject actor,
+            GameplayTag gameplayCueTag,
+            @Nullable GameplayCueParameters parameters) {
         GameplayCueParameters told = parameters == null ? GameplayCueParameters.NONE : parameters;
         AbilitySystemComponent system = AbilitySystems.of(actor);
         if (system == null) {
@@ -49,8 +49,10 @@ public final class GameplayCueLibrary {
      * @param parameters     what it is told
      */
     @ScriptCallable(displayName = "Add GameplayCue On Actor (Looping)")
-    public static void addGameplayCueOnActor(@ScriptPin(name = "Target", defaultToSelf = true) @Nullable ESObject actor,
-                                             GameplayTag gameplayCueTag, @Nullable GameplayCueParameters parameters) {
+    public static void addGameplayCueOnActor(
+            @ScriptPin(name = "Target", defaultToSelf = true) @Nullable ESObject actor,
+            GameplayTag gameplayCueTag,
+            @Nullable GameplayCueParameters parameters) {
         GameplayCueParameters told = parameters == null ? GameplayCueParameters.NONE : parameters;
         AbilitySystemComponent system = AbilitySystems.of(actor);
         if (system == null) {
@@ -68,13 +70,14 @@ public final class GameplayCueLibrary {
      * @param parameters     what its removal is told, on a body without an ability system
      */
     @ScriptCallable(displayName = "Remove GameplayCue On Actor (Looping)")
-    public static void removeGameplayCueOnActor(@ScriptPin(name = "Target", defaultToSelf = true) @Nullable ESObject actor,
-                                                GameplayTag gameplayCueTag,
-                                                @Nullable GameplayCueParameters parameters) {
+    public static void removeGameplayCueOnActor(
+            @ScriptPin(name = "Target", defaultToSelf = true) @Nullable ESObject actor,
+            GameplayTag gameplayCueTag,
+            @Nullable GameplayCueParameters parameters) {
         AbilitySystemComponent system = AbilitySystems.of(actor);
         if (system == null) {
-            GameplayCueManager.removeNonReplicated(actor, gameplayCueTag,
-                    parameters == null ? GameplayCueParameters.NONE : parameters);
+            GameplayCueManager.removeNonReplicated(
+                    actor, gameplayCueTag, parameters == null ? GameplayCueParameters.NONE : parameters);
         } else if (system.isAuthority()) {
             system.removeGameplayCue(gameplayCueTag);
         }

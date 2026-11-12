@@ -6,13 +6,12 @@ import com.lowdragmc.lowdraglib2.configurator.accessors.TypesAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Makes a {@link ProfileName} field render as a dropdown of the <b>registered</b> collision profiles —
@@ -35,8 +34,13 @@ public class ProfileNameAccessor extends TypesAccessor<ProfileName> {
     }
 
     @Override
-    public Configurator create(String name, Supplier<ProfileName> supplier, Consumer<ProfileName> consumer,
-                               boolean forceUpdate, @Nullable Field field, @Nullable Object owner) {
+    public Configurator create(
+            String name,
+            Supplier<ProfileName> supplier,
+            Consumer<ProfileName> consumer,
+            boolean forceUpdate,
+            @Nullable Field field,
+            @Nullable Object owner) {
         ProfileName current = supplier.get();
         String id = current == null ? CollisionProfiles.BODY : current.id();
         List<String> candidates = new ArrayList<>(CollisionProfiles.ids());
@@ -44,12 +48,16 @@ public class ProfileNameAccessor extends TypesAccessor<ProfileName> {
         if (!candidates.contains(id)) {
             candidates.add(id);
         }
-        return new SelectorConfigurator<>(name,
+        return new SelectorConfigurator<>(
+                name,
                 () -> {
                     ProfileName value = supplier.get();
                     return value == null ? id : value.id();
                 },
                 chosen -> consumer.accept(ProfileName.of(chosen)),
-                id, forceUpdate, candidates, ProfileName::labelKey);
+                id,
+                forceUpdate,
+                candidates,
+                ProfileName::labelKey);
     }
 }

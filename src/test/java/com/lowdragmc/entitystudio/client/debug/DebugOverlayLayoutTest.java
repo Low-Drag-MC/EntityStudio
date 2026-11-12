@@ -1,15 +1,14 @@
 package com.lowdragmc.entitystudio.client.debug;
 
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.ToIntFunction;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.ToIntFunction;
+import org.junit.jupiter.api.Test;
 
 /**
  * {@link DebugOverlayLayout}: where the {@code F3 + E} cards go.
@@ -35,13 +34,15 @@ class DebugOverlayLayoutTest {
     private static void assertSane(List<DebugOverlayLayout.Placed> placed, int screenWidth, int screenHeight) {
         for (int i = 0; i < placed.size(); i++) {
             DebugOverlayLayout.Placed card = placed.get(i);
-            assertTrue(card.boxLeft() >= 0 && card.boxRight() <= screenWidth,
+            assertTrue(
+                    card.boxLeft() >= 0 && card.boxRight() <= screenWidth,
                     "card " + i + " runs off the side: " + card.boxLeft() + ".." + card.boxRight());
-            assertTrue(card.boxTop() >= 0 && card.boxBottom() <= screenHeight,
+            assertTrue(
+                    card.boxTop() >= 0 && card.boxBottom() <= screenHeight,
                     "card " + i + " runs off the top or bottom: " + card.boxTop() + ".." + card.boxBottom());
             for (DebugLine line : card.lines()) {
-                assertTrue(WIDTH.applyAsInt(line.text()) <= card.width(),
-                        "a line is wider than its card: " + line.text());
+                assertTrue(
+                        WIDTH.applyAsInt(line.text()) <= card.width(), "a line is wider than its card: " + line.text());
             }
             for (int j = i + 1; j < placed.size(); j++) {
                 assertFalse(card.overlaps(placed.get(j)), "cards " + i + " and " + j + " overlap");
@@ -54,7 +55,9 @@ class DebugOverlayLayoutTest {
         List<DebugOverlayLayout.Placed> placed = DebugOverlayLayout.layout(
                 List.of(card("You: Dev", 12, 30), card("Looking at: Pig", 6, 26)),
                 List.of(card("You: Dev", 30, 38), card("Looking at: Pig", 30, 38)),
-                960, 540, WIDTH);
+                960,
+                540,
+                WIDTH);
 
         assertEquals(4, placed.size());
         assertSane(placed, 960, 540);
@@ -62,7 +65,9 @@ class DebugOverlayLayoutTest {
         DebugOverlayLayout.Placed yourMover = placed.get(2);
         DebugOverlayLayout.Placed itsMover = placed.get(3);
         assertEquals(DebugOverlayLayout.MARGIN, you.x(), "yours starts where the overlay always has");
-        assertEquals(960 - DebugOverlayLayout.MARGIN, yourMover.x() + yourMover.width(),
+        assertEquals(
+                960 - DebugOverlayLayout.MARGIN,
+                yourMover.x() + yourMover.width(),
                 "your mover is against the right edge");
         assertEquals(ComponentDebugger.Side.RIGHT, yourMover.side());
         assertEquals(yourMover.y(), itsMover.y(), "the two movers side by side, not stacked");
@@ -74,7 +79,9 @@ class DebugOverlayLayoutTest {
         List<DebugOverlayLayout.Placed> placed = DebugOverlayLayout.layout(
                 List.of(card("You: Dev", 8, 30), card("Looking at: Pig", 4, 26)),
                 List.of(card("You: Dev", 12, 38), card("Looking at: Pig", 8, 38)),
-                480, 270, WIDTH);
+                480,
+                270,
+                WIDTH);
 
         assertEquals(4, placed.size());
         assertSane(placed, 480, 270);
@@ -86,23 +93,30 @@ class DebugOverlayLayoutTest {
         List<DebugOverlayLayout.Placed> placed = DebugOverlayLayout.layout(
                 List.of(card("You: Dev", 8, 30), card("Looking at: Pig", 4, 26)),
                 List.of(card("You: Dev", 60, 38), card("Looking at: Pig", 10, 38)),
-                480, 270, WIDTH);
+                480,
+                270,
+                WIDTH);
 
         assertSane(placed, 480, 270);
         List<DebugOverlayLayout.Placed> right = placed.stream()
-                .filter(card -> card.side() == ComponentDebugger.Side.RIGHT).toList();
+                .filter(card -> card.side() == ComponentDebugger.Side.RIGHT)
+                .toList();
         assertEquals(2, right.size(), "both movers are there");
-        assertEquals("Looking at: Pig", right.get(1).lines().getFirst().text(),
+        assertEquals(
+                "Looking at: Pig",
+                right.get(1).lines().getFirst().text(),
                 "and the second still starts with whose it is");
         assertEquals(10, right.get(1).lines().size(), "the short one got all it needed");
-        assertTrue(right.get(0).lines().getLast().text().startsWith("  … "),
-                "the long one says it was cut: " + right.get(0).lines().getLast().text());
+        assertTrue(
+                right.get(0).lines().getLast().text().startsWith("  … "),
+                "the long one says it was cut: "
+                        + right.get(0).lines().getLast().text());
     }
 
     @Test
     void aCardTallerThanTheScreenSaysHowMuchIsMissing() {
-        List<DebugOverlayLayout.Placed> placed = DebugOverlayLayout.layout(
-                List.of(), List.of(card("You: Dev", 50, 30)), 960, 208, WIDTH);
+        List<DebugOverlayLayout.Placed> placed =
+                DebugOverlayLayout.layout(List.of(), List.of(card("You: Dev", 50, 30)), 960, 208, WIDTH);
 
         assertSane(placed, 960, 208);
         List<DebugLine> lines = placed.getFirst().lines();
@@ -114,8 +128,7 @@ class DebugOverlayLayoutTest {
     @Test
     void withNoRoomForEitherSideTheLinesWrapToHalfTheScreenEach() {
         List<DebugOverlayLayout.Placed> placed = DebugOverlayLayout.layout(
-                List.of(card("You: Dev", 5, 60)), List.of(card("You: Dev", 5, 60)),
-                320, 240, WIDTH);
+                List.of(card("You: Dev", 5, 60)), List.of(card("You: Dev", 5, 60)), 320, 240, WIDTH);
 
         assertEquals(2, placed.size());
         assertSane(placed, 320, 240);
@@ -123,8 +136,8 @@ class DebugOverlayLayoutTest {
 
     @Test
     void aLongLineWrapsUnderItsOwnIndent() {
-        DebugLine line = new DebugLine("  modes: es:walking, es:falling, es:swimming, es:flying, es:gliding",
-                DebugLine.DIM);
+        DebugLine line =
+                new DebugLine("  modes: es:walking, es:falling, es:swimming, es:flying, es:gliding", DebugLine.DIM);
         List<DebugLine> wrapped = DebugOverlayLayout.wrap(line, 150, WIDTH);
 
         assertTrue(wrapped.size() > 1);

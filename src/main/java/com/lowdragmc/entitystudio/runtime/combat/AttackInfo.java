@@ -25,9 +25,17 @@ import org.jetbrains.annotations.Nullable;
  * @param hitsAllies        whether the attack was told to strike its attacker's teammates too — its Hit Allies: the
  *                          damage its hits deal gets through to a teammate ({@code TeamDamageGate}, doc 52 §4.19.20)
  */
-public record AttackInfo(@Nullable Entity attacker, @Nullable PrefabInstance attackerTree, String name,
-                         int windowId, int montageInstanceId, AttackActions actions, boolean authority,
-                         @Nullable Entity causer, boolean vanilla, boolean hitsAllies) {
+public record AttackInfo(
+        @Nullable Entity attacker,
+        @Nullable PrefabInstance attackerTree,
+        String name,
+        int windowId,
+        int montageInstanceId,
+        AttackActions actions,
+        boolean authority,
+        @Nullable Entity causer,
+        boolean vanilla,
+        boolean hitsAllies) {
 
     public AttackInfo {
         name = name == null ? "" : name;
@@ -35,15 +43,37 @@ public record AttackInfo(@Nullable Entity attacker, @Nullable PrefabInstance att
     }
 
     /** An attack of ours: struck by the attacker itself. */
-    public AttackInfo(@Nullable Entity attacker, @Nullable PrefabInstance attackerTree, String name, int windowId,
-                      int montageInstanceId, AttackActions actions, boolean authority) {
+    public AttackInfo(
+            @Nullable Entity attacker,
+            @Nullable PrefabInstance attackerTree,
+            String name,
+            int windowId,
+            int montageInstanceId,
+            AttackActions actions,
+            boolean authority) {
         this(attacker, attackerTree, name, windowId, montageInstanceId, actions, authority, false);
     }
 
     /** An attack of ours, saying whether it strikes allies too. */
-    public AttackInfo(@Nullable Entity attacker, @Nullable PrefabInstance attackerTree, String name, int windowId,
-                      int montageInstanceId, AttackActions actions, boolean authority, boolean hitsAllies) {
-        this(attacker, attackerTree, name, windowId, montageInstanceId, actions, authority, attacker, false,
+    public AttackInfo(
+            @Nullable Entity attacker,
+            @Nullable PrefabInstance attackerTree,
+            String name,
+            int windowId,
+            int montageInstanceId,
+            AttackActions actions,
+            boolean authority,
+            boolean hitsAllies) {
+        this(
+                attacker,
+                attackerTree,
+                name,
+                windowId,
+                montageInstanceId,
+                actions,
+                authority,
+                attacker,
+                false,
                 hitsAllies);
     }
 
@@ -52,7 +82,7 @@ public record AttackInfo(@Nullable Entity attacker, @Nullable PrefabInstance att
      * entity for a swing. No window, no actions; decided where {@code causer} is.
      */
     public static AttackInfo vanilla(@Nullable Entity attacker, Entity causer) {
-        return new AttackInfo(attacker, null, "", 0, 0, new AttackActions(), !causer.level().isClientSide(),
-                causer, true, false);
+        return new AttackInfo(
+                attacker, null, "", 0, 0, new AttackActions(), !causer.level().isClientSide(), causer, true, false);
     }
 }

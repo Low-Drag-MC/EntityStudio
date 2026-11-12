@@ -6,12 +6,12 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsType;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.example.PhysicsAssetExample;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsAssetContainer;
 import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsAssetEditorView;
 import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsSimulation;
 import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsViewOptions;
-import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
-import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource;
@@ -23,8 +23,8 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
-import org.jetbrains.annotations.Nullable;
 import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -34,7 +34,10 @@ import org.joml.Vector3f;
  * she stands, walking a circle, running and jumping — every body staying with her. The screenshots are what the parts
  * look like doing it.
  */
-@LDLRegisterClient(name = "es_physics_example", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_physics_example",
+        group = EsUiTest.EDITOR_GROUP,
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class PhysicsExampleScenario implements UIScenario {
 
@@ -64,7 +67,7 @@ public class PhysicsExampleScenario implements UIScenario {
                 SourceModel found = AssetLookup.findByRef(SourceModelResource.INSTANCE, entry.getKey());
                 if (found != null && found.fileName().equalsIgnoreCase("mc_man.glb")) {
                     IResourcePath path = IResourcePath.parse(entry.getKey());
-                    ctx.put(MC_MAN, new Object[]{path, found});
+                    ctx.put(MC_MAN, new Object[] {path, found});
                     EsUiTest.fileProvider(SourceModelResource.INSTANCE).removeResource(path);
                     AssetLookup.invalidate();
                     return;
@@ -72,20 +75,41 @@ public class PhysicsExampleScenario implements UIScenario {
             }
             ctx.require("the shard has mc_man to put aside", false);
         });
-        s.settleMs(600).timeoutMs(180_000).step("/entitystudio_example physics", ctx ->
-                        ctx.log("built " + ctx.put(BUILT, PhysicsAssetExample.install("Example"))))
-                .check("she has the snow sword's walk to play", ctx -> !built(ctx).walk().isEmpty())
-                .check("and the ragdoll was made beside her", ctx -> !built(ctx).ragdoll().isEmpty())
+        s.settleMs(600)
+                .timeoutMs(180_000)
+                .step(
+                        "/entitystudio_example physics",
+                        ctx -> ctx.log("built " + ctx.put(BUILT, PhysicsAssetExample.install("Example"))))
+                .check(
+                        "she has the snow sword's walk to play",
+                        ctx -> !built(ctx).walk().isEmpty())
+                .check(
+                        "and the ragdoll was made beside her",
+                        ctx -> !built(ctx).ragdoll().isEmpty())
                 .check("and her twin with the physics backend (doc 61)", ctx -> {
                     String twin = built(ctx).physicsCharacter();
-                    return !twin.isEmpty() && com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader.fileFor(
-                            net.minecraft.resources.ResourceLocation.parse(twin)).isFile();
+                    return !twin.isEmpty()
+                            && com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader.fileFor(
+                                            net.minecraft.resources.ResourceLocation.parse(twin))
+                                    .isFile();
                 })
-                .step("her asset, opened", ctx -> ctx.put(PATH, EsUiTest.openByRef(ctx, PhysicsAssetResource.INSTANCE,
-                        built(ctx).yunling())))
-                .waitUntil("her tab on her model, playing the walk", ctx -> view(ctx) != null
-                        && view(ctx).preview().previewedSkeleton() != null
-                        && !view(ctx).state().document.previewAnimation().isEmpty())
+                .step(
+                        "her asset, opened",
+                        ctx -> ctx.put(
+                                PATH,
+                                EsUiTest.openByRef(
+                                        ctx,
+                                        PhysicsAssetResource.INSTANCE,
+                                        built(ctx).yunling())))
+                .waitUntil(
+                        "her tab on her model, playing the walk",
+                        ctx -> view(ctx) != null
+                                && view(ctx).preview().previewedSkeleton() != null
+                                && !view(ctx)
+                                        .state()
+                                        .document
+                                        .previewAnimation()
+                                        .isEmpty())
                 // a PHY_ bone no vertex is mostly weighted to has nothing to fit a body to: UE makes none there either
                 .check("the PHY_ parts bodies that simulate, the rest following the animation", ctx -> {
                     PhysicsAsset asset = view(ctx).state().asset();
@@ -128,8 +152,10 @@ public class PhysicsExampleScenario implements UIScenario {
                         return false;
                     }
                     for (int i = 0; i < running.bodyCount(); i++) {
-                        if (running.isSimulating(i) != running.bodySource(i).bone.startsWith("PHY_")) {
-                            ctx.log(running.bodySource(i).bone + (running.isSimulating(i) ? " simulates" : " does not"));
+                        if (running.isSimulating(i)
+                                != running.bodySource(i).bone.startsWith("PHY_")) {
+                            ctx.log(running.bodySource(i).bone
+                                    + (running.isSimulating(i) ? " simulates" : " does not"));
                             return false;
                         }
                     }
@@ -138,7 +164,9 @@ public class PhysicsExampleScenario implements UIScenario {
                 .step("the lightest bodies and their joints", PhysicsExampleScenario::logBodies)
                 .waitUntil("two and a half seconds of it, nothing flung", ctx -> {
                     flung(ctx, "walk");
-                    long started = ctx.<Long>get(STARTED) == null ? ctx.put(STARTED, System.currentTimeMillis()) : ctx.get(STARTED);
+                    long started = ctx.<Long>get(STARTED) == null
+                            ? ctx.put(STARTED, System.currentTimeMillis())
+                            : ctx.get(STARTED);
                     return !view(ctx).preview().simulation().isRunning() || System.currentTimeMillis() - started > 2500;
                 })
                 .check("still simulating: nothing went unstable", PhysicsExampleScenario::stillRunning)
@@ -146,7 +174,7 @@ public class PhysicsExampleScenario implements UIScenario {
                 .check("walking where she stands, everything still on her", PhysicsExampleScenario::together)
                 .screenshot("example_02_walking")
                 .step("her model alone", ctx -> {
-                    ctx.put(SHOWN, new Object[]{PhysicsViewOptions.bodies(true), PhysicsViewOptions.meshShown(true)});
+                    ctx.put(SHOWN, new Object[] {PhysicsViewOptions.bodies(true), PhysicsViewOptions.meshShown(true)});
                     PhysicsViewOptions.setBodies(true, PhysicsViewOptions.Bodies.HIDDEN);
                     PhysicsViewOptions.setMeshShown(true, true);
                     // F with nothing selected: her whole model
@@ -156,13 +184,21 @@ public class PhysicsExampleScenario implements UIScenario {
                 .settleMs(800)
                 .screenshot("example_02_model")
                 .step("her bodies again", PhysicsExampleScenario::showAsBefore);
-        for (PhysicsSimulation.Motion motion : new PhysicsSimulation.Motion[]{PhysicsSimulation.Motion.CIRCLE,
-                PhysicsSimulation.Motion.RUN, PhysicsSimulation.Motion.JUMP, PhysicsSimulation.Motion.TURN}) {
+        for (PhysicsSimulation.Motion motion : new PhysicsSimulation.Motion[] {
+            PhysicsSimulation.Motion.CIRCLE,
+            PhysicsSimulation.Motion.RUN,
+            PhysicsSimulation.Motion.JUMP,
+            PhysicsSimulation.Motion.TURN
+        }) {
             String name = motion.name().toLowerCase(java.util.Locale.ROOT);
             s.step(name, ctx -> view(ctx).preview().simulation().setMotion(motion))
                     .waitUntil(name + " for a second and a half, nothing flung", ctx -> {
                         flung(ctx, name);
-                        ctx.put(STARTED + name, ctx.<Long>get(STARTED + name) == null ? System.currentTimeMillis() : ctx.get(STARTED + name));
+                        ctx.put(
+                                STARTED + name,
+                                ctx.<Long>get(STARTED + name) == null
+                                        ? System.currentTimeMillis()
+                                        : ctx.get(STARTED + name));
                         return !view(ctx).preview().simulation().isRunning()
                                 || System.currentTimeMillis() - ctx.<Long>get(STARTED + name) > 1500;
                     })
@@ -172,7 +208,7 @@ public class PhysicsExampleScenario implements UIScenario {
                     .screenshot("example_03_" + name);
         }
         s.step("her model alone, turning", ctx -> {
-                    ctx.put(SHOWN, new Object[]{PhysicsViewOptions.bodies(true), PhysicsViewOptions.meshShown(true)});
+                    ctx.put(SHOWN, new Object[] {PhysicsViewOptions.bodies(true), PhysicsViewOptions.meshShown(true)});
                     PhysicsViewOptions.setBodies(true, PhysicsViewOptions.Bodies.HIDDEN);
                     PhysicsViewOptions.setMeshShown(true, true);
                     view(ctx).preview().focusSelection();
@@ -180,14 +216,21 @@ public class PhysicsExampleScenario implements UIScenario {
                 .settleMs(300)
                 .screenshot("example_04_turning")
                 .step("her bodies again", PhysicsExampleScenario::showAsBefore)
-                .step("back where she stood", ctx -> view(ctx).preview().simulation().setMotion(PhysicsSimulation.Motion.NONE))
+                .step(
+                        "back where she stood",
+                        ctx -> view(ctx).preview().simulation().setMotion(PhysicsSimulation.Motion.NONE))
                 .click("#es_physics_simulate")
                 .waitUntil("stopped", ctx -> !view(ctx).preview().simulation().isRunning())
                 // the same asset as the game's death would have it: her Default body simulating too
-                .step("World: as a ragdoll", ctx -> view(ctx).edit(Component.literal("solver"), null,
-                        () -> view(ctx).state().asset().solverType = PhysicsAssetSolverType.WORLD))
+                .step("World: as a ragdoll", ctx -> view(ctx)
+                        .edit(
+                                Component.literal("solver"),
+                                null,
+                                () -> view(ctx).state().asset().solverType = PhysicsAssetSolverType.WORLD))
                 .click("#es_physics_simulate")
-                .waitUntil("simulating as a ragdoll", ctx -> view(ctx).preview().simulation().isRunning())
+                .waitUntil(
+                        "simulating as a ragdoll",
+                        ctx -> view(ctx).preview().simulation().isRunning())
                 .step("where her hips are", ctx -> ctx.put(HIPS, hipsY(ctx)))
                 .waitUntil("she falls: her hips a third of a block down", ctx -> {
                     flung(ctx, "ragdoll");
@@ -196,7 +239,8 @@ public class PhysicsExampleScenario implements UIScenario {
                 .waitUntil("two seconds more, down to the floor and lying there", ctx -> {
                     flung(ctx, "ragdoll");
                     long fell = ctx.<Long>get(STARTED + "ragdoll") == null
-                            ? ctx.put(STARTED + "ragdoll", System.currentTimeMillis()) : ctx.get(STARTED + "ragdoll");
+                            ? ctx.put(STARTED + "ragdoll", System.currentTimeMillis())
+                            : ctx.get(STARTED + "ragdoll");
                     return !view(ctx).preview().simulation().isRunning() || System.currentTimeMillis() - fell > 2000;
                 })
                 .check("still simulating: the fall went through", PhysicsExampleScenario::stillRunning)
@@ -207,7 +251,9 @@ public class PhysicsExampleScenario implements UIScenario {
                 })
                 .screenshot("example_05_ragdoll")
                 .click("#es_physics_simulate")
-                .waitUntil("stopped again", ctx -> !view(ctx).preview().simulation().isRunning());
+                .waitUntil(
+                        "stopped again",
+                        ctx -> !view(ctx).preview().simulation().isRunning());
 
         s.teardown("put the editor's settings back", ctx -> {
             net.minecraft.nbt.CompoundTag saved = ctx.get(PREFS);
@@ -227,7 +273,9 @@ public class PhysicsExampleScenario implements UIScenario {
             // what the example imported in its place: the entry and its cache
             for (var entry : AssetLookup.listRefs(SourceModelResource.INSTANCE)) {
                 SourceModel found = AssetLookup.findByRef(SourceModelResource.INSTANCE, entry.getKey());
-                if (found != null && found.fileName().equalsIgnoreCase("mc_man.glb") && !found.uuid().equals(original.uuid())) {
+                if (found != null
+                        && found.fileName().equalsIgnoreCase("mc_man.glb")
+                        && !found.uuid().equals(original.uuid())) {
                     IResourcePath at = IResourcePath.parse(entry.getKey());
                     if (provider.hasResource(at)) {
                         provider.removeResource(at);
@@ -282,17 +330,21 @@ public class PhysicsExampleScenario implements UIScenario {
             var source = running.bodySource(i);
             float smallest = Float.MAX_VALUE;
             for (var shape : source.shapes) {
-                smallest = Math.min(smallest, switch (shape.kind) {
-                    case SPHERE, CAPSULE -> shape.radius;
-                    case BOX -> Math.min(shape.halfExtents.x, Math.min(shape.halfExtents.y, shape.halfExtents.z));
-                    default -> Float.NaN;
-                });
+                smallest = Math.min(
+                        smallest,
+                        switch (shape.kind) {
+                            case SPHERE, CAPSULE -> shape.radius;
+                            case BOX ->
+                                Math.min(shape.halfExtents.x, Math.min(shape.halfExtents.y, shape.halfExtents.z));
+                            default -> Float.NaN;
+                        });
             }
-            ctx.log(source.bone + " " + running.body(i).mass() + " kg, smallest " + smallest + ", " + source.shapes.size()
-                    + " shapes");
+            ctx.log(source.bone + " " + running.body(i).mass() + " kg, smallest " + smallest + ", "
+                    + source.shapes.size() + " shapes");
         }
         ctx.require("some bodies simulate", !order.isEmpty());
-        ctx.log(order.size() + " simulating, the heaviest " + running.body(order.getLast()).mass() + " kg");
+        ctx.log(order.size() + " simulating, the heaviest "
+                + running.body(order.getLast()).mass() + " kg");
     }
 
     private static float hipsY(TestContext ctx) {
@@ -371,7 +423,8 @@ public class PhysicsExampleScenario implements UIScenario {
             return;
         }
         try (var walk = java.nio.file.Files.walk(root)) {
-            for (java.nio.file.Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
+            for (java.nio.file.Path p :
+                    walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
                 java.nio.file.Files.deleteIfExists(p);
             }
         } catch (java.io.IOException e) {

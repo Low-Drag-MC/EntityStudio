@@ -9,14 +9,13 @@ import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
+import java.util.List;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 /**
  * <b>A gameplay effect landing on a body that has no ability system</b> — a zombie, a cow, another
@@ -126,7 +125,8 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     @Nullable
     public static PlainBodyTarget of(@Nullable Entity victim, @Nullable Entity attacker) {
         return victim instanceof LivingEntity living && living.isAlive()
-                ? new PlainBodyTarget(living, attacker, false) : null;
+                ? new PlainBodyTarget(living, attacker, false)
+                : null;
     }
 
     /** The one {@link PlainBodyEffects} keeps and ticks. Call that, not this. */
@@ -212,8 +212,8 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
 
     @Override
     public Runnable onTagNewOrRemoved(GameplayTag tag, Runnable changed) {
-        GameplayTagCountContainer.Registration registration = tags.addListener(tag,
-                GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (moved, now, was) -> {
+        GameplayTagCountContainer.Registration registration =
+                tags.addListener(tag, GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (moved, now, was) -> {
                     if (gathered != null) {
                         gathered.add(changed);
                     } else {
@@ -272,8 +272,9 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
 
     /** Curing works here too — it is what a parked plague is removed by. */
     @Override
-    public int removeMatching(com.lowdragmc.entitystudio.core.effects.EffectQuery query,
-                              @org.jetbrains.annotations.Nullable String sparedId) {
+    public int removeMatching(
+            com.lowdragmc.entitystudio.core.effects.EffectQuery query,
+            @org.jetbrains.annotations.Nullable String sparedId) {
         return effects.removeMatching(query, sparedId);
     }
 

@@ -71,8 +71,7 @@ public abstract class StateTreeNodeBase {
      * on every node; nothing for a node made of nothing else. Its instance data bag follows apart
      * ({@link StateTreePropertyBag#reconcile}).
      */
-    public void followSourceAsset() {
-    }
+    public void followSourceAsset() {}
 
     /**
      * The class of its per-run data, or null for none. Must have a public no-argument constructor — or be
@@ -167,6 +166,7 @@ public abstract class StateTreeNodeBase {
 
     /** Icon names the editor draws; a mod may register its own with the editor. */
     public static final String ICON_TASK = "es:task";
+
     public static final String ICON_TIME = "es:time";
     public static final String ICON_TEXT = "es:text";
     public static final String ICON_MOVEMENT = "es:movement";
@@ -222,9 +222,12 @@ public abstract class StateTreeNodeBase {
      * was made ({@code source} its source) or removed ({@code source} the empty path), so a node can follow what it is bound
      * to, as Enum Compare takes on the bound enum. {@code instanceData} is the node's data as edited.
      */
-    public void onBindingChanged(java.util.UUID id, @Nullable Object instanceData, PropertyBindingPath source,
-                                 PropertyBindingPath target, BindingLookup lookup) {
-    }
+    public void onBindingChanged(
+            java.util.UUID id,
+            @Nullable Object instanceData,
+            PropertyBindingPath source,
+            PropertyBindingPath target,
+            BindingLookup lookup) {}
 
     /** Unreal's {@code IStateTreeBindingLookup}: what an edited tree says of a binding's source. */
     public interface BindingLookup {

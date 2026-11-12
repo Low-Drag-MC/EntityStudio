@@ -2,13 +2,12 @@ package com.lowdragmc.entitystudio.core.physics.gen;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The convex hull of points as outward triangles (QuickHull). It adds the point farthest outside first, so stopped at a
@@ -53,8 +52,7 @@ final class QuickHull {
         }
     }
 
-    private QuickHull() {
-    }
+    private QuickHull() {}
 
     /** The hull of {@code count} points, at most {@code maxVertices} corners; null when they span no volume. */
     @Nullable
@@ -181,7 +179,7 @@ final class QuickHull {
             return null;
         }
         // the face (a, b, c) must have d below it
-        return plane.distance(p, d) < 0 ? new int[]{a, b, c, d} : new int[]{a, c, b, d};
+        return plane.distance(p, d) < 0 ? new int[] {a, b, c, d} : new int[] {a, c, b, d};
     }
 
     private static double distanceSquared(double[] p, int i, int j) {
@@ -213,8 +211,8 @@ final class QuickHull {
         }
     }
 
-    private static void addPoint(int eye, Face start, List<Face> faces, Long2ObjectOpenHashMap<Face> edges, double[] p,
-                                 double epsilon) {
+    private static void addPoint(
+            int eye, Face start, List<Face> faces, Long2ObjectOpenHashMap<Face> edges, double[] p, double epsilon) {
         // the faces the eye sees, and the horizon around them in order of the visible faces' own edges
         List<Face> visible = new ArrayList<>();
         ArrayDeque<Face> queue = new ArrayDeque<>();

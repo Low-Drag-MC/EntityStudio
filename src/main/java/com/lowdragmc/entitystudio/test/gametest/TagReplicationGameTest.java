@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
@@ -18,16 +22,11 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
 import com.lowdragmc.entitystudio.test.gametest.AbilityCopies.Copy;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>Who is told about a tag, and how much</b> — Unreal 5.8's {@code EGameplayTagReplicationState}: the authority
@@ -43,8 +42,7 @@ public class TagReplicationGameTest {
     private static final String CHARGING_REF = "estest:tag_rep_charging";
     private static final String BURNING_REF = "estest:tag_rep_burning";
 
-    private TagReplicationGameTest() {
-    }
+    private TagReplicationGameTest() {}
 
     private static GameplayTag tag(String name) {
         return GameplayTag.of(name);
@@ -83,8 +81,7 @@ public class TagReplicationGameTest {
         assertEq(helper, "nobody hears of a tag nobody is told", 0, other.tagCount(none) + owner.tagCount(none));
         assertEq(helper, "the others hear a simulated tag is held", 1, other.tagCount(simulated));
         assertEq(helper, "and the owner does not: it is sent the effect itself", 0, owner.tagCount(simulated));
-        assertEq(helper, "everyone hears a tag-only tag is held, but not how many times", 1,
-                other.tagCount(tagOnly));
+        assertEq(helper, "everyone hears a tag-only tag is held, but not how many times", 1, other.tagCount(tagOnly));
         assertEq(helper, "the owner too", 1, owner.tagCount(tagOnly));
         assertEq(helper, "the others hear a counted tag is held", 1, other.tagCount(counted));
         assertEq(helper, "and the owner how many times", 2, owner.tagCount(counted));
@@ -106,7 +103,9 @@ public class TagReplicationGameTest {
         server.removeLooseTag(promoted, 2, TagReplicationState.COUNT_TO_OWNER);
         tell(server, other);
         tell(server, owner);
-        assertTrue(helper, "a tag let go of is gone for everyone",
+        assertTrue(
+                helper,
+                "a tag let go of is gone for everyone",
                 !other.hasTag(counted) && !owner.hasTag(counted) && !other.hasTag(all) && !owner.hasTag(all));
         assertEq(helper, "a tag that falls back to a lower state is told under it", 1, owner.tagCount(promoted));
         helper.succeed();
@@ -132,7 +131,10 @@ public class TagReplicationGameTest {
         client.addLooseTag(stunned);
         assertEq(helper, "the client holds its own copy", 1, client.tagCount(stunned));
         tell(server, client);
-        assertEq(helper, "and is told the server's count, which it takes over its own rather than adding", 2,
+        assertEq(
+                helper,
+                "and is told the server's count, which it takes over its own rather than adding",
+                2,
                 client.tagCount(stunned));
         assertEq(helper, "being told of a tag it already held is not news", 1, heard.get());
 
@@ -156,7 +158,8 @@ public class TagReplicationGameTest {
     @PrefixGameTestTemplate(false)
     public static void anEffectsTagsAreToldOnlyWhenItsEffectIsNot(GameTestHelper helper) {
         GameplayTag burning = tag("rep.burning");
-        EffectDef burn = GameplayEffects.define(EffectDef.builder(BURNING_REF).lasting(30f)
+        EffectDef burn = GameplayEffects.define(EffectDef.builder(BURNING_REF)
+                .lasting(30f)
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(burning)))
                 .build());
         AbilitySystemComponent full = loaded(new AbilitySystemComponent());
@@ -173,22 +176,33 @@ public class TagReplicationGameTest {
         tell(mixed, mixedOther);
         tell(mixed, mixedOwner);
         assertTrue(helper, "under Full a client holds the tag", fullOther.hasTag(burning));
-        assertTrue(helper, "from its copy of the effect, not from being told",
+        assertTrue(
+                helper,
+                "from its copy of the effect, not from being told",
                 !told(fullOther, burning) && fullOther.active().size() == 1);
         assertTrue(helper, "under Mixed the others are told", told(mixedOther, burning));
         assertTrue(helper, "and have no copy of the effect", mixedOther.active().isEmpty());
-        assertTrue(helper, "and the owner is not told: it works it out from its copy",
-                mixedOwner.hasTag(burning) && !told(mixedOwner, burning) && mixedOwner.active().size() == 1);
+        assertTrue(
+                helper,
+                "and the owner is not told: it works it out from its copy",
+                mixedOwner.hasTag(burning)
+                        && !told(mixedOwner, burning)
+                        && mixedOwner.active().size() == 1);
 
         full.setReplicationMode(EffectReplicationMode.MIXED);
         tell(full, fullOther);
-        assertTrue(helper, "switched to Mixed with the effect on, the others lose their copy",
+        assertTrue(
+                helper,
+                "switched to Mixed with the effect on, the others lose their copy",
                 fullOther.active().isEmpty());
         assertTrue(helper, "and are told its tag instead", told(fullOther, burning));
 
         mixed.setReplicationMode(EffectReplicationMode.FULL);
         tell(mixed, mixedOther);
-        assertTrue(helper, "switched to Full, the others hold a copy", mixedOther.active().size() == 1);
+        assertTrue(
+                helper,
+                "switched to Full, the others hold a copy",
+                mixedOther.active().size() == 1);
         assertTrue(helper, "and are no longer told the tag", !told(mixedOther, burning));
         assertTrue(helper, "the effect comes off", mixed.removeEffect(handle));
         assertTrue(helper, "and its tag with it, though it was granted under the other mode", !mixed.hasTag(burning));
@@ -271,12 +285,12 @@ public class TagReplicationGameTest {
     public static void activationOwnedTagsAreCountedToTheOwner(GameTestHelper helper) {
         GameplayAbilities.resetForTests();
         GameplayTag charging = tag("rep.charging");
-        AbilityDef def = GameplayAbilities.define(CHARGING_REF,
+        AbilityDef def = GameplayAbilities.define(
+                CHARGING_REF,
                 AbilitySettings.of(null, null, GameplayTagContainer.of(charging), null, null, "", ""),
                 () -> new GameplayAbility() {
                     @Override
-                    public void onActivate(AbilityActivation run) {
-                    }
+                    public void onActivate(AbilityActivation run) {}
                 });
         AbilitySystemComponent server = loaded(new AbilitySystemComponent());
         Copy other = loaded(new Copy(false));

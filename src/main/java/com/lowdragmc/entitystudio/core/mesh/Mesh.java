@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio.core.mesh;
 
-import org.joml.Matrix4f;
-
 import java.util.Set;
+import org.joml.Matrix4f;
 
 /**
  * A renderable mesh asset: submeshes (one per material slot) plus, when skinned, the local
@@ -15,13 +14,14 @@ import java.util.Set;
  */
 public final class Mesh {
     private final String name;
-    private final String[] skinJoints;      // empty = static mesh
-    private final Matrix4f[] inverseBind;   // aligned with skinJoints
+    private final String[] skinJoints; // empty = static mesh
+    private final Matrix4f[] inverseBind; // aligned with skinJoints
     private final SubMesh[] submeshes;
 
     public Mesh(String name, String[] skinJoints, Matrix4f[] inverseBind, SubMesh[] submeshes) {
         if (skinJoints.length != inverseBind.length) {
-            throw new IllegalArgumentException("skinJoints " + skinJoints.length + " != inverseBind " + inverseBind.length);
+            throw new IllegalArgumentException(
+                    "skinJoints " + skinJoints.length + " != inverseBind " + inverseBind.length);
         }
         if (submeshes.length == 0) throw new IllegalArgumentException("mesh has no submeshes");
         for (SubMesh submesh : submeshes) {
@@ -35,10 +35,21 @@ public final class Mesh {
         this.submeshes = submeshes.clone();
     }
 
-    public String name() { return name; }
-    public int skinJointCount() { return skinJoints.length; }
-    public String skinJointName(int index) { return skinJoints[index]; }
-    public Matrix4f inverseBind(int index) { return inverseBind[index]; }
+    public String name() {
+        return name;
+    }
+
+    public int skinJointCount() {
+        return skinJoints.length;
+    }
+
+    public String skinJointName(int index) {
+        return skinJoints[index];
+    }
+
+    public Matrix4f inverseBind(int index) {
+        return inverseBind[index];
+    }
     /**
      * Number of material slots = 1 + highest slot index used by any submesh. A mesh is pure
      * geometry — slots only PARTITION triangles; which material fills a slot is decided by
@@ -51,9 +62,18 @@ public final class Mesh {
         }
         return max + 1;
     }
-    public int submeshCount() { return submeshes.length; }
-    public SubMesh submesh(int index) { return submeshes[index]; }
-    public boolean isSkinned() { return skinJoints.length > 0; }
+
+    public int submeshCount() {
+        return submeshes.length;
+    }
+
+    public SubMesh submesh(int index) {
+        return submeshes[index];
+    }
+
+    public boolean isSkinned() {
+        return skinJoints.length > 0;
+    }
 
     /**
      * The box round every vertex as imported — a skinned mesh's in its bind pose — {@code [minX, minY, minZ, maxX, maxY,
@@ -63,8 +83,9 @@ public final class Mesh {
     public float[] bounds() {
         float[] box = bounds;
         if (box == null) {
-            box = new float[]{Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE,
-                    -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+            box = new float[] {
+                Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE
+            };
             for (SubMesh submesh : submeshes) {
                 float[] positions = submesh.positions();
                 for (int i = 0; i + 2 < positions.length; i += 3) {

@@ -52,7 +52,10 @@ import org.jetbrains.annotations.Nullable;
  * it is not wearing a tree and its own player model is otherwise a wall between the camera and the
  * subject.
  */
-@LDLRegister(name = "es_mp_dodge", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_dodge",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpDodgeScenario implements MPScenario {
 
@@ -73,6 +76,7 @@ public class MpDodgeScenario implements MPScenario {
 
     /** Where the server had the driver when the measured roll started — a field, because these run there. */
     private double serverStartX;
+
     private double serverStartZ;
     /** What the same walk costs with no roll in it — the control, read by the check at the end. */
     private int walkCorrections;
@@ -86,10 +90,10 @@ public class MpDodgeScenario implements MPScenario {
 
     @Override
     public void define(MPScenarioBuilder s) {
-        s.server("the server has the character prefab", sc ->
-                sc.check(MISSING, EsMpFixtures.has(CHARACTER)));
-        s.allClients("and so does each client", b -> b
-                .step("look for it", ctx -> ctx.check(MISSING, EsMpFixtures.has(CHARACTER))));
+        s.server("the server has the character prefab", sc -> sc.check(MISSING, EsMpFixtures.has(CHARACTER)));
+        s.allClients(
+                "and so does each client",
+                b -> b.step("look for it", ctx -> ctx.check(MISSING, EsMpFixtures.has(CHARACTER))));
 
         // ⚠️ To the side and a little back, not ahead: the roll travels forward, and a watcher the
         // driver is rolling straight at sees the least of how far it went.
@@ -110,8 +114,7 @@ public class MpDodgeScenario implements MPScenario {
             EsMpStage.unmount(sc, EsMpFixtures.MOUNT);
             EsMpStage.mount(sc, MOUNT, CHARACTER, "replace");
         });
-        s.serverWaitUntil("the server builds its tree and has a mover",
-                sc -> EsMpStage.driverMover(sc) != null);
+        s.serverWaitUntil("the server builds its tree and has a mover", sc -> EsMpStage.driverMover(sc) != null);
 
         s.client(EsMpStage.WATCHER, "the watcher looks at the driver", b -> b
                 // first person: this client wears no tree, and its own model is a wall in front of
@@ -119,8 +122,9 @@ public class MpDodgeScenario implements MPScenario {
                 .step("out of its own way", EsMpClient::firstPerson)
                 .step("face them", ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME))
                 .timeoutMs(25_000)
-                .waitUntil("a tree for the driver reaches this client", ctx ->
-                        EsMpClient.hasInstance(ctx, EsMpStage.DRIVER_NAME, MOUNT))
+                .waitUntil(
+                        "a tree for the driver reaches this client",
+                        ctx -> EsMpClient.hasInstance(ctx, EsMpStage.DRIVER_NAME, MOUNT))
                 .settleMs(400)
                 .screenshot("90_before_the_roll"));
 
@@ -143,18 +147,16 @@ public class MpDodgeScenario implements MPScenario {
          * catastrophic montage bug and is nothing of the kind. Plain walking is the control, and it
          * has to be the same walk — same prefab, same key, same client — or it is not one.
          */
-        s.client(EsMpStage.DRIVER, "just walk for a moment", b -> b
-                .step("hands off", EsMpClient::release)
+        s.client(EsMpStage.DRIVER, "just walk for a moment", b -> b.step("hands off", EsMpClient::release)
                 .settleMs(250)
                 .step("hold W", EsMpClient::holdForward)
                 .settleMs(400));
         s.server("count a plain walk, with no montage anywhere near it", sc -> {
             MoveDebug.reset();
             MoveDebug.logCorrections = true;
-            MoveDebug.trace(40);   // two seconds of ticks, both ends, one line each — see MoveDebug.trace
+            MoveDebug.trace(40); // two seconds of ticks, both ends, one line each — see MoveDebug.trace
         });
-        s.client(EsMpStage.DRIVER, "trace this end's ticks too", b ->
-                b.step("on", ctx -> MoveDebug.trace(40)));
+        s.client(EsMpStage.DRIVER, "trace this end's ticks too", b -> b.step("on", ctx -> MoveDebug.trace(40)));
         // ⚠️⚠️ Sampled repeatedly rather than once at the end. A single reading cannot tell a body
         // that is steadily slower from one that is oscillating between accelerating and braking,
         // and those have completely different causes — the second means the input is arriving on
@@ -165,17 +167,18 @@ public class MpDodgeScenario implements MPScenario {
                 // different questions: the state is what the simulation decided and the delta is
                 // what the body was actually given. A state that oscillates while the delta is
                 // steady is a sampling artefact; both oscillating is a real one.
-                b.settleMs(250).step("sample " + sample, ctx ->
-                        ctx.log("CLIENT " + MoveDebug.terms(EsMpClient.ownMover(ctx))
-                                + " " + body(EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME))));
+                b.settleMs(250)
+                        .step(
+                                "sample " + sample,
+                                ctx -> ctx.log("CLIENT " + MoveDebug.terms(EsMpClient.ownMover(ctx)) + " "
+                                        + body(EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME))));
             }
         });
         s.server("what an ordinary walk costs", sc -> {
             walkCorrections = MoveDebug.serverCorrections();
-            sc.log("over a second and a half of plain walking the server corrected the driver "
-                    + walkCorrections + " time(s)");
-            sc.log("SERVER " + MoveDebug.terms(EsMpStage.driverMover(sc))
-                    + " " + body(sc.player(EsMpStage.DRIVER)));
+            sc.log("over a second and a half of plain walking the server corrected the driver " + walkCorrections
+                    + " time(s)");
+            sc.log("SERVER " + MoveDebug.terms(EsMpStage.driverMover(sc)) + " " + body(sc.player(EsMpStage.DRIVER)));
         });
 
         s.server("start counting what the roll costs", sc -> {
@@ -187,7 +190,9 @@ public class MpDodgeScenario implements MPScenario {
         // ⚠️ And on the driver too: MoveDebug's switch is a plain static and these are separate
         // JVMs, so the server turning it on says nothing here. Without it a failure arrives as a
         // number with no way to line the two ends' seqs up against each other.
-        s.client(EsMpStage.DRIVER, "log what this end does with its montage requests",
+        s.client(
+                EsMpStage.DRIVER,
+                "log what this end does with its montage requests",
                 b -> b.step("on", ctx -> MoveDebug.logCorrections = true));
 
         // ---- the measured roll ----
@@ -253,8 +258,10 @@ public class MpDodgeScenario implements MPScenario {
             EsMpStage.checkMontageClaims(sc, 2);
         });
 
-        s.teardownClient(EsMpStage.DRIVER, "give the keyboard back", b -> b
-                .step("release", ctx -> {
+        s.teardownClient(
+                EsMpStage.DRIVER,
+                "give the keyboard back",
+                b -> b.step("release", ctx -> {
                     MoveDebug.logCorrections = false;
                     EsMpClient.release(ctx);
                 }));
@@ -294,8 +301,7 @@ public class MpDodgeScenario implements MPScenario {
                 .settleMs(250)
                 .step("hold W", EsMpClient::holdForward)
                 .settleMs(WALK_BEFORE_ROLL_MS)
-                .step("tap V, still walking", ctx ->
-                        EsMpClient.holdForwardAnd(ctx, InputExample.DODGE_KEY))
+                .step("tap V, still walking", ctx -> EsMpClient.holdForwardAnd(ctx, InputExample.DODGE_KEY))
                 .settleMs(120)
                 .step("let go of V, keep walking", EsMpClient::holdForward)
                 .timeoutMs(20_000)
@@ -327,7 +333,9 @@ public class MpDodgeScenario implements MPScenario {
             ctx.put(SAID_NO_ROLL, true);
             var blueprint = EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME);
             ctx.log("no roll yet; montages = "
-                    + (blueprint == null ? "no blueprint on this client" : blueprint.montages().instances()));
+                    + (blueprint == null
+                            ? "no blueprint on this client"
+                            : blueprint.montages().instances()));
         }
         return false;
     }

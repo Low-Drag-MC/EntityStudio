@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
@@ -23,16 +25,13 @@ import com.lowdragmc.entitystudio.runtime.debug.ComponentReadings;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReport;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import io.netty.buffer.Unpooled;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>The debugger's ability-system reading</b> — {@link AbilitySystemReading} and {@link AbilityDebugSnapshot}.
@@ -52,7 +51,8 @@ public class AbilityDebugGameTest {
 
     /** A lasting buff: +5 max health, and a tag, so the reading has something in every panel. */
     private static EffectDef buff() {
-        return EffectDef.builder(BUFF_REF).lasting(30f)
+        return EffectDef.builder(BUFF_REF)
+                .lasting(30f)
                 .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 5f))
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(BURNING)))
                 .build();
@@ -61,7 +61,9 @@ public class AbilityDebugGameTest {
     private static AbilitySystemComponent body(GameTestHelper helper, BlockPos at) {
         buildFloor(helper);
         var pig = withPlayerHealth(pig(helper, at));
-        var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"),
+        var component = giveBlueprintUnresolved(
+                pig,
+                montageSlotBlueprint("idle"),
                 clipLibrary(ref -> null, ref -> null),
                 root -> root.addComponent(new AbilitySystemComponent()));
         return component.owner().getComponent(AbilitySystemComponent.class);
@@ -205,12 +207,17 @@ public class AbilityDebugGameTest {
         ComponentReport readings = ComponentReadings.collect(address, system);
         assertTrue(helper, "found", readings.found());
         AbilityDebugSnapshot snapshot = readings.get(AbilitySystemReading.INSTANCE);
-        assertTrue(helper, "its reading is there, with the effect on it",
+        assertTrue(
+                helper,
+                "its reading is there, with the effect on it",
                 snapshot != null && snapshot.effects().size() == 1);
 
         ComponentAddress beside = ComponentAddress.of(neighbour);
         ComponentReport other = ComponentReadings.collect(beside, neighbour);
-        assertTrue(helper, "the blueprint's readings have no ability system in them: " + other.readings().keySet(),
+        assertTrue(
+                helper,
+                "the blueprint's readings have no ability system in them: "
+                        + other.readings().keySet(),
                 other.get(AbilitySystemReading.INSTANCE) == null);
         helper.succeed();
     }
@@ -225,7 +232,8 @@ public class AbilityDebugGameTest {
      * {@link #BLOCKED} from starting.
      */
     private static AbilityDef waiting() {
-        return GameplayAbilities.define("estest:debug_waiting",
+        return GameplayAbilities.define(
+                "estest:debug_waiting",
                 AbilitySettings.of(null, null, null, null, GameplayTagContainer.parse(BLOCKED), "", ""),
                 () -> new GameplayAbility() {
                     @Override
@@ -262,8 +270,10 @@ public class AbilityDebugGameTest {
         AbilitySystemComponent system = body(helper, new BlockPos(1, 2, 1));
         system.grantAbility(waiting(), 2, 3);
         system.grantAbility(resting(), 1, 4);
-        system.applyEffectToSelf(EffectDef.builder("estest:debug_cooldown").lasting(3f)
-                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(COOLING))).build());
+        system.applyEffectToSelf(EffectDef.builder("estest:debug_cooldown")
+                .lasting(3f)
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(COOLING)))
+                .build());
         system.blockAbilityByInputId(4);
         system.abilityLocalInputPressed(3);
 
@@ -277,26 +287,40 @@ public class AbilityDebugGameTest {
             assertEq(helper, "on input three", 3, running.inputId());
             assertTrue(helper, "⭐ held", running.inputPressed());
             assertEq(helper, "one run", 1, running.runs().size());
-            assertEq(helper, "the server's", "AUTHORITY", running.runs().getFirst().mode());
+            assertEq(
+                    helper,
+                    "the server's",
+                    "AUTHORITY",
+                    running.runs().getFirst().mode());
             List<String> tasks = running.runs().getFirst().tasks();
             assertEq(helper, "one task", 1, tasks.size());
             String prefix = "WaitDelay. Time: 2.00. TimeLeft: ";
-            assertTrue(helper, "⭐⭐ waiting on its delay: " + tasks, tasks.getFirst().startsWith(prefix));
+            assertTrue(
+                    helper,
+                    "⭐⭐ waiting on its delay: " + tasks,
+                    tasks.getFirst().startsWith(prefix));
             float left = Float.parseFloat(tasks.getFirst().substring(prefix.length()));
-            assertTrue(helper, "⭐⭐ which says how long it has left, half a second gone: " + left,
+            assertTrue(
+                    helper,
+                    "⭐⭐ which says how long it has left, half a second gone: " + left,
                     left > 1.35f && left < 1.65f);
 
             AbilityDebugSnapshot.Ability resting = ability(snapshot, "estest:debug_resting");
             assertTrue(helper, "the other is there", resting != null);
             assertTrue(helper, "not running", !resting.active());
-            assertTrue(helper, "⭐ its cooldown's time left, half a second gone: " + resting.cooldownRemaining(),
+            assertTrue(
+                    helper,
+                    "⭐ its cooldown's time left, half a second gone: " + resting.cooldownRemaining(),
                     resting.cooldownRemaining() > 2.35f && resting.cooldownRemaining() < 2.65f);
             assertEq(helper, "⭐ and how long it is", 3f, resting.cooldownDuration(), EPS);
             assertTrue(helper, "⭐ its input blocked", resting.inputBlocked());
             assertTrue(helper, "not held", !resting.inputPressed());
 
-            assertEq(helper, "⭐ what the running one blocks, counted, by an ability",
-                    List.of(new AbilityDebugSnapshot.BlockedTag(BLOCKED, 1, false)), snapshot.blockedAbilityTags());
+            assertEq(
+                    helper,
+                    "⭐ what the running one blocks, counted, by an ability",
+                    List.of(new AbilityDebugSnapshot.BlockedTag(BLOCKED, 1, false)),
+                    snapshot.blockedAbilityTags());
             helper.succeed();
         });
     }
@@ -312,19 +336,24 @@ public class AbilityDebugGameTest {
         AbilitySystemComponent system = body(helper, new BlockPos(1, 2, 1));
         GameplayAbilities.define("estest:debug_granted", () -> new GameplayAbility() {
             @Override
-            public void onActivate(AbilityActivation run) {
-            }
+            public void onActivate(AbilityActivation run) {}
         });
         com.lowdragmc.entitystudio.core.clip.ClipCurve byLevel = new com.lowdragmc.entitystudio.core.clip.ClipCurve(
-                "level", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[]{1f, 3f},
-                new float[]{1f, 3f});
-        EffectDef frenzy = EffectDef.builder("estest:debug_frenzy").lasting(10f)
-                .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE,
+                "level", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[] {1f, 3f}, new float[] {
+                    1f, 3f
+                });
+        EffectDef frenzy = EffectDef.builder("estest:debug_frenzy")
+                .lasting(10f)
+                .modifier(EffectModifier.of(
+                        AttributeSets.MAX_HEALTH,
+                        ModOp.ADD_BASE,
                         com.lowdragmc.entitystudio.core.effects.EffectMagnitude.scalable(2f, byLevel)))
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(BURNING)))
                 .component(new EffectComponents.BlockAbilityTags(GameplayTagContainer.parse(BLOCKED)))
                 .component(new EffectComponents.GrantAbilities(List.of(new EffectComponents.GrantAbilities.AbilityGrant(
-                        "estest:debug_granted", null, -1,
+                        "estest:debug_granted",
+                        null,
+                        -1,
                         EffectComponents.GrantAbilities.RemovalPolicy.CANCEL_ABILITY_IMMEDIATELY))))
                 .build();
         int handle = system.applyEffect(system.makeOutgoingSpec(frenzy, 3, null), 0);
@@ -334,11 +363,16 @@ public class AbilityDebugGameTest {
         assertTrue(helper, "the effect is there", effect != null);
         assertEq(helper, "⭐ at level three", 3, effect.level());
         assertEq(helper, "⭐ granting its tag", List.of(BURNING), effect.grantedTags());
-        assertEq(helper, "⭐ its modifier worth two times three",
+        assertEq(
+                helper,
+                "⭐ its modifier worth two times three",
                 List.of(new AbilityDebugSnapshot.EffectMod(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 6f)),
                 effect.mods());
-        assertEq(helper, "⭐ what it blocks, counted, by an effect",
-                List.of(new AbilityDebugSnapshot.BlockedTag(BLOCKED, 1, true)), snapshot.blockedAbilityTags());
+        assertEq(
+                helper,
+                "⭐ what it blocks, counted, by an effect",
+                List.of(new AbilityDebugSnapshot.BlockedTag(BLOCKED, 1, true)),
+                snapshot.blockedAbilityTags());
         AbilityDebugSnapshot.Ability granted = ability(snapshot, "estest:debug_granted");
         assertTrue(helper, "the ability it granted is there", granted != null);
         assertEq(helper, "⭐ naming the effect that granted it", handle, granted.grantingEffect());
@@ -362,7 +396,11 @@ public class AbilityDebugGameTest {
             AbilitySystemCheats.ignoreCosts = false;
             AbilitySystemCheats.globalAbilityScale = 1f;
         }
-        assertEq(helper, "⭐ costs ignored and abilities at half", new AbilityDebugSnapshot.Cheats(false, true, 0.5f), on);
+        assertEq(
+                helper,
+                "⭐ costs ignored and abilities at half",
+                new AbilityDebugSnapshot.Cheats(false, true, 0.5f),
+                on);
         helper.succeed();
     }
 
@@ -391,14 +429,25 @@ public class AbilityDebugGameTest {
     public static void aReadingSurvivesTheWire(GameTestHelper helper) {
         AbilitySystemComponent system = body(helper, new BlockPos(1, 2, 1));
         system.applyEffect(system.makeOutgoingSpec(buff(), 2, null), 0);
-        system.applyEffect(system.makeOutgoingSpec(EffectDef.builder("estest:debug_ticking").lasting(20f)
-                .every(1f, false).build(), 3, null), 0);
+        system.applyEffect(
+                system.makeOutgoingSpec(
+                        EffectDef.builder("estest:debug_ticking")
+                                .lasting(20f)
+                                .every(1f, false)
+                                .build(),
+                        3,
+                        null),
+                0);
         system.addReplicatedTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of("state.stunned"), 2);
         // every part of the reading with something in it: a run with a task, what it blocks, a cooldown, an input
         system.grantAbility(waiting(), 2, 3);
         system.grantAbility(resting(), 1, 4);
-        system.applyEffectToSelf(EffectDef.builder("estest:debug_cooldown").lasting(3f)
-                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(COOLING))).build(), 2);
+        system.applyEffectToSelf(
+                EffectDef.builder("estest:debug_cooldown")
+                        .lasting(3f)
+                        .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(COOLING)))
+                        .build(),
+                2);
         system.abilityLocalInputPressed(3);
 
         helper.runAfterDelay(5, () -> {
@@ -409,29 +458,47 @@ public class AbilityDebugGameTest {
             } finally {
                 AbilitySystemCheats.ignoreCooldowns = false;
             }
-            assertTrue(helper, "the reading has every part filled", sent.cheats().anyOn()
-                    && !sent.blockedAbilityTags().isEmpty() && !sent.effects().getFirst().mods().isEmpty()
-                    && !sent.effects().getFirst().grantedTags().isEmpty()
-                    && sent.abilities().stream().anyMatch(a -> !a.runs().isEmpty() && !a.runs().getFirst().tasks().isEmpty())
-                    && sent.abilities().stream().anyMatch(a -> a.cooldownRemaining() > 0f));
+            assertTrue(
+                    helper,
+                    "the reading has every part filled",
+                    sent.cheats().anyOn()
+                            && !sent.blockedAbilityTags().isEmpty()
+                            && !sent.effects().getFirst().mods().isEmpty()
+                            && !sent.effects().getFirst().grantedTags().isEmpty()
+                            && sent.abilities().stream()
+                                    .anyMatch(a -> !a.runs().isEmpty()
+                                            && !a.runs().getFirst().tasks().isEmpty())
+                            && sent.abilities().stream().anyMatch(a -> a.cooldownRemaining() > 0f));
             for (AbilityDebugSnapshot.Effect effect : sent.effects()) {
-                assertTrue(helper, "time left and the length told apart: " + effect,
+                assertTrue(
+                        helper,
+                        "time left and the length told apart: " + effect,
                         effect.remaining() != effect.duration());
                 assertTrue(helper, "stacks and level told apart: " + effect, effect.stacks() != effect.level());
             }
             AbilityDebugSnapshot.Effect ticking = sent.effects().stream()
-                    .filter(effect -> effect.id().equals("estest:debug_ticking")).findFirst().orElseThrow();
-            assertTrue(helper, "the period and the next tick told apart: " + ticking,
+                    .filter(effect -> effect.id().equals("estest:debug_ticking"))
+                    .findFirst()
+                    .orElseThrow();
+            assertTrue(
+                    helper,
+                    "the period and the next tick told apart: " + ticking,
                     ticking.period() != ticking.untilNextTick());
             AbilityDebugSnapshot.Ability running = ability(sent, "estest:debug_waiting");
-            assertTrue(helper, "level, runs and input told apart: " + running, running.level() != running.activeCount()
-                    && running.activeCount() != running.inputId() && running.inputPressed() != running.inputBlocked());
+            assertTrue(
+                    helper,
+                    "level, runs and input told apart: " + running,
+                    running.level() != running.activeCount()
+                            && running.activeCount() != running.inputId()
+                            && running.inputPressed() != running.inputBlocked());
             AbilityDebugSnapshot.Ability resting = ability(sent, "estest:debug_resting");
-            assertTrue(helper, "the cooldown's time left and its length told apart: " + resting,
+            assertTrue(
+                    helper,
+                    "the cooldown's time left and its length told apart: " + resting,
                     resting.cooldownRemaining() != resting.cooldownDuration());
 
-            RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),
-                    helper.getLevel().registryAccess());
+            RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(
+                    Unpooled.buffer(), helper.getLevel().registryAccess());
             AbilityDebugSnapshot.STREAM_CODEC.encode(buffer, sent);
             AbilityDebugSnapshot back = AbilityDebugSnapshot.STREAM_CODEC.decode(buffer);
 
@@ -454,8 +521,7 @@ public class AbilityDebugGameTest {
             public void onActivate(AbilityActivation run) {
                 run.beginTask(new com.lowdragmc.entitystudio.runtime.ability.AbilityTask() {
                     @Override
-                    public void cancel() {
-                    }
+                    public void cancel() {}
 
                     @Override
                     public String debugString() {
@@ -464,8 +530,7 @@ public class AbilityDebugGameTest {
                 });
                 run.beginTask(new com.lowdragmc.entitystudio.runtime.ability.AbilityTask() {
                     @Override
-                    public void cancel() {
-                    }
+                    public void cancel() {}
 
                     @Override
                     public String debugString() {
@@ -478,14 +543,21 @@ public class AbilityDebugGameTest {
         assertTrue(helper, "it runs", system.tryActivateAbility(handle));
 
         AbilityDebugSnapshot snapshot = AbilitySystemReading.of(system);
-        List<String> tasks = ability(snapshot, "estest:debug_chatty").runs().getFirst().tasks();
+        List<String> tasks =
+                ability(snapshot, "estest:debug_chatty").runs().getFirst().tasks();
         assertEq(helper, "two tasks", 2, tasks.size());
-        assertEq(helper, "⭐ the long one cut short", AbilityDebugSnapshot.TASK_TEXT_CAP, tasks.get(0).length());
-        assertTrue(helper, "⭐ the silent one named: " + tasks.get(1), tasks.get(1).endsWith("(says nothing)"));
-        RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),
-                helper.getLevel().registryAccess());
+        assertEq(
+                helper,
+                "⭐ the long one cut short",
+                AbilityDebugSnapshot.TASK_TEXT_CAP,
+                tasks.get(0).length());
+        assertTrue(
+                helper, "⭐ the silent one named: " + tasks.get(1), tasks.get(1).endsWith("(says nothing)"));
+        RegistryFriendlyByteBuf buffer =
+                new RegistryFriendlyByteBuf(Unpooled.buffer(), helper.getLevel().registryAccess());
         AbilityDebugSnapshot.STREAM_CODEC.encode(buffer, snapshot);
-        assertEq(helper, "and the reading crosses the wire", snapshot, AbilityDebugSnapshot.STREAM_CODEC.decode(buffer));
+        assertEq(
+                helper, "and the reading crosses the wire", snapshot, AbilityDebugSnapshot.STREAM_CODEC.decode(buffer));
         helper.succeed();
     }
 

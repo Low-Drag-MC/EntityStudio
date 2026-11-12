@@ -25,15 +25,14 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4d;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>Yunling falls down in the world</b> (doc 56 §20, 5a): {@code /entitystudio_example physics}'s character spawned in front
@@ -43,7 +42,10 @@ import java.util.List;
  * would be simulated twice). Her Physical Animation component makes no bodies for her blueprint switched off, and named a
  * source that is then removed, it pulls hers again. The screenshots are what it looks like.
  */
-@LDLRegisterClient(name = "es_world_ragdoll", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_world_ragdoll",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class WorldRagdollScenario implements UIScenario {
 
@@ -61,7 +63,9 @@ public class WorldRagdollScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "world", "physics", "ragdoll").guiScale(2).scenarioTimeoutMs(300_000)
+        options.tags("entitystudio", "world", "physics", "ragdoll")
+                .guiScale(2)
+                .scenarioTimeoutMs(300_000)
                 .settleAfterAssertions(false);
     }
 
@@ -71,8 +75,11 @@ public class WorldRagdollScenario implements UIScenario {
         EsUiTest.restorePlayerOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
-        s.settleMs(600).timeoutMs(240_000).step("/entitystudio_example physics", ctx ->
-                        ctx.log("built " + ctx.put(BUILT, PhysicsAssetExample.install("Example"))))
+        s.settleMs(600)
+                .timeoutMs(240_000)
+                .step(
+                        "/entitystudio_example physics",
+                        ctx -> ctx.log("built " + ctx.put(BUILT, PhysicsAssetExample.install("Example"))))
                 .check("her character was made", ctx -> !built(ctx).character().isEmpty());
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
         EsUiTest.clearSubjects(s);
@@ -82,20 +89,28 @@ public class WorldRagdollScenario implements UIScenario {
                     double x = player.getX() + 200, z = player.getZ() + 200;
                     int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
                     sc.level().getChunk(bx >> 4, bz >> 4);
-                    int y = sc.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                    int y = sc.level()
+                            .getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
                     player.connection.teleport(x, y, z, 0f, 25f);
                     player.setDeltaMovement(0, 0, 0);
                 })
-                .server("her, three blocks ahead", sc -> sc.server().getCommands().performPrefixedCommand(
-                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                        "es spawn " + ((PhysicsAssetExample.Installed) sc.get(BUILT)).character()));
+                .server("her, three blocks ahead", sc -> sc.server()
+                        .getCommands()
+                        .performPrefixedCommand(
+                                sc.player()
+                                        .createCommandSourceStack()
+                                        .withPermission(4)
+                                        .withSuppressedOutput(),
+                                "es spawn " + ((PhysicsAssetExample.Installed) sc.get(BUILT)).character()));
         s.timeoutMs(30_000).waitUntil("she is posed on the client", ctx -> {
             AnimationBlueprintComponent blueprint = blueprint(ctx);
             return blueprint != null && blueprint.modelPose() != null && blueprint.poseSkeleton() != null;
         });
         // ⚠️ landed and standing, not in the air: spawned, she may still be falling in her jump pose, a block shorter
         // than she stands (a run measured her standing at 1.03 and her fallen top was then too tall for it)
-        s.timeoutMs(10_000).settleMs(1000).waitUntil("she stands on the ground", ctx -> EsUiTest.nearestStudioEntity(ctx).onGround());
+        s.timeoutMs(10_000).settleMs(1000).waitUntil("she stands on the ground", ctx -> EsUiTest.nearestStudioEntity(
+                        ctx)
+                .onGround());
         s.screenshot("world_ragdoll_00_standing");
 
         s.group("let fall, she comes down onto the ground", g -> {
@@ -114,8 +129,10 @@ public class WorldRagdollScenario implements UIScenario {
                 PoseSourcePhysics physics = blueprint(ctx).physics();
                 return physics.instance() != null && physics.isBlending();
             });
-            // ⚠️ where she is, not at the level's zero: a tree's transforms are its entity's frame, and her bodies were once
-            // made from them as they were — drawn right (the same mistake both ways), falling onto the ground at the origin
+            // ⚠️ where she is, not at the level's zero: a tree's transforms are its entity's frame, and her bodies were
+            // once
+            // made from them as they were — drawn right (the same mistake both ways), falling onto the ground at the
+            // origin
             g.check("her bodies are made where she stands", ctx -> {
                 var running = blueprint(ctx).physics().instance();
                 Vector3d at = running.body(0).position(new Vector3d());
@@ -123,7 +140,8 @@ public class WorldRagdollScenario implements UIScenario {
                 ctx.log("her first body at " + at + ", she at " + entity.position());
                 return at.distance(entity.getX(), entity.getY(), entity.getZ()) < 3;
             });
-            // fallen, not lying flat: a body let go standing may come down sitting, as a ragdoll does (a run had her top at
+            // fallen, not lying flat: a body let go standing may come down sitting, as a ragdoll does (a run had her
+            // top at
             // 1.19). ⚠️ Not against how tall she stood: her stances stand her from 1.5 to 1.7
             g.timeoutMs(10_000).waitUntil("she came down: her top under 1.3 blocks", ctx -> boneHeights(ctx)[1] < DOWN);
             g.settleMs(1500).step("say where her bones are", ctx -> {
@@ -139,33 +157,48 @@ public class WorldRagdollScenario implements UIScenario {
             g.step("keep how she lies", ctx -> blueprint(ctx).savePoseSnapshot("Ragdoll"));
             g.check("kept as she is drawn lying", ctx -> {
                 AnimationBlueprintComponent blueprint = blueprint(ctx);
-                var kept = blueprint.instance() == null ? null : blueprint.instance().poseSnapshot("Ragdoll");
+                var kept = blueprint.instance() == null
+                        ? null
+                        : blueprint.instance().poseSnapshot("Ragdoll");
                 if (kept == null || !kept.isValid()) {
                     return false;
                 }
                 Skeleton skeleton = blueprint.poseSkeleton();
                 int head = skeleton.indexOf("Head");
                 ModelPose drawn = blueprint.modelPose();
-                Vector3f lies = new org.joml.Matrix4f(drawn.matrix(skeleton.joint(head).parent())).invertAffine()
-                        .mul(drawn.matrix(head)).getTranslation(new Vector3f());
+                Vector3f lies = new org.joml.Matrix4f(
+                                drawn.matrix(skeleton.joint(head).parent()))
+                        .invertAffine()
+                        .mul(drawn.matrix(head))
+                        .getTranslation(new Vector3f());
                 return kept.boneCount() == skeleton.jointCount()
                         && lies.distance(kept.localTransforms().getTranslation(head, new Vector3f())) < 1e-3;
             });
         });
 
         s.group("a push slides her, and she is drawn where her bodies are", g -> {
-            // the script's node, as a blast would call it: low at her side, every body within three blocks shoved away and
+            // the script's node, as a blast would call it: low at her side, every body within three blocks shoved away
+            // and
             // up off the ground (straight along it, friction stopped her within a block)
             g.step("a radial impulse beside her", ctx -> {
                 Vector3d root = rootInWorld(ctx);
                 ctx.put(ROOT_BEFORE, root);
-                blueprint(ctx).addRadialImpulse(new Vector3d(root.x - 1, root.y - 0.8, root.z), 3, 8,
-                        RadialForceComponent.Falloff.CONSTANT, true);
+                blueprint(ctx)
+                        .addRadialImpulse(
+                                new Vector3d(root.x - 1, root.y - 0.8, root.z),
+                                3,
+                                8,
+                                RadialForceComponent.Falloff.CONSTANT,
+                                true);
             });
-            g.timeoutMs(10_000).waitUntil("she slid more than a block",
-                    ctx -> rootInWorld(ctx).distance(ctx.<Vector3d>get(ROOT_BEFORE)) > 1);
-            g.settleMs(1500).step("say where she slid to",
-                    ctx -> ctx.log("her root from " + ctx.get(ROOT_BEFORE) + " to " + rootInWorld(ctx)));
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "she slid more than a block",
+                            ctx -> rootInWorld(ctx).distance(ctx.<Vector3d>get(ROOT_BEFORE)) > 1);
+            g.settleMs(1500)
+                    .step(
+                            "say where she slid to",
+                            ctx -> ctx.log("her root from " + ctx.get(ROOT_BEFORE) + " to " + rootInWorld(ctx)));
             // culled by where her skinned mesh draws, its bounds her bodies where they lie (doc 62)
             g.check("her entity's box for culling holds where she lies now, off its own box", ctx -> {
                 StudioEntity entity = EsUiTest.nearestStudioEntity(ctx);
@@ -178,7 +211,8 @@ public class WorldRagdollScenario implements UIScenario {
             g.screenshot("world_ragdoll_02_pushed");
         });
 
-        // ⚠️ a baseline first, as es_collider_outline's: "there are magenta pixels" measures nothing on a screen with her
+        // ⚠️ a baseline first, as es_collider_outline's: "there are magenta pixels" measures nothing on a screen with
+        // her
         // textures on it, only "more than with nothing drawn" does
         s.group("F3+B draws her bodies, F3+V picks what it draws", g -> {
             g.step("hitboxes hidden, the view everything", ctx -> {
@@ -190,16 +224,21 @@ public class WorldRagdollScenario implements UIScenario {
                 ctx.log("baseline: " + ctx.get(BODIES_OFF));
             });
             g.step("F3+V with hitboxes hidden", ctx -> OutlineView.cycle());
-            g.check("it showed them, in the view it was on", ctx ->
-                    ctx.mc().getEntityRenderDispatcher().shouldRenderHitBoxes() && OutlineView.current() == OutlineView.ALL);
-            g.timeoutMs(5_000).waitUntil("her bodies are drawn", ctx -> bodyPixels() > ctx.<Integer>get(BODIES_OFF) + 40);
+            g.check(
+                    "it showed them, in the view it was on",
+                    ctx -> ctx.mc().getEntityRenderDispatcher().shouldRenderHitBoxes()
+                            && OutlineView.current() == OutlineView.ALL);
+            g.timeoutMs(5_000)
+                    .waitUntil("her bodies are drawn", ctx -> bodyPixels() > ctx.<Integer>get(BODIES_OFF) + 40);
             g.screenshot("world_ragdoll_02b_bodies");
             g.step("F3+V", ctx -> OutlineView.cycle());
             g.check("colliders only", ctx -> OutlineView.current() == OutlineView.COLLIDERS);
-            g.timeoutMs(5_000).waitUntil("her bodies are not drawn", ctx -> bodyPixels() <= ctx.<Integer>get(BODIES_OFF) + 10);
+            g.timeoutMs(5_000)
+                    .waitUntil("her bodies are not drawn", ctx -> bodyPixels() <= ctx.<Integer>get(BODIES_OFF) + 10);
             g.step("F3+V", ctx -> OutlineView.cycle());
             g.check("physics only", ctx -> OutlineView.current() == OutlineView.PHYSICS);
-            g.timeoutMs(5_000).waitUntil("her bodies are drawn again", ctx -> bodyPixels() > ctx.<Integer>get(BODIES_OFF) + 40);
+            g.timeoutMs(5_000)
+                    .waitUntil("her bodies are drawn again", ctx -> bodyPixels() > ctx.<Integer>get(BODIES_OFF) + 40);
             g.screenshot("world_ragdoll_02c_physics_only");
             g.check("the debugger says what her bodies are doing", ctx -> {
                 List<DebugLine> lines = new ArrayList<>();
@@ -207,7 +246,9 @@ public class WorldRagdollScenario implements UIScenario {
                 StringBuilder text = new StringBuilder();
                 lines.forEach(line -> text.append(line.text()).append('\n'));
                 ctx.log(text.toString());
-                return text.indexOf("Physics") >= 0 && text.indexOf(" simulating") >= 0 && text.indexOf("a ragdoll") >= 0;
+                return text.indexOf("Physics") >= 0
+                        && text.indexOf(" simulating") >= 0
+                        && text.indexOf("a ragdoll") >= 0;
             });
             g.step("hitboxes hidden, the view back", ctx -> {
                 ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false);
@@ -217,9 +258,12 @@ public class WorldRagdollScenario implements UIScenario {
 
         s.group("let go, she stands in her animation again", g -> {
             g.step("stop simulating", ctx -> blueprint(ctx).physics().setSimulatePhysics(false));
-            g.timeoutMs(10_000).waitUntil("she is drawn as her animation has her again", ctx -> poseOffAnimation(ctx) < 1e-3);
-            // her Rigid Body node starts again with her bodies where the animation has them: her wide sleeves as modelled,
-            // about square to the forearm, so out level with her arms down — gravity has them hanging within a third of a
+            g.timeoutMs(10_000)
+                    .waitUntil("she is drawn as her animation has her again", ctx -> poseOffAnimation(ctx) < 1e-3);
+            // her Rigid Body node starts again with her bodies where the animation has them: her wide sleeves as
+            // modelled,
+            // about square to the forearm, so out level with her arms down — gravity has them hanging within a third of
+            // a
             // second (measured), and the picture waits past that
             g.settleMs(1500).step("her bodies gone, her node back", ctx -> {
                 AnimationBlueprintComponent blueprint = blueprint(ctx);
@@ -242,41 +286,52 @@ public class WorldRagdollScenario implements UIScenario {
                 blueprint.setAllBodiesBelowSimulatePhysics(ARM, true, true);
                 ctx.put(PULL, pull);
             });
-            g.check("the component's pull on her forearm", ctx ->
-                    blueprint(ctx).physics().physicalAnimation(ctx.get(PULL), "Xiaobi_L") != null);
+            g.check(
+                    "the component's pull on her forearm",
+                    ctx -> blueprint(ctx).physics().physicalAnimation(ctx.get(PULL), "Xiaobi_L") != null);
             // ⚠️ a settle waits after its own step: the arm comes to rest after this one
             g.settleMs(1500).step("her bodies made again", ctx -> {
                 blueprint(ctx).physics().term();
                 blueprint(ctx).setAllBodiesBelowSimulatePhysics(ARM, true, true);
             });
-            g.check("the component put its pull on the new ones", ctx ->
-                    blueprint(ctx).physics().physicalAnimation(ctx.get(PULL), "Xiaobi_L") != null);
+            g.check(
+                    "the component put its pull on the new ones",
+                    ctx -> blueprint(ctx).physics().physicalAnimation(ctx.get(PULL), "Xiaobi_L") != null);
             g.step("where it rests under the pull", ctx -> {
                 Vector3f rest = hand(ctx);
                 ctx.log("her hand rests " + handOffAnimation(ctx) + " off the animation, at " + rest);
                 ctx.put(HAND_REST, rest);
             });
-            g.check("the arm simulates, the rest of her does not", ctx -> blueprint(ctx).isSimulatingPhysics("Xiaobi_L")
-                    && !blueprint(ctx).isSimulatingPhysics("Head"));
+            g.check(
+                    "the arm simulates, the rest of her does not",
+                    ctx -> blueprint(ctx).isSimulatingPhysics("Xiaobi_L")
+                            && !blueprint(ctx).isSimulatingPhysics("Head"));
             g.step("a blow on the forearm", ctx -> blueprint(ctx).addImpulse(new Vector3f(0, 4, 10), "Xiaobi_L", true));
             g.timeoutMs(3_000).waitUntil("flung", ctx -> hand(ctx).distance(ctx.<Vector3f>get(HAND_REST)) > 0.2);
             g.screenshot("world_ragdoll_04_arm_flung");
-            g.timeoutMs(6_000).waitUntil("pulled back to where it rests",
-                    ctx -> hand(ctx).distance(ctx.<Vector3f>get(HAND_REST)) < 0.05);
+            g.timeoutMs(6_000)
+                    .waitUntil(
+                            "pulled back to where it rests",
+                            ctx -> hand(ctx).distance(ctx.<Vector3f>get(HAND_REST)) < 0.05);
             g.screenshot("world_ragdoll_05_arm_back");
             g.step("the component stopped, the arm the animation's", ctx -> {
                 ctx.<PhysicalAnimationComponent>get(PULL).setEnabled(false);
                 blueprint(ctx).setAllBodiesBelowSimulatePhysics(ARM, false, true);
             });
-            g.check("its pulls let go", ctx ->
-                    blueprint(ctx).physics().physicalAnimation(ctx.get(PULL), "Xiaobi_L") == null);
-            g.step("started again", ctx -> ctx.<PhysicalAnimationComponent>get(PULL).setEnabled(true));
-            g.check("its pulls back on", ctx ->
-                    blueprint(ctx).physics().physicalAnimation(ctx.get(PULL), "Xiaobi_L") != null);
-            g.step("its pulls taken off", ctx ->
-                    ctx.<PhysicalAnimationComponent>get(PULL).applyPhysicalAnimationSettingsBelow(ARM, null, true));
-            g.check("none kept, none on her", ctx -> ctx.<PhysicalAnimationComponent>get(PULL).physicalAnimation("Xiaobi_L") == null
-                    && blueprint(ctx).physics().physicalAnimation(ctx.get(PULL), "Xiaobi_L") == null);
+            g.check(
+                    "its pulls let go",
+                    ctx -> blueprint(ctx).physics().physicalAnimation(ctx.get(PULL), "Xiaobi_L") == null);
+            g.step("started again", ctx -> ctx.<PhysicalAnimationComponent>get(PULL)
+                    .setEnabled(true));
+            g.check(
+                    "its pulls back on",
+                    ctx -> blueprint(ctx).physics().physicalAnimation(ctx.get(PULL), "Xiaobi_L") != null);
+            g.step("its pulls taken off", ctx -> ctx.<PhysicalAnimationComponent>get(PULL)
+                    .applyPhysicalAnimationSettingsBelow(ARM, null, true));
+            g.check(
+                    "none kept, none on her",
+                    ctx -> ctx.<PhysicalAnimationComponent>get(PULL).physicalAnimation("Xiaobi_L") == null
+                            && blueprint(ctx).physics().physicalAnimation(ctx.get(PULL), "Xiaobi_L") == null);
         });
 
         s.group("her blueprint switched off, the pull makes no bodies for it", g -> {
@@ -296,14 +351,21 @@ public class WorldRagdollScenario implements UIScenario {
                 pull.setStrengthMultiplyer(1);
                 pull.getBodyTargetTransform("Xiaobi_L");
             });
-            // ⚠️ what it kept is from before: UE keeps an Apply made while the mesh has no bodies, this one does not (doc 56)
-            g.check("no bodies made for her, what it kept unchanged", ctx -> source(ctx).physics().instance() == null
-                    && softPull().equals(ctx.<PhysicalAnimationComponent>get(PULL).physicalAnimation("Xiaobi_L")));
+            // ⚠️ what it kept is from before: UE keeps an Apply made while the mesh has no bodies, this one does not
+            // (doc 56)
+            g.check(
+                    "no bodies made for her, what it kept unchanged",
+                    ctx -> source(ctx).physics().instance() == null
+                            && softPull()
+                                    .equals(ctx.<PhysicalAnimationComponent>get(PULL)
+                                            .physicalAnimation("Xiaobi_L")));
             g.settleMs(500).step("her blueprint on again", ctx -> source(ctx).setEnabled(true));
-            g.step("her arm simulating: her bodies made again", ctx ->
-                    source(ctx).setAllBodiesBelowSimulatePhysics(ARM, true, true));
-            g.check("the pull she had is on the new ones", ctx -> source(ctx).physics().instance() != null
-                    && softPull().equals(source(ctx).physics().physicalAnimation(ctx.get(PULL), "Xiaobi_L")));
+            g.step("her arm simulating: her bodies made again", ctx -> source(ctx)
+                    .setAllBodiesBelowSimulatePhysics(ARM, true, true));
+            g.check(
+                    "the pull she had is on the new ones",
+                    ctx -> source(ctx).physics().instance() != null
+                            && softPull().equals(source(ctx).physics().physicalAnimation(ctx.get(PULL), "Xiaobi_L")));
         });
 
         s.group("the source it was named removed, it pulls hers again", g -> {
@@ -316,23 +378,26 @@ public class WorldRagdollScenario implements UIScenario {
                 pull.setSkeletalMeshComponent(other);
                 ctx.require("it pulls that one now", pull.poseSource() == other);
             });
-            g.check("its pulls on her let go", ctx ->
-                    source(ctx).physics().physicalAnimation(ctx.get(PULL), "Xiaobi_L") == null);
+            g.check(
+                    "its pulls on her let go",
+                    ctx -> source(ctx).physics().physicalAnimation(ctx.get(PULL), "Xiaobi_L") == null);
             g.step("that source removed", ctx -> {
                 ESObject probe = ctx.get(PROBE);
                 probe.removeComponent(probe.getComponent(AnimationComponent.class));
             });
-            g.step("a pull on her arm", ctx ->
-                    ctx.<PhysicalAnimationComponent>get(PULL).applyPhysicalAnimationSettingsBelow(ARM, softPull(), true));
-            g.check("it went back to hers: the pull is on her arm", ctx ->
-                    ctx.<PhysicalAnimationComponent>get(PULL).poseSource() == source(ctx)
+            g.step("a pull on her arm", ctx -> ctx.<PhysicalAnimationComponent>get(PULL)
+                    .applyPhysicalAnimationSettingsBelow(ARM, softPull(), true));
+            g.check(
+                    "it went back to hers: the pull is on her arm",
+                    ctx -> ctx.<PhysicalAnimationComponent>get(PULL).poseSource() == source(ctx)
                             && source(ctx).physics().physicalAnimation(ctx.get(PULL), "Xiaobi_L") != null);
             g.step("her bodies made again", ctx -> {
                 source(ctx).physics().term();
                 source(ctx).setAllBodiesBelowSimulatePhysics(ARM, true, true);
             });
-            g.check("it put the pull on the new ones: it hears hers now", ctx ->
-                    source(ctx).physics().physicalAnimation(ctx.get(PULL), "Xiaobi_L") != null);
+            g.check(
+                    "it put the pull on the new ones: it hears hers now",
+                    ctx -> source(ctx).physics().physicalAnimation(ctx.get(PULL), "Xiaobi_L") != null);
         });
 
         s.teardown("her bodies gone, her pulls with them", ctx -> {
@@ -368,13 +433,13 @@ public class WorldRagdollScenario implements UIScenario {
 
     /** A soft pull (2 Hz): it holds the arm a little under the animation against gravity, so a blow shows. */
     private static PhysicalAnimationSettings softPull() {
-        return PhysicalAnimationSettings.makePhysicalAnimationSettings(false, new SpringSetting(2, 1),
-                new SpringSetting(2, 1), 0, 0);
+        return PhysicalAnimationSettings.makePhysicalAnimationSettings(
+                false, new SpringSetting(2, 1), new SpringSetting(2, 1), 0, 0);
     }
 
     private static PhysicalAnimationSettings stiffPull() {
-        return PhysicalAnimationSettings.makePhysicalAnimationSettings(false, new SpringSetting(20, 2),
-                new SpringSetting(20, 2), 0, 0);
+        return PhysicalAnimationSettings.makePhysicalAnimationSettings(
+                false, new SpringSetting(20, 2), new SpringSetting(20, 2), 0, 0);
     }
 
     /** Her blueprint as the switched-off group kept it: one switched off is not looked up again. */
@@ -411,12 +476,12 @@ public class WorldRagdollScenario implements UIScenario {
             pose.matrix(i).getTranslation(at);
             double y = place.transformPosition(new Vector3d(at.x, at.y, at.z)).y - entity.getY();
             if (!Double.isFinite(y)) {
-                return new double[]{Double.NaN, Double.NaN};
+                return new double[] {Double.NaN, Double.NaN};
             }
             low = Math.min(low, y);
             high = Math.max(high, y);
         }
-        return new double[]{low, high};
+        return new double[] {low, high};
     }
 
     /**
@@ -441,15 +506,36 @@ public class WorldRagdollScenario implements UIScenario {
         Vector3f a = new Vector3f(), b = new Vector3f();
         for (String bone : BODY_BONES) {
             int i = skeleton.indexOf(bone);
-            worst = Math.max(worst, drawn.matrix(i).getTranslation(a).distance(animated.matrix(i).getTranslation(b)));
+            worst = Math.max(
+                    worst,
+                    drawn.matrix(i)
+                            .getTranslation(a)
+                            .distance(animated.matrix(i).getTranslation(b)));
         }
         return worst;
     }
 
     /** Her body's bones: what her Set Simulate Physics turns over */
-    private static final String[] BODY_BONES = {"Spine_a", "Spine_b", "Spine_c", "Spine_d", "Neck", "Head", "Dabi_L",
-            "Dabi_R", "Xiaobi_L", "Xiaobi_R", "Hand_L", "Hand_R", "Datui_L", "Datui_R", "Xiaotui_L", "Xiaotui_R", "Foot_L",
-            "Foot_R"};
+    private static final String[] BODY_BONES = {
+        "Spine_a",
+        "Spine_b",
+        "Spine_c",
+        "Spine_d",
+        "Neck",
+        "Head",
+        "Dabi_L",
+        "Dabi_R",
+        "Xiaobi_L",
+        "Xiaobi_R",
+        "Hand_L",
+        "Hand_R",
+        "Datui_L",
+        "Datui_R",
+        "Xiaotui_L",
+        "Xiaotui_R",
+        "Foot_L",
+        "Foot_R"
+    };
 
     private static Vector3f hand(TestContext ctx) {
         return hand(blueprint(ctx));
@@ -457,7 +543,10 @@ public class WorldRagdollScenario implements UIScenario {
 
     /** Her left hand as drawn, in her model's space. */
     static Vector3f hand(AnimationBlueprintComponent blueprint) {
-        return blueprint.modelPose().matrix(blueprint.poseSkeleton().indexOf("Hand_L")).getTranslation(new Vector3f());
+        return blueprint
+                .modelPose()
+                .matrix(blueprint.poseSkeleton().indexOf("Hand_L"))
+                .getTranslation(new Vector3f());
     }
 
     /** How far her left hand is drawn from where the animation has it, in her model's space. */

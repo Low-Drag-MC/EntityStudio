@@ -39,12 +39,13 @@ public final class VanillaArmorExecution implements Executions.Execution {
 
     @Override
     public void run(ExecutionContext context, ExecutionOutput output) {
-        float raw = context.setByCaller(DamageExecution.DAMAGE_CALLER,
-                context.captureSource(AttributeSets.ATTACK_POWER));
+        float raw =
+                context.setByCaller(DamageExecution.DAMAGE_CALLER, context.captureSource(AttributeSets.ATTACK_POWER));
         float multiplier = context.transientValue(DamageExecution.MULTIPLIER, 1f);
         float damage = raw * multiplier;
 
-        float dealt = afterArmor(damage,
+        float dealt = afterArmor(
+                damage,
                 context.captureTarget(AttributeSets.ARMOR),
                 context.captureTarget(AttributeSets.ARMOR_TOUGHNESS));
         output.add(AttributeSets.DAMAGE, dealt);

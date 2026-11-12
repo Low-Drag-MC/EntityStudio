@@ -15,10 +15,9 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import com.mojang.serialization.Codec;
-import net.minecraft.network.chat.Component;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
 
 /**
  * <b>Rigid Body</b> — Unreal's node of the same name (doc 56 §18): a physics asset's bodies on the pose, the simulated
@@ -33,18 +32,37 @@ public class RigidBodyEditorNode extends SkeletalControlEditorNode {
     public static final String SIM_SPACE_GROUP = "es.rigid_body.category.sim_space";
     public static final String COLLISION_CATEGORY = "es.rigid_body.category.collision";
 
-    static final List<String> SETTINGS_FIELDS = List.of("defaultToSkeletalMeshPhysicsAsset", "useDefaultAsSimulated",
-            "useOverrideWorldGravity", "overrideWorldGravity", "externalForce", "componentLinearAccScale",
-            "componentLinearVelScale", "componentAppliedLinearAccClamp");
-    static final List<String> SIM_SPACE_FIELDS = List.of("simSpaceWorldAlpha", "simSpaceVelocityScaleZ",
-            "simSpaceDampingAlpha", "simSpaceMaxLinearVelocity", "simSpaceMaxAngularVelocity", "simSpaceMaxLinearAcceleration",
-            "simSpaceMaxAngularAcceleration", "simSpaceExternalLinearDrag", "simSpaceExternalLinearVelocity",
+    static final List<String> SETTINGS_FIELDS = List.of(
+            "defaultToSkeletalMeshPhysicsAsset",
+            "useDefaultAsSimulated",
+            "useOverrideWorldGravity",
+            "overrideWorldGravity",
+            "externalForce",
+            "componentLinearAccScale",
+            "componentLinearVelScale",
+            "componentAppliedLinearAccClamp");
+    static final List<String> SIM_SPACE_FIELDS = List.of(
+            "simSpaceWorldAlpha",
+            "simSpaceVelocityScaleZ",
+            "simSpaceDampingAlpha",
+            "simSpaceMaxLinearVelocity",
+            "simSpaceMaxAngularVelocity",
+            "simSpaceMaxLinearAcceleration",
+            "simSpaceMaxAngularAcceleration",
+            "simSpaceExternalLinearDrag",
+            "simSpaceExternalLinearVelocity",
             "simSpaceExternalAngularVelocity");
-    static final List<String> SETTINGS_AFTER_FIELDS = List.of("baseBoneRef", "simulationSpace", "transferBoneVelocities",
-            "freezeIncomingPoseOnStart", "clampLinearTranslationLimitToRefPose", "worldSpaceMinimumScale",
-            "evaluationResetTime", "simulationTiming");
-    static final List<String> COLLISION_FIELDS = List.of("enableWorldGeometry", "cachedBoundsScale",
-            "forceDisableCollisionBetweenConstraintBodies", "allowCCD");
+    static final List<String> SETTINGS_AFTER_FIELDS = List.of(
+            "baseBoneRef",
+            "simulationSpace",
+            "transferBoneVelocities",
+            "freezeIncomingPoseOnStart",
+            "clampLinearTranslationLimitToRefPose",
+            "worldSpaceMinimumScale",
+            "evaluationResetTime",
+            "simulationTiming");
+    static final List<String> COLLISION_FIELDS = List.of(
+            "enableWorldGeometry", "cachedBoundsScale", "forceDisableCollisionBetweenConstraintBodies", "allowCCD");
 
     private final SettingsRows rows = new SettingsRows(this, DEFAULTS);
 
@@ -56,10 +74,20 @@ public class RigidBodyEditorNode extends SkeletalControlEditorNode {
     @Override
     protected void defineOwnOptions(IOptionDefinitionContext context) {
         // Unreal's OverridePhysicsAsset: empty is the pose source's (Default To Skeletal Mesh Physics Asset)
-        PinnableOptions.define(context, "overridePhysicsAsset", TypeHandles.STRING, "", Codec.STRING,
-                Component.translatable("es.rigid_body.override_physics_asset"), false,
+        PinnableOptions.define(
+                context,
+                "overridePhysicsAsset",
+                TypeHandles.STRING,
+                "",
+                Codec.STRING,
+                Component.translatable("es.rigid_body.override_physics_asset"),
+                false,
                 (get, set) -> IConfigurable.create(group -> group.addConfigurator(new AssetRefConfigurator<>(
-                        "", get, set, PhysicsAssetResource.INSTANCE, PhysicsAsset.class,
+                        "",
+                        get,
+                        set,
+                        PhysicsAssetResource.INSTANCE,
+                        PhysicsAsset.class,
                         ref -> PhysicsAssetResource.INSTANCE.getIcon()))));
         for (String field : settingsFields()) {
             rows.defineOptions(context, field);
@@ -76,14 +104,21 @@ public class RigidBodyEditorNode extends SkeletalControlEditorNode {
             }
             return group;
         });
-        rows.category(context, "collisionCategory", COLLISION_CATEGORY,
+        rows.category(
+                context,
+                "collisionCategory",
+                COLLISION_CATEGORY,
                 () -> rows.group(COLLISION_CATEGORY, false, COLLISION_FIELDS));
     }
 
     @Override
     protected void defineOwnPorts(IPortDefinitionContext context) {
-        PinnableOptions.definePort(context, this, "overridePhysicsAsset",
-                EsAssetTypeHandles.of(ESAssetKinds.PHYSICS_ASSET), "",
+        PinnableOptions.definePort(
+                context,
+                this,
+                "overridePhysicsAsset",
+                EsAssetTypeHandles.of(ESAssetKinds.PHYSICS_ASSET),
+                "",
                 Component.translatable("es.rigid_body.override_physics_asset"));
     }
 

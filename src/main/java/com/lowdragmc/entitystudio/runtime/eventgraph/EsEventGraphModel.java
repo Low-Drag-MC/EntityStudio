@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.runtime.eventgraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
-
 import java.util.List;
 
 /**

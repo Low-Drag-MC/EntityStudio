@@ -35,16 +35,17 @@ import org.jetbrains.annotations.Nullable;
  */
 @ScriptStruct
 @ScriptClass(threadSafe = true)
-public record GameplayEventData(@ScriptProperty(name = "eventTag") GameplayTag tag,
-                                @ScriptProperty @Nullable Entity instigator,
-                                @ScriptProperty @Nullable Entity target,
-                                @ScriptProperty(name = "eventMagnitude") float magnitude,
-                                @ScriptProperty GameplayTagContainer instigatorTags,
-                                @ScriptProperty GameplayTagContainer targetTags,
-                                @ScriptProperty(name = "contextHandle") EffectContext context,
-                                @ScriptProperty com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle targetData,
-                                @ScriptProperty @Nullable Object optionalObject,
-                                @ScriptProperty @Nullable Object optionalObject2) {
+public record GameplayEventData(
+        @ScriptProperty(name = "eventTag") GameplayTag tag,
+        @ScriptProperty @Nullable Entity instigator,
+        @ScriptProperty @Nullable Entity target,
+        @ScriptProperty(name = "eventMagnitude") float magnitude,
+        @ScriptProperty GameplayTagContainer instigatorTags,
+        @ScriptProperty GameplayTagContainer targetTags,
+        @ScriptProperty(name = "contextHandle") EffectContext context,
+        @ScriptProperty com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle targetData,
+        @ScriptProperty @Nullable Object optionalObject,
+        @ScriptProperty @Nullable Object optionalObject2) {
 
     public GameplayEventData {
         if (tag == null) {
@@ -53,8 +54,8 @@ public record GameplayEventData(@ScriptProperty(name = "eventTag") GameplayTag t
         instigatorTags = instigatorTags == null ? GameplayTagContainer.EMPTY : instigatorTags;
         targetTags = targetTags == null ? GameplayTagContainer.EMPTY : targetTags;
         context = context == null ? EffectContext.NONE : context;
-        targetData = targetData == null ? com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle.EMPTY
-                : targetData;
+        targetData =
+                targetData == null ? com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle.EMPTY : targetData;
     }
 
     /** An event with nothing on it but its name. */
@@ -62,8 +63,8 @@ public record GameplayEventData(@ScriptProperty(name = "eventTag") GameplayTag t
         return of(tag, null, null, 0f);
     }
 
-    public static GameplayEventData of(GameplayTag tag, @Nullable Entity instigator,
-                                       @Nullable Entity target, float magnitude) {
+    public static GameplayEventData of(
+            GameplayTag tag, @Nullable Entity instigator, @Nullable Entity target, float magnitude) {
         return new GameplayEventData(tag, instigator, target, magnitude, null, null, null, null, null, null);
     }
 }

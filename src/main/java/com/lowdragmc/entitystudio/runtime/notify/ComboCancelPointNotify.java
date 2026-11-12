@@ -28,16 +28,17 @@ import org.jetbrains.annotations.Nullable;
 public final class ComboCancelPointNotify extends ConfiguredInstantNotify implements ComboCancelPointSource {
 
     public static final String ID = "es:combo_cancel_point";
-    public static final NotifyType<ComboCancelPointNotify> TYPE = NotifyTypes.register(
-            NotifyType.builder(ID, NotifyKind.INSTANT, ComboCancelPointNotify::new).montageOnly().color(0xFFB07FE0)
+    public static final NotifyType<ComboCancelPointNotify> TYPE =
+            NotifyTypes.register(NotifyType.builder(ID, NotifyKind.INSTANT, ComboCancelPointNotify::new)
+                    .montageOnly()
+                    .color(0xFFB07FE0)
                     .build());
 
     /** What a move picks it by; empty for one no move needs to tell apart. */
     @Configurable(name = "es.notify.combo_cancel_point.name", tips = "es.notify.combo_cancel_point.name.tips")
     private String pointName = "";
 
-    public ComboCancelPointNotify() {
-    }
+    public ComboCancelPointNotify() {}
 
     /** One a move picks by {@code name}. */
     public static ComboCancelPointNotify named(String name) {
@@ -79,6 +80,5 @@ public final class ComboCancelPointNotify extends ConfiguredInstantNotify implem
 
     /** Nothing as the playhead crosses it: the combo reads where it is. */
     @Override
-    public void notify(NotifyContext ctx) {
-    }
+    public void notify(NotifyContext ctx) {}
 }

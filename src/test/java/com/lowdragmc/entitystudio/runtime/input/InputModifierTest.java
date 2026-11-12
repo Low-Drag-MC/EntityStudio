@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.runtime.input.modifiers.DeadZoneModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.NegateModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.ResponseCurveModifier;
@@ -7,13 +11,8 @@ import com.lowdragmc.entitystudio.runtime.input.modifiers.ScalarModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.ScaleByDeltaTimeModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.SmoothModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /** What each built-in modifier does to a value. */
 class InputModifierTest {
@@ -124,7 +123,10 @@ class InputModifierTest {
         ResponseCurveModifier curve = new ResponseCurveModifier();
         curve.x = 2f;
         assertEquals(0.25f, curve.modify(InputValue.of(0.5f), 0.05f).x(), 1e-5f);
-        assertEquals(-0.25f, curve.modify(InputValue.of(-0.5f), 0.05f).x(), 1e-5f,
+        assertEquals(
+                -0.25f,
+                curve.modify(InputValue.of(-0.5f), 0.05f).x(),
+                1e-5f,
                 "a negative raised to a power must not become NaN or flip");
         assertEquals(1f, curve.modify(InputValue.of(1f), 0.05f).x(), 1e-5f, "full stays full");
     }
@@ -132,8 +134,13 @@ class InputModifierTest {
     /** Every built-in is reachable by id, or an asset cannot be loaded back. */
     @Test
     void everyBuiltInModifierIsRegistered() {
-        for (String id : List.of(NegateModifier.ID, SwizzleModifier.ID, DeadZoneModifier.ID,
-                ScalarModifier.ID, ScaleByDeltaTimeModifier.ID, SmoothModifier.ID,
+        for (String id : List.of(
+                NegateModifier.ID,
+                SwizzleModifier.ID,
+                DeadZoneModifier.ID,
+                ScalarModifier.ID,
+                ScaleByDeltaTimeModifier.ID,
+                SmoothModifier.ID,
                 ResponseCurveModifier.ID)) {
             InputModifier created = InputModifiers.create(id);
             assertNotNull(created, id + " is not in the registry");

@@ -12,13 +12,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>One component's tab</b> in the debugger window — one component on one body, opened from the Hierarchy:
@@ -56,6 +55,7 @@ final class ComponentTab extends View {
     private final Class<?> componentClass;
     /** What its kind of component is called — fixed by its class, so said while its mount is being rebuilt too. */
     private final String componentName;
+
     private String objectName = "?";
     private final Label where = new Label();
     private final Label status = new Label();
@@ -66,6 +66,7 @@ final class ComponentTab extends View {
     private int statusColour;
     /** The sections' parent — the tab itself when one of them fills, else a scroller's content. */
     private final UIElement sectionColumn = new UIElement();
+
     private final List<Built> sections = new ArrayList<>();
     /** What scrolls the sections, when none of them fills — null when one does. */
     @Nullable
@@ -93,7 +94,8 @@ final class ComponentTab extends View {
         status.layout(l -> l.height(DebugLinesView.ROW_HEIGHT).paddingHorizontal(2));
         addChildren(where, status);
 
-        sectionColumn.layout(l -> l.widthPercent(100).flexDirection(FlexDirection.COLUMN).gapAll(2));
+        sectionColumn.layout(
+                l -> l.widthPercent(100).flexDirection(FlexDirection.COLUMN).gapAll(2));
         buildSections();
         writeHeader();
     }
@@ -262,7 +264,9 @@ final class ComponentTab extends View {
             boolean inSight = now && !built.group.isCollapse();
             if (inSight != built.shown) {
                 built.shown = inSight;
-                run(built, inSight ? "come forward" : "go behind",
+                run(
+                        built,
+                        inSight ? "come forward" : "go behind",
                         inSight ? built.section::onShown : built.section::onHidden);
             }
         }
@@ -295,8 +299,9 @@ final class ComponentTab extends View {
         int colour = state.colour();
         // which body as well as where on it: tabs of several bodies are open at once
         Entity body = context.entity();
-        String path = local == null ? whereText : DebugNames.entity(body) + "  #" + body.getId() + DebugNames.STEP
-                + DebugNames.path(local);
+        String path = local == null
+                ? whereText
+                : DebugNames.entity(body) + "  #" + body.getId() + DebugNames.STEP + DebugNames.path(local);
         // ⚠️ written only when they change: setting a label re-lays the tab out, and this runs every tick
         if (!path.equals(whereText)) {
             whereText = path;
@@ -375,9 +380,13 @@ final class ComponentTab extends View {
     }
 
     private void warn(Built built, String doing, Throwable e) {
-        WarnOnce.warn("debug-section-" + built.debugger.getClass().getName() + "-" + doing,
-                "the debugger '{}' failed to {} for {}: {}", built.debugger.titleKey(), doing,
-                context.address(), e);
+        WarnOnce.warn(
+                "debug-section-" + built.debugger.getClass().getName() + "-" + doing,
+                "the debugger '{}' failed to {} for {}: {}",
+                built.debugger.titleKey(),
+                doing,
+                context.address(),
+                e);
     }
 
     // -------------------------------------------------------------------------------- for a test
@@ -447,7 +456,8 @@ final class ComponentTab extends View {
             boolean taller = scroller.getContainerHeight() > scroller.viewPort.getContentHeight() + 0.5f;
             if (taller != scroller.verticalScroller.isDisplayed()) {
                 problems.add("content " + scroller.getContainerHeight() + " in a view of "
-                        + scroller.viewPort.getContentHeight() + ", scroll bar shown " + scroller.verticalScroller.isDisplayed());
+                        + scroller.viewPort.getContentHeight() + ", scroll bar shown "
+                        + scroller.verticalScroller.isDisplayed());
             }
         }
         return problems;

@@ -1,13 +1,13 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.TransitionRuleGraph;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
+import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
@@ -22,10 +22,9 @@ import net.minecraft.network.chat.Component;
  */
 public final class GetVariableEditorNodes {
 
-    private GetVariableEditorNodes() {
-    }
+    private GetVariableEditorNodes() {}
 
-    static abstract class Base extends AnimEditorNode {
+    abstract static class Base extends AnimEditorNode {
         @Override
         public String irTypeId() {
             return "var.get";
@@ -33,9 +32,11 @@ public final class GetVariableEditorNodes {
 
         @Override
         public void onDefineOptions(IOptionDefinitionContext context) {
-            context.addOption("var", TypeHandles.STRING).withDefaultValue("")
+            context.addOption("var", TypeHandles.STRING)
+                    .withDefaultValue("")
                     .withDisplayName(Component.translatable("es.node.option.var"))
-                    .showInInspectorOnly().build();
+                    .showInInspectorOnly()
+                    .build();
         }
 
         /**
@@ -46,8 +47,7 @@ public final class GetVariableEditorNodes {
         @Override
         public Component getDisplayName() {
             String name = readStringOption("var", "");
-            return name.isEmpty() ? super.getDisplayName()
-                    : Component.translatable("es.node.get_var.named", name);
+            return name.isEmpty() ? super.getDisplayName() : Component.translatable("es.node.get_var.named", name);
         }
 
         /**
@@ -74,7 +74,9 @@ public final class GetVariableEditorNodes {
         abstract TypeHandle fallbackType();
     }
 
-    @NodeAttribute(name = "es.node.get_var_float", group = "variable",
+    @NodeAttribute(
+            name = "es.node.get_var_float",
+            group = "variable",
             graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class GetFloat extends Base {
         @Override
@@ -83,7 +85,9 @@ public final class GetVariableEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.get_var_vector", group = "variable",
+    @NodeAttribute(
+            name = "es.node.get_var_vector",
+            group = "variable",
             graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class GetVector extends Base {
         @Override
@@ -92,7 +96,9 @@ public final class GetVariableEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.get_var_bool", group = "variable",
+    @NodeAttribute(
+            name = "es.node.get_var_bool",
+            group = "variable",
             graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class GetBool extends Base {
         @Override
@@ -112,7 +118,9 @@ public final class GetVariableEditorNodes {
      * <p>The output pin follows the variable, like every other getter here — which is what makes it
      * connect: it and a pinned Sequence Player's clip port are the same handle.
      */
-    @NodeAttribute(name = "es.node.get_var_ref", group = "variable",
+    @NodeAttribute(
+            name = "es.node.get_var_ref",
+            group = "variable",
             graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
     public static class GetRef extends Base {
         @Override

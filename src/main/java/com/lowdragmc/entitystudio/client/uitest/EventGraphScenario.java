@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
 import com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
@@ -15,7 +16,6 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.ItemLibraryItem
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.node.NodeElement;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
@@ -23,10 +23,9 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The Event Graph end to end: authored in the editor's own graph model, saved, reloaded, compiled,
@@ -37,7 +36,10 @@ import java.util.List;
  * graph survives the asset round trip, that ES's nodes and KilaGraph's resolve in the same graph,
  * and that the value it produces is the value the preview instance reads on the same update.
  */
-@LDLRegisterClient(name = "es_event_graph", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_event_graph",
+        group = EsUiTest.EDITOR_GROUP,
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class EventGraphScenario implements UIScenario {
 
@@ -45,7 +47,9 @@ public class EventGraphScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "abp", "event").guiScale(2).scenarioTimeoutMs(180_000)
+        options.tags("entitystudio", "abp", "event")
+                .guiScale(2)
+                .scenarioTimeoutMs(180_000)
                 .settleAfterAssertions(false);
     }
 
@@ -54,16 +58,16 @@ public class EventGraphScenario implements UIScenario {
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
 
-        s.settleMs(1200).step("author a blueprint with an Event Graph",
-                        EsFixtures::createAndOpenEventBlueprint)
+        s.settleMs(1200)
+                .step("author a blueprint with an Event Graph", EsFixtures::createAndOpenEventBlueprint)
                 .waitUntil("the preview compiled a live instance", ctx -> instance(ctx) != null);
 
-        s.group("the graph survived the round trip and compiled", g -> g
-                .check("the live instance has an Event Graph installed", ctx -> {
-                    boolean present = instance(ctx).hasEventGraph();
-                    ctx.log("event graph installed = " + present);
-                    return present;
-                })
+        s.group("the graph survived the round trip and compiled", g -> g.check(
+                        "the live instance has an Event Graph installed", ctx -> {
+                            boolean present = instance(ctx).hasEventGraph();
+                            ctx.log("event graph installed = " + present);
+                            return present;
+                        })
                 // the graph is a blueprint now, so "did it survive" is a question about its nodes
                 .check("and the authored nodes came back with it", ctx -> {
                     EsEventGraph graph = eventGraph(ctx);
@@ -74,16 +78,13 @@ public class EventGraphScenario implements UIScenario {
                 // the point of the migration: KilaGraph's library is available beside ES's nodes
                 .check("KilaGraph's library is in this graph, and its Set Var is not", ctx -> {
                     var supported = eventGraph(ctx).getSupportNodes();
-                    return supported.contains(
-                                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class)
+                    return supported.contains(com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class)
                             && supported.contains(EsEventNodes.SetVariable.class)
-                            && !supported.contains(
-                                com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode.class);
+                            && !supported.contains(com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode.class);
                 }));
 
         EsUiTest.collapseScene(s, EsUiTest::blueprintView);
-        s.group("the outliner opens it as its own tab", g -> g
-                .step("double click the Event Graph row", ctx -> {
+        s.group("the outliner opens it as its own tab", g -> g.step("double click the Event Graph row", ctx -> {
                     var bounds = ctx.el(EsUiTest.row("event_graph")).bounds();
                     for (int i = 0; i < 2; i++) {
                         ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), 0);
@@ -97,7 +98,8 @@ public class EventGraphScenario implements UIScenario {
                 // matters: one is a regression, the other is the harness racing the editor.
                 .waitUntil("the Event Graph tab comes to the front", ctx -> {
                     ABPEditorView view = EsUiTest.blueprintView(ctx);
-                    var container = view == null ? null : view.eventGraphEditor().getViewContainer();
+                    var container =
+                            view == null ? null : view.eventGraphEditor().getViewContainer();
                     return container != null && container.isViewSelected(view.eventGraphEditor());
                 })
                 .check("and it is showing an Event Graph, not the pose graph", ctx -> {
@@ -107,15 +109,21 @@ public class EventGraphScenario implements UIScenario {
                 })
                 // frame it, or the capture is a close-up of one node and says nothing about the
                 // execution wire — which is the thing worth looking at
-                .step("frame the graph", ctx -> EsUiTest.blueprintView(ctx).eventGraphEditor()
-                        .getCurrentView().fitGraphChildren(40f))
+                .step("frame the graph", ctx -> EsUiTest.blueprintView(ctx)
+                        .eventGraphEditor()
+                        .getCurrentView()
+                        .fitGraphChildren(40f))
                 .settleMs(250)
                 // Building the node UI is what crashed: a vector input pin asks for a constant
                 // editor, and the editor read .x off a default the type never declared. Getting
                 // this far at all is the assertion; the screenshot shows the X/Y/Z fields.
-                .check("vector nodes drew their pins instead of taking the screen down",
-                        ctx -> EsUiTest.blueprintView(ctx).eventGraphEditor()
-                                .getCurrentView().getGraph() != null)
+                .check(
+                        "vector nodes drew their pins instead of taking the screen down",
+                        ctx -> EsUiTest.blueprintView(ctx)
+                                        .eventGraphEditor()
+                                        .getCurrentView()
+                                        .getGraph()
+                                != null)
                 // The object-valued pin, which is the one thing in this graph that is not a bundle
                 // of floats. A GameTest can evaluate these nodes all day and never build a pin;
                 // minting a TypeHandle for an interface, drawing a pin with no inline editor behind
@@ -125,16 +133,28 @@ public class EventGraphScenario implements UIScenario {
                 .check("the movement pin is an object type, and a wire survived on it", ctx -> {
                     var mover = com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers.fromType(
                             com.lowdragmc.entitystudio.runtime.movement.MovementView.class);
-                    NodeModel owning = memberNode(ctx, com.lowdragmc.entitystudio.runtime.eventgraph
-                            .AnimationBlueprintRun.class, "getOwningMovement", false);
+                    NodeModel owning = memberNode(
+                            ctx,
+                            com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class,
+                            "getOwningMovement",
+                            false);
                     // ⚠️ the Get Ground Speed fed by THAT node: the fixture has another, fed by the Mount variable,
                     // and its wire surviving would say nothing about this one
-                    NodeModel speed = fedBy(ctx, com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class,
-                            "getGroundSpeed", owning);
-                    var out = owning == null ? null : owning.getOutputsById()
-                            .get(com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT).getDataTypeHandle();
-                    var in = speed == null ? null : speed.getInputsById()
-                            .get(com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT).getDataTypeHandle();
+                    NodeModel speed = fedBy(
+                            ctx,
+                            com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class,
+                            "getGroundSpeed",
+                            owning);
+                    var out = owning == null
+                            ? null
+                            : owning.getOutputsById()
+                                    .get(com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT)
+                                    .getDataTypeHandle();
+                    var in = speed == null
+                            ? null
+                            : speed.getInputsById()
+                                    .get(com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT)
+                                    .getDataTypeHandle();
                     ctx.log("owning-movement out = " + out + ", ground-speed target fed by it = " + in);
                     // the target takes a mover reference — what a mover variable carries — and the mover the member
                     // hands out wires into it
@@ -145,21 +165,21 @@ public class EventGraphScenario implements UIScenario {
                 // type, and if the two disagreed this wire could not have been drawn — so the pin
                 // being equal to the node's is the assertion, not a formality.
                 .check("a reference variable's Get pin is the same object type", ctx -> {
-                    var fromVariable = movementPin(ctx, EsEventNodes.GetVariable.class, "out", false,
-                            "var", "Mount");
+                    var fromVariable = movementPin(ctx, EsEventNodes.GetVariable.class, "out", false, "var", "Mount");
                     ctx.log("get-variable out = " + fromVariable);
-                    return fromVariable != null && fromVariable.equals(
-                            com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers
-                                    .fromType(com.lowdragmc.entitystudio.runtime.movement.MovementView.class));
+                    return fromVariable != null
+                            && fromVariable.equals(
+                                    com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers.fromType(
+                                            com.lowdragmc.entitystudio.runtime.movement.MovementView.class));
                 })
                 // And the variable itself came back as a reference rather than being retyped to a
                 // Float on the way through the asset — which is what an unregistered or mishandled
                 // zero-width type would silently do.
                 .check("the reference variable survived the asset round trip", ctx -> {
                     var mount = EsUiTest.blueprintView(ctx).blueprint().variable("Mount");
-                    var type = mount == null ? null
-                            : com.lowdragmc.entitystudio.gui.editor.animgraph.abp
-                                    .AnimationBlueprint.typeOf(mount);
+                    var type = mount == null
+                            ? null
+                            : com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint.typeOf(mount);
                     ctx.log("Mount = " + (type == null ? "<missing>" : String.valueOf(type)));
                     return type != null && type.isReference();
                 })
@@ -170,8 +190,7 @@ public class EventGraphScenario implements UIScenario {
         // builds a translatable tip out of the step registry, which is exactly the sort of thing
         // that throws on a missing key and takes the whole panel down. Clicking it IS the test.
 
-        s.group("a vector variable feeds a vector node", g -> g
-                .step("set Velocity to (3, 0, 4)", ctx -> {
+        s.group("a vector variable feeds a vector node", g -> g.step("set Velocity to (3, 0, 4)", ctx -> {
                     AnimGraphInstance inst = instance(ctx);
                     int slot = inst.paramIndex("Velocity");
                     inst.setFloat(slot, 3f);
@@ -210,14 +229,13 @@ public class EventGraphScenario implements UIScenario {
                     // asks — types ARE handles now, and the old `VarType.get("estest:vector4")` went
                     // through a registry that no longer holds anything but the four built-ins, so it
                     // answered null and this check died before it could measure anything.
-                    var expected = com.lowdragmc.entitystudio.runtime.animation.EsVarTypes
-                            .handleFor(org.joml.Vector4f.class);
+                    var expected =
+                            com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.handleFor(org.joml.Vector4f.class);
                     var handle = getterPinOf(ctx, "Custom4");
                     ctx.log("Get(Custom4) pin = " + (handle == null ? "none" : handle.getIdentification())
                             + ", expected " + expected.getIdentification());
                     return handle == expected
-                            && handle != com.lowdragmc.lowdraglib2.nodegraphtookit.api.type
-                                    .TypeHandles.FLOAT;
+                            && handle != com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.FLOAT;
                 })
                 .check("and the three components are three consecutive slots", ctx -> {
                     AnimGraphInstance inst = instance(ctx);
@@ -228,7 +246,8 @@ public class EventGraphScenario implements UIScenario {
                             variable = v;
                         }
                     }
-                    return variable >= 0 && params.width(variable) == 3
+                    return variable >= 0
+                            && params.width(variable) == 3
                             && params.slotOf(variable) == inst.paramIndex("Velocity");
                 }));
 
@@ -238,11 +257,10 @@ public class EventGraphScenario implements UIScenario {
         // forever, the front-end exports the port as "value!missing", and the graph compiles
         // "successfully" while silently no longer writing the variable. That is the worst shape a
         // bug can have, so it gets its own check rather than trust.
-        s.group("retyping a variable keeps its wires alive", g -> g
-                .step("retype Echo from Float to Vector3", ctx -> {
+        s.group("retyping a variable keeps its wires alive", g -> g.step("retype Echo from Float to Vector3", ctx -> {
                     var blueprint = EsUiTest.blueprintView(ctx).blueprint();
-                    blueprint.setVariableType(blueprint.variable("Echo"),
-                            com.lowdragmc.entitystudio.core.animgraph.ir.VarType.VECTOR);
+                    blueprint.setVariableType(
+                            blueprint.variable("Echo"), com.lowdragmc.entitystudio.core.animgraph.ir.VarType.VECTOR);
                 })
                 .settleMs(300)
                 .check("the Set still has something wired into its value pin", ctx -> {
@@ -252,15 +270,13 @@ public class EventGraphScenario implements UIScenario {
                 })
                 .step("put it back to Float", ctx -> {
                     var blueprint = EsUiTest.blueprintView(ctx).blueprint();
-                    blueprint.setVariableType(blueprint.variable("Echo"),
-                            com.lowdragmc.entitystudio.core.animgraph.ir.VarType.FLOAT);
+                    blueprint.setVariableType(
+                            blueprint.variable("Echo"), com.lowdragmc.entitystudio.core.animgraph.ir.VarType.FLOAT);
                 })
                 .settleMs(300)
-                .check("and back again, the wire is still there",
-                        ctx -> valueWiresInto(ctx, "Echo") == 1));
+                .check("and back again, the wire is still there", ctx -> valueWiresInto(ctx, "Echo") == 1));
 
-        s.group("renaming a variable follows through to the nodes", g -> g
-                .step("rename Echo to Echoed", ctx -> {
+        s.group("renaming a variable follows through to the nodes", g -> g.step("rename Echo to Echoed", ctx -> {
                     var blueprint = EsUiTest.blueprintView(ctx).blueprint();
                     blueprint.renameVariable(blueprint.variable("Echo"), "Echoed");
                 })
@@ -280,7 +296,8 @@ public class EventGraphScenario implements UIScenario {
                 // the rest of the group — which reads as "the ease is broken", not as "the write
                 // went nowhere". It used to get this beat by accident, from the idle after the
                 // assertion that closed the previous group.
-                .settleMs(300).step("let the rename's recompile land", ctx -> { })
+                .settleMs(300)
+                .step("let the rename's recompile land", ctx -> {})
                 .step("set Speed and let one update pass", ctx -> {
                     AnimGraphInstance inst = instance(ctx);
                     inst.setFloat(inst.paramIndex("Speed"), 10f);
@@ -295,7 +312,8 @@ public class EventGraphScenario implements UIScenario {
                 // an idle step of its own: a settle runs AFTER the step it is attached to, so
                 // `settleMs(600).check(..)` asked the question a frame in and slept once it had the
                 // answer. The wait belongs between the two assertions, which is what this is.
-                .settleMs(600).step("give the ease time to finish", ctx -> { })
+                .settleMs(600)
+                .step("give the ease time to finish", ctx -> {})
                 .check("and it converges on the target", ctx -> {
                     float now = blend(ctx);
                     ctx.log("Blend settled at " + now);
@@ -316,32 +334,41 @@ public class EventGraphScenario implements UIScenario {
                 .type("ground speed")
                 .waitUntil("typing finds the mover's Get Ground Speed", ctx -> groundSpeedRow(ctx) != null);
         EsUiTest.doubleClick(s, "place Get Ground Speed", ctx -> centre(groundSpeedRow(ctx)));
-        s.waitUntil("the menu closed and the member is in the graph", ctx -> eventView(ctx).itemLibrary.getParent() == null
-                        && placed(ctx, MovementComponent.class, "getGroundSpeed", SPEED_CALLS) != null)
+        s.waitUntil(
+                        "the menu closed and the member is in the graph",
+                        ctx -> eventView(ctx).itemLibrary.getParent() == null
+                                && placed(ctx, MovementComponent.class, "getGroundSpeed", SPEED_CALLS) != null)
                 .check("its Target takes a mover, unwired, and it hands back a number", ctx -> {
                     NodeModel placed = placed(ctx, MovementComponent.class, "getGroundSpeed", SPEED_CALLS);
                     var target = placed.getInputsById().get(ScriptTargets.PORT);
                     var result = placed.getOutputsById().get(MemberNodes.RESULT);
                     ctx.log("target " + (target == null ? null : target.getDataTypeHandle()) + ", result "
                             + (result == null ? null : result.getDataTypeHandle()));
-                    return target != null && result != null && target.getConnectedWires().isEmpty()
-                            && target.getDataTypeHandle().equals(com.lowdragmc.lowdraglib2.nodegraphtookit.api.type
-                            .TypeHandleHelpers.fromType(MovementView.class));
+                    return target != null
+                            && result != null
+                            && target.getConnectedWires().isEmpty()
+                            && target.getDataTypeHandle()
+                                    .equals(
+                                            com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers
+                                                    .fromType(MovementView.class));
                 });
         // the blueprint's own function: offered here and nowhere a script runs
         EsUiTest.rightClickPoint(s, "right-click the canvas again", ctx -> emptyCanvasPoint(ctx));
         EsUiTest.clickMenuLeaf(s, "Add Node again", "Add Node");
-        s.waitUntil("the node menu is open again", ctx -> eventView(ctx).itemLibrary.getParent() != null)
+        s.waitUntil(
+                        "the node menu is open again",
+                        ctx -> eventView(ctx).itemLibrary.getParent() != null)
                 .type("curve value")
                 .waitUntil("typing finds the blueprint's Get Curve Value", ctx -> curveRow(ctx) != null);
         EsUiTest.doubleClick(s, "place Get Curve Value", ctx -> centre(curveRow(ctx)));
-        s.waitUntil("and it is in the graph, with no Target — it is the blueprint's own",
-                ctx -> {
+        s.waitUntil("and it is in the graph, with no Target — it is the blueprint's own", ctx -> {
                     NodeModel placed = placed(ctx, AnimationBlueprintRun.class, "getCurveValue", CURVE_CALLS);
-                    return eventView(ctx).itemLibrary.getParent() == null && placed != null
+                    return eventView(ctx).itemLibrary.getParent() == null
+                            && placed != null
                             && placed.getInputsById().get(ScriptTargets.PORT) == null;
                 })
-                .settleMs(300).screenshot("62_event_graph_members");
+                .settleMs(300)
+                .screenshot("62_event_graph_members");
 
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
     }
@@ -381,7 +408,7 @@ public class EventGraphScenario implements UIScenario {
      */
     private static float[] centre(UIElement element) {
         ElementBounds bounds = ElementBounds.of(element);
-        return new float[]{bounds.centerX(), bounds.centerY()};
+        return new float[] {bounds.centerX(), bounds.centerY()};
     }
 
     /**
@@ -406,14 +433,16 @@ public class EventGraphScenario implements UIScenario {
                         continue;
                     }
                     ElementBounds bounds = ElementBounds.of(element);
-                    if (x > bounds.x() - 10 && x < bounds.right() + 10
-                            && y > bounds.y() - 10 && y < bounds.bottom() + 10) {
+                    if (x > bounds.x() - 10
+                            && x < bounds.right() + 10
+                            && y > bounds.y() - 10
+                            && y < bounds.bottom() + 10) {
                         clear = false;
                         break;
                     }
                 }
                 if (clear) {
-                    return new float[]{x, y};
+                    return new float[] {x, y};
                 }
             }
         }
@@ -435,8 +464,10 @@ public class EventGraphScenario implements UIScenario {
         java.util.List<NodeModel> found = new java.util.ArrayList<>();
         String ref = ScriptMembers.ref(owner, member);
         for (var model : eventGraph(ctx).graphModel.getNodeModels()) {
-            if (model instanceof ICustomNodeModel custom && custom.getNode() instanceof MemberNodes.CallFunction call
-                    && ref.equals(call.memberRef()) && model instanceof NodeModel node) {
+            if (model instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof MemberNodes.CallFunction call
+                    && ref.equals(call.memberRef())
+                    && model instanceof NodeModel node) {
                 found.add(node);
             }
         }
@@ -448,7 +479,8 @@ public class EventGraphScenario implements UIScenario {
     private static NodeModel placed(TestContext ctx, Class<?> owner, String member, String before) {
         java.util.List<NodeModel> was = ctx.get(before);
         java.util.List<NodeModel> added = calls(ctx, owner, member).stream()
-                .filter(node -> was.stream().noneMatch(old -> old == node)).toList();
+                .filter(node -> was.stream().noneMatch(old -> old == node))
+                .toList();
         return added.size() == 1 ? added.getFirst() : null;
     }
 
@@ -485,19 +517,23 @@ public class EventGraphScenario implements UIScenario {
      * {@code wiredTarget}, so the wire's survival through the asset is what is being looked at.
      */
     @org.jetbrains.annotations.Nullable
-    private static NodeModel fedBy(TestContext ctx, Class<?> owner, String member, @org.jetbrains.annotations.Nullable
-                                   NodeModel source) {
+    private static NodeModel fedBy(
+            TestContext ctx, Class<?> owner, String member, @org.jetbrains.annotations.Nullable NodeModel source) {
         if (source == null) {
             return null;
         }
         String ref = com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.ref(owner, member);
         for (var model : eventGraph(ctx).graphModel.getNodeModels()) {
             if (model instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.script.member.MemberNodes
-                    .CallFunction call && ref.equals(call.memberRef()) && model instanceof NodeModel node) {
+                    && custom.getNode()
+                            instanceof com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.CallFunction call
+                    && ref.equals(call.memberRef())
+                    && model instanceof NodeModel node) {
                 var target = node.getInputsById().get(com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
-                if (target != null && target.getConnectedWires().stream().anyMatch(wire -> wire.getFromPort() != null
-                        && wire.getFromPort().getNodeModel() == source)) {
+                if (target != null
+                        && target.getConnectedWires().stream()
+                                .anyMatch(wire -> wire.getFromPort() != null
+                                        && wire.getFromPort().getNodeModel() == source)) {
                     return node;
                 }
             }
@@ -509,10 +545,13 @@ public class EventGraphScenario implements UIScenario {
         String ref = com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.ref(owner, member);
         for (var model : eventGraph(ctx).graphModel.getNodeModels()) {
             if (model instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.script.member.MemberNodes
-                    .CallFunction call && ref.equals(call.memberRef()) && model instanceof NodeModel node
-                    && (!wiredTarget || com.lowdragmc.entitystudio.runtime.script.ScriptTargets.wired(node,
-                    com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT))) {
+                    && custom.getNode()
+                            instanceof com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.CallFunction call
+                    && ref.equals(call.memberRef())
+                    && model instanceof NodeModel node
+                    && (!wiredTarget
+                            || com.lowdragmc.entitystudio.runtime.script.ScriptTargets.wired(
+                                    node, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT))) {
                 return node;
             }
         }
@@ -528,16 +567,22 @@ public class EventGraphScenario implements UIScenario {
      */
     @org.jetbrains.annotations.Nullable
     private static com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle movementPin(
-            TestContext ctx, Class<?> nodeClass, String pin, boolean input,
+            TestContext ctx,
+            Class<?> nodeClass,
+            String pin,
+            boolean input,
             @org.jetbrains.annotations.Nullable String optionId,
             @org.jetbrains.annotations.Nullable String optionValue) {
         for (var model : eventGraph(ctx).graphModel.getNodeModels()) {
-            if (model instanceof ICustomNodeModel custom && nodeClass.isInstance(custom.getNode())
+            if (model instanceof ICustomNodeModel custom
+                    && nodeClass.isInstance(custom.getNode())
                     && model instanceof NodeModel node) {
                 if (optionId != null && !optionValue.equals(readOption(node, optionId))) {
                     continue;
                 }
-                var port = input ? node.getInputsById().get(pin) : node.getOutputsById().get(pin);
+                var port = input
+                        ? node.getInputsById().get(pin)
+                        : node.getOutputsById().get(pin);
                 if (port != null) {
                     return port.getDataTypeHandle();
                 }

@@ -25,14 +25,13 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.function.Predicate;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.HashSet;
-import java.util.Set;
-import java.util.function.Predicate;
 
 /**
  * <b>A combo graph's own tab</b> (doc 57 §11.6): the graph on a canvas ({@link ComboGraphCanvas} — moves as boxes, the
@@ -50,6 +49,7 @@ public class ComboGraphEditorView extends View {
 
     /** ⚠️ A detached copy, replaced whole by an undo: everything here reads it through {@link #graph()}. */
     private ComboGraph working;
+
     private final boolean writable;
     private final Predicate<ComboGraph> onSave;
     private final Runnable onCreateCopy;
@@ -62,12 +62,14 @@ public class ComboGraphEditorView extends View {
     private CompoundTag last;
     /** The graph as the library has it — dirty is the two differing, so an undo back to it is clean again. */
     private CompoundTag saved;
+
     private boolean dirty;
+
     @Nullable
     private IResourcePath assetPath;
 
-    public ComboGraphEditorView(ComboGraph working, boolean writable, Predicate<ComboGraph> onSave,
-                                Runnable onCreateCopy) {
+    public ComboGraphEditorView(
+            ComboGraph working, boolean writable, Predicate<ComboGraph> onSave, Runnable onCreateCopy) {
         super(VIEW_NAME, ComboGraphResource.INSTANCE.getIcon());
         this.working = working;
         this.writable = writable;
@@ -95,8 +97,9 @@ public class ComboGraphEditorView extends View {
         var columns = rootWindow
                 .splitStyle(style -> style.percentage(70).minPercentage(30).maxPercentage(90))
                 .splitNew(YogaEdge.LEFT);
-        dock(columns.getFirst().setImmortal(true), pane("es.combo.canvas.title", ComboGraphResource.INSTANCE.getIcon(),
-                canvas));
+        dock(
+                columns.getFirst().setImmortal(true),
+                pane("es.combo.canvas.title", ComboGraphResource.INSTANCE.getIcon(), canvas));
         dock(columns.getSecond().setImmortal(true), pane("es.combo.details.title", Icons.SETTINGS, inspector));
         addChild(rootWindow);
         // a drop no inner window claims keeps bubbling, and the editor's own centre window would take one of our panes
@@ -159,8 +162,11 @@ public class ComboGraphEditorView extends View {
         Editor editor = getEditor();
         if (editor != null) {
             // execute = false: the change already happened, this only records how to get back
-            editor.historyView.pushHistory(Component.translatable(nameKey),
-                    EditAction.of(() -> restore(after), () -> restore(before)), source, false);
+            editor.historyView.pushHistory(
+                    Component.translatable(nameKey),
+                    EditAction.of(() -> restore(after), () -> restore(before)),
+                    source,
+                    false);
         }
     }
 
@@ -183,7 +189,7 @@ public class ComboGraphEditorView extends View {
         if (configurable == null) {
             return;
         }
-        var rows = inspector.inspect(configurable, null, () -> { });
+        var rows = inspector.inspect(configurable, null, () -> {});
         if (!writable && rows != null) {
             refuseClicks(rows);
         }
@@ -221,22 +227,24 @@ public class ComboGraphEditorView extends View {
         });
         Button save = new Button();
         save.setText("es.input.save").setOnClick(e -> save()).setId("es_combo_save");
-        save.style(style -> style.tooltips(Component.translatable(
-                writable ? "es.input.save.tips" : "es.input.save.read_only")));
+        save.style(style ->
+                style.tooltips(Component.translatable(writable ? "es.input.save.tips" : "es.input.save.read_only")));
         row.addEventListener(UIEvents.TICK, e -> save.setActive(writable && isDirty()));
         Label status = new Label();
         status.setId("es_combo_status");
-        status.bindDataSource(SupplierDataSource.of(() -> Component.translatable(writable
-                ? (isDirty() ? "es.input.status.unsaved" : "es.input.status.saved")
-                : "es.input.status.read_only")));
-        status.textStyle(style -> style
-                .textColor(writable ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
+        status.bindDataSource(SupplierDataSource.of(() -> Component.translatable(
+                writable
+                        ? (isDirty() ? "es.input.status.unsaved" : "es.input.status.saved")
+                        : "es.input.status.read_only")));
+        status.textStyle(style -> style.textColor(writable ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
                 .textAlignVertical(Vertical.CENTER));
         status.layout(layout -> layout.flex(1).heightPercent(100));
         row.addChild(save);
         if (!writable) {
             Button copy = new Button();
-            copy.setText("es.input.make_copy").setOnClick(e -> onCreateCopy.run()).setId("es_combo_make_copy");
+            copy.setText("es.input.make_copy")
+                    .setOnClick(e -> onCreateCopy.run())
+                    .setId("es_combo_make_copy");
             copy.style(style -> style.tooltips(Component.translatable("es.input.make_copy.tips")));
             row.addChild(copy);
         }
@@ -256,8 +264,8 @@ public class ComboGraphEditorView extends View {
     }
 
     private Component tabName() {
-        String name = assetPath == null ? Component.translatable(VIEW_NAME).getString()
-                : AssetLookup.displayName(assetPath);
+        String name =
+                assetPath == null ? Component.translatable(VIEW_NAME).getString() : AssetLookup.displayName(assetPath);
         return Component.literal(writable && isDirty() ? name + " *" : name);
     }
 
@@ -269,7 +277,8 @@ public class ComboGraphEditorView extends View {
         if (!onSave.test(working)) {
             Editor editor = getEditor();
             if (editor != null) {
-                Dialog.showNotification("es.input.save.failed", "es.input.save.write_error", null).show(editor);
+                Dialog.showNotification("es.input.save.failed", "es.input.save.write_error", null)
+                        .show(editor);
             }
             return false;
         }
@@ -285,12 +294,16 @@ public class ComboGraphEditorView extends View {
             removeSelf();
             return;
         }
-        Dialog.showCancelableCheck("Dialog.notify", "view.save_before_close.info", shouldSave -> {
-            if (shouldSave && !save()) {
-                return;
-            }
-            removeSelf();
-        }, () -> {
-        }).show(this);
+        Dialog.showCancelableCheck(
+                        "Dialog.notify",
+                        "view.save_before_close.info",
+                        shouldSave -> {
+                            if (shouldSave && !save()) {
+                                return;
+                            }
+                            removeSelf();
+                        },
+                        () -> {})
+                .show(this);
     }
 }

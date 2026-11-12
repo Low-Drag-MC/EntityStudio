@@ -11,11 +11,10 @@ import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import java.util.Map;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-
-import java.util.Map;
 
 /**
  * The team settings asset — {@code .es_team_settings.nbt} files: a project's teams, their friendly fire, and how they
@@ -32,8 +31,7 @@ public class TeamSettingsResource extends Resource<TeamSettingsDocument> {
 
     public static final TeamSettingsResource INSTANCE = new TeamSettingsResource();
 
-    protected TeamSettingsResource() {
-    }
+    protected TeamSettingsResource() {}
 
     @Override
     public IGuiTexture getIcon() {
@@ -49,14 +47,18 @@ public class TeamSettingsResource extends Resource<TeamSettingsDocument> {
     @Override
     public void buildBuiltin(ResourceInstance<TeamSettingsDocument> instance) {
         super.buildBuiltin(instance);
-        instance.addBuiltinProvider(new RegistryBuiltinProvider<>("registered", instance,
-                () -> Map.of(Teams.JAVA, TeamSettingsDocument.of(Teams.javaDefined())), Teams::javaDefined));
+        instance.addBuiltinProvider(new RegistryBuiltinProvider<>(
+                "registered",
+                instance,
+                () -> Map.of(Teams.JAVA, TeamSettingsDocument.of(Teams.javaDefined())),
+                Teams::javaDefined));
     }
 
     @Override
     public ResourceProviderContainer<TeamSettingsDocument> createResourceProviderContainer(
             IResourceProvider<TeamSettingsDocument> provider) {
-        return new InputAssetContainer<>(provider, getIcon(), ESIcons.TEAM_SETTINGS_BG, TeamSettingsDocument::new, TeamSettingsDocument::copy);
+        return new InputAssetContainer<>(
+                provider, getIcon(), ESIcons.TEAM_SETTINGS_BG, TeamSettingsDocument::new, TeamSettingsDocument::copy);
     }
 
     /**

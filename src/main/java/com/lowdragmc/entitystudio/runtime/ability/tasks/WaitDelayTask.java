@@ -28,6 +28,7 @@ public final class WaitDelayTask implements AbilityTask {
 
     private final AbilityActivation run;
     private final float time;
+
     @Nullable
     private ESTimers.Handle timer;
 
@@ -80,8 +81,9 @@ public final class WaitDelayTask implements AbilityTask {
     @Override
     public String debugString() {
         ESTimers timers = run.timers();
-        return timer == null || timers == null ? String.format(java.util.Locale.ROOT, "WaitDelay. Time: %.2f", time)
-                : String.format(java.util.Locale.ROOT, "WaitDelay. Time: %.2f. TimeLeft: %.2f", time,
-                timers.remaining(timer));
+        return timer == null || timers == null
+                ? String.format(java.util.Locale.ROOT, "WaitDelay. Time: %.2f", time)
+                : String.format(
+                        java.util.Locale.ROOT, "WaitDelay. Time: %.2f. TimeLeft: %.2f", time, timers.remaining(timer));
     }
 }

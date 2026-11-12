@@ -5,10 +5,10 @@ import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import com.lowdragmc.entitystudio.runtime.input.MappingContexts;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventCall;
+import com.lowdragmc.entitystudio.runtime.input.MappingContexts;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -49,9 +49,12 @@ public final class ScriptContext {
 
     @Nullable
     private final ESObject owner;
+
     @Nullable
     private final ESComponent component;
+
     private final float deltaSeconds;
+
     @Nullable
     private final Object extra;
     /** ⚠️ See {@link #latent()} — null means "derive it from the component", which is the old rule. */
@@ -86,15 +89,26 @@ public final class ScriptContext {
         Runnable open();
     }
 
-    private ScriptContext(@Nullable ESObject owner, @Nullable ESComponent component, float deltaSeconds,
-                          @Nullable Object extra, @Nullable LatentHost latentHost, @Nullable RunScope scope) {
+    private ScriptContext(
+            @Nullable ESObject owner,
+            @Nullable ESComponent component,
+            float deltaSeconds,
+            @Nullable Object extra,
+            @Nullable LatentHost latentHost,
+            @Nullable RunScope scope) {
         this(owner, component, deltaSeconds, extra, latentHost, scope, null, null, null);
     }
 
-    private ScriptContext(@Nullable ESObject owner, @Nullable ESComponent component, float deltaSeconds,
-                          @Nullable Object extra, @Nullable LatentHost latentHost, @Nullable RunScope scope,
-                          @Nullable Clock clock, @Nullable java.util.function.BooleanSupplier live,
-                          @Nullable Level world) {
+    private ScriptContext(
+            @Nullable ESObject owner,
+            @Nullable ESComponent component,
+            float deltaSeconds,
+            @Nullable Object extra,
+            @Nullable LatentHost latentHost,
+            @Nullable RunScope scope,
+            @Nullable Clock clock,
+            @Nullable java.util.function.BooleanSupplier live,
+            @Nullable Level world) {
         this.owner = owner;
         this.component = component;
         this.deltaSeconds = deltaSeconds;
@@ -118,14 +132,18 @@ public final class ScriptContext {
      * A context kept from one run to the next — an Animation Blueprint's, made once per entity so a frame allocates
      * nothing — whose time owed is read from {@code clock} as each run asks, rather than frozen at the first.
      */
-    public static ScriptContext clocked(@Nullable ESObject owner, @Nullable ESComponent component, Clock clock,
-                                        @Nullable Object extra) {
+    public static ScriptContext clocked(
+            @Nullable ESObject owner, @Nullable ESComponent component, Clock clock, @Nullable Object extra) {
         return new ScriptContext(owner, component, 0f, extra, null, null, clock, null, null);
     }
 
     /** The same, its waits coming back through {@code latentHost} — an Animation Blueprint's run, Unreal's AnimInstance. */
-    public static ScriptContext clocked(@Nullable ESObject owner, @Nullable ESComponent component, Clock clock,
-                                        @Nullable Object extra, @Nullable LatentHost latentHost) {
+    public static ScriptContext clocked(
+            @Nullable ESObject owner,
+            @Nullable ESComponent component,
+            Clock clock,
+            @Nullable Object extra,
+            @Nullable LatentHost latentHost) {
         return new ScriptContext(owner, component, 0f, extra, latentHost, null, clock, null, null);
     }
 
@@ -137,8 +155,8 @@ public final class ScriptContext {
      *                     event that has no duration
      * @param extra        what the starting host lets nodes reach — see the class note
      */
-    public static ScriptContext of(@Nullable ESObject owner, @Nullable ESComponent component,
-                                   float deltaSeconds, @Nullable Object extra) {
+    public static ScriptContext of(
+            @Nullable ESObject owner, @Nullable ESComponent component, float deltaSeconds, @Nullable Object extra) {
         return new ScriptContext(owner, component, deltaSeconds, extra, null, null);
     }
 
@@ -152,9 +170,12 @@ public final class ScriptContext {
      * the activation is what knows both. Deriving it from the component would resume an ability's
      * {@code Wait Delay} in the character's script, where the node it names does not exist.
      */
-    public static ScriptContext of(@Nullable ESObject owner, @Nullable ESComponent component,
-                                   float deltaSeconds, @Nullable Object extra,
-                                   @Nullable LatentHost latentHost) {
+    public static ScriptContext of(
+            @Nullable ESObject owner,
+            @Nullable ESComponent component,
+            float deltaSeconds,
+            @Nullable Object extra,
+            @Nullable LatentHost latentHost) {
         return new ScriptContext(owner, component, deltaSeconds, extra, latentHost, null);
     }
 
@@ -190,8 +211,7 @@ public final class ScriptContext {
         return scope == null ? NO_SCOPE : scope.open();
     }
 
-    private static final Runnable NO_SCOPE = () -> {
-    };
+    private static final Runnable NO_SCOPE = () -> {};
 
     // ---- what the run is on ----
 
@@ -338,8 +358,9 @@ public final class ScriptContext {
      *                                         {@code bIgnoreAllPressedKeysUntilRelease}, on by default there too
      */
     @ScriptCallable(category = "es_input", keywords = "enhanced input")
-    public void addMappingContext(@ScriptPin(kind = "asset:" + ESAssetKinds.INPUT_CONTEXT_ID) String mappingContext,
-                                  @ScriptPin(defaultValue = "true") boolean ignoreAllPressedKeysUntilRelease) {
+    public void addMappingContext(
+            @ScriptPin(kind = "asset:" + ESAssetKinds.INPUT_CONTEXT_ID) String mappingContext,
+            @ScriptPin(defaultValue = "true") boolean ignoreAllPressedKeysUntilRelease) {
         if (isClient() && isLocallyControlled()) {
             MappingContexts.add(mappingContext, ignoreAllPressedKeysUntilRelease);
         }
@@ -356,9 +377,9 @@ public final class ScriptContext {
      *                                         on by default there too
      */
     @ScriptCallable(category = "es_input", keywords = "enhanced input")
-    public void removeMappingContext(@ScriptPin(kind = "asset:" + ESAssetKinds.INPUT_CONTEXT_ID)
-                                     String mappingContext,
-                                     @ScriptPin(defaultValue = "true") boolean ignoreAllPressedKeysUntilRelease) {
+    public void removeMappingContext(
+            @ScriptPin(kind = "asset:" + ESAssetKinds.INPUT_CONTEXT_ID) String mappingContext,
+            @ScriptPin(defaultValue = "true") boolean ignoreAllPressedKeysUntilRelease) {
         if (isClient() && isLocallyControlled()) {
             MappingContexts.remove(mappingContext, ignoreAllPressedKeysUntilRelease);
         }
@@ -410,7 +431,8 @@ public final class ScriptContext {
 
     @Nullable
     private static ESEventCall firingOf(@Nullable Object extra) {
-        return extra instanceof ESEventCall call ? call
+        return extra instanceof ESEventCall call
+                ? call
                 : extra instanceof EsDelegateNodes.BoundEventFired fired ? fired.call() : null;
     }
 
@@ -421,13 +443,12 @@ public final class ScriptContext {
      */
     @Nullable
     public LatentHost latent() {
-        return latentHost != null ? latentHost
-                : component instanceof LatentHost host ? host : null;
+        return latentHost != null ? latentHost : component instanceof LatentHost host ? host : null;
     }
 
     @Override
     public String toString() {
-        return "ScriptContext{owner=" + (owner == null ? "none" : owner.name())
-                + ", role=" + role() + ", extra=" + (extra == null ? "none" : extra.getClass().getSimpleName()) + "}";
+        return "ScriptContext{owner=" + (owner == null ? "none" : owner.name()) + ", role=" + role() + ", extra="
+                + (extra == null ? "none" : extra.getClass().getSimpleName()) + "}";
     }
 }

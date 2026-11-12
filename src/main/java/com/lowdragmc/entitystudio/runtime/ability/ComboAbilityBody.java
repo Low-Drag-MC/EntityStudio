@@ -14,9 +14,8 @@ import com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The body of an ability with a combo graph</b> (doc 57 §11.4) — runs the graph ({@link ComboRun}) as the ability
@@ -31,7 +30,9 @@ final class ComboAbilityBody implements AbilityBody {
 
     @Nullable
     private final AbilityBody inner;
+
     private final String graphRef;
+
     @Nullable
     private ComboRun combo;
 
@@ -89,9 +90,11 @@ final class ComboAbilityBody implements AbilityBody {
         AbilitySystemComponent system = run.system();
         ComboGraph graph = graph(system, graphRef);
         if (graph == null) {
-            WarnOnce.warn("combo-no-graph-" + run.spec().def().id() + "-" + graphRef,
+            WarnOnce.warn(
+                    "combo-no-graph-" + run.spec().def().id() + "-" + graphRef,
                     "the ability '{}' names the combo graph '{}', which its library does not have; it does nothing",
-                    run.spec().def().id(), graphRef);
+                    run.spec().def().id(),
+                    graphRef);
             run.cancelAbility();
             return;
         }
@@ -101,9 +104,11 @@ final class ComboAbilityBody implements AbilityBody {
         } else if (event != null && !event.tag().isNone()) {
             combo = ComboRun.startedBy(run, graph, event.tag());
         } else {
-            WarnOnce.warn("combo-no-start-" + run.spec().def().id(),
+            WarnOnce.warn(
+                    "combo-no-start-" + run.spec().def().id(),
                     "the combo ability '{}' was started with no press and no move — started by a press its graph takes, or "
-                            + "at a move with Try Activate Combo At; it does nothing", run.spec().def().id());
+                            + "at a move with Try Activate Combo At; it does nothing",
+                    run.spec().def().id());
             run.cancelAbility();
             return;
         }
@@ -115,8 +120,9 @@ final class ComboAbilityBody implements AbilityBody {
      * now.
      */
     static boolean startsSomething(AbilitySystemComponent system, ComboGraph graph, GameplayTag input) {
-        return ComboRules.decide(graph, null, 0f, ComboWindows.NONE, input,
-                link -> ComboRun.takeable(system, graph, link), 0f).goesOn();
+        return ComboRules.decide(
+                        graph, null, 0f, ComboWindows.NONE, input, link -> ComboRun.takeable(system, graph, link), 0f)
+                .goesOn();
     }
 
     /**
@@ -156,17 +162,21 @@ final class ComboAbilityBody implements AbilityBody {
     }
 
     @Override
-    public boolean doesAbilitySatisfyTagRequirements(AbilityActivation instance, @Nullable GameplayTagContainer sourceTags,
-                                                     @Nullable GameplayTagContainer targetTags,
-                                                     @Nullable GameplayTagContainer optionalRelevantTags) {
+    public boolean doesAbilitySatisfyTagRequirements(
+            AbilityActivation instance,
+            @Nullable GameplayTagContainer sourceTags,
+            @Nullable GameplayTagContainer targetTags,
+            @Nullable GameplayTagContainer optionalRelevantTags) {
         return inner == null
-                ? AbilityBody.super.doesAbilitySatisfyTagRequirements(instance, sourceTags, targetTags, optionalRelevantTags)
+                ? AbilityBody.super.doesAbilitySatisfyTagRequirements(
+                        instance, sourceTags, targetTags, optionalRelevantTags)
                 : inner.doesAbilitySatisfyTagRequirements(instance, sourceTags, targetTags, optionalRelevantTags);
     }
 
     @Override
     public boolean checkCooldown(AbilityActivation instance, @Nullable GameplayTagContainer optionalRelevantTags) {
-        return inner == null ? AbilityBody.super.checkCooldown(instance, optionalRelevantTags)
+        return inner == null
+                ? AbilityBody.super.checkCooldown(instance, optionalRelevantTags)
                 : inner.checkCooldown(instance, optionalRelevantTags);
     }
 
@@ -181,7 +191,8 @@ final class ComboAbilityBody implements AbilityBody {
 
     @Override
     public boolean checkCost(AbilityActivation instance, @Nullable GameplayTagContainer optionalRelevantTags) {
-        return inner == null ? AbilityBody.super.checkCost(instance, optionalRelevantTags)
+        return inner == null
+                ? AbilityBody.super.checkCost(instance, optionalRelevantTags)
                 : inner.checkCost(instance, optionalRelevantTags);
     }
 
@@ -203,14 +214,17 @@ final class ComboAbilityBody implements AbilityBody {
     @Override
     @Nullable
     public EffectDef getCooldownGameplayEffect(AbilityActivation instance) {
-        return inner == null ? AbilityBody.super.getCooldownGameplayEffect(instance)
+        return inner == null
+                ? AbilityBody.super.getCooldownGameplayEffect(instance)
                 : inner.getCooldownGameplayEffect(instance);
     }
 
     @Override
     @Nullable
     public EffectDef getCostGameplayEffect(AbilityActivation instance) {
-        return inner == null ? AbilityBody.super.getCostGameplayEffect(instance) : inner.getCostGameplayEffect(instance);
+        return inner == null
+                ? AbilityBody.super.getCostGameplayEffect(instance)
+                : inner.getCostGameplayEffect(instance);
     }
 
     /** The move playing ends first — its tags given back, its end told — then the ability's own On End. */
@@ -239,8 +253,10 @@ final class ComboAbilityBody implements AbilityBody {
     }
 
     @Override
-    public void applyAbilityTagsToGameplayEffectSpec(AbilityActivation run, EffectSpec spec,
-                                                     @Nullable com.lowdragmc.entitystudio.core.ability.AbilitySpec grant) {
+    public void applyAbilityTagsToGameplayEffectSpec(
+            AbilityActivation run,
+            EffectSpec spec,
+            @Nullable com.lowdragmc.entitystudio.core.ability.AbilitySpec grant) {
         if (inner == null) {
             AbilityBody.super.applyAbilityTagsToGameplayEffectSpec(run, spec, grant);
         } else {

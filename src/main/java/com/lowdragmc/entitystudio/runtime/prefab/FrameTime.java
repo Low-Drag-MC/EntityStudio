@@ -27,8 +27,7 @@ public final class FrameTime {
     @Nullable
     private static Source source;
 
-    private FrameTime() {
-    }
+    private FrameTime() {}
 
     /** Installed once by the client; null clears it, which is what a test that finished does. */
     public static void install(@Nullable Source source) {

@@ -40,8 +40,7 @@ public final class WaitGameplayEffectBlockedImmunityTask implements AbilityTask 
      */
     @ScriptStruct
     @ScriptClass(threadSafe = true)
-    public record Blocked(@ScriptProperty EffectSpec blockedSpec, @ScriptProperty int immunityGameplayEffectHandle) {
-    }
+    public record Blocked(@ScriptProperty EffectSpec blockedSpec, @ScriptProperty int immunityGameplayEffectHandle) {}
 
     /** An immunity on the body turned an effect away. */
     @ScriptDelegate
@@ -50,15 +49,21 @@ public final class WaitGameplayEffectBlockedImmunityTask implements AbilityTask 
     private final AbilityActivation run;
     private final GameplayTagRequirements sourceRequirements;
     private final GameplayTagRequirements targetRequirements;
+
     @Nullable
     private final Entity externalTarget;
+
     private final boolean onlyTriggerOnce;
+
     @Nullable
     private Subscription bound;
 
-    private WaitGameplayEffectBlockedImmunityTask(AbilityActivation run, @Nullable GameplayTagRequirements source,
-                                                  @Nullable GameplayTagRequirements target,
-                                                  @Nullable Entity externalTarget, boolean onlyTriggerOnce) {
+    private WaitGameplayEffectBlockedImmunityTask(
+            AbilityActivation run,
+            @Nullable GameplayTagRequirements source,
+            @Nullable GameplayTagRequirements target,
+            @Nullable Entity externalTarget,
+            boolean onlyTriggerOnce) {
         this.run = run;
         this.sourceRequirements = source == null ? new GameplayTagRequirements() : source;
         this.targetRequirements = target == null ? new GameplayTagRequirements() : target;
@@ -79,11 +84,13 @@ public final class WaitGameplayEffectBlockedImmunityTask implements AbilityTask 
      */
     @ScriptCallable
     public static WaitGameplayEffectBlockedImmunityTask waitGameplayEffectBlockedByImmunity(
-            @ScriptPin(hidden = true) AbilityActivation owningAbility, GameplayTagRequirements sourceTagRequirements,
-            GameplayTagRequirements targetTagRequirements, @Nullable Entity optionalExternalTarget,
+            @ScriptPin(hidden = true) AbilityActivation owningAbility,
+            GameplayTagRequirements sourceTagRequirements,
+            GameplayTagRequirements targetTagRequirements,
+            @Nullable Entity optionalExternalTarget,
             boolean onlyTriggerOnce) {
-        return new WaitGameplayEffectBlockedImmunityTask(owningAbility, sourceTagRequirements, targetTagRequirements,
-                optionalExternalTarget, onlyTriggerOnce);
+        return new WaitGameplayEffectBlockedImmunityTask(
+                owningAbility, sourceTagRequirements, targetTagRequirements, optionalExternalTarget, onlyTriggerOnce);
     }
 
     @Override

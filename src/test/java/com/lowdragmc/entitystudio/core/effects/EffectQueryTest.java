@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.core.effects;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
@@ -8,15 +13,9 @@ import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
 import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>Unreal's {@code FGameplayEffectQuery}</b> ({@code GameplayEffect.cpp} {@code Matches}) and what a body does with it —
@@ -34,7 +33,8 @@ class EffectQueryTest {
 
     /** Asset tag poison, grants weak, armour +1 a stack (armour cannot go below nothing, so up is what shows). */
     private static EffectDef venom() {
-        return EffectDef.builder("es:venom").lasting(10f)
+        return EffectDef.builder("es:venom")
+                .lasting(10f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f))
                 .component(new EffectComponents.AssetTags(GameplayTagContainer.of(POISON)))
@@ -44,7 +44,8 @@ class EffectQueryTest {
 
     /** A plain lasting effect on health, nothing else. */
     private static EffectDef salve() {
-        return EffectDef.builder("es:salve").lasting(10f)
+        return EffectDef.builder("es:salve")
+                .lasting(10f)
                 .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, 1f))
                 .build();
     }
@@ -64,27 +65,61 @@ class EffectQueryTest {
                 .captureSourceTags(GameplayTagContainer.of(ENRAGED));
 
         assertTrue(EffectQuery.matchAnyOwningTags(GameplayTagContainer.of(WEAK)).matches(spec), "owning: granted");
-        assertTrue(EffectQuery.matchAnyOwningTags(GameplayTagContainer.of(POISON)).matches(spec), "owning: asset");
-        assertFalse(EffectQuery.matchAnyEffectTags(GameplayTagContainer.of(WEAK)).matches(spec),
+        assertTrue(
+                EffectQuery.matchAnyOwningTags(GameplayTagContainer.of(POISON)).matches(spec), "owning: asset");
+        assertFalse(
+                EffectQuery.matchAnyEffectTags(GameplayTagContainer.of(WEAK)).matches(spec),
                 "effect tags are not what it grants");
-        assertTrue(EffectQuery.matchAnyEffectTags(GameplayTagContainer.of(SPELL)).matches(spec),
+        assertTrue(
+                EffectQuery.matchAnyEffectTags(GameplayTagContainer.of(SPELL)).matches(spec),
                 "effect tags: its application's too");
-        assertTrue(EffectQuery.matchAnySourceSpecTags(GameplayTagContainer.of(SPELL)).matches(spec),
+        assertTrue(
+                EffectQuery.matchAnySourceSpecTags(GameplayTagContainer.of(SPELL))
+                        .matches(spec),
                 "source spec: what the application said");
-        assertFalse(EffectQuery.matchAnySourceSpecTags(GameplayTagContainer.of(ENRAGED)).matches(spec),
+        assertFalse(
+                EffectQuery.matchAnySourceSpecTags(GameplayTagContainer.of(ENRAGED))
+                        .matches(spec),
                 "source spec is not the applier's own");
-        assertTrue(new EffectQuery(null, null, null, GameplayTagQuery.matchingAll(GameplayTagContainer.of(ENRAGED, SPELL)),
-                null, null, "", List.of(), null).matches(spec), "source aggregate: both together");
-        assertTrue(new EffectQuery(null, null, null, null, AttributeRef.of(AttributeSets.ARMOR), null, "", List.of(), null)
-                .matches(spec), "an attribute it modifies");
-        assertFalse(new EffectQuery(null, null, null, null, AttributeRef.of(AttributeSets.HEALTH), null, "", List.of(),
-                null).matches(spec), "one it does not");
-        assertTrue(new EffectQuery(null, null, null, null, null, sword, "", List.of(), null).matches(spec),
+        assertTrue(
+                new EffectQuery(
+                                null,
+                                null,
+                                null,
+                                GameplayTagQuery.matchingAll(GameplayTagContainer.of(ENRAGED, SPELL)),
+                                null,
+                                null,
+                                "",
+                                List.of(),
+                                null)
+                        .matches(spec),
+                "source aggregate: both together");
+        assertTrue(
+                new EffectQuery(null, null, null, null, AttributeRef.of(AttributeSets.ARMOR), null, "", List.of(), null)
+                        .matches(spec),
+                "an attribute it modifies");
+        assertFalse(
+                new EffectQuery(
+                                null,
+                                null,
+                                null,
+                                null,
+                                AttributeRef.of(AttributeSets.HEALTH),
+                                null,
+                                "",
+                                List.of(),
+                                null)
+                        .matches(spec),
+                "one it does not");
+        assertTrue(
+                new EffectQuery(null, null, null, null, null, sword, "", List.of(), null).matches(spec),
                 "its source object");
-        assertFalse(new EffectQuery(null, null, null, null, null, new Object(), "", List.of(), null).matches(spec),
+        assertFalse(
+                new EffectQuery(null, null, null, null, null, new Object(), "", List.of(), null).matches(spec),
                 "another one");
         assertTrue(EffectQuery.ofDefinition("es:venom").matches(spec));
-        assertTrue(EffectQuery.ofDefinition("ES:Venom").matches(spec),
+        assertTrue(
+                EffectQuery.ofDefinition("ES:Venom").matches(spec),
                 "⭐ a definition typed with capitals names the same effect, as every effect id is folded");
         assertFalse(EffectQuery.ofDefinition("es:salve").matches(spec));
         assertTrue(EffectQuery.EMPTY.isEmpty() && EffectQuery.EMPTY.matches(spec), "the empty query: everything");
@@ -96,14 +131,33 @@ class EffectQueryTest {
         Body body = new Body();
         int venom = body.effects.apply(EffectSpec.of(venom()), 0);
         body.effects.apply(EffectSpec.of(salve()), 0);
-        EffectQuery both = new EffectQuery(GameplayTagQuery.matchingAny(GameplayTagContainer.of(POISON)), null, null,
-                null, AttributeRef.of(AttributeSets.HEALTH), null, "", List.of(), null);
+        EffectQuery both = new EffectQuery(
+                GameplayTagQuery.matchingAny(GameplayTagContainer.of(POISON)),
+                null,
+                null,
+                null,
+                AttributeRef.of(AttributeSets.HEALTH),
+                null,
+                "",
+                List.of(),
+                null);
         assertTrue(body.effects.matching(both).isEmpty(), "poison and on health: nothing is both");
         assertEquals(2, body.effects.matching(EffectQuery.EMPTY).size());
-        assertEquals(1, body.effects.matching(EffectQuery.EMPTY.ignoring(List.of(venom))).size());
-        assertEquals(List.of("es:salve"), body.effects.matching(EffectQuery.matching(
-                effect -> effect.def().modifiers().size() == 1 && effect.def().assetTags().isEmpty()))
-                .stream().map(effect -> effect.def().id()).toList());
+        assertEquals(
+                1,
+                body.effects
+                        .matching(EffectQuery.EMPTY.ignoring(List.of(venom)))
+                        .size());
+        assertEquals(
+                List.of("es:salve"),
+                body
+                        .effects
+                        .matching(EffectQuery.matching(
+                                effect -> effect.def().modifiers().size() == 1
+                                        && effect.def().assetTags().isEmpty()))
+                        .stream()
+                        .map(effect -> effect.def().id())
+                        .toList());
     }
 
     // ---- what a body does with one ----
@@ -119,7 +173,8 @@ class EffectQueryTest {
             body.effects.apply(EffectSpec.of(venom()), 0);
         }
         assertEquals(3f, body.armour(), EPS);
-        assertEquals(1, body.effects.removeMatching(EffectQuery.matchAnyEffectTags(GameplayTagContainer.of(POISON)), 2));
+        assertEquals(
+                1, body.effects.removeMatching(EffectQuery.matchAnyEffectTags(GameplayTagContainer.of(POISON)), 2));
         assertEquals(1f, body.armour(), EPS, "one stack left");
         assertEquals(1, body.effects.removeMatching(EffectQuery.ofDefinition("es:venom"), -1));
         assertTrue(body.effects.list().isEmpty());
@@ -132,10 +187,15 @@ class EffectQueryTest {
     @Test
     void aLevelSetOnAnEffectIsWhatItsModifiersAreWorth() {
         Body body = new Body();
-        ClipCurve byLevel = new ClipCurve("level", Interpolation.LINEAR, new float[]{1f, 3f}, new float[]{1f, 3f});
-        EffectDef plate = EffectDef.builder("es:plate").lasting(10f)
-                .modifier(new EffectModifier(com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.ARMOR),
-                        ModOp.ADD_BASE, EffectMagnitude.scalable(2f, byLevel), null, null))
+        ClipCurve byLevel = new ClipCurve("level", Interpolation.LINEAR, new float[] {1f, 3f}, new float[] {1f, 3f});
+        EffectDef plate = EffectDef.builder("es:plate")
+                .lasting(10f)
+                .modifier(new EffectModifier(
+                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.ARMOR),
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.scalable(2f, byLevel),
+                        null,
+                        null))
                 .build();
         int handle = body.effects.apply(EffectSpec.of(plate), 0);
         body.effects.tick(4f);
@@ -155,7 +215,8 @@ class EffectQueryTest {
     @Test
     void aSetByCallerSetOnAnEffectIsWhatItIsWorth() {
         Body body = new Body();
-        EffectDef buff = EffectDef.builder("es:buff").lasting(10f)
+        EffectDef buff = EffectDef.builder("es:buff")
+                .lasting(10f)
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT)))
                 .build();
         int handle = body.effects.apply(EffectSpec.of(buff).setByCaller(AMOUNT, 2f), 0);
@@ -175,24 +236,37 @@ class EffectQueryTest {
     @Test
     void asleepItsNumbersAreWorkedOutAgainAllTheSame() {
         Body body = new Body();
-        EffectDef buff = EffectDef.builder("es:sleepy_buff").lasting(10f)
-                .modifier(new EffectModifier(AttributeRef.of(AttributeSets.ARMOR), ModOp.ADD_BASE,
-                        EffectMagnitude.setByCaller(AMOUNT), null, GameplayTagContainer.of(ENRAGED)))
-                .component(new EffectComponents.TargetTagRequirements(null,
-                        new com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements(GameplayTagContainer.of(WEAK),
-                                GameplayTagContainer.EMPTY, GameplayTagQuery.EMPTY), null))
+        EffectDef buff = EffectDef.builder("es:sleepy_buff")
+                .lasting(10f)
+                .modifier(new EffectModifier(
+                        AttributeRef.of(AttributeSets.ARMOR),
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.setByCaller(AMOUNT),
+                        null,
+                        GameplayTagContainer.of(ENRAGED)))
+                .component(new EffectComponents.TargetTagRequirements(
+                        null,
+                        new com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements(
+                                GameplayTagContainer.of(WEAK), GameplayTagContainer.EMPTY, GameplayTagQuery.EMPTY),
+                        null))
                 .build();
         int handle = body.effects.apply(EffectSpec.of(buff).setByCaller(AMOUNT, 2f), 0);
         assertTrue(body.effects.byHandle(handle).isInhibited(), "asleep: the body is not weak");
         assertTrue(body.effects.setSetByCaller(handle, Map.of(AMOUNT, 5f)));
         float[] sent = body.effects.byHandle(handle).evaluatedMagnitudes();
         assertTrue(sent != null && Float.isNaN(sent[0]), "the row does not qualify — the body is not enraged");
-        assertEquals(5f, body.effects.magnitudeOf(handle, AttributeSets.ARMOR), EPS,
+        assertEquals(
+                5f,
+                body.effects.magnitudeOf(handle, AttributeSets.ARMOR),
+                EPS,
                 "⭐ one stack reads its worth whatever its tag requirements");
 
         body.hold(ENRAGED);
         assertTrue(body.effects.setSetByCaller(handle, Map.of(AMOUNT, 7f)));
-        assertEquals(7f, body.effects.byHandle(handle).evaluatedMagnitudes()[0], EPS,
+        assertEquals(
+                7f,
+                body.effects.byHandle(handle).evaluatedMagnitudes()[0],
+                EPS,
                 "⭐ asleep, the number a client is sent is the new one");
         assertEquals(-1f, body.effects.magnitudeOf(handle, AttributeSets.HEALTH), EPS, "-1 for a modifier it has not");
     }
@@ -201,7 +275,7 @@ class EffectQueryTest {
     @Test
     void aCopyOfTheServersEffectIsNotChangedHere() {
         Body body = new Body();
-        ActiveEffect mirror = body.effects.addMirror(7, EffectSpec.of(venom()), 0, 1, 10f, 0L, 0f, new float[]{-1f});
+        ActiveEffect mirror = body.effects.addMirror(7, EffectSpec.of(venom()), 0, 1, 10f, 0L, 0f, new float[] {-1f});
         assertFalse(body.effects.setLevel(mirror.handle(), 4));
         assertFalse(body.effects.setSetByCaller(mirror.handle(), Map.of(AMOUNT, 1f)));
         assertEquals(1, mirror.spec().level());
@@ -216,14 +290,24 @@ class EffectQueryTest {
     @Test
     void anImmunityTurnsAwayWhatAnyOfItsQueriesNames() {
         Body body = new Body();
-        body.effects.apply(EffectSpec.of(EffectDef.builder("es:ward").lasting(10f)
-                .component(new EffectComponents.Immunity(List.of(EffectQuery.EMPTY,
-                        EffectQuery.ofDefinition("es:salve"),
-                        EffectQuery.matchAnyOwningTags(GameplayTagContainer.of(WEAK))))).build()), 0);
+        body.effects.apply(
+                EffectSpec.of(EffectDef.builder("es:ward")
+                        .lasting(10f)
+                        .component(new EffectComponents.Immunity(List.of(
+                                EffectQuery.EMPTY,
+                                EffectQuery.ofDefinition("es:salve"),
+                                EffectQuery.matchAnyOwningTags(GameplayTagContainer.of(WEAK)))))
+                        .build()),
+                0);
         assertTrue(body.effects.apply(EffectSpec.of(venom()), 0) < 0, "what it grants is named by the third");
         assertTrue(body.effects.apply(EffectSpec.of(salve()), 0) < 0, "the salve by the second");
-        assertTrue(body.effects.apply(EffectSpec.of(EffectDef.instant("es:hit",
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))), 0) >= 0, "and nothing else by the first");
+        assertTrue(
+                body.effects.apply(
+                                EffectSpec.of(EffectDef.instant(
+                                        "es:hit", EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))),
+                                0)
+                        >= 0,
+                "and nothing else by the first");
     }
 
     /**
@@ -233,21 +317,33 @@ class EffectQueryTest {
     @Test
     void removingOtherEffectsTakesOffWhatAnyQueryNamesNeverItsOwn() {
         Body body = new Body();
-        // ⚠️ the cure changes health itself, so the SECOND query names it: Unreal spares its own only for the first, its
+        // ⚠️ the cure changes health itself, so the SECOND query names it: Unreal spares its own only for the first,
+        // its
         // handles moved into that one in the loop (RemoveOtherGameplayEffectComponent.cpp:38-48) — this is where ours
         // and Unreal's differ
-        EffectDef cure = EffectDef.builder("es:cure").lasting(10f)
+        EffectDef cure = EffectDef.builder("es:cure")
+                .lasting(10f)
                 .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, 1f))
                 .component(new EffectComponents.RemoveOtherEffects(List.of(
                         EffectQuery.matchAnyEffectTags(GameplayTagContainer.of(POISON)),
-                        new EffectQuery(null, null, null, null, AttributeRef.of(AttributeSets.HEALTH), null, "",
-                                List.of(), null)))).build();
+                        new EffectQuery(
+                                null,
+                                null,
+                                null,
+                                null,
+                                AttributeRef.of(AttributeSets.HEALTH),
+                                null,
+                                "",
+                                List.of(),
+                                null))))
+                .build();
         body.effects.apply(EffectSpec.of(cure), 0);
         body.effects.apply(EffectSpec.of(venom()), 0);
         body.effects.apply(EffectSpec.of(salve()), 0);
         body.effects.apply(EffectSpec.of(cure), 0);
-        assertEquals(List.of("es:cure", "es:cure"), body.effects.list().stream().map(effect -> effect.def().id())
-                        .toList(),
+        assertEquals(
+                List.of("es:cure", "es:cure"),
+                body.effects.list().stream().map(effect -> effect.def().id()).toList(),
                 "the venom by the first query, the salve by the second — and the first cure, which the second names too, "
                         + "spared");
     }

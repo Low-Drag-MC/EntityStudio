@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.sweep;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Arrays;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The boxes in a body's way</b> — what the world put in the region a move can reach, gathered
@@ -93,8 +92,18 @@ public final class BoxList {
         boolean touched = false;
         for (int i = 0; i < size; i++) {
             int at = i * 6;
-            if (!BoxCast.cast(box, dx, dy, dz, bounds[at], bounds[at + 1], bounds[at + 2],
-                    bounds[at + 3], bounds[at + 4], bounds[at + 5], probe)) {
+            if (!BoxCast.cast(
+                    box,
+                    dx,
+                    dy,
+                    dz,
+                    bounds[at],
+                    bounds[at + 1],
+                    bounds[at + 2],
+                    bounds[at + 3],
+                    bounds[at + 4],
+                    bounds[at + 5],
+                    probe)) {
                 continue;
             }
             probe.canStepUpOn = true;

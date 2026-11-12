@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.client.notify;
 
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
-
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -32,12 +31,10 @@ final class RecordingFx implements FxHandle {
     }
 
     @Override
-    public void stop(boolean force) {
-    }
+    public void stop(boolean force) {}
 
     @Override
-    public void restart() {
-    }
+    public void restart() {}
 
     @Override
     public void setPlayRate(float rate) {

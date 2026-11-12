@@ -27,8 +27,7 @@ public final class SetUpDirectionEffect extends InstantMoveEffect {
     @ScriptProperty(name = "upDirection")
     public Vector3f up = new Vector3f(0f, 1f, 0f);
 
-    public SetUpDirectionEffect() {
-    }
+    public SetUpDirectionEffect() {}
 
     public static SetUpDirectionEffect of(float x, float y, float z) {
         SetUpDirectionEffect effect = new SetUpDirectionEffect();

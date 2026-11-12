@@ -48,9 +48,11 @@ public final class ShapeOverlap {
                         p.add(new Vector3f(local).normalize(shape.radius));
                     }
                 }
-                case BOX -> p.set(local.x >= 0 ? shape.halfExtents.x : -shape.halfExtents.x,
-                        local.y >= 0 ? shape.halfExtents.y : -shape.halfExtents.y,
-                        local.z >= 0 ? shape.halfExtents.z : -shape.halfExtents.z);
+                case BOX ->
+                    p.set(
+                            local.x >= 0 ? shape.halfExtents.x : -shape.halfExtents.x,
+                            local.y >= 0 ? shape.halfExtents.y : -shape.halfExtents.y,
+                            local.z >= 0 ? shape.halfExtents.z : -shape.halfExtents.z);
                 case CONVEX -> {
                     float[] points = shape.convexPoints;
                     float best = Float.NEGATIVE_INFINITY;
@@ -68,8 +70,7 @@ public final class ShapeOverlap {
         }
     }
 
-    private ShapeOverlap() {
-    }
+    private ShapeOverlap() {}
 
     /** Whether shape {@code a} on a bone at {@code aToSpace} and {@code b} at {@code bToSpace} overlap; touching counts. */
     public static boolean overlaps(PhysicsShape a, Matrix4fc aToSpace, PhysicsShape b, Matrix4fc bToSpace) {

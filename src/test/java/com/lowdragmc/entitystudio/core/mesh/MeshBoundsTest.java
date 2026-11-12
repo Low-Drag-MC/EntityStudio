@@ -1,27 +1,34 @@
 package com.lowdragmc.entitystudio.core.mesh;
 
-import com.lowdragmc.entitystudio.client.prefab.RenderBox;
-import org.joml.Matrix4f;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.client.prefab.RenderBox;
+import org.joml.Matrix4f;
+import org.junit.jupiter.api.Test;
 
 /** A mesh's own box (doc 62), every submesh's vertices in it, and a box taken through a turn as a renderer's is. */
 class MeshBoundsTest {
 
     private static SubMesh triangle(float... positions) {
-        return new SubMesh(0, positions, new float[positions.length], new float[positions.length / 3 * 2], null, null,
-                null, new int[]{0, 1, 2});
+        return new SubMesh(
+                0,
+                positions,
+                new float[positions.length],
+                new float[positions.length / 3 * 2],
+                null,
+                null,
+                null,
+                new int[] {0, 1, 2});
     }
 
     @Test
     void theBoxHoldsEverySubmeshsVertices() {
-        Mesh mesh = new Mesh("m", new String[0], new Matrix4f[0], new SubMesh[]{
-                triangle(0, 0, 0, 1, 2, 0, -1, 0, 3),
-                triangle(4, -2, 0, 0, 0, 0, 0, 5, -6)});
-        assertArrayEquals(new float[]{-1, -2, -6, 4, 5, 3}, mesh.bounds());
+        Mesh mesh = new Mesh("m", new String[0], new Matrix4f[0], new SubMesh[] {
+            triangle(0, 0, 0, 1, 2, 0, -1, 0, 3), triangle(4, -2, 0, 0, 0, 0, 0, 5, -6)
+        });
+        assertArrayEquals(new float[] {-1, -2, -6, 4, 5, 3}, mesh.bounds());
         assertTrue(mesh.bounds() == mesh.bounds(), "made once");
     }
 
@@ -64,7 +71,8 @@ class MeshBoundsTest {
         settings.minDrawDistance = 2f;
         assertTrue(settings.cullsByDistance());
         assertTrue(settings.drawnAt(5, 5, 1) && settings.drawnAt(10, 10, 1) && settings.drawnAt(2, 2, 1));
-        assertTrue(!settings.drawnAt(10.01, 10.01, 1) && !settings.drawnAt(1.99, 1.99, 1),
+        assertTrue(
+                !settings.drawnAt(10.01, 10.01, 1) && !settings.drawnAt(1.99, 1.99, 1),
                 "past the far one, nearer than the near one");
         // the far one by the ball's nearest point, the near one by its furthest
         assertTrue(settings.drawnAt(9, 12, 1) && settings.drawnAt(1, 3, 1), "a ball reaching back in, or out");
@@ -78,7 +86,8 @@ class MeshBoundsTest {
         settings.neverDistanceCull = false;
         settings.maxDrawDistance = Float.NaN;
         settings.minDrawDistance = -3f;
-        assertTrue(!settings.cullsByDistance() && settings.drawnAt(1e6, 1e6, 1) && settings.drawnAt(0, 0, 1),
+        assertTrue(
+                !settings.cullsByDistance() && settings.drawnAt(1e6, 1e6, 1) && settings.drawnAt(0, 0, 1),
                 "no number, below 0");
     }
 

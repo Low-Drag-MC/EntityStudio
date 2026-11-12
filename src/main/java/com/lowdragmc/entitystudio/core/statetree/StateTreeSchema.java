@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
-
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;

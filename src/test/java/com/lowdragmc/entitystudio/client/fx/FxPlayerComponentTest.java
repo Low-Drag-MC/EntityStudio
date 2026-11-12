@@ -1,9 +1,14 @@
 package com.lowdragmc.entitystudio.client.fx;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.UnknownComponent;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
@@ -11,11 +16,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link PhotonFxPlayerComponent} where there is no client: the type is not registered here, as on a
@@ -46,14 +46,16 @@ class FxPlayerComponentTest {
 
     @Test
     void aServerLoadsItAsAnUnknownComponentAndWritesItBackIntact() {
-        assertFalse(ESComponents.of(PhotonFxPlayerComponent.TYPE).isRegistered(),
+        assertFalse(
+                ESComponents.of(PhotonFxPlayerComponent.TYPE).isRegistered(),
                 "nothing here registered the client's type — as on a dedicated server");
         ESObject loaded = ESObject.deserialize(objectWithFxPlayer());
         assertEquals(1, loaded.components().size());
         ESComponent component = loaded.components().get(0);
         assertTrue(component instanceof UnknownComponent, "stood in for, not dropped: " + component);
         assertEquals(PhotonFxPlayerComponent.TYPE, component.type());
-        assertFalse(component instanceof com.lowdragmc.entitystudio.runtime.fx.FxPlayer,
+        assertFalse(
+                component instanceof com.lowdragmc.entitystudio.runtime.fx.FxPlayer,
                 "and a script's Play FX node finds nothing to drive");
         CompoundTag written = loaded.serialize();
         CompoundTag back = written.getList("components", 10).getCompound(0);

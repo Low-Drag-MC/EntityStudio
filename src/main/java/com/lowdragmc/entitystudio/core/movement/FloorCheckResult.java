@@ -29,6 +29,7 @@ public final class FloorCheckResult {
     public final Vector3f normal = new Vector3f();
     /** Where the body stood when it was found, world space — the hit's location. */
     public double x;
+
     public double y;
     public double z;
 

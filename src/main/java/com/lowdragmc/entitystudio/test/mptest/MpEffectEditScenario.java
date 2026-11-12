@@ -23,10 +23,9 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
+import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 /**
  * <b>An effect changed while it is on, as both clients see it</b> — doc 33 §38b: the server takes a stack off an effect
@@ -43,7 +42,10 @@ import java.util.List;
  * <p>⚠️ Seeded: the GAS demo is written by {@code es_gas}. The blessing is registered from Java in each process, so a
  * client makes its copy from its own.
  */
-@LDLRegister(name = "es_mp_effect_edit", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_effect_edit",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpEffectEditScenario implements MPScenario {
 
@@ -60,9 +62,11 @@ public class MpEffectEditScenario implements MPScenario {
 
     /** Max health as the Set By Caller says, a stack, stacking to four — registered from Java on every side. */
     private static EffectDef blessing() {
-        return GameplayEffects.define(EffectDef.builder("estest:mp_edit_blessing").lasting(120f)
+        return GameplayEffects.define(EffectDef.builder("estest:mp_edit_blessing")
+                .lasting(120f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 4)
-                .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT)))
+                .modifier(EffectModifier.of(
+                        AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT)))
                 .component(new EffectComponents.AssetTags(GameplayTagContainer.of(BLESSED)))
                 .build());
     }
@@ -89,10 +93,11 @@ public class MpEffectEditScenario implements MPScenario {
             return system != null && system.attributes().has(AttributeSets.MAX_HEALTH);
         });
         for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
-            s.client(client, "the blessing known here, and the max health before it", b -> b
-                    .timeoutMs(25_000)
-                    .waitUntil("the driver's body has arrived here", ctx -> driverSeenBy(ctx) != null
-                            && driverSeenBy(ctx).attributes().has(AttributeSets.MAX_HEALTH))
+            s.client(client, "the blessing known here, and the max health before it", b -> b.timeoutMs(25_000)
+                    .waitUntil(
+                            "the driver's body has arrived here",
+                            ctx -> driverSeenBy(ctx) != null
+                                    && driverSeenBy(ctx).attributes().has(AttributeSets.MAX_HEALTH))
                     .step("note it", ctx -> {
                         blessing();
                         before = driverSeenBy(ctx).attribute(AttributeSets.MAX_HEALTH);
@@ -108,9 +113,10 @@ public class MpEffectEditScenario implements MPScenario {
             sc.check("it is on, three stacks", handle > 0 && system.getActiveGameplayEffectStackCount(handle) == 3);
         });
         for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
-            s.client(client, "a copy of three stacks", b -> b
-                    .timeoutMs(10_000)
-                    .waitUntil("it arrived", ctx -> copyOf(ctx) != null && copyOf(ctx).stacks() == 3)
+            s.client(client, "a copy of three stacks", b -> b.timeoutMs(10_000)
+                    .waitUntil(
+                            "it arrived",
+                            ctx -> copyOf(ctx) != null && copyOf(ctx).stacks() == 3)
                     .check("up 6", ctx -> {
                         float now = driverSeenBy(ctx).attribute(AttributeSets.MAX_HEALTH);
                         ctx.log("max health " + now);
@@ -126,8 +132,7 @@ public class MpEffectEditScenario implements MPScenario {
             sc.check("two stacks at level three here", system.getActiveGameplayEffectStackCount(handle) == 2);
         });
         for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
-            s.client(client, "⭐ the copy follows: two stacks at level three, up 10", b -> b
-                    .timeoutMs(10_000)
+            s.client(client, "⭐ the copy follows: two stacks at level three, up 10", b -> b.timeoutMs(10_000)
                     .waitUntil("two stacks at level three", ctx -> {
                         ActiveEffect copy = copyOf(ctx);
                         return copy != null && copy.stacks() == 2 && copy.spec().level() == 3;
@@ -139,15 +144,17 @@ public class MpEffectEditScenario implements MPScenario {
                     }));
         }
 
-        s.server("taken off by its asset tag", sc ->
-                sc.check("one came off", serverSystem(sc).removeActiveEffectsWithTags(GameplayTagContainer.of(BLESSED))
-                        == 1));
+        s.server(
+                "taken off by its asset tag",
+                sc -> sc.check(
+                        "one came off",
+                        serverSystem(sc).removeActiveEffectsWithTags(GameplayTagContainer.of(BLESSED)) == 1));
         for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
-            s.client(client, "the copy goes with it", b -> b
-                    .timeoutMs(10_000)
+            s.client(client, "the copy goes with it", b -> b.timeoutMs(10_000)
                     .waitUntil("gone", ctx -> copyOf(ctx) == null)
-                    .check("and the max health back", ctx ->
-                            Math.abs(driverSeenBy(ctx).attribute(AttributeSets.MAX_HEALTH) - before) < EPS));
+                    .check(
+                            "and the max health back",
+                            ctx -> Math.abs(driverSeenBy(ctx).attribute(AttributeSets.MAX_HEALTH) - before) < EPS));
         }
 
         s.teardownServer("take the demo off", sc -> EsMpStage.unmount(sc, MOUNT));

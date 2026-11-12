@@ -14,17 +14,16 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ValueConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.Constant;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.TypeConstant;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>How each kind of exposed variable is stored, resolved and edited</b> — an open registry, so
@@ -84,14 +83,17 @@ public final class ScriptVariableKinds {
          * stored form (null when the instance has none), {@code fallback} the declaration's default.
          */
         @Nullable
-        Configurator row(String name, Supplier<Object> stored, Consumer<Object> set,
-                         Supplier<ESObject> root, @Nullable Object fallback);
+        Configurator row(
+                String name,
+                Supplier<Object> stored,
+                Consumer<Object> set,
+                Supplier<ESObject> root,
+                @Nullable Object fallback);
     }
 
     private static final List<Kind> KINDS = new ArrayList<>();
 
-    private ScriptVariableKinds() {
-    }
+    private ScriptVariableKinds() {}
 
     /** Registers a kind ahead of the ones already there. */
     public static synchronized void register(Kind kind) {
@@ -153,7 +155,7 @@ public final class ScriptVariableKinds {
             return null;
         }
         if (declaration != null && forDeclaration(declaration) != kind) {
-            return null;   // the variable changed type since this was saved
+            return null; // the variable changed type since this was saved
         }
         return kind.load(saved.get(VALUE_KEY), declaration);
     }
@@ -173,8 +175,10 @@ public final class ScriptVariableKinds {
         }
 
         @Override
-        public Object stored(@Nullable Object value, @Nullable ESObject root, VariableDeclarationModelBase declaration) {
-            ESObjectRef ref = value instanceof ESObjectRef given ? given
+        public Object stored(
+                @Nullable Object value, @Nullable ESObject root, VariableDeclarationModelBase declaration) {
+            ESObjectRef ref = value instanceof ESObjectRef given
+                    ? given
                     : new ESObjectRef(value instanceof ESObject object ? object : null);
             return ref.isSet() ? ref : null;
         }
@@ -204,12 +208,15 @@ public final class ScriptVariableKinds {
         }
 
         @Override
-        public Configurator row(String name, Supplier<Object> stored, Consumer<Object> set,
-                                Supplier<ESObject> root, @Nullable Object fallback) {
+        public Configurator row(
+                String name,
+                Supplier<Object> stored,
+                Consumer<Object> set,
+                Supplier<ESObject> root,
+                @Nullable Object fallback) {
             // the "drag a Hierarchy row here" row, the same one PoseSourceComponent's bones use
-            return InspectorFields.objectRef(name,
-                    () -> stored.get() instanceof ESObjectRef ref ? ref : new ESObjectRef(),
-                    set::accept, root);
+            return InspectorFields.objectRef(
+                    name, () -> stored.get() instanceof ESObjectRef ref ? ref : new ESObjectRef(), set::accept, root);
         }
     };
 
@@ -226,8 +233,10 @@ public final class ScriptVariableKinds {
         }
 
         @Override
-        public Object stored(@Nullable Object value, @Nullable ESObject root, VariableDeclarationModelBase declaration) {
-            ESComponentRef ref = value instanceof ESComponentRef given ? given
+        public Object stored(
+                @Nullable Object value, @Nullable ESObject root, VariableDeclarationModelBase declaration) {
+            ESComponentRef ref = value instanceof ESComponentRef given
+                    ? given
                     : new ESComponentRef(value instanceof ESComponent component ? component : null);
             return ref.isSet() ? ref : null;
         }
@@ -257,11 +266,17 @@ public final class ScriptVariableKinds {
         }
 
         @Override
-        public Configurator row(String name, Supplier<Object> stored, Consumer<Object> set,
-                                Supplier<ESObject> root, @Nullable Object fallback) {
-            return InspectorFields.componentRef(name,
+        public Configurator row(
+                String name,
+                Supplier<Object> stored,
+                Consumer<Object> set,
+                Supplier<ESObject> root,
+                @Nullable Object fallback) {
+            return InspectorFields.componentRef(
+                    name,
                     () -> stored.get() instanceof ESComponentRef ref ? ref : new ESComponentRef(),
-                    set::accept, root);
+                    set::accept,
+                    root);
         }
     };
 
@@ -278,7 +293,8 @@ public final class ScriptVariableKinds {
         }
 
         @Override
-        public Object stored(@Nullable Object value, @Nullable ESObject root, VariableDeclarationModelBase declaration) {
+        public Object stored(
+                @Nullable Object value, @Nullable ESObject root, VariableDeclarationModelBase declaration) {
             String ref = value == null ? "" : value.toString();
             return ref.isEmpty() ? null : ref;
         }
@@ -299,9 +315,13 @@ public final class ScriptVariableKinds {
         }
 
         @Override
-        public Configurator row(String name, Supplier<Object> stored, Consumer<Object> set,
-                                Supplier<ESObject> root, @Nullable Object fallback) {
-            return null;   // which library is the declaration's handle: see ScriptVariableKinds.row
+        public Configurator row(
+                String name,
+                Supplier<Object> stored,
+                Consumer<Object> set,
+                Supplier<ESObject> root,
+                @Nullable Object fallback) {
+            return null; // which library is the declaration's handle: see ScriptVariableKinds.row
         }
     };
 
@@ -320,12 +340,14 @@ public final class ScriptVariableKinds {
         @Override
         public boolean handles(VariableDeclarationModelBase declaration) {
             var handle = declaration.getDataTypeHandle();
-            return handle == EsTagTypeHandles.TAG || handle == EsTagTypeHandles.TAG_CONTAINER
+            return handle == EsTagTypeHandles.TAG
+                    || handle == EsTagTypeHandles.TAG_CONTAINER
                     || handle == EsTagTypeHandles.TAG_QUERY;
         }
 
         @Override
-        public Object stored(@Nullable Object value, @Nullable ESObject root, VariableDeclarationModelBase declaration) {
+        public Object stored(
+                @Nullable Object value, @Nullable ESObject root, VariableDeclarationModelBase declaration) {
             String text = value == null ? "" : value.toString();
             return text.isEmpty() ? null : text;
         }
@@ -346,9 +368,13 @@ public final class ScriptVariableKinds {
         }
 
         @Override
-        public Configurator row(String name, Supplier<Object> stored, Consumer<Object> set,
-                                Supplier<ESObject> root, @Nullable Object fallback) {
-            return null;   // which of the three is the declaration's handle: see ScriptVariableKinds.row
+        public Configurator row(
+                String name,
+                Supplier<Object> stored,
+                Consumer<Object> set,
+                Supplier<ESObject> root,
+                @Nullable Object fallback) {
+            return null; // which of the three is the declaration's handle: see ScriptVariableKinds.row
         }
     };
 
@@ -365,13 +391,15 @@ public final class ScriptVariableKinds {
         }
 
         @Override
-        public Object stored(@Nullable Object value, @Nullable ESObject root, VariableDeclarationModelBase declaration) {
+        public Object stored(
+                @Nullable Object value, @Nullable ESObject root, VariableDeclarationModelBase declaration) {
             return value == null ? null : coerced(declaration.getDataType(), value);
         }
 
         @Override
         public Tag save(Object stored) {
-            throw new IllegalStateException("the typed constant is saved with its declaration — use ScriptVariableKinds.save");
+            throw new IllegalStateException(
+                    "the typed constant is saved with its declaration — use ScriptVariableKinds.save");
         }
 
         @Override
@@ -393,8 +421,12 @@ public final class ScriptVariableKinds {
         }
 
         @Override
-        public Configurator row(String name, Supplier<Object> stored, Consumer<Object> set,
-                                Supplier<ESObject> root, @Nullable Object fallback) {
+        public Configurator row(
+                String name,
+                Supplier<Object> stored,
+                Consumer<Object> set,
+                Supplier<ESObject> root,
+                @Nullable Object fallback) {
             throw new IllegalStateException("use row(name, stored, set, root, fallback, declaration)");
         }
     };
@@ -443,12 +475,19 @@ public final class ScriptVariableKinds {
      */
     @Nullable
     @SuppressWarnings("unchecked")
-    public static Configurator row(Kind kind, String name, Supplier<Object> stored, Consumer<Object> set,
-                                   Supplier<ESObject> root, @Nullable Object fallback,
-                                   VariableDeclarationModelBase declaration) {
+    public static Configurator row(
+            Kind kind,
+            String name,
+            Supplier<Object> stored,
+            Consumer<Object> set,
+            Supplier<ESObject> root,
+            @Nullable Object fallback,
+            VariableDeclarationModelBase declaration) {
         if (kind == ASSET) {
             ESAssetKind<?> assetKind = EsAssetTypeHandles.kindOf(declaration.getDataTypeHandle());
-            return InspectorFields.assetRef(name, assetKind,
+            return InspectorFields.assetRef(
+                    name,
+                    assetKind,
                     () -> stored.get() instanceof String ref ? ref : fallback instanceof String d ? d : "",
                     ref -> set.accept(ref == null || ref.isEmpty() ? null : ref));
         }
@@ -476,13 +515,18 @@ public final class ScriptVariableKinds {
         // constants can only be listed from the class — got nothing and returned a bare row: an
         // override that showed the variable's name with no control beside it. Reported as "enum 在
         // blueprint overrides 还是没有 configurator，只有个 name".
-        Configurator row = ((IConfiguratorAccessor<Object>) accessor).create(name,
-                com.lowdragmc.lowdraglib2.utils.ReflectionUtils.getRawType(declaration.getDataType()),
-                () -> {
-                    Object own = stored.get();
-                    return own == null ? fallback : own;
-                },
-                set::accept, true, null, null);
+        Configurator row = ((IConfiguratorAccessor<Object>) accessor)
+                .create(
+                        name,
+                        com.lowdragmc.lowdraglib2.utils.ReflectionUtils.getRawType(declaration.getDataType()),
+                        () -> {
+                            Object own = stored.get();
+                            return own == null ? fallback : own;
+                        },
+                        set::accept,
+                        true,
+                        null,
+                        null);
         if (row instanceof ValueConfigurator<?> value && fallback != null) {
             // the declaration's default, not the accessor's own zero — what the row shows when the
             // value is cleared and what a reset returns to

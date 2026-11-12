@@ -5,10 +5,9 @@ import com.lowdragmc.entitystudio.core.notify.NotifySource;
 import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument.NotifyItem;
 import com.lowdragmc.entitystudio.gui.editor.clip.NotifyList;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.Set;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A document that carries notify tracks — what {@link NotifyTrackEditor} edits. A clip has one

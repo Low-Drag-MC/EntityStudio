@@ -89,7 +89,10 @@ public final class DamageEvents {
 
         /** The damage type's id — {@code minecraft:arrow}, {@code minecraft:player_attack}. */
         public String damageType() {
-            return source.typeHolder().unwrapKey().map(key -> key.location().toString()).orElse("");
+            return source.typeHolder()
+                    .unwrapKey()
+                    .map(key -> key.location().toString())
+                    .orElse("");
         }
 
         /** The struck volume's object name — {@code Head}, {@code Chest} — or empty. */
@@ -205,8 +208,7 @@ public final class DamageEvents {
         }
     }
 
-    private DamageEvents() {
-    }
+    private DamageEvents() {}
 
     /**
      * Damage about to arrive: the victim's {@code Body#onDamageIncoming} listeners.

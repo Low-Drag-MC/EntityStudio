@@ -5,7 +5,6 @@ import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveGroup;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
-
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaterniond;
@@ -68,7 +67,6 @@ import org.joml.Vector3f;
  */
 public final class MoveState {
 
-
     /**
      * <b>The one description of a mover's state on any wire.</b>
      *
@@ -130,8 +128,8 @@ public final class MoveState {
      * find, because that is what a mover reading somebody else's field looks like from outside.
      */
     public static ESStateSchema<MoveState> schema(List<MoveStateBlockType<?>> blocks) {
-        List<MoveStateBlockType<?>> ordered = MoveStateBlocks.sorted().stream()
-                .filter(blocks::contains).toList();
+        List<MoveStateBlockType<?>> ordered =
+                MoveStateBlocks.sorted().stream().filter(blocks::contains).toList();
         int orientation = ESStateField.NET | ESStateField.SAVE;
         var builder = ESStateSchema.<MoveState>builder()
                 // ⭐ NET, with the location and the base below: a watching client draws this body as
@@ -148,7 +146,9 @@ public final class MoveState {
                 // not only be imprecise, it would be a correction that moves a body that was
                 // already right. The plane constraint learned this the expensive way — see
                 // MovementUtils.offPlane.
-                .custom("location", ESStateField.NET,
+                .custom(
+                        "location",
+                        ESStateField.NET,
                         (state, out) -> {
                             out.f64(state.x);
                             out.f64(state.y);
@@ -164,7 +164,9 @@ public final class MoveState {
                 // offset from a platform, and a receiver that read it against the platform's
                 // CURRENT position would apply the platform's travel twice. NET with the location,
                 // which it is half of.
-                .custom("movementBase", ESStateField.NET,
+                .custom(
+                        "movementBase",
+                        ESStateField.NET,
                         (state, out) -> {
                             BaseRef.write(out, state.baseKind, state.baseKey, state.basePart);
                             if (state.baseKind != BaseRef.NO_KIND) {
@@ -210,7 +212,7 @@ public final class MoveState {
                                 if (Double.isFinite(qx + qy + qz + qw) && (qx != 0 || qy != 0 || qz != 0 || qw != 0)) {
                                     state.setBaseRotation(qx, qy, qz, qw);
                                 } else {
-                                    state.setBaseRotation(0, 0, 0, 1);   // not a rotation: from no capture of ours
+                                    state.setBaseRotation(0, 0, 0, 1); // not a rotation: from no capture of ours
                                 }
                             }
                             // ⚠️ The live object is NOT the reference, and a decoded state has only the
@@ -229,34 +231,40 @@ public final class MoveState {
                 // same number divided by however long the packets happened to be apart.
                 .vec3f("angularVelocity", ESStateField.NET, state -> state.angularVelocityDegrees)
                 .f32("yaw", orientation, state -> state.yaw, (state, value) -> state.yaw = value)
-                .f32("pitch", orientation, state -> state.pitch,
-                        (state, value) -> state.pitch = value)
-                .f32("roll", orientation, state -> state.roll,
-                        (state, value) -> state.roll = value)
-                .utf("mode", ESStateField.NET, state -> state.modeId,
-                        (state, value) -> state.modeId = value)
+                .f32("pitch", orientation, state -> state.pitch, (state, value) -> state.pitch = value)
+                .f32("roll", orientation, state -> state.roll, (state, value) -> state.roll = value)
+                .utf("mode", ESStateField.NET, state -> state.modeId, (state, value) -> state.modeId = value)
                 // NET and not SAVE: see modeRequested
-                .bool("modeRequested", ESStateField.NET, state -> state.modeRequested,
+                .bool(
+                        "modeRequested",
+                        ESStateField.NET,
+                        state -> state.modeRequested,
                         (state, value) -> state.modeRequested = value)
                 // A list of instances, so it cannot be fields — this is what custom() is for.
                 // NET because a watcher blending a hit reaction has to know the body was shoved
                 // rather than that it merely started moving; SAVE because a body logging out
                 // mid-dash should not land having never dashed.
-                .custom("layered", ESStateField.NET | ESStateField.SAVE,
+                .custom(
+                        "layered",
+                        ESStateField.NET | ESStateField.SAVE,
                         (state, out) -> state.layered.write(out),
                         (state, in) -> state.layered.read(in))
                 // ⚠️ The same flags and the same reasoning, one channel over. NET because a
                 // modifier changes what a watcher should expect the body to do — a slowed body
                 // that replicated as unslowed is a proxy predicting the wrong speed for as long
                 // as it lasts; SAVE because a debuff should survive a relog exactly as a dash does.
-                .custom("modifiers", ESStateField.NET | ESStateField.SAVE,
+                .custom(
+                        "modifiers",
+                        ESStateField.NET | ESStateField.SAVE,
                         (state, out) -> state.modifiers.write(out),
                         (state, in) -> state.modifiers.read(in))
                 // NET because a watcher has to draw a body standing on a wall the right way up, and
                 // cannot derive which way that is; SAVE because a body in a flipped room should not
                 // fall out of the ceiling when the chunk reloads. See GravityOverrides for why this
                 // is state at all, which Unreal's is not.
-                .custom("gravity", ESStateField.NET | ESStateField.SAVE,
+                .custom(
+                        "gravity",
+                        ESStateField.NET | ESStateField.SAVE,
                         (state, out) -> state.gravity.write(out),
                         (state, in) -> state.gravity.read(in));
         for (MoveStateBlockType<?> type : ordered) {
@@ -265,11 +273,10 @@ public final class MoveState {
         return builder.build();
     }
 
-    private static <T extends MoveStateBlock> void embed(ESStateSchema.Builder<MoveState> builder,
-                                                         MoveStateBlockType<T> type) {
-        builder.embed(type.id(), type.schema(), ESStateField.NET | ESStateField.SAVE,
-                state -> state.block(type),
-                state -> {
+    private static <T extends MoveStateBlock> void embed(
+            ESStateSchema.Builder<MoveState> builder, MoveStateBlockType<T> type) {
+        builder.embed(
+                type.id(), type.schema(), ESStateField.NET | ESStateField.SAVE, state -> state.block(type), state -> {
                     T block = state.peek(type);
                     // a mover that never needed this block answers with the block's defaults, which
                     // is exactly what matches() already means by a null slot. Handing over a live
@@ -307,6 +314,7 @@ public final class MoveState {
      * offset roughly half the time and would be right about it roughly half the time.
      */
     private double x;
+
     private double y;
     private double z;
 
@@ -331,6 +339,7 @@ public final class MoveState {
     private boolean carriedByBase = true;
     /** Where on the base it left into the air, in the base's frame — what "still off its deck" is measured from. */
     private double leftX;
+
     private double leftY;
     private double leftZ;
 
@@ -343,6 +352,7 @@ public final class MoveState {
      * the second becomes the first.
      */
     private double baseX;
+
     private double baseY;
     private double baseZ;
     private double baseQx;
@@ -352,6 +362,7 @@ public final class MoveState {
 
     /** The captured rotation as a matrix, row by row: re-worked only when the rotation changes. */
     private transient double m00 = 1;
+
     private transient double m01;
     private transient double m02;
     private transient double m10;
@@ -672,7 +683,8 @@ public final class MoveState {
 
     /** Whether {@code candidate} is the base this state is already measured against. */
     public boolean isOnMovementBase(@Nullable MovementBase candidate) {
-        return candidate == null ? baseKind == BaseRef.NO_KIND
+        return candidate == null
+                ? baseKind == BaseRef.NO_KIND
                 : baseKind == candidate.kind() && baseKey == candidate.key() && basePart == candidate.part();
     }
 
@@ -799,7 +811,9 @@ public final class MoveState {
      * measured against the same base.
      */
     public void measureAgainstCaptureOf(MoveState seen) {
-        if (baseKind == BaseRef.NO_KIND || baseKind != seen.baseKind || baseKey != seen.baseKey
+        if (baseKind == BaseRef.NO_KIND
+                || baseKind != seen.baseKind
+                || baseKey != seen.baseKey
                 || basePart != seen.basePart) {
             return;
         }
@@ -807,8 +821,8 @@ public final class MoveState {
         // disagreement here — as the carry that used to follow the restore turned it
         Quaterniond turn = new Quaterniond(seen.baseQx, seen.baseQy, seen.baseQz, seen.baseQw)
                 .mul(new Quaterniond(baseQx, baseQy, baseQz, baseQw).conjugate());
-        yaw = MovementUtils.wrapDegrees(yaw + MovementUtils.twistYawDegrees(turn.x, turn.y, turn.z, turn.w,
-                gravity.upDirection(new Vector3f())));
+        yaw = MovementUtils.wrapDegrees(yaw
+                + MovementUtils.twistYawDegrees(turn.x, turn.y, turn.z, turn.w, gravity.upDirection(new Vector3f())));
         baseX = seen.baseX;
         baseY = seen.baseY;
         baseZ = seen.baseZ;
@@ -901,7 +915,7 @@ public final class MoveState {
     /** Exactly as given — {@link #captureBase} normalised it once; a copy and a decode keep its bits. */
     private void setBaseRotation(double qx, double qy, double qz, double qw) {
         if (qx == baseQx && qy == baseQy && qz == baseQz && qw == baseQw) {
-            return;   // a still platform, every tick
+            return; // a still platform, every tick
         }
         baseQx = qx;
         baseQy = qy;
@@ -1067,9 +1081,12 @@ public final class MoveState {
      * being pushed by a knockback the other had never started.
      */
     public boolean matches(MoveState other) {
-        if (!modeId.equals(other.modeId) || modeRequested != other.modeRequested
+        if (!modeId.equals(other.modeId)
+                || modeRequested != other.modeRequested
                 || !velocity.equals(other.velocity, 0f)
-                || yaw != other.yaw || pitch != other.pitch || roll != other.roll
+                || yaw != other.yaw
+                || pitch != other.pitch
+                || roll != other.roll
                 || !moveDirectionIntent.equals(other.moveDirectionIntent, 0f)
                 || !angularVelocityDegrees.equals(other.angularVelocityDegrees, 0f)) {
             return false;
@@ -1080,11 +1097,20 @@ public final class MoveState {
         // measured against the same platform at different moments of its travel can name the same
         // world position and mean different things, and it is the platform-relative one a
         // correction is about.
-        if (x != other.x || y != other.y || z != other.z || baseKind != other.baseKind || baseKey != other.baseKey
-                || basePart != other.basePart || carriedByBase != other.carriedByBase
+        if (x != other.x
+                || y != other.y
+                || z != other.z
+                || baseKind != other.baseKind
+                || baseKey != other.baseKey
+                || basePart != other.basePart
+                || carriedByBase != other.carriedByBase
                 || !carriedByBase && (leftX != other.leftX || leftY != other.leftY || leftZ != other.leftZ)
-                || baseX != other.baseX || baseY != other.baseY || baseZ != other.baseZ
-                || baseQx != other.baseQx || baseQy != other.baseQy || baseQz != other.baseQz
+                || baseX != other.baseX
+                || baseY != other.baseY
+                || baseZ != other.baseZ
+                || baseQx != other.baseQx
+                || baseQy != other.baseQy
+                || baseQz != other.baseQz
                 || baseQw != other.baseQw) {
             return false;
         }
@@ -1111,7 +1137,8 @@ public final class MoveState {
                 // one of them never needed this block. That is only a difference if the other one
                 // holds something other than its starting value.
                 MoveStateBlock present = mine == null ? theirs : mine;
-                if (present != null && !present.matches(MoveStateBlocks.byIndex(i).create())) {
+                if (present != null
+                        && !present.matches(MoveStateBlocks.byIndex(i).create())) {
                     return false;
                 }
                 continue;

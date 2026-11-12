@@ -5,11 +5,10 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.PhasedPlayer;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The bridge from a graph element on screen to the live evaluation it is debugging — what Unreal calls
@@ -26,8 +25,7 @@ public final class AnimGraphDebug {
     /** Below this a branch is pruned by the runtime anyway — treat it as not flowing. */
     public static final float ACTIVE_EPS = 1e-3f;
 
-    private AnimGraphDebug() {
-    }
+    private AnimGraphDebug() {}
 
     /** The instance being debugged where {@code element} sits, or null. */
     @Nullable
@@ -47,12 +45,10 @@ public final class AnimGraphDebug {
      * machine, and how long it has been active — which Unreal records for the machine's <b>current</b>
      * state only ({@code AnimNode_StateMachine.cpp:633}), so {@code seconds} is 0 for a state fading out.
      */
-    public record LiveState(float weight, float seconds, boolean current) {
-    }
+    public record LiveState(float weight, float seconds, boolean current) {}
 
     /** One crossfade in flight, between two editor state nodes, {@code alpha} of the way to {@code to}. */
-    public record LiveTransition(UUID from, UUID to, float alpha) {
-    }
+    public record LiveTransition(UUID from, UUID to, float alpha) {}
 
     /**
      * A state's live reading, or null when nothing is being debugged, the state was compiled from nothing
@@ -75,8 +71,7 @@ public final class AnimGraphDebug {
     }
 
     /** The crossfades in flight in the machine {@code anyStateUid} is a state of, oldest first. */
-    public static List<LiveTransition> transitionsOf(@Nullable AnimGraphInstance instance,
-                                                     @Nullable UUID anyStateUid) {
+    public static List<LiveTransition> transitionsOf(@Nullable AnimGraphInstance instance, @Nullable UUID anyStateUid) {
         StateMachineNode machine = machineOf(instance, anyStateUid);
         if (machine == null) {
             return List.of();

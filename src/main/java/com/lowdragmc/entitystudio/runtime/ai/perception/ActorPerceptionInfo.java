@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.ai.perception;
 
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What a listener knows of one body</b> — Unreal's {@code FActorPerceptionInfo}
@@ -19,8 +18,10 @@ public final class ActorPerceptionInfo {
 
     private final Entity target;
     final Map<String, AIStimulus> lastSensed = new LinkedHashMap<>();
+
     @Nullable
     String dominantSense;
+
     boolean hostile;
     boolean friendly;
 

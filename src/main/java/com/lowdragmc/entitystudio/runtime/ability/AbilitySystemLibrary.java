@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import java.util.List;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -28,8 +29,6 @@ import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
-import java.util.List;
-
 /**
  * <b>The ability system's script library</b> — Unreal's {@code UAbilitySystemBlueprintLibrary}: what is asked of a
  * body rather than of its component, and what a spec or an event is made of (doc 47). The component's own functions
@@ -38,8 +37,7 @@ import java.util.List;
 @ScriptClass(category = "es_abilities")
 public final class AbilitySystemLibrary {
 
-    private AbilitySystemLibrary() {
-    }
+    private AbilitySystemLibrary() {}
 
     /**
      * A body's Ability System component — Unreal's {@code GetAbilitySystemComponent}: the one on its prefabs, the
@@ -49,7 +47,8 @@ public final class AbilitySystemLibrary {
      */
     @Nullable
     @ScriptCallable(pure = true)
-    public static AbilitySystemComponent getAbilitySystemComponent(@ScriptPin(defaultToSelf = true) @Nullable Entity actor) {
+    public static AbilitySystemComponent getAbilitySystemComponent(
+            @ScriptPin(defaultToSelf = true) @Nullable Entity actor) {
         return AbilitySystems.of(actor);
     }
 
@@ -63,9 +62,8 @@ public final class AbilitySystemLibrary {
      */
     @ScriptStruct
     @ScriptClass(category = "es_abilities")
-    public record AbilityFromSpecHandle(@ScriptProperty @Nullable AbilityActivation ability,
-                                        @ScriptProperty boolean isInstance) {
-    }
+    public record AbilityFromSpecHandle(
+            @ScriptProperty @Nullable AbilityActivation ability, @ScriptProperty boolean isInstance) {}
 
     /**
      * A grant's ability — Unreal's {@code GetGameplayAbilityFromSpecHandle} ({@code AbilitySystemBlueprintLibrary.cpp:1490-1523}):
@@ -78,20 +76,23 @@ public final class AbilitySystemLibrary {
      */
     @ScriptCallable(pure = true)
     @ScriptPin(split = true)
-    public static AbilityFromSpecHandle getGameplayAbilityFromSpecHandle(@Nullable AbilitySystemComponent abilitySystem,
-                                                                         int abilitySpecHandle) {
+    public static AbilityFromSpecHandle getGameplayAbilityFromSpecHandle(
+            @Nullable AbilitySystemComponent abilitySystem, int abilitySpecHandle) {
         if (abilitySystem == null) {
-            WarnOnce.warn("ability-from-spec-handle-no-system",
+            WarnOnce.warn(
+                    "ability-from-spec-handle-no-system",
                     "Get Gameplay Ability From Spec Handle was given no Ability System component");
             return new AbilityFromSpecHandle(null, false);
         }
         if (abilitySystem.ability(abilitySpecHandle) == null) {
-            WarnOnce.warn("ability-from-spec-handle-no-grant",
+            WarnOnce.warn(
+                    "ability-from-spec-handle-no-grant",
                     "Get Gameplay Ability From Spec Handle was given a handle its Ability System component has no grant under");
             return new AbilityFromSpecHandle(null, false);
         }
         AbilityActivation primary = abilitySystem.primaryInstance(abilitySpecHandle);
-        return primary != null ? new AbilityFromSpecHandle(primary, true)
+        return primary != null
+                ? new AbilityFromSpecHandle(primary, true)
                 : new AbilityFromSpecHandle(abilitySystem.defaultInstance(abilitySpecHandle), false);
     }
 
@@ -105,14 +106,17 @@ public final class AbilitySystemLibrary {
      * @param gameplayAbility the ability
      */
     @ScriptCallable(pure = true, displayName = "Is Active")
-    public static boolean isGameplayAbilityActive(@ScriptPin(defaultToSelf = true) @Nullable AbilityActivation gameplayAbility) {
+    public static boolean isGameplayAbilityActive(
+            @ScriptPin(defaultToSelf = true) @Nullable AbilityActivation gameplayAbility) {
         if (gameplayAbility == null) {
             WarnOnce.warn("is-gameplay-ability-active-none", "Is Active was given no ability");
             return false;
         }
         if (gameplayAbility.system().isDefaultInstance(gameplayAbility)) {
-            WarnOnce.warn("is-gameplay-ability-active-default", "Is Active was given what stands for an ability's class "
-                    + "- Get Gameplay Ability From Spec Handle with Is Instance false - which never runs");
+            WarnOnce.warn(
+                    "is-gameplay-ability-active-default",
+                    "Is Active was given what stands for an ability's class "
+                            + "- Get Gameplay Ability From Spec Handle with Is Instance false - which never runs");
             return false;
         }
         return gameplayAbility.isActive();
@@ -126,8 +130,8 @@ public final class AbilitySystemLibrary {
      * @param assetTag               the tag
      */
     @ScriptCallable(pure = true)
-    public static boolean hasAnyAbilitiesWithAssetTag(@Nullable AbilitySystemComponent abilitySystemComponent,
-                                                      @Nullable GameplayTag assetTag) {
+    public static boolean hasAnyAbilitiesWithAssetTag(
+            @Nullable AbilitySystemComponent abilitySystemComponent, @Nullable GameplayTag assetTag) {
         if (abilitySystemComponent == null) {
             return false;
         }
@@ -155,14 +159,19 @@ public final class AbilitySystemLibrary {
      *                 is left empty (ours: Unreal sends under the call's tag whatever the payload's is)
      */
     @ScriptCallable(category = "es_effects")
-    public static void sendGameplayEventToActor(ScriptContext context,
-                                                @ScriptPin(defaultToSelf = true) @Nullable Entity actor,
-                                                GameplayTag eventTag, @Nullable GameplayEventData payload) {
+    public static void sendGameplayEventToActor(
+            ScriptContext context,
+            @ScriptPin(defaultToSelf = true) @Nullable Entity actor,
+            GameplayTag eventTag,
+            @Nullable GameplayEventData payload) {
         AbilitySystemComponent system = AbilitySystems.of(actor);
         if (system == null) {
             if (actor != null) {
-                ESRpc.warnOnce("send-event-no-asc:" + actor.getType(), "Send Gameplay Event To Actor was aimed at a "
-                        + "{}, which carries no Ability System component to tell", actor.getType());
+                ESRpc.warnOnce(
+                        "send-event-no-asc:" + actor.getType(),
+                        "Send Gameplay Event To Actor was aimed at a "
+                                + "{}, which carries no Ability System component to tell",
+                        actor.getType());
             }
             return;
         }
@@ -179,18 +188,27 @@ public final class AbilitySystemLibrary {
      * none, as Unreal's {@code HandleGameplayEvent} takes it ({@code AbilitySystemComponent_Abilities.cpp:2564-2604}):
      * it starts nothing and reaches listeners with no tag.
      */
-    static GameplayEventData eventFor(ScriptContext context, @Nullable Entity told, @Nullable GameplayTag eventTag,
-                                      @Nullable GameplayEventData payload) {
-        GameplayTag tag = eventTag != null && !eventTag.isNone() ? eventTag
-                : payload != null ? payload.tag() : GameplayTag.NONE;
+    static GameplayEventData eventFor(
+            ScriptContext context,
+            @Nullable Entity told,
+            @Nullable GameplayTag eventTag,
+            @Nullable GameplayEventData payload) {
+        GameplayTag tag =
+                eventTag != null && !eventTag.isNone() ? eventTag : payload != null ? payload.tag() : GameplayTag.NONE;
         if (payload == null) {
             return GameplayEventData.of(tag, context.hostEntity(), told, 0f);
         }
-        return new GameplayEventData(tag,
+        return new GameplayEventData(
+                tag,
                 payload.instigator() != null ? payload.instigator() : context.hostEntity(),
                 payload.target() != null ? payload.target() : told,
-                payload.magnitude(), payload.instigatorTags(), payload.targetTags(), payload.context(),
-                payload.targetData(), payload.optionalObject(), payload.optionalObject2());
+                payload.magnitude(),
+                payload.instigatorTags(),
+                payload.targetTags(),
+                payload.context(),
+                payload.targetData(),
+                payload.optionalObject(),
+                payload.optionalObject2());
     }
 
     /**
@@ -205,12 +223,13 @@ public final class AbilitySystemLibrary {
      */
     @Nullable
     @ScriptCallable(category = "es_effects")
-    public static EffectSpec assignTagSetByCallerMagnitude(@Nullable EffectSpec specHandle, GameplayTag dataTag,
-                                                           float magnitude) {
+    public static EffectSpec assignTagSetByCallerMagnitude(
+            @Nullable EffectSpec specHandle, GameplayTag dataTag, float magnitude) {
         if (specHandle != null && dataTag.isValid()) {
             specHandle.setByCaller(dataTag, magnitude);
         } else if (specHandle != null) {
-            ESRpc.warnOnce("assign-set-by-caller-no-tag",
+            ESRpc.warnOnce(
+                    "assign-set-by-caller-no-tag",
                     "Assign Tag Set By Caller Magnitude has no tag, so the number it was given goes nowhere");
         }
         return specHandle;
@@ -419,7 +438,8 @@ public final class AbilitySystemLibrary {
      * @return the entry, or the entries
      */
     @ScriptCallable(category = "es_target_data", pure = true)
-    public static TargetDataHandle abilityTargetDataFromActorArray(List<Entity> actorArray, boolean oneTargetPerHandle) {
+    public static TargetDataHandle abilityTargetDataFromActorArray(
+            List<Entity> actorArray, boolean oneTargetPerHandle) {
         return TargetDataHandle.fromActors(actorArray, oneTargetPerHandle);
     }
 
@@ -432,8 +452,8 @@ public final class AbilitySystemLibrary {
      * @return one entry
      */
     @ScriptCallable(category = "es_target_data", pure = true)
-    public static TargetDataHandle abilityTargetDataFromLocations(@Nullable TargetingLocation sourceLocation,
-                                                                  @Nullable TargetingLocation targetLocation) {
+    public static TargetDataHandle abilityTargetDataFromLocations(
+            @Nullable TargetingLocation sourceLocation, @Nullable TargetingLocation targetLocation) {
         return TargetDataHandle.fromLocations(sourceLocation, targetLocation);
     }
 
@@ -451,12 +471,18 @@ public final class AbilitySystemLibrary {
      * @return the location
      */
     @ScriptCallable(category = "es_target_data", pure = true)
-    public static TargetingLocation makeTargetingLocation(@ScriptPin(defaultValue = "LITERAL") @Nullable TargetingLocation.Kind locationType,
-                                                          @Nullable Vector3f literalPosition, @Nullable Vector3f literalRotation,
-                                                          @Nullable Entity sourceActor, @Nullable ESObject sourceObject) {
-        return new TargetingLocation(locationType,
+    public static TargetingLocation makeTargetingLocation(
+            @ScriptPin(defaultValue = "LITERAL") @Nullable TargetingLocation.Kind locationType,
+            @Nullable Vector3f literalPosition,
+            @Nullable Vector3f literalRotation,
+            @Nullable Entity sourceActor,
+            @Nullable ESObject sourceObject) {
+        return new TargetingLocation(
+                locationType,
                 literalPosition == null ? Vec3.ZERO : new Vec3(literalPosition.x, literalPosition.y, literalPosition.z),
-                literalRotation == null ? null : ESTransform.fromDegrees(literalRotation), sourceActor, sourceObject);
+                literalRotation == null ? null : ESTransform.fromDegrees(literalRotation),
+                sourceActor,
+                sourceObject);
     }
 
     /**
@@ -468,8 +494,8 @@ public final class AbilitySystemLibrary {
      * @return both, in order
      */
     @ScriptCallable(category = "es_target_data")
-    public static TargetDataHandle appendTargetDataHandle(@Nullable TargetDataHandle targetHandle,
-                                                          @Nullable TargetDataHandle handleToAdd) {
+    public static TargetDataHandle appendTargetDataHandle(
+            @Nullable TargetDataHandle targetHandle, @Nullable TargetDataHandle handleToAdd) {
         return (targetHandle == null ? TargetDataHandle.EMPTY : targetHandle).append(handleToAdd);
     }
 
@@ -484,8 +510,8 @@ public final class AbilitySystemLibrary {
      * @return what passed
      */
     @ScriptCallable(category = "es_target_data", pure = true)
-    public static TargetDataHandle filterTargetData(@Nullable TargetDataHandle targetDataHandle,
-                                                    @Nullable TargetDataFilter actorFilterClass) {
+    public static TargetDataHandle filterTargetData(
+            @Nullable TargetDataHandle targetDataHandle, @Nullable TargetDataFilter actorFilterClass) {
         return (targetDataHandle == null ? TargetDataHandle.EMPTY : targetDataHandle).filter(actorFilterClass);
     }
 
@@ -500,9 +526,11 @@ public final class AbilitySystemLibrary {
      * @return the filter
      */
     @ScriptCallable(category = "es_target_data", pure = true)
-    public static TargetDataFilter makeFilterHandle(@ScriptPin(defaultValue = "ANY") @Nullable TargetDataFilter.Self selfFilter,
-                                                    @ScriptPin(defaultToSelf = true) @Nullable Entity filterActor,
-                                                    @Nullable EntityType<?> requiredActorType, boolean reverseFilter) {
+    public static TargetDataFilter makeFilterHandle(
+            @ScriptPin(defaultValue = "ANY") @Nullable TargetDataFilter.Self selfFilter,
+            @ScriptPin(defaultToSelf = true) @Nullable Entity filterActor,
+            @Nullable EntityType<?> requiredActorType,
+            boolean reverseFilter) {
         return new TargetDataFilter(filterActor, selfFilter, requiredActorType, null, reverseFilter);
     }
 
@@ -552,8 +580,8 @@ public final class AbilitySystemLibrary {
      * @param actor      the body
      */
     @ScriptCallable(category = "es_target_data", pure = true)
-    public static boolean doesTargetDataContainActor(@Nullable TargetDataHandle targetData, int index,
-                                                     @Nullable Entity actor) {
+    public static boolean doesTargetDataContainActor(
+            @Nullable TargetDataHandle targetData, int index, @Nullable Entity actor) {
         return targetData != null && targetData.containsActor(index, actor);
     }
 
@@ -668,7 +696,8 @@ public final class AbilitySystemLibrary {
 
     // ---- an effect's context ----
     //
-    // ⚠️ Bodies are kept as ids and looked up where the run is; one that has left the world reads as nothing, as Unreal's
+    // ⚠️ Bodies are kept as ids and looked up where the run is; one that has left the world reads as nothing, as
+    // Unreal's
     // weak pointers do. In a calculation, which runs on no body, they are looked up in every level. The hit keeps its
     // numbers and its part's name whatever happened to the bodies since.
 
@@ -802,7 +831,8 @@ public final class AbilitySystemLibrary {
             return null;
         }
         // ⚠️ Entity ids are one counter for the whole server, so the level that knows the id is the level
-        int probe = context.instigatorId() != 0 ? context.instigatorId()
+        int probe = context.instigatorId() != 0
+                ? context.instigatorId()
                 : context.hit() != null ? context.hit().targetId() : context.causerId();
         for (ServerLevel candidate : server.getAllLevels()) {
             if (probe != 0 && candidate.getEntity(probe) != null) {
@@ -824,8 +854,8 @@ public final class AbilitySystemLibrary {
      */
     @Nullable
     @ScriptCallable(category = "es_effects")
-    public static EffectSpec assignSetByCallerMagnitude(@Nullable EffectSpec specHandle, String dataName,
-                                                        float magnitude) {
+    public static EffectSpec assignSetByCallerMagnitude(
+            @Nullable EffectSpec specHandle, String dataName, float magnitude) {
         if (specHandle != null && dataName != null && !dataName.isEmpty()) {
             specHandle.setByCallerName(dataName, magnitude);
         }

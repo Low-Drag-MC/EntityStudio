@@ -84,8 +84,14 @@ public interface FxHandle {
     @ScriptCallable(name = "setFXColor")
     default boolean setColor(String object, String path, HDRColor value) {
         // as a property drive with the intensity as a fifth channel — the one door a colour slot is written through
-        return object != null && path != null && value != null && drive(object, "config." + path,
-                new float[]{value.getR(), value.getG(), value.getB(), value.getA(), value.getIntensity()}, 5);
+        return object != null
+                && path != null
+                && value != null
+                && drive(
+                        object,
+                        "config." + path,
+                        new float[] {value.getR(), value.getG(), value.getB(), value.getA(), value.getIntensity()},
+                        5);
     }
 
     /**

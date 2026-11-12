@@ -21,8 +21,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(EntityStudio.MODID)
 public final class TestSceneGameTest {
 
-    private TestSceneGameTest() {
-    }
+    private TestSceneGameTest() {}
 
     @GameTest(template = "empty", batch = "test_scene")
     @PrefixGameTestTemplate(false)
@@ -31,7 +30,8 @@ public final class TestSceneGameTest {
         for (int x = -reach; x <= reach; x += reach) {
             for (int z = -reach; z <= reach; z += reach) {
                 BlockPos at = helper.absolutePos(new BlockPos(x, 0, z));
-                helper.assertTrue(helper.getLevel().isPositionEntityTicking(at),
+                helper.assertTrue(
+                        helper.getLevel().isPositionEntityTicking(at),
                         "the chunk at (" + x + ", " + z + ") from the structure ticks entities");
             }
         }

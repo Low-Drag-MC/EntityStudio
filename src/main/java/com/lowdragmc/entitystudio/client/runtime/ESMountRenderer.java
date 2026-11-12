@@ -3,21 +3,18 @@ package com.lowdragmc.entitystudio.client.runtime;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
-import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.Pose;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderLivingEvent;
 import org.joml.Quaternionf;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 
 /**
  * Draws whatever a living entity is carrying, on top of (or instead of) its own model.
@@ -46,8 +43,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class ESMountRenderer {
 
-    private ESMountRenderer() {
-    }
+    private ESMountRenderer() {}
 
     /**
      * Cancelled before the vanilla model when any mount asks for the host to be hidden.
@@ -73,15 +69,23 @@ public final class ESMountRenderer {
         // past its distance only its never-distance-culled renderers are drawn, not its own model (bNeverDistanceCull)
         if (com.lowdragmc.entitystudio.client.prefab.RenderBounds.drawnBeyondReach(entity)) {
             event.setCanceled(true);
-            drawMounts(studio, event.getPoseStack(), event.getMultiBufferSource(),
-                    event.getPackedLight(), event.getPartialTick());
+            drawMounts(
+                    studio,
+                    event.getPoseStack(),
+                    event.getMultiBufferSource(),
+                    event.getPackedLight(),
+                    event.getPartialTick());
             return;
         }
         for (ESMount mount : studio.esMounts()) {
             if (mount.hidesHostRender() && studio.esInstance(mount.id()) != null) {
                 event.setCanceled(true);
-                drawMounts(studio, event.getPoseStack(), event.getMultiBufferSource(),
-                        event.getPackedLight(), event.getPartialTick());
+                drawMounts(
+                        studio,
+                        event.getPoseStack(),
+                        event.getMultiBufferSource(),
+                        event.getPackedLight(),
+                        event.getPartialTick());
                 return;
             }
         }
@@ -100,8 +104,12 @@ public final class ESMountRenderer {
         if (!(entity instanceof IESEntity studio) || !studio.hasESContent()) {
             return;
         }
-        drawMounts(studio, event.getPoseStack(), event.getMultiBufferSource(),
-                event.getPackedLight(), event.getPartialTick());
+        drawMounts(
+                studio,
+                event.getPoseStack(),
+                event.getMultiBufferSource(),
+                event.getPackedLight(),
+                event.getPartialTick());
     }
 
     /**
@@ -113,9 +121,12 @@ public final class ESMountRenderer {
      * One path either way: a prefab hanging off a pig and a prefab that is a boss are drawn by the
      * same code, which is the point.
      */
-    public static void drawMounts(IESEntity studio, PoseStack poseStack,
-                                  net.minecraft.client.renderer.MultiBufferSource bufferSource,
-                                  int packedLight, float partialTicks) {
+    public static void drawMounts(
+            IESEntity studio,
+            PoseStack poseStack,
+            net.minecraft.client.renderer.MultiBufferSource bufferSource,
+            int packedLight,
+            float partialTicks) {
         drawMounts(studio, poseStack, bufferSource, packedLight, partialTicks, false);
     }
 
@@ -127,9 +138,13 @@ public final class ESMountRenderer {
      *                        matrix. An {@code EntityRenderer} is only ever the world pass, and it
      *                        is where the instancing that makes 1510 entities one draw call lives.
      */
-    public static void drawMounts(IESEntity studio, PoseStack poseStack,
-                                  net.minecraft.client.renderer.MultiBufferSource bufferSource,
-                                  int packedLight, float partialTicks, boolean allowInstancing) {
+    public static void drawMounts(
+            IESEntity studio,
+            PoseStack poseStack,
+            net.minecraft.client.renderer.MultiBufferSource bufferSource,
+            int packedLight,
+            float partialTicks,
+            boolean allowInstancing) {
         ESEntityRuntime handle = ESEntityRuntime.of(studio.esSelf());
         if (handle == null || handle.isEmpty()) {
             return;
@@ -150,11 +165,12 @@ public final class ESMountRenderer {
         float screenRadiusSquared = ESViewMetrics.screenRadiusSquaredOf(entity);
         // one per call rather than one per mount: an entity wearing four prefabs faces one way
         Quaternionf orientation = new Quaternionf();
-        // in the world a renderer out of view or out of its draw distances is skipped, in a shader pack's shadow pass one
+        // in the world a renderer out of view or out of its draw distances is skipped, in a shader pack's shadow pass
+        // one
         // out of its draw distances — the same world, seen from the sun
         com.lowdragmc.entitystudio.client.prefab.RenderBounds.Cull cull =
-                com.lowdragmc.entitystudio.client.prefab.RenderBounds.cullFor(entity,
-                        com.lowdragmc.entitystudio.client.render.iris.IrisCompat.isShadowPass());
+                com.lowdragmc.entitystudio.client.prefab.RenderBounds.cullFor(
+                        entity, com.lowdragmc.entitystudio.client.render.iris.IrisCompat.isShadowPass());
         for (ESMount mount : studio.esMounts()) {
             PrefabInstance instance = handle.instance(mount.id());
             // A hidden mount is skipped here and nowhere else: it keeps its tree, its components and
@@ -203,7 +219,8 @@ public final class ESMountRenderer {
             // queued there is never flushed by the GUI, then gets drawn on the next frame's world
             // flush against the world camera using the GUI's 30x mirrored matrix. The editor's
             // preview passes false for exactly this reason.
-            PrefabRenderWalk.render(instance.root(),
+            PrefabRenderWalk.render(
+                    instance.root(),
                     new PrefabRenderContext(poseStack, bufferSource, packedLight, allowInstancing, null, cull));
             handle.noteDrawn(screenRadiusSquared);
             poseStack.popPose();

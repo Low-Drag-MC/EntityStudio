@@ -2,11 +2,10 @@ package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import net.minecraft.nbt.CompoundTag;
-
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
 
 /** An object's own properties and its components' data by id, for an undo to put back. */
 record ObjectState(CompoundTag own, Map<UUID, CompoundTag> components) {

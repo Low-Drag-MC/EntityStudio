@@ -1,23 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.core.montage.Montage;
-import com.lowdragmc.entitystudio.runtime.animation.ExposedVariables;
-import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
-import com.lowdragmc.entitystudio.runtime.script.ScriptFile;
-import com.lowdragmc.entitystudio.testsupport.AssetsDir;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import org.jetbrains.annotations.Nullable;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
-import java.io.File;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -26,14 +8,33 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.runtime.animation.ExposedVariables;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
+import com.lowdragmc.entitystudio.runtime.script.ScriptFile;
+import com.lowdragmc.entitystudio.testsupport.AssetsDir;
+import java.io.File;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
 /**
  * {@link ESAssets}: one lookup for every kind, asked of sources in order, stripped on a server, and
  * derived data kept per library by the identity of the asset it came from.
  */
 class ESAssetsTest {
 
-    private static final ESAssetKind<String> WORD = ESAssetKind.builder("estest_word", String.class).build();
-    private static final ESAssetKind<String> DRAWN = ESAssetKind.builder("estest_drawn", String.class).clientOnly().build();
+    private static final ESAssetKind<String> WORD =
+            ESAssetKind.builder("estest_word", String.class).build();
+    private static final ESAssetKind<String> DRAWN =
+            ESAssetKind.builder("estest_drawn", String.class).clientOnly().build();
 
     @Test
     void aBlankReferenceNeverReachesASource() {
@@ -54,8 +55,8 @@ class ESAssetsTest {
 
     @Test
     void theFirstSourceWithTheAssetAnswers() {
-        ESAssets library = ESAssets.of(AssetSource.of(WORD, ref -> "a".equals(ref) ? "first" : null),
-                AssetSource.of(WORD, ref -> "second"));
+        ESAssets library = ESAssets.of(
+                AssetSource.of(WORD, ref -> "a".equals(ref) ? "first" : null), AssetSource.of(WORD, ref -> "second"));
 
         assertEquals("first", library.get(WORD, "a"));
         assertEquals("second", library.get(WORD, "b"), "and one that has nothing passes it on");
@@ -65,20 +66,30 @@ class ESAssetsTest {
     /** What an add-on's code-built assets go through, and why a file cannot shadow a built-in. */
     @Test
     void aRegisteredSourceIsAskedByEveryLibraryBeforeItsOwn() {
-        ESAssetKind<String> shared = ESAssetKind.builder("estest_shared", String.class).build();
+        ESAssetKind<String> shared =
+                ESAssetKind.builder("estest_shared", String.class).build();
         ESAssets.registerSource(AssetSource.of(shared, ref -> "estest:registered".equals(ref) ? "registered" : null));
 
-        assertEquals("registered", ESAssets.of(AssetSource.of(shared, ref -> "own")).get(shared, "estest:registered"));
+        assertEquals(
+                "registered", ESAssets.of(AssetSource.of(shared, ref -> "own")).get(shared, "estest:registered"));
         assertEquals("own", ESAssets.of(AssetSource.of(shared, ref -> "own")).get(shared, "estest:other"));
-        assertEquals("registered", ESAssets.NONE.get(shared, "estest:registered"), "a library with no sources of its own");
+        assertEquals(
+                "registered", ESAssets.NONE.get(shared, "estest:registered"), "a library with no sources of its own");
         assertEquals("registered", ESAssets.forServer().get(shared, "estest:registered"), "and a server's");
     }
 
     @Test
     void aServerLoadsNoClientOnlyKindFromAnywhere() {
-        assertNull(ESAssets.builder().source(AssetSource.of(DRAWN, ref -> "drawn")).server().build().get(DRAWN, "x"),
+        assertNull(
+                ESAssets.builder()
+                        .source(AssetSource.of(DRAWN, ref -> "drawn"))
+                        .server()
+                        .build()
+                        .get(DRAWN, "x"),
                 "not even from a source that has it");
-        assertEquals("drawn", ESAssets.of(AssetSource.of(DRAWN, ref -> "drawn")).get(DRAWN, "x"),
+        assertEquals(
+                "drawn",
+                ESAssets.of(AssetSource.of(DRAWN, ref -> "drawn")).get(DRAWN, "x"),
                 "while any other library does");
     }
 
@@ -111,10 +122,12 @@ class ESAssetsTest {
     @Test
     void derivedDataIsKeptUntilItsAssetChanges() {
         AtomicInteger derivations = new AtomicInteger();
-        ESAssetKind<String> upper = ESAssetKind.builder("estest_upper", String.class).derivedFrom(WORD, (ref, word) -> {
-            derivations.incrementAndGet();
-            return word.toUpperCase();
-        }).build();
+        ESAssetKind<String> upper = ESAssetKind.builder("estest_upper", String.class)
+                .derivedFrom(WORD, (ref, word) -> {
+                    derivations.incrementAndGet();
+                    return word.toUpperCase();
+                })
+                .build();
         String[] current = {"a"};
         ESAssets library = ESAssets.of(AssetSource.of(WORD, ref -> current[0]));
 
@@ -135,10 +148,12 @@ class ESAssetsTest {
     @Test
     void aDerivationThatFindsNothingIsNotRetriedUntilTheAssetChanges() {
         AtomicInteger derivations = new AtomicInteger();
-        ESAssetKind<String> nothing = ESAssetKind.builder("estest_nothing", String.class).derivedFrom(WORD, (ref, word) -> {
-            derivations.incrementAndGet();
-            return null;
-        }).build();
+        ESAssetKind<String> nothing = ESAssetKind.builder("estest_nothing", String.class)
+                .derivedFrom(WORD, (ref, word) -> {
+                    derivations.incrementAndGet();
+                    return null;
+                })
+                .build();
         ESAssets library = ESAssets.of(AssetSource.of(WORD, ref -> "w"));
 
         assertNull(library.get(nothing, "x"));
@@ -153,7 +168,8 @@ class ESAssetsTest {
         AtomicInteger derivations = new AtomicInteger();
         ESAssetKind<String> laidOut = ESAssetKind.builder("estest_laid_out", String.class)
                 .derivedFrom(WORD, (ref, word) -> word + derivations.incrementAndGet())
-                .invalidatedBy(generation::get).build();
+                .invalidatedBy(generation::get)
+                .build();
         ESAssets library = ESAssets.of(AssetSource.of(WORD, ref -> "w"));
 
         assertEquals("w1", library.get(laidOut, "x"));
@@ -173,16 +189,18 @@ class ESAssetsTest {
         AtomicInteger derivations = new AtomicInteger();
         AtomicInteger compared = new AtomicInteger();
         String[] words = {"apple", "bee"};
-        ESAssetKind<String> joined = ESAssetKind.builder("estest_joined", String.class).derivedFrom(WORD, (ref, word) -> {
-            derivations.incrementAndGet();
-            String other = ESAssets.deriving().dependency(WORD, "y", (was, now) -> {
-                compared.incrementAndGet();
-                return was.charAt(0) == now.charAt(0);
-            });
-            return word + "+" + (other == null ? "?" : other.substring(0, 1));
-        }).build();
-        ESAssets library = ESAssets.of(AssetSource.of(WORD, ref -> "x".equals(ref) ? words[0] : "y".equals(ref) ? words[1]
-                : null));
+        ESAssetKind<String> joined = ESAssetKind.builder("estest_joined", String.class)
+                .derivedFrom(WORD, (ref, word) -> {
+                    derivations.incrementAndGet();
+                    String other = ESAssets.deriving().dependency(WORD, "y", (was, now) -> {
+                        compared.incrementAndGet();
+                        return was.charAt(0) == now.charAt(0);
+                    });
+                    return word + "+" + (other == null ? "?" : other.substring(0, 1));
+                })
+                .build();
+        ESAssets library = ESAssets.of(
+                AssetSource.of(WORD, ref -> "x".equals(ref) ? words[0] : "y".equals(ref) ? words[1] : null));
 
         String first = library.get(joined, "x");
         assertEquals("apple+b", first);
@@ -199,20 +217,26 @@ class ESAssetsTest {
         words[1] = "dog";
         assertEquals("apple+d", library.get(joined, "x"), "y there again: made again");
         assertEquals(4, derivations.get());
-        assertEquals("apple", library.dependency(WORD, "x", (was, now) -> true), "outside a derivation, a plain lookup");
+        assertEquals(
+                "apple", library.dependency(WORD, "x", (was, now) -> true), "outside a derivation, a plain lookup");
     }
 
     /** Two values that read each other: each made of the other as it was then, and both settle — no loop. */
     @Test
     void valuesThatReadEachOtherSettle() {
         AtomicReference<ESAssetKind<String>> looped = new AtomicReference<>();
-        looped.set(ESAssetKind.builder("estest_looped", String.class).derivedFrom(WORD, (ref, word) -> {
-            String other = ESAssets.deriving().dependency(looped.get(), "x".equals(ref) ? "y" : "x",
-                    (was, now) -> was.charAt(0) == now.charAt(0));
-            return word + "+" + (other == null ? "?" : other.substring(0, 1));
-        }).build());
-        ESAssets library = ESAssets.of(AssetSource.of(WORD, ref -> "x".equals(ref) ? "apple" : "y".equals(ref) ? "bee"
-                : null));
+        looped.set(ESAssetKind.builder("estest_looped", String.class)
+                .derivedFrom(WORD, (ref, word) -> {
+                    String other = ESAssets.deriving()
+                            .dependency(
+                                    looped.get(),
+                                    "x".equals(ref) ? "y" : "x",
+                                    (was, now) -> was.charAt(0) == now.charAt(0));
+                    return word + "+" + (other == null ? "?" : other.substring(0, 1));
+                })
+                .build());
+        ESAssets library =
+                ESAssets.of(AssetSource.of(WORD, ref -> "x".equals(ref) ? "apple" : "y".equals(ref) ? "bee" : null));
 
         assertEquals("apple+b", library.get(looped.get(), "x"));
         String y = library.get(looped.get(), "y");
@@ -225,11 +249,16 @@ class ESAssetsTest {
     @Test
     void aDerivedKindHandedOverDirectlyIsNotDerived() {
         AtomicInteger derivations = new AtomicInteger();
-        ESAssetKind<String> upper = ESAssetKind.builder("estest_upper_given", String.class).derivedFrom(WORD, (ref, word) -> {
-            derivations.incrementAndGet();
-            return word.toUpperCase();
-        }).build();
-        ESAssets library = ESAssets.builder().put(upper, "x", "GIVEN").source(AssetSource.of(WORD, ref -> "w")).build();
+        ESAssetKind<String> upper = ESAssetKind.builder("estest_upper_given", String.class)
+                .derivedFrom(WORD, (ref, word) -> {
+                    derivations.incrementAndGet();
+                    return word.toUpperCase();
+                })
+                .build();
+        ESAssets library = ESAssets.builder()
+                .put(upper, "x", "GIVEN")
+                .source(AssetSource.of(WORD, ref -> "w"))
+                .build();
 
         assertEquals("GIVEN", library.get(upper, "x"));
         assertEquals("W", library.get(upper, "y"), "and one nobody handed over still is");
@@ -244,7 +273,8 @@ class ESAssetsTest {
             .composedOf(WORD, ref -> ref.startsWith("made:") ? ref.substring("made:".length()) : null, (ref, word) -> {
                 COMPOSITIONS.incrementAndGet();
                 return ref.equals("made:bad") ? null : new StringBuilder(word);
-            }).build();
+            })
+            .build();
 
     /** Asked through a frame of its own, so nothing on this one's stack holds what it hands back. */
     private static java.lang.ref.WeakReference<StringBuilder> weakly(ESAssets library, String ref) {
@@ -271,7 +301,9 @@ class ESAssetsTest {
         StringBuilder again = library.get(MADE, "made:w");
         assertEquals("b", again.toString(), "the part changed: made again of it");
         assertNotSame(first, again);
-        assertNotSame(again, ESAssets.of(AssetSource.of(WORD, ref -> current[0])).get(MADE, "made:w"),
+        assertNotSame(
+                again,
+                ESAssets.of(AssetSource.of(WORD, ref -> current[0])).get(MADE, "made:w"),
                 "each library makes its own");
     }
 
@@ -324,7 +356,10 @@ class ESAssetsTest {
     void aComposedReferenceHandedOverDirectlyIsNotComposed() {
         COMPOSITIONS.set(0);
         StringBuilder given = new StringBuilder("given");
-        ESAssets library = ESAssets.builder().put(MADE, "made:w", given).source(AssetSource.of(WORD, ref -> "w")).build();
+        ESAssets library = ESAssets.builder()
+                .put(MADE, "made:w", given)
+                .source(AssetSource.of(WORD, ref -> "w"))
+                .build();
         assertSame(given, library.get(MADE, "made:w"));
         assertEquals(0, COMPOSITIONS.get());
     }
@@ -332,25 +367,38 @@ class ESAssetsTest {
     @Test
     void aServerComposesNothingOfAPartItDoesNotLoad() {
         ESAssetKind<StringBuilder> ofDrawn = ESAssetKind.builder("estest_made_of_drawn", StringBuilder.class)
-                .composedOf(DRAWN, ref -> ref, (ref, drawn) -> new StringBuilder(drawn)).build();
-        assertNull(ESAssets.builder().source(AssetSource.of(DRAWN, ref -> "drawn")).server().build().get(ofDrawn, "x"));
+                .composedOf(DRAWN, ref -> ref, (ref, drawn) -> new StringBuilder(drawn))
+                .build();
+        assertNull(ESAssets.builder()
+                .source(AssetSource.of(DRAWN, ref -> "drawn"))
+                .server()
+                .build()
+                .get(ofDrawn, "x"));
         assertNotNull(ESAssets.of(AssetSource.of(DRAWN, ref -> "drawn")).get(ofDrawn, "x"), "while a client does");
     }
 
     @Test
     void aKindIsNotBothDerivedAndComposed() {
         assertThrows(IllegalStateException.class, () -> ESAssetKind.builder("estest_both", String.class)
-                .derivedFrom(WORD, (ref, word) -> word).composedOf(WORD, ref -> ref, (ref, word) -> word).build());
+                .derivedFrom(WORD, (ref, word) -> word)
+                .composedOf(WORD, ref -> ref, (ref, word) -> word)
+                .build());
     }
 
     @Test
     void anIdIsOneKind() {
-        assertSame(ESAssetKinds.MONTAGE, ESAssetKinds.register(ESAssetKinds.MONTAGE), "the same kind again is harmless");
-        assertThrows(IllegalStateException.class,
-                () -> ESAssetKinds.register(ESAssetKind.builder(ESAssetKinds.MONTAGE_ID, Montage.class).build()));
+        assertSame(
+                ESAssetKinds.MONTAGE, ESAssetKinds.register(ESAssetKinds.MONTAGE), "the same kind again is harmless");
+        assertThrows(
+                IllegalStateException.class,
+                () -> ESAssetKinds.register(ESAssetKind.builder(ESAssetKinds.MONTAGE_ID, Montage.class)
+                        .build()));
         assertSame(ESAssetKinds.MONTAGE, ESAssetKinds.byId(ESAssetKinds.MONTAGE_ID), "and the first keeps the id");
-        assertThrows(IllegalStateException.class, () -> ESAssetKinds.register(ESAssetKind
-                        .builder("estest_derived", String.class).derivedFrom(WORD, (ref, word) -> word).build()),
+        assertThrows(
+                IllegalStateException.class,
+                () -> ESAssetKinds.register(ESAssetKind.builder("estest_derived", String.class)
+                        .derivedFrom(WORD, (ref, word) -> word)
+                        .build()),
                 "a derived kind names nothing an author could pick");
         assertNull(ESAssetKinds.byId("estest_derived"));
         assertNull(ESAssetKinds.byId(ESAssetKinds.BLUEPRINT_IR.id()));
@@ -373,10 +421,13 @@ class ESAssetsTest {
             assertSame(read, server.get(ESAssetKinds.SCRIPT, ref), "the same instance until the file changes");
 
             ESAssetKind<CompoundTag> drawn = ESAssetKind.builder("estest_drawn_file", CompoundTag.class)
-                    .file(ScriptFile.TYPE, data -> data).clientOnly().build();
+                    .file(ScriptFile.TYPE, data -> data)
+                    .clientOnly()
+                    .build();
             assertNull(server.get(drawn, ref), "a server has the file and still does not load it");
             assertNotNull(ESAssets.of(new AssetFile.Source(kind -> true)).get(drawn, ref));
-            assertNull(ESAssets.of(new AssetFile.Source(kind -> kind != drawn)).get(drawn, ref),
+            assertNull(
+                    ESAssets.of(new AssetFile.Source(kind -> kind != drawn)).get(drawn, ref),
                     "and a file source serves only the kinds it was told to");
         } finally {
             AssetsDir.restore();
@@ -397,7 +448,8 @@ class ESAssetsTest {
 
             CompoundTag read = ESAssets.forServer().get(ESAssetKinds.BLUEPRINT, AssetFile.refFor(file));
             assertNotNull(read);
-            assertEquals(java.util.Set.of(ESAssetKinds.BLUEPRINT_IR_SEGMENT, ExposedVariables.SEGMENT), read.getAllKeys());
+            assertEquals(
+                    java.util.Set.of(ESAssetKinds.BLUEPRINT_IR_SEGMENT, ExposedVariables.SEGMENT), read.getAllKeys());
         } finally {
             AssetsDir.restore();
         }

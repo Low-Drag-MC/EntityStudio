@@ -28,6 +28,8 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
@@ -50,9 +52,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
-
 /**
  * <b>AI perception</b> (doc 50 §6): sight's cone, wall, lose-sight radius, switches and vanilla's visibility; hearing's
  * range times loudness and vanilla's game events by vanilla's vibration rules; damage felt from whoever did it; a
@@ -66,12 +65,12 @@ public final class PerceptionGameTest {
 
     /** The deck's blocks; a body on it stands at {@code DECK + 1}. */
     private static final int DECK = 8;
+
     private static final BlockState STONE = Blocks.STONE.defaultBlockState();
     /** Facing +x: Minecraft's yaw of −90. */
     private static final float EAST = -90f;
 
-    private PerceptionGameTest() {
-    }
+    private PerceptionGameTest() {}
 
     // ---- sight ----
 
@@ -89,12 +88,17 @@ public final class PerceptionGameTest {
                 .thenExecute(() -> {
                     helper.assertFalse(eyes.sees(behind), "the pig behind is out of the cone");
                     List<AIStimulus> told = eyes.told(ahead, AISenses.SIGHT);
-                    helper.assertTrue(told.size() == 1 && told.getFirst().successfullySensed(),
+                    helper.assertTrue(
+                            told.size() == 1 && told.getFirst().successfullySensed(),
                             "told once that it is seen, not every look: " + told);
                     helper.assertTrue(eyes.told(behind, AISenses.SIGHT).isEmpty(), "nothing told of the one behind");
                     AIStimulus stimulus = told.getFirst();
-                    helper.assertTrue(stimulus.strength() == 1f && stimulus.stimulusLocation()
-                                    .distanceTo(ahead.getBoundingBox().getCenter()) < 0.01,
+                    helper.assertTrue(
+                            stimulus.strength() == 1f
+                                    && stimulus.stimulusLocation()
+                                                    .distanceTo(ahead.getBoundingBox()
+                                                            .getCenter())
+                                            < 0.01,
                             "seen at its middle, strength 1: " + stimulus);
                 })
                 .thenSucceed();
@@ -110,34 +114,42 @@ public final class PerceptionGameTest {
     @PrefixGameTestTemplate(false)
     public static void takesTheDominantSensesPlaceOfABodyWhileItSensesIt(GameTestHelper helper) {
         deck(helper);
-        Perceiver both = Perceiver.at(helper, 8, 16, EAST, TeamAgent.NO_TEAM, sight(20, 25, 60, true),
-                hearing(30, true));
+        Perceiver both =
+                Perceiver.at(helper, 8, 16, EAST, TeamAgent.NO_TEAM, sight(20, 25, 60, true), hearing(30, true));
         Pig ahead = pig(helper, 18, 16);
         Pig behind = pig(helper, 3, 16);
         Vec3 noise = both.body.getEyePosition().add(4, 0, 6);
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(both.sees(ahead) && both.listening(), "sees the pig, listening"))
                 .thenExecute(() -> PerceptionLibrary.reportNoiseEvent(helper.getLevel(), noise, 1f, ahead, 0f, "step"))
-                .thenWaitUntil(() -> helper.assertTrue(both.told(ahead, AISenses.HEARING).size() == 1, "heard"))
+                .thenWaitUntil(() ->
+                        helper.assertTrue(both.told(ahead, AISenses.HEARING).size() == 1, "heard"))
                 .thenIdle(20)
                 .thenExecute(() -> {
                     // ⚠️ a script's vector is float: millions of blocks out, as GameTest places its tests, a block or
                     // so is all it tells apart — and the noise and the pig are ten apart
                     AIPerceptionComponent.PerceivedLocation youngest = both.perception.getPerceivedActorLocation(ahead);
-                    helper.assertTrue(youngest.known() && distance(youngest, ahead.getBoundingBox().getCenter()) < 1,
+                    helper.assertTrue(
+                            youngest.known()
+                                    && distance(youngest, ahead.getBoundingBox().getCenter()) < 1,
                             "no dominant sense: where it is seen, seen again and again since the noise: " + youngest);
                     both.perception.setDominantSense(AISenses.HEARING);
                     AIPerceptionComponent.PerceivedLocation heard = both.perception.getPerceivedActorLocation(ahead);
-                    helper.assertTrue(heard.known() && distance(heard, noise) < 1,
+                    helper.assertTrue(
+                            heard.known() && distance(heard, noise) < 1,
                             "hearing dominant, the noise still sensed: where it was heard: " + heard);
-                    helper.assertFalse(both.perception.getPerceivedActorLocation(behind).known(),
+                    helper.assertFalse(
+                            both.perception.getPerceivedActorLocation(behind).known(),
                             "a body never perceived is not known");
                 })
                 .thenSucceed();
     }
 
     private static double distance(AIPerceptionComponent.PerceivedLocation perceived, Vec3 to) {
-        return Math.sqrt(to.distanceToSqr(perceived.location().x(), perceived.location().y(), perceived.location().z()));
+        return Math.sqrt(to.distanceToSqr(
+                perceived.location().x(),
+                perceived.location().y(),
+                perceived.location().z()));
     }
 
     /**
@@ -170,21 +182,26 @@ public final class PerceptionGameTest {
                     movedAt[0] = helper.getTick();
                 })
                 .thenWaitUntil(() -> helper.assertTrue(eyes.sees(pig), "sees the pig come within reach"))
-                .thenExecute(() -> helper.assertTrue(helper.getTick() - movedAt[0] <= 7,
+                .thenExecute(() -> helper.assertTrue(
+                        helper.getTick() - movedAt[0] <= 7,
                         "within a gathering and a look: " + (helper.getTick() - movedAt[0]) + " ticks"));
         for (int i = 0; i < 3; i++) {
             int z = 13 + i * 3;
             sequence.thenExecute(() -> {
                 spawned.add(pig(helper, 7, z));
-                spawnedAndSeen.add(new long[]{helper.getTick(), -1});
+                spawnedAndSeen.add(new long[] {helper.getTick(), -1});
             });
         }
-        sequence.thenWaitUntil(() -> helper.assertTrue(spawnedAndSeen.stream().allMatch(each -> each[1] >= 0),
-                        "sees the three new pigs"))
+        sequence.thenWaitUntil(() -> helper.assertTrue(
+                        spawnedAndSeen.stream().allMatch(each -> each[1] >= 0), "sees the three new pigs"))
                 .thenExecute(() -> {
                     for (long[] each : spawnedAndSeen) {
-                        helper.assertTrue(each[1] - each[0] <= 1, "each seen the tick after it came: "
-                                + spawnedAndSeen.stream().map(at -> (at[1] - at[0]) + " ticks").toList());
+                        helper.assertTrue(
+                                each[1] - each[0] <= 1,
+                                "each seen the tick after it came: "
+                                        + spawnedAndSeen.stream()
+                                                .map(at -> (at[1] - at[0]) + " ticks")
+                                                .toList());
                     }
                 })
                 .thenSucceed();
@@ -203,15 +220,18 @@ public final class PerceptionGameTest {
                 .thenWaitUntil(() -> helper.assertFalse(eyes.sees(pig), "the wall hides it"))
                 .thenExecute(() -> {
                     List<AIStimulus> told = eyes.told(pig, AISenses.SIGHT);
-                    helper.assertTrue(told.size() == 2 && !told.get(1).successfullySensed(),
-                            "told it is lost: " + told);
-                    helper.assertTrue(eyes.perception.getKnownPerceivedActors(AISenses.SIGHT).contains(pig),
+                    helper.assertTrue(
+                            told.size() == 2 && !told.get(1).successfullySensed(), "told it is lost: " + told);
+                    helper.assertTrue(
+                            eyes.perception
+                                    .getKnownPerceivedActors(AISenses.SIGHT)
+                                    .contains(pig),
                             "and still known — a max age of 0 never expires");
                 })
                 .thenExecute(() -> fill(helper, 13, DECK + 1, 12, 13, DECK + 4, 20, Blocks.AIR.defaultBlockState()))
                 .thenWaitUntil(() -> helper.assertTrue(eyes.sees(pig), "seen again"))
-                .thenExecute(() -> helper.assertTrue(eyes.told(pig, AISenses.SIGHT).size() == 3,
-                        "told again: " + eyes.told(pig, AISenses.SIGHT)))
+                .thenExecute(() -> helper.assertTrue(
+                        eyes.told(pig, AISenses.SIGHT).size() == 3, "told again: " + eyes.told(pig, AISenses.SIGHT)))
                 .thenSucceed();
     }
 
@@ -270,8 +290,8 @@ public final class PerceptionGameTest {
                 .thenIdle(10)
                 .thenExecute(() -> {
                     helper.assertFalse(eyes.sees(friend.body), "decided when they met, as Unreal's");
-                    helper.assertTrue(eyes.sees(watchingFriend.body),
-                            "a listener's own change is taken on by whoever met it");
+                    helper.assertTrue(
+                            eyes.sees(watchingFriend.body), "a listener's own change is taken on by whoever met it");
                     eyes.perception.requestStimuliListenerUpdate();
                 })
                 .thenWaitUntil(() -> helper.assertTrue(eyes.sees(friend.body), "seen once the looker refreshes"))
@@ -377,10 +397,13 @@ public final class PerceptionGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(ears.listening(), "listening"))
                 .thenExecute(() -> PerceptionLibrary.reportNoiseEvent(level, eyes.add(8, 0, 0), 1f, maker, 0f, "near"))
-                .thenWaitUntil(() -> helper.assertTrue(ears.told(maker, AISenses.HEARING).size() == 1, "heard at 8"))
+                .thenWaitUntil(() ->
+                        helper.assertTrue(ears.told(maker, AISenses.HEARING).size() == 1, "heard at 8"))
                 .thenExecute(() -> {
                     AIStimulus heard = ears.told(maker, AISenses.HEARING).getFirst();
-                    helper.assertTrue("near".equals(heard.tag()) && heard.strength() == 1f
+                    helper.assertTrue(
+                            "near".equals(heard.tag())
+                                    && heard.strength() == 1f
                                     && heard.stimulusLocation().distanceTo(eyes.add(8, 0, 0)) < 1e-6,
                             "at the noise, its tag, loudness 1: " + heard);
                     PerceptionLibrary.reportNoiseEvent(level, eyes.add(15, 0, 0), 1f, maker, 0f, "far");
@@ -390,11 +413,13 @@ public final class PerceptionGameTest {
                     helper.assertTrue(ears.told(maker, AISenses.HEARING).size() == 1, "not heard at 15");
                     PerceptionLibrary.reportNoiseEvent(level, eyes.add(15, 0, 0), 2f, maker, 0f, "loud");
                 })
-                .thenWaitUntil(() -> helper.assertTrue(ears.told(maker, AISenses.HEARING).size() == 2,
-                        "loudness 2 is heard at 15"))
-                .thenExecute(() -> PerceptionLibrary.reportNoiseEvent(level, eyes.add(12, 0, 0), 2f, maker, 5f, "capped"))
+                .thenWaitUntil(() ->
+                        helper.assertTrue(ears.told(maker, AISenses.HEARING).size() == 2, "loudness 2 is heard at 15"))
+                .thenExecute(
+                        () -> PerceptionLibrary.reportNoiseEvent(level, eyes.add(12, 0, 0), 2f, maker, 5f, "capped"))
                 .thenIdle(5)
-                .thenExecute(() -> helper.assertTrue(ears.told(maker, AISenses.HEARING).size() == 2,
+                .thenExecute(() -> helper.assertTrue(
+                        ears.told(maker, AISenses.HEARING).size() == 2,
                         "not past the max range times the loudness: " + ears.told(maker, AISenses.HEARING)))
                 .thenSucceed();
     }
@@ -422,8 +447,8 @@ public final class PerceptionGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(ears.listening(), "listening"))
                 .thenExecute(() -> level.gameEvent(pig, GameEvent.BLOCK_PLACE, pig.blockPosition()))
-                .thenWaitUntil(() -> helper.assertTrue(ears.told(pig, AISenses.HEARING).size() == 1,
-                        "a block placed is heard"))
+                .thenWaitUntil(() ->
+                        helper.assertTrue(ears.told(pig, AISenses.HEARING).size() == 1, "a block placed is heard"))
                 .thenExecute(() -> {
                     AIStimulus heard = ears.told(pig, AISenses.HEARING).getFirst();
                     helper.assertTrue("minecraft:block_place".equals(heard.tag()), "tagged with the event: " + heard);
@@ -436,15 +461,16 @@ public final class PerceptionGameTest {
                     player.setShiftKeyDown(false);
                     level.gameEvent(player, GameEvent.STEP, player.position());
                 })
-                .thenWaitUntil(() -> helper.assertTrue(ears.told(player, AISenses.HEARING).size() == 1,
-                        "an upright step is"))
+                .thenWaitUntil(() ->
+                        helper.assertTrue(ears.told(player, AISenses.HEARING).size() == 1, "an upright step is"))
                 .thenExecute(() -> {
                     fill(helper, 7, DECK + 1, 10, 7, DECK + 6, 22, Blocks.WHITE_WOOL.defaultBlockState());
                     level.gameEvent(pig, GameEvent.BLOCK_PLACE, pig.blockPosition());
                 })
                 .thenIdle(5)
                 .thenExecute(() -> {
-                    helper.assertTrue(ears.told(pig, AISenses.HEARING).size() == 1,
+                    helper.assertTrue(
+                            ears.told(pig, AISenses.HEARING).size() == 1,
                             "muffled by the wool: " + ears.told(pig, AISenses.HEARING));
                     level.gameEvent(ears.body, GameEvent.STEP, ears.body.position());
                     level.gameEvent(other.body, GameEvent.STEP, other.body.position());
@@ -458,12 +484,13 @@ public final class PerceptionGameTest {
                 })
                 // the next aging, 0.3 s on at most
                 .thenIdle(8)
-                .thenExecute(() -> helper.assertFalse(ears.perception.perceptualData().containsKey(pig),
-                        "a body gone from the world is let go of"))
+                .thenExecute(() -> helper.assertFalse(
+                        ears.perception.perceptualData().containsKey(pig), "a body gone from the world is let go of"))
                 .thenSucceed();
     }
 
     private static final String GAME_EVENTS_BATCH = "perception_hearing_game_events";
+
     @Nullable
     private static ServerPlayer mockPlayer;
 
@@ -490,16 +517,19 @@ public final class PerceptionGameTest {
         Pig pig = pig(helper, 20, 16);
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(body.listening(), "listening"))
-                .thenExecute(() -> body.body.hurt(helper.getLevel().damageSources().mobAttack(pig), 3f))
-                .thenWaitUntil(() -> helper.assertTrue(body.told(pig, AISenses.DAMAGE).size() == 1, "felt the hit"))
+                .thenExecute(
+                        () -> body.body.hurt(helper.getLevel().damageSources().mobAttack(pig), 3f))
+                .thenWaitUntil(
+                        () -> helper.assertTrue(body.told(pig, AISenses.DAMAGE).size() == 1, "felt the hit"))
                 .thenExecute(() -> {
                     AIStimulus felt = body.told(pig, AISenses.DAMAGE).getFirst();
-                    helper.assertTrue(felt.strength() == 3f && felt.successfullySensed(), "as strong as the hurt: "
-                            + felt);
-                    helper.assertTrue(felt.stimulusLocation().distanceTo(pig.position()) < 0.01,
+                    helper.assertTrue(
+                            felt.strength() == 3f && felt.successfullySensed(), "as strong as the hurt: " + felt);
+                    helper.assertTrue(
+                            felt.stimulusLocation().distanceTo(pig.position()) < 0.01,
                             "from where the pig was: " + felt.stimulusLocation());
-                    helper.assertTrue("minecraft:mob_attack".equals(felt.tag()), "tagged with the damage type: "
-                            + felt.tag());
+                    helper.assertTrue(
+                            "minecraft:mob_attack".equals(felt.tag()), "tagged with the damage type: " + felt.tag());
                 })
                 .thenSucceed();
     }
@@ -524,18 +554,23 @@ public final class PerceptionGameTest {
                 .thenWaitUntil(() -> helper.assertTrue(body.listening(), "listening"))
                 .thenExecute(() -> {
                     PerceptionLibrary.reportTouchEvent(helper.getLevel(), new TouchEvent(body.body, pig, where));
-                    PerceptionLibrary.reportTouchEvent(helper.getLevel(), new TouchEvent(body.body, friend.body,
-                            where));
+                    PerceptionLibrary.reportTouchEvent(
+                            helper.getLevel(), new TouchEvent(body.body, friend.body, where));
                 })
-                .thenWaitUntil(() -> helper.assertTrue(body.told(pig, AISenses.TOUCH).size() == 1, "felt the pig"))
+                .thenWaitUntil(
+                        () -> helper.assertTrue(body.told(pig, AISenses.TOUCH).size() == 1, "felt the pig"))
                 .thenExecute(() -> {
                     AIStimulus felt = body.told(pig, AISenses.TOUCH).getFirst();
-                    helper.assertTrue(felt.strength() == 1f && felt.stimulusLocation().equals(where)
-                            && felt.receiverLocation().equals(where), "where the touch was, at 1: " + felt);
+                    helper.assertTrue(
+                            felt.strength() == 1f
+                                    && felt.stimulusLocation().equals(where)
+                                    && felt.receiverLocation().equals(where),
+                            "where the touch was, at 1: " + felt);
                     helper.assertTrue(body.told(friend.body, AISenses.TOUCH).isEmpty(), "not the friend");
                     var reading = PerceptionReading.INSTANCE.read(body.perception);
-                    helper.assertTrue(reading != null && reading.levelSenses().stream()
-                                    .anyMatch(line -> line.startsWith(AISenses.TOUCH)),
+                    helper.assertTrue(
+                            reading != null
+                                    && reading.levelSenses().stream().anyMatch(line -> line.startsWith(AISenses.TOUCH)),
                             "the level's senses in its reading: " + (reading == null ? null : reading.levelSenses()));
                 })
                 .thenSucceed();
@@ -560,15 +595,25 @@ public final class PerceptionGameTest {
                 .thenWaitUntil(() -> {
                     helper.assertTrue(mate.listening() && farMate.listening() && rival.listening(), "listening");
                 })
-                .thenExecute(() -> PerceptionLibrary.reportTeamEvent(helper.getLevel(),
-                        TeamStimulusEvent.of(broadcaster.body, pig, lastKnown, 20f, 2f, 0.5f)))
-                .thenWaitUntil(() -> helper.assertTrue(mate.told(pig, AISenses.TEAM).size() == 1, "the mate is told"))
+                .thenExecute(() -> PerceptionLibrary.reportTeamEvent(
+                        helper.getLevel(), TeamStimulusEvent.of(broadcaster.body, pig, lastKnown, 20f, 2f, 0.5f)))
+                .thenWaitUntil(
+                        () -> helper.assertTrue(mate.told(pig, AISenses.TEAM).size() == 1, "the mate is told"))
                 .thenExecute(() -> {
                     AIStimulus told = mate.told(pig, AISenses.TEAM).getFirst();
-                    helper.assertTrue(told.stimulusLocation().equals(lastKnown) && told.strength() == 0.5f
-                            && told.age() >= 2f && told.age() < 2.4f, "where, as strong and as old as told: " + told);
-                    helper.assertTrue(told.receiverLocation().distanceTo(
-                                    broadcaster.body.getBoundingBox().getCenter()) < 0.01,
+                    helper.assertTrue(
+                            told.stimulusLocation().equals(lastKnown)
+                                    && told.strength() == 0.5f
+                                    && told.age() >= 2f
+                                    && told.age() < 2.4f,
+                            "where, as strong and as old as told: " + told);
+                    helper.assertTrue(
+                            told.receiverLocation()
+                                            .distanceTo(broadcaster
+                                                    .body
+                                                    .getBoundingBox()
+                                                    .getCenter())
+                                    < 0.01,
                             "from where the broadcaster stood: " + told.receiverLocation());
                     helper.assertTrue(farMate.told(pig, AISenses.TEAM).isEmpty(), "not past the range");
                     helper.assertTrue(rival.told(pig, AISenses.TEAM).isEmpty(), "not another team");
@@ -598,13 +643,13 @@ public final class PerceptionGameTest {
         });
         Vec3[] at = new Vec3[2];
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(body.listening() && still.onGround() && moving.onGround(),
-                        "listening, the pigs standing"))
+                .thenWaitUntil(() -> helper.assertTrue(
+                        body.listening() && still.onGround() && moving.onGround(), "listening, the pigs standing"))
                 .thenExecute(() -> pushing[0] = true)
                 .thenIdle(5)
                 .thenExecute(() -> {
-                    PerceptionLibrary.requestPawnPredictionEvent(helper.getLevel(),
-                            new PredictionEvent(body.body, still, 3f));
+                    PerceptionLibrary.requestPawnPredictionEvent(
+                            helper.getLevel(), new PredictionEvent(body.body, still, 3f));
                     body.controller.requestControllerPredictionEvent(moving, 2f);
                 })
                 .thenWaitUntil(() -> {
@@ -617,12 +662,13 @@ public final class PerceptionGameTest {
                     AIStimulus foreseen = body.told(still, AISenses.PREDICTION).getFirst();
                     // ⚠️ the height above all: a mob's deltaMovement has next tick's gravity in it, and read as its
                     // velocity foresees a pig on the ground three seconds from now under it
-                    helper.assertTrue(Math.abs(foreseen.stimulusLocation().y - at[0].y) < 0.01
-                                    && foreseen.strength() == 1f, "level with the still pig: " + foreseen + " vs "
-                                    + at[0]);
+                    helper.assertTrue(
+                            Math.abs(foreseen.stimulusLocation().y - at[0].y) < 0.01 && foreseen.strength() == 1f,
+                            "level with the still pig: " + foreseen + " vs " + at[0]);
                     AIStimulus ahead = body.told(moving, AISenses.PREDICTION).getFirst();
                     double lead = ahead.stimulusLocation().x - at[1].x;
-                    helper.assertTrue(lead > 4.0 && Math.abs(ahead.stimulusLocation().y - at[1].y) < 0.01,
+                    helper.assertTrue(
+                            lead > 4.0 && Math.abs(ahead.stimulusLocation().y - at[1].y) < 0.01,
                             "two seconds ahead of the moving pig, east, level: " + lead + " blocks, " + ahead);
                     pushing[0] = false;
                 })
@@ -646,7 +692,8 @@ public final class PerceptionGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(body.listening(), "listening"))
                 .thenExecute(() -> {
-                    helper.assertTrue(rider.startRiding(boat, true) && boat.getControllingPassenger() == rider,
+                    helper.assertTrue(
+                            rider.startRiding(boat, true) && boat.getControllingPassenger() == rider,
                             "the player steers the boat");
                     rider.setKnownMovement(new Vec3(0.25, 0, 0));
                     body.controller.requestControllerPredictionEvent(boat, 2f);
@@ -658,13 +705,14 @@ public final class PerceptionGameTest {
                 .thenExecute(() -> {
                     AIStimulus ahead = body.told(boat, AISenses.PREDICTION).getFirst();
                     double lead = ahead.stimulusLocation().x - at[0].x;
-                    helper.assertTrue(Math.abs(lead - 10.0) < 0.01, "ten blocks ahead — 0.25 a tick for two seconds: "
-                            + lead);
+                    helper.assertTrue(
+                            Math.abs(lead - 10.0) < 0.01, "ten blocks ahead — 0.25 a tick for two seconds: " + lead);
                 })
                 .thenSucceed();
     }
 
     private static final String RIDDEN_BATCH = "perception_prediction_ridden";
+
     @Nullable
     private static ServerPlayer riddenPlayer;
 
@@ -695,16 +743,21 @@ public final class PerceptionGameTest {
         forgetStale().set(true);
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(ears.listening(), "listening"))
-                .thenExecute(() -> PerceptionLibrary.reportNoiseEvent(helper.getLevel(), maker.position(), 1f, maker,
-                        0f, ""))
-                .thenWaitUntil(() -> helper.assertTrue(ears.told(maker, AISenses.HEARING).size() == 1, "heard"))
-                .thenWaitUntil(() -> helper.assertTrue(ears.told(maker, AISenses.HEARING).size() == 2,
-                        "told again once it expired"))
+                .thenExecute(() ->
+                        PerceptionLibrary.reportNoiseEvent(helper.getLevel(), maker.position(), 1f, maker, 0f, ""))
+                .thenWaitUntil(() ->
+                        helper.assertTrue(ears.told(maker, AISenses.HEARING).size() == 1, "heard"))
+                .thenWaitUntil(() ->
+                        helper.assertTrue(ears.told(maker, AISenses.HEARING).size() == 2, "told again once it expired"))
                 .thenExecute(() -> {
                     AIStimulus expired = ears.told(maker, AISenses.HEARING).get(1);
-                    helper.assertTrue(expired.expired() && !expired.successfullySensed(), "expired, no longer sensed: "
-                            + expired);
-                    helper.assertFalse(ears.perception.getKnownPerceivedActors(AISenses.HEARING).contains(maker),
+                    helper.assertTrue(
+                            expired.expired() && !expired.successfullySensed(),
+                            "expired, no longer sensed: " + expired);
+                    helper.assertFalse(
+                            ears.perception
+                                    .getKnownPerceivedActors(AISenses.HEARING)
+                                    .contains(maker),
                             "not known any more");
                     helper.assertTrue(ears.forgotten.contains(maker), "and forgotten");
                 })
@@ -735,16 +788,26 @@ public final class PerceptionGameTest {
                 .thenExecute(() -> {
                     helper.assertTrue(body.perception.senseConfigs().size() == 2, "two configs");
                     SightSenseConfig kept = (SightSenseConfig) body.perception.senseConfig(AISenses.SIGHT);
-                    helper.assertTrue(kept != null && kept.sightRadius == 12f && kept.loseSightRadius == 14f
-                            && kept.peripheralVisionAngleDegrees == 33f && kept.maxAge == 4f && kept.detectNeutrals,
+                    helper.assertTrue(
+                            kept != null
+                                    && kept.sightRadius == 12f
+                                    && kept.loseSightRadius == 14f
+                                    && kept.peripheralVisionAngleDegrees == 33f
+                                    && kept.maxAge == 4f
+                                    && kept.detectNeutrals,
                             "the sight config's dials");
                     HearingSenseConfig hearing = (HearingSenseConfig) body.perception.senseConfig(AISenses.HEARING);
-                    helper.assertTrue(hearing != null && hearing.hearingRange == 9f && !hearing.detectNeutrals,
+                    helper.assertTrue(
+                            hearing != null && hearing.hearingRange == 9f && !hearing.detectNeutrals,
                             "the hearing config's");
-                    helper.assertTrue(body.controller.getTeam() == Perceiver.team(7)
-                            && body.perception.team() == Perceiver.team(7), "team 7");
-                    helper.assertTrue(body.perception.isSenseEnabled(AISenses.SIGHT)
-                            && !body.perception.isSenseEnabled(AISenses.DAMAGE), "sight on, no damage config");
+                    helper.assertTrue(
+                            body.controller.getTeam() == Perceiver.team(7)
+                                    && body.perception.team() == Perceiver.team(7),
+                            "team 7");
+                    helper.assertTrue(
+                            body.perception.isSenseEnabled(AISenses.SIGHT)
+                                    && !body.perception.isSenseEnabled(AISenses.DAMAGE),
+                            "sight on, no damage config");
                 })
                 .thenSucceed();
     }
@@ -821,10 +884,15 @@ public final class PerceptionGameTest {
             return at(helper, x, z, yaw, team(team), senses);
         }
 
-        static Perceiver at(GameTestHelper helper, double x, double z, float yaw,
-                            com.lowdragmc.entitystudio.core.tags.GameplayTag team, AISenseConfig... senses) {
-            StudioLivingEntity body = helper.spawn(ESEntities.STUDIO_LIVING.get(),
-                    new BlockPos((int) Math.floor(x), DECK + 1, (int) Math.floor(z)));
+        static Perceiver at(
+                GameTestHelper helper,
+                double x,
+                double z,
+                float yaw,
+                com.lowdragmc.entitystudio.core.tags.GameplayTag team,
+                AISenseConfig... senses) {
+            StudioLivingEntity body = helper.spawn(
+                    ESEntities.STUDIO_LIVING.get(), new BlockPos((int) Math.floor(x), DECK + 1, (int) Math.floor(z)));
             Vec3 at = helper.absoluteVec(new Vec3(x + 0.5, DECK + 1, z + 0.5));
             body.moveTo(at.x, at.y, at.z, yaw, 0f);
             body.setYHeadRot(yaw);
@@ -848,7 +916,8 @@ public final class PerceptionGameTest {
         }
 
         boolean sees(@Nullable Entity target) {
-            return target != null && perception.getCurrentlyPerceivedActors(AISenses.SIGHT).contains(target);
+            return target != null
+                    && perception.getCurrentlyPerceivedActors(AISenses.SIGHT).contains(target);
         }
 
         /** Whether its level's perception has it as a listener — a noise reported before is heard by nobody. */

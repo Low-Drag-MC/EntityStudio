@@ -3,16 +3,15 @@ package com.lowdragmc.entitystudio.client.render.mesh;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
+import java.nio.ByteBuffer;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.system.MemoryUtil;
-
-import java.nio.ByteBuffer;
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.Map;
 
 /**
  * Back-to-front triangle order, per subject — what a translucent model needs when it overlaps itself.
@@ -58,14 +57,16 @@ public final class SortedMeshes {
 
     /** Scratch, reused: drawing is single-threaded and these are the whole mesh's worth. */
     private static int[] order = new int[0];
+
     private static float[] keys = new float[0];
+
     @Nullable
     private static ByteBuffer staging;
+
     private static final Matrix4f INVERSE = new Matrix4f();
     private static final Vector3f CAMERA = new Vector3f();
 
-    private SortedMeshes() {
-    }
+    private SortedMeshes() {}
 
     /**
      * The index buffer holding this subject's triangles back to front, sorting them again if the
@@ -163,8 +164,8 @@ public final class SortedMeshes {
      * @param firstTriangle where this section's triangles start in {@code centroids}
      * @param order         filled with indices relative to the section, 0 .. {@code count}-1
      */
-    static void sortTriangles(float[] centroids, int firstTriangle, int count, Vector3f camera,
-                              int[] order, float[] keys) {
+    static void sortTriangles(
+            float[] centroids, int firstTriangle, int count, Vector3f camera, int[] order, float[] keys) {
         for (int t = 0; t < count; t++) {
             int c = (firstTriangle + t) * 3;
             order[t] = t;

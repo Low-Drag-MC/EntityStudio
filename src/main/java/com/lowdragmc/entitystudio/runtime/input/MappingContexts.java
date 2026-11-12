@@ -21,8 +21,7 @@ public final class MappingContexts {
     /** Whether every change since the stack last took them wanted held keys left alone — see {@link #add}. */
     private static boolean ignoreHeldKeys = true;
 
-    private MappingContexts() {
-    }
+    private MappingContexts() {}
 
     /** Unreal's {@code AddMappingContext}. */
     public static void add(String contextRef) {

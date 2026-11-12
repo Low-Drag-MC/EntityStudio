@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.core.physics;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The Profiles page's edits</b> — UE's ({@code PhysicsAssetDetailsCustomization.cpp:611-922}): a constraint profile is a
@@ -15,8 +14,7 @@ import java.util.Map;
  */
 public final class ProfileEdits {
 
-    private ProfileEdits() {
-    }
+    private ProfileEdits() {}
 
     /** UE's name for a new profile ({@code SanitizeProfilesHelper}) */
     public static final String NEW = "New";
@@ -107,7 +105,9 @@ public final class ProfileEdits {
     }
 
     public static boolean renameAnimationProfile(PhysicsAsset asset, String from, String to) {
-        if (to.isEmpty() || asset.physicalAnimationProfiles.contains(to) || !asset.physicalAnimationProfiles.contains(from)) {
+        if (to.isEmpty()
+                || asset.physicalAnimationProfiles.contains(to)
+                || !asset.physicalAnimationProfiles.contains(from)) {
             return false;
         }
         asset.physicalAnimationProfiles.set(asset.physicalAnimationProfiles.indexOf(from), to);

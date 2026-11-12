@@ -5,5 +5,4 @@ package com.lowdragmc.entitystudio.runtime.event;
  * after the entry that wants the payload itself — a hit, an overlap — asks the run for it by type, as it
  * always has; the run looks inside this.
  */
-public record ESEventCall(ESEvent<?, ?> event, Object source, Object payload) {
-}
+public record ESEventCall(ESEvent<?, ?> event, Object source, Object payload) {}

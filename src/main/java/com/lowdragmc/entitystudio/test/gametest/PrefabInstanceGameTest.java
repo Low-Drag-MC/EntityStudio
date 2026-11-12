@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -16,6 +19,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -24,12 +29,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.HashMap;
-import java.util.Map;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * The two {@code PrefabInstanceTest} cases that instantiate a tree <b>with components on it</b>.
@@ -42,8 +41,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class PrefabInstanceGameTest {
 
-    private PrefabInstanceGameTest() {
-    }
+    private PrefabInstanceGameTest() {}
 
     /** A prefab id for this test's in-memory library. */
     private static ResourceLocation id(String path) {
@@ -60,13 +58,15 @@ public final class PrefabInstanceGameTest {
         }
 
         @Override
-        protected void defineState(
-                com.lowdragmc.entitystudio.core.state.ESStateSchema.Builder<ESComponent> builder) {
+        protected void defineState(com.lowdragmc.entitystudio.core.state.ESStateSchema.Builder<ESComponent> builder) {
             super.defineState(builder);
-            builder.as(StateProbe.class).utf("value",
-                    com.lowdragmc.entitystudio.core.state.ESStateField.NET
-                            | com.lowdragmc.entitystudio.core.state.ESStateField.SAVE,
-                    probe -> probe.value, (probe, next) -> probe.value = next);
+            builder.as(StateProbe.class)
+                    .utf(
+                            "value",
+                            com.lowdragmc.entitystudio.core.state.ESStateField.NET
+                                    | com.lowdragmc.entitystudio.core.state.ESStateField.SAVE,
+                            probe -> probe.value,
+                            (probe, next) -> probe.value = next);
         }
 
         @Override
@@ -152,21 +152,34 @@ public final class PrefabInstanceGameTest {
         assertTrue(helper, "the hand came across in the copy", mount != null);
 
         // not one tick yet
-        ESObject placedSword = mount.childObjects().isEmpty() ? null : mount.childObjects().getFirst();
-        assertTrue(helper, "the sword is in the hand before the first tick",
+        ESObject placedSword =
+                mount.childObjects().isEmpty() ? null : mount.childObjects().getFirst();
+        assertTrue(
+                helper,
+                "the sword is in the hand before the first tick",
                 placedSword != null && placedSword.name().equals("sword"));
-        assertEq(helper, "the sword keeps its own scale, untouched by nesting",
-                1f, placedSword.transform().localScale().x, 1e-4f);
+        assertEq(
+                helper,
+                "the sword keeps its own scale, untouched by nesting",
+                1f,
+                placedSword.transform().localScale().x,
+                1e-4f);
         // …and the half on the hand still reaches it, which is what makes the line above a statement
         // about units rather than about the parent being ignored
-        assertEq(helper, "and the hand's own scale still applies to it",
-                0.5f, placedSword.transform().localToWorld().getScale(new org.joml.Vector3f()).x,
+        assertEq(
+                helper,
+                "and the hand's own scale still applies to it",
+                0.5f,
+                placedSword.transform().localToWorld().getScale(new org.joml.Vector3f()).x,
                 1e-4f);
 
         ESObject placedSocket = placedSword.findByName("socket");
         ESObject placedGem = placedSocket == null || placedSocket.childObjects().isEmpty()
-                ? null : placedSocket.childObjects().getFirst();
-        assertTrue(helper, "and so is the gem nested inside the sword",
+                ? null
+                : placedSocket.childObjects().getFirst();
+        assertTrue(
+                helper,
+                "and so is the gem nested inside the sword",
                 placedGem != null && placedGem.name().equals("gem"));
         assertEq(helper, "at its own size too", 1f, placedGem.transform().localScale().x, 1e-4f);
         helper.succeed();
@@ -180,7 +193,7 @@ public final class PrefabInstanceGameTest {
         ESObject template = new ESObject("character");
         template.addComponent(new StateProbe()).value = "angry";
         ESObject silent = new ESObject("silent");
-        silent.addComponent(new AnimationComponent());   // asset data, and none of it opted in
+        silent.addComponent(new AnimationComponent()); // asset data, and none of it opted in
         template.addChild(silent);
         library.put(id("character"), template);
 
@@ -215,8 +228,7 @@ public final class PrefabInstanceGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aMountedTreeRefusesToBeTickedOnItsOwn(GameTestHelper helper) {
-        var entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(),
-                new BlockPos(1, 2, 1));
+        var entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
         MoverPrefabs.give(entity);
         ESGameTestHelpers.tick(entity);
 
@@ -270,31 +282,29 @@ public final class PrefabInstanceGameTest {
     public static void repointingAMountAtAPrefabOfTheSameShapeStillTicks(GameTestHelper helper) {
         ESComponents.register(TickProbe.TYPE, TickProbe::new);
         Map<ResourceLocation, ESObject> library = new HashMap<>();
-        for (String path : new String[]{"twin_a", "twin_b"}) {
+        for (String path : new String[] {"twin_a", "twin_b"}) {
             ESObject root = new ESObject(path);
             root.addComponent(new TickProbe());
             library.put(id(path), root);
         }
         ESAssets.installServer(libraryStub(library));
 
-        var entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(),
-                new BlockPos(1, 2, 1));
+        var entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
         var mounts = IESEntity.of(entity);
-        mounts.addESMount(new ESMount(
-                "body", id("twin_a"), ESMountFlags.CONTROL_ONLY));
+        mounts.addESMount(new ESMount("body", id("twin_a"), ESMountFlags.CONTROL_ONLY));
         ESGameTestHelpers.tick(entity);
         ESGameTestHelpers.tick(entity);
         assertTrue(helper, "the first tree ticks", probeTicks(entity) > 0);
 
         // the same mount id, a different prefab, an identical shape
-        mounts.addESMount(new ESMount(
-                "body", id("twin_b"), ESMountFlags.CONTROL_ONLY));
+        mounts.addESMount(new ESMount("body", id("twin_b"), ESMountFlags.CONTROL_ONLY));
         ESGameTestHelpers.tick(entity);
         ESGameTestHelpers.tick(entity);
 
-        assertTrue(helper, "the replacement tree is what ticks now, and it does",
-                probeTicks(entity) > 0);
-        assertEq(helper, "and it really is the replacement",
+        assertTrue(helper, "the replacement tree is what ticks now, and it does", probeTicks(entity) > 0);
+        assertEq(
+                helper,
+                "and it really is the replacement",
                 "twin_b",
                 ESEntityRuntime.instance(entity, "body").root().name());
         helper.succeed();
@@ -331,8 +341,11 @@ public final class PrefabInstanceGameTest {
         assertTrue(helper, "with the nested prefab in it", nested != null);
         int outerTicks = tree.root().getComponent(TickProbe.class).ticks;
         assertTrue(helper, "the holder ticked, " + outerTicks + " times", outerTicks > 0);
-        assertEq(helper, "and the nested prefab's component ticked every time it did",
-                outerTicks, nested.getComponent(TickProbe.class).ticks);
+        assertEq(
+                helper,
+                "and the nested prefab's component ticked every time it did",
+                outerTicks,
+                nested.getComponent(TickProbe.class).ticks);
         helper.succeed();
     }
 }

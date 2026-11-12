@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>The solver's half of based movement</b>: a body is carried — and turned — by what it stands on.
@@ -41,14 +41,18 @@ class BasedMovementTest {
     private record Still(String id) implements MovementMode {
 
         @Override
-        public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 SharedSettings settings, ProposedMove out) {
-        }
+        public void generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {}
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove proposed, MoveExecutor executor,
-                             MoveExecutor.SweepResult scratch) {
+        public void simulate(
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                ProposedMove proposed,
+                MoveExecutor executor,
+                MoveExecutor.SweepResult scratch) {
             scratch.reset();
             executor.sweep(proposed.delta, scratch);
             state.velocity.set(proposed.velocity);
@@ -59,16 +63,21 @@ class BasedMovementTest {
     private record Coasting(String id) implements MovementMode {
 
         @Override
-        public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 SharedSettings settings, ProposedMove out) {
+        public void generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
             out.velocity.set(state.velocity);
             out.delta.set(state.velocity).mul(input.dt);
         }
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove proposed, MoveExecutor executor,
-                             MoveExecutor.SweepResult scratch) {
+        public void simulate(
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                ProposedMove proposed,
+                MoveExecutor executor,
+                MoveExecutor.SweepResult scratch) {
             scratch.reset();
             executor.sweep(proposed.delta, scratch);
             state.velocity.set(proposed.velocity);
@@ -79,14 +88,18 @@ class BasedMovementTest {
     private record HalfWay(String id, String other) implements MovementMode {
 
         @Override
-        public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 SharedSettings settings, ProposedMove out) {
-        }
+        public void generateMove(
+                MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {}
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
-                             ProposedMove proposed, MoveExecutor executor,
-                             MoveExecutor.SweepResult scratch) {
+        public void simulate(
+                MoveState state,
+                MoveInput input,
+                MoveEnv env,
+                SharedSettings settings,
+                ProposedMove proposed,
+                MoveExecutor executor,
+                MoveExecutor.SweepResult scratch) {
             scratch.reset();
             executor.sweep(proposed.delta, scratch);
             proposed.requestMode(other, input.dt * 0.5f);
@@ -121,8 +134,14 @@ class BasedMovementTest {
         ModeTable table = new ModeTable().put(new Still("test:still")).starting("test:still");
         Recording world = new Recording();
 
-        MoveSolver.step(standing("test:still"), tick(), carrying(0.1f, 0f, 0f),
-                SharedSettings.defaults(), table, world, new MoveSolver.Scratch());
+        MoveSolver.step(
+                standing("test:still"),
+                tick(),
+                carrying(0.1f, 0f, 0f),
+                SharedSettings.defaults(),
+                table,
+                world,
+                new MoveSolver.Scratch());
 
         assertEquals(2, world.sweeps, "the carry, then the mode");
         assertEquals(0.1f, world.each.get(0).x, EPS, "one tick of the platform's travel, first");
@@ -141,8 +160,8 @@ class BasedMovementTest {
     void aRiderBrushingAWallKeepsItsOwnWalk() {
         MoveState state = Worlds.in(MovementModes.WALKING);
         MoveInput input = tick();
-        input.intent.set(0f, 0f, 1f);   // forward, which is +Z at yaw 0
-        MoveEnv env = carrying(0f, 0f, -0.3f);   // a deck travelling the other way, six a second
+        input.intent.set(0f, 0f, 1f); // forward, which is +Z at yaw 0
+        MoveEnv env = carrying(0f, 0f, -0.3f); // a deck travelling the other way, six a second
         // a floor, and a wall running alongside: touched every tick, in the way of nothing
         MoveExecutor alongAWall = (delta, out) -> {
             out.reset();
@@ -154,12 +173,10 @@ class BasedMovementTest {
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
 
         for (int i = 0; i < 10; i++) {
-            MoveSolver.step(state, input, env, SharedSettings.defaults(), Worlds.characterTable(),
-                    alongAWall, scratch);
+            MoveSolver.step(state, input, env, SharedSettings.defaults(), Worlds.characterTable(), alongAWall, scratch);
         }
 
-        assertTrue(state.velocity.z > 3f,
-                "still walking forward across the deck: " + state.velocity.z);
+        assertTrue(state.velocity.z > 3f, "still walking forward across the deck: " + state.velocity.z);
     }
 
     /**
@@ -181,8 +198,14 @@ class BasedMovementTest {
                 .starting("test:first");
         Recording world = new Recording();
 
-        MoveSolver.step(standing("test:first"), tick(), carrying(0.1f, 0f, 0f),
-                SharedSettings.defaults(), table, world, new MoveSolver.Scratch());
+        MoveSolver.step(
+                standing("test:first"),
+                tick(),
+                carrying(0.1f, 0f, 0f),
+                SharedSettings.defaults(),
+                table,
+                world,
+                new MoveSolver.Scratch());
 
         assertEquals(3, world.sweeps, "the carry, then the tick's two slices");
         assertEquals(0.1f, world.asked.x, EPS, "and exactly one tick's worth of carry between them");
@@ -202,8 +225,14 @@ class BasedMovementTest {
         ModeTable table = new ModeTable().put(new Coasting("test:still")).starting("test:still");
         MoveState state = standing("test:still");
 
-        MoveSolver.step(state, tick(), carrying(0.1f, 0f, 0f), SharedSettings.defaults(), table,
-                new Recording(), new MoveSolver.Scratch());
+        MoveSolver.step(
+                state,
+                tick(),
+                carrying(0.1f, 0f, 0f),
+                SharedSettings.defaults(),
+                table,
+                new Recording(),
+                new MoveSolver.Scratch());
 
         assertEquals(0f, state.velocity.x, EPS, "the body is not moving under its own power");
         assertEquals(0f, state.horizontalSpeed(), EPS);
@@ -221,8 +250,14 @@ class BasedMovementTest {
         env.baseVelocity.set(6f, 0f, 0f);
 
         // nothing underfoot: the walk ends at the edge
-        MoveSolver.step(state, tick(), env, SharedSettings.defaults(), Worlds.characterTable(),
-                Worlds.NOWHERE, new MoveSolver.Scratch());
+        MoveSolver.step(
+                state,
+                tick(),
+                env,
+                SharedSettings.defaults(),
+                Worlds.characterTable(),
+                Worlds.NOWHERE,
+                new MoveSolver.Scratch());
 
         assertEquals(MovementModes.FALLING, state.modeId, "it walked off");
         assertEquals(6f, state.velocity.x, 1e-3f, "and took the deck's velocity with it");
@@ -235,8 +270,14 @@ class BasedMovementTest {
         MoveEnv env = carrying(0.3f, 0f, 0f);
         env.baseVelocity.set(6f, 0f, 0f);
 
-        MoveSolver.step(state, tick(), env, SharedSettings.defaults(), Worlds.characterTable(),
-                Worlds.FLOOR, new MoveSolver.Scratch());
+        MoveSolver.step(
+                state,
+                tick(),
+                env,
+                SharedSettings.defaults(),
+                Worlds.characterTable(),
+                Worlds.FLOOR,
+                new MoveSolver.Scratch());
 
         assertEquals(MovementModes.WALKING, state.modeId);
         assertEquals(0f, state.velocity.x, EPS);
@@ -248,8 +289,14 @@ class BasedMovementTest {
         ModeTable table = new ModeTable().put(new Still("test:still")).starting("test:still");
         Recording world = new Recording();
 
-        MoveSolver.step(standing("test:still"), tick(), new MoveEnv(), SharedSettings.defaults(),
-                table, world, new MoveSolver.Scratch());
+        MoveSolver.step(
+                standing("test:still"),
+                tick(),
+                new MoveEnv(),
+                SharedSettings.defaults(),
+                table,
+                world,
+                new MoveSolver.Scratch());
 
         assertEquals(0f, world.asked.x, EPS);
         assertEquals(0f, world.asked.y, EPS);
@@ -268,12 +315,21 @@ class BasedMovementTest {
         settings.get(PlanarConstraintSettings.TYPE).planeConstraintNormal.set(0f, 0f, 1f);
         Recording world = new Recording();
 
-        MoveSolver.step(standing("test:still"), tick(), carrying(0.1f, 0f, 0.15f), settings, table,
-                world, new MoveSolver.Scratch());
+        MoveSolver.step(
+                standing("test:still"),
+                tick(),
+                carrying(0.1f, 0f, 0.15f),
+                settings,
+                table,
+                world,
+                new MoveSolver.Scratch());
 
         assertEquals(0.1f, world.asked.x, EPS, "carried along the plane");
         assertEquals(0f, world.asked.z, EPS, "and not across it");
-        assertEquals(0f, world.each.get(0).z, EPS,
+        assertEquals(
+                0f,
+                world.each.get(0).z,
+                EPS,
                 "not even for the length of the carry's own sweep, to be pulled back after it");
     }
 
@@ -298,8 +354,7 @@ class BasedMovementTest {
         SharedSettings settings = SharedSettings.defaults();
         // nothing asks for a facing, so the platform's turn is all of it
 
-        MoveSolver.step(state, tick(), env, settings, table, new Recording(),
-                new MoveSolver.Scratch());
+        MoveSolver.step(state, tick(), env, settings, table, new Recording(), new MoveSolver.Scratch());
 
         assertEquals(75f, state.yaw, 1e-3f, "the body went round with the platform");
     }
@@ -314,13 +369,12 @@ class BasedMovementTest {
     void aTurningPlatformLeavesTheBodysVelocityAlone() {
         ModeTable table = new ModeTable().put(new Coasting("test:still")).starting("test:still");
         MoveState state = standing("test:still");
-        state.velocity.set(0f, 0f, 4f);   // walking along +Z
+        state.velocity.set(0f, 0f, 4f); // walking along +Z
         MoveEnv env = new MoveEnv();
         env.baseCarryYaw = 90f;
         SharedSettings settings = SharedSettings.defaults();
 
-        MoveSolver.step(state, tick(), env, settings, table, new Recording(),
-                new MoveSolver.Scratch());
+        MoveSolver.step(state, tick(), env, settings, table, new Recording(), new MoveSolver.Scratch());
 
         assertEquals(90f, state.yaw, 1e-3f, "the body turned with the deck");
         assertEquals(0f, state.velocity.x, 1e-3f, "and its velocity did not");
@@ -338,8 +392,8 @@ class BasedMovementTest {
         state.yaw = 30f;
         SharedSettings settings = SharedSettings.defaults();
 
-        MoveSolver.step(state, tick(), carrying(0.1f, 0f, 0f), settings, table, new Recording(),
-                new MoveSolver.Scratch());
+        MoveSolver.step(
+                state, tick(), carrying(0.1f, 0f, 0f), settings, table, new Recording(), new MoveSolver.Scratch());
 
         assertEquals(30f, state.yaw, EPS);
     }
@@ -377,8 +431,14 @@ class BasedMovementTest {
         MoveState state = standing("test:still");
         state.setLocationWorld(100.0, 64.0, -7.0);
 
-        MoveSolver.step(state, tick(), carrying(0.25f, 0f, 0.5f), SharedSettings.defaults(), table,
-                new Recording(), new MoveSolver.Scratch());
+        MoveSolver.step(
+                state,
+                tick(),
+                carrying(0.25f, 0f, 0.5f),
+                SharedSettings.defaults(),
+                table,
+                new Recording(),
+                new MoveSolver.Scratch());
 
         assertEquals(100.25, state.locationX(), 1e-4);
         assertEquals(-6.5, state.locationZ(), 1e-4);
@@ -399,12 +459,18 @@ class BasedMovementTest {
         state.setLocationWorld(0.0, 64.0, 0.0);
         MoveExecutor wall = (delta, out) -> {
             out.reset();
-            out.moved.set(delta.x * 0.25f, delta.y, delta.z);   // three quarters refused
+            out.moved.set(delta.x * 0.25f, delta.y, delta.z); // three quarters refused
             out.horizontalCollision = true;
         };
 
-        MoveSolver.step(state, tick(), carrying(0.4f, 0f, 0f), SharedSettings.defaults(), table,
-                wall, new MoveSolver.Scratch());
+        MoveSolver.step(
+                state,
+                tick(),
+                carrying(0.4f, 0f, 0f),
+                SharedSettings.defaults(),
+                table,
+                wall,
+                new MoveSolver.Scratch());
 
         assertEquals(0.1, state.locationX(), 1e-4, "only what the wall let through");
         assertTrue(state.locationX() < 0.4, "and not the whole request");

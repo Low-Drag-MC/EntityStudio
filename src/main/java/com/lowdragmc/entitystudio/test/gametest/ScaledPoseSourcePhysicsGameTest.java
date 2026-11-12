@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.PoseSourcePhysicsGameTest.FRAME;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.physics.AngularDriveMode;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
@@ -8,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
 import com.lowdragmc.entitystudio.runtime.physics.PreviewPhysicsScene;
 import com.lowdragmc.entitystudio.test.gametest.PoseSourcePhysicsGameTest.Rig;
 import com.lowdragmc.minebox3d.physics.Body;
+import java.util.function.UnaryOperator;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -18,11 +22,6 @@ import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
-import java.util.function.UnaryOperator;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-import static com.lowdragmc.entitystudio.test.gametest.PoseSourcePhysicsGameTest.FRAME;
-
 /**
  * <b>A pose source's physics on a scaled rig or a scaled entity</b> does what it does unscaled: each check run on the plain
  * rig, on the same rig under a Mixamo export's armature (every bone turned a quarter and scaled 0.01) and on the plain rig
@@ -31,13 +30,14 @@ import static com.lowdragmc.entitystudio.test.gametest.PoseSourcePhysicsGameTest
 @GameTestHolder(EntityStudio.MODID)
 public final class ScaledPoseSourcePhysicsGameTest {
 
-    private ScaledPoseSourcePhysicsGameTest() {
-    }
+    private ScaledPoseSourcePhysicsGameTest() {}
 
     enum Variant {
         PLAIN(model -> model, 1),
-        ARMATURE(model -> PhysicsTestModels.underArmature(model, new Quaternionf().rotationX((float) Math.toRadians(90)),
-                0.01f), 1),
+        ARMATURE(
+                model -> PhysicsTestModels.underArmature(
+                        model, new Quaternionf().rotationX((float) Math.toRadians(90)), 0.01f),
+                1),
         ENTITY(model -> model, 2);
 
         final UnaryOperator<PhysicsTestModels.Model> model;
@@ -59,8 +59,8 @@ public final class ScaledPoseSourcePhysicsGameTest {
     @GameTest(template = "empty", batch = "es_scaled_pose_at_rest")
     @PrefixGameTestTemplate(false)
     public static void atRestTheDrawnPoseIsTheAnimations(GameTestHelper helper) {
-        for (PhysicsTestModels.Model plain : new PhysicsTestModels.Model[]{PhysicsTestModels.blockHumanoid(),
-                PhysicsTestModels.braid()}) {
+        for (PhysicsTestModels.Model plain :
+                new PhysicsTestModels.Model[] {PhysicsTestModels.blockHumanoid(), PhysicsTestModels.braid()}) {
             for (Variant variant : Variant.values()) {
                 try (PreviewPhysicsScene scene = new PreviewPhysicsScene()) {
                     scene.setGravity(0);
@@ -94,14 +94,21 @@ public final class ScaledPoseSourcePhysicsGameTest {
                 rig.physics.setAllBodiesBelowPhysicsDisabled("braid_3", false, true);
                 PhysicsAssetInstance bodies = rig.physics.instance();
                 Body body = bodies.body(bodies.indexOf("braid_3"));
-                Matrix4d bone = new Matrix4d(rig.place).mul(new Matrix4d(rig.drawn.matrix(rig.skeleton.indexOf("braid_3"))));
+                Matrix4d bone =
+                        new Matrix4d(rig.place).mul(new Matrix4d(rig.drawn.matrix(rig.skeleton.indexOf("braid_3"))));
                 Vector3d at = body.position(new Vector3d());
                 Quaternionf turn = body.rotation(new Quaternionf());
                 Quaternionf boneTurn = new Matrix4f(bone).getUnnormalizedRotation(new Quaternionf());
-                assertTrue(helper, variant + ": at its bone " + at + " / " + bone.getTranslation(new Vector3d()),
+                assertTrue(
+                        helper,
+                        variant + ": at its bone " + at + " / " + bone.getTranslation(new Vector3d()),
                         at.distance(bone.getTranslation(new Vector3d())) < 1e-3 * variant.scale);
-                assertTrue(helper, variant + ": turned as its bone, " + PoseSourcePhysicsGameTest.degrees(turn, boneTurn)
-                        + "° off", Math.abs(turn.lengthSquared() - 1) < 1e-3 && PoseSourcePhysicsGameTest.degrees(turn, boneTurn) < 1);
+                assertTrue(
+                        helper,
+                        variant + ": turned as its bone, " + PoseSourcePhysicsGameTest.degrees(turn, boneTurn)
+                                + "° off",
+                        Math.abs(turn.lengthSquared() - 1) < 1e-3
+                                && PoseSourcePhysicsGameTest.degrees(turn, boneTurn) < 1);
             }
         }
         helper.succeed();
@@ -135,14 +142,16 @@ public final class ScaledPoseSourcePhysicsGameTest {
                 scene.setGravity(0);
                 Rig rig = variant.rig(PhysicsTestModels.braid(), 0, 3, 0);
                 rig.physics.setScene(scene);
-                rig.physics.setPhysicsAsset(PoseSourcePhysicsGameTest.free(PoseSourcePhysicsGameTest.assetOf(rig.model)));
+                rig.physics.setPhysicsAsset(
+                        PoseSourcePhysicsGameTest.free(PoseSourcePhysicsGameTest.assetOf(rig.model)));
                 rig.physics.setSimulatePhysics(false);
                 rig.physics.setBodySimulatePhysics("braid_5", true);
                 PoseSourcePhysicsGameTest.pullBelow(rig, "braid_5", PoseSourcePhysicsGameTest.pull(true, 6), 1);
                 PoseSourcePhysicsGameTest.raise(rig, "braid_5", 50);
                 PoseSourcePhysicsGameTest.run(scene, rig, 1);
                 int link = rig.skeleton.indexOf("braid_5");
-                float off = PoseSourcePhysicsGameTest.degrees(turnOf(rig.drawn.matrix(link)),
+                float off = PoseSourcePhysicsGameTest.degrees(
+                        turnOf(rig.drawn.matrix(link)),
                         turnOf(PoseSourcePhysicsGameTest.animated(rig).matrix(link)));
                 assertTrue(helper, variant + ": the link " + off + "° off the animation's turn", off < 5);
             }
@@ -176,10 +185,12 @@ public final class ScaledPoseSourcePhysicsGameTest {
                 for (int frame = 0; frame < 3 / FRAME; frame++) {
                     PoseSourcePhysicsGameTest.run(scene, rig, FRAME);
                     Vector3f drawn = rig.drawn.matrix(tip).getTranslation(new Vector3f());
-                    Vector3f wanted = PoseSourcePhysicsGameTest.animated(rig).matrix(tip).getTranslation(new Vector3f());
+                    Vector3f wanted =
+                            PoseSourcePhysicsGameTest.animated(rig).matrix(tip).getTranslation(new Vector3f());
                     closest = Math.min(closest, drawn.distance(wanted));
                 }
-                assertTrue(helper, variant + ": the tip came within " + closest + " of the animation's", closest < 0.05);
+                assertTrue(
+                        helper, variant + ": the tip came within " + closest + " of the animation's", closest < 0.05);
             }
         }
         helper.succeed();
@@ -194,7 +205,11 @@ public final class ScaledPoseSourcePhysicsGameTest {
             float distance = drawn.getTranslation(new Vector3f()).distance(wanted.getTranslation(new Vector3f()));
             float angle = PoseSourcePhysicsGameTest.degrees(turnOf(drawn), turnOf(wanted));
             if (distance > blocks || angle > degrees || !Float.isFinite(distance) || !Float.isFinite(angle)) {
-                off.append(rig.skeleton.joint(i).name()).append(' ').append(distance).append(" blocks ").append(angle)
+                off.append(rig.skeleton.joint(i).name())
+                        .append(' ')
+                        .append(distance)
+                        .append(" blocks ")
+                        .append(angle)
                         .append("°; ");
             }
         }

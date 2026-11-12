@@ -6,8 +6,7 @@ package com.lowdragmc.entitystudio.core.statetree;
  */
 public final class StateTreeTypes {
 
-    private StateTreeTypes() {
-    }
+    private StateTreeTypes() {}
 
     /** Unreal's {@code EStateTreeStateChangeType} ({@code StateTreeExecutionTypes.h:86-96}). */
     public enum StateChangeType {
@@ -179,8 +178,7 @@ public final class StateTreeTypes {
         public static final int ON_EVENT = 0x8;
         public static final int ON_DELEGATE = 0x10;
 
-        private TransitionTrigger() {
-        }
+        private TransitionTrigger() {}
 
         public static boolean hasAny(int trigger, int flags) {
             return (trigger & flags) != 0;
@@ -199,11 +197,11 @@ public final class StateTreeTypes {
         public static final int COMPLETED_STATE_BEFORE_TRANSITION_SOURCE_FAILS_TRANSITION = 0x2;
         /** The target and what it selects below are new instances even when already active. */
         public static final int RESELECTED_STATE_CREATES_NEW_STATES = 0x4;
+
         public static final int DEFAULT = COMPLETED_TRANSITION_STATES_CREATE_NEW_STATES
                 | COMPLETED_STATE_BEFORE_TRANSITION_SOURCE_FAILS_TRANSITION;
 
-        private SelectionRules() {
-        }
+        private SelectionRules() {}
 
         /** A transition's reactivate rule applied to {@code rules} — Unreal's {@code GetStateSelectionRulesForTransition}. */
         public static int forTransition(ReactivateRule rule, int rules) {

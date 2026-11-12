@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
@@ -22,6 +26,8 @@ import com.lowdragmc.entitystudio.test.gametest.AbilityCopies.Copy;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -30,13 +36,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
-import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>The ability system tells what happens to effects</b> (doc 33 §26) — Unreal's effect delegates on the component,
@@ -55,41 +54,51 @@ public class EffectEventsGameTest {
     private static final GameplayTag TOTEM = GameplayTag.of("buff.totem");
     private static final GameplayTag ENRAGED = GameplayTag.of("state.enraged");
 
-    private EffectEventsGameTest() {
-    }
+    private EffectEventsGameTest() {}
 
     private static EffectDef heard() {
-        return EffectDef.builder("estest:heard").lasting(20f)
+        return EffectDef.builder("estest:heard")
+                .lasting(20f)
                 .component(new EffectComponents.AssetTags(GameplayTagContainer.of(HEARD)))
-                .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 1f)).build();
+                .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 1f))
+                .build();
     }
 
     private static EffectDef unheard() {
-        return EffectDef.builder("estest:unheard").lasting(20f)
-                .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 1f)).build();
+        return EffectDef.builder("estest:unheard")
+                .lasting(20f)
+                .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 1f))
+                .build();
     }
 
     private static EffectDef poison() {
-        return EffectDef.builder("estest:events_poison").lasting(2.5f).every(1f, false)
-                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)).build();
+        return EffectDef.builder("estest:events_poison")
+                .lasting(2.5f)
+                .every(1f, false)
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
+                .build();
     }
 
     /** +3 armour, counted only when the one who applied it was enraged when the spec was made. */
     private static EffectDef rage() {
-        return EffectDef.builder("estest:rage").lasting(20f)
-                .modifier(new EffectModifier(AttributeRef.of(AttributeSets.ARMOR), ModOp.ADD_BASE,
-                        EffectMagnitude.constant(3f), GameplayTagContainer.of(ENRAGED), GameplayTagContainer.EMPTY))
+        return EffectDef.builder("estest:rage")
+                .lasting(20f)
+                .modifier(new EffectModifier(
+                        AttributeRef.of(AttributeSets.ARMOR),
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.constant(3f),
+                        GameplayTagContainer.of(ENRAGED),
+                        GameplayTagContainer.EMPTY))
                 .build();
     }
 
-    private record Body(net.minecraft.world.entity.Entity pig, @Nullable ScriptComponent script,
-                        AbilitySystemComponent system) {
-    }
+    private record Body(
+            net.minecraft.world.entity.Entity pig, @Nullable ScriptComponent script, AbilitySystemComponent system) {}
 
     private static Body body(GameTestHelper helper, BlockPos at, @Nullable CompoundTag script) {
         var pig = withPlayerHealth(pig(helper, at));
-        var assets = withEffects(clipLibrary(ref -> null, ref -> SCRIPT_REF.equals(ref) ? script : null),
-                ref -> switch (ref) {
+        var assets = withEffects(
+                clipLibrary(ref -> null, ref -> SCRIPT_REF.equals(ref) ? script : null), ref -> switch (ref) {
                     case "estest:heard" -> heard();
                     case "estest:unheard" -> unheard();
                     default -> null;
@@ -132,25 +141,42 @@ public class EffectEventsGameTest {
         ticks(attacker.pig, 2);
         ticks(victim.pig, 2);
         List<String> told = new ArrayList<>();
-        victim.system.onGameplayEffectAppliedToSelf().add(applied -> told.add("victim: applied by "
-                + (applied.abilitySystem() == attacker.system ? "the attacker" : applied.abilitySystem())));
-        attacker.system.onGameplayEffectAppliedToTarget().add(applied -> told.add("attacker: applied to "
-                + (applied.abilitySystem() == victim.system ? "the victim" : applied.abilitySystem())));
-        victim.system.onPeriodicGameplayEffectExecuteOnSelf().add(applied -> told.add("victim: period by "
-                + (applied.abilitySystem() == attacker.system ? "the attacker" : applied.abilitySystem())));
-        attacker.system.onPeriodicGameplayEffectExecuteOnTarget().add(applied -> told.add("attacker: period on "
-                + (applied.abilitySystem() == victim.system ? "the victim" : applied.abilitySystem())));
+        victim.system
+                .onGameplayEffectAppliedToSelf()
+                .add(applied -> told.add("victim: applied by "
+                        + (applied.abilitySystem() == attacker.system ? "the attacker" : applied.abilitySystem())));
+        attacker.system
+                .onGameplayEffectAppliedToTarget()
+                .add(applied -> told.add("attacker: applied to "
+                        + (applied.abilitySystem() == victim.system ? "the victim" : applied.abilitySystem())));
+        victim.system
+                .onPeriodicGameplayEffectExecuteOnSelf()
+                .add(applied -> told.add("victim: period by "
+                        + (applied.abilitySystem() == attacker.system ? "the attacker" : applied.abilitySystem())));
+        attacker.system
+                .onPeriodicGameplayEffectExecuteOnTarget()
+                .add(applied -> told.add("attacker: period on "
+                        + (applied.abilitySystem() == victim.system ? "the victim" : applied.abilitySystem())));
 
         int handle = victim.system.applyEffect(from(attacker, poison()), attacker.pig.getId());
         assertTrue(helper, "the poison went on", handle > 0);
-        assertEq(helper, "told to both, the receiver first", List.of("victim: applied by the attacker",
-                "attacker: applied to the victim"), told);
+        assertEq(
+                helper,
+                "told to both, the receiver first",
+                List.of("victim: applied by the attacker", "attacker: applied to the victim"),
+                told);
 
         told.clear();
-        ticks(victim.pig, 45);   // 2.25 s of a 2.5 s poison ticking each second: two periods
-        assertEq(helper, "each period told to both", List.of("victim: period by the attacker",
-                "attacker: period on the victim", "victim: period by the attacker",
-                "attacker: period on the victim"), told);
+        ticks(victim.pig, 45); // 2.25 s of a 2.5 s poison ticking each second: two periods
+        assertEq(
+                helper,
+                "each period told to both",
+                List.of(
+                        "victim: period by the attacker",
+                        "attacker: period on the victim",
+                        "victim: period by the attacker",
+                        "attacker: period on the victim"),
+                told);
         helper.succeed();
     }
 
@@ -169,16 +195,24 @@ public class EffectEventsGameTest {
         victim.system.addLooseTag(ENRAGED);
 
         int calm = victim.system.applyEffect(from(attacker, rage()), attacker.pig.getId());
-        assertEq(helper, "a calm attacker's rage does not count, however enraged the victim is", 0f,
-                victim.system.attribute(AttributeSets.ARMOR), EPS);
+        assertEq(
+                helper,
+                "a calm attacker's rage does not count, however enraged the victim is",
+                0f,
+                victim.system.attribute(AttributeSets.ARMOR),
+                EPS);
         victim.system.removeEffect(calm);
 
         attacker.system.addLooseTag(ENRAGED);
         EffectSpec made = from(attacker, rage());
         attacker.system.removeLooseTag(ENRAGED);
         victim.system.applyEffect(made, attacker.pig.getId());
-        assertEq(helper, "an attacker enraged when the spec was made counts, though no longer enraged", 3f,
-                victim.system.attribute(AttributeSets.ARMOR), EPS);
+        assertEq(
+                helper,
+                "an attacker enraged when the spec was made counts, though no longer enraged",
+                3f,
+                victim.system.attribute(AttributeSets.ARMOR),
+                EPS);
         helper.succeed();
     }
 
@@ -200,27 +234,37 @@ public class EffectEventsGameTest {
         ticks(body.pig, 3);
 
         body.system.applyEffect(EffectSpec.of(unheard()), 0);
-        assertTrue(helper, "an effect without the filter's tag is not heard",
+        assertTrue(
+                helper,
+                "an effect without the filter's tag is not heard",
                 body.script.runner().variable("appliedEffect") == null);
         int handle = body.system.applyEffect(EffectSpec.of(heard()), 0);
         assertEq(helper, "one with it is", "estest:heard", body.script.runner().variable("appliedEffect"));
 
         body.system.removeEffect(handle);
-        assertEq(helper, "its removal is heard", "estest:heard", body.script.runner().variable("removedEffect"));
-        assertEq(helper, "and was premature: it was taken off", true, body.script.runner().variable("premature"));
+        assertEq(
+                helper,
+                "its removal is heard",
+                "estest:heard",
+                body.script.runner().variable("removedEffect"));
+        assertEq(
+                helper,
+                "and was premature: it was taken off",
+                true,
+                body.script.runner().variable("premature"));
         helper.succeed();
     }
 
     private static CompoundTag listeningScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel applied = GraphAuthoring.addEvent(model, AbilitySystemComponent.ON_GAMEPLAY_EFFECT_APPLIED_TO_SELF,
-                new Vector2f(0, 0));
+        NodeModel applied = GraphAuthoring.addEvent(
+                model, AbilitySystemComponent.ON_GAMEPLAY_EFFECT_APPLIED_TO_SELF, new Vector2f(0, 0));
         GraphAuthoring.setFilter(applied, "assetTag", HEARD.name());
         wire(model, applied, "next", setFrom(model, "appliedEffect", applied, "effect", 300, 0), "trigger");
 
-        NodeModel removed = GraphAuthoring.addEvent(model, AbilitySystemComponent.ON_GAMEPLAY_EFFECT_REMOVED,
-                new Vector2f(0, 300));
+        NodeModel removed =
+                GraphAuthoring.addEvent(model, AbilitySystemComponent.ON_GAMEPLAY_EFFECT_REMOVED, new Vector2f(0, 300));
         NodeModel setRemoved = setFrom(model, "removedEffect", removed, "effect", 300, 300);
         wire(model, removed, "next", setRemoved, "trigger");
         NodeModel info = GraphAuthoring.addBreak(model, EffectRemovalInfo.class, new Vector2f(300, 450));
@@ -238,7 +282,8 @@ public class EffectEventsGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anApplicationsOwnGrantedTagsReachAClientsCopy(GameTestHelper helper) {
-        EffectDef buff = GameplayEffects.define(EffectDef.builder("estest:events_totem_buff").lasting(30f).build());
+        EffectDef buff = GameplayEffects.define(
+                EffectDef.builder("estest:events_totem_buff").lasting(30f).build());
         AbilitySystemComponent server = loaded(new AbilitySystemComponent());
         Copy other = loaded(new Copy(false));
         int handle = server.applyEffect(EffectSpec.of(buff).addDynamicGrantedTags(GameplayTagContainer.of(TOTEM)), 0);

@@ -10,12 +10,13 @@ import org.jetbrains.annotations.Nullable;
 public final class StateTreeEditorEventDesc {
 
     public GameplayTag tag = GameplayTag.NONE;
+
     @Nullable
     public Class<?> payloadStruct;
+
     public boolean consumeEventOnSelect = true;
 
-    public StateTreeEditorEventDesc() {
-    }
+    public StateTreeEditorEventDesc() {}
 
     public StateTreeEditorEventDesc(GameplayTag tag) {
         this.tag = tag == null ? GameplayTag.NONE : tag;

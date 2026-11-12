@@ -1,33 +1,31 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.DeformCacheUsage;
-import com.lowdragmc.entitystudio.runtime.prefab.MeshSortMode;
-import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshSortMode;
+import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIBlendMode;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometries;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometry;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode;
+import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import java.util.List;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * Component serialization, now that it is annotation-driven.
@@ -46,8 +44,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class ComponentSerializationGameTest {
 
-    private ComponentSerializationGameTest() {
-    }
+    private ComponentSerializationGameTest() {}
 
     /**
      * The renderer and animation types are registered from {@code FMLClientSetupEvent}, so on the
@@ -89,7 +86,7 @@ public final class ComponentSerializationGameTest {
         registerTypes();
         MeshRendererComponent renderer = new MeshRendererComponent();
         renderer.setMeshName("file(sword.es_mesh)");
-        renderer.setMaterials(new String[]{"file(steel)", ""});
+        renderer.setMaterials(new String[] {"file(steel)", ""});
 
         MeshRendererComponent reloaded = (MeshRendererComponent) roundTrip(helper, renderer);
         assertEq(helper, "mesh", "file(sword.es_mesh)", reloaded.meshName());
@@ -108,16 +105,23 @@ public final class ComponentSerializationGameTest {
         ESObject bone = root.childObjects().getFirst();
         SkinnedMeshRendererComponent renderer = root.addComponent(new SkinnedMeshRendererComponent());
         renderer.setMeshName("file(body.es_mesh)");
-        renderer.setBones(new ESObject[]{bone, null});
+        renderer.setBones(new ESObject[] {bone, null});
 
         CompoundTag tag = renderer.serialize();
         assertEq(helper, "bones is a list", (int) Tag.TAG_LIST, (int) tag.getTagType("bones"));
         assertEq(helper, "bone count", 2, tag.getList("bones", Tag.TAG_STRING).size());
-        assertEq(helper, "bound joint", bone.uuid().toString(),
+        assertEq(
+                helper,
+                "bound joint",
+                bone.uuid().toString(),
                 tag.getList("bones", Tag.TAG_STRING).getString(0));
         // the array accessor writes a null element as the literal string "null", which would come
         // back as a reference to an object by that name — the setter normalises it away
-        assertEq(helper, "unbound joint", "", tag.getList("bones", Tag.TAG_STRING).getString(1));
+        assertEq(
+                helper,
+                "unbound joint",
+                "",
+                tag.getList("bones", Tag.TAG_STRING).getString(1));
 
         SkinnedMeshRendererComponent reloaded = (SkinnedMeshRendererComponent) roundTrip(helper, renderer);
         assertEq(helper, "mesh", "file(body.es_mesh)", reloaded.meshName());
@@ -175,20 +179,20 @@ public final class ComponentSerializationGameTest {
         registerTypes();
         ESObject root = rigWithBone();
         SkinnedMeshRendererComponent renderer = root.addComponent(new SkinnedMeshRendererComponent());
-        assertEq(helper, "the default is automatic", DeformCacheUsage.AUTO,
-                renderer.deformCacheUsage());
+        assertEq(helper, "the default is automatic", DeformCacheUsage.AUTO, renderer.deformCacheUsage());
 
         renderer.setDeformCacheUsage(DeformCacheUsage.DISABLED);
         CompoundTag tag = renderer.serialize();
-        assertEq(helper, "written as its name, not its ordinal", "disabled",
-                tag.getString("deformCache"));
+        assertEq(helper, "written as its name, not its ordinal", "disabled", tag.getString("deformCache"));
 
         SkinnedMeshRendererComponent reloaded = (SkinnedMeshRendererComponent) roundTrip(helper, renderer);
-        assertEq(helper, "and comes back the same", DeformCacheUsage.DISABLED,
-                reloaded.deformCacheUsage());
+        assertEq(helper, "and comes back the same", DeformCacheUsage.DISABLED, reloaded.deformCacheUsage());
 
         renderer.setDeformCacheUsage(DeformCacheUsage.ENABLED);
-        assertEq(helper, "and so does the other one", DeformCacheUsage.ENABLED,
+        assertEq(
+                helper,
+                "and so does the other one",
+                DeformCacheUsage.ENABLED,
                 ((SkinnedMeshRendererComponent) roundTrip(helper, renderer)).deformCacheUsage());
         helper.succeed();
     }
@@ -236,7 +240,7 @@ public final class ComponentSerializationGameTest {
         AnimationComponent animation = root.addComponent(new AnimationComponent());
         animation.setClipName("file(Walk.es_animation)");
         animation.setSkeletonRef("file(Rig.es_skeleton)");
-        animation.setBones(new ESObject[]{bone});
+        animation.setBones(new ESObject[] {bone});
 
         AnimationComponent reloaded = (AnimationComponent) roundTrip(helper, animation);
         assertEq(helper, "clip", "file(Walk.es_animation)", reloaded.clipName());
@@ -256,7 +260,7 @@ public final class ComponentSerializationGameTest {
         blueprint.setBlueprintRef("file(Locomotion.es_abp)");
         blueprint.setSkeletonRef("file(Rig.es_skeleton)");
         blueprint.setLayerRefs(List.of("file(Sword.es_abp)"));
-        blueprint.setBones(new ESObject[]{bone});
+        blueprint.setBones(new ESObject[] {bone});
 
         AnimationBlueprintComponent reloaded = (AnimationBlueprintComponent) roundTrip(helper, blueprint);
         assertEq(helper, "blueprint", "file(Locomotion.es_abp)", reloaded.blueprintRef());
@@ -283,17 +287,22 @@ public final class ComponentSerializationGameTest {
         AnimationBlueprintComponent blueprint = rigWithBone().addComponent(new AnimationBlueprintComponent());
 
         blueprint.setLayerRefs(List.of(""));
-        assertEq(helper, "the blank row the '+' button adds is still there",
-                List.of(""), blueprint.layerRefs());
+        assertEq(helper, "the blank row the '+' button adds is still there", List.of(""), blueprint.layerRefs());
 
         blueprint.setLayerRefs(List.of("file(Sword.es_abp)", ""));
-        assertEq(helper, "and so is a blank one beside a filled one",
-                List.of("file(Sword.es_abp)", ""), blueprint.layerRefs());
+        assertEq(
+                helper,
+                "and so is a blank one beside a filled one",
+                List.of("file(Sword.es_abp)", ""),
+                blueprint.layerRefs());
 
         // duplicates are the author's to see too — they are collapsed where they are linked
         blueprint.setLayerRefs(List.of("file(Sword.es_abp)", "file(Sword.es_abp)"));
-        assertEq(helper, "a duplicate row is not silently deleted either",
-                List.of("file(Sword.es_abp)", "file(Sword.es_abp)"), blueprint.layerRefs());
+        assertEq(
+                helper,
+                "a duplicate row is not silently deleted either",
+                List.of("file(Sword.es_abp)", "file(Sword.es_abp)"),
+                blueprint.layerRefs());
         helper.succeed();
     }
 
@@ -313,7 +322,7 @@ public final class ComponentSerializationGameTest {
         root.addChild(bone);
         SkinnedMeshRendererComponent renderer = root.addComponent(new SkinnedMeshRendererComponent());
         renderer.setMeshName("file(body)");
-        renderer.setBones(new ESObject[]{bone});
+        renderer.setBones(new ESObject[] {bone});
         ESObject hand = new ESObject("Hand");
         bone.addChild(hand);
         hand.addComponent(new MeshRendererComponent()).setMeshName("file(sword)");
@@ -321,15 +330,17 @@ public final class ComponentSerializationGameTest {
         ESObject reloaded = ESObject.deserialize(root.serialize());
         assertEq(helper, "tree shape", 1, reloaded.childObjects().size());
 
-        SkinnedMeshRendererComponent reloadedRenderer =
-                reloaded.getComponent(SkinnedMeshRendererComponent.class);
+        SkinnedMeshRendererComponent reloadedRenderer = reloaded.getComponent(SkinnedMeshRendererComponent.class);
         assertTrue(helper, "renderer survived", reloadedRenderer != null);
         assertEq(helper, "mesh", "file(body)", reloadedRenderer.meshName());
         assertEq(helper, "rig", 1, reloadedRenderer.bones().length);
 
         ESObject reloadedHand = reloaded.findByName("Hand");
         assertTrue(helper, "hand survived", reloadedHand != null);
-        assertEq(helper, "a component two levels down", "file(sword)",
+        assertEq(
+                helper,
+                "a component two levels down",
+                "file(sword)",
                 reloadedHand.getComponent(MeshRendererComponent.class).meshName());
         helper.succeed();
     }
@@ -350,9 +361,12 @@ public final class ComponentSerializationGameTest {
     @PrefixGameTestTemplate(false)
     public static void everyComponentTypeExistsOnTheServer(GameTestHelper helper) {
         com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
-        for (String type : new String[]{"mesh_renderer", "skinned_mesh_renderer",
-                "animation", "animation_blueprint", "character_movement"}) {
-            assertTrue(helper, "the server can build a '" + type + "'",
+        for (String type : new String[] {
+            "mesh_renderer", "skinned_mesh_renderer", "animation", "animation_blueprint", "character_movement"
+        }) {
+            assertTrue(
+                    helper,
+                    "the server can build a '" + type + "'",
                     com.lowdragmc.entitystudio.runtime.prefab.ESComponents.create(type) != null);
         }
         helper.succeed();
@@ -387,20 +401,27 @@ public final class ComponentSerializationGameTest {
 
         ESObject reloaded = ESObject.deserialize(tag);
         assertEq(helper, "both components are there", 2, reloaded.components().size());
-        assertEq(helper, "the known one is itself", "mesh_renderer",
+        assertEq(
+                helper,
+                "the known one is itself",
+                "mesh_renderer",
                 reloaded.components().getFirst().type());
-        assertEq(helper, "and the unknown one still reports its own type",
-                "from_a_mod_we_do_not_have", reloaded.components().get(1).type());
+        assertEq(
+                helper,
+                "and the unknown one still reports its own type",
+                "from_a_mod_we_do_not_have",
+                reloaded.components().get(1).type());
 
         // the half that matters: saving it again must not have thrown the payload away
         CompoundTag written = reloaded.serialize();
-        net.minecraft.nbt.ListTag components =
-                written.getList("components", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        net.minecraft.nbt.ListTag components = written.getList("components", net.minecraft.nbt.Tag.TAG_COMPOUND);
         assertEq(helper, "both are written back", 2, components.size());
         CompoundTag round = components.getCompound(1);
-        assertEq(helper, "under the original type", "from_a_mod_we_do_not_have",
-                round.getString("type"));
-        assertEq(helper, "with its data intact", "do not lose me",
+        assertEq(helper, "under the original type", "from_a_mod_we_do_not_have", round.getString("type"));
+        assertEq(
+                helper,
+                "with its data intact",
+                "do not lose me",
                 round.getCompound("data").getString("secret"));
         assertEq(helper, "all of it", 7, round.getCompound("data").getInt("count"));
         helper.succeed();
@@ -418,27 +439,40 @@ public final class ComponentSerializationGameTest {
     public static void itemRendererCarriesTheWholeStack(GameTestHelper helper) {
         registerTypes();
         var renderer = new com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent();
-        assertTrue(helper, "it draws nothing until something is chosen", renderer.stackFor(null).isEmpty());
-        assertEq(helper, "the display context starts at the identity",
-                net.minecraft.world.item.ItemDisplayContext.NONE, renderer.displayContext());
+        assertTrue(
+                helper,
+                "it draws nothing until something is chosen",
+                renderer.stackFor(null).isEmpty());
+        assertEq(
+                helper,
+                "the display context starts at the identity",
+                net.minecraft.world.item.ItemDisplayContext.NONE,
+                renderer.displayContext());
 
         var stack = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND_SWORD);
         stack.setDamageValue(42);
-        stack.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
+        stack.set(
+                net.minecraft.core.component.DataComponents.CUSTOM_NAME,
                 net.minecraft.network.chat.Component.literal("Keeper"));
         renderer.setStack(stack);
         renderer.setDisplayContext(net.minecraft.world.item.ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
 
         CompoundTag tag = renderer.serialize();
-        assertEq(helper, "the display context is written by name", "thirdperson_righthand",
+        assertEq(
+                helper,
+                "the display context is written by name",
+                "thirdperson_righthand",
                 tag.getString("displayContext"));
 
-        var reloaded = (com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent)
-                roundTrip(helper, renderer);
-        assertTrue(helper, "the stack came back whole",
+        var reloaded = (com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent) roundTrip(helper, renderer);
+        assertTrue(
+                helper,
+                "the stack came back whole",
                 net.minecraft.world.item.ItemStack.matches(stack, reloaded.stackFor(null)));
         assertEq(helper, "the damage with it", 42, reloaded.stackFor(null).getDamageValue());
-        assertEq(helper, "and the display context",
+        assertEq(
+                helper,
+                "and the display context",
                 net.minecraft.world.item.ItemDisplayContext.THIRD_PERSON_RIGHT_HAND,
                 reloaded.displayContext());
         helper.succeed();
@@ -456,8 +490,11 @@ public final class ComponentSerializationGameTest {
     public static void inventoryRendererCarriesItsSlot(GameTestHelper helper) {
         registerTypes();
         var renderer = new com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent();
-        assertEq(helper, "it starts at the main hand",
-                com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot.MAIN_HAND, renderer.slot());
+        assertEq(
+                helper,
+                "it starts at the main hand",
+                com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot.MAIN_HAND,
+                renderer.slot());
 
         renderer.setSlot(com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot.CONTAINER);
         renderer.setContainerSlot(17);
@@ -465,10 +502,13 @@ public final class ComponentSerializationGameTest {
         assertEq(helper, "the slot is written by name", "container", tag.getString("slot"));
         assertEq(helper, "and the index beside it", 17, tag.getInt("containerSlot"));
 
-        var reloaded = (com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent)
-                roundTrip(helper, renderer);
-        assertEq(helper, "the slot came back",
-                com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot.CONTAINER, reloaded.slot());
+        var reloaded =
+                (com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent) roundTrip(helper, renderer);
+        assertEq(
+                helper,
+                "the slot came back",
+                com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot.CONTAINER,
+                reloaded.slot());
         assertEq(helper, "and the index", 17, reloaded.containerSlot());
         helper.succeed();
     }
@@ -483,22 +523,22 @@ public final class ComponentSerializationGameTest {
 
         // ⚠️ A state that is NOT the block's default: an accessor that wrote only the block id would
         // round-trip a default-state test perfectly and lose every property an author set.
-        var state = net.minecraft.world.level.block.Blocks.OAK_LOG.defaultBlockState()
-                .setValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS,
-                        net.minecraft.core.Direction.Axis.X);
+        var state = net.minecraft.world.level.block.Blocks.OAK_LOG
+                .defaultBlockState()
+                .setValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS, net.minecraft.core.Direction.Axis.X);
         renderer.setBlockState(state);
 
-        var reloaded = (com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent)
-                roundTrip(helper, renderer);
+        var reloaded = (com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent) roundTrip(helper, renderer);
         assertEq(helper, "the state came back", state, reloaded.blockState());
-        assertEq(helper, "the property with it", net.minecraft.core.Direction.Axis.X,
-                reloaded.blockState().getValue(
-                        net.minecraft.world.level.block.RotatedPillarBlock.AXIS));
+        assertEq(
+                helper,
+                "the property with it",
+                net.minecraft.core.Direction.Axis.X,
+                reloaded.blockState().getValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS));
 
         // and back to nothing, which LDLib2 writes as a null rather than dropping the field
         reloaded.setBlockState(null);
-        var cleared = (com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent)
-                roundTrip(helper, reloaded);
+        var cleared = (com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent) roundTrip(helper, reloaded);
         assertTrue(helper, "clearing it survives too", cleared.blockState() == null);
         helper.succeed();
     }
@@ -516,7 +556,7 @@ public final class ComponentSerializationGameTest {
         ESObject bone = new ESObject("Hips");
         template.addChild(bone);
         SkinnedMeshRendererComponent renderer = template.addComponent(new SkinnedMeshRendererComponent());
-        renderer.setBones(new ESObject[]{bone});
+        renderer.setBones(new ESObject[] {bone});
 
         ESObject instance = template.copy();
         SkinnedMeshRendererComponent copied = instance.getComponent(SkinnedMeshRendererComponent.class);
@@ -544,7 +584,7 @@ public final class ComponentSerializationGameTest {
         ESObject bone = new ESObject("Hips");
         template.addChild(bone);
         SkinnedMeshRendererComponent renderer = template.addComponent(new SkinnedMeshRendererComponent());
-        renderer.setBones(new ESObject[]{bone});
+        renderer.setBones(new ESObject[] {bone});
         renderer.setRootBoneRef(new com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef(bone));
 
         ESObject duplicate = template.copyWithNewIds();
@@ -552,12 +592,12 @@ public final class ComponentSerializationGameTest {
         assertTrue(helper, "the bone has an id of its own", !bone.uuid().equals(newBone.uuid()));
 
         SkinnedMeshRendererComponent copied = duplicate.getComponent(SkinnedMeshRendererComponent.class);
-        assertTrue(helper, "the rig follows the bone: bones[0] resolves to the new one",
+        assertTrue(
+                helper,
+                "the rig follows the bone: bones[0] resolves to the new one",
                 copied.bones()[0].resolve(duplicate) == newBone);
-        assertTrue(helper, "and so does the root bone",
-                copied.rootBone().resolve(duplicate) == newBone);
-        assertTrue(helper, "and the template still points at its own",
-                renderer.bones()[0].resolve(template) == bone);
+        assertTrue(helper, "and so does the root bone", copied.rootBone().resolve(duplicate) == newBone);
+        assertTrue(helper, "and the template still points at its own", renderer.bones()[0].resolve(template) == bone);
         helper.succeed();
     }
     /**
@@ -612,9 +652,15 @@ public final class ComponentSerializationGameTest {
         assertEq(helper, "blend mode", WorldUIBlendMode.MASKED, reloaded.blendMode());
         assertTrue(helper, "geometry", reloaded.geometry() instanceof WorldUIGeometry.Cylinder);
         assertEq(helper, "cylinder arc", 90f, ((WorldUIGeometry.Cylinder) reloaded.geometry()).arcAngle(), 1e-6f);
-        assertEq(helper, "tint", new com.lowdragmc.lowdraglib2.math.HDRColor(0.3f, 0.6f, 0.123f, 0.5f, 2f),
+        assertEq(
+                helper,
+                "tint",
+                new com.lowdragmc.lowdraglib2.math.HDRColor(0.3f, 0.6f, 0.123f, 0.5f, 2f),
                 reloaded.tintColorAndOpacity());
-        assertEq(helper, "background", new com.lowdragmc.lowdraglib2.math.HDRColor(0.0625f, 0.125f, 0.1875f, 0.25f, 1f),
+        assertEq(
+                helper,
+                "background",
+                new com.lowdragmc.lowdraglib2.math.HDRColor(0.0625f, 0.125f, 0.1875f, 0.25f, 1f),
                 reloaded.backgroundColor());
         helper.succeed();
     }
@@ -667,7 +713,11 @@ public final class ComponentSerializationGameTest {
         WorldUIComponent flat = new WorldUIComponent();
         root.addComponent(flat);
         flat.deserialize(orphaned);
-        assertEq(helper, "an unregistered geometry loads flat", WorldUIGeometry.Plane.ID, flat.geometry().id());
+        assertEq(
+                helper,
+                "an unregistered geometry loads flat",
+                WorldUIGeometry.Plane.ID,
+                flat.geometry().id());
         assertEq(helper, "and the rest of the component is intact", 96, flat.drawWidth());
         helper.succeed();
     }

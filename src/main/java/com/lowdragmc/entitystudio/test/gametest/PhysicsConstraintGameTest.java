@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
@@ -25,6 +27,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -34,12 +39,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Supplier;
-
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>Physics constraints, and the rest of a rigid body's functions</b> (doc 56 §21.7 #8, 6b-2): the example's lid turns
@@ -52,8 +51,7 @@ public final class PhysicsConstraintGameTest {
 
     private static final String BATCH = "es_physics_constraint";
 
-    private PhysicsConstraintGameTest() {
-    }
+    private PhysicsConstraintGameTest() {}
 
     private static boolean available(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable() || LevelPhysicsScene.of(helper.getLevel()) == null) {
@@ -126,7 +124,8 @@ public final class PhysicsConstraintGameTest {
             if (barrel == null || lid == null || barrel.currentBody() == null || lid.currentBody() == null) {
                 return;
             }
-            widestGap[0] = Math.max(widestGap[0],
+            widestGap[0] = Math.max(
+                    widestGap[0],
                     place(lid, 0, -PhysicsAssetExample.LID_HALF, -0.5f).distance(place(barrel, 0, 1, -0.5f)));
             widest[0] = Math.min(widest[0], axis(lid, 0, 1, 0).dot(axis(barrel, 0, 1, 0)));
             offAxis[0] = Math.min(offAxis[0], Math.abs(axis(lid, 1, 0, 0).dot(axis(barrel, 1, 0, 0))));
@@ -135,7 +134,9 @@ public final class PhysicsConstraintGameTest {
         helper.runAfterDelay(5, () -> {
             ESObject root = root(crate);
             PhysicsConstraintComponent hinge = component(root, "Hinge", PhysicsConstraintComponent.class);
-            assertTrue(helper, "the hinge's joint is made, its references found in the instance",
+            assertTrue(
+                    helper,
+                    "the hinge's joint is made, its references found in the instance",
                     hinge != null && hinge.joint() != null && !hinge.isBroken());
             // flicked open as a hand would: its far edge pushed up — ⚠️ not spun about its own middle, which drove its
             // back half into the barrel's top and lost most of it there; and its far edge in its own frame, not the
@@ -144,15 +145,21 @@ public final class PhysicsConstraintGameTest {
             // opened it 20°): 16 swings it well past half open
             RigidBodyComponent lid = component(root, "Lid", RigidBodyComponent.class);
             Vector3d edge = place(lid, 0, 0, 0.5f);
-            lid.getPhysicsBody().addImpulseAt(axis(component(root, null, RigidBodyComponent.class), 0, 16, 0),
-                    edge.x, edge.y, edge.z);
+            lid.getPhysicsBody()
+                    .addImpulseAt(
+                            axis(component(root, null, RigidBodyComponent.class), 0, 16, 0), edge.x, edge.y, edge.z);
         });
         helper.runAfterDelay(30, () -> {
-            assertTrue(helper, "it swung open: up to " + Math.toDegrees(Math.acos(widest[0])) + "° from shut",
+            assertTrue(
+                    helper,
+                    "it swung open: up to " + Math.toDegrees(Math.acos(widest[0])) + "° from shut",
                     widest[0] < Math.cos(Math.toRadians(45)));
             assertTrue(helper, "its back edge never left the barrel's: at most " + widestGap[0], widestGap[0] < 0.05);
-            assertTrue(helper, "about the hinge's axis only: its X never off the barrel's by more than "
-                    + Math.toDegrees(Math.acos(offAxis[0])) + "°", offAxis[0] > 0.99f);
+            assertTrue(
+                    helper,
+                    "about the hinge's axis only: its X never off the barrel's by more than "
+                            + Math.toDegrees(Math.acos(offAxis[0])) + "°",
+                    offAxis[0] > 0.99f);
             // knocked over, hard enough for Minecraft's gravity
             RigidBodyComponent barrel = component(root(crate), null, RigidBodyComponent.class);
             barrel.setPhysicsAngularVelocityInDegrees(new Vector3f(0, 0, 900), false);
@@ -257,7 +264,9 @@ public final class PhysicsConstraintGameTest {
             assertTrue(helper, "both held", plainArm != null && turnedArm != null);
             double angle = Math.toDegrees(plainArm.angle(turnedArm));
             assertTrue(helper, "held turned 60° from the one with none: " + angle, Math.abs(angle - 60) < 4);
-            assertTrue(helper, "each at its length: " + plainArm.length() + ", " + turnedArm.length(),
+            assertTrue(
+                    helper,
+                    "each at its length: " + plainArm.length() + ", " + turnedArm.length(),
                     Math.abs(plainArm.length() - 1.5) < 0.05 && Math.abs(turnedArm.length() - 1.5) < 0.05);
             assertTrue(helper, "turned about Z: still in the plane " + turnedArm, Math.abs(turnedArm.z) < 0.05);
             helper.succeed();
@@ -315,7 +324,9 @@ public final class PhysicsConstraintGameTest {
             Vector3d scaledArm = arm(scaled), asSaidArm = arm(asSaid);
             assertTrue(helper, "both held", scaledArm != null && asSaidArm != null);
             assertTrue(helper, "scaled: hangs a block down, " + scaledArm, scaledArm.y < -0.95 && scaledArm.y > -1.05);
-            assertTrue(helper, "not scaled: hangs half a block down, " + asSaidArm,
+            assertTrue(
+                    helper,
+                    "not scaled: hangs half a block down, " + asSaidArm,
                     asSaidArm.y < -0.45 && asSaidArm.y > -0.55);
             helper.succeed();
         });
@@ -363,14 +374,15 @@ public final class PhysicsConstraintGameTest {
         PhysicsTestModels.Model model = PhysicsTestModels.blockHumanoid();
         PhysicsAsset asset = PoseSourcePhysicsGameTest.assetOf(model);
         ESAssets library = ESAssets.builder()
-                .source(AssetSource.of(ESAssetKinds.CLIP, ref -> STILL.equals(ref)
-                        ? ESGameTestHelpers.constX(STILL, "root", 0f, 1f, true) : null))
+                .source(AssetSource.of(
+                        ESAssetKinds.CLIP,
+                        ref -> STILL.equals(ref) ? ESGameTestHelpers.constX(STILL, "root", 0f, 1f, true) : null))
                 .source(AssetSource.of(ESAssetKinds.SKELETON, ref -> HUMANOID.equals(ref) ? model.skeleton() : null))
                 .source(AssetSource.of(ESAssetKinds.PHYSICS_ASSET, ref -> HUMANOID.equals(ref) ? asset : null))
                 .build();
         StudioEntity holder = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 3));
-        PrefabInstance tree = MoverPrefabs.giveBody(holder, ESMountFlags.CONTROL_ONLY, library,
-                PhysicsConstraintGameTest::weightOnAnArm);
+        PrefabInstance tree = MoverPrefabs.giveBody(
+                holder, ESMountFlags.CONTROL_ONLY, library, PhysicsConstraintGameTest::weightOnAnArm);
         assertTrue(helper, "the tree built", tree != null);
         // ⚠️ a server poses nothing of its own (doc 56 §20), and bodies on bones are only where there is a pose: given
         // one here as a script's Play gives it
@@ -390,11 +402,19 @@ public final class PhysicsConstraintGameTest {
             PhysicsConstraintComponent tie = component(root(holder), "Tie", PhysicsConstraintComponent.class);
             AnimationComponent rig = component(root(holder), null, AnimationComponent.class);
             // ⚠️ before asking for the arm's body, which makes them
-            assertTrue(helper, "the humanoid's bodies were made for it", rig.physics().instance() != null);
+            assertTrue(
+                    helper,
+                    "the humanoid's bodies were made for it",
+                    rig.physics().instance() != null);
             var arm = rig.physics().bodyOfBone("rightArm");
-            assertTrue(helper, "and its joint holds the arm's body, as Component 2", arm != null && tie.joint() != null
-                    && tie.joint().bodyA() == arm);
-            assertTrue(helper, "its bone read back as set", "rightArm".equals(tie.getConstrainedComponents().boneName2()));
+            assertTrue(
+                    helper,
+                    "and its joint holds the arm's body, as Component 2",
+                    arm != null && tie.joint() != null && tie.joint().bodyA() == arm);
+            assertTrue(
+                    helper,
+                    "its bone read back as set",
+                    "rightArm".equals(tie.getConstrainedComponents().boneName2()));
             assertTrue(helper, "the weight hung there, never down on the floor: lowest " + lowest[0], lowest[0] > 0.25);
             assertTrue(helper, "held at the tie throughout: at most " + widest[0] + " apart", widest[0] < 0.05);
             helper.succeed();
@@ -418,8 +438,12 @@ public final class PhysicsConstraintGameTest {
         helper.runAfterDelay(40, () -> {
             PhysicsConstraintComponent joint = component(root(holder), "Pivot", PhysicsConstraintComponent.class);
             assertTrue(helper, "broken, and said so once: " + heard, joint.isBroken() && heard.size() == 1);
-            Vector3d bob = component(root(holder), "Bob", RigidBodyComponent.class).currentBody().position(new Vector3d());
-            assertTrue(helper, "the bob fell away from the pivot: " + bob.distance(pivot.x, pivot.y, pivot.z),
+            Vector3d bob = component(root(holder), "Bob", RigidBodyComponent.class)
+                    .currentBody()
+                    .position(new Vector3d());
+            assertTrue(
+                    helper,
+                    "the bob fell away from the pivot: " + bob.distance(pivot.x, pivot.y, pivot.z),
                     bob.distance(pivot.x, pivot.y, pivot.z) > 2);
             helper.succeed();
         });
@@ -446,7 +470,8 @@ public final class PhysicsConstraintGameTest {
             // asked for (affectsNonLiving left off): a rigid body is reached anyway (review M5)
             ESObject blast = new ESObject("Blast");
             blast.transform().localPosition(-1f, 0.5f, 0f);
-            blast.addComponent(new RadialForceComponent().setRadius(3).setForceStrength(0).setImpulseStrength(4));
+            blast.addComponent(
+                    new RadialForceComponent().setRadius(3).setForceStrength(0).setImpulseStrength(4));
             root.addChild(blast);
             return root;
         };
@@ -469,15 +494,20 @@ public final class PhysicsConstraintGameTest {
             apart[0] = a.position().distanceTo(b.position());
         });
         helper.runAfterDelay(5, () -> {
-            assertTrue(helper, "joined", component(root(a), "Tie", PhysicsConstraintComponent.class).joint() != null);
+            assertTrue(
+                    helper,
+                    "joined",
+                    component(root(a), "Tie", PhysicsConstraintComponent.class).joint() != null);
             component(root(a), null, RigidBodyComponent.class).addImpulse(new Vector3f(0, 0, 2), true);
         });
         helper.runAfterDelay(20, () -> {
             double went = a.getZ() - from[0].z;
             double came = b.getZ() - from[1].z;
-            assertTrue(helper, "shoved, it went " + went + " and the other came along " + came,
-                    went > 0.3 && came > 0.3);
-            assertTrue(helper, "kept as far apart: " + a.position().distanceTo(b.position()) + " / " + apart[0],
+            assertTrue(
+                    helper, "shoved, it went " + went + " and the other came along " + came, went > 0.3 && came > 0.3);
+            assertTrue(
+                    helper,
+                    "kept as far apart: " + a.position().distanceTo(b.position()) + " / " + apart[0],
                     Math.abs(a.position().distanceTo(b.position()) - apart[0]) < 0.1);
             // the radial push: the loose crate's own Blast, told not to leave its own body alone
             RadialForceComponent blast = component(root(loose), "Blast", RadialForceComponent.class);
@@ -485,15 +515,19 @@ public final class PhysicsConstraintGameTest {
             RigidBodyComponent body = component(root(loose), null, RigidBodyComponent.class);
             // from its centre of mass, half a block over its body's origin at the crate's feet
             com.lowdragmc.minebox3d.physics.Body made = body.currentBody();
-            com.lowdragmc.minebox3d.physics.MassData mass = made.massData(new com.lowdragmc.minebox3d.physics.MassData());
+            com.lowdragmc.minebox3d.physics.MassData mass =
+                    made.massData(new com.lowdragmc.minebox3d.physics.MassData());
             Vector3d centre = made.toWorld(mass.centerX, mass.centerY, mass.centerZ, new Vector3d());
             Vec3 middle = blast.centre();
-            Vector3f away = new Vector3f((float) (centre.x - middle.x), (float) (centre.y - middle.y),
-                    (float) (centre.z - middle.z)).normalize();
+            Vector3f away = new Vector3f(
+                            (float) (centre.x - middle.x), (float) (centre.y - middle.y), (float) (centre.z - middle.z))
+                    .normalize();
             List<net.minecraft.world.entity.Entity> reached = blast.fireImpulse();
             Vector3f velocity = body.getPhysicsLinearVelocity();
             assertTrue(helper, "Fire Impulse says it reached the crate: " + reached, reached.contains(loose));
-            assertTrue(helper, "and sends it away from the middle at 4: " + velocity + " along " + away,
+            assertTrue(
+                    helper,
+                    "and sends it away from the middle at 4: " + velocity + " along " + away,
                     new Vector3f(velocity).normalize().dot(away) > 0.99f && Math.abs(velocity.length() - 4) < 0.1f);
             pushedFrom[0] = loose.position();
             pushedAlong[0] = away;
@@ -539,38 +573,46 @@ public final class PhysicsConstraintGameTest {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
-        StudioEntity holder = carrying(helper, new BlockPos(3, 4, 3), () -> floating(joint -> {
-        }));
+        StudioEntity holder = carrying(helper, new BlockPos(3, 4, 3), () -> floating(joint -> {}));
         // degrees, as Unreal's component gives them
         float quarter = 90;
         helper.runAfterDelay(3, () -> {
             PhysicsConstraintComponent joint = constraint(holder);
             assertTrue(helper, "made", joint.joint() != null);
-            // ⚠️ both, as Unreal's: the damping acts through the velocity drive (toward no spin) — the position drive alone
-            // is a spring without it, and swings about the target (measured: ±70° at 2.5 Hz, still going after two seconds)
+            // ⚠️ both, as Unreal's: the damping acts through the velocity drive (toward no spin) — the position drive
+            // alone
+            // is a spring without it, and swings about the target (measured: ±70° at 2.5 Hz, still going after two
+            // seconds)
             joint.setOrientationDriveSLERP(true);
             joint.setAngularVelocityDriveSLERP(true);
             joint.setAngularOrientationTarget(new Vector3f(90, 0, 0));
         });
         helper.runAfterDelay(43, () -> {
             PhysicsConstraintComponent joint = constraint(holder);
-            assertTrue(helper, "SLERP turned it a quarter about the twist axis: twist " + joint.getCurrentTwist()
-                            + ", swings " + joint.getCurrentSwing1() + " / " + joint.getCurrentSwing2(),
-                    Math.abs(joint.getCurrentTwist() - quarter) < 6 && Math.abs(joint.getCurrentSwing1()) < 6
+            assertTrue(
+                    helper,
+                    "SLERP turned it a quarter about the twist axis: twist " + joint.getCurrentTwist() + ", swings "
+                            + joint.getCurrentSwing1() + " / " + joint.getCurrentSwing2(),
+                    Math.abs(joint.getCurrentTwist() - quarter) < 6
+                            && Math.abs(joint.getCurrentSwing1()) < 6
                             && Math.abs(joint.getCurrentSwing2()) < 6);
             joint.setAngularDriveMode(com.lowdragmc.entitystudio.core.physics.AngularDriveMode.TWIST_AND_SWING);
             joint.setAngularOrientationTarget(new Vector3f(0, 0, 0));
         });
         helper.runAfterDelay(63, () -> {
             PhysicsConstraintComponent joint = constraint(holder);
-            assertTrue(helper, "nothing pulls in Twist and Swing with its drives off: twist " + joint.getCurrentTwist(),
+            assertTrue(
+                    helper,
+                    "nothing pulls in Twist and Swing with its drives off: twist " + joint.getCurrentTwist(),
                     Math.abs(joint.getCurrentTwist() - quarter) < 9);
             joint.setOrientationDriveTwistAndSwing(true, true);
             joint.setAngularVelocityDriveTwistAndSwing(true, true);
         });
         helper.runAfterDelay(103, () -> {
             PhysicsConstraintComponent joint = constraint(holder);
-            assertTrue(helper, "the twist drive pulled it back: twist " + joint.getCurrentTwist(),
+            assertTrue(
+                    helper,
+                    "the twist drive pulled it back: twist " + joint.getCurrentTwist(),
                     Math.abs(joint.getCurrentTwist()) < 6);
             helper.succeed();
         });
@@ -587,12 +629,11 @@ public final class PhysicsConstraintGameTest {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
-        StudioEntity holder = carrying(helper, new BlockPos(3, 3, 3), () -> floating(joint -> {
-        }));
+        StudioEntity holder = carrying(helper, new BlockPos(3, 3, 3), () -> floating(joint -> {}));
         Vector3d[] moved = new Vector3d[1];
         // ⚠️ given by a script twice, the same two: the first call alone changes what it holds (references → given)
-        helper.runAfterDelay(3, () -> constraint(holder).setConstrainedComponents(
-                component(root(holder), null, RigidBodyComponent.class), "", null, ""));
+        helper.runAfterDelay(3, () -> constraint(holder)
+                .setConstrainedComponents(component(root(holder), null, RigidBodyComponent.class), "", null, ""));
         helper.runAfterDelay(6, () -> {
             PhysicsConstraintComponent joint = constraint(holder);
             assertTrue(helper, "made", joint.joint() != null);
@@ -609,8 +650,12 @@ public final class PhysicsConstraintGameTest {
         });
         helper.runAfterDelay(29, () -> {
             PhysicsConstraintComponent joint = constraint(holder);
-            Vector3d now = component(root(holder), null, RigidBodyComponent.class).currentBody().position(new Vector3d());
-            assertTrue(helper, "joined again, and held where it was put: " + now.distance(moved[0]) + " off",
+            Vector3d now = component(root(holder), null, RigidBodyComponent.class)
+                    .currentBody()
+                    .position(new Vector3d());
+            assertTrue(
+                    helper,
+                    "joined again, and held where it was put: " + now.distance(moved[0]) + " off",
                     joint.joint() != null && now.distance(moved[0]) < 0.05);
             helper.succeed();
         });
@@ -627,10 +672,13 @@ public final class PhysicsConstraintGameTest {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
-        StudioEntity holder = carrying(helper, new BlockPos(3, 4, 3), () -> floating(joint -> {
-            joint.profile().linearXMotion = JointMotion.FREE;
-            joint.profile().angularMotion(JointMotion.LOCKED, JointMotion.LOCKED, JointMotion.LOCKED);
-        }));
+        StudioEntity holder = carrying(
+                helper,
+                new BlockPos(3, 4, 3),
+                () -> floating(joint -> {
+                    joint.profile().linearXMotion = JointMotion.FREE;
+                    joint.profile().angularMotion(JointMotion.LOCKED, JointMotion.LOCKED, JointMotion.LOCKED);
+                }));
         Vector3f[] along = new Vector3f[1];
         helper.runAfterDelay(3, () -> {
             PhysicsConstraintComponent joint = constraint(holder);
@@ -640,10 +688,16 @@ public final class PhysicsConstraintGameTest {
             joint.setLinearVelocityDrive(true, false, false);
         });
         helper.runAfterDelay(13, () -> {
-            Vector3f velocity = component(root(holder), null, RigidBodyComponent.class).getPhysicsLinearVelocity();
-            assertTrue(helper, "a block a second along the parent's X: " + velocity + " along " + along[0],
+            Vector3f velocity =
+                    component(root(holder), null, RigidBodyComponent.class).getPhysicsLinearVelocity();
+            assertTrue(
+                    helper,
+                    "a block a second along the parent's X: " + velocity + " along " + along[0],
                     Math.abs(velocity.dot(along[0]) - 1) < 0.1f
-                            && new Vector3f(velocity).sub(new Vector3f(along[0]).mul(velocity.dot(along[0]))).length() < 0.05f);
+                            && new Vector3f(velocity)
+                                            .sub(new Vector3f(along[0]).mul(velocity.dot(along[0])))
+                                            .length()
+                                    < 0.05f);
             helper.succeed();
         });
     }
@@ -704,23 +758,28 @@ public final class PhysicsConstraintGameTest {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
-        StudioEntity holder = carrying(helper, new BlockPos(3, 3, 3), () -> floating(joint -> {
-        }));
+        StudioEntity holder = carrying(helper, new BlockPos(3, 3, 3), () -> floating(joint -> {}));
         Vector3d[] anchor = new Vector3d[1];
         helper.runAfterDelay(3, () -> {
             PhysicsConstraintComponent joint = constraint(holder);
             RigidBodyComponent body = component(root(holder), null, RigidBodyComponent.class);
             var held = joint.getConstrainedComponents();
-            assertTrue(helper, "it holds its body and the world: " + held, held.component1() == body
-                    && held.component2() == null);
+            assertTrue(
+                    helper,
+                    "it holds its body and the world: " + held,
+                    held.component1() == body && held.component2() == null);
             // ⚠️ in doubles, as a level position is everywhere a script hands one: floats are a whole block apart out
             // at a game test's eight million blocks (the first version of this test was half a block off)
             anchor[0] = body.currentBody().position(new Vector3d()).add(0, 1, 0);
             joint.setConstraintReferencePosition(PhysicsConstraintComponent.ConstraintFrame.FRAME2, anchor[0]);
         });
         helper.runAfterDelay(23, () -> {
-            Vector3d now = component(root(holder), null, RigidBodyComponent.class).currentBody().position(new Vector3d());
-            assertTrue(helper, "pulled up a block to the new anchor: " + now.sub(anchor[0], new Vector3d()) + " off",
+            Vector3d now = component(root(holder), null, RigidBodyComponent.class)
+                    .currentBody()
+                    .position(new Vector3d());
+            assertTrue(
+                    helper,
+                    "pulled up a block to the new anchor: " + now.sub(anchor[0], new Vector3d()) + " off",
                     now.distance(anchor[0]) < 0.05);
             helper.succeed();
         });
@@ -737,21 +796,23 @@ public final class PhysicsConstraintGameTest {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
-        StudioEntity projected = carrying(helper, new BlockPos(2, 3, 3), () -> floating(joint -> {
-        }));
-        StudioEntity left = carrying(helper, new BlockPos(5, 3, 3), () -> floating(joint -> {
-        }));
+        StudioEntity projected = carrying(helper, new BlockPos(2, 3, 3), () -> floating(joint -> {}));
+        StudioEntity left = carrying(helper, new BlockPos(5, 3, 3), () -> floating(joint -> {}));
         Vector3d[] anchors = new Vector3d[2];
         helper.runAfterDelay(3, () -> {
             constraint(left).setProjectionEnabled(false);
-            assertTrue(helper, "projection on by default (Unreal's), off where it was turned off",
-                    constraint(projected).isProjectionEnabled() && !constraint(left).isProjectionEnabled());
+            assertTrue(
+                    helper,
+                    "projection on by default (Unreal's), off where it was turned off",
+                    constraint(projected).isProjectionEnabled()
+                            && !constraint(left).isProjectionEnabled());
             int i = 0;
             for (StudioEntity entity : List.of(projected, left)) {
                 // ⚠️ a soft joint, one that lags as a long chain's or a heavy body's does: a stiff one pulls two blocks
                 // back by itself within a tick, and there is nothing left to project
                 constraint(entity).joint().setConstraintTuning(0.5f, 1f);
-                var body = component(root(entity), null, RigidBodyComponent.class).currentBody();
+                var body =
+                        component(root(entity), null, RigidBodyComponent.class).currentBody();
                 anchors[i++] = body.position(new Vector3d());
                 Vector3d to = body.position(new Vector3d()).add(0, 2, 0);
                 body.setTransform(to.x, to.y, to.z, body.rotation(new org.joml.Quaternionf()));
@@ -760,11 +821,17 @@ public final class PhysicsConstraintGameTest {
             }
         });
         helper.runAfterDelay(5, () -> {
-            double put = component(root(projected), null, RigidBodyComponent.class).currentBody()
-                    .position(new Vector3d()).distance(anchors[0]);
-            double still = component(root(left), null, RigidBodyComponent.class).currentBody()
-                    .position(new Vector3d()).distance(anchors[1]);
-            assertTrue(helper, "projected back onto its joint: " + put + " off; the other still " + still + " off",
+            double put = component(root(projected), null, RigidBodyComponent.class)
+                    .currentBody()
+                    .position(new Vector3d())
+                    .distance(anchors[0]);
+            double still = component(root(left), null, RigidBodyComponent.class)
+                    .currentBody()
+                    .position(new Vector3d())
+                    .distance(anchors[1]);
+            assertTrue(
+                    helper,
+                    "projected back onto its joint: " + put + " off; the other still " + still + " off",
                     put < 0.06 && still > 0.06);
             helper.succeed();
         });
@@ -805,10 +872,13 @@ public final class PhysicsConstraintGameTest {
             joint.profile().slerpDrive.positionDrive = true;
             joint.profile().slerpDrive.velocityDrive = true;
         };
-        StudioEntity bends = carrying(helper, new BlockPos(2, 3, 3), () -> floating(joint -> {
-            drive.accept(joint);
-            joint.setAngularPlasticity(true, 10);
-        }));
+        StudioEntity bends = carrying(
+                helper,
+                new BlockPos(2, 3, 3),
+                () -> floating(joint -> {
+                    drive.accept(joint);
+                    joint.setAngularPlasticity(true, 10);
+                }));
         StudioEntity springs = carrying(helper, new BlockPos(5, 3, 3), () -> floating(drive));
         List<PhysicsConstraintComponent.PlasticDeformation> heard = new ArrayList<>();
         PhysicsConstraintComponent.ON_PLASTIC_DEFORMATION.listen(constraint(bends), heard::add);
@@ -822,7 +892,9 @@ public final class PhysicsConstraintGameTest {
         helper.runAfterDelay(43, () -> {
             float kept = constraint(bends).getCurrentTwist();
             float back = constraint(springs).getCurrentTwist();
-            assertTrue(helper, "the plastic joint stayed bent (" + kept + "°), the other came back (" + back + "°)",
+            assertTrue(
+                    helper,
+                    "the plastic joint stayed bent (" + kept + "°), the other came back (" + back + "°)",
                     Math.abs(kept) > 15 && Math.abs(back) < 5);
             assertTrue(helper, "and said so: " + heard.size(), !heard.isEmpty());
             helper.succeed();
@@ -848,10 +920,13 @@ public final class PhysicsConstraintGameTest {
             joint.profile().linearDriveX.positionDrive = true;
             joint.profile().linearDriveX.velocityDrive = true;
         };
-        StudioEntity stretches = carrying(helper, new BlockPos(2, 3, 3), () -> hung(false, joint -> {
-            slide.accept(joint);
-            joint.setLinearPlasticity(true, 0.1f, ConstraintProfile.PlasticityType.FREE);
-        }));
+        StudioEntity stretches = carrying(
+                helper,
+                new BlockPos(2, 3, 3),
+                () -> hung(false, joint -> {
+                    slide.accept(joint);
+                    joint.setLinearPlasticity(true, 0.1f, ConstraintProfile.PlasticityType.FREE);
+                }));
         StudioEntity springs = carrying(helper, new BlockPos(5, 3, 3), () -> hung(false, slide));
         Vector3d[] from = new Vector3d[2];
         Vector3f[] along = new Vector3f[1];
@@ -861,16 +936,18 @@ public final class PhysicsConstraintGameTest {
                 RigidBodyComponent body = component(root(entity), null, RigidBodyComponent.class);
                 PhysicsConstraintComponent joint = component(root(entity), "Pivot", PhysicsConstraintComponent.class);
                 assertTrue(helper, "joined", joint.joint() != null);
-                // ⚠️ in physical units from its mass: 2 Hz, no swing past. In frequency units (acceleration mode) the drive
-                // is scaled by the mass felt at the joint, a block above a small box's middle — mostly its resistance to
+                // ⚠️ in physical units from its mass: 2 Hz, no swing past. In frequency units (acceleration mode) the
+                // drive
+                // is scaled by the mass felt at the joint, a block above a small box's middle — mostly its resistance
+                // to
                 // turning — and was measured a 0.4 Hz spring that swung 1.5 blocks out
                 float mass = body.getMass();
                 float omega = (float) (2 * Math.PI * 2);
-                joint.setLinearDriveParams(SpringSetting.physical(
-                        mass * omega * omega, 2 * mass * omega), 0);
+                joint.setLinearDriveParams(SpringSetting.physical(mass * omega * omega, 2 * mass * omega), 0);
                 from[i++] = body.currentBody().position(new Vector3d());
                 along[0] = axis(body, 1, 0, 0);
-                // 5 a second against a 2 Hz drive: some 0.15 out at most, past the threshold (0.1 of the block's length) once
+                // 5 a second against a 2 Hz drive: some 0.15 out at most, past the threshold (0.1 of the block's
+                // length) once
                 body.addImpulse(new Vector3f(along[0]).mul(5), true);
             }
         });
@@ -878,11 +955,17 @@ public final class PhysicsConstraintGameTest {
             double[] went = new double[2];
             int i = 0;
             for (StudioEntity entity : List.of(stretches, springs)) {
-                Vector3d now = component(root(entity), null, RigidBodyComponent.class).currentBody().position(new Vector3d());
-                went[i] = (now.x - from[i].x) * along[0].x + (now.y - from[i].y) * along[0].y + (now.z - from[i].z) * along[0].z;
+                Vector3d now = component(root(entity), null, RigidBodyComponent.class)
+                        .currentBody()
+                        .position(new Vector3d());
+                went[i] = (now.x - from[i].x) * along[0].x
+                        + (now.y - from[i].y) * along[0].y
+                        + (now.z - from[i].z) * along[0].z;
                 i++;
             }
-            assertTrue(helper, "the plastic joint stayed stretched (" + went[0] + "), the other came back (" + went[1] + ")",
+            assertTrue(
+                    helper,
+                    "the plastic joint stayed stretched (" + went[0] + "), the other came back (" + went[1] + ")",
                     went[0] > 0.05 && went[0] < 0.2 && Math.abs(went[1]) < 0.03);
             helper.succeed();
         });
@@ -900,10 +983,8 @@ public final class PhysicsConstraintGameTest {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
-        StudioEntity held = carrying(helper, new BlockPos(2, 4, 3), () -> hung(true, joint -> {
-        }));
-        StudioEntity sags = carrying(helper, new BlockPos(5, 4, 3), () -> hung(true, joint -> {
-        }));
+        StudioEntity held = carrying(helper, new BlockPos(2, 4, 3), () -> hung(true, joint -> {}));
+        StudioEntity sags = carrying(helper, new BlockPos(5, 4, 3), () -> hung(true, joint -> {}));
         helper.runAfterDelay(3, () -> {
             for (StudioEntity entity : List.of(held, sags)) {
                 PhysicsConstraintComponent joint = component(root(entity), "Pivot", PhysicsConstraintComponent.class);
@@ -918,7 +999,9 @@ public final class PhysicsConstraintGameTest {
         helper.runAfterDelay(33, () -> {
             double put = gap(component(root(held), "Pivot", PhysicsConstraintComponent.class));
             double sagged = gap(component(root(sags), "Pivot", PhysicsConstraintComponent.class));
-            assertTrue(helper, "alpha 1 held it on its joint (" + put + " off), alpha 0 let it sag (" + sagged + ")",
+            assertTrue(
+                    helper,
+                    "alpha 1 held it on its joint (" + put + " off), alpha 0 let it sag (" + sagged + ")",
                     put < 0.01 && sagged > 0.1);
             helper.succeed();
         });
@@ -929,7 +1012,8 @@ public final class PhysicsConstraintGameTest {
         var joint = constraint.joint();
         Vector3f a = joint.localPositionA(new Vector3f());
         Vector3f b = joint.localPositionB(new Vector3f());
-        return joint.bodyA().toWorld(a.x, a.y, a.z, new Vector3d())
+        return joint.bodyA()
+                .toWorld(a.x, a.y, a.z, new Vector3d())
                 .distance(joint.bodyB().toWorld(b.x, b.y, b.z, new Vector3d()));
     }
 
@@ -945,10 +1029,8 @@ public final class PhysicsConstraintGameTest {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
-        StudioEntity spun = carrying(helper, new BlockPos(2, 4, 3), () -> floating(joint -> {
-        }));
-        StudioEntity hangs = carrying(helper, new BlockPos(5, 5, 3), () -> hung(true, joint -> {
-        }));
+        StudioEntity spun = carrying(helper, new BlockPos(2, 4, 3), () -> floating(joint -> {}));
+        StudioEntity hangs = carrying(helper, new BlockPos(5, 5, 3), () -> hung(true, joint -> {}));
         helper.runAfterDelay(3, () -> {
             PhysicsConstraintComponent joint = constraint(spun);
             assertTrue(helper, "made", joint.joint() != null);
@@ -958,11 +1040,17 @@ public final class PhysicsConstraintGameTest {
         helper.runAfterDelay(23, () -> {
             RigidBodyComponent body = component(root(spun), null, RigidBodyComponent.class);
             float about = body.getPhysicsAngularVelocityInDegrees().dot(axis(body, 1, 0, 0));
-            assertTrue(helper, "a quarter turn a second about the twist axis: " + about, Math.abs(Math.abs(about) - 90) < 9);
+            assertTrue(
+                    helper,
+                    "a quarter turn a second about the twist axis: " + about,
+                    Math.abs(Math.abs(about) - 90) < 9);
             RigidBodyComponent box = component(root(hangs), null, RigidBodyComponent.class);
-            Vector3f force = component(root(hangs), "Pivot", PhysicsConstraintComponent.class).getConstraintForce()
+            Vector3f force = component(root(hangs), "Pivot", PhysicsConstraintComponent.class)
+                    .getConstraintForce()
                     .linearForce();
-            assertTrue(helper, "holding up the box's weight, " + box.getMass() + " kg: " + force,
+            assertTrue(
+                    helper,
+                    "holding up the box's weight, " + box.getMass() + " kg: " + force,
                     force.length() > box.getMass() * 9 && Math.abs(force.y) > 0.9f * force.length());
             helper.succeed();
         });
@@ -979,10 +1067,8 @@ public final class PhysicsConstraintGameTest {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
-        StudioEntity limited = carrying(helper, new BlockPos(2, 4, 3), () -> floating(joint -> {
-        }));
-        StudioEntity breaks = carrying(helper, new BlockPos(5, 4, 3), () -> floating(joint -> {
-        }));
+        StudioEntity limited = carrying(helper, new BlockPos(2, 4, 3), () -> floating(joint -> {}));
+        StudioEntity breaks = carrying(helper, new BlockPos(5, 4, 3), () -> floating(joint -> {}));
         List<PhysicsConstraintComponent.ConstraintBroken> heard = new ArrayList<>();
         float[] widest = {0};
         helper.onEachTick(() -> {
@@ -1003,7 +1089,9 @@ public final class PhysicsConstraintGameTest {
         });
         helper.runAfterDelay(20, () -> {
             assertTrue(helper, "held within its 30°: at most " + widest[0] + "°", widest[0] > 20 && widest[0] < 33);
-            assertTrue(helper, "the locked one broke, and said so once: " + heard,
+            assertTrue(
+                    helper,
+                    "the locked one broke, and said so once: " + heard,
                     constraint(breaks).isBroken() && heard.size() == 1);
             helper.succeed();
         });
@@ -1020,16 +1108,21 @@ public final class PhysicsConstraintGameTest {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
-        java.util.function.BiConsumer<PhysicsConstraintComponent, ConstraintProfile.PlasticityType> slide = (joint, type) -> {
-            joint.profile().linearXMotion = JointMotion.FREE;
-            joint.profile().angularMotion(JointMotion.LOCKED, JointMotion.LOCKED, JointMotion.LOCKED);
-            joint.profile().linearDriveX.positionDrive = true;
-            joint.profile().linearDriveX.velocityDrive = true;
-            joint.setLinearPlasticity(true, 0.1f, type);
-        };
-        StudioEntity grows = carrying(helper, new BlockPos(2, 3, 3),
+        java.util.function.BiConsumer<PhysicsConstraintComponent, ConstraintProfile.PlasticityType> slide =
+                (joint, type) -> {
+                    joint.profile().linearXMotion = JointMotion.FREE;
+                    joint.profile().angularMotion(JointMotion.LOCKED, JointMotion.LOCKED, JointMotion.LOCKED);
+                    joint.profile().linearDriveX.positionDrive = true;
+                    joint.profile().linearDriveX.velocityDrive = true;
+                    joint.setLinearPlasticity(true, 0.1f, type);
+                };
+        StudioEntity grows = carrying(
+                helper,
+                new BlockPos(2, 3, 3),
                 () -> hung(false, joint -> slide.accept(joint, ConstraintProfile.PlasticityType.GROW)));
-        StudioEntity shrinks = carrying(helper, new BlockPos(5, 3, 3),
+        StudioEntity shrinks = carrying(
+                helper,
+                new BlockPos(5, 3, 3),
                 () -> hung(false, joint -> slide.accept(joint, ConstraintProfile.PlasticityType.SHRINK)));
         Vector3d[] from = new Vector3d[2];
         Vector3f[] along = new Vector3f[1];
@@ -1052,11 +1145,15 @@ public final class PhysicsConstraintGameTest {
             double[] went = new double[2];
             int i = 0;
             for (StudioEntity entity : List.of(grows, shrinks)) {
-                Vector3d now = component(root(entity), null, RigidBodyComponent.class).currentBody().position(new Vector3d());
+                Vector3d now = component(root(entity), null, RigidBodyComponent.class)
+                        .currentBody()
+                        .position(new Vector3d());
                 went[i] = now.sub(from[i]).dot(along[0].x, along[0].y, along[0].z);
                 i++;
             }
-            assertTrue(helper, "Grow stayed stretched (" + went[0] + "), Shrink came back (" + went[1] + ")",
+            assertTrue(
+                    helper,
+                    "Grow stayed stretched (" + went[0] + "), Shrink came back (" + went[1] + ")",
                     went[0] > 0.05 && went[0] < 0.2 && Math.abs(went[1]) < 0.03);
             helper.succeed();
         });
@@ -1073,9 +1170,13 @@ public final class PhysicsConstraintGameTest {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
-        StudioEntity projected = carrying(helper, new BlockPos(2, 4, 3),
+        StudioEntity projected = carrying(
+                helper,
+                new BlockPos(2, 4, 3),
                 () -> floating(joint -> joint.profile().twistMotion = JointMotion.LOCKED));
-        StudioEntity loose = carrying(helper, new BlockPos(5, 4, 3),
+        StudioEntity loose = carrying(
+                helper,
+                new BlockPos(5, 4, 3),
                 () -> floating(joint -> joint.profile().twistMotion = JointMotion.LOCKED));
         helper.runAfterDelay(3, () -> {
             for (StudioEntity entity : List.of(projected, loose)) {
@@ -1095,8 +1196,11 @@ public final class PhysicsConstraintGameTest {
             });
         }
         helper.runAfterDelay(11, () -> {
-            assertTrue(helper, "alpha 1 turned it back onto its lock (at most " + widest[0] + "°), alpha 0 let it twist "
-                    + "(up to " + widest[1] + "°)", widest[1] > 1 && widest[0] < widest[1] / 4);
+            assertTrue(
+                    helper,
+                    "alpha 1 turned it back onto its lock (at most " + widest[0] + "°), alpha 0 let it twist "
+                            + "(up to " + widest[1] + "°)",
+                    widest[1] > 1 && widest[0] < widest[1] / 4);
             helper.succeed();
         });
     }
@@ -1134,10 +1238,13 @@ public final class PhysicsConstraintGameTest {
             root(held).transform().localRotation(new org.joml.Quaternionf().rotationY((float) Math.PI / 4));
         });
         helper.runAfterDelay(12, () -> {
-            float twist = Math.abs(constraint(held).getCurrentSwing1()) + Math.abs(constraint(held).getCurrentSwing2())
+            float twist = Math.abs(constraint(held).getCurrentSwing1())
+                    + Math.abs(constraint(held).getCurrentSwing2())
                     + Math.abs(constraint(held).getCurrentTwist());
             assertTrue(helper, "turned past the threshold: " + twist + "°", twist > 30);
-            assertTrue(helper, "never bent: " + heard + ", target " + constraint(held).profile().orientationTarget,
+            assertTrue(
+                    helper,
+                    "never bent: " + heard + ", target " + constraint(held).profile().orientationTarget,
                     heard.isEmpty() && constraint(held).profile().orientationTarget.w == 1);
             helper.succeed();
         });
@@ -1154,24 +1261,27 @@ public final class PhysicsConstraintGameTest {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
-        StudioEntity swings = carrying(helper, new BlockPos(3, 5, 3), () -> hung(true, joint -> {
-        }));
+        StudioEntity swings = carrying(helper, new BlockPos(3, 5, 3), () -> hung(true, joint -> {}));
         double[] drawnBehind = {0};
         helper.runAfterDelay(3, () -> {
             PhysicsConstraintComponent joint = component(root(swings), "Pivot", PhysicsConstraintComponent.class);
             joint.joint().setConstraintTuning(1, 1);
             joint.setProjectionParams(1, 0, 10, 180);
-            component(root(swings), null, RigidBodyComponent.class).setPhysicsLinearVelocity(new Vector3f(4, 0, 0), false);
+            component(root(swings), null, RigidBodyComponent.class)
+                    .setPhysicsLinearVelocity(new Vector3f(4, 0, 0), false);
         });
         for (int tick = 6; tick < 16; tick++) {
             helper.runAfterDelay(tick, () -> {
-                var body = component(root(swings), null, RigidBodyComponent.class).currentBody();
-                drawnBehind[0] = Math.max(drawnBehind[0],
-                        body.renderPosition(0, new Vector3d()).distance(body.position(new Vector3d())));
+                var body =
+                        component(root(swings), null, RigidBodyComponent.class).currentBody();
+                drawnBehind[0] = Math.max(
+                        drawnBehind[0], body.renderPosition(0, new Vector3d()).distance(body.position(new Vector3d())));
             });
         }
         helper.runAfterDelay(17, () -> {
-            assertTrue(helper, "drawn from where each tick began, up to " + drawnBehind[0] + " behind",
+            assertTrue(
+                    helper,
+                    "drawn from where each tick began, up to " + drawnBehind[0] + " behind",
                     drawnBehind[0] > 0.01);
             helper.succeed();
         });
@@ -1197,18 +1307,24 @@ public final class PhysicsConstraintGameTest {
             RigidBodyComponent body = component(root(crate), null, RigidBodyComponent.class);
             float mass = body.getMass();
             body.setMassScale(2);
-            assertTrue(helper, "twice the weight: " + mass + " → " + body.getMass(),
+            assertTrue(
+                    helper,
+                    "twice the weight: " + mass + " → " + body.getMass(),
                     Math.abs(body.getMass() - 2 * mass) < 0.01f * mass);
             body.setEnableGravity(false);
             body.setPhysicsAngularVelocityInDegrees(new Vector3f(0, 90, 0), false);
-            assertTrue(helper, "turning at 90° a second about Y: " + body.getPhysicsAngularVelocityInDegrees(),
+            assertTrue(
+                    helper,
+                    "turning at 90° a second about Y: " + body.getPhysicsAngularVelocityInDegrees(),
                     Math.abs(body.getPhysicsAngularVelocityInDegrees().y - 90) < 0.5f);
             // a place in the level is in doubles: pushed at its very centre of mass — out here, millions of blocks out,
             // a float's centre is up to half a block off and the push would spin it
             body.setPhysicsAngularVelocityInDegrees(new Vector3f(), false);
             body.addImpulseAtLocation(new Vector3f(0, 0, body.getMass() * 2), body.getCenterOfMass());
-            assertTrue(helper, "pushed at its centre of mass it does not turn: "
-                            + body.getPhysicsAngularVelocityInDegrees() + " at " + body.getCenterOfMass(),
+            assertTrue(
+                    helper,
+                    "pushed at its centre of mass it does not turn: " + body.getPhysicsAngularVelocityInDegrees()
+                            + " at " + body.getCenterOfMass(),
                     body.getPhysicsAngularVelocityInDegrees().length() < 0.5f
                             && Math.abs(body.getPhysicsLinearVelocity().z - 2) < 0.05f);
             helper.succeed();

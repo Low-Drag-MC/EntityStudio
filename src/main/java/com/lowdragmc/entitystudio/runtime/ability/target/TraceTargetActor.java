@@ -3,17 +3,18 @@ package com.lowdragmc.entitystudio.runtime.ability.target;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.collision.ProfileName;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
-import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ExposeOnSpawn;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -22,8 +23,6 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-
-import java.util.List;
 
 /**
  * A target actor that aims with a trace — Unreal's abstract {@code AGameplayAbilityTargetActor_Trace}
@@ -55,9 +54,12 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
     @ExposeOnSpawn
     protected ProfileName traceProfile = ProfileName.of(CollisionProfiles.BLOCK_ALL);
     /** Whether what the camera found may tilt the aim — Unreal's {@code bTraceAffectsAimPitch}. */
-    @Configurable(name = "es.target_actor.trace_affects_aim_pitch", tips = "es.target_actor.trace_affects_aim_pitch.tips")
+    @Configurable(
+            name = "es.target_actor.trace_affects_aim_pitch",
+            tips = "es.target_actor.trace_affects_aim_pitch.tips")
     @ExposeOnSpawn
     protected boolean traceAffectsAimPitch = true;
+
     @Nullable
     protected WorldReticleComponent reticleActor;
 
@@ -66,7 +68,8 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
     }
 
     public void setTraceProfile(String profile) {
-        this.traceProfile = ProfileName.of(profile == null || profile.isEmpty() ? CollisionProfiles.BLOCK_ALL : profile);
+        this.traceProfile =
+                ProfileName.of(profile == null || profile.isEmpty() ? CollisionProfiles.BLOCK_ALL : profile);
     }
 
     /** The profile the traces are asked as — none given is {@link CollisionProfiles#BLOCK_ALL}. */
@@ -100,7 +103,8 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
 
     /** Unreal's {@code SweepWithFilter}: the same with a shape, whose hits include what it starts inside. */
     protected HitResult sweepWithFilter(Level level, Vec3 start, Vec3 end, EsShape shape, @Nullable Entity ignored) {
-        var query = Collision.sweep(level, shape, Collision.NO_TURN, start, end).byProfile(traceProfile())
+        var query = Collision.sweep(level, shape, Collision.NO_TURN, start, end)
+                .byProfile(traceProfile())
                 .findInitialOverlaps(true);
         if (ignored != null) {
             query.ignore(ignored);
@@ -111,7 +115,7 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
     private HitResult firstPassing(List<HitResult> hits, Vec3 start, Vec3 end) {
         for (HitResult hit : hits) {
             if (hit.entity() == null || passesFilter(hit.entity())) {
-                return blocking(hit);   // "treat it as a blocking hit"
+                return blocking(hit); // "treat it as a blocking hit"
             }
         }
         return miss(start, end);
@@ -122,29 +126,85 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
         if (hit.blocking()) {
             return hit;
         }
-        return new HitResult(hit.entity(), hit.volume(), hit.blockPos(), hit.face(), hit.objectType(),
-                hit.location(), hit.impactPoint(), hit.normal(), hit.impactNormal(), hit.time(), hit.distance(),
-                hit.traceStart(), hit.traceEnd(), true, hit.startPenetrating(), hit.myVolume());
+        return new HitResult(
+                hit.entity(),
+                hit.volume(),
+                hit.blockPos(),
+                hit.face(),
+                hit.objectType(),
+                hit.location(),
+                hit.impactPoint(),
+                hit.normal(),
+                hit.impactNormal(),
+                hit.time(),
+                hit.distance(),
+                hit.traceStart(),
+                hit.traceEnd(),
+                true,
+                hit.startPenetrating(),
+                hit.myVolume());
     }
 
     /** Nothing met: Unreal's default {@code FHitResult} with its trace set — its location is the end. */
     protected static HitResult miss(Vec3 start, Vec3 end) {
-        return new HitResult(null, null, null, null, "", end, end, new Vector3f(), 1f, start.distanceTo(end),
-                start, end, false, false, null);
+        return new HitResult(
+                null,
+                null,
+                null,
+                null,
+                "",
+                end,
+                end,
+                new Vector3f(),
+                1f,
+                start.distanceTo(end),
+                start,
+                end,
+                false,
+                false,
+                null);
     }
 
     /** The same hit found somewhere else — Unreal writes {@code Location} on the struct it holds. */
     protected static HitResult at(HitResult hit, Vec3 location) {
-        return new HitResult(hit.entity(), hit.volume(), hit.blockPos(), hit.face(), hit.objectType(), location,
-                hit.impactPoint(), hit.normal(), hit.impactNormal(), hit.time(), hit.distance(), hit.traceStart(),
-                hit.traceEnd(), hit.blocking(), hit.startPenetrating(), hit.myVolume());
+        return new HitResult(
+                hit.entity(),
+                hit.volume(),
+                hit.blockPos(),
+                hit.face(),
+                hit.objectType(),
+                location,
+                hit.impactPoint(),
+                hit.normal(),
+                hit.impactNormal(),
+                hit.time(),
+                hit.distance(),
+                hit.traceStart(),
+                hit.traceEnd(),
+                hit.blocking(),
+                hit.startPenetrating(),
+                hit.myVolume());
     }
 
     /** The same hit traced from somewhere else — Unreal's "reset the trace start so the target data uses the correct origin". */
     protected static HitResult from(HitResult hit, Vec3 traceStart) {
-        return new HitResult(hit.entity(), hit.volume(), hit.blockPos(), hit.face(), hit.objectType(), hit.location(),
-                hit.impactPoint(), hit.normal(), hit.impactNormal(), hit.time(), hit.distance(), traceStart,
-                hit.traceEnd(), hit.blocking(), hit.startPenetrating(), hit.myVolume());
+        return new HitResult(
+                hit.entity(),
+                hit.volume(),
+                hit.blockPos(),
+                hit.face(),
+                hit.objectType(),
+                hit.location(),
+                hit.impactPoint(),
+                hit.normal(),
+                hit.impactNormal(),
+                hit.time(),
+                hit.distance(),
+                traceStart,
+                hit.traceEnd(),
+                hit.blocking(),
+                hit.startPenetrating(),
+                hit.myVolume());
     }
 
     /**
@@ -156,7 +216,8 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
      * @return the end of the aim, {@link #maxRange} from {@code traceStart}
      */
     protected Vec3 aimWithPlayerController(Entity source, Vec3 traceStart) {
-        PlayerViewPoints.ViewPoint view = primaryPC != null ? PlayerViewPoints.of(primaryPC)
+        PlayerViewPoints.ViewPoint view = primaryPC != null
+                ? PlayerViewPoints.of(primaryPC)
                 : new PlayerViewPoints.ViewPoint(source.getEyePosition(), source.getLookAngle());
         Vec3 viewDir = view.direction();
         Vec3 viewStart = view.origin();
@@ -174,7 +235,8 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
             Vec3 originalAimDir = viewEnd.subtract(traceStart);
             if (originalAimDir.lengthSqr() > 1e-12) {
                 originalAimDir = originalAimDir.normalize();
-                double horizontal = Math.sqrt(adjustedAimDir.x * adjustedAimDir.x + adjustedAimDir.z * adjustedAimDir.z);
+                double horizontal =
+                        Math.sqrt(adjustedAimDir.x * adjustedAimDir.x + adjustedAimDir.z * adjustedAimDir.z);
                 double pitch = Math.asin(Mth.clamp(originalAimDir.y, -1, 1));
                 double scale = horizontal < 1e-9 ? 0 : Math.cos(pitch) / horizontal;
                 adjustedAimDir = new Vec3(adjustedAimDir.x * scale, Math.sin(pitch), adjustedAimDir.z * scale);
@@ -221,8 +283,10 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
             PrefabInstance spawned = LocalPrefabs.spawn(level, reticle, position(), new Quaternionf(), null);
             reticleActor = spawned == null ? null : spawned.root().getComponent(WorldReticleComponent.class);
             if (spawned != null && reticleActor == null) {
-                WarnOnce.warn("reticle-class-not-a-reticle:" + reticle,
-                        "Reticle class '{}' has no World Reticle at its root, so it is not a reticle", reticle);
+                WarnOnce.warn(
+                        "reticle-class-not-a-reticle:" + reticle,
+                        "Reticle class '{}' has no World Reticle at its root, so it is not a reticle",
+                        reticle);
                 LocalPrefabs.destroy(spawned);
             }
             if (reticleActor != null) {
@@ -244,8 +308,14 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
             setPosition(at);
             if (debug) {
                 DebugDraw.line(source.level(), source.getBoundingBox().getCenter(), at, DebugDraw.GREEN, false, 0f);
-                DebugDraw.shape(source.level(), EsShape.sphere(DEBUG_END_RADIUS), Collision.NO_TURN, at,
-                        DebugDraw.GREEN, false, 0f);
+                DebugDraw.shape(
+                        source.level(),
+                        EsShape.sphere(DEBUG_END_RADIUS),
+                        Collision.NO_TURN,
+                        at,
+                        DebugDraw.GREEN,
+                        false,
+                        0f);
             }
         }
     }

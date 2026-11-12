@@ -17,8 +17,7 @@ public final class TargetActorClasses {
     public static final ResourceLocation GROUND_TRACE = id(GroundTraceTargetActor.TYPE);
     public static final ResourceLocation RADIUS = id(RadiusTargetActor.TYPE);
 
-    private TargetActorClasses() {
-    }
+    private TargetActorClasses() {}
 
     private static ResourceLocation id(String path) {
         return ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, path);

@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Function;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A compiled tree's bindings</b> — Unreal's {@code FStateTreePropertyBindings} / {@code FPropertyBindingBindingCollection}:
@@ -24,8 +23,13 @@ public final class StateTreePropertyBindings {
      * property functions run before them — Unreal's {@code PropertyFunctionsBegin/End}: nodes {@code [functionsBegin,
      * functionsEnd)} of the tree, {@code -1} for none.
      */
-    public record Batch(StateTreeBindableStructDesc node, int copiesBegin, int copiesEnd, boolean output,
-                        int functionsBegin, int functionsEnd) {
+    public record Batch(
+            StateTreeBindableStructDesc node,
+            int copiesBegin,
+            int copiesEnd,
+            boolean output,
+            int functionsBegin,
+            int functionsEnd) {
 
         public boolean hasFunctions() {
             return functionsBegin != functionsEnd;
@@ -46,8 +50,12 @@ public final class StateTreePropertyBindings {
         StateTreePropertyAccess.ResolvedPath externalResolved;
         StateTreePropertyAccess.ResolvedPath nodeResolved;
 
-        Copy(StateTreeDataHandle externalHandle, int externalStructIndex, PropertyBindingPath externalPath,
-             PropertyBindingPath nodePath, boolean output) {
+        Copy(
+                StateTreeDataHandle externalHandle,
+                int externalStructIndex,
+                PropertyBindingPath externalPath,
+                PropertyBindingPath nodePath,
+                boolean output) {
             this.externalHandle = externalHandle;
             this.externalStructIndex = externalStructIndex;
             this.externalPath = externalPath;
@@ -81,7 +89,8 @@ public final class StateTreePropertyBindings {
 
         @Override
         public String toString() {
-            return output ? nodePath + " -> " + externalHandle + ":" + externalPath
+            return output
+                    ? nodePath + " -> " + externalHandle + ":" + externalPath
                     : externalHandle + ":" + externalPath + " -> " + nodePath;
         }
     }
@@ -93,8 +102,12 @@ public final class StateTreePropertyBindings {
         return sourceStructs.size() - 1;
     }
 
-    int addBatch(StateTreeBindableStructDesc node, List<Copy> batchCopies, boolean output, int functionsBegin,
-                 int functionsEnd) {
+    int addBatch(
+            StateTreeBindableStructDesc node,
+            List<Copy> batchCopies,
+            boolean output,
+            int functionsBegin,
+            int functionsEnd) {
         int begin = copies.size();
         copies.addAll(batchCopies);
         batches.add(new Batch(node, begin, copies.size(), output, functionsBegin, functionsEnd));
@@ -142,8 +155,10 @@ public final class StateTreePropertyBindings {
                     ok = false;
                     continue;
                 }
-                StateTreePropertyType from = copy.output ? copy.nodeResolved.leafType() : copy.externalResolved.leafType();
-                StateTreePropertyType to = copy.output ? copy.externalResolved.leafType() : copy.nodeResolved.leafType();
+                StateTreePropertyType from =
+                        copy.output ? copy.nodeResolved.leafType() : copy.externalResolved.leafType();
+                StateTreePropertyType to =
+                        copy.output ? copy.externalResolved.leafType() : copy.nodeResolved.leafType();
                 if (from == null || to == null) {
                     ok = false;
                     continue;
@@ -172,7 +187,8 @@ public final class StateTreePropertyBindings {
             Object value = StateTreePropertyAccess.get(nodeData, copy.nodeResolved);
             return StateTreePropertyAccess.copy(value, external, copy.externalResolved, copy.type);
         }
-        Object value = copy.externalResolved.isWhole() ? external
+        Object value = copy.externalResolved.isWhole()
+                ? external
                 : StateTreePropertyAccess.get(external, copy.externalResolved);
         return StateTreePropertyAccess.copy(value, nodeData, copy.nodeResolved, copy.type);
     }

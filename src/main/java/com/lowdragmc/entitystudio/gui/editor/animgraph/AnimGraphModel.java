@@ -6,7 +6,6 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
-
 import java.util.List;
 
 /**
@@ -33,7 +32,8 @@ public class AnimGraphModel extends CustomGraphModelImpl {
     }
 
     @Override
-    protected com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel createNodeFromDiscriminator(String type) {
+    protected com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel createNodeFromDiscriminator(
+            String type) {
         if ("es_state_machine".equals(type)) return new StateMachineNodeModel();
         return super.createNodeFromDiscriminator(type);
     }

@@ -13,8 +13,7 @@ public final class TargetingPresetCodec {
     /** The file type — what the library's file provider names the file after. */
     public static final String TYPE = "es_targeting_preset";
 
-    private TargetingPresetCodec() {
-    }
+    private TargetingPresetCodec() {}
 
     public static CompoundTag write(TargetingPreset preset) {
         return preset == null ? new CompoundTag() : preset.save();

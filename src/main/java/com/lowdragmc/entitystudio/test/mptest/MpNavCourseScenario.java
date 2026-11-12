@@ -19,6 +19,10 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -32,11 +36,6 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.function.Consumer;
 
 /**
  * <b>A body following the driver over the obstacle course, watched from another machine</b> (doc 50 §5.11, G3c's
@@ -60,7 +59,10 @@ import java.util.function.Consumer;
  * <p>⚠️ Everything goes back in the teardown: the blocks the course stood in, the follower, the driver's ticker, place
  * and game mode.
  */
-@LDLRegister(name = "es_mp_nav_course", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_nav_course",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpNavCourseScenario implements MPScenario {
 
@@ -78,11 +80,9 @@ public class MpNavCourseScenario implements MPScenario {
     private static final double SNAP = 0.25;
 
     /** The course as built: where, and what was there before. */
-    private record Built(BlockPos base, List<BlockPos> at, List<BlockState> was) {
-    }
+    private record Built(BlockPos base, List<BlockPos> at, List<BlockState> was) {}
 
-    private record Seen(long nanos, Vec3 at) {
-    }
+    private record Seen(long nanos, Vec3 at) {}
 
     @Override
     public void configure(MPScenarioOptions options) {
@@ -94,8 +94,7 @@ public class MpNavCourseScenario implements MPScenario {
     @Override
     public void define(MPScenarioBuilder s) {
         s.server("author the fixture prefabs on the server", sc -> EsMpFixtures.install());
-        s.allClients("author them on each client too", b -> b
-                .step("write", ctx -> EsMpFixtures.install()));
+        s.allClients("author them on each client too", b -> b.step("write", ctx -> EsMpFixtures.install()));
 
         s.server("build the course by the stage, the watcher beside it, the driver a little way along it", sc -> {
             ServerLevel level = sc.server().overworld();
@@ -138,15 +137,18 @@ public class MpNavCourseScenario implements MPScenario {
         s.serverWaitUntil("it stands, with its tree and navigation built round it", sc -> {
             Entity follower = follower(sc);
             NavigationSystem system = NavigationSystem.of(sc.server().overworld());
-            return follower != null && follower.onGround() && following(sc) != null && system.isSettled()
-                    && system.section(follower.getBlockX() >> 4, follower.getBlockY() >> 4,
-                    follower.getBlockZ() >> 4) != null;
+            return follower != null
+                    && follower.onGround()
+                    && following(sc) != null
+                    && system.isSettled()
+                    && system.section(follower.getBlockX() >> 4, follower.getBlockY() >> 4, follower.getBlockZ() >> 4)
+                            != null;
         });
-        s.client(EsMpStage.WATCHER, "the watcher has the follower", b -> b
-                .step("first person, out of its own way, hit boxes drawn — the follower has no mesh", ctx -> {
-                    EsMpClient.firstPerson(ctx);
-                    ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(true);
-                })
+        s.client(EsMpStage.WATCHER, "the watcher has the follower", b -> b.step(
+                        "first person, out of its own way, hit boxes drawn — the follower has no mesh", ctx -> {
+                            EsMpClient.firstPerson(ctx);
+                            ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(true);
+                        })
                 .timeoutMs(20_000)
                 .waitUntil("its copy of the follower", ctx -> clientFollower(ctx) != null)
                 .timeoutMs(20_000)
@@ -167,24 +169,29 @@ public class MpNavCourseScenario implements MPScenario {
             BlockPos base = sc.<Built>get(COURSE).base();
             long from = driver.serverLevel().getGameTime();
             Consumer<ServerTickEvent.Post> leader = event -> {
-                double walked = HEAD_START + LEADER_SPEED * (driver.serverLevel().getGameTime() - from) * 0.05;
+                double walked =
+                        HEAD_START + LEADER_SPEED * (driver.serverLevel().getGameTime() - from) * 0.05;
                 lead(driver, base, Math.min(NavCourse.length(), walked));
             };
             NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, ServerTickEvent.Post.class, leader);
             sc.put(LEADER, leader);
         });
 
-        s.client(EsMpStage.WATCHER, "the watcher's copy follows too, and watches it all the way", b -> b
-                .step("tell its copy to follow the driver", ctx -> {
-                    Entity follower = clientFollower(ctx);
-                    ScriptComponent script = ESEntityRuntime.find(follower, ScriptComponent.class);
-                    ctx.check("its copy has the follow event", script != null
-                            && script.callCustomScriptEvent("follow", EsMpClient.playerNamed(ctx,
-                            EsMpStage.DRIVER_NAME)));
-                    ctx.put(SEEN, new ArrayList<Seen>());
-                })
-                .check("Then went on here, and nothing was asked for — the AI MoveTo is the server's", ctx ->
-                        "then".equals(String.valueOf(variable(ctx, "then"))) && variable(ctx, "success") == null
+        s.client(EsMpStage.WATCHER, "the watcher's copy follows too, and watches it all the way", b -> b.step(
+                        "tell its copy to follow the driver", ctx -> {
+                            Entity follower = clientFollower(ctx);
+                            ScriptComponent script = ESEntityRuntime.find(follower, ScriptComponent.class);
+                            ctx.check(
+                                    "its copy has the follow event",
+                                    script != null
+                                            && script.callCustomScriptEvent(
+                                                    "follow", EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME)));
+                            ctx.put(SEEN, new ArrayList<Seen>());
+                        })
+                .check(
+                        "Then went on here, and nothing was asked for — the AI MoveTo is the server's",
+                        ctx -> "then".equals(String.valueOf(variable(ctx, "then")))
+                                && variable(ctx, "success") == null
                                 && variable(ctx, "fail") == null)
                 .timeoutMs(60_000)
                 .waitUntil("it has walked the course, and stands at its end", ctx -> {
@@ -230,8 +237,13 @@ public class MpNavCourseScenario implements MPScenario {
                             fastest = Math.max(fastest, moved / Math.max(gap, 1.0E-3));
                         }
                         if (gap <= 0.2 && moved > 0.1 && moved / Math.max(gap, 1.0E-3) > 15.0) {
-                            ctx.log(String.format(Locale.ROOT, "  fast frame: %.2f in %.3f s at %.2f along, %.2f up",
-                                    moved, gap, now.at().x - base.getX(), now.at().y - base.getY()));
+                            ctx.log(String.format(
+                                    Locale.ROOT,
+                                    "  fast frame: %.2f in %.3f s at %.2f along, %.2f up",
+                                    moved,
+                                    gap,
+                                    now.at().x - base.getX(),
+                                    now.at().y - base.getY()));
                         }
                         // still on its way: not yet at the end
                         if (moved < 1.0E-4 && now.at().distanceTo(end) > 2.5) {
@@ -243,30 +255,44 @@ public class MpNavCourseScenario implements MPScenario {
                             stillFrom = -1;
                         }
                     }
-                    ctx.log(String.format(Locale.ROOT, "%d frames, fastest teleport-sized frame %.1f blocks a second,"
-                            + " longest still on its way %.3f s", seen.size(), fastest, longestStill));
+                    ctx.log(String.format(
+                            Locale.ROOT,
+                            "%d frames, fastest teleport-sized frame %.1f blocks a second,"
+                                    + " longest still on its way %.3f s",
+                            seen.size(),
+                            fastest,
+                            longestStill));
                     return seen.size() > 100 && fastest < 30.0 && longestStill < LONGEST_STILL;
                 })
                 // ⚠️ Then asked again: a copy whose script started over in between would pass the rest vacuously —
                 // and only this, the end, can catch an answer said a tenth of a second on (review L1)
-                .check("and its copy never said On Success or On Fail, the same run still", ctx ->
-                        "then".equals(String.valueOf(variable(ctx, "then"))) && variable(ctx, "success") == null
+                .check(
+                        "and its copy never said On Success or On Fail, the same run still",
+                        ctx -> "then".equals(String.valueOf(variable(ctx, "then")))
+                                && variable(ctx, "success") == null
                                 && variable(ctx, "fail") == null));
 
         s.server("the server's copy got there, and said so once", sc -> {
             Entity follower = follower(sc);
             ScriptComponent script = ESEntityRuntime.find(follower, ScriptComponent.class);
-            Object success = script == null || script.runner() == null ? null : script.runner().variable("success");
-            Object fail = script == null || script.runner() == null ? null : script.runner().variable("fail");
+            Object success = script == null || script.runner() == null
+                    ? null
+                    : script.runner().variable("success");
+            Object fail = script == null || script.runner() == null
+                    ? null
+                    : script.runner().variable("fail");
             sc.log("the server's copy: success " + success + ", fail " + fail + ", at " + follower.position());
-            sc.check("On Success, and no On Fail: " + success + " / " + fail,
+            sc.check(
+                    "On Success, and no On Fail: " + success + " / " + fail,
                     "SUCCESS".equals(String.valueOf(success)) && fail == null);
             PathFollowingComponent following = following(sc);
             sc.check("nothing left moving", following != null && following.status() == PathFollowingStatus.IDLE);
             Built built = sc.get(COURSE);
-            BlockState door = sc.server().overworld().getBlockState(built.base().offset(NavCourse.DOOR_X,
-                    NavCourse.groundTop(NavCourse.DOOR_X), 1));
-            sc.check("the door it went through is shut again: " + door,
+            BlockState door = sc.server()
+                    .overworld()
+                    .getBlockState(built.base().offset(NavCourse.DOOR_X, NavCourse.groundTop(NavCourse.DOOR_X), 1));
+            sc.check(
+                    "the door it went through is shut again: " + door,
                     door.getBlock() instanceof DoorBlock && !door.getValue(DoorBlock.OPEN));
         });
 
@@ -285,15 +311,17 @@ public class MpNavCourseScenario implements MPScenario {
                 ServerLevel level = sc.server().overworld();
                 // ⚠️ no neighbour told: a carpet or a door half whose support went first would drop as an item
                 for (int i = 0; i < built.at().size(); i++) {
-                    level.setBlock(built.at().get(i), built.was().get(i), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+                    level.setBlock(
+                            built.at().get(i), built.was().get(i), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
                 }
                 sc.state().remove(COURSE);
             }
             EsMpStage.resetDriver(sc);
             EsMpStage.creative(sc);
         });
-        s.teardownAllClients("hit boxes off", b -> b
-                .step("off", ctx -> ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false)));
+        s.teardownAllClients(
+                "hit boxes off",
+                b -> b.step("off", ctx -> ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false)));
     }
 
     /** Where the course goes: just past the stage, along +x, on the ground. */
@@ -347,6 +375,8 @@ public class MpNavCourseScenario implements MPScenario {
     private static Object variable(TestContext ctx, String name) {
         Entity follower = clientFollower(ctx);
         ScriptComponent script = follower == null ? null : ESEntityRuntime.find(follower, ScriptComponent.class);
-        return script == null || script.runner() == null ? null : script.runner().variable(name);
+        return script == null || script.runner() == null
+                ? null
+                : script.runner().variable(name);
     }
 }

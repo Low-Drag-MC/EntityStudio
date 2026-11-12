@@ -105,10 +105,22 @@ public final class NavEntryProfiles {
                     int x;
                     int z;
                     switch (side) {
-                        case NORTH -> { z = row; x = across; }
-                        case SOUTH -> { z = 15 - row; x = across; }
-                        case WEST -> { x = row; z = across; }
-                        default -> { x = 15 - row; z = across; }
+                        case NORTH -> {
+                            z = row;
+                            x = across;
+                        }
+                        case SOUTH -> {
+                            z = 15 - row;
+                            x = across;
+                        }
+                        case WEST -> {
+                            x = row;
+                            z = across;
+                        }
+                        default -> {
+                            x = 15 - row;
+                            z = across;
+                        }
                     }
                     rowMax = Math.max(rowMax, tops[z * 16 + x]);
                 }
@@ -160,7 +172,7 @@ public final class NavEntryProfiles {
         }
     }
 
-    private static final NavEntryProfiles FLAT = new NavEntryProfiles(new long[]{0L});
+    private static final NavEntryProfiles FLAT = new NavEntryProfiles(new long[] {0L});
 
     /** A table with only the flat profile — what a builder sees before any real table exists, and what an empty section carries. */
     public static NavEntryProfiles flatOnly() {

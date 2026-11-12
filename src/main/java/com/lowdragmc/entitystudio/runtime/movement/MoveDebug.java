@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.BaseRef;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -40,14 +39,14 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class MoveDebug {
 
-    private MoveDebug() {
-    }
+    private MoveDebug() {}
 
     /** ⚠️ Read from two threads — the client's and the integrated server's. */
     public static volatile boolean logCorrections;
 
     /** Set by the command, so the two sides' counters can be read as one run. */
     private static volatile int serverCorrections;
+
     private static volatile int clientCorrections;
     private static volatile long lastServerTick;
     /** Of {@link #serverCorrections}, the ones whose first difference upstream was the facing — see {@link #blame}. */
@@ -110,7 +109,9 @@ public final class MoveDebug {
                 + " prediction=" + (mover.peekPrediction() != null)
                 + " role=" + mover.role()
                 + " mode=" + state.modeId
-                + " stance=" + (legs == null ? "none"
+                + " stance="
+                + (legs == null
+                        ? "none"
                         : (legs.crouching ? "crouch" : legs.sprinting ? "sprint" : "walk")
                                 + (legs.grounded ? "" : "/air"))
                 + " vel=" + round(state.velocity.x) + "," + round(state.velocity.y) + "," + round(state.velocity.z)
@@ -155,15 +156,29 @@ public final class MoveDebug {
      *
      * @param verdict what became of it: taken next tick, put on a frame for the driving client, or left to the server
      */
-    static void push(MovementComponent mover, String verdict, float ourX, float ourY, float ourZ,
-                     float nowX, float nowY, float nowZ) {
+    static void push(
+            MovementComponent mover,
+            String verdict,
+            float ourX,
+            float ourY,
+            float ourZ,
+            float nowX,
+            float nowY,
+            float nowZ) {
         if (traceTicks <= 0) {
             return;
         }
         Entity host = mover.hostEntity();
-        EntityStudio.LOGGER.info("[es][{}] push {}: we left {},{},{} and found {},{},{}",
-                host != null && host.level().isClientSide ? "trace client" : "trace server", verdict,
-                round(ourX), round(ourY), round(ourZ), round(nowX), round(nowY), round(nowZ));
+        EntityStudio.LOGGER.info(
+                "[es][{}] push {}: we left {},{},{} and found {},{},{}",
+                host != null && host.level().isClientSide ? "trace client" : "trace server",
+                verdict,
+                round(ourX),
+                round(ourY),
+                round(ourZ),
+                round(nowX),
+                round(nowY),
+                round(nowZ));
     }
 
     /**
@@ -181,9 +196,12 @@ public final class MoveDebug {
         StringBuilder out = new StringBuilder();
         for (var move : due) {
             var block = move.peek(com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.TYPE);
-            out.append(" seq=").append(move.seq())
-                    .append(block == null ? "(no character block)"
-                            : "(fwd=" + round(block.forward) + " strafe=" + round(block.strafe) + ")");
+            out.append(" seq=")
+                    .append(move.seq())
+                    .append(
+                            block == null
+                                    ? "(no character block)"
+                                    : "(fwd=" + round(block.forward) + " strafe=" + round(block.strafe) + ")");
         }
         EntityStudio.LOGGER.info("[es][trace server] drained {} request(s):{}", due.size(), out);
     }
@@ -195,24 +213,26 @@ public final class MoveDebug {
         }
         traceTicks--;
         Entity host = mover.hostEntity();
-        EntityStudio.LOGGER.info("[es][{}] tick {} {} | intent={},{},{}",
+        EntityStudio.LOGGER.info(
+                "[es][{}] tick {} {} | intent={},{},{}",
                 host != null && host.level().isClientSide ? "trace client" : "trace server",
-                input.tick, terms(mover),
-                round(input.intent.x), round(input.intent.y), round(input.intent.z));
+                input.tick,
+                terms(mover),
+                round(input.intent.x),
+                round(input.intent.y),
+                round(input.intent.z));
     }
 
     /** One side is carrying a montage's travel and the other is not — the worst kind of disagreement. */
     private static boolean isMontagePresence(float track, float claimed) {
-        return Math.abs(track - claimed) > 1e-4f
-                && (track == MoveBatch.NO_TRACK || claimed == MoveBatch.NO_TRACK);
+        return Math.abs(track - claimed) > 1e-4f && (track == MoveBatch.NO_TRACK || claimed == MoveBatch.NO_TRACK);
     }
 
     /**
      * The server has decided the client is wrong. {@code claim} is where the client said it ended
      * the move, {@code entity} is where the server says it did.
      */
-    static void serverCorrecting(int seq, ServerPrediction.Claim claim, Entity entity,
-                                 MovementComponent mover) {
+    static void serverCorrecting(int seq, ServerPrediction.Claim claim, Entity entity, MovementComponent mover) {
         serverCorrections++;
         MoveState state = mover.state();
         float track = MoveBatch.trackOf(state);
@@ -230,23 +250,43 @@ public final class MoveDebug {
                 "[es][server] correct #{} seq={} tick={} (+{} since last) off by {} ({}, {}, {}) "
                         + "server=({}, {}, {}) client=({}, {}, {}) | BLAME {} | yaw {} vs {} | "
                         + "mode {} vs {} | track {} vs {} | carrying={}",
-                serverCorrections, seq, tick, tick - lastServerTick,
-                round(Math.sqrt(dx * dx + dy * dy + dz * dz)), round(dx), round(dy), round(dz),
-                round(entity.getX()), round(entity.getY()), round(entity.getZ()),
-                round(claim.x()), round(claim.y()), round(claim.z()),
+                serverCorrections,
+                seq,
+                tick,
+                tick - lastServerTick,
+                round(Math.sqrt(dx * dx + dy * dy + dz * dz)),
+                round(dx),
+                round(dy),
+                round(dz),
+                round(entity.getX()),
+                round(entity.getY()),
+                round(entity.getZ()),
+                round(claim.x()),
+                round(claim.y()),
+                round(claim.z()),
                 blame(state, claim, track),
-                round(state.yaw), round(claim.yaw()),
-                state.modeId, claim.mode(),
-                round(track), round(claim.track()),
+                round(state.yaw),
+                round(claim.yaw()),
+                state.modeId,
+                claim.mode(),
+                round(track),
+                round(claim.track()),
                 state.layered.moves());
         var base = claim.base();
         if (!base.isNone()) {
             boolean same = state.movementBase().equals(new BaseRef(base.kind(), base.key(), base.part()));
-            EntityStudio.LOGGER.info("[es][server]   on base {}#{}: client ({}, {}, {}) server {}", base.kind(),
-                    base.key(), round(base.x()), round(base.y()), round(base.z()),
-                    !same ? "on another (" + state.movementBase() + ")" : "(" + round(state.relativeX()) + ", "
-                            + round(state.relativeY()) + ", " + round(state.relativeZ()) + ")"
-                            + (state.isCarriedByBase() ? "" : " in the air off it"));
+            EntityStudio.LOGGER.info(
+                    "[es][server]   on base {}#{}: client ({}, {}, {}) server {}",
+                    base.kind(),
+                    base.key(),
+                    round(base.x()),
+                    round(base.y()),
+                    round(base.z()),
+                    !same
+                            ? "on another (" + state.movementBase() + ")"
+                            : "(" + round(state.relativeX()) + ", "
+                                    + round(state.relativeY()) + ", " + round(state.relativeZ()) + ")"
+                                    + (state.isCarriedByBase() ? "" : " in the air off it"));
         }
         lastServerTick = tick;
     }
@@ -292,8 +332,13 @@ public final class MoveDebug {
         // ⚠️ WITH the anchor. A re-anchor and the start that made the montage are both "op=START
         // ref=X" and the pair is unreadable without it: the question these lines are here to
         // answer is which section the travel was pinned to, and only the position says.
-        EntityStudio.LOGGER.info("[es][{}] montage event seq={} op={} ref={} at={}",
-                where, seq, op == 1 ? "START" : op == 2 ? "CANCEL" : "NONE", shortRef(ref), at);
+        EntityStudio.LOGGER.info(
+                "[es][{}] montage event seq={} op={} ref={} at={}",
+                where,
+                seq,
+                op == 1 ? "START" : op == 2 ? "CANCEL" : "NONE",
+                shortRef(ref),
+                at);
     }
 
     /** The tail of an asset path — the whole thing is a directory nobody reading a log needs. */
@@ -310,11 +355,17 @@ public final class MoveDebug {
         }
         MoveState state = mover.state();
         EntityStudio.LOGGER.info(
-                "[es][client] corrected #{} seq={} tick={} jumped {} now=({}, {}, {}) yaw={} "
-                        + "mode={} carrying={}",
-                clientCorrections, seq, entity.level().getGameTime(), round(jumped),
-                round(entity.getX()), round(entity.getY()), round(entity.getZ()),
-                round(state.yaw), state.modeId, state.layered.moves());
+                "[es][client] corrected #{} seq={} tick={} jumped {} now=({}, {}, {}) yaw={} " + "mode={} carrying={}",
+                clientCorrections,
+                seq,
+                entity.level().getGameTime(),
+                round(jumped),
+                round(entity.getX()),
+                round(entity.getY()),
+                round(entity.getZ()),
+                round(state.yaw),
+                state.modeId,
+                state.layered.moves());
     }
 
     /** Three decimals is a millimetre on a block, and keeps a line readable. */

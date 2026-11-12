@@ -2,12 +2,11 @@ package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TasksCompletion;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A tree as edited</b> — Unreal's {@code UStateTreeEditorData} ({@code StateTreeEditorData.h:393-446}): the schema, the top
@@ -22,6 +21,7 @@ public final class StateTreeEditorData {
     public final List<StateTreeEditorNode<?>> globalTasks = new ArrayList<>();
     /** Unreal's {@code GlobalTasksCompletion}. */
     public TasksCompletion globalTasksCompletion = TasksCompletion.ANY;
+
     public final StateTreePropertyBag rootParameters = new StateTreePropertyBag();
     /** What bindings to the root parameters name. */
     public UUID rootParametersId = UUID.randomUUID();
@@ -112,8 +112,8 @@ public final class StateTreeEditorData {
             T function, List<PropertyBindingPath.Segment> sourceSegments, PropertyBindingPath target) {
         StateTreeEditorNode<T> node = new StateTreeEditorNode<>(function);
         bindings.removeIf(existing -> existing.targetPath().equals(target));
-        bindings.add(new StateTreeEditorPropertyBinding(new PropertyBindingPath(node.id, sourceSegments), target, false,
-                node));
+        bindings.add(new StateTreeEditorPropertyBinding(
+                new PropertyBindingPath(node.id, sourceSegments), target, false, node));
         return node;
     }
 
@@ -123,8 +123,8 @@ public final class StateTreeEditorData {
      *
      * @throws IllegalArgumentException when its data has no single Output
      */
-    public <T extends StateTreePropertyFunctionBase> StateTreeEditorNode<T> addFunctionBinding(T function,
-                                                                                            PropertyBindingPath target) {
+    public <T extends StateTreePropertyFunctionBase> StateTreeEditorNode<T> addFunctionBinding(
+            T function, PropertyBindingPath target) {
         java.lang.reflect.Field output = StateTreePropertyFunctionBase.singleOutput(function.getInstanceDataType());
         if (output == null) {
             throw new IllegalArgumentException(function.getClass().getName() + " has no single Output to bind from");
@@ -143,8 +143,8 @@ public final class StateTreeEditorData {
     }
 
     /** Unreal's {@code AddPropertyBinding(SourceNode, "Path", TargetNode, "Path")}; false when a path does not parse. */
-    public boolean addPropertyBinding(StateTreeEditorNode<?> source, String sourcePath, StateTreeEditorNode<?> target,
-                                      String targetPath) {
+    public boolean addPropertyBinding(
+            StateTreeEditorNode<?> source, String sourcePath, StateTreeEditorNode<?> target, String targetPath) {
         return addPropertyBinding(source.id, sourcePath, target.id, targetPath);
     }
 

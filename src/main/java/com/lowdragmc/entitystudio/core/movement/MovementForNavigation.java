@@ -15,8 +15,14 @@ package com.lowdragmc.entitystudio.core.movement;
  * @param climbDownSpeed blocks a second down one
  * @param flySpeed       blocks a second in the air
  */
-public record MovementForNavigation(float walkSpeed, float jumpHeight, float swimSpeed, float climbOutHeight,
-                                    float climbUpSpeed, float climbDownSpeed, float flySpeed) {
+public record MovementForNavigation(
+        float walkSpeed,
+        float jumpHeight,
+        float swimSpeed,
+        float climbOutHeight,
+        float climbUpSpeed,
+        float climbDownSpeed,
+        float flySpeed) {
 
     public static final float NO_CLIMB_OUT = -1f;
 

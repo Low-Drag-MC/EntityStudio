@@ -31,8 +31,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class AbpRig {
 
-    private AbpRig() {
-    }
+    private AbpRig() {}
 
     /**
      * What the last resolution was asked and what it answered.
@@ -48,6 +47,7 @@ public final class AbpRig {
      * editor looks at one blueprint at a time, and a miss is only as expensive as no cache at all.
      */
     private static String cachedKey = null;
+
     @Nullable
     private static Skeleton cachedRig;
 

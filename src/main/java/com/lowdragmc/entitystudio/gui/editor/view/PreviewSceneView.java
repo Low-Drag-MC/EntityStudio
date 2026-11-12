@@ -11,12 +11,11 @@ import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import com.mojang.blaze3d.vertex.PoseStack;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * The 3D viewport rendering the open prefab's object tree. Wraps LDLib2's {@link SceneEditor}; the
@@ -45,6 +44,7 @@ public class PreviewSceneView extends View {
     public final ViewportOverlays overlays;
     /** The particle scene an FX Player on the previewed prefab plays into. */
     private final PreviewPhotonFx effects;
+
     @Nullable
     private PrefabInstance tree;
 
@@ -57,10 +57,7 @@ public class PreviewSceneView extends View {
         // Photon's particle manager goes onto the level BEFORE createScene, which copies it into the
         // renderer — an FX Player component on the prefab plays into it (PreviewPhotonFx)
         effects = PreviewPhotonFx.attach(level);
-        sceneEditor.scene
-                .createScene(level)
-                .setTickWorld(true)
-                .useCacheBuffer();
+        sceneEditor.scene.createScene(level).setTickWorld(true).useCacheBuffer();
         // ⚠️ BEFORE, never after: Scene.createScene has claimed the after-slot for the pass that
         // draws and advances every scene object — see ClipPreviewPanel for what taking it costs
         sceneEditor.scene.setBeforeWorldRender(scene -> drawGrid());
@@ -79,7 +76,8 @@ public class PreviewSceneView extends View {
         sceneEditor.topBar.addChild(PreviewOptionsMenu.button(VIEW_OPTIONS_ID, "es.preview.options", viewOptions));
         // before the overlays, so a component's frame — a camera's picture — is drawn over them
         ViewAxes.attachTo(sceneEditor.scene);
-        PreviewStatsOverlay.attachTo(sceneEditor,
+        PreviewStatsOverlay.attachTo(
+                sceneEditor,
                 PreviewStatsOverlay.of(adapter, this::root, () -> PreviewStats.bones(root()), () -> effects),
                 PreviewStatsOverlay::isShown);
         overlays = ViewportOverlays.attachTo(sceneEditor, adapter);

@@ -6,14 +6,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESRegistries;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.Constant;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.TypeConstant;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
-import org.jetbrains.annotations.Nullable;
-
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A non-numeric variable value, as bytes</b> — what lets an author tick "replicate" on something
@@ -33,8 +32,7 @@ public final class EsVariableCodec {
 
     private static final byte[] NOTHING = new byte[0];
 
-    private EsVariableCodec() {
-    }
+    private EsVariableCodec() {}
 
     /**
      * Whether a value of this type has any form to send.
@@ -64,8 +62,7 @@ public final class EsVariableCodec {
             constant.setValue(value);
             return toBytes(TypeConstant.serializeConstant(constant, ESRegistries.lookup()));
         } catch (Exception e) {
-            EntityStudio.LOGGER.warn("variable of type {} could not be encoded; it was not sent",
-                    type.id(), e);
+            EntityStudio.LOGGER.warn("variable of type {} could not be encoded; it was not sent", type.id(), e);
             return NOTHING;
         }
     }
@@ -78,12 +75,10 @@ public final class EsVariableCodec {
         }
         try {
             CompoundTag tag = fromBytes(bytes);
-            Constant constant = tag == null ? null
-                    : TypeConstant.deserializeConstant(tag, ESRegistries.lookup());
+            Constant constant = tag == null ? null : TypeConstant.deserializeConstant(tag, ESRegistries.lookup());
             return constant == null ? null : constant.getValue();
         } catch (Exception e) {
-            EntityStudio.LOGGER.warn("variable of type {} arrived in a form this side cannot read",
-                    type.id(), e);
+            EntityStudio.LOGGER.warn("variable of type {} arrived in a form this side cannot read", type.id(), e);
             return null;
         }
     }

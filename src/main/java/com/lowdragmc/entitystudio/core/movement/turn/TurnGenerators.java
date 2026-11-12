@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.core.movement.turn;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Every kind of {@link TurnGenerator} this build knows — what the author's picker lists, and what a
@@ -35,8 +34,7 @@ public final class TurnGenerators {
         register(GraphTurnGenerator.ID, GraphTurnGenerator::new);
     }
 
-    private TurnGenerators() {
-    }
+    private TurnGenerators() {}
 
     public static synchronized void register(String id, Supplier<? extends TurnGenerator> factory) {
         if (TYPES.putIfAbsent(id, factory) != null) {
@@ -82,7 +80,8 @@ public final class TurnGenerators {
         if (generator == null) {
             return null;
         }
-        generator.readFields(split < 0 ? new String[0] : trimmed.substring(split + 1).split(" "));
+        generator.readFields(
+                split < 0 ? new String[0] : trimmed.substring(split + 1).split(" "));
         return generator;
     }
 

@@ -1,13 +1,13 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import com.lowdragmc.entitystudio.core.movement.modes.ClimbingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import com.lowdragmc.entitystudio.core.movement.transitions.EnterClimbableTransition;
 import com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * <b>Five rules can hold at once, so something has to say which one wins.</b>
@@ -47,8 +47,8 @@ class ModePriorityTest {
     private static String settleIn(String start, MoveEnv env, int ticks) {
         MoveState state = Worlds.in(start);
         state.block(CharacterMoveBlock.TYPE).flying = env.mayFly;
-        Worlds.run(state, new MoveInput().set(MoveFlags.LOOK, true), env, Worlds.characterTable(),
-                Worlds.NOWHERE, ticks);
+        Worlds.run(
+                state, new MoveInput().set(MoveFlags.LOOK, true), env, Worlds.characterTable(), Worlds.NOWHERE, ticks);
         return state.modeId;
     }
 
@@ -64,8 +64,7 @@ class ModePriorityTest {
      */
     @Test
     void flightKeepsBeatingWaterOnEveryTickNotJustTheFirst() {
-        assertEquals(MovementModes.FLYING,
-                settleIn(MovementModes.WALKING, world(true, true, true, true), 20));
+        assertEquals(MovementModes.FLYING, settleIn(MovementModes.WALKING, world(true, true, true, true), 20));
     }
 
     /**
@@ -106,8 +105,13 @@ class ModePriorityTest {
         MoveState state = Worlds.in(MovementModes.WALKING);
         state.block(CharacterMoveBlock.TYPE).flying = true;
 
-        Worlds.run(state, new MoveInput().set(MoveFlags.LOOK, true), world(true, true, true, true),
-                table, Worlds.NOWHERE, 20);
+        Worlds.run(
+                state,
+                new MoveInput().set(MoveFlags.LOOK, true),
+                world(true, true, true, true),
+                table,
+                Worlds.NOWHERE,
+                20);
 
         assertEquals(MovementModes.FLYING, state.modeId);
         assertEquals(java.util.List.of(), entered, "walking went straight to flying, and stayed");
@@ -119,22 +123,19 @@ class ModePriorityTest {
      */
     @Test
     void aSwimmerTakesOff() {
-        assertEquals(MovementModes.FLYING,
-                settleIn(MovementModes.SWIMMING, world(true, true, false, false), 20));
+        assertEquals(MovementModes.FLYING, settleIn(MovementModes.SWIMMING, world(true, true, false, false), 20));
     }
 
     /** Water beats an open wing: vanilla's {@code travel} tests the fluid branches first. */
     @Test
     void waterBeatsAnOpenWing() {
-        assertEquals(MovementModes.SWIMMING,
-                settleIn(MovementModes.GLIDING, world(false, true, true, false), 20));
+        assertEquals(MovementModes.SWIMMING, settleIn(MovementModes.GLIDING, world(false, true, true, false), 20));
     }
 
     /** And an open wing beats a ladder, because the climbable clamp is in the branch below it. */
     @Test
     void anOpenWingBeatsALadder() {
-        assertEquals(MovementModes.GLIDING,
-                settleIn(MovementModes.WALKING, world(false, false, true, true), 20));
+        assertEquals(MovementModes.GLIDING, settleIn(MovementModes.WALKING, world(false, false, true, true), 20));
     }
 
     /**
@@ -149,7 +150,9 @@ class ModePriorityTest {
         MoveEnv env = world(false, false, false, true);
         env.levitating = true;
         assertEquals(MovementModes.FALLING, settleIn(MovementModes.CLIMBING, env, 20));
-        assertEquals(MovementModes.FALLING, settleIn(MovementModes.FALLING, env, 20),
+        assertEquals(
+                MovementModes.FALLING,
+                settleIn(MovementModes.FALLING, env, 20),
                 "and a levitating body falling past one is not caught by it");
     }
 
@@ -175,8 +178,7 @@ class ModePriorityTest {
     /** With nothing else true, a ladder wins — it is last, not ignored. */
     @Test
     void aLadderWinsWhenNothingAboveItHolds() {
-        assertEquals(MovementModes.CLIMBING,
-                settleIn(MovementModes.FALLING, world(false, false, false, true), 20));
+        assertEquals(MovementModes.CLIMBING, settleIn(MovementModes.FALLING, world(false, false, false, true), 20));
     }
 
     /**
@@ -210,11 +212,12 @@ class ModePriorityTest {
         // ⚠️⚠️ And by ONE change. Obeyed, the two rules pass the body back and forth — into the
         // missing mode, back to the ladder — until the change budget runs out, and with an even
         // budget the last hand is the ladder's: the mode above comes out right by parity alone.
-        assertEquals(java.util.List.of(MovementModes.FALLING + " -> " + MovementModes.CLIMBING),
-                changes, "straight to the ladder");
+        assertEquals(
+                java.util.List.of(MovementModes.FALLING + " -> " + MovementModes.CLIMBING),
+                changes,
+                "straight to the ladder");
 
-        Worlds.run(state, new MoveInput(), world(false, true, false, true), landlocked,
-                Worlds.NOWHERE, 19);
+        Worlds.run(state, new MoveInput(), world(false, true, false, true), landlocked, Worlds.NOWHERE, 19);
         assertEquals(MovementModes.CLIMBING, state.modeId, "and held");
     }
 
@@ -226,7 +229,8 @@ class ModePriorityTest {
      */
     @Test
     void nothingHoldingMeansTheModeDecidesForItself() {
-        assertEquals(MovementModes.FALLING,
+        assertEquals(
+                MovementModes.FALLING,
                 settleIn(MovementModes.FLYING, world(false, false, false, false), 2),
                 "with no floor under it and no permission left, flight hands over to a fall");
     }

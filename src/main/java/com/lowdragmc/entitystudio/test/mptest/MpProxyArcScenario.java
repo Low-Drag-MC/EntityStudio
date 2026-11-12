@@ -15,13 +15,12 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>A thrown body, watched from another machine</b> — and the one thing about a knock-up that no
@@ -48,7 +47,10 @@ import java.util.List;
  * ({@code gradlew runMpTest -PldMpTest=es_mp_proxy_arc}) and the second client is looking straight
  * at the arc: three throws with a pause between them, which is a demonstration as much as a test.
  */
-@LDLRegister(name = "es_mp_proxy_arc", group = "entitystudio", registry = MPScenario.REGISTRY,
+@LDLRegister(
+        name = "es_mp_proxy_arc",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpProxyArcScenario implements MPScenario {
 
@@ -82,10 +84,8 @@ public class MpProxyArcScenario implements MPScenario {
         // and nothing about its smoothness is visible from there.
         // ⚠️ A file, in every process, exactly as EsMpFixtures writes its clips and montages: an
         // authored move is an asset, and the server resolves it by reading one.
-        s.server("write the knock-up graph where the server can read it",
-                sc -> sc.put(GRAPH_REF, writeGraph()));
-        s.allClients("and where this client can too", b -> b
-                .step("write", ctx -> writeGraph()));
+        s.server("write the knock-up graph where the server can read it", sc -> sc.put(GRAPH_REF, writeGraph()));
+        s.allClients("and where this client can too", b -> b.step("write", ctx -> writeGraph()));
 
         s.server("stand the watcher where the arc is side-on", sc -> EsMpStage.stand(sc, 5, -4, -50f));
         s.serverSettle(10);
@@ -97,7 +97,7 @@ public class MpProxyArcScenario implements MPScenario {
                 return;
             }
             pig.moveTo(EsMpStage.X, EsMpStage.Y + 1, EsMpStage.Z);
-            pig.goalSelector.removeAllGoals(goal -> true);   // so nothing walks it out of frame
+            pig.goalSelector.removeAllGoals(goal -> true); // so nothing walks it out of frame
             level.addFreshEntity(pig);
             sc.put(PIG, pig.getId());
         });
@@ -160,8 +160,8 @@ public class MpProxyArcScenario implements MPScenario {
             // very next tick: the move contributes nothing, the lent mover hands itself back, and the
             // body simply does not go anywhere. Measured, before this line: "started=true", and half
             // a flight later "lent=false" with the pig still on the ground.
-            CompiledMoveGraph graph = com.lowdragmc.entitystudio.runtime.prefab.ESAssets.server().get(
-                    com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.COMPILED_MOVE_GRAPH, sc.get(GRAPH_REF));
+            CompiledMoveGraph graph = com.lowdragmc.entitystudio.runtime.prefab.ESAssets.server()
+                    .get(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.COMPILED_MOVE_GRAPH, sc.get(GRAPH_REF));
             if (graph == null) {
                 sc.log("the server cannot resolve " + sc.<String>get(GRAPH_REF));
                 return;
@@ -215,9 +215,12 @@ public class MpProxyArcScenario implements MPScenario {
                     // the checks use, so the trace and the verdict cannot disagree — with whether a
                     // layered move is running in the frame drawn, and its velocity.
                     MovementComponent mover = proxyMover(ctx);
-                    ctx.<List<String>>get(TRACE).add(String.format("%.3f%s%.2f", height,
-                            mover != null && mover.hasLayeredMoves() ? "L" : "_",
-                            pig.getDeltaMovement().y));
+                    ctx.<List<String>>get(TRACE)
+                            .add(String.format(
+                                    "%.3f%s%.2f",
+                                    height,
+                                    mover != null && mover.hasLayeredMoves() ? "L" : "_",
+                                    pig.getDeltaMovement().y));
                     if (mover != null) {
                         ctx.put(SAW_MOVER, mover.role() + (mover.isInterpolating() ? "/interpolating" : ""));
                     }
@@ -230,7 +233,8 @@ public class MpProxyArcScenario implements MPScenario {
                 ctx.log("flight " + (index + 1) + ": the watcher drew a rise of " + rise
                         + " blocks, biggest single-frame jump " + ctx.<Double>get(BIGGEST_STEP)
                         + ", frames it did not move at all " + ctx.<Integer>get(STALLED)
-                        + " of " + ctx.<List<Double>>get(DRAWN).size() + ", mover on this side: " + ctx.<String>get(SAW_MOVER));
+                        + " of " + ctx.<List<Double>>get(DRAWN).size() + ", mover on this side: "
+                        + ctx.<String>get(SAW_MOVER));
                 // ⚠️ The WHOLE flight. The first version printed the first fourteen frames, which
                 // is the climb — and the climb was never what was wrong. A body reported as
                 // "teleporting to the ground" was being measured only while it went up.
@@ -297,11 +301,11 @@ public class MpProxyArcScenario implements MPScenario {
                 ctx.log("worst backwards travel on the way up = " + worstBackwards);
                 return worstBackwards < 0.05;
             });
-            b.check("and this client drew it from the server's frames", ctx ->
-                    ("" + ctx.<String>get(SAW_MOVER)).contains("interpolating"));
+            b.check("and this client drew it from the server's frames", ctx -> ("" + ctx.<String>get(SAW_MOVER))
+                    .contains("interpolating"));
         });
 
-        s.serverSettle(30);   // let it land and the lent mover go back before the next throw
+        s.serverSettle(30); // let it land and the lent mover go back before the next throw
     }
 
     /**
@@ -325,9 +329,11 @@ public class MpProxyArcScenario implements MPScenario {
      * getting it wrong is a file nothing looks at rather than an error.
      */
     private static String writeGraph() {
-        java.io.File file = new java.io.File(
-                com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(), "MpKnockUp.move_graph.nbt");
-        if (!com.lowdragmc.entitystudio.runtime.asset.AssetFile.write(file, "move_graph",
+        java.io.File file =
+                new java.io.File(com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(), "MpKnockUp.move_graph.nbt");
+        if (!com.lowdragmc.entitystudio.runtime.asset.AssetFile.write(
+                file,
+                "move_graph",
                 MoveGraphResource.INSTANCE.serializeGraphResource(
                         KnockUpExample.graph().duration(DURATION).graph()))) {
             throw new IllegalStateException("could not write the knock-up graph into " + file);

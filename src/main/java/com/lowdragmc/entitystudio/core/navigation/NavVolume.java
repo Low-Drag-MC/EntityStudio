@@ -25,6 +25,7 @@ public final class NavVolume {
     private final long[] blocked;
     /** Water bits; null when every block is {@link #allWater}. */
     private final long[] water;
+
     private final boolean allBlocked;
     private final boolean allWater;
 
@@ -146,8 +147,11 @@ public final class NavVolume {
             return true;
         }
         return switch (NavBlockInfo.kind(info)) {
-            case NavBlockInfo.COBWEB, NavBlockInfo.POWDER_SNOW, NavBlockInfo.BURNING, NavBlockInfo.DAMAGING,
-                 NavBlockInfo.AVOID -> true;
+            case NavBlockInfo.COBWEB,
+                    NavBlockInfo.POWDER_SNOW,
+                    NavBlockInfo.BURNING,
+                    NavBlockInfo.DAMAGING,
+                    NavBlockInfo.AVOID -> true;
             default -> false;
         };
     }
@@ -200,7 +204,8 @@ public final class NavVolume {
         if (blocked == null && water == null) {
             return 0;
         }
-        return 24 + (blocked == null ? 0 : NavSection.arrayBytes(LONGS, 8))
+        return 24
+                + (blocked == null ? 0 : NavSection.arrayBytes(LONGS, 8))
                 + (water == null ? 0 : NavSection.arrayBytes(LONGS, 8));
     }
 }

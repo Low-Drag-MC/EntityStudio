@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
@@ -19,21 +22,17 @@ import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
-import org.joml.Vector3fc;
-import org.jetbrains.annotations.Nullable;
-import org.junit.jupiter.api.Assumptions;
-import org.junit.jupiter.api.Test;
-
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.DoubleUnaryOperator;
-
-import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
-import static org.junit.jupiter.api.Assertions.*;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
 
 /**
  * Foot Placement through the compiler, on a leg bent so its foot hangs 0.2 above the rig's origin
@@ -47,7 +46,8 @@ class FootPlacementNodeTest {
     private static final float EPS = 2e-3f;
     private static final float DT = 1f / 60f;
     /** The pelvis held where the animation has it: the tests about the legs alone. */
-    private static final Map<String, Object> NO_PELVIS = Map.of("pelvisSettings/maxOffset", 0f, "pelvisSettings/horizontalRebalancingWeight", 0f);
+    private static final Map<String, Object> NO_PELVIS =
+            Map.of("pelvisSettings/maxOffset", 0f, "pelvisSettings/horizontalRebalancingWeight", 0f);
 
     // ------------------------------------------------------------------ the ground under the foot
 
@@ -94,16 +94,20 @@ class FootPlacementNodeTest {
     @Test
     void noGroundWithinTheProbeMeansTheMoversFloor() {
         Graph g = new Graph(Rig.ankle(), 0.8f);
-        g.ground.height = -3f;   // below the probe's end
-        g.rigToWorld.translation(0f, 0.5f, 0f);   // the rig stands half a block up in the world
-        g.ground.moverFloor = new Vector3f(0f, 0.3f, 0f);   // and the mover says its floor is lower still
+        g.ground.height = -3f; // below the probe's end
+        g.rigToWorld.translation(0f, 0.5f, 0f); // the rig stands half a block up in the world
+        g.ground.moverFloor = new Vector3f(0f, 0.3f, 0f); // and the mover says its floor is lower still
         g.footPlacement(Map.of());
         float first = g.rig.position(g.pose(), "ik_foot").y;
         assertTrue(first < 0.2f - EPS && first > 0f, "the plane springs down towards the mover's floor: " + first);
         for (int i = 0; i < 180; i++) {
             g.frame();
         }
-        assertVector(0f, 0f, 0f, g.rig.position(g.pose(), "ik_foot"),
+        assertVector(
+                0f,
+                0f,
+                0f,
+                g.rig.position(g.pose(), "ik_foot"),
                 "and settles keeping the animation's 0.2 over the floor the mover reported, not over the rig");
         assertFalse(g.node().bound(g.instance).leg(0).groundFound(), "and the probe still found nothing");
     }
@@ -114,7 +118,11 @@ class FootPlacementNodeTest {
         g.ground.height = -3f;
         g.rigToWorld.translation(0f, 0.5f, 0f);
         g.footPlacement(Map.of());
-        assertVector(0f, 0.2f, 0f, g.rig.position(g.pose(), "ik_foot"),
+        assertVector(
+                0f,
+                0.2f,
+                0f,
+                g.rig.position(g.pose(), "ik_foot"),
                 "the floor is the rig's origin plane, wherever that is in the world");
         assertFalse(g.node().bound(g.instance).leg(0).groundFound());
     }
@@ -130,7 +138,8 @@ class FootPlacementNodeTest {
         g.ground.height = 0.3f;
         Vector3f first = g.rig.position(g.pose(), "ik_foot");
         // the plane springs from 0 towards 0.3, and the penetration limit (0.1) keeps it within 0.1 of the ground
-        assertEquals(0.4f, first.y, EPS, "one frame in: as deep into the step as MaxGroundPenetration allows: " + first);
+        assertEquals(
+                0.4f, first.y, EPS, "one frame in: as deep into the step as MaxGroundPenetration allows: " + first);
         for (int i = 0; i < 90; i++) {
             g.frame();
         }
@@ -166,9 +175,15 @@ class FootPlacementNodeTest {
     void aSwingingFootIsHeldOnItsOwnSideOfTheBody() {
         Graph held = new Graph(Rig.twoLegs(), 0.8f);
         held.ground.height = 0f;
-        held.footPlacement(with(NO_PELVIS, "plantSettings/separatingDistance", 0.3f,
-                        "interpolationSettings/enableSeparationInterpolation", false),
-                Graph.leg("l"), Graph.leg("r"));
+        held.footPlacement(
+                with(
+                        NO_PELVIS,
+                        "plantSettings/separatingDistance",
+                        0.3f,
+                        "interpolationSettings/enableSeparationInterpolation",
+                        false),
+                Graph.leg("l"),
+                Graph.leg("r"));
         ModelPose pose = held.pose();
         assertEquals(-0.3f, held.rig.position(pose, "ik_l").x, EPS, "the left foot out to its own side of the plane");
         assertEquals(0.3f, held.rig.position(pose, "ik_r").x, EPS, "and the right foot to its own");
@@ -176,7 +191,10 @@ class FootPlacementNodeTest {
         Graph free = new Graph(Rig.twoLegs(), 0.8f);
         free.ground.height = 0f;
         free.footPlacement(NO_PELVIS, Graph.leg("l"), Graph.leg("r"));
-        assertEquals(-0.2f, free.rig.position(free.pose(), "ik_l").x, EPS,
+        assertEquals(
+                -0.2f,
+                free.rig.position(free.pose(), "ik_l").x,
+                EPS,
                 "and with no separating distance asked for, where the animation had it");
     }
 
@@ -215,7 +233,8 @@ class FootPlacementNodeTest {
         for (int i = 0; i < 180; i++) {
             g.frame();
         }
-        assertEquals(5f, along(g.rig.up(g.pose(), "ik_foot")), 1f, "a quarter of the slope, the rest back to the ankle");
+        assertEquals(
+                5f, along(g.rig.up(g.pose(), "ik_foot")), 1f, "a quarter of the slope, the rest back to the ankle");
 
         Graph full = new Graph(Rig.ankle(), 0.8f);
         full.ground.height = -0.05f;
@@ -225,7 +244,8 @@ class FootPlacementNodeTest {
         for (int i = 0; i < 180; i++) {
             full.frame();
         }
-        assertEquals(20f, along(full.rig.up(full.pose(), "ik_foot")), 1f, "none given back, the foot lies on the slope");
+        assertEquals(
+                20f, along(full.rig.up(full.pose(), "ik_foot")), 1f, "none given back, the foot lies on the slope");
     }
 
     /** The tilt arrives through a spring, not at once — Unreal's floor angular spring. */
@@ -256,15 +276,25 @@ class FootPlacementNodeTest {
     @Test
     void walkingUpASlopeIsNoSuddenMoveButUnderAllMovementEveryMoveIs() {
         float rise = (float) (0.2 * Math.tan(Math.toRadians(20)));
-        assertEquals(1f, hipsAfterAStepUpASlope("SuddenMotionOnly", rise), 5e-3f,
+        assertEquals(
+                1f,
+                hipsAfterAStepUpASlope("SuddenMotionOnly", rise),
+                5e-3f,
                 "walking up the slope is the move this mode is told to let through");
         float world = hipsAfterAStepUpASlope("WorldSpace", rise);
-        assertTrue(world < 1f - 0.5f * rise, "held in the world, every move counts and the pelvis stays behind: " + world);
-        assertEquals(1f, hipsAfterAStepUpASlope("ComponentSpace", rise), 5e-3f,
+        assertTrue(
+                world < 1f - 0.5f * rise, "held in the world, every move counts and the pelvis stays behind: " + world);
+        assertEquals(
+                1f,
+                hipsAfterAStepUpASlope("ComponentSpace", rise),
+                5e-3f,
                 "and our default carries the pelvis with the body");
         // the same step straight up, where the two compensating modes agree — the case that used to
         // be the only one tested, and the reason the slope above is needed to tell them apart
-        assertEquals(hipsAfterAVerticalStep("WorldSpace"), hipsAfterAVerticalStep("SuddenMotionOnly"), 1e-3f,
+        assertEquals(
+                hipsAfterAVerticalStep("WorldSpace"),
+                hipsAfterAVerticalStep("SuddenMotionOnly"),
+                1e-3f,
                 "a step straight up is a sudden move by either reading");
         assertTrue(hipsAfterAVerticalStep("WorldSpace") < 0.9f, "and both hold the pelvis back through it");
     }
@@ -290,11 +320,11 @@ class FootPlacementNodeTest {
         g.footPlacement(Map.of("pelvisSettings/actorMovementCompensationMode", mode));
         g.pose();
         for (int i = 0; i < 180; i++) {
-            g.frame();   // the floor normal's own spring has to arrive before the step
+            g.frame(); // the floor normal's own spring has to arrive before the step
         }
         // up the slope is -z here: the plane with normal (0, cos, sin) falls away towards +z
         g.rigToWorld.translation(0f, rise, -0.2f);
-        g.ground.height = rise;   // the ground rises with it: only the compensation differs
+        g.ground.height = rise; // the ground rises with it: only the compensation differs
         return g.rig.position(g.pose(), "hips").y;
     }
 
@@ -312,7 +342,7 @@ class FootPlacementNodeTest {
 
     @Test
     void aPlantedFootStaysInTheWorldWhileTheBodyWalksThenLetsGoAndReplants() {
-        Graph g = new Graph(Rig.ankle(), 0.92f);   // the foot 0.08 above the ground: within DistanceToGround
+        Graph g = new Graph(Rig.ankle(), 0.92f); // the foot 0.08 above the ground: within DistanceToGround
         g.ground.height = 0f;
         g.footPlacement(with(NO_PELVIS, "plantSpeedMode", "Graph"));
         g.pose();
@@ -320,7 +350,11 @@ class FootPlacementNodeTest {
         assertEquals(FootPlacementNode.PlantType.Planted, leg.plantType(), "still, low: planted on the first frame");
         for (int step = 1; step <= 2; step++) {
             g.rigToWorld.translation(0.1f * step, 0f, 0f);
-            assertVector(-0.1f * step, 0.08f, 0f, g.rig.position(g.pose(), "ik_foot"),
+            assertVector(
+                    -0.1f * step,
+                    0.08f,
+                    0f,
+                    g.rig.position(g.pose(), "ik_foot"),
                     "the body moved " + step + " tenths, the foot stayed put in the world");
             assertEquals(FootPlacementNode.PlantType.Planted, leg.plantType());
         }
@@ -331,7 +365,7 @@ class FootPlacementNodeTest {
         assertEquals(FootPlacementNode.PlantType.Planted, leg.plantType(), "still planted");
         assertEquals(0.96f, stretched.distance(0f, 1f, 0f), EPS, "held at the leg's allowed reach: " + stretched);
         assertTrue(stretched.x > -0.3f && stretched.x < -0.29f, "pulled a little towards the hip: " + stretched);
-        g.rigToWorld.translation(0.4f, 0f, 0f);   // past the unplant radius of 0.35
+        g.rigToWorld.translation(0.4f, 0f, 0f); // past the unplant radius of 0.35
         Vector3f released = g.rig.position(g.pose(), "ik_foot");
         assertEquals(FootPlacementNode.PlantType.Unplanted, leg.plantType(), "dragged too far: let go");
         assertTrue(released.x > -0.3f && released.x < -0.2f, "springing back from -0.3: " + released);
@@ -339,33 +373,43 @@ class FootPlacementNodeTest {
             g.frame();
         }
         Vector3f settled = g.rig.position(g.pose(), "ik_foot");
-        assertEquals(FootPlacementNode.PlantType.Replanted, leg.plantType(), "back within the replant radius: planted again");
-        assertTrue(Math.abs(settled.x) <= 0.35f * 0.35f + 0.01f && Math.abs(settled.x) > 0.05f,
+        assertEquals(
+                FootPlacementNode.PlantType.Replanted,
+                leg.plantType(),
+                "back within the replant radius: planted again");
+        assertTrue(
+                Math.abs(settled.x) <= 0.35f * 0.35f + 0.01f && Math.abs(settled.x) > 0.05f,
                 "held where it replanted, inside the replant radius: " + settled);
     }
 
     @Test
     void aFastOrHighFootDoesNotPlant() {
-        Graph high = new Graph(Rig.ankle(), 0.8f);   // 0.2 above: past DistanceToGround
+        Graph high = new Graph(Rig.ankle(), 0.8f); // 0.2 above: past DistanceToGround
         high.ground.height = 0f;
         high.footPlacement(Map.of("plantSpeedMode", "Graph"));
         high.pose();
-        assertEquals(FootPlacementNode.PlantType.Unplanted, high.node().bound(high.instance).leg(0).plantType());
+        assertEquals(
+                FootPlacementNode.PlantType.Unplanted,
+                high.node().bound(high.instance).leg(0).plantType());
         high.rigToWorld.translation(0.1f, 0f, 0f);
         assertVector(0f, 0.2f, 0f, high.rig.position(high.pose(), "ik_foot"), "and follows the body");
 
-        Graph manual = new Graph(Rig.ankle(), 0.92f);   // low, but Manual speed with no curve reads the threshold
+        Graph manual = new Graph(Rig.ankle(), 0.92f); // low, but Manual speed with no curve reads the threshold
         manual.ground.height = 0f;
         manual.footPlacement(Map.of());
         manual.pose();
-        assertEquals(FootPlacementNode.PlantType.Unplanted, manual.node().bound(manual.instance).leg(0).plantType(),
+        assertEquals(
+                FootPlacementNode.PlantType.Unplanted,
+                manual.node().bound(manual.instance).leg(0).plantType(),
                 "no speed curve: assumed moving");
 
         Graph unlocked = new Graph(Rig.ankle(), 0.92f);
         unlocked.ground.height = 0f;
         unlocked.footPlacement(Map.of("plantSpeedMode", "Graph", "plantSettings/lockType", "Unlocked"));
         unlocked.pose();
-        assertEquals(FootPlacementNode.PlantType.Unplanted, unlocked.node().bound(unlocked.instance).leg(0).plantType(),
+        assertEquals(
+                FootPlacementNode.PlantType.Unplanted,
+                unlocked.node().bound(unlocked.instance).leg(0).plantType(),
                 "Unlocked never plants");
     }
 
@@ -378,7 +422,8 @@ class FootPlacementNodeTest {
     void aMovingFootGetsOnlyItsShareOfTheReachCorrection() {
         Rig rig = Rig.ankle();
         // half way between SpeedThreshold (0.6) and UnalignmentSpeedThreshold (2.0)
-        Clip clip = rig.bent(0.8f, new ClipCurve("Speed", Interpolation.LINEAR, new float[]{0f, 1f}, new float[]{1.3f, 1.3f}));
+        Clip clip = rig.bent(
+                0.8f, new ClipCurve("Speed", Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {1.3f, 1.3f}));
         Map<String, Object> heel = with(NO_PELVIS, "plantSettings/adjustHeelBeforePlanting", true);
         Graph moving = new Graph(rig, clip);
         moving.ground.height = -0.5f;
@@ -386,26 +431,34 @@ class FootPlacementNodeTest {
         leg.speedCurveName = "Speed";
         moving.footPlacement(heel, leg);
         float movingHeel = across(moving.rig.up(moving.pose(), "ik_foot"));
-        assertEquals(0.5f, moving.node().bound(moving.instance).leg(0).alignmentAlpha(), 1e-3f,
+        assertEquals(
+                0.5f,
+                moving.node().bound(moving.instance).leg(0).alignmentAlpha(),
+                1e-3f,
                 "half way between the thresholds");
 
         Graph still = new Graph(Rig.ankle(), 0.8f);
         still.ground.height = -0.5f;
         still.footPlacement(heel);
         float stillHeel = across(still.rig.up(still.pose(), "ik_foot"));
-        assertEquals(1f, still.node().bound(still.instance).leg(0).alignmentAlpha(), 1e-3f, "and this one is not moving");
+        assertEquals(
+                1f, still.node().bound(still.instance).leg(0).alignmentAlpha(), 1e-3f, "and this one is not moving");
         // the ball stays where it was and the ankle is drawn towards the hip, which tips the foot;
         // half the alpha, half the tip. The landing height is the same either way — the rest of the
         // over-extension is taken off by the pull onto the reachable sphere below it.
         assertTrue(Math.abs(stillHeel) > 1f, "the still foot's heel lifted: " + stillHeel);
-        assertEquals(0.5f, movingHeel / stillHeel, 0.1f,
+        assertEquals(
+                0.5f,
+                movingHeel / stillHeel,
+                0.1f,
                 "and the moving one got half of it: moving " + movingHeel + " still " + stillHeel);
     }
 
     @Test
     void aDisableLockCurveKeepsTheFootFreeAndADisableLegCurveHandsItBackToTheAnimation() {
         Rig rig = Rig.ankle();
-        Clip clip = rig.bent(0.92f, new ClipCurve("NoLock", Interpolation.LINEAR, new float[]{0f, 1f}, new float[]{1f, 1f}));
+        Clip clip = rig.bent(
+                0.92f, new ClipCurve("NoLock", Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {1f, 1f}));
         Graph g = new Graph(rig, clip);
         g.ground.height = 0f;
         FootPlacementLegDefinition leg = Graph.ankleLeg();
@@ -414,10 +467,13 @@ class FootPlacementNodeTest {
         g.pose();
         g.rigToWorld.translation(0.1f, 0f, 0f);
         assertVector(0f, 0.08f, 0f, g.rig.position(g.pose(), "ik_foot"), "lock alpha 0: the foot goes with the body");
-        assertEquals(FootPlacementNode.PlantType.Unplanted, g.node().bound(g.instance).leg(0).plantType(),
+        assertEquals(
+                FootPlacementNode.PlantType.Unplanted,
+                g.node().bound(g.instance).leg(0).plantType(),
                 "and it never counted as planted — Unreal's WantsToPlant says no at lock alpha 0");
 
-        Clip off = rig.bent(0.8f, new ClipCurve("NoLeg", Interpolation.LINEAR, new float[]{0f, 1f}, new float[]{1f, 1f}));
+        Clip off = rig.bent(
+                0.8f, new ClipCurve("NoLeg", Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {1f, 1f}));
         Graph disabled = new Graph(rig, off);
         disabled.ground.height = -0.05f;
         FootPlacementLegDefinition legOff = Graph.ankleLeg();
@@ -436,12 +492,14 @@ class FootPlacementNodeTest {
         g.pose();
         g.rigToWorld.translation(0.2f, 0f, 0f);
         assertVector(-0.2f, 0.08f, 0f, g.rig.position(g.pose(), "ik_foot"), "planted, the body two tenths on");
-        g.instance.setLodLevel(1);   // gated off for a frame: the pose passes through
+        g.instance.setLodLevel(1); // gated off for a frame: the pose passes through
         assertVector(0f, 0.08f, 0f, g.rig.position(g.pose(), "ik_foot"));
         g.instance.setLodLevel(0);
         // back: a fresh start plants where the foot is NOW, not where it was held
         assertVector(0f, 0.08f, 0f, g.rig.position(g.pose(), "ik_foot"), "no memory of the old plant");
-        assertEquals(FootPlacementNode.PlantType.Planted, g.node().bound(g.instance).leg(0).plantType());
+        assertEquals(
+                FootPlacementNode.PlantType.Planted,
+                g.node().bound(g.instance).leg(0).plantType());
     }
 
     // ------------------------------------------------------------------ the pelvis
@@ -472,7 +530,7 @@ class FootPlacementNodeTest {
     @Test
     void theMaxOffsetCapsTheDropAndTheFootStopsWhereTheLegRunsOut() {
         Graph capped = new Graph(Rig.ankle(), 0.8f);
-        capped.ground.height = -0.7f;   // ⚠️ within the probe's reach of 1.0 below the foot; -0.9 would be a miss
+        capped.ground.height = -0.7f; // ⚠️ within the probe's reach of 1.0 below the foot; -0.9 would be a miss
         capped.footPlacement(Map.of("pelvisSettings/enableInterpolation", false));
         // ⚠️ the cap is applied by the interpolator; off, the solve is only limited by the legs themselves
         ModelPose pose = capped.pose();
@@ -504,7 +562,7 @@ class FootPlacementNodeTest {
     @Test
     void twoFeetOnDifferentStepsShareOnePelvis() {
         Graph g = new Graph(Rig.twoLegs(), 0.8f);
-        g.ground.heightAt = x -> x < 0 ? 0.0 : -0.5;   // the left foot on the ground, the right foot over a drop
+        g.ground.heightAt = x -> x < 0 ? 0.0 : -0.5; // the left foot on the ground, the right foot over a drop
         g.footPlacement(Map.of("pelvisSettings/enableInterpolation", false), Graph.leg("l"), Graph.leg("r"));
         ModelPose pose = g.pose();
         // the right leg wants the hips 0.5 down and may extend to 0.9 (0.4 down); the left leg wants them where
@@ -520,7 +578,7 @@ class FootPlacementNodeTest {
     @Test
     void aFootHighOnAWallKeepsThePelvisFromCrushingItsLeg() {
         Graph g = new Graph(Rig.twoLegs(), 0.8f);
-        g.ground.heightAt = x -> x < 0 ? 0.5 : -0.5;   // the left foot on a wall half a block up, the right over a drop
+        g.ground.heightAt = x -> x < 0 ? 0.5 : -0.5; // the left foot on a wall half a block up, the right over a drop
         g.footPlacement(Map.of("pelvisSettings/enableInterpolation", false), Graph.leg("l"), Graph.leg("r"));
         ModelPose pose = g.pose();
         // Johansen's blend would drop the hips 0.417; the left leg's minimum extension (0.2 of 1.0) lets them
@@ -545,10 +603,12 @@ class FootPlacementNodeTest {
     @Test
     void whenNoPelvisHeightSuitsBothLegsTheCompressionBoundWins() {
         Graph g = new Graph(Rig.twoLegs(), 0.8f);
-        g.ground.heightAt = x -> x < 0 ? 0.9 : -0.6;   // the left foot chest high, the right over a drop
+        g.ground.heightAt = x -> x < 0 ? 0.9 : -0.6; // the left foot chest high, the right over a drop
         // MaxOffset out of the way: this test is about which bound the clamp picks, not about the cap
-        g.footPlacement(Map.of("pelvisSettings/enableInterpolation", false, "pelvisSettings/maxOffset", 4f),
-                Graph.leg("l"), Graph.leg("r"));
+        g.footPlacement(
+                Map.of("pelvisSettings/enableInterpolation", false, "pelvisSettings/maxOffset", 4f),
+                Graph.leg("l"),
+                Graph.leg("r"));
         ModelPose pose = g.pose();
         // the left leg may compress to 0.2 of its 1.0 and no further, so with its foot on the wall
         // at 0.9 the hips may not come below 1.1 — above where the right leg can still reach its own
@@ -556,7 +616,8 @@ class FootPlacementNodeTest {
         assertEquals(1.1f, g.rig.position(pose, "hips").y, EPS, "the hips held up by the high leg's minimum extension");
         assertEquals(0.9f, g.rig.position(pose, "ik_l").y, EPS, "the high foot on its wall, its leg's pose kept");
         float right = g.rig.position(pose, "ik_r").y;
-        assertTrue(right > -0.6f + EPS && right < 0.3f,
+        assertTrue(
+                right > -0.6f + EPS && right < 0.3f,
                 "the low leg over-extends towards its ground and is pulled back short of it: " + right);
     }
 
@@ -579,17 +640,24 @@ class FootPlacementNodeTest {
 
         Graph none = new Graph(Rig.ankle(), 0.92f);
         none.ground.height = 0f;
-        none.footPlacement(Map.of("plantSpeedMode", "Graph", "pelvisSettings/enableInterpolation", false,
-                "pelvisSettings/horizontalRebalancingWeight", 0f));
+        none.footPlacement(Map.of(
+                "plantSpeedMode",
+                "Graph",
+                "pelvisSettings/enableInterpolation",
+                false,
+                "pelvisSettings/horizontalRebalancingWeight",
+                0f));
         none.pose();
         none.rigToWorld.translation(0.2f, 0f, 0f);
         assertEquals(0f, none.rig.position(none.pose(), "hips").x, EPS, "weight 0: no shift");
 
         Rig rig = Rig.ankle();
-        Clip clip = rig.bent(0.8f, new ClipCurve("NoPelvis", Interpolation.LINEAR, new float[]{0f, 1f}, new float[]{1f, 1f}));
+        Clip clip = rig.bent(
+                0.8f, new ClipCurve("NoPelvis", Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {1f, 1f}));
         Graph held = new Graph(rig, clip);
         held.ground.height = -0.5f;
-        held.footPlacement(Map.of("pelvisSettings/enableInterpolation", false, "pelvisSettings/disablePelvisCurveName", "NoPelvis"));
+        held.footPlacement(Map.of(
+                "pelvisSettings/enableInterpolation", false, "pelvisSettings/disablePelvisCurveName", "NoPelvis"));
         pose = held.pose();
         assertVector(0f, 1f, 0f, held.rig.position(pose, "hips"), "the curve holds the pelvis");
         assertVector(0f, 0.1f, 0f, held.rig.position(pose, "ik_foot"), "so the foot stops where the leg runs out");
@@ -599,21 +667,27 @@ class FootPlacementNodeTest {
     @Test
     void aLegThatWouldFoldKeepsThePelvisUp() {
         Graph g = new Graph(Rig.twoLegs(), 0.8f);
-        g.ground.heightAt = x -> x < 0 ? 0.5 : -0.5;   // the left foot on a block, the right foot over a drop
+        g.ground.heightAt = x -> x < 0 ? 0.5 : -0.5; // the left foot on a block, the right foot over a drop
         g.footPlacement(Map.of("pelvisSettings/enableInterpolation", false), Graph.leg("l"), Graph.leg("r"));
         ModelPose pose = g.pose();
         // the right leg wishes the hips 0.5 down (the blend would settle on 0.417); the left leg, its foot
         // lifted to 0.7, may compress to no less than 0.2 of leg above the 0.2 the animation holds it up:
         // a pelvis no lower than 0.7, and the left foot pushed down to the leg's minimum under it
         assertVector(0f, 0.7f, 0f, g.rig.position(pose, "hips"), "held up by the leg that would fold");
-        assertVector(-0.2f, 0.5f, 0f, g.rig.position(pose, "ik_l"), "the left foot the minimum extension below the hips");
+        assertVector(
+                -0.2f, 0.5f, 0f, g.rig.position(pose, "ik_l"), "the left foot the minimum extension below the hips");
     }
 
     /** {@code MaxOffsetHorizontal}: a foot held far out sideways does not drag the hips down with it. */
     @Test
     void theHorizontalLimitKeepsTheHipsFromFollowingAFarFootDown() {
-        Map<String, Object> options = Map.of("plantSpeedMode", "Graph", "pelvisSettings/enableInterpolation", false,
-                "plantSettings/unplantRadius", 1f);
+        Map<String, Object> options = Map.of(
+                "plantSpeedMode",
+                "Graph",
+                "pelvisSettings/enableInterpolation",
+                false,
+                "plantSettings/unplantRadius",
+                1f);
         Graph free = new Graph(Rig.ankle(), 0.92f);
         free.ground.height = 0f;
         free.footPlacement(options);
@@ -630,7 +704,8 @@ class FootPlacementNodeTest {
         limited.pose();
         limited.rigToWorld.translation(0.5f, 0f, 0f);
         float limitedHips = limited.rig.position(limited.pose(), "hips").y;
-        assertTrue(limitedHips > freeHips + 0.02f,
+        assertTrue(
+                limitedHips > freeHips + 0.02f,
                 "with no horizontal allowance the target is pulled under the hip and the hips stay up: " + limitedHips);
     }
 
@@ -638,7 +713,8 @@ class FootPlacementNodeTest {
     void smoothRootBoneCarriesTheRootWithThePelvis() {
         Graph g = new Graph(Rig.rooted(), 0.8f);
         g.ground.height = -0.5f;
-        g.footPlacement(Map.of("pelvisSettings/enableInterpolation", false, "interpolationSettings/smoothRootBone", true));
+        g.footPlacement(
+                Map.of("pelvisSettings/enableInterpolation", false, "interpolationSettings/smoothRootBone", true));
         ModelPose pose = g.pose();
         assertVector(0f, 0.5f, 0f, g.rig.position(pose, "hips"));
         assertVector(0f, -0.5f, 0f, g.rig.position(pose, "root"), "the root went down with the hips");
@@ -663,17 +739,19 @@ class FootPlacementNodeTest {
         Rig rig = Rig.ankle();
         float angle = (float) Math.acos(0.92f);
         Track[] sliding = {
-                new Track("hips", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[]{0f, 1f},
-                        new float[]{0f, 1f, 0f, -1f, 1f, 0f}),   // the whole rig slides back at 1 block/s
-                track("thigh", TrackPath.ROTATION, (float) Math.sin(angle / 2), 0f, 0f, (float) Math.cos(angle / 2)),
-                track("shin", TrackPath.ROTATION, (float) Math.sin(-angle), 0f, 0f, (float) Math.cos(-angle)),
-                track("ik_foot", TrackPath.TRANSLATION, 0f, -0.92f, 0f)};
+            new Track("hips", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                0f, 1f, 0f, -1f, 1f, 0f
+            }), // the whole rig slides back at 1 block/s
+            track("thigh", TrackPath.ROTATION, (float) Math.sin(angle / 2), 0f, 0f, (float) Math.cos(angle / 2)),
+            track("shin", TrackPath.ROTATION, (float) Math.sin(-angle), 0f, 0f, (float) Math.cos(-angle)),
+            track("ik_foot", TrackPath.TRANSLATION, 0f, -0.92f, 0f)
+        };
         Clip clip = new Clip("a", 1f, true, sliding, Clip.NO_NOTIFIES, null);
 
         Graph carried = new Graph(rig, clip);
         carried.ground.height = 0f;
         carried.ground.hasBody = true;
-        carried.ground.velocity.set(1f, 0f, 0f);   // and the mover carries the body forward at 1 block/s
+        carried.ground.velocity.set(1f, 0f, 0f); // and the mover carries the body forward at 1 block/s
         carried.footPlacement(with(NO_PELVIS, "plantSpeedMode", "Graph"));
         for (int i = 0; i < 12; i++) {
             carried.frame();
@@ -685,7 +763,7 @@ class FootPlacementNodeTest {
 
         Graph standing = new Graph(rig, clip);
         standing.ground.height = 0f;
-        standing.ground.hasBody = true;   // a body that goes nowhere: the same slide is a moving foot
+        standing.ground.hasBody = true; // a body that goes nowhere: the same slide is a moving foot
         standing.footPlacement(with(NO_PELVIS, "plantSpeedMode", "Graph"));
         for (int i = 0; i < 12; i++) {
             standing.frame();
@@ -704,8 +782,10 @@ class FootPlacementNodeTest {
      */
     @Test
     void aStepUpOfTheBodyIsHeldInTheWorldAndSprungBack() {
-        assertEquals(com.lowdragmc.entitystudio.core.animgraph.control.ActorMovementCompensationMode.ComponentSpace,
-                new com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementPelvisSettings().actorMovementCompensationMode,
+        assertEquals(
+                com.lowdragmc.entitystudio.core.animgraph.control.ActorMovementCompensationMode.ComponentSpace,
+                new com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementPelvisSettings()
+                        .actorMovementCompensationMode,
                 "the default follows the body");
         Graph g = new Graph(Rig.ankle(), 0.8f);
         g.ground.height = 0f;
@@ -731,7 +811,11 @@ class FootPlacementNodeTest {
         follows.pose();
         follows.rigToWorld.translation(0f, 0.3f, 0f);
         follows.ground.height = 0.3f;
-        assertEquals(1f, follows.rig.position(follows.pose(), "hips").y, EPS, "ComponentSpace: the pelvis goes with the body");
+        assertEquals(
+                1f,
+                follows.rig.position(follows.pose(), "hips").y,
+                EPS,
+                "ComponentSpace: the pelvis goes with the body");
     }
 
     // ------------------------------------------------------------------ the rigs and the pipeline
@@ -784,12 +868,21 @@ class FootPlacementNodeTest {
     @Test
     void aFrameOfFootPlacementAllocatesNothing() {
         com.sun.management.ThreadMXBean threads = threadBean();
-        Assumptions.assumeTrue(threads != null && threads.isThreadAllocatedMemoryEnabled(),
+        Assumptions.assumeTrue(
+                threads != null && threads.isThreadAllocatedMemoryEnabled(),
                 "this JVM cannot measure per-thread allocation");
         Graph with = new Graph(Rig.twoLegs(), 0.92f);
         with.ground.heightAt = x -> x < 0 ? -0.05 : -0.2;
-        with.footPlacement(Map.of("plantSpeedMode", "Graph", "plantSettings/separatingDistance", 0.05f,
-                "interpolationSettings/smoothRootBone", true), Graph.leg("l"), Graph.leg("r"));
+        with.footPlacement(
+                Map.of(
+                        "plantSpeedMode",
+                        "Graph",
+                        "plantSettings/separatingDistance",
+                        0.05f,
+                        "interpolationSettings/smoothRootBone",
+                        true),
+                Graph.leg("l"),
+                Graph.leg("r"));
         Graph without = new Graph(Rig.twoLegs(), 0.92f);
         with.pose();
         without.pose();
@@ -831,9 +924,11 @@ class FootPlacementNodeTest {
          */
         final Vector3f normal = new Vector3f(0f, 1f, 0f);
         /** Where the mover says its floor is, when a test says it knows — Unreal's CurrentFloor. */
-        @Nullable Vector3f moverFloor;
+        @Nullable
+        Vector3f moverFloor;
         /** A body under the rig, and how fast it goes — none unless a test says so. */
         boolean hasBody;
+
         final Vector3f velocity = new Vector3f();
 
         private float heightAt(float x) {
@@ -863,7 +958,8 @@ class FootPlacementNodeTest {
         }
 
         @Override
-        public boolean sweep(Vector3fc start, Vector3fc direction, float length, float radius, Vector3f hitOut, Vector3f normalOut) {
+        public boolean sweep(
+                Vector3fc start, Vector3fc direction, float length, float radius, Vector3f hitOut, Vector3f normalOut) {
             float endY = start.y() + direction.y() * length;
             float h = heightAt(start.x());
             if (h > Math.max(start.y(), endY) || h < Math.min(start.y(), endY)) {
@@ -905,8 +1001,7 @@ class FootPlacementNodeTest {
     }
 
     /** One leg of a rig: its thigh, shin and IK bone names, and where the IK bone sits under the hips. */
-    private record LegNames(String thigh, String shin, String ik, float x) {
-    }
+    private record LegNames(String thigh, String shin, String ik, float x) {}
 
     /** A rig and the clip that bends its leg(s). */
     private static final class Rig {
@@ -920,8 +1015,14 @@ class FootPlacementNodeTest {
 
         /** Unreal's shape: hips (0,1,0) → thigh → shin → foot → ball, plus an IK foot bone under the hips. */
         static Rig ankle() {
-            Joint[] joints = {new Joint("hips", -1), new Joint("thigh", 0), new Joint("shin", 1),
-                    new Joint("foot", 2), new Joint("ball", 3), new Joint("ik_foot", 0)};
+            Joint[] joints = {
+                new Joint("hips", -1),
+                new Joint("thigh", 0),
+                new Joint("shin", 1),
+                new Joint("foot", 2),
+                new Joint("ball", 3),
+                new Joint("ik_foot", 0)
+            };
             LocalPose bind = new LocalPose(joints.length);
             bind.setTranslation(0, 0f, 1f, 0f);
             bind.setTranslation(2, 0f, -0.5f, 0f);
@@ -933,8 +1034,15 @@ class FootPlacementNodeTest {
 
         /** The same under a root at the origin: root → hips → …, the IK foot under the hips. */
         static Rig rooted() {
-            Joint[] joints = {new Joint("root", -1), new Joint("hips", 0), new Joint("thigh", 1), new Joint("shin", 2),
-                    new Joint("foot", 3), new Joint("ball", 4), new Joint("ik_foot", 1)};
+            Joint[] joints = {
+                new Joint("root", -1),
+                new Joint("hips", 0),
+                new Joint("thigh", 1),
+                new Joint("shin", 2),
+                new Joint("foot", 3),
+                new Joint("ball", 4),
+                new Joint("ik_foot", 1)
+            };
             LocalPose bind = new LocalPose(joints.length);
             bind.setTranslation(1, 0f, 1f, 0f);
             bind.setTranslation(3, 0f, -0.5f, 0f);
@@ -946,10 +1054,19 @@ class FootPlacementNodeTest {
 
         /** Two legs, 0.2 to each side of the hips: thigh_l/shin_l/foot_l/ball_l + ik_l, and the same on the right. */
         static Rig twoLegs() {
-            Joint[] joints = {new Joint("hips", -1),
-                    new Joint("thigh_l", 0), new Joint("shin_l", 1), new Joint("foot_l", 2), new Joint("ball_l", 3),
-                    new Joint("thigh_r", 0), new Joint("shin_r", 5), new Joint("foot_r", 6), new Joint("ball_r", 7),
-                    new Joint("ik_l", 0), new Joint("ik_r", 0)};
+            Joint[] joints = {
+                new Joint("hips", -1),
+                new Joint("thigh_l", 0),
+                new Joint("shin_l", 1),
+                new Joint("foot_l", 2),
+                new Joint("ball_l", 3),
+                new Joint("thigh_r", 0),
+                new Joint("shin_r", 5),
+                new Joint("foot_r", 6),
+                new Joint("ball_r", 7),
+                new Joint("ik_l", 0),
+                new Joint("ik_r", 0)
+            };
             LocalPose bind = new LocalPose(joints.length);
             bind.setTranslation(0, 0f, 1f, 0f);
             bind.setTranslation(1, -0.2f, 0f, 0f);
@@ -962,8 +1079,11 @@ class FootPlacementNodeTest {
             bind.setTranslation(8, 0f, 0f, 0.15f);
             bind.setTranslation(9, -0.2f, -1f, 0f);
             bind.setTranslation(10, 0.2f, -1f, 0f);
-            return new Rig(new Skeleton(joints, bind),
-                    List.of(new LegNames("thigh_l", "shin_l", "ik_l", -0.2f), new LegNames("thigh_r", "shin_r", "ik_r", 0.2f)));
+            return new Rig(
+                    new Skeleton(joints, bind),
+                    List.of(
+                            new LegNames("thigh_l", "shin_l", "ik_l", -0.2f),
+                            new LegNames("thigh_r", "shin_r", "ik_r", 0.2f)));
         }
 
         /** hf_man's shape: root (0,1,0) → thigh → shin (a leaf), and a marker under the root at the shin's tail. */
@@ -1008,7 +1128,9 @@ class FootPlacementNodeTest {
 
         /** Which way a bone's own up axis points, in the rig's frame. */
         Vector3f up(ModelPose pose, String bone) {
-            return pose.matrix(skeleton.indexOf(bone)).transformDirection(new Vector3f(0f, 1f, 0f)).normalize();
+            return pose.matrix(skeleton.indexOf(bone))
+                    .transformDirection(new Vector3f(0f, 1f, 0f))
+                    .normalize();
         }
     }
 
@@ -1106,8 +1228,11 @@ class FootPlacementNodeTest {
             if (instance == null) {
                 g.wire(last, "pose", out, "result");
                 CompileResult result = AnimGraphCompiler.compile(g.build());
-                assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
-                instance = AnimGraphBinding.bind(result.graph(), rig.skeleton, resolver(clip)).newInstance();
+                assertTrue(
+                        result.success(),
+                        () -> "compile failed: " + result.report().messages());
+                instance = AnimGraphBinding.bind(result.graph(), rig.skeleton, resolver(clip))
+                        .newInstance();
                 instance.setGroundProbe(ground);
             }
             instance.setRigToWorld(rigToWorld);
@@ -1130,7 +1255,7 @@ class FootPlacementNodeTest {
         float[] values = new float[value.length * 2];
         System.arraycopy(value, 0, values, 0, value.length);
         System.arraycopy(value, 0, values, value.length, value.length);
-        return new Track(joint, path, Interpolation.LINEAR, new float[]{0f, 1f}, values);
+        return new Track(joint, path, Interpolation.LINEAR, new float[] {0f, 1f}, values);
     }
 
     private static void assertVector(float x, float y, float z, Vector3f actual) {

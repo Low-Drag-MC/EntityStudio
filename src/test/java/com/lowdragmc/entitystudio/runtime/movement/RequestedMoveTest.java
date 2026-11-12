@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>{@code requestedMove} is a stick deflection, so it is at most one.</b>
@@ -46,7 +46,10 @@ class RequestedMoveTest {
 
         // ⚠️ W+D: the two axes are clamped separately, so this is what actually reaches the field
         mover.asked(1f, 0f, 1f);
-        assertEquals(1f, mover.requestedMove(dest).length(), 1e-5f,
+        assertEquals(
+                1f,
+                mover.requestedMove(dest).length(),
+                1e-5f,
                 "holding two directions asks for more than a full stick");
         // and the direction survives the clamp
         assertEquals(dest.x, dest.z, 1e-5f, "clamping must not favour an axis");
@@ -63,7 +66,10 @@ class RequestedMoveTest {
         // ⚠️ The read does not consume or rewrite what the solver will run on
         mover.asked(1f, 0f, 1f);
         mover.requestedMove(dest);
-        assertEquals((float) Math.sqrt(2), mover.consumedInput().intent.length(), 1e-5f,
+        assertEquals(
+                (float) Math.sqrt(2),
+                mover.consumedInput().intent.length(),
+                1e-5f,
                 "reading the request must not clamp the input the simulation runs on");
     }
 }

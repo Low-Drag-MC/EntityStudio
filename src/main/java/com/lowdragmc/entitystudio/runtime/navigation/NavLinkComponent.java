@@ -22,6 +22,11 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
@@ -29,12 +34,6 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.BiConsumer;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * <b>Navigation links where its object is</b> — Unreal's {@code ANavLinkProxy} (doc 60 §3.2): a list of simple links, a
@@ -52,16 +51,17 @@ public class NavLinkComponent extends ESComponent implements NavLinkCustom {
     public static final String TYPE = "nav_link";
 
     /** A body came to the smart link, bound for its other end. */
-    public record SmartLinkReached(Entity agent, Vector3f destination) {
-    }
+    public record SmartLinkReached(Entity agent, Vector3f destination) {}
 
     /**
      * <b>Smart Link Reached</b> — Unreal's {@code ReceiveSmartLinkReached} / {@code OnSmartLinkReached}: a body following
      * a path came to the smart link, bound for Destination. Move it there, then Resume Path Following.
      */
-    public static final ESEvent<NavLinkComponent, SmartLinkReached> ON_SMART_LINK_REACHED = ESEvent
-            .builder("entitystudio:nav_link/smart_link_reached", "es.event.nav_link.smart_link_reached",
-                    NavLinkComponent.class, SmartLinkReached.class)
+    public static final ESEvent<NavLinkComponent, SmartLinkReached> ON_SMART_LINK_REACHED = ESEvent.builder(
+                    "entitystudio:nav_link/smart_link_reached",
+                    "es.event.nav_link.smart_link_reached",
+                    NavLinkComponent.class,
+                    SmartLinkReached.class)
             .docs("es.event.nav_link.smart_link_reached")
             .category("es.event.category.ai")
             .providedBy("es.event.provider.nav_link")
@@ -69,7 +69,10 @@ public class NavLinkComponent extends ESComponent implements NavLinkCustom {
             .delegate(link -> link.smartLinkReached)
             .locator(ESEventLocators.inTree(NavLinkComponent.class))
             .param("agent", Entity.class, "es.event.param.agent", SmartLinkReached::agent)
-            .param("destination", Vector3f.class, "es.event.param.destination",
+            .param(
+                    "destination",
+                    Vector3f.class,
+                    "es.event.param.destination",
                     reached -> new Vector3f(reached.destination()))
             .build();
 
@@ -83,11 +86,15 @@ public class NavLinkComponent extends ESComponent implements NavLinkCustom {
     private boolean smartLinkIsRelevant;
 
     @Configurable(name = "es.nav_link.link_relative_start", tips = "es.nav_link.link_relative_start.tips")
-    @ConfigNumber(range = {-256f, 256f}, wheel = 0.5f)
+    @ConfigNumber(
+            range = {-256f, 256f},
+            wheel = 0.5f)
     private final Vector3f linkRelativeStart = new Vector3f(0.7f, 0f, 0f);
 
     @Configurable(name = "es.nav_link.link_relative_end", tips = "es.nav_link.link_relative_end.tips")
-    @ConfigNumber(range = {-256f, 256f}, wheel = 0.5f)
+    @ConfigNumber(
+            range = {-256f, 256f},
+            wheel = 0.5f)
     private final Vector3f linkRelativeEnd = new Vector3f(-0.7f, 0f, 0f);
 
     @Configurable(name = "es.nav_link.link_direction", tips = "es.nav_link.link_direction.tips")
@@ -109,11 +116,15 @@ public class NavLinkComponent extends ESComponent implements NavLinkCustom {
     private boolean createBoxObstacle;
 
     @Configurable(name = "es.nav_link.obstacle_offset", tips = "es.nav_link.obstacle_offset.tips")
-    @ConfigNumber(range = {-256f, 256f}, wheel = 0.5f)
+    @ConfigNumber(
+            range = {-256f, 256f},
+            wheel = 0.5f)
     private final Vector3f obstacleOffset = new Vector3f();
 
     @Configurable(name = "es.nav_link.obstacle_extent", tips = "es.nav_link.obstacle_extent.tips")
-    @ConfigNumber(range = {0f, 256f}, wheel = 0.5f)
+    @ConfigNumber(
+            range = {0f, 256f},
+            wheel = 0.5f)
     private final Vector3f obstacleExtent = new Vector3f(0.5f, 0.5f, 0.5f);
 
     @Configurable(name = "es.nav_link.obstacle_area_class", tips = "es.nav_link.obstacle_area_class.tips")
@@ -126,19 +137,26 @@ public class NavLinkComponent extends ESComponent implements NavLinkCustom {
     private boolean notifyWhenDisabled;
 
     @Configurable(name = "es.nav_link.broadcast_radius", tips = "es.nav_link.broadcast_radius.tips")
-    @ConfigNumber(range = {0f, 256f}, wheel = 1f)
+    @ConfigNumber(
+            range = {0f, 256f},
+            wheel = 1f)
     private float broadcastRadius;
 
     @Configurable(name = "es.nav_link.broadcast_interval", tips = "es.nav_link.broadcast_interval.tips")
-    @ConfigNumber(range = {0f, 600f}, wheel = 0.5f)
+    @ConfigNumber(
+            range = {0f, 600f},
+            wheel = 0.5f)
     private float broadcastInterval;
 
     private final transient MulticastDelegate<SmartLinkReached> smartLinkReached = new MulticastDelegate<>();
     /** The path followings the smart link has — Unreal's {@code MovingAgents}. */
     private final transient List<Object> movingAgents = new ArrayList<>();
+
     @Nullable
     private transient BiConsumer<NavLinkComponent, List<Entity>> broadcastFilter;
+
     private transient float sinceBroadcast = -1f;
+
     @Nullable
     private transient NavigationSystem registeredIn;
     /** What its obstacle is registered under. */
@@ -181,8 +199,8 @@ public class NavLinkComponent extends ESComponent implements NavLinkCustom {
      */
     @ScriptCallable(name = "resumePathFollowing", side = ScriptSide.AUTHORITY_ONLY)
     public void resumePathFollowing(@Nullable Entity agent) {
-        PathFollowingComponent following = agent == null ? null
-                : ESEntityRuntime.find(agent, PathFollowingComponent.class);
+        PathFollowingComponent following =
+                agent == null ? null : ESEntityRuntime.find(agent, PathFollowingComponent.class);
         if (following != null) {
             following.finishUsingCustomLink(this);
         }
@@ -269,7 +287,8 @@ public class NavLinkComponent extends ESComponent implements NavLinkCustom {
      * Who is told of the smart link switched on or off — Unreal's {@code SetBroadcastData} and filter: the bodies that
      * follow paths within {@code radius} of its ends, every {@code interval} seconds after the change (0 for once).
      */
-    public void setBroadcast(float radius, float interval, @Nullable BiConsumer<NavLinkComponent, List<Entity>> filter) {
+    public void setBroadcast(
+            float radius, float interval, @Nullable BiConsumer<NavLinkComponent, List<Entity>> filter) {
         broadcastRadius = Math.max(0f, radius);
         broadcastInterval = Math.max(0f, interval);
         broadcastFilter = filter;
@@ -294,8 +313,8 @@ public class NavLinkComponent extends ESComponent implements NavLinkCustom {
             return false;
         }
         movingAgents.add(pathFollowing);
-        smartLinkReached.broadcast(new SmartLinkReached(agent, new Vector3f((float) destX, (float) destY,
-                (float) destZ)));
+        smartLinkReached.broadcast(
+                new SmartLinkReached(agent, new Vector3f((float) destX, (float) destY, (float) destZ)));
         return true;
     }
 
@@ -334,20 +353,42 @@ public class NavLinkComponent extends ESComponent implements NavLinkCustom {
             if (area != null) {
                 Vector3f start = toLevel.transformPosition(linkRelativeStart, new Vector3f());
                 Vector3f end = toLevel.transformPosition(linkRelativeEnd, new Vector3f());
-                // neither end projected down: Unreal's smart link zeroes both (NavLinkCustomComponent GetNavigationData)
-                links.add(NavLink.between(origin.x + start.x, origin.y + start.y, origin.z + start.z,
-                                origin.x + end.x, origin.y + end.y, origin.z + end.z)
-                        .direction(linkDirection).leftProjectHeight(0f).maxFallDownLength(0f).area(area).custom(this)
+                // neither end projected down: Unreal's smart link zeroes both (NavLinkCustomComponent
+                // GetNavigationData)
+                links.add(NavLink.between(
+                                origin.x + start.x,
+                                origin.y + start.y,
+                                origin.z + start.z,
+                                origin.x + end.x,
+                                origin.y + end.y,
+                                origin.z + end.z)
+                        .direction(linkDirection)
+                        .leftProjectHeight(0f)
+                        .maxFallDownLength(0f)
+                        .area(area)
+                        .custom(this)
                         .build());
             }
             NavArea obstacleArea = createBoxObstacle ? NavPointLink.areaOf(obstacleAreaClass) : null;
             if (obstacleArea != null && !obstacleArea.isMove()) {
                 Vector3f at = toLevel.transformPosition(obstacleOffset, new Vector3f());
-                AABB around = new AABB(origin.x + at.x - obstacleExtent.x, origin.y + at.y - obstacleExtent.y,
-                        origin.z + at.z - obstacleExtent.z, origin.x + at.x + obstacleExtent.x,
-                        origin.y + at.y + obstacleExtent.y, origin.z + at.z + obstacleExtent.z);
-                box = new NavModifier(around.minX, around.minY, around.minZ, around.maxX, around.maxY, around.maxZ,
-                        obstacleArea, null, false);
+                AABB around = new AABB(
+                        origin.x + at.x - obstacleExtent.x,
+                        origin.y + at.y - obstacleExtent.y,
+                        origin.z + at.z - obstacleExtent.z,
+                        origin.x + at.x + obstacleExtent.x,
+                        origin.y + at.y + obstacleExtent.y,
+                        origin.z + at.z + obstacleExtent.z);
+                box = new NavModifier(
+                        around.minX,
+                        around.minY,
+                        around.minZ,
+                        around.maxX,
+                        around.maxY,
+                        around.maxZ,
+                        obstacleArea,
+                        null,
+                        false);
             }
         }
         NavigationSystem system = NavigationSystem.of(server);
@@ -381,8 +422,11 @@ public class NavLinkComponent extends ESComponent implements NavLinkCustom {
     private void broadcastStateChange() {
         sinceBroadcast = broadcastInterval > 0f ? 0f : -1f;
         BiConsumer<NavLinkComponent, List<Entity>> filter = broadcastFilter;
-        if (filter == null || broadcastRadius <= 0f || !(level() instanceof ServerLevel server)
-                || owner() == null || tree() == null) {
+        if (filter == null
+                || broadcastRadius <= 0f
+                || !(level() instanceof ServerLevel server)
+                || owner() == null
+                || tree() == null) {
             return;
         }
         Vec3 origin = tree().levelOrigin(1f);
@@ -392,7 +436,9 @@ public class NavLinkComponent extends ESComponent implements NavLinkCustom {
         List<Entity> near = new ArrayList<>();
         for (Vector3f at : List.of(start, end)) {
             Vec3 centre = origin.add(at.x, at.y, at.z);
-            for (Entity entity : server.getEntities((Entity) null, new AABB(centre, centre).inflate(broadcastRadius),
+            for (Entity entity : server.getEntities(
+                    (Entity) null,
+                    new AABB(centre, centre).inflate(broadcastRadius),
                     entity -> entity.position().distanceTo(centre) <= broadcastRadius
                             && ESEntityRuntime.find(entity, PathFollowingComponent.class) != null)) {
                 if (!near.contains(entity)) {

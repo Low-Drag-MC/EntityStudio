@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.core.animgraph.ir;
 
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
-
 import java.util.List;
 import java.util.Map;
 
@@ -28,28 +27,45 @@ import java.util.Map;
  * @param layers     the animation layers this blueprint declares — again root-graph-only. Each
  *                   entry's body lives in {@code nested} under {@link #layerKey(String)}.
  */
-public record IRGraph(int irVersion, String graphType, List<IRNode> nodes, List<IRWire> wires,
-                      List<IRVariable> variables, Map<String, IRGraph> nested,
-                      RootMotionMode rootMotionMode, List<IRLayer> layers) {
+public record IRGraph(
+        int irVersion,
+        String graphType,
+        List<IRNode> nodes,
+        List<IRWire> wires,
+        List<IRVariable> variables,
+        Map<String, IRGraph> nested,
+        RootMotionMode rootMotionMode,
+        List<IRLayer> layers) {
 
     public static final int CURRENT_VERSION = 1;
 
     /** Nested graphs and hand-built test fixtures never carry a mode or layers of their own. */
-    public IRGraph(int irVersion, String graphType, List<IRNode> nodes, List<IRWire> wires,
-                   List<IRVariable> variables, Map<String, IRGraph> nested) {
+    public IRGraph(
+            int irVersion,
+            String graphType,
+            List<IRNode> nodes,
+            List<IRWire> wires,
+            List<IRVariable> variables,
+            Map<String, IRGraph> nested) {
         this(irVersion, graphType, nodes, wires, variables, nested, RootMotionMode.DEFAULT, List.of());
     }
 
     /** The pre-layers shape — every blueprint that declares no layers still writes this. */
-    public IRGraph(int irVersion, String graphType, List<IRNode> nodes, List<IRWire> wires,
-                   List<IRVariable> variables, Map<String, IRGraph> nested,
-                   RootMotionMode rootMotionMode) {
+    public IRGraph(
+            int irVersion,
+            String graphType,
+            List<IRNode> nodes,
+            List<IRWire> wires,
+            List<IRVariable> variables,
+            Map<String, IRGraph> nested,
+            RootMotionMode rootMotionMode) {
         this(irVersion, graphType, nodes, wires, variables, nested, rootMotionMode, List.of());
     }
 
     /** The same graph under a different root motion mode — how the preview forces in-place playback. */
     public IRGraph withRootMotionMode(RootMotionMode mode) {
-        return mode == rootMotionMode ? this
+        return mode == rootMotionMode
+                ? this
                 : new IRGraph(irVersion, graphType, nodes, wires, variables, nested, mode, layers);
     }
 

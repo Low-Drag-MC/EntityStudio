@@ -5,16 +5,14 @@ import com.lowdragmc.entitystudio.core.collision.ShapeOutline;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.client.utils.RenderBufferUtils;
-import net.minecraft.client.renderer.RenderType;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>What a collider looks like in the viewport</b> — the outline of the volume, where it actually
@@ -53,8 +51,8 @@ public class ColliderGizmo implements IComponentGizmo<ColliderComponent> {
     @Override
     public void draw(ColliderComponent collider, ESObject owner, GizmoContext context) {
         var buffer = context.lines();
-        RenderBufferUtils.drawEdges(context.poseStack(), buffer, edges(collider, owner),
-                context.selected() ? SELECTED : IDLE);
+        RenderBufferUtils.drawEdges(
+                context.poseStack(), buffer, edges(collider, owner), context.selected() ? SELECTED : IDLE);
     }
 
     /**
@@ -94,7 +92,8 @@ public class ColliderGizmo implements IComponentGizmo<ColliderComponent> {
         Vector3f at = collider.offset();
         List<Pair<Vector3f, Vector3f>> lines = new ArrayList<>(rows.size());
         for (float[] row : rows) {
-            lines.add(new Pair<>(place(row[0] / scale.x, row[1] / scale.y, row[2] / scale.z, turn, at),
+            lines.add(new Pair<>(
+                    place(row[0] / scale.x, row[1] / scale.y, row[2] / scale.z, turn, at),
                     place(row[3] / scale.x, row[4] / scale.y, row[5] / scale.z, turn, at)));
         }
         return lines;
@@ -105,8 +104,7 @@ public class ColliderGizmo implements IComponentGizmo<ColliderComponent> {
         List<float[]> rows = ShapeOutline.edges(shape);
         List<Pair<Vector3f, Vector3f>> lines = new ArrayList<>(rows.size());
         for (float[] row : rows) {
-            lines.add(new Pair<>(place(row[0], row[1], row[2], turn, at),
-                    place(row[3], row[4], row[5], turn, at)));
+            lines.add(new Pair<>(place(row[0], row[1], row[2], turn, at), place(row[3], row[4], row[5], turn, at)));
         }
         return lines;
     }
@@ -125,5 +123,4 @@ public class ColliderGizmo implements IComponentGizmo<ColliderComponent> {
         turn.transform(point);
         return point.add(at);
     }
-
 }

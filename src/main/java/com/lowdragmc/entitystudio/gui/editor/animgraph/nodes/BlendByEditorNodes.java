@@ -12,11 +12,10 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
-import net.minecraft.network.chat.Component;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.network.chat.Component;
 
 /**
  * Blend Poses by Bool / by Int — Unreal's blend lists ({@code UAnimGraphNode_BlendListBase}), with what Unreal's
@@ -32,14 +31,14 @@ import java.util.Map;
  */
 public final class BlendByEditorNodes {
 
-    private BlendByEditorNodes() {
-    }
+    private BlendByEditorNodes() {}
 
     static final BlendListSettings DEFAULTS = new BlendListSettings();
     /** Unreal's {@code AddPose}: {@code BlendTime.Add(0.1f)}. */
     static final float DEFAULT_BLEND_TIME = 0.1f;
     /** The Blend Type category's fields, in Unreal's order; the blend profile is drawn after them. */
     static final List<String> BLEND_TYPE_FIELDS = List.of("blendType", "customBlendCurve");
+
     static final List<String> OPTION_FIELDS = List.of("childUpdateMode");
     public static final String BLEND_PROFILE = "blendProfile";
     public static final String BLEND_TYPE_CATEGORY = "es.blend_list.category.blend_type";
@@ -69,9 +68,14 @@ public final class BlendByEditorNodes {
             context.addOption(BLEND_PROFILE, TypeHandles.STRING)
                     .withDisplayName(Component.translatable("es.blend_list.blend_profile"))
                     .withDefaultValue("")
-                    .showInInspectorOnly().withoutConfigurator().build();
+                    .showInInspectorOnly()
+                    .withoutConfigurator()
+                    .build();
             rows.category(context, "blendTypeCategory", BLEND_TYPE_CATEGORY, this::blendTypeCategory);
-            rows.category(context, "optionCategory", OPTION_CATEGORY,
+            rows.category(
+                    context,
+                    "optionCategory",
+                    OPTION_CATEGORY,
                     () -> rows.group(OPTION_CATEGORY, false, OPTION_FIELDS));
         }
 
@@ -83,12 +87,13 @@ public final class BlendByEditorNodes {
         }
 
         /** Rows a list of its own draws after the blend profile — by Bool's profile for false. */
-        void addProfileRows(ConfiguratorGroup group) {
-        }
+        void addProfileRows(ConfiguratorGroup group) {}
 
         /** A blend profile picked off the skeleton by name; the tooltip key is the label's plus {@code .tips}. */
         Configurator profileSelector(String optionId, String label) {
-            var profile = BlendProfileOptions.selector(label, this,
+            var profile = BlendProfileOptions.selector(
+                    label,
+                    this,
                     () -> readStringOption(optionId, ""),
                     name -> write(optionId, name),
                     BlendProfileMode.TIME_FACTOR);
@@ -141,8 +146,8 @@ public final class BlendByEditorNodes {
 
         @Override
         Component blendTimeLabel(int pose) {
-            return Component.translatable(pose == 0 ? "es.node.option.true_blend_time"
-                    : "es.node.option.false_blend_time");
+            return Component.translatable(
+                    pose == 0 ? "es.node.option.true_blend_time" : "es.node.option.false_blend_time");
         }
 
         @Override
@@ -150,11 +155,15 @@ public final class BlendByEditorNodes {
             context.addOption(SEPARATE_FALSE_PROFILE, TypeHandles.BOOL)
                     .withDisplayName(Component.translatable("es.blend_list.separate_false_profile"))
                     .withDefaultValue(false)
-                    .showInInspectorOnly().withoutConfigurator().build();
+                    .showInInspectorOnly()
+                    .withoutConfigurator()
+                    .build();
             context.addOption(FALSE_PROFILE, TypeHandles.STRING)
                     .withDisplayName(Component.translatable("es.blend_list.false_blend_profile"))
                     .withDefaultValue("")
-                    .showInInspectorOnly().withoutConfigurator().build();
+                    .showInInspectorOnly()
+                    .withoutConfigurator()
+                    .build();
             defineBlendList(context);
         }
 
@@ -165,9 +174,12 @@ public final class BlendByEditorNodes {
          */
         @Override
         void addProfileRows(ConfiguratorGroup group) {
-            group.addConfigurator(new BooleanConfigurator("es.blend_list.separate_false_profile",
-                    () -> readBoolOption(SEPARATE_FALSE_PROFILE, false),
-                    on -> write(SEPARATE_FALSE_PROFILE, on), false, true)
+            group.addConfigurator(new BooleanConfigurator(
+                            "es.blend_list.separate_false_profile",
+                            () -> readBoolOption(SEPARATE_FALSE_PROFILE, false),
+                            on -> write(SEPARATE_FALSE_PROFILE, on),
+                            false,
+                            true)
                     .setTips("es.blend_list.separate_false_profile.tips"));
             group.addConfigurator(profileSelector(FALSE_PROFILE, "es.blend_list.false_blend_profile"));
         }
@@ -184,13 +196,18 @@ public final class BlendByEditorNodes {
         public void onDefinePorts(IPortDefinitionContext context) {
             defineBlendTimePorts(context);
             context.addInputPort("true", AnimTypeHandles.POSE_LOCAL)
-                    .withDisplayName(Component.translatable("es.node.port.true")).build();
+                    .withDisplayName(Component.translatable("es.node.port.true"))
+                    .build();
             context.addInputPort("false", AnimTypeHandles.POSE_LOCAL)
-                    .withDisplayName(Component.translatable("es.node.port.false")).build();
+                    .withDisplayName(Component.translatable("es.node.port.false"))
+                    .build();
             context.addInputPort("active", TypeHandles.BOOL)
-                    .withDisplayName(Component.translatable("es.node.port.active")).withDefaultValue(false).build();
+                    .withDisplayName(Component.translatable("es.node.port.active"))
+                    .withDefaultValue(false)
+                    .build();
             context.addOutputPort("pose", AnimTypeHandles.POSE_LOCAL)
-                    .withDisplayName(Component.translatable("es.node.port.pose")).build();
+                    .withDisplayName(Component.translatable("es.node.port.pose"))
+                    .build();
         }
     }
 
@@ -228,9 +245,11 @@ public final class BlendByEditorNodes {
 
         @Override
         public void onDefineOptions(IOptionDefinitionContext context) {
-            context.addOption("count", TypeHandles.INT).withDefaultValue(2)
+            context.addOption("count", TypeHandles.INT)
+                    .withDefaultValue(2)
                     .withDisplayName(Component.translatable("es.node.option.count"))
-                    .showInInspectorOnly().build();
+                    .showInInspectorOnly()
+                    .build();
             defineBlendList(context);
         }
 
@@ -240,12 +259,16 @@ public final class BlendByEditorNodes {
             int count = poseCount();
             for (int i = 0; i < count; i++) {
                 context.addInputPort("pose" + i, AnimTypeHandles.POSE_LOCAL)
-                        .withDisplayName(Component.translatable("es.node.port.pose_n", i)).build();
+                        .withDisplayName(Component.translatable("es.node.port.pose_n", i))
+                        .build();
             }
             context.addInputPort("index", TypeHandles.INT)
-                    .withDisplayName(Component.translatable("es.node.port.index")).withDefaultValue(0).build();
+                    .withDisplayName(Component.translatable("es.node.port.index"))
+                    .withDefaultValue(0)
+                    .build();
             context.addOutputPort("pose", AnimTypeHandles.POSE_LOCAL)
-                    .withDisplayName(Component.translatable("es.node.port.pose")).build();
+                    .withDisplayName(Component.translatable("es.node.port.pose"))
+                    .build();
         }
 
         @Override

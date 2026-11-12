@@ -23,9 +23,13 @@ import org.joml.Vector3f;
  */
 @ScriptStruct
 @ScriptClass(category = "es_ai/es_perception")
-public record SenseEvent(@ScriptProperty String sense, @ScriptProperty @Nullable Entity instigator,
-                         @ScriptProperty @Nullable Entity target, Vec3 location, @ScriptProperty float strength,
-                         @ScriptProperty String tag) {
+public record SenseEvent(
+        @ScriptProperty String sense,
+        @ScriptProperty @Nullable Entity instigator,
+        @ScriptProperty @Nullable Entity target,
+        Vec3 location,
+        @ScriptProperty float strength,
+        @ScriptProperty String tag) {
 
     public SenseEvent {
         sense = sense == null ? "" : sense;

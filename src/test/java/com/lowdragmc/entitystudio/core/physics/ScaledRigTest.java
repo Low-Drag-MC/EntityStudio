@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.core.physics;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
@@ -12,16 +16,11 @@ import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.test.gametest.PhysicsTestModels;
+import java.util.List;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>A rig whose bones carry a scale</b> is the same rig to the physics asset: what it makes, edits, mirrors and measures
@@ -34,6 +33,7 @@ class ScaledRigTest {
     private static final float EPS = 2e-3f;
     /** Mixamo's: Z-up turned to Y-up, centimetres */
     private static final Quaternionf TURN = new Quaternionf().rotationX((float) Math.toRadians(90));
+
     private static final float CM = 0.01f;
 
     private static PhysicsTestModels.Model mixamo(PhysicsTestModels.Model plain) {
@@ -49,7 +49,8 @@ class ScaledRigTest {
     @Test
     void theFixtureIsTheSameModel() {
         PhysicsTestModels.Model plain = PhysicsTestModels.blockHumanoid();
-        for (PhysicsTestModels.Model scaled : List.of(mixamo(plain), PhysicsTestModels.withBoneScaled(plain, "leftArm", 2))) {
+        for (PhysicsTestModels.Model scaled :
+                List.of(mixamo(plain), PhysicsTestModels.withBoneScaled(plain, "leftArm", 2))) {
             for (int j = 0; j < plain.skeleton().jointCount(); j++) {
                 String name = plain.skeleton().joint(j).name();
                 assertTrue(at(plain.skeleton(), name).equals(at(scaled.skeleton(), name), 1e-5f), name);
@@ -68,12 +69,18 @@ class ScaledRigTest {
 
     private static void sameInTheModel(PhysicsTestModels.Model plain, PhysicsTestModels.Model scaled) {
         PhysicsAsset a = generated(plain), b = generated(scaled);
-        assertEquals(a.bodies.stream().map(body -> body.bone).toList(), b.bodies.stream().map(body -> body.bone).toList());
+        assertEquals(
+                a.bodies.stream().map(body -> body.bone).toList(),
+                b.bodies.stream().map(body -> body.bone).toList());
         for (PhysicsBody body : a.bodies) {
             PhysicsBody other = b.body(body.bone);
             assertEquals(body.shapes.size(), other.shapes.size(), body.bone);
             for (int i = 0; i < body.shapes.size(); i++) {
-                sameShape(body.bone, body.shapes.get(i), bone(plain.skeleton(), body.bone), other.shapes.get(i),
+                sameShape(
+                        body.bone,
+                        body.shapes.get(i),
+                        bone(plain.skeleton(), body.bone),
+                        other.shapes.get(i),
                         bone(scaled.skeleton(), body.bone));
             }
         }
@@ -91,10 +98,15 @@ class ScaledRigTest {
         PhysicsTestModels.Model plain = PhysicsTestModels.braid();
         PhysicsTestModels.Model scaled = PhysicsTestModels.underArmature(plain, TURN, CM, "braid_3", 2);
         for (String child : List.of("braid_3", "braid_4")) {
-            String parent = plain.skeleton().joint(plain.skeleton().joint(plain.skeleton().indexOf(child)).parent()).name();
+            String parent = plain.skeleton()
+                    .joint(plain.skeleton()
+                            .joint(plain.skeleton().indexOf(child))
+                            .parent())
+                    .name();
             PhysicsConstraint a = new PhysicsConstraint(child, parent), b = new PhysicsConstraint(child, parent);
             a.parentRotation.rotationZ(0.3f);
-            b.parentRotation.set(turnOf(bone(scaled.skeleton(), parent)).conjugate().mul(a.parentRotation));
+            b.parentRotation.set(
+                    turnOf(bone(scaled.skeleton(), parent)).conjugate().mul(a.parentRotation));
             b.childRotation.set(turnOf(bone(scaled.skeleton(), child)).conjugate());
             Quaternionf plainTurn = ConstraintEdits.restTurn(a, plain.skeleton());
             Quaternionf scaledTurn = ConstraintEdits.restTurn(b, scaled.skeleton());
@@ -108,7 +120,11 @@ class ScaledRigTest {
         PhysicsTestModels.Model plain = PhysicsTestModels.braid();
         PhysicsTestModels.Model scaled = PhysicsTestModels.withBoneScaled(plain, "braid_3", 2);
         for (String child : List.of("braid_3", "braid_4")) {
-            String parent = plain.skeleton().joint(plain.skeleton().joint(plain.skeleton().indexOf(child)).parent()).name();
+            String parent = plain.skeleton()
+                    .joint(plain.skeleton()
+                            .joint(plain.skeleton().indexOf(child))
+                            .parent())
+                    .name();
             PhysicsConstraint a = ConstraintEdits.make(new PhysicsAsset(), plain.skeleton(), child, parent);
             PhysicsConstraint b = ConstraintEdits.make(new PhysicsAsset(), scaled.skeleton(), child, parent);
             sameFrames(a, plain.skeleton(), b, scaled.skeleton());
@@ -133,19 +149,28 @@ class ScaledRigTest {
         for (PhysicsTestModels.Model rig : List.of(plain, mixamo(plain))) {
             Skeleton skeleton = rig.skeleton();
             PhysicsBody from = new PhysicsBody("leftArm"), to = new PhysicsBody("rightArm");
-            from.shapes.add(boxInModel(skeleton, "leftArm", new Vector3f(0.42f, 1.1f, 0.05f),
-                    new Quaternionf().rotationY(0.3f), new Vector3f(0.1f, 0.3f, 0.12f)));
+            from.shapes.add(boxInModel(
+                    skeleton,
+                    "leftArm",
+                    new Vector3f(0.42f, 1.1f, 0.05f),
+                    new Quaternionf().rotationY(0.3f),
+                    new Vector3f(0.1f, 0.3f, 0.12f)));
             to.shapes.add(PhysicsShape.box(1, 1, 1));
             Mirror.Opposites sides = Mirror.Opposites.of(skeleton);
             assertTrue(Mirror.across(Mirror.BodyPart.SHAPES, from, to, sides));
             PhysicsShape left = from.shapes.getFirst(), right = to.shapes.getFirst();
             Matrix4f leftArm = bone(skeleton, "leftArm"), rightArm = bone(skeleton, "rightArm");
-            assertTrue(reflected(leftArm.transformPosition(new Vector3f(left.center)))
-                    .equals(rightArm.transformPosition(new Vector3f(right.center)), EPS), "the box's place");
+            assertTrue(
+                    reflected(leftArm.transformPosition(new Vector3f(left.center)))
+                            .equals(rightArm.transformPosition(new Vector3f(right.center)), EPS),
+                    "the box's place");
             Quaternionf reflectedTurn = reflected(turnOf(leftArm).mul(left.rotation), false);
             assertTrue(same(reflectedTurn, turnOf(rightArm).mul(right.rotation)), "the box's turn");
-            assertTrue(new Vector3f(left.halfExtents).mul(scaleOf(leftArm))
-                    .equals(new Vector3f(right.halfExtents).mul(scaleOf(rightArm)), EPS), "the box's size");
+            assertTrue(
+                    new Vector3f(left.halfExtents)
+                            .mul(scaleOf(leftArm))
+                            .equals(new Vector3f(right.halfExtents).mul(scaleOf(rightArm)), EPS),
+                    "the box's size");
 
             PhysicsAsset asset = new PhysicsAsset();
             PhysicsConstraint shoulder = ConstraintEdits.make(asset, skeleton, "leftArm", "root");
@@ -159,14 +184,24 @@ class ScaledRigTest {
             boolean turned = Mirror.turned(shoulder, across, sides);
             assertTrue(Mirror.across(Mirror.JointPart.FRAMES, shoulder, across, sides, turned));
             Matrix4f root = bone(skeleton, "root");
-            assertTrue(reflected(root.transformPosition(new Vector3f(shoulder.parentPosition)))
-                    .equals(root.transformPosition(new Vector3f(across.parentPosition)), EPS), "frame A's place");
-            assertTrue(reflected(leftArm.transformPosition(new Vector3f(shoulder.childPosition)))
-                    .equals(rightArm.transformPosition(new Vector3f(across.childPosition)), EPS), "frame B's place");
-            assertTrue(same(reflected(turnOf(root).mul(shoulder.parentRotation), turned),
-                    turnOf(root).mul(across.parentRotation)), "frame A's turn");
-            assertTrue(same(reflected(turnOf(leftArm).mul(shoulder.childRotation), turned),
-                    turnOf(rightArm).mul(across.childRotation)), "frame B's turn");
+            assertTrue(
+                    reflected(root.transformPosition(new Vector3f(shoulder.parentPosition)))
+                            .equals(root.transformPosition(new Vector3f(across.parentPosition)), EPS),
+                    "frame A's place");
+            assertTrue(
+                    reflected(leftArm.transformPosition(new Vector3f(shoulder.childPosition)))
+                            .equals(rightArm.transformPosition(new Vector3f(across.childPosition)), EPS),
+                    "frame B's place");
+            assertTrue(
+                    same(
+                            reflected(turnOf(root).mul(shoulder.parentRotation), turned),
+                            turnOf(root).mul(across.parentRotation)),
+                    "frame A's turn");
+            assertTrue(
+                    same(
+                            reflected(turnOf(leftArm).mul(shoulder.childRotation), turned),
+                            turnOf(rightArm).mul(across.childRotation)),
+                    "frame B's turn");
         }
     }
 
@@ -196,11 +231,20 @@ class ScaledRigTest {
                     boolean[] answers = new boolean[2];
                     for (int r = 0; r < 2; r++) {
                         Skeleton skeleton = (r == 0 ? plain : scaled).skeleton();
-                        PhysicsShape body = boxInModel(skeleton, "body", new Vector3f(0, 1.125f, 0), new Quaternionf(),
+                        PhysicsShape body = boxInModel(
+                                skeleton,
+                                "body",
+                                new Vector3f(0, 1.125f, 0),
+                                new Quaternionf(),
                                 new Vector3f(0.25f, 0.375f, 0.125f));
-                        PhysicsShape plank = boxInModel(skeleton, "leftArm", new Vector3f(x, 1.125f, z),
-                                new Quaternionf().rotationY(yaw), new Vector3f(0.05f, 0.05f, 0.3f));
-                        answers[r] = ShapeOverlap.overlaps(plank, bone(skeleton, "leftArm"), body, bone(skeleton, "body"));
+                        PhysicsShape plank = boxInModel(
+                                skeleton,
+                                "leftArm",
+                                new Vector3f(x, 1.125f, z),
+                                new Quaternionf().rotationY(yaw),
+                                new Vector3f(0.05f, 0.05f, 0.3f));
+                        answers[r] =
+                                ShapeOverlap.overlaps(plank, bone(skeleton, "leftArm"), body, bone(skeleton, "body"));
                     }
                     assertEquals(answers[0], answers[1], "plank at x " + x + ", z " + z + ", turned " + yaw);
                     touching += answers[0] ? 1 : 0;
@@ -231,22 +275,26 @@ class ScaledRigTest {
             assertEquals(p.upperTwistLimit, q.upperTwistLimit, 0.5f, name);
         }
         ConstraintProfile leg = a.constraints.getFirst().profile;
-        assertTrue(Math.max(Math.max(leg.swing1Limit, leg.swing2Limit), leg.upperTwistLimit) > 50, "the swing was read");
+        assertTrue(
+                Math.max(Math.max(leg.swing1Limit, leg.swing2Limit), leg.upperTwistLimit) > 50, "the swing was read");
     }
 
     /** A box placed, turned and sized in the model, written in the bone's space. */
-    private static PhysicsShape boxInModel(Skeleton skeleton, String boneName, Vector3f at, Quaternionf turn, Vector3f half) {
+    private static PhysicsShape boxInModel(
+            Skeleton skeleton, String boneName, Vector3f at, Quaternionf turn, Vector3f half) {
         Matrix4f bone = bone(skeleton, boneName);
         float scale = scaleOf(bone);
         Vector3f center = bone.invertAffine(new Matrix4f()).transformPosition(new Vector3f(at));
-        return PhysicsShape.box(half.x / scale, half.y / scale, half.z / scale).at(center.x, center.y, center.z)
+        return PhysicsShape.box(half.x / scale, half.y / scale, half.z / scale)
+                .at(center.x, center.y, center.z)
                 .turned(turnOf(bone).conjugate().mul(turn));
     }
 
     /** {@code local}, a frame on {@code bone}, turned by {@code turn} in the model. */
     private static void turnInModel(Quaternionf local, Matrix4f bone, Quaternionf turn) {
         Quaternionf boneTurn = turnOf(bone);
-        local.set(new Quaternionf(boneTurn).conjugate().mul(turn).mul(boneTurn).mul(local)).normalize();
+        local.set(new Quaternionf(boneTurn).conjugate().mul(turn).mul(boneTurn).mul(local))
+                .normalize();
     }
 
     /** The left leg swung 50° forward and 30° back about the model's X, written as the rig's local turns are. */
@@ -255,15 +303,17 @@ class ScaledRigTest {
         float[] angles = {0, 50, 0, -30, 0};
         float[] values = new float[4 * times.length];
         for (int i = 0; i < times.length; i++) {
-            Quaternionf q = new Quaternionf(frame).conjugate()
-                    .mul(new Quaternionf().rotationX((float) Math.toRadians(angles[i]))).mul(frame);
+            Quaternionf q = new Quaternionf(frame)
+                    .conjugate()
+                    .mul(new Quaternionf().rotationX((float) Math.toRadians(angles[i])))
+                    .mul(frame);
             values[4 * i] = q.x;
             values[4 * i + 1] = q.y;
             values[4 * i + 2] = q.z;
             values[4 * i + 3] = q.w;
         }
         Track track = new Track("leftLeg", TrackPath.ROTATION, Interpolation.LINEAR, times, values);
-        return new Clip("walk", 1f, true, new Track[]{track}, Clip.NO_NOTIFIES, null);
+        return new Clip("walk", 1f, true, new Track[] {track}, Clip.NO_NOTIFIES, null);
     }
 
     @Test
@@ -282,17 +332,20 @@ class ScaledRigTest {
             Vector3f wantScale = new Vector3f(), gotScale = new Vector3f();
             bind.getScale(j, wantScale);
             kept.getScale(j, gotScale);
-            assertTrue(wantScale.equals(gotScale, 1e-4f), skeleton.joint(j).name() + ": " + wantScale + " / " + gotScale);
+            assertTrue(
+                    wantScale.equals(gotScale, 1e-4f), skeleton.joint(j).name() + ": " + wantScale + " / " + gotScale);
         }
     }
 
-    // ---- in the model ------------------------------------------------------------------------------------------------
+    // ---- in the model
+    // ------------------------------------------------------------------------------------------------
 
     /** The same solid in the model: a box turned a half round any of its axes, or a capsule end over end, is the same. */
     private static void sameShape(String what, PhysicsShape a, Matrix4f aBone, PhysicsShape b, Matrix4f bBone) {
         assertEquals(a.kind, b.kind, what);
         float aScale = scaleOf(aBone), bScale = scaleOf(bBone);
-        Vector3f aAt = aBone.transformPosition(new Vector3f(a.center)), bAt = bBone.transformPosition(new Vector3f(b.center));
+        Vector3f aAt = aBone.transformPosition(new Vector3f(a.center)),
+                bAt = bBone.transformPosition(new Vector3f(b.center));
         assertTrue(aAt.equals(bAt, EPS), what + " at " + aAt + " / " + bAt);
         Quaternionf aTurn = turnOf(aBone).mul(a.rotation), bTurn = turnOf(bBone).mul(b.rotation);
         switch (a.kind) {
@@ -314,8 +367,8 @@ class ScaledRigTest {
                     assertTrue(found, what + ": side " + side + " of " + aTurn + " / " + bTurn);
                 }
             }
-            case CONVEX -> assertEquals(a.volume() * aScale * aScale * aScale, b.volume() * bScale * bScale * bScale,
-                    1e-4f, what);
+            case CONVEX ->
+                assertEquals(a.volume() * aScale * aScale * aScale, b.volume() * bScale * bScale * bScale, 1e-4f, what);
         }
     }
 
@@ -325,13 +378,19 @@ class ScaledRigTest {
         Matrix4f aParent = bone(aRig, a.parentBone), bParent = bone(bRig, b.parentBone);
         Matrix4f aChild = bone(aRig, a.childBone), bChild = bone(bRig, b.childBone);
         String name = a.childBone + " from " + a.parentBone;
-        assertTrue(aParent.transformPosition(new Vector3f(a.parentPosition))
-                .equals(bParent.transformPosition(new Vector3f(b.parentPosition)), EPS), name + ": frame A's place");
-        assertTrue(aChild.transformPosition(new Vector3f(a.childPosition))
-                .equals(bChild.transformPosition(new Vector3f(b.childPosition)), EPS), name + ": frame B's place");
-        Quaternionf aA = turnOf(aParent).mul(a.parentRotation), bA = turnOf(bParent).mul(b.parentRotation);
+        assertTrue(
+                aParent.transformPosition(new Vector3f(a.parentPosition))
+                        .equals(bParent.transformPosition(new Vector3f(b.parentPosition)), EPS),
+                name + ": frame A's place");
+        assertTrue(
+                aChild.transformPosition(new Vector3f(a.childPosition))
+                        .equals(bChild.transformPosition(new Vector3f(b.childPosition)), EPS),
+                name + ": frame B's place");
+        Quaternionf aA = turnOf(aParent).mul(a.parentRotation),
+                bA = turnOf(bParent).mul(b.parentRotation);
         assertTrue(same(aA, bA), name + ": frame A's turn " + aA + " / " + bA);
-        Quaternionf aB = turnOf(aChild).mul(a.childRotation), bB = turnOf(bChild).mul(b.childRotation);
+        Quaternionf aB = turnOf(aChild).mul(a.childRotation),
+                bB = turnOf(bChild).mul(b.childRotation);
         assertTrue(same(aB, bB), name + ": frame B's turn " + aB + " / " + bB);
         assertEquals(a.profile.swing1Limit, b.profile.swing1Limit, 0.01f, name);
         assertEquals(a.profile.swing2Limit, b.profile.swing2Limit, 0.01f, name);
@@ -358,6 +417,8 @@ class ScaledRigTest {
     }
 
     private static boolean same(Quaternionf a, Quaternionf b) {
-        return Math.abs(a.dot(b)) > 1 - 1e-4f && Math.abs(a.lengthSquared() - 1) < 1e-3f && Math.abs(b.lengthSquared() - 1) < 1e-3f;
+        return Math.abs(a.dot(b)) > 1 - 1e-4f
+                && Math.abs(a.lengthSquared() - 1) < 1e-3f
+                && Math.abs(b.lengthSquared() - 1) < 1e-3f;
     }
 }

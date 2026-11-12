@@ -12,7 +12,9 @@ public final class TaskProblemsTest_Silent_ScriptMembers implements ScriptMember
 
     @Override
     public void declare(ScriptMemberSink sink) {
-        sink.function("waitSilently").isStatic().doc("Waits for nothing.")
+        sink.function("waitSilently")
+                .isStatic()
+                .doc("Waits for nothing.")
                 .returns(TaskProblemsTest.Silent.class)
                 .invoker((self, call) -> call.returnValue(new TaskProblemsTest.Silent()));
     }

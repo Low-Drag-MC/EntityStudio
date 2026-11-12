@@ -17,8 +17,8 @@ package com.lowdragmc.entitystudio.core.notify;
  * @param instanceId    which activation this is — Unreal's {@code NotifyInstanceID}. A state keeps
  *                      one id from its begin to its end; an instant gets a fresh one per crossing
  */
-public record NotifyFire(NotifyRef ref, NotifyPhase phase, float totalDuration, float frameDelta,
-                         boolean reachedEnd, int instanceId) {
+public record NotifyFire(
+        NotifyRef ref, NotifyPhase phase, float totalDuration, float frameDelta, boolean reachedEnd, int instanceId) {
 
     public NotifyEvent event() {
         return ref.event();

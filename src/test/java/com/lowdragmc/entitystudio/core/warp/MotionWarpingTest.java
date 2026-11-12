@@ -1,16 +1,5 @@
 package com.lowdragmc.entitystudio.core.warp;
 
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.montage.Montage;
-import com.lowdragmc.entitystudio.core.montage.MontageSegment;
-import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
-import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.core.state.ESStateBytes;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static com.lowdragmc.entitystudio.core.warp.WarpFixtures.EPS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -19,11 +8,24 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageSegment;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
 /** {@link MotionWarping}: the scan, the phases, the listener, and the state on the wire. */
 class MotionWarpingTest {
 
     private static SkewWarpModifier skew(String target) {
-        return SkewWarpModifier.builder().warpTargetName(target).warpRotation(false).build();
+        return SkewWarpModifier.builder()
+                .warpTargetName(target)
+                .warpRotation(false)
+                .build();
     }
 
     /**
@@ -65,30 +67,38 @@ class MotionWarpingTest {
         Clip withWindow = WarpFixtures.travel("with", 2f, 4f, 0f, 0f, clipWindow);
         List<MontageSegment> segments = new ArrayList<>();
         segments.add(new MontageSegment("plain", 0f, 1f));
-        segments.add(new MontageSegment("with", 1f, 0.5f, 2f, 2f, 1));   // clip 0.5..2 at 2×: 0.75 s of track
-        Montage montage = new Montage("m", Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack("DefaultSlot", segments)), Montage.defaultSections(),
-                WarpFixtures.INSTANT, WarpFixtures.INSTANT, -1f, true, "", 0,
-                new NotifyEvent[]{WarpFixtures.window(1, 0.2f, 0.3f, skew("a")),
-                        NotifyEvent.instant(2, 0.4f, 0, new com.lowdragmc.entitystudio.core.notify.InstantNotify() {
-                            @Override
-                            public com.lowdragmc.entitystudio.core.notify.NotifyType<?> type() {
-                                return WarpFixtures.WindowNotify.TYPE;
-                            }
+        segments.add(new MontageSegment("with", 1f, 0.5f, 2f, 2f, 1)); // clip 0.5..2 at 2×: 0.75 s of track
+        Montage montage = new Montage(
+                "m",
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack("DefaultSlot", segments)),
+                Montage.defaultSections(),
+                WarpFixtures.INSTANT,
+                WarpFixtures.INSTANT,
+                -1f,
+                true,
+                "",
+                0,
+                new NotifyEvent[] {
+                    WarpFixtures.window(1, 0.2f, 0.3f, skew("a")),
+                    NotifyEvent.instant(2, 0.4f, 0, new com.lowdragmc.entitystudio.core.notify.InstantNotify() {
+                        @Override
+                        public com.lowdragmc.entitystudio.core.notify.NotifyType<?> type() {
+                            return WarpFixtures.WindowNotify.TYPE;
+                        }
 
-                            @Override
-                            public net.minecraft.nbt.CompoundTag save() {
-                                return new net.minecraft.nbt.CompoundTag();
-                            }
+                        @Override
+                        public net.minecraft.nbt.CompoundTag save() {
+                            return new net.minecraft.nbt.CompoundTag();
+                        }
 
-                            @Override
-                            public void load(net.minecraft.nbt.CompoundTag tag) {
-                            }
+                        @Override
+                        public void load(net.minecraft.nbt.CompoundTag tag) {}
 
-                            @Override
-                            public void notify(com.lowdragmc.entitystudio.core.notify.NotifyContext ctx) {
-                            }
-                        })});
+                        @Override
+                        public void notify(com.lowdragmc.entitystudio.core.notify.NotifyContext ctx) {}
+                    })
+                });
         List<WarpWindow> windows = MotionWarping.scan(montage, WarpFixtures.clipsOf(plain, withWindow));
         assertEquals(2, windows.size(), "the montage's window and the clip's; an instant is not a window");
         assertEquals(0, windows.get(0).index());
@@ -108,18 +118,35 @@ class MotionWarpingTest {
         NotifyEvent clipWindow = WarpFixtures.window(7, 0.25f, 0.25f, new ScaleModifier(2f, 1f, 1f));
         Clip clip = WarpFixtures.travel("c", 1f, 4f, 0f, 0f, clipWindow);
         List<MontageSegment> segments = List.of(new MontageSegment("c", 0f, 0f, 1f, 1f, 2));
-        Montage looping = new Montage("m", Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack("DefaultSlot", segments)), Montage.defaultSections(),
-                WarpFixtures.INSTANT, WarpFixtures.INSTANT, -1f, true, "", 0, Clip.NO_NOTIFIES);
+        Montage looping = new Montage(
+                "m",
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack("DefaultSlot", segments)),
+                Montage.defaultSections(),
+                WarpFixtures.INSTANT,
+                WarpFixtures.INSTANT,
+                -1f,
+                true,
+                "",
+                0,
+                Clip.NO_NOTIFIES);
         List<WarpWindow> windows = MotionWarping.scan(looping, WarpFixtures.clipsOf(clip));
         assertEquals(2, windows.size());
         assertEquals(0.25f, windows.get(0).start(), EPS);
         assertEquals(1.25f, windows.get(1).start(), EPS);
         assertEquals(1.5f, windows.get(1).end(), EPS);
 
-        Montage backwards = new Montage("m", Montage.DEFAULT_GROUP,
+        Montage backwards = new Montage(
+                "m",
+                Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("c", 0f, 0f, 1f, -1f, 1)))),
-                Montage.defaultSections(), WarpFixtures.INSTANT, WarpFixtures.INSTANT, -1f, true, "", 0,
+                Montage.defaultSections(),
+                WarpFixtures.INSTANT,
+                WarpFixtures.INSTANT,
+                -1f,
+                true,
+                "",
+                0,
                 Clip.NO_NOTIFIES);
         windows = MotionWarping.scan(backwards, WarpFixtures.clipsOf(clip));
         assertEquals(1, windows.size());
@@ -130,7 +157,7 @@ class MotionWarpingTest {
     @Test
     void aWindowActivatesWhenEnteredAndIsDroppedWhenLeft() {
         Clip clip = WarpFixtures.travel("lunge", 1f, 4f, 0f, 0f);
-        Montage montage = WarpFixtures.montage(new NotifyEvent[]{WarpFixtures.window(1, 0.2f, 0.3f, skew("t"))}, clip);
+        Montage montage = WarpFixtures.montage(new NotifyEvent[] {WarpFixtures.window(1, 0.2f, 0.3f, skew("t"))}, clip);
         WarpFixtures.Body body = new WarpFixtures.Body(montage, clip);
         body.targets.addOrUpdate(WarpTarget.at("t", 8f, 0f, 0f));
         List<String> heard = new ArrayList<>();
@@ -153,15 +180,15 @@ class MotionWarpingTest {
         body.run(0.15f, 0.05f);
         assertEquals(0, body.warping.activeCount(), "before the window");
         assertFalse(body.warping.isWarping());
-        body.tick(0.05f);   // 0.15 -> 0.20: from is still 0.15
+        body.tick(0.05f); // 0.15 -> 0.20: from is still 0.15
         assertEquals(0, body.warping.activeCount());
-        body.tick(0.05f);   // from 0.20: inside
+        body.tick(0.05f); // from 0.20: inside
         assertEquals(1, body.warping.activeCount());
         assertTrue(body.warping.isWarping());
         assertNotNull(body.warping.stateOf(0));
         assertEquals(0.2f, body.warping.stateOf(0).actualStartTime, EPS);
         assertEquals(List.of("begin 0", "update"), heard);
-        body.run(0.5f, 0.05f);   // from reaches 0.50 = end: dropped
+        body.run(0.5f, 0.05f); // from reaches 0.50 = end: dropped
         assertEquals(1, body.warping.activeCount(), "from 0.45 was the last inside tick");
         body.tick(0.05f);
         assertEquals(0, body.warping.activeCount());
@@ -172,9 +199,10 @@ class MotionWarpingTest {
     @Test
     void aWindowWithNoTargetGoesQuietAndSaysSoOnce() {
         Clip clip = WarpFixtures.travel("lunge", 1f, 4f, 0f, 0f);
-        Montage montage = WarpFixtures.montage(new NotifyEvent[]{WarpFixtures.window(1, 0f, 1f, skew("missing"))}, clip);
+        Montage montage =
+                WarpFixtures.montage(new NotifyEvent[] {WarpFixtures.window(1, 0f, 1f, skew("missing"))}, clip);
         WarpFixtures.Body body = new WarpFixtures.Body(montage, clip);
-        body.yaw = 180f;   // facing −z: the model's +x is the world's +x
+        body.yaw = 180f; // facing −z: the model's +x is the world's +x
         List<String> heard = new ArrayList<>();
         body.warping.setListener(new MotionWarping.Listener() {
             @Override
@@ -191,7 +219,8 @@ class MotionWarpingTest {
         assertFalse(com.lowdragmc.entitystudio.core.util.WarnOnce.said(said), "nothing said yet");
         body.tick(0.05f);
         assertEquals(RootMotionModifier.Phase.DISABLED, body.warping.stateOf(0).phase);
-        assertTrue(com.lowdragmc.entitystudio.core.util.WarnOnce.said(said),
+        assertTrue(
+                com.lowdragmc.entitystudio.core.util.WarnOnce.said(said),
                 "and it said so — which is the whole of what a body with no target gets to see");
         assertEquals(List.of("begin", "end"), heard, "activated, then deactivated the same tick");
         assertFalse(body.warping.isWarping());
@@ -209,7 +238,7 @@ class MotionWarpingTest {
     @Test
     void aJumpOfThePlayheadStartsTheWindowOver() {
         Clip clip = WarpFixtures.travel("lunge", 1f, 4f, 0f, 0f);
-        Montage montage = WarpFixtures.montage(new NotifyEvent[]{WarpFixtures.window(1, 0f, 1f, skew("t"))}, clip);
+        Montage montage = WarpFixtures.montage(new NotifyEvent[] {WarpFixtures.window(1, 0f, 1f, skew("t"))}, clip);
         WarpFixtures.Body body = new WarpFixtures.Body(montage, clip);
         body.yaw = 180f;
         body.targets.addOrUpdate(WarpTarget.at("t", 8f, 0f, 0f));
@@ -244,9 +273,11 @@ class MotionWarpingTest {
     @Test
     void overlappingWindowsBothRunAndTheLaterOneWins() {
         Clip clip = WarpFixtures.travel("lunge", 1f, 4f, 0f, 0f);
-        Montage montage = WarpFixtures.montage(new NotifyEvent[]{
-                WarpFixtures.window(1, 0f, 1f, skew("near")),
-                WarpFixtures.window(2, 0f, 1f, skew("far"))}, clip);
+        Montage montage = WarpFixtures.montage(
+                new NotifyEvent[] {
+                    WarpFixtures.window(1, 0f, 1f, skew("near")), WarpFixtures.window(2, 0f, 1f, skew("far"))
+                },
+                clip);
         WarpFixtures.Body body = new WarpFixtures.Body(montage, clip);
         body.yaw = 180f;
         body.targets.addOrUpdate(WarpTarget.at("near", 6f, 0f, 0f));
@@ -259,9 +290,18 @@ class MotionWarpingTest {
     @Test
     void theStateCrossesTheWireAndCopiesDeep() {
         Clip clip = WarpFixtures.travel("lunge", 1f, 4f, 0f, 0f);
-        Montage montage = WarpFixtures.montage(new NotifyEvent[]{
-                WarpFixtures.window(1, 0f, 1f, SkewWarpModifier.builder().warpTargetName("t")
-                        .staticWarpPoint(1f, 0f, 0f, 0f).build())}, clip);
+        Montage montage = WarpFixtures.montage(
+                new NotifyEvent[] {
+                    WarpFixtures.window(
+                            1,
+                            0f,
+                            1f,
+                            SkewWarpModifier.builder()
+                                    .warpTargetName("t")
+                                    .staticWarpPoint(1f, 0f, 0f, 0f)
+                                    .build())
+                },
+                clip);
         WarpFixtures.Body body = new WarpFixtures.Body(montage, clip);
         body.yaw = 180f;
         body.ctx.warpPoints = new WarpPointResolver() {
@@ -314,7 +354,7 @@ class MotionWarpingTest {
         // a state for a window the bound asset does not have is dropped on bind
         MotionWarping stray = new MotionWarping();
         ESStateBytes odd = new ESStateBytes();
-        odd.f32(Float.NaN);   // where the last tick ended: none yet
+        odd.f32(Float.NaN); // where the last tick ended: none yet
         odd.varInt(1);
         odd.varInt(5);
         state.write(odd);
@@ -334,7 +374,7 @@ class MotionWarpingTest {
         assertFalse(warping.isBound());
 
         Clip clip = WarpFixtures.travel("lunge", 1f, 4f, 0f, 0f);
-        Montage montage = WarpFixtures.montage(new NotifyEvent[]{WarpFixtures.window(1, 0f, 1f, skew("t"))}, clip);
+        Montage montage = WarpFixtures.montage(new NotifyEvent[] {WarpFixtures.window(1, 0f, 1f, skew("t"))}, clip);
         WarpFixtures.Body body = new WarpFixtures.Body(montage, clip);
         body.targets.addOrUpdate(WarpTarget.at("t", 8f, 0f, 0f));
         body.tick(0.05f);

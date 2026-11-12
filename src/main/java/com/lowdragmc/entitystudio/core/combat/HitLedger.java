@@ -37,6 +37,7 @@ public final class HitLedger {
 
     /** Window seconds at which each target was last hit; absent means never. */
     private final Object2FloatOpenHashMap<Object> lastHit = new Object2FloatOpenHashMap<>();
+
     private float now;
     private int hits;
 

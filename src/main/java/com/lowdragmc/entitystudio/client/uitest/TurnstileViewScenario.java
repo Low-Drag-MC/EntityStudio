@@ -14,13 +14,12 @@ import com.lowdragmc.minebox3d.physics.BodyDef;
 import com.lowdragmc.minebox3d.physics.BodyType;
 import com.lowdragmc.minebox3d.physics.Geometry;
 import com.lowdragmc.minebox3d.physics.ShapeDef;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.joml.Vector3f;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>A vanilla player standing on a turning body turns with it smoothly</b> (MineBox3D doc 04 §21.2) — the turnstile, as a
@@ -29,7 +28,10 @@ import java.util.List;
  * a tick's frames and jumped at the next. Sampled frame by frame at the middle (turned, not carried along): within one
  * tick the view turns from frame to frame.
  */
-@LDLRegisterClient(name = "es_turnstile_view", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(
+        name = "es_turnstile_view",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class TurnstileViewScenario implements UIScenario {
 
@@ -40,12 +42,13 @@ public class TurnstileViewScenario implements UIScenario {
     private static final double TOP = 1.2;
 
     /** One frame: the game tick it fell in, and the view's turn then. */
-    private record Sample(long tick, float yaw) {
-    }
+    private record Sample(long tick, float yaw) {}
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "world", "physics", "rigid_body").guiScale(2).scenarioTimeoutMs(120_000)
+        options.tags("entitystudio", "world", "physics", "rigid_body")
+                .guiScale(2)
+                .scenarioTimeoutMs(120_000)
                 .settleAfterAssertions(false);
     }
 
@@ -62,8 +65,12 @@ public class TurnstileViewScenario implements UIScenario {
                     sc.level().getChunk(bx >> 4, bz >> 4);
                     int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
                     // kinematic: turned by its velocity, nothing to drive it that could fall asleep or stall
-                    Body table = LevelPhysics.of(sc.level()).createBody(new BodyDef().type(BodyType.KINEMATIC)
-                            .position(x, y + TOP - 0.1, z).enableSleep(false).name("es_turnstile_view"));
+                    Body table = LevelPhysics.of(sc.level())
+                            .createBody(new BodyDef()
+                                    .type(BodyType.KINEMATIC)
+                                    .position(x, y + TOP - 0.1, z)
+                                    .enableSleep(false)
+                                    .name("es_turnstile_view"));
                     table.createShape(new ShapeDef(), Geometry.Box.of(1.5f, 0.1f, 1.5f));
                     table.setAngularVelocity(0, (float) Math.toRadians(90), 0);
                     LevelBodies.setSynced(table, true);
@@ -80,7 +87,9 @@ public class TurnstileViewScenario implements UIScenario {
         // ⚠️ a poll is a frame: each one samples the view as that frame drew it
         s.timeoutMs(30_000).waitUntil(FRAMES + " frames sampled", ctx -> {
             List<Sample> samples = ctx.get(SAMPLES);
-            samples.add(new Sample(ctx.mc().level.getGameTime(), ctx.mc().gameRenderer.getMainCamera().getYRot()));
+            samples.add(new Sample(
+                    ctx.mc().level.getGameTime(),
+                    ctx.mc().gameRenderer.getMainCamera().getYRot()));
             return samples.size() >= FRAMES;
         });
         s.check("within a tick, the view turns from frame to frame", ctx -> {

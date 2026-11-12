@@ -6,14 +6,13 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.SolvedChain;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.client.utils.RenderBufferUtils;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BiFunction;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.BiFunction;
 
 /**
  * <b>What a point-reaching chain solver did</b>: the chain it moved, and a cross where the effector
@@ -39,8 +38,8 @@ public class ChainSolverGizmo<N extends AnimNode> implements IComponentGizmo<Ani
     private final BiFunction<N, AnimGraphInstance, SolvedChain> boundOf;
     private final int chainColour;
 
-    public ChainSolverGizmo(String kind, Class<N> nodeType,
-                            BiFunction<N, AnimGraphInstance, SolvedChain> boundOf, int chainColour) {
+    public ChainSolverGizmo(
+            String kind, Class<N> nodeType, BiFunction<N, AnimGraphInstance, SolvedChain> boundOf, int chainColour) {
         this.kind = kind;
         this.nodeType = nodeType;
         this.boundOf = boundOf;

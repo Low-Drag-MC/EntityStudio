@@ -1,18 +1,17 @@
 package com.lowdragmc.entitystudio.runtime.notify;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.notify.Notify;
 import com.lowdragmc.entitystudio.core.notify.NotifyKind;
 import com.lowdragmc.entitystudio.core.notify.NotifySource;
 import com.lowdragmc.entitystudio.core.notify.NotifyType;
 import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
+import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The six built-in types: registered on both sides, placed where Unreal places them, and every
@@ -23,8 +22,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RuntimeNotifyTypesTest {
 
     private static final List<String> BUILT_IN = List.of(
-            NamedNotify.ID, NamedNotifyState.ID, MontageNotify.ID, MontageNotifyWindow.ID,
-            ScriptNotify.ID, ScriptNotifyState.ID);
+            NamedNotify.ID,
+            NamedNotifyState.ID,
+            MontageNotify.ID,
+            MontageNotifyWindow.ID,
+            ScriptNotify.ID,
+            ScriptNotifyState.ID);
 
     @BeforeAll
     static void bootstrap() {

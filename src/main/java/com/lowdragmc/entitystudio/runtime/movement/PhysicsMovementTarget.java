@@ -21,6 +21,7 @@ import com.lowdragmc.minebox3d.physics.PogoJointDef;
 import com.lowdragmc.minebox3d.physics.QueryFilter;
 import com.lowdragmc.minebox3d.physics.Shape;
 import com.lowdragmc.minebox3d.physics.ShapeDef;
+import java.util.List;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -34,8 +35,6 @@ import org.joml.Quaternionfc;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
-
-import java.util.List;
 
 /**
  * <b>The physics backend's executor</b> (doc 61 §3.2) — Unreal ChaosMover's: the entity is a body in its level's physics,
@@ -67,6 +66,7 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     private static final float POGO_HERTZ = 3, POGO_DAMPING = 0.8f, POGO_FORCE = 100;
     /** m/s up, relative to the ground, past which a shove takes it off the ground. */
     private static final float LIFT_OFF_SPEED = 1;
+
     private static final float TICK_SECONDS = 1 / 20f;
     private static final float GRAVITY = -LevelPhysics.GRAVITY;
     /** What the body meets, and so what it stands on: everything but entities, which meet it through vanilla's push. */
@@ -82,6 +82,7 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     private static final float MIN_HOVER = 0.05f;
     /** How far off the ground its feet may be held and still be put on it: the spring's give, not a step. */
     private static final double FEET_ON_THE_GROUND = 0.05;
+
     private static final Quaternionfc UPRIGHT = new Quaternionf();
     public static final String BODY_NAME = "entitystudio:physics_mover";
 
@@ -97,13 +98,16 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     private Shape capsule;
     /** Whether the capsule meets anything: the entity's physics collision as last followed. */
     private boolean collides;
+
     private float shapedWidth, shapedHeight, shapedStep;
     private float hover;
     private Geometry.Sphere foot;
     private MoverJoint drive;
     private Body driveBase;
+
     @Nullable
     private PogoJoint pogo;
+
     private final CastResult ground = new CastResult();
     private final CastResult probe = new CastResult();
     private boolean grounded;
@@ -116,6 +120,7 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     /** What it stood on at the last read, and how that was turned then: its turn since is the body's. */
     @Nullable
     private Body turnedWith;
+
     private final Quaternionf turnedFrom = new Quaternionf();
     /** What the pogo and the drive hold to: the ground's body, or the {@link #anchor}. */
     private Body standingOn;
@@ -131,12 +136,14 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     private final Vector3f slowdown = new Vector3f(1f);
     /** The frame's slowdown put back by a {@link #rewind}: the frame run again takes it, not the entity's now. */
     private boolean slowdownHeld;
+
     private final Vector3f driven = new Vector3f();
     /**
      * The body's move to touch at the frame's end: from where, and at what velocity it set out (m/s) — the velocity at the
      * start of the frame the move came of, before that frame's landing stopped it.
      */
     private final Vector3d touchFrom = new Vector3d();
+
     private final Vector3f cameWith = new Vector3f();
     private boolean touchPending;
     /** The body's velocity at the last pull, m/s. */
@@ -145,6 +152,7 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     private final Vector3d placed = new Vector3d();
     /** The entity's tick count at the last steps: unchanged, it did not tick, and its body stands still. */
     private int tickSeen;
+
     private boolean destroyed;
     /**
      * What the last {@link #pull} left: a frame's start, as the mover's snapshot of it is taken after the pull — what
@@ -158,11 +166,14 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
      */
     public static final class Memo {
         private boolean grounded, airborne;
+
         @Nullable
         private Body turnedWith;
+
         private final Quaternionf turnedFrom = new Quaternionf();
         /** The move the frame touches at its end and the web's slowdown it took: the frame run again does the same. */
         private boolean touchPending;
+
         private final Vector3d touchFrom = new Vector3d();
         private final Vector3f cameWith = new Vector3f();
         private final Vector3f lastPulled = new Vector3f();
@@ -189,8 +200,11 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         shapedHeight = entity.getBbHeight();
         shapedStep = entity.maxUpStep();
         hover = hoverOf(shapedHeight, shapedStep);
-        BodyDef def = new BodyDef().type(BodyType.DYNAMIC).position(entity.getX(), entity.getY() + hover, entity.getZ())
-                .enableSleep(false).name(BODY_NAME);
+        BodyDef def = new BodyDef()
+                .type(BodyType.DYNAMIC)
+                .position(entity.getX(), entity.getY() + hover, entity.getZ())
+                .enableSleep(false)
+                .name(BODY_NAME);
         def.lockAngularX = def.lockAngularY = def.lockAngularZ = true;
         body = physics.createBody(def);
         // what the entity's proxy was: bodies that never meet the entity (its own ragdoll's) never meet this either
@@ -205,7 +219,8 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         LevelBodies.setSynced(body, true);
         // it meets no entity's proxy (its mask): none is made round it
         LevelBodies.setPushedByEntities(body, Boolean.FALSE);
-        anchor = physics.createBody(new BodyDef().position(entity.getX(), entity.getY(), entity.getZ())
+        anchor = physics.createBody(new BodyDef()
+                .position(entity.getX(), entity.getY(), entity.getZ())
                 .name(BODY_NAME + "_anchor"));
         drive = makeDrive(anchor);
         standingOn = anchor;
@@ -323,7 +338,9 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         if (mover.target() instanceof PhysicsMovementTarget physical && physical.isFor(entity)) {
             return true;
         }
-        return entity.level().isClientSide && mover.role() == MovementRole.SIMULATED && mover.isPhysicsBackend()
+        return entity.level().isClientSide
+                && mover.role() == MovementRole.SIMULATED
+                && mover.isPhysicsBackend()
                 && mover.ownsTarget();
     }
 
@@ -337,7 +354,10 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
 
     /** Whether this still moves {@code entity}: its bodies alive, in the physics of the level the entity is in. */
     public boolean isFor(Entity entity) {
-        return !destroyed && entity == this.entity && body.isValid() && anchor.isValid()
+        return !destroyed
+                && entity == this.entity
+                && body.isValid()
+                && anchor.isValid()
                 && LevelPhysics.existing(entity.level()) == physics;
     }
 
@@ -470,8 +490,10 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         // the frame's end takes it off again; with no frame run this tick it falls as any body
         body.setGravityScale(1);
         standingOn = findGround(at, velocity);
-        // standing, its feet on what they stand on: the spring holds the body a few millimetres off its rest, and vanilla
-        // takes feet a hair under a block's top for feet in that block — its shadow, drawn on the blocks under the feet's
+        // standing, its feet on what they stand on: the spring holds the body a few millimetres off its rest, and
+        // vanilla
+        // takes feet a hair under a block's top for feet in that block — its shadow, drawn on the blocks under the
+        // feet's
         // block, goes, and a mob's move control jumps at it
         double feet = at.y - hover;
         if (grounded) {
@@ -488,7 +510,8 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         turnWith(standingOn, state, turnsWithGround);
         // until the frame's end says otherwise: stand on what it stands on
         drive.setMaxForce(grounded ? mass * GROUND_ACCELERATION : 0);
-        drive.setLinearVelocity(groundVelocity.x - groundCentreVelocity.x, 0, groundVelocity.z - groundCentreVelocity.z);
+        drive.setLinearVelocity(
+                groundVelocity.x - groundCentreVelocity.x, 0, groundVelocity.z - groundCentreVelocity.z);
         entity.setDeltaMovement(velocity.x * TICK_SECONDS, velocity.y * TICK_SECONDS, velocity.z * TICK_SECONDS);
         entity.setOnGround(grounded);
         // the move since, touched at the frame's end ({@link #drive}) — run again too, as the default backend's
@@ -529,8 +552,8 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
      * NaN where none is that close.
      */
     private double blockTopUnder(double x, double feet, double z) {
-        AABB from = entity.getBoundingBox().move(x - entity.getX(), feet + FEET_ON_THE_GROUND - entity.getY(),
-                z - entity.getZ());
+        AABB from = entity.getBoundingBox()
+                .move(x - entity.getX(), feet + FEET_ON_THE_GROUND - entity.getY(), z - entity.getZ());
         double reach = -2 * FEET_ON_THE_GROUND;
         double made = Entity.collideBoundingBox(entity, new Vec3(0, reach, 0), from, entity.level(), List.of()).y;
         return made > reach ? from.minY + made : Double.NaN;
@@ -586,8 +609,8 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         Quaternionf now = holder.rotation(new Quaternionf());
         if (turnsWithGround && turnedWith == holder) {
             Quaternionf turn = now.mul(turnedFrom.conjugate(new Quaternionf()), new Quaternionf());
-            state.yaw = MovementUtils.wrapDegrees(state.yaw
-                    + MovementUtils.twistYawDegrees(turn.x, turn.y, turn.z, turn.w, MovementUtils.WORLD_UP));
+            state.yaw = MovementUtils.wrapDegrees(
+                    state.yaw + MovementUtils.twistYawDegrees(turn.x, turn.y, turn.z, turn.w, MovementUtils.WORLD_UP));
         }
         turnedWith = holder;
         turnedFrom.set(now);
@@ -600,8 +623,10 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     private void hold(Body holder) {
         Vector3d point = ground.point(new Vector3d());
         Vector3d origin = holder.position(new Vector3d());
-        Vector3f local = holder.rotation(new Quaternionf()).conjugate().transform(new Vector3f(
-                (float) (point.x - origin.x), (float) (point.y - origin.y), (float) (point.z - origin.z)));
+        Vector3f local = holder.rotation(new Quaternionf())
+                .conjugate()
+                .transform(new Vector3f(
+                        (float) (point.x - origin.x), (float) (point.y - origin.y), (float) (point.z - origin.z)));
         if (pogo != null && pogo.isValid() && pogo.bodyA() == holder) {
             pogo.setLocalFrameA(local.x, local.y, local.z, UPRIGHT);
             return;
@@ -615,8 +640,12 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         float weight = mass * GRAVITY;
         // ⚠️ colliding still: a joint's two bodies otherwise pass through each other, and it would sink into a crate it
         // stands on
-        PogoJointDef def = new PogoJointDef().bodies(holder, body).normal(0, 1, 0).spring(POGO_HERTZ, POGO_DAMPING, hover)
-                .maxForces(POGO_FORCE * weight, POGO_FORCE * weight).collideConnected(true);
+        PogoJointDef def = new PogoJointDef()
+                .bodies(holder, body)
+                .normal(0, 1, 0)
+                .spring(POGO_HERTZ, POGO_DAMPING, hover)
+                .maxForces(POGO_FORCE * weight, POGO_FORCE * weight)
+                .collideConnected(true);
         def.localFrameA(local.x, local.y, local.z, UPRIGHT);
         def.impulse = impulse;
         def.velocity = speed;
@@ -631,13 +660,27 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     private boolean castFoot(Vector3d at, float reach, CastResult out) {
         float lift = foot.radius() + 0.05f;
         // not its own ragdoll and cloth, which never meet it: let into the level by a blow, they hang about its feet
-        return physics.world().castShapeClosest(foot, at.x, at.y + lift, at.z, UPRIGHT, 0, -(reach + 0.05f), 0, MEETS,
-                EntityShapes.tagOf(entity), out) && out.body() != body && out.normal(new Vector3f()).y >= MIN_GROUND_NORMAL_Y;
+        return physics.world()
+                        .castShapeClosest(
+                                foot,
+                                at.x,
+                                at.y + lift,
+                                at.z,
+                                UPRIGHT,
+                                0,
+                                -(reach + 0.05f),
+                                0,
+                                MEETS,
+                                EntityShapes.tagOf(entity),
+                                out)
+                && out.body() != body
+                && out.normal(new Vector3f()).y >= MIN_GROUND_NORMAL_Y;
     }
 
     private MoverJoint makeDrive(Body base) {
         driveBase = base;
-        return physics.world().createJoint(new MoverJointDef().bodies(base, body).maxForce(0).collideConnected(true));
+        return physics.world()
+                .createJoint(new MoverJointDef().bodies(base, body).maxForce(0).collideConnected(true));
     }
 
     private void releasePogo() {
@@ -673,19 +716,27 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         Vec3 slowed = new Vec3(delta.x * slowdown.x, delta.y * slowdown.y, delta.z * slowdown.z);
         Vec3 wanted = looks.backedOffFromAnEdge(slowed);
         AABB box = entity.getBoundingBox().move(cursor.x, cursor.y, cursor.z);
-        double madeY = wanted.y == 0 ? 0 : Entity.collideBoundingBox(entity, new Vec3(0, wanted.y, 0), box, level,
-                level.getEntityCollisions(entity, box.expandTowards(0, wanted.y, 0))).y;
+        double madeY = wanted.y == 0
+                ? 0
+                : Entity.collideBoundingBox(
+                                entity,
+                                new Vec3(0, wanted.y, 0),
+                                box,
+                                level,
+                                level.getEntityCollisions(entity, box.expandTowards(0, wanted.y, 0)))
+                        .y;
         out.verticalCollision = !Mth.equal(wanted.y, madeY);
         madeY = cut(wanted.y, madeY);
         AABB across = box.move(0, madeY, 0);
         across = across.setMinY(Math.min(across.maxY, across.minY + hover));
         Vec3 asked = new Vec3(wanted.x, 0, wanted.z);
-        Vec3 made = Entity.collideBoundingBox(entity, asked, across, level,
-                level.getEntityCollisions(entity, across.expandTowards(asked)));
+        Vec3 made = Entity.collideBoundingBox(
+                entity, asked, across, level, level.getEntityCollisions(entity, across.expandTowards(asked)));
         out.horizontalCollision = !Mth.equal(slowed.x, made.x) || !Mth.equal(slowed.z, made.z);
         double mx = cut(asked.x, made.x), mz = cut(asked.z, made.z);
         cursor.add(mx, madeY, mz);
-        // in the mode's terms, before the web: the frame's end slows the body once ({@link #drive}), and a mode taking up
+        // in the mode's terms, before the web: the frame's end slows the body once ({@link #drive}), and a mode taking
+        // up
         // what got through a wall would have it slowed twice
         out.moved.set((float) (mx / slowdown.x), (float) (madeY / slowdown.y), (float) (mz / slowdown.z));
         // thrown off the ground, the floor it was thrown off is not landed on until it stops rising: the body is still
@@ -734,13 +785,14 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
             return;
         }
         if (touchPending) {
-            // after the modes, as Entity.move's aftermath comes inside the default backend's sweep: what the blocks give
+            // after the modes, as Entity.move's aftermath comes inside the default backend's sweep: what the blocks
+            // give
             // back (a slime block's bounce) goes into the next frame, not into this frame's fall still being stopped
             touchPending = false;
             Vec3 now = entity.getDeltaMovement();
             entity.setDeltaMovement(cameWith.x * TICK_SECONDS, cameWith.y * TICK_SECONDS, cameWith.z * TICK_SECONDS);
-            looks.afterAMoveTheyMade(touchFrom.x, touchFrom.y, touchFrom.z, grounded,
-                    grounded && entity.getY() <= touchFrom.y);
+            looks.afterAMoveTheyMade(
+                    touchFrom.x, touchFrom.y, touchFrom.z, grounded, grounded && entity.getY() <= touchFrom.y);
             entity.setDeltaMovement(now);
         }
         // a web's slowdown is the move's, as Entity.move scales the move by it
@@ -751,10 +803,13 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
             float reachIt = (float) Math.sqrt(dx * dx + dz * dz) / TICK_SECONDS;
             drive.setMaxForce(mass * Math.max(GROUND_ACCELERATION, reachIt));
             // the joint measures against its base's centre; the point under the feet of a turning base moves otherwise
-            drive.setLinearVelocity(v.x + groundVelocity.x - groundCentreVelocity.x, 0,
+            drive.setLinearVelocity(
+                    v.x + groundVelocity.x - groundCentreVelocity.x,
+                    0,
                     v.z + groundVelocity.z - groundCentreVelocity.z);
             if (landed) {
-                // came down onto it: the fall ends here, as the move's clip at the floor ends it — left in the body, the
+                // came down onto it: the fall ends here, as the move's clip at the floor ends it — left in the body,
+                // the
                 // pogo's spring let it on into the floor before it held (UE's walking sets the walking velocity)
                 Vector3f now = body.linearVelocity(new Vector3f());
                 if (now.y < groundVelocity.y) {
@@ -930,7 +985,8 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         entity.setDeltaMovement(Vec3.ZERO);
         placed.set(x, y, z);
         if (isValid()) {
-            // off whatever it stood on — an instant effect puts it here before the modes run, and what the frame's start
+            // off whatever it stood on — an instant effect puts it here before the modes run, and what the frame's
+            // start
             // found under it is not under it now: held to it at the frame's end, the spring would pull it back there
             releasePogo();
             grounded = false;

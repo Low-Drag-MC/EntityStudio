@@ -12,12 +12,11 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import com.mojang.serialization.Codec;
-import net.minecraft.network.chat.Component;
-
 import java.util.List;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
 
 /**
  * <b>A node setting an author may promote to an input pin</b> — Unreal's {@code Pin} switch on an
@@ -44,8 +43,7 @@ public final class PinnableOptions {
     /** Element id of a setting's toggle: {@code es_node_pin_<option id>}. */
     public static final String TOGGLE_ID = "es_node_pin_";
 
-    private PinnableOptions() {
-    }
+    private PinnableOptions() {}
 
     /**
      * Declares a pinnable setting.
@@ -56,10 +54,14 @@ public final class PinnableOptions {
      * @param editor      builds the ordinary row from a getter and a setter for the value INSIDE
      *                    the wrapper; the toggle is attached to the row it produces
      */
-    public static <T> void define(IOptionDefinitionContext context, String id,
-                                  TypeHandle valueHandle, T fallback, Codec<T> valueCodec,
-                                  Component displayName,
-                                  BiFunction<Supplier<T>, Consumer<T>, IConfigurable> editor) {
+    public static <T> void define(
+            IOptionDefinitionContext context,
+            String id,
+            TypeHandle valueHandle,
+            T fallback,
+            Codec<T> valueCodec,
+            Component displayName,
+            BiFunction<Supplier<T>, Consumer<T>, IConfigurable> editor) {
         define(context, id, valueHandle, fallback, valueCodec, displayName, false, editor);
     }
 
@@ -67,38 +69,52 @@ public final class PinnableOptions {
      * The same, for a setting that starts <b>pinned</b> — Unreal's {@code PinShownByDefault}, where
      * {@link #define} is its {@code PinHiddenByDefault}.
      */
-    public static <T> void define(IOptionDefinitionContext context, String id,
-                                  TypeHandle valueHandle, T fallback, Codec<T> valueCodec,
-                                  Component displayName, boolean pinnedByDefault,
-                                  BiFunction<Supplier<T>, Consumer<T>, IConfigurable> editor) {
+    public static <T> void define(
+            IOptionDefinitionContext context,
+            String id,
+            TypeHandle valueHandle,
+            T fallback,
+            Codec<T> valueCodec,
+            Component displayName,
+            boolean pinnedByDefault,
+            BiFunction<Supplier<T>, Consumer<T>, IConfigurable> editor) {
         context.addOption(id, valueHandle)
                 .withDisplayName(displayName)
                 .withCodec(PinnableValue.codec(valueCodec))
                 .withDefaultValue(new PinnableValue<>(pinnedByDefault, fallback))
-                .withConfigurable((value, type) ->
-                        IConfigurable.create(group -> buildRow(group, id, value, fallback, editor)))
+                .withConfigurable(
+                        (value, type) -> IConfigurable.create(group -> buildRow(group, id, value, fallback, editor)))
                 .showInInspectorOnly()
                 .build();
     }
 
     /** The common case: a number, with the ordinary number row. */
-    public static void defineFloat(IOptionDefinitionContext context, String id, float fallback,
-                                   Component displayName) {
+    public static void defineFloat(IOptionDefinitionContext context, String id, float fallback, Component displayName) {
         defineFloat(context, id, fallback, displayName, false);
     }
 
     /** The same, starting pinned when {@code pinnedByDefault} — Unreal's {@code PinShownByDefault}. */
-    public static void defineFloat(IOptionDefinitionContext context, String id, float fallback,
-                                   Component displayName, boolean pinnedByDefault) {
-        define(context, id, TypeHandles.FLOAT, fallback, Codec.FLOAT, displayName, pinnedByDefault,
+    public static void defineFloat(
+            IOptionDefinitionContext context,
+            String id,
+            float fallback,
+            Component displayName,
+            boolean pinnedByDefault) {
+        define(
+                context,
+                id,
+                TypeHandles.FLOAT,
+                fallback,
+                Codec.FLOAT,
+                displayName,
+                pinnedByDefault,
                 (get, set) -> IConfigurable.create(group -> group.addConfigurator(
-                        new NumberConfigurator("", get::get, v -> set.accept(v.floatValue()),
-                                fallback, true))));
+                        new NumberConfigurator("", get::get, v -> set.accept(v.floatValue()), fallback, true))));
     }
 
     /** The port a pinned number turns into. Call beside the node's own ports. */
-    public static void defineFloatPort(IPortDefinitionContext context, AnimEditorNode node,
-                                       String id, float fallback, Component displayName) {
+    public static void defineFloatPort(
+            IPortDefinitionContext context, AnimEditorNode node, String id, float fallback, Component displayName) {
         definePort(context, node, id, TypeHandles.FLOAT, fallback, displayName);
     }
 
@@ -109,9 +125,12 @@ public final class PinnableOptions {
      * {@code GraphView} builds the inspector once, when the selection changes, and never again — so
      * a row that has to look different after a click has to be a row that can <i>change</i>.
      */
-    private static <T> void buildRow(ConfiguratorGroup group, String id,
-                                     IFieldValueConfigurable value, T fallback,
-                                     BiFunction<Supplier<T>, Consumer<T>, IConfigurable> editor) {
+    private static <T> void buildRow(
+            ConfiguratorGroup group,
+            String id,
+            IFieldValueConfigurable value,
+            T fallback,
+            BiFunction<Supplier<T>, Consumer<T>, IConfigurable> editor) {
         Supplier<PinnableValue<T>> held = () -> holdOf(value, fallback);
         // a scratch group, so the toggle can go INTO the row the editor makes; adding it to the
         // caller's flat group would make the setting two rows again
@@ -146,8 +165,8 @@ public final class PinnableOptions {
             layout.width(14);
             layout.height(14);
         });
-        toggle.style(style -> style.appendTooltips(Component.translatable("es.node.option.pin"),
-                Component.translatable("es.node.option.pin.tip")));
+        toggle.style(style -> style.appendTooltips(
+                Component.translatable("es.node.option.pin"), Component.translatable("es.node.option.pin.tip")));
         toggle.setOn(pinned, false);
         // between the editor and the help icon — the editor is what gets hidden, so the toggle has
         // to be its sibling. indexOf is -1 for a row that has no tip, and List#add would throw.
@@ -173,7 +192,8 @@ public final class PinnableOptions {
     @SuppressWarnings("unchecked")
     private static <T> PinnableValue<T> holdOf(IFieldValueConfigurable value, T fallback) {
         return value.getValue() instanceof PinnableValue<?> pinnable
-                ? (PinnableValue<T>) pinnable : PinnableValue.of(fallback);
+                ? (PinnableValue<T>) pinnable
+                : PinnableValue.of(fallback);
     }
 
     /** Whether the author promoted this setting to a pin. */
@@ -188,8 +208,13 @@ public final class PinnableOptions {
      * <p>Call from {@code onDefinePorts} before the node's own ports, so a pinned setting reads
      * top-down in the order the Details lists it.
      */
-    public static void definePort(IPortDefinitionContext context, AnimEditorNode node, String id,
-                                  TypeHandle handle, Object fallback, Component displayName) {
+    public static void definePort(
+            IPortDefinitionContext context,
+            AnimEditorNode node,
+            String id,
+            TypeHandle handle,
+            Object fallback,
+            Component displayName) {
         Object current = PinnableValue.unwrap(node.rawPinnableOption(id));
         definePort(context, node, id, handle, displayName, current != null ? current : fallback);
     }
@@ -199,8 +224,13 @@ public final class PinnableOptions {
      * seed because only it can. The Sequence Player's Loop is the case: a three-way setting
      * (including "follow the clip") that a graph can only answer as a boolean.
      */
-    public static void definePort(IPortDefinitionContext context, AnimEditorNode node, String id,
-                                  TypeHandle handle, Component displayName, Object seed) {
+    public static void definePort(
+            IPortDefinitionContext context,
+            AnimEditorNode node,
+            String id,
+            TypeHandle handle,
+            Component displayName,
+            Object seed) {
         if (!isPinned(node, id)) {
             return;
         }

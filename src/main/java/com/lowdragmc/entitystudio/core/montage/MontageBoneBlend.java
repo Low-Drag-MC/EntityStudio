@@ -5,11 +5,10 @@ import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Consumer;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A montage's blend, bone by bone</b> — Unreal's {@code UBlendProfile::CalculateBoneWeight}
@@ -52,12 +51,10 @@ public final class MontageBoneBlend {
      */
     public static final float MIN_WEIGHT = 1e-5f;
 
-    private MontageBoneBlend() {
-    }
+    private MontageBoneBlend() {}
 
     /** A profile expanded against one skeleton: what each joint's number is, and what it means. */
-    public record Profile(BlendProfileMode mode, float[] scales) {
-    }
+    public record Profile(BlendProfileMode mode, float[] scales) {}
 
     /**
      * The four per-joint arrays a per-bone blend works in, made once and reused — the slot node and
@@ -121,8 +118,7 @@ public final class MontageBoneBlend {
          */
         @Nullable
         public Profile profile(Skeleton skeleton, String name) {
-            return profile(skeleton, name,
-                    message -> WarnOnce.warn("montage-blend-profile:" + name, message));
+            return profile(skeleton, name, message -> WarnOnce.warn("montage-blend-profile:" + name, message));
         }
 
         /**
@@ -179,8 +175,14 @@ public final class MontageBoneBlend {
      * @param startAlpha   the linear alpha the blend started from ({@code BlendStartAlpha})
      * @param weight       the montage's own eased weight, which is the answer for a bone at 1
      */
-    public static float boneWeight(BlendProfileMode mode, float boneFactor, AlphaBlendOption option,
-                                   float linearAlpha, float desiredValue, float startAlpha, float weight) {
+    public static float boneWeight(
+            BlendProfileMode mode,
+            float boneFactor,
+            AlphaBlendOption option,
+            float linearAlpha,
+            float desiredValue,
+            float startAlpha,
+            float weight) {
         return boneWeight(mode, boneFactor, option, null, linearAlpha, desiredValue, startAlpha, weight);
     }
 
@@ -190,9 +192,15 @@ public final class MontageBoneBlend {
      *
      * @param curve what a {@link AlphaBlendOption#CUSTOM} easing follows; null is linear
      */
-    public static float boneWeight(BlendProfileMode mode, float boneFactor, AlphaBlendOption option,
-                                   @Nullable com.lowdragmc.entitystudio.core.curve.RichCurve curve,
-                                   float linearAlpha, float desiredValue, float startAlpha, float weight) {
+    public static float boneWeight(
+            BlendProfileMode mode,
+            float boneFactor,
+            AlphaBlendOption option,
+            @Nullable com.lowdragmc.entitystudio.core.curve.RichCurve curve,
+            float linearAlpha,
+            float desiredValue,
+            float startAlpha,
+            float weight) {
         if (mode == BlendProfileMode.WEIGHT_FACTOR) {
             // ⚠️ Not clamped above 1 — a factor of 2 does mean twice the weight, and what brings it
             // back into range is the per-bone normalisation. NaN is caught, though: an authored NaN
@@ -202,7 +210,7 @@ public final class MontageBoneBlend {
             return Float.isNaN(scaled) ? MIN_WEIGHT : Math.max(scaled, MIN_WEIGHT);
         }
         if (mode != BlendProfileMode.TIME_FACTOR) {
-            return weight;   // a mask never reaches here; see Cache#expand
+            return weight; // a mask never reaches here; see Cache#expand
         }
         // ⚠️ A factor of 1 or more is the montage's own weight, exactly. Unreal takes this branch
         // before anything else (BlendProfile.cpp:424-427), so a Time Factor above 1 does NOT make a
@@ -239,9 +247,15 @@ public final class MontageBoneBlend {
         }
         float[] scales = profile.scales();
         for (int joint = 0; joint < out.length; joint++) {
-            out[joint] = boneWeight(profile.mode(), joint < scales.length ? scales[joint] : 1f,
-                    state.blendOption(), state.blendCurve(), state.blendAlpha(), state.blendDesiredValue(),
-                    state.blendStartAlpha(), weight);
+            out[joint] = boneWeight(
+                    profile.mode(),
+                    joint < scales.length ? scales[joint] : 1f,
+                    state.blendOption(),
+                    state.blendCurve(),
+                    state.blendAlpha(),
+                    state.blendDesiredValue(),
+                    state.blendStartAlpha(),
+                    weight);
         }
     }
 

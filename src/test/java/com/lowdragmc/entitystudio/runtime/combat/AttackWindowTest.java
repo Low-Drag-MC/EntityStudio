@@ -1,23 +1,22 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
-import com.lowdragmc.entitystudio.core.collision.EsShape;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
-import com.lowdragmc.entitystudio.runtime.collision.HitResult;
-import net.minecraft.world.phys.Vec3;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
-import org.junit.jupiter.api.Test;
-
-import java.lang.management.ManagementFactory;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Function;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import java.lang.management.ManagementFactory;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
 
 /**
  * {@link AttackWindow} driven without a world: scripted sources and a query that records what it
@@ -73,9 +72,15 @@ class AttackWindowTest {
     }
 
     /** One question the query was asked. */
-    record Asked(String kind, double fromX, double fromY, double fromZ, Quaternionf rotation,
-                 double toX, double toY, double toZ) {
-    }
+    record Asked(
+            String kind,
+            double fromX,
+            double fromY,
+            double fromZ,
+            Quaternionf rotation,
+            double toX,
+            double toY,
+            double toZ) {}
 
     /** Answers casts and overlaps from a function of the question, and remembers every question. */
     private static final class Scripted implements AttackWindow.Query {
@@ -84,8 +89,15 @@ class AttackWindowTest {
         Function<Asked, List<HitResult>> script = q -> List.of();
 
         @Override
-        public List<HitResult> cast(EsShape shape, double fromX, double fromY, double fromZ, Quaternionf rotation,
-                                    double toX, double toY, double toZ) {
+        public List<HitResult> cast(
+                EsShape shape,
+                double fromX,
+                double fromY,
+                double fromZ,
+                Quaternionf rotation,
+                double toX,
+                double toY,
+                double toZ) {
             return ask(new Asked("cast", fromX, fromY, fromZ, new Quaternionf(rotation), toX, toY, toZ));
         }
 
@@ -105,8 +117,22 @@ class AttackWindowTest {
     /** A volume met {@code fraction} of the way along, on a tree riding nothing. */
     private static HitResult contact(ColliderComponent part, float fraction, boolean blocking) {
         Vec3 at = new Vec3(fraction, 0, 0);
-        return new HitResult(null, part, null, null, part.objectType(), at, at, new Vector3f(0, 1, 0),
-                fraction, fraction, Vec3.ZERO, new Vec3(1, 0, 0), blocking, false, null);
+        return new HitResult(
+                null,
+                part,
+                null,
+                null,
+                part.objectType(),
+                at,
+                at,
+                new Vector3f(0, 1, 0),
+                fraction,
+                fraction,
+                Vec3.ZERO,
+                new Vec3(1, 0, 0),
+                blocking,
+                false,
+                null);
     }
 
     private static final AttackActions ACTIONS = new AttackActions().setByCaller(GameplayTag.of("damage"), 7f);
@@ -115,9 +141,18 @@ class AttackWindowTest {
         return new AttackInfo(null, null, "Heavy", 7, 3, ACTIONS, true);
     }
 
-    private static AttackWindow window(List<AttackWindow.Source> sources, Scripted query, List<Hit> hits,
-                                       boolean sweep, float reHit, int maxHits) {
-        return new AttackWindow(sources, query, hits::add, info(),
+    private static AttackWindow window(
+            List<AttackWindow.Source> sources,
+            Scripted query,
+            List<Hit> hits,
+            boolean sweep,
+            float reHit,
+            int maxHits) {
+        return new AttackWindow(
+                sources,
+                query,
+                hits::add,
+                info(),
                 new AttackRules().sweep(sweep).reHitSeconds(reHit).maxHits(maxHits));
     }
 
@@ -154,7 +189,9 @@ class AttackWindowTest {
 
         assertEquals(2, query.asked.size());
         assertEquals(new Asked("cast", 0, 0, 0, UPRIGHT, 0, 0.2, 0), query.asked.get(0));
-        assertEquals(new Asked("cast", 0, 0.2, 0, UPRIGHT, 0, 0.4, 0), query.asked.get(1),
+        assertEquals(
+                new Asked("cast", 0, 0.2, 0, UPRIGHT, 0, 0.4, 0),
+                query.asked.get(1),
                 "the second sweep starts where the first ended");
     }
 
@@ -170,15 +207,15 @@ class AttackWindowTest {
         AttackWindow window = window(List.of(blade), query, new ArrayList<>(), true, 0f, 0);
         window.begin();
 
-        window.tick(0.05f);   // the same dispatch's tick, as the dispatcher delivers it
-        window.tick(0.05f);   // and a blade simply held still
+        window.tick(0.05f); // the same dispatch's tick, as the dispatcher delivers it
+        window.tick(0.05f); // and a blade simply held still
 
         assertEquals(3, query.asked.size());
         for (Asked asked : query.asked) {
             assertEquals("overlap", asked.kind(), "nothing moved, so there is nothing to cast along");
         }
 
-        blade.at(1, 2.00001, 3);   // ten micrometres is still standing still
+        blade.at(1, 2.00001, 3); // ten micrometres is still standing still
         window.tick(0.05f);
         assertEquals("overlap", query.asked.get(3).kind());
 
@@ -239,7 +276,7 @@ class AttackWindowTest {
         List<Hit> hits = new ArrayList<>();
         AttackWindow window = window(List.of(blade), query, hits, true, 0f, 0);
 
-        window.begin();   // the prime overlap meets it: hit one, at fraction zero
+        window.begin(); // the prime overlap meets it: hit one, at fraction zero
         for (int i = 0; i < 10; i++) {
             blade.at(0, i * 0.1, 0);
             window.tick(0.05f);
@@ -258,9 +295,9 @@ class AttackWindowTest {
         List<Hit> hits = new ArrayList<>();
         AttackWindow window = window(List.of(blade), query, hits, true, 0.2f, 0);
 
-        window.begin();   // t = 0: hit
+        window.begin(); // t = 0: hit
         for (int i = 1; i <= 8; i++) {
-            window.tick(0.05f);   // t = 0.05 … 0.4: hits at 0.2 and 0.4
+            window.tick(0.05f); // t = 0.05 … 0.4: hits at 0.2 and 0.4
         }
 
         assertEquals(3, hits.size(), "at 0, 0.2 and 0.4 seconds");
@@ -274,8 +311,9 @@ class AttackWindowTest {
         Puppet left = new Puppet();
         Puppet right = new Puppet();
         Scripted query = new Scripted();
-        query.script = q -> List.of(contact(new ColliderComponent(), 0.1f, false),
-                contact(new ColliderComponent(), 0.2f, false));   // two fresh targets per question
+        query.script = q -> List.of(
+                contact(new ColliderComponent(), 0.1f, false),
+                contact(new ColliderComponent(), 0.2f, false)); // two fresh targets per question
         List<Hit> hits = new ArrayList<>();
         AttackWindow window = window(List.of(left, right), query, hits, true, 0f, 3);
 
@@ -313,7 +351,7 @@ class AttackWindowTest {
         query.asked.clear();
 
         blade.at(1, 0, 0);
-        blade.rotation.rotationY((float) Math.toRadians(90));   // a quarter turn in one tick
+        blade.rotation.rotationY((float) Math.toRadians(90)); // a quarter turn in one tick
         window.tick(0.05f);
 
         assertEquals(3, query.asked.size(), "90° at 30° a piece");
@@ -336,7 +374,8 @@ class AttackWindowTest {
         Puppet blade = new Puppet().at(0, 0, 0);
         ColliderComponent target = new ColliderComponent();
         Scripted query = new Scripted();
-        query.script = q -> q.kind().equals("cast") && q.fromX() > 0.5 ? List.of(contact(target, 0.5f, false)) : List.of();
+        query.script =
+                q -> q.kind().equals("cast") && q.fromX() > 0.5 ? List.of(contact(target, 0.5f, false)) : List.of();
         List<Hit> hits = new ArrayList<>();
         AttackWindow window = window(List.of(blade), query, hits, true, 0f, 0);
         window.begin();
@@ -346,8 +385,7 @@ class AttackWindowTest {
         window.tick(0.05f);
 
         assertEquals(1, hits.size());
-        assertEquals(2f / 3 + 0.5f / 3, hits.get(0).fraction(), 1e-5f,
-                "halfway through the third of three pieces");
+        assertEquals(2f / 3 + 0.5f / 3, hits.get(0).fraction(), 1e-5f, "halfway through the third of three pieces");
     }
 
     /**
@@ -358,14 +396,24 @@ class AttackWindowTest {
     @Test
     void theTurnIsSubsteppedByThirtyDegreesTheShortWayRound() {
         assertEquals(1, AttackWindow.substeps(new Quaternionf(), new Quaternionf()));
-        assertEquals(1, AttackWindow.substeps(new Quaternionf(), new Quaternionf().rotationY((float) Math.toRadians(29))));
-        assertEquals(1, AttackWindow.substeps(new Quaternionf(), new Quaternionf().rotationY((float) Math.toRadians(30))));
-        assertEquals(2, AttackWindow.substeps(new Quaternionf(), new Quaternionf().rotationY((float) Math.toRadians(31))));
-        assertEquals(4, AttackWindow.substeps(new Quaternionf(), new Quaternionf().rotationY((float) Math.toRadians(100))));
-        assertEquals(6, AttackWindow.substeps(new Quaternionf(), new Quaternionf().rotationY((float) Math.toRadians(180))));
-        assertEquals(AttackWindow.MAX_SUBSTEPS, AttackWindow.substeps(new Quaternionf(), new Quaternionf().rotationY((float) Math.toRadians(180))));
-        assertEquals(1, AttackWindow.substeps(new Quaternionf(), new Quaternionf().rotationY((float) Math.toRadians(359))));
-        assertEquals(1, AttackWindow.substeps(new Quaternionf(), new Quaternionf(Float.NaN, 0, 0, 1)),
+        assertEquals(
+                1, AttackWindow.substeps(new Quaternionf(), new Quaternionf().rotationY((float) Math.toRadians(29))));
+        assertEquals(
+                1, AttackWindow.substeps(new Quaternionf(), new Quaternionf().rotationY((float) Math.toRadians(30))));
+        assertEquals(
+                2, AttackWindow.substeps(new Quaternionf(), new Quaternionf().rotationY((float) Math.toRadians(31))));
+        assertEquals(
+                4, AttackWindow.substeps(new Quaternionf(), new Quaternionf().rotationY((float) Math.toRadians(100))));
+        assertEquals(
+                6, AttackWindow.substeps(new Quaternionf(), new Quaternionf().rotationY((float) Math.toRadians(180))));
+        assertEquals(
+                AttackWindow.MAX_SUBSTEPS,
+                AttackWindow.substeps(new Quaternionf(), new Quaternionf().rotationY((float) Math.toRadians(180))));
+        assertEquals(
+                1, AttackWindow.substeps(new Quaternionf(), new Quaternionf().rotationY((float) Math.toRadians(359))));
+        assertEquals(
+                1,
+                AttackWindow.substeps(new Quaternionf(), new Quaternionf(Float.NaN, 0, 0, 1)),
                 "a not-a-number turn is one cast, not none and not a hang");
     }
 
@@ -385,7 +433,9 @@ class AttackWindowTest {
         blade.present = true;
         blade.at(5, 0, 0);
         window.tick(0.05f);
-        assertEquals(List.of(new Asked("overlap", 5, 0, 0, UPRIGHT, 5, 0, 0)), query.asked,
+        assertEquals(
+                List.of(new Asked("overlap", 5, 0, 0, UPRIGHT, 5, 0, 0)),
+                query.asked,
                 "an overlap where it reappeared, not a sweep from where it was");
 
         blade.at(5, 1, 0);
@@ -417,8 +467,15 @@ class AttackWindowTest {
             private final List<HitResult> nothing = new ArrayList<>();
 
             @Override
-            public List<HitResult> cast(EsShape shape, double fromX, double fromY, double fromZ, Quaternionf rotation,
-                                        double toX, double toY, double toZ) {
+            public List<HitResult> cast(
+                    EsShape shape,
+                    double fromX,
+                    double fromY,
+                    double fromZ,
+                    Quaternionf rotation,
+                    double toX,
+                    double toY,
+                    double toZ) {
                 return nothing;
             }
 
@@ -427,10 +484,9 @@ class AttackWindowTest {
                 return nothing;
             }
         };
-        AttackWindow window = new AttackWindow(List.of(blade, tip), silent, hit -> {
-        }, info(), new AttackRules());
+        AttackWindow window = new AttackWindow(List.of(blade, tip), silent, hit -> {}, info(), new AttackRules());
         window.begin();
-        for (int i = 0; i < 2000; i++) {   // warm up
+        for (int i = 0; i < 2000; i++) { // warm up
             swing(blade, tip, i);
             window.tick(0.05f);
         }
@@ -490,7 +546,8 @@ class AttackWindowTest {
             double dx = q.toX() - q.fromX();
             double dz = q.toZ() - q.fromZ();
             double length = dx * dx + dz * dz;
-            double t = length == 0 ? 0 : Math.max(0, Math.min(1, ((x - q.fromX()) * dx + (z - q.fromZ()) * dz) / length));
+            double t =
+                    length == 0 ? 0 : Math.max(0, Math.min(1, ((x - q.fromX()) * dx + (z - q.fromZ()) * dz) / length));
             double near = Math.hypot(q.fromX() + dx * t - x, q.fromZ() + dz * t - z);
             return near <= reach ? List.of(contact(part, (float) t, false)) : List.of();
         };
@@ -506,13 +563,13 @@ class AttackWindowTest {
     void aSwingThatFollowsItsPoseIsSweptRoundTheArc() {
         ColliderComponent man = new ColliderComponent();
         double radians = Math.toRadians(75);
-        for (boolean follow : new boolean[]{true, false}) {
+        for (boolean follow : new boolean[] {true, false}) {
             Swinger blade = new Swinger().swingTo(0f);
             Scripted query = new Scripted();
             query.script = passing(Swinger.RADIUS * Math.sin(radians), Swinger.RADIUS * Math.cos(radians), 0.2, man);
             List<Hit> hits = new ArrayList<>();
-            AttackWindow window = new AttackWindow(List.of(blade), query, hits::add, info(),
-                    new AttackRules().followPose(follow));
+            AttackWindow window =
+                    new AttackWindow(List.of(blade), query, hits::add, info(), new AttackRules().followPose(follow));
             window.begin();
             query.asked.clear();
             blade.swingTo(150f);
@@ -521,13 +578,18 @@ class AttackWindowTest {
             assertEquals(5, query.asked.size(), "as many pieces either way — a 150° turn in thirty-degree ones");
             if (follow) {
                 for (Asked asked : query.asked) {
-                    assertEquals(Swinger.RADIUS, Math.hypot(asked.fromX(), asked.fromZ()), 1e-6, "every piece starts on the arc");
+                    assertEquals(
+                            Swinger.RADIUS,
+                            Math.hypot(asked.fromX(), asked.fromZ()),
+                            1e-6,
+                            "every piece starts on the arc");
                     assertEquals(Swinger.RADIUS, Math.hypot(asked.toX(), asked.toZ()), 1e-6, "and ends on it");
                 }
                 assertEquals(1, hits.size(), "and the body on the arc is met");
             } else {
                 Asked middle = query.asked.get(2);
-                assertTrue(Math.hypot(middle.fromX(), middle.fromZ()) < 0.7, "straight, the middle piece is on the chord");
+                assertTrue(
+                        Math.hypot(middle.fromX(), middle.fromZ()) < 0.7, "straight, the middle piece is on the chord");
                 assertTrue(hits.isEmpty(), "and the body on the arc is passed by");
             }
         }
@@ -539,13 +601,13 @@ class AttackWindowTest {
      */
     @Test
     void followingCastsExactlyWhatTheStraightSweepCasts() {
-        for (float degrees : new float[]{20f, 30f, 60f, 100f, 150f}) {
+        for (float degrees : new float[] {20f, 30f, 60f, 100f, 150f}) {
             int[] casts = new int[2];
             for (int follow = 0; follow < 2; follow++) {
                 Swinger blade = new Swinger().swingTo(0f);
                 Scripted query = new Scripted();
-                AttackWindow window = new AttackWindow(List.of(blade), query, hit -> {
-                }, info(), new AttackRules().followPose(follow == 1));
+                AttackWindow window = new AttackWindow(
+                        List.of(blade), query, hit -> {}, info(), new AttackRules().followPose(follow == 1));
                 window.begin();
                 query.asked.clear();
                 blade.swingTo(degrees);
@@ -553,14 +615,17 @@ class AttackWindowTest {
                 casts[follow] = query.asked.size();
                 if (follow == 1 && casts[1] > 1) {
                     for (Asked asked : query.asked) {
-                        assertEquals(Swinger.RADIUS, Math.hypot(asked.toX(), asked.toZ()), 1e-6,
-                                degrees + "°: on the arc");
+                        assertEquals(
+                                Swinger.RADIUS, Math.hypot(asked.toX(), asked.toZ()), 1e-6, degrees + "°: on the arc");
                     }
                 }
             }
             assertEquals(casts[0], casts[1], degrees + "°: as many casts either way");
-            assertEquals(AttackWindow.substeps(new Quaternionf(),
-                    new Quaternionf().rotationY((float) Math.toRadians(degrees))), casts[1], degrees + "°");
+            assertEquals(
+                    AttackWindow.substeps(
+                            new Quaternionf(), new Quaternionf().rotationY((float) Math.toRadians(degrees))),
+                    casts[1],
+                    degrees + "°");
         }
     }
 
@@ -572,8 +637,7 @@ class AttackWindowTest {
     void anInBetweenThatEndsElsewhereIsNotFollowed() {
         Swinger blade = new Swinger().swingTo(0f);
         Scripted query = new Scripted();
-        AttackWindow window = new AttackWindow(List.of(blade), query, hit -> {
-        }, info(), new AttackRules());
+        AttackWindow window = new AttackWindow(List.of(blade), query, hit -> {}, info(), new AttackRules());
         window.begin();
         query.asked.clear();
         blade.drift = 0.5;
@@ -590,8 +654,15 @@ class AttackWindowTest {
         List<HitResult> nothing = List.of();
         AttackWindow.Query silent = new AttackWindow.Query() {
             @Override
-            public List<HitResult> cast(EsShape shape, double fromX, double fromY, double fromZ, Quaternionf rotation,
-                                        double toX, double toY, double toZ) {
+            public List<HitResult> cast(
+                    EsShape shape,
+                    double fromX,
+                    double fromY,
+                    double fromZ,
+                    Quaternionf rotation,
+                    double toX,
+                    double toY,
+                    double toZ) {
                 return nothing;
             }
 
@@ -600,8 +671,7 @@ class AttackWindowTest {
                 return nothing;
             }
         };
-        AttackWindow window = new AttackWindow(List.of(blade), silent, hit -> {
-        }, info(), new AttackRules());
+        AttackWindow window = new AttackWindow(List.of(blade), silent, hit -> {}, info(), new AttackRules());
         window.begin();
         var threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
         for (int i = 0; i < 2000; i++) {
@@ -622,12 +692,26 @@ class AttackWindowTest {
 
     /** A volume met at {@code point}, on a tree riding nothing — what a client's report names. */
     private static HitResult met(ColliderComponent part, Vec3 point, float time) {
-        return new HitResult(null, part, null, null, part.objectType(), point, point, new Vector3f(1, 0, 0),
-                time, 0.0, Vec3.ZERO, point, false, false, null);
+        return new HitResult(
+                null,
+                part,
+                null,
+                null,
+                part.objectType(),
+                point,
+                point,
+                new Vector3f(1, 0, 0),
+                time,
+                0.0,
+                Vec3.ZERO,
+                point,
+                false,
+                false,
+                null);
     }
 
-    private static AttackWindow reporting(List<AttackWindow.Source> sources, Scripted query, List<Hit> hits,
-                                          AttackRules rules) {
+    private static AttackWindow reporting(
+            List<AttackWindow.Source> sources, Scripted query, List<Hit> hits, AttackRules rules) {
         AttackWindow window = new AttackWindow(sources, query, hits::add, info(), rules);
         window.takeReports();
         window.begin();
@@ -674,7 +758,8 @@ class AttackWindowTest {
         window.begin();
         query.script = q -> List.of(contact(chest, 0f, false));
 
-        assertEquals(AttackWindow.Verdict.REFUSED,
+        assertEquals(
+                AttackWindow.Verdict.REFUSED,
                 window.admit(new AttackWindow.Report(0, met(chest, new Vec3(1, 1, 0), 0.5f), 0.5f), 1f));
         assertTrue(hits.isEmpty());
     }
@@ -695,10 +780,13 @@ class AttackWindowTest {
         query.script = q -> q.kind().equals("overlap") ? List.of(contact(chest, 0f, false)) : List.of();
 
         Vec3 seen = new Vec3(2, 1, 0);
-        assertEquals(AttackWindow.Verdict.LANDED,
+        assertEquals(
+                AttackWindow.Verdict.LANDED,
                 window.admit(new AttackWindow.Report(0, met(chest, seen, 0.25f), 0.4f), 1f));
 
-        assertEquals(List.of(new Asked("overlap", 2, 1, 0, UPRIGHT, 2, 1, 0)), query.asked,
+        assertEquals(
+                List.of(new Asked("overlap", 2, 1, 0, UPRIGHT, 2, 1, 0)),
+                query.asked,
                 "looked for where the client said it struck");
         assertEquals(1, hits.size());
         Hit hit = hits.get(0);
@@ -742,8 +830,8 @@ class AttackWindowTest {
         window.tick(0.05f);
         assertEquals(1, hits.size(), "this side's sweep struck it");
         // from here the chest is only found where the report says it was struck, never by the blade's own overlaps
-        query.script = q -> q.kind().equals("overlap") && q.fromX() == 0.5 ? List.of(contact(chest, 0f, false))
-                : List.of();
+        query.script =
+                q -> q.kind().equals("overlap") && q.fromX() == 0.5 ? List.of(contact(chest, 0f, false)) : List.of();
 
         AttackWindow.Report report = new AttackWindow.Report(0, met(chest, new Vec3(0.5, 1, 0), 0.5f), 0.5f);
         assertEquals(AttackWindow.Verdict.REFUSED, window.admit(report, 1f), "struck already, within the interval");
@@ -767,9 +855,11 @@ class AttackWindowTest {
         AttackWindow window = reporting(List.of(blade), query, hits, new AttackRules().maxHits(1));
         query.script = q -> List.of(contact(chest, 0f, false), contact(head, 0f, false));
 
-        assertEquals(AttackWindow.Verdict.LANDED,
+        assertEquals(
+                AttackWindow.Verdict.LANDED,
                 window.admit(new AttackWindow.Report(0, met(chest, new Vec3(1, 1, 0), 0f), 0f), 1f));
-        assertEquals(AttackWindow.Verdict.REFUSED,
+        assertEquals(
+                AttackWindow.Verdict.REFUSED,
                 window.admit(new AttackWindow.Report(0, met(head, new Vec3(1, 2, 0), 0f), 0f), 1f));
         assertEquals(1, hits.size());
     }
@@ -786,8 +876,22 @@ class AttackWindowTest {
 
         assertEquals(AttackWindow.Verdict.REFUSED, window.admit(new AttackWindow.Report(1, onChest, 0f), 1f));
         assertEquals(AttackWindow.Verdict.REFUSED, window.admit(new AttackWindow.Report(-1, onChest, 0f), 1f));
-        HitResult wall = new HitResult(null, null, net.minecraft.core.BlockPos.ZERO, null, "es:world", Vec3.ZERO,
-                Vec3.ZERO, new Vector3f(0, 1, 0), 0f, 0.0, Vec3.ZERO, Vec3.ZERO, true, false, null);
+        HitResult wall = new HitResult(
+                null,
+                null,
+                net.minecraft.core.BlockPos.ZERO,
+                null,
+                "es:world",
+                Vec3.ZERO,
+                Vec3.ZERO,
+                new Vector3f(0, 1, 0),
+                0f,
+                0.0,
+                Vec3.ZERO,
+                Vec3.ZERO,
+                true,
+                false,
+                null);
         assertEquals(AttackWindow.Verdict.REFUSED, window.admit(new AttackWindow.Report(0, wall, 0f), 1f));
         assertTrue(hits.isEmpty());
     }
@@ -803,12 +907,26 @@ class AttackWindowTest {
         Scripted query = new Scripted();
         List<Hit> hits = new ArrayList<>();
         AttackWindow window = reporting(List.of(blade), query, hits, new AttackRules().reHitSeconds(0.01f));
-        query.script = q -> List.of(contact(chest, 0f, false));   // this side's own normal: (0, 1, 0)
+        query.script = q -> List.of(contact(chest, 0f, false)); // this side's own normal: (0, 1, 0)
         Vec3 seen = new Vec3(1, 1, 0);
         Vec3 nowhere = new Vec3(Double.POSITIVE_INFINITY, 0, 0);
-        HitResult wild = new HitResult(null, chest, null, null, chest.objectType(), nowhere, seen,
-                new Vector3f(Float.NaN, 0, 0), new Vector3f(3, 0, 0), Float.NaN, Double.NaN, nowhere, nowhere,
-                false, true, null);
+        HitResult wild = new HitResult(
+                null,
+                chest,
+                null,
+                null,
+                chest.objectType(),
+                nowhere,
+                seen,
+                new Vector3f(Float.NaN, 0, 0),
+                new Vector3f(3, 0, 0),
+                Float.NaN,
+                Double.NaN,
+                nowhere,
+                nowhere,
+                false,
+                true,
+                null);
 
         assertEquals(AttackWindow.Verdict.LANDED, window.admit(new AttackWindow.Report(0, wild, 7f), 1f));
 
@@ -854,7 +972,7 @@ class AttackWindowTest {
 
     private static void swing(Puppet blade, Puppet tip, int i) {
         blade.at(i * 0.1, 0, 0);
-        blade.rotation.rotationY((float) Math.toRadians(i * 45 % 360));   // a sub-stepped turn each tick
+        blade.rotation.rotationY((float) Math.toRadians(i * 45 % 360)); // a sub-stepped turn each tick
         tip.at(0, i * 0.1, 0);
     }
 

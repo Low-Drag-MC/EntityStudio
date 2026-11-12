@@ -8,12 +8,11 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModel;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A state tree node written as a graph</b> — Unreal's Blueprint StateTree nodes (doc 52 §4.1,
@@ -46,7 +45,8 @@ public abstract class EsStateTreeNodeGraph extends EsScriptGraph {
             case EVALUATOR -> Evaluator::new;
             case CONSIDERATION -> Consideration::new;
             // Unreal has no Blueprint property function
-            case PROPERTY_FUNCTION -> throw new IllegalArgumentException("a property function is not written as a graph");
+            case PROPERTY_FUNCTION ->
+                throw new IllegalArgumentException("a property function is not written as a graph");
         };
     }
 
@@ -83,8 +83,8 @@ public abstract class EsStateTreeNodeGraph extends EsScriptGraph {
      * A state of the tree a node is in — Unreal's {@code FStateTreeStateLink}, what Request Transition is handed: a variable
      * of it is picked on the node in the tree's Details, a graph not knowing the trees it is used in.
      */
-    public static final TypeHandle STATE_LINK = TypeHandleHelpers.fromType(StateTreeStateLink.class,
-            "State Tree State Link");
+    public static final TypeHandle STATE_LINK =
+            TypeHandleHelpers.fromType(StateTreeStateLink.class, "State Tree State Link");
 
     /**
      * What a variable of these graphs can be — so what a property of a node written as one can be, and a tree's parameter
@@ -93,7 +93,8 @@ public abstract class EsStateTreeNodeGraph extends EsScriptGraph {
     public static List<TypeHandle> variableTypes() {
         List<TypeHandle> known = variableTypes;
         if (known == null) {
-            known = List.copyOf(factory(StateTreeNodeTypes.Kind.TASK).get().graphModel.getVariableSupportTypes());
+            known = List.copyOf(
+                    factory(StateTreeNodeTypes.Kind.TASK).get().graphModel.getVariableSupportTypes());
             variableTypes = known;
         }
         return known;
@@ -162,8 +163,8 @@ public abstract class EsStateTreeNodeGraph extends EsScriptGraph {
 
     /** Unreal's {@code UStateTreeConsiderationBlueprintBase}: asked, it answers — a function graph, as a condition. */
     public static class Consideration extends EsStateTreeNodeGraph implements EsFunctionGraph {
-        public static final GraphNodeRegistry NODE_REGISTRY = registry("state_tree_consideration_graph",
-                Consideration.class);
+        public static final GraphNodeRegistry NODE_REGISTRY =
+                registry("state_tree_consideration_graph", Consideration.class);
 
         @Override
         public StateTreeNodeTypes.Kind kind() {

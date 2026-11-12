@@ -93,16 +93,19 @@ public final class ActionRuntime {
      * @param boundModifiers likewise
      * @param raw            what the device said, before anything is applied to it
      */
-    public void feed(TriggerContext context, List<InputTrigger> boundTriggers,
-                     List<InputModifier> boundModifiers, InputValue raw, float deltaSeconds) {
+    public void feed(
+            TriggerContext context,
+            List<InputTrigger> boundTriggers,
+            List<InputModifier> boundModifiers,
+            InputValue raw,
+            float deltaSeconds) {
         fedThisTick = true;
         InputValue modified = applyModifiers(boundModifiers, raw.as(def.valueType()), deltaSeconds);
 
         scratch.reset();
         scratch.evaluate(context, boundTriggers, modified, deltaSeconds);
         // what a bare non-zero value means when this mapping declared no triggers at all
-        scratch.setStateForNoTriggers(
-                modified.isNonZero() ? TriggerState.TRIGGERED : TriggerState.NONE);
+        scratch.setStateForNoTriggers(modified.isNonZero() ? TriggerState.TRIGGERED : TriggerState.NONE);
         scratch.setMappingTriggersApplied(!boundTriggers.isEmpty());
 
         if (modified.isNonZero()) {
@@ -149,8 +152,7 @@ public final class ActionRuntime {
             // W and S on a WASD action and the value is (0,0) while the action fires every tick;
             // anything bound to "on Move triggered" then runs while the character stands still.
             // The documented rule is "always fire, unless value is 0", and this is that rule.
-            best.setStateForNoTriggers(
-                    value.isNonZero() ? TriggerState.TRIGGERED : TriggerState.NONE);
+            best.setStateForNoTriggers(value.isNonZero() ? TriggerState.TRIGGERED : TriggerState.NONE);
             TriggerState fromMappings = best.state();
             state = best.evaluate(context, triggers, value, deltaSeconds);
             if (best.mappingTriggersApplied()) {
@@ -198,8 +200,7 @@ public final class ActionRuntime {
      * otherwise leave a value in a component nothing downstream reads, and the next modifier in the
      * chain would work on it.
      */
-    private InputValue applyModifiers(List<InputModifier> chain, InputValue value,
-                                      float deltaSeconds) {
+    private InputValue applyModifiers(List<InputModifier> chain, InputValue value, float deltaSeconds) {
         InputValue current = value;
         for (int i = 0; i < chain.size(); i++) {
             current = chain.get(i).modify(current, deltaSeconds).as(def.valueType());

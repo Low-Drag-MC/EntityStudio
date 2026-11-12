@@ -4,12 +4,11 @@ import com.lowdragmc.entitystudio.runtime.input.InputValue;
 import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.mojang.blaze3d.platform.InputConstants;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * Turns a {@link KeySpec} into what it is worth right now.
@@ -38,8 +37,7 @@ public final class ClientKeys {
      */
     private static final Map<KeySpec, Float> OVERRIDES = new HashMap<>();
 
-    private ClientKeys() {
-    }
+    private ClientKeys() {}
 
     /**
      * What this key is worth this tick, and how many edges it saw.
@@ -86,8 +84,8 @@ public final class ClientKeys {
             return Sample.NOTHING;
         }
         InputConstants.Key key = mapping.getKey();
-        return new Sample(InputValue.of(mapping.isDown() ? 1f : 0f),
-                ClientKeyEdges.presses(key), ClientKeyEdges.releases(key));
+        return new Sample(
+                InputValue.of(mapping.isDown() ? 1f : 0f), ClientKeyEdges.presses(key), ClientKeyEdges.releases(key));
     }
 
     @Nullable
@@ -129,10 +127,11 @@ public final class ClientKeys {
         // context; this is the nearest equivalent, and without it typing "w" into chat walks the
         // character — and the click that closes a menu, still down as it closes, attacks. The edges
         // are filtered the same way where they are counted (ClientKeyEdges)
-        boolean down = ClientKeyEdges.gameHasInput() && !ClientKeyEdges.heldElsewhere(key)
-                && ClientKeyEdges.physicallyDown(Minecraft.getInstance().getWindow().getWindow(), key);
-        return new Sample(InputValue.of(down ? 1f : 0f),
-                ClientKeyEdges.presses(key), ClientKeyEdges.releases(key));
+        boolean down = ClientKeyEdges.gameHasInput()
+                && !ClientKeyEdges.heldElsewhere(key)
+                && ClientKeyEdges.physicallyDown(
+                        Minecraft.getInstance().getWindow().getWindow(), key);
+        return new Sample(InputValue.of(down ? 1f : 0f), ClientKeyEdges.presses(key), ClientKeyEdges.releases(key));
     }
 
     /**
@@ -152,10 +151,8 @@ public final class ClientKeys {
         return switch (name) {
             case KeyCatalogue.MOUSE_X -> new Sample(InputValue.of(ClientMouse.x()), 0, 0);
             case KeyCatalogue.MOUSE_Y -> new Sample(InputValue.of(ClientMouse.y()), 0, 0);
-            case KeyCatalogue.VIEW_TURNED_YAW ->
-                    new Sample(InputValue.of(ClientLookDelta.yaw()), 0, 0);
-            case KeyCatalogue.VIEW_TURNED_PITCH ->
-                    new Sample(InputValue.of(ClientLookDelta.pitch()), 0, 0);
+            case KeyCatalogue.VIEW_TURNED_YAW -> new Sample(InputValue.of(ClientLookDelta.yaw()), 0, 0);
+            case KeyCatalogue.VIEW_TURNED_PITCH -> new Sample(InputValue.of(ClientLookDelta.pitch()), 0, 0);
             default -> Sample.NOTHING;
         };
     }

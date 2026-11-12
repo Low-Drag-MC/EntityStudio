@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
@@ -8,10 +12,6 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link PoseFollow}: a blade on a joint chain, captured at two poses, rebuilt in between the way an animation is
@@ -22,8 +22,8 @@ class PoseFollowTest {
     private static final float EPS = 1e-4f;
 
     /** A hip, a shoulder a block above it, and a hand a block out along the shoulder's +Z. */
-    private static final Skeleton ARM = new Skeleton(new Joint[]{
-            new Joint("hip", -1), new Joint("shoulder", 0), new Joint("hand", 1)}, bind());
+    private static final Skeleton ARM =
+            new Skeleton(new Joint[] {new Joint("hip", -1), new Joint("shoulder", 0), new Joint("hand", 1)}, bind());
 
     private static LocalPose bind() {
         LocalPose pose = new LocalPose(3);
@@ -90,8 +90,7 @@ class PoseFollowTest {
         double shoulderZ = -50.0 + 0.3;
         double out = Math.hypot(at[0] - 100.0, at[2] - shoulderZ);
         assertEquals(1.5, out, EPS, "on the arc, a block and a half from the shoulder carried half way");
-        assertEquals(75.0, Math.toDegrees(Math.atan2(at[0] - 100.0, at[2] - shoulderZ)), 0.01,
-                "half way round it");
+        assertEquals(75.0, Math.toDegrees(Math.atan2(at[0] - 100.0, at[2] - shoulderZ)), 0.01, "half way round it");
         assertEquals(75f, (float) Math.toDegrees(turn.angle()), 0.01f);
     }
 
@@ -109,8 +108,11 @@ class PoseFollowTest {
 
     /** Where the volume is with the rig at {@code rig} turned {@code rigYaw}°, the arm posed, the tail under the hand. */
     private static Matrix4f volumeAt(float rigYaw, Vector3f rig, float shoulder, float hand, Matrix4f tail) {
-        return new Matrix4f().translation(rig).rotateY((float) Math.toRadians(rigYaw))
-                .mul(posed(shoulder, hand).matrix(2)).mul(tail);
+        return new Matrix4f()
+                .translation(rig)
+                .rotateY((float) Math.toRadians(rigYaw))
+                .mul(posed(shoulder, hand).matrix(2))
+                .mul(tail);
     }
 
     /**
@@ -125,26 +127,34 @@ class PoseFollowTest {
         Vector3f rig0 = new Vector3f();
         Vector3f rig1 = new Vector3f(0.4f, 0f, 0.9f);
         PoseFollow follow = new PoseFollow();
-        for (float[] pose : new float[][]{{0f, 0f, 10f}, {60f, 120f, 70f}}) {
+        for (float[] pose : new float[][] {{0f, 0f, 10f}, {60f, 120f, 70f}}) {
             Vector3f rig = pose[0] == 0f ? rig0 : rig1;
             Matrix4f rigMatrix = new Matrix4f().translation(rig).rotateY((float) Math.toRadians(pose[0]));
             Matrix4f volume = volumeAt(pose[0], rig, pose[1], pose[2], tail);
             Vector3f at = volume.getTranslation(new Vector3f());
             Quaternionf turn = volume.getUnnormalizedRotation(new Quaternionf()).normalize();
-            follow.capture(ARM, posed(pose[1], pose[2]), 2, rigMatrix, new Matrix4f().translation(at).rotate(turn),
-                    -30.0, 70.0, 12.0);
+            follow.capture(
+                    ARM,
+                    posed(pose[1], pose[2]),
+                    2,
+                    rigMatrix,
+                    new Matrix4f().translation(at).rotate(turn),
+                    -30.0,
+                    70.0,
+                    12.0);
         }
-        for (float alpha : new float[]{0.25f, 0.5f, 0.75f}) {
+        for (float alpha : new float[] {0.25f, 0.5f, 0.75f}) {
             double[] at = new double[3];
             Quaternionf turn = new Quaternionf();
             assertTrue(follow.at(alpha, at, turn));
-            Matrix4f expected = volumeAt(60f * alpha, new Vector3f(rig0).lerp(rig1, alpha), 120f * alpha,
-                    10f + 60f * alpha, tail);
+            Matrix4f expected =
+                    volumeAt(60f * alpha, new Vector3f(rig0).lerp(rig1, alpha), 120f * alpha, 10f + 60f * alpha, tail);
             Vector3f place = expected.getTranslation(new Vector3f());
             assertEquals(-30.0 + place.x, at[0], EPS, alpha + ": x");
             assertEquals(70.0 + place.y, at[1], EPS, alpha + ": y");
             assertEquals(12.0 + place.z, at[2], EPS, alpha + ": z");
-            Quaternionf want = expected.getUnnormalizedRotation(new Quaternionf()).normalize();
+            Quaternionf want =
+                    expected.getUnnormalizedRotation(new Quaternionf()).normalize();
             assertEquals(1f, Math.abs(want.dot(turn)), 1e-5f, alpha + ": turned as the in-between is");
         }
     }

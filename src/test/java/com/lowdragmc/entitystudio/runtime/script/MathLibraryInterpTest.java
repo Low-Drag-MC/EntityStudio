@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The Interp To family in {@link MathLibrary} — Unreal's {@code FMath} bodies ({@code UnrealMath.cpp:2562-2698},
@@ -39,23 +39,25 @@ class MathLibraryInterpTest {
 
     @Test
     void vInterpToGoesAPartOfWhatIsLeftAndCallsAKindaSmallGapThere() {
-        assertVector(new Vector3f(5f, 0f, 0f), MathLibrary.vInterpTo(new Vector3f(), new Vector3f(10f, 0f, 0f),
-                0.05f, 10f));
+        assertVector(
+                new Vector3f(5f, 0f, 0f), MathLibrary.vInterpTo(new Vector3f(), new Vector3f(10f, 0f, 0f), 0.05f, 10f));
         // 0.005² is 2.5e-5: under KINDA_SMALL_NUMBER (1e-4), where FInterpTo's SMALL_NUMBER would still ease it
-        assertVector(new Vector3f(0.005f, 0f, 0f), MathLibrary.vInterpTo(new Vector3f(),
-                new Vector3f(0.005f, 0f, 0f), 0.05f, 1f));
-        assertVector(new Vector3f(1f, 2f, 3f), MathLibrary.vInterpTo(new Vector3f(), new Vector3f(1f, 2f, 3f),
-                0.05f, 0f));
+        assertVector(
+                new Vector3f(0.005f, 0f, 0f),
+                MathLibrary.vInterpTo(new Vector3f(), new Vector3f(0.005f, 0f, 0f), 0.05f, 1f));
+        assertVector(
+                new Vector3f(1f, 2f, 3f), MathLibrary.vInterpTo(new Vector3f(), new Vector3f(1f, 2f, 3f), 0.05f, 0f));
     }
 
     @Test
     void vInterpToConstantMovesAlongTheLineAndStaysPutWithNoSpeed() {
-        assertVector(new Vector3f(0.6f, 0.8f, 0f), MathLibrary.vInterpToConstant(new Vector3f(),
-                new Vector3f(3f, 4f, 0f), 0.1f, 10f));
-        assertVector(new Vector3f(), MathLibrary.vInterpToConstant(new Vector3f(), new Vector3f(3f, 4f, 0f), 0.1f,
-                0f));
-        assertVector(new Vector3f(3f, 4f, 0f), MathLibrary.vInterpToConstant(new Vector3f(2.5f, 4f, 0f),
-                new Vector3f(3f, 4f, 0f), 0.1f, 10f));
+        assertVector(
+                new Vector3f(0.6f, 0.8f, 0f),
+                MathLibrary.vInterpToConstant(new Vector3f(), new Vector3f(3f, 4f, 0f), 0.1f, 10f));
+        assertVector(new Vector3f(), MathLibrary.vInterpToConstant(new Vector3f(), new Vector3f(3f, 4f, 0f), 0.1f, 0f));
+        assertVector(
+                new Vector3f(3f, 4f, 0f),
+                MathLibrary.vInterpToConstant(new Vector3f(2.5f, 4f, 0f), new Vector3f(3f, 4f, 0f), 0.1f, 10f));
     }
 
     @Test
@@ -72,31 +74,39 @@ class MathLibraryInterpTest {
     @Test
     void rInterpToTurnsTheShortWayAndFoldsTheResult() {
         // 170 to -150 is 40 degrees on, not 320 back: half of it lands on 190, which is -170
-        assertVector(new Vector3f(0f, -170f, 0f), MathLibrary.rInterpTo(new Vector3f(0f, 170f, 0f),
-                new Vector3f(0f, -150f, 0f), 0.05f, 10f));
-        assertVector(new Vector3f(-5f, 0f, 10f), MathLibrary.rInterpTo(new Vector3f(0f, 0f, 20f),
-                new Vector3f(-10f, 0f, 0f), 0.05f, 10f));
+        assertVector(
+                new Vector3f(0f, -170f, 0f),
+                MathLibrary.rInterpTo(new Vector3f(0f, 170f, 0f), new Vector3f(0f, -150f, 0f), 0.05f, 10f));
+        assertVector(
+                new Vector3f(-5f, 0f, 10f),
+                MathLibrary.rInterpTo(new Vector3f(0f, 0f, 20f), new Vector3f(-10f, 0f, 0f), 0.05f, 10f));
     }
 
     @Test
     void rInterpToHoldsWithNoTimeEvenAtNoSpeed() {
         // the zero-time test comes before the speed's: no time, no move, whatever the speed says
-        assertVector(new Vector3f(0f, 30f, 0f), MathLibrary.rInterpTo(new Vector3f(0f, 30f, 0f),
-                new Vector3f(0f, 90f, 0f), 0f, 0f));
-        assertVector(new Vector3f(0f, 90f, 0f), MathLibrary.rInterpTo(new Vector3f(0f, 30f, 0f),
-                new Vector3f(0f, 90f, 0f), 0.05f, 0f));
+        assertVector(
+                new Vector3f(0f, 30f, 0f),
+                MathLibrary.rInterpTo(new Vector3f(0f, 30f, 0f), new Vector3f(0f, 90f, 0f), 0f, 0f));
+        assertVector(
+                new Vector3f(0f, 90f, 0f),
+                MathLibrary.rInterpTo(new Vector3f(0f, 30f, 0f), new Vector3f(0f, 90f, 0f), 0.05f, 0f));
         // a full turn apart is no turn at all: the target as given, not the current
-        assertVector(new Vector3f(0f, 370f, 0f), MathLibrary.rInterpTo(new Vector3f(0f, 10f, 0f),
-                new Vector3f(0f, 370f, 0f), 0.05f, 10f));
+        assertVector(
+                new Vector3f(0f, 370f, 0f),
+                MathLibrary.rInterpTo(new Vector3f(0f, 10f, 0f), new Vector3f(0f, 370f, 0f), 0.05f, 10f));
     }
 
     @Test
     void rInterpToConstantStepsEachAxisAtMostTheSpeed() {
-        assertVector(new Vector3f(25f, 175f, 0f), MathLibrary.rInterpToConstant(new Vector3f(30f, 170f, 0f),
-                new Vector3f(0f, -150f, 0f), 0.05f, 100f));
-        assertVector(new Vector3f(0f, -177f, 0f), MathLibrary.rInterpToConstant(new Vector3f(0f, 178f, 0f),
-                new Vector3f(0f, -150f, 0f), 0.05f, 100f));
-        assertVector(new Vector3f(0f, 5f, 0f), MathLibrary.rInterpToConstant(new Vector3f(0f, 2f, 0f),
-                new Vector3f(0f, 5f, 0f), 0.05f, 100f));
+        assertVector(
+                new Vector3f(25f, 175f, 0f),
+                MathLibrary.rInterpToConstant(new Vector3f(30f, 170f, 0f), new Vector3f(0f, -150f, 0f), 0.05f, 100f));
+        assertVector(
+                new Vector3f(0f, -177f, 0f),
+                MathLibrary.rInterpToConstant(new Vector3f(0f, 178f, 0f), new Vector3f(0f, -150f, 0f), 0.05f, 100f));
+        assertVector(
+                new Vector3f(0f, 5f, 0f),
+                MathLibrary.rInterpToConstant(new Vector3f(0f, 2f, 0f), new Vector3f(0f, 5f, 0f), 0.05f, 100f));
     }
 }

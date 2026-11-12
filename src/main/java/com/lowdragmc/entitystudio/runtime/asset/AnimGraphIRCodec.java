@@ -8,16 +8,15 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.io.FloatPacking;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 
 /**
  * NBT codec for {@link IRGraph} — the {@code ir} segment of an .es_abp asset
@@ -37,8 +36,7 @@ public final class AnimGraphIRCodec {
     private static final byte VAL_FLOAT_ARRAY = 5;
     private static final byte VAL_STRING_ARRAY = 6;
 
-    private AnimGraphIRCodec() {
-    }
+    private AnimGraphIRCodec() {}
 
     public static CompoundTag write(IRGraph graph) {
         CompoundTag tag = new CompoundTag();
@@ -135,8 +133,8 @@ public final class AnimGraphIRCodec {
         List<IRNode> nodes = new ArrayList<>(nodesTag.size());
         for (int i = 0; i < nodesTag.size(); i++) {
             CompoundTag nodeTag = nodesTag.getCompound(i);
-            nodes.add(new IRNode(nodeTag.getUUID("id"), nodeTag.getString("type"),
-                    readValueMap(nodeTag.getCompound("options"))));
+            nodes.add(new IRNode(
+                    nodeTag.getUUID("id"), nodeTag.getString("type"), readValueMap(nodeTag.getCompound("options"))));
         }
 
         ListTag wiresTag = tag.getList("wires", Tag.TAG_COMPOUND);
@@ -144,8 +142,10 @@ public final class AnimGraphIRCodec {
         for (int i = 0; i < wiresTag.size(); i++) {
             CompoundTag wireTag = wiresTag.getCompound(i);
             wires.add(new IRWire(
-                    wireTag.getUUID("from"), wireTag.getString("fromPort"),
-                    wireTag.getUUID("to"), wireTag.getString("toPort"),
+                    wireTag.getUUID("from"),
+                    wireTag.getString("fromPort"),
+                    wireTag.getUUID("to"),
+                    wireTag.getString("toPort"),
                     wireTag.contains("attrs", Tag.TAG_COMPOUND) ? readValueMap(wireTag.getCompound("attrs")) : Map.of(),
                     wireTag.contains("nestedKey", Tag.TAG_STRING) ? wireTag.getString("nestedKey") : null));
         }
@@ -159,9 +159,10 @@ public final class AnimGraphIRCodec {
             for (int c = 0; c < defaults.length; c++) {
                 defaults[c] = varTag.getFloat(c == 0 ? "default" : "default" + c);
             }
-            variables.add(varTag.contains("ref", Tag.TAG_STRING)
-                    ? IRVariable.reference(varTag.getString("name"), type, varTag.getString("ref"))
-                    : new IRVariable(varTag.getString("name"), type, defaults));
+            variables.add(
+                    varTag.contains("ref", Tag.TAG_STRING)
+                            ? IRVariable.reference(varTag.getString("name"), type, varTag.getString("ref"))
+                            : new IRVariable(varTag.getString("name"), type, defaults));
         }
 
         ListTag layersTag = tag.getList("layers", Tag.TAG_COMPOUND);
@@ -181,9 +182,16 @@ public final class AnimGraphIRCodec {
         for (String key : nestedTag.getAllKeys()) {
             nested.put(key, read(nestedTag.getCompound(key)));
         }
-        return new IRGraph(irVersion, graphType, nodes, wires, variables, nested,
+        return new IRGraph(
+                irVersion,
+                graphType,
+                nodes,
+                wires,
+                variables,
+                nested,
                 // absent on graphs written before root motion existed — those get the default
-                RootMotionMode.parse(tag.getString("rootMotionMode")), layers);
+                RootMotionMode.parse(tag.getString("rootMotionMode")),
+                layers);
     }
 
     private static CompoundTag writeValueMap(Map<String, Object> values) {
@@ -230,23 +238,26 @@ public final class AnimGraphIRCodec {
         for (String key : tag.getAllKeys()) {
             CompoundTag valueTag = tag.getCompound(key);
             byte type = valueTag.getByte("t");
-            Object value = switch (type) {
-                case VAL_STRING -> valueTag.getString("v");
-                case VAL_INT -> valueTag.getInt("v");
-                case VAL_FLOAT -> valueTag.getFloat("v");
-                case VAL_BOOL -> valueTag.getBoolean("v");
-                case VAL_INT_ARRAY -> valueTag.getIntArray("v");
-                case VAL_FLOAT_ARRAY -> FloatPacking.unpack(valueTag.getIntArray("v"));
-                case VAL_STRING_ARRAY -> {
-                    ListTag list = valueTag.getList("v", Tag.TAG_STRING);
-                    String[] strings = new String[list.size()];
-                    for (int i = 0; i < strings.length; i++) {
-                        strings[i] = list.getString(i);
-                    }
-                    yield strings;
-                }
-                default -> throw new IllegalArgumentException("unknown IR option type code " + type + " for key '" + key + "'");
-            };
+            Object value =
+                    switch (type) {
+                        case VAL_STRING -> valueTag.getString("v");
+                        case VAL_INT -> valueTag.getInt("v");
+                        case VAL_FLOAT -> valueTag.getFloat("v");
+                        case VAL_BOOL -> valueTag.getBoolean("v");
+                        case VAL_INT_ARRAY -> valueTag.getIntArray("v");
+                        case VAL_FLOAT_ARRAY -> FloatPacking.unpack(valueTag.getIntArray("v"));
+                        case VAL_STRING_ARRAY -> {
+                            ListTag list = valueTag.getList("v", Tag.TAG_STRING);
+                            String[] strings = new String[list.size()];
+                            for (int i = 0; i < strings.length; i++) {
+                                strings[i] = list.getString(i);
+                            }
+                            yield strings;
+                        }
+                        default ->
+                            throw new IllegalArgumentException(
+                                    "unknown IR option type code " + type + " for key '" + key + "'");
+                    };
             values.put(key, value);
         }
         return values;
@@ -291,8 +302,7 @@ public final class AnimGraphIRCodec {
             // cannot resolve keeps the recorded width so the parameter block stays laid out the way
             // the graph was compiled against. Degrading to Float would shift every variable after
             // it onto the wrong slot.
-            return com.lowdragmc.entitystudio.runtime.animation.EsVarTypes
-                    .recorded(id, recordedWidth(varTag));
+            return com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.recorded(id, recordedWidth(varTag));
         }
         return switch (varTag.getByte("type")) {
             case 1 -> VarType.INT;

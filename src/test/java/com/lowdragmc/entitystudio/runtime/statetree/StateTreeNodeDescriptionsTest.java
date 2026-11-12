@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.statetree;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum;
@@ -25,11 +30,6 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
-import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -39,11 +39,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>What the built-in nodes say about themselves</b> — each node's {@code GetDescription} as Unreal writes it
@@ -68,7 +67,8 @@ class StateTreeNodeDescriptionsTest {
         try (InputStream in = StateTreeNodeDescriptionsTest.class.getResourceAsStream(
                 "/assets/entitystudio/lang/" + name + ".json")) {
             assertNotNull(in, name);
-            return JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
+            return JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8))
+                    .getAsJsonObject();
         }
     }
 
@@ -150,8 +150,8 @@ class StateTreeNodeDescriptionsTest {
     @Test
     void anIntegerComparisonSaysBothSidesAndTheOperator() {
         StateTreeEditorData data = tree();
-        StateTreeEditorNode<StateTreeCommonConditions.CompareInt> compare = a(data).addEnterCondition(
-                new StateTreeCommonConditions.CompareInt());
+        StateTreeEditorNode<StateTreeCommonConditions.CompareInt> compare =
+                a(data).addEnterCondition(new StateTreeCommonConditions.CompareInt());
         assertEquals("0 == 0", title(data, compare));
         compare.getNode().operator = ComparisonOperator.LESS;
         compare.getNode().invert = true;
@@ -167,8 +167,8 @@ class StateTreeNodeDescriptionsTest {
     @Test
     void eachOperatorIsWrittenAsItsSymbol() {
         StateTreeEditorData data = tree();
-        StateTreeEditorNode<StateTreeCommonConditions.CompareInt> compare = a(data).addEnterCondition(
-                new StateTreeCommonConditions.CompareInt());
+        StateTreeEditorNode<StateTreeCommonConditions.CompareInt> compare =
+                a(data).addEnterCondition(new StateTreeCommonConditions.CompareInt());
         List<String> said = new ArrayList<>();
         for (ComparisonOperator operator : ComparisonOperator.values()) {
             compare.getNode().operator = operator;
@@ -180,8 +180,8 @@ class StateTreeNodeDescriptionsTest {
     @Test
     void aFloatComparisonGivesItsNumbersOneFractionDigitAtLeast() {
         StateTreeEditorData data = tree();
-        StateTreeEditorNode<StateTreeCommonConditions.CompareFloat> compare = a(data).addEnterCondition(
-                new StateTreeCommonConditions.CompareFloat());
+        StateTreeEditorNode<StateTreeCommonConditions.CompareFloat> compare =
+                a(data).addEnterCondition(new StateTreeCommonConditions.CompareFloat());
         compare.getNode().operator = ComparisonOperator.GREATER_OR_EQUAL;
         StateTreeCommonConditions.CompareFloat.Data d = compare.getInstanceData();
         d.left = 1.5;
@@ -194,23 +194,23 @@ class StateTreeNodeDescriptionsTest {
     @Test
     void theBoolEnumAndNameComparisonsSayOneSideIsTheOther() {
         StateTreeEditorData data = tree();
-        StateTreeEditorNode<StateTreeCommonConditions.CompareBool> bool = a(data).addEnterCondition(
-                new StateTreeCommonConditions.CompareBool());
+        StateTreeEditorNode<StateTreeCommonConditions.CompareBool> bool =
+                a(data).addEnterCondition(new StateTreeCommonConditions.CompareBool());
         assertEquals("False is False", title(data, bool));
         bool.<StateTreeCommonConditions.CompareBool.Data>getInstanceData().right = true;
         bind(data, "Flag", bool, "left");
         bool.getNode().invert = true;
         assertEquals("Not Parameters.Flag is True", title(data, bool));
 
-        StateTreeEditorNode<StateTreeCommonConditions.CompareEnum> enumCompare = a(data).addEnterCondition(
-                new StateTreeCommonConditions.CompareEnum());
+        StateTreeEditorNode<StateTreeCommonConditions.CompareEnum> enumCompare =
+                a(data).addEnterCondition(new StateTreeCommonConditions.CompareEnum());
         assertEquals("None is None", title(data, enumCompare), "no enum: None");
         enumCompare.<StateTreeCommonConditions.CompareEnum.Data>getInstanceData().right =
                 StateTreeAnyEnum.of(DayOfWeek.FRIDAY);
         assertEquals("None is FRIDAY", title(data, enumCompare));
 
-        StateTreeEditorNode<StateTreeCommonConditions.CompareName> name = a(data).addEnterCondition(
-                new StateTreeCommonConditions.CompareName());
+        StateTreeEditorNode<StateTreeCommonConditions.CompareName> name =
+                a(data).addEnterCondition(new StateTreeCommonConditions.CompareName());
         assertEquals("None is None", title(data, name), "an empty name is None");
         name.<StateTreeCommonConditions.CompareName.Data>getInstanceData().left = "Foo";
         assertEquals("Foo is None", title(data, name));
@@ -219,8 +219,8 @@ class StateTreeNodeDescriptionsTest {
     @Test
     void aDistanceComparisonSaysBothPlacesAndTheDistance() {
         StateTreeEditorData data = tree();
-        StateTreeEditorNode<StateTreeCommonConditions.CompareDistance> distance = a(data).addEnterCondition(
-                new StateTreeCommonConditions.CompareDistance());
+        StateTreeEditorNode<StateTreeCommonConditions.CompareDistance> distance =
+                a(data).addEnterCondition(new StateTreeCommonConditions.CompareDistance());
         assertEquals("Distance from X=0 Y=0 Z=0 to X=0 Y=0 Z=0 == 0.0", title(data, distance));
         StateTreeCommonConditions.CompareDistance.Data d = distance.getInstanceData();
         d.source = new Vec3(1.5, 2, -3);
@@ -233,8 +233,8 @@ class StateTreeNodeDescriptionsTest {
     @Test
     void randomSaysItsThreshold() {
         StateTreeEditorData data = tree();
-        StateTreeEditorNode<StateTreeCommonConditions.Random> random = a(data).addEnterCondition(
-                new StateTreeCommonConditions.Random());
+        StateTreeEditorNode<StateTreeCommonConditions.Random> random =
+                a(data).addEnterCondition(new StateTreeCommonConditions.Random());
         assertEquals("Random [0..1] < 0.5", title(data, random), "⚠️ <, where Unreal's plain text has &lt;");
         bind(data, "Value", random, "threshold");
         assertEquals("Random [0..1] < Parameters.Value", title(data, random));
@@ -247,8 +247,8 @@ class StateTreeNodeDescriptionsTest {
         StateTreeEditorData data = tree();
         GameplayTag ab = GameplayTag.of("Test.StateTree.Desc.A");
         GameplayTag cd = GameplayTag.of("Test.StateTree.Desc.B");
-        StateTreeEditorNode<StateTreeGameplayTagConditions.MatchesTag> matches = a(data).addEnterCondition(
-                new StateTreeGameplayTagConditions.MatchesTag());
+        StateTreeEditorNode<StateTreeGameplayTagConditions.MatchesTag> matches =
+                a(data).addEnterCondition(new StateTreeGameplayTagConditions.MatchesTag());
         assertEquals("None matches None", title(data, matches));
         matches.<StateTreeGameplayTagConditions.MatchesTag.Data>getInstanceData().left = ab;
         matches.<StateTreeGameplayTagConditions.MatchesTag.Data>getInstanceData().right = cd;
@@ -256,24 +256,25 @@ class StateTreeNodeDescriptionsTest {
         matches.getNode().invert = true;
         assertEquals("Not " + ab.name() + " matches exactly " + cd.name(), title(data, matches));
 
-        StateTreeEditorNode<StateTreeGameplayTagConditions.HasTag> hasTag = a(data).addEnterCondition(
-                new StateTreeGameplayTagConditions.HasTag());
+        StateTreeEditorNode<StateTreeGameplayTagConditions.HasTag> hasTag =
+                a(data).addEnterCondition(new StateTreeGameplayTagConditions.HasTag());
         assertEquals("Empty contains None", title(data, hasTag));
-        hasTag.<StateTreeGameplayTagConditions.HasTag.Data>getInstanceData().tagContainer = GameplayTagContainer.of(ab, cd);
+        hasTag.<StateTreeGameplayTagConditions.HasTag.Data>getInstanceData().tagContainer =
+                GameplayTagContainer.of(ab, cd);
         hasTag.<StateTreeGameplayTagConditions.HasTag.Data>getInstanceData().tag = ab;
         assertEquals(ab.name() + ", " + cd.name() + " contains " + ab.name(), title(data, hasTag));
         bind(data, "Value", hasTag, "tagContainer");
         assertEquals("Parameters.Value contains " + ab.name(), title(data, hasTag));
 
-        StateTreeEditorNode<StateTreeGameplayTagConditions.HasTags> hasTags = a(data).addEnterCondition(
-                new StateTreeGameplayTagConditions.HasTags());
+        StateTreeEditorNode<StateTreeGameplayTagConditions.HasTags> hasTags =
+                a(data).addEnterCondition(new StateTreeGameplayTagConditions.HasTags());
         assertEquals("Empty contains Any Empty", title(data, hasTags));
         hasTags.getNode().matchType = StateTreeGameplayTagConditions.ContainerMatchType.ALL;
         hasTags.getNode().exactMatch = true;
         assertEquals("Empty contains All exactly Empty", title(data, hasTags));
 
-        StateTreeEditorNode<StateTreeGameplayTagConditions.MatchesQuery> query = a(data).addEnterCondition(
-                new StateTreeGameplayTagConditions.MatchesQuery());
+        StateTreeEditorNode<StateTreeGameplayTagConditions.MatchesQuery> query =
+                a(data).addEnterCondition(new StateTreeGameplayTagConditions.MatchesQuery());
         assertEquals("Empty matches Empty", title(data, query));
         query.getNode().tagQuery = GameplayTagQuery.matchingTag(ab);
         assertEquals("Empty matches " + query.getNode().tagQuery.write(), title(data, query), "the query as written");
@@ -286,8 +287,8 @@ class StateTreeNodeDescriptionsTest {
         for (int i = 0; i < 8; i++) {
             tags.add(GameplayTag.of("Test.StateTree.Desc.Long" + i));
         }
-        StateTreeEditorNode<StateTreeGameplayTagConditions.HasTag> hasTag = a(data).addEnterCondition(
-                new StateTreeGameplayTagConditions.HasTag());
+        StateTreeEditorNode<StateTreeGameplayTagConditions.HasTag> hasTag =
+                a(data).addEnterCondition(new StateTreeGameplayTagConditions.HasTag());
         hasTag.<StateTreeGameplayTagConditions.HasTag.Data>getInstanceData().tagContainer =
                 GameplayTagContainer.of(tags.toArray(GameplayTag[]::new));
         // 25 characters a tag: two fit in 60 with the ", " between, the third's ", " is written before the test
@@ -295,13 +296,17 @@ class StateTreeNodeDescriptionsTest {
         assertEquals(tags.get(0).name() + ", " + tags.get(1).name() + ", ... contains None", title(data, hasTag));
 
         GameplayTag long70 = GameplayTag.of("Test.StateTree.Desc." + "X".repeat(50));
-        hasTag.<StateTreeGameplayTagConditions.HasTag.Data>getInstanceData().tagContainer = GameplayTagContainer.of(long70);
-        assertEquals(long70.name().substring(0, 60) + "... contains None", title(data, hasTag),
+        hasTag.<StateTreeGameplayTagConditions.HasTag.Data>getInstanceData().tagContainer =
+                GameplayTagContainer.of(long70);
+        assertEquals(
+                long70.name().substring(0, 60) + "... contains None",
+                title(data, hasTag),
                 "a first tag longer than the limit: cut");
 
-        StateTreeEditorNode<StateTreeGameplayTagConditions.MatchesQuery> query = a(data).addEnterCondition(
-                new StateTreeGameplayTagConditions.MatchesQuery());
-        query.getNode().tagQuery = GameplayTagQuery.matchingAny(GameplayTagContainer.of(tags.toArray(GameplayTag[]::new)));
+        StateTreeEditorNode<StateTreeGameplayTagConditions.MatchesQuery> query =
+                a(data).addEnterCondition(new StateTreeGameplayTagConditions.MatchesQuery());
+        query.getNode().tagQuery =
+                GameplayTagQuery.matchingAny(GameplayTagContainer.of(tags.toArray(GameplayTag[]::new)));
         String written = query.getNode().tagQuery.write();
         assertTrue(written.length() > 120, written);
         assertEquals("Empty matches " + written.substring(0, 120) + "...", title(data, query));
@@ -312,22 +317,24 @@ class StateTreeNodeDescriptionsTest {
     @Test
     void theObjectConditionsSayWhatTheyAskNotOfWhat() {
         StateTreeEditorData data = tree();
-        StateTreeEditorNode<StateTreeObjectConditions.IsValid> valid = a(data).addEnterCondition(
-                new StateTreeObjectConditions.IsValid());
+        StateTreeEditorNode<StateTreeObjectConditions.IsValid> valid =
+                a(data).addEnterCondition(new StateTreeObjectConditions.IsValid());
         assertEquals("Is Object Valid", title(data, valid));
         valid.getNode().invert = true;
         assertEquals("Not Is Object Valid", title(data, valid));
         bind(data, "Value", valid, "object");
         assertEquals("Not Is Object Valid", title(data, valid), "the operand is not said, bound or not");
-        assertEquals("Is Object Equals", title(data, a(data).addEnterCondition(new StateTreeObjectConditions.Equals())));
-        assertEquals("Is Child Of Class", title(data, a(data).addEnterCondition(new StateTreeObjectConditions.ClassIs())));
+        assertEquals(
+                "Is Object Equals", title(data, a(data).addEnterCondition(new StateTreeObjectConditions.Equals())));
+        assertEquals(
+                "Is Child Of Class", title(data, a(data).addEnterCondition(new StateTreeObjectConditions.ClassIs())));
     }
 
     @Test
     void theConstantSaysItsScoreWithTwoFractionDigitsAtMost() {
         StateTreeEditorData data = tree();
-        StateTreeEditorNode<StateTreeCommonConsiderations.Constant> constant = a(data).addConsideration(
-                new StateTreeCommonConsiderations.Constant());
+        StateTreeEditorNode<StateTreeCommonConsiderations.Constant> constant =
+                a(data).addConsideration(new StateTreeCommonConsiderations.Constant());
         assertEquals("0.0", title(data, constant));
         constant.<StateTreeCommonConsiderations.Constant.Data>getInstanceData().constant = 1f / 3f;
         assertEquals("0.33", title(data, constant));
@@ -337,8 +344,8 @@ class StateTreeNodeDescriptionsTest {
     @Test
     void aFloatInputSaysItsInputInItsRange() {
         StateTreeEditorData data = tree();
-        StateTreeEditorNode<StateTreeCommonConsiderations.FloatInput> input = a(data).addConsideration(
-                new StateTreeCommonConsiderations.FloatInput());
+        StateTreeEditorNode<StateTreeCommonConsiderations.FloatInput> input =
+                a(data).addConsideration(new StateTreeCommonConsiderations.FloatInput());
         assertEquals("0.0 in [0.0, 1.0]", title(data, input), "one or two fraction digits");
         StateTreeCommonConsiderations.FloatInput.Data d = input.getInstanceData();
         d.input = 1f / 3f;
@@ -346,8 +353,10 @@ class StateTreeNodeDescriptionsTest {
         assertEquals("0.33 in [0.25, 2.0]", title(data, input));
         bind(data, "Value", input, "input");
         assertEquals("Parameters.Value in [0.25, 2.0]", title(data, input));
-        assertEquals(StateTreeText.Style.SUBDUED, findKeyStyle(StateTreeEditorDescriptions.title(data, input),
-                "es.state_tree.desc.in"), "\"in\" subdued");
+        assertEquals(
+                StateTreeText.Style.SUBDUED,
+                findKeyStyle(StateTreeEditorDescriptions.title(data, input), "es.state_tree.desc.in"),
+                "\"in\" subdued");
     }
 
     /** Unreal's {@code "{Input}"}: where the input is bound from, else nothing — the type's name shows. */
@@ -355,8 +364,8 @@ class StateTreeNodeDescriptionsTest {
     void anEnumInputSaysWhereItsInputIsFrom() {
         StateTreeEditorData data = tree();
         data.rootParameters.add("Mode", DayOfWeek.class);
-        StateTreeEditorNode<StateTreeCommonConsiderations.EnumInput> input = a(data).addConsideration(
-                new StateTreeCommonConsiderations.EnumInput());
+        StateTreeEditorNode<StateTreeCommonConsiderations.EnumInput> input =
+                a(data).addConsideration(new StateTreeCommonConsiderations.EnumInput());
         assertNull(title(data, input));
         bind(data, "Mode", input, "input");
         assertEquals("Parameters.Mode", title(data, input));
@@ -365,8 +374,7 @@ class StateTreeNodeDescriptionsTest {
     // ---- the title ----
 
     /** A task that says nothing — the editor shows its type's name. */
-    public static class Quiet extends StateTreeTaskBase {
-    }
+    public static class Quiet extends StateTreeTaskBase {}
 
     /** A task whose description throws. */
     public static class Broken extends StateTreeTaskBase {
@@ -382,7 +390,9 @@ class StateTreeNodeDescriptionsTest {
         StateTreeEditorNode<StateTreeDelayTask> delay = a(data).addTask(new StateTreeDelayTask());
         delay.getNode().name = "Wait a bit";
         assertEquals("Wait a bit", title(data, delay), "its own name first");
-        assertEquals("Delay 1.0", StateTreeEditorDescriptions.description(data, delay).toPlainString(translate),
+        assertEquals(
+                "Delay 1.0",
+                StateTreeEditorDescriptions.description(data, delay).toPlainString(translate),
                 "its description is what it says, whatever its name");
         assertNull(title(data, a(data).addTask(new Quiet())), "nothing to say: the editor shows the type's name");
         assertNull(title(data, a(data).addTask(new Broken())), "a description that throws says nothing");
@@ -409,11 +419,16 @@ class StateTreeNodeDescriptionsTest {
 
         a.hasRequiredEventToEnter = true;
         data.addPropertyBinding(a.eventId(), "payload", target, "duration");
-        assertEquals("Enter Event.Payload", boundTo(data, target, "duration"),
+        assertEquals(
+                "Enter Event.Payload",
+                boundTo(data, target, "duration"),
                 "a path it can follow by the names its properties show (Unreal's segment display names)");
 
-        StateTreeEditorTransition transition = a.addTransition(TransitionTrigger.ON_EVENT,
-                GameplayTag.of("Test.StateTree.Desc.Event"), TransitionType.SUCCEEDED, null);
+        StateTreeEditorTransition transition = a.addTransition(
+                TransitionTrigger.ON_EVENT,
+                GameplayTag.of("Test.StateTree.Desc.Event"),
+                TransitionType.SUCCEEDED,
+                null);
         data.addPropertyBinding(transition.eventId(), "payload", target, "duration");
         assertEquals("Transition Event.Payload", boundTo(data, target, "duration"));
         data.addPropertyBinding(transition.id, "x", target, "duration");
@@ -443,8 +458,11 @@ class StateTreeNodeDescriptionsTest {
         assertIcon(new StateTreeDebugTextTask(), StateTreeNodeBase.ICON_TEXT, StateTreeNodeBase.GREY);
         assertIcon(new StateTreeMoveToTask(), StateTreeNodeBase.ICON_MOVEMENT, StateTreeNodeBase.GREY);
         assertIcon(new Quiet(), StateTreeNodeBase.ICON_TASK, StateTreeNodeBase.GREY);
-        assertIcon(new StateTreeGameplayTagConditions.HasTag(), StateTreeNodeBase.ICON_TAG, StateTreeNodeBase.DARK_GREY);
-        assertIcon(new StateTreeGameplayTagConditions.MatchesQuery(), StateTreeNodeBase.ICON_TAG,
+        assertIcon(
+                new StateTreeGameplayTagConditions.HasTag(), StateTreeNodeBase.ICON_TAG, StateTreeNodeBase.DARK_GREY);
+        assertIcon(
+                new StateTreeGameplayTagConditions.MatchesQuery(),
+                StateTreeNodeBase.ICON_TAG,
                 StateTreeNodeBase.DARK_GREY);
         assertIcon(new StateTreeCommonConditions.CompareInt(), "", StateTreeNodeBase.DARK_GREY);
         assertIcon(new StateTreeObjectConditions.IsValid(), "", StateTreeNodeBase.DARK_GREY);
@@ -475,8 +493,10 @@ class StateTreeNodeDescriptionsTest {
                 assertTrue(english.has(level) && chinese.has(level), "category " + level);
             }
         }
-        assertEquals(44, builtIns, "Unreal's twenty nodes, its twenty property functions and the four nodes written as "
-                + "graphs");
+        assertEquals(
+                44,
+                builtIns,
+                "Unreal's twenty nodes, its twenty property functions and the four nodes written as " + "graphs");
     }
 
     @Test

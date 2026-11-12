@@ -3,17 +3,16 @@ package com.lowdragmc.entitystudio.runtime.navigation;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.navigation.NavIds;
 import com.lowdragmc.entitystudio.core.navigation.NavLink;
-import net.minecraft.core.BlockPos;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.state.BlockState;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The registry of {@link NavBlockLink}s (doc 60 §3.2): none built in — a door is opened, not linked — whatever an add-on
@@ -27,8 +26,7 @@ public final class NavBlockLinks {
     /** The ids that threw, said in the log once each. */
     private static final Set<String> FAILED = ConcurrentHashMap.newKeySet();
 
-    private NavBlockLinks() {
-    }
+    private NavBlockLinks() {}
 
     /**
      * Registers {@code link} under {@code id}, or gives back the one already there. Match only your own blocks, from
@@ -69,8 +67,12 @@ public final class NavBlockLinks {
                 }
             } catch (Exception | LinkageError e) {
                 if (FAILED.add(entry.id())) {
-                    EntityStudio.LOGGER.warn("[es] navigation block link '{}' could not say whether {} makes links;"
-                            + " taken as not, and said no more", entry.id(), state, e);
+                    EntityStudio.LOGGER.warn(
+                            "[es] navigation block link '{}' could not say whether {} makes links;"
+                                    + " taken as not, and said no more",
+                            entry.id(),
+                            state,
+                            e);
                 }
             }
         }
@@ -88,16 +90,18 @@ public final class NavBlockLinks {
             link.links(level, pos, state, made::add);
         } catch (Exception | LinkageError e) {
             if (FAILED.add("links:" + link.getClass().getName())) {
-                EntityStudio.LOGGER.warn("[es] navigation block link {} threw making the links of {}; it has none",
-                        link.getClass().getName(), state, e);
+                EntityStudio.LOGGER.warn(
+                        "[es] navigation block link {} threw making the links of {}; it has none",
+                        link.getClass().getName(),
+                        state,
+                        e);
             }
             return List.of();
         }
         return made;
     }
 
-    record Registered(String id, NavBlockLink link) {
-    }
+    record Registered(String id, NavBlockLink link) {}
 
     @Nullable
     public static NavBlockLink byId(String id) {

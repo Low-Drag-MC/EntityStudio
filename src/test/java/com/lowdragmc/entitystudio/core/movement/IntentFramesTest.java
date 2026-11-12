@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * <b>How the frames since the last tick become the tick's request</b> ({@link IntentFrames}) — the rule the body's
@@ -71,7 +71,7 @@ class IntentFramesTest {
         IntentFrames own = new IntentFrames();
         own.beginFrame(0f, 0f);
         own.current().flag(MoveFlags.JUMP, true);
-        own.beginFrame(0f, 0f);   // let go
+        own.beginFrame(0f, 0f); // let go
         assertTrue(jumps(taken(own)));
     }
 
@@ -109,7 +109,7 @@ class IntentFramesTest {
         own.beginFrame(0f, 0f);
         own.current().flag(MoveFlags.JUMP, true);
         taken(own);
-        own.beginFrame(0f, 0f);   // released
+        own.beginFrame(0f, 0f); // released
         own.beginFrame(0f, 0f);
         assertFalse(jumps(taken(own)), "the press was taken by the tick before");
     }

@@ -1,7 +1,5 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.DecimalFormat;
@@ -14,6 +12,7 @@ import java.util.Objects;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What a node says about itself in the editor</b> — Unreal's rich {@code FText} of {@code GetDescription}
@@ -35,14 +34,16 @@ public final class StateTreeText {
 
     @Nullable
     private final String literal;
+
     @Nullable
     private final String key;
+
     private final Object[] args;
     private final List<StateTreeText> parts;
     private final Style style;
 
-    private StateTreeText(@Nullable String literal, @Nullable String key, Object[] args, List<StateTreeText> parts,
-                          Style style) {
+    private StateTreeText(
+            @Nullable String literal, @Nullable String key, Object[] args, List<StateTreeText> parts, Style style) {
         this.literal = literal;
         this.key = key;
         this.args = args;
@@ -85,11 +86,13 @@ public final class StateTreeText {
                 addMarkedUp(parts, literal(unescape(element.group())));
             } else {
                 StateTreeText words = literal(unescape(content));
-                addMarkedUp(parts, switch (element.group(1)) {
-                    case "b" -> words.bold();
-                    case "s" -> words.subdued();
-                    default -> words;
-                });
+                addMarkedUp(
+                        parts,
+                        switch (element.group(1)) {
+                            case "b" -> words.bold();
+                            case "s" -> words.subdued();
+                            default -> words;
+                        });
             }
             from = element.end();
         }
@@ -109,11 +112,14 @@ public final class StateTreeText {
     }
 
     /** Slate's element: a name, attributes, then {@code />} or the words up to the first {@code </>}. */
-    private static final Pattern MARKUP = Pattern.compile(
-            "<([\\w.-]+)((?: [\\w.-]+=\"[^\"]*\")+)?(?:/>|>(.*?)</>)", Pattern.DOTALL);
+    private static final Pattern MARKUP =
+            Pattern.compile("<([\\w.-]+)((?: [\\w.-]+=\"[^\"]*\")+)?(?:/>|>(.*?)</>)", Pattern.DOTALL);
 
     private static String unescape(String text) {
-        return text.replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
+        return text.replace("&quot;", "\"")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&amp;", "&");
     }
 
     /** The parts one after another. */
@@ -220,8 +226,12 @@ public final class StateTreeText {
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof StateTreeText other && Objects.equals(literal, other.literal) && Objects.equals(key, other.key)
-                && Arrays.equals(args, other.args) && parts.equals(other.parts) && style == other.style;
+        return o instanceof StateTreeText other
+                && Objects.equals(literal, other.literal)
+                && Objects.equals(key, other.key)
+                && Arrays.equals(args, other.args)
+                && parts.equals(other.parts)
+                && style == other.style;
     }
 
     @Override

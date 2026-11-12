@@ -32,8 +32,7 @@ public final class MoverVisualOffset {
     private static float lastPartialTicks = Float.NaN;
     private static Vec3 lastOffset = Vec3.ZERO;
 
-    private MoverVisualOffset() {
-    }
+    private MoverVisualOffset() {}
 
     /**
      * The offset to add to a body's drawn position, or {@link Vec3#ZERO}.

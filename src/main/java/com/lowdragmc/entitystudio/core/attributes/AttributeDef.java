@@ -29,8 +29,16 @@ import org.jetbrains.annotations.Nullable;
  *                     not refilled by a level up. Unreal's {@code ShouldInitProperty} ({@code AttributeSet.cpp},
  *                     {@code InitAttributeSetDefaults})
  */
-public record AttributeDef(String id, float base, float min, float max, boolean meta, boolean replicate,
-                           String maxAttribute, @Nullable ClipCurve baseCurve, boolean initialOnly) {
+public record AttributeDef(
+        String id,
+        float base,
+        float min,
+        float max,
+        boolean meta,
+        boolean replicate,
+        String maxAttribute,
+        @Nullable ClipCurve baseCurve,
+        boolean initialOnly) {
 
     public AttributeDef {
         id = id == null ? "" : id.toLowerCase(java.util.Locale.ROOT);
@@ -40,7 +48,7 @@ public record AttributeDef(String id, float base, float min, float max, boolean 
         }
         maxAttribute = maxAttribute == null ? "" : maxAttribute.toLowerCase(java.util.Locale.ROOT);
         if (maxAttribute.equals(id)) {
-            maxAttribute = "";   // its own ceiling bounds nothing
+            maxAttribute = ""; // its own ceiling bounds nothing
         }
     }
 

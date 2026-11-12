@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.debug.ControllerDebugSnapshot;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
@@ -17,9 +20,6 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * <b>The debugger's controller reading</b> — {@link ControllerReading}: the lock counters the server's copy of a
  * controller holds. A GameTest because those counters are the server's and are never replicated: the client half
@@ -28,8 +28,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class ControllerDebugGameTest {
 
-    private ControllerDebugGameTest() {
-    }
+    private ControllerDebugGameTest() {}
 
     private static ControllerComponent controller(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
@@ -49,26 +48,39 @@ public final class ControllerDebugGameTest {
     @PrefixGameTestTemplate(false)
     public static void aReadingCountsTheLocksTheServersCopyHolds(GameTestHelper helper) {
         ControllerComponent controller = controller(helper);
-        assertEq(helper, "nothing held", new ControllerDebugSnapshot(0, 0), ControllerReading.INSTANCE.read(controller));
+        assertEq(
+                helper, "nothing held", new ControllerDebugSnapshot(0, 0), ControllerReading.INSTANCE.read(controller));
 
         controller.setIgnoreMoveInput(true);
         controller.setIgnoreMoveInput(true);
         controller.setIgnoreLookInput(true);
-        assertEq(helper, "two locks on walking, one on the view", new ControllerDebugSnapshot(2, 1),
+        assertEq(
+                helper,
+                "two locks on walking, one on the view",
+                new ControllerDebugSnapshot(2, 1),
                 ControllerReading.INSTANCE.read(controller));
 
         controller.setIgnoreMoveInput(false);
-        assertEq(helper, "one given back leaves one", new ControllerDebugSnapshot(1, 1),
+        assertEq(
+                helper,
+                "one given back leaves one",
+                new ControllerDebugSnapshot(1, 1),
                 ControllerReading.INSTANCE.read(controller));
         assertTrue(helper, "which the boolean cannot tell from two", controller.isMoveInputIgnored());
 
         controller.resetIgnoreInputFlags();
-        assertEq(helper, "reset frees every one", new ControllerDebugSnapshot(0, 0),
+        assertEq(
+                helper,
+                "reset frees every one",
+                new ControllerDebugSnapshot(0, 0),
                 ControllerReading.INSTANCE.read(controller));
 
-        assertTrue(helper, "a body that is not a player is locked where it runs",
-                controller.clientIgnoreMoveInput(true));
-        assertEq(helper, "so the server's copy holds it", new ControllerDebugSnapshot(1, 0),
+        assertTrue(
+                helper, "a body that is not a player is locked where it runs", controller.clientIgnoreMoveInput(true));
+        assertEq(
+                helper,
+                "so the server's copy holds it",
+                new ControllerDebugSnapshot(1, 0),
                 ControllerReading.INSTANCE.read(controller));
         helper.succeed();
     }
@@ -80,7 +92,9 @@ public final class ControllerDebugGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theReadingIsRegisteredAndSurvivesTheWire(GameTestHelper helper) {
-        assertTrue(helper, "registered at common setup for every controller",
+        assertTrue(
+                helper,
+                "registered at common setup for every controller",
                 ComponentReadings.forClass(ControllerComponent.class).contains(ControllerReading.INSTANCE));
         ControllerComponent controller = controller(helper);
         controller.setIgnoreLookInput(true);
@@ -90,11 +104,14 @@ public final class ControllerDebugGameTest {
         ComponentAddress address = ComponentAddress.of(controller);
         assertTrue(helper, "the controller has an address", address != null);
         ComponentReport sent = ComponentReadings.collect(address, controller);
-        assertEq(helper, "the report carries it", new ControllerDebugSnapshot(0, 3),
+        assertEq(
+                helper,
+                "the report carries it",
+                new ControllerDebugSnapshot(0, 3),
                 sent.get(ControllerReading.INSTANCE));
 
-        RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),
-                helper.getLevel().registryAccess());
+        RegistryFriendlyByteBuf buffer =
+                new RegistryFriendlyByteBuf(Unpooled.buffer(), helper.getLevel().registryAccess());
         ComponentReport.STREAM_CODEC.encode(buffer, sent);
         ComponentReport back = ComponentReport.STREAM_CODEC.decode(buffer);
         assertEq(helper, "the whole reading came back", sent, back);

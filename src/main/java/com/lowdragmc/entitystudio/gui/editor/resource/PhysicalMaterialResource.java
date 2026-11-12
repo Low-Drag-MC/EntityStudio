@@ -20,8 +20,7 @@ public class PhysicalMaterialResource extends Resource<PhysicalMaterial> {
 
     public static final PhysicalMaterialResource INSTANCE = new PhysicalMaterialResource();
 
-    protected PhysicalMaterialResource() {
-    }
+    protected PhysicalMaterialResource() {}
 
     @Override
     public IGuiTexture getIcon() {
@@ -34,8 +33,10 @@ public class PhysicalMaterialResource extends Resource<PhysicalMaterial> {
     }
 
     @Override
-    public ResourceProviderContainer<PhysicalMaterial> createResourceProviderContainer(IResourceProvider<PhysicalMaterial> provider) {
-        return new InputAssetContainer<>(provider, getIcon(), ESIcons.PHYSICAL_MATERIAL_BG, PhysicalMaterial::new, PhysicalMaterial::copy);
+    public ResourceProviderContainer<PhysicalMaterial> createResourceProviderContainer(
+            IResourceProvider<PhysicalMaterial> provider) {
+        return new InputAssetContainer<>(
+                provider, getIcon(), ESIcons.PHYSICAL_MATERIAL_BG, PhysicalMaterial::new, PhysicalMaterial::copy);
     }
 
     @Override

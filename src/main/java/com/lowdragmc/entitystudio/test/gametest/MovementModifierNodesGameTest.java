@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifiers;
@@ -32,9 +35,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
-
 /**
  * <b>The third movement channel, reached from a graph.</b>
  *
@@ -51,8 +51,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class MovementModifierNodesGameTest {
 
-    private MovementModifierNodesGameTest() {
-    }
+    private MovementModifierNodesGameTest() {}
 
     private static final float EPS = 1e-4f;
 
@@ -67,7 +66,8 @@ public final class MovementModifierNodesGameTest {
     private static void run(StudioEntity entity, CompoundTag script) {
         MovementComponent mover = entity.movement();
         EsScriptRunner runner = EsScriptRunner.of(script);
-        runner.execute(ScriptContext.of(mover.owner(), null, 0.05f, null),
+        runner.execute(
+                ScriptContext.of(mover.owner(), null, 0.05f, null),
                 runner.graph().entriesOf(EsScriptNodes.BeginPlay.class));
     }
 
@@ -77,12 +77,10 @@ public final class MovementModifierNodesGameTest {
      * <p>⚠️ The pins are set <b>after</b> the kind option, and that ordering is the node's contract
      * rather than this test's convenience: the pins do not exist until a kind says what they are.
      */
-    private static CompoundTag queueScript(String kind, float duration, String tags,
-                                           String param, Object value) {
+    private static CompoundTag queueScript(String kind, float duration, String tags, String param, Object value) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class,
-                new Vector2f(0, 0));
+        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
         NodeModel queue = queueNode(model, kind, new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(queue, "duration", duration);
         GraphAuthoring.setInputConstant(queue, pin("gameplayTags"), tags);
@@ -121,8 +119,11 @@ public final class MovementModifierNodesGameTest {
     public static void theModifierFunctionsCanActuallyBePlaced(GameTestHelper helper) {
         java.util.List<Member> offered = new java.util.ArrayList<>();
         ScriptMembers.byCategory(EsScriptGraph.class).values().forEach(offered::addAll);
-        for (String name : java.util.List.of("queueMovementModifier", "cancelModifierFromHandle",
-                "isModifierActiveOrQueued", "cancelFeaturesWithTag")) {
+        for (String name : java.util.List.of(
+                "queueMovementModifier",
+                "cancelModifierFromHandle",
+                "isModifierActiveOrQueued",
+                "cancelFeaturesWithTag")) {
             MemberFunction function = ScriptMembers.of(MovementComponent.class).function(name);
             assertTrue(helper, "and " + name, function != null && offered.contains(function));
         }
@@ -144,24 +145,29 @@ public final class MovementModifierNodesGameTest {
         NodeModel queue = queueNode(model, ScaledSpeedModifier.TYPE.id(), new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(queue, "duration", -1f);
         GraphAuthoring.wire(model, begin, "next", queue, "trigger");
-        NodeModel activeBefore = GraphAuthoring.addFunction(model, MovementComponent.class, "isModifierActiveOrQueued",
-                new Vector2f(500, 200));
+        NodeModel activeBefore = GraphAuthoring.addFunction(
+                model, MovementComponent.class, "isModifierActiveOrQueued", new Vector2f(500, 200));
         GraphAuthoring.wire(model, queue, MemberNodes.RESULT, activeBefore, "modifierHandle");
         NodeModel keepBefore = ESGameTestHelpers.setFrom(model, "before", activeBefore, MemberNodes.RESULT, 600, 0);
         GraphAuthoring.wire(model, queue, "next", keepBefore, "trigger");
-        NodeModel cancel = GraphAuthoring.addFunction(model, MovementComponent.class, "cancelModifierFromHandle",
-                new Vector2f(800, 0));
-        GraphAuthoring.wire(model, queue, MemberNodes.RESULT,cancel, "modifierHandle");
+        NodeModel cancel = GraphAuthoring.addFunction(
+                model, MovementComponent.class, "cancelModifierFromHandle", new Vector2f(800, 0));
+        GraphAuthoring.wire(model, queue, MemberNodes.RESULT, cancel, "modifierHandle");
         GraphAuthoring.wire(model, keepBefore, "next", cancel, "trigger");
         NodeModel keepCancelled = ESGameTestHelpers.setFrom(model, "cancelled", cancel, MemberNodes.RESULT, 1000, 0);
         GraphAuthoring.wire(model, cancel, "next", keepCancelled, "trigger");
-        NodeModel activeAfter = GraphAuthoring.addFunction(model, MovementComponent.class, "isModifierActiveOrQueued",
-                new Vector2f(1100, 200));
-        GraphAuthoring.wire(model, queue, MemberNodes.RESULT,activeAfter, "modifierHandle");
-        GraphAuthoring.wire(model, keepCancelled, "next",
-                ESGameTestHelpers.setFrom(model, "after", activeAfter, MemberNodes.RESULT, 1200, 0), "trigger");
+        NodeModel activeAfter = GraphAuthoring.addFunction(
+                model, MovementComponent.class, "isModifierActiveOrQueued", new Vector2f(1100, 200));
+        GraphAuthoring.wire(model, queue, MemberNodes.RESULT, activeAfter, "modifierHandle");
+        GraphAuthoring.wire(
+                model,
+                keepCancelled,
+                "next",
+                ESGameTestHelpers.setFrom(model, "after", activeAfter, MemberNodes.RESULT, 1200, 0),
+                "trigger");
         EsScriptRunner runner = EsScriptRunner.of(model.serializeNBT(Platform.getFrozenRegistry()));
-        runner.execute(ScriptContext.of(mover.owner(), null, 0.05f, null),
+        runner.execute(
+                ScriptContext.of(mover.owner(), null, 0.05f, null),
                 runner.graph().entriesOf(EsScriptNodes.BeginPlay.class));
 
         assertEq(helper, "queued, its handle finds it", true, runner.variable("before"));
@@ -187,18 +193,26 @@ public final class MovementModifierNodesGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel queue = queueNode(model, KindExpansion.NONE, new Vector2f(0, 0));
-        assertTrue(helper, "with no kind picked there is nothing to fill in, got "
+        assertTrue(
+                helper,
+                "with no kind picked there is nothing to fill in, got "
                         + queue.getInputsById().keySet(),
                 !queue.getInputsById().containsKey(pin("speedScale")));
 
         GraphAuthoring.setOption(queue, MODIFIER, ScaledSpeedModifier.TYPE.id());
-        assertTrue(helper, "a scaled speed offers its three scales and the base tags, got "
+        assertTrue(
+                helper,
+                "a scaled speed offers its three scales and the base tags, got "
                         + queue.getInputsById().keySet(),
-                queue.getInputsById().keySet().containsAll(java.util.List.of(
-                        pin("speedScale"), pin("accelerationScale"), pin("jumpScale"), pin("gameplayTags"))));
+                queue.getInputsById()
+                        .keySet()
+                        .containsAll(java.util.List.of(
+                                pin("speedScale"), pin("accelerationScale"), pin("jumpScale"), pin("gameplayTags"))));
 
         GraphAuthoring.setOption(queue, MODIFIER, ScaledTurnModifier.TYPE.id());
-        assertTrue(helper, "changing the kind changes the pins with it, got "
+        assertTrue(
+                helper,
+                "changing the kind changes the pins with it, got "
                         + queue.getInputsById().keySet(),
                 queue.getInputsById().containsKey(pin("turnRateScale"))
                         && !queue.getInputsById().containsKey(pin("speedScale")));
@@ -207,10 +221,14 @@ public final class MovementModifierNodesGameTest {
         var expansion = PinExpansions.of(MovementModifier.class);
         for (String kind : MovementModifiers.ids()) {
             var pins = expansion.pins(kind);
-            assertTrue(helper, kind + " must declare at least its tags, got " + pins,
+            assertTrue(
+                    helper,
+                    kind + " must declare at least its tags, got " + pins,
                     pins != null && pins.stream().anyMatch(p -> p.name().equals("gameplayTags")));
         }
-        assertTrue(helper, "a kind nothing here registered keeps the pins it was saved with",
+        assertTrue(
+                helper,
+                "a kind nothing here registered keeps the pins it was saved with",
                 expansion.pins("nosuchmod:whatever") == null);
         helper.succeed();
     }
@@ -225,10 +243,13 @@ public final class MovementModifierNodesGameTest {
         java.util.List<Member> offered = new java.util.ArrayList<>();
         ScriptMembers.byCategory(EsScriptGraph.class).values().forEach(offered::addAll);
         java.util.List<Member> leaked = offered.stream()
-                .filter(member -> MovementModifier.class.isAssignableFrom(member.owner())).toList();
+                .filter(member -> MovementModifier.class.isAssignableFrom(member.owner()))
+                .toList();
         assertTrue(helper, "none of a modifier's own: " + leaked, leaked.isEmpty());
-        assertTrue(helper, "though a modifier's settings are members", !ScriptMembers.of(ScaledSpeedModifier.class)
-                .properties().isEmpty());
+        assertTrue(
+                helper,
+                "though a modifier's settings are members",
+                !ScriptMembers.of(ScaledSpeedModifier.class).properties().isEmpty());
         helper.succeed();
     }
 
@@ -254,8 +275,12 @@ public final class MovementModifierNodesGameTest {
         assertEq(helper, "and is running", 1, mover.state().modifiers.activeCount());
         MovementModifier queued = mover.state().modifiers.activeAt(0);
         assertTrue(helper, "of the kind that was picked", queued instanceof ScaledSpeedModifier);
-        assertEq(helper, "with the class default of 1, not the pin's zero", 1f,
-                ((ScaledSpeedModifier) queued).speedScale, EPS);
+        assertEq(
+                helper,
+                "with the class default of 1, not the pin's zero",
+                1f,
+                ((ScaledSpeedModifier) queued).speedScale,
+                EPS);
         assertEq(helper, "on every scale", 1f, ((ScaledSpeedModifier) queued).jumpScale, EPS);
         helper.succeed();
     }
@@ -291,8 +316,9 @@ public final class MovementModifierNodesGameTest {
         float freeSpeed = free.movement().horizontalSpeed();
         float slowedSpeed = slowed.movement().horizontalSpeed();
         EntityStudio.LOGGER.info("[es] free {} against graph-slowed {}", freeSpeed, slowedSpeed);
-        assertTrue(helper, "the graph's slow is felt: free " + freeSpeed + " against slowed "
-                        + slowedSpeed,
+        assertTrue(
+                helper,
+                "the graph's slow is felt: free " + freeSpeed + " against slowed " + slowedSpeed,
                 slowedSpeed < freeSpeed * 0.35f && slowedSpeed > 0f);
         helper.succeed();
     }
@@ -315,17 +341,21 @@ public final class MovementModifierNodesGameTest {
 
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class,
-                new Vector2f(0, 0));
-        NodeModel cancel = GraphAuthoring.addFunction(model, MovementComponent.class, "cancelFeaturesWithTag",
-                new Vector2f(300, 0));
+        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel cancel = GraphAuthoring.addFunction(
+                model, MovementComponent.class, "cancelFeaturesWithTag", new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(cancel, "tagToCancel", "mud");
         GraphAuthoring.wire(model, begin, "next", cancel, "trigger");
         run(entity, model.serializeNBT(Platform.getFrozenRegistry()));
 
-        assertEq(helper, "the mud is gone and the stun is not", 1,
+        assertEq(
+                helper,
+                "the mud is gone and the stun is not",
+                1,
                 mover.state().modifiers.activeCount());
-        assertTrue(helper, "and it is the stun that stayed",
+        assertTrue(
+                helper,
+                "and it is the stun that stayed",
                 mover.state().modifiers.activeAt(0) instanceof ScaledTurnModifier);
         helper.succeed();
     }
@@ -353,12 +383,14 @@ public final class MovementModifierNodesGameTest {
         mover.queueModifier(ScaledTurnModifier.scaled(0f, -1f).tagged(GameplayTag.of("attack")));
         ESGameTestHelpers.tick(entity);
         for (int i = 0; i < 10; i++) {
-            mover.addInputVector(1f, 0f, 0f);   // hard left, and asked to face it: a free body
-            mover.setOrientationIntent(new Vector3f(1f, 0f, 0f));   // would turn 90 degrees
+            mover.addInputVector(1f, 0f, 0f); // hard left, and asked to face it: a free body
+            mover.setOrientationIntent(new Vector3f(1f, 0f, 0f)); // would turn 90 degrees
             ESGameTestHelpers.tick(entity);
         }
         assertEq(helper, "the body is held where it was", facing, mover.state().yaw, 0.5f);
-        assertTrue(helper, "and is still moving, so this holds the facing and not the body",
+        assertTrue(
+                helper,
+                "and is still moving, so this holds the facing and not the body",
                 mover.horizontalSpeed() > 0.1f);
         helper.succeed();
     }

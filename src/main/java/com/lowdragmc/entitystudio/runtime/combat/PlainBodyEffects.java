@@ -5,13 +5,12 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * <b>The lasting gameplay effects on bodies that have no ability system</b> — the poison on a
@@ -49,8 +48,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class PlainBodyEffects {
 
-    private PlainBodyEffects() {
-    }
+    private PlainBodyEffects() {}
 
     /**
      * level -> entity id -> the body's parked effects.
@@ -117,7 +115,8 @@ public final class PlainBodyEffects {
         if (bodies == null || bodies.isEmpty()) {
             return;
         }
-        ObjectIterator<Int2ObjectMap.Entry<PlainBodyTarget>> it = bodies.int2ObjectEntrySet().iterator();
+        ObjectIterator<Int2ObjectMap.Entry<PlainBodyTarget>> it =
+                bodies.int2ObjectEntrySet().iterator();
         while (it.hasNext()) {
             PlainBodyTarget parked = it.next().getValue();
             if (!parked.isAlive()) {

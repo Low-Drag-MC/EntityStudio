@@ -13,9 +13,12 @@ public final class TaskProblemsTest_Clashing_ScriptMembers implements ScriptMemb
 
     @Override
     public void declare(ScriptMemberSink sink) {
-        sink.delegate("stackCount", EffectRemovalInfo.class).doc("Clashes.")
+        sink.delegate("stackCount", EffectRemovalInfo.class)
+                .doc("Clashes.")
                 .binder((self, listener) -> ((TaskProblemsTest.Clashing) self).stackCount.add(listener));
-        sink.function("waitClashing").isStatic().doc("Waits for a clash.")
+        sink.function("waitClashing")
+                .isStatic()
+                .doc("Waits for a clash.")
                 .returns(TaskProblemsTest.Clashing.class)
                 .invoker((self, call) -> call.returnValue(new TaskProblemsTest.Clashing()));
     }

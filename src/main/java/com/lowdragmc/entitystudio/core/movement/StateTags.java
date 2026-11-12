@@ -24,6 +24,7 @@ public final class StateTags {
 
     @Nullable
     private ModeTable modes;
+
     private GameplayTagContainer external = GameplayTagContainer.EMPTY;
 
     /** The table whose modes the state's mode id names — the solver's, set as each step begins. */
@@ -76,8 +77,9 @@ public final class StateTags {
             return true;
         }
         CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
-        return legs != null && (legs.crouching && held(MoverTags.IS_CROUCHING, tag, exact)
-                || legs.prone && held(MoverTags.IS_PRONE, tag, exact));
+        return legs != null
+                && (legs.crouching && held(MoverTags.IS_CROUCHING, tag, exact)
+                        || legs.prone && held(MoverTags.IS_PRONE, tag, exact));
     }
 
     /** Whether a tag the body holds answers for {@code asked} — it, or one under it unless {@code exact}. */

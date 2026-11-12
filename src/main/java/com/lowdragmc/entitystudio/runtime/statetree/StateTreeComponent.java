@@ -38,23 +38,22 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.network.chat.Component;
-import net.minecraft.nbt.Tag;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.Level;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Runs a state tree on its body</b> (doc 52) — Unreal's {@code UStateTreeComponent} ({@code StateTreeComponent.h/.cpp}),
@@ -93,21 +92,27 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
     private static final String LINKED_KEY = "linked";
 
     /** What a change of run status hands over — Unreal's {@code FStateTreeRunStatusChanged}. */
-    public record RunStatusChanged(StateTreeRunStatus runStatus) {
-    }
+    public record RunStatusChanged(StateTreeRunStatus runStatus) {}
 
     /** <b>State Tree Run Status Changed</b> — Unreal's {@code OnStateTreeRunStatusChanged}: started, finished, stopped. */
-    public static final ESEvent<StateTreeComponent, RunStatusChanged> ON_STATE_TREE_RUN_STATUS_CHANGED = ESEvent
-            .builder("entitystudio:state_tree/run_status_changed", "es.event.state_tree.run_status_changed",
-                    StateTreeComponent.class, RunStatusChanged.class)
-            .docs("es.event.state_tree.run_status_changed")
-            .category("es.event.category.ai")
-            .providedBy("es.event.provider.state_tree")
-            .side(ESEvent.Side.BOTH)
-            .delegate(component -> component.runStatusChanged)
-            .locator(ESEventLocators.inTree(StateTreeComponent.class))
-            .param("runStatus", StateTreeRunStatus.class, "es.event.param.run_status", RunStatusChanged::runStatus)
-            .build();
+    public static final ESEvent<StateTreeComponent, RunStatusChanged> ON_STATE_TREE_RUN_STATUS_CHANGED =
+            ESEvent.builder(
+                            "entitystudio:state_tree/run_status_changed",
+                            "es.event.state_tree.run_status_changed",
+                            StateTreeComponent.class,
+                            RunStatusChanged.class)
+                    .docs("es.event.state_tree.run_status_changed")
+                    .category("es.event.category.ai")
+                    .providedBy("es.event.provider.state_tree")
+                    .side(ESEvent.Side.BOTH)
+                    .delegate(component -> component.runStatusChanged)
+                    .locator(ESEventLocators.inTree(StateTreeComponent.class))
+                    .param(
+                            "runStatus",
+                            StateTreeRunStatus.class,
+                            "es.event.param.run_status",
+                            RunStatusChanged::runStatus)
+                    .build();
 
     /** The tree it runs — Unreal's {@code StateTreeRef}. */
     @Configurable(name = "es.state_tree.component.state_tree", tips = "es.state_tree.component.state_tree.tips")
@@ -115,7 +120,8 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
     private AssetRef stateTree = AssetRef.EMPTY;
 
     /** Unreal's {@code bStartLogicAutomatically}: started when it begins, else when someone calls Start Logic. */
-    @Configurable(name = "es.state_tree.component.start_logic_automatically",
+    @Configurable(
+            name = "es.state_tree.component.start_logic_automatically",
             tips = "es.state_tree.component.start_logic_automatically.tips")
     private boolean startLogicAutomatically = true;
 
@@ -124,8 +130,8 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
     private boolean runOnClients;
 
     /** The tree's parameters this component sets instead of the asset ({@link StateTreeComponentParameters}). Saved beside the fields. */
-    private final transient StateTreeComponentParameters parameters = new StateTreeComponentParameters(this, this::resolveTree,
-            () -> stateTree.ref());
+    private final transient StateTreeComponentParameters parameters =
+            new StateTreeComponentParameters(this, this::resolveTree, () -> stateTree.ref());
     /**
      * Unreal's {@code LinkedStateTreeOverrides}: per state tag, the tree — and its parameters — a Linked Asset state with that
      * tag runs instead of its own asset, handed to every context the component makes ({@link #setContextRequirements}).
@@ -135,6 +141,7 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
 
     /** Unreal's {@code InstanceData} — belongs to {@link #runningTree}. */
     private transient StateTreeInstanceData instanceData = new StateTreeInstanceData();
+
     private final transient MulticastDelegate<RunStatusChanged> runStatusChanged = new MulticastDelegate<>();
     private final transient Extension extension = new Extension(this);
     /** The compiled tree {@link #instanceData} was made for, or null before the first start. */
@@ -207,8 +214,10 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
     @Override
     public void onDestroy() {
         stopLogic("Destroyed");
-        // ⚠️ a recording of a component that is gone — replaced by its prefab saved again, its body removed — is nobody's to
-        // look at: its breakpoints dropped, and a freeze one of them made let go of now rather than when its holds lapse
+        // ⚠️ a recording of a component that is gone — replaced by its prefab saved again, its body removed — is
+        // nobody's to
+        // look at: its breakpoints dropped, and a freeze one of them made let go of now rather than when its holds
+        // lapse
         Level level = level();
         if (level != null && level.getServer() != null) {
             traceHolders.clear();
@@ -291,7 +300,9 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
      * the new one.
      */
     private boolean followAsset() {
-        if (!running || currentContext != null || getStateTreeRunStatus() != StateTreeRunStatus.RUNNING
+        if (!running
+                || currentContext != null
+                || getStateTreeRunStatus() != StateTreeRunStatus.RUNNING
                 || !stateTree.ref().equals(runningRef)) {
             return false;
         }
@@ -452,7 +463,8 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
         }
         if (tree != runningTree) {
             // the instance data is made for one tree: one still running on it is stopped first — its states left, as
-            // Unreal's Start stops a running instance (StateTreeExecutionContext.cpp:1486-1490) — and the new one starts
+            // Unreal's Start stops a running instance (StateTreeExecutionContext.cpp:1486-1490) — and the new one
+            // starts
             // from nothing
             if (running) {
                 stopLogic("The State Tree asset changed");
@@ -478,7 +490,8 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
             if (setContextRequirements(context, true)) {
                 StateTreeRunStatus previous = context.getStateTreeRunStatus();
                 StateTreeRunStatus current = context.start(StateTreeExecutionContext.StartParameters.DEFAULT
-                        .withGlobalParameters(parameters.globalParameters(tree)).withExtension(extension));
+                        .withGlobalParameters(parameters.globalParameters(tree))
+                        .withExtension(extension));
                 started = true;
                 running = current == StateTreeRunStatus.RUNNING;
                 // Unreal's tick, enabled here, runs the next frame and counts its interval from then: the time is
@@ -581,8 +594,8 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
     private final class LinkedStateTreeOverride {
         private GameplayTag stateTag;
         private AssetRef stateTree;
-        private final StateTreeComponentParameters parameters = new StateTreeComponentParameters(StateTreeComponent.this,
-                this::resolve, () -> stateTree.ref());
+        private final StateTreeComponentParameters parameters =
+                new StateTreeComponentParameters(StateTreeComponent.this, this::resolve, () -> stateTree.ref());
 
         private LinkedStateTreeOverride(GameplayTag stateTag, AssetRef stateTree) {
             this.stateTag = stateTag;
@@ -632,7 +645,8 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
                         + "' with a wrong schema. " + tree + ".");
                 return;
             }
-            LinkedStateTreeOverride kept = kept(item.stateTag(), item.stateTreeReference(), "SetLinkedStateTreeOverrides");
+            LinkedStateTreeOverride kept =
+                    kept(item.stateTag(), item.stateTreeReference(), "SetLinkedStateTreeOverrides");
             if (kept == null) {
                 return;
             }
@@ -650,8 +664,8 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
     public void addLinkedStateTreeOverrides(GameplayTag stateTag, StateTreeReference reference) {
         StateTree tree = reference.getStateTree();
         if (tree != null && !fitsSchema(StateTreeSchemas.classOf(tree))) {
-            log().warning("AddLinkedStateTreeOverrides: Trying to set the linked overrides with the wrong schema. " + tree
-                    + ".");
+            log().warning("AddLinkedStateTreeOverrides: Trying to set the linked overrides with the wrong schema. "
+                    + tree + ".");
             return;
         }
         LinkedStateTreeOverride item = kept(stateTag, reference, "AddLinkedStateTreeOverrides");
@@ -670,9 +684,10 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
      * @param stateTree the tree they run instead of their own
      */
     @ScriptCallable
-    public void addLinkedStateTreeOverrides(GameplayTag stateTag,
-                                            @ScriptPin(kind = "asset:" + ESAssetKinds.STATE_TREE_ID) String stateTree) {
-        StateTree tree = stateTree == null || stateTree.isEmpty() ? null
+    public void addLinkedStateTreeOverrides(
+            GameplayTag stateTag, @ScriptPin(kind = "asset:" + ESAssetKinds.STATE_TREE_ID) String stateTree) {
+        StateTree tree = stateTree == null || stateTree.isEmpty()
+                ? null
                 : assets().get(ESAssetKinds.COMPILED_STATE_TREE, stateTree);
         if (tree == null && stateTree != null && !stateTree.isEmpty()) {
             log().warning("AddLinkedStateTreeOverrides: The State Tree '" + stateTree + "' cannot be found.");
@@ -703,13 +718,16 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
     private LinkedStateTreeOverride kept(GameplayTag stateTag, StateTreeReference reference, String caller) {
         StateTree tree = reference.getStateTree();
         ESAssets library = assets();
-        if (tree != null && library != ESAssets.NONE && library.get(ESAssetKinds.COMPILED_STATE_TREE, tree.name()) == null
+        if (tree != null
+                && library != ESAssets.NONE
+                && library.get(ESAssetKinds.COMPILED_STATE_TREE, tree.name()) == null
                 && library.get(ESAssetKinds.STATE_TREE, tree.name()) == null) {
-            log().warning(caller + ": The State Tree '" + tree + "' is no asset, and an override keeps its tree's asset.");
+            log().warning(caller + ": The State Tree '" + tree
+                    + "' is no asset, and an override keeps its tree's asset.");
             return null;
         }
-        LinkedStateTreeOverride item = new LinkedStateTreeOverride(stateTag,
-                tree == null ? AssetRef.EMPTY : AssetRef.of(tree.name()));
+        LinkedStateTreeOverride item =
+                new LinkedStateTreeOverride(stateTag, tree == null ? AssetRef.EMPTY : AssetRef.of(tree.name()));
         if (tree != null) {
             StateTreePropertyBag given = reference.getParameters();
             for (UUID id : reference.propertyOverrides()) {
@@ -764,7 +782,8 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
         StateTreeReferenceOverrides table = new StateTreeReferenceOverrides();
         for (LinkedStateTreeOverride item : linkedStateTreeOverrides) {
             StateTree tree = item.resolve();
-            if (tree == null && !item.stateTree.isEmpty()
+            if (tree == null
+                    && !item.stateTree.isEmpty()
                     && assets().get(ESAssetKinds.STATE_TREE, item.stateTree.ref()) != null) {
                 log().error("SetLinkedStateTreeOverrides: '" + context.getOwner() + "' using StateTree '"
                         + context.getStateTree() + "' trying to set override '" + item.stateTree.ref()
@@ -784,8 +803,8 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
      * single one only: a list of them has no row to drag onto, as a script's has none.
      */
     public static boolean isPrefabReference(StateTreePropertyType type) {
-        return !type.isContainer() && (ESObject.class.isAssignableFrom(type.type())
-                || ESComponent.class.isAssignableFrom(type.type()));
+        return !type.isContainer()
+                && (ESObject.class.isAssignableFrom(type.type()) || ESComponent.class.isAssignableFrom(type.type()));
     }
 
     /** The prefab this component is in — what its object and component parameters point into. */
@@ -812,7 +831,8 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
         ConfiguratorGroup linked = new ConfiguratorGroup("es.state_tree.component.linked_state_tree_overrides", false);
         linked.setId("es_st_component_linked_overrides");
         linked.setTips("es.state_tree.component.linked_state_tree_overrides.tips");
-        // ⚠️ in the Inspector before their rows: making them syncs the overrides, a write that goes where the component is
+        // ⚠️ in the Inspector before their rows: making them syncs the overrides, a write that goes where the component
+        // is
         father.addConfigurators(group, linked);
         StateTree[] shown = {resolveTree()};
         parameterRows(group, shown[0]);
@@ -861,8 +881,8 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
     private void linkedHeader(ConfiguratorGroup group) {
         // ⚠️ written through the group: a running world's object may live on another thread (Configurator#write)
         Button add = smallButton("+", "es.state_tree.component.linked_override.add", () -> {
-            group.write(() -> linkedStateTreeOverrides.add(new LinkedStateTreeOverride(GameplayTag.NONE,
-                    AssetRef.EMPTY)));
+            group.write(
+                    () -> linkedStateTreeOverrides.add(new LinkedStateTreeOverride(GameplayTag.NONE, AssetRef.EMPTY)));
             group.notifyChanges();
         });
         add.setId("es_st_linked_override_add");
@@ -872,8 +892,10 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
         });
         empty.setId("es_st_linked_override_empty");
         int at = group.lineContainer.getChildren().indexOf(group.tip);
-        group.lineContainer.addChildAt(empty, at < 0 ? group.lineContainer.getChildren().size() : at);
-        group.lineContainer.addChildAt(add, at < 0 ? group.lineContainer.getChildren().size() - 1 : at);
+        group.lineContainer.addChildAt(
+                empty, at < 0 ? group.lineContainer.getChildren().size() : at);
+        group.lineContainer.addChildAt(
+                add, at < 0 ? group.lineContainer.getChildren().size() - 1 : at);
     }
 
     /**
@@ -890,21 +912,29 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
             // in the group first: its parameter rows sync the overrides, a write that goes where the component is
             group.addConfigurators(row);
             // Unreal's element row is named by its tag (StateTreeReferenceOverridesDetails.cpp:55-59)
-            row.setLabel(item.stateTag.isValid() ? Component.literal(item.stateTag.name())
-                    : Component.translatable("es.state_tree.editor.target.none"));
+            row.setLabel(
+                    item.stateTag.isValid()
+                            ? Component.literal(item.stateTag.name())
+                            : Component.translatable("es.state_tree.editor.target.none"));
             row.setId("es_st_linked_override_" + i);
-            row.addConfigurators(InspectorFields.gameplayTag("es.state_tree.component.linked_state_tag",
-                    () -> item.stateTag.isValid() ? item.stateTag.name() : "", value -> {
+            row.addConfigurators(InspectorFields.gameplayTag(
+                    "es.state_tree.component.linked_state_tag",
+                    () -> item.stateTag.isValid() ? item.stateTag.name() : "",
+                    value -> {
                         GameplayTag tag = value == null || value.isEmpty() ? null : GameplayTag.tryOf(value);
                         item.stateTag = tag == null ? GameplayTag.NONE : tag;
                     }));
-            row.addConfigurators(InspectorFields.assetRef("es.state_tree.component.linked_state_tree",
-                    ESAssetKinds.STATE_TREE, () -> item.stateTree.ref(), value -> {
+            row.addConfigurators(InspectorFields.assetRef(
+                    "es.state_tree.component.linked_state_tree",
+                    ESAssetKinds.STATE_TREE,
+                    () -> item.stateTree.ref(),
+                    value -> {
                         AssetRef picked = value == null || value.isEmpty() ? AssetRef.EMPTY : AssetRef.of(value);
                         // of its kind by the asset, compiling or not, as Unreal's picker filters by the schema
                         if (!picked.isEmpty() && !fitsSchema(schemaClassOf(picked.ref()))) {
-                            log().warning("Linked State Tree Overrides: Trying to set the linked overrides with the wrong "
-                                    + "schema. " + picked.ref() + ".");
+                            log().warning(
+                                            "Linked State Tree Overrides: Trying to set the linked overrides with the wrong "
+                                                    + "schema. " + picked.ref() + ".");
                             return;
                         }
                         item.stateTree = picked;
@@ -916,8 +946,8 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
                 }
                 menu.crossLine();
                 menu.leaf(Component.translatable("es.state_tree.component.linked_override.insert"), () -> {
-                    group.write(() -> linkedStateTreeOverrides.add(index, new LinkedStateTreeOverride(
-                            GameplayTag.NONE, AssetRef.EMPTY)));
+                    group.write(() -> linkedStateTreeOverrides.add(
+                            index, new LinkedStateTreeOverride(GameplayTag.NONE, AssetRef.EMPTY)));
                     group.notifyChanges();
                 });
                 menu.leaf(Component.translatable("es.state_tree.component.linked_override.delete"), () -> {
@@ -925,8 +955,8 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
                     group.notifyChanges();
                 });
                 menu.leaf(Component.translatable("es.state_tree.component.linked_override.duplicate"), () -> {
-                    group.write(() -> linkedStateTreeOverrides.add(linkedStateTreeOverrides.indexOf(item) + 1,
-                            item.copy()));
+                    group.write(() ->
+                            linkedStateTreeOverrides.add(linkedStateTreeOverrides.indexOf(item) + 1, item.copy()));
                     group.notifyChanges();
                 });
             });
@@ -987,7 +1017,8 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
                 CompoundTag row = (CompoundTag) read;
                 GameplayTag stateTag = GameplayTag.tryOf(row.getString("tag"));
                 String tree = row.getString("tree");
-                LinkedStateTreeOverride item = new LinkedStateTreeOverride(stateTag == null ? GameplayTag.NONE : stateTag,
+                LinkedStateTreeOverride item = new LinkedStateTreeOverride(
+                        stateTag == null ? GameplayTag.NONE : stateTag,
                         tree.isEmpty() ? AssetRef.EMPTY : AssetRef.of(tree));
                 item.parameters.read(row.getCompound("parameters"));
                 linkedStateTreeOverrides.add(item);
@@ -1233,8 +1264,8 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
         Entity owner = hostEntity();
         if (owner == null || !schema.ownerClass().isInstance(owner)) {
             if (logErrors) {
-                log().error("SetContextData: Could not find context actor of type " + schema.ownerClass().getSimpleName()
-                        + ". StateTree will not update.");
+                log().error("SetContextData: Could not find context actor of type "
+                        + schema.ownerClass().getSimpleName() + ". StateTree will not update.");
                 log().error("SetContextRequirements: Missing external data requirements. StateTree will not update.");
             }
             return false;
@@ -1247,12 +1278,15 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
      * the driving mount's first ({@link ESEntityRuntime#find}), else the one handed {@code tree}'s nodes before
      * ({@link #lastExternalData}); an entity — the body, if it is one; a level — the body's. Each missing item said.
      */
-    private boolean collectExternalData(StateTreeExecutionContext context, StateTree tree,
-                                        List<StateTreeLinker.ExternalDataDesc> descs, Object[] out) {
+    private boolean collectExternalData(
+            StateTreeExecutionContext context,
+            StateTree tree,
+            List<StateTreeLinker.ExternalDataDesc> descs,
+            Object[] out) {
         Level level = level();
         if (level == null) {
-            log().error("CollectExternalData: External data can't find the world ('" + hostEntity() + "' using StateTree '"
-                    + tree + "').");
+            log().error("CollectExternalData: External data can't find the world ('" + hostEntity()
+                    + "' using StateTree '" + tree + "').");
             return false;
         }
         Entity owner = hostEntity();
@@ -1324,7 +1358,10 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
      */
     private boolean runsHere() {
         PrefabInstance tree = tree();
-        return tree != null && !tree.isEditor() && (tree.host() != null || tree.isPlaced()) && tree.level() != null
+        return tree != null
+                && !tree.isEditor()
+                && (tree.host() != null || tree.isPlaced())
+                && tree.level() != null
                 && (tree.level() instanceof ServerLevel || runOnClients);
     }
 
@@ -1366,8 +1403,7 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
             trace(StateTreeTraceEvent.Verbosity.LOG, message);
         }
 
-        private void trace(StateTreeTraceEvent.Verbosity verbosity,
-                           String message) {
+        private void trace(StateTreeTraceEvent.Verbosity verbosity, String message) {
             StateTreeTrace trace = instanceData.trace();
             if (trace != null) {
                 trace.log(verbosity, message);

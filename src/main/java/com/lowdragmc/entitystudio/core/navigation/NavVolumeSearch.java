@@ -2,13 +2,12 @@ package com.lowdragmc.entitystudio.core.navigation;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
-import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.Long2LongLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-import org.jetbrains.annotations.Nullable;
-
+import it.unimi.dsi.fastutil.longs.LongArrayList;
 import java.util.Arrays;
 import java.util.random.RandomGenerator;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Finds a way through the air</b> for a body that flies (doc 59 §5.2) — what {@link NavPathfinder} is on the ground,
@@ -33,9 +32,11 @@ public final class NavVolumeSearch {
     private static final double RUN_STEP = 0.2;
     /** How far round a point to look for one a body can be in, blocks, when no extent is given. */
     private static final int PROJECT_ACROSS = 2;
+
     private static final int PROJECT_UP_DOWN = 2;
     /** The largest body side, blocks: the worn mask reads one section on each far side. */
     static final int MAX_SIDE = 16;
+
     private static final long[] ALL_FREE = filled(-1L);
     private static final long[] NONE_FREE = filled(0L);
 
@@ -57,6 +58,7 @@ public final class NavVolumeSearch {
     private final Long2ObjectOpenHashMap<NavSection> sections = new Long2ObjectOpenHashMap<>();
     /** Every section read, by key, and its version — {@link NavPath#UNBUILT} for one not built. */
     private final Long2LongLinkedOpenHashMap read = new Long2LongLinkedOpenHashMap();
+
     private boolean metUnknown;
     private int[] rows = new int[31 * 31];
 
@@ -150,8 +152,8 @@ public final class NavVolumeSearch {
             goal = goalAt;
         }
         if (start == goal || clear(start, goal)) {
-            return done(wantPath ? path(new long[]{start, goal}, perBlock, false, 0) : null,
-                    NavPathfinder.Status.SUCCESS);
+            return done(
+                    wantPath ? path(new long[] {start, goal}, perBlock, false, 0) : null, NavPathfinder.Status.SUCCESS);
         }
         int budget = Math.max(1, query.filter().maxSearchNodes());
         if (byPieces && apart(start, goal) > 1) {
@@ -162,8 +164,8 @@ public final class NavVolumeSearch {
         }
         int reached = astar(start, goal, budget, perBlock, query.costLimit(), query, query.acceptRadius());
         if (reached >= 0) {
-            return done(wantPath ? path(trail(reached), perBlock, false, expanded) : null,
-                    NavPathfinder.Status.SUCCESS);
+            return done(
+                    wantPath ? path(trail(reached), perBlock, false, expanded) : null, NavPathfinder.Status.SUCCESS);
         }
         if (!query.allowPartialPaths() || !wantPath) {
             return done(null, NavPathfinder.Status.FAIL);
@@ -175,12 +177,14 @@ public final class NavVolumeSearch {
 
     /** How many sections apart two anchors are, the most along any axis. */
     private static int apart(long a, long b) {
-        return Math.max(Math.abs((keyX(a) >> 4) - (keyX(b) >> 4)), Math.max(Math.abs((keyY(a) >> 4) - (keyY(b) >> 4)),
-                Math.abs((keyZ(a) >> 4) - (keyZ(b) >> 4))));
+        return Math.max(
+                Math.abs((keyX(a) >> 4) - (keyX(b) >> 4)),
+                Math.max(Math.abs((keyY(a) >> 4) - (keyY(b) >> 4)), Math.abs((keyZ(a) >> 4) - (keyZ(b) >> 4))));
     }
 
     /** The nearest node to the goal {@link #astar} came to, and how many it opened. */
     private int best;
+
     private int expanded;
     /** Whether the last search over anchors stopped for its budget, not for having nowhere left to go. */
     private boolean lastExhausted;
@@ -190,8 +194,14 @@ public final class NavVolumeSearch {
      * the node reached — at {@code to}, or within the query's accept radius of its goal when {@code near} is given — or
      * −1, {@link #best} then the nearest it came.
      */
-    private int astar(long from, long to, int budget, double perBlock, float costLimit, @Nullable NavPathQuery near,
-                      double acceptRadius) {
+    private int astar(
+            long from,
+            long to,
+            int budget,
+            double perBlock,
+            float costLimit,
+            @Nullable NavPathQuery near,
+            double acceptRadius) {
         nodes = 0;
         index.clear();
         heapSize = 0;
@@ -275,8 +285,8 @@ public final class NavVolumeSearch {
      * found again without that step. Null when the pieces do not decide it: the search over anchors then does it all.
      */
     @Nullable
-    private NavPathfinder.Result route(NavPathQuery query, boolean wantPath, long start, long goal, double perBlock,
-                                       int budget) {
+    private NavPathfinder.Result route(
+            NavPathQuery query, boolean wantPath, long start, long goal, double perBlock, int budget) {
         int from = piece(start);
         if (from < 0) {
             return null;
@@ -290,7 +300,8 @@ public final class NavVolumeSearch {
             return null;
         }
         long goalSection = NavSection.key(keyX(goal) >> 4, keyY(goal) >> 4, keyZ(goal) >> 4);
-        // one budget for all the stretches, whichever way they are on: one run out ends the way there, as near as it came
+        // one budget for all the stretches, whichever way they are on: one run out ends the way there, as near as it
+        // came
         int spent = expanded;
         for (int attempt = 0; attempt <= ROUTE_RETRIES; attempt++) {
             int[] way = through(from, to, goalSection);
@@ -335,7 +346,8 @@ public final class NavVolumeSearch {
             if (partial && !query.allowPartialPaths()) {
                 return done(null, NavPathfinder.Status.FAIL);
             }
-            return done(path(trail.toLongArray(), perBlock, partial, expanded),
+            return done(
+                    path(trail.toLongArray(), perBlock, partial, expanded),
                     partial ? NavPathfinder.Status.PARTIAL : NavPathfinder.Status.SUCCESS);
         }
         return null;
@@ -346,7 +358,8 @@ public final class NavVolumeSearch {
     }
 
     /** Steps between pieces the body was found not to fit through, this search. */
-    private final it.unimi.dsi.fastutil.longs.LongOpenHashSet avoided = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+    private final it.unimi.dsi.fastutil.longs.LongOpenHashSet avoided =
+            new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
 
     /**
      * Of the sections nobody built beside section {@code key}, the one nearest {@code goal} made the path's first
@@ -363,8 +376,8 @@ public final class NavVolumeSearch {
             if (graphSection(nx, ny, nz) != null) {
                 continue;
             }
-            double d = squared(sectionCentre(nx) - keyX(goal), sectionCentre(ny) - keyY(goal),
-                    sectionCentre(nz) - keyZ(goal));
+            double d = squared(
+                    sectionCentre(nx) - keyX(goal), sectionCentre(ny) - keyY(goal), sectionCentre(nz) - keyZ(goal));
             if (d < nearestD) {
                 nearestD = d;
                 nearest = NavSection.key(nx, ny, nz);
@@ -614,7 +627,8 @@ public final class NavVolumeSearch {
     /** The fewest face-to-face steps between node {@code n}'s section and section {@code key}: never more than taken. */
     private int steps(int n, long key) {
         long at = pieceSection[n];
-        return Math.abs(NavSection.keyX(at) - NavSection.keyX(key)) + Math.abs(NavSection.keyY(at) - NavSection.keyY(key))
+        return Math.abs(NavSection.keyX(at) - NavSection.keyX(key))
+                + Math.abs(NavSection.keyY(at) - NavSection.keyY(key))
                 + Math.abs(NavSection.keyZ(at) - NavSection.keyZ(key));
     }
 
@@ -625,6 +639,7 @@ public final class NavVolumeSearch {
     private boolean[] pieceClosed = new boolean[256];
     /** How many nodes, from 0, {@link #through} has costs for: every node met is opened in id order. */
     private int pieceOpened;
+
     private int[] pieceHeap = new int[256];
     private int[] pieceHeapF = new int[256];
     private int pieceHeapSize;
@@ -740,7 +755,7 @@ public final class NavVolumeSearch {
                 }
             }
         }
-        return bestA == Long.MIN_VALUE ? null : new long[]{bestA, bestB};
+        return bestA == Long.MIN_VALUE ? null : new long[] {bestA, bestB};
     }
 
     private static double squared(double x, double y, double z) {
@@ -844,9 +859,10 @@ public final class NavVolumeSearch {
         for (int i = 0; i < keys.length; i++) {
             versions[i] = read.get(keys[i]);
         }
-        // stopped where nobody built: the way on is past its end, and is built toward the goal as it goes (doc 50 §5.14)
-        return new NavPath(points, kinds, costs, partial, partial && awaited != Long.MIN_VALUE, explored, keys,
-                versions);
+        // stopped where nobody built: the way on is past its end, and is built toward the goal as it goes (doc 50
+        // §5.14)
+        return new NavPath(
+                points, kinds, costs, partial, partial && awaited != Long.MIN_VALUE, explored, keys, versions);
     }
 
     // ---- other questions ----
@@ -856,8 +872,8 @@ public final class NavVolumeSearch {
      * for a body that flies: a place in the air, not on the ground. No ground cell: {@link NavLocation#cell} is −1.
      */
     @Nullable
-    public NavLocation project(NavSectionSource source, NavAgent agent, double x, double y, double z,
-                               double extentXZ, double extentY) {
+    public NavLocation project(
+            NavSectionSource source, NavAgent agent, double x, double y, double z, double extentXZ, double extentY) {
         try {
             begin(source, agent);
             long at = nearestFree(anchorOf(x, y, z), (int) Math.ceil(extentXZ), (int) Math.ceil(extentY));
@@ -868,8 +884,15 @@ public final class NavVolumeSearch {
     }
 
     /** A straight flight from {@code from} toward {@code to}: whether it is stopped, and where the body gets to. */
-    public NavPathSmoother.Raycast raycast(NavSectionSource source, NavAgent agent, double fromX, double fromY,
-                                           double fromZ, double toX, double toY, double toZ) {
+    public NavPathSmoother.Raycast raycast(
+            NavSectionSource source,
+            NavAgent agent,
+            double fromX,
+            double fromY,
+            double fromZ,
+            double toX,
+            double toY,
+            double toZ) {
         try {
             begin(source, agent);
             double ax = fromX - w / 2.0;
@@ -904,15 +927,23 @@ public final class NavVolumeSearch {
      * times, each a place in the air and a way to it.
      */
     @Nullable
-    public NavLocation randomReachable(NavSectionSource source, NavAgent agent, NavQueryFilter filter, double x,
-                                       double y, double z, double radius, RandomGenerator random) {
+    public NavLocation randomReachable(
+            NavSectionSource source,
+            NavAgent agent,
+            NavQueryFilter filter,
+            double x,
+            double y,
+            double z,
+            double radius,
+            RandomGenerator random) {
         for (int attempt = 0; attempt < 8; attempt++) {
             double[] p = randomIn(random, x, y, z, radius);
             NavLocation at = project(source, agent, p[0], p[1], p[2], 1, 1);
             if (at == null) {
                 continue;
             }
-            NavPathQuery query = NavPathQuery.of(agent, x, y, z, at.x(), at.y(), at.z()).withFilter(filter)
+            NavPathQuery query = NavPathQuery.of(agent, x, y, z, at.x(), at.y(), at.z())
+                    .withFilter(filter)
                     .withAllowPartialPaths(false);
             if (test(source, query)) {
                 return at;
@@ -923,8 +954,14 @@ public final class NavVolumeSearch {
 
     /** A random place within {@code radius} a body can be in — {@link NavPathfinder#randomNavigable}. */
     @Nullable
-    public NavLocation randomNavigable(NavSectionSource source, NavAgent agent, double x, double y, double z,
-                                       double radius, RandomGenerator random) {
+    public NavLocation randomNavigable(
+            NavSectionSource source,
+            NavAgent agent,
+            double x,
+            double y,
+            double z,
+            double radius,
+            RandomGenerator random) {
         for (int attempt = 0; attempt < 8; attempt++) {
             double[] p = randomIn(random, x, y, z, radius);
             NavLocation at = project(source, agent, p[0], p[1], p[2], 1, 1);
@@ -944,7 +981,7 @@ public final class NavVolumeSearch {
             dy = random.nextDouble() * 2 - 1;
             dz = random.nextDouble() * 2 - 1;
         } while (dx * dx + dy * dy + dz * dz > 1);
-        return new double[]{x + dx * radius, y + dy * radius, z + dz * radius};
+        return new double[] {x + dx * radius, y + dy * radius, z + dz * radius};
     }
 
     private NavLocation location(long at) {
@@ -958,7 +995,8 @@ public final class NavVolumeSearch {
 
     /** The anchor of a body whose feet are at {@code (x, y, z)}: its box's lowest corner block, the box centred on x and z. */
     private long anchorOf(double x, double y, double z) {
-        return key((int) Math.floor(x - w / 2.0 + 0.5), (int) Math.floor(y + 1.0E-4), (int) Math.floor(z - w / 2.0 + 0.5));
+        return key(
+                (int) Math.floor(x - w / 2.0 + 0.5), (int) Math.floor(y + 1.0E-4), (int) Math.floor(z - w / 2.0 + 0.5));
     }
 
     /** The free anchor nearest {@code at} within the extents, or {@link Long#MIN_VALUE}. */
@@ -1008,7 +1046,8 @@ public final class NavVolumeSearch {
         if (moving < 2) {
             return true;
         }
-        if (d[0] != 0 && !free(x + d[0], y, z) || d[1] != 0 && !free(x, y + d[1], z)
+        if (d[0] != 0 && !free(x + d[0], y, z)
+                || d[1] != 0 && !free(x, y + d[1], z)
                 || d[2] != 0 && !free(x, y, z + d[2])) {
             return false;
         }
@@ -1255,7 +1294,7 @@ public final class NavVolumeSearch {
             for (int dz = -1; dz <= 1; dz++) {
                 for (int dx = -1; dx <= 1; dx++) {
                     if (dx != 0 || dy != 0 || dz != 0) {
-                        ways[n++] = new int[]{dx, dy, dz};
+                        ways[n++] = new int[] {dx, dy, dz};
                     }
                 }
             }

@@ -2,15 +2,14 @@ package com.lowdragmc.entitystudio.runtime.simulation;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.List;
+import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-
-import java.util.List;
-import java.util.Map;
 
 /**
  * A player as they were before a simulation, and what the simulation is (doc 63 §5.2). Saved with the player, so a
@@ -22,30 +21,50 @@ import java.util.Map;
  * @param serverWide         what the whole server shares and the simulation changed, as it was before, by
  *                           {@link ServerWideValues} key (doc 63 §11.20)
  */
-public record SimulationSnapshot(CompoundTag player, Map<ResourceLocation, List<ResourceLocation>> transientModifiers,
-                                 ResourceKey<Level> dimension, Vec3 position, float yRot, float xRot,
-                                 ResourceLocation prefab, SimulationMode mode, SimulationStage stage,
-                                 ResourceKey<Level> sandbox, CompoundTag serverWide) {
+public record SimulationSnapshot(
+        CompoundTag player,
+        Map<ResourceLocation, List<ResourceLocation>> transientModifiers,
+        ResourceKey<Level> dimension,
+        Vec3 position,
+        float yRot,
+        float xRot,
+        ResourceLocation prefab,
+        SimulationMode mode,
+        SimulationStage stage,
+        ResourceKey<Level> sandbox,
+        CompoundTag serverWide) {
 
     /** The attachment's default, never saved. */
-    public static final SimulationSnapshot NONE = new SimulationSnapshot(new CompoundTag(), Map.of(), Level.OVERWORLD,
-            Vec3.ZERO, 0f, 0f, ResourceLocation.withDefaultNamespace("none"), SimulationMode.PLAY, SimulationStage.FLAT,
-            Level.OVERWORLD, new CompoundTag());
+    public static final SimulationSnapshot NONE = new SimulationSnapshot(
+            new CompoundTag(),
+            Map.of(),
+            Level.OVERWORLD,
+            Vec3.ZERO,
+            0f,
+            0f,
+            ResourceLocation.withDefaultNamespace("none"),
+            SimulationMode.PLAY,
+            SimulationStage.FLAT,
+            Level.OVERWORLD,
+            new CompoundTag());
 
     public static final Codec<SimulationSnapshot> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            CompoundTag.CODEC.fieldOf("player").forGetter(SimulationSnapshot::player),
-            Codec.unboundedMap(ResourceLocation.CODEC, ResourceLocation.CODEC.listOf())
-                    .fieldOf("transient_modifiers").forGetter(SimulationSnapshot::transientModifiers),
-            Level.RESOURCE_KEY_CODEC.fieldOf("dimension").forGetter(SimulationSnapshot::dimension),
-            Vec3.CODEC.fieldOf("position").forGetter(SimulationSnapshot::position),
-            Codec.FLOAT.fieldOf("y_rot").forGetter(SimulationSnapshot::yRot),
-            Codec.FLOAT.fieldOf("x_rot").forGetter(SimulationSnapshot::xRot),
-            ResourceLocation.CODEC.fieldOf("prefab").forGetter(SimulationSnapshot::prefab),
-            SimulationMode.CODEC.fieldOf("mode").forGetter(SimulationSnapshot::mode),
-            SimulationStage.CODEC.fieldOf("stage").forGetter(SimulationSnapshot::stage),
-            Level.RESOURCE_KEY_CODEC.fieldOf("sandbox").forGetter(SimulationSnapshot::sandbox),
-            CompoundTag.CODEC.optionalFieldOf("server_wide", new CompoundTag()).forGetter(SimulationSnapshot::serverWide)
-    ).apply(instance, SimulationSnapshot::new));
+                    CompoundTag.CODEC.fieldOf("player").forGetter(SimulationSnapshot::player),
+                    Codec.unboundedMap(ResourceLocation.CODEC, ResourceLocation.CODEC.listOf())
+                            .fieldOf("transient_modifiers")
+                            .forGetter(SimulationSnapshot::transientModifiers),
+                    Level.RESOURCE_KEY_CODEC.fieldOf("dimension").forGetter(SimulationSnapshot::dimension),
+                    Vec3.CODEC.fieldOf("position").forGetter(SimulationSnapshot::position),
+                    Codec.FLOAT.fieldOf("y_rot").forGetter(SimulationSnapshot::yRot),
+                    Codec.FLOAT.fieldOf("x_rot").forGetter(SimulationSnapshot::xRot),
+                    ResourceLocation.CODEC.fieldOf("prefab").forGetter(SimulationSnapshot::prefab),
+                    SimulationMode.CODEC.fieldOf("mode").forGetter(SimulationSnapshot::mode),
+                    SimulationStage.CODEC.fieldOf("stage").forGetter(SimulationSnapshot::stage),
+                    Level.RESOURCE_KEY_CODEC.fieldOf("sandbox").forGetter(SimulationSnapshot::sandbox),
+                    CompoundTag.CODEC
+                            .optionalFieldOf("server_wide", new CompoundTag())
+                            .forGetter(SimulationSnapshot::serverWide))
+            .apply(instance, SimulationSnapshot::new));
 
     public boolean isNone() {
         return this == NONE;
@@ -58,7 +77,7 @@ public record SimulationSnapshot(CompoundTag player, Map<ResourceLocation, List<
         }
         CompoundTag kept = serverWide.copy();
         kept.put(key, original);
-        return new SimulationSnapshot(player, transientModifiers, dimension, position, yRot, xRot, prefab, mode, stage,
-                sandbox, kept);
+        return new SimulationSnapshot(
+                player, transientModifiers, dimension, position, yRot, xRot, prefab, mode, stage, sandbox, kept);
     }
 }

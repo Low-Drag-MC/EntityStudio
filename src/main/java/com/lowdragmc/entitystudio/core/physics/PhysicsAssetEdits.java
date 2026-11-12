@@ -2,14 +2,13 @@ package com.lowdragmc.entitystudio.core.physics;
 
 import com.lowdragmc.entitystudio.core.physics.gen.PhysicsAssetGenerator;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
-import org.joml.Quaternionf;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 
 /**
  * The physics asset editor's edits that are more than one field — UE's {@code FPhysicsAssetUtils} and its editor's shared
@@ -23,8 +22,7 @@ public final class PhysicsAssetEdits {
     /** How far along its bone's X a duplicate is put from what it copies (UE's {@code DuplicateXOffset}) */
     public static final float DUPLICATE_OFFSET = 0.1f;
 
-    private PhysicsAssetEdits() {
-    }
+    private PhysicsAssetEdits() {}
 
     /**
      * The body on {@code bone}, made when there is none — UE's {@code CreateNewBody}: default type and settings, and when
@@ -67,12 +65,14 @@ public final class PhysicsAssetEdits {
      * @return the new shape's place in the body's list
      */
     public static int addShape(PhysicsAsset asset, String bone, PhysicsShape.Kind kind, boolean disableCollisions) {
-        PhysicsShape shape = switch (kind) {
-            case SPHERE -> PhysicsShape.sphere(NEW_SHAPE_SIZE);
-            case CAPSULE -> PhysicsShape.capsule(NEW_SHAPE_SIZE, NEW_SHAPE_SIZE / 2);
-            case BOX -> PhysicsShape.box(NEW_SHAPE_SIZE / 4, NEW_SHAPE_SIZE / 4, NEW_SHAPE_SIZE / 4);
-            case CONVEX -> throw new IllegalArgumentException("a convex hull is generated or duplicated, not added");
-        };
+        PhysicsShape shape =
+                switch (kind) {
+                    case SPHERE -> PhysicsShape.sphere(NEW_SHAPE_SIZE);
+                    case CAPSULE -> PhysicsShape.capsule(NEW_SHAPE_SIZE, NEW_SHAPE_SIZE / 2);
+                    case BOX -> PhysicsShape.box(NEW_SHAPE_SIZE / 4, NEW_SHAPE_SIZE / 4, NEW_SHAPE_SIZE / 4);
+                    case CONVEX ->
+                        throw new IllegalArgumentException("a convex hull is generated or duplicated, not added");
+                };
         PhysicsBody body = bodyFor(asset, bone, disableCollisions);
         shape.name = name(bone, kind);
         body.shapes.add(shape);
@@ -103,7 +103,8 @@ public final class PhysicsAssetEdits {
      * Takes shapes out of their bodies — several of one body at once, the higher places first so the lower ones still mean
      * what they meant. A body left with none goes with its last (UE), the way {@link #deleteBody} takes it.
      */
-    public static void deleteShapes(PhysicsAsset asset, @Nullable Skeleton skeleton, String bone, Collection<Integer> indices) {
+    public static void deleteShapes(
+            PhysicsAsset asset, @Nullable Skeleton skeleton, String bone, Collection<Integer> indices) {
         PhysicsBody body = asset.body(bone);
         if (body == null) {
             return;
@@ -145,19 +146,22 @@ public final class PhysicsAssetEdits {
         List<PhysicsConstraint> rejoined = new ArrayList<>();
         if (above != null && skeleton != null) {
             for (PhysicsConstraint constraint : asset.constraints) {
-                if (constraint.parentBone.equals(bone) && asset.body(constraint.childBone) != null
+                if (constraint.parentBone.equals(bone)
+                        && asset.body(constraint.childBone) != null
                         && asset.constraintBetween(constraint.childBone, above) == null) {
                     rejoined.add(rejoin(constraint, above, skeleton));
                 }
             }
         }
         asset.bodies.remove(body);
-        asset.constraints.removeIf(constraint -> constraint.childBone.equals(bone) || constraint.parentBone.equals(bone));
+        asset.constraints.removeIf(
+                constraint -> constraint.childBone.equals(bone) || constraint.parentBone.equals(bone));
         asset.constraints.addAll(rejoined);
         for (CollisionGroup group : asset.collisionGroups) {
             group.bones.remove(bone);
         }
-        asset.pairRules.removeIf(rule -> rule.boneA().equals(bone) || rule.boneB().equals(bone));
+        asset.pairRules.removeIf(
+                rule -> rule.boneA().equals(bone) || rule.boneB().equals(bone));
     }
 
     /**
@@ -176,7 +180,8 @@ public final class PhysicsAssetEdits {
             Matrix4f joint = childBind.translate(old.childPosition).rotate(old.childRotation);
             Matrix4f inParent = parentBind.invertAffine().mul(joint);
             inParent.getTranslation(copy.parentPosition);
-            copy.parentRotation.set(inParent.getUnnormalizedRotation(new Quaternionf()).normalize());
+            copy.parentRotation.set(
+                    inParent.getUnnormalizedRotation(new Quaternionf()).normalize());
         }
         return copy;
     }
@@ -185,7 +190,9 @@ public final class PhysicsAssetEdits {
     @Nullable
     public static String bodyAbove(PhysicsAsset asset, Skeleton skeleton, String bone) {
         int joint = skeleton.indexOf(bone);
-        for (int j = joint < 0 ? -1 : skeleton.joint(joint).parent(); j >= 0; j = skeleton.joint(j).parent()) {
+        for (int j = joint < 0 ? -1 : skeleton.joint(joint).parent();
+                j >= 0;
+                j = skeleton.joint(j).parent()) {
             if (asset.body(skeleton.joint(j).name()) != null) {
                 return skeleton.joint(j).name();
             }
@@ -205,7 +212,8 @@ public final class PhysicsAssetEdits {
     }
 
     /** The bodies on these bones, or with {@code below} also every body under them in the rig (UE's "all bodies below"). */
-    public static List<PhysicsBody> bodies(PhysicsAsset asset, Collection<String> bones, @Nullable Skeleton skeleton, boolean below) {
+    public static List<PhysicsBody> bodies(
+            PhysicsAsset asset, Collection<String> bones, @Nullable Skeleton skeleton, boolean below) {
         List<PhysicsBody> out = new ArrayList<>();
         for (PhysicsBody body : asset.bodies) {
             boolean picked = bones.contains(body.bone);
@@ -224,7 +232,8 @@ public final class PhysicsAssetEdits {
         return out;
     }
 
-    // ---- collision ---------------------------------------------------------------------------------------------------
+    // ---- collision
+    // ---------------------------------------------------------------------------------------------------
 
     /**
      * UE's Enable / Disable Collision ({@code [} / {@code ]}, {@code SetCollisionBetween}): the selected bodies pair by
@@ -335,7 +344,9 @@ public final class PhysicsAssetEdits {
         if (body.physicsType != before.physicsType) {
             provenance.override(Provenance.TYPE);
         }
-        if (body.overrideMass != before.overrideMass || body.massKg != before.massKg || body.massScale != before.massScale) {
+        if (body.overrideMass != before.overrideMass
+                || body.massKg != before.massKg
+                || body.massScale != before.massScale) {
             provenance.override(Provenance.MASS);
         }
         if (body.linearDamping != before.linearDamping || body.angularDamping != before.angularDamping) {

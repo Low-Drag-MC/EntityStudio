@@ -17,15 +17,14 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>The Find tab</b> — Unreal's {@code SFindInAsset} ({@code ue-editor-tabs.md} §3): a box whose Enter looks through the tree
@@ -70,25 +69,27 @@ final class StateTreeFindPanel extends UIElement {
             l.flex(1);
         });
         addChild(scroller);
-        scroller.addScrollViewChild(tree
-                .setFlattenRoot(true)
+        scroller.addScrollViewChild(tree.setFlattenRoot(true)
                 .setStaticTree(true)
                 .setSupportMultipleSelection(true)
                 .setDoubleClickToExpand(false)
                 .setNodeUISupplier(this::rowUi)
                 .setOnDoubleClickNode(row -> host.focusFound(row.treeRef, row.stateId, row.nodeId)));
         setFocusable(true);
-        scroller.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-            if (e.button == 1) {
-                // a right click picks the row under it first, unless it is picked already (STableRow.h:610-636)
-                StateTreeFindSearch.Row hovered = tree.getHoveredNode();
-                if (hovered != null && !tree.getSelected().contains(hovered)) {
-                    tree.setSelected(List.of(hovered), true);
-                }
-                openMenu(e);
-                e.stopPropagation();
-            }
-        }, true);
+        scroller.addEventListener(
+                UIEvents.MOUSE_DOWN,
+                e -> {
+                    if (e.button == 1) {
+                        // a right click picks the row under it first, unless it is picked already (STableRow.h:610-636)
+                        StateTreeFindSearch.Row hovered = tree.getHoveredNode();
+                        if (hovered != null && !tree.getSelected().contains(hovered)) {
+                            tree.setSelected(List.of(hovered), true);
+                        }
+                        openMenu(e);
+                        e.stopPropagation();
+                    }
+                },
+                true);
         addEventListener(UIEvents.VALIDATE_COMMAND, e -> {
             if (commandFor(e) != null) {
                 e.stopPropagation();
@@ -109,19 +110,25 @@ final class StateTreeFindPanel extends UIElement {
      */
     void run(String query) {
         found = query;
-        StateTreeFindSearch.Row root = query.isEmpty() ? StateTreeFindSearch.empty()
-                : StateTreeFindSearch.search(host.document().data(), assetName(),
-                host.assetPath() == null ? null : host.assetPath().getPathWithType(), query, ref -> {
-                    CompoundTag payload = ESAssets.client().get(ESAssetKinds.STATE_TREE, ref);
-                    return payload == null ? null : StateTreeCodec.read(payload);
-                });
+        StateTreeFindSearch.Row root = query.isEmpty()
+                ? StateTreeFindSearch.empty()
+                : StateTreeFindSearch.search(
+                        host.document().data(),
+                        assetName(),
+                        host.assetPath() == null ? null : host.assetPath().getPathWithType(),
+                        query,
+                        ref -> {
+                            CompoundTag payload = ESAssets.client().get(ESAssetKinds.STATE_TREE, ref);
+                            return payload == null ? null : StateTreeCodec.read(payload);
+                        });
         tree.setRoot(root);
         tree.reloadList();
         tree.expandAllNodesIf(root, row -> true);
     }
 
     private String assetName() {
-        return host.assetPath() == null ? Component.translatable("es.state_tree.editor.title").getString()
+        return host.assetPath() == null
+                ? Component.translatable("es.state_tree.editor.title").getString()
                 : AssetLookup.displayName(host.assetPath());
     }
 
@@ -209,8 +216,12 @@ final class StateTreeFindPanel extends UIElement {
         for (StateTreeFindSearch.Row row : tree.getSelected()) {
             out.append("\t".repeat(Math.max(0, row.getDimension() - 1)));
             boolean asset = row.kind == StateTreeFindSearch.Kind.ASSET;
-            out.append(asset && row.treeRef != null ? row.treeRef
-                    : asset && host.assetPath() != null ? host.assetPath().getPathWithType() : row.text);
+            out.append(
+                    asset && row.treeRef != null
+                            ? row.treeRef
+                            : asset && host.assetPath() != null
+                                    ? host.assetPath().getPathWithType()
+                                    : row.text);
             out.append(System.lineSeparator());
         }
         if (!out.isEmpty()) {

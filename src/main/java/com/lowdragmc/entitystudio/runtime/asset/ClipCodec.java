@@ -23,8 +23,7 @@ import net.minecraft.nbt.Tag;
  * File-level concerns (version stamp, DataFixer) live in the asset loader, not here.
  */
 public final class ClipCodec {
-    private ClipCodec() {
-    }
+    private ClipCodec() {}
 
     public static CompoundTag write(Clip clip) {
         CompoundTag tag = new CompoundTag();
@@ -45,8 +44,7 @@ public final class ClipCodec {
         }
         tag.put("notifies", notifies);
         // only when the tracks say something the notifies do not: a spare row, or a name
-        if (!NotifyTrack.isImplied(clip.notifyTracks(),
-                NotifyTrack.tracksInUse(clip.notifyCount(), clip::notify))) {
+        if (!NotifyTrack.isImplied(clip.notifyTracks(), NotifyTrack.tracksInUse(clip.notifyCount(), clip::notify))) {
             tag.put("notifyTracks", NotifyCodec.writeTracks(clip.notifyTracks()));
         }
 
@@ -130,9 +128,9 @@ public final class ClipCodec {
         RootMotionTrack rootMotion = null;
         if (tag.contains("rootMotion", Tag.TAG_COMPOUND)) {
             CompoundTag rootTag = tag.getCompound("rootMotion");
-            rootMotion = new RootMotionTrack(readTrack(rootTag.getCompound("position")),
-                    rootTag.contains("rotation", Tag.TAG_COMPOUND)
-                            ? readTrack(rootTag.getCompound("rotation")) : null,
+            rootMotion = new RootMotionTrack(
+                    readTrack(rootTag.getCompound("position")),
+                    rootTag.contains("rotation", Tag.TAG_COMPOUND) ? readTrack(rootTag.getCompound("rotation")) : null,
                     duration);
         }
         ListTag markersTag = tag.getList("syncMarkers", Tag.TAG_COMPOUND);
@@ -161,10 +159,10 @@ public final class ClipCodec {
         if (!type.isAdditive()) {
             return AdditiveSettings.NONE;
         }
-        AdditiveBasePose basePose = enumOf(AdditiveBasePose.class, additive.getString("basePose"),
-                AdditiveBasePose.REF_POSE);
-        return new AdditiveSettings(type, basePose, additive.getString("baseClip"),
-                Math.max(0, additive.getInt("baseFrame")));
+        AdditiveBasePose basePose =
+                enumOf(AdditiveBasePose.class, additive.getString("basePose"), AdditiveBasePose.REF_POSE);
+        return new AdditiveSettings(
+                type, basePose, additive.getString("baseClip"), Math.max(0, additive.getInt("baseFrame")));
     }
 
     private static <E extends Enum<E>> E enumOf(Class<E> type, String name, E fallback) {

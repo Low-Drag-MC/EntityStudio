@@ -18,6 +18,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
 import com.mojang.blaze3d.platform.InputConstants;
+import java.lang.ref.WeakReference;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -40,8 +41,6 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
-import java.lang.ref.WeakReference;
-
 /**
  * The client's end of a simulation (doc 63 §5.5, §11): the requests; the editor put away for each trip and back on its
  * Game view once the player has arrived; Fullscreen and the ways back and out of it; the perspective each mode starts
@@ -58,7 +57,9 @@ public final class ClientSimulation {
     private static WeakReference<ESEditor> requester = new WeakReference<>(null);
     /** The editor the running simulation was started from: its Game view follows the simulation. */
     private static WeakReference<ESEditor> simulatingIn = new WeakReference<>(null);
+
     private static WeakReference<ESEditor> parked = new WeakReference<>(null);
+
     @Nullable
     private static ModularUI parkedIn;
     /** Back on screen as soon as the game shows none. */
@@ -66,6 +67,7 @@ public final class ClientSimulation {
     /** A game screen held back a tick while the editor it would have replaced is put away. */
     @Nullable
     private static Screen deferred;
+
     private static WeakReference<ESEditor> deferredFrom = new WeakReference<>(null);
     private static boolean parking;
     private static int seen;
@@ -73,20 +75,20 @@ public final class ClientSimulation {
     @Nullable
     private static CameraType cameraBefore;
 
-    private ClientSimulation() {
-    }
+    private ClientSimulation() {}
 
     /** In a world whose server has simulation, as its singleplayer host or an operator. */
     public static boolean canRequest() {
         var minecraft = Minecraft.getInstance();
         var connection = minecraft.getConnection();
-        return connection != null && minecraft.player != null
+        return connection != null
+                && minecraft.player != null
                 && connection.hasChannel(SimulationPayloads.Request.TYPE)
                 && (minecraft.hasSingleplayerServer() || minecraft.player.hasPermissions(2));
     }
 
-    public static void requestStart(@Nullable ESEditor from, ResourceLocation prefab, SimulationMode mode,
-                                    SimulationStage stage) {
+    public static void requestStart(
+            @Nullable ESEditor from, ResourceLocation prefab, SimulationMode mode, SimulationStage stage) {
         if (canRequest()) {
             requester = new WeakReference<>(from);
             putAway(from);
@@ -147,7 +149,9 @@ public final class ClientSimulation {
     /** The world frozen while simulating: paused, or stopped at a breakpoint (doc 63 §11.10). */
     public static boolean paused() {
         var level = Minecraft.getInstance().level;
-        return SimulationState.active() && level != null && level.tickRateManager().isFrozen();
+        return SimulationState.active()
+                && level != null
+                && level.tickRateManager().isFrozen();
     }
 
     /** Pause, or Resume when paused. @return false when nothing is simulating */
@@ -226,7 +230,8 @@ public final class ClientSimulation {
             if (cameraBefore == null) {
                 // watching from where a spectator's eyes are; playing, from behind the body worn
                 cameraBefore = Minecraft.getInstance().options.getCameraType();
-                perspective(state.mode() == SimulationMode.PLAY ? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON);
+                perspective(
+                        state.mode() == SimulationMode.PLAY ? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON);
             }
             if (asked != null) {
                 simulatingIn = new WeakReference<>(asked);
@@ -250,7 +255,8 @@ public final class ClientSimulation {
             if (editor != null) {
                 editor.showGameView(false);
             }
-            // every editor, as at logging out: another one's Game view or Runtime Settings, hidden, still holds the sandbox
+            // every editor, as at logging out: another one's Game view or Runtime Settings, hidden, still holds the
+            // sandbox
             ESEditor.open().forEach(ESEditor::letGoOfRunning);
             simulatingIn = new WeakReference<>(null);
         }
@@ -320,9 +326,11 @@ public final class ClientSimulation {
         }
         // the editor's own screen only: one in a window of its own has none
         ESEditor editor = ESEditor.current();
-        if (editor == null || editor.getModularUI() == null || editor.getModularUI().getScreen() != current
+        if (editor == null
+                || editor.getModularUI() == null
+                || editor.getModularUI().getScreen() != current
                 || event.getNewScreen() instanceof ModularUIScreen next
-                && next.modularUI.ui.rootElement == editor.getWindow()) {
+                        && next.modularUI.ui.rootElement == editor.getWindow()) {
             return;
         }
         event.setCanceled(true);
@@ -355,8 +363,10 @@ public final class ClientSimulation {
         int x = (pause.width - PAUSE_BUTTON_WIDTH) / 2;
         int y = bottom + 12;
         if (parked.get() != null) {
-            event.addListener(Button.builder(Component.translatable("entitystudio.simulation.back_to_editor"),
-                    button -> backToEditor()).bounds(x, Math.min(y, pause.height - 44), PAUSE_BUTTON_WIDTH, 20).build());
+            event.addListener(Button.builder(
+                            Component.translatable("entitystudio.simulation.back_to_editor"), button -> backToEditor())
+                    .bounds(x, Math.min(y, pause.height - 44), PAUSE_BUTTON_WIDTH, 20)
+                    .build());
             y += 24;
         }
         event.addListener(Button.builder(Component.translatable("entitystudio.simulation.stop"), button -> {
@@ -386,7 +396,8 @@ public final class ClientSimulation {
         if (event.getAction() != GLFW.GLFW_PRESS || editor == null || !SimulationState.active()) {
             return;
         }
-        KeyChord chord = KeyChord.of(event.getKey(), KeyState.isCtrlDown(), KeyState.isShiftDown(), KeyState.isAltDown());
+        KeyChord chord =
+                KeyChord.of(event.getKey(), KeyState.isCtrlDown(), KeyState.isShiftDown(), KeyState.isAltDown());
         var keymap = editor.getKeymap();
         if (keymap.bindingsOf(ESEditorActions.SIMULATION_FULLSCREEN).matches(chord)) {
             backToEditor();

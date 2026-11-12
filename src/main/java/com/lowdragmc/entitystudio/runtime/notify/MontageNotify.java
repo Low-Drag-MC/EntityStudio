@@ -23,15 +23,16 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 public final class MontageNotify extends ConfiguredInstantNotify implements RelabelableByName {
 
     public static final String ID = "es:montage_notify";
-    public static final NotifyType<MontageNotify> TYPE = NotifyTypes.register(
-            NotifyType.builder(ID, NotifyKind.INSTANT, MontageNotify::new)
-                    .montageOnly().nativeBranchingPoint().build());
+    public static final NotifyType<MontageNotify> TYPE =
+            NotifyTypes.register(NotifyType.builder(ID, NotifyKind.INSTANT, MontageNotify::new)
+                    .montageOnly()
+                    .nativeBranchingPoint()
+                    .build());
 
     @Configurable(name = "es.notify.name", tips = "es.notify.montage_name.tips")
     private String name = "";
 
-    public MontageNotify() {
-    }
+    public MontageNotify() {}
 
     public MontageNotify(String name) {
         this.name = name == null ? "" : name;

@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.collision;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
 
 /**
  * <b>What one collision world did</b> — {@code /es collision stats} (doc 41 §13.3): its volumes by
@@ -35,8 +34,8 @@ public final class CollisionStats {
     private volatile Tick last = Tick.NONE;
 
     /** One whole tick of a world's work. */
-    public record Tick(int transforms, int queries, long queryNanos, int bodyScans, int overlapsBegun,
-                       int overlapsEnded) {
+    public record Tick(
+            int transforms, int queries, long queryNanos, int bodyScans, int overlapsBegun, int overlapsEnded) {
         static final Tick NONE = new Tick(0, 0, 0L, 0, 0, 0);
     }
 
@@ -75,13 +74,22 @@ public final class CollisionStats {
         for (CollisionWorld world : CollisionWorld.all()) {
             CollisionWorld.Census census = world.census();
             Tick tick = world.stats().last();
-            lines.add(String.format(Locale.ROOT,
+            lines.add(String.format(
+                    Locale.ROOT,
                     "[%s] %s: %d volumes — %d in the world (%d with overlap events), %d off | last tick: "
                             + "%d transforms, %d queries (%.3f ms), %d body scans, %d overlaps begun, %d ended",
-                    world.level().isClientSide() ? "client" : "server", world.level().dimension().location(),
-                    census.volumes(), census.inWorld(), census.withOverlapEvents(), census.off(),
-                    tick.transforms(), tick.queries(), tick.queryNanos() / 1.0E6, tick.bodyScans(),
-                    tick.overlapsBegun(), tick.overlapsEnded()));
+                    world.level().isClientSide() ? "client" : "server",
+                    world.level().dimension().location(),
+                    census.volumes(),
+                    census.inWorld(),
+                    census.withOverlapEvents(),
+                    census.off(),
+                    tick.transforms(),
+                    tick.queries(),
+                    tick.queryNanos() / 1.0E6,
+                    tick.bodyScans(),
+                    tick.overlapsBegun(),
+                    tick.overlapsEnded()));
         }
         return lines;
     }

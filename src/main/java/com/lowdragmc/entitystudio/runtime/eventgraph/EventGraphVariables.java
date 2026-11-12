@@ -53,8 +53,7 @@ import org.joml.Vector4f;
  */
 public final class EventGraphVariables {
 
-    private EventGraphVariables() {
-    }
+    private EventGraphVariables() {}
 
     /** Instance → store, before the graph runs. */
     public static void seed(AnimGraphInstance instance, VariableStore store) {
@@ -64,8 +63,7 @@ public final class EventGraphVariables {
         }
     }
 
-    private static void seedOne(AnimGraphInstance instance, VariableStore store,
-                                ParameterTable params, int v) {
+    private static void seedOne(AnimGraphInstance instance, VariableStore store, ParameterTable params, int v) {
         String name = params.name(v);
         VarType type = params.type(v);
         if (type.isReference()) {
@@ -103,18 +101,19 @@ public final class EventGraphVariables {
         }
     }
 
-
     private static Object vector(AnimGraphInstance instance, int slot, int width) {
         return switch (width) {
             case 2 -> new Vector2f(instance.getParam(slot), instance.getParam(slot + 1));
-            case 3 -> new Vector3f(instance.getParam(slot), instance.getParam(slot + 1),
-                    instance.getParam(slot + 2));
-            case 4 -> new Vector4f(instance.getParam(slot), instance.getParam(slot + 1),
-                    instance.getParam(slot + 2), instance.getParam(slot + 3));
+            case 3 -> new Vector3f(instance.getParam(slot), instance.getParam(slot + 1), instance.getParam(slot + 2));
+            case 4 ->
+                new Vector4f(
+                        instance.getParam(slot),
+                        instance.getParam(slot + 1),
+                        instance.getParam(slot + 2),
+                        instance.getParam(slot + 3));
             // A width nothing here has a Java shape for still has slots, and they are still the
             // graph's — handing the store a null would let a Get read one as "no value".
             default -> null;
         };
     }
-
 }

@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.core.animgraph.compile;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -29,7 +28,6 @@ final class GraphIndex {
                     .add(wire);
         }
     }
-
 
     /** The single wire into (node, port), or {@code null}; more than one is reported as an error. */
     IRWire singleIncoming(UUID node, String port, CompileReport report) {
